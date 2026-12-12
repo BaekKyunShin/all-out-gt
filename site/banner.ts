@@ -1,14 +1,14 @@
 /**
- * 첫 화면 시네마 띠: 글 없는 게임 화면 셋(차고의 흰색 부가티 · 크레센트 베이의 노을 · 해 지는 도심).
+ * 첫 화면 시네마 띠: 글 없는 게임 화면 셋(네오 시티의 흰색 부가티 · 크레센트 베이의 노을 · 네오 시티의 노을).
  * 로고·한 줄·버튼은 띠 위에 고정이고, 여기서는 사진만 바꾼다.
  * 첫 장만 바로 받고, 둘째·셋째 장은 페이지가 다 뜬 뒤 한가할 때(늦어도 처음 넘기기 전) data-src를 src로 옮겨 받는다.
  *
  * D3안 바꿈: 비스듬한 칼날로 자르듯 넘기는 와이프(GSAP clip-path polygon).
  *   레퍼런스: gran-turismo.com 소식 띠·문장 블록이 한 덩어리로 밀려 지나가는 와이프와, Need for Speed Unbound·Forza 사이트의
  *   비스듬한 브랜드 모양으로 화면을 자르는 전환. 두 사이트의 스크립트는 이 환경에서 받을 수 없어(research/motion-references.md 0절)
- *   값은 같은 문서의 사례 값을 쓴다: 클립 와이프 1s expo.inOut(Joffrey Spitzer 프레임 inset → 0, 1s expo.inOut),
- *   단계 와이프 0.9s expo.inOut(같은 문서 P7), 나가는 사진은 같은 시간 동안 조금 밀리고(xPercent −6) 커진다(scale 1.05).
- *   칼날 기울기는 띠 폭의 10%. 앞으로 넘길 때는 오른쪽에서, 이전 막대를 고르면 왼쪽에서 들어온다.
+ *   값은 같은 문서의 사례 값에서 시작했다: 클립 와이프 1s expo.inOut(Joffrey Spitzer 프레임 inset → 0, 1s expo.inOut),
+ *   단계 와이프 0.9s expo.inOut(같은 문서 P7). 1차 검토 뒤 칼날이 고르게 지나가게 1.1s power3.inOut으로 바꿨다. 나가는 사진은 같은 시간 동안 조금 밀리고(xPercent −6) 커진다(scale 1.05).
+ *   와이프는 사진 틀(띠 오른쪽 70%, site.css .band__slides) 안에서만 지나간다. 칼날 기울기는 틀 폭의 10%. 앞으로 넘길 때는 오른쪽에서, 이전 막대를 고르면 왼쪽에서 들어온다.
  *   들어온 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(site.css의 scale 속성, 위 transform과 겹치지 않게 사진에만 건다).
  * - 오른쪽 아래 얇은 막대로 직접 고른다(화살표·Home·End). 고른 막대가 차오르면(7초, CSS 애니메이션) 다음 사진으로.
  * - 멈춤 버튼, 마우스를 올리거나 키보드 초점이 배너 안에 있을 때, 브라우저 탭이 가려졌을 때, 배너가 화면 밖에 있을 때는 멈춘다.
@@ -18,7 +18,8 @@
  */
 import { gsap } from 'gsap';
 
-const WIPE = { duration: 1, ease: 'expo.inOut' } as const;
+/** 1차 검토: expo.inOut 1s는 한가운데에서 칼날이 한 프레임에 180px쯤 건너뛰어 와이프가 아니라 컷으로 보였다 → power3.inOut 1.1s. */
+const WIPE = { duration: 1.1, ease: 'power3.inOut' } as const;
 /** 칼날(왼쪽 위·오른쪽 위·오른쪽 아래·왼쪽 아래). 위 꼭짓점이 아래보다 10% 앞서 비스듬하다. 네 점 모두 %라 GSAP가 숫자끼리 잇는다. */
 const CLIP = {
   hiddenRight: 'polygon(110% 0%, 110% 0%, 110% 100%, 100% 100%)',
@@ -79,7 +80,7 @@ export function mountBanner(): void {
     nav.dataset.held = held ? '1' : '';
     live?.setAttribute('aria-live', held ? 'polite' : 'off');
     if (pause) {
-      pause.setAttribute('aria-label', userPaused ? '화면 넘기기 다시 시작' : '화면 넘기기 멈추기');
+      pause.setAttribute('aria-label', userPaused ? '자동 넘김 다시 시작' : '자동 넘김 멈추기');
       pause.dataset.paused = userPaused ? '1' : '';
       pause.hidden = reduce.matches;
     }

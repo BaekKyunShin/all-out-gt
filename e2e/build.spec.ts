@@ -98,7 +98,7 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
-  // 첫 화면은 사진 셋이 차례로 바뀐다(차고 → 크레센트 베이 → 해 지는 도심). 비 오는 밤은 빠졌다. 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
+  // 첫 화면은 사진 셋이 차례로 바뀐다(네오 시티 부가티 → 크레센트 베이의 노을 → 네오 시티의 노을). 비 오는 밤은 빠졌다. 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
   expect(slides.map(photo)).toEqual(['feature-cars', 'track-coast', 'cond-sunset']);
@@ -111,17 +111,17 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
   expect(slides[0]).toContain(`srcset="${pre}"`);
   expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
-  // 같은 사진은 페이지에 한 번만 쓴다. 예외는 크레센트 베이(D3안): 이 서킷을 찍은 사진이 하나뿐이라 서킷 띠에서 같은 사진의 다른 자리를 잘라 쓴다.
+  // 같은 사진은 페이지에 한 번만 쓴다(크레센트 베이 서킷 띠는 같은 시네마틱의 다른 자리를 잘라 만든 따로 된 사진 circuit-coast).
   const photos = [...html.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
-  const others = photos.filter((p) => p !== 'track-coast');
-  expect(new Set(others).size).toBe(others.length);
-  expect(photos.filter((p) => p === 'track-coast')).toHaveLength(2);
+  expect(new Set(photos).size).toBe(photos.length);
   // 서킷 띠(D3안): 넓은 사진 띠 둘, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
   const circuits = /<section class="block circuits" id="circuits"[\s\S]*?<\/section>/.exec(html)![0];
   expect([...circuits.matchAll(/<li class="circuit /g)]).toHaveLength(2);
   expect([...circuits.matchAll(/<h3 class="circuit__name">([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual([COAST_CIRCUIT.name.ko, CITY_CIRCUIT.name.ko]);
   expect([...circuits.matchAll(/<span class="num">([^<]+)<\/span><small>km<\/small>/g)].map((m) => m[1])).toEqual([trackKm('coast'), trackKm('city')]);
   expect(circuits).not.toMatch(/data-play/);
+  // 서킷 사진: 글 없이. 이름·길이는 사진(.circuit__media) 밖, 아래에 둔다.
+  for (const media of circuits.matchAll(/<div class="circuit__media"[\s\S]*?<\/div>/g)) expect(media[0]).not.toMatch(/circuit__name|circuit__len/);
   expect(html).toMatch(/<nav class="gnb__nav"[^>]*>[\s\S]*?<a href="#circuits">서킷<\/a>/);
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);

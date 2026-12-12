@@ -179,6 +179,7 @@ function pickTab(tab: HTMLButtonElement, focus: boolean): void {
     if (on) shown++;
   }
   if (newsEmpty) newsEmpty.hidden = shown > 0;
+  if (motionOn) refreshMotion(); // 소식 카드 높이가 바뀌어 아래 칸들의 스크롤 위치 계산이 어긋나지 않게
   if (focus) tab.focus();
 }
 for (const t of tabs) {

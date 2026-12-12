@@ -46,7 +46,7 @@ test('소식 탭: 고른 분류만 보이고, 줄은 실제 커밋으로 이어�
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 세 칸. 처음 온 사람은 「아직 기록이 없어요」, 기록이 있으면 가장 빠른 랩', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.band__media img')).toHaveCount(3);
-  const tabs = page.getByRole('tablist', { name: '화면 고르기' }).getByRole('tab');
+  const tabs = page.getByRole('tablist', { name: '사진 고르기' }).getByRole('tab');
   await expect(tabs).toHaveCount(3);
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
   await tabs.nth(2).click();
@@ -55,7 +55,7 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   await expect(page.locator('#slide-dusk img')).toHaveAttribute('src', /cond-sunset/);
   const pause = page.locator('[data-slide-pause]');
   await pause.click();
-  await expect(pause).toHaveAttribute('aria-label', '화면 넘기기 다시 시작');
+  await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
   await expect(page.locator('.strip .strip__cell')).toHaveCount(3);
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
   await page.evaluate(() =>

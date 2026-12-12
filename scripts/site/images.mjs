@@ -12,7 +12,7 @@ const JOBS = [
   { name: 'hero-night-rain', src: 'docs/screenshots/05-night-rain.jpg', widths: [1280, 1920, 2560] },
   // 세로 화면(휴대폰)용 3:4 — 차가 가운데 오게 가운데를 자른다.
   { name: 'hero-night-rain-portrait', src: 'docs/screenshots/05-night-rain.jpg', crop: { left: 740, top: 0, width: 1080, height: 1440 }, widths: [720, 1080] },
-  // 차고 사진(흰색 부가티 앞모습). 첫 화면 띠의 첫 장(LCP)이라 1280·1920·2560도 만든다.
+  // 네오 시티 부가티(흰색 부가티 앞모습). 첫 화면 띠의 첫 장(LCP)이라 1280·1920·2560도 만든다.
   { name: 'feature-cars', src: 'docs/screenshots/02-car-closeup.jpg', widths: [960, 1280, 1600, 1920, 2560] },
   { name: 'feature-race', src: 'docs/images/hero.jpg', widths: [960, 1600] },
   { name: 'cond-sunset', src: 'docs/screenshots/03-sunset-coast.jpg', widths: [960, 1600, 1920, 2560] },
@@ -20,6 +20,9 @@ const JOBS = [
   { name: 'cond-night-rain', src: 'docs/images/city-night-rain.jpg', widths: [960, 1600] },
   // 서킷 카드는 21:9. 해안은 출발 전 시네마틱에서 위아래 검은 띠와 트랙 제목 카드를 빼고 하늘·바다만 자른다(원본이 작아 1440까지).
   { name: 'track-coast', src: 'docs/images/cinematic.jpg', crop: { left: 300, top: 115, width: 980, height: 420 }, widths: [960, 1440] },
+  // D3 서킷 띠(크레센트 베이): 같은 시네마틱에서 검은 띠와 아래 트랙 제목 카드만 빼고 폭 전체(1600)를 자른다. 첫 화면 장(가운데 980px)과 다른 넓은 구도.
+  // 원본 폭이 1600이라 1600까지만(늘리지 않는다). 띠 높이는 site.css에서 이 비율(약 3.95:1)에 맞춰 1600px 넘게 그려지지 않게 잡는다.
+  { name: 'circuit-coast', src: 'docs/images/cinematic.jpg', crop: { left: 0, top: 118, width: 1600, height: 405 }, widths: [960, 1600] },
   // 유리 빌딩 사이 은색 부가티(04-glass-towers)는 이 사진 하나로 쓴다(따로 glass-towers를 만들지 않는다).
   { name: 'track-city', src: 'docs/screenshots/04-glass-towers.jpg', crop: { left: 0, top: 250, width: 2560, height: 1097 }, widths: [960, 1600, 2560] },
   // 변형 시안용(HUD 없는 화면): 낮의 도심 서킷을 위에서 본 장면.

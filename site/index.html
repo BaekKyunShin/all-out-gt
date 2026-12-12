@@ -52,7 +52,7 @@
       })();
     </script>
     <title>ALL OUT GT | 설치 없이 바로 하는 무료 3D 레이싱</title>
-    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 실제 차로 해안과 도심 트랙을 달려 보세요." />
+    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 실제 차로 달려요." />
     <link rel="canonical" href="https://all-out-gt.vercel.app/" />
     <meta name="theme-color" content="#0d0f12" />
     <meta name="color-scheme" content="dark" />
@@ -62,7 +62,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
-    <!-- 첫 화면 띠의 첫 장(차고, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
+    <!-- 첫 화면 띠의 첫 장(네오 시티 부가티, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high"
       imagesrcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" imagesizes="(min-width: 768px) min(80vw, 1160px), 134vw" />
 
@@ -100,7 +100,7 @@
             "@id": "https://all-out-gt.vercel.app/#game",
             "name": "ALL OUT GT",
             "url": "https://all-out-gt.vercel.app/",
-            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 해안·도심 트랙을 실제 차로 달려 보세요.",
+            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 실제 차로 달려요.",
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
@@ -117,10 +117,10 @@
             "@type": "FAQPage",
             "mainEntity": [
               { "@type": "Question", "name": "무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네, 무료예요. 결제도 광고도 없어요." } },
-              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "PC 전용이에요. 키보드로 하는 게임이라 PC에서 접속해 주세요." } },
+              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "PC 전용이에요. 키보드로 하는 게임이라 PC에서 열어 주세요." } },
               { "@type": "Question", "name": "어떤 PC가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요." } },
               { "@type": "Question", "name": "기록은 어디에 남나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요." } },
-              { "@type": "Question", "name": "랭킹과 온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "랭킹과 온라인 대전은 준비 중이에요. 열리면 소식에서 알려 드릴게요." } }
+              { "@type": "Question", "name": "랭킹과 온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직 준비 중이에요. 열리면 소식에서 알려 드릴게요." } }
             ]
           }
         ]
@@ -170,33 +170,33 @@
       <!--
         ───────── 첫 화면: 낮은 시네마 띠(사진 셋이 차례로 바뀐다) + 아래에 걸친 기록 띠 ─────────
         사진에는 글을 얹지 않는다. 로고 · 한 줄 · 시작 버튼은 왼쪽 아래 그러데이션 위에 고정이고, 사진만 바뀐다(site/banner.ts).
-        차례: 차고(흰색 부가티) → 크레센트 베이의 노을 → 해 지는 도심. 오른쪽 아래 얇은 막대 셋으로 고르고, 옆 버튼으로 멈춘다.
+        차례: 네오 시티 부가티 → 크레센트 베이의 노을 → 네오 시티의 노을. 오른쪽 아래 얇은 막대 셋으로 고르고, 옆 버튼으로 멈춘다.
         기록 띠 세 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(로그인 전: 이 브라우저의 저장, 로그인 후: 계정 기록), 마지막 업데이트(빌드 날짜).
         내 최고 랩 칸은 PC에서만 보인다(휴대폰에는 게임 기록이 없다).
       -->
       <section class="cover" aria-labelledby="hero-title" data-intro>
         <div class="band" aria-roledescription="캐러셀" data-banner>
           <div class="band__media" data-band-media>
-            <!-- sizes는 사진이 실제로 그려지는 폭(차고는 띠 오른쪽 75%를 높이에 맞춰 채우고, 해 지는 도심은 1.34배로 키운다. 휴대폰은 4:3이라 높이에 맞춘다).
+            <!-- sizes는 사진이 실제로 그려지는 폭(세 장 모두 띠 오른쪽 70%의 같은 틀을 채우고, 네오 시티의 노을은 1.3배로 키운다. 휴대폰은 4:3이라 높이에 맞춘다).
                  둘째·셋째 장은 첫 장을 그린 뒤에 받는다(site/banner.ts가 data-src를 src로 옮긴다). 스크립트가 없으면 첫 장만 보인다. -->
             <div class="band__slides" aria-label="게임 화면" aria-live="off" data-slides>
               <div class="slide is-on" id="slide-garage" role="tabpanel" aria-labelledby="slide-tab-garage" data-slide>
                 <img class="slide__img" src="/site/feature-cars-1280.webp"
                   srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
                   width="1920" height="1080" fetchpriority="high"
-                  alt="밤 도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" />
+                  alt="도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" />
               </div>
               <div class="slide" id="slide-coast" role="tabpanel" aria-labelledby="slide-tab-coast" data-slide>
                 <img class="slide__img" data-src="/site/track-coast-1440.webp"
-                  data-srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 768px) min(100vw, 1440px), 175vw"
+                  data-srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 768px) min(84vw, 1210px), 175vw"
                   width="1440" height="617" decoding="async"
                   alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
               </div>
               <div class="slide" id="slide-dusk" role="tabpanel" aria-labelledby="slide-tab-dusk" data-slide>
                 <img class="slide__img" data-src="/site/cond-sunset-1920.webp"
-                  data-srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" sizes="(min-width: 768px) min(134vw, 1930px), 134vw"
+                  data-srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" sizes="(min-width: 768px) min(91vw, 1310px), 134vw"
                   width="1920" height="1080" decoding="async"
-                  alt="해 지는 도심 트랙에서 앞차를 쫓는 주황색 맥라렌 720S" />
+                  alt="해 질 녘 네오 시티에서 앞차를 쫓는 주황색 맥라렌 720S" />
               </div>
             </div>
           </div>
@@ -212,12 +212,12 @@
             <p class="hero__note only-touch">PC 키보드로 하는 게임이에요. PC에서 열어 주세요.</p>
           </div>
           <div class="band__nav" data-banner-nav>
-            <div class="band__tabs" role="tablist" aria-label="화면 고르기">
-              <button type="button" role="tab" aria-selected="true" id="slide-tab-garage" aria-controls="slide-garage" aria-label="차고의 흰색 부가티" data-slide-tab><i aria-hidden="true"></i></button>
+            <div class="band__tabs" role="tablist" aria-label="사진 고르기">
+              <button type="button" role="tab" aria-selected="true" id="slide-tab-garage" aria-controls="slide-garage" aria-label="네오 시티의 흰색 부가티" data-slide-tab><i aria-hidden="true"></i></button>
               <button type="button" role="tab" aria-selected="false" id="slide-tab-coast" aria-controls="slide-coast" aria-label="크레센트 베이의 노을" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
-              <button type="button" role="tab" aria-selected="false" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="해 지는 도심" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="네오 시티의 노을" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
             </div>
-            <button type="button" class="band__pause" aria-label="화면 넘기기 멈추기" data-slide-pause>
+            <button type="button" class="band__pause" aria-label="자동 넘김 멈추기" data-slide-pause>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
             </button>
           </div>
@@ -306,11 +306,13 @@
       <section class="block circuits" id="circuits" aria-labelledby="circuits-title">
         <header class="block__head"><h2 id="circuits-title">서킷</h2></header>
         <ul class="circuits__list">
+          <!-- 사진은 글 없이, 이름과 길이는 사진 아래에. 크레센트 베이는 출발 전 시네마틱의 폭 전체(1600px, 첫 화면 장과 다른 구도),
+               네오 시티는 노을 속 은색 부가티. 띠 높이를 사진 비율에 맞춰 원본보다 크게 늘려 그리지 않는다(site.css). -->
           <li class="circuit circuit--coast">
             <div class="circuit__media" data-circuit>
-              <img src="/site/track-coast-1440.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
-                sizes="(min-width: 1440px) 1944px, (min-width: 768px) 135vw, 220vw" width="1440" height="617" loading="lazy" decoding="async"
-                alt="노을 진 바다를 따라 빌딩 앞으로 이어지는 크레센트 베이의 해안 도로" />
+              <img src="/site/circuit-coast-1600.webp" srcset="/site/circuit-coast-960.webp 960w, /site/circuit-coast-1600.webp 1600w"
+                sizes="(min-width: 1435px) 1564px, (min-width: 957px) 109vw, 1043px" width="1600" height="405" loading="lazy" decoding="async"
+                alt="노을 진 바다를 따라 빌딩 앞으로 휘어지는 크레센트 베이의 해안 도로, 건너편 도시 실루엣" />
             </div>
             <div class="circuit__text">
               <h3 class="circuit__name">크레센트 베이 서킷</h3>
@@ -319,9 +321,9 @@
           </li>
           <li class="circuit circuit--city">
             <div class="circuit__media" data-circuit>
-              <img src="/site/city-street-1600.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w, /site/city-street-2560.webp 2560w"
-                sizes="(min-width: 1440px) 1440px, 100vw" width="1600" height="900" loading="lazy" decoding="async"
-                alt="고층 빌딩 사이로 곧게 뻗은 네오 시티의 도심 도로, 멀리 달려가는 차 두 대" />
+              <img src="/site/track-city-1600.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w, /site/track-city-2560.webp 2560w"
+                sizes="(min-width: 1440px) 1440px, 100vw" width="2560" height="1097" loading="lazy" decoding="async"
+                alt="노을 진 네오 시티의 유리 빌딩 사이를 달리는 은색 부가티의 뒷모습" />
             </div>
             <div class="circuit__text">
               <h3 class="circuit__name">네오 시티 서킷</h3>
@@ -362,10 +364,10 @@
         <header class="block__head"><h2 id="faq-title">자주 묻는 질문</h2></header>
         <div class="faq__list">
           <details><summary>무료인가요?</summary><p>네, 무료예요. 결제도 광고도 없어요.</p></details>
-          <details><summary>휴대폰에서도 되나요?</summary><p>PC 전용이에요. 키보드로 하는 게임이라 PC에서 접속해 주세요.</p></details>
+          <details><summary>휴대폰에서도 되나요?</summary><p>PC 전용이에요. 키보드로 하는 게임이라 PC에서 열어 주세요.</p></details>
           <details id="faq-pc"><summary>어떤 PC가 필요한가요?</summary><p>크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.</p></details>
           <details class="faq__store"><summary>기록은 어디에 남나요?</summary><p>지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요.</p><p class="only-in">로그인하면 계정에 남아요. 다른 PC에서 로그인해도 그대로 보여요.</p></details>
-          <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>랭킹과 온라인 대전은 준비 중이에요. 열리면 소식에서 알려 드릴게요.</p></details>
+          <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>아직 준비 중이에요. 열리면 소식에서 알려 드릴게요.</p></details>
         </div>
       </section>
       </div>

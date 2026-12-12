@@ -58,7 +58,8 @@
   color-scheme: dark;
 }
 /*
- * 제목 글꼴 후보(모두 SIL OFL). d = G마켓 산스, e = LINE Seed Sans KR, f = SUIT, a = 원티드 산스(비교용).
+ * 제목 글꼴 후보. d = G마켓 산스, e = LINE Seed Sans KR, f = SUIT, a = 원티드 산스(비교용).
+ * e LINE Seed Sans KR·f SUIT·a 원티드 산스는 SIL OFL, d G마켓 산스는 G마켓이 무료로 배포하는 글꼴(공식 안내는 OFL, 원문 파일은 고를 때 다시 확인).
  * 사용자 피드백(2026-12-12 14:42): 원티드 산스는 단순하고 검은고딕·페이퍼로지는 촌스럽다 → b·c는 뺐다.
  * 같은 꼴의 블록 하나만 쓴다. 바꾸지 않는 변수는 :root 기본값을 따른다. 18px 아래 글은 어느 후보든 Pretendard.
  */
@@ -601,7 +602,7 @@ html[data-auth='in'] .gnb__login {
  * ───────── 첫 화면: 낮은 시네마 띠 + 기록 띠 (D안 바탕) ─────────
  * VALORANT 홈의 낮은 띠(뷰포트의 약 60%)와 ARC Raiders의 키아트 아래 데이터 띠를 섞었다(research/hero-references.md 3절).
  * 사진 셋이 7초마다 겹쳐 흐려지며 바뀐다(site/banner.ts, B안의 회전). 사진에는 글을 얹지 않는다.
- * 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤. 사진마다 차가 글 밑에 깔리지 않게 자리를 따로 잡는다(아래 #slide-*).
+ * 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤. 사진은 세 장 모두 띠 오른쪽 70%의 같은 틀(아래 .band__slides).
  * 띠는 1440px까지만 넓히고(크레센트 베이 원본이 1440px), 그보다 넓은 화면에서는 양옆 120px을 바탕색으로 녹인다(.band::after).
  */
 .cover {
@@ -635,31 +636,37 @@ html[data-auth='in'] .gnb__login {
   object-position: 50% 50%;
 }
 /*
- * 사진마다 자리 잡기. 글(로고 · 한 줄 · 시작 버튼)은 띠 왼쪽 아래 너비 약 380~440px, 높이 약 340px을 쓴다
- * (띠 왼쪽 24px부터, 띠가 1440px로 멈춘 넓은 화면에서는 80px부터). 차의 왼쪽 끝이 한 줄의 오른쪽 끝보다 오른쪽에 오게 한다.
+ * 사진 틀(D1안과 같다). 세 장 모두 띠 오른쪽 70%에 같은 틀로 깔고, 왼쪽 끝 18%를 바탕으로 녹인다
+ * (Forza Horizon 6 홈의 「키 아트 + 행동 칸」 나눔, research/hero-references.md 패턴 D). 왼쪽 30%는 글(로고 · 한 줄 · 시작 버튼) 자리.
+ * 네오 시티 부가티는 사진 폭의 절반(19~72%)이라 띠 전체에 깔면 어떻게 밀어도 앞쪽이 글 밑에 들었다. 그래서 셋 다 같은 틀이다.
+ * 녹이는 마스크는 사진 하나하나가 아니라 틀(.band__slides)에 건다: 사진마다 걸면 넘기는 동안 새 사진의 녹은 자리로 옛 사진이 비치다가
+ * 옛 사진이 숨는 순간 그 자리가 툭 바뀐다. 틀 안의 사진은 바탕색(#05070a)을 깔아 늘 꽉 차 있다.
  * 값은 사진 속 차의 자리(원본에 대한 비율)와 띠 크기로 셈했다: node scripts/site/hero-fit.mjs 가 여러 화면 크기에서 다시 센다.
  * transform은 자리, scale 속성은 머무는 동안의 확대에 쓴다.
  */
-/* 차고: 흰색 부가티가 사진 폭의 절반(19~72%)을 차지해, 띠 전체에 깔면 앞쪽이 글 밑에 든다(전체에 깔려면 1.7배 넘게 키워야 해 차 앞이 잘린다).
-   그래서 사진을 띠 오른쪽 75%에 두되, 왼쪽 30%를 길게 녹여(마스크) 다른 두 장처럼 띠 끝까지 이어져 보이게 한다.
-   75%는 hero-fit.mjs로 센 한계(모든 화면에서 글과 44px 이상). 사진 왼쪽은 원래 어두운 밤 빌딩이라 녹인 자리가 바탕과 이어진다. */
+.band__slides {
+  left: 30%;
+  /* 첫 화면 등장(motion.ts)에서 틀을 1.08 → 1로 키울 때 틀 왼쪽 끝을 기준으로: 차가 글 쪽으로 다가오지 않는다. */
+  transform-origin: 0% 60%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 18%);
+}
+.slide {
+  background: #05070a;
+}
 #slide-garage .slide__img {
-  left: 25%;
-  width: 75%;
   object-position: 10% 60%;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0, 0, 0, 0.35) 14%, #000 30%);
-  mask-image: linear-gradient(90deg, transparent 0, rgba(0, 0, 0, 0.35) 14%, #000 30%);
 }
 #slide-coast .slide__img {
   /* 차가 없는 장면: 수평선과 해가 아래 1/3 위에 걸리게. */
   object-position: 50% 62%;
 }
-/* 해 지는 도심: 맥라렌(사진 폭 35~54%, 높이 54~75%)을 1.34배로 키워 오른쪽으로 16% 민다. 밀어도 사진 왼쪽 끝이 띠 밖에 남게 배율은 1 + 2×0.16 이상. */
+/* 네오 시티의 노을: 틀 안에서 맥라렌이 작아 보여 1.3배로만 키운다(밀지 않는다). */
 #slide-dusk .slide__img {
   object-position: 50% 80%;
-  transform: translateX(16%) scale(1.34);
+  transform: scale(1.3);
 }
-/* 바꿈: 1.2초 동안 겹쳐 흐려진다. 켜진 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(Ken Burns를 작게, B안과 같다). */
+/* 스크립트가 없거나 와이프를 못 쓸 때의 바꿈: 1.2초 동안 겹쳐 흐려진다. 켜진 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(Ken Burns를 작게, B안과 같다). */
 .slide {
   opacity: 0;
   visibility: hidden;
@@ -682,8 +689,9 @@ html[data-auth='in'] .gnb__login {
   scale: 1;
   transition: scale 7.6s cubic-bezier(0.25, 0.1, 0.25, 1);
 }
-/* D3 와이프(site/banner.ts가 html.js이고 움직임을 줄이지 않았을 때 .band--wipe를 붙인다): 흐려짐 대신 칼날 클립.
-   켜진 사진이 위(z 2), 나가는 사진이 그 아래(z 1)에서 밀리며 남아 있다가 와이프가 끝나면 숨는다. */
+/* D3 와이프(site/banner.ts가 html.js이고 움직임을 줄이지 않았을 때 .band--wipe를 붙인다): 흐려짐 대신 칼날 클립, 틀 안에서만.
+   켜진 사진이 위(z 2), 나가는 사진이 그 아래(z 1)에서 밀리며 남아 있다가 와이프가 끝나면 숨는다.
+   켜진 사진은 처음부터 불투명(바탕색 + 사진)이라 와이프가 끝난 뒤 옛 사진이 숨어도 보이는 것이 바뀌지 않는다. */
 .band--wipe .slide {
   opacity: 1;
   visibility: hidden;
@@ -1408,33 +1416,37 @@ html[data-platform='touch'] .strip__cell + .strip__cell {
 /* ───────── 좁은 화면 ───────── */
 /*
  * ───────── 서킷: 넓은 사진 띠 둘 (D3안) ─────────
- * 본문 칸(1280px) 밖으로 나가 첫 화면 띠와 같은 폭(1440px까지)으로 깐다. 띠 높이는 첫 화면 띠의 약 2/3.
- * 글은 서킷 이름과 길이뿐, 왼쪽 아래 그러데이션 위에(첫 화면과 같은 자리 잡기). 사진에는 글을 얹지 않는다.
- * 움직임(site/motion.ts): 처음 보일 때 띠가 아래에서 위로 열리는 클립 한 번(P5), 이름·길이는 그 뒤에 올라온다.
+ * 사진은 본문 칸(1280px) 밖으로 나가 첫 화면 띠와 같은 폭(1440px까지)으로 깐다. 이름과 길이는 사진 아래 본문 칸에(사진에는 글을 얹지 않는다).
+ * 띠 높이는 clamp(220px, 23vw, 330px): 패럴랙스 몫(위아래 10%, 사진을 띠보다 120% 높게 깐다)을 더해도
+ * 크레센트 베이 원본(1600×405, 약 3.95:1)이 1600px보다 넓게 그려지지 않는 한계다(330 × 1.2 × 3.95 ≈ 1564).
+ * 움직임(site/motion.ts): 처음 보일 때 사진이 아래에서 위로 열리는 클립 한 번(P5), 이름·길이는 그 뒤에 올라온다.
  *   스크롤에 따라 사진 yPercent −8 → 8(scrub, 데스크톱만).
- * 패럴랙스로 움직일 몫(위아래 8%)을 남기려고 사진을 띠보다 120% 높게 깐다.
+ * 화면 폭: 100vw는 세로 스크롤 막대까지 넣어 재서(윈도의 막대 약 17px) 양옆이 잘린다. 그래서 main을 폭 컨테이너로 두고
+ * 막대를 뺀 폭(cqw)으로 잰다. cqw를 모르는 브라우저는 위의 vw 값을 그대로 쓴다.
  */
 main {
   overflow-x: clip;
+  container-type: inline-size;
 }
 .circuits__list {
   display: grid;
-  gap: 8px;
+  gap: 48px;
   width: min(100vw, 1440px);
+  width: min(100cqw, 1440px);
   margin: 0 calc(50% - min(50vw, 720px));
+  margin: 0 calc(50% - min(50cqw, 720px));
   padding: 0;
   list-style: none;
 }
 .circuit {
-  position: relative;
-  height: clamp(260px, 30vw, 420px);
-  overflow: clip;
-  background: #05070a;
+  display: grid;
+  gap: 16px;
 }
 .circuit__media {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  height: clamp(220px, 23vw, 330px);
   overflow: clip;
+  background: #05070a;
 }
 .circuit__media img {
   position: absolute;
@@ -1444,52 +1456,36 @@ main {
   height: 120%;
   object-fit: cover;
 }
-/* 크레센트 베이: 첫 화면과 겹치지 않게 같은 사진의 왼쪽(빌딩과 해안 도로)을 1.35배로 잘라 쓴다.
-   원본이 1440px뿐이라 더 키우면 흐려진다(1280px 화면에서 약 1.2배 늘어남). */
 .circuit--coast .circuit__media img {
-  width: 135%;
-  object-position: 0% 80%;
+  object-position: 50% 60%;
 }
-/* 네오 시티: 도로가 아래 1/3에 오게. */
+/* 네오 시티: 부가티와 길이 아래 1/3에 오게. */
 .circuit--city .circuit__media img {
-  object-position: 50% 72%;
-}
-.circuit::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(90deg, rgba(13, 15, 18, 0.72) 0%, rgba(13, 15, 18, 0.25) 38%, rgba(13, 15, 18, 0) 60%),
-    linear-gradient(180deg, rgba(13, 15, 18, 0) 45%, rgba(13, 15, 18, 0.7) 100%);
-  pointer-events: none;
+  object-position: 50% 70%;
 }
 .circuit__text {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 4px 20px;
+  width: 100%;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
-  padding: 0 var(--pad) 32px;
+  padding: 0 var(--pad);
 }
 .circuit__name {
   font-family: var(--font-display);
   font-synthesis: var(--display-synth);
-  font-size: clamp(26px, 2.6vw, 38px);
+  font-size: clamp(22px, 2vw, 28px);
   font-weight: var(--display-w2);
   line-height: var(--display-lh);
-  letter-spacing: var(--display-ls);
+  letter-spacing: var(--display-ls-md);
 }
 .circuit__len {
   color: var(--text-2);
   font-family: var(--font-num);
   font-synthesis: var(--display-synth);
-  font-size: clamp(18px, 1.5vw, 22px);
+  font-size: clamp(16px, 1.3vw, 20px);
   font-weight: var(--num-w);
   letter-spacing: var(--num-ls);
 }
@@ -1500,12 +1496,12 @@ main {
   font-weight: 600;
   letter-spacing: 0;
 }
+/* 띠가 1440px로 멈춘 넓은 화면: 사진 양옆 120px을 바탕색으로 녹인다(첫 화면 띠와 같다). */
 @media (min-width: 1441px) {
-  .circuit::before {
+  .circuit__media::after {
     content: '';
     position: absolute;
     inset: 0;
-    z-index: 1;
     background: linear-gradient(90deg, var(--bg) 0, rgba(13, 15, 18, 0) 120px, rgba(13, 15, 18, 0) calc(100% - 120px), var(--bg) 100%);
     pointer-events: none;
   }
@@ -1643,9 +1639,9 @@ main {
     aspect-ratio: 4 / 3;
   }
   /* 글이 사진 아래로 내려가니 차를 밀 필요가 없다: 차가 가운데 오게만. 막대는 사진 오른쪽 위로. */
-  #slide-garage .slide__img {
+  .band__slides {
     left: 0;
-    width: 100%;
+    transform-origin: 50% 60%;
     -webkit-mask-image: none;
     mask-image: none;
   }
@@ -1736,18 +1732,6 @@ main {
   }
   .guide__media {
     order: -1;
-  }
-}
-
-@media (max-width: 767px) {
-  .circuit {
-    height: 220px;
-  }
-  .circuit__text {
-    padding-bottom: 20px;
-  }
-  .circuit--coast .circuit__media img {
-    width: 220%;
   }
 }
 

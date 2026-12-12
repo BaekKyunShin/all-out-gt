@@ -11,8 +11,8 @@
  * - P5 이미지 클립(조작법 사진): inset(100% 0 0 0) → inset(0), 1s expo.inOut + 안쪽 그림 scale 1.25 → 1, 1.4s expo.out, 한 번만.
  *   끝나면 transform을 지워 CSS의 hover 확대(`scale` 속성)와 겹치지 않게 한다.
  *
- * - 서킷 띠(D3안): 띠가 화면 아래 85%에 닿으면 P5와 같은 클립(inset(100% 0 0 0) → 0, 1s expo.inOut)으로 한 번 열리고
- *   안쪽 사진은 scale 1.2 → 1(1.4s expo.out), 이름·길이는 0.35초 뒤 y 24 → 0(0.8s expo.out, 0.06초 간격, 첫 화면 글과 같은 값).
+ * - 서킷 띠(D3안): 띠가 화면 아래 85%에 닿으면 사진이 P5와 같은 클립(inset(100% 0 0 0) → 0, 1s expo.inOut)으로 한 번 열리고
+ *   안쪽 사진은 scale 1.2 → 1(1.4s expo.out), 사진 아래 이름·길이는 0.35초 뒤 y 24 → 0(0.8s expo.out, 0.06초 간격, 첫 화면 글과 같은 값).
  *   데스크톱(1024px 이상)에서는 스크롤 동안 사진이 yPercent −8 → 8로 띠보다 느리게 지나간다(scrub, Stas Bondar 사례의 패럴랙스).
  *
  * 움직임을 줄인 화면, 스크립트가 없는 경우에는 처음부터 다 보인다.
@@ -71,15 +71,16 @@ function intro(): void {
   const cells = cover.querySelectorAll<HTMLElement>('.strip__cell');
 
   gsap.set(img, { scale: 1.08 });
-  gsap.set(parts, { autoAlpha: 0, y: 24 });
-  gsap.set(cells, { autoAlpha: 0, y: 16 });
+  // 숨길 때는 opacity만 쓴다(visibility를 숨기면 그동안 Tab·화면 읽기에서 빠진다).
+  gsap.set(parts, { opacity: 0, y: 24 });
+  gsap.set(cells, { opacity: 0, y: 16 });
   root.classList.remove('intro');
 
   gsap
     .timeline()
     .to(img, { scale: 1, duration: 1.6, ease: 'expo.out', clearProps: 'scale,transform' }, 0)
-    .to(parts, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'expo.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' }, 0.1)
-    .to(cells, { autoAlpha: 1, y: 0, duration: 0.7, ease: 'power3.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' }, 0.45);
+    .to(parts, { opacity: 1, y: 0, duration: 0.8, ease: 'expo.out', stagger: 0.06, clearProps: 'opacity,transform' }, 0.1)
+    .to(cells, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out', stagger: 0.06, clearProps: 'opacity,transform' }, 0.45);
 }
 
 /** 띠 패럴랙스: 사진은 띠보다 천천히 올라가고(아래로 12%), 위에 바탕색 막이 조금씩 짙어진다. 띠 윗변이 화면 위에 닿을 때부터 띠가 다 지나갈 때까지. */
@@ -109,25 +110,28 @@ function images(): void {
   }
 }
 
-/** 서킷 띠: 한 번 열리는 클립 + 안쪽 사진이 제자리로 + 이름·길이가 뒤따라 올라온다. clip-path를 못 쓰면 건너뛴다(그대로 보인다). */
+/** 서킷 띠: 사진이 한 번 열리는 클립 + 안쪽 사진이 제자리로 + 사진 아래 이름·길이가 뒤따라 올라온다. clip-path를 못 쓰면 건너뛴다(그대로 보인다).
+ *  이름·길이는 opacity로만 숨긴다(visibility를 숨기면 그동안 제목 이동·Tab에서 빠진다). */
 function circuits(): void {
   if (!CSS.supports('clip-path', 'inset(0)')) return;
   for (const band of gsap.utils.toArray<HTMLElement>('.circuit')) {
-    const img = band.querySelector('[data-circuit] img');
+    const media = band.querySelector('[data-circuit]');
+    const img = media?.querySelector('img');
     const text = band.querySelector('.circuit__text');
     const parts = text ? [...text.children] : [];
+    if (!media || !img) continue;
     gsap
       .timeline({ scrollTrigger: { trigger: band, start: 'top 85%', once: true } })
       .fromTo(
-        band,
+        media,
         { clipPath: 'inset(100% 0% 0% 0%)' },
         { clipPath: 'inset(0% 0% 0% 0%)', duration: 1, ease: 'expo.inOut', clearProps: 'clipPath' },
       )
       .fromTo(img, { scale: 1.2 }, { scale: 1, duration: 1.4, ease: 'expo.out' }, 0)
       .fromTo(
         parts,
-        { autoAlpha: 0, y: 24 },
-        { autoAlpha: 1, y: 0, duration: 0.8, ease: 'expo.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' },
+        { opacity: 0, y: 24 },
+        { opacity: 1, y: 0, duration: 0.8, ease: 'expo.out', stagger: 0.06, clearProps: 'opacity,transform' },
         0.35,
       );
   }
