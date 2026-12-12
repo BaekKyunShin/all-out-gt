@@ -33,7 +33,7 @@ test('빠른 출발: 트랙과 시간·날씨를 고르면 그 조건으로 출�
   const go = page.locator('[data-quick-link]');
   await expect(go).toHaveAttribute('href', '/play/?track=coast&tod=sunset&weather=clear');
   await page.getByText('네오 시티', { exact: true }).click();
-  await page.getByText('밤 · 비', { exact: true }).click();
+  await page.locator('.quick').getByText('비 오는 밤', { exact: true }).click();
   await expect(go).toHaveAttribute('href', '/play/?track=city&tod=night&weather=rain');
 });
 

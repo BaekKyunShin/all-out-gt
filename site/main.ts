@@ -178,7 +178,7 @@ function openSheet(href: string, why: 'touch' | 'no-webgl', shareFailed = false)
   const canShare = why === 'touch' && !shareFailed && typeof navigator.share === 'function';
   if (why === 'no-webgl') {
     setText('[data-sheet-title]', '이 브라우저는 3D 화면을 지원하지 않아요');
-    setText('[data-sheet-body]', '크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있으면 켜야 해요.');
+    setText('[data-sheet-body]', '크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요.');
     copy.textContent = '링크 복사';
   }
   // 공유 창이 없으면 복사가 주 버튼이 된다.
@@ -237,7 +237,7 @@ if (device.canPlay) {
   const idle = (): void => {
     const ok = hasWebGL2();
     if (check) {
-      check.textContent = ok ? '이 PC에서 실행할 수 있어요' : '이 브라우저는 3D 화면을 지원하지 않아요';
+      check.textContent = ok ? '이 브라우저에서 바로 할 수 있어요' : '이 브라우저는 3D 화면을 지원하지 않아요';
       check.dataset.ok = ok ? '1' : '0';
     }
     if (ok && !device.saveData) prefetchGame(device);
