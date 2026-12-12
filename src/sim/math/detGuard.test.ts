@@ -15,10 +15,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SRC = join(ROOT, 'src');
 const SIM = join(SRC, 'sim');
 
-/** 엔진마다 결과가 다를 수 있는 Math 함수(`**`·`**=`는 Math.pow와 같아 따로 잡는다). */
+/** 엔진마다 결과가 다를 수 있는 Math 함수 + 판마다 다른 Math.random(`**`·`**=`는 Math.pow와 같아 따로 잡는다). */
 const FORBIDDEN_MATH = new Set([
   'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh',
-  'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'pow', 'hypot', 'cbrt',
+  'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'pow', 'hypot', 'cbrt', 'random',
 ]);
 
 /** 저장소 tsconfig의 모듈 해석 옵션(bundler — `.js` → `.ts`, 폴더 → index.ts, JSON). */
