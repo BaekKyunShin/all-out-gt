@@ -5,13 +5,15 @@ import { playwright } from '@vitest/browser-playwright';
 
 /**
  * 파이어폭스(157까지)는 macOS 27에서 실행 파일로 바로 띄우면 ~/Library/Application Support/Firefox를 읽지 못해
- * 「Could not find profile folder.」로 바로 끝난다(Mozilla 버그 2078511 — 158에서 고침). 앱 데이터 폴더를 임시 폴더로 돌려 비켜 간다
- * (geckodriver가 고친 방법과 같다. 다른 OS에서는 실행끼리 나뉠 뿐 차이가 없다).
+ * 「Could not find profile folder.」로 바로 끝난다(Mozilla 버그 2078511 — 158에서 고침). 맥에서만 앱 데이터 폴더를 고정된 임시 폴더로
+ * 돌려 비켜 간다(geckodriver가 고친 방법과 같다 — 사용자의 실제 파이어폭스 데이터와도 떨어진다).
+ * Playwright 파이어폭스가 158 이상이면 지운다(Mozilla 2078511).
  */
 const firefoxData = join(tmpdir(), 'all-out-gt-firefox');
-const firefox = playwright({
-  launchOptions: { env: { ...process.env, MOZ_APP_DATA: join(firefoxData, 'app'), MOZ_LOCAL_APP_DATA: join(firefoxData, 'local') } },
-});
+const firefox =
+  process.platform === 'darwin'
+    ? playwright({ launchOptions: { env: { ...process.env, MOZ_APP_DATA: join(firefoxData, 'app'), MOZ_LOCAL_APP_DATA: join(firefoxData, 'local') } } })
+    : playwright();
 
 export default defineConfig({
   test: {

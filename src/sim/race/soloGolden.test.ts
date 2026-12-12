@@ -2,19 +2,21 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { fromBase64, toBase64 } from '../../core/base64';
-import { CARS } from '../../data/cars';
-import { TRACKS, trackById } from '../../data/tracks';
-import type { TrackDef } from '../../data/tracks/types';
 import { keyboardDriver } from '../ai/keyboardDriver';
-import { buildTrack, type Track } from '../track/track';
-import type { AssistLevel } from '../vehicle/assistLevels';
-import { flatTrack } from '../vehicle/testTracks';
 import { emptyInput, type DriverInput } from '../vehicle/types';
 import { decodeInputs, encodeInputs } from './ghostCodec';
 import { GhostRecorder } from './ghostRecorder';
-import type { SoloRun } from './soloRun';
-import { replayLog } from './soloReplay';
-import { soloStart, soloStartOn, startSoloRun, type SoloStart } from './soloStart';
+import {
+  SOLO_GOLDEN_CASES as CASES,
+  SOLO_GOLDEN_TICKS as TICKS,
+  replaySoloGolden,
+  soloGoldenEnd,
+  soloGoldenEndDiff,
+  type SoloGoldenCase as Case,
+  type SoloGoldenEntry as Golden,
+  type SoloGoldenFile as GoldenFile,
+} from './soloGoldenCases';
+import { startSoloRun } from './soloStart';
 import { SIM_VERSION } from '../version';
 import { regenRefusal, staleBaseline } from '../versionGuard';
 
@@ -29,69 +31,6 @@ const UPDATE = process.env.UPDATE_SOLO_GOLDEN === '1';
 /** 기준값만 다시 만드는 명령(처음 만들 때·경우를 더할 때). */
 const REGEN = 'UPDATE_SOLO_GOLDEN=1 npx vitest run --project unit src/sim/race/soloGolden.test.ts';
 const FILE = fileURLToPath(new URL('./soloGolden.json', import.meta.url));
-const TICKS = 3600;
-const CAR = CARS.find((c) => c.id === 'porsche-911-gt3-rs')!;
-
-interface End {
-  x: number;
-  z: number;
-  yaw: number;
-  speed: number;
-  nitro: number;
-  marks: number;
-}
-
-/** 비교할 끝 상태(JSON에 키가 빠져도 건너뛰지 않게 정해 둔다). */
-const END_KEYS = ['x', 'z', 'yaw', 'speed', 'nitro', 'marks'] as const satisfies readonly (keyof End)[];
-
-/**
- * 기준값 경우(JSON 키: 보조 0단계는 트랙 id 그대로, 그 밖은 `<트랙>@level<단계>`).
- * 각본 race = 트랙을 도는 키보드 운전자(ai/keyboardDriver), pulses = 평지 미끄러짐 되풀이(아래 pulseDriver).
- */
-interface Case {
-  key: string;
-  build: () => Track;
-  /** 지은 트랙 → 시작 상태(기록 도전·검증과 같은 soloStart). */
-  start: (track: Track) => SoloStart;
-  level: AssistLevel;
-  script: 'race' | 'pulses';
-}
-
-const onTrack = (def: TrackDef, level: AssistLevel): Case => ({
-  key: level === 0 ? def.id : `${def.id}@level${level}`,
-  build: () => buildTrack(def.layout),
-  start: (track) => soloStart({ trackId: def.id, carId: CAR.id, surface: 'dry', assists: level }, track),
-  level,
-  script: 'race',
-});
-
-const CASES: readonly Case[] = [
-  ...TRACKS.map((def) => onTrack(def, 0)),
-  onTrack(trackById('city')!, 1),
-  onTrack(trackById('proving')!, 2),
-  { key: 'flat@level1', build: flatTrack, start: (track) => soloStartOn({ track, startS: 0 }, CAR, 'dry', 1), level: 1, script: 'pulses' },
-];
-
-interface Golden {
-  /** base64(encodeInputs(조작 기록)). */
-  inputs: string;
-  end: End;
-}
-
-interface GoldenFile {
-  /** 만든 때의 SIM_VERSION. */
-  sim: number;
-  cases: Record<string, Golden>;
-}
-
-function freshRun(c: Case, track: Track): SoloRun {
-  return startSoloRun(c.start(track));
-}
-
-function endOf(run: SoloRun): End {
-  const v = run.vehicle;
-  return { x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, nitro: v.nitro, marks: run.marks.length };
-}
 
 /** 평지 각본: 출발 뒤 가속하다가, 꺾으며 가속(미끄러짐 시작) → 가속을 놓고 반대로 잡기를 되풀이한다(틱 수). */
 const PULSE_FROM = 240;
@@ -115,7 +54,7 @@ function pulseDriver(t: number, out: DriverInput): void {
 
 function record(c: Case): Golden {
   const track = c.build();
-  const run = freshRun(c, track);
+  const run = startSoloRun(c.start(track));
   const drive = c.script === 'race' ? keyboardDriver(track, run.vehicle) : pulseDriver;
   const rec = new GhostRecorder();
   rec.begin(run);
@@ -125,17 +64,7 @@ function record(c: Case): Golden {
     const r = run.tick(input);
     rec.onTick(run, input, r);
   }
-  return { inputs: toBase64(encodeInputs(rec.log())), end: endOf(run) };
-}
-
-/** 저장된 조작을 지금 물리로 다시 돌린 끝 상태. */
-function replayEnd(c: Case, g: Golden): End {
-  return endOf(replayLog(freshRun(c, c.build()), decodeInputs(fromBase64(g.inputs))));
-}
-
-/** 끝 상태에서 달라진 값(「x 874.51 → 874.52」). */
-function endDiff(saved: End, now: End): string[] {
-  return END_KEYS.filter((k) => now[k] !== saved[k]).map((k) => `${k} ${saved[k]} → ${now[k]}`);
+  return { inputs: toBase64(encodeInputs(rec.log())), end: soloGoldenEnd(run) };
 }
 
 function readGolden(): GoldenFile | undefined {
@@ -151,7 +80,7 @@ describe('기록 도전 물리 기준값(저장된 조작 30초 다시 달리기
       // 물리가 바뀌었는지는 저장된 조작을 지금 물리로 다시 돌려 본다(각본 운전자만 고친 것은 물리 변화가 아니다).
       const changed = CASES.filter((c) => {
         const g = saved?.cases[c.key];
-        return g !== undefined && endDiff(g.end, replayEnd(c, g)).length > 0;
+        return g !== undefined && soloGoldenEndDiff(g.end, replaySoloGolden(c, g.inputs)).length > 0;
       }).map((c) => c.key);
       const refusal = regenRefusal({ savedSim: saved?.sim, sim: SIM_VERSION, changed });
       if (refusal) throw new Error(refusal);
@@ -174,7 +103,7 @@ describe('기록 도전 물리 기준값(저장된 조작 30초 다시 달리기
       const g = saved?.cases[c.key];
       expect(g, `soloGolden.json에 ${c.key}가 없다 — 만든다: ${REGEN}`).toBeDefined();
       expect(decodeInputs(fromBase64(g!.inputs)).ticks).toBe(TICKS);
-      const diff = endDiff(g!.end, replayEnd(c, g!));
+      const diff = soloGoldenEndDiff(g!.end, replaySoloGolden(c, g!.inputs));
       if (diff.length > 0) throw new Error(`${diff.join(', ')} — ${staleBaseline({ savedSim: saved!.sim, sim: SIM_VERSION, changed: [c.key] })}`);
     });
   }

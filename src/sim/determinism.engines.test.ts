@@ -5,12 +5,14 @@ import { digest, physicsInputs } from './fingerprint';
 import { DMath } from './math/detMath';
 import { decodeInputs } from './race/ghostCodec';
 import fixture from './race/lapFixture.json';
+import soloGoldenJson from './race/soloGolden.json';
+import { SOLO_GOLDEN_CASES, replaySoloGolden, soloGoldenEndDiff, type SoloGoldenFile } from './race/soloGoldenCases';
 import type { SoloRun } from './race/soloRun';
 import { replayLog } from './race/soloReplay';
 import { soloStart, startSoloRun, type SoloKey } from './race/soloStart';
 import type { AssistLevel } from './vehicle/assistLevels';
 import { SIM_VERSION } from './version';
-import { REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, staleBaseline } from './versionGuard';
+import { REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, regenRefusal, staleBaseline } from './versionGuard';
 
 /**
  * 엔진 간 결정론: 온라인 기록판의 서버(Node·V8)가 선수의 조작 기록을 다시 달려 브라우저에서 낸 것과 비트까지 같은 랩을 내는지.
@@ -21,7 +23,10 @@ import { REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, staleBaseline } from './version
  *  (b) 물리 입력 — 차 12종 calibrate · 트랙 표본 배열·시작 자리 · 노면 접지 · 보조 묶음 · 상수(지문과 같은 부분, 트랙은 배열마다).
  *  (c) 키보드 한 바퀴 고정본(race/lapFixture.json)을 서버 검증과 같은 길(soloStart → replayLog)로 다시 달린 랩·끝 상태 전부.
  *      1초마다 상태 지문을 남겨 다르면 처음 갈린 때를 알린다.
- * 기준 파일은 Node에서 UPDATE_ENGINE_GOLDEN=1일 때만 쓴다(브라우저에는 fs가 없다 — JSON을 가져와 견주기만).
+ *  (d) 기록 도전 기준값(race/soloGolden.json — 도심·보조 단계·평지 미끄러짐 등 30초 경우들)을 같은 길로 다시 달린 끝 상태.
+ *      기준은 soloGolden.json에 Node가 적어 둔 끝 상태 그대로(여기 따로 두지 않는다).
+ * 기준 파일은 Node에서 UPDATE_ENGINE_GOLDEN=1일 때만 쓴다(브라우저에는 fs가 없다 — JSON을 가져와 견주기만). 다른 기준 파일처럼
+ * 물리가 바뀌었는데(같은 표본·같은 고정본의 결과가 달라짐) SIM_VERSION이 그대로면 다시 만들기를 거절한다.
  * Node에서 다르면 시뮬레이션·DMath·고정본이 바뀐 것이고, 브라우저에서만 다르면 그 엔진에서 결과가 갈린 것이다(결정론이 깨졌다).
  */
 
@@ -52,8 +57,12 @@ interface Golden {
   trackDetail: Record<string, string>;
   /** 함수마다 표본 출력(float64 리틀 엔디언 바이트의 base64, NaN은 한 모양). */
   dmath: Record<string, string>;
+  /** 다시 달린 고정본(race/lapFixture.json 전체)의 지문 — 고정본을 새로 만든 것과 물리가 바뀐 것을 가른다. */
+  fixture: string;
   lap: { lapMs: number | undefined; ticks: number; end: Omit<Checkpoint, 'tick'> & { nitro: number }; checkpoints: Checkpoint[] };
 }
+
+const soloGolden = soloGoldenJson as SoloGoldenFile;
 
 // ── (a) DMath 표본 ──────────────────────────────────────────────────────────
 
@@ -267,7 +276,24 @@ function compute(): Golden {
   for (const [name, v] of Object.entries(inputs)) parts[name] = digest(v);
   const lap = replayFixture();
   parts.lap = digest(lap);
-  return { sim: SIM_VERSION, parts, trackDetail: trackDetailOf(inputs), dmath, lap };
+  return { sim: SIM_VERSION, parts, trackDetail: trackDetailOf(inputs), dmath, fixture: digest(fixture), lap };
+}
+
+/**
+ * 저장된 기준과 견줘 물리가 바뀐 부분(regenRefusal에 넘긴다): 같은 표본인데 DMath 출력이 다름 · 물리 입력 부분이 다르거나 생기거나 없어짐 ·
+ * 같은 고정본인데 다시 달린 결과가 다름. 표본이나 고정본만 새로 만든 것은 물리 변화가 아니다.
+ */
+function physicsChanges(saved: Golden, now: Golden): string[] {
+  const names = new Set([...Object.keys(saved.parts), ...Object.keys(now.parts)]);
+  return [...names]
+    .filter((k) => saved.parts[k] !== now.parts[k])
+    .filter((k) => {
+      if (k === 'dmath:inputs') return false;
+      if (k.startsWith('dmath:')) return saved.parts['dmath:inputs'] === now.parts['dmath:inputs'];
+      if (k === 'lap') return saved.fixture === now.fixture;
+      return true;
+    })
+    .sort();
 }
 
 /** Node에서만: fs는 변수 이름으로 가져와 브라우저 번들이 node:fs를 풀지 않게 한다. */
@@ -287,6 +313,8 @@ describe('엔진 간 결정론(Node 기준과 비트까지 같은가)', () => {
       if (fixture.sim !== SIM_VERSION) throw new Error(`고정본이 옛 물리(SIM_VERSION ${fixture.sim})다 — 먼저: ${REGEN_LAP_FIXTURE}`);
       const g = compute();
       if (g.lap.lapMs !== fixture.lapMs) throw new Error(`고정본을 다시 달린 랩(${g.lap.lapMs})이 고정본(${fixture.lapMs})과 다르다 — 먼저: ${REGEN_LAP_FIXTURE}`);
+      const refusal = regenRefusal({ savedSim: golden?.sim, sim: SIM_VERSION, changed: golden ? physicsChanges(golden, g) : [] });
+      if (refusal) throw new Error(refusal);
       await writeGolden(g);
     });
     return;
@@ -363,5 +391,19 @@ describe('엔진 간 결정론(Node 기준과 비트까지 같은가)', () => {
       where = `처음 갈린 때: ${want.tick}틱(${want.tick / 120}초) 이전 1초 안 — ${moved.join(', ') || '위치·방향·속도는 같고 다른 상태가 다르다'}`;
     }
     throw new Error(`랩 ${g.lap.lapMs} → ${lap.lapMs} · 틱 ${g.lap.ticks} → ${lap.ticks} · 끝 x ${g.lap.end.x} → ${lap.end.x}\n${where}\n${WHERE}`);
+  });
+
+  it('(d) 기록 도전 기준값(race/soloGolden.json) 경우마다 저장된 조작을 다시 달린 끝 상태가 비트까지 같다', { timeout: 60_000 }, () => {
+    const problems: string[] = [];
+    for (const c of SOLO_GOLDEN_CASES) {
+      const g = soloGolden.cases[c.key];
+      if (!g) {
+        problems.push(`${c.key}: soloGolden.json에 없다`);
+        continue;
+      }
+      const diff = soloGoldenEndDiff(g.end, replaySoloGolden(c, g.inputs));
+      if (diff.length > 0) problems.push(`${c.key}: ${diff.join(', ')}`);
+    }
+    if (problems.length > 0) throw new Error(`${problems.join('\n')}\n${WHERE}`);
   });
 });

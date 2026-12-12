@@ -114,7 +114,7 @@ const NAN_BYTES = new Uint8Array([0, 0, 0, 0, 0, 0, 0xf8, 0x7f]);
  * 값을 해시에 넣는다: 숫자는 float64 비트(리틀 엔디언, 반올림 없이), 배열·형식 배열은 길이와 함께, 객체(클래스 인스턴스 포함)는 키 순서로.
  * 형식 배열은 바이트 그대로(이 기기의 바이트 순서 — 지금 쓰는 모든 기기가 리틀 엔디언. 그 안의 NaN 비트는 고르지 않는다).
  */
-export function feed(h: Sha256, v: unknown): void {
+function feed(h: Sha256, v: unknown): void {
   if (typeof v === 'number') {
     num.setFloat64(0, v, true);
     h.update('n').update(Number.isNaN(v) ? NAN_BYTES : numBytes);
@@ -148,7 +148,7 @@ export function digest(v: unknown): string {
 }
 
 /** 트랙의 공개 표본 배열 전부(형식 배열인 필드)와 길이·간격 + 기록 도전 출발선·시작 자리·시작 부스트(soloStart). */
-export function trackSamples(def: TrackDef): { samples: Record<string, unknown>; startS: number; grid: unknown; nitro: number } {
+function trackSamples(def: TrackDef): { samples: Record<string, unknown>; startS: number; grid: unknown; nitro: number } {
   const track = buildTrack(def.layout);
   const samples: Record<string, unknown> = { length: track.length, count: track.count, spacing: track.spacing };
   for (const [k, v] of Object.entries(track)) if (ArrayBuffer.isView(v)) samples[k] = v;
