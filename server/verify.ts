@@ -1,0 +1,47 @@
+import { fromBase64 } from '../src/core/base64';
+import { CARS } from '../src/data/cars';
+import { SURFACES } from '../src/data/challenge';
+import { isChallengeTrack, trackById } from '../src/data/tracks';
+import type { Submission } from '../src/online/submission';
+import { decodeInputs } from '../src/sim/race/ghostCodec';
+import type { InputLog } from '../src/sim/race/ghostTypes';
+import { checkInputLog, type LogProblem } from '../src/sim/race/inputLogCheck';
+import { replayLog } from '../src/sim/race/soloReplay';
+import { soloStart, startSoloRun } from '../src/sim/race/soloStart';
+import { buildTrack, type Track } from '../src/sim/track/track';
+import { isAssistLevel } from '../src/sim/vehicle/assistLevels';
+import type { CarClass } from '../src/sim/vehicle/types';
+import { SIM_VERSION } from '../src/sim/version';
+
+/**
+ * 검증 결과. 실패 까닭: version = 다른 물리 버전(설계 2-5 「새 버전」) · cell = 받지 않는 칸(트랙·노면·차·보조 단계) ·
+ * decode = 조작 기록을 풀 수 없음 · unfinished = 다시 달려도 결승선을 지나지 못함 · 그 밖 = 조작 기록 검사(checkInputLog)의 까닭.
+ */
+export type VerifyResult = { ok: true; lapMs: number; carClass: CarClass } | { ok: false; reason: 'version' | 'cell' | 'decode' | 'unfinished' | LogProblem };
+
+/** 함수 인스턴스가 다시 쓰이는 동안(Fluid compute) 트랙마다 한 번만 짓는다. */
+const tracks = new Map<string, Track>();
+
+/**
+ * 올린 기록을 검증한다(설계 3-3의 2~4): 칸 → 물리 버전 → 조작 기록 풀기·검사 → 같은 판을 지어(soloStart) 다시 달리기.
+ * 랩은 서버가 다시 달린 값만 쓴다(브라우저가 보낸 clientLapMs는 보지 않는다). 보조 묶음은 받지 않고 단계로만 만든다.
+ */
+export function verifySubmission(s: Submission): VerifyResult {
+  if (s.sim !== SIM_VERSION) return { ok: false, reason: 'version' };
+  const def = trackById(s.trackId);
+  const car = CARS.find((c) => c.id === s.carId);
+  if (!def || !isChallengeTrack(def) || !car || !SURFACES.includes(s.surface) || !isAssistLevel(s.assists)) return { ok: false, reason: 'cell' };
+  let log: InputLog;
+  try {
+    log = decodeInputs(fromBase64(s.inputs));
+  } catch {
+    return { ok: false, reason: 'decode' };
+  }
+  const problem = checkInputLog(log);
+  if (problem) return { ok: false, reason: problem };
+  let track = tracks.get(def.id);
+  if (!track) tracks.set(def.id, (track = buildTrack(def.layout)));
+  const run = replayLog(startSoloRun(soloStart({ trackId: def.id, carId: car.id, surface: s.surface, assists: s.assists }, track)), log);
+  if (!run.finished || run.lapMs === undefined) return { ok: false, reason: 'unfinished' };
+  return { ok: true, lapMs: run.lapMs, carClass: car.carClass };
+}

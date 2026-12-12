@@ -1,6 +1,6 @@
 import { CARS } from '../../../data/cars';
 import { resolveConditions, type TimeOfDay, type Weather } from '../../../data/conditions';
-import { TRACKS } from '../../../data/tracks';
+import { TRACKS, isChallengeTrack } from '../../../data/tracks';
 import type { TrackDef } from '../../../data/tracks/types';
 import type { SaveData } from '../../../save/store';
 import { buildTrack, type Track } from '../../../sim/track/track';
@@ -17,9 +17,9 @@ import { TIME_LABEL, WEATHER_LABEL, formatKm, outlinePath, roundKm, withUnit, ty
 const DEG = Math.PI / 180;
 const MINUS = '−';
 
-/** 메뉴에서 고를 수 있는 트랙: 개발용 시험 트랙을 뺀 전부(트랙이 늘면 저절로 늘어난다). */
+/** 메뉴에서 고를 수 있는 트랙: 개발용 시험 트랙을 뺀 전부(트랙이 늘면 저절로 늘어난다 — 규칙은 isChallengeTrack). */
 export function selectableTracks(tracks: readonly TrackDef[] = TRACKS): TrackDef[] {
-  return tracks.filter((t) => t.theme !== 'proving');
+  return tracks.filter(isChallengeTrack);
 }
 
 // ── 코너 ─────────────────────────────────────────────────────────────────

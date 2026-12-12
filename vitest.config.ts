@@ -23,8 +23,9 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/**/*.test.ts'],
-          exclude: ['src/**/*.browser.test.ts', 'src/**/*.slow.test.ts'],
+          // server/: 온라인 기록판 서버 규칙(검증·계정·순위) — Node에서 돈다.
+          include: ['src/**/*.test.ts', 'server/**/*.test.ts'],
+          exclude: ['**/*.browser.test.ts', '**/*.slow.test.ts'],
         },
       },
       {

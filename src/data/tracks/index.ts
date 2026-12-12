@@ -9,3 +9,11 @@ export const TRACKS: readonly TrackDef[] = [COAST_CIRCUIT, CITY_CIRCUIT, PROVING
 export function trackById(id: string): TrackDef | undefined {
   return TRACKS.find((t) => t.id === id);
 }
+
+/**
+ * 기록 도전(과 메뉴)에서 고를 수 있는 트랙인가: 개발용 시험 트랙(proving)만 뺀다.
+ * 메뉴 목록(`selectableTracks`)과 온라인 기록 검증 서버(`server/verify.ts` — 이 밖의 트랙 기록은 받지 않는다)가 같은 규칙을 쓴다.
+ */
+export function isChallengeTrack(def: TrackDef): boolean {
+  return def.theme !== 'proving';
+}
