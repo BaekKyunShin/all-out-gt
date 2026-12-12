@@ -1521,21 +1521,6 @@ main {
   font-weight: var(--num-w);
   letter-spacing: var(--num-ls);
 }
-/* D3+안: 이름 아래 2px 빨간 줄. 띠를 스크롤로 지나는 동안 왼쪽부터 찬다(site/motion.ts, scrub). 움직임이 없으면 그리지 않는다(장식). */
-.circuit__line {
-  display: none;
-  flex-basis: 100%;
-  height: 2px;
-  margin-top: 6px;
-  background: var(--signal);
-  transform-origin: 0% 50%;
-}
-@media (prefers-reduced-motion: no-preference) {
-  html.js .circuit__line {
-    display: block;
-    transform: scaleX(0);
-  }
-}
 .circuit__len small {
   margin-left: 3px;
   font-family: var(--font);
@@ -1801,9 +1786,10 @@ main {
   }
 }
 
-/* D3+안: 칸 제목 줄마다 덮였다 걷히는 단색 블록(Lando Norris, site/motion.ts). 자리와 크기는 스크립트가 줄 글 폭에 맞춰 적는다. 끝나면 지운다. */
+/* D3+안: 칸 제목 줄마다 덮였다 걷히는 단색 블록(Lando Norris, site/motion.ts). 빨강은 머리띠 시작 블록에만 두고 여기는 글자색.
+   자리와 크기는 스크립트가 줄 글 폭에 맞춰 적는다. 끝나면 지운다. */
 .wipe-block {
   position: absolute;
-  background: var(--signal);
+  background: var(--text-1);
   pointer-events: none;
 }
