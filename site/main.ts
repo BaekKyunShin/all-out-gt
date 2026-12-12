@@ -177,7 +177,6 @@ function openSheet(href: string, why: 'touch' | 'no-webgl', shareFailed = false)
   const copy = sheet.querySelector<HTMLButtonElement>('[data-copy]')!;
   const canShare = why === 'touch' && !shareFailed && typeof navigator.share === 'function';
   if (why === 'no-webgl') {
-    setText('[data-sheet-eyebrow]', '실행 환경');
     setText('[data-sheet-title]', '이 브라우저는 3D 화면을 지원하지 않아요');
     setText('[data-sheet-body]', '크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있으면 켜야 해요.');
     copy.textContent = '링크 복사';
@@ -240,7 +239,6 @@ if (device.canPlay) {
     if (check) {
       check.textContent = ok ? '이 PC에서 실행할 수 있어요' : '이 브라우저는 3D 화면을 지원하지 않아요';
       check.dataset.ok = ok ? '1' : '0';
-      check.hidden = false;
     }
     if (ok && !device.saveData) prefetchGame(device);
   };
@@ -263,6 +261,12 @@ if (device.canPlay) {
     document.addEventListener('focusin', intent);
   }
 }
+
+// 「사양 확인」: 닫혀 있는 질문으로 가면 답이 안 보이니 열어 두고 간다.
+document.querySelector('[data-open-faq]')?.addEventListener('click', () => {
+  const pc = document.getElementById('faq-pc');
+  if (pc instanceof HTMLDetailsElement) pc.open = true;
+});
 
 // ── 머리띠 밑줄, 휴대폰 아래 버튼(시작 상자를 지나면 붙고, 맨 아래 바닥글에서는 숨긴다). 스크롤 이벤트 대신 보이는지만 본다 ──
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');

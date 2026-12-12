@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import type { OutputAsset, OutputBundle } from 'rolldown';
 import type { Connect, Plugin } from 'vite';
-import { CARS } from '../src/data/cars';
 import { renderNews } from './news';
 import { GAME_PARAMS } from './params';
 
@@ -14,7 +13,6 @@ import { GAME_PARAMS } from './params';
  * - 개발 서버: 지금처럼 `/` = 게임(작업 습관·E2E 그대로), 랜딩은 `/site/`, `/play/`는 게임으로 넘긴다.
  *
  * 랜딩에 채우는 것
- * - `<!--@cars-->`: 차고 목록(src/data/cars.ts — 게임에 차가 늘면 같이 는다). 포털형 첫 화면에는 자리가 없다.
  * - `<!--@news-->`: 소식 목록(site/news.ts, 실제 커밋에서 옮긴 항목). 빌드 날짜에서 사흘 안의 소식에는 N 표시
  * - `%BUILD_DATE%`·`%BUILD_DATE_KO%`: 마지막 커밋 날짜(업데이트 표시·구조화 데이터)
  * - `%GAME_PARAMS%`: 게임이 읽는 주소 키 목록(site/params.ts). 첫 화면 주소에 이 키가 붙어 오면 게임으로 넘긴다.
@@ -37,7 +35,6 @@ export function landingSite(): Plugin {
       handler(html, ctx) {
         if (!ctx.path.startsWith('/site/')) return html;
         return html
-          .replace('<!--@cars-->', renderCars())
           .replace('<!--@news-->', renderNews(undefined, date))
           .replaceAll('%GAME_PARAMS%', JSON.stringify(GAME_PARAMS))
           .replaceAll('%BUILD_DATE_KO%', koDate(date))
@@ -102,49 +99,4 @@ function buildDate(): string {
 function koDate(iso: string): string {
   const [, m, d] = iso.split('-').map(Number);
   return `${m}월 ${d}일`;
-}
-
-const CLASS_ORDER = ['S', 'A', 'B'] as const;
-const BRAND_KO: Record<string, string> = {
-  Mazda: '마쓰다',
-  Ford: '포드',
-  BMW: 'BMW',
-  Porsche: '포르쉐',
-  Nissan: '닛산',
-  Audi: '아우디',
-  'Mercedes-AMG': '메르세데스-AMG',
-  Ferrari: '페라리',
-  McLaren: '맥라렌',
-  Lamborghini: '람보르기니',
-  Bugatti: '부가티',
-};
-
-const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-/** 차고 카드(정적 HTML — 검색 엔진이 그대로 읽는다). S → A → B, 같은 등급은 출력 높은 순. */
-export function renderCars(): string {
-  const cars = [...CARS].sort(
-    (a, b) => CLASS_ORDER.indexOf(a.carClass as 'S') - CLASS_ORDER.indexOf(b.carClass as 'S') || b.engine.powerHp - a.engine.powerHp,
-  );
-  return cars
-    .map((c) => {
-      const name = `${c.brand} ${c.model}`;
-      const ko = BRAND_KO[c.brand] ?? c.brand;
-      return `<li class="car" data-class="${esc(c.carClass)}">
-              <a class="car__link" href="/play/?car=${encodeURIComponent(c.id)}" data-play data-car="${esc(c.id)}">
-                <span class="car__head">
-                  <span class="car__name"><span class="car__brand">${esc(ko)}</span><span class="car__model">${esc(c.model)}</span></span>
-                  <span class="car__class" title="${esc(c.carClass)} 클래스">${esc(c.carClass)}</span>
-                </span>
-                <img class="car__img" src="/assets/cars/thumbs/${encodeURIComponent(c.id)}.webp" width="960" height="320" loading="lazy" decoding="async" alt="${esc(name)} 옆모습" />
-                <span class="car__specs">
-                  <span><b class="num">${c.engine.powerHp.toLocaleString('en-US')}<i>hp</i></b><small>출력</small></span>
-                  <span><b class="num">${c.targets.zeroTo100.toFixed(1)}<i>초</i></b><small>제로백</small></span>
-                  <span><b class="num">${c.targets.topSpeedKmh}<i>km/h</i></b><small>최고 속도</small></span>
-                </span>
-                <span class="car__go">이 차로 달리기</span>
-              </a>
-            </li>`;
-    })
-    .join('\n            ');
 }

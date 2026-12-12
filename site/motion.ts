@@ -2,13 +2,15 @@
  * 포털형 첫 화면의 움직임. 값은 모두 레퍼런스에서 가져왔다(/mnt/project-files/racing-site/research/motion-references.md).
  *
  * - P1 출발 신호 인트로(배너): 출발 신호 다섯 개가 0.1초 간격으로 켜지고, 빨간 판이 위로 걷히며(clip-path, 0.9s expo.inOut)
- *   한 줄 소개가 줄 단위 마스크에서 올라온다(yPercent 110 → 0, 1s, stagger 0.08, expo.out). 전체 약 1.4초.
+ *   첫 슬라이드의 제목·설명이 올라온다(y 12 → 0, 0.6s, power3.out). 전체 약 1.4초.
  *   시작 버튼은 배너 밖에 있고 처음부터 보인다. 이 탭에서 처음 열 때만, 머리 스크립트가 1.2초 뒤 풀기 전에 이 모듈이 왔을 때만 돈다.
  * - P3 제목 마스크(트랙과 차 · 조작법 · 로드맵 · 자주 묻는 질문): 단어 단위, yPercent 110 → 0, 1s, stagger 0.05, expo.out, 한 번만.
  * - P5 이미지 클립(카드·조작법 사진): inset(100% 0 0 0) → inset(0), 1s expo.inOut + 안쪽 그림 scale 1.25 → 1, 1.4s expo.out, 한 번만.
  *   끝나면 transform을 지워 CSS의 hover 확대(`scale` 속성)와 겹치지 않게 한다.
  * - P10 시작 버튼: 기울인 버튼 + 글자 굴림(CSS, site.css) + 자석 끌림(마우스 기기, 0.35·100px, quickTo 0.5s, 놓으면 elastic 1.2s).
- * - Lenis 부드러운 스크롤: 마우스·트랙패드 기기만. 앵커 이동은 CSS scroll-padding-top을 그대로 따른다.
+ *   자석은 기울인 버튼(transform: skewX)이 아니라 바깥 상자([data-magnetic])에 건다. 둘이 같은 transform을 다투지 않게.
+ * - Lenis 부드러운 스크롤: 마우스·트랙패드 기기만. 같은 페이지 앵커는 직접 받아 Lenis로 옮긴다(브라우저가 먼저 순간 이동하지 않게).
+ *   멈추는 자리는 CSS scroll-padding-top과 같다.
  *
  * 움직임을 줄인 화면, 터치 기기, 스크립트가 없는 경우에는 처음부터 다 보인다.
  */
@@ -39,19 +41,44 @@ export function startMotion(): void {
 
   // 부드러운 스크롤과 자석 버튼: 움직임을 줄이지 않은 마우스 기기만.
   mm.add(`${MOTION} and ${FINE}`, () => {
-    const lenis = new Lenis({ lerp: 0.1, anchors: true });
+    const lenis = new Lenis({ lerp: 0.1, anchors: false });
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (t: number): void => lenis.raf(t * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
-    const cta = document.querySelector<HTMLElement>('[data-hero-cta]');
-    const unMagnet = cta && root.dataset.platform === 'desktop' ? magnetic(cta) : undefined;
+    const unAnchors = anchors(lenis);
+    const mag = document.querySelector<HTMLElement>('[data-magnetic]');
+    const unMagnet = mag && root.dataset.platform === 'desktop' ? magnetic(mag) : undefined;
     return () => {
       gsap.ticker.remove(tick);
+      gsap.ticker.lagSmoothing(500, 33);
+      unAnchors();
       lenis.destroy();
       unMagnet?.();
     };
   });
+}
+
+/** 같은 페이지 앵커(#…): 기본 순간 이동을 막고 Lenis로 옮긴 뒤, 주소와 키보드 초점도 그 자리로. */
+function anchors(lenis: Lenis): () => void {
+  const pad = (): number => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const onClick = (e: MouseEvent): void => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
+    const hash = a?.getAttribute('href') ?? '';
+    if (hash.length < 2) return;
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!target) return;
+    e.preventDefault();
+    lenis.scrollTo(target, { offset: -pad() });
+    history.pushState(null, '', hash);
+    if (!target.hasAttribute('tabindex') && !target.matches('a, button, input, select, textarea, summary, details')) {
+      target.setAttribute('tabindex', '-1');
+    }
+    target.focus({ preventScroll: true });
+  };
+  document.addEventListener('click', onClick);
+  return () => document.removeEventListener('click', onClick);
 }
 
 /** 내 기록처럼 높이가 바뀌는 내용을 다시 그린 뒤 스크롤 위치 계산을 맞춘다. */
@@ -76,23 +103,18 @@ function intro(): void {
   }
   const panel = banner.querySelector<HTMLElement>('.banner__panel');
   const lights = banner.querySelectorAll<HTMLElement>('.lights i');
-  // 줄은 이미 HTML에서 나뉘어 있다(.banner__line > span). 바깥 줄이 마스크, 안쪽이 올라온다.
-  const lines = banner.querySelectorAll<HTMLElement>('.banner__line > span');
-  const chip = banner.querySelector<HTMLElement>('.banner__chip');
   const cap = banner.querySelector<HTMLElement>('.slide.is-on .slide__cap');
 
   gsap.set(panel, { display: 'grid', clipPath: 'inset(0% 0% 0% 0%)' });
   gsap.set(lights, { opacity: 0.18 });
-  gsap.set(lines, { yPercent: 110 });
-  gsap.set([chip, cap], { autoAlpha: 0, y: 12 });
+  gsap.set(cap, { autoAlpha: 0, y: 12 });
   root.classList.remove('intro');
 
   gsap
     .timeline({ onComplete: () => void gsap.set(panel, { clearProps: 'all' }) })
     .to(lights, { opacity: 1, duration: 0.1, ease: 'steps(1)', stagger: 0.1 })
     .to(panel, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.9, ease: 'expo.inOut' }, 0.35)
-    .to(lines, { yPercent: 0, duration: 1, stagger: 0.08, ease: 'expo.out', clearProps: 'transform' }, 0.6)
-    .to([chip, cap], { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.1, ease: 'power3.out', clearProps: 'all' }, 0.8)
+    .to(cap, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out', clearProps: 'all' }, 0.8)
     .set(panel, { display: 'none' });
 }
 

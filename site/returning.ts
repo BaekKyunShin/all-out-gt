@@ -45,7 +45,8 @@ export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returni
   for (const [track, r] of Object.entries(save?.records ?? {})) keep(track, num(r?.bestLapMs));
   for (const [key, slot] of Object.entries(ghosts?.slots ?? {})) keep(key.split(':')[0]!, num(slot?.best?.lapMs));
 
-  const anyGhost = Object.keys(ghosts?.slots ?? {}).length > 0;
+  // 최고 랩이 실제로 남은 고스트 칸만 센다(빈 칸만 있는 저장은 처음 온 사람으로 본다).
+  const anyGhost = Object.values(ghosts?.slots ?? {}).some((slot) => num(slot?.best?.lapMs) > 0);
   const anyRecord = Object.keys(save?.records ?? {}).length > 0;
   if (races <= 0 && !anyRecord && !anyGhost) return null;
 

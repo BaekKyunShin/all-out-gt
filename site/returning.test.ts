@@ -62,4 +62,8 @@ describe('readReturning', () => {
     );
     expect(r?.challenge).toEqual({ track: 'city', weather: 'rain', ghost: true });
   });
+
+  it('최고 랩이 없는 빈 고스트 칸만 있으면 처음 온 사람으로 본다', () => {
+    expect(readReturning(store({ 'apex-overdrive:ghosts': { slots: { 'coast:dry': {}, 'city:wet': { best: null } } } }))).toBeNull();
+  });
 });

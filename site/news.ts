@@ -63,7 +63,7 @@ export function renderNews(items: NewsItem[] = NEWS, today?: string): string {
       return `<li class="news__row" data-tag="${esc(n.tag)}">
                 <a href="${REPO}/commit/${esc(n.source)}" rel="noopener">
                   <span class="news__tag" data-t="${esc(n.tag)}">${esc(n.tag)}</span>
-                  <span class="news__title">${esc(n.title)}${isNew ? '<span class="news__new" aria-label="새 소식">N</span>' : ''}</span>
+                  <span class="news__title">${esc(n.title)}${isNew ? '<span class="news__new"><span aria-hidden="true">N</span><span class="sr-only">새 소식</span></span>' : ''}</span>
                   <time class="news__date" datetime="${esc(n.date)}">${newsDate(n.date)}</time>
                 </a>
               </li>`;

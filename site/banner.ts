@@ -2,7 +2,8 @@
  * 첫 화면 배너: 이름 붙은 슬라이드 셋(비 오는 밤 · 기록 도전 · 크레센트 베이).
  *
  * - 아래 탭으로 직접 고른다(화살표·Home·End). 고른 탭의 막대가 차오르면(7초, CSS 애니메이션) 다음 슬라이드로 넘어간다.
- * - 멈춤 버튼, 마우스를 올리거나 키보드 초점이 배너·탭 안에 있을 때, 탭이 가려졌을 때는 멈춘다.
+ * - 멈춤 버튼, 마우스를 올리거나 키보드 초점이 배너·탭 안에 있을 때, 브라우저 탭이 가려졌을 때, 배너가 화면 밖에 있을 때는 멈춘다.
+ * - 저절로 넘어가는 동안에는 화면 읽기 프로그램에 알리지 않고(aria-live off), 멈춰 있을 때만 바뀐 슬라이드를 알린다.
  * - 움직임을 줄인 화면에서는 막대 애니메이션 자체가 없어(site.css) 저절로 넘어가지 않는다.
  * 스크립트가 없으면 첫 슬라이드만 보인다.
  */
@@ -13,16 +14,20 @@ export function mountBanner(): void {
   const slides = [...banner.querySelectorAll<HTMLElement>('[data-slide]')];
   const tabs = [...nav.querySelectorAll<HTMLButtonElement>('[data-slide-tab]')];
   const pause = nav.querySelector<HTMLButtonElement>('[data-slide-pause]');
+  const live = banner.querySelector<HTMLElement>('[data-slides]');
   if (slides.length < 2 || slides.length !== tabs.length) return;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let current = 0;
   let userPaused = false;
   let hover = false;
   let focus = false;
+  let hiddenTab = document.hidden;
+  let offscreen = false;
 
   const holdState = (): void => {
-    const held = userPaused || hover || focus || reduce.matches;
+    const held = userPaused || hover || focus || hiddenTab || offscreen || reduce.matches;
     nav.dataset.held = held ? '1' : '';
+    live?.setAttribute('aria-live', held ? 'polite' : 'off');
     if (pause) {
       pause.setAttribute('aria-label', userPaused ? '슬라이드 넘기기 다시 시작' : '슬라이드 멈추기');
       pause.dataset.paused = userPaused ? '1' : '';
@@ -92,6 +97,16 @@ export function mountBanner(): void {
     });
   }
   reduce.addEventListener('change', holdState);
+  document.addEventListener('visibilitychange', () => {
+    hiddenTab = document.hidden;
+    holdState();
+  });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      offscreen = !entry!.isIntersecting;
+      holdState();
+    }).observe(banner);
+  }
 
   show(0, false);
   holdState();

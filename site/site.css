@@ -2,7 +2,8 @@
  * 포털형 첫 화면(B안). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
  * 머리띠 오른쪽 끝 게임 시작 블록, 첫 줄은 꽉 찬 배너(이름 붙은 슬라이드) 위에 시작 상자가 겹쳐 앉고, 아래에 소식·내 기록.
  * 글꼴은 Pretendard Variable 하나. 수치 근거: /mnt/project-files/racing-site/research/portal-and-copy.md 2·3절.
- * 빨강(--accent)은 시작 버튼, 첫 등장 판, 고른 칸, 슬라이드 막대에만 쓴다. 모서리는 카드 12px, 작은 것 6px 두 가지.
+ * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
+ * 모서리는 카드 12px, 작은 것 6px 두 가지.
  */
 :root {
   --bg: #0d0f12;
@@ -10,11 +11,14 @@
   --card-2: #1d2128;
   --line: #262b33;
   --line-2: #343a46;
+  /* 버튼·고르는 칸 테두리: 배경 대비 3:1 이상 */
+  --line-3: #646b77;
   --text-1: #f2f4f7;
   --text-2: #b4bac4;
   --text-3: #8a919c;
-  --accent: #ff3b30;
-  --accent-hi: #ff554b;
+  --accent: #d92b21;
+  --accent-hi: #c8261d;
+  --signal: #ff3b30;
   --accent-deep: #8a120c;
   --ok: #2fe07a;
 
@@ -203,7 +207,7 @@ html[data-platform='touch'] .only-touch {
   background: var(--accent-hi);
 }
 .btn--line {
-  border-color: var(--line-2);
+  border-color: var(--line-3);
   background: transparent;
   color: var(--text-1);
 }
@@ -235,6 +239,9 @@ html[data-platform='touch'] .only-touch {
     box-shadow 0.35s var(--ease-out),
     translate 0.35s var(--ease-out),
     background-color 0.2s var(--ease-out);
+}
+.cta-mag {
+  display: block;
 }
 .cta__label {
   display: inline-block;
@@ -346,7 +353,7 @@ html[data-platform='touch'] .only-touch {
 /* ───────── 본문 틀 ───────── */
 .page {
   display: grid;
-  gap: 32px;
+  gap: 64px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
   padding: 24px var(--pad) 96px;
@@ -372,6 +379,11 @@ html[data-platform='touch'] .only-touch {
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.02em;
+}
+.block h2 {
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.3;
+  letter-spacing: -0.025em;
 }
 .block__head {
   flex-direction: column;
@@ -463,46 +475,10 @@ html[data-platform='touch'] .only-touch {
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(5, 7, 10, 0.72) 0%, rgba(5, 7, 10, 0.3) 42%, rgba(5, 7, 10, 0) 62%),
-    linear-gradient(180deg, rgba(5, 7, 10, 0.55) 0%, rgba(5, 7, 10, 0) 34%),
-    linear-gradient(0deg, rgba(5, 7, 10, 0.7) 0%, rgba(5, 7, 10, 0) 40%);
+    linear-gradient(90deg, rgba(5, 7, 10, 0.6) 0%, rgba(5, 7, 10, 0.2) 42%, rgba(5, 7, 10, 0) 62%),
+    linear-gradient(0deg, rgba(5, 7, 10, 0.78) 0%, rgba(5, 7, 10, 0) 50%);
 }
-.banner__body {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 3;
-  display: grid;
-  justify-items: start;
-  gap: 14px;
-  max-width: 62%;
-  padding: 40px;
-}
-.banner__chip {
-  padding: 4px 10px;
-  border-radius: var(--r-sm);
-  background: rgba(13, 15, 18, 0.72);
-  color: var(--text-2);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-.banner__title {
-  display: grid;
-  font-size: 32px;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.025em;
-}
-.banner__line {
-  display: block;
-  overflow: clip;
-  padding-bottom: 0.04em;
-}
-.banner__line > span {
-  display: block;
-}
-/* 슬라이드 설명: 배너 왼쪽 아래. 이름표 · 한 줄 · 바로 가기. */
+/* 슬라이드 설명: 배너 왼쪽 아래. 큰 제목(슬라이드 이름) · 한 줄 · 바로 가기. */
 .slide__cap {
   position: absolute;
   left: 0;
@@ -510,22 +486,21 @@ html[data-platform='touch'] .only-touch {
   z-index: 3;
   display: grid;
   justify-items: start;
-  gap: 6px;
+  gap: 8px;
   max-width: 60%;
-  padding: 40px;
+  padding: 40px 40px 48px;
 }
 .slide__name {
-  padding: 2px 8px;
-  border-radius: var(--r-sm);
-  background: var(--accent);
-  color: #fff;
-  font-size: 13px;
+  font-size: clamp(32px, 3.4vw, 48px);
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 .slide__line {
-  font-size: 18px;
-  font-weight: 600;
+  color: var(--text-1);
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 500;
   line-height: 1.5;
   letter-spacing: -0.01em;
 }
@@ -558,12 +533,11 @@ html[data-platform='touch'] .only-touch {
   z-index: 4;
   display: none;
   place-items: center;
-  background: var(--accent);
+  background: var(--signal);
 }
 html.intro .banner__panel {
   display: grid;
 }
-html.intro .banner__body,
 html.intro .slide__cap {
   visibility: hidden;
 }
@@ -627,7 +601,7 @@ html.intro .slide__cap {
   background: var(--line-2);
 }
 .banner__tabs i {
-  background: var(--accent);
+  background: var(--signal);
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -656,7 +630,7 @@ html.intro .slide__cap {
   place-items: center;
   width: 44px;
   min-height: 44px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-3);
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-2);
@@ -762,7 +736,7 @@ html.js .banner__pause:not([hidden]) {
   place-items: center;
   min-height: 44px;
   padding: 0 6px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-3);
   border-radius: var(--r-sm);
   color: var(--text-2);
   font-size: 14px;
@@ -778,7 +752,7 @@ html.js .banner__pause:not([hidden]) {
   color: var(--text-1);
 }
 .seg input:checked + span {
-  border-color: var(--accent);
+  border-color: var(--signal);
   background: rgba(255, 59, 48, 0.1);
   color: var(--text-1);
   font-weight: 600;
@@ -792,7 +766,7 @@ html.js .banner__pause:not([hidden]) {
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-3);
   border-radius: var(--r-sm);
   font-size: 15px;
   font-weight: 600;
@@ -806,11 +780,15 @@ html.js .banner__pause:not([hidden]) {
 }
 .start__check {
   display: flex;
+  min-height: 1.4em;
   align-items: center;
   gap: 8px;
   color: var(--text-2);
   font-size: 13px;
   line-height: 1.4;
+}
+.start__check:empty {
+  visibility: hidden;
 }
 .start__check::before {
   content: '';
@@ -820,17 +798,17 @@ html.js .banner__pause:not([hidden]) {
   background: var(--ok);
 }
 .start__check[data-ok='0']::before {
-  background: var(--accent);
+  background: var(--signal);
 }
-.start__links {
+.records__links {
   display: flex;
   gap: 16px;
-  margin: -8px 0;
+  margin: 4px 0 -8px;
   font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
 }
-.start__links a {
+.records__links a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -839,7 +817,7 @@ html.js .banner__pause:not([hidden]) {
   text-decoration-color: var(--line-2);
   text-underline-offset: 4px;
 }
-.start__links a:hover {
+.records__links a:hover {
   color: var(--text-1);
 }
 .start__note {
@@ -848,7 +826,10 @@ html.js .banner__pause:not([hidden]) {
   line-height: 1.4;
 }
 
-/* ───────── 둘째 줄: 소식 · 내 기록 ───────── */
+/* ───────── 둘째 줄: 소식 · 내 기록 (배너 줄과는 붙여 둔다) ───────── */
+.top + .row2 {
+  margin-top: -32px;
+}
 .row2 {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -899,7 +880,7 @@ html[data-platform='touch'] .news {
 /* 한 줄이면 56px, 제목이 길면 줄임표 없이 두 줄로 접혀 66px 안팎(FC 온라인 소식 줄 높이). */
 .news__row a {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   min-height: 56px;
@@ -982,8 +963,21 @@ html[data-platform='touch'] .news {
 /* ───────── 트랙과 차 ───────── */
 .media {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
+}
+/* 차고 카드는 아래 한 줄을 다 쓴다: 사진 왼쪽, 글 오른쪽(세 칸이 똑같이 늘어선 격자를 깬다). */
+.mcard--wide {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.mcard--wide .mcard__media {
+  aspect-ratio: 21 / 9;
+}
+.mcard--wide .mcard__body {
+  align-content: center;
+  padding: 24px 32px;
 }
 .mcard {
   display: flex;
@@ -1047,7 +1041,7 @@ html[data-platform='touch'] .news {
   transition: text-decoration-color 0.2s var(--ease-out);
 }
 .mcard__go:hover {
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--signal);
 }
 
 /* ───────── 조작법 ───────── */
@@ -1117,18 +1111,21 @@ kbd {
   display: grid;
   align-content: start;
   gap: 6px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 2px solid var(--line);
+  border-radius: 0;
+}
+.road__list .is-done {
+  border-top-color: var(--text-3);
 }
 .road__list .is-next {
-  border-color: rgba(255, 59, 48, 0.45);
+  border-top-color: var(--signal);
 }
 .road__state {
   justify-self: start;
-  padding: 2px 8px;
-  border-radius: var(--r-sm);
-  background: var(--card-2);
+  padding: 0;
+  background: none;
   color: var(--text-3);
   font-size: 12px;
   font-weight: 600;
@@ -1284,14 +1281,8 @@ kbd {
   stroke: currentColor;
   stroke-width: 2;
 }
-.sheet__tag {
-  color: var(--text-3);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-}
 .sheet h2 {
-  margin-top: 8px;
+  margin-top: 0;
   padding-right: 32px;
   font-size: 20px;
   font-weight: 700;
@@ -1378,6 +1369,22 @@ html[data-platform='touch'] .start .cta {
   font-size: 18px;
 }
 
+/* ───────── 1024~1279px: 시작 상자를 조금 넓히고 시간·날씨 칸은 두 줄로 ───────── */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .start {
+    grid-column: 8 / -1;
+  }
+  .banner__nav {
+    grid-column: 1 / 8;
+  }
+  .slide__cap {
+    max-width: 55%;
+  }
+  .seg--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ───────── 좁은 화면: 시작 상자는 배너 아래로 ───────── */
 @media (max-width: 1023px) {
   .gnb__nav {
@@ -1401,7 +1408,6 @@ html[data-platform='touch'] .start .cta {
     background: var(--card);
     box-shadow: none;
   }
-  .banner__body,
   .slide__cap {
     max-width: 80%;
   }
@@ -1421,18 +1427,65 @@ html[data-platform='touch'] .start .cta {
   }
 }
 
+/* 768~1023px: 시작 상자를 두 칸으로(왼쪽 시작 버튼, 오른쪽 빠른 출발). 버튼 오른쪽이 비지 않게. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  html:not([data-platform='touch']) .start {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-content: start;
+    column-gap: 32px;
+    row-gap: 14px;
+  }
+  html:not([data-platform='touch']) .start > :not(.quick) {
+    grid-column: 1;
+  }
+  html:not([data-platform='touch']) .start .quick {
+    grid-column: 2;
+    grid-row: 1 / span 8;
+    padding: 0 0 0 32px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
+
 @media (max-width: 767px) {
   :root {
     --pad: 16px;
-    --gnb-h: 60px;
+    /* 머리띠 두 줄: 로고·시작 버튼 줄(60px) + 옆으로 밀어 보는 메뉴 줄(44px) */
+    --gnb-h: 104px;
     --banner-h: auto;
   }
   body {
     font-size: 15px;
     line-height: 1.75;
   }
+  .gnb {
+    height: auto;
+  }
+  .gnb__in {
+    flex-wrap: wrap;
+    min-height: 60px;
+  }
   .gnb__nav {
+    display: flex;
+    order: 3;
+    width: calc(100% + var(--pad));
+    margin: 0 0 0 calc(var(--pad) * -1);
+    padding: 0 var(--pad);
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-top: 1px solid var(--line);
+  }
+  .gnb__nav::-webkit-scrollbar {
     display: none;
+  }
+  .gnb__nav a {
+    flex: none;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .gnb__nav a:first-child {
+    padding-left: 0;
   }
   .gnb__logo img {
     height: 24px;
@@ -1441,6 +1494,8 @@ html[data-platform='touch'] .start .cta {
     align-self: center;
     width: auto;
     min-height: 44px;
+    margin-top: 8px;
+    margin-bottom: 8px;
     margin-right: var(--pad);
     padding: 0 16px;
     border-radius: var(--r-sm);
@@ -1448,24 +1503,25 @@ html[data-platform='touch'] .start .cta {
     clip-path: none;
   }
   .page {
-    gap: 24px;
+    gap: 48px;
     padding-top: 16px;
+  }
+  .top + .row2 {
+    margin-top: -24px;
   }
   .top {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
   }
   .banner {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: 1 / 1;
   }
-  .banner__body,
   .slide__cap {
     max-width: none;
-    padding: 20px;
+    padding: 20px 20px 24px;
   }
-  .banner__title {
-    font-size: 26px;
-    line-height: 1.32;
+  .slide__name {
+    font-size: 28px;
   }
   .slide__line {
     font-size: 16px;
@@ -1484,9 +1540,20 @@ html[data-platform='touch'] .start .cta {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .card h2,
-  .block h2 {
+  .card h2 {
     font-size: 18px;
+  }
+  .block h2 {
+    font-size: 22px;
+  }
+  .mcard--wide {
+    display: flex;
+  }
+  .mcard--wide .mcard__media {
+    aspect-ratio: 16 / 9;
+  }
+  .mcard--wide .mcard__body {
+    padding: 18px 20px 20px;
   }
   .card,
   .start {
@@ -1514,11 +1581,15 @@ html[data-platform='touch'] .start .cta {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-  .roll i {
-    transition: none;
-  }
-  .slide > .slide__media,
+  .roll i,
+  .slide,
+  .slide > img.slide__media,
   .slide > picture.slide__media img {
+    transition: none !important;
     scale: 1;
+  }
+  .cta:hover .roll i,
+  .gnb__start:hover .roll i {
+    transform: none;
   }
 }
