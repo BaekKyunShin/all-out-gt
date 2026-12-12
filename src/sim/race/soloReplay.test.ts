@@ -59,4 +59,13 @@ describe('조작 기록으로 다시 달리기', () => {
     run.tick(emptyInput());
     expect(() => replayLog(run, { changes: [], recovers: [], ticks: 10 })).toThrow();
   });
+
+  it('onTick은 틱마다 tick 바로 뒤에 한 번 불린다(엔진 간 시험이 어디서 갈렸는지 찾는다) — 주행은 그대로', () => {
+    const log = { changes: [{ tick: 0, throttle: 1, brake: 0, steer: 0.5, handbrake: false, nitro: false, steerMode: 'direct' as const }], recovers: [], ticks: 50 };
+    const seen: number[] = [];
+    const watched = replayLog(freshRun(), log, (r) => seen.push(r.ticks));
+    expect(seen).toEqual(Array.from({ length: 50 }, (_, k) => k + 1));
+    const plain = replayLog(freshRun(), log);
+    expect([watched.vehicle.x, watched.vehicle.z, watched.vehicle.yaw]).toEqual([plain.vehicle.x, plain.vehicle.z, plain.vehicle.yaw]);
+  });
 });

@@ -1,5 +1,17 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
+
+/**
+ * 파이어폭스(157까지)는 macOS 27에서 실행 파일로 바로 띄우면 ~/Library/Application Support/Firefox를 읽지 못해
+ * 「Could not find profile folder.」로 바로 끝난다(Mozilla 버그 2078511 — 158에서 고침). 앱 데이터 폴더를 임시 폴더로 돌려 비켜 간다
+ * (geckodriver가 고친 방법과 같다. 다른 OS에서는 실행끼리 나뉠 뿐 차이가 없다).
+ */
+const firefoxData = join(tmpdir(), 'all-out-gt-firefox');
+const firefox = playwright({
+  launchOptions: { env: { ...process.env, MOZ_APP_DATA: join(firefoxData, 'app'), MOZ_LOCAL_APP_DATA: join(firefoxData, 'local') } },
+});
 
 export default defineConfig({
   test: {
@@ -38,6 +50,22 @@ export default defineConfig({
           include: ['src/**/*.slow.test.ts'],
           exclude: ['src/**/*.browser.slow.test.ts'],
           testTimeout: 600_000,
+        },
+      },
+      {
+        // 엔진 간 결정론(src/sim/*.engines.test.ts): 같은 시험을 크로미움(크롬·엣지의 V8)·WebKit(사파리)·파이어폭스에서 돌려
+        // Node(unit 프로젝트도 이 파일을 돈다)가 만든 기준 파일과 비트까지 견준다. 엣지는 크롬과 같은 엔진이라 따로 두지 않는다.
+        extends: true,
+        test: {
+          name: 'engines',
+          include: ['src/**/*.engines.test.ts'],
+          testTimeout: 120_000,
+          browser: {
+            enabled: true,
+            provider: playwright(),
+            headless: true,
+            instances: [{ browser: 'chromium' }, { browser: 'webkit' }, { browser: 'firefox', provider: firefox }],
+          },
         },
       },
       {
