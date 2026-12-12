@@ -298,7 +298,7 @@
 
 ## 4. 다음 할 일 (우선순위 순)
 
-0. **1-b 온라인 기록판**(4-1절) — **구현 중**: 브랜치 `feat/online-leaderboard`, 워크트리 `.claude/worktrees/online-leaderboard`. 1부(브라우저 간 결정론)·2부(공용 규칙)·3부(서버 전체 — DB·인증·기록·HTTP·Vercel 함수·개발 서버 `/api`) 완료. **다음은 4단계 Task 4.1**(브라우저 API 클라이언트). 이어 가는 법은 4-1절 첫머리. 기록 도전(1-a)은 2026-12-07 병합·배포 완료
+0. **1-b 온라인 기록판**(4-1절) — **구현 중**: 브랜치 `feat/online-leaderboard`, 워크트리 `.claude/worktrees/online-leaderboard`. 1부(브라우저 간 결정론)·2부(공용 규칙)·3부(서버 전체 — DB·인증·기록·HTTP·Vercel 함수·개발 서버 `/api`)·4부(브라우저 쪽 — API·계정·저장소·올리기·게임 연결) 완료. **다음은 5단계 Task 5.1**(입력칸 키 가로채기, 그다음 시안). 이어 가는 법은 4-1절 첫머리. 기록 도전(1-a)은 2026-12-07 병합·배포 완료
 0-1. **2단계 친구 초대 방**(1-b 다음 — 사용자 결정 2026-12-12): 대기실(방 만들기·초대 → 방에서 차 고르기 → 모두 준비 → 방장이 출발, 방 안 채팅). 요구 사항 메모 [`plans/2026-12-12-friend-rooms-requirements.md`](plans/2026-12-12-friend-rooms-requirements.md) — 1-b를 마친 뒤 이것으로 설계를 시작한다
 1. 저사양 남은 후보(3-9절, 사용자가 고르지 않음 — 필요하면 다시 재고 고른다): 그림자 정적 캐시(최대 0.4~0.7ms − 복사 비용), 반사 프로브 경량화, 출발 직후 한 번 13~14ms 튐. 윈도우 저사양 PC가 생기면 `depthsort`·구역 나누기 효과를 그 GPU에서 다시 잰다
 2. 해안 코스 남은 아쉬움(3-7절 끝) — 사용자 확인 후 우선순위
@@ -313,13 +313,14 @@
 
 ### 4-1. 다음: 1-b 온라인 기록판 (닉네임 랭킹 — 2026-12-02 요청, 2026-12-05 로드맵으로 확정)
 
-**진행 상황과 이어 가는 법(2026-12-12 세션 끝):**
+**진행 상황과 이어 가는 법(2026-12-12, 4부 끝):**
 - 설계 [`plans/2026-12-12-online-leaderboard-design.md`](plans/2026-12-12-online-leaderboard-design.md)(2-0절 UI/UX 원칙이 가장 중요 — 사용자 결정), 구현 계획 [`plans/2026-12-12-online-leaderboard.md`](plans/2026-12-12-online-leaderboard.md). **계획 맨 위 「현재 상태」 메모가 계획 본문보다 우선**(구현 중 바뀐 API·결정이 모두 거기 있다).
 - 작업은 워크트리 `.claude/worktrees/online-leaderboard`(브랜치 `feat/online-leaderboard`, 푸시 안 함)에서. 새 세션도 그 폴더에서 열고 superpowers:subagent-driven-development로 Task 4.1부터 — 작업마다 구현 서브에이전트 → 검토(명세 + 품질·보안) → 지적 반영. 화면 작업(5단계)은 시안 먼저 → UI/UX 검토 → 사용자 스크린샷 확인.
 - 끝난 것: 1부 — `src/sim` 전체가 결정론 수학 `DMath`(`src/sim/math/detMath.ts`, fdlibm 이식)·자체 Catmull-Rom을 쓰고, AST 지킴 시험(`detGuard.test.ts`)이 엔진마다 다른 Math·`**`·`Math.random`·패키지 import를 막는다. `SIM_VERSION` 2. 키보드 한 바퀴 고정본(`lapFixture.json`)과 엔진 간 시험(`npm run test:engines` — Node·크로미움·WebKit·파이어폭스 비트까지 같음, 엣지는 크로미움과 같은 엔진). 시뮬레이션 속도 +5~10%(`sincos` 등 최적화 뒤). 2부 — 닉네임 규칙·욕설 거르기(`src/online/nickname.ts`·`bannedWords.ts`, 닮은 글자 접기), 비밀번호 8~64자, 조작 기록 검사(`inputLogCheck.ts`), 서버 검증(`server/verify.ts`). 3부 — DB(`server/db`, 스키마는 `schema.ts`), scrypt·로그인 열쇠(Strict 쿠키), 횟수 제한(`hit` — 먼저 적고 세기), 계정·기록·순위(`server/accounts.ts`·`records.ts`), HTTP 처리기(`server/http`, 공개 출처는 전달 머리글로 판단), Vercel 함수 `api/*.ts` 7개 + 함수 묶기 `scripts/build/functions.mjs`(Vercel 기본 빌드는 묶지 않아 확장자 없는 import로 깨진다 → `npm run build:vercel`이 빌드와 묶기를 함께 한다, CLAUDE.md 배포 절 반영), 개발·미리보기 서버 `/api`(`server/devApi.ts`, 개발 DB `.pglite/`, 미리보기 메모리 DB). 3부 끝 전체 검증(2026-12-12): typecheck 통과 · unit 2560 · browser 677 · slow 129 · engines 15(크로미움·WebKit·파이어폭스) · E2E 42 · build 통과(dist에 서버 코드 없음).
 - 의존성 `@neondatabase/serverless` 1.2.2·`@electric-sql/pglite` 0.6.3(정확한 버전)은 브랜치 `package.json`에 있고 공유 `node_modules`에 설치돼 있다(사용자 승인 2026-12-12). 메인에 병합한 뒤 메인에서 `npm install`.
 - 주의: 워크트리에서 `vercel build`를 돌리면 심볼릭 링크 `node_modules`를 진짜 폴더로 바꿔 버린다 — 배포 빌드는 메인 체크아웃에서만. 첫 배포 때 가입 POST가 403 `origin`이면 `ALLOWED_ORIGINS` 환경 변수(CLAUDE.md 배포 절).
-- 남은 것: 4단계 브라우저 쪽(API·계정·저장소 R-5/R-8·올리기·게임 연결), 5단계 화면(시안 → 검토 → 사용자 확인 → 붙이기), 6단계 E2E·보조별 랩 재기·문서·전체 검증·배포(사용자 승인 뒤, Neon 연결은 사용자가 Vercel에서).
+- 4부(2026-12-12): `src/online/api.ts`(API 클라이언트) · `account.ts`(닉네임 기억·다른 탭 따라가기) · `uploader.ts`(결승 직후·로그인 뒤 올리기, 이 기기 검사로 확인 안 될 기록은 보내지 않음) · `src/save/ghostStore.ts`(차별 조작 기록 + 올림 상태 — 기기 단위, 여러 탭 합치기 R-5·R-8) · `src/app/challengeRank.ts`(결과 판에 순위 상태 — 그리기는 5단계). 작업마다 구현 → 검토 → 지적 반영(받아들이지 않은 것과 이유는 계획 「현재 상태」 4부 메모). 4부 끝 검증: typecheck 통과 · unit 2838 · Challenge·Hud 브라우저 64 · 기록 도전 느린 시험 2 · E2E challenge·boot(크로미움) 5.
+- 남은 것: 5단계 화면(5.1 입력칸 키 → 5.2 시안 `lab/leaderboard.html` → 5.3 UI/UX 검토 → 사용자 스크린샷 확인 → 5.4~5.8 붙이기), 6단계 E2E·보조별 랩 재기·문서·전체 검증·배포(사용자 승인 뒤, Neon 연결은 사용자가 Vercel에서).
 
 요청: 닉네임을 적고 그 닉네임으로 다른 사람과 순위를 겨룬다. 1-a 기록 도전(3-13절)이 바탕이다 — 기록 칸(트랙 × 노면)·조작 기록·`SIM_VERSION`·다시 달리기(`replayLog`)가 이미 있다. 「정할 것」은 2026-12-12 사용자와 정했다 → 설계 문서 [`plans/2026-12-12-online-leaderboard-design.md`](plans/2026-12-12-online-leaderboard-design.md) 1절(닉네임 + 비밀번호 로그인, 코스마다 순위표 하나 + 등급 탭, 보조는 표시만, 물리를 고치면 새 순위표, Vercel 함수 + Neon Postgres). 아래는 설계 전 메모다.
 
