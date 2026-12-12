@@ -75,7 +75,15 @@ describe('boardView — 순위표 한 장', () => {
 
   it('지금은 없는 차는 id를 그대로, 등급 없이', () => {
     const v = boardView({ top: [row(1, 90_000, { carId: 'old-car' })], total: 1 });
-    expect(v.lines[0]).toMatchObject({ car: 'old-car', carClass: undefined });
+    expect(v.lines[0]).toMatchObject({ car: 'old-car' });
+    expect(v.lines[0]).not.toHaveProperty('carClass');
+  });
+
+  it('등급 표시는 「전체」 탭에서만 — S·A·B 탭은 모든 줄이 같은 등급이라 뺀다', () => {
+    const board: Board = { top: [row(1, 90_000)], me: row(20, 95_000, { me: true }), total: 30 };
+    expect(boardView(board, 'all').lines[0]!.carClass).toBe('S');
+    expect(boardView(board, 'S').lines[0]).not.toHaveProperty('carClass');
+    expect(boardView(board, 'S').meBelow).not.toHaveProperty('carClass');
   });
 });
 
@@ -84,7 +92,8 @@ describe('등급 탭·보조 표시 낱말', () => {
     expect(CLASS_TABS.map((t) => t.label)).toEqual(['전체', 'S', 'A', 'B']);
   });
 
-  it('보조 표시는 탭의 「전체」와 겹치지 않는다', () => {
+  it('보조 표시는 설정 화면과 같은 낱말이고 탭의 「전체」와 겹치지 않는다', () => {
+    expect(Object.values(ASSIST_TEXT)).toEqual(['모두 켬', '드리프트만', '끔']);
     for (const t of Object.values(ASSIST_TEXT)) expect(t).not.toBe('전체');
   });
 });

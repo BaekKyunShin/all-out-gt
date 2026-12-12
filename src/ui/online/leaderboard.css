@@ -6,6 +6,8 @@
 .ol-lb {
   --row-pad: calc(16 * var(--u));
   --row-h: max(28px, calc(44 * var(--u)));
+  /* 열 이름 줄의 높이(빈 순위표·못 불러옴 자리가 빈 막대 열 줄과 같은 높이가 되게 정해 둔다). */
+  --cols-h: max(26px, calc(32 * var(--u)));
   position: relative;
   box-sizing: border-box;
   width: min(max(780px, calc(940 * var(--u))), calc(100vw - 2 * var(--safe-x)));
@@ -103,6 +105,7 @@
 }
 
 .ol-lb__cols {
+  height: var(--cols-h);
   padding-bottom: calc(10 * var(--u));
   border-bottom: 1px solid var(--hair);
   font-size: var(--fs-12);
@@ -170,7 +173,7 @@
   color: var(--paper);
 }
 
-/* 차: 등급 딱지(폭이 같아 이름이 위아래로 맞는다) + 짧은 이름 */
+/* 차: (「전체」 탭에서만) 등급 글자(폭이 같아 이름이 위아래로 맞는다) + 짧은 이름 */
 .ol-lb__car {
   display: flex;
   align-items: center;
@@ -186,22 +189,14 @@
   color: rgba(var(--paper-rgb), 0.86);
 }
 
+/* 등급: 테두리 없는 넓은 글꼴 글자 하나(키캡처럼 보이지 않게), 고정 폭. */
 .ol-cls {
-  display: inline-grid;
-  place-items: center;
   flex: none;
-  width: max(18px, calc(24 * var(--u)));
-  height: max(18px, calc(22 * var(--u)));
-  border-radius: var(--r-plate);
-  box-shadow: inset 0 0 0 1px var(--faint);
-  font-size: var(--fs-12);
+  width: max(13px, calc(17 * var(--u)));
+  font-size: var(--fs-14);
   font-weight: 700;
   line-height: 1;
   color: var(--mute);
-}
-
-.ol-cls.is-none {
-  box-shadow: none;
 }
 
 /* 주행 보조: 덜 눈에 띄게(작은 보조 글자 — 그래도 대비 4.5:1은 지킨다) */
@@ -254,7 +249,6 @@
 }
 
 .ol-lb__row.is-me .ol-cls {
-  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.4);
   color: rgba(var(--ink-rgb), 0.74);
 }
 
@@ -274,7 +268,7 @@
   grid-column: 1;
 }
 
-/* ── 로그인 전: 내 줄 자리의 안내 한 줄 ── */
+/* ── 로그인 전: 내 줄 자리의 이유 한 줄(키는 조작 안내 줄에) ── */
 .ol-lb__guest {
   display: flex;
   align-items: center;
@@ -292,24 +286,17 @@
   color: var(--paper);
 }
 
-.ol-lb__guestkey {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-8);
-  font-size: var(--fs-14);
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--mute);
-}
-
-/* ── 빈 순위표 · 못 불러옴: 표 자리에 한 줄 ── */
+/* ── 빈 순위표 · 못 불러옴: 빈 막대 열 줄과 같은 높이의 자리 가운데에 한 줄(탭을 오가도 판 높이가 그대로) ── */
 .ol-lb__msg {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
   gap: var(--s-24);
-  padding: calc(40 * var(--u)) var(--row-pad) calc(44 * var(--u));
+  min-height: calc(var(--cols-h) + 10 * var(--row-h));
+  padding: 0 var(--row-pad);
   border-top: 1px solid var(--hair);
+  text-align: center;
 }
 
 .ol-lb__msgline {

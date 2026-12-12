@@ -232,8 +232,8 @@
   top: 46%;
   right: var(--safe-x);
   box-sizing: border-box;
-  min-width: calc(420 * var(--u));
-  max-width: calc(560 * var(--u));
+  /* 폭은 고정: 안내 줄·순위 줄 문구가 길어도 판이 넓어지지 않고 두 줄로 감싼다(1280에서 문구 때문에 판이 밀리던 것). */
+  width: max(320px, calc(420 * var(--u)));
   padding: calc(28 * var(--u)) calc(32 * var(--u)) calc(24 * var(--u));
   word-break: keep-all;
   transform: translateY(-50%);

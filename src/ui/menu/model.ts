@@ -77,7 +77,7 @@ export const QUALITY_CHOICES: readonly Choice<QualityChoice>[] = [
   { value: 'high', label: '높음' },
 ];
 export const ASSIST_CHOICES: readonly Choice<0 | 1 | 2>[] = [
-  { value: 0, label: '전체' },
+  { value: 0, label: '모두 켬' },
   { value: 1, label: '드리프트만' },
   { value: 2, label: '끔' },
 ];

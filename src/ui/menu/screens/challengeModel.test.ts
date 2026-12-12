@@ -67,7 +67,7 @@ describe('challengeTarget — 설정 화면의 목표 줄', () => {
 
   it('주행 보조가 다르면 그 단계 이름(설정 화면과 같은 이름 — 이름으로 읽히게 ‘’로 묶고, 조사는 이름 끝 소리대로)', () => {
     expect(challengeTarget(slotOf(entry({ assists: 2 })), { carId: 'porsche-911-gt3-rs', assists: 0 }).notes).toEqual([{ text: '주행 보조 ‘끔’으로 세운 기록' }]);
-    expect(texts(challengeTarget(slotOf(entry({ assists: 0 })), { carId: 'porsche-911-gt3-rs', assists: 2 }))).toEqual(['주행 보조 ‘전체’로 세운 기록']);
+    expect(texts(challengeTarget(slotOf(entry({ assists: 0 })), { carId: 'porsche-911-gt3-rs', assists: 2 }))).toEqual(['주행 보조 ‘모두 켬’으로 세운 기록']);
     expect(texts(challengeTarget(slotOf(entry({ assists: 1 })), { carId: 'porsche-911-gt3-rs', assists: 0 }))).toEqual(['주행 보조 ‘드리프트만’으로 세운 기록']);
   });
 
@@ -86,7 +86,7 @@ describe('challengeTarget — 설정 화면의 목표 줄', () => {
     ]);
     // 차 이름이 「으로」를 받는 차여도 조사는 보조 단계 이름을 따른다.
     const mustang = challengeTarget(slotOf(entry({ carId: 'ford-mustang-gt500', assists: 0 })), { carId: 'mazda-rx7', assists: 1 }).notes[0]!;
-    expect(mustang.text).toBe('Ford Mustang Shelby GT500 · 주행 보조 ‘전체’로 세운 기록');
+    expect(mustang.text).toBe('Ford Mustang Shelby GT500 · 주행 보조 ‘모두 켬’으로 세운 기록');
     const car = mustang.car!;
     expect(`${car.name}${car.sep} ${car.rest}`).toBe(mustang.text);
   });

@@ -28,11 +28,26 @@ import { settings } from '../src/ui/menu/screens/settings';
 import { trackHeadData } from '../src/ui/menu/screens/setupModel';
 import type { MenuContext } from '../src/ui/menu/types';
 import { AccountCard, type AccountCardView } from '../src/ui/online/accountCard';
-import { failureText, localNickCheck, NICK_CHECK_DELAY_MS, type AccountRowView, type NickCheck } from '../src/ui/online/accountModel';
+import {
+  ACCOUNT_TEXT,
+  NICK_CHECK_DELAY_MS,
+  afterFailure,
+  canSubmit,
+  enterLabel,
+  enterTarget,
+  failureText,
+  firstEmpty,
+  localNickCheck,
+  nickCheckDue,
+  type AccountRowView,
+  type CardForm,
+  type NickCheck,
+} from '../src/ui/online/accountModel';
 import { AccountRow } from '../src/ui/online/accountRow';
 import { CLASS_TABS, boardView, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
-import { RankLine } from '../src/ui/online/rankLine';
+import { RankLine, type RankDelta } from '../src/ui/online/rankLine';
+import { showsRankLine } from '../src/ui/online/rankLineModel';
 
 /*
  * 온라인 기록판 시안(설계 2-0 · 계획 Task 5.2): 모든 상태를 가짜 데이터로 한 페이지에서 고른다. 게임에는 아직 붙이지 않는다.
@@ -41,13 +56,14 @@ import { RankLine } from '../src/ui/online/rankLine';
  *
  * 주소: /lab/leaderboard.html                      상태 목록
  *       ?state=<이름>                               그 상태(목록의 이름)
- *       &confirm=field|toggle                      새로 만들기의 비밀번호 확인 방식(확인 칸 · 보기 단추, 기본 field)
- *       &focus=<칸>                                 포커스(흰 판) 자리 — 카드: seg·nick·password·again·reveal·submit / 설정: login·logout·remove·quality /
+ *       &delta=short|full                          순위 줄 오름 연출(기본 short = 숫자가 굴러 내려온 뒤 「12위 ▲25」, full = 「37위 → 12위 ▲25」)
+ *       &focus=<칸>                                 포커스(흰 판) 자리 — 카드: seg·nick·password·again·submit / 설정: login·logout·remove·quality /
  *                                                   순위: retry / none(판 없이)
  *       &tod=day|sunset                            배경판(기본: 결과 = 낮, 메뉴 = 노을)
  *       &from=results|settings|board               계정 카드를 연 곳(기본 결과 화면, 계정 지우기는 설정)
  *       &arrive=1                                  순위 줄: 빈자리로 시작해 0.9초 뒤 숫자가 들어온다(실제 흐름)
- * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 이동 · ←→ 등급 탭/값 · Enter 선택 · Tab 다음 칸.
+ *       &fail=server|auth|limited|offline          계정 카드에서 보내면 나올 실패(기본: 계정 만들기 server, 로그인·지우기 auth)
+ * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 이동 · ←→ 등급 탭/값(순위 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
  */
 
 const params = new URLSearchParams(location.search);
@@ -196,18 +212,21 @@ const OUTCOME = {
   carBest: outcomeView(submit({ carBest: true, prevBestMs: 92_410, prevCarBestMs: 95_612 }), 95_200),
 } satisfies Record<string, OutcomeView>;
 
+/** 순위 줄 오름 연출 안(시안 검토에서 고른다): short(기본) = 숫자가 굴러 내려온 뒤 「12위 ▲25」 · full = 「37위 → 12위 ▲25」. */
+const DELTA: RankDelta = params.get('delta') === 'full' ? 'full' : 'short';
+
 /** 기록 도전 결과 판(HUD 그대로)을 띄우고, 시각 줄들 바로 아래에 순위 줄을 끼운다(5.5에서 ChallengeResult가 같은 자리에 둔다). */
 function resultPanel(outcome: OutcomeView, state: RankState | undefined): RankLine {
   const hud = h('div', 'hud', uiRoot);
   const result = new ChallengeResult(hud);
   result.show(outcome);
   const panel = hud.querySelector<HTMLElement>('.hud-cr')!;
-  const rank = new RankLine(panel);
+  const rank = new RankLine(panel, DELTA);
   panel.insertBefore(rank.el, panel.querySelector('.hud-cr__rows')!.nextSibling);
   if (params.get('arrive') === '1' && state && state.kind !== 'login') {
-    rank.set({ kind: 'pending' });
-    setTimeout(() => rank.set(state, LOGIN_KEY), 900);
-  } else rank.set(state, LOGIN_KEY);
+    rank.set({ kind: 'pending' }, outcome.kind);
+    setTimeout(() => rank.set(state, outcome.kind), 900);
+  } else rank.set(state, outcome.kind);
   return rank;
 }
 
@@ -215,7 +234,8 @@ function showResult(outcome: OutcomeView, state: RankState | undefined): void {
   setPlate('result', params.get('tod') ?? 'day');
   resultPanel(outcome, state);
   const f = menuFrame('results', 'day');
-  f.bar.set(resultPrompts(state?.kind === 'login'));
+  // 로그인 키는 순위 줄을 내는 판(첫 기록·신기록)의 로그인 전에만.
+  f.bar.set(resultPrompts(state?.kind === 'login' && showsRankLine(outcome.kind)));
 }
 
 // ── 계정 카드 ─────────────────────────────────────────────────────────────
@@ -237,30 +257,49 @@ function showCard(setup: CardSetup): void {
   const f = menuFrame('account', tod);
   const place = h('div', 'ol-card-place', f.view);
 
-  const v: AccountCardView = {
-    confirm: params.get('confirm') === 'toggle' ? 'toggle' : 'field',
-    nick: '',
-    nickCheck: { kind: 'idle' },
-    password: '',
-    again: '',
-    nickname: MY_NICK,
-    ...setup,
-  };
+  const v: AccountCardView = { nick: '', nickCheck: { kind: 'idle' }, password: '', again: '', nickname: MY_NICK, ...setup };
+  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
   let typedAt = 0;
   let checkTimer = 0;
+  // 조작 안내 줄: ↑↓ 이동 · (세그먼트에 있을 때만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기.
+  const prompts = (): void => {
+    const cur = card.fieldOf(f.focus.current);
+    const enter = enterLabel(form(), cur);
+    f.bar.set([
+      { keys: ['↑', '↓'], label: '이동' },
+      ...(cur === 'seg' ? [{ keys: ['←', '→'], label: `${ACCOUNT_TEXT.signupTab}·로그인` }] : []),
+      ...(enter ? [{ keys: ['Enter'], label: enter }] : []),
+      { keys: ['Esc'], label: '닫기' },
+    ]);
+  };
   const render = (): void => {
     card.set(v);
-    const label = { signup: '계정 만들기', login: '로그인', delete: '계정 지우기' }[v.mode];
-    f.bar.set([{ keys: ['↑', '↓'], label: '이동' }, { keys: ['Enter'], label }, { keys: ['Esc'], label: '닫기' }]);
     f.focus.refresh();
+    prompts();
   };
-  // 시안 안에서도 만져 볼 수 있게: 멈춘 뒤 400ms에 규칙 → 가짜 서버(0.35초)로 중복을 본다.
+  const ask = (): void => {
+    const local = localNickCheck(v.nick);
+    if (local !== 'ask') {
+      v.nickCheck = local;
+      render();
+      return;
+    }
+    v.nickCheck = { kind: 'checking' };
+    render();
+    const asked = v.nick;
+    setTimeout(() => {
+      if (asked !== v.nick || !nickCheckDue(typedAt, performance.now())) return;
+      v.nickCheck = TAKEN.has(asked.toLowerCase()) ? { kind: 'problem', problem: 'taken' } : { kind: 'ok' };
+      render();
+    }, 350);
+  };
+  // 시안 안에서도 만져 볼 수 있게: 멈춘 뒤 400ms(한글 조합이 끝난 뒤)에 규칙 → 가짜 서버(0.35초)로 중복을 본다.
   const card = new AccountCard(place, {
     onMode(mode) {
-      Object.assign(v, { mode, error: undefined, nickCheck: { kind: 'idle' } as NickCheck });
+      Object.assign(v, { mode, error: undefined, locked: false, nickCheck: { kind: 'idle' } as NickCheck });
       render();
     },
-    onInput(field, value) {
+    onInput(field, value, composing) {
       v.error = undefined;
       if (field === 'nick') {
         v.nick = value;
@@ -268,22 +307,7 @@ function showCard(setup: CardSetup): void {
           typedAt = performance.now();
           clearTimeout(checkTimer);
           v.nickCheck = { kind: 'idle' };
-          checkTimer = window.setTimeout(() => {
-            const local = localNickCheck(v.nick);
-            if (local !== 'ask') {
-              v.nickCheck = local;
-              render();
-              return;
-            }
-            v.nickCheck = { kind: 'checking' };
-            render();
-            const asked = v.nick;
-            setTimeout(() => {
-              if (asked !== v.nick || performance.now() - typedAt < NICK_CHECK_DELAY_MS) return;
-              v.nickCheck = TAKEN.has(asked.toLowerCase()) ? { kind: 'problem', problem: 'taken' } : { kind: 'ok' };
-              render();
-            }, 350);
-          }, NICK_CHECK_DELAY_MS);
+          if (!composing) checkTimer = window.setTimeout(ask, NICK_CHECK_DELAY_MS);
         }
       } else if (field === 'password') v.password = value;
       else v.again = value;
@@ -294,38 +318,44 @@ function showCard(setup: CardSetup): void {
       if (field === 'again') v.againLeft = true;
       render();
     },
-    onReveal() {
-      v.shown = !v.shown;
-      render();
-    },
     onSubmit() {
-      if (v.busy) return;
+      if (v.busy || !canSubmit(form())) return;
       v.busy = true;
       v.error = undefined;
       render();
-      const fail = (params.get('fail') as ApiFailure | null) ?? (v.mode === 'login' ? 'auth' : 'server');
+      const fail = (params.get('fail') as ApiFailure | null) ?? (v.mode === 'signup' ? 'server' : 'auth');
       setTimeout(() => {
         v.busy = false;
         v.error = failureText(v.mode, fail, 900);
+        const after = afterFailure(v.mode, fail);
+        if (after.clearPassword) v.password = '';
+        v.locked = after.lock;
         render();
       }, 1200);
     },
   });
+  // Enter: 다 맞으면 보내기, 아니면 다음 칸(또는 문제 있는 첫 칸) — accountModel.enterTarget.
+  const enter = (): void => {
+    const to = enterTarget(form(), card.fieldOf(f.focus.current));
+    if (to === 'submit') card.submit.click();
+    else if (to) f.focus.focus(card.fields[to]);
+  };
   render();
   stagger(f.view);
-  const key = params.get('focus') ?? setup.focus ?? (v.mode === 'delete' ? 'password' : 'nick');
+  // 처음 포커스: 주소의 칸 → 상태가 정한 칸 → 빈 첫 칸(로그인 탭에 닉네임을 미리 채웠으면 비밀번호).
+  const key = params.get('focus') ?? setup.focus ?? firstEmpty(form());
   const target: Record<string, HTMLElement> = {
     seg: card.seg.options[v.mode === 'login' ? 1 : 0]!,
     nick: card.fields.nick,
     password: card.fields.password,
     again: card.fields.again,
-    reveal: card.reveal,
     submit: card.submit,
   };
-  // 이 모양에 없는 칸(보기 단추 안의 확인 칸 등)이면 비밀번호 칸으로.
   const el = target[key];
   f.focus.reset(f.view, key === 'none' ? false : el && el.getClientRects().length > 0 ? el : card.fields.password);
-  labKeys(f);
+  f.root.addEventListener('focusin', () => queueMicrotask(prompts));
+  prompts();
+  labKeys(f, { enter });
 }
 
 // ── 전체 순위 ─────────────────────────────────────────────────────────────
@@ -342,7 +372,7 @@ interface BoardSetup {
 function boardFor(tab: ClassTab, s: BoardSetup): BoardState {
   if (s.state === 'loading') return { kind: 'loading' };
   if (s.state === 'error') return { kind: 'error' };
-  if (s.state === 'empty') return { kind: 'board', view: boardView({ top: [], total: 0 }) };
+  if (s.state === 'empty') return { kind: 'board', view: boardView({ top: [], total: 0 }, tab) };
   const me =
     s.guest || s.me === 'none'
       ? null
@@ -357,7 +387,7 @@ function boardFor(tab: ClassTab, s: BoardSetup): BoardState {
     const r = board.top[3];
     r.lapMs = (board.top[2]!.lapMs + board.top[4]!.lapMs) / 2;
   }
-  return { kind: 'board', view: boardView(board) };
+  return { kind: 'board', view: boardView(board, tab) };
 }
 
 function showBoard(s: BoardSetup): void {
@@ -374,7 +404,7 @@ function showBoard(s: BoardSetup): void {
     { keys: ['Esc'], label: '뒤로' },
   ];
   const draw = (state: BoardState): void => {
-    view.set({ track: TRACK_HEAD, surface: '마른 노면', tab, state, guest: !!s.guest, loginKey: LOGIN_KEY });
+    view.set({ track: TRACK_HEAD, surface: '마른 노면', tab, state, guest: !!s.guest });
     f.bar.set(prompts());
   };
   // 탭을 바꾸면 잠깐 빈 막대(실제 요청처럼) → 그 등급의 순위표.
@@ -389,14 +419,15 @@ function showBoard(s: BoardSetup): void {
   stagger(f.view);
   const key = params.get('focus');
   f.focus.reset(f.view, key === 'retry' || (s.state === 'error' && key !== 'none') ? view.retry : false);
+  // 등급 탭: ←→(안내 줄) — 차고처럼 Q/E도 같다(L6).
   addEventListener('keydown', (e) => {
-    const dir = dirFromCode(e.code);
+    const dir = e.code === 'KeyQ' ? 'left' : e.code === 'KeyE' ? 'right' : dirFromCode(e.code);
     if (dir !== 'left' && dir !== 'right') return;
     const i = CLASS_TABS.findIndex((t) => t.value === tab) + (dir === 'right' ? 1 : -1);
     const t = CLASS_TABS[i];
     if (t) go(t.value);
   });
-  labKeys(f, false);
+  labKeys(f, { horizontal: false });
 }
 
 // ── 설정 화면 「계정」 줄 ─────────────────────────────────────────────────
@@ -470,7 +501,8 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
 
 // ── 시안 키(대충): 실제 입력 규칙(입력칸에서 키 가로채지 않기 — 5.1)은 메뉴가 맡는다 ──
 
-function labKeys(f: Frame, horizontal = true): void {
+function labKeys(f: Frame, opts: { horizontal?: boolean; enter?: () => void } = {}): void {
+  const horizontal = opts.horizontal ?? true;
   addEventListener('keydown', (e) => {
     const typing = e.target instanceof HTMLInputElement;
     const dir = dirFromCode(e.code);
@@ -483,9 +515,8 @@ function labKeys(f: Frame, horizontal = true): void {
       f.focus.move(dir);
     } else if (e.code === 'Enter' && !e.repeat) {
       e.preventDefault();
-      const cur = f.focus.current;
-      if (typing) f.root.querySelector<HTMLButtonElement>('.ol-card__submit:not(:disabled)')?.click();
-      else cur?.click();
+      if (opts.enter && (typing || f.focus.current?.classList.contains('ol-card__submit') === false)) opts.enter();
+      else f.focus.current?.click();
     }
   });
 }
@@ -505,16 +536,18 @@ const board = (name: string, what: string, s: BoardSetup): State => ({ name, wha
 
 const SECTIONS: { title: string; states: State[] }[] = [
   {
-    title: '계정 카드 — 새로 만들기',
+    title: '계정 카드 — 계정 만들기',
     states: [
       card('signup', '빈칸(처음 열었을 때)', { mode: 'signup' }),
       card('signup-checking', '닉네임 확인 중(멈춘 뒤 400ms — 칸 안의 점 셋)', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'checking' } }),
       card('signup-ok', '사용할 수 있음 + 비밀번호 치는 중', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'ok' }, password: 'turtle20', focus: 'again' }),
-      card('signup-rule', '규칙 위반(홑자모)', { mode: 'signup', nick: 'ㅋㅋ레이서', nickCheck: { kind: 'problem', problem: 'chars' } }),
+      card('signup-rule', '규칙 위반 — 낱자(홑자모)', { mode: 'signup', nick: 'ㅋㅋ레이서', nickCheck: { kind: 'problem', problem: 'chars' } }),
+      card('signup-space', '규칙 위반 — 띄어쓰기', { mode: 'signup', nick: '달리는 거북이', nickCheck: { kind: 'problem', problem: 'chars' } }),
+      card('signup-symbol', '규칙 위반 — 그 밖의 기호', { mode: 'signup', nick: '레이서!', nickCheck: { kind: 'problem', problem: 'chars' } }),
       card('signup-taken', '중복', { mode: 'signup', nick: 'Speedster', nickCheck: { kind: 'problem', problem: 'taken' } }),
       card('signup-short', '비밀번호 짧음(칸을 떠난 뒤)', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'ok' }, password: 'turtle', passwordLeft: true, focus: 'again' }),
       card('signup-mismatch', '비밀번호 확인이 다름(확인 칸 안만)', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'ok' }, password: 'turtle2026', again: 'turtle2062', againLeft: true, focus: 'again' }),
-      card('signup-ready', '다 맞음 — 보내기 단추에 포커스', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'ok' }, password: 'turtle2026', again: 'turtle2026', focus: 'submit' }),
+      card('signup-ready', '다 맞음 — 확인 칸 아래 줄은 비우고 단추가 켜짐(포커스)', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'ok' }, password: 'turtle2026', again: 'turtle2026', focus: 'submit' }),
       card('signup-sending', '보내는 중', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'ok' }, password: 'turtle2026', again: 'turtle2026', busy: true, focus: 'submit' }),
       card('signup-error', '서버 오류', { mode: 'signup', nick: '달리는거북이', nickCheck: { kind: 'ok' }, password: 'turtle2026', again: 'turtle2026', error: failureText('signup', 'server'), focus: 'submit' }),
     ],
@@ -522,26 +555,27 @@ const SECTIONS: { title: string; states: State[] }[] = [
   {
     title: '계정 카드 — 로그인 · 계정 지우기',
     states: [
-      card('login', '로그인 빈칸', { mode: 'login', focus: 'nick' }),
-      card('login-wrong', '닉네임·비밀번호 틀림', { mode: 'login', nick: '달리는거북이', password: 'turtle2062', error: failureText('login', 'auth'), focus: 'password' }),
-      card('login-limited', '횟수 제한(15분)', { mode: 'login', nick: '달리는거북이', password: 'turtle2062', error: failureText('login', 'limited', 900), focus: 'submit' }),
+      card('login', '로그인 빈칸(이 기기에서 처음)', { mode: 'login' }),
+      card('login-known', '로그인 — 이 기기에서 로그인한 적 있음(닉네임 미리 채움, 비밀번호에 포커스)', { mode: 'login', nick: MY_NICK }),
+      card('login-wrong', '닉네임·비밀번호 틀림(비밀번호 칸을 비우고 포커스는 그대로)', { mode: 'login', nick: MY_NICK, error: failureText('login', 'auth'), focus: 'password' }),
+      card('login-limited', '횟수 제한(15분 — 기다리는 동안 단추를 끈다)', { mode: 'login', nick: MY_NICK, password: 'turtle2062', locked: true, error: failureText('login', 'limited', 900), focus: 'password' }),
       card('delete', '계정 지우기 확인(비밀번호 한 번 더 — 설정에서 열림)', { mode: 'delete' }),
-      card('delete-wrong', '계정 지우기 — 비밀번호 틀림', { mode: 'delete', password: 'turtle2062', error: failureText('delete', 'auth'), focus: 'password' }),
+      card('delete-wrong', '계정 지우기 — 비밀번호 틀림(칸을 비운다)', { mode: 'delete', error: failureText('delete', 'auth'), focus: 'password' }),
     ],
   },
   {
     title: '결과 판 순위 줄',
     states: [
       rank('rank-pending', '확인 중(빈자리)', OUTCOME.best, { kind: 'pending' }),
-      rank('rank-up', '오름 37위 → 12위 ▲25', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }),
+      rank('rank-up', '오름 — 숫자가 37에서 굴러 내려온 뒤 「12위 ▲25」(&delta=full이면 「37위 → 12위 ▲25」)', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }),
       rank('rank-debut', '처음 — 12위로 등장', OUTCOME.first, { kind: 'rank', rank: 12, total: 1284, lapMs: 92_410 }),
-      rank('rank-same', '그대로 전체 12위(이 차로 가장 빠른 기록이지만 다른 차 기록이 더 빠름)', OUTCOME.carBest, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95_200 }),
-      rank('rank-down', '내려감 10위 → 12위(그사이 남이 앞지름)', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 10, total: 1284, lapMs: 91_990 }),
+      rank('rank-same', '신기록인데 순위 그대로(숫자만 — 남이 앞지른 경합으로 내려가도 이 모습)', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 91_990 }),
       rank('rank-top1', '1위로 오름(보라)', OUTCOME.best, { kind: 'rank', rank: 1, prevRank: 3, total: 1284, lapMs: 91_990 }),
-      rank('rank-login', '로그인 전 안내 + L(조작 안내 줄에도 L 로그인)', OUTCOME.first, { kind: 'login' }),
+      rank('rank-login', '로그인 전 — 판에는 이유만, 키는 조작 안내 줄의 「L 로그인」', OUTCOME.first, { kind: 'login' }),
       rank('rank-failed', '못 올림(인터넷·서버)', OUTCOME.best, { kind: 'failed' }),
       rank('rank-version', '새 버전', OUTCOME.best, { kind: 'version' }),
       rank('rank-rejected', '확인 안 됨', OUTCOME.best, { kind: 'rejected' }),
+      rank('rank-carbest', '이 차로만 빠른 판 — 전체 순위가 바뀌지 않아 줄 없음(올리기는 뒤에서)', OUTCOME.carBest, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95_200 }),
     ],
   },
   {
@@ -579,7 +613,7 @@ function index(): void {
   setPlate('menu', 'sunset');
   const page = h('div', 'lab-index k-root', uiRoot);
   h('h1', 'k-title', page, '온라인 기록판 시안');
-  h('p', 'lab-index__lead', page, '상태를 고르세요. 주소 뒤에 &confirm=toggle(보기 단추) · &focus=칸 · &tod=day|sunset · &arrive=1(순위가 들어오는 연출).');
+  h('p', 'lab-index__lead', page, '상태를 고르세요. 주소 뒤에 &delta=full(순위 줄 「37위 → 12위」 안) · &focus=칸 · &tod=day|sunset · &arrive=1(순위가 들어오는 연출) · &fail=…');
   for (const s of SECTIONS) {
     const sec = h('section', 'lab-index__sec', page);
     h('h2', 'lab-index__h', sec, s.title);

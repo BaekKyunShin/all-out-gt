@@ -3,15 +3,21 @@ import { checkNick, type NickProblem } from '../../online/nickname';
 import { checkPassword } from '../../online/password';
 
 /**
- * 계정 카드(새로 만들기 · 로그인 · 계정 지우기)와 설정 화면 「계정」 줄의 순수 뷰모델(설계 2-1 · 2-4 · 2-5). DOM을 모른다.
+ * 계정 카드(계정 만들기 · 로그인 · 계정 지우기)와 설정 화면 「계정」 줄의 순수 뷰모델(설계 2-1 · 2-4 · 2-5). DOM을 모른다.
  * 원칙(설계 2-0): 보내기를 눌러서야 실패를 아는 일이 없게 — 칸 아래 한 줄이 치는 동안(멈춘 뒤) 바로 알린다.
+ * 비밀번호는 확인 칸으로 두 번 받는다(시안 검토 2026-12-13 — 되찾을 수 없어 오타 한 번이 영구 잠김이고, 「보기」 단추는 대부분 누르지 않으며
+ * 방송·화면 공유에 부담이다).
+ *
+ * 붙일 때(5.4) 규칙:
+ * - 「로그인」으로 열면 이 기기에서 로그인한 적이 있을 때(마지막 닉네임을 기억해 둔다) 로그인 탭 + 닉네임을 미리 채우고, 처음이면 계정 만들기 탭.
+ *   첫 포커스는 빈 칸(firstEmpty).
+ * - 카드가 열린 동안 입력칸 밖의 ⌫는 아무 일도 하지 않는다(결과 화면의 다시 시작도, 뒤로도 아니다). 닫기는 Esc만.
  */
 
 export type CardMode = 'signup' | 'login' | 'delete';
-/** 새로 만들기의 비밀번호 확인 방식: 확인 칸 하나 더 · 「보기」 단추(시안 검토에서 하나로 정한다 — 설계 2-0). */
-export type ConfirmStyle = 'field' | 'toggle';
+export type CardField = 'nick' | 'password' | 'again';
 
-/** 닉네임 칸의 확인 상태(새로 만들기만). */
+/** 닉네임 칸의 확인 상태(계정 만들기만). */
 export type NickCheck = { kind: 'idle' } | { kind: 'checking' } | { kind: 'ok' } | { kind: 'problem'; problem: NickProblem | 'taken' };
 
 /** 칸 아래 한 줄: rule = 규칙 안내(흐리게) · ok = 맞음(확인 표시) · bad = 고칠 것(주의 색). */
@@ -23,43 +29,63 @@ export interface Hint {
 /** 멈춘 뒤 이만큼 지나면 닉네임을 묻는다(설계 2-0). */
 export const NICK_CHECK_DELAY_MS = 400;
 
-/** 닉네임 문제 문구(src/online/nickname.ts의 초안을 칸 아래 한 줄로 다듬은 것 + 중복). */
-export const NICK_TEXT: Readonly<Record<NickProblem | 'taken', string>> = {
+/**
+ * 닉네임 문제 문구(src/online/nickname.ts의 초안을 칸 아래 한 줄로 다듬은 것 + 중복).
+ * 글자 종류 위반(chars)은 친 글자를 보고 셋으로 나눈다: 낱자(jamo) · 띄어쓰기(space) · 그 밖(chars) — nickProblemText.
+ */
+export const NICK_TEXT: Readonly<Record<NickProblem | 'taken' | 'jamo' | 'space', string>> = {
   short: '2자 이상 입력해 주세요',
   long: '12자까지 쓸 수 있습니다',
-  chars: '완성된 한글·영문·숫자와 기호(- _)만 쓸 수 있습니다',
+  jamo: 'ㅋ, ㅠ 같은 낱자는 쓸 수 없습니다',
+  space: '띄어 쓸 수 없습니다',
+  chars: '한글·영문·숫자와 - _만 쓸 수 있습니다',
   edge: '기호(- _)는 맨 앞이나 맨 끝에 올 수 없습니다',
   double: '기호(- _)는 연달아 쓸 수 없습니다',
   banned: '쓸 수 없는 닉네임입니다',
-  taken: '이미 쓰고 있는 닉네임입니다',
+  taken: '다른 사람이 쓰고 있는 닉네임입니다',
 };
 
 export const ACCOUNT_TEXT = {
+  signupTab: '계정 만들기',
   nickRule: '한글·영문·숫자 2~12자',
   nickOk: '사용할 수 있는 닉네임입니다',
   passwordRule: '8자 이상',
   passwordShort: '8자 이상 입력해 주세요',
   passwordLong: '64자까지 쓸 수 있습니다',
   mismatch: '비밀번호가 서로 다릅니다',
-  match: '비밀번호가 같습니다',
-  forget: '비밀번호를 잊으면 찾을 수 없습니다',
+  forget: '비밀번호를 잊으면 되찾을 수 없습니다',
   wrongLogin: '닉네임 또는 비밀번호가 맞지 않습니다',
   wrongPassword: '비밀번호가 맞지 않습니다',
   offline: '인터넷에 연결되지 않았습니다. 연결을 확인하고 다시 시도해 주세요',
   server: '서버에 문제가 있습니다. 잠시 뒤 다시 시도해 주세요',
-  version: '새 버전이 나왔습니다. 새로 고침한 뒤 다시 시도해 주세요',
-  deleteWarn: '순위표의 기록도 모두 지워지며 되돌릴 수 없습니다.',
+  version: '새 버전이 나왔습니다. 새로 고침한 뒤 다시 해 주세요',
+  /** 계정 지우기 문장: 「<닉네임>」 뒤에 붙는다. */
+  deleteRest: ' 계정과 순위표에 올린 기록을 모두 지웁니다. 되돌릴 수 없습니다.',
+  /** 이 기기의 기록 도전 기록은 지우지 않는다. */
+  deleteKeep: '이 기기의 기록은 남습니다',
+  next: '다음',
 } as const;
 
-/** 카드 맨 아래 버튼(보내는 동안은 busy). */
+/** 카드 맨 아래 버튼(보내는 동안은 busy). 계정 만들기 탭 이름도 단추와 같은 말이다. */
 export const SUBMIT_LABEL: Readonly<Record<CardMode, { idle: string; busy: string }>> = {
-  signup: { idle: '계정 만들기', busy: '만드는 중' },
+  signup: { idle: ACCOUNT_TEXT.signupTab, busy: '만드는 중' },
   login: { idle: '로그인', busy: '로그인하는 중' },
   delete: { idle: '계정 지우기', busy: '지우는 중' },
 };
 
-export function nickCheckDue(lastInputAt: number, now: number, delay = NICK_CHECK_DELAY_MS): boolean {
-  return now - lastInputAt >= delay;
+/** 칸 차례(모양마다 보이는 칸만). */
+export const CARD_FIELDS: Readonly<Record<CardMode, readonly CardField[]>> = {
+  signup: ['nick', 'password', 'again'],
+  login: ['nick', 'password'],
+  delete: ['password'],
+};
+
+/**
+ * 닉네임을 물을 때가 됐나: 마지막 입력에서 400ms가 지났고 한글 조합 중이 아니다.
+ * 조합 중의 글자(「다」를 치는 동안의 「ㄷ」)는 낱자라 규칙에 걸린다 — 조합이 끝나야(compositionend) 센다.
+ */
+export function nickCheckDue(lastInputAt: number, now: number, composing = false, delay = NICK_CHECK_DELAY_MS): boolean {
+  return !composing && now - lastInputAt >= delay;
 }
 
 /** 브라우저에서 먼저 보는 규칙(서버와 같은 코드). 규칙에 맞으면 'ask' — 중복·금칙어는 서버에 묻는다. */
@@ -69,13 +95,24 @@ export function localNickCheck(value: string): NickCheck | 'ask' {
   return problem ? { kind: 'problem', problem } : 'ask';
 }
 
-/** 닉네임 칸 아래 한 줄(새로 만들기). 확인하는 동안에는 규칙을 그대로 두고 칸 안의 작은 표시만 바뀐다(한 줄이 깜빡이지 않게). */
-export function nickHint(check: NickCheck): Hint {
+/** 홑자모(ㅋ·ㅠ — 호환 자모와 조합용 자모). */
+const JAMO = /[ᄀ-ᇿㄱ-ㆎꥠ-꥿ힰ-퟿]/u;
+
+/** 문제 → 칸 아래 문구. 글자 종류 위반은 친 글자(raw)를 보고 낱자 · 띄어쓰기 · 그 밖으로 나눈다. */
+export function nickProblemText(problem: NickProblem | 'taken', raw: string): string {
+  if (problem !== 'chars') return NICK_TEXT[problem];
+  if (JAMO.test(raw)) return NICK_TEXT.jamo;
+  if (/\s/u.test(raw.trim())) return NICK_TEXT.space;
+  return NICK_TEXT.chars;
+}
+
+/** 닉네임 칸 아래 한 줄(계정 만들기). 확인하는 동안에는 규칙을 그대로 두고 칸 안의 작은 표시만 바뀐다(한 줄이 깜빡이지 않게). */
+export function nickHint(check: NickCheck, raw = ''): Hint {
   switch (check.kind) {
     case 'ok':
       return { text: ACCOUNT_TEXT.nickOk, tone: 'ok' };
     case 'problem':
-      return { text: NICK_TEXT[check.problem], tone: 'bad' };
+      return { text: nickProblemText(check.problem, raw), tone: 'bad' };
     default:
       return { text: ACCOUNT_TEXT.nickRule, tone: 'rule' };
   }
@@ -89,29 +126,65 @@ export function passwordHint(value: string, left: boolean): Hint {
   return { text: ACCOUNT_TEXT.passwordRule, tone: value === '' ? 'rule' : 'ok' };
 }
 
-/** 비밀번호 확인 칸 아래 한 줄. 비었으면 없음, 다른 것은 다 친 뒤(left — 또는 비밀번호만큼 쳤을 때)에만. */
+/**
+ * 비밀번호 확인 칸 아래 한 줄: 다를 때만 알린다(같으면 보내기 단추가 켜지는 것이 같은 신호 — 줄은 비워 두되 자리는 화면이 잡아 둔다).
+ * 다른 것은 다 친 뒤(left — 또는 비밀번호만큼 쳤을 때)에만.
+ */
 export function confirmHint(password: string, again: string, left: boolean): Hint | undefined {
-  if (again === '') return undefined;
-  if (again === password) return checkPassword(password) ? undefined : { text: ACCOUNT_TEXT.match, tone: 'ok' };
+  if (again === '' || again === password) return undefined;
   return left || [...again].length >= [...password].length ? { text: ACCOUNT_TEXT.mismatch, tone: 'bad' } : undefined;
 }
 
 export interface CardForm {
   mode: CardMode;
-  confirm: ConfirmStyle;
   nick: NickCheck;
-  /** 로그인 칸의 닉네임(로그인은 확인하지 않고 차 있기만 본다). */
+  /** 닉네임 칸의 글자(로그인은 확인하지 않고 차 있기만 본다). */
   nickValue?: string;
   password: string;
   again: string;
+  /** 보내는 중. */
+  busy?: boolean;
+  /** 횟수 제한으로 기다리는 중(단추를 끈다). */
+  locked?: boolean;
+}
+
+/** 그 칸이 채워졌나(보낼 수 있는 꼴인가). */
+function satisfied(f: CardForm, field: CardField): boolean {
+  if (field === 'nick') return f.mode === 'signup' ? f.nick.kind === 'ok' : (f.nickValue ?? '').trim() !== '';
+  if (field === 'password') return f.mode === 'signup' ? checkPassword(f.password) === undefined : f.password !== '';
+  return f.again !== '' && f.again === f.password;
 }
 
 /** 보내기 단추를 켤 수 있나. */
 export function canSubmit(f: CardForm): boolean {
-  if (f.mode === 'delete') return f.password !== '';
-  if (f.mode === 'login') return (f.nickValue ?? '').trim() !== '' && f.password !== '';
-  if (f.nick.kind !== 'ok' || checkPassword(f.password)) return false;
-  return f.confirm === 'toggle' || f.again === f.password;
+  return !f.locked && CARD_FIELDS[f.mode].every((field) => satisfied(f, field));
+}
+
+/** 처음 포커스할 칸: 비어 있는 첫 칸(로그인 탭에 닉네임을 미리 채웠으면 비밀번호). 다 차 있으면 첫 칸. */
+export function firstEmpty(f: CardForm): CardField {
+  const fields = CARD_FIELDS[f.mode];
+  const value = (field: CardField): string => (field === 'nick' ? (f.nickValue ?? '') : field === 'password' ? f.password : f.again);
+  return fields.find((field) => value(field) === '') ?? fields[0]!;
+}
+
+/**
+ * Enter가 하는 일: 다 맞으면 보내기('submit'), 아니면 고칠 칸으로 — 지금 칸이 그 첫 칸이면 다음 칸(치는 중인 닉네임을 확인하는 동안에도 다음으로
+ * 넘어간다), 아니면 문제 있는 첫 칸. 보내는 중·기다리는 중이면 아무것도 하지 않는다(null).
+ */
+export function enterTarget(f: CardForm, current?: CardField | 'seg' | 'submit'): CardField | 'submit' | null {
+  if (f.busy || f.locked) return null;
+  if (canSubmit(f)) return 'submit';
+  const fields = CARD_FIELDS[f.mode];
+  const first = fields.find((field) => !satisfied(f, field)) ?? fields[0]!;
+  if (current === first) return fields[fields.indexOf(first) + 1] ?? first;
+  return first;
+}
+
+/** 조작 안내 줄의 Enter 이름: 보내기면 단추 이름(단추에 포커스가 있어도), 다른 칸으로 가면 「다음」, 아무 일도 없으면(제자리 · 보내는 중) 안내하지 않는다. */
+export function enterLabel(f: CardForm, current?: CardField | 'seg' | 'submit'): string | null {
+  const t = enterTarget(f, current);
+  if (t === 'submit') return SUBMIT_LABEL[f.mode].idle;
+  return t === null || t === current ? null : ACCOUNT_TEXT.next;
 }
 
 /** 기다릴 시간(서버가 알려 준 초 — 위쪽 어림)을 「15분」 「1시간」으로. 모르면 「잠시」. */
@@ -145,12 +218,17 @@ export function failureText(mode: CardMode, failure: ApiFailure, retryAfterSec?:
   }
 }
 
+/** 실패 뒤 카드가 할 일: 로그인·지우기가 틀리면 비밀번호 칸을 비운다(포커스는 그대로), 횟수 제한이면 기다리는 동안 단추를 끈다. */
+export function afterFailure(mode: CardMode, failure: ApiFailure): { clearPassword: boolean; lock: boolean } {
+  return { clearPassword: failure === 'auth' && mode !== 'signup', lock: failure === 'limited' };
+}
+
 /** 설정 화면 「계정」 줄의 상태. armed = 로그아웃을 한 번 눌러 확인을 기다리는 중(일시정지 화면의 두 번 누르기와 같은 규칙). */
 export type AccountRowView = { kind: 'guest' } | { kind: 'member'; nickname: string; armed?: boolean };
 
 /** 「계정」 줄에 포커스했을 때 설명 칸(이름표 · 값 → 문장). */
 export function accountDetail(v: AccountRowView): { value: string; summary: string } {
-  if (v.kind === 'guest') return { value: '로그인 전', summary: '로그인하면 기록 도전 기록이 전체 순위에 올라갑니다. 닉네임과 비밀번호만 있으면 됩니다.' };
+  if (v.kind === 'guest') return { value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 전체 순위에 오릅니다.' };
   if (v.armed) return { value: v.nickname, summary: '다시 로그인하려면 비밀번호가 필요합니다. 한 번 더 누르면 로그아웃합니다.' };
-  return { value: v.nickname, summary: '기록 도전에서 최고 기록을 내면 자동으로 전체 순위에 올라갑니다.' };
+  return { value: v.nickname, summary: '기록 도전에서 낸 기록이 전체 순위에 바로 오릅니다.' };
 }

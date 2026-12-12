@@ -1,20 +1,20 @@
 /*
  * 계정 카드(accountCard.ts). 떠 있는 작은 카드라 흐린 유리 판(.k-panel과 같은 바탕) — 메뉴 규칙의 「먹색 상자는 떠 있는 카드에만」.
- * 자리(.ol-card-place): 왼쪽 정렬선, 세로는 결과 판(.hud-cr — top 46%)과 같은 높이 — 결과 화면에서 열면 왼쪽 카드 · 가운데 차 · 오른쪽
- * 결과 판이 한 줄에 선다. 설정·전체 순위에서 열어도 같은 자리(메뉴의 왼쪽 단).
+ * 자리(.ol-card-place): 왼쪽 정렬선, 계정 만들기 카드의 가운데가 결과 판(.hud-cr — top 46%)과 같은 높이 — 결과 화면에서 열면 왼쪽 카드 ·
+ * 가운데 차 · 오른쪽 결과 판이 한 줄에 선다. 설정·전체 순위에서 열어도 같은 자리(메뉴의 왼쪽 단).
+ * 카드는 위쪽이 고정이다: 서버 답 한 줄이 생기거나 탭을 바꿔 높이가 달라져도 위로 튀지 않고 아래로만 늘고 준다.
  */
 .ol-card-place {
   position: absolute;
   left: var(--safe-x);
-  top: 46%;
-  transform: translateY(-50%);
+  top: calc(46% - 256 * var(--u));
   animation: ol-card-in var(--t-enter) var(--ease) both;
 }
 
 @keyframes ol-card-in {
   from {
     opacity: 0;
-    transform: translateY(calc(-50% + 12 * var(--u)));
+    transform: translateY(calc(12 * var(--u)));
   }
 }
 
@@ -32,7 +32,7 @@
   box-shadow: inset 0 0 0 1px var(--hair);
 }
 
-/* ── 머리: 「새로 만들기 | 로그인」(두 칸이 카드 폭을 반씩) 또는 계정 지우기 제목 + 한 문장 ── */
+/* ── 머리: 「계정 만들기 | 로그인」(두 칸이 카드 폭을 반씩) 또는 계정 지우기 제목 + 무엇이 지워지는지 + 남는 것 ── */
 .ol-card__seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -52,7 +52,7 @@
 }
 
 .ol-card__lead {
-  margin: var(--s-12) 0 calc(26 * var(--u));
+  margin: var(--s-12) 0 0;
   font-size: var(--fs-16);
   font-weight: 500;
   line-height: 1.55;
@@ -62,6 +62,15 @@
 .ol-card__leadname {
   font-weight: 700;
   color: var(--paper);
+}
+
+/* 지우지 않는 것: 이 기기의 기록 도전 기록 */
+.ol-card__keep {
+  margin: var(--s-4) 0 calc(26 * var(--u));
+  font-size: var(--fs-14);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--mute);
 }
 
 /* ── 칸: 이름표 │ 입력(│ 보기) + 아래 한 줄(늘 자리를 잡아 둔다) ── */
@@ -76,14 +85,6 @@
   align-items: center;
   column-gap: var(--s-16);
   row-gap: calc(7 * var(--u));
-}
-
-.ol-field.has-reveal {
-  grid-template-columns: var(--lab-w) minmax(0, 1fr) auto;
-}
-
-.ol-field.has-reveal .ol-hint {
-  grid-column: 2;
 }
 
 .ol-field__k {
@@ -237,18 +238,9 @@
   gap: var(--s-12);
 }
 
-/* 「보기」: 입력칸 오른쪽 옆의 작은 단추(입력칸과 같은 높이). */
-.ol-reveal.k-btn {
-  min-width: max(56px, calc(76 * var(--u)));
-  min-height: var(--in-h);
-  padding: 0 var(--s-16);
-  font-size: var(--fs-14);
-  font-weight: 600;
-}
-
 /* ── 맨 아래: 잊으면 못 찾는다는 한 줄 · 서버 답 한 줄 · 보내기 ── */
 .ol-card__note {
-  margin: calc(8 * var(--u)) 0 0;
+  margin: var(--s-16) 0 0;
   padding-top: var(--s-16);
   border-top: 1px solid var(--hair);
   font-size: var(--fs-14);

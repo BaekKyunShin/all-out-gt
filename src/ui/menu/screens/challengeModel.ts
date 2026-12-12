@@ -78,7 +78,7 @@ export function withRo(word: string): string {
   return `${word}${takesEuro(word) ? '으로' : '로'}`;
 }
 
-/** 이름을 ‘’로 묶고 「로/으로」를 붙인다 — 조사는 묶기 전 이름의 끝소리로(「‘끔’으로」, 「‘전체’로」). */
+/** 이름을 ‘’로 묶고 「로/으로」를 붙인다 — 조사는 묶기 전 이름의 끝소리로(「‘끔’으로」, 「‘드리프트만’으로」). */
 function quotedRo(word: string): string {
   return `‘${word}’${takesEuro(word) ? '으로' : '로'}`;
 }
@@ -94,7 +94,7 @@ function carShortName(carId: string, cars: readonly CarSpec[]): string {
   return cars.find((c) => c.id === carId)?.shortName ?? carId;
 }
 
-/** 주행 보조 단계 이름: 설정 화면의 고르기 칸과 같은 이름(「전체」 「드리프트만」 「끔」). */
+/** 주행 보조 단계 이름: 설정 화면의 고르기 칸과 같은 이름(「모두 켬」 「드리프트만」 「끔」). */
 function assistName(level: AssistLevel): string {
   return ASSIST_CHOICES.find((c) => c.value === level)?.label ?? String(level);
 }

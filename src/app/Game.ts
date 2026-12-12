@@ -143,7 +143,7 @@ const PLAYER_GRID = 4;
 const MENU_RIVALS = RIVAL_COUNT;
 
 /** 주행 보조 단계를 바꿨을 때 알림 글(단계 구성은 src/sim/vehicle/assistLevels.ts, 이름은 설정 화면과 같게). */
-const ASSIST_LABEL: Record<AssistLevel, string> = { 0: '주행 보조: 전체', 1: '주행 보조: 드리프트만', 2: '주행 보조: 끔' };
+const ASSIST_LABEL: Record<AssistLevel, string> = { 0: '주행 보조: 모두 켬', 1: '주행 보조: 드리프트만', 2: '주행 보조: 끔' };
 
 const TIME_KEYS: Record<string, TimeOfDay> = { Digit1: 'day', Digit2: 'sunset', Digit3: 'night' };
 const WEATHER_KEYS: Record<string, Weather> = { Digit4: 'clear', Digit5: 'rain', Digit6: 'fog', Digit7: 'snow' };
