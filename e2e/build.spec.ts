@@ -2,6 +2,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
 import { NEWS } from '../site/news';
+import { trackKm } from '../site/tracklen';
+import { CITY_CIRCUIT } from '../src/data/tracks/city';
+import { COAST_CIRCUIT } from '../src/data/tracks/coast';
 
 test('배포 빌드에는 개발 확인용 모델이 없고 에셋 출처 목록은 있다', async ({ request }) => {
   // public/dev-assets(라이선스 확인 안 된 모델)는 빌드 결과물에 실리면 안 된다(vite.config.ts의 drop-dev-assets).
@@ -108,9 +111,18 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
   expect(slides[0]).toContain(`srcset="${pre}"`);
   expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
-  // 같은 사진은 페이지에 한 번만 쓴다. 트랙과 차 칸은 이 바탕에서 뺐다(변형 시안이 각자 넣는다).
+  // 같은 사진은 페이지에 한 번만 쓴다. 예외는 크레센트 베이(D3안): 이 서킷을 찍은 사진이 하나뿐이라 서킷 띠에서 같은 사진의 다른 자리를 잘라 쓴다.
   const photos = [...html.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
-  expect(new Set(photos).size).toBe(photos.length);
+  const others = photos.filter((p) => p !== 'track-coast');
+  expect(new Set(others).size).toBe(others.length);
+  expect(photos.filter((p) => p === 'track-coast')).toHaveLength(2);
+  // 서킷 띠(D3안): 넓은 사진 띠 둘, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
+  const circuits = /<section class="block circuits" id="circuits"[\s\S]*?<\/section>/.exec(html)![0];
+  expect([...circuits.matchAll(/<li class="circuit /g)]).toHaveLength(2);
+  expect([...circuits.matchAll(/<h3 class="circuit__name">([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual([COAST_CIRCUIT.name.ko, CITY_CIRCUIT.name.ko]);
+  expect([...circuits.matchAll(/<span class="num">([^<]+)<\/span><small>km<\/small>/g)].map((m) => m[1])).toEqual([trackKm('coast'), trackKm('city')]);
+  expect(circuits).not.toMatch(/data-play/);
+  expect(html).toMatch(/<nav class="gnb__nav"[^>]*>[\s\S]*?<a href="#circuits">서킷<\/a>/);
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
   // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.

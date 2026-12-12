@@ -11,6 +11,10 @@
  * - P5 이미지 클립(조작법 사진): inset(100% 0 0 0) → inset(0), 1s expo.inOut + 안쪽 그림 scale 1.25 → 1, 1.4s expo.out, 한 번만.
  *   끝나면 transform을 지워 CSS의 hover 확대(`scale` 속성)와 겹치지 않게 한다.
  *
+ * - 서킷 띠(D3안): 띠가 화면 아래 85%에 닿으면 P5와 같은 클립(inset(100% 0 0 0) → 0, 1s expo.inOut)으로 한 번 열리고
+ *   안쪽 사진은 scale 1.2 → 1(1.4s expo.out), 이름·길이는 0.35초 뒤 y 24 → 0(0.8s expo.out, 0.06초 간격, 첫 화면 글과 같은 값).
+ *   데스크톱(1024px 이상)에서는 스크롤 동안 사진이 yPercent −8 → 8로 띠보다 느리게 지나간다(scrub, Stas Bondar 사례의 패럴랙스).
+ *
  * 움직임을 줄인 화면, 스크립트가 없는 경우에는 처음부터 다 보인다.
  */
 import { gsap } from 'gsap';
@@ -27,10 +31,12 @@ export function startMotion(): void {
   mm.add(MOTION, () => {
     intro();
     images();
+    circuits();
   });
   // 띠 패럴랙스: 데스크톱 너비만(휴대폰에서는 사진이 글 위에 따로 있다).
   mm.add(`${MOTION} and (min-width: 1024px)`, () => {
     bandParallax();
+    circuitParallax();
   });
   mm.add('(prefers-reduced-motion: reduce)', () => {
     root.classList.remove('intro');
@@ -100,5 +106,40 @@ function images(): void {
         { clipPath: 'inset(0% 0% 0% 0%)', duration: 1, ease: 'expo.inOut', clearProps: 'clipPath' },
       )
       .fromTo(img, { scale: 1.25 }, { scale: 1, duration: 1.4, ease: 'expo.out', clearProps: 'transform' }, 0);
+  }
+}
+
+/** 서킷 띠: 한 번 열리는 클립 + 안쪽 사진이 제자리로 + 이름·길이가 뒤따라 올라온다. clip-path를 못 쓰면 건너뛴다(그대로 보인다). */
+function circuits(): void {
+  if (!CSS.supports('clip-path', 'inset(0)')) return;
+  for (const band of gsap.utils.toArray<HTMLElement>('.circuit')) {
+    const img = band.querySelector('[data-circuit] img');
+    const text = band.querySelector('.circuit__text');
+    const parts = text ? [...text.children] : [];
+    gsap
+      .timeline({ scrollTrigger: { trigger: band, start: 'top 85%', once: true } })
+      .fromTo(
+        band,
+        { clipPath: 'inset(100% 0% 0% 0%)' },
+        { clipPath: 'inset(0% 0% 0% 0%)', duration: 1, ease: 'expo.inOut', clearProps: 'clipPath' },
+      )
+      .fromTo(img, { scale: 1.2 }, { scale: 1, duration: 1.4, ease: 'expo.out' }, 0)
+      .fromTo(
+        parts,
+        { autoAlpha: 0, y: 24 },
+        { autoAlpha: 1, y: 0, duration: 0.8, ease: 'expo.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' },
+        0.35,
+      );
+  }
+}
+
+/** 서킷 띠 패럴랙스: 사진(띠보다 120% 높게 깔림)이 띠가 화면을 지나는 동안 yPercent −8 → 8. scale은 위 열림이 쓰므로 건드리지 않는다. */
+function circuitParallax(): void {
+  for (const img of gsap.utils.toArray<HTMLElement>('[data-circuit] img')) {
+    gsap.fromTo(
+      img,
+      { yPercent: -8 },
+      { yPercent: 8, ease: 'none', scrollTrigger: { trigger: img.closest('.circuit'), start: 'top bottom', end: 'bottom top', scrub: true } },
+    );
   }
 }

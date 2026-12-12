@@ -640,14 +640,15 @@ html[data-auth='in'] .gnb__login {
  * 값은 사진 속 차의 자리(원본에 대한 비율)와 띠 크기로 셈했다: node scripts/site/hero-fit.mjs 가 여러 화면 크기에서 다시 센다.
  * transform은 자리, scale 속성은 머무는 동안의 확대에 쓴다.
  */
-/* 차고: 흰색 부가티가 사진 폭의 절반(19~72%)을 차지해, 띠 전체에 깔면 어떻게 밀어도 앞쪽이 글 밑에 든다.
-   그래서 사진을 띠 오른쪽 70%에만 두고 왼쪽 끝을 바탕으로 녹인다(키 아트처럼). 뒤의 빨간 페라리까지 보인다. */
+/* 차고: 흰색 부가티가 사진 폭의 절반(19~72%)을 차지해, 띠 전체에 깔면 앞쪽이 글 밑에 든다(전체에 깔려면 1.7배 넘게 키워야 해 차 앞이 잘린다).
+   그래서 사진을 띠 오른쪽 75%에 두되, 왼쪽 30%를 길게 녹여(마스크) 다른 두 장처럼 띠 끝까지 이어져 보이게 한다.
+   75%는 hero-fit.mjs로 센 한계(모든 화면에서 글과 44px 이상). 사진 왼쪽은 원래 어두운 밤 빌딩이라 녹인 자리가 바탕과 이어진다. */
 #slide-garage .slide__img {
-  left: 30%;
-  width: 70%;
+  left: 25%;
+  width: 75%;
   object-position: 10% 60%;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 18%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0, 0, 0, 0.35) 14%, #000 30%);
+  mask-image: linear-gradient(90deg, transparent 0, rgba(0, 0, 0, 0.35) 14%, #000 30%);
 }
 #slide-coast .slide__img {
   /* 차가 없는 장면: 수평선과 해가 아래 1/3 위에 걸리게. */
@@ -680,6 +681,24 @@ html[data-auth='in'] .gnb__login {
 .slide.is-on .slide__img {
   scale: 1;
   transition: scale 7.6s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+/* D3 와이프(site/banner.ts가 html.js이고 움직임을 줄이지 않았을 때 .band--wipe를 붙인다): 흐려짐 대신 칼날 클립.
+   켜진 사진이 위(z 2), 나가는 사진이 그 아래(z 1)에서 밀리며 남아 있다가 와이프가 끝나면 숨는다. */
+.band--wipe .slide {
+  opacity: 1;
+  visibility: hidden;
+  transition: none;
+}
+.band--wipe .slide.is-on {
+  z-index: 2;
+  visibility: visible;
+}
+.band--wipe .slide.is-leaving {
+  z-index: 1;
+  visibility: visible;
+}
+.band--wipe .slide:not(.is-on):not(.is-leaving) .slide__img {
+  transition: none;
 }
 /* 아래 절반을 일찍부터 눌러 글이 밝은 하늘·물빛이 아닌 어두운 그러데이션 위에 앉는다. 왼쪽 아래를 넓게 더 눌러 로고·버튼 자리를 만든다. */
 .band__shade {
@@ -1387,6 +1406,111 @@ html[data-platform='touch'] .strip__cell + .strip__cell {
 /* ───────── 1024~1279px ───────── */
 
 /* ───────── 좁은 화면 ───────── */
+/*
+ * ───────── 서킷: 넓은 사진 띠 둘 (D3안) ─────────
+ * 본문 칸(1280px) 밖으로 나가 첫 화면 띠와 같은 폭(1440px까지)으로 깐다. 띠 높이는 첫 화면 띠의 약 2/3.
+ * 글은 서킷 이름과 길이뿐, 왼쪽 아래 그러데이션 위에(첫 화면과 같은 자리 잡기). 사진에는 글을 얹지 않는다.
+ * 움직임(site/motion.ts): 처음 보일 때 띠가 아래에서 위로 열리는 클립 한 번(P5), 이름·길이는 그 뒤에 올라온다.
+ *   스크롤에 따라 사진 yPercent −8 → 8(scrub, 데스크톱만).
+ * 패럴랙스로 움직일 몫(위아래 8%)을 남기려고 사진을 띠보다 120% 높게 깐다.
+ */
+main {
+  overflow-x: clip;
+}
+.circuits__list {
+  display: grid;
+  gap: 8px;
+  width: min(100vw, 1440px);
+  margin: 0 calc(50% - min(50vw, 720px));
+  padding: 0;
+  list-style: none;
+}
+.circuit {
+  position: relative;
+  height: clamp(260px, 30vw, 420px);
+  overflow: clip;
+  background: #05070a;
+}
+.circuit__media {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+.circuit__media img {
+  position: absolute;
+  left: 0;
+  top: -10%;
+  width: 100%;
+  height: 120%;
+  object-fit: cover;
+}
+/* 크레센트 베이: 첫 화면과 겹치지 않게 같은 사진의 왼쪽(빌딩과 해안 도로)을 1.35배로 잘라 쓴다.
+   원본이 1440px뿐이라 더 키우면 흐려진다(1280px 화면에서 약 1.2배 늘어남). */
+.circuit--coast .circuit__media img {
+  width: 135%;
+  object-position: 0% 80%;
+}
+/* 네오 시티: 도로가 아래 1/3에 오게. */
+.circuit--city .circuit__media img {
+  object-position: 50% 72%;
+}
+.circuit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(13, 15, 18, 0.72) 0%, rgba(13, 15, 18, 0.25) 38%, rgba(13, 15, 18, 0) 60%),
+    linear-gradient(180deg, rgba(13, 15, 18, 0) 45%, rgba(13, 15, 18, 0.7) 100%);
+  pointer-events: none;
+}
+.circuit__text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  max-width: calc(var(--max) + var(--pad) * 2);
+  margin: 0 auto;
+  padding: 0 var(--pad) 32px;
+}
+.circuit__name {
+  font-family: var(--font-display);
+  font-synthesis: var(--display-synth);
+  font-size: clamp(26px, 2.6vw, 38px);
+  font-weight: var(--display-w2);
+  line-height: var(--display-lh);
+  letter-spacing: var(--display-ls);
+}
+.circuit__len {
+  color: var(--text-2);
+  font-family: var(--font-num);
+  font-synthesis: var(--display-synth);
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: var(--num-w);
+  letter-spacing: var(--num-ls);
+}
+.circuit__len small {
+  margin-left: 3px;
+  font-family: var(--font);
+  font-size: 0.7em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+@media (min-width: 1441px) {
+  .circuit::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(90deg, var(--bg) 0, rgba(13, 15, 18, 0) 120px, rgba(13, 15, 18, 0) calc(100% - 120px), var(--bg) 100%);
+    pointer-events: none;
+  }
+}
+
 @media (max-width: 1023px) {
   .gnb__nav {
     margin-left: 20px;
@@ -1612,6 +1736,18 @@ html[data-platform='touch'] .strip__cell + .strip__cell {
   }
   .guide__media {
     order: -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .circuit {
+    height: 220px;
+  }
+  .circuit__text {
+    padding-bottom: 20px;
+  }
+  .circuit--coast .circuit__media img {
+    width: 220%;
   }
 }
 

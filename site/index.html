@@ -140,6 +140,7 @@
         <nav class="gnb__nav" aria-label="주 메뉴">
           <a href="#news">소식</a>
           <a href="#records" class="hide-touch">내 기록</a>
+          <a href="#circuits">서킷</a>
           <a href="#guide">조작법</a>
         </nav>
         <!-- 로그인(화면만, site/auth.ts). 로그인 전에는 버튼, 로그인 후에는 아바타와 닉네임 메뉴. 휴대폰 폭에서는 둘 다 아이콘만. -->
@@ -176,7 +177,7 @@
       <section class="cover" aria-labelledby="hero-title" data-intro>
         <div class="band" aria-roledescription="캐러셀" data-banner>
           <div class="band__media" data-band-media>
-            <!-- sizes는 사진이 실제로 그려지는 폭(차고는 띠 오른쪽 70%를 높이에 맞춰 채우고, 해 지는 도심은 1.34배로 키운다. 휴대폰은 4:3이라 높이에 맞춘다).
+            <!-- sizes는 사진이 실제로 그려지는 폭(차고는 띠 오른쪽 75%를 높이에 맞춰 채우고, 해 지는 도심은 1.34배로 키운다. 휴대폰은 4:3이라 높이에 맞춘다).
                  둘째·셋째 장은 첫 장을 그린 뒤에 받는다(site/banner.ts가 data-src를 src로 옮긴다). 스크립트가 없으면 첫 장만 보인다. -->
             <div class="band__slides" aria-label="게임 화면" aria-live="off" data-slides>
               <div class="slide is-on" id="slide-garage" role="tabpanel" aria-labelledby="slide-tab-garage" data-slide>
@@ -295,6 +296,40 @@
           <p class="records__links"><a href="#guide">조작법 보기</a><a href="#faq-pc" data-open-faq>사양 확인</a></p>
         </section>
       </div>
+
+      <!--
+        ───────── 서킷: 넓은 사진 띠 둘(D3안) ─────────
+        글은 서킷 이름과 길이뿐. 길이는 빌드가 게임 트랙 데이터로 재서 넣는다(@km 자리표, site/tracklen.ts · site/plugin.ts).
+        띠는 첫 화면 띠처럼 1440px까지 넓게, 본문 칸 밖으로 나간다. 사진은 스크롤에 따라 천천히 움직이고(패럴랙스), 처음 보일 때 한 번 열린다(site/motion.ts).
+        크레센트 베이는 첫 화면 둘째 장과 같은 사진의 다른 자리(왼쪽 해안 도로와 빌딩)를 1.35배로 잘라 쓴다. 이 서킷을 찍은 사진은 이것뿐이다.
+      -->
+      <section class="block circuits" id="circuits" aria-labelledby="circuits-title">
+        <header class="block__head"><h2 id="circuits-title">서킷</h2></header>
+        <ul class="circuits__list">
+          <li class="circuit circuit--coast">
+            <div class="circuit__media" data-circuit>
+              <img src="/site/track-coast-1440.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
+                sizes="(min-width: 1440px) 1944px, (min-width: 768px) 135vw, 220vw" width="1440" height="617" loading="lazy" decoding="async"
+                alt="노을 진 바다를 따라 빌딩 앞으로 이어지는 크레센트 베이의 해안 도로" />
+            </div>
+            <div class="circuit__text">
+              <h3 class="circuit__name">크레센트 베이 서킷</h3>
+              <p class="circuit__len"><span class="num"><!--@km:coast--></span><small>km</small></p>
+            </div>
+          </li>
+          <li class="circuit circuit--city">
+            <div class="circuit__media" data-circuit>
+              <img src="/site/city-street-1600.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w, /site/city-street-2560.webp 2560w"
+                sizes="(min-width: 1440px) 1440px, 100vw" width="1600" height="900" loading="lazy" decoding="async"
+                alt="고층 빌딩 사이로 곧게 뻗은 네오 시티의 도심 도로, 멀리 달려가는 차 두 대" />
+            </div>
+            <div class="circuit__text">
+              <h3 class="circuit__name">네오 시티 서킷</h3>
+              <p class="circuit__len"><span class="num"><!--@km:city--></span><small>km</small></p>
+            </div>
+          </li>
+        </ul>
+      </section>
 
       <!-- ───────── 조작법 ───────── -->
       <section class="block guide" id="guide" aria-labelledby="guide-title">

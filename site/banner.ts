@@ -1,15 +1,32 @@
 /**
- * 첫 화면 시네마 띠: 글 없는 게임 화면 셋(차고의 흰색 부가티 · 크레센트 베이의 노을 · 해 지는 도심). B안의 회전을 그대로 가져왔다.
+ * 첫 화면 시네마 띠: 글 없는 게임 화면 셋(차고의 흰색 부가티 · 크레센트 베이의 노을 · 해 지는 도심).
  * 로고·한 줄·버튼은 띠 위에 고정이고, 여기서는 사진만 바꾼다.
  * 첫 장만 바로 받고, 둘째·셋째 장은 페이지가 다 뜬 뒤 한가할 때(늦어도 처음 넘기기 전) data-src를 src로 옮겨 받는다.
  *
+ * D3안 바꿈: 비스듬한 칼날로 자르듯 넘기는 와이프(GSAP clip-path polygon).
+ *   레퍼런스: gran-turismo.com 소식 띠·문장 블록이 한 덩어리로 밀려 지나가는 와이프와, Need for Speed Unbound·Forza 사이트의
+ *   비스듬한 브랜드 모양으로 화면을 자르는 전환. 두 사이트의 스크립트는 이 환경에서 받을 수 없어(research/motion-references.md 0절)
+ *   값은 같은 문서의 사례 값을 쓴다: 클립 와이프 1s expo.inOut(Joffrey Spitzer 프레임 inset → 0, 1s expo.inOut),
+ *   단계 와이프 0.9s expo.inOut(같은 문서 P7), 나가는 사진은 같은 시간 동안 조금 밀리고(xPercent −6) 커진다(scale 1.05).
+ *   칼날 기울기는 띠 폭의 10%. 앞으로 넘길 때는 오른쪽에서, 이전 막대를 고르면 왼쪽에서 들어온다.
+ *   들어온 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(site.css의 scale 속성, 위 transform과 겹치지 않게 사진에만 건다).
  * - 오른쪽 아래 얇은 막대로 직접 고른다(화살표·Home·End). 고른 막대가 차오르면(7초, CSS 애니메이션) 다음 사진으로.
- *   사진은 1.2초 동안 겹쳐 흐려지며 바뀌고, 머무는 동안 1.06에서 제자리로 천천히 다가온다(site.css).
  * - 멈춤 버튼, 마우스를 올리거나 키보드 초점이 배너 안에 있을 때, 브라우저 탭이 가려졌을 때, 배너가 화면 밖에 있을 때는 멈춘다.
  * - 저절로 넘어가는 동안에는 화면 읽기 프로그램에 알리지 않고(aria-live off), 멈춰 있을 때만 바뀐 사진을 알린다.
- * - 움직임을 줄인 화면에서는 막대 애니메이션 자체가 없어(site.css) 저절로 넘어가지 않는다.
+ * - 움직임을 줄인 화면, clip-path polygon을 못 쓰는 브라우저: 와이프 없이 바로 바뀐다(site.css), 저절로 넘어가지도 않는다(움직임을 줄인 화면).
  * 스크립트가 없으면 첫 사진만 보인다.
  */
+import { gsap } from 'gsap';
+
+const WIPE = { duration: 1, ease: 'expo.inOut' } as const;
+/** 칼날(왼쪽 위·오른쪽 위·오른쪽 아래·왼쪽 아래). 위 꼭짓점이 아래보다 10% 앞서 비스듬하다. 네 점 모두 %라 GSAP가 숫자끼리 잇는다. */
+const CLIP = {
+  hiddenRight: 'polygon(110% 0%, 110% 0%, 110% 100%, 100% 100%)',
+  hiddenLeft: 'polygon(-10% 0%, 0% 0%, -10% 100%, -10% 100%)',
+  full: 'polygon(0% 0%, 110% 0%, 110% 100%, -10% 100%)',
+  fullFromLeft: 'polygon(-10% 0%, 110% 0%, 100% 100%, -10% 100%)',
+};
+
 export function mountBanner(): void {
   const banner = document.querySelector<HTMLElement>('[data-banner]');
   const nav = banner?.querySelector<HTMLElement>('[data-banner-nav]');
@@ -35,6 +52,20 @@ export function mountBanner(): void {
   if (document.readyState === 'complete') later();
   else addEventListener('load', later, { once: true });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const canClip = typeof CSS !== 'undefined' && CSS.supports('clip-path', 'polygon(0% 0%, 100% 0%, 100% 100%)');
+  const wipeOn = (): boolean => canClip && !reduce.matches;
+  const setMode = (): void => {
+    banner.classList.toggle('band--wipe', wipeOn());
+    if (!wipeOn()) settle();
+  };
+  /** 진행 중인 와이프를 끝 상태로 정리한다(빠르게 연달아 고르거나, 움직임 설정이 바뀌었을 때). */
+  const settle = (): void => {
+    slides.forEach((s) => {
+      gsap.killTweensOf(s);
+      gsap.set(s, { clearProps: 'clipPath,transform' });
+      s.classList.remove('is-leaving');
+    });
+  };
   let current = 0;
   let started = false;
   let userPaused = false;
@@ -55,15 +86,40 @@ export function mountBanner(): void {
   };
 
   const show = (i: number, moveFocus: boolean): void => {
+    const prev = current;
+    const back = i < current; // 이전 막대를 고르거나 ←: 왼쪽에서 들어온다. 저절로 넘어갈 때(마지막 → 처음 포함)는 i가 커서 늘 오른쪽에서.
     current = (i + slides.length) % slides.length;
     load(slides[current]);
     if (started) load(slides[(current + 1) % slides.length]); // 다음 장을 미리
 
+    const wipe = started && prev !== current && wipeOn();
+    if (wipe) settle();
     slides.forEach((s, k) => {
       const on = k === current;
       s.classList.toggle('is-on', on);
+      s.classList.toggle('is-leaving', wipe && k === prev);
       s.inert = !on;
     });
+    if (wipe) {
+      const inc = slides[current]!;
+      const out = slides[prev]!;
+      gsap.fromTo(
+        inc,
+        { clipPath: back ? CLIP.hiddenLeft : CLIP.hiddenRight },
+        { clipPath: back ? CLIP.fullFromLeft : CLIP.full, ...WIPE, clearProps: 'clipPath' },
+      );
+      gsap.fromTo(
+        out,
+        { xPercent: 0, scale: 1 },
+        {
+          xPercent: back ? 6 : -6,
+          scale: 1.05,
+          ...WIPE,
+          clearProps: 'transform',
+          onComplete: () => out.classList.remove('is-leaving'),
+        },
+      );
+    }
     tabs.forEach((t, k) => {
       const on = k === current;
       t.setAttribute('aria-selected', String(on));
@@ -117,7 +173,10 @@ export function mountBanner(): void {
     focus = !!to && banner.contains(to);
     holdState();
   });
-  reduce.addEventListener('change', holdState);
+  reduce.addEventListener('change', () => {
+    setMode();
+    holdState();
+  });
   document.addEventListener('visibilitychange', () => {
     hiddenTab = document.hidden;
     holdState();
@@ -129,6 +188,7 @@ export function mountBanner(): void {
     }).observe(banner);
   }
 
+  setMode();
   show(0, false);
   started = true;
   holdState();
