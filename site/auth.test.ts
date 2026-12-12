@@ -19,14 +19,16 @@ describe('로그인 상태(화면만)', () => {
     expect(sessionFromPreview('in', true)).toBeUndefined();
   });
 
-  it('미리보기: 랩은 ms 숫자와 1:04.905 글 둘 다, detail.laps와 session.laps 어느 쪽이든', () => {
-    expect(sessionFromPreview({ session: { nickname: ' GT_레이서 ' }, laps: { coast: 68_412, city: '1:04.905' } }, true)).toEqual({
+  it('미리보기: 랩은 트랙 id → ms 숫자만, label이 있으면 함께', () => {
+    expect(sessionFromPreview({ session: { nickname: ' GT_레이서 ' }, laps: { coast: 68_412, city: 64_905 }, label: '미리보기 예시' }, true)).toEqual({
       nickname: 'GT_레이서',
       laps: { coast: 68_412, city: 64_905 },
+      label: '미리보기 예시',
     });
-    expect(sessionFromPreview({ session: { nickname: 'a', laps: { city: '59.5', proving: 1000 } } }, true)).toEqual({
+    // 글로 된 랩, 모르는 트랙, session 안의 laps는 받지 않는다(READY 약속: detail.laps의 ms만).
+    expect(sessionFromPreview({ session: { nickname: 'a', laps: { city: 59_500 } }, laps: { coast: '1:08.4', proving: 1000 } }, true)).toEqual({
       nickname: 'a',
-      laps: { city: 59_500 },
+      laps: {},
     });
   });
 
@@ -35,13 +37,14 @@ describe('로그인 상태(화면만)', () => {
     expect(parseLap(-1)).toBeNull();
     expect(parseLap(LAP_MAX_MS)).toBeNull();
     expect(parseLap(NaN)).toBeNull();
-    expect(parseLap('빠름')).toBeNull();
-    expect(parseLap('1:08.4')).toBe(68_400);
+    expect(parseLap('1:08.4')).toBeNull();
+    expect(parseLap(68_400.4)).toBe(68_400);
     expect(parseLap(LAP_MAX_MS - 1)).toBe(LAP_MAX_MS - 1);
   });
 
-  it('닉네임은 24자까지, 아바타는 첫 글자(영문 대문자)', () => {
-    expect(cleanNickname('가'.repeat(30))).toHaveLength(24);
+  it('닉네임은 16글자(코드 포인트)까지, 이모지를 반쪽으로 자르지 않는다. 아바타는 첫 글자(영문 대문자)', () => {
+    expect(cleanNickname('가'.repeat(30))).toHaveLength(16);
+    expect([...cleanNickname('😀'.repeat(20))!]).toHaveLength(16);
     expect(cleanNickname(42)).toBeNull();
     expect(initialOf('gt_racer')).toBe('G');
     expect(initialOf('레이서')).toBe('레');

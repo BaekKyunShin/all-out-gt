@@ -49,7 +49,7 @@ export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returni
   if (car) facts.push(['지난번에 탄 차', `${car.brand} ${car.model}`]);
   for (const [id, ko] of TRACKS) {
     const ms = best.get(id);
-    if (ms !== undefined) facts.push([`${ko} 최고 기록`, formatLapTime(ms)]);
+    if (ms !== undefined) facts.push([`${ko} 최고 랩`, formatLapTime(ms)]);
   }
   if (races > 0) facts.push(['레이스', `${races}회 · 우승 ${Math.max(0, num(save?.stats?.wins))}회`]);
   return { carId: car?.id, facts, challenge: pickChallenge(ghosts, best) };

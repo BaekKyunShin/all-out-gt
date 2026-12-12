@@ -29,24 +29,25 @@
   /* 제목 글꼴(a안 기본). 웹 글꼴은 사이트가 직접 받지 않는다: 고른 하나를 나중에 직접 올려 둔다. 없으면 Pretendard로 그린다. */
   --font-display: 'Wanted Sans Variable', 'Wanted Sans', 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   /* 제목 글꼴의 굵기·자간. 큰 글(32px 이상) ls, 중간(24~31px) ls-md, 작은 글(22px 이하: 버튼·카드 제목) ls-sm. */
-  --display-w1: 900;
+  /* a(Wanted Sans): 900·-0.03em은 한글이 답답했다(2차 검토). 큰 제목 800·-0.015em, 첫 화면 한 줄 700·-0.01em, 버튼·작은 제목 자간 0. 두 줄 제목 행간 1.28. */
+  --display-w1: 700;
   --display-w2: 800;
   --display-w-sm: 700;
-  --display-ls: -0.03em;
-  --display-ls-md: -0.02em;
-  --display-ls-sm: -0.01em;
-  --display-lh: 1.18;
+  --display-ls: -0.015em;
+  --display-ls-md: -0.01em;
+  --display-ls-sm: 0em;
+  --display-lh: 1.28;
   --display-synth: weight;
   /* 작은 글(버튼·카드 제목)과 큰 숫자에 쓰는 글꼴. 보통은 제목 글꼴과 같고, b안만 Pretendard로 돌린다. */
   --font-display-sm: var(--font-display);
   --font-num: var(--font-display);
-  --num-w: 900;
-  --num-ls: -0.03em;
+  --num-w: 800;
+  --num-ls: -0.015em;
   --max: 1280px;
   --pad: 24px;
   --gnb-h: 68px;
-  --r: 12px;
-  --r-sm: 6px;
+  --r: 4px;
+  --r-sm: 4px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: dark;
 }
@@ -65,7 +66,7 @@ html[data-font='b'] {
   --display-ls: -0.005em;
   --display-ls-md: -0.005em;
   --display-ls-sm: 0em;
-  --display-lh: 1.12;
+  --display-lh: 1.28;
   --display-synth: none;
   --num-w: 800;
   --num-ls: -0.02em;
@@ -308,7 +309,7 @@ html[data-platform='touch'] .only-touch {
 
 /* 첫 화면 시작 버튼: 평평한 빨간 사각형. 움직임은 색 바뀜과 눌림 1px뿐. */
 .cta {
-  --h: 58px;
+  --h: 56px;
   font-size: 18px;
   font-weight: var(--display-w-sm);
 }
@@ -375,6 +376,17 @@ html[data-platform='touch'] .only-touch {
 }
 .gnb__start:hover {
   background: var(--accent-hi);
+}
+/* 첫 화면 버튼이 보이는 동안은 숨긴다(자리는 그대로, site/main.ts). 스크립트가 늦어도 처음부터 숨어 있다(html.js는 머리 인라인 스크립트가 단다). */
+html.js .gnb__start:not(.is-on) {
+  opacity: 0;
+  visibility: hidden;
+}
+html.js .gnb__start {
+  transition:
+    background-color 0.2s var(--ease-out),
+    opacity 0.2s var(--ease-out),
+    visibility 0.2s;
 }
 .gnb__start:focus-visible {
   outline-offset: -6px;
@@ -517,7 +529,8 @@ html[data-auth='in'] .gnb__login {
 }
 .card {
   padding: 24px;
-  border: 1px solid var(--line);
+  /* 소식·내 기록은 판 색만으로 나눈다(테두리를 겹겹이 두르지 않는다, 2차 검토). 줄 사이 구분선은 그대로. */
+  border: 0;
   border-radius: var(--r);
   background: var(--card);
 }
@@ -529,6 +542,13 @@ html[data-auth='in'] .gnb__login {
   justify-content: space-between;
   gap: 4px 12px;
   margin-bottom: 12px;
+}
+.card h2:focus {
+  outline: none;
+}
+.card h2:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 4px;
 }
 .card h2 {
   font-size: 21px;
@@ -573,7 +593,7 @@ html[data-auth='in'] .gnb__login {
  * ───────── 첫 화면: 낮은 시네마 띠 + 기록 띠 (C2안) ─────────
  * VALORANT 홈의 낮은 띠(뷰포트의 약 60%)와 ARC Raiders의 키아트 아래 데이터 띠를 섞었다(research/hero-references.md 3절).
  * 사진은 한 장(크레센트 베이 노을), 돌지 않는다. 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤.
- * 사진 원본이 1440px 폭이라 띠도 1440px까지만 넓히고(늘려 그리지 않는다), 그보다 넓은 화면에서는 양옆을 바탕색으로 녹인다.
+ * 사진 원본이 1440px 폭이라 띠도 1440px까지만 넓히고(늘려 그리지 않는다), 그보다 넓은 화면에서는 양옆 120px을 바탕색으로 녹인다(.band::after).
  * 띠 높이도 사진이 늘어나지 않는 높이(폭 × 617/1440)를 넘지 않는다.
  */
 .cover {
@@ -608,7 +628,7 @@ html[data-auth='in'] .gnb__login {
 /* 아래 절반을 일찍부터 눌러 글이 밝은 하늘·물빛이 아닌 어두운 그러데이션 위에 앉는다. 왼쪽 아래를 넓게 더 눌러 로고·버튼 자리를 만든다. */
 .band__shade {
   background:
-    linear-gradient(180deg, rgba(13, 15, 18, 0) 18%, rgba(13, 15, 18, 0.55) 48%, rgba(13, 15, 18, 0.9) 78%, var(--bg) 100%),
+    linear-gradient(180deg, rgba(13, 15, 18, 0) 40%, rgba(13, 15, 18, 0.6) 70%, rgba(13, 15, 18, 0.92) 88%, var(--bg) 100%),
     radial-gradient(120% 95% at 0% 100%, rgba(13, 15, 18, 0.62) 0%, rgba(13, 15, 18, 0) 66%);
 }
 /* 스크롤하면 사진이 조금씩 어두워진다(motion.ts). 처음에는 투명. */
@@ -616,6 +636,16 @@ html[data-auth='in'] .gnb__login {
   background: var(--bg);
   opacity: 0;
   pointer-events: none;
+}
+@media (min-width: 1441px) {
+  .band::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(90deg, var(--bg) 0, rgba(13, 15, 18, 0) 120px, rgba(13, 15, 18, 0) calc(100% - 120px), var(--bg) 100%);
+    pointer-events: none;
+  }
 }
 /* 띠 위 글: 로고 · 한 줄 · 버튼 둘. 본문 칸의 왼쪽 선에 맞추고, 아래 기록 띠가 걸치는 56px을 비워 둔다. */
 .hero {
@@ -655,7 +685,7 @@ html[data-auth='in'] .gnb__login {
 }
 .hero__beat,
 .hero__copy {
-  --h: 58px;
+  --h: 56px;
   min-width: 168px;
   padding: 0 28px;
   font-size: 17px;
@@ -676,7 +706,7 @@ html[data-auth='in'] .gnb__login {
   word-break: break-all;
 }
 
-/* 기록 띠: 띠 아래에 56px 걸친 한 장의 판, 세 칸(최신 소식이 두 배 넓다). 그림자·큰 모서리·기울기 없이 위쪽 빨간 2px 선 하나. */
+/* 기록 띠: 띠 아래에 56px 걸친 한 장의 판, 세 칸(최신 소식이 두 배 넓다). 그림자·큰 모서리·기울기·장식 선 없이 회색 1px 테두리만. */
 .strip {
   position: relative;
   z-index: 3;
@@ -687,7 +717,6 @@ html[data-auth='in'] .gnb__login {
   padding: 0;
   list-style: none;
   border: 1px solid var(--line);
-  border-top: 2px solid var(--signal);
   background: #14171c;
 }
 .strip__cell + .strip__cell {
@@ -1199,6 +1228,13 @@ kbd {
 .faq details[open] summary::after {
   transform: translateY(2px) rotate(-135deg);
 }
+.faq__store .only-in,
+html[data-auth='in'] .faq__store p:not(.only-in) {
+  display: none;
+}
+html[data-auth='in'] .faq__store .only-in {
+  display: block;
+}
 .faq details p {
   max-width: 38em;
   padding-bottom: 18px;
@@ -1390,6 +1426,16 @@ html[data-platform='touch'] .strip__cell + .strip__cell {
   }
   .gnb__nav a {
     padding: 0 10px;
+  }
+  /* 로그인 후 닉네임·화살표는 숨기고 아바타만(768~1023px 머리띠가 넘치지 않게, 2차 검토). */
+  .acct__name,
+  .acct__caret {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   /* 기록 띠: 최신 소식 한 줄, 아래에 최고 랩 · 업데이트. */
   html[data-platform='desktop'] .strip {

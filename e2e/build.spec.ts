@@ -110,13 +110,28 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
   expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
   expect(html).toContain('data-acct-menu hidden');
-  expect(html).toContain('로그인하면 기록이 계정에 남아요');
+  expect(html).toContain('로그인 준비 중 · 기록은 이 브라우저에 저장돼요');
   expect(html).toContain('랭킹은 준비 중이에요');
+  // 계정 메뉴는 디스클로저(메뉴 키 조작이 없으니 aria-haspopup을 달지 않는다). 메뉴 「내 기록」은 휴대폰에서 숨는다.
+  expect(html).not.toContain('aria-haspopup');
+  expect(html).toMatch(/<a href="#records" class="hide-touch" data-acct-close>/);
+  // 미리보기 전용 장치(글꼴·로그인 스위처, data-preview)는 배포 HTML에 없다. 있으면 아무나 로그인 화면을 꾸밀 수 있다.
+  for (const gone of ['data-preview', 'preview-font']) expect(html).not.toContain(gone);
+  for (const f of readdirSync('dist/assets').filter((n) => n.endsWith('.js'))) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('preview-font');
+  // 첫 화면의 시작 버튼은 히어로 둘. 머리띠 버튼은 히어로를 지나야 나타난다(data-gnb-start, site/main.ts).
+  expect(html).toMatch(/<a class="gnb__start" href="\/play\/" data-play data-gnb-start>/);
+  // 로드맵처럼 읽히는 순서·일정은 적지 않는다(사용자 피드백 2026-12-12).
+  expect(html).not.toContain('그다음이에요');
+  // 트랙 길이는 게임 트랙 데이터로 빌드 때 잰다(site/tracklen.ts).
+  expect(html).not.toContain('<!--@km:');
+  expect([...html.matchAll(/<p class="tcard__len"><span class="num">(\d+\.\d)<\/span>/g)]).toHaveLength(2);
   // 기록 띠: 세 칸(최신 소식 · 내 최고 랩 · 마지막 업데이트), 시작 버튼 없음. 최신 소식 칸은 site/news.ts의 맨 위 소식이다(지어낸 값 없음).
   const strip = /<ul class="strip"[\s\S]*?<\/ul>/.exec(cover)![0];
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
   expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(3);
-  expect(strip).toContain('기록 없음');
+  expect(strip).toContain('아직 기록이 없어요');
+  // 날짜는 소식과 같은 꼴(12.12(토)).
+  expect(strip).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}">\d{1,2}\.\d{1,2}\([일월화수목금토]\)<\/time>/);
   expect(strip).not.toContain('data-play');
   expect(strip).not.toContain('<!--@latest-->');
   expect(strip).toContain(NEWS[0]!.title);

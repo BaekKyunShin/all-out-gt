@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import type { OutputAsset, OutputBundle } from 'rolldown';
 import type { Connect, Plugin } from 'vite';
-import { latestNews, renderNews } from './news';
+import { latestNews, newsDate, renderNews } from './news';
 import { GAME_PARAMS } from './params';
+import { trackKm } from './tracklen';
 
 /**
  * 랜딩 사이트(site/index.html)를 게임과 같은 빌드로 묶는다.
@@ -15,7 +16,8 @@ import { GAME_PARAMS } from './params';
  * 랜딩에 채우는 것
  * - `<!--@news-->`: 소식 목록(site/news.ts, 실제 커밋에서 옮긴 항목). 빌드 날짜에서 사흘 안의 소식에는 N 표시
  * - `<!--@latest-->`: 첫 화면 기록 띠의 「최신 소식」 칸(맨 위 소식 하나). 둘 다 함수로 넘겨 제목 속 `$&` 같은 글자가 치환 패턴으로 읽히지 않게 한다
- * - `%BUILD_DATE%`·`%BUILD_DATE_KO%`: 마지막 커밋 날짜(업데이트 표시·구조화 데이터)
+ * - `<!--@km:트랙-->`: 트랙 카드의 길이(site/tracklen.ts, 게임 트랙 데이터로 잰다)
+ * - `%BUILD_DATE%`·`%BUILD_DATE_KO%`: 마지막 커밋 날짜(구조화 데이터 · 업데이트 표시). 표시는 소식과 같은 12.12(토) 꼴
  * - `%GAME_PARAMS%`: 게임이 읽는 주소 키 목록(site/params.ts). 첫 화면 주소에 이 키가 붙어 오면 게임으로 넘긴다.
  * - `#game-assets`: 게임 첫 화면이 받는 JS·CSS 목록(시작 버튼에 손이 가면 미리 받는다, site/prefetch.ts)
  */
@@ -38,8 +40,9 @@ export function landingSite(): Plugin {
         return html
           .replace('<!--@news-->', () => renderNews(undefined, date))
           .replace('<!--@latest-->', () => latestNews())
+          .replace(/<!--@km:([a-z]+)-->/g, (_m, id: string) => trackKm(id))
           .replaceAll('%GAME_PARAMS%', JSON.stringify(GAME_PARAMS))
-          .replaceAll('%BUILD_DATE_KO%', koDate(date))
+          .replaceAll('%BUILD_DATE_KO%', newsDate(date))
           .replaceAll('%BUILD_DATE%', date);
       },
     },
@@ -96,9 +99,4 @@ function buildDate(): string {
   } catch {
     return new Date().toISOString().slice(0, 10);
   }
-}
-
-function koDate(iso: string): string {
-  const [, m, d] = iso.split('-').map(Number);
-  return `${m}월 ${d}일`;
 }

@@ -53,7 +53,7 @@ function applyReturning(): Returning | null {
 
 /**
  * 첫 화면 기록 띠의 「내 최고 랩」 칸. 가장 빠른 랩(1:02.847)과 서킷 이름.
- * 로그인 전에는 이 브라우저에 남은 기록, 로그인 후에는 계정 기록. 없으면 HTML에 적힌 「기록 없음 / 첫 판을 달리면 채워져요」.
+ * 로그인 전에는 이 브라우저에 남은 기록, 로그인 후에는 계정 기록. 없으면 HTML에 적힌 「아직 기록이 없어요 / 한 판 달리면 채워져요」.
  */
 function showBestLap(): void {
   const time = document.querySelector<HTMLElement>('[data-best-time]');
@@ -64,7 +64,7 @@ function showBestLap(): void {
   const best = session ? accountBest(session) : readBestLap(localStorageOrNull());
   time.textContent = best ? best.time : time.dataset.empty;
   time.classList.toggle('strip__value--text', !best);
-  track.textContent = best ? (session ? `${best.name} · 계정 기록` : best.name) : track.dataset.empty;
+  track.textContent = best ? best.name : track.dataset.empty;
 }
 
 // ── 로그인 상태(화면만, site/auth.ts): 머리띠 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 ──
@@ -74,20 +74,23 @@ const auth = initAuth((s) => {
   session = s;
   closeMenu(false);
   const nick = s?.nickname ?? '';
-  for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = nick;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = s ? `${nick} 님` : '';
   for (const el of document.querySelectorAll<HTMLElement>('[data-acct-initial]')) el.textContent = s ? initialOf(nick) : '';
   acctBtn?.setAttribute('aria-label', s ? `${nick} 계정 메뉴` : '계정 메뉴');
   const title = document.querySelector<HTMLElement>('[data-records-title]');
-  if (title) title.textContent = s ? `${nick}의 기록` : '내 기록';
+  if (title) title.textContent = s ? `${nick}님의 기록` : '내 기록';
   const sample = document.querySelector<HTMLElement>('[data-records-sample]');
-  if (sample) sample.hidden = !(s && root.hasAttribute('data-preview'));
+  if (sample) {
+    sample.hidden = !(s && root.hasAttribute('data-preview'));
+    sample.textContent = s?.label ?? '미리보기 예시';
+  }
   const laps = s ? accountLaps(s) : [];
   document.querySelector('[data-acct-laps]')?.replaceChildren(
     ...laps.map((l) => {
       const row = document.createElement('div');
       const dt = document.createElement('dt');
       const dd = document.createElement('dd');
-      dt.textContent = `${l.name} 최고 기록`;
+      dt.textContent = `${l.name} 최고 랩`;
       dd.textContent = l.time;
       row.append(dt, dd);
       return row;
@@ -118,7 +121,19 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('click', (e) => {
   const t = e.target as Element | null;
   if (!t?.closest('[data-acct]')) closeMenu(false);
-  else if (t.closest('[data-acct-close]')) closeMenu(false);
+});
+// 초점이 메뉴 밖으로 나가면(Tab으로 지나감) 닫는다.
+document.querySelector('[data-acct]')?.addEventListener('focusout', (e) => {
+  const next = (e as FocusEvent).relatedTarget as Node | null;
+  if (next && !(e.currentTarget as Element).contains(next)) closeMenu(false);
+});
+// 메뉴의 「내 기록」: 메뉴를 닫고 내 기록 카드 제목으로 초점을 옮긴다(숨은 링크에 초점이 남아 몸통으로 떨어지지 않게).
+document.querySelector('[data-acct-close]')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  closeMenu(false);
+  const title = document.querySelector<HTMLElement>('#records-title');
+  document.getElementById('records')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
+  title?.focus({ preventScroll: true });
 });
 document.querySelector('[data-logout]')?.addEventListener('click', () => {
   auth.logout();
@@ -141,7 +156,7 @@ function showToast(text: string): void {
     toast.hidden = true;
   }, 2600);
 }
-for (const b of document.querySelectorAll('[data-login]')) b.addEventListener('click', () => showToast('로그인은 곧 열려요'));
+for (const b of document.querySelectorAll('[data-login]')) b.addEventListener('click', () => showToast('로그인은 준비 중이에요'));
 
 /** 링크 주소 = 원래 주소(data-base) + 다시 온 사람이면 지난번 차. 같은 사이트 안이라 상대 주소로 적는다. */
 function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {
@@ -293,7 +308,7 @@ function setText(sel: string, text: string): void {
 const pageStatus = document.querySelector<HTMLElement>('[data-page-status]');
 document.querySelector('[data-page-copy]')?.addEventListener('click', async () => {
   const url = new URL('/play/', location.href).href;
-  if (pageStatus) pageStatus.textContent = (await copyText(url)) ? '링크를 복사했어요. PC 주소창에 붙여 넣어 주세요.' : url;
+  if (pageStatus) pageStatus.textContent = (await copyText(url)) ? '링크를 복사했어요' : url;
 });
 
 async function copyText(text: string): Promise<boolean> {
@@ -346,9 +361,19 @@ if (topbar && sentinel) {
 const dock = document.querySelector<HTMLElement>('[data-dock]');
 const heroCta = document.querySelector<HTMLElement>('[data-hero-cta]');
 const finale = document.querySelector('[data-finale]');
-let heroGone = false;
+let heroGone = !heroCta; // 첫 화면 버튼이 없으면 머리띠 버튼을 늘 보인다
 let atFinale = false;
+// 머리띠 「게임 시작」: 첫 화면 버튼이 보이는 동안은 숨겨 첫 화면의 시작 버튼을 둘로 둔다. 자리는 그대로라 화면이 밀리지 않는다.
+const gnbStart = document.querySelector<HTMLElement>('[data-gnb-start]');
+const syncGnbStart = (): void => {
+  if (!gnbStart) return;
+  if (!heroGone && gnbStart.contains(document.activeElement)) heroCta?.focus({ preventScroll: true });
+  gnbStart.inert = !heroGone;
+  gnbStart.classList.toggle('is-on', heroGone);
+};
+syncGnbStart();
 const syncDock = (): void => {
+  syncGnbStart();
   if (!dock) return;
   const on = heroGone && !atFinale;
   if (!on && dock.contains(document.activeElement)) heroCta?.focus({ preventScroll: true });

@@ -117,10 +117,10 @@
             "@type": "FAQPage",
             "mainEntity": [
               { "@type": "Question", "name": "무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네, 무료예요. 결제도 광고도 없어요." } },
-              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금은 PC 전용이에요. 키보드로 조작하는 게임이라 휴대폰에서는 링크를 PC로 보내 두면 편해요." } },
+              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "PC 전용이에요. 키보드로 하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두세요." } },
               { "@type": "Question", "name": "어떤 PC가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요." } },
               { "@type": "Question", "name": "기록은 어디에 남나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요." } },
-              { "@type": "Question", "name": "랭킹과 온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "랭킹부터 열어요. 친구와 달리기, 공개 매칭은 그다음이에요. 날짜는 아직 안 정했어요." } }
+              { "@type": "Question", "name": "랭킹과 온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "랭킹과 온라인 대전은 준비 중이에요. 열리면 소식에서 알려 드릴게요." } }
             ]
           }
         ]
@@ -150,7 +150,7 @@
             <span class="gnb__login-label">로그인</span>
           </button>
           <div class="acct" data-acct>
-            <button type="button" class="acct__btn" aria-expanded="false" aria-controls="acct-menu" aria-haspopup="true" data-acct-btn>
+            <button type="button" class="acct__btn" aria-expanded="false" aria-controls="acct-menu" data-acct-btn>
               <span class="acct__avatar" aria-hidden="true" data-acct-initial>G</span>
               <span class="acct__name" data-acct-name>닉네임</span>
               <svg class="acct__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
@@ -161,7 +161,8 @@
             </ul>
           </div>
         </div>
-        <a class="gnb__start" href="/play/" data-play>
+        <!-- 첫 화면의 시작 버튼은 히어로의 둘뿐. 이 블록은 히어로 버튼을 지나 스크롤한 뒤에 나타난다(site/main.ts). 자리는 늘 잡아 둔다. -->
+        <a class="gnb__start" href="/play/" data-play data-gnb-start>
           <span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span>
         </a>
       </div>
@@ -194,6 +195,7 @@
               <a class="btn btn--ghost hero__beat hide-touch" href="/play/?mode=challenge" data-play data-beat>기록 도전</a>
               <button type="button" class="btn btn--ghost hero__copy only-touch" data-page-copy>링크 복사</button>
             </div>
+            <p class="hero__meta hide-touch">PC 키보드 전용</p>
             <p class="hero__meta only-touch">PC에서 키보드로 하는 게임이에요</p>
             <p class="hero__status only-touch" role="status" aria-live="polite" data-page-status></p>
           </div>
@@ -210,15 +212,14 @@
           <li class="strip__cell hide-touch">
             <a class="strip__in" href="#records" data-best>
               <span class="strip__label" data-best-label>내 최고 랩</span>
-              <span class="strip__value strip__value--text" data-best-time>기록 없음</span>
-              <span class="strip__sub" data-best-track>첫 판을 달리면 채워져요</span>
+              <span class="strip__value strip__value--text" data-best-time>아직 기록이 없어요</span>
+              <span class="strip__sub" data-best-track>한 판 달리면 채워져요</span>
             </a>
           </li>
           <li class="strip__cell">
             <div class="strip__in">
               <span class="strip__label">마지막 업데이트</span>
               <span class="strip__value"><time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time></span>
-              <span class="strip__sub">키보드 · PC 전용</span>
             </div>
           </li>
         </ul>
@@ -230,7 +231,7 @@
         <section class="card news" id="news" aria-labelledby="news-title">
           <header class="card__head">
             <h2 id="news-title">소식</h2>
-            <a class="more" href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">전체 보기</a>
+            <a class="more" href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록</a>
           </header>
           <div class="tabs" role="tablist" aria-label="소식 분류" data-news-tabs>
             <button type="button" role="tab" id="news-tab-all" aria-selected="true" aria-controls="news-panel" data-tab="전체">전체</button>
@@ -249,7 +250,7 @@
 
         <section class="card records hide-touch" id="records" aria-labelledby="records-title" data-welcome>
           <header class="card__head">
-            <h2 id="records-title" data-records-title>내 기록</h2>
+            <h2 id="records-title" tabindex="-1" data-records-title>내 기록</h2>
             <span class="records__sample" data-records-sample hidden>미리보기 예시</span>
           </header>
           <!-- 로그인 전: 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
@@ -260,12 +261,12 @@
             <div class="records__has only-back">
               <dl class="records__facts" data-welcome-facts></dl>
             </div>
-            <p class="records__join">로그인하면 기록이 계정에 남아요 <button type="button" class="textbtn" data-login>로그인</button></p>
+            <p class="records__join">로그인 준비 중 · 기록은 이 브라우저에 저장돼요 <button type="button" class="textbtn" data-login>로그인</button></p>
           </div>
           <!-- 로그인 후: 계정에 남은 트랙별 최고 랩(site/auth.ts). 서버가 없어 실제 사이트에서는 열리지 않는다. -->
           <div class="records__acct">
             <dl class="records__facts" data-acct-laps></dl>
-            <p class="empty" data-acct-empty hidden>아직 계정에 남은 기록이 없어요</p>
+            <p class="empty" data-acct-empty hidden>아직 계정에 남은 기록이 없어요. 한 판 달려 보세요.</p>
             <p class="records__rank">랭킹은 준비 중이에요</p>
           </div>
           <!-- 랭킹이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). 그 전에는 숫자를 보이지 않는다. -->
@@ -288,7 +289,7 @@
             <div class="tcard__body">
               <h3>크레센트 베이 서킷</h3>
               <p>바다를 끼고 도는 해안 트랙</p>
-              <p class="tcard__len"><span class="num">3.5</span><small>km</small></p>
+              <p class="tcard__len"><span class="num"><!--@km:coast--></span><small>km</small></p>
               <p class="tcard__meta">처음이라면 여기부터</p>
             </div>
           </article>
@@ -301,7 +302,7 @@
             <div class="tcard__body">
               <h3>네오 시티 서킷</h3>
               <p>유리 빌딩 사이 시가지 트랙</p>
-              <p class="tcard__len"><span class="num">3.3</span><small>km</small></p>
+              <p class="tcard__len"><span class="num"><!--@km:city--></span><small>km</small></p>
               <p class="tcard__meta">비 오는 밤엔 노면에 불빛이 번져요</p>
             </div>
           </article>
@@ -313,8 +314,7 @@
             </div>
             <div class="mcard__body">
               <h3>차고</h3>
-              <p>클래스별로 골라 타요</p>
-              <p class="mcard__meta"><span>차고에서 고른 차는 다음 판에도 그대로예요</span></p>
+              <p>B·A·S 등급별로 골라 타요</p>
             </div>
           </article>
         </div>
@@ -331,7 +331,7 @@
             <div><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>가속과 브레이크 <small>서 있을 때 ↓는 후진</small></dd></div>
             <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>방향 전환</dd></div>
             <div><dt><kbd>Space</kbd></dt><dd>드리프트</dd></div>
-            <div><dt><kbd>Shift</kbd></dt><dd>부스트 <small>드리프트와 슬립스트림, 추월로 게이지가 차요</small></dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>부스트 <small>드리프트·슬립스트림·추월·니어미스로 게이지가 차요</small></dd></div>
             <div><dt><kbd>C</kbd></dt><dd>시점 전환</dd></div>
             <div><dt><kbd>R</kbd></dt><dd>트랙으로 복귀</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
@@ -351,10 +351,10 @@
         <header class="block__head"><h2 id="faq-title">자주 묻는 질문</h2></header>
         <div class="faq__list">
           <details><summary>무료인가요?</summary><p>네, 무료예요. 결제도 광고도 없어요.</p></details>
-          <details><summary>휴대폰에서도 되나요?</summary><p>지금은 PC 전용이에요. 키보드로 조작하는 게임이라 휴대폰에서는 링크를 PC로 보내 두면 편해요.</p></details>
+          <details><summary>휴대폰에서도 되나요?</summary><p>PC 전용이에요. 키보드로 하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두세요.</p></details>
           <details id="faq-pc"><summary>어떤 PC가 필요한가요?</summary><p>크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.</p></details>
-          <details><summary>기록은 어디에 남나요?</summary><p>지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요.</p></details>
-          <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>랭킹부터 열어요. 친구와 달리기, 공개 매칭은 그다음이에요. 날짜는 아직 안 정했어요.</p></details>
+          <details class="faq__store"><summary>기록은 어디에 남나요?</summary><p>지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요.</p><p class="only-in">로그인하면 계정에 남아요. 다른 PC에서 로그인해도 그대로 보여요.</p></details>
+          <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>랭킹과 온라인 대전은 준비 중이에요. 열리면 소식에서 알려 드릴게요.</p></details>
         </div>
       </section>
       </div>

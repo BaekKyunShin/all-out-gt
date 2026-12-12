@@ -23,8 +23,11 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   // 본문에서 게임으로 가는 버튼은 첫 화면 둘뿐이다(머리띠와 휴대폰 아래 버튼은 본문 밖).
   await expect(page.locator('main a[data-play]')).toHaveCount(2);
   await expect(page.locator('.records__empty')).toBeVisible();
-  // 머리띠 오른쪽 끝에도 게임 시작이 있다.
+  // 첫 화면에서 시작 버튼은 히어로 둘뿐. 머리띠 「게임 시작」은 히어로 버튼을 지나 스크롤하면 나타난다.
+  await expect(page.locator('.gnb__start')).toBeHidden();
+  await page.locator('#tracks').scrollIntoViewIfNeeded();
   await expect(page.locator('.gnb__start .v-desk')).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 0));
   await cta.click();
   await page.waitForURL('**/play/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
@@ -45,12 +48,12 @@ test('소식 탭: 고른 분류만 보이고, 줄은 실제 커밋으로 이어�
   await expect(rows.first().locator('a')).toHaveAttribute('href', /^https:\/\/github\.com\/BaekKyunShin\/all-out-gt\/commit\/[0-9a-f]+$/);
 });
 
-test('첫 화면: 돌지 않는 사진 한 장, 기록 띠 세 칸. 처음 온 사람은 「기록 없음」, 기록이 있으면 가장 빠른 랩', async ({ page }) => {
+test('첫 화면: 돌지 않는 사진 한 장, 기록 띠 세 칸. 처음 온 사람은 「아직 기록이 없어요」, 기록이 있으면 가장 빠른 랩', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.band__media img')).toHaveCount(1);
   await expect(page.locator('[role="tablist"][aria-label="화면 고르기"]')).toHaveCount(0);
   await expect(page.locator('.strip .strip__cell')).toHaveCount(3);
-  await expect(page.locator('[data-best-time]')).toHaveText('기록 없음');
+  await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
   await page.evaluate(() =>
     localStorage.setItem('apex-overdrive:ghosts', JSON.stringify({ slots: { 'city:wet': { best: { lapMs: 92_480 } } } })),
   );
@@ -80,7 +83,7 @@ test('휴대폰(터치만): 정보 페이지 — 시작 버튼은 「PC로 링�
   await expect(page.locator('.hero__beat')).toBeHidden();
   await expect(page.locator('#records')).toBeHidden();
   await expect(page.locator('.hero [data-page-copy]')).toBeVisible();
-  await expect(page.locator('.gnb__start .v-touch')).toBeVisible();
+  await expect(page.locator('.gnb__start')).toBeHidden();
   await cta.click();
   const sheet = page.locator('dialog[data-sheet]');
   await expect(sheet).toBeVisible();
@@ -122,23 +125,52 @@ test('다시 온 사람(고스트 있음): 두 번째 버튼이 같은 자리에
   await expect(beat).toHaveAttribute('href', '/play/?mode=challenge&track=city&weather=rain');
 });
 
-test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 안내만 띄우고, 미리보기 이벤트는 data-preview일 때만 듣는다', async ({ page }) => {
+test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 안내만 띄우고, 미리보기 이벤트는 data-preview가 처음부터 있을 때만 듣는다', async ({ page }) => {
   await page.goto('/site/');
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await page.locator('.gnb__login').click();
-  await expect(page.locator('[data-toast]')).toHaveText('로그인은 곧 열려요');
+  await expect(page.locator('[data-toast]')).toHaveText('로그인은 준비 중이에요');
   const send = () =>
     page.evaluate(() =>
-      dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: '1:04.905' } } })),
+      dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: 64905 }, label: '미리보기 예시' } })),
     );
   await send();
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
+  // 나중에 data-preview를 달아도 듣지 않는다(리스너는 초기화 때만 붙는다).
   await page.evaluate(() => document.documentElement.setAttribute('data-preview', ''));
   await send();
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
+});
+
+test('로그인 미리보기: 계정 메뉴는 Esc·바깥 누르기·Tab으로 빠져나가기에 닫히고, 로그아웃하면 로그인 전으로', async ({ page }) => {
+  await page.addInitScript(() => document.documentElement.setAttribute('data-preview', ''));
+  await page.goto('/site/');
+  await page.evaluate(() =>
+    dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: 64905 } } })),
+  );
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'in');
-  await expect(page.locator('[data-records-title]')).toHaveText('GT_레이서의 기록');
+  await expect(page.locator('[data-records-title]')).toHaveText('GT_레이서님의 기록');
   await expect(page.locator('[data-best-time]')).toHaveText('1:04.905');
-  await page.locator('[data-acct-btn]').click();
+  await expect(page.locator('[data-best-track]')).toHaveText('네오 시티');
+  const btn = page.locator('[data-acct-btn]');
+  const menu = page.locator('[data-acct-menu]');
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-acct-close]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(btn).toBeFocused();
+  await btn.click();
+  await page.mouse.click(5, 400);
+  await expect(menu).toBeHidden();
+  await btn.click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(menu).toBeHidden();
+  await btn.click();
+  await page.locator('[data-acct-close]').click();
+  await expect(page.locator('#records-title')).toBeFocused();
+  await btn.click();
   await page.locator('[data-logout]').click();
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
 });

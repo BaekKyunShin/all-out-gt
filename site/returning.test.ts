@@ -29,8 +29,8 @@ describe('readReturning', () => {
     expect(r?.challenge).toEqual({ track: 'coast', ghost: false });
     expect(r?.facts).toEqual([
       ['지난번에 탄 차', 'Porsche 911 GT3 RS'],
-      ['크레센트 베이 최고 기록', '1:03.061'],
-      ['네오 시티 최고 기록', '1:35.432'],
+      ['크레센트 베이 최고 랩', '1:03.061'],
+      ['네오 시티 최고 랩', '1:35.432'],
       ['레이스', '4회 · 우승 1회'],
     ]);
   });
@@ -42,7 +42,7 @@ describe('readReturning', () => {
         'apex-overdrive:ghosts': { version: 1, slots: { 'coast:wet': { best: { lapMs: 70_000 } }, 'coast:dry': { best: { lapMs: 62_500 } } } },
       }),
     );
-    expect(r?.facts).toEqual([['크레센트 베이 최고 기록', '1:02.500']]);
+    expect(r?.facts).toEqual([['크레센트 베이 최고 랩', '1:02.500']]);
     expect(r?.challenge).toEqual({ track: 'coast', ghost: true });
   });
 
