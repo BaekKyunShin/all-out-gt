@@ -2,7 +2,7 @@
  * 포털형 첫 화면(D안 바탕, C2안에서 시작). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
  * 머리띠 오른쪽 끝 게임 시작 블록, 첫 화면은 사진 셋이 차례로 바뀌는 낮은 시네마 띠(아래 그러데이션 위에 로고·한 줄·시작 버튼 하나)와
  * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 마지막 업데이트), 그 아래 소식·내 기록.
- * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font]의 후보 a~e).
+ * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font]의 후보 d·e·f, 비교용 a).
  * 로그인 상태는 html[data-auth="out"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
  * 수치 근거: /mnt/project-files/racing-site/research/hero-references.md 3절, portal-and-copy.md 2·3절, display-fonts.md.
  * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
@@ -58,34 +58,54 @@
   color-scheme: dark;
 }
 /*
- * 제목 글꼴 후보. 지금은 a = 원티드 산스(굵기 400~1000), b = 검은고딕(400 한 굵기뿐이라 가짜 굵게를 막는다), c = 페이퍼로지.
- * d·e를 더할 때는 같은 꼴의 블록 하나만 쓴다. 바꾸지 않는 변수는 :root 기본값을 따른다.
+ * 제목 글꼴 후보(모두 SIL OFL). d = G마켓 산스, e = LINE Seed Sans KR, f = SUIT, a = 원티드 산스(비교용).
+ * 사용자 피드백(2026-12-12 14:42): 원티드 산스는 단순하고 검은고딕·페이퍼로지는 촌스럽다 → b·c는 뺐다.
+ * 같은 꼴의 블록 하나만 쓴다. 바꾸지 않는 변수는 :root 기본값을 따른다. 18px 아래 글은 어느 후보든 Pretendard.
  */
-/* a(Wanted Sans): 900·-0.03em은 한글이 답답했다(2차 검토). 큰 제목 800·-0.015em, 첫 화면 한 줄 700·-0.01em, 버튼·작은 제목 자간 0. 두 줄 제목 행간 1.28. */
-html[data-font='a'] {
-  --font-display: 'Wanted Sans Variable', 'Wanted Sans', var(--font);
-}
-/* b = 검은고딕: 굵기가 하나(400)뿐이라 첫 화면 한 줄과 칸 제목(h2)에만 쓰고, 버튼·카드 제목·숫자는 Pretendard 700~800으로 돌린다. */
-html[data-font='b'] {
-  --font-display: 'Black Han Sans', var(--font);
-  --font-display-sm: var(--font);
-  --font-num: var(--font);
-  --display-w1: 400;
-  --display-w2: 400;
-  --display-ls: -0.005em;
-  --display-ls-md: -0.005em;
-  --display-synth: none;
-  --num-ls: -0.02em;
-}
-html[data-font='c'] {
-  --font-display: 'Paperlogy', var(--font);
-  --display-w1: 800;
+/* d(G마켓 산스): 굵기는 500·700 둘. 넓은 글자라 자간을 조금 좁히고(-0.02em) 행간 1.2. 가짜 굵게는 막는다. */
+html[data-font='d'] {
+  --font-display: 'Gmarket Sans', var(--font);
+  --display-w1: 700;
   --display-w2: 700;
+  --display-w-sm: 700;
   --display-ls: -0.02em;
   --display-ls-md: -0.015em;
   --display-ls-sm: -0.01em;
+  --display-lh: 1.2;
+  --display-synth: none;
+  --num-w: 700;
+  --num-ls: -0.02em;
+}
+/* e(LINE Seed Sans KR): 굵기가 700 하나. 자간 -0.025em, 행간 1.2, 가짜 굵게 막기. */
+html[data-font='e'] {
+  --font-display: 'LINE Seed Sans KR', var(--font);
+  --display-w1: 700;
+  --display-w2: 700;
+  --display-w-sm: 700;
+  --display-ls: -0.025em;
+  --display-ls-md: -0.02em;
+  --display-ls-sm: -0.01em;
+  --display-lh: 1.2;
+  --display-synth: none;
+  --num-w: 700;
+  --num-ls: -0.02em;
+}
+/* f(SUIT, 굵기 100~900): 큰 제목 800, 숫자 800. 촘촘해지기 쉬워 자간은 -0.02em까지만. */
+html[data-font='f'] {
+  --font-display: 'SUIT Variable', 'SUIT', var(--font);
+  --display-w1: 800;
+  --display-w2: 800;
+  --display-w-sm: 700;
+  --display-ls: -0.02em;
+  --display-ls-md: -0.015em;
+  --display-ls-sm: -0.005em;
   --display-lh: 1.22;
-  --num-ls: -0.01em;
+  --num-w: 800;
+  --num-ls: -0.02em;
+}
+/* a(Wanted Sans, 비교용): 큰 제목 800·-0.015em, 첫 화면 한 줄 700·-0.01em, 버튼·작은 제목 자간 0. 두 줄 제목 행간 1.28. */
+html[data-font='a'] {
+  --font-display: 'Wanted Sans Variable', 'Wanted Sans', var(--font);
 }
 /* 제목 글꼴을 쓰는 자리: 첫 화면 한 줄, 칸 제목(h2). 작은 제목 글(카드 제목·시작 버튼)과 큰 숫자는 각자의 변수. 본문·소식 줄·질문 답은 Pretendard 그대로. */
 .hero__line,
