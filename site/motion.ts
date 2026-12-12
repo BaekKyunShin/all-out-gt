@@ -2,9 +2,9 @@
  * 포털형 첫 화면의 움직임. 값은 모두 레퍼런스에서 가져왔다(/mnt/project-files/racing-site/research/motion-references.md).
  *
  * - P1 출발 신호 인트로(배너): 출발 신호 다섯 개가 0.1초 간격으로 켜지고, 빨간 판이 위로 걷히며(clip-path, 0.9s expo.inOut)
- *   첫 슬라이드의 제목·설명이 올라온다(y 12 → 0, 0.6s, power3.out). 전체 약 1.4초.
- *   시작 버튼은 배너 밖에 있고 처음부터 보인다. 이 탭에서 처음 열 때만, 머리 스크립트가 1.2초 뒤 풀기 전에 이 모듈이 왔을 때만 돈다.
- * - P3 제목 마스크(트랙과 차 · 조작법 · 로드맵 · 자주 묻는 질문): 단어 단위, yPercent 110 → 0, 1s, stagger 0.05, expo.out, 한 번만.
+ *   왼쪽 아래 고정 글(로고 · 한 줄 · 버튼 · 안내)이 차례로 올라온다(y 14 → 0, 0.6s, power3.out, 0.06초 간격). 전체 약 1.4초.
+ *   이 탭에서 처음 열 때만, 머리 스크립트가 1.2초 뒤 풀기 전에 이 모듈이 왔을 때만 돈다.
+ * - P3 제목 마스크(트랙과 차 · 조작법 · 자주 묻는 질문): 단어 단위, yPercent 110 → 0, 1s, stagger 0.05, expo.out, 한 번만.
  * - P5 이미지 클립(카드·조작법 사진): inset(100% 0 0 0) → inset(0), 1s expo.inOut + 안쪽 그림 scale 1.25 → 1, 1.4s expo.out, 한 번만.
  *   끝나면 transform을 지워 CSS의 hover 확대(`scale` 속성)와 겹치지 않게 한다.
  * - P10 시작 버튼: 기울인 버튼 + 글자 굴림(CSS, site.css) + 자석 끌림(마우스 기기, 0.35·100px, quickTo 0.5s, 놓으면 elastic 1.2s).
@@ -86,7 +86,7 @@ export function refreshMotion(): void {
   ScrollTrigger.refresh();
 }
 
-/** P1. 배너 등장. 머리 스크립트가 숨긴 배너 글(html.intro)을 gsap 시작 상태로 넘긴 뒤 푼다. */
+/** P1. 배너 등장. 머리 스크립트가 숨긴 고정 글(html.intro .hero)을 gsap 시작 상태로 넘긴 뒤 푼다. */
 function intro(): void {
   const root = document.documentElement;
   const banner = document.querySelector<HTMLElement>('[data-intro]');
@@ -103,18 +103,19 @@ function intro(): void {
   }
   const panel = banner.querySelector<HTMLElement>('.banner__panel');
   const lights = banner.querySelectorAll<HTMLElement>('.lights i');
-  const cap = banner.querySelector<HTMLElement>('.slide.is-on .slide__cap');
+  const hero = banner.querySelector<HTMLElement>('.hero');
+  const parts = hero ? [...hero.children].filter((el) => getComputedStyle(el).display !== 'none') : [];
 
   gsap.set(panel, { display: 'grid', clipPath: 'inset(0% 0% 0% 0%)' });
   gsap.set(lights, { opacity: 0.18 });
-  gsap.set(cap, { autoAlpha: 0, y: 12 });
+  gsap.set(parts, { autoAlpha: 0, y: 14 });
   root.classList.remove('intro');
 
   gsap
     .timeline({ onComplete: () => void gsap.set(panel, { clearProps: 'all' }) })
     .to(lights, { opacity: 1, duration: 0.1, ease: 'steps(1)', stagger: 0.1 })
     .to(panel, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.9, ease: 'expo.inOut' }, 0.35)
-    .to(cap, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out', clearProps: 'all' }, 0.8)
+    .to(parts, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' }, 0.75)
     .set(panel, { display: 'none' });
 }
 

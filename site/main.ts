@@ -15,7 +15,7 @@ const device = detectDevice();
 root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ── 다시 온 사람: 내 기록 카드와 「기록 깨러 가기」(보이고 숨기는 것은 CSS가 html[data-returning]으로 한다) ──
+// ── 다시 온 사람: 내 기록 카드, 첫 화면 두 번째 버튼(고스트가 있으면 「기록 깨러 가기」, 없으면 「기록 도전」) ──
 // 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
 const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
 for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
@@ -41,7 +41,7 @@ function applyReturning(): Returning | null {
   for (const a of playLinks) {
     if (a.hasAttribute('data-beat') && ch) {
       a.dataset.base = `/play/?mode=challenge&track=${encodeURIComponent(ch.track)}${ch.weather ? `&weather=${ch.weather}` : ''}`;
-      a.textContent = ch.ghost ? '기록 깨러 가기' : '기록 도전하기';
+      a.textContent = ch.ghost ? '기록 깨러 가기' : '기록 도전';
     }
     setPlayHref(a, r?.carId);
   }
@@ -54,25 +54,6 @@ function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {
   const rel = u.pathname + u.search + u.hash;
   if (a.getAttribute('href') !== rel) a.setAttribute('href', rel);
 }
-
-// ── 빠른 출발: 트랙과 시간·날씨를 고르면 「이 설정으로 출발」 주소가 바뀐다(게임이 읽는 track·tod·weather) ──
-const SKY: Record<string, string> = {
-  day: 'tod=day&weather=clear',
-  sunset: 'tod=sunset&weather=clear',
-  'night-rain': 'tod=night&weather=rain',
-  snow: 'tod=day&weather=snow',
-};
-const quick = document.querySelector<HTMLElement>('[data-quick]');
-const quickLink = document.querySelector<HTMLAnchorElement>('[data-quick-link]');
-function syncQuick(): void {
-  if (!quick || !quickLink) return;
-  const track = quick.querySelector<HTMLInputElement>('input[name="track"]:checked')?.value ?? 'coast';
-  const sky = SKY[quick.querySelector<HTMLInputElement>('input[name="sky"]:checked')?.value ?? ''] ?? SKY.sunset!;
-  quickLink.dataset.base = `/play/?track=${encodeURIComponent(track)}&${sky}`;
-  setPlayHref(quickLink, back?.carId);
-}
-quick?.addEventListener('change', syncQuick);
-syncQuick(); // 뒤로 가기로 돌아오면 브라우저가 고른 값을 되살려 둔다.
 
 // ── 소식 탭: 고른 분류만 보인다(화살표·Home·End로 옮긴다) ──
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-news-tabs] [role="tab"]')];
@@ -148,7 +129,6 @@ addEventListener('pageshow', (e) => {
   launch?.classList.remove('is-on');
   if (e.persisted) {
     back = applyReturning();
-    syncQuick();
     refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
   }
 });
@@ -230,17 +210,11 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-// ── 실행 환경 확인과 게임 미리 받기(데스크톱만): 한가할 때 3D를 한 번 확인하고 게임 JS·CSS를 받는다.
+// ── 게임 미리 받기(데스크톱만): 한가할 때 3D를 한 번 확인하고 되면 게임 JS·CSS를 받는다.
 //    시작 버튼에 손이 머물면 첫 차 모델까지 ──
 if (device.canPlay) {
-  const check = document.querySelector<HTMLElement>('[data-check]');
   const idle = (): void => {
-    const ok = hasWebGL2();
-    if (check) {
-      check.textContent = ok ? '이 브라우저에서 바로 할 수 있어요' : '이 브라우저는 3D 화면을 지원하지 않아요';
-      check.dataset.ok = ok ? '1' : '0';
-    }
-    if (ok && !device.saveData) prefetchGame(device);
+    if (hasWebGL2() && !device.saveData) prefetchGame(device);
   };
   if ('requestIdleCallback' in window) requestIdleCallback(idle, { timeout: 3000 });
   else setTimeout(idle, 1200);
@@ -268,7 +242,7 @@ document.querySelector('[data-open-faq]')?.addEventListener('click', () => {
   if (pc instanceof HTMLDetailsElement) pc.open = true;
 });
 
-// ── 머리띠 밑줄, 휴대폰 아래 버튼(시작 상자를 지나면 붙고, 맨 아래 바닥글에서는 숨긴다). 스크롤 이벤트 대신 보이는지만 본다 ──
+// ── 머리띠 밑줄, 휴대폰 아래 버튼(첫 화면 버튼을 지나면 붙고, 맨 아래 바닥글에서는 숨긴다). 스크롤 이벤트 대신 보이는지만 본다 ──
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');
 const sentinel = document.querySelector('[data-top-sentinel]');
 if (topbar && sentinel) {

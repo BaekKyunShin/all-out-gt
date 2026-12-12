@@ -1,15 +1,17 @@
 /**
- * 첫 화면 배너: 이름 붙은 슬라이드 셋(비 오는 밤 · 기록 도전 · 크레센트 베이).
+ * 첫 화면 배너: 글 없는 게임 화면 셋(크레센트 베이의 노을 · 비 오는 밤의 도심 · 해 질 녘 네오 시티).
+ * 로고·한 줄·버튼은 배너 위에 고정이고, 여기서는 사진만 바꾼다.
  *
- * - 아래 탭으로 직접 고른다(화살표·Home·End). 고른 탭의 막대가 차오르면(7초, CSS 애니메이션) 다음 슬라이드로 넘어간다.
- * - 멈춤 버튼, 마우스를 올리거나 키보드 초점이 배너·탭 안에 있을 때, 브라우저 탭이 가려졌을 때, 배너가 화면 밖에 있을 때는 멈춘다.
- * - 저절로 넘어가는 동안에는 화면 읽기 프로그램에 알리지 않고(aria-live off), 멈춰 있을 때만 바뀐 슬라이드를 알린다.
+ * - 오른쪽 아래 얇은 막대로 직접 고른다(화살표·Home·End). 고른 막대가 차오르면(7초, CSS 애니메이션) 다음 사진으로.
+ *   사진은 1.2초 동안 겹쳐 흐려지며 바뀌고, 머무는 동안 1.06에서 제자리로 천천히 다가온다(site.css).
+ * - 멈춤 버튼, 마우스를 올리거나 키보드 초점이 배너 안에 있을 때, 브라우저 탭이 가려졌을 때, 배너가 화면 밖에 있을 때는 멈춘다.
+ * - 저절로 넘어가는 동안에는 화면 읽기 프로그램에 알리지 않고(aria-live off), 멈춰 있을 때만 바뀐 사진을 알린다.
  * - 움직임을 줄인 화면에서는 막대 애니메이션 자체가 없어(site.css) 저절로 넘어가지 않는다.
- * 스크립트가 없으면 첫 슬라이드만 보인다.
+ * 스크립트가 없으면 첫 사진만 보인다.
  */
 export function mountBanner(): void {
   const banner = document.querySelector<HTMLElement>('[data-banner]');
-  const nav = document.querySelector<HTMLElement>('[data-banner-nav]');
+  const nav = banner?.querySelector<HTMLElement>('[data-banner-nav]');
   if (!banner || !nav) return;
   const slides = [...banner.querySelectorAll<HTMLElement>('[data-slide]')];
   const tabs = [...nav.querySelectorAll<HTMLButtonElement>('[data-slide-tab]')];
@@ -29,7 +31,7 @@ export function mountBanner(): void {
     nav.dataset.held = held ? '1' : '';
     live?.setAttribute('aria-live', held ? 'polite' : 'off');
     if (pause) {
-      pause.setAttribute('aria-label', userPaused ? '슬라이드 넘기기 다시 시작' : '슬라이드 멈추기');
+      pause.setAttribute('aria-label', userPaused ? '화면 넘기기 다시 시작' : '화면 넘기기 멈추기');
       pause.dataset.paused = userPaused ? '1' : '';
       pause.hidden = reduce.matches;
     }

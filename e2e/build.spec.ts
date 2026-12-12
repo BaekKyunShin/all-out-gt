@@ -85,6 +85,19 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);
+  // 첫 화면 버튼은 둘(게임 시작 · 기록 도전). 빠른 출발·로드맵·트랙별 출발 버튼은 없다(사용자 피드백 2026-12-12).
+  const banner = /<section class="banner"[\s\S]*?<\/section>/.exec(html)![0];
+  expect([...banner.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
+  expect(banner).toMatch(/<a class="btn btn--ghost hero__beat[^"]*" href="\/play\/\?mode=challenge"[^>]*data-beat/);
+  expect(banner).toContain('<h1');
+  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap']) expect(html).not.toContain(gone);
+  const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
+  expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
+  // 첫 화면은 게임 화면(HUD) 없는 사진 셋. 같은 사진은 페이지에 한 번만 쓴다.
+  const photo = (tag: string): string | undefined => /src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
+  expect([...banner.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0]))).toEqual(['track-coast', 'hero-night-rain', 'track-city']);
+  const photos = [...html.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
+  expect(new Set(photos).size).toBe(photos.length);
   // 랜딩이 쓰는 사진은 모두 빌드에 있다.
   for (const m of html.matchAll(/(?:src|srcset|href)="(\/site\/[^" ,]+)/g)) expect(existsSync(`dist${m[1]}`), m[1]).toBe(true);
   // 빌드 날짜 자리표시가 다 채워졌다.

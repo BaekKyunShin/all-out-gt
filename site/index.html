@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-font="a">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -39,8 +39,8 @@
         });
         var played = (s.stats && typeof s.stats.races === 'number' && s.stats.races > 0) || some(s.records) || ghost;
         if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
-        // 첫 화면 등장(site/motion.ts P1): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 배너 글을 미리 숨긴다.
-        // 시작 버튼은 숨기지 않는다. 스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다(그 뒤에 온 스크립트는 등장을 건너뛴다).
+        // 첫 화면 등장(site/motion.ts P1): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 배너 위 고정 글을 미리 숨긴다.
+        // 스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다(그 뒤에 온 스크립트는 등장을 건너뛴다).
         var seen = false;
         try { seen = sessionStorage.getItem('aogt:intro') === '1'; } catch (e) {}
         if (!seen && mq('(prefers-reduced-motion: no-preference)')) {
@@ -61,11 +61,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
-    <!-- 첫 화면 배너 그림(LCP): 화면 폭에 맞는 것 하나만 먼저 받는다. <picture>의 media·srcset과 같아야 한다. -->
-    <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(min-width: 768px)"
-      imagesrcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" imagesizes="(min-width: 1328px) 1280px, 100vw" />
-    <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(max-width: 767px)"
-      imagesrcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" imagesizes="100vw" />
+    <!-- 첫 화면 배너 첫 장(LCP). 아래 첫 슬라이드 <img>의 srcset·sizes와 같아야 한다. -->
+    <link rel="preload" as="image" type="image/webp" fetchpriority="high"
+      imagesrcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" imagesizes="(min-width: 1328px) 1280px, 100vw" />
 
     <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts). -->
     <meta property="og:type" content="website" />
@@ -143,7 +141,6 @@
           <a href="#records" class="hide-touch">내 기록</a>
           <a href="#tracks">트랙과 차</a>
           <a href="#guide">조작법</a>
-          <a href="#roadmap">로드맵</a>
         </nav>
         <a class="gnb__start" href="/play/" data-play>
           <span class="gnb__label"><span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span></span>
@@ -152,103 +149,63 @@
     </header>
 
     <main id="main" class="page">
-      <!-- ───────── 첫 줄: 배너(이름 붙은 슬라이드 셋) + 시작 상자 ───────── -->
+      <!-- ───────── 첫 줄: 배너(글 없는 사진 셋이 돌고, 로고·한 줄·버튼은 왼쪽 아래에 고정) ───────── -->
       <div class="top">
-        <section class="banner" aria-labelledby="banner-title" data-intro data-banner>
-          <h1 id="banner-title" class="sr-only">ALL OUT GT, 설치 없이 바로 하는 무료 3D 레이싱</h1>
-          <!-- 슬라이드는 아래 탭으로 고르거나 저절로 넘어간다. 움직임을 줄인 화면에서는 저절로 넘어가지 않는다(site/banner.ts). -->
-          <div class="banner__slides" aria-roledescription="캐러셀" aria-label="배너" aria-live="off" data-slides>
-            <div class="slide is-on" id="slide-rain" role="tabpanel" aria-labelledby="slide-tab-rain" data-slide>
-              <picture class="slide__media">
-                <source media="(max-width: 767px)" type="image/webp"
-                  srcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" sizes="100vw" />
-                <img src="/site/hero-night-rain-1920.webp"
-                  srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w"
-                  sizes="(min-width: 1328px) 1280px, 100vw" width="1920" height="1080" fetchpriority="high"
-                  alt="비 내리는 밤, 빌딩 사이 도심 트랙을 달리는 흰색 포르쉐 911 GT3 RS" />
-              </picture>
-              <div class="slide__cap">
-                <p class="slide__name" aria-hidden="true">비 오는 밤</p>
-                <p class="slide__line">노면이 젖으면 브레이크는 평소보다 일찍</p>
-                <a class="slide__go hide-touch" href="/play/?track=city&amp;tod=night&amp;weather=rain" data-play>비 오는 밤에 달리기</a>
-              </div>
-            </div>
-            <div class="slide" id="slide-challenge" role="tabpanel" aria-labelledby="slide-tab-challenge" data-slide>
-              <img class="slide__media" src="/site/feature-race-1600.webp"
-                srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="(min-width: 1328px) 1280px, 100vw"
-                width="1600" height="900" loading="lazy" decoding="async"
-                alt="노을 진 도심 트랙에서 앞차를 쫓는 람보르기니와 랩 타임 화면" />
-              <div class="slide__cap">
-                <p class="slide__name" aria-hidden="true">기록 도전</p>
-                <p class="slide__line">한 바퀴 달리면 내 최고 기록이 다음 판의 고스트가 돼요</p>
-                <a class="slide__go hide-touch" href="/play/?mode=challenge" data-play>기록 도전하기</a>
-              </div>
-            </div>
-            <div class="slide" id="slide-coast" role="tabpanel" aria-labelledby="slide-tab-coast" data-slide>
+        <section class="banner" aria-labelledby="hero-title" data-intro data-banner>
+          <!-- 사진만 바뀐다. 아래 진행 막대로 고르거나 저절로 넘어간다. 움직임을 줄인 화면에서는 저절로 넘어가지 않는다(site/banner.ts). -->
+          <div class="banner__slides" aria-roledescription="캐러셀" aria-label="게임 화면" aria-live="off" data-slides>
+            <div class="slide is-on" id="slide-coast" role="tabpanel" aria-labelledby="slide-tab-coast" data-slide>
               <img class="slide__media" src="/site/track-coast-1440.webp"
                 srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 1328px) 1280px, 100vw"
-                width="1440" height="617" loading="lazy" decoding="async"
+                width="1440" height="617" fetchpriority="high"
                 alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
-              <div class="slide__cap">
-                <p class="slide__name" aria-hidden="true">크레센트 베이</p>
-                <p class="slide__line">한 바퀴 3.5 km 해안 도로</p>
-                <a class="slide__go hide-touch" href="/play/?track=coast" data-play>크레센트 베이에서 출발</a>
-              </div>
+            </div>
+            <div class="slide" id="slide-rain" role="tabpanel" aria-labelledby="slide-tab-rain" data-slide>
+              <img class="slide__media" src="/site/hero-night-rain-1920.webp"
+                srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="(min-width: 1328px) 1280px, 100vw"
+                width="1920" height="1080" loading="lazy" decoding="async"
+                alt="비 내리는 밤, 빌딩 사이 도심 트랙을 달리는 흰색 포르쉐 911 GT3 RS" />
+            </div>
+            <div class="slide" id="slide-city" role="tabpanel" aria-labelledby="slide-tab-city" data-slide>
+              <img class="slide__media" src="/site/track-city-1600.webp"
+                srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w" sizes="(min-width: 1328px) 1280px, 100vw"
+                width="1600" height="686" loading="lazy" decoding="async"
+                alt="해 질 녘 유리 빌딩 사이 네오 시티 서킷을 달리는 부가티 시론" />
             </div>
           </div>
           <div class="banner__shade" aria-hidden="true"></div>
           <!-- 첫 등장(P1): 빨간 판이 걷히며 출발 신호가 켜진다. 스크립트가 없으면 보이지 않는다. -->
           <div class="banner__panel" aria-hidden="true"><span class="lights"><i></i><i></i><i></i><i></i><i></i></span></div>
+
+          <!-- 슬라이드가 바뀌어도 그대로인 글. -->
+          <div class="hero">
+            <h1 class="hero__logo" id="hero-title"><img src="/assets/brand/logo.svg" alt="" width="799" height="260" /><span class="sr-only">ALL OUT GT</span></h1>
+            <p class="hero__line">설치 없이 바로 달리는 무료 3D 레이싱</p>
+            <div class="hero__actions">
+              <div class="cta-mag" data-magnetic>
+                <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>
+                  <span class="cta__label"><span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span></span>
+                </a>
+              </div>
+              <a class="btn btn--ghost hero__beat hide-touch" href="/play/?mode=challenge" data-play data-beat>기록 도전</a>
+              <button type="button" class="btn btn--ghost hero__copy only-touch" data-page-copy>링크 복사</button>
+            </div>
+            <p class="hero__meta hide-touch">키보드 · PC 전용 · <time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time> 업데이트</p>
+            <p class="hero__meta only-touch">PC에서 키보드로 하는 게임이에요</p>
+            <p class="hero__status only-touch" role="status" aria-live="polite" data-page-status></p>
+          </div>
+
+          <div class="banner__nav" data-banner-nav>
+            <div class="banner__tabs" role="tablist" aria-label="화면 고르기">
+              <button type="button" role="tab" aria-selected="true" id="slide-tab-coast" aria-controls="slide-coast" aria-label="크레센트 베이의 노을" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-rain" aria-controls="slide-rain" aria-label="비 오는 밤의 도심" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-city" aria-controls="slide-city" aria-label="해 질 녘 네오 시티" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+            </div>
+            <button type="button" class="banner__pause" aria-label="화면 넘기기 멈추기" data-slide-pause>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
+            </button>
+          </div>
         </section>
-
-        <div class="banner__nav" data-banner-nav>
-          <div class="banner__tabs" role="tablist" aria-label="배너 슬라이드">
-            <button type="button" role="tab" aria-selected="true" id="slide-tab-rain" aria-controls="slide-rain" data-slide-tab><span>비 오는 밤</span><i aria-hidden="true"></i></button>
-            <button type="button" role="tab" aria-selected="false" id="slide-tab-challenge" aria-controls="slide-challenge" tabindex="-1" data-slide-tab><span>기록 도전</span><i aria-hidden="true"></i></button>
-            <button type="button" role="tab" aria-selected="false" id="slide-tab-coast" aria-controls="slide-coast" tabindex="-1" data-slide-tab><span>크레센트 베이</span><i aria-hidden="true"></i></button>
-          </div>
-          <button type="button" class="banner__pause" aria-label="슬라이드 멈추기" data-slide-pause>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
-          </button>
-        </div>
-
-        <aside class="start" aria-labelledby="start-title">
-          <h2 id="start-title" class="sr-only">게임 시작</h2>
-          <div class="cta-mag" data-magnetic>
-            <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>
-              <span class="cta__label"><span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span></span>
-            </a>
-          </div>
-          <a class="btn btn--line start__beat only-back" href="/play/?mode=challenge" data-play data-beat>기록 깨러 가기</a>
-          <p class="start__sub hide-touch">키보드 · PC 전용 · <time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time> 업데이트</p>
-          <p class="start__sub only-touch">PC에서 키보드로 하는 게임이에요. 링크를 PC로 보내 두세요.</p>
-          <p class="start__status only-touch" role="status" aria-live="polite" data-page-status></p>
-          <button type="button" class="btn btn--line only-touch" data-page-copy>링크 복사</button>
-
-          <div class="quick hide-touch" role="group" aria-labelledby="quick-title" data-quick>
-            <p class="quick__title" id="quick-title">빠른 출발</p>
-            <fieldset class="quick__row">
-              <legend>트랙</legend>
-              <div class="seg">
-                <label><input type="radio" name="track" value="coast" checked /><span>크레센트 베이</span></label>
-                <label><input type="radio" name="track" value="city" /><span>네오 시티</span></label>
-              </div>
-            </fieldset>
-            <fieldset class="quick__row">
-              <legend>시간과 날씨</legend>
-              <div class="seg seg--4">
-                <label><input type="radio" name="sky" value="day" /><span>낮</span></label>
-                <label><input type="radio" name="sky" value="sunset" checked /><span>노을</span></label>
-                <label><input type="radio" name="sky" value="night-rain" /><span>비 오는 밤</span></label>
-                <label><input type="radio" name="sky" value="snow" /><span>눈</span></label>
-              </div>
-            </fieldset>
-            <a class="quick__go" href="/play/?track=coast&amp;tod=sunset&amp;weather=clear" data-play data-quick-link>이 설정으로 출발</a>
-          </div>
-
-          <p class="start__check hide-touch" data-check></p>
-          <p class="start__note">기록은 지금 쓰는 브라우저에 저장돼요</p>
-        </aside>
       </div>
 
       <!-- ───────── 둘째 줄: 소식 · 내 기록 ───────── -->
@@ -279,13 +236,13 @@
           </header>
           <div class="records__empty only-new">
             <p class="empty">아직 기록이 없어요.<br />한 판 달리면 여기에 남아요.</p>
-            <a class="btn btn--line" href="/play/" data-play>달리러 가기</a>
           </div>
           <div class="records__has only-back">
             <!-- 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
             <dl class="records__facts" data-welcome-facts></dl>
-            <a class="btn btn--line" href="/play/?mode=challenge" data-play data-beat>기록 깨러 가기</a>
           </div>
+          <!-- 랭킹이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). 그 전에는 숫자를 보이지 않는다. -->
+          <div class="board" data-leaderboard hidden></div>
           <p class="records__links"><a href="#guide">조작법 보기</a><a href="#faq-pc" data-open-faq>사양 확인</a></p>
         </section>
       </div>
@@ -294,31 +251,17 @@
       <section class="block" id="tracks" aria-labelledby="tracks-title">
         <header class="block__head"><h2 id="tracks-title" data-reveal="heading">트랙과 차</h2></header>
         <div class="media">
-          <article class="mcard">
-            <div class="mcard__media" data-reveal="image">
-              <img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
-                sizes="(min-width: 1024px) 616px, (min-width: 768px) 50vw, 100vw" width="960" height="411" loading="lazy" decoding="async"
-                alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
-            </div>
-            <div class="mcard__body">
-              <h3>크레센트 베이 서킷</h3>
-              <p>바다를 끼고 도는 해안 트랙</p>
-              <p class="mcard__meta"><span class="num">3.5 km</span><span>처음이라면 여기부터</span></p>
-              <a class="mcard__go hide-touch" href="/play/?track=coast" data-play>여기서 출발</a>
-            </div>
+          <article class="tcard">
+            <h3>크레센트 베이 서킷</h3>
+            <p>바다를 끼고 도는 해안 트랙</p>
+            <p class="tcard__len"><span class="num">3.5</span><small>km</small></p>
+            <p class="tcard__meta">처음이라면 여기부터</p>
           </article>
-          <article class="mcard">
-            <div class="mcard__media" data-reveal="image">
-              <img src="/site/track-city-960.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w"
-                sizes="(min-width: 1024px) 616px, (min-width: 768px) 50vw, 100vw" width="960" height="411" loading="lazy" decoding="async"
-                alt="유리 빌딩 사이로 뻗은 네오 시티 서킷을 달리는 부가티 시론" />
-            </div>
-            <div class="mcard__body">
-              <h3>네오 시티 서킷</h3>
-              <p>유리 빌딩 사이 시가지 트랙</p>
-              <p class="mcard__meta"><span class="num">3.3 km</span><span>비 오는 밤엔 노면에 불빛이 번져요</span></p>
-              <a class="mcard__go hide-touch" href="/play/?track=city" data-play>여기서 출발</a>
-            </div>
+          <article class="tcard">
+            <h3>네오 시티 서킷</h3>
+            <p>유리 빌딩 사이 시가지 트랙</p>
+            <p class="tcard__len"><span class="num">3.3</span><small>km</small></p>
+            <p class="tcard__meta">비 오는 밤엔 노면에 불빛이 번져요</p>
           </article>
           <article class="mcard mcard--wide">
             <div class="mcard__media" data-reveal="image">
@@ -359,22 +302,6 @@
             sizes="(min-width: 1280px) 616px, (min-width: 768px) 48vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
             alt="낮 도심 트랙에서 앞차 뒤에 붙어 슬립스트림을 타는 회색 페라리 812, 오른쪽 아래에 부스트 게이지" />
         </div>
-      </section>
-
-      <!-- ───────── 로드맵 ───────── -->
-      <section class="card road" id="roadmap" aria-labelledby="roadmap-title">
-        <header class="card__head">
-          <h2 id="roadmap-title" data-reveal="heading">로드맵</h2>
-          <a class="more" href="https://github.com/BaekKyunShin/all-out-gt/issues" rel="noopener">의견 보내기</a>
-        </header>
-        <ol class="road__list">
-          <li class="is-done"><span class="road__state">완료</span><b>기록 도전</b><span class="road__desc">내 최고 랩과 한 바퀴씩 겨루기</span></li>
-          <li class="is-next"><span class="road__state">다음</span><b>랭킹</b><span class="road__desc">트랙별 최고 랩을 다른 플레이어와 비교</span></li>
-          <li><span class="road__state">예정</span><b>친구와 달리기</b><span class="road__desc">링크 하나로 친구와 같은 레이스</span></li>
-          <li><span class="road__state">예정</span><b>공개 매칭</b><span class="road__desc">모르는 플레이어와 바로 매칭</span></li>
-        </ol>
-        <!-- 랭킹이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). 그 전에는 숫자를 보이지 않는다. -->
-        <div class="board" data-leaderboard hidden></div>
       </section>
 
       <!-- ───────── 자주 묻는 질문(위 FAQPage 구조화 데이터와 글자까지 같아야 한다) ───────── -->
@@ -426,7 +353,7 @@
       <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
     </div>
 
-    <!-- 휴대폰: 시작 상자를 지나면 아래에 붙는 버튼 -->
+    <!-- 휴대폰: 첫 화면 버튼을 지나면 아래에 붙는 버튼 -->
     <div class="dock" data-dock inert>
       <a class="btn btn--go btn--block" href="/play/" data-play><span>PC로 링크 보내기</span></a>
     </div>
