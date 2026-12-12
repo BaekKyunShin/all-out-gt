@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { clearSessionCookie, newToken, readToken, SESSION_COOKIE, sessionCookie, tokenHash } from './token';
+import { clearSessionCookie, isHttps, newToken, readToken, renewSessionCookie, SESSION_COOKIE, sessionCookie, tokenHash } from './token';
 
 /** 로그인 열쇠·쿠키(설계 3-2): 무작위 32바이트, 서버에는 SHA-256 값만, 브라우저에는 HttpOnly 쿠키로만. */
 
-const withCookie = (cookie?: string) => new Request('https://all-out-gt.vercel.app/api/me', cookie === undefined ? {} : { headers: { cookie } });
+const withCookie = (cookie?: string, url = 'https://all-out-gt.vercel.app/api/me') => new Request(url, cookie === undefined ? {} : { headers: { cookie } });
 
 describe('로그인 열쇠', () => {
   it('32바이트 base64url(43자) — 매번 다르다', () => {
@@ -23,15 +23,15 @@ describe('로그인 열쇠', () => {
 });
 
 describe('쿠키', () => {
-  it('스크립트가 못 읽고(HttpOnly) /api에만 가며 1년 간다 — https일 때만 Secure', () => {
+  it('스크립트가 못 읽고(HttpOnly) /api에만, 같은 사이트 요청에만(Strict) 가며 1년 간다 — https일 때만 Secure', () => {
     expect(SESSION_COOKIE).toBe('aog_session');
-    expect(sessionCookie('T0k_en-', true)).toBe('aog_session=T0k_en-; Path=/api; HttpOnly; SameSite=Lax; Max-Age=31536000; Secure');
-    expect(sessionCookie('T0k_en-', false)).toBe('aog_session=T0k_en-; Path=/api; HttpOnly; SameSite=Lax; Max-Age=31536000');
+    expect(sessionCookie('T0k_en-', true)).toBe('aog_session=T0k_en-; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure');
+    expect(sessionCookie('T0k_en-', false)).toBe('aog_session=T0k_en-; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000');
   });
 
   it('지움 쿠키는 같은 경로·속성에 Max-Age=0', () => {
-    expect(clearSessionCookie(true)).toBe('aog_session=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0; Secure');
-    expect(clearSessionCookie(false)).toBe('aog_session=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0');
+    expect(clearSessionCookie(true)).toBe('aog_session=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0; Secure');
+    expect(clearSessionCookie(false)).toBe('aog_session=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0');
   });
 
   it('readToken: 여러 쿠키 사이에서 aog_session만 찾는다', () => {
@@ -47,5 +47,30 @@ describe('쿠키', () => {
     expect(readToken(withCookie('aog_session='))).toBeUndefined();
     expect(readToken(withCookie('aog_session'))).toBeUndefined();
     expect(readToken(withCookie('xaog_session=abc; aog_session_old=def'))).toBeUndefined();
+  });
+
+  it('isHttps: 요청 주소가 https인가(쿠키의 Secure)', () => {
+    expect(isHttps(withCookie())).toBe(true);
+    expect(isHttps(withCookie(undefined, 'http://localhost:5173/api/me'))).toBe(false);
+  });
+});
+
+describe('쿠키 다시 주기(마지막 사용부터 1년)', () => {
+  it('요청의 열쇠로 같은 쿠키를 답에 더한다(이미 있는 Set-Cookie는 그대로)', () => {
+    const t = newToken();
+    const res = new Response('{}', { headers: { 'set-cookie': 'other=1; Path=/' } });
+    expect(renewSessionCookie(withCookie(`aog_session=${t}`), res)).toBe(res);
+    expect(res.headers.getSetCookie()).toEqual(['other=1; Path=/', sessionCookie(t, true)]);
+  });
+
+  it('http(개발 서버)면 Secure 없이', () => {
+    const t = newToken();
+    const res = renewSessionCookie(withCookie(`aog_session=${t}`, 'http://localhost:5173/api/me'), new Response('{}'));
+    expect(res.headers.getSetCookie()).toEqual([sessionCookie(t, false)]);
+  });
+
+  it('요청에 열쇠가 없으면 답을 건드리지 않는다', () => {
+    const res = renewSessionCookie(withCookie('theme=dark'), new Response('{}'));
+    expect(res.headers.getSetCookie()).toEqual([]);
   });
 });

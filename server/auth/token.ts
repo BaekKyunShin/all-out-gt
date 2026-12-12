@@ -7,13 +7,19 @@ import { createHash, randomBytes } from 'node:crypto';
 
 export const SESSION_COOKIE = 'aog_session';
 const YEAR_SEC = 365 * 24 * 3600;
-/** 쿠키는 /api에만 간다(게임 파일 요청에는 붙지 않는다). SameSite=Lax + Origin 확인으로 다른 사이트의 요청 위조를 막는다. */
-const ATTRS = 'Path=/api; HttpOnly; SameSite=Lax';
+/**
+ * 쿠키는 /api에만 간다(게임 파일 요청에는 붙지 않는다). SameSite=Strict — 게임 페이지가 같은 출처에서 부르는 요청에만 붙고,
+ * 다른 사이트에서 온 요청·링크 이동에는 붙지 않는다(API는 링크로 여는 곳이 없다). Origin 확인과 함께 요청 위조를 막는다.
+ */
+const ATTRS = 'Path=/api; HttpOnly; SameSite=Strict';
 
 export const newToken = (): string => randomBytes(32).toString('base64url');
 export const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
 
-/** 로그인 쿠키(1년 — 서버도 마지막 사용에서 1년 지나면 만료). https면 Secure(개발 서버 http에서는 빼야 브라우저가 받는다). */
+/**
+ * 로그인 쿠키(1년 — 서버도 마지막 사용에서 1년 지나면 만료, 쿠키는 renewSessionCookie로 다시 줘서 마지막 사용부터 센다).
+ * https면 Secure(개발 서버 http에서는 빼야 브라우저가 받는다).
+ */
 export const sessionCookie = (token: string, secure: boolean): string =>
   `${SESSION_COOKIE}=${token}; ${ATTRS}; Max-Age=${YEAR_SEC}${secure ? '; Secure' : ''}`;
 
@@ -28,4 +34,17 @@ export function readToken(req: Request): string | undefined {
     return part.slice(eq + 1).trim() || undefined;
   }
   return undefined;
+}
+
+/** 요청이 https인가(쿠키의 Secure). */
+export const isHttps = (req: Request): boolean => new URL(req.url).protocol === 'https:';
+
+/**
+ * 마지막 사용 시각(sessions.last_seen)을 새로 적었을 때(하루 한 번) 같은 열쇠로 쿠키를 다시 준다 — 브라우저 쪽 1년도
+ * 서버처럼 마지막 사용부터 센다(설계 3-2). 답의 Set-Cookie에 더하고(이미 있는 것은 그대로) 같은 답을 돌려준다. 요청에 열쇠가 없으면 그대로.
+ */
+export function renewSessionCookie(req: Request, res: Response): Response {
+  const token = readToken(req);
+  if (token) res.headers.append('set-cookie', sessionCookie(token, isHttps(req)));
+  return res;
 }
