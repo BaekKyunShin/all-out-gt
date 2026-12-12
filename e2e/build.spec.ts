@@ -85,25 +85,32 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);
-  // 첫 화면 버튼은 둘(게임 시작 · 기록 도전). 빠른 출발·로드맵·트랙별 출발 버튼은 없다(사용자 피드백 2026-12-12).
+  // 첫 화면 시작 버튼은 「게임 시작」 하나(사용자 피드백 2026-12-12 14:42). 기록 도전은 게임 안에서 고르고, 링크 복사·PC로 보내기는 없다.
   const cover = /<section class="cover"[\s\S]*?<\/section>/.exec(html)![0];
-  expect([...cover.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
-  expect(cover).toMatch(/<a class="btn btn--ghost hero__beat[^"]*" href="\/play\/\?mode=challenge"[^>]*data-beat/);
+  expect([...cover.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
   expect(cover).toContain('<h1');
-  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-slide', 'data-banner']) expect(html).not.toContain(gone);
+  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', '링크 복사', 'id="tracks"', 'href="#tracks"'])
+    expect(html).not.toContain(gone);
+  // 휴대폰에는 시작 버튼 대신 한 줄 안내.
+  expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
-  expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
-  // 첫 화면은 돌지 않는 사진 한 장(크레센트 베이 노을). 같은 사진은 페이지에 한 번만 쓴다.
-  // 하나 예외: 크레센트 베이를 찍은 사진은 이것뿐이라 트랙 카드에서 다른 자리를 잘라 한 번 더 쓴다. 도심 사진을 해안 카드에 쓰지 않는다(1차 검토).
-  const photo = (tag: string): string | undefined => /src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
-  expect([...cover.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter(Boolean)).toEqual(['track-coast']);
+  expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
+  // 첫 화면은 사진 셋이 차례로 바뀐다(차고 → 크레센트 베이 → 해 지는 도심). 비 오는 밤은 빠졌다. 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
+  const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
+  const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
+  expect(slides.map(photo)).toEqual(['feature-cars', 'track-coast', 'cond-sunset']);
+  expect(slides[0]).toMatch(/ src="\/site\/feature-cars-/);
+  for (const t of slides.slice(1)) expect(t).toMatch(/ data-src="/);
+  expect(html).not.toContain('night-rain');
+  expect([...cover.matchAll(/data-slide-tab/g)]).toHaveLength(3);
+  expect(cover).toContain('data-slide-pause');
+  // 첫 장이 LCP라 미리 받는다(같은 srcset).
+  const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
+  expect(slides[0]).toContain(`srcset="${pre}"`);
+  expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
+  // 같은 사진은 페이지에 한 번만 쓴다. 트랙과 차 칸은 이 바탕에서 뺐다(변형 시안이 각자 넣는다).
   const photos = [...html.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
-  expect(photos.filter((p) => p === 'track-coast')).toHaveLength(2);
-  const others = photos.filter((p) => p !== 'track-coast');
-  expect(new Set(others).size).toBe(others.length);
-  expect(photos).not.toContain('cond-sunset');
-  expect(/tcard__media--coast[\s\S]*?<img [^>]*>/.exec(html)![0]).toContain('track-coast');
-  expect(/tcard__media--city[\s\S]*?<img [^>]*>/.exec(html)![0]).toContain('track-city');
+  expect(new Set(photos).size).toBe(photos.length);
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
   // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.
@@ -118,13 +125,12 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   // 미리보기 전용 장치(글꼴·로그인 스위처, data-preview)는 배포 HTML에 없다. 있으면 아무나 로그인 화면을 꾸밀 수 있다.
   for (const gone of ['data-preview', 'preview-font']) expect(html).not.toContain(gone);
   for (const f of readdirSync('dist/assets').filter((n) => n.endsWith('.js'))) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('preview-font');
-  // 첫 화면의 시작 버튼은 히어로 둘. 머리띠 버튼은 히어로를 지나야 나타난다(data-gnb-start, site/main.ts).
-  expect(html).toMatch(/<a class="gnb__start" href="\/play\/" data-play data-gnb-start>/);
+  // 첫 화면의 시작 버튼은 히어로 하나. 머리띠 버튼은 히어로를 지나야 나타나고(data-gnb-start, site/main.ts), 휴대폰에는 없다.
+  expect(html).toMatch(/<a class="gnb__start hide-touch" href="\/play\/" data-play data-gnb-start>게임 시작<\/a>/);
   // 로드맵처럼 읽히는 순서·일정은 적지 않는다(사용자 피드백 2026-12-12).
   expect(html).not.toContain('그다음이에요');
-  // 트랙 길이는 게임 트랙 데이터로 빌드 때 잰다(site/tracklen.ts).
+  // 트랙 길이 자리표시(site/tracklen.ts)가 남지 않는다. 지금 바탕에는 트랙 카드가 없다.
   expect(html).not.toContain('<!--@km:');
-  expect([...html.matchAll(/<p class="tcard__len"><span class="num">(\d+\.\d)<\/span>/g)]).toHaveLength(2);
   // 기록 띠: 세 칸(최신 소식 · 내 최고 랩 · 마지막 업데이트), 시작 버튼 없음. 최신 소식 칸은 site/news.ts의 맨 위 소식이다(지어낸 값 없음).
   const strip = /<ul class="strip"[\s\S]*?<\/ul>/.exec(cover)![0];
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
@@ -136,7 +142,8 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(strip).not.toContain('<!--@latest-->');
   expect(strip).toContain(NEWS[0]!.title);
   // 랜딩이 쓰는 사진은 모두 빌드에 있다.
-  for (const m of html.matchAll(/(?:src|srcset|href)="(\/site\/[^" ,]+)/g)) expect(existsSync(`dist${m[1]}`), m[1]).toBe(true);
+  for (const m of html.matchAll(/(?:src|srcset|href|imagesrcset)="([^"]+)"/g))
+    for (const u of m[1]!.split(',').map((x) => x.trim().split(/\s+/)[0]!).filter((x) => x.startsWith('/site/'))) expect(existsSync(`dist${u}`), u).toBe(true);
   // 빌드 날짜 자리표시가 다 채워졌다.
   expect(html).not.toContain('%BUILD_DATE');
   expect(html).not.toContain('%GAME_PARAMS%');

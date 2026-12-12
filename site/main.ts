@@ -1,6 +1,7 @@
 // 포털형 첫 화면 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
+import { mountBanner } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
 import { mountOnline } from './features';
@@ -15,7 +16,7 @@ const device = detectDevice();
 root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ── 다시 온 사람: 내 기록 카드, 첫 화면 두 번째 버튼(고스트가 있으면 「기록 깨러 가기」, 없으면 「기록 도전」) ──
+// ── 다시 온 사람: 내 기록 카드와 게임 링크(지난번 차) ──
 // 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
 const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
 for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
@@ -40,14 +41,7 @@ function applyReturning(): Returning | null {
       return row;
     }),
   );
-  const ch = r?.challenge;
-  for (const a of playLinks) {
-    if (a.hasAttribute('data-beat') && ch) {
-      a.dataset.base = `/play/?mode=challenge&track=${encodeURIComponent(ch.track)}${ch.weather ? `&weather=${ch.weather}` : ''}`;
-      a.textContent = ch.ghost ? '기록 깨러 가기' : '기록 도전';
-    }
-    setPlayHref(a, r?.carId);
-  }
+  for (const a of playLinks) setPlayHref(a, r?.carId);
   return r;
 }
 
@@ -198,24 +192,18 @@ for (const t of tabs) {
   });
 }
 
-// ── 시작 버튼 ──
-// 데스크톱: 화면을 어둡게 덮고 게임으로. 휴대폰: 공유 창으로 PC에 링크 보내기(없으면 안내 시트).
+// ── 시작 버튼(데스크톱만 보인다): 화면을 어둡게 덮고 게임으로. 3D를 못 그리는 브라우저에서는 안내 시트 ──
+// 휴대폰에는 시작 버튼이 없다(「PC 키보드로 하는 게임이에요」 한 줄 안내만).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
-const SHARE_TEXT = 'PC에서 열면 바로 달리는 무료 3D 레이싱 게임';
 let navigating = false;
 
 document.addEventListener('click', (e) => {
   const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
-  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (!device.canPlay) {
-    e.preventDefault();
-    void sendToPc(a.href);
-    return;
-  }
+  if (!a || !device.canPlay || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   if (!hasWebGL2()) {
     e.preventDefault();
-    openSheet(a.href, 'no-webgl');
+    openSheet(a.href);
     return;
   }
   if (launch && !reduceMotion.matches) {
@@ -243,82 +231,16 @@ addEventListener('pageshow', (e) => {
   }
 });
 
-async function sendToPc(href: string): Promise<void> {
-  if (typeof navigator.share === 'function') {
-    try {
-      await navigator.share({ title: 'ALL OUT GT', text: SHARE_TEXT, url: href });
-      return;
-    } catch (err) {
-      if ((err as DOMException)?.name === 'AbortError') return; // 사용자가 공유 창을 닫음
-      openSheet(href, 'touch', true); // 공유 창이 안 열리는 곳(앱 안 브라우저 등): 복사를 주 버튼으로
-      return;
-    }
-  }
-  openSheet(href, 'touch');
-}
-
-function openSheet(href: string, why: 'touch' | 'no-webgl', shareFailed = false): void {
+function openSheet(href: string): void {
   if (!sheet) return;
-  const url = new URL(href, location.href).href;
-  sheet.dataset.url = url;
   const anyway = sheet.querySelector<HTMLAnchorElement>('[data-anyway]');
-  if (anyway) anyway.href = url;
-  const share = sheet.querySelector<HTMLButtonElement>('[data-share]')!;
-  const copy = sheet.querySelector<HTMLButtonElement>('[data-copy]')!;
-  const canShare = why === 'touch' && !shareFailed && typeof navigator.share === 'function';
-  if (why === 'no-webgl') {
-    setText('[data-sheet-title]', '이 브라우저는 3D 화면을 지원하지 않아요');
-    setText('[data-sheet-body]', '크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요.');
-    copy.textContent = '링크 복사';
-  }
-  // 공유 창이 없으면 복사가 주 버튼이 된다.
-  share.hidden = !canShare;
-  copy.classList.toggle('btn--go', !canShare);
-  copy.classList.toggle('btn--line', canShare);
-  setText('[data-sheet-status]', shareFailed ? '공유 창이 열리지 않았어요. 링크를 복사해서 보내 주세요.' : '');
+  if (anyway) anyway.href = new URL(href, location.href).href;
   sheet.showModal();
-  (canShare ? share : copy).focus();
+  anyway?.focus();
 }
-
-sheet?.addEventListener('click', async (e) => {
-  const t = e.target as Element;
-  const url = sheet.dataset.url ?? location.origin + '/';
-  if (t === sheet) sheet.close(); // 바깥(배경) 누르면 닫기
-  if (t.closest('[data-share]')) {
-    try {
-      await navigator.share({ title: 'ALL OUT GT', text: SHARE_TEXT, url });
-    } catch (err) {
-      if ((err as DOMException)?.name !== 'AbortError') {
-        setText('[data-sheet-status]', '공유 창이 열리지 않았어요. 링크를 복사해서 보내 주세요.');
-        sheet.querySelector<HTMLButtonElement>('[data-copy]')?.focus();
-      }
-    }
-  }
-  if (t.closest('[data-copy]')) {
-    setText('[data-sheet-status]', (await copyText(url)) ? '링크를 복사했어요. PC 주소창에 붙여 넣어 주세요.' : url);
-  }
+sheet?.addEventListener('click', (e) => {
+  if (e.target === sheet) sheet.close(); // 바깥(배경) 누르면 닫기
 });
-
-function setText(sel: string, text: string): void {
-  const el = sheet?.querySelector<HTMLElement>(sel);
-  if (el) el.textContent = text;
-}
-
-// 휴대폰 첫 화면의 「링크 복사」: 시트 없이 바로 복사한다. 복사가 막히면 주소를 그대로 보여 준다.
-const pageStatus = document.querySelector<HTMLElement>('[data-page-status]');
-document.querySelector('[data-page-copy]')?.addEventListener('click', async () => {
-  const url = new URL('/play/', location.href).href;
-  if (pageStatus) pageStatus.textContent = (await copyText(url)) ? '링크를 복사했어요' : url;
-});
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 // ── 게임 미리 받기(데스크톱만): 한가할 때 3D를 한 번 확인하고 되면 게임 JS·CSS를 받는다.
 //    시작 버튼에 손이 머물면 첫 차 모델까지 ──
@@ -352,19 +274,16 @@ document.querySelector('[data-open-faq]')?.addEventListener('click', () => {
   if (pc instanceof HTMLDetailsElement) pc.open = true;
 });
 
-// ── 머리띠 밑줄, 휴대폰 아래 버튼(첫 화면 버튼을 지나면 붙고, 맨 아래 바닥글에서는 숨긴다). 스크롤 이벤트 대신 보이는지만 본다 ──
+// ── 머리띠 밑줄과 머리띠 「게임 시작」. 스크롤 이벤트 대신 보이는지만 본다 ──
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');
 const sentinel = document.querySelector('[data-top-sentinel]');
 if (topbar && sentinel) {
   new IntersectionObserver(([entry]) => topbar.classList.toggle('is-scrolled', !entry!.isIntersecting)).observe(sentinel);
 }
-const dock = document.querySelector<HTMLElement>('[data-dock]');
+// 머리띠 「게임 시작」: 첫 화면 버튼이 보이는 동안은 숨겨 시작 버튼을 하나로 둔다. 자리는 그대로라 화면이 밀리지 않는다.
 const heroCta = document.querySelector<HTMLElement>('[data-hero-cta]');
-const finale = document.querySelector('[data-finale]');
-let heroGone = !heroCta; // 첫 화면 버튼이 없으면 머리띠 버튼을 늘 보인다
-let atFinale = false;
-// 머리띠 「게임 시작」: 첫 화면 버튼이 보이는 동안은 숨겨 첫 화면의 시작 버튼을 둘로 둔다. 자리는 그대로라 화면이 밀리지 않는다.
 const gnbStart = document.querySelector<HTMLElement>('[data-gnb-start]');
+let heroGone = !heroCta; // 첫 화면 버튼이 없으면 머리띠 버튼을 늘 보인다
 const syncGnbStart = (): void => {
   if (!gnbStart) return;
   if (!heroGone && gnbStart.contains(document.activeElement)) heroCta?.focus({ preventScroll: true });
@@ -372,31 +291,18 @@ const syncGnbStart = (): void => {
   gnbStart.classList.toggle('is-on', heroGone);
 };
 syncGnbStart();
-const syncDock = (): void => {
-  syncGnbStart();
-  if (!dock) return;
-  const on = heroGone && !atFinale;
-  if (!on && dock.contains(document.activeElement)) heroCta?.focus({ preventScroll: true });
-  dock.inert = !on;
-  dock.classList.toggle('is-on', on);
-};
 if (heroCta) {
   // 위에 붙은 줄(64px) 밑에 가린 것도 안 보이는 것으로 친다.
   new IntersectionObserver(
     ([entry]) => {
       heroGone = !entry!.isIntersecting;
-      syncDock();
+      syncGnbStart();
     },
     { rootMargin: '-72px 0px 0px 0px' },
   ).observe(heroCta);
 }
-if (finale) {
-  new IntersectionObserver(([entry]) => {
-    atFinale = entry!.isIntersecting;
-    syncDock();
-  }).observe(finale);
-}
 
+mountBanner();
 startMotion();
 motionOn = true;
 mountOnline();

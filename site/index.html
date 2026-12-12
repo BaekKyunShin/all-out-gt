@@ -62,9 +62,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
-    <!-- 첫 화면 띠 사진(LCP). 아래 띠 <img>의 srcset·sizes와 같아야 한다. -->
+    <!-- 첫 화면 띠의 첫 장(차고, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high"
-      imagesrcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" imagesizes="(min-width: 1440px) 1440px, 100vw" />
+      imagesrcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" imagesizes="(min-width: 768px) min(80vw, 1160px), 134vw" />
 
     <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts). -->
     <meta property="og:type" content="website" />
@@ -117,7 +117,7 @@
             "@type": "FAQPage",
             "mainEntity": [
               { "@type": "Question", "name": "무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네, 무료예요. 결제도 광고도 없어요." } },
-              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "PC 전용이에요. 키보드로 하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두세요." } },
+              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "PC 전용이에요. 키보드로 하는 게임이라 PC에서 접속해 주세요." } },
               { "@type": "Question", "name": "어떤 PC가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요." } },
               { "@type": "Question", "name": "기록은 어디에 남나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요." } },
               { "@type": "Question", "name": "랭킹과 온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "랭킹과 온라인 대전은 준비 중이에요. 열리면 소식에서 알려 드릴게요." } }
@@ -140,7 +140,6 @@
         <nav class="gnb__nav" aria-label="주 메뉴">
           <a href="#news">소식</a>
           <a href="#records" class="hide-touch">내 기록</a>
-          <a href="#tracks">트랙과 차</a>
           <a href="#guide">조작법</a>
         </nav>
         <!-- 로그인(화면만, site/auth.ts). 로그인 전에는 버튼, 로그인 후에는 아바타와 닉네임 메뉴. 휴대폰 폭에서는 둘 다 아이콘만. -->
@@ -161,43 +160,65 @@
             </ul>
           </div>
         </div>
-        <!-- 첫 화면의 시작 버튼은 히어로의 둘뿐. 이 블록은 히어로 버튼을 지나 스크롤한 뒤에 나타난다(site/main.ts). 자리는 늘 잡아 둔다. -->
-        <a class="gnb__start" href="/play/" data-play data-gnb-start>
-          <span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span>
-        </a>
+        <!-- 첫 화면의 시작 버튼은 히어로의 하나뿐. 이 블록은 히어로 버튼을 지나 스크롤한 뒤에 나타난다(site/main.ts). 자리는 늘 잡아 둔다. 휴대폰에는 없다. -->
+        <a class="gnb__start hide-touch" href="/play/" data-play data-gnb-start>게임 시작</a>
       </div>
     </header>
 
     <main id="main">
       <!--
-        ───────── 첫 화면: 낮은 시네마 띠(사진 한 장) + 아래에 걸친 기록 띠 ─────────
-        글은 사진 가운데가 아니라 아래쪽 그러데이션 위에만 둔다(로고 · 한 줄 · 버튼 둘). 사진은 돌지 않는다.
+        ───────── 첫 화면: 낮은 시네마 띠(사진 셋이 차례로 바뀐다) + 아래에 걸친 기록 띠 ─────────
+        사진에는 글을 얹지 않는다. 로고 · 한 줄 · 시작 버튼은 왼쪽 아래 그러데이션 위에 고정이고, 사진만 바뀐다(site/banner.ts).
+        차례: 차고(흰색 부가티) → 크레센트 베이의 노을 → 해 지는 도심. 오른쪽 아래 얇은 막대 셋으로 고르고, 옆 버튼으로 멈춘다.
         기록 띠 세 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(로그인 전: 이 브라우저의 저장, 로그인 후: 계정 기록), 마지막 업데이트(빌드 날짜).
         내 최고 랩 칸은 PC에서만 보인다(휴대폰에는 게임 기록이 없다).
       -->
       <section class="cover" aria-labelledby="hero-title" data-intro>
-        <div class="band">
+        <div class="band" aria-roledescription="캐러셀" data-banner>
           <div class="band__media" data-band-media>
-            <img class="band__img" src="/site/track-coast-1440.webp"
-              srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 1440px) 1440px, 100vw"
-              width="1440" height="617" fetchpriority="high" data-band-img
-              alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
+            <!-- sizes는 사진이 실제로 그려지는 폭(차고는 띠 오른쪽 70%를 높이에 맞춰 채우고, 해 지는 도심은 1.34배로 키운다. 휴대폰은 4:3이라 높이에 맞춘다).
+                 둘째·셋째 장은 첫 장을 그린 뒤에 받는다(site/banner.ts가 data-src를 src로 옮긴다). 스크립트가 없으면 첫 장만 보인다. -->
+            <div class="band__slides" aria-label="게임 화면" aria-live="off" data-slides>
+              <div class="slide is-on" id="slide-garage" role="tabpanel" aria-labelledby="slide-tab-garage" data-slide>
+                <img class="slide__img" src="/site/feature-cars-1280.webp"
+                  srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
+                  width="1920" height="1080" fetchpriority="high"
+                  alt="밤 도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" />
+              </div>
+              <div class="slide" id="slide-coast" role="tabpanel" aria-labelledby="slide-tab-coast" data-slide>
+                <img class="slide__img" data-src="/site/track-coast-1440.webp"
+                  data-srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 768px) min(100vw, 1440px), 175vw"
+                  width="1440" height="617" decoding="async"
+                  alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
+              </div>
+              <div class="slide" id="slide-dusk" role="tabpanel" aria-labelledby="slide-tab-dusk" data-slide>
+                <img class="slide__img" data-src="/site/cond-sunset-1920.webp"
+                  data-srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" sizes="(min-width: 768px) min(134vw, 1930px), 134vw"
+                  width="1920" height="1080" decoding="async"
+                  alt="해 지는 도심 트랙에서 앞차를 쫓는 주황색 맥라렌 720S" />
+              </div>
+            </div>
           </div>
           <div class="band__shade" aria-hidden="true"></div>
           <div class="band__dim" aria-hidden="true" data-band-dim></div>
           <div class="hero">
             <h1 class="hero__logo" id="hero-title"><img src="/assets/brand/logo.svg" alt="" width="799" height="260" /><span class="sr-only">ALL OUT GT</span></h1>
             <p class="hero__line">설치 없이 바로 달리는 무료 3D 레이싱</p>
-            <div class="hero__actions">
-              <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>
-                <span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span>
-              </a>
-              <a class="btn btn--ghost hero__beat hide-touch" href="/play/?mode=challenge" data-play data-beat>기록 도전</a>
-              <button type="button" class="btn btn--ghost hero__copy only-touch" data-page-copy>링크 복사</button>
+            <div class="hero__actions hide-touch">
+              <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>게임 시작</a>
             </div>
             <p class="hero__meta hide-touch">PC 키보드 전용</p>
-            <p class="hero__meta only-touch">PC에서 키보드로 하는 게임이에요</p>
-            <p class="hero__status only-touch" role="status" aria-live="polite" data-page-status></p>
+            <p class="hero__note only-touch">PC 키보드로 하는 게임이에요. PC에서 열어 주세요.</p>
+          </div>
+          <div class="band__nav" data-banner-nav>
+            <div class="band__tabs" role="tablist" aria-label="화면 고르기">
+              <button type="button" role="tab" aria-selected="true" id="slide-tab-garage" aria-controls="slide-garage" aria-label="차고의 흰색 부가티" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-coast" aria-controls="slide-coast" aria-label="크레센트 베이의 노을" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="해 지는 도심" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+            </div>
+            <button type="button" class="band__pause" aria-label="화면 넘기기 멈추기" data-slide-pause>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
+            </button>
           </div>
         </div>
 
@@ -275,51 +296,6 @@
         </section>
       </div>
 
-      <!-- ───────── 트랙과 차 ───────── -->
-      <section class="block" id="tracks" aria-labelledby="tracks-title">
-        <header class="block__head"><h2 id="tracks-title">트랙과 차</h2></header>
-        <div class="media">
-          <article class="tcard">
-            <div class="tcard__media tcard__media--coast" data-reveal="image">
-              <!-- 첫 화면과 같은 사진에서 다른 자리(왼쪽 아래 해안 도로와 빌딩)를 크게 잘라 쓴다. 크레센트 베이를 찍은 사진은 이것뿐이다. -->
-              <img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
-                sizes="(min-width: 1328px) 924px, (min-width: 768px) 72vw, 150vw" width="960" height="411" loading="lazy" decoding="async"
-                alt="노을 진 바다를 따라 빌딩 앞으로 이어지는 크레센트 베이의 해안 도로" />
-            </div>
-            <div class="tcard__body">
-              <h3>크레센트 베이 서킷</h3>
-              <p>바다를 끼고 도는 해안 트랙</p>
-              <p class="tcard__len"><span class="num"><!--@km:coast--></span><small>km</small></p>
-              <p class="tcard__meta">처음이라면 여기부터</p>
-            </div>
-          </article>
-          <article class="tcard">
-            <div class="tcard__media tcard__media--city" data-reveal="image">
-              <img src="/site/track-city-960.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w"
-                sizes="(min-width: 1328px) 616px, (min-width: 768px) 48vw, 100vw" width="960" height="411" loading="lazy" decoding="async"
-                alt="해 질 녘 고층 빌딩 사이 도심 트랙을 달리는 은색 부가티의 뒷모습" />
-            </div>
-            <div class="tcard__body">
-              <h3>네오 시티 서킷</h3>
-              <p>유리 빌딩 사이 시가지 트랙</p>
-              <p class="tcard__len"><span class="num"><!--@km:city--></span><small>km</small></p>
-              <p class="tcard__meta">비 오는 밤엔 노면에 불빛이 번져요</p>
-            </div>
-          </article>
-          <article class="mcard mcard--wide">
-            <div class="mcard__media" data-reveal="image">
-              <img src="/site/feature-cars-960.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1600.webp 1600w"
-                sizes="(min-width: 1024px) 616px, (min-width: 768px) 50vw, 100vw" width="960" height="540" loading="lazy" decoding="async"
-                alt="밤 도심 트랙에 늘어선 흰색 부가티와 빨간 페라리" />
-            </div>
-            <div class="mcard__body">
-              <h3>차고</h3>
-              <p>B·A·S 등급별로 골라 타요</p>
-            </div>
-          </article>
-        </div>
-      </section>
-
       <!-- ───────── 조작법 ───────── -->
       <section class="block guide" id="guide" aria-labelledby="guide-title">
         <div class="guide__text">
@@ -351,7 +327,7 @@
         <header class="block__head"><h2 id="faq-title">자주 묻는 질문</h2></header>
         <div class="faq__list">
           <details><summary>무료인가요?</summary><p>네, 무료예요. 결제도 광고도 없어요.</p></details>
-          <details><summary>휴대폰에서도 되나요?</summary><p>PC 전용이에요. 키보드로 하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두세요.</p></details>
+          <details><summary>휴대폰에서도 되나요?</summary><p>PC 전용이에요. 키보드로 하는 게임이라 PC에서 접속해 주세요.</p></details>
           <details id="faq-pc"><summary>어떤 PC가 필요한가요?</summary><p>크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.</p></details>
           <details class="faq__store"><summary>기록은 어디에 남나요?</summary><p>지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요.</p><p class="only-in">로그인하면 계정에 남아요. 다른 PC에서 로그인해도 그대로 보여요.</p></details>
           <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>랭킹과 온라인 대전은 준비 중이에요. 열리면 소식에서 알려 드릴게요.</p></details>
@@ -360,7 +336,7 @@
       </div>
     </main>
 
-    <footer class="foot" data-finale>
+    <footer class="foot">
       <div class="foot__in">
         <img class="foot__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" loading="lazy" />
         <nav class="foot__links" aria-label="관련 링크">
@@ -374,19 +350,14 @@
       </div>
     </footer>
 
-    <!-- 휴대폰에서 공유 창을 못 열 때, 또는 3D를 못 그리는 브라우저에서 시작 버튼을 누르면 뜨는 안내. -->
+    <!-- 3D를 못 그리는 브라우저에서 시작 버튼을 누르면 뜨는 안내. -->
     <dialog class="sheet" data-sheet aria-labelledby="sheet-title" aria-describedby="sheet-body">
       <form method="dialog" class="sheet__in">
         <button type="submit" class="sheet__close" value="close" aria-label="닫기">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
-        <h2 id="sheet-title" data-sheet-title>PC에서 키보드로 하는 게임이에요</h2>
-        <p class="sheet__body" id="sheet-body" data-sheet-body>카카오톡 나와의 채팅에 링크를 보내 두고 PC에서 열어 주세요.</p>
-        <div class="sheet__actions">
-          <button type="button" class="btn btn--go btn--block" data-share autofocus>PC로 링크 보내기</button>
-          <button type="button" class="btn btn--line btn--block" data-copy>링크 복사</button>
-        </div>
-        <p class="sheet__status" role="status" aria-live="polite" data-sheet-status></p>
+        <h2 id="sheet-title">이 브라우저는 3D 화면을 지원하지 않아요</h2>
+        <p class="sheet__body" id="sheet-body">크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요.</p>
         <a class="sheet__anyway" href="/play/" data-anyway>그래도 열기</a>
       </form>
     </dialog>
@@ -397,11 +368,6 @@
     <!-- 데스크톱 시작: 화면이 어두워지며 게임으로 넘어간다. -->
     <div class="launch" data-launch aria-hidden="true">
       <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
-    </div>
-
-    <!-- 휴대폰: 첫 화면 버튼을 지나면 아래에 붙는 버튼 -->
-    <div class="dock" data-dock inert>
-      <a class="btn btn--go btn--block" href="/play/" data-play><span>PC로 링크 보내기</span></a>
     </div>
 
     <script type="module" src="./main.ts"></script>
