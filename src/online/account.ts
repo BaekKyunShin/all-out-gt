@@ -1,0 +1,152 @@
+import type { StorageLike } from '../save/store';
+import type { Api } from './api';
+
+/** 로그인한 닉네임을 기억하는 키(옛 이름 접두어 그대로 — 저장 키 규칙). */
+export const ACCOUNT_KEY = 'apex-overdrive:account';
+
+/** 다른 탭의 바뀜 알림에서 읽는 것(브라우저 StorageEvent의 일부 — 시험은 가짜를 넘긴다). */
+export interface StorageChange {
+  /** 바뀐 키. null이면 그 저장소를 통째로 비웠다(clear). */
+  readonly key: string | null;
+}
+
+/** storage 이벤트를 들을 곳(브라우저에서는 window). */
+export interface StorageEventSource {
+  addEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
+  removeEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
+}
+
+/** 닉네임으로 볼 수 있는 값(글자이고 공백뿐이 아님 — 서버 닉네임은 앞뒤 공백이 없다). */
+const isNickname = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/**
+ * 이 브라우저의 로그인 상태(설계 3-2). 로그인 열쇠는 HttpOnly 쿠키라 스크립트가 못 읽으니, 화면에 띄울 닉네임만 따로 기억한다
+ * (`{"nickname":"…"}` — 비밀 아님, 서버가 진실). 시작할 때 refresh로 서버에 맞추고, 다른 탭의 로그인·로그아웃은 listen으로 따라간다.
+ * 저장소가 없거나 쓰기에 실패하면 메모리에만 둔다(다음에 열 때 refresh가 다시 맞춘다).
+ */
+export class AccountState {
+  private readonly storage: StorageLike | null;
+  private readonly key: string;
+  private current: string | undefined;
+  private readonly listeners = new Set<(nickname: string | undefined) => void>();
+  /**
+   * 새로 알게 될 때마다 오른다(set·clear — 값이 같아도 — · 다른 탭의 바뀜 · 새 refresh).
+   * refresh는 부를 때의 번호와 답이 온 때의 번호가 같을 때만 답을 쓴다 — 날아가는 동안 더 새로 안 것을 늦은 답이 덮지 않게.
+   */
+  private epoch = 0;
+
+  constructor(storage: StorageLike | null, key = ACCOUNT_KEY) {
+    this.storage = storage;
+    this.key = key;
+    this.current = this.read();
+  }
+
+  /** 로그인한 닉네임(로그인 전이면 undefined). */
+  get nickname(): string | undefined {
+    return this.current;
+  }
+
+  /**
+   * 닉네임이 바뀔 때마다 새 값(로그아웃이면 undefined)으로 부른다. 돌려주는 함수를 부르면 구독을 끊는다.
+   * 구독자가 던지면 SaveStore처럼 부른 쪽으로 나간다(값·저장은 이미 바뀐 뒤 — 뒤 구독자는 이번 알림을 못 받는다).
+   */
+  subscribe(listener: (nickname: string | undefined) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** 가입·로그인에 성공했을 때(서버가 답한 닉네임). 빈 닉네임은 부른 쪽 버그라 던진다. */
+  set(nickname: string): void {
+    if (!isNickname(nickname)) throw new Error('빈 닉네임으로 로그인 상태를 둘 수 없다');
+    this.epoch++;
+    this.apply(nickname);
+  }
+
+  /** 로그아웃·계정 지우기·로그인이 풀렸을 때. */
+  clear(): void {
+    this.epoch++;
+    this.apply(undefined);
+  }
+
+  /**
+   * 서버(`api.me()`)에 맞춘다 — App이 시작할 때 부른다. 성공이면 서버 닉네임으로(기억과 다르면 바뀐다), auth(로그인 풀림·없음)면 지우고,
+   * 그 밖의 실패(인터넷·서버·한도…)면 기억한 닉네임을 그대로 둔다. 날아가는 동안 set·clear·다른 탭의 바뀜·새 refresh가 있었으면 답을 버린다.
+   */
+  async refresh(api: Pick<Api, 'me'>): Promise<void> {
+    const epoch = ++this.epoch;
+    const r = await api.me();
+    if (epoch !== this.epoch) return;
+    if (r.ok) {
+      // 모양은 우리 서버가 지키지만, 틀린 값을 기억해 두지는 않는다
+      if (isNickname(r.value.nickname)) this.apply(r.value.nickname);
+    } else if (r.error === 'auth') {
+      this.apply(undefined);
+    }
+  }
+
+  /**
+   * 다른 탭의 로그인·로그아웃을 따라간다(같은 키나 저장소 전체가 바뀌면 다시 읽어, 바뀌었으면 알린다). 돌려주는 함수를 부르면 그만 듣는다.
+   * storage 이벤트는 다른 탭의 쓰기에만 오니 자기 쓰기로 되돌아 알리는 일은 없다.
+   */
+  listen(target: StorageEventSource): () => void {
+    const onStorage = (e: StorageChange): void => {
+      if (e.key !== null && e.key !== this.key) return;
+      this.epoch++;
+      const next = this.read();
+      if (next === this.current) return;
+      this.current = next;
+      this.notify();
+    };
+    target.addEventListener('storage', onStorage);
+    return () => target.removeEventListener('storage', onStorage);
+  }
+
+  /** 바뀌었으면 메모리 → 저장소 → 알림 차례로. */
+  private apply(next: string | undefined): void {
+    if (next === this.current) return;
+    this.current = next;
+    this.write(next);
+    this.notify();
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) listener(this.current);
+  }
+
+  /** 기억한 닉네임. 읽을 수 없으면 없음, 모양이 틀리면 키를 지우고 없음(비밀·기록이 아니라 버려도 된다). */
+  private read(): string | undefined {
+    let raw: string | null;
+    try {
+      raw = this.storage?.getItem(this.key) ?? null;
+    } catch {
+      return undefined;
+    }
+    if (raw === null) return undefined;
+    const nickname = parseNickname(raw);
+    if (nickname === undefined) this.write(undefined);
+    return nickname;
+  }
+
+  /** 쓰기 실패(용량·차단)는 삼킨다 — 메모리 값은 이미 바뀌었다. */
+  private write(nickname: string | undefined): void {
+    try {
+      if (nickname === undefined) this.storage?.removeItem(this.key);
+      else this.storage?.setItem(this.key, JSON.stringify({ nickname }));
+    } catch {
+      // 메모리에만 둔다
+    }
+  }
+}
+
+function parseNickname(raw: string): string | undefined {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  const nickname = typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as { nickname?: unknown }).nickname : undefined;
+  return isNickname(nickname) ? nickname : undefined;
+}
