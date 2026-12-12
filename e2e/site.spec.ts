@@ -9,7 +9,7 @@ test('랜딩이 오류 없이 열리고, 「지금 무료로 달리기」를 누
     if (m.type() === 'error') errors.push(m.text());
   });
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('설치 없이 바로 달리는');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('브라우저에서 바로 달리는');
   const cta = page.locator('[data-hero-cta]');
   await expect(cta).toBeVisible();
   await cta.click();
@@ -33,16 +33,35 @@ test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 
   await expect(page.locator('[data-hero-cta]')).toBeVisible();
 });
 
-test('휴대폰(터치만): 시작 버튼은 게임 대신 「PC에서 즐겨요」 안내를 연다', async ({ browser }) => {
+test('휴대폰(터치만): 시작 버튼은 게임 대신 「PC로 링크 보내기」 — 공유 창이 없으면 링크 복사 안내를 연다', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   const page = await ctx.newPage();
+  await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }));
   await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-platform', 'touch');
   const cta = page.locator('[data-hero-cta]');
-  await expect(cta).toContainText('PC에서');
+  await expect(cta).toHaveText(/PC로 링크 보내기/);
+  await expect(page.locator('.topbar__cta')).toBeHidden();
   await cta.click();
   const sheet = page.locator('dialog[data-sheet]');
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText('PC');
+  await expect(sheet.locator('[data-copy]')).toBeFocused();
+  await expect(sheet.locator('[data-share]')).toBeHidden();
   expect(new URL(page.url()).pathname).toBe('/');
   await ctx.close();
+});
+
+test('다시 온 사람: 지난 기록을 보이고, 시작 버튼은 「이어서 달리기」, 서킷 링크에는 지난번 차가 붙는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'apex-overdrive:save',
+      JSON.stringify({ last: { carId: 'mclaren-720s' }, records: { coast: { bestLapMs: 63061 } }, stats: { races: 3, wins: 1 } }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-returning', '1');
+  await expect(page.locator('[data-welcome]')).toContainText('1:03.061');
+  await expect(page.locator('[data-hero-cta]')).toHaveText(/이어서 달리기/);
+  await page.locator('a[href="/play/?track=city"]').click();
+  await page.waitForURL('**/play/?track=city&car=mclaren-720s');
 });

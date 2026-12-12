@@ -1,7 +1,7 @@
 /*
  * 랜딩 사이트 — 게임 UI "Pit Wall"(docs/plans/2026-11-12-ui-redesign-design.md 3절)을 웹 페이지로 넓힌 것.
- * 색·글꼴 값은 src/ui/kit/tokens.css와 같다. 규칙: 기울임·skew 금지(로고 그림만 예외), 빨강(--redline)은 한 화면에 주 행동 하나,
- * 흰 판(--paper 바탕 + 먹색 글자)은 지금 고른 것·두 번째 행동에만.
+ * 색·글꼴 값은 src/ui/kit/tokens.css와 같다. 규칙: 기울임·skew 금지(로고 그림만 예외), 빨강(--redline)은 주 행동 버튼의 왼쪽 띠에만,
+ * 흰 판(--paper 바탕 + 먹색 글자)은 포커스·마우스가 올라간 것에만, 초록(--gain)은 기록이 줄어든 숫자에만.
  */
 :root {
   --ink: #0b0d11;
@@ -9,7 +9,7 @@
   --paper: #f4f5f1;
   --paper-rgb: 244, 245, 241;
   --mute: rgba(244, 245, 241, 0.66);
-  --faint: rgba(244, 245, 241, 0.42);
+  --faint: rgba(244, 245, 241, 0.58);
   --hair: rgba(244, 245, 241, 0.14);
   --hair-strong: rgba(244, 245, 241, 0.28);
   --redline: #ff3b30;
@@ -39,6 +39,7 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--top-h) + 16px);
+  scroll-padding-bottom: 24px;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -138,6 +139,7 @@ kbd {
 /* ───────── 버튼 ───────── */
 .btn {
   --h: 60px;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -160,13 +162,36 @@ kbd {
 .btn:active {
   transform: translateY(1px);
 }
+/* 주 행동(출발): 게임 키트 .k-btn--go와 같은 문법 — 옅은 판 + 왼쪽 빨간 띠. 마우스·포커스가 오면 흰 판이 받치고 띠는 남는다.
+   꽉 찬 빨강 판은 쓰지 않는다(docs/plans/2026-11-12-ui-redesign-design.md). */
 .btn--go {
-  background: var(--redline);
-  color: #fff;
-  box-shadow: 0 12px 40px -12px rgba(255, 59, 48, 0.55);
+  padding-left: 34px;
+  overflow: hidden;
+  background: rgba(var(--paper-rgb), 0.08);
+  border-color: var(--hair-strong);
+  color: var(--paper);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
 }
-.btn--go:hover {
-  background: var(--redline-hi);
+.btn--go::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--redline);
+}
+.btn--go:focus-visible {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+  outline-offset: 4px;
+}
+@media (hover: hover) {
+  .btn--go:hover {
+    background: var(--paper);
+    border-color: var(--paper);
+    color: var(--ink);
+  }
 }
 .btn__arrow {
   width: 22px;
@@ -177,8 +202,10 @@ kbd {
   stroke-linecap: square;
   transition: transform 200ms var(--ease);
 }
-.btn:hover .btn__arrow {
-  transform: translateX(4px);
+@media (hover: hover) {
+  .btn:hover .btn__arrow {
+    transform: translateX(4px);
+  }
 }
 .btn--ghost {
   background: rgba(var(--paper-rgb), 0.04);
@@ -186,21 +213,48 @@ kbd {
   color: var(--paper);
   font-weight: 600;
 }
-.btn--ghost:hover {
-  background: rgba(var(--paper-rgb), 0.1);
-  border-color: rgba(var(--paper-rgb), 0.45);
+.btn--ghost:focus-visible {
+  background: rgba(var(--paper-rgb), 0.14);
 }
-.btn--plate {
-  background: var(--paper);
-  color: var(--ink);
-}
-.btn--plate:hover {
-  background: #fff;
+@media (hover: hover) {
+  .btn--ghost:hover {
+    background: rgba(var(--paper-rgb), 0.1);
+    border-color: rgba(var(--paper-rgb), 0.45);
+  }
 }
 .btn--sm {
   --h: 40px;
   padding: 0 18px;
   font-size: 15px;
+}
+.btn--sm.btn--go {
+  padding-left: 22px;
+}
+.btn--sm.btn--go::before {
+  width: 4px;
+}
+
+/* 버튼 문구 셋(처음 온 사람 · 다시 온 사람 · 휴대폰). html의 표시는 머리의 인라인 스크립트가 그리기 전에 단다. */
+.v-back,
+.v-touch {
+  display: none;
+}
+html[data-returning] .v-new:not(.v-back) {
+  display: none;
+}
+html[data-returning] .v-back {
+  display: inline;
+}
+html[data-platform='touch'] .v-new,
+html[data-platform='touch'] .v-back {
+  display: none;
+}
+html[data-platform='touch'] .v-touch {
+  display: inline;
+}
+html[data-platform='touch'] .hide-touch,
+html[data-platform='touch'] .topbar__cta {
+  display: none;
 }
 .btn--block {
   width: 100%;
@@ -221,11 +275,13 @@ kbd {
   content: '→';
   transition: transform 200ms var(--ease);
 }
-.link:hover {
-  border-color: var(--paper);
-}
-.link:hover::after {
-  transform: translateX(4px);
+@media (hover: hover) {
+  .link:hover {
+    border-color: var(--paper);
+  }
+  .link:hover::after {
+    transform: translateX(4px);
+  }
 }
 
 .chip {
@@ -243,22 +299,6 @@ kbd {
   font-weight: 500;
   line-height: 1.2;
 }
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--gain);
-  box-shadow: 0 0 0 0 rgba(47, 224, 122, 0.6);
-  animation: pulse 2.4s var(--ease) infinite;
-}
-@keyframes pulse {
-  70% {
-    box-shadow: 0 0 0 8px rgba(47, 224, 122, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(47, 224, 122, 0);
-  }
-}
 
 .eyebrow {
   display: flex;
@@ -273,45 +313,63 @@ kbd {
   content: '';
   width: 24px;
   height: 2px;
-  background: var(--redline);
+  background: var(--hair-strong);
 }
 
-/* 세그먼트(장면·클래스 고르기): 고른 것만 흰 판 */
+/* 세그먼트(장면 고르기): 게임 키트 .k-seg와 같은 문법 — 고른 것 = 밝은 글자 + 바닥의 흰 막대, 포커스 = 흰 판 */
 .seg {
   display: inline-flex;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--hair);
   border-radius: calc(var(--r-plate) + 4px);
-  background: rgba(7, 9, 12, 0.6);
+  background: rgba(7, 9, 12, 0.66);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
 }
 .seg button {
-  min-height: 40px;
+  position: relative;
+  min-height: 44px;
   padding: 0 16px;
   border: 0;
   border-radius: var(--r-plate);
   background: transparent;
   color: var(--mute);
   font: 600 15px/1 var(--font-ui);
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 160ms var(--ease),
     color 160ms var(--ease);
 }
-.seg button:hover {
+.seg button::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
+  height: 2px;
+  background: var(--paper);
+  transform: scaleX(0);
+  transition: transform 160ms var(--ease);
+}
+.seg button[aria-checked='true'] {
   color: var(--paper);
 }
-.seg button[aria-checked='true'],
-.seg button[aria-pressed='true'] {
+.seg button[aria-checked='true']::after {
+  transform: scaleX(1);
+}
+.seg button:focus-visible {
+  outline: 0;
   background: var(--paper);
   color: var(--ink);
 }
-.seg--sm button {
-  min-width: 48px;
-  min-height: 36px;
-  padding: 0 12px;
+.seg button:focus-visible::after {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .seg button:hover {
+    color: var(--paper);
+  }
 }
 
 /* ───────── 맨 위 줄 ───────── */
@@ -353,6 +411,18 @@ kbd {
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
+.topbar__logo {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 200ms var(--ease),
+    visibility 200ms;
+}
+.topbar.is-past .topbar__logo,
+.topbar__logo:focus-visible {
+  opacity: 1;
+  visibility: visible;
+}
 .topbar__logo img {
   height: 26px;
   width: auto;
@@ -369,8 +439,10 @@ kbd {
   text-decoration: none;
   transition: color 160ms var(--ease);
 }
-.topbar__nav a:hover {
-  color: var(--paper);
+@media (hover: hover) {
+  .topbar__nav a:hover {
+    color: var(--paper);
+  }
 }
 .topbar__cta {
   margin-left: auto;
@@ -380,7 +452,8 @@ kbd {
   transition:
     opacity 200ms var(--ease),
     transform 200ms var(--ease),
-    background-color 160ms var(--ease);
+    background-color 160ms var(--ease),
+    color 160ms var(--ease);
 }
 .topbar.is-past .topbar__cta,
 .topbar__cta:focus-visible {
@@ -412,7 +485,7 @@ kbd {
 .hero__media img {
   object-fit: cover;
   object-position: 58% 55%;
-  animation: hero-in 1600ms var(--ease) both;
+  animation: hero-in 1200ms var(--ease) both;
 }
 @keyframes hero-in {
   from {
@@ -425,42 +498,42 @@ kbd {
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(90deg, rgba(7, 9, 12, 0.9) 0%, rgba(7, 9, 12, 0.66) 30%, rgba(7, 9, 12, 0.12) 60%, rgba(7, 9, 12, 0) 75%),
-    linear-gradient(0deg, var(--night) 0%, rgba(7, 9, 12, 0.6) 18%, rgba(7, 9, 12, 0) 40%);
+    linear-gradient(90deg, rgba(7, 9, 12, 0.92) 0%, rgba(7, 9, 12, 0.82) 35%, rgba(7, 9, 12, 0.5) 55%, rgba(7, 9, 12, 0) 78%),
+    linear-gradient(0deg, var(--night) 0%, rgba(7, 9, 12, 0.7) 20%, rgba(7, 9, 12, 0) 42%);
 }
 .hero__body {
-  padding-top: calc(var(--top-h) + 64px);
-  padding-bottom: 56px;
+  padding-top: calc(var(--top-h) + 32px);
+  padding-bottom: 48px;
 }
 .hero__body > * {
   max-width: 640px;
-  animation: rise 700ms var(--ease) both;
+}
+/* 글은 짧게 떠오르고, 버튼은 처음부터 그 자리에 있다(바로 누를 수 있게). */
+.hero__body > :not(.hero__actions) {
+  animation: rise 280ms var(--ease) both;
 }
 .hero__body > :nth-child(2) {
-  animation-delay: 80ms;
+  animation-delay: 40ms;
 }
 .hero__body > :nth-child(3) {
-  animation-delay: 140ms;
-}
-.hero__body > :nth-child(4) {
-  animation-delay: 200ms;
+  animation-delay: 80ms;
 }
 .hero__body > :nth-child(n + 5) {
-  animation-delay: 260ms;
+  animation-delay: 120ms;
 }
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(10px);
   }
 }
 .hero__logo {
-  width: clamp(200px, 22vw, 340px);
-  margin: 28px 0 20px;
+  width: clamp(180px, 16vw, 300px);
+  margin-bottom: 20px;
   filter: drop-shadow(0 8px 30px rgba(0, 0, 0, 0.5));
 }
 .hero__title {
-  font-size: clamp(38px, 5vw, 76px);
+  font-size: clamp(34px, min(4.4vw, 7.5vh), 64px);
   font-weight: 700;
   line-height: 1.08;
   letter-spacing: -0.03em;
@@ -480,11 +553,18 @@ kbd {
 }
 .hero__note {
   margin-top: 16px;
-  color: var(--faint);
+  color: var(--mute);
   font-size: 14px;
 }
+.hero__body .chip {
+  margin-top: 24px;
+}
 
+/* 다시 온 사람만: 자리는 그리기 전에 html[data-returning]으로 잡는다(글이 늦게 들어와도 화면이 밀리지 않게). */
 .welcome {
+  display: none;
+}
+html[data-returning] .welcome {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -610,23 +690,19 @@ kbd {
   object-fit: cover;
   transition: transform 1200ms var(--ease);
 }
-.feature:hover .feature__media img {
-  transform: scale(1.02);
-}
-.feature__no {
-  color: var(--faint);
-  font-size: 15px;
-  font-weight: 600;
+@media (hover: hover) {
+  .feature:hover .feature__media img {
+    transform: scale(1.02);
+  }
 }
 .feature__text h3 {
-  margin-top: 12px;
   font-size: clamp(26px, 2.4vw, 36px);
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
-.feature__text p:not(.feature__no) {
+.feature__text p {
   margin-top: 16px;
   color: var(--mute);
 }
@@ -740,9 +816,6 @@ kbd {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
 }
-.car[hidden] {
-  display: none;
-}
 .car__link {
   position: relative;
   display: grid;
@@ -756,9 +829,8 @@ kbd {
     background-color 200ms var(--ease),
     border-color 200ms var(--ease);
 }
-.car__link:hover {
-  border-color: var(--hair-strong);
-  background-color: rgba(var(--paper-rgb), 0.04);
+.car__link:focus-visible {
+  outline-offset: 2px;
 }
 .car__class {
   position: absolute;
@@ -774,9 +846,8 @@ kbd {
   color: var(--mute);
 }
 .car[data-class='S'] .car__class {
-  background: var(--paper);
   border-color: var(--paper);
-  color: var(--ink);
+  color: var(--paper);
 }
 .car__img {
   width: 100%;
@@ -784,9 +855,6 @@ kbd {
   margin: 18px 0 14px;
   object-fit: contain;
   transition: transform 400ms var(--ease);
-}
-.car__link:hover .car__img {
-  transform: translateX(6px);
 }
 .car__brand {
   color: var(--faint);
@@ -816,22 +884,47 @@ kbd {
   font-size: 24px;
   font-weight: 600;
 }
+.car__specs b i {
+  margin-left: 2px;
+  color: var(--mute);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 500;
+}
 .car__specs small {
   color: var(--faint);
   font-size: 12px;
 }
 .car__go {
   margin-top: 14px;
-  color: var(--mute);
+  color: var(--paper);
   font-size: 14px;
   font-weight: 600;
-  transition: color 160ms var(--ease);
 }
 .car__go::after {
   content: ' →';
 }
-.car__link:hover .car__go {
-  color: var(--paper);
+/* 마우스가 있는 화면: '이 차로 달리기'는 손이 갔을 때만 */
+@media (hover: hover) {
+  .car__go {
+    opacity: 0;
+    transition: opacity 160ms var(--ease);
+  }
+  .car__link:hover,
+  .car__link:focus-visible {
+    border-color: var(--hair-strong);
+    background-color: rgba(var(--paper-rgb), 0.04);
+  }
+  .car__link:hover .car__go,
+  .car__link:focus-visible .car__go {
+    opacity: 1;
+  }
+  .car__link:hover .car__img {
+    transform: translateX(6px);
+  }
+}
+html[data-platform='touch'] .car__go {
+  display: none;
 }
 
 /* ───────── 서킷 ───────── */
@@ -848,24 +941,26 @@ kbd {
 }
 .track img {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 21 / 9;
   object-fit: cover;
 }
 .track__body {
   padding: 28px 28px 32px;
 }
+.track__body h3 {
+  display: grid;
+  gap: 4px;
+}
 .track__en {
-  color: var(--faint);
-  font: 600 13px/1.3 var(--font-wide);
+  font: 650 clamp(22px, 2vw, 28px) / 1.15 var(--font-wide);
   letter-spacing: 0;
 }
-.track__body h3 {
-  margin-top: 6px;
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+.track__ko {
+  color: var(--mute);
+  font-size: 15px;
+  font-weight: 600;
 }
-.track__body > p:not(.track__en) {
+.track__body > p {
   margin-top: 10px;
   color: var(--mute);
 }
@@ -987,10 +1082,10 @@ kbd {
   background: var(--hair);
 }
 .road__step.is-done::before {
-  background: var(--gain);
+  background: var(--paper);
 }
 .road__step.is-next::before {
-  background: var(--paper);
+  background: var(--hair-strong);
 }
 .road__state {
   display: inline-flex;
@@ -1001,7 +1096,7 @@ kbd {
   font-weight: 600;
 }
 .is-done .road__state {
-  color: var(--gain);
+  color: var(--paper);
 }
 .is-done .road__state::before {
   content: '';
@@ -1012,10 +1107,10 @@ kbd {
   transform: translateY(-2px) rotate(-45deg);
 }
 .is-next .road__state {
-  padding: 3px 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--hair-strong);
   border-radius: var(--r-plate);
-  background: var(--paper);
-  color: var(--ink);
+  color: var(--paper);
 }
 .road__step h3 {
   margin-top: 14px;
@@ -1077,8 +1172,10 @@ kbd {
 .faq__list details[open] summary::after {
   transform: rotate(0deg);
 }
-.faq__list summary:hover {
-  color: #fff;
+@media (hover: hover) {
+  .faq__list summary:hover {
+    color: #fff;
+  }
 }
 .faq__list details p {
   max-width: 64ch;
@@ -1094,8 +1191,17 @@ kbd {
   isolation: isolate;
   text-align: center;
   background:
-    linear-gradient(180deg, var(--night) 0%, rgba(7, 9, 12, 0.55) 35%, rgba(7, 9, 12, 0.55) 65%, var(--night) 100%),
-    url('/site/cond-sunset-1600.webp') center 60% / cover no-repeat;
+    radial-gradient(60% 70% at 50% 50%, rgba(7, 9, 12, 0.72), rgba(7, 9, 12, 0.35) 70%, rgba(7, 9, 12, 0.2)),
+    linear-gradient(180deg, var(--night) 0%, rgba(7, 9, 12, 0) 30%, rgba(7, 9, 12, 0) 70%, var(--night) 100%),
+    url('/site/feature-cars-1600.webp') center 55% / cover no-repeat;
+}
+@media (max-width: 960px) {
+  .finale {
+    background-image:
+      radial-gradient(60% 70% at 50% 50%, rgba(7, 9, 12, 0.72), rgba(7, 9, 12, 0.35) 70%, rgba(7, 9, 12, 0.2)),
+      linear-gradient(180deg, var(--night) 0%, rgba(7, 9, 12, 0) 30%, rgba(7, 9, 12, 0) 70%, var(--night) 100%),
+      url('/site/feature-cars-960.webp');
+  }
 }
 .finale__in {
   display: flex;
@@ -1140,8 +1246,10 @@ kbd {
   font-size: 14px;
   text-decoration: none;
 }
-.foot__links a:hover {
-  color: var(--paper);
+@media (hover: hover) {
+  .foot__links a:hover {
+    color: var(--paper);
+  }
 }
 .foot__legal {
   grid-column: 1 / -1;
@@ -1194,7 +1302,8 @@ kbd {
   color: var(--mute);
   cursor: pointer;
 }
-.sheet__close:hover {
+.sheet__close:hover,
+.sheet__close:focus-visible {
   background: rgba(var(--paper-rgb), 0.08);
   color: var(--paper);
 }
@@ -1230,7 +1339,7 @@ kbd {
 .sheet__status {
   min-height: 1.5em;
   margin-top: 12px;
-  color: var(--gain);
+  color: var(--paper);
   font-size: 14px;
   text-align: center;
   word-break: break-all;
@@ -1291,6 +1400,9 @@ html[data-platform='touch'] .dock .btn {
 }
 html[data-platform='touch'] .foot {
   padding-bottom: calc(110px + env(safe-area-inset-bottom));
+}
+html[data-platform='touch'] {
+  scroll-padding-bottom: 96px;
 }
 
 /* 스크롤하면 떠오르는 블록 */
@@ -1394,6 +1506,7 @@ html[data-platform='touch'] .foot {
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scroll-padding-inline: var(--gutter);
+    padding-block: 6px;
     scrollbar-width: none;
   }
   .cars::-webkit-scrollbar {
@@ -1432,15 +1545,36 @@ html[data-platform='touch'] .foot {
 }
 
 /* 세로 화면(휴대폰): 그림은 세로로 자른 판, 글은 아래쪽에 */
+/* 세로 화면(휴대폰): 그림이 위 62%를 차지하고, 글은 그 아래 어두운 바탕에서 시작한다(그림 위에 글을 겹치지 않는다). */
 @media (max-aspect-ratio: 4/5) {
+  .hero {
+    justify-content: flex-start;
+    min-height: 0;
+    max-height: none;
+  }
+  .hero__media,
+  .hero__media img,
+  .hero__shade {
+    bottom: auto;
+    height: 62svh;
+  }
   .hero__media img {
     object-position: 50% 40%;
   }
   .hero__shade {
-    background: linear-gradient(0deg, var(--night) 0%, rgba(7, 9, 12, 0.88) 38%, rgba(7, 9, 12, 0.35) 62%, rgba(7, 9, 12, 0.15) 100%);
+    background:
+      linear-gradient(180deg, rgba(7, 9, 12, 0.55) 0%, rgba(7, 9, 12, 0) 22%),
+      linear-gradient(0deg, var(--night) 0%, rgba(7, 9, 12, 0.6) 22%, rgba(7, 9, 12, 0) 48%);
+  }
+  .hero__body {
+    padding-top: calc(62svh - 88px);
   }
   .hero__logo {
-    margin-top: 20px;
+    width: clamp(150px, 42vw, 220px);
+    margin-bottom: 14px;
+  }
+  .hero__title {
+    font-size: clamp(30px, 8.4vw, 40px);
   }
 }
 

@@ -46,7 +46,18 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 | `devmodel` | 플래그 | 모든 차를 개발 확인용 모델로(`public/dev-assets`, 배포 안 함) |
 | `screen` | 문자열 | 파싱만 되고 아직 쓰이는 곳이 없다 |
 
-예: `/?laps=1&ai=7&autopilot=1&timescale=8&quality=low&tod=day&weather=clear` (E2E가 쓰는 조합)
+예: `/play/?laps=1&ai=7&autopilot=1&timescale=8&quality=low&tod=day&weather=clear` (E2E가 쓰는 조합). 배포·preview에서 게임은 `/play/`, 첫 화면 `/`는 랜딩이다(아래 「랜딩 사이트」). 개발 서버는 예전처럼 `/`가 게임이다. 첫 화면 주소에 게임 키가 붙어 오면(`/?track=city`) 랜딩이 그리기 전에 `/play/?track=city`로 넘긴다 — **키를 새로 만들면 `site/params.ts`에도 더한다**(`site/params.test.ts`가 src에서 키를 찾아 빠진 것을 알려 준다).
+
+## 랜딩 사이트 (`site/`)
+
+검색으로 들어오는 첫 화면. 배포에서 `/` = 랜딩(`site/index.html`), `/play/` = 게임(`index.html`, `noindex`). 개발 서버에서 랜딩은 `/site/`.
+
+- 빌드: `vite.config.ts`의 두 입력(`game`·`site`) + `site/plugin.ts`(`landingSite`)가 끝에 HTML 두 장의 자리를 바꾸고(`dist/index.html` = 랜딩, `dist/play/index.html` = 게임), 랜딩에 차고 카드(`src/data/cars.ts`에서)·빌드 날짜·게임 키 목록·게임 첫 화면 JS·CSS 목록(`#game-assets`, 미리 받기용)을 채운다.
+- 랜딩 사진: `scripts/site/images.mjs`가 `docs/images`·`docs/screenshots`에서 잘라 `public/site/*.webp`를 만든다(첫 주석에 실행법). 차 사진은 게임의 차 썸네일을 그대로 쓴다.
+- 랜딩은 게임 저장(`apex-overdrive:save`·`:ghosts`)을 **읽기만** 한다(다시 온 사람의 지난 차·최고 랩, `site/returning.ts`). 휴대폰·터치 전용 기기에서는 시작 버튼이 「PC로 링크 보내기」(공유 창 → 없으면 링크 복사)다.
+- 디자인은 게임 UI 문법(Pit Wall)을 따른다: 주 행동은 옅은 판 + 왼쪽 빨간 띠, 고른 것은 흰 막대, 포커스·마우스는 흰 판. 꽉 찬 빨강 판·기울임은 쓰지 않는다.
+- 온라인 기록판 자리: `site/features.ts`의 `ONLINE` 플래그(지금 꺼짐).
+- 링크 미리보기(OG) 태그는 랜딩·게임 HTML 두 장에 같은 값으로 있다(`e2e/build.spec.ts`가 둘 다 본다).
 
 ## 조작키
 
@@ -110,7 +121,7 @@ src/data     차 12종 스펙 · 트랙 · 시간대·날씨 · 기록 도전 �
 - 차 썸네일: `car-thumbs.mjs`가 게임과 같은 로더로 12종 옆모습(960×320, 투명 배경, 같은 축척·접지선)을 굽는다 → `public/assets/cars/thumbs/<id>.webp` + `src/data/carThumbsMeta.json`. 차 모델·재질 규칙을 바꾸면 다시 굽는다. 확인은 `/lab/thumbs.html`.
 - 가로수: `trees.mjs`가 헤드리스 크로미움에서 임포스터(시점별 색·노멀 아틀라스)를 굽는다(`treeBake.browser.js`).
 - 관중: `crowd.mjs`가 Sketchfab 인물 스캔 8종(CC BY)을 자세 6가지 × 5방향 임포스터로 굽는다(`crowdBake.browser.js`, 토큰 필요). 확인은 `/lab/crowd.html`.
-- 링크 미리보기(OG): `public/og-all-out-gt.jpg`(1200×630, 디자인 완성본 파일 — 만드는 스크립트 없음). 태그는 `index.html`(이미지는 공개 주소의 절대 경로). 이미지를 바꾸면 파일 이름도 바꾼다(카카오톡 캐시). `e2e/build.spec.ts`가 태그·크기·아이콘 링크를 지킨다.
+- 링크 미리보기(OG): `public/og-all-out-gt.jpg`(1200×630, 디자인 완성본 파일 — 만드는 스크립트 없음). 태그는 `index.html`·`site/index.html` 두 장(이미지는 공개 주소의 절대 경로). 이미지를 바꾸면 파일 이름도 바꾼다(카카오톡 캐시). `e2e/build.spec.ts`가 태그·크기·아이콘 링크를 지킨다.
 - 로고: 원본은 `public/assets/brand/logo.svg`(확정 디자인, 어두운 바탕용 — 글자는 Saira(OFL) 윤곽, 자체 제작물이라 `credits.json` 항목 없음). 타이틀·메인은 `<img>`, 트랙 자사 간판은 캔버스에 그림으로 그린다(`src/core/brand/logo.ts`·`logoImage.ts`, 그림이 오면 간판 아틀라스를 다시 그린다 `whenSignsReady`). 파비콘·`logo-1600.png`도 완성본 파일. `brand.mjs`는 원본이 `logo.ts`의 크기·이름과 맞는지 보고 밝은 바탕용 `logo-plate.svg`(먹색 판 위)만 만든다.
 - 방파석: `rocks.mjs`가 Poly Haven 바위 2종(CC0)을 가장 긴 변 1m·삼각형 520개 GLB + 텍스처(`public/assets/props/rock_*`)로 줄인다(`src/data/rockMeta.json`, 크레딧 자동).
 - 바다 수면: `ocean.mjs`가 이음매 없는 수면 법선맵(바다 스펙트럼 FFT, 1024², OpenGL 방식·바람 = +u)과 물거품 무늬(셀룰러 잡음, 512² 회색조)를 굽는다 → `public/assets/water/`. 계산은 `src/render/water/oceanBake.ts`(단위 시험). 자체 제작물이라 `credits.json` 항목 없음.
@@ -131,7 +142,8 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 ```
 
 - `vercel build`가 `Found invalid or discontinued Node.js Version: "26.x"`로 멈추면: 프로젝트 기본값(26.x)을 CLI(53.2.0)가 모른다 → `.vercel/project.json`의 `settings.nodeVersion`을 `24.x`로 고치고 다시 빌드한다(`vercel pull`을 하면 되돌아간다. 정적 사이트라 서버 쪽 Node 버전은 쓰이지 않는다).
-- 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 메뉴·크레딧·레이스 한 번을 확인한다.
+- 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 랜딩(`/`, 휴대폰으로도 한 번)과 게임(`/play/` — 메뉴·크레딧·레이스 한 번)을 확인한다.
+- `vercel.json`: `/play` → `/play/` 영구 이동, 이름에 해시가 붙은 `/assets/*.js|css|woff2`만 1년 캐시(나머지 사진·차 모델은 하루 + 백그라운드 갱신).
 - `.vercel/`은 로컬 전용(gitignore). 로그인은 `vercel login`(사용자가 직접, 개인 계정).
 - `vercel.json` 리디렉트의 `source`는 `/(.*)`로 쓴다: `/:path*`는 첫 화면 `/`와 맞지 않아 그 주소만 이동하지 않는다(`e2e/build.spec.ts`가 지킨다).
 

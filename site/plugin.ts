@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import type { OutputAsset, OutputBundle } from 'rolldown';
 import type { Connect, Plugin } from 'vite';
 import { CARS } from '../src/data/cars';
+import { GAME_PARAMS } from './params';
 
 /**
  * 랜딩 사이트(site/index.html)를 게임과 같은 빌드로 묶는다.
@@ -14,6 +15,7 @@ import { CARS } from '../src/data/cars';
  * 랜딩에 채우는 것
  * - `<!--@cars-->`: 차고 목록(src/data/cars.ts — 게임에 차가 늘면 같이 는다)
  * - `%BUILD_DATE%`·`%BUILD_DATE_KO%`: 마지막 커밋 날짜(업데이트 표시·구조화 데이터)
+ * - `%GAME_PARAMS%`: 게임이 읽는 주소 키 목록(site/params.ts). 첫 화면 주소에 이 키가 붙어 오면 게임으로 넘긴다.
  * - `#game-assets`: 게임 첫 화면이 받는 JS·CSS 목록(시작 버튼에 손이 가면 미리 받는다, site/prefetch.ts)
  */
 export function landingSite(): Plugin {
@@ -34,6 +36,7 @@ export function landingSite(): Plugin {
         if (!ctx.path.startsWith('/site/')) return html;
         return html
           .replace('<!--@cars-->', renderCars())
+          .replaceAll('%GAME_PARAMS%', JSON.stringify(GAME_PARAMS))
           .replaceAll('%BUILD_DATE_KO%', koDate(date))
           .replaceAll('%BUILD_DATE%', date);
       },
@@ -125,15 +128,15 @@ export function renderCars(): string {
       const name = `${c.brand} ${c.model}`;
       const ko = BRAND_KO[c.brand] ?? c.brand;
       return `<li class="car" data-class="${esc(c.carClass)}">
-              <a class="car__link" href="/play/?car=${encodeURIComponent(c.id)}" data-play data-car="${esc(c.id)}" aria-label="${esc(ko)} ${esc(c.model)}, 이 차로 달리기">
+              <a class="car__link" href="/play/?car=${encodeURIComponent(c.id)}" data-play data-car="${esc(c.id)}">
                 <span class="car__class">${esc(c.carClass)}</span>
                 <img class="car__img" src="/assets/cars/thumbs/${encodeURIComponent(c.id)}.webp" width="960" height="320" loading="lazy" decoding="async" alt="${esc(name)} 옆모습" />
                 <span class="car__brand">${esc(ko)}</span>
                 <span class="car__model">${esc(c.model)}</span>
                 <span class="car__specs">
-                  <span><b class="num">${c.engine.powerHp.toLocaleString('en-US')}</b><small>hp</small></span>
-                  <span><b class="num">${c.targets.zeroTo100.toFixed(1)}</b><small>초 0→100</small></span>
-                  <span><b class="num">${c.targets.topSpeedKmh}</b><small>km/h</small></span>
+                  <span><b class="num">${c.engine.powerHp.toLocaleString('en-US')}<i>hp</i></b><small>출력</small></span>
+                  <span><b class="num">${c.targets.zeroTo100.toFixed(1)}<i>초</i></b><small>제로백</small></span>
+                  <span><b class="num">${c.targets.topSpeedKmh}<i>km/h</i></b><small>최고 속도</small></span>
                 </span>
                 <span class="car__go">이 차로 달리기</span>
               </a>

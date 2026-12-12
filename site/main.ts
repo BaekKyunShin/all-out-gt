@@ -4,86 +4,105 @@ import '@fontsource-variable/zalando-sans-semiexpanded/wght.css';
 import '@fontsource/barlow-semi-condensed/600.css';
 import '@fontsource/barlow-semi-condensed/700.css';
 import './site.css';
-import { detectDevice } from './device';
+import { detectDevice, hasWebGL2 } from './device';
 import { prefetchGame, warmGame } from './prefetch';
 import { readReturning } from './returning';
 import { mountOnline } from './features';
+import { firstCar, withLastCar } from './links';
 
 const root = document.documentElement;
 const device = detectDevice();
+// 머리의 인라인 스크립트가 이미 정했다. 스크립트 판정과 어긋나지 않게 한 번 더 맞춘다.
 root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ── 다시 온 사람: 지난 기록과 "이어서 달리기" ──
-const back = readReturning(localStorageOrNull());
-if (back && device.canPlay) {
-  const box = document.querySelector<HTMLElement>('[data-welcome]');
+// ── 다시 온 사람: 지난 기록과 "이어서 달리기"(문구는 CSS가 html[data-returning]으로 바꾼다) ──
+const back = device.canPlay ? readReturning(localStorageOrNull()) : null;
+if (back) {
+  root.dataset.returning = '1';
   const facts = document.querySelector<HTMLElement>('[data-welcome-facts]');
-  if (box && facts) {
-    facts.replaceChildren(
-      ...back.facts.map(([k, v]) => {
-        const row = document.createElement('div');
-        const dt = document.createElement('dt');
-        const dd = document.createElement('dd');
-        dt.textContent = k;
-        dd.textContent = v;
-        row.append(dt, dd);
-        return row;
-      }),
-    );
-    box.hidden = false;
-    const label = document.querySelector<HTMLElement>('[data-hero-cta] [data-play-label]');
-    if (label) label.textContent = '이어서 달리기';
-  }
+  facts?.replaceChildren(
+    ...back.facts.map(([k, v]) => {
+      const row = document.createElement('div');
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
+      dt.textContent = k;
+      dd.textContent = v;
+      row.append(dt, dd);
+      return row;
+    }),
+  );
+} else {
+  delete root.dataset.returning;
 }
 
-// ── 휴대폰·태블릿: 시작 버튼 문구와 아래 고정 버튼 ──
-if (!device.canPlay) {
-  for (const el of document.querySelectorAll<HTMLElement>('[data-hero-cta] [data-play-label], .topbar__cta [data-play-label]')) {
-    el.textContent = el.closest('.topbar__cta') ? 'PC에서 플레이' : 'PC에서 플레이하기';
-  }
-  const note = document.querySelector<HTMLElement>('[data-hero-note]');
-  if (note) note.textContent = '무료 · 가입 없음 · PC 키보드로 플레이하는 게임이에요';
-}
-
-// ── 시작 버튼: 데스크톱은 게임으로, 그 밖에는 안내 시트 ──
+// ── 시작 버튼 ──
+// 데스크톱: 화면을 어둡게 덮고 게임으로. 휴대폰: 공유 창으로 PC에 링크 보내기(없으면 안내 시트).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
+const SHARE_TEXT = 'PC에서 열면 바로 달릴 수 있는 무료 3D 레이싱 게임';
 
 document.addEventListener('click', (e) => {
   const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (!device.canPlay || !device.webgl2) {
+  if (!device.canPlay) {
     e.preventDefault();
-    openSheet(a.href, device.canPlay ? 'no-webgl' : 'touch');
+    void sendToPc(a.href);
     return;
   }
-  // 화면을 어둡게 덮고 넘어간다(누른 것이 먹혔다는 표시). 움직임 줄이기 설정이면 바로 간다.
+  if (!hasWebGL2()) {
+    e.preventDefault();
+    openSheet(a.href, 'no-webgl');
+    return;
+  }
+  const href = withLastCar(a.href, back?.carId);
   if (launch && !reduceMotion.matches) {
     e.preventDefault();
     launch.classList.add('is-on');
-    window.setTimeout(() => location.assign(a.href), 180);
+    window.setTimeout(() => location.assign(href), 180);
+  } else if (href !== a.href) {
+    e.preventDefault();
+    location.assign(href);
   }
 });
 
 // 뒤로 가기로 돌아오면(bfcache) 덮개를 걷는다.
 addEventListener('pageshow', () => launch?.classList.remove('is-on'));
 
+async function sendToPc(href: string): Promise<void> {
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: 'ALL OUT GT', text: SHARE_TEXT, url: href });
+      return;
+    } catch (err) {
+      if ((err as DOMException)?.name === 'AbortError') return; // 사용자가 공유 창을 닫음
+    }
+  }
+  openSheet(href, 'touch');
+}
+
 function openSheet(href: string, why: 'touch' | 'no-webgl'): void {
   if (!sheet) return;
-  const url = new URL(href, location.href);
-  sheet.dataset.url = url.href;
+  const url = new URL(href, location.href).href;
+  sheet.dataset.url = url;
   const anyway = sheet.querySelector<HTMLAnchorElement>('[data-anyway]');
-  if (anyway) anyway.href = url.href;
+  if (anyway) anyway.href = url;
+  const share = sheet.querySelector<HTMLButtonElement>('[data-share]')!;
+  const copy = sheet.querySelector<HTMLButtonElement>('[data-copy]')!;
+  const canShare = why === 'touch' && typeof navigator.share === 'function';
   if (why === 'no-webgl') {
     setText('[data-sheet-eyebrow]', '3D 그래픽 필요');
-    setText('[data-sheet-title]', '이 브라우저에서는 3D 화면을 그릴 수 없어요');
+    setText('[data-sheet-title]', '이 브라우저에서는 3D 화면을 그릴 수 없습니다');
     setText('[data-sheet-body]', '크롬·엣지·사파리 최신 버전에서 열어 보세요. 그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요.');
+    copy.textContent = '다른 브라우저에서 열 링크 복사';
   }
-  const share = sheet.querySelector<HTMLButtonElement>('[data-share]');
-  if (share) share.hidden = typeof navigator.share !== 'function';
+  // 공유 창이 없으면 복사가 주 버튼이 된다.
+  share.hidden = !canShare;
+  copy.classList.toggle('btn--go', !canShare);
+  copy.classList.toggle('btn--ghost', canShare);
   setText('[data-sheet-status]', '');
   sheet.showModal();
+  (canShare ? share : copy).focus();
 }
 
 sheet?.addEventListener('click', async (e) => {
@@ -92,7 +111,7 @@ sheet?.addEventListener('click', async (e) => {
   if (t === sheet) sheet.close(); // 바깥(배경) 누르면 닫기
   if (t.closest('[data-share]')) {
     try {
-      await navigator.share({ title: 'ALL OUT GT', text: 'PC에서 열면 바로 달릴 수 있는 3D 레이싱 게임', url });
+      await navigator.share({ title: 'ALL OUT GT', text: SHARE_TEXT, url });
     } catch {
       /* 사용자가 공유 창을 닫음 */
     }
@@ -100,7 +119,7 @@ sheet?.addEventListener('click', async (e) => {
   if (t.closest('[data-copy]')) {
     try {
       await navigator.clipboard.writeText(url);
-      setText('[data-sheet-status]', '링크를 복사했어요. PC에서 붙여 넣어 열어 보세요.');
+      setText('[data-sheet-status]', '링크를 복사했습니다. PC 브라우저 주소창에 붙여 넣어 열어 보세요.');
     } catch {
       setText('[data-sheet-status]', url);
     }
@@ -112,17 +131,30 @@ function setText(sel: string, text: string): void {
   if (el) el.textContent = text;
 }
 
-// ── 게임 미리 받기(데스크톱만): 잠시 쉰 뒤 게임 JS·CSS, 시작 버튼에 손이 가면 첫 차 모델까지 ──
-if (device.canPlay && device.webgl2) {
-  prefetchGame(device);
-  const warm = (): void => warmGame(back?.carId);
-  for (const a of document.querySelectorAll('a[data-play]')) {
-    a.addEventListener('pointerenter', warm, { once: true });
-    a.addEventListener('focus', warm, { once: true });
-  }
+// ── 게임 미리 받기(데스크톱만): 한가할 때 게임 JS·CSS, 시작 버튼에 손이 머물면 첫 차 모델까지 ──
+if (device.canPlay && !device.saveData) {
+  const start = (): void => {
+    if (hasWebGL2()) prefetchGame(device);
+  };
+  if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 3000 });
+  else setTimeout(start, 1200);
+
+  let timer = 0;
+  const intent = (e: Event): void => {
+    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
+    if (!a) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      warmGame(firstCar(a.href, back?.carId), device);
+    }, 200);
+  };
+  const cancel = (): void => window.clearTimeout(timer);
+  document.addEventListener('pointerover', intent);
+  document.addEventListener('pointerout', cancel);
+  document.addEventListener('focusin', intent);
 }
 
-// ── 맨 위 줄: 첫 화면을 지나면 배경을 깔고, 휴대폰은 아래 고정 버튼을 띄운다 ──
+// ── 맨 위 줄: 첫 화면을 지나면 로고·시작 버튼을 보이고, 휴대폰은 아래 고정 버튼을 띄운다 ──
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');
 const dock = document.querySelector<HTMLElement>('[data-dock]');
 const heroCta = document.querySelector('[data-hero-cta]');
@@ -143,7 +175,7 @@ const onScroll = (): void => {
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();
 
-// ── 날씨·시간대 장면 고르기 ──
+// ── 날씨·시간대 장면 고르기(라디오 그룹: 화살표로 옮기고, 고른 장면만 보이고 읽힌다) ──
 const cond = document.querySelector<HTMLElement>('[data-cond]');
 if (cond) {
   const link = document.querySelector<HTMLAnchorElement>('[data-cond-link]');
@@ -154,7 +186,12 @@ if (cond) {
       p.setAttribute('aria-checked', String(on));
       p.tabIndex = on ? 0 : -1;
     }
-    for (const f of cond.querySelectorAll<HTMLElement>('[data-cond-frame]')) f.classList.toggle('is-on', f.dataset.condFrame === btn.dataset.condPick);
+    for (const f of cond.querySelectorAll<HTMLElement>('[data-cond-frame]')) {
+      const on = f.dataset.condFrame === btn.dataset.condPick;
+      f.classList.toggle('is-on', on);
+      if (on) f.removeAttribute('aria-hidden');
+      else f.setAttribute('aria-hidden', 'true');
+    }
     if (link && btn.dataset.href) link.href = btn.dataset.href;
     if (focus) btn.focus();
   };
@@ -171,18 +208,6 @@ if (cond) {
   }
 }
 
-// ── 차고: 클래스로 거르기 ──
-const filter = document.querySelector<HTMLElement>('[data-class-filter]');
-if (filter) {
-  filter.addEventListener('click', (e) => {
-    const btn = (e.target as Element).closest<HTMLButtonElement>('[data-class]');
-    if (!btn) return;
-    for (const b of filter.querySelectorAll('[data-class]')) b.setAttribute('aria-pressed', String(b === btn));
-    const want = btn.dataset.class;
-    for (const li of document.querySelectorAll<HTMLElement>('[data-cars] > li')) li.hidden = want !== 'all' && li.dataset.class !== want;
-  });
-}
-
 // ── 스크롤하면 살짝 떠오르는 블록(움직임 줄이기 설정이면 없음) ──
 if (!reduceMotion.matches && 'IntersectionObserver' in window) {
   const io = new IntersectionObserver(
@@ -196,6 +221,8 @@ if (!reduceMotion.matches && 'IntersectionObserver' in window) {
     { rootMargin: '0px 0px -10% 0px' },
   );
   for (const el of document.querySelectorAll('[data-reveal]')) {
+    // 이미 화면 안에 있는 블록은 그대로 둔다(첫 화면이 깜빡이지 않게).
+    if (el.getBoundingClientRect().top < innerHeight) continue;
     el.classList.add('will-reveal');
     io.observe(el);
   }

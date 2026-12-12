@@ -12,5 +12,5 @@
     "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["vite.config.ts", "site/plugin.ts", "vitest.config.ts", "playwright.config.ts", "e2e", "scripts"]
+  "include": ["vite.config.ts", "site/plugin.ts", "site/plugin.test.ts", "site/params.ts", "vitest.config.ts", "playwright.config.ts", "e2e", "scripts"]
 }

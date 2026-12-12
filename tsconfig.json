@@ -19,5 +19,5 @@
     "resolveJsonModule": true
   },
   "include": ["src", "lab", "site"],
-  "exclude": ["site/plugin.ts"]
+  "exclude": ["site/plugin.ts", "site/plugin.test.ts"]
 }

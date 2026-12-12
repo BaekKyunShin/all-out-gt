@@ -62,7 +62,7 @@ async function capture() {
       };
       page.on('requestfinished', settle);
       page.on('requestfailed', settle);
-      await page.goto(`${url}/?${SCENES[scene]}&quality=${quality}&drs=0&autopilot=1&ai=7&laps=3&seed=7&perfcheck=0${extra ? `&${extra}` : ''}`);
+      await page.goto(`${url}/play/?${SCENES[scene]}&quality=${quality}&drs=0&autopilot=1&ai=7&laps=3&seed=7&perfcheck=0${extra ? `&${extra}` : ''}`);
       await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 60_000 });
       // 에셋(차 원본·하늘·텍스처)을 다 받고 셰이더 준비(실제 시간 타이머)가 끝날 때까지 프레임 없이 기다린다.
       const t0 = Date.now();

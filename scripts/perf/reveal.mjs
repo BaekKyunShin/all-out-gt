@@ -7,8 +7,10 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : fallback;
 };
-const A = arg('a');
-const B = arg('b');
+// 배포 빌드의 첫 화면 `/`는 랜딩이라, 주소에 경로가 없으면 게임(`/play/`)을 연다.
+const game = (u) => (u && new URL(u).pathname === '/' ? new URL('/play/', u).href : u);
+const A = game(arg('a'));
+const B = game(arg('b'));
 const RUNS = Number(arg('runs', '17'));
 const args = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [];
 

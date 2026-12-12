@@ -85,6 +85,8 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   for (const m of html.matchAll(/(?:src|srcset|href)="(\/site\/[^" ,]+)/g)) expect(existsSync(`dist${m[1]}`), m[1]).toBe(true);
   // 빌드 날짜 자리표시가 다 채워졌다.
   expect(html).not.toContain('%BUILD_DATE');
+  expect(html).not.toContain('%GAME_PARAMS%');
+  expect(html).toContain('var game = ["track",');
   expect(html).not.toContain('<!--@cars-->');
   // 구조화 데이터: 올바른 JSON이고, FAQ 질문은 화면의 FAQ와 같다.
   const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as { '@graph': { '@type': string; mainEntity?: { name: string }[] }[] };
@@ -103,8 +105,8 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
 });
 
 test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그대로 새 주소로 영구 이동한다(vercel.json)', () => {
-  const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { redirects: { source: string; has: { type: string; value: string }[]; destination: string; permanent: boolean }[] };
-  const host = cfg.redirects.find((r) => r.has.some((h) => h.type === 'host' && new RegExp(`^${h.value}$`).test('apex-overdrive-five.vercel.app')));
+  const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { redirects: { source: string; has?: { type: string; value: string }[]; destination: string; permanent: boolean }[] };
+  const host = cfg.redirects.find((r) => r.has?.some((h) => h.type === 'host' && new RegExp(`^${h.value}$`).test('apex-overdrive-five.vercel.app')));
   expect(host).toBeDefined();
   // 첫 화면(/)까지 모든 경로가 걸려야 한다('/:path*'는 '/'와 맞지 않아 첫 화면만 옛 주소에 남았다).
   const source = new RegExp(`^${host!.source}$`);
@@ -112,5 +114,23 @@ test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그
   expect(host!.destination).toBe('https://all-out-gt.vercel.app/$1');
   expect(host!.permanent).toBe(true);
   // 새 주소 자신은 이 규칙에 걸리지 않는다(돌고 도는 이동 방지).
-  expect(host!.has.some((h) => new RegExp(`^${h.value}$`).test('all-out-gt.vercel.app'))).toBe(false);
+  expect(host!.has!.some((h) => new RegExp(`^${h.value}$`).test('all-out-gt.vercel.app'))).toBe(false);
+});
+
+test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일만 1년 캐시(vercel.json)', () => {
+  const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
+    redirects: { source: string; destination: string; permanent: boolean; has?: unknown }[];
+    headers: { source: string; headers: { key: string; value: string }[] }[];
+  };
+  const play = cfg.redirects.find((r) => r.source === '/play' && !r.has);
+  expect(play).toMatchObject({ destination: '/play/', permanent: true });
+  const immutable = cfg.headers.filter((h) => h.headers.some((x) => x.key === 'Cache-Control' && x.value.includes('immutable')));
+  expect(immutable).toHaveLength(1);
+  // 빌드가 실제로 만든 JS·CSS 이름이 그 규칙에 맞는지(vercel의 source는 path-to-regexp, 여기서는 같은 뜻의 정규식으로 본다)
+  const re = /^\/assets\/(.*)-([A-Za-z0-9_-]{8})\.(js|css|woff2?)$/;
+  const built = readdirSync('dist/assets').filter((f) => /\.(js|css)$/.test(f));
+  expect(built.length).toBeGreaterThan(0);
+  for (const f of built) expect(`/assets/${f}`).toMatch(re);
+  // 해시가 없는 차 모델·사진은 1년 캐시에 걸리지 않는다
+  expect('/assets/cars/bmw-m4.glb').not.toMatch(re);
 });

@@ -83,7 +83,7 @@ async function measure(sceneKey, quality) {
     const page = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    const url = `${URL_BASE}/?lab=1&${scene.query}&quality=${quality}&drs=0&autopilot=1&cine=0&ai=7&laps=9&perfcheck=0`;
+    const url = `${URL_BASE}/play/?lab=1&${scene.query}&quality=${quality}&drs=0&autopilot=1&cine=0&ai=7&laps=9&perfcheck=0`;
     await page.goto(url);
     await page.waitForFunction(() => window.__apexLab, undefined, { timeout: 60_000 });
     await page.waitForTimeout(WARM_MS);

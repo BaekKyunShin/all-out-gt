@@ -1,20 +1,37 @@
 <!doctype html>
-<html lang="ko" data-platform="unknown">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <!-- 게임 주소 호환: 예전처럼 첫 화면 주소에 게임 옵션(?track=city 등)을 붙여 오면 게임(/play/)으로 그대로 넘긴다.
-         utm_*·gclid 같은 유입 추적값만 있으면 랜딩에 남는다. 렌더 전에 돌아야 해서 인라인으로 둔다. -->
+    <!--
+      그리기 전에 도는 것(그래서 인라인):
+      1) 게임 주소 호환 — 예전처럼 첫 화면 주소에 게임 옵션(?track=city 등)을 붙여 오면 게임(/play/)으로 그대로 넘긴다.
+         게임이 읽는 키(site/params.ts, 빌드가 채운다)가 하나라도 있을 때만. 광고·검색 추적값만 있으면 랜딩에 남는다.
+      2) 기기와 다시 온 사람 표시 — 버튼 문구가 그린 뒤에 바뀌어 화면이 밀리지 않게 html에 먼저 적는다(site/device.ts와 같은 판정).
+    -->
     <script>
       (function () {
-        if (location.pathname !== '/' || !location.search) return;
-        var keep = /^(utm_.+|gclid|gbraid|wbraid|fbclid|msclkid|yclid|igshid|ttclid|twclid|mc_cid|mc_eid|_gl|ref|ref_src|s)$/;
-        var keys = Array.from(new URLSearchParams(location.search).keys());
-        if (keys.some(function (k) { return !keep.test(k); })) location.replace('/play/' + location.search + location.hash);
+        var d = document.documentElement;
+        var q = new URLSearchParams(location.search);
+        var game = %GAME_PARAMS%;
+        if (location.pathname === '/' && game.some(function (k) { return q.has(k); })) {
+          location.replace('/play/' + location.search + location.hash);
+          return;
+        }
+        var mq = function (s) { return matchMedia(s).matches; };
+        var touchOnly = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
+        var mobileUa = /Android.+Mobile|iPhone|iPod|Windows Phone|Mobi/i.test(navigator.userAgent);
+        d.dataset.platform = touchOnly || mobileUa ? 'touch' : 'desktop';
+        try {
+          var s = JSON.parse(localStorage.getItem('apex-overdrive:save') || 'null');
+          var g = JSON.parse(localStorage.getItem('apex-overdrive:ghosts') || 'null');
+          var played = (s && s.stats && s.stats.races > 0) || (s && s.records && Object.keys(s.records).length > 0) || (g && g.slots && Object.keys(g.slots).length > 0);
+          if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
+        } catch (e) {}
       })();
     </script>
-    <title>ALL OUT GT – 설치 없이 바로 하는 무료 3D 레이싱 게임</title>
-    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 달리는 실사 3D 레이싱 게임. 슈퍼카 12종으로 해안·도심 서킷을 낮·노을·밤, 비·안개·눈 속에서 달려 보세요. 무료." />
+    <title>ALL OUT GT – 설치 없이 브라우저에서 바로 하는 무료 3D 레이싱 게임</title>
+    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 자동차 레이싱 게임. 실사 슈퍼카 12종으로 해안·도심 서킷을 낮·노을·밤, 비·안개·눈 속에서 달려 보세요." />
     <link rel="canonical" href="https://all-out-gt.vercel.app/" />
     <meta name="theme-color" content="#07090c" />
     <meta name="color-scheme" content="dark" />
@@ -23,14 +40,14 @@
     <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-    <!-- 첫 화면 그림(LCP): 가로 화면과 세로 화면에 맞는 것만 먼저 받는다. <picture>의 media와 같아야 한다. -->
-    <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(min-aspect-ratio: 4/5)"
-      imagesrcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w, /site/hero-night-rain-2560.webp 2560w" imagesizes="100vw" />
+    <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
+    <!-- 첫 화면 그림(LCP): 가로 화면과 세로 화면에 맞는 것 하나만 먼저 받는다. 두 media는 겹치지 않고, <picture>의 것과 같아야 한다. -->
+    <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="not all and (max-aspect-ratio: 4/5)"
+      imagesrcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w, /site/hero-night-rain-2560.webp 2560w" imagesizes="max(100vw, 177.8vh)" />
     <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(max-aspect-ratio: 4/5)"
       imagesrcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" imagesizes="100vw" />
-    <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
 
-    <!-- 링크 미리보기(카카오톡·슬랙 등). 이미지는 게임과 같은 완성본 파일. -->
+    <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts). -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ALL OUT GT" />
     <meta property="og:locale" content="ko_KR" />
@@ -43,10 +60,6 @@
     <meta property="og:image:alt" content="노을 진 해안 서킷을 달리는 빨간 슈퍼카와 ALL OUT GT 로고" />
     <meta name="twitter:card" content="summary_large_image" />
 
-    <!-- 게임 미리 받기: 데스크톱에서만, 시작 버튼에 손이 가면 게임 페이지를 미리 받아 둔다(크롬 계열). -->
-    <script type="speculationrules">
-      { "prefetch": [{ "urls": ["/play/"], "eagerness": "moderate" }] }
-    </script>
     <!-- 빌드가 게임 파일 목록(JS·CSS)을 여기에 채운다(site/plugin.ts). 개발 서버에서는 빈 목록. -->
     <script type="application/json" id="game-assets">[]</script>
 
@@ -56,37 +69,37 @@
         "@graph": [
           {
             "@type": "WebSite",
-            "@id": "https://all-out-gt.vercel.app/#website",
+            "@id": "https://all-out-gt.vercel.app/#site",
             "url": "https://all-out-gt.vercel.app/",
             "name": "ALL OUT GT",
-            "inLanguage": "ko-KR"
+            "inLanguage": "ko-KR",
+            "about": { "@id": "https://all-out-gt.vercel.app/#game" }
           },
           {
             "@type": "VideoGame",
             "@id": "https://all-out-gt.vercel.app/#game",
             "name": "ALL OUT GT",
             "url": "https://all-out-gt.vercel.app/",
-            "description": "설치·가입 없이 PC 브라우저에서 바로 달리는 실사 3D 레이싱 게임. 슈퍼카 12종, 해안·도심 서킷 2곳, 시간대 3가지와 날씨 4가지.",
+            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 실사 슈퍼카 12종, 해안·도심 서킷 2곳, 시간대 3가지와 날씨 4가지.",
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
-            "applicationCategory": "Game",
-            "operatingSystem": "Windows, macOS",
-            "playMode": "SinglePlayer",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Windows, macOS, Linux, ChromeOS (데스크톱 브라우저)",
+            "playMode": "https://schema.org/SinglePlayer",
             "inLanguage": "ko-KR",
             "isAccessibleForFree": true,
             "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
             "dateModified": "%BUILD_DATE%",
-            "author": { "@type": "Person", "name": "BaekKyunShin", "url": "https://github.com/BaekKyunShin" },
-            "sameAs": ["https://github.com/BaekKyunShin/all-out-gt"]
+            "author": { "@type": "Person", "name": "BaekKyunShin", "url": "https://github.com/BaekKyunShin" }
           },
           {
             "@type": "FAQPage",
             "mainEntity": [
-              { "@type": "Question", "name": "정말 무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네. 결제도 광고도 없습니다. 설치나 가입 없이 바로 플레이할 수 있어요." } },
-              { "@type": "Question", "name": "휴대폰이나 태블릿에서도 할 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직은 PC에서만 할 수 있어요. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두는 방법을 안내합니다." } },
+              { "@type": "Question", "name": "정말 무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네. 결제도 광고도 없습니다. 설치나 가입 없이 바로 플레이할 수 있습니다." } },
+              { "@type": "Question", "name": "휴대폰이나 태블릿에서도 할 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직은 PC에서만 할 수 있습니다. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두는 방법을 안내합니다." } },
               { "@type": "Question", "name": "어떤 PC와 브라우저가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "데스크톱용 크롬·엣지·사파리 최신 버전과 키보드가 필요합니다. 화면이 끊기면 게임 설정에서 그래픽 품질을 중간이나 낮음으로 낮춰 보세요." } },
-              { "@type": "Question", "name": "기록은 어디에 저장되나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 관리되고, 브라우저 데이터를 지우면 기록도 함께 지워져요." } },
+              { "@type": "Question", "name": "기록은 어디에 저장되나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 관리되고, 브라우저 데이터를 지우면 기록도 함께 지워집니다." } },
               { "@type": "Question", "name": "게임패드로 할 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직은 키보드만 지원합니다." } },
               { "@type": "Question", "name": "온라인 대전이나 랭킹은 언제 생기나요?", "acceptedAnswer": { "@type": "Answer", "text": "온라인 기록판을 먼저 준비하고 있고, 그다음 친구와 함께 달리기, 공개 매칭 순서로 열 예정입니다." } },
               { "@type": "Question", "name": "실제 자동차 회사와 관련이 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "아니요. 게임에 나오는 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다." } }
@@ -105,15 +118,15 @@
           <img src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" />
         </a>
         <nav class="topbar__nav" aria-label="페이지 안 이동">
-          <a href="#features">특징</a>
           <a href="#garage">차고</a>
           <a href="#circuits">서킷</a>
           <a href="#controls">조작법</a>
           <a href="#roadmap">개발 현황</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <a class="btn btn--plate btn--sm topbar__cta" href="/play/" data-play>
-          <span data-play-label>게임 시작</span>
+        <!-- 시작 버튼 문구는 셋(처음 · 다시 온 사람 · 휴대폰). 보이는 하나만 읽힌다(site.css의 .v-*). -->
+        <a class="btn btn--go btn--sm topbar__cta" href="/play/" data-play>
+          <span class="v-new">게임 시작</span><span class="v-back">이어서 달리기</span>
         </a>
       </div>
     </header>
@@ -126,31 +139,34 @@
             srcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" sizes="100vw" />
           <img src="/site/hero-night-rain-1920.webp"
             srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w, /site/hero-night-rain-2560.webp 2560w"
-            sizes="100vw" width="1920" height="1080" fetchpriority="high" decoding="async"
+            sizes="max(100vw, 177.8vh)" width="1920" height="1080" fetchpriority="high"
             alt="비 내리는 밤, 빌딩 사이 도심 서킷을 달리는 흰색 포르쉐 911 GT3 RS. 젖은 노면에 불빛이 번진다." />
         </picture>
         <div class="hero__shade" aria-hidden="true"></div>
 
         <div class="hero__body wrap">
-          <p class="chip chip--live"><span class="dot" aria-hidden="true"></span>개발 중 · <time datetime="%BUILD_DATE%" data-build-date>%BUILD_DATE_KO%</time> 업데이트</p>
           <img class="hero__logo" src="/assets/brand/logo.svg" alt="" width="799" height="260" />
-          <h1 id="hero-title" class="hero__title">설치 없이 바로 달리는<br />실사 3D 레이싱</h1>
-          <p class="hero__lead">실제 슈퍼카 12종으로 해안과 도심 서킷을 달려 보세요.<br class="br-wide" /> 버튼 하나면 출발선입니다.</p>
+          <h1 id="hero-title" class="hero__title">브라우저에서 바로 달리는<br />실사 3D 레이싱 게임</h1>
+          <p class="hero__lead">설치도 가입도 필요 없습니다.<br class="br-wide" /> 실제 슈퍼카 12종으로 해안과 도심 서킷을 달려 보세요.</p>
 
           <div class="hero__actions">
             <a class="btn btn--go" href="/play/" data-play data-hero-cta>
-              <span data-play-label>지금 무료로 달리기</span>
+              <span class="v-new">지금 무료로 달리기</span><span class="v-back">이어서 달리기</span><span class="v-touch">PC로 링크 보내기</span>
               <svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
             </a>
-            <a class="btn btn--ghost" href="#controls">조작법 보기</a>
+            <a class="btn btn--ghost hide-touch" href="#controls">조작법 보기</a>
           </div>
-          <p class="hero__note" data-hero-note>무료 · 가입 없음 · PC 크롬·엣지·사파리에서 키보드로</p>
+          <p class="hero__note">
+            <span class="v-new v-back">무료 · 설치·가입 없음 · PC 키보드 전용</span><span class="v-touch">PC 키보드로 하는 게임입니다. 링크를 PC로 보내 두고 이어서 달려 보세요.</span>
+          </p>
 
-          <!-- 다시 온 사람: 이 브라우저에 남은 기록(게임과 같은 주소라 localStorage를 같이 쓴다). 없으면 숨긴 채로 둔다. -->
-          <div class="welcome" data-welcome hidden>
+          <!-- 다시 온 사람: 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). 자리는 그리기 전에 잡고, 내용은 main.ts가 채운다. -->
+          <div class="welcome" data-welcome>
             <p class="welcome__hi">다시 오셨네요</p>
             <dl class="welcome__facts" data-welcome-facts></dl>
           </div>
+
+          <p class="chip">개발 중 · <time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time> 업데이트</p>
         </div>
 
         <ul class="hero__specs wrap" aria-label="게임 한눈에 보기">
@@ -170,61 +186,46 @@
           </header>
 
           <article class="feature" data-reveal>
-            <figure class="feature__media">
-              <img src="/site/feature-cars-1600.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1600.webp 1600w"
-                sizes="(min-width: 960px) 58vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
-                alt="관중석 앞 그리드에 선 흰색 부가티 시론 슈퍼 스포츠와 뒤에 줄지어 선 슈퍼카들" />
-            </figure>
-            <div class="feature__text">
-              <p class="feature__no num">01</p>
-              <h3>진짜 같은 슈퍼카 12종</h3>
-              <p>부가티 시론부터 마쓰다 RX-7까지, 실제 차를 실사 모델로 담았습니다. 차마다 출력과 무게, 코너를 도는 힘이 달라서 몰아 보는 맛이 다릅니다.</p>
-              <a class="link" href="#garage">차고 둘러보기</a>
-            </div>
-          </article>
-
-          <article class="feature feature--flip" data-reveal>
             <div class="feature__media feature__media--switch" data-cond>
-              <div class="cond__frames">
+              <div class="cond__frames" id="cond-frames">
                 <img class="is-on" data-cond-frame="sunset" src="/site/cond-sunset-1600.webp"
-                  srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w" sizes="(min-width: 960px) 58vw, 100vw"
-                  width="1600" height="900" loading="lazy" decoding="async" alt="노을 지는 서킷을 달리는 주황색 맥라렌 720S" />
-                <img data-cond-frame="day" src="/site/cond-day-1600.webp"
-                  srcset="/site/cond-day-960.webp 960w, /site/cond-day-1600.webp 1600w" sizes="(min-width: 960px) 58vw, 100vw"
+                  srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w" sizes="(min-width: 1480px) 724px, (min-width: 960px) 56vw, 100vw"
+                  width="1600" height="900" loading="lazy" decoding="async" alt="노을 지는 해안 서킷을 달리는 주황색 맥라렌 720S" />
+                <img data-cond-frame="day" src="/site/cond-day-1600.webp" aria-hidden="true"
+                  srcset="/site/cond-day-960.webp 960w, /site/cond-day-1600.webp 1600w" sizes="(min-width: 1480px) 724px, (min-width: 960px) 56vw, 100vw"
                   width="1600" height="900" loading="lazy" decoding="async" alt="맑은 낮, 빌딩 사이를 달리는 회색 페라리 812 컴페티치오네" />
-                <img data-cond-frame="night-rain" src="/site/cond-night-rain-1600.webp"
-                  srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="(min-width: 960px) 58vw, 100vw"
+                <img data-cond-frame="night-rain" src="/site/cond-night-rain-1600.webp" aria-hidden="true"
+                  srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="(min-width: 1480px) 724px, (min-width: 960px) 56vw, 100vw"
                   width="1600" height="900" loading="lazy" decoding="async" alt="비 오는 밤, 젖은 도심 도로를 달리는 흰색 포르쉐 911 GT3 RS" />
               </div>
-              <div class="seg" role="radiogroup" aria-label="장면 고르기">
+              <div class="seg" role="radiogroup" aria-label="장면 고르기" aria-controls="cond-frames">
+                <button type="button" role="radio" aria-checked="true" data-cond-pick="sunset" data-href="/play/?track=coast&amp;tod=sunset&amp;weather=clear">노을 · 맑음</button>
                 <button type="button" role="radio" aria-checked="false" data-cond-pick="day" data-href="/play/?track=city&amp;tod=day&amp;weather=clear">낮 · 맑음</button>
-                <button type="button" role="radio" aria-checked="true" data-cond-pick="sunset" data-href="/play/?track=coast&amp;tod=sunset&amp;weather=clear">노을</button>
                 <button type="button" role="radio" aria-checked="false" data-cond-pick="night-rain" data-href="/play/?track=city&amp;tod=night&amp;weather=rain">밤 · 비</button>
               </div>
             </div>
             <div class="feature__text">
-              <p class="feature__no num">02</p>
               <h3>날씨가 바뀌면 주행도 바뀝니다</h3>
               <p>비가 오면 노면이 미끄러워지고, 밤에는 가로등 불빛이 젖은 도로에 번집니다. 낮·노을·밤과 맑음·비·안개·눈을 마음대로 섞어 보세요.</p>
               <a class="link" href="/play/?track=coast&amp;tod=sunset&amp;weather=clear" data-play data-cond-link>이 장면으로 바로 달리기</a>
             </div>
           </article>
 
-          <article class="feature" data-reveal>
+          <article class="feature feature--flip" data-reveal>
             <figure class="feature__media">
               <img src="/site/feature-race-1600.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w"
-                sizes="(min-width: 960px) 58vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
+                sizes="(min-width: 1480px) 724px, (min-width: 960px) 56vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
                 alt="레이스 화면. 빨간 람보르기니 아벤타도르가 4위로 달리고, 왼쪽에 순위표, 오른쪽 아래에 속도계가 보인다." />
             </figure>
             <div class="feature__text">
-              <p class="feature__no num">03</p>
               <h3>AI 7대와 벌이는 접전</h3>
-              <p>상대 차도 플레이어와 똑같은 물리로 달립니다. 뒤에 바짝 붙어 슬립스트림을 타고, 드리프트로 점수를 쌓으며 순위를 끌어올리세요.</p>
-              <a class="link" href="/play/" data-play>레이스 시작하기</a>
+              <p>상대 차도 플레이어와 똑같은 물리로 달립니다. 뒤에 바짝 붙어 슬립스트림을 타고, 드리프트로 점수를 쌓으며 순위를 끌어올려 보세요.</p>
+              <a class="link" href="/play/?track=coast" data-play>AI와 바로 레이스 하기</a>
             </div>
           </article>
 
-          <article class="feature feature--flip" data-reveal>
+          <article class="feature" data-reveal>
+            <!-- 기록 도전 화면을 HUD 문법으로 그린 그림(실제 플레이 기록이 아니다). 진짜 화면을 찍으면 사진으로 바꾼다. -->
             <div class="feature__media feature__media--timing" aria-hidden="true">
               <div class="timing">
                 <p class="timing__label">기록 도전 · 크레센트 베이</p>
@@ -238,7 +239,6 @@
               </div>
             </div>
             <div class="feature__text">
-              <p class="feature__no num">04</p>
               <h3>어제의 나와 겨루는 기록 도전</h3>
               <p>혼자 한 바퀴를 달리면 내 최고 기록이 반투명한 차가 되어 함께 달립니다. 마음에 들지 않으면 <kbd>⌫</kbd> 한 번으로 곧바로 다시 출발하세요.</p>
               <a class="link" href="/play/?mode=challenge" data-play>기록 도전 바로 하기</a>
@@ -250,18 +250,10 @@
       <!-- ───────── 차고 ───────── -->
       <section class="section section--alt" id="garage" aria-labelledby="garage-title">
         <div class="wrap">
-          <header class="section__head section__head--row">
-            <div>
-              <p class="eyebrow">차고</p>
-              <h2 id="garage-title">고르는 재미가 있는 12대</h2>
-              <p class="section__lead">입문용 B 클래스부터 하이퍼카 S 클래스까지. 모든 차를 같은 축척으로 담아 실제 크기 차이가 그대로 보입니다.</p>
-            </div>
-            <div class="seg seg--sm" role="group" aria-label="클래스로 거르기" data-class-filter>
-              <button type="button" aria-pressed="true" data-class="all">전체</button>
-              <button type="button" aria-pressed="false" data-class="S">S</button>
-              <button type="button" aria-pressed="false" data-class="A">A</button>
-              <button type="button" aria-pressed="false" data-class="B">B</button>
-            </div>
+          <header class="section__head">
+            <p class="eyebrow">차고</p>
+            <h2 id="garage-title">고르는 재미가 있는 12대</h2>
+            <p class="section__lead">입문용 B 클래스부터 하이퍼카 S 클래스까지. 카드를 누르면 그 차로 바로 레이스를 시작합니다.</p>
           </header>
           <!-- 차 목록은 빌드가 src/data/cars.ts에서 만든다(site/plugin.ts). 게임에 차가 늘면 여기도 같이 는다. -->
           <ul class="cars" data-cars>
@@ -279,37 +271,35 @@
           </header>
           <div class="tracks">
             <article class="track" data-reveal>
-              <img src="/site/track-coast-1600.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1600.webp 1600w"
-                sizes="(min-width: 960px) 50vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
-                alt="노을빛이 바다에 비치는 크레센트 베이 서킷의 해안 풍경" />
+              <img src="/site/track-coast-1440.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
+                sizes="(min-width: 1480px) 648px, (min-width: 960px) 48vw, 100vw" width="1440" height="617" loading="lazy" decoding="async"
+                alt="노을빛이 바다에 비치는 크레센트 베이 서킷의 해안 도로" />
               <div class="track__body">
-                <p class="track__en">Crescent Bay Circuit</p>
-                <h3>크레센트 베이 서킷</h3>
+                <h3><span class="track__en">Crescent Bay Circuit</span><span class="track__ko">크레센트 베이 서킷</span></h3>
                 <p>바다를 따라 도는 해안 도로 코스. 처음 달리기에 좋습니다.</p>
                 <dl class="track__facts">
                   <div><dt>길이</dt><dd class="num">3.5<small>km</small></dd></div>
                   <div><dt>난이도</dt><dd>쉬움</dd></div>
                 </dl>
-                <a class="link" href="/play/?track=coast" data-play>여기서 달리기</a>
+                <a class="link" href="/play/?track=coast" data-play>여기서 바로 달리기</a>
               </div>
             </article>
             <article class="track" data-reveal>
               <img src="/site/track-city-1600.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w"
-                sizes="(min-width: 960px) 50vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
+                sizes="(min-width: 1480px) 648px, (min-width: 960px) 48vw, 100vw" width="1600" height="686" loading="lazy" decoding="async"
                 alt="유리 빌딩 사이로 뻗은 네오 시티 서킷을 달리는 부가티 시론" />
               <div class="track__body">
-                <p class="track__en">Neo City Circuit</p>
-                <h3>네오 시티 서킷</h3>
-                <p>유리 빌딩 사이를 달리는 도심 시가지 코스. 밤비가 내리면 가장 빛납니다.</p>
+                <h3><span class="track__en">Neo City Circuit</span><span class="track__ko">네오 시티 서킷</span></h3>
+                <p>유리 빌딩 사이를 달리는 도심 시가지 코스. 비 오는 밤에 가장 빛납니다.</p>
                 <dl class="track__facts">
                   <div><dt>길이</dt><dd class="num">3.4<small>km</small></dd></div>
                   <div><dt>난이도</dt><dd>보통</dd></div>
                 </dl>
-                <a class="link" href="/play/?track=city" data-play>여기서 달리기</a>
+                <a class="link" href="/play/?track=city" data-play>여기서 바로 달리기</a>
               </div>
             </article>
           </div>
-          <p class="tracks__more">새 서킷을 만들고 있어요.</p>
+          <p class="tracks__more">새 서킷을 만들고 있습니다.</p>
         </div>
       </section>
 
@@ -329,8 +319,8 @@
             <dl class="keys__list">
               <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>가속 · 브레이크(멈춘 채 누르면 후진)</dd></div>
               <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>방향 바꾸기</dd></div>
-              <div><dt><kbd class="k-wide">Space</kbd></dt><dd>드리프트</dd></div>
-              <div><dt><kbd class="k-wide">Shift</kbd></dt><dd>부스트</dd></div>
+              <div><dt><kbd>Space</kbd></dt><dd>드리프트</dd></div>
+              <div><dt><kbd>Shift</kbd></dt><dd>부스트</dd></div>
               <div><dt><kbd>C</kbd></dt><dd>시점 바꾸기</dd></div>
               <div><dt><kbd>R</kbd></dt><dd>트랙으로 돌아가기</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
@@ -376,7 +366,7 @@
         </div>
       </section>
 
-      <!-- ───────── 자주 묻는 질문 ───────── -->
+      <!-- ───────── 자주 묻는 질문(문장은 위 FAQPage 구조화 데이터와 글자까지 같아야 한다 — e2e/build.spec.ts) ───────── -->
       <section class="section section--alt" id="faq" aria-labelledby="faq-title">
         <div class="wrap faq">
           <header class="section__head">
@@ -384,10 +374,10 @@
             <h2 id="faq-title">자주 묻는 질문</h2>
           </header>
           <div class="faq__list">
-            <details><summary>정말 무료인가요?</summary><p>네. 결제도 광고도 없습니다. 설치나 가입 없이 바로 플레이할 수 있어요.</p></details>
-            <details><summary>휴대폰이나 태블릿에서도 할 수 있나요?</summary><p>아직은 PC에서만 할 수 있어요. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두는 방법을 안내합니다.</p></details>
-            <details><summary>어떤 PC와 브라우저가 필요한가요?</summary><p>데스크톱용 크롬·엣지·사파리 최신 버전과 키보드가 필요합니다. 화면이 끊기면 게임 설정에서 그래픽 품질을 '중간'이나 '낮음'으로 낮춰 보세요.</p></details>
-            <details><summary>기록은 어디에 저장되나요?</summary><p>지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 관리되고, 브라우저 데이터를 지우면 기록도 함께 지워져요.</p></details>
+            <details><summary>정말 무료인가요?</summary><p>네. 결제도 광고도 없습니다. 설치나 가입 없이 바로 플레이할 수 있습니다.</p></details>
+            <details><summary>휴대폰이나 태블릿에서도 할 수 있나요?</summary><p>아직은 PC에서만 할 수 있습니다. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두는 방법을 안내합니다.</p></details>
+            <details><summary>어떤 PC와 브라우저가 필요한가요?</summary><p>데스크톱용 크롬·엣지·사파리 최신 버전과 키보드가 필요합니다. 화면이 끊기면 게임 설정에서 그래픽 품질을 중간이나 낮음으로 낮춰 보세요.</p></details>
+            <details><summary>기록은 어디에 저장되나요?</summary><p>지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 관리되고, 브라우저 데이터를 지우면 기록도 함께 지워집니다.</p></details>
             <details><summary>게임패드로 할 수 있나요?</summary><p>아직은 키보드만 지원합니다.</p></details>
             <details><summary>온라인 대전이나 랭킹은 언제 생기나요?</summary><p>온라인 기록판을 먼저 준비하고 있고, 그다음 친구와 함께 달리기, 공개 매칭 순서로 열 예정입니다.</p></details>
             <details><summary>실제 자동차 회사와 관련이 있나요?</summary><p>아니요. 게임에 나오는 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다.</p></details>
@@ -400,7 +390,10 @@
         <div class="wrap finale__in">
           <h2 id="finale-title">출발선에 설 시간입니다</h2>
           <p>설치도 가입도 없이, 지금 이 창에서.</p>
-          <a class="btn btn--plate" href="/play/" data-play><span data-play-label>지금 무료로 달리기</span></a>
+          <a class="btn btn--go" href="/play/" data-play>
+            <span class="v-new">지금 무료로 달리기</span><span class="v-back">이어서 달리기</span><span class="v-touch">PC로 링크 보내기</span>
+            <svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+          </a>
         </div>
       </section>
     </main>
@@ -417,17 +410,17 @@
       </div>
     </footer>
 
-    <!-- 휴대폰·태블릿 또는 3D를 못 그리는 브라우저에서 시작 버튼을 누르면 뜨는 안내. -->
-    <dialog class="sheet" data-sheet aria-labelledby="sheet-title">
+    <!-- 휴대폰에서 공유 창을 못 열 때, 또는 3D를 못 그리는 브라우저에서 시작 버튼을 누르면 뜨는 안내. -->
+    <dialog class="sheet" data-sheet aria-labelledby="sheet-title" aria-describedby="sheet-body">
       <form method="dialog" class="sheet__in">
-        <button class="sheet__close" value="close" aria-label="닫기">
+        <button type="submit" class="sheet__close" value="close" aria-label="닫기">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         <p class="eyebrow" data-sheet-eyebrow>PC 전용</p>
-        <h2 id="sheet-title" data-sheet-title>이 게임은 PC 키보드로 즐겨요</h2>
-        <p class="sheet__body" data-sheet-body>휴대폰과 태블릿은 아직 지원하지 않아요. 링크를 PC로 보내 두고 나중에 이어서 달려 보세요.</p>
+        <h2 id="sheet-title" data-sheet-title>이 게임은 PC 키보드로 즐기는 게임입니다</h2>
+        <p class="sheet__body" id="sheet-body" data-sheet-body>카카오톡 '나와의 채팅'으로 링크를 보내 두면 PC에서 바로 열 수 있습니다.</p>
         <div class="sheet__actions">
-          <button type="button" class="btn btn--go btn--block" data-share>링크 보내기</button>
+          <button type="button" class="btn btn--go btn--block" data-share autofocus>PC로 링크 보내기</button>
           <button type="button" class="btn btn--ghost btn--block" data-copy>링크 복사</button>
         </div>
         <p class="sheet__status" role="status" aria-live="polite" data-sheet-status></p>
@@ -440,9 +433,9 @@
       <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
     </div>
 
-    <!-- 휴대폰: 첫 화면을 지나면 아래에 붙는 시작 버튼 -->
+    <!-- 휴대폰: 첫 화면을 지나면 아래에 붙는 버튼 -->
     <div class="dock" data-dock aria-hidden="true">
-      <a class="btn btn--go btn--block" href="/play/" data-play tabindex="-1"><span data-play-label>PC에서 플레이하기</span></a>
+      <a class="btn btn--go btn--block" href="/play/" data-play tabindex="-1"><span>PC로 링크 보내기</span></a>
     </div>
 
     <script type="module" src="./main.ts"></script>
