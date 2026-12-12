@@ -15,6 +15,8 @@ export interface Returning {
   carId?: string;
   /** 화면에 보일 [이름, 값] 줄. */
   facts: [string, string][];
+  /** 기록 도전을 이어 갈 서킷(기록이 있는 첫 서킷). 기록이 없으면 undefined. */
+  track?: string;
 }
 
 interface SaveShape {
@@ -50,13 +52,14 @@ export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returni
   const facts: [string, string][] = [];
   const carId = typeof save?.last?.carId === 'string' ? save.last.carId : undefined;
   const car = CARS.find((c) => c.id === carId);
-  if (car) facts.push(['지난번 차', `${car.brand} ${car.model}`]);
+  if (car) facts.push(['지난번에 탄 차', `${car.brand} ${car.model}`]);
   for (const [id, ko] of TRACKS) {
     const ms = best.get(id);
-    if (ms !== undefined) facts.push([`${ko} 최고 랩`, formatLapTime(ms)]);
+    if (ms !== undefined) facts.push([`${ko} 최고 기록`, formatLapTime(ms)]);
   }
   if (races > 0) facts.push(['레이스', `${races}회 · 우승 ${Math.max(0, num(save?.stats?.wins))}회`]);
-  return { carId: car?.id, facts };
+  const track = TRACKS.find(([id]) => best.has(id))?.[0];
+  return { carId: car?.id, facts, track };
 }
 
 function read<T>(storage: Pick<Storage, 'getItem'> | null, key: string): T | null {

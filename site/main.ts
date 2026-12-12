@@ -6,7 +6,7 @@ import '@fontsource/barlow-semi-condensed/700.css';
 import './site.css';
 import { detectDevice, hasWebGL2 } from './device';
 import { prefetchGame, warmGame } from './prefetch';
-import { readReturning } from './returning';
+import { readReturning, type Returning } from './returning';
 import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
 
@@ -17,12 +17,18 @@ root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ── 다시 온 사람: 지난 기록과 "이어서 달리기"(문구는 CSS가 html[data-returning]으로 바꾼다) ──
-const back = device.canPlay ? readReturning(localStorageOrNull()) : null;
-if (back) {
-  root.dataset.returning = '1';
+// 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
+const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
+for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
+let back = applyReturning();
+
+function applyReturning(): Returning | null {
+  const r = device.canPlay ? readReturning(localStorageOrNull()) : null;
+  if (r) root.dataset.returning = '1';
+  else delete root.dataset.returning;
   const facts = document.querySelector<HTMLElement>('[data-welcome-facts]');
   facts?.replaceChildren(
-    ...back.facts.map(([k, v]) => {
+    ...(r?.facts ?? []).map(([k, v]) => {
       const row = document.createElement('div');
       const dt = document.createElement('dt');
       const dd = document.createElement('dd');
@@ -32,8 +38,12 @@ if (back) {
       return row;
     }),
   );
-} else {
-  delete root.dataset.returning;
+  for (const a of playLinks) {
+    let base = a.dataset.base!;
+    if (a.hasAttribute('data-beat') && r?.track) base = `/play/?mode=challenge&track=${encodeURIComponent(r.track)}`;
+    a.href = withLastCar(new URL(base, location.href).href, r?.carId);
+  }
+  return r;
 }
 
 // ── 시작 버튼 ──
@@ -55,19 +65,23 @@ document.addEventListener('click', (e) => {
     openSheet(a.href, 'no-webgl');
     return;
   }
-  const href = withLastCar(a.href, back?.carId);
   if (launch && !reduceMotion.matches) {
     e.preventDefault();
+    if (navigating) return; // 두 번 눌러도 한 번만 넘어간다
+    navigating = true;
     launch.classList.add('is-on');
+    const href = a.href;
     window.setTimeout(() => location.assign(href), 180);
-  } else if (href !== a.href) {
-    e.preventDefault();
-    location.assign(href);
   }
 });
+let navigating = false;
 
-// 뒤로 가기로 돌아오면(bfcache) 덮개를 걷는다.
-addEventListener('pageshow', () => launch?.classList.remove('is-on'));
+// 뒤로 가기로 돌아오면(bfcache) 덮개를 걷고, 게임에서 쌓인 기록으로 다시 맞춘다.
+addEventListener('pageshow', (e) => {
+  navigating = false;
+  launch?.classList.remove('is-on');
+  if (e.persisted) back = applyReturning();
+});
 
 async function sendToPc(href: string): Promise<void> {
   if (typeof navigator.share === 'function') {
@@ -112,8 +126,11 @@ sheet?.addEventListener('click', async (e) => {
   if (t.closest('[data-share]')) {
     try {
       await navigator.share({ title: 'ALL OUT GT', text: SHARE_TEXT, url });
-    } catch {
-      /* 사용자가 공유 창을 닫음 */
+    } catch (err) {
+      if ((err as DOMException)?.name !== 'AbortError') {
+        setText('[data-sheet-status]', '공유 창을 열지 못했습니다. 링크를 복사해 보내 주세요.');
+        sheet.querySelector<HTMLButtonElement>('[data-copy]')?.focus();
+      }
     }
   }
   if (t.closest('[data-copy]')) {
@@ -154,20 +171,34 @@ if (device.canPlay && !device.saveData) {
   document.addEventListener('focusin', intent);
 }
 
-// ── 맨 위 줄: 첫 화면을 지나면 로고·시작 버튼을 보이고, 휴대폰은 아래 고정 버튼을 띄운다 ──
+// ── 맨 위 줄: 첫 화면 버튼이 안 보이면 로고·시작 버튼을 보이고, 휴대폰은 아래 고정 버튼을 띄운다.
+//    마지막 출발 구역에서는 둘 다 숨긴다(한 화면에 시작 버튼은 하나). ──
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');
 const dock = document.querySelector<HTMLElement>('[data-dock]');
 const heroCta = document.querySelector('[data-hero-cta]');
+const finale = document.querySelector('[data-finale]');
+let heroGone = false;
+let atFinale = false;
+const syncBars = (): void => {
+  topbar?.classList.toggle('is-past', heroGone);
+  topbar?.classList.toggle('is-finale', atFinale);
+  if (dock) {
+    dock.classList.toggle('is-on', heroGone);
+    dock.classList.toggle('is-finale', atFinale);
+    dock.inert = !heroGone || atFinale;
+  }
+};
 if (heroCta) {
   new IntersectionObserver(([entry]) => {
-    const past = !entry!.isIntersecting && entry!.boundingClientRect.top < 0;
-    topbar?.classList.toggle('is-past', past);
-    if (dock) {
-      dock.classList.toggle('is-on', past);
-      dock.setAttribute('aria-hidden', String(!past));
-      dock.querySelector('a')?.setAttribute('tabindex', past ? '0' : '-1');
-    }
+    heroGone = !entry!.isIntersecting;
+    syncBars();
   }).observe(heroCta);
+}
+if (finale) {
+  new IntersectionObserver(([entry]) => {
+    atFinale = entry!.isIntersecting;
+    syncBars();
+  }, { rootMargin: '0px 0px -30% 0px' }).observe(finale);
 }
 const onScroll = (): void => {
   topbar?.classList.toggle('is-scrolled', scrollY > 8);

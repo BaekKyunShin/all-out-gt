@@ -6,6 +6,9 @@ const DEFAULT_CAR = 'lamborghini-aventador-svj';
 const CAR_IDS = new Set(CARS.map((c) => c.id));
 
 const done = new Set<string>();
+/** 미리 받은 차 모델(한 대에 1.5~6.7MB). */
+const warmed = new Set<string>();
+const MAX_WARM_CARS = 2;
 
 function prefetch(href: string, as?: string): void {
   if (done.has(href)) return;
@@ -52,11 +55,14 @@ export function prefetchGame(device: Device): void {
 
 /**
  * 시작 버튼에 손이 오래(200ms) 머물렀을 때: 첫 화면에 서는 차 모델(1.5~6.7MB)을 받아 둔다.
- * 링크에 차가 정해져 있으면 그 차, 아니면 지난번 차, 처음이면 기본 차. 게임이 아는 차만.
+ * 링크에 차가 정해져 있으면 그 차, 아니면 지난번 차, 처음이면 기본 차. 게임이 아는 차만, 한 페이지에서 두 대까지.
  */
 export function warmGame(carId: string | undefined, device: Device): void {
   if (device.saveData) return;
   if (!speculation) prefetch('/play/', 'document');
   const id = carId && CAR_IDS.has(carId) ? carId : DEFAULT_CAR;
+  // 차고 카드를 훑기만 해도 모델을 줄줄이 받지 않게, 한 페이지에서 두 대까지만.
+  if (warmed.size >= MAX_WARM_CARS && !warmed.has(id)) return;
+  warmed.add(id);
   prefetch(`/assets/cars/${id}.glb`, 'fetch');
 }

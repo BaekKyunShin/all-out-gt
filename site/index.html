@@ -12,9 +12,11 @@
     <script>
       (function () {
         var d = document.documentElement;
+        d.classList.add('js');
         var q = new URLSearchParams(location.search);
         var game = %GAME_PARAMS%;
         if (location.pathname === '/' && game.some(function (k) { return q.has(k); })) {
+          d.style.visibility = 'hidden';
           location.replace('/play/' + location.search + location.hash);
           return;
         }
@@ -22,16 +24,18 @@
         var touchOnly = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
         var mobileUa = /Android.+Mobile|iPhone|iPod|Windows Phone|Mobi/i.test(navigator.userAgent);
         d.dataset.platform = touchOnly || mobileUa ? 'touch' : 'desktop';
-        try {
-          var s = JSON.parse(localStorage.getItem('apex-overdrive:save') || 'null');
-          var g = JSON.parse(localStorage.getItem('apex-overdrive:ghosts') || 'null');
-          var played = (s && s.stats && s.stats.races > 0) || (s && s.records && Object.keys(s.records).length > 0) || (g && g.slots && Object.keys(g.slots).length > 0);
-          if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
-        } catch (e) {}
+        var read = function (k) {
+          try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+        };
+        var s = read('apex-overdrive:save') || {};
+        var g = read('apex-overdrive:ghosts') || {};
+        var some = function (o) { return !!o && typeof o === 'object' && Object.keys(o).length > 0; };
+        var played = (s.stats && typeof s.stats.races === 'number' && s.stats.races > 0) || some(s.records) || some(g.slots);
+        if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
       })();
     </script>
-    <title>ALL OUT GT – 설치 없이 브라우저에서 바로 하는 무료 3D 레이싱 게임</title>
-    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 자동차 레이싱 게임. 실사 슈퍼카 12종으로 해안·도심 서킷을 낮·노을·밤, 비·안개·눈 속에서 달려 보세요." />
+    <title>무료 3D 레이싱 게임 ALL OUT GT – 설치 없이 브라우저에서 바로</title>
+    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 자동차 레이싱 게임. 스포츠카·슈퍼카 12대로 해안·도심 서킷에서 AI와 겨루고, 낮·밤·비·눈 속 기록 도전도 즐겨 보세요." />
     <link rel="canonical" href="https://all-out-gt.vercel.app/" />
     <meta name="theme-color" content="#07090c" />
     <meta name="color-scheme" content="dark" />
@@ -43,7 +47,7 @@
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
     <!-- 첫 화면 그림(LCP): 가로 화면과 세로 화면에 맞는 것 하나만 먼저 받는다. 두 media는 겹치지 않고, <picture>의 것과 같아야 한다. -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="not all and (max-aspect-ratio: 4/5)"
-      imagesrcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w, /site/hero-night-rain-2560.webp 2560w" imagesizes="max(100vw, 177.8vh)" />
+      imagesrcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w, /site/hero-night-rain-2560.webp 2560w" imagesizes="max(122vw, 177.8vh)" />
     <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(max-aspect-ratio: 4/5)"
       imagesrcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" imagesizes="100vw" />
 
@@ -80,7 +84,7 @@
             "@id": "https://all-out-gt.vercel.app/#game",
             "name": "ALL OUT GT",
             "url": "https://all-out-gt.vercel.app/",
-            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 실사 슈퍼카 12종, 해안·도심 서킷 2곳, 시간대 3가지와 날씨 4가지.",
+            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 실제 스포츠카·슈퍼카 12대, 해안·도심 서킷 2곳, 시간대 3가지와 날씨 4가지.",
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
@@ -99,9 +103,9 @@
               { "@type": "Question", "name": "정말 무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네. 결제도 광고도 없습니다. 설치나 가입 없이 바로 플레이할 수 있습니다." } },
               { "@type": "Question", "name": "휴대폰이나 태블릿에서도 할 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직은 PC에서만 할 수 있습니다. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두는 방법을 안내합니다." } },
               { "@type": "Question", "name": "어떤 PC와 브라우저가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "데스크톱용 크롬·엣지·사파리 최신 버전과 키보드가 필요합니다. 화면이 끊기면 게임 설정에서 그래픽 품질을 중간이나 낮음으로 낮춰 보세요." } },
-              { "@type": "Question", "name": "기록은 어디에 저장되나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 관리되고, 브라우저 데이터를 지우면 기록도 함께 지워집니다." } },
+              { "@type": "Question", "name": "기록은 어디에 저장되나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 저장되고, 브라우저 데이터를 지우면 기록도 함께 지워집니다." } },
               { "@type": "Question", "name": "게임패드로 할 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직은 키보드만 지원합니다." } },
-              { "@type": "Question", "name": "온라인 대전이나 랭킹은 언제 생기나요?", "acceptedAnswer": { "@type": "Answer", "text": "온라인 기록판을 먼저 준비하고 있고, 그다음 친구와 함께 달리기, 공개 매칭 순서로 열 예정입니다." } },
+              { "@type": "Question", "name": "온라인 대전이나 랭킹은 언제 생기나요?", "acceptedAnswer": { "@type": "Answer", "text": "온라인 기록판을 먼저 준비하고 있고, 그다음 친구와 함께 달리기, 공개 매칭 순서로 열 예정입니다. 아직 정해진 날짜는 없습니다." } },
               { "@type": "Question", "name": "실제 자동차 회사와 관련이 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "아니요. 게임에 나오는 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다." } }
             ]
           }
@@ -126,7 +130,7 @@
         </nav>
         <!-- 시작 버튼 문구는 셋(처음 · 다시 온 사람 · 휴대폰). 보이는 하나만 읽힌다(site.css의 .v-*). -->
         <a class="btn btn--go btn--sm topbar__cta" href="/play/" data-play>
-          <span class="v-new">게임 시작</span><span class="v-back">이어서 달리기</span>
+          <span class="v-new">무료로 달리기</span><span class="v-back">이어서 달리기</span>
         </a>
       </div>
     </header>
@@ -139,30 +143,32 @@
             srcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" sizes="100vw" />
           <img src="/site/hero-night-rain-1920.webp"
             srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w, /site/hero-night-rain-2560.webp 2560w"
-            sizes="max(100vw, 177.8vh)" width="1920" height="1080" fetchpriority="high"
+            sizes="max(122vw, 177.8vh)" width="1920" height="1080" fetchpriority="high"
             alt="비 내리는 밤, 빌딩 사이 도심 서킷을 달리는 흰색 포르쉐 911 GT3 RS. 젖은 노면에 불빛이 번진다." />
         </picture>
         <div class="hero__shade" aria-hidden="true"></div>
 
         <div class="hero__body wrap">
           <img class="hero__logo" src="/assets/brand/logo.svg" alt="" width="799" height="260" />
-          <h1 id="hero-title" class="hero__title">브라우저에서 바로 달리는<br />실사 3D 레이싱 게임</h1>
-          <p class="hero__lead">설치도 가입도 필요 없습니다.<br class="br-wide" /> 실제 슈퍼카 12종으로 해안과 도심 서킷을 달려 보세요.</p>
+          <h1 id="hero-title" class="hero__title">브라우저에서 바로 달리는<br />무료 3D 레이싱 게임</h1>
+          <p class="hero__lead">스포츠카부터 하이퍼카까지 실제 차 12대로,<br class="br-wide" /> 해안과 도심 서킷을 비 오는 밤에도 눈 내리는 낮에도 달려 보세요.</p>
 
           <div class="hero__actions">
             <a class="btn btn--go" href="/play/" data-play data-hero-cta>
               <span class="v-new">지금 무료로 달리기</span><span class="v-back">이어서 달리기</span><span class="v-touch">PC로 링크 보내기</span>
               <svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
             </a>
-            <a class="btn btn--ghost hide-touch" href="#controls">조작법 보기</a>
+            <a class="btn btn--ghost hide-touch only-new" href="#controls">조작법 보기</a>
+            <!-- 다시 온 사람: 기록이 있는 서킷의 기록 도전으로(주소는 main.ts가 채운다) -->
+            <a class="btn btn--ghost only-back" href="/play/?mode=challenge" data-play data-beat>기록 깨러 가기</a>
           </div>
           <p class="hero__note">
-            <span class="v-new v-back">무료 · 설치·가입 없음 · PC 키보드 전용</span><span class="v-touch">PC 키보드로 하는 게임입니다. 링크를 PC로 보내 두고 이어서 달려 보세요.</span>
+            <span class="v-new v-back">무료 · 설치·가입 없음 · 키보드 방향키로 운전</span><span class="v-touch">PC 키보드로 하는 게임입니다. 링크를 PC로 보내 두고, PC에서 바로 달려 보세요.</span>
           </p>
 
           <!-- 다시 온 사람: 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). 자리는 그리기 전에 잡고, 내용은 main.ts가 채운다. -->
           <div class="welcome" data-welcome>
-            <p class="welcome__hi">다시 오셨네요</p>
+            <p class="welcome__hi">내 기록</p>
             <dl class="welcome__facts" data-welcome-facts></dl>
           </div>
 
@@ -170,10 +176,10 @@
         </div>
 
         <ul class="hero__specs wrap" aria-label="게임 한눈에 보기">
-          <li><b class="num">12</b><span>실사 슈퍼카</span></li>
+          <li><b class="num">12</b><span>실사 차량</span></li>
           <li><b class="num">2</b><span>서킷</span></li>
           <li><b class="num">3<small>×</small>4</b><span>시간대 × 날씨</span></li>
-          <li><b class="num">8</b><span>한 레이스 최대 대수</span></li>
+          <li><b class="num">8</b><span>최대 출전 대수</span></li>
         </ul>
       </section>
 
@@ -200,14 +206,14 @@
               </div>
               <div class="seg" role="radiogroup" aria-label="장면 고르기" aria-controls="cond-frames">
                 <button type="button" role="radio" aria-checked="true" data-cond-pick="sunset" data-href="/play/?track=coast&amp;tod=sunset&amp;weather=clear">노을 · 맑음</button>
-                <button type="button" role="radio" aria-checked="false" data-cond-pick="day" data-href="/play/?track=city&amp;tod=day&amp;weather=clear">낮 · 맑음</button>
-                <button type="button" role="radio" aria-checked="false" data-cond-pick="night-rain" data-href="/play/?track=city&amp;tod=night&amp;weather=rain">밤 · 비</button>
+                <button type="button" role="radio" aria-checked="false" data-cond-pick="day" tabindex="-1" data-href="/play/?track=city&amp;tod=day&amp;weather=clear">낮 · 맑음</button>
+                <button type="button" role="radio" aria-checked="false" data-cond-pick="night-rain" tabindex="-1" data-href="/play/?track=city&amp;tod=night&amp;weather=rain">밤 · 비</button>
               </div>
             </div>
             <div class="feature__text">
               <h3>날씨가 바뀌면 주행도 바뀝니다</h3>
               <p>비가 오면 노면이 미끄러워지고, 밤에는 가로등 불빛이 젖은 도로에 번집니다. 낮·노을·밤과 맑음·비·안개·눈을 마음대로 섞어 보세요.</p>
-              <a class="link" href="/play/?track=coast&amp;tod=sunset&amp;weather=clear" data-play data-cond-link>이 장면으로 바로 달리기</a>
+              <a class="link hide-touch" href="/play/?track=coast&amp;tod=sunset&amp;weather=clear" data-play data-cond-link>이 장면으로 바로 달리기</a>
             </div>
           </article>
 
@@ -219,8 +225,8 @@
             </figure>
             <div class="feature__text">
               <h3>AI 7대와 벌이는 접전</h3>
-              <p>상대 차도 플레이어와 똑같은 물리로 달립니다. 뒤에 바짝 붙어 슬립스트림을 타고, 드리프트로 점수를 쌓으며 순위를 끌어올려 보세요.</p>
-              <a class="link" href="/play/?track=coast" data-play>AI와 바로 레이스 하기</a>
+              <p>상대 차도 플레이어와 똑같은 물리로 달립니다. 뒤에 바짝 붙어 슬립스트림을 타고, 드리프트로 부스트 게이지를 채워 순위를 끌어올려 보세요.</p>
+              <a class="link hide-touch" href="/play/?track=coast" data-play>AI와 바로 레이스하기</a>
             </div>
           </article>
 
@@ -235,13 +241,13 @@
                   <p><span>차이</span><b class="num timing__gain">−0.214</b></p>
                 </div>
                 <div class="timing__bar"><i style="--p: 0.72"></i></div>
-                <p class="timing__keys"><kbd>⌫</kbd> 다시 시작</p>
+                <p class="timing__keys"><kbd>Backspace</kbd> 다시 시작</p>
               </div>
             </div>
             <div class="feature__text">
               <h3>어제의 나와 겨루는 기록 도전</h3>
-              <p>혼자 한 바퀴를 달리면 내 최고 기록이 반투명한 차가 되어 함께 달립니다. 마음에 들지 않으면 <kbd>⌫</kbd> 한 번으로 곧바로 다시 출발하세요.</p>
-              <a class="link" href="/play/?mode=challenge" data-play>기록 도전 바로 하기</a>
+              <p>혼자 한 바퀴를 달리면 내 최고 기록이 반투명한 차가 되어 함께 달립니다. 마음에 들지 않으면 <kbd>Backspace</kbd> 한 번으로 곧바로 다시 출발하세요.</p>
+              <a class="link hide-touch" href="/play/?mode=challenge" data-play>바로 기록 도전하기</a>
             </div>
           </article>
         </div>
@@ -252,8 +258,8 @@
         <div class="wrap">
           <header class="section__head">
             <p class="eyebrow">차고</p>
-            <h2 id="garage-title">고르는 재미가 있는 12대</h2>
-            <p class="section__lead">입문용 B 클래스부터 하이퍼카 S 클래스까지. 카드를 누르면 그 차로 바로 레이스를 시작합니다.</p>
+            <h2 id="garage-title">스포츠카부터 하이퍼카까지, 12대</h2>
+            <p class="section__lead">B 클래스부터 S 클래스까지. <span class="v-new v-back">카드를 누르면 그 차로 바로 레이스를 시작합니다.</span><span class="v-touch">PC에서 카드를 누르면 그 차로 바로 레이스가 시작됩니다.</span></p>
           </header>
           <!-- 차 목록은 빌드가 src/data/cars.ts에서 만든다(site/plugin.ts). 게임에 차가 늘면 여기도 같이 는다. -->
           <ul class="cars" data-cars>
@@ -281,7 +287,7 @@
                   <div><dt>길이</dt><dd class="num">3.5<small>km</small></dd></div>
                   <div><dt>난이도</dt><dd>쉬움</dd></div>
                 </dl>
-                <a class="link" href="/play/?track=coast" data-play>여기서 바로 달리기</a>
+                <a class="link hide-touch" href="/play/?track=coast" data-play>여기서 바로 달리기</a>
               </div>
             </article>
             <article class="track" data-reveal>
@@ -295,7 +301,7 @@
                   <div><dt>길이</dt><dd class="num">3.4<small>km</small></dd></div>
                   <div><dt>난이도</dt><dd>보통</dd></div>
                 </dl>
-                <a class="link" href="/play/?track=city" data-play>여기서 바로 달리기</a>
+                <a class="link hide-touch" href="/play/?track=city" data-play>여기서 바로 달리기</a>
               </div>
             </article>
           </div>
@@ -325,6 +331,7 @@
               <div><dt><kbd>R</kbd></dt><dd>트랙으로 돌아가기</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
               <div><dt><kbd>F</kbd></dt><dd>전체 화면</dd></div>
+              <div><dt><kbd>Backspace</kbd></dt><dd>기록 도전 다시 시작</dd></div>
             </dl>
           </div>
         </div>
@@ -352,7 +359,7 @@
             <li class="road__step">
               <p class="road__state">그다음</p>
               <h3>친구와 함께 달리기</h3>
-              <p>링크 하나로 친구를 불러 같은 레이스에</p>
+              <p>링크 하나로 친구를 불러 같은 레이스에서 달리기</p>
             </li>
             <li class="road__step">
               <p class="road__state">그 뒤</p>
@@ -362,7 +369,7 @@
           </ol>
           <!-- 온라인 기록판이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). -->
           <div class="board" data-leaderboard hidden></div>
-          <p class="road__log"><a class="link" href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록 보기</a></p>
+          <p class="road__log"><a class="link" href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록 보기</a><a class="link" href="https://github.com/BaekKyunShin/all-out-gt/issues" rel="noopener">의견·버그 보내기</a></p>
         </div>
       </section>
 
@@ -377,16 +384,16 @@
             <details><summary>정말 무료인가요?</summary><p>네. 결제도 광고도 없습니다. 설치나 가입 없이 바로 플레이할 수 있습니다.</p></details>
             <details><summary>휴대폰이나 태블릿에서도 할 수 있나요?</summary><p>아직은 PC에서만 할 수 있습니다. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두는 방법을 안내합니다.</p></details>
             <details><summary>어떤 PC와 브라우저가 필요한가요?</summary><p>데스크톱용 크롬·엣지·사파리 최신 버전과 키보드가 필요합니다. 화면이 끊기면 게임 설정에서 그래픽 품질을 중간이나 낮음으로 낮춰 보세요.</p></details>
-            <details><summary>기록은 어디에 저장되나요?</summary><p>지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 관리되고, 브라우저 데이터를 지우면 기록도 함께 지워집니다.</p></details>
+            <details><summary>기록은 어디에 저장되나요?</summary><p>지금은 쓰고 있는 브라우저 안에 저장됩니다. 다른 브라우저나 시크릿 창에서는 기록이 따로 저장되고, 브라우저 데이터를 지우면 기록도 함께 지워집니다.</p></details>
             <details><summary>게임패드로 할 수 있나요?</summary><p>아직은 키보드만 지원합니다.</p></details>
-            <details><summary>온라인 대전이나 랭킹은 언제 생기나요?</summary><p>온라인 기록판을 먼저 준비하고 있고, 그다음 친구와 함께 달리기, 공개 매칭 순서로 열 예정입니다.</p></details>
+            <details><summary>온라인 대전이나 랭킹은 언제 생기나요?</summary><p>온라인 기록판을 먼저 준비하고 있고, 그다음 친구와 함께 달리기, 공개 매칭 순서로 열 예정입니다. 아직 정해진 날짜는 없습니다.</p></details>
             <details><summary>실제 자동차 회사와 관련이 있나요?</summary><p>아니요. 게임에 나오는 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다.</p></details>
           </div>
         </div>
       </section>
 
       <!-- ───────── 마지막 출발 ───────── -->
-      <section class="finale" aria-labelledby="finale-title">
+      <section class="finale" aria-labelledby="finale-title" data-finale>
         <div class="wrap finale__in">
           <h2 id="finale-title">출발선에 설 시간입니다</h2>
           <p>설치도 가입도 없이, 지금 이 창에서.</p>
@@ -417,7 +424,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         <p class="eyebrow" data-sheet-eyebrow>PC 전용</p>
-        <h2 id="sheet-title" data-sheet-title>이 게임은 PC 키보드로 즐기는 게임입니다</h2>
+        <h2 id="sheet-title" data-sheet-title>PC에서 키보드로 즐기는 게임입니다</h2>
         <p class="sheet__body" id="sheet-body" data-sheet-body>카카오톡 '나와의 채팅'으로 링크를 보내 두면 PC에서 바로 열 수 있습니다.</p>
         <div class="sheet__actions">
           <button type="button" class="btn btn--go btn--block" data-share autofocus>PC로 링크 보내기</button>
@@ -434,8 +441,8 @@
     </div>
 
     <!-- 휴대폰: 첫 화면을 지나면 아래에 붙는 버튼 -->
-    <div class="dock" data-dock aria-hidden="true">
-      <a class="btn btn--go btn--block" href="/play/" data-play tabindex="-1"><span>PC로 링크 보내기</span></a>
+    <div class="dock" data-dock inert>
+      <a class="btn btn--go btn--block" href="/play/" data-play><span>PC로 링크 보내기</span></a>
     </div>
 
     <script type="module" src="./main.ts"></script>

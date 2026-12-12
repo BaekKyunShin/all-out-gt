@@ -12,6 +12,9 @@ test('랜딩이 오류 없이 열리고, 「지금 무료로 달리기」를 누
   await expect(page.getByRole('heading', { level: 1 })).toContainText('브라우저에서 바로 달리는');
   const cta = page.locator('[data-hero-cta]');
   await expect(cta).toBeVisible();
+  // 처음 온 사람: 버튼 아래 안내 한 줄이 보이고, 「기록 깨러 가기」는 없다.
+  await expect(page.locator('.hero__note')).toContainText('무료 · 설치·가입 없음');
+  await expect(page.locator('[data-beat]')).toBeHidden();
   await cta.click();
   await page.waitForURL('**/play/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
@@ -62,6 +65,9 @@ test('다시 온 사람: 지난 기록을 보이고, 시작 버튼은 「이어�
   await expect(page.locator('html')).toHaveAttribute('data-returning', '1');
   await expect(page.locator('[data-welcome]')).toContainText('1:03.061');
   await expect(page.locator('[data-hero-cta]')).toHaveText(/이어서 달리기/);
-  await page.locator('a[href="/play/?track=city"]').click();
+  await expect(page.locator('.hero__note')).toBeVisible();
+  // 기록이 있는 서킷의 기록 도전으로, 지난번 차를 타고
+  await expect(page.locator('[data-beat]')).toHaveAttribute('href', /\/play\/\?mode=challenge&track=coast&car=mclaren-720s$/);
+  await page.locator('a[data-base="/play/?track=city"]').click();
   await page.waitForURL('**/play/?track=city&car=mclaren-720s');
 });

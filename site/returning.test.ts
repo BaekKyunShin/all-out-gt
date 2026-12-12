@@ -26,10 +26,11 @@ describe('readReturning', () => {
       }),
     );
     expect(r?.carId).toBe('porsche-911-gt3-rs');
+    expect(r?.track).toBe('coast');
     expect(r?.facts).toEqual([
-      ['지난번 차', 'Porsche 911 GT3 RS'],
-      ['크레센트 베이 최고 랩', '1:03.061'],
-      ['네오 시티 최고 랩', '1:35.432'],
+      ['지난번에 탄 차', 'Porsche 911 GT3 RS'],
+      ['크레센트 베이 최고 기록', '1:03.061'],
+      ['네오 시티 최고 기록', '1:35.432'],
       ['레이스', '4회 · 우승 1회'],
     ]);
   });
@@ -41,12 +42,18 @@ describe('readReturning', () => {
         'apex-overdrive:ghosts': { version: 1, slots: { 'coast:wet': { best: { lapMs: 70_000 } }, 'coast:dry': { best: { lapMs: 62_500 } } } },
       }),
     );
-    expect(r?.facts).toEqual([['크레센트 베이 최고 랩', '1:02.500']]);
+    expect(r?.facts).toEqual([['크레센트 베이 최고 기록', '1:02.500']]);
   });
 
   it('모르는 차와 음수 값은 보이지 않는다', () => {
     const r = readReturning(store({ 'apex-overdrive:save': { last: { carId: 'nope' }, stats: { races: 2, wins: -3 } } }));
     expect(r?.carId).toBeUndefined();
+    expect(r?.track).toBeUndefined();
     expect(r?.facts).toEqual([['레이스', '2회 · 우승 0회']]);
+  });
+
+  it('기록 도전을 이어 갈 서킷: 기록이 도심에만 있으면 도심', () => {
+    const r = readReturning(store({ 'apex-overdrive:ghosts': { slots: { 'city:wet': { best: { lapMs: 99_000 } } } } }));
+    expect(r?.track).toBe('city');
   });
 });

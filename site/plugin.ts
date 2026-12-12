@@ -129,10 +129,11 @@ export function renderCars(): string {
       const ko = BRAND_KO[c.brand] ?? c.brand;
       return `<li class="car" data-class="${esc(c.carClass)}">
               <a class="car__link" href="/play/?car=${encodeURIComponent(c.id)}" data-play data-car="${esc(c.id)}">
-                <span class="car__class">${esc(c.carClass)}</span>
+                <span class="car__head">
+                  <span class="car__name"><span class="car__brand">${esc(ko)}</span><span class="car__model">${esc(c.model)}</span></span>
+                  <span class="car__class" title="${esc(c.carClass)} 클래스">${esc(c.carClass)}</span>
+                </span>
                 <img class="car__img" src="/assets/cars/thumbs/${encodeURIComponent(c.id)}.webp" width="960" height="320" loading="lazy" decoding="async" alt="${esc(name)} 옆모습" />
-                <span class="car__brand">${esc(ko)}</span>
-                <span class="car__model">${esc(c.model)}</span>
                 <span class="car__specs">
                   <span><b class="num">${c.engine.powerHp.toLocaleString('en-US')}<i>hp</i></b><small>출력</small></span>
                   <span><b class="num">${c.targets.zeroTo100.toFixed(1)}<i>초</i></b><small>제로백</small></span>

@@ -35,7 +35,7 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   const title = /<title>([^<]+)<\/title>/.exec(html)?.[1];
   // 게임 탭 제목은 짧게, 랜딩(검색 결과에 나오는 제목)은 무엇인지 말한다.
   if (file === GAME_HTML) expect(title).toBe('ALL OUT GT');
-  else expect(title).toMatch(/^ALL OUT GT – .*레이싱/);
+  else expect(title).toMatch(/레이싱 게임 ALL OUT GT – /);
   expect(meta('property', 'og:site_name')).toBe('ALL OUT GT');
   expect(meta('property', 'og:title')).toBe('ALL OUT GT');
   expect(meta('property', 'og:image:alt')).toContain('ALL OUT GT 로고');
