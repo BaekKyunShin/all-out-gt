@@ -94,20 +94,19 @@ export function apiMiddleware(load: () => Promise<ApiRuntime>): Connect.NextHand
 async function serve(route: Route, req: IncomingMessage, res: ServerResponse, load: () => Promise<ApiRuntime>): Promise<void> {
   const { handle, maxBody, deps } = await load();
   const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBody(req, maxBody);
-  if (body === 'size') {
-    // 나머지 몸통은 읽지 않고 연결을 닫는다
-    res.setHeader('connection', 'close');
-    return send(res, error(413, 'size'));
-  }
+  if (body === 'size') return send(res, error(413, 'size'));
   await send(res, await handle(route, toWebRequest(req, body), deps));
 }
 
 /**
- * 몸통을 limit 바이트까지 읽는다. 알린 길이(content-length)나 읽은 길이가 넘으면 'size'(더 읽지 않는다 — 배포 처리기도 같은 상한으로 413).
- * 넘친 뒤 오는 조각은 버린다.
+ * 몸통을 limit 바이트까지 모은다. 알린 길이(content-length)나 읽은 길이가 넘으면 'size'(배포 처리기도 같은 상한으로 413).
+ * 넘친 몸통은 모으지 않고 끝까지 읽어 버린다 — 연결을 끊으면 아직 보내는 쪽이 ECONNRESET을 받아 413 답을 보지 못한다.
  */
 function readBody(req: IncomingMessage, limit: number): Promise<Buffer | 'size'> {
-  if (Number(req.headers['content-length']) > limit) return Promise.resolve('size');
+  if (Number(req.headers['content-length']) > limit) {
+    req.resume();
+    return Promise.resolve('size');
+  }
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
