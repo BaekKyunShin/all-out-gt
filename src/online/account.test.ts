@@ -8,15 +8,19 @@ class MemStorage implements StorageLike {
   map = new Map<string, string>();
   failWrites = false;
   failReads = false;
+  /** setItem·removeItem을 부른 횟수(실패한 것도 센다). */
+  writes = 0;
   getItem(k: string): string | null {
     if (this.failReads) throw new Error('SecurityError');
     return this.map.get(k) ?? null;
   }
   setItem(k: string, v: string): void {
+    this.writes++;
     if (this.failWrites) throw new Error('QuotaExceededError');
     this.map.set(k, v);
   }
   removeItem(k: string): void {
+    this.writes++;
     if (this.failWrites) throw new Error('SecurityError');
     this.map.delete(k);
   }
@@ -87,11 +91,13 @@ describe('처음 상태', () => {
     ['닉네임이 글자 아님', '{"nickname":3}'],
     ['빈 닉네임', '{"nickname":""}'],
     ['공백뿐', '{"nickname":"   "}'],
-  ])('기억이 깨졌으면(%s) 로그인 전으로 보고 그 키를 지운다', (_why, raw) => {
+  ])('기억의 모양이 틀리면(%s) 로그인 전으로 보되 지우지는 않는다(배포 뒤 옛 탭·새 탭의 저장 꼴이 다를 수 있다)', (_why, raw) => {
     const mem = new MemStorage();
     mem.setItem(ACCOUNT_KEY, raw);
+    mem.writes = 0;
     expect(new AccountState(mem).nickname).toBeUndefined();
-    expect(mem.map.has(ACCOUNT_KEY)).toBe(false);
+    expect(mem.getItem(ACCOUNT_KEY)).toBe(raw);
+    expect(mem.writes).toBe(0);
   });
 
   it('저장소를 읽을 수 없으면 로그인 전', () => {
@@ -121,6 +127,18 @@ describe('set · clear', () => {
     expect(account.nickname).toBeUndefined();
     expect(mem.map.has(ACCOUNT_KEY)).toBe(false);
     expect(seen).toEqual([undefined]);
+  });
+
+  it('바뀔 때만 저장소에 쓴다(같은 값의 set·clear는 쓰지 않는다)', () => {
+    const mem = storedAs('김GT');
+    mem.writes = 0;
+    const account = new AccountState(mem);
+    account.set('김GT');
+    expect(mem.writes).toBe(0);
+    account.clear();
+    expect(mem.writes).toBe(1);
+    account.clear();
+    expect(mem.writes).toBe(1);
   });
 
   it('같은 값이면 알리지 않는다', () => {
@@ -350,6 +368,28 @@ describe('다른 탭(storage 이벤트)', () => {
     const { seen } = watch(account);
     win.fire(ACCOUNT_KEY);
     expect(seen).toEqual([]);
+  });
+
+  it('다른 탭의 바뀜을 따라갈 때 저장소에 다시 쓰지 않는다(모양이 틀린 값도 그대로 둔다)', () => {
+    const mem = new MemStorage();
+    const win = new FakeWindow();
+    const account = new AccountState(mem);
+    account.listen(win);
+    const otherTab = (raw: string | null): void => {
+      if (raw === null) mem.map.delete(ACCOUNT_KEY);
+      else mem.map.set(ACCOUNT_KEY, raw);
+      win.fire(ACCOUNT_KEY);
+    };
+    otherTab(JSON.stringify({ nickname: '김GT' }));
+    otherTab(null);
+    otherTab('{"nick":"새 꼴"}');
+    expect(account.nickname).toBeUndefined();
+    mem.map.set(ACCOUNT_KEY, JSON.stringify({ nickname: '김GT' }));
+    mem.map.delete('apex-overdrive:save');
+    win.fire(null);
+    expect(account.nickname).toBe('김GT');
+    expect(mem.writes).toBe(0);
+    expect(mem.getItem(ACCOUNT_KEY)).toBe('{"nickname":"김GT"}');
   });
 
   it('듣기를 끊으면 무시한다', () => {

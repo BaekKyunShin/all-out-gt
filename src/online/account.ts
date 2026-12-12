@@ -73,6 +73,8 @@ export class AccountState {
   /**
    * 서버(`api.me()`)에 맞춘다 — App이 시작할 때 부른다. 성공이면 서버 닉네임으로(기억과 다르면 바뀐다), auth(로그인 풀림·없음)면 지우고,
    * 그 밖의 실패(인터넷·서버·한도…)면 기억한 닉네임을 그대로 둔다. 날아가는 동안 set·clear·다른 탭의 바뀜·새 refresh가 있었으면 답을 버린다.
+   * 알려진 한계: 다른 탭이 이미 기억된 것과 같은 닉네임으로 다시 로그인하면 저장값이 그대로라 storage 이벤트가 오지 않아, 이 탭의 늦은 auth 답이
+   * 지울 수 있다(드물고, 다음 refresh가 바로잡는다).
    */
   async refresh(api: Pick<Api, 'me'>): Promise<void> {
     const epoch = ++this.epoch;
@@ -115,7 +117,10 @@ export class AccountState {
     for (const listener of this.listeners) listener(this.current);
   }
 
-  /** 기억한 닉네임. 읽을 수 없으면 없음, 모양이 틀리면 키를 지우고 없음(비밀·기록이 아니라 버려도 된다). */
+  /**
+   * 기억한 닉네임. 읽을 수 없거나 모양이 틀리면 없는 것으로 보기만 하고 지우지 않는다 — 배포 뒤 옛 탭·새 탭이 같이 열려 저장 꼴이 다르면
+   * 한 탭이 다른 탭의 로그인 값을 지우게 된다(로그인·로그아웃·refresh의 쓰기가 덮어쓴다).
+   */
   private read(): string | undefined {
     let raw: string | null;
     try {
@@ -123,10 +128,7 @@ export class AccountState {
     } catch {
       return undefined;
     }
-    if (raw === null) return undefined;
-    const nickname = parseNickname(raw);
-    if (nickname === undefined) this.write(undefined);
-    return nickname;
+    return raw === null ? undefined : parseNickname(raw);
   }
 
   /** 쓰기 실패(용량·차단)는 삼킨다 — 메모리 값은 이미 바뀌었다. */
