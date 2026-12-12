@@ -70,6 +70,31 @@ describe('기록 검증(설계 3-3)', () => {
     expect(verifySubmission(real({ inputs }))).toEqual({ ok: false, reason: 'unfinished' });
   });
 
+  it.each([
+    ['null', null],
+    ['숫자', 42],
+    ['글자', 'coast'],
+    ['배열', [real()]],
+    ['빈 객체', {}],
+    ['물리 버전이 글자', { ...real(), sim: String(SIM_VERSION) }],
+    ['트랙 없음', { ...real(), trackId: undefined }],
+    ['트랙이 숫자', { ...real(), trackId: 7 }],
+    ['차가 null', { ...real(), carId: null }],
+    ['노면이 숫자', { ...real(), surface: 1 }],
+    ['보조 단계가 글자', { ...real(), assists: '0' }],
+  ])('모양이 틀린 요청(%s) → 예외 없이 cell', (_, body) => {
+    expect(verifySubmission(body)).toEqual({ ok: false, reason: 'cell' });
+  });
+
+  it.each([
+    ['없음', undefined],
+    ['숫자', 123],
+    ['null', null],
+    ['배열', [fixture.inputs]],
+  ])('조작 기록이 글자가 아님(%s) → 예외 없이 decode', (_, inputs) => {
+    expect(verifySubmission({ ...real(), inputs })).toEqual({ ok: false, reason: 'decode' });
+  });
+
   it('키보드로 낼 수 없는 값(조향 0.5) → 다시 달리기 전에 value', () => {
     const inputs = spoiled((log) => {
       log.changes[1]!.steer = 0.5;

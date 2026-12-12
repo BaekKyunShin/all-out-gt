@@ -1,8 +1,7 @@
 import { fromBase64 } from '../src/core/base64';
 import { CARS } from '../src/data/cars';
-import { SURFACES } from '../src/data/challenge';
+import { SURFACES, type Surface } from '../src/data/challenge';
 import { isChallengeTrack, trackById } from '../src/data/tracks';
-import type { Submission } from '../src/online/submission';
 import { decodeInputs } from '../src/sim/race/ghostCodec';
 import type { InputLog } from '../src/sim/race/ghostTypes';
 import { checkInputLog, type LogProblem } from '../src/sim/race/inputLogCheck';
@@ -23,17 +22,23 @@ export type VerifyResult = { ok: true; lapMs: number; carClass: CarClass } | { o
 const tracks = new Map<string, Track>();
 
 /**
- * 올린 기록을 검증한다(설계 3-3의 2~4): 칸 → 물리 버전 → 조작 기록 풀기·검사 → 같은 판을 지어(soloStart) 다시 달리기.
+ * 올린 기록을 검증한다(설계 3-3의 2~4): 물리 버전 → 칸 → 조작 기록 풀기·검사 → 같은 판을 지어(soloStart) 다시 달리기.
+ * 요청 본문을 그대로 받는다(모양은 src/online/submission.ts의 Submission): 모양이 틀리면 예외 없이 cell(조작 기록이 글자가 아니면 decode).
  * 랩은 서버가 다시 달린 값만 쓴다(브라우저가 보낸 clientLapMs는 보지 않는다). 보조 묶음은 받지 않고 단계로만 만든다.
  */
-export function verifySubmission(s: Submission): VerifyResult {
+export function verifySubmission(body: unknown): VerifyResult {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, reason: 'cell' };
+  const s = body as Record<string, unknown>;
+  if (typeof s.sim !== 'number') return { ok: false, reason: 'cell' };
   if (s.sim !== SIM_VERSION) return { ok: false, reason: 'version' };
-  const def = trackById(s.trackId);
-  const car = CARS.find((c) => c.id === s.carId);
-  if (!def || !isChallengeTrack(def) || !car || !SURFACES.includes(s.surface) || !isAssistLevel(s.assists)) return { ok: false, reason: 'cell' };
+  const { trackId, carId, surface, assists, inputs } = s;
+  const def = typeof trackId === 'string' ? trackById(trackId) : undefined;
+  const car = typeof carId === 'string' ? CARS.find((c) => c.id === carId) : undefined;
+  if (!def || !isChallengeTrack(def) || !car || !SURFACES.includes(surface as Surface) || !isAssistLevel(assists)) return { ok: false, reason: 'cell' };
+  if (typeof inputs !== 'string') return { ok: false, reason: 'decode' };
   let log: InputLog;
   try {
-    log = decodeInputs(fromBase64(s.inputs));
+    log = decodeInputs(fromBase64(inputs));
   } catch {
     return { ok: false, reason: 'decode' };
   }
@@ -41,7 +46,7 @@ export function verifySubmission(s: Submission): VerifyResult {
   if (problem) return { ok: false, reason: problem };
   let track = tracks.get(def.id);
   if (!track) tracks.set(def.id, (track = buildTrack(def.layout)));
-  const run = replayLog(startSoloRun(soloStart({ trackId: def.id, carId: car.id, surface: s.surface, assists: s.assists }, track)), log);
+  const run = replayLog(startSoloRun(soloStart({ trackId: def.id, carId: car.id, surface: surface as Surface, assists }, track)), log);
   if (!run.finished || run.lapMs === undefined) return { ok: false, reason: 'unfinished' };
   return { ok: true, lapMs: run.lapMs, carClass: car.carClass };
 }
