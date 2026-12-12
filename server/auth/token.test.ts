@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { clearSessionCookie, newToken, readToken, SESSION_COOKIE, sessionCookie, tokenHash } from './token';
+
+/** 로그인 열쇠·쿠키(설계 3-2): 무작위 32바이트, 서버에는 SHA-256 값만, 브라우저에는 HttpOnly 쿠키로만. */
+
+const withCookie = (cookie?: string) => new Request('https://all-out-gt.vercel.app/api/me', cookie === undefined ? {} : { headers: { cookie } });
+
+describe('로그인 열쇠', () => {
+  it('32바이트 base64url(43자) — 매번 다르다', () => {
+    const tokens = new Set(Array.from({ length: 50 }, newToken));
+    expect(tokens.size).toBe(50);
+    for (const t of tokens) expect(t).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(Buffer.from([...tokens][0]!, 'base64url')).toHaveLength(32);
+  });
+
+  it('DB에는 SHA-256 hex(64자)만 — 같은 열쇠는 같은 값', () => {
+    expect(tokenHash('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    const t = newToken();
+    expect(tokenHash(t)).toMatch(/^[0-9a-f]{64}$/);
+    expect(tokenHash(t)).toBe(tokenHash(t));
+    expect(tokenHash(t)).not.toBe(tokenHash(newToken()));
+  });
+});
+
+describe('쿠키', () => {
+  it('스크립트가 못 읽고(HttpOnly) /api에만 가며 1년 간다 — https일 때만 Secure', () => {
+    expect(SESSION_COOKIE).toBe('aog_session');
+    expect(sessionCookie('T0k_en-', true)).toBe('aog_session=T0k_en-; Path=/api; HttpOnly; SameSite=Lax; Max-Age=31536000; Secure');
+    expect(sessionCookie('T0k_en-', false)).toBe('aog_session=T0k_en-; Path=/api; HttpOnly; SameSite=Lax; Max-Age=31536000');
+  });
+
+  it('지움 쿠키는 같은 경로·속성에 Max-Age=0', () => {
+    expect(clearSessionCookie(true)).toBe('aog_session=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0; Secure');
+    expect(clearSessionCookie(false)).toBe('aog_session=; Path=/api; HttpOnly; SameSite=Lax; Max-Age=0');
+  });
+
+  it('readToken: 여러 쿠키 사이에서 aog_session만 찾는다', () => {
+    const t = newToken();
+    expect(readToken(withCookie(`theme=dark; aog_session=${t}; other=1`))).toBe(t);
+    expect(readToken(withCookie(`aog_session=${t}`))).toBe(t);
+    expect(readToken(withCookie(`a=1;aog_session=${t};b=2`))).toBe(t);
+  });
+
+  it('readToken: 없거나 비었거나 이름만 닮으면 undefined', () => {
+    expect(readToken(withCookie())).toBeUndefined();
+    expect(readToken(withCookie(''))).toBeUndefined();
+    expect(readToken(withCookie('aog_session='))).toBeUndefined();
+    expect(readToken(withCookie('aog_session'))).toBeUndefined();
+    expect(readToken(withCookie('xaog_session=abc; aog_session_old=def'))).toBeUndefined();
+  });
+});
