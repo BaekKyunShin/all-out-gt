@@ -63,6 +63,22 @@ describe('서버 경계', () => {
     expect([...packages].filter((p) => p !== '@neondatabase/serverless' && !p.startsWith('node:')).sort()).toEqual([]);
   });
 
+  it('서버 코드(개발 진입점·api/에서 닿는 파일)에는 동적 import()가 없다 — 개발 서버의 runnerImport는 불러온 뒤 실행기를 닫는다', () => {
+    // 닫힌 뒤 부르는 import()는 'Vite module runner has been closed'로 실패한다(server/devEntry.ts). 배포 묶음도 한 파일이라 나눌 것이 없다.
+    const { files, unresolved } = reach([join(ROOT, 'server', 'devEntry.ts'), ...sources(join(ROOT, 'api'))]);
+    expect(unresolved).toEqual([]);
+    const bad: string[] = [];
+    for (const file of files) {
+      if (!/\.(ts|tsx|js|mjs)$/.test(file)) continue;
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) bad.push(relative(ROOT, file));
+        ts.forEachChild(node, visit);
+      };
+      visit(ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true));
+    }
+    expect(bad).toEqual([]);
+  });
+
   it('src·lab은 server/·api/를 가져오지 않는다(동적 import 포함)', () => {
     const bad: string[] = [];
     for (const dir of ['src', 'lab'])
