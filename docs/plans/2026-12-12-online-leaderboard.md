@@ -1,5 +1,10 @@
 # 온라인 기록판(1-b) 구현 계획
 
+> **현재 상태 (2026-12-12)** — 1부(Task 1.1~1.5) 완료, SIM_VERSION 2. 아래 계획 코드와 달라진 점:
+> - Task 1.1: `DMath`는 계획 코드가 아니라 FreeBSD msun 원문(`e_rem_pio2.c`·`k_sin.c` 등)을 그대로 옮겼다. 계획 코드에는 정확도 버그가 있었다(π/2 줄이기 세 단계를 늘 다 돈다 — 셋째 단계는 앞 단계 오차가 0일 때만 맞는다). FMA 없이 컴파일한 원본과 비트까지 같다.
+> - Task 1.3: `track.ts`는 곡선 접선을 다시 정규화하지 않고(`tangent`가 이미 단위 벡터), 대략 길이는 곡선을 만들 때 지은 200칸 호 길이 표를 그대로 쓴다(`updateLengths(200)` 다시 부르지 않음).
+> - Task 1.4: 지킴 시험은 정규식이 아니라 TypeScript 구문 트리로 본다(계획 정규식은 `DMath.sin`까지 잡고, 줄 주석 속 `/*`에 속았다). import는 tsconfig대로 풀어 따라가며 패키지 import·풀 수 없는 import·`Math` 별칭·꺼냄도 실패로 친다. `detMath.ts`도 검사한다.
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (또는 superpowers:subagent-driven-development) to implement this plan task-by-task.
 
 **Goal:** 닉네임 + 비밀번호로 로그인한 선수가 기록 도전 기록을 자동으로 올리고, 서버가 같은 물리로 다시 달려 검증한 기록으로 코스별 전체 순위를 본다.

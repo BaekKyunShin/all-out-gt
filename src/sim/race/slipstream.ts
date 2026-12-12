@@ -10,6 +10,8 @@ export interface SlipCar {
 
 const RANGE = 25;
 const HALF_ANGLE = 0.21; // 약 12°
+/** 원뿔 옆 폭 기울기(뒤로 1m당 옆으로). */
+const HALF_SLOPE = DMath.tan(HALF_ANGLE);
 const MIN_SPEED = 60 / 3.6;
 
 /**
@@ -33,6 +35,6 @@ export function slipstreamFrom(me: SlipCar, o: SlipCar): number {
   const behind = -(dx * fx + dz * fz);
   if (behind <= 2 || behind > RANGE) return 0;
   const side = Math.abs(dx * fz - dz * fx);
-  if (side > DMath.tan(HALF_ANGLE) * behind + 0.8) return 0;
+  if (side > HALF_SLOPE * behind + 0.8) return 0;
   return 1 - (behind - 2) / (RANGE - 2);
 }
