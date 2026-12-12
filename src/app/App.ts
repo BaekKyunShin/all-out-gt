@@ -6,7 +6,7 @@ import { GhostStore } from '../save/ghostStore';
 import { SaveStore, browserStorage, type SaveData } from '../save/store';
 import { LoadingNote } from '../ui/loadingNote';
 import { Menu } from '../ui/menu/Menu';
-import { FullscreenControl, isFullscreenKey, type KeyboardLock } from './fullscreen';
+import { FullscreenControl, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import type { LaunchParams } from './launchParams';
 import { watchPage } from './pageGuard';
@@ -113,7 +113,7 @@ export class App {
         d.seen.challengeIntro = true;
       });
     this.fullscreen = new FullscreenControl(document, (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard);
-    this.listenFullscreenKeys();
+    listenFullscreenKeys(window, this.fullscreen);
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.
     linkSettings(this.save, this.game);
     this.menu = new Menu(uiRoot, this.save, {
@@ -173,28 +173,6 @@ export class App {
         this.menu.show('pause');
       },
     }, this.fullscreen);
-  }
-
-  /**
-   * F(메뉴·레이스 어디서나): 전체 화면 켜고 끄기. 창의 캡처 단계에서 먼저 받아 다른 키 처리(시네마틱 건너뛰기 등)로 넘기지 않는다.
-   * 브라우저가 Esc로 전체 화면을 끈 직후 뒤따라 온 그 Esc도 여기서 삼킨다(방금 멈춘 레이스가 일시정지 화면의 Esc로 바로 풀리지 않게).
-   */
-  private listenFullscreenKeys(): void {
-    window.addEventListener(
-      'keydown',
-      (e) => {
-        if (this.fullscreen.swallowsEsc(e)) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          return;
-        }
-        if (!this.fullscreen.supported || !isFullscreenKey(e)) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        void this.fullscreen.toggle();
-      },
-      { capture: true },
-    );
   }
 
   start(): void {

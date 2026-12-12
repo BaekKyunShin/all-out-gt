@@ -6,7 +6,7 @@ import type { SaveStore } from '../../save/store';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { h } from '../kit/dom';
 import { FocusScope, type FocusMark } from '../kit/focus';
-import { dirFromCode, isBackCode, isSelectCode } from '../kit/focusNav';
+import { dirFromCode, isBackCode, isFieldKey, isSelectCode, isTyping } from '../kit/focusNav';
 import { stagger } from '../kit/parts';
 import { PromptBar } from '../kit/promptBar';
 import { ScreenHistory } from './history';
@@ -75,6 +75,9 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
  *   ↑↓←→ / WASD 포커스 이동(위아래는 끝에서 돌고, 좌우는 끝에서 멈춘다) · Tab/Shift+Tab 다음·이전 정거장 ·
  *   Enter/Space 선택 · Esc/Backspace 뒤로 · 마우스 올림 = 포커스, 클릭 = 선택.
+ *   글을 쓰는 칸(input·textarea)에 있을 때는 Esc(뒤로)·Tab·↑↓(칸 사이)만 받고 Enter는 칸에 맡긴다(폼이면 보내기).
+ *   글자·Space·Backspace·←→는 칸의 것이고 화면 키(onKey)에도 가지 않는다. 한글 조합 중이면 아무 키도 받지 않는다.
+ *   글을 쓰는 칸은 `.k-f`로 만든다(흰 판·↑↓·Tab이 닿고, 눌러도 포커스가 판이 있는 항목으로 되돌아가지 않는다).
  *   메뉴가 숨어 있을 때(레이스 중)는 Esc(일시정지)만 듣고 나머지는 건드리지 않는다.
  */
 export class Menu {
@@ -266,6 +269,9 @@ export class Menu {
   }
 
   private onKey(e: KeyboardEvent): void {
+    // 글을 쓰는 칸(계정 카드의 닉네임·비밀번호): 글자·Space·Backspace·←→는 칸의 것이다(화면 키·이동·선택·뒤로가 아니다).
+    // Esc·Enter·Tab·↑↓만 아래로 내려온다 — 한글 조합 중이면 그것도 칸의 것.
+    if (isFieldKey(e)) return;
     if (!this.visible) {
       // 레이스 중: 일시정지 키만 듣는다(주행 키를 가로채지 않는다).
       if (e.code === 'Escape' && this.on.canPause()) {
@@ -292,6 +298,8 @@ export class Menu {
       return;
     }
     if (isSelectCode(e.code)) {
+      // 글을 쓰는 칸의 Enter는 칸의 기본 동작에 맡긴다(폼이면 보내기). 화면이 먼저 받고 싶으면 onKey에서.
+      if (isTyping(e)) return;
       // 버튼의 기본 동작(키로 누르기)을 막고 직접 누른다: 포커스를 잃었어도 되고, 두 번 눌리지 않는다.
       e.preventDefault();
       if (!e.repeat) this.focus.activate();

@@ -1,6 +1,7 @@
 /**
  * 방향키 포커스 이동의 순수 계산. 화면의 포커스 가능 항목을 사각형 목록으로 받아 다음 항목의 번호를 고른다.
  * DOM 연결(사각형 재기·실제 포커스·흰 판 이동)은 focus.ts가 맡는다.
+ * 키 가르기도 여기: 방향·선택·뒤로 키, 글을 쓰는 칸에서 친 키인가(isTyping·isFieldKey — 메뉴와 전체 화면 F가 같은 기준을 쓴다).
  *
  * 규칙
  * - 좌우: 같은 줄(세로로 절반 이상 겹침)의 옆 칸만. 줄 끝이면 머문다(다른 줄로 튀지 않는다).
@@ -55,6 +56,32 @@ export function isSelectCode(code: string): boolean {
 /** 뒤로 키인가(Esc·Backspace). */
 export function isBackCode(code: string): boolean {
   return code === 'Escape' || code === 'Backspace';
+}
+
+/** 누르는 것이지 글을 쓰는 칸이 아닌 input 종류. 그 밖의 종류(없음·text·password·search·email·number 등)는 글자를 받는다. */
+const PRESS_INPUTS: ReadonlySet<string> = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'image', 'file', 'color', 'hidden']);
+
+/** keydown이 글을 쓰는 칸(글자를 받는 input · textarea · contenteditable)에서 왔는가. */
+export function isTyping(e: { target: unknown }): boolean {
+  const t = e.target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
+  if (!t || typeof t !== 'object') return false;
+  if (t.isContentEditable === true || t.tagName === 'TEXTAREA') return true;
+  if (t.tagName !== 'INPUT') return false;
+  return typeof t.type !== 'string' || !PRESS_INPUTS.has(t.type.toLowerCase());
+}
+
+/** 글을 쓰는 동안에도 메뉴가 받는 키: Esc(닫기·뒤로) · Enter(보내기) · Tab(다음 칸) · ↑↓(칸 사이). */
+const MENU_WHILE_TYPING: ReadonlySet<string> = new Set(['Escape', 'Enter', 'NumpadEnter', 'Tab', 'ArrowUp', 'ArrowDown']);
+
+/**
+ * 글을 쓰는 칸에 맡길 키인가(메뉴·전체 화면이 건드리지 않고 기본 동작도 막지 않는다).
+ * 글을 쓰는 중이면 글자·Space·Backspace·←→·Home·End는 칸의 것이다 — WASD 이동·선택·뒤로·F 전체 화면이 아니다.
+ * 한글 조합 중(isComposing, 또는 그것이 늦는 브라우저의 keyCode 229)이면 Enter·Esc·↑↓도 조합 확정·취소라 칸의 것이다.
+ */
+export function isFieldKey(e: { code: string; target: unknown; isComposing?: boolean; keyCode?: number }): boolean {
+  if (!isTyping(e)) return false;
+  if (e.isComposing === true || e.keyCode === 229) return true;
+  return !MENU_WHILE_TYPING.has(e.code);
 }
 
 /** 이동 방향이 늘어나는 쪽이 되도록 돌려 놓은 구간: m = 이동 축, c = 가로지르는 축. */

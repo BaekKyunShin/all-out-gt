@@ -175,4 +175,9 @@ describe('F 키', () => {
     expect(isFullscreenKey(key({ target: { tagName: 'DIV', isContentEditable: true } }))).toBe(false);
     expect(isFullscreenKey(key({ target: { tagName: 'BUTTON' } }))).toBe(true);
   });
+
+  it('글을 쓰는 칸의 기준은 메뉴와 같다: 비밀번호 칸의 F는 글자, 체크 상자처럼 누르는 input에서는 전체 화면', () => {
+    expect(isFullscreenKey(key({ target: { tagName: 'INPUT', type: 'password' } }))).toBe(false);
+    expect(isFullscreenKey(key({ target: { tagName: 'INPUT', type: 'checkbox' } }))).toBe(true);
+  });
 });

@@ -65,6 +65,7 @@ import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
 import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
+import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
 import { GhostStore } from '../save/ghostStore';
 import { SceneVeil } from '../ui/sceneVeil';
@@ -936,7 +937,8 @@ export class Game {
     window.addEventListener('keydown', skip);
     window.addEventListener('pointerdown', skip);
     window.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyH' || e.repeat || this.mode !== 'race' || this.show.phase === 'intro') return;
+      // 글을 쓰는 칸(결과 화면에서 연 계정 카드 등)의 h는 글자다.
+      if (e.code !== 'KeyH' || e.repeat || isTyping(e) || this.mode !== 'race' || this.show.phase === 'intro') return;
       this.hintManual = !this.hint.visible;
     });
   }
@@ -1800,7 +1802,8 @@ export class Game {
       window.addEventListener('keydown', (e) => {
         if (e.repeat) return;
         if (e.code !== 'F4') {
-          if (this.devKeys) this.onConditionKey(e.code);
+          // 튜닝 패널의 숫자 칸에 친 1~7은 글자다.
+          if (this.devKeys && !isTyping(e)) this.onConditionKey(e.code);
           return;
         }
         e.preventDefault();
