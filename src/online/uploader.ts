@@ -74,6 +74,8 @@ export class Uploader {
   private again = false;
   /** 다음 차례에 먼저 고를 판의 열쇠(결과 판의 판). */
   private first: string | undefined;
+  /** onRank 구독자를 부르는 중 — 그 안에서 온 flush는 again을 세우지 않는다(늘 실패하는 판에서 알림 → flush → 다시 돌기가 끝없이 돌지 않게). */
+  private notifying = false;
 
   constructor(api: Pick<Api, 'submit'>, store: UploadStore, account: UploadAccount) {
     this.api = api;
@@ -101,14 +103,15 @@ export class Uploader {
    * 순위·거절이면 다음으로, 그 밖(failed — 한도 포함 · login · version)이면 멈춘다. 매번 저장소를 다시 읽어(다른 탭이 그사이 올렸거나
    * 더 빠른 판이 들어왔을 수 있다) 이번에 아직 해 보지 않은 판을 고른다 — first(결과 판의 판)가 올릴 차례에 있으면 그 판을, 아니면 칸·차 순으로 첫 판.
    * 도중에 로그아웃하면 멈추고, 다른 계정으로 바뀌면 그 계정으로 이어 간다(올림 상태가 기기 단위라 결과가 같다).
-   * 이미 도는 중이면 같은 Promise — 그 대신 멈춘 뒤 한 번 더 돈다(그때 받은 first는 다음 차례부터 먼저). 던지지 않는다.
+   * 이미 도는 중이면 같은 Promise — 그 대신 멈춘 뒤 한 번 더 돈다(그때 받은 first는 다음 차례부터 먼저). onRank 구독자 안에서 부르면
+   * 다시 돌지 않는다(first만 반영). 던지지 않는다.
    * 알려진 한계: 어떤 판이 늘 server로 실패하면(서버 버그) 칸·차 순으로 그 뒤의 밀린 판은 그 판에서 멈춘다 — 새 결승은 afterFinish·first로 따로 간다.
    */
   flush(first?: RunRef): Promise<void> {
     if (this.account.nickname === undefined) return Promise.resolve();
     if (first) this.first = uploadKey(first);
     if (this.running) {
-      this.again = true;
+      if (!this.notifying) this.again = true;
       return this.running;
     }
     const done = this.drainAll().finally(() => {
@@ -118,7 +121,10 @@ export class Uploader {
     return done;
   }
 
-  /** 판 하나의 끝난 상태를 받는다(판 열쇠는 uploadKey). 돌려준 함수를 부르면 구독을 끊는다. 받는 쪽이 던져도 다른 쪽·올리기는 이어 간다. */
+  /**
+   * 판 하나의 끝난 상태를 받는다(판 열쇠는 uploadKey). 돌려준 함수를 부르면 구독을 끊는다. 받는 쪽이 던져도 다른 쪽·올리기는 이어 간다.
+   * 구독자 안에서 flush를 불러도 도는 flush가 다시 돌지는 않는다(first만 반영).
+   */
   onRank(fn: (key: string, state: RankState) => void): () => void {
     this.listeners.add(fn);
     return () => {
@@ -217,12 +223,18 @@ export class Uploader {
   }
 
   private notify(key: string, state: RankState): void {
-    for (const fn of this.listeners) {
-      try {
-        fn(key, state);
-      } catch (e) {
-        console.error('순위 알림을 받는 쪽이 던졌다', e);
+    const was = this.notifying;
+    this.notifying = true;
+    try {
+      for (const fn of this.listeners) {
+        try {
+          fn(key, state);
+        } catch (e) {
+          console.error('순위 알림을 받는 쪽이 던졌다', e);
+        }
       }
+    } finally {
+      this.notifying = was;
     }
   }
 }

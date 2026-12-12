@@ -596,6 +596,44 @@ describe('onRank — 결과 판의 판이 나중에 올라가면', () => {
     await finish(store, uploader, run(90000))!.done;
     expect(got).toEqual([]);
   });
+
+  /** 늘 한도(429)로 답하는 서버. 상한을 넘으면 순위로 답해 끝없이 돌지 않게 한다(넘었으면 요청 수로 시험이 걸린다). */
+  const alwaysLimited = (server: ReturnType<typeof fakeServer>): void => {
+    server.auto = () => (server.calls.length > 20 ? ranked(1) : fail('limited', { retryAfterSec: 60 }));
+  };
+
+  it('구독자 안에서 flush를 불러도 다시 돌지 않는다 — 늘 실패하는 판에서 요청이 불어나지 않는다', async () => {
+    const { store, server, uploader } = setup();
+    for (const e of [run(92000, { trackId: 'city' }), run(91000)]) store.submit(e);
+    uploader.onRank(() => void uploader.flush());
+    alwaysLimited(server);
+    await uploader.flush();
+    await settle();
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it('afterFinish가 실패한 뒤 구독자가 flush를 불러도 요청은 작게 끝난다', async () => {
+    const { store, server, uploader } = setup();
+    uploader.onRank(() => void uploader.flush());
+    alwaysLimited(server);
+    await finish(store, uploader, run(90000))!.done;
+    await settle();
+    // afterFinish 한 번 + 구독자가 연 flush 한 번
+    expect(server.calls).toHaveLength(2);
+  });
+
+  it('구독자 안에서 부른 flush(판)는 다음 차례에 그 판을 먼저 고른다', async () => {
+    const { store, server, uploader } = setup();
+    const es = [run(92000, { trackId: 'city' }), run(91000), run(90000, { carId: 'porsche-911-gt3-rs' })];
+    for (const e of es) store.submit(e);
+    const stop = uploader.onRank(() => {
+      stop();
+      void uploader.flush(es[2]);
+    });
+    server.auto = () => ranked(1);
+    await uploader.flush();
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(es[0]!), submissionOf(es[2]!), submissionOf(es[1]!)]);
+  });
 });
 
 describe('같은 판을 동시에 두 번 보내지 않는다', () => {
