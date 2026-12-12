@@ -1,4 +1,5 @@
 import { clamp } from '../../core/math';
+import { DMath } from '../math/detMath';
 import type { Track } from '../track/track';
 import type { Vehicle } from '../vehicle/vehicle';
 
@@ -11,16 +12,16 @@ export function purePursuitSteer(v: Vehicle, track: Track, lookahead: number, la
   const i = (base + Math.round(lookahead / track.spacing)) % track.count;
   const tx = track.tx[i]!;
   const tz = track.tz[i]!;
-  const h = Math.hypot(tx, tz) || 1;
+  const h = DMath.hypot2(tx, tz) || 1;
   const dx = track.px[i]! + (tz / h) * lateral - v.x;
   const dz = track.pz[i]! + (-tx / h) * lateral - v.z;
-  const sinY = Math.sin(v.yaw);
-  const cosY = Math.cos(v.yaw);
+  const sinY = DMath.sin(v.yaw);
+  const cosY = DMath.cos(v.yaw);
   const ahead = dx * sinY + dz * cosY;
   const side = dx * cosY - dz * sinY;
   // 목표가 뒤에 있으면(돌아간 차) 그쪽으로 최대로 꺾어 돌아선다. 곡률 공식은 바로 뒤를 직진으로 읽는다.
   if (ahead < 0) return side >= 0 ? -1 : 1;
   const curvature = (2 * side) / Math.max(ahead * ahead + side * side, 1);
-  const delta = Math.atan((v.params.cgToFront + v.params.cgToRear) * curvature);
+  const delta = DMath.atan((v.params.cgToFront + v.params.cgToRear) * curvature);
   return clamp(-delta / v.params.maxSteer, -1, 1);
 }

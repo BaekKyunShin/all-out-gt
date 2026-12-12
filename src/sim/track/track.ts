@@ -1,5 +1,6 @@
-import { CatmullRomCurve3, Vector3 } from 'three';
 import { wrapAngle } from '../../core/math';
+import { DMath } from '../math/detMath';
+import { ClosedCentripetalCurve, type P3 } from './catmullRom';
 import { surfaceCode, type SurfaceId } from './surfaces';
 
 const DEG = Math.PI / 180;
@@ -123,15 +124,11 @@ export class Track {
   constructor(layout: TrackLayout) {
     const pts = layout.points;
     if (pts.length < 4) throw new Error('트랙 제어점은 4개 이상이어야 합니다');
-    const curve = new CatmullRomCurve3(
-      pts.map((p) => new Vector3(p.x, p.y ?? 0, p.z)),
-      true,
-      'centripetal',
-    );
-    const roughLength = curve.getLength();
-    curve.arcLengthDivisions = Math.max(400, Math.ceil(roughLength * 4));
-    curve.updateArcLengths();
-    this.length = curve.getLength();
+    // 결정론 곡선(three CatmullRomCurve3 centripetal과 같은 식): 만들 때 지은 200칸 호 길이로 대략 길이를 잰 뒤 m당 4칸으로 다시 짓는다
+    const curve = new ClosedCentripetalCurve(pts.map((p) => ({ x: p.x, y: p.y ?? 0, z: p.z })));
+    const roughLength = curve.length;
+    curve.updateLengths(Math.max(400, Math.ceil(roughLength * 4)));
+    this.length = curve.length;
     const wanted = layout.spacing ?? 1;
     this.count = Math.max(8, Math.round(this.length / wanted));
     this.spacing = this.length / this.count;
@@ -167,13 +164,13 @@ export class Track {
     const runL = pts.map((p) => p.runoffLeft ?? runoff);
     const runR = pts.map((p) => p.runoffRight ?? runoff);
 
-    const pos = new Vector3();
-    const tan = new Vector3();
+    const pos: P3 = { x: 0, y: 0, z: 0 };
+    const tan: P3 = { x: 0, y: 0, z: 0 };
     for (let i = 0; i < n; i++) {
-      const t = curve.getUtoTmapping(i / n, 0);
+      const t = curve.uToT(i / n);
       this.controlParam[i] = t * pts.length;
-      curve.getPoint(t, pos);
-      curve.getTangent(t, tan).normalize();
+      curve.point(t, pos);
+      curve.tangent(t, tan); // 이미 단위 벡터(예전 three 코드의 두 번째 normalize는 뺐다)
       this.px[i] = pos.x;
       this.py[i] = pos.y;
       this.pz[i] = pos.z;
@@ -181,15 +178,15 @@ export class Track {
       this.ty[i] = tan.y;
       this.tz[i] = tan.z;
       // 수평 왼쪽 = up × T, 무뱅크 법선 n0 = T × L
-      const hl = Math.hypot(tan.z, tan.x) || 1;
+      const hl = DMath.hypot2(tan.z, tan.x) || 1;
       const lhx = tan.z / hl;
       const lhz = -tan.x / hl;
       const n0x = tan.y * lhz;
       const n0y = tan.z * lhx - tan.x * lhz;
       const n0z = -tan.y * lhx;
       const b = scalarAt(banks, t);
-      const cb = Math.cos(b);
-      const sb = Math.sin(b);
+      const cb = DMath.cos(b);
+      const sb = DMath.sin(b);
       this.nx[i] = n0x * cb + lhx * sb;
       this.ny[i] = n0y * cb;
       this.nz[i] = n0z * cb + lhz * sb;
@@ -206,9 +203,9 @@ export class Track {
     for (let i = 0; i < n; i++) {
       const a = (i - 1 + n) % n;
       const c = (i + 1) % n;
-      const ha = Math.atan2(this.tx[a]!, this.tz[a]!);
-      const hc = Math.atan2(this.tx[c]!, this.tz[c]!);
-      const dist = Math.hypot(this.px[c]! - this.px[a]!, this.pz[c]! - this.pz[a]!) || 1e-6;
+      const ha = DMath.atan2(this.tx[a]!, this.tz[a]!);
+      const hc = DMath.atan2(this.tx[c]!, this.tz[c]!);
+      const dist = DMath.hypot2(this.px[c]! - this.px[a]!, this.pz[c]! - this.pz[a]!) || 1e-6;
       this.curvature[i] = wrapAngle(hc - ha) / dist;
     }
 
@@ -388,7 +385,7 @@ export class Track {
     let tx = lerp(this.tx);
     let ty = lerp(this.ty);
     let tz = lerp(this.tz);
-    const tl = Math.hypot(tx, ty, tz) || 1;
+    const tl = DMath.hypot3(tx, ty, tz) || 1;
     tx /= tl;
     ty /= tl;
     tz /= tl;
@@ -407,17 +404,17 @@ export class Track {
     out.curvature = lerp(this.curvature);
     out.bank = lerp(this.bank);
 
-    const hl = Math.hypot(tz, tx) || 1;
+    const hl = DMath.hypot2(tz, tx) || 1;
     out.lateral = (x - out.cx) * (tz / hl) + (z - out.cz) * (-tx / hl);
-    const lh = Math.hypot(out.lx, out.lz) || 1;
+    const lh = DMath.hypot2(out.lx, out.lz) || 1;
     const slope = out.ly / lh;
     const hw = out.halfWidth;
     const d = out.lateral > hw ? hw : out.lateral < -hw ? -hw : out.lateral;
     out.height = out.cy + d * slope;
     if (Math.abs(out.lateral) > hw) {
       // 도로 밖 갓길은 뱅크 없는 평면: n0 = n·cos b − l·sin b
-      const cb = Math.cos(out.bank);
-      const sb = Math.sin(out.bank);
+      const cb = DMath.cos(out.bank);
+      const sb = DMath.sin(out.bank);
       const nx = out.nx * cb - out.lx * sb;
       const ny = out.ny * cb - out.ly * sb;
       const nz = out.nz * cb - out.lz * sb;

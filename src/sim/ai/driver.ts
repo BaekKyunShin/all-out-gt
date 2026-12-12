@@ -1,4 +1,5 @@
 import { clamp } from '../../core/math';
+import { DMath } from '../math/detMath';
 import type { Track } from '../track/track';
 import { steadyStateLateralG } from '../vehicle/calibrate';
 import { GRAVITY } from '../vehicle/params';
@@ -44,13 +45,13 @@ const REVERSE_SPEED = 3.5;
  */
 function sideSpan(o: Vehicle, v: Vehicle): number {
   const a = o.yaw - v.yaw;
-  return Math.abs(o.params.halfLength * Math.sin(a)) + Math.abs(o.params.halfWidth * Math.cos(a));
+  return Math.abs(o.params.halfLength * DMath.sin(a)) + Math.abs(o.params.halfWidth * DMath.cos(a));
 }
 
 /** 다른 차 o가 내 차 v의 앞뒤 방향으로 덮는 반길이(m). */
 function lengthSpan(o: Vehicle, v: Vehicle): number {
   const a = o.yaw - v.yaw;
-  return Math.abs(o.params.halfLength * Math.cos(a)) + Math.abs(o.params.halfWidth * Math.sin(a));
+  return Math.abs(o.params.halfLength * DMath.cos(a)) + Math.abs(o.params.halfWidth * DMath.sin(a));
 }
 
 /**
@@ -59,13 +60,13 @@ function lengthSpan(o: Vehicle, v: Vehicle): number {
  * 코너에서 각도만큼 느려 보여 뒤에서 괜히 물러나 앞지르지 못했다.
  */
 function speedToward(o: Vehicle, v: Vehicle): number {
-  const toward = o.vx * Math.sin(v.yaw) + o.vz * Math.cos(v.yaw);
+  const toward = o.vx * DMath.sin(v.yaw) + o.vz * DMath.cos(v.yaw);
   return toward > 0.5 * Math.abs(o.speed) ? o.speed : toward;
 }
 
 /** 트랙 진행 방향 속도(m/s): 역주행이면 음수. */
 function alongSpeed(v: Vehicle): number {
-  const h = Math.hypot(v.q.tx, v.q.tz) || 1;
+  const h = DMath.hypot2(v.q.tx, v.q.tz) || 1;
   return (v.vx * v.q.tx + v.vz * v.q.tz) / h;
 }
 

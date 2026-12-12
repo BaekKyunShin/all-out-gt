@@ -1,4 +1,5 @@
 import { purePursuitSteer } from '../ai/purePursuit';
+import { DMath } from '../math/detMath';
 import { SIM_STEP } from '../step';
 import { buildTrack, type Track } from '../track/track';
 import { SKIDPAD_RADIUS } from './calibrate';
@@ -18,7 +19,7 @@ function skidpad(): Track {
   pad ??= buildTrack({
     points: Array.from({ length: 96 }, (_, k) => {
       const a = (k / 96) * Math.PI * 2;
-      return { x: SKIDPAD_RADIUS * Math.sin(a), z: SKIDPAD_RADIUS * Math.cos(a) };
+      return { x: SKIDPAD_RADIUS * DMath.sin(a), z: SKIDPAD_RADIUS * DMath.cos(a) };
     }),
     defaultWidth: 16,
     defaultRunoff: 40,

@@ -1,3 +1,5 @@
+import { DMath } from '../math/detMath';
+
 export interface SlipCar {
   x: number;
   z: number;
@@ -24,13 +26,13 @@ export function slipstreamFactor(me: SlipCar, others: readonly SlipCar[]): numbe
 export function slipstreamFrom(me: SlipCar, o: SlipCar): number {
   if (o === me || me.speed < MIN_SPEED || o.speed < MIN_SPEED) return 0;
   // 앞차 기준 좌표: 앞차 진행 방향의 반대쪽(뒤)으로 얼마나, 옆으로 얼마나
-  const fx = Math.sin(o.yaw);
-  const fz = Math.cos(o.yaw);
+  const fx = DMath.sin(o.yaw);
+  const fz = DMath.cos(o.yaw);
   const dx = me.x - o.x;
   const dz = me.z - o.z;
   const behind = -(dx * fx + dz * fz);
   if (behind <= 2 || behind > RANGE) return 0;
   const side = Math.abs(dx * fz - dz * fx);
-  if (side > Math.tan(HALF_ANGLE) * behind + 0.8) return 0;
+  if (side > DMath.tan(HALF_ANGLE) * behind + 0.8) return 0;
   return 1 - (behind - 2) / (RANGE - 2);
 }

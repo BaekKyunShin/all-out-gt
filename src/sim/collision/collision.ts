@@ -1,4 +1,5 @@
 import { clamp } from '../../core/math';
+import { DMath } from '../math/detMath';
 import type { Track } from '../track/track';
 import type { Vehicle } from '../vehicle/vehicle';
 
@@ -37,11 +38,11 @@ export function resolveWalls(v: Vehicle, track: Track, out: Contact): number {
   out.slide = 0;
   const q = track.query(v.x, v.y, v.z, v.q, v.q.index);
   const p = v.params;
-  const h = Math.hypot(q.tx, q.tz) || 1;
+  const h = DMath.hypot2(q.tx, q.tz) || 1;
   const tlx = q.tz / h;
   const tlz = -q.tx / h;
-  const s = Math.sin(v.yaw);
-  const c = Math.cos(v.yaw);
+  const s = DMath.sin(v.yaw);
+  const c = DMath.cos(v.yaw);
   let depth = 0;
   let rx = 0;
   let rz = 0;
@@ -111,8 +112,8 @@ export function resolveWalls(v: Vehicle, track: Track, out: Contact): number {
 
 function corners(v: Vehicle, out: Float64Array): void {
   const p = v.params;
-  const s = Math.sin(v.yaw);
-  const c = Math.cos(v.yaw);
+  const s = DMath.sin(v.yaw);
+  const c = DMath.cos(v.yaw);
   let k = 0;
   for (const sx of [1, -1]) {
     for (const sy of [1, -1]) {
@@ -133,13 +134,13 @@ export function resolveCarPair(a: Vehicle, b: Vehicle, out: Contact): number {
   const pb = b.params;
   const dx = b.x - a.x;
   const dz = b.z - a.z;
-  const reach = Math.hypot(pa.halfLength, pa.halfWidth) + Math.hypot(pb.halfLength, pb.halfWidth);
+  const reach = DMath.hypot2(pa.halfLength, pa.halfWidth) + DMath.hypot2(pb.halfLength, pb.halfWidth);
   if (dx * dx + dz * dz > reach * reach || Math.abs(a.y - b.y) > 2.5) return 0;
 
-  const sa = Math.sin(a.yaw);
-  const ka = Math.cos(a.yaw);
-  const sb = Math.sin(b.yaw);
-  const kb = Math.cos(b.yaw);
+  const sa = DMath.sin(a.yaw);
+  const ka = DMath.cos(a.yaw);
+  const sb = DMath.sin(b.yaw);
+  const kb = DMath.cos(b.yaw);
   const axes = [sa, ka, ka, -sa, sb, kb, kb, -sb];
   let best = Infinity;
   let nx = 0;

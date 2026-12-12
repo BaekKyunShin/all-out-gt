@@ -1,3 +1,4 @@
+import { DMath } from '../math/detMath';
 import type { Track } from '../track/track';
 
 export interface RacingLineOptions {
@@ -31,7 +32,7 @@ function curvature3(ax: number, az: number, bx: number, bz: number, cx: number, 
   const acx = cx - ax;
   const acz = cz - az;
   const cross = abx * bcz - abz * bcx;
-  const den = Math.hypot(abx, abz) * Math.hypot(bcx, bcz) * Math.hypot(acx, acz);
+  const den = DMath.hypot2(abx, abz) * DMath.hypot2(bcx, bcz) * DMath.hypot2(acx, acz);
   // 좌표계: 전방 (sin, cos), 왼쪽 (cos, −sin) → x-z 평면에서 시계 방향이 왼쪽 회전
   return den > 1e-9 ? (-2 * cross) / den : 0;
 }
