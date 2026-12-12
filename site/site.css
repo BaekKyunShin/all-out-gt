@@ -1,29 +1,30 @@
 /*
  * 포털형 첫 화면(B안). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
- * 머리띠 오른쪽 끝 게임 시작 블록, 첫 줄은 배너 + 시작 상자, 둘째 줄은 소식·내 기록·랭킹 카드.
+ * 머리띠 오른쪽 끝 게임 시작 블록, 첫 줄은 꽉 찬 배너(이름 붙은 슬라이드) 위에 시작 상자가 겹쳐 앉고, 아래에 소식·내 기록.
  * 글꼴은 Pretendard Variable 하나. 수치 근거: /mnt/project-files/racing-site/research/portal-and-copy.md 2·3절.
- * 빨강(--accent)은 시작 버튼, 첫 등장 판, 고른 칸 테두리에만 쓴다.
+ * 빨강(--accent)은 시작 버튼, 첫 등장 판, 고른 칸, 슬라이드 막대에만 쓴다. 모서리는 카드 12px, 작은 것 6px 두 가지.
  */
 :root {
   --bg: #0d0f12;
-  --card: #16191e;
+  --card: #15181d;
   --card-2: #1d2128;
   --line: #262b33;
-  --line-2: #323844;
+  --line-2: #343a46;
   --text-1: #f2f4f7;
   --text-2: #b4bac4;
   --text-3: #8a919c;
   --accent: #ff3b30;
   --accent-hi: #ff554b;
+  --accent-deep: #8a120c;
   --ok: #2fe07a;
-  --shadow: #040506;
 
   --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --max: 1280px;
   --pad: 24px;
-  --gnb-h: 72px;
+  --gnb-h: 68px;
+  --banner-h: clamp(460px, 40vw, 560px);
   --r: 12px;
-  --r-sm: 8px;
+  --r-sm: 6px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: dark;
 }
@@ -36,6 +37,8 @@
 
 html {
   scroll-padding-top: calc(var(--gnb-h) + 16px);
+  /* 윈도우 스크롤바가 생기고 사라질 때 화면이 옆으로 밀리지 않게 자리를 늘 잡아 둔다. */
+  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -54,7 +57,17 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   word-break: keep-all;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p,
+li,
+dd {
+  text-wrap: pretty;
 }
 
 img {
@@ -118,7 +131,7 @@ time {
   top: 8px;
   left: 8px;
   z-index: 100;
-  padding: 8px 14px;
+  padding: 10px 14px;
   border-radius: var(--r-sm);
   background: var(--text-1);
   color: var(--bg);
@@ -128,9 +141,16 @@ time {
 .skip:focus {
   transform: none;
 }
+.top-sentinel {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
 
-/* ───────── 문구 셋(처음 온 사람 · 다시 온 사람 · 휴대폰). html 표시는 머리의 인라인 스크립트가 그리기 전에 단다. ───────── */
-.v-back:not(.v-new),
+/* ───────── 기기별 문구와 칸. html 표시는 머리의 인라인 스크립트가 그리기 전에 단다. ───────── */
 .v-touch,
 .only-touch {
   display: none;
@@ -141,19 +161,12 @@ html:not([data-mac]) .k-mac {
 }
 html[data-returning] .only-new,
 html:not([data-returning]) .only-back {
-  display: none;
-}
-html[data-returning] .v-new:not(.v-back) {
-  display: none;
-}
-html[data-returning] .v-back {
-  display: inline;
+  display: none !important;
 }
 html[data-platform='touch'] .only-back,
-html[data-platform='touch'] .v-new,
-html[data-platform='touch'] .v-back,
+html[data-platform='touch'] .v-desk,
 html[data-platform='touch'] .hide-touch {
-  display: none;
+  display: none !important;
 }
 html[data-platform='touch'] .v-touch {
   display: inline;
@@ -180,7 +193,7 @@ html[data-platform='touch'] .only-touch {
   transition:
     background-color 0.2s var(--ease-out),
     border-color 0.2s var(--ease-out),
-    transform 0.2s var(--ease-out);
+    translate 0.2s var(--ease-out);
 }
 .btn--go {
   background: var(--accent);
@@ -199,7 +212,7 @@ html[data-platform='touch'] .only-touch {
   background: var(--card-2);
 }
 .btn:active {
-  transform: translateY(1px);
+  translate: 0 1px;
 }
 .btn--block {
   width: 100%;
@@ -210,13 +223,14 @@ html[data-platform='touch'] .only-touch {
   --sh: 6px;
   --h: 64px;
   width: calc(100% - 12px);
+  max-width: 360px;
   margin: 0 12px 0 0;
   border-radius: 4px;
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: -0.01em;
   transform: skewX(-12deg);
-  box-shadow: var(--sh) var(--sh) 0 var(--shadow);
+  box-shadow: var(--sh) var(--sh) 0 var(--accent-deep);
   transition:
     box-shadow 0.35s var(--ease-out),
     translate 0.35s var(--ease-out),
@@ -228,7 +242,6 @@ html[data-platform='touch'] .only-touch {
 }
 .cta:active {
   --sh: 0px;
-  transform: skewX(-12deg);
   translate: 6px 6px;
 }
 .roll {
@@ -280,23 +293,27 @@ html[data-platform='touch'] .only-touch {
   display: flex;
   align-items: center;
   height: 100%;
-  padding-left: max(var(--pad), calc((100vw - var(--max)) / 2));
+  /* 100vw는 윈도우 스크롤바 폭까지 세어 오른쪽이 어긋난다. 부모 폭(100%)으로 잰다. */
+  padding-left: max(var(--pad), calc((100% - var(--max)) / 2));
 }
 .gnb__logo img {
   width: auto;
-  height: 30px;
+  height: 28px;
 }
 .gnb__nav {
   display: flex;
-  gap: 4px;
-  margin-left: 40px;
+  gap: 2px;
+  margin-left: 36px;
 }
 .gnb__nav a {
-  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
   border-radius: var(--r-sm);
   color: var(--text-2);
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.4;
   transition: color 0.2s var(--ease-out);
 }
@@ -315,7 +332,7 @@ html[data-platform='touch'] .only-touch {
   background: var(--accent);
   color: #fff;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 800;
   clip-path: polygon(24px 0, 100% 0, 100% 100%, 0 100%);
   transition: background-color 0.2s var(--ease-out);
 }
@@ -329,13 +346,14 @@ html[data-platform='touch'] .only-touch {
 /* ───────── 본문 틀 ───────── */
 .page {
   display: grid;
-  gap: 24px;
+  gap: 32px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
   padding: 24px var(--pad) 96px;
 }
 .card {
   padding: 24px;
+  border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--card);
 }
@@ -343,14 +361,14 @@ html[data-platform='touch'] .only-touch {
 .block__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  margin-bottom: 16px;
+  gap: 4px 12px;
+  margin-bottom: 12px;
 }
 .card h2,
 .block h2 {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.02em;
@@ -358,12 +376,16 @@ html[data-platform='touch'] .only-touch {
 .block__head {
   flex-direction: column;
   align-items: flex-start;
+  margin-bottom: 16px;
 }
 .block__lead {
   color: var(--text-2);
   font-size: 15px;
 }
 .more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--text-3);
   font-size: 13px;
   font-weight: 500;
@@ -378,60 +400,87 @@ html[data-platform='touch'] .only-touch {
   font-size: 15px;
   line-height: 1.7;
 }
-.badge {
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: var(--card-2);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-}
 
-/* ───────── 첫 줄: 배너 + 시작 상자 ───────── */
+/* ───────── 첫 줄: 꽉 찬 배너 + 겹쳐 앉은 시작 상자 + 슬라이드 탭 ───────── */
 .top {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-rows: var(--banner-h) auto;
+  column-gap: 24px;
 }
 .banner {
   position: relative;
-  grid-column: span 8;
-  min-height: 440px;
+  grid-column: 1 / -1;
+  grid-row: 1;
   overflow: hidden;
   border-radius: var(--r);
   background: #05070a;
   isolation: isolate;
 }
-.banner__media,
-.banner__media img {
+.banner__slides,
+.slide,
+.slide__media,
+.slide__media img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.banner__media img {
+.slide__media,
+.slide__media img {
   object-fit: cover;
-  object-position: 60% 50%;
+  object-position: 50% 50%;
+}
+#slide-rain .slide__media img {
+  object-position: 45% 50%;
+}
+/* 슬라이드 바꿈: 겹쳐 흐려지며 바뀌고, 새 그림은 살짝 큰 데서 제자리로(P5의 안쪽 그림 값을 작게). */
+.slide {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.6s var(--ease-out),
+    visibility 0s linear 0.6s;
+}
+.slide.is-on {
+  z-index: 1;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.6s var(--ease-out);
+}
+.slide > img.slide__media,
+.slide > picture.slide__media img {
+  scale: 1.04;
+  transition: scale 1.2s var(--ease-out);
+}
+.slide.is-on > img.slide__media,
+.slide.is-on > picture.slide__media img {
+  scale: 1;
 }
 .banner__shade {
   position: absolute;
   inset: 0;
+  z-index: 2;
+  pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(5, 7, 10, 0.78) 0%, rgba(5, 7, 10, 0.35) 48%, rgba(5, 7, 10, 0) 70%),
-    linear-gradient(0deg, rgba(5, 7, 10, 0.7) 0%, rgba(5, 7, 10, 0) 45%);
+    linear-gradient(90deg, rgba(5, 7, 10, 0.72) 0%, rgba(5, 7, 10, 0.3) 42%, rgba(5, 7, 10, 0) 62%),
+    linear-gradient(180deg, rgba(5, 7, 10, 0.55) 0%, rgba(5, 7, 10, 0) 34%),
+    linear-gradient(0deg, rgba(5, 7, 10, 0.7) 0%, rgba(5, 7, 10, 0) 40%);
 }
 .banner__body {
   position: absolute;
-  inset: auto 0 0 0;
+  top: 0;
+  left: 0;
+  z-index: 3;
   display: grid;
   justify-items: start;
-  gap: 12px;
+  gap: 14px;
+  max-width: 62%;
   padding: 40px;
 }
 .banner__chip {
   padding: 4px 10px;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   background: rgba(13, 15, 18, 0.72);
   color: var(--text-2);
   font-size: 13px;
@@ -440,29 +489,73 @@ html[data-platform='touch'] .only-touch {
 }
 .banner__title {
   display: grid;
-  gap: 14px;
-  font-size: 40px;
+  font-size: 32px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.3;
   letter-spacing: -0.025em;
-}
-.banner__logo {
-  width: 240px;
 }
 .banner__line {
   display: block;
-  max-width: 13em;
+  overflow: clip;
+  padding-bottom: 0.04em;
 }
-.banner__sub {
+.banner__line > span {
+  display: block;
+}
+/* 슬라이드 설명: 배너 왼쪽 아래. 이름표 · 한 줄 · 바로 가기. */
+.slide__cap {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  max-width: 60%;
+  padding: 40px;
+}
+.slide__name {
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.slide__line {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+.slide__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
   color: var(--text-2);
-  font-size: 17px;
-  line-height: 1.6;
+  font-size: 14px;
+  font-weight: 600;
+  transition: color 0.2s var(--ease-out);
 }
-/* P1 첫 등장 판: 빨간 판 위에 출발 신호 다섯 개. 스크립트가 쓸 때만 보인다(머리 인라인 스크립트의 html.intro). */
+.slide__go::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.slide__go:hover {
+  color: var(--text-1);
+}
+
+/* P1 첫 등장 판: 빨간 판 위에 출발 신호 다섯 개. 스크립트가 쓸 때만 보인다(머리 인라인 스크립트의 html.intro). 시작 버튼은 가리지 않는다. */
 .banner__panel {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 4;
   display: none;
   place-items: center;
   background: var(--accent);
@@ -471,7 +564,7 @@ html.intro .banner__panel {
   display: grid;
 }
 html.intro .banner__body,
-html.intro .start [data-hero-cta] {
+html.intro .slide__cap {
   visibility: hidden;
 }
 .lights {
@@ -486,14 +579,133 @@ html.intro .start [data-hero-cta] {
   opacity: 0.18;
 }
 
+/* 슬라이드 탭: 배너 아래 왼쪽. 고른 탭의 막대가 차오르면 다음으로 넘어간다(site/banner.ts). */
+.banner__nav {
+  grid-column: 1 / 9;
+  grid-row: 2;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding-top: 12px;
+}
+.banner__tabs {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.banner__tabs button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s var(--ease-out);
+}
+.banner__tabs button:hover,
+.banner__tabs button[aria-selected='true'] {
+  color: var(--text-1);
+}
+.banner__tabs button::before,
+.banner__tabs i {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+}
+.banner__tabs button::before {
+  background: var(--line-2);
+}
+.banner__tabs i {
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.banner__tabs button[aria-selected='true'] i {
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.js .banner__tabs button.is-on i {
+    animation: slide-fill 7s linear both;
+  }
+  html.js .banner__nav[data-held='1'] button.is-on i {
+    animation-play-state: paused;
+  }
+}
+@keyframes slide-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.banner__pause {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+html.js .banner__pause:not([hidden]) {
+  display: grid;
+}
+.banner__pause:hover {
+  color: var(--text-1);
+  border-color: var(--text-3);
+}
+.banner__pause svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.banner__pause .i-play,
+.banner__pause[data-paused='1'] .i-pause {
+  display: none;
+}
+.banner__pause[data-paused='1'] .i-play {
+  display: inline;
+  fill: currentColor;
+  stroke: none;
+}
+
+/* 시작 상자: 배너 오른쪽 위에 겹쳐 앉고 아래로 조금 내려온다. */
 .start {
-  grid-column: span 4;
+  position: relative;
+  z-index: 5;
+  grid-column: 9 / -1;
+  grid-row: 1 / 3;
+  align-self: start;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  margin: 40px 24px 0 0;
   padding: 28px 24px 24px;
+  border: 1px solid var(--line-2);
   border-radius: var(--r);
-  background: var(--card);
+  background: rgba(21, 24, 29, 0.96);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.start__beat {
+  max-width: 348px;
 }
 .start__sub {
   color: var(--text-2);
@@ -514,7 +726,7 @@ html.intro .start [data-hero-cta] {
 }
 .quick__title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.45;
 }
 .quick__row {
@@ -548,10 +760,10 @@ html.intro .start [data-hero-cta] {
 .seg span {
   display: grid;
   place-items: center;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 6px;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--text-2);
   font-size: 14px;
   font-weight: 500;
@@ -613,11 +825,15 @@ html.intro .start [data-hero-cta] {
 .start__links {
   display: flex;
   gap: 16px;
+  margin: -8px 0;
   font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
 }
 .start__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--text-2);
   text-decoration: underline;
   text-decoration-color: var(--line-2);
@@ -627,36 +843,39 @@ html.intro .start [data-hero-cta] {
   color: var(--text-1);
 }
 .start__note {
-  margin-top: auto;
   color: var(--text-3);
   font-size: 13px;
   line-height: 1.4;
 }
 
-/* ───────── 둘째 줄: 소식 · 내 기록 · 랭킹 ───────── */
-.row3 {
+/* ───────── 둘째 줄: 소식 · 내 기록 ───────── */
+.row2 {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 24px;
 }
 .news {
-  grid-column: span 6;
+  grid-column: span 8;
 }
-.records,
-.rank {
-  grid-column: span 3;
+.records {
+  grid-column: span 4;
   display: flex;
   flex-direction: column;
 }
+html[data-platform='touch'] .news {
+  grid-column: 1 / -1;
+}
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 8px;
 }
 .tabs button {
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-3);
   font-size: 14px;
@@ -675,37 +894,54 @@ html.intro .start [data-hero-cta] {
   color: var(--text-1);
 }
 .news__row {
-  overflow: clip;
   border-top: 1px solid var(--line);
 }
+/* 한 줄이면 56px, 제목이 길면 줄임표 없이 두 줄로 접혀 66px 안팎(FC 온라인 소식 줄 높이). */
 .news__row a {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  min-height: 54px;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
 }
 .news__tag {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
+  white-space: nowrap;
 }
 .news__tag[data-t='공지'] {
-  color: #ff6b62;
+  color: #ff7a72;
 }
 .news__tag[data-t='업데이트'] {
-  color: #6cb6ff;
+  color: #7cbdff;
 }
 .news__tag[data-t='패치'] {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .news__title {
-  overflow: hidden;
   font-size: 15px;
   font-weight: 500;
   line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.news__new {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: 2px;
 }
 .news__row a:hover .news__title {
   text-decoration: underline;
@@ -716,8 +952,7 @@ html.intro .start [data-hero-cta] {
   font-size: 13px;
   line-height: 1.4;
 }
-.records .btn,
-.rank .more {
+.records .btn {
   margin-top: auto;
   align-self: flex-start;
 }
@@ -743,70 +978,76 @@ html.intro .start [data-hero-cta] {
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
-.rank__text {
-  margin-bottom: 20px;
-  color: var(--text-2);
-  font-size: 15px;
-}
 
-/* ───────── 트랙 ───────── */
-.tracks {
+/* ───────── 트랙과 차 ───────── */
+.media {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
-.track {
+.mcard {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
+  border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--card);
 }
-.track__media {
+.mcard__media {
   overflow: hidden;
-  aspect-ratio: 1440 / 617;
+  aspect-ratio: 16 / 9;
 }
-.track__media img {
+.mcard__media img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.6s var(--ease-out);
+  transition: scale 0.6s var(--ease-out);
 }
-.track:hover .track__media img {
-  transform: scale(1.03);
+.mcard:hover .mcard__media img {
+  scale: 1.03;
 }
-.track__body {
+.mcard__body {
   display: grid;
-  gap: 4px;
-  padding: 20px 24px 24px;
+  flex: 1;
+  align-content: start;
+  gap: 2px;
+  padding: 18px 20px 20px;
 }
-.track h3 {
+.mcard h3 {
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.45;
   letter-spacing: -0.01em;
 }
-.track__body p {
+.mcard__body p {
   color: var(--text-2);
   font-size: 15px;
 }
-.track__body .track__meta {
+.mcard__body .mcard__meta {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
   color: var(--text-3);
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.5;
 }
-.track__go {
+.mcard__go {
   justify-self: start;
-  margin-top: 12px;
-  padding-bottom: 2px;
-  border-bottom: 1px solid var(--line-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
-  transition: border-color 0.2s var(--ease-out);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 5px;
+  transition: text-decoration-color 0.2s var(--ease-out);
 }
-.track__go:hover {
-  border-bottom-color: var(--accent);
+.mcard__go:hover {
+  text-decoration-color: var(--accent);
 }
 
 /* ───────── 조작법 ───────── */
@@ -825,6 +1066,7 @@ html.intro .start [data-hero-cta] {
   align-items: center;
   gap: 12px;
   min-height: 48px;
+  padding: 6px 0;
   border-top: 1px solid var(--line);
 }
 .keys dt {
@@ -832,9 +1074,14 @@ html.intro .start [data-hero-cta] {
   gap: 4px;
 }
 .keys dd {
-  color: var(--text-2);
+  color: var(--text-1);
   font-size: 15px;
   line-height: 1.5;
+}
+.keys small {
+  display: block;
+  color: var(--text-3);
+  font-size: 13px;
 }
 kbd {
   display: inline-grid;
@@ -844,7 +1091,7 @@ kbd {
   padding: 0 8px;
   border: 1px solid var(--line-2);
   border-bottom-width: 2px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--card-2);
   color: var(--text-1);
   font: 600 13px/1 var(--font);
@@ -860,30 +1107,27 @@ kbd {
   object-fit: cover;
 }
 
-/* ───────── 로드맵 · 바로가기 ───────── */
-.row2 {
+/* ───────── 로드맵: 네 칸 가로 줄 ───────── */
+.road__list {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 24px;
-}
-.road {
-  grid-column: span 7;
-}
-.quick-links {
-  grid-column: span 5;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 .road__list li {
   display: grid;
-  grid-template-columns: 56px auto 1fr;
-  align-items: center;
-  gap: 4px 16px;
-  min-height: 54px;
-  border-top: 1px solid var(--line);
+  align-content: start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.road__list .is-next {
+  border-color: rgba(255, 59, 48, 0.45);
 }
 .road__state {
   justify-self: start;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   background: var(--card-2);
   color: var(--text-3);
   font-size: 12px;
@@ -894,47 +1138,30 @@ kbd {
   color: var(--ok);
 }
 .road__list .is-next .road__state {
-  color: #ff6b62;
+  color: #ff7a72;
 }
 .road__list b {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.45;
 }
 .road__desc {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 14px;
-  line-height: 1.5;
-}
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.tiles a {
-  display: grid;
-  place-items: center;
-  min-height: 64px;
-  padding: 8px;
-  border-radius: var(--r-sm);
-  background: var(--card-2);
-  color: var(--text-1);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  text-align: center;
-  transition:
-    background-color 0.2s var(--ease-out),
-    transform 0.2s var(--ease-out);
-}
-.tiles a:hover {
-  background: #23272f;
-  transform: translateY(-2px);
+  line-height: 1.55;
 }
 
-/* ───────── 자주 묻는 질문 ───────── */
+/* ───────── 자주 묻는 질문: 제목 4칸 · 목록 8칸 ───────── */
+.faq {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+.faq .block__head {
+  grid-column: span 4;
+}
 .faq__list {
-  max-width: 820px;
+  grid-column: span 8;
 }
 .faq details {
   border-top: 1px solid var(--line);
@@ -983,7 +1210,7 @@ kbd {
 }
 .foot__in {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
   padding: 40px var(--pad) 56px;
@@ -995,10 +1222,15 @@ kbd {
 .foot__links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: 0 20px;
   color: var(--text-2);
   font-size: 14px;
   font-weight: 500;
+}
+.foot__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .foot__links a:hover {
   color: var(--text-1);
@@ -1029,12 +1261,12 @@ kbd {
 }
 .sheet__close {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 10px;
+  right: 10px;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -1061,7 +1293,7 @@ kbd {
 .sheet h2 {
   margin-top: 8px;
   padding-right: 32px;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.02em;
@@ -1088,11 +1320,13 @@ kbd {
   word-break: break-all;
 }
 .sheet__anyway {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   margin-top: 4px;
   color: var(--text-3);
   font-size: 14px;
-  text-align: center;
 }
 
 /* ───────── 게임으로 넘어갈 때 덮개 ───────── */
@@ -1139,38 +1373,50 @@ html[data-platform='touch'] .dock .btn {
 html[data-platform='touch'] .foot__in {
   padding-bottom: calc(110px + env(safe-area-inset-bottom));
 }
-
-/* ───────── 휴대폰: 정보 페이지. 게임 시작 대신 PC 안내 ───────── */
-html[data-platform='touch'] .records {
-  display: none;
-}
 html[data-platform='touch'] .start .cta {
   --h: 56px;
   font-size: 18px;
 }
 
-/* ───────── 좁은 화면 ───────── */
+/* ───────── 좁은 화면: 시작 상자는 배너 아래로 ───────── */
 @media (max-width: 1023px) {
   .gnb__nav {
-    margin-left: 24px;
+    margin-left: 20px;
   }
   .gnb__nav a {
-    padding: 8px 10px;
+    padding: 0 10px;
   }
-  .banner,
-  .start,
-  .news {
+  .top {
+    grid-template-rows: var(--banner-h) auto auto;
+    row-gap: 16px;
+  }
+  .banner__nav {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+  .start {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 0;
+    background: var(--card);
+    box-shadow: none;
+  }
+  .banner__body,
+  .slide__cap {
+    max-width: 80%;
+  }
+  .news,
+  .records {
     grid-column: 1 / -1;
   }
-  .records,
-  .rank {
-    grid-column: span 6;
+  .media {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .road,
-  .quick-links {
-    grid-column: 1 / -1;
+  .road__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  html[data-platform='touch'] .rank {
+  .faq .block__head,
+  .faq__list {
     grid-column: 1 / -1;
   }
 }
@@ -1179,6 +1425,7 @@ html[data-platform='touch'] .start .cta {
   :root {
     --pad: 16px;
     --gnb-h: 60px;
+    --banner-h: auto;
   }
   body {
     font-size: 15px;
@@ -1188,68 +1435,72 @@ html[data-platform='touch'] .start .cta {
     display: none;
   }
   .gnb__logo img {
-    height: 26px;
+    height: 24px;
   }
   .gnb__start {
     align-self: center;
     width: auto;
-    min-height: 36px;
+    min-height: 44px;
     margin-right: var(--pad);
-    padding: 0 14px;
-    border-radius: 6px;
+    padding: 0 16px;
+    border-radius: var(--r-sm);
     font-size: 14px;
     clip-path: none;
   }
   .page {
-    gap: 16px;
+    gap: 24px;
     padding-top: 16px;
   }
-  .top,
-  .row3,
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .banner {
+    aspect-ratio: 4 / 5;
+  }
+  .banner__body,
+  .slide__cap {
+    max-width: none;
+    padding: 20px;
+  }
+  .banner__title {
+    font-size: 26px;
+    line-height: 1.32;
+  }
+  .slide__line {
+    font-size: 16px;
+  }
+  .banner__nav,
+  .start {
+    grid-row: auto;
+  }
+  .banner__tabs button {
+    font-size: 14px;
+  }
   .row2,
-  .tracks,
-  .guide {
+  .media,
+  .guide,
+  .road__list {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .records,
-  .rank,
-  .road,
-  .quick-links {
-    grid-column: auto;
-  }
-  .banner {
-    min-height: 0;
-    aspect-ratio: 4 / 5;
-  }
-  .banner__body {
-    gap: 10px;
-    padding: 24px 20px;
-  }
-  .banner__title {
-    gap: 12px;
-    font-size: 28px;
-    line-height: 1.3;
-  }
-  .banner__logo {
-    width: 180px;
-  }
-  .banner__sub {
-    font-size: 15px;
+  .card h2,
+  .block h2 {
+    font-size: 18px;
   }
   .card,
   .start {
     padding: 20px;
   }
-  .road__list li {
-    grid-template-columns: 56px 1fr;
-    padding: 10px 0;
+  .news__row a {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 2px;
   }
-  .road__desc {
+  .news__date {
     grid-column: 2;
   }
   .keys div {
-    grid-template-columns: 120px 1fr;
+    grid-template-columns: 112px 1fr;
   }
   .guide__media {
     order: -1;
@@ -1265,5 +1516,9 @@ html[data-platform='touch'] .start .cta {
   }
   .roll i {
     transition: none;
+  }
+  .slide > .slide__media,
+  .slide > picture.slide__media img {
+    scale: 1;
   }
 }

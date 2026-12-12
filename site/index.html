@@ -34,19 +34,19 @@
         var some = function (o) { return !!o && typeof o === 'object' && Object.keys(o).length > 0; };
         var played = (s.stats && typeof s.stats.races === 'number' && s.stats.races > 0) || some(s.records) || some(g.slots);
         if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
-        // 첫 화면 등장(site/motion.ts P1): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 미리 숨긴다.
-        // 스크립트가 늦거나 실패해도 2.5초 뒤에는 보인다.
+        // 첫 화면 등장(site/motion.ts P1): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 배너 글을 미리 숨긴다.
+        // 시작 버튼은 숨기지 않는다. 스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다(그 뒤에 온 스크립트는 등장을 건너뛴다).
         var seen = false;
         try { seen = sessionStorage.getItem('aogt:intro') === '1'; } catch (e) {}
         if (!seen && mq('(prefers-reduced-motion: no-preference)')) {
           d.classList.add('intro');
           d.dataset.intro = '1';
-          setTimeout(function () { d.classList.remove('intro'); }, 2500);
+          setTimeout(function () { d.classList.remove('intro'); }, 1200);
         }
       })();
     </script>
-    <title>무료 3D 레이싱 게임 ALL OUT GT – 설치 없이 브라우저에서 바로</title>
-    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 실사 스포츠카로 해안과 도심 서킷을 달리고, 기록 도전에서 내 최고 랩과 겨뤄요." />
+    <title>ALL OUT GT | 설치 없이 바로 하는 무료 3D 레이싱</title>
+    <meta name="description" content="설치나 가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 실사 슈퍼카로 해안과 도심 트랙을 달리고 기록 도전에서 내 최고 랩과 겨뤄 보세요." />
     <link rel="canonical" href="https://all-out-gt.vercel.app/" />
     <meta name="theme-color" content="#0d0f12" />
     <meta name="color-scheme" content="dark" />
@@ -58,7 +58,7 @@
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
     <!-- 첫 화면 배너 그림(LCP): 화면 폭에 맞는 것 하나만 먼저 받는다. <picture>의 media·srcset과 같아야 한다. -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(min-width: 768px)"
-      imagesrcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" imagesizes="(min-width: 1024px) 840px, 100vw" />
+      imagesrcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" imagesizes="100vw" />
     <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(max-width: 767px)"
       imagesrcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" imagesizes="100vw" />
 
@@ -96,7 +96,7 @@
             "@id": "https://all-out-gt.vercel.app/#game",
             "name": "ALL OUT GT",
             "url": "https://all-out-gt.vercel.app/",
-            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 실사 스포츠카와 슈퍼카로 해안·도심 서킷을 낮과 밤, 비와 눈 속에서 달린다.",
+            "description": "설치나 가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 실사 슈퍼카로 해안과 도심 트랙을 낮과 밤, 비와 눈 속에서 달린다.",
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
@@ -112,11 +112,11 @@
           {
             "@type": "FAQPage",
             "mainEntity": [
-              { "@type": "Question", "name": "무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네. 결제도 광고도 없어요." } },
-              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직은 PC 전용이에요. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두면 돼요." } },
-              { "@type": "Question", "name": "어떤 PC가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "크롬·엣지·사파리 최신 버전과 키보드면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 주세요." } },
-              { "@type": "Question", "name": "기록은 어디에 남나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요." } },
-              { "@type": "Question", "name": "온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "온라인 기록판, 친구와 달리기, 공개 매칭 순서로 준비하고 있어요. 날짜는 아직 정하지 않았어요." } }
+              { "@type": "Question", "name": "무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네, 무료예요. 결제도 광고도 없어요." } },
+              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직은 PC에서만 할 수 있어요. 키보드로 조작하는 게임이라 휴대폰에서는 링크를 PC로 보내 두면 편해요." } },
+              { "@type": "Question", "name": "어떤 PC가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요." } },
+              { "@type": "Question", "name": "기록은 어디에 남나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 옛 주소에서 남긴 기록은 새 주소로 넘어오지 않아요." } },
+              { "@type": "Question", "name": "랭킹과 온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "랭킹부터 열 예정이에요. 친구와 달리기와 공개 매칭이 그 뒤를 이어요. 날짜가 정해지면 소식으로 알려 드릴게요." } }
             ]
           }
         ]
@@ -125,6 +125,8 @@
   </head>
   <body>
     <a class="skip" href="#main">본문으로 건너뛰기</a>
+    <!-- 이 점이 화면 위로 사라지면 머리띠에 밑줄을 긋는다(site/main.ts, 스크롤 이벤트 대신). -->
+    <span class="top-sentinel" data-top-sentinel aria-hidden="true"></span>
 
     <header class="gnb" data-topbar>
       <div class="gnb__in">
@@ -133,50 +135,93 @@
         </a>
         <nav class="gnb__nav" aria-label="주 메뉴">
           <a href="#news">소식</a>
-          <a href="#records">내 기록</a>
-          <a href="#tracks">트랙</a>
-          <a href="#guide">가이드</a>
+          <a href="#records" class="hide-touch">내 기록</a>
+          <a href="#tracks">트랙과 차</a>
+          <a href="#guide">조작법</a>
           <a href="#roadmap">로드맵</a>
         </nav>
-        <!-- 문구는 셋(처음 · 다시 온 사람 · 휴대폰). 보이는 하나만 읽힌다(site.css의 .v-*). -->
-        <a class="gnb__start topbar__cta" href="/play/" data-play>
-          <span class="gnb__label"><span class="v-new">게임 시작</span><span class="v-back">다시 달리기</span><span class="v-touch">PC에서 플레이</span></span>
+        <a class="gnb__start" href="/play/" data-play>
+          <span class="gnb__label"><span class="v-desk">게임 시작</span><span class="v-touch">PC로 보내기</span></span>
         </a>
       </div>
     </header>
 
     <main id="main" class="page">
-      <!-- ───────── 첫 줄: 배너 + 시작 상자 ───────── -->
+      <!-- ───────── 첫 줄: 배너(이름 붙은 슬라이드 셋) + 시작 상자 ───────── -->
       <div class="top">
-        <section class="banner" aria-labelledby="banner-title" data-intro>
-          <picture class="banner__media">
-            <source media="(max-width: 767px)" type="image/webp"
-              srcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" sizes="100vw" />
-            <img src="/site/hero-night-rain-1920.webp"
-              srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w"
-              sizes="(min-width: 1024px) 840px, 100vw" width="1920" height="1080" fetchpriority="high"
-              alt="비 내리는 밤, 빌딩 사이 도심 서킷을 달리는 흰색 포르쉐 911 GT3 RS" />
-          </picture>
+        <section class="banner" aria-labelledby="banner-title" data-intro data-banner>
+          <!-- 슬라이드는 아래 탭으로 고르거나 저절로 넘어간다. 움직임을 줄인 화면에서는 저절로 넘어가지 않는다(site/banner.ts). -->
+          <div class="banner__slides">
+            <div class="slide is-on" id="slide-rain" role="tabpanel" aria-roledescription="슬라이드" aria-label="비 오는 밤" data-slide>
+              <picture class="slide__media">
+                <source media="(max-width: 767px)" type="image/webp"
+                  srcset="/site/hero-night-rain-portrait-720.webp 720w, /site/hero-night-rain-portrait-1080.webp 1080w" sizes="100vw" />
+                <img src="/site/hero-night-rain-1920.webp"
+                  srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w"
+                  sizes="100vw" width="1920" height="1080" fetchpriority="high"
+                  alt="비 내리는 밤, 빌딩 사이 도심 트랙을 달리는 흰색 포르쉐 911 GT3 RS" />
+              </picture>
+              <div class="slide__cap">
+                <p class="slide__name">비 오는 밤</p>
+                <p class="slide__line">노면이 젖으면 브레이크는 평소보다 일찍</p>
+                <a class="slide__go hide-touch" href="/play/?track=city&amp;tod=night&amp;weather=rain" data-play>비 오는 밤에 달리기</a>
+              </div>
+            </div>
+            <div class="slide" id="slide-challenge" role="tabpanel" aria-roledescription="슬라이드" aria-label="기록 도전" data-slide>
+              <img class="slide__media" src="/site/feature-race-1600.webp"
+                srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="100vw"
+                width="1600" height="900" loading="lazy" decoding="async"
+                alt="노을 진 도심 트랙에서 앞차를 쫓는 람보르기니와 랩 타임 화면" />
+              <div class="slide__cap">
+                <p class="slide__name">기록 도전</p>
+                <p class="slide__line">한 바퀴 달리면 그 기록이 다음 판의 고스트가 돼요</p>
+                <a class="slide__go hide-touch" href="/play/?mode=challenge" data-play>기록 도전하기</a>
+              </div>
+            </div>
+            <div class="slide" id="slide-coast" role="tabpanel" aria-roledescription="슬라이드" aria-label="크레센트 베이" data-slide>
+              <img class="slide__media" src="/site/track-coast-1440.webp"
+                srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="100vw"
+                width="1440" height="617" loading="lazy" decoding="async"
+                alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
+              <div class="slide__cap">
+                <p class="slide__name">크레센트 베이</p>
+                <p class="slide__line">바다를 끼고 도는 해안 트랙. 처음이라면 여기부터</p>
+                <a class="slide__go hide-touch" href="/play/?track=coast" data-play>크레센트 베이에서 출발</a>
+              </div>
+            </div>
+          </div>
           <div class="banner__shade" aria-hidden="true"></div>
           <div class="banner__body">
             <p class="banner__chip">개발 중 · <time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time> 업데이트</p>
             <h1 id="banner-title" class="banner__title">
-              <img class="banner__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" />
-              <span class="banner__line" data-intro-title>브라우저에서 바로 달리는 3D 레이싱</span>
+              <span class="sr-only">ALL OUT GT </span>
+              <span class="banner__line"><span>설치 없이 바로 달리는</span></span>
+              <span class="banner__line"><span>무료 3D 레이싱</span></span>
             </h1>
-            <p class="banner__sub" data-intro-sub>설치나 가입 없이 무료로 달려요.</p>
           </div>
           <!-- 첫 등장(P1): 빨간 판이 걷히며 출발 신호가 켜진다. 스크립트가 없으면 보이지 않는다. -->
           <div class="banner__panel" aria-hidden="true"><span class="lights"><i></i><i></i><i></i><i></i><i></i></span></div>
         </section>
 
+        <div class="banner__nav" data-banner-nav>
+          <div class="banner__tabs" role="tablist" aria-label="배너 슬라이드">
+            <button type="button" role="tab" aria-selected="true" aria-controls="slide-rain" data-slide-tab><span>비 오는 밤</span><i aria-hidden="true"></i></button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="slide-challenge" tabindex="-1" data-slide-tab><span>기록 도전</span><i aria-hidden="true"></i></button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="slide-coast" tabindex="-1" data-slide-tab><span>크레센트 베이</span><i aria-hidden="true"></i></button>
+          </div>
+          <button type="button" class="banner__pause" aria-label="슬라이드 멈추기" data-slide-pause>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
+          </button>
+        </div>
+
         <aside class="start" aria-labelledby="start-title">
           <h2 id="start-title" class="sr-only">게임 시작</h2>
           <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>
-            <span class="cta__label"><span class="v-new">게임 시작</span><span class="v-back">다시 달리기</span><span class="v-touch">PC로 링크 보내기</span></span>
+            <span class="cta__label"><span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span></span>
           </a>
-          <p class="start__sub hide-touch">설치 없이 바로 시작 · PC 키보드 전용</p>
-          <p class="start__sub only-touch">PC 키보드 전용 게임이에요. 링크를 PC로 보내 두세요.</p>
+          <a class="btn btn--line start__beat only-back" href="/play/?mode=challenge" data-play data-beat>기록 깨러 가기</a>
+          <p class="start__sub hide-touch">설치 없이 바로 열려요. PC 키보드로 조작해요.</p>
+          <p class="start__sub only-touch">PC에서 키보드로 하는 게임이에요. 링크를 PC로 보내 두세요.</p>
           <p class="start__status only-touch" role="status" aria-live="polite" data-page-status></p>
           <button type="button" class="btn btn--line only-touch" data-page-copy>링크 복사</button>
 
@@ -190,7 +235,7 @@
               </div>
             </fieldset>
             <fieldset class="quick__row">
-              <legend>시간·날씨</legend>
+              <legend>시간과 날씨</legend>
               <div class="seg seg--4">
                 <label><input type="radio" name="sky" value="day" /><span>낮</span></label>
                 <label><input type="radio" name="sky" value="sunset" checked /><span>노을</span></label>
@@ -203,152 +248,144 @@
 
           <p class="start__check hide-touch" data-check hidden></p>
           <p class="start__links hide-touch"><a href="#guide">조작법 보기</a><a href="#faq-pc">사양 확인</a></p>
-          <p class="start__note">로그인 준비 중 · 기록은 이 브라우저에 저장돼요</p>
+          <p class="start__note">기록은 지금 쓰는 브라우저에 저장돼요</p>
         </aside>
       </div>
 
-      <!-- ───────── 둘째 줄: 소식 · 내 기록 · 랭킹 ───────── -->
-      <div class="row3">
+      <!-- ───────── 둘째 줄: 소식 · 내 기록 ───────── -->
+      <div class="row2">
         <section class="card news" id="news" aria-labelledby="news-title">
           <header class="card__head">
-            <h2 id="news-title" data-reveal="heading">소식</h2>
+            <h2 id="news-title">소식</h2>
             <a class="more" href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">전체 보기</a>
           </header>
           <div class="tabs" role="tablist" aria-label="소식 분류" data-news-tabs>
-            <button type="button" role="tab" aria-selected="true" aria-controls="news-list" data-tab="전체">전체</button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="news-list" data-tab="공지" tabindex="-1">공지</button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="news-list" data-tab="업데이트" tabindex="-1">업데이트</button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="news-list" data-tab="패치" tabindex="-1">패치</button>
+            <button type="button" role="tab" id="news-tab-all" aria-selected="true" aria-controls="news-panel" data-tab="전체">전체</button>
+            <button type="button" role="tab" id="news-tab-notice" aria-selected="false" aria-controls="news-panel" data-tab="공지" tabindex="-1">공지</button>
+            <button type="button" role="tab" id="news-tab-update" aria-selected="false" aria-controls="news-panel" data-tab="업데이트" tabindex="-1">업데이트</button>
+            <button type="button" role="tab" id="news-tab-patch" aria-selected="false" aria-controls="news-panel" data-tab="패치" tabindex="-1">패치</button>
           </div>
-          <!-- 목록은 빌드가 site/news.ts에서 그린다. 항목마다 main에 실제로 들어간 커밋으로 이어진다. -->
-          <ul class="news__list" id="news-list" role="tabpanel" aria-labelledby="news-title" data-news>
-            <!--@news-->
-          </ul>
-          <p class="empty" data-news-empty hidden>아직 올라온 소식이 없어요</p>
+          <div class="news__panel" id="news-panel" role="tabpanel" aria-labelledby="news-tab-all">
+            <!-- 목록은 빌드가 site/news.ts에서 그린다. 항목마다 main에 실제로 들어간 커밋으로 이어진다. -->
+            <ul class="news__list" data-news>
+              <!--@news-->
+            </ul>
+            <p class="empty" data-news-empty hidden>아직 올라온 소식이 없어요</p>
+          </div>
         </section>
 
-        <section class="card records" id="records" aria-labelledby="records-title" data-welcome>
+        <section class="card records hide-touch" id="records" aria-labelledby="records-title" data-welcome>
           <header class="card__head">
-            <h2 id="records-title" data-reveal="heading">내 기록</h2>
+            <h2 id="records-title">내 기록</h2>
           </header>
           <div class="records__empty only-new">
             <p class="empty">아직 기록이 없어요.<br />한 판 달리면 여기에 남아요.</p>
-            <a class="btn btn--line" href="/play/" data-play>달리러 가기</a>
+            <a class="btn btn--line" href="/play/" data-play>첫 레이스 달리기</a>
           </div>
           <div class="records__has only-back">
             <!-- 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
             <dl class="records__facts" data-welcome-facts></dl>
-            <a class="btn btn--line" href="/play/?mode=challenge" data-play data-beat>기록 도전하기</a>
+            <a class="btn btn--line" href="/play/?mode=challenge" data-play data-beat>기록 깨러 가기</a>
           </div>
-        </section>
-
-        <section class="card rank" aria-labelledby="rank-title">
-          <header class="card__head">
-            <h2 id="rank-title" data-reveal="heading">랭킹</h2>
-            <span class="badge">준비 중</span>
-          </header>
-          <p class="rank__text">온라인 기록판과 함께 열어요.</p>
-          <!-- 온라인 기록판이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). 그 전에는 숫자를 보이지 않는다. -->
-          <div class="board" data-leaderboard hidden></div>
-          <a class="more" href="#roadmap">로드맵 보기</a>
         </section>
       </div>
 
-      <!-- ───────── 트랙 ───────── -->
+      <!-- ───────── 트랙과 차 ───────── -->
       <section class="block" id="tracks" aria-labelledby="tracks-title">
-        <header class="block__head"><h2 id="tracks-title" data-reveal="heading">트랙</h2></header>
-        <div class="tracks">
-          <article class="track">
-            <div class="track__media" data-reveal="image">
-              <img src="/site/track-coast-1440.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
-                sizes="(min-width: 1280px) 616px, (min-width: 768px) 48vw, 100vw" width="1440" height="617" loading="lazy" decoding="async"
-                alt="노을빛이 바다에 비치는 크레센트 베이 서킷의 해안 도로" />
+        <header class="block__head"><h2 id="tracks-title" data-reveal="heading">트랙과 차</h2></header>
+        <div class="media">
+          <article class="mcard">
+            <div class="mcard__media" data-reveal="image">
+              <img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
+                sizes="(min-width: 1024px) 410px, (min-width: 768px) 50vw, 100vw" width="960" height="411" loading="lazy" decoding="async"
+                alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
             </div>
-            <div class="track__body">
+            <div class="mcard__body">
               <h3>크레센트 베이 서킷</h3>
-              <p>바다를 따라 도는 해안 코스</p>
-              <p class="track__meta"><span class="num">3.5 km</span><span>난이도 쉬움</span></p>
-              <a class="track__go hide-touch" href="/play/?track=coast" data-play>여기서 출발</a>
+              <p>바다를 끼고 도는 해안 트랙</p>
+              <p class="mcard__meta"><span class="num">3.5 km</span><span>처음이라면 여기부터</span></p>
+              <a class="mcard__go hide-touch" href="/play/?track=coast" data-play>여기서 출발</a>
             </div>
           </article>
-          <article class="track">
-            <div class="track__media" data-reveal="image">
-              <img src="/site/track-city-1600.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w"
-                sizes="(min-width: 1280px) 616px, (min-width: 768px) 48vw, 100vw" width="1600" height="686" loading="lazy" decoding="async"
+          <article class="mcard">
+            <div class="mcard__media" data-reveal="image">
+              <img src="/site/track-city-960.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w"
+                sizes="(min-width: 1024px) 410px, (min-width: 768px) 50vw, 100vw" width="960" height="411" loading="lazy" decoding="async"
                 alt="유리 빌딩 사이로 뻗은 네오 시티 서킷을 달리는 부가티 시론" />
             </div>
-            <div class="track__body">
+            <div class="mcard__body">
               <h3>네오 시티 서킷</h3>
-              <p>빌딩 사이를 지나는 시가지 코스</p>
-              <p class="track__meta"><span class="num">3.4 km</span><span>난이도 보통</span></p>
-              <a class="track__go hide-touch" href="/play/?track=city" data-play>여기서 출발</a>
+              <p>빌딩 숲 사이를 지나는 시가지 트랙</p>
+              <p class="mcard__meta"><span class="num">3.3 km</span><span>밤에 달리면 더 화려해요</span></p>
+              <a class="mcard__go hide-touch" href="/play/?track=city" data-play>여기서 출발</a>
+            </div>
+          </article>
+          <article class="mcard">
+            <div class="mcard__media" data-reveal="image">
+              <img src="/site/feature-cars-960.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1600.webp 1600w"
+                sizes="(min-width: 1024px) 410px, (min-width: 768px) 50vw, 100vw" width="960" height="540" loading="lazy" decoding="async"
+                alt="밤 도심 트랙에 늘어선 흰색 부가티와 빨간 페라리" />
+            </div>
+            <div class="mcard__body">
+              <h3>실사 슈퍼카</h3>
+              <p>B 클래스부터 S 클래스까지</p>
+              <p class="mcard__meta"><span>차고에서 고른 차는 다음 판에도 그대로예요</span></p>
             </div>
           </article>
         </div>
       </section>
 
-      <!-- ───────── 가이드(조작법) ───────── -->
+      <!-- ───────── 조작법 ───────── -->
       <section class="block guide" id="guide" aria-labelledby="guide-title">
         <div class="guide__text">
           <header class="block__head">
             <h2 id="guide-title" data-reveal="heading">조작법</h2>
-            <p class="block__lead">변속은 자동이에요. 한글 자판에서도 그대로 돼요.</p>
+            <p class="block__lead">변속은 자동이에요. 한글 자판 그대로 눌러도 돼요.</p>
           </header>
           <dl class="keys">
-            <div><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>가속 · 브레이크, 멈춘 채 ↓는 후진</dd></div>
+            <div><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>가속과 브레이크 <small>서 있을 때 ↓는 후진</small></dd></div>
             <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>방향 전환</dd></div>
-            <div><dt><kbd>Space</kbd></dt><dd>드리프트, 부스트 게이지 충전</dd></div>
-            <div><dt><kbd>Shift</kbd></dt><dd>부스트</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>드리프트</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>부스트 <small>드리프트와 슬립스트림, 추월로 게이지가 차요</small></dd></div>
             <div><dt><kbd>C</kbd></dt><dd>시점 전환</dd></div>
-            <div><dt><kbd>R</kbd></dt><dd>트랙 복귀</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>트랙으로 복귀</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
             <div><dt><kbd>F</kbd></dt><dd>전체 화면</dd></div>
-            <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd></dt><dd>기록 도전 다시 시작</dd></div>
+            <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd></dt><dd>기록 도전 처음부터</dd></div>
           </dl>
         </div>
         <div class="guide__media" data-reveal="image">
-          <img src="/site/feature-cars-1600.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1600.webp 1600w"
+          <img src="/site/cond-sunset-1600.webp" srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w"
             sizes="(min-width: 1280px) 616px, (min-width: 768px) 48vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
-            alt="밤 도심 서킷에 늘어선 흰색 부가티와 빨간 페라리" />
+            alt="노을 진 도심 트랙을 달리는 주황색 맥라렌" />
         </div>
       </section>
 
-      <!-- ───────── 로드맵 + 바로가기 ───────── -->
-      <div class="row2">
-        <section class="card road" id="roadmap" aria-labelledby="roadmap-title">
-          <header class="card__head">
-            <h2 id="roadmap-title" data-reveal="heading">개발 로드맵</h2>
-          </header>
-          <ol class="road__list">
-            <li class="is-done"><span class="road__state">완료</span><b>기록 도전</b><span class="road__desc">내 최고 랩과 겨루는 한 바퀴</span></li>
-            <li class="is-next"><span class="road__state">다음</span><b>온라인 기록판</b><span class="road__desc">트랙별 기록을 다른 플레이어와 비교</span></li>
-            <li><span class="road__state">예정</span><b>친구와 달리기</b><span class="road__desc">링크를 보내 같은 레이스에 초대</span></li>
-            <li><span class="road__state">예정</span><b>공개 매칭</b><span class="road__desc">처음 만난 플레이어와 한 판</span></li>
-          </ol>
-        </section>
-
-        <nav class="card quick-links" aria-labelledby="links-title">
-          <header class="card__head"><h2 id="links-title" data-reveal="heading">바로가기</h2></header>
-          <ul class="tiles">
-            <li><a href="#guide">조작법</a></li>
-            <li><a href="#faq">자주 묻는 질문</a></li>
-            <li><a href="https://github.com/BaekKyunShin/all-out-gt/issues" rel="noopener">버그 제보</a></li>
-            <li><a href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록</a></li>
-            <li><a href="https://github.com/BaekKyunShin/all-out-gt" rel="noopener">GitHub</a></li>
-            <li><a href="https://github.com/BaekKyunShin/all-out-gt/blob/main/public/assets/credits.json" rel="noopener">에셋 출처</a></li>
-          </ul>
-        </nav>
-      </div>
+      <!-- ───────── 로드맵 ───────── -->
+      <section class="card road" id="roadmap" aria-labelledby="roadmap-title">
+        <header class="card__head">
+          <h2 id="roadmap-title" data-reveal="heading">로드맵</h2>
+          <a class="more" href="https://github.com/BaekKyunShin/all-out-gt/issues" rel="noopener">의견 보내기</a>
+        </header>
+        <ol class="road__list">
+          <li class="is-done"><span class="road__state">완료</span><b>기록 도전</b><span class="road__desc">내 최고 랩과 한 바퀴씩 겨루기</span></li>
+          <li class="is-next"><span class="road__state">다음</span><b>랭킹</b><span class="road__desc">트랙별 최고 랩을 다른 플레이어와 비교</span></li>
+          <li><span class="road__state">예정</span><b>친구와 달리기</b><span class="road__desc">링크로 친구를 불러 같은 레이스에</span></li>
+          <li><span class="road__state">예정</span><b>공개 매칭</b><span class="road__desc">처음 만난 플레이어와 한 판</span></li>
+        </ol>
+        <!-- 랭킹이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). 그 전에는 숫자를 보이지 않는다. -->
+        <div class="board" data-leaderboard hidden></div>
+      </section>
 
       <!-- ───────── 자주 묻는 질문(위 FAQPage 구조화 데이터와 글자까지 같아야 한다) ───────── -->
       <section class="block faq" id="faq" aria-labelledby="faq-title">
         <header class="block__head"><h2 id="faq-title" data-reveal="heading">자주 묻는 질문</h2></header>
         <div class="faq__list">
-          <details><summary>무료인가요?</summary><p>네. 결제도 광고도 없어요.</p></details>
-          <details><summary>휴대폰에서도 되나요?</summary><p>아직은 PC 전용이에요. 키보드로 조작하는 게임이라, 휴대폰에서는 링크를 PC로 보내 두면 돼요.</p></details>
-          <details id="faq-pc"><summary>어떤 PC가 필요한가요?</summary><p>크롬·엣지·사파리 최신 버전과 키보드면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 주세요.</p></details>
-          <details><summary>기록은 어디에 남나요?</summary><p>지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요.</p></details>
-          <details><summary>온라인 대전은 언제 열리나요?</summary><p>온라인 기록판, 친구와 달리기, 공개 매칭 순서로 준비하고 있어요. 날짜는 아직 정하지 않았어요.</p></details>
+          <details><summary>무료인가요?</summary><p>네, 무료예요. 결제도 광고도 없어요.</p></details>
+          <details><summary>휴대폰에서도 되나요?</summary><p>아직은 PC에서만 할 수 있어요. 키보드로 조작하는 게임이라 휴대폰에서는 링크를 PC로 보내 두면 편해요.</p></details>
+          <details id="faq-pc"><summary>어떤 PC가 필요한가요?</summary><p>크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.</p></details>
+          <details><summary>기록은 어디에 남나요?</summary><p>지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 옛 주소에서 남긴 기록은 새 주소로 넘어오지 않아요.</p></details>
+          <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>랭킹부터 열 예정이에요. 친구와 달리기와 공개 매칭이 그 뒤를 이어요. 날짜가 정해지면 소식으로 알려 드릴게요.</p></details>
         </div>
       </section>
     </main>
@@ -357,6 +394,8 @@
       <div class="foot__in">
         <img class="foot__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" loading="lazy" />
         <nav class="foot__links" aria-label="바깥 링크">
+          <a href="https://github.com/BaekKyunShin/all-out-gt/issues" rel="noopener">버그 제보</a>
+          <a href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록</a>
           <a href="https://github.com/BaekKyunShin/all-out-gt" rel="noopener">GitHub</a>
           <a href="https://github.com/BaekKyunShin/all-out-gt/blob/main/public/assets/credits.json" rel="noopener">에셋 출처</a>
           <a href="https://github.com/BaekKyunShin/all-out-gt/blob/main/LICENSE" rel="noopener">라이선스</a>

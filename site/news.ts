@@ -15,16 +15,17 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
-  { date: '2026-12-12', tag: '공지', title: '게임 이름 ALL OUT GT로 변경 안내', source: '6253012' },
-  { date: '2026-12-12', tag: '공지', title: '공개 주소 all-out-gt.vercel.app 이전 안내', source: 'a659326' },
-  { date: '2026-12-07', tag: '업데이트', title: '기록 도전 모드 추가', source: 'e2a3875' },
-  { date: '2026-12-07', tag: '패치', title: 'RX-7 후미등이 전조등처럼 빛나던 오류 수정', source: 'ce73d64' },
-  { date: '2026-12-05', tag: '패치', title: 'AI 상대 난이도 조정 및 앞차 정체 현상 수정', source: '529850d' },
-  { date: '2026-12-02', tag: '업데이트', title: '조향 감각 조정 및 F 키 전체 화면 추가', source: '79c8903' },
+  { date: '2026-12-12', tag: '공지', title: '공개 주소 변경과 기존 기록 안내', source: '720d6d2' },
+  { date: '2026-12-12', tag: '공지', title: '게임 이름 ALL OUT GT로 변경', source: '6253012' },
+  { date: '2026-12-07', tag: '업데이트', title: '기록 도전 모드 오픈', source: 'e2a3875' },
+  { date: '2026-12-07', tag: '패치', title: 'RX-7 후미등이 전조등처럼 빛나던 현상 수정', source: 'ce73d64' },
   { date: '2026-12-01', tag: '업데이트', title: '새 트랙 크레센트 베이 서킷 추가', source: 'f932394' },
-  { date: '2026-12-01', tag: '업데이트', title: '저사양 PC 그래픽 품질 안내 추가', source: 'e5630eb' },
-  { date: '2026-11-30', tag: '패치', title: '비 오는 날 노면이 검게 보이는 현상 수정', source: '1804ea1' },
 ];
+
+/** 첫 화면에 보이는 줄 수. 포털 소식 목록처럼 짧게 두고 나머지는 「전체 보기」로. */
+export const NEWS_MAX = 5;
+/** 빌드 날짜에서 이 날수 안에 올라온 소식에는 N 표시를 단다. */
+export const NEW_DAYS = 3;
 
 export const NEWS_TABS: (NewsTag | '전체')[] = ['전체', '공지', '업데이트', '패치'];
 
@@ -40,17 +41,32 @@ export function newsDate(iso: string): string {
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** 목록 줄(정적 HTML). 탭은 data-tag로 거른다(site/main.ts). */
-export function renderNews(items: NewsItem[] = NEWS): string {
+/** 두 날짜(YYYY-MM-DD) 사이 날수. */
+function daysBetween(a: string, b: string): number {
+  const t = (iso: string): number => {
+    const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((t(b) - t(a)) / 86_400_000);
+}
+
+/**
+ * 목록 줄(정적 HTML). 탭은 data-tag로 거른다(site/main.ts). 제목은 줄임표 없이 두 줄까지 접힌다(site.css).
+ * today(빌드 날짜)가 있으면 최근 소식에 N 표시를 붙인다.
+ */
+export function renderNews(items: NewsItem[] = NEWS, today?: string): string {
   return items
-    .map(
-      (n) => `<li class="news__row" data-tag="${esc(n.tag)}">
+    .slice(0, NEWS_MAX)
+    .map((n) => {
+      const age = today ? daysBetween(n.date, today) : Infinity;
+      const isNew = age >= 0 && age < NEW_DAYS;
+      return `<li class="news__row" data-tag="${esc(n.tag)}">
                 <a href="${REPO}/commit/${esc(n.source)}" rel="noopener">
-                  <span class="news__tag" data-t="${esc(n.tag)}">[${esc(n.tag)}]</span>
-                  <span class="news__title">${esc(n.title)}</span>
+                  <span class="news__tag" data-t="${esc(n.tag)}">${esc(n.tag)}</span>
+                  <span class="news__title">${esc(n.title)}${isNew ? '<span class="news__new" aria-label="새 소식">N</span>' : ''}</span>
                   <time class="news__date" datetime="${esc(n.date)}">${newsDate(n.date)}</time>
                 </a>
-              </li>`,
-    )
+              </li>`;
+    })
     .join('\n              ');
 }

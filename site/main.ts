@@ -1,10 +1,11 @@
 // 포털형 첫 화면 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
+import { mountBanner } from './banner';
 import { detectDevice, hasWebGL2 } from './device';
 import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
-import { startMotion } from './motion';
+import { refreshMotion, startMotion } from './motion';
 import { prefetchGame, warmGame } from './prefetch';
 import { readReturning, type Returning } from './returning';
 
@@ -14,7 +15,7 @@ const device = detectDevice();
 root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ── 다시 온 사람: 내 기록 카드와 「다시 달리기」(문구는 CSS가 html[data-returning]으로 바꾼다) ──
+// ── 다시 온 사람: 내 기록 카드와 「기록 깨러 가기」(보이고 숨기는 것은 CSS가 html[data-returning]으로 한다) ──
 // 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
 const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
 for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
@@ -77,12 +78,14 @@ syncQuick(); // 뒤로 가기로 돌아오면 브라우저가 고른 값을 되�
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-news-tabs] [role="tab"]')];
 const rows = [...document.querySelectorAll<HTMLElement>('[data-news] [data-tag]')];
 const newsEmpty = document.querySelector<HTMLElement>('[data-news-empty]');
+const newsPanel = document.querySelector<HTMLElement>('#news-panel');
 function pickTab(tab: HTMLButtonElement, focus: boolean): void {
   for (const t of tabs) {
     const on = t === tab;
     t.setAttribute('aria-selected', String(on));
     t.tabIndex = on ? 0 : -1;
   }
+  if (newsPanel && tab.id) newsPanel.setAttribute('aria-labelledby', tab.id);
   const tag = tab.dataset.tab;
   let shown = 0;
   for (const r of rows) {
@@ -146,6 +149,7 @@ addEventListener('pageshow', (e) => {
   if (e.persisted) {
     back = applyReturning();
     syncQuick();
+    refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
   }
 });
 
@@ -260,8 +264,12 @@ if (device.canPlay) {
   }
 }
 
-// ── 머리띠 그림자, 휴대폰 아래 버튼(시작 상자를 지나면 붙고, 맨 아래 바닥글에서는 숨긴다) ──
+// ── 머리띠 밑줄, 휴대폰 아래 버튼(시작 상자를 지나면 붙고, 맨 아래 바닥글에서는 숨긴다). 스크롤 이벤트 대신 보이는지만 본다 ──
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');
+const sentinel = document.querySelector('[data-top-sentinel]');
+if (topbar && sentinel) {
+  new IntersectionObserver(([entry]) => topbar.classList.toggle('is-scrolled', !entry!.isIntersecting)).observe(sentinel);
+}
 const dock = document.querySelector<HTMLElement>('[data-dock]');
 const heroCta = document.querySelector<HTMLElement>('[data-hero-cta]');
 const finale = document.querySelector('[data-finale]');
@@ -290,12 +298,7 @@ if (finale) {
     syncDock();
   }).observe(finale);
 }
-const onScroll = (): void => {
-  topbar?.classList.toggle('is-scrolled', scrollY > 8);
-};
-addEventListener('scroll', onScroll, { passive: true });
-onScroll();
-
+mountBanner();
 startMotion();
 mountOnline();
 
