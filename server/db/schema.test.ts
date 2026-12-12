@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CARS } from '../../src/data/cars';
+import { SURFACES } from '../../src/data/challenge';
+import { ASSIST_LEVELS } from '../../src/sim/vehicle/assistLevels';
 import { isUniqueViolation } from './db';
 import { memoryDb, type MemoryDb } from './memory';
 
@@ -70,6 +73,37 @@ describe('DB 표(설계 3-4)', () => {
       );
     await put();
     await expect(put()).rejects.toMatchObject({ code: '23505' });
+  });
+
+  it('받지 않는 값은 표가 막는다(보조 단계 · 랩 · 노면 · 등급 — 검사 위반 23514)', async () => {
+    const id = await addPlayer('검사');
+    const put = (assists: number, lapMs: number, surface: string, carClass: string) =>
+      db.query(
+        `INSERT INTO records (player_id, sim_version, track_id, surface, car_id, car_class, assists, lap_ms, inputs)
+         VALUES ($1, 2, 'coast', $2, 'porsche-911-gt3-rs', $3, $4, $5, '')`,
+        [id, surface, carClass, assists, lapMs],
+      );
+    for (const [assists, lapMs, surface, carClass] of [
+      [3, 60000, 'dry', 'A'],
+      [-1, 60000, 'dry', 'A'],
+      [0, 0, 'dry', 'A'],
+      [0, -5, 'dry', 'A'],
+      [0, 60000, 'ice', 'A'],
+      [0, 60000, 'dry', 'C'],
+    ] as const)
+      await expect(put(assists, lapMs, surface, carClass), `${assists} ${lapMs} ${surface} ${carClass}`).rejects.toMatchObject({ code: '23514' });
+    // 게임이 쓰는 값은 모두 들어간다(노면·차 등급·보조 단계를 늘리면 표의 CHECK도 같이 고쳐야 한다)
+    for (const surface of SURFACES)
+      for (const carClass of new Set(CARS.map((c) => c.carClass)))
+        for (const assists of ASSIST_LEVELS) {
+          await db.query(`DELETE FROM records WHERE player_id = $1`, [id]);
+          await put(assists, 1, surface, carClass);
+        }
+  });
+
+  it('순위 인덱스는 칸 → 선수 → 랩 → 올린 시각 순(선수마다 가장 빠른 한 줄을 고르는 순서)', async () => {
+    const [ix] = await db.query<{ indexdef: string }>(`SELECT indexdef FROM pg_indexes WHERE indexname = 'records_board'`);
+    expect(ix?.indexdef).toContain('(sim_version, track_id, surface, player_id, lap_ms, submitted_at)');
   });
 });
 

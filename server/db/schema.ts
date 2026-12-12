@@ -5,6 +5,8 @@
  * - sessions: 로그인 열쇠의 SHA-256 값만(원래 열쇠는 브라우저 쿠키에만).
  * - records: 선수·물리 버전·트랙·노면·차마다 최고 한 줄. lap_ms는 서버가 다시 달린 랩 그대로(배정밀도), inputs는 조작 기록(base64).
  *   submitted_at은 같은 랩의 순서를 가르므로 문장 시작 시각(now)이 아니라 실제 시각(clock_timestamp).
+ *   노면·등급·보조 단계·랩은 받을 수 있는 값만(CHECK — 검증을 거친 값만 들어오지만 표에서도 한 번 더 막는다).
+ *   순위 인덱스는 칸 → 선수 → 랩 → 올린 시각: 순위 문장이 칸 안에서 선수마다 가장 빠른(같으면 먼저 올린) 한 줄을 고르는 순서다.
  * - limits: 횟수 제한 기록(종류 · 대상의 변환 값 · 시각) — 한 시간 지난 줄은 server/limits.ts가 지운다.
  */
 export const SCHEMA = `
@@ -26,16 +28,16 @@ CREATE TABLE IF NOT EXISTS records (
   player_id INT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   sim_version INT NOT NULL,
   track_id TEXT NOT NULL,
-  surface TEXT NOT NULL,
+  surface TEXT NOT NULL CHECK (surface IN ('dry', 'wet', 'snow')),
   car_id TEXT NOT NULL,
-  car_class TEXT NOT NULL,
-  assists SMALLINT NOT NULL,
-  lap_ms DOUBLE PRECISION NOT NULL,
+  car_class TEXT NOT NULL CHECK (car_class IN ('B', 'A', 'S')),
+  assists SMALLINT NOT NULL CHECK (assists IN (0, 1, 2)),
+  lap_ms DOUBLE PRECISION NOT NULL CHECK (lap_ms > 0),
   inputs TEXT NOT NULL,
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (player_id, sim_version, track_id, surface, car_id)
 );
-CREATE INDEX IF NOT EXISTS records_board ON records(sim_version, track_id, surface, lap_ms);
+CREATE INDEX IF NOT EXISTS records_board ON records(sim_version, track_id, surface, player_id, lap_ms, submitted_at);
 CREATE TABLE IF NOT EXISTS limits (
   kind TEXT NOT NULL,
   subject TEXT NOT NULL,
