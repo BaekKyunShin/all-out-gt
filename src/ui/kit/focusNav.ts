@@ -61,7 +61,7 @@ export function isBackCode(code: string): boolean {
 /** 누르는 것이지 글을 쓰는 칸이 아닌 input 종류. 그 밖의 종류(없음·text·password·search·email·number 등)는 글자를 받는다. */
 const PRESS_INPUTS: ReadonlySet<string> = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'image', 'file', 'color', 'hidden']);
 
-/** keydown이 글을 쓰는 칸(글자를 받는 input · textarea · contenteditable)에서 왔는가. */
+/** keydown이 글을 쓰는 칸(글자를 받는 input · textarea · contenteditable)에서 왔는가. 게임 입력의 isEditable(src/input/keyboard.ts)은 이보다 넓다(select·누르는 input도 건너뛴다). */
 export function isTyping(e: { target: unknown }): boolean {
   const t = e.target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
   if (!t || typeof t !== 'object') return false;

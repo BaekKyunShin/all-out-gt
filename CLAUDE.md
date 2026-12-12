@@ -146,7 +146,7 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 - 해상도 자동 조절이 주행 중 캔버스·합성기 크기를 바꾼다(`pipeline.setRenderLevel`). 다음 프레임이 읽는 화면 크기 버퍼(예: 젖은 노면 반사)를 가진 패스는 `setSize`에서 옛 버퍼를 한 프레임 남겨야 깜빡이지 않는다(`ssr.ts`).
 - 캔버스는 항상 알파 채널을 가진다(three r186은 `alpha` 옵션과 무관하게 `alpha: true`로 만든다). 최종 출력 알파가 1 미만이면 사파리가 그 픽셀로 페이지 배경을 비춘다 → 마무리 효과(`finishEffect.ts`)가 알파를 1로 고정한다. 젖은 노면은 반사 표시로 장면 알파에 음수를 적으므로(`ssrState.ts`) 장면 알파를 화면까지 넘기지 않는다. 페이지 배경이 거의 검정이라 크롬에서는 티가 안 나니 `e2e/conditions.spec.ts`의 자홍 배경 시험(크로미움·WebKit)으로 본다.
 - 소품 `BatchedMesh`는 `WEBGL_multi_draw` 확장을 쓴다.
-- 전체 화면과 Esc: 크롬·엣지는 키보드 잠금(`navigator.keyboard.lock(['Escape'])`)으로 Esc가 게임의 일시정지로 오고, 나가려면 F나 Esc 길게. 사파리·파이어폭스는 브라우저가 Esc로 먼저 끈다 → `FullscreenControl`이 'browserexit'를 알려 `pageGuard`가 레이스를 멈추고, 400ms 안에 뒤따른 Esc는 App의 캡처 단계 리스너가 삼킨다(안 그러면 일시정지 화면의 Esc = 계속하기로 바로 풀린다). F·Esc 삼키기는 창 캡처 단계라 다른 keydown 리스너보다 먼저 돈다.
+- 전체 화면과 Esc: 크롬·엣지는 키보드 잠금(`navigator.keyboard.lock(['Escape'])`)으로 Esc가 게임의 일시정지로 오고, 나가려면 F나 Esc 길게. 사파리·파이어폭스는 브라우저가 Esc로 먼저 끈다 → `FullscreenControl`이 'browserexit'를 알려 `pageGuard`가 레이스를 멈추고, 400ms 안에 뒤따른 Esc는 창 캡처 단계 리스너(`fullscreen.ts`의 `listenFullscreenKeys` — App이 붙인다)가 삼킨다(안 그러면 일시정지 화면의 Esc = 계속하기로 바로 풀린다). F·Esc 삼키기는 창 캡처 단계라 다른 keydown 리스너보다 먼저 돈다.
 - Vite: `cacheDir: '.vite-cache'` + `optimizeDeps.include`에 three 부가 모듈을 미리 넣어 three가 두 벌 실리지 않게 한다. three 부가 모듈을 새로 import하면 이 목록에도 넣는다.
 - 헤드리스 크로미움 기본은 SwiftShader(CPU, 1fps 미만). 맥에서는 `--use-angle=metal --enable-gpu --ignore-gpu-blocklist`(`playwright.config.ts`).
 - E2E는 `reuseExistingServer: true` — 4173에 이미 떠 있는 preview가 있으면 그걸 쓴다(낡은 빌드로 시험할 수 있음).

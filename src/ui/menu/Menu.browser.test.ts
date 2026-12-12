@@ -1018,7 +1018,7 @@ describe('글을 쓰는 칸(계정 카드의 닉네임·비밀번호) — 메뉴
     expect(screen()).toBe('title');
   });
 
-  it('Enter는 칸에 맡긴다(폼이면 보내기): 메뉴가 막고 포커스 항목을 누르지 않는다', async () => {
+  it('Enter는 칸에 맡긴다(폼이면 보내기): 메뉴가 막지도, 포커스 항목을 누르지도 않는다', async () => {
     const { menu } = make();
     menu.show('main');
     const [nick] = fields();
