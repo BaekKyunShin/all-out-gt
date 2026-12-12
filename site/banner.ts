@@ -23,13 +23,13 @@ import { gsap } from 'gsap';
 /** 1차 검토: expo.inOut 1s는 한가운데에서 칼날이 한 프레임에 180px쯤 건너뛰어 와이프가 아니라 컷으로 보였다 → power3.inOut 1.1s. */
 const WIPE = { duration: 1.1, ease: 'power3.inOut' } as const;
 /** 머리띠 시작 블록의 사선: 높이 68px에 가로 24px(site.css .gnb__start의 clip-path와 --gnb-h). 값을 바꾸면 여기도 같이. */
-const HEADER_SLANT = 24 / 68;
+export const HEADER_SLANT = 24 / 68;
 
 /**
  * 칼날(왼쪽 위·오른쪽 위·오른쪽 아래·왼쪽 아래). 위 꼭짓점이 아래보다 s% 앞서 비스듬하다(머리띠 블록과 같은 `/`).
  * s는 틀 폭에 대한 %: 틀 높이 × 24/68 ÷ 틀 폭. 네 점 모두 %라 GSAP가 숫자끼리 잇는다(한 번 넘기는 동안 s는 같다).
  */
-function clips(frame: HTMLElement | null): Record<'hiddenRight' | 'hiddenLeft' | 'full' | 'fullFromLeft', string> {
+export function clips(frame: HTMLElement | null): Record<'hiddenRight' | 'hiddenLeft' | 'full' | 'fullFromLeft', string> {
   const w = frame?.offsetWidth ?? 0;
   const h = frame?.offsetHeight ?? 0;
   const s = w > 0 ? Math.round(((h * HEADER_SLANT) / w) * 1000) / 10 : 20;

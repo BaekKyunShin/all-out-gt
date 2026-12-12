@@ -6,7 +6,7 @@ import { accountBest, accountLaps, initAuth, initialOf, type Session } from './a
 import { detectDevice, hasWebGL2 } from './device';
 import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
-import { refreshMotion, startMotion } from './motion';
+import { refreshMotion, scrollToSection, startMotion } from './motion';
 import { prefetchGame, warmGame } from './prefetch';
 import { readBestLap, readReturning, type Returning } from './returning';
 
@@ -126,7 +126,8 @@ document.querySelector('[data-acct-close]')?.addEventListener('click', (e) => {
   e.preventDefault();
   closeMenu(false);
   const title = document.querySelector<HTMLElement>('#records-title');
-  document.getElementById('records')?.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
+  const records = document.getElementById('records');
+  if (records) scrollToSection(records, !reduceMotion.matches);
   title?.focus({ preventScroll: true });
 });
 document.querySelector('[data-logout]')?.addEventListener('click', () => {
