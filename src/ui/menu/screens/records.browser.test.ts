@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
 import type { GhostEntry } from '../../../save/ghostStore';
+import { STILL_MOTION } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
 import { mount, press, repeatKey, type Mounted } from './screenTestKit';
 
@@ -26,7 +27,7 @@ const ghost = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   assists: 0,
   lapMs: 92410,
   date: '2026-12-05T00:00:00.000Z',
-  motion: 'AAAA',
+  motion: STILL_MOTION,
   inputs: 'AAAA',
   marks: '',
   ...over,

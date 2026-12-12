@@ -1,5 +1,8 @@
+import { fromBase64 } from '../core/base64';
 import { SURFACES, slotKey, type Surface } from '../data/challenge';
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../data/conditions';
+import { decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
+import { GhostPlayback } from '../sim/race/ghostPlayback';
 import { isAssistLevel, type AssistLevel } from '../sim/vehicle/assistLevels';
 import type { StorageChange, StorageEventSource, StorageLike } from './store';
 
@@ -28,6 +31,24 @@ export interface GhostEntry {
   marks: string;
 }
 
+/** GhostEntry의 칸 전부(읽을 때 모르는 칸은 버리고, 두 기록이 같은지 볼 때 쓴다). */
+const ENTRY_FIELDS: readonly (keyof GhostEntry)[] = [
+  'format',
+  'sim',
+  'trackId',
+  'surface',
+  'carId',
+  'paint',
+  'timeOfDay',
+  'weather',
+  'assists',
+  'lapMs',
+  'date',
+  'motion',
+  'inputs',
+  'marks',
+];
+
 /** 온라인 기록판에 올린 상태: 올릴 차례 · 올림(서버가 받았다) · 거절(검증 실패 — 같은 조작은 몇 번 다시 달려도 같으니 다시 올리지 않는다). */
 export type UploadState = 'pending' | 'done' | 'rejected';
 
@@ -38,7 +59,8 @@ const UPLOAD_RANK: Readonly<Record<UploadState, number>> = { pending: 0, rejecte
 /**
  * 칸 안의 차별 최고(R-5): 「이 차로는 가장 빠른 기록」 + 온라인 기록판에 올릴 조작 기록(서버는 선수·코스·차마다 최고 한 줄).
  * 조작 기록(inputs)이 빈 문자열이면 올릴 수 없다 — 자동 주행 판, 또는 옛 꼴(시각뿐)에서 옮긴 기록.
- * 칸 최고 기록을 낸 차의 항목은 대개 그 기록과 같은 조작 문자열을 한 벌 더 담는다(두 번 저장 — 단순함을 위해 허용, 72개여도 localStorage 한도 안).
+ * 크기: 칸 최고 기록을 낸 차의 항목은 대개 그 기록과 같은 조작 문자열을 한 벌 더 담는다(두 번 저장 — 단순함을 위해 허용).
+ * 가득 차면(차 항목 72개 + 최고 기록 6개) 수 MB까지 갈 수 있다 — 그래서 백업은 깨진 부분만 담고, 저장이 한도에 걸리면 백업부터 지운다.
  */
 export interface CarBest {
   lapMs: number;
@@ -48,8 +70,14 @@ export interface CarBest {
   assists: AssistLevel;
   /** base64(encodeInputs(조작 기록)). ''면 올릴 수 없다. */
   inputs: string;
+  /**
+   * 올림 상태(inputs ''면 늘 'pending'). 계정별이 아니라 이 기기 단위다: 한 번 올린 기기 기록을 다른 계정으로 로그인했다고 다시 올리면
+   * 같은 PC를 쓰는 다른 사람 기록이 그 계정에 붙는다. 계정을 지운 뒤 새 계정에도 옛 기기 기록을 자동으로 올리지 않는다(지우려는 뜻이므로).
+   */
   upload: UploadState;
 }
+
+const CAR_FIELDS: readonly (keyof CarBest)[] = ['lapMs', 'sim', 'assists', 'inputs', 'upload'];
 
 export interface ChallengeSlot {
   best?: GhostEntry;
@@ -57,13 +85,15 @@ export interface ChallengeSlot {
   cars: Record<string, CarBest>;
 }
 
-/** 올릴 차례인 차별 최고 하나(칸·차와 함께 — 제출 모양 `Submission`으로 바로 바꿀 수 있다). */
-export interface PendingUpload {
+/** 올릴 차례인 차별 최고 하나(칸·차와 함께 — 제출 모양 `Submission`으로 바로 바꿀 수 있고, markUpload에 그대로 넘긴다). */
+export interface PendingUpload extends CarBest {
   trackId: string;
   surface: Surface;
   carId: string;
-  best: CarBest;
 }
+
+/** 올린 결과를 적을 판: 칸·차와 그 판의 시각·조작 기록. pending의 항목이나 GhostEntry를 그대로 넘긴다. */
+export type UploadRef = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'lapMs' | 'inputs'>;
 
 export interface SubmitResult {
   newBest: boolean;
@@ -72,7 +102,10 @@ export interface SubmitResult {
   prevCarBestMs: number | undefined;
 }
 
-/** 저장 형식 버전. 2: 차별 최고가 시각뿐(`carBest`)에서 조작 기록·올림 상태를 담은 항목(`cars`)으로. 읽기는 1·2 모두. */
+/**
+ * 저장 형식 버전. 2: 차별 최고가 시각뿐(`carBest`)에서 조작 기록·올림 상태를 담은 항목(`cars`)으로. 읽기는 1·2 모두.
+ * 이보다 큰 버전(다음 판의 탭이 쓴 것)은 읽을 수 있는 만큼 2의 규칙으로 읽고 쓰지 않는다 — 그 탭의 데이터를 지우지 않게.
+ */
 const VERSION = 2;
 /** 옛 꼴(시각뿐)에서 옮긴 차별 최고의 물리 버전: 모른다. SIM_VERSION은 1부터라 어느 물리와도 맞지 않는다. */
 const LEGACY_SIM = 0;
@@ -103,11 +136,57 @@ function isEntry(v: unknown): v is GhostEntry {
   );
 }
 
+/** 아는 칸만 옮긴 사본(옛 기록에 남은 startS·lateral 같은 것은 버린다). */
+const pickEntry = (e: GhostEntry): GhostEntry => Object.fromEntries(ENTRY_FIELDS.map((f) => [f, e[f]])) as unknown as GhostEntry;
+
+/** 기록의 움직임·표지를 풀어 재생을 만든다(반투명한 차·시간 차). 바이트가 깨졌으면 예외. */
+export function playbackOf(e: Pick<GhostEntry, 'motion' | 'marks' | 'lapMs'>): GhostPlayback {
+  return new GhostPlayback(decodeMotion(fromBase64(e.motion)), decodeMarks(fromBase64(e.marks)), e.lapMs);
+}
+
+/** 판 하나를 가리는 열쇠(풀어 본 결과를 기억할 때 — 차·시각·날짜·바이트 길이). */
+const runKey = (e: GhostEntry): string => [e.carId, e.lapMs, e.date, e.motion.length, e.marks.length].join('|');
+
+/**
+ * 최고 기록이 풀리는지(반투명한 차로 재생할 수 있는지) 보는 검사. 같은 판은 한 번만 푼다 — 저장소마다 하나라 탭마다 한 번.
+ * 풀 수 없는 기록은 메모리에 들이지 않는다: 들고 있으면 다른 탭이 버린 뒤에도 다음 쓰기에서 되살린다.
+ */
+export class PlayableCheck {
+  private readonly memo = new Map<string, boolean>();
+  private readonly decode: (e: GhostEntry) => unknown;
+
+  /** decode는 시험이 바꿔 끼운다(던지면 풀 수 없다). */
+  constructor(decode: (e: GhostEntry) => unknown = playbackOf) {
+    this.decode = decode;
+  }
+
+  has(e: GhostEntry): boolean {
+    const k = runKey(e);
+    let ok = this.memo.get(k);
+    if (ok === undefined) {
+      try {
+        this.decode(e);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+      this.memo.set(k, ok);
+    }
+    return ok;
+  }
+
+  /** 쓰는 쪽(재생)이 풀지 못한 판: 다시 받지 않는다. */
+  reject(e: GhostEntry): void {
+    this.memo.set(runKey(e), false);
+  }
+}
+
 function readCar(v: unknown): CarBest | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const c = v as Record<string, unknown>;
   if (!(num(c.lapMs) && c.lapMs > 0 && num(c.sim) && isAssistLevel(c.assists) && str(c.inputs) && isUploadState(c.upload))) return undefined;
-  return { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.upload };
+  // 조작 기록이 없으면 올릴 수 없으니 올림·거절이 붙을 수 없다.
+  return { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.inputs === '' ? 'pending' : c.upload };
 }
 
 /** 옛 꼴(version 1)의 시각뿐인 차별 최고: 조작 기록이 없어 올릴 수 없는 항목으로 옮긴다(물리 버전·보조는 모른다 — CarBest 주석). */
@@ -139,31 +218,51 @@ function fitBestCar(slot: ChallengeSlot): ChallengeSlot {
   return slot;
 }
 
+/** 깨진 부분(경로 → 그 원문 조각): `칸`(칸 전체) · `칸/best` · `칸/cars/차`. 백업 키에 이것만 남긴다. 통째로 못 읽은 원문은 경로 ''. */
+type Broken = Record<string, unknown>;
+
 /**
- * 저장된 칸 하나를 읽는다. 최고 기록이 깨졌거나 칸 이름(`key`)이 `트랙:노면` 꼴이 아니거나 기록의 트랙·노면과 다르면 undefined(그 칸을 버린다).
- * 깨진 차 항목은 그 차만 버리고 `bad`로 알린다(원문 백업). 옛 꼴(version 1)의 시각뿐인 차별 최고는 올릴 수 없는 항목으로 옮긴다.
+ * 저장된 칸 하나를 읽는다. 최고 기록의 모양이 틀렸거나 칸 이름(`key`)이 `트랙:노면` 꼴이 아니거나 기록의 트랙·노면과 다르면 undefined(그 칸을 버린다).
+ * 최고 기록이 풀리지 않으면 그 기록만, 깨진 차 항목은 그 차만 버린다. 버린 것은 `broken`에 적는다.
+ * 옛 꼴(version 1)의 시각뿐인 차별 최고는 올릴 수 없는 항목으로 옮긴다.
  */
-function readSlot(v: unknown, key: string, legacy: boolean): { slot: ChallengeSlot; bad: boolean } | undefined {
-  if (!v || typeof v !== 'object' || !parseSlotKey(key)) return undefined;
-  const s = v as Record<string, unknown>;
-  if (s.best !== undefined && !isEntry(s.best)) return undefined;
-  const best = s.best as GhostEntry | undefined;
-  if (best && slotKey(best.trackId, best.surface) !== key) return undefined;
-  const table = legacy ? s.carBest : s.cars;
+function readSlot(v: unknown, key: string, legacy: boolean, playable: PlayableCheck, broken: Broken): ChallengeSlot | undefined {
+  const s = v as Record<string, unknown> | null;
+  if (!s || typeof s !== 'object' || !parseSlotKey(key) || (s.best !== undefined && !isEntry(s.best))) {
+    broken[key] = v;
+    return undefined;
+  }
+  let best = s.best === undefined ? undefined : pickEntry(s.best as GhostEntry);
+  if (best && slotKey(best.trackId, best.surface) !== key) {
+    broken[key] = v;
+    return undefined;
+  }
+  if (best && !playable.has(best)) {
+    broken[`${key}/best`] = s.best;
+    best = undefined;
+  }
+  const field = legacy ? 'carBest' : 'cars';
+  const table = s[field];
   const cars: Record<string, CarBest> = {};
-  let bad = false;
   if (table && typeof table === 'object') {
     for (const [id, c] of Object.entries(table as Record<string, unknown>)) {
       const car = legacy ? legacyCar(c) : readCar(c);
       if (car) cars[id] = car;
-      else bad = true;
+      else broken[`${key}/${field}/${id}`] = c;
     }
   }
-  return { slot: fitBestCar(best ? { best, cars } : { cars }), bad };
+  return fitBestCar(best ? { best, cars } : { cars });
 }
 
-/** 원문 전체를 읽는다. JSON이 아니거나 칸 표가 없으면 undefined, 깨진 칸·차 항목은 빼고 `bad`. */
-function parseSlots(raw: string): { slots: Record<string, ChallengeSlot>; bad: boolean } | undefined {
+interface Parsed {
+  slots: Record<string, ChallengeSlot>;
+  broken: Broken;
+  /** 다음 판의 탭이 쓴 저장(version > 2): 읽기만 하고 쓰지 않는다. */
+  future: boolean;
+}
+
+/** 원문 전체를 읽는다. JSON이 아니거나 칸 표가 없으면 undefined. */
+function parseSlots(raw: string, playable: PlayableCheck): Parsed | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -173,20 +272,19 @@ function parseSlots(raw: string): { slots: Record<string, ChallengeSlot>; bad: b
   const p = parsed as { version?: unknown; slots?: unknown } | null;
   const table = p?.slots;
   if (!table || typeof table !== 'object') return undefined;
-  const legacy = p.version !== VERSION;
+  const future = num(p.version) && p.version > VERSION;
+  const legacy = p.version !== VERSION && !future;
   const slots: Record<string, ChallengeSlot> = {};
-  let bad = false;
+  const broken: Broken = {};
   for (const [k, v] of Object.entries(table as Record<string, unknown>)) {
-    const r = readSlot(v, k, legacy);
-    if (r) slots[k] = r.slot;
-    if (!r || r.bad) bad = true;
+    const slot = readSlot(v, k, legacy, playable, broken);
+    if (slot) slots[k] = slot;
   }
-  return { slots, bad };
+  return { slots, broken, future };
 }
 
 /** 값으로 견주는 열쇠(같은 시각·같은 날짜의 두 기록을 어느 순서로 합쳐도 같은 쪽을 고르게). */
-const entryKey = (e: GhostEntry): string =>
-  JSON.stringify([e.carId, e.sim, e.assists, e.paint, e.timeOfDay, e.weather, e.inputs, e.motion, e.marks]);
+const entryKey = (e: GhostEntry): string => JSON.stringify(ENTRY_FIELDS.map((f) => e[f]));
 const carKey = (c: CarBest): string => JSON.stringify([c.sim, c.assists, c.inputs]);
 
 /** 칸 최고 기록 둘 중 앞서는 것: 빠른 쪽, 같으면 먼저 세운 쪽(같은 시각은 기록을 바꾸지 않는 submit과 같다), 그래도 같으면 값으로. */
@@ -226,13 +324,30 @@ export function mergeSlots(a: Readonly<Record<string, ChallengeSlot>>, b: Readon
   return out;
 }
 
+const sameFields = <T>(a: T, b: T, fields: readonly (keyof T)[]): boolean => fields.every((f) => a[f] === b[f]);
+
+/** 두 칸 표가 뜻이 같은지(키 순서·JSON 모양과 상관없이). 같으면 저장소를 다시 쓸 까닭이 없다. */
+function sameSlots(a: Readonly<Record<string, ChallengeSlot>>, b: Readonly<Record<string, ChallengeSlot>>): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => {
+    const x = a[k]!;
+    const y = b[k];
+    if (!y || !x.best !== !y.best || (x.best && !sameFields(x.best, y.best!, ENTRY_FIELDS))) return false;
+    const ids = Object.keys(x.cars);
+    if (ids.length !== Object.keys(y.cars).length) return false;
+    return ids.every((id) => y.cars[id] !== undefined && sameFields(x.cars[id]!, y.cars[id]!, CAR_FIELDS));
+  });
+}
+
 /** 같은 판인지(풀 수 없는 기록을 버릴 때 — 그 사이 다른 탭이 바꾼 최고 기록은 버리지 않는다). */
 const sameRun = (a: GhostEntry, b: GhostEntry): boolean => a.lapMs === b.lapMs && a.date === b.date && a.carId === b.carId;
 
 /**
  * 기록 도전 기록(localStorage 별도 키 — 메인 저장과 크기·손상을 나눈다). 칸(`트랙:노면`)마다 최고 기록 하나 + 차별 최고(조작 기록·올림 상태).
- * 깨진 데이터는 백업 키로 옮기고 그 칸(차 항목이면 그 차)만 버린다(`dropped`). 쓸 수 없으면 메모리에만 둔다(`persistent = false`).
- * 여러 탭(R-8): 바꾸기 전에 저장소의 최신 원문을 읽어 합치고(pull), 다른 탭이 쓰면 listen으로 받아 합친다(받아서 다시 쓰지는 않는다).
+ * 깨진 데이터는 그 부분만 백업 키로 옮기고 버린다(`dropped`). 쓸 수 없으면 메모리에만 둔다(`persistent = false`).
+ * 여러 탭(R-8): 바꾸기 전에 저장소의 최신 원문을 읽어 합치고(pull), 다른 탭이 쓰면 listen으로 받아 합친다 —
+ * 합친 결과가 저장소와 뜻이 다르면(옛 코드 탭이 덮어썼거나 동시에 써서 빠진 기록) 한 번 쓴다.
  */
 export class GhostStore {
   persistent: boolean;
@@ -241,6 +356,9 @@ export class GhostStore {
   private readonly storage: StorageLike | null;
   private readonly key: string;
   private slots: Record<string, ChallengeSlot> = {};
+  private readonly playable = new PlayableCheck();
+  /** 마지막으로 읽었거나 쓴 원문. 저장소가 이것과 같으면 다시 풀지 않는다(다른 탭이 올리기를 이어 쓰는 동안 수 MB를 거듭 풀지 않게). */
+  private lastRaw: string | undefined;
 
   constructor(storage: StorageLike | null, key = GHOST_KEY) {
     this.storage = storage;
@@ -261,13 +379,13 @@ export class GhostStore {
   }
 
   /**
-   * 한 판의 기록을 낸다. 모양이 틀린 기록(시각 NaN 등)은 받지 않는다 — 저장하면 다음에 읽을 때 칸이 통째로 버려진다.
+   * 한 판의 기록을 낸다. 모양이 틀리거나 풀 수 없는 기록(시각 NaN, 깨진 움직임 등)은 받지 않는다 — 저장하면 다음에 읽을 때 버려진다.
    * 견주기 전에 저장소의 최신을 합친다: 다른 탭이 더 빠른 기록을 이미 냈으면 이번 판은 신기록이 아니다.
    * 차별 최고를 바꾸면 그 판의 조작 기록·물리 버전·보조를 담아 올릴 차례로 둔다(신기록이 아니어도).
    */
   submit(e: GhostEntry): SubmitResult {
-    if (!isEntry(e)) throw new Error('기록 도전 기록의 모양이 틀렸다');
-    this.pull();
+    if (!isEntry(e) || !this.playable.has(e)) throw new Error('기록 도전 기록의 모양이 틀렸거나 풀 수 없다');
+    const stale = this.pull();
     const k = slotKey(e.trackId, e.surface);
     const slot = (this.slots[k] ??= { cars: {} });
     const prevBestMs = slot.best?.lapMs;
@@ -276,13 +394,13 @@ export class GhostStore {
     const carBest = prevCarBestMs === undefined || e.lapMs < prevCarBestMs;
     if (newBest) slot.best = e;
     if (carBest) slot.cars[e.carId] = carBestOf(e);
-    if (newBest || carBest) this.write();
+    if (newBest || carBest || stale) this.write();
     return { newBest, carBest, prevBestMs, prevCarBestMs };
   }
 
   /**
    * 올릴 차례인 차별 최고(같은 물리 버전 `sim`, 조작 기록이 있고, 올리지도 거절되지도 않은 것). 칸 이름·차 id 순(결정적).
-   * 돌려준 항목은 사본이다 — 올림 표시는 markUpload로.
+   * 돌려준 항목은 사본이다 — 올림 표시는 그 항목을 markUpload에 넘긴다.
    */
   pending(sim: number): PendingUpload[] {
     const out: PendingUpload[] = [];
@@ -292,50 +410,51 @@ export class GhostStore {
       const cars = this.slots[k]!.cars;
       for (const carId of Object.keys(cars).sort()) {
         const c = cars[carId]!;
-        if (c.upload === 'pending' && c.inputs !== '' && c.sim === sim) out.push({ ...at, carId, best: { ...c } });
+        if (c.upload === 'pending' && c.inputs !== '' && c.sim === sim) out.push({ ...at, carId, ...c });
       }
     }
     return out;
   }
 
   /**
-   * 올린 결과를 적는다: 그 차의 최고 시각이 `lapMs` 그대로일 때만(올리는 사이 이 탭이나 다른 탭이 더 빠른 판을 냈으면 그대로 둔다 — 새 판이 올릴 차례로 남는다).
+   * 올린 결과를 적는다: 그 차의 최고가 올린 판(시각·조작 기록) 그대로일 때만. 올리는 사이 이 탭이나 다른 탭이 더 빠른 판을 냈거나
+   * 같은 시각의 다른 판으로 바뀌었으면 그대로 둔다(새 판이 올릴 차례로 남는다). 조작 기록이 없는 판은 올릴 수 없으니 적지 않는다.
    * 상태는 올림 > 거절 > 올릴 차례 순으로 나아가기만 한다(합치기와 같은 순서 — 되돌려도 다른 탭과 합치면 다시 앞선다).
    */
-  markUpload(trackId: string, surface: Surface, carId: string, lapMs: number, result: 'done' | 'rejected'): void {
-    this.pull();
-    const slot = this.slots[slotKey(trackId, surface)];
-    const c = slot?.cars[carId];
-    if (!slot || !c || c.lapMs !== lapMs || UPLOAD_RANK[result] <= UPLOAD_RANK[c.upload]) return;
-    slot.cars[carId] = { ...c, upload: result };
-    this.write();
+  markUpload(ref: UploadRef, result: 'done' | 'rejected'): void {
+    const stale = this.pull();
+    const slot = this.slots[slotKey(ref.trackId, ref.surface)];
+    const c = slot?.cars[ref.carId];
+    const ok = !!slot && !!c && ref.inputs !== '' && c.lapMs === ref.lapMs && c.inputs === ref.inputs && UPLOAD_RANK[result] > UPLOAD_RANK[c.upload];
+    if (ok) slot.cars[ref.carId] = { ...c, upload: result };
+    if (ok || stale) this.write();
   }
 
   /**
-   * 칸의 최고 기록이 모양은 맞는데 풀 수 없을 때(바이트가 깨짐) 그 기록만 버린다. 차별 최고는 남긴다.
-   * 버리기 전 원문은 백업 키로 옮기고 `dropped`를 세운다(설정 화면이 한 번 알린다).
-   * 저장소의 최신을 먼저 합치고 버린 뒤에는 합치지 않고 쓴다 — 버린 뒤 합치면 저장소의 옛 원문에서 되살아난다.
-   * 그 사이 다른 탭이 낸 더 빠른 기록이 최고가 됐으면 그것은 버리지 않는다.
+   * 대비용: 칸의 최고 기록이 쓰는 쪽(재생)에서 풀리지 않을 때 그 기록만 버린다. 차별 최고는 남긴다.
+   * (읽을 때·submit에서 풀리는지 이미 보므로 보통은 오지 않는다.) 그 기록은 백업 키로 옮기고 `dropped`를 세운다.
+   * 저장소의 최신을 먼저 합치고 버린 뒤에는 합치지 않고 쓴다. 그 사이 다른 탭이 낸 더 빠른 기록이 최고가 됐으면 그것은 버리지 않는다.
    */
   discardBest(trackId: string, surface: Surface): void {
     const k = slotKey(trackId, surface);
     const bad = this.slots[k]?.best;
     if (!bad) return;
-    const raw = this.serialize();
+    this.playable.reject(bad);
     this.pull();
     const slot = this.slots[k];
     if (slot?.best && sameRun(slot.best, bad)) delete slot.best;
-    this.backup(raw);
+    this.backup({ [`${k}/best`]: bad });
+    this.write();
   }
 
   /**
-   * 다른 탭이 이 키를 쓰면(또는 저장소를 통째로 비우면) 다시 읽어 합친다. 받아서 다시 쓰지는 않는다(탭끼리 이벤트가 끝없이 오가지 않게).
-   * 돌려준 함수를 부르면 그만 듣는다.
+   * 다른 탭이 이 키를 쓰면(또는 저장소를 통째로 비우면) 다시 읽어 합친다. 합친 결과가 저장소와 뜻이 같으면 쓰지 않는다
+   * (그래서 두 탭이 주고받다 곧 멈춘다 — 합치기는 어느 순서로 해도 같은 값이다). 돌려준 함수를 부르면 그만 듣는다.
    */
   listen(target: StorageEventSource): () => void {
     const onStorage = (e: StorageChange): void => {
       if (e.key !== null && e.key !== this.key) return;
-      this.pull();
+      if (this.pull()) this.write();
     };
     target.addEventListener('storage', onStorage);
     return () => target.removeEventListener('storage', onStorage);
@@ -350,55 +469,99 @@ export class GhostStore {
       return;
     }
     if (raw === null) return;
-    const parsed = parseSlots(raw);
+    this.lastRaw = raw;
+    const parsed = parseSlots(raw, this.playable);
     if (!parsed) {
-      this.backup(raw);
+      this.backup({ '': raw });
+      this.write();
       return;
     }
     this.slots = parsed.slots;
-    if (parsed.bad) this.backup(raw);
+    if (parsed.future) {
+      this.persistent = false;
+      return;
+    }
+    if (Object.keys(parsed.broken).length > 0) {
+      this.backup(parsed.broken);
+      this.write();
+    }
   }
 
   /**
    * 저장소의 최신 원문을 읽어 메모리와 합친다(R-8). 저장소가 없거나 쓰기에 실패한 뒤(`persistent` 거짓)에는 하지 않는다.
-   * 원문이 깨졌으면(다른 탭의 이상한 쓰기) 읽히는 칸만 합치고 백업하지 않는다 — 백업 키는 하나뿐이라,
-   * 여기서 덮어쓰면 처음 읽을 때 옮겨 둔 진짜 백업을 잃는다. 깨진 부분은 다음 쓰기가 덮는다.
+   * 참을 돌려주면 저장소를 다시 써야 한다: 합친 결과가 저장소와 뜻이 다르거나, 깨진 부분을 버렸거나(그 부분만 백업에 더하고 알린다),
+   * 원문이 JSON이 아니다(다른 탭의 이상한 쓰기 — 합치지 않고 내 것을 쓴다. 통째 원문은 백업하지 않는다: 우리 코드는 JSON만 쓴다).
+   * 다음 판의 저장이면 읽을 수 있는 만큼 합치고 그때부터 쓰지 않는다.
    */
-  private pull(): void {
-    if (!this.storage || !this.persistent) return;
+  private pull(): boolean {
+    if (!this.storage || !this.persistent) return false;
     let raw: string | null;
     try {
       raw = this.storage.getItem(this.key);
     } catch {
-      return;
+      return false;
     }
-    if (raw === null) return;
-    const parsed = parseSlots(raw);
-    if (parsed) this.slots = mergeSlots(this.slots, parsed.slots);
+    if (raw === null || raw === this.lastRaw) return false;
+    this.lastRaw = raw;
+    const parsed = parseSlots(raw, this.playable);
+    if (!parsed) return true;
+    this.slots = mergeSlots(this.slots, parsed.slots);
+    if (parsed.future) {
+      this.persistent = false;
+      return false;
+    }
+    const broken = Object.keys(parsed.broken).length > 0;
+    if (broken) this.backup(parsed.broken);
+    return broken || !sameSlots(this.slots, parsed.slots);
   }
 
-  /** 깨진 원문을 백업 키 하나에 덮어쓰고(새로 고침마다 쌓이지 않게) 정리된 칸을 바로 쓴다(합치지 않고 — 지금 메모리가 정리된 것). */
-  private backup(raw: string): void {
+  /**
+   * 깨진 부분을 백업 키에 더한다(앞선 백업은 지킨다 — 같은 경로만 새것으로). 깨진 부분만 담아 백업이 저장 한도를 먹지 않게 한다.
+   * 앞선 백업이 이 꼴이 아니면(옛 판이 남긴 통째 원문) 경로 ''에 옮겨 둔다. 백업을 못 하면 버린다.
+   */
+  private backup(parts: Broken): void {
     this.dropped = true;
+    if (!this.storage) return;
+    const backupKey = `${this.key}:backup`;
     try {
-      this.storage?.setItem(`${this.key}:backup`, raw);
+      const prev = this.storage.getItem(backupKey);
+      let old: Broken = {};
+      if (prev !== null) {
+        try {
+          const p = JSON.parse(prev) as { parts?: unknown } | null;
+          old = p?.parts && typeof p.parts === 'object' ? (p.parts as Broken) : { '': prev };
+        } catch {
+          old = { '': prev };
+        }
+      }
+      this.storage.setItem(backupKey, JSON.stringify({ parts: { ...old, ...parts } }));
     } catch {
       // 백업도 못 하면 버린다.
     }
-    this.write();
   }
 
   private serialize(): string {
     return JSON.stringify({ version: VERSION, slots: this.slots });
   }
 
-  /** 메모리를 그대로 쓴다. 바꾸는 쪽(submit·markUpload)은 바꾸기 전에 pull로 저장소의 최신을 합쳐 둔다. */
+  /**
+   * 메모리를 그대로 쓴다. 바꾸는 쪽(submit·markUpload)은 바꾸기 전에 pull로 저장소의 최신을 합쳐 둔다.
+   * 한도에 걸리면 백업(깨진 조각 — 기록보다 덜 중요하다)을 지우고 한 번만 다시 쓴다. 그래도 안 되면 메모리에만 둔다.
+   */
   private write(): void {
     if (!this.storage || !this.persistent) return;
+    const text = this.serialize();
     try {
-      this.storage.setItem(this.key, this.serialize());
+      this.storage.setItem(this.key, text);
     } catch {
-      this.persistent = false;
+      try {
+        this.storage.removeItem(`${this.key}:backup`);
+        this.storage.setItem(this.key, text);
+      } catch {
+        this.persistent = false;
+        return;
+      }
     }
+    this.lastRaw = text;
   }
 }

@@ -6,6 +6,7 @@ import { CITY_CIRCUIT } from '../../../data/tracks/city';
 import { PROVING_GROUND } from '../../../data/tracks/proving';
 import type { TrackDef } from '../../../data/tracks/types';
 import { GhostStore, type GhostEntry } from '../../../save/ghostStore';
+import { STILL_MOTION } from '../../../save/ghostTestKit';
 import { SaveStore, type SaveData } from '../../../save/store';
 import { SIM_VERSION } from '../../../sim/version';
 import '../../styles/global.css';
@@ -510,7 +511,7 @@ const ghostEntry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   assists: 0,
   lapMs: 92410,
   date: '2026-12-05T00:00:00.000Z',
-  motion: 'AAAA',
+  motion: STILL_MOTION,
   inputs: 'AAAA',
   marks: '',
   ...over,

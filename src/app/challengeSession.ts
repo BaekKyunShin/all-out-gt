@@ -1,8 +1,8 @@
-import { fromBase64, toBase64 } from '../core/base64';
+import { toBase64 } from '../core/base64';
 import { surfaceOf } from '../data/challenge';
 import type { TimeOfDay, Weather } from '../data/conditions';
-import type { GhostEntry, GhostStore, SubmitResult } from '../save/ghostStore';
-import { decodeMarks, decodeMotion, encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
+import { playbackOf, type GhostEntry, type GhostStore, type SubmitResult } from '../save/ghostStore';
+import { encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
 import { GhostPlayback } from '../sim/race/ghostPlayback';
 import { GhostRecorder } from '../sim/race/ghostRecorder';
 import type { SoloRun, SoloTick } from '../sim/race/soloRun';
@@ -39,10 +39,6 @@ export interface ChallengeFinish {
    * 거짓이면 모양이 틀린 기록이라 버렸거나, 기록 한도를 넘겨 내지 않았다.
    */
   saved: boolean;
-}
-
-function playbackOf(e: GhostEntry): GhostPlayback {
-  return new GhostPlayback(decodeMotion(fromBase64(e.motion)), decodeMarks(fromBase64(e.marks)), e.lapMs);
 }
 
 /**
@@ -94,7 +90,7 @@ export class ChallengeSession {
         this.target = playbackOf(best);
         this.targetEntry = best;
       } catch {
-        // 모양은 맞는데 바이트가 깨진 기록: 저장소에서도 버리고(차별 최고는 남는다) 목표 없이 겨룬다.
+        // 대비용(저장소가 읽을 때·받을 때 이미 풀어 본다): 풀리지 않으면 저장소에서도 버리고(차별 최고는 남는다) 목표 없이 겨룬다.
         store.discardBest(setup.trackId, surface);
       }
     }

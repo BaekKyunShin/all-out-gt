@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../../data/cars';
 import { GhostStore, carBestOf, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
+import { STILL_MOTION } from '../../../save/ghostTestKit';
 import type { StorageLike } from '../../../save/store';
 import { SIM_VERSION } from '../../../sim/version';
 import { challengeCells, challengeTarget, surfaceLine, withRo } from './challengeModel';
@@ -30,7 +31,7 @@ const entry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   assists: 0,
   lapMs: 92410,
   date: '2026-12-05T00:00:00.000Z',
-  motion: 'AAAA',
+  motion: STILL_MOTION,
   inputs: 'AAAA',
   marks: '',
   ...over,

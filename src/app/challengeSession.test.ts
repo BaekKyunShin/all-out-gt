@@ -3,7 +3,7 @@ import { fromBase64, toBase64 } from '../core/base64';
 import { CARS } from '../data/cars';
 import { resolveConditions } from '../data/conditions';
 import { PROVING_GROUND } from '../data/tracks/proving';
-import { GhostStore, type GhostEntry } from '../save/ghostStore';
+import { GHOST_KEY, GhostStore, carBestOf, type GhostEntry } from '../save/ghostStore';
 import type { StorageLike } from '../save/store';
 import { followLine } from '../sim/ai/testDriver';
 import { decodeInputs, decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
@@ -267,16 +267,19 @@ describe('ChallengeSession', () => {
       { marks: 'AAA' }, // 2바이트: 표지 하나(4바이트)가 안 된다
     ];
     for (const patch of broken) {
-      const store = new GhostStore(new MemStorage());
-      store.submit({ ...entry, ...patch });
-      store.submit({ ...entry, carId: 'mazda-rx7', lapMs: entry.lapMs + 9000 });
+      // 저장소는 풀 수 없는 기록을 submit으로 받지 않는다 — 저장된 원문이 깨진 경우(바이트 손상·옛 판)를 만든다.
+      const mem = new MemStorage();
+      const rx7 = { ...entry, carId: 'mazda-rx7', lapMs: entry.lapMs + 9000 };
+      const saved = { [CAR.id]: carBestOf(entry), 'mazda-rx7': carBestOf(rx7) };
+      mem.setItem(GHOST_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, ...patch }, cars: saved } } }));
+      const store = new GhostStore(mem);
       let s: ChallengeSession | undefined;
       expect(() => (s = session(store))).not.toThrow();
       expect(s!.target).toBeUndefined();
       expect(s!.targetEntry).toBeUndefined();
       expect(s!.opponent).toBeUndefined();
       expect(s!.gapMs()).toBeUndefined();
-      // 풀 수 없는 최고 기록은 저장소에서도 버리고(설정 화면이 알린다), 차별 최고 시각은 남긴다.
+      // 풀 수 없는 최고 기록은 저장소가 읽을 때 버리고(설정 화면이 알린다), 차별 최고는 남긴다.
       expect(store.slot('proving', 'dry')?.best).toBeUndefined();
       const cars = store.slot('proving', 'dry')?.cars ?? {};
       expect(Object.fromEntries(Object.entries(cars).map(([id, c]) => [id, c.lapMs]))).toEqual({ [CAR.id]: entry.lapMs, 'mazda-rx7': entry.lapMs + 9000 });
@@ -288,8 +291,9 @@ describe('ChallengeSession', () => {
     const base = session(new GhostStore(new MemStorage()));
     lap(base);
     const entry = base.finish().entry!;
-    const store = new GhostStore(new MemStorage());
-    store.submit({ ...entry, motion: 'AAAA' });
+    const mem = new MemStorage();
+    mem.setItem(GHOST_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, motion: 'AAAA' }, cars: { [CAR.id]: carBestOf(entry) } } } }));
+    const store = new GhostStore(mem);
     const s = session(store);
     const lapMs = lap(s);
     const f = s.finish();

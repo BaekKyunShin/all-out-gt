@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { StorageLike } from '../save/store';
-import { ACCOUNT_KEY, AccountState, type StorageChange, type StorageEventSource } from './account';
+import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
+import { ACCOUNT_KEY, AccountState } from './account';
 import type { Api, ApiFailure, ApiResult } from './api';
 import type { AccountAnswer } from './types';
 

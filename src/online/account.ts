@@ -1,20 +1,8 @@
-import type { StorageLike } from '../save/store';
+import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
 import type { Api } from './api';
 
 /** 로그인한 닉네임을 기억하는 키(옛 이름 접두어 그대로 — 저장 키 규칙). */
 export const ACCOUNT_KEY = 'apex-overdrive:account';
-
-/** 다른 탭의 바뀜 알림에서 읽는 것(브라우저 StorageEvent의 일부 — 시험은 가짜를 넘긴다). */
-export interface StorageChange {
-  /** 바뀐 키. null이면 그 저장소를 통째로 비웠다(clear). */
-  readonly key: string | null;
-}
-
-/** storage 이벤트를 들을 곳(브라우저에서는 window). */
-export interface StorageEventSource {
-  addEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
-  removeEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
-}
 
 /** 닉네임으로 볼 수 있는 값(글자이고 공백뿐이 아님 — 서버 닉네임은 앞뒤 공백이 없다). */
 const isNickname = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
