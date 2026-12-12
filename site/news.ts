@@ -70,3 +70,10 @@ export function renderNews(items: NewsItem[] = NEWS, today?: string): string {
     })
     .join('\n              ');
 }
+
+/** 첫 화면 기록 띠의 「최신 소식」 칸 글(정적 HTML): 맨 위 소식의 제목과 날짜. 빌드가 `<!--@latest-->` 자리에 넣는다. */
+export function latestNews(items: NewsItem[] = NEWS): string {
+  const n = items[0];
+  if (!n) return '';
+  return `<span class="strip__value strip__value--text">${esc(n.title)}</span><span class="strip__sub"><time datetime="${esc(n.date)}">${newsDate(n.date)}</time> · ${esc(n.tag)}</span>`;
+}

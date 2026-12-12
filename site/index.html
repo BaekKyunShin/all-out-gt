@@ -39,7 +39,7 @@
         });
         var played = (s.stats && typeof s.stats.races === 'number' && s.stats.races > 0) || some(s.records) || ghost;
         if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
-        // 첫 화면 등장(site/motion.ts P1): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 배너 위 고정 글을 미리 숨긴다.
+        // 첫 화면 등장(site/motion.ts): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 띠 위 글과 기록 띠 칸을 미리 숨긴다.
         // 스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다(그 뒤에 온 스크립트는 등장을 건너뛴다).
         var seen = false;
         try { seen = sessionStorage.getItem('aogt:intro') === '1'; } catch (e) {}
@@ -61,9 +61,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
-    <!-- 첫 화면 배너 첫 장(LCP). 아래 첫 슬라이드 <img>의 srcset·sizes와 같아야 한다. -->
+    <!-- 첫 화면 띠 사진(LCP). 아래 띠 <img>의 srcset·sizes와 같아야 한다. -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high"
-      imagesrcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" imagesizes="(min-width: 1328px) 1280px, 100vw" />
+      imagesrcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" imagesizes="(min-width: 1440px) 1440px, 100vw" />
 
     <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts). -->
     <meta property="og:type" content="website" />
@@ -148,36 +148,22 @@
       </div>
     </header>
 
-    <main id="main" class="page">
-      <!-- ───────── 첫 줄: 배너(글 없는 사진 셋이 돌고, 로고·한 줄·버튼은 왼쪽 아래에 고정) ───────── -->
-      <div class="top">
-        <section class="banner" aria-labelledby="hero-title" data-intro data-banner>
-          <!-- 사진만 바뀐다. 아래 진행 막대로 고르거나 저절로 넘어간다. 움직임을 줄인 화면에서는 저절로 넘어가지 않는다(site/banner.ts). -->
-          <div class="banner__slides" aria-roledescription="캐러셀" aria-label="게임 화면" aria-live="off" data-slides>
-            <div class="slide is-on" id="slide-coast" role="tabpanel" aria-labelledby="slide-tab-coast" data-slide>
-              <img class="slide__media" src="/site/track-coast-1440.webp"
-                srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 1328px) 1280px, 100vw"
-                width="1440" height="617" fetchpriority="high"
-                alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
-            </div>
-            <div class="slide" id="slide-rain" role="tabpanel" aria-labelledby="slide-tab-rain" data-slide>
-              <img class="slide__media" src="/site/hero-night-rain-1920.webp"
-                srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="(min-width: 1328px) 1280px, 100vw"
-                width="1920" height="1080" loading="lazy" decoding="async"
-                alt="비 내리는 밤, 빌딩 사이 도심 트랙을 달리는 흰색 포르쉐 911 GT3 RS" />
-            </div>
-            <div class="slide" id="slide-city" role="tabpanel" aria-labelledby="slide-tab-city" data-slide>
-              <img class="slide__media" src="/site/track-city-1600.webp"
-                srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w" sizes="(min-width: 1328px) 1280px, 100vw"
-                width="1600" height="686" loading="lazy" decoding="async"
-                alt="해 질 녘 유리 빌딩 사이 네오 시티 서킷을 달리는 부가티 시론" />
-            </div>
+    <main id="main">
+      <!--
+        ───────── 첫 화면: 낮은 시네마 띠(사진 한 장) + 아래에 걸친 기록 띠 ─────────
+        글은 사진 가운데가 아니라 아래쪽 그러데이션 위에만 둔다(로고 · 한 줄 · 버튼 둘). 사진은 돌지 않는다.
+        기록 띠 네 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(이 브라우저의 저장), 트랙, 마지막 업데이트(빌드 날짜).
+      -->
+      <section class="cover" aria-labelledby="hero-title" data-intro>
+        <div class="band">
+          <div class="band__media" data-band-media>
+            <img class="band__img" src="/site/track-coast-1440.webp"
+              srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 1440px) 1440px, 100vw"
+              width="1440" height="617" fetchpriority="high" data-band-img
+              alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
           </div>
-          <div class="banner__shade" aria-hidden="true"></div>
-          <!-- 첫 등장(P1): 빨간 판이 걷히며 출발 신호가 켜진다. 스크립트가 없으면 보이지 않는다. -->
-          <div class="banner__panel" aria-hidden="true"><span class="lights"><i></i><i></i><i></i><i></i><i></i></span></div>
-
-          <!-- 슬라이드가 바뀌어도 그대로인 글. -->
+          <div class="band__shade" aria-hidden="true"></div>
+          <div class="band__dim" aria-hidden="true" data-band-dim></div>
           <div class="hero">
             <h1 class="hero__logo" id="hero-title"><img src="/assets/brand/logo.svg" alt="" width="799" height="260" /><span class="sr-only">ALL OUT GT</span></h1>
             <p class="hero__line">설치 없이 바로 달리는 무료 3D 레이싱</p>
@@ -190,24 +176,44 @@
               <a class="btn btn--ghost hero__beat hide-touch" href="/play/?mode=challenge" data-play data-beat>기록 도전</a>
               <button type="button" class="btn btn--ghost hero__copy only-touch" data-page-copy>링크 복사</button>
             </div>
-            <p class="hero__meta hide-touch">키보드 · PC 전용 · <time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time> 업데이트</p>
             <p class="hero__meta only-touch">PC에서 키보드로 하는 게임이에요</p>
             <p class="hero__status only-touch" role="status" aria-live="polite" data-page-status></p>
           </div>
+        </div>
 
-          <div class="banner__nav" data-banner-nav>
-            <div class="banner__tabs" role="tablist" aria-label="화면 고르기">
-              <button type="button" role="tab" aria-selected="true" id="slide-tab-coast" aria-controls="slide-coast" aria-label="크레센트 베이의 노을" data-slide-tab><i aria-hidden="true"></i></button>
-              <button type="button" role="tab" aria-selected="false" id="slide-tab-rain" aria-controls="slide-rain" aria-label="비 오는 밤의 도심" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
-              <button type="button" role="tab" aria-selected="false" id="slide-tab-city" aria-controls="slide-city" aria-label="해 질 녘 네오 시티" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+        <!-- 기록 띠: 시작 버튼이 아니다. 칸은 링크이거나 글이다. -->
+        <ul class="strip" aria-label="지금 상황">
+          <li class="strip__cell">
+            <a class="strip__in" href="#news">
+              <span class="strip__label">최신 소식</span>
+              <!--@latest-->
+            </a>
+          </li>
+          <li class="strip__cell">
+            <div class="strip__in" data-best>
+              <span class="strip__label">내 최고 랩</span>
+              <span class="strip__value strip__value--text" data-best-time>아직 기록이 없어요</span>
+              <span class="strip__sub" data-best-track>한 판 달리면 여기에 남아요</span>
             </div>
-            <button type="button" class="banner__pause" aria-label="화면 넘기기 멈추기" data-slide-pause>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
-            </button>
-          </div>
-        </section>
-      </div>
+          </li>
+          <li class="strip__cell">
+            <a class="strip__in" href="#tracks">
+              <span class="strip__label">트랙</span>
+              <span class="strip__value strip__value--text">크레센트 베이 · 네오 시티</span>
+              <span class="strip__sub">해안과 도심</span>
+            </a>
+          </li>
+          <li class="strip__cell">
+            <div class="strip__in">
+              <span class="strip__label">마지막 업데이트</span>
+              <span class="strip__value"><time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time></span>
+              <span class="strip__sub">키보드 · PC 전용</span>
+            </div>
+          </li>
+        </ul>
+      </section>
 
+      <div class="page">
       <!-- ───────── 둘째 줄: 소식 · 내 기록 ───────── -->
       <div class="row2">
         <section class="card news" id="news" aria-labelledby="news-title">
@@ -252,16 +258,30 @@
         <header class="block__head"><h2 id="tracks-title" data-reveal="heading">트랙과 차</h2></header>
         <div class="media">
           <article class="tcard">
-            <h3>크레센트 베이 서킷</h3>
-            <p>바다를 끼고 도는 해안 트랙</p>
-            <p class="tcard__len"><span class="num">3.5</span><small>km</small></p>
-            <p class="tcard__meta">처음이라면 여기부터</p>
+            <div class="tcard__media" data-reveal="image">
+              <img src="/site/cond-sunset-960.webp" srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w"
+                sizes="(min-width: 1328px) 616px, (min-width: 768px) 48vw, 100vw" width="960" height="540" loading="lazy" decoding="async"
+                alt="해 질 녘 해안 도로에서 앞차를 쫓는 주황색 맥라렌 720S" />
+            </div>
+            <div class="tcard__body">
+              <h3>크레센트 베이 서킷</h3>
+              <p>바다를 끼고 도는 해안 트랙</p>
+              <p class="tcard__len"><span class="num">3.5</span><small>km</small></p>
+              <p class="tcard__meta">처음이라면 여기부터</p>
+            </div>
           </article>
           <article class="tcard">
-            <h3>네오 시티 서킷</h3>
-            <p>유리 빌딩 사이 시가지 트랙</p>
-            <p class="tcard__len"><span class="num">3.3</span><small>km</small></p>
-            <p class="tcard__meta">비 오는 밤엔 노면에 불빛이 번져요</p>
+            <div class="tcard__media tcard__media--rain" data-reveal="image">
+              <img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w"
+                sizes="(min-width: 1328px) 616px, (min-width: 768px) 48vw, 100vw" width="1280" height="720" loading="lazy" decoding="async"
+                alt="비 내리는 밤, 빌딩 사이 도심 트랙을 달리는 흰색 포르쉐 911 GT3 RS" />
+            </div>
+            <div class="tcard__body">
+              <h3>네오 시티 서킷</h3>
+              <p>유리 빌딩 사이 시가지 트랙</p>
+              <p class="tcard__len"><span class="num">3.3</span><small>km</small></p>
+              <p class="tcard__meta">비 오는 밤엔 노면에 불빛이 번져요</p>
+            </div>
           </article>
           <article class="mcard mcard--wide">
             <div class="mcard__media" data-reveal="image">
@@ -315,6 +335,7 @@
           <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>랭킹부터 열어요. 친구와 달리기, 공개 매칭은 그다음이에요. 날짜는 아직 안 정했어요.</p></details>
         </div>
       </section>
+      </div>
     </main>
 
     <footer class="foot" data-finale>

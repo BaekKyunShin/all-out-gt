@@ -36,14 +36,7 @@ export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returni
   const save = read<SaveShape>(storage, SAVE_KEY);
   const ghosts = read<GhostShape>(storage, GHOST_KEY);
   const races = num(save?.stats?.races);
-
-  // 트랙별 최고 랩: 레이스 기록과 기록 도전(날씨별 칸) 중 빠른 것.
-  const best = new Map<string, number>();
-  const keep = (track: string, ms: number): void => {
-    if (ms > 0 && ms < (best.get(track) ?? Infinity)) best.set(track, ms);
-  };
-  for (const [track, r] of Object.entries(save?.records ?? {})) keep(track, num(r?.bestLapMs));
-  for (const [key, slot] of Object.entries(ghosts?.slots ?? {})) keep(key.split(':')[0]!, num(slot?.best?.lapMs));
+  const best = bestByTrack(save, ghosts);
 
   // 최고 랩이 실제로 남은 고스트 칸만 센다(빈 칸만 있는 저장은 처음 온 사람으로 본다).
   const anyGhost = Object.values(ghosts?.slots ?? {}).some((slot) => num(slot?.best?.lapMs) > 0);
@@ -60,6 +53,40 @@ export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returni
   }
   if (races > 0) facts.push(['레이스', `${races}회 · 우승 ${Math.max(0, num(save?.stats?.wins))}회`]);
   return { carId: car?.id, facts, challenge: pickChallenge(ghosts, best) };
+}
+
+/** 트랙별 최고 랩: 레이스 기록과 기록 도전(날씨별 칸) 중 빠른 것. 0 이하·숫자 아닌 값은 버린다. */
+function bestByTrack(save: SaveShape | null, ghosts: GhostShape | null): Map<string, number> {
+  const best = new Map<string, number>();
+  const keep = (track: string, ms: number): void => {
+    if (ms > 0 && ms < (best.get(track) ?? Infinity)) best.set(track, ms);
+  };
+  for (const [track, r] of Object.entries(save?.records ?? {})) keep(track, num(r?.bestLapMs));
+  for (const [key, slot] of Object.entries(ghosts?.slots ?? {})) keep(key.split(':')[0]!, num(slot?.best?.lapMs));
+  return best;
+}
+
+export interface BestLap {
+  track: string;
+  /** 서킷 이름(한글). */
+  name: string;
+  ms: number;
+  /** 1:02.847 꼴. */
+  time: string;
+}
+
+/**
+ * 보이는 서킷(크레센트 베이·네오 시티) 가운데 가장 빠른 랩 하나. 기록이 없거나 저장이 깨졌으면 null.
+ * 첫 화면 기록 띠의 「내 최고 랩」 칸이 쓴다(site/main.ts).
+ */
+export function readBestLap(storage: Pick<Storage, 'getItem'> | null): BestLap | null {
+  const best = bestByTrack(read<SaveShape>(storage, SAVE_KEY), read<GhostShape>(storage, GHOST_KEY));
+  let top: BestLap | null = null;
+  for (const [id, name] of TRACKS) {
+    const ms = best.get(id);
+    if (ms !== undefined && (!top || ms < top.ms)) top = { track: id, name, ms, time: formatLapTime(ms) };
+  }
+  return top;
 }
 
 /** 노면 칸(src/data/challenge.ts SURFACES) → 그 노면이 되는 날씨(주소의 weather). */

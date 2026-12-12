@@ -1,10 +1,11 @@
 /*
- * 포털형 첫 화면(B안). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
- * 머리띠 오른쪽 끝 게임 시작 블록, 첫 줄은 글 없는 사진 셋이 도는 배너와 왼쪽 아래 고정 글(로고·한 줄·버튼 둘), 아래에 소식·내 기록.
+ * 포털형 첫 화면(C2안). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
+ * 머리띠 오른쪽 끝 게임 시작 블록, 첫 화면은 사진 한 장의 낮은 시네마 띠(아래 그러데이션 위에 로고·한 줄·버튼 둘)와
+ * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 트랙 · 마지막 업데이트), 그 아래 소식·내 기록.
  * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font] a·b·c 세 후보).
- * 수치 근거: /mnt/project-files/racing-site/research/portal-and-copy.md 2·3절, display-fonts.md.
+ * 수치 근거: /mnt/project-files/racing-site/research/hero-references.md 3절, portal-and-copy.md 2·3절, display-fonts.md.
  * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
- * 모서리는 카드 12px, 작은 것 6px 두 가지.
+ * 모서리는 카드 12px, 작은 것 6px 두 가지. 기록 띠는 모서리 없이 각지게.
  */
 :root {
   --bg: #0d0f12;
@@ -35,7 +36,6 @@
   --max: 1280px;
   --pad: 24px;
   --gnb-h: 68px;
-  --banner-h: clamp(500px, 44vw, 600px);
   --r: 12px;
   --r-sm: 6px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -414,7 +414,7 @@ html[data-platform='touch'] .only-touch {
   gap: 64px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
-  padding: 24px var(--pad) 96px;
+  padding: 40px var(--pad) 96px;
 }
 .card {
   padding: 24px;
@@ -470,100 +470,108 @@ html[data-platform='touch'] .only-touch {
   line-height: 1.7;
 }
 
-/* ───────── 첫 줄: 사진만 도는 배너 + 왼쪽 아래 고정 글 ───────── */
-.top {
-  display: grid;
-}
-.banner {
+/*
+ * ───────── 첫 화면: 낮은 시네마 띠 + 기록 띠 (C2안) ─────────
+ * VALORANT 홈의 낮은 띠(뷰포트의 약 60%)와 ARC Raiders의 키아트 아래 데이터 띠를 섞었다(research/hero-references.md 3절).
+ * 사진은 한 장(크레센트 베이 노을), 돌지 않는다. 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤.
+ * 사진 원본이 1440px 폭이라 띠도 1440px까지만 넓히고(늘려 그리지 않는다), 그보다 넓은 화면에서는 양옆을 바탕색으로 녹인다.
+ * 띠 높이도 사진이 늘어나지 않는 높이(폭 × 617/1440)를 넘지 않는다.
+ */
+.cover {
   position: relative;
-  height: var(--banner-h);
-  overflow: hidden;
-  border-radius: var(--r);
-  background: #05070a;
   isolation: isolate;
 }
-.banner__slides,
-.slide,
-.slide__media {
+.band {
+  position: relative;
+  max-width: 1440px;
+  height: clamp(420px, min(64svh, 42.8vw), 617px);
+  margin: 0 auto;
+  overflow: clip;
+  background: #05070a;
+}
+.band__media,
+.band__shade,
+.band__dim {
   position: absolute;
   inset: 0;
+}
+.band__media {
+  overflow: clip;
+}
+.band__img {
   width: 100%;
   height: 100%;
-}
-.slide__media {
   object-fit: cover;
-  object-position: 50% 50%;
+  /* 수평선과 해가 아래 1/3 위에 걸리게. */
+  object-position: 50% 62%;
+  transform-origin: 50% 60%;
 }
-#slide-coast .slide__media {
-  object-position: 50% 60%;
-}
-#slide-rain .slide__media {
-  object-position: 45% 50%;
-}
-/* 바꿈: 1.2초 동안 겹쳐 흐려진다. 켜진 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(Ken Burns를 작게). */
-.slide {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 1.2s ease,
-    visibility 0s linear 1.2s;
-}
-.slide.is-on {
-  z-index: 1;
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 1.2s ease;
-}
-.slide__media {
-  scale: 1.06;
-  /* 꺼지는 사진은 다 흐려진 뒤에 원래 크기로 돌린다(흐려지는 중에 튀지 않게). */
-  transition: scale 0s linear 1.2s;
-}
-.slide.is-on .slide__media {
-  scale: 1;
-  transition: scale 7.6s cubic-bezier(0.25, 0.1, 0.25, 1);
-}
-/* 왼쪽 아래 글 자리만 어둡게: 둥근 그러데이션 + 아래 띠. 사진 오른쪽 위는 그대로 둔다. */
-.banner__shade {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
+/* 아래쪽만 눌러 글이 사진이 아닌 그러데이션 위에 앉는다. 왼쪽 아래를 조금 더 눌러 로고 자리를 만든다. 가장자리는 살짝 어둡게. */
+.band__shade {
   background:
-    radial-gradient(120% 95% at 0% 100%, rgba(5, 7, 10, 0.86) 0%, rgba(5, 7, 10, 0.55) 34%, rgba(5, 7, 10, 0) 64%),
-    linear-gradient(0deg, rgba(5, 7, 10, 0.5) 0%, rgba(5, 7, 10, 0) 38%);
+    linear-gradient(180deg, rgba(13, 15, 18, 0) 38%, rgba(13, 15, 18, 0.62) 66%, rgba(13, 15, 18, 0.94) 86%, var(--bg) 100%),
+    radial-gradient(90% 70% at 0% 100%, rgba(13, 15, 18, 0.55) 0%, rgba(13, 15, 18, 0) 60%),
+    radial-gradient(140% 110% at 50% 45%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.28) 100%);
+}
+/* 스크롤하면 사진이 조금씩 어두워진다(motion.ts). 처음에는 투명. */
+.band__dim {
+  background: var(--bg);
+  opacity: 0;
+  pointer-events: none;
+}
+/* 1440px보다 넓은 화면: 띠 양옆을 바탕으로 녹여 상자처럼 보이지 않게, 고운 입자를 얹어 사진의 무른 결을 가린다. */
+@media (min-width: 1441px) {
+  .band {
+    background: transparent;
+  }
+  .band__media,
+  .band__shade {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+  }
+  .band::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0.07;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
 }
 
-/* 고정 글: 로고 · 한 줄 · 버튼 둘 · 작은 안내. */
+/* 띠 위 글: 로고 · 한 줄 · 버튼 둘. 본문 칸의 왼쪽 선에 맞추고, 아래 기록 띠가 걸치는 56px을 비워 둔다. */
 .hero {
   position: absolute;
   left: 0;
+  right: 0;
   bottom: 0;
-  z-index: 3;
+  z-index: 2;
   display: grid;
   justify-items: start;
-  max-width: 640px;
-  padding: 0 48px 44px;
+  max-width: calc(var(--max) + var(--pad) * 2);
+  margin: 0 auto;
+  padding: 0 var(--pad) calc(56px + 44px);
 }
 .hero__logo img {
-  width: clamp(200px, 19vw, 260px);
+  width: clamp(200px, 17vw, 248px);
   height: auto;
 }
 .hero__line {
-  margin-top: 18px;
-  font-size: clamp(28px, 2.9vw, 42px);
+  margin-top: 16px;
+  font-size: clamp(26px, 2.5vw, 38px);
   font-weight: var(--display-w1);
   line-height: var(--display-lh);
   letter-spacing: var(--display-ls);
   text-wrap: balance;
-  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
 }
 .hero__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 14px 20px;
-  margin-top: 28px;
+  margin-top: 26px;
 }
 .hero__actions .cta-mag {
   flex: none;
@@ -585,7 +593,7 @@ html[data-platform='touch'] .only-touch {
 }
 .hero__meta {
   margin-top: 16px;
-  color: rgba(242, 244, 247, 0.78);
+  color: var(--text-2);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -596,137 +604,77 @@ html[data-platform='touch'] .only-touch {
   word-break: break-all;
 }
 
-/* P1 첫 등장 판: 빨간 판 위에 출발 신호 다섯 개. 스크립트가 쓸 때만 보인다(머리 인라인 스크립트의 html.intro). */
-.banner__panel {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  display: none;
-  place-items: center;
-  background: var(--signal);
-}
-html.intro .banner__panel {
-  display: grid;
-}
-html.intro .hero {
-  visibility: hidden;
-}
-.lights {
-  display: flex;
-  gap: 14px;
-}
-.lights i {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  opacity: 0.18;
-}
-
-/* 진행 막대: 배너 오른쪽 아래, 글 없는 얇은 막대 셋 + 멈춤. 이름은 화면 읽기 프로그램에만(aria-label). */
-.banner__nav {
-  position: absolute;
-  right: 32px;
-  bottom: 40px;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.banner__tabs {
-  display: flex;
-  gap: 6px;
-}
-.banner__tabs button {
+/* 기록 띠: 띠 아래에 56px 걸친 한 장의 판, 네 칸. 그림자·큰 모서리·기울기 없이 위쪽 빨간 2px 선 하나. */
+.strip {
   position: relative;
-  width: 44px;
-  height: 32px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(var(--max), calc(100% - var(--pad) * 2));
+  margin: -56px auto 0;
   padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--signal);
+  background: #14171c;
 }
-.banner__tabs button::before,
-.banner__tabs i {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 2px;
-  margin-top: -1px;
-  border-radius: 1px;
+.strip__cell + .strip__cell {
+  border-left: 1px solid var(--line);
 }
-.banner__tabs button::before {
-  background: rgba(255, 255, 255, 0.32);
+.strip__in {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  height: 100%;
+  min-height: 116px;
+  padding: 18px 24px 20px;
+}
+a.strip__in {
   transition: background-color 0.2s var(--ease-out);
 }
-.banner__tabs button:hover::before {
-  background: rgba(255, 255, 255, 0.6);
+a.strip__in:hover {
+  background: var(--card-2);
 }
-.banner__tabs i {
-  background: #fff;
-  transform: scaleX(0);
-  transform-origin: left;
+a.strip__in:hover .strip__value--text {
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 4px;
 }
-.banner__tabs button[aria-selected='true'] i {
-  transform: none;
+.strip__label {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
 }
-.banner__tabs button:focus-visible {
-  outline-offset: 0;
+.strip__value {
+  font-family: var(--font-display);
+  font-synthesis: var(--display-synth);
+  font-size: 28px;
+  font-weight: var(--display-w1);
+  line-height: 1.1;
+  letter-spacing: var(--display-ls);
+  font-variant-numeric: tabular-nums;
 }
-@media (prefers-reduced-motion: no-preference) {
-  html.js .banner__tabs button.is-on i {
-    animation: slide-fill 7s linear both;
-  }
-  html.js .banner__nav[data-held='1'] button.is-on i {
-    animation-play-state: paused;
-  }
+/* 글로 된 값(소식 제목·서킷 이름·「아직 기록이 없어요」)은 한 단계 작게, 두 줄까지. */
+.strip__value--text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 18px;
+  font-weight: var(--display-w2);
+  line-height: 1.35;
 }
-@keyframes slide-fill {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
+.strip__sub {
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.5;
 }
-.banner__pause {
-  display: none;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.78);
-  cursor: pointer;
-}
-html.js .banner__pause:not([hidden]) {
-  display: grid;
-}
-.banner__pause:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.12);
-}
-.banner__pause svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linejoin: round;
-}
-.banner__pause .i-play,
-.banner__pause[data-paused='1'] .i-pause {
-  display: none;
-}
-.banner__pause[data-paused='1'] .i-play {
-  display: inline;
-  fill: currentColor;
-  stroke: none;
+
+/* 첫 등장 전: 머리 인라인 스크립트가 단 html.intro 동안만 띠 위 글과 기록 띠 칸을 숨긴다(늦어도 1.2초 뒤에는 보인다). */
+html.intro .hero > *,
+html.intro .strip__cell {
+  opacity: 0;
 }
 
 .records__links {
@@ -751,10 +699,7 @@ html.js .banner__pause:not([hidden]) {
   color: var(--text-1);
 }
 
-/* ───────── 둘째 줄: 소식 · 내 기록 (배너 줄과는 붙여 둔다) ───────── */
-.top + .row2 {
-  margin-top: -40px;
-}
+/* ───────── 둘째 줄: 소식 · 내 기록 ───────── */
 .row2 {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -880,15 +825,40 @@ html[data-platform='touch'] .news {
   font-variant-numeric: tabular-nums;
 }
 
-/* ───────── 트랙과 차: 트랙 정보 카드 둘(사진은 첫 화면에서 썼다) + 아래 한 줄을 다 쓰는 차고 카드 ───────── */
+/* ───────── 트랙과 차: 트랙 카드 둘(사진 위, 정보 아래) + 아래 한 줄을 다 쓰는 차고 카드. 첫 화면 사진은 여기서 다시 쓰지 않는다. ───────── */
 .media {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
 }
 .tcard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.tcard__media {
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+}
+.tcard__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.6s var(--ease-out);
+}
+.tcard__media--rain img {
+  object-position: 45% 50%;
+}
+.tcard:hover .tcard__media img {
+  scale: 1.03;
+}
+.tcard__body {
   position: relative;
   display: grid;
+  flex: 1;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'name len'
@@ -896,13 +866,9 @@ html[data-platform='touch'] .news {
     'meta meta';
   align-items: end;
   gap: 4px 24px;
-  padding: 28px 28px 24px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--card);
+  padding: 24px 28px 24px;
 }
-.tcard::before {
+.tcard__body::before {
   content: '';
   position: absolute;
   left: 28px;
@@ -919,7 +885,7 @@ html[data-platform='touch'] .news {
   line-height: var(--display-lh);
   letter-spacing: var(--display-ls);
 }
-.tcard > p:not([class]) {
+.tcard__body > p:not([class]) {
   grid-area: desc;
   color: var(--text-2);
   font-size: 15px;
@@ -1289,11 +1255,6 @@ html[data-platform='touch'] .hero .cta {
 }
 
 /* ───────── 1024~1279px ───────── */
-@media (min-width: 1024px) and (max-width: 1279px) {
-  .hero {
-    padding: 0 40px 40px;
-  }
-}
 
 /* ───────── 좁은 화면 ───────── */
 @media (max-width: 1023px) {
@@ -1303,14 +1264,18 @@ html[data-platform='touch'] .hero .cta {
   .gnb__nav a {
     padding: 0 10px;
   }
-  .hero {
-    max-width: 100%;
-    padding: 0 32px 36px;
+  /* 기록 띠: 두 칸씩 두 줄. */
+  .strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .banner__nav {
-    right: 20px;
-    bottom: auto;
-    top: 16px;
+  .strip__cell:nth-child(3) {
+    border-left: 0;
+  }
+  .strip__cell:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .strip__in {
+    min-height: 104px;
   }
   .news,
   .records {
@@ -1330,7 +1295,6 @@ html[data-platform='touch'] .hero .cta {
     --pad: 16px;
     /* 머리띠 두 줄: 로고·시작 버튼 줄(60px) + 옆으로 밀어 보는 메뉴 줄(44px) */
     --gnb-h: 104px;
-    --banner-h: auto;
   }
   body {
     font-size: 15px;
@@ -1381,38 +1345,33 @@ html[data-platform='touch'] .hero .cta {
   }
   .page {
     gap: 48px;
-    padding-top: 16px;
+    padding-top: 32px;
   }
-  .top + .row2 {
-    margin-top: -24px;
-  }
-  /* 휴대폰: 사진은 위(4:3), 글은 사진 아래 판에. 작은 사진 위에 글을 겹치지 않는다. */
-  .banner {
-    display: flex;
-    flex-direction: column;
+  /* 휴대폰: 사진은 위(4:3), 글은 사진 아래에. 작은 사진 위에 글을 겹치지 않는다. 기록 띠는 2×2로, 걸치지 않는다. */
+  .band {
     height: auto;
-    border: 1px solid var(--line);
-    background: var(--card);
+    overflow: visible;
+    background: transparent;
   }
-  .banner__slides {
+  .band__media {
     position: relative;
-    inset: auto;
-    height: auto;
     aspect-ratio: 4 / 3;
   }
-  .banner__shade,
-  .banner__panel {
+  .band__img {
+    object-position: 46% 60%;
+  }
+  .band__shade,
+  .band__dim {
     bottom: auto;
-    height: auto;
     aspect-ratio: 4 / 3;
   }
-  .banner__shade {
-    background: linear-gradient(0deg, rgba(21, 24, 29, 0.85) 0%, rgba(21, 24, 29, 0) 30%);
+  .band__shade {
+    background: linear-gradient(180deg, rgba(13, 15, 18, 0) 55%, rgba(13, 15, 18, 0.7) 85%, var(--bg) 100%);
   }
   .hero {
     position: relative;
-    padding: 0 20px 24px;
-    margin-top: -8px;
+    margin-top: -24px;
+    padding: 0 var(--pad) 0;
   }
   .hero__logo img {
     width: 180px;
@@ -1438,9 +1397,21 @@ html[data-platform='touch'] .hero .cta {
     border-color: var(--line-3);
     background: transparent;
   }
-  .banner__nav {
-    top: 8px;
-    right: 12px;
+  .strip {
+    margin-top: 28px;
+  }
+  .strip__in {
+    min-height: 0;
+    padding: 14px 16px 16px;
+  }
+  .strip__value {
+    font-size: 22px;
+  }
+  .strip__value--text {
+    font-size: 16px;
+  }
+  .strip__sub {
+    font-size: 12px;
   }
   .row2,
   .media,
@@ -1464,10 +1435,10 @@ html[data-platform='touch'] .hero .cta {
     padding: 18px 20px 20px;
   }
   .card,
-  .tcard {
+  .tcard__body {
     padding: 20px;
   }
-  .tcard::before {
+  .tcard__body::before {
     left: 20px;
   }
   .news__row a {
@@ -1492,12 +1463,8 @@ html[data-platform='touch'] .hero .cta {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-  .roll i,
-  .slide,
-  .slide__media,
-  .slide.is-on .slide__media {
+  .roll i {
     transition: none !important;
-    scale: 1;
   }
   .cta:hover .roll i,
   .gnb__start:hover .roll i {

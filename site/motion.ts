@@ -1,9 +1,11 @@
 /**
  * 포털형 첫 화면의 움직임. 값은 모두 레퍼런스에서 가져왔다(/mnt/project-files/racing-site/research/motion-references.md).
  *
- * - P1 출발 신호 인트로(배너): 출발 신호 다섯 개가 0.1초 간격으로 켜지고, 빨간 판이 위로 걷히며(clip-path, 0.9s expo.inOut)
- *   왼쪽 아래 고정 글(로고 · 한 줄 · 버튼 · 안내)이 차례로 올라온다(y 14 → 0, 0.6s, power3.out, 0.06초 간격). 전체 약 1.4초.
- *   이 탭에서 처음 열 때만, 머리 스크립트가 1.2초 뒤 풀기 전에 이 모듈이 왔을 때만 돈다.
+ * - 첫 화면 등장(시네마 띠, research/hero-references.md 3절): 사진이 천천히 다가오고(scale 1.08 → 1, 1.6s, expo.out) 멈춘다.
+ *   그 위 글(로고 · 한 줄 · 버튼)이 차례로 올라오고(y 24 → 0, 0.8s, expo.out, 0.06초 간격, 0.1초에 시작),
+ *   기록 띠 칸이 한 번 떠오른다(y 16 → 0, 0.7s, power3.out, 0.06초 간격, 0.45초에 시작). 시작 버튼은 0.3초 안에 보이기 시작한다.
+ *   이 탭에서 처음 열 때만, 머리 스크립트가 1.2초 뒤 풀기 전에 이 모듈이 왔을 때만 돈다(스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다).
+ * - 띠 패럴랙스(데스크톱 1024px 이상만): 스크롤하면 사진이 yPercent 0 → 12로 천천히 내려가고 바탕색 막이 0 → 0.45로 짙어진다(scrub).
  * - P3 제목 마스크(트랙과 차 · 조작법 · 자주 묻는 질문): 단어 단위, yPercent 110 → 0, 1s, stagger 0.05, expo.out, 한 번만.
  * - P5 이미지 클립(카드·조작법 사진): inset(100% 0 0 0) → inset(0), 1s expo.inOut + 안쪽 그림 scale 1.25 → 1, 1.4s expo.out, 한 번만.
  *   끝나면 transform을 지워 CSS의 hover 확대(`scale` 속성)와 겹치지 않게 한다.
@@ -33,6 +35,10 @@ export function startMotion(): void {
     intro();
     headings();
     images();
+  });
+  // 띠 패럴랙스: 데스크톱 너비만(휴대폰에서는 사진이 글 위에 따로 있다).
+  mm.add(`${MOTION} and (min-width: 1024px)`, () => {
+    bandParallax();
   });
   mm.add('(prefers-reduced-motion: reduce)', () => {
     root.classList.remove('intro');
@@ -86,12 +92,12 @@ export function refreshMotion(): void {
   ScrollTrigger.refresh();
 }
 
-/** P1. 배너 등장. 머리 스크립트가 숨긴 고정 글(html.intro .hero)을 gsap 시작 상태로 넘긴 뒤 푼다. */
+/** 첫 화면 등장. 머리 스크립트가 숨긴 글과 칸(html.intro)을 gsap 시작 상태로 넘긴 뒤 푼다. */
 function intro(): void {
   const root = document.documentElement;
-  const banner = document.querySelector<HTMLElement>('[data-intro]');
+  const cover = document.querySelector<HTMLElement>('[data-intro]');
   // 머리 스크립트의 1.2초가 먼저 지나 이미 보이는 중이면 건너뛴다(늦게 온 등장은 화면을 흔들 뿐이다).
-  if (!banner || root.dataset.intro !== '1' || !root.classList.contains('intro')) {
+  if (!cover || root.dataset.intro !== '1' || !root.classList.contains('intro')) {
     delete root.dataset.intro;
     return;
   }
@@ -101,22 +107,32 @@ function intro(): void {
   } catch {
     /* 저장이 막힌 브라우저: 매번 보여도 괜찮다 */
   }
-  const panel = banner.querySelector<HTMLElement>('.banner__panel');
-  const lights = banner.querySelectorAll<HTMLElement>('.lights i');
-  const hero = banner.querySelector<HTMLElement>('.hero');
+  const img = cover.querySelector<HTMLElement>('[data-band-img]');
+  const hero = cover.querySelector<HTMLElement>('.hero');
   const parts = hero ? [...hero.children].filter((el) => getComputedStyle(el).display !== 'none') : [];
+  const cells = cover.querySelectorAll<HTMLElement>('.strip__cell');
 
-  gsap.set(panel, { display: 'grid', clipPath: 'inset(0% 0% 0% 0%)' });
-  gsap.set(lights, { opacity: 0.18 });
-  gsap.set(parts, { autoAlpha: 0, y: 14 });
+  gsap.set(img, { scale: 1.08 });
+  gsap.set(parts, { autoAlpha: 0, y: 24 });
+  gsap.set(cells, { autoAlpha: 0, y: 16 });
   root.classList.remove('intro');
 
   gsap
-    .timeline({ onComplete: () => void gsap.set(panel, { clearProps: 'all' }) })
-    .to(lights, { opacity: 1, duration: 0.1, ease: 'steps(1)', stagger: 0.1 })
-    .to(panel, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.9, ease: 'expo.inOut' }, 0.35)
-    .to(parts, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' }, 0.75)
-    .set(panel, { display: 'none' });
+    .timeline()
+    .to(img, { scale: 1, duration: 1.6, ease: 'expo.out', clearProps: 'scale,transform' }, 0)
+    .to(parts, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'expo.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' }, 0.1)
+    .to(cells, { autoAlpha: 1, y: 0, duration: 0.7, ease: 'power3.out', stagger: 0.06, clearProps: 'opacity,visibility,transform' }, 0.45);
+}
+
+/** 띠 패럴랙스: 사진은 띠보다 천천히 올라가고(아래로 12%), 위에 바탕색 막이 조금씩 짙어진다. 띠 윗변이 화면 위에 닿을 때부터 띠가 다 지나갈 때까지. */
+function bandParallax(): void {
+  const band = document.querySelector<HTMLElement>('.band');
+  const media = band?.querySelector<HTMLElement>('[data-band-media]');
+  const dim = band?.querySelector<HTMLElement>('[data-band-dim]');
+  if (!band || !media) return;
+  const st = { trigger: band, start: 'top top', end: 'bottom top', scrub: true };
+  gsap.fromTo(media, { yPercent: 0 }, { yPercent: 12, ease: 'none', scrollTrigger: st });
+  if (dim) gsap.fromTo(dim, { opacity: 0 }, { opacity: 0.45, ease: 'none', scrollTrigger: { ...st } });
 }
 
 /** P3. 제목: 단어 단위 마스크, 한 번만. */

@@ -1,13 +1,12 @@
 // 포털형 첫 화면 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
-import { mountBanner } from './banner';
 import { detectDevice, hasWebGL2 } from './device';
 import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
 import { refreshMotion, startMotion } from './motion';
 import { prefetchGame, warmGame } from './prefetch';
-import { readReturning, type Returning } from './returning';
+import { readBestLap, readReturning, type Returning } from './returning';
 
 const root = document.documentElement;
 const device = detectDevice();
@@ -22,6 +21,7 @@ for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
 let back = applyReturning();
 
 function applyReturning(): Returning | null {
+  showBestLap();
   const r = device.canPlay ? readReturning(localStorageOrNull()) : null;
   if (r) root.dataset.returning = '1';
   else delete root.dataset.returning;
@@ -46,6 +46,22 @@ function applyReturning(): Returning | null {
     setPlayHref(a, r?.carId);
   }
   return r;
+}
+
+/**
+ * 첫 화면 기록 띠의 「내 최고 랩」 칸. 이 브라우저에 남은 두 서킷 기록 가운데 가장 빠른 랩(1:02.847)과 서킷 이름.
+ * 기록이 없으면 HTML에 적힌 「아직 기록이 없어요」를 그대로 둔다.
+ */
+function showBestLap(): void {
+  const time = document.querySelector<HTMLElement>('[data-best-time]');
+  const track = document.querySelector<HTMLElement>('[data-best-track]');
+  if (!time || !track) return;
+  time.dataset.empty ??= time.textContent ?? '';
+  track.dataset.empty ??= track.textContent ?? '';
+  const best = readBestLap(localStorageOrNull());
+  time.textContent = best ? best.time : time.dataset.empty;
+  time.classList.toggle('strip__value--text', !best);
+  track.textContent = best ? best.name : track.dataset.empty;
 }
 
 /** 링크 주소 = 원래 주소(data-base) + 다시 온 사람이면 지난번 차. 같은 사이트 안이라 상대 주소로 적는다. */
@@ -276,7 +292,7 @@ if (finale) {
     syncDock();
   }).observe(finale);
 }
-mountBanner();
+
 startMotion();
 mountOnline();
 

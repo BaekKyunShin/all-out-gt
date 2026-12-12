@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import type { OutputAsset, OutputBundle } from 'rolldown';
 import type { Connect, Plugin } from 'vite';
-import { renderNews } from './news';
+import { latestNews, renderNews } from './news';
 import { GAME_PARAMS } from './params';
 
 /**
@@ -14,6 +14,7 @@ import { GAME_PARAMS } from './params';
  *
  * 랜딩에 채우는 것
  * - `<!--@news-->`: 소식 목록(site/news.ts, 실제 커밋에서 옮긴 항목). 빌드 날짜에서 사흘 안의 소식에는 N 표시
+ * - `<!--@latest-->`: 첫 화면 기록 띠의 「최신 소식」 칸(맨 위 소식 하나)
  * - `%BUILD_DATE%`·`%BUILD_DATE_KO%`: 마지막 커밋 날짜(업데이트 표시·구조화 데이터)
  * - `%GAME_PARAMS%`: 게임이 읽는 주소 키 목록(site/params.ts). 첫 화면 주소에 이 키가 붙어 오면 게임으로 넘긴다.
  * - `#game-assets`: 게임 첫 화면이 받는 JS·CSS 목록(시작 버튼에 손이 가면 미리 받는다, site/prefetch.ts)
@@ -36,6 +37,7 @@ export function landingSite(): Plugin {
         if (!ctx.path.startsWith('/site/')) return html;
         return html
           .replace('<!--@news-->', renderNews(undefined, date))
+          .replace('<!--@latest-->', latestNews())
           .replaceAll('%GAME_PARAMS%', JSON.stringify(GAME_PARAMS))
           .replaceAll('%BUILD_DATE_KO%', koDate(date))
           .replaceAll('%BUILD_DATE%', date);

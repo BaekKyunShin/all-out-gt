@@ -45,22 +45,18 @@ test('소식 탭: 고른 분류만 보이고, 줄은 실제 커밋으로 이어�
   await expect(rows.first().locator('a')).toHaveAttribute('href', /^https:\/\/github\.com\/BaekKyunShin\/all-out-gt\/commit\/[0-9a-f]+$/);
 });
 
-test('배너: 진행 막대를 누르면 그 사진으로 바뀌고, 멈춤 버튼으로 넘김을 멈춘다. 사진이 바뀌어도 글은 그대로다', async ({ page }) => {
+test('첫 화면: 돌지 않는 사진 한 장, 기록 띠 네 칸. 처음 온 사람은 「아직 기록이 없어요」, 기록이 있으면 가장 빠른 랩', async ({ page }) => {
   await page.goto('/');
-  const tabs = page.locator('[data-slide-tab]');
-  await expect(tabs).toHaveCount(3);
-  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
-  // 막대에는 보이는 글이 없고 이름은 화면 읽기 프로그램에만
-  await expect(tabs.nth(2)).toHaveAttribute('aria-label', '해 질 녘 네오 시티');
-  await expect(tabs.nth(2)).toHaveText('');
-  const line = await page.locator('.hero__line').textContent();
-  await tabs.nth(2).click();
-  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#slide-city')).toHaveClass(/is-on/);
-  await expect(page.locator('.hero__line')).toHaveText(line!);
-  const pause = page.locator('[data-slide-pause]');
-  await pause.click();
-  await expect(pause).toHaveAttribute('aria-label', '화면 넘기기 다시 시작');
+  await expect(page.locator('.band__media img')).toHaveCount(1);
+  await expect(page.locator('[role="tablist"][aria-label="화면 고르기"]')).toHaveCount(0);
+  await expect(page.locator('.strip .strip__cell')).toHaveCount(4);
+  await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
+  await page.evaluate(() =>
+    localStorage.setItem('apex-overdrive:ghosts', JSON.stringify({ slots: { 'city:wet': { best: { lapMs: 92_480 } } } })),
+  );
+  await page.reload();
+  await expect(page.locator('[data-best-time]')).toHaveText('1:32.480');
+  await expect(page.locator('[data-best-track]')).toHaveText('네오 시티');
 });
 
 test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 게임으로 옮긴다(광고·추적 파라미터만이면 랜딩에 남는다)', async ({ page }) => {
