@@ -1,4 +1,5 @@
-import { uploadKey, type RankState, type Uploader } from '../online/uploader';
+import type { RankState } from '../online/types';
+import { uploadKey, type RunRef, type Uploader } from '../online/uploader';
 import type { OutcomeView } from './challengeOutcome';
 import { safeFinishView } from './challengeMode';
 import type { ChallengeFinish } from './challengeSession';
@@ -21,9 +22,14 @@ export interface RankedResultBoard {
 export interface FinishedBoard {
   /** 결과 판(올리는 판이면 online에 첫 순위 상태 — pending이나 로그인 전 login). */
   view: OutcomeView;
-  /** 순위를 기다리는 판의 열쇠(uploadKey). 올리지 않는 판이면 없다. */
+  /** 순위를 기다리는 판의 열쇠(uploadKey(run)). 올리지 않는 판이면 없다. */
   key?: string;
+  /** 올리는 판(트랙·노면·차·랩 — 로그인 직후 계정 화면이 uploader.flush(first)로 먼저 올린다). 올리지 않는 판이면 없다. */
+  run?: RunRef;
 }
+
+/** 결과 판의 판이 아직 올라가지 않은 상태: 올리는 중 · 로그인 전 · 실패(다음에 다시). rank는 끝났고 rejected·version은 다시 올려도 안 된다. */
+const WAITING: ReadonlySet<RankState['kind']> = new Set(['pending', 'login', 'failed']);
 
 /**
  * 결과 판 하나와 올리기의 알림을 잇는다. 결승하면 finish로 결과를 내며 올리기를 시작하고(첫 상태가 결과 판에 실린다),
@@ -38,8 +44,10 @@ export class ChallengeRank {
   private readonly board: RankedResultBoard;
   private source: ChallengeUpload | undefined;
   private off: (() => void) | undefined;
-  /** 결과 판에 떠 있는 판의 열쇠(순위를 기다리지 않으면 undefined). */
+  /** 결과 판에 떠 있는 판·그 열쇠·지금 순위 상태(순위를 기다리지 않는 판이거나 결과 판이 없으면 undefined). */
+  private run: RunRef | undefined;
   private key: string | undefined;
+  private state: RankState | undefined;
 
   constructor(board: RankedResultBoard) {
     this.board = board;
@@ -71,22 +79,47 @@ export class ChallengeRank {
       return { view };
     }
     if (!started) return { view };
-    return { view: { ...view, online: started.state }, key: uploadKey(entry) };
+    // 판을 짚는 칸만 남긴다(기록 전체의 움직임·조작 문자열을 결과 판이 사라질 때까지 붙잡지 않게).
+    const run: RunRef = { trackId: entry.trackId, surface: entry.surface, carId: entry.carId, lapMs: entry.lapMs };
+    return { view: { ...view, online: started.state }, key: uploadKey(run), run };
   }
 
   /** 결과 판을 띄우고 그 판의 순위를 기다린다(순위를 기다리지 않는 판이면 앞 판의 것도 잊는다). */
   show(b: FinishedBoard): void {
     this.board.showChallengeResult(b.view);
     this.key = b.key;
+    this.run = b.key === undefined ? undefined : b.run;
+    this.state = b.key === undefined ? undefined : b.view.online;
   }
 
   /** 결과 판이 사라졌다(다시 시작·메뉴로·다음 판): 늦게 온 답을 버린다. */
   close(): void {
     this.key = undefined;
+    this.run = undefined;
+    this.state = undefined;
+  }
+
+  /**
+   * 결과 판의 판이 아직 올라가지 않았으면(올리는 중·로그인 전·실패) 그 판 — 계정 화면이 로그인 직후 uploader.flush(이것)으로 먼저 올린다.
+   * 올라갔거나(rank) 다시 올려도 안 되는 판(rejected·version), 순위 줄 없는 판, 결과 판이 없으면 undefined.
+   */
+  waiting(): RunRef | undefined {
+    return this.state && WAITING.has(this.state.kind) ? this.run : undefined;
+  }
+
+  /**
+   * 로그인 직후(계정 화면 — account.set 뒤, flush 앞): 결과 판이 로그인 전(login)이면 올리는 중(pending)으로 바꿔 보인다
+   * (flush가 올려 답할 때까지 「로그인하면…」이 남지 않게). login이 아니거나 결과 판이 없으면 그대로.
+   */
+  loggedIn(): void {
+    if (this.state?.kind !== 'login') return;
+    this.state = { kind: 'pending' };
+    this.board.setChallengeRank(this.state);
   }
 
   private readonly onRank = (key: string, state: RankState): void => {
     if (this.key === undefined || key !== this.key) return;
+    this.state = state;
     this.board.setChallengeRank(state);
   };
 }

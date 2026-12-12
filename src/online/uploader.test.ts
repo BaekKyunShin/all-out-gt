@@ -10,7 +10,8 @@ import { AccountState } from './account';
 import type { Api, ApiFailure, ApiResult } from './api';
 import type { Submission } from './submission';
 import type { SubmitAnswer } from './types';
-import { Uploader, submissionOf, uploadKey, type RankState } from './uploader';
+import type { RankState } from './types';
+import { Uploader, submissionOf, uploadKey } from './uploader';
 
 class MemStorage implements StorageLike {
   map = new Map<string, string>();

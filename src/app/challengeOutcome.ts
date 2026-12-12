@@ -1,4 +1,4 @@
-import type { RankState } from '../online/uploader';
+import type { RankState } from '../online/types';
 import type { SubmitResult } from '../save/ghostStore';
 import { MAX_RECORD_TICKS, SIM_STEP } from '../sim/step';
 import { formatLapTime } from '../ui/hud/format';

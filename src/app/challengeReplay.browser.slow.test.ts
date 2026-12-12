@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { fromBase64 } from '../core/base64';
+import { ACCOUNT_KEY } from '../online/account';
 import { GHOST_KEY } from '../save/ghostStore';
 import { decodeInputs, decodeMarks } from '../sim/race/ghostCodec';
 import { replayLog } from '../sim/race/soloReplay';
@@ -26,6 +27,8 @@ describe('기록 도전 — 저장된 조작 기록만으로 같은 랩 시각�
     await page.viewport(320, 180);
     localStorage.removeItem(GHOST_KEY);
     localStorage.removeItem(SAVE_KEY);
+    // 로그인 전(온라인 기록판): 결과 판은 요청 없이 「로그인 전」(login)
+    localStorage.removeItem(ACCOUNT_KEY);
   });
 
   afterAll(() => {
@@ -67,6 +70,8 @@ describe('기록 도전 — 저장된 조작 기록만으로 같은 랩 시각�
     expect(e, '한 바퀴를 다 돌고 기록을 냈다').toBeDefined();
     if (!e) return;
     expect(e.inputs, '시험 스위치로 자동 주행 판도 조작을 남겼다').not.toBe('');
+    // 올릴 판(첫 기록·조작 기록 있음)이지만 로그인 전이라 요청 없이 결과 판이 「로그인 전」 — Uploader가 Game의 결과 판까지 이어져 있다.
+    expect(ui.querySelector<HTMLElement>('.hud-cr')?.dataset.rank, '결과 판의 순위 상태').toBe('login');
     expect(e.lapMs).toBeGreaterThan(30_000);
 
     // 기록에 적힌 것만으로 다시 달린다(온라인 기록판 1-b의 검증과 같은 재료).

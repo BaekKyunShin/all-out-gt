@@ -89,3 +89,18 @@ export interface ApiError {
   error: ApiErrorCode;
   detail?: string;
 }
+
+/**
+ * 결과 판의 순위 줄 상태(설계 2-2 · 2-5 — 브라우저 쪽만 쓴다: 올리기(uploader.ts)가 내고 결과 판(ui/hud)·게임(app)이 받는다). 화면 문구는 5단계.
+ * - pending: 보내고 답을 기다림 · rank: 올렸다(그 코스의 전체 순위 — 이 코스에 처음이면 prevRank 없음. lapMs는 서버가 다시 달린 랩:
+ *   브라우저 랩과 다르면 화면은 이 값을 쓴다 — 설계 2-2)
+ * - failed: 인터넷·서버·한도 — 올릴 차례로 남아 다음에 다시 · version: 새 버전(새로 고침) · rejected: 확인되지 않은 기록
+ * - login: 로그인 전(로그인하면 flush가 올리고 onRank로 순위를 알린다)
+ */
+export type RankState =
+  | { kind: 'pending' }
+  | { kind: 'rank'; rank: number; prevRank?: number; total: number; lapMs: number }
+  | { kind: 'failed' }
+  | { kind: 'version' }
+  | { kind: 'rejected' }
+  | { kind: 'login' };

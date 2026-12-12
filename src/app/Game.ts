@@ -18,6 +18,7 @@ import { trackById, TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/tracks/types';
 import { KeyboardInput } from '../input/keyboard';
 import { DEFAULT_STEERING } from '../input/steeringFilter';
+import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
 import { finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
 import { buildCar, type CarModel } from '../render/car/buildCar';
@@ -1030,6 +1031,16 @@ export class Game {
    */
   connectUploader(uploader: ChallengeUpload | undefined): void {
     this.onlineRank.connect(uploader);
+  }
+
+  /** 결과 판의 판이 아직 올라가지 않았으면(올리는 중·로그인 전·실패) 그 판 — 계정 화면이 로그인 직후 uploader.flush(이것)으로 먼저 올린다. */
+  onlineRun(): RunRef | undefined {
+    return this.onlineRank.waiting();
+  }
+
+  /** 로그인 직후(계정 화면 — account.set 뒤, flush 앞): 결과 판이 로그인 전(login)이면 올리는 중(pending)으로 바꿔 보인다. */
+  onlineLoggedIn(): void {
+    this.onlineRank.loggedIn();
   }
 
   /** 결과표·기록 도전 결과 판을 걷는다: 걷힌 결과 판의 순위 답이 늦게 와도 다음 판에 붙지 않게 잊는다. */

@@ -6,21 +6,7 @@ import { SIM_VERSION } from '../sim/version';
 import type { AccountState } from './account';
 import type { Api } from './api';
 import type { Submission } from './submission';
-
-/**
- * 결과 판의 순위 줄 상태(설계 2-2 · 2-5). 화면 문구는 5단계.
- * - pending: 보내고 답을 기다림 · rank: 올렸다(그 코스의 전체 순위 — 이 코스에 처음이면 prevRank 없음. lapMs는 서버가 다시 달린 랩:
- *   브라우저 랩과 다르면 화면은 이 값을 쓴다 — 설계 2-2)
- * - failed: 인터넷·서버·한도 — 올릴 차례로 남아 다음에 다시 · version: 새 버전(새로 고침) · rejected: 확인되지 않은 기록
- * - login: 로그인 전(로그인하면 flush가 올리고 onRank로 순위를 알린다)
- */
-export type RankState =
-  | { kind: 'pending' }
-  | { kind: 'rank'; rank: number; prevRank?: number; total: number; lapMs: number }
-  | { kind: 'failed' }
-  | { kind: 'version' }
-  | { kind: 'rejected' }
-  | { kind: 'login' };
+import type { RankState } from './types';
 
 /** 올릴 판 하나: 결승한 기록(GhostEntry)이나 저장소의 올릴 차례 항목(PendingUpload) — 제출과 올림 표시에 드는 칸만. */
 export type UploadRun = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'assists' | 'sim' | 'inputs' | 'lapMs'>;

@@ -1,7 +1,7 @@
-// 순위 상태는 온라인 기록판(src/online — ui·app을 가져오지 않는 아래층)의 꼴을 그대로 쓴다(타입만 — 메뉴가 save·sim 타입을 가져오는 것과 같다).
-import type { RankState } from '../../online/uploader';
+// 순위 상태는 온라인 기록판의 공용 꼴(src/online/types.ts — 로직 없이 타입만)을 그대로 쓴다(메뉴가 save·sim 타입을 가져오는 것과 같다).
+import type { RankState } from '../../online/types';
 
-export type { RankState } from '../../online/uploader';
+export type { RankState } from '../../online/types';
 
 /** 매 프레임 HUD에 넘기는 값. */
 export interface HudState {

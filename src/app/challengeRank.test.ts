@@ -3,7 +3,8 @@ import { CARS } from '../data/cars';
 import { PROVING_GROUND } from '../data/tracks/proving';
 import { AccountState } from '../online/account';
 import type { Api } from '../online/api';
-import { Uploader, uploadKey, type RankState } from '../online/uploader';
+import type { RankState } from '../online/types';
+import { Uploader, uploadKey } from '../online/uploader';
 import { GhostStore, type GhostEntry, type SubmitResult } from '../save/ghostStore';
 import type { StorageLike } from '../save/store';
 import { keyboardDriver } from '../sim/ai/keyboardDriver';
@@ -90,6 +91,8 @@ const finishOf =
   () => ({ result: RESULT, view, entry, saved: true });
 
 const RANK: RankState = { kind: 'rank', rank: 12, prevRank: 30, total: 240, lapMs: 92410.25 };
+/** 결과 판의 판(flush(first)에 넘길 칸만). */
+const RUN = { trackId: ENTRY.trackId, surface: ENTRY.surface, carId: ENTRY.carId, lapMs: ENTRY.lapMs };
 const KEY = uploadKey(ENTRY);
 const OTHER = uploadKey({ ...ENTRY, lapMs: 95000 });
 
@@ -233,19 +236,90 @@ describe('결과 판 순위 상태 흐름', () => {
   });
 });
 
+describe('결과 판의 판 꺼내기(waiting)·로그인 직후(loggedIn) — 5단계 계정 화면이 쓴다', () => {
+  /** 첫 상태 first로 결과 판을 띄운 접착부. */
+  function shown(first: RankState | undefined) {
+    const board = fakeBoard();
+    const up = fakeUploader(first);
+    const rank = new ChallengeRank(board);
+    rank.connect(up);
+    const finished = rank.finish(finishOf(), ENTRY.lapMs);
+    rank.show(finished);
+    return { board, up, rank, finished };
+  }
+
+  it('올리는 판의 결과 판은 그 판(트랙·노면·차·랩 — flush(first)에 넘길 칸만)을 들고, 열쇠는 그 판의 열쇠', () => {
+    const { finished } = shown({ kind: 'pending' });
+    expect(finished.run).toEqual(RUN);
+    expect(finished.key).toBe(uploadKey(RUN));
+    expect(shown(undefined).finished.run).toBeUndefined();
+  });
+
+  it('아직 올라가지 않은 판(login·failed·pending)이면 그 판을 꺼낸다', () => {
+    for (const kind of ['login', 'pending'] as const) expect(shown({ kind }).rank.waiting(), kind).toEqual(RUN);
+    const { up, rank } = shown({ kind: 'pending' });
+    up.emit(KEY, { kind: 'failed' });
+    expect(rank.waiting()).toEqual(RUN);
+  });
+
+  it('올라갔거나(rank) 다시 올려도 안 되는 판(rejected·version)이면 undefined', () => {
+    for (const state of [RANK, { kind: 'rejected' }, { kind: 'version' }] as const) {
+      const { up, rank } = shown({ kind: 'pending' });
+      up.emit(KEY, state);
+      expect(rank.waiting(), state.kind).toBeUndefined();
+    }
+  });
+
+  it('올리지 않는 판·결과 판이 사라진 뒤·결과 판을 띄운 적이 없으면 undefined', () => {
+    expect(new ChallengeRank(fakeBoard()).waiting()).toBeUndefined();
+    expect(shown(undefined).rank.waiting()).toBeUndefined();
+    const { rank } = shown({ kind: 'login' });
+    rank.close();
+    expect(rank.waiting()).toBeUndefined();
+  });
+
+  it('loggedIn: login이던 결과 판을 pending으로 바꿔 보이고(서버 답까지 「로그인하면…」이 남지 않게) 판은 그대로 꺼낼 수 있다', () => {
+    const { board, up, rank } = shown({ kind: 'login' });
+    rank.loggedIn();
+    expect(board.kinds()).toEqual(['login', 'pending']);
+    expect(rank.waiting()).toEqual(RUN);
+    up.emit(KEY, RANK);
+    expect(board.kinds()).toEqual(['login', 'pending', 'rank']);
+    expect(rank.waiting()).toBeUndefined();
+  });
+
+  it('loggedIn: login이 아닌 결과 판·순위 줄 없는 판·사라진 결과 판은 그대로', () => {
+    for (const kind of ['pending', 'failed'] as const) {
+      const { board, up, rank } = shown({ kind: 'pending' });
+      if (kind === 'failed') up.emit(KEY, { kind });
+      const before = board.kinds();
+      rank.loggedIn();
+      expect(board.kinds(), kind).toEqual(before);
+    }
+    const none = shown(undefined);
+    none.rank.loggedIn();
+    expect(none.board.kinds()).toEqual(['-']);
+    const gone = shown({ kind: 'login' });
+    gone.rank.close();
+    gone.rank.loggedIn();
+    expect(gone.board.kinds()).toEqual(['login']);
+  });
+});
+
 describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
   const track = buildTrack(PROVING_GROUND.layout);
   const CAR = CARS.find((c) => c.id === 'porsche-911-gt3-rs')!;
   const SETUP: ChallengeSetup = { carId: CAR.id, paint: 0x2366c4, trackId: 'proving', timeOfDay: 'day', weather: 'clear', assists: 0 };
 
-  /** 로그인한 계정 + 답을 손으로 주는 서버로 진짜 Uploader를 짓는다. */
-  function online(store: GhostStore) {
+  /** 계정(기본 로그인함) + 답을 손으로 주는 서버로 진짜 Uploader를 짓는다. */
+  function online(store: GhostStore, loggedIn = true) {
     const answers: ((v: Awaited<ReturnType<Api['submit']>>) => void)[] = [];
     const submit = vi.fn<Api['submit']>(() => new Promise((answer) => answers.push(answer)));
     const account = new AccountState(new MemStorage());
-    account.set('달리는사람');
-    const uploader: ChallengeUpload = new Uploader({ submit }, store, account);
-    return { uploader, submit, answers };
+    if (loggedIn) account.set('달리는사람');
+    const uploader = new Uploader({ submit }, store, account);
+    const narrow: ChallengeUpload = uploader;
+    return { uploader: narrow, flush: uploader, account, submit, answers };
   }
 
   /** 키보드처럼 몰아 결승선까지 달린 판(keepInputs 거짓 = 자동 주행 판: 조작 기록 ''). */
@@ -289,5 +363,28 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     answers[0]!({ ok: true, value: { lapMs, improved: true, rank: 3, total: 40 } });
     await vi.waitFor(() => expect(board.kinds()).toEqual(['pending', 'rank']));
     expect(board.log[1]!.rank).toEqual({ kind: 'rank', rank: 3, total: 40, lapMs });
+  });
+
+  it('로그인 전 결승 → login, 로그인 직후 loggedIn + flush(결과 판의 판) → pending → 서버 답(순위)으로 rank', async () => {
+    const store = new GhostStore(new MemStorage());
+    const { uploader, flush, account, submit, answers } = online(store, false);
+    const board = fakeBoard();
+    const rank = new ChallengeRank(board);
+    rank.connect(uploader);
+    const s = finishedRun(store, true);
+    const lapMs = s.run.lapMs!;
+    rank.show(rank.finish(() => s.finish(), lapMs));
+    expect(board.kinds()).toEqual(['login']);
+    expect(submit).not.toHaveBeenCalled();
+    // 계정 화면(5단계)이 할 차례: 로그인 → 결과 판 「확인 중」 → 결과 판의 판을 먼저 올린다
+    account.set('달리는사람');
+    rank.loggedIn();
+    void flush.flush(rank.waiting());
+    expect(board.kinds()).toEqual(['login', 'pending']);
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]![0]).toMatchObject({ trackId: 'proving', carId: CAR.id, clientLapMs: lapMs });
+    answers[0]!({ ok: true, value: { lapMs, improved: true, rank: 7, total: 41 } });
+    await vi.waitFor(() => expect(board.kinds()).toEqual(['login', 'pending', 'rank']));
+    expect(rank.waiting()).toBeUndefined();
   });
 });

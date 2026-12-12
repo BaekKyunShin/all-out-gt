@@ -10,12 +10,11 @@ const LATIN = /^[\x20-\x7e]+$/;
  * 차이 숫자는 앞서면 초록(--gain), 뒤지면 노랑(--caution), 같으면 흰 ±. 신기록(kind best)이면 제목이 보라 판, 이번 시각이 보라(--best),
  * 차이가 1.5초 크게 떴다가 제자리로 돌아온다.
  * 아래 키 안내(⌫ 다시 시작 · M 트랙·차 바꾸기)는 메뉴 결과 화면의 조작 안내 줄이 그린다(여기 없음).
- * 온라인 기록판 순위 상태(view.online · setRank)는 들고 루트 data-rank에 종류만 단다 — 순위 줄 그리기는 5단계.
+ * 온라인 기록판 순위 상태(view.online · setRank)는 지금 루트 data-rank에 종류만 단다 — 순위 줄 그리기는 5단계.
  */
 export class ChallengeResult {
   private readonly root: HTMLDivElement;
   private readonly hidden: HiddenSlot;
-  private rankState: RankState | undefined;
 
   constructor(parent: HTMLElement) {
     this.root = h('div', 'hud-cr hud-panel hud-frost', parent);
@@ -44,14 +43,8 @@ export class ChallengeResult {
     this.hidden.set(false);
   }
 
-  /** 지금 순위 상태(순위 줄이 없는 판이면 undefined). */
-  get rank(): RankState | undefined {
-    return this.rankState;
-  }
-
   /** 순위 상태만 바꾼다: 결과 판을 다시 그리지 않고 들어오는 연출도 다시 하지 않는다(늦게 온 순위). */
   setRank(state: RankState | undefined): void {
-    this.rankState = state;
     if (state) this.root.dataset.rank = state.kind;
     else delete this.root.dataset.rank;
   }
