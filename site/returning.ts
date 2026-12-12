@@ -15,8 +15,8 @@ export interface Returning {
   carId?: string;
   /** 화면에 보일 [이름, 값] 줄. */
   facts: [string, string][];
-  /** 기록 도전을 이어 갈 서킷(기록이 있는 첫 서킷). 기록이 없으면 undefined. */
-  track?: string;
+  /** 「기록 깨러 가기」가 열 기록 도전. 반투명한 차(고스트)가 남은 칸이 있으면 그 서킷·날씨, 없으면 레이스 기록이 있는 서킷. */
+  challenge?: { track: string; weather?: 'clear' | 'rain' | 'snow'; ghost: boolean };
 }
 
 interface SaveShape {
@@ -58,8 +58,22 @@ export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returni
     if (ms !== undefined) facts.push([`${ko} 최고 기록`, formatLapTime(ms)]);
   }
   if (races > 0) facts.push(['레이스', `${races}회 · 우승 ${Math.max(0, num(save?.stats?.wins))}회`]);
+  return { carId: car?.id, facts, challenge: pickChallenge(ghosts, best) };
+}
+
+/** 노면 칸(src/data/challenge.ts SURFACES) → 그 노면이 되는 날씨(주소의 weather). */
+const SURFACE_WEATHER = { dry: 'clear', wet: 'rain', snow: 'snow' } as const;
+
+function pickChallenge(ghosts: GhostShape | null, best: Map<string, number>): Returning['challenge'] {
+  for (const [track] of TRACKS) {
+    for (const surface of ['dry', 'wet', 'snow'] as const) {
+      if (num(ghosts?.slots?.[`${track}:${surface}`]?.best?.lapMs) > 0) {
+        return { track, ghost: true, ...(surface === 'dry' ? {} : { weather: SURFACE_WEATHER[surface] }) };
+      }
+    }
+  }
   const track = TRACKS.find(([id]) => best.has(id))?.[0];
-  return { carId: car?.id, facts, track };
+  return track ? { track, ghost: false } : undefined;
 }
 
 function read<T>(storage: Pick<Storage, 'getItem'> | null, key: string): T | null {

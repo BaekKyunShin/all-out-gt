@@ -24,6 +24,8 @@
         var touchOnly = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
         var mobileUa = /Android.+Mobile|iPhone|iPod|Windows Phone|Mobi/i.test(navigator.userAgent);
         d.dataset.platform = touchOnly || mobileUa ? 'touch' : 'desktop';
+        var os = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+        if (/^mac/i.test(os)) d.dataset.mac = '1'; // 맥 자판은 Backspace 자리에 delete라고 적혀 있다(src/ui/kit/platform.ts)
         var read = function (k) {
           try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
         };
@@ -130,7 +132,7 @@
         </nav>
         <!-- 시작 버튼 문구는 셋(처음 · 다시 온 사람 · 휴대폰). 보이는 하나만 읽힌다(site.css의 .v-*). -->
         <a class="btn btn--go btn--sm topbar__cta" href="/play/" data-play>
-          <span class="v-new">무료로 달리기</span><span class="v-back">이어서 달리기</span>
+          <span class="v-new">무료로 달리기</span><span class="v-back">다시 달리기</span>
         </a>
       </div>
     </header>
@@ -155,7 +157,7 @@
 
           <div class="hero__actions">
             <a class="btn btn--go" href="/play/" data-play data-hero-cta>
-              <span class="v-new">지금 무료로 달리기</span><span class="v-back">이어서 달리기</span><span class="v-touch">PC로 링크 보내기</span>
+              <span class="v-new">지금 무료로 달리기</span><span class="v-back">다시 달리기</span><span class="v-touch">PC로 링크 보내기</span>
               <svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
             </a>
             <a class="btn btn--ghost hide-touch only-new" href="#controls">조작법 보기</a>
@@ -241,12 +243,12 @@
                   <p><span>차이</span><b class="num timing__gain">−0.214</b></p>
                 </div>
                 <div class="timing__bar"><i style="--p: 0.72"></i></div>
-                <p class="timing__keys"><kbd>Backspace</kbd> 다시 시작</p>
+                <p class="timing__keys"><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd> 다시 시작</p>
               </div>
             </div>
             <div class="feature__text">
               <h3>어제의 나와 겨루는 기록 도전</h3>
-              <p>혼자 한 바퀴를 달리면 내 최고 기록이 반투명한 차가 되어 함께 달립니다. 마음에 들지 않으면 <kbd>Backspace</kbd> 한 번으로 곧바로 다시 출발하세요.</p>
+              <p>혼자 한 바퀴를 달리면 내 최고 기록이 반투명한 차가 되어 함께 달립니다. 마음에 들지 않으면 <kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd> 한 번으로 곧바로 다시 출발하세요.</p>
               <a class="link hide-touch" href="/play/?mode=challenge" data-play>바로 기록 도전하기</a>
             </div>
           </article>
@@ -331,7 +333,7 @@
               <div><dt><kbd>R</kbd></dt><dd>트랙으로 돌아가기</dd></div>
               <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
               <div><dt><kbd>F</kbd></dt><dd>전체 화면</dd></div>
-              <div><dt><kbd>Backspace</kbd></dt><dd>기록 도전 다시 시작</dd></div>
+              <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd></dt><dd>기록 도전 다시 시작</dd></div>
             </dl>
           </div>
         </div>
@@ -398,7 +400,7 @@
           <h2 id="finale-title">출발선에 설 시간입니다</h2>
           <p>설치도 가입도 없이, 지금 이 창에서.</p>
           <a class="btn btn--go" href="/play/" data-play>
-            <span class="v-new">지금 무료로 달리기</span><span class="v-back">이어서 달리기</span><span class="v-touch">PC로 링크 보내기</span>
+            <span class="v-new">지금 무료로 달리기</span><span class="v-back">다시 달리기</span><span class="v-touch">PC로 링크 보내기</span>
             <svg class="btn__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
           </a>
         </div>

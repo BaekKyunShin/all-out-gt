@@ -13,7 +13,10 @@ test('랜딩이 오류 없이 열리고, 「지금 무료로 달리기」를 누
   const cta = page.locator('[data-hero-cta]');
   await expect(cta).toBeVisible();
   // 처음 온 사람: 버튼 아래 안내 한 줄이 보이고, 「기록 깨러 가기」는 없다.
-  await expect(page.locator('.hero__note')).toContainText('무료 · 설치·가입 없음');
+  // 문구 셋 가운데 보이는 것만 본다(toHaveText는 숨은 글도 읽는다).
+  await expect(page.locator('.hero__note .v-new')).toBeVisible();
+  await expect(cta.locator('.v-new')).toBeVisible();
+  await expect(cta.locator('.v-back')).toBeHidden();
   await expect(page.locator('[data-beat]')).toBeHidden();
   await cta.click();
   await page.waitForURL('**/play/');
@@ -43,7 +46,8 @@ test('휴대폰(터치만): 시작 버튼은 게임 대신 「PC로 링크 보�
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-platform', 'touch');
   const cta = page.locator('[data-hero-cta]');
-  await expect(cta).toHaveText(/PC로 링크 보내기/);
+  await expect(cta.locator('.v-touch')).toBeVisible();
+  await expect(cta.locator('.v-new')).toBeHidden();
   await expect(page.locator('.topbar__cta')).toBeHidden();
   await cta.click();
   const sheet = page.locator('dialog[data-sheet]');
@@ -54,7 +58,7 @@ test('휴대폰(터치만): 시작 버튼은 게임 대신 「PC로 링크 보�
   await ctx.close();
 });
 
-test('다시 온 사람: 지난 기록을 보이고, 시작 버튼은 「이어서 달리기」, 서킷 링크에는 지난번 차가 붙는다', async ({ page }) => {
+test('다시 온 사람: 지난 기록을 보이고, 시작 버튼은 「다시 달리기」, 서킷 링크에는 지난번 차가 붙는다', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
       'apex-overdrive:save',
@@ -64,10 +68,12 @@ test('다시 온 사람: 지난 기록을 보이고, 시작 버튼은 「이어�
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-returning', '1');
   await expect(page.locator('[data-welcome]')).toContainText('1:03.061');
-  await expect(page.locator('[data-hero-cta]')).toHaveText(/이어서 달리기/);
-  await expect(page.locator('.hero__note')).toBeVisible();
+  await expect(page.locator('[data-hero-cta] .v-back')).toBeVisible();
+  await expect(page.locator('[data-hero-cta] .v-new')).toBeHidden();
+  await expect(page.locator('.hero__note .v-back')).toBeVisible();
   // 기록이 있는 서킷의 기록 도전으로, 지난번 차를 타고
-  await expect(page.locator('[data-beat]')).toHaveAttribute('href', /\/play\/\?mode=challenge&track=coast&car=mclaren-720s$/);
+  await expect(page.locator('[data-beat]')).toHaveAttribute('href', '/play/?mode=challenge&track=coast&car=mclaren-720s');
+  await expect(page.locator('[data-beat]')).toHaveText('기록 도전하기');
   await page.locator('a[data-base="/play/?track=city"]').click();
   await page.waitForURL('**/play/?track=city&car=mclaren-720s');
 });

@@ -16,7 +16,7 @@ const device = detectDevice();
 root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ── 다시 온 사람: 지난 기록과 "이어서 달리기"(문구는 CSS가 html[data-returning]으로 바꾼다) ──
+// ── 다시 온 사람: 지난 기록과 "다시 달리기"(문구는 CSS가 html[data-returning]으로 바꾼다) ──
 // 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
 const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
 for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
@@ -38,12 +38,22 @@ function applyReturning(): Returning | null {
       return row;
     }),
   );
+  const ch = r?.challenge;
   for (const a of playLinks) {
-    let base = a.dataset.base!;
-    if (a.hasAttribute('data-beat') && r?.track) base = `/play/?mode=challenge&track=${encodeURIComponent(r.track)}`;
-    a.href = withLastCar(new URL(base, location.href).href, r?.carId);
+    if (a.hasAttribute('data-beat') && ch) {
+      a.dataset.base = `/play/?mode=challenge&track=${encodeURIComponent(ch.track)}${ch.weather ? `&weather=${ch.weather}` : ''}`;
+      a.textContent = ch.ghost ? '기록 깨러 가기' : '기록 도전하기';
+    }
+    setPlayHref(a, r?.carId);
   }
   return r;
+}
+
+/** 링크 주소 = 원래 주소(data-base) + 다시 온 사람이면 지난번 차. 같은 사이트 안이라 상대 주소로 적는다. */
+function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {
+  const u = new URL(withLastCar(new URL(a.dataset.base ?? '/play/', location.href).href, carId));
+  const rel = u.pathname + u.search + u.hash;
+  if (a.getAttribute('href') !== rel) a.setAttribute('href', rel);
 }
 
 // ── 시작 버튼 ──
@@ -72,6 +82,11 @@ document.addEventListener('click', (e) => {
     launch.classList.add('is-on');
     const href = a.href;
     window.setTimeout(() => location.assign(href), 180);
+    // 넘어가다 멈추면(중지·Esc) 덮개에 갇히지 않게 걷는다.
+    window.setTimeout(() => {
+      navigating = false;
+      launch.classList.remove('is-on');
+    }, 6000);
   }
 });
 let navigating = false;
@@ -90,12 +105,14 @@ async function sendToPc(href: string): Promise<void> {
       return;
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return; // 사용자가 공유 창을 닫음
+      openSheet(href, 'touch', true); // 공유 창이 안 열리는 곳(앱 안 브라우저 등): 복사를 주 버튼으로
+      return;
     }
   }
   openSheet(href, 'touch');
 }
 
-function openSheet(href: string, why: 'touch' | 'no-webgl'): void {
+function openSheet(href: string, why: 'touch' | 'no-webgl', shareFailed = false): void {
   if (!sheet) return;
   const url = new URL(href, location.href).href;
   sheet.dataset.url = url;
@@ -103,7 +120,7 @@ function openSheet(href: string, why: 'touch' | 'no-webgl'): void {
   if (anyway) anyway.href = url;
   const share = sheet.querySelector<HTMLButtonElement>('[data-share]')!;
   const copy = sheet.querySelector<HTMLButtonElement>('[data-copy]')!;
-  const canShare = why === 'touch' && typeof navigator.share === 'function';
+  const canShare = why === 'touch' && !shareFailed && typeof navigator.share === 'function';
   if (why === 'no-webgl') {
     setText('[data-sheet-eyebrow]', '3D 그래픽 필요');
     setText('[data-sheet-title]', '이 브라우저에서는 3D 화면을 그릴 수 없습니다');
@@ -179,20 +196,32 @@ const heroCta = document.querySelector('[data-hero-cta]');
 const finale = document.querySelector('[data-finale]');
 let heroGone = false;
 let atFinale = false;
+const topCta = topbar?.querySelector<HTMLElement>('.topbar__cta');
+const finaleCta = finale?.querySelector<HTMLElement>('[data-play]');
 const syncBars = (): void => {
+  const off = !heroGone || atFinale;
   topbar?.classList.toggle('is-past', heroGone);
   topbar?.classList.toggle('is-finale', atFinale);
+  // 숨긴 버튼은 읽히지도 Tab으로 가지도 않게. 그 안에 포커스가 있었으면 보이는 시작 버튼으로 옮긴다.
+  for (const el of [topCta, dock]) {
+    if (!el) continue;
+    if (off && el.contains(document.activeElement)) (atFinale ? finaleCta : (heroCta as HTMLElement | null))?.focus({ preventScroll: true });
+    el.inert = off;
+  }
   if (dock) {
     dock.classList.toggle('is-on', heroGone);
     dock.classList.toggle('is-finale', atFinale);
-    dock.inert = !heroGone || atFinale;
   }
 };
 if (heroCta) {
-  new IntersectionObserver(([entry]) => {
-    heroGone = !entry!.isIntersecting;
-    syncBars();
-  }).observe(heroCta);
+  // 위에 붙은 줄(72px) 밑에 가린 것도 안 보이는 것으로 친다.
+  new IntersectionObserver(
+    ([entry]) => {
+      heroGone = !entry!.isIntersecting;
+      syncBars();
+    },
+    { rootMargin: '-72px 0px 0px 0px' },
+  ).observe(heroCta);
 }
 if (finale) {
   new IntersectionObserver(([entry]) => {
@@ -223,7 +252,10 @@ if (cond) {
       if (on) f.removeAttribute('aria-hidden');
       else f.setAttribute('aria-hidden', 'true');
     }
-    if (link && btn.dataset.href) link.href = btn.dataset.href;
+    if (link && btn.dataset.href) {
+      link.dataset.base = btn.dataset.href;
+      setPlayHref(link, back?.carId);
+    }
     if (focus) btn.focus();
   };
   for (const p of picks) {

@@ -26,7 +26,7 @@ describe('readReturning', () => {
       }),
     );
     expect(r?.carId).toBe('porsche-911-gt3-rs');
-    expect(r?.track).toBe('coast');
+    expect(r?.challenge).toEqual({ track: 'coast', ghost: false });
     expect(r?.facts).toEqual([
       ['지난번에 탄 차', 'Porsche 911 GT3 RS'],
       ['크레센트 베이 최고 기록', '1:03.061'],
@@ -43,17 +43,23 @@ describe('readReturning', () => {
       }),
     );
     expect(r?.facts).toEqual([['크레센트 베이 최고 기록', '1:02.500']]);
+    expect(r?.challenge).toEqual({ track: 'coast', ghost: true });
   });
 
   it('모르는 차와 음수 값은 보이지 않는다', () => {
     const r = readReturning(store({ 'apex-overdrive:save': { last: { carId: 'nope' }, stats: { races: 2, wins: -3 } } }));
     expect(r?.carId).toBeUndefined();
-    expect(r?.track).toBeUndefined();
+    expect(r?.challenge).toBeUndefined();
     expect(r?.facts).toEqual([['레이스', '2회 · 우승 0회']]);
   });
 
-  it('기록 도전을 이어 갈 서킷: 기록이 도심에만 있으면 도심', () => {
-    const r = readReturning(store({ 'apex-overdrive:ghosts': { slots: { 'city:wet': { best: { lapMs: 99_000 } } } } }));
-    expect(r?.track).toBe('city');
+  it('기록 깨러 가기: 고스트가 남은 칸의 서킷과 날씨(젖은 노면 = 비)', () => {
+    const r = readReturning(
+      store({
+        'apex-overdrive:save': { records: { coast: { bestLapMs: 64_000 } } },
+        'apex-overdrive:ghosts': { slots: { 'city:wet': { best: { lapMs: 99_000 } } } },
+      }),
+    );
+    expect(r?.challenge).toEqual({ track: 'city', weather: 'rain', ghost: true });
   });
 });

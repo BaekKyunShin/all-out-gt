@@ -240,6 +240,13 @@ kbd {
 .v-touch {
   display: none;
 }
+[hidden] {
+  display: none !important;
+}
+html[data-mac] .k-pc,
+html:not([data-mac]) .k-mac {
+  display: none;
+}
 /* 블록 단위(버튼 하나 통째로): 처음 온 사람만 / 다시 온 사람만 */
 html[data-returning] .only-new,
 html:not([data-returning]) .only-back {
@@ -443,6 +450,8 @@ html.js .topbar:not(.is-past) .topbar__logo {
 }
 .topbar__cta {
   margin-left: auto;
+}
+html.js .topbar__cta {
   opacity: 0;
   transform: translateY(-4px);
   pointer-events: none;
@@ -452,8 +461,7 @@ html.js .topbar:not(.is-past) .topbar__logo {
     background-color 160ms var(--ease),
     color 160ms var(--ease);
 }
-.topbar.is-past:not(.is-finale) .topbar__cta,
-.topbar__cta:focus-visible {
+html.js .topbar.is-past:not(.is-finale) .topbar__cta {
   opacity: 1;
   transform: none;
   pointer-events: auto;
@@ -499,7 +507,7 @@ html.js .topbar:not(.is-past) .topbar__logo {
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(90deg, rgba(7, 9, 12, 0.9) 0%, rgba(7, 9, 12, 0.72) 34%, rgba(7, 9, 12, 0.3) 52%, rgba(7, 9, 12, 0) 70%),
+    linear-gradient(90deg, rgba(7, 9, 12, 0.9) 0%, rgba(7, 9, 12, 0.72) 34%, rgba(7, 9, 12, 0.45) 54%, rgba(7, 9, 12, 0) 72%),
     linear-gradient(0deg, var(--night) 0%, rgba(7, 9, 12, 0.7) 20%, rgba(7, 9, 12, 0) 42%);
 }
 .hero__body {
@@ -539,6 +547,10 @@ html.js .topbar:not(.is-past) .topbar__logo {
   line-height: 1.08;
   letter-spacing: -0.03em;
   text-wrap: balance;
+}
+.hero__lead,
+.hero__note {
+  text-shadow: 0 1px 12px rgba(7, 9, 12, 0.85);
 }
 .hero__lead {
   margin-top: 20px;
@@ -1619,7 +1631,7 @@ html[data-platform='touch'] {
 }
 
 /* 높이가 낮은 가로 화면(노트북 브라우저 등): 첫 화면을 촘촘하게 */
-@media (min-aspect-ratio: 4/5) and (max-height: 760px) {
+@media (min-aspect-ratio: 801/1000) and (max-height: 760px) {
   .hero__logo {
     width: clamp(140px, 12vw, 220px);
     margin-bottom: 12px;
