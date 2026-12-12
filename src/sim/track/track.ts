@@ -67,6 +67,9 @@ export interface TrackQuery {
   bank: number;
 }
 
+/** DMath.sincos가 채우는 자리(부른 바로 뒤에 읽는다). */
+const SC = { sin: 0, cos: 0 };
+
 export function createTrackQuery(): TrackQuery {
   return {
     index: -1, s: 0, lateral: 0, height: 0,
@@ -185,8 +188,7 @@ export class Track {
       const n0y = tan.z * lhx - tan.x * lhz;
       const n0z = -tan.y * lhx;
       const b = scalarAt(banks, t);
-      const cb = DMath.cos(b);
-      const sb = DMath.sin(b);
+      const { sin: sb, cos: cb } = DMath.sincos(b, SC);
       this.nx[i] = n0x * cb + lhx * sb;
       this.ny[i] = n0y * cb;
       this.nz[i] = n0z * cb + lhz * sb;
@@ -413,8 +415,7 @@ export class Track {
     out.height = out.cy + d * slope;
     if (Math.abs(out.lateral) > hw) {
       // 도로 밖 갓길은 뱅크 없는 평면: n0 = n·cos b − l·sin b
-      const cb = DMath.cos(out.bank);
-      const sb = DMath.sin(out.bank);
+      const { sin: sb, cos: cb } = DMath.sincos(out.bank, SC);
       const nx = out.nx * cb - out.lx * sb;
       const ny = out.ny * cb - out.ly * sb;
       const nz = out.nz * cb - out.lz * sb;

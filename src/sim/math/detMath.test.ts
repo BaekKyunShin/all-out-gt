@@ -125,3 +125,24 @@ describe('DMath — Math와 거의 같은 값', () => {
     expect(DMath.pow(-2, 0.5)).toBeNaN();
   });
 });
+
+describe('DMath.sincos(같은 x의 sin·cos를 한 번의 줄이기로)', () => {
+  it('sin(x)·cos(x)와 비트까지 같다 — 줄이지 않는 작은 값·π/2 배수 옆·사분면 넷·큰 값·특수값', () => {
+    const near = (x: number): number[] => {
+      const out: number[] = [];
+      for (let k = -2; k <= 2; k++) out.push(x + k * Number.EPSILON * Math.abs(x));
+      return out;
+    };
+    const xs = [
+      0, -0, 1e-9, -1e-9, 0.5, -0.78, 0.7853984832763672, 1e6, -1647099.3291652855, 1e9, 1e300, NaN, Infinity, -Infinity, 5e-324,
+      ...Array.from({ length: 40 }, (_, n) => near((n - 20) * (Math.PI / 2))).flat(),
+      ...samples(5000, -60, 60),
+    ];
+    const out = { sin: 0, cos: 0 };
+    for (const x of xs) {
+      expect(DMath.sincos(x, out), `sincos(${x})`).toBe(out);
+      expect(Object.is(out.sin, DMath.sin(x)), `sin(${x})`).toBe(true);
+      expect(Object.is(out.cos, DMath.cos(x)), `cos(${x})`).toBe(true);
+    }
+  });
+});

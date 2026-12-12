@@ -69,11 +69,13 @@ const TAU = 6.283185307179586;
 /** |x| < 이 값 ⟺ 원본의 고위 워드 ≤ 0x3fe921fb(|x| ≲ π/4, 줄이지 않는다). */
 const KERNEL_MAX = 0.7853984832763672;
 
-/** 줄인 값(y0 + y1 = x − n·π/2). remPio2가 쓴다. */
-let remY0 = 0;
-let remY1 = 0;
 /**
- * e_rem_pio2.c: x → n(사분면, 정수)과 나머지(remY0 + remY1, |·| ≲ π/4).
+ * 줄인 값 REM[0] + REM[1] = x − n·π/2(remPio2가 채운다). 모듈의 let 두 개보다 형식 배열이 V8에서 빠르다
+ * (다른 함수에서 모듈 let을 읽고 쓸 때마다 초기화 전 접근 검사가 붙는다 — sin·cos가 1.3배쯤 느렸다).
+ */
+const REM = new Float64Array(2);
+/**
+ * e_rem_pio2.c: x → n(사분면, 정수)과 나머지(REM[0] + REM[1], |·| ≲ π/4).
  * |x| ≲ 9π/4는 n = ±1~±4를 바로 빼고(π/2 배수 바로 옆의 상쇄 구간만 일반 경로로), 나머지는 Cody–Waite로 π/2 조각을 차례로 뺀다 —
  * 앞 단계에서 자릿수가 많이 사라졌을 때만 다음 조각까지(셋째 단계는 둘째 단계의 반올림 오차가 0일 때만 맞으므로 늘 돌리면 안 된다).
  * |x| ≥ 2^20·π/2는 원본이 Payne–Hanek(k_rem_pio2.c)을 쓰지만 시뮬레이션에 나오지 않는 크기라 옮기지 않았다 —
@@ -93,8 +95,9 @@ function remPio2(x: number): number {
     if (k > 0) {
       const n = hx > 0 ? k : -k;
       const z = x - n * PIO2_1;
-      remY0 = z - n * PIO2_1T;
-      remY1 = z - remY0 - n * PIO2_1T;
+      const y0 = z - n * PIO2_1T;
+      REM[0] = y0;
+      REM[1] = z - y0 - n * PIO2_1T;
       return n;
     }
   } else if (ix >= 0x413921fb) {
@@ -102,8 +105,8 @@ function remPio2(x: number): number {
     // 위 지름길은 |x| > π/4를 전제한다(원본도 호출하는 쪽이 거른다).
     const xr = x - TAU * Math.round(x / TAU);
     if (Math.abs(xr) < KERNEL_MAX) {
-      remY0 = xr;
-      remY1 = 0;
+      REM[0] = xr;
+      REM[1] = 0;
       return 0;
     }
     return remPio2(xr);
@@ -129,8 +132,8 @@ function remPio2(x: number): number {
       y0 = r - w;
     }
   }
-  remY0 = y0;
-  remY1 = r - y0 - w;
+  REM[0] = y0;
+  REM[1] = r - y0 - w;
   return fn;
 }
 
@@ -141,13 +144,13 @@ function sin(x: number): number {
   if (!Number.isFinite(x)) return NaN;
   switch (remPio2(x) & 3) {
     case 0:
-      return kSin(remY0, remY1, 1);
+      return kSin(REM[0]!, REM[1]!, 1);
     case 1:
-      return kCos(remY0, remY1);
+      return kCos(REM[0]!, REM[1]!);
     case 2:
-      return -kSin(remY0, remY1, 1);
+      return -kSin(REM[0]!, REM[1]!, 1);
     default:
-      return -kCos(remY0, remY1);
+      return -kCos(REM[0]!, REM[1]!);
   }
 }
 
@@ -158,14 +161,49 @@ function cos(x: number): number {
   if (!Number.isFinite(x)) return NaN;
   switch (remPio2(x) & 3) {
     case 0:
-      return kCos(remY0, remY1);
+      return kCos(REM[0]!, REM[1]!);
     case 1:
-      return -kSin(remY0, remY1, 1);
+      return -kSin(REM[0]!, REM[1]!, 1);
     case 2:
-      return -kCos(remY0, remY1);
+      return -kCos(REM[0]!, REM[1]!);
     default:
-      return kSin(remY0, remY1, 1);
+      return kSin(REM[0]!, REM[1]!, 1);
   }
+}
+
+/**
+ * sin과 cos를 한 번의 줄이기로(같은 x로 둘 다 쓸 때 — 차 방향 yaw 등). out에 넣어 돌려준다(할당 없음).
+ * sin(x)·cos(x)를 따로 부른 것과 비트까지 같다.
+ */
+function sincos(x: number, out: { sin: number; cos: number }): { sin: number; cos: number } {
+  const ax = Math.abs(x);
+  if (ax < KERNEL_MAX) {
+    out.sin = ax < 1.4901161193847656e-8 ? x : kSin(x, 0, 0);
+    out.cos = ax < 1.0536709282860102e-8 ? 1 : kCos(x, 0);
+    return out;
+  }
+  if (!Number.isFinite(x)) {
+    out.sin = NaN;
+    out.cos = NaN;
+    return out;
+  }
+  const n = remPio2(x) & 3;
+  const s = kSin(REM[0]!, REM[1]!, 1);
+  const c = kCos(REM[0]!, REM[1]!);
+  if (n === 0) {
+    out.sin = s;
+    out.cos = c;
+  } else if (n === 1) {
+    out.sin = c;
+    out.cos = -s;
+  } else if (n === 2) {
+    out.sin = -s;
+    out.cos = -c;
+  } else {
+    out.sin = -c;
+    out.cos = s;
+  }
+  return out;
 }
 
 /** 시뮬레이션은 tan을 두 번만 쓴다 — k_tan.c 대신 sin/cos로 충분하다(참값과 2 ulp 안). */
@@ -174,54 +212,72 @@ function tan(x: number): number {
 }
 
 // ── atan · atan2 ─────────────────────────────────────────────────────────
-const ATAN_HI = [4.63647609000806093515e-1, 7.85398163397448278999e-1, 9.82793723247329054082e-1, 1.57079632679489655800];
-const ATAN_LO = [2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17];
-const AT = [
-  3.33333333333329318027e-1, -1.99999999998764832476e-1, 1.42857142725034663711e-1, -1.11111104054623557880e-1,
-  9.09088713343650656196e-2, -7.69187620504482999495e-2, 6.66107313738753120669e-2, -5.83357013379057348645e-2,
-  4.97687799461593236017e-2, -3.65315727442169155270e-2, 1.62858201153657823623e-2,
-] as const;
+/** atan(0.5)·atan(1)·atan(1.5)·atan(∞)의 머리·꼬리와 다항식 계수(배열 대신 이름 — 읽을 때마다 배열 검사가 붙지 않게, atan이 1.4배 빨라졌다). */
+const ATAN_HI0 = 4.63647609000806093515e-1, ATAN_HI1 = 7.85398163397448278999e-1, ATAN_HI2 = 9.82793723247329054082e-1, ATAN_HI3 = 1.57079632679489655800;
+const ATAN_LO0 = 2.26987774529616870924e-17, ATAN_LO1 = 3.06161699786838301793e-17, ATAN_LO2 = 1.39033110312309984516e-17, ATAN_LO3 = 6.12323399573676603587e-17;
+const AT0 = 3.33333333333329318027e-1, AT1 = -1.99999999998764832476e-1, AT2 = 1.42857142725034663711e-1, AT3 = -1.11111104054623557880e-1;
+const AT4 = 9.09088713343650656196e-2, AT5 = -7.69187620504482999495e-2, AT6 = 6.66107313738753120669e-2, AT7 = -5.83357013379057348645e-2;
+const AT8 = 4.97687799461593236017e-2, AT9 = -3.65315727442169155270e-2, AT10 = 1.62858201153657823623e-2;
 
 /** s_atan.c */
 function atan(x: number): number {
-  if (Number.isNaN(x)) return x;
+  if (x !== x) return x; // NaN
   const ax = Math.abs(x);
-  if (ax >= 7.378697629483821e19) return x > 0 ? ATAN_HI[3]! + ATAN_LO[3]! : -ATAN_HI[3]! - ATAN_LO[3]!; // 2^66
-  let id = -1;
+  if (ax >= 7.378697629483821e19) return x > 0 ? ATAN_HI3 + ATAN_LO3 : -ATAN_HI3 - ATAN_LO3; // 2^66
+  let hi = 0;
+  let lo = 0;
   let v = x;
+  let reduced = true;
   if (ax < 0.4375) {
     if (ax < 7.450580596923828e-9) return x; // 2^-27
+    reduced = false;
   } else if (ax < 1.1875) {
     if (ax < 0.6875) {
-      id = 0;
+      hi = ATAN_HI0;
+      lo = ATAN_LO0;
       v = (2 * ax - 1) / (2 + ax);
     } else {
-      id = 1;
+      hi = ATAN_HI1;
+      lo = ATAN_LO1;
       v = (ax - 1) / (ax + 1);
     }
   } else if (ax < 2.4375) {
-    id = 2;
+    hi = ATAN_HI2;
+    lo = ATAN_LO2;
     v = (ax - 1.5) / (1 + 1.5 * ax);
   } else {
-    id = 3;
+    hi = ATAN_HI3;
+    lo = ATAN_LO3;
     v = -1 / ax;
   }
   const z = v * v;
   const w = z * z;
-  const s1 = z * (AT[0] + w * (AT[2] + w * (AT[4] + w * (AT[6] + w * (AT[8] + w * AT[10])))));
-  const s2 = w * (AT[1] + w * (AT[3] + w * (AT[5] + w * (AT[7] + w * AT[9]))));
-  if (id < 0) return v - v * (s1 + s2);
-  const r = ATAN_HI[id]! - (v * (s1 + s2) - ATAN_LO[id]! - v);
+  const s1 = z * (AT0 + w * (AT2 + w * (AT4 + w * (AT6 + w * (AT8 + w * AT10)))));
+  const s2 = w * (AT1 + w * (AT3 + w * (AT5 + w * (AT7 + w * AT9))));
+  if (!reduced) return v - v * (s1 + s2);
+  const r = hi - (v * (s1 + s2) - lo - v);
   return x < 0 ? -r : r;
 }
 
 const PI = 3.141592653589793116, PI_LO = 1.2246467991473531772e-16;
 const PIO2 = 1.570796326794896558, PIO4 = 7.8539816339744827900e-1;
 
+/** 2^50 · 2^-50: |y/x|가 이 사이면 원본의 지수 차(아래 k)가 −52~51이라 ±60 갈래에 들지 않는다. */
+const TWO50 = 1125899906842624, TWOM50 = 8.881784197001252e-16;
+
 /** e_atan2.c */
 function atan2(y: number, x: number): number {
-  if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
+  if (x !== x || y !== y) return NaN;
   if (x === 1) return atan(y);
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  // 흔한 경우(둘 다 0·무한이 아니고 |y/x|가 2^±50 안): 원본의 특수값·지수 차 갈래를 모두 지나 atan(|y/x|)에 닿는다 —
+  // 고위 워드를 읽지 않고 바로 간다(시뮬레이션의 바퀴 미끄럼각 등, atan2가 1.2배 빨라졌다).
+  if (y !== 0 && ay < Infinity && ax < Infinity && ay <= ax * TWO50 && ay >= ax * TWOM50) {
+    const r = atan(ay / ax);
+    if (x > 0) return y > 0 ? r : -r;
+    return y > 0 ? PI - (r - PI_LO) : r - PI_LO - PI;
+  }
   const hx = highWord(x);
   const hy = highWord(y);
   let m = ((hy >> 31) & 1) | ((hx >> 30) & 2); // 2·(x 부호) + (y 부호), −0도 음수
@@ -239,7 +295,7 @@ function atan2(y: number, x: number): number {
     z = PIO2 + 0.5 * PI_LO;
     m &= 1;
   } else if (hx < 0 && k < -60) z = 0; // x < 0 · |y/x| < 2^-60
-  else z = atan(Math.abs(y / x));
+  else z = atan(ay / ax);
   switch (m) {
     case 0:
       return z;
@@ -404,4 +460,4 @@ function pow(x: number, y: number): number {
 const hypot2 = (a: number, b: number): number => Math.sqrt(a * a + b * b);
 const hypot3 = (a: number, b: number, c: number): number => Math.sqrt(a * a + b * b + c * c);
 
-export const DMath = { sin, cos, tan, atan, atan2, acos, exp, log, pow, hypot2, hypot3 } as const;
+export const DMath = { sin, cos, sincos, tan, atan, atan2, acos, exp, log, pow, hypot2, hypot3 } as const;

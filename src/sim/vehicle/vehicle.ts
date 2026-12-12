@@ -79,6 +79,9 @@ export const DRIFT_HOLD = {
   push: 4.5,
 };
 
+/** DMath.sincos가 채우는 자리(부른 바로 뒤에 읽는다). */
+const SC = { sin: 0, cos: 0 };
+
 function fxMaxDrive(fxMaxBrake: number, driveGrip: number): number {
   return fxMaxBrake * driveGrip;
 }
@@ -282,8 +285,9 @@ export class Vehicle {
 
   /** 현재 방향으로 속도를 준다(테스트·리셋용). */
   setSpeed(speed: number): void {
-    this.vx = DMath.sin(this.yaw) * speed;
-    this.vz = DMath.cos(this.yaw) * speed;
+    DMath.sincos(this.yaw, SC);
+    this.vx = SC.sin * speed;
+    this.vz = SC.cos * speed;
     this.speed = speed;
     if (!this.params.engine.electric) {
       for (let g = 1; g <= this.gearbox.count; g++) {
@@ -295,8 +299,7 @@ export class Vehicle {
 
   /** 외부에서 속도를 바꾼 뒤(충돌 등) 전방·횡 속도 값을 다시 계산한다. */
   refreshSpeed(): void {
-    const s = DMath.sin(this.yaw);
-    const c = DMath.cos(this.yaw);
+    const { sin: s, cos: c } = DMath.sincos(this.yaw, SC);
     this.speed = this.vx * s + this.vz * c;
     this.lateralSpeed = this.vx * c - this.vz * s;
   }
@@ -314,8 +317,7 @@ export class Vehicle {
     this.prevGround = groundY;
     this.hasPrevGround = true;
 
-    const sinY = DMath.sin(this.yaw);
-    const cosY = DMath.cos(this.yaw);
+    const { sin: sinY, cos: cosY } = DMath.sincos(this.yaw, SC);
     const fwdX = sinY;
     const fwdZ = cosY;
     const leftX = cosY;
@@ -528,8 +530,7 @@ export class Vehicle {
       wheel.steer = steer;
       const vxw = u - this.yawRate * wheel.y;
       const vyw = w + this.yawRate * wheel.x;
-      const cs = DMath.cos(steer);
-      const sn = DMath.sin(steer);
+      const { sin: sn, cos: cs } = DMath.sincos(steer, SC);
       const vLong = vxw * cs + vyw * sn;
       const vLat = -vxw * sn + vyw * cs;
       const slip = -DMath.atan2(vLat, Math.max(Math.abs(vLong), 2));

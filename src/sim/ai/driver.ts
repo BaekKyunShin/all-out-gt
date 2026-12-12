@@ -39,19 +39,22 @@ const REVERSE_TIME = 2.2;
 /** 후진 속도(m/s): 천천히 몇 m만 물러나 틈을 만든다. */
 const REVERSE_SPEED = 3.5;
 
+/** DMath.sincos가 채우는 자리(부른 바로 뒤에 읽는다). */
+const SC = { sin: 0, cos: 0 };
+
 /**
  * 다른 차 o가 내 차 v의 옆 방향으로 덮는 반폭(m): 나란히 달리면 차폭의 반, 나에 대해 가로로 서 있으면 차 길이의 반.
  * 두 차의 각도 차이로 잰다(코너에서 같이 기울어 달리는 차는 차폭 그대로).
  */
 function sideSpan(o: Vehicle, v: Vehicle): number {
-  const a = o.yaw - v.yaw;
-  return Math.abs(o.params.halfLength * DMath.sin(a)) + Math.abs(o.params.halfWidth * DMath.cos(a));
+  const { sin, cos } = DMath.sincos(o.yaw - v.yaw, SC);
+  return Math.abs(o.params.halfLength * sin) + Math.abs(o.params.halfWidth * cos);
 }
 
 /** 다른 차 o가 내 차 v의 앞뒤 방향으로 덮는 반길이(m). */
 function lengthSpan(o: Vehicle, v: Vehicle): number {
-  const a = o.yaw - v.yaw;
-  return Math.abs(o.params.halfLength * DMath.cos(a)) + Math.abs(o.params.halfWidth * DMath.sin(a));
+  const { sin, cos } = DMath.sincos(o.yaw - v.yaw, SC);
+  return Math.abs(o.params.halfLength * cos) + Math.abs(o.params.halfWidth * sin);
 }
 
 /**
@@ -60,7 +63,8 @@ function lengthSpan(o: Vehicle, v: Vehicle): number {
  * 코너에서 각도만큼 느려 보여 뒤에서 괜히 물러나 앞지르지 못했다.
  */
 function speedToward(o: Vehicle, v: Vehicle): number {
-  const toward = o.vx * DMath.sin(v.yaw) + o.vz * DMath.cos(v.yaw);
+  const { sin, cos } = DMath.sincos(v.yaw, SC);
+  const toward = o.vx * sin + o.vz * cos;
   return toward > 0.5 * Math.abs(o.speed) ? o.speed : toward;
 }
 

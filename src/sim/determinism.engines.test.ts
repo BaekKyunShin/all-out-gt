@@ -17,7 +17,7 @@ import { REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, staleBaseline } from './version
  * 같은 이 파일을 unit 프로젝트(Node)와 engines 프로젝트(크로미움 = 크롬·엣지의 V8 · WebKit = 사파리의 JavaScriptCore ·
  * 파이어폭스 = SpiderMonkey)에서 돌려, Node가 만든 기준 파일(determinism.golden.json)과 견준다. 엣지는 크롬과 같은 엔진이라
  * 크로미움이 함께 확인한다(설계 1절).
- *  (a) DMath — 함수마다 고정 표본(경계·특수값·넓은 크기·무작위)의 출력 비트. 다르면 처음 다른 입력을 알린다.
+ *  (a) DMath — 함수마다 고정 표본(경계·특수값·넓은 크기·무작위)의 출력 비트. 다르면 처음 다른 입력을 알린다(sincos는 sin·cos와 같은지).
  *  (b) 물리 입력 — 차 12종 calibrate · 트랙 표본 배열·시작 자리 · 노면 접지 · 보조 묶음 · 상수(지문과 같은 부분, 트랙은 배열마다).
  *  (c) 키보드 한 바퀴 고정본(race/lapFixture.json)을 서버 검증과 같은 길(soloStart → replayLog)로 다시 달린 랩·끝 상태 전부.
  *      1초마다 상태 지문을 남겨 다르면 처음 갈린 때를 알린다.
@@ -326,6 +326,13 @@ describe('엔진 간 결정론(Node 기준과 비트까지 같은가)', () => {
           `기대 ${show(w)} (${bitsOf(w)}) · 실제 ${show(out[i]!)} (${bitsOf(out[i]!)})`,
       );
     }
+    // sincos는 sin·cos와 비트까지 같아야 한다(sin·cos는 위에서 기준과 견줬다 — 따로 저장하지 않는다)
+    const out = { sin: 0, cos: 0 };
+    const odd = cases.sin!.inputs.find((x) => {
+      DMath.sincos(x as number, out);
+      return bitsOf(out.sin) !== bitsOf(DMath.sin(x as number)) || bitsOf(out.cos) !== bitsOf(DMath.cos(x as number));
+    });
+    if (odd !== undefined) problems.push(`DMath.sincos(${show(odd as number)})가 sin·cos와 다르다`);
     if (problems.length > 0) throw new Error(`${problems.join('\n')}\n${WHERE}`);
   });
 
