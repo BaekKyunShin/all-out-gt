@@ -20,11 +20,22 @@ test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
   for (const f of js) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('__apexLab');
 });
 
-test('링크 미리보기(OG): 제목·설명·이미지 태그가 있고, 이미지는 공개 주소의 절대 경로 + 1200×630 파일', async () => {
+// 배포 주소 구조(site/plugin.ts): `/` = 랜딩(dist/index.html), `/play/` = 게임(dist/play/index.html).
+const GAME_HTML = 'dist/play/index.html';
+const LANDING_HTML = 'dist/index.html';
+
+for (const [page, file] of [
+  ['랜딩', LANDING_HTML],
+  ['게임', GAME_HTML],
+] as const) {
+test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있고, 이미지는 공개 주소의 절대 경로 + 1200×630 파일`, async () => {
   // 카카오톡·슬랙 등은 페이지를 실행하지 않고 HTML의 meta만 읽는다. 이미지 주소는 반드시 https로 시작하는 전체 주소.
-  const html = readFileSync('dist/index.html', 'utf8');
+  const html = readFileSync(file, 'utf8');
   const meta = (attr: string, key: string): string | undefined => new RegExp(`<meta ${attr}="${key}" content="([^"]+)"`).exec(html)?.[1];
-  expect(/<title>([^<]+)<\/title>/.exec(html)?.[1]).toBe('ALL OUT GT');
+  const title = /<title>([^<]+)<\/title>/.exec(html)?.[1];
+  // 게임 탭 제목은 짧게, 랜딩(검색 결과에 나오는 제목)은 무엇인지 말한다.
+  if (file === GAME_HTML) expect(title).toBe('ALL OUT GT');
+  else expect(title).toMatch(/^ALL OUT GT – .*레이싱/);
   expect(meta('property', 'og:site_name')).toBe('ALL OUT GT');
   expect(meta('property', 'og:title')).toBe('ALL OUT GT');
   expect(meta('property', 'og:image:alt')).toContain('ALL OUT GT 로고');
@@ -39,21 +50,56 @@ test('링크 미리보기(OG): 제목·설명·이미지 태그가 있고, 이�
   expect(meta('name', 'twitter:card')).toBe('summary_large_image');
   const image = meta('property', 'og:image');
   expect(image).toMatch(/^https:\/\/all-out-gt\.vercel\.app\/.+\.jpg$/);
-  const file = `dist${new URL(image!).pathname}`;
-  expect(existsSync(file)).toBe(true);
-  const { width, height } = await sharp(file).metadata();
+  const imageFile = `dist${new URL(image!).pathname}`;
+  expect(existsSync(imageFile)).toBe(true);
+  const { width, height } = await sharp(imageFile).metadata();
   expect([width, height]).toEqual([1200, 630]);
   expect([meta('property', 'og:image:width'), meta('property', 'og:image:height')]).toEqual(['1200', '630']);
 });
 
-test('탭·홈 화면 아이콘과 로고: index.html이 가리키는 파일이 빌드에 다 있다', () => {
-  const html = readFileSync('dist/index.html', 'utf8');
+test(`탭·홈 화면 아이콘과 로고(${page}): HTML이 가리키는 파일이 빌드에 다 있다`, () => {
+  const html = readFileSync(file, 'utf8');
   const links = [...html.matchAll(/<link rel="([^"]+)" href="([^"]+)"[^>]*>/g)].map((m) => ({ rel: m[1]!, href: m[2]! }));
   const hrefs = (rel: string): string[] => links.filter((l) => l.rel === rel).map((l) => l.href);
   expect(hrefs('icon')).toEqual(expect.arrayContaining(['/favicon.ico', '/favicon.svg', '/icon-192.png']));
   expect(hrefs('apple-touch-icon')).toEqual(['/apple-touch-icon.png']);
   expect(hrefs('preload')).toContain('/assets/brand/logo.svg');
   for (const { href } of links.filter((l) => ['icon', 'apple-touch-icon', 'preload'].includes(l.rel))) expect(existsSync(`dist${href}`)).toBe(true);
+});
+}
+
+test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 목록·차 12종·검색용 데이터가 HTML에 들어 있다', () => {
+  expect(existsSync('dist/site/index.html')).toBe(false);
+  const html = readFileSync(LANDING_HTML, 'utf8');
+  // 첫 화면의 주 버튼
+  expect(html).toMatch(/<a class="btn btn--go[^"]*" href="\/play\/"[^>]*data-hero-cta/);
+  // 시작 버튼에 손이 가면 미리 받는 게임 파일(site/prefetch.ts). 모두 빌드에 있다.
+  const assets = JSON.parse(/<script type="application\/json" id="game-assets">([^<]*)<\/script>/.exec(html)![1]!) as string[];
+  expect(assets.some((a) => /^\/assets\/game-.*\.js$/.test(a))).toBe(true);
+  for (const a of assets) expect(existsSync(`dist${a}`), a).toBe(true);
+  // 차고: src/data/cars.ts의 차가 모두 카드로(검색 엔진이 읽는 정적 HTML), 썸네일 파일도 있다.
+  const cars = [...html.matchAll(/href="\/play\/\?car=([a-z0-9-]+)"/g)].map((m) => m[1]!);
+  expect(cars).toHaveLength(12);
+  for (const id of cars) expect(existsSync(`dist/assets/cars/thumbs/${id}.webp`), id).toBe(true);
+  // 랜딩이 쓰는 사진은 모두 빌드에 있다.
+  for (const m of html.matchAll(/(?:src|srcset|href)="(\/site\/[^" ,]+)/g)) expect(existsSync(`dist${m[1]}`), m[1]).toBe(true);
+  // 빌드 날짜 자리표시가 다 채워졌다.
+  expect(html).not.toContain('%BUILD_DATE');
+  expect(html).not.toContain('<!--@cars-->');
+  // 구조화 데이터: 올바른 JSON이고, FAQ 질문은 화면의 FAQ와 같다.
+  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as { '@graph': { '@type': string; mainEntity?: { name: string }[] }[] };
+  const faq = ld['@graph'].find((n) => n['@type'] === 'FAQPage')!;
+  const shown = [...html.matchAll(/<summary>([^<]+)<\/summary>/g)].map((m) => m[1]!.trim());
+  expect(faq.mainEntity!.map((q) => q.name)).toEqual(shown);
+  expect(ld['@graph'].some((n) => n['@type'] === 'VideoGame')).toBe(true);
+  expect(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]).toBe('https://all-out-gt.vercel.app/');
+});
+
+test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sitemap.xml은 랜딩만 알린다', () => {
+  expect(readFileSync(GAME_HTML, 'utf8')).toContain('<meta name="robots" content="noindex, follow" />');
+  expect(readFileSync(LANDING_HTML, 'utf8')).not.toContain('noindex');
+  expect(readFileSync('dist/robots.txt', 'utf8')).toContain('Sitemap: https://all-out-gt.vercel.app/sitemap.xml');
+  expect(readFileSync('dist/sitemap.xml', 'utf8')).toContain('<loc>https://all-out-gt.vercel.app/</loc>');
 });
 
 test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그대로 새 주소로 영구 이동한다(vercel.json)', () => {

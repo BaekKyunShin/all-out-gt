@@ -6,9 +6,9 @@ import { expect, test, type Page } from '@playwright/test';
  * 「차 상태는 SoloRun.tick만 바꾼다」(조작 기록으로 다시 달리기)는 배포 빌드에서는 볼 수 없어(자동 주행 판은 조작을 남기지 않는다)
  * src/app/challengeReplay.browser.slow.test.ts가 본다.
  */
-const DIRECT = '/?mode=challenge&autopilot=1&timescale=8&quality=low&perfcheck=0&tod=day&weather=clear';
+const DIRECT = '/play/?mode=challenge&autopilot=1&timescale=8&quality=low&perfcheck=0&tod=day&weather=clear';
 /** 메뉴로 시작(주소에 레이스 파라미터 없음). */
-const MENU = '/?quality=low&perfcheck=0';
+const MENU = '/play/?quality=low&perfcheck=0';
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
