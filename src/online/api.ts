@@ -5,7 +5,7 @@ import type { AccountAnswer, ApiErrorCode, Board, NickAnswer, SubmitAnswer } fro
 
 /**
  * 기록판 서버(같은 출처의 /api — server/http/handlers.ts) 부르기. 로그인 열쇠는 쿠키로만 오가므로 브라우저가 실어 보낸다.
- * 메서드는 어떤 경우에도 던지지 않고 ApiResult로 답한다: 실패는 화면·올리기가 가를 몇 가지 종류(ApiFailure)로 접는다.
+ * 메서드는 닿지 못하거나 서버가 어떻게 답해도 던지지 않고 ApiResult로 답한다(요청을 만들다 던지는 우리 쪽 버그만 그대로 던진다): 실패는 화면·올리기가 가를 몇 가지 종류(ApiFailure)로 접는다.
  * 다시 시도·캐시는 하지 않는다(못 올린 기록을 다시 올리는 일은 올리기 — Task 4.4).
  */
 
@@ -96,24 +96,31 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
   /** 한 번 부르고 답을 ApiResult로 접는다. 성공 값은 서버 답 그대로(모양은 우리 서버가 지킨다 — 객체인지만 본다). */
   async function request<T>(method: Method, path: string, opts: { query?: Record<string, string>; body?: unknown } = {}): Promise<ApiResult<T>> {
     const ctrl = new AbortController();
+    // 요청 만들기는 try 밖에서 — 여기서 던지면 우리 쪽 버그다(offline으로 감추지 않는다)
+    const init: RequestInit = { method, credentials: 'same-origin', signal: ctrl.signal };
+    // 서버도 no-store를 주지만, 브라우저의 휴리스틱 캐시가 옛 순위·로그인을 보여 주지 않게 GET에도 못 박는다
+    if (method === 'GET') init.cache = 'no-store';
+    if (opts.body !== undefined) {
+      init.headers = { 'content-type': 'application/json' };
+      init.body = JSON.stringify(opts.body);
+    }
+    const url = `${base}/${path}${opts.query ? `?${new URLSearchParams(opts.query)}` : ''}`;
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let status: number;
+    let headers: Headers;
+    let text: string;
     try {
-      const init: RequestInit = { method, credentials: 'same-origin', signal: ctrl.signal };
-      // 서버도 no-store를 주지만, 브라우저의 휴리스틱 캐시가 옛 순위·로그인을 보여 주지 않게 GET에도 못 박는다
-      if (method === 'GET') init.cache = 'no-store';
-      if (opts.body !== undefined) {
-        init.headers = { 'content-type': 'application/json' };
-        init.body = JSON.stringify(opts.body);
-      }
-      const res = await fetchFn(`${base}/${path}${opts.query ? `?${new URLSearchParams(opts.query)}` : ''}`, init);
+      const res = await fetchFn(url, init);
+      status = res.status;
+      headers = res.headers;
       // 몸통까지 제한 시간 안에 — 머리글만 오고 몸통이 멈춰도 끊긴다
-      const text = await res.text();
-      return answer<T>(res.status, res.headers, text);
+      text = await res.text();
     } catch {
       return { ok: false, error: 'offline' };
     } finally {
       clearTimeout(timer);
     }
+    return answer<T>(status, headers, text);
   }
 
   return {

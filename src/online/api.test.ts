@@ -237,6 +237,13 @@ describe('닿지 못함 · 이상한 답 — 메서드는 던지지 않는다', 
     await expect(call(httpApi('/api', fn))).resolves.toStrictEqual({ ok: false, error: 'offline' });
   });
 
+  it('요청을 만들다 던지면(우리 쪽 버그 — 몸통을 JSON으로 못 바꿈) offline으로 감추지 않고 보내지도 않는다', async () => {
+    const f = fakeFetch(() => json(200, {}));
+    const bad = { ...SUB, clientLapMs: 1n } as unknown as Submission;
+    await expect(httpApi('/api', f.fn).submit(bad)).rejects.toThrow(TypeError);
+    expect(f.calls).toHaveLength(0);
+  });
+
   it('몸통을 읽다 끊기면 offline', async () => {
     const f = fakeFetch(() => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network')) }), { status: 200 }));
     expect(await httpApi('/api', f.fn).me()).toStrictEqual({ ok: false, error: 'offline' });
