@@ -1,4 +1,4 @@
-import { checkNick, NICK_MAX, nickKey, normalizeNick } from '../src/online/nickname';
+import { checkNick, nickKey, normalizeNick, type NickProblem } from '../src/online/nickname';
 import { checkPassword } from '../src/online/password';
 import { hashPassword, verifyPassword } from './auth/password';
 import { newToken, tokenHash } from './auth/token';
@@ -71,15 +71,18 @@ export async function signup(db: Db, raw: string, pw: string, ip: string): Promi
   return { ok: true, value: { nickname, token } };
 }
 
+/** 글자 종류·길이 규칙(checkNick이 이 순서로 먼저 본다) — 바뀌지 않는 규칙이라 이것에 걸리는 이름은 가입된 적이 없다. */
+const NEVER_SIGNED_UP: ReadonlySet<NickProblem | undefined> = new Set(['short', 'long', 'chars']);
+
 /**
  * 로그인: 한도 → 선수 찾기 → 비밀번호 맞춰 보기 → 새 열쇠(기기마다 따로 — 다른 기기의 열쇠는 그대로). 닉네임이 없어도 가짜 값과 맞춰 보고,
- * 없는 닉네임과 틀린 비밀번호를 같은 auth로 답한다(무엇이 틀렸는지 알려 주지 않는다). 규칙상 있을 수 없는 길이의 닉네임은 바로 auth
- * (한도 기록에 긴 글자를 적지 않게 — 금칙어는 나중에 늘 수 있어 규칙 전체로는 거르지 않는다: 예전에 가입한 이름도 들어와야 한다).
- * 새 열쇠를 넣으면서 그 선수의 만료된 열쇠를 치운다.
+ * 없는 닉네임과 틀린 비밀번호를 같은 auth로 답한다(무엇이 틀렸는지 알려 주지 않는다). 글자 종류·길이 규칙에 걸리는 이름(NUL·홑자모·공백·
+ * 13자 이상 등)은 DB에 묻지 않고 바로 auth — Postgres TEXT는 NUL을 받지 않고, 한도 기록에 긴 글자를 적지 않게. 기호 자리·금칙어 규칙으로는
+ * 거르지 않는다(금칙어는 나중에 늘 수 있다 — 예전에 가입한 이름도 들어와야 한다). 새 열쇠를 넣으면서 그 선수의 만료된 열쇠를 치운다.
  */
 export async function login(db: Db, raw: string, pw: string, ip: string): Promise<Outcome<{ nickname: string; token: string }>> {
+  if (NEVER_SIGNED_UP.has(checkNick(raw))) return fail('auth');
   const key = nickKey(raw);
-  if (!key || [...normalizeNick(raw)].length > NICK_MAX) return fail('auth');
   const over = await loginLimited(db, key, ip);
   if (over) return over;
   const [p] = await db.query<{ id: number; nickname: string; pass_hash: string }>(`SELECT id, nickname, pass_hash FROM players WHERE nickname_key = $1`, [key]);

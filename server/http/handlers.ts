@@ -59,10 +59,13 @@ export async function handle(route: Route, req: Request, deps: Deps | undefined)
     if (req.method !== 'GET' && !sameSite(req, deps)) return fail(403, 'origin');
     return await ROUTES[route](req, deps);
   } catch (e) {
-    console.error(`[api/${route}] ${e instanceof Error ? e.message : String(e)}`);
+    console.error(`[api/${route}] ${redact(e instanceof Error ? e.message : String(e))}`);
     return fail(500, 'server');
   }
 }
+
+/** 로그에 남길 오류 문장에서 DB 접속 문자열을 가린다(Neon 드라이버는 접속 문자열 — 비밀번호 포함 — 을 오류 문장에 싣기도 한다). */
+const redact = (message: string): string => message.replace(/postgres(?:ql)?:\/\/\S+/gi, 'postgres://…');
 
 const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Response>>> = {
   async signup(req, { db, ipSalt }) {
@@ -177,9 +180,10 @@ async function whoAmI(req: Request, db: Db) {
   return { player, finish };
 }
 
-/** 몸통을 JSON으로 읽는다. 형식·크기·문법이 틀리면 그 오류 답(Response)을 돌려준다. */
+/** 몸통을 JSON으로 읽는다. 형식·크기·문법이 틀리면 그 오류 답(Response)을 돌려준다. 알린 길이(content-length)가 상한을 넘으면 읽지 않는다. */
 async function readJson(req: Request): Promise<unknown> {
   if (!/^application\/json\s*(;|$)/i.test(req.headers.get('content-type')?.trim() ?? '')) return fail(415, 'type');
+  if (Number(req.headers.get('content-length')) > MAX_BODY) return fail(413, 'size');
   const text = await req.text();
   if (text.length > MAX_BODY) return fail(413, 'size');
   try {

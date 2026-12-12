@@ -98,6 +98,13 @@ describe('로그인(login)', () => {
     expect(await login(db, '', PW, IP_A)).toEqual({ ok: false, error: 'auth' });
   });
 
+  it('글자 종류·길이 규칙상 있을 수 없는 이름(NUL · 홑자모 · 공백 · 13자)은 DB에 묻지 않고 auth — 한도 기록도 남기지 않는다', async () => {
+    for (const nick of ['kim\u0000', 'ㅋㅋ', 'kim lee', 'x'.repeat(13), '', ' ']) {
+      expect(await login(db, nick, PW, IP_A), JSON.stringify(nick)).toEqual({ ok: false, error: 'auth' });
+    }
+    expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
+  });
+
   it('없는 닉네임도 비밀번호를 맞춰 보는 만큼 기다린다(가짜 변환 값과 비교 — 응답 시간으로 가입 여부를 알 수 없게)', async () => {
     await join('kim');
     const time = async (nick: string) => {

@@ -209,6 +209,21 @@ describe('공통 규칙(설계 6절)', () => {
     expect(JSON.stringify(body).length).toBeLessThanOrEqual(MAX_BODY);
   });
 
+  it('content-length가 상한을 넘으면 몸통을 읽지 않고 413', async () => {
+    const never = new ReadableStream({
+      pull() {
+        throw new Error('몸통을 읽었다');
+      },
+    });
+    const req = new Request(`${SITE}/api/signup`, {
+      method: 'POST',
+      headers: { origin: SITE, 'content-type': 'application/json', 'content-length': String(MAX_BODY + 1) },
+      body: never,
+      duplex: 'half',
+    } as RequestInit);
+    expect(await read(await handle('signup', req, deps))).toEqual({ status: 413, body: { error: 'size' } });
+  });
+
   it('JSON이 아니거나 모양이 틀린 몸통 → 400 body', async () => {
     for (const raw of ['{', 'null', '[]', '"kim"', '{"nickname":"kim"}', '{"nickname":1,"password":"12345678"}']) {
       expect(await read(await post('signup', undefined, { raw })), raw).toEqual({ status: 400, body: { error: 'body' } });
@@ -229,6 +244,16 @@ describe('공통 규칙(설계 6절)', () => {
     expect(line).toContain('signup');
     expect(line).toContain('연결 끊김');
     expect(line).not.toContain(PW);
+  });
+
+  it('로그에 남기는 오류 문장에서 DB 접속 문자열(비밀번호 포함)은 가린다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const leaky: Db = { query: () => Promise.reject(new Error('not a valid URL (connection string: postgresql://user:pw-secret@ep-x.neon.tech/db) and postgres://a:b@c/d')) };
+    await handle('signup', request('signup', { method: 'POST', body: { nickname: 'kim', password: PW } }), { db: leaky, ipSalt: SALT });
+    const line = String(error.mock.calls[0]![0]);
+    expect(line).not.toContain('pw-secret');
+    expect(line).not.toContain('a:b@c');
+    expect(line).toContain('not a valid URL');
   });
 });
 
