@@ -1,7 +1,8 @@
 /**
  * 결정론 수학: Math의 초월 함수(sin·cos·atan2·exp·pow·hypot …)는 엔진(V8·JavaScriptCore·SpiderMonkey)마다 마지막 자리가 다를 수 있어,
  * 같은 조작 기록이 브라우저마다 다른 주행을 낸다(온라인 기록판 검증이 깨진다). 여기 함수는 사칙연산·Math.sqrt·반올림류(IEEE 754가 정확한
- * 반올림을 정한다)와 비트 조작만 써서 어느 엔진에서나 비트까지 같다. 정확도는 참값과 1 ulp 안(tan은 2 ulp, pow는 그 주석) — 주행감 그대로.
+ * 반올림을 정한다)와 비트 조작만 써서 어느 엔진에서나 비트까지 같다. 정확도(참값 대비)는 대부분 1 ulp 안, tan·atan2는 2 ulp 안,
+ * pow는 exp(y·log x)라 |y·ln x|에 비례(흔한 값에서 15 ulp 안팎, 상대 2e-15) — 주행감 그대로.
  * src/sim과 시뮬레이션이 부르는 코드는 Math.sin 등 대신 이것을 쓴다 — src/sim/math/detGuard.test.ts가 지킨다.
  *
  * 알고리즘·계수·분기 경계는 FreeBSD msun(fdlibm)에서 옮겼다. sin·cos·atan·atan2·acos·exp·log는 FMA 없이(-ffp-contract=off) 컴파일한

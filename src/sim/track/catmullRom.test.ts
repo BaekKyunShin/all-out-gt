@@ -10,8 +10,8 @@ describe('ClosedCentripetalCurve — three CatmullRomCurve3(닫힘·centripetal)
       const ref = new CatmullRomCurve3(pts.map((p) => new Vector3(p.x, p.y, p.z)), true, 'centripetal');
       const mine = new ClosedCentripetalCurve(pts);
       const rough = ref.getLength();
-      mine.updateLengths(200);
-      expect(mine.length).toBeCloseTo(rough, 6);
+      expect(mine.length).toBeCloseTo(rough, 6); // 만들 때 three 기본(200칸)으로 길이 표를 짓는다
+      expect(mine.uToT(0.5)).toBeCloseTo(ref.getUtoTmapping(0.5, 0), 9);
       const div = Math.max(400, Math.ceil(rough * 4));
       ref.arcLengthDivisions = div;
       ref.updateArcLengths();
@@ -25,10 +25,10 @@ describe('ClosedCentripetalCurve — three CatmullRomCurve3(닫힘·centripetal)
         expect(t).toBeCloseTo(ref.getUtoTmapping(u, 0), 9);
         mine.point(t, p);
         const q = ref.getPoint(t);
-        expect(Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + Math.abs(p.z - q.z)).toBeLessThan(1e-9);
+        expect(Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + Math.abs(p.z - q.z)).toBeLessThan(1e-11);
         mine.tangent(t, tg);
         const r = ref.getTangent(t);
-        expect(Math.abs(tg.x - r.x) + Math.abs(tg.y - r.y) + Math.abs(tg.z - r.z)).toBeLessThan(1e-9);
+        expect(Math.abs(tg.x - r.x) + Math.abs(tg.y - r.y) + Math.abs(tg.z - r.z)).toBeLessThan(1e-11);
       }
     });
   }

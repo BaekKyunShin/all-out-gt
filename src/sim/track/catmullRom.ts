@@ -1,3 +1,6 @@
+/** 호 길이 표의 기본 나눔 수(three `Curve.arcLengthDivisions` 기본값). */
+const DEFAULT_DIVISIONS = 200;
+
 /** 3차원 점(읽기·쓰기). */
 export interface P3 {
   x: number;
@@ -31,17 +34,19 @@ function cubic(x0: number, x1: number, x2: number, x3: number, dt0: number, dt1:
 /**
  * 닫힌 centripetal Catmull-Rom 곡선: three r186 `CatmullRomCurve3(points, true, 'centripetal')`와 같은 식을 결정론 연산으로 옮긴 것
  * (트랙 표본이 브라우저·서버 어디서나 비트까지 같게 — 온라인 기록판 검증). 트랙 짓기(track.ts)만 쓴다.
+ * 만들 때 three 기본(arcLengthDivisions = 200)으로 호 길이 표를 지어 곧바로 쓸 수 있다. 더 촘촘히 하려면 updateLengths(n).
  */
 export class ClosedCentripetalCurve {
   private readonly pts: readonly P3[];
-  private lengths: number[] = [0];
+  private lengths: number[] = [];
 
   constructor(points: readonly P3[]) {
     if (points.length < 4) throw new Error('곡선 제어점은 4개 이상이어야 합니다');
     this.pts = points;
+    this.updateLengths(DEFAULT_DIVISIONS);
   }
 
-  /** 곡선 길이(마지막 updateLengths의 나눔 기준). */
+  /** 곡선 길이(마지막 호 길이 표 기준 — 처음엔 200칸). */
   get length(): number {
     return this.lengths[this.lengths.length - 1]!;
   }
