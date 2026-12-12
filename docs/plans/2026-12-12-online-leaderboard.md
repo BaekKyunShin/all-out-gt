@@ -1,9 +1,16 @@
 # 온라인 기록판(1-b) 구현 계획
 
-> **현재 상태 (2026-12-12)** — 1부(Task 1.1~1.5) 완료, SIM_VERSION 2. 아래 계획 코드와 달라진 점:
+> **현재 상태 (2026-12-12)** — 1부(Task 1.1~1.8)·2부(Task 2.1~2.4) 완료, SIM_VERSION 2. 아래 계획 코드와 달라진 점:
 > - Task 1.1: `DMath`는 계획 코드가 아니라 FreeBSD msun 원문(`e_rem_pio2.c`·`k_sin.c` 등)을 그대로 옮겼다. 계획 코드에는 정확도 버그가 있었다(π/2 줄이기 세 단계를 늘 다 돈다 — 셋째 단계는 앞 단계 오차가 0일 때만 맞는다). FMA 없이 컴파일한 원본과 비트까지 같다.
 > - Task 1.3: `track.ts`는 곡선 접선을 다시 정규화하지 않고(`tangent`가 이미 단위 벡터), 대략 길이는 곡선을 만들 때 지은 200칸 호 길이 표를 그대로 쓴다(`updateLengths(200)` 다시 부르지 않음).
 > - Task 1.4: 지킴 시험은 정규식이 아니라 TypeScript 구문 트리로 본다(계획 정규식은 `DMath.sin`까지 잡고, 줄 주석 속 `/*`에 속았다). import는 tsconfig대로 풀어 따라가며 패키지 import·풀 수 없는 import·`Math` 별칭·꺼냄도 실패로 친다. `detMath.ts`도 검사한다.
+>
+> 2부에서 달라진 점:
+> - Task 2.1: 금칙어는 부분 일치(`BANNED_LONG`)·낱말 전체(`BANNED_TOKENS`)에 더해, 금칙어를 품은 보통 낱말을 봐주는 `ALLOWED_PARTS`(cockpit·sussex·감자지존 등 — 그 낱말 안에 통째로 든 금칙어만)와 앞에 한글이 있을 때만 봐주는 `ALLOWED_TAILS`(자지존·자지구)를 둔다. sex·cock·dick·shit·nazi·rape·kkk는 부분 일치로 옮겼다. 낱말은 한글↔영문·소문자→대문자 경계로도 나눈다.
+> - 숫자 읽기: 1은 i·l 둘 다, 9 → g. 한글에 붙은 숫자는 한국어로도 읽는다(시8 → 시팔, 18놈 → 십팔놈). 같은 글자를 셋 이상 늘여 쓴 것은 줄이고, 낱말 끝의 복수 s를 뗀 꼴도 본다.
+> - `nickKey`는 닮은 글자를 접는다(l·1 → i, 0 → o — Ian/lan·B0B/BOB는 같은 이름). 보이는 이름은 친 그대로.
+> - Task 2.2: 해시할 꼴 `normalizePassword`(NFC만)를 같이 둔다 — Task 3.2는 이것으로 변환한다.
+> - Task 2.4: 911 GT3 RS는 S가 아니라 **A 등급**이다. `tsconfig.json`에 node 타입을 넣지 않고 `tsconfig.server.json`(node 타입, DOM 없음, `server`·`api`)을 따로 두어 `typecheck`가 함께 돈다. `src`·`lab`이 `server/`·`api/`를 가져오지 않는 것은 `server/boundary.test.ts`가 지킨다. `verifySubmission`은 요청 본문(`unknown`)을 받아 모양이 틀리면 `cell`·`decode`로 답한다.
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (또는 superpowers:subagent-driven-development) to implement this plan task-by-task.
 
