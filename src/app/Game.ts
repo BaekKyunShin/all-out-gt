@@ -70,6 +70,7 @@ import { SceneVeil } from '../ui/sceneVeil';
 import { ModelCache, ModelSwap } from './carSwap';
 import type { OutcomeView } from './challengeOutcome';
 import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
+import { ChallengeRank, type ChallengeUpload } from './challengeRank';
 import { ChallengeSession, type ChallengeSetup } from './challengeSession';
 import { DebugOverlay, type ResolutionInfo } from './DebugOverlay';
 import { devKeysActive } from './devKeys';
@@ -392,6 +393,8 @@ export class Game {
   private challengeQuiet = false;
   /** 기록 도전 기록 저장소(App이 넣는다). 없으면 첫 판에 메모리 저장소를 만든다. */
   ghosts?: GhostStore;
+  /** 기록 도전 결과 판의 온라인 순위 상태: 결승한 판을 올리기 시작하고, 늦게 온 순위를 결과 판에 잇는다(connectUploader). */
+  private readonly onlineRank: ChallengeRank;
   /** 기록 도전 한 판이 끝나 결과 판을 띄운 뒤 한 번(App: 메뉴 결과 화면). */
   onChallengeFinished?: (view: OutcomeView) => void;
   /** 처음 안내 카드를 닫았을 때 한 번(App: seen.challengeIntro 저장). */
@@ -441,6 +444,7 @@ export class Game {
 
     this.curtain = new Curtain(uiRoot);
     this.hud = new Hud(uiRoot);
+    this.onlineRank = new ChallengeRank(this.hud);
     this.loadTrack(def);
     this.hudState.totalLaps = this.laps;
     this.debug = new DebugOverlay(uiRoot, params.debug);
@@ -957,7 +961,7 @@ export class Game {
       weather: this.weather,
     });
     this.hud.setCinema(false);
-    this.hud.hideResults();
+    this.hideResults();
     this.hud.resetStart();
     this.hud.setVisible(phase !== 'intro');
     this.gantryLights?.set(0);
@@ -1001,7 +1005,8 @@ export class Game {
    * 결과 판 제목과 겹친다. 차는 레이스처럼 감속 주행(cooldown)으로 선다. 반투명한 차는 다음 판을 준비할 때 바뀐다.
    *
    * 저장(저장소 전체 직렬화·setItem, 칸당 100KB 넘게)은 결승 프레임에서 하지 않는다(사파리에서 멈칫한다) → 다음 작업으로 미룬다.
-   * 그 사이 다시 시작(reset)이 먼저 왔으면 reset이 이미 냈으니 아무것도 하지 않는다.
+   * 온라인 기록판 올리기도 그 작업에서 시작한다(challengeRank.ts — 결과 판에 첫 순위 상태, 늦게 온 순위는 결과 판 상태만 바꾼다).
+   * 그 사이 다시 시작(reset)이 먼저 왔으면 reset이 이미 냈으니 아무것도 하지 않는다(그 판은 올릴 차례로 남아 다음 flush가 올린다).
    */
   private finishChallenge(): void {
     const c = this.challenge;
@@ -1010,12 +1015,27 @@ export class Game {
     setTimeout(() => {
       if (c.run !== finished) return;
       // 내다가 실패해도 결과 판·결과 화면은 띄운다(결승 뒤에는 일시정지도 안 되어 갇힌다).
-      const view = safeFinishView(() => c.finish(), finished.lapMs ?? 0);
+      // 온라인 기록판에 올릴 판이면 저장 바로 뒤 여기서 올리기를 시작한다(조작 기록 검사·요청도 결승 프레임이 아니라 이 미룬 작업에서).
+      const board = this.onlineRank.finish(() => c.finish(), finished.lapMs ?? 0);
       if (this.challenge !== c || this.kind !== 'challenge' || this.mode !== 'race') return;
-      this.hud.showChallengeResult(view);
-      if (view.kind === 'best') this.rewardVoice?.record();
-      this.onChallengeFinished?.(view);
+      this.onlineRank.show(board);
+      if (board.view.kind === 'best') this.rewardVoice?.record();
+      this.onChallengeFinished?.(board.view);
     }, 0);
+  }
+
+  /**
+   * 기록 도전 기록을 온라인 기록판에 올리는 곳을 잇는다(App이 넣는다). 넣지 않으면 온라인 없이 지금과 같다(결과 판에 순위 줄 없음).
+   * 그 알림(onRank)은 이을 때 한 번만 구독한다 — 바꿔 이으면 앞 구독을 끊고, undefined면 끊기만 한다(Game은 페이지와 수명이 같아 따로 해지하지 않는다).
+   */
+  connectUploader(uploader: ChallengeUpload | undefined): void {
+    this.onlineRank.connect(uploader);
+  }
+
+  /** 결과표·기록 도전 결과 판을 걷는다: 걷힌 결과 판의 순위 답이 늦게 와도 다음 판에 붙지 않게 잊는다. */
+  private hideResults(): void {
+    this.hud.hideResults();
+    this.onlineRank.close();
   }
 
   /**
@@ -1038,6 +1058,8 @@ export class Game {
     this.hud.setSolo(challenge);
     this.hint.setRetryKey(challenge ? retryKeyLabel() : undefined);
     if (challenge) return;
+    // setSolo(false)가 결과 판도 걷었다.
+    this.onlineRank.close();
     this.introHold = false;
     this.ghostToken++;
     this.ghost?.hide();
@@ -1307,7 +1329,7 @@ export class Game {
     // 메뉴 배경은 늘 레이스 그리드(기록 도전 표시·반투명한 차를 걷는다). 기록 도전 묶음은 남겨 같은 조건으로 다시 오면 이어 쓴다.
     this.setKind('race');
     this.hud.setVisible(false);
-    this.hud.hideResults();
+    this.hideResults();
     this.hud.setCinema(false);
     this.cinema.clear();
     this.hint.setVisible(false);

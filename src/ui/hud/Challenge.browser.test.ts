@@ -456,6 +456,36 @@ describe('결과 판(showChallengeResult)', () => {
     expect(getComputedStyle(q('.hud-cr')).opacity).toBe('1');
     expect(getComputedStyle(q('.hud-tower')).opacity).toBe('0');
   });
+
+  // 온라인 순위 줄 그리기는 5단계 — 지금은 상태가 결과 판까지 흐르는지만(루트 data-rank).
+  it('순위 상태: 결과 판에 실려 오면 루트 data-rank, setChallengeRank는 그것만 바꾸고 결과 판을 다시 그리지 않는다(들어오는 연출도 그대로)', () => {
+    hud.showChallengeResult({ ...outcomeView(submit({ newBest: true, carBest: true }), 92410), online: { kind: 'pending' } });
+    const root = q('.hud-cr');
+    expect(root.dataset.rank).toBe('pending');
+    const children = [...root.querySelectorAll('*')];
+    const words = root.textContent;
+    const anims = root.getAnimations({ subtree: true });
+    const watch = new MutationObserver(() => undefined);
+    watch.observe(root, { attributes: true, childList: true, subtree: true, characterData: true });
+    hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 30, total: 240, lapMs: 92410 });
+    const changes = watch.takeRecords().map((r) => [r.type, r.attributeName]);
+    watch.disconnect();
+    expect(changes).toEqual([['attributes', 'data-rank']]);
+    expect(root.dataset.rank).toBe('rank');
+    expect([...root.querySelectorAll('*')]).toEqual(children);
+    expect(root.textContent).toBe(words);
+    expect(root.hidden).toBe(false);
+    const after = root.getAnimations({ subtree: true });
+    expect(after).toHaveLength(anims.length);
+    expect(after.every((a, i) => a === anims[i])).toBe(true);
+  });
+
+  it('순위 상태 없이 띄운 결과 판(올리지 않는 판)에는 data-rank가 없다 — 앞 판의 상태가 남지 않는다', () => {
+    hud.showChallengeResult({ ...outcomeView(submit({ newBest: true, carBest: true }), 92410), online: { kind: 'login' } });
+    expect(q('.hud-cr').dataset.rank).toBe('login');
+    hud.showChallengeResult(outcomeView(submit({ prevBestMs: 90000 }), 95000));
+    expect(q('.hud-cr').dataset.rank).toBeUndefined();
+  });
 });
 
 describe('결과 판이 뜨면 미니맵·속도계·타워를 걷는다', () => {

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Api } from '../online/api';
 import { defaultSave } from '../save/store';
-import { launchFor, skipsMenu } from './App';
+import { launchFor, skipsMenu, syncOnline } from './App';
 import { parseLaunchParams } from './launchParams';
 
 describe('skipsMenu', () => {
@@ -63,5 +64,72 @@ describe('launchFor', () => {
     expect(launchFor(parseLaunchParams('?track=city'), true, save).track).toBe('city');
     // 바로 달리면서 트랙을 주지 않으면 기본 트랙(저장값을 쓰지 않는다)
     expect(launchFor(parseLaunchParams('?autopilot=1'), true, save).track).toBeUndefined();
+  });
+});
+
+describe('syncOnline(시작할 때 로그인 상태를 서버에 맞추고 못 올린 기록을 올린다)', () => {
+  const api = {} as Pick<Api, 'me'>;
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** 기억한 닉네임 + 답을 손으로 주는 refresh. */
+  function fakeAccount(nickname: string | undefined) {
+    const order: string[] = [];
+    let settle: { ok: () => void; fail: (e: unknown) => void } | undefined;
+    const account = {
+      nickname,
+      refresh: vi.fn(
+        () =>
+          new Promise<void>((ok, fail) => {
+            order.push('refresh');
+            settle = { ok, fail };
+          }),
+      ),
+    };
+    const uploader = {
+      flush: vi.fn(() => {
+        order.push('flush');
+        return Promise.resolve();
+      }),
+    };
+    return { account, uploader, order, settle: () => settle! };
+  }
+
+  it('로그인을 기억하고 있으면 서버에 맞춘 뒤 못 올린 기록을 올린다(맞추기가 끝나기 전에는 올리지 않는다)', async () => {
+    const f = fakeAccount('달리는사람');
+    const done = syncOnline(f.account, api, f.uploader);
+    expect(f.account.refresh).toHaveBeenCalledWith(api);
+    expect(f.order).toEqual(['refresh']);
+    f.settle().ok();
+    await done;
+    expect(f.order).toEqual(['refresh', 'flush']);
+  });
+
+  it('맞추기가 거절돼도(계정 구독자가 던짐) 올리기는 돌고, 오류는 남기되 처리 안 된 거절은 남지 않는다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const f = fakeAccount('달리는사람');
+    const done = syncOnline(f.account, api, f.uploader);
+    f.settle().fail(new Error('구독자 버그'));
+    await expect(done).resolves.toBeUndefined();
+    expect(f.order).toEqual(['refresh', 'flush']);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it('올리기가 거절해도 처리 안 된 거절은 남지 않는다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const f = fakeAccount('달리는사람');
+    f.uploader.flush.mockImplementation(() => Promise.reject(new Error('올리기 버그')));
+    const done = syncOnline(f.account, api, f.uploader);
+    f.settle().ok();
+    await expect(done).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it('로그인을 기억하지 않으면(로그인 전) 서버에 묻지 않는다 — 401 답이 요청마다 콘솔 오류 줄을 남긴다', async () => {
+    const f = fakeAccount(undefined);
+    await syncOnline(f.account, api, f.uploader);
+    expect(f.account.refresh).not.toHaveBeenCalled();
+    expect(f.uploader.flush).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import type { RankState } from '../online/uploader';
 import type { SubmitResult } from '../save/ghostStore';
 import { MAX_RECORD_TICKS, SIM_STEP } from '../sim/step';
 import { formatLapTime } from '../ui/hud/format';
@@ -22,6 +23,11 @@ export interface OutcomeView {
   title?: string;
   rows: OutcomeRow[];
   note?: string;
+  /**
+   * 온라인 기록판 순위 줄의 첫 상태(올리는 판만 — 없으면 순위 줄 없음). outcomeView는 정하지 않는다:
+   * 결승한 판을 올리기 시작할 때 challengeRank.ts가 붙이고, 늦게 온 답은 결과 판 상태만 바꾼다(Hud.setChallengeRank).
+   */
+  online?: RankState;
 }
 
 /** 아깝게 못 깼다고 말해 주는 차이(ms). */

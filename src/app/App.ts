@@ -1,3 +1,6 @@
+import { AccountState } from '../online/account';
+import { httpApi, type Api } from '../online/api';
+import { Uploader } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { GhostStore } from '../save/ghostStore';
 import { SaveStore, browserStorage, type SaveData } from '../save/store';
@@ -30,6 +33,25 @@ export function launchFor(params: LaunchParams, direct: boolean, save: SaveData)
   return { ...base, quality: params.quality ?? save.settings.quality };
 }
 
+/**
+ * 시작할 때 온라인 기록판에 맞춘다: 로그인 상태를 서버에 맞추고(account.refresh) 그 뒤 못 올린 기록을 올린다(uploader.flush).
+ * 맞추기가 거절돼도(계정 구독자가 던짐) 올리기는 돌고, 어느 쪽 오류도 console.error로 남길 뿐 처리 안 된 거절로 남기지 않는다.
+ * 로그인을 기억하지 않으면(로그인 전 — 대부분의 플레이어) 서버에 묻지 않는다: 로그인 전 /api/me는 401이라 열 때마다 요청 하나를 쓰고
+ * 브라우저 콘솔에 오류 줄(Failed to load resource)이 남는다(E2E가 콘솔 오류를 실패로 본다). 로그인하면 닉네임을 기억하므로 기억이 없으면
+ * 로그인 전으로 친다 — flush도 로그인 전이면 아무것도 하지 않는다.
+ */
+export function syncOnline(
+  account: Pick<AccountState, 'nickname' | 'refresh'>,
+  api: Pick<Api, 'me'>,
+  uploader: Pick<Uploader, 'flush'>,
+): Promise<void> {
+  if (account.nickname === undefined) return Promise.resolve();
+  return account
+    .refresh(api)
+    .finally(() => uploader.flush())
+    .catch((e: unknown) => console.error('시작할 때 온라인 기록판에 맞추다 오류가 났다', e));
+}
+
 /** 품질을 바꿔 다시 여는 동안 가림막 위 안내(앞 페이지의 마지막 화면과 다시 열린 페이지의 첫 화면이 같다). */
 const RELOAD_NOTE = '그래픽 품질을 바꿔 다시 불러오는 중';
 
@@ -50,6 +72,12 @@ export class App {
   private readonly uiRoot: HTMLElement;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
+  /** 온라인 기록판 서버(같은 출처의 /api). */
+  readonly api: Api;
+  /** 이 브라우저의 로그인 상태(한 탭에 하나 — 다른 탭의 로그인·로그아웃을 따라간다). */
+  readonly account: AccountState;
+  /** 기록 도전 기록 올리기(결승한 판은 Game이, 시작할 때 밀린 기록은 start가). 로그인 성공 뒤의 올리기는 계정 화면이 부른다. */
+  readonly uploader: Uploader;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, params: LaunchParams, search: string) {
     const storage = browserStorage();
@@ -73,6 +101,12 @@ export class App {
     // 다른 탭이 기록 도전 기록을 쓰면 받아 합친다(R-8 — 이 탭이 쓸 때도 저장소의 최신을 먼저 합친다).
     this.ghosts.listen(window);
     this.game.ghosts = this.ghosts;
+    // 온라인 기록판(설계 2-2): 로그인 상태는 기록 도전 저장과 같은 저장소에 닉네임만 기억한다.
+    this.api = httpApi();
+    this.account = new AccountState(storage);
+    this.account.listen(window);
+    this.uploader = new Uploader(this.api, this.ghosts, this.account);
+    this.game.connectUploader(this.uploader);
     this.game.introSeen = this.save.data.seen.challengeIntro;
     this.game.onIntroSeen = () =>
       this.save.update((d) => {
@@ -165,6 +199,8 @@ export class App {
 
   start(): void {
     this.game.start();
+    // 계정 구독(subscribe)에 묶지 않는다: 다른 탭의 로그인(storage 이벤트)에 열린 탭이 모두 같이 올리면 한도(선수당 한 시간 100번)를 낭비한다.
+    void syncOnline(this.account, this.api, this.uploader);
   }
 
   /** 마지막으로 고른 설정(save.last)으로 출발(메뉴의 출발 · 다시 열린 바로 출발). */

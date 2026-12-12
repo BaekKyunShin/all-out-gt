@@ -29,6 +29,7 @@ import type {
   MinimapMarker,
   MinimapTrack,
   NotifyKind,
+  RankState,
 } from './types';
 
 export type {
@@ -44,6 +45,7 @@ export type {
   MinimapMarker,
   MinimapTrack,
   NotifyKind,
+  RankState,
 } from './types';
 export { tagPlacement } from './GhostTag';
 export type { ResultInfo, ResultRow } from './Results';
@@ -151,6 +153,14 @@ export class Hud {
   showChallengeResult(view: ChallengeResultView): void {
     this.challengeResult.show(view);
     this.resultShown.set(true);
+  }
+
+  /**
+   * 기록 도전 결과 판의 온라인 순위 상태만 바꾼다(올린 판의 답이 늦게 왔을 때 — 첫 상태는 view.online).
+   * 결과 판을 다시 그리지 않고 들어오는 연출도 다시 하지 않는다. 순위 줄 그리기는 5단계(지금은 결과 판 루트 data-rank만).
+   */
+  setChallengeRank(state: RankState): void {
+    this.challengeResult.setRank(state);
   }
 
   /** 순위표와 이번 랩 섹터 색. */

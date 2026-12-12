@@ -1,0 +1,92 @@
+import { uploadKey, type RankState, type Uploader } from '../online/uploader';
+import type { OutcomeView } from './challengeOutcome';
+import { safeFinishView } from './challengeMode';
+import type { ChallengeFinish } from './challengeSession';
+
+/**
+ * 기록 도전 결과 판의 온라인 순위 상태를 Game에 잇는 규칙(three·DOM 없음, 설계 2-2). 결과 판 순위 줄 그리기·문구는 5단계.
+ */
+
+/** Game이 쓰는 올리기(좁은 꼴 — 시험에서 가짜로 바꿔 끼운다). App이 Uploader를 넣는다. */
+export type ChallengeUpload = Pick<Uploader, 'afterFinish' | 'onRank'>;
+
+/** 결과 판(Hud가 맞는다). */
+export interface RankedResultBoard {
+  showChallengeResult(view: OutcomeView): void;
+  /** 결과 판을 다시 그리지 않고 순위 상태만 바꾼다. */
+  setChallengeRank(state: RankState): void;
+}
+
+/** 결승한 판에서 결과 판에 띄울 것. */
+export interface FinishedBoard {
+  /** 결과 판(올리는 판이면 online에 첫 순위 상태 — pending이나 로그인 전 login). */
+  view: OutcomeView;
+  /** 순위를 기다리는 판의 열쇠(uploadKey). 올리지 않는 판이면 없다. */
+  key?: string;
+}
+
+/**
+ * 결과 판 하나와 올리기의 알림을 잇는다. 결승하면 finish로 결과를 내며 올리기를 시작하고(첫 상태가 결과 판에 실린다),
+ * show로 결과 판을 띄운 뒤 같은 판의 끝난 상태가 오면 결과 판 상태만 바꾼다. 결과 판이 사라지면(close) 그 판을 잊어
+ * 늦게 온 답이 다음 판의 결과 판에 붙지 않게 한다.
+ *
+ * 끝난 상태는 Uploader.onRank 하나로만 받는다(afterFinish의 done은 쓰지 않는다): afterFinish가 올린 판도 끝난 상태가 onRank로 오고
+ * (Uploader 규칙), 로그인 전 결승한 판을 로그인 뒤 flush가 올린 순위는 onRank로만 온다 — 둘 다 들으면 같은 답에 결과 판이 두 번 바뀐다.
+ * 로그인 전 결승의 login은 afterFinish의 첫 상태 그 자체라 따로 기다릴 것이 없다.
+ */
+export class ChallengeRank {
+  private readonly board: RankedResultBoard;
+  private source: ChallengeUpload | undefined;
+  private off: (() => void) | undefined;
+  /** 결과 판에 떠 있는 판의 열쇠(순위를 기다리지 않으면 undefined). */
+  private key: string | undefined;
+
+  constructor(board: RankedResultBoard) {
+    this.board = board;
+  }
+
+  /** 올리기를 잇는다: 알림을 한 번만 구독한다(같은 것을 다시 이으면 그대로, 다른 것이면 앞 구독을 끊고, undefined면 끊기만). */
+  connect(source: ChallengeUpload | undefined): void {
+    if (source === this.source) return;
+    this.off?.();
+    this.source = source;
+    this.off = source?.onRank(this.onRank);
+  }
+
+  /**
+   * 결승한 판의 결과를 내고(finish = ChallengeSession.finish), 올릴 판이면 올리기를 시작한다 — 결과 판은 아직 띄우지 않는다(show).
+   * 결과 내기가 던지면 safeFinishView처럼 저장하지 못했다는 판만(올리지 않는다). 올리기 시작이 던져도 순위 줄 없이 결과 판은 낸다
+   * (결승 뒤에는 일시정지도 안 되어 결과 판이 안 뜨면 갇힌다). 올릴 판인지(내 최고·조작 기록·물리 버전)는 Uploader.afterFinish가 정한다.
+   */
+  finish(finish: () => Pick<ChallengeFinish, 'view' | 'entry' | 'result'>, lapMs: number): FinishedBoard {
+    let done: Pick<ChallengeFinish, 'entry' | 'result'> | undefined;
+    const view = safeFinishView(() => (done = finish()), lapMs);
+    const entry = done?.entry;
+    if (!done || !entry || !this.source) return { view };
+    let started: ReturnType<ChallengeUpload['afterFinish']>;
+    try {
+      started = this.source.afterFinish(entry, done.result);
+    } catch (e) {
+      console.error('기록을 올리기 시작하지 못했다(순위 줄 없이 결과 판만)', e);
+      return { view };
+    }
+    if (!started) return { view };
+    return { view: { ...view, online: started.state }, key: uploadKey(entry) };
+  }
+
+  /** 결과 판을 띄우고 그 판의 순위를 기다린다(순위를 기다리지 않는 판이면 앞 판의 것도 잊는다). */
+  show(b: FinishedBoard): void {
+    this.board.showChallengeResult(b.view);
+    this.key = b.key;
+  }
+
+  /** 결과 판이 사라졌다(다시 시작·메뉴로·다음 판): 늦게 온 답을 버린다. */
+  close(): void {
+    this.key = undefined;
+  }
+
+  private readonly onRank = (key: string, state: RankState): void => {
+    if (this.key === undefined || key !== this.key) return;
+    this.board.setChallengeRank(state);
+  };
+}

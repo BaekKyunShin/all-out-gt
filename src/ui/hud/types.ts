@@ -1,3 +1,8 @@
+// 순위 상태는 온라인 기록판(src/online — ui·app을 가져오지 않는 아래층)의 꼴을 그대로 쓴다(타입만 — 메뉴가 save·sim 타입을 가져오는 것과 같다).
+import type { RankState } from '../../online/uploader';
+
+export type { RankState } from '../../online/uploader';
+
 /** 매 프레임 HUD에 넘기는 값. */
 export interface HudState {
   /** km/h, 0 이상. */
@@ -118,6 +123,8 @@ export interface ChallengeResultView {
   title?: string;
   rows: readonly { k: string; v: string; tone?: 'best' | 'gain' | 'behind' }[];
   note?: string;
+  /** 온라인 기록판 순위 줄의 첫 상태(올리는 판만 — 없으면 순위 줄 없음). 늦게 온 답은 Hud.setChallengeRank. 그리기는 5단계. */
+  online?: RankState;
 }
 
 export type NotifyKind = 'info' | 'record' | 'warning';

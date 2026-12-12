@@ -195,3 +195,20 @@ describe('tooLongView(기록 한도 10분을 넘겨 저장하지 않은 판)', (
     expect(tooLongView(r({}), 612_345)).toEqual({ kind: 'unsaved', rows: [{ k: '이번', v: formatLapTime(612_345) }], note: TOO_LONG_NOTE });
   });
 });
+
+describe('온라인 순위 상태(online)', () => {
+  it('결과 내기는 순위 상태를 정하지 않는다 — 올릴 판인지는 올리기가 정해 붙인다(challengeRank.ts)', () => {
+    const views = [
+      outcomeView(r({ newBest: true, carBest: true }), 92410),
+      outcomeView(r({ newBest: true, carBest: true, prevBestMs: 92410 }), 91990),
+      outcomeView(r({ prevBestMs: 95000 }), 93000, false),
+      outcomeView(r({ carBest: true, prevBestMs: 90000, prevCarBestMs: 95000 }), 93000),
+      outcomeView(r({ prevBestMs: 90000 }), 90000),
+      outcomeView(r({ prevBestMs: 90000 }), 90100),
+      outcomeView(r({ prevBestMs: 90000 }), 95000),
+      tooLongView(r({}), 612_345),
+    ];
+    expect(views.map((v) => v.kind)).toEqual(['first', 'best', 'unsaved', 'carBest', 'tie', 'close', 'slower', 'unsaved']);
+    for (const v of views) expect('online' in v, v.kind).toBe(false);
+  });
+});
