@@ -1,6 +1,7 @@
 // 포털형 첫 화면 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
+import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
 import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
@@ -18,6 +19,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
 const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
 for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
+let session: Session | null = null;
+let motionOn = false;
 let back = applyReturning();
 
 function applyReturning(): Returning | null {
@@ -49,8 +52,8 @@ function applyReturning(): Returning | null {
 }
 
 /**
- * 첫 화면 기록 띠의 「내 최고 랩」 칸. 이 브라우저에 남은 두 서킷 기록 가운데 가장 빠른 랩(1:02.847)과 서킷 이름.
- * 기록이 없으면 HTML에 적힌 「아직 기록이 없어요」를 그대로 둔다.
+ * 첫 화면 기록 띠의 「내 최고 랩」 칸. 가장 빠른 랩(1:02.847)과 서킷 이름.
+ * 로그인 전에는 이 브라우저에 남은 기록, 로그인 후에는 계정 기록. 없으면 HTML에 적힌 「기록 없음 / 첫 판을 달리면 채워져요」.
  */
 function showBestLap(): void {
   const time = document.querySelector<HTMLElement>('[data-best-time]');
@@ -58,11 +61,87 @@ function showBestLap(): void {
   if (!time || !track) return;
   time.dataset.empty ??= time.textContent ?? '';
   track.dataset.empty ??= track.textContent ?? '';
-  const best = readBestLap(localStorageOrNull());
+  const best = session ? accountBest(session) : readBestLap(localStorageOrNull());
   time.textContent = best ? best.time : time.dataset.empty;
   time.classList.toggle('strip__value--text', !best);
-  track.textContent = best ? best.name : track.dataset.empty;
+  track.textContent = best ? (session ? `${best.name} · 계정 기록` : best.name) : track.dataset.empty;
 }
+
+// ── 로그인 상태(화면만, site/auth.ts): 머리띠 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 ──
+const acctBtn = document.querySelector<HTMLButtonElement>('[data-acct-btn]');
+const acctMenu = document.querySelector<HTMLElement>('[data-acct-menu]');
+const auth = initAuth((s) => {
+  session = s;
+  closeMenu(false);
+  const nick = s?.nickname ?? '';
+  for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = nick;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-acct-initial]')) el.textContent = s ? initialOf(nick) : '';
+  acctBtn?.setAttribute('aria-label', s ? `${nick} 계정 메뉴` : '계정 메뉴');
+  const title = document.querySelector<HTMLElement>('[data-records-title]');
+  if (title) title.textContent = s ? `${nick}의 기록` : '내 기록';
+  const sample = document.querySelector<HTMLElement>('[data-records-sample]');
+  if (sample) sample.hidden = !(s && root.hasAttribute('data-preview'));
+  const laps = s ? accountLaps(s) : [];
+  document.querySelector('[data-acct-laps]')?.replaceChildren(
+    ...laps.map((l) => {
+      const row = document.createElement('div');
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
+      dt.textContent = `${l.name} 최고 기록`;
+      dd.textContent = l.time;
+      row.append(dt, dd);
+      return row;
+    }),
+  );
+  const empty = document.querySelector<HTMLElement>('[data-acct-empty]');
+  if (empty) empty.hidden = laps.length > 0;
+  showBestLap();
+  if (motionOn) refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
+});
+
+function closeMenu(focusBtn: boolean): void {
+  if (!acctMenu || acctMenu.hidden) return;
+  acctMenu.hidden = true;
+  acctBtn?.setAttribute('aria-expanded', 'false');
+  if (focusBtn) acctBtn?.focus();
+}
+acctBtn?.addEventListener('click', () => {
+  if (!acctMenu) return;
+  const open = acctMenu.hidden;
+  acctMenu.hidden = !open;
+  acctBtn.setAttribute('aria-expanded', String(open));
+  if (open) [...acctMenu.querySelectorAll<HTMLElement>('a, button')].find((el) => el.offsetParent !== null)?.focus();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeMenu(true);
+});
+document.addEventListener('click', (e) => {
+  const t = e.target as Element | null;
+  if (!t?.closest('[data-acct]')) closeMenu(false);
+  else if (t.closest('[data-acct-close]')) closeMenu(false);
+});
+document.querySelector('[data-logout]')?.addEventListener('click', () => {
+  auth.logout();
+  showToast('로그아웃했어요');
+  document.querySelector<HTMLElement>('[data-login]')?.focus();
+});
+
+// 로그인 버튼: 서버가 생기기 전까지는 안내만 띄운다. 같은 글이어도 화면 읽기 프로그램이 다시 읽도록 비운 뒤 채운다.
+const toast = document.querySelector<HTMLElement>('[data-toast]');
+let toastTimer = 0;
+function showToast(text: string): void {
+  if (!toast) return;
+  toast.hidden = false;
+  toast.textContent = '';
+  requestAnimationFrame(() => {
+    toast.textContent = text;
+  });
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.hidden = true;
+  }, 2600);
+}
+for (const b of document.querySelectorAll('[data-login]')) b.addEventListener('click', () => showToast('로그인은 곧 열려요'));
 
 /** 링크 주소 = 원래 주소(data-base) + 다시 온 사람이면 지난번 차. 같은 사이트 안이라 상대 주소로 적는다. */
 function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {
@@ -201,7 +280,7 @@ sheet?.addEventListener('click', async (e) => {
     }
   }
   if (t.closest('[data-copy]')) {
-    setText('[data-sheet-status]', (await copyText(url)) ? '링크를 복사했어요. PC 주소창에 붙여 넣으면 바로 열려요.' : url);
+    setText('[data-sheet-status]', (await copyText(url)) ? '링크를 복사했어요. PC 주소창에 붙여 넣어 주세요.' : url);
   }
 });
 
@@ -214,7 +293,7 @@ function setText(sel: string, text: string): void {
 const pageStatus = document.querySelector<HTMLElement>('[data-page-status]');
 document.querySelector('[data-page-copy]')?.addEventListener('click', async () => {
   const url = new URL('/play/', location.href).href;
-  if (pageStatus) pageStatus.textContent = (await copyText(url)) ? '링크를 복사했어요' : url;
+  if (pageStatus) pageStatus.textContent = (await copyText(url)) ? '링크를 복사했어요. PC 주소창에 붙여 넣어 주세요.' : url;
 });
 
 async function copyText(text: string): Promise<boolean> {
@@ -294,6 +373,7 @@ if (finale) {
 }
 
 startMotion();
+motionOn = true;
 mountOnline();
 
 function localStorageOrNull(): Storage | null {

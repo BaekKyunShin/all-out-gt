@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-font="a">
+<html lang="ko" data-font="a" data-auth="out">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -39,6 +39,7 @@
         });
         var played = (s.stats && typeof s.stats.races === 'number' && s.stats.races > 0) || some(s.records) || ghost;
         if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
+        // 로그인 상태(site/auth.ts)는 html[data-auth]에 있다. 서버가 없어 지금은 늘 로그인 전(out)이다.
         // 첫 화면 등장(site/motion.ts): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 띠 위 글과 기록 띠 칸을 미리 숨긴다.
         // 스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다(그 뒤에 온 스크립트는 등장을 건너뛴다).
         var seen = false;
@@ -51,7 +52,7 @@
       })();
     </script>
     <title>ALL OUT GT | 설치 없이 바로 하는 무료 3D 레이싱</title>
-    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 실사 슈퍼카로 해안·도심 트랙을 달리고, 기록 도전에서 내 최고 랩과 겨뤄 보세요." />
+    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 실제 차로 해안·도심 트랙을 달리고, 기록 도전에서 내 최고 랩과 겨뤄 보세요." />
     <link rel="canonical" href="https://all-out-gt.vercel.app/" />
     <meta name="theme-color" content="#0d0f12" />
     <meta name="color-scheme" content="dark" />
@@ -99,7 +100,7 @@
             "@id": "https://all-out-gt.vercel.app/#game",
             "name": "ALL OUT GT",
             "url": "https://all-out-gt.vercel.app/",
-            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 해안·도심 트랙을 실사 슈퍼카로 달려 보세요.",
+            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 해안·도심 트랙을 실제 차로 달려 보세요.",
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
@@ -142,8 +143,26 @@
           <a href="#tracks">트랙과 차</a>
           <a href="#guide">조작법</a>
         </nav>
+        <!-- 로그인(화면만, site/auth.ts). 로그인 전에는 버튼, 로그인 후에는 아바타와 닉네임 메뉴. 휴대폰 폭에서는 둘 다 아이콘만. -->
+        <div class="gnb__acct">
+          <button type="button" class="gnb__login" data-login>
+            <svg class="gnb__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.75" /><path d="M4.75 20c.9-3.6 3.75-5.5 7.25-5.5s6.35 1.9 7.25 5.5" /></svg>
+            <span class="gnb__login-label">로그인</span>
+          </button>
+          <div class="acct" data-acct>
+            <button type="button" class="acct__btn" aria-expanded="false" aria-controls="acct-menu" aria-haspopup="true" data-acct-btn>
+              <span class="acct__avatar" aria-hidden="true" data-acct-initial>G</span>
+              <span class="acct__name" data-acct-name>닉네임</span>
+              <svg class="acct__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+            </button>
+            <ul class="acct__menu" id="acct-menu" data-acct-menu hidden>
+              <li><a href="#records" class="hide-touch" data-acct-close>내 기록</a></li>
+              <li><button type="button" data-logout>로그아웃</button></li>
+            </ul>
+          </div>
+        </div>
         <a class="gnb__start" href="/play/" data-play>
-          <span class="gnb__label"><span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span></span>
+          <span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span>
         </a>
       </div>
     </header>
@@ -152,7 +171,8 @@
       <!--
         ───────── 첫 화면: 낮은 시네마 띠(사진 한 장) + 아래에 걸친 기록 띠 ─────────
         글은 사진 가운데가 아니라 아래쪽 그러데이션 위에만 둔다(로고 · 한 줄 · 버튼 둘). 사진은 돌지 않는다.
-        기록 띠 네 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(이 브라우저의 저장), 트랙, 마지막 업데이트(빌드 날짜).
+        기록 띠 세 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(로그인 전: 이 브라우저의 저장, 로그인 후: 계정 기록), 마지막 업데이트(빌드 날짜).
+        내 최고 랩 칸은 PC에서만 보인다(휴대폰에는 게임 기록이 없다).
       -->
       <section class="cover" aria-labelledby="hero-title" data-intro>
         <div class="band">
@@ -168,11 +188,9 @@
             <h1 class="hero__logo" id="hero-title"><img src="/assets/brand/logo.svg" alt="" width="799" height="260" /><span class="sr-only">ALL OUT GT</span></h1>
             <p class="hero__line">설치 없이 바로 달리는 무료 3D 레이싱</p>
             <div class="hero__actions">
-              <div class="cta-mag" data-magnetic>
-                <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>
-                  <span class="cta__label"><span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span></span>
-                </a>
-              </div>
+              <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>
+                <span class="v-desk">게임 시작</span><span class="v-touch">PC로 링크 보내기</span>
+              </a>
               <a class="btn btn--ghost hero__beat hide-touch" href="/play/?mode=challenge" data-play data-beat>기록 도전</a>
               <button type="button" class="btn btn--ghost hero__copy only-touch" data-page-copy>링크 복사</button>
             </div>
@@ -181,26 +199,19 @@
           </div>
         </div>
 
-        <!-- 기록 띠: 시작 버튼이 아니다. 칸은 링크이거나 글이다. -->
-        <ul class="strip" aria-label="지금 상황">
-          <li class="strip__cell">
+        <!-- 기록 띠: 시작 버튼이 아니다. 칸은 링크이거나 글이다. 칸 높이는 CSS가 미리 잡아 둔다(기록이 채워져도 화면이 밀리지 않게). -->
+        <ul class="strip" aria-label="최신 소식과 내 최고 랩">
+          <li class="strip__cell strip__cell--news">
             <a class="strip__in" href="#news">
               <span class="strip__label">최신 소식</span>
               <!--@latest-->
             </a>
           </li>
-          <li class="strip__cell">
-            <div class="strip__in" data-best>
-              <span class="strip__label">내 최고 랩</span>
-              <span class="strip__value strip__value--text" data-best-time>아직 기록이 없어요</span>
-              <span class="strip__sub" data-best-track>한 판 달리면 여기에 남아요</span>
-            </div>
-          </li>
-          <li class="strip__cell">
-            <a class="strip__in" href="#tracks">
-              <span class="strip__label">트랙</span>
-              <span class="strip__value strip__value--text">크레센트 베이 · 네오 시티</span>
-              <span class="strip__sub">해안과 도심</span>
+          <li class="strip__cell hide-touch">
+            <a class="strip__in" href="#records" data-best>
+              <span class="strip__label" data-best-label>내 최고 랩</span>
+              <span class="strip__value strip__value--text" data-best-time>기록 없음</span>
+              <span class="strip__sub" data-best-track>첫 판을 달리면 채워져요</span>
             </a>
           </li>
           <li class="strip__cell">
@@ -238,14 +249,24 @@
 
         <section class="card records hide-touch" id="records" aria-labelledby="records-title" data-welcome>
           <header class="card__head">
-            <h2 id="records-title">내 기록</h2>
+            <h2 id="records-title" data-records-title>내 기록</h2>
+            <span class="records__sample" data-records-sample hidden>미리보기 예시</span>
           </header>
-          <div class="records__empty only-new">
-            <p class="empty">아직 기록이 없어요.<br />한 판 달리면 여기에 남아요.</p>
+          <!-- 로그인 전: 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
+          <div class="records__local">
+            <div class="records__empty only-new">
+              <p class="empty">아직 기록이 없어요.<br />한 판 달리면 여기에 남아요.</p>
+            </div>
+            <div class="records__has only-back">
+              <dl class="records__facts" data-welcome-facts></dl>
+            </div>
+            <p class="records__join">로그인하면 기록이 계정에 남아요 <button type="button" class="textbtn" data-login>로그인</button></p>
           </div>
-          <div class="records__has only-back">
-            <!-- 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
-            <dl class="records__facts" data-welcome-facts></dl>
+          <!-- 로그인 후: 계정에 남은 트랙별 최고 랩(site/auth.ts). 서버가 없어 실제 사이트에서는 열리지 않는다. -->
+          <div class="records__acct">
+            <dl class="records__facts" data-acct-laps></dl>
+            <p class="empty" data-acct-empty hidden>아직 계정에 남은 기록이 없어요</p>
+            <p class="records__rank">랭킹은 준비 중이에요</p>
           </div>
           <!-- 랭킹이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). 그 전에는 숫자를 보이지 않는다. -->
           <div class="board" data-leaderboard hidden></div>
@@ -255,13 +276,14 @@
 
       <!-- ───────── 트랙과 차 ───────── -->
       <section class="block" id="tracks" aria-labelledby="tracks-title">
-        <header class="block__head"><h2 id="tracks-title" data-reveal="heading">트랙과 차</h2></header>
+        <header class="block__head"><h2 id="tracks-title">트랙과 차</h2></header>
         <div class="media">
           <article class="tcard">
-            <div class="tcard__media" data-reveal="image">
-              <img src="/site/cond-sunset-960.webp" srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w"
-                sizes="(min-width: 1328px) 616px, (min-width: 768px) 48vw, 100vw" width="960" height="540" loading="lazy" decoding="async"
-                alt="해 질 녘 해안 도로에서 앞차를 쫓는 주황색 맥라렌 720S" />
+            <div class="tcard__media tcard__media--coast" data-reveal="image">
+              <!-- 첫 화면과 같은 사진에서 다른 자리(왼쪽 아래 해안 도로와 빌딩)를 크게 잘라 쓴다. 크레센트 베이를 찍은 사진은 이것뿐이다. -->
+              <img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w"
+                sizes="(min-width: 1328px) 924px, (min-width: 768px) 72vw, 150vw" width="960" height="411" loading="lazy" decoding="async"
+                alt="노을 진 바다를 따라 빌딩 앞으로 이어지는 크레센트 베이의 해안 도로" />
             </div>
             <div class="tcard__body">
               <h3>크레센트 베이 서킷</h3>
@@ -271,10 +293,10 @@
             </div>
           </article>
           <article class="tcard">
-            <div class="tcard__media tcard__media--rain" data-reveal="image">
-              <img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w"
-                sizes="(min-width: 1328px) 616px, (min-width: 768px) 48vw, 100vw" width="1280" height="720" loading="lazy" decoding="async"
-                alt="비 내리는 밤, 빌딩 사이 도심 트랙을 달리는 흰색 포르쉐 911 GT3 RS" />
+            <div class="tcard__media tcard__media--city" data-reveal="image">
+              <img src="/site/track-city-960.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w"
+                sizes="(min-width: 1328px) 616px, (min-width: 768px) 48vw, 100vw" width="960" height="411" loading="lazy" decoding="async"
+                alt="해 질 녘 고층 빌딩 사이 도심 트랙을 달리는 은색 부가티의 뒷모습" />
             </div>
             <div class="tcard__body">
               <h3>네오 시티 서킷</h3>
@@ -302,7 +324,7 @@
       <section class="block guide" id="guide" aria-labelledby="guide-title">
         <div class="guide__text">
           <header class="block__head">
-            <h2 id="guide-title" data-reveal="heading">조작법</h2>
+            <h2 id="guide-title">조작법</h2>
             <p class="block__lead">변속은 자동이에요. 한글 자판 그대로 눌러도 돼요.</p>
           </header>
           <dl class="keys">
@@ -326,7 +348,7 @@
 
       <!-- ───────── 자주 묻는 질문(위 FAQPage 구조화 데이터와 글자까지 같아야 한다) ───────── -->
       <section class="block faq" id="faq" aria-labelledby="faq-title">
-        <header class="block__head"><h2 id="faq-title" data-reveal="heading">자주 묻는 질문</h2></header>
+        <header class="block__head"><h2 id="faq-title">자주 묻는 질문</h2></header>
         <div class="faq__list">
           <details><summary>무료인가요?</summary><p>네, 무료예요. 결제도 광고도 없어요.</p></details>
           <details><summary>휴대폰에서도 되나요?</summary><p>지금은 PC 전용이에요. 키보드로 조작하는 게임이라 휴대폰에서는 링크를 PC로 보내 두면 편해요.</p></details>
@@ -341,7 +363,7 @@
     <footer class="foot" data-finale>
       <div class="foot__in">
         <img class="foot__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" loading="lazy" />
-        <nav class="foot__links" aria-label="바깥 링크">
+        <nav class="foot__links" aria-label="관련 링크">
           <a href="https://github.com/BaekKyunShin/all-out-gt/issues" rel="noopener">버그 제보</a>
           <a href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록</a>
           <a href="https://github.com/BaekKyunShin/all-out-gt" rel="noopener">GitHub</a>
@@ -359,7 +381,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         <h2 id="sheet-title" data-sheet-title>PC에서 키보드로 하는 게임이에요</h2>
-        <p class="sheet__body" id="sheet-body" data-sheet-body>카카오톡 나와의 채팅으로 링크를 보내 두면 PC에서 바로 열려요.</p>
+        <p class="sheet__body" id="sheet-body" data-sheet-body>카카오톡 나와의 채팅에 링크를 보내 두고 PC에서 열어 주세요.</p>
         <div class="sheet__actions">
           <button type="button" class="btn btn--go btn--block" data-share autofocus>PC로 링크 보내기</button>
           <button type="button" class="btn btn--line btn--block" data-copy>링크 복사</button>
@@ -368,6 +390,9 @@
         <a class="sheet__anyway" href="/play/" data-anyway>그래도 열기</a>
       </form>
     </dialog>
+
+    <!-- 로그인 버튼을 누르면 잠깐 뜨는 안내(서버가 생기기 전까지). -->
+    <p class="toast" role="status" aria-live="polite" data-toast hidden></p>
 
     <!-- 데스크톱 시작: 화면이 어두워지며 게임으로 넘어간다. -->
     <div class="launch" data-launch aria-hidden="true">

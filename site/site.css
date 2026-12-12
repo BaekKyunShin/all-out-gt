@@ -1,8 +1,9 @@
 /*
  * 포털형 첫 화면(C2안). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
  * 머리띠 오른쪽 끝 게임 시작 블록, 첫 화면은 사진 한 장의 낮은 시네마 띠(아래 그러데이션 위에 로고·한 줄·버튼 둘)와
- * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 트랙 · 마지막 업데이트), 그 아래 소식·내 기록.
+ * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 마지막 업데이트), 그 아래 소식·내 기록.
  * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font] a·b·c 세 후보).
+ * 로그인 상태는 html[data-auth="out"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
  * 수치 근거: /mnt/project-files/racing-site/research/hero-references.md 3절, portal-and-copy.md 2·3절, display-fonts.md.
  * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
  * 모서리는 카드 12px, 작은 것 6px 두 가지. 기록 띠는 모서리 없이 각지게.
@@ -27,12 +28,20 @@
   --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   /* 제목 글꼴(a안 기본). 웹 글꼴은 사이트가 직접 받지 않는다: 고른 하나를 나중에 직접 올려 둔다. 없으면 Pretendard로 그린다. */
   --font-display: 'Wanted Sans Variable', 'Wanted Sans', 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  --display-w1: 950;
+  /* 제목 글꼴의 굵기·자간. 큰 글(32px 이상) ls, 중간(24~31px) ls-md, 작은 글(22px 이하: 버튼·카드 제목) ls-sm. */
+  --display-w1: 900;
   --display-w2: 800;
-  --display-w3: 700;
-  --display-ls: -0.025em;
+  --display-w-sm: 700;
+  --display-ls: -0.03em;
+  --display-ls-md: -0.02em;
+  --display-ls-sm: -0.01em;
   --display-lh: 1.18;
   --display-synth: weight;
+  /* 작은 글(버튼·카드 제목)과 큰 숫자에 쓰는 글꼴. 보통은 제목 글꼴과 같고, b안만 Pretendard로 돌린다. */
+  --font-display-sm: var(--font-display);
+  --font-num: var(--font-display);
+  --num-w: 900;
+  --num-ls: -0.03em;
   --max: 1280px;
   --pad: 24px;
   --gnb-h: 68px;
@@ -45,36 +54,56 @@
 html[data-font='a'] {
   --font-display: 'Wanted Sans Variable', 'Wanted Sans', 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 }
+/* b = 검은고딕: 굵기가 하나(400)뿐이라 첫 화면 한 줄과 칸 제목(h2)에만 쓰고, 버튼·카드 제목·숫자는 Pretendard 700~800으로 돌린다. */
 html[data-font='b'] {
   --font-display: 'Black Han Sans', 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-display-sm: var(--font);
+  --font-num: var(--font);
   --display-w1: 400;
   --display-w2: 400;
-  --display-w3: 400;
+  --display-w-sm: 700;
   --display-ls: -0.005em;
+  --display-ls-md: -0.005em;
+  --display-ls-sm: 0em;
   --display-lh: 1.12;
   --display-synth: none;
+  --num-w: 800;
+  --num-ls: -0.02em;
 }
 html[data-font='c'] {
   --font-display: 'Paperlogy', 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --display-w1: 800;
   --display-w2: 700;
-  --display-w3: 700;
+  --display-w-sm: 700;
   --display-ls: -0.02em;
-  --display-lh: 1.2;
+  --display-ls-md: -0.015em;
+  --display-ls-sm: -0.01em;
+  --display-lh: 1.22;
+  --num-w: 800;
+  --num-ls: -0.01em;
 }
-/* 제목 글꼴을 쓰는 자리: 첫 화면 한 줄, 칸 제목(h2), 카드 제목(h3), 트랙 길이, 시작 버튼. 본문·소식 줄·질문 답은 Pretendard 그대로. */
+/* 제목 글꼴을 쓰는 자리: 첫 화면 한 줄, 칸 제목(h2). 작은 제목 글(카드 제목·시작 버튼)과 큰 숫자는 각자의 변수. 본문·소식 줄·질문 답은 Pretendard 그대로. */
 .hero__line,
-.card h2,
 .block h2,
-.sheet h2,
+.sheet h2 {
+  font-family: var(--font-display);
+  font-synthesis: var(--display-synth);
+}
+.card h2,
 .tcard h3,
 .mcard h3,
-.tcard__len,
 .cta,
 .hero__beat,
 .gnb__start,
-.dock .btn {
-  font-family: var(--font-display);
+.dock .btn,
+.strip__value--text {
+  font-family: var(--font-display-sm);
+  font-synthesis: var(--display-synth);
+  letter-spacing: var(--display-ls-sm);
+}
+.tcard__len,
+.strip__value {
+  font-family: var(--font-num);
   font-synthesis: var(--display-synth);
 }
 
@@ -92,7 +121,7 @@ html {
   text-size-adjust: 100%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not(.lenis) {
+  html {
     scroll-behavior: smooth;
   }
 }
@@ -234,7 +263,7 @@ html[data-platform='touch'] .only-touch {
   min-height: var(--h);
   padding: 0 20px;
   border: 1px solid transparent;
-  border-radius: var(--r-sm);
+  border-radius: 2px;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.3;
@@ -260,13 +289,11 @@ html[data-platform='touch'] .only-touch {
   border-color: var(--text-3);
   background: var(--card-2);
 }
-/* 사진 위 두 번째 버튼: 반투명 판 + 밝은 테두리. */
+/* 사진 위 두 번째 버튼: 어두운 판 + 밝은 테두리(흐림 없이). */
 .btn--ghost {
   border-color: rgba(255, 255, 255, 0.55);
-  background: rgba(8, 10, 13, 0.42);
+  background: rgba(8, 10, 13, 0.5);
   color: #fff;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 .btn--ghost:hover {
   border-color: #fff;
@@ -279,65 +306,11 @@ html[data-platform='touch'] .only-touch {
   width: 100%;
 }
 
-/* P10 시작 버튼: 기울인 평행사변형 + 딱딱한 그림자(마리오 카트 월드), 마우스를 올리면 글자가 위로 굴러 바뀌고 눌린다. */
+/* 첫 화면 시작 버튼: 평평한 빨간 사각형. 움직임은 색 바뀜과 눌림 1px뿐. */
 .cta {
-  --sh: 6px;
-  --h: 64px;
-  width: calc(100% - 12px);
-  max-width: 360px;
-  margin: 0 12px 0 0;
-  border-radius: 4px;
-  font-size: 20px;
-  font-weight: var(--display-w2);
-  letter-spacing: var(--display-ls);
-  transform: skewX(-12deg);
-  box-shadow: var(--sh) var(--sh) 0 var(--accent-deep);
-  transition:
-    box-shadow 0.35s var(--ease-out),
-    translate 0.35s var(--ease-out),
-    background-color 0.2s var(--ease-out);
-}
-.cta-mag {
-  display: block;
-}
-.cta__label {
-  display: inline-block;
-  transform: skewX(12deg);
-}
-.cta:active {
-  --sh: 0px;
-  translate: 6px 6px;
-}
-.roll {
-  display: inline-flex;
-}
-.roll > span {
-  display: inline-block;
-  overflow: clip;
-  line-height: 1.25;
-}
-.roll i {
-  position: relative;
-  display: block;
-  font-style: normal;
-  transition: transform 0.35s var(--ease-out);
-  transition-delay: calc(var(--i) * 30ms);
-}
-.roll i::after {
-  content: attr(data-c);
-  position: absolute;
-  top: 100%;
-  left: 0;
-}
-@media (hover: hover) and (pointer: fine) {
-  .cta:hover {
-    --sh: 3px;
-    translate: 3px 3px;
-  }
-  .cta:hover .roll i,
-  .gnb__start:hover .roll i {
-    transform: translateY(-100%);
-  }
+  --h: 58px;
+  font-size: 18px;
+  font-weight: var(--display-w-sm);
 }
 
 /* ───────── 머리띠(GNB) ───────── */
@@ -391,13 +364,12 @@ html[data-platform='touch'] .only-touch {
   justify-content: center;
   align-self: stretch;
   width: 200px;
-  margin-left: auto;
+  margin-left: 16px;
   padding-left: 20px;
   background: var(--accent);
   color: #fff;
   font-size: 18px;
-  font-weight: var(--display-w2);
-  letter-spacing: var(--display-ls);
+  font-weight: var(--display-w-sm);
   clip-path: polygon(24px 0, 100% 0, 100% 100%, 0 100%);
   transition: background-color 0.2s var(--ease-out);
 }
@@ -408,13 +380,140 @@ html[data-platform='touch'] .only-touch {
   outline-offset: -6px;
 }
 
+/* 로그인(화면만, site/auth.ts): 로그인 전에는 「로그인」 버튼, 후에는 아바타·닉네임 메뉴. */
+.gnb__acct {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.gnb__login,
+.acct__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out);
+}
+.gnb__login:hover,
+.acct__btn:hover,
+.acct__btn[aria-expanded='true'] {
+  background: var(--card-2);
+  color: var(--text-1);
+}
+.gnb__icon,
+.acct__caret {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gnb__icon {
+  display: none;
+}
+.acct__caret {
+  width: 16px;
+  height: 16px;
+}
+.acct__avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.acct__name {
+  max-width: 12em;
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 168px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.acct__menu a,
+.acct__menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.acct__menu a:hover,
+.acct__menu button:hover {
+  background: var(--card-2);
+}
+html:not([data-auth='in']) .acct,
+html[data-auth='in'] .gnb__login {
+  display: none;
+}
+
+/* 로그인 버튼을 누르면 잠깐 뜨는 안내. */
+.toast {
+  position: fixed;
+  top: calc(var(--gnb-h) + 12px);
+  left: 50%;
+  z-index: 80;
+  max-width: calc(100vw - 32px);
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  transform: translateX(-50%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
 /* ───────── 본문 틀 ───────── */
 .page {
   display: grid;
-  gap: 64px;
+  gap: 96px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
-  padding: 40px var(--pad) 96px;
+  padding: 56px var(--pad) 120px;
 }
 .card {
   padding: 24px;
@@ -431,21 +530,21 @@ html[data-platform='touch'] .only-touch {
   gap: 4px 12px;
   margin-bottom: 12px;
 }
-.card h2,
-.block h2 {
+.card h2 {
   font-size: 21px;
-  font-weight: var(--display-w2);
+  font-weight: var(--display-w-sm);
   line-height: 1.3;
-  letter-spacing: var(--display-ls);
 }
 .block h2 {
   font-size: clamp(26px, 2.4vw, 34px);
+  font-weight: var(--display-w2);
   line-height: var(--display-lh);
+  letter-spacing: var(--display-ls);
 }
 .block__head {
   flex-direction: column;
   align-items: flex-start;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
 }
 .block__lead {
   color: var(--text-2);
@@ -484,7 +583,7 @@ html[data-platform='touch'] .only-touch {
 .band {
   position: relative;
   max-width: 1440px;
-  height: clamp(420px, min(64svh, 42.8vw), 617px);
+  height: clamp(440px, min(64svh, 48vw), 640px);
   margin: 0 auto;
   overflow: clip;
   background: #05070a;
@@ -506,12 +605,11 @@ html[data-platform='touch'] .only-touch {
   object-position: 50% 62%;
   transform-origin: 50% 60%;
 }
-/* 아래쪽만 눌러 글이 사진이 아닌 그러데이션 위에 앉는다. 왼쪽 아래를 조금 더 눌러 로고 자리를 만든다. 가장자리는 살짝 어둡게. */
+/* 아래 절반을 일찍부터 눌러 글이 밝은 하늘·물빛이 아닌 어두운 그러데이션 위에 앉는다. 왼쪽 아래를 넓게 더 눌러 로고·버튼 자리를 만든다. */
 .band__shade {
   background:
-    linear-gradient(180deg, rgba(13, 15, 18, 0) 38%, rgba(13, 15, 18, 0.62) 66%, rgba(13, 15, 18, 0.94) 86%, var(--bg) 100%),
-    radial-gradient(90% 70% at 0% 100%, rgba(13, 15, 18, 0.55) 0%, rgba(13, 15, 18, 0) 60%),
-    radial-gradient(140% 110% at 50% 45%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.28) 100%);
+    linear-gradient(180deg, rgba(13, 15, 18, 0) 18%, rgba(13, 15, 18, 0.55) 48%, rgba(13, 15, 18, 0.9) 78%, var(--bg) 100%),
+    radial-gradient(120% 95% at 0% 100%, rgba(13, 15, 18, 0.62) 0%, rgba(13, 15, 18, 0) 66%);
 }
 /* 스크롤하면 사진이 조금씩 어두워진다(motion.ts). 처음에는 투명. */
 .band__dim {
@@ -519,28 +617,6 @@ html[data-platform='touch'] .only-touch {
   opacity: 0;
   pointer-events: none;
 }
-/* 1440px보다 넓은 화면: 띠 양옆을 바탕으로 녹여 상자처럼 보이지 않게, 고운 입자를 얹어 사진의 무른 결을 가린다. */
-@media (min-width: 1441px) {
-  .band {
-    background: transparent;
-  }
-  .band__media,
-  .band__shade {
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
-    mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
-  }
-  .band::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    opacity: 0.07;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-}
-
 /* 띠 위 글: 로고 · 한 줄 · 버튼 둘. 본문 칸의 왼쪽 선에 맞추고, 아래 기록 띠가 걸치는 56px을 비워 둔다. */
 .hero {
   position: absolute;
@@ -560,10 +636,10 @@ html[data-platform='touch'] .only-touch {
 }
 .hero__line {
   margin-top: 16px;
-  font-size: clamp(26px, 2.5vw, 38px);
+  font-size: clamp(22px, 1.9vw, 28px);
   font-weight: var(--display-w1);
   line-height: var(--display-lh);
-  letter-spacing: var(--display-ls);
+  letter-spacing: var(--display-ls-md);
   text-wrap: balance;
 }
 .hero__actions {
@@ -573,23 +649,19 @@ html[data-platform='touch'] .only-touch {
   gap: 14px 20px;
   margin-top: 26px;
 }
-.hero__actions .cta-mag {
-  flex: none;
-}
 .hero .cta {
-  width: 232px;
-  margin: 0 6px 0 0;
+  min-width: 220px;
+  padding: 0 32px;
 }
 .hero__beat,
 .hero__copy {
   --h: 58px;
-  min-width: 160px;
-  padding: 0 26px;
+  min-width: 168px;
+  padding: 0 28px;
   font-size: 17px;
 }
 .hero__beat {
-  font-weight: var(--display-w3);
-  letter-spacing: var(--display-ls);
+  font-weight: var(--display-w-sm);
 }
 .hero__meta {
   margin-top: 16px;
@@ -604,12 +676,12 @@ html[data-platform='touch'] .only-touch {
   word-break: break-all;
 }
 
-/* 기록 띠: 띠 아래에 56px 걸친 한 장의 판, 네 칸. 그림자·큰 모서리·기울기 없이 위쪽 빨간 2px 선 하나. */
+/* 기록 띠: 띠 아래에 56px 걸친 한 장의 판, 세 칸(최신 소식이 두 배 넓다). 그림자·큰 모서리·기울기 없이 위쪽 빨간 2px 선 하나. */
 .strip {
   position: relative;
   z-index: 3;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   width: min(var(--max), calc(100% - var(--pad) * 2));
   margin: -56px auto 0;
   padding: 0;
@@ -621,12 +693,14 @@ html[data-platform='touch'] .only-touch {
 .strip__cell + .strip__cell {
   border-left: 1px solid var(--line);
 }
+/* 칸 높이를 미리 잡는다(이름 한 줄 + 값 두 줄 + 설명 한 줄). 기록이 채워지거나 로그인 상태가 바뀌어도 화면이 밀리지 않는다. */
 .strip__in {
   display: grid;
+  grid-template-rows: auto minmax(calc(22px * 1.35 * 2), auto) auto;
   align-content: start;
   gap: 6px;
   height: 100%;
-  min-height: 116px;
+  min-height: 132px;
   padding: 18px 24px 20px;
 }
 a.strip__in {
@@ -647,23 +721,21 @@ a.strip__in:hover .strip__value--text {
   line-height: 1.4;
 }
 .strip__value {
-  font-family: var(--font-display);
-  font-synthesis: var(--display-synth);
-  font-size: 28px;
-  font-weight: var(--display-w1);
-  line-height: 1.1;
-  letter-spacing: var(--display-ls);
+  align-self: start;
+  font-size: 22px;
+  font-weight: var(--num-w);
+  line-height: 1.35;
+  letter-spacing: var(--num-ls);
   font-variant-numeric: tabular-nums;
 }
-/* 글로 된 값(소식 제목·서킷 이름·「아직 기록이 없어요」)은 한 단계 작게, 두 줄까지. */
+/* 글로 된 값(소식 제목·「기록 없음」)은 같은 크기, 두 줄까지. */
 .strip__value--text {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 18px;
-  font-weight: var(--display-w2);
-  line-height: 1.35;
+  font-weight: var(--display-w-sm);
+  letter-spacing: var(--display-ls-sm);
 }
 .strip__sub {
   color: var(--text-3);
@@ -671,12 +743,58 @@ a.strip__in:hover .strip__value--text {
   line-height: 1.5;
 }
 
-/* 첫 등장 전: 머리 인라인 스크립트가 단 html.intro 동안만 띠 위 글과 기록 띠 칸을 숨긴다(늦어도 1.2초 뒤에는 보인다). */
+/* 첫 등장 전: 머리 인라인 스크립트가 단 html.intro 동안만 띠 위 글과 기록 띠 칸을 숨긴다(늦어도 1.2초 뒤에는 보인다). 숨긴 동안은 초점도 받지 않는다. */
 html.intro .hero > *,
 html.intro .strip__cell {
   opacity: 0;
+  visibility: hidden;
 }
 
+/* 내 기록: 로그인 전(이 브라우저의 기록 + 로그인 권유) · 로그인 후(계정 기록 + 랭킹 준비 중). */
+html[data-auth='in'] .records__local,
+html:not([data-auth='in']) .records__acct {
+  display: none;
+}
+.records__local,
+.records__acct {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.records__join,
+.records__rank {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.textbtn {
+  min-height: 44px;
+  margin-left: 4px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.textbtn:hover {
+  text-decoration-color: var(--text-1);
+}
+.records__sample {
+  padding: 2px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
 .records__links {
   display: flex;
   gap: 16px;
@@ -849,8 +967,22 @@ html[data-platform='touch'] .news {
   object-fit: cover;
   transition: scale 0.6s var(--ease-out);
 }
-.tcard__media--rain img {
-  object-position: 45% 50%;
+/* 크레센트 베이: 첫 화면과 같은 사진의 왼쪽 아래(해안 도로와 빌딩)를 1.45배로 잘라 다른 장면으로 보인다. transform은 등장 움직임이 쓰니 크기로 키운다. */
+.tcard__media--coast {
+  position: relative;
+}
+.tcard__media--coast img {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 145%;
+  max-width: none;
+  height: 145%;
+  object-position: 0% 100%;
+  transform-origin: 0% 100%;
+}
+.tcard__media--city img {
+  object-position: 40% 60%;
 }
 .tcard:hover .tcard__media img {
   scale: 1.03;
@@ -868,22 +1000,11 @@ html[data-platform='touch'] .news {
   gap: 4px 24px;
   padding: 24px 28px 24px;
 }
-.tcard__body::before {
-  content: '';
-  position: absolute;
-  left: 28px;
-  top: 0;
-  width: 40px;
-  height: 3px;
-  background: var(--signal);
-}
 .tcard h3 {
   grid-area: name;
-  margin-top: 8px;
   font-size: 22px;
-  font-weight: var(--display-w2);
+  font-weight: var(--display-w-sm);
   line-height: var(--display-lh);
-  letter-spacing: var(--display-ls);
 }
 .tcard__body > p:not([class]) {
   grid-area: desc;
@@ -896,9 +1017,9 @@ html[data-platform='touch'] .news {
   align-items: baseline;
   gap: 6px;
   font-size: clamp(44px, 4.4vw, 60px);
-  font-weight: var(--display-w1);
+  font-weight: var(--num-w);
   line-height: 1;
-  letter-spacing: var(--display-ls);
+  letter-spacing: var(--num-ls);
 }
 .tcard__len small {
   color: var(--text-3);
@@ -959,9 +1080,8 @@ html[data-platform='touch'] .news {
 }
 .mcard h3 {
   font-size: 22px;
-  font-weight: var(--display-w2);
+  font-weight: var(--display-w-sm);
   line-height: var(--display-lh);
-  letter-spacing: var(--display-ls);
 }
 .mcard__body p {
   color: var(--text-2);
@@ -1172,7 +1292,7 @@ kbd {
   font-size: 21px;
   font-weight: var(--display-w2);
   line-height: 1.3;
-  letter-spacing: var(--display-ls);
+  letter-spacing: var(--display-ls-sm);
 }
 .sheet__body {
   margin-top: 8px;
@@ -1251,7 +1371,14 @@ html[data-platform='touch'] .foot__in {
 }
 html[data-platform='touch'] .hero .cta {
   --h: 56px;
-  font-size: 18px;
+}
+/* 휴대폰에는 내 최고 랩 칸이 없다: 최신 소식이 한 줄을 다 쓰고 업데이트가 아래. */
+html[data-platform='touch'] .strip {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-platform='touch'] .strip__cell + .strip__cell {
+  border-top: 1px solid var(--line);
+  border-left: 0;
 }
 
 /* ───────── 1024~1279px ───────── */
@@ -1264,18 +1391,21 @@ html[data-platform='touch'] .hero .cta {
   .gnb__nav a {
     padding: 0 10px;
   }
-  /* 기록 띠: 두 칸씩 두 줄. */
-  .strip {
+  /* 기록 띠: 최신 소식 한 줄, 아래에 최고 랩 · 업데이트. */
+  html[data-platform='desktop'] .strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .strip__cell:nth-child(3) {
+  html[data-platform='desktop'] .strip__cell--news {
+    grid-column: 1 / -1;
+  }
+  html[data-platform='desktop'] .strip__cell:nth-child(2) {
     border-left: 0;
   }
-  .strip__cell:nth-child(n + 3) {
+  html[data-platform='desktop'] .strip__cell:nth-child(n + 2) {
     border-top: 1px solid var(--line);
   }
   .strip__in {
-    min-height: 104px;
+    min-height: 112px;
   }
   .news,
   .records {
@@ -1337,15 +1467,36 @@ html[data-platform='touch'] .hero .cta {
     min-height: 44px;
     margin-top: 8px;
     margin-bottom: 8px;
+    margin-left: 4px;
     margin-right: var(--pad);
     padding: 0 16px;
-    border-radius: var(--r-sm);
+    border-radius: 2px;
     font-size: 14px;
     clip-path: none;
   }
+  /* 로그인: 아이콘만(44px 정사각형). 로그인 후에는 아바타만. */
+  .gnb__login,
+  .acct__btn {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0 8px;
+  }
+  .gnb__icon {
+    display: block;
+  }
+  .gnb__login-label,
+  .acct__name,
+  .acct__caret {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
   .page {
-    gap: 48px;
-    padding-top: 32px;
+    gap: 64px;
+    padding-top: 40px;
   }
   /* 휴대폰: 사진은 위(4:3), 글은 사진 아래에. 작은 사진 위에 글을 겹치지 않는다. 기록 띠는 2×2로, 걸치지 않는다. */
   .band {
@@ -1384,12 +1535,8 @@ html[data-platform='touch'] .hero .cta {
     width: 100%;
     margin-top: 20px;
   }
-  .hero .cta-mag {
-    flex: 1 1 100%;
-  }
   .hero .cta {
-    width: calc(100% - 6px);
-    max-width: none;
+    flex: 1 1 100%;
   }
   .hero__beat,
   .hero__copy {
@@ -1401,11 +1548,12 @@ html[data-platform='touch'] .hero .cta {
     margin-top: 28px;
   }
   .strip__in {
+    grid-template-rows: auto minmax(calc(16px * 1.35 * 2), auto) auto;
     min-height: 0;
     padding: 14px 16px 16px;
   }
   .strip__value {
-    font-size: 22px;
+    font-size: 20px;
   }
   .strip__value--text {
     font-size: 16px;
@@ -1438,9 +1586,6 @@ html[data-platform='touch'] .hero .cta {
   .tcard__body {
     padding: 20px;
   }
-  .tcard__body::before {
-    left: 20px;
-  }
   .news__row a {
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: 2px;
@@ -1462,12 +1607,5 @@ html[data-platform='touch'] .hero .cta {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
-  }
-  .roll i {
-    transition: none !important;
-  }
-  .cta:hover .roll i,
-  .gnb__start:hover .roll i {
-    transform: none;
   }
 }

@@ -59,7 +59,8 @@ export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returni
 function bestByTrack(save: SaveShape | null, ghosts: GhostShape | null): Map<string, number> {
   const best = new Map<string, number>();
   const keep = (track: string, ms: number): void => {
-    if (ms > 0 && ms < (best.get(track) ?? Infinity)) best.set(track, ms);
+    // 한 시간(3_600_000ms) 이상은 깨진 값으로 본다(site/auth.ts LAP_MAX_MS와 같다).
+    if (ms > 0 && ms < 3_600_000 && ms < (best.get(track) ?? Infinity)) best.set(track, ms);
   };
   for (const [track, r] of Object.entries(save?.records ?? {})) keep(track, num(r?.bestLapMs));
   for (const [key, slot] of Object.entries(ghosts?.slots ?? {})) keep(key.split(':')[0]!, num(slot?.best?.lapMs));

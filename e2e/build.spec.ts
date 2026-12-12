@@ -94,13 +94,29 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
   // 첫 화면은 돌지 않는 사진 한 장(크레센트 베이 노을). 같은 사진은 페이지에 한 번만 쓴다.
+  // 하나 예외: 크레센트 베이를 찍은 사진은 이것뿐이라 트랙 카드에서 다른 자리를 잘라 한 번 더 쓴다. 도심 사진을 해안 카드에 쓰지 않는다(1차 검토).
   const photo = (tag: string): string | undefined => /src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   expect([...cover.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter(Boolean)).toEqual(['track-coast']);
   const photos = [...html.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
-  expect(new Set(photos).size).toBe(photos.length);
-  // 기록 띠: 네 칸, 시작 버튼 없음. 최신 소식 칸은 site/news.ts의 맨 위 소식이다(지어낸 값 없음).
+  expect(photos.filter((p) => p === 'track-coast')).toHaveLength(2);
+  const others = photos.filter((p) => p !== 'track-coast');
+  expect(new Set(others).size).toBe(others.length);
+  expect(photos).not.toContain('cond-sunset');
+  expect(/tcard__media--coast[\s\S]*?<img [^>]*>/.exec(html)![0]).toContain('track-coast');
+  expect(/tcard__media--city[\s\S]*?<img [^>]*>/.exec(html)![0]).toContain('track-city');
+  // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
+  for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
+  // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.
+  expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
+  expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
+  expect(html).toContain('data-acct-menu hidden');
+  expect(html).toContain('로그인하면 기록이 계정에 남아요');
+  expect(html).toContain('랭킹은 준비 중이에요');
+  // 기록 띠: 세 칸(최신 소식 · 내 최고 랩 · 마지막 업데이트), 시작 버튼 없음. 최신 소식 칸은 site/news.ts의 맨 위 소식이다(지어낸 값 없음).
   const strip = /<ul class="strip"[\s\S]*?<\/ul>/.exec(cover)![0];
-  expect([...strip.matchAll(/<li class="strip__cell">/g)]).toHaveLength(4);
+  expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
+  expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(3);
+  expect(strip).toContain('기록 없음');
   expect(strip).not.toContain('data-play');
   expect(strip).not.toContain('<!--@latest-->');
   expect(strip).toContain(NEWS[0]!.title);

@@ -45,12 +45,12 @@ test('소식 탭: 고른 분류만 보이고, 줄은 실제 커밋으로 이어�
   await expect(rows.first().locator('a')).toHaveAttribute('href', /^https:\/\/github\.com\/BaekKyunShin\/all-out-gt\/commit\/[0-9a-f]+$/);
 });
 
-test('첫 화면: 돌지 않는 사진 한 장, 기록 띠 네 칸. 처음 온 사람은 「아직 기록이 없어요」, 기록이 있으면 가장 빠른 랩', async ({ page }) => {
+test('첫 화면: 돌지 않는 사진 한 장, 기록 띠 세 칸. 처음 온 사람은 「기록 없음」, 기록이 있으면 가장 빠른 랩', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.band__media img')).toHaveCount(1);
   await expect(page.locator('[role="tablist"][aria-label="화면 고르기"]')).toHaveCount(0);
-  await expect(page.locator('.strip .strip__cell')).toHaveCount(4);
-  await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
+  await expect(page.locator('.strip .strip__cell')).toHaveCount(3);
+  await expect(page.locator('[data-best-time]')).toHaveText('기록 없음');
   await page.evaluate(() =>
     localStorage.setItem('apex-overdrive:ghosts', JSON.stringify({ slots: { 'city:wet': { best: { lapMs: 92_480 } } } })),
   );
@@ -120,4 +120,25 @@ test('다시 온 사람(고스트 있음): 두 번째 버튼이 같은 자리에
   const beat = page.locator('.hero__beat');
   await expect(beat).toHaveText('기록 깨러 가기');
   await expect(beat).toHaveAttribute('href', '/play/?mode=challenge&track=city&weather=rain');
+});
+
+test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 안내만 띄우고, 미리보기 이벤트는 data-preview일 때만 듣는다', async ({ page }) => {
+  await page.goto('/site/');
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
+  await page.locator('.gnb__login').click();
+  await expect(page.locator('[data-toast]')).toHaveText('로그인은 곧 열려요');
+  const send = () =>
+    page.evaluate(() =>
+      dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: '1:04.905' } } })),
+    );
+  await send();
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
+  await page.evaluate(() => document.documentElement.setAttribute('data-preview', ''));
+  await send();
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'in');
+  await expect(page.locator('[data-records-title]')).toHaveText('GT_레이서의 기록');
+  await expect(page.locator('[data-best-time]')).toHaveText('1:04.905');
+  await page.locator('[data-acct-btn]').click();
+  await page.locator('[data-logout]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
 });
