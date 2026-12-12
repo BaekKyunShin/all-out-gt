@@ -1,4 +1,5 @@
 import type { LogProblem } from '../sim/race/inputLogCheck';
+import type { NickProblem } from './nickname';
 import type { AssistLevel } from '../sim/vehicle/assistLevels';
 
 /**
@@ -38,17 +39,31 @@ export interface SubmitAnswer {
   total: number;
 }
 
-/** 가입·로그인(POST /api/signup · /api/login), GET /api/me, GET /api/nickname(쓸 수 있음)의 답. */
+/** 가입·로그인(POST /api/signup · /api/login), GET /api/me의 답. */
 export interface AccountAnswer {
   /** 보이는 꼴(NFC · 앞뒤 공백 제거 — 로그인은 가입 때 친 그대로). */
   nickname: string;
 }
 
 /**
+ * GET /api/nickname?name= — 입력 중 바로 알리기(설계 2-0). 쓸 수 없어도 200으로 답한다(한도에 걸리면 429).
+ * problem: 규칙 위반이면 첫 문제(NickProblem — 브라우저도 같은 규칙을 먼저 보니 보통은 taken만 온다), 이미 있는 이름이면 taken.
+ */
+export interface NickAnswer {
+  available: boolean;
+  problem?: NickProblem | 'taken';
+}
+
+/** 로그아웃(POST /api/logout) · 계정 지우기(DELETE /api/me)의 답. */
+export interface OkAnswer {
+  ok: true;
+}
+
+/**
  * 오류 답의 `error`(상태 코드와 함께, server/http/handlers.ts):
- * - 400: body(JSON이 아니거나 모양이 틀림) · query(주소 조건) · nick(detail = NickProblem) · password(detail = PasswordProblem) ·
+ * - 400: body(JSON이 아니거나 모양이 틀림) · query(주소 조건) · nick(가입 — detail = NickProblem) · password(detail = PasswordProblem) ·
  *   cell · decode · LogProblem(조작 기록 검사 — 확인되지 않은 기록, 설계 2-5)
- * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken · 409 version(새 버전)
+ * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken(가입) · 409 version(새 버전)
  * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남) · 429 limited(Retry-After 초) · 500 server
  */
 export type ApiErrorCode =

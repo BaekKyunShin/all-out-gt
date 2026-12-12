@@ -102,7 +102,7 @@
 | `GET /api/me` | 지금 닉네임(없으면 401) |
 | `DELETE /api/me` | 비밀번호 확인 → 계정·열쇠·기록 모두 지움 |
 | `POST /api/records` | 검증(3-3) → 그 차의 내 최고보다 빠르면 바꿔 저장 → `{ lapMs, improved, rank, prevRank, total }`(`prevRank` = 올리기 전 전체 순위, 처음이면 없음 — 2-0의 오른 폭 연출) |
-| `GET /api/nickname?name=` | 닉네임을 쓸 수 있는지(규칙·욕설·중복) — 입력 중 바로 알리기(2-0). 같은 접속 주소 횟수 제한 |
+| `GET /api/nickname?name=` | 닉네임을 쓸 수 있는지(규칙·욕설·중복) — 입력 중 바로 알리기(2-0). 쓸 수 없어도 200 `{ available, problem? }`(`problem` = 규칙 위반의 첫 문제 또는 `taken`). 같은 접속 주소 횟수 제한(넘으면 429) |
 | `GET /api/board?track=&surface=&class=` | 상위 10명 + 내 줄 + 전체 인원 |
 
 - 로그인 열쇠: 무작위 32바이트. 브라우저에는 `HttpOnly; Secure; SameSite=Strict`(경로 `/api`) 쿠키로만 둔다(스크립트가 읽을 수 없고, 다른 사이트에서 온 요청에는 붙지 않는다). 서버에는 SHA-256 값만. 마지막 사용에서 1년 지나면 만료(사용 시각은 하루 한 번만 갱신하고, 그때 쿠키도 다시 줘서 브라우저 쪽 1년도 마지막 사용부터 센다).

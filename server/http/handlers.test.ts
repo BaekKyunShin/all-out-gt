@@ -282,6 +282,18 @@ describe('가입 · 로그인 · 로그아웃', () => {
     expect(limited.headers.get('retry-after')).toBe(String(LIMITS.login.windowSec));
   });
 
+  it('가입·로그인에 성공하면 들고 온 옛 쿠키의 열쇠는 지운다(이 브라우저에서 다시 쓰이지 않는다) — 실패하면 그대로', async () => {
+    const kim = await join('kim');
+    const lee = await post('signup', { nickname: 'lee', password: PW }, { cookie: kim });
+    expect(lee.status).toBe(200);
+    expect((await call('me', { cookie: kim })).status).toBe(401);
+    const leeCookie = cookieFrom(lee);
+    expect((await post('login', { nickname: 'kim', password: '틀린-비밀번호' }, { cookie: leeCookie })).status).toBe(401);
+    expect((await call('me', { cookie: leeCookie })).status).toBe(200);
+    expect((await post('login', { nickname: 'kim', password: PW }, { cookie: leeCookie })).status).toBe(200);
+    expect((await call('me', { cookie: leeCookie })).status).toBe(401);
+  });
+
   it('로그아웃: 쿠키를 지우고(Max-Age=0) 그 열쇠는 더는 쓸 수 없다 — 쿠키가 없어도 200', async () => {
     const cookie = await join();
     const res = await post('logout', undefined, { cookie });
@@ -341,14 +353,19 @@ describe('나(me)', () => {
 });
 
 describe('닉네임 확인(GET /api/nickname?name=)', () => {
-  it('쓸 수 있음 200 · 규칙 400(+ 첫 문제) · 중복 409 · 이름 없음 400 query · 한도 429', async () => {
-    expect(await read(await call('nickname', { query: `?name=${encodeURIComponent(' 새선수 ')}` }))).toEqual({ status: 200, body: { nickname: '새선수' } });
-    expect(await read(await call('nickname', { query: '?name=a' }))).toEqual({ status: 400, body: { error: 'nick', detail: 'short' } });
+  it('입력 중 묻는 답이라 쓸 수 없어도 200 — { available, problem? }(규칙 위반은 첫 문제, 중복은 taken)', async () => {
+    expect(await read(await call('nickname', { query: `?name=${encodeURIComponent(' 새선수 ')}` }))).toEqual({ status: 200, body: { available: true } });
+    expect(await read(await call('nickname', { query: '?name=a' }))).toEqual({ status: 200, body: { available: false, problem: 'short' } });
     await join('Ian_Bob');
-    expect(await read(await call('nickname', { query: '?name=lan_b0b' }))).toEqual({ status: 409, body: { error: 'taken' } });
+    expect(await read(await call('nickname', { query: '?name=lan_b0b' }))).toEqual({ status: 200, body: { available: false, problem: 'taken' } });
+  });
+
+  it('이름 없음 400 query, 한도 429(+ Retry-After)', async () => {
     expect(await read(await call('nickname'))).toEqual({ status: 400, body: { error: 'query' } });
     await fill('nickCheck', myIp(), LIMITS.nickCheck.max);
-    expect((await call('nickname', { query: '?name=lee' })).status).toBe(429);
+    const limited = await call('nickname', { query: '?name=lee' });
+    expect(await read(limited.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(limited.headers.get('retry-after')).toBe(String(LIMITS.nickCheck.windowSec));
   });
 });
 

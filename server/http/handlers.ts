@@ -1,6 +1,6 @@
 import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
-import type { AccountAnswer, ApiError, ApiErrorCode } from '../../src/online/types';
+import type { AccountAnswer, ApiError, ApiErrorCode, NickAnswer, OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
 import { deleteAccount, login, logout, me, nickAvailable, signup, type Outcome } from '../accounts';
 import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
@@ -11,6 +11,7 @@ import { getBoard, submitRecord, type SubmitResult } from '../records';
 
 /**
  * HTTP 처리기(설계 3-2 · 6절): Vercel 함수(api/*.ts)와 개발·미리보기 서버가 같은 처리기를 부른다. Web Request → Response.
+ * 답의 모양은 src/online/types.ts(AccountAnswer · NickAnswer · OkAnswer · SubmitAnswer · Board · ApiError).
  * 공통 규칙(경로 처리 전에, 이 순서로):
  * - 경로마다 받는 방법만 — 아니면 405 + Allow.
  * - GET이 아닌 요청은 Origin이 공개 출처(publicOrigin — 앞단이 붙인 x-forwarded-proto·host, 없으면 요청 주소)와 같거나 허용 목록
@@ -72,19 +73,19 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
-    return signedIn(req, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt)));
+    return signedIn(req, db, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt)));
   },
 
   async login(req, { db, ipSalt }) {
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
-    return signedIn(req, await login(db, body.nickname, body.password, ipSubject(req, ipSalt)));
+    return signedIn(req, db, await login(db, body.nickname, body.password, ipSubject(req, ipSalt)));
   },
 
   async logout(req, { db }) {
     await logout(db, readToken(req));
-    return clearCookie(req, json(200, { ok: true }));
+    return clearCookie(req, json(200, OK));
   },
 
   async me(req, { db, ipSalt }) {
@@ -96,7 +97,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'password')) return fail(400, 'body');
     const r = await deleteAccount(db, readToken(req), body.password, ipSubject(req, ipSalt));
-    if (r.ok) return clearCookie(req, json(200, { ok: true }));
+    if (r.ok) return clearCookie(req, json(200, OK));
     const res = accountFailure(r);
     // 로그인이 풀렸으면(비밀번호만 틀린 것이 아니면) 남은 쿠키도 지운다
     return r.error === 'auth' && r.detail === undefined && readToken(req) ? clearCookie(req, res) : res;
@@ -106,7 +107,10 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     const name = new URL(req.url).searchParams.get('name');
     if (name === null) return fail(400, 'query');
     const r = await nickAvailable(db, name, ipSubject(req, ipSalt));
-    return r.ok ? json(200, { nickname: r.value.nickname } satisfies AccountAnswer) : accountFailure(r);
+    if (r.ok) return json(200, { available: true } satisfies NickAnswer);
+    if (r.error === 'limited') return accountFailure(r);
+    // 입력 중 묻는 답이라 쓸 수 없어도 200(브라우저 콘솔에 오류로 쌓이지 않게) — 규칙 위반은 첫 문제, 중복은 taken
+    return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
 
   async records(req, { db }) {
@@ -136,9 +140,15 @@ function sameSite(req: Request, deps: Deps): boolean {
   return origin !== null && (origin === publicOrigin(req) || (deps.allowedOrigins?.includes(origin) ?? false));
 }
 
-/** 가입·로그인 결과: 성공이면 닉네임 + 로그인 쿠키. */
-function signedIn(req: Request, r: Outcome<{ nickname: string; token: string }>): Response {
+const OK: OkAnswer = { ok: true };
+
+/**
+ * 가입·로그인 결과: 성공이면 닉네임 + 로그인 쿠키. 이 브라우저가 들고 온 옛 열쇠는 지운다 — 새 쿠키가 덮어써서 다시 쓰이지 않는다
+ * (다른 계정이었어도 이 브라우저에서는 끝났다). 실패하면 옛 로그인은 그대로.
+ */
+async function signedIn(req: Request, db: Db, r: Outcome<{ nickname: string; token: string }>): Promise<Response> {
   if (!r.ok) return accountFailure(r);
+  await logout(db, readToken(req));
   const res = json(200, { nickname: r.value.nickname } satisfies AccountAnswer);
   res.headers.append('set-cookie', sessionCookie(r.value.token, isHttps(req)));
   return res;
