@@ -9,13 +9,14 @@ import type { Submission } from './submission';
 
 /**
  * 결과 판의 순위 줄 상태(설계 2-2 · 2-5). 화면 문구는 5단계.
- * - pending: 보내고 답을 기다림 · rank: 올렸다(그 코스의 전체 순위 — 이 코스에 처음이면 prevRank 없음)
+ * - pending: 보내고 답을 기다림 · rank: 올렸다(그 코스의 전체 순위 — 이 코스에 처음이면 prevRank 없음. lapMs는 서버가 다시 달린 랩:
+ *   브라우저 랩과 다르면 화면은 이 값을 쓴다 — 설계 2-2)
  * - failed: 인터넷·서버·한도 — 올릴 차례로 남아 다음에 다시 · version: 새 버전(새로 고침) · rejected: 확인되지 않은 기록
  * - login: 로그인 전(로그인하면 flush가 올리고 onRank로 순위를 알린다)
  */
 export type RankState =
   | { kind: 'pending' }
-  | { kind: 'rank'; rank: number; prevRank?: number; total: number }
+  | { kind: 'rank'; rank: number; prevRank?: number; total: number; lapMs: number }
   | { kind: 'failed' }
   | { kind: 'version' }
   | { kind: 'rejected' }
@@ -28,9 +29,11 @@ export type UploadRun = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'assi
 export type UploadStore = Pick<GhostStore, 'pending' | 'markUpload'>;
 export type UploadAccount = Pick<AccountState, 'nickname' | 'stamp' | 'clearIf'>;
 
-/** 판 열쇠(트랙·노면·차·시각). Game이 결과 판의 판을 같은 함수로 짚어 onRank를 거른다. */
-export const uploadKey = (r: Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'lapMs'>): string =>
-  JSON.stringify([r.trackId, r.surface, r.carId, r.lapMs]);
+/** 판을 짚는 칸(트랙·노면·차·시각) — 결승한 기록·올릴 차례 항목을 그대로 넘긴다. */
+export type RunRef = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'lapMs'>;
+
+/** 판 열쇠. Game이 결과 판의 판을 같은 함수로 짚어 onRank를 거른다. */
+export const uploadKey = (r: RunRef): string => JSON.stringify([r.trackId, r.surface, r.carId, r.lapMs]);
 
 /** 제출 모양(설계 3-3): 칸·보조·물리 버전·조작 기록 + 브라우저가 잰 랩(서버는 비교 로그에만 쓴다). */
 export function submissionOf(r: UploadRun): Submission {
@@ -65,8 +68,12 @@ export class Uploader {
   private readonly listeners = new Set<(key: string, state: RankState) => void>();
   /** 날아가는 판: 판 열쇠 → 그 조작 기록과 답. 같은 판을 또 올리려 하면 이 답을 같이 쓴다. */
   private readonly inflight = new Map<string, { inputs: string; done: Promise<RankState> }>();
-  /** 도는 flush와 그 계정(닉네임). */
-  private running: { who: string; done: Promise<void> } | undefined;
+  /** 도는 flush. */
+  private running: Promise<void> | undefined;
+  /** 도는 동안 flush가 또 불렸다 — 멈춘 뒤 한 번 더 돈다. */
+  private again = false;
+  /** 다음 차례에 먼저 고를 판의 열쇠(결과 판의 판). */
+  private first: string | undefined;
 
   constructor(api: Pick<Api, 'submit'>, store: UploadStore, account: UploadAccount) {
     this.api = api;
@@ -92,20 +99,22 @@ export class Uploader {
   /**
    * 못 올린 기록(store.pending — 지금 물리 버전)을 한 번에 하나씩 올린다. 로그인 전이면 아무것도 안 한다.
    * 순위·거절이면 다음으로, 그 밖(failed — 한도 포함 · login · version)이면 멈춘다. 매번 저장소를 다시 읽어(다른 탭이 그사이 올렸거나
-   * 더 빠른 판이 들어왔을 수 있다) 이번에 아직 해 보지 않은 첫 판을 고른다. 도중에 계정이 바뀌면(로그아웃·다른 계정) 멈춘다.
-   * 이미 도는 중이면 같은 Promise. 다른 계정으로 돌던 중이면 그 차례가 멈춘 뒤 지금 계정으로 다시 돈다. 던지지 않는다.
+   * 더 빠른 판이 들어왔을 수 있다) 이번에 아직 해 보지 않은 판을 고른다 — first(결과 판의 판)가 올릴 차례에 있으면 그 판을, 아니면 칸·차 순으로 첫 판.
+   * 도중에 로그아웃하면 멈추고, 다른 계정으로 바뀌면 그 계정으로 이어 간다(올림 상태가 기기 단위라 결과가 같다).
+   * 이미 도는 중이면 같은 Promise — 그 대신 멈춘 뒤 한 번 더 돈다(그때 받은 first는 다음 차례부터 먼저). 던지지 않는다.
+   * 알려진 한계: 어떤 판이 늘 server로 실패하면(서버 버그) 칸·차 순으로 그 뒤의 밀린 판은 그 판에서 멈춘다 — 새 결승은 afterFinish·first로 따로 간다.
    */
-  flush(): Promise<void> {
-    const who = this.account.nickname;
-    if (who === undefined) return Promise.resolve();
+  flush(first?: RunRef): Promise<void> {
+    if (this.account.nickname === undefined) return Promise.resolve();
+    if (first) this.first = uploadKey(first);
     if (this.running) {
-      if (this.running.who === who) return this.running.done;
-      return this.running.done.then(() => this.flush());
+      this.again = true;
+      return this.running;
     }
-    const done = this.drain(who).finally(() => {
-      if (this.running?.done === done) this.running = undefined;
+    const done = this.drainAll().finally(() => {
+      if (this.running === done) this.running = undefined;
     });
-    this.running = { who, done };
+    this.running = done;
     return done;
   }
 
@@ -117,14 +126,26 @@ export class Uploader {
     };
   }
 
-  private async drain(who: string): Promise<void> {
+  /** 한 바퀴 돌고, 도는 동안 또 불렸으면 한 번 더(다시 도는 동안 또 불리면 또 한 번만). */
+  private async drainAll(): Promise<void> {
+    do {
+      this.again = false;
+      await this.drain();
+    } while (this.again && this.account.nickname !== undefined);
+    this.first = undefined;
+  }
+
+  private async drain(): Promise<void> {
     const tried = new Set<string>();
     try {
       for (;;) {
-        if (this.account.nickname !== who) return;
-        const next = this.store.pending(SIM_VERSION).find((p) => !tried.has(uploadKey(p)));
+        if (this.account.nickname === undefined) return;
+        const fresh = this.store.pending(SIM_VERSION).filter((p) => !tried.has(uploadKey(p)));
+        const next = fresh.find((p) => uploadKey(p) === this.first) ?? fresh[0];
         if (!next) return;
-        tried.add(uploadKey(next));
+        const key = uploadKey(next);
+        if (key === this.first) this.first = undefined;
+        tried.add(key);
         const state = await this.upload(next);
         if (state.kind !== 'rank' && state.kind !== 'rejected') return;
       }
@@ -170,8 +191,13 @@ export class Uploader {
     const r = await this.api.submit(submissionOf(run));
     if (r.ok) {
       this.store.markUpload(run, 'done');
-      const { rank, prevRank, total } = r.value;
-      return prevRank === undefined ? { kind: 'rank', rank, total } : { kind: 'rank', rank, prevRank, total };
+      const { rank, prevRank, total, lapMs } = r.value;
+      if (lapMs !== run.lapMs) {
+        // 결정론 버그 신호(설계 4절) — 조작 기록은 크고 다시 만들 수 있으니 남기지 않는다
+        const at = { trackId: run.trackId, surface: run.surface, carId: run.carId, clientLapMs: run.lapMs, serverLapMs: lapMs };
+        console.warn('서버가 다시 달린 랩이 이 기기의 랩과 다르다(서버 값을 쓴다)', at);
+      }
+      return prevRank === undefined ? { kind: 'rank', rank, total, lapMs } : { kind: 'rank', rank, prevRank, total, lapMs };
     }
     switch (r.error) {
       case 'rejected':

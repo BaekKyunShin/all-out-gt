@@ -67,6 +67,8 @@ export class AccountState {
   /**
    * 표식을 받은 뒤 set·clear·다른 탭의 바뀜·새 refresh가 없었을 때만 지운다(지웠으면 참). 오래 걸리는 올리기 사이 로그아웃 → 다른 계정으로
    * 로그인했는데, 옛 열쇠로 보낸 요청의 늦은 auth가 새 로그인을 지우지 않게.
+   * 알려진 한계(refresh와 같다): 다른 탭이 기억된 것과 같은 닉네임으로 다시 로그인하면 storage 이벤트가 오지 않아 늦은 auth가 지울 수 있다
+   * (드물고, 다음 refresh가 바로잡는다).
    */
   clearIf(stamp: number): boolean {
     if (stamp !== this.epoch) return false;

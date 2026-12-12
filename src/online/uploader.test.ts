@@ -56,9 +56,11 @@ const run = (lapMs: number, over: Partial<GhostEntry> = {}): GhostEntry => ({
   ...over,
 });
 
-const ranked = (rank: number, total = 100, prevRank?: number): ApiResult<SubmitAnswer> => ({
+/** 성공 답에서 「서버 랩 = 보낸 브라우저 랩」(가짜 서버가 채운다 — 결정론이 맞을 때). */
+const SAME_LAP = -1;
+const ranked = (rank: number, total = 100, prevRank?: number, lapMs = SAME_LAP): ApiResult<SubmitAnswer> => ({
   ok: true,
-  value: { lapMs: 90000, improved: true, rank, total, ...(prevRank === undefined ? {} : { prevRank }) },
+  value: { lapMs, improved: true, rank, total, ...(prevRank === undefined ? {} : { prevRank }) },
 });
 const fail = (error: ApiFailure, more: { retryAfterSec?: number; detail?: string } = {}): ApiResult<SubmitAnswer> => ({ ok: false, error, ...more });
 
@@ -67,14 +69,19 @@ interface Call {
   answer: (r: ApiResult<SubmitAnswer>) => void;
 }
 
-/** submit만 있는 가짜 서버: 부른 차례대로 calls에 쌓이고, answer로 손수 답한다(auto를 두면 바로 그 답). */
+/**
+ * submit만 있는 가짜 서버: 부른 차례대로 calls에 쌓이고, answer로 손수 답한다(auto를 두면 바로 그 답).
+ * 성공 답의 랩이 SAME_LAP이면 보낸 브라우저 랩(clientLapMs)으로 채운다.
+ */
 function fakeServer(): { api: Pick<Api, 'submit'>; calls: Call[]; auto: ((s: Submission) => ApiResult<SubmitAnswer>) | undefined } {
   const server = {
     calls: [] as Call[],
     auto: undefined as ((s: Submission) => ApiResult<SubmitAnswer>) | undefined,
     api: {
       submit: (body: Submission) =>
-        new Promise<ApiResult<SubmitAnswer>>((answer) => {
+        new Promise<ApiResult<SubmitAnswer>>((resolve) => {
+          const answer = (r: ApiResult<SubmitAnswer>): void =>
+            resolve(r.ok && r.value.lapMs === SAME_LAP ? { ok: true, value: { ...r.value, lapMs: body.clientLapMs! } } : r);
           server.calls.push({ body, answer });
           if (server.auto) answer(server.auto(body));
         }),
@@ -206,18 +213,39 @@ describe('afterFinish — 서버 답', () => {
     expect(server.calls.map((c) => c.body)).toEqual([submissionOf(e)]);
     expect(upload(store, e)).toBe('pending');
     server.calls[0]!.answer(ranked(12, 340, 37));
-    await expect(r?.done).resolves.toEqual({ kind: 'rank', rank: 12, prevRank: 37, total: 340 });
+    await expect(r?.done).resolves.toEqual({ kind: 'rank', rank: 12, prevRank: 37, total: 340, lapMs: 90000 });
     expect(upload(store, e)).toBe('done');
     expect(store.pending(SIM_VERSION)).toEqual([]);
-    expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 12, prevRank: 37, total: 340 }]]);
+    expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 12, prevRank: 37, total: 340, lapMs: 90000 }]]);
   });
 
   it('이 코스에 처음 오른 기록이면 이전 순위 없이', async () => {
     const { store, server, uploader } = setup();
     server.auto = () => ranked(12, 340);
     const done = await finish(store, uploader, run(90000))!.done;
-    expect(done).toEqual({ kind: 'rank', rank: 12, total: 340 });
+    expect(done).toEqual({ kind: 'rank', rank: 12, total: 340, lapMs: 90000 });
     expect(done).not.toHaveProperty('prevRank');
+  });
+
+  it('순위의 랩은 서버가 다시 달린 랩 — 같으면 조용히', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store, server, uploader } = setup();
+    server.auto = () => ranked(3);
+    await expect(finish(store, uploader, run(90123.5))!.done).resolves.toMatchObject({ kind: 'rank', lapMs: 90123.5 });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('서버 랩이 브라우저 랩과 다르면 서버 값을 쓰고 경고 한 줄(랩 둘과 칸·차만 — 조작 기록은 남기지 않는다)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store, server, uploader } = setup();
+    server.auto = () => ranked(3, 100, undefined, 90008.25);
+    const e = run(90000);
+    await expect(finish(store, uploader, e)!.done).resolves.toEqual({ kind: 'rank', rank: 3, total: 100, lapMs: 90008.25 });
+    expect(upload(store, e)).toBe('done');
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(warn.mock.calls[0]);
+    for (const v of ['coast', 'dry', 'mazda-rx7', '90000', '90008.25']) expect(logged).toContain(v);
+    expect(logged).not.toContain(INPUTS);
   });
 
   it('검증 실패(rejected): 거절로 표시해 다시 올리지 않는다', async () => {
@@ -365,7 +393,7 @@ describe('flush — 못 올린 기록을 차례로', () => {
     expect(seen.at(-1)).toEqual([uploadKey(es[1]!), state]);
   });
 
-  it('이미 도는 중이면 같은 Promise(두 번 돌지 않는다)', async () => {
+  it('이미 도는 중이면 같은 Promise(동시에 두 번 돌지 않는다)', async () => {
     const { store, server, uploader } = setup();
     three(store);
     const first = uploader.flush();
@@ -402,28 +430,35 @@ describe('flush — 못 올린 기록을 차례로', () => {
     expect(store.pending(SIM_VERSION)).toHaveLength(2);
   });
 
-  it('도중에 다른 계정으로 바뀌면 옛 차례는 멈추고, 새 계정의 flush가 그 뒤에 이어 올린다', async () => {
+  it('도중에 다른 계정으로 바뀌어도 이어 올린다(올림 상태는 기기 단위) — 그때 부른 flush도 같은 Promise', async () => {
     const { store, account, server, uploader } = setup('갑');
     const es = three(store);
     const first = uploader.flush();
-    let firstDone = false;
-    void first.then(() => (firstDone = true));
     await settle();
     account.clear();
     account.set('을');
-    const second = uploader.flush();
-    expect(second).not.toBe(first);
-    server.calls[0]!.answer(ranked(1));
-    await settle();
-    // 옛 차례는 끝났고, 둘째 기록은 새 차례가 보냈다
-    expect(firstDone).toBe(true);
-    expect(server.calls).toHaveLength(2);
-    expect(server.calls[1]!.body).toEqual(submissionOf(es[1]!));
+    expect(uploader.flush()).toBe(first);
     server.auto = () => ranked(1);
-    server.calls[1]!.answer(ranked(1));
-    await second;
-    expect(server.calls).toHaveLength(3);
+    server.calls[0]!.answer(ranked(1));
+    await first;
+    expect(server.calls.map((c) => c.body)).toEqual(es.map(submissionOf));
     expect(store.pending(SIM_VERSION)).toEqual([]);
+  });
+
+  it('도는 중에 또 불리면 멈춘 뒤 한 번 더 돈다(실패로 멈췄어도) — 다시 도는 동안 안 불리면 거기까지', async () => {
+    const { store, server, uploader } = setup();
+    const es = three(store);
+    const first = uploader.flush();
+    await settle();
+    expect(uploader.flush()).toBe(first);
+    server.calls[0]!.answer(fail('offline'));
+    await settle();
+    // 첫 차례는 실패로 멈췄고, 흡수된 부름 때문에 처음부터 한 번 더
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(es[0]!), submissionOf(es[0]!)]);
+    server.calls[1]!.answer(fail('offline'));
+    await first;
+    expect(server.calls).toHaveLength(2);
+    expect(store.pending(SIM_VERSION)).toHaveLength(3);
   });
 
   it('매번 저장소를 다시 읽는다 — 그사이 다른 탭이 올린 것은 보내지 않는다', async () => {
@@ -508,8 +543,48 @@ describe('onRank — 결과 판의 판이 나중에 올라가면', () => {
     account.set('김GT');
     server.auto = () => ranked(12, 50);
     await uploader.flush();
-    expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 12, total: 50 }]]);
+    expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 12, total: 50, lapMs: 90000 }]]);
     expect(upload(store, e)).toBe('done');
+  });
+
+  it('로그인 전 결승 + 칸·차 순으로 앞선 판이 실패해도, flush(결과 판의 판)가 그 판을 먼저 올려 순위가 온다', async () => {
+    const { store, account, server, uploader, seen } = setup(null);
+    const older = run(91000, { trackId: 'city' });
+    store.submit(older);
+    const e = run(90000);
+    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'login' });
+    account.set('김GT');
+    server.auto = (s) => (s.trackId === 'city' ? fail('offline') : ranked(7, 20));
+    await uploader.flush(e);
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(e), submissionOf(older)]);
+    expect(seen[0]).toEqual([uploadKey(e), { kind: 'rank', rank: 7, total: 20, lapMs: 90000 }]);
+    expect(upload(store, e)).toBe('done');
+    expect(upload(store, older)).toBe('pending');
+  });
+
+  it('도는 중에 flush(판)가 불리면 다음 차례에 그 판을 먼저 고른다', async () => {
+    const { store, server, uploader } = setup();
+    const es = [run(92000, { trackId: 'city' }), run(91000), run(90000, { carId: 'porsche-911-gt3-rs' })];
+    for (const e of es) store.submit(e);
+    const first = uploader.flush();
+    await settle();
+    expect(uploader.flush(es[2])).toBe(first);
+    server.auto = () => ranked(1);
+    server.calls[0]!.answer(ranked(1));
+    await first;
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(es[0]!), submissionOf(es[2]!), submissionOf(es[1]!)]);
+  });
+
+  it('먼저 올릴 판이 올릴 차례에 없으면(이미 올림) 평소 순서대로', async () => {
+    const { store, server, uploader } = setup();
+    const done = run(80000, { surface: 'wet' });
+    store.submit(done);
+    store.markUpload(done, 'done');
+    const es = [run(92000, { trackId: 'city' }), run(91000)];
+    for (const e of es) store.submit(e);
+    server.auto = () => ranked(1);
+    await uploader.flush(done);
+    expect(server.calls.map((c) => c.body)).toEqual(es.map(submissionOf));
   });
 
   it('구독을 끊으면 더는 알리지 않는다', async () => {
@@ -532,11 +607,11 @@ describe('같은 판을 동시에 두 번 보내지 않는다', () => {
     await settle();
     expect(server.calls).toHaveLength(1);
     server.calls[0]!.answer(ranked(12, 340, 37));
-    await expect(r.done).resolves.toEqual({ kind: 'rank', rank: 12, prevRank: 37, total: 340 });
+    await expect(r.done).resolves.toEqual({ kind: 'rank', rank: 12, prevRank: 37, total: 340, lapMs: 90000 });
     await flushed;
     await settle();
     expect(server.calls).toHaveLength(1);
-    expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 12, prevRank: 37, total: 340 }]]);
+    expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 12, prevRank: 37, total: 340, lapMs: 90000 }]]);
   });
 });
 
@@ -553,7 +628,7 @@ describe('보낸 뒤 로그인 상태가 바뀌었을 때의 늦은 auth', () =>
     expect(account.nickname).toBe('을');
     expect(server.calls).toHaveLength(2);
     server.calls[1]!.answer(ranked(5));
-    await expect(r.done).resolves.toEqual({ kind: 'rank', rank: 5, total: 100 });
+    await expect(r.done).resolves.toEqual({ kind: 'rank', rank: 5, total: 100, lapMs: 90000 });
     expect(upload(store, e)).toBe('done');
   });
 
