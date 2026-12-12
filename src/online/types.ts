@@ -1,3 +1,4 @@
+import type { LogProblem } from '../sim/race/inputLogCheck';
 import type { AssistLevel } from '../sim/vehicle/assistLevels';
 
 /**
@@ -35,4 +36,41 @@ export interface SubmitAnswer {
   /** 올리기 전 전체 순위(이 코스에 기록이 처음이면 없다 — 「12위로 등장」, 설계 2-0). */
   prevRank?: number;
   total: number;
+}
+
+/** 가입·로그인(POST /api/signup · /api/login), GET /api/me, GET /api/nickname(쓸 수 있음)의 답. */
+export interface AccountAnswer {
+  /** 보이는 꼴(NFC · 앞뒤 공백 제거 — 로그인은 가입 때 친 그대로). */
+  nickname: string;
+}
+
+/**
+ * 오류 답의 `error`(상태 코드와 함께, server/http/handlers.ts):
+ * - 400: body(JSON이 아니거나 모양이 틀림) · query(주소 조건) · nick(detail = NickProblem) · password(detail = PasswordProblem) ·
+ *   cell · decode · LogProblem(조작 기록 검사 — 확인되지 않은 기록, 설계 2-5)
+ * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken · 409 version(새 버전)
+ * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남) · 429 limited(Retry-After 초) · 500 server
+ */
+export type ApiErrorCode =
+  | 'body'
+  | 'query'
+  | 'nick'
+  | 'password'
+  | 'cell'
+  | 'decode'
+  | LogProblem
+  | 'auth'
+  | 'origin'
+  | 'method'
+  | 'taken'
+  | 'version'
+  | 'size'
+  | 'type'
+  | 'rejected'
+  | 'limited'
+  | 'server';
+
+export interface ApiError {
+  error: ApiErrorCode;
+  detail?: string;
 }

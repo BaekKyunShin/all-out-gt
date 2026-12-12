@@ -1,0 +1,200 @@
+import { SURFACES, type Surface } from '../../src/data/challenge';
+import { isChallengeTrack, trackById } from '../../src/data/tracks';
+import type { AccountAnswer, ApiError, ApiErrorCode } from '../../src/online/types';
+import type { CarClass } from '../../src/sim/vehicle/types';
+import { deleteAccount, login, logout, me, nickAvailable, signup, type Outcome } from '../accounts';
+import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
+import type { Db } from '../db/db';
+import { ipSubject } from '../limits';
+import { getBoard, submitRecord, type SubmitResult } from '../records';
+
+/**
+ * HTTP 처리기(설계 3-2 · 6절): Vercel 함수(api/*.ts)와 개발·미리보기 서버가 같은 처리기를 부른다. Web Request → Response.
+ * 공통 규칙(경로 처리 전에, 이 순서로):
+ * - 경로마다 받는 방법만 — 아니면 405 + Allow.
+ * - GET이 아닌 요청은 Origin이 요청 주소의 출처와 같아야 한다(없거나 다르면 403) — SameSite=Strict 쿠키와 함께 다른 사이트의 요청 위조를 막는다.
+ * - 몸통을 읽는 요청(가입·로그인·기록·계정 지우기)은 content-type이 application/json이어야 하고(아니면 415 — 다른 형식이면 다른 사이트의
+ *   폼이 사전 확인 없이 보낼 수 있다), MAX_BODY자를 넘으면 413, JSON이 아니거나 모양이 틀리면 400 body. 로그아웃은 몸통을 읽지 않는다.
+ * 답은 늘 JSON(오류는 `{ error, detail? }` — 코드와 상태는 src/online/types.ts의 ApiErrorCode)이고 저장하지 않는다(no-store).
+ * 열쇠는 쿠키로만 오간다. 쓴 지 하루 넘은 로그인은 쓰는 순간 쿠키를 다시 주고, 모르는(만료된) 열쇠가 오면 쿠키를 지운다.
+ * 예상 못 한 오류는 500 server + 로그 한 줄(경로와 오류 문장만 — 몸통·열쇠·비밀번호는 남기지 않는다).
+ */
+
+export interface Deps {
+  db: Db;
+  /** 접속 주소 변환 소금(16자 이상 — 배포는 LIMIT_SALT). */
+  ipSalt: string;
+}
+export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'board';
+
+/** 몸통 글자 수 상한. 조작 기록(base64)은 사람이 친 한 바퀴면 수 KB — 10분 내내 매 틱 바꿔도 이 안에 든다고 보지 않고, 넉넉한 위쪽 울타리로 둔다. */
+export const MAX_BODY = 600_000;
+
+const METHODS: Readonly<Record<Route, readonly string[]>> = {
+  signup: ['POST'],
+  login: ['POST'],
+  logout: ['POST'],
+  me: ['GET', 'DELETE'],
+  nickname: ['GET'],
+  records: ['POST'],
+  board: ['GET'],
+};
+
+const CLASSES: readonly CarClass[] = ['S', 'A', 'B'];
+
+/** 경로 하나를 처리한다. deps가 없으면(배포 설정 누락 — env.ts) 500. */
+export async function handle(route: Route, req: Request, deps: Deps | undefined): Promise<Response> {
+  try {
+    if (!deps) return fail(500, 'server');
+    const allowed = METHODS[route];
+    if (!allowed.includes(req.method)) return fail(405, 'method', undefined, { allow: allowed.join(', ') });
+    if (req.method !== 'GET' && req.headers.get('origin') !== new URL(req.url).origin) return fail(403, 'origin');
+    return await ROUTES[route](req, deps);
+  } catch (e) {
+    console.error(`[api/${route}] ${e instanceof Error ? e.message : String(e)}`);
+    return fail(500, 'server');
+  }
+}
+
+const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Response>>> = {
+  async signup(req, { db, ipSalt }) {
+    const body = await readJson(req);
+    if (body instanceof Response) return body;
+    if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
+    return signedIn(req, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt)));
+  },
+
+  async login(req, { db, ipSalt }) {
+    const body = await readJson(req);
+    if (body instanceof Response) return body;
+    if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
+    return signedIn(req, await login(db, body.nickname, body.password, ipSubject(req, ipSalt)));
+  },
+
+  async logout(req, { db }) {
+    await logout(db, readToken(req));
+    return clearCookie(req, json(200, { ok: true }));
+  },
+
+  async me(req, { db, ipSalt }) {
+    if (req.method === 'GET') {
+      const who = await whoAmI(req, db);
+      return who.finish(who.player ? json(200, { nickname: who.player.nickname } satisfies AccountAnswer) : fail(401, 'auth'));
+    }
+    const body = await readJson(req);
+    if (body instanceof Response) return body;
+    if (!hasStrings(body, 'password')) return fail(400, 'body');
+    const r = await deleteAccount(db, readToken(req), body.password, ipSubject(req, ipSalt));
+    if (r.ok) return clearCookie(req, json(200, { ok: true }));
+    const res = accountFailure(r);
+    // 로그인이 풀렸으면(비밀번호만 틀린 것이 아니면) 남은 쿠키도 지운다
+    return r.error === 'auth' && r.detail === undefined && readToken(req) ? clearCookie(req, res) : res;
+  },
+
+  async nickname(req, { db, ipSalt }) {
+    const name = new URL(req.url).searchParams.get('name');
+    if (name === null) return fail(400, 'query');
+    const r = await nickAvailable(db, name, ipSubject(req, ipSalt));
+    return r.ok ? json(200, { nickname: r.value.nickname } satisfies AccountAnswer) : accountFailure(r);
+  },
+
+  async records(req, { db }) {
+    const who = await whoAmI(req, db);
+    if (!who.player) return who.finish(fail(401, 'auth'));
+    const body = await readJson(req);
+    if (body instanceof Response) return who.finish(body);
+    return who.finish(submitAnswer(await submitRecord(db, who.player.playerId, body)));
+  },
+
+  async board(req, { db }) {
+    const q = new URL(req.url).searchParams;
+    const track = trackById(q.get('track') ?? '');
+    const surface = q.get('surface') as Surface | null;
+    const cls = q.get('class') || undefined;
+    if (!track || !isChallengeTrack(track) || !surface || !SURFACES.includes(surface)) return fail(400, 'query');
+    if (cls !== undefined && !CLASSES.includes(cls as CarClass)) return fail(400, 'query');
+    const who = await whoAmI(req, db);
+    const board = await getBoard(db, { trackId: track.id, surface, carClass: cls as CarClass | undefined, playerId: who.player?.playerId });
+    return who.finish(json(200, board));
+  },
+};
+
+/** 가입·로그인 결과: 성공이면 닉네임 + 로그인 쿠키. */
+function signedIn(req: Request, r: Outcome<{ nickname: string; token: string }>): Response {
+  if (!r.ok) return accountFailure(r);
+  const res = json(200, { nickname: r.value.nickname } satisfies AccountAnswer);
+  res.headers.append('set-cookie', sessionCookie(r.value.token, isHttps(req)));
+  return res;
+}
+
+const ACCOUNT_STATUS = { nick: 400, password: 400, auth: 401, taken: 409, limited: 429 } as const;
+
+function accountFailure(r: Extract<Outcome<unknown>, { ok: false }>): Response {
+  return fail(ACCOUNT_STATUS[r.error], r.error, r.detail, retryAfter(r.retryAfterSec));
+}
+
+/** 기록 올리기 결과 → 상태: 다른 물리 버전 409(새 버전 안내) · 결승 전에 끝남 422 · 한도 429 · 그 밖의 검증 실패(칸·풀기·조작 기록 검사) 400. */
+function submitAnswer(r: SubmitResult): Response {
+  if (r.ok) return json(200, r.value);
+  switch (r.reason) {
+    case 'limited':
+      return fail(429, 'limited', undefined, retryAfter(r.retryAfterSec));
+    case 'version':
+      return fail(409, 'version');
+    case 'unfinished':
+      return fail(422, 'rejected', 'unfinished');
+    default:
+      return fail(400, r.reason);
+  }
+}
+
+/**
+ * 쿠키의 열쇠 → 로그인한 선수(없으면 undefined)와, 답에 쿠키 일을 붙이는 finish: 하루 넘게 안 쓴 로그인이면 쿠키를 다시 주고
+ * (마지막 사용부터 1년 — 설계 3-2), 열쇠가 왔는데 모르는(만료·지운) 열쇠면 쿠키를 지운다.
+ */
+async function whoAmI(req: Request, db: Db) {
+  const token = readToken(req);
+  const player = await me(db, token);
+  const finish = (res: Response): Response => {
+    if (player?.renewed) return renewSessionCookie(req, res);
+    if (token && !player) return clearCookie(req, res);
+    return res;
+  };
+  return { player, finish };
+}
+
+/** 몸통을 JSON으로 읽는다. 형식·크기·문법이 틀리면 그 오류 답(Response)을 돌려준다. */
+async function readJson(req: Request): Promise<unknown> {
+  if (!/^application\/json\s*(;|$)/i.test(req.headers.get('content-type')?.trim() ?? '')) return fail(415, 'type');
+  const text = await req.text();
+  if (text.length > MAX_BODY) return fail(413, 'size');
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return fail(400, 'body');
+  }
+}
+
+/** 몸통이 객체이고 이 열쇠들이 모두 글자인가. */
+function hasStrings<K extends string>(body: unknown, ...keys: K[]): body is Record<K, string> {
+  return typeof body === 'object' && body !== null && !Array.isArray(body) && keys.every((k) => typeof (body as Record<string, unknown>)[k] === 'string');
+}
+
+const retryAfter = (sec: number | undefined): Record<string, string> | undefined => (sec === undefined ? undefined : { 'retry-after': String(sec) });
+
+function clearCookie(req: Request, res: Response): Response {
+  res.headers.append('set-cookie', clearSessionCookie(isHttps(req)));
+  return res;
+}
+
+function json(status: number, body: unknown, headers?: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+  });
+}
+
+function fail(status: number, error: ApiErrorCode, detail?: string, headers?: Record<string, string>): Response {
+  const body: ApiError = detail === undefined ? { error } : { error, detail };
+  return json(status, body, headers);
+}

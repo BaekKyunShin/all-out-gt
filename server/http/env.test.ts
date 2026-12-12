@@ -1,0 +1,59 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deploymentDeps, depsFromEnv } from './env';
+
+/** 배포 준비물(환경 변수 → DB 접점·소금). 값이 모자라면 예외 대신 까닭을 돌려주고, 처리기는 500으로 답한다(handlers.test.ts). */
+
+const URL = 'postgresql://user:pw-secret@ep-test-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
+const SALT = 'salt-0123456789abcdef';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe('depsFromEnv', () => {
+  it('DATABASE_URL과 16자 이상의 LIMIT_SALT가 있으면 Neon 접점과 소금', () => {
+    const r = depsFromEnv({ DATABASE_URL: URL, LIMIT_SALT: SALT });
+    expect('deps' in r).toBe(true);
+    if (!('deps' in r)) return;
+    expect(r.deps.ipSalt).toBe(SALT);
+    expect(typeof r.deps.db.query).toBe('function');
+  });
+
+  it.each([
+    ['DATABASE_URL 없음', { LIMIT_SALT: SALT }],
+    ['DATABASE_URL 빈 값', { DATABASE_URL: '', LIMIT_SALT: SALT }],
+    ['DATABASE_URL 형식이 틀림', { DATABASE_URL: 'not a url', LIMIT_SALT: SALT }],
+    // 드라이버는 이런 값을 첫 질의 때 오류로 내며 그 문장에 접속 문자열(비밀번호)을 싣는다 — 미리 거른다
+    ['DATABASE_URL에 DB 이름 없음', { DATABASE_URL: 'postgresql://user:pw-secret@ep-test.neon.tech', LIMIT_SALT: SALT }],
+    ['DATABASE_URL 비밀번호의 # 때문에 호스트가 잘림', { DATABASE_URL: 'postgresql://user:pw-secret#x@ep-test.neon.tech/neondb', LIMIT_SALT: SALT }],
+    ['DATABASE_URL 다른 방식', { DATABASE_URL: 'mysql://user:pw-secret@ep-test.neon.tech/neondb', LIMIT_SALT: SALT }],
+    ['LIMIT_SALT 없음', { DATABASE_URL: URL }],
+    ['LIMIT_SALT가 15자', { DATABASE_URL: URL, LIMIT_SALT: '0123456789abcde' }],
+  ])('%s → 까닭(접속 문자열·소금 값은 싣지 않는다)', (_, env) => {
+    const r = depsFromEnv(env);
+    expect('problem' in r).toBe(true);
+    if (!('problem' in r)) return;
+    expect(r.problem).not.toContain('pw-secret');
+    expect(r.problem).not.toContain(SALT);
+  });
+});
+
+describe('deploymentDeps', () => {
+  it('설정이 모자라면 undefined + 로그 한 줄(가져올 때 예외를 내지 않는다)', () => {
+    vi.stubEnv('DATABASE_URL', URL);
+    vi.stubEnv('LIMIT_SALT', '');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(deploymentDeps()).toBeUndefined();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0]![0])).toContain('LIMIT_SALT');
+  });
+
+  it('설정이 맞으면 한 번만 만들어 다시 쓴다', () => {
+    vi.stubEnv('DATABASE_URL', URL);
+    vi.stubEnv('LIMIT_SALT', SALT);
+    const a = deploymentDeps();
+    expect(a?.ipSalt).toBe(SALT);
+    expect(deploymentDeps()).toBe(a);
+  });
+});

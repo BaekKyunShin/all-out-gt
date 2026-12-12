@@ -1,0 +1,317 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fromBase64, toBase64 } from '../../src/core/base64';
+import type { Submission } from '../../src/online/submission';
+import type { Board } from '../../src/online/types';
+import { decodeInputs, encodeInputs } from '../../src/sim/race/ghostCodec';
+import fixture from '../../src/sim/race/lapFixture.json';
+import type { AssistLevel } from '../../src/sim/vehicle/assistLevels';
+import { SIM_VERSION } from '../../src/sim/version';
+import { SESSION_COOKIE } from '../auth/token';
+import type { Db } from '../db/db';
+import { memoryDb, type MemoryDb } from '../db/memory';
+import { ipSubject, LIMITS, type LimitKind } from '../limits';
+import { handle, MAX_BODY, type Deps, type Route } from './handlers';
+
+/** HTTP 처리기(설계 3-2 · 6절). Request를 직접 만들어 부른다. PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
+
+const SALT = 'test-salt-0123456789';
+const SITE = 'https://all-out-gt.vercel.app';
+const IP = '203.0.113.7';
+const PW = '비밀번호-12345';
+
+let db: MemoryDb;
+let deps: Deps;
+beforeAll(async () => {
+  db = await memoryDb();
+  deps = { db, ipSalt: SALT };
+});
+afterAll(() => db.close());
+beforeEach(async () => {
+  await db.query(`TRUNCATE players, sessions, records, limits RESTART IDENTITY CASCADE`);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+interface Call {
+  method?: string;
+  /** JSON으로 보낼 몸통. */
+  body?: unknown;
+  /** 그대로 보낼 몸통(JSON이 아닌 것 · 큰 것). */
+  raw?: string;
+  cookie?: string;
+  /** 기본은 같은 출처. null이면 머리글 없음. */
+  origin?: string | null;
+  type?: string;
+  query?: string;
+  site?: string;
+}
+function request(route: Route, c: Call = {}): Request {
+  const site = c.site ?? SITE;
+  const method = c.method ?? 'GET';
+  const headers = new Headers({ 'x-forwarded-for': IP });
+  const origin = c.origin === undefined ? site : c.origin;
+  if (origin !== null) headers.set('origin', origin);
+  if (c.cookie) headers.set('cookie', c.cookie);
+  const body = c.raw ?? (c.body === undefined ? undefined : JSON.stringify(c.body));
+  if (body !== undefined) headers.set('content-type', c.type ?? 'application/json');
+  return new Request(`${site}/api/${route}${c.query ?? ''}`, { method, headers, body });
+}
+const call = (route: Route, c: Call = {}) => handle(route, request(route, c), deps);
+const post = (route: Route, body?: unknown, c: Call = {}) => call(route, { method: 'POST', body, ...c });
+const read = async <T = unknown>(res: Response) => ({ status: res.status, body: (await res.json()) as T });
+
+/** 답의 Set-Cookie 중 로그인 쿠키(없으면 undefined). */
+const sessionSetCookie = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+/** 다음 요청의 Cookie 머리글로 쓸 꼴. */
+const cookieFrom = (res: Response) => sessionSetCookie(res)!.split(';')[0]!;
+
+async function join(nickname = 'kim'): Promise<string> {
+  const res = await post('signup', { nickname, password: PW });
+  expect(res.status).toBe(200);
+  return cookieFrom(res);
+}
+const real = (over: Partial<Submission> = {}): Submission => ({
+  trackId: fixture.trackId,
+  surface: 'dry',
+  carId: fixture.carId,
+  assists: fixture.assists as AssistLevel,
+  sim: SIM_VERSION,
+  inputs: fixture.inputs,
+  ...over,
+});
+const fill = (kind: LimitKind, subject: string, n: number) =>
+  db.query(`INSERT INTO limits (kind, subject) SELECT $1, $2 FROM generate_series(1, $3)`, [kind, subject, n]);
+const myIp = () => ipSubject(request('signup'), SALT);
+const BOARD = `?track=${fixture.trackId}&surface=dry`;
+
+describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 줄', () => {
+  it('끝까지', async () => {
+    const signup = await post('signup', { nickname: 'Speed_Kim', password: PW });
+    expect(await read(signup.clone())).toEqual({ status: 200, body: { nickname: 'Speed_Kim' } });
+    expect(sessionSetCookie(signup)).toMatch(new RegExp(`^${SESSION_COOKIE}=[A-Za-z0-9_-]{43}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure$`));
+    const cookie = cookieFrom(signup);
+
+    expect(await read(await call('me', { cookie }))).toEqual({ status: 200, body: { nickname: 'Speed_Kim' } });
+    expect(await read(await post('records', real({ clientLapMs: fixture.lapMs }), { cookie }))).toEqual({
+      status: 200,
+      body: { lapMs: fixture.lapMs, improved: true, rank: 1, total: 1 },
+    });
+    const mine = { rank: 1, nickname: 'Speed_Kim', lapMs: fixture.lapMs, carId: fixture.carId, assists: 0, me: true };
+    expect(await read(await call('board', { query: BOARD, cookie }))).toEqual({ status: 200, body: { top: [mine], me: mine, total: 1 } });
+    expect(await read(await call('board', { query: BOARD }))).toEqual({ status: 200, body: { top: [{ ...mine, me: false }], total: 1 } });
+  });
+
+  it('답은 늘 JSON · 저장 금지(Cache-Control: no-store) — 성공도 오류도', async () => {
+    for (const res of [await call('board', { query: BOARD }), await call('me'), await call('signup'), await post('signup', undefined, { origin: null })]) {
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    }
+  });
+
+  it('http(개발 서버)에서는 쿠키에 Secure를 붙이지 않는다', async () => {
+    const res = await post('signup', { nickname: 'kim', password: PW }, { site: 'http://localhost:5173' });
+    expect(sessionSetCookie(res)).not.toContain('Secure');
+  });
+});
+
+describe('공통 규칙(설계 6절)', () => {
+  it('GET이 아닌 요청은 같은 출처만 — Origin이 없거나 다르면 403, 아무것도 하지 않는다', async () => {
+    expect(await read(await post('signup', { nickname: 'kim', password: PW }, { origin: null }))).toEqual({ status: 403, body: { error: 'origin' } });
+    expect(await read(await post('signup', { nickname: 'kim', password: PW }, { origin: 'https://evil.example' }))).toEqual({ status: 403, body: { error: 'origin' } });
+    expect(await read(await post('signup', { nickname: 'kim', password: PW }, { origin: 'http://all-out-gt.vercel.app' }))).toMatchObject({ status: 403 });
+    expect((await db.query(`SELECT 1 FROM players`)).length).toBe(0);
+    const cookie = await join();
+    expect((await call('me', { method: 'DELETE', body: { password: PW }, cookie, origin: 'https://evil.example' })).status).toBe(403);
+    expect((await post('logout', undefined, { cookie, origin: 'https://evil.example' })).status).toBe(403);
+    expect((await call('me', { cookie })).status).toBe(200);
+  });
+
+  it('GET은 다른 출처도 받는다(바꾸는 것이 없다)', async () => {
+    expect((await call('board', { query: BOARD, origin: 'https://evil.example' })).status).toBe(200);
+  });
+
+  it('허락하지 않는 방법 → 405 + Allow', async () => {
+    const get = await call('signup');
+    expect(await read(get.clone())).toEqual({ status: 405, body: { error: 'method' } });
+    expect(get.headers.get('allow')).toBe('POST');
+    const put = await call('me', { method: 'PUT', body: {} });
+    expect(put.status).toBe(405);
+    expect(put.headers.get('allow')).toBe('GET, DELETE');
+    expect((await post('board')).headers.get('allow')).toBe('GET');
+  });
+
+  it('몸통은 JSON만 — 다른 형식 415, application/json; charset=utf-8은 받는다', async () => {
+    expect(await read(await post('signup', undefined, { raw: 'nickname=kim', type: 'application/x-www-form-urlencoded' }))).toEqual({ status: 415, body: { error: 'type' } });
+    expect((await post('signup', undefined, { raw: JSON.stringify({ nickname: 'kim', password: PW }), type: 'text/plain' })).status).toBe(415);
+    expect((await post('signup', { nickname: 'kim', password: PW }, { type: 'application/json; charset=utf-8' })).status).toBe(200);
+  });
+
+  it(`몸통이 ${MAX_BODY.toLocaleString()}자를 넘으면 413`, async () => {
+    expect(MAX_BODY).toBe(600_000);
+    expect(await read(await post('signup', undefined, { raw: 'x'.repeat(MAX_BODY + 1) }))).toEqual({ status: 413, body: { error: 'size' } });
+    expect((await post('signup', undefined, { raw: ' '.repeat(MAX_BODY - 2) + '{}' })).status).toBe(400); // 상한 안: 읽고 나서 모양 검사
+  });
+
+  it('JSON이 아니거나 모양이 틀린 몸통 → 400 body', async () => {
+    for (const raw of ['{', 'null', '[]', '"kim"', '{"nickname":"kim"}', '{"nickname":1,"password":"12345678"}']) {
+      expect(await read(await post('signup', undefined, { raw })), raw).toEqual({ status: 400, body: { error: 'body' } });
+    }
+  });
+
+  it('준비물이 없으면(배포 설정 누락) 500 server', async () => {
+    expect(await read(await handle('board', request('board', { query: BOARD }), undefined))).toEqual({ status: 500, body: { error: 'server' } });
+  });
+
+  it('예상 못 한 오류 → 500 server + 로그 한 줄(비밀번호·열쇠는 남기지 않는다)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken: Db = { query: () => Promise.reject(new Error('연결 끊김')) };
+    const res = await handle('signup', request('signup', { method: 'POST', body: { nickname: 'kim', password: PW } }), { db: broken, ipSalt: SALT });
+    expect(await read(res)).toEqual({ status: 500, body: { error: 'server' } });
+    expect(error).toHaveBeenCalledTimes(1);
+    const line = String(error.mock.calls[0]![0]);
+    expect(line).toContain('signup');
+    expect(line).toContain('연결 끊김');
+    expect(line).not.toContain(PW);
+  });
+});
+
+describe('가입 · 로그인 · 로그아웃', () => {
+  it('가입 실패: 닉네임 규칙 400 · 비밀번호 길이 400 · 중복 409 · 한도 429(+ Retry-After)', async () => {
+    expect(await read(await post('signup', { nickname: 'a', password: PW }))).toEqual({ status: 400, body: { error: 'nick', detail: 'short' } });
+    expect(await read(await post('signup', { nickname: 'kim', password: 'short' }))).toEqual({ status: 400, body: { error: 'password', detail: 'short' } });
+    await join('kim');
+    expect(await read(await post('signup', { nickname: 'KIM', password: PW }))).toEqual({ status: 409, body: { error: 'taken' } });
+    await fill('signup', myIp(), LIMITS.signup.max);
+    const limited = await post('signup', { nickname: 'lee', password: PW });
+    expect(await read(limited.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(limited.headers.get('retry-after')).toBe(String(LIMITS.signup.windowSec));
+  });
+
+  it('로그인: 맞으면 새 쿠키, 틀리면 401 auth(없는 닉네임도 같다), 한도 429', async () => {
+    await join('kim');
+    const ok = await post('login', { nickname: 'KIM', password: PW });
+    expect(await read(ok.clone())).toEqual({ status: 200, body: { nickname: 'kim' } });
+    expect(sessionSetCookie(ok)).toContain('Max-Age=31536000');
+    expect(await read(await post('login', { nickname: 'kim', password: '틀린-비밀번호' }))).toEqual({ status: 401, body: { error: 'auth' } });
+    expect(await read(await post('login', { nickname: 'nobody', password: PW }))).toEqual({ status: 401, body: { error: 'auth' } });
+    await fill('login', `kim:${myIp()}`, LIMITS.login.max);
+    const limited = await post('login', { nickname: 'kim', password: PW });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe(String(LIMITS.login.windowSec));
+  });
+
+  it('로그아웃: 쿠키를 지우고(Max-Age=0) 그 열쇠는 더는 쓸 수 없다 — 쿠키가 없어도 200', async () => {
+    const cookie = await join();
+    const res = await post('logout', undefined, { cookie });
+    expect(await read(res.clone())).toEqual({ status: 200, body: { ok: true } });
+    expect(sessionSetCookie(res)).toMatch(/Max-Age=0/);
+    expect((await call('me', { cookie })).status).toBe(401);
+    expect((await post('logout')).status).toBe(200);
+  });
+});
+
+describe('나(me)', () => {
+  it('쿠키 없음 → 401(지울 쿠키도 없다), 모르는 열쇠 → 401 + 쿠키 지움', async () => {
+    const none = await call('me');
+    expect(await read(none.clone())).toEqual({ status: 401, body: { error: 'auth' } });
+    expect(sessionSetCookie(none)).toBeUndefined();
+    const unknown = await call('me', { cookie: `${SESSION_COOKIE}=unknown-token` });
+    expect(unknown.status).toBe(401);
+    expect(sessionSetCookie(unknown)).toMatch(/Max-Age=0/);
+  });
+
+  it('하루 넘게 안 쓴 로그인은 쓰는 순간 쿠키를 다시 준다(같은 열쇠 · 1년), 하루 안이면 주지 않는다', async () => {
+    const cookie = await join();
+    expect(sessionSetCookie(await call('me', { cookie }))).toBeUndefined();
+    await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
+    const renewed = await call('me', { cookie });
+    expect(renewed.status).toBe(200);
+    expect(sessionSetCookie(renewed)).toBe(`${cookie}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure`);
+    expect(sessionSetCookie(await call('me', { cookie }))).toBeUndefined();
+  });
+
+  it('기록 올리기·순위표에서도 다시 준다', async () => {
+    const cookie = await join();
+    await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
+    expect(sessionSetCookie(await post('records', real(), { cookie }))).toContain(cookie);
+    await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
+    expect(sessionSetCookie(await call('board', { query: BOARD, cookie }))).toContain(cookie);
+  });
+
+  it('계정 지우기: 틀린 비밀번호 401(detail password, 쿠키 그대로) → 맞으면 200 + 쿠키 지움, 기록까지 사라진다', async () => {
+    const cookie = await join();
+    await post('records', real(), { cookie });
+    const wrong = await call('me', { method: 'DELETE', body: { password: '틀린-비밀번호' }, cookie });
+    expect(await read(wrong.clone())).toEqual({ status: 401, body: { error: 'auth', detail: 'password' } });
+    expect(sessionSetCookie(wrong)).toBeUndefined();
+    const ok = await call('me', { method: 'DELETE', body: { password: PW }, cookie });
+    expect(await read(ok.clone())).toEqual({ status: 200, body: { ok: true } });
+    expect(sessionSetCookie(ok)).toMatch(/Max-Age=0/);
+    expect((await call('me', { cookie })).status).toBe(401);
+    expect(await read(await call('board', { query: BOARD }))).toEqual({ status: 200, body: { top: [], total: 0 } });
+  });
+
+  it('계정 지우기: 로그인 안 함 401 auth, 몸통 모양이 틀리면 400', async () => {
+    expect(await read(await call('me', { method: 'DELETE', body: { password: PW } }))).toEqual({ status: 401, body: { error: 'auth' } });
+    const cookie = await join();
+    expect(await read(await call('me', { method: 'DELETE', body: { pw: PW }, cookie }))).toEqual({ status: 400, body: { error: 'body' } });
+  });
+});
+
+describe('닉네임 확인(GET /api/nickname?name=)', () => {
+  it('쓸 수 있음 200 · 규칙 400(+ 첫 문제) · 중복 409 · 이름 없음 400 query · 한도 429', async () => {
+    expect(await read(await call('nickname', { query: `?name=${encodeURIComponent(' 새선수 ')}` }))).toEqual({ status: 200, body: { nickname: '새선수' } });
+    expect(await read(await call('nickname', { query: '?name=a' }))).toEqual({ status: 400, body: { error: 'nick', detail: 'short' } });
+    await join('Ian_Bob');
+    expect(await read(await call('nickname', { query: '?name=lan_b0b' }))).toEqual({ status: 409, body: { error: 'taken' } });
+    expect(await read(await call('nickname'))).toEqual({ status: 400, body: { error: 'query' } });
+    await fill('nickCheck', myIp(), LIMITS.nickCheck.max);
+    expect((await call('nickname', { query: '?name=lee' })).status).toBe(429);
+  });
+});
+
+describe('기록 올리기(POST /api/records)', () => {
+  it('로그인 안 함 401, 다른 물리 버전 409 version, 결승 전에 끝남 422 rejected, 풀 수 없음 400, 칸 400, 한도 429', async () => {
+    expect(await read(await post('records', real()))).toEqual({ status: 401, body: { error: 'auth' } });
+    const cookie = await join();
+    expect(await read(await post('records', real({ sim: SIM_VERSION + 1 }), { cookie }))).toEqual({ status: 409, body: { error: 'version' } });
+    const log = decodeInputs(fromBase64(fixture.inputs));
+    log.ticks -= 1000;
+    log.changes = log.changes.filter((ch) => ch.tick < log.ticks);
+    log.recovers = log.recovers.filter((t) => t < log.ticks);
+    expect(await read(await post('records', real({ inputs: toBase64(encodeInputs(log)) }), { cookie }))).toEqual({
+      status: 422,
+      body: { error: 'rejected', detail: 'unfinished' },
+    });
+    expect(await read(await post('records', real({ inputs: '!!!' }), { cookie }))).toEqual({ status: 400, body: { error: 'decode' } });
+    expect(await read(await post('records', real({ trackId: 'proving' }), { cookie }))).toEqual({ status: 400, body: { error: 'cell' } });
+    const [{ id }] = (await db.query<{ id: number }>(`SELECT id FROM players`)) as [{ id: number }];
+    await fill('submit', String(id), LIMITS.submit.max);
+    const limited = await post('records', real(), { cookie });
+    expect(await read(limited.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(limited.headers.get('retry-after')).toBe(String(LIMITS.submit.windowSec));
+  });
+
+  it('조작 기록 검사의 까닭은 그대로 400(조향 0.5 → value)', async () => {
+    const cookie = await join();
+    const log = decodeInputs(fromBase64(fixture.inputs));
+    log.changes[1]!.steer = 0.5;
+    expect(await read(await post('records', real({ inputs: toBase64(encodeInputs(log)) }), { cookie }))).toEqual({ status: 400, body: { error: 'value' } });
+  });
+});
+
+describe('순위표(GET /api/board?track=&surface=&class=)', () => {
+  it('등급 탭: class 없음·빈 값은 전체, S·A·B는 그 등급만', async () => {
+    const cookie = await join();
+    await post('records', real(), { cookie });
+    for (const q of [BOARD, `${BOARD}&class=`, `${BOARD}&class=A`]) expect((await read<Board>(await call('board', { query: q }))).body.total, q).toBe(1);
+    expect(await read(await call('board', { query: `${BOARD}&class=S` }))).toEqual({ status: 200, body: { top: [], total: 0 } });
+  });
+
+  it('틀린 조건 → 400 query', async () => {
+    for (const q of ['', '?track=coast', '?surface=dry', '?track=proving&surface=dry', '?track=nowhere&surface=dry', '?track=coast&surface=ice', `${BOARD}&class=X`, `${BOARD}&class=s`]) {
+      expect(await read(await call('board', { query: q })), q).toEqual({ status: 400, body: { error: 'query' } });
+    }
+  });
+});
