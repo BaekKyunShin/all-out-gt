@@ -253,8 +253,11 @@ function headings(): () => void {
   };
   // 웹 글꼴(Pretendard 조각, 제목 글꼴)이 처음 잰 뒤에 오면 줄 폭이 바뀐다: 아직 돌지 않은 제목을 다시 잰다.
   let alive = true;
+  // Pretendard 조각은 스크롤하며 여러 번 도착한다: 0.2초 묶어서 한 번만 다시 잰다(onResize와 같은 방식).
   const onFonts = (): void => {
-    if (alive && pending.size) rebuild();
+    if (!alive || !pending.size) return;
+    window.clearTimeout(wait);
+    wait = window.setTimeout(rebuild, 200);
   };
   const fonts = document.fonts as FontFaceSet | undefined;
   fonts?.ready.then(onFonts);
