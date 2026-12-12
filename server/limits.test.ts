@@ -28,11 +28,12 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
 
   it('설계 3-5의 한도', () => {
     expect(LIMITS).toEqual({
+      loginIp: { max: 100, windowSec: 900 },
       login: { max: 10, windowSec: 900 },
       loginNick: { max: 50, windowSec: 900 },
       signup: { max: 5, windowSec: 3600 },
       nickCheck: { max: 120, windowSec: 3600 },
-      submit: { max: 60, windowSec: 3600 },
+      submit: { max: 100, windowSec: 3600 },
     });
   });
 

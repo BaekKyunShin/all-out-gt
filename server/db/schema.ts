@@ -7,7 +7,7 @@
  *   submitted_at은 같은 랩의 순서를 가르므로 문장 시작 시각(now)이 아니라 실제 시각(clock_timestamp).
  *   노면·등급·보조 단계·랩은 받을 수 있는 값만(CHECK — 검증을 거친 값만 들어오지만 표에서도 한 번 더 막는다).
  *   순위 인덱스는 칸 → 선수 → 랩 → 올린 시각: 순위 문장이 칸 안에서 선수마다 가장 빠른(같으면 먼저 올린) 한 줄을 고르는 순서다.
- * - limits: 횟수 제한 기록(종류 · 대상의 변환 값 · 시각) — 한 시간 지난 줄은 server/limits.ts가 지운다.
+ * - limits: 횟수 제한 기록(종류 · 대상의 변환 값 · 시각) — 한 시간 지난 줄은 server/limits.ts가 요청마다 지운다(시각 인덱스로 — 표 전체를 훑지 않게).
  */
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS players (
@@ -44,4 +44,5 @@ CREATE TABLE IF NOT EXISTS limits (
   at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS limits_lookup ON limits(kind, subject, at);
+CREATE INDEX IF NOT EXISTS limits_at ON limits(at);
 `;

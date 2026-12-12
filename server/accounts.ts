@@ -27,10 +27,11 @@ const limited = (kind: LimitKind): Failure => ({ ok: false, error: 'limited', re
 const DUMMY_HASH = 'scrypt$16384$8$1$30U2hatE9mQPUaGbPIs6Kg==$vZUs8W2RHfR2qWxBHQcMrh9iYFvr1rp+Y9WtB09finA=';
 
 /**
- * 로그인 한도(설계 3-5)를 비밀번호를 맞춰 보기 전에 센다. (닉네임 키 + 주소)가 막혔으면 닉네임 몫은 세지 않는다 —
+ * 로그인 한도(설계 3-5)를 비밀번호를 맞춰 보기 전에 센다: 주소 → (닉네임 키 + 주소) → 닉네임 키. 앞에서 막히면 뒤는 세지 않는다 —
  * 한 주소에서 남의 닉네임을 두드려도 닉네임 한도(모든 주소에서 막힘)를 채우지 못한다(주소 다섯 곳은 있어야 한다).
  */
 async function loginLimited(db: Db, key: string, ip: string): Promise<Failure | undefined> {
+  if (await hit(db, 'loginIp', ip)) return limited('loginIp');
   if (await hit(db, 'login', `${key}:${ip}`)) return limited('login');
   if (await hit(db, 'loginNick', key)) return limited('loginNick');
   return undefined;

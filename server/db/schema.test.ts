@@ -105,6 +105,11 @@ describe('DB 표(설계 3-4)', () => {
     const [ix] = await db.query<{ indexdef: string }>(`SELECT indexdef FROM pg_indexes WHERE indexname = 'records_board'`);
     expect(ix?.indexdef).toContain('(sim_version, track_id, surface, player_id, lap_ms, submitted_at)');
   });
+
+  it('횟수 제한 기록은 시각 인덱스도 가진다(한 시간 지난 줄 지우기가 표 전체를 훑지 않게)', async () => {
+    const [ix] = await db.query<{ indexdef: string }>(`SELECT indexdef FROM pg_indexes WHERE indexname = 'limits_at'`);
+    expect(ix?.indexdef).toContain('ON public.limits USING btree (at)');
+  });
 });
 
 describe('폴더에 남기는 PGlite(개발 서버)', () => {

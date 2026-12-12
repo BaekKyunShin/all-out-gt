@@ -142,7 +142,7 @@ describe('기록 올리기(submitRecord)', () => {
     expect(await stored(a)).toEqual([]);
   });
 
-  it('선수당 한 시간 60번 — 61번째는 검증 전에 limited', async () => {
+  it('선수당 한 시간 100번 — 101번째는 검증 전에 limited', async () => {
     const a = await player('가');
     await db.query(`INSERT INTO limits (kind, subject) SELECT 'submit', $1 FROM generate_series(1, $2)`, [String(a), LIMITS.submit.max]);
     expect(await submitRecord(db, a, real())).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submit.windowSec });

@@ -128,6 +128,15 @@ describe('로그인(login)', () => {
     expect(await login(db, 'lee', PW, IP_B)).toEqual({ ok: false, error: 'auth' }); // 다른 닉네임은 따로(없는 이름이라 auth)
   });
 
+  it('주소당(닉네임 무관) 15분 100번을 먼저 센다 — 한 주소가 여러 닉네임을 두드리지 못하고, 막힌 시도는 닉네임 쪽 몫을 쓰지 않는다', async () => {
+    await join('kim');
+    await fill('loginIp', IP_A, LIMITS.loginIp.max);
+    expect(await login(db, 'kim', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginIp.windowSec });
+    expect(await login(db, 'lee', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginIp.windowSec });
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind IN ('login', 'loginNick')`)).toBe(0);
+    expect((await login(db, 'kim', PW, IP_B)).ok).toBe(true);
+  });
+
   it('주소에서 막힌 시도는 닉네임 몫을 쓰지 않는다(한 주소가 남의 로그인을 모든 주소에서 막지 못한다)', async () => {
     await join('kim');
     await fill('login', `${nickKey('kim')}:${IP_A}`, LIMITS.login.max);
