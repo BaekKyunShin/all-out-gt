@@ -126,11 +126,14 @@ src/data     차 12종 스펙 · 트랙 · 시간대·날씨 · 기록 도전 �
 
 ```
 vercel pull --yes --environment=production   # 프로젝트 설정을 .vercel/project.json으로 받는다
-vercel build --prod --yes                    # npm run build → .vercel/output
+npm run build:vercel                         # vercel build(npm run build → .vercel/output) + API 함수 묶기(scripts/build/functions.mjs)
 vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 ```
 
-- `vercel build`가 `Found invalid or discontinued Node.js Version: "26.x"`로 멈추면: 프로젝트 기본값(26.x)을 CLI(53.2.0)가 모른다 → `.vercel/project.json`의 `settings.nodeVersion`을 `24.x`로 고치고 다시 빌드한다(`vercel pull`을 하면 되돌아간다. 정적 사이트라 서버 쪽 Node 버전은 쓰이지 않는다).
+- `vercel build`만 따로 돌려 올리지 않는다: Vercel Node 빌더는 `api/*.ts`를 묶지 않아(확장자 없는 import) 그대로 올리면 API 함수가 `ERR_MODULE_NOT_FOUND`로 뜨지 않는다 → `functions.mjs`가 함수마다 한 파일로 묶고, 불러 확인한 뒤에야 바꿔 끼운다(실패하면 0이 아닌 코드 — 올리지 않는다).
+- 배포는 메인 체크아웃에서만: 워크트리에서 `vercel build`를 돌리면 설치 단계가 심볼릭 링크 `node_modules`를 지우고 그 자리에 새로 설치한다.
+- `vercel build`가 `Found invalid or discontinued Node.js Version: "26.x"`로 멈추면: 프로젝트 기본값(26.x)을 CLI(53.2.0)가 모른다 → `.vercel/project.json`의 `settings.nodeVersion`을 `24.x`로 고치고 다시 빌드한다(`vercel pull`을 하면 되돌아간다. API 함수가 이 버전 — nodejs24.x — 으로 돈다).
+- API 함수의 환경 변수(`DATABASE_URL`·`LIMIT_SALT`·`ALLOWED_ORIGINS`)는 `server/http/env.ts` 주석. 올린 뒤 첫 POST(가입 등)가 403 `origin`이면 앞단 머리글로 본 공개 출처가 예상과 다른 것이다 → Vercel 환경 변수 `ALLOWED_ORIGINS=https://all-out-gt.vercel.app`을 넣고 다시 올린다.
 - 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 메뉴·크레딧·레이스 한 번을 확인한다.
 - `.vercel/`은 로컬 전용(gitignore). 로그인은 `vercel login`(사용자가 직접, 개인 계정).
 - `vercel.json` 리디렉트의 `source`는 `/(.*)`로 쓴다: `/:path*`는 첫 화면 `/`와 맞지 않아 그 주소만 이동하지 않는다(`e2e/build.spec.ts`가 지킨다).
@@ -148,6 +151,7 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 - 헤드리스 크로미움 기본은 SwiftShader(CPU, 1fps 미만). 맥에서는 `--use-angle=metal --enable-gpu --ignore-gpu-blocklist`(`playwright.config.ts`).
 - E2E는 `reuseExistingServer: true` — 4173에 이미 떠 있는 preview가 있으면 그걸 쓴다(낡은 빌드로 시험할 수 있음).
 - 사용자 전역 dcg 훅이 `rm -rf`·`git checkout --`를 막는다. 우회하지 말고 다른 방법을 쓴다.
+- 개발 서버의 `/api` DB(PGlite, `.pglite/` — `server/devApi.ts`)는 프로세스 사이 잠금이 없다 → 같은 체크아웃에서 개발 서버 둘을 동시에 띄우지 않는다(같은 폴더를 둘이 열면 DB가 깨질 수 있다. 워크트리는 각자 `.pglite/`).
 - 서브에이전트 워크트리는 `.claude/worktrees/`(gitignore). 각자 커밋하지 않는 `vite.agent.config.ts`(`mergeConfig(base, { cacheDir: '.vite-agent-cache', server: { fs: { allow: ['<저장소 루트>'] } } })`)로 캐시를 나눈다. `fs.allow`가 없으면 심볼릭 링크된 `node_modules`의 글꼴 파일이 403으로 막혀 화면이 시스템 글꼴로 찍힌다. 메인 체크아웃은 병합 전용으로 두고 작업은 워크트리에서 한다.
 - 메뉴 전용 배경 흐림 패스는 세기 0이면 합성기가 건너뛴다(레이스 중 비용 0). 메뉴에서는 하늘 사진을 띠로 나눠 미리 올려 둔다(`src/render/env/warmQueue.ts`) — 한 번에 올리면 8192×2048 한 장에 76ms 멈춘다.
 - 도시 전체를 덮는 장식을 칸으로 나눌 때(`scenery/tiles.ts`): 작은 것까지 잘게 나누면 그리기 횟수(CPU)가 덜 그리는 정점보다 비싸다(삼각형 5만 개 이상·3×3칸 이하만). 나눈 칸은 반사 프로브 선택을 원본 기준으로 물려받는다(`userData.probeWorthy`).
