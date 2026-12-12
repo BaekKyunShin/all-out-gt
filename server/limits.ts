@@ -47,8 +47,8 @@ export async function hit(db: Db, kind: LimitKind, subject: string): Promise<boo
   return (row?.n ?? 0) > max;
 }
 
-/** 소금(비밀값)의 최소 길이 — 짧거나 비었으면 설정 실수라 바로 예외로 드러낸다. */
-const MIN_SALT = 16;
+/** 소금(비밀값)의 최소 길이 — 짧거나 비었으면 설정 실수라 바로 예외로 드러낸다(배포 설정 검사 server/http/env.ts도 이 값). */
+export const MIN_SALT = 16;
 
 /**
  * 접속 주소 → 비밀 소금을 섞은 SHA-256 hex(원래 주소는 어디에도 남기지 않는다). 주소는 x-forwarded-for의 첫 값,

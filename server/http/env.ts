@@ -1,4 +1,5 @@
 import { neonDb } from '../db/db';
+import { MIN_SALT } from '../limits';
 import type { Deps } from './handlers';
 
 /**
@@ -7,8 +8,6 @@ import type { Deps } from './handlers';
  * 가져올 때는 아무것도 하지 않는다(설정이 모자라도 함수가 뜨고, 처리기가 500으로 답한다 — handlers.ts).
  * 로그에 접속 문자열·소금 값은 남기지 않는다(설계 6절).
  */
-
-const MIN_SALT = 16;
 
 /**
  * Neon 드라이버와 같은 규칙으로 접속 문자열을 미리 본다(postgres(ql):// + 사용자 · 호스트 · DB 이름). 드라이버는 첫 질의 때에야 보고,

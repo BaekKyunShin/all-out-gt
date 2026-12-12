@@ -1,11 +1,18 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nickKey } from '../src/online/nickname';
+import { hashPassword, verifyPassword } from './auth/password';
 import { tokenHash } from './auth/token';
-import { deleteAccount, login, logout, me, nickAvailable, signup } from './accounts';
+import { DUMMY_HASH, deleteAccount, login, logout, me, nickAvailable, signup } from './accounts';
 import { memoryDb, type MemoryDb } from './db/memory';
 import { LIMITS, type LimitKind } from './limits';
 
 /** 계정(설계 2-1 · 3-2 · 3-5). PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
+
+// 비밀번호 비교는 진짜 그대로 돌리되, 무엇과 비교했는지 본다(없는 닉네임도 가짜 변환 값과 비교하는지)
+vi.mock('./auth/password', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./auth/password')>();
+  return { ...real, verifyPassword: vi.fn(real.verifyPassword) };
+});
 
 let db: MemoryDb;
 beforeAll(async () => {
@@ -105,17 +112,24 @@ describe('로그인(login)', () => {
     expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
   });
 
-  it('없는 닉네임도 비밀번호를 맞춰 보는 만큼 기다린다(가짜 변환 값과 비교 — 응답 시간으로 가입 여부를 알 수 없게)', async () => {
+  it('없는 닉네임도 가짜 변환 값과 비밀번호를 맞춰 본다(응답 시간으로 가입 여부를 알 수 없게) — 있는 닉네임은 저장값과', async () => {
     await join('kim');
-    const time = async (nick: string) => {
-      const t = performance.now();
-      await login(db, nick, '틀린-비밀번호', IP_A);
-      return performance.now() - t;
-    };
-    await time('kim');
-    const known = Math.min(await time('kim'), await time('kim'));
-    const unknown = Math.min(await time('nobody1'), await time('nobody2'));
-    expect(unknown).toBeGreaterThan(known * 0.5);
+    const [{ pass_hash }] = (await db.query<{ pass_hash: string }>(`SELECT pass_hash FROM players`)) as [{ pass_hash: string }];
+    vi.mocked(verifyPassword).mockClear();
+    await login(db, 'nobody', '틀린-비밀번호', IP_A);
+    await login(db, 'kim', '틀린-비밀번호', IP_A);
+    expect(vi.mocked(verifyPassword).mock.calls).toEqual([
+      ['틀린-비밀번호', DUMMY_HASH],
+      ['틀린-비밀번호', pass_hash],
+    ]);
+  });
+
+  it('가짜 변환 값은 실제 변환 값과 같은 변수·같은 길이(같은 시간이 걸린다 — 망가진 값이면 바로 거짓이 되어 시간이 갈린다)', async () => {
+    const parts = (h: string) => h.split('$');
+    const realHash = parts(await hashPassword(PW));
+    const dummy = parts(DUMMY_HASH);
+    expect(dummy.slice(0, 4)).toEqual(realHash.slice(0, 4));
+    expect(dummy.slice(4).map((x) => x.length)).toEqual(realHash.slice(4).map((x) => x.length));
   });
 
   it('시도마다 비밀번호를 맞춰 보기 전에 센다 — (닉네임 + 주소)당 15분 10번: 막혀도 다른 주소에서는 들어간다', async () => {

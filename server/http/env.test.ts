@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deploymentDeps, depsFromEnv } from './env';
+import { MIN_SALT } from '../limits';
+import { depsFromEnv } from './env';
 
 /** 배포 준비물(환경 변수 → DB 접점·소금). 값이 모자라면 예외 대신 까닭을 돌려주고, 처리기는 500으로 답한다(handlers.test.ts). */
 
@@ -51,20 +52,39 @@ describe('depsFromEnv', () => {
 });
 
 describe('deploymentDeps', () => {
-  it('설정이 모자라면 undefined + 로그 한 줄(가져올 때 예외를 내지 않는다)', () => {
+  /** 만든 준비물을 모듈이 기억하므로 시험마다 새로 불러온다(시험 순서와 상관없게). */
+  const fresh = async () => {
+    vi.resetModules();
+    return (await import('./env')).deploymentDeps;
+  };
+
+  it('설정이 모자라면 undefined + 요청마다 로그 한 줄(가져올 때 예외를 내지 않는다)', async () => {
     vi.stubEnv('DATABASE_URL', URL);
     vi.stubEnv('LIMIT_SALT', '');
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deploymentDeps = await fresh();
     expect(deploymentDeps()).toBeUndefined();
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0]![0])).toContain('LIMIT_SALT');
+    expect(deploymentDeps()).toBeUndefined();
+    expect(error).toHaveBeenCalledTimes(2);
   });
 
-  it('설정이 맞으면 한 번만 만들어 다시 쓴다', () => {
+  it('설정이 맞으면 한 번만 만들어 다시 쓴다', async () => {
     vi.stubEnv('DATABASE_URL', URL);
     vi.stubEnv('LIMIT_SALT', SALT);
+    const deploymentDeps = await fresh();
     const a = deploymentDeps();
     expect(a?.ipSalt).toBe(SALT);
     expect(deploymentDeps()).toBe(a);
+  });
+
+  it('LIMIT_SALT 최소 길이는 접속 주소 변환(ipSubject)과 같은 값', async () => {
+    vi.stubEnv('DATABASE_URL', URL);
+    vi.stubEnv('LIMIT_SALT', 'x'.repeat(MIN_SALT));
+    expect((await fresh())()?.ipSalt).toHaveLength(MIN_SALT);
+    vi.stubEnv('LIMIT_SALT', 'x'.repeat(MIN_SALT - 1));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await fresh())()).toBeUndefined();
   });
 });
