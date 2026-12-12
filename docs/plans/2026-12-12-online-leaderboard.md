@@ -1,6 +1,6 @@
 # 온라인 기록판(1-b) 구현 계획
 
-> **현재 상태 (2026-12-12)** — 1부(Task 1.1~1.8)·2부(Task 2.1~2.4)·3부 Task 3.1~3.3 완료, SIM_VERSION 2. 아래 계획 코드와 달라진 점:
+> **현재 상태 (2026-12-12)** — 1부(Task 1.1~1.8)·2부(Task 2.1~2.4)·3부 Task 3.1~3.6 완료, SIM_VERSION 2. 아래 계획 코드와 달라진 점:
 > - Task 1.1: `DMath`는 계획 코드가 아니라 FreeBSD msun 원문(`e_rem_pio2.c`·`k_sin.c` 등)을 그대로 옮겼다. 계획 코드에는 정확도 버그가 있었다(π/2 줄이기 세 단계를 늘 다 돈다 — 셋째 단계는 앞 단계 오차가 0일 때만 맞는다). FMA 없이 컴파일한 원본과 비트까지 같다.
 > - Task 1.3: `track.ts`는 곡선 접선을 다시 정규화하지 않고(`tangent`가 이미 단위 벡터), 대략 길이는 곡선을 만들 때 지은 200칸 호 길이 표를 그대로 쓴다(`updateLengths(200)` 다시 부르지 않음).
 > - Task 1.4: 지킴 시험은 정규식이 아니라 TypeScript 구문 트리로 본다(계획 정규식은 `DMath.sin`까지 잡고, 줄 주석 속 `/*`에 속았다). import는 tsconfig대로 풀어 따라가며 패키지 import·풀 수 없는 import·`Math` 별칭·꺼냄도 실패로 친다. `detMath.ts`도 검사한다.
@@ -12,11 +12,15 @@
 > - Task 2.2: 해시할 꼴 `normalizePassword`(NFC만)를 같이 둔다 — Task 3.2는 이것으로 변환한다.
 > - Task 2.4: 911 GT3 RS는 S가 아니라 **A 등급**이다. `tsconfig.json`에 node 타입을 넣지 않고 `tsconfig.server.json`(node 타입, DOM 없음, `server`·`api`)을 따로 두어 `typecheck`가 함께 돈다. `src`·`lab`이 `server/`·`api/`를 가져오지 않는 것은 `server/boundary.test.ts`가 지킨다. `verifySubmission`은 요청 본문(`unknown`)을 받아 모양이 틀리면 `cell`·`decode`로 답한다.
 >
-> 3부(지금까지 Task 3.1~3.3)에서 달라진 점:
+> 3부(지금까지 Task 3.1~3.6)에서 달라진 점:
 > - 의존성: `@neondatabase/serverless` 1.2.2 · `@electric-sql/pglite` 0.6.3을 메인 체크아웃과 같이 쓰는 `node_modules`에 설치했다. 메인 체크아웃의 `package.json`에는 아직 없으니 병합 뒤 메인에서 `npm install`을 한 번 돌린다.
 > - Task 3.1: 스키마는 `server/db/schema.ts`의 `SCHEMA` 문자열 한 곳(`schema.sql` 없음). `db.ts`에 고유 키 위반 도우미 `isUniqueViolation`(두 드라이버 다 오류의 `code`가 `23505`). 돌아오는 값은 INT·SMALLINT·DOUBLE PRECISION이 두 드라이버 다 number, TIMESTAMPTZ는 Date, BIGINT만 갈린다(Neon 글자, PGlite number) → `count(*)` 같은 값은 `::int`로 받는다. `records`에 CHECK(노면·등급·보조 단계·랩 > 0), 순위 인덱스는 `(sim_version, track_id, surface, player_id, lap_ms, submitted_at)`.
 > - Task 3.2: 로그인 쿠키는 `SameSite=Strict`. 마지막 사용 시각을 새로 적을 때(하루 한 번) `renewSessionCookie(req, res)`로 쿠키도 다시 준다(붙이기는 Task 3.6), https 여부는 `isHttps(req)`. `verifyPassword`는 망가진 저장값·틀린 변수를 예외 없이 거짓으로 답한다.
 > - Task 3.3: `limited`·`note` 대신 `hit(db, kind, subject)` 하나 — 먼저 적고 세어 참이면 막는다(세고 나서 적으면 동시에 온 요청이 함께 통과한다). 로그인은 `loginFail`(실패만) 대신 시도마다 scrypt 전에 두 번 센다: `login`((닉네임 키 + 주소 변환 값)당 15분 10번)·`loginNick`(닉네임 키당 15분 50번). Task 3.4 계획의 `limited`/`note` 순서는 이것으로 바꿔 읽는다. `ipSubject`는 소금이 16자보다 짧으면 예외, IPv6는 앞 64비트만(`::ffff:a.b.c.d`는 IPv4로).
+> - Task 3.4: 한도를 세는 함수는 `ip`(접속 주소 변환 값)를 받는다 — `nickAvailable(db, raw, ip)`·`login(db, raw, pw, ip)`·`deleteAccount(db, token, pw, ip)`. 규칙(닉네임·비밀번호 길이)은 한도보다 먼저 DB 없이 본다(친 글자를 고치는 데 가입·확인 한도를 쓰지 않게). 로그인은 주소 한도에 막히면 닉네임 한도를 세지 않는다(한 주소가 남의 로그인을 모든 주소에서 막지 못하게). 없는 닉네임도 가짜 변환 값(`DUMMY_HASH`)과 맞춰 본다(응답 시간으로 가입 여부를 알 수 없게). 규칙상 있을 수 없는 길이의 닉네임만 바로 `auth` — 금칙어로는 거르지 않는다(금칙어가 늘어도 예전 이름은 들어와야). 계정 지우기도 scrypt 전에 로그인 한도를 쓰고, 비밀번호만 틀리면 `auth` + detail `password`(로그인이 풀린 것과 가른다). `me`는 `renewed`(하루 넘게 안 쓴 로그인을 지금으로 새로 적음 — 처리기가 쿠키를 다시 준다)를 함께 답하고, 365일 지난 열쇠는 그 문장에서 지운다(로그인할 때 그 선수의 만료 열쇠도). 한도 실패에 `retryAfterSec`(그 한도의 창 길이 — 위쪽 어림).
+> - Task 3.5: 답 타입은 `src/online/types.ts`(`BoardRow`·`Board`·`SubmitAnswer` + `AccountAnswer`·`ApiErrorCode`). `getBoard`는 `sim`을 받지 않고 늘 지금 `SIM_VERSION`. `submitRecord(db, playerId, body: unknown)`. 올리기 전 순위는 저장 문장 안의 CTE로 읽는다(같은 문장은 바뀌기 전 표를 본다 — 왕복 셋 → 둘). `Board.me`는 기록이 있으면 10위 안이어도 둔다(top의 같은 줄). 순위 문장은 `records_board` 인덱스를 쓴다(PGlite EXPLAIN: 칸 조건 Bitmap Index Scan → DISTINCT ON용 정렬, 한 칸 7,500줄 13ms). 검증을 건너뛰는 직접 넣기는 시험 파일 안 도우미(`put`)에만.
+> - Task 3.6: `handle(route, req, deps | undefined)` — 준비물이 없으면 500 `server`. 오류 코드·상태는 `ApiErrorCode` 주석: 형식 415 `type` · 크기 413 `size` · JSON·모양 400 `body` · 주소 조건 400 `query` · cell·decode·조작 기록 검사 까닭은 400 + 그 코드 · unfinished만 422 `rejected` · 429에 `Retry-After`. 로그아웃은 몸통을 읽지 않는다. 모르는(만료된) 열쇠가 오면 쿠키를 지운다. `GET /api/nickname`도 같은 상태 규칙(중복 409). `env.ts`는 `depsFromEnv`(순수 — 시험) + `deploymentDeps`(성공만 기억, 모자라면 요청마다 로그 한 줄). Neon 드라이버는 접속 문자열을 첫 질의 때에야 보고 그 오류 문장에 접속 문자열(비밀번호 포함)을 싣는다 → `depsFromEnv`가 같은 규칙으로 먼저 거른다.
+> - Task 3.7에서 볼 것: Vercel 함수에서 `new URL(req.url).origin`이 페이지 출처(`https://all-out-gt.vercel.app`)와 같은지 — 다르면(http·내부 호스트) 모든 POST가 403이다.
 > - 주의: 개발 서버·E2E(미리보기)에는 접속 주소 머리글이 없어 모든 요청이 한 대상(`unknown`)이다 → 가입 한도(한 시간 5번)에 걸릴 수 있다. 미리보기는 메모리 DB라 다시 켜면 한도도 풀리지만, 개발 서버(`.pglite/`)는 다시 켜도 한도 기록이 한 시간 남는다.
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (또는 superpowers:subagent-driven-development) to implement this plan task-by-task.
