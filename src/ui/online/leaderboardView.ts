@@ -1,0 +1,174 @@
+import './leaderboard.css';
+import type { CarClass } from '../../sim/vehicle/types';
+import { h } from '../kit/dom';
+import { button, trackHead, type TrackHeadData } from '../kit/parts';
+import { keycap } from '../kit/promptBar';
+import { CLASS_TABS, type BoardLine, type BoardView, type ClassTab } from './boardModel';
+
+/**
+ * 전체 순위 화면의 판(설계 2-0 · 2-3): 코스 머리(지도 · 트랙 이름 · 노면 · 인원) + 등급 탭 → 순위표.
+ * 화면 제목·조작 안내 줄·키는 메뉴 화면(5.6 `leaderboard`)이 맡고, 이것은 그 안의 판 하나만 그린다(시안 lab/leaderboard.ts도 같은 것을 부른다).
+ *
+ * 순위표 한 줄 = 순위 · 닉네임 · 차(등급 + 짧은 이름) · 주행 보조 · 시각 · 1위와의 차이. 숫자 열은 오른쪽 끝에 맞춘다(레이스 결과표와 같다).
+ * - 내 줄은 흰 판(레이스 결과표의 내 줄과 같다). 이 화면에서 흰 판은 그것 하나 — 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
+ * - 1~3위는 순위 숫자만 넓은 글꼴·밝게(색을 더하지 않는다), 1위 시각은 전체 최고 보라.
+ * - 내가 10위 밖이면 「⋮」 줄 뒤에 내 줄. 로그인 전이면 그 자리에 로그인 안내 한 줄.
+ * - 불러오는 동안은 같은 짜임의 빈 막대 열 줄, 빈 순위표·못 불러옴은 표 자리에 한 줄(못 불러옴은 다시 불러오기 단추).
+ * 닉네임은 글자(textContent)로만 넣는다(설계 6절).
+ */
+
+export type BoardState = { kind: 'loading' } | { kind: 'error' } | { kind: 'board'; view: BoardView };
+
+export interface LeaderboardData {
+  /** 트랙 머리(지도 · 이름). sub는 이 판이 「노면 · 인원」으로 바꿔 쓴다. */
+  track: TrackHeadData;
+  /** 노면 이름(「마른 노면」). */
+  surface: string;
+  tab: ClassTab;
+  state: BoardState;
+  /** 로그인 전: 내 줄 대신 로그인 안내 한 줄. */
+  guest: boolean;
+  /** 로그인 키캡 글자(기본 L). */
+  loginKey?: string;
+}
+
+export interface LeaderboardHandlers {
+  onTab(tab: ClassTab): void;
+  onRetry(): void;
+}
+
+const COLS: readonly string[] = ['순위', '닉네임', '차', '주행 보조', '기록', '차이'];
+/** 빈 막대 줄의 닉네임 폭(줄마다 다르게 — 한 덩어리 줄무늬로 보이지 않게). */
+const SKEL_NICK = [0.62, 0.48, 0.7, 0.4, 0.56, 0.66, 0.44, 0.58, 0.5, 0.36];
+
+function classChip(parent: Element, c: CarClass | undefined): void {
+  const chip = h('span', 'ol-cls', parent, c ?? '');
+  if (!c) chip.classList.add('is-none');
+  else chip.setAttribute('aria-label', `${c} 클래스`);
+}
+
+function boardLine(parent: Element, l: BoardLine): HTMLElement {
+  const row = h('div', `ol-lb__row${l.me ? ' is-me' : ''}${l.podium ? ' is-podium' : ''}`, parent);
+  row.setAttribute('role', 'row');
+  if (l.podium) row.dataset.place = String(l.podium);
+  const cell = (cls: string, text?: string): HTMLElement => {
+    const c = h('span', `ol-lb__c ${cls}`, row, text);
+    c.setAttribute('role', 'cell');
+    return c;
+  };
+  cell(`ol-lb__rank${l.podium ? ' k-wide' : ' k-num'}`, l.rank);
+  cell('ol-lb__nick', l.nickname);
+  const car = cell('ol-lb__car');
+  classChip(car, l.carClass);
+  h('span', 'ol-lb__carname', car, l.car);
+  cell('ol-lb__assist', l.assist);
+  cell(`ol-lb__time k-num${l.leader ? ' is-leader' : ''}`, l.time);
+  cell('ol-lb__gap k-num', l.gap ?? '');
+  return row;
+}
+
+function skeletonLine(parent: Element, i: number): void {
+  const row = h('div', 'ol-lb__row is-skel', parent);
+  row.setAttribute('aria-hidden', 'true');
+  const bar = (cls: string, w?: number): void => {
+    const c = h('span', `ol-lb__c ${cls}`, row);
+    const b = h('span', 'ol-skel', c);
+    if (w !== undefined) b.style.width = `${Math.round(w * 100)}%`;
+  };
+  bar('ol-lb__rank');
+  bar('ol-lb__nick', SKEL_NICK[i % SKEL_NICK.length]);
+  bar('ol-lb__car');
+  bar('ol-lb__assist');
+  bar('ol-lb__time');
+  bar('ol-lb__gap');
+}
+
+export class LeaderboardView {
+  readonly el: HTMLDivElement;
+  private readonly head: ReturnType<typeof trackHead>;
+  private readonly tabs: HTMLButtonElement[] = [];
+  private readonly body: HTMLDivElement;
+  private readonly on: LeaderboardHandlers;
+  /** 못 불러옴 상태의 다시 불러오기 단추(포커스 대상). 다른 상태면 null. */
+  retry: HTMLButtonElement | null = null;
+
+  constructor(parent: Element, on: LeaderboardHandlers) {
+    this.on = on;
+    this.el = h('div', 'ol-lb', parent);
+    // 다시 불러오기 단추의 흰 판이 이 판 안에서 움직인다.
+    this.el.dataset.plateHost = '';
+    const top = h('div', 'ol-lb__head', this.el);
+    this.head = trackHead(top, { cls: 'ol-lb__track' });
+    const tabs = h('div', 'k-seg ol-lb__tabs', top);
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', '차 등급');
+    for (const t of CLASS_TABS) {
+      const b = h('button', 'k-seg__opt ol-lb__tab', tabs, t.label);
+      b.type = 'button';
+      b.tabIndex = -1;
+      b.setAttribute('role', 'tab');
+      b.dataset.tab = t.value;
+      b.addEventListener('click', () => this.on.onTab(t.value));
+      this.tabs.push(b);
+    }
+    this.body = h('div', 'ol-lb__body', this.el);
+  }
+
+  set(d: LeaderboardData): void {
+    const total = d.state.kind === 'board' && !d.state.view.empty ? ` · ${d.state.view.total}` : '';
+    this.head.set({ ...d.track, sub: `${d.surface}${total}` });
+    this.el.setAttribute('aria-label', `${d.track.name} ${d.surface} 전체 순위`);
+    for (const b of this.tabs) {
+      const on = b.dataset.tab === d.tab;
+      b.classList.toggle('is-selected', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+
+    this.body.replaceChildren();
+    this.retry = null;
+    this.el.dataset.state = d.state.kind;
+    const s = d.state;
+    if (s.kind === 'error') {
+      const msg = h('div', 'ol-lb__msg', this.body);
+      h('p', 'ol-lb__msgline', msg, '순위를 불러오지 못했습니다');
+      this.retry = button(msg, '다시 불러오기', () => this.on.onRetry());
+      this.retry.classList.add('ol-lb__retry');
+      return;
+    }
+    if (s.kind === 'board' && s.view.empty) {
+      const msg = h('div', 'ol-lb__msg', this.body);
+      h('p', 'ol-lb__msgline', msg, '아직 기록이 없습니다');
+      if (d.guest) this.guestLine(d.loginKey);
+      return;
+    }
+
+    const table = h('div', 'ol-lb__table', this.body);
+    table.setAttribute('role', 'table');
+    const cols = h('div', 'ol-lb__cols', table);
+    cols.setAttribute('role', 'row');
+    COLS.forEach((c, i) => h('span', `ol-lb__c ol-lb__col${i}`, cols, c).setAttribute('role', 'columnheader'));
+    if (s.kind === 'loading') {
+      this.el.setAttribute('aria-busy', 'true');
+      for (let i = 0; i < 10; i++) skeletonLine(table, i);
+      return;
+    }
+    this.el.removeAttribute('aria-busy');
+    s.view.lines.forEach((l) => boardLine(table, l));
+    if (s.view.meBelow) {
+      const gap = h('div', 'ol-lb__more', table);
+      gap.setAttribute('aria-hidden', 'true');
+      h('span', 'ol-lb__dots', gap, '⋮');
+      boardLine(table, s.view.meBelow);
+    }
+    if (d.guest) this.guestLine(d.loginKey);
+  }
+
+  /** 로그인 전: 내 줄 자리의 안내 한 줄 + 키. */
+  private guestLine(key = 'L'): void {
+    const line = h('div', 'ol-lb__guest', this.body);
+    h('span', 'ol-lb__guesttext', line, '로그인하면 내 순위가 여기에 나옵니다');
+    const k = h('span', 'ol-lb__guestkey', line);
+    keycap(k, key);
+    h('span', '', k, '로그인');
+  }
+}

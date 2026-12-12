@@ -1,0 +1,393 @@
+/*
+ * 전체 순위 판(leaderboardView.ts). 토큰은 ../kit/tokens.css, 트랙 머리·세그먼트 모양은 킷 그대로.
+ * 표가 왼쪽 단(540u)보다 넓어 가림막이 풀리는 자리까지 나가므로 맨 글자가 아니라 흐린 유리 판(.k-panel과 같은 바탕) 위에 놓는다 —
+ * 가장 가까운 형제인 레이스 결과표(HUD)와 같은 그릇이다. 판은 왼쪽 정렬선에서 시작하고 차(장면 오른쪽)는 비켜 둔다.
+ */
+.ol-lb {
+  --row-pad: calc(16 * var(--u));
+  --row-h: max(28px, calc(44 * var(--u)));
+  position: relative;
+  box-sizing: border-box;
+  width: min(max(780px, calc(940 * var(--u))), calc(100vw - 2 * var(--safe-x)));
+  padding: calc(26 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
+  border-radius: var(--r-panel);
+  /* 빽빽한 숫자 표라 킷 패널(--graphite .72)보다 한 단계 짙게 — 뒤 장면의 흰 차선이 글자 사이로 비치지 않게(결과표 .78과 같은 결). */
+  background: rgba(var(--ink-rgb), 0.82);
+  -webkit-backdrop-filter: var(--panel-blur);
+  backdrop-filter: var(--panel-blur);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+/* ── 머리: 트랙(지도 · 이름 · 노면 · 인원) │ 등급 탭 ─────────────────────── */
+.ol-lb__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-24);
+  padding: 0 calc(var(--row-pad) - 16 * var(--u)) calc(18 * var(--u));
+}
+
+.ol-lb__track {
+  flex: 1 1 auto;
+}
+
+/* 등급 탭: 세그먼트 모양(킷)을 그대로, 포커스 판 없이 ←→·클릭으로 바로 바뀐다. 칸은 같은 폭. */
+.ol-lb__tabs {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max(52px, calc(72 * var(--u)));
+  gap: var(--s-4);
+}
+
+.ol-lb__tab {
+  appearance: none;
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: color var(--t-plate) var(--ease);
+}
+
+.ol-lb__tab:not(.is-selected):hover {
+  color: rgba(var(--paper-rgb), 0.86);
+}
+
+.ol-lb__tab:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+/*
+ * ── 표: 순위 │ 닉네임 │ 차 │ 주행 보조 │ 기록 │ 차이 ──
+ * 줄은 표의 열을 물려받는다(subgrid — 레이스 결과표와 같은 방법). 줄의 좌우 여백(내 줄 흰 판의 안쪽 여백)은 물려받은 양끝 칸에서
+ * 빠지므로 양끝 칸에 그만큼 더해 둔다. 숫자 열(기록·차이)은 오른쪽 끝을 맞춘다.
+ */
+.ol-lb__table {
+  --c-rank: max(36px, calc(60 * var(--u)));
+  --c-car: max(124px, calc(164 * var(--u)));
+  --c-assist: max(62px, calc(90 * var(--u)));
+  --c-time: max(76px, calc(116 * var(--u)));
+  --c-gap: max(64px, calc(96 * var(--u)));
+  display: grid;
+  grid-template-columns:
+    calc(var(--c-rank) + var(--row-pad)) minmax(0, 1fr) var(--c-car) var(--c-assist) var(--c-time)
+    calc(var(--c-gap) + var(--row-pad));
+  column-gap: var(--s-16);
+}
+
+.ol-lb__cols,
+.ol-lb__row,
+.ol-lb__more {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 0 var(--row-pad);
+}
+
+/* subgrid가 없는 브라우저: 같은 열 폭을 줄마다 다시 적는다. */
+@supports not (grid-template-columns: subgrid) {
+  .ol-lb__cols,
+  .ol-lb__row,
+  .ol-lb__more {
+    grid-template-columns: var(--c-rank) minmax(0, 1fr) var(--c-car) var(--c-assist) var(--c-time) var(--c-gap);
+    column-gap: var(--s-16);
+  }
+}
+
+.ol-lb__cols {
+  padding-bottom: calc(10 * var(--u));
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--mute);
+}
+
+.ol-lb__c {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ol-lb__col4,
+.ol-lb__col5,
+.ol-lb__time,
+.ol-lb__gap {
+  text-align: right;
+}
+
+.ol-lb__row {
+  height: var(--row-h);
+  border-radius: var(--r-plate);
+  animation: ol-row-in 0.4s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+.ol-lb__row + .ol-lb__row {
+  box-shadow: inset 0 1px 0 var(--hair);
+}
+
+/* 1~10위가 차례로(40ms) 떠오른다 — 메뉴 화면 진입과 같은 간격. */
+.ol-lb__row:nth-child(2) { animation-delay: 0.04s; }
+.ol-lb__row:nth-child(3) { animation-delay: 0.08s; }
+.ol-lb__row:nth-child(4) { animation-delay: 0.12s; }
+.ol-lb__row:nth-child(5) { animation-delay: 0.16s; }
+.ol-lb__row:nth-child(6) { animation-delay: 0.2s; }
+.ol-lb__row:nth-child(7) { animation-delay: 0.24s; }
+.ol-lb__row:nth-child(8) { animation-delay: 0.28s; }
+.ol-lb__row:nth-child(9) { animation-delay: 0.32s; }
+.ol-lb__row:nth-child(10) { animation-delay: 0.36s; }
+.ol-lb__row:nth-child(n + 11) { animation-delay: 0.4s; }
+
+@keyframes ol-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8 * var(--u)));
+  }
+}
+
+/* 순위: 4위부터는 좁은 숫자·흐리게, 1~3위는 넓은 글꼴·밝게(색은 더하지 않는다). */
+.ol-lb__rank {
+  font-size: max(15px, calc(21 * var(--u)));
+  color: var(--mute);
+}
+
+.ol-lb__rank.k-wide {
+  font-size: max(14px, calc(19 * var(--u)));
+  color: var(--paper);
+}
+
+.ol-lb__nick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: max(15px, calc(19 * var(--u)));
+  font-weight: 600;
+  color: var(--paper);
+}
+
+/* 차: 등급 딱지(폭이 같아 이름이 위아래로 맞는다) + 짧은 이름 */
+.ol-lb__car {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  overflow: hidden;
+}
+
+.ol-lb__carname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-14);
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.86);
+}
+
+.ol-cls {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: max(18px, calc(24 * var(--u)));
+  height: max(18px, calc(22 * var(--u)));
+  border-radius: var(--r-plate);
+  box-shadow: inset 0 0 0 1px var(--faint);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--mute);
+}
+
+.ol-cls.is-none {
+  box-shadow: none;
+}
+
+/* 주행 보조: 덜 눈에 띄게(작은 보조 글자 — 그래도 대비 4.5:1은 지킨다) */
+.ol-lb__assist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--mute);
+}
+
+.ol-lb__time {
+  font-size: max(15px, calc(22 * var(--u)));
+  color: var(--paper);
+}
+
+/* 1위 시각 = 이 순위표의 최고(전체 최고 보라 — 숫자에만) */
+.ol-lb__time.is-leader {
+  color: var(--best);
+}
+
+.ol-lb__gap {
+  font-size: var(--fs-16);
+  font-weight: 500;
+  color: var(--mute);
+}
+
+/* ── 내 줄: 흰 판(레이스 결과표의 내 줄과 같다). 보라는 흰 바탕에서도 읽히게 짙게 ── */
+.ol-lb__row.is-me {
+  background: var(--paper);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.ol-lb__row.is-me + .ol-lb__row {
+  box-shadow: none;
+}
+
+.ol-lb__row.is-me :is(.ol-lb__rank, .ol-lb__nick, .ol-lb__time) {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ol-lb__row.is-me :is(.ol-lb__carname, .ol-lb__gap) {
+  color: rgba(var(--ink-rgb), 0.74);
+}
+
+.ol-lb__row.is-me .ol-lb__assist {
+  color: rgba(var(--ink-rgb), 0.6);
+}
+
+.ol-lb__row.is-me .ol-cls {
+  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.4);
+  color: rgba(var(--ink-rgb), 0.74);
+}
+
+.ol-lb__row.is-me .ol-lb__time.is-leader {
+  color: #7a1fd0;
+}
+
+/* 10위 밖의 내 줄 앞: 건너뛴 줄들 */
+.ol-lb__more {
+  height: max(14px, calc(22 * var(--u)));
+  font-size: var(--fs-16);
+  line-height: 1;
+  color: var(--faint);
+}
+
+.ol-lb__dots {
+  grid-column: 1;
+}
+
+/* ── 로그인 전: 내 줄 자리의 안내 한 줄 ── */
+.ol-lb__guest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-24);
+  min-height: var(--row-h);
+  margin-top: calc(10 * var(--u));
+  padding: calc(6 * var(--u)) var(--row-pad) 0;
+  border-top: 1px solid var(--hair);
+}
+
+.ol-lb__guesttext {
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--paper);
+}
+
+.ol-lb__guestkey {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+  font-size: var(--fs-14);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--mute);
+}
+
+/* ── 빈 순위표 · 못 불러옴: 표 자리에 한 줄 ── */
+.ol-lb__msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-24);
+  padding: calc(40 * var(--u)) var(--row-pad) calc(44 * var(--u));
+  border-top: 1px solid var(--hair);
+}
+
+.ol-lb__msgline {
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  color: var(--paper);
+}
+
+/* ── 불러오는 중: 같은 짜임의 빈 막대 열 줄. 빛이 판 전체를 한 번에 지나가도록 위상을 화면 기준으로 맞춘다 ── */
+.ol-lb__row.is-skel {
+  animation: none;
+}
+
+.ol-skel {
+  display: block;
+  height: max(9px, calc(12 * var(--u)));
+  border-radius: calc(3 * var(--u));
+  background: linear-gradient(90deg, rgba(var(--paper-rgb), 0.06) 0%, rgba(var(--paper-rgb), 0.13) 50%, rgba(var(--paper-rgb), 0.06) 100%) fixed 0 0 / 200vw 100%;
+  animation: ol-skel-sweep 1.6s linear infinite;
+}
+
+@keyframes ol-skel-sweep {
+  from {
+    background-position: 100vw 0;
+  }
+  to {
+    background-position: -100vw 0;
+  }
+}
+
+.ol-lb__rank .ol-skel {
+  width: 50%;
+}
+
+.ol-lb__car .ol-skel {
+  width: 70%;
+}
+
+.ol-lb__assist .ol-skel {
+  width: 60%;
+  opacity: 0.6;
+}
+
+.ol-lb__time .ol-skel {
+  width: 80%;
+  margin-left: auto;
+}
+
+.ol-lb__gap .ol-skel {
+  width: 64%;
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-lb__row {
+    animation-name: ol-fade-only;
+  }
+
+  .ol-skel {
+    animation: none;
+  }
+
+  .ol-lb__tab {
+    transition: none;
+  }
+}
+
+@keyframes ol-fade-only {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 화면 안의 자리(메뉴 화면 `leaderboard`): 제목 아래, 왼쪽 정렬선에서 — 다른 메뉴 화면의 본문(.mn-body)과 같은 위쪽 선. */
+.ol-lb-place {
+  position: absolute;
+  left: var(--safe-x);
+  top: calc(156 * var(--u));
+}
