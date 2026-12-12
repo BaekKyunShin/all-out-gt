@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { devApi } from './server/devApi.ts';
 
 /**
  * 라이선스를 확인하지 못한 개발 확인용 모델(public/dev-assets, gitignore)은 배포 빌드에 싣지 않는다.
@@ -22,7 +23,8 @@ function dropDevAssets(): Plugin {
 
 // 포트를 고정해야 브라우저 저장소(localStorage)의 출처가 바뀌지 않는다.
 export default defineConfig({
-  plugins: [dropDevAssets()],
+  // devApi: 개발·미리보기 서버의 /api(배포는 Vercel 함수 — server/devApi.ts)
+  plugins: [dropDevAssets(), devApi()],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: { target: 'es2022', chunkSizeWarningLimit: 2500 },

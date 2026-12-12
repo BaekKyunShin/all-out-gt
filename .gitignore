@@ -28,5 +28,8 @@ public/dev-assets
 # Vercel 연결 정보·빌드 결과물(로컬 전용)
 .vercel
 
+# 개발 서버 /api의 PGlite DB(server/devApi.ts)
+.pglite
+
 # 성능 측정 빌드(scripts/perf — 측정 빌드 dist-perf, 비교용 기준 빌드 dist-base 등)
 dist-*
