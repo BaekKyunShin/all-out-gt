@@ -27,7 +27,7 @@ import { regenRefusal, staleBaseline } from './versionGuard';
  * 다른 엔진에서 같은지는 보장하지 않는다(calibrate 이분법·트랙의 CatmullRomCurve3가 Math를 쓴다 — 설계 5절 R-4).
  */
 const UPDATE = process.env.UPDATE_SIM_FINGERPRINT === '1';
-/** 지문만 다시 만드는 명령(처음 만들 때). SIM_VERSION을 올렸으면 versionGuard의 REGEN_BASELINES로 두 기준 파일을 함께. */
+/** 지문만 다시 만드는 명령(처음 만들 때). SIM_VERSION을 올렸으면 versionGuard의 REGEN_BASELINES로 기준 파일을 모두. */
 const REGEN = 'UPDATE_SIM_FINGERPRINT=1 npx vitest run --project unit src/sim/simFingerprint.test.ts';
 const FILE = fileURLToPath(new URL('./simFingerprint.json', import.meta.url));
 

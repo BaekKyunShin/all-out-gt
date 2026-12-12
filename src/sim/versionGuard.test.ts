@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REGEN_BASELINES, regenRefusal, staleBaseline } from './versionGuard';
+import { REGEN_BASELINES, REGEN_LAP_FIXTURE, regenRefusal, staleBaseline } from './versionGuard';
 
 describe('staleBaseline(기준 파일이 지금 물리·SIM_VERSION과 맞는지)', () => {
   it('바뀐 것도 없고 버전도 같으면 문제없다', () => {
@@ -45,5 +45,15 @@ describe('regenRefusal(기준 파일을 다시 써도 되는지)', () => {
 
   it('버전을 내렸으면 쓰지 않는다', () => {
     expect(regenRefusal({ savedSim: 3, sim: 2, changed: [] })).toContain('내릴 수 없다');
+  });
+});
+
+describe('REGEN_BASELINES(버전을 올린 뒤 한 번에 다시 만드는 명령)', () => {
+  it('지문·기록 도전 기준값을 만든 다음 키보드 한 바퀴 고정본을 만든다(앞 명령이 실패하면 멈춘다)', () => {
+    const steps = REGEN_BASELINES.split(' && ');
+    expect(steps[0]).toContain('UPDATE_SIM_FINGERPRINT=1 UPDATE_SOLO_GOLDEN=1');
+    expect(steps[0]).toContain('src/sim/simFingerprint.test.ts src/sim/race/soloGolden.test.ts');
+    expect(steps[1]).toBe(REGEN_LAP_FIXTURE);
+    expect(REGEN_LAP_FIXTURE).toBe('UPDATE_LAP_FIXTURE=1 npx vitest run --project slow src/sim/race/lapFixture.slow.test.ts');
   });
 });
