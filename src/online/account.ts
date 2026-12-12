@@ -20,6 +20,7 @@ export class AccountState {
   /**
    * 새로 알게 될 때마다 오른다(set·clear — 값이 같아도 — · 다른 탭의 바뀜 · 새 refresh).
    * refresh는 부를 때의 번호와 답이 온 때의 번호가 같을 때만 답을 쓴다 — 날아가는 동안 더 새로 안 것을 늦은 답이 덮지 않게.
+   * 다른 요청(기록 올리기)도 stamp·clearIf로 같은 규칙을 쓴다.
    */
   private epoch = 0;
 
@@ -56,6 +57,21 @@ export class AccountState {
   clear(): void {
     this.epoch++;
     this.apply(undefined);
+  }
+
+  /** 지금 로그인 상태의 표식. 로그인 열쇠를 싣는 요청을 보내기 직전에 받아 두었다가 그 요청이 auth로 답하면 clearIf에 넘긴다. */
+  stamp(): number {
+    return this.epoch;
+  }
+
+  /**
+   * 표식을 받은 뒤 set·clear·다른 탭의 바뀜·새 refresh가 없었을 때만 지운다(지웠으면 참). 오래 걸리는 올리기 사이 로그아웃 → 다른 계정으로
+   * 로그인했는데, 옛 열쇠로 보낸 요청의 늦은 auth가 새 로그인을 지우지 않게.
+   */
+  clearIf(stamp: number): boolean {
+    if (stamp !== this.epoch) return false;
+    this.clear();
+    return true;
   }
 
   /**

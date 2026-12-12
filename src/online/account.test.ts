@@ -404,3 +404,67 @@ describe('다른 탭(storage 이벤트)', () => {
     expect(account.nickname).toBeUndefined();
   });
 });
+
+describe('stamp · clearIf — 보낼 때의 상태가 그대로일 때만 지우기(늦게 온 auth 답)', () => {
+  /** 답하지 않는 me — refresh를 부르기만 한다. */
+  const silent: Pick<Api, 'me'> = { me: () => new Promise<ApiResult<AccountAnswer>>(() => {}) };
+
+  it('표식을 받은 뒤 아무 일도 없었으면 지우고 참', () => {
+    const mem = storedAs('김GT');
+    const account = new AccountState(mem);
+    const { seen } = watch(account);
+    const stamp = account.stamp();
+    expect(account.clearIf(stamp)).toBe(true);
+    expect(account.nickname).toBeUndefined();
+    expect(mem.map.has(ACCOUNT_KEY)).toBe(false);
+    expect(seen).toEqual([undefined]);
+  });
+
+  it('표식을 받기만 해서는 아무것도 바뀌지 않는다(알림·쓰기 없음)', () => {
+    const mem = storedAs('김GT');
+    mem.writes = 0;
+    const account = new AccountState(mem);
+    const { seen } = watch(account);
+    account.stamp();
+    account.stamp();
+    expect(account.nickname).toBe('김GT');
+    expect(seen).toEqual([]);
+    expect(mem.writes).toBe(0);
+  });
+
+  it.each<[string, (a: AccountState) => void]>([
+    ['다른 계정으로 로그인', (a) => a.set('다른닉')],
+    ['같은 닉네임으로 다시 로그인(값은 그대로)', (a) => a.set('김GT')],
+    ['로그아웃 뒤 다시 로그인', (a) => (a.clear(), a.set('김GT'))],
+    ['서버에 다시 맞추기(refresh)', (a) => void a.refresh(silent)],
+  ])('표식을 받은 뒤 %s 했으면 지우지 않고 거짓', (_why, change) => {
+    const account = new AccountState(storedAs('김GT'));
+    const stamp = account.stamp();
+    change(account);
+    const now = account.nickname;
+    expect(account.clearIf(stamp)).toBe(false);
+    expect(account.nickname).toBe(now);
+    expect(now).toBeDefined();
+  });
+
+  it('표식을 받은 뒤 다른 탭이 로그인을 바꿨으면 지우지 않는다', () => {
+    const mem = storedAs('김GT');
+    const win = new FakeWindow();
+    const account = new AccountState(mem);
+    account.listen(win);
+    const stamp = account.stamp();
+    mem.setItem(ACCOUNT_KEY, JSON.stringify({ nickname: '다른닉' }));
+    win.fire(ACCOUNT_KEY);
+    expect(account.clearIf(stamp)).toBe(false);
+    expect(account.nickname).toBe('다른닉');
+  });
+
+  it('지운 뒤에는 옛 표식이 다시 지우지 못한다(다시 로그인한 것을 지키게)', () => {
+    const account = new AccountState(storedAs('김GT'));
+    const stamp = account.stamp();
+    expect(account.clearIf(stamp)).toBe(true);
+    account.set('김GT');
+    expect(account.clearIf(stamp)).toBe(false);
+    expect(account.nickname).toBe('김GT');
+  });
+});
