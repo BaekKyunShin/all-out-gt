@@ -94,7 +94,7 @@ export class ChallengeSession {
         this.target = playbackOf(best);
         this.targetEntry = best;
       } catch {
-        // 모양은 맞는데 바이트가 깨진 기록: 저장소에서도 버리고(차별 최고 시각은 남는다) 목표 없이 겨룬다.
+        // 모양은 맞는데 바이트가 깨진 기록: 저장소에서도 버리고(차별 최고는 남는다) 목표 없이 겨룬다.
         store.discardBest(setup.trackId, surface);
       }
     }
@@ -174,7 +174,7 @@ export class ChallengeSession {
       // 10분이 넘은 판(자리를 비운 판 등): 기록이 잘렸으니 내지 않는다. 지금 칸과 견준 시각만 보이고,
       // 「직전보다 …초 빨라졌습니다」의 견줄 판(previousMs)으로도 삼지 않는다.
       const slot = this.store.slot(s.trackId, surface);
-      const result: SubmitResult = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: slot?.carBest[s.carId] };
+      const result: SubmitResult = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: slot?.cars[s.carId]?.lapMs };
       this.outcome = { result, view: tooLongView(result, lapMs), entry: undefined, saved: false };
       return this.outcome;
     }
@@ -202,7 +202,7 @@ export class ChallengeSession {
       // 저장하면 다음에 읽을 때 칸이 통째로 버려질 기록: 저장하지 않고 지금 칸과 견준 결과만 보인다.
       saved = false;
       const slot = this.store.slot(s.trackId, surface);
-      result = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: slot?.carBest[s.carId] };
+      result = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: slot?.cars[s.carId]?.lapMs };
     }
     const view = outcomeView(result, lapMs, saved, this.previousMs);
     if (result.newBest) {

@@ -69,6 +69,18 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/** 다른 탭의 바뀜 알림에서 읽는 것(브라우저 StorageEvent의 일부 — 시험은 가짜를 넘긴다). */
+export interface StorageChange {
+  /** 바뀐 키. null이면 그 저장소를 통째로 비웠다(clear). */
+  readonly key: string | null;
+}
+
+/** storage 이벤트를 들을 곳(브라우저에서는 window). */
+export interface StorageEventSource {
+  addEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
+  removeEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
+}
+
 const TIMES: readonly string[] = ['day', 'sunset', 'night'];
 const WEATHERS: readonly string[] = ['clear', 'rain', 'fog', 'snow'];
 const QUALITIES: readonly string[] = ['low', 'medium', 'high'];

@@ -278,7 +278,8 @@ describe('ChallengeSession', () => {
       expect(s!.gapMs()).toBeUndefined();
       // 풀 수 없는 최고 기록은 저장소에서도 버리고(설정 화면이 알린다), 차별 최고 시각은 남긴다.
       expect(store.slot('proving', 'dry')?.best).toBeUndefined();
-      expect(store.slot('proving', 'dry')?.carBest).toEqual({ [CAR.id]: entry.lapMs, 'mazda-rx7': entry.lapMs + 9000 });
+      const cars = store.slot('proving', 'dry')?.cars ?? {};
+      expect(Object.fromEntries(Object.entries(cars).map(([id, c]) => [id, c.lapMs]))).toEqual({ [CAR.id]: entry.lapMs, 'mazda-rx7': entry.lapMs + 9000 });
       expect(store.dropped).toBe(true);
     }
   });
@@ -404,7 +405,7 @@ describe('ChallengeSession', () => {
     expect(f.view.note).toBe(TOO_LONG_NOTE);
     expect(f.view.rows.map((row) => row.k)).toEqual(['이번', '최고', '차이']);
     expect(f.view.rows[0]!.v).toBe(formatLapTime(lapMs));
-    expect(store.slot('proving', 'dry')).toEqual({ best: expect.objectContaining({ lapMs: best }), carBest: { [CAR.id]: best } });
+    expect(store.slot('proving', 'dry')).toEqual({ best: expect.objectContaining({ lapMs: best }), cars: { [CAR.id]: expect.objectContaining({ lapMs: best }) } });
     expect(s.target?.lapMs).toBe(best);
     // 자리를 비운 판은 「직전보다 …초 빨라졌습니다」의 견줄 판으로 삼지 않는다.
     expect(s.previousMs).toBeUndefined();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../../data/cars';
-import { GhostStore, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
+import { GhostStore, carBestOf, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
 import type { StorageLike } from '../../../save/store';
 import { SIM_VERSION } from '../../../sim/version';
 import { challengeCells, challengeTarget, surfaceLine, withRo } from './challengeModel';
@@ -36,7 +36,7 @@ const entry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   ...over,
 });
 
-const slotOf = (e: GhostEntry): ChallengeSlot => ({ best: e, carBest: { [e.carId]: e.lapMs } });
+const slotOf = (e: GhostEntry): ChallengeSlot => ({ best: e, cars: { [e.carId]: carBestOf(e) } });
 /** 맥락의 온전한 글만. */
 const texts = (t: { notes: readonly { text: string }[] }): string[] => t.notes.map((n) => n.text);
 
@@ -49,7 +49,7 @@ describe('challengeTarget — 설정 화면의 목표 줄', () => {
   });
 
   it('최고 기록이 버려진 칸(차별 시각만 남음)도 기록 없음이다', () => {
-    expect(challengeTarget({ carBest: { 'mazda-rx7': 90000 } }, { carId: 'mazda-rx7', assists: 0 }).goal).toBe('이번 주행이 첫 기록이 됩니다');
+    expect(challengeTarget({ cars: { 'mazda-rx7': carBestOf(entry({ carId: 'mazda-rx7', lapMs: 90000 })) } }, { carId: 'mazda-rx7', assists: 0 }).goal).toBe('이번 주행이 첫 기록이 됩니다');
   });
 
   it('같은 차·같은 보조·같은 물리 버전이면 목표 시각만(게임 표기, 소수 세 자리)', () => {

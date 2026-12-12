@@ -70,6 +70,8 @@ export class App {
     // 순서가 바뀌면 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 기록 도전 안내 카드 닫기·다시 시작으로 샌다(App.browser.slow.test.ts).
     this.game = new Game(canvas, uiRoot, launch);
     this.ghosts = new GhostStore(storage);
+    // 다른 탭이 기록 도전 기록을 쓰면 받아 합친다(R-8 — 이 탭이 쓸 때도 저장소의 최신을 먼저 합친다).
+    this.ghosts.listen(window);
     this.game.ghosts = this.ghosts;
     this.game.introSeen = this.save.data.seen.challengeIntro;
     this.game.onIntroSeen = () =>
