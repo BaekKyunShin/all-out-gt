@@ -6,7 +6,9 @@ import type { InputLog } from './ghostTypes';
  */
 export type LogProblem = 'ticks' | 'empty' | 'order' | 'mode' | 'value' | 'recover';
 
-const isKey = (v: number, keys: readonly number[]): boolean => keys.includes(v);
+/** 키보드로 낼 수 있는 값(KeyboardInput.readDriver): 가속·제동은 떼거나 누르거나, 조향은 왼쪽·없음·오른쪽. */
+const PEDAL_KEYS: readonly number[] = [0, 1];
+const STEER_KEYS: readonly number[] = [-1, 0, 1];
 
 /**
  * 남이 보낸 조작 기록을 다시 달리기(replayLog) 전에 본다(설계 3-3, R-1 · R-6). 사람이 키보드로 낸 기록만 받는다:
@@ -25,7 +27,7 @@ export function checkInputLog(log: InputLog): LogProblem | undefined {
     if (!Number.isInteger(c.tick) || c.tick <= prev || c.tick >= log.ticks) return 'order';
     prev = c.tick;
     if (c.steerMode !== 'keyboard') return 'mode';
-    if (!isKey(c.throttle, [0, 1]) || !isKey(c.brake, [0, 1]) || !isKey(c.steer, [-1, 0, 1])) return 'value';
+    if (!PEDAL_KEYS.includes(c.throttle) || !PEDAL_KEYS.includes(c.brake) || !STEER_KEYS.includes(c.steer)) return 'value';
   }
   prev = -1;
   for (const r of log.recovers) {
