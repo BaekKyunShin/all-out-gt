@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
+import { NEWS } from '../site/news';
 
 test('배포 빌드에는 개발 확인용 모델이 없고 에셋 출처 목록은 있다', async ({ request }) => {
   // public/dev-assets(라이선스 확인 안 된 모델)는 빌드 결과물에 실리면 안 된다(vite.config.ts의 drop-dev-assets).
@@ -68,7 +69,7 @@ test(`탭·홈 화면 아이콘과 로고(${page}): HTML이 가리키는 파일�
 });
 }
 
-test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 목록·차 12종·검색용 데이터가 HTML에 들어 있다', () => {
+test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 목록·소식 목록·검색용 데이터가 HTML에 들어 있다', () => {
   expect(existsSync('dist/site/index.html')).toBe(false);
   const html = readFileSync(LANDING_HTML, 'utf8');
   // 첫 화면의 주 버튼
@@ -77,10 +78,13 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const assets = JSON.parse(/<script type="application\/json" id="game-assets">([^<]*)<\/script>/.exec(html)![1]!) as string[];
   expect(assets.some((a) => /^\/assets\/game-.*\.js$/.test(a))).toBe(true);
   for (const a of assets) expect(existsSync(`dist${a}`), a).toBe(true);
-  // 차고: src/data/cars.ts의 차가 모두 카드로(검색 엔진이 읽는 정적 HTML), 썸네일 파일도 있다.
-  const cars = [...html.matchAll(/href="\/play\/\?car=([a-z0-9-]+)"/g)].map((m) => m[1]!);
-  expect(cars).toHaveLength(12);
-  for (const id of cars) expect(existsSync(`dist/assets/cars/thumbs/${id}.webp`), id).toBe(true);
+  // 소식: site/news.ts의 항목이 모두 정적 HTML로(검색 엔진이 읽는다), 각 줄은 실제 커밋으로 이어진다.
+  const rows = [...html.matchAll(/<li class="news__row" data-tag="[^"]+">\s*<a href="https:\/\/github\.com\/BaekKyunShin\/all-out-gt\/commit\/([0-9a-f]{7,40})"/g)];
+  expect(rows.length).toBe(NEWS.length);
+  expect(html).not.toContain('<!--@news-->');
+  // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
+  expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
+  expect(html).not.toMatch(/href="\/play\/\?car=/);
   // 랜딩이 쓰는 사진은 모두 빌드에 있다.
   for (const m of html.matchAll(/(?:src|srcset|href)="(\/site\/[^" ,]+)/g)) expect(existsSync(`dist${m[1]}`), m[1]).toBe(true);
   // 빌드 날짜 자리표시가 다 채워졌다.
@@ -89,10 +93,13 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(html).toContain('var game = ["track",');
   expect(html).not.toContain('<!--@cars-->');
   // 구조화 데이터: 올바른 JSON이고, FAQ 질문은 화면의 FAQ와 같다.
-  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as { '@graph': { '@type': string; mainEntity?: { name: string }[] }[] };
+  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as {
+    '@graph': { '@type': string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[];
+  };
   const faq = ld['@graph'].find((n) => n['@type'] === 'FAQPage')!;
-  const shown = [...html.matchAll(/<summary>([^<]+)<\/summary>/g)].map((m) => m[1]!.trim());
-  expect(faq.mainEntity!.map((q) => q.name)).toEqual(shown);
+  const shown = [...html.matchAll(/<summary>([^<]+)<\/summary><p>([^<]+)<\/p>/g)].map((m) => [m[1]!.trim(), m[2]!.trim()]);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(faq.mainEntity!.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(shown);
   expect(ld['@graph'].some((n) => n['@type'] === 'VideoGame')).toBe(true);
   expect(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]).toBe('https://all-out-gt.vercel.app/');
 });

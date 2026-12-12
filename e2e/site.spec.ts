@@ -1,23 +1,25 @@
 import { expect, test } from '@playwright/test';
 
-// 랜딩(배포 `/`, site/). 검색으로 들어온 사람이 버튼 한 번으로 게임에 들어가는지 본다.
+// 랜딩(배포 `/`, site/ — 포털형). 검색으로 들어온 사람이 버튼 한 번으로 게임에 들어가는지 본다.
 
-test('랜딩이 오류 없이 열리고, 「지금 무료로 달리기」를 누르면 게임(/play/)이 열린다 @smoke', async ({ page }) => {
+test('랜딩이 오류 없이 열리고, 시작 상자의 「게임 시작」을 누르면 게임(/play/)이 열린다 @smoke', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('브라우저에서 바로 달리는');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('ALL OUT GT');
   const cta = page.locator('[data-hero-cta]');
   await expect(cta).toBeVisible();
-  // 처음 온 사람: 버튼 아래 안내 한 줄이 보이고, 「기록 깨러 가기」는 없다.
+  // 처음 온 사람: 「게임 시작」, 내 기록은 빈 안내, 「기록 도전하기」는 없다.
   // 문구 셋 가운데 보이는 것만 본다(toHaveText는 숨은 글도 읽는다).
-  await expect(page.locator('.hero__note .v-new')).toBeVisible();
   await expect(cta.locator('.v-new')).toBeVisible();
   await expect(cta.locator('.v-back')).toBeHidden();
+  await expect(page.locator('.records__empty')).toBeVisible();
   await expect(page.locator('[data-beat]')).toBeHidden();
+  // 머리띠 오른쪽 끝에도 게임 시작이 있다.
+  await expect(page.locator('.gnb__start .v-new')).toBeVisible();
   await cta.click();
   await page.waitForURL('**/play/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
@@ -25,10 +27,26 @@ test('랜딩이 오류 없이 열리고, 「지금 무료로 달리기」를 누
   expect(errors).toEqual([]);
 });
 
-test('차고의 차 카드는 그 차로 바로 출발하는 주소다', async ({ page }) => {
+test('빠른 출발: 트랙과 시간·날씨를 고르면 그 조건으로 출발하는 주소가 된다', async ({ page }) => {
   await page.goto('/');
-  const card = page.locator('a[data-car="mclaren-720s"]');
-  await expect(card).toHaveAttribute('href', '/play/?car=mclaren-720s');
+  const go = page.locator('[data-quick-link]');
+  await expect(go).toHaveAttribute('href', '/play/?track=coast&tod=sunset&weather=clear');
+  await page.getByText('네오 시티', { exact: true }).click();
+  await page.getByText('밤 · 비', { exact: true }).click();
+  await expect(go).toHaveAttribute('href', '/play/?track=city&tod=night&weather=rain');
+});
+
+test('소식 탭: 고른 분류만 보이고, 줄은 실제 커밋으로 이어진다', async ({ page }) => {
+  await page.goto('/');
+  const rows = page.locator('[data-news] .news__row');
+  const all = await rows.count();
+  expect(all).toBeGreaterThan(0);
+  await page.getByRole('tab', { name: '공지' }).click();
+  await expect(page.getByRole('tab', { name: '공지' })).toHaveAttribute('aria-selected', 'true');
+  const shown = page.locator('[data-news] .news__row:visible');
+  expect(await shown.count()).toBeLessThan(all);
+  for (const tag of await shown.locator('.news__tag').allTextContents()) expect(tag).toBe('[공지]');
+  await expect(rows.first().locator('a')).toHaveAttribute('href', /^https:\/\/github\.com\/BaekKyunShin\/all-out-gt\/commit\/[0-9a-f]+$/);
 });
 
 test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 게임으로 옮긴다(광고·추적 파라미터만이면 랜딩에 남는다)', async ({ page }) => {
@@ -39,7 +57,7 @@ test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 
   await expect(page.locator('[data-hero-cta]')).toBeVisible();
 });
 
-test('휴대폰(터치만): 시작 버튼은 게임 대신 「PC로 링크 보내기」 — 공유 창이 없으면 링크 복사 안내를 연다', async ({ browser }) => {
+test('휴대폰(터치만): 정보 페이지 — 시작 버튼은 「PC로 링크 보내기」, 공유 창이 없으면 링크 복사 안내를 연다', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   const page = await ctx.newPage();
   await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }));
@@ -48,7 +66,10 @@ test('휴대폰(터치만): 시작 버튼은 게임 대신 「PC로 링크 보�
   const cta = page.locator('[data-hero-cta]');
   await expect(cta.locator('.v-touch')).toBeVisible();
   await expect(cta.locator('.v-new')).toBeHidden();
-  await expect(page.locator('.topbar__cta')).toBeHidden();
+  // 빠른 출발·내 기록은 PC에서만
+  await expect(page.locator('[data-quick]')).toBeHidden();
+  await expect(page.locator('#records')).toBeHidden();
+  await expect(page.locator('.gnb__start .v-touch')).toBeVisible();
   await cta.click();
   const sheet = page.locator('dialog[data-sheet]');
   await expect(sheet).toBeVisible();
@@ -58,7 +79,7 @@ test('휴대폰(터치만): 시작 버튼은 게임 대신 「PC로 링크 보�
   await ctx.close();
 });
 
-test('다시 온 사람: 지난 기록을 보이고, 시작 버튼은 「다시 달리기」, 서킷 링크에는 지난번 차가 붙는다', async ({ page }) => {
+test('다시 온 사람: 내 기록을 보이고, 시작 버튼은 「다시 달리기」, 트랙 링크에는 지난번 차가 붙는다', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
       'apex-overdrive:save',
@@ -70,10 +91,11 @@ test('다시 온 사람: 지난 기록을 보이고, 시작 버튼은 「다시 
   await expect(page.locator('[data-welcome]')).toContainText('1:03.061');
   await expect(page.locator('[data-hero-cta] .v-back')).toBeVisible();
   await expect(page.locator('[data-hero-cta] .v-new')).toBeHidden();
-  await expect(page.locator('.hero__note .v-back')).toBeVisible();
+  await expect(page.locator('.records__empty')).toBeHidden();
   // 기록이 있는 서킷의 기록 도전으로, 지난번 차를 타고
   await expect(page.locator('[data-beat]')).toHaveAttribute('href', '/play/?mode=challenge&track=coast&car=mclaren-720s');
   await expect(page.locator('[data-beat]')).toHaveText('기록 도전하기');
+  await expect(page.locator('[data-quick-link]')).toHaveAttribute('href', '/play/?track=coast&tod=sunset&weather=clear&car=mclaren-720s');
   await page.locator('a[data-base="/play/?track=city"]').click();
   await page.waitForURL('**/play/?track=city&car=mclaren-720s');
 });

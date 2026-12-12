@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import type { OutputAsset, OutputBundle } from 'rolldown';
 import type { Connect, Plugin } from 'vite';
 import { CARS } from '../src/data/cars';
+import { renderNews } from './news';
 import { GAME_PARAMS } from './params';
 
 /**
@@ -13,7 +14,8 @@ import { GAME_PARAMS } from './params';
  * - 개발 서버: 지금처럼 `/` = 게임(작업 습관·E2E 그대로), 랜딩은 `/site/`, `/play/`는 게임으로 넘긴다.
  *
  * 랜딩에 채우는 것
- * - `<!--@cars-->`: 차고 목록(src/data/cars.ts — 게임에 차가 늘면 같이 는다)
+ * - `<!--@cars-->`: 차고 목록(src/data/cars.ts — 게임에 차가 늘면 같이 는다). 포털형 첫 화면에는 자리가 없다.
+ * - `<!--@news-->`: 소식 목록(site/news.ts, 실제 커밋에서 옮긴 항목)
  * - `%BUILD_DATE%`·`%BUILD_DATE_KO%`: 마지막 커밋 날짜(업데이트 표시·구조화 데이터)
  * - `%GAME_PARAMS%`: 게임이 읽는 주소 키 목록(site/params.ts). 첫 화면 주소에 이 키가 붙어 오면 게임으로 넘긴다.
  * - `#game-assets`: 게임 첫 화면이 받는 JS·CSS 목록(시작 버튼에 손이 가면 미리 받는다, site/prefetch.ts)
@@ -36,6 +38,7 @@ export function landingSite(): Plugin {
         if (!ctx.path.startsWith('/site/')) return html;
         return html
           .replace('<!--@cars-->', renderCars())
+          .replace('<!--@news-->', renderNews())
           .replaceAll('%GAME_PARAMS%', JSON.stringify(GAME_PARAMS))
           .replaceAll('%BUILD_DATE_KO%', koDate(date))
           .replaceAll('%BUILD_DATE%', date);

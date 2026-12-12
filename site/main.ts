@@ -1,14 +1,12 @@
-// 랜딩 사이트 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
-import 'wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.css';
-import '@fontsource-variable/zalando-sans-semiexpanded/wght.css';
-import '@fontsource/barlow-semi-condensed/600.css';
-import '@fontsource/barlow-semi-condensed/700.css';
+// 포털형 첫 화면 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
 import { detectDevice, hasWebGL2 } from './device';
-import { prefetchGame, warmGame } from './prefetch';
-import { readReturning, type Returning } from './returning';
 import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
+import { startMotion } from './motion';
+import { prefetchGame, warmGame } from './prefetch';
+import { readReturning, type Returning } from './returning';
 
 const root = document.documentElement;
 const device = detectDevice();
@@ -16,7 +14,7 @@ const device = detectDevice();
 root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ── 다시 온 사람: 지난 기록과 "다시 달리기"(문구는 CSS가 html[data-returning]으로 바꾼다) ──
+// ── 다시 온 사람: 내 기록 카드와 「다시 달리기」(문구는 CSS가 html[data-returning]으로 바꾼다) ──
 // 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
 const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
 for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
@@ -56,11 +54,62 @@ function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {
   if (a.getAttribute('href') !== rel) a.setAttribute('href', rel);
 }
 
+// ── 빠른 출발: 트랙과 시간·날씨를 고르면 「이 설정으로 출발」 주소가 바뀐다(게임이 읽는 track·tod·weather) ──
+const SKY: Record<string, string> = {
+  day: 'tod=day&weather=clear',
+  sunset: 'tod=sunset&weather=clear',
+  'night-rain': 'tod=night&weather=rain',
+  snow: 'tod=day&weather=snow',
+};
+const quick = document.querySelector<HTMLElement>('[data-quick]');
+const quickLink = document.querySelector<HTMLAnchorElement>('[data-quick-link]');
+function syncQuick(): void {
+  if (!quick || !quickLink) return;
+  const track = quick.querySelector<HTMLInputElement>('input[name="track"]:checked')?.value ?? 'coast';
+  const sky = SKY[quick.querySelector<HTMLInputElement>('input[name="sky"]:checked')?.value ?? ''] ?? SKY.sunset!;
+  quickLink.dataset.base = `/play/?track=${encodeURIComponent(track)}&${sky}`;
+  setPlayHref(quickLink, back?.carId);
+}
+quick?.addEventListener('change', syncQuick);
+syncQuick(); // 뒤로 가기로 돌아오면 브라우저가 고른 값을 되살려 둔다.
+
+// ── 소식 탭: 고른 분류만 보인다(화살표·Home·End로 옮긴다) ──
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-news-tabs] [role="tab"]')];
+const rows = [...document.querySelectorAll<HTMLElement>('[data-news] [data-tag]')];
+const newsEmpty = document.querySelector<HTMLElement>('[data-news-empty]');
+function pickTab(tab: HTMLButtonElement, focus: boolean): void {
+  for (const t of tabs) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+  }
+  const tag = tab.dataset.tab;
+  let shown = 0;
+  for (const r of rows) {
+    const on = tag === '전체' || r.dataset.tag === tag;
+    r.hidden = !on;
+    if (on) shown++;
+  }
+  if (newsEmpty) newsEmpty.hidden = shown > 0;
+  if (focus) tab.focus();
+}
+for (const t of tabs) {
+  t.addEventListener('click', () => pickTab(t, false));
+  t.addEventListener('keydown', (e) => {
+    const i = tabs.indexOf(t);
+    const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (n === undefined) return;
+    e.preventDefault();
+    pickTab(tabs[(n + tabs.length) % tabs.length]!, true);
+  });
+}
+
 // ── 시작 버튼 ──
 // 데스크톱: 화면을 어둡게 덮고 게임으로. 휴대폰: 공유 창으로 PC에 링크 보내기(없으면 안내 시트).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
-const SHARE_TEXT = 'PC에서 열면 바로 달릴 수 있는 무료 3D 레이싱 게임';
+const SHARE_TEXT = 'PC에서 열면 바로 달리는 무료 3D 레이싱 게임';
+let navigating = false;
 
 document.addEventListener('click', (e) => {
   const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
@@ -89,13 +138,15 @@ document.addEventListener('click', (e) => {
     }, 6000);
   }
 });
-let navigating = false;
 
 // 뒤로 가기로 돌아오면(bfcache) 덮개를 걷고, 게임에서 쌓인 기록으로 다시 맞춘다.
 addEventListener('pageshow', (e) => {
   navigating = false;
   launch?.classList.remove('is-on');
-  if (e.persisted) back = applyReturning();
+  if (e.persisted) {
+    back = applyReturning();
+    syncQuick();
+  }
 });
 
 async function sendToPc(href: string): Promise<void> {
@@ -122,16 +173,16 @@ function openSheet(href: string, why: 'touch' | 'no-webgl', shareFailed = false)
   const copy = sheet.querySelector<HTMLButtonElement>('[data-copy]')!;
   const canShare = why === 'touch' && !shareFailed && typeof navigator.share === 'function';
   if (why === 'no-webgl') {
-    setText('[data-sheet-eyebrow]', '3D 그래픽 필요');
-    setText('[data-sheet-title]', '이 브라우저에서는 3D 화면을 그릴 수 없습니다');
-    setText('[data-sheet-body]', '크롬·엣지·사파리 최신 버전에서 열어 보세요. 그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요.');
-    copy.textContent = '다른 브라우저에서 열 링크 복사';
+    setText('[data-sheet-eyebrow]', '실행 환경');
+    setText('[data-sheet-title]', '이 브라우저는 3D 화면을 지원하지 않아요');
+    setText('[data-sheet-body]', '크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있으면 켜야 해요.');
+    copy.textContent = '링크 복사';
   }
   // 공유 창이 없으면 복사가 주 버튼이 된다.
   share.hidden = !canShare;
   copy.classList.toggle('btn--go', !canShare);
-  copy.classList.toggle('btn--ghost', canShare);
-  setText('[data-sheet-status]', '');
+  copy.classList.toggle('btn--line', canShare);
+  setText('[data-sheet-status]', shareFailed ? '공유 창이 열리지 않았어요. 링크를 복사해서 보내 주세요.' : '');
   sheet.showModal();
   (canShare ? share : copy).focus();
 }
@@ -145,18 +196,13 @@ sheet?.addEventListener('click', async (e) => {
       await navigator.share({ title: 'ALL OUT GT', text: SHARE_TEXT, url });
     } catch (err) {
       if ((err as DOMException)?.name !== 'AbortError') {
-        setText('[data-sheet-status]', '공유 창을 열지 못했습니다. 링크를 복사해 보내 주세요.');
+        setText('[data-sheet-status]', '공유 창이 열리지 않았어요. 링크를 복사해서 보내 주세요.');
         sheet.querySelector<HTMLButtonElement>('[data-copy]')?.focus();
       }
     }
   }
   if (t.closest('[data-copy]')) {
-    try {
-      await navigator.clipboard.writeText(url);
-      setText('[data-sheet-status]', '링크를 복사했습니다. PC 브라우저 주소창에 붙여 넣어 열어 보세요.');
-    } catch {
-      setText('[data-sheet-status]', url);
-    }
+    setText('[data-sheet-status]', (await copyText(url)) ? '링크를 복사했어요. PC 주소창에 붙여 넣으면 바로 열려요.' : url);
   }
 });
 
@@ -165,60 +211,75 @@ function setText(sel: string, text: string): void {
   if (el) el.textContent = text;
 }
 
-// ── 게임 미리 받기(데스크톱만): 한가할 때 게임 JS·CSS, 시작 버튼에 손이 머물면 첫 차 모델까지 ──
-if (device.canPlay && !device.saveData) {
-  const start = (): void => {
-    if (hasWebGL2()) prefetchGame(device);
-  };
-  if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 3000 });
-  else setTimeout(start, 1200);
+// 휴대폰 첫 화면의 「링크 복사」: 시트 없이 바로 복사한다. 복사가 막히면 주소를 그대로 보여 준다.
+const pageStatus = document.querySelector<HTMLElement>('[data-page-status]');
+document.querySelector('[data-page-copy]')?.addEventListener('click', async () => {
+  const url = new URL('/play/', location.href).href;
+  if (pageStatus) pageStatus.textContent = (await copyText(url)) ? '링크를 복사했어요' : url;
+});
 
-  let timer = 0;
-  const intent = (e: Event): void => {
-    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
-    if (!a) return;
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      warmGame(firstCar(a.href, back?.carId), device);
-    }, 200);
-  };
-  const cancel = (): void => window.clearTimeout(timer);
-  document.addEventListener('pointerover', intent);
-  document.addEventListener('pointerout', cancel);
-  document.addEventListener('focusin', intent);
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-// ── 맨 위 줄: 첫 화면 버튼이 안 보이면 로고·시작 버튼을 보이고, 휴대폰은 아래 고정 버튼을 띄운다.
-//    마지막 출발 구역에서는 둘 다 숨긴다(한 화면에 시작 버튼은 하나). ──
+// ── 실행 환경 확인과 게임 미리 받기(데스크톱만): 한가할 때 3D를 한 번 확인하고 게임 JS·CSS를 받는다.
+//    시작 버튼에 손이 머물면 첫 차 모델까지 ──
+if (device.canPlay) {
+  const check = document.querySelector<HTMLElement>('[data-check]');
+  const idle = (): void => {
+    const ok = hasWebGL2();
+    if (check) {
+      check.textContent = ok ? '이 PC에서 실행할 수 있어요' : '이 브라우저는 3D 화면을 지원하지 않아요';
+      check.dataset.ok = ok ? '1' : '0';
+      check.hidden = false;
+    }
+    if (ok && !device.saveData) prefetchGame(device);
+  };
+  if ('requestIdleCallback' in window) requestIdleCallback(idle, { timeout: 3000 });
+  else setTimeout(idle, 1200);
+
+  if (!device.saveData) {
+    let timer = 0;
+    const intent = (e: Event): void => {
+      const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
+      if (!a) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        warmGame(firstCar(a.href, back?.carId), device);
+      }, 200);
+    };
+    const cancel = (): void => window.clearTimeout(timer);
+    document.addEventListener('pointerover', intent);
+    document.addEventListener('pointerout', cancel);
+    document.addEventListener('focusin', intent);
+  }
+}
+
+// ── 머리띠 그림자, 휴대폰 아래 버튼(시작 상자를 지나면 붙고, 맨 아래 바닥글에서는 숨긴다) ──
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');
 const dock = document.querySelector<HTMLElement>('[data-dock]');
-const heroCta = document.querySelector('[data-hero-cta]');
+const heroCta = document.querySelector<HTMLElement>('[data-hero-cta]');
 const finale = document.querySelector('[data-finale]');
 let heroGone = false;
 let atFinale = false;
-const topCta = topbar?.querySelector<HTMLElement>('.topbar__cta');
-const finaleCta = finale?.querySelector<HTMLElement>('[data-play]');
-const syncBars = (): void => {
-  const off = !heroGone || atFinale;
-  topbar?.classList.toggle('is-past', heroGone);
-  topbar?.classList.toggle('is-finale', atFinale);
-  // 숨긴 버튼은 읽히지도 Tab으로 가지도 않게. 그 안에 포커스가 있었으면 보이는 시작 버튼으로 옮긴다.
-  for (const el of [topCta, dock]) {
-    if (!el) continue;
-    if (off && el.contains(document.activeElement)) (atFinale ? finaleCta : (heroCta as HTMLElement | null))?.focus({ preventScroll: true });
-    el.inert = off;
-  }
-  if (dock) {
-    dock.classList.toggle('is-on', heroGone);
-    dock.classList.toggle('is-finale', atFinale);
-  }
+const syncDock = (): void => {
+  if (!dock) return;
+  const on = heroGone && !atFinale;
+  if (!on && dock.contains(document.activeElement)) heroCta?.focus({ preventScroll: true });
+  dock.inert = !on;
+  dock.classList.toggle('is-on', on);
 };
 if (heroCta) {
-  // 위에 붙은 줄(72px) 밑에 가린 것도 안 보이는 것으로 친다.
+  // 위에 붙은 줄(64px) 밑에 가린 것도 안 보이는 것으로 친다.
   new IntersectionObserver(
     ([entry]) => {
       heroGone = !entry!.isIntersecting;
-      syncBars();
+      syncDock();
     },
     { rootMargin: '-72px 0px 0px 0px' },
   ).observe(heroCta);
@@ -226,8 +287,8 @@ if (heroCta) {
 if (finale) {
   new IntersectionObserver(([entry]) => {
     atFinale = entry!.isIntersecting;
-    syncBars();
-  }, { rootMargin: '0px 0px -30% 0px' }).observe(finale);
+    syncDock();
+  }).observe(finale);
 }
 const onScroll = (): void => {
   topbar?.classList.toggle('is-scrolled', scrollY > 8);
@@ -235,68 +296,12 @@ const onScroll = (): void => {
 addEventListener('scroll', onScroll, { passive: true });
 onScroll();
 
-// ── 날씨·시간대 장면 고르기(라디오 그룹: 화살표로 옮기고, 고른 장면만 보이고 읽힌다) ──
-const cond = document.querySelector<HTMLElement>('[data-cond]');
-if (cond) {
-  const link = document.querySelector<HTMLAnchorElement>('[data-cond-link]');
-  const picks = [...cond.querySelectorAll<HTMLButtonElement>('[data-cond-pick]')];
-  const select = (btn: HTMLButtonElement, focus = false): void => {
-    for (const p of picks) {
-      const on = p === btn;
-      p.setAttribute('aria-checked', String(on));
-      p.tabIndex = on ? 0 : -1;
-    }
-    for (const f of cond.querySelectorAll<HTMLElement>('[data-cond-frame]')) {
-      const on = f.dataset.condFrame === btn.dataset.condPick;
-      f.classList.toggle('is-on', on);
-      if (on) f.removeAttribute('aria-hidden');
-      else f.setAttribute('aria-hidden', 'true');
-    }
-    if (link && btn.dataset.href) {
-      link.dataset.base = btn.dataset.href;
-      setPlayHref(link, back?.carId);
-    }
-    if (focus) btn.focus();
-  };
-  for (const p of picks) {
-    p.tabIndex = p.getAttribute('aria-checked') === 'true' ? 0 : -1;
-    p.addEventListener('click', () => select(p));
-    p.addEventListener('keydown', (e) => {
-      const i = picks.indexOf(p);
-      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      select(picks[(i + d + picks.length) % picks.length]!, true);
-    });
-  }
-}
-
-// ── 스크롤하면 살짝 떠오르는 블록(움직임 줄이기 설정이면 없음) ──
-if (!reduceMotion.matches && 'IntersectionObserver' in window) {
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const en of entries) {
-        if (!en.isIntersecting) continue;
-        en.target.classList.add('is-in');
-        io.unobserve(en.target);
-      }
-    },
-    { rootMargin: '0px 0px -10% 0px' },
-  );
-  for (const el of document.querySelectorAll('[data-reveal]')) {
-    // 이미 화면 안에 있는 블록은 그대로 둔다(첫 화면이 깜빡이지 않게).
-    if (el.getBoundingClientRect().top < innerHeight) continue;
-    el.classList.add('will-reveal');
-    io.observe(el);
-  }
-}
-
-// ── 온라인 기능 자리(지금은 꺼져 있음) ──
+startMotion();
 mountOnline();
 
 function localStorageOrNull(): Storage | null {
   try {
-    return window.localStorage;
+    return localStorage;
   } catch {
     return null;
   }
