@@ -44,12 +44,15 @@ interface Call {
   origin?: string | null;
   type?: string;
   query?: string;
+  /** 처리기가 받는 요청 주소의 출처(앞단을 거치면 http·내부 호스트일 수 있다). */
   site?: string;
+  /** 더 붙일 머리글(x-forwarded-proto 등). */
+  headers?: Record<string, string>;
 }
 function request(route: Route, c: Call = {}): Request {
   const site = c.site ?? SITE;
   const method = c.method ?? 'GET';
-  const headers = new Headers({ 'x-forwarded-for': IP });
+  const headers = new Headers({ 'x-forwarded-for': IP, ...c.headers });
   const origin = c.origin === undefined ? site : c.origin;
   if (origin !== null) headers.set('origin', origin);
   if (c.cookie) headers.set('cookie', c.cookie);
@@ -125,6 +128,34 @@ describe('공통 규칙(설계 6절)', () => {
     expect((await call('me', { method: 'DELETE', body: { password: PW }, cookie, origin: 'https://evil.example' })).status).toBe(403);
     expect((await post('logout', undefined, { cookie, origin: 'https://evil.example' })).status).toBe(403);
     expect((await call('me', { cookie })).status).toBe(200);
+  });
+
+  describe('앞단(Vercel)을 거쳐 함수가 받는 주소가 http·내부 호스트일 때 — 공개 출처는 전달 머리글로', () => {
+    const behind = { site: 'http://internal:3000', origin: SITE };
+    const forwarded = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'all-out-gt.vercel.app' };
+
+    it('x-forwarded-proto · x-forwarded-host가 페이지 출처와 같으면 받고, 쿠키에 Secure', async () => {
+      const res = await post('signup', { nickname: 'kim', password: PW }, { ...behind, headers: forwarded });
+      expect(res.status).toBe(200);
+      expect(sessionSetCookie(res)).toMatch(/; Secure$/);
+    });
+
+    it('전달된 호스트가 다르면 403', async () => {
+      const res = await post('signup', { nickname: 'kim', password: PW }, { ...behind, headers: { ...forwarded, 'x-forwarded-host': 'other.vercel.app' } });
+      expect(await read(res)).toEqual({ status: 403, body: { error: 'origin' } });
+    });
+
+    it('전달 머리글이 없으면 요청 주소(http://internal:3000)로 보고 403', async () => {
+      expect((await post('signup', { nickname: 'kim', password: PW }, behind)).status).toBe(403);
+    });
+
+    it('허용 목록(ALLOWED_ORIGINS)에 있는 출처는 전달 머리글이 없어도 받는다 — 목록 밖은 그대로 403', async () => {
+      const listed = { ...deps, allowedOrigins: [SITE] };
+      const ok = await handle('signup', request('signup', { method: 'POST', body: { nickname: 'kim', password: PW }, ...behind }), listed);
+      expect(ok.status).toBe(200);
+      const evil = request('signup', { method: 'POST', body: { nickname: 'lee', password: PW }, ...behind, origin: 'https://evil.example' });
+      expect((await handle('signup', evil, listed)).status).toBe(403);
+    });
   });
 
   it('GET은 다른 출처도 받는다(바꾸는 것이 없다)', async () => {

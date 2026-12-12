@@ -49,9 +49,14 @@ describe('쿠키', () => {
     expect(readToken(withCookie('xaog_session=abc; aog_session_old=def'))).toBeUndefined();
   });
 
-  it('isHttps: 요청 주소가 https인가(쿠키의 Secure)', () => {
+  it('isHttps: 공개 출처가 https인가(쿠키의 Secure)', () => {
     expect(isHttps(withCookie())).toBe(true);
     expect(isHttps(withCookie(undefined, 'http://localhost:5173/api/me'))).toBe(false);
+  });
+
+  it('isHttps: 앞단이 http로 넘겨도 x-forwarded-proto가 https면 https', () => {
+    expect(isHttps(new Request('http://internal:3000/api/me', { headers: { 'x-forwarded-proto': 'https' } }))).toBe(true);
+    expect(isHttps(new Request('https://all-out-gt.vercel.app/api/me', { headers: { 'x-forwarded-proto': 'http' } }))).toBe(false);
   });
 });
 

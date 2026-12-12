@@ -3,7 +3,8 @@ import type { Deps } from './handlers';
 
 /**
  * 배포(Vercel 함수)의 처리기 준비물을 환경 변수로 만든다: DATABASE_URL(Neon 접속 문자열) · LIMIT_SALT(접속 주소 변환 소금, 16자 이상의
- * 무작위 비밀값). 가져올 때는 아무것도 하지 않는다(설정이 모자라도 함수가 뜨고, 처리기가 500으로 답한다 — handlers.ts).
+ * 무작위 비밀값) · ALLOWED_ORIGINS(선택 — 공개 출처 말고도 받을 Origin, 쉼표로 나눔. 예: https://all-out-gt.vercel.app).
+ * 가져올 때는 아무것도 하지 않는다(설정이 모자라도 함수가 뜨고, 처리기가 500으로 답한다 — handlers.ts).
  * 로그에 접속 문자열·소금 값은 남기지 않는다(설계 6절).
  */
 
@@ -30,7 +31,26 @@ export function depsFromEnv(env: Readonly<Record<string, string | undefined>>): 
   if (!url) return { problem: 'DATABASE_URL이 없다' };
   if (!validDbUrl(url)) return { problem: 'DATABASE_URL 형식이 틀렸다(postgresql://사용자:비밀번호@호스트/DB)' };
   if (!salt || salt.length < MIN_SALT) return { problem: `LIMIT_SALT가 없거나 ${MIN_SALT}자보다 짧다` };
-  return { deps: { db: neonDb(url), ipSalt: salt } };
+  const allowed = origins(env.ALLOWED_ORIGINS ?? '');
+  if (allowed === null) return { problem: 'ALLOWED_ORIGINS에 출처(https://호스트)가 아닌 값이 있다' };
+  const deps: Deps = { db: neonDb(url), ipSalt: salt };
+  if (allowed.length) deps.allowedOrigins = allowed;
+  return { deps };
+}
+
+/** 쉼표로 나눈 출처 목록 → 출처 꼴(소문자·기본 포트 정리). 빈 칸은 건너뛰고, 주소가 아닌 값이 있으면 null. */
+function origins(list: string): string[] | null {
+  const out: string[] = [];
+  for (const raw of list.split(',').map((x) => x.trim()).filter(Boolean)) {
+    try {
+      const { protocol, origin } = new URL(raw);
+      if (protocol !== 'https:' && protocol !== 'http:') return null;
+      out.push(origin);
+    } catch {
+      return null;
+    }
+  }
+  return out;
 }
 
 let ready: Deps | undefined;

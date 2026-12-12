@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { publicOrigin } from '../origin';
 
 /**
  * 로그인 열쇠(설계 3-2): 무작위 32바이트(base64url 43자). 브라우저에는 스크립트가 읽을 수 없는 쿠키로만 두고,
@@ -36,8 +37,8 @@ export function readToken(req: Request): string | undefined {
   return undefined;
 }
 
-/** 요청이 https인가(쿠키의 Secure). */
-export const isHttps = (req: Request): boolean => new URL(req.url).protocol === 'https:';
+/** 브라우저가 https로 왔는가(쿠키의 Secure) — 앞단이 http로 넘겨도 공개 출처(x-forwarded-proto)로 본다. */
+export const isHttps = (req: Request): boolean => publicOrigin(req).startsWith('https:');
 
 /**
  * 마지막 사용 시각(sessions.last_seen)을 새로 적었을 때(하루 한 번) 같은 열쇠로 쿠키를 다시 준다 — 브라우저 쪽 1년도

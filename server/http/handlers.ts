@@ -6,13 +6,15 @@ import { deleteAccount, login, logout, me, nickAvailable, signup, type Outcome }
 import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { ipSubject } from '../limits';
+import { publicOrigin } from '../origin';
 import { getBoard, submitRecord, type SubmitResult } from '../records';
 
 /**
  * HTTP 처리기(설계 3-2 · 6절): Vercel 함수(api/*.ts)와 개발·미리보기 서버가 같은 처리기를 부른다. Web Request → Response.
  * 공통 규칙(경로 처리 전에, 이 순서로):
  * - 경로마다 받는 방법만 — 아니면 405 + Allow.
- * - GET이 아닌 요청은 Origin이 요청 주소의 출처와 같아야 한다(없거나 다르면 403) — SameSite=Strict 쿠키와 함께 다른 사이트의 요청 위조를 막는다.
+ * - GET이 아닌 요청은 Origin이 공개 출처(publicOrigin — 앞단이 붙인 x-forwarded-proto·host, 없으면 요청 주소)와 같거나 허용 목록
+ *   (deps.allowedOrigins)에 있어야 한다(없거나 다르면 403) — SameSite=Strict 쿠키와 함께 다른 사이트의 요청 위조를 막는다.
  * - 몸통을 읽는 요청(가입·로그인·기록·계정 지우기)은 content-type이 application/json이어야 하고(아니면 415 — 다른 형식이면 다른 사이트의
  *   폼이 사전 확인 없이 보낼 수 있다), MAX_BODY자를 넘으면 413, JSON이 아니거나 모양이 틀리면 400 body. 로그아웃은 몸통을 읽지 않는다.
  * 답은 늘 JSON(오류는 `{ error, detail? }` — 코드와 상태는 src/online/types.ts의 ApiErrorCode)이고 저장하지 않는다(no-store).
@@ -24,6 +26,8 @@ export interface Deps {
   db: Db;
   /** 접속 주소 변환 소금(16자 이상 — 배포는 LIMIT_SALT). */
   ipSalt: string;
+  /** 공개 출처 말고도 받을 Origin(배포는 ALLOWED_ORIGINS — 앞단 머리글이 예상과 달라도 진짜 사이트는 받게). */
+  allowedOrigins?: readonly string[];
 }
 export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'board';
 
@@ -48,7 +52,7 @@ export async function handle(route: Route, req: Request, deps: Deps | undefined)
     if (!deps) return fail(500, 'server');
     const allowed = METHODS[route];
     if (!allowed.includes(req.method)) return fail(405, 'method', undefined, { allow: allowed.join(', ') });
-    if (req.method !== 'GET' && req.headers.get('origin') !== new URL(req.url).origin) return fail(403, 'origin');
+    if (req.method !== 'GET' && !sameSite(req, deps)) return fail(403, 'origin');
     return await ROUTES[route](req, deps);
   } catch (e) {
     console.error(`[api/${route}] ${e instanceof Error ? e.message : String(e)}`);
@@ -118,6 +122,12 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return who.finish(json(200, board));
   },
 };
+
+/** Origin이 공개 출처이거나 허용 목록에 있는가(없으면 거짓 — 브라우저는 GET이 아닌 요청에 늘 붙인다). */
+function sameSite(req: Request, deps: Deps): boolean {
+  const origin = req.headers.get('origin');
+  return origin !== null && (origin === publicOrigin(req) || (deps.allowedOrigins?.includes(origin) ?? false));
+}
 
 /** 가입·로그인 결과: 성공이면 닉네임 + 로그인 쿠키. */
 function signedIn(req: Request, r: Outcome<{ nickname: string; token: string }>): Response {
