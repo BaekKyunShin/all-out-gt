@@ -1,41 +1,82 @@
 import { createHash } from 'node:crypto';
+import { isIPv4, isIPv6 } from 'node:net';
 import type { Db } from './db/db';
 
 /**
- * 횟수 제한(설계 3-5). 대상(subject)은 종류마다: 로그인 실패 = 닉네임 키(nickKey), 가입·닉네임 확인 = 접속 주소 변환 값(ipSubject),
- * 올리기 = 선수 번호. 모든 창은 한 시간 안이어야 한다 — 세기 전에 한 시간 지난 줄을 지운다.
+ * 횟수 제한(설계 3-5). 대상(subject)은 종류마다 다르다(주석). 모든 창은 한 시간 안이어야 한다 — 셀 때 한 시간 지난 줄을 지운다.
  */
 export const LIMITS = {
-  loginFail: { max: 10, windowSec: 15 * 60 },
+  /**
+   * 로그인 시도 — (닉네임 키 + 접속 주소 변환 값)당. 비밀번호를 맞춰 보기(scrypt) 전에 센다(맞든 틀리든 한 번).
+   * 주소를 같이 묶어서, 남이 내 닉네임으로 일부러 틀려 내 로그인을 막는 일이 그 사람 주소에서만 일어난다.
+   */
+  login: { max: 10, windowSec: 15 * 60 },
+  /** 로그인 시도 — 닉네임 키당(주소 무관). 여러 주소(봇넷)로 한 계정의 비밀번호를 두드리는 것을 막는다. */
+  loginNick: { max: 50, windowSec: 15 * 60 },
+  /** 가입 — 접속 주소 변환 값당. */
   signup: { max: 5, windowSec: 3600 },
-  /** 입력 중 바로 알리기(설계 2-0)가 글자를 칠 때마다 묻는다 — 넉넉히. */
+  /** 닉네임 확인 — 접속 주소 변환 값당. 입력 중 바로 알리기(설계 2-0)가 글자를 칠 때마다 묻는다 — 넉넉히. */
   nickCheck: { max: 120, windowSec: 3600 },
+  /** 기록 올리기 — 선수 번호당. */
   submit: { max: 60, windowSec: 3600 },
 } as const;
 export type LimitKind = keyof typeof LIMITS;
 
-/** 한도에 닿았는가(세기만 — 기록은 note가). 먼저 한 시간 지난 줄을 지운다(접속 주소 변환 값도 한 시간만 남는다). */
-export async function limited(db: Db, kind: LimitKind, subject: string): Promise<boolean> {
-  await db.query(`DELETE FROM limits WHERE at < now() - interval '1 hour'`);
+/**
+ * 한 번 썼다고 먼저 적고(자동 커밋), 다음 문장에서 창 안의 줄을 세어 한도를 넘었는지 답한다(참 = 막는다).
+ * 세고 나서 적으면 동시에 온 요청이 모두 같은 수를 보고 함께 통과한다(로그인은 그사이에 scrypt를 돌아 틈이 더 길다).
+ * 먼저 적으면 k번째로 적힌 요청은 적어도 k줄을 보므로 한도보다 많이 통과하지 못한다. 막힌 요청도 적힌다(계속 두드리면 계속 막힌다).
+ * 한 시간 지난 줄은 세는 문장에서 같이 지운다 — 세는 쪽은 지우기 전 줄을 보지만 창이 한 시간 안이라 수는 같다.
+ */
+export async function hit(db: Db, kind: LimitKind, subject: string): Promise<boolean> {
   const { max, windowSec } = LIMITS[kind];
+  await db.query(`INSERT INTO limits (kind, subject) VALUES ($1, $2)`, [kind, subject]);
   const [row] = await db.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM limits WHERE kind = $1 AND subject = $2 AND at > now() - make_interval(secs => $3)`,
+    `WITH gone AS (DELETE FROM limits WHERE at < now() - interval '1 hour')
+     SELECT count(*)::int AS n FROM limits WHERE kind = $1 AND subject = $2 AND at > now() - make_interval(secs => $3)`,
     [kind, subject, windowSec],
   );
-  return (row?.n ?? 0) >= max;
+  return (row?.n ?? 0) > max;
 }
 
-/** 한 번 썼다고 적는다. */
-export async function note(db: Db, kind: LimitKind, subject: string): Promise<void> {
-  await db.query(`INSERT INTO limits (kind, subject) VALUES ($1, $2)`, [kind, subject]);
-}
+/** 소금(비밀값)의 최소 길이 — 짧거나 비었으면 설정 실수라 바로 예외로 드러낸다. */
+const MIN_SALT = 16;
 
 /**
  * 접속 주소 → 비밀 소금을 섞은 SHA-256 hex(원래 주소는 어디에도 남기지 않는다). 주소는 x-forwarded-for의 첫 값,
  * 없으면 x-real-ip — 배포(Vercel)에서는 플랫폼이 이 머리글을 덮어써서 브라우저가 속일 수 없다. 둘 다 없으면 모두 한 대상(unknown).
  */
 export function ipSubject(req: Request, salt: string): string {
+  if (salt.length < MIN_SALT) throw new Error(`ipSubject: 소금은 ${MIN_SALT}자 이상이어야 한다`);
   const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
   const ip = forwarded || req.headers.get('x-real-ip')?.trim() || 'unknown';
-  return createHash('sha256').update(salt + ip).digest('hex');
+  return createHash('sha256').update(salt + ipKey(ip)).digest('hex');
+}
+
+/**
+ * 한 사람으로 볼 주소: IPv4는 그대로, IPv4를 담은 IPv6(::ffff:a.b.c.d)는 그 IPv4로, 나머지 IPv6는 앞 64비트만
+ * (가입자 한 집이 보통 /64를 통째로 받아 뒤 64비트는 마음대로 바꿀 수 있다). 주소 꼴이 아니면 받은 그대로.
+ */
+function ipKey(raw: string): string {
+  const ip = raw.replace(/^\[(.*)\]$/, '$1').replace(/%.*$/, '').toLowerCase();
+  if (isIPv4(ip) || !isIPv6(ip)) return ip;
+  const g = ipv6Groups(ip);
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return [g[6]! >> 8, g[6]! & 255, g[7]! >> 8, g[7]! & 255].join('.');
+  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+}
+
+/** 올바른 IPv6(isIPv6 통과) → 16비트 여덟 칸. `::` 줄임과 끝의 IPv4 꼴을 푼다. */
+function ipv6Groups(ip: string): number[] {
+  const part = (s: string): number[] =>
+    s === ''
+      ? []
+      : s.split(':').flatMap((x) => {
+          if (!x.includes('.')) return [parseInt(x, 16)];
+          const [a, b, c, d] = x.split('.').map(Number);
+          return [(a! << 8) | b!, (c! << 8) | d!];
+        });
+  const [head = '', tail] = ip.split('::');
+  const h = part(head);
+  const t = tail === undefined ? [] : part(tail);
+  return [...h, ...new Array<number>(8 - h.length - t.length).fill(0), ...t];
 }
