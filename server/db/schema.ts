@@ -1,0 +1,45 @@
+/**
+ * DB 표(설계 3-4). 여기 한 곳에만 둔다: 개발·시험 PGlite(memory.ts)가 열 때마다 적용하고, 배포 Neon에는 배포 전에 한 번 적용한다.
+ * `.sql` 파일을 `?raw`로 가져오면 Vercel 함수 번들에서 읽히지 않아 TS 문자열로 둔다. 다시 적용해도 되게 모두 `IF NOT EXISTS`.
+ * - players: nickname은 보이는 그대로(NFC), nickname_key는 중복 검사 키(src/online/nickname.ts의 nickKey, 고유).
+ * - sessions: 로그인 열쇠의 SHA-256 값만(원래 열쇠는 브라우저 쿠키에만).
+ * - records: 선수·물리 버전·트랙·노면·차마다 최고 한 줄. lap_ms는 서버가 다시 달린 랩 그대로(배정밀도), inputs는 조작 기록(base64).
+ *   submitted_at은 같은 랩의 순서를 가르므로 문장 시작 시각(now)이 아니라 실제 시각(clock_timestamp).
+ * - limits: 횟수 제한 기록(종류 · 대상의 변환 값 · 시각) — 한 시간 지난 줄은 server/limits.ts가 지운다.
+ */
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS players (
+  id SERIAL PRIMARY KEY,
+  nickname TEXT NOT NULL,
+  nickname_key TEXT NOT NULL UNIQUE,
+  pass_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  player_id INT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sessions_player ON sessions(player_id);
+CREATE TABLE IF NOT EXISTS records (
+  player_id INT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  sim_version INT NOT NULL,
+  track_id TEXT NOT NULL,
+  surface TEXT NOT NULL,
+  car_id TEXT NOT NULL,
+  car_class TEXT NOT NULL,
+  assists SMALLINT NOT NULL,
+  lap_ms DOUBLE PRECISION NOT NULL,
+  inputs TEXT NOT NULL,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (player_id, sim_version, track_id, surface, car_id)
+);
+CREATE INDEX IF NOT EXISTS records_board ON records(sim_version, track_id, surface, lap_ms);
+CREATE TABLE IF NOT EXISTS limits (
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS limits_lookup ON limits(kind, subject, at);
+`;
