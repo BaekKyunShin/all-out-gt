@@ -144,40 +144,17 @@ export function playbackOf(e: Pick<GhostEntry, 'motion' | 'marks' | 'lapMs'>): G
   return new GhostPlayback(decodeMotion(fromBase64(e.motion)), decodeMarks(fromBase64(e.marks)), e.lapMs);
 }
 
-/** 판 하나를 가리는 열쇠(풀어 본 결과를 기억할 때 — 차·시각·날짜·바이트 길이). */
-const runKey = (e: GhostEntry): string => [e.carId, e.lapMs, e.date, e.motion.length, e.marks.length].join('|');
-
 /**
- * 최고 기록이 풀리는지(반투명한 차로 재생할 수 있는지) 보는 검사. 같은 판은 한 번만 푼다 — 저장소마다 하나라 탭마다 한 번.
- * 풀 수 없는 기록은 메모리에 들이지 않는다: 들고 있으면 다른 탭이 버린 뒤에도 다음 쓰기에서 되살린다.
+ * 최고 기록이 풀리는지(반투명한 차로 재생할 수 있는지). 풀 수 없는 기록은 메모리에 들이지 않는다 — 들고 있으면 다른 탭이 버린 뒤에도 다음 쓰기에서 되살린다.
+ * 결과를 기억하지 않고 매번 푼다(판마다 약 0.2ms, 원문이 바뀔 때만 읽는다): 판 열쇠로 기억하면 같은 열쇠에 내용만 다른 판을 탭마다 다르게 판정해
+ * 두 탭이 끝없이 서로 쓴다.
  */
-export class PlayableCheck {
-  private readonly memo = new Map<string, boolean>();
-  private readonly decode: (e: GhostEntry) => unknown;
-
-  /** decode는 시험이 바꿔 끼운다(던지면 풀 수 없다). */
-  constructor(decode: (e: GhostEntry) => unknown = playbackOf) {
-    this.decode = decode;
-  }
-
-  has(e: GhostEntry): boolean {
-    const k = runKey(e);
-    let ok = this.memo.get(k);
-    if (ok === undefined) {
-      try {
-        this.decode(e);
-        ok = true;
-      } catch {
-        ok = false;
-      }
-      this.memo.set(k, ok);
-    }
-    return ok;
-  }
-
-  /** 쓰는 쪽(재생)이 풀지 못한 판: 다시 받지 않는다. */
-  reject(e: GhostEntry): void {
-    this.memo.set(runKey(e), false);
+function playable(e: GhostEntry): boolean {
+  try {
+    playbackOf(e);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -226,7 +203,7 @@ type Broken = Record<string, unknown>;
  * 최고 기록이 풀리지 않으면 그 기록만, 깨진 차 항목은 그 차만 버린다. 버린 것은 `broken`에 적는다.
  * 옛 꼴(version 1)의 시각뿐인 차별 최고는 올릴 수 없는 항목으로 옮긴다.
  */
-function readSlot(v: unknown, key: string, legacy: boolean, playable: PlayableCheck, broken: Broken): ChallengeSlot | undefined {
+function readSlot(v: unknown, key: string, legacy: boolean, broken: Broken): ChallengeSlot | undefined {
   const s = v as Record<string, unknown> | null;
   if (!s || typeof s !== 'object' || !parseSlotKey(key) || (s.best !== undefined && !isEntry(s.best))) {
     broken[key] = v;
@@ -237,7 +214,7 @@ function readSlot(v: unknown, key: string, legacy: boolean, playable: PlayableCh
     broken[key] = v;
     return undefined;
   }
-  if (best && !playable.has(best)) {
+  if (best && !playable(best)) {
     broken[`${key}/best`] = s.best;
     best = undefined;
   }
@@ -261,8 +238,11 @@ interface Parsed {
   future: boolean;
 }
 
-/** 원문 전체를 읽는다. JSON이 아니거나 칸 표가 없으면 undefined. */
-function parseSlots(raw: string, playable: PlayableCheck): Parsed | undefined {
+/**
+ * 원문 전체를 읽는다. JSON이 아니거나 칸 표가 없으면 undefined.
+ * 다음 판의 저장(version > 2)은 칸 표를 보기 전에 가린다 — 구조가 바뀌어 칸 표가 없어도 깨진 것으로 보고 덮어쓰지 않게(빈 표로 읽는다).
+ */
+function parseSlots(raw: string): Parsed | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -270,14 +250,14 @@ function parseSlots(raw: string, playable: PlayableCheck): Parsed | undefined {
     return undefined;
   }
   const p = parsed as { version?: unknown; slots?: unknown } | null;
+  const future = !!p && typeof p === 'object' && num(p.version) && p.version > VERSION;
   const table = p?.slots;
-  if (!table || typeof table !== 'object') return undefined;
-  const future = num(p.version) && p.version > VERSION;
+  if (!table || typeof table !== 'object') return future ? { slots: {}, broken: {}, future } : undefined;
   const legacy = p.version !== VERSION && !future;
   const slots: Record<string, ChallengeSlot> = {};
   const broken: Broken = {};
   for (const [k, v] of Object.entries(table as Record<string, unknown>)) {
-    const slot = readSlot(v, k, legacy, playable, broken);
+    const slot = readSlot(v, k, legacy, broken);
     if (slot) slots[k] = slot;
   }
   return { slots, broken, future };
@@ -356,7 +336,6 @@ export class GhostStore {
   private readonly storage: StorageLike | null;
   private readonly key: string;
   private slots: Record<string, ChallengeSlot> = {};
-  private readonly playable = new PlayableCheck();
   /** 마지막으로 읽었거나 쓴 원문. 저장소가 이것과 같으면 다시 풀지 않는다(다른 탭이 올리기를 이어 쓰는 동안 수 MB를 거듭 풀지 않게). */
   private lastRaw: string | undefined;
 
@@ -384,7 +363,7 @@ export class GhostStore {
    * 차별 최고를 바꾸면 그 판의 조작 기록·물리 버전·보조를 담아 올릴 차례로 둔다(신기록이 아니어도).
    */
   submit(e: GhostEntry): SubmitResult {
-    if (!isEntry(e) || !this.playable.has(e)) throw new Error('기록 도전 기록의 모양이 틀렸거나 풀 수 없다');
+    if (!isEntry(e) || !playable(e)) throw new Error('기록 도전 기록의 모양이 틀렸거나 풀 수 없다');
     const stale = this.pull();
     const k = slotKey(e.trackId, e.surface);
     const slot = (this.slots[k] ??= { cars: {} });
@@ -439,7 +418,6 @@ export class GhostStore {
     const k = slotKey(trackId, surface);
     const bad = this.slots[k]?.best;
     if (!bad) return;
-    this.playable.reject(bad);
     this.pull();
     const slot = this.slots[k];
     if (slot?.best && sameRun(slot.best, bad)) delete slot.best;
@@ -470,7 +448,7 @@ export class GhostStore {
     }
     if (raw === null) return;
     this.lastRaw = raw;
-    const parsed = parseSlots(raw, this.playable);
+    const parsed = parseSlots(raw);
     if (!parsed) {
       this.backup({ '': raw });
       this.write();
@@ -490,7 +468,8 @@ export class GhostStore {
   /**
    * 저장소의 최신 원문을 읽어 메모리와 합친다(R-8). 저장소가 없거나 쓰기에 실패한 뒤(`persistent` 거짓)에는 하지 않는다.
    * 참을 돌려주면 저장소를 다시 써야 한다: 합친 결과가 저장소와 뜻이 다르거나, 깨진 부분을 버렸거나(그 부분만 백업에 더하고 알린다),
-   * 원문이 JSON이 아니다(다른 탭의 이상한 쓰기 — 합치지 않고 내 것을 쓴다. 통째 원문은 백업하지 않는다: 우리 코드는 JSON만 쓴다).
+   * 원문을 읽을 수 없다(JSON이 아니거나, 다음 판도 아닌데 칸 표가 없다 — 다른 탭의 이상한 쓰기: 합치지 않고 내 것을 쓴다.
+   * 통째 원문은 백업하지 않는다 — 우리 코드는 칸 표가 있는 JSON만 쓴다).
    * 다음 판의 저장이면 읽을 수 있는 만큼 합치고 그때부터 쓰지 않는다.
    */
   private pull(): boolean {
@@ -503,7 +482,7 @@ export class GhostStore {
     }
     if (raw === null || raw === this.lastRaw) return false;
     this.lastRaw = raw;
-    const parsed = parseSlots(raw, this.playable);
+    const parsed = parseSlots(raw);
     if (!parsed) return true;
     this.slots = mergeSlots(this.slots, parsed.slots);
     if (parsed.future) {

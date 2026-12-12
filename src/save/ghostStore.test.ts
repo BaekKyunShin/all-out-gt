@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GHOST_KEY, GhostStore, PlayableCheck, mergeSlots, type CarBest, type ChallengeSlot, type GhostEntry } from './ghostStore';
+import { fromBase64, toBase64 } from '../core/base64';
+import { GHOST_KEY, GhostStore, carBestOf, mergeSlots, type CarBest, type ChallengeSlot, type GhostEntry } from './ghostStore';
 import { STILL_MOTION } from './ghostTestKit';
 import type { StorageChange, StorageEventSource, StorageLike } from './store';
 
@@ -351,23 +352,30 @@ describe('GhostStore — 풀 수 없는 최고 기록(I-1)', () => {
     expect(new GhostStore(mem).slot('coast', 'dry')?.best?.carId).toBe('audi-r8-v10');
   });
 
-  it('PlayableCheck: 같은 판은 한 번만 풀어 보고, 버린 판은 다시 받지 않는다', () => {
-    let decodes = 0;
-    const check = new PlayableCheck((e) => {
-      decodes++;
-      if (e.motion === 'AAAA') throw new Error('잘렸다');
-    });
+  it('길이는 같고 내용만 깨진 판을 심어도 두 탭이 같은 판정을 하고, 쓰기는 몇 번 안에 멈춘다', () => {
+    const mem = new MemStorage();
+    const queue: string[] = [];
+    mem.onSet = (k) => queue.push(k);
+    const wins = [new FakeWindow(), new FakeWindow()];
+    const a = new GhostStore(mem);
+    a.listen(wins[0]!);
     const good = entry(90000);
-    expect(check.has(good)).toBe(true);
-    expect(check.has({ ...good })).toBe(true);
-    expect(decodes).toBe(1);
-    expect(check.has(entry(90000, 'mazda-rx7', { motion: 'AAAA' }))).toBe(false);
-    expect(decodes).toBe(2);
-    expect(check.has(entry(91000))).toBe(true);
-    expect(decodes).toBe(3);
-    check.reject(good);
-    expect(check.has(good)).toBe(false);
-    expect(decodes).toBe(3);
+    a.submit(good); // a는 이 판을 풀어 봤다
+    const bytes = fromBase64(good.motion);
+    bytes[0] = 0; // 프레임 수 0: 길이·차·시각·날짜는 같고 풀리지 않는다
+    const broken = { ...good, motion: toBase64(bytes) };
+    mem.setItem(GHOST_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: broken, cars: { 'mazda-rx7': carBestOf(good) } } } }));
+    const b = new GhostStore(mem); // 깨진 판을 먼저 본 탭
+    b.listen(wins[1]!);
+    const before = mem.writes;
+    for (let n = 0; queue.length > 0; n++) {
+      if (n > 20) throw new Error('탭끼리 끝없이 주고받는다');
+      const k = queue.shift()!;
+      for (const w of wins) w.fire(k);
+    }
+    expect(mem.writes - before).toBeLessThanOrEqual(2);
+    expect(a.slot('coast', 'dry')?.best?.motion).toBe(good.motion);
+    expect(b.slot('coast', 'dry')?.best?.motion).toBe(good.motion);
   });
 });
 
@@ -744,6 +752,27 @@ describe('GhostStore — 여러 탭(R-8)', () => {
     store.submit(entry(85000));
     expect(mem.getItem(GHOST_KEY)).toBe(raw);
     expect(mem.getItem(`${GHOST_KEY}:backup`)).toBeNull();
+  });
+
+  it('다음 버전이 구조를 바꿔 칸 표(slots)가 없어도 다음 버전으로 보고 쓰지 않는다(백업도 하지 않는다)', () => {
+    const mem = new MemStorage();
+    const raw = JSON.stringify({ version: 3, records: { 'coast:dry': [] } });
+    mem.setItem(GHOST_KEY, raw);
+    const store = new GhostStore(mem);
+    expect(store.persistent).toBe(false);
+    expect(store.dropped).toBe(false);
+    store.submit(entry(90000));
+    expect(mem.getItem(GHOST_KEY)).toBe(raw);
+    expect(mem.getItem(`${GHOST_KEY}:backup`)).toBeNull();
+    // 쓰던 탭이 합치다가 만나도 같다.
+    const other = new MemStorage();
+    const live = new GhostStore(other);
+    live.submit(entry(90000));
+    other.setItem(GHOST_KEY, raw);
+    live.submit(entry(85000));
+    expect(live.persistent).toBe(false);
+    expect(other.getItem(GHOST_KEY)).toBe(raw);
+    expect(other.getItem(`${GHOST_KEY}:backup`)).toBeNull();
   });
 
   it('쓰던 중 다른 탭이 다음 버전으로 저장하면 그때부터 쓰지 않는다', () => {
