@@ -143,10 +143,14 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(html).not.toContain('그다음이에요');
   // 트랙 길이 자리표시(site/tracklen.ts)가 남지 않는다. 지금 바탕에는 트랙 카드가 없다.
   expect(html).not.toContain('<!--@km:');
-  // 기록 띠: 세 칸(최신 소식 · 내 최고 랩 · 마지막 업데이트), 시작 버튼 없음. 최신 소식 칸은 site/news.ts의 맨 위 소식이다(지어낸 값 없음).
+  // 기록 띠: 두 칸(최신 소식 · 내 최고 랩), 시작 버튼 없음. 「마지막 업데이트」 칸은 2차 검토에서 뺐다. 최신 소식 칸은 site/news.ts의 맨 위 소식이다(지어낸 값 없음).
   const strip = /<ul class="strip"[\s\S]*?<\/ul>/.exec(cover)![0];
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
-  expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(3);
+  expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(2);
+  expect(strip).not.toContain('마지막 업데이트');
+  // 내 기록이 비었을 때: 두 서킷 자리와 빈 랩(서킷 이름은 게임 데이터와 같다).
+  const ghost = /<dl class="records__facts is-ghost">[\s\S]*?<\/dl>/.exec(html)![0];
+  expect([...ghost.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual([COAST_CIRCUIT.name.ko, CITY_CIRCUIT.name.ko]);
   expect(strip).toContain('아직 기록이 없어요');
   // 날짜는 소식과 같은 꼴(12.12(토)).
   expect(strip).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}">\d{1,2}\.\d{1,2}\([일월화수목금토]\)<\/time>/);

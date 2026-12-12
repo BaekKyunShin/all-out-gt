@@ -223,7 +223,7 @@
           </div>
         </div>
 
-        <!-- 기록 띠: 시작 버튼이 아니다. 칸은 링크이거나 글이다. 칸 높이는 CSS가 미리 잡아 둔다(기록이 채워져도 화면이 밀리지 않게). -->
+        <!-- 기록 띠: 시작 버튼이 아니다. 두 칸 모두 링크다(최신 소식 · 내 최고 랩). 처음 온 사람에게는 최고 랩 칸을 감춘다(site.css). 칸 높이는 CSS가 미리 잡아 둔다(기록이 채워져도 화면이 밀리지 않게). -->
         <ul class="strip" aria-label="최신 소식과 내 최고 랩">
           <li class="strip__cell strip__cell--news">
             <a class="strip__in" href="#news">
@@ -231,18 +231,12 @@
               <!--@latest-->
             </a>
           </li>
-          <li class="strip__cell hide-touch">
+          <li class="strip__cell strip__cell--best hide-touch">
             <a class="strip__in" href="#records" data-best>
               <span class="strip__label" data-best-label>내 최고 랩</span>
               <span class="strip__value strip__value--text" data-best-time>아직 기록이 없어요</span>
               <span class="strip__sub" data-best-track>한 판 달리면 채워져요</span>
             </a>
-          </li>
-          <li class="strip__cell">
-            <div class="strip__in">
-              <span class="strip__label">마지막 업데이트</span>
-              <span class="strip__value"><time datetime="%BUILD_DATE%">%BUILD_DATE_KO%</time></span>
-            </div>
           </li>
         </ul>
       </section>
@@ -278,7 +272,12 @@
           <!-- 로그인 전: 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
           <div class="records__local">
             <div class="records__empty only-new">
-              <p class="empty">아직 기록이 없어요.<br />한 판 달리면 여기에 남아요.</p>
+              <!-- 서킷 이름은 src/data/tracks의 name.ko와 같다(build.spec). 랩은 빈 자리. -->
+              <dl class="records__facts is-ghost">
+                <div><dt>크레센트 베이 서킷</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
+                <div><dt>네오 시티 서킷</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
+              </dl>
+              <p class="records__hint">한 판 달리면 여기에 남아요.</p>
             </div>
             <div class="records__has only-back">
               <dl class="records__facts" data-welcome-facts></dl>
@@ -311,7 +310,7 @@
           <li class="circuit circuit--coast">
             <div class="circuit__media" data-circuit>
               <img src="/site/circuit-coast-1600.webp" srcset="/site/circuit-coast-960.webp 960w, /site/circuit-coast-1600.webp 1600w"
-                sizes="(min-width: 1435px) 1564px, (min-width: 957px) 109vw, 1043px" width="1600" height="405" loading="lazy" decoding="async"
+                sizes="(min-width: 1440px) 1440px, (min-width: 1043px) 100vw, 1043px" width="1600" height="405" loading="lazy" decoding="async"
                 alt="노을 진 바다를 따라 빌딩 앞으로 휘어지는 크레센트 베이의 해안 도로, 건너편 도시 실루엣" />
             </div>
             <div class="circuit__text">
@@ -322,7 +321,7 @@
           <li class="circuit circuit--city">
             <div class="circuit__media" data-circuit>
               <img src="/site/track-city-1600.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w, /site/track-city-2560.webp 2560w"
-                sizes="(min-width: 1440px) 1440px, 100vw" width="2560" height="1097" loading="lazy" decoding="async"
+                sizes="(min-width: 1440px) 1452px, (min-width: 896px) 101vw, 896px" width="2560" height="1097" loading="lazy" decoding="async"
                 alt="노을 진 네오 시티의 유리 빌딩 사이를 달리는 은색 부가티의 뒷모습" />
             </div>
             <div class="circuit__text">

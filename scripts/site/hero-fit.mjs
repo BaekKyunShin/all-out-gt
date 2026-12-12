@@ -17,7 +17,7 @@ for (const [vw, vh] of SIZES) {
   const H = clamp(440, Math.min(0.64 * vh, 0.48 * vw), 640);
   const textLeft = (vw - Math.min(vw, 1328)) / 2 + 24 - (vw - W) / 2;
   const fs = clamp(22, 0.019 * vw, 28);
-  const logoW = clamp(200, 0.17 * vw, 248);
+  const logoW = clamp(280, 0.26 * vw, 400); // site.css .hero__logo img (2차 검토로 키움)
   const textRight = textLeft + Math.max(logoW, 15.6 * fs, 220);
   const textTop = H - (100 + 35.5 + 82 + (16 + fs * 1.28) + logoW * (260 / 799));
   const row = [`${vw}×${vh} 띠 ${W}×${Math.round(H)} 글 x ${Math.round(textLeft)}–${Math.round(textRight)} y ${Math.round(textTop)}–${Math.round(H - 100)}`];

@@ -56,7 +56,9 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   const pause = page.locator('[data-slide-pause]');
   await pause.click();
   await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
-  await expect(page.locator('.strip .strip__cell')).toHaveCount(3);
+  await expect(page.locator('.strip .strip__cell')).toHaveCount(2);
+  // 처음 온 사람(기록 없음, 로그인 전)에게는 최고 랩 칸을 감춘다: 내 기록의 빈 자리와 겹치는 말이다.
+  await expect(page.locator('.strip__cell--best')).toBeHidden();
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
   await page.evaluate(() =>
     localStorage.setItem('apex-overdrive:ghosts', JSON.stringify({ slots: { 'city:wet': { best: { lapMs: 92_480 } } } })),
