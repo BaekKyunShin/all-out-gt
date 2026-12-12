@@ -1,9 +1,13 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromBase64, toBase64 } from '../../src/core/base64';
+import { CARS } from '../../src/data/cars';
+import { TRACKS } from '../../src/data/tracks';
 import type { Submission } from '../../src/online/submission';
 import type { Board } from '../../src/online/types';
 import { decodeInputs, encodeInputs } from '../../src/sim/race/ghostCodec';
+import { checkInputLog, MAX_CHANGES, MAX_RECOVERS } from '../../src/sim/race/inputLogCheck';
 import fixture from '../../src/sim/race/lapFixture.json';
+import { MAX_RECORD_TICKS } from '../../src/sim/step';
 import type { AssistLevel } from '../../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../../src/sim/version';
 import { SESSION_COOKIE } from '../auth/token';
@@ -182,6 +186,27 @@ describe('공통 규칙(설계 6절)', () => {
     expect(MAX_BODY).toBe(600_000);
     expect(await read(await post('signup', undefined, { raw: 'x'.repeat(MAX_BODY + 1) }))).toEqual({ status: 413, body: { error: 'size' } });
     expect((await post('signup', undefined, { raw: ' '.repeat(MAX_BODY - 2) + '{}' })).status).toBe(400); // 상한 안: 읽고 나서 모양 검사
+  });
+
+  it('조작 기록 검사가 받는 가장 큰 기록(변화·복귀 상한)도 몸통 상한 안에 든다', () => {
+    const change = { tick: 0, throttle: 1, brake: 1, steer: -1, handbrake: true, nitro: true, steerMode: 'keyboard' } as const;
+    const log = {
+      ticks: MAX_RECORD_TICKS,
+      changes: Array.from({ length: MAX_CHANGES }, (_, tick) => ({ ...change, tick })),
+      recovers: Array.from({ length: MAX_RECOVERS }, (_, i) => MAX_CHANGES + i),
+    };
+    expect(checkInputLog(log)).toBeUndefined();
+    const longest = (ids: readonly string[]) => ids.reduce((a, b) => (b.length > a.length ? b : a));
+    const body: Submission = {
+      trackId: longest(TRACKS.map((t) => t.id)),
+      surface: 'snow',
+      carId: longest(CARS.map((c) => c.id)),
+      assists: 2,
+      sim: SIM_VERSION,
+      inputs: toBase64(encodeInputs(log)),
+      clientLapMs: -Number.MAX_VALUE,
+    };
+    expect(JSON.stringify(body).length).toBeLessThanOrEqual(MAX_BODY);
   });
 
   it('JSON이 아니거나 모양이 틀린 몸통 → 400 body', async () => {

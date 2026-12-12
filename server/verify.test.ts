@@ -33,11 +33,11 @@ describe('기록 검증(설계 3-3)', () => {
   });
 
   it('진짜 한 바퀴 → 서버가 다시 달린 랩과 차 등급(911 GT3 RS = A)', () => {
-    expect(verifySubmission(real())).toEqual({ ok: true, lapMs: fixture.lapMs, carClass: 'A' });
+    expect(verifySubmission(real())).toEqual({ ok: true, lapMs: fixture.lapMs, carClass: 'A', inputs: fixture.inputs });
   });
 
   it('브라우저가 보낸 랩은 믿지 않는다(위조해도 서버 값)', () => {
-    expect(verifySubmission(real({ clientLapMs: 1 }))).toEqual({ ok: true, lapMs: fixture.lapMs, carClass: 'A' });
+    expect(verifySubmission(real({ clientLapMs: 1 }))).toEqual({ ok: true, lapMs: fixture.lapMs, carClass: 'A', inputs: fixture.inputs });
   });
 
   it.each([SIM_VERSION - 1, SIM_VERSION + 1])('다른 물리 버전(%i) → version', (sim) => {
@@ -59,6 +59,22 @@ describe('기록 검증(설계 3-3)', () => {
     ['잘린 바이트', 'AAAA'],
   ])('%s → decode', (_, inputs) => {
     expect(verifySubmission(real({ inputs }))).toEqual({ ok: false, reason: 'decode' });
+  });
+
+  it.each([
+    ['1바이트', 1],
+    ['432KB', 432 * 1024],
+  ])('조작 기록 뒤에 군더더기(%s)가 붙음 → decode(저장되어 남에게 내려가지 않게)', (_, extra) => {
+    const bytes = fromBase64(fixture.inputs);
+    const padded = new Uint8Array(bytes.length + extra);
+    padded.set(bytes);
+    expect(verifySubmission(real({ inputs: toBase64(padded) }))).toEqual({ ok: false, reason: 'decode' });
+  });
+
+  it('저장할 조작 기록은 다시 인코딩한 표준 꼴(base64 사이의 공백·빠진 = 같은 다른 꼴을 받아도)', () => {
+    const loose = fixture.inputs.replace(/=+$/, '').replace(/(.{76})/g, '$1\n');
+    expect(loose).not.toBe(fixture.inputs);
+    expect(verifySubmission(real({ inputs: loose }))).toEqual({ ok: true, lapMs: fixture.lapMs, carClass: 'A', inputs: fixture.inputs });
   });
 
   it('결승선 전에 끝나는 기록(마지막 1000틱을 잘라 냄) → unfinished', () => {

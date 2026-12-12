@@ -6,7 +6,7 @@ import { emptyInput } from '../vehicle/types';
 import { decodeInputs, encodeInputs } from './ghostCodec';
 import { GhostRecorder } from './ghostRecorder';
 import type { InputLog } from './ghostTypes';
-import { checkInputLog } from './inputLogCheck';
+import { checkInputLog, MAX_CHANGES, MAX_RECOVERS } from './inputLogCheck';
 import fixture from './lapFixture.json';
 import { soloStart, startSoloRun } from './soloStart';
 
@@ -35,6 +35,19 @@ function fakeKeys(): { kb: KeyboardInput; set: (codes: readonly string[]) => voi
 }
 
 describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
+  it(`변화는 ${MAX_CHANGES.toLocaleString()}개까지(넘으면 order), 복귀는 ${MAX_RECOVERS.toLocaleString()}번까지(넘으면 recover) — 요청 크기 상한 안에 들게`, () => {
+    const many = (n: number): InputLog => ({
+      ticks: MAX_RECORD_TICKS,
+      recovers: [],
+      changes: Array.from({ length: n }, (_, tick) => ({ ...ok().changes[0]!, tick, steer: tick % 2 })),
+    });
+    expect(checkInputLog(many(MAX_CHANGES))).toBeUndefined();
+    expect(checkInputLog(many(MAX_CHANGES + 1))).toBe('order');
+    const recovers = (n: number): InputLog => ({ ...ok(), ticks: MAX_RECORD_TICKS, recovers: Array.from({ length: n }, (_, i) => i) });
+    expect(checkInputLog(recovers(MAX_RECOVERS))).toBeUndefined();
+    expect(checkInputLog(recovers(MAX_RECOVERS + 1))).toBe('recover');
+  });
+
   it('고정본(키보드로 낸 진짜 한 바퀴)은 통과', () => {
     expect(checkInputLog(decodeInputs(fromBase64(fixture.inputs)))).toBeUndefined();
   });

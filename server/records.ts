@@ -92,7 +92,7 @@ export async function submitRecord(db: Db, playerId: number, body: unknown): Pro
        RETURNING 1
      )
      SELECT (SELECT rank FROM prev) AS prev_rank, EXISTS (SELECT 1 FROM up) AS improved`,
-    [SIM_VERSION, s.trackId, s.surface, null, playerId, s.carId, v.carClass, s.assists, v.lapMs, s.inputs],
+    [SIM_VERSION, s.trackId, s.surface, null, playerId, s.carId, v.carClass, s.assists, v.lapMs, v.inputs],
   );
   const [now] = await db.query<{ rank: number; total: number }>(`WITH ${RANKED} SELECT rank, total FROM ranked WHERE player_id = $5`, [
     SIM_VERSION,

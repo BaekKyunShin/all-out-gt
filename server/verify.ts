@@ -1,8 +1,8 @@
-import { fromBase64 } from '../src/core/base64';
+import { fromBase64, toBase64 } from '../src/core/base64';
 import { CARS } from '../src/data/cars';
 import { SURFACES, type Surface } from '../src/data/challenge';
 import { isChallengeTrack, trackById } from '../src/data/tracks';
-import { decodeInputs } from '../src/sim/race/ghostCodec';
+import { decodeInputs, encodeInputs, inputsByteLength } from '../src/sim/race/ghostCodec';
 import type { InputLog } from '../src/sim/race/ghostTypes';
 import { checkInputLog, type LogProblem } from '../src/sim/race/inputLogCheck';
 import { replayLog } from '../src/sim/race/soloReplay';
@@ -14,9 +14,12 @@ import { SIM_VERSION } from '../src/sim/version';
 
 /**
  * 검증 결과. 실패 까닭: version = 다른 물리 버전(설계 2-5 「새 버전」) · cell = 받지 않는 칸(트랙·노면·차·보조 단계) ·
- * decode = 조작 기록을 풀 수 없음 · unfinished = 다시 달려도 결승선을 지나지 못함 · 그 밖 = 조작 기록 검사(checkInputLog)의 까닭.
+ * decode = 조작 기록을 풀 수 없음(뒤에 군더더기가 붙은 것 포함) · unfinished = 다시 달려도 결승선을 지나지 못함 ·
+ * 그 밖 = 조작 기록 검사(checkInputLog)의 까닭. 통과하면 inputs = 저장할 조작 기록(다시 인코딩한 표준 base64 — 받은 글자 그대로가 아니다).
  */
-export type VerifyResult = { ok: true; lapMs: number; carClass: CarClass } | { ok: false; reason: 'version' | 'cell' | 'decode' | 'unfinished' | LogProblem };
+export type VerifyResult =
+  | { ok: true; lapMs: number; carClass: CarClass; inputs: string }
+  | { ok: false; reason: 'version' | 'cell' | 'decode' | 'unfinished' | LogProblem };
 
 /** 함수 인스턴스가 다시 쓰이는 동안(Fluid compute) 트랙마다 한 번만 짓는다. */
 const tracks = new Map<string, Track>();
@@ -38,7 +41,10 @@ export function verifySubmission(body: unknown): VerifyResult {
   if (typeof inputs !== 'string') return { ok: false, reason: 'decode' };
   let log: InputLog;
   try {
-    log = decodeInputs(fromBase64(inputs));
+    const bytes = fromBase64(inputs);
+    log = decodeInputs(bytes);
+    // 디코더는 뒤에 남는 바이트를 보지 않는다 — 그대로 받으면 군더더기가 저장되어 1-c에서 남에게 내려간다
+    if (bytes.length !== inputsByteLength(log)) return { ok: false, reason: 'decode' };
   } catch {
     return { ok: false, reason: 'decode' };
   }
@@ -48,5 +54,5 @@ export function verifySubmission(body: unknown): VerifyResult {
   if (!track) tracks.set(def.id, (track = buildTrack(def.layout)));
   const run = replayLog(startSoloRun(soloStart({ trackId: def.id, carId: car.id, surface: surface as Surface, assists }, track)), log);
   if (!run.finished || run.lapMs === undefined) return { ok: false, reason: 'unfinished' };
-  return { ok: true, lapMs: run.lapMs, carClass: car.carClass };
+  return { ok: true, lapMs: run.lapMs, carClass: car.carClass, inputs: toBase64(encodeInputs(log)) };
 }

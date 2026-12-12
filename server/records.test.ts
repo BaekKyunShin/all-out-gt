@@ -83,6 +83,12 @@ describe('기록 올리기(submitRecord)', () => {
     expect(await stored(a)).toMatchObject([{ lap_ms: LAP, car_class: 'A', assists: 0, inputs: fixture.inputs, sim_version: SIM_VERSION }]);
   });
 
+  it('조작 기록은 다시 인코딩한 표준 꼴로 저장(base64를 다른 꼴로 보내도 — 1-c에서 남에게 그대로 내려간다)', async () => {
+    const a = await player('가');
+    await submit(a, { inputs: ` ${fixture.inputs.replace(/=+$/, '')} ` });
+    expect((await stored(a))[0]!.inputs).toBe(fixture.inputs);
+  });
+
   it('같은 기록을 다시 → improved 거짓, 올린 시각도 그대로(같은 랩이면 먼저 올린 사람이 위)', async () => {
     const a = await player('가');
     await submit(a);

@@ -31,7 +31,11 @@ export interface Deps {
 }
 export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'board';
 
-/** 몸통 글자 수 상한. 조작 기록(base64)은 사람이 친 한 바퀴면 수 KB — 10분 내내 매 틱 바꿔도 이 안에 든다고 보지 않고, 넉넉한 위쪽 울타리로 둔다. */
+/**
+ * 몸통 상한(글자 수 — content-length 바이트도 같은 값으로 먼저 본다. 정상 몸통은 거의 ASCII다). 조작 기록 검사가 받는 가장 큰 기록
+ * (MAX_CHANGES · MAX_RECOVERS — src/sim/race/inputLogCheck.ts)이 base64로 약 585,000자라 그 위에 맞췄다(handlers.test.ts가 지킨다).
+ * 사람이 친 한 바퀴는 수 KB다.
+ */
 export const MAX_BODY = 600_000;
 
 const METHODS: Readonly<Record<Route, readonly string[]>> = {
