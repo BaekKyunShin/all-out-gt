@@ -1034,7 +1034,7 @@ html.intro .strip__cell {
   visibility: hidden;
 }
 
-/* 내 기록: 로그인 전(이 브라우저의 기록 + 순위 안내) · 로그인 후(계정 기록). */
+/* 내 기록: 로그인 전(이 브라우저의 기록 + 랭킹 안내) · 로그인 후(계정 기록). */
 html[data-auth='in'] .records__local,
 html:not([data-auth='in']) .records__acct {
   display: none;
@@ -1516,13 +1516,6 @@ kbd {
 }
 .faq details[open] summary::after {
   transform: translateY(2px) rotate(-135deg);
-}
-.faq__store .only-in,
-html[data-auth='in'] .faq__store p:not(.only-in) {
-  display: none;
-}
-html[data-auth='in'] .faq__store .only-in {
-  display: block;
 }
 .faq details p {
   max-width: 38em;

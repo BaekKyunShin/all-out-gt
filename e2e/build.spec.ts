@@ -190,9 +190,11 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
   expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
   expect(html).toContain('data-acct-menu hidden');
-  // 계정·전체 순위는 게임에 있다(온라인 기록판): 로그인·순위가 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(순위)을 쓴다.
-  expect(html).toContain('기록 도전은 로그인하면 전체 순위에 올라요');
-  expect(html).not.toMatch(/랭킹|로그인 준비 중/);
+  // 계정·랭킹은 게임에 있다(온라인 기록판): 로그인·랭킹이 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(랭킹 — 사용자 결정 2026-12-14)을 쓴다.
+  expect(html).toContain('기록 도전은 로그인하면 랭킹에 올라요');
+  expect(html).not.toMatch(/전체 순위|순위표|로그인 준비 중/);
+  // 「기록은 어디에 남나요?」는 로그인 전·후 같은 한 문단(로그인 뒤에만 보이던 「계정에 남아요」 줄은 사실과 달라 뺐다 — 브라우저 기록은 계정으로 옮겨지지 않는다).
+  expect(html).not.toContain('only-in');
   // 계정 메뉴는 디스클로저(메뉴 키 조작이 없으니 aria-haspopup을 달지 않는다). 메뉴 「내 기록」은 휴대폰에서 숨는다.
   expect(html).not.toContain('aria-haspopup');
   expect(html).toMatch(/<a href="#records" class="hide-touch" data-acct-close>/);
