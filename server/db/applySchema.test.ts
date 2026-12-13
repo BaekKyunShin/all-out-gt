@@ -81,42 +81,46 @@ describe('applySchema', () => {
 });
 
 describe('envValue — `vercel env pull`이 쓰는 dotenv 파일에서 값 하나', () => {
-  const FILE = [
-    '# Created by Vercel CLI',
-    'DATABASE_URL_UNPOOLED="postgresql://other:x@h/db"',
-    'DATABASE_URL="postgresql://user:pw-secret@ep-x.neon.tech/neondb?sslmode=require"',
-    '',
-    '   # 들여 쓴 주석',
-    'LIMIT_SALT="a\\"b\\\\c\\nd"',
-    'PLAIN=a=b=c',
-    "SINGLE='x \\n y'",
-    'SPACED = " v "',
-    'export EXPORTED=e',
-    'COMMENTED=v # 끝 주석',
-    'EMPTY=',
-    'EMPTY_QUOTED=""',
-  ].join('\n');
+  /**
+   * Vercel CLI(env pull)가 쓰는 꼴 그대로: 머리 주석 + 이름순 `KEY="값"` 줄. 값은 줄바꿈(\n · \r)만 `\n` · `\r`로 바꾸고
+   * `"` · `\`는 그대로 쓴다(CLI의 escapeValue). 그래서 값 안의 글자 그대로의 `\n` 두 글자는 줄바꿈과 갈리지 않는다(CLI의 한계).
+   */
+  const vercelFile = (records: Record<string, string>): string =>
+    '# Created by Vercel CLI\n' +
+    Object.keys(records)
+      .sort()
+      .map((k) => `${k}="${records[k]!.replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`)
+      .join('\n') +
+    '\n';
 
-  it('큰따옴표 값(뒤에 같은 이름으로 시작하는 다른 키가 있어도 정확한 이름만)', () => {
-    expect(envValue(FILE, 'DATABASE_URL')).toBe('postgresql://user:pw-secret@ep-x.neon.tech/neondb?sslmode=require');
-    expect(envValue(FILE, 'DATABASE_URL_UNPOOLED')).toBe('postgresql://other:x@h/db');
+  const RECORDS = {
+    DATABASE_URL: 'postgresql://user:pw-secret@ep-x.neon.tech/neondb?sslmode=require&channel_binding=require',
+    DATABASE_URL_UNPOOLED: 'postgresql://other:x@h/db',
+    LIMIT_SALT: 'a"b\\c=d # e"',
+    MULTI: 'line1\nline2\r\nline3',
+    EMPTY: '',
+  };
+  const FILE = vercelFile(RECORDS);
+
+  it('Vercel이 쓴 파일에서 값을 그대로 되찾는다(같은 이름으로 시작하는 다른 키와 섞이지 않는다)', () => {
+    for (const [k, v] of Object.entries(RECORDS)) expect(envValue(FILE, k)).toBe(v);
   });
 
-  it('큰따옴표 안의 \\" · \\\\ · \\n은 풀고, 작은따옴표 안은 그대로', () => {
-    expect(envValue(FILE, 'LIMIT_SALT')).toBe('a"b\\c\nd');
-    expect(envValue(FILE, 'SINGLE')).toBe('x \\n y');
+  it('큰따옴표 값은 그 줄의 마지막 " 까지 — 값 속 " · \\ · = · # 는 글자 그대로, 풀기는 \\n · \\r만', () => {
+    expect(envValue('A="x"y"', 'A')).toBe('x"y');
+    expect(envValue('A="p\\tq\\nr"', 'A')).toBe('p\\tq\nr');
   });
 
-  it('따옴표 없는 값: 첫 = 뒤 전부(= 포함), 앞뒤 공백·공백 뒤 # 주석은 뺀다. export 꼴도', () => {
-    expect(envValue(FILE, 'PLAIN')).toBe('a=b=c');
-    expect(envValue(FILE, 'SPACED')).toBe(' v ');
-    expect(envValue(FILE, 'EXPORTED')).toBe('e');
-    expect(envValue(FILE, 'COMMENTED')).toBe('v');
+  it('따옴표 없는 값(손으로 쓴 파일): 첫 = 뒤 전부(= 포함), 앞뒤 공백·공백 뒤 # 주석은 뺀다. export 꼴 · 빈 줄 · 주석 줄도', () => {
+    const text = ['', '   # 들여 쓴 주석', 'PLAIN=a=b=c', 'export EXPORTED=e', 'COMMENTED=v # 끝 주석', 'SPACED = " v "', 'BARE='].join('\n');
+    expect(envValue(text, 'PLAIN')).toBe('a=b=c');
+    expect(envValue(text, 'EXPORTED')).toBe('e');
+    expect(envValue(text, 'COMMENTED')).toBe('v');
+    expect(envValue(text, 'SPACED')).toBe(' v ');
+    expect(envValue(text, 'BARE')).toBe('');
   });
 
-  it('빈 값은 빈 문자열, 없는 키 · 주석 속 키는 undefined', () => {
-    expect(envValue(FILE, 'EMPTY')).toBe('');
-    expect(envValue(FILE, 'EMPTY_QUOTED')).toBe('');
+  it('없는 키 · 주석 속 키는 undefined', () => {
     expect(envValue(FILE, 'NOPE')).toBeUndefined();
     expect(envValue('# DATABASE_URL="x"', 'DATABASE_URL')).toBeUndefined();
     expect(envValue('', 'DATABASE_URL')).toBeUndefined();
@@ -130,5 +134,6 @@ describe('envValue — `vercel env pull`이 쓰는 dotenv 파일에서 값 하�
 
   it('닫히지 않은 큰따옴표는 값으로 치지 않는다', () => {
     expect(envValue('DATABASE_URL="postgresql://u:p@h/db', 'DATABASE_URL')).toBeUndefined();
+    expect(envValue('DATABASE_URL="', 'DATABASE_URL')).toBeUndefined();
   });
 });

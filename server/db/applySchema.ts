@@ -16,7 +16,10 @@ export function schemaStatements(sql: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-/** 문장을 순서대로 하나씩 실행하고(실패하면 그 오류로 멈춘다) 실행한 문장 수를 돌려준다. SCHEMA는 IF NOT EXISTS라 다시 돌려도 된다. */
+/**
+ * 문장을 순서대로 하나씩 실행하고(실패하면 그 오류로 멈춘다) 실행한 문장 수를 돌려준다. SCHEMA는 IF NOT EXISTS라 다시 돌려도 된다.
+ * 이미 있는 표의 모양은 바꾸지 않는다 — 열을 바꾸면 ALTER를 따로 실행한다.
+ */
 export async function applySchema(db: Db, sql: string): Promise<number> {
   const statements = schemaStatements(sql);
   for (const s of statements) await db.query(s);
@@ -34,7 +37,8 @@ export async function publicTables(db: Db): Promise<string[]> {
 /**
  * dotenv 파일(`vercel env pull`이 쓰는 `KEY="value"` 꼴)에서 key의 값. 없으면 undefined(같은 키가 여러 번이면 뒤의 값 — dotenv와 같다).
  * - 빈 줄 · `#` 주석 줄은 건너뛰고, 줄 앞의 `export `와 `=` 앞뒤 공백은 무시한다.
- * - 큰따옴표 값: `\n` `\r` `\t` `\"` `\\`를 푼다(그 밖의 `\x`는 그대로). 닫는 따옴표가 없으면 값으로 치지 않는다.
+ * - 큰따옴표 값: 그 줄의 마지막 `"`까지. Vercel CLI(escapeValue)는 줄바꿈만 `\n` · `\r`로 바꾸고 `"` · `\`는 그대로 쓰므로 그 둘만 푼다.
+ *   닫는 따옴표가 없으면 값으로 치지 않는다.
  * - 작은따옴표 값: 그대로. 따옴표 없는 값: 첫 `=` 뒤 전부(`=` 포함)에서 공백 뒤 `#` 주석을 빼고 앞뒤 공백을 지운다.
  */
 export function envValue(text: string, key: string): string | undefined {
@@ -47,20 +51,10 @@ export function envValue(text: string, key: string): string | undefined {
   return found;
 }
 
-const ESCAPES: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
-
 function parseValue(raw: string): string | undefined {
   if (raw.startsWith('"')) {
-    let out = '';
-    for (let i = 1; i < raw.length; i++) {
-      const c = raw[i]!;
-      if (c === '"') return out;
-      if (c === '\\' && i + 1 < raw.length) {
-        const next = raw[++i]!;
-        out += ESCAPES[next] ?? `\\${next}`;
-      } else out += c;
-    }
-    return undefined;
+    const end = raw.lastIndexOf('"');
+    return end < 1 ? undefined : raw.slice(1, end).replace(/\\n/g, '\n').replace(/\\r/g, '\r');
   }
   if (raw.startsWith("'")) {
     const end = raw.indexOf("'", 1);
