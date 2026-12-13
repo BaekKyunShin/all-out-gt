@@ -174,9 +174,10 @@ describe('이번 업데이트(물리 1 → 2)에서 기록 비우기(사용자 �
     seen: { challengeIntro: true },
   };
 
-  it('버전 2 저장은 트랙별 최고 랩을 비우고, 설정·마지막 고른 것·본 안내는 남긴다', () => {
+  it('버전 2 저장은 트랙별 최고 랩·통산을 비우고, 설정·마지막 고른 것·본 안내는 남긴다', () => {
     const s = new SaveStore(memoryStorage({ [SAVE_KEY]: JSON.stringify(v2) }));
     expect(s.data.records).toEqual({});
+    expect(s.data.stats).toEqual(defaultSave().stats);
     expect(s.data.settings).toEqual(v2.settings);
     expect(s.data.last).toEqual(v2.last);
     expect(s.data.seen.challengeIntro).toBe(true);
@@ -188,8 +189,11 @@ describe('이번 업데이트(물리 1 → 2)에서 기록 비우기(사용자 �
     const s = new SaveStore(storage);
     // 이전 기록(90.000)보다 느려도 첫 기록이다.
     expect(s.recordLap('city', 95_000, { carId: 'bmw-m4-csl', timeOfDay: 'day', weather: 'clear' })).toBe(true);
+    s.recordRace({ position: 1, distanceM: 5_000 });
     expect(JSON.parse(storage.data[SAVE_KEY]!).version).toBe(3);
-    expect(new SaveStore(storage).data.records['city']!.bestLapMs).toBe(95_000);
+    const again = new SaveStore(storage);
+    expect(again.data.records['city']!.bestLapMs).toBe(95_000);
+    expect(again.data.stats).toEqual({ races: 1, wins: 1, distanceKm: 5 });
   });
 });
 

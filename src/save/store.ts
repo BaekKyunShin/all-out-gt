@@ -5,12 +5,12 @@ export const SAVE_KEY = 'apex-overdrive:save';
 /**
  * 저장 형식 버전. 2: 해안 코스가 생기고 기본(1번) 트랙이 됐다 — 버전 1 저장의 마지막 트랙은 도심밖에 고를 수 없던 값이라
  * 한 번 해안으로 옮긴다(그 뒤 도심을 고르면 버전 2로 저장돼 그대로 남는다).
- * 3: 온라인 기록판과 함께 물리가 바뀐 업데이트(물리 1 → 2) — 버전 3보다 옛 저장의 기록(트랙별 최고 랩)을 한 번 비운다
+ * 3: 온라인 기록판과 함께 물리가 바뀐 업데이트(물리 1 → 2) — 버전 3보다 옛 저장의 기록(트랙별 최고 랩·통산)을 한 번 비운다
  * (사용자 결정 2026-12-13, 「게임을 새로 시작한 느낌」. 기록 도전 기록도 같이 — ghostStore). 설정·마지막 고른 것·본 안내는 남긴다.
  * 비운 뒤 처음 쓸 때 버전 3이 되어 다시 비우지 않는다. 그 뒤 물리를 고칠 때는 비우지 않는다.
  */
 const VERSION = 3;
-/** 기록(records)을 남기는 가장 옛 저장 버전(VERSION 주석). */
+/** 기록(records·stats)을 남기는 가장 옛 저장 버전(VERSION 주석). */
 const RECORDS_SINCE = 3;
 /** 기본(1번) 트랙. */
 const DEFAULT_TRACK = 'coast';
@@ -132,7 +132,7 @@ function sanitize(raw: unknown): SaveData {
       }
     }
   }
-  const st = (r.stats ?? {}) as Partial<SaveData['stats']>;
+  const st = (version >= RECORDS_SINCE ? (r.stats ?? {}) : {}) as Partial<SaveData['stats']>;
   d.stats.races = Math.round(num(st.races, 0, 0, 1e9));
   d.stats.wins = Math.round(num(st.wins, 0, 0, 1e9));
   d.stats.distanceKm = num(st.distanceKm, 0, 0, 1e9);
