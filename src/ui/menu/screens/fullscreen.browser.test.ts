@@ -17,7 +17,7 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
     m.menu.show('main');
     expect(m.prompts().endsWith('C크레딧F전체 화면')).toBe(true);
     m.menu.show('pause');
-    expect(m.prompts()).toBe('↑↓이동Enter선택Esc계속하기F전체 화면');
+    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기F전체 화면');
   });
 
   it('누르면 전체 화면을 켜고 끈다(타이틀에서 눌러도 시작하지 않는다)', () => {

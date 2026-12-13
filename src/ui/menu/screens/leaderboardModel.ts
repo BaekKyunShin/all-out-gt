@@ -1,7 +1,8 @@
-import { surfaceOf } from '../../../data/challenge';
+import { SURFACES, surfaceOf } from '../../../data/challenge';
 import type { Weather } from '../../../data/conditions';
 import { isChallengeTrack, trackById } from '../../../data/tracks';
 import type { BoardCourse, BoardQuery } from '../../../online/api';
+import type { GhostStore } from '../../../save/ghostStore';
 import { CLASS_TABS, type ClassTab } from '../../online/boardModel';
 
 /**
@@ -28,10 +29,24 @@ export function stepTab(tab: ClassTab, dir: -1 | 1): ClassTab | undefined {
 }
 
 /**
- * 기록 도전 설정 · 기록 화면에서 여는 코스: 그 트랙 × 지금 고른 날씨의 노면(기록 도전 칸과 같다 — 안개는 마른 노면).
+ * 기록 도전 설정에서 여는 코스: 그 트랙 × 지금 고른 날씨의 노면(기록 도전 칸과 같다 — 안개는 마른 노면).
  * 기록 도전 트랙이 아니면(주소로만 여는 시험 트랙) 서버에 순위표가 없어 undefined — 그 줄에는 L이 없다.
  */
 export function boardCourse(trackId: string, weather: Weather): BoardCourse | undefined {
   const def = trackById(trackId);
   return def && isChallengeTrack(def) ? { trackId, surface: surfaceOf(weather) } : undefined;
+}
+
+/**
+ * 기록 화면의 기록 도전 줄에서 여는 코스: 그 트랙에서 내 기록(이 기기의 기록 도전 기록 — 줄에 시각이 찍힌 칸)이 있는 노면.
+ * 지금 고른 날씨의 노면에 있으면 그 노면, 없으면 기록이 있는 첫 칸(마름 → 젖음 → 눈), 하나도 없으면 지금 날씨의 노면(boardCourse와 같다).
+ * 줄은 노면 세 칸을 한 줄로 가져 칸을 고를 수 없다 — 젖은 노면 기록만 있는 사람이 맑음에서 L을 눌러 자기 줄 없는 마른 노면 순위를 보지 않게(5.8 검토).
+ */
+export function recordsBoardCourse(trackId: string, weather: Weather, mine: Pick<GhostStore, 'slot'>): BoardCourse | undefined {
+  const course = boardCourse(trackId, weather);
+  if (!course) return undefined;
+  const has = (surface: (typeof SURFACES)[number]): boolean => mine.slot(trackId, surface)?.best !== undefined;
+  if (has(course.surface)) return course;
+  const surface = SURFACES.find(has);
+  return surface ? { trackId, surface } : course;
 }

@@ -79,7 +79,7 @@ export const account: ScreenRender = (ctx, root) => {
 
   const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
 
-  // ── 조작 안내 줄: ↑↓ 이동 · (세그먼트에서만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기 ──
+  // ── 조작 안내 줄: ↑↓ 항목 · (세그먼트에서만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기 ──
   const prompts = (cur: CardField | 'seg' | 'submit' | undefined): Prompt[] => {
     const enter = enterLabel(form(), cur);
     return [

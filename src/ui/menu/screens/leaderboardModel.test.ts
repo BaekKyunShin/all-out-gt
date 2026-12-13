@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_TEXT, boardCourse, boardQuery, stepTab } from './leaderboardModel';
+import type { Surface } from '../../../data/challenge';
+import type { ChallengeSlot, GhostEntry, GhostStore } from '../../../save/ghostStore';
+import { BOARD_TEXT, boardCourse, boardQuery, recordsBoardCourse, stepTab } from './leaderboardModel';
 
 describe('전체 순위 화면 — 요청', () => {
   it('「전체」 탭은 등급 없이, 등급 탭은 그 등급으로 그 코스(트랙 × 노면)를 묻는다', () => {
@@ -37,5 +39,33 @@ describe('전체 순위 화면 — 들어가는 곳의 코스', () => {
 
   it('들어가는 키의 이름은 「전체 순위」(결과 화면 · 기록 도전 설정 · 기록 화면이 같다)', () => {
     expect(BOARD_TEXT.open).toBe('전체 순위');
+  });
+});
+
+describe('기록 화면의 L — 내 기록이 있는 노면', () => {
+  /** 이 기기의 기록 도전 기록: 해안 코스에서 기록이 있는 노면들. */
+  const mine = (...surfaces: Surface[]): Pick<GhostStore, 'slot'> => ({
+    slot: (trackId: string, surface: Surface): ChallengeSlot | undefined =>
+      trackId === 'coast' && surfaces.includes(surface) ? { best: { lapMs: 90_000 } as GhostEntry, cars: {} } : undefined,
+  });
+
+  it('지금 고른 날씨의 노면에 기록이 있으면 그 노면', () => {
+    expect(recordsBoardCourse('coast', 'rain', mine('dry', 'wet'))).toEqual({ trackId: 'coast', surface: 'wet' });
+    expect(recordsBoardCourse('coast', 'fog', mine('dry', 'snow'))).toEqual({ trackId: 'coast', surface: 'dry' });
+  });
+
+  it('없으면 기록이 있는 첫 칸(마름 → 젖음 → 눈) — 젖은 노면 기록만 있는 사람이 맑음에서 눌러도 자기 줄이 있는 순위', () => {
+    expect(recordsBoardCourse('coast', 'clear', mine('wet'))).toEqual({ trackId: 'coast', surface: 'wet' });
+    expect(recordsBoardCourse('coast', 'clear', mine('snow', 'wet'))).toEqual({ trackId: 'coast', surface: 'wet' });
+    expect(recordsBoardCourse('coast', 'snow', mine('dry', 'wet'))).toEqual({ trackId: 'coast', surface: 'dry' });
+  });
+
+  it('하나도 없으면 지금 고른 날씨의 노면(기록 도전 설정의 L과 같다)', () => {
+    expect(recordsBoardCourse('coast', 'rain', mine())).toEqual({ trackId: 'coast', surface: 'wet' });
+    expect(recordsBoardCourse('city', 'snow', mine('dry'))).toEqual({ trackId: 'city', surface: 'snow' });
+  });
+
+  it('기록 도전 트랙이 아니면 순위표가 없다', () => {
+    expect(recordsBoardCourse('proving', 'clear', mine('dry'))).toBeUndefined();
   });
 });

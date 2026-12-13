@@ -61,7 +61,7 @@ import { resultLKey, type ResultLKey } from '../src/ui/online/rankLineModel';
  *       &from=results|settings|board               계정 카드를 연 곳(기본 결과 화면, 계정 지우기는 설정)
  *       &arrive=1|<초>                             순위 줄: 빈자리로 시작해 0.9초(또는 그 초) 뒤 숫자가 들어온다(실제 흐름)
  *       &fail=server|auth|limited|offline          계정 카드에서 보내면 나올 실패(기본: 계정 만들기 server, 로그인·지우기 auth)
- * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 이동 · ←→ 등급 탭/값(순위 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
+ * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 항목 · ←→ 등급 탭/값(순위 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
  */
 
 const params = new URLSearchParams(location.search);
@@ -259,12 +259,12 @@ function showCard(setup: CardSetup): void {
   const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
   let typedAt = 0;
   let checkTimer = 0;
-  // 조작 안내 줄: ↑↓ 이동 · (세그먼트에 있을 때만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기.
+  // 조작 안내 줄: ↑↓ 항목 · (세그먼트에 있을 때만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기.
   const prompts = (): void => {
     const cur = card.fieldOf(f.focus.current);
     const enter = enterLabel(form(), cur);
     f.bar.set([
-      { keys: ['↑', '↓'], label: '이동' },
+      { keys: ['↑', '↓'], label: '항목' },
       ...(cur === 'seg' ? [{ keys: ['←', '→'], label: `${ACCOUNT_TEXT.signupTab}·로그인` }] : []),
       ...(enter ? [{ keys: ['Enter'], label: enter }] : []),
       { keys: ['Esc'], label: '닫기' },

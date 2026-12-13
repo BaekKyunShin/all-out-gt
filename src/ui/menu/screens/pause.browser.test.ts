@@ -90,7 +90,7 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     await press('{ArrowDown}');
     expect(armed()).toEqual([]);
     expect(m.$('[role="status"]')!.textContent).toBe('');
-    expect(m.prompts()).toBe('↑↓이동Enter선택Esc계속하기');
+    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
     expect(item('다시 시작').textContent).toContain('같은 조건으로 처음부터');
     await press('{ArrowUp}');
     await press('{Enter}');
@@ -356,7 +356,7 @@ describe('일시정지 — 기록 도전', () => {
   it('조작 안내 줄은 레이스와 같다: 이동 · 선택 · Esc 계속하기(다시 시작은 목록과 오른쪽 키 판에 이미 있다)', () => {
     m.raceInfo = CH;
     m.menu.show('pause');
-    expect(m.prompts()).toBe('↑↓이동Enter선택Esc계속하기');
+    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
   });
 
   it('한 줄: 목표 1:32.410 · 차이 −0.42(앞서면 초록, 숫자 글꼴)', () => {
@@ -454,7 +454,7 @@ describe('일시정지 — 기록 도전', () => {
     m.raceInfo = { position: 3, total: 8, lap: 1, laps: 3 };
     m.menu.show('pause');
     expect(names()).toEqual(['계속하기', '다시 시작', '메뉴로']);
-    expect(m.prompts()).toBe('↑↓이동Enter선택Esc계속하기');
+    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
     await press('{Backspace}');
     expect(m.calls.resume).toBe(1);
     expect(m.calls.restart).toBe(0);

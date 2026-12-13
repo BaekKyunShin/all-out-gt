@@ -11,8 +11,11 @@ export function frame(root: HTMLElement, title: string): HTMLElement {
   return h('div', 'mn-body', root);
 }
 
-/** 조작 안내 줄에 자주 쓰는 칸. */
-export const MOVE_V: Prompt = { keys: ['↑', '↓'], label: '이동' };
+/**
+ * 조작 안내 줄에 자주 쓰는 칸. ↑↓로 줄(항목)을 옮기는 것은 모든 화면에서 「항목」(레이스 설정·설정과 같다) —
+ * 「이동」은 한 줄 안의 단추를 ←→로 옮길 때 쓴다(5.8 검토: 같은 키에 화면마다 다른 이름을 쓰지 않는다).
+ */
+export const MOVE_V: Prompt = { keys: ['↑', '↓'], label: '항목' };
 export const MOVE_ALL: Prompt = { keys: ['↑', '↓', '←', '→'], label: '이동' };
 export const SELECT: Prompt = { keys: ['Enter'], label: '선택' };
 

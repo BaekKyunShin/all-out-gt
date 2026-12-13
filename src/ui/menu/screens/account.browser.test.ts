@@ -101,13 +101,13 @@ describe('계정 화면 — 여는 길', () => {
 });
 
 describe('계정 화면 — 처음 모습', () => {
-  it('이 기기에서 처음이면 계정 만들기 탭 · 닉네임 칸에 포커스 · 조작 안내 줄은 ↑↓ 이동 · Enter 다음 · Esc 닫기', () => {
+  it('이 기기에서 처음이면 계정 만들기 탭 · 닉네임 칸에 포커스 · 조작 안내 줄은 ↑↓ 항목 · Enter 다음 · Esc 닫기', () => {
     openFromMain();
     expect(m.$('.ol-card')!.dataset.mode).toBe('signup');
     expect(tab()).toBe('계정 만들기');
     expect(active()).toBe(input('nick'));
     expect(m.focused()).toBe(input('nick'));
-    expect(m.prompts()).toBe('↑↓이동Enter다음Esc닫기');
+    expect(m.prompts()).toBe('↑↓항목Enter다음Esc닫기');
   });
 
   it('이 기기에서 로그인한 적이 있으면(로그아웃 뒤에도) 로그인 탭 + 닉네임 미리 채움 + 비밀번호에 포커스', () => {
@@ -576,7 +576,7 @@ describe('계정 화면 — 계정 지우기', () => {
     expect(m.$('.ol-card')!.dataset.mode).toBe('delete');
     expect(m.$('.ol-card__leadname')!.textContent).toBe('달리는거북이');
     expect(active()).toBe(input('password'));
-    expect(m.prompts()).toBe('↑↓이동Esc닫기');
+    expect(m.prompts()).toBe('↑↓항목Esc닫기');
     await press('secret!!');
     expect(m.prompts()).toContain('Enter계정 지우기');
     await press('{Enter}');

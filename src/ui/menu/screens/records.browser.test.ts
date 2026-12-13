@@ -173,7 +173,7 @@ describe('기록 — 화면보다 길 때', () => {
     for (const a of document.getAnimations()) a.finish();
     const list = m.$('.mn-rec__list')!;
     expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
-    expect(m.prompts()).toContain('↑↓이동');
+    expect(m.prompts()).toContain('↑↓항목');
     expect(list.classList.contains('is-more')).toBe(true);
     const career = m.$('.mn-rec__career')!.getBoundingClientRect();
     expect(career.bottom).toBeLessThanOrEqual(m.host.getBoundingClientRect().bottom);
@@ -363,14 +363,14 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
     m.save.recordLap('city', 64512, lap);
   });
 
-  it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 전체 순위」 — L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
+  it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 전체 순위」 — 내 기록이 없는 트랙이면 L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
     m.save.update((d) => (d.last.weather = 'rain'));
     m.menu.show('records');
     expect(m.prompts()).not.toContain('전체 순위');
     await press('{ArrowDown}');
     await press('{ArrowDown}');
     expect(m.focused()).toBe(row(1));
-    expect(m.prompts()).toBe('↑↓이동Enter기록 도전L전체 순위Esc뒤로');
+    expect(m.prompts()).toBe('↑↓항목Enter기록 도전L전체 순위Esc뒤로');
     await press('l');
     expect(m.screen()).toBe('leaderboard');
     expect(boards).toEqual([{ trackId: 'city', surface: 'wet' }]);
@@ -379,7 +379,21 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
     await press('{Escape}');
     expect(m.screen()).toBe('records');
     expect(m.focused()).toBe(row(1));
-    expect(m.prompts()).toBe('↑↓이동Enter기록 도전L전체 순위Esc뒤로');
+    expect(m.prompts()).toBe('↑↓항목Enter기록 도전L전체 순위Esc뒤로');
+  });
+
+  it('L은 그 트랙에서 내 기록이 있는 노면: 지금 날씨(비 = 젖은 노면)에 기록이 없고 마른 노면에만 있으면 마른 노면 순위', async () => {
+    m.ghosts.submit(ghost({ trackId: 'city', surface: 'dry', weather: 'clear' }));
+    m.save.update((d) => (d.last.weather = 'rain'));
+    m.menu.show('records');
+    await press('{ArrowDown}');
+    await press('{ArrowDown}');
+    expect(m.focused()).toBe(row(1));
+    await press('l');
+    expect(m.screen()).toBe('leaderboard');
+    expect(boards).toEqual([{ trackId: 'city', surface: 'dry' }]);
+    // 고른 날씨는 그대로
+    expect(m.save.data.last.weather).toBe('rain');
   });
 
   it('기록 도전 줄이 아니면(포커스 없음) L이 없다(눌러도 아무 일 없음)', async () => {
@@ -403,7 +417,7 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
     const last = m.$$('.mn-record__chal').length - 1;
     for (let i = 0; i <= last; i++) await press('{ArrowDown}');
     expect(m.focused()).toBe(row(last));
-    expect(m.prompts()).toBe('↑↓이동Enter기록 도전Esc뒤로');
+    expect(m.prompts()).toBe('↑↓항목Enter기록 도전Esc뒤로');
     await press('l');
     expect(m.screen()).toBe('records');
   });
@@ -412,7 +426,7 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
     m.online = undefined;
     m.menu.show('records');
     await press('{ArrowDown}');
-    expect(m.prompts()).toBe('↑↓이동Enter기록 도전Esc뒤로');
+    expect(m.prompts()).toBe('↑↓항목Enter기록 도전Esc뒤로');
     await press('l');
     expect(m.screen()).toBe('records');
   });
