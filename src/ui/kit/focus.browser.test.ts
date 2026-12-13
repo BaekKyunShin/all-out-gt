@@ -212,6 +212,52 @@ describe('FocusScope — 포커스 자리(mark): 다시 그린 화면에서 같�
     scope.reset(screen, null, mark);
     expect(scope.current).toBe(again[0]);
   });
+
+  /** 위에 버튼 하나 + 버튼 줄(묶음) 하나: 줄의 단추는 상태에 따라 숨는다(설정 「계정」 줄 — 로그인 ↔ 로그아웃 · 계정 지우기). */
+  const drawRow = (): { top: HTMLButtonElement; login: HTMLButtonElement; logout: HTMLButtonElement; remove: HTMLButtonElement } => {
+    screen.replaceChildren();
+    const top = button(screen, '위', noop);
+    const row = document.createElement('div');
+    row.dataset.navGroup = '';
+    row.style.cssText = 'display:flex;gap:8px';
+    screen.append(row);
+    const login = button(row, '로그인', noop);
+    const logout = button(row, '로그아웃', noop);
+    const remove = button(row, '계정 지우기', noop);
+    login.dataset.navEntry = '';
+    logout.dataset.navEntry = '';
+    return { top, login, logout, remove };
+  };
+
+  it('떠날 때의 항목이 숨었으면(그 줄의 모양이 바뀜) 같은 묶음의 받는 칸 — initial보다 먼저', () => {
+    let r = drawRow();
+    r.logout.hidden = true;
+    r.remove.hidden = true;
+    scope.reset(screen, r.top);
+    scope.focus(r.login);
+    const mark = scope.mark();
+    // 돌아와 보니 로그인했다: 로그인 단추는 숨고 로그아웃 · 계정 지우기
+    r = drawRow();
+    r.login.hidden = true;
+    scope.reset(screen, r.top, mark);
+    expect(scope.current).toBe(r.logout);
+    // 계정 지우기에서 떠났는데 돌아와 보니 로그인 전: 보이는 하나(로그인)
+    scope.focus(r.remove);
+    const mark2 = scope.mark();
+    r = drawRow();
+    r.logout.hidden = true;
+    r.remove.hidden = true;
+    scope.reset(screen, r.top, mark2);
+    expect(scope.current).toBe(r.login);
+  });
+
+  it('받는 칸이 숨어 있으면 받는 칸으로 치지 않는다(처음 포커스 · 묶음 안의 보이는 칸)', () => {
+    const r = drawRow();
+    r.top.remove();
+    r.login.hidden = true;
+    scope.reset(screen);
+    expect(scope.current).toBe(r.logout);
+  });
 });
 
 describe('FocusScope — 묶음(세그먼트)', () => {

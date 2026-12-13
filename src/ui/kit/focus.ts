@@ -49,6 +49,11 @@ function disabled(el: HTMLElement): boolean {
   return (el as HTMLButtonElement).disabled === true;
 }
 
+/** 지금 포커스를 받을 수 있나: 쓸 수 있고 보인다(숨은 항목은 상자가 없다). */
+function usable(el: HTMLElement): boolean {
+  return !disabled(el) && el.getClientRects().length > 0;
+}
+
 /** host 안쪽(패딩 상자) 기준 el의 위치. transform(진입 연출)의 영향을 받지 않도록 offset 사슬로 잰다. */
 function offsetIn(host: HTMLElement, el: HTMLElement): { x: number; y: number } {
   let x = 0;
@@ -111,11 +116,11 @@ export class FocusScope {
 
   /** 범위 안의 포커스 가능한 항목(보이고 쓸 수 있는 것만, 문서 순서). */
   items(): HTMLElement[] {
-    return [...this.scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !disabled(el) && el.getClientRects().length > 0);
+    return [...this.scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(usable);
   }
 
   /**
-   * 새 화면: 범위를 scope로 바꾸고 포커스를 둔다. 자리는 mark(떠날 때 적어 둔 자리)가 가리키는 항목 →
+   * 새 화면: 범위를 scope로 바꾸고 포커스를 둔다. 자리는 mark(떠날 때 적어 둔 자리)가 가리키는 항목(숨었으면 같은 묶음의 받는 칸) →
    * initial → 첫 항목 순서로 고른다. initial = false면 (돌아온 자리가 없을 때) 처음에는 아무 항목에도 두지 않는다(읽는 화면).
    */
   reset(scope: HTMLElement, initial?: HTMLElement | null | false, mark?: FocusMark | null): void {
@@ -135,11 +140,20 @@ export class FocusScope {
     return index < 0 ? null : { index, count: all.length };
   }
 
-  /** mark가 가리키는 항목. 화면 구성이 달라졌거나(부품 수가 다르다) 지금은 쓸 수 없는 항목이면 null. */
+  /**
+   * mark가 가리키는 항목. 그 항목을 지금 쓸 수 없는데(숨음·꺼짐) 묶음 안에 있으면 같은 묶음의 받는 칸(없으면 보이는 첫 칸) — 떠난 사이 그 줄의
+   * 모양만 바뀐 것이다(설정 「계정」 줄: 로그인하고 돌아오면 로그인 단추가 숨고 로그아웃). 화면 구성이 달라졌거나(부품 수가 다르다)
+   * 묶음에도 쓸 칸이 없으면 null.
+   */
   private at(mark: FocusMark): HTMLElement | null {
     const all = [...this.scope.querySelectorAll<HTMLElement>(FOCUSABLE)];
     const el = all.length === mark.count ? all[mark.index] : undefined;
-    return el && !disabled(el) && el.getClientRects().length > 0 ? el : null;
+    if (!el) return null;
+    if (usable(el)) return el;
+    const group = el.closest('[data-nav-group]');
+    if (!group) return null;
+    const near = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(usable);
+    return near.find(isEntry) ?? near[0] ?? null;
   }
 
   /** 범위를 비운다(메뉴를 숨길 때). */
@@ -218,12 +232,12 @@ export class FocusScope {
     this.place(true, false);
   }
 
-  /** 항목이 묶음 안에 있으면 그 묶음의 받는 칸(지금 값 또는 data-nav-entry), 아니면 그 항목. */
+  /** 항목이 묶음 안에 있으면 그 묶음의 받는 칸(지금 값 또는 data-nav-entry — 숨은 칸은 빼고), 아니면 그 항목. */
   private entry(el: HTMLElement | undefined): HTMLElement | null {
     if (!el) return null;
     const group = el.closest('[data-nav-group]');
     if (!group) return el;
-    const entry = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && !disabled(e));
+    const entry = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && usable(e));
     return entry ?? el;
   }
 
