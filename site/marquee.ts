@@ -23,8 +23,8 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
-const SPEED = 85; // px/s, Mario Kart World 관찰값 80–90의 가운데
-const SPEED_PHONE = 45; // px/s, 767px 이하
+const SPEED = 100; // px/s, Mario Kart World 관찰값 80–90보다 살짝 빠르게(D6안: 사용자 요청 85 → 100)
+const SPEED_PHONE = 53; // px/s, 767px 이하(D6안: 45 → 53, 데스크톱과 같은 비율)
 const KICK = 4500; // getVelocity(px/s)를 빠르기로 바꾸는 나눗수: 보통 휠 스크롤(2–4천 px/s)에서 1.4배 언저리(상한 MAX)
 const MAX = 1.4; // 스크롤 중 최대 1.4배
 

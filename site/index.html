@@ -104,9 +104,9 @@
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
             "screenshot": [
               "https://all-out-gt.vercel.app/site/stadium-car-1440.webp",
-              "https://all-out-gt.vercel.app/site/cond-night-rain-1600.webp",
               "https://all-out-gt.vercel.app/site/feature-race-1600.webp",
-              "https://all-out-gt.vercel.app/site/hero-night-rain-1920.webp"
+              "https://all-out-gt.vercel.app/site/hero-night-rain-1920.webp",
+              "https://all-out-gt.vercel.app/site/city-street-2560.webp"
             ],
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
@@ -369,7 +369,7 @@
       <!-- ───────── 게임 화면(D4안 → D5안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
            - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 두 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
            - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면 네 장만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
-             D5안: 노을 · 밤 톤 사이에서 혼자 튀던 한낮 도심(city-street)을 뺐다. 비 오는 밤 두 장은 이웃하지 않게 떨어뜨렸다.
+             D6안: 사용자가 정한 순서 — 관중석 앞 람보르기니, 노을 도심 람보르기니, 비 오는 밤 포르쉐, 한낮 네오 시티 도로. 노을 람보르기니는 HUD 없는 컷이 아직 없어 HUD 있는 컷(feature-race)을 임시로 둔다.
            - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 띠 아래 시작 버튼 옆 한 줄뿐(D5안: 게임 화면을 먼저 보고 누르게 띠 아래로 옮김).
              멈춤 버튼은 띠 오른쪽 아래에 얹는다.
            읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위 글은 없다. ───────── -->
@@ -382,22 +382,22 @@
               <ul class="marquee__track" role="list">
               <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="관중석 앞 트랙에 선 빨간 람보르기니 아벤타도르" /></li>
-              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="비 오는 밤 네오 시티의 젖은 도로에서 앞차를 쫓는 흰색 포르쉐 911 GT3 RS, 왼쪽 위 순위표와 오른쪽 아래 속도계" /></li>
               <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="해 질 녘 도심 트랙에서 슬립스트림을 타며 앞차를 쫓는 람보르기니, 왼쪽 위 랩 타임과 순위표" /></li>
               <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 34vw)"
                 width="1280" height="720" loading="lazy" decoding="async" alt="비 내리는 밤, 빗물에 불빛이 번지는 도심 직선을 달리는 흰색 포르쉐의 뒷모습" /></li>
+              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w, /site/city-street-2560.webp 2560w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮 네오 시티의 유리 빌딩 사이로 곧게 뻗은 도심 트랙" /></li>
               </ul>
               <ul class="marquee__track" aria-hidden="true">
               <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
               <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
               <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 34vw)"
                 width="1280" height="720" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w, /site/city-street-2560.webp 2560w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
               </ul>
               </div>
             </div>

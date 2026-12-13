@@ -152,7 +152,7 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(readable).toHaveLength(1);
   const shots = (body: string): string[] => [...body.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
   const galleryPhotos = shots(readable[0]![2]!).map(photo);
-  expect(galleryPhotos).toEqual(['stadium-car', 'cond-night-rain', 'feature-race', 'hero-night-rain']);
+  expect(galleryPhotos).toEqual(['stadium-car', 'feature-race', 'hero-night-rain', 'city-street']);
   for (const t of shots(readable[0]![2]!)) expect(t).toMatch(/alt="[^"]+"/);
   for (const m of lists.slice(1)) for (const t of shots(m[2]!)) expect(t).toContain('alt=""');
   for (const t of shots(gallery)) expect(t).toContain('loading="lazy"');
