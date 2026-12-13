@@ -61,7 +61,7 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 ## 구조
 
 ```
-src/app      App(저장소→Game→Menu) · Game(주행 장면·게임 루프) · Rivals(AI 차) · lineup(상대 드라이버 배정) · menuStage(메뉴 화면별 카메라 구도 — 결과 화면 위에서 연 계정·전체 순위는 구도 없음)
+src/app      App(저장소→Game→Menu) · Game(주행 장면·게임 루프) · Rivals(AI 차) · lineup(상대 드라이버 배정) · menuStage(메뉴 화면별 카메라 구도 — 전체 순위는 창 크기에 맞춰 판을 비켜 둔다, 결과 화면 위에서 연 계정·전체 순위는 구도 없음)
              settingsLink(설정 → 게임) · pageGuard(자동 일시정지·떠나기 확인) · speedFeel(속도감 세기) · launchParams · fixedStep(120Hz)
              저사양 품질 안내: perfProbe(메뉴 rAF 간격 표본) · framePeriod(화면 주기) · qualityAdvice(판정) · quickStart(다시 열고 바로 출발)
              기록 도전: challengeSession(한 판 묶음 — SoloRun·기록기·목표 재생·저장) · challengeOutcome(결과 종류·문구) · challengeMode(신호등 길이·연출 등 Game 접착 규칙)
