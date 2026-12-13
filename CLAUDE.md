@@ -9,12 +9,13 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 
 | 명령 | 내용 |
 |---|---|
-| `npm run dev` | 개발 서버 `http://localhost:5173` (포트 고정 — 바뀌면 localStorage 출처가 달라져 저장 기록이 안 보인다) |
+| `npm run dev` | 개발 서버 `http://localhost:5173` (포트 고정 — 바뀌면 localStorage 출처가 달라져 저장 기록이 안 보인다). `/api`도 배포와 같은 처리기로 받는다(DB는 PGlite `.pglite/`, `server/devApi.ts`) |
 | `npm test` | 단위 테스트(vitest `unit`, node) — `src/**/*.test.ts` |
 | `npm run test:browser` | 실제 크로미움에서 WebGL·셰이더·DOM — `*.browser.test.ts`. 파일은 순서대로 돈다(`fileParallelism: false` — 동시에 돌리면 GPU 경합으로 매번 다른 시험이 시간 초과) |
 | `npm run test:slow` | 긴 시뮬레이션(AI 완주 등) — `*.slow.test.ts` + 게임 전체를 짓는 브라우저 시험(트랙 바꾸기) — `*.browser.slow.test.ts`(다른 브라우저 시험과 같이 돌면 탭 메인 스레드를 막아 그쪽이 시간 초과) |
-| `npm run test:e2e` | Playwright. 직접 `vite build && vite preview`(4173)를 띄운다. 크로미움 전체 + WebKit은 `@smoke`만 |
-| `npm run typecheck` / `npm run build` | 타입 검사 / 타입 검사 + 빌드 |
+| `npm run test:engines` | 엔진 간 결정론 — `*.engines.test.ts`를 크로미움·WebKit·파이어폭스에서 돌려 Node(unit도 같은 파일을 돈다)가 만든 기준과 비트까지 견준다 |
+| `npm run test:e2e` | Playwright. 직접 `vite build && vite preview`(4173)를 띄운다(미리보기의 `/api`는 켤 때마다 빈 메모리 DB). 크로미움 전체 + WebKit은 `@smoke`만 |
+| `npm run typecheck` / `npm run build` | 타입 검사(`tsconfig.json`·`tsconfig.node.json`·서버용 `tsconfig.server.json`) / 타입 검사 + 빌드. 배포 빌드는 `npm run build:vercel`(배포 절) |
 
 성능 측정(배포 빌드엔 안 들어감): `npx vite build --mode perf --outDir dist-perf` → 주소에 `lab=1`(또는 `off=shadow,probe,…`)이면 성능 실험실(`src/app/perfLab`, `window.__apexLab`)이 붙는다. `scripts/perf/{profile,shots,compareBuilds,reveal}.mjs` — 각 파일 첫 주석에 실행법. 이 맥에서는 GPU 타이머 대신 직렬 일(프레임마다 GPU 기다림)·상한 없는 간격으로 잰다.
 
@@ -64,26 +65,34 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 src/app      App(저장소→Game→Menu) · Game(주행 장면·게임 루프) · Rivals(AI 차) · lineup(상대 드라이버 배정) · menuStage(메뉴 화면별 카메라 구도 — 전체 순위는 창 크기에 맞춰 판을 비켜 둔다, 결과 화면 위에서 연 계정·전체 순위는 구도 없음)
              settingsLink(설정 → 게임) · pageGuard(자동 일시정지·떠나기 확인) · speedFeel(속도감 세기) · launchParams · fixedStep(120Hz)
              저사양 품질 안내: perfProbe(메뉴 rAF 간격 표본) · framePeriod(화면 주기) · qualityAdvice(판정) · quickStart(다시 열고 바로 출발)
-             기록 도전: challengeSession(한 판 묶음 — SoloRun·기록기·목표 재생·저장) · challengeOutcome(결과 종류·문구) · challengeMode(신호등 길이·연출 등 Game 접착 규칙)
-src/sim      순수 시뮬레이션 — vehicle(물리·타이어·파워트레인·스탯 보정) · track(곡선·위치 조회·노면) · collision
-             race(progress 체크포인트·섹터·역주행 · standings · session · slipstream · drift) · ai(racingLine 곡률 최소화 · driver)
+             기록 도전: challengeSession(한 판 묶음 — SoloRun·기록기·목표 재생·저장) · challengeOutcome(결과 종류·문구) · challengeMode(신호등 길이·연출 등 Game 접착 규칙) · challengeRank(결과 판의 온라인 순위 상태)
+src/sim      순수 시뮬레이션 — vehicle(물리·타이어·파워트레인·스탯 보정) · track(곡선·위치 조회·노면) · collision · math(detMath 결정론 수학 `DMath`)
+             race(progress 체크포인트·섹터·역주행 · standings · session · slipstream · drift) · ai(racingLine 곡률 최소화 · driver · keyboardDriver 키보드 각본 운전자 — 고정본·기준값·보고 시험용)
              race 기록 도전: soloRun(한 대 한 틱) · ghostRecorder(조작 변화·30Hz 움직임) · ghostCodec(바이트) · ghostPlayback(재생·표지 시각) · soloReplay(조작 기록으로 다시 달리기)
+             · inputLogCheck(조작 기록 검사 — 올리기 전 브라우저와 서버 검증이 같이 쓴다) · lapFixture.json(키보드 한 바퀴 조작 고정본)
              step(`SIM_STEP` 120Hz·`MARK_M` 10m 표지) · version(`SIM_VERSION`)
 src/render   core(pipeline·후처리·motionBlur·speedEffect·quality) · env(사진 하늘·PMREM 반사맵) · car(실사 모델 로더 modelCar/carModels + 파라메트릭 차체 · lampSide 뒤 램프 속 빛 표시 · ghostCar 반투명한 차 · ghostTail 미등 덮개 무늬)
              track(도로·지형, seaside(바다 쪽 낮은 방호벽·유리 난간 구간), scenery/: city·cityPlan·venue·propsPlan/streetProps·trees·massing/rooftops/storefront·buildingMaterial·skylineMaterial·farShore)
              water(바다: waves 거스트너 파·seaState·shoreField·oceanGrid·ocean 재질·seawall 안벽/방파석) · fx · weather · camera(chase·cinematic)
 src/audio    AudioEngine · engineSynth(코드 합성 엔진음) · passBy(스치는 휙 소리) · driftVoice(타이어 비명)
 src/ui       kit(디자인 토큰 tokens.css · 부품 kit.css/parts.ts · 방향키 포커스 focus.ts · 조작 안내 줄 · platform 맥 키캡) · hud(타이밍 타워·속도계·미니맵·드리프트 계기·배너·결과표·시네마틱 자막
-             · 기록 도전 ChallengeIntro 안내 카드 · ChallengeResult 결과 판 · GhostTag 이름표) · copy.ts(여러 화면이 같이 쓰는 문구)
+             · 기록 도전 ChallengeIntro 안내 카드 · ChallengeResult 결과 판 · GhostTag 이름표) · copy.ts(여러 화면이 같이 쓰는 문구) · online(시안에서 확정한 계정 카드·계정 줄·순위 판·순위 줄·메달 + 뷰모델 — 메뉴 화면·결과 판이 같이 쓴다)
              menu(Menu.ts 화면 전환·이력 · model.ts 뷰모델 · screens/ 화면별 모듈: 타이틀·메인·차고·레이스 설정(기록 도전 설정 겸, challengeModel)·기록·설정·크레딧·일시정지·결과·계정(로그인·계정 만들기·계정 지우기 — `ctx.openAccount`)·전체 순위(코스 하나 — `ctx.openLeaderboard`, leaderboardModel))
-src/save     localStorage 저장(키 `apex-overdrive:save`, 손상 시 `:backup-<시각>`으로 옮기고 기본값) · ghostStore(기록 도전, 키 `apex-overdrive:ghosts`, 칸 `트랙:노면`마다 최고 기록 하나)
+src/save     localStorage 저장(키 `apex-overdrive:save`, 손상 시 `:backup-<시각>`으로 옮기고 기본값) · ghostStore(기록 도전, 키 `apex-overdrive:ghosts`, 칸 `트랙:노면`마다 최고 기록 하나 + 차별 최고의 조작 기록·올림 상태, 여러 탭 합치기)
 src/data     차 12종 스펙 · 트랙 · 시간대·날씨 · 기록 도전 노면 칸(challenge) · 가상 드라이버 명단(drivers) · 차 썸네일 경로(carThumbs) · 에셋 출처 읽기(credits) · 에셋 메타 JSON(스크립트가 생성)
              · 차고 핸들링 스탯(handling — 게임 속 선회 한계를 실차 수준 g로 환산, `handlingMeta.json`은 slow 시험이 생성)
+src/online   온라인 기록판 브라우저 쪽 — api(클라이언트) · account(로그인한 닉네임 기억·다른 탭 따라가기) · uploader(결승 직후·로그인 뒤 올리기)
+             서버와 같이 쓰는 것: types(서버 답) · submission(올리기 한 건) · nickname·bannedWords(닉네임 규칙·욕설) · password(길이)
+server/      서버 전용(src는 가져오지 않는다 — boundary.test) — db(접점 `query` · 배포 Neon · 개발·시험 PGlite · schema.ts) · auth(scrypt · 로그인 열쇠 쿠키)
+             · accounts(가입·로그인·지우기·닉네임 확인) · records(올리기·순위) · verify(칸 → soloStart → replayLog) · limits(횟수 제한) · origin(공개 출처)
+             · http(경로 처리기 handlers · env 환경 변수) · devApi·devEntry(개발·미리보기 서버의 `/api` 플러그인)
+api/         Vercel 함수 7개(signup·login·logout·me·nickname·records·board) — `handle(경로)`만 부른다
 ```
 
 - `src/sim`은 렌더링과 분리된 순수 TS(120Hz 고정 스텝 + 렌더 보간, 시드 RNG로 결정론). 렌더러·오디오는 시뮬레이션 상태를 **읽기만** 한다. 날씨 그립 배수만 시뮬레이션으로 넘긴다.
 - AI 차는 플레이어와 같은 `Vehicle` 물리를 쓰고 입력(조향·가속·제동·니트로)만 만든다.
 - 기록 도전(`Game`의 `challenge` 종류, 설계 [`docs/plans/2026-12-05-time-trial-design.md`](docs/plans/2026-12-05-time-trial-design.md) — 화면 문구·키는 2절이 기준): AI 없이 정지 출발 한 바퀴를 내 최고 기록의 반투명한 차와 겨룬다. 칸은 트랙 × 노면(마름·젖음·눈). 기록은 움직임(반투명한 차 재생)과 조작(온라인 기록판 1-b의 서버 검증용)을 함께 남긴다. 다시 시작은 장면을 다시 짓지 않는다. 화면에는 '타임 트라이얼'·'고스트'를 쓰지 않는다(코드 이름만 `challenge`·`ghost`).
+- 온라인 기록판(1-b, 설계 [`docs/plans/2026-12-12-online-leaderboard-design.md`](docs/plans/2026-12-12-online-leaderboard-design.md) — 맨 위 메모가 바뀐 점): 닉네임 + 비밀번호로 로그인한 채로 기록 도전에서 그 차의 내 최고를 내면 결승 순간 자동으로 올린다. 서버는 브라우저가 보낸 랩을 믿지 않고 같은 `SIM_VERSION`의 조작 기록만 `soloStart` → `replayLog`로 다시 달려 그 랩으로 코스(트랙 × 노면)마다 순위를 낸다(등급 탭, 보조 단계로는 나누지 않음). 올림 상태는 기기 단위(계정을 바꿔도 이미 올린 기록은 다시 올리지 않는다).
 - 트랙: `TrackDef.scenery`(`zoning`·`overpass?`·`seaside?`)가 있으면 도시 배경 생성기를 쓴다(도심·해안 공용, 바다는 "각 x열에서 가장 남쪽 도로 가장자리보다 남쪽"). 실행 중 트랙 바꾸기는 `Game.setTrack` → `loadTrack`(옛 장면·반사 프로브·가로등 불빛·수면 반사 수신자를 버리고 새로 짓는다, 약 0.3초 + 첫 프레임 0.6~0.9초 → 메뉴에서는 가림막 아래서). `TrackDef.introAerial`이 있으면 출발 전 시네마틱 맨 앞에 항공 컷.
 - 차 화면: 파라메트릭 차체를 먼저 띄우고 실사 GLB가 도착하면 바꿔 끼운다. 메뉴(차고) 미리보기에서는 지금 차를 보여 주다가 새 실사 모델이 준비되면 바꾼다. AI 차는 가벼운 버전(`lite`)을 쓴다.
 - 첫 화면(메뉴로 시작할 때): 플레이어 차 실사 모델·하늘 사진이 자리 잡을 때까지 장면을 페이지 배경색 판으로 가리고(로고는 위에 먼저 선다) 카메라가 다가오며 밝힌다(`src/app/firstReveal.ts`·`src/ui/sceneVeil.ts`·`MenuStage.arrive`, 최대 20초 기다림). 상대 차 원본은 플레이어 차를 받은 뒤에 받는다(`LoadGate`). 처음 온 사람의 기본 차는 람보르기니 SVJ(`defaultSave`), 그 뒤로는 마지막으로 고른 차다.
@@ -134,6 +143,7 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 - 배포는 메인 체크아웃에서만: 워크트리에서 `vercel build`를 돌리면 설치 단계가 심볼릭 링크 `node_modules`를 지우고 그 자리에 새로 설치한다.
 - `vercel build`가 `Found invalid or discontinued Node.js Version: "26.x"`로 멈추면: 프로젝트 기본값(26.x)을 CLI(53.2.0)가 모른다 → `.vercel/project.json`의 `settings.nodeVersion`을 `24.x`로 고치고 다시 빌드한다(`vercel pull`을 하면 되돌아간다. API 함수가 이 버전 — nodejs24.x — 으로 돈다).
 - API 함수의 환경 변수(`DATABASE_URL`·`LIMIT_SALT`·`ALLOWED_ORIGINS`)는 `server/http/env.ts` 주석. 올린 뒤 첫 POST(가입 등)가 403 `origin`이면 앞단 머리글로 본 공개 출처가 예상과 다른 것이다 → Vercel 환경 변수 `ALLOWED_ORIGINS=https://all-out-gt.vercel.app`을 넣고 다시 올린다.
+- DB는 Neon Postgres(Vercel Marketplace로 프로젝트에 연결 — 사용자가 대시보드에서, 연결하면 `DATABASE_URL`이 들어온다). 함수 지역이 `vercel.json`의 `regions: ["sin1"]`(싱가포르)이라 Neon도 Singapore에 만든다(요청마다 DB를 여러 번 오간다). `LIMIT_SALT`는 16자 이상 무작위 비밀값(값을 출력·기록하지 않는다). 스키마는 `server/db/schema.ts`의 `SCHEMA` 한 곳이고 처음 올리기 전에 한 번 적용한다(적용 스크립트는 첫 배포 때 만든다 — 1-b 계획 Task 6.5). 첫 배포 때 함수 7개가 요금제 상한 안인지 문서로 확인한다(넘으면 처리기 하나로 묶는다).
 - 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 메뉴·크레딧·레이스 한 번을 확인한다.
 - `.vercel/`은 로컬 전용(gitignore). 로그인은 `vercel login`(사용자가 직접, 개인 계정).
 - `vercel.json` 리디렉트의 `source`는 `/(.*)`로 쓴다: `/:path*`는 첫 화면 `/`와 맞지 않아 그 주소만 이동하지 않는다(`e2e/build.spec.ts`가 지킨다).
@@ -149,17 +159,17 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 - 전체 화면과 Esc: 크롬·엣지는 키보드 잠금(`navigator.keyboard.lock(['Escape'])`)으로 Esc가 게임의 일시정지로 오고, 나가려면 F나 Esc 길게. 사파리·파이어폭스는 브라우저가 Esc로 먼저 끈다 → `FullscreenControl`이 'browserexit'를 알려 `pageGuard`가 레이스를 멈추고, 400ms 안에 뒤따른 Esc는 창 캡처 단계 리스너(`fullscreen.ts`의 `listenFullscreenKeys` — App이 붙인다)가 삼킨다(안 그러면 일시정지 화면의 Esc = 계속하기로 바로 풀린다). F·Esc 삼키기는 창 캡처 단계라 다른 keydown 리스너보다 먼저 돈다.
 - Vite: `cacheDir: '.vite-cache'` + `optimizeDeps.include`에 three 부가 모듈을 미리 넣어 three가 두 벌 실리지 않게 한다. three 부가 모듈을 새로 import하면 이 목록에도 넣는다.
 - 헤드리스 크로미움 기본은 SwiftShader(CPU, 1fps 미만). 맥에서는 `--use-angle=metal --enable-gpu --ignore-gpu-blocklist`(`playwright.config.ts`).
-- E2E는 `reuseExistingServer: true` — 4173에 이미 떠 있는 preview가 있으면 그걸 쓴다(낡은 빌드로 시험할 수 있음).
+- E2E는 `reuseExistingServer: true` — 4173에 이미 떠 있는 preview가 있으면 그걸 쓴다(낡은 빌드로 시험할 수 있음). 미리보기의 `/api`는 켤 때마다 빈 메모리 DB인데, 같은 서버로 다시 돌리면 지난 실행의 기록이 남고 가입 한도(한 시간 5번 — 개발·미리보기 서버엔 접속 주소 머리글이 없어 모든 요청이 한 대상)에 걸린다 → 돌리기 전에 4173을 끈다.
 - 사용자 전역 dcg 훅이 `rm -rf`·`git checkout --`를 막는다. 우회하지 말고 다른 방법을 쓴다.
-- 개발 서버의 `/api` DB(PGlite, `.pglite/` — `server/devApi.ts`)는 프로세스 사이 잠금이 없다 → 같은 체크아웃에서 개발 서버 둘을 동시에 띄우지 않는다(같은 폴더를 둘이 열면 DB가 깨질 수 있다. 워크트리는 각자 `.pglite/`).
+- 개발 서버의 `/api` DB(PGlite, `.pglite/` — `server/devApi.ts`)는 프로세스 사이 잠금이 없다 → 같은 체크아웃에서 개발 서버 둘을 동시에 띄우지 않는다(같은 폴더를 둘이 열면 DB가 깨질 수 있다. 워크트리는 각자 `.pglite/`). 서버 코드(`server/`·`src/sim`)를 고치면 개발 서버를 다시 켜야 `/api`에 반영된다(설정 파일 의존으로 묶지 않으려고 첫 요청 때 따로 불러온다). 가입 한도 기록은 `.pglite/`에 남아 다시 켜도 한 시간 간다.
 - 서브에이전트 워크트리는 `.claude/worktrees/`(gitignore). 각자 커밋하지 않는 `vite.agent.config.ts`(`mergeConfig(base, { cacheDir: '.vite-agent-cache', server: { fs: { allow: ['<저장소 루트>'] } } })`)로 캐시를 나눈다. `fs.allow`가 없으면 심볼릭 링크된 `node_modules`의 글꼴 파일이 403으로 막혀 화면이 시스템 글꼴로 찍힌다. 메인 체크아웃은 병합 전용으로 두고 작업은 워크트리에서 한다.
 - 메뉴 전용 배경 흐림 패스는 세기 0이면 합성기가 건너뛴다(레이스 중 비용 0). 메뉴에서는 하늘 사진을 띠로 나눠 미리 올려 둔다(`src/render/env/warmQueue.ts`) — 한 번에 올리면 8192×2048 한 장에 76ms 멈춘다.
 - 도시 전체를 덮는 장식을 칸으로 나눌 때(`scenery/tiles.ts`): 작은 것까지 잘게 나누면 그리기 횟수(CPU)가 덜 그리는 정점보다 비싸다(삼각형 5만 개 이상·3×3칸 이하만). 나눈 칸은 반사 프로브 선택을 원본 기준으로 물려받는다(`userData.probeWorthy`).
 - 출발 신호 대기 시간은 장면을 지을 때 `Math.random`으로 뽑는다 → 물체 수가 바뀌면(three UUID) 고정 시드 스크린샷도 출발 뒤가 어긋난다. 그런 비교는 `shots.mjs`의 시네마틱 장면으로.
 - 물리(접지·관성·조향·안정성 보조)를 바꾸면 차고 핸들링 스탯 원본이 낡는다 → `src/data/handling.slow.test.ts`가 깨지고, `UPDATE_HANDLING_META=1 npx vitest run --project slow src/data/handling.slow.test.ts`로 다시 만든다(약 10초).
-- 물리 코드나 주행에 닿는 데이터(차 스펙·노면 접지 `SURFACE_GRIP`·보조 묶음·트랙 모양·출발 자리)를 바꾸면 물리 입력 지문(`src/sim/simFingerprint.test.ts`)이나 기록 도전 기준값(`src/sim/race/soloGolden.test.ts`)이 깨진다 → `src/sim/version.ts`의 `SIM_VERSION`을 올리고 두 기준 파일을 함께 다시 만든다(명령은 실패 문장·`version.ts` 주석에). 버전을 그대로 두면 다시 만들기도 거절한다 — 저장된 기록 도전 조작이 다른 물리로 검증되지 않게.
+- 물리·충돌·진행 판정 코드나 주행에 닿는 데이터(차 스펙·노면 접지 `SURFACE_GRIP`·보조 묶음·트랙 모양·출발 자리)를 바꾸면 기준 파일이 깨진다 → `src/sim/version.ts`의 `SIM_VERSION`을 올리고 넷을 차례로 다시 만든다(명령은 `version.ts` 주석·실패 문장): 물리 입력 지문·기록 도전 기준값(`UPDATE_SIM_FINGERPRINT=1 UPDATE_SOLO_GOLDEN=1`, unit) → 키보드 한 바퀴 조작 고정본(`UPDATE_LAP_FIXTURE=1`, slow `lapFixture.slow.test.ts`) → 엔진 간 기준(`UPDATE_ENGINE_GOLDEN=1`, unit `determinism.engines.test.ts`). 버전을 그대로 두면 다시 만들기도 거절한다 — 저장된 조작이 다른 물리로 검증되지 않게. 올리면 온라인 순위표도 새로 시작한다(옛 버전 기록은 DB에 남고 안 보임 — 공개 뒤에는 물리 변경을 모아 한 번에).
+- `src/sim`(과 거기서 값으로 가져오는 파일 전부)은 엔진마다 끝자리가 다를 수 있는 `Math` 함수(sin·cos·atan2·exp·pow·hypot·random 등)·`**`·패키지 import(three 등)를 쓰지 않고 `DMath`(`src/sim/math/detMath.ts`)만 쓴다 — 서버가 조작 기록을 다시 달려 브라우저와 비트까지 같은 랩을 내야 한다. 사칙연산·`Math.sqrt`·`fround`·반올림류는 그대로 된다. 구문 트리 지킴 시험 `detGuard.test.ts`가 막고(예외 목록 없음, `Math` 별칭도 실패), `npm run test:engines`가 엔진마다 같은지 본다.
 - 차 모델의 고정 부품(캘리퍼 등)을 따로 떼면 재질별 합치기에서 빠져 그리기 횟수가 폭증한다(911 한 대 1000회) → `modelCar.browser.test.ts`의 차별 그리기 횟수 상한이 지킨다.
 - 기록 도전 중 차 상태(위치·속도·부스트 게이지·드리프트)는 `SoloRun.tick`만 바꾼다. Game이 직접 건드리면 조작 기록만으로 같은 주행이 다시 나오지 않는다 → `src/app/challengeReplay.browser.slow.test.ts`가 지킨다. R 트랙 복귀도 `requestRecover`로 다음 틱 시작에 한다(조작 기록의 복귀 틱과 맞춘다). `placeAt`·`recover`는 부스트 게이지 말고 새 차 상태(rpm·드리프트 포함)로 되돌린다.
-- 물리·충돌·진행 판정이나 주행에 닿는 트랙·차 데이터를 바꾸면 `SIM_VERSION`(`src/sim/version.ts`)을 올리고 기록 도전 기준값을 다시 만든다: `UPDATE_SOLO_GOLDEN=1 npx vitest run --project unit src/sim/race/soloGolden.test.ts`(`soloGolden.test.ts`나 `handling.slow.test.ts`가 깨지면 그 신호).
 - 차 렌즈는 재질 이름으로 고르지만, 한 재질을 여러 부품이 같이 쓰는 모델이 있다(RX-7 투명 렌즈 = 앞 전조등 + 뒤 램프 덮개·후진등, 빨간 렌즈 = 미등 + 범퍼 반사판). 렌즈 메시는 `placeLenses`가 자리(뒤 투명 → `coverLens`)와 `ModelFit.reflector`(메시 이름 → `reflector`)로 다시 나눠 복제 재질을 끼운다. 빛나지 않는 렌즈 아래의 뒤 램프 속은 빨간 렌즈 뒤만 붉게 빛나고 나머지는 꺼짐 표시 `LAMP_OFF`(−2, ±1 밖에 둬야 앞·뒤를 잇는 면이 안 꺼진다)를 굽는다(`lampSide.ts` — 빛나지 않는 렌즈가 없는 차는 예전 규칙 그대로).
 - 반투명한 차 재질은 만들 때 고정한다(깊이 먼저 쓰고 같은 면만 색). 시간대·날씨·불투명도·미등 같은 모습은 유니폼으로만 바꾼다(`GhostCar.apply`·`update`, 셰이더 재컴파일 금지).
