@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { ESC_SWALLOW_MS, FullscreenControl, StartFullscreen, isFullscreenKey, type FullscreenDoc, type KeyboardLock } from './fullscreen';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ESC_SWALLOW_MS,
+  FullscreenControl,
+  StartFullscreen,
+  isFullscreenKey,
+  listenFullscreenKeys,
+  type FullscreenDoc,
+  type KeyboardLock,
+} from './fullscreen';
 
 /** 문서 흉내: 요청하면 바로 전체 화면이 되고 fullscreenchange를 쏜다. */
 function fakeDoc(enabled = true): FullscreenDoc & { requests: number; exits: number; refuse: boolean; browserExit(): void } {
@@ -179,6 +187,75 @@ describe('F 키', () => {
   it('글을 쓰는 칸의 기준은 메뉴와 같다: 비밀번호 칸의 F는 글자, 체크 상자처럼 누르는 input에서는 전체 화면', () => {
     expect(isFullscreenKey(key({ target: { tagName: 'INPUT', type: 'password' } }))).toBe(false);
     expect(isFullscreenKey(key({ target: { tagName: 'INPUT', type: 'checkbox' } }))).toBe(true);
+  });
+});
+
+describe('F 키 듣기(listenFullscreenKeys)', () => {
+  /** 창 흉내: 등록된 keydown 처리기를 keydown 꼴의 값으로 바로 부른다. */
+  function fakeWin() {
+    let onKey: ((e: Event) => void) | null = null;
+    return {
+      addEventListener: (_type: string, h: EventListenerOrEventListenerObject | null): void => {
+        onKey = h as (e: Event) => void;
+      },
+      removeEventListener: (): void => {
+        onKey = null;
+      },
+      press(over: Record<string, unknown> = {}): void {
+        const e = {
+          code: 'KeyF',
+          repeat: false,
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          target: null,
+          timeStamp: 0,
+          preventDefault: (): void => {},
+          stopImmediatePropagation: (): void => {},
+          ...over,
+        };
+        onKey?.(e as unknown as Event);
+      },
+    };
+  }
+
+  it('toggle을 주면 F는 그것을 부르고 control.toggle은 부르지 않는다(App이 StartFullscreen도 거둔다)', () => {
+    const win = fakeWin();
+    const fs = new FullscreenControl(fakeDoc());
+    const own = vi.spyOn(fs, 'toggle');
+    const toggle = vi.fn();
+    listenFullscreenKeys(win, fs, toggle);
+    win.press();
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(own).not.toHaveBeenCalled();
+  });
+
+  it('toggle이 없으면 F는 control.toggle을 부른다', () => {
+    const win = fakeWin();
+    const fs = new FullscreenControl(fakeDoc());
+    const own = vi.spyOn(fs, 'toggle');
+    listenFullscreenKeys(win, fs);
+    win.press();
+    expect(own).toHaveBeenCalledTimes(1);
+  });
+
+  it('글을 쓰는 칸(글자·비밀번호 input)의 F는 둘 다 부르지 않는다', () => {
+    const win = fakeWin();
+    const fs = new FullscreenControl(fakeDoc());
+    const own = vi.spyOn(fs, 'toggle');
+    const toggle = vi.fn();
+    listenFullscreenKeys(win, fs, toggle);
+    win.press({ target: { tagName: 'INPUT', type: 'text' } });
+    win.press({ target: { tagName: 'INPUT', type: 'password' } });
+    expect(toggle).not.toHaveBeenCalled();
+    expect(own).not.toHaveBeenCalled();
+
+    const plain = fakeWin();
+    const fs2 = new FullscreenControl(fakeDoc());
+    const own2 = vi.spyOn(fs2, 'toggle');
+    listenFullscreenKeys(plain, fs2);
+    plain.press({ target: { tagName: 'INPUT', type: 'password' } });
+    expect(own2).not.toHaveBeenCalled();
   });
 });
 
