@@ -221,7 +221,7 @@ function parseSlotKey(key: string): { trackId: string; surface: Surface } | unde
 
 /**
  * 최고 기록을 낸 차의 항목에 그 기록을 더한다(addRun — 화면 시각은 그 기록보다 느릴 수 없다). 그 기록이 옛 물리면 지금 물리의 항목을 밀어내지 않는다.
- * 같은 물리·같은 시각인데 조작이 없으면(시각뿐인 기록) 그 기록의 조작으로 채운다 — 그 판의 조작 기록이 실제로 있으니 올릴 수 있다.
+ * 같은 물리·같은 시각인데 조작이 없으면(자동 주행 판) 그 기록의 조작으로 채운다 — 그 판의 조작 기록이 실제로 있으니 올릴 수 있다.
  */
 function fitBestCar(slot: ChallengeSlot): ChallengeSlot {
   const b = slot.best;
