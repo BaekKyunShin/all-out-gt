@@ -122,15 +122,14 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번.
   expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
-  // 첫 화면은 사진 셋이 차례로 바뀐다(D4안: 네오 시티의 노을 → 네오 시티 부가티 → 크레센트 베이의 노을). 비 오는 밤은 빠졌다. 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
+  // 첫 화면은 사진 셋이 차례로 바뀐다(D7안: 노을 속 람보르기니 → 네오 시티 부가티 → 비 오는 밤의 맥라렌). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
-  expect(slides.map(photo)).toEqual(['cond-sunset', 'feature-cars', 'track-coast']);
-  expect(slides[0]).toMatch(/ src="\/site\/cond-sunset-/);
+  expect(slides.map(photo)).toEqual(['sunset-lambo', 'feature-cars', 'rain-mclaren']);
+  expect(slides[0]).toMatch(/ src="\/site\/sunset-lambo-/);
   expect(slides[0]).toContain('fetchpriority="high"');
   expect(cover).toMatch(/<button type="button" role="tab" aria-selected="true" id="slide-tab-dusk"/);
   for (const t of slides.slice(1)) expect(t).toMatch(/ data-src="/);
-  expect(cover).not.toContain('night-rain');
   expect([...cover.matchAll(/data-slide-tab/g)]).toHaveLength(3);
   expect(cover).toContain('data-slide-pause');
   // 첫 장이 LCP라 미리 받는다(같은 srcset).
@@ -152,7 +151,7 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(readable).toHaveLength(1);
   const shots = (body: string): string[] => [...body.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
   const galleryPhotos = shots(readable[0]![2]!).map(photo);
-  expect(galleryPhotos).toEqual(['stadium-car', 'feature-race', 'hero-night-rain', 'city-street']);
+  expect(galleryPhotos).toEqual(['day-lambo-front', 'sunset-lambo-rear', 'stadium-car', 'day-lambo-chase', 'crowd-straight']);
   for (const t of shots(readable[0]![2]!)) expect(t).toMatch(/alt="[^"]+"/);
   for (const m of lists.slice(1)) for (const t of shots(m[2]!)) expect(t).toContain('alt=""');
   for (const t of shots(gallery)) expect(t).toContain('loading="lazy"');

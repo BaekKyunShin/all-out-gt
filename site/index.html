@@ -62,9 +62,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
-    <!-- 첫 화면 띠의 첫 장(해 질 녘 네오 시티의 맥라렌, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
+    <!-- 첫 화면 띠의 첫 장(노을 속 빨간 람보르기니, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high"
-      imagesrcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" imagesizes="(min-width: 768px) min(91vw, 1310px), 134vw" />
+      imagesrcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" imagesizes="(min-width: 768px) min(80vw, 1160px), 134vw" />
 
     <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts). -->
     <meta property="og:type" content="website" />
@@ -103,10 +103,11 @@
             "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 낮·노을·비 오는 밤을 골라 실제 차로 달려요.",
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
             "screenshot": [
+              "https://all-out-gt.vercel.app/site/day-lambo-front-1600.webp",
+              "https://all-out-gt.vercel.app/site/sunset-lambo-rear-1600.webp",
               "https://all-out-gt.vercel.app/site/stadium-car-1440.webp",
-              "https://all-out-gt.vercel.app/site/feature-race-1600.webp",
-              "https://all-out-gt.vercel.app/site/hero-night-rain-1920.webp",
-              "https://all-out-gt.vercel.app/site/city-street-2560.webp"
+              "https://all-out-gt.vercel.app/site/day-lambo-chase-1600.webp",
+              "https://all-out-gt.vercel.app/site/crowd-straight-1600.webp"
             ],
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
@@ -183,14 +184,14 @@
       <section class="cover" aria-labelledby="hero-title" data-intro>
         <div class="band" aria-roledescription="캐러셀" data-banner>
           <div class="band__media" data-band-media>
-            <!-- sizes는 사진이 실제로 그려지는 폭(세 장 모두 띠 오른쪽 70%의 같은 틀을 채우고, 네오 시티의 노을은 1.3배로 키운다. 휴대폰은 4:3이라 높이에 맞춘다).
+            <!-- sizes는 사진이 실제로 그려지는 폭(세 장 모두 띠 오른쪽 70%의 같은 틀을 채운다. 휴대폰은 4:3이라 높이에 맞춘다).
                  둘째·셋째 장은 첫 장을 그린 뒤에 받는다(site/banner.ts가 data-src를 src로 옮긴다). 스크립트가 없으면 첫 장만 보인다. -->
             <div class="band__slides" aria-label="게임 화면" aria-live="off" data-slides>
               <div class="slide is-on" id="slide-dusk" role="tabpanel" aria-labelledby="slide-tab-dusk" data-slide>
-                <img class="slide__img" src="/site/cond-sunset-1920.webp"
-                  srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" sizes="(min-width: 768px) min(91vw, 1310px), 134vw"
+                <img class="slide__img" src="/site/sunset-lambo-1920.webp"
+                  srcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
                   width="1920" height="1080" fetchpriority="high"
-                  alt="해 질 녘 네오 시티에서 앞차를 쫓는 주황색 맥라렌 720S" />
+                  alt="해 질 녘 해안 도로를 달리는 빨간 람보르기니 아벤타도르의 뒷모습" />
               </div>
               <div class="slide" id="slide-garage" role="tabpanel" aria-labelledby="slide-tab-garage" data-slide>
                 <img class="slide__img" data-src="/site/feature-cars-1280.webp"
@@ -198,11 +199,11 @@
                   width="1920" height="1080" decoding="async"
                   alt="도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" />
               </div>
-              <div class="slide" id="slide-coast" role="tabpanel" aria-labelledby="slide-tab-coast" data-slide>
-                <img class="slide__img" data-src="/site/track-coast-1440.webp"
-                  data-srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 768px) min(84vw, 1210px), 175vw"
-                  width="1440" height="617" decoding="async"
-                  alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
+              <div class="slide" id="slide-rain" role="tabpanel" aria-labelledby="slide-tab-rain" data-slide>
+                <img class="slide__img" data-src="/site/rain-mclaren-1280.webp"
+                  data-srcset="/site/rain-mclaren-960.webp 960w, /site/rain-mclaren-1280.webp 1280w, /site/rain-mclaren-1600.webp 1600w, /site/rain-mclaren-1920.webp 1920w, /site/rain-mclaren-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
+                  width="1920" height="1080" decoding="async"
+                  alt="비 내리는 밤 네오 시티, 젖은 길에 불빛이 번지는 가운데 앞차를 쫓는 주황색 맥라렌 720S" />
               </div>
             </div>
           </div>
@@ -222,9 +223,9 @@
           </div>
           <div class="band__nav" data-banner-nav>
             <div class="band__tabs" role="tablist" aria-label="사진 고르기">
-              <button type="button" role="tab" aria-selected="true" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="네오 시티의 노을" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="true" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="노을 속 람보르기니" data-slide-tab><i aria-hidden="true"></i></button>
               <button type="button" role="tab" aria-selected="false" id="slide-tab-garage" aria-controls="slide-garage" aria-label="네오 시티의 흰색 부가티" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
-              <button type="button" role="tab" aria-selected="false" id="slide-tab-coast" aria-controls="slide-coast" aria-label="크레센트 베이의 노을" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-rain" aria-controls="slide-rain" aria-label="비 내리는 밤의 맥라렌" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
             </div>
             <button type="button" class="band__pause" aria-label="자동 넘김 멈추기" data-slide-pause>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
@@ -368,8 +369,8 @@
 
       <!-- ───────── 게임 화면(D4안 → D5안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
            - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 두 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
-           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면 네 장만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
-             D6안: 사용자가 정한 순서 — 관중석 앞 람보르기니, 노을 도심 람보르기니, 비 오는 밤 포르쉐, 한낮 네오 시티 도로. 노을 람보르기니는 HUD 없는 컷이 아직 없어 HUD 있는 컷(feature-race)을 임시로 둔다.
+           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
+             D7안: 사용자가 정한 다섯 장, 앞모습·뒷모습이 붙지 않게 이 순서 — 한낮 커브의 람보르기니 앞모습, 노을 도심 람보르기니 뒷모습, 관중석 앞 람보르기니, 한낮 네오 시티의 람보르기니 뒷모습, 관중석 옆 노을 직선. 모두 HUD 없는 화면.
            - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 띠 아래 시작 버튼 옆 한 줄뿐(D5안: 게임 화면을 먼저 보고 누르게 띠 아래로 옮김).
              멈춤 버튼은 띠 오른쪽 아래에 얹는다.
            읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위 글은 없다. ───────── -->
@@ -380,23 +381,27 @@
             <div class="marquee__band">
               <div class="marquee__row">
               <ul class="marquee__track" role="list">
+              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮 서킷의 커브를 도는 빨간 람보르기니 앞모습, 뒤따르는 파란 맥라렌" /></li>
+              <li class="shot"><img src="/site/sunset-lambo-rear-960.webp" srcset="/site/sunset-lambo-rear-960.webp 960w, /site/sunset-lambo-rear-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="노을 진 도심 트랙을 달리는 빨간 람보르기니를 낮게 잡은 뒷모습" /></li>
               <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="관중석 앞 트랙에 선 빨간 람보르기니 아벤타도르" /></li>
-              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="해 질 녘 도심 트랙에서 슬립스트림을 타며 앞차를 쫓는 람보르기니, 왼쪽 위 랩 타임과 순위표" /></li>
-              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 34vw)"
-                width="1280" height="720" loading="lazy" decoding="async" alt="비 내리는 밤, 빗물에 불빛이 번지는 도심 직선을 달리는 흰색 포르쉐의 뒷모습" /></li>
-              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w, /site/city-street-2560.webp 2560w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="한낮 네오 시티의 유리 빌딩 사이로 곧게 뻗은 도심 트랙" /></li>
+              <li class="shot"><img src="/site/day-lambo-chase-960.webp" srcset="/site/day-lambo-chase-960.webp 960w, /site/day-lambo-chase-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮 네오 시티 도로에서 앞차를 쫓는 빨간 람보르기니의 뒷모습" /></li>
+              <li class="shot"><img src="/site/crowd-straight-960.webp" srcset="/site/crowd-straight-960.webp 960w, /site/crowd-straight-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="관중석이 가득 찬 노을 무렵 네오 시티 직선을 줄지어 달리는 차들" /></li>
               </ul>
               <ul class="marquee__track" aria-hidden="true">
+              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/sunset-lambo-rear-960.webp" srcset="/site/sunset-lambo-rear-960.webp 960w, /site/sunset-lambo-rear-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
               <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 34vw)"
+              <li class="shot"><img src="/site/day-lambo-chase-960.webp" srcset="/site/day-lambo-chase-960.webp 960w, /site/day-lambo-chase-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 34vw)"
-                width="1280" height="720" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w, /site/city-street-2560.webp 2560w" sizes="max(300px, 34vw)"
+              <li class="shot"><img src="/site/crowd-straight-960.webp" srcset="/site/crowd-straight-960.webp 960w, /site/crowd-straight-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
               </ul>
               </div>

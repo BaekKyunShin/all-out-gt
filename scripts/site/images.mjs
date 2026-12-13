@@ -30,6 +30,15 @@ const JOBS = [
   // 관중석 앞 빨간 람보르기니. 원본 왼쪽에 옛 이름 로고(x 1087px까지)와 「Enter 시작」이 찍혀 있어 오른쪽 1440×810(16:9)만 자른다.
   // 원본 폭이 1440이라 1440까지만(늘려 그리지 않는다).
   { name: 'stadium-car', src: 'docs/screenshots/01-title-logo.jpg', crop: { left: 1120, top: 400, width: 1440, height: 810 }, widths: [960, 1440], quality: 80 },
+  // D7안(사용자 고름, 2026-12-13): 첫 화면 띠 첫 장(LCP)과 셋째 장. 계기판 없는 2560×1440 화면.
+  // docs/screenshots/landing/의 원본은 저장소에 넣지 않는다(로컬에만 둔다). 만들어진 webp만 커밋한다.
+  { name: 'sunset-lambo', src: 'docs/screenshots/landing/sunset-coast-lambo-rear-34.jpg', widths: [960, 1280, 1600, 1920, 2560] },
+  { name: 'rain-mclaren', src: 'docs/screenshots/landing/hero-night-rain-mclaren.jpg', widths: [960, 1280, 1600, 1920, 2560] },
+  // D7안 게임 화면 띠 다섯 장 중 넷(나머지 하나는 stadium-car). 칸이 최대 34vw라 1600까지.
+  { name: 'day-lambo-front', src: 'docs/screenshots/landing/front-day-city-lambo.jpg', widths: [960, 1600] },
+  { name: 'crowd-straight', src: 'docs/screenshots/landing/grid-sunset-city-crowd.jpg', widths: [960, 1600] },
+  { name: 'sunset-lambo-rear', src: 'docs/screenshots/landing/sunset-city-lambo-rear-low.jpg', widths: [960, 1600] },
+  { name: 'day-lambo-chase', src: 'docs/screenshots/landing/set-city-lambo-day.jpg', widths: [960, 1600] },
 ];
 const only = new Set(process.argv.slice(2));
 

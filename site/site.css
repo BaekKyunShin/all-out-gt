@@ -699,14 +699,12 @@ html[data-auth='in'] .gnb__login {
 #slide-garage .slide__img {
   object-position: 10% 60%;
 }
-#slide-coast .slide__img {
-  /* 차가 없는 장면: 수평선과 해가 아래 1/3 위에 걸리게. */
-  object-position: 50% 62%;
+/* D7안: 노을 속 람보르기니(첫 장)와 비 오는 밤의 맥라렌(셋째 장). 둘 다 차가 사진 오른쪽 절반에 커서 키우지 않는다. */
+#slide-rain .slide__img {
+  object-position: 50% 60%;
 }
-/* 네오 시티의 노을: 틀 안에서 맥라렌이 작아 보여 1.3배로만 키운다(밀지 않는다). */
 #slide-dusk .slide__img {
-  object-position: 50% 80%;
-  transform: scale(1.3);
+  object-position: 50% 60%;
 }
 /* 스크립트가 없거나 와이프를 못 쓸 때의 바꿈: 1.2초 동안 겹쳐 흐려진다. 켜진 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(Ken Burns를 작게, B안과 같다). */
 .slide {
@@ -1308,11 +1306,11 @@ html:not([data-platform='touch']) .gallery__stage + .gallery__go {
 .marquee {
   --gap: 16px;
   --tilt: -6deg;
-  /* 같은 사진이 한 화면에 두 번 보이지 않는 너비: 사진 네 장이라 한 사진과 그 사본 사이는 3칸 + 4틈이다. 기운 띠가 화면에 걸치는 길이
-     (화면 폭 ÷ cos 6° + 칸 높이 × tan 6° ≈ 1.0055 × 화면 폭 + 0.059 × 칸)가 그보다 짧아야 한다: 2.94 × 칸 + 4틈 > 1.0055 × 화면 폭.
+  /* 같은 사진이 한 화면에 두 번 보이지 않는 너비: 사진 다섯 장(D7안)이라 한 사진과 그 사본 사이는 4칸 + 5틈이다. 기운 띠가 화면에 걸치는 길이
+     (화면 폭 ÷ cos 6° + 칸 높이 × tan 6° ≈ 1.0055 × 화면 폭 + 0.059 × 칸)가 그보다 짧아야 한다: 3.94 × 칸 + 5틈 > 1.0055 × 화면 폭(네 장일 때는 2.94 × 칸 + 4틈).
      D5안에서 HUD가 읽히게 칸을 키웠다. 33vw는 사진이 네 장이 되면서 화면 폭 1820px 언저리부터 걸린다(1920px: 1965 < 1968). 그래서 34vw.
      375px: 칸 300(최소) → 띠 ≈ 395 < 948. 1440px: 칸 490 → ≈ 1477 < 1534. 1920px: 칸 653 → ≈ 1969 < 2023. 2560px: 칸 870 → ≈ 2625 < 2675.
-     3840px: 칸 1306 → ≈ 3938 < 3981. 줄 하나(4칸 + 4틈 ≈ 136vw)가 띠(120vw)보다 넓어 이어 붙인 사본으로 빈틈 없이 돈다. */
+     3840px: 칸 1306 → ≈ 3938 < 3981. D7안 다섯 장: 34vw면 3.94 × 칸 ≈ 1.34 × 화면 폭이라 어느 폭에서도 넉넉하다. 줄 하나(5칸 + 5틈 ≈ 170vw)가 띠(120vw)보다 넓어 이어 붙인 사본으로 빈틈 없이 돈다. */
   --cell: max(300px, 34vw);
   /* 화면 양 끝까지(main이 가로 넘침을 자른다). 기운 띠가 위아래로 튀어나오는 만큼(화면 폭 × sin 6° ≈ 10.5vw의 절반) 자리를 비워 둔다. */
   margin-inline: calc(50% - 50vw);
@@ -2128,17 +2126,15 @@ main {
     -webkit-mask-image: none;
     mask-image: none;
   }
-  #slide-dusk .slide__img {
-    transform: none;
-  }
   #slide-garage .slide__img {
     object-position: 44% 60%;
   }
-  #slide-coast .slide__img {
-    object-position: 46% 60%;
+  /* 두 장 모두 차가 오른쪽에 있어 4:3 창을 오른쪽으로 민다(차 전체가 창 안에). */
+  #slide-rain .slide__img {
+    object-position: 100% 60%;
   }
   #slide-dusk .slide__img {
-    object-position: 44% 60%;
+    object-position: 90% 60%;
   }
   .band__shade,
   .band__dim {

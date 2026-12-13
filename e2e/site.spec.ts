@@ -74,7 +74,7 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   await tabs.nth(2).click();
   await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#slide-dusk')).toHaveClass(/is-on/);
-  await expect(page.locator('#slide-dusk img')).toHaveAttribute('src', /cond-sunset/);
+  await expect(page.locator('#slide-dusk img')).toHaveAttribute('src', /sunset-lambo/);
   const pause = page.locator('[data-slide-pause]');
   await pause.click();
   await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
