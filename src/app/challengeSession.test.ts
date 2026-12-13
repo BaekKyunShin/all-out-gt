@@ -336,6 +336,23 @@ describe('ChallengeSession', () => {
     expect(s.target).toBeUndefined();
   });
 
+  it('저장하지 않는 판(받지 않는 기록·10분 넘은 판)도 그 차의 화면 시각(물리와 상관없이 가장 빠른 것)과 견준다', () => {
+    const { store: first, lapMs: best } = storeWithBest();
+    const e = first.slot('proving', 'dry')!.best!;
+    // 옛 물리의 최고(best) + 지금 물리의 그 차 항목(더 느림): 차 항목 시각은 best + 5초, 화면 시각은 best
+    const mem = new MemStorage();
+    mem.setItem(GHOST_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...e, sim: SIM_VERSION - 1 }, cars: { [CAR.id]: { ...carBestOf(e), lapMs: best + 5000 } } } } }));
+    const want = { newBest: false, carBest: false, prevBestMs: best, prevCarBestMs: best };
+    const rejected = session(new GhostStore(mem), { ...SETUP, paint: Number.NaN });
+    lap(rejected);
+    expect(rejected.finish().result).toEqual(want);
+    const tooLong = session(new GhostStore(mem));
+    const hold = { ...emptyInput(), brake: 1 };
+    for (let t = 0; t <= MAX_RECORD_TICKS; t++) tooLong.tick(hold);
+    lap(tooLong);
+    expect(tooLong.finish().result).toEqual(want);
+  });
+
   it('저장소가 받지 않는 기록이 목표보다 빨라도: 앞선 차이(−)만 쓰고, 목표·저장소는 그대로다', () => {
     const { store, lapMs: slow } = storeWithBest(0.85);
     const s = session(store, { ...SETUP, paint: Number.NaN });

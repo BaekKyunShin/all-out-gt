@@ -57,14 +57,15 @@ const UPLOAD_STATES: readonly UploadState[] = ['pending', 'done', 'rejected'];
 const UPLOAD_RANK: Readonly<Record<UploadState, number>> = { pending: 0, rejected: 1, done: 2 };
 
 /**
- * 칸 안의 차별 최고(R-5): 「이 차로는 가장 빠른 기록」 + 온라인 기록판에 올릴 조작 기록(서버는 선수·코스·차마다 최고 한 줄).
+ * 칸 안의 차별 최고(R-5): 그 차로 낸 판 중 물리 버전이 가장 높은 것들의 최고 = 온라인 기록판에 올릴 판(서버는 선수·코스·차마다 최고 한 줄).
+ * 결과 판의 「이 차로는 가장 빠른 기록」은 이 항목 시각이 아니라 화면 시각(carShownMs — 옛 물리 시각 olderMs까지 넣어 가장 빠른 것)과 견준다.
  * 조작 기록(inputs)이 빈 문자열이면 올릴 수 없다 — 자동 주행 판.
  * 크기: 칸 최고 기록을 낸 차의 항목은 대개 그 기록과 같은 조작 문자열을 한 벌 더 담는다(두 번 저장 — 단순함을 위해 허용).
  * 가득 차면(차 항목 72개 + 최고 기록 6개) 수 MB까지 갈 수 있다 — 그래서 백업은 깨진 부분만 담고, 저장이 한도에 걸리면 백업부터 지운다.
  */
 export interface CarBest {
   lapMs: number;
-  /** 기록할 때의 물리 버전(`SIM_VERSION`). */
+  /** 기록할 때의 물리 버전(`SIM_VERSION`). 항목끼리는 이것이 높은 쪽이 이긴다(addRun·mergeCar — 시각은 그다음). */
   sim: number;
   /** 주행 보조 단계. */
   assists: AssistLevel;
@@ -79,6 +80,7 @@ export interface CarBest {
    * 이 항목보다 낮은 물리 버전으로 낸 이 차의 가장 빠른 시각 — 항목(lapMs)보다 빠를 때만 둔다. 조작 기록이 없어 올리지 않는다.
    * 항목(올릴 판)은 물리 버전이 가장 높은 판들 중 최고다: 물리를 고치면 그 차의 최고를 새 물리 판부터 다시 센다(설계 1절 「새 순위표로 시작」 —
    * 옛 물리 기록이 새 물리 판의 올리기를 막지 않게). 화면(결과 판 「이 차로는 가장 빠른 기록」)은 1-a처럼 물리와 상관없이 견주므로 옛 시각을 여기 남긴다.
+   * 한계: 낮은 물리로 되돌리는 배포(롤백)를 하면 이 기기에 남은 높은 물리 항목이 이기므로, 되돌린 물리의 판은 그 차로 올라가지 않는다(규칙은 그대로 둔다).
    */
   olderMs?: number;
 }
@@ -87,7 +89,7 @@ const CAR_FIELDS: readonly (keyof CarBest)[] = ['lapMs', 'sim', 'assists', 'inpu
 
 export interface ChallengeSlot {
   best?: GhostEntry;
-  /** 차 id → 그 차의 최고. 최고 기록(best)을 낸 차의 시각은 그 기록보다 느릴 수 없다. */
+  /** 차 id → 그 차의 최고. 최고 기록(best)을 낸 차의 화면 시각(carShownMs)은 그 기록보다 느릴 수 없다(항목 시각은 best가 옛 물리면 느릴 수 있다). */
   cars: Record<string, CarBest>;
 }
 
@@ -338,7 +340,7 @@ function mergeSlot(a: ChallengeSlot | undefined, b: ChallengeSlot | undefined): 
 
 /**
  * 두 탭의 기록 도전 기록을 합친다(R-8, 순수 함수 — 넘긴 표를 바꾸지 않는다): 칸마다 빠른 쪽, 차마다 물리 버전이 높은 쪽 → 빠른 쪽(mergeCar), 같은 시각이면 위의 규칙.
- * (a, b)와 (b, a)는 같은 값을 낸다. 합친 뒤에도 최고 기록을 낸 차의 항목은 그 기록보다 느리지 않다.
+ * (a, b)와 (b, a)는 같은 값을 낸다. 합친 뒤에도 최고 기록을 낸 차의 화면 시각(carShownMs)은 그 기록보다 느리지 않다.
  */
 export function mergeSlots(a: Readonly<Record<string, ChallengeSlot>>, b: Readonly<Record<string, ChallengeSlot>>): Record<string, ChallengeSlot> {
   const out: Record<string, ChallengeSlot> = {};
@@ -443,7 +445,7 @@ export class GhostStore {
   }
 
   /**
-   * 올린 결과를 적는다: 그 차의 최고가 올린 판(시각·조작 기록) 그대로일 때만. 올리는 사이 이 탭이나 다른 탭이 더 빠른 판을 냈거나
+   * 올린 결과를 적는다: 그 차의 최고가 올린 판(시각·조작 기록) 그대로일 때만. 올리는 사이 이 탭이나 다른 탭이 더 빠르거나 물리가 높은 판을 냈거나
    * 같은 시각의 다른 판으로 바뀌었으면 그대로 둔다(새 판이 올릴 차례로 남는다). 조작 기록이 없는 판은 올릴 수 없으니 적지 않는다.
    * 상태는 올림 > 거절 > 올릴 차례 순으로 나아가기만 한다(합치기와 같은 순서 — 되돌려도 다른 탭과 합치면 다시 앞선다).
    */
