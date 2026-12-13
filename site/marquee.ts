@@ -1,0 +1,82 @@
+/**
+ * 「게임 화면」 기운 스크린샷 띠(D2+안에서 D4안으로 옮김, 서킷과 조작법 사이). 스크롤 빠르기는 D4의 하나뿐인 Lenis가 돌리는
+ * ScrollTrigger에서 읽는다(motion.ts: lenis.on('scroll', ScrollTrigger.update)). 흐름 자체는 CSS가 한다(site.css의 .marquee, Magic UI Marquee 값). 이 모듈은 세 가지만 한다.
+ *
+ * 1) 한 바퀴 시간: motion-primitives Infinite Slider처럼 duration = 거리 ÷ 속도. 거리는 줄 하나의 너비 + 칸 사이(--gap),
+ *    속도는 Mario Kart World 띠에서 잰 ≈ 80–90 px/s의 가운데 85 px/s. 휴대폰(767px 이하)은 화면이 좁아 같은 속도가 네 배쯤 빨라 보이므로 45 px/s.
+ *    너비는 한 번 재고, 크기가 바뀔 때(ResizeObserver)만 다시 잰다.
+ * 2) 스크롤하는 동안만 조금 빨라진다(research/motion-references.md P6의 scroll kick). 방향은 바꾸지 않는다(MKW 띠는 늘 한 방향).
+ *    띠가 화면에 걸린 동안 ScrollTrigger onUpdate의 getVelocity()로 빠르기를 1 + |v| / 3000(최대 2배)로 올리고,
+ *    스크롤이 멈추면 gsap.quickTo로 보통 빠르기(1)로 0.8s power3.out에 맞춰 돌아온다. CSS 애니메이션의 playbackRate(Web Animations)를 바꾼다.
+ * 3) 멈춤 버튼: 5초 넘게 스스로 움직이는 내용은 멈출 수 있어야 한다(WCAG 2.2.2). 마우스를 올리거나 키보드로 띠에 들어오면 멈추는 것은 CSS가 한다.
+ *
+ * 흐름은 이 모듈이 data-ready를 붙인 뒤에만 켜진다(스크립트가 없으면 멈춘 띠). 움직임을 줄인 화면에서는 CSS가 흐름을 끄고, 이 모듈의 스크롤 연동도 붙지 않는다.
+ */
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+const SPEED = 85; // px/s, Mario Kart World 관찰값 80–90의 가운데
+const SPEED_PHONE = 45; // px/s, 767px 이하
+const KICK = 3000; // getVelocity(px/s)를 빠르기로 바꾸는 나눗수: 보통 휠 스크롤(2–4천 px/s)에서 1.7–2배쯤
+const MAX = 2; // 스크롤 중 최대 2배
+
+let measure: (() => void) | null = null;
+
+/** 글꼴이 바뀌는 등 칸 너비가 바뀔 수 있을 때 한 바퀴 시간을 다시 잰다. */
+export function remeasureMarquee(): void {
+  measure?.();
+}
+
+export function mountMarquee(): void {
+  const root = document.querySelector<HTMLElement>('[data-gallery]');
+  const band = root?.querySelector<HTMLElement>('[data-marquee]');
+  if (!root || !band) return;
+  const tracks = [...band.querySelectorAll<HTMLElement>('.marquee__track')];
+
+  const phone = window.matchMedia('(max-width: 767px)');
+  measure = (): void => {
+    const gap = parseFloat(getComputedStyle(band).getPropertyValue('--gap')) || 16;
+    const speed = phone.matches ? SPEED_PHONE : SPEED;
+    for (const t of tracks) t.style.setProperty('--dur', `${((t.offsetWidth + gap) / speed).toFixed(2)}s`);
+  };
+  measure();
+  new ResizeObserver(() => measure?.()).observe(band);
+
+  // 멈춤 버튼. 누른 멈춤은 스크롤 속도 흐름보다 앞선다(CSS의 animation-play-state가 멈추게 한다).
+  const pause = root.querySelector<HTMLButtonElement>('[data-marquee-pause]');
+  pause?.addEventListener('click', () => {
+    const on = root.dataset.paused !== '1';
+    root.dataset.paused = on ? '1' : '';
+    pause.dataset.paused = on ? '1' : '';
+    pause.setAttribute('aria-label', on ? '사진 흐름 다시 시작' : '사진 흐름 멈추기');
+  });
+
+  // 잰 시간이 들어간 뒤에 흐름을 켠다(CSS: .gallery[data-ready='1'] .marquee__track).
+  root.dataset.ready = '1';
+
+  gsap.registerPlugin(ScrollTrigger);
+  gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
+    const rate = { v: 1 };
+    const apply = (): void => {
+      for (const t of tracks) for (const a of t.getAnimations()) a.playbackRate = rate.v;
+    };
+    const ease = gsap.quickTo(rate, 'v', { duration: 0.8, ease: 'power3.out', onUpdate: apply });
+    // 스크롤이 멈춘 뒤(마지막 onUpdate에서 0.1초) 보통 빠르기로 돌린다.
+    const settle = gsap.delayedCall(0.1, () => ease(1)).pause();
+    const st = ScrollTrigger.create({
+      trigger: band,
+      start: 'top bottom',
+      end: 'bottom top',
+      onUpdate: (self) => {
+        ease(gsap.utils.clamp(1, MAX, 1 + Math.abs(self.getVelocity()) / KICK));
+        settle.restart(true);
+      },
+    });
+    return () => {
+      st.kill();
+      settle.kill();
+      rate.v = 1;
+      apply();
+    };
+  });
+}

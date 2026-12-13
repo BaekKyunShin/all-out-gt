@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-font="d" data-auth="out">
+<html lang="ko" data-font="e" data-auth="out">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -62,9 +62,9 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
-    <!-- 첫 화면 띠의 첫 장(네오 시티 부가티, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
+    <!-- 첫 화면 띠의 첫 장(해 질 녘 네오 시티의 맥라렌, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high"
-      imagesrcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" imagesizes="(min-width: 768px) min(80vw, 1160px), 134vw" />
+      imagesrcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" imagesizes="(min-width: 768px) min(91vw, 1310px), 134vw" />
 
     <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts). -->
     <meta property="og:type" content="website" />
@@ -180,10 +180,16 @@
             <!-- sizes는 사진이 실제로 그려지는 폭(세 장 모두 띠 오른쪽 70%의 같은 틀을 채우고, 네오 시티의 노을은 1.3배로 키운다. 휴대폰은 4:3이라 높이에 맞춘다).
                  둘째·셋째 장은 첫 장을 그린 뒤에 받는다(site/banner.ts가 data-src를 src로 옮긴다). 스크립트가 없으면 첫 장만 보인다. -->
             <div class="band__slides" aria-label="게임 화면" aria-live="off" data-slides>
-              <div class="slide is-on" id="slide-garage" role="tabpanel" aria-labelledby="slide-tab-garage" data-slide>
-                <img class="slide__img" src="/site/feature-cars-1280.webp"
-                  srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
+              <div class="slide is-on" id="slide-dusk" role="tabpanel" aria-labelledby="slide-tab-dusk" data-slide>
+                <img class="slide__img" src="/site/cond-sunset-1920.webp"
+                  srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" sizes="(min-width: 768px) min(91vw, 1310px), 134vw"
                   width="1920" height="1080" fetchpriority="high"
+                  alt="해 질 녘 네오 시티에서 앞차를 쫓는 주황색 맥라렌 720S" />
+              </div>
+              <div class="slide" id="slide-garage" role="tabpanel" aria-labelledby="slide-tab-garage" data-slide>
+                <img class="slide__img" data-src="/site/feature-cars-1280.webp"
+                  data-srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
+                  width="1920" height="1080" decoding="async"
                   alt="도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" />
               </div>
               <div class="slide" id="slide-coast" role="tabpanel" aria-labelledby="slide-tab-coast" data-slide>
@@ -191,12 +197,6 @@
                   data-srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="(min-width: 768px) min(84vw, 1210px), 175vw"
                   width="1440" height="617" decoding="async"
                   alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" />
-              </div>
-              <div class="slide" id="slide-dusk" role="tabpanel" aria-labelledby="slide-tab-dusk" data-slide>
-                <img class="slide__img" data-src="/site/cond-sunset-1920.webp"
-                  data-srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w, /site/cond-sunset-2560.webp 2560w" sizes="(min-width: 768px) min(91vw, 1310px), 134vw"
-                  width="1920" height="1080" decoding="async"
-                  alt="해 질 녘 네오 시티에서 앞차를 쫓는 주황색 맥라렌 720S" />
               </div>
             </div>
           </div>
@@ -213,9 +213,9 @@
           </div>
           <div class="band__nav" data-banner-nav>
             <div class="band__tabs" role="tablist" aria-label="사진 고르기">
-              <button type="button" role="tab" aria-selected="true" id="slide-tab-garage" aria-controls="slide-garage" aria-label="네오 시티의 흰색 부가티" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="true" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="네오 시티의 노을" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-garage" aria-controls="slide-garage" aria-label="네오 시티의 흰색 부가티" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
               <button type="button" role="tab" aria-selected="false" id="slide-tab-coast" aria-controls="slide-coast" aria-label="크레센트 베이의 노을" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
-              <button type="button" role="tab" aria-selected="false" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="네오 시티의 노을" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
             </div>
             <button type="button" class="band__pause" aria-label="자동 넘김 멈추기" data-slide-pause>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
@@ -330,6 +330,45 @@
             </div>
           </li>
         </ul>
+      </section>
+
+      <!-- ───────── 게임 화면(D4안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts)을 서킷과 조작법 사이에 둔다.
+           서킷의 두 넓은 띠(멈춘 사진) 뒤, 조작법(글 + 붙는 사진) 앞에서 흐르는 띠로 박자를 바꾼다. 기울기 -6°는 머리띠 시작 블록·서킷 칼날의 비스듬한 선과 같은 방향.
+           HUD 없는 사진은 네 장: 관중석의 람보르기니와 첫 화면의 세 장(첫 화면과는 서킷 두 띠만큼 떨어져 있다). 바로 위 서킷 띠 두 장과 아래 조작법 사진은 쓰지 않는다.
+           읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위에 글은 없다. ───────── -->
+      <section class="block gallery" id="gallery" aria-labelledby="gallery-title" data-gallery>
+        <header class="block__head gallery__head">
+          <h2 id="gallery-title">게임 화면</h2>
+          <button type="button" class="gallery__btn" aria-label="사진 흐름 멈추기" data-marquee-pause>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-pause" d="M5 3v10M11 3v10" /><path class="i-play" d="M5 3l8 5-8 5z" /></svg>
+          </button>
+        </header>
+        <div class="marquee" data-marquee role="region" aria-label="게임 화면 사진" tabindex="0">
+          <div class="marquee__band">
+            <div class="marquee__row">
+            <ul class="marquee__track" role="list">
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 35vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="관중석 앞 트랙에 선 빨간 람보르기니 아벤타도르" /></li>
+              <li class="shot"><img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="max(300px, 35vw)"
+                width="960" height="411" loading="lazy" decoding="async" alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" /></li>
+              <li class="shot"><img src="/site/feature-cars-960.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1920.webp 1920w" sizes="max(300px, 35vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" /></li>
+              <li class="shot"><img src="/site/cond-sunset-960.webp" srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w" sizes="max(300px, 35vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="해 질 녘 네오 시티에서 앞차를 쫓는 주황색 맥라렌 720S" /></li>
+            </ul>
+            <ul class="marquee__track" aria-hidden="true">
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 35vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="max(300px, 35vw)"
+                width="960" height="411" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/feature-cars-960.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1920.webp 1920w" sizes="max(300px, 35vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/cond-sunset-960.webp" srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w" sizes="max(300px, 35vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+            </ul>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ───────── 조작법 ───────── -->

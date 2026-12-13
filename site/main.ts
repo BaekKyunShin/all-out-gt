@@ -6,6 +6,7 @@ import { accountBest, accountLaps, initAuth, initialOf, type Session } from './a
 import { detectDevice, hasWebGL2 } from './device';
 import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
+import { mountMarquee } from './marquee';
 import { refreshMotion, scrollToSection, startMotion } from './motion';
 import { prefetchGame, warmGame } from './prefetch';
 import { readBestLap, readReturning, type Returning } from './returning';
@@ -305,6 +306,7 @@ if (heroCta) {
 }
 
 mountBanner();
+mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).
 startMotion();
 motionOn = true;
 mountOnline();

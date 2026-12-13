@@ -98,11 +98,13 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
-  // 첫 화면은 사진 셋이 차례로 바뀐다(네오 시티 부가티 → 크레센트 베이의 노을 → 네오 시티의 노을). 비 오는 밤은 빠졌다. 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
+  // 첫 화면은 사진 셋이 차례로 바뀐다(D4안: 네오 시티의 노을 → 네오 시티 부가티 → 크레센트 베이의 노을). 비 오는 밤은 빠졌다. 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
-  expect(slides.map(photo)).toEqual(['feature-cars', 'track-coast', 'cond-sunset']);
-  expect(slides[0]).toMatch(/ src="\/site\/feature-cars-/);
+  expect(slides.map(photo)).toEqual(['cond-sunset', 'feature-cars', 'track-coast']);
+  expect(slides[0]).toMatch(/ src="\/site\/cond-sunset-/);
+  expect(slides[0]).toContain('fetchpriority="high"');
+  expect(cover).toMatch(/<button type="button" role="tab" aria-selected="true" id="slide-tab-dusk"/);
   for (const t of slides.slice(1)) expect(t).toMatch(/ data-src="/);
   expect(html).not.toContain('night-rain');
   expect([...cover.matchAll(/data-slide-tab/g)]).toHaveLength(3);
@@ -111,8 +113,26 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
   expect(slides[0]).toContain(`srcset="${pre}"`);
   expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
+  // 「게임 화면」(D4안, D2+안에서 옮김): 서킷과 조작법 사이의 기운 스크린샷 띠 한 줄. HUD 없는 사진 네 장(바로 위 서킷 띠 두 장은 쓰지 않는다), 늦게 받는다. 사진 위 글은 없다.
+  // 읽는 사람에게는 첫 목록 하나(alt 있음)만 보이고, 이어 붙인 사본은 aria-hidden에 alt가 비어 있다. 띠는 키보드 초점을 받는 영역이다.
+  const gallery = /<section class="block gallery" id="gallery"[\s\S]*?<\/section>/.exec(html)![0];
+  expect(html.indexOf('id="gallery"')).toBeGreaterThan(html.indexOf('id="circuits"'));
+  expect(html.indexOf('id="gallery"')).toBeLessThan(html.indexOf('id="guide"'));
+  const lists = [...gallery.matchAll(/<ul class="marquee__track"([^>]*)>([\s\S]*?)<\/ul>/g)];
+  expect(lists).toHaveLength(2);
+  const readable = lists.filter((m) => !m[1]!.includes('aria-hidden'));
+  expect(readable).toHaveLength(1);
+  const shots = (body: string): string[] => [...body.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
+  expect(shots(readable[0]![2]!).map(photo)).toEqual(['stadium-car', 'track-coast', 'feature-cars', 'cond-sunset']);
+  for (const t of shots(readable[0]![2]!)) expect(t).toMatch(/alt="[^"]+"/);
+  for (const m of lists.slice(1)) for (const t of shots(m[2]!)) expect(t).toContain('alt=""');
+  for (const t of shots(gallery)) expect(t).toContain('loading="lazy"');
+  expect(gallery).toContain('<div class="marquee" data-marquee role="region" aria-label="게임 화면 사진" tabindex="0">');
+  expect(gallery).toContain('data-marquee-pause');
+  expect(gallery).not.toMatch(/<figcaption|class="shot__cap|marquee__row--rev/);
   // 같은 사진은 페이지에 한 번만 쓴다(크레센트 베이 서킷 띠는 같은 시네마틱의 다른 자리를 잘라 만든 따로 된 사진 circuit-coast).
-  const photos = [...html.matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
+  // 단, 게임 화면 띠는 흐름을 잇기 위해 일부러 사진을 되풀이한다: 띠 밖에서만 센다.
+  const photos = [...html.replace(gallery, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
   expect(new Set(photos).size).toBe(photos.length);
   // 서킷 띠(D3안): 넓은 사진 띠 둘, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
   const circuits = /<section class="block circuits" id="circuits"[\s\S]*?<\/section>/.exec(html)![0];
@@ -126,7 +146,7 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
   // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.
-  expect(html).toMatch(/<html lang="ko" data-font="d" data-auth="out">/);
+  expect(html).toMatch(/<html lang="ko" data-font="e" data-auth="out">/);
   expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
   expect(html).toContain('data-acct-menu hidden');
   expect(html).toContain('로그인 준비 중 · 기록은 이 브라우저에 저장돼요');
