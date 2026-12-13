@@ -7,6 +7,8 @@ import type { ApiResult, BoardCourse, BoardQuery } from '../../../online/api';
 import type { Board, BoardRow } from '../../../online/types';
 import { ChallengeResult } from '../../hud/ChallengeResult';
 import '../../styles/fonts';
+// 게임(main.ts)과 같은 전역 규칙(box-sizing: border-box 등) — 판 높이 공식이 게임과 같은 상자 모델에서 맞는지 본다.
+import '../../styles/global.css';
 import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 /**
@@ -186,6 +188,11 @@ describe('전체 순위 — 판 높이', () => {
       api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
       const guestOne = await height();
       expect({ loading, two, empty, failed, guestTen, guestOne }).toEqual({ loading: full, two: full, empty: full, failed: full, guestTen: full, guestOne: full });
+      // 고정 높이는 가장 긴 표(10줄 + ⋮ + 내 줄)와 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
+      account.set('달리는거북이');
+      api.last.answer(ok(TEN_AND_ME));
+      await height();
+      expect(m.$('.ol-lb__body')!.getBoundingClientRect().height).toBeCloseTo(m.$('.ol-lb__table')!.getBoundingClientRect().height, 0);
       // 줄이 적으면 아래는 판 바탕만: 표는 위에 붙는다(머리 바로 아래).
       const head = m.$('.ol-lb__head')!.getBoundingClientRect();
       expect(m.$('.ol-lb__table')!.getBoundingClientRect().top - head.bottom).toBeLessThan(2);
@@ -395,9 +402,32 @@ describe('전체 순위 — 로그인 전', () => {
     api.last.answer(ok(TEN_AND_ME));
     await settle();
     expect(m.$('.ol-lb__row.is-me .ol-lb__nick')?.textContent).toBe('달리는거북이');
+    // 보던 판을 바꿔 그릴 때는 줄이 다시 떠오르지 않는다(40ms 간격으로 0.8초 — 표 전체가 깜빡인다)
+    expect(m.$$('.ol-lb__row').flatMap((r) => r.getAnimations())).toEqual([]);
     // 「전체」 탭도 다시 묻는다(받아 둔 것은 내 줄이 없던 답)
     await press('{ArrowLeft}');
     expect(api.boards.length).toBe(asked + 2);
+    // 탭을 바꿔 새로 받은 표는 여느 때처럼 줄이 떠오른다
+    api.last.answer(ok(TEN));
+    await settle();
+    expect(m.$$('.ol-lb__row').some((r) => r.getAnimations().length > 0)).toBe(true);
+  });
+
+  it('다시 물은 답이 보던 것과 같으면 판을 다시 그리지 않는다', async () => {
+    account.set('달리는거북이');
+    openFromMain();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    const board = m.$('.ol-lb')!;
+    const changes: MutationRecord[] = [];
+    const watch = new MutationObserver((rs) => changes.push(...rs));
+    watch.observe(board, { attributes: true, childList: true, subtree: true, characterData: true });
+    upload(COAST_DRY);
+    api.last.answer(ok(structuredClone(TEN_AND_ME)));
+    await settle();
+    changes.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(changes).toEqual([]);
   });
 
   it('다른 코스의 올리기 답은 듣지 않고, 다시 물은 답이 실패하면 보던 판을 그대로 둔다', async () => {

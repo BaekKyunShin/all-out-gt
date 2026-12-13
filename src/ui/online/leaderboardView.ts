@@ -32,6 +32,8 @@ export interface LeaderboardData {
   state: BoardState;
   /** 로그인 전: 내 줄 대신 로그인 안내 한 줄. */
   guest: boolean;
+  /** 보던 판을 바꿔 그린다(다시 물은 답): 줄이 떠오르는 연출 없이. */
+  still?: boolean;
 }
 
 export interface LeaderboardHandlers {
@@ -129,6 +131,8 @@ export class LeaderboardView {
     this.body.replaceChildren();
     this.retry = null;
     this.el.dataset.state = d.state.kind;
+    if (d.still) this.el.dataset.still = '';
+    else delete this.el.dataset.still;
     const s = d.state;
     if (s.kind === 'error') {
       const msg = h('div', 'ol-lb__msg', this.body);

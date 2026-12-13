@@ -473,6 +473,10 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
   const popOf = (): Animation | undefined => q('.hud-cr__v.is-gain').getAnimations().find((a) => (a as CSSAnimation).animationName === 'hud-cr-pop');
   /** 순위가 차이 연출이 끝난 뒤에 온 것처럼(늦춤 없이 바로 그린다). */
   const settlePop = (): void => popOf()?.finish();
+  /** 순위 줄(빈 막대)이 이미 나타난 뒤처럼: 줄 자체의 들어오는 연출을 끝낸다. */
+  const seeLine = (): void => {
+    for (const a of line().getAnimations()) a.finish();
+  };
 
   it('자리: 시각 줄들 바로 다음, 안내 한 줄 위', () => {
     hud.showChallengeResult({ ...FIRST, online: { kind: 'login' } });
@@ -605,6 +609,7 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
   it('빈 막대 뒤에 온 순위는 앞당긴 차례: 인원·이전 순위는 바로, 화살표 → 새 순위(RANK_LATE_ROLL_MS — rankLine.css와 같다) → ▲ 딱지', () => {
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     settlePop();
+    seeLine();
     hud.setChallengeRank(UP);
     expect(line().dataset.late).toBe('');
     const d = delays();
@@ -616,9 +621,22 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(d.by).toBeGreaterThan(d.now!);
     // 첫 기록(「N위로 등장」)도 같은 길
     hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
+    seeLine();
     hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
     expect(line().dataset.late).toBe('');
     expect(delays()).toEqual({ total: 0, now: RANK_LATE_ROLL_MS / 1000 });
+  });
+
+  /*
+   * 결과 판이 막 떠 순위 줄(빈 막대)이 아직 나타나기 전(줄의 들어오는 연출 0.36초 기다림 안)에 온 순위는 빈 막대를 본 적이 없다 —
+   * 앞당긴 차례로 그리면 위 시각 줄들보다 먼저 든다. 그래서 결과 판 첫 등장의 차례 그대로.
+   */
+  it('결과 판이 막 떠 순위 줄이 아직 나타나기 전에 온 순위는 원래 차례(시각 줄보다 먼저 들지 않는다)', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
+    hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
+    expect(line().dataset.late).toBeUndefined();
+    expect(delays()).toEqual({ total: 0.4, now: 0.6 });
+    // 신기록 판은 차이 연출이 끝날 때까지 미뤄 그때(줄이 보인 뒤) 앞당긴 차례로 — 아래 늦춤 시험
   });
 
   it('결과 판이 처음 뜰 때 이미 순위가 있으면 등장 차례는 그대로(결과 판과 함께 — 인원 0.4 · 이전 순위 0.4 · 화살표 0.55 · 새 순위 0.6 · ▲ 1초)', () => {

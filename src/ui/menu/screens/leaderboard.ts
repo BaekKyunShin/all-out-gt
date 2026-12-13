@@ -84,8 +84,9 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   const promptKey = (): string => `${guest()}|${state.kind === 'error'}`;
   let shownPrompts = promptKey();
 
-  const draw = (): void => {
-    view.set({ track: head, surface, tab, state, guest: guest() });
+  /** 그린다. still = 보던 판을 바꿔 그린다(다시 물은 답) — 줄이 다시 떠오르지 않게(표 전체가 깜빡인다). */
+  const draw = (still = false): void => {
+    view.set({ track: head, surface, tab, state, guest: guest(), still });
     // 못 불러옴이면 다시 불러오기에 포커스(흰 판), 아니면 사라진 단추에서 판을 걷는다.
     if (state.kind === 'error' && view.retry) ctx.focus.focus(view.retry, { instant: true });
     else ctx.focus.refresh();
@@ -105,7 +106,8 @@ export const leaderboard: ScreenRender = (ctx, root) => {
 
   /**
    * 지금 탭의 요청을 보낸다: 답이 왔을 때 화면이 치워졌거나 그사이 다른 요청이 나갔으면 버린다.
-   * quiet(보던 판을 둔 채 새로 묻기 — 올리기 답)면 실패한 답으로 보던 순위표를 못 불러옴으로 바꾸지 않는다.
+   * quiet(보던 판을 둔 채 새로 묻기 — 올리기 답)이고 순위표를 보던 중이면: 실패한 답으로 못 불러옴으로 바꾸지 않고, 같은 순위표면 다시 그리지 않고,
+   * 다르면 줄이 떠오르는 연출 없이 바꿔 그린다.
    */
   function ask(quiet = false): void {
     const n = ++seq;
@@ -120,10 +122,12 @@ export const leaderboard: ScreenRender = (ctx, root) => {
       .then((r) => {
         if (!alive || n !== seq) return;
         const next: BoardState = r.ok ? boardState(r.value, asked) : { kind: 'error' };
-        if (quiet && next.kind === 'error' && state.kind === 'board') return;
+        const shown = quiet && state.kind === 'board' ? state : undefined;
+        if (shown && next.kind === 'error') return;
+        const same = shown !== undefined && next.kind === 'board' && JSON.stringify(next.view) === JSON.stringify(shown.view);
         state = next;
         if (state.kind === 'board') got.set(asked, state);
-        draw();
+        if (!same) draw(shown !== undefined);
       });
   }
 

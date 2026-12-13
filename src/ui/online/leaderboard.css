@@ -6,7 +6,7 @@
 .ol-lb {
   --row-pad: calc(16 * var(--u));
   --row-h: max(28px, calc(44 * var(--u)));
-  /* 열 이름 줄의 높이와 그 아래 여백(표 자리 높이를 정해 두려고 — 아래 .ol-lb__body. 줄 아래 헤어라인 1px도 더한다). */
+  /* 열 이름 줄의 높이(아래 여백·헤어라인 포함 — 전역 box-sizing: border-box. 표 자리 높이를 정해 두려고 — 아래 .ol-lb__body)와 그 안의 아래 여백. */
   --cols-h: max(26px, calc(32 * var(--u)));
   --cols-pad: calc(10 * var(--u));
   /* 10위 밖 내 줄 앞의 「⋮」 줄 높이. */
@@ -33,7 +33,7 @@
 .ol-lb__body {
   display: flex;
   flex-direction: column;
-  min-height: calc(var(--cols-h) + var(--cols-pad) + 1px + 11 * var(--row-h) + var(--more-h));
+  min-height: calc(var(--cols-h) + 11 * var(--row-h) + var(--more-h));
 }
 
 /* ── 머리: 트랙(지도 · 이름 · 노면 · 인원) │ 등급 탭 ─────────────────────── */
@@ -163,6 +163,11 @@
 .ol-lb__row:nth-child(9) { animation-delay: 0.32s; }
 .ol-lb__row:nth-child(10) { animation-delay: 0.36s; }
 .ol-lb__row:nth-child(n + 11) { animation-delay: 0.4s; }
+
+/* 보던 판을 바꿔 그릴 때(다시 물은 답 — leaderboardView still): 줄이 다시 떠오르면 표 전체가 깜빡인다. */
+.ol-lb[data-still] .ol-lb__row {
+  animation: none;
+}
 
 @keyframes ol-row-in {
   from {

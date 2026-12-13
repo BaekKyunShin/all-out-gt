@@ -20,6 +20,8 @@ const LATIN = /^[\x20-\x7e]+$/;
  * 올라오거나, 차이가 줄어드는 동안 순위가 올라와 눈이 두 곳으로 갈린다(프레임으로 확인 2026-12-13). 그래서 순위(숫자 줄)는 차이가 제자리로
  * 돌아오는 때에 오르기 시작하게 그때까지 빈 막대를 둔다(늦어 봐야 결과 판이 뜬 뒤 약 1.7초에 그린다). 움직임 줄이기면 크게 뜨기가 없어 바로.
  * 늦게 온 순위는 앞당긴 차례(RankLine late — 인원·이전 순위는 바로)로 그린다: 빈 막대가 사라진 뒤 숫자가 늦게 들어와 줄이 비는 틈이 없게(5.8 검토).
+ * 다만 결과 판이 막 떠 순위 줄(빈 막대)이 아직 나타나기 전(줄의 들어오는 연출이 기다리는 중)에 온 순위는 빈 막대를 본 적이 없어
+ * 결과 판 첫 등장의 차례 그대로 — 앞당기면 위 시각 줄들보다 먼저 든다.
  */
 export class ChallengeResult {
   private readonly root: HTMLDivElement;
@@ -74,8 +76,8 @@ export class ChallengeResult {
   }
 
   /**
-   * 순위 상태를 단다. hold(늦게 온 상태)면 앞당긴 차례로 그리고, 순위(숫자 줄)는 신기록 차이 연출이 끝나는 때에 오르기 시작하게
-   * 그때까지 지금 줄(빈 막대)을 둔다(머리 주석).
+   * 순위 상태를 단다. hold(늦게 온 상태)면 앞당긴 차례로 그리고(순위 줄이 아직 나타나기 전이면 원래 차례), 순위(숫자 줄)는 신기록 차이
+   * 연출이 끝나는 때에 오르기 시작하게 그때까지 지금 줄(빈 막대)을 둔다(머리 주석 — 그때는 줄이 이미 보인다).
    */
   private applyRank(state: RankState | undefined, hold: boolean): void {
     this.cancelHeld();
@@ -83,7 +85,14 @@ export class ChallengeResult {
     else delete this.root.dataset.rank;
     const wait = hold && state?.kind === 'rank' ? this.popLeftMs() - RANK_LATE_ROLL_MS : 0;
     if (wait > 0) this.held = window.setTimeout(() => this.rank?.set(state, this.kind, true), wait);
-    else this.rank?.set(state, this.kind, hold);
+    else this.rank?.set(state, this.kind, hold && this.lineShown());
+  }
+
+  /** 순위 줄이 이미 나타나기 시작했나: 줄 자체의 들어오는 연출이 기다림(지연)을 지났거나 연출이 없다(움직임 줄이기도 같은 지연이 있다). */
+  private lineShown(): boolean {
+    const enter = this.rank?.el.getAnimations()[0];
+    if (!enter?.effect || enter.currentTime === null) return true;
+    return Number(enter.currentTime) >= Number(enter.effect.getTiming().delay ?? 0);
   }
 
   /** 신기록 차이 숫자의 크게 뜨기가 남은 시간(ms). 없거나(신기록 아님·움직임 줄이기·숨음) 끝났으면 0. */

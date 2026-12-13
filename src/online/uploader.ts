@@ -41,15 +41,15 @@ function passesLocalCheck(inputs: string): boolean {
   }
 }
 
+/** 판 하나의 끝난 상태를 받는 쪽: 판 열쇠(uploadKey) · 상태 · 그 판(트랙·노면·차·랩 — 전체 순위 화면이 보고 있는 코스인지 본다). */
+export type RankListener = (key: string, state: RankState, run: RunRef) => void;
+
 /**
  * 기록 도전 기록을 온라인 기록판에 올린다(설계 2-2). 결승 직후에는 afterFinish가 그 판을, 로그인 직후·시작할 때는 flush가 못 올린 기록을 차례로.
  * 올림 상태는 저장소에 기기 단위로 적는다(올림·거절은 다시 올리지 않고, 그 밖의 실패는 올릴 차례로 남아 다음 flush가 다시 올린다).
  * 올린 판(이 기기 검사에서 걸린 판 포함)의 끝난 상태는 늘 onRank로도 알린다(로그인 전 결승의 login은 afterFinish의 답으로만). 같은 판은 동시에 두 번 보내지 않는다(한도를 쓰고, 두 번째 답은 이전 순위 = 순위라 오른 폭 연출을 잃는다).
  * 예외를 밖으로 내지 않는다(done·flush는 늘 이룬다 — 예상 못 한 예외는 console.error로 남기고 failed).
  */
-/** 판 하나의 끝난 상태를 받는 쪽: 판 열쇠(uploadKey) · 상태 · 그 판(트랙·노면·차·랩 — 전체 순위 화면이 보고 있는 코스인지 본다). */
-export type RankListener = (key: string, state: RankState, run: RunRef) => void;
-
 export class Uploader {
   private readonly api: Pick<Api, 'submit'>;
   private readonly store: UploadStore;
