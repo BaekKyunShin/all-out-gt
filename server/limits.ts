@@ -27,6 +27,13 @@ export const LIMITS = {
    * 걸리면 올리는 쪽은 '못 올림'으로 두고 Retry-After 뒤에 다시 올린다(Task 4.4).
    */
   submit: { max: 100, windowSec: 3600 },
+  /**
+   * 기록 올리기 — 접속 주소 변환 값당(선수 무관). 선수 한도보다 먼저, 검증(서버가 다시 달리기 — 한 건에 CPU 최대 약 0.1초) 전에 센다:
+   * 한 주소가 가입 한도로 계정을 쌓아 가도 다시 달리기 CPU는 주소당 한 시간 300건(약 30초)을 넘지 않는다.
+   * 300 = 첫 로그인 한꺼번에 올리기(최대 72건) 넷 — 한 집·PC방처럼 주소를 같이 쓰는 몇 명은 그대로 올리고, 넘친 몫은 Retry-After 뒤에 다시 올린다.
+   * 여기서 막힌 요청은 선수 몫을 쓰지 않는다.
+   */
+  submitIp: { max: 300, windowSec: 3600 },
 } as const;
 export type LimitKind = keyof typeof LIMITS;
 

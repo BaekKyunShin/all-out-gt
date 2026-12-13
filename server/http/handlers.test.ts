@@ -391,6 +391,18 @@ describe('기록 올리기(POST /api/records)', () => {
     expect(limited.headers.get('retry-after')).toBe(String(LIMITS.submit.windowSec));
   });
 
+  it('접속 주소 한도(선수 무관)도 같은 429 + Retry-After — 같은 주소의 다른 계정도 막힌다', async () => {
+    const kim = await join('kim');
+    const lee = await join('lee');
+    await fill('submitIp', myIp(), LIMITS.submitIp.max);
+    for (const cookie of [kim, lee]) {
+      const limited = await post('records', real(), { cookie });
+      expect(await read(limited.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+      expect(limited.headers.get('retry-after')).toBe(String(LIMITS.submitIp.windowSec));
+    }
+    expect((await post('records', real(), { cookie: kim, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
+  });
+
   it('조작 기록 검사의 까닭은 그대로 400(조향 0.5 → value)', async () => {
     const cookie = await join();
     const log = decodeInputs(fromBase64(fixture.inputs));

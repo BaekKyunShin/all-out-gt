@@ -113,12 +113,12 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
 
-  async records(req, { db }) {
+  async records(req, { db, ipSalt }) {
     const who = await whoAmI(req, db);
     if (!who.player) return who.finish(fail(401, 'auth'));
     const body = await readJson(req);
     if (body instanceof Response) return who.finish(body);
-    return who.finish(submitAnswer(await submitRecord(db, who.player.playerId, body)));
+    return who.finish(submitAnswer(await submitRecord(db, who.player.playerId, body, ipSubject(req, ipSalt))));
   },
 
   async board(req, { db }) {

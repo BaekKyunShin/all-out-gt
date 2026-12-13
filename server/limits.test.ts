@@ -34,6 +34,7 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
       signup: { max: 5, windowSec: 3600 },
       nickCheck: { max: 120, windowSec: 3600 },
       submit: { max: 100, windowSec: 3600 },
+      submitIp: { max: 300, windowSec: 3600 },
     });
   });
 
