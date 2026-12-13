@@ -4,6 +4,12 @@ import type { Api } from './api';
 /** 로그인한 닉네임을 기억하는 키(옛 이름 접두어 그대로 — 저장 키 규칙). */
 export const ACCOUNT_KEY = 'apex-overdrive:account';
 
+/**
+ * 이 기기에서 마지막으로 로그인한 닉네임(로그아웃해도 남고, 계정을 지우면 잊는다 — 로그인 카드의 로그인 탭 미리 채우기).
+ * 로그인 키와 나눈 까닭: 로그인 키는 「있으면 로그인」이라 다른 탭이 그 키의 바뀜으로 로그인·로그아웃을 따라간다 — 남겨 둘 값을 섞지 않는다.
+ */
+export const LAST_NICK_KEY = 'apex-overdrive:last-nickname';
+
 /** 닉네임으로 볼 수 있는 값(글자이고 공백뿐이 아님 — 서버 닉네임은 앞뒤 공백이 없다). */
 const isNickname = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
@@ -12,11 +18,14 @@ const isNickname = (v: unknown): v is string => typeof v === 'string' && v.trim(
  * (`{"nickname":"…"}` — 비밀 아님, 서버가 진실). 시작할 때 로그인을 기억하고 있을 때만 refresh로 서버에 맞추고(로그인 전 /api/me는 401이라
  * 콘솔 오류를 남긴다 — App의 syncOnline), 다른 탭의 로그인·로그아웃은 listen으로 따라간다. 기억이 없는데 쿠키가 살아 있으면
  * 다시 로그인할 때까지 모른다. 저장소가 없거나 쓰기에 실패하면 메모리에만 둔다(그 실행 동안만 로그인 상태가 남는다).
+ * 마지막으로 로그인한 닉네임(lastNickname)은 따로 기억한다(LAST_NICK_KEY — 같은 꼴 `{"nickname":"…"}`, 저장소 규칙도 같다).
  */
 export class AccountState {
   private readonly storage: StorageLike | null;
   private readonly key: string;
+  private readonly lastKey: string;
   private current: string | undefined;
+  private last: string | undefined;
   private readonly listeners = new Set<(nickname: string | undefined) => void>();
   /**
    * 새로 알게 될 때마다 오른다(set·clear — 값이 같아도 — · 다른 탭의 바뀜 · 새 refresh).
@@ -25,15 +34,22 @@ export class AccountState {
    */
   private epoch = 0;
 
-  constructor(storage: StorageLike | null, key = ACCOUNT_KEY) {
+  constructor(storage: StorageLike | null, key = ACCOUNT_KEY, lastKey = LAST_NICK_KEY) {
     this.storage = storage;
     this.key = key;
-    this.current = this.read();
+    this.lastKey = lastKey;
+    this.current = this.read(key);
+    this.last = this.read(lastKey);
   }
 
   /** 로그인한 닉네임(로그인 전이면 undefined). */
   get nickname(): string | undefined {
     return this.current;
+  }
+
+  /** 이 기기에서 마지막으로 로그인한 닉네임: 로그아웃·로그인이 풀려도 남고, 계정을 지우면(clear forget) 없다. 로그인 중이면 그 닉네임. */
+  get lastNickname(): string | undefined {
+    return this.last;
   }
 
   /**
@@ -51,12 +67,17 @@ export class AccountState {
   set(nickname: string): void {
     if (!isNickname(nickname)) throw new Error('빈 닉네임으로 로그인 상태를 둘 수 없다');
     this.epoch++;
+    this.remember(nickname);
     this.apply(nickname);
   }
 
-  /** 로그아웃·계정 지우기·로그인이 풀렸을 때. */
-  clear(): void {
+  /**
+   * 로그아웃·로그인이 풀렸을 때(마지막 닉네임은 남는다). 계정을 지웠으면 forget — 마지막 닉네임도 잊는다(알리기 전에 — 구독자도 잊은 것을 본다).
+   * 로그인 전에 forget만 해도 된다(그때는 알림이 없다).
+   */
+  clear(opts: { forget?: boolean } = {}): void {
     this.epoch++;
+    if (opts.forget) this.forgetLast();
     this.apply(undefined);
   }
 
@@ -90,7 +111,10 @@ export class AccountState {
     if (epoch !== this.epoch) return;
     if (r.ok) {
       // 모양은 우리 서버가 지키지만, 틀린 값을 기억해 두지는 않는다
-      if (isNickname(r.value.nickname)) this.apply(r.value.nickname);
+      if (isNickname(r.value.nickname)) {
+        this.remember(r.value.nickname);
+        this.apply(r.value.nickname);
+      }
     } else if (r.error === 'auth') {
       this.apply(undefined);
     }
@@ -102,9 +126,11 @@ export class AccountState {
    */
   listen(target: StorageEventSource): () => void {
     const onStorage = (e: StorageChange): void => {
+      // 마지막 닉네임은 다시 읽기만 한다(로그인 상태가 아니다 — 알림·표식과 무관)
+      if (e.key === null || e.key === this.lastKey) this.last = this.read(this.lastKey);
       if (e.key !== null && e.key !== this.key) return;
       this.epoch++;
-      const next = this.read();
+      const next = this.read(this.key);
       if (next === this.current) return;
       this.current = next;
       this.notify();
@@ -117,7 +143,7 @@ export class AccountState {
   private apply(next: string | undefined): void {
     if (next === this.current) return;
     this.current = next;
-    this.write(next);
+    this.write(this.key, next);
     this.notify();
   }
 
@@ -125,14 +151,27 @@ export class AccountState {
     for (const listener of this.listeners) listener(this.current);
   }
 
+  /** 마지막 닉네임을 기억한다(바뀌었을 때만 쓴다). */
+  private remember(nickname: string): void {
+    if (nickname === this.last) return;
+    this.last = nickname;
+    this.write(this.lastKey, nickname);
+  }
+
+  private forgetLast(): void {
+    if (this.last === undefined) return;
+    this.last = undefined;
+    this.write(this.lastKey, undefined);
+  }
+
   /**
-   * 기억한 닉네임. 읽을 수 없거나 모양이 틀리면 없는 것으로 보기만 하고 지우지 않는다 — 배포 뒤 옛 탭·새 탭이 같이 열려 저장 꼴이 다르면
-   * 한 탭이 다른 탭의 로그인 값을 지우게 된다(로그인·로그아웃·refresh의 쓰기가 덮어쓴다).
+   * 기억한 닉네임(로그인 키·마지막 닉네임 키). 읽을 수 없거나 모양이 틀리면 없는 것으로 보기만 하고 지우지 않는다 — 배포 뒤 옛 탭·새 탭이 같이
+   * 열려 저장 꼴이 다르면 한 탭이 다른 탭의 로그인 값을 지우게 된다(로그인·로그아웃·refresh의 쓰기가 덮어쓴다).
    */
-  private read(): string | undefined {
+  private read(key: string): string | undefined {
     let raw: string | null;
     try {
-      raw = this.storage?.getItem(this.key) ?? null;
+      raw = this.storage?.getItem(key) ?? null;
     } catch {
       return undefined;
     }
@@ -140,10 +179,10 @@ export class AccountState {
   }
 
   /** 쓰기 실패(용량·차단)는 삼킨다 — 메모리 값은 이미 바뀌었다. */
-  private write(nickname: string | undefined): void {
+  private write(key: string, nickname: string | undefined): void {
     try {
-      if (nickname === undefined) this.storage?.removeItem(this.key);
-      else this.storage?.setItem(this.key, JSON.stringify({ nickname }));
+      if (nickname === undefined) this.storage?.removeItem(key);
+      else this.storage?.setItem(key, JSON.stringify({ nickname }));
     } catch {
       // 메모리에만 둔다
     }

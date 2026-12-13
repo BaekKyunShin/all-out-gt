@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
-import { ACCOUNT_KEY, AccountState } from './account';
+import { ACCOUNT_KEY, AccountState, LAST_NICK_KEY } from './account';
 import type { Api, ApiFailure, ApiResult } from './api';
 import type { AccountAnswer } from './types';
 
@@ -26,10 +26,11 @@ class MemStorage implements StorageLike {
   }
 }
 
-/** 닉네임이 기억된 저장소. */
+/** 닉네임이 기억된 저장소(로그인한 뒤의 꼴 — 로그인 닉네임과 마지막 닉네임 둘 다). */
 function storedAs(nickname: string): MemStorage {
   const mem = new MemStorage();
   mem.setItem(ACCOUNT_KEY, JSON.stringify({ nickname }));
+  mem.setItem(LAST_NICK_KEY, JSON.stringify({ nickname }));
   return mem;
 }
 
@@ -466,5 +467,207 @@ describe('stamp · clearIf — 보낼 때의 상태가 그대로일 때만 지�
     account.set('김GT');
     expect(account.clearIf(stamp)).toBe(false);
     expect(account.nickname).toBe('김GT');
+  });
+});
+
+describe('마지막 닉네임 — 로그인 카드를 열면 로그인 탭에 미리 채운다(로그아웃 뒤에도 남는다)', () => {
+  /** 마지막 닉네임만 기억된 저장소(로그아웃한 뒤의 꼴). */
+  function lastOnly(nickname: string): MemStorage {
+    const mem = new MemStorage();
+    mem.setItem(LAST_NICK_KEY, JSON.stringify({ nickname }));
+    return mem;
+  }
+
+  it('이 기기에서 로그인한 적이 없으면 없다', () => {
+    expect(new AccountState(new MemStorage()).lastNickname).toBeUndefined();
+  });
+
+  it('로그인 키와 따로 둔다(그 키의 다른 탭 따라가기 규칙을 건드리지 않게) — 저장 키 접두어는 옛 이름 그대로', () => {
+    expect(LAST_NICK_KEY).not.toBe(ACCOUNT_KEY);
+    expect(LAST_NICK_KEY.startsWith('apex-overdrive:')).toBe(true);
+  });
+
+  it('로그인(set)하면 기억하고, 다시 열어도 남는다', () => {
+    const mem = new MemStorage();
+    const account = new AccountState(mem);
+    account.set('김GT');
+    expect(account.lastNickname).toBe('김GT');
+    expect(mem.getItem(LAST_NICK_KEY)).toBe('{"nickname":"김GT"}');
+    expect(new AccountState(mem).lastNickname).toBe('김GT');
+  });
+
+  it('다른 닉네임으로 로그인하면 그것으로 바뀐다', () => {
+    const mem = storedAs('김GT');
+    const account = new AccountState(mem);
+    account.set('다른닉');
+    expect(account.lastNickname).toBe('다른닉');
+    expect(new AccountState(mem).lastNickname).toBe('다른닉');
+  });
+
+  it('로그아웃(clear)해도 남는다 — 로그인 키만 지운다', () => {
+    const mem = storedAs('김GT');
+    const account = new AccountState(mem);
+    account.clear();
+    expect(account.nickname).toBeUndefined();
+    expect(account.lastNickname).toBe('김GT');
+    expect(mem.map.has(ACCOUNT_KEY)).toBe(false);
+    const again = new AccountState(mem);
+    expect(again.nickname).toBeUndefined();
+    expect(again.lastNickname).toBe('김GT');
+  });
+
+  it('로그인이 풀려도(refresh의 auth · clearIf) 남는다', async () => {
+    const account = new AccountState(storedAs('김GT'));
+    await account.refresh(answers(fail('auth')));
+    expect(account.lastNickname).toBe('김GT');
+    const other = new AccountState(storedAs('김GT'));
+    other.clearIf(other.stamp());
+    expect(other.lastNickname).toBe('김GT');
+  });
+
+  it('계정을 지우면(clear forget) 잊는다 — 로그아웃도 함께', () => {
+    const mem = storedAs('김GT');
+    const account = new AccountState(mem);
+    const { seen } = watch(account);
+    account.clear({ forget: true });
+    expect(account.nickname).toBeUndefined();
+    expect(account.lastNickname).toBeUndefined();
+    expect(mem.map.has(ACCOUNT_KEY)).toBe(false);
+    expect(mem.map.has(LAST_NICK_KEY)).toBe(false);
+    expect(seen).toEqual([undefined]);
+    expect(new AccountState(mem).lastNickname).toBeUndefined();
+  });
+
+  it('로그아웃한 뒤에도 잊을 수 있다(알림은 없다 — 로그인 상태는 그대로)', () => {
+    const mem = lastOnly('김GT');
+    const account = new AccountState(mem);
+    const { seen } = watch(account);
+    account.clear({ forget: true });
+    expect(account.lastNickname).toBeUndefined();
+    expect(mem.map.has(LAST_NICK_KEY)).toBe(false);
+    expect(seen).toEqual([]);
+  });
+
+  it('잊은 뒤 알림을 받는 구독자도 잊은 것을 본다(알리기 전에 잊는다)', () => {
+    const account = new AccountState(storedAs('김GT'));
+    let lastSeen: string | undefined = 'none';
+    account.subscribe(() => (lastSeen = account.lastNickname));
+    account.clear({ forget: true });
+    expect(lastSeen).toBeUndefined();
+  });
+
+  it('로그인을 알리는 구독자는 새 마지막 닉네임을 본다(알리기 전에 기억한다)', () => {
+    const account = new AccountState(new MemStorage());
+    let lastSeen: string | undefined;
+    account.subscribe(() => (lastSeen = account.lastNickname));
+    account.set('김GT');
+    expect(lastSeen).toBe('김GT');
+  });
+
+  it('서버에 맞춘 닉네임(refresh 성공)도 기억한다', async () => {
+    const mem = lastOnly('kimgt');
+    const account = new AccountState(mem);
+    await account.refresh(answers(ok('KimGT')));
+    expect(account.lastNickname).toBe('KimGT');
+    expect(new AccountState(mem).lastNickname).toBe('KimGT');
+  });
+
+  it('바뀔 때만 쓴다(같은 닉네임으로 다시 로그인해도 쓰지 않는다)', () => {
+    const mem = lastOnly('김GT');
+    mem.writes = 0;
+    const account = new AccountState(mem);
+    account.set('김GT');
+    expect(mem.writes).toBe(1); // 로그인 키 하나
+    account.clear();
+    account.set('김GT');
+    expect(mem.writes).toBe(3); // 로그인 키 지우기 · 쓰기
+  });
+
+  it.each([
+    ['JSON 아님', '{not json'],
+    ['닉네임 없음', '{}'],
+    ['빈 닉네임', '{"nickname":""}'],
+  ])('모양이 틀리면(%s) 없는 것으로 보되 지우지는 않는다', (_why, raw) => {
+    const mem = new MemStorage();
+    mem.setItem(LAST_NICK_KEY, raw);
+    mem.writes = 0;
+    expect(new AccountState(mem).lastNickname).toBeUndefined();
+    expect(mem.getItem(LAST_NICK_KEY)).toBe(raw);
+    expect(mem.writes).toBe(0);
+  });
+
+  it('쓰기가 실패해도(용량·차단) 이 실행 동안은 메모리에 남는다', () => {
+    const mem = new MemStorage();
+    mem.failWrites = true;
+    const account = new AccountState(mem);
+    account.set('김GT');
+    account.clear();
+    expect(account.lastNickname).toBe('김GT');
+    account.clear({ forget: true });
+    expect(account.lastNickname).toBeUndefined();
+  });
+
+  it('저장소가 없으면 메모리에만 둔다', () => {
+    const account = new AccountState(null);
+    account.set('김GT');
+    account.clear();
+    expect(account.lastNickname).toBe('김GT');
+  });
+
+  it('저장소를 읽을 수 없으면 없다', () => {
+    const mem = lastOnly('김GT');
+    mem.failReads = true;
+    expect(new AccountState(mem).lastNickname).toBeUndefined();
+  });
+
+  describe('다른 탭', () => {
+    it('다른 탭이 계정을 지우면(마지막 닉네임 키가 지워짐) 따라 잊고, 저장소에 쓰지 않는다', () => {
+      const mem = storedAs('김GT');
+      const win = new FakeWindow();
+      const account = new AccountState(mem);
+      account.listen(win);
+      mem.writes = 0;
+      mem.map.delete(ACCOUNT_KEY);
+      win.fire(ACCOUNT_KEY);
+      mem.map.delete(LAST_NICK_KEY);
+      win.fire(LAST_NICK_KEY);
+      expect(account.nickname).toBeUndefined();
+      expect(account.lastNickname).toBeUndefined();
+      expect(mem.writes).toBe(0);
+    });
+
+    it('다른 탭이 로그인하면 그 닉네임을 기억한다', () => {
+      const mem = new MemStorage();
+      const win = new FakeWindow();
+      const account = new AccountState(mem);
+      account.listen(win);
+      mem.map.set(LAST_NICK_KEY, JSON.stringify({ nickname: '김GT' }));
+      win.fire(LAST_NICK_KEY);
+      expect(account.lastNickname).toBe('김GT');
+    });
+
+    it('저장소 전체를 비우면(key null) 잊는다', () => {
+      const mem = storedAs('김GT');
+      const win = new FakeWindow();
+      const account = new AccountState(mem);
+      account.listen(win);
+      mem.map.clear();
+      win.fire(null);
+      expect(account.lastNickname).toBeUndefined();
+    });
+
+    it('마지막 닉네임만 바뀐 이벤트는 로그인 상태를 건드리지 않는다(알림 없음 · 표식 그대로)', () => {
+      const mem = storedAs('김GT');
+      const win = new FakeWindow();
+      const account = new AccountState(mem);
+      account.listen(win);
+      const { seen } = watch(account);
+      const stamp = account.stamp();
+      mem.map.set(LAST_NICK_KEY, JSON.stringify({ nickname: '다른닉' }));
+      win.fire(LAST_NICK_KEY);
+      expect(seen).toEqual([]);
+      expect(account.nickname).toBe('김GT');
+      expect(account.clearIf(stamp)).toBe(true);
+    });
   });
 });
