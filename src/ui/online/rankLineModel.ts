@@ -5,6 +5,7 @@ import { countText } from './boardModel';
 /**
  * 결과 판 순위 줄의 순수 뷰모델(설계 2-0 · 2-2 · 2-5): 결과 종류 + 순위 상태(RankState) → 화면에 찍을 글자. DOM을 모른다.
  * 순위는 숫자만 넘기고 「위」는 화면이 작은 글자로 붙인다(숫자 글꼴과 한글이 한 덩어리로 읽히게).
+ * 1~3위도 메달 없이 숫자만 — 금·은·동 메달은 전체 순위 화면에만 둔다(사용자 결정 2026-12-13).
  */
 
 /** 숫자 없는 줄의 문구(설계 2-5를 출발점으로 시안 검토에서 다듬은 것). 키는 조작 안내 줄(「L 로그인」)에만 — 판에는 이유만. */
@@ -37,8 +38,6 @@ export type RankLineView =
       move?: { from: string; fromN: number; by: string };
       /** 이 코스에 처음 오름(「12위로 등장」). */
       debut?: true;
-      /** 1~3위: 순위 숫자 앞에 메달(사용자 결정 2026-12-13). */
-      medal?: 1 | 2 | 3;
     }
   | { kind: 'login'; text: string }
   | { kind: 'note'; text: string };
@@ -57,7 +56,7 @@ export function rankLineView(state: RankState | undefined, outcome: ChallengeOut
       return { kind: 'note', text: RANK_TEXT[state.kind] };
     case 'rank': {
       const { rank, prevRank } = state;
-      const base = { kind: 'rank' as const, rank: countText(rank), rankN: rank, total: `${countText(state.total)}명`, ...(rank >= 1 && rank <= 3 ? { medal: rank as 1 | 2 | 3 } : {}) };
+      const base = { kind: 'rank' as const, rank: countText(rank), rankN: rank, total: `${countText(state.total)}명` };
       if (prevRank === undefined) return { ...base, debut: true };
       if (prevRank <= rank) return base;
       return { ...base, move: { from: countText(prevRank), fromN: prevRank, by: countText(prevRank - rank) } };

@@ -2,7 +2,6 @@ import './rankLine.css';
 import type { RankState } from '../../online/types';
 import type { ChallengeOutcomeKind } from '../hud/types';
 import { h } from '../kit/dom';
-import { medal } from './medal';
 import { rankLineView } from './rankLineModel';
 
 /**
@@ -61,7 +60,6 @@ export class RankLine {
     }
     const now = h('span', 'ol-rank__now', val);
     now.setAttribute('aria-label', v.debut ? `${v.rank}위로 등장` : `${v.rank}위`);
-    if (v.medal) medal(now, v.medal).classList.add('ol-rank__medal');
     h('span', 'ol-rank__n hud-num', now, v.rank);
     h('span', 'ol-rank__u', now, v.debut ? '위로 등장' : '위').setAttribute('aria-hidden', 'true');
     if (v.move) h('span', 'ol-rank__by hud-delta hud-num is-ahead', val, `▲${v.move.by}`);

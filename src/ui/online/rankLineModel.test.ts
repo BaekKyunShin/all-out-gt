@@ -42,10 +42,15 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
     expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 10, total: 40, lapMs: 1 }, 'best')).toEqual({ kind: 'rank', rank: '12', rankN: 12, total: '40명' });
   });
 
-  it('1~3위는 메달(금·은·동), 4위부터는 없다', () => {
-    expect(rankLineView({ kind: 'rank', rank: 1, prevRank: 3, total: 40, lapMs: 1 }, 'best')).toMatchObject({ medal: 1 });
-    expect(rankLineView({ kind: 'rank', rank: 3, prevRank: 9, total: 40, lapMs: 1 }, 'best')).toMatchObject({ medal: 3 });
-    expect(rankLineView({ kind: 'rank', rank: 4, prevRank: 9, total: 40, lapMs: 1 }, 'best')).not.toHaveProperty('medal');
+  it('1~3위도 숫자만 — 메달은 전체 순위 화면에만(사용자 결정 2026-12-13)', () => {
+    expect(rankLineView({ kind: 'rank', rank: 1, prevRank: 3, total: 40, lapMs: 1 }, 'best')).toEqual({
+      kind: 'rank',
+      rank: '1',
+      rankN: 1,
+      total: '40명',
+      move: { from: '3', fromN: 3, by: '2' },
+    });
+    expect(rankLineView({ kind: 'rank', rank: 3, total: 40, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '3', rankN: 3, total: '40명', debut: true });
   });
 
   it('로그인 전: 이유만(키는 조작 안내 줄에)', () => {

@@ -77,13 +77,6 @@
   font-weight: 600;
 }
 
-/* 1~3위: 큰 숫자 앞의 메달(medal.css — 숫자 없는 원판). 숫자는 흰색 그대로(메달 옆에 보라를 두면 두 색이 다툰다). */
-.ol-rank__medal {
-  --d: max(20px, calc(28 * var(--u)));
-  align-self: center;
-  margin-right: calc(8 * var(--u));
-}
-
 /* 오른 폭 딱지: 타워의 차이 딱지와 같은 모양(떠 있지 않고 줄 안에). 오를 때만 있다. */
 .ol-rank .ol-rank__by {
   position: static;
