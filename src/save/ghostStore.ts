@@ -58,15 +58,15 @@ const UPLOAD_RANK: Readonly<Record<UploadState, number>> = { pending: 0, rejecte
 
 /**
  * 칸 안의 차별 최고(R-5): 「이 차로는 가장 빠른 기록」 + 온라인 기록판에 올릴 조작 기록(서버는 선수·코스·차마다 최고 한 줄).
- * 조작 기록(inputs)이 빈 문자열이면 올릴 수 없다 — 자동 주행 판, 또는 옛 꼴(시각뿐)에서 옮긴 기록.
+ * 조작 기록(inputs)이 빈 문자열이면 올릴 수 없다 — 자동 주행 판.
  * 크기: 칸 최고 기록을 낸 차의 항목은 대개 그 기록과 같은 조작 문자열을 한 벌 더 담는다(두 번 저장 — 단순함을 위해 허용).
  * 가득 차면(차 항목 72개 + 최고 기록 6개) 수 MB까지 갈 수 있다 — 그래서 백업은 깨진 부분만 담고, 저장이 한도에 걸리면 백업부터 지운다.
  */
 export interface CarBest {
   lapMs: number;
-  /** 기록할 때의 물리 버전. 옛 꼴에서 옮긴 시각뿐인 기록은 모른다 — `LEGACY_SIM`(어느 SIM_VERSION과도 맞지 않고, inputs ''라 쓰이지도 않는다). */
+  /** 기록할 때의 물리 버전(`SIM_VERSION`). */
   sim: number;
-  /** 주행 보조 단계. 옛 꼴에서 옮긴 시각뿐인 기록은 모른다 — 0으로 두지만 inputs ''라 올리지 않으니 쓰이지 않는다. */
+  /** 주행 보조 단계. */
   assists: AssistLevel;
   /** base64(encodeInputs(조작 기록)). ''면 올릴 수 없다. */
   inputs: string;
@@ -113,12 +113,12 @@ export interface SubmitResult {
 }
 
 /**
- * 저장 형식 버전. 2: 차별 최고가 시각뿐(`carBest`)에서 조작 기록·올림 상태를 담은 항목(`cars`)으로. 읽기는 1·2 모두.
+ * 저장 형식 버전. 2: 차별 최고가 시각뿐(`carBest`)에서 조작 기록·올림 상태를 담은 항목(`cars`)으로.
+ * 1(1-a 꼴)은 옮기지 않고 빈 저장으로 읽는다 — 이 형식이 바뀐 업데이트(물리 1 → 2)에서 한 번만 기존 기록을 모두 지운다(사용자 결정 2026-12-13,
+ * 「게임을 새로 시작한 느낌」). 백업·알림도 없다. 다음 쓰기에 2로 덮인다. 그 뒤 물리를 고칠 때는 지우지 않는다(「업데이트 전 기록」 — CarBest.olderMs).
  * 이보다 큰 버전(다음 판의 탭이 쓴 것)은 읽을 수 있는 만큼 2의 규칙으로 읽고 쓰지 않는다 — 그 탭의 데이터를 지우지 않게.
  */
 const VERSION = 2;
-/** 옛 꼴(시각뿐)에서 옮긴 차별 최고의 물리 버전: 모른다. SIM_VERSION은 1부터라 어느 물리와도 맞지 않는다. */
-const LEGACY_SIM = 0;
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === 'string';
@@ -176,11 +176,6 @@ function readCar(v: unknown): CarBest | undefined {
   // 조작 기록이 없으면 올릴 수 없으니 올림·거절이 붙을 수 없다.
   const car: CarBest = { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.inputs === '' ? 'pending' : c.upload };
   return withOlder(car, c.olderMs);
-}
-
-/** 옛 꼴(version 1)의 시각뿐인 차별 최고: 조작 기록이 없어 올릴 수 없는 항목으로 옮긴다(물리 버전·보조는 모른다 — CarBest 주석). */
-function legacyCar(v: unknown): CarBest | undefined {
-  return num(v) && v > 0 ? { lapMs: v, sim: LEGACY_SIM, assists: 0, inputs: '', upload: 'pending' } : undefined;
 }
 
 /** 그 판의 차별 최고 항목(올릴 차례). */
@@ -241,9 +236,8 @@ type Broken = Record<string, unknown>;
 /**
  * 저장된 칸 하나를 읽는다. 최고 기록의 모양이 틀렸거나 칸 이름(`key`)이 `트랙:노면` 꼴이 아니거나 기록의 트랙·노면과 다르면 undefined(그 칸을 버린다).
  * 최고 기록이 풀리지 않으면 그 기록만, 깨진 차 항목은 그 차만 버린다. 버린 것은 `broken`에 적는다.
- * 옛 꼴(version 1)의 시각뿐인 차별 최고는 올릴 수 없는 항목으로 옮긴다.
  */
-function readSlot(v: unknown, key: string, legacy: boolean, broken: Broken): ChallengeSlot | undefined {
+function readSlot(v: unknown, key: string, broken: Broken): ChallengeSlot | undefined {
   const s = v as Record<string, unknown> | null;
   if (!s || typeof s !== 'object' || !parseSlotKey(key) || (s.best !== undefined && !isEntry(s.best))) {
     broken[key] = v;
@@ -258,14 +252,13 @@ function readSlot(v: unknown, key: string, legacy: boolean, broken: Broken): Cha
     broken[`${key}/best`] = s.best;
     best = undefined;
   }
-  const field = legacy ? 'carBest' : 'cars';
-  const table = s[field];
+  const table = s.cars;
   const cars: Record<string, CarBest> = {};
   if (table && typeof table === 'object') {
     for (const [id, c] of Object.entries(table as Record<string, unknown>)) {
-      const car = legacy ? legacyCar(c) : readCar(c);
+      const car = readCar(c);
       if (car) cars[id] = car;
-      else broken[`${key}/${field}/${id}`] = c;
+      else broken[`${key}/cars/${id}`] = c;
     }
   }
   return fitBestCar(best ? { best, cars } : { cars });
@@ -280,6 +273,7 @@ interface Parsed {
 
 /**
  * 원문 전체를 읽는다. JSON이 아니거나 칸 표가 없으면 undefined.
+ * 1-a 꼴(version 1)은 빈 표로 읽는다(VERSION 주석 — 이번 업데이트에서 한 번 지운다. 깨진 것이 아니니 백업하지 않는다).
  * 다음 판의 저장(version > 2)은 칸 표를 보기 전에 가린다 — 구조가 바뀌어 칸 표가 없어도 깨진 것으로 보고 덮어쓰지 않게(빈 표로 읽는다).
  */
 function parseSlots(raw: string): Parsed | undefined {
@@ -290,14 +284,15 @@ function parseSlots(raw: string): Parsed | undefined {
     return undefined;
   }
   const p = parsed as { version?: unknown; slots?: unknown } | null;
-  const future = !!p && typeof p === 'object' && num(p.version) && p.version > VERSION;
+  const version = p && typeof p === 'object' && num(p.version) ? p.version : undefined;
+  if (version !== undefined && version < VERSION) return { slots: {}, broken: {}, future: false };
+  const future = version !== undefined && version > VERSION;
   const table = p?.slots;
   if (!table || typeof table !== 'object') return future ? { slots: {}, broken: {}, future } : undefined;
-  const legacy = p.version !== VERSION && !future;
   const slots: Record<string, ChallengeSlot> = {};
   const broken: Broken = {};
   for (const [k, v] of Object.entries(table as Record<string, unknown>)) {
-    const slot = readSlot(v, k, legacy, broken);
+    const slot = readSlot(v, k, broken);
     if (slot) slots[k] = slot;
   }
   return { slots, broken, future };

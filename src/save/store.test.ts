@@ -72,7 +72,7 @@ describe('SaveStore', () => {
 
   it('기본 트랙은 해안 코스(크레센트 베이)', () => {
     expect(defaultSave().last.trackId).toBe('coast');
-    expect(defaultSave().version).toBe(2);
+    expect(defaultSave().version).toBe(3);
   });
 
   it('해안 코스가 생기기 전 저장(버전 1·버전 없음)은 마지막 트랙을 한 번 해안으로 옮긴다(도심만 고를 수 있던 값이라)', () => {
@@ -80,19 +80,19 @@ describe('SaveStore', () => {
       const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ version, last: { carId: 'bmw-m4-csl', trackId: 'city', laps: 5 }, records: { city: { bestLapMs: 90_000, carId: 'bmw-m4-csl' } } }) });
       const s = new SaveStore(storage);
       expect(s.data.last.trackId).toBe('coast');
-      expect(s.data.version).toBe(2);
-      // 나머지 값과 기록은 그대로.
+      expect(s.data.version).toBe(3);
+      // 나머지 값은 그대로. 기록은 버전 3 전 저장이라 비운다(물리 1 → 2 업데이트).
       expect(s.data.last.carId).toBe('bmw-m4-csl');
       expect(s.data.last.laps).toBe(5);
-      expect(s.data.records['city']!.bestLapMs).toBe(90_000);
+      expect(s.data.records).toEqual({});
     }
   });
 
-  it('옮긴 뒤(버전 2) 사용자가 도심을 고르면 그대로 남는다', () => {
+  it('옮긴 뒤 사용자가 도심을 고르면 그대로 남는다', () => {
     const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ version: 1, last: { trackId: 'city' } }) });
     const s = new SaveStore(storage);
     s.update((d) => (d.last.trackId = 'city'));
-    expect(JSON.parse(storage.data[SAVE_KEY]!).version).toBe(2);
+    expect(JSON.parse(storage.data[SAVE_KEY]!).version).toBe(3);
     expect(new SaveStore(storage).data.last.trackId).toBe('city');
   });
 
@@ -161,6 +161,35 @@ describe('SaveStore', () => {
     expect(load(2)).toBe(2);
     expect(load(3)).toBe(0);
     expect(load('2')).toBe(0);
+  });
+});
+
+describe('이번 업데이트(물리 1 → 2)에서 기록 비우기(사용자 결정 2026-12-13 — 한 번만)', () => {
+  const v2 = {
+    version: 2,
+    settings: { quality: 'medium', assists: 2, volume: 0.3, qualityCheck: 'answered' },
+    last: { carId: 'mazda-rx7', paint: 0x2366c4, trackId: 'city', timeOfDay: 'night', weather: 'rain', laps: 5, opponents: 3 },
+    records: { city: { bestLapMs: 90_000, carId: 'mazda-rx7', timeOfDay: 'night', weather: 'rain', date: '2026-12-01T00:00:00.000Z' } },
+    stats: { races: 12, wins: 4, distanceKm: 88.5 },
+    seen: { challengeIntro: true },
+  };
+
+  it('버전 2 저장은 트랙별 최고 랩을 비우고, 설정·마지막 고른 것·본 안내는 남긴다', () => {
+    const s = new SaveStore(memoryStorage({ [SAVE_KEY]: JSON.stringify(v2) }));
+    expect(s.data.records).toEqual({});
+    expect(s.data.settings).toEqual(v2.settings);
+    expect(s.data.last).toEqual(v2.last);
+    expect(s.data.seen.challengeIntro).toBe(true);
+    expect(s.data.version).toBe(3);
+  });
+
+  it('비운 뒤 새로 세운 기록은 다시 읽어도 남는다(버전 3 저장은 비우지 않는다)', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(v2) });
+    const s = new SaveStore(storage);
+    // 이전 기록(90.000)보다 느려도 첫 기록이다.
+    expect(s.recordLap('city', 95_000, { carId: 'bmw-m4-csl', timeOfDay: 'day', weather: 'clear' })).toBe(true);
+    expect(JSON.parse(storage.data[SAVE_KEY]!).version).toBe(3);
+    expect(new SaveStore(storage).data.records['city']!.bestLapMs).toBe(95_000);
   });
 });
 
