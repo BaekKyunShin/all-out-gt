@@ -104,7 +104,7 @@ html[data-font='f'] {
   --num-w: 800;
   --num-ls: -0.02em;
 }
-/* a(Wanted Sans Variable, 굵기 400~1000): 사용자 선택(2026-12-13). 굵게는 살짝만: 첫 화면 한 줄·칸 제목 700, 버튼·카드 제목 600, 큰 숫자 700.
+/* a(Wanted Sans Variable, 굵기 400~1000): 사용자 선택(2026-12-13). 굵게는 살짝만: 첫 화면 한 줄·칸 제목·카드 제목 700, 버튼 600, 큰 숫자 700.
  * 자간·행간은 :root 기본(-0.015em·-0.01em·0, 행간 1.28) 그대로 둬서 숨 쉬게 한다. 가변 글꼴이라 가짜 굵게는 생기지 않는다. */
 html[data-font='a'] {
   --font-display: 'Wanted Sans Variable', 'Wanted Sans', var(--font);
@@ -352,6 +352,10 @@ html[data-platform='touch'] .only-touch {
 .btn--go.cta:hover::before {
   background: var(--accent-hi);
 }
+/* 초점 테두리도 각진 버튼 모양을 따른다(D5안). */
+.btn--go.cta:focus-visible {
+  border-radius: 0;
+}
 
 /* ───────── 머리띠(GNB) ───────── */
 .gnb {
@@ -412,7 +416,8 @@ html[data-platform='touch'] .only-touch {
   font-size: 18px;
   font-weight: var(--display-w-sm);
   clip-path: polygon(24px 0, 100% 0, 100% 100%, 0 100%);
-  transition: background-color 0.2s var(--ease-out);
+  /* 다른 버튼과 같은 0.35s(D5안). */
+  transition: background-color 0.35s var(--ease-out);
 }
 .gnb__start:hover {
   background: var(--accent-hi);
@@ -424,7 +429,7 @@ html.js .gnb__start:not(.is-on) {
 }
 html.js .gnb__start {
   transition:
-    background-color 0.2s var(--ease-out),
+    background-color 0.35s var(--ease-out),
     opacity 0.2s var(--ease-out),
     visibility 0.2s;
 }
@@ -1228,15 +1233,16 @@ html[data-platform='touch'] .news {
 /* ───────── 게임 화면(D4안, D2+안에서 옮김): 기운 스크린샷 띠 한 줄(site/marquee.ts) ─────────
    레퍼런스(research/motion-references.md 1.2 · 2 · 3.4 P6):
    - Mario Kart World 스크린샷 마키: 띠 전체를 기울이고, 줄이 시간에 따라 한 방향으로 흐른다(관찰 ≈ 80–90 px/s, 거꾸로 흐르지 않는다).
-     MKW는 작은 사진 네 줄이다. 여기는 페이지 다른 곳에 없는 사진 다섯 장을 큰 사진 한 줄로, 같은 사진이 한 화면에 두 번 보이지 않게 한다(아래 --cell 계산).
-     기울기는 P6 제안값 -6°(머리띠 시작 블록 · 서킷 칼날과 같은 쪽으로 기운다).
+     MKW는 작은 사진 네 줄이다. 여기는 페이지 다른 곳에 없는 사진 네 장을 큰 사진 한 줄로, 같은 사진이 한 화면에 두 번 보이지 않게 한다(아래 --cell 계산).
+     기울기는 P6 제안값 -6°(머리띠 시작 블록 · 서킷 칼날과 같은 쪽으로 기운다). D5안: 데스크톱에서는 띠가 들어오는 동안 -2° → -6°, 1.04배 → 1배로
+     스크롤에 맞춰 기울며 자리 잡는다(site/marquee.ts가 .marquee의 --tilt · --zoom을 바꾼다. 흐르는 줄이 아니라 띠 전체).
    - Magic UI Marquee(MIT): 같은 줄을 두 번 이어 붙이고 translateX(0) → translateX(calc(-100% - var(--gap))), linear infinite,
      --gap 1rem, 마우스를 올리면 animation-play-state: paused, 움직임을 줄이면 animation: none.
      한 바퀴 시간(--dur)은 motion-primitives Infinite Slider처럼 줄 너비 ÷ 속도로 스크립트가 잰다. 흐름은 스크립트가 준비된 뒤(data-ready)에만 켠다:
      스크립트가 없으면 멈춘 사진 띠다.
    - 칸 16:9, 사진 위 글 · 테두리 · 그림자는 없다. */
-/* 5인 검토(2026-12-13): 자리를 조작법 다음 · 자주 묻는 질문 앞으로 옮기고, 제목은 화면에서 숨긴다(sr-only). 띠 위에는 마지막 시작 버튼 한 줄,
-   멈춤 버튼은 띠 오른쪽 아래에 얹는다. 사진 모서리는 각지게(0). */
+/* 5인 검토(2026-12-13): 자리를 조작법 다음 · 자주 묻는 질문 앞으로 옮기고, 제목은 화면에서 숨긴다(sr-only). 띠 아래에 마지막 시작 버튼 한 줄
+   (D5안: 게임 화면을 먼저 보고 누르게 위에서 아래로), 멈춤 버튼은 띠 오른쪽 아래에 얹는다. 사진 모서리는 각지게(0). */
 .gallery__go {
   display: flex;
   flex-wrap: wrap;
@@ -1251,10 +1257,10 @@ html[data-platform='touch'] .news {
 .gallery__stage {
   position: relative;
 }
-/* 시작 줄이 보일 때는 띠 위 여백(기운 띠가 쓰는 5.5vw)을 조금 당겨, 왼쪽에서 본 줄과 띠 사이가 칸 사이 간격(96px) 언저리가 되게 한다.
-   띠는 오른쪽이 올라가므로 왼쪽에 있는 시작 줄과 겹치지 않는다. */
-html:not([data-platform='touch']) .gallery__go + .gallery__stage {
-  margin-top: -3vw;
+/* 시작 줄은 띠 아래. 띠는 왼쪽이 내려가므로(화면 왼쪽 끝에서 ≈ 화면 폭 × tan 6° ÷ 2 ≈ 5.3vw) 띠 아래 여백(5.5vw)을 다 쓰고
+   24px을 더 띄워, 왼쪽에 있는 시작 줄과 띠가 겹치지 않게 한다. */
+html:not([data-platform='touch']) .gallery__stage + .gallery__go {
+  margin-top: 24px;
 }
 .gallery__btn {
   position: absolute;
@@ -1302,10 +1308,12 @@ html:not([data-platform='touch']) .gallery__go + .gallery__stage {
 .marquee {
   --gap: 16px;
   --tilt: -6deg;
-  /* 같은 사진이 한 화면에 두 번 보이지 않는 너비: 사진 다섯 장이라 한 사진과 그 사본 사이는 4칸 + 5틈이다. 기운 띠가 화면에 걸치는 길이
-     (≈ 화면 폭 ÷ cos 6° + 칸 높이 × tan 6° ≈ 1.026 × 화면 폭)가 그보다 짧아야 한다. 5인 검토로 칸을 35vw → 28vw로 줄였다(4칸만 1.12 × 화면 폭).
-     375px: 칸 300(최소) → 띠 ≈ 395 < 1280. 1440px: 칸 403 → ≈ 1478 < 1692. 2560px: 칸 717 → ≈ 2627 < 2948. 3840px: 칸 1075 → ≈ 3940 < 4380. */
-  --cell: max(300px, 28vw);
+  /* 같은 사진이 한 화면에 두 번 보이지 않는 너비: 사진 네 장이라 한 사진과 그 사본 사이는 3칸 + 4틈이다. 기운 띠가 화면에 걸치는 길이
+     (화면 폭 ÷ cos 6° + 칸 높이 × tan 6° ≈ 1.0055 × 화면 폭 + 0.059 × 칸)가 그보다 짧아야 한다: 2.94 × 칸 + 4틈 > 1.0055 × 화면 폭.
+     D5안에서 HUD가 읽히게 칸을 키웠다. 33vw는 사진이 네 장이 되면서 화면 폭 1820px 언저리부터 걸린다(1920px: 1965 < 1968). 그래서 34vw.
+     375px: 칸 300(최소) → 띠 ≈ 395 < 948. 1440px: 칸 490 → ≈ 1477 < 1534. 1920px: 칸 653 → ≈ 1969 < 2023. 2560px: 칸 870 → ≈ 2625 < 2675.
+     3840px: 칸 1306 → ≈ 3938 < 3981. 줄 하나(4칸 + 4틈 ≈ 136vw)가 띠(120vw)보다 넓어 이어 붙인 사본으로 빈틈 없이 돈다. */
+  --cell: max(300px, 34vw);
   /* 화면 양 끝까지(main이 가로 넘침을 자른다). 기운 띠가 위아래로 튀어나오는 만큼(화면 폭 × sin 6° ≈ 10.5vw의 절반) 자리를 비워 둔다. */
   margin-inline: calc(50% - 50vw);
   padding-block: 5.5vw;
@@ -1319,6 +1327,7 @@ html:not([data-platform='touch']) .gallery__go + .gallery__stage {
   flex-direction: column;
   gap: var(--gap);
   rotate: var(--tilt);
+  scale: var(--zoom, 1);
 }
 .marquee__row {
   display: flex;
@@ -1393,7 +1402,7 @@ html:not([data-platform='touch']) .gallery__go + .gallery__stage {
   .gallery__btn[data-marquee-pause] {
     display: none;
   }
-  html:not([data-platform='touch']) .gallery__go + .gallery__stage {
+  html:not([data-platform='touch']) .gallery__stage + .gallery__go {
     margin-top: 32px;
   }
 }
@@ -1738,7 +1747,7 @@ html:not(.js) .sheet--info:target .sheet__close {
   display: grid;
   gap: 8px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .bug__field em {
   margin-left: 6px;

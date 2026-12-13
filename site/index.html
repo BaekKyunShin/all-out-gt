@@ -52,7 +52,7 @@
       })();
     </script>
     <title>ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임</title>
-    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 실제 차로 달려요." />
+    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 낮·노을·비 오는 밤을 골라 실제 차로 달려요." />
     <link rel="canonical" href="https://all-out-gt.vercel.app/" />
     <meta name="theme-color" content="#0d0f12" />
     <meta name="color-scheme" content="dark" />
@@ -71,8 +71,8 @@
     <meta property="og:site_name" content="ALL OUT GT" />
     <meta property="og:locale" content="ko_KR" />
     <meta property="og:url" content="https://all-out-gt.vercel.app/" />
-    <meta property="og:title" content="ALL OUT GT – 무료 브라우저 레이싱 게임" />
-    <meta property="og:description" content="설치 없이 PC로 즐기는 실사 레이싱" />
+    <meta property="og:title" content="ALL OUT GT | 무료 브라우저 레이싱 게임" />
+    <meta property="og:description" content="설치 없이 PC로 실사 레이싱 게임" />
     <meta property="og:image" content="https://all-out-gt.vercel.app/og-all-out-gt.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -100,8 +100,14 @@
             "@id": "https://all-out-gt.vercel.app/#game",
             "name": "ALL OUT GT",
             "url": "https://all-out-gt.vercel.app/",
-            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 실제 차로 달려요.",
+            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 낮·노을·비 오는 밤을 골라 실제 차로 달려요.",
             "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
+            "screenshot": [
+              "https://all-out-gt.vercel.app/site/stadium-car-1440.webp",
+              "https://all-out-gt.vercel.app/site/cond-night-rain-1600.webp",
+              "https://all-out-gt.vercel.app/site/feature-race-1600.webp",
+              "https://all-out-gt.vercel.app/site/hero-night-rain-1920.webp"
+            ],
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
             "applicationCategory": "GameApplication",
@@ -212,7 +218,7 @@
               <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>게임 시작</a>
             </div>
             <p class="hero__meta hide-touch">PC 키보드 전용</p>
-            <p class="hero__note only-touch">PC 키보드로 하는 게임이에요. PC에서 열어 주세요.</p>
+            <p class="hero__note only-touch">PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색하세요.</p>
           </div>
           <div class="band__nav" data-banner-nav>
             <div class="band__tabs" role="tablist" aria-label="사진 고르기">
@@ -360,44 +366,37 @@
         </div>
       </section>
 
-      <!-- ───────── 게임 화면(D4안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
+      <!-- ───────── 게임 화면(D4안 → D5안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
            - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 두 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
-           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면 다섯 장만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
-             비 오는 밤 두 장은 이웃하지 않게 떨어뜨렸다. 메타 설명의 「시간대와 날씨」를 낮 · 노을 · 비 오는 밤으로 보여 준다.
-           - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 시작 버튼 위 한 줄뿐. 멈춤 버튼은 띠 오른쪽 아래에 얹는다.
+           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면 네 장만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
+             D5안: 노을 · 밤 톤 사이에서 혼자 튀던 한낮 도심(city-street)을 뺐다. 비 오는 밤 두 장은 이웃하지 않게 떨어뜨렸다.
+           - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 띠 아래 시작 버튼 옆 한 줄뿐(D5안: 게임 화면을 먼저 보고 누르게 띠 아래로 옮김).
+             멈춤 버튼은 띠 오른쪽 아래에 얹는다.
            읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위 글은 없다. ───────── -->
       <section class="block gallery" id="gallery" aria-labelledby="gallery-title" data-gallery>
         <h2 class="sr-only" id="gallery-title">게임 화면</h2>
-        <div class="gallery__go hide-touch">
-          <p class="gallery__line">설치도 가입도 없어요. 누르면 바로 출발해요.</p>
-          <a class="btn btn--go cta" href="/play/" data-play>게임 시작</a>
-        </div>
         <div class="gallery__stage">
           <div class="marquee" data-marquee role="region" aria-label="게임 화면 사진" tabindex="0">
             <div class="marquee__band">
               <div class="marquee__row">
               <ul class="marquee__track" role="list">
-              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="관중석 앞 트랙에 선 빨간 람보르기니 아벤타도르" /></li>
-              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="비 오는 밤 네오 시티의 젖은 도로에서 앞차를 쫓는 흰색 포르쉐 911 GT3 RS, 왼쪽 위 순위표와 오른쪽 아래 속도계" /></li>
-              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w" sizes="max(300px, 28vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="한낮 네오 시티의 유리 빌딩 사이로 곧게 뻗은 도로를 달리는 두 대" /></li>
-              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="해 질 녘 도심 트랙에서 슬립스트림을 타며 앞차를 쫓는 람보르기니, 왼쪽 위 랩 타임과 순위표" /></li>
-              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 34vw)"
                 width="1280" height="720" loading="lazy" decoding="async" alt="비 내리는 밤, 빗물에 불빛이 번지는 도심 직선을 달리는 흰색 포르쉐의 뒷모습" /></li>
               </ul>
               <ul class="marquee__track" aria-hidden="true">
-              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 28vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 28vw)"
+              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 34vw)"
                 width="1280" height="720" loading="lazy" decoding="async" alt="" /></li>
               </ul>
               </div>
@@ -406,6 +405,10 @@
           <button type="button" class="gallery__btn" aria-label="사진 흐름 멈추기" data-marquee-pause>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-pause" d="M5 3v10M11 3v10" /><path class="i-play" d="M5 3l8 5-8 5z" /></svg>
           </button>
+        </div>
+        <div class="gallery__go hide-touch">
+          <p class="gallery__line">가입 없이 바로 출발해요.</p>
+          <a class="btn btn--go cta" href="/play/" data-play>게임 시작</a>
         </div>
       </section>
 
@@ -490,7 +493,7 @@
           <label class="bug__field">
             <span>어디에서 생겼나요?</span>
             <select name="where">
-              <option value="">고르지 않음</option>
+              <option value="">잘 모르겠어요</option>
               <option>크레센트 베이 서킷</option>
               <option>네오 시티 서킷</option>
               <option>게임 메뉴·설정</option>
@@ -509,7 +512,7 @@
           <label class="bug__field">
             <span>답장받을 이메일 <em>선택</em></span>
             <input name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" />
-            <span class="bug__hint">적지 않아도 돼요. 적으면 이 제보에 답할 때만 써요.</span>
+            <span class="bug__hint">이 제보에 답할 때만 써요.</span>
           </label>
           <!-- 자동 입력 봇 거르기: 사람에게는 보이지 않고, 채워져 오면 보내지 않는다. -->
           <div class="bug__trap" aria-hidden="true">

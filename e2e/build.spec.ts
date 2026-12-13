@@ -41,8 +41,8 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   if (file === GAME_HTML) expect(title).toBe('ALL OUT GT');
   else expect(title).toBe('ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임');
   expect(meta('property', 'og:site_name')).toBe('ALL OUT GT');
-  // 공유 카드 제목: 랜딩은 무엇인지 한 마디 붙인다(5인 검토, 2026-12-13). 게임은 이름만.
-  expect(meta('property', 'og:title')).toBe(file === GAME_HTML ? 'ALL OUT GT' : 'ALL OUT GT – 무료 브라우저 레이싱 게임');
+  // 공유 카드 제목: 랜딩은 무엇인지 한 마디 붙인다(5인 검토, 2026-12-13). 구분 기호는 검색 제목과 같은 「|」(D5안). 게임은 이름만.
+  expect(meta('property', 'og:title')).toBe(file === GAME_HTML ? 'ALL OUT GT' : 'ALL OUT GT | 무료 브라우저 레이싱 게임');
   expect(meta('property', 'og:image:alt')).toContain('ALL OUT GT 로고');
   // 카카오톡 카드는 설명을 한 줄(맥 카드에서 「설치 없이 PC 브라우저에서 바로. 실사 슈퍼」 폭)에서 말줄임표로 자른다.
   // 공유 설명은 폰 카드에서도 한 줄에 들게 20자 이내로, 설치 없음·PC·실사 레이싱을 다 담는다. 검색용 설명은 길게 따로.
@@ -137,21 +137,22 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
   expect(slides[0]).toContain(`srcset="${pre}"`);
   expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
-  // 「게임 화면」(D4안, D2+안에서 옮김, 5인 검토 2026-12-13): 조작법과 자주 묻는 질문 사이의 기운 스크린샷 띠 한 줄. 페이지 다른 곳에 없는 사진 다섯 장, 늦게 받는다. 사진 위 글은 없다.
-  // 제목은 화면에서 숨기고(sr-only), 띠 위에 마지막 시작 버튼 하나(터치에서는 숨김). 읽는 사람에게는 첫 목록 하나(alt 있음)만 보이고,
+  // 「게임 화면」(D4안, D2+안에서 옮김, 5인 검토 2026-12-13): 조작법과 자주 묻는 질문 사이의 기운 스크린샷 띠 한 줄. 페이지 다른 곳에 없는 사진 네 장(D5안: 한낮 도심을 뺌), 늦게 받는다. 사진 위 글은 없다.
+  // 제목은 화면에서 숨기고(sr-only), 띠 아래에 마지막 시작 버튼 하나(D5안, 터치에서는 숨김). 읽는 사람에게는 첫 목록 하나(alt 있음)만 보이고,
   // 이어 붙인 사본은 aria-hidden에 alt가 비어 있다. 띠는 키보드 초점을 받는 영역이다.
   const gallery = /<section class="block gallery" id="gallery"[\s\S]*?<\/section>/.exec(html)![0];
   expect(html.indexOf('id="gallery"')).toBeGreaterThan(html.indexOf('id="guide"'));
   expect(html.indexOf('id="gallery"')).toBeLessThan(html.indexOf('id="faq"'));
   expect(gallery).toContain('<h2 class="sr-only" id="gallery-title">게임 화면</h2>');
   expect(gallery).toMatch(/<div class="gallery__go hide-touch">[\s\S]*?<a class="btn btn--go cta" href="\/play\/" data-play>게임 시작<\/a>/);
+  expect(gallery.indexOf('class="gallery__go')).toBeGreaterThan(gallery.indexOf('class="gallery__stage"'));
   const lists = [...gallery.matchAll(/<ul class="marquee__track"([^>]*)>([\s\S]*?)<\/ul>/g)];
   expect(lists).toHaveLength(2);
   const readable = lists.filter((m) => !m[1]!.includes('aria-hidden'));
   expect(readable).toHaveLength(1);
   const shots = (body: string): string[] => [...body.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
   const galleryPhotos = shots(readable[0]![2]!).map(photo);
-  expect(galleryPhotos).toEqual(['stadium-car', 'cond-night-rain', 'city-street', 'feature-race', 'hero-night-rain']);
+  expect(galleryPhotos).toEqual(['stadium-car', 'cond-night-rain', 'feature-race', 'hero-night-rain']);
   for (const t of shots(readable[0]![2]!)) expect(t).toMatch(/alt="[^"]+"/);
   for (const m of lists.slice(1)) for (const t of shots(m[2]!)) expect(t).toContain('alt=""');
   for (const t of shots(gallery)) expect(t).toContain('loading="lazy"');
@@ -222,7 +223,14 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const shown = [...html.matchAll(/<summary>([^<]+)<\/summary><p>([^<]+)<\/p>/g)].map((m) => [m[1]!.trim(), m[2]!.trim()]);
   expect(shown.length).toBeGreaterThan(0);
   expect(faq.mainEntity!.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(shown);
-  expect(ld['@graph'].some((n) => n['@type'] === 'VideoGame')).toBe(true);
+  const game = ld['@graph'].find((n) => n['@type'] === 'VideoGame') as { screenshot?: string[] } | undefined;
+  expect(game).toBeTruthy();
+  // 게임 화면 사진(D5안): 공개 주소의 절대 경로이고, 빌드에 그 파일이 있다.
+  expect(game!.screenshot!.length).toBeGreaterThan(0);
+  for (const u of game!.screenshot!) {
+    expect(u).toMatch(/^https:\/\/all-out-gt\.vercel\.app\/site\/.+\.webp$/);
+    expect(existsSync(`dist${new URL(u).pathname}`)).toBe(true);
+  }
   expect(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]).toBe('https://all-out-gt.vercel.app/');
 });
 

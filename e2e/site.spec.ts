@@ -98,7 +98,7 @@ test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 
   await expect(page.locator('[data-hero-cta]')).toBeVisible();
 });
 
-test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 열어 주세요」 한 줄', async ({ browser }) => {
+test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색하세요」 한 줄', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   const page = await ctx.newPage();
   await page.goto('/');
