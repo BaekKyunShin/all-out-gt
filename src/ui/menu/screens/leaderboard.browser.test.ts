@@ -139,6 +139,51 @@ describe('전체 순위 — 순위표', () => {
   });
 });
 
+describe('전체 순위 — 판 높이', () => {
+  /** 판 높이(들어오는 연출을 끝낸 뒤). */
+  const height = async (): Promise<number> => {
+    await settle();
+    for (const a of document.getAnimations()) if (a.playState !== 'running' || a.effect?.getComputedTiming().iterations !== Infinity) a.finish();
+    return m.$('.ol-lb')!.getBoundingClientRect().height;
+  };
+
+  it.each([
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 로그인 전도 같다)', async (w, hgt) => {
+    await page.viewport(w, hgt);
+    try {
+      account.set('달리는거북이');
+      openFromMain();
+      const loading = await height();
+      api.last.answer(ok(TEN_AND_ME));
+      const full = await height();
+      await press('{ArrowRight}');
+      api.last.answer(ok({ top: [row(1, 'S만', 90_000), row(2, '둘째', 91_000)], total: 2 }));
+      const two = await height();
+      await press('{ArrowRight}');
+      api.last.answer(ok({ top: [], total: 0 }));
+      const empty = await height();
+      await press('{ArrowRight}');
+      api.last.answer({ ok: false, error: 'offline' });
+      const failed = await height();
+      account.clear();
+      api.last.answer(ok(TEN));
+      const guestTen = await height();
+      await press('{ArrowLeft}');
+      api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
+      const guestOne = await height();
+      expect({ loading, two, empty, failed, guestTen, guestOne }).toEqual({ loading: full, two: full, empty: full, failed: full, guestTen: full, guestOne: full });
+      // 줄이 적으면 아래는 판 바탕만: 표는 위에 붙는다(머리 바로 아래).
+      const head = m.$('.ol-lb__head')!.getBoundingClientRect();
+      expect(m.$('.ol-lb__table')!.getBoundingClientRect().top - head.bottom).toBeLessThan(2);
+    } finally {
+      await page.viewport(1280, 720);
+    }
+  });
+});
+
 describe('전체 순위 — 등급 탭', () => {
   it('←→·Q/E로 전체 · S · A · B를 옮기며 그 등급을 묻고(빈 막대부터), 끝에서 멈춘다', async () => {
     openFromMain();
@@ -370,21 +415,38 @@ describe('전체 순위 — 결과 화면에서 열었을 때(결과 판이 뒤�
 
   afterEach(() => page.viewport(1280, 720));
 
-  it('1280×720: 순위 판(왼쪽)과 결과 판(오른쪽)이 겹치지 않아 둘 다 보인다', async () => {
-    await page.viewport(1280, 720);
+  /*
+   * 모든 폭에서 순위 화면이 떠 있는 동안 결과 판을 감춘다(5.8 검토): 결과 판의 「4위로 등장」과 순위 판의 내 줄이 같은 것을 두 번 보이고,
+   * 등급 탭을 바꾸면 서로 다른 순위 숫자가 한 화면에 뜨며, 좁은 창에서는 판이 겹친다. Esc로 돌아오면 다시 그리지 않고 그대로 보인다.
+   */
+  it.each([
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const)('%i×%i: 순위 화면이 떠 있는 동안만 결과 판을 감추고, Esc로 돌아오면 그대로(같은 순위 줄 — 들어오는 연출 다시 없음)', async (w, h) => {
+    await page.viewport(w, h);
     const panel = await overResults();
-    expect(shown(panel)).toBe(true);
-    expect(m.$('.ol-lb')!.getBoundingClientRect().right).toBeLessThan(panel.getBoundingClientRect().left - 24);
-  });
-
-  it('1024×768처럼 둘이 겹치는 좁은 창: 순위 화면이 떠 있는 동안만 결과 판을 숨기고, Esc로 돌아오면 그대로 보인다', async () => {
-    await page.viewport(1024, 768);
-    const panel = await overResults();
+    const line = panel.querySelector('.ol-rank');
     expect(shown(panel)).toBe(false);
     await press('{Escape}');
     expect(m.screen()).toBe('results');
     expect(shown(panel)).toBe(true);
-    expect(panel.querySelector('.ol-rank')).not.toBeNull();
+    expect(panel.querySelector('.ol-rank')).toBe(line);
+    expect(panel.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')).toEqual([]);
+  });
+
+  it('계정 카드(결과 화면에서 L 로그인)에서는 결과 판이 그대로 보인다 — 로그인할 이유·성공 뒤 연출', async () => {
+    const hud = document.createElement('div');
+    hud.className = 'hud';
+    m.host.append(hud);
+    const panel = new ChallengeResult(hud);
+    panel.show({ ...outcomeView({ newBest: true, carBest: true, prevBestMs: undefined, prevCarBestMs: undefined }, 91_990), online: { kind: 'login' } });
+    m.kind = 'challenge';
+    m.online = { ...m.online!, result: () => ({ outcome: 'first', state: { kind: 'login' } }), challengeCourse: () => COAST_DRY };
+    m.menu.show('results');
+    await press('l');
+    expect(m.screen()).toBe('account');
+    expect(shown(m.host.querySelector<HTMLElement>('.hud-cr')!)).toBe(true);
   });
 });
 

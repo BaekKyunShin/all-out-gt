@@ -6,8 +6,11 @@
 .ol-lb {
   --row-pad: calc(16 * var(--u));
   --row-h: max(28px, calc(44 * var(--u)));
-  /* 열 이름 줄의 높이(빈 순위표·못 불러옴 자리가 빈 막대 열 줄과 같은 높이가 되게 정해 둔다). */
+  /* 열 이름 줄의 높이와 그 아래 여백(표 자리 높이를 정해 두려고 — 아래 .ol-lb__body. 줄 아래 헤어라인 1px도 더한다). */
   --cols-h: max(26px, calc(32 * var(--u)));
+  --cols-pad: calc(10 * var(--u));
+  /* 10위 밖 내 줄 앞의 「⋮」 줄 높이. */
+  --more-h: max(14px, calc(22 * var(--u)));
   position: relative;
   box-sizing: border-box;
   /* 주행 보조 열을 뺀 만큼(사용자 결정 2026-12-13) 좁혀 메뉴 차를 덜 가린다(940u → 840u). */
@@ -20,6 +23,17 @@
   -webkit-backdrop-filter: var(--panel-blur);
   backdrop-filter: var(--panel-blur);
   box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+/*
+ * 표 자리: 늘 「열 이름 + 10줄 + ⋮ + 내 줄」 높이(가장 긴 순위표)로 고정 — 줄이 적으면 아래는 판 바탕만(표는 위에 붙는다).
+ * 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴·로그인 전 안내 줄이어도 판이 출렁이지 않는다(5.8 검토).
+ * 로그인 전 안내 줄(위 여백 + 한 줄)은 「⋮ + 내 줄」보다 낮아 이 안에 든다.
+ */
+.ol-lb__body {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--cols-h) + var(--cols-pad) + 1px + 11 * var(--row-h) + var(--more-h));
 }
 
 /* ── 머리: 트랙(지도 · 이름 · 노면 · 인원) │ 등급 탭 ─────────────────────── */
@@ -108,7 +122,7 @@
 
 .ol-lb__cols {
   height: var(--cols-h);
-  padding-bottom: calc(10 * var(--u));
+  padding-bottom: var(--cols-pad);
   border-bottom: 1px solid var(--hair);
   font-size: var(--fs-12);
   font-weight: 500;
@@ -258,7 +272,7 @@
 
 /* 10위 밖의 내 줄 앞: 건너뛴 줄들 */
 .ol-lb__more {
-  height: max(14px, calc(22 * var(--u)));
+  height: var(--more-h);
   font-size: var(--fs-16);
   line-height: 1;
   color: var(--faint);
@@ -288,14 +302,14 @@
   color: var(--paper);
 }
 
-/* ── 빈 순위표 · 못 불러옴: 빈 막대 열 줄과 같은 높이의 자리 가운데에 한 줄(탭을 오가도 판 높이가 그대로) ── */
+/* ── 빈 순위표 · 못 불러옴: 표 자리(위 .ol-lb__body — 로그인 전이면 안내 줄 위까지)를 채운 가운데에 한 줄 ── */
 .ol-lb__msg {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--s-24);
-  min-height: calc(var(--cols-h) + 10 * var(--row-h));
   padding: 0 var(--row-pad);
   border-top: 1px solid var(--hair);
   text-align: center;
