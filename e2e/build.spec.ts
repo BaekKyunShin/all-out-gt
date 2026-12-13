@@ -20,6 +20,18 @@ test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
   for (const f of js) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('__apexLab');
 });
 
+test('배포 빌드(브라우저 쪽)에는 서버 코드가 없다(server/ · DB 드라이버 · 비밀번호 변환)', () => {
+  // 서버 코드는 Vercel 함수(api/)로만 간다. src가 server/를 가져오지 않는 것은 server/boundary.test.ts가 보고, 여기서는 결과물을 직접 본다.
+  // 새어 들어오면 압축한 뒤에도 남는 글자: Neon 드라이버('pkg:npm/%40neondatabase/serverless@…') · PGlite('/pglite' 경로) ·
+  // 비밀번호 변환 저장값 머리('scrypt') · players 표의 열 이름(pass_hash) · 개발 서버 소금(dev-only-salt) · 배포 설정 오류 문장(LIMIT_SALT).
+  const files = readdirSync('dist', { recursive: true, encoding: 'utf8' }).filter((f) => /\.(m?js|html)$/.test(f));
+  expect(files.some((f) => f.endsWith('.js'))).toBe(true);
+  for (const f of files) {
+    const text = readFileSync(`dist/${f}`, 'utf8');
+    for (const leak of ['neondatabase', '/pglite', 'scrypt', 'pass_hash', 'dev-only-salt', 'LIMIT_SALT']) expect(text, `${f}: ${leak}`).not.toContain(leak);
+  }
+});
+
 test('링크 미리보기(OG): 제목·설명·이미지 태그가 있고, 이미지는 공개 주소의 절대 경로 + 1200×630 파일', async () => {
   // 카카오톡·슬랙 등은 페이지를 실행하지 않고 HTML의 meta만 읽는다. 이미지 주소는 반드시 https로 시작하는 전체 주소.
   const html = readFileSync('dist/index.html', 'utf8');
