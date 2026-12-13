@@ -29,6 +29,11 @@ export interface Deps {
   ipSalt: string;
   /** 공개 출처 말고도 받을 Origin(배포는 ALLOWED_ORIGINS — 앞단 머리글이 예상과 달라도 진짜 사이트는 받게). */
   allowedOrigins?: readonly string[];
+  /**
+   * 참이면 로그인 쿠키에 늘 Secure(배포 — 공개 주소는 https뿐이라 앞단 머리글에 기대지 않는다). 없으면 공개 출처가 https일 때만
+   * (개발·미리보기의 http://localhost에서는 빼야 브라우저가 받는다).
+   */
+  secureCookies?: boolean;
 }
 export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'board';
 
@@ -69,38 +74,41 @@ export async function handle(route: Route, req: Request, deps: Deps | undefined)
 const redact = (message: string): string => message.replace(/postgres(?:ql)?:\/\/\S+/gi, 'postgres://…');
 
 const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Response>>> = {
-  async signup(req, { db, ipSalt }) {
+  async signup(req, deps) {
+    const { db, ipSalt } = deps;
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
-    return signedIn(req, db, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt)));
+    return signedIn(req, deps, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt)));
   },
 
-  async login(req, { db, ipSalt }) {
+  async login(req, deps) {
+    const { db, ipSalt } = deps;
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
-    return signedIn(req, db, await login(db, body.nickname, body.password, ipSubject(req, ipSalt), ipSalt));
+    return signedIn(req, deps, await login(db, body.nickname, body.password, ipSubject(req, ipSalt), ipSalt));
   },
 
-  async logout(req, { db }) {
-    await logout(db, readToken(req));
-    return clearCookie(req, json(200, OK));
+  async logout(req, deps) {
+    await logout(deps.db, readToken(req));
+    return clearCookie(req, deps, json(200, OK));
   },
 
-  async me(req, { db, ipSalt }) {
+  async me(req, deps) {
+    const { db, ipSalt } = deps;
     if (req.method === 'GET') {
-      const who = await whoAmI(req, db);
+      const who = await whoAmI(req, deps);
       return who.finish(who.player ? json(200, { nickname: who.player.nickname } satisfies AccountAnswer) : fail(401, 'auth'));
     }
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'password')) return fail(400, 'body');
     const r = await deleteAccount(db, readToken(req), body.password, ipSubject(req, ipSalt), ipSalt);
-    if (r.ok) return clearCookie(req, json(200, OK));
+    if (r.ok) return clearCookie(req, deps, json(200, OK));
     const res = accountFailure(r);
     // 로그인이 풀렸으면(비밀번호만 틀린 것이 아니면) 남은 쿠키도 지운다
-    return r.error === 'auth' && r.detail === undefined && readToken(req) ? clearCookie(req, res) : res;
+    return r.error === 'auth' && r.detail === undefined && readToken(req) ? clearCookie(req, deps, res) : res;
   },
 
   async nickname(req, { db, ipSalt }) {
@@ -113,23 +121,24 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
 
-  async records(req, { db, ipSalt }) {
-    const who = await whoAmI(req, db);
+  async records(req, deps) {
+    const { db, ipSalt } = deps;
+    const who = await whoAmI(req, deps);
     if (!who.player) return who.finish(fail(401, 'auth'));
     const body = await readJson(req);
     if (body instanceof Response) return who.finish(body);
     return who.finish(submitAnswer(await submitRecord(db, who.player.playerId, body, ipSubject(req, ipSalt))));
   },
 
-  async board(req, { db }) {
+  async board(req, deps) {
     const q = new URL(req.url).searchParams;
     const track = trackById(q.get('track') ?? '');
     const surface = q.get('surface') as Surface | null;
     const cls = q.get('class') || undefined;
     if (!track || !isChallengeTrack(track) || !surface || !SURFACES.includes(surface)) return fail(400, 'query');
     if (cls !== undefined && !CLASSES.includes(cls as CarClass)) return fail(400, 'query');
-    const who = await whoAmI(req, db);
-    const board = await getBoard(db, { trackId: track.id, surface, carClass: cls as CarClass | undefined, playerId: who.player?.playerId });
+    const who = await whoAmI(req, deps);
+    const board = await getBoard(deps.db, { trackId: track.id, surface, carClass: cls as CarClass | undefined, playerId: who.player?.playerId });
     return who.finish(json(200, board));
   },
 };
@@ -146,11 +155,11 @@ const OK: OkAnswer = { ok: true };
  * 가입·로그인 결과: 성공이면 닉네임 + 로그인 쿠키. 이 브라우저가 들고 온 옛 열쇠는 지운다 — 새 쿠키가 덮어써서 다시 쓰이지 않는다
  * (다른 계정이었어도 이 브라우저에서는 끝났다). 실패하면 옛 로그인은 그대로.
  */
-async function signedIn(req: Request, db: Db, r: Outcome<{ nickname: string; token: string }>): Promise<Response> {
+async function signedIn(req: Request, deps: Deps, r: Outcome<{ nickname: string; token: string }>): Promise<Response> {
   if (!r.ok) return accountFailure(r);
-  await logout(db, readToken(req));
+  await logout(deps.db, readToken(req));
   const res = json(200, { nickname: r.value.nickname } satisfies AccountAnswer);
-  res.headers.append('set-cookie', sessionCookie(r.value.token, isHttps(req)));
+  res.headers.append('set-cookie', sessionCookie(r.value.token, secure(req, deps)));
   return res;
 }
 
@@ -179,12 +188,12 @@ function submitAnswer(r: SubmitResult): Response {
  * 쿠키의 열쇠 → 로그인한 선수(없으면 undefined)와, 답에 쿠키 일을 붙이는 finish: 하루 넘게 안 쓴 로그인이면 쿠키를 다시 주고
  * (마지막 사용부터 1년 — 설계 3-2), 열쇠가 왔는데 모르는(만료·지운) 열쇠면 쿠키를 지운다.
  */
-async function whoAmI(req: Request, db: Db) {
+async function whoAmI(req: Request, deps: Deps) {
   const token = readToken(req);
-  const player = await me(db, token);
+  const player = await me(deps.db, token);
   const finish = (res: Response): Response => {
-    if (player?.renewed) return renewSessionCookie(req, res);
-    if (token && !player) return clearCookie(req, res);
+    if (player?.renewed) return renewSessionCookie(req, res, secure(req, deps));
+    if (token && !player) return clearCookie(req, deps, res);
     return res;
   };
   return { player, finish };
@@ -210,10 +219,13 @@ function hasStrings<K extends string>(body: unknown, ...keys: K[]): body is Reco
 
 const retryAfter = (sec: number | undefined): Record<string, string> | undefined => (sec === undefined ? undefined : { 'retry-after': String(sec) });
 
-function clearCookie(req: Request, res: Response): Response {
-  res.headers.append('set-cookie', clearSessionCookie(isHttps(req)));
+function clearCookie(req: Request, deps: Deps, res: Response): Response {
+  res.headers.append('set-cookie', clearSessionCookie(secure(req, deps)));
   return res;
 }
+
+/** 로그인 쿠키에 Secure를 붙이나: 배포(secureCookies)는 늘, 개발·미리보기는 공개 출처가 https일 때만. */
+const secure = (req: Request, deps: Deps): boolean => deps.secureCookies === true || isHttps(req);
 
 function json(status: number, body: unknown, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {

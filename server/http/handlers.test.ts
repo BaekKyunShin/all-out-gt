@@ -121,6 +121,20 @@ describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 �
     const res = await post('signup', { nickname: 'kim', password: PW }, { site: 'http://localhost:5173' });
     expect(sessionSetCookie(res)).not.toContain('Secure');
   });
+
+  it('배포(secureCookies)에서는 요청 주소·앞단 머리글이 http여도 모든 로그인 쿠키에 Secure — 가입 · 로그인 · 다시 주기 · 지우기', async () => {
+    const prod: Deps = { ...deps, secureCookies: true };
+    const plain = { site: 'http://all-out-gt.vercel.app', headers: { 'x-forwarded-proto': 'http' } };
+    const send = (route: Route, c: Call) => handle(route, request(route, { ...plain, ...c }), prod);
+    const signup = await send('signup', { method: 'POST', body: { nickname: 'kim', password: PW } });
+    const login = await send('login', { method: 'POST', body: { nickname: 'kim', password: PW } });
+    const cookie = cookieFrom(login);
+    await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
+    const renewed = await send('me', { cookie });
+    const unknown = await send('me', { cookie: `${SESSION_COOKIE}=unknown-token` });
+    const logout = await send('logout', { method: 'POST', cookie });
+    for (const res of [signup, login, renewed, unknown, logout]) expect(sessionSetCookie(res)).toMatch(/; Secure$/);
+  });
 });
 
 describe('공통 규칙(설계 6절)', () => {

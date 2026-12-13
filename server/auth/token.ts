@@ -19,7 +19,7 @@ export const tokenHash = (token: string): string => createHash('sha256').update(
 
 /**
  * 로그인 쿠키(1년 — 서버도 마지막 사용에서 1년 지나면 만료, 쿠키는 renewSessionCookie로 다시 줘서 마지막 사용부터 센다).
- * https면 Secure(개발 서버 http에서는 빼야 브라우저가 받는다).
+ * secure면 Secure — 정하는 것은 처리기(배포는 늘, 개발·미리보기는 https일 때만 — http에서는 빼야 브라우저가 받는다).
  */
 export const sessionCookie = (token: string, secure: boolean): string =>
   `${SESSION_COOKIE}=${token}; ${ATTRS}; Max-Age=${YEAR_SEC}${secure ? '; Secure' : ''}`;
@@ -37,15 +37,15 @@ export function readToken(req: Request): string | undefined {
   return undefined;
 }
 
-/** 브라우저가 https로 왔는가(쿠키의 Secure) — 앞단이 http로 넘겨도 공개 출처(x-forwarded-proto)로 본다. */
+/** 브라우저가 https로 왔는가(개발·미리보기 쿠키의 Secure) — 앞단이 http로 넘겨도 공개 출처(x-forwarded-proto)로 본다. */
 export const isHttps = (req: Request): boolean => publicOrigin(req).startsWith('https:');
 
 /**
  * 마지막 사용 시각(sessions.last_seen)을 새로 적었을 때(하루 한 번) 같은 열쇠로 쿠키를 다시 준다 — 브라우저 쪽 1년도
  * 서버처럼 마지막 사용부터 센다(설계 3-2). 답의 Set-Cookie에 더하고(이미 있는 것은 그대로) 같은 답을 돌려준다. 요청에 열쇠가 없으면 그대로.
  */
-export function renewSessionCookie(req: Request, res: Response): Response {
+export function renewSessionCookie(req: Request, res: Response, secure: boolean): Response {
   const token = readToken(req);
-  if (token) res.headers.append('set-cookie', sessionCookie(token, isHttps(req)));
+  if (token) res.headers.append('set-cookie', sessionCookie(token, secure));
   return res;
 }

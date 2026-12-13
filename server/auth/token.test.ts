@@ -64,18 +64,18 @@ describe('쿠키 다시 주기(마지막 사용부터 1년)', () => {
   it('요청의 열쇠로 같은 쿠키를 답에 더한다(이미 있는 Set-Cookie는 그대로)', () => {
     const t = newToken();
     const res = new Response('{}', { headers: { 'set-cookie': 'other=1; Path=/' } });
-    expect(renewSessionCookie(withCookie(`aog_session=${t}`), res)).toBe(res);
+    expect(renewSessionCookie(withCookie(`aog_session=${t}`), res, true)).toBe(res);
     expect(res.headers.getSetCookie()).toEqual(['other=1; Path=/', sessionCookie(t, true)]);
   });
 
-  it('http(개발 서버)면 Secure 없이', () => {
+  it('Secure는 부르는 쪽이 정한다(처리기 — 배포는 늘, 개발·미리보기는 https일 때만): 거짓이면 https 요청이어도 빼고', () => {
     const t = newToken();
-    const res = renewSessionCookie(withCookie(`aog_session=${t}`, 'http://localhost:5173/api/me'), new Response('{}'));
+    const res = renewSessionCookie(withCookie(`aog_session=${t}`), new Response('{}'), false);
     expect(res.headers.getSetCookie()).toEqual([sessionCookie(t, false)]);
   });
 
   it('요청에 열쇠가 없으면 답을 건드리지 않는다', () => {
-    const res = renewSessionCookie(withCookie('theme=dark'), new Response('{}'));
+    const res = renewSessionCookie(withCookie('theme=dark'), new Response('{}'), true);
     expect(res.headers.getSetCookie()).toEqual([]);
   });
 });

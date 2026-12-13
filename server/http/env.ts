@@ -32,7 +32,8 @@ export function depsFromEnv(env: Readonly<Record<string, string | undefined>>): 
   if (!salt || salt.length < MIN_SALT) return { problem: `LIMIT_SALT가 없거나 ${MIN_SALT}자보다 짧다` };
   const allowed = origins(env.ALLOWED_ORIGINS ?? '');
   if (allowed === null) return { problem: 'ALLOWED_ORIGINS에 출처(https://호스트)가 아닌 값이 있다' };
-  const deps: Deps = { db: neonDb(url), ipSalt: salt };
+  // 공개 주소는 https뿐 — 쿠키의 Secure를 앞단 머리글(x-forwarded-proto)로 가늠하지 않고 늘 붙인다
+  const deps: Deps = { db: neonDb(url), ipSalt: salt, secureCookies: true };
   if (allowed.length) deps.allowedOrigins = allowed;
   return { deps };
 }

@@ -21,6 +21,11 @@ describe('depsFromEnv', () => {
     expect(typeof r.deps.db.query).toBe('function');
   });
 
+  it('배포는 쿠키에 늘 Secure(공개 주소는 https뿐 — 앞단의 x-forwarded-proto에 기대지 않는다)', () => {
+    const r = depsFromEnv({ DATABASE_URL: URL, LIMIT_SALT: SALT });
+    expect('deps' in r && r.deps.secureCookies).toBe(true);
+  });
+
   it('ALLOWED_ORIGINS(쉼표로 나눈 출처 목록)는 출처 꼴로 정리해 넘긴다, 없거나 비었으면 목록 없음', () => {
     const of = (v: string | undefined) => {
       const r = depsFromEnv({ DATABASE_URL: URL, LIMIT_SALT: SALT, ALLOWED_ORIGINS: v });
