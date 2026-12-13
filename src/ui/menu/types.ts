@@ -89,10 +89,11 @@ export interface ResultRank {
 
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
- * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 전체 순위)를, 전체 순위 화면이 api.board·account를 쓴다.
+ * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 전체 순위)를, 전체 순위 화면이 api.board·account를,
+ * 설정 화면의 「계정」 줄이 api.logout·account를 쓴다.
  */
 export interface MenuOnline {
-  readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'deleteAccount' | 'board'>;
+  readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'logout' | 'deleteAccount' | 'board'>;
   readonly account: Pick<AccountState, 'nickname' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
   /**
    * 로그인·계정 만들기에 성공한 뒤(account.set 다음): 결과 판이 로그인을 권하던 판이면 「확인 중」으로 바꾸고 못 올린 기록을 올린다 —

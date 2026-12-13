@@ -346,6 +346,7 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
         nickname: never,
         signup: never,
         login: never,
+        logout: never,
         deleteAccount: never,
         board: (q) => {
           boards.push(q);

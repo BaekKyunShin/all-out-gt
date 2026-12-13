@@ -77,6 +77,10 @@ export const ACCOUNT_TEXT = {
   /** 이 기기의 기록 도전 기록은 지우지 않는다. */
   deleteKeep: '이 기기의 기록은 남습니다',
   next: '다음',
+  /** 설정 화면 「계정」 줄의 로그아웃 실패(설명 칸 한 줄 — 로그인 상태는 그대로): 인터넷 · 그 밖(서버·횟수 제한). */
+  loggingOut: '로그아웃하는 중입니다.',
+  logoutOffline: '로그아웃하지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.',
+  logoutServer: '로그아웃하지 못했습니다. 잠시 뒤 다시 해 주세요.',
 } as const;
 
 /** 카드 맨 아래 버튼(보내는 동안은 busy). 계정 만들기 탭 이름도 단추와 같은 말이다. */
@@ -327,12 +331,46 @@ export function answeredNick(value: unknown): string | undefined {
   return typeof nickname === 'string' && nickname.trim() !== '' ? nickname : undefined;
 }
 
-/** 설정 화면 「계정」 줄의 상태. armed = 로그아웃을 한 번 눌러 확인을 기다리는 중(일시정지 화면의 두 번 누르기와 같은 규칙). */
-export type AccountRowView = { kind: 'guest' } | { kind: 'member'; nickname: string; armed?: boolean };
+/**
+ * 설정 화면 「계정」 줄의 상태. armed = 로그아웃을 한 번 눌러 확인을 기다리는 중(일시정지 화면의 두 번 누르기와 같은 규칙),
+ * busy = 로그아웃을 보낸 뒤 답을 기다리는 중, error = 로그아웃 실패 한 줄(로그인 상태는 그대로 — logoutOutcome).
+ */
+export type AccountRowView = { kind: 'guest' } | { kind: 'member'; nickname: string; armed?: boolean; busy?: boolean; error?: string };
 
-/** 「계정」 줄에 포커스했을 때 설명 칸(이름표 · 값 → 문장). */
+/**
+ * 「계정」 줄에 포커스했을 때 설명 칸(이름표 · 값 → 문장). 보내는 중에는 「로그아웃하는 중」(확인 문장의 「한 번 더 누르면」을 남기지 않는다 —
+ * 눌러도 아무 일이 없다. 계정 카드의 보내기 단추가 「지우는 중」으로 바뀌는 것과 같다).
+ */
 export function accountDetail(v: AccountRowView): { value: string; summary: string } {
   if (v.kind === 'guest') return { value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 전체 순위에 오릅니다.' };
+  if (v.busy) return { value: v.nickname, summary: ACCOUNT_TEXT.loggingOut };
+  if (v.error) return { value: v.nickname, summary: v.error };
   if (v.armed) return { value: v.nickname, summary: '다시 로그인하려면 비밀번호가 필요합니다. 한 번 더 누르면 로그아웃합니다.' };
   return { value: v.nickname, summary: '기록 도전에서 낸 기록이 전체 순위에 바로 오릅니다.' };
+}
+
+/**
+ * 로그아웃 단추를 누름: 처음이면 확인 상태(armed — 보내지 않는다), 확인 상태에서 한 번 더면 보낸다(busy). 실패 한 줄은 누르면 걷힌다
+ * (실패한 뒤에도 단추에 그대로 있었으면 확인 상태라 한 번에 다시 보낸다). 보내는 중·로그인 전이면 그대로.
+ */
+export function pressLogout(v: AccountRowView): { view: AccountRowView; send: boolean } {
+  if (v.kind !== 'member' || v.busy) return { view: v, send: false };
+  const base = { kind: 'member' as const, nickname: v.nickname, armed: true };
+  return v.armed ? { view: { ...base, busy: true }, send: true } : { view: base, send: false };
+}
+
+/** 로그아웃 단추에서 포커스가 떠남(↑↓ · ←→ · 마우스): 확인 상태와 실패 한 줄을 걷는다. 보내는 중이면 그대로(답이 정한다). */
+export function leaveLogout(v: AccountRowView): AccountRowView {
+  if (v.kind !== 'member' || v.busy) return v;
+  return { kind: 'member', nickname: v.nickname };
+}
+
+/**
+ * 로그아웃 답 → 이 기기의 로그인 상태를 지울지. 성공이면 지운다. auth도 지운다(서버에서 이미 풀렸다 — 지금 서버는 로그아웃에 auth를 답하지 않지만).
+ * 그 밖(인터넷 · 서버 · 횟수 제한)이면 로그인 열쇠(쿠키)가 살아 있을 수 있어 로그인 상태를 그대로 두고 설명 칸에 한 줄 — 지우면 화면은
+ * 로그인 전인데 이 브라우저의 열쇠는 그대로 쓸 수 있어, 공용 PC에서 로그아웃했다고 믿고 떠나게 된다.
+ */
+export function logoutOutcome(r: ApiResult<null>): { signOut: true } | { signOut: false; error: string } {
+  if (r.ok || r.error === 'auth') return { signOut: true };
+  return { signOut: false, error: r.error === 'offline' ? ACCOUNT_TEXT.logoutOffline : ACCOUNT_TEXT.logoutServer };
 }

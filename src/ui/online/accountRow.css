@@ -59,3 +59,43 @@
   width: max(4px, calc(6 * var(--u)));
   background: var(--redline);
 }
+
+/* 로그아웃을 보내는 중: 계정 카드의 보내기 단추처럼 바닥을 오가는 진행 막대(글자색 — 흰 판 위면 먹색). 단추 글자·폭은 그대로. */
+.ol-acrow__btn.is-busy {
+  overflow: hidden;
+  cursor: progress;
+}
+
+.ol-acrow__btn.is-busy::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 32%;
+  height: max(2px, calc(3 * var(--u)));
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.7;
+  animation: ol-acrow-busy 1.1s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+
+@keyframes ol-acrow-busy {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+/* 로그아웃 실패 한 줄(설명 칸 문장 자리): 계정 카드의 실패 한 줄과 같은 주의 색. */
+.ol-acrow__detail.is-bad {
+  font-weight: 600;
+  color: var(--caution);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-acrow__btn.is-busy::after {
+    animation: none;
+  }
+}

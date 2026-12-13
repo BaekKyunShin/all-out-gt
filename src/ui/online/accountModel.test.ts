@@ -16,7 +16,9 @@ import {
   firstEmpty,
   localNickCheck,
   lockHolds,
+  leaveLogout,
   lockMs,
+  logoutOutcome,
   nickCheckDue,
   nickCheckOf,
   nickFromFailure,
@@ -26,6 +28,7 @@ import {
   nickProblemText,
   openCard,
   passwordHint,
+  pressLogout,
   signedOut,
   type CardForm,
 } from './accountModel';
@@ -327,6 +330,61 @@ describe('설정 화면 계정 줄의 설명', () => {
     expect(accountDetail({ kind: 'guest' })).toEqual({ value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 전체 순위에 오릅니다.' });
     expect(accountDetail({ kind: 'member', nickname: '달리는거북이' })).toEqual({ value: '달리는거북이', summary: '기록 도전에서 낸 기록이 전체 순위에 바로 오릅니다.' });
     expect(accountDetail({ kind: 'member', nickname: '달리는거북이', armed: true }).summary).toMatch(/한 번 더 누르면 로그아웃/);
+  });
+
+  it('보내는 중에는 「로그아웃하는 중」(한 번 더 누르라는 문장을 남기지 않는다 — 눌러도 아무 일이 없다), 실패하면 그 한 줄', () => {
+    expect(accountDetail({ kind: 'member', nickname: '달리는거북이', armed: true, busy: true })).toEqual({ value: '달리는거북이', summary: ACCOUNT_TEXT.loggingOut });
+    expect(ACCOUNT_TEXT.loggingOut).toBe('로그아웃하는 중입니다.');
+    expect(accountDetail({ kind: 'member', nickname: '달리는거북이', armed: true, error: ACCOUNT_TEXT.logoutOffline })).toEqual({
+      value: '달리는거북이',
+      summary: ACCOUNT_TEXT.logoutOffline,
+    });
+  });
+});
+
+describe('설정 화면 계정 줄 — 로그아웃은 두 번 누르기', () => {
+  const me = { kind: 'member', nickname: '달리는거북이' } as const;
+
+  it('한 번 누르면 확인 상태(보내지 않는다), 한 번 더 누르면 보낸다(보내는 중)', () => {
+    const first = pressLogout(me);
+    expect(first).toEqual({ view: { ...me, armed: true }, send: false });
+    expect(pressLogout(first.view)).toEqual({ view: { ...me, armed: true, busy: true }, send: true });
+  });
+
+  it('보내는 중에 다시 눌러도 보내지 않는다 · 로그인 전에는 아무 일도 없다', () => {
+    const busy = { ...me, armed: true, busy: true };
+    expect(pressLogout(busy)).toEqual({ view: busy, send: false });
+    expect(pressLogout({ kind: 'guest' })).toEqual({ view: { kind: 'guest' }, send: false });
+  });
+
+  it('실패 한 줄은 다시 누르면 걷힌다 — 확인 상태로 남아 있었으면 한 번에 다시 보낸다', () => {
+    const error = ACCOUNT_TEXT.logoutServer;
+    expect(pressLogout({ ...me, armed: true, error })).toEqual({ view: { ...me, armed: true, busy: true }, send: true });
+    expect(pressLogout({ ...me, error })).toEqual({ view: { ...me, armed: true }, send: false });
+  });
+
+  it('로그아웃 단추를 떠나면(↑↓ · ←→ · 마우스) 확인 상태와 실패 한 줄을 걷는다 — 보내는 중이면 그대로(답이 정한다)', () => {
+    expect(leaveLogout({ ...me, armed: true })).toEqual(me);
+    expect(leaveLogout({ ...me, armed: true, error: ACCOUNT_TEXT.logoutServer })).toEqual(me);
+    const busy = { ...me, armed: true, busy: true };
+    expect(leaveLogout(busy)).toBe(busy);
+    expect(leaveLogout({ kind: 'guest' })).toEqual({ kind: 'guest' });
+  });
+});
+
+describe('로그아웃 답', () => {
+  it('성공 · auth(서버에서 이미 풀림)는 이 기기의 로그인 상태를 지운다', () => {
+    expect(logoutOutcome({ ok: true, value: null })).toEqual({ signOut: true });
+    expect(logoutOutcome({ ok: false, error: 'auth' })).toEqual({ signOut: true });
+  });
+
+  it('인터넷 · 서버 · 횟수 제한은 로그인 그대로(서버 쿠키가 살아 있을 수 있다) + 설명 칸 한 줄', () => {
+    expect(logoutOutcome({ ok: false, error: 'offline' })).toEqual({ signOut: false, error: ACCOUNT_TEXT.logoutOffline });
+    for (const error of ['server', 'limited', 'version', 'rejected'] as const) {
+      expect(logoutOutcome({ ok: false, error })).toEqual({ signOut: false, error: ACCOUNT_TEXT.logoutServer });
+    }
+    expect(ACCOUNT_TEXT.logoutOffline).toMatch(/^로그아웃하지 못했습니다\. .*연결을 확인/);
+    expect(ACCOUNT_TEXT.logoutServer).toMatch(/^로그아웃하지 못했습니다\. 잠시 뒤/);
   });
 });
 

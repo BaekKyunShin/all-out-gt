@@ -26,6 +26,7 @@ class FakeApi {
   nickname = never;
   signup = never;
   login = never;
+  logout = never;
   deleteAccount = never;
   /** 마지막 요청. */
   get last(): BoardCall {

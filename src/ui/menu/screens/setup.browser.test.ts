@@ -611,7 +611,7 @@ describe('기록 도전 설정 — L 전체 순위', () => {
   function fakeOnline(boards: BoardQuery[]): MenuOnline {
     const never = <T,>(): Promise<T> => new Promise<T>(() => {});
     return {
-      api: { nickname: never, signup: never, login: never, deleteAccount: never, board: (q) => (boards.push(q), never()) },
+      api: { nickname: never, signup: never, login: never, logout: never, deleteAccount: never, board: (q) => (boards.push(q), never()) },
       account: new AccountState(memoryStorage()),
       loggedIn: () => {},
       result: () => undefined,

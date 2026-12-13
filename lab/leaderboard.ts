@@ -15,6 +15,7 @@ import { TRACKS } from '../src/data/tracks';
 import type { ApiFailure } from '../src/online/api';
 import type { Board, BoardRow, RankState } from '../src/online/types';
 import type { SubmitResult } from '../src/save/ghostStore';
+import { AccountState } from '../src/online/account';
 import { SaveStore, type StorageLike } from '../src/save/store';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { ChallengeResult } from '../src/ui/hud/ChallengeResult';
@@ -26,7 +27,7 @@ import { retryKeyLabel } from '../src/ui/kit/platform';
 import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
 import { settings } from '../src/ui/menu/screens/settings';
 import { trackHeadData } from '../src/ui/menu/screens/setupModel';
-import type { MenuContext } from '../src/ui/menu/types';
+import type { MenuContext, MenuOnline } from '../src/ui/menu/types';
 import { AccountCard, type AccountCardView } from '../src/ui/online/accountCard';
 import {
   ACCOUNT_TEXT,
@@ -43,7 +44,6 @@ import {
   type CardForm,
   type NickCheck,
 } from '../src/ui/online/accountModel';
-import { AccountRow } from '../src/ui/online/accountRow';
 import { CLASS_TABS, boardView, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
 import { resultLKey, type ResultLKey } from '../src/ui/online/rankLineModel';
@@ -435,65 +435,49 @@ function memoryStorage(): StorageLike {
   return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
 }
 
+/**
+ * 설정 화면(게임과 같은 길 — 5.7부터 settings.ts가 「계정」 줄·설명 칸을 직접 그린다): 가짜 온라인 기록판의 로그인 상태로 그리고,
+ * 확인 상태(armed)는 로그아웃 단추를 한 번 누른 모습이다. 로그아웃을 두 번 누르면 로그인 전으로 바뀐다(가짜 API는 늘 성공).
+ */
 function showSettings(account: AccountRowView, defaultFocus: string): void {
   const tod = params.get('tod') ?? 'sunset';
   setPlate('menu', tod);
   const f = menuFrame('settings', tod);
   const save = new SaveStore(memoryStorage());
-  const ctx = { save, on: {}, focus: f.focus, back: () => {}, go: () => {}, setPrompts: (p: readonly Prompt[]) => f.bar.set(p) } as unknown as MenuContext;
-  const handle = settings(ctx, f.view);
-  // 설정 화면의 줄 목록 맨 아래에 「계정」 줄(5.7에서 settings.ts가 같은 자리에 둔다).
-  const list = f.view.querySelector<HTMLElement>('.mn-set__list')!;
-  let state = account;
-  const row = new AccountRow(list, {
-    onLogin: () => {},
-    onLogout: () => {
-      if (state.kind !== 'member') return;
-      state = state.armed ? { kind: 'guest' } : { ...state, armed: true };
-      row.set(state);
-      sync();
-    },
-    onDelete: () => {},
-  });
-  row.el.classList.add('k-enter');
-  row.set(state);
-  // 설명 칸: 다른 줄의 설명과 같은 칸에 겹쳐 두고, 계정 줄에 포커스하면 이것만 보인다.
-  const views = f.view.querySelector<HTMLElement>('.mn-set__views')!;
-  const dview = h('div', 'mn-set__view', views);
-  dview.append(row.detail);
-  const headLabel = f.view.querySelector<HTMLElement>('.mn-set__dhead .k-label')!;
-  const headValue = f.view.querySelector<HTMLElement>('.mn-set__dvalue')!;
-  const sync = (): void => {
-    const on = row.el.contains(f.focus.current);
-    row.el.classList.toggle('is-active', on);
-    if (!on) {
-      dview.classList.remove('is-on');
-      f.bar.set(handle.prompts);
-      return;
-    }
-    for (const other of views.querySelectorAll('.mn-set__view')) other.classList.toggle('is-on', other === dview);
-    for (const other of list.querySelectorAll('.mn-set__row')) if (other !== row.el) other.classList.toggle('is-active', false);
-    headLabel.textContent = '계정';
-    headValue.textContent = row.headValue();
-    const cur = f.focus.current;
-    const label = cur === row.buttons.login ? '로그인' : cur === row.buttons.remove ? '계정 지우기' : '로그아웃';
-    f.bar.set(
-      state.kind === 'member' && state.armed
-        ? [{ keys: ['Enter'], label: '로그아웃' }, { keys: ['↑', '↓'], label: '취소' }, { keys: ['Esc'], label: '뒤로' }]
-        : [{ keys: ['↑', '↓'], label: '항목' }, ...(state.kind === 'member' ? [{ keys: ['←', '→'], label: '이동' }] : []), { keys: ['Enter'], label }, { keys: ['Esc'], label: '뒤로' }],
-    );
+  const state = new AccountState(memoryStorage());
+  if (account.kind === 'member') state.set(account.nickname);
+  const never = <T>(): Promise<T> => new Promise<T>(() => {});
+  const online: MenuOnline = {
+    api: { nickname: never, signup: never, login: never, logout: async () => ({ ok: true, value: null }), deleteAccount: never, board: never },
+    account: state,
+    loggedIn: () => {},
+    result: () => undefined,
+    onResult: () => () => {},
+    challengeCourse: () => undefined,
   };
-  new MutationObserver(() => queueMicrotask(sync)).observe(list, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  const ctx = {
+    save,
+    on: { online },
+    focus: f.focus,
+    back: () => {},
+    go: () => {},
+    openAccount: () => {},
+    setPrompts: (p: readonly Prompt[]) => f.bar.set(p),
+  } as unknown as MenuContext;
+  const handle = settings(ctx, f.view);
+  f.bar.set(handle.prompts);
   stagger(f.view);
+  const button = (label: string): HTMLElement | null =>
+    [...f.view.querySelectorAll<HTMLElement>('.ol-acrow__btn')].find((b) => b.textContent === label && !b.hidden) ?? null;
   const key = params.get('focus') ?? defaultFocus;
   const target: Record<string, HTMLElement | null> = {
-    login: row.buttons.login,
-    logout: row.buttons.logout,
-    remove: row.buttons.remove,
-    quality: list.querySelector<HTMLElement>('.k-seg__opt.is-selected'),
+    login: button('로그인'),
+    logout: button('로그아웃'),
+    remove: button('계정 지우기'),
+    quality: f.view.querySelector<HTMLElement>('.k-seg__opt.is-selected'),
   };
   f.focus.reset(f.view, key === 'none' ? false : (target[key] ?? null));
-  sync();
+  if (account.kind === 'member' && account.armed) target.logout?.click();
   labKeys(f);
 }
 

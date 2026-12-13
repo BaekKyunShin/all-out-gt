@@ -1,10 +1,13 @@
 import './settings.css';
 import { h } from '../../kit/dom';
 import { segmented, type Choice } from '../../kit/parts';
+import type { Prompt } from '../../kit/promptBar';
+import { leaveLogout, logoutOutcome, pressLogout, type AccountRowView } from '../../online/accountModel';
+import { AccountRow } from '../../online/accountRow';
 import { ASSIST_CHOICES, QUALITY_CHOICES, VOLUME_CHOICES } from '../model';
-import type { ScreenRender } from '../types';
+import type { MenuContext, MenuOnline, ScreenRender } from '../types';
 import { backPrompt, frame } from './common';
-import { QUALITY_NOTE, assistDetail, qualityDetail, volumeDetail } from './settingsModel';
+import { QUALITY_NOTE, accountPrompts, assistDetail, qualityDetail, volumeDetail, type AccountButton } from './settingsModel';
 
 interface Def<T> {
   key: string;
@@ -54,9 +57,19 @@ interface Row {
   el: HTMLElement;
   view: HTMLElement;
   label: string;
-  options: readonly HTMLButtonElement[];
-  /** index번째 선택지를 설명 칸에 풀어 쓴다. 돌려주는 값은 그 선택지의 이름. */
-  describe(index: number): string;
+  /**
+   * 포커스한 칸(이 줄 안의 `.k-f` — 없으면 지금 값)을 설명 칸에 풀어 쓴다. 돌려주는 값은 설명 칸 머리에 쓸 값
+   * (세그먼트 줄 = 그 선택지의 이름, 「계정」 줄 = 닉네임 또는 「로그인 전」).
+   */
+  describe(focused: HTMLElement | null): string;
+}
+
+/** 줄을 떠날 때·화면을 치울 때 할 일이 있는 줄(「계정」 줄). */
+interface AccountLine {
+  row: Row;
+  /** 포커스가 옮겨 간 뒤(이 줄 밖이면 null): 로그아웃 단추를 떠났으면 확인 상태를 푼다. 이 줄에 있으면 조작 안내 줄(Esc 뒤로 앞까지). */
+  follow(focused: HTMLElement | null): Prompt[] | null;
+  dispose(): void;
 }
 
 /**
@@ -97,8 +110,9 @@ export const settings: ScreenRender = (ctx, root) => {
       el,
       view,
       label: def.label,
-      options: pick.options,
-      describe(index) {
+      describe(focused) {
+        const at = focused ? pick.options.indexOf(focused as HTMLButtonElement) : -1;
+        const index = at >= 0 ? at : Math.max(0, pick.options.findIndex((o) => o.classList.contains('is-selected')));
         const choice = def.choices[index] ?? def.choices[0]!;
         update(choice.value);
         return choice.label;
@@ -176,30 +190,142 @@ export const settings: ScreenRender = (ctx, root) => {
     },
   });
 
-  /** 설명 칸을 row의 index번째 선택지로 바꾼다. */
-  const show = (row: Row, index: number): void => {
+  /** 설명 칸을 row의 포커스한 칸(없으면 지금 값)으로 바꾼다. */
+  const show = (row: Row, focused: HTMLElement | null): void => {
     headLabel.textContent = row.label;
-    headValue.textContent = row.describe(index);
+    headValue.textContent = row.describe(focused);
     for (const r of rows) {
       r.el.classList.toggle('is-active', r === row);
       r.view.classList.toggle('is-on', r === row);
     }
   };
-  // 처음: 첫 줄의 지금 값(포커스가 놓일 자리).
-  const first = rows[0]!;
-  show(first, Math.max(0, first.options.findIndex((o) => o.classList.contains('is-selected'))));
 
-  // 포커스가 옮겨 가면(방향키·마우스 올림) 그 선택지의 설명으로 바꾼다. 포커스 범위가 붙이는 `.is-focus`를 지켜본다.
+  const basePrompts: readonly Prompt[] = [{ keys: ['↑', '↓'], label: '항목' }, { keys: ['←', '→'], label: '값 바꾸기' }, backPrompt(ctx)];
+  const promptKey = (p: readonly Prompt[]): string => p.map((x) => `${x.keys.join('')}${x.label}`).join('|');
+  let shownPrompts = promptKey(basePrompts);
+  let alive = true;
+  let account: AccountLine | null = null;
+
+  // 포커스가 옮겨 가면(방향키·마우스 올림) 그 칸의 설명으로 바꾸고, 조작 안내 줄을 그 줄에 맞춘다(바뀔 때만).
+  // 포커스 범위가 붙이는 `.is-focus`를 지켜본다(「계정」 줄은 상태가 바뀔 때도 부른다).
   const follow = (): void => {
-    const focused = list.querySelector<HTMLButtonElement>('.k-f.is-focus');
+    if (!alive) return;
+    const focused = list.querySelector<HTMLElement>('.k-f.is-focus');
+    const own = account?.follow(focused) ?? null;
     const row = focused && rows.find((r) => r.el.contains(focused));
-    if (focused && row) show(row, row.options.indexOf(focused));
+    if (focused && row) show(row, focused);
+    const next = own ? [...own, backPrompt(ctx)] : basePrompts;
+    const key = promptKey(next);
+    if (key === shownPrompts) return;
+    shownPrompts = key;
+    ctx.setPrompts(next);
   };
+
+  // 「계정」 줄(온라인 기록판이 있을 때만): 줄 목록 맨 아래, 설명은 같은 설명 칸에 겹친다.
+  const online = ctx.on.online;
+  if (online) {
+    account = accountLine(ctx, online, list, views, follow);
+    rows.push(account.row);
+  }
+
+  // 처음: 첫 줄의 지금 값(포커스가 놓일 자리).
+  show(rows[0]!, null);
+
   const watch = typeof MutationObserver === 'undefined' ? null : new MutationObserver(follow);
   watch?.observe(list, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
   return {
-    prompts: [{ keys: ['↑', '↓'], label: '항목' }, { keys: ['←', '→'], label: '값 바꾸기' }, backPrompt(ctx)],
-    dispose: () => watch?.disconnect(),
+    prompts: basePrompts,
+    dispose() {
+      alive = false;
+      watch?.disconnect();
+      account?.dispose();
+    },
   };
 };
+
+/**
+ * 「계정」 줄(설계 2-4, 확정 시안 `lab/leaderboard.html`의 settings-*): 로그인 전 「로그인」 → 계정 화면, 로그인하면 닉네임 · 로그아웃 · 계정 지우기
+ * (→ 계정 화면의 지우기). 모습은 src/ui/online/accountRow, 규칙은 accountModel(pressLogout · leaveLogout · logoutOutcome).
+ *
+ * - 로그아웃은 두 번 누르기(일시정지 화면과 같은 규칙 — 다시 로그인하려면 비밀번호가 필요하다): 한 번 누르면 확인 상태, 한 번 더 누르면 보낸다.
+ *   로그아웃 단추를 떠나면(↑↓ · ←→ · 마우스) 취소. 보내는 동안은 「로그아웃하는 중」 — 다시 눌러도·계정 지우기를 눌러도 아무 일도 없다.
+ * - 답: 성공·auth면 로그인 상태를 지운다(마지막 닉네임은 남는다 — 다음 로그인 미리 채우기). 인터넷·서버·횟수 제한이면 로그인 그대로 두고
+ *   설명 칸에 한 줄(로그인 열쇠가 살아 있을 수 있다 — logoutOutcome), 단추에 그대로 있으면 확인 상태라 Enter 한 번에 다시 보낸다.
+ *   화면이 치워진 뒤 온 답은 계정 상태에만(성공이면 지우기, 실패는 버린다).
+ * - 로그인 상태가 바뀌면(이 탭의 로그아웃 · 다른 탭의 로그인·로그아웃) 줄이 따라 바뀌고, 포커스한 단추가 숨으면 같은 줄의 보이는 단추로 옮긴다.
+ *   계정 화면에서 돌아올 때(로그인·지우기 성공)는 메뉴 이력의 포커스 자리가 숨은 단추를 가리켜 FocusScope가 같은 줄의 받는 칸으로 옮긴다.
+ */
+function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, views: HTMLElement, changed: () => void): AccountLine {
+  const { api, account } = online;
+  const viewOf = (nickname: string | undefined): AccountRowView => (nickname === undefined ? { kind: 'guest' } : { kind: 'member', nickname });
+  let view = viewOf(account.nickname);
+  let alive = true;
+  /** 마지막으로 본 포커스(로그아웃 단추를 떠났는지 알려고). */
+  let last: HTMLElement | null = null;
+
+  const row = new AccountRow(list, {
+    onLogin: () => ctx.openAccount('login'),
+    onLogout: () => logout(),
+    // 보내는 동안에는 열지 않는다(곧 로그아웃된다 — 열린 지우기 화면은 로그아웃 알림에 바로 닫힌다)
+    onDelete: () => {
+      if (view.kind === 'member' && !view.busy) ctx.openAccount('delete');
+    },
+  });
+  row.el.classList.add('k-enter');
+  row.set(view);
+  const detailView = h('div', 'mn-set__view', views);
+  detailView.id = 'mn-set-account';
+  detailView.append(row.detail);
+  row.el.querySelector('[role="group"]')?.setAttribute('aria-describedby', detailView.id);
+
+  /** 줄 상태를 바꾼다: 포커스한 단추가 숨었으면 같은 줄의 보이는 단추로(로그인 ↔ 로그인 전), 배치가 바뀌었을 수 있으니 판도 다시 맞춘다. */
+  const set = (next: AccountRowView): void => {
+    view = next;
+    row.set(next);
+    const cur = ctx.focus.current;
+    if (cur && row.el.contains(cur) && cur.hidden) ctx.focus.focus(next.kind === 'member' ? row.buttons.logout : row.buttons.login, { instant: true });
+    else ctx.focus.refresh();
+    changed();
+  };
+
+  function logout(): void {
+    const pressed = pressLogout(view);
+    set(pressed.view);
+    if (!pressed.send || view.kind !== 'member') return;
+    const sent = view.nickname;
+    void api.logout().then((r) => {
+      const out = logoutOutcome(r);
+      // 서버에서는 이미 일어난 일: 화면을 치웠어도 지운다(줄은 계정 알림으로 따라 바뀐다)
+      if (out.signOut) {
+        account.clear();
+        return;
+      }
+      // 실패: 그사이 화면을 치웠거나 로그인이 바뀌었으면(다른 탭) 버린다
+      if (!alive || account.nickname !== sent || view.kind !== 'member' || !view.busy) return;
+      set({ kind: 'member', nickname: sent, armed: ctx.focus.current === row.buttons.logout, error: out.error });
+    });
+  }
+
+  const unsubscribe = account.subscribe((nickname) => {
+    if (alive) set(viewOf(nickname));
+  });
+
+  const buttonOf = (el: HTMLElement): AccountButton => (el === row.buttons.login ? 'login' : el === row.buttons.remove ? 'remove' : 'logout');
+
+  return {
+    row: { el: row.el, view: detailView, label: '계정', describe: () => row.headValue() },
+    follow(focused) {
+      if (last === row.buttons.logout && focused !== last) {
+        view = leaveLogout(view);
+        row.set(view);
+      }
+      last = focused;
+      return focused && row.el.contains(focused) ? accountPrompts(view, buttonOf(focused)) : null;
+    },
+    dispose() {
+      alive = false;
+      unsubscribe();
+    },
+  };
+}
