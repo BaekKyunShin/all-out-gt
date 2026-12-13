@@ -10,7 +10,8 @@
   --cols-h: max(26px, calc(32 * var(--u)));
   position: relative;
   box-sizing: border-box;
-  width: min(max(780px, calc(940 * var(--u))), calc(100vw - 2 * var(--safe-x)));
+  /* 주행 보조 열을 뺀 만큼(사용자 결정 2026-12-13) 좁혀 메뉴 차를 덜 가린다(940u → 840u). */
+  width: min(max(710px, calc(840 * var(--u))), calc(100vw - 2 * var(--safe-x)));
   padding: calc(26 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
   border-radius: var(--r-panel);
   /* 빽빽한 숫자 표라 킷 패널(--graphite .72)보다 한 단계 짙게 — 뒤 장면의 흰 차선이 글자 사이로 비치지 않게(결과표 .78과 같은 결). */
@@ -67,19 +68,18 @@
 }
 
 /*
- * ── 표: 순위 │ 닉네임 │ 차 │ 주행 보조 │ 기록 │ 차이 ──
+ * ── 표: 순위 │ 닉네임 │ 차 │ 기록 │ 차이 ──
  * 줄은 표의 열을 물려받는다(subgrid — 레이스 결과표와 같은 방법). 줄의 좌우 여백(내 줄 흰 판의 안쪽 여백)은 물려받은 양끝 칸에서
  * 빠지므로 양끝 칸에 그만큼 더해 둔다. 숫자 열(기록·차이)은 오른쪽 끝을 맞춘다.
  */
 .ol-lb__table {
   --c-rank: max(36px, calc(60 * var(--u)));
   --c-car: max(124px, calc(164 * var(--u)));
-  --c-assist: max(62px, calc(90 * var(--u)));
   --c-time: max(76px, calc(116 * var(--u)));
   --c-gap: max(64px, calc(96 * var(--u)));
   display: grid;
   grid-template-columns:
-    calc(var(--c-rank) + var(--row-pad)) minmax(0, 1fr) var(--c-car) var(--c-assist) var(--c-time)
+    calc(var(--c-rank) + var(--row-pad)) minmax(0, 1fr) var(--c-car) var(--c-time)
     calc(var(--c-gap) + var(--row-pad));
   column-gap: var(--s-16);
 }
@@ -99,7 +99,7 @@
   .ol-lb__cols,
   .ol-lb__row,
   .ol-lb__more {
-    grid-template-columns: var(--c-rank) minmax(0, 1fr) var(--c-car) var(--c-assist) var(--c-time) var(--c-gap);
+    grid-template-columns: var(--c-rank) minmax(0, 1fr) var(--c-car) var(--c-time) var(--c-gap);
     column-gap: var(--s-16);
   }
 }
@@ -118,8 +118,8 @@
   white-space: nowrap;
 }
 
+.ol-lb__col3,
 .ol-lb__col4,
-.ol-lb__col5,
 .ol-lb__time,
 .ol-lb__gap {
   text-align: right;
@@ -154,15 +154,16 @@
   }
 }
 
-/* 순위: 4위부터는 좁은 숫자·흐리게, 1~3위는 넓은 글꼴·밝게(색은 더하지 않는다). */
+/* 순위: 4위부터는 좁은 숫자·흐리게, 1~3위는 금·은·동 메달 안에 숫자(medal.css). 메달 가운데가 숫자 열의 한 자리 숫자 가운데쯤에 온다. */
 .ol-lb__rank {
   font-size: max(15px, calc(21 * var(--u)));
   color: var(--mute);
 }
 
-.ol-lb__rank.k-wide {
-  font-size: max(14px, calc(19 * var(--u)));
-  color: var(--paper);
+.ol-lb__rank.is-medal {
+  display: flex;
+  align-items: center;
+  margin-left: calc(-7 * var(--u));
 }
 
 .ol-lb__nick {
@@ -196,15 +197,6 @@
   font-size: var(--fs-14);
   font-weight: 700;
   line-height: 1;
-  color: var(--mute);
-}
-
-/* 주행 보조: 덜 눈에 띄게(작은 보조 글자 — 그래도 대비 4.5:1은 지킨다) */
-.ol-lb__assist {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--fs-12);
-  font-weight: 500;
   color: var(--mute);
 }
 
@@ -242,10 +234,6 @@
 
 .ol-lb__row.is-me :is(.ol-lb__carname, .ol-lb__gap) {
   color: rgba(var(--ink-rgb), 0.74);
-}
-
-.ol-lb__row.is-me .ol-lb__assist {
-  color: rgba(var(--ink-rgb), 0.6);
 }
 
 .ol-lb__row.is-me .ol-cls {
@@ -334,11 +322,6 @@
 
 .ol-lb__car .ol-skel {
   width: 70%;
-}
-
-.ol-lb__assist .ol-skel {
-  width: 60%;
-  opacity: 0.6;
 }
 
 .ol-lb__time .ol-skel {

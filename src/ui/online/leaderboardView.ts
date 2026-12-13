@@ -3,15 +3,17 @@ import type { CarClass } from '../../sim/vehicle/types';
 import { h } from '../kit/dom';
 import { button, trackHead, type TrackHeadData } from '../kit/parts';
 import { CLASS_TABS, type BoardLine, type BoardView, type ClassTab } from './boardModel';
+import { medal } from './medal';
 
 /**
  * 전체 순위 화면의 판(설계 2-0 · 2-3): 코스 머리(지도 · 트랙 이름 · 노면 · 인원) + 등급 탭 → 순위표.
  * 화면 제목·조작 안내 줄·키는 메뉴 화면(5.6 `leaderboard`)이 맡고, 이것은 그 안의 판 하나만 그린다(시안 lab/leaderboard.ts도 같은 것을 부른다).
  *
- * 순위표 한 줄 = 순위 · 닉네임 · 차(등급 + 짧은 이름) · 주행 보조 · 시각 · 1위와의 차이. 숫자 열은 오른쪽 끝에 맞춘다(레이스 결과표와 같다).
+ * 순위표 한 줄 = 순위 · 닉네임 · 차(등급 + 짧은 이름) · 시각 · 1위와의 차이. 숫자 열은 오른쪽 끝에 맞춘다(레이스 결과표와 같다).
+ * 주행 보조 단계는 보이지 않는다(사용자 결정 2026-12-13).
  * 등급은 「전체」 탭에서만 차 이름 앞에 넓은 글꼴 글자 하나로(테두리 없이 — 키캡처럼 보이지 않게). 등급 탭(S·A·B)에서는 뺀다.
  * - 내 줄은 흰 판(레이스 결과표의 내 줄과 같다). 이 화면에서 흰 판은 그것 하나 — 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
- * - 1~3위는 순위 숫자만 넓은 글꼴·밝게(색을 더하지 않는다), 1위 시각은 전체 최고 보라.
+ * - 1~3위는 순위 자리에 금·은·동 메달(원판 안에 순위 숫자 — medal.ts, 사용자 결정 2026-12-13), 1위 시각은 전체 최고 보라.
  * - 내가 10위 밖이면 「⋮」 줄 뒤에 내 줄. 로그인 전이면 그 자리에 이유 한 줄(키는 조작 안내 줄의 「L 로그인」에만).
  * - 불러오는 동안은 같은 짜임의 빈 막대 열 줄. 빈 순위표·못 불러옴은 그 열 줄 높이 그대로의 자리 가운데에 한 줄
  *   (못 불러옴은 다시 불러오기 단추) — 탭을 오가도 판 높이가 그대로다.
@@ -36,7 +38,7 @@ export interface LeaderboardHandlers {
   onRetry(): void;
 }
 
-const COLS: readonly string[] = ['순위', '닉네임', '차', '주행 보조', '기록', '차이'];
+const COLS: readonly string[] = ['순위', '닉네임', '차', '기록', '차이'];
 /** 빈 막대 줄의 닉네임 폭(줄마다 다르게 — 한 덩어리 줄무늬로 보이지 않게). */
 const SKEL_NICK = [0.62, 0.48, 0.7, 0.4, 0.56, 0.66, 0.44, 0.58, 0.5, 0.36];
 
@@ -54,12 +56,12 @@ function boardLine(parent: Element, l: BoardLine): HTMLElement {
     c.setAttribute('role', 'cell');
     return c;
   };
-  cell(`ol-lb__rank${l.podium ? ' k-wide' : ' k-num'}`, l.rank);
+  const rank = cell(`ol-lb__rank${l.podium ? ' is-medal' : ' k-num'}`, l.podium ? undefined : l.rank);
+  if (l.podium) medal(rank, l.podium, true);
   cell('ol-lb__nick', l.nickname);
   const car = cell('ol-lb__car');
   classMark(car, l.carClass);
   h('span', 'ol-lb__carname', car, l.car);
-  cell('ol-lb__assist', l.assist);
   cell(`ol-lb__time k-num${l.leader ? ' is-leader' : ''}`, l.time);
   cell('ol-lb__gap k-num', l.gap ?? '');
   return row;
@@ -76,7 +78,6 @@ function skeletonLine(parent: Element, i: number): void {
   bar('ol-lb__rank');
   bar('ol-lb__nick', SKEL_NICK[i % SKEL_NICK.length]);
   bar('ol-lb__car');
-  bar('ol-lb__assist');
   bar('ol-lb__time');
   bar('ol-lb__gap');
 }

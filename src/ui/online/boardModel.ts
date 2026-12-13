@@ -1,14 +1,13 @@
 import { CARS } from '../../data/cars';
 import type { Board, BoardRow } from '../../online/types';
-import type { AssistLevel } from '../../sim/vehicle/assistLevels';
 import type { CarClass, CarSpec } from '../../sim/vehicle/types';
 import { formatLapTime } from '../hud/format';
 import type { Choice } from '../kit/parts';
-import { ASSIST_CHOICES } from '../menu/model';
 
 /**
  * 전체 순위 화면의 순수 뷰모델(설계 2-3): 서버 답(Board) → 화면 줄. DOM을 모른다.
- * 줄 하나 = 순위 · 닉네임 · 차(짧은 이름 + 등급) · 주행 보조 · 시각 · 1위와의 차이. 숫자는 화면 글자 그대로 만든다.
+ * 줄 하나 = 순위 · 닉네임 · 차(짧은 이름 + 등급) · 시각 · 1위와의 차이. 숫자는 화면 글자 그대로 만든다.
+ * 주행 보조 단계는 보이지 않는다(사용자 결정 2026-12-13 — 서버 답 BoardRow.assists는 그대로 오지만 화면에서 쓰지 않는다).
  */
 
 /** 등급 탭: 전체(모든 차)와 등급 셋. */
@@ -20,13 +19,6 @@ export const CLASS_TABS: readonly Choice<ClassTab>[] = [
   { value: 'A', label: 'A' },
   { value: 'B', label: 'B' },
 ];
-
-/** 줄의 주행 보조 표시(덜 눈에 띄게 — 열 이름이 「주행 보조」): 설정 화면의 고르기 칸과 같은 낱말(「모두 켬」 「드리프트만」 「끔」). */
-export const ASSIST_TEXT: Readonly<Record<AssistLevel, string>> = {
-  0: ASSIST_CHOICES[0]!.label,
-  1: ASSIST_CHOICES[1]!.label,
-  2: ASSIST_CHOICES[2]!.label,
-};
 
 export interface BoardLine {
   /** 순위 숫자(쉼표 묶음, 「위」는 화면이 붙이지 않는다 — 열 이름이 「순위」). */
@@ -40,10 +32,9 @@ export interface BoardLine {
   car: string;
   /** 등급(「전체」 탭에서만 — 등급 탭에서는 모든 줄이 같은 등급이라 빼서 덜어 낸다). */
   carClass?: CarClass;
-  assist: string;
   /** 이 순위표의 1위(시각을 전체 최고 보라로). */
   leader: boolean;
-  /** 1~3위. */
+  /** 1~3위(순위 자리에 메달). */
   podium?: 1 | 2 | 3;
   me: boolean;
 }
@@ -83,7 +74,6 @@ function line(r: BoardRow, leaderMs: number, isLeader: boolean, cars: readonly C
     ...(isLeader ? {} : { gap: gapText(r.lapMs, leaderMs) }),
     car: car?.shortName ?? r.carId,
     ...(withClass && car ? { carClass: car.carClass } : {}),
-    assist: ASSIST_TEXT[r.assists] ?? '',
     leader: isLeader,
     ...(podium ? { podium } : {}),
     me: r.me,

@@ -37,8 +37,8 @@ export type RankLineView =
       move?: { from: string; fromN: number; by: string };
       /** 이 코스에 처음 오름(「12위로 등장」). */
       debut?: true;
-      /** 1위. */
-      top?: true;
+      /** 1~3위: 순위 숫자 앞에 메달(사용자 결정 2026-12-13). */
+      medal?: 1 | 2 | 3;
     }
   | { kind: 'login'; text: string }
   | { kind: 'note'; text: string };
@@ -57,20 +57,10 @@ export function rankLineView(state: RankState | undefined, outcome: ChallengeOut
       return { kind: 'note', text: RANK_TEXT[state.kind] };
     case 'rank': {
       const { rank, prevRank } = state;
-      const base = { kind: 'rank' as const, rank: countText(rank), rankN: rank, total: `${countText(state.total)}명`, ...(rank === 1 ? { top: true as const } : {}) };
+      const base = { kind: 'rank' as const, rank: countText(rank), rankN: rank, total: `${countText(state.total)}명`, ...(rank >= 1 && rank <= 3 ? { medal: rank as 1 | 2 | 3 } : {}) };
       if (prevRank === undefined) return { ...base, debut: true };
       if (prevRank <= rank) return base;
       return { ...base, move: { from: countText(prevRank), fromN: prevRank, by: countText(prevRank - rank) } };
     }
   }
-}
-
-/**
- * 오름 연출(short 안)에서 t(0~1)일 때 보일 순위: 이전 순위에서 새 순위로 굴러 내려온다(처음 빠르고 끝에서 천천히 — 3차 감속).
- * 끝(t ≥ 1)에는 새 순위 그대로.
- */
-export function rollingRank(from: number, to: number, t: number): number {
-  if (t >= 1) return to;
-  const k = 1 - Math.pow(1 - Math.max(0, t), 3);
-  return Math.round(from + (to - from) * k);
 }

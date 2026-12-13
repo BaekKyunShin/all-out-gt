@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RANK_TEXT, rankLineView, rollingRank, showsRankLine } from './rankLineModel';
+import { RANK_TEXT, rankLineView, showsRankLine } from './rankLineModel';
 
 describe('순위 줄을 내는 판 — 첫 기록·신기록만', () => {
   it('이 차로만 빠른 판·그 차로 처음 달린 판·못 깬 판에는 줄이 없다(올리기는 뒤에서 그대로)', () => {
@@ -42,9 +42,10 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
     expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 10, total: 40, lapMs: 1 }, 'best')).toEqual({ kind: 'rank', rank: '12', rankN: 12, total: '40명' });
   });
 
-  it('1위는 따로 표시한다', () => {
-    expect(rankLineView({ kind: 'rank', rank: 1, prevRank: 3, total: 40, lapMs: 1 }, 'best')).toMatchObject({ top: true });
-    expect(rankLineView({ kind: 'rank', rank: 2, prevRank: 3, total: 40, lapMs: 1 }, 'best')).not.toHaveProperty('top');
+  it('1~3위는 메달(금·은·동), 4위부터는 없다', () => {
+    expect(rankLineView({ kind: 'rank', rank: 1, prevRank: 3, total: 40, lapMs: 1 }, 'best')).toMatchObject({ medal: 1 });
+    expect(rankLineView({ kind: 'rank', rank: 3, prevRank: 9, total: 40, lapMs: 1 }, 'best')).toMatchObject({ medal: 3 });
+    expect(rankLineView({ kind: 'rank', rank: 4, prevRank: 9, total: 40, lapMs: 1 }, 'best')).not.toHaveProperty('medal');
   });
 
   it('로그인 전: 이유만(키는 조작 안내 줄에)', () => {
@@ -59,19 +60,5 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
 
   it('화면에 「타임 트라이얼」·「고스트」를 쓰지 않는다', () => {
     for (const t of Object.values(RANK_TEXT)) expect(t).not.toMatch(/타임 ?트라이얼|고스트/);
-  });
-});
-
-describe('rollingRank — 이전 순위에서 굴러 내려오는 숫자', () => {
-  it('처음은 이전 순위, 끝은 새 순위', () => {
-    expect(rollingRank(37, 12, 0)).toBe(37);
-    expect(rollingRank(37, 12, 1)).toBe(12);
-    expect(rollingRank(37, 12, 2)).toBe(12);
-  });
-
-  it('줄어들기만 하고 끝에서 천천히', () => {
-    const seq = [0, 0.2, 0.4, 0.6, 0.8, 0.95].map((t) => rollingRank(37, 12, t));
-    for (let i = 1; i < seq.length; i++) expect(seq[i]!).toBeLessThanOrEqual(seq[i - 1]!);
-    expect(seq[1]! - seq[2]!).toBeGreaterThan(seq[4]! - seq[5]!);
   });
 });

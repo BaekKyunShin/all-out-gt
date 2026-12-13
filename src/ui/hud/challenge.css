@@ -277,10 +277,14 @@
   border-top: 1px solid var(--hair);
 }
 
+/*
+ * 이름표(이번 · 이전 최고 · 차이): 사용자 요청(2026-12-13)으로 한 단계 밝고(--mute .62 → .8) 1px 크게 — 오른쪽 숫자가 여전히 주인공이다.
+ * 순위 줄의 「전체 순위」(../online/rankLine.css)도 같은 값.
+ */
 .hud-cr__k {
-  font-size: var(--fs-16);
+  font-size: max(15px, calc(17 * var(--u)));
   font-weight: 500;
-  color: var(--mute);
+  color: rgba(var(--paper-rgb), 0.8);
 }
 
 .hud-cr__v {

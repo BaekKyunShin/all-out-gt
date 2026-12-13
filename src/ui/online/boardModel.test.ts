@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Board, BoardRow } from '../../online/types';
-import { ASSIST_TEXT, CLASS_TABS, boardView, countText, gapText } from './boardModel';
+import { CLASS_TABS, boardView, countText, gapText } from './boardModel';
 
 const row = (rank: number, lapMs: number, over: Partial<BoardRow> = {}): BoardRow => ({
   rank,
@@ -36,14 +36,15 @@ describe('countText — 숫자 묶음', () => {
 });
 
 describe('boardView — 순위표 한 장', () => {
-  it('상위 줄: 순위·닉네임·시각·차이(1위는 없음)·짧은 차 이름·등급·보조', () => {
+  it('상위 줄: 순위·닉네임·시각·차이(1위는 없음)·짧은 차 이름·등급 — 주행 보조는 보이지 않는다', () => {
     const board: Board = { top: [row(1, 91_990), row(2, 92_410, { carId: 'porsche-911-gt3-rs', assists: 0 })], total: 2 };
     const v = boardView(board);
     expect(v.empty).toBe(false);
     expect(v.total).toBe('2명');
-    expect(v.lines[0]).toMatchObject({ rank: '1', nickname: '선수1', time: '1:31.990', car: 'Ferrari 812', carClass: 'S', assist: ASSIST_TEXT[2], leader: true, podium: 1, me: false });
+    expect(v.lines[0]).toMatchObject({ rank: '1', nickname: '선수1', time: '1:31.990', car: 'Ferrari 812', carClass: 'S', leader: true, podium: 1, me: false });
     expect(v.lines[0]!.gap).toBeUndefined();
-    expect(v.lines[1]).toMatchObject({ rank: '2', time: '1:32.410', gap: '+0.420', car: '911 GT3 RS', carClass: 'A', assist: ASSIST_TEXT[0], leader: false, podium: 2 });
+    expect(v.lines[0]).not.toHaveProperty('assist');
+    expect(v.lines[1]).toMatchObject({ rank: '2', time: '1:32.410', gap: '+0.420', car: '911 GT3 RS', carClass: 'A', leader: false, podium: 2 });
   });
 
   it('4위부터는 시상대가 아니다', () => {
@@ -87,13 +88,8 @@ describe('boardView — 순위표 한 장', () => {
   });
 });
 
-describe('등급 탭·보조 표시 낱말', () => {
+describe('등급 탭', () => {
   it('탭은 전체 · S · A · B', () => {
     expect(CLASS_TABS.map((t) => t.label)).toEqual(['전체', 'S', 'A', 'B']);
-  });
-
-  it('보조 표시는 설정 화면과 같은 낱말이고 탭의 「전체」와 겹치지 않는다', () => {
-    expect(Object.values(ASSIST_TEXT)).toEqual(['모두 켬', '드리프트만', '끔']);
-    for (const t of Object.values(ASSIST_TEXT)) expect(t).not.toBe('전체');
   });
 });

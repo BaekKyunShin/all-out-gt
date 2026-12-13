@@ -46,7 +46,7 @@ import {
 import { AccountRow } from '../src/ui/online/accountRow';
 import { CLASS_TABS, boardView, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
-import { RankLine, type RankDelta } from '../src/ui/online/rankLine';
+import { RankLine } from '../src/ui/online/rankLine';
 import { showsRankLine } from '../src/ui/online/rankLineModel';
 
 /*
@@ -56,7 +56,6 @@ import { showsRankLine } from '../src/ui/online/rankLineModel';
  *
  * 주소: /lab/leaderboard.html                      상태 목록
  *       ?state=<이름>                               그 상태(목록의 이름)
- *       &delta=short|full                          순위 줄 오름 연출(기본 short = 숫자가 굴러 내려온 뒤 「12위 ▲25」, full = 「37위 → 12위 ▲25」)
  *       &focus=<칸>                                 포커스(흰 판) 자리 — 카드: seg·nick·password·again·submit / 설정: login·logout·remove·quality /
  *                                                   순위: retry / none(판 없이)
  *       &tod=day|sunset                            배경판(기본: 결과 = 낮, 메뉴 = 노을)
@@ -194,12 +193,15 @@ function setPlate(kind: 'menu' | 'result', tod: string): void {
   plate.src = kind === 'menu' ? (tod === 'day' ? plateMenuDay : plateMenuSunset) : tod === 'sunset' ? plateResultSunset : plateResultDay;
 }
 
-/** 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 (+ 로그인 전이면 L 로그인). */
-function resultPrompts(login: boolean): Prompt[] {
+/**
+ * 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 + L — 로그인 전(순위 줄이 로그인을 권하는 판)이면 「L 로그인」,
+ * 로그인했으면 「L 전체 순위」(그 코스의 순위 화면 — 사용자 결정 2026-12-13, 실제 연결은 5.5·5.6). 둘 다 아니면 L 없음.
+ */
+function resultPrompts(l: 'login' | 'board' | null): Prompt[] {
   return [
     { keys: [RETRY], label: '다시 시작' },
     { keys: ['M'], label: '트랙·차 바꾸기' },
-    ...(login ? [{ keys: [LOGIN_KEY], label: '로그인' }] : []),
+    ...(l ? [{ keys: [LOGIN_KEY], label: l === 'login' ? '로그인' : '전체 순위' }] : []),
   ];
 }
 
@@ -212,16 +214,13 @@ const OUTCOME = {
   carBest: outcomeView(submit({ carBest: true, prevBestMs: 92_410, prevCarBestMs: 95_612 }), 95_200),
 } satisfies Record<string, OutcomeView>;
 
-/** 순위 줄 오름 연출 안(시안 검토에서 고른다): short(기본) = 숫자가 굴러 내려온 뒤 「12위 ▲25」 · full = 「37위 → 12위 ▲25」. */
-const DELTA: RankDelta = params.get('delta') === 'full' ? 'full' : 'short';
-
 /** 기록 도전 결과 판(HUD 그대로)을 띄우고, 시각 줄들 바로 아래에 순위 줄을 끼운다(5.5에서 ChallengeResult가 같은 자리에 둔다). */
 function resultPanel(outcome: OutcomeView, state: RankState | undefined): RankLine {
   const hud = h('div', 'hud', uiRoot);
   const result = new ChallengeResult(hud);
   result.show(outcome);
   const panel = hud.querySelector<HTMLElement>('.hud-cr')!;
-  const rank = new RankLine(panel, DELTA);
+  const rank = new RankLine(panel);
   panel.insertBefore(rank.el, panel.querySelector('.hud-cr__rows')!.nextSibling);
   if (params.get('arrive') === '1' && state && state.kind !== 'login') {
     rank.set({ kind: 'pending' }, outcome.kind);
@@ -234,8 +233,9 @@ function showResult(outcome: OutcomeView, state: RankState | undefined): void {
   setPlate('result', params.get('tod') ?? 'day');
   resultPanel(outcome, state);
   const f = menuFrame('results', 'day');
-  // 로그인 키는 순위 줄을 내는 판(첫 기록·신기록)의 로그인 전에만.
-  f.bar.set(resultPrompts(state?.kind === 'login' && showsRankLine(outcome.kind)));
+  // 로그인 키는 순위 줄을 내는 판(첫 기록·신기록)의 로그인 전에만. 로그인했으면(순위 상태가 있으면) 어느 판이든 「L 전체 순위」.
+  const l = state?.kind === 'login' ? (showsRankLine(outcome.kind) ? 'login' : null) : state ? 'board' : null;
+  f.bar.set(resultPrompts(l));
 }
 
 // ── 계정 카드 ─────────────────────────────────────────────────────────────
@@ -379,13 +379,13 @@ function boardFor(tab: ClassTab, s: BoardSetup): BoardState {
       : s.me === 'top'
         ? { rank: 1, lapMs: CLASS_BASE.S - 278.4, carId: 'porsche-911-gt3-rs' }
         : s.me === 'in'
-          ? { rank: 4, lapMs: 0, carId: 'porsche-911-gt3-rs' }
+          ? { rank: 3, lapMs: 0, carId: 'porsche-911-gt3-rs' }
           : ME_OUT[tab];
   const board = fakeBoard(tab, { me, long: s.long, tie: s.tie });
   // 10위 안의 내 줄: 앞뒤 사람 사이 시각으로.
-  if (s.me === 'in' && board.top[3]) {
-    const r = board.top[3];
-    r.lapMs = (board.top[2]!.lapMs + board.top[4]!.lapMs) / 2;
+  if (s.me === 'in' && board.top[2]) {
+    const r = board.top[2];
+    r.lapMs = (board.top[1]!.lapMs + board.top[3]!.lapMs) / 2;
   }
   return { kind: 'board', view: boardView(board, tab) };
 }
@@ -567,10 +567,11 @@ const SECTIONS: { title: string; states: State[] }[] = [
     title: '결과 판 순위 줄',
     states: [
       rank('rank-pending', '확인 중(빈자리)', OUTCOME.best, { kind: 'pending' }),
-      rank('rank-up', '오름 — 숫자가 37에서 굴러 내려온 뒤 「12위 ▲25」(&delta=full이면 「37위 → 12위 ▲25」)', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }),
+      rank('rank-up', '오름 「37위 → 12위 ▲25」 + 조작 안내 줄 「L 전체 순위」', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }),
       rank('rank-debut', '처음 — 12위로 등장', OUTCOME.first, { kind: 'rank', rank: 12, total: 1284, lapMs: 92_410 }),
       rank('rank-same', '신기록인데 순위 그대로(숫자만 — 남이 앞지른 경합으로 내려가도 이 모습)', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 91_990 }),
-      rank('rank-top1', '1위로 오름(보라)', OUTCOME.best, { kind: 'rank', rank: 1, prevRank: 3, total: 1284, lapMs: 91_990 }),
+      rank('rank-top1', '1위로 오름(금메달)', OUTCOME.best, { kind: 'rank', rank: 1, prevRank: 3, total: 1284, lapMs: 91_990 }),
+      rank('rank-third', '3위로 오름(동메달)', OUTCOME.best, { kind: 'rank', rank: 3, prevRank: 9, total: 1284, lapMs: 91_990 }),
       rank('rank-login', '로그인 전 — 판에는 이유만, 키는 조작 안내 줄의 「L 로그인」', OUTCOME.first, { kind: 'login' }),
       rank('rank-failed', '못 올림(인터넷·서버)', OUTCOME.best, { kind: 'failed' }),
       rank('rank-version', '새 버전', OUTCOME.best, { kind: 'version' }),
@@ -581,9 +582,9 @@ const SECTIONS: { title: string; states: State[] }[] = [
   {
     title: '전체 순위 화면',
     states: [
-      board('board', '10명 + 내 줄(37위, 10위 밖)', { state: 'board', me: 'out' }),
-      board('board-me-in', '내가 10위 안(4위)', { state: 'board', me: 'in' }),
-      board('board-me-top', '내가 1위', { state: 'board', me: 'top' }),
+      board('board', '10명(1~3위 메달) + 내 줄(37위, 10위 밖)', { state: 'board', me: 'out' }),
+      board('board-me-in', '내가 10위 안(3위 — 흰 판 위의 동메달)', { state: 'board', me: 'in' }),
+      board('board-me-top', '내가 1위(흰 판 위의 금메달)', { state: 'board', me: 'top' }),
       board('board-guest', '로그인 전(내 줄 자리에 안내)', { state: 'board', guest: true }),
       board('board-loading', '불러오는 중(빈 막대)', { state: 'loading' }),
       board('board-error', '못 불러옴(다시 불러오기에 포커스)', { state: 'error' }),
@@ -613,7 +614,7 @@ function index(): void {
   setPlate('menu', 'sunset');
   const page = h('div', 'lab-index k-root', uiRoot);
   h('h1', 'k-title', page, '온라인 기록판 시안');
-  h('p', 'lab-index__lead', page, '상태를 고르세요. 주소 뒤에 &delta=full(순위 줄 「37위 → 12위」 안) · &focus=칸 · &tod=day|sunset · &arrive=1(순위가 들어오는 연출) · &fail=…');
+  h('p', 'lab-index__lead', page, '상태를 고르세요. 주소 뒤에 &focus=칸 · &tod=day|sunset · &arrive=1(순위가 들어오는 연출) · &fail=…');
   for (const s of SECTIONS) {
     const sec = h('section', 'lab-index__sec', page);
     h('h2', 'lab-index__h', sec, s.title);
