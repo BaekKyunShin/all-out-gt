@@ -1,3 +1,5 @@
+import { DMath } from '../math/detMath';
+
 /** 간이 Pacejka(매직 포뮬러) 계수. 최대값은 1로 정규화한다. */
 export interface TireShape {
   B: number;
@@ -14,7 +16,7 @@ export const DEFAULT_TIRE: TireShape = { B: 26, C: 1.3, E: 0.3 };
  */
 export function lateralCurve(alpha: number, shape: TireShape): number {
   const x = shape.B * alpha;
-  return Math.sin(shape.C * Math.atan(x - shape.E * (x - Math.atan(x))));
+  return DMath.sin(shape.C * DMath.atan(x - shape.E * (x - DMath.atan(x))));
 }
 
 export interface CombinedForce {
@@ -37,7 +39,7 @@ export function combineForces(fxDemand: number, fyRaw: number, fMax: number, out
   const fy = fyRaw > fyMax ? fyMax : fyRaw < -fyMax ? -fyMax : fyRaw;
   out.fx = fx;
   out.fy = fy;
-  out.usage = Math.min(1, Math.hypot(fx, fy) / fMax);
+  out.usage = Math.min(1, DMath.hypot2(fx, fy) / fMax);
   return out;
 }
 
@@ -59,6 +61,6 @@ export function combineEllipse(fxDemand: number, fyRaw: number, fxMax: number, f
   y = y > yLim ? yLim : y < -yLim ? -yLim : y;
   out.fx = x * fxMax;
   out.fy = y * fyMax;
-  out.usage = Math.min(1, Math.hypot(x, y));
+  out.usage = Math.min(1, DMath.hypot2(x, y));
   return out;
 }

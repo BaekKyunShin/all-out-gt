@@ -1,4 +1,5 @@
 import { clamp } from '../../core/math';
+import { DMath } from '../math/detMath';
 
 /** 판정에 필요한 차 상태(Vehicle이 그대로 맞는다). 전방 = (sin yaw, cos yaw), 왼쪽 = (cos yaw, −sin yaw). */
 export interface NearMissBody {
@@ -36,6 +37,9 @@ export interface NearMissOptions {
 }
 
 export const NEAR_MISS: NearMissOptions = { maxGap: 1.5, minSpeed: 100 / 3.6, minRelSpeed: 3, cooldown: 4 };
+
+/** DMath.sincos가 채우는 자리(부른 바로 뒤에 읽는다). */
+const SC = { sin: 0, cos: 0 };
 
 /** 앞뒤·옆으로 이보다 멀면 지켜보지 않는다(m). */
 const FAR_ALONG = 40;
@@ -86,8 +90,7 @@ export class NearMissDetector {
   /** hits[i] = 1이면 이번 스텝에 그 차와 부딪혔다. 사건은 out에 덧붙인다. */
   update(dt: number, me: NearMissBody, others: readonly NearMissBody[], out: NearMissEvent[], hits?: ArrayLike<number>): void {
     if (this.state.length !== others.length) this.resize(others.length);
-    const fx = Math.sin(me.yaw);
-    const fz = Math.cos(me.yaw);
+    const { sin: fx, cos: fz } = DMath.sincos(me.yaw, SC);
     const mySpeed = me.vx * fx + me.vz * fz;
     for (let i = 0; i < others.length; i++) {
       const c = others[i]!;
@@ -99,8 +102,9 @@ export class NearMissDetector {
       const lat = dx * fz - dz * fx;
       // 상대 차체를 내 앞뒤·옆 축에 비춘 반 길이
       const rel = c.yaw - me.yaw;
-      const cr = Math.abs(Math.cos(rel));
-      const sr = Math.abs(Math.sin(rel));
+      DMath.sincos(rel, SC);
+      const cr = Math.abs(SC.cos);
+      const sr = Math.abs(SC.sin);
       const reach = me.params.halfLength + c.params.halfLength * cr + c.params.halfWidth * sr;
       const sideReach = me.params.halfWidth + c.params.halfLength * sr + c.params.halfWidth * cr;
       if (Math.abs(along) > FAR_ALONG || Math.abs(lat) > sideReach + FAR_SIDE) {

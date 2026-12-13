@@ -1,5 +1,6 @@
 import { remap } from '../../core/math';
 import { SHOWN_G_RANGE, shownHandlingG } from '../../data/handling';
+import { DMath } from '../math/detMath';
 import { SIM_STEP } from '../step';
 import { SURFACES } from '../track/surfaces';
 import type { Track } from '../track/track';
@@ -60,7 +61,7 @@ export function measureBrakeDistance(p: VehicleParams): number {
   const input = { ...emptyInput(), brake: 1 };
   const env = { track: bench(), gripScale: 1, assists: FULL_ASSISTS };
   for (let t = 0; t < 10 && v.speed > 0.05; t += DT) v.step(DT, input, env);
-  return Math.hypot(v.x - x0, v.z - z0);
+  return DMath.hypot2(v.x - x0, v.z - z0);
 }
 
 /** 정상 원선회 한계 횡가속도(g). 하중 이동·하중 민감도·앞뒤 그립 균형을 반영한다. */
@@ -159,7 +160,7 @@ export function calibrate(spec: CarSpec, cornerGrip = CORNER_GRIP): VehicleParam
   p.latEfficiency = steadyStateLateralG(p) / p.muLat;
   p.muLat *= cornerGrip;
   p.driftGrip = DRIFT_GRIP / BASE_GRIP / cornerGrip;
-  p.inertiaYaw *= cornerGrip ** TAP_INERTIA_POWER;
+  p.inertiaYaw *= DMath.pow(cornerGrip, TAP_INERTIA_POWER);
 
   const baseTorque = p.peakTorque;
   const accelAt = (scale: number): number => {

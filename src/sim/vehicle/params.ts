@@ -27,7 +27,8 @@ export function deriveParams(spec: CarSpec): VehicleParams {
   const omegaP = (e.peakPowerRpm * Math.PI) / 30;
   const peakTorque = peakPower / omegaP / torqueShape(e.peakPowerRpm, e);
   const vRef = 200 / 3.6;
-  const brakeDecel = (100 / 3.6) ** 2 / (2 * spec.targets.brake100m);
+  const v100 = 100 / 3.6;
+  const brakeDecel = (v100 * v100) / (2 * spec.targets.brake100m);
 
   return {
     mass: m,
@@ -67,7 +68,7 @@ export function deriveParams(spec: CarSpec): VehicleParams {
     launchRpm: e.electric ? 0 : e.redlineRpm * (e.turbo ? 0.55 : 0.65),
     topSpeed,
     engineBrake: e.electric ? 0.08 : 0.14,
-    dragK: (peakPower * 0.88) / topSpeed ** 3,
+    dragK: (peakPower * 0.88) / (topSpeed * topSpeed * topSpeed),
     downforceK: spec.aero.downforce200 / (vRef * vRef),
     downforceFront: spec.aero.frontShare,
     brakeForce: m * GRAVITY * 1.8,

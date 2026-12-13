@@ -1,5 +1,6 @@
 import { approach, clamp, damp, lerp } from '../../core/math';
 import { DEFAULT_STEERING, SteeringFilter, steerLockFraction } from '../../input/steeringFilter';
+import { DMath } from '../math/detMath';
 import { SURFACES, surfaceAt, type SurfaceId } from '../track/surfaces';
 import { createTrackQuery, type Track, type TrackQuery } from '../track/track';
 import { GRAVITY } from './params';
@@ -78,6 +79,9 @@ export const DRIFT_HOLD = {
   push: 4.5,
 };
 
+/** DMath.sincos가 채우는 자리(부른 바로 뒤에 읽는다). */
+const SC = { sin: 0, cos: 0 };
+
 function fxMaxDrive(fxMaxBrake: number, driveGrip: number): number {
   return fxMaxBrake * driveGrip;
 }
@@ -87,7 +91,7 @@ function peakSlipAngle(B: number, C: number, E: number): number {
   let at = 0;
   for (let a = 0.005; a < 0.5; a += 0.0025) {
     const x = B * a;
-    const v = Math.sin(C * Math.atan(x - E * (x - Math.atan(x))));
+    const v = DMath.sin(C * DMath.atan(x - E * (x - DMath.atan(x))));
     if (v > best) {
       best = v;
       at = a;
@@ -209,10 +213,10 @@ export class Vehicle {
     const i = Math.round(s / track.spacing) % track.count;
     const tx = track.tx[i]!;
     const tz = track.tz[i]!;
-    const h = Math.hypot(tx, tz) || 1;
+    const h = DMath.hypot2(tx, tz) || 1;
     this.x = track.px[i]! + (tz / h) * lateral;
     this.z = track.pz[i]! + (-tx / h) * lateral;
-    this.yaw = Math.atan2(tx, tz);
+    this.yaw = DMath.atan2(tx, tz);
     this.q.index = -1;
     track.query(this.x, track.py[i]!, this.z, this.q);
     this.y = this.q.height;
@@ -281,8 +285,9 @@ export class Vehicle {
 
   /** 현재 방향으로 속도를 준다(테스트·리셋용). */
   setSpeed(speed: number): void {
-    this.vx = Math.sin(this.yaw) * speed;
-    this.vz = Math.cos(this.yaw) * speed;
+    DMath.sincos(this.yaw, SC);
+    this.vx = SC.sin * speed;
+    this.vz = SC.cos * speed;
     this.speed = speed;
     if (!this.params.engine.electric) {
       for (let g = 1; g <= this.gearbox.count; g++) {
@@ -294,8 +299,7 @@ export class Vehicle {
 
   /** 외부에서 속도를 바꾼 뒤(충돌 등) 전방·횡 속도 값을 다시 계산한다. */
   refreshSpeed(): void {
-    const s = Math.sin(this.yaw);
-    const c = Math.cos(this.yaw);
+    const { sin: s, cos: c } = DMath.sincos(this.yaw, SC);
     this.speed = this.vx * s + this.vz * c;
     this.lateralSpeed = this.vx * c - this.vz * s;
   }
@@ -313,8 +317,7 @@ export class Vehicle {
     this.prevGround = groundY;
     this.hasPrevGround = true;
 
-    const sinY = Math.sin(this.yaw);
-    const cosY = Math.cos(this.yaw);
+    const { sin: sinY, cos: cosY } = DMath.sincos(this.yaw, SC);
     const fwdX = sinY;
     const fwdZ = cosY;
     const leftX = cosY;
@@ -324,7 +327,8 @@ export class Vehicle {
     const absU = Math.abs(u);
 
     // ── 수직: 노면을 따라가는 스프링, 크레스트에서는 뜬다 ──
-    const k = m * (2 * Math.PI * p.springFreq) ** 2;
+    const springOmega = 2 * Math.PI * p.springFreq;
+    const k = m * springOmega * springOmega;
     const c = 2 * p.springDamping * Math.sqrt(k * m);
     const gap = this.y - groundY;
     let springF = 0;
@@ -429,8 +433,8 @@ export class Vehicle {
       delta = -steerInput * p.maxSteer * steerLockFraction(u, DEFAULT_STEERING);
     }
     const frontLatVel = w + this.yawRate * p.cgToFront;
-    const betaFront = Math.atan2(frontLatVel, Math.max(absU, 0.5));
-    this.bodySlipAngle = Math.atan2(w, Math.max(absU, 1));
+    const betaFront = DMath.atan2(frontLatVel, Math.max(absU, 0.5));
+    this.bodySlipAngle = DMath.atan2(w, Math.max(absU, 1));
     this.drifting = onGround && absU > 8 && Math.abs(this.bodySlipAngle) > 0.17;
     // 드리프트는 핸드브레이크·브레이크 탭으로 시작했을 때만 '의도'로 본다. 그 밖의 미끄러짐은 안정성 보조가 잡는다.
     if ((input.handbrake || this.driftKick > 0) && absU > 8) this.driftIntent = 1.2;
@@ -503,7 +507,7 @@ export class Vehicle {
     this.brake = this.brakeRamp;
 
     // ── 바퀴별 타이어 힘 ──
-    const tq = Math.hypot(q.tx, q.tz) || 1;
+    const tq = DMath.hypot2(q.tx, q.tz) || 1;
     const tlx = q.tz / tq;
     const tlz = -q.tx / tq;
     const fwdDotLeft = fwdX * tlx + fwdZ * tlz;
@@ -526,11 +530,10 @@ export class Vehicle {
       wheel.steer = steer;
       const vxw = u - this.yawRate * wheel.y;
       const vyw = w + this.yawRate * wheel.x;
-      const cs = Math.cos(steer);
-      const sn = Math.sin(steer);
+      const { sin: sn, cos: cs } = DMath.sincos(steer, SC);
       const vLong = vxw * cs + vyw * sn;
       const vLat = -vxw * sn + vyw * cs;
-      const slip = -Math.atan2(vLat, Math.max(Math.abs(vLong), 2));
+      const slip = -DMath.atan2(vLat, Math.max(Math.abs(vLong), 2));
       wheel.slipAngle = slip;
       if (isFront) frontSlip += slip / 2;
       else rearSlip += slip / 2;
@@ -550,7 +553,8 @@ export class Vehicle {
       sc.fxDrive[i] = fxMaxDrive(fxMaxBrake, p.driveGrip);
       sc.fyRaw[i] = fyRaw;
       // 횡력을 지키고 남는 종방향 여유(마찰 타원)
-      sc.margin[i] = Math.sqrt(Math.max(0, 1 - (fyRaw / Math.max(fyMax, 1)) ** 2));
+      const latShare = fyRaw / Math.max(fyMax, 1);
+      sc.margin[i] = Math.sqrt(Math.max(0, 1 - latShare * latShare));
     }
 
     // 2차: 구동력 배분. 트랙션 컨트롤은 앞바퀴에서 넘치는 몫을 뒤로 보낸다.
@@ -691,7 +695,7 @@ export class Vehicle {
         const goal = into >= 0 ? DRIFT_HOLD.angle * into * (2 - into) * power : DRIFT_HOLD.counter * -into;
         const slideRate = -dir * betaRate;
         moment += dir * p.inertiaYaw * (DRIFT_HOLD.kp * (goal - Math.abs(beta)) - DRIFT_HOLD.kd * slideRate);
-        sumFx += m * DRIFT_HOLD.push * Math.abs(Math.sin(beta)) * throttle;
+        sumFx += m * DRIFT_HOLD.push * Math.abs(DMath.sin(beta)) * throttle;
       }
     }
 
@@ -710,7 +714,7 @@ export class Vehicle {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
     if (onGround) this.yawRate += (moment / p.inertiaYaw) * dt;
-    else this.yawRate *= Math.exp(-0.6 * dt);
+    else this.yawRate *= DMath.exp(-0.6 * dt);
     this.yaw += this.yawRate * dt;
     this.accelX = ax;
     this.accelZ = az;
@@ -722,7 +726,7 @@ export class Vehicle {
 
     // 정지 직전 미세 떨림 제거
     if (onGround && throttle < 0.02 && vh < 0.04 && Math.abs(this.yawRate) < 0.02) {
-      const slope = Math.hypot(q.nx, q.nz) * GRAVITY;
+      const slope = DMath.hypot2(q.nx, q.nz) * GRAVITY;
       if (slope < 0.05 || brake > 0.1 || input.handbrake) {
         this.vx = 0;
         this.vz = 0;

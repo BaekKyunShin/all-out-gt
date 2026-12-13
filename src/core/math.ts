@@ -1,3 +1,5 @@
+import { DMath } from '../sim/math/detMath';
+
 export const TAU = Math.PI * 2;
 export const DEG = Math.PI / 180;
 export const KMH = 1 / 3.6;
@@ -26,7 +28,7 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
 
 /** 프레임 속도와 무관한 지수 감쇠 보간. lambda가 클수록 빨리 따라간다. */
 export function damp(current: number, target: number, lambda: number, dt: number): number {
-  return target + (current - target) * Math.exp(-lambda * dt);
+  return target + (current - target) * DMath.exp(-lambda * dt);
 }
 
 export function approach(current: number, target: number, maxDelta: number): number {
