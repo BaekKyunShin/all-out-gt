@@ -368,7 +368,7 @@
     5. `site/params.ts`: 이 브랜치는 새 URL 키가 없다(`src/app/launchParams.ts`를 고치지 않았다) — 합친 뒤 다시 확인만 한다.
     6. 전체 검증을 다시 한다(5절 스위트 + 랜딩 시험).
   - 메인 체크아웃에 커밋하지 않은 작업이 있다 — 병합 전에 사용자와 어떻게 할지 정한다: `hud` 주소 파라미터(`CLAUDE.md`·`src/app/App.ts`·`src/app/launchParams.ts`·`src/app/launchParams.test.ts`), 새 파일 `scripts/docs/landing-shots.mjs`, `docs/screenshots/`의 새 스크린샷 여섯 장.
-  - 공유 `node_modules` 주의: 메인 체크아웃에서 `npm install`을 돌리면 메인 `package.json`에 없는 1-b 의존성(`@neondatabase/serverless` 1.2.2·`@electric-sql/pglite` 0.6.3, 사용자 승인 2026-12-12)이 지워져 server 시험이 `Cannot find package`로 깨진다(2026-12-13 23:50에 실제로 일어났다). 그러면 정확한 버전으로 다시 깐다.
+  - 공유 `node_modules`: 2026-12-13 23:50 메인 체크아웃의 `npm install`이 공유 `node_modules`에서 `@neondatabase/serverless`·`@electric-sql/pglite`를 지웠다(메인 `package.json`에 없어서) — 워크트리의 server 시험·개발 `/api`가 깨진다. 메인을 브랜치에 합친 뒤에는 `package.json`에 둘이 있으니 다시 깔면 남는다. 그 전에 다시 깔려면 사용자 승인 뒤 정확한 버전(1.2.2·0.6.3)으로 깐다(메인에서 다른 세션이 `npm install`을 또 하면 다시 지워진다). 5절 숫자는 지워지기 전(`ec229c6`) 기준이다.
 - **그다음 Task 6.5 배포 — 모두 사용자 승인 뒤에만.** 배포는 메인 체크아웃에서만 하므로(워크트리에서는 `vercel build`를 돌리지 않는다) 병합이 먼저다. 아래는 순서안이고, 순서는 사용자가 정한다:
   1. 스키마 적용 스크립트 `scripts/db/apply-schema.mjs`를 이 워크트리에서 만들어 커밋한다(아직 없다 — 계획 6.5 Step 3, `server/db/schema.ts`의 `SCHEMA`를 문장마다 실행).
   2. PR로 병합 → 메인에서 `npm install`.
@@ -401,4 +401,4 @@
 | 함수 묶기 | 워크트리에서는 이미 있는 `.vercel/output`에 `node scripts/build/functions.mjs`만 돌렸다: 함수 7개 모두 통과(각 339KB 안팎, 설정 없이 500). `vercel build`는 워크트리에서 돌리지 않는다(6.5 때 메인에서) |
 
 - 최종 리뷰를 반영하기 전 첫 검증(`ea991e2`)도 같은 스위트가 모두 통과했다.
-- 위 숫자는 공유 `node_modules`에 1-b 의존성이 있던 환경의 것이다. 2026-12-13 23:50쯤 메인 체크아웃에서 돈 `npm install`이 그 둘을 지운 뒤로는 워크트리의 `npm test`에서 server 시험 8개 파일이 `Cannot find package`로 실패한다(4-1절 — 정확한 버전으로 다시 깔면 된다).
+- 위 숫자는 1-b 의존성이 공유 `node_modules`에서 지워지기 전(`ec229c6`) 기준이다. 2026-12-13 23:50 메인 체크아웃의 `npm install`이 둘을 지운 뒤로는 워크트리의 `npm test`에서 server 시험 8개 파일이 `Cannot find package`로 실패한다(4-1절).
