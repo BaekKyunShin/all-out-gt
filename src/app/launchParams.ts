@@ -46,6 +46,8 @@ export interface LaunchParams {
    * (`keepsChallengeInputs`) — 시험이 그 기록을 다시 달려 Game 루프가 차를 직접 건드리지 않는지 본다.
    */
   keepInputs: boolean;
+  /** 랜딩의 게임 시작 버튼으로 왔다(fullscreen=1): 타이틀에서 처음 시작할 때 전체 화면을 켠다(브라우저는 사용자 입력 안에서만 켜 준다). */
+  fullscreen: boolean;
 }
 
 function pickOne<T extends string>(value: string | null, allowed: readonly T[]): T | undefined {
@@ -98,5 +100,6 @@ export function parseLaunchParams(search: string): LaunchParams {
     perfCheck: perfCheckParam(q.get('perfcheck')),
     mode: q.get('mode') === 'challenge' ? 'challenge' : 'race',
     keepInputs: flag(q, 'keepinputs'),
+    fullscreen: flag(q, 'fullscreen'),
   };
 }

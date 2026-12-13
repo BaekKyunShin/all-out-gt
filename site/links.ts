@@ -7,7 +7,7 @@
 export function withLastCar(href: string, carId: string | undefined): string {
   if (!carId) return href;
   const url = new URL(href);
-  if (!url.pathname.startsWith('/play/') || !url.search || url.searchParams.has('car')) return href;
+  if (!url.pathname.startsWith('/play/') || !hasOptions(url) || url.searchParams.has('car')) return href;
   url.searchParams.set('car', carId);
   return url.href;
 }
@@ -18,5 +18,10 @@ const DIRECT_DEFAULT_CAR = 'porsche-911-gt3-rs';
 /** 이 링크를 누르면 처음 화면에 서는 차(미리 받을 모델). 모르면 undefined — 받는 쪽이 메뉴 기본 차로 채운다. */
 export function firstCar(href: string, lastCar: string | undefined): string | undefined {
   const url = new URL(withLastCar(href, lastCar));
-  return url.searchParams.get('car') ?? (url.search ? DIRECT_DEFAULT_CAR : lastCar);
+  return url.searchParams.get('car') ?? (hasOptions(url) ? DIRECT_DEFAULT_CAR : lastCar);
+}
+
+/** 레이스 옵션이 붙었는가. 전체 화면 표시(fullscreen=1, 시작 버튼)는 옵션이 아니다 — 그것만 있으면 메뉴로 간다. */
+function hasOptions(url: URL): boolean {
+  return [...url.searchParams.keys()].some((k) => k !== 'fullscreen');
 }

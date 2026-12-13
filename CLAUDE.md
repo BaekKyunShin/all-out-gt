@@ -43,6 +43,7 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 | `perfcheck` | `0`·`slow` | 출발 전 저사양 품질 안내: `0`이면 끔, `slow`면 재지 않고 느린 PC로 친다(E2E). 메뉴를 건너뛰거나 주소에 `quality`가 있으면 원래 묻지 않는다(`src/app/qualityAdvice.ts`, 측정값은 `window.__apex.perf`) |
 | `comfort` | 0~1 | 속도감 번짐·흔들림 배수(멀미 방지, `src/app/speedFeel.ts`) |
 | `cine` | `0`·`1` | 출발 전 시네마틱 강제 끔/켬(기본: 자동 주행·배속이면 생략, `src/app/showtime.ts`) |
+| `fullscreen` | 플래그 | 랜딩의 「게임 시작」 버튼이 붙인다(`/play/?fullscreen=1`). 타이틀에서 처음 시작할 때(그 키·클릭 안에서) 한 번 전체 화면을 켠다 — 페이지가 바뀌면 전체 화면이 풀려 랜딩의 클릭을 넘겨받지 못한다. 그 전에 F로 직접 켜고 껐으면 켜지 않는다(`StartFullscreen`, `src/app/fullscreen.ts`). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다 |
 | `devmodel` | 플래그 | 모든 차를 개발 확인용 모델로(`public/dev-assets`, 배포 안 함) |
 | `screen` | 문자열 | 파싱만 되고 아직 쓰이는 곳이 없다 |
 

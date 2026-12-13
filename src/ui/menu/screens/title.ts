@@ -10,7 +10,10 @@ import { fullscreenPrompt, isSelectKey } from './common';
  * 진입 연출은 한 번: 그림을 다 받은 뒤 로고 전체가 짧게 올라오며 나타난다(title.css).
  */
 export const title: ScreenRender = (ctx, root) => {
-  const start = (): void => ctx.go('main');
+  const start = (): void => {
+    ctx.on.titleStart?.();
+    ctx.go('main');
+  };
 
   const box = h('div', 'mn-title', root);
   const logo = h('h1', 'mn-title__logo', box);
