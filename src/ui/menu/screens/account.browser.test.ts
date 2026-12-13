@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AccountState } from '../../../online/account';
+import { ACCOUNT_KEY, AccountState } from '../../../online/account';
 import type { ApiResult } from '../../../online/api';
 import type { AccountAnswer, NickAnswer } from '../../../online/types';
+import type { StorageChange, StorageEventSource } from '../../../save/store';
 import '../../styles/fonts';
 import { ACCOUNT_TEXT, NICK_CHECK_DELAY_MS, NICK_TEXT } from '../../online/accountModel';
 import { memoryStorage, mount, press, type Mounted } from './screenTestKit';
@@ -513,6 +514,44 @@ describe('계정 화면 — 닫기 · 키', () => {
     api.nicks[0]!.answer(available);
     await settle();
     expect(m.screen()).toBe('main');
+  });
+
+  it('로그인·계정 만들기 카드가 열린 채 다른 탭에서 로그인하면 닫는다(온 화면으로) — 이 탭의 바뀜·다른 탭의 로그아웃에는 그대로', () => {
+    // 다른 탭: 같은 저장소에 쓰고 storage 이벤트를 보낸다
+    const storage = memoryStorage();
+    const listeners = new Set<(e: StorageChange) => void>();
+    const win: StorageEventSource = {
+      addEventListener: (_t, fn) => void listeners.add(fn),
+      removeEventListener: (_t, fn) => void listeners.delete(fn),
+    };
+    account = new AccountState(storage);
+    account.listen(win);
+    m.online = { ...m.online!, account };
+    const otherTab = (nickname: string | undefined): void => {
+      if (nickname) storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname }));
+      else storage.removeItem(ACCOUNT_KEY);
+      for (const fn of listeners) fn({ key: ACCOUNT_KEY });
+    };
+    m.kind = 'challenge';
+    m.menu.show('results');
+    m.menu.openAccount('login');
+    expect(tab()).toBe('계정 만들기');
+    // 이 탭의 바뀜(계정 화면 자신의 set — 닫기는 보내기 성공이 맡는다)에는 그대로
+    account.set('나');
+    account.clear();
+    expect(m.screen()).toBe('account');
+    otherTab('김GT');
+    expect(m.screen()).toBe('results');
+    m.menu.openAccount('login');
+    expect(tab()).toBe('로그인');
+    otherTab(undefined);
+    expect(m.screen()).toBe('account');
+    otherTab('박GT');
+    expect(m.screen()).toBe('results');
+    // 결과 판을 올리는 길(afterLogin)은 App이 따로 탄다 — 카드는 loggedIn을 부르지 않는다
+    expect(loggedIn).toEqual([]);
+    expect(m.calls.restart).toBe(0);
+    expect(m.calls.backToMenu).toBe(0);
   });
 
   it('닫은 뒤에는 멈춘 뒤 400ms가 지나도 닉네임을 묻지 않는다(타이머를 치운다)', async () => {

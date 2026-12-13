@@ -47,6 +47,7 @@ import { MOVE_V, backPrompt } from './common';
  * - 닫기는 Esc만. 입력칸 밖의 ⌫는 아무 일도 하지 않는다(메뉴 공통의 뒤로도, 결과 화면의 다시 시작도 아니다 — 입력칸 안의 ⌫는 글자).
  * - 보내는 중에 닫으면: 서버에서는 이미 일어난 일이라 늦게 온 성공은 계정 상태에만 반영하고(로그인·지우기) 화면·메뉴는 건드리지 않는다.
  *   계정 지우기의 늦은 auth(로그인 풀림)도 계정 상태에는 반영한다. 그 밖의 늦은 실패·닉네임 답은 버린다. 계정 지우기를 여는 동안 다른 곳(다른 탭·로그인 풀림)에서 로그인이 바뀌면 닫는다.
+ *   로그인·계정 만들기를 여는 동안 다른 탭에서 로그인해도 닫는다(온 화면으로 — 결과 화면이면 결과 판이 확인 중으로 바뀌어 있다).
  */
 export const account: ScreenRender = (ctx, root) => {
   const online = ctx.on.online;
@@ -268,8 +269,13 @@ export const account: ScreenRender = (ctx, root) => {
   card.set(v);
 
   // 계정 지우기를 여는 동안 로그인이 다른 곳에서 바뀌면(다른 탭의 로그아웃 · 올리기의 로그인 풀림) 지울 계정이 없으니 닫는다.
-  const unsubscribe = state.subscribe((nickname) => {
-    if (v.mode === 'delete' && !leaving && nickname !== deleting) close();
+  // 로그인·계정 만들기를 여는 동안 다른 탭에서 로그인하면 할 일이 끝났으니 닫는다(결과 판을 올리는 길은 App의 followOtherTabLogin).
+  // 이 탭의 바뀜(here — 보내기 성공의 set)에는 닫지 않는다: 그 닫기는 보내기가 맡는다.
+  const unsubscribe = state.subscribe((nickname, from) => {
+    if (leaving) return;
+    if (v.mode === 'delete') {
+      if (nickname !== deleting) close();
+    } else if (from === 'otherTab' && nickname !== undefined) close();
   });
 
   // 포커스가 옮겨질 때마다 안내 줄(Enter의 이름 · 세그먼트의 ←→)을 고친다 — 포커스 판이 먼저 옮겨진 뒤에.
