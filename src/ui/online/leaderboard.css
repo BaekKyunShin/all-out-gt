@@ -173,6 +173,10 @@
   color: var(--paper);
 }
 
+.ol-lb__rank .ol-medal {
+  order: -1;
+}
+
 .ol-lb__nick {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -261,6 +265,8 @@
 
 .ol-lb__dots {
   grid-column: 1;
+  /* 순위 숫자와 같은 오른쪽 끝에. */
+  text-align: right;
 }
 
 /* ── 로그인 전: 내 줄 자리의 이유 한 줄(키는 조작 안내 줄에) ── */

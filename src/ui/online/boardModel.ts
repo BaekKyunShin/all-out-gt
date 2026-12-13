@@ -34,7 +34,7 @@ export interface BoardLine {
   carClass?: CarClass;
   /** 이 순위표의 1위(시각을 전체 최고 보라로). */
   leader: boolean;
-  /** 1~3위(순위 자리에 메달). */
+  /** 1~3위(순위 숫자 왼쪽에 메달). */
   podium?: 1 | 2 | 3;
   me: boolean;
 }

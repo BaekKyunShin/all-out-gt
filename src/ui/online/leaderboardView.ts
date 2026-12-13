@@ -57,9 +57,10 @@ function boardLine(parent: Element, l: BoardLine): HTMLElement {
     c.setAttribute('role', 'cell');
     return c;
   };
-  const rank = cell('ol-lb__rank');
+  // 숫자를 먼저 넣어 화면 읽기가 「1 금메달」로 읽고, 메달은 CSS(order)로 숫자 왼쪽에 선다. 숫자 글꼴(k-num)은 칸에 — 내 줄 굵기를 칸이 받는다.
+  const rank = cell('ol-lb__rank k-num');
+  h('span', 'ol-lb__n', rank, l.rank);
   if (l.podium) medal(rank, l.podium);
-  h('span', 'ol-lb__n k-num', rank, l.rank);
   cell('ol-lb__nick', l.nickname);
   const car = cell('ol-lb__car');
   classMark(car, l.carClass);
