@@ -1,5 +1,5 @@
 import { toBase64 } from '../core/base64';
-import { surfaceOf } from '../data/challenge';
+import { surfaceOf, type Surface } from '../data/challenge';
 import type { TimeOfDay, Weather } from '../data/conditions';
 import { playbackOf, type GhostEntry, type GhostStore, type SubmitResult } from '../save/ghostStore';
 import { encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
@@ -95,6 +95,11 @@ export class ChallengeSession {
       }
     }
     this.run = this.prepare();
+  }
+
+  /** 이 묶음의 코스(트랙 × 노면 — 기록 칸이자 온라인 순위표 단위). 결과 화면의 「L 전체 순위」가 연다(저장하지 못한 판에서도 맞게). */
+  get course(): { trackId: string; surface: Surface } {
+    return { trackId: this.setup.trackId, surface: surfaceOf(this.setup.weather) };
   }
 
   /** 이번 판이 겨루는 기록(반투명한 차·타워 「목표」·일시정지 줄): 달리는 중에도, 결승 뒤 감속 주행 동안에도 판을 준비할 때의 것. */

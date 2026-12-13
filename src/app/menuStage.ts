@@ -9,9 +9,9 @@ import type { CamPose, CarPose } from '../render/camera/cinematic';
  * - 화면이 바뀌면 차를 중심으로 호를 그리며 새 구도로 옮겨 가고, 머무는 동안은 몇 도 범위를 아주 느리게 오간다.
  * - 움직임 줄이기(prefers-reduced-motion)에서는 전환도 숨쉬기도 없이 화면마다 멈춘 구도로 바로 바뀐다(MenuStage.setReducedMotion).
  */
-export type StageScreen = 'title' | 'main' | 'garage' | 'setup' | 'records' | 'settings' | 'credits';
+export type StageScreen = 'title' | 'main' | 'garage' | 'setup' | 'records' | 'settings' | 'credits' | 'leaderboard';
 
-export const STAGE_SCREENS: readonly StageScreen[] = ['title', 'main', 'garage', 'setup', 'records', 'settings', 'credits'];
+export const STAGE_SCREENS: readonly StageScreen[] = ['title', 'main', 'garage', 'setup', 'records', 'settings', 'credits', 'leaderboard'];
 
 /** 구도가 있는 화면인지(일시정지·결과는 레이스 장면 위라 메뉴 카메라와 무관). */
 export function isStageScreen(screen: string): screen is StageScreen {
@@ -29,10 +29,10 @@ export function stageFor(screen: string): StageScreen | null {
 
 /**
  * 그 메뉴 화면의 배경에 상대 차(출발 그리드)를 세우는가. 기록 도전 설정은 레이스 설정 구도를 빌리지만 혼자 달리는 모드라
- * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게).
+ * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게). 기록 도전의 전체 순위 화면도 같다.
  */
 export function stageShowsRivals(screen: string): boolean {
-  return screen !== 'challenge';
+  return screen !== 'challenge' && screen !== 'leaderboard';
 }
 
 /**
@@ -162,6 +162,9 @@ export const MENU_SHOTS: Record<StageScreen, StageShot> = {
   settings: { azimuth: 70, height: 6.5, fov: 36, frame: { x0: 0.53, y0: 0.18, x1: 0.96, y1: 0.6 }, sway: 2, period: 36, dolly: 0.04, blur: 1 },
   // 기록과 같은 숏(메인에서만 오가므로 겹쳐도 된다): 긴 목록 뒤는 노면뿐.
   credits: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
+  // 전체 순위: 기록과 같은 결(앞 3/4을 조금 더 높은 데서 — 판 위 띠에 벽이 덜 든다), 차는 순위 판이 끝나는 곳 오른쪽.
+  // 판은 최소 폭(710px)에서 멈춰 작은 창일수록 화면을 더 덮는다(1920 49% · 1280 61% · 1024×768 76%) → 차 코는 78%부터, 뒤쪽은 오른쪽 화면 밖으로 조금 나간다.
+  leaderboard: { azimuth: 40, height: 9, fov: 36, frame: { x0: 0.78, y0: 0.2, x1: 1.1, y1: 0.62 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
 };
 
 /** 카메라가 설 수 있는 쪽(1 = 차 왼쪽, −1 = 오른쪽)과 그쪽으로 나갈 수 있는 거리(m). */

@@ -29,10 +29,14 @@ export type ApiResult<T> =
       retryAfterSec?: number;
     };
 
-/** 순위표 하나: 코스(트랙 × 노면) 전체, carClass가 있으면 그 등급 탭. */
-export interface BoardQuery {
+/** 코스: 순위표를 나누는 단위(트랙 × 노면 — 기록 도전 칸과 같다). */
+export interface BoardCourse {
   trackId: string;
   surface: Surface;
+}
+
+/** 순위표 하나: 코스(트랙 × 노면) 전체, carClass가 있으면 그 등급 탭. */
+export interface BoardQuery extends BoardCourse {
   carClass?: CarClass;
 }
 

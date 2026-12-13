@@ -1,6 +1,6 @@
 import type { TimeOfDay, Weather } from '../../data/conditions';
 import type { AccountState } from '../../online/account';
-import type { Api } from '../../online/api';
+import type { Api, BoardCourse } from '../../online/api';
 import type { QualityLevel } from '../../render/core/quality';
 import type { GhostStore } from '../../save/ghostStore';
 import type { SaveStore } from '../../save/store';
@@ -25,7 +25,8 @@ export type MenuScreen =
   | 'pause'
   | 'results'
   | 'quality'
-  | 'account';
+  | 'account'
+  | 'leaderboard';
 
 /** 달리는 종류: 레이스, 또는 기록 도전(혼자 한 바퀴 — 내 최고 기록과 대결). */
 export type RaceKind = 'race' | 'challenge';
@@ -73,7 +74,10 @@ export interface MenuHandlers {
   canFullscreen?(): boolean;
   /** 전체 화면 켜고 끄기(F 키와 같은 일). */
   toggleFullscreen?(): void;
-  /** 온라인 기록판(계정 화면이 쓴다). 없으면(시험·옛 경로) 계정 화면으로 가는 길이 없다(openAccount가 아무 일도 하지 않는다). */
+  /**
+   * 온라인 기록판(계정 화면 · 전체 순위 화면이 쓴다). 없으면(시험·옛 경로) 두 화면으로 가는 길이 없다(openAccount·openLeaderboard가 아무 일도
+   * 하지 않고, 결과 화면 · 기록 도전 설정 · 기록 화면에 L이 없다).
+   */
   readonly online?: MenuOnline;
 }
 
@@ -85,10 +89,10 @@ export interface ResultRank {
 
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
- * 기록 도전 결과 화면이 result·onResult·account(L 키 — 로그인 · 전체 순위)를 쓴다.
+ * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 전체 순위)를, 전체 순위 화면이 api.board·account를 쓴다.
  */
 export interface MenuOnline {
-  readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'deleteAccount'>;
+  readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'deleteAccount' | 'board'>;
   readonly account: Pick<AccountState, 'nickname' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
   /**
    * 로그인·계정 만들기에 성공한 뒤(account.set 다음): 결과 판이 로그인을 권하던 판이면 「확인 중」으로 바꾸고 못 올린 기록을 올린다 —
@@ -99,6 +103,11 @@ export interface MenuOnline {
   result(): ResultRank | undefined;
   /** 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
   onResult(fn: () => void): () => void;
+  /**
+   * 지금(또는 방금 끝낸) 기록 도전의 코스 — 결과 화면의 「L 전체 순위」가 연다. 결과 판의 올림 상태가 아니라 게임의 기록 도전 설정에서 읽는다
+   * (저장하지 못한 판 · 올리지 않는 판에서도 맞게). 기록 도전 중이 아니면 undefined.
+   */
+  challengeCourse(): BoardCourse | undefined;
 }
 
 /** 진행 중인 레이스 요약. */
@@ -140,6 +149,13 @@ export interface MenuContext {
   openAccount(intent: AccountIntent): void;
   /** 계정 화면이 열린 까닭(마지막 openAccount). 계정 화면만 읽는다. */
   readonly accountIntent: AccountIntent;
+  /**
+   * 전체 순위 화면을 연다(openAccount와 같이 이력에 남아 Esc로 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
+   * course = 볼 코스(트랙 × 노면). 온라인 기록판이 없으면(on.online 없음) 아무 일도 하지 않는다.
+   */
+  openLeaderboard(course: BoardCourse): void;
+  /** 전체 순위 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체). 전체 순위 화면만 읽는다. 한 번도 열지 않았으면 undefined. */
+  readonly boardCourse: BoardCourse | undefined;
   /** 뒤로(Esc/Backspace와 같다): 온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. */
   back(): void;
   /** 차를 고른다: 저장 + 배경 미리보기. */

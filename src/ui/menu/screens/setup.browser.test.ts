@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
+import { AccountState } from '../../../online/account';
+import type { BoardQuery } from '../../../online/api';
 import type { TimeOfDay, Weather } from '../../../data/conditions';
 import { CITY_CIRCUIT } from '../../../data/tracks/city';
 import { PROVING_GROUND } from '../../../data/tracks/proving';
@@ -12,7 +14,7 @@ import { SIM_VERSION } from '../../../sim/version';
 import '../../styles/global.css';
 import { FocusScope } from '../../kit/focus';
 import { stagger } from '../../kit/parts';
-import { Menu, PAINTS, type MenuContext, type MenuHandlers, type MenuScreen, type ScreenHandle } from '../Menu';
+import { Menu, PAINTS, type MenuContext, type MenuHandlers, type MenuOnline, type MenuScreen, type ScreenHandle } from '../Menu';
 import { memoryStorage } from './screenTestKit';
 import { createSetup } from './setup';
 import { icon, type IconName } from './setupIcons';
@@ -41,8 +43,9 @@ interface Calls {
   went: MenuScreen[];
 }
 
-function handlers(calls: Calls, ghosts?: GhostStore): MenuHandlers {
+function handlers(calls: Calls, ghosts?: GhostStore, online?: MenuOnline): MenuHandlers {
   return {
+    online,
     preview: () => {},
     start: () => calls.start++,
     startChallenge: () => calls.startChallenge++,
@@ -91,8 +94,10 @@ function mount(tracks: readonly TrackDef[], prepare?: (d: SaveData) => void): { 
     paintIndex: 0,
     preparing: 'race',
     accountIntent: 'login',
+    boardCourse: undefined,
     go: (s) => calls.went.push(s),
     openAccount: () => {},
+    openLeaderboard: () => {},
     back: () => {},
     selectCar: () => {},
     selectPaint: () => {},
@@ -519,8 +524,12 @@ const ghostEntry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   ...over,
 });
 
-/** 실제 메뉴로 띄운 기록 도전 설정. ghosts를 주지 않으면 빈 메모리 저장소(저장할 수 있는 상태). */
-function openChallenge(prepare?: (d: SaveData) => void, ghosts: GhostStore = new GhostStore(memoryStorage())): { menu: Menu; save: SaveStore; calls: Calls; ghosts: GhostStore } {
+/** 실제 메뉴로 띄운 기록 도전 설정. ghosts를 주지 않으면 빈 메모리 저장소(저장할 수 있는 상태). online을 주면 온라인 기록판이 있다. */
+function openChallenge(
+  prepare?: (d: SaveData) => void,
+  ghosts: GhostStore = new GhostStore(memoryStorage()),
+  online?: MenuOnline,
+): { menu: Menu; save: SaveStore; calls: Calls; ghosts: GhostStore } {
   const calls: Calls = { conditions: [], tracks: [], start: 0, startChallenge: 0, went: [] };
   const save = new SaveStore(null);
   save.update((d) => {
@@ -530,7 +539,7 @@ function openChallenge(prepare?: (d: SaveData) => void, ghosts: GhostStore = new
     d.last.weather = 'clear';
   });
   prepare?.(save.data);
-  const menu = new Menu(host, save, handlers(calls, ghosts));
+  const menu = new Menu(host, save, handlers(calls, ghosts, online));
   menus.push(menu);
   menu.show('challenge');
   return { menu, save, calls, ghosts };
@@ -593,6 +602,68 @@ describe('기록 도전 설정 — 레이스 설정과 같은 부품, 랩·상�
     }
     expect(seen).toEqual(['맑음', '낮', '크레센트 베이 서킷', '출발']);
     expect(root().querySelector('.mn-setup__goal .k-f')).toBeNull();
+  });
+});
+
+describe('기록 도전 설정 — L 전체 순위', () => {
+  const bar = (): string => text('.mn-bar');
+  /** 순위표를 묻기만 하는(답하지 않는) 온라인 기록판. 물은 것은 boards에. */
+  function fakeOnline(boards: BoardQuery[]): MenuOnline {
+    const never = <T,>(): Promise<T> => new Promise<T>(() => {});
+    return {
+      api: { nickname: never, signup: never, login: never, deleteAccount: never, board: (q) => (boards.push(q), never()) },
+      account: new AccountState(memoryStorage()),
+      loggedIn: () => {},
+      result: () => undefined,
+      onResult: () => () => {},
+      challengeCourse: () => undefined,
+    };
+  }
+
+  it('조작 안내 줄 「Esc 뒤로」 앞에 「L 전체 순위」 — L을 누르면 지금 고른 트랙 × 날씨의 노면 순위 화면, Esc로 이 화면(출발에 포커스)', async () => {
+    const boards: BoardQuery[] = [];
+    openChallenge(undefined, undefined, fakeOnline(boards));
+    expect(bar()).toBe('↑↓항목←→이동Enter선택L전체 순위Esc뒤로');
+    await press('l');
+    expect(root().dataset.screen).toBe('leaderboard');
+    expect(boards).toEqual([{ trackId: 'coast', surface: 'dry' }]);
+    await press('{Escape}');
+    expect(root().dataset.screen).toBe('challenge');
+    expect(focused()?.textContent).toBe('출발');
+  });
+
+  it('값 줄로 옮겨도 L은 그대로, 날씨를 바꾸면 그 노면의 순위(비 = 젖은 노면)', async () => {
+    const boards: BoardQuery[] = [];
+    const { save } = openChallenge(undefined, undefined, fakeOnline(boards));
+    await userEvent.click(option('날씨', '맑음'));
+    await press('{ArrowRight}');
+    expect(save.data.last.weather).toBe('rain');
+    expect(bar()).toBe('↑↓항목←→값 바꾸기Enter출발 준비L전체 순위Esc뒤로');
+    await press('l');
+    expect(boards).toEqual([{ trackId: 'coast', surface: 'wet' }]);
+  });
+
+  it('꾹 누른 L(반복 입력)로는 열지 않는다', () => {
+    openChallenge(undefined, undefined, fakeOnline([]));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL', repeat: true, bubbles: true, cancelable: true }));
+    expect(root().dataset.screen).toBe('challenge');
+  });
+
+  it('온라인 기록판이 없으면 L이 없다(눌러도 아무 일 없음)', async () => {
+    openChallenge();
+    expect(bar()).not.toContain('전체 순위');
+    await press('l');
+    expect(root().dataset.screen).toBe('challenge');
+  });
+
+  it('레이스 설정에는 L이 없다(전체 순위는 기록 도전의 것)', async () => {
+    const calls: Calls = { conditions: [], tracks: [], start: 0, startChallenge: 0, went: [] };
+    const menu = new Menu(host, new SaveStore(null), handlers(calls, undefined, fakeOnline([])));
+    menus.push(menu);
+    menu.show('setup');
+    expect(bar()).not.toContain('전체 순위');
+    await press('l');
+    expect(root().dataset.screen).toBe('setup');
   });
 });
 

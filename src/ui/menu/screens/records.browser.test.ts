@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
+import { AccountState } from '../../../online/account';
+import type { BoardQuery } from '../../../online/api';
 import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
-import { mount, press, repeatKey, type Mounted } from './screenTestKit';
+import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 let m: Mounted;
 beforeEach(() => {
@@ -330,6 +332,88 @@ describe('기록 — 기록 도전 줄', () => {
       expect(car.getBoundingClientRect().right).toBeLessThanOrEqual(car.parentElement!.getBoundingClientRect().right + 0.5);
       expect(parseFloat(getComputedStyle(car).fontSize)).toBeGreaterThanOrEqual(12);
     }
+  });
+});
+
+describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
+  const row = (i: number): HTMLElement => m.$$('.mn-record__chal')[i]!;
+  let boards: BoardQuery[];
+  beforeEach(() => {
+    boards = [];
+    const never = <T,>(): Promise<T> => new Promise<T>(() => {});
+    m.online = {
+      api: {
+        nickname: never,
+        signup: never,
+        login: never,
+        deleteAccount: never,
+        board: (q) => {
+          boards.push(q);
+          return never();
+        },
+      },
+      account: new AccountState(memoryStorage()),
+      loggedIn: () => {},
+      result: () => undefined,
+      onResult: () => () => {},
+      challengeCourse: () => undefined,
+    };
+    m.save.recordLap('coast', 83184, lap);
+    m.save.recordLap('city', 64512, lap);
+  });
+
+  it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 전체 순위」 — L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
+    m.save.update((d) => (d.last.weather = 'rain'));
+    m.menu.show('records');
+    expect(m.prompts()).not.toContain('전체 순위');
+    await press('{ArrowDown}');
+    await press('{ArrowDown}');
+    expect(m.focused()).toBe(row(1));
+    expect(m.prompts()).toBe('↑↓이동Enter기록 도전L전체 순위Esc뒤로');
+    await press('l');
+    expect(m.screen()).toBe('leaderboard');
+    expect(boards).toEqual([{ trackId: 'city', surface: 'wet' }]);
+    // 순위만 본다: 고른 트랙은 그대로
+    expect(m.save.data.last.trackId).toBe('coast');
+    await press('{Escape}');
+    expect(m.screen()).toBe('records');
+    expect(m.focused()).toBe(row(1));
+    expect(m.prompts()).toBe('↑↓이동Enter기록 도전L전체 순위Esc뒤로');
+  });
+
+  it('기록 도전 줄이 아니면(포커스 없음) L이 없다(눌러도 아무 일 없음)', async () => {
+    m.menu.show('records');
+    expect(m.focused()).toBeNull();
+    await press('l');
+    expect(m.screen()).toBe('records');
+    expect(boards).toEqual([]);
+  });
+
+  it('꾹 누른 L(반복 입력)로는 열지 않는다', async () => {
+    m.menu.show('records');
+    await press('{ArrowDown}');
+    repeatKey('KeyL');
+    expect(m.screen()).toBe('records');
+  });
+
+  it('메뉴에서 고를 수 없는 트랙(시험 트랙)의 기록 도전 줄에는 L이 없다 — 순위표가 없다', async () => {
+    m.save.recordLap('proving', 70000, lap);
+    m.menu.show('records');
+    const last = m.$$('.mn-record__chal').length - 1;
+    for (let i = 0; i <= last; i++) await press('{ArrowDown}');
+    expect(m.focused()).toBe(row(last));
+    expect(m.prompts()).toBe('↑↓이동Enter기록 도전Esc뒤로');
+    await press('l');
+    expect(m.screen()).toBe('records');
+  });
+
+  it('온라인 기록판이 없으면 L이 없다', async () => {
+    m.online = undefined;
+    m.menu.show('records');
+    await press('{ArrowDown}');
+    expect(m.prompts()).toBe('↑↓이동Enter기록 도전Esc뒤로');
+    await press('l');
+    expect(m.screen()).toBe('records');
   });
 });
 

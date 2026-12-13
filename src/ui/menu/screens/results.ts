@@ -2,6 +2,7 @@ import { retryKeyLabel } from '../../kit/platform';
 import type { Prompt } from '../../kit/promptBar';
 import { resultLKey, type ResultLKey } from '../../online/rankLineModel';
 import type { MenuContext, ScreenHandle, ScreenRender } from '../types';
+import { BOARD_TEXT } from './leaderboardModel';
 
 /**
  * 결과: 결과표는 HUD가 그린다. 여기서는 그 뒤의 행동만 — 조작 안내 줄에 R 다시 시작 · M 메뉴로(눌러도 된다).
@@ -10,7 +11,9 @@ import type { MenuContext, ScreenHandle, ScreenRender } from '../types';
  * 기록 도전(결과 판은 HUD의 작은 판)이면 ⌫ 다시 시작(맥 delete — 짧은 신호등부터, 주행 중 ⌫와 같은 길) · M 트랙·차 바꾸기
  * (기록 도전 설정으로). Enter·Esc·R은 아무 일도 하지 않는다 — 결승 직전 일시정지하려던 Esc로 튕겨 나가지 않게(설계 2-4).
  * 온라인 기록판의 L(사용자 결정 2026-12-13 ③ — 규칙은 rankLineModel.resultLKey): 로그인 전이고 결과 판이 로그인을 권하는 판이면 「L 로그인」
- * (계정 화면 — 결과 화면은 이력에 남아 닫으면 돌아온다). 결과 판의 순위 상태·로그인 상태가 바뀌면 조작 안내 줄을 고친다.
+ * (계정 화면), 로그인했으면 「L 전체 순위」(이 판의 코스 — 결과 판이 아니라 게임의 기록 도전 설정에서 읽는다: 저장하지 못한 판에서도 맞게).
+ * 두 화면 다 결과 화면이 이력에 남아 닫으면(Esc) 돌아온다 — 게임을 메뉴로 돌리지 않아 결과 판·순위 줄 그대로.
+ * 결과 판의 순위 상태·로그인 상태가 바뀌면 조작 안내 줄을 고친다.
  */
 export const results: ScreenRender = (ctx) => (ctx.on.raceKind?.() === 'challenge' ? challengeResults(ctx) : raceResults(ctx));
 
@@ -30,19 +33,27 @@ function raceResults(ctx: MenuContext): ScreenHandle {
   };
 }
 
-/** L 키가 하는 일마다 조작 안내 줄의 이름과 동작. 「L 전체 순위」(board)는 순위 화면(Task 5.6)과 함께 여기 한 줄로 붙인다. */
+/** L 키가 하는 일마다 조작 안내 줄의 이름과 동작. */
 type LAction = { label: string; run: () => void };
 
 function challengeResults(ctx: MenuContext): ScreenHandle {
   const online = ctx.on.online;
-  const L_ACTIONS: Partial<Record<Exclude<ResultLKey, null>, LAction>> = {
+  const L_ACTIONS: Record<Exclude<ResultLKey, null>, LAction> = {
     login: { label: '로그인', run: () => ctx.openAccount('login') },
+    board: {
+      label: BOARD_TEXT.open,
+      run: () => {
+        const course = online?.challengeCourse();
+        if (course) ctx.openLeaderboard(course);
+      },
+    },
   };
-  /** 지금 L이 하는 일(없으면 undefined — 온라인 기록판이 없거나 그 판에는 L이 없다). */
+  /** 지금 L이 하는 일(없으면 undefined — 온라인 기록판이 없거나 그 판에는 L이 없다 · 게임이 이 판의 코스를 모른다). */
   const lAction = (): LAction | undefined => {
     if (!online) return undefined;
     const r = online.result();
     const key = resultLKey(r?.state, r?.outcome, online.account.nickname !== undefined);
+    if (key === 'board' && !online.challengeCourse()) return undefined;
     return key ? L_ACTIONS[key] : undefined;
   };
   const prompts = (l: LAction | undefined): Prompt[] => [

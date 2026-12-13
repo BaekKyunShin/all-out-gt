@@ -177,6 +177,7 @@ export class App {
         loggedIn: () => afterLogin(this.game, this.uploader),
         result: () => this.game.onlineResult(),
         onResult: (fn) => this.game.onOnlineResult(fn),
+        challengeCourse: () => this.game.challengeCourse(),
       },
     });
     this.game.onRaceFinished = (r) => {

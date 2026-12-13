@@ -2,6 +2,7 @@ import './setup.css';
 import { CAR_THUMB, carThumbBox, carThumbUrl } from '../../../data/carThumbs';
 import { surfaceOf } from '../../../data/challenge';
 import type { TrackDef } from '../../../data/tracks/types';
+import type { BoardCourse } from '../../../online/api';
 import { STORAGE_WARNING } from '../../copy';
 import { h, svg } from '../../kit/dom';
 import { TRACK_MAP_H, button, cells, segmented, trackHead, type Choice, type PickHandle } from '../../kit/parts';
@@ -9,7 +10,8 @@ import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, p
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, RaceKind, ScreenRender } from '../types';
 import { challengeTarget, surfaceLine, type TargetNote } from './challengeModel';
-import { backPrompt, frame, isSelectKey } from './common';
+import { backPrompt, boardKey, boardPrompt, frame, isSelectKey } from './common';
+import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
 import { icon, type IconName } from './setupIcons';
 import { bestLap, distanceCell, gridCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, trackMap, weatherEffect } from './setupModel';
@@ -89,6 +91,7 @@ function storageWarnings(ctx: MenuContext): string[] {
  * kind = 'challenge'면 기록 도전 설정(같은 부품, 설계 2-1): 제목 「기록 도전」, 랩·상대 줄과 레이스 최고 랩 칸이 없다.
  * 날씨 줄 아래 접지력 대신 어느 노면 기록과 겨루는지 한 문장, 그 아래 목표 줄
  * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락) + 저장 경고. 출발은 기록 도전으로.
+ * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 전체 순위(조작 안내 줄 「L 전체 순위」 — 「Esc 뒤로」 앞).
  * 고르는 데 필요 없는 설명(시간대가 기록에 영향이 없다, 레이스 기록과 따로 센다)은 쓰지 않는다(사용자 결정 2026-12-05).
  */
 export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'): ScreenRender {
@@ -355,9 +358,17 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       // 고르지 않은 값에 포커스가 있는 것은 마우스로 올려 두기만 했을 때뿐이다(방향키는 옮기면서 고른다).
       return cur.classList.contains('is-selected') ? 'value' : 'candidate';
     };
+    // 기록 도전: L = 지금 고른 코스(트랙 × 날씨의 노면)의 전체 순위 — 누르는 순간의 값으로.
+    const course = (): BoardCourse | undefined => (challenge && track ? boardCourse(track.id, last.weather) : undefined);
     const prompts = (at: SetupSpot): Prompt[] => {
       const keys = setupKeys(at);
-      return [{ keys: ['↑', '↓'], label: '항목' }, { keys: ['←', '→'], label: keys.sides }, { keys: ['Enter'], label: keys.enter }, backPrompt(ctx)];
+      return [
+        { keys: ['↑', '↓'], label: '항목' },
+        { keys: ['←', '→'], label: keys.sides },
+        { keys: ['Enter'], label: keys.enter },
+        ...boardPrompt(ctx, course),
+        backPrompt(ctx),
+      ];
     };
     // 처음에는 버튼 줄(출발). 포커스가 옮겨 가거나 값을 눌러 고르면 한 박자 뒤(포커스·선택이 자리 잡은 뒤)에 맞춘다.
     let shown: SetupSpot = 'action';
@@ -376,6 +387,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       prompts: prompts(shown),
       focus: go,
       onKey(e) {
+        if (boardKey(ctx, e, course)) return true;
         // 값 줄의 고른 값에서만: 그 밖(버튼, 마우스로 올려 둔 값)은 공통 처리가 그 항목을 누른다.
         if (!isSelectKey(e) || spot() !== 'value') return false;
         if (!e.repeat) ctx.focus.focus(go);

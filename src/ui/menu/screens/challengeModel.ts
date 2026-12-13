@@ -130,8 +130,8 @@ export function surfaceLine(weather: Weather): string {
   return weather === 'fog' ? `안개 속에서도 ${label}과 겨룹니다` : `${label}과 겨룹니다`;
 }
 
-/** 기록 화면 칸의 노면 이름(「기록」을 뺀 것 — 줄 이름이 「기록 도전」이다). */
-const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 노면', wet: '젖은 노면', snow: '눈 덮인 노면' };
+/** 노면 이름(「기록」을 뺀 것 — 기록 화면 칸은 줄 이름이 「기록 도전」, 전체 순위 판은 트랙 이름 아래 「마른 노면 · 1,284명」). */
+export const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 노면', wet: '젖은 노면', snow: '눈 덮인 노면' };
 
 export interface ChallengeCell {
   k: string;

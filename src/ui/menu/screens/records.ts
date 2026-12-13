@@ -1,6 +1,7 @@
 import './records.css';
 import { carThumbBox, carThumbUrl } from '../../../data/carThumbs';
 import { TRACKS } from '../../../data/tracks';
+import type { BoardCourse } from '../../../online/api';
 import type { GhostStore } from '../../../save/ghostStore';
 import { STORAGE_WARNING } from '../../copy';
 import { h } from '../../kit/dom';
@@ -10,7 +11,8 @@ import type { Prompt } from '../../kit/promptBar';
 import { unitGap } from '../model';
 import type { ScreenRender } from '../types';
 import { challengeCells, type ChallengeCell } from './challengeModel';
-import { backPrompt, frame, isSelectKey } from './common';
+import { backPrompt, boardKey, boardPrompt, frame, isSelectKey } from './common';
+import { boardCourse } from './leaderboardModel';
 import { careerStats, recordEntries, type RecordEntry, type Stat } from './recordsModel';
 import { trackHeadData } from './setupModel';
 
@@ -34,9 +36,11 @@ function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLEl
  * Enter·클릭이면 그 트랙의 기록 도전 설정(open). 빈 칸은 빈 시간(흐리게), 차는 짧은 이름(「Ferrari 812」 — 칸이 좁다).
  * 지금은 없는 차의 id처럼 긴 이름만 칸 안에서 말줄임표로 줄인다.
  */
-function challengeRow(parent: Element, track: string, list: readonly ChallengeCell[], open: () => void): HTMLButtonElement {
+function challengeRow(parent: Element, trackId: string, track: string, list: readonly ChallengeCell[], open: () => void): HTMLButtonElement {
   const wrap = h('div', 'mn-record__chalwrap', parent);
   const row = focusable(wrap, 'mn-record__chal', '', open);
+  // L 전체 순위가 이 줄의 트랙을 읽는다.
+  row.dataset.track = trackId;
   // 읽어 주는 이름: 칸들을 이어 붙인 글자 대신 한 문장으로.
   const said = list.map((c) => (c.empty ? `${c.k} 기록 없음` : `${c.k} ${c.v}${c.car ? ` ${c.car}` : ''}`));
   row.setAttribute('aria-label', `${track} 기록 도전 — ${said.join(', ')}`);
@@ -105,7 +109,8 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
  * 덩어리는 조작 안내 줄 바로 위에 붙는다: 글자가 장면의 조용한 아래쪽(노면)에 놓이고, 복잡한 위쪽(전광판)은 비운다.
  * 읽는 화면이라 기록이 있으면 처음에는 포커스 판이 없고 Enter는 레이스 설정으로(기록을 세우거나 깨러), Esc는 뒤로.
  * 첫 트랙이 비어 있으면 그 트랙의 권하는 버튼(레이스 설정으로)에 포커스. ↑↓는 포커스할 수 있는 줄(권하는 버튼·기록 도전 줄)을
- * 옮기고 목록이 그 트랙 칸을 따라간다. 기록 도전 줄에서 Enter는 그 트랙의 기록 도전 설정(조작 안내 줄의 Enter도 따라 바뀐다).
+ * 옮기고 목록이 그 트랙 칸을 따라간다. 기록 도전 줄에서 Enter는 그 트랙의 기록 도전 설정(조작 안내 줄의 Enter도 따라 바뀐다),
+ * 온라인 기록판이 있으면 L은 그 트랙 × 지금 고른 날씨의 노면 전체 순위(「L 전체 순위」 — 기록 도전 줄에 있을 때만).
  */
 export const records: ScreenRender = (ctx, root) => {
   const data = ctx.save.data;
@@ -127,7 +132,7 @@ export const records: ScreenRender = (ctx, root) => {
       list,
       e,
       () => open('setup'),
-      (table) => challengeRow(table, e.track, challengeCells(ghosts, e.trackId), () => open('challenge')),
+      (table) => challengeRow(table, e.trackId, e.track, challengeCells(ghosts, e.trackId), () => open('challenge')),
     );
   }
   // 맨 아래 줄: 트랙과 상관없는 통산 통계(위 칸들과 같은 세로 줄에 맞춘다).
@@ -142,17 +147,24 @@ export const records: ScreenRender = (ctx, root) => {
   const toSetup = (): void => ctx.go('setup');
   // Enter: 포커스한 줄의 일(권하는 버튼 = 그 트랙의 레이스 설정, 기록 도전 줄 = 그 트랙의 기록 도전 설정), 포커스가 없으면 레이스 설정.
   const onChallenge = (): boolean => ctx.focus.current?.classList.contains('mn-record__chal') === true;
+  // L: 포커스한 기록 도전 줄의 트랙 × 지금 고른 날씨의 노면 전체 순위(기록 도전 설정의 L과 같은 코스 — 고른 트랙은 바꾸지 않는다).
+  const course = (): BoardCourse | undefined => {
+    const track = onChallenge() ? ctx.focus.current?.dataset.track : undefined;
+    return track ? boardCourse(track, data.last.weather) : undefined;
+  };
   const prompts = (): Prompt[] => [
     { keys: ['↑', '↓'], label: '이동' },
     { keys: ['Enter'], label: onChallenge() ? '기록 도전' : '레이스 설정', action: () => void (ctx.focus.activate() || toSetup()) },
+    ...boardPrompt(ctx, course),
     backPrompt(ctx),
   ];
-  // 포커스가 옮겨 가면(방향키·마우스 올림) 조작 안내 줄의 Enter 칸을 맞춘다(바뀔 때만).
-  let shownChallenge = false;
+  // 포커스가 옮겨 가면(방향키·마우스 올림) 조작 안내 줄의 Enter·L 칸을 맞춘다(바뀔 때만).
+  const promptKey = (): string => `${onChallenge()}|${course() !== undefined}`;
+  let shownKey = promptKey();
   let disposed = false;
   const syncPrompts = (): void => {
-    if (disposed || onChallenge() === shownChallenge) return;
-    shownChallenge = onChallenge();
+    if (disposed || promptKey() === shownKey) return;
+    shownKey = promptKey();
     ctx.setPrompts(prompts());
   };
   root.addEventListener('focusin', () => queueMicrotask(syncPrompts));
@@ -203,6 +215,7 @@ export const records: ScreenRender = (ctx, root) => {
     prompts: prompts(),
     focus: invite ?? false,
     onKey(e) {
+      if (boardKey(ctx, e, course)) return true;
       if (isSelectKey(e)) {
         // 포커스한 줄이 있으면 그 줄이(그 트랙을 고르고) 처리한다.
         if (ctx.focus.current) return false;

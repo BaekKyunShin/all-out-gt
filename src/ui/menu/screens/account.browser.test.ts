@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ACCOUNT_KEY, AccountState } from '../../../online/account';
 import type { ApiResult } from '../../../online/api';
-import type { AccountAnswer, NickAnswer } from '../../../online/types';
+import type { AccountAnswer, Board, NickAnswer } from '../../../online/types';
 import type { StorageChange, StorageEventSource } from '../../../save/store';
 import '../../styles/fonts';
 import { ACCOUNT_TEXT, NICK_CHECK_DELAY_MS, NICK_TEXT } from '../../online/accountModel';
@@ -31,6 +31,8 @@ class FakeApi {
   signup = (nickname: string, password: string): Promise<ApiResult<AccountAnswer>> => new Promise((res) => this.signups.push({ args: [nickname, password], answer: res }));
   login = (nickname: string, password: string): Promise<ApiResult<AccountAnswer>> => new Promise((res) => this.logins.push({ args: [nickname, password], answer: res }));
   deleteAccount = (password: string): Promise<ApiResult<null>> => new Promise((res) => this.deletes.push({ args: [password], answer: res }));
+  /** 순위표(전체 순위 화면 — 이 시험에서는 묻기만 하고 답하지 않는다). */
+  board = (): Promise<ApiResult<Board>> => new Promise(() => {});
 }
 
 const available: ApiResult<NickAnswer> = { ok: true, value: { available: true } };
@@ -49,7 +51,7 @@ beforeEach(() => {
   api = new FakeApi();
   account = new AccountState(memoryStorage());
   loggedIn = [];
-  m.online = { api, account, loggedIn: () => loggedIn.push(account.nickname), result: () => undefined, onResult: () => () => {} };
+  m.online = { api, account, loggedIn: () => loggedIn.push(account.nickname), result: () => undefined, onResult: () => () => {}, challengeCourse: () => undefined };
 });
 afterEach(() => m.dispose());
 

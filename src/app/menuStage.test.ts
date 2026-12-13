@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEG, angleDelta } from '../core/math';
 import { CARS } from '../data/cars';
+import { TRACKS } from '../data/tracks';
 import { newPose, type CarPose } from '../render/camera/cinematic';
 import { focusCoc } from '../render/core/focusMath';
+import { gridSlots } from '../sim/race/session';
+import { buildTrack } from '../sim/track/track';
 import {
   MENU_SHOTS,
   MenuStage,
@@ -107,9 +110,22 @@ function stageOf(screen: StageScreen, car = TALL, aspect = 16 / 9): MenuStage {
   return s;
 }
 
+/**
+ * 전체 순위 판이 끝나는 곳(화면 폭 비율) — src/ui/online/leaderboard.css의 `.ol-lb`(왼쪽 정렬선 96u, 폭 max(710px, 840u)·화면 폭 − 양쪽 여백)와
+ * tokens.css의 `--u`(clamp(0.75px, min(0.0521vw, 0.0926vh), 2px))를 그대로 옮긴 것.
+ */
+function boardRight(w: number, h: number): number {
+  const u = Math.min(2, Math.max(0.75, Math.min(0.000521 * w, 0.000926 * h)));
+  const left = 96 * u;
+  return (left + Math.min(Math.max(710, 840 * u), w - 2 * left)) / w;
+}
+
 describe('메뉴 배경 구도', () => {
-  it('구도 영역은 UI가 놓이는 곳(왼쪽 40%, 차고는 아래 22%)과 화면 가장자리를 피한다', () => {
-    for (const screen of STAGE_SCREENS) expect(inside(MENU_SHOTS[screen].frame, safeArea(screen), 0), screen).toBe(true);
+  it('구도 영역은 UI가 놓이는 곳(왼쪽 40%, 차고는 아래 22%)과 화면 가장자리를 피한다(전체 순위만 오른쪽 화면 밖으로 반쯤 — 아래 따로)', () => {
+    for (const screen of STAGE_SCREENS) {
+      const safe = safeArea(screen);
+      expect(inside(MENU_SHOTS[screen].frame, screen === 'leaderboard' ? { ...safe, x1: Infinity } : safe, 0), screen).toBe(true);
+    }
     // 왼쪽 단 본문(33%)과 차 사이에 숨 쉴 틈이 있고, 가림막은 화면 절반 남짓에서 풀린다.
     expect(STAGE.uiBody).toBeCloseTo(0.33, 2);
     expect(STAGE.uiLeft).toBeGreaterThanOrEqual(STAGE.uiBody + 0.06);
@@ -211,6 +227,42 @@ describe('메뉴 배경 구도', () => {
         expect((box.x0 + box.x1) / 2).toBeGreaterThan(0.6);
         expect((box.y0 + box.y1) / 2).toBeGreaterThan(0.6);
       }
+  });
+
+  it('전체 순위: 차는 순위 판이 끝나는 곳보다 오른쪽 — 판이 최소 폭으로 멈춰 화면을 가장 많이 덮는 작은 창(1024×768: 76%)에서도 차를 가리지 않는다', () => {
+    const shot = MENU_SHOTS.leaderboard;
+    // 1280 이하(16:9)는 판이 61% 넘게 덮어 기록 화면 구도(차 54% 오른쪽)로는 차 앞이 판 밑에 든다.
+    expect(boardRight(1920, 1080)).toBeCloseTo(0.4875, 3);
+    expect(boardRight(1280, 720)).toBeCloseTo(0.611, 3);
+    expect(boardRight(1024, 768)).toBeCloseTo(0.764, 3);
+    expect(boardRight(1280, 720)).toBeGreaterThan(MENU_SHOTS.records.frame.x0);
+    const views: [number, number][] = [
+      [1920, 1080],
+      [2560, 1440],
+      [1440, 900],
+      [1366, 768],
+      [1280, 720],
+      [1280, 1024],
+      [1024, 768],
+    ];
+    for (const [w, h] of views)
+      for (const spec of CARS)
+        for (const time of [0, shot.period / 4, shot.period / 2, (shot.period * 3) / 4]) {
+          const car = stageCar(spec);
+          const box = screenBox(solve('leaderboard', car, w / h, time), car, w / h);
+          const at = `${w}×${h} ${spec.id} t=${time}`;
+          expect(box.x0, at).toBeGreaterThan(boardRight(w, h));
+          // 오른쪽 화면 밖으로 반쯤까지만: 차 상자의 절반 넘게(앞쪽 — 코가 판 쪽을 향한다)는 화면 안에 있다.
+          expect((1 - box.x0) / (box.x1 - box.x0), at).toBeGreaterThan(0.5);
+        }
+  });
+
+  it('전체 순위: 기록 화면과 같은 결(높은 앞 3/4) — 지평선이 화면 위 밖, 배경은 흐린다', () => {
+    const shot = MENU_SHOTS.leaderboard;
+    expect(shot.azimuth).toBe(MENU_SHOTS.records.azimuth);
+    expect(shot.height).toBeGreaterThanOrEqual(MENU_SHOTS.records.height);
+    expect(shot.blur).toBe(1);
+    for (const car of [SMALL, WIDE, TALL]) for (const aspect of ASPECTS) expect(skyline(solve('leaderboard', car, aspect), car), `${aspect.toFixed(2)}`).toBeLessThan(0);
   });
 
   it('기록·설정: 높은 데서 내려다보는 서로 다른 숏(앞 3/4, 옆 3/4) — 지평선이 화면 위 밖이라 하늘·관중석이 들지 않는다', () => {
@@ -368,7 +420,26 @@ describe('메뉴 배경 구도', () => {
       expect(pose.fov, screen).toBeLessThanOrEqual(STAGE.maxFov + 1e-6);
       expect(pose.fov, screen).toBeGreaterThan(MENU_SHOTS[screen].fov);
       expect(distanceToBox(pose, TALL), screen).toBeGreaterThan(2);
-      expect(inside(screenBox(pose, TALL, 16 / 9), MENU_SHOTS[screen].frame), screen).toBe(true);
+      // 전체 순위는 차를 화면 가장자리(영역 가운데 94%)에 두어, 아주 넓힌 화각(16:9 가로 100°가 넘는다)에서는 구도를 정확히 풀지 못한다 —
+      // 실제 트랙 그리드에서는 풀린다(아래 시험이 지킨다).
+      if (screen !== 'leaderboard') expect(inside(screenBox(pose, TALL, 16 / 9), MENU_SHOTS[screen].frame), screen).toBe(true);
+    }
+  });
+
+  it('전체 순위: 실제 트랙의 출발 그리드(모든 칸 — 열린 쪽 17.5m 남짓)에서는 차 12종 × 화면비 3종 모두 구도 영역에 든다(4:3은 화각을 조금 넓힌다)', () => {
+    for (const def of TRACKS) {
+      const track = buildTrack(def.layout);
+      for (const slot of gridSlots(8, def.startS, track.length)) {
+        const i = ((Math.round(slot.s / track.spacing) % track.count) + track.count) % track.count;
+        const room = openSide(slot.lateral, track.wallLeft[i]!, track.wallRight[i]!);
+        for (const spec of CARS)
+          for (const aspect of ASPECTS) {
+            const car = stageCar(spec);
+            const pose = solve('leaderboard', car, aspect, 0, room);
+            expect(pose.fov, `${def.id} ${spec.id} ${aspect.toFixed(2)}`).toBeLessThan(MENU_SHOTS.leaderboard.fov + 10);
+            expect(inside(screenBox(pose, car, aspect), MENU_SHOTS.leaderboard.frame), `${def.id} ${spec.id} ${aspect.toFixed(2)}`).toBe(true);
+          }
+      }
     }
   });
 });
@@ -811,7 +882,7 @@ describe('메뉴 배경 좌표·보조', () => {
 
   it('구도가 있는 화면만 가려낸다(일시정지·결과는 레이스 장면 위라 해당 없음)', () => {
     for (const s of STAGE_SCREENS) expect(isStageScreen(s)).toBe(true);
-    expect(STAGE_SCREENS).toHaveLength(7);
+    expect(STAGE_SCREENS).toHaveLength(8);
     expect(isStageScreen('pause')).toBe(false);
     expect(isStageScreen('results')).toBe(false);
   });
@@ -828,9 +899,10 @@ describe('메뉴 배경 좌표·보조', () => {
     expect(stageRivalsAfter('account', false)).toBe(false);
   });
 
-  it('기록 도전 설정 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {
+  it('기록 도전 설정·전체 순위 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {
     expect(stageShowsRivals('challenge')).toBe(false);
-    for (const s of STAGE_SCREENS) expect(stageShowsRivals(s), s).toBe(true);
+    expect(stageShowsRivals('leaderboard')).toBe(false);
+    for (const s of STAGE_SCREENS) if (s !== 'leaderboard') expect(stageShowsRivals(s), s).toBe(true);
   });
 
   it('구도가 없는 화면(품질 안내·일시정지·결과)은 상대 차 보이기를 바꾸지 않는다 — 기록 도전 설정에서 품질 안내로 가도 숨긴 채', () => {

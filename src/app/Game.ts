@@ -10,6 +10,7 @@ import { ScrapeVoice } from '../audio/scrapeVoice';
 import { REFERENCE_VOLUME } from '../audio/volume';
 import { clamp, damp, smoothstep } from '../core/math';
 import { CARS } from '../data/cars';
+import type { Surface } from '../data/challenge';
 import { shortName } from '../data/drivers';
 import type { MenuScreen } from '../ui/menu/Menu';
 import type { RaceInfo } from '../ui/menu/types';
@@ -1045,6 +1046,14 @@ export class Game {
     this.onlineRank.loggedIn();
   }
 
+  /**
+   * 지금(또는 방금 끝낸) 기록 도전의 코스(트랙 × 노면) — 결과 화면의 「L 전체 순위」. 결과 판의 올림 상태가 아니라 이 판의 설정에서 읽는다
+   * (저장하지 못한 판에서도 맞게 — 계획 5.5 인계). 기록 도전 중이 아니면 undefined.
+   */
+  challengeCourse(): { trackId: string; surface: Surface } | undefined {
+    return this.kind === 'challenge' ? this.challenge?.course : undefined;
+  }
+
   /** 떠 있는 기록 도전 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키. 결과 판이 없으면 undefined. */
   onlineResult(): ResultBoardState | undefined {
     return this.onlineRank.result();
@@ -1419,9 +1428,14 @@ export class Game {
     this.stageFresh = true;
   }
 
-  /** 메뉴 화면이 바뀌었다: 배경 카메라 구도를 그 화면에 맞춘다(일시정지·결과는 레이스 장면 위라 해당 없음). */
+  /**
+   * 메뉴 화면이 바뀌었다: 배경 카메라 구도를 그 화면에 맞춘다. 레이스 장면 위의 메뉴(일시정지·결과, 결과 화면에서 연 계정·전체 순위)는
+   * 메뉴 카메라를 쓰지 않으니 구도·상대 차 표시를 건드리지 않는다 — 결과 화면에서 전체 순위(구도가 있는 화면)를 열어도 결승 장면 그대로다.
+   * 메뉴로 돌아올 때는 showMenu가 메뉴 모드로 바꾼 뒤 메뉴가 화면을 연다(그때 구도가 맞춰진다).
+   */
   setMenuStage(screen: MenuScreen): void {
     this.menuStage = screen;
+    if (this.mode !== 'menu') return;
     this.stageRivals = stageRivalsAfter(screen, this.stageRivals);
     // 차고에 들어올 때 타던 차는 보관함에서 밀려나지 않게 한다: 여러 대를 둘러보다 되돌아가도 바로 나온다.
     if (screen === 'garage') this.carModels.pin(this.carKey());

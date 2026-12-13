@@ -1,7 +1,9 @@
+import type { BoardCourse } from '../../../online/api';
 import { h } from '../../kit/dom';
 import { isSelectCode } from '../../kit/focusNav';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext } from '../types';
+import { BOARD_TEXT } from './leaderboardModel';
 
 /** 화면 제목 + 본문 틀: 제목은 모든 화면에서 같은 자리(왼쪽 정렬선, 위 안전 여백). */
 export function frame(root: HTMLElement, title: string): HTMLElement {
@@ -31,4 +33,25 @@ export function fullscreenPrompt(ctx: MenuContext): Prompt[] {
 /** 선택 키(Enter·숫자판 Enter·Space). */
 export function isSelectKey(e: KeyboardEvent): boolean {
   return isSelectCode(e.code);
+}
+
+/**
+ * 「L 전체 순위」(기록 도전 설정 · 기록 화면의 기록 도전 줄 — 결과 화면은 results.ts가 L 규칙과 함께): 온라인 기록판이 있고 볼 코스가 있을 때만.
+ * course는 누르는 순간에 다시 읽는다(화면에서 트랙·날씨를 바꿨으면 바꾼 코스로).
+ */
+export function boardPrompt(ctx: MenuContext, course: () => BoardCourse | undefined): Prompt[] {
+  if (!ctx.on.online || !course()) return [];
+  return [{ keys: ['L'], label: BOARD_TEXT.open, action: () => openBoard(ctx, course) }];
+}
+
+/** L 키(boardPrompt와 같은 조건): 받았으면 true. 꾹 누른 L(반복 입력)은 삼키기만 한다. */
+export function boardKey(ctx: MenuContext, e: KeyboardEvent, course: () => BoardCourse | undefined): boolean {
+  if (e.code !== 'KeyL' || !ctx.on.online || !course()) return false;
+  if (!e.repeat) openBoard(ctx, course);
+  return true;
+}
+
+function openBoard(ctx: MenuContext, course: () => BoardCourse | undefined): void {
+  const c = course();
+  if (c) ctx.openLeaderboard(c);
 }
