@@ -71,6 +71,17 @@ export function renderNews(items: NewsItem[] = NEWS, today?: string): string {
     .join('\n              ');
 }
 
+/**
+ * 소식 탭 중 보이는 목록(맨 위 NEWS_MAX개)에 한 줄도 없는 분류의 탭은 빌드에서 뺀다(5인 검토, 2026-12-13).
+ * 빈 탭을 누르면 「아직 올라온 소식이 없어요」가 떠서 운영이 멈춘 사이트처럼 보인다. 「전체」는 늘 둔다.
+ */
+export function pruneNewsTabs(html: string, items: NewsItem[] = NEWS): string {
+  const shown = new Set<string>(items.slice(0, NEWS_MAX).map((n) => n.tag));
+  return html.replace(/[ \t]*<button type="button" role="tab"[^>]*\sdata-tab="([^"]+)"[^>]*>[^<]*<\/button>\n?/g, (m, tag: string) =>
+    tag === '전체' || shown.has(tag) ? m : '',
+  );
+}
+
 /** 첫 화면 기록 띠의 「최신 소식」 칸 글(정적 HTML): 맨 위 소식의 제목과 날짜. 빌드가 `<!--@latest-->` 자리에 넣는다. */
 export function latestNews(items: NewsItem[] = NEWS): string {
   const n = items[0];

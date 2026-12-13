@@ -51,7 +51,7 @@
         }
       })();
     </script>
-    <title>ALL OUT GT | 설치 없이 바로 하는 무료 3D 레이싱</title>
+    <title>ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임</title>
     <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱. 시간대와 날씨를 골라 실제 차로 달려요." />
     <link rel="canonical" href="https://all-out-gt.vercel.app/" />
     <meta name="theme-color" content="#0d0f12" />
@@ -71,7 +71,7 @@
     <meta property="og:site_name" content="ALL OUT GT" />
     <meta property="og:locale" content="ko_KR" />
     <meta property="og:url" content="https://all-out-gt.vercel.app/" />
-    <meta property="og:title" content="ALL OUT GT" />
+    <meta property="og:title" content="ALL OUT GT – 무료 브라우저 레이싱 게임" />
     <meta property="og:description" content="설치 없이 PC로 즐기는 실사 레이싱" />
     <meta property="og:image" content="https://all-out-gt.vercel.app/og-all-out-gt.jpg" />
     <meta property="og:image:width" content="1200" />
@@ -170,7 +170,7 @@
       <!--
         ───────── 첫 화면: 낮은 시네마 띠(사진 셋이 차례로 바뀐다) + 아래에 걸친 기록 띠 ─────────
         사진에는 글을 얹지 않는다. 로고 · 한 줄 · 시작 버튼은 왼쪽 아래 그러데이션 위에 고정이고, 사진만 바뀐다(site/banner.ts).
-        차례: 네오 시티 부가티 → 크레센트 베이의 노을 → 네오 시티의 노을. 오른쪽 아래 얇은 막대 셋으로 고르고, 옆 버튼으로 멈춘다.
+        차례: 네오 시티의 노을(맥라렌) → 네오 시티의 흰색 부가티 → 크레센트 베이의 노을(사용자 지정, 2026-12-13). 오른쪽 아래 얇은 막대 셋으로 고르고, 옆 버튼으로 멈춘다.
         기록 띠 세 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(로그인 전: 이 브라우저의 저장, 로그인 후: 계정 기록), 마지막 업데이트(빌드 날짜).
         내 최고 랩 칸은 PC에서만 보인다(휴대폰에는 게임 기록이 없다).
       -->
@@ -203,8 +203,11 @@
           <div class="band__shade" aria-hidden="true"></div>
           <div class="band__dim" aria-hidden="true" data-band-dim></div>
           <div class="hero">
-            <h1 class="hero__logo" id="hero-title"><img src="/assets/brand/logo.svg" alt="" width="799" height="260" /><span class="sr-only">ALL OUT GT</span></h1>
-            <p class="hero__line">설치 없이 바로 달리는 무료 3D 레이싱</p>
+            <!-- 검색 결과가 읽는 h1에 게임 이름과 한 줄을 함께 담는다(5인 검토, 2026-12-13). 보이는 모양은 그대로: 로고 아래 한 줄. -->
+            <h1 class="hero__title" id="hero-title">
+              <span class="hero__logo"><img src="/assets/brand/logo.svg" alt="" width="799" height="260" /><span class="sr-only">ALL OUT GT</span></span>
+              <span class="hero__line">설치 없이 바로 달리는 무료 3D 레이싱</span>
+            </h1>
             <div class="hero__actions hide-touch">
               <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>게임 시작</a>
             </div>
@@ -267,7 +270,7 @@
         <section class="card records hide-touch" id="records" aria-labelledby="records-title" data-welcome>
           <header class="card__head">
             <h2 id="records-title" tabindex="-1" data-records-title>내 기록</h2>
-            <span class="records__sample" data-records-sample hidden>미리보기 예시</span>
+            <span class="records__sample" data-records-sample hidden>예시</span>
           </header>
           <!-- 로그인 전: 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
           <div class="records__local">
@@ -282,7 +285,7 @@
             <div class="records__has only-back">
               <dl class="records__facts" data-welcome-facts></dl>
             </div>
-            <p class="records__join">로그인 준비 중 · 기록은 이 브라우저에 저장돼요 <button type="button" class="textbtn" data-login>로그인</button></p>
+            <p class="records__join">로그인 준비 중 · 기록은 이 브라우저에 저장돼요</p>
           </div>
           <!-- 로그인 후: 계정에 남은 트랙별 최고 랩(site/auth.ts). 서버가 없어 실제 사이트에서는 열리지 않는다. -->
           <div class="records__acct">
@@ -332,45 +335,6 @@
         </ul>
       </section>
 
-      <!-- ───────── 게임 화면(D4안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts)을 서킷과 조작법 사이에 둔다.
-           서킷의 두 넓은 띠(멈춘 사진) 뒤, 조작법(글 + 붙는 사진) 앞에서 흐르는 띠로 박자를 바꾼다. 기울기 -6°는 머리띠 시작 블록·서킷 칼날의 비스듬한 선과 같은 방향.
-           HUD 없는 사진은 네 장: 관중석의 람보르기니와 첫 화면의 세 장(첫 화면과는 서킷 두 띠만큼 떨어져 있다). 바로 위 서킷 띠 두 장과 아래 조작법 사진은 쓰지 않는다.
-           읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위에 글은 없다. ───────── -->
-      <section class="block gallery" id="gallery" aria-labelledby="gallery-title" data-gallery>
-        <header class="block__head gallery__head">
-          <h2 id="gallery-title">게임 화면</h2>
-          <button type="button" class="gallery__btn" aria-label="사진 흐름 멈추기" data-marquee-pause>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-pause" d="M5 3v10M11 3v10" /><path class="i-play" d="M5 3l8 5-8 5z" /></svg>
-          </button>
-        </header>
-        <div class="marquee" data-marquee role="region" aria-label="게임 화면 사진" tabindex="0">
-          <div class="marquee__band">
-            <div class="marquee__row">
-            <ul class="marquee__track" role="list">
-              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 35vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="관중석 앞 트랙에 선 빨간 람보르기니 아벤타도르" /></li>
-              <li class="shot"><img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="max(300px, 35vw)"
-                width="960" height="411" loading="lazy" decoding="async" alt="노을빛이 바다에 비치는 크레센트 베이의 해안 도로" /></li>
-              <li class="shot"><img src="/site/feature-cars-960.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1920.webp 1920w" sizes="max(300px, 35vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" /></li>
-              <li class="shot"><img src="/site/cond-sunset-960.webp" srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w" sizes="max(300px, 35vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="해 질 녘 네오 시티에서 앞차를 쫓는 주황색 맥라렌 720S" /></li>
-            </ul>
-            <ul class="marquee__track" aria-hidden="true">
-              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 35vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/track-coast-960.webp" srcset="/site/track-coast-960.webp 960w, /site/track-coast-1440.webp 1440w" sizes="max(300px, 35vw)"
-                width="960" height="411" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/feature-cars-960.webp" srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1920.webp 1920w" sizes="max(300px, 35vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/cond-sunset-960.webp" srcset="/site/cond-sunset-960.webp 960w, /site/cond-sunset-1600.webp 1600w, /site/cond-sunset-1920.webp 1920w" sizes="max(300px, 35vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-            </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- ───────── 조작법 ───────── -->
       <section class="block guide" id="guide" aria-labelledby="guide-title">
         <div class="guide__text">
@@ -387,13 +351,62 @@
             <div><dt><kbd>R</kbd></dt><dd>트랙으로 복귀</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
             <div><dt><kbd>F</kbd></dt><dd>전체 화면</dd></div>
-            <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd></dt><dd>기록 도전 처음부터</dd></div>
+            <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd></dt><dd>기록 도전 다시 시작</dd></div>
           </dl>
         </div>
         <div class="guide__media" data-reveal="image">
           <img src="/site/cond-day-1600.webp" srcset="/site/cond-day-960.webp 960w, /site/cond-day-1600.webp 1600w"
             sizes="(min-width: 1280px) 616px, (min-width: 768px) 48vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
             alt="낮 도심 트랙에서 앞차 뒤에 붙어 슬립스트림을 타는 회색 페라리 812, 오른쪽 아래에 부스트 게이지" />
+        </div>
+      </section>
+
+      <!-- ───────── 게임 화면(D4안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
+           - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 두 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
+           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면 다섯 장만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
+             비 오는 밤 두 장은 이웃하지 않게 떨어뜨렸다. 메타 설명의 「시간대와 날씨」를 낮 · 노을 · 비 오는 밤으로 보여 준다.
+           - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 시작 버튼 위 한 줄뿐. 멈춤 버튼은 띠 오른쪽 아래에 얹는다.
+           읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위 글은 없다. ───────── -->
+      <section class="block gallery" id="gallery" aria-labelledby="gallery-title" data-gallery>
+        <h2 class="sr-only" id="gallery-title">게임 화면</h2>
+        <div class="gallery__go hide-touch">
+          <p class="gallery__line">설치도 가입도 없어요. 누르면 바로 출발해요.</p>
+          <a class="btn btn--go cta" href="/play/" data-play>게임 시작</a>
+        </div>
+        <div class="gallery__stage">
+          <div class="marquee" data-marquee role="region" aria-label="게임 화면 사진" tabindex="0">
+            <div class="marquee__band">
+              <div class="marquee__row">
+              <ul class="marquee__track" role="list">
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="관중석 앞 트랙에 선 빨간 람보르기니 아벤타도르" /></li>
+              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="비 오는 밤 네오 시티의 젖은 도로에서 앞차를 쫓는 흰색 포르쉐 911 GT3 RS, 왼쪽 위 순위표와 오른쪽 아래 속도계" /></li>
+              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮 네오 시티의 유리 빌딩 사이로 곧게 뻗은 도로를 달리는 두 대" /></li>
+              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="해 질 녘 도심 트랙에서 슬립스트림을 타며 앞차를 쫓는 람보르기니, 왼쪽 위 랩 타임과 순위표" /></li>
+              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 28vw)"
+                width="1280" height="720" loading="lazy" decoding="async" alt="비 내리는 밤, 빗물에 불빛이 번지는 도심 직선을 달리는 흰색 포르쉐의 뒷모습" /></li>
+              </ul>
+              <ul class="marquee__track" aria-hidden="true">
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/cond-night-rain-960.webp" srcset="/site/cond-night-rain-960.webp 960w, /site/cond-night-rain-1600.webp 1600w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/city-street-960.webp" srcset="/site/city-street-960.webp 960w, /site/city-street-1600.webp 1600w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/feature-race-960.webp" srcset="/site/feature-race-960.webp 960w, /site/feature-race-1600.webp 1600w" sizes="max(300px, 28vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/hero-night-rain-1280.webp" srcset="/site/hero-night-rain-1280.webp 1280w, /site/hero-night-rain-1920.webp 1920w" sizes="max(300px, 28vw)"
+                width="1280" height="720" loading="lazy" decoding="async" alt="" /></li>
+              </ul>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="gallery__btn" aria-label="사진 흐름 멈추기" data-marquee-pause>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-pause" d="M5 3v10M11 3v10" /><path class="i-play" d="M5 3l8 5-8 5z" /></svg>
+          </button>
         </div>
       </section>
 

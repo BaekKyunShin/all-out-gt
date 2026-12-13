@@ -28,7 +28,7 @@ export interface Session {
   nickname: string;
   /** 계정에 남은 트랙별 최고 랩(ms). */
   laps: Partial<Record<TrackId, number>>;
-  /** 미리보기에서만: 예시 값이라는 표시(없으면 「미리보기 예시」). */
+  /** 미리보기에서만: 예시 값이라는 표시(없으면 「예시」). */
   label?: string;
 }
 

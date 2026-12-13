@@ -293,10 +293,11 @@ html[data-platform='touch'] .only-touch {
   font-weight: 600;
   line-height: 1.3;
   cursor: pointer;
+  /* 5인 검토(2026-12-13): 0.2s는 색이 툭 바뀌었다. 0.35s로 부드럽게. */
   transition:
-    background-color 0.2s var(--ease-out),
-    border-color 0.2s var(--ease-out),
-    translate 0.2s var(--ease-out);
+    background-color 0.35s var(--ease-out),
+    border-color 0.35s var(--ease-out),
+    translate 0.35s var(--ease-out);
 }
 .btn--go {
   background: var(--accent);
@@ -321,11 +322,35 @@ html[data-platform='touch'] .only-touch {
   width: 100%;
 }
 
-/* 첫 화면 시작 버튼: 평평한 빨간 사각형. 움직임은 색 바뀜과 눌림 1px뿐. */
+/* 첫 화면 시작 버튼: 머리띠 시작 블록과 같은 쪽으로 왼쪽 변이 기운 빨간 블록(5인 검토, 2026-12-13). 움직임은 색 바뀜과 눌림 1px뿐.
+ * 기운 모양은 ::before에 그린다. 버튼 자체를 자르면(clip-path) 키보드 초점 테두리까지 잘리기 때문이다. 글자는 모양의 가운데(왼쪽 변 중간 = 10px)에 오게
+ * 왼쪽 여백을 10px 더 준다. */
 .cta {
   --h: 56px;
   font-size: 18px;
   font-weight: var(--display-w-sm);
+}
+.btn--go.cta {
+  position: relative;
+  isolation: isolate;
+  padding-left: 30px;
+  border-radius: 0;
+  background: transparent;
+}
+.btn--go.cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--accent);
+  clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%);
+  transition: background-color 0.35s var(--ease-out);
+}
+.btn--go.cta:hover {
+  background: transparent;
+}
+.btn--go.cta:hover::before {
+  background: var(--accent-hi);
 }
 
 /* ───────── 머리띠(GNB) ───────── */
@@ -430,7 +455,7 @@ html[data-platform='touch'] .gnb__acct {
   background: transparent;
   color: var(--text-2);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.4;
   cursor: pointer;
   transition:
@@ -572,7 +597,7 @@ html[data-auth='in'] .gnb__login {
 .card h2 {
   /* 2차 검토: 21px 한 크기로는 칸 제목이 본문과 구분되지 않았다. */
   font-size: clamp(24px, 2vw, 30px);
-  font-weight: var(--display-w-sm);
+  font-weight: var(--display-w1);
   line-height: 1.3;
 }
 .block h2 {
@@ -872,6 +897,15 @@ html.js .band__pause:not([hidden]) {
 .hero > * {
   pointer-events: auto;
 }
+/* h1 안에 로고와 한 줄을 함께 담는다(5인 검토, 2026-12-13). 보이는 모양은 예전의 로고 h1 + 한 줄 p 그대로. */
+.hero__title {
+  display: grid;
+  justify-items: start;
+}
+.hero__logo,
+.hero__line {
+  display: block;
+}
 .hero__logo img {
   /* 2차 검토: 로고가 첫 화면의 주인공이 되게 키운다(scripts/site/hero-fit.mjs도 같은 값). */
   width: clamp(280px, 26vw, 400px);
@@ -894,7 +928,7 @@ html.js .band__pause:not([hidden]) {
 }
 .hero .cta {
   min-width: 220px;
-  padding: 0 32px;
+  padding: 0 32px 0 42px;
 }
 .hero__meta {
   margin-top: 16px;
@@ -1019,7 +1053,7 @@ html:not([data-auth='in']) .records__acct {
   background: transparent;
   color: var(--text-1);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: underline;
   text-decoration-color: var(--line-3);
   text-underline-offset: 4px;
@@ -1146,8 +1180,8 @@ html[data-platform='touch'] .news {
   border-radius: 4px;
   background: var(--accent);
   color: #fff;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: 11px;
+  font-weight: 700;
   line-height: 1;
   vertical-align: 2px;
 }
@@ -1194,33 +1228,56 @@ html[data-platform='touch'] .news {
 /* ───────── 게임 화면(D4안, D2+안에서 옮김): 기운 스크린샷 띠 한 줄(site/marquee.ts) ─────────
    레퍼런스(research/motion-references.md 1.2 · 2 · 3.4 P6):
    - Mario Kart World 스크린샷 마키: 띠 전체를 기울이고, 줄이 시간에 따라 한 방향으로 흐른다(관찰 ≈ 80–90 px/s, 거꾸로 흐르지 않는다).
-     MKW는 작은 사진 네 줄이다. 여기는 HUD 없는 사진 네 장(서킷 띠 두 장 제외)을 큰 사진 한 줄로, 같은 사진이 한 화면에 두 번 보이지 않게 한다(아래 --cell 계산).
+     MKW는 작은 사진 네 줄이다. 여기는 페이지 다른 곳에 없는 사진 다섯 장을 큰 사진 한 줄로, 같은 사진이 한 화면에 두 번 보이지 않게 한다(아래 --cell 계산).
      기울기는 P6 제안값 -6°(머리띠 시작 블록 · 서킷 칼날과 같은 쪽으로 기운다).
    - Magic UI Marquee(MIT): 같은 줄을 두 번 이어 붙이고 translateX(0) → translateX(calc(-100% - var(--gap))), linear infinite,
      --gap 1rem, 마우스를 올리면 animation-play-state: paused, 움직임을 줄이면 animation: none.
      한 바퀴 시간(--dur)은 motion-primitives Infinite Slider처럼 줄 너비 ÷ 속도로 스크립트가 잰다. 흐름은 스크립트가 준비된 뒤(data-ready)에만 켠다:
      스크립트가 없으면 멈춘 사진 띠다.
    - 칸 16:9, 사진 위 글 · 테두리 · 그림자는 없다. */
-.gallery__head {
-  flex-direction: row;
-  align-items: flex-end;
-  justify-content: space-between;
+/* 5인 검토(2026-12-13): 자리를 조작법 다음 · 자주 묻는 질문 앞으로 옮기고, 제목은 화면에서 숨긴다(sr-only). 띠 위에는 마지막 시작 버튼 한 줄,
+   멈춤 버튼은 띠 오른쪽 아래에 얹는다. 사진 모서리는 각지게(0). */
+.gallery__go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+}
+.gallery__line {
+  color: var(--text-2);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.gallery__stage {
+  position: relative;
+}
+/* 시작 줄이 보일 때는 띠 위 여백(기운 띠가 쓰는 5.5vw)을 조금 당겨, 왼쪽에서 본 줄과 띠 사이가 칸 사이 간격(96px) 언저리가 되게 한다.
+   띠는 오른쪽이 올라가므로 왼쪽에 있는 시작 줄과 겹치지 않는다. */
+html:not([data-platform='touch']) .gallery__go + .gallery__stage {
+  margin-top: -3vw;
 }
 .gallery__btn {
+  position: absolute;
+  right: var(--pad);
+  /* 오른쪽이 올라간 띠의 아래 변 언저리 */
+  bottom: calc(5.5vw - 4px);
+  z-index: 2;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--line-3);
-  border-radius: 2px;
-  background: transparent;
+  border-radius: 0;
+  background: rgba(13, 15, 18, 0.72);
+  backdrop-filter: blur(6px);
   color: var(--text-1);
   cursor: pointer;
-  transition: border-color 0.2s var(--ease-out);
+  transition: border-color 0.35s var(--ease-out), background-color 0.35s var(--ease-out);
 }
 .gallery__btn:hover {
   border-color: var(--text-1);
+  background: rgba(13, 15, 18, 0.9);
 }
 .gallery__btn:focus-visible {
   outline: 2px solid var(--text-1);
@@ -1245,10 +1302,10 @@ html[data-platform='touch'] .news {
 .marquee {
   --gap: 16px;
   --tilt: -6deg;
-  /* 같은 사진이 한 화면에 두 번 보이지 않는 너비: 사진 네 장이라 한 사진과 그 사본 사이는 3칸 + 4틈이다. 기운 띠가 화면에 걸치는 길이
-     (≈ 화면 폭 ÷ cos 6° + 칸 높이 × tan 6° ≈ 1.026 × 화면 폭, 칸이 35vw일 때)가 그보다 짧아야 한다. 칸을 35vw로 두면 3칸만 1.05 × 화면 폭이라 어느 폭에서나 맞는다.
-     375px: 칸 300(최소) → 띠 ≈ 395 < 948. 1440px: 칸 504 → ≈ 1478 < 1576. 2560px: 칸 896 → ≈ 2627 < 2752. 3840px: 칸 1344 → ≈ 4010 < 4096. */
-  --cell: max(300px, 35vw);
+  /* 같은 사진이 한 화면에 두 번 보이지 않는 너비: 사진 다섯 장이라 한 사진과 그 사본 사이는 4칸 + 5틈이다. 기운 띠가 화면에 걸치는 길이
+     (≈ 화면 폭 ÷ cos 6° + 칸 높이 × tan 6° ≈ 1.026 × 화면 폭)가 그보다 짧아야 한다. 5인 검토로 칸을 35vw → 28vw로 줄였다(4칸만 1.12 × 화면 폭).
+     375px: 칸 300(최소) → 띠 ≈ 395 < 1280. 1440px: 칸 403 → ≈ 1478 < 1692. 2560px: 칸 717 → ≈ 2627 < 2948. 3840px: 칸 1075 → ≈ 3940 < 4380. */
+  --cell: max(300px, 28vw);
   /* 화면 양 끝까지(main이 가로 넘침을 자른다). 기운 띠가 위아래로 튀어나오는 만큼(화면 폭 × sin 6° ≈ 10.5vw의 절반) 자리를 비워 둔다. */
   margin-inline: calc(50% - 50vw);
   padding-block: 5.5vw;
@@ -1302,7 +1359,7 @@ html[data-platform='touch'] .news {
   width: var(--cell);
   aspect-ratio: 16 / 9;
   overflow: clip;
-  border-radius: var(--r);
+  border-radius: 0;
   background: var(--card);
 }
 .shot img {
@@ -1335,6 +1392,9 @@ html[data-platform='touch'] .news {
   }
   .gallery__btn[data-marquee-pause] {
     display: none;
+  }
+  html:not([data-platform='touch']) .gallery__go + .gallery__stage {
+    margin-top: 32px;
   }
 }
 
@@ -1498,8 +1558,8 @@ html[data-auth='in'] .faq__store .only-in {
   line-height: 1.7;
 }
 /* 라이선스·상표 한 줄(사용자 요청 2026-12-13): 12px Pretendard로 약 752px. 60em(720px) 제한이 줄을 꺾었다.
- * 1024px 이상에서는 본문 폭(최소 976px)에 넉넉히 들어가므로 제한을 풀고 한 줄로 둔다. 그보다 좁으면 자연스럽게 줄바꿈. */
-@media (min-width: 1024px) {
+ * 1100px 이상에서는 본문 폭에 넉넉히 들어가므로 제한을 풀고 한 줄로 둔다(5인 검토: 1024px 근처는 여백이 빠듯해 1100px로 올렸다). 그보다 좁으면 자연스럽게 줄바꿈. */
+@media (min-width: 1100px) {
   .foot__legal {
     max-width: none;
     white-space: nowrap;
@@ -1875,7 +1935,7 @@ main {
   }
   .hero__line {
     margin-top: 12px;
-    font-size: 26px;
+    font-size: 22px;
   }
   .hero__actions {
     width: 100%;

@@ -96,7 +96,12 @@ function intro(): void {
   }
   const img = coverEl.querySelector<HTMLElement>('[data-slides]');
   const hero = coverEl.querySelector<HTMLElement>('.hero');
-  const parts = hero ? [...hero.children].filter((el) => getComputedStyle(el).display !== 'none') : [];
+  // h1(.hero__title)은 로고와 한 줄을 함께 담는다. 등장은 예전처럼 로고 · 한 줄 · 버튼 … 하나씩 차례로 올린다.
+  const parts = hero
+    ? [...hero.children]
+        .flatMap((el) => (el.classList.contains('hero__title') ? [...el.children] : [el]))
+        .filter((el) => getComputedStyle(el).display !== 'none')
+    : [];
   const cells = coverEl.querySelectorAll<HTMLElement>('.strip__cell');
 
   gsap.set(img, { scale: 1.08 });

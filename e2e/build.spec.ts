@@ -39,9 +39,10 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   const title = /<title>([^<]+)<\/title>/.exec(html)?.[1];
   // 게임 탭 제목은 짧게, 랜딩(검색 결과에 나오는 제목)은 무엇인지 말한다.
   if (file === GAME_HTML) expect(title).toBe('ALL OUT GT');
-  else expect(title).toBe('ALL OUT GT | 설치 없이 바로 하는 무료 3D 레이싱');
+  else expect(title).toBe('ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임');
   expect(meta('property', 'og:site_name')).toBe('ALL OUT GT');
-  expect(meta('property', 'og:title')).toBe('ALL OUT GT');
+  // 공유 카드 제목: 랜딩은 무엇인지 한 마디 붙인다(5인 검토, 2026-12-13). 게임은 이름만.
+  expect(meta('property', 'og:title')).toBe(file === GAME_HTML ? 'ALL OUT GT' : 'ALL OUT GT – 무료 브라우저 레이싱 게임');
   expect(meta('property', 'og:image:alt')).toContain('ALL OUT GT 로고');
   // 카카오톡 카드는 설명을 한 줄(맥 카드에서 「설치 없이 PC 브라우저에서 바로. 실사 슈퍼」 폭)에서 말줄임표로 자른다.
   // 공유 설명은 폰 카드에서도 한 줄에 들게 20자 이내로, 설치 없음·PC·실사 레이싱을 다 담는다. 검색용 설명은 길게 따로.
@@ -92,12 +93,15 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const cover = /<section class="cover"[\s\S]*?<\/section>/.exec(html)![0];
   expect([...cover.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
   expect(cover).toContain('<h1');
+  // h1에는 게임 이름과 첫 화면 한 줄이 함께 들어간다(검색 결과가 읽는 제목).
+  expect(cover).toMatch(/<h1 class="hero__title"[^>]*>[\s\S]*?ALL OUT GT[\s\S]*?<span class="hero__line">[^<]+<\/span>\s*<\/h1>/);
   for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', '링크 복사', 'id="tracks"', 'href="#tracks"'])
     expect(html).not.toContain(gone);
   // 휴대폰에는 시작 버튼 대신 한 줄 안내.
   expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
-  expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
+  // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번.
+  expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
   // 첫 화면은 사진 셋이 차례로 바뀐다(D4안: 네오 시티의 노을 → 네오 시티 부가티 → 크레센트 베이의 노을). 비 오는 밤은 빠졌다. 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
@@ -106,24 +110,28 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(slides[0]).toContain('fetchpriority="high"');
   expect(cover).toMatch(/<button type="button" role="tab" aria-selected="true" id="slide-tab-dusk"/);
   for (const t of slides.slice(1)) expect(t).toMatch(/ data-src="/);
-  expect(html).not.toContain('night-rain');
+  expect(cover).not.toContain('night-rain');
   expect([...cover.matchAll(/data-slide-tab/g)]).toHaveLength(3);
   expect(cover).toContain('data-slide-pause');
   // 첫 장이 LCP라 미리 받는다(같은 srcset).
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
   expect(slides[0]).toContain(`srcset="${pre}"`);
   expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
-  // 「게임 화면」(D4안, D2+안에서 옮김): 서킷과 조작법 사이의 기운 스크린샷 띠 한 줄. HUD 없는 사진 네 장(바로 위 서킷 띠 두 장은 쓰지 않는다), 늦게 받는다. 사진 위 글은 없다.
-  // 읽는 사람에게는 첫 목록 하나(alt 있음)만 보이고, 이어 붙인 사본은 aria-hidden에 alt가 비어 있다. 띠는 키보드 초점을 받는 영역이다.
+  // 「게임 화면」(D4안, D2+안에서 옮김, 5인 검토 2026-12-13): 조작법과 자주 묻는 질문 사이의 기운 스크린샷 띠 한 줄. 페이지 다른 곳에 없는 사진 다섯 장, 늦게 받는다. 사진 위 글은 없다.
+  // 제목은 화면에서 숨기고(sr-only), 띠 위에 마지막 시작 버튼 하나(터치에서는 숨김). 읽는 사람에게는 첫 목록 하나(alt 있음)만 보이고,
+  // 이어 붙인 사본은 aria-hidden에 alt가 비어 있다. 띠는 키보드 초점을 받는 영역이다.
   const gallery = /<section class="block gallery" id="gallery"[\s\S]*?<\/section>/.exec(html)![0];
-  expect(html.indexOf('id="gallery"')).toBeGreaterThan(html.indexOf('id="circuits"'));
-  expect(html.indexOf('id="gallery"')).toBeLessThan(html.indexOf('id="guide"'));
+  expect(html.indexOf('id="gallery"')).toBeGreaterThan(html.indexOf('id="guide"'));
+  expect(html.indexOf('id="gallery"')).toBeLessThan(html.indexOf('id="faq"'));
+  expect(gallery).toContain('<h2 class="sr-only" id="gallery-title">게임 화면</h2>');
+  expect(gallery).toMatch(/<div class="gallery__go hide-touch">[\s\S]*?<a class="btn btn--go cta" href="\/play\/" data-play>게임 시작<\/a>/);
   const lists = [...gallery.matchAll(/<ul class="marquee__track"([^>]*)>([\s\S]*?)<\/ul>/g)];
   expect(lists).toHaveLength(2);
   const readable = lists.filter((m) => !m[1]!.includes('aria-hidden'));
   expect(readable).toHaveLength(1);
   const shots = (body: string): string[] => [...body.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
-  expect(shots(readable[0]![2]!).map(photo)).toEqual(['stadium-car', 'track-coast', 'feature-cars', 'cond-sunset']);
+  const galleryPhotos = shots(readable[0]![2]!).map(photo);
+  expect(galleryPhotos).toEqual(['stadium-car', 'cond-night-rain', 'city-street', 'feature-race', 'hero-night-rain']);
   for (const t of shots(readable[0]![2]!)) expect(t).toMatch(/alt="[^"]+"/);
   for (const m of lists.slice(1)) for (const t of shots(m[2]!)) expect(t).toContain('alt=""');
   for (const t of shots(gallery)) expect(t).toContain('loading="lazy"');
@@ -131,9 +139,10 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(gallery).toContain('data-marquee-pause');
   expect(gallery).not.toMatch(/<figcaption|class="shot__cap|marquee__row--rev/);
   // 같은 사진은 페이지에 한 번만 쓴다(크레센트 베이 서킷 띠는 같은 시네마틱의 다른 자리를 잘라 만든 따로 된 사진 circuit-coast).
-  // 단, 게임 화면 띠는 흐름을 잇기 위해 일부러 사진을 되풀이한다: 띠 밖에서만 센다.
+  // 단, 게임 화면 띠는 흐름을 잇기 위해 일부러 사진을 되풀이한다: 띠 밖에서만 센다. 띠의 사진은 띠 밖 어디에도 없다(5인 검토).
   const photos = [...html.replace(gallery, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
   expect(new Set(photos).size).toBe(photos.length);
+  for (const p of galleryPhotos) expect(photos).not.toContain(p);
   // 서킷 띠(D3안): 넓은 사진 띠 둘, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
   const circuits = /<section class="block circuits" id="circuits"[\s\S]*?<\/section>/.exec(html)![0];
   expect([...circuits.matchAll(/<li class="circuit /g)]).toHaveLength(2);

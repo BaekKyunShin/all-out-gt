@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import type { OutputAsset, OutputBundle } from 'rolldown';
 import type { Connect, Plugin } from 'vite';
-import { latestNews, newsDate, renderNews } from './news';
+import { latestNews, newsDate, pruneNewsTabs, renderNews } from './news';
 import { GAME_PARAMS } from './params';
 import { trackKm } from './tracklen';
 
@@ -37,7 +37,7 @@ export function landingSite(): Plugin {
       order: 'pre',
       handler(html, ctx) {
         if (!ctx.path.startsWith('/site/')) return html;
-        return html
+        return pruneNewsTabs(html)
           .replace('<!--@news-->', () => renderNews(undefined, date))
           .replace('<!--@latest-->', () => latestNews())
           .replace(/<!--@km:([a-z]+)-->/g, (_m, id: string) => trackKm(id))

@@ -77,7 +77,7 @@ const auth = initAuth((s) => {
   const sample = document.querySelector<HTMLElement>('[data-records-sample]');
   if (sample) {
     sample.hidden = !(s && root.hasAttribute('data-preview'));
-    sample.textContent = s?.label ?? '미리보기 예시';
+    sample.textContent = s?.label ?? '예시';
   }
   const laps = s ? accountLaps(s) : [];
   document.querySelector('[data-acct-laps]')?.replaceChildren(

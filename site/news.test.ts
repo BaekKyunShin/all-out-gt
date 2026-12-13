@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NEWS, NEWS_MAX, NEWS_TABS, newsDate, renderNews } from './news';
+import { NEWS, NEWS_MAX, NEWS_TABS, newsDate, pruneNewsTabs, renderNews } from './news';
 
 describe('newsDate', () => {
   it('월.일(요일) 형식, 요일은 달력으로 계산한다', () => {
@@ -45,5 +45,20 @@ describe('renderNews N 표시', () => {
   it('첫 화면 줄 수만큼만 그린다', () => {
     const many = Array.from({ length: NEWS_MAX + 3 }, () => item('2026-12-01'));
     expect(renderNews(many).match(/news__row/g)).toHaveLength(NEWS_MAX);
+  });
+});
+
+describe('pruneNewsTabs', () => {
+  const tabs = NEWS_TABS.map((t) => `            <button type="button" role="tab" aria-selected="false" data-tab="${t}" tabindex="-1">${t}</button>\n`).join('');
+  const item = (tag: '공지' | '업데이트' | '패치') => ({ date: '2026-12-01', tag, title: 't', source: 'abc1234' });
+  it('보이는 소식에 없는 분류의 탭은 빼고, 「전체」는 늘 남긴다', () => {
+    const out = pruneNewsTabs(tabs, [item('패치'), item('패치')]);
+    expect(out).toContain('data-tab="전체"');
+    expect(out).toContain('data-tab="패치"');
+    expect(out).not.toContain('data-tab="공지"');
+    expect(out).not.toContain('data-tab="업데이트"');
+  });
+  it('지금 소식은 세 분류가 다 있어 탭이 그대로다', () => {
+    expect(pruneNewsTabs(tabs)).toBe(tabs);
   });
 });
