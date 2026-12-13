@@ -1,5 +1,5 @@
 import type { ApiFailure, ApiResult } from '../../online/api';
-import { NICK_PROBLEM_TEXT, checkNick, type NickProblem } from '../../online/nickname';
+import { NICK_PROBLEM_TEXT, checkNick, nickKey, type NickProblem } from '../../online/nickname';
 import { checkPassword } from '../../online/password';
 import type { NickAnswer } from '../../online/types';
 
@@ -281,18 +281,50 @@ export function signedOut(mode: CardMode, failure: ApiFailure, detail?: string):
 /** 횟수 제한에 서버가 기다릴 시간을 알려 주지 않았을 때(앞단 방화벽의 429 등) 단추를 끄는 시간. */
 export const LOCK_FALLBACK_SEC = 60;
 
-/** 횟수 제한 뒤 단추를 끄는 시간(ms): 서버가 알려 준 초(그 한도의 창 길이 — 위쪽 어림), 모르면 1분. 지나면 다시 켜고 그 한 줄도 지운다. */
+/** 횟수 제한 뒤 단추를 끄는 시간(ms): 서버가 알려 준 초(그 한도의 창 길이 — 위쪽 어림), 모르면 1분. 지나면 다시 켜고 그 한 줄도 지운다(newLock). */
 export function lockMs(retryAfterSec?: number): number {
   const sec = retryAfterSec !== undefined && retryAfterSec > 0 ? retryAfterSec : LOCK_FALLBACK_SEC;
   return sec * 1000;
 }
 
+/** 횟수 제한 잠금 하나. 화면은 탭(모양)마다 따로 기억한다 — 탭을 오가도 같은 한도면 풀리지 않는다. */
+export interface CardLock {
+  /** 풀리는 시각(부른 쪽 시계 — performance.now 등, ms). */
+  until: number;
+  /** 로그인: 잠긴 닉네임(로그인 한도는 닉네임마다 — 다른 닉네임은 걸리지 않는다). 계정 만들기(접속 주소마다)·지우기(그 계정)는 없다. */
+  nick?: string;
+  /** 잠긴 동안 단추 위 한 줄(failureText). */
+  text: string;
+}
+
+/** 보낸 뒤 limited → 그 탭의 잠금(지금부터 lockMs 동안, 로그인은 보낸 닉네임에). */
+export function newLock(mode: CardMode, now: number, nick: string, text: string, retryAfterSec?: number): CardLock {
+  const until = now + lockMs(retryAfterSec);
+  return mode === 'login' ? { until, nick, text } : { until, text };
+}
+
 /**
- * 잠긴 동안 이 칸을 고치면 풀리나: 로그인의 닉네임만(다른 계정 — 로그인 한도는 닉네임마다 센다). 비밀번호만 고쳐서는 같은 한도라 그대로
- * 기다린다(계정 만들기 한도는 접속 주소마다라 어느 칸도 아니다). 탭을 바꾸면(다른 일) 화면이 따로 푼다.
+ * 그 탭에 지금 잠금이 걸려 있나: 시간이 남았고, 로그인은 잠긴 닉네임과 같은 이름일 때(nickKey — 대소문자·닮은 글자만 다르면 서버도 같은 이름).
+ * 비밀번호만 고쳐서는 같은 한도라 그대로, 로그인의 닉네임을 다른 이름으로 고치면 풀리고 되돌리면 다시 걸린다.
  */
-export function releasesLock(mode: CardMode, field: CardField): boolean {
-  return mode === 'login' && field === 'nick';
+export function lockHolds(mode: CardMode, lock: CardLock | undefined, now: number, nick: string): boolean {
+  if (!lock || now >= lock.until) return false;
+  return mode !== 'login' || nickKey(lock.nick ?? '') === nickKey(nick);
+}
+
+/**
+ * 탭을 바꿀 때 닉네임 칸: 로그인 탭에 미리 채운 내 닉네임(last) 그대로 계정 만들기로 가면 비운다(내 이름을 물으면 「다른 사람이 쓰고 있는…」이 뜬다).
+ * 비운 채 로그인 탭으로 돌아오면 다시 채운다. 친 것은 그대로 둔다.
+ */
+export function nickOnSwitch(to: 'signup' | 'login', nick: string, last?: string): string {
+  if (to === 'signup') return last !== undefined && nick === last ? '' : nick;
+  return nick === '' && last ? last : nick;
+}
+
+/** 가입·로그인 성공 답의 닉네임: 글자이고 비지 않았을 때만(서버가 지키지만 — 아니면 화면은 서버 오류로 다룬다. AccountState.set이 빈 닉네임에 던진다). */
+export function answeredNick(value: unknown): string | undefined {
+  const nickname = typeof value === 'object' && value !== null ? (value as { nickname?: unknown }).nickname : undefined;
+  return typeof nickname === 'string' && nickname.trim() !== '' ? nickname : undefined;
 }
 
 /** 설정 화면 「계정」 줄의 상태. armed = 로그아웃을 한 번 눌러 확인을 기다리는 중(일시정지 화면의 두 번 누르기와 같은 규칙). */

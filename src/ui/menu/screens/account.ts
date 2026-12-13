@@ -7,20 +7,23 @@ import {
   ACCOUNT_TEXT,
   NICK_CHECK_DELAY_MS,
   afterFailure,
+  answeredNick,
   canSubmit,
   enterLabel,
   enterTarget,
   failureText,
   firstEmpty,
   localNickCheck,
-  lockMs,
+  lockHolds,
+  newLock,
   nickCheckDue,
   nickCheckOf,
   nickFromFailure,
+  nickOnSwitch,
   openCard,
-  releasesLock,
   signedOut,
   type CardField,
+  type CardLock,
   type CardForm,
   type CardMode,
 } from '../../online/accountModel';
@@ -33,15 +36,17 @@ import { MOVE_V, backPrompt } from './common';
  * 돌리지 않아 결과 판이 그대로 보인다(배경 카메라 구도도 두지 않는다). 카드 모습·규칙은 src/ui/online(accountCard · accountModel).
  *
  * - 처음: 로그인으로 열면 이 기기에서 로그인한 적이 있을 때 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭. 포커스는 빈 첫 칸.
+ *   미리 채운 닉네임 그대로 계정 만들기로 바꾸면 비운다(내 이름에 「다른 사람이 쓰고 있는…」이 뜨지 않게), 비운 채 돌아오면 다시 채운다.
  * - 닉네임 확인(계정 만들기): 멈춘 뒤 400ms(한글 조합 중이면 끝날 때까지 미룸) — 규칙은 브라우저가 먼저, 맞으면 서버에 묻는다.
  *   그사이 글자가 바뀌었으면 늦게 온 답을 버린다. 묻지 못하면 규칙 안내 그대로 보내기를 막지 않는다(가입 때 서버가 다시 본다).
  * - Enter: 다음 칸, 다 맞으면 보내기(accountModel.enterTarget). 입력 중 Enter도 메뉴가 이 화면 onKey로 넘긴다.
  * - 보내기 성공: 로그인·계정 만들기는 account.set → online.loggedIn(결과 판을 「확인 중」으로 · 못 올린 기록 올리기) → 닫기,
  *   계정 지우기는 로그아웃 + 마지막 닉네임도 잊고 닫기. 실패면 단추 위 한 줄(가입 때의 닉네임 거절은 닉네임 칸), 틀리면 비밀번호를 비우고,
- *   횟수 제한이면 알려 준 시간 동안 단추를 끈다(로그인은 닉네임을 고치면, 어느 쪽이든 탭을 바꾸면 풀린다).
+ *   횟수 제한이면 알려 준 시간 동안 단추를 끈다(탭마다 따로 기억 — 로그인은 잠긴 닉네임일 때만, 계정 만들기·지우기는 시간만).
+ *   성공 답인데 닉네임이 비었으면 서버 오류로 다룬다.
  * - 닫기는 Esc만. 입력칸 밖의 ⌫는 아무 일도 하지 않는다(메뉴 공통의 뒤로도, 결과 화면의 다시 시작도 아니다 — 입력칸 안의 ⌫는 글자).
  * - 보내는 중에 닫으면: 서버에서는 이미 일어난 일이라 늦게 온 성공은 계정 상태에만 반영하고(로그인·지우기) 화면·메뉴는 건드리지 않는다.
- *   늦게 온 실패·닉네임 답은 버린다. 계정 지우기를 여는 동안 다른 곳(다른 탭·로그인 풀림)에서 로그인이 바뀌면 닫는다.
+ *   계정 지우기의 늦은 auth(로그인 풀림)도 계정 상태에는 반영한다. 그 밖의 늦은 실패·닉네임 답은 버린다. 계정 지우기를 여는 동안 다른 곳(다른 탭·로그인 풀림)에서 로그인이 바뀌면 닫는다.
  */
 export const account: ScreenRender = (ctx, root) => {
   const online = ctx.on.online;
@@ -50,7 +55,9 @@ export const account: ScreenRender = (ctx, root) => {
   const { api, account: state } = online;
 
   const intent = ctx.accountIntent;
-  const start = openCard(intent, state.lastNickname);
+  /** 이 기기에서 마지막으로 로그인한 닉네임(로그인으로 열 때 — 로그인 탭 미리 채우기). */
+  const last = intent === 'login' ? state.lastNickname : undefined;
+  const start = openCard(intent, last);
   /** 계정 지우기: 지울 계정(여는 동안 로그인이 이것에서 바뀌면 닫는다). */
   const deleting = intent === 'delete' ? state.nickname : undefined;
   const v: AccountCardView = { mode: start.mode, nick: start.nick, nickCheck: { kind: 'idle' }, password: '', again: '', nickname: deleting };
@@ -64,6 +71,8 @@ export const account: ScreenRender = (ctx, root) => {
   /** 닉네임 확인 차례: 글자를 고치거나 새로 물을 때마다 올라, 늦게 온 답을 버린다. */
   let checkSeq = 0;
   let lockTimer = 0;
+  /** 횟수 제한 잠금: 탭마다 따로(탭을 오가도 같은 한도면 그대로 — accountModel.lockHolds). */
+  const locks: Partial<Record<CardMode, CardLock>> = {};
   /** 계정 지우기를 이 화면이 끝내는 중(스스로 부른 로그아웃 알림에 닫기가 겹치지 않게). */
   let leaving = false;
 
@@ -127,20 +136,28 @@ export const account: ScreenRender = (ctx, root) => {
   };
 
   // ── 횟수 제한 잠금 ──
-  const lock = (retryAfterSec: number | undefined): void => {
-    v.locked = true;
+  /**
+   * 지금 탭의 잠금을 맞춘다: 걸려 있으면 단추를 끄고 그 한 줄을 두고 풀릴 때 다시 본다(타이머가 조금 일찍 깨도 남은 만큼 다시 잰다),
+   * 안 걸렸으면 잠금과 그 한 줄을 걷는다(탭을 바꿈 · 로그인 닉네임을 다른 이름으로 고침 · 시간이 지남).
+   */
+  const syncLock = (): void => {
     clearTimeout(lockTimer);
-    lockTimer = window.setTimeout(() => {
-      unlock();
-      render();
-    }, lockMs(retryAfterSec));
-  };
-  /** 잠금과 그 한 줄을 걷는다. */
-  const unlock = (): void => {
-    clearTimeout(lockTimer);
-    if (!v.locked) return;
-    v.locked = false;
-    v.error = undefined;
+    const lock = locks[v.mode];
+    const now = performance.now();
+    if (lock && lockHolds(v.mode, lock, now, v.nick)) {
+      v.locked = true;
+      v.error = lock.text;
+      lockTimer = window.setTimeout(() => {
+        syncLock();
+        render();
+      }, lock.until - now);
+      return;
+    }
+    if (lock && now >= lock.until) delete locks[v.mode];
+    if (v.locked) {
+      v.locked = false;
+      v.error = undefined;
+    }
   };
 
   // ── 보내기 ──
@@ -151,35 +168,44 @@ export const account: ScreenRender = (ctx, root) => {
     v.error = undefined;
     render();
     const stamp = state.stamp();
-    const r: ApiResult<AccountAnswer | null> =
-      mode === 'delete' ? await api.deleteAccount(v.password) : mode === 'signup' ? await api.signup(v.nick, v.password) : await api.login(v.nick, v.password);
+    const sentNick = v.nick;
+    let r: ApiResult<AccountAnswer | null> =
+      mode === 'delete' ? await api.deleteAccount(v.password) : mode === 'signup' ? await api.signup(sentNick, v.password) : await api.login(sentNick, v.password);
+    const nickname = r.ok && mode !== 'delete' ? answeredNick(r.value) : undefined;
+    // 성공 답인데 닉네임이 없으면(서버·앞단 버그) 서버 오류로 — 빈 닉네임으로 로그인 상태를 두지 않고(set이 던진다) 「보내는 중」에 멈추지 않게
+    if (r.ok && mode !== 'delete' && nickname === undefined) r = { ok: false, error: 'server', detail: 'nickname' };
     if (r.ok) {
       // 서버에서는 이미 일어난 일: 화면을 닫았어도 계정 상태는 맞춘다(화면·메뉴는 떠 있을 때만)
       if (mode === 'delete') {
         leaving = true;
         state.clear({ forget: true });
       } else {
-        state.set((r.value as AccountAnswer).nickname);
+        state.set(nickname!);
         online.loggedIn();
       }
       close();
       return;
     }
-    if (!alive) return;
-    v.busy = false;
     if (signedOut(mode, r.error, r.detail)) {
-      // 계정 지우기인데 로그인이 풀려 있었다: 로그인 전으로(보낸 뒤 다른 곳에서 다시 로그인했으면 그대로) — 지울 계정이 없으니 닫는다
+      // 계정 지우기인데 로그인이 풀려 있었다(닫은 뒤에 와도 — 서버가 말한 사실): 로그인 전으로(보낸 뒤 다른 곳에서 다시 로그인했으면 그대로),
+      // 지울 계정이 없으니 닫는다
       leaving = true;
       state.clearIf(stamp);
       close();
       return;
     }
+    if (!alive) return;
+    v.busy = false;
     const nick = nickFromFailure(mode, r.error, r.detail);
+    const text = failureText(mode, r.error, r.retryAfterSec, r.detail);
     if (nick) v.nickCheck = nick;
-    else v.error = failureText(mode, r.error, r.retryAfterSec, r.detail);
+    else v.error = text;
     const after = afterFailure(mode, r.error);
     if (after.clearPassword) v.password = '';
-    if (after.lock) lock(r.retryAfterSec);
+    if (after.lock) {
+      locks[mode] = newLock(mode, performance.now(), sentNick, text, r.retryAfterSec);
+      syncLock();
+    }
     render();
     // 보내기 단추에서 보냈는데 단추가 꺼졌으면(비밀번호를 비움 · 잠금 · 닉네임 거절) 포커스가 꺼진 단추에 남지 않게 고칠 칸으로
     if (ctx.focus.current === card.submit && card.submit.disabled) ctx.focus.focus(card.fields[firstEmpty(form())]);
@@ -201,19 +227,20 @@ export const account: ScreenRender = (ctx, root) => {
         return;
       }
       v.mode = mode;
-      unlock();
       v.error = undefined;
+      v.locked = false;
+      v.nick = nickOnSwitch(mode, v.nick, last);
       dropCheck();
       v.nickCheck = { kind: 'idle' };
+      // 그 탭의 잠금(탭을 오가도 같은 한도면 그대로)
+      syncLock();
       // 로그인 탭에서 친 닉네임은 계정 만들기로 오면 바로 묻는다(멈출 일이 없었다)
       if (mode === 'signup' && v.nick.trim() !== '') ask();
       render();
     },
     onInput(field, value, isComposing) {
-      // 잠긴 동안에는 잠금을 푸는 칸(로그인의 닉네임)을 고칠 때만 그 한 줄을 걷는다 — 아니면 단추가 왜 꺼졌는지 남겨 둔다
-      if (v.locked) {
-        if (releasesLock(v.mode, field)) unlock();
-      } else v.error = undefined;
+      // 잠긴 동안에는 그 한 줄을 남겨 둔다(단추가 왜 꺼졌는지) — 잠금이 풀리는지는 값을 바꾼 뒤 syncLock이 본다
+      if (!v.locked) v.error = undefined;
       if (field === 'nick') {
         v.nick = value;
         if (v.mode === 'signup') {
@@ -225,6 +252,7 @@ export const account: ScreenRender = (ctx, root) => {
         }
       } else if (field === 'password') v.password = value;
       else v.again = value;
+      syncLock();
       render();
     },
     onLeave(field) {

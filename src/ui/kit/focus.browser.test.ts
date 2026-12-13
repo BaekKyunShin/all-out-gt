@@ -490,6 +490,30 @@ describe('FocusScope — 마우스', () => {
     expect(scope.current).toBe(a);
   });
 
+  it('글을 쓰는 칸에 있는 동안은 포인터를 움직이기만 해서는 포커스를 옮기지 않는다(치던 글자가 다른 칸·단추로 새지 않게) — 누르면 옮긴다', async () => {
+    const field = document.createElement('input');
+    field.type = 'password';
+    field.className = 'k-f';
+    screen.append(field);
+    const ok = button(screen, '보내기', noop);
+    scope.reset(screen, field);
+    expect(document.activeElement).toBe(field);
+    pointTo(ok);
+    expect(scope.current).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect(ok.classList.contains('is-focus')).toBe(false);
+    await userEvent.type(field, 'ab');
+    expect(field.value).toBe('ab');
+    // 누르면 그대로 옮긴다
+    await userEvent.click(ok);
+    expect(scope.current).toBe(ok);
+    expect(document.activeElement).toBe(ok);
+    // 칸을 떠난 뒤에는 다시 올리기만 해도 옮긴다
+    const other = button(screen, '하나 더', noop);
+    pointTo(other);
+    expect(scope.current).toBe(other);
+  });
+
   it('포인터가 화면 밖으로 나가도 고른 칸으로 돌아간다', () => {
     const seg = seg3();
     scope.reset(screen);

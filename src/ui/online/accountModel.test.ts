@@ -7,6 +7,7 @@ import {
   SUBMIT_LABEL,
   accountDetail,
   afterFailure,
+  answeredNick,
   canSubmit,
   confirmHint,
   enterLabel,
@@ -14,15 +15,17 @@ import {
   failureText,
   firstEmpty,
   localNickCheck,
+  lockHolds,
   lockMs,
   nickCheckDue,
   nickCheckOf,
   nickFromFailure,
+  newLock,
   nickHint,
+  nickOnSwitch,
   nickProblemText,
   openCard,
   passwordHint,
-  releasesLock,
   signedOut,
   type CardForm,
 } from './accountModel';
@@ -271,14 +274,51 @@ describe('횟수 제한 — 기다리는 동안 단추를 끈다', () => {
     expect(lockMs(Number.NaN)).toBe(60_000);
   });
 
-  it('로그인의 닉네임을 고치면 풀린다(다른 계정 — 로그인 한도는 닉네임마다), 비밀번호만 고쳐서는 같은 한도라 그대로', () => {
-    expect(releasesLock('login', 'nick')).toBe(true);
-    expect(releasesLock('login', 'password')).toBe(false);
-    expect(releasesLock('delete', 'password')).toBe(false);
+  it('잠금은 그 탭의 한도: 시간이 남은 동안 — 로그인은 잠긴 닉네임 그대로일 때만(한도는 닉네임마다, 대소문자·닮은 글자는 같은 이름)', () => {
+    const login = newLock('login', 1000, '달리는거북이', '로그인을 너무…', 900);
+    expect(login).toEqual({ until: 901_000, nick: '달리는거북이', text: '로그인을 너무…' });
+    expect(lockHolds('login', login, 1000, '달리는거북이')).toBe(true);
+    expect(lockHolds('login', login, 900_999, '달리는거북이')).toBe(true);
+    expect(lockHolds('login', login, 901_000, '달리는거북이')).toBe(false);
+    expect(lockHolds('login', login, 2000, '다른닉')).toBe(false);
+    const kim = newLock('login', 0, 'KimGT', 'x', 60);
+    expect(lockHolds('login', kim, 1, 'kimgt')).toBe(true);
+    expect(lockHolds('login', kim, 1, 'K1mGT')).toBe(true);
+    expect(lockHolds('login', undefined, 1, 'KimGT')).toBe(false);
   });
 
-  it('계정 만들기 한도는 접속 주소마다라 칸을 고쳐도 그대로', () => {
-    for (const field of ['nick', 'password', 'again'] as const) expect(releasesLock('signup', field), field).toBe(false);
+  it('계정 만들기 한도는 접속 주소마다·지우기는 그 계정 — 칸을 고쳐도 시간만 본다', () => {
+    const signup = newLock('signup', 0, '거북이', 'x');
+    expect(signup.nick).toBeUndefined();
+    expect(signup.until).toBe(60_000);
+    expect(lockHolds('signup', signup, 1, '아무이름')).toBe(true);
+    expect(lockHolds('delete', newLock('delete', 0, '', 'x', 10), 9_999, '')).toBe(true);
+    expect(lockHolds('delete', newLock('delete', 0, '', 'x', 10), 10_000, '')).toBe(false);
+  });
+});
+
+describe('탭을 바꿀 때의 닉네임', () => {
+  it('로그인 탭에 미리 채운 내 닉네임 그대로 계정 만들기로 가면 비운다(내 이름에 「다른 사람이 쓰고 있는…」이 뜨지 않게)', () => {
+    expect(nickOnSwitch('signup', '달리는거북이', '달리는거북이')).toBe('');
+    expect(nickOnSwitch('signup', '새이름', '달리는거북이')).toBe('새이름');
+    expect(nickOnSwitch('signup', '새이름')).toBe('새이름');
+  });
+
+  it('비운 채 로그인 탭으로 돌아오면 다시 채운다(친 것은 그대로)', () => {
+    expect(nickOnSwitch('login', '', '달리는거북이')).toBe('달리는거북이');
+    expect(nickOnSwitch('login', '새이름', '달리는거북이')).toBe('새이름');
+    expect(nickOnSwitch('login', '')).toBe('');
+  });
+});
+
+describe('가입·로그인 성공 답의 닉네임', () => {
+  it('글자이고 비지 않았을 때만 — 아니면 없음(화면은 서버 오류로 다룬다)', () => {
+    expect(answeredNick({ nickname: '달리는거북이' })).toBe('달리는거북이');
+    expect(answeredNick({ nickname: '' })).toBeUndefined();
+    expect(answeredNick({ nickname: '  ' })).toBeUndefined();
+    expect(answeredNick({ nickname: 3 })).toBeUndefined();
+    expect(answeredNick({})).toBeUndefined();
+    expect(answeredNick(null)).toBeUndefined();
   });
 });
 

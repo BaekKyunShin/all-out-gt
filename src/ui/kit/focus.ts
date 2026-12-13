@@ -1,4 +1,4 @@
-import { nextIndex, type Dir, type NavItem } from './focusNav';
+import { isTyping, nextIndex, type Dir, type NavItem } from './focusNav';
 
 /**
  * 포커스 범위: 한 화면 안의 포커스 가능한 부품(`.k-f`) 사이를 방향키·마우스로 옮기고,
@@ -15,6 +15,7 @@ import { nextIndex, type Dir, type NavItem } from './focusNav';
  * - `data-plate="ring"`      (부품에) 판이 원으로 감싼다(색 견본). `data-plate="none"`이면 판 없이 `.is-focus`만.
  *
  * 끝에서 도는 규칙(설계 8절): 위아래는 화면 전체에서 언제나 돌고, 좌우는 어떤 묶음에서도 줄 끝에서 멈춘다.
+ * 마우스 올림은 포커스를 옮기지만, 글을 쓰는 칸(input·textarea)에 있는 동안은 누를 때만 옮긴다.
  * 실제 포커스(document.activeElement)는 언제나 흰 판이 있는 항목이다 — Tab도, 빈 곳을 누르는 것도 둘을 갈라놓지 않는다.
  */
 
@@ -331,6 +332,9 @@ export class FocusScope {
     if (e.clientX === this.lastX && e.clientY === this.lastY) return;
     this.lastX = e.clientX;
     this.lastY = e.clientY;
+    // 글을 쓰는 칸에 있는 동안은 올리기만으로 옮기지 않는다(누르면 옮긴다): 비밀번호를 치다 손이 트랙패드에 닿아 포커스가 닉네임 칸·보내기 단추로
+    // 넘어가면 나머지 글자가 다른 칸에 평문으로 들어가거나 Space가 덜 친 비밀번호를 보낸다.
+    if (isTyping({ target: document.activeElement })) return;
     const over = e.target instanceof Element ? e.target : null;
     const target = over?.closest<HTMLElement>(FOCUSABLE) ?? null;
     if (target === this.cur) return;

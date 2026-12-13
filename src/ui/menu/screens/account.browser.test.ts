@@ -197,17 +197,55 @@ describe('계정 화면 — 닉네임 확인(계정 만들기)', () => {
     expect(api.nicks).toHaveLength(0);
   });
 
-  it('로그인 탭에서 계정 만들기로 바꾸면 이미 친 닉네임을 바로 묻는다', async () => {
+  it('로그인 탭에 미리 채운 내 닉네임 그대로 계정 만들기로 바꾸면 비우고(묻지 않는다), 로그인 탭으로 돌아오면 다시 채운다', async () => {
     loggedOutAs('달리는거북이');
+    api.autoNick = () => ({ ok: true, value: { available: false, problem: 'taken' } });
+    openFromMain();
+    await press('{ArrowUp}{ArrowUp}{ArrowLeft}');
+    expect(tab()).toBe('계정 만들기');
+    expect(input('nick').value).toBe('');
+    expect(hint('nick')).toBe(ACCOUNT_TEXT.nickRule);
+    await sleep(NICK_CHECK_DELAY_MS + 100);
+    expect(api.nicks).toHaveLength(0);
+    await press('{ArrowRight}');
+    expect(tab()).toBe('로그인');
+    expect(input('nick').value).toBe('달리는거북이');
+  });
+
+  it('로그인 탭에서 친 닉네임은 계정 만들기로 바꾸면 바로 묻는다', async () => {
     api.autoNick = () => available;
     openFromMain();
-    await press('{ArrowUp}{ArrowUp}');
-    expect(m.prompts()).toContain('←→');
-    await press('{ArrowLeft}');
+    await press('{ArrowUp}{ArrowRight}{ArrowDown}');
+    expect(tab()).toBe('로그인');
+    expect(active()).toBe(input('nick'));
+    await press('새거북이');
+    await sleep(NICK_CHECK_DELAY_MS + 100);
+    expect(api.nicks).toHaveLength(0);
+    await press('{ArrowUp}{ArrowLeft}');
     expect(tab()).toBe('계정 만들기');
     await expect.poll(() => api.nicks.length).toBe(1);
-    expect(api.nicks[0]!.args).toEqual(['달리는거북이']);
+    expect(api.nicks[0]!.args).toEqual(['새거북이']);
     await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+  });
+
+  it('한글 조합 중에는 묻지 않고, 조합이 끝난 뒤 400ms에 완성된 글자로 한 번 묻는다', async () => {
+    openFromMain();
+    const nick = input('nick');
+    nick.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    nick.value = '달ㄹ';
+    nick.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, inputType: 'insertCompositionText', data: 'ㄹ' }));
+    await sleep(NICK_CHECK_DELAY_MS + 150);
+    expect(api.nicks).toHaveLength(0);
+    // 조합 중의 낱자(「ㄹ」)를 규칙 위반으로 알리지도 않는다
+    expect(hint('nick')).toBe(ACCOUNT_TEXT.nickRule);
+    nick.value = '달리';
+    nick.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '리' }));
+    await sleep(NICK_CHECK_DELAY_MS / 2);
+    expect(api.nicks).toHaveLength(0);
+    await expect.poll(() => api.nicks.length).toBe(1);
+    expect(api.nicks[0]!.args).toEqual(['달리']);
+    await sleep(NICK_CHECK_DELAY_MS + 100);
+    expect(api.nicks).toHaveLength(1);
   });
 });
 
@@ -326,16 +364,71 @@ describe('계정 화면 — Enter · 보내기', () => {
     expect(error()).toBe('');
   });
 
-  it('로그인 횟수 제한은 닉네임을 고치면 풀린다(다른 계정)', async () => {
+  it('로그인 횟수 제한은 닉네임을 다른 이름으로 고치면 풀리고(다른 계정), 되돌리면 다시 걸린다', async () => {
     loggedOutAs('달리는거북이');
     openFromMain();
     await press('wrongpass{Enter}');
     api.logins[0]!.answer({ ok: false, error: 'limited', retryAfterSec: 900 });
     await expect.poll(() => submit().disabled).toBe(true);
+    const limited = error();
     await press('{ArrowUp}2');
-    expect(input('nick').value).toBe('달리는거북이2');
+    expect(input('nick').value).not.toBe('달리는거북이');
     expect(error()).toBe('');
     expect(submit().disabled).toBe(false);
+    await press('{Backspace}');
+    expect(input('nick').value).toBe('달리는거북이');
+    expect(error()).toBe(limited);
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('잠금은 탭마다: 로그인이 잠겨도 계정 만들기는 그대로, 로그인 탭으로 돌아오면 여전히 잠겨 있다', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('wrongpass{Enter}');
+    api.logins[0]!.answer({ ok: false, error: 'limited', retryAfterSec: 900 });
+    await expect.poll(() => submit().disabled).toBe(true);
+    const limited = error();
+    await press('{ArrowUp}{ArrowUp}{ArrowLeft}');
+    expect(tab()).toBe('계정 만들기');
+    expect(error()).toBe('');
+    await press('{ArrowRight}');
+    expect(tab()).toBe('로그인');
+    expect(input('nick').value).toBe('달리는거북이');
+    expect(error()).toBe(limited);
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('계정 만들기 잠금도 탭을 오가도 풀리지 않는다(한도는 접속 주소마다 — 시간만)', async () => {
+    api.autoNick = () => available;
+    openFromMain();
+    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    await press('{Enter}');
+    api.signups[0]!.answer({ ok: false, error: 'limited', retryAfterSec: 3600 });
+    await expect.poll(() => error()).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
+    // 확인 칸 → 비밀번호 → 닉네임 → 세그먼트(꺼진 단추는 건너뛴다)
+    await press('{ArrowUp}{ArrowUp}{ArrowUp}');
+    expect(m.prompts()).toContain('←→');
+    await press('{ArrowRight}{ArrowLeft}');
+    expect(tab()).toBe('계정 만들기');
+    expect(error()).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
+    expect(submit().disabled).toBe(true);
+    // 닉네임을 바꿔도 같은 한도
+    await press('{ArrowDown}x');
+    expect(submit().disabled).toBe(true);
+    expect(error()).not.toBe('');
+  });
+
+  it('성공 답인데 닉네임이 비었으면 서버 오류로 다루고 멈추지 않는다', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('secret!!{Enter}');
+    api.logins[0]!.answer({ ok: true, value: { nickname: '' } });
+    await expect.poll(() => error()).toBe(ACCOUNT_TEXT.server);
+    expect(submit().classList.contains('is-busy')).toBe(false);
+    expect(account.nickname).toBeUndefined();
+    expect(loggedIn).toEqual([]);
+    expect(m.screen()).toBe('account');
   });
 });
 
@@ -403,19 +496,31 @@ describe('계정 화면 — 닫기 · 키', () => {
     expect(loggedIn).toEqual(['달리는거북이']);
   });
 
-  it('닫은 뒤 늦게 온 실패·닉네임 답은 아무것도 건드리지 않는다', async () => {
+  it('닫은 뒤 늦게 온 닉네임 답·로그인 실패는 아무것도 건드리지 않는다', async () => {
+    loggedOutAs('달리는거북이');
     openFromMain();
-    await press('거북이');
+    await press('wrongpass{Enter}{Escape}');
+    expect(m.screen()).toBe('main');
+    api.logins[0]!.answer({ ok: false, error: 'auth' });
+    await settle();
+    expect(m.screen()).toBe('main');
+    expect(account.nickname).toBeUndefined();
+    expect(account.lastNickname).toBe('달리는거북이');
+    m.menu.openAccount('login');
+    await press('{ArrowUp}{ArrowUp}{ArrowLeft}{ArrowDown}turtle');
     await expect.poll(() => api.nicks.length).toBe(1);
     await press('{Escape}');
     api.nicks[0]!.answer(available);
     await settle();
     expect(m.screen()).toBe('main');
-    // 닫은 뒤에는 멈춘 뒤 400ms가 지나도 묻지 않는다
-    m.menu.openAccount('login');
+  });
+
+  it('닫은 뒤에는 멈춘 뒤 400ms가 지나도 닉네임을 묻지 않는다(타이머를 치운다)', async () => {
+    openFromMain();
     await press('abc{Escape}');
+    expect(m.screen()).toBe('main');
     await sleep(NICK_CHECK_DELAY_MS + 100);
-    expect(api.nicks).toHaveLength(1);
+    expect(api.nicks).toHaveLength(0);
   });
 });
 
@@ -461,6 +566,42 @@ describe('계정 화면 — 계정 지우기', () => {
     await expect.poll(() => m.screen()).toBe('settings');
     expect(account.nickname).toBeUndefined();
     expect(account.lastNickname).toBe('달리는거북이');
+  });
+
+  it('보내는 중에 닫아도 늦게 온 성공은 반영한다(로그아웃 + 마지막 닉네임 잊기) — 화면은 건드리지 않는다', async () => {
+    account.set('달리는거북이');
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    await press('secret!!{Enter}{Escape}');
+    expect(m.screen()).toBe('settings');
+    api.deletes[0]!.answer({ ok: true, value: null });
+    await settle();
+    expect(m.screen()).toBe('settings');
+    expect(account.nickname).toBeUndefined();
+    expect(account.lastNickname).toBeUndefined();
+  });
+
+  it('보내는 중에 닫아도 늦게 온 auth(로그인 풀림)는 반영한다 — 마지막 닉네임은 남긴다', async () => {
+    account.set('달리는거북이');
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    await press('secret!!{Enter}{Escape}');
+    api.deletes[0]!.answer({ ok: false, error: 'auth' });
+    await settle();
+    expect(m.screen()).toBe('settings');
+    expect(account.nickname).toBeUndefined();
+    expect(account.lastNickname).toBe('달리는거북이');
+  });
+
+  it('닫은 뒤 늦게 온 비밀번호 틀림은 아무것도 건드리지 않는다', async () => {
+    account.set('달리는거북이');
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    await press('wrong!!!{Enter}{Escape}');
+    api.deletes[0]!.answer({ ok: false, error: 'auth', detail: 'password' });
+    await settle();
+    expect(m.screen()).toBe('settings');
+    expect(account.nickname).toBe('달리는거북이');
   });
 
   it('여는 동안 다른 곳에서 로그아웃하면(다른 탭 등) 닫는다', async () => {
