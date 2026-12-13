@@ -13,7 +13,7 @@ import { formatLapTime } from '../src/ui/hud/format';
  *   빈 순위표와 같은 출처 POST 하나만 본다(짧게 — 로그인 흐름은 크로미움 시험이 본다).
  * - 낡은 빌드·남은 기록 주의: playwright.config.ts는 4173에 떠 있는 서버를 그대로 쓴다(reuseExistingServer). 돌리기 전에 4173의 미리보기를 끈다.
  */
-const MENU = '/?quality=low&perfcheck=0';
+const MENU = '/play/?quality=low&perfcheck=0';
 const ORIGIN = 'http://localhost:4173';
 
 /** 키보드 한 바퀴 조작 고정본(src/sim/race/lapFixture.slow.test.ts가 만든다 — 해안 코스·마른 노면·911 GT3 RS·보조 끔). */
