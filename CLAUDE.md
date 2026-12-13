@@ -37,6 +37,7 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 | `timescale` | 1~8 | 시뮬레이션 배속(시험용) |
 | `keepinputs` | 플래그 | 자동 주행 기록 도전 판도 조작 기록을 남긴다(시험용 — 개발 서버·vitest에서만, 배포 빌드는 무시. `src/app/challengeReplay.browser.slow.test.ts`가 그 기록을 새 `SoloRun`으로 다시 달려 Game 루프가 차를 직접 건드리지 않는지 본다) |
 | `autostart` | 플래그 | 메뉴 없이 바로 시작 |
+| `hud` | `0` | 캔버스 위 UI(HUD·조작 안내·자막·메뉴)를 모두 숨긴다 — 소개용 게임 화면 캡처(`scripts/docs/landing-shots.mjs`). 메뉴도 안 보이므로 레이스 파라미터와 같이 쓴다 |
 | `debug` | 플래그 | 디버그 오버레이(F3로도 토글, 해상도 자동 조절 단계 `RES …` 줄 포함) |
 | `quality` | `low`·`medium`·`high`(기본) | 그래픽 품질(`src/render/core/quality.ts`). 없으면 설정 메뉴에 저장된 값. E2E는 `low` |
 | `drs` | `0` | 해상도 자동 조절 끄기(맨 위 단계 고정: 측정·화질 비교용, `src/render/core/dynamicResolution.ts`) |
