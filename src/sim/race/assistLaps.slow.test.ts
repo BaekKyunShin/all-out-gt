@@ -5,19 +5,21 @@ import { SIM_STEP } from '../step';
 import { ASSIST_LEVELS, assistsFor, type AssistLevel } from '../vehicle/assistLevels';
 import { calibrate } from '../vehicle/calibrate';
 import { flatTrack } from '../vehicle/testTracks';
-import { emptyInput } from '../vehicle/types';
+import { FULL_ASSISTS, NO_ASSISTS, emptyInput, type Assists } from '../vehicle/types';
 import { Vehicle } from '../vehicle/vehicle';
 import { soloStart, startSoloRun, type SoloKey } from './soloStart';
 
 /**
  * 주행 보조 단계별 랩 보고(온라인 기록판 1-b — 판정 시험이 아니라 보고용, 어느 단계가 빠른지는 단언하지 않는다).
  * 기록판은 보조 단계로 판을 나누지 않고 줄마다 단계만 보인다. 같은 차·트랙에서 보조 0(모두 켬)이 1(ABS + 드리프트 보조)·2(끔)보다
- * 확실히(0.5% 넘게) 빠르면 「보조를 켠 기록을 따로 둘지」 사용자에게 다시 묻는다 — 그 판단 재료를 표 둘로 찍는다.
+ * 확실히(0.5% 넘게) 빠르면 「보조를 켠 기록을 따로 둘지」 사용자에게 다시 묻는다 — 그 판단 재료를 표 셋으로 찍는다.
  *
  * 1) 한 바퀴: 키보드 시험 운전자(ai/keyboardDriver, 0/±1만 누른다)를 버릇 넷으로 돌려 차 셋 × 트랙 둘 × 보조 0·1·2, 마른 노면.
  *    벽에 닿은 틱·최대 차체 미끄럼각·미끄러진 시간을 함께 적어 운전자 한계(스핀·벽·미끄러짐)로 잃은 시간과 보조 자체의 이득을 가른다 —
  *    최대 미끄럼각이 45°를 넘으면 그 판은 한 번 이상 차가 돌았다(스핀).
+ *    해석 주의: 「공격」(굽이 0.9)은 목표 속도에 닿기 전에 미끄러지는 판(보조 1·2의 해안 여러 칸)에서 기본과 ms까지 같다 — 굽이 비율이 쓰이지 않았다.
  * 2) 직선: 같은 차를 평지 직선에서 키보드 가속(1)·제동(1)만으로 — 운전자 솜씨가 끼지 않는 접지 제어·ABS의 몫.
+ * 3) 보조 하나씩: 기본 운전자로 보조 묶음을 단계 밖 조합(자세 제어만 · 보조 1 + 자세 제어 등)까지 바꿔 랩 차이가 어느 보조에서 오는지 가른다.
  *
  * 차는 등급마다 한 대, 모두 뒷바퀴 굴림(접지 제어·자세 제어가 가장 크게 듣는 쪽): B 머스탱 GT500(760마력·1.9톤, B에서 출력이 가장 크다) ·
  * A 911 GT3 RS(한 바퀴 고정본의 차) · S 812 컴페티치오네(830마력, 뒷바퀴 굴림 중 가장 세다).
@@ -49,14 +51,19 @@ interface Lap {
   lapMs: number | undefined;
   /** 벽에 닿은 틱 수. */
   wallTicks: number;
-  /** 가장 큰 차체 미끄럼각(도). */
+  /** 가장 큰 차체 미끄럼각(도) — Vehicle.drifting처럼 8m/s보다 빠를 때만(벽에 부딪힌 뒤 느릴 때 튀는 값 빼기). */
   maxSlipDeg: number;
   /** 차체가 크게 미끄러진(10° 넘게, Vehicle.drifting) 틱의 비율(%). */
   slidePct: number;
 }
 
-function lap(key: SoloKey, style: KeyboardStyle): Lap {
+/** 미끄럼각을 재는 최소 속도(m/s, Vehicle.drifting과 같다). */
+const SLIP_SPEED = 8;
+
+/** assists = 보조 묶음을 단계(key.assists) 대신 이것으로 바꿔 돈다(단계 밖 조합 — 3번 표). */
+function lap(key: SoloKey, style: KeyboardStyle, assists?: Assists): Lap {
   const start = soloStart(key);
+  if (assists) start.env.assists = { ...assists };
   const run = startSoloRun(start);
   const v = run.vehicle;
   const drive = keyboardDriver(start.env.track, v, start.env.gripScale, style);
@@ -67,7 +74,7 @@ function lap(key: SoloKey, style: KeyboardStyle): Lap {
     drive(t, input);
     if (run.tick(input).wall > 0) out.wallTicks++;
     if (v.drifting) slides++;
-    out.maxSlipDeg = Math.max(out.maxSlipDeg, (Math.abs(v.bodySlipAngle) * 180) / Math.PI);
+    if (Math.abs(v.speed) > SLIP_SPEED) out.maxSlipDeg = Math.max(out.maxSlipDeg, (Math.abs(v.bodySlipAngle) * 180) / Math.PI);
   }
   out.lapMs = run.lapMs;
   out.slidePct = (slides / run.ticks) * 100;
@@ -121,10 +128,11 @@ const fmtLap = (ms: number | undefined): string => {
   const s = ms / 1000;
   return `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, '0')}`;
 };
-/** 보조 0 대비 이 단계가 몇 % 느린가(양수 = 보조 0이 빠르다). */
+/** 보조 0 대비 이 단계가 몇 % 느린가(양수 = 보조 0이 빠르다). 보조 0만 완주하면 Infinity(보조 0이 빠르다로 센다), 보조 0이 완주 못 하면 undefined. */
 const gapPct = (base: number | undefined, other: number | undefined): number | undefined =>
-  base === undefined || other === undefined ? undefined : ((other - base) / base) * 100;
-const fmtPct = (p: number | undefined): string => (p === undefined ? '-' : `${p >= 0 ? '+' : ''}${p.toFixed(2)}%`);
+  base === undefined ? undefined : other === undefined ? Infinity : ((other - base) / base) * 100;
+const fmtPct = (p: number | undefined): string =>
+  p === undefined ? '-' : p === Infinity ? '완주 못 함' : `${p >= 0 ? '+' : ''}${p.toFixed(2)}%`;
 const per = <T,>(xs: Record<AssistLevel, T>, f: (x: T) => string): string => ASSIST_LEVELS.map((a) => f(xs[a])).join(' / ');
 
 describe('주행 보조 단계별 랩(보고용 — 기록판을 보조 단계로 나눌지 판단 재료)', () => {
@@ -143,7 +151,7 @@ describe('주행 보조 단계별 랩(보고용 — 기록판을 보조 단계�
           }
           const g1 = gapPct(laps[0].lapMs, laps[1].lapMs);
           const g2 = gapPct(laps[0].lapMs, laps[2].lapMs);
-          const flag = (g1 ?? 0) > ASK_PCT || (g2 ?? 0) > ASK_PCT;
+          const flag = [g1, g2].some((g) => g !== undefined && g > ASK_PCT);
           if (flag) flagged.push(`${d.name} ${track} ${car.cls}`);
           rows.push(
             [
@@ -151,8 +159,8 @@ describe('주행 보조 단계별 랩(보고용 — 기록판을 보조 단계�
               track.padEnd(5),
               `${car.cls} ${car.id}`.padEnd(28),
               ...ASSIST_LEVELS.map((a) => fmtLap(laps[a].lapMs).padStart(9)),
-              fmtPct(g1).padStart(8),
-              fmtPct(g2).padStart(8),
+              fmtPct(g1).padStart(9),
+              fmtPct(g2).padStart(9),
               per(laps, (l) => String(l.wallTicks)).padEnd(18),
               per(laps, (l) => `${l.maxSlipDeg.toFixed(0)}${l.maxSlipDeg > SPIN_DEG ? '*' : ''}`).padEnd(15),
               per(laps, (l) => l.slidePct.toFixed(0)),
@@ -161,7 +169,7 @@ describe('주행 보조 단계별 랩(보고용 — 기록판을 보조 단계�
         }
       }
     }
-    const header = ['운전자', '트랙 ', '차'.padEnd(28), '보조0'.padStart(9), '보조1'.padStart(9), '보조2'.padStart(9), '1−0'.padStart(8), '2−0'.padStart(8), '벽 틱 0/1/2'.padEnd(18), '최대 미끄럼각°'.padEnd(15), '미끄러진 %'];
+    const header = ['운전자', '트랙 ', '차'.padEnd(28), '보조0'.padStart(9), '보조1'.padStart(9), '보조2'.padStart(9), '1−0'.padStart(9), '2−0'.padStart(9), '벽 틱 0/1/2'.padEnd(18), '최대 미끄럼각°'.padEnd(15), '미끄러진 %'];
     console.log(
       [
         `[한 바퀴] 마른 노면 · 운전자 ${DRIVERS.map((d) => `${d.name}(굽이 ${d.style.corner ?? KEYBOARD_CORNER}, 카운터 ${d.style.countersteer ?? 0})`).join(' · ')}`,
@@ -201,5 +209,41 @@ describe('주행 보조 단계별 랩(보고용 — 기록판을 보조 단계�
         ...rows,
       ].join('\n'),
     );
+  });
+  it('보조 하나씩: 기본 운전자로 보조 묶음을 바꿔 가며(랩 차이가 어느 보조에서 오나)', () => {
+    const t0 = performance.now();
+    const L1 = { ...NO_ASSISTS, abs: true, drift: true };
+    const SETS: readonly { name: string; assists: Assists }[] = [
+      { name: '보조 0(모두)', assists: FULL_ASSISTS },
+      { name: '보조 1(ABS·드리프트)', assists: L1 },
+      { name: '보조 1 + 자세 제어', assists: { ...L1, stability: true } },
+      { name: '자세 제어만', assists: { ...NO_ASSISTS, stability: true } },
+      { name: '보조 1 + 접지 제어', assists: { ...L1, traction: true } },
+      { name: '보조 0 − 드리프트', assists: { ...FULL_ASSISTS, drift: false } },
+      { name: '보조 2(없음)', assists: NO_ASSISTS },
+    ];
+    const cells = TRACKS.flatMap((track) => CARS.map((car) => ({ track, car })));
+    const base = cells.map(({ track, car }) => lap({ trackId: track, carId: car.id, surface: 'dry', assists: 0 }, {}, FULL_ASSISTS).lapMs);
+    const rows = SETS.map(({ name, assists }) =>
+      [
+        name.padEnd(16),
+        ...cells.map(({ track, car }, k) => {
+          const l = lap({ trackId: track, carId: car.id, surface: 'dry', assists: 0 }, {}, assists);
+          const t = l.lapMs === undefined ? '완주 못 함' : (l.lapMs / 1000).toFixed(3);
+          const g = gapPct(base[k], l.lapMs);
+          return `${t}${l.maxSlipDeg > SPIN_DEG ? '*' : ' '} ${g === undefined || g === Infinity ? '' : fmtPct(g)}`.padEnd(22);
+        }),
+      ].join(' | '),
+    );
+    console.log(
+      [
+        '[보조 하나씩] 기본 운전자 · 마른 노면 · 칸 = 랩(초) + 보조 0 대비(양수 = 보조 0이 빠르다) · * = 스핀 · 자동 변속은 모두 켬',
+        ['보조 묶음'.padEnd(16), ...cells.map(({ track, car }) => `${track} ${car.cls}`.padEnd(22))].join(' | '),
+        ...rows,
+        `걸린 시간 ${((performance.now() - t0) / 1000).toFixed(1)}초`,
+      ].join('\n'),
+    );
+    expect(base.every((ms) => ms !== undefined)).toBe(true);
+    expect(rows).toHaveLength(SETS.length);
   });
 });
