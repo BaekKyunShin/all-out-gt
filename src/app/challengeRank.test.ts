@@ -51,7 +51,7 @@ function fakeBoard() {
 function fakeUploader(first: RankState | undefined) {
   const listeners = new Set<(key: string, state: RankState) => void>();
   const up = {
-    afterFinish: vi.fn((entry: GhostEntry | undefined, _r: Pick<SubmitResult, 'carBest'>) =>
+    afterFinish: vi.fn((entry: GhostEntry | undefined) =>
       entry && first ? { state: first, done: Promise.resolve(first) } : undefined,
     ),
     onRank: vi.fn((fn: (key: string, state: RankState) => void) => {
@@ -113,7 +113,7 @@ describe('결과 판 순위 상태 흐름', () => {
     rank.connect(up);
     finishAndShow(rank);
     expect(up.afterFinish).toHaveBeenCalledTimes(1);
-    expect(up.afterFinish).toHaveBeenCalledWith(ENTRY, RESULT);
+    expect(up.afterFinish).toHaveBeenCalledWith(ENTRY);
     // 결과 판의 다른 칸은 결과 내기 그대로
     expect(board.log[0]!.show).toEqual({ ...VIEW, online: { kind: 'pending' } });
     up.emit(KEY, RANK);

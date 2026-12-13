@@ -75,9 +75,15 @@ export interface CarBest {
    * 같은 PC를 쓰는 다른 사람 기록이 그 계정에 붙는다. 계정을 지운 뒤 새 계정에도 옛 기기 기록을 자동으로 올리지 않는다(지우려는 뜻이므로).
    */
   upload: UploadState;
+  /**
+   * 이 항목보다 낮은 물리 버전으로 낸 이 차의 가장 빠른 시각 — 항목(lapMs)보다 빠를 때만 둔다. 조작 기록이 없어 올리지 않는다.
+   * 항목(올릴 판)은 물리 버전이 가장 높은 판들 중 최고다: 물리를 고치면 그 차의 최고를 새 물리 판부터 다시 센다(설계 1절 「새 순위표로 시작」 —
+   * 옛 물리 기록이 새 물리 판의 올리기를 막지 않게). 화면(결과 판 「이 차로는 가장 빠른 기록」)은 1-a처럼 물리와 상관없이 견주므로 옛 시각을 여기 남긴다.
+   */
+  olderMs?: number;
 }
 
-const CAR_FIELDS: readonly (keyof CarBest)[] = ['lapMs', 'sim', 'assists', 'inputs', 'upload'];
+const CAR_FIELDS: readonly (keyof CarBest)[] = ['lapMs', 'sim', 'assists', 'inputs', 'upload', 'olderMs'];
 
 export interface ChallengeSlot {
   best?: GhostEntry;
@@ -95,6 +101,10 @@ export interface PendingUpload extends CarBest {
 /** 올린 결과를 적을 판: 칸·차와 그 판의 시각·조작 기록. pending의 항목이나 GhostEntry를 그대로 넘긴다. */
 export type UploadRef = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'lapMs' | 'inputs'>;
 
+/**
+ * 한 판을 낸 결과(결과 판이 쓴다 — 1-a 그대로 물리 버전과 상관없이 견준다). carBest·prevCarBestMs는 그 차의 화면 시각(carShownMs) 기준이다.
+ * 온라인 기록판에 올릴 판인지는 이것으로 정하지 않는다 — 저장소의 올릴 차례(pending, 지금 물리 안의 그 차 최고)로 정한다.
+ */
 export interface SubmitResult {
   newBest: boolean;
   carBest: boolean;
@@ -162,8 +172,10 @@ function readCar(v: unknown): CarBest | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const c = v as Record<string, unknown>;
   if (!(num(c.lapMs) && c.lapMs > 0 && num(c.sim) && isAssistLevel(c.assists) && str(c.inputs) && isUploadState(c.upload))) return undefined;
+  if (c.olderMs !== undefined && !(num(c.olderMs) && c.olderMs > 0)) return undefined;
   // 조작 기록이 없으면 올릴 수 없으니 올림·거절이 붙을 수 없다.
-  return { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.inputs === '' ? 'pending' : c.upload };
+  const car: CarBest = { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.inputs === '' ? 'pending' : c.upload };
+  return withOlder(car, c.olderMs);
 }
 
 /** 옛 꼴(version 1)의 시각뿐인 차별 최고: 조작 기록이 없어 올릴 수 없는 항목으로 옮긴다(물리 버전·보조는 모른다 — CarBest 주석). */
@@ -176,6 +188,33 @@ export function carBestOf(e: GhostEntry): CarBest {
   return { lapMs: e.lapMs, sim: e.sim, assists: e.assists, inputs: e.inputs, upload: 'pending' };
 }
 
+/** 화면이 견주는 그 차의 최고 시각: 물리 버전과 상관없이 가장 빠른 것(1-a 그대로). */
+export const carShownMs = (c: CarBest): number => Math.min(c.lapMs, c.olderMs ?? Infinity);
+
+/** 있는 값 중 가장 작은 것(없으면 undefined). */
+function minOf(...xs: (number | undefined)[]): number | undefined {
+  let m: number | undefined;
+  for (const x of xs) if (x !== undefined && (m === undefined || x < m)) m = x;
+  return m;
+}
+
+/** 항목에 옛 물리 시각을 붙인 사본 — 항목보다 빠를 때만 적는다(아니면 화면 시각이 항목 시각 그대로). */
+function withOlder(c: CarBest, olderMs: number | undefined): CarBest {
+  const car: CarBest = { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.upload };
+  return olderMs !== undefined && olderMs < c.lapMs ? { ...car, olderMs } : car;
+}
+
+/**
+ * 그 차 항목에 한 판을 더한 결과(바뀌지 않으면 c 그 객체 그대로). 물리 버전이 높은 쪽이 항목이 된다:
+ * 더 높은 물리의 판은 빠르든 느리든 새 항목(옛 시각은 olderMs로), 같은 물리는 빠를 때만, 더 낮은 물리의 판(옛 코드 탭)은 화면 시각보다 빠를 때 olderMs에만.
+ */
+function addRun(c: CarBest | undefined, e: GhostEntry): CarBest {
+  if (!c) return carBestOf(e);
+  if (e.sim > c.sim) return withOlder(carBestOf(e), carShownMs(c));
+  if (e.sim === c.sim) return e.lapMs < c.lapMs ? withOlder(carBestOf(e), c.olderMs) : c;
+  return e.lapMs < carShownMs(c) ? withOlder(c, e.lapMs) : c;
+}
+
 /** 칸 이름(`트랙:노면`)을 나눈다. 그 꼴이 아니면 undefined. */
 function parseSlotKey(key: string): { trackId: string; surface: Surface } | undefined {
   const i = key.lastIndexOf(':');
@@ -184,14 +223,15 @@ function parseSlotKey(key: string): { trackId: string; surface: Surface } | unde
 }
 
 /**
- * 최고 기록을 낸 차의 항목은 그 기록보다 느릴 수 없다: 없거나 느리면 그 기록으로 채운다.
- * 같은 시각인데 조작이 없으면(옛 꼴에서 옮긴 시각뿐) 그 기록의 조작으로 채운다 — 그 판의 조작 기록이 실제로 있으니 올릴 수 있다.
+ * 최고 기록을 낸 차의 항목에 그 기록을 더한다(addRun — 화면 시각은 그 기록보다 느릴 수 없다). 그 기록이 옛 물리면 지금 물리의 항목을 밀어내지 않는다.
+ * 같은 물리·같은 시각인데 조작이 없으면(시각뿐인 기록) 그 기록의 조작으로 채운다 — 그 판의 조작 기록이 실제로 있으니 올릴 수 있다.
  */
 function fitBestCar(slot: ChallengeSlot): ChallengeSlot {
   const b = slot.best;
   if (!b) return slot;
   const c = slot.cars[b.carId];
-  if (!c || b.lapMs < c.lapMs || (b.lapMs === c.lapMs && c.inputs === '' && b.inputs !== '')) slot.cars[b.carId] = carBestOf(b);
+  const fill = c && c.sim === b.sim && c.lapMs === b.lapMs && c.inputs === '' && b.inputs !== '';
+  slot.cars[b.carId] = fill ? withOlder(carBestOf(b), c.olderMs) : addRun(c, b);
   return slot;
 }
 
@@ -274,7 +314,7 @@ function betterEntry(a: GhostEntry, b: GhostEntry): GhostEntry {
   return entryKey(a) <= entryKey(b) ? a : b;
 }
 
-/** 같은 차의 항목 둘 중 앞서는 것: 빠른 쪽, 같으면 상태(올림 > 거절 > 올릴 차례), 그다음 조작이 있는 쪽, 그래도 같으면 값으로. */
+/** 같은 물리 버전의 차 항목 둘 중 앞서는 것: 빠른 쪽, 같으면 상태(올림 > 거절 > 올릴 차례), 그다음 조작이 있는 쪽, 그래도 같으면 값으로. */
 function betterCar(a: CarBest, b: CarBest): CarBest {
   if (a.lapMs !== b.lapMs) return a.lapMs < b.lapMs ? a : b;
   const rank = UPLOAD_RANK[a.upload] - UPLOAD_RANK[b.upload];
@@ -283,19 +323,26 @@ function betterCar(a: CarBest, b: CarBest): CarBest {
   return carKey(a) <= carKey(b) ? a : b;
 }
 
+/** 같은 차의 두 항목을 합친다(addRun과 같은 규칙): 물리 버전이 높은 쪽이 항목, 같으면 betterCar. 진 쪽의 옛 물리 시각은 olderMs로. 대칭. */
+function mergeCar(a: CarBest, b: CarBest): CarBest {
+  if (a.sim === b.sim) return withOlder(betterCar(a, b), minOf(a.olderMs, b.olderMs));
+  const [win, lose] = a.sim > b.sim ? [a, b] : [b, a];
+  return withOlder(win, minOf(win.olderMs, carShownMs(lose)));
+}
+
 function mergeSlot(a: ChallengeSlot | undefined, b: ChallengeSlot | undefined): ChallengeSlot {
   const best = a?.best && b?.best ? betterEntry(a.best, b.best) : (a?.best ?? b?.best);
   const cars: Record<string, CarBest> = {};
   for (const id of new Set([...Object.keys(a?.cars ?? {}), ...Object.keys(b?.cars ?? {})])) {
     const x = a?.cars[id];
     const y = b?.cars[id];
-    cars[id] = { ...(x && y ? betterCar(x, y) : (x ?? y)!) };
+    cars[id] = x && y ? mergeCar(x, y) : { ...(x ?? y)! };
   }
   return fitBestCar(best ? { best, cars } : { cars });
 }
 
 /**
- * 두 탭의 기록 도전 기록을 합친다(R-8, 순수 함수 — 넘긴 표를 바꾸지 않는다): 칸·차마다 빠른 쪽, 같은 시각이면 위의 규칙.
+ * 두 탭의 기록 도전 기록을 합친다(R-8, 순수 함수 — 넘긴 표를 바꾸지 않는다): 칸마다 빠른 쪽, 차마다 물리 버전이 높은 쪽 → 빠른 쪽(mergeCar), 같은 시각이면 위의 규칙.
  * (a, b)와 (b, a)는 같은 값을 낸다. 합친 뒤에도 최고 기록을 낸 차의 항목은 그 기록보다 느리지 않다.
  */
 export function mergeSlots(a: Readonly<Record<string, ChallengeSlot>>, b: Readonly<Record<string, ChallengeSlot>>): Record<string, ChallengeSlot> {
@@ -360,7 +407,9 @@ export class GhostStore {
   /**
    * 한 판의 기록을 낸다. 모양이 틀리거나 풀 수 없는 기록(시각 NaN, 깨진 움직임 등)은 받지 않는다 — 저장하면 다음에 읽을 때 버려진다.
    * 견주기 전에 저장소의 최신을 합친다: 다른 탭이 더 빠른 기록을 이미 냈으면 이번 판은 신기록이 아니다.
-   * 차별 최고를 바꾸면 그 판의 조작 기록·물리 버전·보조를 담아 올릴 차례로 둔다(신기록이 아니어도).
+   * 결과(신기록·차별 최고)는 물리 버전과 상관없이 견준다(1-a 그대로 — 칸 최고도 옛 물리 기록이 남아 목표가 된다).
+   * 그 차의 항목은 addRun으로: 지금 물리 안에서 그 차의 최고가 되면 그 판의 조작 기록·물리 버전·보조를 담아 올릴 차례로 둔다
+   * (신기록·화면의 차별 최고가 아니어도 — 옛 물리의 더 빠른 시각이 막지 않는다).
    */
   submit(e: GhostEntry): SubmitResult {
     if (!isEntry(e) || !playable(e)) throw new Error('기록 도전 기록의 모양이 틀렸거나 풀 수 없다');
@@ -368,12 +417,15 @@ export class GhostStore {
     const k = slotKey(e.trackId, e.surface);
     const slot = (this.slots[k] ??= { cars: {} });
     const prevBestMs = slot.best?.lapMs;
-    const prevCarBestMs = slot.cars[e.carId]?.lapMs;
+    const prevCar = slot.cars[e.carId];
+    const prevCarBestMs = prevCar && carShownMs(prevCar);
     const newBest = prevBestMs === undefined || e.lapMs < prevBestMs;
     const carBest = prevCarBestMs === undefined || e.lapMs < prevCarBestMs;
+    const nextCar = addRun(prevCar, e);
+    const carChanged = nextCar !== prevCar;
     if (newBest) slot.best = e;
-    if (carBest) slot.cars[e.carId] = carBestOf(e);
-    if (newBest || carBest || stale) this.write();
+    if (carChanged) slot.cars[e.carId] = nextCar;
+    if (newBest || carChanged || stale) this.write();
     return { newBest, carBest, prevBestMs, prevCarBestMs };
   }
 

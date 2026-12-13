@@ -73,16 +73,16 @@ export class ChallengeRank {
   /**
    * 결승한 판의 결과를 내고(finish = ChallengeSession.finish), 올릴 판이면 올리기를 시작한다 — 결과 판은 아직 띄우지 않는다(show).
    * 결과 내기가 던지면 safeFinishView처럼 저장하지 못했다는 판만(올리지 않는다). 올리기 시작이 던져도 순위 줄 없이 결과 판은 낸다
-   * (결승 뒤에는 일시정지도 안 되어 결과 판이 안 뜨면 갇힌다). 올릴 판인지(내 최고·조작 기록·물리 버전)는 Uploader.afterFinish가 정한다.
+   * (결승 뒤에는 일시정지도 안 되어 결과 판이 안 뜨면 갇힌다). 올릴 판인지(지금 물리로 그 차의 내 최고·조작 기록)는 Uploader.afterFinish가 저장소로 정한다.
    */
-  finish(finish: () => Pick<ChallengeFinish, 'view' | 'entry' | 'result'>, lapMs: number): FinishedBoard {
-    let done: Pick<ChallengeFinish, 'entry' | 'result'> | undefined;
+  finish(finish: () => Pick<ChallengeFinish, 'view' | 'entry'>, lapMs: number): FinishedBoard {
+    let done: Pick<ChallengeFinish, 'entry'> | undefined;
     const view = safeFinishView(() => (done = finish()), lapMs);
     const entry = done?.entry;
     if (!done || !entry || !this.source) return { view };
     let started: ReturnType<ChallengeUpload['afterFinish']>;
     try {
-      started = this.source.afterFinish(entry, done.result);
+      started = this.source.afterFinish(entry);
     } catch (e) {
       console.error('기록을 올리기 시작하지 못했다(순위 줄 없이 결과 판만)', e);
       return { view };

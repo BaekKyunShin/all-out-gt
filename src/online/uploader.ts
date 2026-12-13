@@ -1,5 +1,5 @@
 import { fromBase64 } from '../core/base64';
-import type { GhostEntry, GhostStore, SubmitResult } from '../save/ghostStore';
+import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { decodeInputs, inputsByteLength } from '../sim/race/ghostCodec';
 import { checkInputLog } from '../sim/race/inputLogCheck';
 import { SIM_VERSION } from '../sim/version';
@@ -73,12 +73,13 @@ export class Uploader {
   }
 
   /**
-   * 결승 직후(store.submit 바로 뒤): 그 차의 내 최고(첫 기록·신기록·이 차로는 가장 빠름)이고 조작 기록이 있고(자동 주행 판 제외)
-   * 지금 물리 버전이면 올린다. 아니면 undefined(순위 줄 없음). 로그인 전이면 요청 없이 login(저장소에 올릴 차례로 남는다).
-   * 순위로 끝나면 남은 못 올린 기록도 이어 올린다(flush).
+   * 결승 직후(store.submit 바로 뒤): 그 판이 저장소의 올릴 차례(store.pending — 지금 물리 버전으로 그 차의 내 최고이고 조작 기록이 있는 판,
+   * 자동 주행 판 제외)에 있으면 올린다. 아니면 undefined(순위 줄 없음). 결과 판의 「신기록·이 차로는 가장 빠른 기록」(SubmitResult)으로
+   * 정하지 않는다 — 그것은 옛 물리 기록과도 견주므로, 물리를 고친 뒤 옛 기록보다 느린 새 물리의 첫 판을 빼 버린다(설계 1절 「새 순위표로 시작」).
+   * 로그인 전이면 요청 없이 login(저장소에 올릴 차례로 남는다). 순위로 끝나면 남은 못 올린 기록도 이어 올린다(flush).
    */
-  afterFinish(entry: GhostEntry | undefined, result: Pick<SubmitResult, 'carBest'>): { state: RankState; done: Promise<RankState> } | undefined {
-    if (!entry || !result.carBest || entry.inputs === '' || entry.sim !== SIM_VERSION) return undefined;
+  afterFinish(entry: GhostEntry | undefined): { state: RankState; done: Promise<RankState> } | undefined {
+    if (!entry || !this.store.pending(SIM_VERSION).some((p) => uploadKey(p) === uploadKey(entry) && p.inputs === entry.inputs)) return undefined;
     if (this.account.nickname === undefined) return { state: { kind: 'login' }, done: Promise.resolve({ kind: 'login' }) };
     const done = this.upload(entry).then((state) => {
       if (state.kind === 'rank') void this.flush();

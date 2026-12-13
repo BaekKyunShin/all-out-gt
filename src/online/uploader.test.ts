@@ -105,7 +105,8 @@ function setup(nickname: string | null = '김GT') {
 
 /** 저장소에 한 판을 내고 결승 직후처럼 afterFinish를 부른다. */
 function finish(store: GhostStore, uploader: Uploader, e: GhostEntry) {
-  return uploader.afterFinish(e, store.submit(e));
+  store.submit(e);
+  return uploader.afterFinish(e);
 }
 
 /** 그 판의 차별 최고 올림 상태. */
@@ -152,34 +153,47 @@ describe('uploadKey · submissionOf', () => {
 });
 
 describe('afterFinish — 올릴 판인지', () => {
-  it.each<[string, (store: GhostStore) => [GhostEntry | undefined, ReturnType<GhostStore['submit']>]]>([
-    ['기록이 없음(결과를 못 냄)', () => [undefined, { newBest: false, carBest: true, prevBestMs: undefined, prevCarBestMs: undefined }]],
+  it.each<[string, (store: GhostStore) => GhostEntry | undefined]>([
+    ['기록이 없음(결과를 못 냄)', () => undefined],
     [
       '이 차로는 더 빠른 기록이 있음',
       (store) => {
         store.submit(run(80000));
         const e = run(90000);
-        return [e, store.submit(e)];
+        store.submit(e);
+        return e;
       },
     ],
     [
       '자동 주행 판(조작 기록 없음)',
       (store) => {
         const e = run(90000, { inputs: '' });
-        return [e, store.submit(e)];
+        store.submit(e);
+        return e;
       },
     ],
     [
       '다른 물리 버전',
       (store) => {
         const e = run(90000, { sim: SIM_VERSION + 1 });
-        return [e, store.submit(e)];
+        store.submit(e);
+        return e;
+      },
+    ],
+    ['저장소가 받지 않은 판(모양이 틀림 — submit이 던짐)', () => run(90000, { motion: 'AAAA' })],
+    [
+      '이미 올린 판',
+      (store) => {
+        const e = run(90000);
+        store.submit(e);
+        store.markUpload(e, 'done');
+        return e;
       },
     ],
   ])('%s → undefined(순위 줄 없음), 요청하지 않는다', async (_why, make) => {
     const { store, server, uploader } = setup();
-    const [e, result] = make(store);
-    expect(uploader.afterFinish(e, result)).toBeUndefined();
+    const e = make(store);
+    expect(uploader.afterFinish(e)).toBeUndefined();
     await settle();
     expect(server.calls).toHaveLength(0);
   });
@@ -194,6 +208,30 @@ describe('afterFinish — 올릴 판인지', () => {
     expect(server.calls).toHaveLength(0);
     expect(store.pending(SIM_VERSION).map(uploadKey)).toEqual([uploadKey(e)]);
     expect(seen).toEqual([]);
+  });
+
+  it('물리를 고친 뒤: 그 차의 옛 물리 최고(70.000)보다 느려도 지금 물리의 첫 판(71.000)은 올린다', async () => {
+    const { store, server, uploader, seen } = setup();
+    store.submit(run(70000, { sim: SIM_VERSION - 1, inputs: inputsOf(keyboardLog({ ticks: 1100 })) }));
+    server.auto = () => ranked(1, 1);
+    const e = run(71000);
+    const r = finish(store, uploader, e);
+    expect(r?.state).toEqual({ kind: 'pending' });
+    await expect(r?.done).resolves.toEqual({ kind: 'rank', rank: 1, total: 1, lapMs: 71000 });
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(e)]);
+    expect(upload(store, e)).toBe('done');
+    expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 1, total: 1, lapMs: 71000 }]]);
+  });
+
+  it('물리를 고친 뒤 로그인 전에 낸 지금 물리의 판은 올릴 차례로 남아 로그인 뒤 flush가 올린다', async () => {
+    const { store, account, server, uploader } = setup(null);
+    store.submit(run(70000, { sim: SIM_VERSION - 1, inputs: inputsOf(keyboardLog({ ticks: 1100 })) }));
+    const e = run(71000);
+    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'login' });
+    account.set('김GT');
+    server.auto = () => ranked(1, 1);
+    await uploader.flush();
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(e)]);
   });
 
   it('첫 기록이 아니어도 이 차로는 가장 빠르면 올린다', () => {
@@ -299,7 +337,8 @@ describe('afterFinish — 서버 답', () => {
     account.set('김GT');
     const uploader = new Uploader({ submit: () => Promise.reject(new Error('버그')) }, store, account);
     const e = run(90000);
-    await expect(uploader.afterFinish(e, store.submit(e))!.done).resolves.toEqual({ kind: 'failed' });
+    store.submit(e);
+    await expect(uploader.afterFinish(e)!.done).resolves.toEqual({ kind: 'failed' });
     expect(upload(store, e)).toBe('pending');
     expect(error).toHaveBeenCalled();
   });
