@@ -27,6 +27,8 @@ beforeEach(async () => {
 const IP_A = 'ip-가';
 const IP_B = 'ip-나';
 const PW = '비밀번호-12345';
+/** 몸통 상한(handlers.ts의 MAX_BODY)에 가까운 길이 — 처리기가 받을 수 있는 가장 긴 비밀번호 자리. */
+const MAX_BODY_LIKE = 500_000;
 
 /** 가입하고 열쇠를 돌려준다(실패하면 시험 실패). */
 async function join(nick: string, pw = PW, ip = IP_A): Promise<string> {
@@ -110,6 +112,27 @@ describe('로그인(login)', () => {
       expect(await login(db, nick, PW, IP_A), JSON.stringify(nick)).toEqual({ ok: false, error: 'auth' });
     }
     expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
+  });
+
+  it('가입할 수 없는 긴 비밀번호(65자 이상)는 한도·DB·비밀번호 맞춰 보기 없이 바로 auth', async () => {
+    await join('kim');
+    vi.mocked(verifyPassword).mockClear();
+    for (const pw of ['x'.repeat(65), '가'.repeat(MAX_BODY_LIKE)]) expect(await login(db, 'kim', pw, IP_A)).toEqual({ ok: false, error: 'auth' });
+    expect(verifyPassword).not.toHaveBeenCalled();
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signup'`)).toBe(0);
+  });
+
+  it('길이는 가입 때와 같이 완성형으로 센다 — 64자 한글을 풀어 써서(128자) 쳐도 들어간다', async () => {
+    const pw = '한'.repeat(64);
+    await join('kim', pw);
+    expect((await login(db, 'kim', pw.normalize('NFD'), IP_A)).ok).toBe(true);
+  });
+
+  it('짧은 비밀번호는 거르지 않고 맞춰 본다(나중에 최소 길이를 올려도 예전에 가입한 비밀번호가 들어와야 한다)', async () => {
+    await join('kim');
+    vi.mocked(verifyPassword).mockClear();
+    expect(await login(db, 'kim', 'short', IP_A)).toEqual({ ok: false, error: 'auth' });
+    expect(verifyPassword).toHaveBeenCalledTimes(1);
   });
 
   it('없는 닉네임도 가짜 변환 값과 비밀번호를 맞춰 본다(응답 시간으로 가입 여부를 알 수 없게) — 있는 닉네임은 저장값과', async () => {
@@ -230,6 +253,15 @@ describe('계정 지우기(deleteAccount)', () => {
     expect(await deleteAccount(db, token, PW, IP_A)).toEqual({ ok: true, value: null });
     for (const t of ['players', 'sessions', 'records']) expect(await count(`SELECT count(*)::int AS n FROM ${t}`), t).toBe(0);
     expect((await signup(db, 'KIM', PW, IP_A)).ok).toBe(true);
+  });
+
+  it('가입할 수 없는 긴 비밀번호 → 한도·비밀번호 맞춰 보기 없이 auth(detail password), 아무것도 지우지 않는다', async () => {
+    const token = await join('kim');
+    vi.mocked(verifyPassword).mockClear();
+    expect(await deleteAccount(db, token, 'x'.repeat(65), IP_A)).toEqual({ ok: false, error: 'auth', detail: 'password' });
+    expect(verifyPassword).not.toHaveBeenCalled();
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signup'`)).toBe(0);
+    expect(await me(db, token)).toMatchObject({ nickname: 'kim' });
   });
 
   it('비밀번호를 맞춰 보기 전에 로그인과 같은 한도를 쓴다(훔친 열쇠로 비밀번호를 두드리지 못한다)', async () => {
