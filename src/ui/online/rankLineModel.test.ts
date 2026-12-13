@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RANK_TEXT, rankLineView, showsRankLine } from './rankLineModel';
+import { RANK_TEXT, rankLineView, resultLKey, showsRankLine } from './rankLineModel';
 
 describe('순위 줄을 내는 판 — 첫 기록·신기록만', () => {
   it('이 차로만 빠른 판·그 차로 처음 달린 판·못 깬 판에는 줄이 없다(올리기는 뒤에서 그대로)', () => {
@@ -65,5 +65,37 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
 
   it('화면에 「타임 트라이얼」·「고스트」를 쓰지 않는다', () => {
     for (const t of Object.values(RANK_TEXT)) expect(t).not.toMatch(/타임 ?트라이얼|고스트/);
+  });
+});
+
+describe('resultLKey — 결과 화면(기록 도전)의 L 키', () => {
+  const RANK = { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } as const;
+
+  it('로그인 전 + 로그인을 권하는 판(첫 기록·신기록의 login) → 로그인', () => {
+    expect(resultLKey({ kind: 'login' }, 'first', false)).toBe('login');
+    expect(resultLKey({ kind: 'login' }, 'best', false)).toBe('login');
+  });
+
+  it('로그인 전 + 순위 줄이 없는 판(이 차로만 빠른 판 · 못 깬 판)은 login 상태여도 키 없음 — 판에 로그인 안내가 없다', () => {
+    for (const k of ['carBest', 'slower', 'close', 'tie', 'unsaved'] as const) expect(resultLKey({ kind: 'login' }, k, false), k).toBeNull();
+  });
+
+  it('로그인 전 + 순위 상태가 없거나(올리지 않는 판) login이 아니면 키 없음', () => {
+    expect(resultLKey(undefined, 'best', false)).toBeNull();
+    expect(resultLKey(undefined, undefined, false)).toBeNull();
+    for (const s of [{ kind: 'pending' }, { kind: 'failed' }, { kind: 'version' }, { kind: 'rejected' }, RANK] as const) {
+      expect(resultLKey(s, 'best', false), s.kind).toBeNull();
+    }
+  });
+
+  it('로그인했으면 어떤 판이든(순위 상태가 없는 느린 판도) 그 코스의 전체 순위', () => {
+    for (const k of ['first', 'best', 'carBest', 'slower', 'close', 'tie', 'unsaved'] as const) expect(resultLKey(undefined, k, true), k).toBe('board');
+    for (const s of [{ kind: 'pending' }, { kind: 'failed' }, { kind: 'version' }, { kind: 'rejected' }, { kind: 'login' }, RANK] as const) {
+      expect(resultLKey(s, 'best', true), s.kind).toBe('board');
+    }
+  });
+
+  it('결과 판이 없으면(결과 종류도 모름) 키 없음', () => {
+    expect(resultLKey(undefined, undefined, true)).toBeNull();
   });
 });

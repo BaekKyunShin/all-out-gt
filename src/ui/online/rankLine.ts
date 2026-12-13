@@ -4,6 +4,9 @@ import type { ChallengeOutcomeKind } from '../hud/types';
 import { h } from '../kit/dom';
 import { rankLineView } from './rankLineModel';
 
+/** 순위가 들어오고 나서 새 순위 숫자가 오르기 시작하기까지(rankLine.css `.ol-rank__now`의 지연 — 결과 판이 차이 연출과 겹치지 않게 늦출 때 쓴다). */
+export const RANK_ROLL_DELAY_MS = 600;
+
 /**
  * 결과 판(기록 도전 HUD `.hud-cr`)의 순위 줄(설계 2-0 · 2-2): 시각 줄들 바로 아래, 안내 한 줄 위에 헤어라인으로 나뉘어 선다.
  * 왼쪽은 「전체 순위」 + 인원, 오른쪽은 큰 순위 숫자 — 위 시각 줄들과 같은 짜임(이름표 │ 값)이다.

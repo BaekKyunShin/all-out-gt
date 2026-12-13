@@ -123,7 +123,7 @@ export interface ChallengeResultView {
   title?: string;
   rows: readonly { k: string; v: string; tone?: 'best' | 'gain' | 'behind' }[];
   note?: string;
-  /** 온라인 기록판 순위 줄의 첫 상태(올리는 판만 — 없으면 순위 줄 없음). 늦게 온 답은 Hud.setChallengeRank. 그리기는 5단계. */
+  /** 온라인 기록판 순위 줄의 첫 상태(올리는 판만 — 없으면 순위 줄 없음, 첫 기록·신기록에만 그린다). 늦게 온 답은 Hud.setChallengeRank. */
   online?: RankState;
 }
 

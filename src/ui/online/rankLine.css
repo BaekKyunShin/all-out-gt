@@ -131,6 +131,7 @@
   animation: ol-fade 0.3s linear 0.55s both;
 }
 
+/* 0.6s = rankLine.ts RANK_ROLL_DELAY_MS(결과 판이 신기록 차이 연출이 끝나는 때에 맞춰 순위를 늦게 그린다) */
 .ol-rank[data-kind='rank'] .ol-rank__now {
   animation: ol-rank-roll 0.55s cubic-bezier(0.16, 0.84, 0.3, 1) 0.6s both;
 }

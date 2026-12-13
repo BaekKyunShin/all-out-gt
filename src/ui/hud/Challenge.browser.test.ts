@@ -1,11 +1,15 @@
+/// <reference types="@vitest/browser-playwright" />
+// ↑ cdp()의 send 타입(플레이우라이트 제공자가 vitest/browser의 CDPSession을 넓힌다 — 움직임 줄이기 흉내).
 import '../styles/fonts';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { outcomeView } from '../../app/challengeOutcome';
 import type { SubmitResult } from '../../save/ghostStore';
 import { ControlsHint } from './ControlsHint';
 import { Hud } from './Hud';
-import type { HudState, MinimapMarker } from './types';
+import { RANK_ROLL_DELAY_MS } from '../online/rankLine';
+import { RANK_TEXT } from '../online/rankLineModel';
+import type { HudState, MinimapMarker, RankState } from './types';
 
 // 기록 도전 HUD(설계 docs/plans/2026-12-05-time-trial-design.md 2-2·2-3·2-4): 타워·이름표·미니맵 고리·안내 카드·결과 판·다시 시작 키.
 
@@ -456,35 +460,198 @@ describe('결과 판(showChallengeResult)', () => {
     expect(getComputedStyle(q('.hud-cr')).opacity).toBe('1');
     expect(getComputedStyle(q('.hud-tower')).opacity).toBe('0');
   });
+});
 
-  // 온라인 순위 줄 그리기는 5단계 — 지금은 상태가 결과 판까지 흐르는지만(루트 data-rank).
-  it('순위 상태: 결과 판에 실려 오면 루트 data-rank, setChallengeRank는 그것만 바꾸고 결과 판을 다시 그리지 않는다(들어오는 연출도 그대로)', () => {
-    hud.showChallengeResult({ ...outcomeView(submit({ newBest: true, carBest: true }), 92410), online: { kind: 'pending' } });
-    const root = q('.hud-cr');
-    expect(root.dataset.rank).toBe('pending');
-    const children = [...root.querySelectorAll('*')];
-    const words = root.textContent;
-    const anims = root.getAnimations({ subtree: true });
-    const watch = new MutationObserver(() => undefined);
-    watch.observe(root, { attributes: true, childList: true, subtree: true, characterData: true });
-    hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 30, total: 240, lapMs: 92410 });
-    const changes = watch.takeRecords().map((r) => [r.type, r.attributeName]);
-    watch.disconnect();
-    expect(changes).toEqual([['attributes', 'data-rank']]);
-    expect(root.dataset.rank).toBe('rank');
-    expect([...root.querySelectorAll('*')]).toEqual(children);
-    expect(root.textContent).toBe(words);
-    expect(root.hidden).toBe(false);
-    const after = root.getAnimations({ subtree: true });
-    expect(after).toHaveLength(anims.length);
-    expect(after.every((a, i) => a === anims[i])).toBe(true);
+describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아래, 첫 기록·신기록만)', () => {
+  const BEST = outcomeView(submit({ newBest: true, carBest: true, prevBestMs: 92410 }), 91990);
+  const FIRST = outcomeView(submit({ newBest: true, carBest: true }), 92410);
+  const CAR_BEST = outcomeView(submit({ carBest: true, prevBestMs: 92410, prevCarBestMs: 95612 }), 95200);
+  const UP: RankState = { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91990 };
+  const line = (): HTMLElement => q('.ol-rank');
+  const part = (sel: string): string | undefined => host.querySelector(`.ol-rank ${sel}`)?.textContent ?? undefined;
+  /** 신기록 차이 숫자의 1.5초 크게 뜨기(움직임 줄이기면 없다). */
+  const popOf = (): Animation | undefined => q('.hud-cr__v.is-gain').getAnimations().find((a) => (a as CSSAnimation).animationName === 'hud-cr-pop');
+  /** 순위가 차이 연출이 끝난 뒤에 온 것처럼(늦춤 없이 바로 그린다). */
+  const settlePop = (): void => popOf()?.finish();
+
+  it('자리: 시각 줄들 바로 다음, 안내 한 줄 위', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'login' } });
+    const panel = q('.hud-cr');
+    expect(q('.hud-cr__rows').nextElementSibling).toBe(line());
+    expect(line().nextElementSibling).toBe(q('.hud-cr__note'));
+    expect(line().parentElement).toBe(panel);
   });
 
-  it('순위 상태 없이 띄운 결과 판(올리지 않는 판)에는 data-rank가 없다 — 앞 판의 상태가 남지 않는다', () => {
-    hud.showChallengeResult({ ...outcomeView(submit({ newBest: true, carBest: true }), 92410), online: { kind: 'login' } });
+  it('확인 중: 「전체 순위」 + 숫자 자리의 빈 막대(숫자 없음)', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(true);
+    expect(line().dataset.kind).toBe('pending');
+    expect(part('.ol-rank__label')).toBe('전체 순위');
+    expect(shown('.ol-rank__skel')).toBe(true);
+    expect(host.querySelector('.ol-rank__n')).toBeNull();
+  });
+
+  it('순위: 「전체 12위」 + 인원, 오름은 「37위 → 12위 ▲25」, 처음은 「12위로 등장」', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 91990 } });
+    expect(line().dataset.kind).toBe('rank');
+    expect(part('.ol-rank__total')).toBe('1,284명');
+    expect(part('.ol-rank__now')).toBe('12위');
+    expect(host.querySelector('.ol-rank__from')).toBeNull();
+    expect(host.querySelector('.ol-rank__by')).toBeNull();
+
+    hud.showChallengeResult({ ...BEST, online: UP });
+    expect([part('.ol-rank__from'), part('.ol-rank__arrow'), part('.ol-rank__now'), part('.ol-rank__by')]).toEqual(['37위', '→', '12위', '▲25']);
+    expect(getComputedStyle(q('.ol-rank__by')).color).toBe('rgb(47, 224, 122)'); // 오름 초록(--gain — 타워의 앞섬 딱지와 같은 모양)
+
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'rank', rank: 12, total: 1284, lapMs: 92410 } });
+    expect(part('.ol-rank__now')).toBe('12위로 등장');
+    expect(host.querySelector('.ol-rank__from')).toBeNull();
+  });
+
+  it('로그인 전·못 올림·새 버전·확인 안 됨: 숫자 없이 한 줄(키는 조작 안내 줄에만)', () => {
+    const cases = [
+      [{ kind: 'login' }, 'login', RANK_TEXT.login],
+      [{ kind: 'failed' }, 'note', RANK_TEXT.failed],
+      [{ kind: 'version' }, 'note', RANK_TEXT.version],
+      [{ kind: 'rejected' }, 'note', RANK_TEXT.rejected],
+    ] as const;
+    for (const [state, kind, words] of cases) {
+      hud.showChallengeResult({ ...FIRST, online: state });
+      expect(line().dataset.kind, state.kind).toBe(kind);
+      expect(line().textContent, state.kind).toBe(words);
+      expect(line().textContent, state.kind).not.toMatch(/\bL\b/);
+    }
+  });
+
+  it('이 차로만 빠른 판·못 깬 판은 순위 상태가 있어도 줄이 없다(올리기는 뒤에서)', () => {
+    hud.showChallengeResult({ ...CAR_BEST, online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(false);
+    hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95200 });
+    expect(shown('.ol-rank')).toBe(false);
+    hud.showChallengeResult({ ...outcomeView(submit({ prevBestMs: 90000 }), 95000), online: { kind: 'login' } });
+    expect(shown('.ol-rank')).toBe(false);
+  });
+
+  it('순위 상태 없이 띄운 결과 판(올리지 않는 판)에는 줄도 data-rank도 없다 — 앞 판의 상태가 남지 않는다', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'login' } });
     expect(q('.hud-cr').dataset.rank).toBe('login');
-    hud.showChallengeResult(outcomeView(submit({ prevBestMs: 90000 }), 95000));
+    hud.showChallengeResult(FIRST);
     expect(q('.hud-cr').dataset.rank).toBeUndefined();
+    expect(shown('.ol-rank')).toBe(false);
+  });
+
+  it('늦게 온 순위(setChallengeRank)는 줄만 바꾼다: 결과 판의 다른 칸·들어오는 연출은 그대로, 줄 자체도 다시 들어오지 않는다', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    const root = q('.hud-cr');
+    const rankEl = line();
+    const inLine = (n: Node): boolean => rankEl.contains(n);
+    const outside = [...root.querySelectorAll('*')].filter((el) => !inLine(el));
+    const words = outside.map((el) => el.textContent);
+    const outsideAnims = root.getAnimations({ subtree: true }).filter((a) => !inLine((a.effect as KeyframeEffect).target!) || (a.effect as KeyframeEffect).target === rankEl);
+    const watch = new MutationObserver(() => undefined);
+    watch.observe(root, { attributes: true, childList: true, subtree: true, characterData: true });
+    hud.setChallengeRank(UP);
+    const records = watch.takeRecords();
+    watch.disconnect();
+    // 바뀐 곳은 결과 판 루트의 data-rank와 줄 안뿐
+    for (const r of records) {
+      if (r.target === root) expect(r.attributeName).toBe('data-rank');
+      else expect(inLine(r.target)).toBe(true);
+    }
+    expect(root.dataset.rank).toBe('rank');
+    expect(line()).toBe(rankEl);
+    expect(part('.ol-rank__now')).toBe('12위');
+    expect([...root.querySelectorAll('*')].filter((el) => !inLine(el))).toEqual(outside);
+    expect(outside.map((el) => el.textContent)).toEqual(words);
+    // 결과 판·시각 줄·차이 숫자·줄 자체의 들어오는 연출은 같은 것이 이어진다(처음부터 다시 돌지 않는다)
+    const after = root.getAnimations({ subtree: true }).filter((a) => !inLine((a.effect as KeyframeEffect).target!) || (a.effect as KeyframeEffect).target === rankEl);
+    expect(after).toHaveLength(outsideAnims.length);
+    expect(after.every((a, i) => a === outsideAnims[i])).toBe(true);
+  });
+
+  it('같은 상태가 다시 와도 줄을 다시 짓지 않는다(연출이 처음부터 다시 돌지 않게)', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    hud.setChallengeRank(UP);
+    const now = q('.ol-rank__now');
+    hud.setChallengeRank({ ...UP });
+    expect(q('.ol-rank__now')).toBe(now);
+  });
+
+  it('오름 연출: 새 순위가 아래에서 올라오고 오른 폭 딱지가 톡 튄다', () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    hud.setChallengeRank(UP);
+    const names = (sel: string): string[] => q(sel).getAnimations().map((a) => (a as CSSAnimation).animationName);
+    expect(names('.ol-rank__now')).toContain('ol-rank-roll');
+    expect(names('.ol-rank__by')).toContain('ol-rank-pop');
+    // 순위가 오르기 시작하는 때(아래 늦춤 계산이 쓰는 값)가 rankLine.css와 같다
+    expect(getComputedStyle(q('.ol-rank__now')).animationDelay).toBe(`${RANK_ROLL_DELAY_MS / 1000}s`);
+  });
+
+  /*
+   * 신기록은 차이 숫자가 1.5초 크게 떴다가 돌아온다(바로 위 줄). 순위가 일찍 오면 둘이 겹쳐 — 차이가 1.5배인 채로 큰 순위 숫자가 올라오고,
+   * 차이가 줄어드는 동안 순위가 올라온다 — 눈이 두 곳으로 갈린다(프레임으로 확인 2026-12-13). 차이 연출이 끝나는 때에 순위가 오르기 시작하게
+   * 그때까지 빈 막대를 둔다.
+   */
+  it('신기록: 순위가 차이 연출 중에 오면 빈 막대를 두었다가 차이가 제자리로 돌아오는 때에 오르기 시작한다', async () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    const pop = popOf()!;
+    const end = Number(pop.effect!.getComputedTiming().endTime);
+    // 차이 연출이 끝나기 700ms 전에 순위가 온다 → 100ms 동안은 빈 막대
+    pop.currentTime = end - RANK_ROLL_DELAY_MS - 100;
+    hud.setChallengeRank(UP);
+    expect(q('.hud-cr').dataset.rank).toBe('rank');
+    expect(line().dataset.kind).toBe('pending');
+    expect(host.querySelector('.ol-rank__now')).toBeNull();
+    await expect.poll(() => part('.ol-rank__now'), { timeout: 2000 }).toBe('12위');
+    // 그린 때 차이 연출은 거의 끝(남은 시간 ≈ 순위가 오르기 시작할 때까지)
+    expect(end - Number(pop.currentTime)).toBeLessThanOrEqual(RANK_ROLL_DELAY_MS + 30);
+  });
+
+  it('신기록이라도 차이 연출이 끝난 뒤에 온 순위·첫 기록(크게 뜨기 없음)·숫자 없는 줄은 바로 그린다', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    hud.setChallengeRank(UP);
+    expect(part('.ol-rank__now')).toBe('12위');
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
+    hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
+    expect(part('.ol-rank__now')).toBe('12위로 등장');
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    hud.setChallengeRank({ kind: 'failed' });
+    expect(line().textContent).toBe(RANK_TEXT.failed);
+  });
+
+  it('기다리는 동안 결과 판이 바뀌거나(다시 시작·다음 판) 다른 상태가 오면 늦춘 순위를 그리지 않는다', async () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    hud.setChallengeRank(UP);
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'login' } });
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    hud.setChallengeRank(UP);
+    hud.setChallengeRank({ kind: 'failed' });
+    await new Promise((r) => setTimeout(r, 2100));
+    expect(line().dataset.kind).toBe('note');
+    expect(line().textContent).toBe(RANK_TEXT.failed);
+    expect(q('.hud-cr').dataset.rank).toBe('failed');
+  });
+
+  it('움직임 줄이기 설정이면 순위 줄은 투명도만(미끄러짐·튀기·빛 지나감 없음 — 결과 판과 같은 규칙)', async () => {
+    const session = cdp();
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    try {
+      expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+      hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+      expect(q('.ol-rank__skel').getAnimations()).toEqual([]);
+      hud.setChallengeRank(UP);
+      const names = new Set(q('.hud-cr').getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName));
+      // 결과 판(hud-ci-fade)·순위 줄(ol-fade) 모두 투명도만 — 신기록 차이 숫자의 크게 뜨기도 없다
+      expect([...names].sort()).toEqual(['hud-ci-fade', 'ol-fade']);
+    } finally {
+      await session.send('Emulation.setEmulatedMedia', { features: [] });
+    }
   });
 });
 

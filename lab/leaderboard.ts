@@ -46,8 +46,7 @@ import {
 import { AccountRow } from '../src/ui/online/accountRow';
 import { CLASS_TABS, boardView, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
-import { RankLine } from '../src/ui/online/rankLine';
-import { showsRankLine } from '../src/ui/online/rankLineModel';
+import { resultLKey, type ResultLKey } from '../src/ui/online/rankLineModel';
 
 /*
  * 온라인 기록판 시안(설계 2-0 · 계획 Task 5.2): 모든 상태를 가짜 데이터로 한 페이지에서 고른다. 게임에는 아직 붙이지 않는다.
@@ -60,7 +59,7 @@ import { showsRankLine } from '../src/ui/online/rankLineModel';
  *                                                   순위: retry / none(판 없이)
  *       &tod=day|sunset                            배경판(기본: 결과 = 낮, 메뉴 = 노을)
  *       &from=results|settings|board               계정 카드를 연 곳(기본 결과 화면, 계정 지우기는 설정)
- *       &arrive=1                                  순위 줄: 빈자리로 시작해 0.9초 뒤 숫자가 들어온다(실제 흐름)
+ *       &arrive=1|<초>                             순위 줄: 빈자리로 시작해 0.9초(또는 그 초) 뒤 숫자가 들어온다(실제 흐름)
  *       &fail=server|auth|limited|offline          계정 카드에서 보내면 나올 실패(기본: 계정 만들기 server, 로그인·지우기 auth)
  * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 이동 · ←→ 등급 탭/값(순위 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
  */
@@ -195,9 +194,9 @@ function setPlate(kind: 'menu' | 'result', tod: string): void {
 
 /**
  * 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 + L — 로그인 전(순위 줄이 로그인을 권하는 판)이면 「L 로그인」,
- * 로그인했으면 「L 전체 순위」(그 코스의 순위 화면 — 사용자 결정 2026-12-13, 실제 연결은 5.5·5.6). 둘 다 아니면 L 없음.
+ * 로그인했으면 「L 전체 순위」(그 코스의 순위 화면 — 사용자 결정 2026-12-13, 게임은 rankLineModel.resultLKey · 전체 순위는 5.6). 둘 다 아니면 L 없음.
  */
-function resultPrompts(l: 'login' | 'board' | null): Prompt[] {
+function resultPrompts(l: ResultLKey): Prompt[] {
   return [
     { keys: [RETRY], label: '다시 시작' },
     { keys: ['M'], label: '트랙·차 바꾸기' },
@@ -214,28 +213,27 @@ const OUTCOME = {
   carBest: outcomeView(submit({ carBest: true, prevBestMs: 92_410, prevCarBestMs: 95_612 }), 95_200),
 } satisfies Record<string, OutcomeView>;
 
-/** 기록 도전 결과 판(HUD 그대로)을 띄우고, 시각 줄들 바로 아래에 순위 줄을 끼운다(5.5에서 ChallengeResult가 같은 자리에 둔다). */
-function resultPanel(outcome: OutcomeView, state: RankState | undefined): RankLine {
+/**
+ * 기록 도전 결과 판(HUD 그대로 — 순위 줄은 ChallengeResult가 시각 줄들 바로 아래에 둔다). &arrive=N이면 빈자리로 시작해
+ * N초 뒤(1이면 0.9초) 순위가 들어온다(실제 흐름 — Hud.setChallengeRank와 같은 길).
+ */
+function resultPanel(outcome: OutcomeView, state: RankState | undefined): ChallengeResult {
   const hud = h('div', 'hud', uiRoot);
   const result = new ChallengeResult(hud);
-  result.show(outcome);
-  const panel = hud.querySelector<HTMLElement>('.hud-cr')!;
-  const rank = new RankLine(panel);
-  panel.insertBefore(rank.el, panel.querySelector('.hud-cr__rows')!.nextSibling);
-  if (params.get('arrive') === '1' && state && state.kind !== 'login') {
-    rank.set({ kind: 'pending' }, outcome.kind);
-    setTimeout(() => rank.set(state, outcome.kind), 900);
-  } else rank.set(state, outcome.kind);
-  return rank;
+  const arrive = Number(params.get('arrive') ?? 0);
+  if (arrive > 0 && state && state.kind !== 'login') {
+    result.show({ ...outcome, online: { kind: 'pending' } });
+    setTimeout(() => result.setRank(state), arrive === 1 ? 900 : arrive * 1000);
+  } else result.show({ ...outcome, online: state });
+  return result;
 }
 
 function showResult(outcome: OutcomeView, state: RankState | undefined): void {
   setPlate('result', params.get('tod') ?? 'day');
   resultPanel(outcome, state);
   const f = menuFrame('results', 'day');
-  // 로그인 키는 순위 줄을 내는 판(첫 기록·신기록)의 로그인 전에만. 로그인했으면(순위 상태가 있으면) 어느 판이든 「L 전체 순위」.
-  const l = state?.kind === 'login' ? (showsRankLine(outcome.kind) ? 'login' : null) : state ? 'board' : null;
-  f.bar.set(resultPrompts(l));
+  // 시안은 순위 상태가 있으면(로그인 전 login 말고) 로그인한 것으로 본다.
+  f.bar.set(resultPrompts(resultLKey(state, outcome.kind, state !== undefined && state.kind !== 'login')));
 }
 
 // ── 계정 카드 ─────────────────────────────────────────────────────────────
