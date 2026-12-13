@@ -2,6 +2,7 @@ import './leaderboard.css';
 import { trackById } from '../../../data/tracks';
 import type { ApiResult, BoardCourse } from '../../../online/api';
 import type { Board } from '../../../online/types';
+import { SURFACE_NAME } from '../../copy';
 import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H } from '../../kit/parts';
@@ -9,7 +10,6 @@ import type { Prompt } from '../../kit/promptBar';
 import { boardView, type ClassTab } from '../../online/boardModel';
 import { LeaderboardView, type BoardState } from '../../online/leaderboardView';
 import type { ScreenRender } from '../types';
-import { SURFACE_NAME } from './challengeModel';
 import { backPrompt, isSelectKey } from './common';
 import { boardQuery, stepTab } from './leaderboardModel';
 import { trackHeadData } from './setupModel';
@@ -19,6 +19,16 @@ import { trackHeadData } from './setupModel';
  * 새로 열면(새 코스 객체) 「전체」부터.
  */
 const lastTab = new WeakMap<BoardCourse, ClassTab>();
+
+/** 받은 순위표 → 판 상태. 성공 답인데 모양이 틀려 줄을 못 지으면(서버·앞단 버그) 못 불러옴으로 — 빈 막대에 갇히지 않게. */
+function boardState(board: Board, tab: ClassTab): BoardState {
+  try {
+    return { kind: 'board', view: boardView(board, tab) };
+  } catch (e) {
+    console.error('전체 순위 답의 모양이 틀렸다', e);
+    return { kind: 'error' };
+  }
+}
 
 /** 등급 탭을 옮기는 키: ←→(A·D)와 Q/E(차고의 등급 키와 같다). */
 function tabDir(e: KeyboardEvent): -1 | 1 | 0 {
@@ -105,8 +115,8 @@ export const leaderboard: ScreenRender = (ctx, root) => {
       })
       .then((r) => {
         if (!alive || n !== seq) return;
-        state = r.ok ? { kind: 'board', view: boardView(r.value, asked) } : { kind: 'error' };
-        if (r.ok) got.set(asked, state);
+        state = r.ok ? boardState(r.value, asked) : { kind: 'error' };
+        if (state.kind === 'board') got.set(asked, state);
         draw();
       });
   }

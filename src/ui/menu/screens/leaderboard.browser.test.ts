@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { outcomeView } from '../../../app/challengeOutcome';
+import { boardEdge } from '../../../app/menuStage';
 import { AccountState } from '../../../online/account';
 import type { ApiResult, BoardCourse, BoardQuery } from '../../../online/api';
 import type { Board, BoardRow } from '../../../online/types';
@@ -229,6 +230,15 @@ describe('전체 순위 — 못 불러옴', () => {
     expect(lines()).toEqual(NICKS);
   });
 
+  it('성공 답인데 모양이 틀리면(예: 빈 객체) 빈 막대에 갇히지 않고 못 불러옴으로', async () => {
+    openFromMain();
+    api.last.answer(ok({} as Board));
+    await settle();
+    expect(skeleton()).toBe(0);
+    expect(message()).toBe('순위를 불러오지 못했습니다');
+    expect(m.focused()).toBe(m.$('.ol-lb__retry'));
+  });
+
   it('못 불러온 탭은 기억하지 않는다: 다른 탭에 갔다 오면 다시 묻는다', async () => {
     openFromMain();
     api.last.answer({ ok: false, error: 'server' });
@@ -314,6 +324,25 @@ describe('전체 순위 — 로그인 전', () => {
     m.menu.openLeaderboard(COAST_DRY);
     expect(tab()).toBe('전체');
     expect(api.last.q).toEqual({ trackId: 'coast', surface: 'dry' });
+  });
+});
+
+describe('전체 순위 — 판이 끝나는 곳', () => {
+  afterEach(() => page.viewport(1280, 720));
+
+  it.each([
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const)('%i×%i: 배경 카메라가 차를 비켜 두는 계산(menuStage.boardEdge)과 실제 판 오른쪽 끝이 같다', async (w, h) => {
+    await page.viewport(w, h);
+    openFromMain();
+    // 빈 막대의 반짝임(끝없는 애니메이션)이 없게 답부터, 그다음 들어오는 연출을 끝낸다.
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    for (const a of document.getAnimations()) a.finish();
+    const right = m.$('.ol-lb')!.getBoundingClientRect().right;
+    expect(right / innerWidth).toBeCloseTo(boardEdge(innerWidth, innerHeight), 3);
   });
 });
 

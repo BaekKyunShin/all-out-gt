@@ -1,10 +1,11 @@
 import { CARS } from '../../../data/cars';
-import { SURFACES, SURFACE_RECORD_LABEL, surfaceOf, type Surface } from '../../../data/challenge';
+import { SURFACES, SURFACE_RECORD_LABEL, surfaceOf } from '../../../data/challenge';
 import type { Weather } from '../../../data/conditions';
 import type { ChallengeSlot, GhostStore } from '../../../save/ghostStore';
 import { SIM_VERSION } from '../../../sim/version';
 import type { AssistLevel } from '../../../sim/vehicle/assistLevels';
 import type { CarSpec } from '../../../sim/vehicle/types';
+import { SURFACE_NAME } from '../../copy';
 import { formatLapTime } from '../../hud/format';
 import { ASSIST_CHOICES } from '../model';
 
@@ -130,8 +131,6 @@ export function surfaceLine(weather: Weather): string {
   return weather === 'fog' ? `안개 속에서도 ${label}과 겨룹니다` : `${label}과 겨룹니다`;
 }
 
-/** 노면 이름(「기록」을 뺀 것 — 기록 화면 칸은 줄 이름이 「기록 도전」, 전체 순위 판은 트랙 이름 아래 「마른 노면 · 1,284명」). */
-export const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 노면', wet: '젖은 노면', snow: '눈 덮인 노면' };
 
 export interface ChallengeCell {
   k: string;
