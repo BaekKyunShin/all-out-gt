@@ -5,6 +5,7 @@ import type { CarClass } from '../../src/sim/vehicle/types';
 import { deleteAccount, login, logout, me, nickAvailable, signup, type Outcome } from '../accounts';
 import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
+import { redactDbUrl } from '../db/url';
 import { ipSubject } from '../limits';
 import { publicOrigin } from '../origin';
 import { getBoard, submitRecord, type SubmitResult } from '../records';
@@ -65,13 +66,10 @@ export async function handle(route: Route, req: Request, deps: Deps | undefined)
     if (req.method !== 'GET' && !sameSite(req, deps)) return fail(403, 'origin');
     return await ROUTES[route](req, deps);
   } catch (e) {
-    console.error(`[api/${route}] ${redact(e instanceof Error ? e.message : String(e))}`);
+    console.error(`[api/${route}] ${redactDbUrl(e instanceof Error ? e.message : String(e))}`);
     return fail(500, 'server');
   }
 }
-
-/** 로그에 남길 오류 문장에서 DB 접속 문자열을 가린다(Neon 드라이버는 접속 문자열 — 비밀번호 포함 — 을 오류 문장에 싣기도 한다). */
-const redact = (message: string): string => message.replace(/postgres(?:ql)?:\/\/\S+/gi, 'postgres://…');
 
 const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Response>>> = {
   async signup(req, deps) {
