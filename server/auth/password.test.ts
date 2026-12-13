@@ -2,7 +2,7 @@ import { randomBytes, scryptSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { hashPassword, verifyPassword } from './password';
 
-/** 비밀번호 변환(설계 3-2): scrypt N=2¹⁴·r=8·p=1, 16바이트 소금, 32바이트 값, 변수를 같이 적는다. 한 번에 수십 ms라 시험 수를 줄였다. */
+/** 비밀번호 변환(설계 3-2): scrypt N=2¹⁴·r=8·p=5, 16바이트 소금, 32바이트 값, 변수를 같이 적는다. 한 번에 100ms 남짓이라 시험 수를 줄였다. */
 
 const PW = 'correct horse 배터리';
 
@@ -11,7 +11,8 @@ describe('비밀번호 변환', () => {
     const a = await hashPassword(PW);
     const b = await hashPassword(PW);
     const [alg, n, r, p, salt, key] = a.split('$');
-    expect([alg, n, r, p]).toEqual(['scrypt', '16384', '8', '1']);
+    // OWASP 최소(N=2¹⁴·r=8이면 p=5 — 같은 메모리 16MiB에 계산을 늘린 선택지)
+    expect([alg, n, r, p]).toEqual(['scrypt', '16384', '8', '5']);
     expect(Buffer.from(salt!, 'base64')).toHaveLength(16);
     expect(Buffer.from(key!, 'base64')).toHaveLength(32);
     expect(a).not.toBe(b);

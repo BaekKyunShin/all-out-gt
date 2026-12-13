@@ -24,7 +24,7 @@ const limited = (kind: LimitKind): Failure => ({ ok: false, error: 'limited', re
  * 없는 닉네임으로 로그인할 때 비밀번호를 맞춰 볼 가짜 변환 값(실제 값과 같은 변수 — 같은 시간이 걸린다).
  * 이게 없으면 없는 닉네임만 바로 답해, 응답 시간으로 가입 여부를 알 수 있다. 원래 비밀번호는 아무도 모른다(버린 무작위 값).
  */
-export const DUMMY_HASH = 'scrypt$16384$8$1$30U2hatE9mQPUaGbPIs6Kg==$vZUs8W2RHfR2qWxBHQcMrh9iYFvr1rp+Y9WtB09finA=';
+export const DUMMY_HASH = 'scrypt$16384$8$5$UfvJtwd+dn6tsu2aJqjc/A==$atGN2+ro2o+Z9IL+VvDmdlUirxtgxsfdEM9JxxDc8UI=';
 
 /**
  * 로그인 한도(설계 3-5)를 비밀번호를 맞춰 보기 전에 센다: 주소 → (닉네임 키 + 주소) → 닉네임 키. 앞에서 막히면 뒤는 세지 않는다 —
