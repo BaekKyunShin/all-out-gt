@@ -214,16 +214,16 @@ describe('주행 보조 단계별 랩(보고용 — 기록판을 보조 단계�
     const t0 = performance.now();
     const L1 = { ...NO_ASSISTS, abs: true, drift: true };
     const SETS: readonly { name: string; assists: Assists }[] = [
-      { name: '보조 0(모두)', assists: FULL_ASSISTS },
-      { name: '보조 1(ABS·드리프트)', assists: L1 },
+      { name: '보조 0(모두)', assists: assistsFor(0) },
+      { name: '보조 1(ABS·드리프트)', assists: assistsFor(1) },
       { name: '보조 1 + 자세 제어', assists: { ...L1, stability: true } },
       { name: '자세 제어만', assists: { ...NO_ASSISTS, stability: true } },
       { name: '보조 1 + 접지 제어', assists: { ...L1, traction: true } },
       { name: '보조 0 − 드리프트', assists: { ...FULL_ASSISTS, drift: false } },
-      { name: '보조 2(없음)', assists: NO_ASSISTS },
+      { name: '보조 2(없음)', assists: assistsFor(2) },
     ];
     const cells = TRACKS.flatMap((track) => CARS.map((car) => ({ track, car })));
-    const base = cells.map(({ track, car }) => lap({ trackId: track, carId: car.id, surface: 'dry', assists: 0 }, {}, FULL_ASSISTS).lapMs);
+    const base = cells.map(({ track, car }) => lap({ trackId: track, carId: car.id, surface: 'dry', assists: 0 }, {}, assistsFor(0)).lapMs);
     const rows = SETS.map(({ name, assists }) =>
       [
         name.padEnd(16),
