@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="ko" data-font="a" data-auth="out">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--
+      그리기 전에 도는 것(그래서 인라인):
+      1) 게임 주소 호환 — 예전처럼 첫 화면 주소에 게임 옵션(?track=city 등)을 붙여 오면 게임(/play/)으로 그대로 넘긴다.
+         게임이 읽는 키(site/params.ts, 빌드가 채운다)가 하나라도 있을 때만. 광고·검색 추적값만 있으면 랜딩에 남는다.
+      2) 기기와 다시 온 사람 표시 — 버튼 문구가 그린 뒤에 바뀌어 화면이 밀리지 않게 html에 먼저 적는다(site/device.ts와 같은 판정).
+    -->
+    <script>
+      (function () {
+        var d = document.documentElement;
+        d.classList.add('js');
+        var q = new URLSearchParams(location.search);
+        var game = %GAME_PARAMS%;
+        if (location.pathname === '/' && game.some(function (k) { return q.has(k); })) {
+          d.style.visibility = 'hidden';
+          location.replace('/play/' + location.search + location.hash);
+          return;
+        }
+        var mq = function (s) { return matchMedia(s).matches; };
+        var touchOnly = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
+        var mobileUa = /Android.+Mobile|iPhone|iPod|Windows Phone|Mobi/i.test(navigator.userAgent);
+        d.dataset.platform = touchOnly || mobileUa ? 'touch' : 'desktop';
+        var os = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+        if (/^mac/i.test(os)) d.dataset.mac = '1'; // 맥 자판은 Backspace 자리에 delete라고 적혀 있다(src/ui/kit/platform.ts)
+        var read = function (k) {
+          try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+        };
+        var s = read('apex-overdrive:save') || {};
+        var g = read('apex-overdrive:ghosts') || {};
+        var some = function (o) { return !!o && typeof o === 'object' && Object.keys(o).length > 0; };
+        // 고스트 칸은 최고 랩이 실제로 남은 것만 센다(빈 칸만 있는 저장은 처음 온 사람으로 본다, site/returning.ts와 같은 기준).
+        var ghost = !!g.slots && typeof g.slots === 'object' && Object.keys(g.slots).some(function (k) {
+          var b = g.slots[k] && g.slots[k].best;
+          return !!b && typeof b.lapMs === 'number' && b.lapMs > 0;
+        });
+        var played = (s.stats && typeof s.stats.races === 'number' && s.stats.races > 0) || some(s.records) || ghost;
+        if (played && d.dataset.platform === 'desktop') d.dataset.returning = '1';
+        // 로그인 상태(site/auth.ts)는 html[data-auth]에 있다. 서버가 없어 지금은 늘 로그인 전(out)이다.
+        // 첫 화면 등장(site/motion.ts): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 띠 위 글과 기록 띠 칸을 미리 숨긴다.
+        // 스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다(그 뒤에 온 스크립트는 등장을 건너뛴다).
+        var seen = false;
+        try { seen = sessionStorage.getItem('aogt:intro') === '1'; } catch (e) {}
+        if (!seen && mq('(prefers-reduced-motion: no-preference)')) {
+          d.classList.add('intro');
+          d.dataset.intro = '1';
+          setTimeout(function () { d.classList.remove('intro'); }, 1200);
+        }
+      })();
+    </script>
+    <title>ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임</title>
+    <meta name="description" content="설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 낮·노을·비 오는 밤을 골라 실제 차로 달려요." />
+    <link rel="canonical" href="https://all-out-gt.vercel.app/" />
+    <meta name="theme-color" content="#0d0f12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
+    <!-- 첫 화면 띠의 첫 장(노을 속 빨간 람보르기니, LCP). 아래 첫 장 <img>의 srcset·sizes와 같아야 한다. -->
+    <link rel="preload" as="image" type="image/webp" fetchpriority="high"
+      imagesrcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" imagesizes="(min-width: 768px) min(80vw, 1160px), 134vw" />
+
+    <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts). -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ALL OUT GT" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:url" content="https://all-out-gt.vercel.app/" />
+    <meta property="og:title" content="ALL OUT GT | 무료 브라우저 레이싱 게임" />
+    <meta property="og:description" content="설치 없이 PC로 실사 레이싱 게임" />
+    <meta property="og:image" content="https://all-out-gt.vercel.app/og-all-out-gt.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="노을 진 해안 서킷을 달리는 빨간 슈퍼카와 ALL OUT GT 로고" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- 빌드가 게임 파일 목록(JS·CSS)을 여기에 채운다(site/plugin.ts). 개발 서버에서는 빈 목록. -->
+    <script type="application/json" id="game-assets">[]</script>
+
+    <!-- FAQPage 문장은 아래 「자주 묻는 질문」과 글자까지 같아야 한다(e2e/build.spec.ts). -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://all-out-gt.vercel.app/#site",
+            "url": "https://all-out-gt.vercel.app/",
+            "name": "ALL OUT GT",
+            "inLanguage": "ko-KR",
+            "about": { "@id": "https://all-out-gt.vercel.app/#game" }
+          },
+          {
+            "@type": "VideoGame",
+            "@id": "https://all-out-gt.vercel.app/#game",
+            "name": "ALL OUT GT",
+            "url": "https://all-out-gt.vercel.app/",
+            "description": "설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임. 낮·노을·비 오는 밤을 골라 실제 차로 달려요.",
+            "image": "https://all-out-gt.vercel.app/og-all-out-gt.jpg",
+            "screenshot": [
+              "https://all-out-gt.vercel.app/site/day-lambo-front-1600.webp",
+              "https://all-out-gt.vercel.app/site/sunset-lambo-rear-1600.webp",
+              "https://all-out-gt.vercel.app/site/stadium-car-1440.webp",
+              "https://all-out-gt.vercel.app/site/day-lambo-chase-1600.webp",
+              "https://all-out-gt.vercel.app/site/crowd-straight-1600.webp"
+            ],
+            "genre": ["Racing", "Driving"],
+            "gamePlatform": "Web browser",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Windows, macOS, Linux, ChromeOS (데스크톱 브라우저)",
+            "playMode": "https://schema.org/SinglePlayer",
+            "inLanguage": "ko-KR",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+            "dateModified": "%BUILD_DATE%",
+            "author": { "@type": "Person", "name": "BaekKyunShin" }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              { "@type": "Question", "name": "무료인가요?", "acceptedAnswer": { "@type": "Answer", "text": "네, 무료예요. 결제도 광고도 없어요." } },
+              { "@type": "Question", "name": "휴대폰에서도 되나요?", "acceptedAnswer": { "@type": "Answer", "text": "PC 전용이에요. 키보드로 하는 게임이라 PC에서 열어 주세요." } },
+              { "@type": "Question", "name": "어떤 PC가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요." } },
+              { "@type": "Question", "name": "기록은 어디에 남나요?", "acceptedAnswer": { "@type": "Answer", "text": "지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요." } },
+              { "@type": "Question", "name": "랭킹과 온라인 대전은 언제 열리나요?", "acceptedAnswer": { "@type": "Answer", "text": "아직 준비 중이에요. 열리면 소식에서 알려 드릴게요." } }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">본문으로 건너뛰기</a>
+    <!-- 이 점이 화면 위로 사라지면 머리띠에 밑줄을 긋는다(site/main.ts, 스크롤 이벤트 대신). -->
+    <span class="top-sentinel" data-top-sentinel aria-hidden="true"></span>
+
+    <header class="gnb" data-topbar>
+      <div class="gnb__in">
+        <a class="gnb__logo" href="/" aria-label="ALL OUT GT 홈">
+          <img src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" />
+        </a>
+        <nav class="gnb__nav" aria-label="주 메뉴">
+          <a href="#news">소식</a>
+          <a href="#records" class="hide-touch">내 기록</a>
+          <a href="#circuits">서킷</a>
+          <a href="#guide">조작법</a>
+        </nav>
+        <!-- 로그인(화면만, site/auth.ts). 로그인 전에는 버튼, 로그인 후에는 아바타와 닉네임 메뉴. 휴대폰 폭에서는 둘 다 아이콘만. -->
+        <div class="gnb__acct">
+          <button type="button" class="gnb__login" data-login>
+            <svg class="gnb__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.75" /><path d="M4.75 20c.9-3.6 3.75-5.5 7.25-5.5s6.35 1.9 7.25 5.5" /></svg>
+            <span class="gnb__login-label">로그인</span>
+          </button>
+          <div class="acct" data-acct>
+            <button type="button" class="acct__btn" aria-expanded="false" aria-controls="acct-menu" data-acct-btn>
+              <span class="acct__avatar" aria-hidden="true" data-acct-initial>G</span>
+              <span class="acct__name" data-acct-name>닉네임</span>
+              <svg class="acct__caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+            </button>
+            <ul class="acct__menu" id="acct-menu" data-acct-menu hidden>
+              <li><a href="#records" class="hide-touch" data-acct-close>내 기록</a></li>
+              <li><button type="button" data-logout>로그아웃</button></li>
+            </ul>
+          </div>
+        </div>
+        <!-- 첫 화면의 시작 버튼은 히어로의 하나뿐. 이 블록은 히어로 버튼을 지나 스크롤한 뒤에 나타난다(site/main.ts). 자리는 늘 잡아 둔다. 휴대폰에는 없다. -->
+        <a class="gnb__start hide-touch" href="/play/" data-play data-gnb-start>게임 시작</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <!--
+        ───────── 첫 화면: 낮은 시네마 띠(사진 셋이 차례로 바뀐다) + 아래에 걸친 기록 띠 ─────────
+        사진에는 글을 얹지 않는다. 로고 · 한 줄 · 시작 버튼은 왼쪽 아래 그러데이션 위에 고정이고, 사진만 바뀐다(site/banner.ts).
+        차례: 네오 시티의 노을(맥라렌) → 네오 시티의 흰색 부가티 → 크레센트 베이의 노을(사용자 지정, 2026-12-13). 오른쪽 아래 얇은 막대 셋으로 고르고, 옆 버튼으로 멈춘다.
+        기록 띠 세 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(로그인 전: 이 브라우저의 저장, 로그인 후: 계정 기록), 마지막 업데이트(빌드 날짜).
+        내 최고 랩 칸은 PC에서만 보인다(휴대폰에는 게임 기록이 없다).
+      -->
+      <section class="cover" aria-labelledby="hero-title" data-intro>
+        <div class="band" aria-roledescription="캐러셀" data-banner>
+          <div class="band__media" data-band-media>
+            <!-- sizes는 사진이 실제로 그려지는 폭(세 장 모두 띠 오른쪽 70%의 같은 틀을 채운다. 휴대폰은 4:3이라 높이에 맞춘다).
+                 둘째·셋째 장은 첫 장을 그린 뒤에 받는다(site/banner.ts가 data-src를 src로 옮긴다). 스크립트가 없으면 첫 장만 보인다. -->
+            <div class="band__slides" aria-label="게임 화면" aria-live="off" data-slides>
+              <div class="slide is-on" id="slide-dusk" role="tabpanel" aria-labelledby="slide-tab-dusk" data-slide>
+                <img class="slide__img" src="/site/sunset-lambo-1920.webp"
+                  srcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
+                  width="1920" height="1080" fetchpriority="high"
+                  alt="해 질 녘 해안 도로를 달리는 빨간 람보르기니 아벤타도르의 뒷모습" />
+              </div>
+              <div class="slide" id="slide-garage" role="tabpanel" aria-labelledby="slide-tab-garage" data-slide>
+                <img class="slide__img" data-src="/site/feature-cars-1280.webp"
+                  data-srcset="/site/feature-cars-960.webp 960w, /site/feature-cars-1280.webp 1280w, /site/feature-cars-1600.webp 1600w, /site/feature-cars-1920.webp 1920w, /site/feature-cars-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
+                  width="1920" height="1080" decoding="async"
+                  alt="도심 트랙에 선 흰색 부가티, 뒤로 빨간 페라리와 파란 차" />
+              </div>
+              <div class="slide" id="slide-rain" role="tabpanel" aria-labelledby="slide-tab-rain" data-slide>
+                <img class="slide__img" data-src="/site/rain-mclaren-1280.webp"
+                  data-srcset="/site/rain-mclaren-960.webp 960w, /site/rain-mclaren-1280.webp 1280w, /site/rain-mclaren-1600.webp 1600w, /site/rain-mclaren-1920.webp 1920w, /site/rain-mclaren-2560.webp 2560w" sizes="(min-width: 768px) min(80vw, 1160px), 134vw"
+                  width="1920" height="1080" decoding="async"
+                  alt="비 내리는 밤 네오 시티, 젖은 길에 불빛이 번지는 가운데 앞차를 쫓는 주황색 맥라렌 720S" />
+              </div>
+            </div>
+          </div>
+          <div class="band__shade" aria-hidden="true"></div>
+          <div class="band__dim" aria-hidden="true" data-band-dim></div>
+          <div class="hero">
+            <!-- 검색 결과가 읽는 h1에 게임 이름과 한 줄을 함께 담는다(5인 검토, 2026-12-13). 보이는 모양은 그대로: 로고 아래 한 줄. -->
+            <h1 class="hero__title" id="hero-title">
+              <span class="hero__logo"><img src="/assets/brand/logo.svg" alt="" width="799" height="260" /><span class="sr-only">ALL OUT GT</span></span>
+              <span class="hero__line">설치 없이 바로 달리는 무료 3D 레이싱</span>
+            </h1>
+            <div class="hero__actions hide-touch">
+              <a class="btn btn--go cta" href="/play/" data-play data-hero-cta>게임 시작</a>
+            </div>
+            <p class="hero__meta hide-touch">PC 키보드 전용</p>
+            <p class="hero__note only-touch">PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색하세요.</p>
+          </div>
+          <div class="band__nav" data-banner-nav>
+            <div class="band__tabs" role="tablist" aria-label="사진 고르기">
+              <button type="button" role="tab" aria-selected="true" id="slide-tab-dusk" aria-controls="slide-dusk" aria-label="노을 속 람보르기니" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-garage" aria-controls="slide-garage" aria-label="네오 시티의 흰색 부가티" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+              <button type="button" role="tab" aria-selected="false" id="slide-tab-rain" aria-controls="slide-rain" aria-label="비 내리는 밤의 맥라렌" tabindex="-1" data-slide-tab><i aria-hidden="true"></i></button>
+            </div>
+            <button type="button" class="band__pause" aria-label="자동 넘김 멈추기" data-slide-pause>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5l11 7-11 7z" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- 기록 띠: 시작 버튼이 아니다. 두 칸 모두 링크다(최신 소식 · 내 최고 랩). 처음 온 사람에게는 최고 랩 칸을 감춘다(site.css). 칸 높이는 CSS가 미리 잡아 둔다(기록이 채워져도 화면이 밀리지 않게). -->
+        <ul class="strip" aria-label="최신 소식과 내 최고 랩">
+          <li class="strip__cell strip__cell--news">
+            <a class="strip__in" href="#news">
+              <span class="strip__label">최신 소식</span>
+              <!--@latest-->
+            </a>
+          </li>
+          <li class="strip__cell strip__cell--best hide-touch">
+            <a class="strip__in" href="#records" data-best>
+              <span class="strip__label" data-best-label>내 최고 랩</span>
+              <span class="strip__value strip__value--text" data-best-time>아직 기록이 없어요</span>
+              <span class="strip__sub" data-best-track>한 판 달리면 채워져요</span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <div class="page">
+      <!-- ───────── 둘째 줄: 소식 · 내 기록 ───────── -->
+      <div class="row2">
+        <section class="card news" id="news" aria-labelledby="news-title">
+          <header class="card__head">
+            <h2 id="news-title">소식</h2>
+            <a class="more" href="#info-log" data-info-open="log">업데이트 기록</a>
+          </header>
+          <div class="tabs" role="tablist" aria-label="소식 분류" data-news-tabs>
+            <button type="button" role="tab" id="news-tab-all" aria-selected="true" aria-controls="news-panel" data-tab="전체">전체</button>
+            <button type="button" role="tab" id="news-tab-notice" aria-selected="false" aria-controls="news-panel" data-tab="공지" tabindex="-1">공지</button>
+            <button type="button" role="tab" id="news-tab-update" aria-selected="false" aria-controls="news-panel" data-tab="업데이트" tabindex="-1">업데이트</button>
+          </div>
+          <div class="news__panel" id="news-panel" role="tabpanel" aria-labelledby="news-tab-all">
+            <!-- 목록은 빌드가 site/news.ts에서 그린다. 항목마다 main에 실제로 들어간 커밋이 근거로 있다(사이트에는 링크하지 않는다). -->
+            <ul class="news__list" data-news>
+              <!--@news-->
+            </ul>
+            <p class="empty" data-news-empty hidden>아직 올라온 소식이 없어요</p>
+          </div>
+        </section>
+
+        <section class="card records hide-touch" id="records" aria-labelledby="records-title" data-welcome>
+          <header class="card__head">
+            <h2 id="records-title" tabindex="-1" data-records-title>내 기록</h2>
+            <span class="records__sample" data-records-sample hidden>예시</span>
+          </header>
+          <!-- 로그인 전: 이 브라우저에 남은 기록(게임과 같은 주소라 저장을 같이 본다). main.ts가 채운다. -->
+          <div class="records__local">
+            <div class="records__empty only-new">
+              <!-- 서킷 이름은 src/data/tracks의 name.ko와 같다(build.spec). 랩은 빈 자리. -->
+              <dl class="records__facts is-ghost">
+                <div><dt>크레센트 베이 서킷</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
+                <div><dt>네오 시티 서킷</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
+              </dl>
+              <p class="records__hint">한 판 달리면 여기에 남아요.</p>
+            </div>
+            <div class="records__has only-back">
+              <dl class="records__facts" data-welcome-facts></dl>
+            </div>
+            <p class="records__join">로그인 준비 중 · 기록은 이 브라우저에 저장돼요</p>
+          </div>
+          <!-- 로그인 후: 계정에 남은 트랙별 최고 랩(site/auth.ts). 서버가 없어 실제 사이트에서는 열리지 않는다. -->
+          <div class="records__acct">
+            <dl class="records__facts" data-acct-laps></dl>
+            <p class="empty" data-acct-empty hidden>아직 계정에 남은 기록이 없어요. 한 판 달려 보세요.</p>
+            <p class="records__rank">랭킹은 준비 중이에요</p>
+          </div>
+          <!-- 랭킹이 열리면 이 자리에 붙는다(site/features.ts의 ONLINE.leaderboard). 그 전에는 숫자를 보이지 않는다. -->
+          <div class="board" data-leaderboard hidden></div>
+          <p class="records__links"><a href="#guide">조작법 보기</a><a href="#faq-pc" data-open-faq>사양 확인</a></p>
+        </section>
+      </div>
+
+      <!--
+        ───────── 서킷: 넓은 사진 띠 둘(D3안) ─────────
+        글은 서킷 이름과 길이뿐. 길이는 빌드가 게임 트랙 데이터로 재서 넣는다(@km 자리표, site/tracklen.ts · site/plugin.ts).
+        띠는 첫 화면 띠처럼 1440px까지 넓게, 본문 칸 밖으로 나간다. 사진은 스크롤에 맞춰 머리띠와 같은 기울기의 칼날로 열린다(D3+안, site/motion.ts).
+        크레센트 베이는 첫 화면 둘째 장과 같은 사진의 다른 자리(왼쪽 해안 도로와 빌딩)를 1.35배로 잘라 쓴다. 이 서킷을 찍은 사진은 이것뿐이다.
+      -->
+      <section class="block circuits" id="circuits" aria-labelledby="circuits-title">
+        <header class="block__head"><h2 id="circuits-title">서킷</h2></header>
+        <ul class="circuits__list">
+          <!-- 사진은 글 없이, 이름과 길이는 사진 아래에. 크레센트 베이는 출발 전 시네마틱의 폭 전체(1600px, 첫 화면 장과 다른 구도),
+               네오 시티는 노을 속 은색 부가티. 띠 높이를 사진 비율에 맞춰 원본보다 크게 늘려 그리지 않는다(site.css). -->
+          <li class="circuit circuit--coast">
+            <div class="circuit__media" data-circuit>
+              <img src="/site/circuit-coast-1600.webp" srcset="/site/circuit-coast-960.webp 960w, /site/circuit-coast-1600.webp 1600w"
+                sizes="(min-width: 1440px) 1440px, (min-width: 1043px) 100vw, 1043px" width="1600" height="405" loading="lazy" decoding="async"
+                alt="노을 진 바다를 따라 빌딩 앞으로 휘어지는 크레센트 베이의 해안 도로, 건너편 도시 실루엣" />
+            </div>
+            <div class="circuit__text">
+              <h3 class="circuit__name">크레센트 베이 서킷</h3>
+              <p class="circuit__len"><span class="num"><!--@km:coast--></span><small>km</small></p>
+            </div>
+          </li>
+          <li class="circuit circuit--city">
+            <div class="circuit__media" data-circuit>
+              <img src="/site/track-city-1600.webp" srcset="/site/track-city-960.webp 960w, /site/track-city-1600.webp 1600w, /site/track-city-2560.webp 2560w"
+                sizes="(min-width: 1440px) 1452px, (min-width: 896px) 101vw, 896px" width="2560" height="1097" loading="lazy" decoding="async"
+                alt="노을 진 네오 시티의 유리 빌딩 사이를 달리는 은색 부가티의 뒷모습" />
+            </div>
+            <div class="circuit__text">
+              <h3 class="circuit__name">네오 시티 서킷</h3>
+              <p class="circuit__len"><span class="num"><!--@km:city--></span><small>km</small></p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <!-- ───────── 조작법 ───────── -->
+      <section class="block guide" id="guide" aria-labelledby="guide-title">
+        <div class="guide__text">
+          <header class="block__head">
+            <h2 id="guide-title">조작법</h2>
+            <p class="block__lead">변속은 자동이에요. 한글 자판 그대로 눌러도 돼요.</p>
+          </header>
+          <dl class="keys">
+            <div><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>가속과 브레이크 <small>서 있을 때 ↓는 후진</small></dd></div>
+            <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>방향 전환</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>드리프트</dd></div>
+            <div><dt><kbd>Shift</kbd></dt><dd>부스트 <small>드리프트·슬립스트림·추월·니어미스로 게이지가 차요</small></dd></div>
+            <div><dt><kbd>C</kbd></dt><dd>시점 전환</dd></div>
+            <div><dt><kbd>R</kbd></dt><dd>트랙으로 복귀</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
+            <div><dt><kbd>F</kbd></dt><dd>전체 화면</dd></div>
+            <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd></dt><dd>기록 도전 다시 시작</dd></div>
+          </dl>
+        </div>
+        <div class="guide__media" data-reveal="image">
+          <img src="/site/cond-day-1600.webp" srcset="/site/cond-day-960.webp 960w, /site/cond-day-1600.webp 1600w"
+            sizes="(min-width: 1280px) 616px, (min-width: 768px) 48vw, 100vw" width="1600" height="900" loading="lazy" decoding="async"
+            alt="낮 도심 트랙에서 앞차 뒤에 붙어 슬립스트림을 타는 회색 페라리 812, 오른쪽 아래에 부스트 게이지" />
+        </div>
+      </section>
+
+      <!-- ───────── 게임 화면(D4안 → D5안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
+           - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 두 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
+           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
+             D7안: 사용자가 정한 다섯 장, 앞모습·뒷모습이 붙지 않게 이 순서 — 한낮 커브의 람보르기니 앞모습, 노을 도심 람보르기니 뒷모습, 관중석 앞 람보르기니, 한낮 네오 시티의 람보르기니 뒷모습, 관중석 옆 노을 직선. 모두 HUD 없는 화면.
+           - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 띠 아래 시작 버튼 옆 한 줄뿐(D5안: 게임 화면을 먼저 보고 누르게 띠 아래로 옮김).
+             멈춤 버튼은 띠 오른쪽 아래에 얹는다.
+           읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위 글은 없다. ───────── -->
+      <section class="block gallery" id="gallery" aria-labelledby="gallery-title" data-gallery>
+        <h2 class="sr-only" id="gallery-title">게임 화면</h2>
+        <div class="gallery__stage">
+          <div class="marquee" data-marquee role="region" aria-label="게임 화면 사진" tabindex="0">
+            <div class="marquee__band">
+              <div class="marquee__row">
+              <ul class="marquee__track" role="list">
+              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮 서킷의 커브를 도는 빨간 람보르기니 앞모습, 뒤따르는 파란 맥라렌" /></li>
+              <li class="shot"><img src="/site/sunset-lambo-rear-960.webp" srcset="/site/sunset-lambo-rear-960.webp 960w, /site/sunset-lambo-rear-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="노을 진 도심 트랙을 달리는 빨간 람보르기니를 낮게 잡은 뒷모습" /></li>
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="관중석 앞 트랙에 선 빨간 람보르기니 아벤타도르" /></li>
+              <li class="shot"><img src="/site/day-lambo-chase-960.webp" srcset="/site/day-lambo-chase-960.webp 960w, /site/day-lambo-chase-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮 네오 시티 도로에서 앞차를 쫓는 빨간 람보르기니의 뒷모습" /></li>
+              <li class="shot"><img src="/site/crowd-straight-960.webp" srcset="/site/crowd-straight-960.webp 960w, /site/crowd-straight-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="관중석이 가득 찬 노을 무렵 네오 시티 직선을 줄지어 달리는 차들" /></li>
+              </ul>
+              <ul class="marquee__track" aria-hidden="true">
+              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/sunset-lambo-rear-960.webp" srcset="/site/sunset-lambo-rear-960.webp 960w, /site/sunset-lambo-rear-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/stadium-car-960.webp" srcset="/site/stadium-car-960.webp 960w, /site/stadium-car-1440.webp 1440w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/day-lambo-chase-960.webp" srcset="/site/day-lambo-chase-960.webp 960w, /site/day-lambo-chase-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/crowd-straight-960.webp" srcset="/site/crowd-straight-960.webp 960w, /site/crowd-straight-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              </ul>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="gallery__btn" aria-label="사진 흐름 멈추기" data-marquee-pause>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-pause" d="M5 3v10M11 3v10" /><path class="i-play" d="M5 3l8 5-8 5z" /></svg>
+          </button>
+        </div>
+        <div class="gallery__go hide-touch">
+          <p class="gallery__line">가입 없이 바로 출발해요.</p>
+          <a class="btn btn--go cta" href="/play/" data-play>게임 시작</a>
+        </div>
+      </section>
+
+      <!-- ───────── 자주 묻는 질문(위 FAQPage 구조화 데이터와 글자까지 같아야 한다) ───────── -->
+      <section class="block faq" id="faq" aria-labelledby="faq-title">
+        <header class="block__head"><h2 id="faq-title">자주 묻는 질문</h2></header>
+        <div class="faq__list">
+          <details><summary>무료인가요?</summary><p>네, 무료예요. 결제도 광고도 없어요.</p></details>
+          <details><summary>휴대폰에서도 되나요?</summary><p>PC 전용이에요. 키보드로 하는 게임이라 PC에서 열어 주세요.</p></details>
+          <details id="faq-pc"><summary>어떤 PC가 필요한가요?</summary><p>크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.</p></details>
+          <details class="faq__store"><summary>기록은 어디에 남나요?</summary><p>지금 쓰는 브라우저에 저장돼요. 브라우저 데이터를 지우면 기록도 함께 지워져요. 예전 주소(apex-overdrive-five.vercel.app)에서 남긴 기록은 지금 주소로 넘어오지 않아요.</p><p class="only-in">로그인하면 계정에 남아요. 다른 PC에서 로그인해도 그대로 보여요.</p></details>
+          <details><summary>랭킹과 온라인 대전은 언제 열리나요?</summary><p>아직 준비 중이에요. 열리면 소식에서 알려 드릴게요.</p></details>
+        </div>
+      </section>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="foot__in">
+        <img class="foot__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" loading="lazy" />
+        <!-- 바깥(저장소)으로 나가지 않는다: 셋 다 사이트 안 창이 열린다(site/info.ts). 스크립트가 없으면 같은 창이 #주소로 펼쳐진다. -->
+        <nav class="foot__links" aria-label="사이트 안내">
+          <a href="#info-bug" data-info-open="bug">버그 제보</a>
+          <a href="#info-log" data-info-open="log">업데이트 기록</a>
+          <a href="#info-credits" data-info-open="credits">에셋 출처·라이선스</a>
+        </nav>
+        <p class="foot__legal">코드와 직접 만든 콘텐츠는 CC BY-NC-SA 4.0을 따릅니다. 게임에 나오는 자동차 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다.</p>
+      </div>
+    </footer>
+
+    <!-- 3D를 못 그리는 브라우저에서 시작 버튼을 누르면 뜨는 안내. -->
+    <dialog class="sheet" data-sheet aria-labelledby="sheet-title" aria-describedby="sheet-body">
+      <form method="dialog" class="sheet__in">
+        <button type="submit" class="sheet__close" value="close" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="sheet-title">이 브라우저는 3D 화면을 지원하지 않아요</h2>
+        <p class="sheet__body" id="sheet-body">크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요.</p>
+        <a class="sheet__anyway" href="/play/" data-anyway>그래도 열기</a>
+      </form>
+    </dialog>
+
+    <!-- ───────── 사이트 안 안내 창(site/info.ts). 저장소로 가는 링크 대신 ───────── -->
+    <dialog class="sheet sheet--info" id="info-log" data-info="log" aria-labelledby="info-log-title">
+      <div class="sheet__in">
+        <button type="button" class="sheet__close" data-info-close aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="info-log-title">업데이트 기록</h2>
+        <ul class="log">
+          <!--@log-->
+        </ul>
+      </div>
+    </dialog>
+
+    <dialog class="sheet sheet--info" id="info-credits" data-info="credits" aria-labelledby="info-credits-title">
+      <div class="sheet__in">
+        <button type="button" class="sheet__close" data-info-close aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="info-credits-title">에셋 출처·라이선스</h2>
+        <p class="sheet__body">게임 코드와 직접 만든 콘텐츠는 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="noopener license" target="_blank">CC BY-NC-SA 4.0</a>을 따릅니다. 아래 3D 모델·재질·하늘은 각 저작자의 것이며, 표시된 라이선스로 씁니다.</p>
+        <div class="credits">
+          <!--@credits-->
+        </div>
+        <p class="sheet__note">자동차 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다.</p>
+      </div>
+    </dialog>
+
+    <dialog class="sheet sheet--info" id="info-bug" data-info="bug" aria-labelledby="info-bug-title">
+      <div class="sheet__in">
+        <button type="button" class="sheet__close" data-info-close aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="info-bug-title">버그 제보</h2>
+        <!-- 보내는 곳은 빌드 설정(VITE_BUG_FORM_ENDPOINT)으로 정한다. 비어 있으면 보내기 버튼이 꺼져 있고 아무 데도 보내지 않는다. -->
+        <form class="bug" data-bug-form novalidate>
+          <label class="bug__field">
+            <span>어떤 문제가 있었나요?</span>
+            <textarea name="message" rows="4" required minlength="10" maxlength="2000" placeholder="예: 네오 시티 서킷 두 번째 코너에서 차가 벽을 뚫고 지나가요"></textarea>
+          </label>
+          <label class="bug__field">
+            <span>어디에서 생겼나요?</span>
+            <select name="where">
+              <option value="">잘 모르겠어요</option>
+              <option>크레센트 베이 서킷</option>
+              <option>네오 시티 서킷</option>
+              <option>게임 메뉴·설정</option>
+              <option>이 페이지</option>
+              <option>기타</option>
+            </select>
+          </label>
+          <div class="bug__field">
+            <label for="bug-ua">브라우저 정보</label>
+            <div class="bug__ua">
+              <input id="bug-ua" name="browser" type="text" maxlength="400" data-bug-ua autocomplete="off" />
+              <button type="button" class="textbtn" data-bug-ua-clear>지우기</button>
+            </div>
+            <p class="bug__hint">원인을 찾는 데 써요. 보내고 싶지 않으면 지워 주세요.</p>
+          </div>
+          <label class="bug__field">
+            <span>답장받을 이메일 <em>선택</em></span>
+            <input name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" />
+            <span class="bug__hint">이 제보에 답할 때만 써요.</span>
+          </label>
+          <!-- 자동 입력 봇 거르기: 사람에게는 보이지 않고, 채워져 오면 보내지 않는다. -->
+          <div class="bug__trap" aria-hidden="true">
+            <label>비워 두세요 <input name="_gotcha" type="text" tabindex="-1" autocomplete="off" /></label>
+          </div>
+          <p class="bug__status" role="status" aria-live="polite" data-bug-status></p>
+          <button type="submit" class="btn bug__send" data-bug-send disabled>보내기</button>
+          <p class="bug__closed" data-bug-closed>제보 접수는 곧 열려요.</p>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- 로그인 버튼을 누르면 잠깐 뜨는 안내(서버가 생기기 전까지). -->
+    <p class="toast" role="status" aria-live="polite" data-toast hidden></p>
+
+    <!-- 데스크톱 시작: 화면이 어두워지며 게임으로 넘어간다. -->
+    <div class="launch" data-launch aria-hidden="true">
+      <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

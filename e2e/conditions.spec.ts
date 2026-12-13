@@ -14,7 +14,7 @@ async function open(page: Page, query: string): Promise<string[]> {
     if (m.type() === 'error') errors.push(m.text());
   });
   // 출발 전 시네마틱(cine=0으로 끔) 없이 출발선 추적 카메라 화면을 잰다.
-  await page.goto(`/?cine=0&${query}`);
+  await page.goto(`/play/?cine=0&${query}`);
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   // 몇 프레임 그려 통계가 찰 때까지
   await page.waitForFunction(() => ((window as unknown as { __apex?: { frames: number } }).__apex?.frames ?? 0) > 20, undefined, { timeout: 30_000 });

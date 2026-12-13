@@ -6,6 +6,25 @@
       "has": [{ "type": "host", "value": "apex-overdrive-five\\.vercel\\.app" }],
       "destination": "https://all-out-gt.vercel.app/$1",
       "permanent": true
+    },
+    { "source": "/play", "destination": "/play/", "permanent": true }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)-([A-Za-z0-9_-]{8})\\.(js|css|woff2?)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/site/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+    },
+    {
+      "source": "/assets/cars/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+    },
+    {
+      "source": "/og-all-out-gt.jpg",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
     }
   ]
 }

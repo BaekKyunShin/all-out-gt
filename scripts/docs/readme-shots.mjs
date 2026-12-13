@@ -47,7 +47,7 @@ async function open(query) {
   page.on('requestfinished', settle);
   page.on('requestfailed', settle);
   page.on('pageerror', (e) => console.warn('페이지 오류:', e.message));
-  await page.goto(`${url}/?${query}`);
+  await page.goto(`${url}/play/?${query}`);
   await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 60_000 });
   const t0 = Date.now();
   while (Date.now() - t0 < 90_000) {

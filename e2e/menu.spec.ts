@@ -4,7 +4,7 @@ test('타이틀 → 메인 → 레이스 설정 → 출발하면 기본(1번) �
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/?quality=low');
+  await page.goto('/play/?quality=low');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.mn-title')).toBeVisible();
   await page.keyboard.press('Enter');
@@ -26,7 +26,7 @@ test('레이스 설정에서 도심 트랙을 고르면 메뉴 배경이 그 트
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/?quality=low');
+  await page.goto('/play/?quality=low');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   // 기본(1번) 트랙은 해안 코스.
   await expect(page.locator('html')).toHaveAttribute('data-track', 'coast');
@@ -53,7 +53,7 @@ test('트랙을 고르자마자 출발해도 가림막 아래서 그 트랙으�
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/?quality=low');
+  await page.goto('/play/?quality=low');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: '레이스 시작' }).click();
@@ -71,10 +71,10 @@ test('트랙을 고르자마자 출발해도 가림막 아래서 그 트랙으�
 test('완주 기록이 저장되고 새로고침 뒤 기록 화면에 남는다', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 800, height: 450 });
-  await page.goto('/?laps=1&ai=0&autopilot=1&timescale=8&quality=low');
+  await page.goto('/play/?laps=1&ai=0&autopilot=1&timescale=8&quality=low');
   await expect(page.locator('.hud-results')).toBeVisible({ timeout: 200_000 });
   await expect(page.getByRole('button', { name: /다시 시작/ })).toBeVisible();
-  await page.goto('/?quality=low');
+  await page.goto('/play/?quality=low');
   await expect(page.locator('.mn-title')).toBeVisible();
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: '기록', exact: true }).click();
@@ -82,7 +82,7 @@ test('완주 기록이 저장되고 새로고침 뒤 기록 화면에 남는다'
 });
 
 test('타이틀 로고(ALL OUT GT 그림)를 받아 다 보이게 나타난다 @smoke', async ({ page }) => {
-  await page.goto('/?quality=low');
+  await page.goto('/play/?quality=low');
   const logo = page.locator('.mn-title__logo');
   await expect(logo).toHaveAttribute('aria-label', 'ALL OUT GT');
   await expect(logo).toHaveClass(/is-in/);

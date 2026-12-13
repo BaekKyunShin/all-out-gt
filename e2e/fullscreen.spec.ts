@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 const isFullscreen = (page: Page): Promise<boolean> => page.evaluate(() => document.fullscreenElement !== null);
 
 test('메뉴에서 F로 전체 화면을 켜고 끈다(타이틀은 그대로)', async ({ page }) => {
-  await page.goto('/?perfcheck=0');
+  await page.goto('/play/?perfcheck=0');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.mn-title')).toBeVisible();
   await expect(page.locator('.mn-bar')).toContainText('F전체 화면');
@@ -17,7 +17,7 @@ test('메뉴에서 F로 전체 화면을 켜고 끈다(타이틀은 그대로)',
 test('레이스 중 브라우저가 전체 화면을 끄면(사파리·파이어폭스의 Esc) 일시정지하고, 뒤따라 온 그 Esc로 풀리지 않는다', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/?laps=1&ai=0&quality=low&cine=0&tod=day&weather=clear');
+  await page.goto('/play/?laps=1&ai=0&quality=low&cine=0&tod=day&weather=clear');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.mn')).toBeHidden();
   // F는 레이스 중에도 켜고 끈다(일시정지가 아니다).

@@ -9,7 +9,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: ['src/**/*.test.ts'],
+          include: ['src/**/*.test.ts', 'site/**/*.test.ts'],
           exclude: ['src/**/*.browser.test.ts', 'src/**/*.slow.test.ts'],
         },
       },

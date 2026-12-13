@@ -36,7 +36,7 @@ async function run(base, scene, quality) {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: DPR });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${base}/?lab=1&${SCENES[scene]}&quality=${quality}&drs=0&autopilot=1&cine=0&ai=7&laps=9&perfcheck=0`);
+    await page.goto(`${base}/play/?lab=1&${SCENES[scene]}&quality=${quality}&drs=0&autopilot=1&cine=0&ai=7&laps=9&perfcheck=0`);
     await page.waitForFunction(() => window.__apexLab, undefined, { timeout: 60_000 });
     await page.waitForTimeout(WARM);
     const free = await page.evaluate((ms) => window.__apexLab.record(ms).then((r) => ({ mean: r.interval.mean, calls: r.calls, triangles: r.triangles, js: r.cpu.mean })), RECORD);

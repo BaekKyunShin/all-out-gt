@@ -1,0 +1,2224 @@
+/*
+ * 포털형 첫 화면(D안 바탕, C2안에서 시작). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
+ * 머리띠 오른쪽 끝 게임 시작 블록, 첫 화면은 사진 셋이 차례로 바뀌는 낮은 시네마 띠(아래 그러데이션 위에 로고·한 줄·시작 버튼 하나)와
+ * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 마지막 업데이트), 그 아래 소식·내 기록.
+ * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font]의 후보 d·e·f, 비교용 a).
+ * 로그인 상태는 html[data-auth="out"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
+ * 수치 근거: /mnt/project-files/racing-site/research/hero-references.md 3절, portal-and-copy.md 2·3절, display-fonts.md.
+ * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
+ * 모서리는 카드 12px, 작은 것 6px 두 가지. 기록 띠는 모서리 없이 각지게.
+ */
+:root {
+  --bg: #0d0f12;
+  --card: #15181d;
+  --card-2: #1d2128;
+  --line: #262b33;
+  --line-2: #343a46;
+  /* 버튼·고르는 칸 테두리: 배경 대비 3:1 이상 */
+  --line-3: #646b77;
+  --text-1: #f2f4f7;
+  --text-2: #b4bac4;
+  --text-3: #8a919c;
+  --accent: #d92b21;
+  --accent-hi: #c8261d;
+  --signal: #ff3b30;
+  --accent-deep: #8a120c;
+  --ok: #2fe07a;
+
+  --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  /*
+   * 제목 글꼴. 후보마다 html[data-font='?'] 블록 하나가 아래 변수만 바꾼다(a~e, 더 늘려도 된다). 블록이 없는 값이면 이 기본값(Pretendard)으로 그린다.
+   * 웹 글꼴은 사이트가 직접 받지 않는다: 고른 하나를 나중에 직접 올려 둔다. 글꼴 파일이 없으면 Pretendard로 그린다.
+   *   --font-display      제목 글꼴 이름(뒤에 var(--font)를 붙여 받아 둔다)
+   *   --display-w1 / w2   첫 화면 한 줄 / 칸 제목(h2) 굵기,  --display-w-sm 작은 제목 글(버튼·카드 제목) 굵기
+   *   --display-ls / -md / -sm   큰 글(32px 이상) · 중간(24~31px) · 작은 글(22px 이하) 자간,  --display-lh 두 줄 제목 행간
+   *   --display-synth     가짜 굵게 허용(weight) 또는 막기(none, 굵기가 하나뿐인 글꼴)
+   *   --font-display-sm, --font-num   작은 제목 글과 큰 숫자에 쓸 글꼴(보통 제목 글꼴, 굵기가 하나뿐이면 var(--font))
+   *   --num-w, --num-ls   큰 숫자 굵기·자간
+   */
+  --font-display: var(--font);
+  --display-w1: 700;
+  --display-w2: 800;
+  --display-w-sm: 700;
+  --display-ls: -0.015em;
+  --display-ls-md: -0.01em;
+  --display-ls-sm: 0em;
+  --display-lh: 1.28;
+  --display-synth: weight;
+  --font-display-sm: var(--font-display);
+  --font-num: var(--font-display);
+  --num-w: 800;
+  --num-ls: -0.015em;
+  --max: 1280px;
+  --pad: 24px;
+  --gnb-h: 68px;
+  --r: 4px;
+  --r-sm: 4px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
+}
+/*
+ * 제목 글꼴 후보. a = 원티드 산스(기본, 사용자 선택), d = G마켓 산스, e = LINE Seed Sans KR, f = SUIT.
+ * e LINE Seed Sans KR·f SUIT·a 원티드 산스는 SIL OFL, d G마켓 산스는 G마켓이 무료로 배포하는 글꼴(공식 안내는 OFL, 원문 파일은 고를 때 다시 확인).
+ * 사용자 피드백(2026-12-12 14:42): 원티드 산스는 단순하고 검은고딕·페이퍼로지는 촌스럽다 → b·c는 뺐다.
+ * 같은 꼴의 블록 하나만 쓴다. 바꾸지 않는 변수는 :root 기본값을 따른다. 18px 아래 글은 어느 후보든 Pretendard.
+ */
+/* d(G마켓 산스): 굵기는 500·700 둘. 넓은 글자라 자간을 조금 좁히고(-0.02em) 행간 1.2. 가짜 굵게는 막는다. */
+html[data-font='d'] {
+  --font-display: 'Gmarket Sans', var(--font);
+  --display-w1: 700;
+  --display-w2: 700;
+  --display-w-sm: 700;
+  --display-ls: -0.02em;
+  --display-ls-md: -0.015em;
+  --display-ls-sm: -0.01em;
+  --display-lh: 1.2;
+  --display-synth: none;
+  --num-w: 700;
+  --num-ls: -0.02em;
+}
+/* e(LINE Seed Sans KR): 굵기가 700 하나. 자간 -0.025em, 행간 1.2, 가짜 굵게 막기. */
+html[data-font='e'] {
+  --font-display: 'LINE Seed Sans KR', var(--font);
+  --display-w1: 700;
+  --display-w2: 700;
+  --display-w-sm: 700;
+  --display-ls: -0.025em;
+  --display-ls-md: -0.02em;
+  --display-ls-sm: -0.01em;
+  --display-lh: 1.2;
+  --display-synth: none;
+  --num-w: 700;
+  --num-ls: -0.02em;
+}
+/* f(SUIT, 굵기 100~900): 큰 제목 800, 숫자 800. 촘촘해지기 쉬워 자간은 -0.02em까지만. */
+html[data-font='f'] {
+  --font-display: 'SUIT Variable', 'SUIT', var(--font);
+  --display-w1: 800;
+  --display-w2: 800;
+  --display-w-sm: 700;
+  --display-ls: -0.02em;
+  --display-ls-md: -0.015em;
+  --display-ls-sm: -0.005em;
+  --display-lh: 1.22;
+  --num-w: 800;
+  --num-ls: -0.02em;
+}
+/* a(Wanted Sans Variable, 굵기 400~1000): 사용자 선택(2026-12-13). 굵게는 살짝만: 첫 화면 한 줄·칸 제목·카드 제목 700, 버튼 600, 큰 숫자 700.
+ * 자간·행간은 :root 기본(-0.015em·-0.01em·0, 행간 1.28) 그대로 둬서 숨 쉬게 한다. 가변 글꼴이라 가짜 굵게는 생기지 않는다. */
+html[data-font='a'] {
+  --font-display: 'Wanted Sans Variable', 'Wanted Sans', var(--font);
+  --display-w1: 700;
+  --display-w2: 700;
+  --display-w-sm: 600;
+  --num-w: 700;
+}
+/* 제목 글꼴을 쓰는 자리: 첫 화면 한 줄, 칸 제목(h2). 작은 제목 글(카드 제목·시작 버튼)과 큰 숫자는 각자의 변수. 본문·소식 줄·질문 답은 Pretendard 그대로. */
+.hero__line,
+.block h2,
+.sheet h2 {
+  font-family: var(--font-display);
+  font-synthesis: var(--display-synth);
+}
+.card h2,
+.cta,
+.gnb__start,
+.strip__value--text {
+  font-family: var(--font-display-sm);
+  font-synthesis: var(--display-synth);
+  letter-spacing: var(--display-ls-sm);
+}
+.strip__value {
+  font-family: var(--font-num);
+  font-synthesis: var(--display-synth);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: calc(var(--gnb-h) + 16px);
+  /* 윈도우 스크롤바가 생기고 사라질 때 화면이 옆으로 밀리지 않게 자리를 늘 잡아 둔다. */
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+/* D3+안: 데스크톱에서 Lenis가 켜지면(html.lenis) 스크롤은 Lenis가 맡는다. 브라우저의 부드러운 스크롤과 겹치면 두 번 미끄러진다. */
+html.lenis {
+  scroll-behavior: auto;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text-1);
+  font: 400 16px/1.7 var(--font);
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+.num,
+time {
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+[hidden] {
+  display: none !important;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: var(--text-1);
+  color: var(--bg);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+.skip:focus {
+  transform: none;
+}
+.top-sentinel {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+/* ───────── 기기별 문구와 칸. html 표시는 머리의 인라인 스크립트가 그리기 전에 단다. ───────── */
+.only-touch {
+  display: none;
+}
+html[data-mac] .k-pc,
+html:not([data-mac]) .k-mac {
+  display: none;
+}
+html[data-returning] .only-new,
+html:not([data-returning]) .only-back {
+  display: none !important;
+}
+html[data-platform='touch'] .only-back,
+html[data-platform='touch'] .hide-touch {
+  display: none !important;
+}
+html[data-platform='touch'] .only-touch {
+  display: block;
+}
+
+/* ───────── 버튼 ───────── */
+.btn {
+  --h: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--h);
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  /* 5인 검토(2026-12-13): 0.2s는 색이 툭 바뀌었다. 0.35s로 부드럽게. */
+  transition:
+    background-color 0.35s var(--ease-out),
+    border-color 0.35s var(--ease-out),
+    translate 0.35s var(--ease-out);
+}
+.btn--go {
+  background: var(--accent);
+  color: #fff;
+}
+.btn--go:hover {
+  background: var(--accent-hi);
+}
+.btn--line {
+  border-color: var(--line-3);
+  background: transparent;
+  color: var(--text-1);
+}
+.btn--line:hover {
+  border-color: var(--text-3);
+  background: var(--card-2);
+}
+.btn:active {
+  translate: 0 1px;
+}
+.btn--block {
+  width: 100%;
+}
+
+/* 첫 화면 시작 버튼: 머리띠 시작 블록과 같은 쪽으로 왼쪽 변이 기운 빨간 블록(5인 검토, 2026-12-13). 움직임은 색 바뀜과 눌림 1px뿐.
+ * 기운 모양은 ::before에 그린다. 버튼 자체를 자르면(clip-path) 키보드 초점 테두리까지 잘리기 때문이다. 글자는 모양의 가운데(왼쪽 변 중간 = 10px)에 오게
+ * 왼쪽 여백을 10px 더 준다. */
+.cta {
+  --h: 56px;
+  font-size: 18px;
+  font-weight: var(--display-w-sm);
+}
+.btn--go.cta {
+  position: relative;
+  isolation: isolate;
+  padding-left: 30px;
+  border-radius: 0;
+  background: transparent;
+}
+.btn--go.cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--accent);
+  clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%);
+  transition: background-color 0.35s var(--ease-out);
+}
+.btn--go.cta:hover {
+  background: transparent;
+}
+.btn--go.cta:hover::before {
+  background: var(--accent-hi);
+}
+/* 초점 테두리도 각진 버튼 모양을 따른다(D5안). */
+.btn--go.cta:focus-visible {
+  border-radius: 0;
+}
+
+/* ───────── 머리띠(GNB) ───────── */
+.gnb {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: var(--gnb-h);
+  border-bottom: 1px solid transparent;
+  background: rgba(13, 15, 18, 0.94);
+  transition: border-color 0.2s var(--ease-out);
+}
+.gnb.is-scrolled {
+  border-bottom-color: var(--line);
+}
+.gnb__in {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  /* 100vw는 윈도우 스크롤바 폭까지 세어 오른쪽이 어긋난다. 부모 폭(100%)으로 잰다. */
+  padding-left: max(var(--pad), calc((100% - var(--max)) / 2));
+}
+.gnb__logo img {
+  width: auto;
+  height: 28px;
+}
+.gnb__nav {
+  display: flex;
+  gap: 2px;
+  margin-left: 36px;
+}
+.gnb__nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: 16px;
+  /* 2차 검토: 메뉴까지 굵으면 제목과 차이가 없다. 500으로 낮추고 굵기는 제목에 모은다. */
+  font-weight: 500;
+  line-height: 1.4;
+  transition: color 0.2s var(--ease-out);
+}
+.gnb__nav a:hover {
+  color: var(--text-1);
+}
+/* 오른쪽 끝 게임 시작 블록: 머리띠 높이를 꽉 채운 사선 블록(FC 온라인·카트라이더 홈의 GAME START 자리). */
+.gnb__start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 200px;
+  margin-left: 16px;
+  padding-left: 20px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 18px;
+  font-weight: var(--display-w-sm);
+  clip-path: polygon(24px 0, 100% 0, 100% 100%, 0 100%);
+  /* 다른 버튼과 같은 0.35s(D5안). */
+  transition: background-color 0.35s var(--ease-out);
+}
+.gnb__start:hover {
+  background: var(--accent-hi);
+}
+/* 첫 화면 버튼이 보이는 동안은 숨긴다(자리는 그대로, site/main.ts). 스크립트가 늦어도 처음부터 숨어 있다(html.js는 머리 인라인 스크립트가 단다). */
+html.js .gnb__start:not(.is-on) {
+  opacity: 0;
+  visibility: hidden;
+}
+html.js .gnb__start {
+  transition:
+    background-color 0.35s var(--ease-out),
+    opacity 0.2s var(--ease-out),
+    visibility 0.2s;
+}
+.gnb__start:focus-visible {
+  outline-offset: -6px;
+}
+
+/* 로그인(화면만, site/auth.ts): 로그인 전에는 「로그인」 버튼, 후에는 아바타·닉네임 메뉴. */
+.gnb__acct {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+/* 휴대폰에는 머리띠 시작 블록이 없다: 로그인 버튼을 오른쪽 끝에서 띄운다. */
+html[data-platform='touch'] .gnb__acct {
+  margin-right: max(var(--pad), calc((100% - var(--max)) / 2));
+}
+.gnb__login,
+.acct__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out);
+}
+.gnb__login:hover,
+.acct__btn:hover,
+.acct__btn[aria-expanded='true'] {
+  background: var(--card-2);
+  color: var(--text-1);
+}
+.gnb__icon,
+.acct__caret {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gnb__icon {
+  display: none;
+}
+.acct__caret {
+  width: 16px;
+  height: 16px;
+}
+.acct__avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.acct__name {
+  max-width: 12em;
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 168px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.acct__menu a,
+.acct__menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.acct__menu a:hover,
+.acct__menu button:hover {
+  background: var(--card-2);
+}
+html:not([data-auth='in']) .acct,
+html[data-auth='in'] .gnb__login {
+  display: none;
+}
+
+/* 로그인 버튼을 누르면 잠깐 뜨는 안내. */
+.toast {
+  position: fixed;
+  top: calc(var(--gnb-h) + 12px);
+  left: 50%;
+  z-index: 80;
+  max-width: calc(100vw - 32px);
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  transform: translateX(-50%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* ───────── 본문 틀 ───────── */
+.page {
+  display: grid;
+  gap: 96px;
+  max-width: calc(var(--max) + var(--pad) * 2);
+  margin: 0 auto;
+  padding: 56px var(--pad) 120px;
+}
+.card {
+  /* 2차 검토(아트 디렉터): 판을 깐 칸이 소식·내 기록 둘뿐이라 템플릿 카드처럼 보였다. 판을 걷고 줄 사이 구분선과 여백으로만 나눈다. */
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.card__head,
+.block__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+.card h2:focus {
+  outline: none;
+}
+.card h2:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 4px;
+}
+.card h2 {
+  /* 2차 검토: 21px 한 크기로는 칸 제목이 본문과 구분되지 않았다. */
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: var(--display-w1);
+  line-height: 1.3;
+}
+.block h2 {
+  /* 2차 검토: 페이지에서 로고 다음으로 큰 글이 34px뿐이라 위계가 없었다. 칸 제목을 52px까지 키우고 행간은 1.15로 조인다(자간은 글꼴 변수 그대로). */
+  font-size: clamp(34px, 3.6vw, 52px);
+  font-weight: var(--display-w2);
+  line-height: 1.15;
+  letter-spacing: var(--display-ls);
+}
+.block__head {
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+.block__lead {
+  color: var(--text-2);
+  font-size: 15px;
+}
+.more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  transition: color 0.2s var(--ease-out);
+}
+.more:hover {
+  color: var(--text-1);
+}
+.empty {
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/*
+ * ───────── 첫 화면: 낮은 시네마 띠 + 기록 띠 (D안 바탕) ─────────
+ * VALORANT 홈의 낮은 띠(뷰포트의 약 60%)와 ARC Raiders의 키아트 아래 데이터 띠를 섞었다(research/hero-references.md 3절).
+ * 사진 셋이 5초마다 겹쳐 흐려지며 바뀐다(site/banner.ts, B안의 회전). 사진에는 글을 얹지 않는다.
+ * 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤. 사진은 세 장 모두 띠 오른쪽 70%의 같은 틀(아래 .band__slides).
+ * 띠는 1440px까지만 넓히고(크레센트 베이 원본이 1440px), 그보다 넓은 화면에서는 양옆 120px을 바탕색으로 녹인다(.band::after).
+ */
+.cover {
+  position: relative;
+  isolation: isolate;
+}
+.band {
+  position: relative;
+  max-width: 1440px;
+  height: clamp(440px, min(64svh, 48vw), 640px);
+  margin: 0 auto;
+  overflow: clip;
+  background: #05070a;
+}
+.band__media,
+.band__shade,
+.band__dim,
+.band__slides,
+.slide,
+.slide__img {
+  position: absolute;
+  inset: 0;
+}
+.band__media {
+  overflow: clip;
+}
+.slide__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+/*
+ * 사진 틀(D1안과 같다). 세 장 모두 띠 오른쪽 70%에 같은 틀로 깔고, 왼쪽 끝 18%를 바탕으로 녹인다
+ * (Forza Horizon 6 홈의 「키 아트 + 행동 칸」 나눔, research/hero-references.md 패턴 D). 왼쪽 30%는 글(로고 · 한 줄 · 시작 버튼) 자리.
+ * 네오 시티 부가티는 사진 폭의 절반(19~72%)이라 띠 전체에 깔면 어떻게 밀어도 앞쪽이 글 밑에 들었다. 그래서 셋 다 같은 틀이다.
+ * 녹이는 마스크는 사진 하나하나가 아니라 틀(.band__slides)에 건다: 사진마다 걸면 넘기는 동안 새 사진의 녹은 자리로 옛 사진이 비치다가
+ * 옛 사진이 숨는 순간 그 자리가 툭 바뀐다. 틀 안의 사진은 바탕색(#05070a)을 깔아 늘 꽉 차 있다.
+ * 값은 사진 속 차의 자리(원본에 대한 비율)와 띠 크기로 셈했다: node scripts/site/hero-fit.mjs 가 여러 화면 크기에서 다시 센다.
+ * transform은 자리, scale 속성은 머무는 동안의 확대에 쓴다.
+ */
+.band__slides {
+  left: 30%;
+  /* 첫 화면 등장(motion.ts)에서 틀을 1.08 → 1로 키울 때 틀 왼쪽 끝을 기준으로: 차가 글 쪽으로 다가오지 않는다. */
+  transform-origin: 0% 60%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 18%);
+}
+.slide {
+  background: #05070a;
+}
+#slide-garage .slide__img {
+  object-position: 10% 60%;
+}
+/* D7안: 노을 속 람보르기니(첫 장)와 비 오는 밤의 맥라렌(셋째 장). 둘 다 차가 사진 오른쪽 절반에 커서 키우지 않는다. */
+#slide-rain .slide__img {
+  object-position: 50% 60%;
+}
+#slide-dusk .slide__img {
+  object-position: 50% 60%;
+}
+/* 스크립트가 없거나 와이프를 못 쓸 때의 바꿈: 1.2초 동안 겹쳐 흐려진다. 켜진 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(Ken Burns를 작게, B안과 같다). */
+.slide {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 1.2s ease,
+    visibility 0s linear 1.2s;
+}
+.slide.is-on {
+  z-index: 1;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 1.2s ease;
+}
+.slide__img {
+  scale: 1.06;
+  /* 꺼지는 사진은 다 흐려진 뒤에 원래 크기로 돌린다(흐려지는 중에 튀지 않게). */
+  transition: scale 0s linear 1.2s;
+}
+.slide.is-on .slide__img {
+  scale: 1;
+  transition: scale 7.6s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+/* D3 와이프(site/banner.ts가 html.js이고 움직임을 줄이지 않았을 때 .band--wipe를 붙인다): 흐려짐 대신 칼날 클립, 틀 안에서만.
+   켜진 사진이 위(z 2), 나가는 사진이 그 아래(z 1)에서 밀리며 남아 있다가 와이프가 끝나면 숨는다.
+   켜진 사진은 처음부터 불투명(바탕색 + 사진)이라 와이프가 끝난 뒤 옛 사진이 숨어도 보이는 것이 바뀌지 않는다. */
+.band--wipe .slide {
+  opacity: 1;
+  visibility: hidden;
+  transition: none;
+}
+.band--wipe .slide.is-on {
+  z-index: 2;
+  visibility: visible;
+}
+.band--wipe .slide.is-leaving {
+  z-index: 1;
+  visibility: visible;
+}
+.band--wipe .slide:not(.is-on):not(.is-leaving) .slide__img {
+  transition: none;
+}
+/* 아래 절반을 일찍부터 눌러 글이 밝은 하늘·물빛이 아닌 어두운 그러데이션 위에 앉는다. 왼쪽 아래를 넓게 더 눌러 로고·버튼 자리를 만든다. */
+.band__shade {
+  background:
+    linear-gradient(180deg, rgba(13, 15, 18, 0) 40%, rgba(13, 15, 18, 0.6) 70%, rgba(13, 15, 18, 0.92) 88%, var(--bg) 100%),
+    radial-gradient(120% 95% at 0% 100%, rgba(13, 15, 18, 0.62) 0%, rgba(13, 15, 18, 0) 66%);
+}
+/* 스크롤하면 사진이 조금씩 어두워진다(motion.ts). 처음에는 투명. */
+.band__dim {
+  background: var(--bg);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (min-width: 1441px) {
+  .band::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(90deg, var(--bg) 0, rgba(13, 15, 18, 0) 120px, rgba(13, 15, 18, 0) calc(100% - 120px), var(--bg) 100%);
+    pointer-events: none;
+  }
+}
+/* 진행 막대: 띠 오른쪽 아래(기록 띠 위), 글 없는 얇은 막대 셋 + 멈춤. 이름은 화면 읽기 프로그램에만(aria-label). */
+.band__nav {
+  position: absolute;
+  right: max(var(--pad), calc((100% - var(--max)) / 2));
+  bottom: calc(56px + 32px);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* 판 없이 막대만. 밝은 사진 위에서도 보이게 그림자를 깐다. */
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 8px rgba(0, 0, 0, 0.35));
+}
+.band__tabs {
+  display: flex;
+  gap: 6px;
+}
+.band__tabs button {
+  position: relative;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.band__tabs button::before,
+.band__tabs i {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+}
+.band__tabs button::before {
+  background: rgba(255, 255, 255, 0.45);
+  transition: background-color 0.2s var(--ease-out);
+}
+.band__tabs button:hover::before {
+  background: rgba(255, 255, 255, 0.75);
+}
+.band__tabs i {
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.band__tabs button[aria-selected='true'] i {
+  transform: none;
+}
+.band__tabs button:focus-visible {
+  outline-offset: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.js .band__tabs button.is-on i {
+    animation: slide-fill 5s linear both;
+  }
+  html.js .band__nav[data-held='1'] button.is-on i {
+    animation-play-state: paused;
+  }
+}
+@keyframes slide-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+/* 스크립트가 없으면 막대도 멈춤도 쓸 데가 없다. */
+html:not(.js) .band__nav {
+  display: none;
+}
+.band__pause {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+}
+html.js .band__pause:not([hidden]) {
+  display: grid;
+}
+.band__pause:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+.band__pause svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+.band__pause .i-play,
+.band__pause[data-paused='1'] .i-pause {
+  display: none;
+}
+.band__pause[data-paused='1'] .i-play {
+  display: inline;
+  fill: currentColor;
+  stroke: none;
+}
+
+/* 띠 위 글: 로고 · 한 줄 · 시작 버튼 하나. 본문 칸의 왼쪽 선에 맞추고, 아래 기록 띠가 걸치는 56px을 비워 둔다.
+   띠 전체를 덮지 않게 너비를 글만큼으로 둔다(오른쪽 진행 막대를 누를 수 있게). */
+.hero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  justify-items: start;
+  max-width: calc(var(--max) + var(--pad) * 2);
+  margin: 0 auto;
+  padding: 0 var(--pad) calc(56px + 44px);
+  pointer-events: none;
+}
+.hero > * {
+  pointer-events: auto;
+}
+/* h1 안에 로고와 한 줄을 함께 담는다(5인 검토, 2026-12-13). 보이는 모양은 예전의 로고 h1 + 한 줄 p 그대로. */
+.hero__title {
+  display: grid;
+  justify-items: start;
+}
+.hero__logo,
+.hero__line {
+  display: block;
+}
+.hero__logo img {
+  /* 2차 검토: 로고가 첫 화면의 주인공이 되게 키운다(scripts/site/hero-fit.mjs도 같은 값). */
+  width: clamp(280px, 26vw, 400px);
+  height: auto;
+}
+.hero__line {
+  margin-top: 16px;
+  font-size: clamp(22px, 1.9vw, 28px);
+  font-weight: var(--display-w1);
+  line-height: var(--display-lh);
+  letter-spacing: var(--display-ls-md);
+  text-wrap: balance;
+}
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin-top: 26px;
+}
+.hero .cta {
+  min-width: 220px;
+  padding: 0 32px 0 42px;
+}
+.hero__meta {
+  margin-top: 16px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hero__note {
+  margin-top: 16px;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/*
+ * 기록 띠: 띠 아래에 56px 걸친 한 장의 판, 두 칸(최신 소식이 두 배 넓다). 그림자·큰 모서리·기울기·장식 선 없이 회색 1px 테두리만.
+ * 2차 검토: 「마지막 업데이트」 칸은 숫자 채우기용 칸이라 뺐다(날짜는 최신 소식 칸 아래 줄에 이미 있다).
+ * 처음 온 사람(기록 없음, 로그인 전)에게는 「내 최고 랩」 칸도 감춘다: 바로 아래 내 기록에도 빈 기록이 있어 같은 말이 두 번 나왔다.
+ */
+.strip {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  width: min(var(--max), calc(100% - var(--pad) * 2));
+  margin: -56px auto 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  background: #14171c;
+}
+.strip__cell + .strip__cell {
+  border-left: 1px solid var(--line);
+}
+html:not([data-returning]):not([data-auth='in']) .strip {
+  grid-template-columns: minmax(0, 1fr);
+}
+html:not([data-returning]):not([data-auth='in']) .strip__cell--best {
+  display: none;
+}
+/* 칸 높이를 미리 잡는다(이름 한 줄 + 값 두 줄 + 설명 한 줄). 기록이 채워지거나 로그인 상태가 바뀌어도 화면이 밀리지 않는다. */
+.strip__in {
+  display: grid;
+  grid-template-rows: auto minmax(calc(22px * 1.35 * 2), auto) auto;
+  align-content: start;
+  gap: 6px;
+  height: 100%;
+  min-height: 132px;
+  padding: 18px 24px 20px;
+}
+a.strip__in {
+  transition: background-color 0.2s var(--ease-out);
+}
+a.strip__in:hover {
+  background: var(--card-2);
+}
+a.strip__in:hover .strip__value--text {
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 4px;
+}
+.strip__label {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.strip__value {
+  align-self: start;
+  font-size: 22px;
+  font-weight: var(--num-w);
+  line-height: 1.35;
+  letter-spacing: var(--num-ls);
+  font-variant-numeric: tabular-nums;
+}
+/* 글로 된 값(소식 제목·「기록 없음」)은 같은 크기, 두 줄까지. */
+.strip__value--text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: var(--display-w-sm);
+  letter-spacing: var(--display-ls-sm);
+}
+.strip__sub {
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* 첫 등장 전: 머리 인라인 스크립트가 단 html.intro 동안만 띠 위 글과 기록 띠 칸을 숨긴다(늦어도 1.2초 뒤에는 보인다). 숨긴 동안은 초점도 받지 않는다. */
+html.intro .hero > *,
+html.intro .strip__cell {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* 내 기록: 로그인 전(이 브라우저의 기록 + 로그인 권유) · 로그인 후(계정 기록 + 랭킹 준비 중). */
+html[data-auth='in'] .records__local,
+html:not([data-auth='in']) .records__acct {
+  display: none;
+}
+.records__local,
+.records__acct {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.records__join,
+.records__rank {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.textbtn {
+  min-height: 44px;
+  margin-left: 4px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.textbtn:hover {
+  text-decoration-color: var(--text-1);
+}
+.records__sample {
+  padding: 2px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.records__links {
+  display: flex;
+  gap: 16px;
+  margin: auto 0 -8px;
+  padding-top: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.records__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 4px;
+}
+.records__links a:hover {
+  color: var(--text-1);
+}
+
+/* ───────── 둘째 줄: 소식 · 내 기록 ───────── */
+.row2 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 72px 48px;
+}
+.news {
+  grid-column: span 8;
+}
+.records {
+  grid-column: span 4;
+  display: flex;
+  flex-direction: column;
+  padding-left: 32px;
+  border-left: 1px solid var(--line);
+}
+html[data-platform='touch'] .news {
+  grid-column: 1 / -1;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 8px;
+}
+/* 소식 분류: 알약 대신 고른 칸 아래 2px 밑줄(2차 검토). */
+.tabs button {
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out);
+}
+.tabs button:hover {
+  color: var(--text-1);
+}
+.tabs button[aria-selected='true'] {
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--text-1);
+  color: var(--text-1);
+}
+.news__row {
+  border-top: 1px solid var(--line);
+}
+/* 한 줄이면 56px, 제목이 길면 줄임표 없이 두 줄로 접혀 66px 안팎(FC 온라인 소식 줄 높이). */
+.news__row a {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+.news__tag {
+  /* 2차 검토: 분홍·파랑 칩을 걷고 글자만. 공지만 빨강. */
+  justify-self: start;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.news__tag[data-t='공지'] {
+  color: var(--signal);
+}
+.news__title {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.news__new {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 2px;
+}
+.news__row a:hover .news__title {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.news__date {
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.records__empty,
+.records__has {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.records__facts {
+  display: grid;
+  gap: 12px;
+}
+.records__facts dt {
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.records__facts dd {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+/* 기록이 없을 때: 두 서킷 자리를 먼저 보여 주고 랩은 빈 자리(–:––.–––)로. 한 판 달리면 같은 자리에 숫자가 들어온다. */
+.records__facts.is-ghost dd {
+  color: var(--text-3);
+}
+.records__hint {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ───────── 게임 화면(D4안, D2+안에서 옮김): 기운 스크린샷 띠 한 줄(site/marquee.ts) ─────────
+   레퍼런스(research/motion-references.md 1.2 · 2 · 3.4 P6):
+   - Mario Kart World 스크린샷 마키: 띠 전체를 기울이고, 줄이 시간에 따라 한 방향으로 흐른다(관찰 ≈ 80–90 px/s, 거꾸로 흐르지 않는다).
+     MKW는 작은 사진 네 줄이다. 여기는 페이지 다른 곳에 없는 사진 네 장을 큰 사진 한 줄로, 같은 사진이 한 화면에 두 번 보이지 않게 한다(아래 --cell 계산).
+     기울기는 P6 제안값 -6°(머리띠 시작 블록 · 서킷 칼날과 같은 쪽으로 기운다). D5안: 데스크톱에서는 띠가 들어오는 동안 -2° → -6°, 1.04배 → 1배로
+     스크롤에 맞춰 기울며 자리 잡는다(site/marquee.ts가 .marquee의 --tilt · --zoom을 바꾼다. 흐르는 줄이 아니라 띠 전체).
+   - Magic UI Marquee(MIT): 같은 줄을 두 번 이어 붙이고 translateX(0) → translateX(calc(-100% - var(--gap))), linear infinite,
+     --gap 1rem, 마우스를 올리면 animation-play-state: paused, 움직임을 줄이면 animation: none.
+     한 바퀴 시간(--dur)은 motion-primitives Infinite Slider처럼 줄 너비 ÷ 속도로 스크립트가 잰다. 흐름은 스크립트가 준비된 뒤(data-ready)에만 켠다:
+     스크립트가 없으면 멈춘 사진 띠다.
+   - 칸 16:9, 사진 위 글 · 테두리 · 그림자는 없다. */
+/* 5인 검토(2026-12-13): 자리를 조작법 다음 · 자주 묻는 질문 앞으로 옮기고, 제목은 화면에서 숨긴다(sr-only). 띠 아래에 마지막 시작 버튼 한 줄
+   (D5안: 게임 화면을 먼저 보고 누르게 위에서 아래로), 멈춤 버튼은 띠 오른쪽 아래에 얹는다. 사진 모서리는 각지게(0). */
+.gallery__go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+}
+.gallery__line {
+  color: var(--text-2);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.gallery__stage {
+  position: relative;
+}
+/* 시작 줄은 띠 아래. 띠는 왼쪽이 내려가므로(화면 왼쪽 끝에서 ≈ 화면 폭 × tan 6° ÷ 2 ≈ 5.3vw) 띠 아래 여백(5.5vw)을 다 쓰고
+   24px을 더 띄워, 왼쪽에 있는 시작 줄과 띠가 겹치지 않게 한다. */
+html:not([data-platform='touch']) .gallery__stage + .gallery__go {
+  margin-top: 24px;
+}
+.gallery__btn {
+  position: absolute;
+  right: var(--pad);
+  /* 오른쪽이 올라간 띠의 아래 변 언저리 */
+  bottom: calc(5.5vw - 4px);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-3);
+  border-radius: 0;
+  background: rgba(13, 15, 18, 0.72);
+  backdrop-filter: blur(6px);
+  color: var(--text-1);
+  cursor: pointer;
+  transition: border-color 0.35s var(--ease-out), background-color 0.35s var(--ease-out);
+}
+.gallery__btn:hover {
+  border-color: var(--text-1);
+  background: rgba(13, 15, 18, 0.9);
+}
+.gallery__btn:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 2px;
+}
+.gallery__btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+.gallery__btn .i-play,
+.gallery__btn[data-paused='1'] .i-pause {
+  display: none;
+}
+.gallery__btn[data-paused='1'] .i-play {
+  display: inline;
+}
+.marquee {
+  --gap: 16px;
+  --tilt: -6deg;
+  /* 같은 사진이 한 화면에 두 번 보이지 않는 너비: 사진 다섯 장(D7안)이라 한 사진과 그 사본 사이는 4칸 + 5틈이다. 기운 띠가 화면에 걸치는 길이
+     (화면 폭 ÷ cos 6° + 칸 높이 × tan 6° ≈ 1.0055 × 화면 폭 + 0.059 × 칸)가 그보다 짧아야 한다: 3.94 × 칸 + 5틈 > 1.0055 × 화면 폭(네 장일 때는 2.94 × 칸 + 4틈).
+     D5안에서 HUD가 읽히게 칸을 키웠다. 33vw는 사진이 네 장이 되면서 화면 폭 1820px 언저리부터 걸린다(1920px: 1965 < 1968). 그래서 34vw.
+     375px: 칸 300(최소) → 띠 ≈ 395 < 948. 1440px: 칸 490 → ≈ 1477 < 1534. 1920px: 칸 653 → ≈ 1969 < 2023. 2560px: 칸 870 → ≈ 2625 < 2675.
+     3840px: 칸 1306 → ≈ 3938 < 3981. D7안 다섯 장: 34vw면 3.94 × 칸 ≈ 1.34 × 화면 폭이라 어느 폭에서도 넉넉하다. 줄 하나(5칸 + 5틈 ≈ 170vw)가 띠(120vw)보다 넓어 이어 붙인 사본으로 빈틈 없이 돈다. */
+  --cell: max(300px, 34vw);
+  /* 화면 양 끝까지(main이 가로 넘침을 자른다). 기운 띠가 위아래로 튀어나오는 만큼(화면 폭 × sin 6° ≈ 10.5vw의 절반) 자리를 비워 둔다. */
+  margin-inline: calc(50% - 50vw);
+  padding-block: 5.5vw;
+  overflow: clip;
+}
+.marquee__band {
+  /* 기운 뒤에도 줄 왼쪽 끝이 화면 안에 들어오지 않게 띠를 화면보다 넓게 잡고 가운데를 축으로 돌린다. */
+  width: 120vw;
+  margin-left: -10vw;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  rotate: var(--tilt);
+  scale: var(--zoom, 1);
+}
+.marquee__row {
+  display: flex;
+  gap: var(--gap);
+  width: max-content;
+}
+.marquee__track {
+  display: flex;
+  flex: none;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gallery[data-ready='1'] .marquee__track {
+  animation: marquee var(--dur, 40s) linear infinite;
+  animation-play-state: var(--play, running);
+}
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100% - var(--gap)));
+  }
+}
+/* 멈춤: 키보드로 띠에 들어왔을 때, 멈춤 버튼을 눌렀을 때(마우스를 올려도 멈추지 않는다: 스크롤 중 커서 밑을 지나며 멈춰 버린다). */
+.marquee:focus-visible {
+  --play: paused;
+  outline: 2px solid var(--text-1);
+  outline-offset: -2px;
+}
+.gallery[data-paused='1'] .marquee {
+  --play: paused;
+}
+.gallery .shot {
+  flex: none;
+  width: var(--cell);
+  aspect-ratio: 16 / 9;
+  overflow: clip;
+  border-radius: 0;
+  background: var(--card);
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* 움직임을 줄인 화면: 흐르지 않고 기울지 않는다(멈춤 버튼도 쓸 데가 없다). 첫 줄은 가로 스크롤로 끝까지 볼 수 있다. */
+@media (prefers-reduced-motion: reduce) {
+  .gallery[data-ready] .marquee__track {
+    animation: none;
+  }
+  .marquee__band {
+    rotate: 0deg;
+    width: auto;
+    margin-left: 0;
+  }
+  .marquee {
+    padding-block: 0;
+    overflow-x: auto;
+  }
+  .marquee__row .marquee__track[aria-hidden='true'] {
+    display: none;
+  }
+  .marquee__row {
+    padding-inline: max(24px, calc(50vw - 640px));
+  }
+  .gallery__btn[data-marquee-pause] {
+    display: none;
+  }
+  html:not([data-platform='touch']) .gallery__stage + .gallery__go {
+    margin-top: 32px;
+  }
+}
+
+
+/* ───────── 조작법 ───────── */
+.guide {
+  display: grid;
+  /* 2차 검토: 반반 나눈 기능 소개 줄 대신 글 5 · 사진 7. 사진은 키 목록을 읽는 동안 따라 내려온다. 앞 칸과의 간격은 다른 칸보다 넓게(128px). */
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: start;
+  gap: 24px 48px;
+  margin-top: 32px;
+}
+.keys {
+  display: grid;
+}
+.keys div {
+  display: grid;
+  grid-template-columns: 148px 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.keys dt {
+  display: flex;
+  gap: 4px;
+}
+.keys dd {
+  color: var(--text-1);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.keys small {
+  display: block;
+  color: var(--text-3);
+  font-size: 13px;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--text-1);
+  font: 600 13px/1 var(--font);
+}
+.guide__media {
+  position: sticky;
+  top: calc(var(--gnb-h) + 24px);
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r);
+}
+.guide__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ───────── 자주 묻는 질문: 제목 4칸 · 목록 8칸 ───────── */
+.faq {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+.faq .block__head {
+  grid-column: span 4;
+}
+.faq__list {
+  grid-column: span 8;
+}
+.faq details {
+  border-top: 1px solid var(--line);
+}
+.faq details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  list-style: none;
+  cursor: pointer;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid var(--text-3);
+  border-bottom: 2px solid var(--text-3);
+  transform: translateY(-3px) rotate(45deg);
+  transition: transform 0.3s var(--ease-out);
+}
+.faq details[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.faq__store .only-in,
+html[data-auth='in'] .faq__store p:not(.only-in) {
+  display: none;
+}
+html[data-auth='in'] .faq__store .only-in {
+  display: block;
+}
+.faq details p {
+  max-width: 38em;
+  padding-bottom: 18px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+/* ───────── 바닥글 ───────── */
+.foot {
+  border-top: 1px solid var(--line);
+}
+.foot__in {
+  display: grid;
+  gap: 12px;
+  max-width: calc(var(--max) + var(--pad) * 2);
+  margin: 0 auto;
+  padding: 40px var(--pad) 56px;
+}
+.foot__logo {
+  width: 120px;
+  opacity: 0.7;
+}
+.foot__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.foot__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.foot__links a:hover {
+  color: var(--text-1);
+}
+.foot__legal {
+  max-width: 60em;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.7;
+}
+/* 라이선스·상표 한 줄(사용자 요청 2026-12-13): 12px Pretendard로 약 752px. 60em(720px) 제한이 줄을 꺾었다.
+ * 1100px 이상에서는 본문 폭에 넉넉히 들어가므로 제한을 풀고 한 줄로 둔다(5인 검토: 1024px 근처는 여백이 빠듯해 1100px로 올렸다). 그보다 좁으면 자연스럽게 줄바꿈. */
+@media (min-width: 1100px) {
+  .foot__legal {
+    max-width: none;
+    white-space: nowrap;
+  }
+}
+
+/* ───────── 안내 시트 ───────── */
+.sheet {
+  width: min(420px, calc(100vw - 32px));
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--text-1);
+}
+.sheet::backdrop {
+  background: rgba(3, 4, 6, 0.72);
+}
+.sheet__in {
+  position: relative;
+  padding: 28px 24px 24px;
+}
+.sheet__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.sheet__close:hover {
+  background: var(--card-2);
+  color: var(--text-1);
+}
+.sheet__close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.sheet h2 {
+  margin-top: 0;
+  padding-right: 32px;
+  font-size: 21px;
+  font-weight: var(--display-w2);
+  line-height: 1.3;
+  letter-spacing: var(--display-ls-sm);
+}
+.sheet__body {
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+.sheet__anyway {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 16px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+/* ───────── 사이트 안 안내 창: 업데이트 기록 · 에셋 출처·라이선스 · 버그 제보(site/info.ts) ─────────
+ * 저장소로 내보내지 않고 같은 시트 모양으로 연다. 길면 창 안에서만 스크롤한다. */
+.sheet--info {
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(84vh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet--info .sheet__in {
+  padding: 32px 28px 28px;
+}
+.sheet--info h2 {
+  margin-bottom: 20px;
+}
+.sheet--info .sheet__body a,
+.credits a {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+.sheet--info .sheet__body a:hover,
+.credits a:hover {
+  text-decoration-color: var(--text-1);
+}
+.sheet__note {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* 스크립트가 없으면 창을 열 수 없으니 #주소로 오면 본문 아래에 펼친다. */
+html:not(.js) .sheet--info:target {
+  position: static;
+  display: block;
+  max-height: none;
+  margin: 24px auto;
+}
+html:not(.js) .sheet--info:target .sheet__close {
+  display: none;
+}
+
+.log {
+  display: grid;
+}
+.log li {
+  display: grid;
+  grid-template-columns: 76px 56px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.log li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.log time {
+  color: var(--text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.log__title {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.credits {
+  margin-top: 20px;
+}
+.credits__group + .credits__group {
+  margin-top: 24px;
+}
+.credits h3 {
+  margin-bottom: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.credits li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.credits__title {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.credits__meta {
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.bug {
+  display: grid;
+  gap: 20px;
+}
+.bug__field {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.bug__field em {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+}
+.bug textarea,
+.bug select,
+.bug input[type='text'],
+.bug input[type='email'] {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.bug textarea {
+  resize: vertical;
+}
+.bug textarea:focus-visible,
+.bug select:focus-visible,
+.bug input:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 1px;
+}
+.bug [aria-invalid='true'] {
+  border-color: var(--signal);
+}
+.bug__ua {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bug__ua input {
+  flex: 1;
+  color: var(--text-2) !important;
+  font-size: 13px !important;
+}
+.bug__hint {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.bug__trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.bug__status:empty {
+  display: none;
+}
+.bug__status {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.bug__status[data-tone='error'] {
+  color: var(--signal);
+}
+.bug__send {
+  justify-self: start;
+  min-width: 120px;
+  background: var(--text-1);
+  color: var(--bg);
+}
+.bug__send:hover:not(:disabled) {
+  background: #fff;
+}
+.bug__send:disabled {
+  background: var(--card-2);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+.bug__closed {
+  margin-top: -8px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.bug[data-open='1'] .bug__closed {
+  display: none;
+}
+
+/* ───────── 게임으로 넘어갈 때 덮개 ───────── */
+.launch {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: #05070b;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out);
+}
+.launch img {
+  width: min(300px, 50vw);
+}
+.launch.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 휴대폰에는 내 최고 랩 칸이 없다: 최신 소식 한 칸만. */
+html[data-platform='touch'] .strip {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-platform='touch'] .strip__cell + .strip__cell {
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+
+/* ───────── 1024~1279px ───────── */
+
+/* ───────── 좁은 화면 ───────── */
+/*
+ * ───────── 서킷: 넓은 사진 띠 둘 (D3안) ─────────
+ * 사진은 본문 칸(1280px) 밖으로 나가 첫 화면 띠와 같은 폭(1440px까지)으로 깐다. 이름과 길이는 사진 아래 본문 칸에(사진에는 글을 얹지 않는다).
+ * 2차 검토: 같은 높이의 띠 둘은 좌우 대칭의 채우기처럼 보였다 → 높이를 다르게. 네오 시티(원본 2560×1097)는 높게 clamp(320px, 36vw, 520px),
+ * 크레센트 베이(원본 1600×405, 약 3.95:1)는 낮게 clamp(220px, 20vw, 280px). 패럴랙스 몫(사진을 띠보다 120% 높게 깐다)을 더해도
+ * 크레센트 베이가 원본보다 넓게 그려지지 않는다(280 × 1.2 × 3.95 ≈ 1327 < 1440, 그려지는 폭은 띠 폭 1440px까지 = 원본의 0.9배).
+ * 움직임(site/motion.ts): 처음 보일 때 사진이 아래에서 위로 열리는 클립 한 번(P5), 이름·길이는 그 뒤에 올라온다.
+ *   스크롤에 따라 사진 yPercent −8 → 8(scrub, 데스크톱만).
+ * 화면 폭: 100vw는 세로 스크롤 막대까지 넣어 재서(윈도의 막대 약 17px) 양옆이 잘린다. 그래서 main을 폭 컨테이너로 두고
+ * 막대를 뺀 폭(cqw)으로 잰다. cqw를 모르는 브라우저는 위의 vw 값을 그대로 쓴다.
+ */
+main {
+  overflow-x: clip;
+  container-type: inline-size;
+}
+.circuits__list {
+  display: grid;
+  gap: 48px;
+  width: min(100vw, 1440px);
+  width: min(100cqw, 1440px);
+  margin: 0 calc(50% - min(50vw, 720px));
+  margin: 0 calc(50% - min(50cqw, 720px));
+  padding: 0;
+  list-style: none;
+}
+.circuit {
+  display: grid;
+  gap: 16px;
+}
+.circuit__media {
+  position: relative;
+  height: clamp(220px, 20vw, 280px);
+  overflow: clip;
+  background: #05070a;
+}
+.circuit__media img {
+  position: absolute;
+  left: 0;
+  top: -10%;
+  width: 100%;
+  height: 120%;
+  object-fit: cover;
+}
+.circuit--coast .circuit__media img {
+  object-position: 50% 60%;
+}
+.circuit--city .circuit__media {
+  height: clamp(320px, 36vw, 520px);
+}
+/* 네오 시티: 부가티와 길이 아래 1/3에 오게. */
+.circuit--city .circuit__media img {
+  object-position: 50% 70%;
+}
+.circuit__text {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  width: 100%;
+  max-width: calc(var(--max) + var(--pad) * 2);
+  margin: 0 auto;
+  padding: 0 var(--pad);
+}
+.circuit__name {
+  font-family: var(--font-display);
+  font-synthesis: var(--display-synth);
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: var(--display-w2);
+  line-height: var(--display-lh);
+  letter-spacing: var(--display-ls-md);
+}
+.circuit__len {
+  color: var(--text-2);
+  font-family: var(--font-num);
+  font-synthesis: var(--display-synth);
+  font-size: clamp(16px, 1.3vw, 20px);
+  font-weight: var(--num-w);
+  letter-spacing: var(--num-ls);
+}
+.circuit__len small {
+  margin-left: 3px;
+  font-family: var(--font);
+  font-size: 0.7em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+/* 띠가 1440px로 멈춘 넓은 화면: 사진 양옆 120px을 바탕색으로 녹인다(첫 화면 띠와 같다). */
+@media (min-width: 1441px) {
+  .circuit__media::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, var(--bg) 0, rgba(13, 15, 18, 0) 120px, rgba(13, 15, 18, 0) calc(100% - 120px), var(--bg) 100%);
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .gnb__nav {
+    margin-left: 20px;
+  }
+  .gnb__nav a {
+    padding: 0 10px;
+  }
+  /* 로그인 후 닉네임·화살표는 숨기고 아바타만(768~1023px 머리띠가 넘치지 않게, 2차 검토). */
+  .acct__name,
+  .acct__caret {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* 기록 띠: 최신 소식 한 줄, 그 아래에 최고 랩. */
+  html[data-platform='desktop'] .strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-platform='desktop'] .strip__cell + .strip__cell {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .strip__in {
+    min-height: 112px;
+  }
+  .news,
+  .records {
+    grid-column: 1 / -1;
+  }
+  .records {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .faq .block__head,
+  .faq__list {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --pad: 16px;
+    /* 머리띠 두 줄: 로고·시작 버튼 줄(60px) + 옆으로 밀어 보는 메뉴 줄(44px) */
+    --gnb-h: 104px;
+  }
+  .marquee {
+    --gap: 12px;
+  }
+  body {
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  .gnb {
+    height: auto;
+  }
+  .gnb__in {
+    flex-wrap: wrap;
+    min-height: 60px;
+  }
+  .gnb__nav {
+    display: flex;
+    order: 3;
+    width: calc(100% + var(--pad));
+    margin: 0 0 0 calc(var(--pad) * -1);
+    padding: 0 var(--pad);
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-top: 1px solid var(--line);
+  }
+  .gnb__nav::-webkit-scrollbar {
+    display: none;
+  }
+  .gnb__nav a {
+    flex: none;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .gnb__nav a:first-child {
+    padding-left: 0;
+  }
+  .gnb__logo img {
+    height: 24px;
+  }
+  .gnb__start {
+    align-self: center;
+    width: auto;
+    min-height: 44px;
+    margin-top: 8px;
+    margin-bottom: 8px;
+    margin-left: 4px;
+    margin-right: var(--pad);
+    padding: 0 16px;
+    border-radius: 2px;
+    font-size: 14px;
+    clip-path: none;
+  }
+  /* 로그인: 아이콘만(44px 정사각형). 로그인 후에는 아바타만. */
+  .gnb__login,
+  .acct__btn {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0 8px;
+  }
+  .gnb__icon {
+    display: block;
+  }
+  .gnb__login-label,
+  .acct__name,
+  .acct__caret {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .page {
+    gap: 64px;
+    padding-top: 40px;
+  }
+  /* 휴대폰: 사진은 위(4:3), 글은 사진 아래에. 작은 사진 위에 글을 겹치지 않는다. 기록 띠는 2×2로, 걸치지 않는다. */
+  .band {
+    height: auto;
+    overflow: visible;
+    background: transparent;
+  }
+  .band__media {
+    position: relative;
+    aspect-ratio: 4 / 3;
+  }
+  /* 글이 사진 아래로 내려가니 차를 밀 필요가 없다: 차가 가운데 오게만. 막대는 사진 오른쪽 위로. */
+  .band__slides {
+    left: 0;
+    transform-origin: 50% 60%;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  #slide-garage .slide__img {
+    object-position: 44% 60%;
+  }
+  /* 두 장 모두 차가 오른쪽에 있어 4:3 창을 오른쪽으로 민다(차 전체가 창 안에). */
+  #slide-rain .slide__img {
+    object-position: 100% 60%;
+  }
+  #slide-dusk .slide__img {
+    object-position: 90% 60%;
+  }
+  .band__shade,
+  .band__dim {
+    bottom: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .band__nav {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+  }
+  .band__shade {
+    background: linear-gradient(180deg, rgba(13, 15, 18, 0) 55%, rgba(13, 15, 18, 0.7) 85%, var(--bg) 100%);
+  }
+  .hero {
+    position: relative;
+    margin-top: -24px;
+    padding: 0 var(--pad) 0;
+  }
+  .hero__logo img {
+    width: 220px;
+  }
+  .hero__line {
+    margin-top: 12px;
+    font-size: 22px;
+  }
+  .hero__actions {
+    width: 100%;
+    margin-top: 20px;
+  }
+  .hero .cta {
+    flex: 1 1 100%;
+  }
+  .strip {
+    margin-top: 28px;
+  }
+  .strip__in {
+    grid-template-rows: auto minmax(calc(16px * 1.35 * 2), auto) auto;
+    min-height: 0;
+    padding: 14px 16px 16px;
+  }
+  .strip__value {
+    font-size: 20px;
+  }
+  .strip__value--text {
+    font-size: 16px;
+  }
+  .strip__sub {
+    font-size: 12px;
+  }
+  .row2,
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .row2 {
+    gap: 56px;
+  }
+  .card h2 {
+    font-size: 22px;
+  }
+  .block h2 {
+    font-size: 30px;
+  }
+  .news__row a {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .news__date {
+    grid-column: 2;
+  }
+  .keys div {
+    grid-template-columns: 112px 1fr;
+  }
+  .guide {
+    margin-top: 0;
+  }
+  .guide__media {
+    position: static;
+    order: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  /* 움직임을 줄인 화면: 사진은 겹치지 않고 바로 바뀌고, 머무는 동안 다가오지도 않는다(저절로 넘어가지도 않는다, site/banner.ts). */
+  .slide,
+  .slide__img,
+  .slide.is-on .slide__img {
+    transition: none !important;
+    scale: 1;
+  }
+}
+
+/* D3+안: 칸 제목 줄마다 덮였다 걷히는 단색 블록(Lando Norris, site/motion.ts). 빨강은 머리띠 시작 블록에만 두고 여기는 글자색.
+   자리와 크기는 스크립트가 줄 글 폭에 맞춰 적는다. 끝나면 지운다. */
+.wipe-block {
+  position: absolute;
+  background: var(--text-1);
+  pointer-events: none;
+}
