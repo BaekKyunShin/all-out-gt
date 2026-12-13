@@ -1,12 +1,29 @@
 import type { TimeOfDay, Weather } from '../../data/conditions';
+import type { AccountState } from '../../online/account';
+import type { Api } from '../../online/api';
 import type { QualityLevel } from '../../render/core/quality';
 import type { GhostStore } from '../../save/ghostStore';
 import type { SaveStore } from '../../save/store';
 import type { CarSpec } from '../../sim/vehicle/types';
 import type { FocusScope } from '../kit/focus';
 import type { Prompt } from '../kit/promptBar';
+import type { AccountIntent } from '../online/accountModel';
 
-export type MenuScreen = 'title' | 'main' | 'garage' | 'setup' | 'challenge' | 'records' | 'settings' | 'credits' | 'pause' | 'results' | 'quality';
+export type { AccountIntent } from '../online/accountModel';
+
+export type MenuScreen =
+  | 'title'
+  | 'main'
+  | 'garage'
+  | 'setup'
+  | 'challenge'
+  | 'records'
+  | 'settings'
+  | 'credits'
+  | 'pause'
+  | 'results'
+  | 'quality'
+  | 'account';
 
 /** 달리는 종류: 레이스, 또는 기록 도전(혼자 한 바퀴 — 내 최고 기록과 대결). */
 export type RaceKind = 'race' | 'challenge';
@@ -54,6 +71,19 @@ export interface MenuHandlers {
   canFullscreen?(): boolean;
   /** 전체 화면 켜고 끄기(F 키와 같은 일). */
   toggleFullscreen?(): void;
+  /** 온라인 기록판(계정 화면이 쓴다). 없으면(시험·옛 경로) 계정 화면으로 가는 길이 없다(openAccount가 아무 일도 하지 않는다). */
+  readonly online?: MenuOnline;
+}
+
+/** 계정 화면(로그인·계정 만들기·계정 지우기)이 쓰는 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. */
+export interface MenuOnline {
+  readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'deleteAccount'>;
+  readonly account: Pick<AccountState, 'nickname' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
+  /**
+   * 로그인·계정 만들기에 성공한 뒤(account.set 다음): 결과 판이 로그인을 권하던 판이면 「확인 중」으로 바꾸고 못 올린 기록을 올린다 —
+   * 결과 판의 판부터(App: game.onlineLoggedIn → uploader.flush(game.onlineRun())).
+   */
+  loggedIn(): void;
 }
 
 /** 진행 중인 레이스 요약. */
@@ -87,6 +117,14 @@ export interface MenuContext {
   readonly paintIndex: number;
   /** 다른 화면으로. 지금 화면과 포커스 자리는 이력에 남아, 뒤로 가면 여기로 돌아온다. */
   go(screen: MenuScreen): void;
+  /**
+   * 계정 화면을 연다(go와 같이 이력에 남아 닫으면 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
+   * 'login' = 로그인(이 기기에서 로그인한 적이 없으면 계정 만들기 탭), 'delete' = 계정 지우기(로그인했을 때만).
+   * 온라인 기록판이 없으면(on.online 없음) 또는 로그인 전의 'delete'면 아무 일도 하지 않는다.
+   */
+  openAccount(intent: AccountIntent): void;
+  /** 계정 화면이 열린 까닭(마지막 openAccount). 계정 화면만 읽는다. */
+  readonly accountIntent: AccountIntent;
   /** 뒤로(Esc/Backspace와 같다): 온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. */
   back(): void;
   /** 차를 고른다: 저장 + 배경 미리보기. */

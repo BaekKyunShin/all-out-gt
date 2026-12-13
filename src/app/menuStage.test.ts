@@ -822,6 +822,10 @@ describe('메뉴 배경 좌표·보조', () => {
     expect(stageFor('pause')).toBeNull();
     expect(stageFor('results')).toBeNull();
     expect(stageFor('quality')).toBeNull();
+    // 계정 화면: 결과 화면에서 열어도 레이스 끝 장면이 그대로여야 한다(카메라를 옮기지 않는다)
+    expect(stageFor('account')).toBeNull();
+    expect(stageRivalsAfter('account', true)).toBe(true);
+    expect(stageRivalsAfter('account', false)).toBe(false);
   });
 
   it('기록 도전 설정 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {

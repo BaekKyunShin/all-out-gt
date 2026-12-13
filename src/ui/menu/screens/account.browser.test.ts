@@ -1,0 +1,473 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AccountState } from '../../../online/account';
+import type { ApiResult } from '../../../online/api';
+import type { AccountAnswer, NickAnswer } from '../../../online/types';
+import '../../styles/fonts';
+import { ACCOUNT_TEXT, NICK_CHECK_DELAY_MS, NICK_TEXT } from '../../online/accountModel';
+import { memoryStorage, mount, press, type Mounted } from './screenTestKit';
+
+/** 한 번 부른 것: 받은 값과, 그 답을 손으로 정하는 함수(날아가는 동안을 흉내 낸다). */
+interface Call<T> {
+  args: string[];
+  answer(r: ApiResult<T>): void;
+}
+
+/**
+ * 가짜 API(계정 화면이 쓰는 넷): 부른 것을 차례로 쌓는다. 닉네임 확인은 autoNick이 있으면 바로 답하고, 나머지는 시험이 answer로 답한다.
+ */
+class FakeApi {
+  readonly nicks: Call<NickAnswer>[] = [];
+  readonly signups: Call<AccountAnswer>[] = [];
+  readonly logins: Call<AccountAnswer>[] = [];
+  readonly deletes: Call<null>[] = [];
+  autoNick: ((name: string) => ApiResult<NickAnswer>) | null = null;
+
+  nickname = (name: string): Promise<ApiResult<NickAnswer>> =>
+    new Promise((res) => {
+      this.nicks.push({ args: [name], answer: res });
+      if (this.autoNick) res(this.autoNick(name));
+    });
+  signup = (nickname: string, password: string): Promise<ApiResult<AccountAnswer>> => new Promise((res) => this.signups.push({ args: [nickname, password], answer: res }));
+  login = (nickname: string, password: string): Promise<ApiResult<AccountAnswer>> => new Promise((res) => this.logins.push({ args: [nickname, password], answer: res }));
+  deleteAccount = (password: string): Promise<ApiResult<null>> => new Promise((res) => this.deletes.push({ args: [password], answer: res }));
+}
+
+const available: ApiResult<NickAnswer> = { ok: true, value: { available: true } };
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** 마이크로태스크(답을 받은 뒤의 then)가 돌 때까지. */
+const settle = (): Promise<void> => sleep(0);
+
+let m: Mounted;
+let api: FakeApi;
+let account: AccountState;
+/** loggedIn이 불린 때의 로그인 닉네임(순서: account.set 뒤에 불려야 한다). */
+let loggedIn: (string | undefined)[];
+
+beforeEach(() => {
+  m = mount();
+  api = new FakeApi();
+  account = new AccountState(memoryStorage());
+  loggedIn = [];
+  m.online = { api, account, loggedIn: () => loggedIn.push(account.nickname) };
+});
+afterEach(() => m.dispose());
+
+const input = (field: 'nick' | 'password' | 'again'): HTMLInputElement => m.$<HTMLInputElement>(`.ol-field--${field} input`)!;
+const hint = (field: 'nick' | 'password' | 'again'): string => m.$(`.ol-field--${field} .ol-hint`)!.textContent ?? '';
+const status = (): string | undefined => m.$('.ol-field__status')!.dataset.s;
+const error = (): string => {
+  const el = m.$('.ol-card__error')!;
+  return el.hidden ? '' : (el.textContent ?? '');
+};
+const submit = (): HTMLButtonElement => m.$<HTMLButtonElement>('.ol-card__submit')!;
+const tab = (): string => m.$('.ol-card__seg .k-seg__opt.is-selected')?.textContent ?? '';
+const active = (): Element | null => document.activeElement;
+
+/** 메인에서 계정 화면을 연다(온 화면 = 메인). */
+function openFromMain(intent: 'login' | 'delete' = 'login'): void {
+  m.menu.show('main');
+  m.menu.openAccount(intent);
+}
+
+/** 이 기기에서 그 닉네임으로 로그인했다가 로그아웃한 상태. */
+function loggedOutAs(nickname: string): void {
+  account.set(nickname);
+  account.clear();
+}
+
+describe('계정 화면 — 여는 길', () => {
+  it('온라인 기록판이 없으면(시험·옛 경로) 계정 화면으로 가는 길이 없다', () => {
+    m.online = undefined;
+    openFromMain();
+    expect(m.screen()).toBe('main');
+  });
+
+  it('로그인 전에는 계정 지우기를 열지 않는다', () => {
+    openFromMain('delete');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('배경 카메라 구도는 그대로(계정 화면은 구도를 두지 않는다 — 게임의 stage가 모르는 화면이면 그대로 둔다)', () => {
+    openFromMain();
+    expect(m.screen()).toBe('account');
+    expect(m.calls.stage.at(-1)).toBe('account');
+    expect(m.calls.backToMenu).toBe(0);
+  });
+});
+
+describe('계정 화면 — 처음 모습', () => {
+  it('이 기기에서 처음이면 계정 만들기 탭 · 닉네임 칸에 포커스 · 조작 안내 줄은 ↑↓ 이동 · Enter 다음 · Esc 닫기', () => {
+    openFromMain();
+    expect(m.$('.ol-card')!.dataset.mode).toBe('signup');
+    expect(tab()).toBe('계정 만들기');
+    expect(active()).toBe(input('nick'));
+    expect(m.focused()).toBe(input('nick'));
+    expect(m.prompts()).toBe('↑↓이동Enter다음Esc닫기');
+  });
+
+  it('이 기기에서 로그인한 적이 있으면(로그아웃 뒤에도) 로그인 탭 + 닉네임 미리 채움 + 비밀번호에 포커스', () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    expect(m.$('.ol-card')!.dataset.mode).toBe('login');
+    expect(tab()).toBe('로그인');
+    expect(input('nick').value).toBe('달리는거북이');
+    expect(active()).toBe(input('password'));
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('세그먼트에 있을 때만 ←→ 「계정 만들기·로그인」, ←→로 탭이 바뀐다', async () => {
+    openFromMain();
+    await press('{ArrowUp}');
+    expect(m.focused()).toBe(m.$('.ol-card__seg .k-seg__opt.is-selected'));
+    expect(m.prompts()).toContain('←→계정 만들기·로그인');
+    await press('{ArrowRight}');
+    expect(tab()).toBe('로그인');
+    expect(m.$('.ol-card')!.dataset.mode).toBe('login');
+    await press('{ArrowDown}');
+    expect(active()).toBe(input('nick'));
+    expect(m.prompts()).not.toContain('←→');
+  });
+});
+
+describe('계정 화면 — 닉네임 확인(계정 만들기)', () => {
+  it('멈춘 뒤 400ms에 한 번 묻는다(치는 동안은 묻지 않는다) → 답이 칸 아래 한 줄로', async () => {
+    openFromMain();
+    await press('거북');
+    await sleep(NICK_CHECK_DELAY_MS / 2);
+    await press('이');
+    await sleep(NICK_CHECK_DELAY_MS / 2);
+    expect(api.nicks).toHaveLength(0);
+    await expect.poll(() => api.nicks.length).toBe(1);
+    expect(api.nicks[0]!.args).toEqual(['거북이']);
+    expect(status()).toBe('checking');
+    expect(hint('nick')).toBe(ACCOUNT_TEXT.nickRule);
+    api.nicks[0]!.answer(available);
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    await sleep(NICK_CHECK_DELAY_MS + 100);
+    expect(api.nicks).toHaveLength(1);
+  });
+
+  it('규칙 위반은 서버에 묻지 않고 바로(브라우저가 먼저 본다)', async () => {
+    openFromMain();
+    await press('a');
+    await expect.poll(() => hint('nick')).toBe(NICK_TEXT.short);
+    expect(api.nicks).toHaveLength(0);
+  });
+
+  it('늦게 온 답(그사이 글자가 바뀜)은 버린다', async () => {
+    openFromMain();
+    await press('abcd');
+    await expect.poll(() => api.nicks.length).toBe(1);
+    await press('e');
+    await expect.poll(() => api.nicks.length).toBe(2);
+    expect(api.nicks[1]!.args).toEqual(['abcde']);
+    api.nicks[0]!.answer({ ok: true, value: { available: false, problem: 'taken' } });
+    await settle();
+    expect(hint('nick')).toBe(ACCOUNT_TEXT.nickRule);
+    expect(status()).toBe('checking');
+    api.nicks[1]!.answer(available);
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+  });
+
+  it('중복이면 칸 아래에 알리고 보내기를 끈다', async () => {
+    api.autoNick = () => ({ ok: true, value: { available: false, problem: 'taken' } });
+    openFromMain();
+    await press('Speedster');
+    await expect.poll(() => hint('nick')).toBe(NICK_TEXT.taken);
+    expect(m.$('.ol-field--nick')!.classList.contains('is-bad')).toBe(true);
+  });
+
+  it('확인하지 못하면(인터넷·서버·횟수 제한) 규칙 안내를 그대로 두고 보내기를 막지 않는다(가입 때 서버가 다시 본다)', async () => {
+    api.autoNick = () => ({ ok: false, error: 'offline' });
+    openFromMain();
+    await press('거북이{Enter}turtle2026{Enter}turtle2026');
+    await expect.poll(() => api.nicks.length).toBe(1);
+    await settle();
+    expect(hint('nick')).toBe(ACCOUNT_TEXT.nickRule);
+    expect(status()).toBe('unknown');
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('로그인 탭에서는 묻지 않는다', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    input('nick').focus();
+    await press('X');
+    await sleep(NICK_CHECK_DELAY_MS + 100);
+    expect(api.nicks).toHaveLength(0);
+  });
+
+  it('로그인 탭에서 계정 만들기로 바꾸면 이미 친 닉네임을 바로 묻는다', async () => {
+    loggedOutAs('달리는거북이');
+    api.autoNick = () => available;
+    openFromMain();
+    await press('{ArrowUp}{ArrowUp}');
+    expect(m.prompts()).toContain('←→');
+    await press('{ArrowLeft}');
+    expect(tab()).toBe('계정 만들기');
+    await expect.poll(() => api.nicks.length).toBe(1);
+    expect(api.nicks[0]!.args).toEqual(['달리는거북이']);
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+  });
+});
+
+describe('계정 화면 — Enter · 보내기', () => {
+  it('Enter는 다음 칸, 다 맞으면 보내기 → 성공하면 로그인 상태 · loggedIn 한 번(그 뒤) · 온 화면으로', async () => {
+    api.autoNick = () => available;
+    openFromMain();
+    await press('turtle{Enter}');
+    expect(active()).toBe(input('password'));
+    await press('turtle2026{Enter}');
+    expect(active()).toBe(input('again'));
+    await press('turtle2026');
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    expect(m.prompts()).toContain('Enter계정 만들기');
+    await press('{Enter}');
+    expect(api.signups.map((c) => c.args)).toEqual([['turtle', 'turtle2026']]);
+    expect(submit().classList.contains('is-busy')).toBe(true);
+    expect(m.prompts()).not.toContain('Enter');
+    // 보내는 중의 Enter는 아무 일도 하지 않는다
+    await press('{Enter}');
+    expect(api.signups).toHaveLength(1);
+    api.signups[0]!.answer({ ok: true, value: { nickname: 'turtle' } });
+    await expect.poll(() => m.screen()).toBe('main');
+    expect(account.nickname).toBe('turtle');
+    expect(account.lastNickname).toBe('turtle');
+    expect(loggedIn).toEqual(['turtle']);
+  });
+
+  it('로그인 성공도 같다(서버가 답한 닉네임으로)', async () => {
+    loggedOutAs('KimGT');
+    openFromMain();
+    await press('secret!!{Enter}');
+    expect(api.logins.map((c) => c.args)).toEqual([['KimGT', 'secret!!']]);
+    api.logins[0]!.answer({ ok: true, value: { nickname: 'kimGT' } });
+    await expect.poll(() => m.screen()).toBe('main');
+    expect(account.nickname).toBe('kimGT');
+    expect(loggedIn).toEqual(['kimGT']);
+  });
+
+  it('보내는 동안에는 탭을 바꾸지 않는다(답이 다른 탭에 붙지 않게)', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('wrongpass{Enter}');
+    expect(api.logins).toHaveLength(1);
+    await press('{ArrowUp}{ArrowUp}{ArrowLeft}');
+    expect(tab()).toBe('로그인');
+    expect(m.$('.ol-card')!.dataset.mode).toBe('login');
+    api.logins[0]!.answer({ ok: false, error: 'auth' });
+    await expect.poll(() => error()).toBe(ACCOUNT_TEXT.wrongLogin);
+  });
+
+  it('로그인이 틀리면 단추 위 한 줄 + 비밀번호 칸을 비우고 포커스는 그대로', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('wrongpass{Enter}');
+    api.logins[0]!.answer({ ok: false, error: 'auth' });
+    await expect.poll(() => error()).toBe(ACCOUNT_TEXT.wrongLogin);
+    expect(input('password').value).toBe('');
+    expect(active()).toBe(input('password'));
+    expect(m.screen()).toBe('account');
+    expect(account.nickname).toBeUndefined();
+    expect(loggedIn).toEqual([]);
+    // 다시 치면 그 한 줄은 걷힌다
+    await press('r');
+    expect(error()).toBe('');
+  });
+
+  it('보내기 단추에서 실패해 단추가 꺼지면 포커스가 꺼진 단추에 남지 않는다', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('wrongpass{ArrowDown}');
+    expect(m.focused()).toBe(submit());
+    await press('{Enter}');
+    api.logins[0]!.answer({ ok: false, error: 'auth' });
+    await expect.poll(() => error()).toBe(ACCOUNT_TEXT.wrongLogin);
+    expect(submit().disabled).toBe(true);
+    expect(active()).toBe(input('password'));
+  });
+
+  it('가입 때 서버가 중복을 알리면(그사이 남이 가져감) 닉네임 칸에 알린다(단추 위 줄 없음)', async () => {
+    api.autoNick = () => available;
+    openFromMain();
+    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    await press('{Enter}');
+    api.signups[0]!.answer({ ok: false, error: 'taken' });
+    await expect.poll(() => hint('nick')).toBe(NICK_TEXT.taken);
+    expect(error()).toBe('');
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('서버 오류는 단추 위 한 줄(비밀번호는 그대로 — 다시 보낼 수 있다)', async () => {
+    api.autoNick = () => available;
+    openFromMain();
+    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    await press('{Enter}');
+    api.signups[0]!.answer({ ok: false, error: 'server' });
+    await expect.poll(() => error()).toBe(ACCOUNT_TEXT.server);
+    expect(input('password').value).toBe('turtle2026');
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('횟수 제한이면 기다리는 동안 단추를 끄고(비밀번호만 고쳐도 그대로), 시간이 지나면 다시 켠다', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('wrongpass{Enter}');
+    api.logins[0]!.answer({ ok: false, error: 'limited', retryAfterSec: 1 });
+    await expect.poll(() => error()).toBe('로그인을 너무 여러 번 시도했습니다. 1분 뒤에 다시 해 주세요');
+    expect(submit().disabled).toBe(true);
+    await press('x');
+    expect(submit().disabled).toBe(true);
+    expect(error()).not.toBe('');
+    expect(m.prompts()).not.toContain('Enter');
+    await expect.poll(() => submit().disabled, { timeout: 3000 }).toBe(false);
+    expect(error()).toBe('');
+  });
+
+  it('로그인 횟수 제한은 닉네임을 고치면 풀린다(다른 계정)', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('wrongpass{Enter}');
+    api.logins[0]!.answer({ ok: false, error: 'limited', retryAfterSec: 900 });
+    await expect.poll(() => submit().disabled).toBe(true);
+    await press('{ArrowUp}2');
+    expect(input('nick').value).toBe('달리는거북이2');
+    expect(error()).toBe('');
+    expect(submit().disabled).toBe(false);
+  });
+});
+
+describe('계정 화면 — 닫기 · 키', () => {
+  it('Esc로 닫으면 온 화면으로', async () => {
+    openFromMain();
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('입력칸 밖의 ⌫는 아무 일도 하지 않는다(뒤로 가지 않는다)', async () => {
+    openFromMain();
+    await press('{ArrowUp}');
+    expect(m.focused()).toBe(m.$('.ol-card__seg .k-seg__opt.is-selected'));
+    await press('{Backspace}');
+    expect(m.screen()).toBe('account');
+  });
+
+  it('입력칸 안의 ⌫ · WASD · Space는 글자다(포커스 이동·뒤로가 아니다)', async () => {
+    openFromMain();
+    await press('wasd {Backspace}');
+    expect(input('nick').value).toBe('wasd');
+    expect(active()).toBe(input('nick'));
+    expect(m.screen()).toBe('account');
+  });
+
+  it('결과 화면에서 열고 닫아도 다시 시작·메뉴로 돌아가기가 불리지 않고 결과 화면으로 돌아온다', async () => {
+    m.kind = 'challenge';
+    m.menu.show('results');
+    m.menu.openAccount('login');
+    expect(m.screen()).toBe('account');
+    await press('{ArrowUp}{Backspace}');
+    expect(m.screen()).toBe('account');
+    input('nick').focus();
+    await press('ab{Backspace}');
+    await press('{Escape}');
+    expect(m.screen()).toBe('results');
+    expect(m.calls.restart).toBe(0);
+    expect(m.calls.backToMenu).toBe(0);
+    expect(m.prompts()).toContain('다시 시작');
+  });
+
+  it('결과 화면에서 열어 로그인하면 결과 화면으로 돌아온다(다시 시작·메뉴로 없이)', async () => {
+    loggedOutAs('달리는거북이');
+    m.kind = 'challenge';
+    m.menu.show('results');
+    m.menu.openAccount('login');
+    await press('secret!!{Enter}');
+    api.logins[0]!.answer({ ok: true, value: { nickname: '달리는거북이' } });
+    await expect.poll(() => m.screen()).toBe('results');
+    expect(loggedIn).toEqual(['달리는거북이']);
+    expect(m.calls.restart).toBe(0);
+    expect(m.calls.backToMenu).toBe(0);
+  });
+
+  it('보내는 중에 닫아도 늦게 온 성공은 로그인 상태에만 반영하고 화면은 건드리지 않는다(서버에서는 이미 로그인됐다)', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    await press('secret!!{Enter}{Escape}');
+    expect(m.screen()).toBe('main');
+    api.logins[0]!.answer({ ok: true, value: { nickname: '달리는거북이' } });
+    await settle();
+    expect(m.screen()).toBe('main');
+    expect(account.nickname).toBe('달리는거북이');
+    expect(loggedIn).toEqual(['달리는거북이']);
+  });
+
+  it('닫은 뒤 늦게 온 실패·닉네임 답은 아무것도 건드리지 않는다', async () => {
+    openFromMain();
+    await press('거북이');
+    await expect.poll(() => api.nicks.length).toBe(1);
+    await press('{Escape}');
+    api.nicks[0]!.answer(available);
+    await settle();
+    expect(m.screen()).toBe('main');
+    // 닫은 뒤에는 멈춘 뒤 400ms가 지나도 묻지 않는다
+    m.menu.openAccount('login');
+    await press('abc{Escape}');
+    await sleep(NICK_CHECK_DELAY_MS + 100);
+    expect(api.nicks).toHaveLength(1);
+  });
+});
+
+describe('계정 화면 — 계정 지우기', () => {
+  it('지울 계정의 닉네임 · 비밀번호 칸 하나에 포커스, 성공하면 로그아웃 + 마지막 닉네임도 잊고 온 화면으로', async () => {
+    account.set('달리는거북이');
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    expect(m.screen()).toBe('account');
+    expect(m.$('.ol-card')!.dataset.mode).toBe('delete');
+    expect(m.$('.ol-card__leadname')!.textContent).toBe('달리는거북이');
+    expect(active()).toBe(input('password'));
+    expect(m.prompts()).toBe('↑↓이동Esc닫기');
+    await press('secret!!');
+    expect(m.prompts()).toContain('Enter계정 지우기');
+    await press('{Enter}');
+    expect(api.deletes.map((c) => c.args)).toEqual([['secret!!']]);
+    api.deletes[0]!.answer({ ok: true, value: null });
+    await expect.poll(() => m.screen()).toBe('settings');
+    expect(account.nickname).toBeUndefined();
+    expect(account.lastNickname).toBeUndefined();
+    expect(loggedIn).toEqual([]);
+  });
+
+  it('비밀번호만 틀리면 단추 위 한 줄 + 칸을 비운다(로그인은 그대로)', async () => {
+    account.set('달리는거북이');
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    await press('wrong!!!{Enter}');
+    api.deletes[0]!.answer({ ok: false, error: 'auth', detail: 'password' });
+    await expect.poll(() => error()).toBe(ACCOUNT_TEXT.wrongPassword);
+    expect(input('password').value).toBe('');
+    expect(account.nickname).toBe('달리는거북이');
+    expect(m.screen()).toBe('account');
+  });
+
+  it('로그인이 풀려 있었으면(auth) 로그인 전으로 돌리고 닫는다(마지막 닉네임은 남긴다)', async () => {
+    account.set('달리는거북이');
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    await press('secret!!{Enter}');
+    api.deletes[0]!.answer({ ok: false, error: 'auth' });
+    await expect.poll(() => m.screen()).toBe('settings');
+    expect(account.nickname).toBeUndefined();
+    expect(account.lastNickname).toBe('달리는거북이');
+  });
+
+  it('여는 동안 다른 곳에서 로그아웃하면(다른 탭 등) 닫는다', async () => {
+    account.set('달리는거북이');
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    account.clear();
+    expect(m.screen()).toBe('settings');
+  });
+});

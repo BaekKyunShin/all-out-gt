@@ -3,7 +3,7 @@ import type { QualityLevel } from '../../../render/core/quality';
 import { GhostStore } from '../../../save/ghostStore';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
-import { Menu, type MenuHandlers, type MenuScreen } from '../Menu';
+import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
 import type { QualityAdvice, RaceInfo, RaceKind } from '../types';
 
 /**
@@ -39,6 +39,8 @@ export interface Mounted {
   kind: RaceKind;
   /** 기록 도전 기록(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
   ghosts: GhostStore;
+  /** 온라인 기록판(계정 화면). 기본 없음 — 계정 화면으로 가는 길이 없는 옛 경로. 계정 화면 시험이 가짜를 넣는다. */
+  online: MenuOnline | undefined;
   host: HTMLDivElement;
   root(): HTMLElement;
   screen(): string | undefined;
@@ -88,6 +90,9 @@ export function mount(): Mounted {
     },
     canFullscreen: () => mounted.fullscreen,
     toggleFullscreen: () => calls.fullscreen++,
+    get online() {
+      return mounted.online;
+    },
   };
   const save = new SaveStore(null);
   const menu = new Menu(host, save, handlers);
@@ -102,6 +107,7 @@ export function mount(): Mounted {
     fullscreen: false,
     kind: 'race',
     ghosts: new GhostStore(memoryStorage()),
+    online: undefined,
     host,
     root,
     screen: () => root().dataset.screen,

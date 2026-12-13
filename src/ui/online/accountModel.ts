@@ -1,6 +1,7 @@
-import type { ApiFailure } from '../../online/api';
-import { checkNick, type NickProblem } from '../../online/nickname';
+import type { ApiFailure, ApiResult } from '../../online/api';
+import { NICK_PROBLEM_TEXT, checkNick, type NickProblem } from '../../online/nickname';
 import { checkPassword } from '../../online/password';
+import type { NickAnswer } from '../../online/types';
 
 /**
  * 계정 카드(계정 만들기 · 로그인 · 계정 지우기)와 설정 화면 「계정」 줄의 순수 뷰모델(설계 2-1 · 2-4 · 2-5). DOM을 모른다.
@@ -12,13 +13,25 @@ import { checkPassword } from '../../online/password';
  * - 「로그인」으로 열면 이 기기에서 로그인한 적이 있을 때(마지막 닉네임을 기억해 둔다) 로그인 탭 + 닉네임을 미리 채우고, 처음이면 계정 만들기 탭.
  *   첫 포커스는 빈 칸(firstEmpty).
  * - 카드가 열린 동안 입력칸 밖의 ⌫는 아무 일도 하지 않는다(결과 화면의 다시 시작도, 뒤로도 아니다). 닫기는 Esc만.
+ * 붙인 화면은 src/ui/menu/screens/account.ts(메뉴 화면 `account` — 여는 의도 AccountIntent).
  */
 
 export type CardMode = 'signup' | 'login' | 'delete';
 export type CardField = 'nick' | 'password' | 'again';
 
-/** 닉네임 칸의 확인 상태(계정 만들기만). */
-export type NickCheck = { kind: 'idle' } | { kind: 'checking' } | { kind: 'ok' } | { kind: 'problem'; problem: NickProblem | 'taken' };
+/** 계정 화면을 여는 까닭: 로그인(처음이면 계정 만들기 탭) · 계정 지우기(설정 화면에서). */
+export type AccountIntent = 'login' | 'delete';
+
+/**
+ * 닉네임 칸의 확인 상태(계정 만들기만). unknown = 서버에 묻지 못함(인터넷·서버·횟수 제한) — 규칙은 맞으니 보내기를 막지 않는다
+ * (가입 때 서버가 중복·금칙어를 다시 본다). 칸 아래는 규칙 그대로(맞다고도 틀렸다고도 하지 않는다).
+ */
+export type NickCheck =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'ok' }
+  | { kind: 'unknown' }
+  | { kind: 'problem'; problem: NickProblem | 'taken' };
 
 /** 칸 아래 한 줄: rule = 규칙 안내(흐리게) · ok = 맞음(확인 표시) · bad = 고칠 것(주의 색). */
 export interface Hint {
@@ -95,6 +108,32 @@ export function localNickCheck(value: string): NickCheck | 'ask' {
   return problem ? { kind: 'problem', problem } : 'ask';
 }
 
+/** 닉네임 확인 답(GET /api/nickname) → 칸의 상태. 쓸 수 없는데 까닭이 없으면 「쓸 수 없는 닉네임」으로. 묻지 못했으면 unknown. */
+export function nickCheckOf(r: ApiResult<NickAnswer>): NickCheck {
+  if (!r.ok) return { kind: 'unknown' };
+  if (r.value.available) return { kind: 'ok' };
+  return { kind: 'problem', problem: r.value.problem ?? 'banned' };
+}
+
+const isNickProblem = (v: string | undefined): v is NickProblem => v !== undefined && Object.hasOwn(NICK_PROBLEM_TEXT, v);
+
+/**
+ * 가입을 보낸 뒤 서버가 닉네임을 거절했으면(그사이 남이 가져간 중복 · 규칙) 닉네임 칸의 상태 — 화면은 단추 위 한 줄 대신 칸에 알린다
+ * (칸에는 「사용할 수 있는 닉네임입니다」가 남아 있어 둘이 엇갈린다). 닉네임과 무관하면 undefined.
+ */
+export function nickFromFailure(mode: CardMode, failure: ApiFailure, detail?: string): NickCheck | undefined {
+  if (mode !== 'signup') return undefined;
+  if (failure === 'taken') return { kind: 'problem', problem: 'taken' };
+  if (failure === 'nick') return { kind: 'problem', problem: isNickProblem(detail) ? detail : 'banned' };
+  return undefined;
+}
+
+/** 카드를 여는 모양: 로그인은 이 기기에서 로그인한 적이 있으면(last) 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭. */
+export function openCard(intent: AccountIntent, last?: string): { mode: CardMode; nick: string } {
+  if (intent === 'delete') return { mode: 'delete', nick: '' };
+  return last ? { mode: 'login', nick: last } : { mode: 'signup', nick: '' };
+}
+
 /** 홑자모(ㅋ·ㅠ — 호환 자모와 조합용 자모). */
 const JAMO = /[ᄀ-ᇿㄱ-ㆎꥠ-꥿ힰ-퟿]/u;
 
@@ -150,7 +189,7 @@ export interface CardForm {
 
 /** 그 칸이 채워졌나(보낼 수 있는 꼴인가). */
 function satisfied(f: CardForm, field: CardField): boolean {
-  if (field === 'nick') return f.mode === 'signup' ? f.nick.kind === 'ok' : (f.nickValue ?? '').trim() !== '';
+  if (field === 'nick') return f.mode === 'signup' ? f.nick.kind === 'ok' || f.nick.kind === 'unknown' : (f.nickValue ?? '').trim() !== '';
   if (field === 'password') return f.mode === 'signup' ? checkPassword(f.password) === undefined : f.password !== '';
   return f.again !== '' && f.again === f.password;
 }
@@ -167,15 +206,23 @@ export function firstEmpty(f: CardForm): CardField {
   return fields.find((field) => value(field) === '') ?? fields[0]!;
 }
 
+/** 확인을 기다리는 닉네임(계정 만들기 — 멈추기 전 · 확인 중): 고칠 칸이 아니다(답이 오면 맞거나 문제가 된다). */
+function pending(f: CardForm, field: CardField): boolean {
+  if (field !== 'nick' || f.mode !== 'signup') return false;
+  return f.nick.kind === 'checking' || (f.nick.kind === 'idle' && (f.nickValue ?? '').trim() !== '');
+}
+
 /**
  * Enter가 하는 일: 다 맞으면 보내기('submit'), 아니면 고칠 칸으로 — 지금 칸이 그 첫 칸이면 다음 칸(치는 중인 닉네임을 확인하는 동안에도 다음으로
- * 넘어간다), 아니면 문제 있는 첫 칸. 보내는 중·기다리는 중이면 아무것도 하지 않는다(null).
+ * 넘어간다), 아니면 문제 있는 첫 칸. 확인을 기다리는 닉네임은 고칠 칸으로 치지 않는다(비밀번호에서 Enter를 눌렀는데 확인이 늦어 닉네임으로
+ * 되돌아가지 않게) — 나머지가 다 맞으면 답을 기다린다(null — 답이 오면 단추가 켜진다). 보내는 중·기다리는 중이면 아무것도 하지 않는다(null).
  */
 export function enterTarget(f: CardForm, current?: CardField | 'seg' | 'submit'): CardField | 'submit' | null {
   if (f.busy || f.locked) return null;
   if (canSubmit(f)) return 'submit';
   const fields = CARD_FIELDS[f.mode];
-  const first = fields.find((field) => !satisfied(f, field)) ?? fields[0]!;
+  const first = fields.find((field) => !satisfied(f, field) && !pending(f, field));
+  if (first === undefined) return null;
   if (current === first) return fields[fields.indexOf(first) + 1] ?? first;
   return first;
 }
@@ -221,6 +268,31 @@ export function failureText(mode: CardMode, failure: ApiFailure, retryAfterSec?:
 /** 실패 뒤 카드가 할 일: 로그인·지우기가 틀리면 비밀번호 칸을 비운다(포커스는 그대로), 횟수 제한이면 기다리는 동안 단추를 끈다. */
 export function afterFailure(mode: CardMode, failure: ApiFailure): { clearPassword: boolean; lock: boolean } {
   return { clearPassword: failure === 'auth' && mode !== 'signup', lock: failure === 'limited' };
+}
+
+/**
+ * 계정 지우기의 auth가 로그인이 풀린 것인가(비밀번호만 틀리면 서버가 detail 'password'를 붙인다 — 그 밖의 auth는 열쇠 만료·지움).
+ * 그러면 「비밀번호가 맞지 않습니다」가 아니라 로그인 전으로 돌아간다(설계 2-5).
+ */
+export function signedOut(mode: CardMode, failure: ApiFailure, detail?: string): boolean {
+  return mode === 'delete' && failure === 'auth' && detail !== 'password';
+}
+
+/** 횟수 제한에 서버가 기다릴 시간을 알려 주지 않았을 때(앞단 방화벽의 429 등) 단추를 끄는 시간. */
+export const LOCK_FALLBACK_SEC = 60;
+
+/** 횟수 제한 뒤 단추를 끄는 시간(ms): 서버가 알려 준 초(그 한도의 창 길이 — 위쪽 어림), 모르면 1분. 지나면 다시 켜고 그 한 줄도 지운다. */
+export function lockMs(retryAfterSec?: number): number {
+  const sec = retryAfterSec !== undefined && retryAfterSec > 0 ? retryAfterSec : LOCK_FALLBACK_SEC;
+  return sec * 1000;
+}
+
+/**
+ * 잠긴 동안 이 칸을 고치면 풀리나: 로그인의 닉네임만(다른 계정 — 로그인 한도는 닉네임마다 센다). 비밀번호만 고쳐서는 같은 한도라 그대로
+ * 기다린다(계정 만들기 한도는 접속 주소마다라 어느 칸도 아니다). 탭을 바꾸면(다른 일) 화면이 따로 푼다.
+ */
+export function releasesLock(mode: CardMode, field: CardField): boolean {
+  return mode === 'login' && field === 'nick';
 }
 
 /** 설정 화면 「계정」 줄의 상태. armed = 로그아웃을 한 번 눌러 확인을 기다리는 중(일시정지 화면의 두 번 누르기와 같은 규칙). */

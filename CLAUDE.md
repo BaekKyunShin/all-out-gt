@@ -52,7 +52,7 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 
 주행: ↑ 가속 · ↓ 브레이크·후진 · ← → 조향 · Space 핸드브레이크(안내 문구는 「드리프트」) · Shift 부스트(코드 이름은 `nitro`, 게이지는 계기 왼쪽 바깥 호 + 계기 아래 틈의 %) · C 카메라 · R 트랙 복귀(부스트 게이지는 그대로) · Esc 일시정지 · F 전체 화면(메뉴·레이스 어디서나, `src/app/fullscreen.ts`) (`src/input/keyboard.ts`, `KeyboardEvent.code` 기준이라 한글 자판에서도 동작). 한 가지 일에 키 하나(사용자 결정 2026-12-02): 주행에는 WASD·N·P·Q/E·B가 없고, 변속은 언제나 자동이다.
 
-메뉴: ↑↓←→/WASD 포커스 이동 · Enter/Space 선택 · Esc/Backspace 뒤로(온 화면으로) · Tab 다음 칸 · 차고 Q/E 등급 · 메인 C 크레딧 · F 전체 화면(타이틀·메인·일시정지 조작 안내 줄 끝 칸 + 레이스 조작 안내 아래 줄 끝, 지원 안 하는 브라우저면 숨김). 창이 포커스를 잃으면 레이스는 자동 일시정지(자동 주행 제외).
+메뉴: ↑↓←→/WASD 포커스 이동 · Enter/Space 선택 · Esc/Backspace 뒤로(온 화면으로) · Tab 다음 칸 · 차고 Q/E 등급 · 메인 C 크레딧 · F 전체 화면(타이틀·메인·일시정지 조작 안내 줄 끝 칸 + 레이스 조작 안내 아래 줄 끝, 지원 안 하는 브라우저면 숨김). 창이 포커스를 잃으면 레이스는 자동 일시정지(자동 주행 제외). 글을 쓰는 칸(계정 화면의 닉네임·비밀번호)에서는 Esc·Enter·Tab·↑↓만 메뉴가 받는다(글자·Space·⌫·←→·F는 칸의 것, 한글 조합 중이면 모두 칸의 것 — `isFieldKey`). 계정 화면은 Esc로만 닫고, 입력칸 밖의 ⌫는 아무 일도 하지 않는다.
 
 레이스 중: H 조작 안내(매 레이스 카운트다운 동안 화면 가운데에 크게 → 출발하면 아래로 내려가 10초 더, H로 켜고 끈 값은 그 페이지 동안 다음 레이스에도 이어진다) · F3 디버그 오버레이. 개발 키(`[` `]` 차 변경 · T 주행 보조 · 1 낮 2 노을 3 밤 · 4 맑음 5 비 6 안개 7 눈 · F4 튜닝 패널)는 **dev 서버에서만, 카운트다운·경주 중에만** 듣는다(메뉴·일시정지·시네마틱·결과에서는 무시, 배포 빌드에는 없음). T로 넘긴 보조 단계는 그 레이스 동안만이고, 다음 레이스는 설정 메뉴 값으로 돌아간다.
 
@@ -75,7 +75,7 @@ src/render   core(pipeline·후처리·motionBlur·speedEffect·quality) · env(
 src/audio    AudioEngine · engineSynth(코드 합성 엔진음) · passBy(스치는 휙 소리) · driftVoice(타이어 비명)
 src/ui       kit(디자인 토큰 tokens.css · 부품 kit.css/parts.ts · 방향키 포커스 focus.ts · 조작 안내 줄 · platform 맥 키캡) · hud(타이밍 타워·속도계·미니맵·드리프트 계기·배너·결과표·시네마틱 자막
              · 기록 도전 ChallengeIntro 안내 카드 · ChallengeResult 결과 판 · GhostTag 이름표) · copy.ts(여러 화면이 같이 쓰는 문구)
-             menu(Menu.ts 화면 전환·이력 · model.ts 뷰모델 · screens/ 화면별 모듈: 타이틀·메인·차고·레이스 설정(기록 도전 설정 겸, challengeModel)·기록·설정·크레딧·일시정지·결과)
+             menu(Menu.ts 화면 전환·이력 · model.ts 뷰모델 · screens/ 화면별 모듈: 타이틀·메인·차고·레이스 설정(기록 도전 설정 겸, challengeModel)·기록·설정·크레딧·일시정지·결과·계정(로그인·계정 만들기·계정 지우기 — `ctx.openAccount`))
 src/save     localStorage 저장(키 `apex-overdrive:save`, 손상 시 `:backup-<시각>`으로 옮기고 기본값) · ghostStore(기록 도전, 키 `apex-overdrive:ghosts`, 칸 `트랙:노면`마다 최고 기록 하나)
 src/data     차 12종 스펙 · 트랙 · 시간대·날씨 · 기록 도전 노면 칸(challenge) · 가상 드라이버 명단(drivers) · 차 썸네일 경로(carThumbs) · 에셋 출처 읽기(credits) · 에셋 메타 JSON(스크립트가 생성)
              · 차고 핸들링 스탯(handling — 게임 속 선회 한계를 실차 수준 g로 환산, `handlingMeta.json`은 slow 시험이 생성)

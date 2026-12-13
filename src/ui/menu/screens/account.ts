@@ -1,0 +1,271 @@
+import type { ApiResult } from '../../../online/api';
+import type { AccountAnswer } from '../../../online/types';
+import type { Prompt } from '../../kit/promptBar';
+import { h } from '../../kit/dom';
+import { AccountCard, type AccountCardView } from '../../online/accountCard';
+import {
+  ACCOUNT_TEXT,
+  NICK_CHECK_DELAY_MS,
+  afterFailure,
+  canSubmit,
+  enterLabel,
+  enterTarget,
+  failureText,
+  firstEmpty,
+  localNickCheck,
+  lockMs,
+  nickCheckDue,
+  nickCheckOf,
+  nickFromFailure,
+  openCard,
+  releasesLock,
+  signedOut,
+  type CardField,
+  type CardForm,
+  type CardMode,
+} from '../../online/accountModel';
+import type { ScreenRender } from '../types';
+import { MOVE_V, backPrompt } from './common';
+
+/**
+ * 계정 화면(설계 2-1 · 2-4, 확정 시안 `lab/leaderboard.html`의 계정 카드): 작은 카드 하나 — 로그인·계정 만들기, 또는 계정 지우기.
+ * 여는 길은 ctx.openAccount(의도)뿐이라 늘 온 화면이 이력에 있고, 닫으면(Esc · 성공) 그 화면으로 돌아간다 — 결과 화면에서 열어도 게임을 메뉴로
+ * 돌리지 않아 결과 판이 그대로 보인다(배경 카메라 구도도 두지 않는다). 카드 모습·규칙은 src/ui/online(accountCard · accountModel).
+ *
+ * - 처음: 로그인으로 열면 이 기기에서 로그인한 적이 있을 때 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭. 포커스는 빈 첫 칸.
+ * - 닉네임 확인(계정 만들기): 멈춘 뒤 400ms(한글 조합 중이면 끝날 때까지 미룸) — 규칙은 브라우저가 먼저, 맞으면 서버에 묻는다.
+ *   그사이 글자가 바뀌었으면 늦게 온 답을 버린다. 묻지 못하면 규칙 안내 그대로 보내기를 막지 않는다(가입 때 서버가 다시 본다).
+ * - Enter: 다음 칸, 다 맞으면 보내기(accountModel.enterTarget). 입력 중 Enter도 메뉴가 이 화면 onKey로 넘긴다.
+ * - 보내기 성공: 로그인·계정 만들기는 account.set → online.loggedIn(결과 판을 「확인 중」으로 · 못 올린 기록 올리기) → 닫기,
+ *   계정 지우기는 로그아웃 + 마지막 닉네임도 잊고 닫기. 실패면 단추 위 한 줄(가입 때의 닉네임 거절은 닉네임 칸), 틀리면 비밀번호를 비우고,
+ *   횟수 제한이면 알려 준 시간 동안 단추를 끈다(로그인은 닉네임을 고치면, 어느 쪽이든 탭을 바꾸면 풀린다).
+ * - 닫기는 Esc만. 입력칸 밖의 ⌫는 아무 일도 하지 않는다(메뉴 공통의 뒤로도, 결과 화면의 다시 시작도 아니다 — 입력칸 안의 ⌫는 글자).
+ * - 보내는 중에 닫으면: 서버에서는 이미 일어난 일이라 늦게 온 성공은 계정 상태에만 반영하고(로그인·지우기) 화면·메뉴는 건드리지 않는다.
+ *   늦게 온 실패·닉네임 답은 버린다. 계정 지우기를 여는 동안 다른 곳(다른 탭·로그인 풀림)에서 로그인이 바뀌면 닫는다.
+ */
+export const account: ScreenRender = (ctx, root) => {
+  const online = ctx.on.online;
+  // 여는 길(openAccount)이 online이 있을 때만 열지만, 그래도 들어왔으면 닫기만 있는 빈 화면.
+  if (!online) return { prompts: [backPrompt(ctx, '닫기')] };
+  const { api, account: state } = online;
+
+  const intent = ctx.accountIntent;
+  const start = openCard(intent, state.lastNickname);
+  /** 계정 지우기: 지울 계정(여는 동안 로그인이 이것에서 바뀌면 닫는다). */
+  const deleting = intent === 'delete' ? state.nickname : undefined;
+  const v: AccountCardView = { mode: start.mode, nick: start.nick, nickCheck: { kind: 'idle' }, password: '', again: '', nickname: deleting };
+
+  /** 화면이 떠 있다(치워지면 거짓 — 늦은 답·타이머가 화면을 건드리지 않는다). */
+  let alive = true;
+  /** 닉네임을 친 마지막 시각과 그때 한글 조합 중이었나(멈춘 뒤 400ms — nickCheckDue). */
+  let typedAt = 0;
+  let composing = false;
+  let checkTimer = 0;
+  /** 닉네임 확인 차례: 글자를 고치거나 새로 물을 때마다 올라, 늦게 온 답을 버린다. */
+  let checkSeq = 0;
+  let lockTimer = 0;
+  /** 계정 지우기를 이 화면이 끝내는 중(스스로 부른 로그아웃 알림에 닫기가 겹치지 않게). */
+  let leaving = false;
+
+  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
+
+  // ── 조작 안내 줄: ↑↓ 이동 · (세그먼트에서만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기 ──
+  const prompts = (cur: CardField | 'seg' | 'submit' | undefined): Prompt[] => {
+    const enter = enterLabel(form(), cur);
+    return [
+      MOVE_V,
+      ...(cur === 'seg' ? [{ keys: ['←', '→'], label: `${ACCOUNT_TEXT.signupTab}·로그인` }] : []),
+      ...(enter ? [{ keys: ['Enter'], label: enter, action: () => onEnter(card.fieldOf(ctx.focus.current)) }] : []),
+      backPrompt(ctx, '닫기'),
+    ];
+  };
+  /** 지금 포커스 칸으로 안내 줄을 다시 쓴다. */
+  const syncPrompts = (): void => ctx.setPrompts(prompts(card.fieldOf(ctx.focus.current)));
+  /** 상태 → 카드 · 포커스 판 · 안내 줄. */
+  const render = (): void => {
+    if (!alive) return;
+    card.set(v);
+    ctx.focus.refresh();
+    syncPrompts();
+  };
+
+  /** 닫기: 온 화면으로(한 번만). */
+  const close = (): void => {
+    if (alive) ctx.back();
+  };
+
+  // ── 닉네임 확인(계정 만들기만) ──
+  const ask = (): void => {
+    if (!alive || v.mode !== 'signup') return;
+    const seq = ++checkSeq;
+    const local = localNickCheck(v.nick);
+    if (local !== 'ask') {
+      v.nickCheck = local;
+      render();
+      return;
+    }
+    v.nickCheck = { kind: 'checking' };
+    render();
+    const asked = v.nick;
+    void api.nickname(asked).then((r) => {
+      if (!alive || seq !== checkSeq || asked !== v.nick || v.mode !== 'signup') return;
+      v.nickCheck = nickCheckOf(r);
+      render();
+    });
+  };
+  /** 멈춘 뒤 400ms에 묻는다. 타이머가 조금 일찍 깨어도 묻기를 빠뜨리지 않게 남은 만큼 다시 잰다. 조합 중이면 끝날 때(다음 입력) 다시 잰다. */
+  const tick = (): void => {
+    if (!alive || composing) return;
+    const now = performance.now();
+    if (nickCheckDue(typedAt, now, composing)) ask();
+    else checkTimer = window.setTimeout(tick, NICK_CHECK_DELAY_MS - (now - typedAt));
+  };
+  /** 묻는 중·물을 차례를 모두 버린다(글자가 바뀜 · 탭을 바꿈 · 닫음). */
+  const dropCheck = (): void => {
+    clearTimeout(checkTimer);
+    checkSeq++;
+  };
+
+  // ── 횟수 제한 잠금 ──
+  const lock = (retryAfterSec: number | undefined): void => {
+    v.locked = true;
+    clearTimeout(lockTimer);
+    lockTimer = window.setTimeout(() => {
+      unlock();
+      render();
+    }, lockMs(retryAfterSec));
+  };
+  /** 잠금과 그 한 줄을 걷는다. */
+  const unlock = (): void => {
+    clearTimeout(lockTimer);
+    if (!v.locked) return;
+    v.locked = false;
+    v.error = undefined;
+  };
+
+  // ── 보내기 ──
+  const submit = async (): Promise<void> => {
+    if (v.busy || !canSubmit(form())) return;
+    const mode: CardMode = v.mode;
+    v.busy = true;
+    v.error = undefined;
+    render();
+    const stamp = state.stamp();
+    const r: ApiResult<AccountAnswer | null> =
+      mode === 'delete' ? await api.deleteAccount(v.password) : mode === 'signup' ? await api.signup(v.nick, v.password) : await api.login(v.nick, v.password);
+    if (r.ok) {
+      // 서버에서는 이미 일어난 일: 화면을 닫았어도 계정 상태는 맞춘다(화면·메뉴는 떠 있을 때만)
+      if (mode === 'delete') {
+        leaving = true;
+        state.clear({ forget: true });
+      } else {
+        state.set((r.value as AccountAnswer).nickname);
+        online.loggedIn();
+      }
+      close();
+      return;
+    }
+    if (!alive) return;
+    v.busy = false;
+    if (signedOut(mode, r.error, r.detail)) {
+      // 계정 지우기인데 로그인이 풀려 있었다: 로그인 전으로(보낸 뒤 다른 곳에서 다시 로그인했으면 그대로) — 지울 계정이 없으니 닫는다
+      leaving = true;
+      state.clearIf(stamp);
+      close();
+      return;
+    }
+    const nick = nickFromFailure(mode, r.error, r.detail);
+    if (nick) v.nickCheck = nick;
+    else v.error = failureText(mode, r.error, r.retryAfterSec, r.detail);
+    const after = afterFailure(mode, r.error);
+    if (after.clearPassword) v.password = '';
+    if (after.lock) lock(r.retryAfterSec);
+    render();
+    // 보내기 단추에서 보냈는데 단추가 꺼졌으면(비밀번호를 비움 · 잠금 · 닉네임 거절) 포커스가 꺼진 단추에 남지 않게 고칠 칸으로
+    if (ctx.focus.current === card.submit && card.submit.disabled) ctx.focus.focus(card.fields[firstEmpty(form())]);
+  };
+
+  /** Enter: 다음 칸 또는 보내기(할 일이 없으면 아무것도). */
+  const onEnter = (cur: CardField | 'seg' | 'submit' | undefined): void => {
+    const to = enterTarget(form(), cur);
+    if (to === 'submit') void submit();
+    else if (to) ctx.focus.focus(card.fields[to]);
+  };
+
+  const place = h('div', 'ol-card-place', root);
+  const card = new AccountCard(place, {
+    onMode(mode) {
+      // 보내는 동안에는 탭을 바꾸지 않는다(답이 다른 탭에 붙지 않게) — 세그먼트 표시를 되돌린다
+      if (v.busy) {
+        render();
+        return;
+      }
+      v.mode = mode;
+      unlock();
+      v.error = undefined;
+      dropCheck();
+      v.nickCheck = { kind: 'idle' };
+      // 로그인 탭에서 친 닉네임은 계정 만들기로 오면 바로 묻는다(멈출 일이 없었다)
+      if (mode === 'signup' && v.nick.trim() !== '') ask();
+      render();
+    },
+    onInput(field, value, isComposing) {
+      // 잠긴 동안에는 잠금을 푸는 칸(로그인의 닉네임)을 고칠 때만 그 한 줄을 걷는다 — 아니면 단추가 왜 꺼졌는지 남겨 둔다
+      if (v.locked) {
+        if (releasesLock(v.mode, field)) unlock();
+      } else v.error = undefined;
+      if (field === 'nick') {
+        v.nick = value;
+        if (v.mode === 'signup') {
+          typedAt = performance.now();
+          composing = isComposing;
+          dropCheck();
+          v.nickCheck = { kind: 'idle' };
+          if (!isComposing) checkTimer = window.setTimeout(tick, NICK_CHECK_DELAY_MS);
+        }
+      } else if (field === 'password') v.password = value;
+      else v.again = value;
+      render();
+    },
+    onLeave(field) {
+      if (!alive) return;
+      if (field === 'password') v.passwordLeft = true;
+      if (field === 'again') v.againLeft = true;
+      render();
+    },
+    onSubmit() {
+      void submit();
+    },
+  });
+  card.set(v);
+
+  // 계정 지우기를 여는 동안 로그인이 다른 곳에서 바뀌면(다른 탭의 로그아웃 · 올리기의 로그인 풀림) 지울 계정이 없으니 닫는다.
+  const unsubscribe = state.subscribe((nickname) => {
+    if (v.mode === 'delete' && !leaving && nickname !== deleting) close();
+  });
+
+  // 포커스가 옮겨질 때마다 안내 줄(Enter의 이름 · 세그먼트의 ←→)을 고친다 — 포커스 판이 먼저 옮겨진 뒤에.
+  root.addEventListener('focusin', () => queueMicrotask(() => alive && syncPrompts()));
+
+  const first = firstEmpty(form());
+  return {
+    prompts: prompts(first),
+    focus: card.fields[first],
+    onKey(e) {
+      // 입력칸 밖의 ⌫: 아무 일도 하지 않는다(입력칸 안의 ⌫는 메뉴가 이 화면까지 보내지 않는다 — 글자다)
+      if (e.code === 'Backspace') return true;
+      if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false;
+      const cur = card.fieldOf(ctx.focus.current);
+      // 세그먼트에서 고르지 않은 칸(마우스를 올려 둔 칸)의 Enter는 그 칸을 고른다(메뉴 공통 처리)
+      if (cur === 'seg' && !ctx.focus.current?.classList.contains('is-selected')) return false;
+      if (!e.repeat) onEnter(cur);
+      return true;
+    },
+    dispose() {
+      alive = false;
+      dropCheck();
+      clearTimeout(lockTimer);
+      unsubscribe();
+    },
+  };
+};

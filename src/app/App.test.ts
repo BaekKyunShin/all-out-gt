@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Api } from '../online/api';
 import { defaultSave } from '../save/store';
-import { launchFor, skipsMenu, syncOnline } from './App';
+import type { RunRef } from '../online/uploader';
+import { afterLogin, launchFor, skipsMenu, syncOnline } from './App';
 import { parseLaunchParams } from './launchParams';
 
 describe('skipsMenu', () => {
@@ -131,5 +132,53 @@ describe('syncOnline(시작할 때 로그인 상태를 서버에 맞추고 못 �
     await syncOnline(f.account, api, f.uploader);
     expect(f.account.refresh).not.toHaveBeenCalled();
     expect(f.uploader.flush).not.toHaveBeenCalled();
+  });
+});
+
+describe('afterLogin(계정 화면에서 로그인·계정 만들기에 성공한 뒤)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const RUN: RunRef = { trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', lapMs: 92_410 };
+
+  function fakes(run: RunRef | undefined) {
+    const order: string[] = [];
+    const game = {
+      onlineLoggedIn: vi.fn(() => void order.push('loggedIn')),
+      onlineRun: vi.fn(() => {
+        order.push('run');
+        return run;
+      }),
+    };
+    const uploader = {
+      flush: vi.fn((_first?: RunRef) => {
+        order.push('flush');
+        return Promise.resolve();
+      }),
+    };
+    return { game, uploader, order };
+  }
+
+  it('결과 판을 「확인 중」으로 바꾼 뒤 결과 판의 판부터 올린다(계획 4부 — 순서)', () => {
+    const f = fakes(RUN);
+    afterLogin(f.game, f.uploader);
+    expect(f.order).toEqual(['loggedIn', 'run', 'flush']);
+    expect(f.uploader.flush).toHaveBeenCalledWith(RUN);
+  });
+
+  it('결과 판이 없거나 이미 올라갔으면 밀린 기록만 올린다', () => {
+    const f = fakes(undefined);
+    afterLogin(f.game, f.uploader);
+    expect(f.uploader.flush).toHaveBeenCalledWith(undefined);
+  });
+
+  it('올리기가 거절해도 처리 안 된 거절은 남지 않는다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const f = fakes(RUN);
+    f.uploader.flush.mockImplementation(() => Promise.reject(new Error('올리기 버그')));
+    afterLogin(f.game, f.uploader);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(error).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 import { AccountState } from '../online/account';
 import { httpApi, type Api } from '../online/api';
-import { Uploader } from '../online/uploader';
+import { Uploader, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { GhostStore } from '../save/ghostStore';
 import { SaveStore, browserStorage, type SaveData } from '../save/store';
@@ -50,6 +50,16 @@ export function syncOnline(
     .refresh(api)
     .finally(() => uploader.flush())
     .catch((e: unknown) => console.error('시작할 때 온라인 기록판에 맞추다 오류가 났다', e));
+}
+
+/**
+ * 계정 화면에서 로그인·계정 만들기에 성공한 뒤(account.set 다음 — 메뉴의 online.loggedIn): 결과 판이 로그인을 권하던 판이면 「확인 중」으로 바꾸고,
+ * 그다음에 결과 판의 판부터 못 올린 기록을 올린다(순서: flush가 먼저 답하면 결과 판이 로그인 안내에서 바로 순위로 건너뛴다 — 계획 4부).
+ * 올리기는 던지지 않지만, 거절돼도 console.error로만 남긴다.
+ */
+export function afterLogin(game: { onlineLoggedIn(): void; onlineRun(): RunRef | undefined }, uploader: Pick<Uploader, 'flush'>): void {
+  game.onlineLoggedIn();
+  uploader.flush(game.onlineRun()).catch((e: unknown) => console.error('로그인한 뒤 기록을 올리다 오류가 났다', e));
 }
 
 /** 품질을 바꿔 다시 여는 동안 가림막 위 안내(앞 페이지의 마지막 화면과 다시 열린 페이지의 첫 화면이 같다). */
@@ -138,6 +148,12 @@ export class App {
       applyQuality: (level, kind) => this.applyQuality(level, kind),
       canFullscreen: () => this.fullscreen.supported,
       toggleFullscreen: () => void this.fullscreen.toggle(),
+      // 계정 화면(로그인·계정 만들기·계정 지우기): 화면은 게임을 모르고 이것만 안다.
+      online: {
+        api: this.api,
+        account: this.account,
+        loggedIn: () => afterLogin(this.game, this.uploader),
+      },
     });
     this.game.onRaceFinished = (r) => {
       if (r.bestLapMs !== undefined) this.save.recordLap(r.trackId, r.bestLapMs, { carId: r.carId, timeOfDay: r.timeOfDay, weather: r.weather });

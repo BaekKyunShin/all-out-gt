@@ -3,6 +3,7 @@ import {
   ACCOUNT_TEXT,
   NICK_CHECK_DELAY_MS,
   NICK_TEXT,
+  LOCK_FALLBACK_SEC,
   SUBMIT_LABEL,
   accountDetail,
   afterFailure,
@@ -13,10 +14,16 @@ import {
   failureText,
   firstEmpty,
   localNickCheck,
+  lockMs,
   nickCheckDue,
+  nickCheckOf,
+  nickFromFailure,
   nickHint,
   nickProblemText,
+  openCard,
   passwordHint,
+  releasesLock,
+  signedOut,
   type CardForm,
 } from './accountModel';
 
@@ -36,6 +43,23 @@ describe('닉네임 확인 — 멈춘 뒤 400ms, 한글 조합이 끝난 뒤', (
     expect(localNickCheck('ㅋㅋ레이서')).toEqual({ kind: 'problem', problem: 'chars' });
     expect(localNickCheck('a')).toEqual({ kind: 'problem', problem: 'short' });
     expect(localNickCheck('달리는거북이')).toBe('ask');
+  });
+});
+
+describe('닉네임 확인 답 → 칸의 상태', () => {
+  it('쓸 수 있으면 ok, 아니면 서버가 말한 문제(말이 없으면 쓸 수 없는 닉네임)', () => {
+    expect(nickCheckOf({ ok: true, value: { available: true } })).toEqual({ kind: 'ok' });
+    expect(nickCheckOf({ ok: true, value: { available: false, problem: 'taken' } })).toEqual({ kind: 'problem', problem: 'taken' });
+    expect(nickCheckOf({ ok: true, value: { available: false, problem: 'banned' } })).toEqual({ kind: 'problem', problem: 'banned' });
+    expect(nickCheckOf({ ok: true, value: { available: false } })).toEqual({ kind: 'problem', problem: 'banned' });
+  });
+
+  it('묻지 못했으면(인터넷·서버·횟수 제한) 모름 — 칸 아래는 규칙 그대로, 보내기는 막지 않는다(가입 때 서버가 다시 본다)', () => {
+    for (const error of ['offline', 'server', 'limited', 'version'] as const) {
+      expect(nickCheckOf({ ok: false, error }), error).toEqual({ kind: 'unknown' });
+    }
+    expect(nickHint({ kind: 'unknown' })).toEqual({ text: ACCOUNT_TEXT.nickRule, tone: 'rule' });
+    expect(canSubmit({ mode: 'signup', nick: { kind: 'unknown' }, nickValue: '거북이', password: 'abcdefgh', again: 'abcdefgh' })).toBe(true);
   });
 });
 
@@ -129,6 +153,16 @@ describe('Enter — 다 차기 전에는 다음 칸, 다 맞으면 보내기', (
     expect(enterLabel(f, 'nick')).toBe('다음');
   });
 
+  it('확인을 기다리는 닉네임(멈추기 전 · 확인 중)으로는 되돌아가지 않는다 — 나머지가 다 맞으면 Enter는 답을 기다린다(답이 오면 단추가 켜진다)', () => {
+    for (const nick of [{ kind: 'checking' }, { kind: 'idle' }] as const) {
+      expect(enterTarget(signup({ nick, again: '' }), 'password'), nick.kind).toBe('again');
+      expect(enterTarget(signup({ nick }), 'again'), nick.kind).toBeNull();
+      expect(enterLabel(signup({ nick }), 'again'), nick.kind).toBeNull();
+    }
+    // 빈 닉네임은 기다리는 것이 아니라 고칠 칸
+    expect(enterTarget(signup({ nick: { kind: 'idle' }, nickValue: '' }), 'again')).toBe('nick');
+  });
+
   it('다른 칸이면 문제 있는 첫 칸으로', () => {
     expect(enterTarget(signup({ nick: { kind: 'problem', problem: 'taken' } }), 'again')).toBe('nick');
     expect(enterTarget(signup({ again: 'abcdefgX' }), 'nick')).toBe('again');
@@ -148,6 +182,17 @@ describe('Enter — 다 차기 전에는 다음 칸, 다 맞으면 보내기', (
     expect(enterLabel({ mode: 'delete', nick: { kind: 'idle' }, password: '', again: '' }, 'password')).toBeNull();
     expect(enterLabel({ mode: 'delete', nick: { kind: 'idle' }, password: '', again: '' }, 'submit')).toBe('다음');
     expect(enterLabel({ mode: 'delete', nick: { kind: 'idle' }, password: 'x', again: '' }, 'password')).toBe('계정 지우기');
+  });
+});
+
+describe('카드를 여는 모양', () => {
+  it('로그인: 이 기기에서 로그인한 적이 있으면 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기', () => {
+    expect(openCard('login', '달리는거북이')).toEqual({ mode: 'login', nick: '달리는거북이' });
+    expect(openCard('login')).toEqual({ mode: 'signup', nick: '' });
+  });
+
+  it('계정 지우기는 비밀번호 칸 하나(닉네임은 쓰지 않는다)', () => {
+    expect(openCard('delete', '달리는거북이')).toEqual({ mode: 'delete', nick: '' });
   });
 });
 
@@ -188,6 +233,52 @@ describe('서버 답 → 카드의 한 줄', () => {
     expect(afterFailure('delete', 'auth')).toEqual({ clearPassword: true, lock: false });
     expect(afterFailure('login', 'limited')).toEqual({ clearPassword: false, lock: true });
     expect(afterFailure('signup', 'server')).toEqual({ clearPassword: false, lock: false });
+  });
+});
+
+describe('보낸 뒤 실패 — 닉네임 칸 · 로그인 풀림', () => {
+  it('가입 때 서버가 닉네임을 거절하면(중복 · 규칙) 닉네임 칸에 알린다(칸에는 「사용할 수 있는…」이 남아 있으니 단추 위 줄 대신)', () => {
+    expect(nickFromFailure('signup', 'taken')).toEqual({ kind: 'problem', problem: 'taken' });
+    expect(nickFromFailure('signup', 'nick', 'banned')).toEqual({ kind: 'problem', problem: 'banned' });
+    expect(nickFromFailure('signup', 'nick', 'edge')).toEqual({ kind: 'problem', problem: 'edge' });
+    expect(nickFromFailure('signup', 'nick', 'toString')).toEqual({ kind: 'problem', problem: 'banned' });
+    expect(nickFromFailure('signup', 'nick')).toEqual({ kind: 'problem', problem: 'banned' });
+  });
+
+  it('닉네임과 무관한 실패·로그인·지우기는 칸에 두지 않는다(단추 위 한 줄)', () => {
+    expect(nickFromFailure('signup', 'server')).toBeUndefined();
+    expect(nickFromFailure('signup', 'password', 'short')).toBeUndefined();
+    expect(nickFromFailure('login', 'taken')).toBeUndefined();
+    expect(nickFromFailure('delete', 'nick')).toBeUndefined();
+  });
+
+  it('계정 지우기의 auth는 비밀번호만 틀렸을 때(detail password)가 아니면 로그인이 풀린 것', () => {
+    expect(signedOut('delete', 'auth')).toBe(true);
+    expect(signedOut('delete', 'auth', 'password')).toBe(false);
+    expect(signedOut('delete', 'server')).toBe(false);
+    expect(signedOut('login', 'auth')).toBe(false);
+    expect(signedOut('signup', 'auth')).toBe(false);
+  });
+});
+
+describe('횟수 제한 — 기다리는 동안 단추를 끈다', () => {
+  it('서버가 알려 준 시간만큼, 모르면 1분', () => {
+    expect(lockMs(900)).toBe(900_000);
+    expect(lockMs(1)).toBe(1000);
+    expect(LOCK_FALLBACK_SEC).toBe(60);
+    expect(lockMs()).toBe(60_000);
+    expect(lockMs(0)).toBe(60_000);
+    expect(lockMs(Number.NaN)).toBe(60_000);
+  });
+
+  it('로그인의 닉네임을 고치면 풀린다(다른 계정 — 로그인 한도는 닉네임마다), 비밀번호만 고쳐서는 같은 한도라 그대로', () => {
+    expect(releasesLock('login', 'nick')).toBe(true);
+    expect(releasesLock('login', 'password')).toBe(false);
+    expect(releasesLock('delete', 'password')).toBe(false);
+  });
+
+  it('계정 만들기 한도는 접속 주소마다라 칸을 고쳐도 그대로', () => {
+    for (const field of ['nick', 'password', 'again'] as const) expect(releasesLock('signup', field), field).toBe(false);
   });
 });
 

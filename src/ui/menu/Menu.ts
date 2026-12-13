@@ -11,6 +11,7 @@ import { stagger } from '../kit/parts';
 import { PromptBar } from '../kit/promptBar';
 import { ScreenHistory } from './history';
 import { PAINTS } from './model';
+import { account } from './screens/account';
 import { credits } from './screens/credits';
 import { garage } from './screens/garage';
 import { main } from './screens/main';
@@ -21,16 +22,16 @@ import { results } from './screens/results';
 import { settings } from './screens/settings';
 import { challenge, setup } from './screens/setup';
 import { title } from './screens/title';
-import type { MenuContext, MenuHandlers, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
+import type { AccountIntent, MenuContext, MenuHandlers, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
 
 export { PAINTS } from './model';
-export type { MenuContext, MenuHandlers, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
+export type { AccountIntent, MenuContext, MenuHandlers, MenuOnline, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
 
-const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garage, setup, challenge, records, settings, credits, pause, results, quality };
+const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garage, setup, challenge, records, settings, credits, pause, results, quality, account };
 
 /**
  * 이력이 비었을 때 뒤로(Esc/Backspace) 가는 곳: 그 화면의 윗단계. 평소에는 온 화면(이력)으로 돌아간다.
- * 일시정지는 레이스로 돌아가고, 타이틀·결과는 뒤가 없다.
+ * 일시정지는 레이스로 돌아가고, 타이틀·결과는 뒤가 없다. 계정 화면은 openAccount(go)로만 열려 늘 온 화면이 이력에 있다.
  */
 const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
   main: 'title',
@@ -56,7 +57,8 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  *   export const <이름>: ScreenRender = (ctx, root) => ScreenHandle
  *
  * - root: 화면 전체를 덮는 빈 `section.mn-screen.mn-screen--<이름>`. 화면이 바뀌면 메뉴가 통째로 지운다.
- * - ctx(MenuContext): 저장 데이터(`save`), 고른 차(`car`·`selectCar`·`selectPaint`), 전환(`go`·`back` — 아래 "뒤로 가기"),
+ * - ctx(MenuContext): 저장 데이터(`save`), 고른 차(`car`·`selectCar`·`selectPaint`), 전환(`go`·`back` — 아래 "뒤로 가기",
+ *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로 읽는다),
  *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toChallengeSetup`·`resume`·`on.previewConditions`),
  *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것), 포커스 범위(`focus`), `setPrompts`.
  * - 돌려주는 ScreenHandle: `prompts`(조작 안내 줄), `focus?`(처음 포커스할 항목), `onKey?`(공통 처리보다 먼저, true면 끝),
@@ -95,6 +97,8 @@ export class Menu {
   private paintIndex: number;
   /** 지금 준비 중인 종류(마지막으로 연 설정 화면). 차고의 Enter·품질 안내의 출발이 따른다. */
   private preparing: RaceKind = 'race';
+  /** 계정 화면을 연 까닭(마지막 openAccount). */
+  private accountIntent: AccountIntent = 'login';
 
   constructor(parent: HTMLElement, save: SaveStore, handlers: MenuHandlers) {
     this.root = h('div', 'mn k-root', parent);
@@ -140,6 +144,18 @@ export class Menu {
     this.dropView();
     this.focus.clear();
     this.root.hidden = true;
+  }
+
+  /**
+   * 계정 화면을 연다(화면의 ctx.openAccount와 같다): 지금 화면이 이력에 남아 닫으면(Esc) 그 화면으로 돌아간다 — 결과 화면에서 열어도
+   * 게임을 메뉴 배경으로 돌리지 않는다(backToMenu를 거치면 결과 판의 순위 열쇠가 지워진다). 온라인 기록판이 없거나 로그인 전의 'delete'면 아무 일도 없다.
+   */
+  openAccount(intent: AccountIntent): void {
+    const online = this.on.online;
+    if (!online) return;
+    if (intent === 'delete' && online.account.nickname === undefined) return;
+    this.accountIntent = intent;
+    this.go('account');
   }
 
   /**
@@ -205,7 +221,11 @@ export class Menu {
       get preparing() {
         return menu.preparing;
       },
+      get accountIntent() {
+        return menu.accountIntent;
+      },
       go: (screen) => this.go(screen),
+      openAccount: (intent) => this.openAccount(intent),
       back: () => this.back(),
       selectCar: (index) => {
         this.carIndex = ((index % CARS.length) + CARS.length) % CARS.length;
