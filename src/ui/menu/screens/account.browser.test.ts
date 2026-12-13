@@ -575,6 +575,14 @@ describe('계정 화면 — 계정 지우기', () => {
     expect(m.screen()).toBe('account');
     expect(m.$('.ol-card')!.dataset.mode).toBe('delete');
     expect(m.$('.ol-card__leadname')!.textContent).toBe('달리는거북이');
+    // 「되돌릴 수 없습니다.」는 첫 문장 다음 줄 맨 앞에서, 같은 크기·색으로. 첫 문장이 감기면 줄 길이를 고르게.
+    const first = m.$('.ol-card__leadfirst')!;
+    const undo = m.$('.ol-card__undo')!;
+    expect(undo.getBoundingClientRect().left).toBeCloseTo(first.getBoundingClientRect().left, 0);
+    expect(undo.getBoundingClientRect().top).toBeGreaterThanOrEqual(first.getBoundingClientRect().bottom - 1);
+    expect(getComputedStyle(undo).fontSize).toBe(getComputedStyle(first).fontSize);
+    expect(getComputedStyle(undo).color).toBe(getComputedStyle(first).color);
+    expect(getComputedStyle(first).textWrap).toContain('balance');
     expect(active()).toBe(input('password'));
     expect(m.prompts()).toBe('↑↓항목Esc닫기');
     await press('secret!!');

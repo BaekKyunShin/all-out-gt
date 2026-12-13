@@ -383,8 +383,9 @@ describe('로그아웃 답', () => {
     for (const error of ['server', 'limited', 'version', 'rejected'] as const) {
       expect(logoutOutcome({ ok: false, error })).toEqual({ signOut: false, error: ACCOUNT_TEXT.logoutServer });
     }
-    expect(ACCOUNT_TEXT.logoutOffline).toMatch(/^로그아웃하지 못했습니다\. .*연결을 확인/);
-    expect(ACCOUNT_TEXT.logoutServer).toMatch(/^로그아웃하지 못했습니다\. 잠시 뒤/);
+    // 단추를 다시 누르면(확인 상태 그대로라 한 번에) 다시 보낸다 — 「다시 해 주세요」보다 할 일을 바로 말한다(5.8 검토).
+    expect(ACCOUNT_TEXT.logoutOffline).toBe('로그아웃하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+    expect(ACCOUNT_TEXT.logoutServer).toBe('로그아웃하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
   });
 });
 

@@ -88,9 +88,13 @@ export class AccountCard {
       cls: 'ol-card__seg',
     });
     this.title = h('h2', 'ol-card__title', top, '계정 지우기');
+    // 첫 문장(닉네임 + 무엇을 지우는지) · 다음 줄 「되돌릴 수 없습니다.」 — 사이 띄어쓰기는 읽어 주는 글을 위해(화면에는 줄바꿈).
     this.lead = h('p', 'ol-card__lead', top);
-    this.leadName = h('strong', 'ol-card__leadname', this.lead);
-    h('span', '', this.lead, ACCOUNT_TEXT.deleteRest);
+    const first = h('span', 'ol-card__leadfirst', this.lead);
+    this.leadName = h('strong', 'ol-card__leadname', first);
+    first.append(ACCOUNT_TEXT.deleteRest);
+    this.lead.append(' ');
+    h('span', 'ol-card__undo', this.lead, ACCOUNT_TEXT.deleteUndo);
     this.keep = h('p', 'ol-card__keep', top, ACCOUNT_TEXT.deleteKeep);
 
     const form = h('div', 'ol-card__fields', this.el);
