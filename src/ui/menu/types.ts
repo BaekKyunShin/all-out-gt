@@ -74,6 +74,8 @@ export interface MenuHandlers {
   canFullscreen?(): boolean;
   /** 전체 화면 켜고 끄기(F 키와 같은 일). */
   toggleFullscreen?(): void;
+  /** 타이틀에서 시작했다(그 키·클릭 안에서 부른다 — 랜딩에서 온 사람은 이때 전체 화면을 켠다). */
+  titleStart?(): void;
   /**
    * 온라인 기록판(계정 화면 · 전체 순위 화면이 쓴다). 없으면(시험·옛 경로) 두 화면으로 가는 길이 없다(openAccount·openLeaderboard가 아무 일도
    * 하지 않고, 결과 화면 · 기록 도전 설정 · 기록 화면에 L이 없다).

@@ -23,6 +23,8 @@ export interface Calls {
   applyKind: RaceKind[];
   /** 전체 화면 켜고 끄기를 부른 횟수. */
   fullscreen: number;
+  /** 타이틀에서 시작했다고 알린 횟수. */
+  titleStart: number;
 }
 
 export interface Mounted {
@@ -65,7 +67,7 @@ export function mount(): Mounted {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
-  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0 };
+  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, titleStart: 0 };
   const handlers: MenuHandlers = {
     preview: () => {},
     start: () => calls.start++,
@@ -90,6 +92,7 @@ export function mount(): Mounted {
     },
     canFullscreen: () => mounted.fullscreen,
     toggleFullscreen: () => calls.fullscreen++,
+    titleStart: () => calls.titleStart++,
     get online() {
       return mounted.online;
     },

@@ -56,17 +56,23 @@ export class FullscreenControl extends EventTarget {
   /** 켜져 있으면 끄고, 꺼져 있으면 켠다. 거절·실패는 조용히 넘긴다(화면은 그대로). */
   async toggle(): Promise<void> {
     if (!this.supported) return;
+    if (!this.active) return this.enter();
     try {
-      if (this.active) {
-        this.exiting = true;
-        await this.doc.exitFullscreen();
-        return;
-      }
+      this.exiting = true;
+      await this.doc.exitFullscreen();
+    } catch {
+      this.exiting = false;
+    }
+  }
+
+  /** 꺼져 있으면 켠다(이미 켜져 있으면 그대로). 사용자 입력 안에서 불러야 한다 — 거절·실패는 조용히 넘긴다. */
+  async enter(): Promise<void> {
+    if (!this.supported || this.active) return;
+    try {
       await this.doc.documentElement.requestFullscreen({ navigationUI: 'hide' });
       await this.keyboard?.lock(['Escape']);
     } catch {
       // 사용자 입력 없이 부름·이미 바뀜·잠금 거절: 화면은 그대로 두고 다음 누름에 다시 시도한다.
-      this.exiting = false;
     }
   }
 
@@ -86,6 +92,33 @@ export class FullscreenControl extends EventTarget {
   }
 }
 
+/**
+ * 랜딩의 게임 시작 버튼으로 온 사람(주소 fullscreen=1): 타이틀에서 처음 시작할 때(그 키·클릭 안에서) 전체 화면을 켠다.
+ * 페이지가 바뀌면 전체 화면이 풀리고 사용자 입력 없이는 켤 수 없어서, 랜딩의 클릭을 그대로 넘겨받지 못한다.
+ * 한 번만 — 뒤에 꺼서 타이틀로 돌아와 다시 시작해도 켜지 않는다. 그 전에 F로 직접 켜고 껐으면 그 뜻을 따른다.
+ */
+export class StartFullscreen {
+  private readonly control: Pick<FullscreenControl, 'enter'>;
+  private pending: boolean;
+
+  constructor(control: Pick<FullscreenControl, 'enter'>, wanted: boolean) {
+    this.control = control;
+    this.pending = wanted;
+  }
+
+  /** 타이틀에서 시작했다(사용자 입력 안에서 부른다). */
+  onStart(): void {
+    if (!this.pending) return;
+    this.pending = false;
+    void this.control.enter();
+  }
+
+  /** 사람이 F로 직접 켜고 껐다. */
+  cancel(): void {
+    this.pending = false;
+  }
+}
+
 /** keydown이 전체 화면 키(F)인가: 꾹 누른 반복·조합키(⌘F 찾기 등)·글을 쓰는 칸(메뉴와 같은 기준 isTyping)은 아니다. */
 export function isFullscreenKey(e: {
   code: string;
@@ -101,9 +134,14 @@ export function isFullscreenKey(e: {
 /**
  * F(메뉴·레이스 어디서나): 전체 화면 켜고 끄기. 창의 캡처 단계에서 먼저 받아 다른 키 처리(시네마틱 건너뛰기 등)로 넘기지 않는다.
  * 브라우저가 Esc로 전체 화면을 끈 직후 뒤따라 온 그 Esc도 여기서 삼킨다(방금 멈춘 레이스가 일시정지 화면의 Esc로 바로 풀리지 않게).
- * 글을 쓰는 칸의 F는 글자라 넘긴다(isFullscreenKey). 돌려주는 함수를 부르면 그만 듣는다(시험).
+ * 글을 쓰는 칸의 F는 글자라 넘긴다(isFullscreenKey). F를 받으면 toggle을 부른다(App은 StartFullscreen도 거둔다).
+ * 돌려주는 함수를 부르면 그만 듣는다(시험).
  */
-export function listenFullscreenKeys(win: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, control: FullscreenControl): () => void {
+export function listenFullscreenKeys(
+  win: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+  control: FullscreenControl,
+  toggle: () => void = () => void control.toggle(),
+): () => void {
   const onKey = (ev: Event): void => {
     const e = ev as KeyboardEvent;
     if (control.swallowsEsc(e)) {
@@ -114,7 +152,7 @@ export function listenFullscreenKeys(win: Pick<EventTarget, 'addEventListener' |
     if (!control.supported || !isFullscreenKey(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    void control.toggle();
+    toggle();
   };
   win.addEventListener('keydown', onKey, { capture: true });
   return () => win.removeEventListener('keydown', onKey, { capture: true });

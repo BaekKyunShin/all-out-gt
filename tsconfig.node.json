@@ -10,8 +10,9 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "resolveJsonModule": true,
     // vite.config.ts → server/devApi.ts는 확장자를 붙여 가져온다(Vite가 설정 파일의 확장자 없는 import를 경고한다 — server/devApi.ts)
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "playwright.config.ts", "e2e", "scripts"]
+  "include": ["vite.config.ts", "site/plugin.ts", "site/plugin.test.ts", "site/params.ts", "vitest.config.ts", "playwright.config.ts", "e2e", "scripts"]
 }

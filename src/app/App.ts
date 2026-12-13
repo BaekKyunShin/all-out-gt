@@ -7,7 +7,7 @@ import { GhostStore } from '../save/ghostStore';
 import { SaveStore, browserStorage, type SaveData } from '../save/store';
 import { LoadingNote } from '../ui/loadingNote';
 import { Menu } from '../ui/menu/Menu';
-import { FullscreenControl, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
+import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import type { LaunchParams } from './launchParams';
 import { watchPage } from './pageGuard';
@@ -112,6 +112,8 @@ export class App {
   private readonly uiRoot: HTMLElement;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
+  /** 랜딩의 게임 시작 버튼으로 왔으면 타이틀에서 시작할 때 한 번 전체 화면을 켠다. */
+  private readonly startFullscreen: StartFullscreen;
   /** 온라인 기록판 서버(같은 출처의 /api). */
   readonly api: Api;
   /** 이 브라우저의 로그인 상태(한 탭에 하나 — 다른 탭의 로그인·로그아웃을 따라간다). */
@@ -127,6 +129,8 @@ export class App {
     if (!storage) this.save.persistent = false;
     this.params = params;
     this.uiRoot = uiRoot;
+    // 캡처용(hud=0): 캔버스 위 UI를 통째로 숨긴다. 크기는 그대로 두어야 Game이 읽는 화면 크기가 맞다(display 대신 visibility).
+    if (!params.hud) uiRoot.style.visibility = 'hidden';
     const direct = skipsMenu(params, search);
     // 품질을 낮추고 다시 열린 실행: 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로).
     const quick = direct ? null : takeQuickStart(sessionStore());
@@ -155,7 +159,8 @@ export class App {
         d.seen.challengeIntro = true;
       });
     this.fullscreen = new FullscreenControl(document, (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard);
-    listenFullscreenKeys(window, this.fullscreen);
+    this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart);
+    listenFullscreenKeys(window, this.fullscreen, () => this.toggleFullscreen());
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.
     linkSettings(this.save, this.game);
     this.menu = new Menu(uiRoot, this.save, {
@@ -179,7 +184,8 @@ export class App {
       },
       applyQuality: (level, kind) => this.applyQuality(level, kind),
       canFullscreen: () => this.fullscreen.supported,
-      toggleFullscreen: () => void this.fullscreen.toggle(),
+      toggleFullscreen: () => this.toggleFullscreen(),
+      titleStart: () => this.startFullscreen.onStart(),
       // 계정 화면(로그인·계정 만들기·계정 지우기): 화면은 게임을 모르고 이것만 안다.
       online: {
         api: this.api,
@@ -225,6 +231,12 @@ export class App {
         this.menu.show('pause');
       },
     }, this.fullscreen);
+  }
+
+  /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */
+  private toggleFullscreen(): void {
+    this.startFullscreen.cancel();
+    void this.fullscreen.toggle();
   }
 
   start(): void {

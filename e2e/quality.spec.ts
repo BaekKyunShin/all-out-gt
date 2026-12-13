@@ -16,7 +16,7 @@ test('느린 PC(흉내): 첫 출발에 품질 안내 → 낮추고 출발하면 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/?perfcheck=slow');
+  await page.goto('/play/?perfcheck=slow');
   await toSetup(page);
   await page.getByRole('button', { name: '출발', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '그래픽 품질' });
@@ -35,7 +35,7 @@ test('느린 PC(흉내): 첫 출발에 품질 안내 → 낮추고 출발하면 
 test('그대로 출발하면 지금 품질로 달리고, 다시 열어도 묻지 않는다', async ({ page, context }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/?perfcheck=slow');
+  await page.goto('/play/?perfcheck=slow');
   await toSetup(page);
   await page.getByRole('button', { name: '출발', exact: true }).click();
   await page.getByRole('dialog', { name: '그래픽 품질' }).getByRole('button', { name: '그대로 출발' }).click();
@@ -46,7 +46,7 @@ test('그대로 출발하면 지금 품질로 달리고, 다시 열어도 묻지
   await page.close();
   const again = await context.newPage();
   await again.setViewportSize({ width: 1280, height: 720 });
-  await again.goto('/?perfcheck=slow');
+  await again.goto('/play/?perfcheck=slow');
   await toSetup(again);
   await again.getByRole('button', { name: '출발', exact: true }).click();
   await expect(again.locator('.mn')).toBeHidden();
@@ -58,7 +58,7 @@ test('기본 흐름(주소 파라미터 없음): 메뉴에서 재고, 이 PC가 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/');
+  await page.goto('/play/');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.mn-title')).toBeVisible();
   type Perf = { meanMs: number; medianMs: number; periodMs: number; seconds: number };

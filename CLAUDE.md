@@ -10,12 +10,14 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 | 명령 | 내용 |
 |---|---|
 | `npm run dev` | 개발 서버 `http://localhost:5173` (포트 고정 — 바뀌면 localStorage 출처가 달라져 저장 기록이 안 보인다). `/api`도 배포와 같은 처리기로 받는다(DB는 PGlite `.pglite/`, `server/devApi.ts`) |
-| `npm test` | 단위 테스트(vitest `unit`, node) — `src/**/*.test.ts` · `server/**/*.test.ts` |
+| `npm test` | 단위 테스트(vitest `unit`, node) — `src/**/*.test.ts` · `site/**/*.test.ts` · `server/**/*.test.ts` |
 | `npm run test:browser` | 실제 크로미움에서 WebGL·셰이더·DOM — `*.browser.test.ts`. 파일은 순서대로 돈다(`fileParallelism: false` — 동시에 돌리면 GPU 경합으로 매번 다른 시험이 시간 초과) |
 | `npm run test:slow` | 긴 시뮬레이션(AI 완주 등) — `*.slow.test.ts` + 게임 전체를 짓는 브라우저 시험(트랙 바꾸기) — `*.browser.slow.test.ts`(다른 브라우저 시험과 같이 돌면 탭 메인 스레드를 막아 그쪽이 시간 초과) |
-| `npm run test:engines` | 엔진 간 결정론 — `*.engines.test.ts`를 크로미움·WebKit·파이어폭스에서 돌려 Node(unit도 같은 파일을 돈다)가 만든 기준과 비트까지 견준다 |
+| `npm run test:engines` | 엔진 간 결정론 — `*.engines.test.ts`를 크로미움·WebKit·파이어폭스에서 돌려 Node가 만든 기준과 비트까지 견준다(같은 파일을 `npm test`가 Node에서도 돈다) |
 | `npm run test:e2e` | Playwright. 직접 `vite build && vite preview`(4173)를 띄운다. 크로미움 전체 + WebKit은 `@smoke`만 |
 | `npm run typecheck` / `npm run build` | 타입 검사(`tsconfig.json`·`tsconfig.node.json`·서버용 `tsconfig.server.json`) / 타입 검사 + 빌드. 배포 빌드는 `npm run build:vercel`(배포 절) |
+
+CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 타입 검사·`npm test`·`test:engines`·랜딩과 빌드 E2E(`e2e/site.spec.ts`·`build.spec.ts`, 크로미움). GPU가 필요한 `test:browser`·레이스 E2E는 돌리지 않는다(로컬 맥에서).
 
 성능 측정(배포 빌드엔 안 들어감): `npx vite build --mode perf --outDir dist-perf` → 주소에 `lab=1`(또는 `off=shadow,probe,…`)이면 성능 실험실(`src/app/perfLab`, `window.__apexLab`)이 붙는다. `scripts/perf/{profile,shots,compareBuilds,reveal}.mjs` — 각 파일 첫 주석에 실행법. 이 맥에서는 GPU 타이머 대신 직렬 일(프레임마다 GPU 기다림)·상한 없는 간격으로 잰다.
 
@@ -38,16 +40,29 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 | `timescale` | 1~8 | 시뮬레이션 배속(시험용) |
 | `keepinputs` | 플래그 | 자동 주행 기록 도전 판도 조작 기록을 남긴다(시험용 — 개발 서버·vitest에서만, 배포 빌드는 무시. `src/app/challengeReplay.browser.slow.test.ts`가 그 기록을 새 `SoloRun`으로 다시 달려 Game 루프가 차를 직접 건드리지 않는지 본다) |
 | `autostart` | 플래그 | 메뉴 없이 바로 시작 |
+| `hud` | `0` | 캔버스 위 UI(HUD·조작 안내·자막·메뉴)를 모두 숨긴다 — 소개용 게임 화면 캡처(`scripts/docs/landing-shots.mjs`). 메뉴도 안 보이므로 레이스 파라미터와 같이 쓴다 |
 | `debug` | 플래그 | 디버그 오버레이(F3로도 토글, 해상도 자동 조절 단계 `RES …` 줄 포함) |
 | `quality` | `low`·`medium`·`high`(기본) | 그래픽 품질(`src/render/core/quality.ts`). 없으면 설정 메뉴에 저장된 값. E2E는 `low` |
 | `drs` | `0` | 해상도 자동 조절 끄기(맨 위 단계 고정: 측정·화질 비교용, `src/render/core/dynamicResolution.ts`) |
 | `perfcheck` | `0`·`slow` | 출발 전 저사양 품질 안내: `0`이면 끔, `slow`면 재지 않고 느린 PC로 친다(E2E). 메뉴를 건너뛰거나 주소에 `quality`가 있으면 원래 묻지 않는다(`src/app/qualityAdvice.ts`, 측정값은 `window.__apex.perf`) |
 | `comfort` | 0~1 | 속도감 번짐·흔들림 배수(멀미 방지, `src/app/speedFeel.ts`) |
 | `cine` | `0`·`1` | 출발 전 시네마틱 강제 끔/켬(기본: 자동 주행·배속이면 생략, `src/app/showtime.ts`) |
+| `fullscreen` | 플래그 | 랜딩의 「게임 시작」 버튼이 붙인다(`/play/?fullscreen=1`). 타이틀에서 처음 시작할 때(그 키·클릭 안에서) 한 번 전체 화면을 켠다 — 페이지가 바뀌면 전체 화면이 풀려 랜딩의 클릭을 넘겨받지 못한다. 그 전에 F로 직접 켜고 껐으면 켜지 않는다(`StartFullscreen`, `src/app/fullscreen.ts`). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다 |
 | `devmodel` | 플래그 | 모든 차를 개발 확인용 모델로(`public/dev-assets`, 배포 안 함) |
 | `screen` | 문자열 | 파싱만 되고 아직 쓰이는 곳이 없다 |
 
-예: `/?laps=1&ai=7&autopilot=1&timescale=8&quality=low&tod=day&weather=clear` (E2E가 쓰는 조합)
+예: `/play/?laps=1&ai=7&autopilot=1&timescale=8&quality=low&tod=day&weather=clear` (E2E가 쓰는 조합). 배포·preview에서 게임은 `/play/`, 첫 화면 `/`는 랜딩이다(아래 「랜딩 사이트」). 개발 서버는 예전처럼 `/`가 게임이다. 첫 화면 주소에 게임 키가 붙어 오면(`/?track=city`) 랜딩이 그리기 전에 `/play/?track=city`로 넘긴다 — **키를 새로 만들면 `site/params.ts`에도 더한다**(`site/params.test.ts`가 src에서 키를 찾아 빠진 것을 알려 준다).
+
+## 랜딩 사이트 (`site/`)
+
+검색으로 들어오는 첫 화면. 배포에서 `/` = 랜딩(`site/index.html`), `/play/` = 게임(`index.html`, `noindex`). 개발 서버에서 랜딩은 `/site/`.
+
+- 빌드: `vite.config.ts`의 두 입력(`game`·`site`) + `site/plugin.ts`(`landingSite`)가 끝에 HTML 두 장의 자리를 바꾸고(`dist/index.html` = 랜딩, `dist/play/index.html` = 게임), 랜딩에 차고 카드(`src/data/cars.ts`에서)·빌드 날짜·게임 키 목록·게임 첫 화면 JS·CSS 목록(`#game-assets`, 미리 받기용)을 채운다.
+- 랜딩 사진: `scripts/site/images.mjs`가 `docs/images`·`docs/screenshots`에서 잘라 `public/site/*.webp`를 만든다(첫 주석에 실행법). 차 사진은 게임의 차 썸네일을 그대로 쓴다.
+- 랜딩은 게임 저장(`apex-overdrive:save`·`:ghosts`)을 **읽기만** 한다(다시 온 사람의 지난 차·최고 랩, `site/returning.ts`). 휴대폰·터치 전용 기기에서는 시작 버튼이 「PC로 링크 보내기」(공유 창 → 없으면 링크 복사)다.
+- 디자인은 게임 UI 문법(Pit Wall)을 따른다: 주 행동은 옅은 판 + 왼쪽 빨간 띠, 고른 것은 흰 막대, 포커스·마우스는 흰 판. 꽉 찬 빨강 판·기울임은 쓰지 않는다.
+- 온라인 기록판 자리: `site/features.ts`의 `ONLINE` 플래그(지금 꺼짐).
+- 링크 미리보기(OG) 태그는 랜딩·게임 HTML 두 장에 같은 값으로 있다(`e2e/build.spec.ts`가 둘 다 본다).
 
 ## 조작키
 
@@ -70,7 +85,7 @@ src/sim      순수 시뮬레이션 — vehicle(물리·타이어·파워트레�
              race(progress 체크포인트·섹터·역주행 · standings · session · slipstream · drift) · ai(racingLine 곡률 최소화 · driver · keyboardDriver 키보드 각본 운전자 — 고정본·기준값·보고 시험용)
              race 기록 도전: soloRun(한 대 한 틱) · ghostRecorder(조작 변화·30Hz 움직임) · ghostCodec(바이트) · ghostPlayback(재생·표지 시각) · soloReplay(조작 기록으로 다시 달리기)
              · inputLogCheck(조작 기록 검사 — 올리기 전 브라우저와 서버 검증이 같이 쓴다) · lapFixture.json(키보드 한 바퀴 조작 고정본)
-             step(`SIM_STEP` 120Hz·`MARK_M` 10m 표지) · version(`SIM_VERSION`)
+             step(`SIM_STEP` 120Hz·`MARK_M` 10m 표지) · version(`SIM_VERSION`) · versionGuard(기준 파일 다시 만들기 규칙) · track/catmullRom(자체 곡선)
 src/render   core(pipeline·후처리·motionBlur·speedEffect·quality) · env(사진 하늘·PMREM 반사맵) · car(실사 모델 로더 modelCar/carModels + 파라메트릭 차체 · lampSide 뒤 램프 속 빛 표시 · ghostCar 반투명한 차 · ghostTail 미등 덮개 무늬)
              track(도로·지형, seaside(바다 쪽 낮은 방호벽·유리 난간 구간), scenery/: city·cityPlan·venue·propsPlan/streetProps·trees·massing/rooftops/storefront·buildingMaterial·skylineMaterial·farShore)
              water(바다: waves 거스트너 파·seaState·shoreField·oceanGrid·ocean 재질·seawall 안벽/방파석) · fx · weather · camera(chase·cinematic)
@@ -106,6 +121,8 @@ api/         Vercel 함수 7개(signup·login·logout·me·nickname·records·bo
 - **셰이더 재컴파일 방지**: 광원 수·후처리 효과 목록은 만들 때 고정하고 세기만 바꾼다(끄는 대신 0). 가로등 불빛은 대부분 도로 셰이더에서 계산하고, 밤에 차 주변 몇 개만 고정 개수의 실제 점광원으로 켠다(`src/render/track/lampLights.ts`).
 - **tsconfig `erasableSyntaxOnly`**: enum·생성자 매개변수 속성(`constructor(private x)`) 금지 → const 객체·유니온, 필드 직접 선언.
 - **커밋**: 한국어 `type: 요약`(명사형 종결·마침표 없음·35자 이내), 본문은 필요할 때만. `git add`는 파일 경로를 하나씩.
+- **CI**: PR은 GitHub Actions 검사가 모두 초록일 때만 합친다(`gh pr checks <번호> --watch`). 랜딩(`site/`)이나 화면 구성을 바꾸면 그 E2E 기대값도 같은 PR에서 고친다(낡은 기대값이 쌓여 랜딩 E2E가 여러 개 깨진 채 합쳐진 적이 있다 — 2026-12-13).
+- **결정론 수학**: `src/sim`(과 거기서 값으로 가져오는 파일 전부)에서는 `Math.sin`·`cos`·`tan`·`atan`·`atan2`·`pow`·`exp`·`log`·`hypot` 같은 초월 함수·`**`·`Math.random`과 three 같은 패키지를 쓰지 않고 `DMath`(`src/sim/math/detMath.ts`)·자체 Catmull-Rom(`src/sim/track/catmullRom.ts`)을 쓴다. 엔진·OS·Node 빌드마다 마지막 자리가 달라(맥 Node와 리눅스 Node도 다르다) 기준값 시험과 온라인 기록판 검증(서버가 조작 기록을 다시 달려 브라우저와 비트까지 같은 랩을 내야 한다)이 갈린다. 사칙연산·`Math.sqrt`·`fround`·반올림류는 그대로 된다. 구문 트리 지킴 시험 `src/sim/math/detGuard.test.ts`가 막고(예외 목록 없음, `Math` 별칭도 실패), `npm run test:engines`가 엔진마다 같은지 본다.
 - **웹 배포는 사용자 승인 후**에만. 푸시·배포를 임의로 하지 않는다.
 - **비밀값**: Sketchfab 토큰은 `.env.local`(`SKETCHFAB_TOKEN`, gitignore)에 있다. 값을 읽어 출력하거나 문서·커밋에 쓰지 않는다.
 - **라이선스**: 차 모델 10종이 비상업(NC) 라이선스라 판매 불가, 파생물도 같은 조건. 새 에셋은 반드시 `credits.json`에 출처를 남긴다 — 게임 안 크레딧 화면(메인에서 C)이 이 파일을 그대로 읽어 보여 준다(출처 표기 의무).
@@ -119,7 +136,7 @@ api/         Vercel 함수 7개(signup·login·logout·me·nickname·records·bo
 - 차 썸네일: `car-thumbs.mjs`가 게임과 같은 로더로 12종 옆모습(960×320, 투명 배경, 같은 축척·접지선)을 굽는다 → `public/assets/cars/thumbs/<id>.webp` + `src/data/carThumbsMeta.json`. 차 모델·재질 규칙을 바꾸면 다시 굽는다. 확인은 `/lab/thumbs.html`.
 - 가로수: `trees.mjs`가 헤드리스 크로미움에서 임포스터(시점별 색·노멀 아틀라스)를 굽는다(`treeBake.browser.js`).
 - 관중: `crowd.mjs`가 Sketchfab 인물 스캔 8종(CC BY)을 자세 6가지 × 5방향 임포스터로 굽는다(`crowdBake.browser.js`, 토큰 필요). 확인은 `/lab/crowd.html`.
-- 링크 미리보기(OG): `public/og-all-out-gt.jpg`(1200×630, 디자인 완성본 파일 — 만드는 스크립트 없음). 태그는 `index.html`(이미지는 공개 주소의 절대 경로). 이미지를 바꾸면 파일 이름도 바꾼다(카카오톡 캐시). `e2e/build.spec.ts`가 태그·크기·아이콘 링크를 지킨다.
+- 링크 미리보기(OG): `public/og-all-out-gt.jpg`(1200×630, 디자인 완성본 파일 — 만드는 스크립트 없음). 태그는 `index.html`·`site/index.html` 두 장(이미지는 공개 주소의 절대 경로). 이미지를 바꾸면 파일 이름도 바꾼다(카카오톡 캐시). `e2e/build.spec.ts`가 태그·크기·아이콘 링크를 지킨다.
 - 로고: 원본은 `public/assets/brand/logo.svg`(확정 디자인, 어두운 바탕용 — 글자는 Saira(OFL) 윤곽, 자체 제작물이라 `credits.json` 항목 없음). 타이틀·메인은 `<img>`, 트랙 자사 간판은 캔버스에 그림으로 그린다(`src/core/brand/logo.ts`·`logoImage.ts`, 그림이 오면 간판 아틀라스를 다시 그린다 `whenSignsReady`). 파비콘·`logo-1600.png`도 완성본 파일. `brand.mjs`는 원본이 `logo.ts`의 크기·이름과 맞는지 보고 밝은 바탕용 `logo-plate.svg`(먹색 판 위)만 만든다.
 - 방파석: `rocks.mjs`가 Poly Haven 바위 2종(CC0)을 가장 긴 변 1m·삼각형 520개 GLB + 텍스처(`public/assets/props/rock_*`)로 줄인다(`src/data/rockMeta.json`, 크레딧 자동).
 - 바다 수면: `ocean.mjs`가 이음매 없는 수면 법선맵(바다 스펙트럼 FFT, 1024², OpenGL 방식·바람 = +u)과 물거품 무늬(셀룰러 잡음, 512² 회색조)를 굽는다 → `public/assets/water/`. 계산은 `src/render/water/oceanBake.ts`(단위 시험). 자체 제작물이라 `credits.json` 항목 없음.
@@ -144,7 +161,8 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 - `vercel build`가 `Found invalid or discontinued Node.js Version: "26.x"`로 멈추면: 프로젝트 기본값(26.x)을 CLI(53.2.0)가 모른다 → `.vercel/project.json`의 `settings.nodeVersion`을 `24.x`로 고치고 다시 빌드한다(`vercel pull`을 하면 되돌아간다. API 함수가 이 버전 — nodejs24.x — 으로 돈다).
 - API 함수의 환경 변수(`DATABASE_URL`·`LIMIT_SALT`·`ALLOWED_ORIGINS`)는 `server/http/env.ts` 주석. 올린 뒤 첫 POST(가입 등)가 403 `origin`이면 앞단 머리글로 본 공개 출처가 예상과 다른 것이다 → Vercel 환경 변수 `ALLOWED_ORIGINS=https://all-out-gt.vercel.app`을 넣고 다시 올린다.
 - DB는 Neon Postgres(Vercel Marketplace로 프로젝트에 연결 — 사용자가 대시보드에서, 연결하면 `DATABASE_URL`이 들어온다). 함수 지역이 `vercel.json`의 `regions: ["sin1"]`(싱가포르)이라 Neon도 Singapore에 만든다(요청마다 DB를 여러 번 오간다). 연결할 때 붙는 환경 변수 이름이 정확히 `DATABASE_URL`인지 확인한다(`server/http/env.ts`는 이 이름만 읽는다 — 다르면 모든 API가 500). `LIMIT_SALT`는 16자 이상 무작위 비밀값(값을 출력·기록하지 않는다). 스키마는 `server/db/schema.ts`의 `SCHEMA` 한 곳이고 처음 올리기 전에 한 번 적용한다(적용 스크립트는 첫 배포 때 만든다 — 1-b 계획 Task 6.5). 첫 배포 때 함수 7개가 요금제 상한 안인지 문서로 확인한다(넘으면 처리기 하나로 묶는다).
-- 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 메뉴·크레딧·레이스 한 번을 확인한다.
+- 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 랜딩(`/`, 휴대폰으로도 한 번)과 게임(`/play/` — 메뉴·크레딧·레이스 한 번)을 확인한다.
+- `vercel.json`: 함수 지역 `regions`, `/play` → `/play/` 영구 이동, 이름에 해시가 붙은 `/assets/*.js|css|woff2`만 1년 캐시(나머지 사진·차 모델은 하루 + 백그라운드 갱신).
 - `.vercel/`은 로컬 전용(gitignore). 로그인은 `vercel login`(사용자가 직접, 개인 계정).
 - `vercel.json` 리디렉트의 `source`는 `/(.*)`로 쓴다: `/:path*`는 첫 화면 `/`와 맞지 않아 그 주소만 이동하지 않는다(`e2e/build.spec.ts`가 지킨다).
 
@@ -167,10 +185,10 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 - 도시 전체를 덮는 장식을 칸으로 나눌 때(`scenery/tiles.ts`): 작은 것까지 잘게 나누면 그리기 횟수(CPU)가 덜 그리는 정점보다 비싸다(삼각형 5만 개 이상·3×3칸 이하만). 나눈 칸은 반사 프로브 선택을 원본 기준으로 물려받는다(`userData.probeWorthy`).
 - 출발 신호 대기 시간은 장면을 지을 때 `Math.random`으로 뽑는다 → 물체 수가 바뀌면(three UUID) 고정 시드 스크린샷도 출발 뒤가 어긋난다. 그런 비교는 `shots.mjs`의 시네마틱 장면으로.
 - 물리(접지·관성·조향·안정성 보조)를 바꾸면 차고 핸들링 스탯 원본이 낡는다 → `src/data/handling.slow.test.ts`가 깨지고, `UPDATE_HANDLING_META=1 npx vitest run --project slow src/data/handling.slow.test.ts`로 다시 만든다(약 10초).
-- 물리·충돌·진행 판정 코드나 주행에 닿는 데이터(차 스펙·노면 접지 `SURFACE_GRIP`·보조 묶음·트랙 모양·출발 자리)를 바꾸면 기준 파일이 깨진다 → `src/sim/version.ts`의 `SIM_VERSION`을 올리고 넷을 차례로 다시 만든다(명령은 `version.ts` 주석·실패 문장): 물리 입력 지문·기록 도전 기준값(`UPDATE_SIM_FINGERPRINT=1 UPDATE_SOLO_GOLDEN=1`, unit) → 키보드 한 바퀴 조작 고정본(`UPDATE_LAP_FIXTURE=1`, slow `lapFixture.slow.test.ts`) → 엔진 간 기준(`UPDATE_ENGINE_GOLDEN=1`, unit `determinism.engines.test.ts`). 버전을 그대로 두면 다시 만들기도 거절한다 — 저장된 조작이 다른 물리로 검증되지 않게. 올리면 온라인 순위표도 새로 시작한다(옛 버전 기록은 DB에 남고 안 보임 — 공개 뒤에는 물리 변경을 모아 한 번에). 이 기기 기록은 지우지 않고 「업데이트 전 기록」으로 둔다(1 → 2 때만 저장 버전으로 한 번 지웠다).
-- `src/sim`(과 거기서 값으로 가져오는 파일 전부)은 엔진마다 끝자리가 다를 수 있는 `Math` 함수(sin·cos·atan2·exp·pow·hypot·random 등)·`**`·패키지 import(three 등)를 쓰지 않고 `DMath`(`src/sim/math/detMath.ts`)만 쓴다 — 서버가 조작 기록을 다시 달려 브라우저와 비트까지 같은 랩을 내야 한다. 사칙연산·`Math.sqrt`·`fround`·반올림류는 그대로 된다. 구문 트리 지킴 시험 `detGuard.test.ts`가 막고(예외 목록 없음, `Math` 별칭도 실패), `npm run test:engines`가 엔진마다 같은지 본다.
+- 물리·충돌·진행 판정 코드나 주행에 닿는 데이터(차 스펙·노면 접지 `SURFACE_GRIP`·보조 묶음·트랙 모양·출발 자리)를 바꾸면 기준 파일이 깨진다(물리 입력 지문 `src/sim/simFingerprint.test.ts`·기록 도전 기준값 `src/sim/race/soloGolden.test.ts` 등) → `src/sim/version.ts`의 `SIM_VERSION`을 올리고 넷을 차례로 다시 만든다(한 줄 명령은 `src/sim/versionGuard.ts`의 `REGEN_BASELINES`, 실패 문장에도 나온다): 물리 입력 지문·기록 도전 기준값(`UPDATE_SIM_FINGERPRINT=1 UPDATE_SOLO_GOLDEN=1`, unit) → 키보드 한 바퀴 조작 고정본(`UPDATE_LAP_FIXTURE=1`, slow `lapFixture.slow.test.ts`) → 엔진 간 기준(`UPDATE_ENGINE_GOLDEN=1`, unit `determinism.engines.test.ts`). 버전을 그대로 두면 다시 만들기도 거절한다 — 저장된 조작이 다른 물리로 검증되지 않게. 올리면 온라인 순위표도 새로 시작한다(옛 버전 기록은 DB에 남고 안 보임 — 공개 뒤에는 물리 변경을 모아 한 번에). 이 기기 기록은 지우지 않고 「업데이트 전 기록」으로 둔다(1 → 2 때만 저장 버전으로 한 번 지웠다). 기준값 시험이 어떤 환경에서만 끝자리가 다르게 깨지면 물리가 아니라 `src/sim`에 엔진 `Math` 함수가 다시 들어온 것이다(위 「결정론 수학」).
 - 자동 주행(`autopilot`) 판은 온라인 순위에 오르지 않는다: 기본으로는 조작 기록을 남기지 않고(`keepinputs`는 개발용), 남겨도 AI의 아날로그 조향이라 조작 기록 검사(`inputLogCheck` — 키보드 값만)에 걸려 이 기기에서 보내지 않는다. 실제 게임 흐름으로 순위까지 보려면 개발 서버에서 초기화 스크립트로 `AiDriver.prototype.update`를 `keyboardDriver`로 바꿔 끼운다(911이면 고정본과 같은 1:14.799).
 - 차 모델의 고정 부품(캘리퍼 등)을 따로 떼면 재질별 합치기에서 빠져 그리기 횟수가 폭증한다(911 한 대 1000회) → `modelCar.browser.test.ts`의 차별 그리기 횟수 상한이 지킨다.
 - 기록 도전 중 차 상태(위치·속도·부스트 게이지·드리프트)는 `SoloRun.tick`만 바꾼다. Game이 직접 건드리면 조작 기록만으로 같은 주행이 다시 나오지 않는다 → `src/app/challengeReplay.browser.slow.test.ts`가 지킨다. R 트랙 복귀도 `requestRecover`로 다음 틱 시작에 한다(조작 기록의 복귀 틱과 맞춘다). `placeAt`·`recover`는 부스트 게이지 말고 새 차 상태(rpm·드리프트 포함)로 되돌린다.
+- 공유 `node_modules`: 워크트리는 메인 체크아웃의 `node_modules`를 심볼릭 링크로 같이 쓴다. 의존성이 다른 브랜치(예: 온라인 기록판)의 워크트리가 있을 때 메인에서 `npm install`을 하면 메인 `package.json`에 없는 그 브랜치의 패키지를 지운다(2026-12-13). 메인에서 깔기 전에 다른 워크트리의 `package.json`과 견주고, 지워졌으면 정확한 버전으로 `npm install --no-save <패키지>@<버전>`. 워크트리에서 의존성을 바꿀 때는 `npm install --package-lock-only --ignore-scripts`로 잠금 파일만 고친다(설치는 공유 폴더를 건드린다).
 - 차 렌즈는 재질 이름으로 고르지만, 한 재질을 여러 부품이 같이 쓰는 모델이 있다(RX-7 투명 렌즈 = 앞 전조등 + 뒤 램프 덮개·후진등, 빨간 렌즈 = 미등 + 범퍼 반사판). 렌즈 메시는 `placeLenses`가 자리(뒤 투명 → `coverLens`)와 `ModelFit.reflector`(메시 이름 → `reflector`)로 다시 나눠 복제 재질을 끼운다. 빛나지 않는 렌즈 아래의 뒤 램프 속은 빨간 렌즈 뒤만 붉게 빛나고 나머지는 꺼짐 표시 `LAMP_OFF`(−2, ±1 밖에 둬야 앞·뒤를 잇는 면이 안 꺼진다)를 굽는다(`lampSide.ts` — 빛나지 않는 렌즈가 없는 차는 예전 규칙 그대로).
 - 반투명한 차 재질은 만들 때 고정한다(깊이 먼저 쓰고 같은 면만 색). 시간대·날씨·불투명도·미등 같은 모습은 유니폼으로만 바꾼다(`GhostCar.apply`·`update`, 셰이더 재컴파일 금지).

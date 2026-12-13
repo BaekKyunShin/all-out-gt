@@ -22,6 +22,8 @@ describe('parseLaunchParams', () => {
       perfCheck: 'auto',
       mode: 'race',
       keepInputs: false,
+      fullscreen: false,
+      hud: true,
     });
   });
 
@@ -72,6 +74,19 @@ describe('그래픽 품질·해상도 자동 조절', () => {
     expect(parseLaunchParams('?drs=0').autoResolution).toBe(false);
     expect(parseLaunchParams('').autoResolution).toBe(true);
     expect(parseLaunchParams('?drs=1').autoResolution).toBe(true);
+  });
+
+  it('fullscreen=1(랜딩의 게임 시작 버튼)이면 타이틀에서 시작할 때 전체 화면을 켠다, 기본은 끔', () => {
+    expect(parseLaunchParams('?fullscreen=1').fullscreen).toBe(true);
+    expect(parseLaunchParams('').fullscreen).toBe(false);
+    expect(parseLaunchParams('?fullscreen=0').fullscreen).toBe(false);
+  });
+
+  it('hud=0이면 화면 위 글자·계기를 모두 숨긴다(캡처용), 기본은 보임', () => {
+    expect(parseLaunchParams('?hud=0').hud).toBe(false);
+    expect(parseLaunchParams('?hud=false').hud).toBe(false);
+    expect(parseLaunchParams('').hud).toBe(true);
+    expect(parseLaunchParams('?hud=1').hud).toBe(true);
   });
 
   it('perfcheck: 없으면 auto, 0·off면 끔, slow면 느린 PC 흉내(시험용)', () => {

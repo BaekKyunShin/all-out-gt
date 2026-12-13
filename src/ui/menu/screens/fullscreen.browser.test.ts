@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mount, type Mounted } from './screenTestKit';
+import { mount, press, type Mounted } from './screenTestKit';
 
 let m: Mounted;
 beforeEach(() => {
@@ -26,6 +26,7 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
     fPrompt()!.click();
     expect(m.calls.fullscreen).toBe(1);
     expect(m.screen()).toBe('title');
+    expect(m.calls.titleStart).toBe(0);
   });
 
   it('지원하지 않는 브라우저(아이폰 사파리)에서는 보이지 않는다', () => {
@@ -33,5 +34,22 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
     expect(m.prompts()).toBe('Enter시작');
     m.menu.show('pause');
     expect(fPrompt()).toBeUndefined();
+  });
+});
+
+describe('타이틀에서 시작', () => {
+  // 랜딩의 게임 시작 버튼으로 온 사람은 이 순간(사용자 입력 안)에 전체 화면이 켜진다(App · StartFullscreen).
+  it('Enter로 시작하면 게임에 알리고 메인으로 간다', async () => {
+    m.menu.show('title');
+    await press('{Enter}');
+    expect(m.calls.titleStart).toBe(1);
+    expect(m.screen()).toBe('main');
+  });
+
+  it('화면을 눌러 시작해도 알린다', () => {
+    m.menu.show('title');
+    m.$('.mn-title')!.click();
+    expect(m.calls.titleStart).toBe(1);
+    expect(m.screen()).toBe('main');
   });
 });
