@@ -259,7 +259,6 @@ export const settings: ScreenRender = (ctx, root) => {
 function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, views: HTMLElement, changed: () => void): AccountLine {
   const { api, account } = online;
   const viewOf = (nickname: string | undefined): AccountRowView => (nickname === undefined ? { kind: 'guest' } : { kind: 'member', nickname });
-  let view = viewOf(account.nickname);
   let alive = true;
   /** 마지막으로 본 포커스(로그아웃 단추를 떠났는지 알려고). */
   let last: HTMLElement | null = null;
@@ -269,11 +268,13 @@ function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, vi
     onLogout: () => logout(),
     // 보내는 동안에는 열지 않는다(곧 로그아웃된다 — 열린 지우기 화면은 로그아웃 알림에 바로 닫힌다)
     onDelete: () => {
-      if (view.kind === 'member' && !view.busy) ctx.openAccount('delete');
+      const v = row.state;
+      if (v.kind === 'member' && !v.busy) ctx.openAccount('delete');
     },
   });
   row.el.classList.add('k-enter');
-  row.set(view);
+  // 줄 상태는 row.state 하나에 둔다(여기서 따로 들지 않는다)
+  row.set(viewOf(account.nickname));
   const detailView = h('div', 'mn-set__view', views);
   detailView.id = 'mn-set-account';
   detailView.append(row.detail);
@@ -281,7 +282,6 @@ function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, vi
 
   /** 줄 상태를 바꾼다: 포커스한 단추가 숨었으면 같은 줄의 보이는 단추로(로그인 ↔ 로그인 전), 배치가 바뀌었을 수 있으니 판도 다시 맞춘다. */
   const set = (next: AccountRowView): void => {
-    view = next;
     row.set(next);
     const cur = ctx.focus.current;
     if (cur && row.el.contains(cur) && cur.hidden) ctx.focus.focus(next.kind === 'member' ? row.buttons.logout : row.buttons.login, { instant: true });
@@ -290,19 +290,21 @@ function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, vi
   };
 
   function logout(): void {
-    const pressed = pressLogout(view);
+    const pressed = pressLogout(row.state);
     set(pressed.view);
-    if (!pressed.send || view.kind !== 'member') return;
-    const sent = view.nickname;
+    if (!pressed.send || pressed.view.kind !== 'member') return;
+    const sent = pressed.view.nickname;
     void api.logout().then((r) => {
       const out = logoutOutcome(r);
-      // 서버에서는 이미 일어난 일: 화면을 치웠어도 지운다(줄은 계정 알림으로 따라 바뀐다)
+      // 서버에서는 이미 일어난 일: 화면을 치웠어도 지운다(줄은 계정 알림으로 따라 바뀐다).
+      // 로그아웃 답은 같은 쿠키 저장소의 열쇠를 지운다 — 그사이 다른 탭이 받은 열쇠도. 그래서 성공이면 다른 탭 로그인이 끼어도 지운다.
       if (out.signOut) {
         account.clear();
         return;
       }
       // 실패: 그사이 화면을 치웠거나 로그인이 바뀌었으면(다른 탭) 버린다
-      if (!alive || account.nickname !== sent || view.kind !== 'member' || !view.busy) return;
+      const now = row.state;
+      if (!alive || account.nickname !== sent || now.kind !== 'member' || !now.busy) return;
       set({ kind: 'member', nickname: sent, armed: ctx.focus.current === row.buttons.logout, error: out.error });
     });
   }
@@ -316,12 +318,9 @@ function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, vi
   return {
     row: { el: row.el, view: detailView, label: '계정', describe: () => row.headValue() },
     follow(focused) {
-      if (last === row.buttons.logout && focused !== last) {
-        view = leaveLogout(view);
-        row.set(view);
-      }
+      if (last === row.buttons.logout && focused !== last) row.set(leaveLogout(row.state));
       last = focused;
-      return focused && row.el.contains(focused) ? accountPrompts(view, buttonOf(focused)) : null;
+      return focused && row.el.contains(focused) ? accountPrompts(row.state, buttonOf(focused)) : null;
     },
     dispose() {
       alive = false;

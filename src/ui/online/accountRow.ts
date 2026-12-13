@@ -48,6 +48,7 @@ export class AccountRow {
     this.detail = h('p', 'mn-set__summary ol-acrow__detail');
   }
 
+  /** 지금 줄 상태(마지막 set) — 쓰는 쪽(설정 화면)은 상태를 따로 들지 않고 이것을 읽는다. */
   get state(): AccountRowView {
     return this.view;
   }

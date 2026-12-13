@@ -396,6 +396,22 @@ describe('설정 — 다른 탭의 로그인·로그아웃', () => {
     expect(m.screen()).toBe('account');
   });
 
+  it('로그아웃을 보낸 사이 다른 탭이 로그인해도 성공 답이면 로그인 전으로(우리 답이 같은 쿠키 저장소의 열쇠 — 그 탭이 받은 것도 — 를 지웠다)', async () => {
+    signIn();
+    await openAtAccount();
+    await press('{Enter}{Enter}');
+    expect(api.logouts).toHaveLength(1);
+    otherTab('김GT');
+    await settle();
+    expect(m.$('.ol-acrow__nick')!.textContent).toBe('김GT');
+    api.logouts[0]!.answer({ ok: true, value: null });
+    await settle();
+    expect(account.nickname).toBeUndefined();
+    expect(visibleButtons()).toEqual(['로그인']);
+    expect(m.focused()).toBe(btn('login'));
+    expect(head()).toBe('계정 · 로그인 전');
+  });
+
   it('다른 줄에 포커스가 있으면 설명 칸은 그대로, 줄만 바뀐다', async () => {
     m.menu.show('settings');
     otherTab('김GT');

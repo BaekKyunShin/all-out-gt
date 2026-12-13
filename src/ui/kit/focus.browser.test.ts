@@ -507,6 +507,19 @@ describe('FocusScope — 마우스', () => {
     expect(picked).toEqual([]);
   });
 
+  it('포인터가 떠날 때 돌아갈 받는 칸이 숨어 있으면 건너뛰고 보이는 고른 칸으로', () => {
+    button(screen, '하나', noop);
+    const seg = seg3();
+    // 문서 앞쪽에 숨은 받는 칸
+    seg.options[0]!.dataset.navEntry = '';
+    seg.options[0]!.hidden = true;
+    scope.reset(screen);
+    pointTo(seg.options[2]!);
+    expect(scope.current).toBe(seg.options[2]);
+    pointAt(700, 500);
+    expect(scope.current).toBe(seg.options[1]);
+  });
+
   it('묶음 안의 틈(칸 사이)을 지나는 동안에는 올려 둔 칸에 그대로 있다', () => {
     const seg = seg3();
     seg.el.style.cssText = 'display:flex;gap:40px;padding:10px';

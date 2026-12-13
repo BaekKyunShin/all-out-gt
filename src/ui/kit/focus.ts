@@ -266,7 +266,7 @@ export class FocusScope {
     if (!cur || !cur.isConnected || isEntry(cur)) return;
     const group = cur.closest(AUTO_GROUP);
     if (!group || (over && group.contains(over))) return;
-    const chosen = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && !disabled(e));
+    const chosen = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && usable(e));
     if (chosen) this.focus(chosen);
   }
 

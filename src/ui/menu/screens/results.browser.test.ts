@@ -48,7 +48,7 @@ beforeEach(() => {
       nickname: never,
       signup: never,
       login: never,
-        logout: never,
+      logout: never,
       deleteAccount: never,
       board: (q) => {
         boards.push(q);
