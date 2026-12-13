@@ -306,7 +306,7 @@ describe('결과 판의 판 꺼내기(waiting)·로그인 직후(loggedIn) — 5
   });
 });
 
-describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(로그인 · 전체 순위)', () => {
+describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(로그인 · 랭킹)', () => {
   function connected(first: RankState | undefined) {
     const up = fakeUploader(first);
     const rank = new ChallengeRank(fakeBoard());
@@ -336,7 +336,7 @@ describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(로�
     expect(f.rank.result()).toBeUndefined();
   });
 
-  it('올리지 않는 판도 결과 종류는 안다(로그인했으면 그 판에도 「L 전체 순위」) — 순위 상태만 없다', () => {
+  it('올리지 않는 판도 결과 종류는 안다(로그인했으면 그 판에도 「L 랭킹」) — 순위 상태만 없다', () => {
     const f = connected(undefined);
     finishAndShow(f.rank, finishOf(ENTRY, { kind: 'slower', rows: [] }));
     expect(f.rank.result()).toEqual({ outcome: 'slower' });

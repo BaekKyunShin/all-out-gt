@@ -91,7 +91,7 @@ function storageWarnings(ctx: MenuContext): string[] {
  * kind = 'challenge'면 기록 도전 설정(같은 부품, 설계 2-1): 제목 「기록 도전」, 랩·상대 줄과 레이스 최고 랩 칸이 없다.
  * 날씨 줄 아래 접지력 대신 어느 노면 기록과 겨루는지 한 문장, 그 아래 목표 줄
  * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락) + 저장 경고. 출발은 기록 도전으로.
- * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 전체 순위(조작 안내 줄 「L 전체 순위」 — 「Esc 뒤로」 앞).
+ * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 랭킹(조작 안내 줄 「L 랭킹」 — 「Esc 뒤로」 앞).
  * 고르는 데 필요 없는 설명(시간대가 기록에 영향이 없다, 레이스 기록과 따로 센다)은 쓰지 않는다(사용자 결정 2026-12-05).
  */
 export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'): ScreenRender {
@@ -358,7 +358,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       // 고르지 않은 값에 포커스가 있는 것은 마우스로 올려 두기만 했을 때뿐이다(방향키는 옮기면서 고른다).
       return cur.classList.contains('is-selected') ? 'value' : 'candidate';
     };
-    // 기록 도전: L = 지금 고른 코스(트랙 × 날씨의 노면)의 전체 순위 — 누르는 순간의 값으로.
+    // 기록 도전: L = 지금 고른 코스(트랙 × 날씨의 노면)의 랭킹 — 누르는 순간의 값으로.
     const course = (): BoardCourse | undefined => (challenge && track ? boardCourse(track.id, last.weather) : undefined);
     const prompts = (at: SetupSpot): Prompt[] => {
       const keys = setupKeys(at);

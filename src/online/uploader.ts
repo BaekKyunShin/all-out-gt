@@ -41,7 +41,7 @@ function passesLocalCheck(inputs: string): boolean {
   }
 }
 
-/** 판 하나의 끝난 상태를 받는 쪽: 판 열쇠(uploadKey) · 상태 · 그 판(트랙·노면·차·랩 — 전체 순위 화면이 보고 있는 코스인지 본다). */
+/** 판 하나의 끝난 상태를 받는 쪽: 판 열쇠(uploadKey) · 상태 · 그 판(트랙·노면·차·랩 — 랭킹 화면이 보고 있는 코스인지 본다). */
 export type RankListener = (key: string, state: RankState, run: RunRef) => void;
 
 /**

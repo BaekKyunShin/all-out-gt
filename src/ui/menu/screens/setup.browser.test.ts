@@ -605,7 +605,7 @@ describe('기록 도전 설정 — 레이스 설정과 같은 부품, 랩·상�
   });
 });
 
-describe('기록 도전 설정 — L 전체 순위', () => {
+describe('기록 도전 설정 — L 랭킹', () => {
   const bar = (): string => text('.mn-bar');
   /** 순위표를 묻기만 하는(답하지 않는) 온라인 기록판. 물은 것은 boards에. */
   function fakeOnline(boards: BoardQuery[]): MenuOnline {
@@ -621,10 +621,10 @@ describe('기록 도전 설정 — L 전체 순위', () => {
     };
   }
 
-  it('조작 안내 줄 「Esc 뒤로」 앞에 「L 전체 순위」 — L을 누르면 지금 고른 트랙 × 날씨의 노면 순위 화면, Esc로 이 화면(출발에 포커스)', async () => {
+  it('조작 안내 줄 「Esc 뒤로」 앞에 「L 랭킹」 — L을 누르면 지금 고른 트랙 × 날씨의 노면 순위 화면, Esc로 이 화면(출발에 포커스)', async () => {
     const boards: BoardQuery[] = [];
     openChallenge(undefined, undefined, fakeOnline(boards));
-    expect(bar()).toBe('↑↓항목←→이동Enter선택L전체 순위Esc뒤로');
+    expect(bar()).toBe('↑↓항목←→이동Enter선택L랭킹Esc뒤로');
     await press('l');
     expect(root().dataset.screen).toBe('leaderboard');
     expect(boards).toEqual([{ trackId: 'coast', surface: 'dry' }]);
@@ -639,7 +639,7 @@ describe('기록 도전 설정 — L 전체 순위', () => {
     await userEvent.click(option('날씨', '맑음'));
     await press('{ArrowRight}');
     expect(save.data.last.weather).toBe('rain');
-    expect(bar()).toBe('↑↓항목←→값 바꾸기Enter출발 준비L전체 순위Esc뒤로');
+    expect(bar()).toBe('↑↓항목←→값 바꾸기Enter출발 준비L랭킹Esc뒤로');
     await press('l');
     expect(boards).toEqual([{ trackId: 'coast', surface: 'wet' }]);
   });
@@ -652,17 +652,17 @@ describe('기록 도전 설정 — L 전체 순위', () => {
 
   it('온라인 기록판이 없으면 L이 없다(눌러도 아무 일 없음)', async () => {
     openChallenge();
-    expect(bar()).not.toContain('전체 순위');
+    expect(bar()).not.toContain('랭킹');
     await press('l');
     expect(root().dataset.screen).toBe('challenge');
   });
 
-  it('레이스 설정에는 L이 없다(전체 순위는 기록 도전의 것)', async () => {
+  it('레이스 설정에는 L이 없다(랭킹은 기록 도전의 것)', async () => {
     const calls: Calls = { conditions: [], tracks: [], start: 0, startChallenge: 0, went: [] };
     const menu = new Menu(host, new SaveStore(null), handlers(calls, undefined, fakeOnline([])));
     menus.push(menu);
     menu.show('setup');
-    expect(bar()).not.toContain('전체 순위');
+    expect(bar()).not.toContain('랭킹');
     await press('l');
     expect(root().dataset.screen).toBe('setup');
   });

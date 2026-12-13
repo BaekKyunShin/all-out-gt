@@ -335,7 +335,7 @@ describe('기록 — 기록 도전 줄', () => {
   });
 });
 
-describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
+describe('기록 — 기록 도전 줄의 L 랭킹', () => {
   const row = (i: number): HTMLElement => m.$$('.mn-record__chal')[i]!;
   let boards: BoardQuery[];
   beforeEach(() => {
@@ -364,14 +364,14 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
     m.save.recordLap('city', 64512, lap);
   });
 
-  it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 전체 순위」 — 내 기록이 없는 트랙이면 L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
+  it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 랭킹」 — 내 기록이 없는 트랙이면 L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
     m.save.update((d) => (d.last.weather = 'rain'));
     m.menu.show('records');
-    expect(m.prompts()).not.toContain('전체 순위');
+    expect(m.prompts()).not.toContain('랭킹');
     await press('{ArrowDown}');
     await press('{ArrowDown}');
     expect(m.focused()).toBe(row(1));
-    expect(m.prompts()).toBe('↑↓항목Enter기록 도전L전체 순위Esc뒤로');
+    expect(m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
     await press('l');
     expect(m.screen()).toBe('leaderboard');
     expect(boards).toEqual([{ trackId: 'city', surface: 'wet' }]);
@@ -380,7 +380,7 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
     await press('{Escape}');
     expect(m.screen()).toBe('records');
     expect(m.focused()).toBe(row(1));
-    expect(m.prompts()).toBe('↑↓항목Enter기록 도전L전체 순위Esc뒤로');
+    expect(m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
   });
 
   it('L은 그 트랙에서 내 기록이 있는 노면: 지금 날씨(비 = 젖은 노면)에 기록이 없고 마른 노면에만 있으면 마른 노면 순위', async () => {

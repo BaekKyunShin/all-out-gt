@@ -39,7 +39,7 @@ export function isSelectKey(e: KeyboardEvent): boolean {
 }
 
 /**
- * 「L 전체 순위」(기록 도전 설정 · 기록 화면의 기록 도전 줄 — 결과 화면은 results.ts가 L 규칙과 함께): 온라인 기록판이 있고 볼 코스가 있을 때만.
+ * 「L 랭킹」(기록 도전 설정 · 기록 화면의 기록 도전 줄 — 결과 화면은 results.ts가 L 규칙과 함께): 온라인 기록판이 있고 볼 코스가 있을 때만.
  * course는 누르는 순간에 다시 읽는다(화면에서 트랙·날씨를 바꿨으면 바꾼 코스로).
  */
 export function boardPrompt(ctx: MenuContext, course: () => BoardCourse | undefined): Prompt[] {

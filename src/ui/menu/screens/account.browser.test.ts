@@ -33,7 +33,7 @@ class FakeApi {
   deleteAccount = (password: string): Promise<ApiResult<null>> => new Promise((res) => this.deletes.push({ args: [password], answer: res }));
   /** 로그아웃(설정 화면의 계정 줄 — 계정 화면은 부르지 않는다). */
   logout = (): Promise<ApiResult<null>> => new Promise(() => {});
-  /** 순위표(전체 순위 화면 — 이 시험에서는 묻기만 하고 답하지 않는다). */
+  /** 순위표(랭킹 화면 — 이 시험에서는 묻기만 하고 답하지 않는다). */
   board = (): Promise<ApiResult<Board>> => new Promise(() => {});
 }
 

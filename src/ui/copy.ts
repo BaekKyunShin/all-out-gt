@@ -14,5 +14,5 @@ export const FIRST_RUN_NOTE = '첫 기록';
 /** 저장소를 쓸 수 없을 때의 경고(기록 화면·기록 도전 설정 — 같은 문장, 마침표 없음). */
 export const STORAGE_WARNING = '이 브라우저에서는 기록을 저장할 수 없어 창을 닫으면 사라집니다';
 
-/** 노면 이름(「기록」을 뺀 것 — 기록 화면 기록 도전 줄의 칸, 전체 순위 판의 트랙 이름 아래 「마른 노면 · 1,284명」). */
+/** 노면 이름(「기록」을 뺀 것 — 기록 화면 기록 도전 줄의 칸, 랭킹 판의 트랙 이름 아래 「마른 노면 · 1,284명」). */
 export const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 노면', wet: '젖은 노면', snow: '눈 덮인 노면' };

@@ -73,7 +73,7 @@ export const ACCOUNT_TEXT = {
   server: '서버에 문제가 있습니다. 잠시 뒤 다시 시도해 주세요',
   version: '새 버전이 나왔습니다. 새로 고침한 뒤 다시 해 주세요',
   /** 계정 지우기 첫 문장: 「<닉네임>」 뒤에 붙는다. */
-  deleteRest: ' 계정과 순위표에 올린 기록을 모두 지웁니다.',
+  deleteRest: ' 계정과 랭킹에 올린 기록을 모두 지웁니다.',
   /** 계정 지우기 둘째 줄(첫 문장과 같은 크기·색, 줄을 바꿔 — 「되돌릴 수 / 없습니다.」로 끊기지 않게). */
   deleteUndo: '되돌릴 수 없습니다.',
   /** 이 기기의 기록 도전 기록은 지우지 않는다. */
@@ -348,11 +348,11 @@ export type AccountRowView = { kind: 'guest' } | { kind: 'member'; nickname: str
  * 눌러도 아무 일이 없다. 계정 카드의 보내기 단추가 「지우는 중」으로 바뀌는 것과 같다).
  */
 export function accountDetail(v: AccountRowView): { value: string; summary: string } {
-  if (v.kind === 'guest') return { value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 전체 순위에 오릅니다.' };
+  if (v.kind === 'guest') return { value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 랭킹에 오릅니다.' };
   if (v.busy) return { value: v.nickname, summary: ACCOUNT_TEXT.loggingOut };
   if (v.error) return { value: v.nickname, summary: v.error };
   if (v.armed) return { value: v.nickname, summary: '다시 로그인하려면 비밀번호가 필요합니다. 한 번 더 누르면 로그아웃합니다.' };
-  return { value: v.nickname, summary: '기록 도전에서 낸 기록이 전체 순위에 바로 오릅니다.' };
+  return { value: v.nickname, summary: '기록 도전에서 낸 기록이 랭킹에 바로 오릅니다.' };
 }
 
 /**

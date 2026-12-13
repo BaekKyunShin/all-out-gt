@@ -48,14 +48,14 @@ async function toMain(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: '기록 도전', exact: true })).toBeVisible();
 }
 
-/** 메인 → 기록 도전 설정 → L → 전체 순위(지금 고른 트랙 × 날씨의 노면). */
+/** 메인 → 기록 도전 설정 → L → 랭킹(지금 고른 트랙 × 날씨의 노면). */
 async function openBoard(page: Page, weather?: string): Promise<void> {
   await page.getByRole('button', { name: '기록 도전', exact: true }).click();
   await expect(page.locator('.mn-head')).toHaveText('기록 도전');
   if (weather) await page.getByRole('radio', { name: weather, exact: true }).click();
-  await expect(page.locator('.mn-bar')).toContainText('전체 순위');
+  await expect(page.locator('.mn-bar')).toContainText('랭킹');
   await page.keyboard.press('KeyL');
-  await expect(page.locator('.mn-head')).toHaveText('전체 순위');
+  await expect(page.locator('.mn-head')).toHaveText('랭킹');
 }
 
 /** 이번 실행에서 쓸 수 있는 닉네임(서버의 닉네임 확인으로 고른다 — 우연히 금칙어·중복이면 다음 후보). */
@@ -69,7 +69,7 @@ async function freshNickname(request: APIRequestContext): Promise<string> {
   throw new Error('쓸 수 있는 닉네임을 찾지 못했다');
 }
 
-test.describe('계정 만들기부터 전체 순위 1위까지', () => {
+test.describe('계정 만들기부터 랭킹 1위까지', () => {
   /** 이 시험이 서버에 만든 계정(가입 답이 200이면 바로 적는다) — afterEach가 지운다. */
   let account: { password: string } | undefined;
 
@@ -82,7 +82,7 @@ test.describe('계정 만들기부터 전체 순위 1위까지', () => {
     expect(res.status(), '시험 계정 지우기').toBe(200);
   });
 
-  test('설정 → 계정 → 계정 만들기 → 고정본 한 바퀴 올리기 → 기록 도전 설정에서 L → 전체 순위 1위가 내 줄(전체·A 탭에만)', async ({ page }) => {
+  test('설정 → 계정 → 계정 만들기 → 고정본 한 바퀴 올리기 → 기록 도전 설정에서 L → 랭킹 1위가 내 줄(전체·A 탭에만)', async ({ page }) => {
     const errors = watchErrors(page);
     // 전제: 이 코스의 순위표가 비어 있다(새로 켠 미리보기). 아니면 가입 한도를 쓰기 전에 바로 멈춘다.
     const before = await page.request.get(`/api/board?track=${fixture.trackId}&surface=${fixture.surface}`);
@@ -137,7 +137,7 @@ test.describe('계정 만들기부터 전체 순위 1위까지', () => {
     expect(posted.status()).toBe(200);
     expect(await posted.json()).toEqual({ lapMs: fixture.lapMs, improved: true, rank: 1, total: 1 });
 
-    // 메인 → 기록 도전 설정(기본: 해안 코스 · 맑음 = 마른 노면) → L → 전체 순위.
+    // 메인 → 기록 도전 설정(기본: 해안 코스 · 맑음 = 마른 노면) → L → 랭킹.
     await page.keyboard.press('Escape');
     await openBoard(page);
     const board = page.locator('.ol-lb');
@@ -200,7 +200,7 @@ test('다른 출처(Origin)에서 오거나 Origin이 없는 POST(가입·로그
   expect(board.status()).toBe(200);
 });
 
-test('전체 순위: 아무도 기록을 올리지 않은 코스(해안 코스 · 눈 덮인 노면)는 빈 순위표 + 로그인 안내 @smoke', async ({ page }) => {
+test('랭킹: 아무도 기록을 올리지 않은 코스(해안 코스 · 눈 덮인 노면)는 빈 순위표 + 로그인 안내 @smoke', async ({ page }) => {
   const errors = watchErrors(page);
   await toMain(page);
   await openBoard(page, '눈');

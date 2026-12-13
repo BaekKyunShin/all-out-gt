@@ -486,11 +486,11 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(line().parentElement).toBe(panel);
   });
 
-  it('확인 중: 「전체 순위」 + 숫자 자리의 빈 막대(숫자 없음)', () => {
+  it('확인 중: 「랭킹」 + 숫자 자리의 빈 막대(숫자 없음)', () => {
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     expect(shown('.ol-rank')).toBe(true);
     expect(line().dataset.kind).toBe('pending');
-    expect(part('.ol-rank__label')).toBe('전체 순위');
+    expect(part('.ol-rank__label')).toBe('랭킹');
     expect(shown('.ol-rank__skel')).toBe(true);
     expect(host.querySelector('.ol-rank__n')).toBeNull();
   });

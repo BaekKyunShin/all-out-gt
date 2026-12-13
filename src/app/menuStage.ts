@@ -29,7 +29,7 @@ export function stageFor(screen: string): StageScreen | null {
 
 /**
  * 그 메뉴 화면의 배경에 상대 차(출발 그리드)를 세우는가. 기록 도전 설정은 레이스 설정 구도를 빌리지만 혼자 달리는 모드라
- * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게). 기록 도전의 전체 순위 화면도 같다.
+ * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게). 기록 도전의 랭킹 화면도 같다.
  */
 export function stageShowsRivals(screen: string): boolean {
   return screen !== 'challenge' && screen !== 'leaderboard';
@@ -61,7 +61,7 @@ export const STAGE = {
   /** 차고 화면 아래 썸네일 띠 높이 비율. 차는 여기 들어가지 않는다. */
   garageStrip: 0.22,
   /**
-   * 전체 순위 판을 비켜 둘 때(boardShot): 판 끝과 차 상자 사이 여유(화면 폭 비율), 그리고 민 폭의 몇 배만큼 영역 폭을 줄이는가 —
+   * 랭킹 판을 비켜 둘 때(boardShot): 판 끝과 차 상자 사이 여유(화면 폭 비율), 그리고 민 폭의 몇 배만큼 영역 폭을 줄이는가 —
    * 아주 좁은 창(1024×768)에서도 차가 반 넘게 화면 밖으로 나가지 않게 조금 작게 한다.
    */
   boardGap: 0.02,
@@ -168,12 +168,12 @@ export const MENU_SHOTS: Record<StageScreen, StageShot> = {
   settings: { azimuth: 70, height: 6.5, fov: 36, frame: { x0: 0.53, y0: 0.18, x1: 0.96, y1: 0.6 }, sway: 2, period: 36, dolly: 0.04, blur: 1 },
   // 기록과 같은 숏(메인에서만 오가므로 겹쳐도 된다): 긴 목록 뒤는 노면뿐.
   credits: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
-  // 전체 순위: 기록과 같은 숏(확정 시안 — 판 오른쪽에 차가 온전히). 판이 차 자리를 덮는 좁은 창에서는 창 크기에 맞춰 차를 민다(shotFor).
+  // 랭킹: 기록과 같은 숏(확정 시안 — 판 오른쪽에 차가 온전히). 판이 차 자리를 덮는 좁은 창에서는 창 크기에 맞춰 차를 민다(shotFor).
   leaderboard: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
 };
 
 /**
- * 전체 순위 판이 끝나는 곳(화면 폭 비율): src/ui/online/leaderboard.css의 `.ol-lb`(왼쪽 정렬선 96u에서 폭 max(710px, 840u), 화면 폭 − 양쪽 여백까지)와
+ * 랭킹 판이 끝나는 곳(화면 폭 비율): src/ui/online/leaderboard.css의 `.ol-lb`(왼쪽 정렬선 96u에서 폭 max(710px, 840u), 화면 폭 − 양쪽 여백까지)와
  * tokens.css의 `--u`(clamp(0.75px, min(0.0521vw, 0.0926vh), 2px))를 그대로 옮긴 것 — CSS를 바꾸면 여기도(순위 화면 브라우저 시험이 실제 판과 견준다).
  * 판이 최소 폭에서 멈춰 작은 창일수록 화면을 더 덮는다: 1920×1080 0.49 · 1280×720 0.61 · 1024×768 0.76. width·height = 창 CSS px.
  */
@@ -183,7 +183,7 @@ export function boardEdge(width: number, height: number): number {
   return (left + Math.min(Math.max(710, 840 * u), width - 2 * left)) / width;
 }
 
-/** 전체 순위 구도의 영역을 판 끝 오른쪽으로 민다(민 만큼 조금 작게, 위아래는 그대로). 판이 영역에 닿지 않으면 그대로. */
+/** 랭킹 구도의 영역을 판 끝 오른쪽으로 민다(민 만큼 조금 작게, 위아래는 그대로). 판이 영역에 닿지 않으면 그대로. */
 function clearOfBoard(f: ScreenRect, edge: number, out: ScreenRect): ScreenRect {
   const x0 = Math.max(f.x0, edge + STAGE.boardGap);
   const push = x0 - f.x0;
@@ -197,9 +197,9 @@ function clearOfBoard(f: ScreenRect, edge: number, out: ScreenRect): ScreenRect 
 const boardShot: StageShot = { ...MENU_SHOTS.leaderboard, frame: { ...MENU_SHOTS.leaderboard.frame } };
 
 /**
- * 창 크기(CSS px)에 맞춘 그 화면의 구도. 전체 순위만 창에 따라 다르다: 넓은 창은 기록 화면과 같은 구도(차가 판 오른쪽에 온전히),
+ * 창 크기(CSS px)에 맞춘 그 화면의 구도. 랭킹만 창에 따라 다르다: 넓은 창은 기록 화면과 같은 구도(차가 판 오른쪽에 온전히),
  * 판이 최소 폭에서 멈춰 차 자리를 덮는 좁은 창(1280×720부터)은 차를 판 끝 오른쪽으로 민다. 나머지 화면은 MENU_SHOTS 그대로(같은 객체).
- * 전체 순위의 답은 고쳐 쓰는 같은 객체다(프레임마다 새로 만들지 않는다).
+ * 랭킹 구도의 답은 고쳐 쓰는 같은 객체다(프레임마다 새로 만들지 않는다).
  */
 export function shotFor(screen: StageScreen, width: number, height: number): StageShot {
   if (screen !== 'leaderboard') return MENU_SHOTS[screen];
@@ -547,7 +547,7 @@ export class MenuStage {
   private drawn = false;
   /** 움직임 줄이기: 전환·숨쉬기·차 치수 따라가기 없이 멈춘 구도. */
   private still = false;
-  /** 창 크기(CSS px): 전체 순위 구도가 판을 비켜 둔다(shotFor). */
+  /** 창 크기(CSS px): 랭킹 구도가 판을 비켜 둔다(shotFor). */
   private viewW = 1920;
   private viewH = 1080;
 

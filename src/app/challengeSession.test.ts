@@ -68,7 +68,7 @@ function lap(s: ChallengeSession, pace = 1): number {
 }
 
 describe('ChallengeSession', () => {
-  it('코스(전체 순위 화면이 여는 것)는 이 판의 트랙 × 날씨의 노면(안개는 마른 노면)', () => {
+  it('코스(랭킹 화면이 여는 것)는 이 판의 트랙 × 날씨의 노면(안개는 마른 노면)', () => {
     const store = new GhostStore(new MemStorage());
     expect(session(store).course).toEqual({ trackId: 'proving', surface: 'dry' });
     expect(session(store, { ...SETUP, weather: 'fog' }).course).toEqual({ trackId: 'proving', surface: 'dry' });

@@ -5,7 +5,7 @@ import { formatLapTime } from '../hud/format';
 import type { Choice } from '../kit/parts';
 
 /**
- * 전체 순위 화면의 순수 뷰모델(설계 2-3): 서버 답(Board) → 화면 줄. DOM을 모른다.
+ * 랭킹 화면의 순수 뷰모델(설계 2-3): 서버 답(Board) → 화면 줄. DOM을 모른다.
  * 줄 하나 = 순위 · 닉네임 · 차(짧은 이름 + 등급) · 시각 · 1위와의 차이. 숫자는 화면 글자 그대로 만든다.
  * 주행 보조 단계는 보이지 않는다(사용자 결정 2026-12-13 — 서버 답 BoardRow.assists는 그대로 오지만 화면에서 쓰지 않는다).
  */

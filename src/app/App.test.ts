@@ -186,7 +186,7 @@ describe('afterLogin(계정 화면에서 로그인·계정 만들기에 성공�
   });
 });
 
-describe('uploadedCourses(기록이 순위표에 올라가면 그 코스 — 전체 순위 화면이 한 번 더 묻는다)', () => {
+describe('uploadedCourses(기록이 순위표에 올라가면 그 코스 — 랭킹 화면이 한 번 더 묻는다)', () => {
   it('순위로 끝난 판만 그 코스(트랙·노면)로 알리고, 돌려준 함수로 끊는다', () => {
     let notify: ((key: string, state: RankState, run: RunRef) => void) | undefined;
     const uploader = {

@@ -25,7 +25,7 @@ function boardState(board: Board, tab: ClassTab): BoardState {
   try {
     return { kind: 'board', view: boardView(board, tab) };
   } catch (e) {
-    console.error('전체 순위 답의 모양이 틀렸다', e);
+    console.error('랭킹 답의 모양이 틀렸다', e);
     return { kind: 'error' };
   }
 }
@@ -39,7 +39,7 @@ function tabDir(e: KeyboardEvent): -1 | 1 | 0 {
 }
 
 /**
- * 전체 순위(설계 2-3, 확정 시안 lab/leaderboard.html — 판은 src/ui/online/leaderboardView): 코스(트랙 × 노면) 하나의 순위.
+ * 랭킹(설계 2-3, 확정 시안 lab/leaderboard.html — 판은 src/ui/online/leaderboardView): 코스(트랙 × 노면) 하나의 순위.
  * 여는 길은 ctx.openLeaderboard(코스)뿐이라 늘 온 화면이 이력에 있고 Esc로 그 화면에 돌아간다(결과 화면에서 열어도 결과 판 그대로).
  *
  * - 등급 탭 ←→·Q/E(끝에서 멈춘다)·클릭: 탭을 바꾸면 빈 막대 → 답. 늦게 온 옛 답은 버린다(요청 차례).
@@ -54,7 +54,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   const online = ctx.on.online;
   const opened = ctx.boardCourse;
   const track = opened && trackById(opened.trackId);
-  h('h1', 'k-title mn-head k-enter', root, '전체 순위');
+  h('h1', 'k-title mn-head k-enter', root, '랭킹');
   // 여는 길(openLeaderboard)이 online이 있을 때만 열지만, 그래도 들어왔으면 뒤로만 있는 빈 화면.
   if (!online || !opened || !track) return { prompts: [backPrompt(ctx)] };
   const course: BoardCourse = opened;
@@ -116,7 +116,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
       .board(boardQuery(course, asked))
       .catch((e: unknown): ApiResult<Board> => {
         // api는 던지지 않는다(우리 쪽 버그만) — 그래도 빈 막대에 갇히지 않게 못 불러옴으로.
-        console.error('전체 순위를 묻다 오류가 났다', e);
+        console.error('랭킹을 묻다 오류가 났다', e);
         return { ok: false, error: 'server' };
       })
       .then((r) => {

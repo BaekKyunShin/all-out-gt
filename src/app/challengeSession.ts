@@ -103,7 +103,7 @@ export class ChallengeSession {
     this.run = this.prepare();
   }
 
-  /** 이 묶음의 코스(트랙 × 노면 — 기록 칸이자 온라인 순위표 단위). 결과 화면의 「L 전체 순위」가 연다(저장하지 못한 판에서도 맞게). */
+  /** 이 묶음의 코스(트랙 × 노면 — 기록 칸이자 온라인 순위표 단위). 결과 화면의 「L 랭킹」가 연다(저장하지 못한 판에서도 맞게). */
   get course(): { trackId: string; surface: Surface } {
     return { trackId: this.setup.trackId, surface: surfaceOf(this.setup.weather) };
   }

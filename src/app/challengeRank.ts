@@ -113,7 +113,7 @@ export class ChallengeRank {
     if (had) this.changed();
   }
 
-  /** 떠 있는 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키(로그인 · 전체 순위). 결과 판이 없으면 undefined. */
+  /** 떠 있는 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키(로그인 · 랭킹). 결과 판이 없으면 undefined. */
   result(): ResultBoardState | undefined {
     if (this.outcome === undefined) return undefined;
     return this.state === undefined ? { outcome: this.outcome } : { outcome: this.outcome, state: this.state };

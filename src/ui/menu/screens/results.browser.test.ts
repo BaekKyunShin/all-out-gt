@@ -9,7 +9,7 @@ import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTe
 
 /**
  * 결과 화면(기록 도전)의 L 키(온라인 기록판 — 계획 Task 5.5·5.6, 사용자 결정 2026-12-13 ③): 로그인 전이고 결과 판이 로그인을 권하는 판
- * (첫 기록·신기록의 login)일 때만 「L 로그인」 → 계정 화면, 로그인했으면 결과 판이 있는 어떤 판이든 「L 전체 순위」 → 그 코스의 순위 화면.
+ * (첫 기록·신기록의 login)일 때만 「L 로그인」 → 계정 화면, 로그인했으면 결과 판이 있는 어떤 판이든 「L 랭킹」 → 그 코스의 순위 화면.
  * 결과 판·로그인 상태가 바뀌면 조작 안내 줄을 고친다.
  */
 
@@ -30,7 +30,7 @@ let account: AccountState;
 let result: FakeResult;
 /** 게임의 지금 기록 도전 코스(challengeCourse). */
 let course: BoardCourse | undefined;
-/** 전체 순위 화면이 물은 순위표(답은 하지 않는다). */
+/** 랭킹 화면이 물은 순위표(답은 하지 않는다). */
 let boards: BoardQuery[];
 const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
 const BASE = `${cap}다시 시작M트랙·차 바꾸기`;
@@ -138,11 +138,11 @@ describe('결과 화면(기록 도전) — L 로그인', () => {
   });
 
 
-  it('결과 판이 로그인 안내 → 확인 중으로 바뀌면(로그인 직후) 「L 로그인」이 「L 전체 순위」로 바뀐다', async () => {
+  it('결과 판이 로그인 안내 → 확인 중으로 바뀌면(로그인 직후) 「L 로그인」이 「L 랭킹」으로 바뀐다', async () => {
     showResults({ outcome: 'first', state: LOGIN });
     account.set('달리는거북이');
     result.set({ outcome: 'first', state: { kind: 'pending' } });
-    expect(m.prompts()).toBe(`${BASE}L전체 순위`);
+    expect(m.prompts()).toBe(`${BASE}L랭킹`);
     account.clear();
     expect(m.prompts()).toBe(BASE);
     await press('l');
@@ -152,10 +152,10 @@ describe('결과 화면(기록 도전) — L 로그인', () => {
     expect(m.prompts()).toBe(`${BASE}L로그인`);
   });
 
-  it('결과 판이 그대로여도 로그인 상태가 바뀌면(다른 탭에서 로그인) 「L 로그인」이 「L 전체 순위」로 바뀐다', () => {
+  it('결과 판이 그대로여도 로그인 상태가 바뀌면(다른 탭에서 로그인) 「L 로그인」이 「L 랭킹」으로 바뀐다', () => {
     showResults({ outcome: 'first', state: LOGIN });
     account.set('달리는거북이');
-    expect(m.prompts()).toBe(`${BASE}L전체 순위`);
+    expect(m.prompts()).toBe(`${BASE}L랭킹`);
     account.clear();
     expect(m.prompts()).toBe(`${BASE}L로그인`);
   });
@@ -182,14 +182,14 @@ describe('결과 화면(기록 도전) — L 로그인', () => {
   });
 });
 
-describe('결과 화면(기록 도전) — L 전체 순위', () => {
+describe('결과 화면(기록 도전) — L 랭킹', () => {
   const RANKED: ResultRank = { outcome: 'best', state: { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } };
 
   beforeEach(() => account.set('달리는거북이'));
 
-  it('로그인했으면 조작 안내 줄 끝에 「L 전체 순위」, L을 누르면 이 판의 코스(트랙 × 노면) 순위 화면', async () => {
+  it('로그인했으면 조작 안내 줄 끝에 「L 랭킹」, L을 누르면 이 판의 코스(트랙 × 노면) 순위 화면', async () => {
     showResults(RANKED);
-    expect(m.prompts()).toBe(`${BASE}L전체 순위`);
+    expect(m.prompts()).toBe(`${BASE}L랭킹`);
     await press('l');
     expect(m.screen()).toBe('leaderboard');
     expect(boards).toEqual([{ trackId: 'city', surface: 'wet' }]);
@@ -200,10 +200,10 @@ describe('결과 화면(기록 도전) — L 전체 순위', () => {
     showResults(RANKED);
     await press('l');
     expect(result.listeners.size).toBe(0);
-    // 전체 순위 화면의 Esc·⌫는 뒤로(메뉴 공통) — 결과 화면의 다시 시작이 아니다
+    // 랭킹 화면의 Esc·⌫는 뒤로(메뉴 공통) — 결과 화면의 다시 시작이 아니다
     await press('{Escape}');
     expect(m.screen()).toBe('results');
-    expect(m.prompts()).toBe(`${BASE}L전체 순위`);
+    expect(m.prompts()).toBe(`${BASE}L랭킹`);
     expect(result.listeners.size).toBe(1);
     await press('l');
     await press('{Backspace}');
@@ -228,16 +228,16 @@ describe('결과 화면(기록 도전) — L 전체 순위', () => {
     for (const board of boardsOf) {
       boards = [];
       showResults(board);
-      expect(m.prompts(), JSON.stringify(board)).toBe(`${BASE}L전체 순위`);
+      expect(m.prompts(), JSON.stringify(board)).toBe(`${BASE}L랭킹`);
       await press('l');
       expect(m.screen(), JSON.stringify(board)).toBe('leaderboard');
       expect(boards, JSON.stringify(board)).toEqual([{ trackId: 'city', surface: 'wet' }]);
     }
   });
 
-  it('「L 전체 순위」 단추를 눌러도 순위 화면', async () => {
+  it('「L 랭킹」 단추를 눌러도 순위 화면', async () => {
     showResults(RANKED);
-    const button = m.$$<HTMLButtonElement>('.mn-bar button').find((b) => b.textContent === 'L전체 순위')!;
+    const button = m.$$<HTMLButtonElement>('.mn-bar button').find((b) => b.textContent === 'L랭킹')!;
     await userEvent.click(button);
     expect(m.screen()).toBe('leaderboard');
   });

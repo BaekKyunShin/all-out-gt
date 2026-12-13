@@ -113,7 +113,7 @@ function stageOf(screen: StageScreen, car = TALL, aspect = 16 / 9): MenuStage {
 }
 
 describe('메뉴 배경 구도', () => {
-  it('구도 영역은 UI가 놓이는 곳(왼쪽 40%, 차고는 아래 22%)과 화면 가장자리를 피한다(전체 순위만 오른쪽 화면 밖으로 반쯤 — 아래 따로)', () => {
+  it('구도 영역은 UI가 놓이는 곳(왼쪽 40%, 차고는 아래 22%)과 화면 가장자리를 피한다(랭킹만 오른쪽 화면 밖으로 반쯤 — 아래 따로)', () => {
     for (const screen of STAGE_SCREENS) {
       const safe = safeArea(screen);
       expect(inside(MENU_SHOTS[screen].frame, safe, 0), screen).toBe(true);
@@ -221,7 +221,7 @@ describe('메뉴 배경 구도', () => {
       }
   });
 
-  it('전체 순위 판이 끝나는 곳(boardEdge — leaderboard.css의 .ol-lb): 판이 최소 폭 710px에서 멈춰 작은 창일수록 화면을 더 덮는다', () => {
+  it('랭킹 판이 끝나는 곳(boardEdge — leaderboard.css의 .ol-lb): 판이 최소 폭 710px에서 멈춰 작은 창일수록 화면을 더 덮는다', () => {
     expect(boardEdge(1920, 1080)).toBeCloseTo(0.4875, 3);
     expect(boardEdge(2560, 1440)).toBeCloseTo(0.4875, 3);
     expect(boardEdge(1280, 720)).toBeCloseTo(0.611, 3);
@@ -230,7 +230,7 @@ describe('메뉴 배경 구도', () => {
     expect(boardEdge(1280, 720)).toBeGreaterThan(MENU_SHOTS.records.frame.x0);
   });
 
-  it('전체 순위: 넓은 창은 기록 화면과 같은 구도(확정 시안 — 판 오른쪽에 차가 온전히 크게), 판이 차 자리를 덮는 좁은 창만 차를 오른쪽으로 민다', () => {
+  it('랭킹: 넓은 창은 기록 화면과 같은 구도(확정 시안 — 판 오른쪽에 차가 온전히 크게), 판이 차 자리를 덮는 좁은 창만 차를 오른쪽으로 민다', () => {
     const base = MENU_SHOTS.leaderboard;
     expect(base).toEqual(MENU_SHOTS.records);
     for (const [w, h] of [
@@ -252,7 +252,7 @@ describe('메뉴 배경 구도', () => {
     expect([at1024.y0, at1024.y1]).toEqual([base.frame.y0, base.frame.y1]);
   });
 
-  it('전체 순위: 창 크기마다 차는 판이 끝나는 곳보다 오른쪽, 넓을수록 온전하다(1280×720 거의 다 · 1024×768도 3분의 2 넘게 화면 안)', () => {
+  it('랭킹: 창 크기마다 차는 판이 끝나는 곳보다 오른쪽, 넓을수록 온전하다(1280×720 거의 다 · 1024×768도 3분의 2 넘게 화면 안)', () => {
     const views: [number, number, number][] = [
       // 폭 · 높이 · 화면 안에 있어야 하는 차 상자 비율
       [1920, 1080, 1],
@@ -276,7 +276,7 @@ describe('메뉴 배경 구도', () => {
     }
   });
 
-  it('전체 순위: 실제 트랙의 출발 그리드(모든 칸 — 열린 쪽 17.5m 남짓)에서 창 크기마다 차 12종이 구도 영역에 든다', () => {
+  it('랭킹: 실제 트랙의 출발 그리드(모든 칸 — 열린 쪽 17.5m 남짓)에서 창 크기마다 차 12종이 구도 영역에 든다', () => {
     for (const def of TRACKS) {
       const track = buildTrack(def.layout);
       for (const slot of gridSlots(8, def.startS, track.length)) {
@@ -299,7 +299,7 @@ describe('메뉴 배경 구도', () => {
     }
   });
 
-  it('창 크기를 바꾸면(setViewport) 전체 순위 구도가 다음 프레임부터 따라간다 — 다른 화면은 그대로', () => {
+  it('창 크기를 바꾸면(setViewport) 랭킹 구도가 다음 프레임부터 따라간다 — 다른 화면은 그대로', () => {
     const s = stageOf('leaderboard', TALL);
     s.setViewport(1920, 1080);
     const wide = screenBox({ ...s.update(0, 16 / 9) }, TALL, 16 / 9);
@@ -930,7 +930,7 @@ describe('메뉴 배경 좌표·보조', () => {
     expect(stageRivalsAfter('account', false)).toBe(false);
   });
 
-  it('기록 도전 설정·전체 순위 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {
+  it('기록 도전 설정·랭킹 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {
     expect(stageShowsRivals('challenge')).toBe(false);
     expect(stageShowsRivals('leaderboard')).toBe(false);
     for (const s of STAGE_SCREENS) if (s !== 'leaderboard') expect(stageShowsRivals(s), s).toBe(true);

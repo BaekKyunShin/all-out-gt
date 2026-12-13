@@ -327,8 +327,8 @@ describe('가입·로그인 성공 답의 닉네임', () => {
 
 describe('설정 화면 계정 줄의 설명', () => {
   it('로그인 전 · 로그인 · 로그아웃 확인', () => {
-    expect(accountDetail({ kind: 'guest' })).toEqual({ value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 전체 순위에 오릅니다.' });
-    expect(accountDetail({ kind: 'member', nickname: '달리는거북이' })).toEqual({ value: '달리는거북이', summary: '기록 도전에서 낸 기록이 전체 순위에 바로 오릅니다.' });
+    expect(accountDetail({ kind: 'guest' })).toEqual({ value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 랭킹에 오릅니다.' });
+    expect(accountDetail({ kind: 'member', nickname: '달리는거북이' })).toEqual({ value: '달리는거북이', summary: '기록 도전에서 낸 기록이 랭킹에 바로 오릅니다.' });
     expect(accountDetail({ kind: 'member', nickname: '달리는거북이', armed: true }).summary).toMatch(/한 번 더 누르면 로그아웃/);
   });
 

@@ -194,13 +194,13 @@ function setPlate(kind: 'menu' | 'result', tod: string): void {
 
 /**
  * 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 + L — 로그인 전(순위 줄이 로그인을 권하는 판)이면 「L 로그인」,
- * 로그인했으면 「L 전체 순위」(그 코스의 순위 화면 — 사용자 결정 2026-12-13, 게임은 rankLineModel.resultLKey · 전체 순위는 5.6). 둘 다 아니면 L 없음.
+ * 로그인했으면 「L 랭킹」(그 코스의 랭킹 화면 — 사용자 결정 2026-12-13, 게임은 rankLineModel.resultLKey · 전체 순위는 5.6). 둘 다 아니면 L 없음.
  */
 function resultPrompts(l: ResultLKey): Prompt[] {
   return [
     { keys: [RETRY], label: '다시 시작' },
     { keys: ['M'], label: '트랙·차 바꾸기' },
-    ...(l ? [{ keys: [LOGIN_KEY], label: l === 'login' ? '로그인' : '전체 순위' }] : []),
+    ...(l ? [{ keys: [LOGIN_KEY], label: l === 'login' ? '로그인' : '랭킹' }] : []),
   ];
 }
 
@@ -356,7 +356,7 @@ function showCard(setup: CardSetup): void {
   labKeys(f, { enter });
 }
 
-// ── 전체 순위 ─────────────────────────────────────────────────────────────
+// ── 랭킹 ─────────────────────────────────────────────────────────────────
 
 interface BoardSetup {
   tab?: ClassTab;
@@ -392,7 +392,7 @@ function showBoard(s: BoardSetup): void {
   const tod = params.get('tod') ?? 'sunset';
   setPlate('menu', tod);
   const f = menuFrame('leaderboard', tod);
-  h('h1', 'k-title mn-head k-enter', f.view, '전체 순위');
+  h('h1', 'k-title mn-head k-enter', f.view, '랭킹');
   const place = h('div', 'ol-lb-place k-enter', f.view);
   let tab: ClassTab = s.tab ?? 'all';
   const prompts = (): Prompt[] => [
@@ -550,7 +550,7 @@ const SECTIONS: { title: string; states: State[] }[] = [
     title: '결과 판 순위 줄',
     states: [
       rank('rank-pending', '확인 중(빈자리)', OUTCOME.best, { kind: 'pending' }),
-      rank('rank-up', '오름 「37위 → 12위 ▲25」 + 조작 안내 줄 「L 전체 순위」', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }),
+      rank('rank-up', '오름 「37위 → 12위 ▲25」 + 조작 안내 줄 「L 랭킹」', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }),
       rank('rank-debut', '처음 — 12위로 등장', OUTCOME.first, { kind: 'rank', rank: 12, total: 1284, lapMs: 92_410 }),
       rank('rank-same', '신기록인데 순위 그대로(숫자만 — 남이 앞지른 경합으로 내려가도 이 모습)', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 91_990 }),
       rank('rank-top1', '1위로 오름', OUTCOME.best, { kind: 'rank', rank: 1, prevRank: 3, total: 1284, lapMs: 91_990 }),
@@ -559,11 +559,11 @@ const SECTIONS: { title: string; states: State[] }[] = [
       rank('rank-failed', '못 올림(인터넷·서버)', OUTCOME.best, { kind: 'failed' }),
       rank('rank-version', '새 버전', OUTCOME.best, { kind: 'version' }),
       rank('rank-rejected', '확인 안 됨', OUTCOME.best, { kind: 'rejected' }),
-      rank('rank-carbest', '이 차로만 빠른 판 — 전체 순위가 바뀌지 않아 줄 없음(올리기는 뒤에서)', OUTCOME.carBest, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95_200 }),
+      rank('rank-carbest', '이 차로만 빠른 판 — 랭킹 순위가 바뀌지 않아 줄 없음(올리기는 뒤에서)', OUTCOME.carBest, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95_200 }),
     ],
   },
   {
-    title: '전체 순위 화면',
+    title: '랭킹 화면',
     states: [
       board('board', '10명(1~3위 메달) + 내 줄(37위, 10위 밖)', { state: 'board', me: 'out' }),
       board('board-me-in', '내가 10위 안(3위 — 흰 판 위의 동메달)', { state: 'board', me: 'in' }),
@@ -571,7 +571,7 @@ const SECTIONS: { title: string; states: State[] }[] = [
       board('board-guest', '로그인 전(내 줄 자리에 안내)', { state: 'board', guest: true }),
       board('board-loading', '불러오는 중(빈 막대)', { state: 'loading' }),
       board('board-error', '못 불러옴(다시 불러오기에 포커스)', { state: 'error' }),
-      board('board-empty', '빈 순위표', { state: 'empty' }),
+      board('board-empty', '빈 랭킹', { state: 'empty' }),
       board('board-s', '등급 탭 S', { state: 'board', tab: 'S', me: 'none' }),
       board('board-a', '등급 탭 A(내 줄 14위)', { state: 'board', tab: 'A', me: 'out' }),
       board('board-b', '등급 탭 B', { state: 'board', tab: 'B', me: 'none' }),

@@ -77,7 +77,7 @@ export interface MenuHandlers {
   /** 타이틀에서 시작했다(그 키·클릭 안에서 부른다 — 랜딩에서 온 사람은 이때 전체 화면을 켠다). */
   titleStart?(): void;
   /**
-   * 온라인 기록판(계정 화면 · 전체 순위 화면이 쓴다). 없으면(시험·옛 경로) 두 화면으로 가는 길이 없다(openAccount·openLeaderboard가 아무 일도
+   * 온라인 기록판(계정 화면 · 랭킹 화면이 쓴다). 없으면(시험·옛 경로) 두 화면으로 가는 길이 없다(openAccount·openLeaderboard가 아무 일도
    * 하지 않고, 결과 화면 · 기록 도전 설정 · 기록 화면에 L이 없다).
    */
   readonly online?: MenuOnline;
@@ -91,7 +91,7 @@ export interface ResultRank {
 
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
- * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 전체 순위)를, 전체 순위 화면이 api.board·account·onUploaded를,
+ * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
  * 설정 화면의 「계정」 줄이 api.logout·account를 쓴다.
  */
 export interface MenuOnline {
@@ -107,12 +107,12 @@ export interface MenuOnline {
   /** 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
   onResult(fn: () => void): () => void;
   /**
-   * 지금(또는 방금 끝낸) 기록 도전의 코스 — 결과 화면의 「L 전체 순위」가 연다. 결과 판의 올림 상태가 아니라 게임의 기록 도전 설정에서 읽는다
+   * 지금(또는 방금 끝낸) 기록 도전의 코스 — 결과 화면의 「L 랭킹」가 연다. 결과 판의 올림 상태가 아니라 게임의 기록 도전 설정에서 읽는다
    * (저장하지 못한 판 · 올리지 않는 판에서도 맞게). 기록 도전 중이 아니면 undefined.
    */
   challengeCourse(): BoardCourse | undefined;
   /**
-   * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위 — App: uploader.onRank) 그 판의 코스를 알린다. 전체 순위 화면이 보고 있는 코스면
+   * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위 — App: uploader.onRank) 그 판의 코스를 알린다. 랭킹 화면이 보고 있는 코스면
    * 한 번 더 묻는다(로그인하고 돌아온 순위 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
    */
   onUploaded(fn: (course: BoardCourse) => void): () => void;
@@ -158,11 +158,11 @@ export interface MenuContext {
   /** 계정 화면이 열린 까닭(마지막 openAccount). 계정 화면만 읽는다. */
   readonly accountIntent: AccountIntent;
   /**
-   * 전체 순위 화면을 연다(openAccount와 같이 이력에 남아 Esc로 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
+   * 랭킹 화면을 연다(openAccount와 같이 이력에 남아 Esc로 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
    * course = 볼 코스(트랙 × 노면). 온라인 기록판이 없으면(on.online 없음) 아무 일도 하지 않는다.
    */
   openLeaderboard(course: BoardCourse): void;
-  /** 전체 순위 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체). 전체 순위 화면만 읽는다. 한 번도 열지 않았으면 undefined. */
+  /** 랭킹 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체). 랭킹 화면만 읽는다. 한 번도 열지 않았으면 undefined. */
   readonly boardCourse: BoardCourse | undefined;
   /** 뒤로(Esc/Backspace와 같다): 온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. */
   back(): void;

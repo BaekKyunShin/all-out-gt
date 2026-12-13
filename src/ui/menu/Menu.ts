@@ -33,7 +33,7 @@ const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garag
 
 /**
  * 이력이 비었을 때 뒤로(Esc/Backspace) 가는 곳: 그 화면의 윗단계. 평소에는 온 화면(이력)으로 돌아간다.
- * 일시정지는 레이스로 돌아가고, 타이틀·결과는 뒤가 없다. 계정·전체 순위 화면은 openAccount·openLeaderboard(go)로만 열려 늘 온 화면이 이력에 있다.
+ * 일시정지는 레이스로 돌아가고, 타이틀·결과는 뒤가 없다. 계정·랭킹 화면은 openAccount·openLeaderboard(go)로만 열려 늘 온 화면이 이력에 있다.
  */
 const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
   main: 'title',
@@ -60,7 +60,7 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  *
  * - root: 화면 전체를 덮는 빈 `section.mn-screen.mn-screen--<이름>`. 화면이 바뀌면 메뉴가 통째로 지운다.
  * - ctx(MenuContext): 저장 데이터(`save`), 고른 차(`car`·`selectCar`·`selectPaint`), 전환(`go`·`back` — 아래 "뒤로 가기",
- *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로, 전체 순위 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽는다),
+ *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽는다),
  *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toChallengeSetup`·`resume`·`on.previewConditions`),
  *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것), 포커스 범위(`focus`), `setPrompts`.
  * - 돌려주는 ScreenHandle: `prompts`(조작 안내 줄), `focus?`(처음 포커스할 항목), `onKey?`(공통 처리보다 먼저, true면 끝),
@@ -101,7 +101,7 @@ export class Menu {
   private preparing: RaceKind = 'race';
   /** 계정 화면을 연 까닭(마지막 openAccount). */
   private accountIntent: AccountIntent = 'login';
-  /** 전체 순위 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체라 화면이 「같은 열림」을 알아본다). */
+  /** 랭킹 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체라 화면이 「같은 열림」을 알아본다). */
   private boardCourse: BoardCourse | undefined;
 
   constructor(parent: HTMLElement, save: SaveStore, handlers: MenuHandlers) {
@@ -163,7 +163,7 @@ export class Menu {
   }
 
   /**
-   * 전체 순위 화면을 연다(화면의 ctx.openLeaderboard와 같다): openAccount처럼 지금 화면이 이력에 남아 Esc로 그 화면으로 돌아가고,
+   * 랭킹 화면을 연다(화면의 ctx.openLeaderboard와 같다): openAccount처럼 지금 화면이 이력에 남아 Esc로 그 화면으로 돌아가고,
    * 결과 화면에서 열어도 게임을 메뉴 배경으로 돌리지 않는다(결과 판·순위 줄이 그대로 남는다). 온라인 기록판이 없으면 아무 일도 없다.
    */
   openLeaderboard(course: BoardCourse): void {

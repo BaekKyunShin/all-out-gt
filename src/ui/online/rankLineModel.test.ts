@@ -42,7 +42,7 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
     expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 10, total: 40, lapMs: 1 }, 'best')).toEqual({ kind: 'rank', rank: '12', rankN: 12, total: '40명' });
   });
 
-  it('1~3위도 숫자만 — 메달은 전체 순위 화면에만(사용자 결정 2026-12-13)', () => {
+  it('1~3위도 숫자만 — 메달은 랭킹 화면에만(사용자 결정 2026-12-13)', () => {
     expect(rankLineView({ kind: 'rank', rank: 1, prevRank: 3, total: 40, lapMs: 1 }, 'best')).toEqual({
       kind: 'rank',
       rank: '1',
@@ -60,7 +60,7 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
   it('못 올림·새 버전·확인 안 됨은 한 줄 안내', () => {
     expect(rankLineView({ kind: 'failed' }, 'best')).toEqual({ kind: 'note', text: RANK_TEXT.failed });
     expect(rankLineView({ kind: 'version' }, 'best')).toEqual({ kind: 'note', text: '새 버전이 나왔습니다. 새로 고침하고 다시 달려 주세요' });
-    expect(rankLineView({ kind: 'rejected' }, 'best')).toEqual({ kind: 'note', text: '기록을 확인하지 못해 순위에 올리지 않았습니다' });
+    expect(rankLineView({ kind: 'rejected' }, 'best')).toEqual({ kind: 'note', text: '기록을 확인하지 못해 랭킹에 올리지 않았습니다' });
   });
 
   it('화면에 「타임 트라이얼」·「고스트」를 쓰지 않는다', () => {
@@ -88,7 +88,7 @@ describe('resultLKey — 결과 화면(기록 도전)의 L 키', () => {
     }
   });
 
-  it('로그인했으면 어떤 판이든(순위 상태가 없는 느린 판도) 그 코스의 전체 순위', () => {
+  it('로그인했으면 어떤 판이든(순위 상태가 없는 느린 판도) 그 코스의 랭킹', () => {
     for (const k of ['first', 'best', 'carBest', 'slower', 'close', 'tie', 'unsaved'] as const) expect(resultLKey(undefined, k, true), k).toBe('board');
     for (const s of [{ kind: 'pending' }, { kind: 'failed' }, { kind: 'version' }, { kind: 'rejected' }, { kind: 'login' }, RANK] as const) {
       expect(resultLKey(s, 'best', true), s.kind).toBe('board');

@@ -12,7 +12,7 @@ import '../../styles/global.css';
 import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 /**
- * 전체 순위 화면(메뉴 화면 `leaderboard` — 계획 Task 5.6, 설계 2-3, 확정 시안 lab/leaderboard.html): 코스(트랙 × 노면) 하나의 순위.
+ * 랭킹 화면(메뉴 화면 `leaderboard` — 계획 Task 5.6, 설계 2-3, 확정 시안 lab/leaderboard.html): 코스(트랙 × 노면) 하나의 순위.
  * 여는 길은 openLeaderboard(코스) — 온 화면이 이력에 남아 Esc로 돌아간다. 등급 탭 ←→·Q/E, 늦게 온 옛 답은 버린다.
  */
 
@@ -94,17 +94,17 @@ const sub = (): string => m.$('.ol-lb__track .k-track__sub')?.textContent ?? '';
 const message = (): string => m.$('.ol-lb__msgline')?.textContent ?? '';
 const queries = (): BoardQuery[] => api.boards.map((c) => c.q);
 
-describe('전체 순위 — 여는 길', () => {
+describe('랭킹 — 여는 길', () => {
   it('온라인 기록판이 없으면(옛 경로) 열지 않는다', () => {
     m.online = undefined;
     openFromMain();
     expect(m.screen()).toBe('main');
   });
 
-  it('열면 제목 「전체 순위」 + 그 코스(트랙 이름 · 노면), 배경 카메라는 순위 화면 구도', () => {
+  it('열면 제목 「랭킹」 + 그 코스(트랙 이름 · 노면), 배경 카메라는 순위 화면 구도', () => {
     openFromMain({ trackId: 'city', surface: 'wet' });
     expect(m.screen()).toBe('leaderboard');
-    expect(m.$('.mn-head')?.textContent).toBe('전체 순위');
+    expect(m.$('.mn-head')?.textContent).toBe('랭킹');
     expect(m.$('.ol-lb__track .k-track__name')?.textContent).toBe('네오 시티 서킷');
     expect(sub()).toBe('젖은 노면');
     expect(m.calls.stage.at(-1)).toBe('leaderboard');
@@ -127,7 +127,7 @@ describe('전체 순위 — 여는 길', () => {
   });
 });
 
-describe('전체 순위 — 순위표', () => {
+describe('랭킹 — 순위표', () => {
   it('답이 오면 10명 + 10위 밖 내 줄(「⋮」 뒤), 노면 옆에 인원', async () => {
     account.set('달리는거북이');
     openFromMain();
@@ -152,7 +152,7 @@ describe('전체 순위 — 순위표', () => {
   });
 });
 
-describe('전체 순위 — 판 높이', () => {
+describe('랭킹 — 판 높이', () => {
   /** 판 높이(들어오는 연출을 끝낸 뒤). */
   const height = async (): Promise<number> => {
     await settle();
@@ -202,7 +202,7 @@ describe('전체 순위 — 판 높이', () => {
   });
 });
 
-describe('전체 순위 — 등급 탭', () => {
+describe('랭킹 — 등급 탭', () => {
   it('←→·Q/E로 전체 · S · A · B를 옮기며 그 등급을 묻고(빈 막대부터), 끝에서 멈춘다', async () => {
     openFromMain();
     api.last.answer(ok(TEN));
@@ -271,14 +271,14 @@ describe('전체 순위 — 등급 탭', () => {
   });
 });
 
-describe('전체 순위 — 못 불러옴', () => {
-  it('「순위를 불러오지 못했습니다」 + 다시 불러오기에 포커스 · 안내 줄 Enter 다시 불러오기 → Enter로 같은 탭을 다시 묻는다', async () => {
+describe('랭킹 — 못 불러옴', () => {
+  it('「랭킹을 불러오지 못했습니다」 + 다시 불러오기에 포커스 · 안내 줄 Enter 다시 불러오기 → Enter로 같은 탭을 다시 묻는다', async () => {
     account.set('달리는거북이');
     openFromMain();
     await press('{ArrowRight}');
     api.last.answer({ ok: false, error: 'offline' });
     await settle();
-    expect(message()).toBe('순위를 불러오지 못했습니다');
+    expect(message()).toBe('랭킹을 불러오지 못했습니다');
     const retry = m.$('.ol-lb__retry');
     expect(retry?.textContent).toBe('다시 불러오기');
     expect(m.focused()).toBe(retry);
@@ -299,7 +299,7 @@ describe('전체 순위 — 못 불러옴', () => {
     api.last.answer(ok({} as Board));
     await settle();
     expect(skeleton()).toBe(0);
-    expect(message()).toBe('순위를 불러오지 못했습니다');
+    expect(message()).toBe('랭킹을 불러오지 못했습니다');
     expect(m.focused()).toBe(m.$('.ol-lb__retry'));
   });
 
@@ -314,7 +314,7 @@ describe('전체 순위 — 못 불러옴', () => {
   });
 });
 
-describe('전체 순위 — 로그인 전', () => {
+describe('랭킹 — 로그인 전', () => {
   it('내 줄 자리에 안내 한 줄 + 안내 줄 「L 로그인」 → 계정 화면(로그인)', async () => {
     openFromMain();
     api.last.answer(ok(TEN));
@@ -463,7 +463,7 @@ describe('전체 순위 — 로그인 전', () => {
   });
 });
 
-describe('전체 순위 — 판이 끝나는 곳', () => {
+describe('랭킹 — 판이 끝나는 곳', () => {
   afterEach(() => page.viewport(1280, 720));
 
   it.each([
@@ -482,7 +482,7 @@ describe('전체 순위 — 판이 끝나는 곳', () => {
   });
 });
 
-describe('전체 순위 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 있다)', () => {
+describe('랭킹 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 있다)', () => {
   /** 게임처럼 메뉴 옆에 HUD의 기록 도전 결과 판(오른쪽)을 띄우고 결과 화면 → L로 순위 화면을 연다. */
   async function overResults(): Promise<HTMLElement> {
     const hud = document.createElement('div');
@@ -540,7 +540,7 @@ describe('전체 순위 — 결과 화면에서 열었을 때(결과 판이 뒤�
   });
 });
 
-describe('전체 순위 — 화면이 치워진 뒤', () => {
+describe('랭킹 — 화면이 치워진 뒤', () => {
   it('늦게 온 답·로그인 바뀜은 사라진 화면을 건드리지 않는다(온 화면의 안내 줄 그대로)', async () => {
     openFromMain();
     const pending = api.last;

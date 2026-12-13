@@ -6,7 +6,7 @@ import { CLASS_TABS, type BoardLine, type BoardView, type ClassTab } from './boa
 import { medal } from './medal';
 
 /**
- * 전체 순위 화면의 판(설계 2-0 · 2-3): 코스 머리(지도 · 트랙 이름 · 노면 · 인원) + 등급 탭 → 순위표.
+ * 랭킹 화면의 판(설계 2-0 · 2-3): 코스 머리(지도 · 트랙 이름 · 노면 · 인원) + 등급 탭 → 순위표.
  * 화면 제목·조작 안내 줄·키는 메뉴 화면(5.6 `leaderboard`)이 맡고, 이것은 그 안의 판 하나만 그린다(시안 lab/leaderboard.ts도 같은 것을 부른다).
  *
  * 순위표 한 줄 = 순위 · 닉네임 · 차(등급 + 짧은 이름) · 시각 · 1위와의 차이. 숫자 열은 오른쪽 끝에 맞춘다(레이스 결과표와 같다).
@@ -121,7 +121,7 @@ export class LeaderboardView {
   set(d: LeaderboardData): void {
     const total = d.state.kind === 'board' && !d.state.view.empty ? ` · ${d.state.view.total}` : '';
     this.head.set({ ...d.track, sub: `${d.surface}${total}` });
-    this.el.setAttribute('aria-label', `${d.track.name} ${d.surface} 전체 순위`);
+    this.el.setAttribute('aria-label', `${d.track.name} ${d.surface} 랭킹`);
     for (const b of this.tabs) {
       const on = b.dataset.tab === d.tab;
       b.classList.toggle('is-selected', on);
@@ -136,7 +136,7 @@ export class LeaderboardView {
     const s = d.state;
     if (s.kind === 'error') {
       const msg = h('div', 'ol-lb__msg', this.body);
-      h('p', 'ol-lb__msgline', msg, '순위를 불러오지 못했습니다');
+      h('p', 'ol-lb__msgline', msg, '랭킹을 불러오지 못했습니다');
       this.retry = button(msg, '다시 불러오기', () => this.on.onRetry());
       this.retry.classList.add('ol-lb__retry');
       return;

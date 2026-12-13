@@ -3,7 +3,7 @@ import type { Surface } from '../../../data/challenge';
 import type { ChallengeSlot, GhostEntry, GhostStore } from '../../../save/ghostStore';
 import { BOARD_TEXT, boardCourse, boardQuery, recordsBoardCourse, stepTab } from './leaderboardModel';
 
-describe('전체 순위 화면 — 요청', () => {
+describe('랭킹 화면 — 요청', () => {
   it('「전체」 탭은 등급 없이, 등급 탭은 그 등급으로 그 코스(트랙 × 노면)를 묻는다', () => {
     const course = { trackId: 'coast', surface: 'wet' } as const;
     expect(boardQuery(course, 'all')).toEqual({ trackId: 'coast', surface: 'wet' });
@@ -12,7 +12,7 @@ describe('전체 순위 화면 — 요청', () => {
   });
 });
 
-describe('전체 순위 화면 — 등급 탭 ←→ · Q/E', () => {
+describe('랭킹 화면 — 등급 탭 ←→ · Q/E', () => {
   it('전체 · S · A · B 차례로 옮기고 끝에서 멈춘다(돌지 않는다 — 메뉴의 좌우 규칙)', () => {
     expect(stepTab('all', 1)).toBe('S');
     expect(stepTab('S', 1)).toBe('A');
@@ -24,7 +24,7 @@ describe('전체 순위 화면 — 등급 탭 ←→ · Q/E', () => {
   });
 });
 
-describe('전체 순위 화면 — 들어가는 곳의 코스', () => {
+describe('랭킹 화면 — 들어가는 곳의 코스', () => {
   it('그 트랙 × 지금 고른 날씨의 노면(맑음·안개 = 마름 · 비 = 젖음 · 눈 = 눈 — 기록 도전 칸과 같다)', () => {
     expect(boardCourse('coast', 'clear')).toEqual({ trackId: 'coast', surface: 'dry' });
     expect(boardCourse('coast', 'fog')).toEqual({ trackId: 'coast', surface: 'dry' });
@@ -37,8 +37,8 @@ describe('전체 순위 화면 — 들어가는 곳의 코스', () => {
     expect(boardCourse('nowhere', 'clear')).toBeUndefined();
   });
 
-  it('들어가는 키의 이름은 「전체 순위」(결과 화면 · 기록 도전 설정 · 기록 화면이 같다)', () => {
-    expect(BOARD_TEXT.open).toBe('전체 순위');
+  it('들어가는 키의 이름은 「랭킹」(결과 화면 · 기록 도전 설정 · 기록 화면이 같다)', () => {
+    expect(BOARD_TEXT.open).toBe('랭킹');
   });
 });
 
