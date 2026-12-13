@@ -146,7 +146,7 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
   // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.
-  expect(html).toMatch(/<html lang="ko" data-font="e" data-auth="out">/);
+  expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
   expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
   expect(html).toContain('data-acct-menu hidden');
   expect(html).toContain('로그인 준비 중 · 기록은 이 브라우저에 저장돼요');

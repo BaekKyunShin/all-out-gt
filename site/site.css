@@ -58,7 +58,7 @@
   color-scheme: dark;
 }
 /*
- * 제목 글꼴 후보. d = G마켓 산스, e = LINE Seed Sans KR, f = SUIT, a = 원티드 산스(비교용).
+ * 제목 글꼴 후보. a = 원티드 산스(기본, 사용자 선택), d = G마켓 산스, e = LINE Seed Sans KR, f = SUIT.
  * e LINE Seed Sans KR·f SUIT·a 원티드 산스는 SIL OFL, d G마켓 산스는 G마켓이 무료로 배포하는 글꼴(공식 안내는 OFL, 원문 파일은 고를 때 다시 확인).
  * 사용자 피드백(2026-12-12 14:42): 원티드 산스는 단순하고 검은고딕·페이퍼로지는 촌스럽다 → b·c는 뺐다.
  * 같은 꼴의 블록 하나만 쓴다. 바꾸지 않는 변수는 :root 기본값을 따른다. 18px 아래 글은 어느 후보든 Pretendard.
@@ -104,9 +104,14 @@ html[data-font='f'] {
   --num-w: 800;
   --num-ls: -0.02em;
 }
-/* a(Wanted Sans, 비교용): 큰 제목 800·-0.015em, 첫 화면 한 줄 700·-0.01em, 버튼·작은 제목 자간 0. 두 줄 제목 행간 1.28. */
+/* a(Wanted Sans Variable, 굵기 400~1000): 사용자 선택(2026-12-13). 굵게는 살짝만: 첫 화면 한 줄·칸 제목 700, 버튼·카드 제목 600, 큰 숫자 700.
+ * 자간·행간은 :root 기본(-0.015em·-0.01em·0, 행간 1.28) 그대로 둬서 숨 쉬게 한다. 가변 글꼴이라 가짜 굵게는 생기지 않는다. */
 html[data-font='a'] {
   --font-display: 'Wanted Sans Variable', 'Wanted Sans', var(--font);
+  --display-w1: 700;
+  --display-w2: 700;
+  --display-w-sm: 600;
+  --num-w: 700;
 }
 /* 제목 글꼴을 쓰는 자리: 첫 화면 한 줄, 칸 제목(h2). 작은 제목 글(카드 제목·시작 버튼)과 큰 숫자는 각자의 변수. 본문·소식 줄·질문 답은 Pretendard 그대로. */
 .hero__line,
@@ -1491,6 +1496,14 @@ html[data-auth='in'] .faq__store .only-in {
   color: var(--text-3);
   font-size: 12px;
   line-height: 1.7;
+}
+/* 라이선스·상표 한 줄(사용자 요청 2026-12-13): 12px Pretendard로 약 752px. 60em(720px) 제한이 줄을 꺾었다.
+ * 1024px 이상에서는 본문 폭(최소 976px)에 넉넉히 들어가므로 제한을 풀고 한 줄로 둔다. 그보다 좁으면 자연스럽게 줄바꿈. */
+@media (min-width: 1024px) {
+  .foot__legal {
+    max-width: none;
+    white-space: nowrap;
+  }
 }
 
 /* ───────── 안내 시트 ───────── */
