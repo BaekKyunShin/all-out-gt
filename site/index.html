@@ -489,8 +489,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         <h2 id="info-bug-title">버그 제보</h2>
-        <!-- 받는 곳은 빌드 설정으로 정한다. VITE_TALLY_FORM_ID가 있으면 아래 양식 대신 Tally 양식을 끼우고(data-bug-tally),
-             VITE_BUG_FORM_ENDPOINT가 있으면 이 양식을 그 주소로 보낸다. 둘 다 없으면 보내기 버튼이 꺼져 있고 아무 데도 보내지 않는다. -->
+        <!-- 보내는 곳은 빌드 설정(VITE_BUG_FORM_ENDPOINT)으로 정한다. 비어 있으면 보내기 버튼이 꺼져 있고 아무 데도 보내지 않는다. -->
         <form class="bug" data-bug-form novalidate>
           <label class="bug__field">
             <span>어떤 문제가 있었나요?</span>
@@ -528,9 +527,6 @@
           <button type="submit" class="btn bug__send" data-bug-send disabled>보내기</button>
           <p class="bug__closed" data-bug-closed>제보 접수는 곧 열려요.</p>
         </form>
-        <div class="bug-tally" data-bug-tally hidden>
-          <p class="bug__hint">원인을 찾으려고 브라우저 정보와 화면 크기를 함께 보내요.</p>
-        </div>
       </div>
     </dialog>
 

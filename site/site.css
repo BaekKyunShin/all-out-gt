@@ -1837,25 +1837,6 @@ html:not(.js) .sheet--info:target .sheet__close {
 .bug[data-open='1'] .bug__closed {
   display: none;
 }
-.bug-tally {
-  display: grid;
-  gap: 12px;
-}
-.bug-tally iframe {
-  display: block;
-  width: 100%;
-  min-height: 360px;
-  border: 0;
-}
-.bug-tally__alt {
-  color: var(--text-2);
-  font-size: 14px;
-}
-.bug-tally__alt a {
-  color: var(--text-1);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 
 /* ───────── 게임으로 넘어갈 때 덮개 ───────── */
 .launch {

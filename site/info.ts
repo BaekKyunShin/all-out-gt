@@ -4,18 +4,9 @@
  * - 여는 링크는 `#info-…` 주소라 스크립트가 없어도 그 자리로 가서 펼쳐진다(site.css :target).
  * - showModal()이 뒤쪽을 막고 Esc로 닫힌다. 닫히면 연 버튼으로 초점을 돌려준다.
  *
- * 버그 제보 받는 곳은 빌드 설정 두 가지 중 하나로 정한다(둘 다 있으면 Tally가 먼저).
- * - VITE_TALLY_FORM_ID: Tally 양식 ID(tally.so/r/뒤의 영문·숫자). 창 안에 Tally 양식을 끼워 보여 준다.
- *   스크립트(tally.so/widgets/embed.js)는 창을 처음 열 때 한 번만 불러온다. 숨은 칸 ua·screen에 브라우저 정보와 화면 크기를 넘긴다.
- * - VITE_BUG_FORM_ENDPOINT: Formspree처럼 폼 데이터를 POST로 받는 https 주소. 우리 양식을 그대로 쓴다.
- * 둘 다 비어 있으면 보내기 버튼이 꺼진 채로 「제보 접수는 곧 열려요」만 보이고, 아무 데도 보내지 않는다.
+ * 버그 제보 보내는 곳은 빌드 설정 VITE_BUG_FORM_ENDPOINT(Formspree 폼 주소처럼 폼 데이터를 POST로 받는 https 주소).
+ * 비어 있으면 보내기 버튼이 꺼진 채로 「제보 접수는 곧 열려요」만 보이고, 아무 데도 보내지 않는다.
  */
-
-declare global {
-  interface Window {
-    Tally?: { loadEmbeds: () => void };
-  }
-}
 
 export interface BugDraft {
   message: string;
@@ -42,25 +33,6 @@ export function bugEndpoint(raw: string | undefined): string {
   return /^https:\/\/[^\s]+$/.test(v) ? v : '';
 }
 
-/** Tally 양식 ID: 영문·숫자 3~20자만 받는다. 아니면 빈 값(쓰지 않음). */
-export function tallyFormId(raw: string | undefined): string {
-  const v = (raw ?? '').trim();
-  return /^[A-Za-z0-9]{3,20}$/.test(v) ? v : '';
-}
-
-/** 창 안에 끼울 Tally 주소. 숨은 칸 ua(300자까지)·screen을 같은 이름의 주소 값으로 넘긴다. */
-export function tallyEmbedUrl(id: string, info: { ua: string; screen: string }): string {
-  const q = [
-    'alignLeft=1',
-    'hideTitle=1',
-    'transparentBackground=1',
-    'dynamicHeight=1',
-    `ua=${encodeURIComponent(info.ua.slice(0, 300))}`,
-    `screen=${encodeURIComponent(info.screen)}`,
-  ].join('&');
-  return `https://tally.so/embed/${id}?${q}`;
-}
-
 export function mountInfo(): void {
   const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[data-info]')];
   if (dialogs.length === 0) return;
@@ -72,7 +44,6 @@ export function mountInfo(): void {
     opener = from;
     d.showModal();
     d.scrollTop = 0;
-    d.dispatchEvent(new Event('info:open'));
   };
 
   document.addEventListener('click', (e) => {
@@ -94,58 +65,11 @@ export function mountInfo(): void {
     });
   }
 
-  mountBugForm();
-
   // 주소에 #info-…가 붙어 오면 그 창을 바로 연다.
   const fromHash = dialogs.find((d) => location.hash === `#${d.id}`);
   if (fromHash) open(fromHash.dataset.info ?? '', null);
-}
 
-/** Tally 양식을 창 안에 끼운다. 스크립트는 창을 처음 열 때 한 번만 불러온다. */
-function mountTally(form: HTMLFormElement, id: string): void {
-  const box = document.querySelector<HTMLElement>('[data-bug-tally]');
-  const dialog = form.closest('dialog');
-  if (!box || !dialog) return;
-  form.hidden = true;
-  box.hidden = false;
-
-  const frame = document.createElement('iframe');
-  frame.title = '버그 제보 양식';
-  frame.loading = 'lazy';
-  frame.dataset.tallySrc = tallyEmbedUrl(id, {
-    ua: navigator.userAgent,
-    screen: `${window.screen.width}x${window.screen.height}`,
-  });
-  box.prepend(frame);
-
-  const fallback = (): void => {
-    if (!frame.src) frame.src = frame.dataset.tallySrc ?? '';
-    if (box.querySelector('.bug-tally__alt')) return;
-    const p = document.createElement('p');
-    p.className = 'bug-tally__alt';
-    const a = document.createElement('a');
-    a.href = `https://tally.so/r/${id}`;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.textContent = '제보 양식 새 창으로 열기';
-    p.append('양식이 보이지 않으면 ', a);
-    box.append(p);
-  };
-
-  let started = false;
-  dialog.addEventListener('info:open', () => {
-    if (started) return;
-    started = true;
-    const s = document.createElement('script');
-    s.src = 'https://tally.so/widgets/embed.js';
-    s.async = true;
-    s.onload = (): void => {
-      if (window.Tally) window.Tally.loadEmbeds();
-      else fallback();
-    };
-    s.onerror = fallback;
-    document.head.append(s);
-  });
+  mountBugForm();
 }
 
 function mountBugForm(): void {
@@ -154,11 +78,6 @@ function mountBugForm(): void {
   const ua = form.querySelector<HTMLInputElement>('[data-bug-ua]');
   const status = form.querySelector<HTMLElement>('[data-bug-status]');
   const send = form.querySelector<HTMLButtonElement>('[data-bug-send]');
-  const tally = tallyFormId(import.meta.env.VITE_TALLY_FORM_ID as string | undefined);
-  if (tally) {
-    mountTally(form, tally);
-    return;
-  }
   const endpoint = bugEndpoint(import.meta.env.VITE_BUG_FORM_ENDPOINT as string | undefined);
 
   if (ua && ua.value === '') ua.value = navigator.userAgent.slice(0, 400);
