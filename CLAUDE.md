@@ -13,8 +13,11 @@ ALL OUT GT — Three.js(WebGL) 기반 브라우저 3D 레이싱 게임(2026-12-1
 | `npm test` | 단위 테스트(vitest `unit`, node) — `src/**/*.test.ts` |
 | `npm run test:browser` | 실제 크로미움에서 WebGL·셰이더·DOM — `*.browser.test.ts`. 파일은 순서대로 돈다(`fileParallelism: false` — 동시에 돌리면 GPU 경합으로 매번 다른 시험이 시간 초과) |
 | `npm run test:slow` | 긴 시뮬레이션(AI 완주 등) — `*.slow.test.ts` + 게임 전체를 짓는 브라우저 시험(트랙 바꾸기) — `*.browser.slow.test.ts`(다른 브라우저 시험과 같이 돌면 탭 메인 스레드를 막아 그쪽이 시간 초과) |
+| `npm run test:engines` | 엔진 간 결정론 — `*.engines.test.ts`를 크로미움·WebKit·파이어폭스에서 돌려 Node가 만든 기준과 비트까지 견준다(같은 파일을 `npm test`가 Node에서도 돈다) |
 | `npm run test:e2e` | Playwright. 직접 `vite build && vite preview`(4173)를 띄운다. 크로미움 전체 + WebKit은 `@smoke`만 |
 | `npm run typecheck` / `npm run build` | 타입 검사 / 타입 검사 + 빌드 |
+
+CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 타입 검사·`npm test`·`test:engines`·랜딩과 빌드 E2E(`e2e/site.spec.ts`·`build.spec.ts`, 크로미움). GPU가 필요한 `test:browser`·레이스 E2E는 돌리지 않는다(로컬 맥에서).
 
 성능 측정(배포 빌드엔 안 들어감): `npx vite build --mode perf --outDir dist-perf` → 주소에 `lab=1`(또는 `off=shadow,probe,…`)이면 성능 실험실(`src/app/perfLab`, `window.__apexLab`)이 붙는다. `scripts/perf/{profile,shots,compareBuilds,reveal}.mjs` — 각 파일 첫 주석에 실행법. 이 맥에서는 GPU 타이머 대신 직렬 일(프레임마다 GPU 기다림)·상한 없는 간격으로 잰다.
 
@@ -80,7 +83,7 @@ src/app      App(저장소→Game→Menu) · Game(주행 장면·게임 루프) 
 src/sim      순수 시뮬레이션 — vehicle(물리·타이어·파워트레인·스탯 보정) · track(곡선·위치 조회·노면) · collision
              race(progress 체크포인트·섹터·역주행 · standings · session · slipstream · drift) · ai(racingLine 곡률 최소화 · driver)
              race 기록 도전: soloRun(한 대 한 틱) · ghostRecorder(조작 변화·30Hz 움직임) · ghostCodec(바이트) · ghostPlayback(재생·표지 시각) · soloReplay(조작 기록으로 다시 달리기)
-             step(`SIM_STEP` 120Hz·`MARK_M` 10m 표지) · version(`SIM_VERSION`)
+             step(`SIM_STEP` 120Hz·`MARK_M` 10m 표지) · version(`SIM_VERSION`) · math(DMath 결정론 수학) · track/catmullRom(자체 곡선)
 src/render   core(pipeline·후처리·motionBlur·speedEffect·quality) · env(사진 하늘·PMREM 반사맵) · car(실사 모델 로더 modelCar/carModels + 파라메트릭 차체 · lampSide 뒤 램프 속 빛 표시 · ghostCar 반투명한 차 · ghostTail 미등 덮개 무늬)
              track(도로·지형, seaside(바다 쪽 낮은 방호벽·유리 난간 구간), scenery/: city·cityPlan·venue·propsPlan/streetProps·trees·massing/rooftops/storefront·buildingMaterial·skylineMaterial·farShore)
              water(바다: waves 거스트너 파·seaState·shoreField·oceanGrid·ocean 재질·seawall 안벽/방파석) · fx · weather · camera(chase·cinematic)
@@ -109,6 +112,8 @@ src/data     차 12종 스펙 · 트랙 · 시간대·날씨 · 기록 도전 �
 - **셰이더 재컴파일 방지**: 광원 수·후처리 효과 목록은 만들 때 고정하고 세기만 바꾼다(끄는 대신 0). 가로등 불빛은 대부분 도로 셰이더에서 계산하고, 밤에 차 주변 몇 개만 고정 개수의 실제 점광원으로 켠다(`src/render/track/lampLights.ts`).
 - **tsconfig `erasableSyntaxOnly`**: enum·생성자 매개변수 속성(`constructor(private x)`) 금지 → const 객체·유니온, 필드 직접 선언.
 - **커밋**: 한국어 `type: 요약`(명사형 종결·마침표 없음·35자 이내), 본문은 필요할 때만. `git add`는 파일 경로를 하나씩.
+- **CI**: PR은 GitHub Actions 검사가 모두 초록일 때만 합친다(`gh pr checks <번호> --watch`). 랜딩(`site/`)이나 화면 구성을 바꾸면 그 E2E 기대값도 같은 PR에서 고친다(낡은 기대값이 쌓여 랜딩 E2E가 여러 개 깨진 채 합쳐진 적이 있다 — 2026-12-13).
+- **결정론 수학**: `src/sim`에서는 `Math.sin`·`cos`·`tan`·`atan`·`atan2`·`pow`·`exp`·`log`·`hypot` 같은 초월 함수·`**`·`Math.random`과 three 같은 패키지를 쓰지 않고 `DMath`(`src/sim/math/detMath.ts`)·자체 Catmull-Rom(`src/sim/track/catmullRom.ts`)을 쓴다. 엔진·OS·Node 빌드마다 마지막 자리가 달라(맥 Node와 리눅스 Node도 다르다) 기준값 시험과 온라인 기록판 검증이 갈린다. `src/sim/math/detGuard.test.ts`가 지킨다.
 - **웹 배포는 사용자 승인 후**에만. 푸시·배포를 임의로 하지 않는다.
 - **비밀값**: Sketchfab 토큰은 `.env.local`(`SKETCHFAB_TOKEN`, gitignore)에 있다. 값을 읽어 출력하거나 문서·커밋에 쓰지 않는다.
 - **라이선스**: 차 모델 10종이 비상업(NC) 라이선스라 판매 불가, 파생물도 같은 조건. 새 에셋은 반드시 `credits.json`에 출처를 남긴다 — 게임 안 크레딧 화면(메인에서 C)이 이 파일을 그대로 읽어 보여 준다(출처 표기 의무).
@@ -166,9 +171,10 @@ vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
 - 도시 전체를 덮는 장식을 칸으로 나눌 때(`scenery/tiles.ts`): 작은 것까지 잘게 나누면 그리기 횟수(CPU)가 덜 그리는 정점보다 비싸다(삼각형 5만 개 이상·3×3칸 이하만). 나눈 칸은 반사 프로브 선택을 원본 기준으로 물려받는다(`userData.probeWorthy`).
 - 출발 신호 대기 시간은 장면을 지을 때 `Math.random`으로 뽑는다 → 물체 수가 바뀌면(three UUID) 고정 시드 스크린샷도 출발 뒤가 어긋난다. 그런 비교는 `shots.mjs`의 시네마틱 장면으로.
 - 물리(접지·관성·조향·안정성 보조)를 바꾸면 차고 핸들링 스탯 원본이 낡는다 → `src/data/handling.slow.test.ts`가 깨지고, `UPDATE_HANDLING_META=1 npx vitest run --project slow src/data/handling.slow.test.ts`로 다시 만든다(약 10초).
-- 물리 코드나 주행에 닿는 데이터(차 스펙·노면 접지 `SURFACE_GRIP`·보조 묶음·트랙 모양·출발 자리)를 바꾸면 물리 입력 지문(`src/sim/simFingerprint.test.ts`)이나 기록 도전 기준값(`src/sim/race/soloGolden.test.ts`)이 깨진다 → `src/sim/version.ts`의 `SIM_VERSION`을 올리고 두 기준 파일을 함께 다시 만든다(명령은 실패 문장·`version.ts` 주석에). 버전을 그대로 두면 다시 만들기도 거절한다 — 저장된 기록 도전 조작이 다른 물리로 검증되지 않게.
+- 물리 코드나 주행에 닿는 데이터(차 스펙·노면 접지 `SURFACE_GRIP`·보조 묶음·트랙 모양·출발 자리)를 바꾸면 물리 입력 지문(`src/sim/simFingerprint.test.ts`)이나 기록 도전 기준값(`src/sim/race/soloGolden.test.ts`)이 깨진다 → `src/sim/version.ts`의 `SIM_VERSION`을 올리고 기준 파일을 모두 다시 만든다(지문·기록 도전 기준값·키보드 한 바퀴 고정본·엔진 간 기준 — 명령은 `src/sim/versionGuard.ts`의 `REGEN_BASELINES`, 실패 문장에도 나온다). 버전을 그대로 두면 다시 만들기도 거절한다 — 저장된 기록 도전 조작이 다른 물리로 검증되지 않게.
 - 차 모델의 고정 부품(캘리퍼 등)을 따로 떼면 재질별 합치기에서 빠져 그리기 횟수가 폭증한다(911 한 대 1000회) → `modelCar.browser.test.ts`의 차별 그리기 횟수 상한이 지킨다.
 - 기록 도전 중 차 상태(위치·속도·부스트 게이지·드리프트)는 `SoloRun.tick`만 바꾼다. Game이 직접 건드리면 조작 기록만으로 같은 주행이 다시 나오지 않는다 → `src/app/challengeReplay.browser.slow.test.ts`가 지킨다. R 트랙 복귀도 `requestRecover`로 다음 틱 시작에 한다(조작 기록의 복귀 틱과 맞춘다). `placeAt`·`recover`는 부스트 게이지 말고 새 차 상태(rpm·드리프트 포함)로 되돌린다.
-- 물리·충돌·진행 판정이나 주행에 닿는 트랙·차 데이터를 바꾸면 `SIM_VERSION`(`src/sim/version.ts`)을 올리고 기록 도전 기준값을 다시 만든다: `UPDATE_SOLO_GOLDEN=1 npx vitest run --project unit src/sim/race/soloGolden.test.ts`(`soloGolden.test.ts`나 `handling.slow.test.ts`가 깨지면 그 신호).
+- 물리·충돌·진행 판정이나 주행에 닿는 트랙·차 데이터를 바꾸면 위처럼 `SIM_VERSION`을 올리고 기준 파일을 모두 다시 만든다(`soloGolden.test.ts`나 `handling.slow.test.ts`가 깨지면 그 신호). 기준값 시험이 어떤 환경에서만 끝자리가 다르게 깨지면 물리가 아니라 `src/sim`에 엔진 `Math` 함수가 다시 들어온 것이다(위 「결정론 수학」).
+- 공유 `node_modules`: 워크트리는 메인 체크아웃의 `node_modules`를 심볼릭 링크로 같이 쓴다. 의존성이 다른 브랜치(예: 온라인 기록판)의 워크트리가 있을 때 메인에서 `npm install`을 하면 메인 `package.json`에 없는 그 브랜치의 패키지를 지운다(2026-12-13). 메인에서 깔기 전에 다른 워크트리의 `package.json`과 견주고, 지워졌으면 정확한 버전으로 `npm install --no-save <패키지>@<버전>`.
 - 차 렌즈는 재질 이름으로 고르지만, 한 재질을 여러 부품이 같이 쓰는 모델이 있다(RX-7 투명 렌즈 = 앞 전조등 + 뒤 램프 덮개·후진등, 빨간 렌즈 = 미등 + 범퍼 반사판). 렌즈 메시는 `placeLenses`가 자리(뒤 투명 → `coverLens`)와 `ModelFit.reflector`(메시 이름 → `reflector`)로 다시 나눠 복제 재질을 끼운다. 빛나지 않는 렌즈 아래의 뒤 램프 속은 빨간 렌즈 뒤만 붉게 빛나고 나머지는 꺼짐 표시 `LAMP_OFF`(−2, ±1 밖에 둬야 앞·뒤를 잇는 면이 안 꺼진다)를 굽는다(`lampSide.ts` — 빛나지 않는 렌즈가 없는 차는 예전 규칙 그대로).
 - 반투명한 차 재질은 만들 때 고정한다(깊이 먼저 쓰고 같은 면만 색). 시간대·날씨·불투명도·미등 같은 모습은 유니폼으로만 바꾼다(`GhostCar.apply`·`update`, 셰이더 재컴파일 금지).
