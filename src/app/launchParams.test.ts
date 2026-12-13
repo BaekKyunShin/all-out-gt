@@ -23,6 +23,7 @@ describe('parseLaunchParams', () => {
       mode: 'race',
       keepInputs: false,
       fullscreen: false,
+      hud: true,
     });
   });
 
@@ -79,6 +80,13 @@ describe('그래픽 품질·해상도 자동 조절', () => {
     expect(parseLaunchParams('?fullscreen=1').fullscreen).toBe(true);
     expect(parseLaunchParams('').fullscreen).toBe(false);
     expect(parseLaunchParams('?fullscreen=0').fullscreen).toBe(false);
+  });
+
+  it('hud=0이면 화면 위 글자·계기를 모두 숨긴다(캡처용), 기본은 보임', () => {
+    expect(parseLaunchParams('?hud=0').hud).toBe(false);
+    expect(parseLaunchParams('?hud=false').hud).toBe(false);
+    expect(parseLaunchParams('').hud).toBe(true);
+    expect(parseLaunchParams('?hud=1').hud).toBe(true);
   });
 
   it('perfcheck: 없으면 auto, 0·off면 끔, slow면 느린 PC 흉내(시험용)', () => {
