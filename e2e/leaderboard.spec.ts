@@ -114,7 +114,7 @@ test.describe('계정 만들기부터 전체 순위 1위까지', () => {
     await expect(card.getByLabel('비밀번호 확인')).toBeFocused();
     await page.keyboard.type(password);
     await expect(page.locator('.mn-bar')).toContainText('계정 만들기');
-    const signup = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/signup' && r.request().method() === 'POST');
+    const signup = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/signup' && r.request().method() === 'POST', { timeout: 10_000 });
     await page.keyboard.press('Enter');
     // 서버에 계정이 생겼는가는 가입 답으로 본다(카드가 안 닫혀도 계정이 남으면 지워야 한다).
     expect((await signup).status(), '429면 가입 한도(한 시간 5번) — 4173 미리보기를 다시 켠다').toBe(200);
