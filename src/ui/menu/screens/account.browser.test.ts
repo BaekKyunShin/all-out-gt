@@ -48,7 +48,7 @@ beforeEach(() => {
   api = new FakeApi();
   account = new AccountState(memoryStorage());
   loggedIn = [];
-  m.online = { api, account, loggedIn: () => loggedIn.push(account.nickname) };
+  m.online = { api, account, loggedIn: () => loggedIn.push(account.nickname), result: () => undefined, onResult: () => () => {} };
 });
 afterEach(() => m.dispose());
 

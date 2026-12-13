@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ACCOUNT_KEY, AccountState } from '../online/account';
 import type { Api } from '../online/api';
-import { defaultSave } from '../save/store';
+import type { RankState } from '../online/types';
+import { defaultSave, type StorageChange, type StorageEventSource, type StorageLike } from '../save/store';
 import type { RunRef } from '../online/uploader';
-import { afterLogin, launchFor, skipsMenu, syncOnline } from './App';
+import { afterLogin, followOtherTabLogin, launchFor, skipsMenu, syncOnline } from './App';
+import type { ResultBoardState } from './challengeRank';
 import { parseLaunchParams } from './launchParams';
 
 describe('skipsMenu', () => {
@@ -180,5 +183,110 @@ describe('afterLogin(계정 화면에서 로그인·계정 만들기에 성공�
     afterLogin(f.game, f.uploader);
     await new Promise((r) => setTimeout(r, 0));
     expect(error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('followOtherTabLogin(다른 탭에서 로그인 — 이 탭 결과 판이 로그인을 권하던 판이면 같은 길을 한 번)', () => {
+  const RUN: RunRef = { trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', lapMs: 92_410 };
+
+  /** 다른 탭이 같은 저장소를 바꾼 것처럼 storage 이벤트를 보내는 가짜 window. */
+  class FakeWindow implements StorageEventSource {
+    listeners = new Set<(e: StorageChange) => void>();
+    addEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
+      this.listeners.add(fn);
+    }
+    removeEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
+      this.listeners.delete(fn);
+    }
+    fire(key: string | null): void {
+      for (const fn of this.listeners) fn({ key });
+    }
+  }
+
+  /** 결과 판 상태를 들고 있는 가짜 게임(onlineLoggedIn은 ChallengeRank처럼 login → pending) + 진짜 계정 상태(다른 탭은 저장소 + 이벤트). */
+  function setup(state: RankState | undefined, outcome: ResultBoardState['outcome'] | undefined = 'first') {
+    const storage: StorageLike & { map: Map<string, string> } = {
+      map: new Map(),
+      getItem(k) {
+        return this.map.get(k) ?? null;
+      },
+      setItem(k, v) {
+        this.map.set(k, v);
+      },
+      removeItem(k) {
+        this.map.delete(k);
+      },
+    };
+    const win = new FakeWindow();
+    const account = new AccountState(storage);
+    account.listen(win);
+    let board: ResultBoardState | undefined = outcome === undefined ? undefined : { outcome, ...(state ? { state } : {}) };
+    const game = {
+      onlineResult: () => board,
+      onlineLoggedIn: vi.fn(() => {
+        if (board?.state?.kind === 'login') board = { ...board, state: { kind: 'pending' } };
+      }),
+      onlineRun: vi.fn(() => (board?.state ? RUN : undefined)),
+    };
+    const uploader = { flush: vi.fn((_first?: RunRef) => Promise.resolve()) };
+    const stop = followOtherTabLogin(account, game, uploader);
+    const otherTab = {
+      login(nickname: string): void {
+        storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname }));
+        win.fire(ACCOUNT_KEY);
+      },
+      logout(): void {
+        storage.removeItem(ACCOUNT_KEY);
+        win.fire(ACCOUNT_KEY);
+      },
+    };
+    return { account, game, uploader, otherTab, stop, setBoard: (b: ResultBoardState | undefined) => (board = b) };
+  }
+
+  it('결과 판이 login이면 계정 화면 성공과 같은 길(확인 중으로 → 결과 판의 판부터 올리기)을 탄다', () => {
+    const f = setup({ kind: 'login' });
+    f.otherTab.login('김GT');
+    expect(f.game.onlineLoggedIn).toHaveBeenCalledTimes(1);
+    expect(f.uploader.flush).toHaveBeenCalledTimes(1);
+    expect(f.uploader.flush).toHaveBeenCalledWith(RUN);
+    expect(f.game.onlineResult()).toEqual({ outcome: 'first', state: { kind: 'pending' } });
+  });
+
+  it('한 번만: 다른 탭이 다시 로그아웃·로그인해도(결과 판은 이미 login이 아니다) 더 타지 않는다', () => {
+    const f = setup({ kind: 'login' });
+    f.otherTab.login('김GT');
+    f.otherTab.logout();
+    f.otherTab.login('박GT');
+    expect(f.game.onlineLoggedIn).toHaveBeenCalledTimes(1);
+    expect(f.uploader.flush).toHaveBeenCalledTimes(1);
+  });
+
+  it('결과 판이 login이 아니거나(확인 중·순위·못 올림·순위 줄 없는 판) 결과 판이 없으면 아무것도 하지 않는다 — 열린 탭이 모두 같이 올리지 않게', () => {
+    for (const state of [{ kind: 'pending' }, { kind: 'failed' }, { kind: 'rank', rank: 3, total: 9, lapMs: 1 }, undefined] as const) {
+      const f = setup(state);
+      f.otherTab.login('김GT');
+      expect(f.game.onlineLoggedIn, state?.kind).not.toHaveBeenCalled();
+      expect(f.uploader.flush, state?.kind).not.toHaveBeenCalled();
+    }
+    const none = setup(undefined, undefined);
+    none.otherTab.login('김GT');
+    expect(none.uploader.flush).not.toHaveBeenCalled();
+  });
+
+  it('이 탭의 로그인(계정 화면 → account.set)에는 타지 않는다 — 계정 화면이 loggedIn으로 같은 길을 부르니 두 번 타지 않게', () => {
+    const f = setup({ kind: 'login' });
+    f.account.set('김GT');
+    expect(f.game.onlineLoggedIn).not.toHaveBeenCalled();
+    expect(f.uploader.flush).not.toHaveBeenCalled();
+  });
+
+  it('다른 탭의 로그아웃에는 타지 않는다, 끊으면 더는 듣지 않는다', () => {
+    const f = setup({ kind: 'login' });
+    f.account.set('김GT');
+    f.otherTab.logout();
+    expect(f.uploader.flush).not.toHaveBeenCalled();
+    f.stop();
+    f.otherTab.login('김GT');
+    expect(f.uploader.flush).not.toHaveBeenCalled();
   });
 });

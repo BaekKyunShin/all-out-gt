@@ -4,7 +4,9 @@ import type { Api } from '../../online/api';
 import type { QualityLevel } from '../../render/core/quality';
 import type { GhostStore } from '../../save/ghostStore';
 import type { SaveStore } from '../../save/store';
+import type { RankState } from '../../online/types';
 import type { CarSpec } from '../../sim/vehicle/types';
+import type { ChallengeOutcomeKind } from '../hud/types';
 import type { FocusScope } from '../kit/focus';
 import type { Prompt } from '../kit/promptBar';
 import type { AccountIntent } from '../online/accountModel';
@@ -75,7 +77,16 @@ export interface MenuHandlers {
   readonly online?: MenuOnline;
 }
 
-/** 계정 화면(로그인·계정 만들기·계정 지우기)이 쓰는 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. */
+/** 결과 화면이 읽는 기록 도전 결과 판: 결과 종류와 지금 순위 상태(순위 줄 없는 판 — 올리지 않는 판 — 이면 state 없음). */
+export interface ResultRank {
+  outcome: ChallengeOutcomeKind;
+  state?: RankState;
+}
+
+/**
+ * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
+ * 기록 도전 결과 화면이 result·onResult·account(L 키 — 로그인 · 전체 순위)를 쓴다.
+ */
 export interface MenuOnline {
   readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'deleteAccount'>;
   readonly account: Pick<AccountState, 'nickname' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
@@ -84,6 +95,10 @@ export interface MenuOnline {
    * 결과 판의 판부터(App: game.onlineLoggedIn → uploader.flush(game.onlineRun())).
    */
   loggedIn(): void;
+  /** 떠 있는 기록 도전 결과 판(결과 종류 · 순위 상태). 결과 판이 없으면 undefined. */
+  result(): ResultRank | undefined;
+  /** 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
+  onResult(fn: () => void): () => void;
 }
 
 /** 진행 중인 레이스 요약. */

@@ -306,6 +306,82 @@ describe('결과 판의 판 꺼내기(waiting)·로그인 직후(loggedIn) — 5
   });
 });
 
+describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(로그인 · 전체 순위)', () => {
+  function connected(first: RankState | undefined) {
+    const up = fakeUploader(first);
+    const rank = new ChallengeRank(fakeBoard());
+    rank.connect(up);
+    let changes = 0;
+    const off = rank.onChange(() => changes++);
+    return {
+      up,
+      rank,
+      off,
+      get changes() {
+        return changes;
+      },
+    };
+  }
+
+  it('결과 판이 없으면 undefined, 띄우면 결과 종류와 지금 순위 상태, 사라지면 다시 undefined', () => {
+    const f = connected({ kind: 'login' });
+    expect(f.rank.result()).toBeUndefined();
+    finishAndShow(f.rank);
+    expect(f.rank.result()).toEqual({ outcome: 'first', state: { kind: 'login' } });
+    f.rank.loggedIn();
+    expect(f.rank.result()).toEqual({ outcome: 'first', state: { kind: 'pending' } });
+    f.up.emit(KEY, RANK);
+    expect(f.rank.result()).toEqual({ outcome: 'first', state: RANK });
+    f.rank.close();
+    expect(f.rank.result()).toBeUndefined();
+  });
+
+  it('올리지 않는 판도 결과 종류는 안다(로그인했으면 그 판에도 「L 전체 순위」) — 순위 상태만 없다', () => {
+    const f = connected(undefined);
+    finishAndShow(f.rank, finishOf(ENTRY, { kind: 'slower', rows: [] }));
+    expect(f.rank.result()).toEqual({ outcome: 'slower' });
+  });
+
+  it('띄울 때·순위 상태가 바뀔 때·사라질 때 알린다 — 다른 판의 답·바뀌지 않는 loggedIn·이미 사라진 뒤의 close는 알리지 않는다', () => {
+    const f = connected({ kind: 'login' });
+    f.rank.close();
+    expect(f.changes).toBe(0);
+    finishAndShow(f.rank);
+    expect(f.changes).toBe(1);
+    f.up.emit(OTHER, RANK);
+    expect(f.changes).toBe(1);
+    f.rank.loggedIn();
+    expect(f.changes).toBe(2);
+    f.rank.loggedIn();
+    expect(f.changes).toBe(2);
+    f.up.emit(KEY, RANK);
+    expect(f.changes).toBe(3);
+    f.rank.close();
+    expect(f.changes).toBe(4);
+    f.rank.close();
+    expect(f.changes).toBe(4);
+    f.off();
+    finishAndShow(f.rank);
+    expect(f.changes).toBe(4);
+  });
+
+  it('듣는 쪽이 던져도 결과 판은 뜬다(결승 뒤 갇히지 않게) — 오류는 남긴다', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const board = fakeBoard();
+    const rank = new ChallengeRank(board);
+    rank.connect(fakeUploader({ kind: 'pending' }));
+    rank.onChange(() => {
+      throw new Error('듣는 쪽 버그');
+    });
+    let after = 0;
+    rank.onChange(() => after++);
+    finishAndShow(rank);
+    expect(board.kinds()).toEqual(['pending']);
+    expect(after).toBe(1);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
   const track = buildTrack(PROVING_GROUND.layout);
   const CAR = CARS.find((c) => c.id === 'porsche-911-gt3-rs')!;

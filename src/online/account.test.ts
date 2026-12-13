@@ -404,6 +404,29 @@ describe('다른 탭(storage 이벤트)', () => {
     win.fire(ACCOUNT_KEY);
     expect(account.nickname).toBeUndefined();
   });
+
+  it('알림의 둘째 값으로 어디서 바뀌었는지 알린다: 다른 탭이면 otherTab, 이 탭의 set·clear·refresh면 here', async () => {
+    const mem = new MemStorage();
+    const win = new FakeWindow();
+    const account = new AccountState(mem);
+    account.listen(win);
+    const from: [string | undefined, string][] = [];
+    account.subscribe((n, where) => from.push([n, where]));
+    mem.setItem(ACCOUNT_KEY, JSON.stringify({ nickname: '김GT' }));
+    win.fire(ACCOUNT_KEY);
+    account.clear();
+    account.set('박GT');
+    mem.removeItem(ACCOUNT_KEY);
+    win.fire(null);
+    await account.refresh(answers(ok('최GT')));
+    expect(from).toEqual([
+      ['김GT', 'otherTab'],
+      [undefined, 'here'],
+      ['박GT', 'here'],
+      [undefined, 'otherTab'],
+      ['최GT', 'here'],
+    ]);
+  });
 });
 
 describe('stamp · clearIf — 보낼 때의 상태가 그대로일 때만 지우기(늦게 온 auth 답)', () => {

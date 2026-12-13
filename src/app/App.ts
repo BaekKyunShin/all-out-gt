@@ -1,5 +1,6 @@
 import { AccountState } from '../online/account';
 import { httpApi, type Api } from '../online/api';
+import type { RankState } from '../online/types';
 import { Uploader, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { GhostStore } from '../save/ghostStore';
@@ -62,6 +63,25 @@ export function afterLogin(game: { onlineLoggedIn(): void; onlineRun(): RunRef |
   uploader.flush(game.onlineRun()).catch((e: unknown) => console.error('로그인한 뒤 기록을 올리다 오류가 났다', e));
 }
 
+/**
+ * 다른 탭에서 로그인했을 때(storage 이벤트): 이 탭 결과 판이 로그인을 권하던 판(login)이면 계정 화면 성공과 같은 길(afterLogin)을 한 번 탄다 —
+ * 결과 판이 「로그인하면 전체 순위에 오릅니다」 + 「L 로그인」으로 남지 않게. afterLogin이 결과 판을 확인 중으로 바꾸므로 한 번뿐이다.
+ * 결과 판이 login이 아니면(결과 판이 없거나 이미 올렸거나 순위 줄 없는 판) 아무것도 하지 않는다: 올리기를 계정 구독 전체에 묶지 않는다
+ * (다른 탭의 로그인에 열린 탭이 모두 같이 올리면 한도를 낭비한다 — 계획 4.5). 이 탭의 로그인(계정 화면의 account.set — here)에는 타지 않는다:
+ * 계정 화면이 곧이어 loggedIn으로 afterLogin을 부르니 두 번 타지 않게. 돌려주는 함수로 끊는다.
+ */
+export function followOtherTabLogin(
+  account: Pick<AccountState, 'subscribe'>,
+  game: Parameters<typeof afterLogin>[0] & { onlineResult(): { state?: RankState } | undefined },
+  uploader: Pick<Uploader, 'flush'>,
+): () => void {
+  return account.subscribe((nickname, from) => {
+    if (from !== 'otherTab' || nickname === undefined) return;
+    if (game.onlineResult()?.state?.kind !== 'login') return;
+    afterLogin(game, uploader);
+  });
+}
+
 /** 품질을 바꿔 다시 여는 동안 가림막 위 안내(앞 페이지의 마지막 화면과 다시 열린 페이지의 첫 화면이 같다). */
 const RELOAD_NOTE = '그래픽 품질을 바꿔 다시 불러오는 중';
 
@@ -117,6 +137,8 @@ export class App {
     this.account.listen(window);
     this.uploader = new Uploader(this.api, this.ghosts, this.account);
     this.game.connectUploader(this.uploader);
+    // 다른 탭에서 로그인하면: 이 탭 결과 판이 로그인을 권하던 판일 때만 그 판을 올린다(나머지 탭은 아무것도 하지 않는다).
+    followOtherTabLogin(this.account, this.game, this.uploader);
     this.game.introSeen = this.save.data.seen.challengeIntro;
     this.game.onIntroSeen = () =>
       this.save.update((d) => {
@@ -153,6 +175,8 @@ export class App {
         api: this.api,
         account: this.account,
         loggedIn: () => afterLogin(this.game, this.uploader),
+        result: () => this.game.onlineResult(),
+        onResult: (fn) => this.game.onOnlineResult(fn),
       },
     });
     this.game.onRaceFinished = (r) => {

@@ -25,7 +25,7 @@ import { title } from './screens/title';
 import type { AccountIntent, MenuContext, MenuHandlers, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
 
 export { PAINTS } from './model';
-export type { AccountIntent, MenuContext, MenuHandlers, MenuOnline, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
+export type { AccountIntent, MenuContext, MenuHandlers, MenuOnline, MenuScreen, RaceKind, ResultRank, ScreenHandle, ScreenRender } from './types';
 
 const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garage, setup, challenge, records, settings, credits, pause, results, quality, account };
 

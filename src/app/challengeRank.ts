@@ -1,11 +1,11 @@
 import type { RankState } from '../online/types';
 import { uploadKey, type RunRef, type Uploader } from '../online/uploader';
-import type { OutcomeView } from './challengeOutcome';
+import type { OutcomeKind, OutcomeView } from './challengeOutcome';
 import { safeFinishView } from './challengeMode';
 import type { ChallengeFinish } from './challengeSession';
 
 /**
- * 기록 도전 결과 판의 온라인 순위 상태를 Game에 잇는 규칙(three·DOM 없음, 설계 2-2). 결과 판 순위 줄 그리기·문구는 5단계.
+ * 기록 도전 결과 판의 온라인 순위 상태를 Game에 잇는 규칙(three·DOM 없음, 설계 2-2). 순위 줄 그리기·문구는 결과 판(ChallengeResult → RankLine).
  */
 
 /** Game이 쓰는 올리기(좁은 꼴 — 시험에서 가짜로 바꿔 끼운다). App이 Uploader를 넣는다. */
@@ -28,6 +28,12 @@ export interface FinishedBoard {
   run?: RunRef;
 }
 
+/** 결과 화면이 읽는 결과 판: 결과 종류와 지금 순위 상태(순위 줄 없는 판 — 올리지 않는 판 — 이면 state 없음). */
+export interface ResultBoardState {
+  outcome: OutcomeKind;
+  state?: RankState;
+}
+
 /** 결과 판의 판이 아직 올라가지 않은 상태: 올리는 중 · 로그인 전 · 실패(다음에 다시). rank는 끝났고 rejected·version은 다시 올려도 안 된다. */
 const WAITING: ReadonlySet<RankState['kind']> = new Set(['pending', 'login', 'failed']);
 
@@ -48,6 +54,9 @@ export class ChallengeRank {
   private run: RunRef | undefined;
   private key: string | undefined;
   private state: RankState | undefined;
+  /** 떠 있는 결과 판의 결과 종류(결과 판이 없으면 undefined). */
+  private outcome: OutcomeKind | undefined;
+  private readonly listeners = new Set<() => void>();
 
   constructor(board: RankedResultBoard) {
     this.board = board;
@@ -90,13 +99,35 @@ export class ChallengeRank {
     this.key = b.key;
     this.run = b.key === undefined ? undefined : b.run;
     this.state = b.key === undefined ? undefined : b.view.online;
+    this.outcome = b.view.kind;
+    this.changed();
   }
 
   /** 결과 판이 사라졌다(다시 시작·메뉴로·다음 판): 늦게 온 답을 버린다. */
   close(): void {
+    const had = this.outcome !== undefined;
     this.key = undefined;
     this.run = undefined;
     this.state = undefined;
+    this.outcome = undefined;
+    if (had) this.changed();
+  }
+
+  /** 떠 있는 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키(로그인 · 전체 순위). 결과 판이 없으면 undefined. */
+  result(): ResultBoardState | undefined {
+    if (this.outcome === undefined) return undefined;
+    return this.state === undefined ? { outcome: this.outcome } : { outcome: this.outcome, state: this.state };
+  }
+
+  /**
+   * 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다.
+   * 듣는 쪽이 던져도 남기기만 한다 — 결승 뒤 결과 판·결과 화면이 안 뜨면 갇힌다(일시정지도 안 된다).
+   */
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
   }
 
   /**
@@ -115,11 +146,23 @@ export class ChallengeRank {
     if (this.state?.kind !== 'login') return;
     this.state = { kind: 'pending' };
     this.board.setChallengeRank(this.state);
+    this.changed();
   }
 
   private readonly onRank = (key: string, state: RankState): void => {
     if (this.key === undefined || key !== this.key) return;
     this.state = state;
     this.board.setChallengeRank(state);
+    this.changed();
   };
+
+  private changed(): void {
+    for (const fn of this.listeners) {
+      try {
+        fn();
+      } catch (e) {
+        console.error('결과 판 바뀜을 듣는 쪽이 던졌다', e);
+      }
+    }
+  }
 }

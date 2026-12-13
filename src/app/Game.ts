@@ -72,7 +72,7 @@ import { SceneVeil } from '../ui/sceneVeil';
 import { ModelCache, ModelSwap } from './carSwap';
 import type { OutcomeView } from './challengeOutcome';
 import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
-import { ChallengeRank, type ChallengeUpload } from './challengeRank';
+import { ChallengeRank, type ChallengeUpload, type ResultBoardState } from './challengeRank';
 import { ChallengeSession, type ChallengeSetup } from './challengeSession';
 import { DebugOverlay, type ResolutionInfo } from './DebugOverlay';
 import { devKeysActive } from './devKeys';
@@ -1043,6 +1043,16 @@ export class Game {
   /** 로그인 직후(계정 화면 — account.set 뒤, flush 앞): 결과 판이 로그인 전(login)이면 올리는 중(pending)으로 바꿔 보인다. */
   onlineLoggedIn(): void {
     this.onlineRank.loggedIn();
+  }
+
+  /** 떠 있는 기록 도전 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키. 결과 판이 없으면 undefined. */
+  onlineResult(): ResultBoardState | undefined {
+    return this.onlineRank.result();
+  }
+
+  /** 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다(결과 화면이 조작 안내 줄을 고친다). 돌려주는 함수로 끊는다. */
+  onOnlineResult(fn: () => void): () => void {
+    return this.onlineRank.onChange(fn);
   }
 
   /** 결과표·기록 도전 결과 판을 걷는다: 걷힌 결과 판의 순위 답이 늦게 와도 다음 판에 붙지 않게 잊는다. */

@@ -10,6 +10,9 @@ export const ACCOUNT_KEY = 'apex-overdrive:account';
  */
 export const LAST_NICK_KEY = 'apex-overdrive:last-nickname';
 
+/** 로그인 상태가 어디서 바뀌었나: 이 탭(set·clear·refresh) · 다른 탭(storage 이벤트 — listen). */
+export type AccountChangeFrom = 'here' | 'otherTab';
+
 /** 닉네임으로 볼 수 있는 값(글자이고 공백뿐이 아님 — 서버 닉네임은 앞뒤 공백이 없다). */
 const isNickname = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
@@ -26,7 +29,7 @@ export class AccountState {
   private readonly lastKey: string;
   private current: string | undefined;
   private last: string | undefined;
-  private readonly listeners = new Set<(nickname: string | undefined) => void>();
+  private readonly listeners = new Set<(nickname: string | undefined, from: AccountChangeFrom) => void>();
   /**
    * 새로 알게 될 때마다 오른다(set·clear — 값이 같아도 — · 다른 탭의 바뀜 · 새 refresh).
    * refresh는 부를 때의 번호와 답이 온 때의 번호가 같을 때만 답을 쓴다 — 날아가는 동안 더 새로 안 것을 늦은 답이 덮지 않게.
@@ -53,10 +56,11 @@ export class AccountState {
   }
 
   /**
-   * 닉네임이 바뀔 때마다 새 값(로그아웃이면 undefined)으로 부른다. 돌려주는 함수를 부르면 구독을 끊는다.
+   * 닉네임이 바뀔 때마다 새 값(로그아웃이면 undefined)과 바뀐 곳(이 탭 here · 다른 탭 otherTab)으로 부른다. 돌려주는 함수를 부르면 구독을 끊는다.
+   * 바뀐 곳은 다른 탭의 로그인만 따로 받으려는 쪽(App — 결과 판이 로그인을 권하던 판이면 이 탭도 올리기)이 쓴다.
    * 구독자가 던지면 SaveStore처럼 부른 쪽으로 나간다(값·저장은 이미 바뀐 뒤 — 뒤 구독자는 이번 알림을 못 받는다).
    */
-  subscribe(listener: (nickname: string | undefined) => void): () => void {
+  subscribe(listener: (nickname: string | undefined, from: AccountChangeFrom) => void): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -133,7 +137,7 @@ export class AccountState {
       const next = this.read(this.key);
       if (next === this.current) return;
       this.current = next;
-      this.notify();
+      this.notify('otherTab');
     };
     target.addEventListener('storage', onStorage);
     return () => target.removeEventListener('storage', onStorage);
@@ -144,11 +148,11 @@ export class AccountState {
     if (next === this.current) return;
     this.current = next;
     this.write(this.key, next);
-    this.notify();
+    this.notify('here');
   }
 
-  private notify(): void {
-    for (const listener of this.listeners) listener(this.current);
+  private notify(from: AccountChangeFrom): void {
+    for (const listener of this.listeners) listener(this.current, from);
   }
 
   /** 마지막 닉네임을 기억한다(바뀌었을 때만 쓴다). */
