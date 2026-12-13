@@ -4,6 +4,16 @@ import { formatLapTime } from '../src/ui/hud/format';
 /** 게임 저장 키(src/save/store.ts SAVE_KEY, src/save/ghostStore.ts GHOST_KEY). 같은 주소라 랜딩에서도 읽힌다. 읽기만 하고 절대 쓰지 않는다. */
 const SAVE_KEY = 'apex-overdrive:save';
 const GHOST_KEY = 'apex-overdrive:ghosts';
+/**
+ * 게임이 이번 업데이트(물리 1 → 2)에서 한 번 비운 옛 기록은 읽지 않는다(사용자 결정 2026-12-13 — 게임이 버린 기록을 랜딩이 보이지 않게).
+ * - 레이스 저장: 기록(records)·통산(stats)은 버전이 이것 이상일 때만(src/save/store.ts VERSION·RECORDS_SINCE, 버전 없음 = 0).
+ *   지난번 차(last)는 게임처럼 버전과 상관없이 남긴다.
+ * - 기록 도전 저장: 버전이 이것보다 작으면 칸이 없는 것으로(src/save/ghostStore.ts VERSION). 더 큰 버전(다음 판)·버전 없음은 게임처럼 읽는다.
+ * 게임 저장 모듈을 가져오지 않는 까닭: ghostStore가 재생·코덱을 끌고 와 랜딩이 무거워진다. 같은 기준인지는 returning.test.ts가 실제 저장소와 견준다.
+ * 머리의 인라인 스크립트(site/index.html)도 같은 수를 쓴다.
+ */
+const RECORDS_SINCE = 3;
+const GHOSTS_SINCE = 2;
 /** 보여 줄 서킷과 순서(연습장 proving 같은 숨은 트랙은 뺀다). */
 const TRACKS: [id: string, ko: string][] = [
   ['coast', '크레센트 베이'],
@@ -20,11 +30,13 @@ export interface Returning {
 }
 
 interface SaveShape {
+  version?: unknown;
   last?: { carId?: unknown };
   records?: Record<string, { bestLapMs?: unknown } | undefined>;
   stats?: { races?: unknown; wins?: unknown };
 }
 interface GhostShape {
+  version?: unknown;
   slots?: Record<string, { best?: { lapMs?: unknown } } | undefined>;
 }
 
@@ -33,8 +45,8 @@ interface GhostShape {
  * 저장이 깨졌어도 조용히 null. 머리의 인라인 스크립트(data-returning)와 같은 기준이다.
  */
 export function readReturning(storage: Pick<Storage, 'getItem'> | null): Returning | null {
-  const save = read<SaveShape>(storage, SAVE_KEY);
-  const ghosts = read<GhostShape>(storage, GHOST_KEY);
+  const save = readSave(storage);
+  const ghosts = readGhosts(storage);
   const races = num(save?.stats?.races);
   const best = bestByTrack(save, ghosts);
 
@@ -81,7 +93,7 @@ export interface BestLap {
  * 첫 화면 기록 띠의 「내 최고 랩」 칸이 쓴다(site/main.ts).
  */
 export function readBestLap(storage: Pick<Storage, 'getItem'> | null): BestLap | null {
-  const best = bestByTrack(read<SaveShape>(storage, SAVE_KEY), read<GhostShape>(storage, GHOST_KEY));
+  const best = bestByTrack(readSave(storage), readGhosts(storage));
   let top: BestLap | null = null;
   for (const [id, name] of TRACKS) {
     const ms = best.get(id);
@@ -103,6 +115,20 @@ function pickChallenge(ghosts: GhostShape | null, best: Map<string, number>): Re
   }
   const track = TRACKS.find(([id]) => best.has(id))?.[0];
   return track ? { track, ghost: false } : undefined;
+}
+
+/** 레이스 저장. 옛 버전이면 지난번 차만(RECORDS_SINCE). */
+function readSave(storage: Pick<Storage, 'getItem'> | null): SaveShape | null {
+  const save = read<SaveShape>(storage, SAVE_KEY);
+  if (!save) return null;
+  const version = typeof save.version === 'number' ? save.version : 0;
+  return version >= RECORDS_SINCE ? save : { last: save.last };
+}
+
+/** 기록 도전 저장. 옛 버전이면 없는 것으로(GHOSTS_SINCE). */
+function readGhosts(storage: Pick<Storage, 'getItem'> | null): GhostShape | null {
+  const ghosts = read<GhostShape>(storage, GHOST_KEY);
+  return typeof ghosts?.version === 'number' && ghosts.version < GHOSTS_SINCE ? null : ghosts;
 }
 
 function read<T>(storage: Pick<Storage, 'getItem'> | null, key: string): T | null {

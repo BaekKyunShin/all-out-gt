@@ -66,7 +66,7 @@ describe('기록 띠: 이 브라우저의 최고 랩도 한 시간 이상은 깨
   it('3_600_000ms 이상은 세지 않는다', () => {
     const storage = {
       getItem: (k: string) =>
-        k === 'apex-overdrive:save' ? JSON.stringify({ records: { coast: { bestLapMs: 3_600_000 }, city: { bestLapMs: 70_001 } } }) : null,
+        k === 'apex-overdrive:save' ? JSON.stringify({ version: 3, records: { coast: { bestLapMs: 3_600_000 }, city: { bestLapMs: 70_001 } } }) : null,
     };
     expect(readBestLap(storage)).toMatchObject({ track: 'city', ms: 70_001 });
   });

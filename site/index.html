@@ -31,6 +31,9 @@
         };
         var s = read('apex-overdrive:save') || {};
         var g = read('apex-overdrive:ghosts') || {};
+        // 게임이 한 번 비운 옛 기록은 세지 않는다(site/returning.ts RECORDS_SINCE 3 · GHOSTS_SINCE 2와 같은 기준).
+        if (!(typeof s.version === 'number' && s.version >= 3)) s = {};
+        if (typeof g.version === 'number' && g.version < 2) g = {};
         var some = function (o) { return !!o && typeof o === 'object' && Object.keys(o).length > 0; };
         // 고스트 칸은 최고 랩이 실제로 남은 것만 센다(빈 칸만 있는 저장은 처음 온 사람으로 본다, site/returning.ts와 같은 기준).
         var ghost = !!g.slots && typeof g.slots === 'object' && Object.keys(g.slots).some(function (k) {

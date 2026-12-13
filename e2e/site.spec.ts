@@ -92,7 +92,7 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   await expect(page.locator('.strip__cell--best')).toBeHidden();
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
   await page.evaluate(() =>
-    localStorage.setItem('apex-overdrive:ghosts', JSON.stringify({ slots: { 'city:wet': { best: { lapMs: 92_480 } } } })),
+    localStorage.setItem('apex-overdrive:ghosts', JSON.stringify({ version: 2, slots: { 'city:wet': { best: { lapMs: 92_480 } } } })),
   );
   await page.reload();
   await expect(page.locator('[data-best-time]')).toHaveText('1:32.480');
@@ -126,7 +126,7 @@ test('다시 온 사람: 내 기록을 보이고, 「게임 시작」은 지난�
   await page.addInitScript(() => {
     localStorage.setItem(
       'apex-overdrive:save',
-      JSON.stringify({ last: { carId: 'mclaren-720s' }, records: { coast: { bestLapMs: 63061 } }, stats: { races: 3, wins: 1 } }),
+      JSON.stringify({ version: 3, last: { carId: 'mclaren-720s' }, records: { coast: { bestLapMs: 63061 } }, stats: { races: 3, wins: 1 } }),
     );
   });
   await page.goto('/');
@@ -138,6 +138,19 @@ test('다시 온 사람: 내 기록을 보이고, 「게임 시작」은 지난�
   // 메뉴로 가는 링크라 차를 붙이지 않는다(차를 붙이면 메뉴를 건너뛴다) — 게임 메뉴가 저장된 지난번 차를 세운다.
   await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   await expect(page.locator('main a[data-play]')).toHaveCount(2);
+});
+
+test('게임이 이번 업데이트에서 한 번 비운 옛 기록(레이스 저장 버전 2·기록 도전 저장 버전 1)만 있으면 처음 온 사람', async ({ page }) => {
+  await page.addInitScript(() => {
+    const old = { version: 2, last: { carId: 'mclaren-720s' }, records: { coast: { bestLapMs: 63061 } }, stats: { races: 3, wins: 1 } };
+    localStorage.setItem('apex-overdrive:save', JSON.stringify(old));
+    localStorage.setItem('apex-overdrive:ghosts', JSON.stringify({ version: 1, slots: { 'city:wet': { best: { lapMs: 92_480 } } } }));
+  });
+  await page.goto('/');
+  await expect(page.locator('[data-hero-cta]')).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-returning', /.*/);
+  await expect(page.locator('.records__empty')).toBeVisible();
+  await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
 });
 
 test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 안내만 띄우고, 미리보기 이벤트는 data-preview가 처음부터 있을 때만 듣는다', async ({ page }) => {
