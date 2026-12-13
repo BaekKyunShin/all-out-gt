@@ -1,3 +1,4 @@
+import { DMath } from '../math/detMath';
 import { buildTrack, type ControlPoint, type Track } from '../track/track';
 
 /** 테스트용 트랙 모음. 노면은 전부 아스팔트라 도로 밖으로 나가도 그립이 같다. */
@@ -5,7 +6,7 @@ import { buildTrack, type ControlPoint, type Track } from '../track/track';
 function ring(radius: number, n: number, height: (a: number) => number = () => 0, bank = 0): ControlPoint[] {
   return Array.from({ length: n }, (_, k) => {
     const a = (k / n) * Math.PI * 2;
-    return { x: radius * Math.sin(a), z: radius * Math.cos(a), y: height(a), bank };
+    return { x: radius * DMath.sin(a), z: radius * DMath.cos(a), y: height(a), bank };
   });
 }
 
@@ -16,7 +17,7 @@ export function flatTrack(): Track {
 
 /** 고저차 ±40m 원(반경 1km). θ=0에서 오르막이 가장 가파르다(4%). */
 export function slopeTrack(): Track {
-  return buildTrack({ points: ring(1000, 160, (a) => 40 * Math.sin(a)), defaultWidth: 40, defaultRunoff: 200, defaultRunoffSurface: 'asphalt' });
+  return buildTrack({ points: ring(1000, 160, (a) => 40 * DMath.sin(a)), defaultWidth: 40, defaultRunoff: 200, defaultRunoffSurface: 'asphalt' });
 }
 
 /** 파장 100m·높이 ±5m 굴곡이 이어지는 원(반경 3km). 고속이면 크레스트에서 뜬다. */
@@ -24,7 +25,7 @@ export function bumpyTrack(): Track {
   const radius = 3000;
   const n = 1200;
   return buildTrack({
-    points: ring(radius, n, (a) => 5 * Math.sin((a * radius) / (100 / (2 * Math.PI)))),
+    points: ring(radius, n, (a) => 5 * DMath.sin((a * radius) / (100 / (2 * Math.PI)))),
     defaultWidth: 40,
     defaultRunoff: 200,
     defaultRunoffSurface: 'asphalt',

@@ -1,3 +1,5 @@
+import { DMath } from '../math/detMath';
+
 export interface EngineSpec {
   electric: boolean;
   cylinders: number;
@@ -38,8 +40,8 @@ export function torqueShape(rpm: number, e: EngineSpec): number {
 export function gearRedlineSpeeds(gears: number, topSpeed: number, firstFraction: number): number[] {
   if (gears <= 1) return [topSpeed];
   const first = topSpeed * firstFraction;
-  const q = Math.pow(topSpeed / first, 1 / (gears - 1));
-  return Array.from({ length: gears }, (_, i) => first * q ** i);
+  const ratio = topSpeed / first;
+  return Array.from({ length: gears }, (_, i) => first * DMath.pow(ratio, i / (gears - 1)));
 }
 
 /** 기어 상태. gear: -1 = 후진, 1..n = 전진. */

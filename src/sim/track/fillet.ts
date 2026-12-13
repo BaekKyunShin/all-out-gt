@@ -1,3 +1,4 @@
+import { DMath } from '../math/detMath';
 import type { ControlPoint } from './track';
 
 /** 다각형 꼭짓점 + 그 코너의 반지름. 나머지 속성은 제어점으로 그대로 옮긴다. */
@@ -52,16 +53,16 @@ export function filletLoop(vs: readonly FilletVertex[], opts: { straightStep?: n
     let iz = v.z - a.z;
     let ox = b.x - v.x;
     let oz = b.z - v.z;
-    const li = Math.hypot(ix, iz);
-    const lo = Math.hypot(ox, oz);
+    const li = DMath.hypot2(ix, iz);
+    const lo = DMath.hypot2(ox, oz);
     ix /= li;
     iz /= li;
     ox /= lo;
     oz /= lo;
     const cross = ix * oz - iz * ox;
-    const theta = Math.acos(Math.max(-1, Math.min(1, ix * ox + iz * oz)));
+    const theta = DMath.acos(Math.max(-1, Math.min(1, ix * ox + iz * oz)));
     const r = theta < 1e-4 ? 0 : v.r;
-    const tangent = r * Math.tan(theta / 2);
+    const tangent = r * DMath.tan(theta / 2);
     const p1x = v.x - ix * tangent;
     const p1z = v.z - iz * tangent;
     // 안쪽 법선: 진행 방향을 회전 방향 쪽으로 90°.
@@ -77,7 +78,7 @@ export function filletLoop(vs: readonly FilletVertex[], opts: { straightStep?: n
       p2z: v.z + oz * tangent,
       cx,
       cz,
-      a0: Math.atan2(p1z - cz, p1x - cx),
+      a0: DMath.atan2(p1z - cz, p1x - cx),
       sweep: side * theta,
       r,
       tangent,
@@ -86,7 +87,7 @@ export function filletLoop(vs: readonly FilletVertex[], opts: { straightStep?: n
   for (let i = 0; i < n; i++) {
     const a = vs[i]!;
     const b = vs[(i + 1) % n]!;
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const len = DMath.hypot2(b.x - a.x, b.z - a.z);
     if (corners[i]!.tangent + corners[(i + 1) % n]!.tangent > len + 1e-6) {
       throw new Error(`filletLoop: 꼭짓점 ${i}와 ${(i + 1) % n}의 코너가 겹친다(반지름을 줄일 것)`);
     }
@@ -115,7 +116,7 @@ export function filletLoop(vs: readonly FilletVertex[], opts: { straightStep?: n
       for (let k = 0; k <= steps; k++) {
         if (k === Math.round(steps / 2)) apex.push(points.length);
         const a = c.a0 + (c.sweep * k) / steps;
-        points.push({ x: c.cx + Math.cos(a) * c.r, z: c.cz + Math.sin(a) * c.r, ...props(v) });
+        points.push({ x: c.cx + DMath.cos(a) * c.r, z: c.cz + DMath.sin(a) * c.r, ...props(v) });
       }
     }
     // 다음 코너까지 직선.
@@ -125,7 +126,7 @@ export function filletLoop(vs: readonly FilletVertex[], opts: { straightStep?: n
     const sz = c.r === 0 ? v.z : c.p2z;
     const ex = d.r === 0 ? w.x : d.p1x;
     const ez = d.r === 0 ? w.z : d.p1z;
-    const len = Math.hypot(ex - sx, ez - sz);
+    const len = DMath.hypot2(ex - sx, ez - sz);
     const m = Math.floor(len / straightStep);
     for (let k = 1; k <= m; k++) {
       const t = k / (m + 1);

@@ -1,4 +1,5 @@
 import { approach, clamp, lerp, smoothstep } from '../core/math';
+import { DMath } from '../sim/math/detMath';
 
 export interface SteeringConfig {
   /** 저속에서 꺾어 들어가는 속도(초당 입력 단위). */
@@ -76,7 +77,7 @@ export class SteeringFilter {
     this.value = approach(v, goal, rate * dt);
     this.ease = progressive ? Math.min(1, this.ease + dt / cfg.easeInResume) : 0;
     const power = 1 + (cfg.easeInPower - 1) * this.ease * smoothstep(cfg.easeInSpeedLow, cfg.easeInSpeedHigh, Math.abs(speed));
-    this.output = Math.sign(this.value) * Math.pow(Math.abs(this.value), power);
+    this.output = Math.sign(this.value) * DMath.pow(Math.abs(this.value), power);
     return this.output;
   }
 
@@ -90,5 +91,5 @@ export class SteeringFilter {
 /** 속도에 따라 쓸 수 있는 조향각 비율(1 = 최대 조향). */
 export function steerLockFraction(speed: number, cfg: SteeringConfig): number {
   const v = Math.abs(speed) / cfg.lockSpeed;
-  return Math.max(cfg.minLockFraction, 1 / (1 + Math.pow(v, 1.5)));
+  return Math.max(cfg.minLockFraction, 1 / (1 + v * Math.sqrt(v))); // v^1.5(v ≥ 0)
 }
