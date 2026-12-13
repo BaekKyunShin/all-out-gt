@@ -82,10 +82,30 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   const assets = JSON.parse(/<script type="application\/json" id="game-assets">([^<]*)<\/script>/.exec(html)![1]!) as string[];
   expect(assets.some((a) => /^\/assets\/game-.*\.js$/.test(a))).toBe(true);
   for (const a of assets) expect(existsSync(`dist${a}`), a).toBe(true);
-  // 소식: site/news.ts의 항목이 모두 정적 HTML로(검색 엔진이 읽는다), 각 줄은 실제 커밋으로 이어진다.
-  const rows = [...html.matchAll(/<li class="news__row" data-tag="[^"]+">\s*<a href="https:\/\/github\.com\/BaekKyunShin\/all-out-gt\/commit\/([0-9a-f]{7,40})"/g)];
+  // 소식: site/news.ts의 항목이 모두 정적 HTML로(검색 엔진이 읽는다), 각 줄은 사이트 안 「업데이트 기록」 창을 연다.
+  const rows = [...html.matchAll(/<li class="news__row" data-tag="[^"]+">\s*<a href="#info-log" data-info-open="log"/g)];
   expect(rows.length).toBe(NEWS.length);
   expect(html).not.toContain('<!--@news-->');
+  // 소식 탭은 전체·공지·업데이트 셋(패치는 업데이트로 합쳤다, 사용자 피드백 2026-12-13). 항목이 없는 탭은 빌드에서 빠진다.
+  const tabs = [...html.matchAll(/<button type="button" role="tab" id="news-tab-[^"]+"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
+  expect(tabs).toContain('전체');
+  expect(tabs.every((t) => ['전체', '공지', '업데이트'].includes(t!))).toBe(true);
+  expect(html).not.toContain('패치');
+  // 저장소(GitHub)로 이어지는 링크·문구는 랜딩 어디에도 없다(사용자 피드백 2026-12-13). 안내는 사이트 안 창으로 연다.
+  expect(html).not.toMatch(/github/i);
+  for (const id of ['info-log', 'info-credits', 'info-bug']) expect(html).toContain(`<dialog class="sheet sheet--info" id="${id}"`);
+  const log = /<ul class="log">([\s\S]*?)<\/ul>/.exec(html)![1]!;
+  expect([...log.matchAll(/<li>/g)]).toHaveLength(NEWS.length);
+  // 에셋 출처는 credits.json의 모든 항목을 작성자·라이선스와 함께 싣는다(CC 표시 조건).
+  const credits = JSON.parse(readFileSync('public/assets/credits.json', 'utf8')) as unknown[];
+  const creditRows = /<div class="credits">([\s\S]*?)<\/div>\s*<p class="sheet__note">/.exec(html)![1]!;
+  expect([...creditRows.matchAll(/<li>/g)]).toHaveLength(credits.length);
+  expect(creditRows).toContain('creativecommons.org/licenses/');
+  expect(html).not.toContain('<!--@log-->');
+  expect(html).not.toContain('<!--@credits-->');
+  // 버그 제보 폼: 보내는 곳이 빌드 설정에 없으면 보내기 버튼이 꺼진 채로 나간다.
+  expect(html).toMatch(/<form class="bug" data-bug-form/);
+  expect(html).toMatch(/<button type="submit" class="btn bug__send" data-bug-send disabled>/);
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);

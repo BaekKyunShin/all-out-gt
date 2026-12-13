@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NEWS, NEWS_MAX, NEWS_TABS, newsDate, pruneNewsTabs, renderNews } from './news';
+import { NEWS, NEWS_MAX, NEWS_TABS, newsDate, pruneNewsTabs, renderLog, renderNews } from './news';
 
 describe('newsDate', () => {
   it('월.일(요일) 형식, 요일은 달력으로 계산한다', () => {
@@ -30,12 +30,13 @@ describe('renderNews', () => {
     expect(html).toContain('data-t="공지">공지</span>');
     expect(html).toContain('A &lt;b&gt; &amp; &quot;c&quot;');
     expect(html).toContain('<time class="news__date" datetime="2026-12-12">12.12(토)</time>');
-    expect(html).toContain('https://github.com/BaekKyunShin/all-out-gt/commit/abc1234');
+    expect(html).toContain('href="#info-log" data-info-open="log"');
+    expect(html).not.toMatch(/github/i);
   });
 });
 
 describe('renderNews N 표시', () => {
-  const item = (date: string) => ({ date, tag: '패치' as const, title: 't', source: 'abc1234' });
+  const item = (date: string) => ({ date, tag: '업데이트' as const, title: 't', source: 'abc1234' });
   it('빌드 날짜에서 사흘 안의 소식에만 붙고, 날짜를 모르면 붙이지 않는다', () => {
     expect(renderNews([item('2026-12-12')], '2026-12-12')).toContain('news__new');
     expect(renderNews([item('2026-12-10')], '2026-12-12')).toContain('news__new');
@@ -50,15 +51,23 @@ describe('renderNews N 표시', () => {
 
 describe('pruneNewsTabs', () => {
   const tabs = NEWS_TABS.map((t) => `            <button type="button" role="tab" aria-selected="false" data-tab="${t}" tabindex="-1">${t}</button>\n`).join('');
-  const item = (tag: '공지' | '업데이트' | '패치') => ({ date: '2026-12-01', tag, title: 't', source: 'abc1234' });
+  const item = (tag: '공지' | '업데이트') => ({ date: '2026-12-01', tag, title: 't', source: 'abc1234' });
   it('보이는 소식에 없는 분류의 탭은 빼고, 「전체」는 늘 남긴다', () => {
-    const out = pruneNewsTabs(tabs, [item('패치'), item('패치')]);
+    const out = pruneNewsTabs(tabs, [item('업데이트'), item('업데이트')]);
     expect(out).toContain('data-tab="전체"');
-    expect(out).toContain('data-tab="패치"');
+    expect(out).toContain('data-tab="업데이트"');
     expect(out).not.toContain('data-tab="공지"');
-    expect(out).not.toContain('data-tab="업데이트"');
   });
-  it('지금 소식은 세 분류가 다 있어 탭이 그대로다', () => {
+  it('지금 소식은 두 분류가 다 있어 탭이 그대로다', () => {
     expect(pruneNewsTabs(tabs)).toBe(tabs);
+  });
+});
+
+describe('renderLog', () => {
+  it('모든 소식을 날짜·분류·제목으로 그리고, 바깥 링크가 없다', () => {
+    const html = renderLog();
+    expect(html.match(/<li>/g)).toHaveLength(NEWS.length);
+    expect(html).not.toContain('href');
+    expect(html).toContain('data-t="업데이트"');
   });
 });

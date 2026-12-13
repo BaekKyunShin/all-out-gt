@@ -12,8 +12,8 @@
  *   칼날 기울기(2차 검토): 머리띠 「게임 시작」 사선 블록(site.css .gnb__start, 높이 68px에 위가 24px 오른쪽으로 비낀 `/` 모양)과
  *   같은 각도로 맞춰 브랜드 모양으로 쓴다. 틀의 가로세로가 화면마다 달라 넘길 때마다 잰다(데스크톱 1280×800에서 틀 폭의 약 20%).
  *   들어온 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(site.css의 scale 속성, 위 transform과 겹치지 않게 사진에만 건다).
- * - 오른쪽 아래 얇은 막대로 직접 고른다(화살표·Home·End). 고른 막대가 차오르면(7초, CSS 애니메이션) 다음 사진으로.
- * - 멈춤 버튼, 마우스를 올리거나 키보드 초점이 배너 안에 있을 때, 브라우저 탭이 가려졌을 때, 배너가 화면 밖에 있을 때는 멈춘다.
+ * - 오른쪽 아래 얇은 막대로 직접 고른다(화살표·Home·End). 고른 막대가 차오르면(5초, CSS 애니메이션 slide-fill) 다음 사진으로.
+ * - 멈춤 버튼, 키보드 초점이 배너 안에 있을 때, 브라우저 탭이 가려졌을 때, 배너가 화면 밖에 있을 때는 멈춘다.
  * - 저절로 넘어가는 동안에는 화면 읽기 프로그램에 알리지 않고(aria-live off), 멈춰 있을 때만 바뀐 사진을 알린다.
  * - 움직임을 줄인 화면, clip-path polygon을 못 쓰는 브라우저: 와이프 없이 바로 바뀐다(site.css), 저절로 넘어가지도 않는다(움직임을 줄인 화면).
  * 스크립트가 없으면 첫 사진만 보인다.
@@ -84,13 +84,12 @@ export function mountBanner(): void {
   let current = 0;
   let started = false;
   let userPaused = false;
-  let hover = false;
   let focus = false;
   let hiddenTab = document.hidden;
   let offscreen = false;
 
   const holdState = (): void => {
-    const held = userPaused || hover || focus || hiddenTab || offscreen || reduce.matches;
+    const held = userPaused || focus || hiddenTab || offscreen || reduce.matches;
     nav.dataset.held = held ? '1' : '';
     live?.setAttribute('aria-live', held ? 'polite' : 'off');
     if (pause) {
@@ -169,24 +168,15 @@ export function mountBanner(): void {
     userPaused = !userPaused;
     holdState();
   });
-  // 막대는 띠 안에 있으니 띠 하나에만 건다(두 번 받지 않게).
-  banner.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'mouse') {
-      hover = true;
-      holdState();
-    }
-  });
-  banner.addEventListener('pointerleave', () => {
-    hover = false;
-    holdState();
-  });
-  banner.addEventListener('focusin', () => {
-    focus = true;
+    // 마우스를 올려도 멈추지 않는다(사용자 요청). 키보드 초점만 멈춘다: 마우스로 막대를 누른 뒤 남은 초점(:focus-visible이 아님)은 치지 않는다.
+  banner.addEventListener('focusin', (e) => {
+    const el = e.target as Element | null;
+    focus = !!el && el.matches(':focus-visible');
     holdState();
   });
   banner.addEventListener('focusout', (e) => {
     const to = e.relatedTarget as Node | null;
-    focus = !!to && banner.contains(to);
+    focus = !!to && banner.contains(to) && to instanceof Element && to.matches(':focus-visible');
     holdState();
   });
   reduce.addEventListener('change', () => {

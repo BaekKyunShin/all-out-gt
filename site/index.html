@@ -111,7 +111,7 @@
             "isAccessibleForFree": true,
             "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
             "dateModified": "%BUILD_DATE%",
-            "author": { "@type": "Person", "name": "BaekKyunShin", "url": "https://github.com/BaekKyunShin" }
+            "author": { "@type": "Person", "name": "BaekKyunShin" }
           },
           {
             "@type": "FAQPage",
@@ -250,16 +250,15 @@
         <section class="card news" id="news" aria-labelledby="news-title">
           <header class="card__head">
             <h2 id="news-title">소식</h2>
-            <a class="more" href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록</a>
+            <a class="more" href="#info-log" data-info-open="log">업데이트 기록</a>
           </header>
           <div class="tabs" role="tablist" aria-label="소식 분류" data-news-tabs>
             <button type="button" role="tab" id="news-tab-all" aria-selected="true" aria-controls="news-panel" data-tab="전체">전체</button>
             <button type="button" role="tab" id="news-tab-notice" aria-selected="false" aria-controls="news-panel" data-tab="공지" tabindex="-1">공지</button>
             <button type="button" role="tab" id="news-tab-update" aria-selected="false" aria-controls="news-panel" data-tab="업데이트" tabindex="-1">업데이트</button>
-            <button type="button" role="tab" id="news-tab-patch" aria-selected="false" aria-controls="news-panel" data-tab="패치" tabindex="-1">패치</button>
           </div>
           <div class="news__panel" id="news-panel" role="tabpanel" aria-labelledby="news-tab-all">
-            <!-- 목록은 빌드가 site/news.ts에서 그린다. 항목마다 main에 실제로 들어간 커밋으로 이어진다. -->
+            <!-- 목록은 빌드가 site/news.ts에서 그린다. 항목마다 main에 실제로 들어간 커밋이 근거로 있다(사이트에는 링크하지 않는다). -->
             <ul class="news__list" data-news>
               <!--@news-->
             </ul>
@@ -427,12 +426,11 @@
     <footer class="foot">
       <div class="foot__in">
         <img class="foot__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" loading="lazy" />
-        <nav class="foot__links" aria-label="관련 링크">
-          <a href="https://github.com/BaekKyunShin/all-out-gt/issues" rel="noopener">버그 제보</a>
-          <a href="https://github.com/BaekKyunShin/all-out-gt/commits/main" rel="noopener">업데이트 기록</a>
-          <a href="https://github.com/BaekKyunShin/all-out-gt" rel="noopener">GitHub</a>
-          <a href="https://github.com/BaekKyunShin/all-out-gt/blob/main/public/assets/credits.json" rel="noopener">에셋 출처</a>
-          <a href="https://github.com/BaekKyunShin/all-out-gt/blob/main/LICENSE" rel="noopener">라이선스</a>
+        <!-- 바깥(저장소)으로 나가지 않는다: 셋 다 사이트 안 창이 열린다(site/info.ts). 스크립트가 없으면 같은 창이 #주소로 펼쳐진다. -->
+        <nav class="foot__links" aria-label="사이트 안내">
+          <a href="#info-bug" data-info-open="bug">버그 제보</a>
+          <a href="#info-log" data-info-open="log">업데이트 기록</a>
+          <a href="#info-credits" data-info-open="credits">에셋 출처·라이선스</a>
         </nav>
         <p class="foot__legal">코드와 직접 만든 콘텐츠는 CC BY-NC-SA 4.0을 따릅니다. 게임에 나오는 자동차 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다.</p>
       </div>
@@ -448,6 +446,80 @@
         <p class="sheet__body" id="sheet-body">크롬·엣지·사파리 최신 버전에서 열어 주세요. 그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요.</p>
         <a class="sheet__anyway" href="/play/" data-anyway>그래도 열기</a>
       </form>
+    </dialog>
+
+    <!-- ───────── 사이트 안 안내 창(site/info.ts). 저장소로 가는 링크 대신 ───────── -->
+    <dialog class="sheet sheet--info" id="info-log" data-info="log" aria-labelledby="info-log-title">
+      <div class="sheet__in">
+        <button type="button" class="sheet__close" data-info-close aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="info-log-title">업데이트 기록</h2>
+        <ul class="log">
+          <!--@log-->
+        </ul>
+      </div>
+    </dialog>
+
+    <dialog class="sheet sheet--info" id="info-credits" data-info="credits" aria-labelledby="info-credits-title">
+      <div class="sheet__in">
+        <button type="button" class="sheet__close" data-info-close aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="info-credits-title">에셋 출처·라이선스</h2>
+        <p class="sheet__body">게임 코드와 직접 만든 콘텐츠는 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="noopener license" target="_blank">CC BY-NC-SA 4.0</a>을 따릅니다. 아래 3D 모델·재질·하늘은 각 저작자의 것이며, 표시된 라이선스로 씁니다.</p>
+        <div class="credits">
+          <!--@credits-->
+        </div>
+        <p class="sheet__note">자동차 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다.</p>
+      </div>
+    </dialog>
+
+    <dialog class="sheet sheet--info" id="info-bug" data-info="bug" aria-labelledby="info-bug-title">
+      <div class="sheet__in">
+        <button type="button" class="sheet__close" data-info-close aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="info-bug-title">버그 제보</h2>
+        <!-- 보내는 곳은 빌드 설정(VITE_BUG_FORM_ENDPOINT)으로 정한다. 비어 있으면 보내기 버튼이 꺼져 있고 아무 데도 보내지 않는다. -->
+        <form class="bug" data-bug-form novalidate>
+          <label class="bug__field">
+            <span>어떤 문제가 있었나요?</span>
+            <textarea name="message" rows="4" required minlength="10" maxlength="2000" placeholder="예: 네오 시티 서킷 두 번째 코너에서 차가 벽을 뚫고 지나가요"></textarea>
+          </label>
+          <label class="bug__field">
+            <span>어디에서 생겼나요?</span>
+            <select name="where">
+              <option value="">고르지 않음</option>
+              <option>크레센트 베이 서킷</option>
+              <option>네오 시티 서킷</option>
+              <option>게임 메뉴·설정</option>
+              <option>이 페이지</option>
+              <option>기타</option>
+            </select>
+          </label>
+          <div class="bug__field">
+            <label for="bug-ua">브라우저 정보</label>
+            <div class="bug__ua">
+              <input id="bug-ua" name="browser" type="text" maxlength="400" data-bug-ua autocomplete="off" />
+              <button type="button" class="textbtn" data-bug-ua-clear>지우기</button>
+            </div>
+            <p class="bug__hint">원인을 찾는 데 써요. 보내고 싶지 않으면 지워 주세요.</p>
+          </div>
+          <label class="bug__field">
+            <span>답장받을 이메일 <em>선택</em></span>
+            <input name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" />
+            <span class="bug__hint">적지 않아도 돼요. 적으면 이 제보에 답할 때만 써요.</span>
+          </label>
+          <!-- 자동 입력 봇 거르기: 사람에게는 보이지 않고, 채워져 오면 보내지 않는다. -->
+          <div class="bug__trap" aria-hidden="true">
+            <label>비워 두세요 <input name="_gotcha" type="text" tabindex="-1" autocomplete="off" /></label>
+          </div>
+          <p class="bug__status" role="status" aria-live="polite" data-bug-status></p>
+          <button type="submit" class="btn bug__send" data-bug-send disabled>보내기</button>
+          <p class="bug__closed" data-bug-closed>제보 접수는 곧 열려요.</p>
+        </form>
+      </div>
     </dialog>
 
     <!-- 로그인 버튼을 누르면 잠깐 뜨는 안내(서버가 생기기 전까지). -->

@@ -8,6 +8,7 @@ import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
 import { refreshMotion, scrollToSection, startMotion } from './motion';
+import { mountInfo } from './info';
 import { prefetchGame, warmGame } from './prefetch';
 import { readBestLap, readReturning, type Returning } from './returning';
 
@@ -310,6 +311,7 @@ mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 
 startMotion();
 motionOn = true;
 mountOnline();
+mountInfo(); // 업데이트 기록 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
 
 function localStorageOrNull(): Storage | null {
   try {

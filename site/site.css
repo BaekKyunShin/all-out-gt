@@ -638,7 +638,7 @@ html[data-auth='in'] .gnb__login {
 /*
  * ───────── 첫 화면: 낮은 시네마 띠 + 기록 띠 (D안 바탕) ─────────
  * VALORANT 홈의 낮은 띠(뷰포트의 약 60%)와 ARC Raiders의 키아트 아래 데이터 띠를 섞었다(research/hero-references.md 3절).
- * 사진 셋이 7초마다 겹쳐 흐려지며 바뀐다(site/banner.ts, B안의 회전). 사진에는 글을 얹지 않는다.
+ * 사진 셋이 5초마다 겹쳐 흐려지며 바뀐다(site/banner.ts, B안의 회전). 사진에는 글을 얹지 않는다.
  * 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤. 사진은 세 장 모두 띠 오른쪽 70%의 같은 틀(아래 .band__slides).
  * 띠는 1440px까지만 넓히고(크레센트 베이 원본이 1440px), 그보다 넓은 화면에서는 양옆 120px을 바탕색으로 녹인다(.band::after).
  */
@@ -823,7 +823,7 @@ html[data-auth='in'] .gnb__login {
 }
 @media (prefers-reduced-motion: no-preference) {
   html.js .band__tabs button.is-on i {
-    animation: slide-fill 7s linear both;
+    animation: slide-fill 5s linear both;
   }
   html.js .band__nav[data-held='1'] button.is-on i {
     animation-play-state: paused;
@@ -1629,6 +1629,206 @@ html[data-auth='in'] .faq__store .only-in {
   margin-top: 16px;
   color: var(--text-3);
   font-size: 14px;
+}
+
+/* ───────── 사이트 안 안내 창: 업데이트 기록 · 에셋 출처·라이선스 · 버그 제보(site/info.ts) ─────────
+ * 저장소로 내보내지 않고 같은 시트 모양으로 연다. 길면 창 안에서만 스크롤한다. */
+.sheet--info {
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(84vh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet--info .sheet__in {
+  padding: 32px 28px 28px;
+}
+.sheet--info h2 {
+  margin-bottom: 20px;
+}
+.sheet--info .sheet__body a,
+.credits a {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+.sheet--info .sheet__body a:hover,
+.credits a:hover {
+  text-decoration-color: var(--text-1);
+}
+.sheet__note {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* 스크립트가 없으면 창을 열 수 없으니 #주소로 오면 본문 아래에 펼친다. */
+html:not(.js) .sheet--info:target {
+  position: static;
+  display: block;
+  max-height: none;
+  margin: 24px auto;
+}
+html:not(.js) .sheet--info:target .sheet__close {
+  display: none;
+}
+
+.log {
+  display: grid;
+}
+.log li {
+  display: grid;
+  grid-template-columns: 76px 56px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.log li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.log time {
+  color: var(--text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.log__title {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.credits {
+  margin-top: 20px;
+}
+.credits__group + .credits__group {
+  margin-top: 24px;
+}
+.credits h3 {
+  margin-bottom: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.credits li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.credits__title {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.credits__meta {
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.bug {
+  display: grid;
+  gap: 20px;
+}
+.bug__field {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bug__field em {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+}
+.bug textarea,
+.bug select,
+.bug input[type='text'],
+.bug input[type='email'] {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.bug textarea {
+  resize: vertical;
+}
+.bug textarea:focus-visible,
+.bug select:focus-visible,
+.bug input:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 1px;
+}
+.bug [aria-invalid='true'] {
+  border-color: var(--signal);
+}
+.bug__ua {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bug__ua input {
+  flex: 1;
+  color: var(--text-2) !important;
+  font-size: 13px !important;
+}
+.bug__hint {
+  color: var(--text-3);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.bug__trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.bug__status:empty {
+  display: none;
+}
+.bug__status {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.bug__status[data-tone='error'] {
+  color: var(--signal);
+}
+.bug__send {
+  justify-self: start;
+  min-width: 120px;
+  background: var(--text-1);
+  color: var(--bg);
+}
+.bug__send:hover:not(:disabled) {
+  background: #fff;
+}
+.bug__send:disabled {
+  background: var(--card-2);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+.bug__closed {
+  margin-top: -8px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.bug[data-open='1'] .bug__closed {
+  display: none;
 }
 
 /* ───────── 게임으로 넘어갈 때 덮개 ───────── */

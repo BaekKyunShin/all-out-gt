@@ -30,7 +30,7 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   expect(errors).toEqual([]);
 });
 
-test('소식 탭: 고른 분류만 보이고, 줄은 실제 커밋으로 이어진다', async ({ page }) => {
+test('소식 탭: 고른 분류만 보이고, 줄은 사이트 안 업데이트 기록 창을 연다', async ({ page }) => {
   await page.goto('/');
   const rows = page.locator('[data-news] .news__row');
   const all = await rows.count();
@@ -40,7 +40,29 @@ test('소식 탭: 고른 분류만 보이고, 줄은 실제 커밋으로 이어�
   const shown = page.locator('[data-news] .news__row:visible');
   expect(await shown.count()).toBeLessThan(all);
   for (const tag of await shown.locator('.news__tag').allTextContents()) expect(tag).toBe('공지');
-  await expect(rows.first().locator('a')).toHaveAttribute('href', /^https:\/\/github\.com\/BaekKyunShin\/all-out-gt\/commit\/[0-9a-f]+$/);
+  // 소식 줄은 사이트 안 「업데이트 기록」 창을 연다. Esc로 닫으면 누른 줄로 초점이 돌아온다.
+  const first = shown.first().locator('a');
+  await expect(first).toHaveAttribute('href', '#info-log');
+  await first.click();
+  const log = page.getByRole('dialog', { name: '업데이트 기록' });
+  await expect(log).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(log).toBeHidden();
+  await expect(first).toBeFocused();
+});
+
+test('바닥 안내: 에셋 출처 창과 버그 제보 폼(보내는 곳이 없으면 보내기 버튼이 꺼져 있다)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: '에셋 출처·라이선스' }).click();
+  const credits = page.getByRole('dialog', { name: '에셋 출처·라이선스' });
+  await expect(credits).toBeVisible();
+  await expect(credits.locator('.credits li').first()).toBeVisible();
+  await credits.getByRole('button', { name: '닫기' }).click();
+  await page.getByRole('link', { name: '버그 제보' }).click();
+  const bug = page.getByRole('dialog', { name: '버그 제보' });
+  await expect(bug.getByLabel('브라우저 정보')).not.toHaveValue('');
+  await expect(bug.getByRole('button', { name: '보내기' })).toBeDisabled();
+  await expect(bug.getByText('제보 접수는 곧 열려요.')).toBeVisible();
 });
 
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 세 칸. 처음 온 사람은 「아직 기록이 없어요」, 기록이 있으면 가장 빠른 랩', async ({ page }) => {
