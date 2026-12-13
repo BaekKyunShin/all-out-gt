@@ -13,7 +13,8 @@ import { medal } from './medal';
  * 주행 보조 단계는 보이지 않는다(사용자 결정 2026-12-13).
  * 등급은 「전체」 탭에서만 차 이름 앞에 넓은 글꼴 글자 하나로(테두리 없이 — 키캡처럼 보이지 않게). 등급 탭(S·A·B)에서는 뺀다.
  * - 내 줄은 흰 판(레이스 결과표의 내 줄과 같다). 이 화면에서 흰 판은 그것 하나 — 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
- * - 1~3위는 순위 자리에 금·은·동 메달(원판 안에 순위 숫자 — medal.ts, 사용자 결정 2026-12-13), 1위 시각은 전체 최고 보라.
+ * - 순위 숫자는 오른쪽 끝을 맞추고, 1~3위는 그 숫자 왼쪽에 금·은·동 메달(숫자와 겹치지 않게 — medal.ts, 사용자 결정 2026-12-13).
+ *   1위 시각은 전체 최고 보라.
  * - 내가 10위 밖이면 「⋮」 줄 뒤에 내 줄. 로그인 전이면 그 자리에 이유 한 줄(키는 조작 안내 줄의 「L 로그인」에만).
  * - 불러오는 동안은 같은 짜임의 빈 막대 열 줄. 빈 순위표·못 불러옴은 그 열 줄 높이 그대로의 자리 가운데에 한 줄
  *   (못 불러옴은 다시 불러오기 단추) — 탭을 오가도 판 높이가 그대로다.
@@ -56,8 +57,9 @@ function boardLine(parent: Element, l: BoardLine): HTMLElement {
     c.setAttribute('role', 'cell');
     return c;
   };
-  const rank = cell(`ol-lb__rank${l.podium ? ' is-medal' : ' k-num'}`, l.podium ? undefined : l.rank);
-  if (l.podium) medal(rank, l.podium, true);
+  const rank = cell('ol-lb__rank');
+  if (l.podium) medal(rank, l.podium);
+  h('span', 'ol-lb__n k-num', rank, l.rank);
   cell('ol-lb__nick', l.nickname);
   const car = cell('ol-lb__car');
   classMark(car, l.carClass);
