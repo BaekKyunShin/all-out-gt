@@ -1,6 +1,6 @@
 # 진행 현황
 
-> 기준: 2026-12-14. `main`은 PR #8(`0887ed2`)까지(게임 이름·로고 ALL OUT GT는 3-15절). 온라인 기록판 1-b는 구현·전체 검증(5절)·최종 리뷰 반영을 마치고 메인 병합 준비 → 배포를 기다린다(브랜치 `feat/online-leaderboard`, 3-16절 — 이어 가는 법은 4-1절). 메인에 그사이 들어온 랜딩 사이트(PR #5 `bc04926`, 3-17절)·랜딩 전체 화면 시작(PR #7)·`hud=0`(PR #9)·CI와 결정론 수학 선병합(PR #8)은 2026-12-14 이 브랜치에 병합했다(`chore: 최신 main 병합`). 저장소·공개 주소도 `all-out-gt`로 바뀌었다. 그 전: 기록 도전 1-a(`e2a3875`, 3-13절) · RX-7 뒤 램프(`ce73d64`, 3-14절). 새 세션은 이 문서 → `CLAUDE.md` → 해당 계획 문서 순으로 읽는다.
+> 기준: 2026-12-14. `main`은 PR #8(`0887ed2`)까지(게임 이름·로고 ALL OUT GT는 3-15절). 온라인 기록판 1-b는 구현·전체 검증(5절)·최종 리뷰 반영·메인 병합(2026-12-14)까지 마쳤고, 배포 전에 계정 기록(로그인 필수 · 서버 원본, 2026-12-14 설계)을 더한다(브랜치 `feat/online-leaderboard`, 3-16절 — 이어 가는 법은 4-1절). 메인에 그사이 들어온 랜딩 사이트(PR #5 `bc04926`, 3-17절)·랜딩 전체 화면 시작(PR #7)·`hud=0`(PR #9)·CI와 결정론 수학 선병합(PR #8)은 2026-12-14 이 브랜치에 병합했다(`chore: 최신 main 병합`). 저장소·공개 주소도 `all-out-gt`로 바뀌었다. 그 전: 기록 도전 1-a(`e2a3875`, 3-13절) · RX-7 뒤 램프(`ce73d64`, 3-14절). 새 세션은 이 문서 → `CLAUDE.md` → 해당 계획 문서 순으로 읽는다.
 > 작업 단위를 끝낼 때 이 문서의 마일스톤 표·다음 할 일을 갱신한다.
 
 ## 1. 마일스톤
@@ -348,7 +348,7 @@
 
 ## 4. 다음 할 일 (우선순위 순)
 
-0. **1-b 온라인 기록판 병합·배포**(구현·전체 검증 완료 — 3-16절·5절): 메인 병합 준비(랜딩 사이트와 합치기) → 6.5 배포(**사용자 승인 대기** — Neon 연결은 사용자가 Vercel에서). 브랜치 `feat/online-leaderboard`, 이어 가는 법은 4-1절
+0. **1-b 온라인 기록판 + 계정 기록 → 배포**: 메인 병합은 끝났다(2026-12-14 `bc4aa3d`). 다음은 계정 기록(로그인 필수 · 서버 원본 — [`plans/2026-12-14-account-records-design.md`](plans/2026-12-14-account-records-design.md)) 구현 → 6.5 배포(**사용자 승인 대기**). 브랜치 `feat/online-leaderboard`, 이어 가는 법은 4-1절
    - 결정론 수학(설계 4절, 이 브랜치의 `d6b22fd..76f07c9` 그대로)은 2026-12-14 main에 먼저 들어갔다(PR #8) — `SIM_VERSION` 2. 기준값 시험이 맥 Node 밖(리눅스 Node·크로미움·WebKit)에서 끝자리가 달라 깨지던 것의 근본 해결. 다음 배포부터 기존 기록 도전 기록은 「업데이트 전 기록」, 기록판 업데이트의 1회 비우기 때 그 사이 기록도 지워진다(사용자 결정 2026-12-14).
 
 0-1. **2단계 친구 초대 방**(1-b 다음 — 사용자 결정 2026-12-12): 대기실(방 만들기·초대 → 방에서 차 고르기 → 모두 준비 → 방장이 출발, 방 안 채팅). 요구 사항 메모 [`plans/2026-12-12-friend-rooms-requirements.md`](plans/2026-12-12-friend-rooms-requirements.md) — 1-b를 마친 뒤 이것으로 설계를 시작한다
@@ -366,37 +366,22 @@
 9. 원 계획의 나머지 — M4(차 색상·리버리), M5(트랙 3개), M6(사운드), M8(모드), M9, M10
 10. 기록 도전 남은 것(3-13절): 가장 많이 잃은 구간을 미니맵에 칠하기(UX 검토 권장, 다음 조각), 자동 주행의 「드리프트만」·「끔」 주행이 벽에 자주 닿고 느림(시험 도구 한계 — 필요할 때만)
 
-### 4-1. 1-b 온라인 기록판 — 이어 가는 법 (2026-12-13, Task 6.4 끝)
+### 4-1. 1-b 온라인 기록판 — 이어 가는 법 (2026-12-14, 메인 병합 끝 · 계정 기록 설계)
 
-- 작업은 워크트리 `.claude/worktrees/online-leaderboard`(브랜치 `feat/online-leaderboard`, 푸시 안 함)에서 한다. 계획 [`plans/2026-12-12-online-leaderboard.md`](plans/2026-12-12-online-leaderboard.md)는 **맨 위 「현재 상태」 메모가 본문보다 우선**이다(구현 중 바뀐 API·결정이 모두 거기 있다). 설계는 [`plans/2026-12-12-online-leaderboard-design.md`](plans/2026-12-12-online-leaderboard-design.md). 구현·전체 검증(5절)·최종 리뷰 반영까지 끝났다.
-- **다음 세션 첫 일 — 메인 병합 준비**(하기 전에 사용자에게 먼저 알린다):
-  - 메인에는 그사이 랜딩 사이트 PR #5(`bc04926`, 106개 파일)·랜딩 전체 화면 PR #7(`d875136`)·소개용 캡처 `hud=0` PR #9(`2f75e35`)가 병합됐다(2026-12-14 기준 메인 `2f75e35`, 커밋 안 된 작업 없음). 배포·미리보기에서 `/` = 랜딩(`site/`), `/play/` = 게임이고, 메인 `CLAUDE.md`에 「랜딩 사이트」 절이 생겼다.
-  - 워크트리에서 `git merge main`을 하면 12개 파일이 충돌한다(`2f75e35` 기준 `git merge-tree`로 확인 — 메인이 더 움직였으면 다시 본다): `CLAUDE.md` · `docs/STATUS.md` · `e2e/build.spec.ts` · `package.json` · `package-lock.json` · `tsconfig.node.json` · `vite.config.ts` · `vitest.config.ts` · `src/app/App.ts` · `src/app/fullscreen.ts` · `src/ui/menu/screens/screenTestKit.ts` · `src/ui/menu/types.ts`. `vercel.json`은 저절로 합쳐진다 — 메인의 리디렉트·캐시 머리글과 이 브랜치의 `regions: ["sin1"]`이 함께 남았는지 눈으로 본다.
-  - 합친 뒤 할 일:
-    1. 이 브랜치 E2E(`e2e/leaderboard.spec.ts` 등)의 게임 주소를 미리보기의 `/play/`로 바꾼다.
-    2. 랜딩의 「다시 온 사람」 판정이 저장 버전 규칙을 따르게: `site/returning.ts`와 `site/index.html` 인라인 스크립트(`data-returning`·`played`)가 레이스 저장은 version ≥ 3일 때만 records·stats를, 기록 도전 저장은 version ≥ 2일 때만 slots를 본다(이번에 지운 옛 기록을 「기록 있음」으로 읽지 않게). `site/returning.test.ts`의 시험 데이터에도 버전을 넣는다.
-    3. 랜딩 `site/features.ts`의 `ONLINE` 플래그(온라인 기록판 자리, 지금 꺼짐)를 어떻게 할지 사용자에게 묻는다.
-    4. 랜딩 소식(`site/news.ts`)에 「업데이트로 기록을 새로 시작합니다」 한 줄을 권한다(UI/UX 검토 뒤 사용자 확인).
-    5. `site/params.ts`: 이 브랜치는 새 URL 키가 없다(`src/app/launchParams.ts`를 고치지 않았다) — 합친 뒤 다시 확인만 한다.
-    6. 전체 검증을 다시 한다(5절 스위트 + 랜딩 시험).
-  - 공유 `node_modules`: 2026-12-13 23:50 메인 체크아웃의 `npm install`이 공유 `node_modules`에서 `@neondatabase/serverless`·`@electric-sql/pglite`를 지웠다(메인 `package.json`에 없어서) — 워크트리의 server 시험·개발 `/api`가 깨진다. 메인을 브랜치에 합친 뒤에는 `package.json`에 둘이 있으니 다시 깔면 남는다. 그 전에 다시 깔려면 사용자 승인 뒤 정확한 버전(1.2.2·0.6.3)으로 깐다(메인에서 다른 세션이 `npm install`을 또 하면 다시 지워진다). 5절 숫자는 지워지기 전(`ec229c6`) 기준이다.
-- **그다음 Task 6.5 배포 — 모두 사용자 승인 뒤에만.** 배포는 메인 체크아웃에서만 하므로(워크트리에서는 `vercel build`를 돌리지 않는다) 병합이 먼저다. 아래는 순서안이고, 순서는 사용자가 정한다:
-  1. 스키마 적용 스크립트 `scripts/db/apply-schema.mjs`를 이 워크트리에서 만들어 커밋한다(아직 없다 — 계획 6.5 Step 3, `server/db/schema.ts`의 `SCHEMA`를 문장마다 실행).
-  2. PR로 병합 → 메인에서 `npm install`.
-  3. 사용자가 Vercel 프로젝트 `all-out-gt`에 Neon을 연결한다(무료, 지역 Singapore — 함수 지역 `sin1`과 같게, 붙은 환경 변수 이름이 정확히 `DATABASE_URL`인지 확인) → `LIMIT_SALT`(16자 이상 무작위 값, 출력하지 않는다) → 스키마 적용 → Vercel 방화벽 규칙(권장 — 막힌 요청도 한도 기록을 남기므로 앞단에서 거른다, 규칙은 사용자가 정한다).
-  4. 메인에서 `CLAUDE.md` 배포 절대로(`npm run build:vercel`) 빌드·배포.
-  5. 공개 주소 확인: 랜딩 `/`와 게임 `/play/`, 가입 → 기록 도전 한 판 → 결과 판 순위 → 순위 화면 → 로그아웃·로그인 → 계정 지우기, 크롬·사파리에서 같은 기록이 통과하는지, 다른 Origin POST 403, 운영 `Set-Cookie`에 `Secure`. 첫 POST가 403 `origin`이면 `ALLOWED_ORIGINS`.
-  - 승인을 받을 때 알릴 것: 이번 업데이트로 기존 기록(기록 도전 기록, 레이스 최고 랩·통산)이 모두 지워진다(사용자 결정 2026-12-13 — 2절). 가입 한도가 접속 주소당 한 시간 5번이라 PC방·통신사 공유 주소에서는 가입이 막힐 수 있다(설계 결정).
-- 워크트리의 개발 DB(`.pglite/`)에 시험용 계정 다섯 개가 있다(`flamerun58`·`달리는거북이`·`rankb73587`·`rankb23726`·`rankb63891` — 개발 전용).
-- 보류·남은 것:
-  - 설정 화면 배경의 흰 주차선이 1280·1024에서 「계정」 줄 단추 옆에 붙는다 — 순위 화면처럼 창 폭에 맞춰 구도를 미는 길(`shotFor`)이 필요하다.
-  - 크롬·사파리의 실제 한글 입력기로 닉네임 손 확인(크로미움 CDP 조합 흉내로는 통과).
-  - 다른 탭 로그인 경합: 두 탭이 같은 판을 함께 올리면 한 탭은 「…위로 등장」 연출을 잃고 올리기 한도를 조금 낭비한다(드물어 받아들임).
-  - 결과 화면이 떠 있는 동안 L 칸 이름이 바뀌면(다른 탭 로그인) 안내 줄 전체가 0.45초 사라졌다 다시 나타난다.
-  - 순위표의 내 줄에 `aria-current`가 없다(E2E 검토에서 나온 접근성 후보).
-  - 서버 답이 온 뒤의 `markUpload` 저장소 쓰기(저장소가 가득 차 있으면 수 MB)가 다음 판의 카운트다운·주행 중에 일어나 프레임을 멈추게 할 수 있다 — 사파리에서 재 보고, 멈춤이 보이면 주행 중에는 미룬다(아직 재지 않음).
-  - 차 항목 규칙의 한계(받아들임, `299350a`): 낮은 물리로 되돌리는 롤백 배포를 하면 이 기기에 남은 높은 물리 항목이 그 차의 올리기를 막는다. 같은 물리의 자동 주행 판이 더 빠르면 차 항목을 차지한다(전부터 있던 문제). 다음에 물리를 고칠 때 새 물리의 첫 판이 옛 기록보다 느리면 결과 판에 순위 줄이 없다(L로는 보인다 — 이번 배포는 기록을 지우므로 해당 없음, 다음 물리 변경 때 다시 본다).
-- 설계 전 메모(1-a 리뷰에서 나온 할 일 R-1~R-8)는 모두 닫았다 — 원문은 [`plans/2026-12-05-time-trial-design.md`](plans/2026-12-05-time-trial-design.md) 5절.
+- 작업은 워크트리 `.claude/worktrees/online-leaderboard`(브랜치 `feat/online-leaderboard`, 푸시 안 함)에서 한다. 계획 [`plans/2026-12-12-online-leaderboard.md`](plans/2026-12-12-online-leaderboard.md)는 **맨 위 「현재 상태」 메모가 본문보다 우선**. 1-b 설계 [`plans/2026-12-12-online-leaderboard-design.md`](plans/2026-12-12-online-leaderboard-design.md), **새 설계 [`plans/2026-12-14-account-records-design.md`](plans/2026-12-14-account-records-design.md)**(아래).
+- **2026-12-14 한 일**(모두 별도 서브에이전트 검토 — 지적은 따져서 반영, 버린 것은 계획 메모):
+  - 메인(`0887ed2` — 랜딩 사이트·전체 화면 시작·`hud=0`·CI·결정론 수학 선병합 PR #8) 병합 `bc4aa3d`(충돌 12개, 검토 깨끗). PR #8은 이 브랜치의 1부(`76f07c9`까지)를 먼저 합친 것이라 `src/sim`·`SIM_VERSION`(2)·기준 파일은 영향 없다. 공유 `node_modules`의 neon 1.2.2·pglite 0.6.3은 다시 깔려 있었고 lock만 `--package-lock-only`로 맞췄다.
+  - E2E 게임 주소 `/play/`(`9f327f5`) · 랜딩 「다시 온 사람」이 게임 저장 버전 규칙을 따름(`81d194f`·`7ecf60b` — 레이스 저장 version ≥ 3만 records·stats, 기록 도전 저장은 숫자 version < 2면 빈 것 — 게임과 똑같이, 버전 없는 저장은 읽는다) · F 키 토글 인수 시험(`171606f`).
+  - `scripts/db/apply-schema.mjs`(`79c741a`·`76c109d`·`6e6b8ba`·`5d32cf7`): 메인 체크아웃에서 `vercel env pull .vercel/.env.schema --environment=production --yes && node scripts/db/apply-schema.mjs .vercel/.env.schema`. 이름이 `.env.schema`인 파일만 받아 읽자마자 지우고, 접속 문자열은 찍지 않는다. Sensitive라 못 받으면 `--print`를 Neon SQL Editor에. `validDbUrl`·`redactDbUrl`은 `server/db/url.ts`로.
+  - 랜딩 문구(`35dc3fc`·`ce70e96`·`1e573a7`, UI/UX 검토 반영): 실제 사이트에서 로그인 버튼 숨김 · 기록 카드·FAQ·소식(「기록 도전 랭킹 오픈, 기존 기록은 초기화」, 날짜 = 배포일 — 늦어지면 고친다, `NewsItem.date` 주석도 「공개한 날」로) · `ONLINE`은 끈 채.
+  - **용어 「랭킹」 통일**(사용자 결정): 게임·랜딩의 「전체 순위」 → 「랭킹」(`670c30d`·`1e573a7`). **이 두 커밋은 아직 코드·UI/UX 검토 전이다.** 스크린샷 `scratchpad/ranking-shots/`(세션 임시 폴더 — 없으면 다시 찍는다).
+- **다음 세션 첫 일 — 계정 기록 구현**(사용자 결정 2026-12-14, 설계 문서 2절): 로그인 전에는 레이스만(기록 안 남음), 기록 도전·「기록」·랭킹은 로그인 뒤, 기록의 원본은 서버 + PC에는 계정별 사본, 레이스 기록(트랙별 최고·통산)도 서버에(판 결과 쌓기 `race_results`, 랭킹에는 안 씀), 가입 한도 브라우저당 5 + 주소당 30(한 시간), 랜딩 「내 기록」 카드는 서버에 묻고 로그인 버튼은 `/play/?screen=account`로. 순서: 설계 문서로 @superpowers:writing-plans → @superpowers:subagent-driven-development.
+  - 그 전에(또는 같이) **자동 주행 판 서버 거절 원인 찾기**: 개발 서버에서 `keepinputs` 자동 주행 기록 도전 판이 서버 다시 달리기에서 `unfinished`로 거절됐다(조작 기록은 float64 — 압축 손실 아님). 실제 키보드 판이 통과하는지 확인 필수(@superpowers:systematic-debugging). 설계 문서 7절.
+  - 「랭킹」 두 커밋 검토. 계정 기록 구현으로 로그인 전 문구(「로그인하면 랭킹에 오릅니다」 등)와 랜딩 문구가 다시 바뀌니 검토는 그 뒤 한 번에 해도 된다.
+- **그다음 6.5 배포 — 모두 사용자 승인 뒤에만**(배포는 메인 체크아웃에서, 워크트리에서는 `vercel build` 금지): PR(CI 초록) → 병합 → 메인 `npm install`(neon·pglite가 package.json에 있으니 이제 남는다) → 사용자가 Vercel에서 Neon 연결(무료, Singapore, 변수 이름 `DATABASE_URL` 확인) → `LIMIT_SALT`(16자 이상, 출력하지 않음) → 스키마 적용(위 명령) → 방화벽 규칙(권장) → `npm run build:vercel` → 배포 → 끝나면 `.vercel/.env.production.local` 지우기 → 공개 주소 확인(랜딩 `/`·게임 `/play/`, 가입 → 기록 도전 → 결과 랭킹 → 랭킹 화면 → 로그아웃·다른 브라우저 로그인 → 기록 그대로 → 계정 지우기, 크롬·사파리, 다른 Origin POST 403, `Set-Cookie` Secure, 첫 POST 403 `origin`이면 `ALLOWED_ORIGINS`).
+  - 승인 받을 때 알릴 것: 기존 기록(기록 도전·레이스 최고 랩·통산)이 모두 지워진다 · 로그인해야 기록이 남는다 · 가입 한도(브라우저당 5, 주소당 30 — 한 시간).
+- 워크트리 개발 DB(`.pglite/`)의 시험용 계정: `flamerun58`·`달리는거북이`·`rankb73587`·`rankb23726`·`rankb63891`(개발 전용).
+- 보류·남은 것(전과 같음): 설정 화면 배경 주차선이 1280·1024에서 「계정」 줄 단추 옆에 붙음 · 실제 한글 입력기로 닉네임 손 확인 · 다른 탭 로그인 경합 · 결과 화면 L 칸 이름 바뀔 때 안내 줄 0.45초 깜빡임 · 랭킹 내 줄 `aria-current` 없음 · `markUpload` 저장소 쓰기의 주행 중 멈춤(사파리로 재기) · 차 항목 규칙 한계(`299350a`) · 랜딩 「게임 시작」 꽉 찬 빨강·사선이 CLAUDE.md 랜딩 규칙과 어긋남(메인 결정인지 확인 — UI/UX 검토 참고) · README의 「전체 순위」 3곳.
 
 ## 5. 검증 현황 (2026-12-13, 온라인 기록판 1-b Task 6.4, 브랜치 `feat/online-leaderboard` `ec229c6`)
 
@@ -411,5 +396,7 @@
 | `npm run build` | 통과. `dist`에 서버 코드 흔적 없음(`e2e/build.spec.ts`) |
 | 함수 묶기 | 워크트리에서는 이미 있는 `.vercel/output`에 `node scripts/build/functions.mjs`만 돌렸다: 함수 7개 모두 통과(각 339KB 안팎, 설정 없이 500). `vercel build`는 워크트리에서 돌리지 않는다(6.5 때 메인에서) |
 
+- 2026-12-14 메인 병합·후속 커밋 뒤 부분 검증(`1e573a7`): typecheck 통과 · unit 3127(213개 파일 — site·server 포함) · browser `src/ui`·`src/app` 606 · E2E `site`·`build` 22 · `leaderboard` 4. 전체 스위트(browser 전체·slow·engines·E2E 전체·함수 묶기)는 계정 기록 구현 뒤 다시 돈다.
+
 - 최종 리뷰를 반영하기 전 첫 검증(`ea991e2`)도 같은 스위트가 모두 통과했다.
-- 위 숫자는 1-b 의존성이 공유 `node_modules`에서 지워지기 전(`ec229c6`) 기준이다. 2026-12-13 23:50 메인 체크아웃의 `npm install`이 둘을 지운 뒤로는 워크트리의 `npm test`에서 server 시험 8개 파일이 `Cannot find package`로 실패한다(4-1절).
+- 위 숫자는 1-b 의존성이 공유 `node_modules`에서 지워지기 전(`ec229c6`) 기준이다. 2026-12-13 23:50 메인 체크아웃의 `npm install`이 둘을 지운 뒤로는 워크트리의 `npm test`에서 server 시험 8개 파일이 `Cannot find package`로 실패했다 — 2026-12-14에는 다시 깔려 있었고, 메인 병합으로 `package.json`에 들어가 메인의 `npm install`에도 남는다.

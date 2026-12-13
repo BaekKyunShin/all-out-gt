@@ -154,6 +154,7 @@ api/         Vercel 함수 7개(signup·login·logout·me·nickname·records·bo
 vercel pull --yes --environment=production   # 프로젝트 설정을 .vercel/project.json으로 받는다
 npm run build:vercel                         # vercel build(npm run build → .vercel/output) + API 함수 묶기(scripts/build/functions.mjs)
 vercel deploy --prebuilt --prod --yes        # 만든 결과물만 올린다
+rm .vercel/.env.production.local             # pull이 남긴 운영 비밀값(평문)을 지운다
 ```
 
 - `vercel pull`은 운영 환경 변수(`DATABASE_URL`·`LIMIT_SALT` 등)를 `.vercel/.env.production.local`에 평문으로 남긴다(빌드가 읽는다) → 배포가 끝나면 그 파일을 지운다.
