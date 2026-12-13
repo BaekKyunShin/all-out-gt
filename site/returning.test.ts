@@ -127,7 +127,8 @@ class MemStorage implements StorageLike {
 }
 
 describe('게임 저장소(src/save)와 같은 기준', () => {
-  const VERSIONS = [undefined, 1, 2, 3, 4];
+  // 문자열 '3'·null은 숫자가 아니라 버전 없음으로 읽힌다(레이스 저장은 0 = 옛 저장, 기록 도전 저장은 버전 없음 = 읽음).
+  const VERSIONS = [undefined, null, '3', 1, 2, 3, 4];
 
   it('레이스 저장: 게임이 기록을 남기는 버전에서만 랜딩도 최고 랩을 읽는다', () => {
     for (const version of VERSIONS) {
@@ -172,7 +173,7 @@ describe('게임 저장소(src/save)와 같은 기준', () => {
  * 그린 뒤 site/main.ts가 readReturning으로 다시 적으므로 둘이 다르면 화면이 한 번 바뀐다.
  */
 function inlineReturning(items: Record<string, unknown>): boolean {
-  const html = readFileSync('site/index.html', 'utf8');
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!.replace('%GAME_PARAMS%', '[]');
   const root = { classList: { add() {}, remove() {} }, dataset: {} as Record<string, string>, style: {} };
   runInNewContext(code, {
@@ -200,6 +201,8 @@ describe('머리의 인라인 스크립트도 readReturning과 같은 판정', (
     ['옛 기록 도전(버전 1)', { 'apex-overdrive:ghosts': { version: 1, slots: { 'coast:dry': { best: { lapMs: 62_500 } } } } }],
     ['다음 판 기록 도전(버전 3)', { 'apex-overdrive:ghosts': { version: 3, slots: { 'coast:dry': { best: { lapMs: 62_500 } } } } }],
     ['빈 기록 도전 칸', { 'apex-overdrive:ghosts': { version: 2, slots: { 'coast:dry': {} } } }],
+    ['문자열 버전 레이스 저장', { 'apex-overdrive:save': { version: '3', records: { coast: { bestLapMs: 63_061 } }, stats: { races: 4 } } }],
+    ['null 버전 기록 도전', { 'apex-overdrive:ghosts': { version: null, slots: { 'coast:dry': { best: { lapMs: 62_500 } } } } }],
     [
       '옛 레이스 저장 + 새 기록 도전',
       {
