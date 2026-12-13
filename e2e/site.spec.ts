@@ -153,11 +153,16 @@ test('게임이 이번 업데이트에서 한 번 비운 옛 기록(레이스 �
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
 });
 
-test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 안내만 띄우고, 미리보기 이벤트는 data-preview가 처음부터 있을 때만 듣는다', async ({ page }) => {
+test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 숨고(로그인은 게임에서), 미리보기 이벤트는 data-preview가 처음부터 있을 때만 듣는다', async ({ page }) => {
   await page.goto('/site/');
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
-  await page.locator('.gnb__login').click();
-  await expect(page.locator('[data-toast]')).toHaveText('로그인은 준비 중이에요');
+  await expect(page.locator('.gnb__login')).toBeHidden();
+  // 머리띠 시작 블록은 그대로 오른쪽 끝(빈 로그인 자리가 밀어 둔다 — 히어로를 지나기 전에는 숨어 있어도 자리는 잡혀 있다).
+  const gap = await page.evaluate(() => {
+    const right = (s: string) => document.querySelector(s)!.getBoundingClientRect().right;
+    return right('.gnb__in') - right('[data-gnb-start]');
+  });
+  expect(Math.abs(gap)).toBeLessThan(1);
   const send = () =>
     page.evaluate(() =>
       dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: 64905 }, label: '미리보기 예시' } })),
@@ -179,6 +184,9 @@ test('로그인 미리보기: 계정 메뉴는 Esc·바깥 누르기·Tab으로 
   });
   await page.goto('/site/');
   await expect(page.locator('html')).toHaveAttribute('data-preview', '');
+  // 미리보기에서는 로그인 버튼이 보이고, 누르면 로그인할 곳(게임)을 알려 준다.
+  await page.locator('.gnb__login').click();
+  await expect(page.locator('[data-toast]')).toHaveText('로그인은 게임 설정에서 할 수 있어요');
   await page.evaluate(() =>
     dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: 64905 } } })),
   );

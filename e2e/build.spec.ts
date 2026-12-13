@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
-import { NEWS } from '../site/news';
+import { NEWS, NEWS_MAX } from '../site/news';
 import { trackKm } from '../site/tracklen';
 import { CITY_CIRCUIT } from '../src/data/tracks/city';
 import { COAST_CIRCUIT } from '../src/data/tracks/coast';
@@ -94,9 +94,9 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const assets = JSON.parse(/<script type="application\/json" id="game-assets">([^<]*)<\/script>/.exec(html)![1]!) as string[];
   expect(assets.some((a) => /^\/assets\/game-.*\.js$/.test(a))).toBe(true);
   for (const a of assets) expect(existsSync(`dist${a}`), a).toBe(true);
-  // 소식: site/news.ts의 항목이 모두 정적 HTML로(검색 엔진이 읽는다), 각 줄은 사이트 안 「업데이트 기록」 창을 연다.
+  // 소식: site/news.ts의 맨 위 NEWS_MAX개가 정적 HTML로(검색 엔진이 읽는다 — 나머지는 아래 「업데이트 기록」 창에), 각 줄은 사이트 안 「업데이트 기록」 창을 연다.
   const rows = [...html.matchAll(/<li class="news__row" data-tag="[^"]+">\s*<a href="#info-log" data-info-open="log"/g)];
-  expect(rows.length).toBe(NEWS.length);
+  expect(rows.length).toBe(Math.min(NEWS.length, NEWS_MAX));
   expect(html).not.toContain('<!--@news-->');
   // 소식 탭은 전체·공지·업데이트 셋(패치는 업데이트로 합쳤다, 사용자 피드백 2026-12-13). 항목이 없는 탭은 빌드에서 빠진다.
   const tabs = [...html.matchAll(/<button type="button" role="tab" id="news-tab-[^"]+"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
@@ -186,12 +186,13 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toMatch(/<nav class="gnb__nav"[^>]*>[\s\S]*?<a href="#circuits">서킷<\/a>/);
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
-  // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.
+  // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼(실제 사이트에서는 숨김 — site.spec)과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.
   expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
   expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
   expect(html).toContain('data-acct-menu hidden');
-  expect(html).toContain('로그인 준비 중 · 기록은 이 브라우저에 저장돼요');
-  expect(html).toContain('랭킹은 준비 중이에요');
+  // 계정·전체 순위는 게임에 있다(온라인 기록판): 로그인·순위가 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(순위)을 쓴다.
+  expect(html).toContain('게임에서 로그인하고 기록 도전을 달리면 전체 순위에 올라요');
+  expect(html).not.toMatch(/랭킹|로그인 준비 중/);
   // 계정 메뉴는 디스클로저(메뉴 키 조작이 없으니 aria-haspopup을 달지 않는다). 메뉴 「내 기록」은 휴대폰에서 숨는다.
   expect(html).not.toContain('aria-haspopup');
   expect(html).toMatch(/<a href="#records" class="hide-touch" data-acct-close>/);

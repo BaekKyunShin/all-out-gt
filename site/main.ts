@@ -138,7 +138,7 @@ document.querySelector('[data-logout]')?.addEventListener('click', () => {
   document.querySelector<HTMLElement>('[data-login]')?.focus();
 });
 
-// 로그인 버튼: 서버가 생기기 전까지는 안내만 띄운다. 같은 글이어도 화면 읽기 프로그램이 다시 읽도록 비운 뒤 채운다.
+// 로그인 버튼(실제 사이트에서는 숨김 — site.css): 랜딩이 계정과 이어지기 전까지는 안내만 띄운다. 같은 글이어도 화면 읽기 프로그램이 다시 읽도록 비운 뒤 채운다.
 const toast = document.querySelector<HTMLElement>('[data-toast]');
 let toastTimer = 0;
 function showToast(text: string): void {
@@ -153,7 +153,7 @@ function showToast(text: string): void {
     toast.hidden = true;
   }, 2600);
 }
-for (const b of document.querySelectorAll('[data-login]')) b.addEventListener('click', () => showToast('로그인은 준비 중이에요'));
+for (const b of document.querySelectorAll('[data-login]')) b.addEventListener('click', () => showToast('로그인은 게임 설정에서 할 수 있어요'));
 
 /** 링크 주소 = 원래 주소(data-base) + 다시 온 사람이면 지난번 차. 같은 사이트 안이라 상대 주소로 적는다. */
 function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {

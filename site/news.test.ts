@@ -10,8 +10,8 @@ describe('newsDate', () => {
 });
 
 describe('NEWS', () => {
-  it('최신순이고, 첫 화면 줄 수 안이고, 항목마다 커밋이 있고, 탭 분류 안에 있다', () => {
-    expect(NEWS.length).toBeLessThanOrEqual(NEWS_MAX);
+  // 첫 화면에는 맨 위 NEWS_MAX줄만 보이고 나머지는 「업데이트 기록」 창에 있다(renderNews · renderLog).
+  it('최신순이고, 항목마다 커밋이 있고, 탭 분류 안에 있다', () => {
     const dates = NEWS.map((n) => n.date);
     expect([...dates].sort().reverse()).toEqual(dates);
     for (const n of NEWS) {

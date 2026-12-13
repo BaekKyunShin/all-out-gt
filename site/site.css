@@ -548,6 +548,11 @@ html:not([data-auth='in']) .acct,
 html[data-auth='in'] .gnb__login {
   display: none;
 }
+/* 랜딩은 아직 계정과 이어지지 않았다(로그인은 게임 설정에서, site/features.ts): 실제 사이트에서는 로그인 버튼을 숨긴다.
+   빈 .gnb__acct가 margin-left: auto로 시작 블록을 오른쪽 끝에 그대로 붙여 둔다. 미리보기(data-preview)에서는 보인다. */
+html:not([data-preview]) .gnb__login {
+  display: none;
+}
 
 /* 로그인 버튼을 누르면 잠깐 뜨는 안내. */
 .toast {
@@ -1029,7 +1034,7 @@ html.intro .strip__cell {
   visibility: hidden;
 }
 
-/* 내 기록: 로그인 전(이 브라우저의 기록 + 로그인 권유) · 로그인 후(계정 기록 + 랭킹 준비 중). */
+/* 내 기록: 로그인 전(이 브라우저의 기록 + 순위 안내) · 로그인 후(계정 기록). */
 html[data-auth='in'] .records__local,
 html:not([data-auth='in']) .records__acct {
   display: none;
@@ -1040,8 +1045,7 @@ html:not([data-auth='in']) .records__acct {
   flex-direction: column;
   gap: 20px;
 }
-.records__join,
-.records__rank {
+.records__join {
   padding-top: 16px;
   border-top: 1px solid var(--line);
   color: var(--text-2);
@@ -2052,6 +2056,12 @@ main {
   }
   .gnb__logo img {
     height: 24px;
+  }
+  /* 휴대폰에는 시작 블록이 없고 로그인 버튼도 숨어(위) 로고만 남는다: 로고 줄을 예전처럼 44px로 잡아 둔다. */
+  .gnb__logo {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
   .gnb__start {
     align-self: center;
