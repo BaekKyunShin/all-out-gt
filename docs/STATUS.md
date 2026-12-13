@@ -358,8 +358,8 @@
 
 - 작업은 워크트리 `.claude/worktrees/online-leaderboard`(브랜치 `feat/online-leaderboard`, 푸시 안 함)에서 한다. 계획 [`plans/2026-12-12-online-leaderboard.md`](plans/2026-12-12-online-leaderboard.md)는 **맨 위 「현재 상태」 메모가 본문보다 우선**이다(구현 중 바뀐 API·결정이 모두 거기 있다). 설계는 [`plans/2026-12-12-online-leaderboard-design.md`](plans/2026-12-12-online-leaderboard-design.md). 구현·전체 검증(5절)·최종 리뷰 반영까지 끝났다.
 - **다음 세션 첫 일 — 메인 병합 준비**(하기 전에 사용자에게 먼저 알린다):
-  - 메인에는 그사이 랜딩 사이트 PR #5(`bc04926`, 106개 파일)가 병합됐다. 배포·미리보기에서 `/` = 랜딩(`site/`), `/play/` = 게임이고, 메인 `CLAUDE.md`에 「랜딩 사이트」 절이 생겼다.
-  - 워크트리에서 `git merge main`을 하면 8개 파일이 충돌한다(`git merge-tree`로 확인): `CLAUDE.md` · `docs/STATUS.md` · `e2e/build.spec.ts` · `package.json` · `package-lock.json` · `tsconfig.node.json` · `vite.config.ts` · `vitest.config.ts`. `vercel.json`은 저절로 합쳐진다 — 메인의 리디렉트·캐시 머리글과 이 브랜치의 `regions: ["sin1"]`이 함께 남았는지 눈으로 본다.
+  - 메인에는 그사이 랜딩 사이트 PR #5(`bc04926`, 106개 파일)·랜딩 전체 화면 PR #7(`d875136`)·소개용 캡처 `hud=0` PR #9(`2f75e35`)가 병합됐다(2026-12-14 기준 메인 `2f75e35`, 커밋 안 된 작업 없음). 배포·미리보기에서 `/` = 랜딩(`site/`), `/play/` = 게임이고, 메인 `CLAUDE.md`에 「랜딩 사이트」 절이 생겼다.
+  - 워크트리에서 `git merge main`을 하면 12개 파일이 충돌한다(`2f75e35` 기준 `git merge-tree`로 확인 — 메인이 더 움직였으면 다시 본다): `CLAUDE.md` · `docs/STATUS.md` · `e2e/build.spec.ts` · `package.json` · `package-lock.json` · `tsconfig.node.json` · `vite.config.ts` · `vitest.config.ts` · `src/app/App.ts` · `src/app/fullscreen.ts` · `src/ui/menu/screens/screenTestKit.ts` · `src/ui/menu/types.ts`. `vercel.json`은 저절로 합쳐진다 — 메인의 리디렉트·캐시 머리글과 이 브랜치의 `regions: ["sin1"]`이 함께 남았는지 눈으로 본다.
   - 합친 뒤 할 일:
     1. 이 브랜치 E2E(`e2e/leaderboard.spec.ts` 등)의 게임 주소를 미리보기의 `/play/`로 바꾼다.
     2. 랜딩의 「다시 온 사람」 판정이 저장 버전 규칙을 따르게: `site/returning.ts`와 `site/index.html` 인라인 스크립트(`data-returning`·`played`)가 레이스 저장은 version ≥ 3일 때만 records·stats를, 기록 도전 저장은 version ≥ 2일 때만 slots를 본다(이번에 지운 옛 기록을 「기록 있음」으로 읽지 않게). `site/returning.test.ts`의 시험 데이터에도 버전을 넣는다.
@@ -367,7 +367,6 @@
     4. 랜딩 소식(`site/news.ts`)에 「업데이트로 기록을 새로 시작합니다」 한 줄을 권한다(UI/UX 검토 뒤 사용자 확인).
     5. `site/params.ts`: 이 브랜치는 새 URL 키가 없다(`src/app/launchParams.ts`를 고치지 않았다) — 합친 뒤 다시 확인만 한다.
     6. 전체 검증을 다시 한다(5절 스위트 + 랜딩 시험).
-  - 메인 체크아웃에 커밋하지 않은 작업이 있다 — 병합 전에 사용자와 어떻게 할지 정한다: `hud` 주소 파라미터(`CLAUDE.md`·`src/app/App.ts`·`src/app/launchParams.ts`·`src/app/launchParams.test.ts`), 새 파일 `scripts/docs/landing-shots.mjs`, `docs/screenshots/`의 새 스크린샷 여섯 장.
   - 공유 `node_modules`: 2026-12-13 23:50 메인 체크아웃의 `npm install`이 공유 `node_modules`에서 `@neondatabase/serverless`·`@electric-sql/pglite`를 지웠다(메인 `package.json`에 없어서) — 워크트리의 server 시험·개발 `/api`가 깨진다. 메인을 브랜치에 합친 뒤에는 `package.json`에 둘이 있으니 다시 깔면 남는다. 그 전에 다시 깔려면 사용자 승인 뒤 정확한 버전(1.2.2·0.6.3)으로 깐다(메인에서 다른 세션이 `npm install`을 또 하면 다시 지워진다). 5절 숫자는 지워지기 전(`ec229c6`) 기준이다.
 - **그다음 Task 6.5 배포 — 모두 사용자 승인 뒤에만.** 배포는 메인 체크아웃에서만 하므로(워크트리에서는 `vercel build`를 돌리지 않는다) 병합이 먼저다. 아래는 순서안이고, 순서는 사용자가 정한다:
   1. 스키마 적용 스크립트 `scripts/db/apply-schema.mjs`를 이 워크트리에서 만들어 커밋한다(아직 없다 — 계획 6.5 Step 3, `server/db/schema.ts`의 `SCHEMA`를 문장마다 실행).
