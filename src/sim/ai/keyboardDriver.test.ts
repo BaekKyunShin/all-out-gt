@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { CARS } from '../../data/cars';
 import { soloStart, startSoloRun } from '../race/soloStart';
+import { calibrate } from '../vehicle/calibrate';
+import { flatTrack } from '../vehicle/testTracks';
 import { emptyInput } from '../vehicle/types';
+import { Vehicle } from '../vehicle/vehicle';
 import { keyboardDriver } from './keyboardDriver';
 
 describe('keyboardDriver(키보드처럼 누르는 시험 운전자)', () => {
@@ -26,5 +30,27 @@ describe('keyboardDriver(키보드처럼 누르는 시험 운전자)', () => {
     expect(seen.steer.size).toBeGreaterThan(1);
     expect(seen.throttle.has(1)).toBe(true);
     expect(run.vehicle.speed).toBeGreaterThan(20);
+  });
+
+  it('카운터스티어 버릇: 차체가 미끄러지면 앞바퀴를 미끄러지는 쪽으로 꺾는 키를 누른다(기본 운전자는 그대로 곧게)', () => {
+    const track = flatTrack();
+    const car = (): Vehicle => {
+      const v = new Vehicle(calibrate(CARS.find((c) => c.id === 'porsche-911-gt3-rs')!));
+      v.placeAt(track, 0);
+      v.setSpeed(30);
+      return v;
+    };
+    // 거의 곧은 길 한가운데서 차체 미끄럼각만 준다(+ = 왼쪽으로 미끄러짐). 앞바퀴 각은 −조향 입력이므로(vehicle.ts) 왼쪽으로 꺾는 키는 −1.
+    const keyFor = (slip: number, countersteer?: number): number => {
+      const v = car();
+      const drive = keyboardDriver(track, v, undefined, countersteer === undefined ? {} : { countersteer });
+      const input = emptyInput();
+      v.bodySlipAngle = slip;
+      drive(0, input);
+      return input.steer;
+    };
+    expect(keyFor(0.3)).toBe(0);
+    expect(keyFor(0.3, 0.3)).toBe(-1);
+    expect(keyFor(-0.3, 0.3)).toBe(1);
   });
 });
