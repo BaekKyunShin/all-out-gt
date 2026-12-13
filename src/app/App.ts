@@ -61,6 +61,8 @@ export class App {
     if (!storage) this.save.persistent = false;
     this.params = params;
     this.uiRoot = uiRoot;
+    // 캡처용(hud=0): 캔버스 위 UI를 통째로 숨긴다. 크기는 그대로 두어야 Game이 읽는 화면 크기가 맞다(display 대신 visibility).
+    if (!params.hud) uiRoot.style.visibility = 'hidden';
     const direct = skipsMenu(params, search);
     // 품질을 낮추고 다시 열린 실행: 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로).
     const quick = direct ? null : takeQuickStart(sessionStore());
