@@ -7,7 +7,7 @@ import { outcomeView } from '../../app/challengeOutcome';
 import type { SubmitResult } from '../../save/ghostStore';
 import { ControlsHint } from './ControlsHint';
 import { Hud } from './Hud';
-import { RANK_ROLL_DELAY_MS } from '../online/rankLine';
+import { RANK_LATE_ROLL_MS } from '../online/rankLine';
 import { RANK_TEXT } from '../online/rankLineModel';
 import type { HudState, MinimapMarker, RankState } from './types';
 
@@ -587,8 +587,44 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     const names = (sel: string): string[] => q(sel).getAnimations().map((a) => (a as CSSAnimation).animationName);
     expect(names('.ol-rank__now')).toContain('ol-rank-roll');
     expect(names('.ol-rank__by')).toContain('ol-rank-pop');
-    // 순위가 오르기 시작하는 때(아래 늦춤 계산이 쓰는 값)가 rankLine.css와 같다
-    expect(getComputedStyle(q('.ol-rank__now')).animationDelay).toBe(`${RANK_ROLL_DELAY_MS / 1000}s`);
+  });
+
+  /** 줄 안 칸들의 등장 지연(초). */
+  const delays = (): Record<string, number> =>
+    Object.fromEntries(
+      ['total', 'from', 'arrow', 'now', 'by']
+        .map((k) => [k, host.querySelector<HTMLElement>(`.ol-rank .ol-rank__${k}`)] as const)
+        .filter(([, el]) => el)
+        .map(([k, el]) => [k, parseFloat(getComputedStyle(el!).animationDelay)]),
+    );
+
+  /*
+   * 빈 막대 뒤에 온 순위(5.8 검토): 예전에는 빈 막대가 사라진 뒤 숫자가 결과 판 첫 등장의 차례(인원 0.4 · 이전 순위 0.55 · 새 순위 0.6초)대로
+   * 들어와 0.4~0.6초 동안 줄이 텅 비었다. 빈 막대가 그 순간까지 자리를 지켰으니 인원·이전 순위는 바로, 화살표·새 순위는 짧게 뒤따른다.
+   */
+  it('빈 막대 뒤에 온 순위는 앞당긴 차례: 인원·이전 순위는 바로, 화살표 → 새 순위(RANK_LATE_ROLL_MS — rankLine.css와 같다) → ▲ 딱지', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    hud.setChallengeRank(UP);
+    expect(line().dataset.late).toBe('');
+    const d = delays();
+    expect(d.total).toBe(0);
+    expect(d.from).toBe(0);
+    expect(d.now).toBe(RANK_LATE_ROLL_MS / 1000);
+    expect(d.arrow).toBeGreaterThan(0);
+    expect(d.arrow).toBeLessThanOrEqual(d.now!);
+    expect(d.by).toBeGreaterThan(d.now!);
+    // 첫 기록(「N위로 등장」)도 같은 길
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
+    hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
+    expect(line().dataset.late).toBe('');
+    expect(delays()).toEqual({ total: 0, now: RANK_LATE_ROLL_MS / 1000 });
+  });
+
+  it('결과 판이 처음 뜰 때 이미 순위가 있으면 등장 차례는 그대로(결과 판과 함께 — 인원 0.4 · 이전 순위 0.4 · 화살표 0.55 · 새 순위 0.6 · ▲ 1초)', () => {
+    hud.showChallengeResult({ ...BEST, online: UP });
+    expect(line().dataset.late).toBeUndefined();
+    expect(delays()).toEqual({ total: 0.4, from: 0.4, arrow: 0.55, now: 0.6, by: 1 });
   });
 
   /*
@@ -601,15 +637,16 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     const pop = popOf()!;
     const end = Number(pop.effect!.getComputedTiming().endTime);
-    // 차이 연출이 끝나기 700ms 전에 순위가 온다 → 100ms 동안은 빈 막대
-    pop.currentTime = end - RANK_ROLL_DELAY_MS - 100;
+    // 차이 연출이 끝나기 (구르기 지연 + 100)ms 전에 순위가 온다 → 100ms 동안은 빈 막대
+    pop.currentTime = end - RANK_LATE_ROLL_MS - 100;
     hud.setChallengeRank(UP);
     expect(q('.hud-cr').dataset.rank).toBe('rank');
     expect(line().dataset.kind).toBe('pending');
     expect(host.querySelector('.ol-rank__now')).toBeNull();
     await expect.poll(() => part('.ol-rank__now'), { timeout: 2000 }).toBe('12위');
-    // 그린 때 차이 연출은 거의 끝(남은 시간 ≈ 순위가 오르기 시작할 때까지)
-    expect(end - Number(pop.currentTime)).toBeLessThanOrEqual(RANK_ROLL_DELAY_MS + 30);
+    // 그린 때 차이 연출은 거의 끝(남은 시간 ≈ 순위가 오르기 시작할 때까지 — 차이가 제자리로 돌아오는 때에 구르기 시작)
+    expect(end - Number(pop.currentTime)).toBeLessThanOrEqual(RANK_LATE_ROLL_MS + 30);
+    expect(line().dataset.late).toBe('');
   });
 
   it('신기록이라도 차이 연출이 끝난 뒤에 온 순위·첫 기록(크게 뜨기 없음)·숫자 없는 줄은 바로 그린다', () => {

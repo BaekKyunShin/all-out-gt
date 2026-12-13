@@ -4,8 +4,11 @@ import type { ChallengeOutcomeKind } from '../hud/types';
 import { h } from '../kit/dom';
 import { rankLineView } from './rankLineModel';
 
-/** 순위가 들어오고 나서 새 순위 숫자가 오르기 시작하기까지(rankLine.css `.ol-rank__now`의 지연 — 결과 판이 차이 연출과 겹치지 않게 늦출 때 쓴다). */
-export const RANK_ROLL_DELAY_MS = 600;
+/**
+ * 빈 막대 뒤에 늦게 온 순위(`late` — rankLine.css `[data-late] .ol-rank__now`의 지연): 줄을 그리고 나서 새 순위 숫자가 오르기 시작하기까지.
+ * 결과 판이 신기록 차이 연출이 끝나는 때에 숫자가 오르기 시작하게 그리기를 늦출 때 쓴다(ChallengeResult).
+ */
+export const RANK_LATE_ROLL_MS = 150;
 
 /**
  * 결과 판(기록 도전 HUD `.hud-cr`)의 순위 줄(설계 2-0 · 2-2): 시각 줄들 바로 아래, 안내 한 줄 위에 헤어라인으로 나뉘어 선다.
@@ -18,6 +21,8 @@ export const RANK_ROLL_DELAY_MS = 600;
  * - 1~3위도 숫자만(메달은 전체 순위 화면에만 — 사용자 결정 2026-12-13). 1위도 숫자는 흰색: 전체 최고 보라는 위 「이번」 시각에 이미 있다.
  * - 로그인 전은 이유 한 줄(키는 조작 안내 줄의 「L 로그인」), 못 올림·새 버전·확인 안 됨은 안내 한 줄.
  * 상태가 바뀔 때마다 안을 다시 지어 연출이 처음부터 돈다(같은 상태를 다시 넣으면 건드리지 않는다).
+ * 등장 차례는 결과 판 첫 등장에 맞춘 것(인원 0.4 · 새 순위 0.6초 …)과, 빈 막대 뒤에 늦게 온 순위의 앞당긴 꼴(late — 인원·이전 순위는 바로,
+ * 새 순위는 RANK_LATE_ROLL_MS 뒤) 둘이다: 빈 막대가 그 순간까지 자리를 지켰으니 숫자가 늦게 들어오면 그사이 줄이 텅 빈다(5.8 검토).
  */
 export class RankLine {
   readonly el: HTMLDivElement;
@@ -28,8 +33,11 @@ export class RankLine {
     this.el.setAttribute('aria-live', 'polite');
   }
 
-  /** 상태를 그린다. 줄을 내지 않는 판(결과 종류)이거나 상태가 없으면 줄을 숨긴다. */
-  set(state: RankState | undefined, outcome: ChallengeOutcomeKind | undefined): void {
+  /**
+   * 상태를 그린다. 줄을 내지 않는 판(결과 종류)이거나 상태가 없으면 줄을 숨긴다.
+   * late = 빈 막대 뒤에 늦게 온 상태(결과 판의 setRank): 순위 숫자 줄을 앞당긴 차례로 들인다.
+   */
+  set(state: RankState | undefined, outcome: ChallengeOutcomeKind | undefined, late = false): void {
     const sig = JSON.stringify([state ?? null, outcome ?? null]);
     if (sig === this.last) return;
     this.last = sig;
@@ -39,6 +47,8 @@ export class RankLine {
     if (!v) return;
     this.el.dataset.kind = v.kind;
     delete this.el.dataset.move;
+    if (late) this.el.dataset.late = '';
+    else delete this.el.dataset.late;
 
     if (v.kind === 'login' || v.kind === 'note') {
       h('span', 'ol-rank__text', this.el, v.text);

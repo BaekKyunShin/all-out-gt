@@ -1,5 +1,5 @@
 import './challenge.css';
-import { RANK_ROLL_DELAY_MS, RankLine } from '../online/rankLine';
+import { RANK_LATE_ROLL_MS, RankLine } from '../online/rankLine';
 import { HiddenSlot, h } from './dom';
 import type { ChallengeOutcomeKind, ChallengeResultView, RankState } from './types';
 
@@ -18,7 +18,8 @@ const LATIN = /^[\x20-\x7e]+$/;
  *
  * 신기록이면 차이 숫자가 1.5초 크게 떴다가 돌아온다(바로 위 줄). 순위가 그 사이에 오면 둘이 겹친다 — 차이가 1.5배인 채로 큰 순위 숫자가
  * 올라오거나, 차이가 줄어드는 동안 순위가 올라와 눈이 두 곳으로 갈린다(프레임으로 확인 2026-12-13). 그래서 순위(숫자 줄)는 차이가 제자리로
- * 돌아오는 때에 오르기 시작하게 그때까지 빈 막대를 둔다(늦어 봐야 결과 판이 뜬 뒤 약 1.25초에 그린다). 움직임 줄이기면 크게 뜨기가 없어 바로.
+ * 돌아오는 때에 오르기 시작하게 그때까지 빈 막대를 둔다(늦어 봐야 결과 판이 뜬 뒤 약 1.7초에 그린다). 움직임 줄이기면 크게 뜨기가 없어 바로.
+ * 늦게 온 순위는 앞당긴 차례(RankLine late — 인원·이전 순위는 바로)로 그린다: 빈 막대가 사라진 뒤 숫자가 늦게 들어와 줄이 비는 틈이 없게(5.8 검토).
  */
 export class ChallengeResult {
   private readonly root: HTMLDivElement;
@@ -72,14 +73,17 @@ export class ChallengeResult {
     this.hidden.set(true);
   }
 
-  /** 순위 상태를 단다. hold면 순위(숫자 줄)를 신기록 차이 연출이 끝나는 때에 오르기 시작하게 늦춘다(머리 주석). */
+  /**
+   * 순위 상태를 단다. hold(늦게 온 상태)면 앞당긴 차례로 그리고, 순위(숫자 줄)는 신기록 차이 연출이 끝나는 때에 오르기 시작하게
+   * 그때까지 지금 줄(빈 막대)을 둔다(머리 주석).
+   */
   private applyRank(state: RankState | undefined, hold: boolean): void {
     this.cancelHeld();
     if (state) this.root.dataset.rank = state.kind;
     else delete this.root.dataset.rank;
-    const wait = hold && state?.kind === 'rank' ? this.popLeftMs() - RANK_ROLL_DELAY_MS : 0;
-    if (wait > 0) this.held = window.setTimeout(() => this.rank?.set(state, this.kind), wait);
-    else this.rank?.set(state, this.kind);
+    const wait = hold && state?.kind === 'rank' ? this.popLeftMs() - RANK_LATE_ROLL_MS : 0;
+    if (wait > 0) this.held = window.setTimeout(() => this.rank?.set(state, this.kind, true), wait);
+    else this.rank?.set(state, this.kind, hold);
   }
 
   /** 신기록 차이 숫자의 크게 뜨기가 남은 시간(ms). 없거나(신기록 아님·움직임 줄이기·숨음) 끝났으면 0. */
