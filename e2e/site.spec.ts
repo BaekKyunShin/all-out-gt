@@ -76,10 +76,14 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   const tabs = page.getByRole('tablist', { name: '사진 고르기' }).getByRole('tab');
   await expect(tabs).toHaveCount(3);
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
-  await tabs.nth(2).click();
-  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#slide-dusk')).toHaveClass(/is-on/);
-  await expect(page.locator('#slide-dusk img')).toHaveAttribute('src', /sunset-lambo/);
+  // 사진 순서·내용은 시안마다 바뀌므로 「누른 막대가 가리키는 사진 한 장만 켜지고, 늦게 받는 사진도 받아 둔다」만 본다.
+  const last = tabs.nth(2);
+  await last.click();
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  const picked = page.locator(`#${await last.getAttribute('aria-controls')}`);
+  await expect(picked).toHaveClass(/is-on/);
+  await expect(page.locator('[data-slide].is-on')).toHaveCount(1);
+  await expect(picked.locator('img')).toHaveAttribute('src', /\.webp$/);
   const pause = page.locator('[data-slide-pause]');
   await pause.click();
   await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
@@ -154,8 +158,14 @@ test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 안�
 });
 
 test('로그인 미리보기: 계정 메뉴는 Esc·바깥 누르기·Tab으로 빠져나가기에 닫히고, 로그아웃하면 로그인 전으로', async ({ page }) => {
-  await page.addInitScript(() => document.documentElement.setAttribute('data-preview', ''));
+  // data-preview는 처음부터 html에 있어야 한다(리스너는 초기화 때만 붙는다). addInitScript가 도는 때는 아직 <html>이 없으므로
+  // 받은 HTML의 <html>에 직접 단다.
+  await page.route('**/site/', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replace('<html ', '<html data-preview ') });
+  });
   await page.goto('/site/');
+  await expect(page.locator('html')).toHaveAttribute('data-preview', '');
   await page.evaluate(() =>
     dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: 64905 } } })),
   );
