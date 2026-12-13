@@ -15,18 +15,23 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   // 처음 온 사람: 시작 버튼은 「게임 시작」 하나(기록 도전은 게임 안에서 고른다), 내 기록은 빈 안내.
   await expect(cta).toHaveText('게임 시작');
   await expect(page.locator('.hero__note')).toBeHidden();
-  // 본문에서 게임으로 가는 버튼은 첫 화면 하나뿐이다(머리띠 버튼은 본문 밖).
-  await expect(page.locator('main a[data-play]')).toHaveCount(1);
+  // 본문에서 게임으로 가는 버튼은 첫 화면과 맨 아래 둘이다(머리띠 버튼은 본문 밖).
+  await expect(page.locator('main a[data-play]')).toHaveCount(2);
   await expect(page.locator('.records__empty')).toBeVisible();
   // 머리띠 「게임 시작」은 히어로 버튼을 지나 스크롤하면 나타난다.
   await expect(page.locator('.gnb__start')).toBeHidden();
   await page.locator('#guide').scrollIntoViewIfNeeded();
   await expect(page.locator('.gnb__start')).toBeVisible();
   await page.evaluate(() => scrollTo(0, 0));
+  // 시작 버튼은 게임에 「전체 화면으로」를 알린다(페이지가 바뀌면 전체 화면이 풀려서 게임 타이틀에서 시작할 때 켠다).
+  await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   await cta.click();
-  await page.waitForURL('**/play/');
+  await page.waitForURL('**/play/?fullscreen=1');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('#game-canvas')).toBeVisible();
+  await expect(page.locator('.mn-title')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -126,8 +131,9 @@ test('다시 온 사람: 내 기록을 보이고, 「게임 시작」은 지난�
   await expect(page.locator('.records__empty')).toBeHidden();
   const cta = page.locator('[data-hero-cta]');
   await expect(cta).toHaveText('게임 시작');
-  await expect(cta).toHaveAttribute('href', '/play/?car=mclaren-720s');
-  await expect(page.locator('main a[data-play]')).toHaveCount(1);
+  // 메뉴로 가는 링크라 차를 붙이지 않는다(차를 붙이면 메뉴를 건너뛴다) — 게임 메뉴가 저장된 지난번 차를 세운다.
+  await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
+  await expect(page.locator('main a[data-play]')).toHaveCount(2);
 });
 
 test('로그인(화면만): 처음에는 로그인 전, 로그인 버튼은 안내만 띄우고, 미리보기 이벤트는 data-preview가 처음부터 있을 때만 듣는다', async ({ page }) => {

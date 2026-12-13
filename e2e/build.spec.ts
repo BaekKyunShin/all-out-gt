@@ -73,11 +73,11 @@ test(`탭·홈 화면 아이콘과 로고(${page}): HTML이 가리키는 파일�
 });
 }
 
-test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 목록·소식 목록·검색용 데이터가 HTML에 들어 있다', () => {
+test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 받을 파일 목록·소식 목록·검색용 데이터가 HTML에 들어 있다', () => {
   expect(existsSync('dist/site/index.html')).toBe(false);
   const html = readFileSync(LANDING_HTML, 'utf8');
   // 첫 화면의 주 버튼
-  expect(html).toMatch(/<a class="btn btn--go[^"]*" href="\/play\/"[^>]*data-hero-cta/);
+  expect(html).toMatch(/<a class="btn btn--go[^"]*" href="\/play\/\?fullscreen=1"[^>]*data-hero-cta/);
   // 시작 버튼에 손이 가면 미리 받는 게임 파일(site/prefetch.ts). 모두 빌드에 있다.
   const assets = JSON.parse(/<script type="application\/json" id="game-assets">([^<]*)<\/script>/.exec(html)![1]!) as string[];
   expect(assets.some((a) => /^\/assets\/game-.*\.js$/.test(a))).toBe(true);
@@ -143,7 +143,7 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   expect(html.indexOf('id="gallery"')).toBeGreaterThan(html.indexOf('id="guide"'));
   expect(html.indexOf('id="gallery"')).toBeLessThan(html.indexOf('id="faq"'));
   expect(gallery).toContain('<h2 class="sr-only" id="gallery-title">게임 화면</h2>');
-  expect(gallery).toMatch(/<div class="gallery__go hide-touch">[\s\S]*?<a class="btn btn--go cta" href="\/play\/" data-play>게임 시작<\/a>/);
+  expect(gallery).toMatch(/<div class="gallery__go hide-touch">[\s\S]*?<a class="btn btn--go cta" href="\/play\/\?fullscreen=1" data-play>게임 시작<\/a>/);
   expect(gallery.indexOf('class="gallery__go')).toBeGreaterThan(gallery.indexOf('class="gallery__stage"'));
   const lists = [...gallery.matchAll(/<ul class="marquee__track"([^>]*)>([\s\S]*?)<\/ul>/g)];
   expect(lists).toHaveLength(2);
@@ -187,7 +187,7 @@ test('랜딩: 게임 시작 버튼은 /play/로 가고, 게임이 받을 파일 
   for (const gone of ['data-preview', 'preview-font']) expect(html).not.toContain(gone);
   for (const f of readdirSync('dist/assets').filter((n) => n.endsWith('.js'))) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('preview-font');
   // 첫 화면의 시작 버튼은 히어로 하나. 머리띠 버튼은 히어로를 지나야 나타나고(data-gnb-start, site/main.ts), 휴대폰에는 없다.
-  expect(html).toMatch(/<a class="gnb__start hide-touch" href="\/play\/" data-play data-gnb-start>게임 시작<\/a>/);
+  expect(html).toMatch(/<a class="gnb__start hide-touch" href="\/play\/\?fullscreen=1" data-play data-gnb-start>게임 시작<\/a>/);
   // 로드맵처럼 읽히는 순서·일정은 적지 않는다(사용자 피드백 2026-12-12).
   expect(html).not.toContain('그다음이에요');
   // 트랙 길이 자리표시(site/tracklen.ts)가 남지 않는다. 지금 바탕에는 트랙 카드가 없다.

@@ -12,6 +12,10 @@ describe('withLastCar', () => {
     expect(withLastCar(`${O}/play/`, 'bmw-m4')).toBe(`${O}/play/`);
     expect(withLastCar(`${O}/play/?track=city`, undefined)).toBe(`${O}/play/?track=city`);
   });
+  it('전체 화면 표시(fullscreen=1)만 붙은 링크는 메뉴로 가는 링크다 — 차를 붙이면 메뉴를 건너뛰니 그대로', () => {
+    expect(withLastCar(`${O}/play/?fullscreen=1`, 'bmw-m4')).toBe(`${O}/play/?fullscreen=1`);
+    expect(withLastCar(`${O}/play/?fullscreen=1&track=coast`, 'bmw-m4')).toBe(`${O}/play/?fullscreen=1&track=coast&car=bmw-m4`);
+  });
 });
 
 describe('firstCar', () => {
@@ -21,5 +25,7 @@ describe('firstCar', () => {
     expect(firstCar(`${O}/play/?track=city`, undefined)).toBe('porsche-911-gt3-rs');
     expect(firstCar(`${O}/play/`, 'bmw-m4')).toBe('bmw-m4');
     expect(firstCar(`${O}/play/`, undefined)).toBeUndefined();
+    expect(firstCar(`${O}/play/?fullscreen=1`, 'bmw-m4')).toBe('bmw-m4');
+    expect(firstCar(`${O}/play/?fullscreen=1`, undefined)).toBeUndefined();
   });
 });

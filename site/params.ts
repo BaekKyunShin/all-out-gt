@@ -27,6 +27,7 @@ export const GAME_PARAMS = [
   'perfcheck',
   'mode',
   'keepinputs',
+  'fullscreen',
   // src/app/speedFeel.ts
   'comfort',
   // src/app/perfLab(개발·측정 빌드)

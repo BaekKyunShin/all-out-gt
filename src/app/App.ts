@@ -3,7 +3,7 @@ import { GhostStore } from '../save/ghostStore';
 import { SaveStore, browserStorage, type SaveData } from '../save/store';
 import { LoadingNote } from '../ui/loadingNote';
 import { Menu } from '../ui/menu/Menu';
-import { FullscreenControl, isFullscreenKey, type KeyboardLock } from './fullscreen';
+import { FullscreenControl, StartFullscreen, isFullscreenKey, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import type { LaunchParams } from './launchParams';
 import { watchPage } from './pageGuard';
@@ -50,6 +50,8 @@ export class App {
   private readonly uiRoot: HTMLElement;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
+  /** 랜딩의 게임 시작 버튼으로 왔으면 타이틀에서 시작할 때 한 번 전체 화면을 켠다. */
+  private readonly startFullscreen: StartFullscreen;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, params: LaunchParams, search: string) {
     const storage = browserStorage();
@@ -77,6 +79,7 @@ export class App {
         d.seen.challengeIntro = true;
       });
     this.fullscreen = new FullscreenControl(document, (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard);
+    this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart);
     this.listenFullscreenKeys();
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.
     linkSettings(this.save, this.game);
@@ -101,7 +104,8 @@ export class App {
       },
       applyQuality: (level, kind) => this.applyQuality(level, kind),
       canFullscreen: () => this.fullscreen.supported,
-      toggleFullscreen: () => void this.fullscreen.toggle(),
+      toggleFullscreen: () => this.toggleFullscreen(),
+      titleStart: () => this.startFullscreen.onStart(),
     });
     this.game.onRaceFinished = (r) => {
       if (r.bestLapMs !== undefined) this.save.recordLap(r.trackId, r.bestLapMs, { carId: r.carId, timeOfDay: r.timeOfDay, weather: r.weather });
@@ -155,10 +159,16 @@ export class App {
         if (!this.fullscreen.supported || !isFullscreenKey(e)) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        void this.fullscreen.toggle();
+        this.toggleFullscreen();
       },
       { capture: true },
     );
+  }
+
+  /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */
+  private toggleFullscreen(): void {
+    this.startFullscreen.cancel();
+    void this.fullscreen.toggle();
   }
 
   start(): void {

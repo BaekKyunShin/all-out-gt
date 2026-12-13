@@ -54,6 +54,8 @@ export interface MenuHandlers {
   canFullscreen?(): boolean;
   /** 전체 화면 켜고 끄기(F 키와 같은 일). */
   toggleFullscreen?(): void;
+  /** 타이틀에서 시작했다(그 키·클릭 안에서 부른다 — 랜딩에서 온 사람은 이때 전체 화면을 켠다). */
+  titleStart?(): void;
 }
 
 /** 진행 중인 레이스 요약. */

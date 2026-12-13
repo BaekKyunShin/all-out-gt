@@ -39,3 +39,31 @@ test('레이스 중 브라우저가 전체 화면을 끄면(사파리·파이어
   await expect(page.locator('.mn')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('랜딩의 게임 시작 버튼으로 오면(fullscreen=1) 타이틀에서 시작할 때 전체 화면이 켜진다 — 한 번만', async ({ page }) => {
+  await page.goto('/play/?fullscreen=1&perfcheck=0');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('.mn-title')).toBeVisible();
+  expect(await isFullscreen(page)).toBe(false);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => isFullscreen(page)).toBe(true);
+  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'main');
+  // 끄고 타이틀로 돌아와 다시 시작해도 다시 켜지 않는다.
+  await page.keyboard.press('f');
+  await expect.poll(() => isFullscreen(page)).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'title');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'main');
+  await page.waitForTimeout(300);
+  expect(await isFullscreen(page)).toBe(false);
+});
+
+test('그냥 /play/로 오면 시작해도 전체 화면을 켜지 않는다', async ({ page }) => {
+  await page.goto('/play/?perfcheck=0');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
+  await page.locator('.mn-title').click();
+  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'main');
+  await page.waitForTimeout(300);
+  expect(await isFullscreen(page)).toBe(false);
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ESC_SWALLOW_MS, FullscreenControl, isFullscreenKey, type FullscreenDoc, type KeyboardLock } from './fullscreen';
+import { ESC_SWALLOW_MS, FullscreenControl, StartFullscreen, isFullscreenKey, type FullscreenDoc, type KeyboardLock } from './fullscreen';
 
 /** 문서 흉내: 요청하면 바로 전체 화면이 되고 fullscreenchange를 쏜다. */
 function fakeDoc(enabled = true): FullscreenDoc & { requests: number; exits: number; refuse: boolean; browserExit(): void } {
@@ -174,5 +174,61 @@ describe('F 키', () => {
     expect(isFullscreenKey(key({ target: { tagName: 'TEXTAREA' } }))).toBe(false);
     expect(isFullscreenKey(key({ target: { tagName: 'DIV', isContentEditable: true } }))).toBe(false);
     expect(isFullscreenKey(key({ target: { tagName: 'BUTTON' } }))).toBe(true);
+  });
+});
+
+describe('켜기만(enter)', () => {
+  it('꺼져 있으면 켜고 키보드를 잠근다. 이미 켜져 있으면 끄지 않는다', async () => {
+    const doc = fakeDoc();
+    const kb = fakeKeyboard();
+    const fs = new FullscreenControl(doc, kb);
+    await fs.enter();
+    expect(fs.active).toBe(true);
+    expect(kb.locked).toEqual(['Escape']);
+    await fs.enter();
+    expect(fs.active).toBe(true);
+    expect(doc.requests).toBe(1);
+    expect(doc.exits).toBe(0);
+  });
+
+  it('지원하지 않거나 거절하면 조용히 지나간다', async () => {
+    const off = fakeDoc(false);
+    await new FullscreenControl(off).enter();
+    expect(off.requests).toBe(0);
+    const refused = fakeDoc();
+    refused.refuse = true;
+    await expect(new FullscreenControl(refused).enter()).resolves.toBeUndefined();
+    expect(refused.fullscreenElement).toBeNull();
+  });
+});
+
+describe('랜딩에서 온 사람: 타이틀에서 시작할 때 전체 화면', () => {
+  it('처음 시작할 때 한 번만 켠다(나중에 꺼서 타이틀로 돌아와 다시 시작해도 켜지 않는다)', async () => {
+    const doc = fakeDoc();
+    const fs = new FullscreenControl(doc);
+    const start = new StartFullscreen(fs, true);
+    start.onStart();
+    await Promise.resolve();
+    expect(fs.active).toBe(true);
+    await fs.toggle();
+    start.onStart();
+    await Promise.resolve();
+    expect(fs.active).toBe(false);
+    expect(doc.requests).toBe(1);
+  });
+
+  it('랜딩에서 오지 않았으면 켜지 않는다', () => {
+    const doc = fakeDoc();
+    new StartFullscreen(new FullscreenControl(doc), false).onStart();
+    expect(doc.requests).toBe(0);
+  });
+
+  it('시작 전에 F로 직접 켜고 껐으면 그 뜻을 따른다(다시 켜지 않는다)', async () => {
+    const doc = fakeDoc();
+    const fs = new FullscreenControl(doc);
+    const start = new StartFullscreen(fs, true);
+    start.cancel();
+    start.onStart();
+    expect(doc.requests).toBe(0);
   });
 });
