@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { fromBase64, toBase64 } from '../../src/core/base64';
 import { CARS } from '../../src/data/cars';
 import { TRACKS } from '../../src/data/tracks';
+import { nickKey } from '../../src/online/nickname';
 import type { Submission } from '../../src/online/submission';
 import type { Board } from '../../src/online/types';
 import { decodeInputs, encodeInputs } from '../../src/sim/race/ghostCodec';
@@ -13,7 +14,7 @@ import { SIM_VERSION } from '../../src/sim/version';
 import { SESSION_COOKIE } from '../auth/token';
 import type { Db } from '../db/db';
 import { memoryDb, type MemoryDb } from '../db/memory';
-import { ipSubject, LIMITS, type LimitKind } from '../limits';
+import { ipSubject, LIMITS, nickSubject, type LimitKind } from '../limits';
 import { handle, MAX_BODY, type Deps, type Route } from './handlers';
 
 /** HTTP 처리기(설계 3-2 · 6절). Request를 직접 만들어 부른다. PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
@@ -276,7 +277,7 @@ describe('가입 · 로그인 · 로그아웃', () => {
     expect(sessionSetCookie(ok)).toContain('Max-Age=31536000');
     expect(await read(await post('login', { nickname: 'kim', password: '틀린-비밀번호' }))).toEqual({ status: 401, body: { error: 'auth' } });
     expect(await read(await post('login', { nickname: 'nobody', password: PW }))).toEqual({ status: 401, body: { error: 'auth' } });
-    await fill('login', `kim:${myIp()}`, LIMITS.login.max);
+    await fill('login', `${nickSubject(nickKey('kim'), SALT)}:${myIp()}`, LIMITS.login.max);
     const limited = await post('login', { nickname: 'kim', password: PW });
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).toBe(String(LIMITS.login.windowSec));

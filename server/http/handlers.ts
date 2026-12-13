@@ -25,7 +25,7 @@ import { getBoard, submitRecord, type SubmitResult } from '../records';
 
 export interface Deps {
   db: Db;
-  /** 접속 주소 변환 소금(16자 이상 — 배포는 LIMIT_SALT). */
+  /** 한도 대상(접속 주소 · 로그인의 닉네임 키) 변환 소금(16자 이상 — 배포는 LIMIT_SALT). */
   ipSalt: string;
   /** 공개 출처 말고도 받을 Origin(배포는 ALLOWED_ORIGINS — 앞단 머리글이 예상과 달라도 진짜 사이트는 받게). */
   allowedOrigins?: readonly string[];
@@ -80,7 +80,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
-    return signedIn(req, db, await login(db, body.nickname, body.password, ipSubject(req, ipSalt)));
+    return signedIn(req, db, await login(db, body.nickname, body.password, ipSubject(req, ipSalt), ipSalt));
   },
 
   async logout(req, { db }) {
@@ -96,7 +96,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'password')) return fail(400, 'body');
-    const r = await deleteAccount(db, readToken(req), body.password, ipSubject(req, ipSalt));
+    const r = await deleteAccount(db, readToken(req), body.password, ipSubject(req, ipSalt), ipSalt);
     if (r.ok) return clearCookie(req, json(200, OK));
     const res = accountFailure(r);
     // 로그인이 풀렸으면(비밀번호만 틀린 것이 아니면) 남은 쿠키도 지운다

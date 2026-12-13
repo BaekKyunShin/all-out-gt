@@ -12,11 +12,11 @@ export const LIMITS = {
    */
   loginIp: { max: 100, windowSec: 15 * 60 },
   /**
-   * 로그인 시도 — (닉네임 키 + 접속 주소 변환 값)당. 비밀번호를 맞춰 보기(scrypt) 전에 센다(맞든 틀리든 한 번).
+   * 로그인 시도 — (닉네임 키 변환 값 + 접속 주소 변환 값)당. 비밀번호를 맞춰 보기(scrypt) 전에 센다(맞든 틀리든 한 번).
    * 주소를 같이 묶어서, 남이 내 닉네임으로 일부러 틀려 내 로그인을 막는 일이 그 사람 주소에서만 일어난다.
    */
   login: { max: 10, windowSec: 15 * 60 },
-  /** 로그인 시도 — 닉네임 키당(주소 무관). 여러 주소(봇넷)로 한 계정의 비밀번호를 두드리는 것을 막는다. */
+  /** 로그인 시도 — 닉네임 키 변환 값(nickSubject)당(주소 무관). 여러 주소(봇넷)로 한 계정의 비밀번호를 두드리는 것을 막는다. */
   loginNick: { max: 50, windowSec: 15 * 60 },
   /** 가입 — 접속 주소 변환 값당. */
   signup: { max: 5, windowSec: 3600 },
@@ -62,10 +62,20 @@ export const MIN_SALT = 16;
  * 없으면 x-real-ip — 배포(Vercel)에서는 플랫폼이 이 머리글을 덮어써서 브라우저가 속일 수 없다. 둘 다 없으면 모두 한 대상(unknown).
  */
 export function ipSubject(req: Request, salt: string): string {
-  if (salt.length < MIN_SALT) throw new Error(`ipSubject: 소금은 ${MIN_SALT}자 이상이어야 한다`);
   const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
   const ip = forwarded || req.headers.get('x-real-ip')?.trim() || 'unknown';
-  return createHash('sha256').update(salt + ipKey(ip)).digest('hex');
+  return salted(salt, ipKey(ip));
+}
+
+/**
+ * 로그인 한도의 닉네임 쪽 대상: 닉네임 키(nickKey)에 같은 비밀 소금을 섞은 SHA-256 hex. 친 닉네임(가입하지 않은 이름·남의 이름 포함)을
+ * 한도 기록에 그대로 남기지 않는다(설계 1절 — 받는 정보는 닉네임·비밀번호뿐). 'nick:'을 앞에 붙여 주소 대상과 겹치지 않게 한다.
+ */
+export const nickSubject = (key: string, salt: string): string => salted(salt, `nick:${key}`);
+
+function salted(salt: string, text: string): string {
+  if (salt.length < MIN_SALT) throw new Error(`한도 대상 변환: 소금은 ${MIN_SALT}자 이상이어야 한다`);
+  return createHash('sha256').update(salt + text).digest('hex');
 }
 
 /**

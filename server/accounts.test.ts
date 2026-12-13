@@ -4,7 +4,7 @@ import { hashPassword, verifyPassword } from './auth/password';
 import { tokenHash } from './auth/token';
 import { DUMMY_HASH, deleteAccount, login, logout, me, nickAvailable, signup } from './accounts';
 import { memoryDb, type MemoryDb } from './db/memory';
-import { LIMITS, type LimitKind } from './limits';
+import { LIMITS, nickSubject, type LimitKind } from './limits';
 
 /** 계정(설계 2-1 · 3-2 · 3-5). PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
 
@@ -26,6 +26,10 @@ beforeEach(async () => {
 /** 접속 주소 변환 값(ipSubject가 내는 값 자리 — 여기서는 아무 글자). */
 const IP_A = 'ip-가';
 const IP_B = 'ip-나';
+/** 한도 대상 변환 소금(배포는 LIMIT_SALT). */
+const SALT = 'test-salt-0123456789';
+/** 로그인 한도의 닉네임 대상(소금을 섞은 변환 값). */
+const nick = (name: string) => nickSubject(nickKey(name), SALT);
 const PW = '비밀번호-12345';
 /** 몸통 상한(handlers.ts의 MAX_BODY)에 가까운 길이 — 처리기가 받을 수 있는 가장 긴 비밀번호 자리. */
 const MAX_BODY_LIKE = 500_000;
@@ -86,7 +90,7 @@ describe('가입(signup)', () => {
 describe('로그인(login)', () => {
   it('맞는 비밀번호 → 새 열쇠(기기마다 따로 — 앞 열쇠도 그대로 쓴다), 닉네임은 대소문자를 달리 쳐도 된다', async () => {
     const first = await join('Speed_Kim');
-    const r = await login(db, 'speed_kim', PW, IP_A);
+    const r = await login(db, 'speed_kim', PW, IP_A, SALT);
     expect(r).toMatchObject({ ok: true, value: { nickname: 'Speed_Kim' } });
     if (!r.ok) return;
     expect(r.value.token).not.toBe(first);
@@ -96,20 +100,20 @@ describe('로그인(login)', () => {
 
   it('비밀번호를 풀어 쓴 한글로 쳐도 같은 비밀번호', async () => {
     await join('kim', '한글비밀번호입니다');
-    expect((await login(db, 'kim', '한글비밀번호입니다'.normalize('NFD'), IP_A)).ok).toBe(true);
+    expect((await login(db, 'kim', '한글비밀번호입니다'.normalize('NFD'), IP_A, SALT)).ok).toBe(true);
   });
 
   it('틀린 비밀번호와 없는 닉네임은 같은 auth(무엇이 틀렸는지 알려 주지 않는다)', async () => {
     await join('kim');
-    expect(await login(db, 'kim', '틀린-비밀번호', IP_A)).toEqual({ ok: false, error: 'auth' });
-    expect(await login(db, 'nobody', PW, IP_A)).toEqual({ ok: false, error: 'auth' });
-    expect(await login(db, 'x'.repeat(13), PW, IP_A)).toEqual({ ok: false, error: 'auth' });
-    expect(await login(db, '', PW, IP_A)).toEqual({ ok: false, error: 'auth' });
+    expect(await login(db, 'kim', '틀린-비밀번호', IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
+    expect(await login(db, 'nobody', PW, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
+    expect(await login(db, 'x'.repeat(13), PW, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
+    expect(await login(db, '', PW, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
   });
 
   it('글자 종류·길이 규칙상 있을 수 없는 이름(NUL · 홑자모 · 공백 · 13자)은 DB에 묻지 않고 auth — 한도 기록도 남기지 않는다', async () => {
     for (const nick of ['kim\u0000', 'ㅋㅋ', 'kim lee', 'x'.repeat(13), '', ' ']) {
-      expect(await login(db, nick, PW, IP_A), JSON.stringify(nick)).toEqual({ ok: false, error: 'auth' });
+      expect(await login(db, nick, PW, IP_A, SALT), JSON.stringify(nick)).toEqual({ ok: false, error: 'auth' });
     }
     expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
   });
@@ -117,7 +121,7 @@ describe('로그인(login)', () => {
   it('가입할 수 없는 긴 비밀번호(65자 이상)는 한도·DB·비밀번호 맞춰 보기 없이 바로 auth', async () => {
     await join('kim');
     vi.mocked(verifyPassword).mockClear();
-    for (const pw of ['x'.repeat(65), '가'.repeat(MAX_BODY_LIKE)]) expect(await login(db, 'kim', pw, IP_A)).toEqual({ ok: false, error: 'auth' });
+    for (const pw of ['x'.repeat(65), '가'.repeat(MAX_BODY_LIKE)]) expect(await login(db, 'kim', pw, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
     expect(verifyPassword).not.toHaveBeenCalled();
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signup'`)).toBe(0);
   });
@@ -125,13 +129,13 @@ describe('로그인(login)', () => {
   it('길이는 가입 때와 같이 완성형으로 센다 — 64자 한글을 풀어 써서(128자) 쳐도 들어간다', async () => {
     const pw = '한'.repeat(64);
     await join('kim', pw);
-    expect((await login(db, 'kim', pw.normalize('NFD'), IP_A)).ok).toBe(true);
+    expect((await login(db, 'kim', pw.normalize('NFD'), IP_A, SALT)).ok).toBe(true);
   });
 
   it('짧은 비밀번호는 거르지 않고 맞춰 본다(나중에 최소 길이를 올려도 예전에 가입한 비밀번호가 들어와야 한다)', async () => {
     await join('kim');
     vi.mocked(verifyPassword).mockClear();
-    expect(await login(db, 'kim', 'short', IP_A)).toEqual({ ok: false, error: 'auth' });
+    expect(await login(db, 'kim', 'short', IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
     expect(verifyPassword).toHaveBeenCalledTimes(1);
   });
 
@@ -139,8 +143,8 @@ describe('로그인(login)', () => {
     await join('kim');
     const [{ pass_hash }] = (await db.query<{ pass_hash: string }>(`SELECT pass_hash FROM players`)) as [{ pass_hash: string }];
     vi.mocked(verifyPassword).mockClear();
-    await login(db, 'nobody', '틀린-비밀번호', IP_A);
-    await login(db, 'kim', '틀린-비밀번호', IP_A);
+    await login(db, 'nobody', '틀린-비밀번호', IP_A, SALT);
+    await login(db, 'kim', '틀린-비밀번호', IP_A, SALT);
     expect(vi.mocked(verifyPassword).mock.calls).toEqual([
       ['틀린-비밀번호', DUMMY_HASH],
       ['틀린-비밀번호', pass_hash],
@@ -157,34 +161,44 @@ describe('로그인(login)', () => {
 
   it('시도마다 비밀번호를 맞춰 보기 전에 센다 — (닉네임 + 주소)당 15분 10번: 막혀도 다른 주소에서는 들어간다', async () => {
     await join('kim');
-    const key = nickKey('kim');
-    await fill('login', `${key}:${IP_A}`, LIMITS.login.max - 1);
-    expect(await login(db, 'kim', '틀린-비밀번호', IP_A)).toEqual({ ok: false, error: 'auth' }); // 열째
-    expect(await login(db, 'KIM', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.login.windowSec }); // 맞아도
-    expect((await login(db, 'kim', PW, IP_B)).ok).toBe(true);
+    await fill('login', `${nick('kim')}:${IP_A}`, LIMITS.login.max - 1);
+    expect(await login(db, 'kim', '틀린-비밀번호', IP_A, SALT)).toEqual({ ok: false, error: 'auth' }); // 열째
+    expect(await login(db, 'KIM', PW, IP_A, SALT)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.login.windowSec }); // 맞아도
+    expect((await login(db, 'kim', PW, IP_B, SALT)).ok).toBe(true);
   });
 
   it('닉네임당(주소 무관) 15분 50번 — 넘으면 어느 주소에서도 limited', async () => {
     await join('kim');
-    await fill('loginNick', nickKey('kim'), LIMITS.loginNick.max - 1);
-    expect((await login(db, 'kim', PW, IP_A)).ok).toBe(true); // 쉰째
-    expect(await login(db, 'kim', PW, IP_B)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginNick.windowSec });
-    expect(await login(db, 'lee', PW, IP_B)).toEqual({ ok: false, error: 'auth' }); // 다른 닉네임은 따로(없는 이름이라 auth)
+    await fill('loginNick', nick('kim'), LIMITS.loginNick.max - 1);
+    expect((await login(db, 'kim', PW, IP_A, SALT)).ok).toBe(true); // 쉰째
+    expect(await login(db, 'kim', PW, IP_B, SALT)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginNick.windowSec });
+    expect(await login(db, 'lee', PW, IP_B, SALT)).toEqual({ ok: false, error: 'auth' }); // 다른 닉네임은 따로(없는 이름이라 auth)
   });
 
   it('주소당(닉네임 무관) 15분 100번을 먼저 센다 — 한 주소가 여러 닉네임을 두드리지 못하고, 막힌 시도는 닉네임 쪽 몫을 쓰지 않는다', async () => {
     await join('kim');
     await fill('loginIp', IP_A, LIMITS.loginIp.max);
-    expect(await login(db, 'kim', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginIp.windowSec });
-    expect(await login(db, 'lee', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginIp.windowSec });
+    expect(await login(db, 'kim', PW, IP_A, SALT)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginIp.windowSec });
+    expect(await login(db, 'lee', PW, IP_A, SALT)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.loginIp.windowSec });
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind IN ('login', 'loginNick')`)).toBe(0);
-    expect((await login(db, 'kim', PW, IP_B)).ok).toBe(true);
+    expect((await login(db, 'kim', PW, IP_B, SALT)).ok).toBe(true);
+  });
+
+  it('한도 기록에는 친 닉네임 대신 소금을 섞은 변환 값만 남는다(주소와 같다 — 한 시간 뒤 지워진다)', async () => {
+    await login(db, 'Speed_Kim', '틀린-비밀번호', IP_A, SALT);
+    const rows = await db.query<{ kind: string; subject: string }>(`SELECT kind, subject FROM limits ORDER BY kind`);
+    expect(rows).toEqual([
+      { kind: 'login', subject: `${nick('Speed_Kim')}:${IP_A}` },
+      { kind: 'loginIp', subject: IP_A },
+      { kind: 'loginNick', subject: nick('Speed_Kim') },
+    ]);
+    for (const { subject } of rows) expect(subject.toLowerCase()).not.toContain('kim');
   });
 
   it('주소에서 막힌 시도는 닉네임 몫을 쓰지 않는다(한 주소가 남의 로그인을 모든 주소에서 막지 못한다)', async () => {
     await join('kim');
-    await fill('login', `${nickKey('kim')}:${IP_A}`, LIMITS.login.max);
-    for (let i = 0; i < 5; i++) await login(db, 'kim', '틀린-비밀번호', IP_A);
+    await fill('login', `${nick('kim')}:${IP_A}`, LIMITS.login.max);
+    for (let i = 0; i < 5; i++) await login(db, 'kim', '틀린-비밀번호', IP_A, SALT);
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'loginNick'`)).toBe(0);
   });
 });
@@ -215,14 +229,14 @@ describe('나(me) · 로그아웃(logout)', () => {
   it('로그인하면 그 선수의 만료된 열쇠를 치운다', async () => {
     const old = await join('kim');
     await db.query(`UPDATE sessions SET last_seen = now() - interval '400 days' WHERE token_hash = $1`, [tokenHash(old)]);
-    await login(db, 'kim', PW, IP_A);
+    await login(db, 'kim', PW, IP_A, SALT);
     expect(await count(`SELECT count(*)::int AS n FROM sessions WHERE token_hash = $1`, [tokenHash(old)])).toBe(0);
     expect(await count(`SELECT count(*)::int AS n FROM sessions`)).toBe(1);
   });
 
   it('로그아웃 → 그 열쇠만 사라진다(다른 기기는 그대로)', async () => {
     const a = await join('kim');
-    const r = await login(db, 'kim', PW, IP_A);
+    const r = await login(db, 'kim', PW, IP_A, SALT);
     if (!r.ok) throw new Error('로그인 실패');
     await logout(db, a);
     expect(await me(db, a)).toBeUndefined();
@@ -232,25 +246,25 @@ describe('나(me) · 로그아웃(logout)', () => {
 
 describe('계정 지우기(deleteAccount)', () => {
   it('로그인 안 함 → auth', async () => {
-    expect(await deleteAccount(db, undefined, PW, IP_A)).toEqual({ ok: false, error: 'auth' });
-    expect(await deleteAccount(db, '없는-열쇠', PW, IP_A)).toEqual({ ok: false, error: 'auth' });
+    expect(await deleteAccount(db, undefined, PW, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
+    expect(await deleteAccount(db, '없는-열쇠', PW, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
   });
 
   it('틀린 비밀번호 → auth(detail password — 로그인이 풀린 것과 가른다), 아무것도 지우지 않는다', async () => {
     const token = await join('kim');
-    expect(await deleteAccount(db, token, '틀린-비밀번호', IP_A)).toEqual({ ok: false, error: 'auth', detail: 'password' });
+    expect(await deleteAccount(db, token, '틀린-비밀번호', IP_A, SALT)).toEqual({ ok: false, error: 'auth', detail: 'password' });
     expect(await me(db, token)).toMatchObject({ nickname: 'kim' });
   });
 
   it('맞는 비밀번호 → 선수·모든 열쇠·기록이 함께 사라지고, 같은 닉네임으로 다시 가입할 수 있다', async () => {
     const token = await join('kim');
     const [{ id }] = (await db.query<{ id: number }>(`SELECT id FROM players`)) as [{ id: number }];
-    await login(db, 'kim', PW, IP_A);
+    await login(db, 'kim', PW, IP_A, SALT);
     await db.query(
       `INSERT INTO records (player_id, sim_version, track_id, surface, car_id, car_class, assists, lap_ms, inputs) VALUES ($1, 2, 'coast', 'dry', 'porsche-911-gt3-rs', 'A', 0, 70000, 'x')`,
       [id],
     );
-    expect(await deleteAccount(db, token, PW, IP_A)).toEqual({ ok: true, value: null });
+    expect(await deleteAccount(db, token, PW, IP_A, SALT)).toEqual({ ok: true, value: null });
     for (const t of ['players', 'sessions', 'records']) expect(await count(`SELECT count(*)::int AS n FROM ${t}`), t).toBe(0);
     expect((await signup(db, 'KIM', PW, IP_A)).ok).toBe(true);
   });
@@ -258,7 +272,7 @@ describe('계정 지우기(deleteAccount)', () => {
   it('가입할 수 없는 긴 비밀번호 → 한도·비밀번호 맞춰 보기 없이 auth(detail password), 아무것도 지우지 않는다', async () => {
     const token = await join('kim');
     vi.mocked(verifyPassword).mockClear();
-    expect(await deleteAccount(db, token, 'x'.repeat(65), IP_A)).toEqual({ ok: false, error: 'auth', detail: 'password' });
+    expect(await deleteAccount(db, token, 'x'.repeat(65), IP_A, SALT)).toEqual({ ok: false, error: 'auth', detail: 'password' });
     expect(verifyPassword).not.toHaveBeenCalled();
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signup'`)).toBe(0);
     expect(await me(db, token)).toMatchObject({ nickname: 'kim' });
@@ -266,8 +280,8 @@ describe('계정 지우기(deleteAccount)', () => {
 
   it('비밀번호를 맞춰 보기 전에 로그인과 같은 한도를 쓴다(훔친 열쇠로 비밀번호를 두드리지 못한다)', async () => {
     const token = await join('kim');
-    await fill('login', `${nickKey('kim')}:${IP_A}`, LIMITS.login.max);
-    expect(await deleteAccount(db, token, PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.login.windowSec });
+    await fill('login', `${nick('kim')}:${IP_A}`, LIMITS.login.max);
+    expect(await deleteAccount(db, token, PW, IP_A, SALT)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.login.windowSec });
     expect(await me(db, token)).toMatchObject({ nickname: 'kim' });
   });
 });

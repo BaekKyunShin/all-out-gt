@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { memoryDb, type MemoryDb } from './db/memory';
-import { hit, ipSubject, LIMITS, type LimitKind } from './limits';
+import { hit, ipSubject, LIMITS, nickSubject, type LimitKind } from './limits';
 
 /** 횟수 제한(설계 3-5). PGlite 하나를 파일 전체가 같이 쓰니 시험마다 대상 이름을 다르게 둔다. */
 
@@ -14,6 +14,7 @@ afterAll(() => db.close());
 /** 지난 시각의 기록을 직접 넣는다(분 단위). */
 const past = (kind: LimitKind, subject: string, minutesAgo: number, n = 1) =>
   db.query(`INSERT INTO limits (kind, subject, at) SELECT $1, $2, now() - make_interval(mins => $3) FROM generate_series(1, $4)`, [kind, subject, minutesAgo, n]);
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const rows = async (subject: string) => (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM limits WHERE subject = $1`, [subject]))[0]!.n;
 
 describe('횟수 제한(hit — 먼저 적고 센다)', () => {
@@ -75,7 +76,6 @@ describe('접속 주소 변환(ipSubject)', () => {
   const SALT = '소금-0123456789abcdef';
   const req = (headers: Record<string, string>) => new Request('https://all-out-gt.vercel.app/api/signup', { method: 'POST', headers });
   const of = (ip: string, salt = SALT) => ipSubject(req({ 'x-forwarded-for': ip }), salt);
-  const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
   it('x-forwarded-for 첫 값에 소금을 섞은 SHA-256 — 원래 주소는 남지 않는다', () => {
     const v = of('203.0.113.7');
@@ -119,5 +119,26 @@ describe('접속 주소 변환(ipSubject)', () => {
     expect(() => of('203.0.113.7', '')).toThrow();
     expect(() => of('203.0.113.7', '0123456789abcde')).toThrow();
     expect(() => of('203.0.113.7', '0123456789abcdef')).not.toThrow();
+  });
+});
+
+describe('닉네임 키 변환(nickSubject — 로그인 한도의 대상)', () => {
+  const SALT = '소금-0123456789abcdef';
+
+  it('소금 + "nick:" + 닉네임 키의 SHA-256 — 친 닉네임은 한도 기록에 남지 않는다(설계 1절: 받는 정보는 닉네임·비밀번호뿐)', () => {
+    const v = nickSubject('speed_kim', SALT);
+    expect(v).toBe(sha(`${SALT}nick:speed_kim`));
+    expect(v).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('같은 키는 같은 값, 다른 키·다른 소금은 다른 값', () => {
+    expect(nickSubject('kim', SALT)).toBe(nickSubject('kim', SALT));
+    expect(nickSubject('lee', SALT)).not.toBe(nickSubject('kim', SALT));
+    expect(nickSubject('kim', '다른-소금-0123456789')).not.toBe(nickSubject('kim', SALT));
+  });
+
+  it('소금이 16자보다 짧으면 예외', () => {
+    expect(() => nickSubject('kim', '0123456789abcde')).toThrow();
+    expect(() => nickSubject('kim', '0123456789abcdef')).not.toThrow();
   });
 });

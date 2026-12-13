@@ -3,11 +3,12 @@ import { checkPassword } from '../src/online/password';
 import { hashPassword, verifyPassword } from './auth/password';
 import { newToken, tokenHash } from './auth/token';
 import { isUniqueViolation, type Db } from './db/db';
-import { hit, LIMITS, type LimitKind } from './limits';
+import { hit, LIMITS, nickSubject, type LimitKind } from './limits';
 
 /**
  * 계정(설계 2-1 · 3-2 · 3-5): 가입 · 로그인 · 로그아웃 · 나 · 지우기 · 닉네임 확인. 모두 db를 받고, 열쇠는 원래 값을 돌려주기만 한다
- * (쿠키에 싣는 것은 HTTP 처리기). DB에는 열쇠의 SHA-256 값만 둔다. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject)이다.
+ * (쿠키에 싣는 것은 HTTP 처리기). DB에는 열쇠의 SHA-256 값만 둔다. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject), `salt`는 그 변환에
+ * 쓴 소금 — 로그인 한도의 닉네임 쪽 대상도 이것으로 변환한다(nickSubject).
  * Neon HTTP에는 대화형 트랜잭션이 없어 여러 단계는 CTE 한 문장으로 쓴다.
  */
 
@@ -27,13 +28,15 @@ const limited = (kind: LimitKind): Failure => ({ ok: false, error: 'limited', re
 export const DUMMY_HASH = 'scrypt$16384$8$5$UfvJtwd+dn6tsu2aJqjc/A==$atGN2+ro2o+Z9IL+VvDmdlUirxtgxsfdEM9JxxDc8UI=';
 
 /**
- * 로그인 한도(설계 3-5)를 비밀번호를 맞춰 보기 전에 센다: 주소 → (닉네임 키 + 주소) → 닉네임 키. 앞에서 막히면 뒤는 세지 않는다 —
+ * 로그인 한도(설계 3-5)를 비밀번호를 맞춰 보기 전에 센다: 주소 → (닉네임 + 주소) → 닉네임. 앞에서 막히면 뒤는 세지 않는다 —
  * 한 주소에서 남의 닉네임을 두드려도 닉네임 한도(모든 주소에서 막힘)를 채우지 못한다(주소 다섯 곳은 있어야 한다).
+ * 닉네임 쪽은 키를 소금과 함께 변환한 값으로 적는다(친 글자를 남기지 않는다).
  */
-async function loginLimited(db: Db, key: string, ip: string): Promise<Failure | undefined> {
+async function loginLimited(db: Db, key: string, ip: string, salt: string): Promise<Failure | undefined> {
+  const nick = nickSubject(key, salt);
   if (await hit(db, 'loginIp', ip)) return limited('loginIp');
-  if (await hit(db, 'login', `${key}:${ip}`)) return limited('login');
-  if (await hit(db, 'loginNick', key)) return limited('loginNick');
+  if (await hit(db, 'login', `${nick}:${ip}`)) return limited('login');
+  if (await hit(db, 'loginNick', nick)) return limited('loginNick');
   return undefined;
 }
 
@@ -87,10 +90,10 @@ const tooLong = (pw: string): boolean => checkPassword(pw) === 'long';
  * 적지 않게. 기호 자리·금칙어 규칙으로는 거르지 않는다(금칙어는 나중에 늘 수 있다 — 예전에 가입한 이름도 들어와야 한다). 새 열쇠를 넣으면서
  * 그 선수의 만료된 열쇠를 치운다.
  */
-export async function login(db: Db, raw: string, pw: string, ip: string): Promise<Outcome<{ nickname: string; token: string }>> {
+export async function login(db: Db, raw: string, pw: string, ip: string, salt: string): Promise<Outcome<{ nickname: string; token: string }>> {
   if (NEVER_SIGNED_UP.has(checkNick(raw)) || tooLong(pw)) return fail('auth');
   const key = nickKey(raw);
-  const over = await loginLimited(db, key, ip);
+  const over = await loginLimited(db, key, ip, salt);
   if (over) return over;
   const [p] = await db.query<{ id: number; nickname: string; pass_hash: string }>(`SELECT id, nickname, pass_hash FROM players WHERE nickname_key = $1`, [key]);
   const match = await verifyPassword(pw, p?.pass_hash ?? DUMMY_HASH);
@@ -151,11 +154,11 @@ export async function me(db: Db, token: string | undefined): Promise<{ playerId:
  * (열쇠·기록은 CASCADE). 로그인이 풀렸으면 auth, 비밀번호만 틀렸으면 auth + detail 'password'(브라우저가 둘을 가른다).
  * 가입할 수 없는 긴 비밀번호는 한도·scrypt 없이 바로 비밀번호 틀림.
  */
-export async function deleteAccount(db: Db, token: string | undefined, pw: string, ip: string): Promise<Outcome<null>> {
+export async function deleteAccount(db: Db, token: string | undefined, pw: string, ip: string, salt: string): Promise<Outcome<null>> {
   const s = await session(db, token);
   if (!s) return fail('auth');
   if (tooLong(pw)) return fail('auth', 'password');
-  const over = await loginLimited(db, s.key, ip);
+  const over = await loginLimited(db, s.key, ip, salt);
   if (over) return over;
   if (!(await verifyPassword(pw, s.passHash))) return fail('auth', 'password');
   await db.query(`DELETE FROM players WHERE id = $1`, [s.playerId]);
