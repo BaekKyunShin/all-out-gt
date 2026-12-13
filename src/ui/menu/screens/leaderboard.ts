@@ -46,7 +46,8 @@ function tabDir(e: KeyboardEvent): -1 | 1 | 0 {
  *   이 화면에서 이미 받은 탭으로 돌아가면 다시 묻지 않고 바로 그린다(빈 막대로 깜빡이지 않게 — 화면을 떠나면 잊는다). 못 불러온 탭은 기억하지 않는다.
  * - 못 불러옴: 판 가운데 한 줄 + 「다시 불러오기」(포커스 — Enter).
  * - 로그인 전: 내 줄 자리에 안내 한 줄 + 조작 안내 줄 「L 로그인」(계정 화면 — 로그인하고 돌아오면 이 화면을 다시 그리며 새로 불러와 내 줄이 보인다).
- *   보는 동안 로그인 상태가 바뀌면(다른 탭) 받아 둔 것을 버리고 지금 탭을 다시 묻는다.
+ *   보는 동안 로그인 상태가 바뀌면(다른 탭) 받아 둔 것을 버리고 지금 탭을 다시 묻는다. 이 코스의 기록이 순위표에 올라가도(올리기 답)
+ *   받아 둔 것을 버리고 지금 탭을 다시 묻는다 — 빈 막대 없이 보던 판을 둔 채로(실패하면 그대로).
  * - 읽는 화면이라 처음에는 포커스 판이 없다. 화면이 치워지면 늦은 답·알림은 아무것도 건드리지 않는다.
  */
 export const leaderboard: ScreenRender = (ctx, root) => {
@@ -102,8 +103,11 @@ export const leaderboard: ScreenRender = (ctx, root) => {
     ask();
   }
 
-  /** 지금 탭의 요청을 보낸다: 답이 왔을 때 화면이 치워졌거나 그사이 다른 요청이 나갔으면 버린다. */
-  function ask(): void {
+  /**
+   * 지금 탭의 요청을 보낸다: 답이 왔을 때 화면이 치워졌거나 그사이 다른 요청이 나갔으면 버린다.
+   * quiet(보던 판을 둔 채 새로 묻기 — 올리기 답)면 실패한 답으로 보던 순위표를 못 불러옴으로 바꾸지 않는다.
+   */
+  function ask(quiet = false): void {
     const n = ++seq;
     const asked = tab;
     void api
@@ -115,7 +119,9 @@ export const leaderboard: ScreenRender = (ctx, root) => {
       })
       .then((r) => {
         if (!alive || n !== seq) return;
-        state = r.ok ? boardState(r.value, asked) : { kind: 'error' };
+        const next: BoardState = r.ok ? boardState(r.value, asked) : { kind: 'error' };
+        if (quiet && next.kind === 'error' && state.kind === 'board') return;
+        state = next;
         if (state.kind === 'board') got.set(asked, state);
         draw();
       });
@@ -140,6 +146,13 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   const unsubscribe = account.subscribe(() => {
     got.clear();
     load();
+  });
+  // 이 코스의 기록이 순위표에 올라가면(올리기 답) 내 줄이 달라진다: 보던 판을 둔 채 지금 탭을 한 번 더 묻는다(받아 둔 탭도 버린다).
+  // 로그인하고 돌아온 이 화면의 첫 답은 올리기(flush)가 막 시작한 참이라 내 줄이 없을 수 있다(5.8 검토).
+  const unUploaded = online.onUploaded((c) => {
+    if (c.trackId !== course.trackId || c.surface !== course.surface) return;
+    got.clear();
+    ask(true);
   });
 
   // 처음: 빈 막대로 그리고 묻는다(포커스·조작 안내 줄은 메뉴가 이 화면의 핸들로 맞춘다).
@@ -171,6 +184,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
     dispose() {
       alive = false;
       unsubscribe();
+      unUploaded();
     },
   };
 };

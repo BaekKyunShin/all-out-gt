@@ -51,9 +51,16 @@ const ok = (value: Board): ApiResult<Board> => ({ ok: true, value });
 let m: Mounted;
 let api: FakeApi;
 let account: AccountState;
+/** 올리기 답(순위로 끝난 판의 코스)을 듣는 쪽 — 게임에서는 App이 uploader.onRank를 잇는다. */
+const uploaded = new Set<(course: BoardCourse) => void>();
+/** 그 코스의 판이 순위로 올라갔다고 알린다. */
+const upload = (course: BoardCourse): void => {
+  for (const fn of [...uploaded]) fn(course);
+};
 const COAST_DRY: BoardCourse = { trackId: 'coast', surface: 'dry' };
 
 beforeEach(() => {
+  uploaded.clear();
   m = mount();
   api = new FakeApi();
   account = new AccountState(memoryStorage());
@@ -64,6 +71,10 @@ beforeEach(() => {
     result: () => undefined,
     onResult: () => () => {},
     challengeCourse: () => undefined,
+    onUploaded: (fn) => {
+      uploaded.add(fn);
+      return () => uploaded.delete(fn);
+    },
   };
 });
 afterEach(() => m.dispose());
@@ -361,6 +372,55 @@ describe('전체 순위 — 로그인 전', () => {
     const asked = api.boards.length;
     await press('{ArrowLeft}');
     expect(api.boards.length).toBe(asked + 1);
+  });
+
+  /*
+   * 순위 화면에서 로그인하고 돌아오면 다시 묻지만, 그때는 올리기(flush)가 막 시작한 참이라 답에 내 줄이 없을 수 있다(5.8 검토) →
+   * 보고 있는 코스의 판이 순위로 올라갔다는 답이 오면 한 번 더 묻는다(받아 둔 탭도 버린다). 빈 막대로 깜빡이지 않고 지금 판을 둔 채로.
+   */
+  it('보고 있는 코스의 기록이 올라가면(올리기 답) 지금 탭을 한 번 더 묻는다 — 빈 막대 없이 지금 판 그대로, 받아 둔 탭도 버린다', async () => {
+    account.set('달리는거북이');
+    openFromMain();
+    api.last.answer(ok(TEN));
+    await settle();
+    await press('{ArrowRight}');
+    api.last.answer(ok(TEN));
+    await settle();
+    const asked = api.boards.length;
+    upload({ trackId: 'coast', surface: 'dry' });
+    expect(api.boards.length).toBe(asked + 1);
+    expect(api.last.q).toEqual({ trackId: 'coast', surface: 'dry', carClass: 'S' });
+    expect(skeleton()).toBe(0);
+    expect(lines()).toEqual(NICKS);
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    expect(m.$('.ol-lb__row.is-me .ol-lb__nick')?.textContent).toBe('달리는거북이');
+    // 「전체」 탭도 다시 묻는다(받아 둔 것은 내 줄이 없던 답)
+    await press('{ArrowLeft}');
+    expect(api.boards.length).toBe(asked + 2);
+  });
+
+  it('다른 코스의 올리기 답은 듣지 않고, 다시 물은 답이 실패하면 보던 판을 그대로 둔다', async () => {
+    account.set('달리는거북이');
+    openFromMain();
+    api.last.answer(ok(TEN));
+    await settle();
+    const asked = api.boards.length;
+    upload({ trackId: 'coast', surface: 'wet' });
+    upload({ trackId: 'city', surface: 'dry' });
+    expect(api.boards.length).toBe(asked);
+    upload(COAST_DRY);
+    api.last.answer({ ok: false, error: 'offline' });
+    await settle();
+    expect(lines()).toEqual(NICKS);
+    expect(m.$('.ol-lb__retry')).toBeNull();
+  });
+
+  it('화면이 치워지면 올리기 답을 더 듣지 않는다', async () => {
+    openFromMain();
+    expect(uploaded.size).toBe(1);
+    await press('{Escape}');
+    expect(uploaded.size).toBe(0);
   });
 
   it('새로 열면 「전체」 탭부터(지난번 탭은 같은 화면으로 돌아올 때만 남는다)', async () => {

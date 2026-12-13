@@ -89,7 +89,7 @@ export interface ResultRank {
 
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
- * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 전체 순위)를, 전체 순위 화면이 api.board·account를,
+ * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 전체 순위)를, 전체 순위 화면이 api.board·account·onUploaded를,
  * 설정 화면의 「계정」 줄이 api.logout·account를 쓴다.
  */
 export interface MenuOnline {
@@ -109,6 +109,11 @@ export interface MenuOnline {
    * (저장하지 못한 판 · 올리지 않는 판에서도 맞게). 기록 도전 중이 아니면 undefined.
    */
   challengeCourse(): BoardCourse | undefined;
+  /**
+   * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위 — App: uploader.onRank) 그 판의 코스를 알린다. 전체 순위 화면이 보고 있는 코스면
+   * 한 번 더 묻는다(로그인하고 돌아온 순위 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
+   */
+  onUploaded(fn: (course: BoardCourse) => void): () => void;
 }
 
 /** 진행 중인 레이스 요약. */

@@ -617,6 +617,7 @@ describe('기록 도전 설정 — L 전체 순위', () => {
       result: () => undefined,
       onResult: () => () => {},
       challengeCourse: () => undefined,
+      onUploaded: () => () => {},
     };
   }
 

@@ -63,6 +63,7 @@ beforeEach(() => {
       return () => void result.listeners.delete(fn);
     },
     challengeCourse: () => course,
+    onUploaded: () => () => {},
   };
   m.online = online;
 });

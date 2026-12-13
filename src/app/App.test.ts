@@ -4,7 +4,7 @@ import type { Api } from '../online/api';
 import type { RankState } from '../online/types';
 import { defaultSave, type StorageChange, type StorageEventSource, type StorageLike } from '../save/store';
 import type { RunRef } from '../online/uploader';
-import { afterLogin, followOtherTabLogin, launchFor, skipsMenu, syncOnline } from './App';
+import { afterLogin, followOtherTabLogin, launchFor, skipsMenu, syncOnline, uploadedCourses } from './App';
 import type { ResultBoardState } from './challengeRank';
 import { parseLaunchParams } from './launchParams';
 
@@ -183,6 +183,26 @@ describe('afterLogin(계정 화면에서 로그인·계정 만들기에 성공�
     afterLogin(f.game, f.uploader);
     await new Promise((r) => setTimeout(r, 0));
     expect(error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('uploadedCourses(기록이 순위표에 올라가면 그 코스 — 전체 순위 화면이 한 번 더 묻는다)', () => {
+  it('순위로 끝난 판만 그 코스(트랙·노면)로 알리고, 돌려준 함수로 끊는다', () => {
+    let notify: ((key: string, state: RankState, run: RunRef) => void) | undefined;
+    const uploader = {
+      onRank: (fn: (key: string, state: RankState, run: RunRef) => void) => {
+        notify = fn;
+        return () => (notify = undefined);
+      },
+    };
+    const got: unknown[] = [];
+    const stop = uploadedCourses(uploader, (c) => got.push(c));
+    const RUN: RunRef = { trackId: 'city', surface: 'snow', carId: 'mazda-rx7', lapMs: 92_410 };
+    notify!('k', { kind: 'rank', rank: 3, total: 9, lapMs: 92_410 }, RUN);
+    for (const kind of ['failed', 'rejected', 'version', 'login'] as const) notify!('k', { kind }, RUN);
+    expect(got).toEqual([{ trackId: 'city', surface: 'snow' }]);
+    stop();
+    expect(notify).toBeUndefined();
   });
 });
 

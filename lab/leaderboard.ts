@@ -454,6 +454,7 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
     result: () => undefined,
     onResult: () => () => {},
     challengeCourse: () => undefined,
+    onUploaded: () => () => {},
   };
   const ctx = {
     save,

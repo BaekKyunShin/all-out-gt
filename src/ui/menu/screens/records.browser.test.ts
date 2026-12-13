@@ -358,6 +358,7 @@ describe('기록 — 기록 도전 줄의 L 전체 순위', () => {
       result: () => undefined,
       onResult: () => () => {},
       challengeCourse: () => undefined,
+      onUploaded: () => () => {},
     };
     m.save.recordLap('coast', 83184, lap);
     m.save.recordLap('city', 64512, lap);

@@ -588,6 +588,15 @@ describe('onRank — 결과 판의 판이 나중에 올라가면', () => {
     expect(server.calls.map((c) => c.body)).toEqual(es.map(submissionOf));
   });
 
+  it('알림에 그 판(트랙·노면·차·랩)도 함께 싣는다 — 전체 순위 화면이 보고 있는 코스인지 본다', async () => {
+    const { store, server, uploader } = setup();
+    const got: unknown[] = [];
+    uploader.onRank((_key, state, r) => got.push([state.kind, r]));
+    server.auto = () => ranked(1);
+    await finish(store, uploader, run(90000, { surface: 'wet' }))!.done;
+    expect(got).toEqual([['rank', { trackId: 'coast', surface: 'wet', carId: run(90000).carId, lapMs: 90000 }]]);
+  });
+
   it('구독을 끊으면 더는 알리지 않는다', async () => {
     const { store, server, uploader } = setup();
     const got: string[] = [];

@@ -1,7 +1,7 @@
 import { AccountState } from '../online/account';
-import { httpApi, type Api } from '../online/api';
+import { httpApi, type Api, type BoardCourse } from '../online/api';
 import type { RankState } from '../online/types';
-import { Uploader, type RunRef } from '../online/uploader';
+import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { GhostStore } from '../save/ghostStore';
 import { SaveStore, browserStorage, type SaveData } from '../save/store';
@@ -79,6 +79,16 @@ export function followOtherTabLogin(
     if (from !== 'otherTab' || nickname === undefined) return;
     if (game.onlineResult()?.state?.kind !== 'login') return;
     afterLogin(game, uploader);
+  });
+}
+
+/**
+ * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위) 그 판의 코스(트랙·노면)를 알린다 — 메뉴의 online.onUploaded.
+ * 전체 순위 화면이 보고 있는 코스면 한 번 더 묻는다(로그인하고 돌아온 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
+ */
+export function uploadedCourses(uploader: { onRank(fn: RankListener): () => void }, fn: (course: BoardCourse) => void): () => void {
+  return uploader.onRank((_key, state, run) => {
+    if (state.kind === 'rank') fn({ trackId: run.trackId, surface: run.surface });
   });
 }
 
@@ -178,6 +188,7 @@ export class App {
         result: () => this.game.onlineResult(),
         onResult: (fn) => this.game.onOnlineResult(fn),
         challengeCourse: () => this.game.challengeCourse(),
+        onUploaded: (fn) => uploadedCourses(this.uploader, fn),
       },
     });
     this.game.onRaceFinished = (r) => {

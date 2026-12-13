@@ -47,11 +47,14 @@ function passesLocalCheck(inputs: string): boolean {
  * 올린 판(이 기기 검사에서 걸린 판 포함)의 끝난 상태는 늘 onRank로도 알린다(로그인 전 결승의 login은 afterFinish의 답으로만). 같은 판은 동시에 두 번 보내지 않는다(한도를 쓰고, 두 번째 답은 이전 순위 = 순위라 오른 폭 연출을 잃는다).
  * 예외를 밖으로 내지 않는다(done·flush는 늘 이룬다 — 예상 못 한 예외는 console.error로 남기고 failed).
  */
+/** 판 하나의 끝난 상태를 받는 쪽: 판 열쇠(uploadKey) · 상태 · 그 판(트랙·노면·차·랩 — 전체 순위 화면이 보고 있는 코스인지 본다). */
+export type RankListener = (key: string, state: RankState, run: RunRef) => void;
+
 export class Uploader {
   private readonly api: Pick<Api, 'submit'>;
   private readonly store: UploadStore;
   private readonly account: UploadAccount;
-  private readonly listeners = new Set<(key: string, state: RankState) => void>();
+  private readonly listeners = new Set<RankListener>();
   /** 날아가는 판: 판 열쇠 → 그 조작 기록과 답. 같은 판을 또 올리려 하면 이 답을 같이 쓴다. */
   private readonly inflight = new Map<string, { inputs: string; done: Promise<RankState> }>();
   /** 도는 flush. */
@@ -108,10 +111,10 @@ export class Uploader {
   }
 
   /**
-   * 판 하나의 끝난 상태를 받는다(판 열쇠는 uploadKey). 돌려준 함수를 부르면 구독을 끊는다. 받는 쪽이 던져도 다른 쪽·올리기는 이어 간다.
+   * 판 하나의 끝난 상태를 받는다(판 열쇠는 uploadKey, 그 판도 함께). 돌려준 함수를 부르면 구독을 끊는다. 받는 쪽이 던져도 다른 쪽·올리기는 이어 간다.
    * 구독자 안에서 flush를 불러도 도는 flush가 다시 돌지는 않는다(first만 반영).
    */
-  onRank(fn: (key: string, state: RankState) => void): () => void {
+  onRank(fn: RankListener): () => void {
     this.listeners.add(fn);
     return () => {
       this.listeners.delete(fn);
@@ -158,7 +161,7 @@ export class Uploader {
       })
       .then((state) => {
         if (this.inflight.get(key)?.done === done) this.inflight.delete(key);
-        this.notify(key, state);
+        this.notify(key, state, { trackId: run.trackId, surface: run.surface, carId: run.carId, lapMs: run.lapMs });
         return state;
       });
     this.inflight.set(key, { inputs: run.inputs, done });
@@ -208,13 +211,13 @@ export class Uploader {
     }
   }
 
-  private notify(key: string, state: RankState): void {
+  private notify(key: string, state: RankState, run: RunRef): void {
     const was = this.notifying;
     this.notifying = true;
     try {
       for (const fn of this.listeners) {
         try {
-          fn(key, state);
+          fn(key, state, run);
         } catch (e) {
           console.error('순위 알림을 받는 쪽이 던졌다', e);
         }
