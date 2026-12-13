@@ -191,7 +191,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
   expect(html).toContain('data-acct-menu hidden');
   // 계정·전체 순위는 게임에 있다(온라인 기록판): 로그인·순위가 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(순위)을 쓴다.
-  expect(html).toContain('게임에서 로그인하고 기록 도전을 달리면 전체 순위에 올라요');
+  expect(html).toContain('기록 도전은 로그인하면 전체 순위에 올라요');
   expect(html).not.toMatch(/랭킹|로그인 준비 중/);
   // 계정 메뉴는 디스클로저(메뉴 키 조작이 없으니 aria-haspopup을 달지 않는다). 메뉴 「내 기록」은 휴대폰에서 숨는다.
   expect(html).not.toContain('aria-haspopup');

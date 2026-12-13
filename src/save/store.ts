@@ -10,8 +10,10 @@ export const SAVE_KEY = 'apex-overdrive:save';
  * 비운 뒤 처음 쓸 때 버전 3이 되어 다시 비우지 않는다. 그 뒤 물리를 고칠 때는 비우지 않는다.
  */
 const VERSION = 3;
-/** 기록(records·stats)을 남기는 가장 옛 저장 버전(VERSION 주석). */
-// 랜딩(site/returning.ts·site/index.html 인라인 스크립트)이 같은 기준을 따로 적는다 — site/returning.test.ts가 지킨다.
+/**
+ * 기록(records·stats)을 남기는 가장 옛 저장 버전(VERSION 주석).
+ * 랜딩(site/returning.ts·site/index.html 인라인 스크립트)이 같은 기준을 따로 적는다 — site/returning.test.ts가 지킨다.
+ */
 const RECORDS_SINCE = 3;
 /** 기본(1번) 트랙. */
 const DEFAULT_TRACK = 'coast';

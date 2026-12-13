@@ -119,8 +119,8 @@ export interface SubmitResult {
  * 1(1-a 꼴)은 옮기지 않고 빈 저장으로 읽는다 — 이 형식이 바뀐 업데이트(물리 1 → 2)에서 한 번만 기존 기록을 모두 지운다(사용자 결정 2026-12-13,
  * 「게임을 새로 시작한 느낌」). 백업·알림도 없다. 다음 쓰기에 2로 덮인다. 그 뒤 물리를 고칠 때는 지우지 않는다(「업데이트 전 기록」 — CarBest.olderMs).
  * 이보다 큰 버전(다음 판의 탭이 쓴 것)은 읽을 수 있는 만큼 2의 규칙으로 읽고 쓰지 않는다 — 그 탭의 데이터를 지우지 않게.
+ * 랜딩(site/returning.ts·site/index.html 인라인 스크립트)이 같은 기준을 따로 적는다 — site/returning.test.ts가 지킨다.
  */
-// 랜딩(site/returning.ts·site/index.html 인라인 스크립트)이 같은 기준을 따로 적는다 — site/returning.test.ts가 지킨다.
 const VERSION = 2;
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
