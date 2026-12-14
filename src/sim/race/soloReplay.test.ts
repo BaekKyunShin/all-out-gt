@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { fromBase64 } from '../../core/base64';
 import { CARS } from '../../data/cars';
+import type { Surface } from '../../data/challenge';
 import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import { AiDriver } from '../ai/driver';
 import { buildRacingLine } from '../ai/racingLine';
 import { SIM_STEP } from '../step';
 import { buildTrack } from '../track/track';
+import type { AssistLevel } from '../vehicle/assistLevels';
 import { calibrate } from '../vehicle/calibrate';
 import { FULL_ASSISTS, emptyInput } from '../vehicle/types';
 import { Vehicle } from '../vehicle/vehicle';
 import { decodeInputs, encodeInputs } from './ghostCodec';
 import { GhostRecorder } from './ghostRecorder';
+import fixture from './lapFixture.json';
 import { gridSlots } from './session';
 import { SoloRun } from './soloRun';
-import { replayLog } from './soloReplay';
+import { LogPlayer, replayLog } from './soloReplay';
+import { soloStart, startSoloRun } from './soloStart';
 
 const track = buildTrack(COAST_CIRCUIT.layout);
 const spec = CARS.find((c) => c.id === 'porsche-911-gt3-rs')!;
@@ -67,5 +72,43 @@ describe('조작 기록으로 다시 달리기', () => {
     expect(seen).toEqual(Array.from({ length: 50 }, (_, k) => k + 1));
     const plain = replayLog(freshRun(), log);
     expect([watched.vehicle.x, watched.vehicle.z, watched.vehicle.yaw]).toEqual([plain.vehicle.x, plain.vehicle.z, plain.vehicle.yaw]);
+  });
+});
+
+describe('LogPlayer — 나눠 다시 달리기', () => {
+  // 키보드 한 바퀴 고정본(해안 — 위 track과 같은 트랙).
+  const key = { trackId: fixture.trackId, carId: fixture.carId, surface: fixture.surface as Surface, assists: fixture.assists as AssistLevel };
+  const log = decodeInputs(fromBase64(fixture.inputs));
+  const fresh = (): SoloRun => startSoloRun(soloStart(key, track));
+
+  it('틱 몇 개씩 나눠 돌려도 한 번에 돈 replayLog와 랩·틱·10m 표지·끝 자세가 같다', () => {
+    const whole = replayLog(fresh(), log);
+    const run = fresh();
+    const player = new LogPlayer(run, log);
+    let unfinished = 0;
+    while (!player.step(1000)) unfinished++;
+    expect(unfinished).toBe(Math.ceil(whole.ticks / 1000) - 1);
+    expect(run.lapMs).toBe(fixture.lapMs);
+    expect(run.lapMs).toBe(whole.lapMs);
+    expect(run.ticks).toBe(whole.ticks);
+    expect(run.marks).toEqual(whole.marks);
+    expect([run.vehicle.x, run.vehicle.z, run.vehicle.yaw]).toEqual([whole.vehicle.x, whole.vehicle.z, whole.vehicle.yaw]);
+  });
+
+  it('step은 많아야 maxTicks개를 돌고, 끝난 뒤로는 돌지 않는다', () => {
+    const run = fresh();
+    const player = new LogPlayer(run, { ...log, ticks: 10 });
+    expect(player.step(7)).toBe(false);
+    expect(run.ticks).toBe(7);
+    expect(player.step(7)).toBe(true);
+    expect(run.ticks).toBe(10);
+    expect(player.step(7)).toBe(true);
+    expect(run.ticks).toBe(10);
+  });
+
+  it('출발 신호 순간(0틱)의 새 판에서만 만든다', () => {
+    const run = fresh();
+    run.tick(emptyInput());
+    expect(() => new LogPlayer(run, log)).toThrow();
   });
 });
