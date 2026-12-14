@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { httpApi, REQUEST_TIMEOUT_MS, type Api, type ApiResult } from './api';
 import type { Submission } from './submission';
-import type { Board, SubmitAnswer } from './types';
+import type { Board, MyRecordsAnswer, RaceResult, SubmitAnswer } from './types';
 
 /** 가짜 fetch: 부른 인자를 남기고, 정한 답을 돌려준다(답 함수가 던지면 fetch가 던진 것과 같다). */
 interface Call {
@@ -30,8 +30,18 @@ const untilAbort = (signal: AbortSignal | null | undefined): Promise<never> =>
   new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
 
 const SUB: Submission = { trackId: 'coast', surface: 'wet', carId: 'porsche-911-gt3-rs', assists: 1, sim: 2, inputs: 'AAEC', clientLapMs: 81234.5 };
+const RACE: RaceResult = {
+  id: '3f2a6c1e-8b7d-4e0f-9a1b-2c3d4e5f6a7b',
+  trackId: 'city',
+  carId: 'porsche-911-gt3-rs',
+  timeOfDay: 'night',
+  weather: 'rain',
+  bestLapMs: 92345.5,
+  won: true,
+  distanceKm: 14.2,
+};
 
-/** 여덟 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
+/** 열 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
 const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>][] = [
   ['nickname', (a) => a.nickname('김GT')],
   ['signup', (a) => a.signup('김GT', 'password1')],
@@ -41,6 +51,8 @@ const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>]
   ['deleteAccount', (a) => a.deleteAccount('password1')],
   ['submit', (a) => a.submit(SUB)],
   ['board', (a) => a.board({ trackId: 'coast', surface: 'dry' })],
+  ['myRecords', (a) => a.myRecords()],
+  ['race', (a) => a.race(RACE)],
 ];
 
 afterEach(() => {
@@ -58,6 +70,8 @@ describe('요청 모양', () => {
     ['submit', (a: Api) => a.submit(SUB), 'POST', '/api/records', SUB],
     ['board(전체)', (a: Api) => a.board({ trackId: 'coast', surface: 'dry' }), 'GET', '/api/board?track=coast&surface=dry', undefined],
     ['board(등급 탭)', (a: Api) => a.board({ trackId: 'city', surface: 'snow', carClass: 'A' }), 'GET', '/api/board?track=city&surface=snow&class=A', undefined],
+    ['myRecords', (a: Api) => a.myRecords(), 'GET', '/api/records', undefined],
+    ['race', (a: Api) => a.race(RACE), 'POST', '/api/race', RACE],
   ] as const)('%s → %s %s', async (_, call, method, url, body) => {
     const f = fakeFetch(() => json(200, {}));
     await call(httpApi('/api', f.fn));
@@ -126,6 +140,7 @@ describe('성공 답', () => {
   it.each([
     ['logout', (a: Api) => a.logout()],
     ['deleteAccount', (a: Api) => a.deleteAccount('password1')],
+    ['race', (a: Api) => a.race(RACE)],
   ] as const)('%s → null', async (_, call) => {
     const f = fakeFetch(() => json(200, { ok: true }));
     expect(await call(httpApi('/api', f.fn))).toEqual({ ok: true, value: null });
@@ -135,6 +150,17 @@ describe('성공 답', () => {
     const answer: SubmitAnswer = { lapMs: 81234.25, improved: true, rank: 3, prevRank: 7, total: 42 };
     const f = fakeFetch(() => json(200, answer));
     expect(await httpApi('/api', f.fn).submit(SUB)).toEqual({ ok: true, value: answer });
+  });
+
+  it('myRecords → 계정 번호·닉네임과 내 기록', async () => {
+    const mine: MyRecordsAnswer = {
+      id: 7,
+      nickname: '김GT',
+      challenge: [{ sim: 2, trackId: 'coast', surface: 'dry', carId: 'porsche-911-gt3-rs', assists: 0, lapMs: 80000, date: '2026-12-14T01:02:03.000Z', inputs: 'AAEC' }],
+      race: [{ trackId: 'city', races: 2, wins: 1, distanceKm: 28.4 }],
+    };
+    const f = fakeFetch(() => json(200, mine));
+    expect(await httpApi('/api', f.fn).myRecords()).toEqual({ ok: true, value: mine });
   });
 
   it('board → 순위표', async () => {
@@ -260,10 +286,16 @@ describe('닿지 못함 · 이상한 답 — 메서드는 던지지 않는다', 
     expect(await httpApi('/api', f.fn).me()).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
   });
 
-  it('logout·deleteAccount도 2xx 몸통이 JSON이 아니면 server', async () => {
+  it('logout·deleteAccount·race도 2xx 몸통이 JSON이 아니면 server', async () => {
     const f = fakeFetch(() => html(200));
     expect(await httpApi('/api', f.fn).logout()).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
     expect(await httpApi('/api', f.fn).deleteAccount('password1')).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
+    expect(await httpApi('/api', f.fn).race(RACE)).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
+  });
+
+  it('race: 몸통 검사 실패(400 body)는 server + detail body — 브라우저가 보내기 전에 같은 검사(checkRaceResult)를 하므로 우리 쪽 버그다', async () => {
+    const f = fakeFetch(() => json(400, { error: 'body' }));
+    expect(await httpApi('/api', f.fn).race(RACE)).toStrictEqual({ ok: false, error: 'server', detail: 'body' });
   });
 });
 

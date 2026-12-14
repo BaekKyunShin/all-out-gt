@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromBase64, toBase64 } from '../../src/core/base64';
 import { CARS } from '../../src/data/cars';
-import { TRACKS } from '../../src/data/tracks';
+import { SURFACES } from '../../src/data/challenge';
+import { isChallengeTrack, TRACKS } from '../../src/data/tracks';
 import { nickKey } from '../../src/online/nickname';
 import type { Submission } from '../../src/online/submission';
-import type { Board } from '../../src/online/types';
+import type { Board, MyRecordsAnswer, RaceResult } from '../../src/online/types';
 import { decodeInputs, encodeInputs } from '../../src/sim/race/ghostCodec';
 import { checkInputLog, MAX_CHANGES, MAX_RECOVERS } from '../../src/sim/race/inputLogCheck';
 import fixture from '../../src/sim/race/lapFixture.json';
@@ -92,6 +94,19 @@ const fill = (kind: LimitKind, subject: string, n: number) =>
   db.query(`INSERT INTO limits (kind, subject) SELECT $1, $2 FROM generate_series(1, $3)`, [kind, subject, n]);
 const myIp = () => ipSubject(request('signup'), SALT);
 const BOARD = `?track=${fixture.trackId}&surface=dry`;
+/** 레이스 판 몸통(바꿀 칸만 — 판 번호는 매번 새로). */
+const raceResult = (over: Partial<RaceResult> = {}): RaceResult => ({
+  id: randomUUID(),
+  trackId: 'coast',
+  carId: 'mazda-rx7',
+  timeOfDay: 'day',
+  weather: 'clear',
+  bestLapMs: 80000,
+  won: false,
+  distanceKm: 10,
+  ...over,
+});
+const playerId = async (nickname: string) => (await db.query<{ id: number }>(`SELECT id FROM players WHERE nickname = $1`, [nickname]))[0]!.id;
 
 describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 줄', () => {
   it('끝까지', async () => {
@@ -189,6 +204,8 @@ describe('공통 규칙(설계 6절)', () => {
     expect(put.status).toBe(405);
     expect(put.headers.get('allow')).toBe('GET, DELETE');
     expect((await post('board')).headers.get('allow')).toBe('GET');
+    expect((await call('records', { method: 'DELETE' })).headers.get('allow')).toBe('GET, POST');
+    expect((await call('race')).headers.get('allow')).toBe('POST');
   });
 
   it('몸통은 JSON만 — 다른 형식 415, application/json; charset=utf-8은 받는다', async () => {
@@ -339,12 +356,18 @@ describe('나(me)', () => {
     expect(sessionSetCookie(await call('me', { cookie }))).toBeUndefined();
   });
 
-  it('기록 올리기·순위표에서도 다시 준다', async () => {
+  it('기록 올리기·순위표·내 기록·레이스 판에서도 다시 준다', async () => {
     const cookie = await join();
-    await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
-    expect(sessionSetCookie(await post('records', real(), { cookie }))).toContain(cookie);
-    await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
-    expect(sessionSetCookie(await call('board', { query: BOARD, cookie }))).toContain(cookie);
+    const answers = [
+      () => post('records', real(), { cookie }),
+      () => call('board', { query: BOARD, cookie }),
+      () => call('records', { cookie }),
+      () => post('race', raceResult(), { cookie }),
+    ];
+    for (const answer of answers) {
+      await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
+      expect(sessionSetCookie(await answer())).toContain(cookie);
+    }
   });
 
   it('계정 지우기: 틀린 비밀번호 401(detail password, 쿠키 그대로) → 맞으면 200 + 쿠키 지움, 기록까지 사라진다', async () => {
@@ -423,6 +446,93 @@ describe('기록 올리기(POST /api/records)', () => {
     const log = decodeInputs(fromBase64(fixture.inputs));
     log.changes[1]!.steer = 0.5;
     expect(await read(await post('records', real({ inputs: toBase64(encodeInputs(log)) }), { cookie }))).toEqual({ status: 400, body: { error: 'value' } });
+  });
+});
+
+describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => {
+  it('로그인 안 함 → 401 auth(아무것도 적지 않는다)', async () => {
+    expect(await read(await call('records'))).toEqual({ status: 401, body: { error: 'auth' } });
+    expect(await read(await post('race', raceResult()))).toEqual({ status: 401, body: { error: 'auth' } });
+    expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
+  });
+
+  it('내 계정 번호·닉네임과 내 줄만 — 기록 도전 줄(조작 기록 포함) · 레이스 트랙 줄', async () => {
+    const kim = await join('kim');
+    const lee = await join('lee');
+    expect((await post('records', real(), { cookie: kim })).status).toBe(200);
+    expect((await post('records', real(), { cookie: lee })).status).toBe(200);
+    await post('race', raceResult({ won: true }), { cookie: kim });
+    await post('race', raceResult({ trackId: 'city' }), { cookie: lee });
+    const { status, body } = await read<MyRecordsAnswer>(await call('records', { cookie: kim }));
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      id: await playerId('kim'),
+      nickname: 'kim',
+      challenge: [{ sim: SIM_VERSION, trackId: fixture.trackId, surface: 'dry', carId: fixture.carId, lapMs: fixture.lapMs, inputs: fixture.inputs }],
+      race: [{ trackId: 'coast', races: 1, wins: 1, distanceKm: 10 }],
+    });
+    expect([body.challenge.length, body.race.length]).toEqual([1, 1]);
+  });
+
+  it('레이스 판을 올리면(200 ok) 다음 「내 기록」에 바로 나온다 — 같은 판을 다시 보내도 200, 한 번만 센다', async () => {
+    const cookie = await join();
+    expect(await read<MyRecordsAnswer>(await call('records', { cookie }))).toMatchObject({ status: 200, body: { challenge: [], race: [] } });
+    const once = raceResult({ bestLapMs: 75000.5, won: true, distanceKm: 12.5 });
+    for (let i = 0; i < 2; i++) expect(await read(await post('race', once, { cookie }))).toEqual({ status: 200, body: { ok: true } });
+    expect((await read<MyRecordsAnswer>(await call('records', { cookie }))).body.race).toEqual([
+      { trackId: 'coast', best: { lapMs: 75000.5, carId: 'mazda-rx7', timeOfDay: 'day', weather: 'clear', date: expect.any(String) }, races: 1, wins: 1, distanceKm: 12.5 },
+    ]);
+  });
+
+  it('몸통 모양·범위가 틀리면 400 body, JSON이 아니면 415 type — 줄은 없다', async () => {
+    const cookie = await join();
+    for (const bad of [{ ...raceResult(), bestLapMs: -1 }, { ...raceResult(), trackId: 'monaco' }, [raceResult()], 'race']) {
+      expect(await read(await post('race', bad, { cookie })), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'body' } });
+    }
+    expect(await read(await post('race', undefined, { cookie, raw: '{' }))).toEqual({ status: 400, body: { error: 'body' } });
+    expect((await post('race', undefined, { cookie, raw: JSON.stringify(raceResult()), type: 'text/plain' })).status).toBe(415);
+    expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
+  });
+
+  it('한도 429 + Retry-After — 선수 한도 · 접속 주소 한도', async () => {
+    const cookie = await join();
+    await fill('race', String(await playerId('kim')), LIMITS.race.max);
+    const mine = await post('race', raceResult(), { cookie });
+    expect(await read(mine.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(mine.headers.get('retry-after')).toBe(String(LIMITS.race.windowSec));
+    const lee = await join('lee');
+    await fill('raceIp', myIp(), LIMITS.raceIp.max);
+    const ip = await post('race', raceResult(), { cookie: lee });
+    expect(await read(ip.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(ip.headers.get('retry-after')).toBe(String(LIMITS.raceIp.windowSec));
+    expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
+  });
+
+  it('다른 출처의 레이스 판 → 403(아무것도 적지 않는다)', async () => {
+    const cookie = await join();
+    expect(await read(await post('race', raceResult(), { cookie, origin: 'https://evil.example' }))).toEqual({ status: 403, body: { error: 'origin' } });
+    expect(await read(await post('race', raceResult(), { cookie, origin: null }))).toEqual({ status: 403, body: { error: 'origin' } });
+    expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
+  });
+
+  it('기록 도전 72줄(트랙 2 × 노면 3 × 차 12, 조작 기록은 고정본 크기) + 레이스 3트랙도 한 답 — 크기는 조작 기록 + 줄마다 수백 바이트', async () => {
+    const cookie = await join();
+    const tracks = TRACKS.filter(isChallengeTrack).map((t) => t.id);
+    await db.query(
+      `INSERT INTO records (player_id, sim_version, track_id, surface, car_id, car_class, assists, lap_ms, inputs)
+       SELECT $1, $2, t, s, c, 'A', 0, 61234.567890123, $3 FROM unnest($4::text[]) t, unnest($5::text[]) s, unnest($6::text[]) c`,
+      [await playerId('kim'), SIM_VERSION, fixture.inputs, tracks, SURFACES, CARS.map((c) => c.id)],
+    );
+    for (const trackId of TRACKS.map((t) => t.id)) for (let i = 0; i < 2; i++) await post('race', raceResult({ trackId, won: i === 0 }), { cookie });
+    const res = await call('records', { cookie });
+    const text = await res.text();
+    const body = JSON.parse(text) as MyRecordsAnswer;
+    expect(res.status).toBe(200);
+    expect(body.challenge).toHaveLength(72);
+    expect(body.challenge.every((r) => r.inputs === fixture.inputs)).toBe(true);
+    expect(body.race).toHaveLength(TRACKS.length);
+    const bytes = new TextEncoder().encode(text).length;
+    expect(bytes).toBeLessThan(72 * (fixture.inputs.length + 200) + TRACKS.length * 300);
   });
 });
 

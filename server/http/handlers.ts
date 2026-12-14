@@ -1,24 +1,25 @@
 import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
-import type { AccountAnswer, ApiError, ApiErrorCode, NickAnswer, OkAnswer } from '../../src/online/types';
+import type { AccountAnswer, ApiError, ApiErrorCode, MyRecordsAnswer, NickAnswer, OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
 import { deleteAccount, login, logout, me, nickAvailable, signup, type SignedIn } from '../accounts';
 import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
 import { ipSubject } from '../limits';
+import { addRaceResult, getMyRecords } from '../myRecords';
 import type { Failure, Outcome } from '../outcome';
 import { publicOrigin } from '../origin';
 import { getBoard, submitRecord, type SubmitResult } from '../records';
 
 /**
  * HTTP 처리기(설계 3-2 · 6절): Vercel 함수(api/*.ts)와 개발·미리보기 서버가 같은 처리기를 부른다. Web Request → Response.
- * 답의 모양은 src/online/types.ts(AccountAnswer · NickAnswer · OkAnswer · SubmitAnswer · Board · ApiError).
+ * 답의 모양은 src/online/types.ts(AccountAnswer · NickAnswer · OkAnswer · SubmitAnswer · Board · MyRecordsAnswer · ApiError).
  * 공통 규칙(경로 처리 전에, 이 순서로):
  * - 경로마다 받는 방법만 — 아니면 405 + Allow.
  * - GET이 아닌 요청은 Origin이 공개 출처(publicOrigin — 앞단이 붙인 x-forwarded-proto·host, 없으면 요청 주소)와 같거나 허용 목록
  *   (deps.allowedOrigins)에 있어야 한다(없거나 다르면 403) — SameSite=Strict 쿠키와 함께 다른 사이트의 요청 위조를 막는다.
- * - 몸통을 읽는 요청(가입·로그인·기록·계정 지우기)은 content-type이 application/json이어야 하고(아니면 415 — 다른 형식이면 다른 사이트의
+ * - 몸통을 읽는 요청(가입·로그인·기록·레이스 판·계정 지우기)은 content-type이 application/json이어야 하고(아니면 415 — 다른 형식이면 다른 사이트의
  *   폼이 사전 확인 없이 보낼 수 있다), MAX_BODY자를 넘으면 413, JSON이 아니거나 모양이 틀리면 400 body. 로그아웃은 몸통을 읽지 않는다.
  * 답은 늘 JSON(오류는 `{ error, detail? }` — 코드와 상태는 src/online/types.ts의 ApiErrorCode)이고 저장하지 않는다(no-store).
  * 열쇠는 쿠키로만 오간다. 쓴 지 하루 넘은 로그인은 쓰는 순간 쿠키를 다시 주고, 모르는(만료된) 열쇠가 오면 쿠키를 지운다.
@@ -37,7 +38,7 @@ export interface Deps {
    */
   secureCookies?: boolean;
 }
-export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'board';
+export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'race' | 'board';
 
 /**
  * 몸통 상한(글자 수 — content-length 바이트도 같은 값으로 먼저 본다. 정상 몸통은 거의 ASCII다). 조작 기록 검사가 받는 가장 큰 기록
@@ -52,7 +53,8 @@ const METHODS: Readonly<Record<Route, readonly string[]>> = {
   logout: ['POST'],
   me: ['GET', 'DELETE'],
   nickname: ['GET'],
-  records: ['POST'],
+  records: ['GET', 'POST'],
+  race: ['POST'],
   board: ['GET'],
 };
 
@@ -96,10 +98,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
 
   async me(req, deps) {
     const { db, ipSalt } = deps;
-    if (req.method === 'GET') {
-      const who = await whoAmI(req, deps);
-      return who.finish(who.player ? json(200, { id: who.player.playerId, nickname: who.player.nickname } satisfies AccountAnswer) : fail(401, 'auth'));
-    }
+    if (req.method === 'GET') return asPlayer(req, deps, async ({ playerId, nickname }) => json(200, { id: playerId, nickname } satisfies AccountAnswer));
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'password')) return fail(400, 'body');
@@ -120,13 +119,26 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
 
+  // GET: 내 기록(계정 번호·닉네임을 같이 — 랜딩이 요청 하나로 끝난다) · POST: 기록 올리기
   async records(req, deps) {
     const { db, ipSalt } = deps;
-    const who = await whoAmI(req, deps);
-    if (!who.player) return who.finish(fail(401, 'auth'));
-    const body = await readJson(req);
-    if (body instanceof Response) return who.finish(body);
-    return who.finish(submitAnswer(await submitRecord(db, who.player.playerId, body, ipSubject(req, ipSalt))));
+    return asPlayer(req, deps, async ({ playerId, nickname }) => {
+      if (req.method === 'GET') return json(200, { id: playerId, nickname, ...(await getMyRecords(db, playerId)) } satisfies MyRecordsAnswer);
+      const body = await readJson(req);
+      if (body instanceof Response) return body;
+      return submitAnswer(await submitRecord(db, playerId, body, ipSubject(req, ipSalt)));
+    });
+  },
+
+  // 레이스 판 하나 — 같은 판 번호를 다시 보내도 200(한 번만 센다)
+  async race(req, deps) {
+    const { db, ipSalt } = deps;
+    return asPlayer(req, deps, async ({ playerId }) => {
+      const body = await readJson(req);
+      if (body instanceof Response) return body;
+      const r = await addRaceResult(db, playerId, body, ipSubject(req, ipSalt));
+      return r.ok ? json(200, OK) : outcomeFailure(r);
+    });
   },
 
   async board(req, deps) {
@@ -197,6 +209,12 @@ async function whoAmI(req: Request, deps: Deps) {
     return res;
   };
   return { player, finish };
+}
+
+/** 로그인한 선수만 answer로 답한다(아니면 401 auth). 답은 늘 whoAmI의 finish를 거친다(쿠키 다시 주기·지우기). */
+async function asPlayer(req: Request, deps: Deps, answer: (player: { playerId: number; nickname: string }) => Promise<Response>): Promise<Response> {
+  const who = await whoAmI(req, deps);
+  return who.finish(who.player ? await answer(who.player) : fail(401, 'auth'));
 }
 
 /** 몸통을 JSON으로 읽는다. 형식·크기·문법이 틀리면 그 오류 답(Response)을 돌려준다. 알린 길이(content-length)가 상한을 넘으면 읽지 않는다. */

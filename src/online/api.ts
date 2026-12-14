@@ -1,7 +1,7 @@
 import type { Surface } from '../data/challenge';
 import type { CarClass } from '../sim/vehicle/types';
 import type { Submission } from './submission';
-import type { AccountAnswer, ApiErrorCode, Board, NickAnswer, SubmitAnswer } from './types';
+import type { AccountAnswer, ApiErrorCode, Board, MyRecordsAnswer, NickAnswer, RaceResult, SubmitAnswer } from './types';
 
 /**
  * 기록판 서버(같은 출처의 /api — server/http/handlers.ts) 부르기. 로그인 열쇠는 쿠키로만 오가므로 브라우저가 실어 보낸다.
@@ -51,6 +51,10 @@ export interface Api {
   deleteAccount(password: string): Promise<ApiResult<null>>;
   submit(s: Submission): Promise<ApiResult<SubmitAnswer>>;
   board(q: BoardQuery): Promise<ApiResult<Board>>;
+  /** 내 계정(번호·닉네임)과 서버에 있는 내 기록 전부(로그인 전·만료면 auth). */
+  myRecords(): Promise<ApiResult<MyRecordsAnswer>>;
+  /** 레이스 판 하나 — 같은 판 번호를 다시 보내도 성공(서버가 한 번만 센다). */
+  race(r: RaceResult): Promise<ApiResult<null>>;
 }
 
 /** 한 요청의 제한 시간(몸통을 다 읽을 때까지). 매달린 요청이 결과 판을 '확인 중'에 묶어 두지 않게 — 넘기면 끊고 offline. */
@@ -138,6 +142,8 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     submit: (s) => request('POST', 'records', { body: s }),
     board: ({ trackId, surface, carClass }) =>
       request('GET', 'board', { query: { track: trackId, surface, ...(carClass === undefined ? {} : { class: carClass }) } }),
+    myRecords: () => request('GET', 'records'),
+    race: (r) => nothing(request('POST', 'race', { body: r })),
   };
 }
 
