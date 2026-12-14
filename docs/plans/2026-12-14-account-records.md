@@ -3,6 +3,8 @@
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
 
 > **현재 상태 (2026-12-14)** — 계획 사용자 확인(2026-12-14: 이대로 시작 · 되살린 반투명한 차는 기본 색). 구현 중 — 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다.
+> - **1.1~1.3 끝**(`e8ce46a`·`714b66c`·`aeb67cc`, 검토 승인). 달라진 점: 「차례로 세다 처음 막히면 멈춤」을 `limits.ts`의 `firstBlocked`로 모아 `submitRecord`·`loginLimited`도 쓴다(동작 같음) · 기록 도전 질의에 `ORDER BY`(기본 키 순 — 응답 순서 고정) · 스키마 CHECK 값은 상수에서 짓지 않고 시험이 글자로 견준다(`apply-schema.mjs`가 Node로 `schema.ts`를 바로 읽어 `src` import를 못 한다) · `MyRecordsAnswer.race`는 설계 3절의 `{ bests, stats }`가 아니라 트랙별 줄(`RaceTrackRow[]`, 통산은 브라우저가 더한다).
+> - 검토 반영(1.4 앞에서): 거리 합 `SUM(distance_km::numeric)::float8`(0.1×3이 0.30000000000000004가 되던 것) · 최고 랩 동점은 `finished_at, id` 순 · `Outcome`·`limited`를 `server/outcome.ts`로(레이스 판 오류가 「계정 오류」에 섞이지 않게). 버린 것: 「우승인데 완주 랩 없음」 판 거절 — 실제로 생기지 않고, 막으면 그 판의 판 수·거리까지 잃는다. Task 2.3·2.6에 더함: 브라우저가 대기열에 넣기 전에 `checkRaceResult`로 보고, 랩이 10분을 넘으면 랩만 null로.
 
 **Goal:** 로그인한 선수의 기록(기록 도전 차별 최고·반투명한 차, 레이스 트랙별 최고 랩·통산)을 서버에 두고 어느 PC에서 로그인해도 같은 기록이 보이게 한다. 로그인 전에는 레이스만 하고 기록은 남지 않는다.
 

@@ -23,7 +23,7 @@
 ## 3. 서버
 
 - 기록 도전: 기존 `records` 표(선수·물리 버전·트랙·노면·차마다 최고 + `inputs`)에 이미 모두 있다. **`GET /api/records`**(로그인 필요) = 내 줄 전부(지금 `SIM_VERSION` 줄은 `inputs` 포함, 옛 버전 줄은 랩만). 같은 함수 파일 `api/records.ts`에서 방법으로 나눈다.
-- 레이스: 새 표 **`race_results`** — 판마다 한 줄(`id` = 브라우저가 지은 판 고유 번호(UUID) 기본 키, `player_id`, `track_id`, `car_id`, `time_of_day`, `weather`, `best_lap_ms`(없으면 NULL — 완주 못 함), `won`, `distance_km`, `finished_at`). 같은 `id`를 다시 보내면 무시(재시도 안전). 트랙별 최고 랩·통산은 이 표에서 계산한다(따로 합계 표를 두지 않는다 — 두 PC가 동시에 올려도 어긋나지 않는다). **`POST /api/race`**(로그인 필요, 선수당·주소당 횟수 제한, 값 범위 CHECK). 「내 기록」 답에 `race: { bests, stats }`를 함께 싣는다.
+- 레이스: 새 표 **`race_results`** — 판마다 한 줄(`id` = 브라우저가 지은 판 고유 번호(UUID) 기본 키, `player_id`, `track_id`, `car_id`, `time_of_day`, `weather`, `best_lap_ms`(없으면 NULL — 완주 못 함), `won`, `distance_km`, `finished_at`). 같은 `id`를 다시 보내면 무시(재시도 안전). 트랙별 최고 랩·통산은 이 표에서 계산한다(따로 합계 표를 두지 않는다 — 두 PC가 동시에 올려도 어긋나지 않는다). **`POST /api/race`**(로그인 필요, 선수당·주소당 횟수 제한, 값 범위 CHECK). 「내 기록」 답에 레이스 트랙별 줄(최고 랩 판·판 수·우승·거리 — `RaceTrackRow[]`)을 함께 싣고, 통산은 브라우저가 더한다(2026-12-14 계획에서 바꿈).
 - 함수 7 → 8개(`race`). Hobby 함수 개수 상한은 첫 배포 때 확인(1-b 메모 — 넘으면 처리기 하나로 묶는다).
 - 가입 한도: 가입 요청에 브라우저 쿠키(무작위 값, `Path=/api`, HttpOnly)를 붙여 `signupDevice` 5번/시간 + `signupIp` 30번/시간. 쿠키가 없으면 주소 한도만.
 - 계정 지우기는 `race_results`도 지운다(`ON DELETE CASCADE`).
