@@ -188,7 +188,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
   // 로그인: 처음(스크립트 전)에는 로그인 전. 머리띠·내 기록 카드의 「로그인」은 게임의 계정 화면으로 가는 링크이고(로그인은 게임에서), 계정 메뉴와 내 기록 카드의 세 꼴이 있다.
-  expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
+  expect(html).toMatch(/<html lang="ko" data-font="g" data-auth="out">/);
   expect(html).toMatch(/<a class="gnb__login" href="\/play\/\?screen=account" data-play data-login>/);
   expect(html).toContain('<a class="btn btn--line records__login" href="/play/?screen=account" data-play>로그인</a>');
   expect(html).toContain('<div class="records__guest">');
