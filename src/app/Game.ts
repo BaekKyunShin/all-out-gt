@@ -286,7 +286,9 @@ export class Game {
   private paint?: number;
   /** 플레이어가 완주했을 때(결과표가 뜬 뒤) 한 번 부른다. */
   onRaceFinished?: (r: RaceSummary) => void;
-  /** 레이스 결과표 아래 한 줄(결과표를 띄울 때 묻는다 — App: 로그인 전이면 GUEST_RACE_NOTE). 없거나 undefined면 줄도 없다. */
+  /**
+   * 레이스 결과표 아래 한 줄(결과표를 띄울 때 · refreshResultNote 때 묻는다 — App: 로그인 전이면 GUEST_RACE_NOTE). 없거나 undefined면 줄도 없다.
+   */
   resultNote?: () => string | undefined;
   private readonly timeScale: number;
   private readonly autopilot: boolean;
@@ -1073,6 +1075,11 @@ export class Game {
   /** 결과 판의 판이 아직 올라가지 않았으면(올리는 중·로그인 전·실패) 그 판 — 계정 화면이 로그인 직후 uploader.flush(이것)으로 먼저 올린다. */
   onlineRun(): RunRef | undefined {
     return this.onlineRank.waiting();
+  }
+
+  /** 레이스 결과표가 떠 있으면 아래 한 줄을 다시 묻는다(App: 로그인 상태가 바뀔 때 — 로그인하면 손님 안내가 사라진다). 표는 다시 그리지 않는다. */
+  refreshResultNote(): void {
+    this.hud.setResultNote(this.resultNote?.());
   }
 
   /** 로그인 직후(계정 화면 — account.set 뒤, flush 앞): 결과 판이 로그인 전(login)이면 올리는 중(pending)으로 바꿔 보인다. */

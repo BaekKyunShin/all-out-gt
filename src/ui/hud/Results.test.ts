@@ -87,4 +87,21 @@ describe('결과표 아래 한 줄(note)', () => {
     results.show(rows);
     expect(host.querySelector('.hud-results__note')).toBeNull();
   });
+
+  it('setNote: 떠 있는 결과표의 한 줄만 바꾼다(로그인하면 없애고 로그아웃하면 다시 — 표는 다시 그리지 않는다), 숨어 있으면 아무것도 하지 않는다', () => {
+    const host = document.createElement('div');
+    const results = new Results(host);
+    results.show(rows, undefined, { note: '로그인하면 기록이 남습니다' });
+    const row = host.querySelector('.hud-results__row');
+    results.setNote(undefined);
+    expect(host.querySelector('.hud-results__note')).toBeNull();
+    expect(host.querySelector('.hud-results__row')).toBe(row);
+    results.setNote('다시');
+    expect(host.querySelectorAll('.hud-results__note')).toHaveLength(1);
+    expect(host.querySelector('.hud-results__note')?.textContent).toBe('다시');
+    expect(host.querySelector('.hud-results')!.lastElementChild?.textContent).toBe('다시');
+    results.hide();
+    results.setNote('숨은 판');
+    expect(host.querySelector('.hud-results__note')?.textContent).toBe('다시');
+  });
 });

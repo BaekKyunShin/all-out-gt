@@ -122,13 +122,14 @@ export class FocusScope {
   /**
    * 새 화면: 범위를 scope로 바꾸고 포커스를 둔다. 자리는 mark(떠날 때 적어 둔 자리)가 가리키는 항목(숨었으면 같은 묶음의 받는 칸) →
    * initial → 첫 항목 순서로 고른다. initial = false면 (돌아온 자리가 없을 때) 처음에는 아무 항목에도 두지 않는다(읽는 화면).
+   * enter = 판도 화면 진입처럼 떠오른다(같은 화면을 조용히 다시 그릴 때는 거짓 — 판이 그 자리에 바로 선다).
    */
-  reset(scope: HTMLElement, initial?: HTMLElement | null | false, mark?: FocusMark | null): void {
+  reset(scope: HTMLElement, initial?: HTMLElement | null | false, mark?: FocusMark | null, enter = true): void {
     this.drop();
     this.scope = scope;
     this.observer?.observe(scope);
     const first = (mark ? this.at(mark) : null) ?? (initial === false ? null : (initial ?? this.entry(this.items()[0])));
-    if (first) this.focus(first, { instant: true, enter: true });
+    if (first) this.focus(first, { instant: true, enter });
     else if (this.root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 

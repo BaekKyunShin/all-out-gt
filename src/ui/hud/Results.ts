@@ -128,11 +128,20 @@ export class Results {
       const best = h('span', 'hud-results__best hud-num', row, r.bestLapMs === undefined ? '--:--.---' : formatLapTime(r.bestLapMs));
       if (r.bestLapMs !== undefined && r.bestLapMs === fastest) best.classList.add('is-fastest');
     });
-    if (info.note) {
-      const note = h('p', 'hud-results__note', this.root, info.note);
-      note.style.setProperty('--i', String(rows.length));
-    }
+    if (info.note) h('p', 'hud-results__note', this.root, info.note).style.setProperty('--i', String(rows.length));
     this.root.hidden = false;
+  }
+
+  /**
+   * 떠 있는 결과표의 아래 한 줄만 바꾼다(로그인하면 없애고 로그아웃하면 다시 — 표는 다시 그리지 않아 줄이 다시 떠오르지 않는다).
+   * 숨어 있으면 아무것도 하지 않는다(다음 show가 info.note로 정한다).
+   */
+  setNote(note: string | undefined): void {
+    if (this.root.hidden) return;
+    const el = this.root.querySelector('.hud-results__note');
+    if ((el?.textContent ?? undefined) === note) return;
+    el?.remove();
+    if (note) h('p', 'hud-results__note', this.root, note);
   }
 
   /** 이미 숨어 있으면 DOM을 건드리지 않는다(같은 값을 다시 써도 속성 변경이 일어난다). */

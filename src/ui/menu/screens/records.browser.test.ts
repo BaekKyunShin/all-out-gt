@@ -5,6 +5,7 @@ import type { BoardQuery } from '../../../online/api';
 import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
+import type { MenuContext } from '../types';
 import { memberAccount, mount, press, raceAt, repeatKey, testRace, type Mounted } from './screenTestKit';
 
 let m: Mounted;
@@ -642,7 +643,7 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
     expect(m.texts('.mn-record .k-track__name')).toEqual(['크레센트 베이 서킷', '네오 시티 서킷']);
   });
 
-  it('그린 것과 같은 상태로 알리면 다시 그리지 않는다 — 사본을 보는 중(받는 중 · 받음 · 못 받음 알림)이면 늘 그대로라 포커스·스크롤이 남는다', () => {
+  it('그린 것과 같은 상태로 알리면 다시 그리지 않는다 — 사본을 보는 중이면 보이는 값이 그대로일 때 그대로', () => {
     m.load = loading;
     m.menu.show('records');
     const skeleton = m.$('.mn-rec__sheet');
@@ -653,6 +654,68 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
     expect(sheet).not.toBe(skeleton);
     m.setLoad(undefined);
     expect(m.$('.mn-rec__sheet')).toBe(sheet);
+  });
+
+  it('다시 그릴 때는 조용히: 처음 그릴 때만 항목이 떠오르고(.k-enter), 받는 중 → 채움에는 진입 연출이 없다', () => {
+    m.load = loading;
+    m.menu.show('records');
+    expect(m.$$('.mn-screen .k-enter').length).toBeGreaterThan(0);
+    m.race.add(raceAt('coast', 83184, lap, { won: true }));
+    m.setLoad(undefined);
+    expect(m.$('.mn-record__v.k-num')!.textContent).toBe('1:23.184');
+    expect(m.$$('.mn-screen .k-enter')).toHaveLength(0);
+  });
+
+  it('사본을 보는 중 답이 와 보이는 값이 바뀌면 조용히 채운다 — 목록 스크롤 · 포커스 자리 그대로, 포커스 판도 다시 떠오르지 않는다', async () => {
+    m.race.add(raceAt('coast', 83184, lap));
+    m.race.add(raceAt('city', 83184, lap));
+    m.race.add(raceAt('proving', 61240, lap));
+    // 낮은 화면: 세 칸이 다 들어가지 않는다(맨 아래 트랙의 기록 도전 줄로 가면 목록이 스크롤된다)
+    m.host.style.inset = '0 0 auto 0';
+    m.host.style.height = '460px';
+    m.menu.show('records');
+    for (const a of document.getAnimations()) a.finish();
+    for (let i = 0; i < 3; i++) await press('{ArrowDown}');
+    expect(m.focused()).toBe(m.$$('.mn-record__chal')[2]);
+    const scrolled = m.$('.mn-rec__list')!.scrollTop;
+    expect(scrolled).toBeGreaterThan(0);
+    const sheet = m.$('.mn-rec__sheet');
+    // 받기 알림이 와도 보이는 값이 같으면 그대로
+    m.setLoad(undefined);
+    expect(m.$('.mn-rec__sheet')).toBe(sheet);
+    // 서버 답이 합쳐져 시험 트랙 최고 랩이 빨라졌다
+    m.race.add(raceAt('proving', 60001, lap));
+    m.setLoad(undefined);
+    expect(m.$('.mn-rec__sheet')).not.toBe(sheet);
+    expect(m.texts('.mn-record__v.k-num')).toEqual(['1:23.184', '1:23.184', '1:00.001']);
+    expect(m.$('.mn-rec__list')!.scrollTop).toBe(scrolled);
+    expect(m.focused()).toBe(m.$$('.mn-record__chal')[2]);
+    expect(m.$$('.mn-screen .k-enter, .k-plate.k-enter')).toHaveLength(0);
+    // 기록 도전 칸이 바뀌어도
+    const again = m.$('.mn-rec__sheet');
+    m.ghosts.submit(ghost({ trackId: 'proving' }));
+    m.setLoad(undefined);
+    expect(m.$('.mn-rec__sheet')).not.toBe(again);
+    expect(m.$$('.mn-record__chal')[2]!.querySelector('.mn-record__chal-v.k-num')?.textContent).toBe('1:32.410');
+  });
+
+  it('사본을 보다 로그아웃하면(다른 탭 — 사본이 없어진다) 보던 기록 그대로 둔다', () => {
+    m.race.add(raceAt('coast', 83184, lap));
+    m.menu.show('records');
+    const sheet = m.$('.mn-rec__sheet');
+    m.guest = true;
+    m.setLoad(undefined);
+    expect(m.$('.mn-rec__sheet')).toBe(sheet);
+    expect(m.$('.mn-record__v.k-num')!.textContent).toBe('1:23.184');
+  });
+
+  it('메뉴가 숨어 있으면(레이스 중) 다시 그리지 않는다 — 레이스 위에 메뉴가 뜨지 않게', () => {
+    m.menu.show('records');
+    const ctx = (m.menu as unknown as { ctx: MenuContext }).ctx;
+    m.menu.hide();
+    ctx.redraw();
+    expect(m.menu.visible).toBe(false);
+    expect(m.$('.mn-screen')).toBeNull();
   });
 
   it('기록 화면을 떠나면 듣지 않는다(다시 그릴 때는 새 화면이 이어 듣는다)', async () => {

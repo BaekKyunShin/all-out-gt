@@ -148,8 +148,12 @@ describe('App — 계정 기록', () => {
     // 손님 레이스의 결과: 결과표 아래 한 줄(다음 레이스부터 남는다) + 조작 안내 줄 끝 「L 로그인」(누르면 결과 화면 위 계정 화면)
     expect(ui.querySelector('.hud-results__note')?.textContent).toBe(GUEST_RACE_NOTE);
     expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로L로그인');
-    a.menu.openAccount({ kind: 'login' });
-    expect(ui.querySelector('.mn')?.getAttribute('data-screen')).toBe('account');
+    // 결과 화면에서 로그인하면(계정 화면 · 다른 탭) 한 줄도 L도 사라진다 — 결과표는 그대로(그 판은 기록하지 않는다)
+    const row = ui.querySelector('.hud-results__row');
+    a.account.set(ME);
+    expect(ui.querySelector('.hud-results__note')).toBeNull();
+    expect(ui.querySelector('.hud-results__row')).toBe(row);
+    expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로');
   });
 
   it('로그인한 메뉴: 이 PC에 그 계정의 사본이 없으면 기록 화면은 받는 중(빈 막대) → 답이 오면 기록이 채워진다(같은 화면)', { timeout: 300_000 }, async () => {

@@ -289,7 +289,9 @@ export class App {
     });
     // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 하고, 아직이면 「내 기록」 맞추기를 잇는다(다시 열린 바로 출발).
     // 레이스 판은 로그인했으면 계정 사본에 남기고 보낸다(손님은 남기지 않는다 — 결과표 아래 한 줄로 알리고, 결과 화면이 「L 로그인」).
+    // 결과 화면에서 로그인하면(계정 화면 · 다른 탭) 그 한 줄도 사라진다(결과 화면의 L과 같이 — 설계 4절 「로그인하면 둘 다 없다」).
     this.game.resultNote = () => (this.account.nickname === undefined ? GUEST_RACE_NOTE : undefined);
+    this.account.subscribe(() => this.game.refreshResultNote());
     this.game.onRaceFinished = (r) => {
       this.writer.flush();
       this.startSync();

@@ -183,6 +183,11 @@ export class Hud {
     this.results.show(rows, title, info);
   }
 
+  /** 떠 있는 레이스 결과표의 아래 한 줄만 바꾼다(숨어 있으면 아무 일도 없다 — Results.setNote). */
+  setResultNote(note: string | undefined): void {
+    this.results.setNote(note);
+  }
+
   /** 연출 중(결승 슬로모션·결과표): 주행 HUD를 걷고 결과표만 남긴다. */
   setCinema(on: boolean): void {
     this.root.classList.toggle('is-cinema', on);

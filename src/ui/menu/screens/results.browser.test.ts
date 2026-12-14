@@ -167,6 +167,15 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
     expect(m.prompts()).toBe(`${RACE}L로그인`);
   });
 
+  it('결과 화면을 떠나면 로그인 상태를 듣지 않는다 — M으로 메인에 간 뒤 로그인해도 메인 안내 줄 그대로', async () => {
+    m.menu.show('results');
+    await press('m');
+    expect(m.screen()).toBe('main');
+    const main = m.prompts();
+    account.set({ id: 1, nickname: '달리는거북이' });
+    expect(m.prompts()).toBe(main);
+  });
+
   it('로그인한 레이스 · 온라인 기록판이 없으면(옛 경로) L이 없다 — 눌러도 아무 일 없음', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('results');

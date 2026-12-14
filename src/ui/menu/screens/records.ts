@@ -10,7 +10,7 @@ import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H, button, focusable, trackHead } from '../../kit/parts';
 import type { Prompt } from '../../kit/promptBar';
 import { unitGap } from '../model';
-import type { MenuContext, RecordsLoad, ScreenHandle, ScreenRender } from '../types';
+import type { MenuContext, MenuRecords, RecordsLoad, ScreenHandle, ScreenRender } from '../types';
 import { challengeCells, type ChallengeCell } from './challengeModel';
 import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey } from './common';
 import { recordsBoardCourse } from './leaderboardModel';
@@ -181,7 +181,7 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
  * 옮기고 목록이 그 트랙 칸을 따라간다. 기록 도전 줄에서 Enter는 그 트랙의 기록 도전 설정(조작 안내 줄의 Enter도 따라 바뀐다),
  * 온라인 기록판이 있으면 L은 그 트랙에서 내 기록이 있는 노면의 랭킹(「L 랭킹」 — 기록 도전 줄에 있을 때만, 지금 날씨의 노면 먼저).
  * 「내 기록」 받기(ctx.on.recordsLoad — 이 PC에 사본이 없을 때만): 받는 중이면 같은 짜임의 빈 막대(포커스 없음, Esc만),
- * 못 받았으면 한 줄 + 다시 불러오기(failedRecords). 받기 상태가 바뀌면 다시 그린다(redrawOnLoad).
+ * 못 받았으면 한 줄 + 다시 불러오기(failedRecords). 받기 상태가 바뀌거나 사본에 답이 합쳐져 보이는 값이 바뀌면 조용히 다시 그린다(redrawOnLoad).
  */
 export const records: ScreenRender = (ctx, root) => {
   const load = ctx.on.recordsLoad?.();
@@ -189,14 +189,30 @@ export const records: ScreenRender = (ctx, root) => {
   return redrawOnLoad(ctx, load?.state, handle);
 };
 
+/** 기록지에 보이는 사본 값의 지문: 트랙 칸(최고 랩·차·조건) · 기록 도전 칸 · 통산 · 저장 경고. */
+function sheetPrint(copy: MenuRecords | undefined): string {
+  const entries = recordEntries(copy?.race);
+  const ghosts = copy?.ghosts ?? NO_GHOSTS;
+  return JSON.stringify([
+    entries,
+    entries.map((e) => challengeCells(ghosts, e.trackId)),
+    copy?.race.stats() ?? NO_STATS,
+    copy ? copy.race.persistent && copy.ghosts.persistent : true,
+  ]);
+}
+
 /**
- * 「내 기록」 받기 상태가 그린 것(drawn — 받는 중 · 못 받음 · 없음 = 사본)과 달라지면 화면을 다시 그린다: 받는 중 → 채움, 못 받음 → 다시 불러오기 →
- * 받는 중. 같으면 그대로 — 사본을 보는 동안에는 알림이 와도 다시 그리지 않는다(진입 연출이 다시 돌지 않고 포커스·스크롤이 남는다. 받은 답은 사본에
- * 합쳐져 다음에 열 때 보인다).
+ * 「내 기록」 받기 알림마다 그린 것과 견줘 조용히 다시 그린다(ctx.redraw — 진입 연출 없이 스크롤·포커스 자리 그대로):
+ * 받기 상태(drawn — 받는 중 · 못 받음 · 없음 = 사본)가 달라졌으면(받는 중 → 채움, 못 받음 → 다시 불러오기 → 받는 중),
+ * 사본을 보는 중이면 답이 합쳐져 보이는 값(sheetPrint)이 바뀌었을 때만(설계 9-2 「사본을 먼저 그리고 답이 오면 채운다」).
+ * 사본을 보다 사본이 없어지면(다른 탭 로그아웃) 보던 기록 그대로 둔다.
  */
 function redrawOnLoad(ctx: MenuContext, drawn: RecordsLoad['state'] | undefined, handle: ScreenHandle): ScreenHandle {
+  const shown = drawn ? undefined : sheetPrint(ctx.on.records?.());
   const off = ctx.on.onRecordsLoad?.(() => {
-    if (ctx.on.recordsLoad?.()?.state !== drawn) ctx.redraw();
+    if (ctx.on.recordsLoad?.()?.state !== drawn) return ctx.redraw();
+    const copy = ctx.on.records?.();
+    if (!drawn && copy && sheetPrint(copy) !== shown) ctx.redraw();
   });
   return {
     ...handle,
