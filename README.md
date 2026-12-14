@@ -77,8 +77,6 @@ PC 전용이에요. 키보드로 하는 게임이라 PC에서 열어 주세요.
 아직 준비 중이에요. 열리면 소식에서 알려 드릴게요.
 </details>
 
-<p align="center"><a href="https://all-out-gt.vercel.app"><b>게임 시작</b></a></p>
-
 ## 개발
 
 Node.js 22.12 이상이 필요합니다(24 권장).
