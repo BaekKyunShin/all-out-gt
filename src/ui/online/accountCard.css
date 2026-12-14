@@ -32,7 +32,7 @@
   box-shadow: inset 0 0 0 1px var(--hair);
 }
 
-/* ── 머리: (로그인 문이면) 까닭 한 줄 → 「계정 만들기 | 로그인」(두 칸이 카드 폭을 반씩) 또는 계정 지우기 제목 + 무엇이 지워지는지 + 남는 것 ── */
+/* ── 머리: (로그인 문이면) 까닭 한 줄 → 「계정 만들기 | 로그인」(두 칸이 카드 폭을 반씩) 또는 계정 지우기 제목 + 무엇이 지워지는지 ── */
 .ol-card__reason {
   margin: calc(4 * var(--u)) 0 calc(22 * var(--u));
   font-size: var(--fs-20);
@@ -60,8 +60,9 @@
   letter-spacing: -0.01em;
 }
 
+/* 아래 칸까지는 세그먼트 아래와 같은 틈(26u). */
 .ol-card__lead {
-  margin: var(--s-12) 0 0;
+  margin: var(--s-12) 0 calc(26 * var(--u));
   font-size: var(--fs-16);
   font-weight: 500;
   line-height: 1.55;
@@ -81,15 +82,6 @@
 
 .ol-card__leadfirst {
   text-wrap: balance;
-}
-
-/* 지우지 않는 것: 이 기기의 기록 도전 기록 */
-.ol-card__keep {
-  margin: var(--s-4) 0 calc(26 * var(--u));
-  font-size: var(--fs-14);
-  font-weight: 500;
-  line-height: 1.45;
-  color: var(--mute);
 }
 
 /* ── 칸: 이름표 │ 입력(│ 보기) + 아래 한 줄(늘 자리를 잡아 둔다) ── */

@@ -136,7 +136,7 @@ describe('설정 — 로그인 전 「계정」 줄', () => {
     expect(visibleButtons()).toEqual(['로그인']);
     expect(m.focused()).toBe(btn('login'));
     expect(head()).toBe('계정 · 로그인 전');
-    expect(summary()).toBe('로그인하면 기록이 계정에 남아 어느 PC에서나 볼 수 있습니다.');
+    expect(summary()).toBe('로그인하면 기록이 남고, 어느 PC에서나 볼 수 있습니다.');
     expect(m.texts('.mn-set__row.is-active .mn-set__name')).toEqual(['계정']);
     expect(m.prompts()).toBe('↑↓항목Enter로그인Esc뒤로');
     // 다른 줄로 돌아가면 그 줄의 설명 · 안내 줄
@@ -188,7 +188,7 @@ describe('설정 — 로그인한 「계정」 줄', () => {
     expect(visibleButtons()).toEqual(['로그아웃', '계정 지우기']);
     expect(m.focused()).toBe(btn('logout'));
     expect(head()).toBe(`계정 · ${NICK}`);
-    expect(summary()).toBe('기록 도전에서 낸 기록이 랭킹에 바로 오릅니다.');
+    expect(summary()).toBe('기록은 이 계정에 남아 어느 PC에서나 볼 수 있습니다.');
     expect(m.prompts()).toBe('↑↓항목←→이동Enter로그아웃Esc뒤로');
     await press('{ArrowRight}');
     expect(m.focused()).toBe(btn('remove'));
@@ -250,7 +250,7 @@ describe('설정 — 로그아웃은 두 번 누르기', () => {
     expect(m.prompts()).toBe('↑↓항목←→값 바꾸기Esc뒤로');
     await press('{ArrowDown}');
     expect(m.focused()).toBe(btn('logout'));
-    expect(summary()).toBe('기록 도전에서 낸 기록이 랭킹에 바로 오릅니다.');
+    expect(summary()).toBe('기록은 이 계정에 남아 어느 PC에서나 볼 수 있습니다.');
     await press('{Enter}');
     expect(api.logouts).toHaveLength(0);
     await press('{ArrowRight}');
@@ -333,7 +333,7 @@ describe('설정 — 로그아웃 실패', () => {
     expect(summary()).toBe(ACCOUNT_TEXT.logoutServer);
     await press('{ArrowUp}{ArrowDown}');
     expect(m.focused()).toBe(btn('logout'));
-    expect(summary()).toBe('기록 도전에서 낸 기록이 랭킹에 바로 오릅니다.');
+    expect(summary()).toBe('기록은 이 계정에 남아 어느 PC에서나 볼 수 있습니다.');
     expect(m.$('.ol-acrow__detail')!.classList.contains('is-bad')).toBe(false);
     await press('{Enter}{Enter}');
     api.logouts.at(-1)!.answer({ ok: false, error: 'limited', retryAfterSec: 60 });

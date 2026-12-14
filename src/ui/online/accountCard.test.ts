@@ -61,15 +61,17 @@ describe('AccountCard — 모양', () => {
     expect(card.submit.disabled).toBe(true);
   });
 
-  it('계정 지우기: 닉네임은 글자로만, 「되돌릴 수 없습니다.」는 다음 줄, 이 기기 기록은 남는다는 줄', () => {
+  it('계정 지우기: 닉네임은 글자로만, 「되돌릴 수 없습니다.」는 다음 줄 — 기록은 계정에만 있어 계정과 함께 모두 지워진다(남는 것 없음)', () => {
     const { card } = mount();
     card.set(view({ mode: 'delete', nickname: '<b>거북이</b>' }));
     expect(card.el.querySelector('.ol-card__leadname')!.innerHTML).toBe('&lt;b&gt;거북이&lt;/b&gt;');
-    expect(card.el.querySelector('.ol-card__leadfirst')!.textContent).toBe('<b>거북이</b> 계정과 랭킹에 올린 기록을 모두 지웁니다.');
+    expect(card.el.querySelector('.ol-card__leadfirst')!.textContent).toBe('<b>거북이</b> 계정과 기록을 모두 지웁니다.');
     expect(card.el.querySelector('.ol-card__undo')!.textContent).toBe('되돌릴 수 없습니다.');
     // 읽어 주는 글은 두 문장이 띄어 이어진다.
-    expect(card.el.querySelector('.ol-card__lead')!.textContent).toBe('<b>거북이</b> 계정과 랭킹에 올린 기록을 모두 지웁니다. 되돌릴 수 없습니다.');
-    expect(card.el.querySelector<HTMLElement>('.ol-card__keep')!.hidden).toBe(false);
+    expect(card.el.querySelector('.ol-card__lead')!.textContent).toBe('<b>거북이</b> 계정과 기록을 모두 지웁니다. 되돌릴 수 없습니다.');
+    // 「이 기기의 기록은 남습니다」는 없다(계정 기록 — 이 PC의 사본도 계정과 함께 지운다).
+    expect(card.el.querySelector('.ol-card__keep')).toBeNull();
+    expect(card.el.textContent).not.toContain('남습니다');
   });
 
   it('로그인 문으로 열면 카드 맨 위(세그먼트 위)에 까닭 한 줄, 없으면 감춘다 · 계정 지우기에는 없다', () => {

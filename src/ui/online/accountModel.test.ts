@@ -326,9 +326,9 @@ describe('로그인 문 — 계정 카드를 연 까닭 한 줄', () => {
 
 describe('설정 화면 계정 줄의 설명', () => {
   it('로그인 전 · 로그인 · 로그아웃 확인', () => {
-    // 로그인 전에는 기록이 남지 않는다(설계 2절) — 로그인하면 기록이 계정에 남아 어느 PC에서나 이어진다.
-    expect(accountDetail({ kind: 'guest' })).toEqual({ value: '로그인 전', summary: '로그인하면 기록이 계정에 남아 어느 PC에서나 볼 수 있습니다.' });
-    expect(accountDetail({ kind: 'member', nickname: '달리는거북이' })).toEqual({ value: '달리는거북이', summary: '기록 도전에서 낸 기록이 랭킹에 바로 오릅니다.' });
+    // 로그인 전에는 기록이 남지 않는다(계정 기록 설계 2절) — 로그인하면 기록이 계정에 남아 어느 PC에서나 이어진다(3.2 검토 문구).
+    expect(accountDetail({ kind: 'guest' })).toEqual({ value: '로그인 전', summary: '로그인하면 기록이 남고, 어느 PC에서나 볼 수 있습니다.' });
+    expect(accountDetail({ kind: 'member', nickname: '달리는거북이' })).toEqual({ value: '달리는거북이', summary: '기록은 이 계정에 남아 어느 PC에서나 볼 수 있습니다.' });
     expect(accountDetail({ kind: 'member', nickname: '달리는거북이', armed: true }).summary).toMatch(/한 번 더 누르면 로그아웃/);
   });
 

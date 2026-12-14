@@ -70,7 +70,6 @@ export class AccountCard {
   private readonly title: HTMLElement;
   private readonly lead: HTMLElement;
   private readonly leadName: HTMLElement;
-  private readonly keep: HTMLElement;
   private readonly note: HTMLElement;
   private readonly error: HTMLElement;
   private readonly submitLabel: HTMLElement;
@@ -100,7 +99,6 @@ export class AccountCard {
     first.append(ACCOUNT_TEXT.deleteRest);
     this.lead.append(' ');
     h('span', 'ol-card__undo', this.lead, ACCOUNT_TEXT.deleteUndo);
-    this.keep = h('p', 'ol-card__keep', top, ACCOUNT_TEXT.deleteKeep);
 
     const form = h('div', 'ol-card__fields', this.el);
     const field = (key: CardField, label: string): Field => {
@@ -165,7 +163,7 @@ export class AccountCard {
     this.seg.el.hidden = v.mode === 'delete';
     this.reason.textContent = v.mode === 'delete' ? '' : (v.reason ?? '');
     this.reason.hidden = this.reason.textContent === '';
-    for (const el of [this.title, this.lead, this.keep]) el.hidden = v.mode !== 'delete';
+    for (const el of [this.title, this.lead]) el.hidden = v.mode !== 'delete';
     this.leadName.textContent = v.nickname ?? '';
 
     const { nick, password, again } = this.f;
