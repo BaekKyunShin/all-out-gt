@@ -107,7 +107,7 @@ export interface PendingUpload extends CarBest {
 /** 판을 짚는 칸(칸·차와 그 판의 시각·조작 기록): 올린 결과를 적을 판(markUpload — pending의 항목을 그대로). GhostEntry도 그대로 넘긴다. */
 export type UploadRef = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'lapMs' | 'inputs'>;
 /** 되살린 판(restoreBest): 다시 달린 조건(보조 단계)까지 짚는다. GhostEntry도 그대로 넘긴다. */
-type RebuiltRef = UploadRef & Pick<GhostEntry, 'assists'>;
+export type RebuiltRef = UploadRef & Pick<GhostEntry, 'assists'>;
 
 /**
  * 한 판을 낸 결과(결과 판이 쓴다 — 1-a 그대로 물리 버전과 상관없이 견준다). carBest·prevCarBestMs는 그 차의 화면 시각(carShownMs) 기준이다.

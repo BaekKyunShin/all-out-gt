@@ -1719,9 +1719,9 @@ export class Game {
     const idle = !this.stage.moving && !this.preview.pending;
     const uploaded = this.env.warmSkies(dt, idle);
     // 반투명한 차 되살리기도 쉬는 프레임에만, 첫 화면이 다 열린 뒤에(그 전에는 플레이어 차·하늘을 받고 화면 주기를 잰다). 보이는 날씨의 노면부터.
-    // 하늘 띠를 올린 프레임엔 쉰다(무거운 일은 한 프레임에 하나).
+    // 하늘 띠를 올린 프레임·조건 미리보기를 적용한 프레임(반사맵 굽기)엔 쉰다(무거운 일은 한 프레임에 하나).
     const ghosts = this.ghosts?.();
-    if (ghosts) this.rebuilds.menuFrame(idle && !uploaded && !this.reveal, ghosts, surfaceOf(this.weather));
+    if (ghosts) this.rebuilds.menuFrame(idle && !uploaded && next === undefined && !this.reveal, ghosts, surfaceOf(this.weather));
     cam.position.set(p.position.x, p.position.y, p.position.z);
     cam.lookAt(p.look.x, p.look.y, p.look.z);
     cam.fov = p.fov;

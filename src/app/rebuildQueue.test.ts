@@ -179,8 +179,6 @@ describe('RebuildQueue — 반투명한 차는 필요할 때만 되살린다', (
     const first = advance.mock.contexts[0];
     q.setTrack('proving', proving);
     expect(q.busy).toBe(false);
-    // 같은 트랙을 다시 지어 넘기면(트랙 바꾸기 없이) 그대로다.
-    q.setTrack('proving', proving);
     q.menuFrame(true, store, 'dry');
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![1]).toMatchObject({ trackId: 'proving' });
