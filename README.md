@@ -3,7 +3,7 @@
 <p align="center">
   <b>설치 없이 바로 달리는 무료 3D 레이싱</b>
   <br><br>
-  <a href="https://all-out-gt.vercel.app/play/"><b>게임 시작</b></a> &nbsp;·&nbsp; <a href="https://all-out-gt.vercel.app">사이트</a>
+  <a href="https://all-out-gt.vercel.app"><b>게임 시작</b></a>
   <br><sub>PC 키보드 전용 · 크롬, 엣지, 사파리 최신 버전</sub>
 </p>
 
@@ -23,7 +23,7 @@ ALL OUT GT는 PC 브라우저에서 바로 즐기는 3D 레이싱 게임입니�
 
 ## 시작하기
 
-1. [게임 시작](https://all-out-gt.vercel.app/play/)을 누릅니다.
+1. [all-out-gt.vercel.app](https://all-out-gt.vercel.app)에서 **게임 시작**을 누릅니다.
 2. 타이틀 화면에서 <kbd>Enter</kbd>를 누르고 **레이스 시작** 또는 **기록 도전**을 고릅니다.
 3. 차와 서킷, 조건을 정한 뒤 **출발**을 누릅니다.
 
@@ -77,7 +77,7 @@ PC 전용이에요. 키보드로 하는 게임이라 PC에서 열어 주세요.
 아직 준비 중이에요. 열리면 소식에서 알려 드릴게요.
 </details>
 
-<p align="center"><a href="https://all-out-gt.vercel.app/play/"><b>게임 시작</b></a></p>
+<p align="center"><a href="https://all-out-gt.vercel.app"><b>게임 시작</b></a></p>
 
 ## 개발
 
