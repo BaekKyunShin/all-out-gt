@@ -47,21 +47,33 @@ ALL OUT GT는 PC 브라우저에서 바로 즐기는 3D 레이싱 게임입니�
 ## 자주 묻는 질문
 
 <details>
-<summary>화면이 끊기거나 느려요</summary>
+<summary>무료인가요?</summary>
 <br>
-메인 메뉴의 설정에서 그래픽 품질을 '중간'이나 '낮음'으로 낮춰 보세요. 해상도는 게임이 알아서 조절하지만, 오래된 노트북이라면 품질을 직접 정해 두는 편이 낫습니다.
+네, 무료예요. 결제도 광고도 없어요.
 </details>
 
 <details>
-<summary>차가 벽에 끼었어요</summary>
+<summary>휴대폰에서도 되나요?</summary>
 <br>
-<kbd>R</kbd>을 누르면 그 자리에서 도로 가운데로 돌아옵니다. 모아 둔 부스트는 그대로예요.
+PC 전용이에요. 키보드로 하는 게임이라 PC에서 열어 주세요.
 </details>
 
 <details>
-<summary>휴대폰이나 게임패드로도 되나요?</summary>
+<summary>어떤 PC가 필요한가요?</summary>
 <br>
-아직은 PC 키보드만 지원해요.
+크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.
+</details>
+
+<details>
+<summary>기록은 어디에 남나요?</summary>
+<br>
+로그인하면 계정에 남아요. 다른 PC에서 로그인해도 그대로 보여요.
+</details>
+
+<details>
+<summary>랭킹과 온라인 대전은 언제 열리나요?</summary>
+<br>
+아직 준비 중이에요. 열리면 소식에서 알려 드릴게요.
 </details>
 
 ## 개발
