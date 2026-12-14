@@ -4,6 +4,7 @@ import { ACCOUNT_KEY } from '../online/account';
 import type { MyRecordsAnswer } from '../online/types';
 import { accountKey } from '../save/accountKeys';
 import { SAVE_KEY } from '../save/store';
+import { GUEST_RACE_NOTE } from '../ui/copy';
 import { App } from './App';
 import { parseLaunchParams } from './launchParams';
 
@@ -27,6 +28,8 @@ const RECORDS: MyRecordsAnswer = {
 let asked: string[];
 let writes: { key: string; racing: boolean }[];
 let app: App | undefined;
+/** 지금 앱의 UI 뿌리(앞 시험의 앱도 문서에 남아 있어 여기서만 찾는다). */
+let ui: HTMLElement;
 
 beforeAll(async () => {
   await page.viewport(320, 180);
@@ -60,7 +63,7 @@ afterEach(() => {
 /** 새 앱(화면에 캔버스·UI를 붙인다). */
 function open(search: string): App {
   const canvas = document.createElement('canvas');
-  const ui = document.createElement('div');
+  ui = document.createElement('div');
   document.body.append(canvas, ui);
   app = new App(canvas, ui, parseLaunchParams(search), search);
   return app;
@@ -125,6 +128,10 @@ describe('App — 계정 기록', () => {
     await vi.waitFor(() => expect(asked).toContain('POST /api/race'));
     // 손님 기록은 없다: 메인 저장에는 설정·마지막 고른 것·본 안내만
     expect(Object.keys(JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}'))).not.toContain('records');
+    // 로그인한 레이스의 결과: 결과표 아래 한 줄도 「L 로그인」도 없다
+    expect(ui.querySelector('.hud-results')).not.toBeNull();
+    expect(ui.querySelector('.hud-results__note')).toBeNull();
+    expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로');
   });
 
   it('로그인 전 레이스: 결승해도 기록 키가 없고 서버에 묻지도 보내지도 않는다 — 옛 공용 기록 도전 키(계정별 사본 전)는 시작할 때 지운다', { timeout: 300_000 }, async () => {
@@ -138,5 +145,38 @@ describe('App — 계정 기록', () => {
     expect(accountWrites()).toEqual([]);
     expect(Object.keys(localStorage).filter((k) => k.startsWith('apex-overdrive:acct:'))).toEqual([]);
     expect(asked).toEqual([]);
+    // 손님 레이스의 결과: 결과표 아래 한 줄(다음 레이스부터 남는다) + 조작 안내 줄 끝 「L 로그인」(누르면 결과 화면 위 계정 화면)
+    expect(ui.querySelector('.hud-results__note')?.textContent).toBe(GUEST_RACE_NOTE);
+    expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로L로그인');
+    a.menu.openAccount({ kind: 'login' });
+    expect(ui.querySelector('.mn')?.getAttribute('data-screen')).toBe('account');
+  });
+
+  it('로그인한 메뉴: 이 PC에 그 계정의 사본이 없으면 기록 화면은 받는 중(빈 막대) → 답이 오면 기록이 채워진다(같은 화면)', { timeout: 300_000 }, async () => {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
+    // 「내 기록」 답을 붙잡아 둔다
+    let answer: (() => void) | undefined;
+    const fetchSpy = vi.mocked(window.fetch);
+    const respond = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation((input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (url.pathname !== '/api/records') return respond(input, init);
+      asked.push(`GET ${url.pathname}`);
+      return new Promise((done) => (answer = () => done(new Response(JSON.stringify(RECORDS), { status: 200 }))));
+    });
+    const a = open('?quality=low&perfcheck=0');
+    a.game.onRevealBegin?.();
+    await vi.waitFor(() => expect(a.sync.status).toBe('loading'));
+    a.menu.show('main');
+    a.menu.go('records');
+    const screen = (): string | null | undefined => ui.querySelector('.mn')?.getAttribute('data-screen');
+    expect(screen()).toBe('records');
+    expect(ui.querySelectorAll('.mn-record .k-skel').length).toBeGreaterThan(0);
+    expect(ui.querySelector('.mn-record__v.k-num')).toBeNull();
+    answer!();
+    await vi.waitFor(() => expect(a.sync.status).toBe('ready'));
+    expect(screen()).toBe('records');
+    expect(ui.querySelector('.k-skel')).toBeNull();
+    expect(ui.querySelector('.mn-record__v.k-num')?.textContent).toBe('1:10.000');
   });
 });

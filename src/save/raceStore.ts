@@ -228,6 +228,14 @@ export class RaceStore {
     this.save();
   }
 
+  /**
+   * 서버 「내 기록」 답을 한 번이라도 받았나(그 답은 사본에 남는다 — 다시 열어도, 다른 탭이 받은 답도). 아니면 이 PC에 그 계정의 사본이 아직 없는 것이다
+   * (이 PC의 판만으로는 사본이라 하지 않는다 — 서버의 기록이 빠져 있다).
+   */
+  get fetched(): boolean {
+    return this.copy.server !== null;
+  }
+
   /** 그 트랙의 최고 랩 판(완주한 판이 없으면 undefined). */
   best(trackId: string): RaceTrackRow['best'] {
     return this.tracks().find((r) => r.trackId === trackId)?.best;

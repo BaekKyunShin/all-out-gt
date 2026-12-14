@@ -7,7 +7,7 @@ import { Uploader, type RunRef } from '../online/uploader';
 import { DeferredWriter } from '../save/deferredWriter';
 import { defaultSave, type StorageChange, type StorageEventSource, type StorageLike } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, firstScreen, followOtherTabLogin, launchFor, launchRoute, openFirst, recordSyncStarter, skipsMenu, uploadedCourses } from './App';
+import { afterLogin, dropSharedGhosts, firstScreen, followOtherTabLogin, launchFor, launchRoute, openFirst, recordSyncStarter, recordsLoadOf, skipsMenu, uploadedCourses } from './App';
 import type { ResultBoardState } from './challengeRank';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY, markQuickStart } from './quickStart';
@@ -166,52 +166,52 @@ describe('launchFor', () => {
   });
 });
 
-describe('recordSyncStarter(「내 기록」 맞추기를 처음 계기에 한 번 잇기)', () => {
-  /** 메모리 저장소(키 목록도 — 계정 사본). */
-  class MemStorage implements StorageLike {
-    readonly map = new Map<string, string>();
-    get length(): number {
-      return this.map.size;
-    }
-    key(i: number): string | null {
-      return [...this.map.keys()][i] ?? null;
-    }
-    getItem(k: string): string | null {
-      return this.map.get(k) ?? null;
-    }
-    setItem(k: string, v: string): void {
-      this.map.set(k, v);
-    }
-    removeItem(k: string): void {
-      this.map.delete(k);
-    }
+/** 메모리 저장소(키 목록도 — 계정 사본). */
+class MemStorage implements StorageLike {
+  readonly map = new Map<string, string>();
+  get length(): number {
+    return this.map.size;
   }
-  const noEvents: StorageEventSource = { addEventListener: () => {}, removeEventListener: () => {} };
+  key(i: number): string | null {
+    return [...this.map.keys()][i] ?? null;
+  }
+  getItem(k: string): string | null {
+    return this.map.get(k) ?? null;
+  }
+  setItem(k: string, v: string): void {
+    this.map.set(k, v);
+  }
+  removeItem(k: string): void {
+    this.map.delete(k);
+  }
+}
+const noEvents: StorageEventSource = { addEventListener: () => {}, removeEventListener: () => {} };
 
+/**
+ * App과 같은 온라인 묶음(진짜 계정·사본·올리기·동기화 + 가짜 fetch). 계정 7로 로그인을 기억한 채 시작한다.
+ * 쿠키의 계정은 cookie(없으면 기억한 계정 — 「내 기록」 답의 계정). respond로 답을 붙잡거나 실패시킨다(ok = 성공 답 짓기 — 기본은 바로 성공).
+ */
+function online(cookie?: AccountAnswer, respond: (ok: () => Response) => Promise<Response> = (ok) => Promise.resolve(ok())) {
+  const mem = new MemStorage();
+  mem.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: '달리는사람' }));
+  const asked: string[] = [];
+  const fetchFn = vi.fn((url: RequestInfo | URL) => {
+    asked.push(String(url));
+    const account = cookie ?? (JSON.parse(mem.getItem(ACCOUNT_KEY)!) as AccountAnswer);
+    return respond(() => new Response(JSON.stringify({ ...account, challenge: [], race: [] }), { status: 200 }));
+  });
+  const api = httpApi('/api', fetchFn as typeof fetch);
+  const account = new AccountState(mem);
+  const records = new AccountRecords(mem, account, new DeferredWriter(() => false), noEvents);
+  const uploader = new Uploader(api, () => records.current?.ghosts, account);
+  const sync = new RecordSync(api, account, records, uploader);
+  return { mem, asked, account, records, sync };
+}
+
+describe('recordSyncStarter(「내 기록」 맞추기를 처음 계기에 한 번 잇기)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
-  /**
-   * App과 같은 온라인 묶음(진짜 계정·사본·올리기·동기화 + 가짜 fetch). 계정 7로 로그인을 기억한 채 시작한다.
-   * 쿠키의 계정은 cookie(없으면 기억한 계정 — 「내 기록」 답의 계정).
-   */
-  function online(cookie?: AccountAnswer) {
-    const mem = new MemStorage();
-    mem.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: '달리는사람' }));
-    const asked: string[] = [];
-    const fetchFn = vi.fn((url: RequestInfo | URL) => {
-      asked.push(String(url));
-      const account = cookie ?? (JSON.parse(mem.getItem(ACCOUNT_KEY)!) as AccountAnswer);
-      return Promise.resolve(new Response(JSON.stringify({ ...account, challenge: [], race: [] }), { status: 200 }));
-    });
-    const api = httpApi('/api', fetchFn as typeof fetch);
-    const account = new AccountState(mem);
-    const records = new AccountRecords(mem, account, new DeferredWriter(() => false), noEvents);
-    const uploader = new Uploader(api, () => records.current?.ghosts, account);
-    const sync = new RecordSync(api, account, records, uploader);
-    return { mem, asked, account, records, sync };
-  }
 
   it('묶음·잇는 함수를 짓기만 해서는 묻지 않고(첫 화면 전), 부르면 「내 기록」을 받는다', async () => {
     const o = online();
@@ -271,6 +271,81 @@ describe('recordSyncStarter(「내 기록」 맞추기를 처음 계기에 한 �
     expect(o.records.current?.id).toBe(8);
     expect(o.asked).toEqual(['/api/records', '/api/records']);
     expect(JSON.parse(o.mem.getItem(ACCOUNT_KEY)!)).toEqual({ nickname: '두번째', id: 8 });
+  });
+});
+
+describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 그 계정의 사본이 없을 때만)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** 답을 붙잡아 두는 fetch: release로 그때까지 온 요청을 성공(또는 fail이면 서버 오류)으로 푼다. */
+  function held() {
+    const waiting: { ok: () => Response; done: (r: Response) => void }[] = [];
+    const respond = (ok: () => Response): Promise<Response> => new Promise((done) => waiting.push({ ok, done }));
+    const release = (fail = false): void => {
+      for (const w of waiting.splice(0)) w.done(fail ? new Response('{}', { status: 500 }) : w.ok());
+    };
+    return { respond, release, pending: () => waiting.length };
+  }
+
+  it('사본 없는 계정: 잇기 전(idle)은 없음 → 받는 중이면 loading → 답이 오면 없음(받은 사본을 그린다)', async () => {
+    const h = held();
+    const o = online(undefined, h.respond);
+    expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
+    void o.sync.sync();
+    await vi.waitFor(() => expect(h.pending()).toBe(1));
+    expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading');
+    h.release();
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
+  });
+
+  it('못 받으면 failed — 다시 불러오기(retry)가 다시 받는다: 받는 중 → 받으면 없음', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = held();
+    const o = online(undefined, h.respond);
+    void o.sync.sync();
+    await vi.waitFor(() => expect(h.pending()).toBe(1));
+    h.release(true);
+    await vi.waitFor(() => expect(o.sync.status).toBe('failed'));
+    const load = recordsLoadOf(o.records.current, o.sync);
+    expect(load?.state).toBe('failed');
+    load!.retry();
+    await vi.waitFor(() => expect(h.pending()).toBe(1));
+    expect(o.asked).toEqual(['/api/records', '/api/records']);
+    expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading');
+    h.release();
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
+  });
+
+  it('이 PC에 사본이 있으면(한 번이라도 받았다 — 새로 고쳐도) 받는 중·못 받음이어도 없음: 사본을 그대로 그린다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = held();
+    const o = online(undefined, h.respond);
+    void o.sync.sync();
+    await vi.waitFor(() => expect(h.pending()).toBe(1));
+    h.release();
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    // 새로 고친 페이지: 같은 저장소의 사본으로 다시 받는다
+    const again = new AccountRecords(o.mem, o.account, new DeferredWriter(() => false), noEvents);
+    const api = httpApi('/api', ((_url: RequestInfo | URL) => h.respond(() => new Response('{}'))) as typeof fetch);
+    const sync = new RecordSync(api, o.account, again, { flush: () => Promise.resolve() });
+    void sync.sync();
+    await vi.waitFor(() => expect(sync.status).toBe('loading'));
+    expect(recordsLoadOf(again.current, sync)).toBeUndefined();
+    h.release(true);
+    await vi.waitFor(() => expect(sync.status).toBe('failed'));
+    expect(recordsLoadOf(again.current, sync)).toBeUndefined();
+  });
+
+  it('로그인 전(사본 없음)이면 없음', async () => {
+    const o = online();
+    o.account.clear();
+    await o.sync.sync();
+    expect(o.records.current).toBeUndefined();
+    expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
   });
 });
 

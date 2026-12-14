@@ -33,7 +33,7 @@ import { dirFromCode } from '../src/ui/kit/focusNav';
 import { TRACK_MAP_H, stagger } from '../src/ui/kit/parts';
 import { retryKeyLabel } from '../src/ui/kit/platform';
 import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
-import { main, nextRaceCard } from '../src/ui/menu/screens/main';
+import { main } from '../src/ui/menu/screens/main';
 import { records } from '../src/ui/menu/screens/records';
 import { settings } from '../src/ui/menu/screens/settings';
 import { trackHeadData } from '../src/ui/menu/screens/setupModel';
@@ -526,8 +526,8 @@ function fakeRecords(): MenuRecords {
 }
 
 /**
- * 메뉴 화면 하나를 게임과 같은 모듈로 그린다(가짜 MenuContext — 화면이 쓰는 것만). copy = 지금 계정 사본(없으면 로그인 전),
- * load = 기록 화면의 「내 기록」 받기 상태(사본이 없을 때).
+ * 메뉴 화면 하나를 게임과 같은 모듈로 그린다(가짜 MenuContext — 화면이 쓰는 것만). copy = 지금 계정 사본(없으면 로그인 전 — 메인은 온라인 기록판이
+ * 있는 손님이라 다음 레이스 카드가 손님 꼴), load = 기록 화면의 「내 기록」 받기 상태(사본이 없을 때).
  */
 function showMenuScreen(screen: 'main' | 'records', render: ScreenRender, opts: { copy?: MenuRecords; load?: RecordsLoad } = {}): Frame {
   const tod = params.get('tod') ?? 'sunset';
@@ -536,7 +536,14 @@ function showMenuScreen(screen: 'main' | 'records', render: ScreenRender, opts: 
   const save = new SaveStore(memoryStorage());
   const ctx = {
     save,
-    on: { records: () => opts.copy, recordsLoad: () => opts.load, canFullscreen: () => true, toggleFullscreen: () => {} },
+    on: {
+      records: () => opts.copy,
+      recordsLoad: () => opts.load,
+      canFullscreen: () => true,
+      toggleFullscreen: () => {},
+      // 메인 손님: 온라인 기록판이 있고 로그인 전(손님 판정 isGuest가 보는 것만)
+      online: screen === 'main' && !opts.copy ? ({ account: new AccountState(memoryStorage()) } as unknown as MenuOnline) : undefined,
+    },
     focus: f.focus,
     back: () => {},
     go: () => {},
@@ -546,8 +553,6 @@ function showMenuScreen(screen: 'main' | 'records', render: ScreenRender, opts: 
   } as unknown as MenuContext;
   const handle = render(ctx, f.view);
   f.bar.set(handle.prompts);
-  // 메인 손님 꼴: 다음 레이스 카드를 게임의 같은 부품(nextRaceCard)의 손님 꼴로(게임은 Task 3.4에서 손님이면 이 꼴로 그린다).
-  if (screen === 'main' && !opts.copy) f.view.querySelector('.mn-next')?.replaceWith(nextRaceCard(f.view, save.data, undefined, true));
   stagger(f.view);
   const key = params.get('focus');
   f.focus.reset(f.view, key === 'none' ? false : handle.focus);
@@ -765,7 +770,7 @@ SECTIONS.push(
   },
 );
 
-/** 못 받음: 「다시 불러오기」를 누르면 받는 중(빈 막대)으로 다시 그렸다가 1.2초 뒤 다시 못 받음(실제 흐름 — Task 3.4가 RecordSync로 붙인다). */
+/** 못 받음: 「다시 불러오기」를 누르면 받는 중(빈 막대)으로 다시 그렸다가 1.2초 뒤 다시 못 받음(실제 게임은 RecordSync 상태 — App recordsLoadOf). */
 function showRecordsFailed(): void {
   const draw = (state: RecordsLoad['state']): void => {
     uiRoot.replaceChildren();

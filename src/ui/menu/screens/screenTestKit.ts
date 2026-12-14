@@ -53,8 +53,12 @@ export interface Mounted {
   guest: boolean;
   /** 자동 주행 실행(주소 autopilot). 기본 거짓. */
   autopilot: boolean;
-  /** 기록 화면의 「내 기록」 받기 상태(사본이 없을 때만). 기본 없음(사본 그대로). */
+  /** 기록 화면의 「내 기록」 받기 상태(사본이 없을 때만). 기본 없음(사본 그대로). 띄운 뒤에 바꾸려면 setLoad. */
   load: RecordsLoad | undefined;
+  /** 받기 상태를 바꾸고 듣는 쪽(onRecordsLoad)에 알린다(App: 동기화 상태가 바뀔 때 — 같은 상태로 다시 알릴 수도 있다). */
+  setLoad(load: RecordsLoad | undefined): void;
+  /** onRecordsLoad로 듣는 쪽. */
+  readonly loadListeners: ReadonlySet<() => void>;
   /** 온라인 기록판(계정 화면). 기본 없음 — 계정 화면으로 가는 길이 없는 옛 경로. 계정 화면 시험이 가짜를 넣는다. */
   online: MenuOnline | undefined;
   host: HTMLDivElement;
@@ -101,6 +105,7 @@ export function mount(): Mounted {
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
   const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, titleStart: 0 };
+  const loadListeners = new Set<() => void>();
   const handlers: MenuHandlers = {
     preview: () => {},
     start: () => calls.start++,
@@ -117,6 +122,10 @@ export function mount(): Mounted {
     raceKind: () => mounted.kind,
     records: () => (mounted.guest ? undefined : { ghosts: mounted.ghosts, race: mounted.race }),
     recordsLoad: () => mounted.load,
+    onRecordsLoad: (fn) => {
+      loadListeners.add(fn);
+      return () => void loadListeners.delete(fn);
+    },
     qualityAdvice: () => mounted.advice,
     applyQuality: (level, kind) => {
       calls.applyQuality.push(level);
@@ -149,6 +158,11 @@ export function mount(): Mounted {
     guest: false,
     autopilot: false,
     load: undefined,
+    setLoad(load) {
+      mounted.load = load;
+      for (const fn of loadListeners) fn();
+    },
+    loadListeners,
     online: undefined,
     host,
     root,

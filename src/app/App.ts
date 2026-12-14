@@ -5,9 +5,12 @@ import type { RankState } from '../online/types';
 import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { DeferredWriter } from '../save/deferredWriter';
+import type { RaceStore } from '../save/raceStore';
 import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../save/store';
+import { GUEST_RACE_NOTE } from '../ui/copy';
 import { LoadingNote } from '../ui/loadingNote';
 import { Menu } from '../ui/menu/Menu';
+import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
@@ -93,6 +96,17 @@ export function recordSyncStarter(sync: Pick<RecordSync, 'sync'>, records: Pick<
     void sync.sync();
     records.onChange(() => void sync.sync());
   };
+}
+
+/**
+ * 기록 화면의 「내 기록」 받기 상태(계정 기록 설계 4절 — 메뉴의 recordsLoad): 이 PC에 지금 계정의 사본이 없을 때만 — 서버 답을 한 번도 받지 못한
+ * 사본(RaceStore.fetched — 받은 답은 사본에 남고 다른 탭이 받은 답도 합쳐진다)이 받는 중이면 loading, 못 받았으면 failed(다시 불러오기 = sync).
+ * 한 번이라도 받았으면 받는 중·못 받음이어도 없음(사본을 그대로 보이고 답이 오면 사본에 합쳐진다). 로그인 전이거나 아직 잇지 않았으면(idle) 없음.
+ */
+export function recordsLoadOf(copy: { readonly race: Pick<RaceStore, 'fetched'> } | undefined, sync: Pick<RecordSync, 'status' | 'sync'>): RecordsLoad | undefined {
+  if (!copy || copy.race.fetched) return undefined;
+  const state = sync.status;
+  return state === 'loading' || state === 'failed' ? { state, retry: () => void sync.sync() } : undefined;
 }
 
 /**
@@ -250,6 +264,8 @@ export class App {
       raceInfo: () => this.game.raceSnapshot(),
       raceKind: () => this.game.raceKind,
       records: () => this.records.current,
+      recordsLoad: () => recordsLoadOf(this.records.current, this.sync),
+      onRecordsLoad: (fn) => this.sync.subscribe(() => fn()),
       qualityAdvice: () => {
         const advice = adviseQuality(this.adviceGate(), this.game.perfReading());
         return advice ? { current: this.quality, advice } : undefined;
@@ -272,7 +288,8 @@ export class App {
       },
     });
     // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 하고, 아직이면 「내 기록」 맞추기를 잇는다(다시 열린 바로 출발).
-    // 레이스 판은 로그인했으면 계정 사본에 남기고 보낸다(손님은 남기지 않는다).
+    // 레이스 판은 로그인했으면 계정 사본에 남기고 보낸다(손님은 남기지 않는다 — 결과표 아래 한 줄로 알리고, 결과 화면이 「L 로그인」).
+    this.game.resultNote = () => (this.account.nickname === undefined ? GUEST_RACE_NOTE : undefined);
     this.game.onRaceFinished = (r) => {
       this.writer.flush();
       this.startSync();

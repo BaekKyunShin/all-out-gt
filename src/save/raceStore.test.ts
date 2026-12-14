@@ -440,6 +440,24 @@ describe('RaceStore — 서버 답', () => {
     expect(setup(mem).store.tracks()).toEqual(store.tracks());
   });
 
+  it('fetched: 서버 답을 한 번이라도 받았나 — 이 PC의 판만 있거나 꼴이 틀린 답이면 아니다. 다시 열어도·다른 탭이 받은 답도(기록 화면의 「사본 없음」)', () => {
+    const { mem, store } = setup();
+    expect(store.fetched).toBe(false);
+    store.add(race(1));
+    expect(store.fetched).toBe(false);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    store.applyServer('꼴이 틀린 답', store.beginFetch());
+    expect(store.fetched).toBe(false);
+    store.applyServer([], store.beginFetch());
+    expect(store.fetched).toBe(true);
+    expect(setup(mem).store.fetched).toBe(true);
+    const t = twoTabs();
+    t.a.applyServer([], t.a.beginFetch());
+    expect(t.b.fetched).toBe(false);
+    t.settle();
+    expect(t.b.fetched).toBe(true);
+  });
+
   it('받는 사이 보낸 판은 남긴다 — 받기 시작할 때 이미 보낸 판만 지운다(서버 답에 이미 들었으면 다음 답까지 잠깐 두 번 센다)', () => {
     const { store } = setup();
     store.add(race(1));

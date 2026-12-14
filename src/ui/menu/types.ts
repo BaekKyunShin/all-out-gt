@@ -71,11 +71,15 @@ export interface MenuHandlers {
    */
   records?(): MenuRecords | undefined;
   /**
-   * 기록 화면의 「내 기록」 받기(계정 기록 설계 4절): 이 PC에 그 계정의 사본이 아직 없을 때만 값이 있다 — 처음 받는 중(빈 막대) · 못 받음
-   * (한 줄 + 다시 시도). 사본이 있으면 undefined(사본을 그대로 보이고 답이 오면 조용히 채운다). 이 함수가 없으면 늘 사본 그대로.
-   * 시안 단계: 게임은 아직 주지 않는다(Task 3.4가 RecordSync 상태로 붙인다 — 바뀔 때 다시 그리기도 그때).
+   * 기록 화면의 「내 기록」 받기(계정 기록 설계 4절 — App: recordsLoadOf): 이 PC에 그 계정의 사본이 아직 없을 때만 값이 있다 — 처음 받는 중(빈 막대) ·
+   * 못 받음(한 줄 + 다시 불러오기). 사본이 있으면 undefined(사본을 그대로 보인다). 이 함수가 없으면 늘 사본 그대로.
    */
   recordsLoad?(): RecordsLoad | undefined;
+  /**
+   * 「내 기록」 받기 상태가 바뀔 수 있을 때마다 부른다(App: RecordSync.subscribe — 같은 값으로 다시 부를 수도 있다). 기록 화면이 recordsLoad를
+   * 다시 읽어 그린 것과 다르면 다시 그린다(받는 중 → 채움 · 못 받음 → 다시 불러오기 → 받는 중). 돌려주는 함수로 끊는다.
+   */
+  onRecordsLoad?(fn: () => void): () => void;
   /** 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발. */
   qualityAdvice?(): QualityAdvice | undefined;
   /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). */
@@ -107,7 +111,7 @@ export interface MenuRecords {
 /** 기록 화면의 「내 기록」 받기 상태(사본이 없을 때): 받는 중 · 못 받음 + 다시 받기. */
 export interface RecordsLoad {
   readonly state: 'loading' | 'failed';
-  /** 「다시 시도」(못 받음). */
+  /** 「다시 불러오기」(못 받음 — App: RecordSync.sync). */
   retry(): void;
 }
 
@@ -120,7 +124,7 @@ export interface ResultRank {
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
  * 기록 도전 결과 화면이 result·onResult·challengeCourse(L 키 — 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
- * 설정 화면의 「계정」 줄이 api.logout·account를 쓴다.
+ * 설정 화면의 「계정」 줄이 api.logout·account를, 손님 꼴(레이스 결과의 L 로그인 · 메인의 다음 레이스 카드 · 로그인 문 — isGuest)이 account를 쓴다.
  */
 export interface MenuOnline {
   readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'logout' | 'deleteAccount' | 'board'>;
@@ -202,6 +206,11 @@ export interface MenuContext {
   readonly boardCourse: BoardCourse | undefined;
   /** 뒤로(Esc/Backspace와 같다): 온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. */
   back(): void;
+  /**
+   * 지금 화면을 처음부터 다시 그린다 — 화면의 짜임이 통째로 바뀔 때만(기록 화면의 「내 기록」 받는 중 → 채움). 값 하나가 바뀔 때는 쓰지 않는다
+   * (진입 연출이 다시 돈다 — 바뀐 곳만 고친다). 이력은 그대로, 포커스는 같은 자리(짜임이 같을 때 — 아니면 그 화면의 처음 포커스).
+   */
+  redraw(): void;
   /** 차를 고른다: 저장 + 배경 미리보기. */
   selectCar(index: number): void;
   /** 색을 고른다: 저장 + 배경 미리보기. */

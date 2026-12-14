@@ -181,12 +181,34 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
  * 옮기고 목록이 그 트랙 칸을 따라간다. 기록 도전 줄에서 Enter는 그 트랙의 기록 도전 설정(조작 안내 줄의 Enter도 따라 바뀐다),
  * 온라인 기록판이 있으면 L은 그 트랙에서 내 기록이 있는 노면의 랭킹(「L 랭킹」 — 기록 도전 줄에 있을 때만, 지금 날씨의 노면 먼저).
  * 「내 기록」 받기(ctx.on.recordsLoad — 이 PC에 사본이 없을 때만): 받는 중이면 같은 짜임의 빈 막대(포커스 없음, Esc만),
- * 못 받았으면 한 줄 + 다시 불러오기(failedRecords).
+ * 못 받았으면 한 줄 + 다시 불러오기(failedRecords). 받기 상태가 바뀌면 다시 그린다(redrawOnLoad).
  */
 export const records: ScreenRender = (ctx, root) => {
   const load = ctx.on.recordsLoad?.();
-  if (load?.state === 'failed') return failedRecords(ctx, root, load);
-  const loading = load?.state === 'loading';
+  const handle = load?.state === 'failed' ? failedRecords(ctx, root, load) : recordSheet(ctx, root, load?.state === 'loading');
+  return redrawOnLoad(ctx, load?.state, handle);
+};
+
+/**
+ * 「내 기록」 받기 상태가 그린 것(drawn — 받는 중 · 못 받음 · 없음 = 사본)과 달라지면 화면을 다시 그린다: 받는 중 → 채움, 못 받음 → 다시 불러오기 →
+ * 받는 중. 같으면 그대로 — 사본을 보는 동안에는 알림이 와도 다시 그리지 않는다(진입 연출이 다시 돌지 않고 포커스·스크롤이 남는다. 받은 답은 사본에
+ * 합쳐져 다음에 열 때 보인다).
+ */
+function redrawOnLoad(ctx: MenuContext, drawn: RecordsLoad['state'] | undefined, handle: ScreenHandle): ScreenHandle {
+  const off = ctx.on.onRecordsLoad?.(() => {
+    if (ctx.on.recordsLoad?.()?.state !== drawn) ctx.redraw();
+  });
+  return {
+    ...handle,
+    dispose() {
+      handle.dispose?.();
+      off?.();
+    },
+  };
+}
+
+/** 기록지(사본 — loading이면 같은 짜임의 빈 막대). */
+function recordSheet(ctx: MenuContext, root: HTMLElement, loading: boolean): ScreenHandle {
   const data = ctx.save.data;
   const copy = ctx.on.records?.();
   const ghosts = copy?.ghosts ?? NO_GHOSTS;
@@ -320,4 +342,4 @@ export const records: ScreenRender = (ctx, root) => {
       watch?.disconnect();
     },
   };
-};
+}

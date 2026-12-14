@@ -2,11 +2,13 @@ import type { BoardCourse } from '../../../online/api';
 import { retryKeyLabel } from '../../kit/platform';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, ScreenHandle, ScreenRender } from '../types';
-import { boardKey, boardPrompt } from './common';
+import { boardKey, boardPrompt, isGuest, loginKey, loginPrompt } from './common';
 
 /**
  * 결과: 결과표는 HUD가 그린다. 여기서는 그 뒤의 행동만 — 조작 안내 줄에 R 다시 시작 · M 메뉴로(눌러도 된다).
  * Enter·Space는 쓰지 않는다(결승 직후 누르고 있던 주행 키로 잘못 넘어가지 않게).
+ * 손님 레이스(로그인 전 — 기록이 남지 않는다, 결과표 아래 한 줄은 Game)면 「L 로그인」도: 계정 화면이 결과 화면 위에 열려 Esc나 로그인하면
+ * 결과 화면으로 돌아온다(그 판은 기록하지 않는다 — 로그인하면 L만 사라진다). 보는 동안 로그인 상태가 바뀌면(다른 탭) L 칸을 고친다.
  *
  * 기록 도전(결과 판은 HUD의 작은 판)이면 ⌫ 다시 시작(맥 delete — 짧은 신호등부터, 주행 중 ⌫와 같은 길) · M 트랙·차 바꾸기
  * (기록 도전 설정으로). Enter·Esc·R은 아무 일도 하지 않는다 — 결승 직전 일시정지하려던 Esc로 튕겨 나가지 않게(설계 2-4).
@@ -17,17 +19,29 @@ import { boardKey, boardPrompt } from './common';
 export const results: ScreenRender = (ctx) => (ctx.on.raceKind?.() === 'challenge' ? challengeResults(ctx) : raceResults(ctx));
 
 function raceResults(ctx: MenuContext): ScreenHandle {
+  const prompts = (): Prompt[] => [
+    { keys: ['R'], label: '다시 시작', action: () => ctx.restart() },
+    { keys: ['M'], label: '메뉴로', action: () => ctx.toMenu() },
+    ...loginPrompt(ctx),
+  ];
+  let guest = isGuest(ctx.on);
+  const off = ctx.on.online?.account.subscribe(() => {
+    if (isGuest(ctx.on) === guest) return;
+    guest = !guest;
+    ctx.setPrompts(prompts());
+  });
   return {
-    prompts: [
-      { keys: ['R'], label: '다시 시작', action: () => ctx.restart() },
-      { keys: ['M'], label: '메뉴로', action: () => ctx.toMenu() },
-    ],
+    prompts: prompts(),
     onKey(e) {
+      if (loginKey(ctx, e)) return true;
       if (e.code !== 'KeyR' && e.code !== 'KeyM') return false;
       if (e.repeat) return true;
       if (e.code === 'KeyR') ctx.restart();
       else ctx.toMenu();
       return true;
+    },
+    dispose() {
+      off?.();
     },
   };
 }

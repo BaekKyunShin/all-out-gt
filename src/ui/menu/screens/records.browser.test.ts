@@ -600,3 +600,70 @@ describe('기록 — 「내 기록」 받기(이 PC에 사본이 없을 때)', (
     expect(m.$('.k-skel')).toBeNull();
   });
 });
+
+describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
+  const loading = { state: 'loading', retry: () => {} } as const;
+
+  it('받는 중 → 답이 와 사본이 채워지면 기록지로(같은 화면 · 이력 그대로 — Esc는 메인)', async () => {
+    m.load = loading;
+    m.menu.show('main');
+    m.menu.go('records');
+    expect(m.$$('.k-skel').length).toBeGreaterThan(0);
+    m.race.add(raceAt('coast', 83184, lap, { won: true }));
+    m.setLoad(undefined);
+    expect(m.screen()).toBe('records');
+    expect(m.$('.k-skel')).toBeNull();
+    expect(m.$('.mn-rec__list')!.hasAttribute('aria-busy')).toBe(false);
+    expect(m.$('.mn-record__v')!.textContent).toBe('1:23.184');
+    expect(m.prompts()).toBe('↑↓항목Enter레이스 설정Esc뒤로');
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('못 받음 → 다시 불러오기 → 받는 중(빈 막대, 포커스 없음) → 또 못 받음(다시 불러오기에 포커스) → 받으면 기록지', async () => {
+    let retried = 0;
+    const failed = { state: 'failed', retry: () => (retried++, m.setLoad(loading)) } as const;
+    m.load = failed;
+    m.menu.show('records');
+    await press('{Enter}');
+    expect(retried).toBe(1);
+    expect(m.$('.mn-rec__fail')).toBeNull();
+    expect(m.$$('.mn-record .k-skel').length).toBeGreaterThan(0);
+    expect(m.focused()).toBeNull();
+    expect(m.prompts()).toBe('Esc뒤로');
+    m.setLoad(failed);
+    expect(m.$('.mn-rec__fail p')!.textContent).toBe('기록을 불러오지 못했습니다');
+    expect(m.focused()?.textContent).toBe('다시 불러오기');
+    m.$<HTMLButtonElement>('.mn-rec__fail .k-btn')!.click();
+    expect(retried).toBe(2);
+    m.setLoad(undefined);
+    expect(m.$('.k-skel')).toBeNull();
+    expect(m.$('.mn-rec__fail')).toBeNull();
+    expect(m.texts('.mn-record .k-track__name')).toEqual(['크레센트 베이 서킷', '네오 시티 서킷']);
+  });
+
+  it('그린 것과 같은 상태로 알리면 다시 그리지 않는다 — 사본을 보는 중(받는 중 · 받음 · 못 받음 알림)이면 늘 그대로라 포커스·스크롤이 남는다', () => {
+    m.load = loading;
+    m.menu.show('records');
+    const skeleton = m.$('.mn-rec__sheet');
+    m.setLoad(loading);
+    expect(m.$('.mn-rec__sheet')).toBe(skeleton);
+    m.setLoad(undefined);
+    const sheet = m.$('.mn-rec__sheet');
+    expect(sheet).not.toBe(skeleton);
+    m.setLoad(undefined);
+    expect(m.$('.mn-rec__sheet')).toBe(sheet);
+  });
+
+  it('기록 화면을 떠나면 듣지 않는다(다시 그릴 때는 새 화면이 이어 듣는다)', async () => {
+    m.load = loading;
+    m.menu.show('main');
+    m.menu.go('records');
+    expect(m.loadListeners.size).toBe(1);
+    m.setLoad(undefined);
+    expect(m.loadListeners.size).toBe(1);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    expect(m.loadListeners.size).toBe(0);
+  });
+});

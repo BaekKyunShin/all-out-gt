@@ -116,6 +116,72 @@ describe('결과 화면(기록 도전) — 키', () => {
   });
 });
 
+describe('결과 화면(레이스) — 손님(로그인 전)', () => {
+  const RACE = 'R다시 시작M메뉴로';
+  beforeEach(() => {
+    m.kind = 'race';
+    // 이 기기에서 로그인했다가 로그아웃한 손님(계정 화면이 로그인 탭으로 열린다)
+    account.clear();
+  });
+
+  it('조작 안내 줄 끝에 「L 로그인」 — L이면 계정 화면(로그인 문이 아니라 까닭 줄 없음), Esc로 결과 화면(게임은 그대로)', async () => {
+    m.menu.show('results');
+    expect(m.prompts()).toBe(`${RACE}L로그인`);
+    await press('l');
+    expect(m.screen()).toBe('account');
+    expect(m.$('.ol-card')!.dataset.mode).toBe('login');
+    expect(m.$('.ol-card__reason')!.hidden).toBe(true);
+    await press('{Escape}');
+    expect(m.screen()).toBe('results');
+    expect(m.prompts()).toBe(`${RACE}L로그인`);
+    expect([m.calls.restart, m.calls.backToMenu]).toEqual([0, 0]);
+  });
+
+  it('「L 로그인」 단추도 같다 · 꾹 누른 L(반복 입력)로는 열지 않는다', async () => {
+    m.menu.show('results');
+    repeatKey('KeyL');
+    expect(m.screen()).toBe('results');
+    const button = m.$$<HTMLButtonElement>('.mn-bar button').find((b) => b.textContent === 'L로그인')!;
+    await userEvent.click(button);
+    expect(m.screen()).toBe('account');
+  });
+
+  it('계정 화면에서 로그인하면 결과 화면으로 돌아오고 L 칸이 사라진다(끝난 판은 기록하지 않는다 — 「다음 레이스부터」)', async () => {
+    m.online = { ...m.online!, api: { ...m.online!.api, login: (nickname) => Promise.resolve({ ok: true, value: { id: 1, nickname } }) } };
+    m.menu.show('results');
+    await press('l');
+    await press('secret!!{Enter}');
+    await expect.poll(() => m.screen()).toBe('results');
+    expect(account.nickname).toBe('달리는거북이');
+    expect(m.prompts()).toBe(RACE);
+    await press('l');
+    expect(m.screen()).toBe('results');
+    expect([m.calls.restart, m.calls.backToMenu]).toEqual([0, 0]);
+  });
+
+  it('결과 화면을 보는 동안 로그인·로그아웃하면(다른 탭) L 칸을 고친다', () => {
+    m.menu.show('results');
+    account.set({ id: 1, nickname: '달리는거북이' });
+    expect(m.prompts()).toBe(RACE);
+    account.clear();
+    expect(m.prompts()).toBe(`${RACE}L로그인`);
+  });
+
+  it('로그인한 레이스 · 온라인 기록판이 없으면(옛 경로) L이 없다 — 눌러도 아무 일 없음', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.show('results');
+    expect(m.prompts()).toBe(RACE);
+    await press('l');
+    expect(m.screen()).toBe('results');
+    account.clear();
+    m.online = undefined;
+    m.menu.show('results');
+    expect(m.prompts()).toBe(RACE);
+    await press('l');
+    expect(m.screen()).toBe('results');
+  });
+});
+
 describe('결과 화면(기록 도전) — L 랭킹', () => {
   it('조작 안내 줄 끝에 「L 랭킹」, L을 누르면 이 판의 코스(트랙 × 노면) 순위 화면', async () => {
     showResults(RANKED);

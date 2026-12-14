@@ -14,6 +14,7 @@ import { isLoginGate, type LoginGate } from '../online/accountModel';
 import { ScreenHistory } from './history';
 import { PAINTS } from './model';
 import { account } from './screens/account';
+import { isGuest } from './screens/common';
 import { credits } from './screens/credits';
 import { garage } from './screens/garage';
 import { leaderboard } from './screens/leaderboard';
@@ -70,6 +71,7 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  *   `dispose?`(정리).
  * - 값 하나를 바꿀 때 화면을 다시 그리지 않는다(`ctx.go(같은 화면)` 금지): 바뀐 글자·클래스만 고친다.
  *   그래야 진입 연출이 다시 돌지 않고 포커스가 남는다. 목록을 갈아 끼웠으면 `ctx.focus.refresh()`.
+ *   화면의 짜임이 통째로 바뀔 때만(기록 화면의 받는 중 → 채움) `ctx.redraw()` — 이력은 그대로, 포커스는 같은 자리.
  * - 진입 연출: 차례로 떠오를 요소에 `.k-enter`(순서는 문서 순서, 메뉴가 `stagger`로 매긴다).
  * - 포커스 가능한 것은 킷 부품(`button.k-f`)으로 만든다. 그러면 방향키·마우스 올림·Enter가 저절로 된다(`kit/focus.ts`).
  *
@@ -240,9 +242,7 @@ export class Menu {
 
   /** 손님이 열려 하는 로그인해야 열리는 화면(아니면 undefined). 온라인 기록판이 없으면(시험·옛 경로) 로그인할 길이 없어 문도 없다. */
   private loginGate(screen: MenuScreen): LoginGate | undefined {
-    const online = this.on.online;
-    if (!online || online.account.nickname !== undefined) return undefined;
-    return isLoginGate(screen) ? screen : undefined;
+    return isGuest(this.on) && isLoginGate(screen) ? screen : undefined;
   }
 
   /**
@@ -296,6 +296,7 @@ export class Menu {
       closeAccount: () => this.closeAccount(),
       openLeaderboard: (course) => this.openLeaderboard(course),
       back: () => this.back(),
+      redraw: () => this.open(this.screen, this.focus.mark()),
       selectCar: (index) => {
         this.carIndex = ((index % CARS.length) + CARS.length) % CARS.length;
         this.save.update((d) => (d.last.carId = this.car.id));

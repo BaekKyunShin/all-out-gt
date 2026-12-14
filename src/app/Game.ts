@@ -286,6 +286,8 @@ export class Game {
   private paint?: number;
   /** 플레이어가 완주했을 때(결과표가 뜬 뒤) 한 번 부른다. */
   onRaceFinished?: (r: RaceSummary) => void;
+  /** 레이스 결과표 아래 한 줄(결과표를 띄울 때 묻는다 — App: 로그인 전이면 GUEST_RACE_NOTE). 없거나 undefined면 줄도 없다. */
+  resultNote?: () => string | undefined;
   private readonly timeScale: number;
   private readonly autopilot: boolean;
   /** 기록 도전 판이 조작 기록을 남기는가(자동 주행 판은 아니다 — 시험 스위치 keepinputs는 개발·시험 빌드에서만, keepsChallengeInputs). */
@@ -943,6 +945,7 @@ export class Game {
       position: me.position,
       total: rows.length,
       subtitle: `${this.def.name.ko} · ${this.laps}랩 · ${TIME_LABEL[this.time]} · ${WEATHER_LABEL[this.weather]}`,
+      note: this.resultNote?.(),
     });
     const player = session.entrants[0]!;
     this.onRaceFinished?.({

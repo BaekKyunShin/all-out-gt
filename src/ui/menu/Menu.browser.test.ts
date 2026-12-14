@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { FullscreenControl, listenFullscreenKeys } from '../../app/fullscreen';
 import type { TimeOfDay, Weather } from '../../data/conditions';
+import { AccountState } from '../../online/account';
 import { testGhosts } from '../../save/ghostTestKit';
 import type { RaceStore } from '../../save/raceStore';
 import { SaveStore } from '../../save/store';
 import '../hud/hud.css';
-import { Menu, PAINTS, type MenuHandlers, type MenuScreen, type RaceKind } from './Menu';
+import { Menu, PAINTS, type MenuHandlers, type MenuOnline, type MenuScreen, type RaceKind } from './Menu';
 import { nextRaceCard } from './screens/main';
-import { memoryStorage, raceAt, testRace } from './screens/screenTestKit';
+import { memoryStorage, mount, raceAt, testRace } from './screens/screenTestKit';
 
 interface Calls {
   stage: MenuScreen[];
@@ -269,6 +270,38 @@ describe('메인 — 방향키 포커스', () => {
     expect(card.textContent).not.toContain('최고 랩');
     // 로그인한 계정은 기록이 없어도 칸이 있다(「아직 없음」)
     expect(nextRaceCard(host, save.data, undefined).querySelector('.mn-next__best')?.textContent).toBe('최고 랩아직 없음');
+  });
+
+  it('메인의 "다음 레이스": 손님(온라인 기록판이 있고 로그인 전)이면 손님 꼴, 로그인하면 최고 랩 칸 — 온라인 기록판이 없으면(옛 경로) 지금 꼴', () => {
+    const t = mount();
+    try {
+      const account = new AccountState(memoryStorage());
+      t.online = {
+        api: {} as MenuOnline['api'],
+        account,
+        loggedIn: () => {},
+        accountDeleted: () => {},
+        result: () => undefined,
+        onResult: () => () => {},
+        challengeCourse: () => undefined,
+        onUploaded: () => () => {},
+      };
+      t.guest = true;
+      t.menu.show('main');
+      expect(t.$('.mn-next')).not.toBeNull();
+      expect(t.$('.mn-next__best')).toBeNull();
+      account.set({ id: 1, nickname: '달리는거북이' });
+      t.guest = false;
+      t.race.add(raceAt(t.save.data.last.trackId, 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
+      t.menu.show('main');
+      expect(t.$('.mn-next__best')?.textContent).toBe('최고 랩1:23.184');
+      t.online = undefined;
+      t.guest = true;
+      t.menu.show('main');
+      expect(t.$('.mn-next__best')?.textContent).toBe('최고 랩아직 없음');
+    } finally {
+      t.dispose();
+    }
   });
 });
 

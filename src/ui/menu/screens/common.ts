@@ -2,7 +2,7 @@ import type { BoardCourse } from '../../../online/api';
 import { h } from '../../kit/dom';
 import { isSelectCode } from '../../kit/focusNav';
 import type { Prompt } from '../../kit/promptBar';
-import type { MenuContext } from '../types';
+import type { MenuContext, MenuHandlers } from '../types';
 import { BOARD_TEXT } from './leaderboardModel';
 
 /** 화면 제목 + 본문 틀: 제목은 모든 화면에서 같은 자리(왼쪽 정렬선, 위 안전 여백). */
@@ -36,6 +36,27 @@ export function fullscreenPrompt(ctx: MenuContext): Prompt[] {
 /** 선택 키(Enter·숫자판 Enter·Space). */
 export function isSelectKey(e: KeyboardEvent): boolean {
   return isSelectCode(e.code);
+}
+
+/**
+ * 손님(온라인 기록판이 있고 로그인 전 — 계정 기록 설계 4절: 레이스만 하고 기록은 남지 않는다). 온라인 기록판이 없으면(시험·옛 경로) 로그인할 길이
+ * 없으니 손님으로 치지 않는다(로그인 문 · 「L 로그인」 · 다음 레이스 카드의 손님 꼴이 모두 이것으로 가른다).
+ */
+export function isGuest(on: Pick<MenuHandlers, 'online'>): boolean {
+  return on.online !== undefined && on.online.account.nickname === undefined;
+}
+
+/** 「L 로그인」(손님 레이스 결과): 손님일 때만 — 누르면 계정 화면(로그인 · 이 기기가 처음이면 계정 만들기 탭), Esc로 온 화면에. */
+export function loginPrompt(ctx: MenuContext): Prompt[] {
+  if (!isGuest(ctx.on)) return [];
+  return [{ keys: ['L'], label: '로그인', action: () => ctx.openAccount({ kind: 'login' }) }];
+}
+
+/** L 키(loginPrompt와 같은 조건): 받았으면 true. 꾹 누른 L(반복 입력)은 삼키기만 한다. */
+export function loginKey(ctx: MenuContext, e: KeyboardEvent): boolean {
+  if (e.code !== 'KeyL' || !isGuest(ctx.on)) return false;
+  if (!e.repeat) ctx.openAccount({ kind: 'login' });
+  return true;
 }
 
 /**

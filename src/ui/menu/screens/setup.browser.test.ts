@@ -112,6 +112,7 @@ function mount(
     closeAccount: () => {},
     openLeaderboard: () => {},
     back: () => {},
+    redraw: () => {},
     selectCar: () => {},
     selectPaint: () => {},
     startRace: () => calls.start++,

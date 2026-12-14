@@ -8,7 +8,7 @@ import { h } from '../../kit/dom';
 import { TRACK_MAP_H, cells, menuList, panel, trackHead } from '../../kit/parts';
 import { nextRace, type RaceBests } from '../model';
 import type { ScreenRender } from '../types';
-import { MOVE_V, SELECT, backPrompt, fullscreenPrompt } from './common';
+import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, isGuest } from './common';
 import { trackHeadData } from './setupModel';
 
 /**
@@ -38,8 +38,9 @@ export const main: ScreenRender = (ctx, root) => {
     { enter: true },
   );
 
-  // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것.
-  nextRaceCard(root, ctx.save.data, ctx.on.records?.()?.race);
+  // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것. 손님이면 최고 랩 칸이 없다(온라인 기록판이 없으면 — 시험·옛 경로 —
+  // 로그인할 길이 없어 손님 꼴을 쓰지 않는다: isGuest).
+  nextRaceCard(root, ctx.save.data, ctx.on.records?.()?.race, isGuest(ctx.on));
 
   // 크레딧(에셋 출처)은 큰 목록에 넣지 않고 조작 안내 줄의 한 칸으로 둔다: 메인 목록(다섯)의 바닥에 일시정지 화면이 맞춰져 있다(pause.css).
   const toCredits = (): void => ctx.go('credits');
@@ -57,8 +58,7 @@ export const main: ScreenRender = (ctx, root) => {
 
 /**
  * 「다음 레이스」 카드(메인 오른쪽 아래): 트랙 머리 → 조건 칸 → 차 │ 최고 랩. 레이스 최고 랩은 지금 계정의 사본(race)에서 읽는다.
- * guest = 로그인 전 꼴 — 최고 랩 칸이 없다(손님은 기록을 남기지 않는다 · 계정 기록 설계 4절). 시안 단계: 게임(메인)은 아직 넘기지 않는다
- * (Task 3.4가 손님이면 guest로 붙인다).
+ * guest = 로그인 전 꼴 — 최고 랩 칸이 없다(손님은 기록을 남기지 않는다 · 계정 기록 설계 4절).
  */
 export function nextRaceCard(parent: Element, data: SaveData, race: RaceBests | undefined, guest = false): HTMLElement {
   const next = nextRace(data, race);
