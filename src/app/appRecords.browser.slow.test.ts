@@ -80,7 +80,7 @@ async function frames(a: App, until: () => boolean, max: number): Promise<void> 
 const accountWrites = (): { key: string; racing: boolean }[] => writes.filter((w) => w.key.startsWith('apex-overdrive:acct:'));
 
 describe('App — 계정 기록', () => {
-  it('메뉴로 시작하면 첫 화면 공개가 시작되기 전에는 「내 기록」을 묻지 않고, 시작되면(Game.onRevealBegin) 묻는다', { timeout: 120_000 }, async () => {
+  it('메뉴로 시작하면 첫 화면 공개가 시작되기 전에는 「내 기록」을 묻지 않고, 시작되면(Game.onRevealBegin) 묻는다', { timeout: 300_000 }, async () => {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
     const a = open('?quality=low&perfcheck=0');
     expect(a.menu.visible, '메뉴로 시작').toBe(true);

@@ -309,6 +309,25 @@ describe('ChallengeSession', () => {
     expect(store.dropped).toBe(false);
   });
 
+  it('retarget: 출발 전에 되살린 칸 최고를 이번 판 목표로 삼는다 — 아직 움직임이 없으면 목표 없이 그대로', () => {
+    const base = session(testGhosts(new MemStorage()));
+    lap(base);
+    const e = base.finish().entry!;
+    const store = testGhosts(new MemStorage());
+    store.applyServer([{ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs }]);
+    const s = session(store);
+    s.retarget();
+    expect(s.opponent).toBeUndefined();
+    expect(s.target).toBeUndefined();
+
+    expect(store.restoreBest(e, e.motion, e.marks)).toBe(true);
+    s.retarget();
+    expect(s.opponent?.lapMs).toBe(e.lapMs);
+    expect(s.opponentEntry?.motion).toBe(e.motion);
+    expect(s.target).toBe(s.opponent);
+    expect(s.targetEntry).toBe(s.opponentEntry);
+  });
+
   it('깨진 기록을 버린 뒤 끝낸 판은 그 칸의 첫 기록이 되어 다음 판의 목표가 된다', () => {
     const base = session(testGhosts(new MemStorage()));
     lap(base);

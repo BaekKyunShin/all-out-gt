@@ -1,0 +1,200 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CARS } from '../data/cars';
+import type { Surface } from '../data/challenge';
+import { trackById } from '../data/tracks';
+import type { MyChallengeRow } from '../online/types';
+import { needsRebuild, type GhostEntry, type GhostStore } from '../save/ghostStore';
+import { bareFixtureEntry, testGhosts } from '../save/ghostTestKit';
+import fixture from '../sim/race/lapFixture.json';
+import { buildTrack } from '../sim/track/track';
+import { calibrate } from '../sim/vehicle/calibrate';
+import { Vehicle } from '../sim/vehicle/vehicle';
+import { ChallengeSession } from './challengeSession';
+import { GhostRebuild } from './ghostRebuild';
+import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS } from './rebuildQueue';
+
+const coast = buildTrack(trackById('coast')!.layout);
+
+/** 서버 「내 기록」 줄(사본에 넣으면 움직임 없는 칸 최고가 된다). */
+const rowOf = (e: GhostEntry): MyChallengeRow => ({
+  sim: e.sim,
+  trackId: e.trackId,
+  surface: e.surface,
+  carId: e.carId,
+  assists: e.assists,
+  lapMs: e.lapMs,
+  date: e.date,
+  inputs: e.inputs,
+});
+
+/** 그 기록들을 서버에서 받은 메모리 사본. */
+function copyWith(...entries: GhostEntry[]): GhostStore {
+  const store = testGhosts(null);
+  expect(store.applyServer(entries.map(rowOf))).toBe(true);
+  return store;
+}
+
+/** 부를 때마다 1ms 흐르는 가짜 시계. */
+function tickingClock(): () => number {
+  let ms = 0;
+  return () => ++ms;
+}
+
+/** 해안 코스에 둔 대기열(가짜 시계). */
+function coastQueue(): RebuildQueue {
+  const q = new RebuildQueue(tickingClock());
+  q.setTrack('coast', coast);
+  return q;
+}
+
+const bareAt = (store: GhostStore, surface: Surface = 'dry'): boolean => needsRebuild(store.slot('coast', surface)!.best!);
+
+/** 깨진 조작 기록(첫 advance에서 끝난다 — 고르는 순서만 볼 때). */
+const broken = (over: Partial<GhostEntry>): GhostEntry => bareFixtureEntry({ inputs: 'SRV', ...over });
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('RebuildQueue — 반투명한 차는 필요할 때만 되살린다', () => {
+  it('지금 트랙의 칸만 고른다 — 먼저 할 노면부터, 나머지는 노면 순', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = copyWith(
+      broken({ surface: 'dry' }),
+      broken({ surface: 'wet' }),
+      broken({ surface: 'snow' }),
+      broken({ trackId: 'city', surface: 'wet' }),
+    );
+    const q = coastQueue();
+    for (let k = 0; k < 6; k++) q.menuFrame(true, store, 'wet');
+    const tried = warn.mock.calls.map((c) => c[1] as { trackId: string; surface: Surface });
+    expect(tried.map((t) => `${t.trackId}:${t.surface}`)).toEqual(['coast:wet', 'coast:dry', 'coast:snow']);
+  });
+
+  it('메뉴가 바쁜 프레임(화면 전환·조건 미리보기)에는 돌지 않는다', () => {
+    const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+    const store = copyWith(bareFixtureEntry());
+    const q = coastQueue();
+    for (let k = 0; k < 20; k++) q.menuFrame(false, store, 'dry');
+    expect(advance).not.toHaveBeenCalled();
+    expect(bareAt(store)).toBe(true);
+  });
+
+  it('쉬는 프레임마다 advance 한 번(예산 3.5ms) — 끝나면 그 사본에 움직임을 채우고 더 돌지 않는다', () => {
+    const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+    const store = copyWith(bareFixtureEntry());
+    const q = coastQueue();
+    let frames = 0;
+    while (bareAt(store) && frames < 1000) {
+      q.menuFrame(true, store, 'dry');
+      frames++;
+      expect(advance).toHaveBeenCalledTimes(frames);
+    }
+    expect(MENU_BUDGET_MS).toBe(3.5);
+    expect(advance.mock.calls.every(([budget]) => budget === MENU_BUDGET_MS)).toBe(true);
+    // 판 짓기 한 번 + 조각 셋(가짜 시계로 조각 하나 1ms)씩 + 마무리 한 번
+    expect(frames).toBeGreaterThan(10);
+    const best = store.slot('coast', 'dry')!.best!;
+    expect(best.lapMs).toBe(fixture.lapMs);
+    expect(best.motion).not.toBe('');
+    expect(best.marks).not.toBe('');
+    for (let k = 0; k < 5; k++) q.menuFrame(true, store, 'dry');
+    expect(advance).toHaveBeenCalledTimes(frames);
+  });
+
+  it('계정 사본이 바뀌면 하던 되살리기를 버린다 — 다른 사본에 채우지 않고, 돌아오면 처음부터', () => {
+    const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+    const mine = copyWith(bareFixtureEntry());
+    const other = testGhosts(null);
+    const q = coastQueue();
+    for (let k = 0; k < 3; k++) q.menuFrame(true, mine, 'dry');
+    const first = advance.mock.contexts[0];
+    expect(new Set(advance.mock.contexts)).toEqual(new Set([first]));
+    for (let k = 0; k < 100; k++) q.menuFrame(true, other, 'dry');
+    expect(advance).toHaveBeenCalledTimes(3);
+    expect(bareAt(mine)).toBe(true);
+    q.menuFrame(true, mine, 'dry');
+    expect(advance.mock.contexts[3]).not.toBe(first);
+  });
+
+  it('두 사본에 같은 기록이 있어도 사본이 바뀌면 그 사본 것으로 새로 되살린다 — 앞 사본에는 채우지 않는다', () => {
+    const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+    const a = copyWith(bareFixtureEntry());
+    const b = copyWith(bareFixtureEntry());
+    const q = coastQueue();
+    for (let k = 0; k < 3; k++) q.menuFrame(true, a, 'dry');
+    for (let k = 0; k < 1000 && bareAt(b); k++) q.menuFrame(true, b, 'dry');
+    expect(advance.mock.contexts[3]).not.toBe(advance.mock.contexts[0]);
+    expect(bareAt(b)).toBe(false);
+    expect(bareAt(a)).toBe(true);
+  });
+
+  it('되살리지 못한 기록(mismatch)은 그 페이지 동안 다시 달리지 않는다 — 같은 칸에 다른 기록이 오면 그것은 되살린다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+    const store = copyWith(bareFixtureEntry({ lapMs: fixture.lapMs + 1 }));
+    const q = coastQueue();
+    for (let k = 0; k < 1000 && warn.mock.calls.length === 0; k++) q.menuFrame(true, store, 'dry');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain('결정론');
+    const calls = advance.mock.calls.length;
+    // 버리지 않았다(다음 서버 답이 어차피 다시 넣는다) — 그래도 다시 달리지 않는다.
+    expect(bareAt(store)).toBe(true);
+    for (let k = 0; k < 100; k++) q.menuFrame(true, store, 'dry');
+    expect(advance).toHaveBeenCalledTimes(calls);
+    expect(q.waiting(store, 'dry')).toBe(false);
+    // 서버가 같은 칸에 더 빠른 다른 판을 주면 그 판은 되살린다.
+    store.applyServer([rowOf(bareFixtureEntry())]);
+    expect(q.waiting(store, 'dry')).toBe(true);
+    for (let k = 0; k < 1000 && bareAt(store); k++) q.menuFrame(true, store, 'dry');
+    expect(store.slot('coast', 'dry')!.best!.lapMs).toBe(fixture.lapMs);
+    expect(bareAt(store)).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  describe('기록 도전 출발 — 그 칸이 아직이면 신호등을 붙잡고 마저 되살린다', () => {
+    const spec = CARS.find((c) => c.id === fixture.carId)!;
+    const setup = { carId: spec.id, paint: 0, trackId: 'coast', timeOfDay: 'day', weather: 'clear', assists: 0 } as const;
+
+    it('프레임마다 예산 8ms로 돌며 기다리고, 끝나면 놓는다 — 판 묶음은 되살린 기록을 목표로 삼는다', () => {
+      const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+      const store = copyWith(bareFixtureEntry());
+      const q = coastQueue();
+      // 메뉴에서 몇 프레임 돌다 출발했다(하던 것을 이어 간다).
+      for (let k = 0; k < 3; k++) q.menuFrame(true, store, 'dry');
+      const session = new ChallengeSession(store, setup, coast, new Vehicle(calibrate(spec)));
+      expect(session.opponent).toBeUndefined();
+      expect(q.waiting(store, 'dry')).toBe(true);
+      let held = 0;
+      while (q.hold(store, 'dry')) held++;
+      expect(held).toBeGreaterThan(1);
+      expect(START_BUDGET_MS).toBe(8);
+      expect(advance.mock.calls.slice(3).every(([budget]) => budget === START_BUDGET_MS)).toBe(true);
+      expect(new Set(advance.mock.contexts).size).toBe(1);
+      expect(q.hold(store, 'dry')).toBe(false);
+      session.retarget();
+      expect(session.opponent?.lapMs).toBe(fixture.lapMs);
+      expect(session.opponentEntry?.motion).not.toBe('');
+    });
+
+    it('mismatch면 기다림을 풀고 목표 없이 달린다(첫 판처럼)', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const store = copyWith(bareFixtureEntry({ lapMs: fixture.lapMs + 1 }));
+      const q = coastQueue();
+      const session = new ChallengeSession(store, setup, coast, new Vehicle(calibrate(spec)));
+      let held = 0;
+      while (q.hold(store, 'dry') && held < 1000) held++;
+      expect(held).toBeGreaterThan(1);
+      expect(q.hold(store, 'dry')).toBe(false);
+      session.retarget();
+      expect(session.opponent).toBeUndefined();
+    });
+
+    it('그 칸이 되살릴 기록이 아니면 붙잡지 않고 다른 칸도 돌리지 않는다', () => {
+      const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+      const store = copyWith(bareFixtureEntry({ surface: 'wet' }));
+      const q = coastQueue();
+      expect(q.waiting(store, 'dry')).toBe(false);
+      expect(q.hold(store, 'dry')).toBe(false);
+      expect(advance).not.toHaveBeenCalled();
+    });
+  });
+});

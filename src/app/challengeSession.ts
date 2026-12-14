@@ -81,7 +81,7 @@ export class ChallengeSession {
 
   /**
    * 저장소에서 칸(트랙 × 노면)의 최고 기록을 목표로 풀고, 첫 판을 준비한다(차를 출발 자리에 세운다). 최고 기록이 아직 움직임을 만들지 않은
-   * 서버 기록(needsRebuild)이면 목표 없이 겨룬다 — 버리지 않는다(되살리면 다음 묶음부터 목표가 된다).
+   * 서버 기록(needsRebuild)이면 목표 없이 시작한다 — 버리지 않는다(Game이 출발 전에 되살려 retarget한다).
    * 출발선·시작 자리·그립·보조·부스트는 기록 조건(트랙·차·노면·보조 단계)에서 soloStart로 정해 기록과 물리가 어긋날 수 없다.
    * track = Game이 setup.trackId의 정의로 지은 트랙, vehicle = setup.carId로 보정한 플레이어 차(판마다 다시 쓴다).
    */
@@ -92,17 +92,32 @@ export class ChallengeSession {
     this.start = soloStart({ trackId: setup.trackId, carId: setup.carId, surface, assists: setup.assists }, track);
     this.vehicle = vehicle;
     this.keepInputs = options.keepInputs ?? true;
-    const best = store.slot(setup.trackId, surface)?.best;
-    if (best && !needsRebuild(best)) {
-      try {
-        this.target = playbackOf(best);
-        this.targetEntry = best;
-      } catch {
-        // 대비용(저장소가 읽을 때·받을 때 이미 풀어 본다): 풀리지 않으면 저장소에서도 버리고(차별 최고는 남는다) 목표 없이 겨룬다.
-        store.discardBest(setup.trackId, surface);
-      }
-    }
+    this.loadTarget();
     this.run = this.prepare();
+  }
+
+  /**
+   * 칸 최고를 다시 읽어 이번 판 목표로 삼는다: 움직임 없는 기록을 Game이 되살린 뒤, 신호등을 붙잡아 둔 출발 전에만 부른다.
+   * 되살리지 못했으면(아직 움직임 없음) 그대로.
+   */
+  retarget(): void {
+    this.loadTarget();
+    this.against = this.target;
+    this.againstEntry = this.targetEntry;
+  }
+
+  /** 칸 최고를 목표로 푼다. 없거나 아직 움직임 없는 기록이면 그대로 둔다. */
+  private loadTarget(): void {
+    const { trackId, surface } = this.course;
+    const best = this.store.slot(trackId, surface)?.best;
+    if (!best || needsRebuild(best)) return;
+    try {
+      this.target = playbackOf(best);
+      this.targetEntry = best;
+    } catch {
+      // 대비용(저장소가 읽을 때·받을 때 이미 풀어 본다): 풀리지 않으면 저장소에서도 버리고(차별 최고는 남는다) 목표 없이 겨룬다.
+      this.store.discardBest(trackId, surface);
+    }
   }
 
   /** 이 묶음의 코스(트랙 × 노면 — 기록 칸이자 온라인 순위표 단위). 결과 화면의 「L 랭킹」가 연다(저장하지 못한 판에서도 맞게). */
