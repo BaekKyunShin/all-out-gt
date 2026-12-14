@@ -18,8 +18,13 @@ export const LIMITS = {
   login: { max: 10, windowSec: 15 * 60 },
   /** 로그인 시도 — 닉네임 키 변환 값(nickSubject)당(주소 무관). 여러 주소(봇넷)로 한 계정의 비밀번호를 두드리는 것을 막는다. */
   loginNick: { max: 50, windowSec: 15 * 60 },
-  /** 가입 — 접속 주소 변환 값당. */
-  signup: { max: 5, windowSec: 3600 },
+  /**
+   * 가입 — 가입 브라우저 쿠키 변환 값(deviceSubject)당. 쿠키를 들고 온 가입만 주소 한도보다 먼저 센다(여기서 막힌 요청은 주소 몫을 쓰지
+   * 않는다). 쿠키를 지우면 피할 수 있지만, 보통 브라우저 하나가 계정을 쌓는 일을 주소 한도보다 일찍 막는다.
+   */
+  signupDevice: { max: 5, windowSec: 3600 },
+  /** 가입 — 접속 주소 변환 값당. 한 집·PC방처럼 주소를 같이 쓰는 여러 브라우저를 위해 넉넉히(쿠키 없는 가입은 이것만 센다). */
+  signupIp: { max: 30, windowSec: 3600 },
   /** 닉네임 확인 — 접속 주소 변환 값당. 입력 중 바로 알리기(설계 2-0)가 글자를 칠 때마다 묻는다 — 넉넉히. */
   nickCheck: { max: 120, windowSec: 3600 },
   /**
@@ -85,6 +90,9 @@ export function ipSubject(req: Request, salt: string): string {
  * 한도 기록에 그대로 남기지 않는다(설계 1절 — 받는 정보는 닉네임·비밀번호뿐). 'nick:'을 앞에 붙여 주소 대상과 겹치지 않게 한다.
  */
 export const nickSubject = (key: string, salt: string): string => salted(salt, `nick:${key}`);
+
+/** 가입 한도의 브라우저 쪽 대상: 가입 브라우저 쿠키 값에 같은 소금을 섞은 SHA-256 hex. 'device:'를 앞에 붙여 다른 대상과 겹치지 않게 한다. */
+export const deviceSubject = (value: string, salt: string): string => salted(salt, `device:${value}`);
 
 function salted(salt: string, text: string): string {
   if (salt.length < MIN_SALT) throw new Error(`한도 대상 변환: 소금은 ${MIN_SALT}자 이상이어야 한다`);

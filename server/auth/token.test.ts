@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { clearSessionCookie, isHttps, newToken, readToken, renewSessionCookie, SESSION_COOKIE, sessionCookie, tokenHash } from './token';
+import {
+  clearSessionCookie,
+  DEVICE_COOKIE,
+  deviceCookie,
+  isHttps,
+  newDevice,
+  newToken,
+  readDevice,
+  readToken,
+  renewSessionCookie,
+  SESSION_COOKIE,
+  sessionCookie,
+  tokenHash,
+} from './token';
 
 /** 로그인 열쇠·쿠키(설계 3-2): 무작위 32바이트, 서버에는 SHA-256 값만, 브라우저에는 HttpOnly 쿠키로만. */
 
@@ -57,6 +70,35 @@ describe('쿠키', () => {
   it('isHttps: 앞단이 http로 넘겨도 x-forwarded-proto가 https면 https', () => {
     expect(isHttps(new Request('http://internal:3000/api/me', { headers: { 'x-forwarded-proto': 'https' } }))).toBe(true);
     expect(isHttps(new Request('https://all-out-gt.vercel.app/api/me', { headers: { 'x-forwarded-proto': 'http' } }))).toBe(false);
+  });
+});
+
+describe('가입 브라우저 쿠키(가입 한도의 브라우저 쪽 대상)', () => {
+  it('새 값: 무작위 16바이트 base64url(22자) — 매번 다르다', () => {
+    const values = new Set(Array.from({ length: 50 }, newDevice));
+    expect(values.size).toBe(50);
+    for (const v of values) expect(v).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(Buffer.from([...values][0]!, 'base64url')).toHaveLength(16);
+  });
+
+  it('로그인 쿠키와 같은 속성(/api · HttpOnly · Strict)으로 1년 — secure면 Secure', () => {
+    expect(DEVICE_COOKIE).toBe('aog_device');
+    const v = newDevice();
+    expect(deviceCookie(v, true)).toBe(`aog_device=${v}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure`);
+    expect(deviceCookie(v, false)).toBe(`aog_device=${v}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000`);
+  });
+
+  it('readDevice: 여러 쿠키 사이에서 aog_device만 찾는다', () => {
+    const v = newDevice();
+    expect(readDevice(withCookie(`aog_session=${newToken()}; aog_device=${v}; theme=dark`))).toBe(v);
+    expect(readDevice(withCookie(`aog_device=${v}`))).toBe(v);
+  });
+
+  it('readDevice: 없거나 모양이 틀리면(길이 · base64url 밖의 글자) undefined', () => {
+    const v = newDevice();
+    for (const cookie of [undefined, '', 'aog_device=', `aog_session=${v}`, `aog_device=${v.slice(1)}`, `aog_device=${v}A`, `aog_device=${v.slice(1)}+`, `aog_device=${v.slice(1)}=`, `aog_device=${v.slice(1)}%`]) {
+      expect(readDevice(withCookie(cookie)), cookie).toBeUndefined();
+    }
   });
 });
 

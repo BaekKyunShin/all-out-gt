@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { memoryDb, type MemoryDb } from './db/memory';
-import { firstBlocked, hit, ipSubject, LIMITS, nickSubject, type LimitKind } from './limits';
+import { deviceSubject, firstBlocked, hit, ipSubject, LIMITS, nickSubject, type LimitKind } from './limits';
 
 /** 횟수 제한(설계 3-5). PGlite 하나를 파일 전체가 같이 쓰니 시험마다 대상 이름을 다르게 둔다. */
 
@@ -32,7 +32,8 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
       loginIp: { max: 100, windowSec: 900 },
       login: { max: 10, windowSec: 900 },
       loginNick: { max: 50, windowSec: 900 },
-      signup: { max: 5, windowSec: 3600 },
+      signupDevice: { max: 5, windowSec: 3600 },
+      signupIp: { max: 30, windowSec: 3600 },
       nickCheck: { max: 120, windowSec: 3600 },
       submit: { max: 100, windowSec: 3600 },
       submitIp: { max: 300, windowSec: 3600 },
@@ -42,10 +43,10 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
   });
 
   it('firstBlocked: 차례로 세어 처음 막힌 종류를 답하고, 그 뒤는 세지 않는다(모두 통과면 undefined)', async () => {
-    expect(await firstBlocked(db, [['signup', '차례-가'], ['nickCheck', '차례-가']])).toBeUndefined();
+    expect(await firstBlocked(db, [['signupDevice', '차례-가'], ['nickCheck', '차례-가']])).toBeUndefined();
     expect(await rows('차례-가')).toBe(2);
-    await past('signup', '차례-나', 1, LIMITS.signup.max);
-    expect(await firstBlocked(db, [['nickCheck', '차례-다'], ['signup', '차례-나'], ['nickCheck', '차례-라']])).toBe('signup');
+    await past('signupDevice', '차례-나', 1, LIMITS.signupDevice.max);
+    expect(await firstBlocked(db, [['nickCheck', '차례-다'], ['signupDevice', '차례-나'], ['nickCheck', '차례-라']])).toBe('signupDevice');
     expect(await rows('차례-다')).toBe(1);
     expect(await rows('차례-라')).toBe(0);
   });
@@ -57,9 +58,9 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
   });
 
   it('대상·종류가 다르면 따로 센다', async () => {
-    for (let i = 0; i < LIMITS.signup.max; i++) await hit(db, 'signup', '따로-가');
-    expect(await hit(db, 'signup', '따로-가')).toBe(true);
-    expect(await hit(db, 'signup', '따로-나')).toBe(false);
+    for (let i = 0; i < LIMITS.signupDevice.max; i++) await hit(db, 'signupDevice', '따로-가');
+    expect(await hit(db, 'signupDevice', '따로-가')).toBe(true);
+    expect(await hit(db, 'signupDevice', '따로-나')).toBe(false);
     expect(await hit(db, 'nickCheck', '따로-가')).toBe(false);
   });
 
@@ -71,8 +72,8 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
   });
 
   it('한 시간 지난 기록은 다음 요청 때 지운다(접속 주소 변환 값도 한 시간만 남는다)', async () => {
-    await past('signup', '지움-옛', 61, 3);
-    await past('signup', '지움-새', 59, 3);
+    await past('signupIp', '지움-옛', 61, 3);
+    await past('signupIp', '지움-새', 59, 3);
     await hit(db, 'submit', '아무나');
     expect(await rows('지움-옛')).toBe(0);
     expect(await rows('지움-새')).toBe(3);
@@ -130,6 +131,20 @@ describe('접속 주소 변환(ipSubject)', () => {
     expect(() => of('203.0.113.7', '')).toThrow();
     expect(() => of('203.0.113.7', '0123456789abcde')).toThrow();
     expect(() => of('203.0.113.7', '0123456789abcdef')).not.toThrow();
+  });
+});
+
+describe('가입 브라우저 쿠키 변환(deviceSubject — 가입 한도의 브라우저 쪽 대상)', () => {
+  const SALT = '소금-0123456789abcdef';
+
+  it('소금 + "device:" + 쿠키 값의 SHA-256 — 쿠키 값은 한도 기록에 남지 않고, 같은 글자의 주소·닉네임 대상과 겹치지 않는다', () => {
+    const v = deviceSubject('AAAAAAAAAAAAAAAAAAAAAA', SALT);
+    expect(v).toBe(sha(`${SALT}device:AAAAAAAAAAAAAAAAAAAAAA`));
+    expect(v).not.toBe(nickSubject('AAAAAAAAAAAAAAAAAAAAAA', SALT));
+  });
+
+  it('소금이 16자보다 짧으면 예외', () => {
+    expect(() => deviceSubject('AAAAAAAAAAAAAAAAAAAAAA', '0123456789abcde')).toThrow();
   });
 });
 

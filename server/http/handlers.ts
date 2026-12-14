@@ -3,10 +3,10 @@ import { isChallengeTrack, trackById } from '../../src/data/tracks';
 import type { AccountAnswer, ApiError, ApiErrorCode, MyRecordsAnswer, NickAnswer, OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
 import { deleteAccount, login, logout, me, nickAvailable, signup, type SignedIn } from '../accounts';
-import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
+import { clearSessionCookie, deviceCookie, isHttps, newDevice, readDevice, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
-import { ipSubject } from '../limits';
+import { deviceSubject, ipSubject } from '../limits';
 import { addRaceResult, getMyRecords } from '../myRecords';
 import type { Failure, Outcome } from '../outcome';
 import { publicOrigin } from '../origin';
@@ -23,17 +23,18 @@ import { getBoard, submitRecord, type SubmitResult } from '../records';
  *   폼이 사전 확인 없이 보낼 수 있다), MAX_BODY자를 넘으면 413, JSON이 아니거나 모양이 틀리면 400 body. 로그아웃은 몸통을 읽지 않는다.
  * 답은 늘 JSON(오류는 `{ error, detail? }` — 코드와 상태는 src/online/types.ts의 ApiErrorCode)이고 저장하지 않는다(no-store).
  * 열쇠는 쿠키로만 오간다. 쓴 지 하루 넘은 로그인은 쓰는 순간 쿠키를 다시 주고, 모르는(만료된) 열쇠가 오면 쿠키를 지운다.
+ * 가입 답에는 가입 브라우저 쿠키(가입 한도의 브라우저 쪽 대상)도 붙인다(들고 오지 않았을 때).
  * 예상 못 한 오류는 500 server + 로그 한 줄(경로와 오류 문장만 — 몸통·열쇠·비밀번호는 남기지 않는다).
  */
 
 export interface Deps {
   db: Db;
-  /** 한도 대상(접속 주소 · 로그인의 닉네임 키) 변환 소금(16자 이상 — 배포는 LIMIT_SALT). */
+  /** 한도 대상(접속 주소 · 로그인의 닉네임 키 · 가입 브라우저 쿠키) 변환 소금(16자 이상 — 배포는 LIMIT_SALT). */
   ipSalt: string;
   /** 공개 출처 말고도 받을 Origin(배포는 ALLOWED_ORIGINS — 앞단 머리글이 예상과 달라도 진짜 사이트는 받게). */
   allowedOrigins?: readonly string[];
   /**
-   * 참이면 로그인 쿠키에 늘 Secure(배포 — 공개 주소는 https뿐이라 앞단 머리글에 기대지 않는다). 없으면 공개 출처가 https일 때만
+   * 참이면 쿠키(로그인 · 가입 브라우저)에 늘 Secure(배포 — 공개 주소는 https뿐이라 앞단 머리글에 기대지 않는다). 없으면 공개 출처가 https일 때만
    * (개발·미리보기의 http://localhost에서는 빼야 브라우저가 받는다).
    */
   secureCookies?: boolean;
@@ -75,12 +76,20 @@ export async function handle(route: Route, req: Request, deps: Deps | undefined)
 }
 
 const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Response>>> = {
+  // 가입 한도는 브라우저 쿠키(들고 왔으면) → 접속 주소 두 겹. 쿠키가 없던(모양이 틀린 것 포함) 브라우저에는 새 값을 답에 붙인다 — 성공·실패 모두
   async signup(req, deps) {
     const { db, ipSalt } = deps;
-    const body = await readJson(req);
-    if (body instanceof Response) return body;
-    if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
-    return signedIn(req, deps, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt)));
+    const device = readDevice(req);
+    const answer = async (): Promise<Response> => {
+      const body = await readJson(req);
+      if (body instanceof Response) return body;
+      if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
+      const deviceSub = device === undefined ? undefined : deviceSubject(device, ipSalt);
+      return signedIn(req, deps, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt), deviceSub));
+    };
+    const res = await answer();
+    if (device === undefined) res.headers.append('set-cookie', deviceCookie(newDevice(), secure(req, deps)));
+    return res;
   },
 
   async login(req, deps) {
@@ -242,7 +251,7 @@ function clearCookie(req: Request, deps: Deps, res: Response): Response {
   return res;
 }
 
-/** 로그인 쿠키에 Secure를 붙이나: 배포(secureCookies)는 늘, 개발·미리보기는 공개 출처가 https일 때만. */
+/** 쿠키(로그인 · 가입 브라우저)에 Secure를 붙이나: 배포(secureCookies)는 늘, 개발·미리보기는 공개 출처가 https일 때만. */
 const secure = (req: Request, deps: Deps): boolean => deps.secureCookies === true || isHttps(req);
 
 function json(status: number, body: unknown, headers?: Record<string, string>): Response {

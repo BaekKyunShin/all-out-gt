@@ -26,6 +26,9 @@ beforeEach(async () => {
 /** 접속 주소 변환 값(ipSubject가 내는 값 자리 — 여기서는 아무 글자). */
 const IP_A = 'ip-가';
 const IP_B = 'ip-나';
+/** 가입 브라우저 쿠키 변환 값(deviceSubject가 내는 값 자리). */
+const DEVICE_A = 'device-가';
+const DEVICE_B = 'device-나';
 /** 한도 대상 변환 소금(배포는 LIMIT_SALT). */
 const SALT = 'test-salt-0123456789';
 /** 로그인 한도의 닉네임 대상(소금을 섞은 변환 값). */
@@ -79,11 +82,28 @@ describe('가입(signup)', () => {
     expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
   });
 
-  it('접속 주소당 한 시간에 5번 — 여섯째는 limited(다른 주소는 따로)', async () => {
-    await fill('signup', IP_A, LIMITS.signup.max);
-    expect(await signup(db, 'kim', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signup.windowSec });
+  it('접속 주소당 한 시간에 30번 — 31번째는 limited(다른 주소는 따로)', async () => {
+    await fill('signupIp', IP_A, LIMITS.signupIp.max);
+    expect(await signup(db, 'kim', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupIp.windowSec });
     expect(await count(`SELECT count(*)::int AS n FROM players`)).toBe(0);
     expect((await signup(db, 'kim', PW, IP_B)).ok).toBe(true);
+  });
+
+  it('브라우저 쿠키 대상이 오면 그 대상당 5번을 먼저 센다 — 여섯째는 limited, 그 요청은 주소 몫을 쓰지 않는다', async () => {
+    await fill('signupDevice', DEVICE_A, LIMITS.signupDevice.max);
+    expect(await signup(db, 'kim', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupDevice.windowSec });
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'signupIp'`)).toBe(0);
+    expect((await signup(db, 'kim', PW, IP_A, DEVICE_B)).ok).toBe(true);
+  });
+
+  it('브라우저 한도가 남아도 주소가 막히면 limited(주소 한도)', async () => {
+    await fill('signupIp', IP_A, LIMITS.signupIp.max);
+    expect(await signup(db, 'kim', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupIp.windowSec });
+  });
+
+  it('브라우저 쿠키 대상이 없으면 주소 한도만 센다', async () => {
+    await join('kim');
+    expect(await db.query(`SELECT kind, subject FROM limits`)).toEqual([{ kind: 'signupIp', subject: IP_A }]);
   });
 });
 
@@ -123,7 +143,7 @@ describe('로그인(login)', () => {
     vi.mocked(verifyPassword).mockClear();
     for (const pw of ['x'.repeat(65), '가'.repeat(MAX_BODY_LIKE)]) expect(await login(db, 'kim', pw, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
     expect(verifyPassword).not.toHaveBeenCalled();
-    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signup'`)).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signupIp'`)).toBe(0);
   });
 
   it('길이는 가입 때와 같이 완성형으로 센다 — 64자 한글을 풀어 써서(128자) 쳐도 들어간다', async () => {
@@ -274,7 +294,7 @@ describe('계정 지우기(deleteAccount)', () => {
     vi.mocked(verifyPassword).mockClear();
     expect(await deleteAccount(db, token, 'x'.repeat(65), IP_A, SALT)).toEqual({ ok: false, error: 'auth', detail: 'password' });
     expect(verifyPassword).not.toHaveBeenCalled();
-    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signup'`)).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signupIp'`)).toBe(0);
     expect(await me(db, token)).toMatchObject({ nickname: 'kim' });
   });
 

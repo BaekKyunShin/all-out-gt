@@ -13,10 +13,10 @@ import fixture from '../../src/sim/race/lapFixture.json';
 import { MAX_RECORD_TICKS } from '../../src/sim/step';
 import type { AssistLevel } from '../../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../../src/sim/version';
-import { SESSION_COOKIE } from '../auth/token';
+import { DEVICE_COOKIE, newDevice, SESSION_COOKIE } from '../auth/token';
 import type { Db } from '../db/db';
 import { memoryDb, type MemoryDb } from '../db/memory';
-import { ipSubject, LIMITS, nickSubject, type LimitKind } from '../limits';
+import { deviceSubject, ipSubject, LIMITS, nickSubject, type LimitKind } from '../limits';
 import { handle, MAX_BODY, type Deps, type Route } from './handlers';
 
 /** HTTP 처리기(설계 3-2 · 6절). Request를 직접 만들어 부른다. PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
@@ -75,6 +75,8 @@ const read = async <T = unknown>(res: Response) => ({ status: res.status, body: 
 const sessionSetCookie = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`));
 /** 다음 요청의 Cookie 머리글로 쓸 꼴. */
 const cookieFrom = (res: Response) => sessionSetCookie(res)!.split(';')[0]!;
+/** 답의 Set-Cookie 중 가입 브라우저 쿠키(없으면 undefined). */
+const deviceSetCookie = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith(`${DEVICE_COOKIE}=`));
 
 async function join(nickname = 'kim'): Promise<string> {
   const res = await post('signup', { nickname, password: PW });
@@ -135,6 +137,7 @@ describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 �
   it('http(개발 서버)에서는 쿠키에 Secure를 붙이지 않는다', async () => {
     const res = await post('signup', { nickname: 'kim', password: PW }, { site: 'http://localhost:5173' });
     expect(sessionSetCookie(res)).not.toContain('Secure');
+    expect(deviceSetCookie(res)).not.toContain('Secure');
   });
 
   it('배포(secureCookies)에서는 요청 주소·앞단 머리글이 http여도 모든 로그인 쿠키에 Secure — 가입 · 로그인 · 다시 주기 · 지우기', async () => {
@@ -149,6 +152,7 @@ describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 �
     const unknown = await send('me', { cookie: `${SESSION_COOKIE}=unknown-token` });
     const logout = await send('logout', { method: 'POST', cookie });
     for (const res of [signup, login, renewed, unknown, logout]) expect(sessionSetCookie(res)).toMatch(/; Secure$/);
+    expect(deviceSetCookie(signup)).toMatch(/; Secure$/);
   });
 });
 
@@ -295,10 +299,10 @@ describe('가입 · 로그인 · 로그아웃', () => {
     expect(await read(await post('signup', { nickname: 'kim', password: 'short' }))).toEqual({ status: 400, body: { error: 'password', detail: 'short' } });
     await join('kim');
     expect(await read(await post('signup', { nickname: 'KIM', password: PW }))).toEqual({ status: 409, body: { error: 'taken' } });
-    await fill('signup', myIp(), LIMITS.signup.max);
+    await fill('signupIp', myIp(), LIMITS.signupIp.max);
     const limited = await post('signup', { nickname: 'lee', password: PW });
     expect(await read(limited.clone())).toEqual({ status: 429, body: { error: 'limited' } });
-    expect(limited.headers.get('retry-after')).toBe(String(LIMITS.signup.windowSec));
+    expect(limited.headers.get('retry-after')).toBe(String(LIMITS.signupIp.windowSec));
   });
 
   it('로그인: 맞으면 새 쿠키, 틀리면 401 auth(없는 닉네임도 같다), 한도 429', async () => {
@@ -333,6 +337,69 @@ describe('가입 · 로그인 · 로그아웃', () => {
     expect(sessionSetCookie(res)).toMatch(/Max-Age=0/);
     expect((await call('me', { cookie })).status).toBe(401);
     expect((await post('logout')).status).toBe(200);
+  });
+});
+
+describe('가입 한도 두 겹(브라우저 쿠키 5 · 접속 주소 30)', () => {
+  const signupRows = async (kind: LimitKind) => (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM limits WHERE kind = $1`, [kind]))[0]!.n;
+  const device = (value: string) => `${DEVICE_COOKIE}=${value}`;
+
+  it('쿠키 없이 온 가입에는 새 브라우저 쿠키를 붙인다 — 성공·실패 모두(로그인 쿠키와 같은 속성, 1년)', async () => {
+    const shape = new RegExp(`^${DEVICE_COOKIE}=[A-Za-z0-9_-]{22}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure$`);
+    const ok = await post('signup', { nickname: 'kim', password: PW });
+    expect(ok.status).toBe(200);
+    expect(deviceSetCookie(ok)).toMatch(shape);
+    for (const failed of [await post('signup', { nickname: 'a', password: PW }), await post('signup', { nickname: 'lee' }), await post('signup', undefined, { raw: '{' })]) {
+      expect(failed.status).toBe(400);
+      expect(deviceSetCookie(failed)).toMatch(shape);
+    }
+    expect(deviceSetCookie(ok)).not.toBe(deviceSetCookie(await post('signup', { nickname: 'lee', password: PW })));
+  });
+
+  it('맞는 쿠키를 들고 오면 새로 주지 않고, 모양이 틀린 쿠키는 없는 것으로 친다(새로 주고 주소 한도만 센다)', async () => {
+    expect(deviceSetCookie(await post('signup', { nickname: 'kim', password: PW }, { cookie: device(newDevice()) }))).toBeUndefined();
+    expect(await signupRows('signupDevice')).toBe(1);
+    for (const [nickname, bad] of [['lee', newDevice().slice(1)], ['park', `${newDevice().slice(1)}.`]] as const) {
+      const res = await post('signup', { nickname, password: PW }, { cookie: device(bad) });
+      expect(res.status).toBe(200);
+      expect(deviceSetCookie(res)).toMatch(/^aog_device=[A-Za-z0-9_-]{22};/);
+    }
+    expect([await signupRows('signupDevice'), await signupRows('signupIp')]).toEqual([1, 3]);
+  });
+
+  it('같은 쿠키로 여섯째 가입은 429(+ Retry-After) — 그 요청은 주소 몫을 쓰지 않고, 다른 브라우저는 그대로 가입한다', async () => {
+    const first = await post('signup', { nickname: 'first', password: PW });
+    const cookie = deviceSetCookie(first)!.split(';')[0]!;
+    for (let i = 1; i <= LIMITS.signupDevice.max; i++) expect((await post('signup', { nickname: `kim${i}`, password: PW }, { cookie })).status).toBe(200);
+    const sixth = await post('signup', { nickname: 'kim6', password: PW }, { cookie });
+    expect(await read(sixth.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(sixth.headers.get('retry-after')).toBe(String(LIMITS.signupDevice.windowSec));
+    expect(deviceSetCookie(sixth)).toBeUndefined();
+    expect(await signupRows('signupIp')).toBe(1 + LIMITS.signupDevice.max);
+    expect((await post('signup', { nickname: 'other', password: PW }, { cookie: device(newDevice()) })).status).toBe(200);
+  });
+
+  it('브라우저 쪽 대상은 쿠키 값을 소금과 함께 변환한 값(쿠키 값은 한도 기록에 남지 않는다)', async () => {
+    const value = newDevice();
+    await fill('signupDevice', deviceSubject(value, SALT), LIMITS.signupDevice.max);
+    expect((await post('signup', { nickname: 'kim', password: PW }, { cookie: device(value) })).status).toBe(429);
+    expect((await db.query(`SELECT 1 FROM limits WHERE subject LIKE $1`, [`%${value}%`])).length).toBe(0);
+  });
+
+  it('쿠키 없이 한 주소에서 31번째 가입은 429(+ Retry-After) — 그 답에도 브라우저 쿠키를 붙인다', async () => {
+    await fill('signupIp', myIp(), LIMITS.signupIp.max);
+    const res = await post('signup', { nickname: 'kim', password: PW });
+    expect(await read(res.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(res.headers.get('retry-after')).toBe(String(LIMITS.signupIp.windowSec));
+    expect(deviceSetCookie(res)).toBeDefined();
+  });
+
+  it('한 주소에서 다른 쿠키(다른 브라우저)는 30번까지 — 31번째는 주소 한도로 429', async () => {
+    await fill('signupIp', myIp(), LIMITS.signupIp.max - 1);
+    expect((await post('signup', { nickname: 'kim', password: PW }, { cookie: device(newDevice()) })).status).toBe(200);
+    const over = await post('signup', { nickname: 'lee', password: PW }, { cookie: device(newDevice()) });
+    expect(over.status).toBe(429);
+    expect(over.headers.get('retry-after')).toBe(String(LIMITS.signupIp.windowSec));
   });
 });
 

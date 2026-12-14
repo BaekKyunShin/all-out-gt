@@ -55,13 +55,15 @@ export async function nickAvailable(db: Db, raw: string, ip: string): Promise<Ou
 /**
  * 가입하고 바로 로그인한다. 규칙(닉네임·비밀번호 길이)을 먼저 보고 — 친 글자를 고치는 데 가입 한도를 쓰지 않게 — 그다음 한도 → 변환 →
  * 선수와 열쇠를 한 문장으로 넣는다. 같은 키(대소문자·닮은 글자만 다름)가 있으면 고유 키 위반 → taken.
+ * 한도는 브라우저(device — 가입 브라우저 쿠키 변환 값, deviceSubject) → 주소 순이고 앞에서 막히면 뒤는 세지 않는다. device가 없으면 주소만.
  */
-export async function signup(db: Db, raw: string, pw: string, ip: string): Promise<Outcome<SignedIn>> {
+export async function signup(db: Db, raw: string, pw: string, ip: string, device?: string): Promise<Outcome<SignedIn>> {
   const nickProblem = checkNick(raw);
   if (nickProblem) return fail('nick', nickProblem);
   const pwProblem = checkPassword(pw);
   if (pwProblem) return fail('password', pwProblem);
-  if (await hit(db, 'signup', ip)) return limited('signup');
+  const blocked = await firstBlocked(db, device === undefined ? [['signupIp', ip]] : [['signupDevice', device], ['signupIp', ip]]);
+  if (blocked) return limited(blocked);
   const nickname = normalizeNick(raw);
   const token = newToken();
   try {

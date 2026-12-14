@@ -48,7 +48,7 @@ describe('DB 표(설계 3-4)', () => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [id, 2, 'coast', 'dry', 'porsche-911-gt3-rs', 'A', 1, 61234.567890123, 'QUJD'],
     );
-    await db.query(`INSERT INTO limits (kind, subject) VALUES ($1, $2)`, ['signup', 'ip-값']);
+    await db.query(`INSERT INTO limits (kind, subject) VALUES ($1, $2)`, ['signupIp', 'ip-값']);
 
     const [rec] = await db.query(`SELECT * FROM records WHERE player_id = $1`, [id]);
     expect(rec).toMatchObject({ player_id: id, sim_version: 2, track_id: 'coast', surface: 'dry', car_class: 'A', assists: 1, lap_ms: 61234.567890123, inputs: 'QUJD' });
@@ -56,7 +56,7 @@ describe('DB 표(설계 3-4)', () => {
     const [ses] = await db.query(`SELECT * FROM sessions WHERE token_hash = $1`, ['열쇠-표넷']);
     expect(ses).toMatchObject({ player_id: id });
     expect(ses!.last_seen).toBeInstanceOf(Date);
-    const [lim] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM limits WHERE kind = $1 AND subject = $2`, ['signup', 'ip-값']);
+    const [lim] = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM limits WHERE kind = $1 AND subject = $2`, ['signupIp', 'ip-값']);
     expect(lim).toEqual({ n: 1 });
     const raceId = await addRace(id, { timeOfDay: 'night', weather: 'snow', bestLapMs: 83456.789012345, won: true, distanceKm: 12.5 });
     const [race] = await db.query(`SELECT * FROM race_results WHERE id = $1`, [raceId]);

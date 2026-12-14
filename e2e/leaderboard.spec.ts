@@ -6,7 +6,8 @@ import { formatLapTime } from '../src/ui/hud/format';
 
 /**
  * 온라인 기록판(1-b) — 미리보기 서버(4173)의 /api는 메모리 PGlite(server/devApi.ts: 서버를 켤 때마다 빈 DB, 한 번 실행의 모든 시험·두 브라우저가 같이 쓴다).
- * - 가입은 접속 주소당 한 시간 5번(server/limits.ts — 미리보기는 x-forwarded-for가 없어 모두 한 주소)이라 계정은 한 실행에 하나만 만들고,
+ * - 가입은 접속 주소당 한 시간 30번(server/limits.ts — 미리보기는 x-forwarded-for가 없어 모두 한 주소, 시험마다 새 브라우저라 쿠키 한도는
+ *   쓰지 않는다)이라 계정은 한 실행에 하나만 만들고,
  *   끝나면 afterEach가 지운다(그 계정의 기록도 같이 지워져 같은 서버로 다시 돌려도 해안 코스·마른 노면 순위표가 비어 있다 — 1위 확인이
  *   순서에 기대지 않게). 시험이 시간 초과로 끊겨도 afterEach는 제 시간으로 돈다.
  * - 로그인 쿠키는 https일 때만 Secure(server/auth/token.ts)라 http://localhost에서 WebKit도 받는다. 그래도 WebKit(@smoke)은 로그인 없이
@@ -117,7 +118,7 @@ test.describe('계정 만들기부터 랭킹 1위까지', () => {
     const signup = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/signup' && r.request().method() === 'POST', { timeout: 10_000 });
     await page.keyboard.press('Enter');
     // 서버에 계정이 생겼는가는 가입 답으로 본다(카드가 안 닫혀도 계정이 남으면 지워야 한다).
-    expect((await signup).status(), '429면 가입 한도(한 시간 5번) — 4173 미리보기를 다시 켠다').toBe(200);
+    expect((await signup).status(), '429면 가입 한도(주소당 한 시간 30번) — 4173 미리보기를 다시 켠다').toBe(200);
     account = { password };
 
     // 성공하면 카드가 닫히고 설정 화면의 「계정」 줄에 닉네임.
