@@ -19,6 +19,13 @@ describe('로그인 상태(화면만)', () => {
     expect(sessionFromPreview('in', true)).toBeUndefined();
   });
 
+  it('미리보기: loading이면 「내 기록」을 받는 중(계정 기록 시안 — 로그인 기억이 있어 서버에 묻는 동안)', () => {
+    expect(sessionFromPreview({ loading: true }, true)).toBe('loading');
+    expect(sessionFromPreview({ loading: true, session: { nickname: 'a' } }, true)).toBe('loading');
+    expect(sessionFromPreview({ loading: true }, false)).toBeUndefined();
+    expect(sessionFromPreview({ loading: 'yes' }, true)).toBeUndefined();
+  });
+
   it('미리보기: 랩은 트랙 id → ms 숫자만, label이 있으면 함께', () => {
     expect(sessionFromPreview({ session: { nickname: ' GT_레이서 ' }, laps: { coast: 68_412, city: 64_905 }, label: '미리보기 예시' }, true)).toEqual({
       nickname: 'GT_레이서',

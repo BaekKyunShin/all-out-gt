@@ -94,6 +94,8 @@ const auth = initAuth((s) => {
   );
   const empty = document.querySelector<HTMLElement>('[data-acct-empty]');
   if (empty) empty.hidden = laps.length > 0;
+  // 「내 기록」을 받는 중(html[data-auth='loading'] — 카드는 빈 막대): 읽어 주는 프로그램에도 알린다.
+  document.getElementById('records')?.setAttribute('aria-busy', String(root.dataset.auth === 'loading'));
   showBestLap();
   if (motionOn) refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
 });

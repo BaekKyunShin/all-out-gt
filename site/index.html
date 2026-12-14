@@ -297,6 +297,23 @@
             </div>
             <p class="records__join">기록은 이 브라우저에 저장돼요.<br />기록 도전은 로그인하면 랭킹에 올라요.</p>
           </div>
+          <!-- 계정 기록 시안(로그인해야 기록이 남는다 — 미리보기에서만 보인다, site.css). Task 4.1이 붙이면 위 .records__local을 대신한다.
+               로그인 전: 두 서킷 자리(빈 랩) + 한 줄 + 로그인(게임의 계정 화면으로). -->
+          <div class="records__guest">
+            <dl class="records__facts is-ghost">
+              <div><dt>크레센트 베이 서킷</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
+              <div><dt>네오 시티 서킷</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
+            </dl>
+            <p class="records__hint">로그인하면 여기에 나와요.</p>
+            <a class="btn btn--line records__login" href="/play/?screen=account">로그인</a>
+          </div>
+          <!-- 받는 중(로그인 기억이 있어 서버에 묻는 동안, html[data-auth='loading']): 같은 자리에 빈 막대. 가짜 숫자는 보이지 않는다. -->
+          <div class="records__wait" aria-hidden="true">
+            <dl class="records__facts">
+              <div><dt>크레센트 베이 서킷</dt><dd><span class="skel"></span></dd></div>
+              <div><dt>네오 시티 서킷</dt><dd><span class="skel"></span></dd></div>
+            </dl>
+          </div>
           <!-- 로그인 후: 계정에 남은 트랙별 최고 랩(site/auth.ts). 서버가 없어 실제 사이트에서는 열리지 않는다. -->
           <div class="records__acct">
             <dl class="records__facts" data-acct-laps></dl>
