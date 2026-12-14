@@ -89,6 +89,17 @@ describe('내 기록(getMyRecords)', () => {
     ]);
   });
 
+  it('조작 기록 없이(inputs 거짓 — 랜딩): 같은 줄에서 조작 기록만 뺀다', async () => {
+    const a = await player('가');
+    const now = await putRecord(a, { inputs: 'QUJD' });
+    const old = await putRecord(a, { sim: SIM_VERSION - 1, lapMs: 60000, inputs: 'T0xE' });
+    expect((await getMyRecords(db, a, { inputs: false })).challenge).toStrictEqual([
+      { sim: SIM_VERSION - 1, trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 60000, date: old },
+      { sim: SIM_VERSION, trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 61000, date: now },
+    ]);
+    expect((await getMyRecords(db, a, { inputs: true })).challenge[1]!.inputs).toBe('QUJD');
+  });
+
   it('다른 선수의 줄은 섞이지 않는다', async () => {
     const [a, b] = [await player('가'), await player('나')];
     await putRecord(b);
@@ -161,12 +172,15 @@ describe('내 기록(getMyRecords)', () => {
         return db.query<T>(text, params);
       },
     };
-    const pending = getMyRecords(counted, a);
-    expect(calls).toBe(2); // 첫 답을 기다리기 전에 둘 다 보냈다
-    release();
-    const mine = await pending;
-    expect(calls).toBe(2);
-    expect([mine.challenge.length, mine.race.length]).toEqual([4, 2]);
+    for (const inputs of [true, false]) {
+      calls = 0;
+      const pending = getMyRecords(counted, a, { inputs });
+      expect(calls).toBe(2); // 첫 답을 기다리기 전에 둘 다 보냈다
+      release();
+      const mine = await pending;
+      expect(calls).toBe(2);
+      expect([mine.challenge.length, mine.race.length]).toEqual([4, 2]);
+    }
   });
 });
 

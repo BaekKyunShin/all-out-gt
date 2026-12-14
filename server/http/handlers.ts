@@ -128,11 +128,15 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
 
-  // GET: 내 기록(계정 번호·닉네임을 같이 — 랜딩이 요청 하나로 끝난다) · POST: 기록 올리기
+  // GET: 내 기록(계정 번호·닉네임을 같이 — 랜딩이 요청 하나로 끝난다. ?inputs=0이면 조작 기록 없이 — 랜딩) · POST: 기록 올리기
   async records(req, deps) {
     const { db, ipSalt } = deps;
     return asPlayer(req, deps, async ({ playerId, nickname }) => {
-      if (req.method === 'GET') return json(200, { id: playerId, nickname, ...(await getMyRecords(db, playerId)) } satisfies MyRecordsAnswer);
+      if (req.method === 'GET') {
+        const inputs = inputsFlag(new URL(req.url).searchParams);
+        if (inputs === undefined) return fail(400, 'query');
+        return json(200, { id: playerId, nickname, ...(await getMyRecords(db, playerId, { inputs })) } satisfies MyRecordsAnswer);
+      }
       const body = await readJson(req);
       if (body instanceof Response) return body;
       return submitAnswer(await submitRecord(db, playerId, body, ipSubject(req, ipSalt)));
@@ -162,6 +166,13 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return who.finish(json(200, board));
   },
 };
+
+/** 「내 기록」 주소의 inputs: 없으면 참, 하나뿐인 '0'·'1'이면 그 값, 그 밖(빈 값·다른 글자·여러 번)은 undefined(400 query). */
+function inputsFlag(q: URLSearchParams): boolean | undefined {
+  const v = q.getAll('inputs');
+  if (v.length === 0) return true;
+  return v.length === 1 && (v[0] === '0' || v[0] === '1') ? v[0] === '1' : undefined;
+}
 
 /** Origin이 공개 출처이거나 허용 목록에 있는가(없으면 거짓 — 브라우저는 GET이 아닌 요청에 늘 붙인다). */
 function sameSite(req: Request, deps: Deps): boolean {

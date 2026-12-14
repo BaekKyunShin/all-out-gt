@@ -544,6 +544,19 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect([body.challenge.length, body.race.length]).toEqual([1, 1]);
   });
 
+  it('?inputs=0(랜딩)이면 기록 도전 줄에 조작 기록을 싣지 않는다 · 1이면 싣는다 · 그 밖의 값은 400 query', async () => {
+    const cookie = await join();
+    expect((await post('records', real(), { cookie })).status).toBe(200);
+    const bare = await read<MyRecordsAnswer>(await call('records', { cookie, query: '?inputs=0' }));
+    expect(bare.status).toBe(200);
+    expect(bare.body.challenge).toHaveLength(1);
+    expect(bare.body.challenge[0]).not.toHaveProperty('inputs');
+    expect((await read<MyRecordsAnswer>(await call('records', { cookie, query: '?inputs=1' }))).body.challenge[0]!.inputs).toBe(fixture.inputs);
+    for (const query of ['?inputs=', '?inputs=false', '?inputs=0&inputs=1']) {
+      expect(await read(await call('records', { cookie, query })), query).toEqual({ status: 400, body: { error: 'query' } });
+    }
+  });
+
   it('레이스 판을 올리면(200 ok) 다음 「내 기록」에 바로 나온다 — 같은 판을 다시 보내도 200, 한 번만 센다', async () => {
     const cookie = await join();
     expect(await read<MyRecordsAnswer>(await call('records', { cookie }))).toMatchObject({ status: 200, body: { challenge: [], race: [] } });
