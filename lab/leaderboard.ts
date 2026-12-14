@@ -11,26 +11,37 @@ import plateResultDay from './plates/result-day.jpg';
 import plateResultSunset from './plates/result-sunset.jpg';
 import { outcomeView, type OutcomeView } from '../src/app/challengeOutcome';
 import { CARS } from '../src/data/cars';
+import { DRIVERS, shortName } from '../src/data/drivers';
 import { TRACKS } from '../src/data/tracks';
 import type { ApiFailure } from '../src/online/api';
-import type { Board, BoardRow, RankState } from '../src/online/types';
-import type { SubmitResult } from '../src/save/ghostStore';
+import type { Board, BoardRow, RaceResult, RankState } from '../src/online/types';
+import { GhostStore, type GhostEntry, type SubmitResult } from '../src/save/ghostStore';
 import { AccountState } from '../src/online/account';
+import { accountKey } from '../src/save/accountKeys';
+import { DeferredWriter } from '../src/save/deferredWriter';
+import { STILL_MOTION } from '../src/save/ghostTestKit';
+import { RaceStore } from '../src/save/raceStore';
 import { SaveStore, type StorageLike } from '../src/save/store';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
+import { SIM_VERSION } from '../src/sim/version';
+import { GUEST_RACE_LOGIN, GUEST_RACE_NOTE } from '../src/ui/copy';
 import { ChallengeResult } from '../src/ui/hud/ChallengeResult';
+import { Results, type ResultRow } from '../src/ui/hud/Results';
 import { h } from '../src/ui/kit/dom';
 import { FocusScope } from '../src/ui/kit/focus';
 import { dirFromCode } from '../src/ui/kit/focusNav';
 import { TRACK_MAP_H, stagger } from '../src/ui/kit/parts';
 import { retryKeyLabel } from '../src/ui/kit/platform';
 import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
+import { main, nextRaceCard } from '../src/ui/menu/screens/main';
+import { records } from '../src/ui/menu/screens/records';
 import { settings } from '../src/ui/menu/screens/settings';
 import { trackHeadData } from '../src/ui/menu/screens/setupModel';
-import type { MenuContext, MenuOnline } from '../src/ui/menu/types';
+import type { MenuContext, MenuOnline, MenuRecords, RecordsLoad, ScreenRender } from '../src/ui/menu/types';
 import { AccountCard, type AccountCardView } from '../src/ui/online/accountCard';
 import {
   ACCOUNT_TEXT,
+  LOGIN_REASON,
   NICK_CHECK_DELAY_MS,
   afterFailure,
   canSubmit,
@@ -61,6 +72,8 @@ import { resultLKey, type ResultLKey } from '../src/ui/online/rankLineModel';
  *       &from=results|settings|board               계정 카드를 연 곳(기본 결과 화면, 계정 지우기는 설정)
  *       &arrive=1|<초>                             순위 줄: 빈자리로 시작해 0.9초(또는 그 초) 뒤 숫자가 들어온다(실제 흐름)
  *       &fail=server|auth|limited|offline          계정 카드에서 보내면 나올 실패(기본: 계정 만들기 server, 로그인·지우기 auth)
+ * 계정 기록(로그인 필수 · 서버 원본 — 계정 기록 계획 Task 3.1)의 새 상태는 「계정 기록 —」 묶음들. 랜딩(site/)의 내 기록 카드는 이 페이지가 아니라
+ * /site/ 미리보기(html[data-preview] + 'preview:auth' — site/auth.ts)로 본다.
  * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 항목 · ←→ 등급 탭/값(순위 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
  */
 
@@ -243,10 +256,12 @@ const TAKEN = new Set(['speedster', 'kairo', '레드라인']);
 interface CardSetup extends Partial<AccountCardView> {
   mode: AccountCardView['mode'];
   focus?: string;
+  /** 카드를 연 곳(주소의 &from=이 먼저). 기본: 계정 지우기는 설정, 그 밖은 결과 화면. */
+  from?: string;
 }
 
 function showCard(setup: CardSetup): void {
-  const from = params.get('from') ?? (setup.mode === 'delete' ? 'settings' : 'results');
+  const from = params.get('from') ?? setup.from ?? (setup.mode === 'delete' ? 'settings' : 'results');
   const tod = params.get('tod') ?? (from === 'results' ? 'day' : 'sunset');
   if (from === 'results') {
     setPlate('result', tod);
@@ -483,10 +498,132 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
   labKeys(f);
 }
 
+// ── 계정 기록(로그인 필수 · 서버 원본 — Task 3.1): 로그인 전 레이스 결과 · 메인 카드 · 기록 화면 받기 ────────
+
+let raceNo = 0;
+/** 레이스 한 판(이 PC에서 낸 판 — 계정 사본에 더한다). */
+function raceResult(trackId: string, lapMs: number | null, over: Partial<RaceResult> = {}): RaceResult {
+  raceNo++;
+  return { id: `00000000-0000-4000-8000-${String(raceNo).padStart(12, '0')}`, trackId, carId: 'porsche-911-gt3-rs', timeOfDay: 'sunset', weather: 'clear', bestLapMs: lapMs, won: false, distanceKm: 10.5, ...over };
+}
+
+/** 기록 도전 한 칸 최고(움직임은 멈춘 차 한 프레임 — 화면에는 시각·차만 보인다). */
+function ghostEntry(over: Partial<GhostEntry>): GhostEntry {
+  return { format: 1, sim: SIM_VERSION, trackId: 'coast', surface: 'dry', carId: 'porsche-911-gt3-rs', paint: -1, timeOfDay: 'day', weather: 'clear', assists: 1, lapMs: 92_410, date: '2026-12-13T09:00:00.000Z', motion: STILL_MOTION, inputs: '', marks: '', ...over };
+}
+
+/** 가짜 계정 사본(로그인한 계정 1): 해안 레이스 최고 1:31.482(우승 포함 12판) · 도심 1:04.905 · 기록 도전 칸 셋. */
+function fakeRecords(): MenuRecords {
+  const writer = new DeferredWriter(() => false);
+  const race = new RaceStore(memoryStorage(), accountKey(1, 'race'), writer);
+  const ghosts = new GhostStore(memoryStorage(), accountKey(1, 'ghosts'), writer);
+  race.add(raceResult('coast', 91_482.6, { won: true }));
+  for (let i = 0; i < 7; i++) race.add(raceResult('coast', 93_000 + i * 410, { won: i % 3 === 0 }));
+  race.add(raceResult('city', 64_905.2, { carId: 'mclaren-720s', timeOfDay: 'night', weather: 'rain', won: true, distanceKm: 9.9 }));
+  for (let i = 0; i < 3; i++) race.add(raceResult('city', 66_200 + i * 530, { carId: 'mclaren-720s', distanceKm: 9.9 }));
+  ghosts.submit(ghostEntry({ lapMs: 92_410 }));
+  ghosts.submit(ghostEntry({ surface: 'wet', weather: 'rain', carId: 'nissan-gtr-nismo', lapMs: 97_863 }));
+  ghosts.submit(ghostEntry({ trackId: 'city', carId: 'mclaren-720s', lapMs: 65_118 }));
+  return { ghosts, race };
+}
+
+/**
+ * 메뉴 화면 하나를 게임과 같은 모듈로 그린다(가짜 MenuContext — 화면이 쓰는 것만). copy = 지금 계정 사본(없으면 로그인 전),
+ * load = 기록 화면의 「내 기록」 받기 상태(사본이 없을 때).
+ */
+function showMenuScreen(screen: 'main' | 'records', render: ScreenRender, opts: { copy?: MenuRecords; load?: RecordsLoad } = {}): Frame {
+  const tod = params.get('tod') ?? 'sunset';
+  setPlate('menu', tod);
+  const f = menuFrame(screen, tod);
+  const save = new SaveStore(memoryStorage());
+  const ctx = {
+    save,
+    on: { records: () => opts.copy, recordsLoad: () => opts.load, canFullscreen: () => true, toggleFullscreen: () => {} },
+    focus: f.focus,
+    back: () => {},
+    go: () => {},
+    openAccount: () => {},
+    openLeaderboard: () => {},
+    setPrompts: (p: readonly Prompt[]) => f.bar.set(p),
+  } as unknown as MenuContext;
+  const handle = render(ctx, f.view);
+  f.bar.set(handle.prompts);
+  // 메인 손님 꼴: 다음 레이스 카드를 게임의 같은 부품(nextRaceCard)의 손님 꼴로(게임은 Task 3.4에서 손님이면 이 꼴로 그린다).
+  if (screen === 'main' && !opts.copy) f.view.querySelector('.mn-next')?.replaceWith(nextRaceCard(f.view, save.data, undefined, true));
+  stagger(f.view);
+  const key = params.get('focus');
+  f.focus.reset(f.view, key === 'none' ? false : handle.focus);
+  labKeys(f);
+  return f;
+}
+
+/** 레이스 결과표(HUD 그대로): 8대 · 내가 2위. 드라이버는 가상 명단, 팀 색은 피트 간판의 팀 색. */
+const TEAM_COLOR: Record<string, string> = {
+  VEL: '#c8102e',
+  NOR: '#0b3d91',
+  AUR: '#00a19c',
+  IRN: '#2b2d31',
+  SOL: '#ffcc00',
+  KES: '#1f7a3a',
+  MER: '#5b2a86',
+  TIT: '#c9ced6',
+};
+const RACE_CARS = ['ferrari-812-competizione', 'porsche-911-gt3-rs', 'mclaren-720s', 'lamborghini-aventador-svj', 'nissan-gtr-nismo', 'audi-r8-v10', 'bmw-m4-csl', 'ford-mustang-gt500'];
+
+function raceRows(): ResultRow[] {
+  const name = (id: string): string => {
+    const c = CARS.find((x) => x.id === id);
+    return c ? `${c.brand} ${c.model}` : id;
+  };
+  return RACE_CARS.map((carId, i) => {
+    const player = i === 1;
+    const d = DRIVERS[i]!;
+    return {
+      position: i + 1,
+      name: name(carId),
+      ...(player ? {} : { driver: shortName(d), tag: d.tag, color: TEAM_COLOR[d.team] }),
+      timeMs: 281_406 + i * 1_870 + i * i * 410,
+      bestLapMs: 91_482 + ((i * 2711) % 2200) + (player ? -380 : 0),
+      isPlayer: player,
+    };
+  });
+}
+
+/**
+ * 로그인 전 레이스 결과(자리 두 시안): note = 결과표 아래 한 줄(GUEST_RACE_NOTE) + 조작 안내 줄 「L 로그인」 ·
+ * bar = 결과표는 그대로, 조작 안내 줄의 L 칸 이름이 안내(GUEST_RACE_LOGIN) · member = 로그인한 지금 모습(견주기용).
+ */
+function showRaceResult(kind: 'note' | 'bar' | 'member'): void {
+  setPlate('result', params.get('tod') ?? 'day');
+  const hud = h('div', 'hud', uiRoot);
+  new Results(hud).show(raceRows(), '레이스 결과', {
+    position: 2,
+    total: 8,
+    // 배경판은 네오 시티 결승 직후(낮)
+    subtitle: `${TRACKS.find((t) => t.id === 'city')!.name.ko} · 3랩 · 낮 · 맑음`,
+    ...(kind === 'note' ? { note: GUEST_RACE_NOTE } : {}),
+  });
+  const f = menuFrame('results', 'day');
+  const login: Prompt[] = kind === 'member' ? [] : [{ keys: [LOGIN_KEY], label: kind === 'bar' ? GUEST_RACE_LOGIN : '로그인' }];
+  f.bar.set([{ keys: ['R'], label: '다시 시작' }, { keys: ['M'], label: '메뉴로' }, ...login]);
+}
+
+/** 계정 카드 — 로그인 문(손님이 기록 도전 · 기록 · 랭킹을 골랐다): 메인에서 연 카드(배경은 메뉴판). */
+const gate = (name: string, what: string, reason: keyof typeof LOGIN_REASON, setup: Partial<CardSetup> = {}): State => ({
+  name,
+  what,
+  show: () => showCard({ mode: 'signup', from: 'main', reason: LOGIN_REASON[reason], ...setup }),
+});
+
 // ── 시안 키(대충): 실제 입력 규칙(입력칸에서 키 가로채지 않기 — 5.1)은 메뉴가 맡는다 ──
+
+/** 지금 그린 틀의 키 듣기(같은 상태를 다시 그리면 — 기록 화면 다시 시도 — 옛 틀의 듣기는 끊는다). */
+let labKeysOff: AbortController | undefined;
 
 function labKeys(f: Frame, opts: { horizontal?: boolean; enter?: () => void } = {}): void {
   const horizontal = opts.horizontal ?? true;
+  labKeysOff?.abort();
+  labKeysOff = new AbortController();
   addEventListener('keydown', (e) => {
     const typing = e.target instanceof HTMLInputElement;
     const dir = dirFromCode(e.code);
@@ -502,7 +639,7 @@ function labKeys(f: Frame, opts: { horizontal?: boolean; enter?: () => void } = 
       if (opts.enter && (typing || f.focus.current?.classList.contains('ol-card__submit') === false)) opts.enter();
       else f.focus.current?.click();
     }
-  });
+  }, { signal: labKeysOff.signal });
 }
 
 // ── 상태 목록 ─────────────────────────────────────────────────────────────
@@ -583,13 +720,70 @@ const SECTIONS: { title: string; states: State[] }[] = [
   {
     title: '설정 화면 「계정」 줄',
     states: [
-      { name: 'settings-guest', what: '로그인 전(로그인 단추에 포커스)', show: () => showSettings({ kind: 'guest' }, 'login') },
+      { name: 'settings-guest', what: '로그인 전(로그인 단추에 포커스) — 계정 기록 새 문구(기록이 계정에 남는다)', show: () => showSettings({ kind: 'guest' }, 'login') },
       { name: 'settings-member', what: '로그인(닉네임 · 로그아웃 · 계정 지우기)', show: () => showSettings({ kind: 'member', nickname: MY_NICK }, 'logout') },
       { name: 'settings-logout', what: '로그아웃 확인(한 번 더 누르기)', show: () => showSettings({ kind: 'member', nickname: MY_NICK, armed: true }, 'logout') },
       { name: 'settings-long', what: '긴 닉네임(12자)으로 로그인', show: () => showSettings({ kind: 'member', nickname: '오늘도한계를넘는드라이버' }, 'remove') },
     ],
   },
 ];
+
+SECTIONS.push(
+  {
+    title: '계정 기록 — 로그인 요구(손님이 고르면 계정 카드가 대신 열림)',
+    states: [
+      gate('gate-challenge', '기록 도전 — 이 PC에서 처음(계정 만들기 탭)', 'challenge'),
+      gate('gate-challenge-login', '기록 도전 — 로그인한 적 있음(로그인 탭, 닉네임 미리 채움 · 비밀번호에 포커스)', 'challenge', { mode: 'login', nick: MY_NICK }),
+      gate('gate-records', '기록 화면 — 계정 만들기 탭', 'records'),
+      gate('gate-records-login', '기록 화면 — 로그인 탭', 'records', { mode: 'login', nick: MY_NICK }),
+      gate('gate-leaderboard', '랭킹(L) — 계정 만들기 탭', 'leaderboard'),
+      gate('gate-leaderboard-login', '랭킹(L) — 로그인 탭', 'leaderboard', { mode: 'login', nick: MY_NICK }),
+    ],
+  },
+  {
+    title: '계정 기록 — 로그인 전 레이스',
+    states: [
+      { name: 'race-guest-note', what: '결과표 아래 한 줄 + 조작 안내 줄 「L 로그인」', show: () => showRaceResult('note') },
+      { name: 'race-guest-bar', what: '결과표는 그대로, 조작 안내 줄의 L 칸이 안내', show: () => showRaceResult('bar') },
+      { name: 'race-member', what: '로그인(지금 모습 — 견주기용)', show: () => showRaceResult('member') },
+      { name: 'main-guest', what: '메인 「다음 레이스」 손님 꼴(최고 랩 칸 없음)', show: () => void showMenuScreen('main', main) },
+      { name: 'main-member', what: '메인 「다음 레이스」 로그인(최고 랩 — 견주기용)', show: () => void showMenuScreen('main', main, { copy: fakeRecords() }) },
+    ],
+  },
+  {
+    title: '계정 기록 — 기록 화면 「내 기록」 받기',
+    states: [
+      { name: 'records-copy', what: '사본 있음(조용히 채움 — 평소 모습)', show: () => void showMenuScreen('records', records, { copy: fakeRecords() }) },
+      {
+        name: 'records-loading',
+        what: '처음 받는 중 · 사본 없음(같은 짜임의 빈 막대, 포커스 없음)',
+        show: () => void showMenuScreen('records', records, { load: { state: 'loading', retry: () => {} } }),
+      },
+      {
+        name: 'records-failed',
+        what: '못 받음 · 사본 없음(한 줄 + 다시 시도에 포커스 — 누르면 받는 중으로 바뀌었다가 다시 못 받음)',
+        show: () => showRecordsFailed(),
+      },
+    ],
+  },
+);
+
+/** 못 받음: 「다시 시도」를 누르면 받는 중(빈 막대)으로 다시 그렸다가 1.2초 뒤 다시 못 받음(실제 흐름 — Task 3.4가 RecordSync로 붙인다). */
+function showRecordsFailed(): void {
+  const draw = (state: RecordsLoad['state']): void => {
+    uiRoot.replaceChildren();
+    showMenuScreen('records', records, {
+      load: {
+        state,
+        retry: () => {
+          draw('loading');
+          setTimeout(() => draw('failed'), 1200);
+        },
+      },
+    });
+  };
+  draw('failed');
+}
 
 const ALL = SECTIONS.flatMap((s) => s.states);
 (window as unknown as { __lb: { states: string[] } }).__lb = { states: ALL.map((s) => s.name) };
