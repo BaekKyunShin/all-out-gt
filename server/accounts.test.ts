@@ -39,7 +39,7 @@ const MAX_BODY_LIKE = 500_000;
 
 /** 가입하고 열쇠를 돌려준다(실패하면 시험 실패). */
 async function join(nick: string, pw = PW, ip = IP_A): Promise<string> {
-  const r = await signup(db, nick, pw, ip);
+  const r = await signup(db, nick, pw, ip, DEVICE_A);
   if (!r.ok) throw new Error(`가입 실패: ${r.error}`);
   return r.value.token;
 }
@@ -50,7 +50,7 @@ const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n
 
 describe('가입(signup)', () => {
   it('닉네임은 보이는 그대로(NFC·앞뒤 공백 제거) 저장, 비밀번호는 변환 값만, 로그인 열쇠는 SHA-256 값만', async () => {
-    const r = await signup(db, '  Speed_Kim ', PW, IP_A);
+    const r = await signup(db, '  Speed_Kim ', PW, IP_A, DEVICE_A);
     expect(r).toMatchObject({ ok: true, value: { nickname: 'Speed_Kim' } });
     if (!r.ok) return;
     expect(r.value.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -62,34 +62,34 @@ describe('가입(signup)', () => {
   });
 
   it('풀어 쓴 한글도 완성형으로 저장', async () => {
-    const r = await signup(db, '김선수'.normalize('NFD'), PW, IP_A);
+    const r = await signup(db, '김선수'.normalize('NFD'), PW, IP_A, DEVICE_A);
     expect(r).toMatchObject({ ok: true, value: { nickname: '김선수' } });
   });
 
   it('대소문자만 다르거나 닮은 글자(l·1 → i, 0 → o)만 다른 이름 → taken', async () => {
     await join('Ian_Bob');
-    expect(await signup(db, 'ian_bob', PW, IP_A)).toEqual({ ok: false, error: 'taken' });
-    expect(await signup(db, 'lan_B0B', PW, IP_A)).toEqual({ ok: false, error: 'taken' });
+    expect(await signup(db, 'ian_bob', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'taken' });
+    expect(await signup(db, 'lan_B0B', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'taken' });
     expect(await count(`SELECT count(*)::int AS n FROM players`)).toBe(1);
   });
 
   it('닉네임 규칙 위반 → nick + 첫 문제, 비밀번호 길이 → password + 문제(둘 다 한도를 쓰지 않는다)', async () => {
-    expect(await signup(db, 'a', PW, IP_A)).toEqual({ ok: false, error: 'nick', detail: 'short' });
-    expect(await signup(db, '-kim', PW, IP_A)).toEqual({ ok: false, error: 'nick', detail: 'edge' });
-    expect(await signup(db, 'admin', PW, IP_A)).toEqual({ ok: false, error: 'nick', detail: 'banned' });
-    expect(await signup(db, 'kim', '1234567', IP_A)).toEqual({ ok: false, error: 'password', detail: 'short' });
-    expect(await signup(db, 'kim', 'x'.repeat(65), IP_A)).toEqual({ ok: false, error: 'password', detail: 'long' });
+    expect(await signup(db, 'a', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'nick', detail: 'short' });
+    expect(await signup(db, '-kim', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'nick', detail: 'edge' });
+    expect(await signup(db, 'admin', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'nick', detail: 'banned' });
+    expect(await signup(db, 'kim', '1234567', IP_A, DEVICE_A)).toEqual({ ok: false, error: 'password', detail: 'short' });
+    expect(await signup(db, 'kim', 'x'.repeat(65), IP_A, DEVICE_A)).toEqual({ ok: false, error: 'password', detail: 'long' });
     expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
   });
 
   it('접속 주소당 한 시간에 30번 — 31번째는 limited(다른 주소는 따로)', async () => {
     await fill('signupIp', IP_A, LIMITS.signupIp.max);
-    expect(await signup(db, 'kim', PW, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupIp.windowSec });
+    expect(await signup(db, 'kim', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupIp.windowSec });
     expect(await count(`SELECT count(*)::int AS n FROM players`)).toBe(0);
-    expect((await signup(db, 'kim', PW, IP_B)).ok).toBe(true);
+    expect((await signup(db, 'kim', PW, IP_B, DEVICE_A)).ok).toBe(true);
   });
 
-  it('브라우저 쿠키 대상이 오면 그 대상당 5번을 먼저 센다 — 여섯째는 limited, 그 요청은 주소 몫을 쓰지 않는다', async () => {
+  it('브라우저 쿠키 대상당 5번을 주소보다 먼저 센다 — 여섯째는 limited, 그 요청은 주소 몫을 쓰지 않는다', async () => {
     await fill('signupDevice', DEVICE_A, LIMITS.signupDevice.max);
     expect(await signup(db, 'kim', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupDevice.windowSec });
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'signupIp'`)).toBe(0);
@@ -101,9 +101,12 @@ describe('가입(signup)', () => {
     expect(await signup(db, 'kim', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupIp.windowSec });
   });
 
-  it('브라우저 쿠키 대상이 없으면 주소 한도만 센다', async () => {
+  it('브라우저 → 주소 둘 다 센다', async () => {
     await join('kim');
-    expect(await db.query(`SELECT kind, subject FROM limits`)).toEqual([{ kind: 'signupIp', subject: IP_A }]);
+    expect(await db.query(`SELECT kind, subject FROM limits ORDER BY kind`)).toEqual([
+      { kind: 'signupDevice', subject: DEVICE_A },
+      { kind: 'signupIp', subject: IP_A },
+    ]);
   });
 });
 
@@ -143,7 +146,7 @@ describe('로그인(login)', () => {
     vi.mocked(verifyPassword).mockClear();
     for (const pw of ['x'.repeat(65), '가'.repeat(MAX_BODY_LIKE)]) expect(await login(db, 'kim', pw, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
     expect(verifyPassword).not.toHaveBeenCalled();
-    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signupIp'`)).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind NOT LIKE 'signup%'`)).toBe(0);
   });
 
   it('길이는 가입 때와 같이 완성형으로 센다 — 64자 한글을 풀어 써서(128자) 쳐도 들어간다', async () => {
@@ -286,7 +289,7 @@ describe('계정 지우기(deleteAccount)', () => {
     );
     expect(await deleteAccount(db, token, PW, IP_A, SALT)).toEqual({ ok: true, value: null });
     for (const t of ['players', 'sessions', 'records']) expect(await count(`SELECT count(*)::int AS n FROM ${t}`), t).toBe(0);
-    expect((await signup(db, 'KIM', PW, IP_A)).ok).toBe(true);
+    expect((await signup(db, 'KIM', PW, IP_A, DEVICE_A)).ok).toBe(true);
   });
 
   it('가입할 수 없는 긴 비밀번호 → 한도·비밀번호 맞춰 보기 없이 auth(detail password), 아무것도 지우지 않는다', async () => {
@@ -294,7 +297,7 @@ describe('계정 지우기(deleteAccount)', () => {
     vi.mocked(verifyPassword).mockClear();
     expect(await deleteAccount(db, token, 'x'.repeat(65), IP_A, SALT)).toEqual({ ok: false, error: 'auth', detail: 'password' });
     expect(verifyPassword).not.toHaveBeenCalled();
-    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind <> 'signupIp'`)).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind NOT LIKE 'signup%'`)).toBe(0);
     expect(await me(db, token)).toMatchObject({ nickname: 'kim' });
   });
 

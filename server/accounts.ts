@@ -13,10 +13,14 @@ import { limited, type Failure, type Outcome, type OutcomeError } from './outcom
  * Neon HTTP에는 대화형 트랜잭션이 없어 여러 단계는 CTE 한 문장으로 쓴다.
  */
 
-/** 가입·로그인 성공: 선수 번호 · 보이는 닉네임 · 새 로그인 열쇠(원래 값 — 쿠키에 싣는 것은 HTTP 처리기). */
-export interface SignedIn {
+/** 선수: 번호 · 보이는 닉네임. */
+export interface Player {
   playerId: number;
   nickname: string;
+}
+
+/** 가입·로그인 성공: 선수 + 새 로그인 열쇠(원래 값 — 쿠키에 싣는 것은 HTTP 처리기). */
+export interface SignedIn extends Player {
   token: string;
 }
 
@@ -55,14 +59,17 @@ export async function nickAvailable(db: Db, raw: string, ip: string): Promise<Ou
 /**
  * 가입하고 바로 로그인한다. 규칙(닉네임·비밀번호 길이)을 먼저 보고 — 친 글자를 고치는 데 가입 한도를 쓰지 않게 — 그다음 한도 → 변환 →
  * 선수와 열쇠를 한 문장으로 넣는다. 같은 키(대소문자·닮은 글자만 다름)가 있으면 고유 키 위반 → taken.
- * 한도는 브라우저(device — 가입 브라우저 쿠키 변환 값, deviceSubject) → 주소 순이고 앞에서 막히면 뒤는 세지 않는다. device가 없으면 주소만.
+ * 한도는 브라우저(device — 가입 브라우저 쿠키 변환 값, deviceSubject) → 주소 순이고 앞에서 막히면 뒤는 세지 않는다.
  */
-export async function signup(db: Db, raw: string, pw: string, ip: string, device?: string): Promise<Outcome<SignedIn>> {
+export async function signup(db: Db, raw: string, pw: string, ip: string, device: string): Promise<Outcome<SignedIn>> {
   const nickProblem = checkNick(raw);
   if (nickProblem) return fail('nick', nickProblem);
   const pwProblem = checkPassword(pw);
   if (pwProblem) return fail('password', pwProblem);
-  const blocked = await firstBlocked(db, device === undefined ? [['signupIp', ip]] : [['signupDevice', device], ['signupIp', ip]]);
+  const blocked = await firstBlocked(db, [
+    ['signupDevice', device],
+    ['signupIp', ip],
+  ]);
   if (blocked) return limited(blocked);
   const nickname = normalizeNick(raw);
   const token = newToken();
@@ -117,9 +124,7 @@ export async function logout(db: Db, token: string | undefined): Promise<void> {
   if (token) await db.query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash(token)]);
 }
 
-interface Session {
-  playerId: number;
-  nickname: string;
+interface Session extends Player {
   key: string;
   passHash: string;
   renewed: boolean;
@@ -149,7 +154,7 @@ async function session(db: Db, token: string | undefined): Promise<Session | und
 }
 
 /** 로그인한 선수(없거나 만료면 undefined). renewed면 HTTP 처리기가 쿠키를 다시 준다. */
-export async function me(db: Db, token: string | undefined): Promise<{ playerId: number; nickname: string; renewed: boolean } | undefined> {
+export async function me(db: Db, token: string | undefined): Promise<(Player & { renewed: boolean }) | undefined> {
   const s = await session(db, token);
   return s && { playerId: s.playerId, nickname: s.nickname, renewed: s.renewed };
 }

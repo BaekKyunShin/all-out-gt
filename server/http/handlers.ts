@@ -2,13 +2,13 @@ import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
 import type { AccountAnswer, ApiError, ApiErrorCode, MyRecordsAnswer, NickAnswer, OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
-import { deleteAccount, login, logout, me, nickAvailable, signup, type SignedIn } from '../accounts';
+import { deleteAccount, login, logout, me, nickAvailable, signup, type Player, type SignedIn } from '../accounts';
 import { clearSessionCookie, deviceCookie, isHttps, newDevice, readDevice, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
 import { deviceSubject, ipSubject } from '../limits';
 import { addRaceResult, getMyRecords } from '../myRecords';
-import type { Failure, Outcome } from '../outcome';
+import type { Failure, Outcome, OutcomeError } from '../outcome';
 import { publicOrigin } from '../origin';
 import { getBoard, submitRecord, type SubmitResult } from '../records';
 
@@ -23,7 +23,7 @@ import { getBoard, submitRecord, type SubmitResult } from '../records';
  *   폼이 사전 확인 없이 보낼 수 있다), MAX_BODY자를 넘으면 413, JSON이 아니거나 모양이 틀리면 400 body. 로그아웃은 몸통을 읽지 않는다.
  * 답은 늘 JSON(오류는 `{ error, detail? }` — 코드와 상태는 src/online/types.ts의 ApiErrorCode)이고 저장하지 않는다(no-store).
  * 열쇠는 쿠키로만 오간다. 쓴 지 하루 넘은 로그인은 쓰는 순간 쿠키를 다시 주고, 모르는(만료된) 열쇠가 오면 쿠키를 지운다.
- * 가입 답에는 가입 브라우저 쿠키(가입 한도의 브라우저 쪽 대상)도 붙인다(들고 오지 않았을 때).
+ * 가입 답에는 가입 브라우저 쿠키(가입 한도의 브라우저 쪽 대상)도 붙인다(들고 오지 않았을 때 — 이번 가입도 그 새 값으로 센다).
  * 예상 못 한 오류는 500 server + 로그 한 줄(경로와 오류 문장만 — 몸통·열쇠·비밀번호는 남기지 않는다).
  */
 
@@ -76,19 +76,19 @@ export async function handle(route: Route, req: Request, deps: Deps | undefined)
 }
 
 const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Response>>> = {
-  // 가입 한도는 브라우저 쿠키(들고 왔으면) → 접속 주소 두 겹. 쿠키가 없던(모양이 틀린 것 포함) 브라우저에는 새 값을 답에 붙인다 — 성공·실패 모두
+  // 가입 한도는 브라우저 쿠키 → 접속 주소 두 겹. 쿠키가 없던(모양이 틀린 것 포함) 브라우저는 새 값으로 세고 그 값을 답에 붙인다 — 성공·실패 모두
   async signup(req, deps) {
     const { db, ipSalt } = deps;
-    const device = readDevice(req);
+    const carried = readDevice(req);
+    const device = carried ?? newDevice();
     const answer = async (): Promise<Response> => {
       const body = await readJson(req);
       if (body instanceof Response) return body;
       if (!hasStrings(body, 'nickname', 'password')) return fail(400, 'body');
-      const deviceSub = device === undefined ? undefined : deviceSubject(device, ipSalt);
-      return signedIn(req, deps, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt), deviceSub));
+      return signedIn(req, deps, await signup(db, body.nickname, body.password, ipSubject(req, ipSalt), deviceSubject(device, ipSalt)));
     };
     const res = await answer();
-    if (device === undefined) res.headers.append('set-cookie', deviceCookie(newDevice(), secure(req, deps)));
+    if (carried === undefined) res.headers.append('set-cookie', deviceCookie(device, secure(req, deps)));
     return res;
   },
 
@@ -184,7 +184,7 @@ async function signedIn(req: Request, deps: Deps, r: Outcome<SignedIn>): Promise
 }
 
 /** 계정·레이스 판 결과의 실패 이름 → 상태(server/outcome.ts). */
-const OUTCOME_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, limited: 429 } as const;
+const OUTCOME_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, limited: 429 } as const satisfies Readonly<Record<OutcomeError, number>>;
 
 function outcomeFailure(r: Failure): Response {
   return fail(OUTCOME_STATUS[r.error], r.error, r.detail, retryAfter(r.retryAfterSec));
@@ -221,7 +221,7 @@ async function whoAmI(req: Request, deps: Deps) {
 }
 
 /** 로그인한 선수만 answer로 답한다(아니면 401 auth). 답은 늘 whoAmI의 finish를 거친다(쿠키 다시 주기·지우기). */
-async function asPlayer(req: Request, deps: Deps, answer: (player: { playerId: number; nickname: string }) => Promise<Response>): Promise<Response> {
+async function asPlayer(req: Request, deps: Deps, answer: (player: Player) => Promise<Response>): Promise<Response> {
   const who = await whoAmI(req, deps);
   return who.finish(who.player ? await answer(who.player) : fail(401, 'auth'));
 }

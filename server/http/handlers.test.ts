@@ -356,7 +356,7 @@ describe('가입 한도 두 겹(브라우저 쿠키 5 · 접속 주소 30)', () 
     expect(deviceSetCookie(ok)).not.toBe(deviceSetCookie(await post('signup', { nickname: 'lee', password: PW })));
   });
 
-  it('맞는 쿠키를 들고 오면 새로 주지 않고, 모양이 틀린 쿠키는 없는 것으로 친다(새로 주고 주소 한도만 센다)', async () => {
+  it('맞는 쿠키를 들고 오면 새로 주지 않고, 모양이 틀린 쿠키는 없는 것으로 친다(새로 준 값으로 센다)', async () => {
     expect(deviceSetCookie(await post('signup', { nickname: 'kim', password: PW }, { cookie: device(newDevice()) }))).toBeUndefined();
     expect(await signupRows('signupDevice')).toBe(1);
     for (const [nickname, bad] of [['lee', newDevice().slice(1)], ['park', `${newDevice().slice(1)}.`]] as const) {
@@ -364,18 +364,20 @@ describe('가입 한도 두 겹(브라우저 쿠키 5 · 접속 주소 30)', () 
       expect(res.status).toBe(200);
       expect(deviceSetCookie(res)).toMatch(/^aog_device=[A-Za-z0-9_-]{22};/);
     }
-    expect([await signupRows('signupDevice'), await signupRows('signupIp')]).toEqual([1, 3]);
+    expect([await signupRows('signupDevice'), await signupRows('signupIp')]).toEqual([3, 3]);
   });
 
-  it('같은 쿠키로 여섯째 가입은 429(+ Retry-After) — 그 요청은 주소 몫을 쓰지 않고, 다른 브라우저는 그대로 가입한다', async () => {
+  it('쿠키 없이 온 첫 가입도 새로 준 값으로 브라우저 한도를 센다 — 그 쿠키로 다섯째까지, 여섯째는 429(+ Retry-After)', async () => {
     const first = await post('signup', { nickname: 'first', password: PW });
     const cookie = deviceSetCookie(first)!.split(';')[0]!;
-    for (let i = 1; i <= LIMITS.signupDevice.max; i++) expect((await post('signup', { nickname: `kim${i}`, password: PW }, { cookie })).status).toBe(200);
+    const value = cookie.slice(`${DEVICE_COOKIE}=`.length);
+    expect(await db.query(`SELECT subject FROM limits WHERE kind = 'signupDevice'`)).toEqual([{ subject: deviceSubject(value, SALT) }]);
+    for (let i = 2; i <= LIMITS.signupDevice.max; i++) expect((await post('signup', { nickname: `kim${i}`, password: PW }, { cookie })).status).toBe(200);
     const sixth = await post('signup', { nickname: 'kim6', password: PW }, { cookie });
     expect(await read(sixth.clone())).toEqual({ status: 429, body: { error: 'limited' } });
     expect(sixth.headers.get('retry-after')).toBe(String(LIMITS.signupDevice.windowSec));
     expect(deviceSetCookie(sixth)).toBeUndefined();
-    expect(await signupRows('signupIp')).toBe(1 + LIMITS.signupDevice.max);
+    expect(await signupRows('signupIp')).toBe(LIMITS.signupDevice.max);
     expect((await post('signup', { nickname: 'other', password: PW }, { cookie: device(newDevice()) })).status).toBe(200);
   });
 
