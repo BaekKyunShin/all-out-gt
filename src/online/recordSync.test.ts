@@ -122,6 +122,7 @@ const finished = { position: 1, totalCars: 8, bestLapMs: 91_234.5, distanceM: 12
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('RecordSync.sync — 차례', () => {
@@ -240,13 +241,46 @@ describe('RecordSync.sync — 차례', () => {
     expect(b.sync.status).toBe('idle');
   });
 
-  it('답의 계정 번호가 사본과 다르면(그사이 이 브라우저의 로그인이 바뀜) 답을 버린다 — failed, 사본 그대로', async () => {
-    const { copy, api, sync } = setup();
+  it('답의 계정 번호가 사본과 다르면(쿠키가 다른 계정 — 이 탭이 모르는 다른 탭의 로그인) 답을 버리고 올리지도 않는다 — failed, 사본 그대로', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { copy, api, uploader, sync } = setup();
     api.recordsReply = () => answer({ id: 8 });
     await sync.sync();
     expect(sync.status).toBe('failed');
+    expect(uploader.flush).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(copy.race.stats().races).toBe(0);
     expect(copy.ghosts.slot('coast', 'dry')).toBeUndefined();
+  });
+
+  it('보낸 뒤 받기 전에 계정이 바뀌었으면 받지도 올리지도 않는다(바뀐 계정의 로그인으로 묻지 않게)', async () => {
+    const { copy, account, api, uploader, sync } = setup();
+    copy.race.add(race(1));
+    const first = deferred<ApiResult<null>>();
+    api.raceReply = () => first.promise;
+    const done = sync.sync();
+    await vi.waitFor(() => expect(api.log).toEqual(['race 1']));
+    account.clear();
+    account.set({ id: 8, nickname: '박GT' });
+    first.resolve(OK);
+    await done;
+    expect(api.log).toEqual(['race 1']);
+    expect(uploader.flush).not.toHaveBeenCalled();
+    expect(copy.race.unsent()).toEqual([]);
+  });
+
+  it('받는 사이 계정이 바뀌면 그 사본의 상태를 알리지 않는다 — 지금 상태는 idle', async () => {
+    const { account, api, sync, statuses } = setup();
+    const reply = deferred<ApiResult<MyRecordsAnswer>>();
+    api.recordsReply = () => reply.promise;
+    const done = sync.sync();
+    await vi.waitFor(() => expect(api.log).toEqual(['records']));
+    account.clear();
+    account.set({ id: 8, nickname: '박GT' });
+    reply.resolve(answer());
+    await done;
+    expect(statuses).toEqual(['loading']);
+    expect(sync.status).toBe('idle');
   });
 
   it('답의 꼴이 틀려 사본이 받지 않으면 failed(받은 쪽 사본은 합친다)', async () => {
@@ -292,6 +326,31 @@ describe('RecordSync.sync — 한 번에 하나', () => {
     expect(api.maxFlying).toBe(1);
   });
 
+  it('상태를 받는 쪽이 던져도 이어 간다 — ready · 올리기 · sync는 풀린다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { uploader, sync, statuses } = setup();
+    sync.subscribe(() => {
+      throw new Error('화면 버그');
+    });
+    await expect(sync.sync()).resolves.toBeUndefined();
+    expect(statuses).toEqual(['loading', 'ready']);
+    expect(sync.status).toBe('ready');
+    expect(uploader.flush).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
+  it('「받는 중」을 받는 쪽이 그 안에서 sync를 불러도 겹쳐 돌지 않고 끝난 뒤 한 번 더 돈다', async () => {
+    const { api, sync } = setup();
+    let inner: Promise<void> | undefined;
+    sync.subscribe((s) => {
+      if (s === 'loading' && !inner) inner = sync.sync();
+    });
+    await sync.sync();
+    await inner;
+    expect(api.log).toEqual(['records', 'upload', 'records', 'upload']);
+    expect(api.maxFlying).toBe(1);
+  });
+
   it('예상 못 한 오류가 나도 던지지 않고 failed — 다음 동기화는 다시 돈다', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { api, sync } = setup();
@@ -326,6 +385,19 @@ describe('RecordSync.raceFinished — 레이스 결승', () => {
     expect(sent).toEqual({ id: sent.id, trackId: 'city', carId: 'bmw-m4-csl', timeOfDay: 'night', weather: 'rain', bestLapMs: 91_234.5, won: true, distanceKm: 12.345 });
     expect(copy.race.unsent()).toEqual([]);
     expect(copy.race.stats().races).toBe(4);
+  });
+
+  it('crypto.randomUUID가 없는 출처(LAN http 개발 서버)에서도 판 번호(UUID v4 소문자)를 지어 보낸다', async () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: <T extends ArrayBufferView>(a: T): T => real.getRandomValues(a as never) });
+    const { api, sync } = setup();
+    await sync.sync();
+    await sync.raceFinished(finished);
+    await sync.raceFinished(finished);
+    const [a, b] = api.sent.map((r) => r.id);
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(b).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(a).not.toBe(b);
   });
 
   it('Game의 결승 요약(RaceSummary)을 그대로 넘길 수 있다', () => {

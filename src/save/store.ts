@@ -77,16 +77,23 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/** 저장 한도에 걸린 오류인지(브라우저마다 이름·코드가 다르다 — 22·1014는 옛 브라우저). */
+function isQuotaError(e: unknown): boolean {
+  const { name, code } = (e ?? {}) as { name?: unknown; code?: unknown };
+  return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || code === 22 || code === 1014;
+}
+
 /**
- * 저장소에 쓴다. 실패하면(한도로 본다) free로 자리를 비우고 다시 쓴다 — free가 비운 것이 없다고(거짓) 할 때까지. 썼는지(던지지 않는다).
+ * 저장소에 쓴다. 한도에 걸리면 free로 자리를 비우고 다시 쓴다 — free가 비운 것이 없다고(거짓) 할 때까지.
+ * 한도가 아닌 실패(저장소 막힘 등)면 비우지 않는다(지워도 소용없다). 썼는지(던지지 않는다).
  */
 export function setItemFreeing(storage: StorageLike, key: string, value: string, free: () => boolean): boolean {
   for (;;) {
     try {
       storage.setItem(key, value);
       return true;
-    } catch {
-      if (!free()) return false;
+    } catch (e) {
+      if (!isQuotaError(e) || !free()) return false;
     }
   }
 }

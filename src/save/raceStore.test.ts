@@ -20,7 +20,7 @@ class MemStorage implements StorageLike {
     return this.map.get(k) ?? null;
   }
   setItem(k: string, v: string): void {
-    if (this.failWrites) throw new Error('QuotaExceededError');
+    if (this.failWrites) throw new DOMException('가득', 'QuotaExceededError');
     this.writes++;
     this.map.set(k, v);
   }

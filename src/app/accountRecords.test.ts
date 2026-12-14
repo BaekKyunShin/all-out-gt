@@ -29,7 +29,7 @@ class MemStorage implements StorageLike, StorageKeys {
   setItem(k: string, v: string): void {
     let size = v.length;
     for (const [key, val] of this.map) if (key !== k) size += val.length;
-    if (size > this.quota) throw new Error('QuotaExceededError');
+    if (size > this.quota) throw new DOMException('가득', 'QuotaExceededError');
     this.map.set(k, v);
   }
   removeItem(k: string): void {
@@ -233,7 +233,7 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
   /** 칸 하나를 크게 채우는 판(조작 기록 2,000자 — 칸 최고·차별 최고에 두 벌). */
   const big = (lapMs: number, trackId = 'coast'): GhostEntry => entry(lapMs, { trackId, inputs: 'A'.repeat(2000) });
 
-  it('한도에 걸리면 못 보낸 것이 없는 다른 계정 사본부터(번호와 상관없이) 하나씩 지우고, 지금 계정은 지우지 않는다', () => {
+  it('한도에 걸리면 못 보낸 것이 없는 다른 계정 사본만(번호와 상관없이) 지운다 — 못 보낸 것이 있는 사본은 지우지 않고 지금 계정 사본을 메모리에만', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const mem = new MemStorage();
     seed(mem, 2, (g) => g.submit(big(91_000))); // 못 올린 기록 도전 판
@@ -250,25 +250,45 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
 
     copy.ghosts.submit(big(90_000));
     expect(mem.keysOf(3)).toEqual([]);
-    expect(mem.keysOf(2)).not.toEqual([]);
-    expect(mem.keysOf(4)).not.toEqual([]);
+    expect(copy.ghosts.persistent).toBe(true);
     expect(warn).not.toHaveBeenCalled();
 
     copy.ghosts.submit(big(80_000, 'city'));
-    expect(mem.keysOf(2)).toEqual([]);
+    expect(mem.keysOf(2)).not.toEqual([]);
     expect(mem.keysOf(4)).not.toEqual([]);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(copy.ghosts.persistent).toBe(true);
-    expect(JSON.parse(mem.getItem(accountKey(5, 'ghosts'))!).slots['city:dry'].best.lapMs).toBe(80_000);
-
-    mem.quota = mem.used() + 10;
-    copy.ghosts.submit(big(70_000, 'proving'));
-    expect(mem.keysOf(4)).toEqual([]);
     expect(copy.ghosts.persistent).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(mem.keysOf(5)).toEqual([accountKey(5, 'ghosts')]);
+    expect(JSON.parse(mem.getItem(accountKey(5, 'ghosts'))!).slots['coast:dry'].best.lapMs).toBe(90_000);
+  });
+
+  it('읽을 수 없는 다른 계정 사본(다음 판의 꼴 · 깨진 기록)은 못 보낸 것이 있을지 몰라 지우지 않는다', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const mem = new MemStorage();
+    mem.map.set(accountKey(2, 'ghosts'), JSON.stringify({ version: 99, slots: {} }));
+    mem.map.set(accountKey(3, 'race'), JSON.stringify({ version: 99 }));
+    mem.map.set(accountKey(4, 'ghosts'), '{깨짐');
+    seed(mem, 6, (g) => {
+      const e = big(92_000);
+      g.submit(e);
+      g.markUpload(e, 'done');
+    });
+    const { account, records } = setup(mem);
+    account.set({ id: 5, nickname: '김GT' });
+    mem.quota = mem.used() + 1000;
+    const copy = records.current!;
+
+    copy.ghosts.submit(big(90_000));
+    expect(mem.keysOf(6)).toEqual([]);
+    copy.ghosts.submit(big(80_000, 'city'));
+    expect(copy.ghosts.persistent).toBe(false);
+    expect(mem.keysOf(2)).toEqual([accountKey(2, 'ghosts')]);
+    expect(mem.keysOf(3)).toEqual([accountKey(3, 'race')]);
+    expect(mem.keysOf(4)).toEqual([accountKey(4, 'ghosts')]);
   });
 
   it('지금 계정이 아닌 사본(로그아웃한 이 탭의 계정)이 한도에 걸려도 지금 계정 사본은 지우지 않는다', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { mem, account, records } = setup();
     account.set({ id: 5, nickname: '갑' });
     const old = records.current!;

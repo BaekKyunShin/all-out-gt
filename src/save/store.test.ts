@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { SAVE_KEY, SaveStore, defaultSave, type StorageLike } from './store';
+import { describe, expect, it, vi } from 'vitest';
+import { SAVE_KEY, SaveStore, defaultSave, setItemFreeing, type StorageLike } from './store';
 
 /** 시험용 저장소(localStorage와 같은 동작). */
 function memoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
@@ -225,5 +225,45 @@ describe('본 안내(seen)', () => {
     const storage = memoryStorage();
     new SaveStore(storage).update((d) => (d.seen.challengeIntro = true));
     expect(new SaveStore(storage).data.seen.challengeIntro).toBe(true);
+  });
+});
+
+describe('setItemFreeing — 한도에 걸리면 비우며 다시 쓰기', () => {
+  /** 처음 fails번은 쓰기가 error를 던지는 저장소. */
+  function failing(error: unknown, fails = Infinity): StorageLike & { data: Record<string, string> } {
+    const s = memoryStorage();
+    let n = 0;
+    const set = s.setItem;
+    s.setItem = (k, v) => {
+      if (n++ < fails) throw error;
+      set(k, v);
+    };
+    return s;
+  }
+
+  it.each([
+    ['QuotaExceededError', new DOMException('가득', 'QuotaExceededError')],
+    ['NS_ERROR_DOM_QUOTA_REACHED(옛 파이어폭스)', Object.assign(new Error('가득'), { name: 'NS_ERROR_DOM_QUOTA_REACHED' })],
+    ['코드 22', { code: 22 }],
+    ['코드 1014', { code: 1014 }],
+  ])('한도 오류(%s)면 free가 비울 때마다 다시 쓴다', (_, error) => {
+    const s = failing(error, 2);
+    const free = vi.fn(() => true);
+    expect(setItemFreeing(s, 'k', 'v', free)).toBe(true);
+    expect(free).toHaveBeenCalledTimes(2);
+    expect(s.data['k']).toBe('v');
+  });
+
+  it('free가 더 비울 것이 없다고 하면 쓰지 못한 채 거짓', () => {
+    const free = vi.fn(() => false);
+    expect(setItemFreeing(failing(new DOMException('가득', 'QuotaExceededError')), 'k', 'v', free)).toBe(false);
+    expect(free).toHaveBeenCalledTimes(1);
+  });
+
+  it('한도가 아닌 실패(저장소 막힘 등)면 아무것도 비우지 않고 거짓 — 던지지 않는다', () => {
+    const free = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+    expect(setItemFreeing(failing(new DOMException('막힘', 'SecurityError')), 'k', 'v', free)).toBe(false);
+    expect(setItemFreeing(failing(new Error('버그')), 'k', 'v', free)).toBe(false);
+    expect(free).not.toHaveBeenCalled();
   });
 });

@@ -23,7 +23,7 @@ interface Opened {
  * 지금 로그인한 계정의 이 PC 사본(로그인 전이면 없음 — 손님은 기록을 남기지 않는다). 계정 상태를 따라(로그인·로그아웃·다른 탭) 바꿔 끼우고 onChange로 알린다.
  * 계정 번호마다 이 탭에 사본 하나 — 같은 키를 두 인스턴스가 쥐면 같은 탭의 쓰기에는 storage 이벤트가 없어 서로 못 보고(올린 판을 다시 올린다),
  * 올리기의 늦은 로그인 확인(Uploader — 사본이 같은지)도 틀린다. 그래서 로그아웃해도 연 사본은 닫지 않고(저장소에도 남는다) 다시 로그인하면 그대로 쓴다.
- * 사본의 쓰기는 모두 같은 쓰개(DeferredWriter — 주행 중 미루기)로. 저장소가 한도에 걸리면 다른 계정 사본을 지워 자리를 낸다(freeSpace).
+ * 사본의 쓰기는 모두 같은 쓰개(DeferredWriter — 주행 중 미루기)로. 저장소가 한도에 걸리면 못 보낸 기록이 없는 다른 계정 사본을 지워 자리를 낸다(freeSpace).
  */
 export class AccountRecords {
   private readonly storage: (StorageLike & StorageKeys) | null;
@@ -116,22 +116,28 @@ export class AccountRecords {
   }
 
   /**
-   * 한도에 걸린 사본(own 계정)의 자리를 낸다: 다른 계정 사본 하나를 지운다 — 서버로 못 보낸 기록이 없는 사본 먼저(서버에서 다시 받으면 된다),
-   * 없으면 못 보낸 것이 있는 사본(번호 순). own과 지금 계정의 사본은 지우지 않는다. 지웠는지(더 지울 것이 없으면 거짓 — 쓰는 쪽은 메모리에만 둔다).
+   * 한도에 걸린 사본(own 계정)의 자리를 낸다: 서버로 못 보낸 기록이 없는 다른 계정 사본 하나를 지운다(서버에서 다시 받으면 된다, 번호 순).
+   * 못 보낸 것이 있는 사본은 지우지 않는다 — 그 사람은 지금 없어 그 기록은 이 PC에만 있다(own은 메모리에만 두어도 동기화로 서버에 간다).
+   * own과 지금 계정의 사본도 지우지 않는다. 지웠는지(지울 것이 없으면 거짓 — 쓰는 쪽은 메모리에만 둔다).
    */
   private freeSpace(own: number): boolean {
     if (!this.storage) return false;
     const others = [...accountKeysIn(this.storage).keys()].filter((id) => id !== own && id !== this.now?.id);
-    const clean = others.find((id) => !this.hasUnsent(id));
-    const victim = clean ?? others[0];
-    if (victim === undefined) return false;
-    if (clean === undefined) console.warn('저장 공간이 모자라 다른 계정의 못 보낸 기록을 이 PC에서 지운다', victim);
+    const victim = others.find((id) => !this.mayHaveUnsent(id));
+    if (victim === undefined) {
+      console.warn('저장 공간이 모자라다 — 이 계정 사본은 메모리에만', own);
+      return false;
+    }
     return this.forget(victim);
   }
 
-  /** 그 계정 사본에 서버로 못 보낸 기록이 있나. 이 탭에서 연 사본이면 그것으로, 아니면 저장소를 읽기만 한다(자리를 낼 때만 푼다). */
-  private hasUnsent(id: number): boolean {
+  /**
+   * 그 계정 사본에 서버로 못 보낸 기록이 있을 수 있나. 이 탭에서 연 사본이면 그것으로, 아니면 저장소를 읽기만 한다(자리를 낼 때만 푼다).
+   * 다 읽을 수 없으면(다음 판의 꼴 · 저장소 막힘 · 깨진 기록 도전 기록) 모르니 있다고 본다.
+   */
+  private mayHaveUnsent(id: number): boolean {
     const { ghosts, race } = this.opened.get(id)?.copy ?? this.peek(id);
+    if (!ghosts.persistent || !race.persistent || ghosts.dropped) return true;
     return ghosts.pending(SIM_VERSION).length > 0 || race.unsent().length > 0;
   }
 
