@@ -238,6 +238,11 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(readFileSync(LANDING_HTML, 'utf8')).not.toContain('noindex');
   expect(readFileSync('dist/robots.txt', 'utf8')).toContain('Sitemap: https://all-out-gt.vercel.app/sitemap.xml');
   expect(readFileSync('dist/sitemap.xml', 'utf8')).toContain('<loc>https://all-out-gt.vercel.app/</loc>');
+  // AI 검색이 읽는 소개(llms.txt): 랜딩 주소를 알리고, 사이트 밖(저장소) 링크는 없다.
+  const llms = readFileSync('dist/llms.txt', 'utf8');
+  expect(llms.startsWith('# ALL OUT GT')).toBe(true);
+  expect(llms).toContain('https://all-out-gt.vercel.app/');
+  expect(llms).not.toContain('github.com');
 });
 
 test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그대로 새 주소로 영구 이동한다(vercel.json)', () => {
