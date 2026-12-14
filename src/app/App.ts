@@ -17,11 +17,26 @@ import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGa
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
 import { linkSettings } from './settingsLink';
 
-/** URL에 레이스 옵션이 있으면(시험·개발) 메뉴를 건너뛰고 바로 달린다. */
-export function skipsMenu(params: LaunchParams, search: string): boolean {
-  if (params.autostart || params.autopilot) return true;
+/**
+ * URL에 레이스 옵션이 있으면(시험·개발) 메뉴를 건너뛰고 바로 달린다. 단 로그인 전에 사람이 여는 기록 도전(mode=challenge, 자동 주행 아님)은
+ * 메뉴부터 — 기록 도전은 로그인해야 한다(계정 기록 설계 4절, firstScreen이 로그인 문으로 간다). 자동 주행이면 저장하지 않는 메모리 사본으로 바로.
+ */
+export function skipsMenu(params: LaunchParams, search: string, loggedIn: boolean): boolean {
+  if (params.autopilot) return true;
+  if (params.mode === 'challenge' && !loggedIn) return false;
+  if (params.autostart) return true;
   const q = new URLSearchParams(search);
   return ['car', 'paint', 'tod', 'weather', 'laps', 'ai', 'track', 'timescale', 'devmodel', 'mode'].some((k) => q.has(k));
+}
+
+/**
+ * 메뉴로 시작할 때 처음 여는 화면: 보통은 타이틀. 주소로 연 기록 도전이 메뉴로 왔으면(로그인 전 — skipsMenu) 기록 도전의 로그인 문
+ * (메인 위 계정 화면 — 로그인하면 기록 도전 설정). screen=account(랜딩의 로그인 단추)면 메인 위에 계정 화면, 이미 로그인했으면 메인.
+ */
+export function firstScreen(params: LaunchParams, loggedIn: boolean): 'title' | 'main' | 'account' | 'challenge' {
+  if (params.mode === 'challenge') return 'challenge';
+  if (params.screen === 'account') return loggedIn ? 'main' : 'account';
+  return 'title';
 }
 
 /**
@@ -152,7 +167,12 @@ export class App {
     this.uiRoot = uiRoot;
     // 캡처용(hud=0): 캔버스 위 UI를 통째로 숨긴다. 크기는 그대로 두어야 Game이 읽는 화면 크기가 맞다(display 대신 visibility).
     if (!params.hud) uiRoot.style.visibility = 'hidden';
-    const direct = skipsMenu(params, search);
+    // 온라인 기록판(설계 2-2): 로그인 상태는 계정 번호·닉네임만 기억한다. 기록은 계정마다 이 PC 사본(서버가 원본).
+    this.api = httpApi();
+    this.account = new AccountState(storage);
+    this.account.listen(window);
+    const loggedIn = this.account.nickname !== undefined;
+    const direct = skipsMenu(params, search, loggedIn);
     this.direct = direct;
     // 품질을 낮추고 다시 열린 실행: 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로).
     const quick = direct ? null : takeQuickStart(sessionStore());
@@ -165,10 +185,6 @@ export class App {
     this.game = new Game(canvas, uiRoot, launch);
     this.writer = new DeferredWriter(() => this.game.racing);
     this.writer.listen(document, window);
-    // 온라인 기록판(설계 2-2): 로그인 상태는 계정 번호·닉네임만 기억한다. 기록은 계정마다 이 PC 사본(서버가 원본).
-    this.api = httpApi();
-    this.account = new AccountState(storage);
-    this.account.listen(window);
     this.records = new AccountRecords(storage, this.account, this.writer, window);
     // 로그인 전 기록 도전(자동 주행 시험 — 사람은 로그인 문을 거친다)은 저장·올리기 없는 메모리 사본으로.
     this.game.ghosts = () => this.records.current?.ghosts ?? this.records.memory();
@@ -254,9 +270,9 @@ export class App {
         if (quick) this.beginSaved(quick);
         else this.startSync();
       };
-      if (!quick) this.menu.show('title');
+      if (!quick) this.openFirst(firstScreen(params, loggedIn));
     }
-    // 주소로 기록 도전(mode=challenge): 주소의 차·트랙·조건(없으면 게임 기본값) 그대로 메뉴 없이 시작한다.
+    // 주소로 기록 도전(mode=challenge — 로그인했거나 자동 주행): 주소의 차·트랙·조건(없으면 게임 기본값) 그대로 메뉴 없이 시작한다.
     if (direct && params.mode === 'challenge') this.beginChallenge(this.game.setup);
     // 출발 전 품질 안내: 물어볼 수 있는 실행이면 메뉴 배경에서 성능을 잰다(화면 주기는 첫 화면 가림막 아래에서).
     if (this.params.perfCheck === 'auto' && mayAsk(this.adviceGate())) this.game.measurePerformance();
@@ -270,6 +286,19 @@ export class App {
         this.menu.show('pause');
       },
     }, this.fullscreen);
+  }
+
+  /**
+   * 메뉴로 시작할 때 처음 화면을 연다(firstScreen). 계정 화면은 메인 위에(배경 구도는 메인, Esc로 메인) — 로그인 문(기록 도전)이면
+   * 로그인하고 기록 도전 설정으로.
+   */
+  private openFirst(screen: ReturnType<typeof firstScreen>): void {
+    if (screen === 'title' || screen === 'main') {
+      this.menu.show(screen);
+      return;
+    }
+    this.menu.show('main');
+    this.menu.openAccount(screen === 'challenge' ? { kind: 'login', then: 'challenge' } : { kind: 'login' });
   }
 
   /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */

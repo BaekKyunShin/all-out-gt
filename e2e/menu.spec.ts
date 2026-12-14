@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { LOGIN_REASON } from '../src/ui/online/accountModel';
+import { dropAccount, signUp } from './account';
 
 test('타이틀 → 메인 → 레이스 설정 → 출발하면 기본(1번) 트랙인 해안 코스 시네마틱(건너뛰기) 뒤 신호등과 HUD가 보인다', async ({ page }) => {
   const errors: string[] = [];
@@ -68,17 +70,47 @@ test('트랙을 고르자마자 출발해도 가림막 아래서 그 트랙으�
   expect(errors).toEqual([]);
 });
 
-test('완주 기록이 저장되고 새로고침 뒤 기록 화면에 남는다', async ({ page }) => {
+test('로그인한 레이스: 완주 기록이 계정에 남고 새로고침 뒤 기록 화면에 남는다', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 800, height: 450 });
-  await page.goto('/play/?laps=1&ai=0&autopilot=1&timescale=8&quality=low');
-  await expect(page.locator('.hud-results')).toBeVisible({ timeout: 200_000 });
-  await expect(page.getByRole('button', { name: /다시 시작/ })).toBeVisible();
-  await page.goto('/play/?quality=low');
-  await expect(page.locator('.mn-title')).toBeVisible();
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '기록', exact: true }).click();
-  await expect(page.locator('.mn-record__v').first()).not.toHaveText('--:--.---');
+  // 기록은 계정에만 남는다(로그인 전 레이스는 남지 않는다 — 계정 기록 설계 4절). 시험 계정은 끝나면 지운다.
+  await signUp(page);
+  try {
+    const sent = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/race' && r.request().method() === 'POST', { timeout: 220_000 });
+    await page.goto('/play/?laps=1&ai=0&autopilot=1&timescale=8&quality=low');
+    await expect(page.locator('.hud-results')).toBeVisible({ timeout: 200_000 });
+    await expect(page.getByRole('button', { name: /다시 시작/ })).toBeVisible();
+    expect((await sent).status()).toBe(200);
+    await page.goto('/play/?quality=low');
+    await expect(page.locator('.mn-title')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: '기록', exact: true }).click();
+    await expect(page.locator('.mn-record__v').first()).not.toHaveText('--:--.---');
+  } finally {
+    await dropAccount(page);
+  }
+});
+
+test('주소로 여는 계정 화면(screen=account — 랜딩의 로그인 단추)은 메인 위에, 로그인 전 주소 기록 도전(mode=challenge)은 로그인 문부터 — Esc는 메인', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const card = page.getByRole('group', { name: '계정 만들기' });
+  const mainItem = page.getByRole('button', { name: '기록 도전', exact: true });
+  // screen=account: 타이틀 없이 계정 카드(로그인한 적이 없어 계정 만들기 탭 — 까닭 줄 없음).
+  await page.goto('/play/?screen=account&quality=low&perfcheck=0');
+  await expect(card).toBeVisible();
+  await expect(card.locator('.ol-card__reason')).toBeHidden();
+  await expect(page.locator('.mn-title')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(mainItem).toBeVisible();
+  // mode=challenge(자동 주행 아님) + 로그인 전: 바로 달리지 않고 메뉴의 계정 카드(까닭 줄 — 기록 도전).
+  await page.goto('/play/?mode=challenge&quality=low&perfcheck=0');
+  await expect(card).toBeVisible();
+  await expect(card.locator('.ol-card__reason')).toHaveText(LOGIN_REASON.challenge);
+  await expect(page.locator('.hud-lap')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(mainItem).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('타이틀 로고(ALL OUT GT 그림)를 받아 다 보이게 나타난다 @smoke', async ({ page }) => {

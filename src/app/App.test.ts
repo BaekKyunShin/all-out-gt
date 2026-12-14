@@ -7,23 +7,56 @@ import { Uploader, type RunRef } from '../online/uploader';
 import { DeferredWriter } from '../save/deferredWriter';
 import { defaultSave, type StorageChange, type StorageEventSource, type StorageLike } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, followOtherTabLogin, launchFor, recordSyncStarter, skipsMenu, uploadedCourses } from './App';
+import { afterLogin, dropSharedGhosts, firstScreen, followOtherTabLogin, launchFor, recordSyncStarter, skipsMenu, uploadedCourses } from './App';
 import type { ResultBoardState } from './challengeRank';
 import { parseLaunchParams } from './launchParams';
 
 describe('skipsMenu', () => {
+  const skips = (q: string, loggedIn = true): boolean => skipsMenu(parseLaunchParams(q), q, loggedIn);
+
   it('주소에 레이스 옵션이 없으면 메뉴부터', () => {
-    expect(skipsMenu(parseLaunchParams(''), '')).toBe(false);
-    expect(skipsMenu(parseLaunchParams('?quality=low'), '?quality=low')).toBe(false);
-    expect(skipsMenu(parseLaunchParams('?perfcheck=slow'), '?perfcheck=slow')).toBe(false);
+    expect(skips('')).toBe(false);
+    expect(skips('?quality=low')).toBe(false);
+    expect(skips('?perfcheck=slow')).toBe(false);
     // keepinputs는 자동 주행 판의 조작 기록 스위치일 뿐 레이스 옵션이 아니다.
-    expect(skipsMenu(parseLaunchParams('?keepinputs=1'), '?keepinputs=1')).toBe(false);
+    expect(skips('?keepinputs=1')).toBe(false);
+    // screen=account(랜딩의 로그인 단추)도 레이스 옵션이 아니다 — 메뉴 위에 계정 화면을 연다.
+    expect(skips('?screen=account')).toBe(false);
+    expect(skips('?screen=account', false)).toBe(false);
   });
 
   it('시험·개발용 옵션이 있으면 바로 레이스', () => {
     for (const q of ['?autopilot=1', '?car=mazda-rx7', '?paint=2366c4', '?tod=night', '?laps=1', '?ai=0', '?autostart=1', '?mode=challenge']) {
-      expect(skipsMenu(parseLaunchParams(q), q), q).toBe(true);
+      expect(skips(q), q).toBe(true);
     }
+  });
+
+  it('로그인 전에 주소로 여는 기록 도전은 메뉴부터(로그인 문) — 자동 주행이면 그대로 바로(저장하지 않는 메모리 사본)', () => {
+    expect(skips('?mode=challenge', false)).toBe(false);
+    expect(skips('?mode=challenge&autostart=1&track=city', false)).toBe(false);
+    expect(skips('?mode=challenge&autopilot=1', false)).toBe(true);
+    // 로그인 전이어도 레이스는 바로
+    expect(skips('?laps=1', false)).toBe(true);
+  });
+});
+
+describe('firstScreen — 메뉴로 시작할 때 처음 여는 화면', () => {
+  const first = (q: string, loggedIn: boolean): string => firstScreen(parseLaunchParams(q), loggedIn);
+
+  it('보통은 타이틀', () => {
+    expect(first('', false)).toBe('title');
+    expect(first('?quality=low', true)).toBe('title');
+  });
+
+  it('screen=account(랜딩의 로그인 단추): 로그인 전이면 메인 위 계정 화면, 이미 로그인했으면 메인', () => {
+    expect(first('?screen=account', false)).toBe('account');
+    expect(first('?screen=account', true)).toBe('main');
+    // 모르는 화면 이름은 타이틀
+    expect(first('?screen=garage', false)).toBe('title');
+  });
+
+  it('주소로 연 기록 도전이 메뉴로 왔으면(로그인 전 — skipsMenu) 기록 도전: 메뉴의 로그인 문이 계정 화면으로 바꾼다', () => {
+    expect(first('?mode=challenge', false)).toBe('challenge');
   });
 });
 
