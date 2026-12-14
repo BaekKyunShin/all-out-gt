@@ -114,6 +114,28 @@ describe('내 기록(getMyRecords)', () => {
     ]);
   });
 
+  it('거리 합은 십진수로 더한다 — 0.1km 세 판이 정확히 0.3(부동소수 합 0.30000000000000004가 아니다)', async () => {
+    const a = await player('가');
+    for (let i = 0; i < 3; i++) await send(a, race({ distanceKm: 0.1 }));
+    expect((await getMyRecords(db, a)).race[0]!.distanceKm).toBe(0.3);
+  });
+
+  it('최고 랩이 같으면 먼저 끝난 판, 끝난 시각도 같으면 판 번호가 작은 판(응답이 늘 같다)', async () => {
+    const a = await player('가');
+    const later = race({ id: '00000000-0000-4000-8000-000000000001', carId: 'mazda-rx7' });
+    const earlier = race({ id: '00000000-0000-4000-8000-000000000002', carId: 'bmw-m4-csl' });
+    await send(a, later);
+    await send(a, earlier);
+    await db.query(`UPDATE race_results SET finished_at = now() - interval '1 hour' WHERE id = $1`, [earlier.id]);
+    expect((await getMyRecords(db, a)).race[0]!.best!.carId).toBe('bmw-m4-csl');
+    const tieB = race({ id: 'ffffffff-0000-4000-8000-000000000000', trackId: 'city', carId: 'mazda-rx7' });
+    const tieA = race({ id: '0fffffff-0000-4000-8000-000000000000', trackId: 'city', carId: 'bmw-m4-csl' });
+    await send(a, tieB);
+    await send(a, tieA);
+    await db.query(`UPDATE race_results SET finished_at = '2026-12-01T00:00:00Z' WHERE track_id = 'city'`);
+    expect((await getMyRecords(db, a)).race.find((r) => r.trackId === 'city')!.best!.carId).toBe('bmw-m4-csl');
+  });
+
   it('완주한 판이 없는 트랙은 최고가 없다(판 수·우승·거리는 센다)', async () => {
     const a = await player('가');
     await send(a, race({ trackId: 'proving', bestLapMs: null, won: true, distanceKm: 1.5 }));

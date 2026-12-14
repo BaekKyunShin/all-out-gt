@@ -4,9 +4,9 @@ import { checkRaceResult } from '../src/online/raceResult';
 import type { MyChallengeRow, MyRecordsAnswer, RaceTrackRow } from '../src/online/types';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
-import { limited, type Outcome } from './accounts';
 import type { Db } from './db/db';
 import { firstBlocked } from './limits';
+import { limited, type Outcome } from './outcome';
 
 /**
  * 내 기록(설계 3절 · 9-2): 기록 도전 줄(records)과 레이스 트랙별 줄(race_results). 레이스 판은 판마다 한 줄 쌓고 트랙별 최고·통산은
@@ -40,6 +40,7 @@ interface RaceDbRow {
 /**
  * 선수의 기록 도전 줄 전부와 레이스 트랙별 줄 — 줄·트랙 수와 상관없이 질의 두 번을 함께 보낸다. 옛 물리 버전 줄은 조작 기록을 싣지 않는다
  * (지금 물리로는 다시 달릴 수 없다 — 「업데이트 전 기록」은 랩만). 줄은 버전 → 트랙 → 노면 → 차, 트랙 줄은 트랙 이름순.
+ * 최고 랩이 같으면 먼저 끝난 판 → 판 번호 순(늘 같은 답). 거리는 numeric으로 더한다(0.1 세 번이 0.30000000000000004가 되지 않게).
  */
 export async function getMyRecords(db: Db, playerId: number): Promise<Omit<MyRecordsAnswer, 'id' | 'nickname'>> {
   const [challenge, race] = await Promise.all([
@@ -51,10 +52,11 @@ export async function getMyRecords(db: Db, playerId: number): Promise<Omit<MyRec
     ),
     db.query<RaceDbRow>(
       `SELECT DISTINCT ON (track_id) track_id, best_lap_ms, car_id, time_of_day, weather, finished_at,
-         (COUNT(*) OVER w)::int AS races, (COUNT(*) FILTER (WHERE won) OVER w)::int AS wins, SUM(distance_km) OVER w AS distance_km
+         (COUNT(*) OVER w)::int AS races, (COUNT(*) FILTER (WHERE won) OVER w)::int AS wins,
+         (SUM(distance_km::numeric) OVER w)::float8 AS distance_km
        FROM race_results WHERE player_id = $1
        WINDOW w AS (PARTITION BY track_id)
-       ORDER BY track_id, best_lap_ms ASC NULLS LAST, finished_at`,
+       ORDER BY track_id, best_lap_ms ASC NULLS LAST, finished_at, id`,
       [playerId],
     ),
   ]);

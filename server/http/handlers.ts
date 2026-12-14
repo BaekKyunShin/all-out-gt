@@ -2,11 +2,12 @@ import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
 import type { AccountAnswer, ApiError, ApiErrorCode, NickAnswer, OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
-import { deleteAccount, login, logout, me, nickAvailable, signup, type Outcome, type SignedIn } from '../accounts';
+import { deleteAccount, login, logout, me, nickAvailable, signup, type SignedIn } from '../accounts';
 import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
 import { ipSubject } from '../limits';
+import type { Failure, Outcome } from '../outcome';
 import { publicOrigin } from '../origin';
 import { getBoard, submitRecord, type SubmitResult } from '../records';
 
@@ -104,7 +105,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     if (!hasStrings(body, 'password')) return fail(400, 'body');
     const r = await deleteAccount(db, readToken(req), body.password, ipSubject(req, ipSalt), ipSalt);
     if (r.ok) return clearCookie(req, deps, json(200, OK));
-    const res = accountFailure(r);
+    const res = outcomeFailure(r);
     // 로그인이 풀렸으면(비밀번호만 틀린 것이 아니면) 남은 쿠키도 지운다
     return r.error === 'auth' && r.detail === undefined && readToken(req) ? clearCookie(req, deps, res) : res;
   },
@@ -114,7 +115,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     if (name === null) return fail(400, 'query');
     const r = await nickAvailable(db, name, ipSubject(req, ipSalt));
     if (r.ok) return json(200, { available: true } satisfies NickAnswer);
-    if (r.error === 'limited') return accountFailure(r);
+    if (r.error === 'limited') return outcomeFailure(r);
     // 입력 중 묻는 답이라 쓸 수 없어도 200(브라우저 콘솔에 오류로 쌓이지 않게) — 규칙 위반은 첫 문제, 중복은 taken
     return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
@@ -154,17 +155,18 @@ const OK: OkAnswer = { ok: true };
  * (다른 계정이었어도 이 브라우저에서는 끝났다). 실패하면 옛 로그인은 그대로.
  */
 async function signedIn(req: Request, deps: Deps, r: Outcome<SignedIn>): Promise<Response> {
-  if (!r.ok) return accountFailure(r);
+  if (!r.ok) return outcomeFailure(r);
   await logout(deps.db, readToken(req));
   const res = json(200, { id: r.value.playerId, nickname: r.value.nickname } satisfies AccountAnswer);
   res.headers.append('set-cookie', sessionCookie(r.value.token, secure(req, deps)));
   return res;
 }
 
-const ACCOUNT_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, limited: 429 } as const;
+/** 계정·레이스 판 결과의 실패 이름 → 상태(server/outcome.ts). */
+const OUTCOME_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, limited: 429 } as const;
 
-function accountFailure(r: Extract<Outcome<unknown>, { ok: false }>): Response {
-  return fail(ACCOUNT_STATUS[r.error], r.error, r.detail, retryAfter(r.retryAfterSec));
+function outcomeFailure(r: Failure): Response {
+  return fail(OUTCOME_STATUS[r.error], r.error, r.detail, retryAfter(r.retryAfterSec));
 }
 
 /** 기록 올리기 결과 → 상태: 다른 물리 버전 409(새 버전 안내) · 결승 전에 끝남 422 · 한도 429 · 그 밖의 검증 실패(칸·풀기·조작 기록 검사) 400. */
