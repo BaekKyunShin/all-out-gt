@@ -960,6 +960,43 @@ describe('GhostStore — 쓰기 미루기(DeferredWriter)', () => {
     expect(fresh.slot('coast', 'dry')?.best?.carId).toBe('mazda-rx7');
   });
 
+  it('주행 중에는 다른 탭의 쓰기를 그 자리에서 풀지 않고(저장소를 읽지 않는다) 주행이 끝나면 합친다', () => {
+    const mem = new MemStorage();
+    const win = new FakeWindow();
+    let racing = true;
+    const writer = new DeferredWriter(() => racing);
+    const store = testGhosts(mem, writer);
+    store.listen(win);
+    testGhosts(mem).submit(entry(90000)); // 다른 탭
+    const reads = vi.spyOn(mem, 'getItem');
+    win.fire(GHOSTS_KEY);
+    expect(reads).not.toHaveBeenCalled();
+    expect(store.slot('coast', 'dry')).toBeUndefined();
+    racing = false;
+    writer.flush();
+    expect(store.slot('coast', 'dry')?.best?.lapMs).toBe(90000);
+  });
+
+  it('미룬 합치기가 미룬 이 탭의 쓰기를 지우지 않는다 — 다른 탭 원문을 이벤트보다 먼저 읽은 올림 표시도 남는다', () => {
+    const mem = new MemStorage();
+    const win = new FakeWindow();
+    let racing = false;
+    const writer = new DeferredWriter(() => racing);
+    const store = testGhosts(mem, writer);
+    store.listen(win);
+    const e = entry(90000);
+    store.submit(e);
+    racing = true;
+    testGhosts(mem).submit(entry(95000, 'audi-r8-v10')); // 다른 탭 — 이벤트는 아직 오지 않았다
+    store.markUpload(e, 'done'); // 그 원문을 먼저 읽고 쓰기는 미룬다
+    win.fire(GHOSTS_KEY);
+    racing = false;
+    writer.flush();
+    const fresh = testGhosts(mem).slot('coast', 'dry');
+    expect(fresh?.cars['mazda-rx7']?.upload).toBe('done');
+    expect(laps(fresh)).toEqual({ 'mazda-rx7': 90000, 'audi-r8-v10': 95000 });
+  });
+
   it('깨진 원문의 백업도 주행 중에는 미룬다', () => {
     const mem = new MemStorage();
     mem.setItem(GHOSTS_KEY, '{not json');

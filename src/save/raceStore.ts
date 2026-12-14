@@ -321,17 +321,23 @@ export class RaceStore {
   /**
    * 다른 탭이 이 키를 쓰면(또는 저장소를 비우면) 다시 읽어 합친다(mergeCopies). 합친 것이 저장소 원문과 다르면 쓴다(쓰개로 — 깨진 판도 바로 지운다).
    * 저장소에 이 키가 없으면(계정 지우기 · 비우기) 합치지도 되살리지도 않는다. 돌려준 함수를 부르면 그만 듣는다.
+   * 합치기도 쓰개에 맡긴다(주행 중이면 주행이 끝날 때 — GhostStore.listen과 같은 자리 `:pull`).
    */
   listen(target: StorageEventSource): () => void {
     const onStorage = (e: StorageChange): void => {
       if (e.key !== null && e.key !== this.key) return;
-      const stored = this.read();
-      if (!stored || stored.raw === null) return;
-      this.copy = mergeCopies(this.copy, stored.copy);
-      if (serialize(this.copy) !== stored.raw) this.save();
+      this.writer.write(`${this.key}:pull`, () => this.pull());
     };
     target.addEventListener('storage', onStorage);
     return () => target.removeEventListener('storage', onStorage);
+  }
+
+  /** 저장소의 최신과 합친다(listen이 쓰개로 부른다). */
+  private pull(): void {
+    const stored = this.read();
+    if (!stored || stored.raw === null) return;
+    this.copy = mergeCopies(this.copy, stored.copy);
+    if (serialize(this.copy) !== stored.raw) this.save();
   }
 
   private find(id: string): LocalRace | undefined {

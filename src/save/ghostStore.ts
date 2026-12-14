@@ -595,11 +595,15 @@ export class GhostStore {
   /**
    * 다른 탭이 이 키를 쓰면(또는 저장소를 통째로 비우면) 다시 읽어 합친다. 합친 결과가 저장소와 뜻이 같으면 쓰지 않는다
    * (그래서 두 탭이 주고받다 곧 멈춘다 — 합치기는 어느 순서로 해도 같은 값이다). 돌려준 함수를 부르면 그만 듣는다.
+   * 합치기도 쓰개에 맡긴다: 주행 중이면 주행이 끝날 때(사본이 1MB 가까이라 그 자리에서 풀면 프레임이 끊긴다).
+   * 이 키의 쓰기 일과는 다른 자리(`:pull`)에 둔다 — 쓰기 일을 바꾸면 이벤트보다 먼저 그 원문을 읽은 이 탭의 미룬 바뀜을 잃는다.
    */
   listen(target: StorageEventSource): () => void {
     const onStorage = (e: StorageChange): void => {
       if (e.key !== null && e.key !== this.key) return;
-      if (this.pull()) this.save();
+      this.writer.write(`${this.key}:pull`, () => {
+        if (this.pull()) this.save();
+      });
     };
     target.addEventListener('storage', onStorage);
     return () => target.removeEventListener('storage', onStorage);

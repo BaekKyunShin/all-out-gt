@@ -672,6 +672,23 @@ describe('RaceStore — 여러 탭', () => {
     expect(mem.map.has(KEY)).toBe(false);
   });
 
+  it('주행 중에는 다른 탭의 쓰기를 그 자리에서 읽지 않고 주행이 끝나면 합친다 — 미뤄 둔 이 탭의 판도 남는다', () => {
+    const { mem, state, writer, store } = setup();
+    const win = new FakeWindow();
+    store.listen(win);
+    state.holding = true;
+    store.add(race(1));
+    setup(mem).store.add(race(2)); // 다른 탭
+    const reads = vi.spyOn(mem, 'getItem');
+    win.fire(KEY);
+    expect(reads).not.toHaveBeenCalled();
+    expect(ids(store.unsent())).toEqual([uuid(1)]);
+    state.holding = false;
+    writer.flush();
+    expect(ids(store.unsent())).toEqual([uuid(1), uuid(2)]);
+    expect(ids(setup(mem).store.unsent())).toEqual([uuid(1), uuid(2)]);
+  });
+
   it('다른 키의 바뀜은 듣지 않고, 끊으면 그만 듣는다', () => {
     const { mem, store } = setup();
     const win = new FakeWindow();
