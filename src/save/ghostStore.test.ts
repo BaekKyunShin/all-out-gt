@@ -175,12 +175,13 @@ describe('GhostStore', () => {
     expect(store.dropped).toBe(false);
   });
 
-  it('잘못된 기록(시각 NaN 등)은 받지 않고 칸도 그대로 둔다', () => {
+  it('잘못된 기록(시각 NaN · toISOString 꼴이 아닌 날짜 등)은 받지 않고 칸도 그대로 둔다', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
     store.submit(entry(90000));
     expect(() => store.submit(entry(Number.NaN))).toThrow();
     expect(() => store.submit({ ...entry(85000), surface: 'mud' as never })).toThrow();
+    expect(() => store.submit(entry(85000, 'mazda-rx7', { date: '2026-12-05' }))).toThrow();
     expect(store.slot('coast', 'dry')?.best?.lapMs).toBe(90000);
     expect(testGhosts(mem).slot('coast', 'dry')?.best?.lapMs).toBe(90000);
   });
@@ -1064,13 +1065,36 @@ describe('GhostStore — 서버 줄 합치기(applyServer)', () => {
     expect(mem.writes).toBe(writes);
   });
 
-  it('꼴이 틀린 줄이 하나라도 있으면 받지 않는다(사본 그대로, 경고 한 줄)', () => {
+  it('옛 물리 줄뿐인 차도 다시 읽고 다시 합쳐도 쓰지 않는다', () => {
+    const mem = new MemStorage();
+    const rows = [oldRow(87000, { carId: 'ford-gt' })];
+    testGhosts(mem).applyServer(rows);
+    const writes = mem.writes;
+    const again = testGhosts(mem);
+    expect(again.applyServer(rows)).toBe(true);
+    expect(mem.writes).toBe(writes);
+    expect(again.slot('coast', 'dry')).toEqual({ cars: { 'ford-gt': { lapMs: 87000, sim: SIM_VERSION - 1, assists: 0, inputs: '', upload: 'pending' } } });
+  });
+
+  it('꼴이 틀린 답(줄 하나라도 · 배열이 아님)은 받지 않는다 — false, 사본 그대로, 경고 한 줄', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = testGhosts(new MemStorage());
-    const bad: unknown[] = [{ ...row(80000), surface: 'mud' }, { ...row(80000), lapMs: -1 }, { ...row(80000), assists: 9 }, { ...row(80000), inputs: 7 }, null];
-    for (const b of bad) store.applyServer([row(90000), b as MyChallengeRow]);
+    const mem = new MemStorage();
+    const store = testGhosts(mem);
+    const bad: unknown[] = [
+      { ...row(80000), surface: 'mud' },
+      { ...row(80000), lapMs: -1 },
+      { ...row(80000), assists: 9 },
+      { ...row(80000), inputs: 7 },
+      { ...row(80000), date: 'yesterday' },
+      { ...row(80000), date: '2026-12-10' },
+      null,
+    ];
+    for (const b of bad) expect(store.applyServer([row(90000), b])).toBe(false);
+    expect(store.applyServer({ challenge: [row(90000)] })).toBe(false);
     expect(store.slot('coast', 'dry')).toBeUndefined();
-    expect(warn).toHaveBeenCalledTimes(bad.length);
+    expect(mem.writes).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(bad.length + 1);
+    expect(store.applyServer([row(90000)])).toBe(true);
     warn.mockRestore();
   });
 });
@@ -1083,6 +1107,14 @@ describe('GhostStore — 되살릴 기록(움직임 없는 칸 최고)', () => {
     expect(needsRebuild({ ...b, sim: SIM_VERSION - 1 })).toBe(false);
     expect(needsRebuild({ ...b, inputs: '' })).toBe(false);
     expect(() => playbackOf(b)).toThrow();
+  });
+
+  it('submit: 다 달린 판은 풀려야 한다 — 움직임 없는 기록(되살리기 전)은 받지 않는다(읽기·서버 줄에만 있다)', () => {
+    const mem = new MemStorage();
+    const store = testGhosts(mem);
+    expect(() => store.submit(bare(row(90000)))).toThrow();
+    expect(store.slot('coast', 'dry')).toBeUndefined();
+    expect(mem.writes).toBe(0);
   });
 
   it('저장소를 거쳐도 그대로 읽힌다(깨진 기록으로 버리지 않는다)', () => {
@@ -1153,5 +1185,19 @@ describe('GhostStore — 되살린 움직임 채우기(restoreBest)', () => {
     const b = store.slot('coast', 'dry')!.best!;
     expect(store.restoreBest(b, 'AAAA', MARKS)).toBe(false);
     expect(store.slot('coast', 'dry')?.best).toEqual(b);
+  });
+
+  it('두 탭: 한 탭은 움직임 없는 칸 최고, 다른 탭은 되살린 것을 들고 있어도 움직임이 있는 쪽으로 모인다', () => {
+    const mem = new MemStorage();
+    const { a, b, drain } = twoTabs(mem);
+    a.applyServer([row(90000)]);
+    drain();
+    const plain = b.slot('coast', 'dry')!.best!;
+    expect(needsRebuild(plain)).toBe(true);
+    expect(b.restoreBest(plain, STILL_MOTION, MARKS)).toBe(true);
+    a.applyServer([row(90000)]); // a는 이벤트를 받기 전 — 움직임 없는 것을 들고 서버 답을 다시 받는다
+    drain();
+    const want = { ...plain, motion: STILL_MOTION, marks: MARKS };
+    for (const tab of [a, b, testGhosts(mem)]) expect(tab.slot('coast', 'dry')?.best).toEqual(want);
   });
 });

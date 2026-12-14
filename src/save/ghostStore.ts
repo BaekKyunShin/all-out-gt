@@ -1,8 +1,7 @@
 import { fromBase64 } from '../core/base64';
 import { SURFACES, slotKey, type Surface } from '../data/challenge';
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../data/conditions';
-import { isRecord } from '../online/json';
-import type { MyChallengeRow } from '../online/types';
+import { isIn, isIso, isNum, isRecord } from '../online/json';
 import { decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
 import { GhostPlayback } from '../sim/race/ghostPlayback';
 import { isAssistLevel, type AssistLevel } from '../sim/vehicle/assistLevels';
@@ -128,29 +127,25 @@ export interface SubmitResult {
  */
 const VERSION = 2;
 
-const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const str = (v: unknown): v is string => typeof v === 'string';
-const isUploadState = (v: unknown): v is UploadState => (UPLOAD_STATES as readonly unknown[]).includes(v);
-
+/** 기록 하나의 꼴. 날짜는 toISOString 꼴이어야 한다 — 같은 시각의 두 기록을 날짜 글자로 견준다(betterEntry). */
 function isEntry(v: unknown): v is GhostEntry {
-  if (!v || typeof v !== 'object') return false;
-  const e = v as Record<string, unknown>;
+  if (!isRecord(v)) return false;
   return (
-    e.format === 1 &&
-    num(e.sim) &&
-    str(e.trackId) &&
-    SURFACES.includes(e.surface as Surface) &&
-    str(e.carId) &&
-    num(e.paint) &&
-    TIMES_OF_DAY.includes(e.timeOfDay as TimeOfDay) &&
-    WEATHERS.includes(e.weather as Weather) &&
-    isAssistLevel(e.assists) &&
-    num(e.lapMs) &&
-    e.lapMs > 0 &&
-    str(e.date) &&
-    str(e.motion) &&
-    str(e.inputs) &&
-    str(e.marks)
+    v.format === 1 &&
+    isNum(v.sim) &&
+    typeof v.trackId === 'string' &&
+    isIn(SURFACES, v.surface) &&
+    typeof v.carId === 'string' &&
+    isNum(v.paint) &&
+    isIn(TIMES_OF_DAY, v.timeOfDay) &&
+    isIn(WEATHERS, v.weather) &&
+    isAssistLevel(v.assists) &&
+    isNum(v.lapMs) &&
+    v.lapMs > 0 &&
+    isIso(v.date) &&
+    typeof v.motion === 'string' &&
+    typeof v.inputs === 'string' &&
+    typeof v.marks === 'string'
   );
 }
 
@@ -189,11 +184,10 @@ function playable(e: GhostEntry): boolean {
  */
 const usable = (e: GhostEntry): boolean => needsRebuild(e) || playable(e);
 
-function readCar(v: unknown): CarBest | undefined {
-  if (!v || typeof v !== 'object') return undefined;
-  const c = v as Record<string, unknown>;
-  if (!(num(c.lapMs) && c.lapMs > 0 && num(c.sim) && isAssistLevel(c.assists) && str(c.inputs) && isUploadState(c.upload))) return undefined;
-  if (c.olderMs !== undefined && !(num(c.olderMs) && c.olderMs > 0)) return undefined;
+function readCar(c: unknown): CarBest | undefined {
+  if (!isRecord(c)) return undefined;
+  if (!(isNum(c.lapMs) && c.lapMs > 0 && isNum(c.sim) && isAssistLevel(c.assists) && typeof c.inputs === 'string' && isIn(UPLOAD_STATES, c.upload))) return undefined;
+  if (c.olderMs !== undefined && !(isNum(c.olderMs) && c.olderMs > 0)) return undefined;
   // 조작 기록이 없으면 올릴 수 없으니 올림·거절이 붙을 수 없다.
   const car: CarBest = { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.inputs === '' ? 'pending' : c.upload };
   return withOlder(car, c.olderMs);
@@ -234,8 +228,8 @@ function addRun(c: CarBest | undefined, e: GhostEntry): CarBest {
 /** 칸 이름(`트랙:노면`)을 나눈다. 그 꼴이 아니면 undefined. */
 function parseSlotKey(key: string): { trackId: string; surface: Surface } | undefined {
   const i = key.lastIndexOf(':');
-  const surface = key.slice(i + 1) as Surface;
-  return i > 0 && SURFACES.includes(surface) ? { trackId: key.slice(0, i), surface } : undefined;
+  const surface = key.slice(i + 1);
+  return i > 0 && isIn(SURFACES, surface) ? { trackId: key.slice(0, i), surface } : undefined;
 }
 
 /**
@@ -306,7 +300,7 @@ function parseSlots(raw: string): Parsed | undefined {
     return undefined;
   }
   const p = parsed as { version?: unknown; slots?: unknown } | null;
-  const version = p && typeof p === 'object' && num(p.version) ? p.version : undefined;
+  const version = p && typeof p === 'object' && isNum(p.version) ? p.version : undefined;
   if (version !== undefined && version < VERSION) return { slots: {}, broken: {}, future: false };
   const future = version !== undefined && version > VERSION;
   const table = p?.slots;
@@ -478,14 +472,15 @@ export class GhostStore {
   }
 
   /**
-   * 한 판의 기록을 낸다. 모양이 틀리거나 풀 수 없는 기록(시각 NaN, 깨진 움직임 등)은 받지 않는다 — 저장하면 다음에 읽을 때 버려진다.
+   * 한 판의 기록을 낸다. 모양이 틀리거나 풀 수 없는 기록(시각 NaN, 깨진 움직임, 움직임 없는 기록 등)은 받지 않는다 — 다 달린 판은 늘 풀린다
+   * (움직임 없는 기록은 읽기·서버 줄에서만 들어온다).
    * 견주기 전에 저장소의 최신을 합친다: 다른 탭이 더 빠른 기록을 이미 냈으면 이번 판은 신기록이 아니다.
    * 결과(신기록·차별 최고)는 물리 버전과 상관없이 견준다(1-a 그대로 — 칸 최고도 옛 물리 기록이 남아 목표가 된다).
    * 그 차의 항목은 addRun으로: 지금 물리 안에서 그 차의 최고가 되면 그 판의 조작 기록·물리 버전·보조를 담아 올릴 차례로 둔다
    * (신기록·화면의 차별 최고가 아니어도 — 옛 물리의 더 빠른 시각이 막지 않는다).
    */
   submit(e: GhostEntry): SubmitResult {
-    if (!isEntry(e) || !usable(e)) throw new Error('기록 도전 기록의 모양이 틀렸거나 풀 수 없다');
+    if (!isEntry(e) || !playable(e)) throw new Error('기록 도전 기록의 모양이 틀렸거나 풀 수 없다');
     const stale = this.pull();
     const k = slotKey(e.trackId, e.surface);
     const slot = (this.slots[k] ??= { cars: {} });
@@ -537,19 +532,21 @@ export class GhostStore {
   /**
    * 서버 「내 기록」의 기록 도전 줄을 사본에 합친다(mergeSlots — 칸마다 빠른 쪽, 차마다 물리 버전 → 시각 → 상태 순).
    * 이 PC에만 있거나 서버보다 빠른 판은 올릴 차례로 남고(Uploader가 올린다), 서버에 있는 같은 판(시각·조작 기록)은 올림이 된다.
-   * 칸 최고가 서버 줄이면 움직임 없는 되살릴 기록이 된다. 꼴이 틀린 줄이 하나라도 있으면 받지 않는다(사본 그대로). 바뀐 것이 없으면 쓰지 않는다.
+   * 칸 최고가 서버 줄이면 움직임 없는 되살릴 기록이 된다. 바뀐 것이 없으면 쓰지 않는다.
+   * 답의 꼴은 여기서 본다(Api는 보지 않는다): 배열이 아니거나 꼴이 틀린 줄이 하나라도 있으면 받지 않는다(false · 사본 그대로).
    */
-  applyServer(rows: readonly MyChallengeRow[]): void {
+  applyServer(rows: unknown): boolean {
     const entries = serverEntries(rows);
     if (!entries) {
       console.warn('서버 기록 도전 기록의 꼴이 틀려 받지 않는다', rows);
-      return;
+      return false;
     }
     const stale = this.pull();
     const next = mergeSlots(this.slots, fromServer(entries));
     const changed = !sameSlots(this.slots, next);
     this.slots = next;
     if (changed || stale) this.save();
+    return true;
   }
 
   /**

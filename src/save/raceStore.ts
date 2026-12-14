@@ -1,5 +1,5 @@
 import { TIMES_OF_DAY, WEATHERS } from '../data/conditions';
-import { isIn, isRecord } from '../online/json';
+import { isIn, isIso, isNum, isRecord } from '../online/json';
 import { MAX_RACE_LAP_MS, checkRaceResult } from '../online/raceResult';
 import type { RaceResult, RaceTrackRow } from '../online/types';
 import type { DeferredWriter } from './deferredWriter';
@@ -48,10 +48,7 @@ const MAX_SETTLED = 200;
 
 const emptyCopy = (): RaceCopy => ({ server: null, settled: [], local: [] });
 
-const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
-/** toISOString 꼴 그대로인 시각(차례는 ISO 글자 순으로 세우고, 요청 표의 시각은 1ms씩 늘린다). */
-const isIso = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;
 
 /** 트랙 줄 하나(아는 칸만 새 객체로 — 탭마다 같은 꼴로 써야 원문을 견줄 수 있다). 꼴이 틀리면 undefined. */
 function readRow(v: unknown): RaceTrackRow | undefined {
