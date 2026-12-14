@@ -39,7 +39,10 @@ interface RaceCopy {
   local: LocalRace[];
 }
 
-/** 저장 꼴 버전. 이보다 큰 것(다음 판의 탭이 쓴 것)은 읽지도 덮어쓰지도 않는다. */
+/**
+ * 저장 꼴 버전. 이보다 큰 것(다음 판의 탭이 쓴 것)은 읽지도 덮어쓰지도 않는다.
+ * 저장 꼴·읽기 검사를 바꾸면 VERSION을 올린다 — listen은 원문을 견주므로 같은 버전에 꼴이 다른 두 빌드는 서로 끝없이 고쳐 쓴다.
+ */
 const VERSION = 1;
 /** 이 PC의 판 상한(보내지 못한 판이 쌓여도 — 계획 「레이스 한도」). */
 const MAX_LOCAL = 50;
@@ -157,9 +160,13 @@ function laterServer(a: ServerCopy | null, b: ServerCopy | null): ServerCopy | n
   return JSON.stringify(a.rows) <= JSON.stringify(b.rows) ? a : b;
 }
 
-/** 새 요청 표의 시각: 지금, 단 가진 답의 표보다는 늦게 — 같은 ms에 다시 받기 시작하거나 시계가 뒤로 가도 새 답이 이긴다. */
-function nextAt(prev: string | undefined): string {
-  const after = prev === undefined ? -Infinity : Date.parse(prev) + 1;
+/**
+ * 새 요청 표의 시각: 지금, 단 가진 답의 표·이 탭이 앞서 내준 표보다는 늦게 — 같은 ms에 다시 시작하거나 시계가 뒤로 가도 이 탭의 새 답이 이긴다.
+ * 다른 탭이 내준 표보다 늦은 것은 시계가 뒤로 가지 않을 때만이다.
+ */
+function nextAt(...prev: (string | undefined)[]): string {
+  let after = -Infinity;
+  for (const p of prev) if (p !== undefined) after = Math.max(after, Date.parse(p) + 1);
   return new Date(Math.max(Date.now(), after)).toISOString();
 }
 
@@ -183,6 +190,8 @@ export class RaceStore {
   private readonly key: string;
   private readonly writer: DeferredWriter;
   private copy: RaceCopy;
+  /** 이 탭이 마지막으로 내준 요청 표의 시각(표 시각은 탭 안에서 늘 늘어난다). */
+  private lastTicketAt: string | undefined;
 
   constructor(storage: StorageLike | null, key: string, writer: DeferredWriter) {
     this.storage = storage;
@@ -270,14 +279,16 @@ export class RaceStore {
 
   /** 서버 「내 기록」 요청을 시작할 때 받는 표(답과 함께 applyServer에 낸다). */
   beginFetch(): FetchTicket {
-    return { at: nextAt(this.copy.server?.at), sent: this.copy.local.filter((e) => e.sent).map(settledOf) };
+    const at = nextAt(this.copy.server?.at, this.lastTicketAt);
+    this.lastTicketAt = at;
+    return { at, sent: this.copy.local.filter((e) => e.sent).map(settledOf) };
   }
 
   /**
    * 서버 「내 기록」의 레이스 줄을 받는다(t = 그 요청을 시작할 때의 표). 표의 보낸 판은 답에 들었으니 늘 정리한다 — 더 늦게 시작한 답이
-   * 이미 있어도 그 답에도 들었다. 줄은 이 표가 가진 답보다 늦게 시작했을 때만 바꾼다(먼저 시작한 다른 탭의 답이 늦게 와도 덮지 않게).
+   * 이미 있어도 (시계가 뒤로 가지 않으면) 그 답에도 들었다. 줄은 이 표가 가진 답보다 늦게 시작했을 때만 바꾼다(먼저 시작한 다른 탭의 답이 늦게 와도 덮지 않게).
    * 받는 사이에 보낸 판은 답에 들었는지 알 수 없어 남긴다: 들었으면 다음 답까지 잠깐 두 번 세지만, 빼면 들지 않았을 때 그 판이 사라진다.
-   * 꼴이 틀린 답은 받지 않는다(false · 사본 그대로).
+   * 꼴이 틀린 답은 받지 않는다(false · 사본 그대로). 바뀐 것이 없으면(낡은 표의 보낸 판이 이미 정리됨) 쓰지 않는다.
    */
   applyServer(rows: unknown, t: FetchTicket): boolean {
     const clean = readRows(rows);
@@ -286,12 +297,14 @@ export class RaceStore {
       return false;
     }
     const settled = mergeSettled(this.copy.settled, t.sent);
-    this.copy = {
+    const next: RaceCopy = {
       server: laterServer(this.copy.server, { rows: clean, at: t.at }),
       settled,
       local: mergeLocal(this.copy.local, [], settled),
     };
-    this.save();
+    const changed = serialize(next) !== serialize(this.copy);
+    this.copy = next;
+    if (changed) this.save();
     return true;
   }
 

@@ -410,6 +410,31 @@ describe('RaceStore — 서버 답', () => {
     expect(setup(mem).store.tracks()).toEqual([row('coast', { races: 3 })]);
   });
 
+  it('같은 탭에서 같은 ms에 시작한 두 요청도 늦게 시작한 쪽이 이긴다(표 시각은 늘 늘어난다) — 먼저 시작한 답이 늦게 와도 판이 숨지 않는다', () => {
+    const { store } = setup();
+    const first = store.beginFetch();
+    store.add(race(1));
+    store.markSent(uuid(1));
+    const second = store.beginFetch();
+    expect(second.at > first.at).toBe(true);
+    store.applyServer([row('coast', { races: 1, distanceKm: 10 })], second);
+    store.applyServer([], first);
+    expect(store.stats()).toEqual({ races: 1, wins: 0, distanceKm: 10 });
+  });
+
+  it('낡은 표의 답이 바꾼 것이 없으면(보낸 판도 이미 정리됨) 쓰지 않는다', () => {
+    const { mem, store } = setup();
+    store.add(race(1));
+    store.markSent(uuid(1));
+    const stale = store.beginFetch();
+    clock(1);
+    store.applyServer([row('coast', { races: 1, distanceKm: 10 })], store.beginFetch());
+    const writes = mem.writes;
+    expect(store.applyServer([], stale)).toBe(true);
+    expect(mem.writes).toBe(writes);
+    expect(store.stats()).toEqual({ races: 1, wins: 0, distanceKm: 10 });
+  });
+
   it.each<[string, unknown]>([
     ['판 수 음수', { ...row('coast'), races: -1 }],
     ['거리 NaN', { ...row('coast'), distanceKm: Number.NaN }],
@@ -466,7 +491,7 @@ describe('RaceStore — 서버 답', () => {
 });
 
 describe('RaceStore — 여러 탭', () => {
-  it('다른 탭이 쓰면 합친다: 판은 번호로, 보냄은 둘 중 참, 서버 답은 늦게 받은 쪽', () => {
+  it('다른 탭이 쓰면 합친다: 판은 번호로, 보냄은 둘 중 참, 서버 답은 늦게 시작한 쪽', () => {
     const t = twoTabs();
     t.a.add(race(1));
     t.settle();
@@ -569,7 +594,7 @@ describe('RaceStore — 여러 탭', () => {
     local: [local(5, false), local(3, false), local(4, true), local(6, true, 7)],
   };
 
-  it('합치기 규칙: 서버 답은 늦게 받은 쪽 · 정리된 판은 합집합 · 판은 번호로 합쳐 정리된 판을 빼고 옛것부터(보냄은 둘 중 참)', () => {
+  it('합치기 규칙: 서버 답은 늦게 시작한 쪽 · 정리된 판은 합집합 · 판은 번호로 합쳐 정리된 판을 빼고 옛것부터(보냄은 둘 중 참)', () => {
     const merged = JSON.parse(mergedVia(A, B)) as typeof A;
     expect(merged.server).toEqual(A.server);
     expect(merged.settled.map((s) => s.id)).toEqual([uuid(1), uuid(4)]);
@@ -583,7 +608,7 @@ describe('RaceStore — 여러 탭', () => {
 
   it.each([
     ['서로 다른 사본', A, B],
-    ['같은 시각에 받은 다른 서버 답', A, { ...B, server: { ...B.server, at: A.server.at } }],
+    ['같은 시각에 시작한 다른 서버 답', A, { ...B, server: { ...B.server, at: A.server.at } }],
   ])('두 탭 합치기는 대칭 — 어느 쪽에서 합쳐도 같은 사본(%s)', (_name, x, y) => {
     expect(mergedVia(x, y)).toBe(mergedVia(y, x));
   });
