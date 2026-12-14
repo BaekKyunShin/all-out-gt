@@ -136,7 +136,7 @@ src/data     차 12종 스펙 · 트랙 · 시간대·날씨 · 기록 도전 �
 
 ## 저장소
 
-깃헙 <https://github.com/BaekKyunShin/all-out-gt> (공개, 원격 `origin`. 2026-12-12 `apex-overdrive`에서 이름 변경 — 옛 주소는 깃헙이 넘겨 준다). 코드·직접 만든 콘텐츠는 CC BY-NC-SA 4.0(`LICENSE`), 외부 에셋은 각자의 라이선스(`credits.json`). **푸시도 사용자 승인 후.** README 스크린샷은 `scripts/docs/readme-shots.mjs`(배포 빌드를 4182에 띄우고 찍는다, 첫 주석에 실행법) → `docs/images/`.
+깃헙 <https://github.com/BaekKyunShin/all-out-gt> (공개, 원격 `origin`. 2026-12-12 `apex-overdrive`에서 이름 변경 — 옛 주소는 깃헙이 넘겨 준다). 코드·직접 만든 콘텐츠는 CC BY-NC-SA 4.0(`LICENSE`), 외부 에셋은 각자의 라이선스(`credits.json`). **푸시도 사용자 승인 후.** README 사진은 `docs/readme/`(맨 위 배너는 `docs/screenshots/sunset-coast-lambo-rear-34.jpg` + 로고, 갤러리는 `docs/screenshots`의 장면). `docs/images/`는 랜딩 사진 원본으로 쓰이니 지우지 않는다(`scripts/site/images.mjs`, 다시 찍기는 `scripts/docs/readme-shots.mjs`).
 
 ## 배포
 
