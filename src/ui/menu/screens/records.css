@@ -130,11 +130,15 @@
   padding-top: var(--s-16);
   border-top: 1px solid var(--hair);
 }
-/* 값 뒤의 작은 단위. 띄어쓰기는 글자에 들어 있다(라틴 단위 앞 한 칸, %는 붙임 — records.ts). */
+/*
+ * 값 뒤의 작은 단위. 띄어쓰기는 글자에 들어 있다(라틴 단위 앞 한 칸, %는 붙임 — records.ts).
+ * 줄 높이 1: 다른 글꼴의 단위가 값 줄을 0.2px 늘리지 않게(받는 중의 빈 막대 줄과 높이가 꼭 같다 — 답이 와도 헤어라인이 그대로).
+ */
 .mn-rec__unit {
   font-family: var(--font-ui);
   font-size: var(--fs-12);
   font-weight: 500;
+  line-height: 1;
   white-space: pre;
   color: var(--mute);
 }
@@ -249,39 +253,48 @@
   margin: var(--s-16) 0 0;
 }
 
-/* ── 「내 기록」을 처음 받는 중: 같은 짜임의 빈 막대(킷 .k-skel). 막대 높이 + 위아래 틈 = 그 자리 글자의 줄 높이(답이 와도 칸 높이가 그대로) ── */
+/*
+ * ── 「내 기록」을 처음 받는 중: 같은 짜임의 빈 막대(킷 .k-skel) ──
+ * 막대는 그 자리 값과 같은 글자 줄(.mn-rec__skelline — 값의 클래스를 같이 달아 글자 크기·줄 높이가 같다) 안에 글자처럼 선다:
+ * 줄 높이는 글자가 정하므로 답이 와 값이 들어와도 칸 높이가 그대로다(글자 크기의 px 하한도 따라간다). 막대 높이는 글자 크기 비례(--bar-h),
+ * 숫자 높이(≈ 0.7em)의 가운데에 선다.
+ */
+.mn-rec__skelline {
+  --bar-h: 0.6em;
+}
+.mn-rec__skelline > .k-skel {
+  display: inline-block;
+  height: var(--bar-h);
+  vertical-align: calc((0.7em - var(--bar-h)) / 2);
+}
+/* 최고 랩(가장 큰 숫자): 줄 높이의 6할 남짓 — 숫자 줄을 꽉 채운 판은 꺼진 단추·입력칸처럼 보인다. */
 .mn-record__skel-v {
+  --bar-h: 0.44em;
   width: calc(236 * var(--u));
-  height: calc(47 * var(--u));
 }
 .mn-rec__skel {
   width: calc(72 * var(--u));
-  margin-block: calc(6 * var(--u));
 }
 .mn-rec__career .mn-rec__skel {
+  --bar-h: 0.56em;
   width: calc(56 * var(--u));
-  height: calc(16 * var(--u));
-  margin-block: calc(7.5 * var(--u));
 }
-/* 기록 도전 칸: 시각(20u 줄) · 차 이름(12u 줄) 두 막대. */
+/* 기록 도전 칸: 시각 · 차 이름 두 막대(차 이름은 짧고 흐리게). */
 .mn-record__skel-chal {
   width: calc(96 * var(--u));
-  margin-block: calc(5 * var(--u));
 }
-.mn-record__skel-chal + .mn-record__skel-chal {
+.mn-record__skel-car {
+  --bar-h: 0.5em;
   width: calc(64 * var(--u));
-  height: calc(8 * var(--u));
-  margin-block: calc(2 * var(--u)) calc(4 * var(--u));
   opacity: 0.6;
 }
 
-/* ── 못 받음(사본도 없음): 기록지 자리에 한 줄 + 다시 시도. 위아래 헤어라인 사이(통산 줄과 같은 그릇) ── */
+/* ── 못 받음(사본도 없음): 기록지 자리에 한 줄 + 다시 불러오기. 조작 안내 줄 바로 위, 아래 헤어라인만(위는 비운다) ── */
 .mn-rec__fail {
   display: grid;
   justify-items: start;
   gap: var(--s-24);
-  padding: var(--s-32) 0;
-  border-top: 1px solid var(--hair);
+  padding-bottom: var(--s-32);
   border-bottom: 1px solid var(--hair);
 }
 .mn-rec__failline {

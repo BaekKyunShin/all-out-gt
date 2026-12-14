@@ -2,7 +2,7 @@ import './leaderboard.css';
 import { trackById } from '../../../data/tracks';
 import type { ApiResult, BoardCourse } from '../../../online/api';
 import type { Board } from '../../../online/types';
-import { SURFACE_NAME } from '../../copy';
+import { RELOAD_LABEL, SURFACE_NAME } from '../../copy';
 import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H } from '../../kit/parts';
@@ -77,7 +77,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   const prompts = (): Prompt[] => [
     { keys: ['←', '→'], label: '등급' },
     ...(guest() ? [{ keys: ['L'], label: '로그인', action: () => ctx.openAccount('login') }] : []),
-    ...(state.kind === 'error' ? [{ keys: ['Enter'], label: '다시 불러오기', action: () => load() }] : []),
+    ...(state.kind === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL, action: () => load() }] : []),
     backPrompt(ctx),
   ];
   /** 조작 안내 줄이 바뀌는 것(로그인 전 · 못 불러옴)이 달라질 때만 고친다. */

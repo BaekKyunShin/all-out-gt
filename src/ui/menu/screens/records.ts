@@ -4,7 +4,7 @@ import { SURFACES } from '../../../data/challenge';
 import { TRACKS } from '../../../data/tracks';
 import type { BoardCourse } from '../../../online/api';
 import type { GhostStore } from '../../../save/ghostStore';
-import { STORAGE_WARNING, SURFACE_NAME } from '../../copy';
+import { RELOAD_LABEL, STORAGE_WARNING, SURFACE_NAME } from '../../copy';
 import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H, button, focusable, trackHead } from '../../kit/parts';
@@ -34,9 +34,14 @@ function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLEl
   return row;
 }
 
-/** 받는 중의 값 자리: 빈 막대(킷 .k-skel — 가짜 숫자 대신). cls로 크기를 준다. */
-function skel(parent: Element, cls: string): void {
-  h('span', `k-skel ${cls}`, parent).setAttribute('aria-hidden', 'true');
+/**
+ * 받는 중의 값 자리: 빈 막대(킷 .k-skel — 가짜 숫자 대신). 막대는 그 자리 값과 같은 글자 줄(line = 값의 클래스 — 글자 크기·줄 높이) 안에
+ * 글자처럼 서서, 답이 와 값이 들어와도 칸 높이가 그대로다. bar로 막대 크기를 준다(records.css).
+ */
+function skel(parent: Element, line: string, bar: string): void {
+  const el = h('span', `${line} mn-rec__skelline`, parent);
+  el.setAttribute('aria-hidden', 'true');
+  h('span', `k-skel ${bar}`, el);
 }
 
 /** 받는 중의 이름표 + 빈 막대 칸 줄(statCells와 같은 짜임). */
@@ -45,7 +50,7 @@ function skelCells(parent: Element, labels: readonly string[], cls: string): voi
   for (const k of labels) {
     const cell = h('div', 'k-cell', row);
     h('span', 'k-cell__k', cell, k);
-    skel(cell, 'mn-rec__skel');
+    skel(cell, 'k-cell__v', 'mn-rec__skel');
   }
 }
 
@@ -63,7 +68,7 @@ function skeletonSection(parent: Element, e: RecordEntry): void {
   const hero = h('div', 'mn-record__hero', sec);
   const lap = h('div', 'mn-record__lap', hero);
   h('span', 'k-label', lap, '최고 랩');
-  skel(lap, 'mn-record__skel-v');
+  skel(lap, 'mn-record__v', 'mn-record__skel-v');
   // 차 그림 자리(비워 둔다 — 답이 와도 칸 높이가 그대로)
   h('span', 'mn-record__thumb', hero).setAttribute('aria-hidden', 'true');
   const table = h('div', 'mn-record__table', sec);
@@ -73,14 +78,14 @@ function skeletonSection(parent: Element, e: RecordEntry): void {
   for (const surface of SURFACES) {
     const cell = h('span', 'mn-record__chal-cell', row);
     h('span', 'mn-record__chal-s', cell, SURFACE_NAME[surface]);
-    // 시각 · 그 차(두 줄)
-    skel(cell, 'mn-record__skel-chal');
-    skel(cell, 'mn-record__skel-chal');
+    // 시각 · 그 차(두 줄 — 기록이 있는 칸과 같은 글자 줄)
+    skel(cell, 'mn-record__chal-v', 'mn-record__skel-chal');
+    skel(cell, 'mn-record__chal-car', 'mn-record__skel-car');
   }
 }
 
 /**
- * 못 받음(이 PC에 사본도 없다 — 계정 기록 설계 4절): 기록지 자리에 한 줄 + 「다시 시도」(처음 포커스). 랭킹 화면의 못 불러옴과 같은 말투.
+ * 못 받음(이 PC에 사본도 없다 — 계정 기록 설계 4절): 기록지 자리에 한 줄 + 「다시 불러오기」(처음 포커스). 랭킹 화면의 못 불러옴과 같은 말.
  */
 function failedRecords(ctx: MenuContext, root: HTMLElement, load: RecordsLoad): ScreenHandle {
   const body = frame(root, '기록');
@@ -88,9 +93,9 @@ function failedRecords(ctx: MenuContext, root: HTMLElement, load: RecordsLoad): 
   const box = h('div', 'mn-rec__fail k-enter', body);
   box.dataset.plateHost = '';
   h('p', 'mn-rec__failline', box, '기록을 불러오지 못했습니다');
-  const retry = button(box, '다시 시도', () => load.retry());
+  const retry = button(box, RELOAD_LABEL, () => load.retry());
   return {
-    prompts: [{ keys: ['Enter'], label: '다시 시도', action: () => load.retry() }, backPrompt(ctx)],
+    prompts: [{ keys: ['Enter'], label: RELOAD_LABEL, action: () => load.retry() }, backPrompt(ctx)],
     focus: retry,
   };
 }
@@ -176,7 +181,7 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
  * 옮기고 목록이 그 트랙 칸을 따라간다. 기록 도전 줄에서 Enter는 그 트랙의 기록 도전 설정(조작 안내 줄의 Enter도 따라 바뀐다),
  * 온라인 기록판이 있으면 L은 그 트랙에서 내 기록이 있는 노면의 랭킹(「L 랭킹」 — 기록 도전 줄에 있을 때만, 지금 날씨의 노면 먼저).
  * 「내 기록」 받기(ctx.on.recordsLoad — 이 PC에 사본이 없을 때만): 받는 중이면 같은 짜임의 빈 막대(포커스 없음, Esc만),
- * 못 받았으면 한 줄 + 다시 시도(failedRecords).
+ * 못 받았으면 한 줄 + 다시 불러오기(failedRecords).
  */
 export const records: ScreenRender = (ctx, root) => {
   const load = ctx.on.recordsLoad?.();

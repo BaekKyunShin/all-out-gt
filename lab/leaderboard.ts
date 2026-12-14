@@ -24,7 +24,7 @@ import { RaceStore } from '../src/save/raceStore';
 import { SaveStore, type StorageLike } from '../src/save/store';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
-import { GUEST_RACE_LOGIN, GUEST_RACE_NOTE } from '../src/ui/copy';
+import { GUEST_RACE_NOTE } from '../src/ui/copy';
 import { ChallengeResult } from '../src/ui/hud/ChallengeResult';
 import { Results, type ResultRow } from '../src/ui/hud/Results';
 import { h } from '../src/ui/kit/dom';
@@ -590,10 +590,10 @@ function raceRows(): ResultRow[] {
 }
 
 /**
- * 로그인 전 레이스 결과(자리 두 시안): note = 결과표 아래 한 줄(GUEST_RACE_NOTE) + 조작 안내 줄 「L 로그인」 ·
- * bar = 결과표는 그대로, 조작 안내 줄의 L 칸 이름이 안내(GUEST_RACE_LOGIN) · member = 로그인한 지금 모습(견주기용).
+ * 레이스 결과: guest = 로그인 전(결과표 아래 한 줄 GUEST_RACE_NOTE + 조작 안내 줄 「L 로그인」 — 3.2 검토가 고른 자리) ·
+ * member = 로그인(한 줄도 L도 없다 — 지금 모습).
  */
-function showRaceResult(kind: 'note' | 'bar' | 'member'): void {
+function showRaceResult(kind: 'guest' | 'member'): void {
   setPlate('result', params.get('tod') ?? 'day');
   const hud = h('div', 'hud', uiRoot);
   new Results(hud).show(raceRows(), '레이스 결과', {
@@ -601,10 +601,10 @@ function showRaceResult(kind: 'note' | 'bar' | 'member'): void {
     total: 8,
     // 배경판은 네오 시티 결승 직후(낮)
     subtitle: `${TRACKS.find((t) => t.id === 'city')!.name.ko} · 3랩 · 낮 · 맑음`,
-    ...(kind === 'note' ? { note: GUEST_RACE_NOTE } : {}),
+    ...(kind === 'guest' ? { note: GUEST_RACE_NOTE } : {}),
   });
   const f = menuFrame('results', 'day');
-  const login: Prompt[] = kind === 'member' ? [] : [{ keys: [LOGIN_KEY], label: kind === 'bar' ? GUEST_RACE_LOGIN : '로그인' }];
+  const login: Prompt[] = kind === 'guest' ? [{ keys: [LOGIN_KEY], label: '로그인' }] : [];
   f.bar.set([{ keys: ['R'], label: '다시 시작' }, { keys: ['M'], label: '메뉴로' }, ...login]);
 }
 
@@ -617,7 +617,7 @@ const gate = (name: string, what: string, reason: keyof typeof LOGIN_REASON, set
 
 // ── 시안 키(대충): 실제 입력 규칙(입력칸에서 키 가로채지 않기 — 5.1)은 메뉴가 맡는다 ──
 
-/** 지금 그린 틀의 키 듣기(같은 상태를 다시 그리면 — 기록 화면 다시 시도 — 옛 틀의 듣기는 끊는다). */
+/** 지금 그린 틀의 키 듣기(같은 상태를 다시 그리면 — 기록 화면 다시 불러오기 — 옛 틀의 듣기는 끊는다). */
 let labKeysOff: AbortController | undefined;
 
 function labKeys(f: Frame, opts: { horizontal?: boolean; enter?: () => void } = {}): void {
@@ -743,9 +743,8 @@ SECTIONS.push(
   {
     title: '계정 기록 — 로그인 전 레이스',
     states: [
-      { name: 'race-guest-note', what: '결과표 아래 한 줄 + 조작 안내 줄 「L 로그인」', show: () => showRaceResult('note') },
-      { name: 'race-guest-bar', what: '결과표는 그대로, 조작 안내 줄의 L 칸이 안내', show: () => showRaceResult('bar') },
-      { name: 'race-member', what: '로그인(지금 모습 — 견주기용)', show: () => showRaceResult('member') },
+      { name: 'race-guest-note', what: '결과표 아래 한 줄 + 조작 안내 줄 「L 로그인」', show: () => showRaceResult('guest') },
+      { name: 'race-member', what: '로그인(한 줄도 L도 없다 — 지금 모습)', show: () => showRaceResult('member') },
       { name: 'main-guest', what: '메인 「다음 레이스」 손님 꼴(최고 랩 칸 없음)', show: () => void showMenuScreen('main', main) },
       { name: 'main-member', what: '메인 「다음 레이스」 로그인(최고 랩 — 견주기용)', show: () => void showMenuScreen('main', main, { copy: fakeRecords() }) },
     ],
@@ -761,14 +760,14 @@ SECTIONS.push(
       },
       {
         name: 'records-failed',
-        what: '못 받음 · 사본 없음(한 줄 + 다시 시도에 포커스 — 누르면 받는 중으로 바뀌었다가 다시 못 받음)',
+        what: '못 받음 · 사본 없음(한 줄 + 다시 불러오기에 포커스 — 누르면 받는 중으로 바뀌었다가 다시 못 받음)',
         show: () => showRecordsFailed(),
       },
     ],
   },
 );
 
-/** 못 받음: 「다시 시도」를 누르면 받는 중(빈 막대)으로 다시 그렸다가 1.2초 뒤 다시 못 받음(실제 흐름 — Task 3.4가 RecordSync로 붙인다). */
+/** 못 받음: 「다시 불러오기」를 누르면 받는 중(빈 막대)으로 다시 그렸다가 1.2초 뒤 다시 못 받음(실제 흐름 — Task 3.4가 RecordSync로 붙인다). */
 function showRecordsFailed(): void {
   const draw = (state: RecordsLoad['state']): void => {
     uiRoot.replaceChildren();

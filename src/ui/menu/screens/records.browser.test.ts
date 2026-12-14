@@ -526,19 +526,72 @@ describe('기록 — 「내 기록」 받기(이 PC에 사본이 없을 때)', (
     expect(m.prompts()).toBe('Esc뒤로');
   });
 
-  it('못 받음(사본도 없음): 한 줄 + 「다시 시도」(포커스) — Enter·클릭이 다시 받는다', async () => {
+  it('못 받음(사본도 없음): 한 줄 + 「다시 불러오기」(포커스 — 랭킹 화면의 못 불러옴과 같은 말) — Enter·클릭이 다시 받는다', async () => {
     let retried = 0;
     m.load = { state: 'failed', retry: () => retried++ };
     m.menu.show('records');
     expect(m.$('.mn-rec__fail p')!.textContent).toBe('기록을 불러오지 못했습니다');
     expect(m.$('.mn-record')).toBeNull();
     expect(m.$('.mn-rec__career')).toBeNull();
-    expect(m.focused()?.textContent).toBe('다시 시도');
-    expect(m.prompts()).toBe('Enter다시 시도Esc뒤로');
+    expect(m.focused()?.textContent).toBe('다시 불러오기');
+    expect(m.prompts()).toBe('Enter다시 불러오기Esc뒤로');
+    // 한 줄 위에는 헤어라인이 없다(덩어리는 조작 안내 줄 바로 위 — 아래 헤어라인만).
+    const fail = getComputedStyle(m.$('.mn-rec__fail')!);
+    expect(fail.borderTopStyle).toBe('none');
+    expect(fail.borderBottomStyle).toBe('solid');
     await press('{Enter}');
     expect(retried).toBe(1);
     m.$<HTMLButtonElement>('.mn-rec__fail .k-btn')!.click();
     expect(retried).toBe(2);
+  });
+
+  /** 진입 연출을 끝낸다(빈 막대의 빛 지나감은 끝이 없어 그대로 둔다). */
+  const settle = async (): Promise<void> => {
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+  };
+
+  it.each([
+    [1280, 720],
+    [1920, 1080],
+  ] as const)('%i×%i: 빈 막대는 그 자리 글자 줄과 같은 높이 — 답이 와 기록이 채워져도 헤어라인·칸이 그 자리 그대로', async (w, h) => {
+    await page.viewport(w, h);
+    /** 헤어라인을 그리는 것들(트랙 칸 사이 · 조건 칸 위 · 기록 도전 줄 위 · 통산 위)과 칸들의 위·높이(0.1px). */
+    const layout = async (mm: Mounted): Promise<number[]> => {
+      mm.menu.show('records');
+      await settle();
+      const els = mm.$$('.mn-record, .mn-record__cells, .k-cell, .mn-record__chalwrap, .mn-record__chal-cell, .mn-rec__career');
+      return els.flatMap((el) => {
+        const r = el.getBoundingClientRect();
+        return [Math.round(r.top * 10) / 10, Math.round(r.height * 10) / 10];
+      });
+    };
+    m.load = { state: 'loading', retry: () => {} };
+    const loading = await layout(m);
+    m.dispose();
+    // 두 트랙 모두 레이스 기록 + 기록 도전(노면마다 시각 + 차)
+    m = mount();
+    for (const trackId of ['coast', 'city']) {
+      m.race.add(raceAt(trackId, 83184, lap, { won: true }));
+      for (const [surface, weather] of [['dry', 'clear'], ['wet', 'rain'], ['snow', 'snow']] as const) m.ghosts.submit(ghost({ trackId, surface, weather }));
+    }
+    const filled = await layout(m);
+    expect(loading.length).toBeGreaterThan(0);
+    expect(loading).toEqual(filled);
+  });
+
+  it('받는 중의 큰 랩 자리 막대는 숫자 줄보다 낮다(줄 높이의 6할 남짓 — 꺼진 단추·입력칸처럼 보이지 않게), 줄 안에 선다', async () => {
+    await page.viewport(1280, 720);
+    m.load = { state: 'loading', retry: () => {} };
+    m.menu.show('records');
+    await settle();
+    const skel = m.$('.mn-record__hero .k-skel')!;
+    const bar = skel.getBoundingClientRect();
+    const line = skel.parentElement!.getBoundingClientRect();
+    expect(bar.height / line.height).toBeGreaterThan(0.5);
+    expect(bar.height / line.height).toBeLessThan(0.7);
+    expect(bar.top).toBeGreaterThanOrEqual(line.top - 0.5);
+    expect(bar.bottom).toBeLessThanOrEqual(line.bottom + 0.5);
   });
 
   it('사본이 있으면(받기 상태 없음) 늘 사본 그대로', () => {

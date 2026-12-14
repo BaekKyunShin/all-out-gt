@@ -1,5 +1,6 @@
 import './leaderboard.css';
 import type { CarClass } from '../../sim/vehicle/types';
+import { RELOAD_LABEL } from '../copy';
 import { h } from '../kit/dom';
 import { button, trackHead, type TrackHeadData } from '../kit/parts';
 import { CLASS_TABS, type BoardLine, type BoardView, type ClassTab } from './boardModel';
@@ -137,7 +138,7 @@ export class LeaderboardView {
     if (s.kind === 'error') {
       const msg = h('div', 'ol-lb__msg', this.body);
       h('p', 'ol-lb__msgline', msg, '랭킹을 불러오지 못했습니다');
-      this.retry = button(msg, '다시 불러오기', () => this.on.onRetry());
+      this.retry = button(msg, RELOAD_LABEL, () => this.on.onRetry());
       this.retry.classList.add('ol-lb__retry');
       return;
     }
