@@ -76,7 +76,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
 
   const prompts = (): Prompt[] => [
     { keys: ['←', '→'], label: '등급' },
-    ...(guest() ? [{ keys: ['L'], label: '로그인', action: () => ctx.openAccount('login') }] : []),
+    ...(guest() ? [{ keys: ['L'], label: '로그인', action: () => ctx.openAccount({ kind: 'login' }) }] : []),
     ...(state.kind === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL, action: () => load() }] : []),
     backPrompt(ctx),
   ];
@@ -175,7 +175,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
       }
       if (e.code === 'KeyL') {
         if (!guest()) return false;
-        if (!e.repeat) ctx.openAccount('login');
+        if (!e.repeat) ctx.openAccount({ kind: 'login' });
         return true;
       }
       // 못 불러옴: Enter·Space = 다시 불러오기(포커스가 단추를 떠났어도)

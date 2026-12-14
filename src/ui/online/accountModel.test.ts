@@ -14,6 +14,7 @@ import {
   enterTarget,
   failureText,
   firstEmpty,
+  isLoginGate,
   localNickCheck,
   lockHolds,
   leaveLogout,
@@ -193,12 +194,18 @@ describe('Enter — 다 차기 전에는 다음 칸, 다 맞으면 보내기', (
 
 describe('카드를 여는 모양', () => {
   it('로그인: 이 기기에서 로그인한 적이 있으면 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기', () => {
-    expect(openCard('login', '달리는거북이')).toEqual({ mode: 'login', nick: '달리는거북이' });
-    expect(openCard('login')).toEqual({ mode: 'signup', nick: '' });
+    expect(openCard({ kind: 'login' }, '달리는거북이')).toEqual({ mode: 'login', nick: '달리는거북이' });
+    expect(openCard({ kind: 'login' })).toEqual({ mode: 'signup', nick: '' });
+  });
+
+  it('로그인 문으로 열면(가려던 화면 then) 맨 위에 그 까닭 한 줄 — 탭 고르기는 같다', () => {
+    expect(openCard({ kind: 'login', then: 'challenge' })).toEqual({ mode: 'signup', nick: '', reason: LOGIN_REASON.challenge });
+    expect(openCard({ kind: 'login', then: 'records' }, '달리는거북이')).toEqual({ mode: 'login', nick: '달리는거북이', reason: LOGIN_REASON.records });
+    expect(openCard({ kind: 'login', then: 'leaderboard' }).reason).toBe(LOGIN_REASON.leaderboard);
   });
 
   it('계정 지우기는 비밀번호 칸 하나(닉네임은 쓰지 않는다)', () => {
-    expect(openCard('delete', '달리는거북이')).toEqual({ mode: 'delete', nick: '' });
+    expect(openCard({ kind: 'delete' }, '달리는거북이')).toEqual({ mode: 'delete', nick: '' });
   });
 });
 
@@ -321,6 +328,11 @@ describe('로그인 문 — 계정 카드를 연 까닭 한 줄', () => {
       records: '내 기록은 로그인하면 볼 수 있습니다',
       leaderboard: '랭킹은 로그인하면 볼 수 있습니다',
     });
+  });
+
+  it('로그인해야 열리는 화면은 기록 도전 · 기록 · 랭킹 셋뿐', () => {
+    for (const s of ['challenge', 'records', 'leaderboard']) expect(isLoginGate(s), s).toBe(true);
+    for (const s of ['title', 'main', 'garage', 'setup', 'settings', 'credits', 'pause', 'results', 'quality', 'account', 'toString']) expect(isLoginGate(s), s).toBe(false);
   });
 });
 

@@ -32,7 +32,8 @@ import { MOVE_V, backPrompt } from './common';
 
 /**
  * 계정 화면(설계 2-1 · 2-4, 확정 시안 `lab/leaderboard.html`의 계정 카드): 작은 카드 하나 — 로그인·계정 만들기, 또는 계정 지우기.
- * 여는 길은 ctx.openAccount(의도)뿐이라 늘 온 화면이 이력에 있고, 닫으면(Esc · 성공) 그 화면으로 돌아간다 — 결과 화면에서 열어도 게임을 메뉴로
+ * 여는 길은 ctx.openAccount(의도)와 메뉴의 로그인 문(손님이 기록 도전·기록·랭킹을 열려 함 — 카드 맨 위에 까닭 한 줄)이다. Esc는 온 화면으로,
+ * 할 일을 마치면(성공) ctx.closeAccount — 로그인 문이면 가려던 화면, 아니면 온 화면으로. 결과 화면에서 열어도 게임을 메뉴로
  * 돌리지 않아 결과 판이 그대로 보인다(배경 카메라 구도도 두지 않는다). 카드 모습·규칙은 src/ui/online(accountCard · accountModel).
  *
  * - 처음: 로그인으로 열면 이 기기에서 로그인한 적이 있을 때 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭. 포커스는 빈 첫 칸.
@@ -40,14 +41,14 @@ import { MOVE_V, backPrompt } from './common';
  * - 닉네임 확인(계정 만들기): 멈춘 뒤 400ms(한글 조합 중이면 끝날 때까지 미룸) — 규칙은 브라우저가 먼저, 맞으면 서버에 묻는다.
  *   그사이 글자가 바뀌었으면 늦게 온 답을 버린다. 묻지 못하면 규칙 안내 그대로 보내기를 막지 않는다(가입 때 서버가 다시 본다).
  * - Enter: 다음 칸, 다 맞으면 보내기(accountModel.enterTarget). 입력 중 Enter도 메뉴가 이 화면 onKey로 넘긴다.
- * - 보내기 성공: 로그인·계정 만들기는 account.set → online.loggedIn(결과 판을 「확인 중」으로 · 못 올린 기록 올리기) → 닫기,
+ * - 보내기 성공: 로그인·계정 만들기는 account.set → online.loggedIn(결과 판을 「확인 중」으로 · 못 올린 기록 올리기) → 닫기(로그인 문이면 가려던 화면),
  *   계정 지우기는 로그아웃 + 마지막 닉네임도 잊고(먼저 — 사본을 닫을 때 지금 계정이 아니게) 그 계정의 이 PC 사본을 지운 뒤(online.accountDeleted) 닫기. 실패면 단추 위 한 줄(가입 때의 닉네임 거절은 닉네임 칸), 틀리면 비밀번호를 비우고,
  *   횟수 제한이면 알려 준 시간 동안 단추를 끈다(탭마다 따로 기억 — 로그인은 잠긴 닉네임일 때만, 계정 만들기·지우기는 시간만).
  *   성공 답에 계정(번호·닉네임)이 없으면 서버 오류로 다룬다.
  * - 닫기는 Esc만. 입력칸 밖의 ⌫는 아무 일도 하지 않는다(메뉴 공통의 뒤로도, 결과 화면의 다시 시작도 아니다 — 입력칸 안의 ⌫는 글자).
  * - 보내는 중에 닫으면: 서버에서는 이미 일어난 일이라 늦게 온 성공은 계정 상태에만 반영하고(로그인·지우기) 화면·메뉴는 건드리지 않는다.
  *   계정 지우기의 늦은 auth(로그인 풀림)도 계정 상태에는 반영한다. 그 밖의 늦은 실패·닉네임 답은 버린다. 계정 지우기를 여는 동안 다른 곳(다른 탭·로그인 풀림)에서 로그인이 바뀌면 닫는다.
- *   로그인·계정 만들기를 여는 동안 다른 탭에서 로그인해도 닫는다(온 화면으로 — 결과 화면이면 결과 판이 확인 중으로 바뀌어 있다).
+ *   로그인·계정 만들기를 여는 동안 다른 탭에서 로그인해도 닫는다(성공과 같이 — 로그인 문이면 가려던 화면, 결과 화면이면 결과 판이 확인 중으로 바뀌어 있다).
  */
 export const account: ScreenRender = (ctx, root) => {
   const online = ctx.on.online;
@@ -56,12 +57,21 @@ export const account: ScreenRender = (ctx, root) => {
   const { api, account: state } = online;
 
   const intent = ctx.accountIntent;
+  const deleteMode = intent.kind === 'delete';
   /** 이 기기에서 마지막으로 로그인한 닉네임(로그인으로 열 때 — 로그인 탭 미리 채우기). */
-  const last = intent === 'login' ? state.lastNickname : undefined;
+  const last = deleteMode ? undefined : state.lastNickname;
   const start = openCard(intent, last);
   /** 계정 지우기: 지울 계정(여는 동안 로그인이 이 번호에서 바뀌면 닫는다 — 같은 닉네임의 다른 계정도). */
-  const deleting = intent === 'delete' ? state.id : undefined;
-  const v: AccountCardView = { mode: start.mode, nick: start.nick, nickCheck: { kind: 'idle' }, password: '', again: '', nickname: intent === 'delete' ? state.nickname : undefined };
+  const deleting = deleteMode ? state.id : undefined;
+  const v: AccountCardView = {
+    mode: start.mode,
+    nick: start.nick,
+    nickCheck: { kind: 'idle' },
+    password: '',
+    again: '',
+    nickname: deleteMode ? state.nickname : undefined,
+    reason: start.reason,
+  };
 
   /** 화면이 떠 있다(치워지면 거짓 — 늦은 답·타이머가 화면을 건드리지 않는다). */
   let alive = true;
@@ -99,9 +109,9 @@ export const account: ScreenRender = (ctx, root) => {
     syncPrompts();
   };
 
-  /** 닫기: 온 화면으로(한 번만). */
+  /** 할 일을 마치고 닫기(한 번만): 로그인 문이면 가려던 화면, 아니면 온 화면으로. */
   const close = (): void => {
-    if (alive) ctx.back();
+    if (alive) ctx.closeAccount();
   };
 
   // ── 닉네임 확인(계정 만들기만) ──
@@ -270,7 +280,7 @@ export const account: ScreenRender = (ctx, root) => {
   card.set(v);
 
   // 계정 지우기를 여는 동안 로그인이 다른 곳에서 바뀌면(다른 탭의 로그아웃 · 올리기의 로그인 풀림) 지울 계정이 없으니 닫는다.
-  // 로그인·계정 만들기를 여는 동안 다른 탭에서 로그인하면 할 일이 끝났으니 닫는다(결과 판을 올리는 길은 App의 followOtherTabLogin).
+  // 로그인·계정 만들기를 여는 동안 다른 탭에서 로그인하면 할 일이 끝났으니 닫는다 — 로그인 문이면 가려던 화면으로(결과 판을 올리는 길은 App의 followOtherTabLogin).
   // 이 탭의 바뀜(here — 보내기 성공의 set)에는 닫지 않는다: 그 닫기는 보내기가 맡는다.
   const unsubscribe = state.subscribe((now, from) => {
     if (leaving) return;

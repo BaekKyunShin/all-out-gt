@@ -264,12 +264,12 @@ function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, vi
   let last: HTMLElement | null = null;
 
   const row = new AccountRow(list, {
-    onLogin: () => ctx.openAccount('login'),
+    onLogin: () => ctx.openAccount({ kind: 'login' }),
     onLogout: () => logout(),
     // 보내는 동안에는 열지 않는다(곧 로그아웃된다 — 열린 지우기 화면은 로그아웃 알림에 바로 닫힌다)
     onDelete: () => {
       const v = row.state;
-      if (v.kind === 'member' && !v.busy) ctx.openAccount('delete');
+      if (v.kind === 'member' && !v.busy) ctx.openAccount({ kind: 'delete' });
     },
   });
   row.el.classList.add('k-enter');

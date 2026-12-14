@@ -10,6 +10,7 @@ import { FocusScope, type FocusMark } from '../kit/focus';
 import { dirFromCode, isBackCode, isFieldKey, isSelectCode, isTyping } from '../kit/focusNav';
 import { stagger } from '../kit/parts';
 import { PromptBar } from '../kit/promptBar';
+import { isLoginGate, type LoginGate } from '../online/accountModel';
 import { ScreenHistory } from './history';
 import { PAINTS } from './model';
 import { account } from './screens/account';
@@ -33,7 +34,8 @@ const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garag
 
 /**
  * 이력이 비었을 때 뒤로(Esc/Backspace) 가는 곳: 그 화면의 윗단계. 평소에는 온 화면(이력)으로 돌아간다.
- * 일시정지는 레이스로 돌아가고, 타이틀·결과는 뒤가 없다. 계정·랭킹 화면은 openAccount·openLeaderboard(go)로만 열려 늘 온 화면이 이력에 있다.
+ * 일시정지는 레이스로 돌아가고, 타이틀·결과는 뒤가 없다. 랭킹 화면은 openLeaderboard(go)로만 열려 늘 온 화면이 이력에 있다.
+ * 계정 화면은 이력 없이 열리는 때가 로그인 문뿐이다(일시정지·결과의 트랙·차 바꾸기 — 가려던 기록 도전의 윗단계로).
  */
 const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
   main: 'title',
@@ -44,6 +46,7 @@ const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
   settings: 'main',
   credits: 'main',
   quality: 'setup',
+  account: 'main',
 };
 
 /** 이 화면에 닿으면 이력을 비운다(메뉴의 출발점). */
@@ -60,7 +63,7 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  *
  * - root: 화면 전체를 덮는 빈 `section.mn-screen.mn-screen--<이름>`. 화면이 바뀌면 메뉴가 통째로 지운다.
  * - ctx(MenuContext): 저장 데이터(`save`), 고른 차(`car`·`selectCar`·`selectPaint`), 전환(`go`·`back` — 아래 "뒤로 가기",
- *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽는다),
+ *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로 읽고 할 일을 마치면 `closeAccount`, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽는다),
  *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toChallengeSetup`·`resume`·`on.previewConditions`),
  *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것), 포커스 범위(`focus`), `setPrompts`.
  * - 돌려주는 ScreenHandle: `prompts`(조작 안내 줄), `focus?`(처음 포커스할 항목), `onKey?`(공통 처리보다 먼저, true면 끝),
@@ -75,6 +78,11 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  *   온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. 같은 화면은 이력에 한 번만 남는다(차고 ↔ 레이스 설정).
  *   메인·타이틀에 닿거나 메뉴가 숨으면(레이스 시작) 이력을 비운다. 밖에서 `show()`로 바로 띄운 화면은 이력이 없어
  *   그 화면의 윗단계(PARENT)로 간다.
+ *
+ * ── 로그인 문 (계정 기록 설계 4절) ───────────────────────────────────────
+ *   손님(온라인 기록판이 있고 로그인 전)이 기록 도전·기록·랭킹을 열려 하면 `open`이 계정 화면을 대신 연다(까닭 한 줄 — 화면마다 검사하지 않는다).
+ *   로그인하면 가려던 화면으로(`closeAccount`), Esc는 계정 화면을 연 화면으로. 뒤로는 로그인 문에 닿지 않는다(그사이 로그아웃했으면
+ *   이력의 로그인해야 열리는 화면을 건너뛴다).
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
  *   ↑↓←→ / WASD 포커스 이동(위아래는 끝에서 돌고, 좌우는 끝에서 멈춘다) · Tab/Shift+Tab 다음·이전 정거장 ·
@@ -99,8 +107,8 @@ export class Menu {
   private paintIndex: number;
   /** 지금 준비 중인 종류(마지막으로 연 설정 화면). 차고의 Enter·품질 안내의 출발이 따른다. */
   private preparing: RaceKind = 'race';
-  /** 계정 화면을 연 까닭(마지막 openAccount). */
-  private accountIntent: AccountIntent = 'login';
+  /** 계정 화면을 연 까닭(마지막 openAccount · 로그인 문). */
+  private accountIntent: AccountIntent = { kind: 'login' };
   /** 랭킹 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체라 화면이 「같은 열림」을 알아본다). */
   private boardCourse: BoardCourse | undefined;
 
@@ -137,7 +145,7 @@ export class Menu {
     return PAINTS[this.paintIndex]!.color;
   }
 
-  /** 화면을 바로 띄운다(앱이 부른다: 타이틀·결과·일시정지). 지나온 이력은 버린다. */
+  /** 화면을 바로 띄운다(앱이 부른다: 타이틀·메인·결과·일시정지). 지나온 이력은 버린다. */
   show(screen: MenuScreen): void {
     this.history.clear();
     this.open(screen);
@@ -152,12 +160,12 @@ export class Menu {
 
   /**
    * 계정 화면을 연다(화면의 ctx.openAccount와 같다): 지금 화면이 이력에 남아 닫으면(Esc) 그 화면으로 돌아간다 — 결과 화면에서 열어도
-   * 게임을 메뉴 배경으로 돌리지 않는다(backToMenu를 거치면 결과 판의 순위 열쇠가 지워진다). 온라인 기록판이 없거나 로그인 전의 'delete'면 아무 일도 없다.
+   * 게임을 메뉴 배경으로 돌리지 않는다(backToMenu를 거치면 결과 판의 순위 열쇠가 지워진다). 온라인 기록판이 없거나 로그인 전의 계정 지우기면 아무 일도 없다.
    */
   openAccount(intent: AccountIntent): void {
     const online = this.on.online;
     if (!online) return;
-    if (intent === 'delete' && online.account.nickname === undefined) return;
+    if (intent.kind === 'delete' && online.account.nickname === undefined) return;
     this.accountIntent = intent;
     this.go('account');
   }
@@ -182,8 +190,18 @@ export class Menu {
     this.root.dataset.weather = last.weather;
   }
 
-  /** 화면을 그린다. mark = 돌아온 화면에서 포커스를 둘 자리(떠날 때 적어 둔 것). */
+  /**
+   * 화면을 그린다. mark = 돌아온 화면에서 포커스를 둘 자리(떠날 때 적어 둔 것).
+   * 로그인 문: 손님이 기록 도전·기록·랭킹을 열려 하면(어느 길로 오든 — 메인·기록 화면 줄·트랙·차 바꾸기·L·뒤로) 계정 화면을 대신 연다.
+   * 로그인하면 계정 화면이 closeAccount로 가려던 화면을 연다.
+   */
   private open(screen: MenuScreen, mark: FocusMark | null = null): void {
+    const gate = this.loginGate(screen);
+    if (gate) {
+      this.accountIntent = { kind: 'login', then: gate };
+      this.open('account');
+      return;
+    }
     if (HOME.has(screen)) this.history.clear();
     if (HOME.has(screen) || screen === 'setup') this.preparing = 'race';
     else if (screen === 'challenge') this.preparing = 'challenge';
@@ -201,6 +219,23 @@ export class Menu {
     stagger(view);
     this.bar.set(handle.prompts);
     this.focus.reset(view, handle.focus, mark);
+  }
+
+  /** 손님이 열려 하는 로그인해야 열리는 화면(아니면 undefined). 온라인 기록판이 없으면(시험·옛 경로) 로그인할 길이 없어 문도 없다. */
+  private loginGate(screen: MenuScreen): LoginGate | undefined {
+    const online = this.on.online;
+    if (!online || online.account.nickname !== undefined) return undefined;
+    return isLoginGate(screen) ? screen : undefined;
+  }
+
+  /**
+   * 할 일을 마친 계정 화면을 닫는다(로그인 성공 · 다른 탭 로그인 · 계정 지우기 끝): 로그인 문으로 열었으면 가려던 화면으로 —
+   * 계정 화면은 이력에 남지 않아 그 화면의 뒤로는 계정 화면을 연 화면이다. 아니면 온 화면으로(뒤로와 같다).
+   */
+  private closeAccount(): void {
+    const intent = this.accountIntent;
+    if (intent.kind === 'login' && intent.then) this.open(intent.then);
+    else this.back();
   }
 
   /** 앞으로: 지금 화면과 포커스 자리를 이력에 남기고 옮긴다. */
@@ -243,6 +278,7 @@ export class Menu {
       },
       go: (screen) => this.go(screen),
       openAccount: (intent) => this.openAccount(intent),
+      closeAccount: () => this.closeAccount(),
       openLeaderboard: (course) => this.openLeaderboard(course),
       back: () => this.back(),
       selectCar: (index) => {
@@ -297,7 +333,9 @@ export class Menu {
       this.ctx.resume();
       return;
     }
-    const prev = this.history.back();
+    // 뒤로는 로그인 문에 닿지 않는다: 그사이 로그아웃했으면(다른 탭) 로그인해야 열리는 화면은 건너뛴다.
+    let prev = this.history.back();
+    while (prev && this.loginGate(prev.screen)) prev = this.history.back();
     if (prev) {
       this.open(prev.screen, prev.memo);
       return;

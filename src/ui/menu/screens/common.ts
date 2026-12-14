@@ -39,8 +39,8 @@ export function isSelectKey(e: KeyboardEvent): boolean {
 }
 
 /**
- * 「L 랭킹」(기록 도전 설정 · 기록 화면의 기록 도전 줄 — 결과 화면은 results.ts가 L 규칙과 함께): 온라인 기록판이 있고 볼 코스가 있을 때만.
- * course는 누르는 순간에 다시 읽는다(화면에서 트랙·날씨를 바꿨으면 바꾼 코스로).
+ * 「L 랭킹」(기록 도전 설정 · 기록 화면의 기록 도전 줄 · 기록 도전 결과): 온라인 기록판이 있고 볼 코스가 있을 때만.
+ * course는 누르는 순간에 다시 읽는다(화면에서 트랙·날씨를 바꿨으면 바꾼 코스로). 로그인 전이면 메뉴의 로그인 문이 계정 화면을 먼저 연다.
  */
 export function boardPrompt(ctx: MenuContext, course: () => BoardCourse | undefined): Prompt[] {
   if (!ctx.on.online || !course()) return [];

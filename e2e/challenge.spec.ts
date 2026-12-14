@@ -1,39 +1,33 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ACCOUNT_KEY } from '../src/online/account';
-import type { AccountAnswer } from '../src/online/types';
+import { LOGIN_REASON } from '../src/ui/online/accountModel';
 import { accountKey } from '../src/save/accountKeys';
+import { PASSWORD, dropAccount, freshNickname, signUp } from './account';
 
 /**
  * 기록 도전(설계 docs/plans/2026-12-05-time-trial-design.md 2절 — 화면 문구는 거기가 기준).
  * 자동 주행·8배속으로 한 바퀴(약 56초 → 7초 남짓). 새 컨텍스트라 저장소가 비어 첫 판이 「첫 기록」이다.
- * 로그인 전 자동 주행은 저장하지 않는 메모리 사본으로 달린다 — 저장소의 계정 사본까지 보는 시험은 먼저 계정을 만든다(미리보기 서버의 /api, 끝나면 지운다).
+ * 기록 도전은 로그인해야 한다(로그인 문 — 계정 기록 설계 4절). 로그인 전 자동 주행만 저장하지 않는 메모리 사본으로 바로 달린다 — 메뉴로 가는 시험과
+ * 저장소의 계정 사본까지 보는 시험은 먼저 계정을 만든다(미리보기 서버의 /api, 끝나면 지운다 — e2e/account.ts).
  * 「차 상태는 SoloRun.tick만 바꾼다」(조작 기록으로 다시 달리기)는 배포 빌드에서는 볼 수 없어(자동 주행 판은 조작을 남기지 않는다)
  * src/app/challengeReplay.browser.slow.test.ts가 본다.
  */
 const DIRECT = '/play/?mode=challenge&autopilot=1&timescale=8&quality=low&perfcheck=0&tod=day&weather=clear';
 /** 메뉴로 시작(주소에 레이스 파라미터 없음). */
 const MENU = '/play/?quality=low&perfcheck=0';
-const ORIGIN = 'http://localhost:4173';
 
-/** 이 시험이 서버에 만든 계정(가입 답이 200이면 바로 적는다) — afterEach가 지운다(그 계정의 기록도 같이). */
-let account: { password: string } | undefined;
+/** 이 시험이 서버에 계정을 만들었다(가입 답이 200이면 바로 적는다) — afterEach가 지운다(그 계정의 기록도 같이). */
+let signedUp = false;
 
 test.afterEach(async ({ page }) => {
-  if (!account) return;
-  const { password } = account;
-  account = undefined;
-  const res = await page.request.delete('/api/me', { data: { password }, headers: { Origin: ORIGIN } });
-  expect(res.status(), '시험 계정 지우기').toBe(200);
+  if (!signedUp) return;
+  signedUp = false;
+  await dropAccount(page);
 });
 
-/** 계정을 만들고(로그인 쿠키는 이 컨텍스트에) 게임이 그 계정으로 로그인한 상태로 열리게 기억 키를 둔다(계정 화면이 남기는 것과 같은 꼴). 계정 번호. */
-async function signUp(page: Page): Promise<number> {
-  const password = 'e2e-pass-1234';
-  const res = await page.request.post('/api/signup', { data: { nickname: `ch${Math.random().toString(36).slice(2, 10)}`, password }, headers: { Origin: ORIGIN } });
-  expect(res.status(), '429면 가입 한도(주소당 한 시간 30번) — 4173 미리보기를 다시 켠다').toBe(200);
-  account = { password };
-  const me = (await res.json()) as AccountAnswer;
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify({ nickname: me.nickname, id: me.id })] as const);
+/** 계정을 만들고 게임이 그 계정으로 로그인한 상태로 열리게 한다(e2e/account.ts). 계정 번호. */
+async function member(page: Page): Promise<number> {
+  const me = await signUp(page);
+  signedUp = true;
   return me.id;
 }
 
@@ -83,7 +77,7 @@ test('다시 시작 → 안내 카드 → 반투명한 차와 겨루기 → 주�
   test.setTimeout(300_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 720 });
-  const id = await signUp(page);
+  const id = await member(page);
   // 시험 스위치 keepinputs=1을 붙여 둔다: 배포 빌드는 그것을 무시해야 한다(아래 5번 — 자동 주행 판의 조작 기록이 비어 있다).
   await page.goto(`${DIRECT}&keepinputs=1`);
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
@@ -147,12 +141,29 @@ test('다시 시작 → 안내 카드 → 반투명한 차와 겨루기 → 주�
   expect(errors).toEqual([]);
 });
 
-test('메인 → 「기록 도전」 → 설정 → 출발하면 기록 도전 카운트다운(타워 「기록 도전」·「첫 기록」)', async ({ page }) => {
+test('로그인 전 메인 → 「기록 도전」 → 계정 카드(까닭 한 줄) → 계정 만들기 → 기록 도전 설정 → 출발하면 기록 도전 카운트다운(타워 「기록 도전」·「첫 기록」)', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 720 });
+  const nick = await freshNickname(page);
   await toMain(page);
   await page.getByRole('button', { name: '기록 도전', exact: true }).click();
+  // 로그인 문: 계정 카드(이 기기에서 처음이라 계정 만들기 탭) 맨 위에 까닭 한 줄.
+  const card = page.getByRole('group', { name: '계정 만들기' });
+  await expect(card).toBeVisible();
+  await expect(card.locator('.ol-card__reason')).toHaveText(LOGIN_REASON.challenge);
+  await page.keyboard.type(nick);
+  await expect(card.locator('.ol-field--nick .ol-hint')).toHaveText('사용할 수 있는 닉네임입니다');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(PASSWORD);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(PASSWORD);
+  const signup = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/signup' && r.request().method() === 'POST', { timeout: 10_000 });
+  await page.keyboard.press('Enter');
+  expect((await signup).status(), '429면 가입 한도(주소당 한 시간 30번) — 4173 미리보기를 다시 켠다').toBe(200);
+  signedUp = true;
+  // 가입하면 가려던 기록 도전 설정으로(계정 카드는 이력에 없다).
+  await expect(card).toBeHidden();
   await expect(page.locator('.mn-head')).toHaveText('기록 도전');
   await expect(page.locator('.mn-setup__goal-v')).toHaveText('이번 주행이 첫 기록이 됩니다');
   await page.getByRole('button', { name: '출발', exact: true }).click();
@@ -170,6 +181,7 @@ test('기록 화면의 「기록 도전」 줄에서 Enter → 그 트랙의 기
   test.setTimeout(180_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 720 });
+  await member(page);
   await toMain(page);
   await page.getByRole('button', { name: '기록', exact: true }).click();
   await expect(page.locator('.mn-head')).toHaveText('기록');

@@ -19,21 +19,24 @@ import type { NickAnswer } from '../../online/types';
 export type CardMode = 'signup' | 'login' | 'delete';
 export type CardField = 'nick' | 'password' | 'again';
 
-/** 계정 화면을 여는 까닭: 로그인(처음이면 계정 만들기 탭) · 계정 지우기(설정 화면에서). */
-export type AccountIntent = 'login' | 'delete';
-
-/** 로그인해야 열리는 곳(계정 기록 설계 4절): 손님이 고르면 계정 카드가 대신 열린다. */
+/** 로그인해야 열리는 화면(계정 기록 설계 4절): 손님이 열려 하면 메뉴가 계정 화면을 대신 연다(로그인 문). */
 export type LoginGate = 'challenge' | 'records' | 'leaderboard';
 
 /**
- * 로그인 문으로 연 계정 카드 맨 위의 까닭 한 줄(AccountCardView.reason). 셋 다 같은 꼴 — 무엇을 하려다 왔는지 + 로그인하면 된다.
- * 시안(lab/leaderboard.html 「로그인 요구」) 단계: 게임은 아직 쓰지 않는다(Task 3.3 로그인 문이 붙인다).
+ * 계정 화면을 여는 까닭: 로그인(처음이면 계정 만들기 탭) · 계정 지우기(설정 화면에서).
+ * then = 로그인 문으로 열었을 때 가려던 화면 — 카드 맨 위에 그 까닭 한 줄, 로그인하면 그 화면으로 이어 간다.
  */
+export type AccountIntent = { kind: 'login'; then?: LoginGate } | { kind: 'delete' };
+
+/** 로그인 문으로 연 계정 카드 맨 위의 까닭 한 줄(AccountCardView.reason). 셋 다 같은 꼴 — 무엇을 하려다 왔는지 + 로그인하면 된다. */
 export const LOGIN_REASON: Readonly<Record<LoginGate, string>> = {
   challenge: '기록 도전은 로그인하면 할 수 있습니다',
   records: '내 기록은 로그인하면 볼 수 있습니다',
   leaderboard: '랭킹은 로그인하면 볼 수 있습니다',
 };
+
+/** 로그인해야 열리는 화면인가. */
+export const isLoginGate = (screen: string): screen is LoginGate => Object.hasOwn(LOGIN_REASON, screen);
 
 /**
  * 닉네임 칸의 확인 상태(계정 만들기만). unknown = 서버에 묻지 못함(인터넷·서버·횟수 제한) — 규칙은 맞으니 보내기를 막지 않는다
@@ -149,10 +152,14 @@ export function nickFromFailure(mode: CardMode, failure: ApiFailure, detail?: st
   return undefined;
 }
 
-/** 카드를 여는 모양: 로그인은 이 기기에서 로그인한 적이 있으면(last) 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭. */
-export function openCard(intent: AccountIntent, last?: string): { mode: CardMode; nick: string } {
-  if (intent === 'delete') return { mode: 'delete', nick: '' };
-  return last ? { mode: 'login', nick: last } : { mode: 'signup', nick: '' };
+/**
+ * 카드를 여는 모양: 로그인은 이 기기에서 로그인한 적이 있으면(last) 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭.
+ * 로그인 문으로 열었으면(then) 맨 위의 까닭 한 줄(reason)도.
+ */
+export function openCard(intent: AccountIntent, last?: string): { mode: CardMode; nick: string; reason?: string } {
+  if (intent.kind === 'delete') return { mode: 'delete', nick: '' };
+  const start = last ? { mode: 'login' as const, nick: last } : { mode: 'signup' as const, nick: '' };
+  return intent.then ? { ...start, reason: LOGIN_REASON[intent.then] } : start;
 }
 
 /** 홑자모(ㅋ·ㅠ — 호환 자모와 조합용 자모). */

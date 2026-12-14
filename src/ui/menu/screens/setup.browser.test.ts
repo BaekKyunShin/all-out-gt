@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
-import { AccountState } from '../../../online/account';
 import type { BoardQuery } from '../../../online/api';
 import type { TimeOfDay, Weather } from '../../../data/conditions';
 import { CITY_CIRCUIT } from '../../../data/tracks/city';
@@ -16,7 +15,7 @@ import { FocusScope } from '../../kit/focus';
 import { stagger } from '../../kit/parts';
 import { Menu, PAINTS, type MenuContext, type MenuHandlers, type MenuOnline, type MenuScreen, type ScreenHandle } from '../Menu';
 import type { MenuRecords } from '../types';
-import { memoryStorage, raceAt, testRace } from './screenTestKit';
+import { memberAccount, memoryStorage, raceAt, testRace } from './screenTestKit';
 import { createSetup } from './setup';
 import { icon, type IconName } from './setupIcons';
 
@@ -106,10 +105,11 @@ function mount(
     carIndex: 0,
     paintIndex: 0,
     preparing: 'race',
-    accountIntent: 'login',
+    accountIntent: { kind: 'login' },
     boardCourse: undefined,
     go: (s) => calls.went.push(s),
     openAccount: () => {},
+    closeAccount: () => {},
     openLeaderboard: () => {},
     back: () => {},
     selectCar: () => {},
@@ -616,7 +616,7 @@ describe('기록 도전 설정 — L 랭킹', () => {
     const never = <T,>(): Promise<T> => new Promise<T>(() => {});
     return {
       api: { nickname: never, signup: never, login: never, logout: never, deleteAccount: never, board: (q) => (boards.push(q), never()) },
-      account: new AccountState(memoryStorage()),
+      account: memberAccount(),
       loggedIn: () => {},
       accountDeleted: () => {},
       result: () => undefined,

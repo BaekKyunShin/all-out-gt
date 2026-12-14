@@ -1,4 +1,5 @@
 import { userEvent } from 'vitest/browser';
+import { AccountState } from '../../../online/account';
 import type { RaceResult } from '../../../online/types';
 import type { QualityLevel } from '../../../render/core/quality';
 import { accountKey } from '../../../save/accountKeys';
@@ -71,6 +72,13 @@ export interface Mounted {
 export function memoryStorage(): StorageLike {
   const map = new Map<string, string>();
   return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
+}
+
+/** 로그인한 계정 상태(메모리 저장소, 계정 1) — 기록 도전·기록·랭킹은 로그인해야 열린다(메뉴의 로그인 문). */
+export function memberAccount(): AccountState {
+  const account = new AccountState(memoryStorage());
+  account.set({ id: 1, nickname: '달리는거북이' });
+  return account;
 }
 
 /** 시험용 레이스 사본(계정 1의 키). 저장소가 null이면 저장할 수 없는 브라우저. 쓰개는 바로 쓴다. */

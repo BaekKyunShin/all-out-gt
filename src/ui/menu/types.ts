@@ -114,7 +114,7 @@ export interface ResultRank {
 
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
- * 기록 도전 결과 화면이 result·onResult·account·challengeCourse(L 키 — 로그인 · 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
+ * 기록 도전 결과 화면이 result·onResult·challengeCourse(L 키 — 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
  * 설정 화면의 「계정」 줄이 api.logout·account를 쓴다.
  */
 export interface MenuOnline {
@@ -176,12 +176,18 @@ export interface MenuContext {
   go(screen: MenuScreen): void;
   /**
    * 계정 화면을 연다(go와 같이 이력에 남아 닫으면 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
-   * 'login' = 로그인(이 기기에서 로그인한 적이 없으면 계정 만들기 탭), 'delete' = 계정 지우기(로그인했을 때만).
-   * 온라인 기록판이 없으면(on.online 없음) 또는 로그인 전의 'delete'면 아무 일도 하지 않는다.
+   * login = 로그인(이 기기에서 로그인한 적이 없으면 계정 만들기 탭), delete = 계정 지우기(로그인했을 때만).
+   * 온라인 기록판이 없으면(on.online 없음) 또는 로그인 전의 delete면 아무 일도 하지 않는다.
+   * 로그인 문(손님이 기록 도전·기록·랭킹을 열려 함)은 메뉴가 스스로 연다 — then이 있는 의도.
    */
   openAccount(intent: AccountIntent): void;
-  /** 계정 화면이 열린 까닭(마지막 openAccount). 계정 화면만 읽는다. */
+  /** 계정 화면이 열린 까닭(마지막 openAccount · 로그인 문). 계정 화면만 읽는다. */
   readonly accountIntent: AccountIntent;
+  /**
+   * 할 일을 마친 계정 화면을 닫는다(로그인 성공 · 다른 탭 로그인 · 계정 지우기 끝 — Esc는 back): 로그인 문으로 열었으면 가려던 화면으로
+   * (계정 화면은 이력에 남지 않는다), 아니면 온 화면으로. 계정 화면만 부른다.
+   */
+  closeAccount(): void;
   /**
    * 랭킹 화면을 연다(openAccount와 같이 이력에 남아 Esc로 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
    * course = 볼 코스(트랙 × 노면). 온라인 기록판이 없으면(on.online 없음) 아무 일도 하지 않는다.

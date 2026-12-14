@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { ACCOUNT_KEY, AccountState } from '../../../online/account';
-import type { ApiResult } from '../../../online/api';
+import type { ApiResult, BoardCourse, BoardQuery } from '../../../online/api';
 import type { AccountAnswer, Board, NickAnswer } from '../../../online/types';
 import type { StorageChange, StorageEventSource } from '../../../save/store';
 import '../../styles/fonts';
-import { ACCOUNT_TEXT, NICK_CHECK_DELAY_MS, NICK_TEXT } from '../../online/accountModel';
+import { ACCOUNT_TEXT, LOGIN_REASON, NICK_CHECK_DELAY_MS, NICK_TEXT } from '../../online/accountModel';
 import { memoryStorage, mount, press, type Mounted } from './screenTestKit';
 
 /** 한 번 부른 것: 받은 값과, 그 답을 손으로 정하는 함수(날아가는 동안을 흉내 낸다). */
@@ -33,8 +34,12 @@ class FakeApi {
   deleteAccount = (password: string): Promise<ApiResult<null>> => new Promise((res) => this.deletes.push({ args: [password], answer: res }));
   /** 로그아웃(설정 화면의 계정 줄 — 계정 화면은 부르지 않는다). */
   logout = (): Promise<ApiResult<null>> => new Promise(() => {});
-  /** 순위표(랭킹 화면 — 이 시험에서는 묻기만 하고 답하지 않는다). */
-  board = (): Promise<ApiResult<Board>> => new Promise(() => {});
+  /** 순위표(랭킹 화면 — 이 시험에서는 묻기만 하고 답하지 않는다). 물은 코스를 쌓는다. */
+  readonly boards: BoardQuery[] = [];
+  board = (q: BoardQuery): Promise<ApiResult<Board>> => {
+    this.boards.push(q);
+    return new Promise(() => {});
+  };
 }
 
 const available: ApiResult<NickAnswer> = { ok: true, value: { available: true } };
@@ -81,9 +86,30 @@ const tab = (): string => m.$('.ol-card__seg .k-seg__opt.is-selected')?.textCont
 const active = (): Element | null => document.activeElement;
 
 /** 메인에서 계정 화면을 연다(온 화면 = 메인). */
-function openFromMain(intent: 'login' | 'delete' = 'login'): void {
+function openFromMain(kind: 'login' | 'delete' = 'login'): void {
   m.menu.show('main');
-  m.menu.openAccount(intent);
+  m.menu.openAccount({ kind });
+}
+
+/**
+ * 다른 탭을 흉내 낸다: 계정 상태를 같은 저장소를 듣는 것으로 갈아 끼우고, 돌려주는 함수가 그 저장소에 쓰고 storage 이벤트를 보낸다
+ * (undefined면 로그아웃).
+ */
+function withOtherTab(): (signedIn: AccountAnswer | undefined) => void {
+  const storage = memoryStorage();
+  const listeners = new Set<(e: StorageChange) => void>();
+  const win: StorageEventSource = {
+    addEventListener: (_t, fn) => void listeners.add(fn),
+    removeEventListener: (_t, fn) => void listeners.delete(fn),
+  };
+  account = new AccountState(storage);
+  account.listen(win);
+  m.online = { ...m.online!, account };
+  return (signedIn) => {
+    if (signedIn) storage.setItem(ACCOUNT_KEY, JSON.stringify(signedIn));
+    else storage.removeItem(ACCOUNT_KEY);
+    for (const fn of listeners) fn({ key: ACCOUNT_KEY });
+  };
 }
 
 /** 이 기기에서 그 닉네임으로 로그인했다가 로그아웃한 상태. */
@@ -478,7 +504,7 @@ describe('계정 화면 — 닫기 · 키', () => {
   it('결과 화면에서 열고 닫아도 다시 시작·메뉴로 돌아가기가 불리지 않고 결과 화면으로 돌아온다', async () => {
     m.kind = 'challenge';
     m.menu.show('results');
-    m.menu.openAccount('login');
+    m.menu.openAccount({ kind: 'login' });
     expect(m.screen()).toBe('account');
     await press('{ArrowUp}{Backspace}');
     expect(m.screen()).toBe('account');
@@ -495,7 +521,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     loggedOutAs('달리는거북이');
     m.kind = 'challenge';
     m.menu.show('results');
-    m.menu.openAccount('login');
+    m.menu.openAccount({ kind: 'login' });
     await press('secret!!{Enter}');
     api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
     await expect.poll(() => m.screen()).toBe('results');
@@ -526,7 +552,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     expect(m.screen()).toBe('main');
     expect(account.nickname).toBeUndefined();
     expect(account.lastNickname).toBe('달리는거북이');
-    m.menu.openAccount('login');
+    m.menu.openAccount({ kind: 'login' });
     await press('{ArrowUp}{ArrowUp}{ArrowLeft}{ArrowDown}turtle');
     await expect.poll(() => api.nicks.length).toBe(1);
     await press('{Escape}');
@@ -536,24 +562,10 @@ describe('계정 화면 — 닫기 · 키', () => {
   });
 
   it('로그인·계정 만들기 카드가 열린 채 다른 탭에서 로그인하면 닫는다(온 화면으로) — 이 탭의 바뀜·다른 탭의 로그아웃에는 그대로', () => {
-    // 다른 탭: 같은 저장소에 쓰고 storage 이벤트를 보낸다
-    const storage = memoryStorage();
-    const listeners = new Set<(e: StorageChange) => void>();
-    const win: StorageEventSource = {
-      addEventListener: (_t, fn) => void listeners.add(fn),
-      removeEventListener: (_t, fn) => void listeners.delete(fn),
-    };
-    account = new AccountState(storage);
-    account.listen(win);
-    m.online = { ...m.online!, account };
-    const otherTab = (signedIn: AccountAnswer | undefined): void => {
-      if (signedIn) storage.setItem(ACCOUNT_KEY, JSON.stringify(signedIn));
-      else storage.removeItem(ACCOUNT_KEY);
-      for (const fn of listeners) fn({ key: ACCOUNT_KEY });
-    };
+    const otherTab = withOtherTab();
     m.kind = 'challenge';
     m.menu.show('results');
-    m.menu.openAccount('login');
+    m.menu.openAccount({ kind: 'login' });
     expect(tab()).toBe('계정 만들기');
     // 이 탭의 바뀜(계정 화면 자신의 set — 닫기는 보내기 성공이 맡는다)에는 그대로
     account.set({ id: 1, nickname: '나' });
@@ -561,7 +573,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     expect(m.screen()).toBe('account');
     otherTab({ id: 2, nickname: '김GT' });
     expect(m.screen()).toBe('results');
-    m.menu.openAccount('login');
+    m.menu.openAccount({ kind: 'login' });
     expect(tab()).toBe('로그인');
     otherTab(undefined);
     expect(m.screen()).toBe('account');
@@ -582,11 +594,185 @@ describe('계정 화면 — 닫기 · 키', () => {
   });
 });
 
+describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설계 4절)', () => {
+  /** 메인 목록의 그 항목(옆 한 줄을 뺀 이름으로 — 「기록」과 「기록 도전」을 가른다). */
+  const mainItem = (name: string): HTMLElement => m.$$('.mn-main__nav .k-item').find((b) => b.firstChild?.textContent === name)!;
+  const head = (): string => m.$('.mn-head')?.textContent ?? '';
+  const reason = (): string => {
+    const el = m.$('.ol-card__reason')!;
+    return el.hidden ? '' : (el.textContent ?? '');
+  };
+  /** 계정 만들기 탭에서 turtle로 가입하고 서버가 받아 준다. */
+  const signUp = async (): Promise<void> => {
+    api.autoNick = () => available;
+    await press('turtle{Enter}turtle2026{Enter}turtle2026');
+    await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
+    await press('{Enter}');
+    api.signups[0]!.answer({ ok: true, value: { id: 1, nickname: 'turtle' } });
+  };
+  const COAST_DRY: BoardCourse = { trackId: 'coast', surface: 'dry' };
+  /** 기록 도전 결과 화면(첫 기록 — 게임이 이 판의 코스를 안다). */
+  const challengeResults = (): void => {
+    m.kind = 'challenge';
+    m.online = { ...m.online!, result: () => ({ outcome: 'first' }), challengeCourse: () => COAST_DRY };
+    m.menu.show('results');
+  };
+
+  it('손님이 메인 「기록 도전」을 고르면 계정 화면(맨 위 까닭 한 줄 · 처음이면 계정 만들기) → 계정을 만들면 기록 도전 설정, Esc는 메인(계정 화면은 이력에 없다)', async () => {
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록 도전'));
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    expect(tab()).toBe('계정 만들기');
+    await signUp();
+    await expect.poll(() => m.screen()).toBe('challenge');
+    expect(head()).toBe('기록 도전');
+    expect(account.nickname).toBe('turtle');
+    expect(loggedIn).toEqual(['turtle']);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    expect(m.focused()).toBe(mainItem('기록 도전'));
+  });
+
+  it('카드를 Esc로 닫으면 메인(그 항목에 포커스) — 가려던 화면은 열리지 않는다', async () => {
+    m.menu.show('main');
+    await press('{ArrowDown}{Enter}');
+    expect(m.screen()).toBe('account');
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    expect(m.focused()).toBe(mainItem('기록 도전'));
+    expect(m.calls.stage).not.toContain('challenge');
+  });
+
+  it('「기록」도 같은 길(까닭 줄은 내 기록) — 로그인한 적이 있으면 로그인 탭, 로그인하면 기록 화면', async () => {
+    loggedOutAs('달리는거북이');
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록'));
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.records);
+    expect(tab()).toBe('로그인');
+    await press('secret!!{Enter}');
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
+    await expect.poll(() => m.screen()).toBe('records');
+    expect(head()).toBe('기록');
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('L 랭킹(결과 화면)도 같은 길(까닭 줄은 랭킹) — 로그인하면 그 코스의 랭킹, Esc는 L을 누른 화면', async () => {
+    loggedOutAs('달리는거북이');
+    challengeResults();
+    expect(m.prompts()).toContain('L랭킹');
+    await press('l');
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.leaderboard);
+    expect(api.boards).toEqual([]);
+    await press('secret!!{Enter}');
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
+    await expect.poll(() => m.screen()).toBe('leaderboard');
+    expect(api.boards).toEqual([COAST_DRY]);
+    await press('{Escape}');
+    expect(m.screen()).toBe('results');
+    expect(m.calls.backToMenu).toBe(0);
+    expect(m.calls.restart).toBe(0);
+  });
+
+  it('이력 없이 여는 기록 도전(일시정지·결과의 트랙·차 바꾸기 · 주소 mode=challenge)도 계정 화면 — Esc는 메인', async () => {
+    challengeResults();
+    await press('m');
+    expect(m.calls.backToMenu).toBe(1);
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    m.menu.show('challenge');
+    expect(m.screen()).toBe('account');
+    await signUp();
+    await expect.poll(() => m.screen()).toBe('challenge');
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('기록 화면의 기록 도전 줄도 같은 길(보는 동안 다른 탭에서 로그아웃했으면) — Esc는 로그인해야 열리는 기록 화면을 건너뛰어 메인', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록'));
+    expect(m.screen()).toBe('records');
+    account.clear();
+    await userEvent.click(m.$('.mn-record__chal')!);
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    expect(m.focused()).toBe(mainItem('기록'));
+  });
+
+  it('뒤로도 로그인 문에 닿지 않는다: 기록 도전 설정 → 차고에서 로그아웃(다른 탭)하면 Esc는 기록 도전 설정을 건너뛰어 메인', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록 도전'));
+    await userEvent.click(m.$$('button').find((b) => b.textContent === '차 바꾸기')!);
+    expect(m.screen()).toBe('garage');
+    account.clear();
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('카드가 열린 채 다른 탭에서 로그인하면 가려던 화면으로', async () => {
+    const otherTab = withOtherTab();
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록'));
+    expect(m.screen()).toBe('account');
+    otherTab({ id: 2, nickname: '김GT' });
+    expect(m.screen()).toBe('records');
+    // 카드는 loggedIn을 부르지 않는다(다른 탭 로그인의 뒷일은 App이 따로 탄다)
+    expect(loggedIn).toEqual([]);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('로그인했으면 문이 없다 — 기록 도전 · 기록 · L 랭킹으로 바로', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록 도전'));
+    expect(m.screen()).toBe('challenge');
+    await press('{Escape}');
+    await userEvent.click(mainItem('기록'));
+    expect(m.screen()).toBe('records');
+    challengeResults();
+    await press('l');
+    expect(m.screen()).toBe('leaderboard');
+    expect(api.boards).toEqual([COAST_DRY]);
+  });
+
+  it('레이스 시작 · 차고 · 설정은 손님도 그대로 열린다', async () => {
+    m.menu.show('main');
+    for (const [name, screen] of [
+      ['레이스 시작', 'setup'],
+      ['차고', 'garage'],
+      ['설정', 'settings'],
+    ] as const) {
+      await userEvent.click(mainItem(name));
+      expect(m.screen()).toBe(screen);
+      await press('{Escape}');
+    }
+  });
+
+  it('로그인 문으로 열지 않은 계정 화면(설정의 로그인 · 주소 screen=account)에는 까닭 줄이 없고, 로그인하면 온 화면으로', async () => {
+    loggedOutAs('달리는거북이');
+    openFromMain();
+    expect(reason()).toBe('');
+    await press('secret!!{Enter}');
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
+    await expect.poll(() => m.screen()).toBe('main');
+  });
+});
+
 describe('계정 화면 — 계정 지우기', () => {
   it('지울 계정의 닉네임 · 비밀번호 칸 하나에 포커스, 성공하면 로그아웃 + 마지막 닉네임도 잊고 그 계정의 이 PC 사본을 지운 뒤 온 화면으로', async () => {
     account.set({ id: 4, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     expect(m.screen()).toBe('account');
     expect(m.$('.ol-card')!.dataset.mode).toBe('delete');
     expect(m.$('.ol-card__leadname')!.textContent).toBe('달리는거북이');
@@ -615,7 +801,7 @@ describe('계정 화면 — 계정 지우기', () => {
   it('비밀번호만 틀리면 단추 위 한 줄 + 칸을 비운다(로그인은 그대로)', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     await press('wrong!!!{Enter}');
     api.deletes[0]!.answer({ ok: false, error: 'auth', detail: 'password' });
     await expect.poll(() => error()).toBe(ACCOUNT_TEXT.wrongPassword);
@@ -628,7 +814,7 @@ describe('계정 화면 — 계정 지우기', () => {
   it('로그인이 풀려 있었으면(auth) 로그인 전으로 돌리고 닫는다(마지막 닉네임은 남긴다)', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     await press('secret!!{Enter}');
     api.deletes[0]!.answer({ ok: false, error: 'auth' });
     await expect.poll(() => m.screen()).toBe('settings');
@@ -641,7 +827,7 @@ describe('계정 화면 — 계정 지우기', () => {
   it('보내는 중에 닫아도 늦게 온 성공은 반영한다(로그아웃 + 마지막 닉네임 잊기) — 화면은 건드리지 않는다', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     await press('secret!!{Enter}{Escape}');
     expect(m.screen()).toBe('settings');
     api.deletes[0]!.answer({ ok: true, value: null });
@@ -655,7 +841,7 @@ describe('계정 화면 — 계정 지우기', () => {
   it('보내는 중에 닫아도 늦게 온 auth(로그인 풀림)는 반영한다 — 마지막 닉네임은 남긴다', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     await press('secret!!{Enter}{Escape}');
     api.deletes[0]!.answer({ ok: false, error: 'auth' });
     await settle();
@@ -667,7 +853,7 @@ describe('계정 화면 — 계정 지우기', () => {
   it('닫은 뒤 늦게 온 비밀번호 틀림은 아무것도 건드리지 않는다', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     await press('wrong!!!{Enter}{Escape}');
     api.deletes[0]!.answer({ ok: false, error: 'auth', detail: 'password' });
     await settle();
@@ -678,7 +864,7 @@ describe('계정 화면 — 계정 지우기', () => {
   it('여는 동안 다른 곳에서 로그아웃하면(다른 탭 등) 닫는다', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     account.clear();
     expect(m.screen()).toBe('settings');
   });
@@ -686,7 +872,7 @@ describe('계정 화면 — 계정 지우기', () => {
   it('여는 동안 같은 닉네임의 다른 계정으로 바뀌면(번호만 다름) 닫는다 — 지울 계정이 아니다', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
-    m.menu.openAccount('delete');
+    m.menu.openAccount({ kind: 'delete' });
     account.set({ id: 2, nickname: '달리는거북이' });
     expect(m.screen()).toBe('settings');
   });

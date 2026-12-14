@@ -57,7 +57,6 @@ import {
 } from '../src/ui/online/accountModel';
 import { CLASS_TABS, boardView, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
-import { resultLKey, type ResultLKey } from '../src/ui/online/rankLineModel';
 
 /*
  * 온라인 기록판 시안(설계 2-0 · 계획 Task 5.2): 모든 상태를 가짜 데이터로 한 페이지에서 고른다. 게임에는 아직 붙이지 않는다.
@@ -206,14 +205,14 @@ function setPlate(kind: 'menu' | 'result', tod: string): void {
 }
 
 /**
- * 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 + L — 로그인 전(순위 줄이 로그인을 권하는 판)이면 「L 로그인」,
- * 로그인했으면 「L 랭킹」(그 코스의 랭킹 화면 — 사용자 결정 2026-12-13, 게임은 rankLineModel.resultLKey · 전체 순위는 5.6). 둘 다 아니면 L 없음.
+ * 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹(그 코스의 랭킹 화면 — 게임은 screens/results.ts).
+ * 로그인 전 판(login)의 「L 로그인」은 옛 시안이다(계정 기록 Task 3.5에서 그 상태와 함께 지운다).
  */
-function resultPrompts(l: ResultLKey): Prompt[] {
+function resultPrompts(state: RankState | undefined): Prompt[] {
   return [
     { keys: [RETRY], label: '다시 시작' },
     { keys: ['M'], label: '트랙·차 바꾸기' },
-    ...(l ? [{ keys: [LOGIN_KEY], label: l === 'login' ? '로그인' : '랭킹' }] : []),
+    { keys: [LOGIN_KEY], label: state?.kind === 'login' ? '로그인' : '랭킹' },
   ];
 }
 
@@ -245,8 +244,7 @@ function showResult(outcome: OutcomeView, state: RankState | undefined): void {
   setPlate('result', params.get('tod') ?? 'day');
   resultPanel(outcome, state);
   const f = menuFrame('results', 'day');
-  // 시안은 순위 상태가 있으면(로그인 전 login 말고) 로그인한 것으로 본다.
-  f.bar.set(resultPrompts(resultLKey(state, outcome.kind, state !== undefined && state.kind !== 'login')));
+  f.bar.set(resultPrompts(state));
 }
 
 // ── 계정 카드 ─────────────────────────────────────────────────────────────

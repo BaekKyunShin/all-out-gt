@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
-import { AccountState } from '../../../online/account';
 import type { BoardQuery } from '../../../online/api';
 import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
-import { memoryStorage, mount, press, raceAt, repeatKey, testRace, type Mounted } from './screenTestKit';
+import { memberAccount, mount, press, raceAt, repeatKey, testRace, type Mounted } from './screenTestKit';
 
 let m: Mounted;
 beforeEach(() => {
@@ -350,7 +349,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
           return never();
         },
       },
-      account: new AccountState(memoryStorage()),
+      account: memberAccount(),
       loggedIn: () => {},
       accountDeleted: () => {},
       result: () => undefined,

@@ -25,20 +25,6 @@ export function showsRankLine(kind: ChallengeOutcomeKind | undefined): boolean {
   return kind === 'first' || kind === 'best';
 }
 
-/** 결과 화면(기록 도전) L 키가 하는 일: 로그인(계정 화면) · 그 코스의 랭킹(랭킹 화면) · 없음. */
-export type ResultLKey = 'login' | 'board' | null;
-
-/**
- * 결과 화면 L 키(사용자 결정 2026-12-13 ③): 로그인 전이면 순위 줄이 로그인을 권하는 판(첫 기록·신기록의 login)에서만 「L 로그인」,
- * 로그인했으면 어떤 판이든 — 순위 줄이 없는 판(이 차로만 빠른 판·못 깬 판)도 — 「L 랭킹」. 결과 판이 없으면(결과 종류를 모름) 없음.
- * 로그인 전의 다른 판(올리지 않는 판·못 올림 등)에는 L이 없다: 판에 로그인을 권하는 줄이 없는데 키만 있으면 왜 로그인하는지 모른다.
- */
-export function resultLKey(state: RankState | undefined, outcome: ChallengeOutcomeKind | undefined, loggedIn: boolean): ResultLKey {
-  if (outcome === undefined) return null;
-  if (loggedIn) return 'board';
-  return state?.kind === 'login' && showsRankLine(outcome) ? 'login' : null;
-}
-
 export type RankLineView =
   | { kind: 'pending' }
   | {
