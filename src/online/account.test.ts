@@ -6,6 +6,8 @@ import type { AccountAnswer } from './types';
 class MemStorage implements StorageLike {
   map = new Map<string, string>();
   failWrites = false;
+  /** 가득 참: setItem만 실패한다(지우기는 된다). */
+  full = false;
   failReads = false;
   /** setItem·removeItem을 부른 횟수(실패한 것도 센다). */
   writes = 0;
@@ -15,7 +17,7 @@ class MemStorage implements StorageLike {
   }
   setItem(k: string, v: string): void {
     this.writes++;
-    if (this.failWrites) throw new DOMException('가득', 'QuotaExceededError');
+    if (this.failWrites || this.full) throw new DOMException('가득', 'QuotaExceededError');
     this.map.set(k, v);
   }
   removeItem(k: string): void {
@@ -218,6 +220,20 @@ describe('set · clear', () => {
     account.clear();
     expect(account.nickname).toBeUndefined();
     expect(seen).toEqual(['김GT', undefined]);
+  });
+
+  it('로그인 키를 못 쓰면(가득 참) 옛 기억을 지운다 — 다른 탭은 옛 계정에 남지 않고 손님으로 떨어진다(새 쿠키로 판을 보내지 않게)', () => {
+    const mem = storedAs('김GT', 7);
+    const win = new FakeWindow();
+    const other = new AccountState(mem);
+    other.listen(win);
+    const account = new AccountState(mem);
+    mem.full = true;
+    account.set(acct('박GT', 8));
+    expect([account.id, account.nickname]).toEqual([8, '박GT']);
+    expect(mem.map.has(ACCOUNT_KEY)).toBe(false);
+    win.fire(ACCOUNT_KEY);
+    expect(other.id).toBeUndefined();
   });
 
   it('저장소가 없으면 메모리에만 둔다', () => {

@@ -37,7 +37,7 @@ const same = (a: AccountAnswer | undefined, b: AccountAnswer | undefined): boole
  * 따로 기억한다(`{"nickname":"…","id":N}` — 비밀 아님, 서버가 진실. 번호가 없는 옛 꼴은 로그인 전으로 읽는다). 로그인이 풀렸으면 서버에 묻는 요청
  * (「내 기록」 받기·올리기)이 auth로 알려 clearIf로 지운다. 쿠키가 기억과 다른 계정이면 「내 기록」 답의 계정으로 setIf. 다른 탭의 로그인·로그아웃은
  * listen으로 따라간다. 기억이 없는데 쿠키가 살아 있으면 다시 로그인할 때까지 모른다. 저장소가 없거나 쓰기에 실패하면 메모리에만 둔다(그 실행 동안만
- * 로그인 상태가 남는다). 마지막으로 로그인한 닉네임(lastNickname)은 따로 기억한다(LAST_NICK_KEY — `{"nickname":"…"}`, 저장소 규칙은 같다).
+ * 로그인 상태가 남는다 — 로그인 키는 옛 값을 지워 본다, write). 마지막으로 로그인한 닉네임(lastNickname)은 따로 기억한다(LAST_NICK_KEY — `{"nickname":"…"}`, 저장소 규칙은 같다).
  */
 export class AccountState {
   private readonly storage: StorageLike | null;
@@ -201,13 +201,21 @@ export class AccountState {
     return raw === null ? undefined : parseJson(raw);
   }
 
-  /** 쓰기 실패(용량·차단)는 삼킨다 — 메모리 값은 이미 바뀌었다. */
+  /**
+   * 쓰기 실패(용량·차단)는 삼킨다 — 메모리 값은 이미 바뀌었다. 로그인 키를 못 썼으면 옛 값을 지워 본다: 다른 탭이 옛 계정에 남으면
+   * 새 쿠키로 그 계정의 판을 보낸다 — 지우면 손님으로 떨어진다(지우기는 용량에 걸리지 않는다).
+   */
   private write(key: string, value: object | undefined): void {
     try {
       if (value === undefined) this.storage?.removeItem(key);
       else this.storage?.setItem(key, JSON.stringify(value));
     } catch {
-      // 메모리에만 둔다
+      if (key !== this.key || value === undefined) return; // 메모리에만 둔다
+      try {
+        this.storage?.removeItem(key);
+      } catch {
+        // 지우기도 막혔다 — 메모리에만 둔다
+      }
     }
   }
 }

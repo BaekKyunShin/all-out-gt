@@ -1,6 +1,6 @@
 import type { GhostStore } from '../save/ghostStore';
 import type { RaceStore } from '../save/raceStore';
-import type { AccountState } from './account';
+import { asAccount, type AccountState } from './account';
 import { isPermanent, type Api, type ApiResult } from './api';
 import type { RaceResult } from './types';
 import type { Uploader } from './uploader';
@@ -38,6 +38,8 @@ function uuidV4(): string {
 /**
  * 지금 계정의 이 PC 사본을 서버(원본)와 맞춘다(설계 3절). sync: ① 「내 기록」을 받아 답의 계정을 보고 두 사본에 합치고 ② 못 보낸 레이스 판을
  * 옛것부터 하나씩 보내고 ③ 못 올린 기록 도전 판을 올린다(Uploader). 받기가 먼저라 쿠키가 다른 계정이면 판을 보내기 전에 안다.
+ * ②에서 하나라도 보냈으면 ③ 전에 한 번 더 받는다(「받는 중」 그대로): 서버에 이미 있던 판(보낸 답을 잃음 · 다른 탭이 보냄)은 답 줄과 이 PC의 판에
+ * 다 들어 두 번 세이고, 결승 차례는 보내기만 해 다음 받기까지(보통 새로 고칠 때까지) 남는다 — 다음 받기의 표가 보낸 판으로 정리한다.
  * 로그인 전이면 하지 않는다. 한 탭에 하나씩만 돌고, 도는 동안 또 부르면 끝난 뒤 한 번 더 돈다.
  * 받기는 조작 기록까지 전부 받는다(72줄 약 425KB, 압축되면 60~70KB) — 배포 때(계획 Task 5.6) 응답 압축(content-encoding)을 잰 뒤 다시 본다.
  * 던지지 않는다(예상 못 한 오류는 console.error · failed).
@@ -138,8 +140,14 @@ export class RecordSync {
     try {
       const got = full ? await this.receive(copy) : undefined;
       if (got === 'stop') return this.set(copy, 'failed');
-      if ((await this.sendRaces(copy)) === 'stop') return this.set(copy, 'failed');
+      const sent = await this.sendRaces(copy);
+      if (sent.step === 'stop') return this.set(copy, 'failed');
       if (got === undefined) return;
+      if (sent.any) {
+        // 보낸 판을 받기 표에 싣도록 한 번 더 받는다(올리기는 그 차례에)
+        this.again = this.wantFull = true;
+        return;
+      }
       this.set(copy, got);
       void this.uploader.flush();
     } catch (e) {
@@ -150,35 +158,41 @@ export class RecordSync {
 
   /**
    * ② 못 보낸 레이스 판을 옛것부터 하나씩. 받으면(같은 판을 다시 받은 것 포함) 보냄, 결코 받지 않는 판(isPermanent)은 버리고 다음으로.
-   * 그 밖의 실패면 남은 판은 다음에 — 한도·서버 오류는 올리기로 넘어가고, 닿지 못함·로그인 풀림은 멈춘다.
+   * 그 밖의 실패면 남은 판은 다음에 — 한도·서버 오류는 올리기로 넘어가고, 닿지 못함·로그인 풀림은 멈춘다. 하나라도 보냈는지(any)도 낸다.
    * 보내는 사이 계정이 바뀌면 멈춘다(판에는 계정이 없다 — 다른 계정의 로그인으로 보내지 않게).
    * 알려진 한계: 판에 계정이 없어 쿠키가 다른 계정이면 그 계정으로 간다. 받기(①)가 먼저 답의 계정을 보지만, 이미 받은 사본의 결승(보내기만)과
-   * 받기가 실패한(서버 오류) 차례에는 보지 못한다 — 다른 탭의 로그인을 이 탭이 알기 전(보통 몇 ms — 그 탭의 로그인 기억 쓰기가 한도로 실패하면
-   * 새로 고칠 때까지). 바로잡으려면 서버가 요청의 계정 번호를 본다 — 이번 범위 밖.
+   * 받기가 실패한(서버 오류) 차례에는 번호를 보지 않는다 — 결승 직후 기록 도전 올리기(Uploader.afterFinish)도 같다. 둘 다 다른 탭의 로그인을
+   * 이 탭이 알기 전까지(보통 몇 ms)다. 그 탭의 로그인 기억 쓰기가 한도로 삼켜지면 새로 고칠 때까지 가므로, 그 탭이 옛 기억을 지워
+   * (AccountState.write) 이 탭을 손님으로 떨군다 — 지우기마저 실패하면 남는다. 바로잡으려면 서버가 요청의 계정 번호를 본다 — 이번 범위 밖.
    * 어떤 판이 늘 server로 실패하면(서버 버그) 그 뒤 판은 그 판에서 멈춘다(Uploader와 같은 한계).
    */
-  private async sendRaces(copy: SyncCopy): Promise<Step> {
+  private async sendRaces(copy: SyncCopy): Promise<{ step: Step; any: boolean }> {
+    let any = false;
     for (const r of copy.race.unsent()) {
-      if (this.records.current !== copy) return 'stop';
+      if (this.records.current !== copy) return { step: 'stop', any };
       const stamp = this.account.stamp();
       const res = await this.api.race(r);
       if (res.ok) {
         copy.race.markSent(r.id);
+        any = true;
       } else if (isPermanent(res)) {
         console.warn('서버가 받지 않는 레이스 판을 버린다', res.detail, r);
         copy.race.discard(r.id);
       } else {
-        return this.afterFailure(res, stamp);
+        return { step: this.afterFailure(res, stamp), any };
       }
     }
-    return 'go';
+    return { step: 'go', any };
   }
 
   /**
    * ① 「내 기록」을 받아 두 사본에 합친다. 요청 표(beginFetch)는 요청 전에 받는다 — 받는 사이 보낸 판은 답에 들었는지 몰라 남기게(RaceStore).
    * 그사이 계정이 바뀌었으면 묻지 않고 멈춘다. 답의 계정이 기억과 다르면(쿠키가 다른 계정 — 다른 탭의 로그인 기억 쓰기가 한도로 삼켜졌다 등)
    * 요청 뒤 바뀐 것이 없을 때 계정 상태를 답의 계정으로 바로잡는다(setIf). 번호가 다르면 이 사본엔 합치지 않고 멈춘다 — 판을 보내지도 올리지도
-   * 않는다(App이 사본이 바뀔 때마다 sync를 다시 불러 맞는 사본으로 다시 돈다). 사본이 꼴이 틀린 답을 받지 않으면 failed(받은 쪽은 합친다).
+   * 않는다(App이 사본이 바뀔 때마다 sync를 다시 불러 맞는 사본으로 다시 돈다). 답의 계정 꼴(번호·닉네임)이 틀리면 경고하고 멈춘다.
+   * 사본이 꼴이 틀린 답을 받지 않으면 failed(받은 쪽은 합친다).
+   * 알려진 한계: 이미 어긋나 있을 때 다른 탭이 로그아웃하면, 그 storage 이벤트가 오기 전 몇 ms 사이의 답으로 setIf가 로그인 키를 다시 쓸 수 있다
+   * (모든 탭이 쿠키 없는 계정으로 로그인한 채로 보인다) — 다음 요청의 auth가 지워 저절로 풀린다.
    */
   private async receive(copy: SyncCopy): Promise<'ready' | 'failed' | 'stop'> {
     if (this.records.current !== copy) return 'stop';
@@ -186,10 +200,14 @@ export class RecordSync {
     const stamp = this.account.stamp();
     const res = await this.api.myRecords();
     if (!res.ok) return this.afterFailure(res, stamp) === 'stop' ? 'stop' : 'failed';
-    const { id, nickname } = res.value;
-    if (id !== copy.id || nickname !== this.account.nickname) {
-      console.warn('받은 기록의 계정이 기억과 달라 답의 계정으로 바로잡는다', { id, nickname }, copy.id);
-      if (!this.account.setIf(stamp, { id, nickname }) || id !== copy.id) return 'stop';
+    const who = asAccount(res.value);
+    if (!who) {
+      console.warn('받은 기록의 계정 꼴이 틀려 받지 않는다', res.value);
+      return 'stop';
+    }
+    if (who.id !== copy.id || who.nickname !== this.account.nickname) {
+      console.warn('받은 기록의 계정이 기억과 달라 답의 계정으로 바로잡는다', who, copy.id);
+      if (!this.account.setIf(stamp, who) || who.id !== copy.id) return 'stop';
     }
     const ghosts = copy.ghosts.applyServer(res.value.challenge);
     const race = copy.race.applyServer(res.value.race, ticket);
