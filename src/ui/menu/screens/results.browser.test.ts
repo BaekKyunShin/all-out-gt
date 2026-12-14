@@ -4,7 +4,7 @@ import { AccountState } from '../../../online/account';
 import type { BoardCourse, BoardQuery } from '../../../online/api';
 import { LOGIN_REASON } from '../../online/accountModel';
 import '../../styles/fonts';
-import type { MenuOnline, ResultRank } from '../Menu';
+import type { MenuOnline } from '../Menu';
 import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 /**
@@ -13,34 +13,31 @@ import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTe
  * 결과 판이 뜨거나 사라지면 조작 안내 줄을 고친다.
  */
 
-/** 가짜 결과 판(게임 쪽 ChallengeRank 자리): set으로 바꾸면 듣는 쪽에 알린다. */
-class FakeResult {
-  board: ResultRank | undefined;
-  readonly listeners = new Set<() => void>();
-  set(board: ResultRank | undefined): void {
-    this.board = board;
-    for (const fn of this.listeners) fn();
-  }
-}
-
 const never = <T,>(): Promise<T> => new Promise<T>(() => {});
 
 let m: Mounted;
 let account: AccountState;
-let result: FakeResult;
+/** 게임의 기록 도전 결과 판이 떠 있는지(ChallengeRank.shown 자리)와 그 바뀜을 듣는 쪽. */
+let shown: boolean;
+const listeners = new Set<() => void>();
+/** 결과 판이 뜨거나 사라진다(듣는 쪽에 알린다). */
+const setShown = (on: boolean): void => {
+  shown = on;
+  for (const fn of listeners) fn();
+};
 /** 게임의 지금 기록 도전 코스(challengeCourse). */
 let course: BoardCourse | undefined;
 /** 랭킹 화면이 물은 순위표(답은 하지 않는다). */
 let boards: BoardQuery[];
 const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
 const BASE = `${cap}다시 시작M트랙·차 바꾸기`;
-const RANKED: ResultRank = { outcome: 'best', state: { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } };
 
 beforeEach(() => {
   m = mount();
   m.kind = 'challenge';
   account = new AccountState(memoryStorage());
-  result = new FakeResult();
+  shown = false;
+  listeners.clear();
   course = { trackId: 'city', surface: 'wet' };
   boards = [];
   const online: MenuOnline = {
@@ -58,10 +55,10 @@ beforeEach(() => {
     account,
     loggedIn: () => {},
     accountDeleted: () => {},
-    result: () => result.board,
+    resultShown: () => shown,
     onResult: (fn) => {
-      result.listeners.add(fn);
-      return () => void result.listeners.delete(fn);
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
     },
     challengeCourse: () => course,
     onUploaded: () => () => {},
@@ -71,15 +68,15 @@ beforeEach(() => {
 });
 afterEach(() => m.dispose());
 
-/** 결과 판을 띄운 뒤 결과 화면을 연다(게임과 같은 차례: 결과 판 → onChallengeFinished → menu.show('results')). */
-function showResults(board: ResultRank | undefined): void {
-  result.board = board;
+/** 결과 판을 띄운 뒤 결과 화면을 연다(게임과 같은 차례: 결과 판 → onChallengeFinished → menu.show('results')). board = 결과 판이 떠 있다. */
+function showResults(board = true): void {
+  shown = board;
   m.menu.show('results');
 }
 
 describe('결과 화면(기록 도전) — 키', () => {
   it('⌫ 다시 시작 · M 트랙·차 바꾸기는 그대로, Enter·Esc·R·Space는 아무 일도 하지 않는다', async () => {
-    showResults(RANKED);
+    showResults();
     for (const key of ['{Enter}', '{Escape}', 'r', ' ']) await press(key);
     expect(m.screen()).toBe('results');
     expect(m.calls.restart).toBe(0);
@@ -88,23 +85,23 @@ describe('결과 화면(기록 도전) — 키', () => {
     expect(m.calls.restart).toBe(0);
     await press('{Backspace}');
     expect(m.calls.restart).toBe(1);
-    showResults(RANKED);
+    showResults();
     await press('m');
     expect(m.calls.backToMenu).toBe(1);
     expect(m.screen()).toBe('challenge');
   });
 
   it('결과 화면을 떠나면 더 듣지 않는다(다시 시작·랭킹 화면)', async () => {
-    showResults(RANKED);
-    expect(result.listeners.size).toBe(1);
+    showResults();
+    expect(listeners.size).toBe(1);
     await press('l');
     expect(m.screen()).toBe('leaderboard');
-    expect(result.listeners.size).toBe(0);
+    expect(listeners.size).toBe(0);
     await press('{Escape}');
-    expect(result.listeners.size).toBe(1);
+    expect(listeners.size).toBe(1);
     await press('{Backspace}');
     expect(m.menu.visible).toBe(false);
-    expect(result.listeners.size).toBe(0);
+    expect(listeners.size).toBe(0);
   });
 
   it('온라인 기록판이 없으면(옛 경로) L 없이 지금과 같다', async () => {
@@ -193,7 +190,7 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
 
 describe('결과 화면(기록 도전) — L 랭킹', () => {
   it('조작 안내 줄 끝에 「L 랭킹」, L을 누르면 이 판의 코스(트랙 × 노면) 순위 화면', async () => {
-    showResults(RANKED);
+    showResults();
     expect(m.prompts()).toBe(`${BASE}L랭킹`);
     await press('l');
     expect(m.screen()).toBe('leaderboard');
@@ -202,14 +199,14 @@ describe('결과 화면(기록 도전) — L 랭킹', () => {
   });
 
   it('Esc로 결과 화면에 돌아온다: 게임을 메뉴로 돌리지도 다시 시작하지도 않고, 결과 판을 다시 듣는다', async () => {
-    showResults(RANKED);
+    showResults();
     await press('l');
-    expect(result.listeners.size).toBe(0);
+    expect(listeners.size).toBe(0);
     // 랭킹 화면의 Esc·⌫는 뒤로(메뉴 공통) — 결과 화면의 다시 시작이 아니다
     await press('{Escape}');
     expect(m.screen()).toBe('results');
     expect(m.prompts()).toBe(`${BASE}L랭킹`);
-    expect(result.listeners.size).toBe(1);
+    expect(listeners.size).toBe(1);
     await press('l');
     await press('{Backspace}');
     expect(m.screen()).toBe('results');
@@ -218,52 +215,35 @@ describe('결과 화면(기록 도전) — L 랭킹', () => {
   });
 
   it('결과 화면에서 열어도 배경 카메라에 순위 화면 구도를 알린다(결승 장면 위에서는 게임이 무시한다 — Game.setMenuStage)', async () => {
-    showResults(RANKED);
+    showResults();
     await press('l');
     expect(m.calls.stage.at(-1)).toBe('leaderboard');
   });
 
-  it('코스는 결과 판이 아니라 게임의 기록 도전 설정에서 읽는다: 순위 줄 없는 판 · 올리지 않은 판 · 못 올린 판에서도 같은 코스', async () => {
-    const boardsOf: (ResultRank | undefined)[] = [
-      { outcome: 'carBest', state: { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95_200 } },
-      { outcome: 'slower' },
-      { outcome: 'best', state: { kind: 'failed' } },
-      { outcome: 'first', state: { kind: 'pending' } },
-    ];
-    for (const board of boardsOf) {
-      boards = [];
-      showResults(board);
-      expect(m.prompts(), JSON.stringify(board)).toBe(`${BASE}L랭킹`);
-      await press('l');
-      expect(m.screen(), JSON.stringify(board)).toBe('leaderboard');
-      expect(boards, JSON.stringify(board)).toEqual([{ trackId: 'city', surface: 'wet' }]);
-    }
-  });
-
   it('「L 랭킹」 단추를 눌러도 순위 화면', async () => {
-    showResults(RANKED);
+    showResults();
     const button = m.$$<HTMLButtonElement>('.mn-bar button').find((b) => b.textContent === 'L랭킹')!;
     await userEvent.click(button);
     expect(m.screen()).toBe('leaderboard');
   });
 
   it('꾹 누른 L(반복 입력)로는 열지 않는다', () => {
-    showResults(RANKED);
+    showResults();
     repeatKey('KeyL');
     expect(m.screen()).toBe('results');
   });
 
   it('결과 판이 뜨거나 사라지면 L 칸을 고친다', () => {
-    showResults(undefined);
+    showResults(false);
     expect(m.prompts()).toBe(BASE);
-    result.set(RANKED);
+    setShown(true);
     expect(m.prompts()).toBe(`${BASE}L랭킹`);
-    result.set(undefined);
+    setShown(false);
     expect(m.prompts()).toBe(BASE);
   });
 
   it('그사이 로그아웃했어도(다른 탭) L 랭킹 그대로 — 누르면 로그인 문(계정 화면, 까닭 줄은 랭킹)', async () => {
-    showResults(RANKED);
+    showResults();
     account.clear();
     expect(m.prompts()).toBe(`${BASE}L랭킹`);
     await press('l');
@@ -275,10 +255,10 @@ describe('결과 화면(기록 도전) — L 랭킹', () => {
   });
 
   it('결과 판이 없거나 게임이 코스를 모르면 L이 없다', async () => {
-    showResults(undefined);
+    showResults(false);
     expect(m.prompts()).toBe(BASE);
     course = undefined;
-    showResults(RANKED);
+    showResults();
     expect(m.prompts()).toBe(BASE);
     await press('l');
     expect(m.screen()).toBe('results');

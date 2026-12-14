@@ -112,7 +112,8 @@ export function recordsLoadOf(copy: { readonly race: Pick<RaceStore, 'fetched'> 
  * 계정 화면에서 로그인·계정 만들기에 성공한 뒤(account.set 다음 — 메뉴의 online.loggedIn): 못 올린 기록을 올린다 — 결과 판의 판이 아직
  * 올라가지 않았으면(달리는 사이 로그아웃·로그인 풀림으로 못 올린 판 — 결과 화면의 L 랭킹이 로그인 문에 걸려 다시 로그인했다) 그 판부터.
  * 계정 사본이 바뀌어 동기화(recordSyncStarter → RecordSync.sync)도 올리지만 「내 기록」 받기가 끝난 뒤라 결과 판의 판이 늦게 오른다.
- * 같은 판을 두 번 보내지는 않는다(Uploader). 다른 탭의 로그인에는 타지 않는다 — 그때는 동기화가 올린다.
+ * 같은 판을 두 번 보내지는 않는다(Uploader). 다른 탭의 로그인에는 이 탭이 타지 않는다: 그 탭의 afterLogin → flush가 같은 계정 사본에서 먼저 올리면
+ * 이 탭 결과 판은 「못 올림」으로 남을 수 있다(알려진 한계 — 기록은 랭킹에 올라가 있다).
  * 올리기는 던지지 않지만, 거절돼도 console.error로만 남긴다.
  */
 export function afterLogin(game: { onlineRun(): RunRef | undefined }, uploader: Pick<Uploader, 'flush'>): void {
@@ -259,7 +260,7 @@ export class App {
         account: this.account,
         loggedIn: () => afterLogin(this.game, this.uploader),
         accountDeleted: (id) => this.records.deleteAccountData(id),
-        result: () => this.game.onlineResult(),
+        resultShown: () => this.game.onlineResultShown(),
         onResult: (fn) => this.game.onOnlineResult(fn),
         challengeCourse: () => this.game.challengeCourse(),
         onUploaded: (fn) => uploadedCourses(this.uploader, fn),

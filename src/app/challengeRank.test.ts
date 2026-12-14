@@ -283,7 +283,7 @@ describe('결과 판의 판 꺼내기(waiting) — 다시 로그인한 직후 �
   });
 });
 
-describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(랭킹)', () => {
+describe('결과 화면이 듣는 결과 판(shown · onChange) — L 키(랭킹)', () => {
   function connected(first: RankState | undefined) {
     const up = fakeUploader(first);
     const rank = new ChallengeRank(fakeBoard());
@@ -300,40 +300,36 @@ describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(랭�
     };
   }
 
-  it('결과 판이 없으면 undefined, 띄우면 결과 종류와 지금 순위 상태, 사라지면 다시 undefined', () => {
+  it('결과 판을 띄우면 참, 사라지면 거짓 — 올리지 않는 판(순위 줄 없음)도 떠 있으면 참(그 판에도 「L 랭킹」)', () => {
     const f = connected({ kind: 'pending' });
-    expect(f.rank.result()).toBeUndefined();
+    expect(f.rank.shown()).toBe(false);
     finishAndShow(f.rank);
-    expect(f.rank.result()).toEqual({ outcome: 'first', state: { kind: 'pending' } });
+    expect(f.rank.shown()).toBe(true);
     f.up.emit(KEY, RANK);
-    expect(f.rank.result()).toEqual({ outcome: 'first', state: RANK });
+    expect(f.rank.shown()).toBe(true);
     f.rank.close();
-    expect(f.rank.result()).toBeUndefined();
+    expect(f.rank.shown()).toBe(false);
+    const slower = connected(undefined);
+    finishAndShow(slower.rank, finishOf(ENTRY, { kind: 'slower', rows: [] }));
+    expect(slower.rank.shown()).toBe(true);
   });
 
-  it('올리지 않는 판도 결과 종류는 안다(로그인했으면 그 판에도 「L 랭킹」) — 순위 상태만 없다', () => {
-    const f = connected(undefined);
-    finishAndShow(f.rank, finishOf(ENTRY, { kind: 'slower', rows: [] }));
-    expect(f.rank.result()).toEqual({ outcome: 'slower' });
-  });
-
-  it('띄울 때·순위 상태가 바뀔 때·사라질 때 알린다 — 다른 판의 답·이미 사라진 뒤의 close는 알리지 않는다', () => {
+  it('띄울 때·사라질 때만 알린다 — 순위 상태가 바뀔 때·다른 판의 답·이미 사라진 뒤의 close는 알리지 않는다', () => {
     const f = connected({ kind: 'pending' });
     f.rank.close();
     expect(f.changes).toBe(0);
     finishAndShow(f.rank);
     expect(f.changes).toBe(1);
     f.up.emit(OTHER, RANK);
-    expect(f.changes).toBe(1);
     f.up.emit(KEY, RANK);
+    expect(f.changes).toBe(1);
+    f.rank.close();
     expect(f.changes).toBe(2);
     f.rank.close();
-    expect(f.changes).toBe(3);
-    f.rank.close();
-    expect(f.changes).toBe(3);
+    expect(f.changes).toBe(2);
     f.off();
     finishAndShow(f.rank);
-    expect(f.changes).toBe(3);
+    expect(f.changes).toBe(2);
   });
 
   it('듣는 쪽이 던져도 결과 판은 뜬다(결승 뒤 갇히지 않게) — 오류는 남긴다', () => {

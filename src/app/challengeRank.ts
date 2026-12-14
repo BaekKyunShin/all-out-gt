@@ -1,6 +1,6 @@
 import type { RankState } from '../online/types';
 import { uploadKey, type RunRef, type UploadStore, type Uploader } from '../online/uploader';
-import type { OutcomeKind, OutcomeView } from './challengeOutcome';
+import type { OutcomeView } from './challengeOutcome';
 import { safeFinishView } from './challengeMode';
 import type { ChallengeFinish } from './challengeSession';
 
@@ -28,12 +28,6 @@ export interface FinishedBoard {
   run?: RunRef;
 }
 
-/** 결과 화면이 읽는 결과 판: 결과 종류와 지금 순위 상태(순위 줄 없는 판 — 올리지 않는 판 — 이면 state 없음). */
-export interface ResultBoardState {
-  outcome: OutcomeKind;
-  state?: RankState;
-}
-
 /** 결과 판의 판이 아직 올라가지 않은 상태: 올리는 중 · 실패(다음에 다시). rank는 끝났고 rejected·version은 다시 올려도 안 된다. */
 const WAITING: ReadonlySet<RankState['kind']> = new Set(['pending', 'failed']);
 
@@ -50,12 +44,12 @@ export class ChallengeRank {
   private readonly board: RankedResultBoard;
   private source: ChallengeUpload | undefined;
   private off: (() => void) | undefined;
-  /** 결과 판에 떠 있는 판·그 열쇠·지금 순위 상태(순위를 기다리지 않는 판이거나 결과 판이 없으면 undefined). */
+  /** 결과 판에 떠 있는 판·그 열쇠·지금 순위 상태(waiting이 쓴다 — 순위를 기다리지 않는 판이거나 결과 판이 없으면 undefined). */
   private run: RunRef | undefined;
   private key: string | undefined;
   private state: RankState | undefined;
-  /** 떠 있는 결과 판의 결과 종류(결과 판이 없으면 undefined). */
-  private outcome: OutcomeKind | undefined;
+  /** 결과 판이 떠 있다. */
+  private open = false;
   private readonly listeners = new Set<() => void>();
 
   constructor(board: RankedResultBoard) {
@@ -100,28 +94,27 @@ export class ChallengeRank {
     this.key = b.key;
     this.run = b.key === undefined ? undefined : b.run;
     this.state = b.key === undefined ? undefined : b.view.online;
-    this.outcome = b.view.kind;
+    this.open = true;
     this.changed();
   }
 
   /** 결과 판이 사라졌다(다시 시작·메뉴로·다음 판): 늦게 온 답을 버린다. */
   close(): void {
-    const had = this.outcome !== undefined;
+    const had = this.open;
     this.key = undefined;
     this.run = undefined;
     this.state = undefined;
-    this.outcome = undefined;
+    this.open = false;
     if (had) this.changed();
   }
 
-  /** 떠 있는 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키(랭킹). 결과 판이 없으면 undefined. */
-  result(): ResultBoardState | undefined {
-    if (this.outcome === undefined) return undefined;
-    return this.state === undefined ? { outcome: this.outcome } : { outcome: this.outcome, state: this.state };
+  /** 결과 판이 떠 있는지 — 결과 화면의 L 키(랭킹). */
+  shown(): boolean {
+    return this.open;
   }
 
   /**
-   * 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다.
+   * 결과 판이 뜨거나 사라질 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다 — 순위 상태가 바뀔 때는 부르지 않는다). 돌려주는 함수로 끊는다.
    * 듣는 쪽이 던져도 남기기만 한다 — 결승 뒤 결과 판·결과 화면이 안 뜨면 갇힌다(일시정지도 안 된다).
    */
   onChange(fn: () => void): () => void {
@@ -144,7 +137,6 @@ export class ChallengeRank {
     if (this.key === undefined || key !== this.key) return;
     this.state = state;
     this.board.setChallengeRank(state);
-    this.changed();
   };
 
   private changed(): void {

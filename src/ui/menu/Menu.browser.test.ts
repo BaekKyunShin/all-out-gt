@@ -281,7 +281,7 @@ describe('메인 — 방향키 포커스', () => {
         account,
         loggedIn: () => {},
         accountDeleted: () => {},
-        result: () => undefined,
+        resultShown: () => false,
         onResult: () => () => {},
         challengeCourse: () => undefined,
         onUploaded: () => () => {},

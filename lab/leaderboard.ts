@@ -461,7 +461,7 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
     account: state,
     loggedIn: () => {},
     accountDeleted: () => {},
-    result: () => undefined,
+    resultShown: () => false,
     onResult: () => () => {},
     challengeCourse: () => undefined,
     onUploaded: () => () => {},

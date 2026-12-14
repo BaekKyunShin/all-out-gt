@@ -84,7 +84,7 @@ beforeEach(() => {
       };
     },
   };
-  m.online = { api, account: tracked, loggedIn: () => {}, accountDeleted: () => {}, result: () => undefined, onResult: () => () => {}, challengeCourse: () => undefined, onUploaded: () => () => {} };
+  m.online = { api, account: tracked, loggedIn: () => {}, accountDeleted: () => {}, resultShown: () => false, onResult: () => () => {}, challengeCourse: () => undefined, onUploaded: () => () => {} };
 });
 afterEach(() => m.dispose());
 

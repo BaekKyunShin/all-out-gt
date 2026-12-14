@@ -353,7 +353,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
       account: memberAccount(),
       loggedIn: () => {},
       accountDeleted: () => {},
-      result: () => undefined,
+      resultShown: () => false,
       onResult: () => () => {},
       challengeCourse: () => undefined,
       onUploaded: () => () => {},

@@ -620,7 +620,7 @@ describe('기록 도전 설정 — L 랭킹', () => {
       account: memberAccount(),
       loggedIn: () => {},
       accountDeleted: () => {},
-      result: () => undefined,
+      resultShown: () => false,
       onResult: () => () => {},
       challengeCourse: () => undefined,
       onUploaded: () => () => {},

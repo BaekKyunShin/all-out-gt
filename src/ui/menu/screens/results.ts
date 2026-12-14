@@ -50,7 +50,7 @@ function raceResults(ctx: MenuContext): ScreenHandle {
 function challengeResults(ctx: MenuContext): ScreenHandle {
   const online = ctx.on.online;
   /** L 랭킹이 볼 코스: 결과 판이 있고 게임이 이 판의 코스를 알 때만. */
-  const course = (): BoardCourse | undefined => (online?.result() ? online.challengeCourse() : undefined);
+  const course = (): BoardCourse | undefined => (online?.resultShown() ? online.challengeCourse() : undefined);
   const prompts = (): Prompt[] => [
     { keys: [retryKeyLabel()], label: '다시 시작', action: () => ctx.restart() },
     { keys: ['M'], label: '트랙·차 바꾸기', action: () => ctx.toChallengeSetup() },

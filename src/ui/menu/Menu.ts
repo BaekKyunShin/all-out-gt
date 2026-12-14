@@ -29,7 +29,7 @@ import { title } from './screens/title';
 import type { AccountIntent, MenuContext, MenuHandlers, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
 
 export { PAINTS } from './model';
-export type { AccountIntent, MenuContext, MenuHandlers, MenuOnline, MenuScreen, RaceKind, ResultRank, ScreenHandle, ScreenRender } from './types';
+export type { AccountIntent, MenuContext, MenuHandlers, MenuOnline, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
 
 const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garage, setup, challenge, records, settings, credits, pause, results, quality, account, leaderboard };
 
@@ -119,7 +119,7 @@ export class Menu {
   private preparing: RaceKind = 'race';
   /** 계정 화면을 연 까닭(마지막 openAccount · 로그인 문). */
   private accountIntent: AccountIntent = { kind: 'login' };
-  /** 랭킹 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체라 화면이 「같은 열림」을 알아본다). */
+  /** 랭킹 화면이 볼 코스(마지막 openLeaderboard). */
   private boardCourse: BoardCourse | undefined;
 
   constructor(parent: HTMLElement, save: SaveStore, handlers: MenuHandlers) {

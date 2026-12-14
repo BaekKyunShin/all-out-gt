@@ -73,7 +73,7 @@ import { SceneVeil } from '../ui/sceneVeil';
 import { ModelCache, ModelSwap } from './carSwap';
 import type { OutcomeView } from './challengeOutcome';
 import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
-import { ChallengeRank, type ChallengeUpload, type ResultBoardState } from './challengeRank';
+import { ChallengeRank, type ChallengeUpload } from './challengeRank';
 import { ChallengeSession, type ChallengeSetup } from './challengeSession';
 import { DebugOverlay, type ResolutionInfo } from './DebugOverlay';
 import { devKeysActive } from './devKeys';
@@ -1090,12 +1090,12 @@ export class Game {
     return this.kind === 'challenge' ? this.challenge?.course : undefined;
   }
 
-  /** 떠 있는 기록 도전 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키. 결과 판이 없으면 undefined. */
-  onlineResult(): ResultBoardState | undefined {
-    return this.onlineRank.result();
+  /** 기록 도전 결과 판이 떠 있는지 — 결과 화면의 L 키(랭킹). */
+  onlineResultShown(): boolean {
+    return this.onlineRank.shown();
   }
 
-  /** 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다(결과 화면이 조작 안내 줄을 고친다). 돌려주는 함수로 끊는다. */
+  /** 결과 판이 뜨거나 사라질 때마다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
   onOnlineResult(fn: () => void): () => void {
     return this.onlineRank.onChange(fn);
   }

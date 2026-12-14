@@ -73,7 +73,7 @@ beforeEach(() => {
     account,
     loggedIn: () => {},
     accountDeleted: () => {},
-    result: () => undefined,
+    resultShown: () => false,
     onResult: () => () => {},
     challengeCourse: () => undefined,
     onUploaded: (fn) => {
@@ -441,7 +441,7 @@ describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거�
     expect(uploaded.size).toBe(0);
   });
 
-  it('새로 열면 「전체」 탭부터(지난번 탭은 같은 화면으로 돌아올 때만 남는다)', async () => {
+  it('새로 열면 「전체」 탭부터', async () => {
     openFromMain();
     await press('{ArrowRight}');
     await press('{Escape}');
@@ -479,7 +479,7 @@ describe('랭킹 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 
     const panel = new ChallengeResult(hud);
     panel.show({ ...outcomeView({ newBest: true, carBest: true, prevBestMs: 92_410, prevCarBestMs: 92_410 }, 91_990), online: { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } });
     m.kind = 'challenge';
-    m.online = { ...m.online!, result: () => ({ outcome: 'best', state: { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } }), challengeCourse: () => COAST_DRY };
+    m.online = { ...m.online!, resultShown: () => true, challengeCourse: () => COAST_DRY };
     m.menu.show('results');
     await press('l');
     expect(m.screen()).toBe('leaderboard');
@@ -520,7 +520,7 @@ describe('랭킹 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 
     panel.show({ ...outcomeView({ newBest: true, carBest: true, prevBestMs: undefined, prevCarBestMs: undefined }, 91_990), online: { kind: 'failed' } });
     account.clear();
     m.kind = 'challenge';
-    m.online = { ...m.online!, result: () => ({ outcome: 'first', state: { kind: 'failed' } }), challengeCourse: () => COAST_DRY };
+    m.online = { ...m.online!, resultShown: () => true, challengeCourse: () => COAST_DRY };
     m.menu.show('results');
     await press('l');
     expect(m.screen()).toBe('account');

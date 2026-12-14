@@ -5,9 +5,7 @@ import type { QualityLevel } from '../../render/core/quality';
 import type { GhostStore } from '../../save/ghostStore';
 import type { RaceStore } from '../../save/raceStore';
 import type { SaveStore } from '../../save/store';
-import type { RankState } from '../../online/types';
 import type { CarSpec } from '../../sim/vehicle/types';
-import type { ChallengeOutcomeKind } from '../hud/types';
 import type { FocusScope } from '../kit/focus';
 import type { Prompt } from '../kit/promptBar';
 import type { AccountIntent } from '../online/accountModel';
@@ -115,15 +113,9 @@ export interface RecordsLoad {
   retry(): void;
 }
 
-/** 결과 화면이 읽는 기록 도전 결과 판: 결과 종류와 지금 순위 상태(순위 줄 없는 판 — 올리지 않는 판 — 이면 state 없음). */
-export interface ResultRank {
-  outcome: ChallengeOutcomeKind;
-  state?: RankState;
-}
-
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
- * 기록 도전 결과 화면이 result·onResult·challengeCourse(L 키 — 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
+ * 기록 도전 결과 화면이 resultShown·onResult·challengeCourse(L 키 — 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
  * 설정 화면의 「계정」 줄이 api.logout·account를, 손님 꼴(레이스 결과의 L 로그인 · 메인의 다음 레이스 카드 · 로그인 문 — isGuest)이 account를 쓴다.
  */
 export interface MenuOnline {
@@ -136,9 +128,9 @@ export interface MenuOnline {
   loggedIn(): void;
   /** 계정을 지운 뒤(서버가 지우고 로그인 상태를 지운 다음): 그 계정의 이 PC 사본을 지운다(App: AccountRecords.deleteAccountData). */
   accountDeleted(id: number): void;
-  /** 떠 있는 기록 도전 결과 판(결과 종류 · 순위 상태). 결과 판이 없으면 undefined. */
-  result(): ResultRank | undefined;
-  /** 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
+  /** 기록 도전 결과 판이 떠 있는지. */
+  resultShown(): boolean;
+  /** 결과 판이 뜨거나 사라질 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
   onResult(fn: () => void): () => void;
   /**
    * 지금(또는 방금 끝낸) 기록 도전의 코스 — 결과 화면의 「L 랭킹」가 연다. 결과 판의 올림 상태가 아니라 게임의 기록 도전 설정에서 읽는다

@@ -66,7 +66,7 @@ beforeEach(() => {
     account,
     loggedIn: () => loggedIn.push(account.nickname),
     accountDeleted: (id) => deleted.push([id, account.id]),
-    result: () => undefined,
+    resultShown: () => false,
     onResult: () => () => {},
     challengeCourse: () => undefined,
     onUploaded: () => () => {},
@@ -614,7 +614,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
   /** 기록 도전 결과 화면(첫 기록 — 게임이 이 판의 코스를 안다). */
   const challengeResults = (): void => {
     m.kind = 'challenge';
-    m.online = { ...m.online!, result: () => ({ outcome: 'first' }), challengeCourse: () => COAST_DRY };
+    m.online = { ...m.online!, resultShown: () => true, challengeCourse: () => COAST_DRY };
     m.menu.show('results');
   };
 

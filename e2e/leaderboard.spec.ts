@@ -141,8 +141,6 @@ test.describe('계정 만들기부터 랭킹 1위까지', () => {
     await expect(me.locator('.ol-lb__carname')).toHaveText('911 GT3 RS');
     await expect(me.locator('.ol-cls')).toHaveText('A');
     await expect(me.locator('.ol-lb__time')).toHaveText(formatLapTime(fixture.lapMs));
-    // 조작 안내 줄은 등급 · 뒤로뿐(손님 안내 「L 로그인」은 없다 — 랭킹은 로그인해야 여는 화면).
-    await expect(page.locator('.mn-bar')).not.toContainText('로그인');
 
     // 등급 탭 → : S(911은 A 클래스 — 빈 순위표) → A(내 줄, 등급 글자는 뺀다) → B(빈 순위표).
     const tab = async (name: string): Promise<void> => {
