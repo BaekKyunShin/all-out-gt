@@ -1,5 +1,4 @@
 import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
-import type { Api } from './api';
 import { isRecord, parseJson } from './json';
 import type { AccountAnswer } from './types';
 
@@ -12,7 +11,7 @@ export const ACCOUNT_KEY = 'apex-overdrive:account';
  */
 export const LAST_NICK_KEY = 'apex-overdrive:last-nickname';
 
-/** 로그인 상태가 어디서 바뀌었나: 이 탭(set·clear·refresh) · 다른 탭(storage 이벤트 — listen). */
+/** 로그인 상태가 어디서 바뀌었나: 이 탭(set·clear) · 다른 탭(storage 이벤트 — listen). */
 export type AccountChangeFrom = 'here' | 'otherTab';
 
 /** 닉네임으로 볼 수 있는 값(글자이고 공백뿐이 아님 — 서버 닉네임은 앞뒤 공백이 없다). */
@@ -35,9 +34,9 @@ const same = (a: AccountAnswer | undefined, b: AccountAnswer | undefined): boole
 
 /**
  * 이 브라우저의 로그인 상태(설계 3-2). 로그인 열쇠는 HttpOnly 쿠키라 스크립트가 못 읽으니, 계정 번호(계정별 사본 키)와 화면에 띄울 닉네임만
- * 따로 기억한다(`{"nickname":"…","id":N}` — 비밀 아님, 서버가 진실. 번호가 없는 옛 꼴은 로그인 전으로 읽는다). 시작할 때 로그인을 기억하고
- * 있을 때만 refresh로 서버에 맞추고(로그인 전 /api/me는 401이라 콘솔 오류를 남긴다 — App의 syncOnline), 다른 탭의 로그인·로그아웃은 listen으로
- * 따라간다. 기억이 없는데 쿠키가 살아 있으면 다시 로그인할 때까지 모른다. 저장소가 없거나 쓰기에 실패하면 메모리에만 둔다(그 실행 동안만
+ * 따로 기억한다(`{"nickname":"…","id":N}` — 비밀 아님, 서버가 진실. 번호가 없는 옛 꼴은 로그인 전으로 읽는다). 로그인이 풀렸으면 서버에 묻는 요청
+ * (「내 기록」 받기·올리기)이 auth로 알려 clearIf로 지운다. 다른 탭의 로그인·로그아웃은 listen으로 따라간다. 기억이 없는데 쿠키가 살아 있으면
+ * 다시 로그인할 때까지 모른다. 저장소가 없거나 쓰기에 실패하면 메모리에만 둔다(그 실행 동안만
  * 로그인 상태가 남는다). 마지막으로 로그인한 닉네임(lastNickname)은 따로 기억한다(LAST_NICK_KEY — `{"nickname":"…"}`, 저장소 규칙은 같다).
  */
 export class AccountState {
@@ -48,9 +47,8 @@ export class AccountState {
   private last: string | undefined;
   private readonly listeners = new Set<(account: AccountAnswer | undefined, from: AccountChangeFrom) => void>();
   /**
-   * 새로 알게 될 때마다 오른다(set·clear — 값이 같아도 — · 다른 탭의 바뀜 · 새 refresh).
-   * refresh는 부를 때의 번호와 답이 온 때의 번호가 같을 때만 답을 쓴다 — 날아가는 동안 더 새로 안 것을 늦은 답이 덮지 않게.
-   * 다른 요청(기록 올리기)도 stamp·clearIf로 같은 규칙을 쓴다.
+   * 새로 알게 될 때마다 오른다(set·clear — 값이 같아도 — · 다른 탭의 바뀜).
+   * 요청(기록 올리기·「내 기록」 받기)은 stamp·clearIf로 보낼 때의 번호와 답이 온 때의 번호가 같을 때만 늦은 auth를 쓴다 — 날아가는 동안 더 새로 안 것을 덮지 않게.
    */
   private epoch = 0;
 
@@ -114,37 +112,14 @@ export class AccountState {
   }
 
   /**
-   * 표식을 받은 뒤 set·clear·다른 탭의 바뀜·새 refresh가 없었을 때만 지운다(지웠으면 참). 오래 걸리는 올리기 사이 로그아웃 → 다른 계정으로
+   * 표식을 받은 뒤 set·clear·다른 탭의 바뀜이 없었을 때만 지운다(지웠으면 참). 오래 걸리는 올리기 사이 로그아웃 → 다른 계정으로
    * 로그인했는데, 옛 열쇠로 보낸 요청의 늦은 auth가 새 로그인을 지우지 않게.
-   * 알려진 한계(refresh와 같다): 다른 탭이 기억된 것과 같은 계정(번호·닉네임)으로 다시 로그인하면 storage 이벤트가 오지 않아 늦은 auth가 지울 수 있다
-   * (드물고, 다음 refresh가 바로잡는다).
+   * 알려진 한계: 다른 탭이 기억된 것과 같은 계정(번호·닉네임)으로 다시 로그인하면 storage 이벤트가 오지 않아 늦은 auth가 지울 수 있다(드물다 — 다시 로그인하면 된다).
    */
   clearIf(stamp: number): boolean {
     if (stamp !== this.epoch) return false;
     this.clear();
     return true;
-  }
-
-  /**
-   * 서버(`api.me()`)에 맞춘다 — App이 시작할 때 로그인을 기억하고 있을 때만 부른다(로그인 전 /api/me의 401이 콘솔 오류를 남겨서 —
-   * 기억이 없는데 쿠키가 살아 있으면 다시 로그인할 때까지 모른다). 성공이면 서버 계정으로(번호·닉네임이 기억과 다르면 바뀐다), auth(로그인 풀림·없음)면 지우고,
-   * 그 밖의 실패(인터넷·서버·한도…)면 기억한 닉네임을 그대로 둔다. 날아가는 동안 set·clear·다른 탭의 바뀜·새 refresh가 있었으면 답을 버린다.
-   * 알려진 한계: 다른 탭이 이미 기억된 것과 같은 계정(번호·닉네임)으로 다시 로그인하면 저장값이 그대로라 storage 이벤트가 오지 않아, 이 탭의 늦은 auth 답이
-   * 지울 수 있다(드물고, 다음 refresh가 바로잡는다).
-   */
-  async refresh(api: Pick<Api, 'me'>): Promise<void> {
-    const epoch = ++this.epoch;
-    const r = await api.me();
-    if (epoch !== this.epoch) return;
-    if (r.ok) {
-      const account = asAccount(r.value);
-      if (account) {
-        this.remember(account.nickname);
-        this.apply(account);
-      }
-    } else if (r.error === 'auth') {
-      this.apply(undefined);
-    }
   }
 
   /**
@@ -204,7 +179,7 @@ export class AccountState {
 
   /**
    * 기억한 값(JSON). 읽을 수 없거나 모양이 틀리면 없는 것으로 보기만 하고 지우지 않는다 — 배포 뒤 옛 탭·새 탭이 같이 열려 저장 꼴이 다르면
-   * 한 탭이 다른 탭의 로그인 값을 지우게 된다(로그인·로그아웃·refresh의 쓰기가 덮어쓴다).
+   * 한 탭이 다른 탭의 로그인 값을 지우게 된다(로그인·로그아웃의 쓰기가 덮어쓴다).
    */
   private read(key: string): unknown {
     let raw: string | null;

@@ -1,7 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
 import { ACCOUNT_KEY, AccountState, asAccount, LAST_NICK_KEY } from './account';
-import type { Api, ApiFailure, ApiResult } from './api';
 import type { AccountAnswer } from './types';
 
 class MemStorage implements StorageLike {
@@ -45,25 +44,6 @@ function watch(account: AccountState): { seen: (string | undefined)[]; stop: () 
   const stop = account.subscribe((a) => seen.push(a?.nickname));
   return { seen, stop };
 }
-
-const ok = (nickname: string, id = 1): ApiResult<AccountAnswer> => ({ ok: true, value: { id, nickname } });
-const fail = (error: ApiFailure): ApiResult<AccountAnswer> => ({ ok: false, error });
-
-/** me()만 있는 가짜 API — 답은 부른 차례대로 resolve로 정해 준다(날아가는 동안을 흉내 낸다). */
-function fakeApi(): { api: Pick<Api, 'me'>; calls: number; resolve: (i: number, r: ApiResult<AccountAnswer>) => void } {
-  const pending: ((r: ApiResult<AccountAnswer>) => void)[] = [];
-  const fake = {
-    api: { me: () => new Promise<ApiResult<AccountAnswer>>((res) => pending.push(res)) },
-    get calls() {
-      return pending.length;
-    },
-    resolve: (i: number, r: ApiResult<AccountAnswer>) => pending[i](r),
-  };
-  return fake;
-}
-
-/** 바로 답하는 가짜 API. */
-const answers = (r: ApiResult<AccountAnswer>): Pick<Api, 'me'> => ({ me: () => Promise.resolve(r) });
 
 /** 다른 탭이 같은 저장소를 바꾼 것처럼 storage 이벤트를 보내는 가짜 window. */
 class FakeWindow implements StorageEventSource {
@@ -267,132 +247,6 @@ describe('set · clear', () => {
   });
 });
 
-describe('refresh — 서버(me)로 맞추기', () => {
-  it('서버 닉네임이 기억과 같으면 그대로(알림 없음)', async () => {
-    const account = new AccountState(storedAs('김GT'));
-    const { seen } = watch(account);
-    await account.refresh(answers(ok('김GT')));
-    expect(account.nickname).toBe('김GT');
-    expect(seen).toEqual([]);
-  });
-
-  it('서버 닉네임이 다르면(다른 기기에서 로그인·대소문자만 다름) 서버 것으로 바꾼다', async () => {
-    const mem = storedAs('kimgt');
-    const account = new AccountState(mem);
-    const { seen } = watch(account);
-    await account.refresh(answers(ok('KimGT')));
-    expect(account.nickname).toBe('KimGT');
-    expect(seen).toEqual(['KimGT']);
-    expect(new AccountState(mem).nickname).toBe('KimGT');
-  });
-
-  it('기억이 없어도 서버가 로그인이라 하면 그 계정으로(번호까지)', async () => {
-    const mem = new MemStorage();
-    const account = new AccountState(mem);
-    await account.refresh(answers(ok('김GT', 7)));
-    expect([account.id, account.nickname]).toEqual([7, '김GT']);
-    expect(mem.getItem(ACCOUNT_KEY)).toBe('{"nickname":"김GT","id":7}');
-  });
-
-  it('서버 번호가 기억과 다르면(같은 닉네임의 다른 계정) 서버 것으로 바꾸고 알린다', async () => {
-    const mem = storedAs('김GT', 1);
-    const account = new AccountState(mem);
-    const { seen } = watch(account);
-    await account.refresh(answers(ok('김GT', 9)));
-    expect(account.id).toBe(9);
-    expect(seen).toEqual(['김GT']);
-    expect(new AccountState(mem).id).toBe(9);
-  });
-
-  it('auth(로그인이 풀림)면 지운다', async () => {
-    const mem = storedAs('김GT');
-    const account = new AccountState(mem);
-    const { seen } = watch(account);
-    await account.refresh(answers(fail('auth')));
-    expect(account.nickname).toBeUndefined();
-    expect(mem.map.has(ACCOUNT_KEY)).toBe(false);
-    expect(seen).toEqual([undefined]);
-  });
-
-  it.each<ApiFailure>(['offline', 'server', 'limited', 'version'])('%s면 기억한 닉네임을 그대로 둔다', async (error) => {
-    const account = new AccountState(storedAs('김GT'));
-    const { seen } = watch(account);
-    await account.refresh(answers(fail(error)));
-    expect(account.nickname).toBe('김GT');
-    expect(seen).toEqual([]);
-  });
-
-  it('성공 답의 닉네임이 글자가 아니거나 비었거나, 번호가 없거나 틀리면 그대로 둔다', async () => {
-    const account = new AccountState(storedAs('김GT'));
-    const { seen } = watch(account);
-    for (const value of [{}, { nickname: '다른닉' }, { nickname: '다른닉', id: '2' }, { nickname: '다른닉', id: -2 }] as AccountAnswer[]) {
-      await account.refresh({ me: () => Promise.resolve({ ok: true, value }) });
-    }
-    await account.refresh(answers(ok('')));
-    expect([account.id, account.nickname]).toEqual([1, '김GT']);
-    expect(seen).toEqual([]);
-  });
-
-  it('날아가는 동안 화면이 로그인하면(set) 늦게 온 답을 버린다', async () => {
-    const account = new AccountState(new MemStorage());
-    const f = fakeApi();
-    const done = account.refresh(f.api);
-    account.set(acct('새닉'));
-    f.resolve(0, ok('옛닉', 2));
-    await done;
-    expect(account.nickname).toBe('새닉');
-  });
-
-  it('날아가는 동안 로그아웃하면(clear) 늦게 온 성공 답이 되살리지 않는다', async () => {
-    const account = new AccountState(storedAs('김GT'));
-    const f = fakeApi();
-    const done = account.refresh(f.api);
-    account.clear();
-    f.resolve(0, ok('김GT'));
-    await done;
-    expect(account.nickname).toBeUndefined();
-  });
-
-  it('날아가는 동안 같은 계정으로 다시 로그인해도 늦게 온 auth 답이 지우지 않는다', async () => {
-    // 기억은 남았지만 열쇠가 만료된 채 시작 → me가 날아가는 동안 같은 계정으로 로그인(값은 그대로라 알림은 없다)
-    const account = new AccountState(storedAs('김GT'));
-    const f = fakeApi();
-    const done = account.refresh(f.api);
-    account.set(acct('김GT'));
-    f.resolve(0, fail('auth'));
-    await done;
-    expect(account.nickname).toBe('김GT');
-  });
-
-  it('날아가는 동안 다른 탭이 바꾸면 늦게 온 답을 버린다', async () => {
-    const mem = new MemStorage();
-    const win = new FakeWindow();
-    const account = new AccountState(mem);
-    account.listen(win);
-    const f = fakeApi();
-    const done = account.refresh(f.api);
-    mem.setItem(ACCOUNT_KEY, stored('김GT'));
-    win.fire(ACCOUNT_KEY);
-    f.resolve(0, fail('auth'));
-    await done;
-    expect(account.nickname).toBe('김GT');
-    expect(mem.getItem(ACCOUNT_KEY)).toBe('{"nickname":"김GT","id":1}');
-  });
-
-  it('두 번 부르면 나중에 부른 것만 반영한다(먼저 부른 답이 늦게 와도)', async () => {
-    const account = new AccountState(new MemStorage());
-    const f = fakeApi();
-    const first = account.refresh(f.api);
-    const second = account.refresh(f.api);
-    expect(f.calls).toBe(2);
-    f.resolve(1, ok('나중'));
-    await second;
-    f.resolve(0, fail('auth'));
-    await first;
-    expect(account.nickname).toBe('나중');
-  });
-});
-
 describe('다른 탭(storage 이벤트)', () => {
   it('브라우저 window를 그대로 넘길 수 있다', () => {
     expectTypeOf<Window>().toExtend<StorageEventSource>();
@@ -503,7 +357,7 @@ describe('다른 탭(storage 이벤트)', () => {
     expect(account.nickname).toBeUndefined();
   });
 
-  it('알림의 둘째 값으로 어디서 바뀌었는지 알린다: 다른 탭이면 otherTab, 이 탭의 set·clear·refresh면 here', async () => {
+  it('알림의 둘째 값으로 어디서 바뀌었는지 알린다: 다른 탭이면 otherTab, 이 탭의 set·clear면 here', () => {
     const mem = new MemStorage();
     const win = new FakeWindow();
     const account = new AccountState(mem);
@@ -516,21 +370,16 @@ describe('다른 탭(storage 이벤트)', () => {
     account.set(acct('박GT', 2));
     mem.removeItem(ACCOUNT_KEY);
     win.fire(null);
-    await account.refresh(answers(ok('최GT', 3)));
     expect(from).toEqual([
       [acct('김GT', 1), 'otherTab'],
       [undefined, 'here'],
       [acct('박GT', 2), 'here'],
       [undefined, 'otherTab'],
-      [acct('최GT', 3), 'here'],
     ]);
   });
 });
 
 describe('stamp · clearIf — 보낼 때의 상태가 그대로일 때만 지우기(늦게 온 auth 답)', () => {
-  /** 답하지 않는 me — refresh를 부르기만 한다. */
-  const silent: Pick<Api, 'me'> = { me: () => new Promise<ApiResult<AccountAnswer>>(() => {}) };
-
   it('표식을 받은 뒤 아무 일도 없었으면 지우고 참', () => {
     const mem = storedAs('김GT');
     const account = new AccountState(mem);
@@ -558,7 +407,6 @@ describe('stamp · clearIf — 보낼 때의 상태가 그대로일 때만 지�
     ['다른 계정으로 로그인', (a) => a.set(acct('다른닉', 2))],
     ['같은 계정으로 다시 로그인(값은 그대로)', (a) => a.set(acct('김GT'))],
     ['로그아웃 뒤 다시 로그인', (a) => (a.clear(), a.set(acct('김GT')))],
-    ['서버에 다시 맞추기(refresh)', (a) => void a.refresh(silent)],
   ])('표식을 받은 뒤 %s 했으면 지우지 않고 거짓', (_why, change) => {
     const account = new AccountState(storedAs('김GT'));
     const stamp = account.stamp();
@@ -637,13 +485,10 @@ describe('마지막 닉네임 — 로그인 카드를 열면 로그인 탭에 �
     expect(again.lastNickname).toBe('김GT');
   });
 
-  it('로그인이 풀려도(refresh의 auth · clearIf) 남는다', async () => {
+  it('로그인이 풀려도(늦은 auth — clearIf) 남는다', () => {
     const account = new AccountState(storedAs('김GT'));
-    await account.refresh(answers(fail('auth')));
+    account.clearIf(account.stamp());
     expect(account.lastNickname).toBe('김GT');
-    const other = new AccountState(storedAs('김GT'));
-    other.clearIf(other.stamp());
-    expect(other.lastNickname).toBe('김GT');
   });
 
   it('계정을 지우면(clear forget) 잊는다 — 로그아웃도 함께', () => {
@@ -683,14 +528,6 @@ describe('마지막 닉네임 — 로그인 카드를 열면 로그인 탭에 �
     account.subscribe(() => (lastSeen = account.lastNickname));
     account.set(acct('김GT'));
     expect(lastSeen).toBe('김GT');
-  });
-
-  it('서버에 맞춘 닉네임(refresh 성공)도 기억한다', async () => {
-    const mem = lastOnly('kimgt');
-    const account = new AccountState(mem);
-    await account.refresh(answers(ok('KimGT')));
-    expect(account.lastNickname).toBe('KimGT');
-    expect(new AccountState(mem).lastNickname).toBe('KimGT');
   });
 
   it('바뀔 때만 쓴다(같은 닉네임으로 다시 로그인해도 쓰지 않는다)', () => {

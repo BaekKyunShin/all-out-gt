@@ -41,13 +41,12 @@ const RACE: RaceResult = {
   distanceKm: 14.2,
 };
 
-/** 열 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
+/** 아홉 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
 const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>][] = [
   ['nickname', (a) => a.nickname('김GT')],
   ['signup', (a) => a.signup('김GT', 'password1')],
   ['login', (a) => a.login('김GT', 'password1')],
   ['logout', (a) => a.logout()],
-  ['me', (a) => a.me()],
   ['deleteAccount', (a) => a.deleteAccount('password1')],
   ['submit', (a) => a.submit(SUB)],
   ['board', (a) => a.board({ trackId: 'coast', surface: 'dry' })],
@@ -65,7 +64,6 @@ describe('요청 모양', () => {
     ['signup', (a: Api) => a.signup('김GT', 'pass word'), 'POST', '/api/signup', { nickname: '김GT', password: 'pass word' }],
     ['login', (a: Api) => a.login('김GT', 'pass word'), 'POST', '/api/login', { nickname: '김GT', password: 'pass word' }],
     ['logout', (a: Api) => a.logout(), 'POST', '/api/logout', undefined],
-    ['me', (a: Api) => a.me(), 'GET', '/api/me', undefined],
     ['deleteAccount', (a: Api) => a.deleteAccount('pass word'), 'DELETE', '/api/me', { password: 'pass word' }],
     ['submit', (a: Api) => a.submit(SUB), 'POST', '/api/records', SUB],
     ['board(전체)', (a: Api) => a.board({ trackId: 'coast', surface: 'dry' }), 'GET', '/api/board?track=coast&surface=dry', undefined],
@@ -105,8 +103,8 @@ describe('요청 모양', () => {
 
   it('base를 바꾸면 그 아래로 부른다', async () => {
     const f = fakeFetch(() => json(200, { nickname: '김GT' }));
-    await httpApi('https://example.test/v1', f.fn).me();
-    expect(f.calls[0]!.url).toBe('https://example.test/v1/me');
+    await httpApi('https://example.test/v1', f.fn).myRecords();
+    expect(f.calls[0]!.url).toBe('https://example.test/v1/records');
   });
 
   it('fetch를 넘기지 않으면 전역 fetch를 부를 때마다 찾는다(나중에 바뀐 fetch도 쓴다)', async () => {
@@ -114,8 +112,8 @@ describe('요청 모양', () => {
     const f = fakeFetch(() => json(200, { nickname: '김GT' }));
     vi.stubGlobal('fetch', f.fn);
     try {
-      expect(await api.me()).toEqual({ ok: true, value: { nickname: '김GT' } });
-      expect(f.calls[0]!.url).toBe('/api/me');
+      expect(await api.myRecords()).toEqual({ ok: true, value: { nickname: '김GT' } });
+      expect(f.calls[0]!.url).toBe('/api/records');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -131,7 +129,6 @@ describe('성공 답', () => {
   it.each([
     ['signup', (a: Api) => a.signup('김GT', 'password1')],
     ['login', (a: Api) => a.login('김GT', 'password1')],
-    ['me', (a: Api) => a.me()],
   ] as const)('%s → 닉네임', async (_, call) => {
     const f = fakeFetch(() => json(200, { nickname: '김GT' }));
     expect(await call(httpApi('/api', f.fn))).toEqual({ ok: true, value: { nickname: '김GT' } });
@@ -218,7 +215,7 @@ describe('실패 답 → 오류 종류(상태 · 서버 오류 코드)', () => {
     ['400 몸통이 배열', json(400, ['nick']), { error: 'server', detail: 'http 400' }],
   ])('%s', async (_, res, want) => {
     const f = fakeFetch(() => res);
-    expect(await httpApi('/api', f.fn).me()).toStrictEqual({ ok: false, ...want });
+    expect(await httpApi('/api', f.fn).myRecords()).toStrictEqual({ ok: false, ...want });
   });
 
   it.each(EVERY_METHOD)('%s도 같은 규칙으로 답한다', async (_, call) => {
@@ -246,7 +243,7 @@ describe('429 Retry-After(초)', () => {
 
   it('429가 아니면 Retry-After를 보지 않는다', async () => {
     const f = fakeFetch(() => json(503, { error: 'server' }, { 'retry-after': '60' }));
-    expect(await httpApi('/api', f.fn).me()).toStrictEqual({ ok: false, error: 'server', detail: 'server' });
+    expect(await httpApi('/api', f.fn).myRecords()).toStrictEqual({ ok: false, error: 'server', detail: 'server' });
   });
 });
 
@@ -272,7 +269,7 @@ describe('닿지 못함 · 이상한 답 — 메서드는 던지지 않는다', 
 
   it('몸통을 읽다 끊기면 offline', async () => {
     const f = fakeFetch(() => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network')) }), { status: 200 }));
-    expect(await httpApi('/api', f.fn).me()).toStrictEqual({ ok: false, error: 'offline' });
+    expect(await httpApi('/api', f.fn).myRecords()).toStrictEqual({ ok: false, error: 'offline' });
   });
 
   it.each<[string, Response]>([
@@ -283,7 +280,7 @@ describe('닿지 못함 · 이상한 답 — 메서드는 던지지 않는다', 
     ['JSON 배열', json(200, [])],
   ])('2xx인데 몸통이 객체가 아니면 server(%s)', async (_, res) => {
     const f = fakeFetch(() => res);
-    expect(await httpApi('/api', f.fn).me()).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
+    expect(await httpApi('/api', f.fn).myRecords()).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
   });
 
   it('logout·deleteAccount·race도 2xx 몸통이 JSON이 아니면 server', async () => {
@@ -346,7 +343,7 @@ describe('제한 시간', () => {
     const f = fakeFetch((c) => untilAbort(c.init.signal));
     let result: ApiResult<unknown> | undefined;
     void httpApi('/api', f.fn, 50)
-      .me()
+      .myRecords()
       .then((r) => (result = r));
     await vi.advanceTimersByTimeAsync(49);
     expect(result).toBeUndefined();
@@ -368,7 +365,7 @@ describe('제한 시간', () => {
     });
     let result: ApiResult<unknown> | undefined;
     void httpApi('/api', f.fn, 50)
-      .me()
+      .myRecords()
       .then((r) => (result = r));
     await vi.advanceTimersByTimeAsync(50);
     expect(result).toStrictEqual({ ok: false, error: 'offline' });
@@ -381,7 +378,7 @@ describe('제한 시간', () => {
   ])('끝나면 타이머를 치운다(%s)', async (_, reply) => {
     vi.useFakeTimers();
     const f = fakeFetch(reply);
-    await httpApi('/api', f.fn).me();
+    await httpApi('/api', f.fn).myRecords();
     expect(vi.getTimerCount()).toBe(0);
   });
 });

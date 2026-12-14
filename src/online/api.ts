@@ -47,8 +47,6 @@ export interface Api {
   signup(nickname: string, password: string): Promise<ApiResult<AccountAnswer>>;
   login(nickname: string, password: string): Promise<ApiResult<AccountAnswer>>;
   logout(): Promise<ApiResult<null>>;
-  /** 이 브라우저의 로그인(로그인 전·만료면 auth). */
-  me(): Promise<ApiResult<AccountAnswer>>;
   deleteAccount(password: string): Promise<ApiResult<null>>;
   submit(s: Submission): Promise<ApiResult<SubmitAnswer>>;
   board(q: BoardQuery): Promise<ApiResult<Board>>;
@@ -144,7 +142,6 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     login: (nickname, password) => request('POST', 'login', { body: { nickname, password } }),
     // 서버는 로그아웃 몸통을 읽지 않는다
     logout: () => nothing(request('POST', 'logout')),
-    me: () => request('GET', 'me'),
     deleteAccount: (password) => nothing(request('DELETE', 'me', { body: { password } })),
     submit: (s) => request('POST', 'records', { body: s }),
     board: ({ trackId, surface, carClass }) =>
