@@ -2,7 +2,10 @@ import type { StorageChange, StorageEventSource, StorageLike } from '../save/sto
 import { isRecord, parseJson } from './json';
 import type { AccountAnswer } from './types';
 
-/** 로그인한 계정(번호 · 닉네임)을 기억하는 키(옛 이름 접두어 그대로 — 저장 키 규칙). */
+/**
+ * 로그인한 계정(번호 · 닉네임)을 기억하는 키(옛 이름 접두어 그대로 — 저장 키 규칙). 랜딩도 읽는다(있을 때만 「내 기록」을 묻는다 — site/auth.ts ·
+ * 그리기 전 site/index.html 인라인 스크립트, 판정은 asAccount와 같다 — site/auth.test.ts가 견준다).
+ */
 export const ACCOUNT_KEY = 'apex-overdrive:account';
 
 /**

@@ -3,7 +3,7 @@
  * 머리띠 오른쪽 끝 게임 시작 블록, 첫 화면은 사진 셋이 차례로 바뀌는 낮은 시네마 띠(아래 그러데이션 위에 로고·한 줄·시작 버튼 하나)와
  * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 마지막 업데이트), 그 아래 소식·내 기록.
  * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font]의 후보 d·e·f, 비교용 a).
- * 로그인 상태는 html[data-auth="out"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
+ * 로그인 상태는 html[data-auth="out"|"loading"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
  * 수치 근거: /mnt/project-files/racing-site/research/hero-references.md 3절, portal-and-copy.md 2·3절, display-fonts.md.
  * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
  * 모서리는 카드 12px, 작은 것 6px 두 가지. 기록 띠는 모서리 없이 각지게.
@@ -266,11 +266,6 @@ html[data-mac] .k-pc,
 html:not([data-mac]) .k-mac {
   display: none;
 }
-html[data-returning] .only-new,
-html:not([data-returning]) .only-back {
-  display: none !important;
-}
-html[data-platform='touch'] .only-back,
 html[data-platform='touch'] .hide-touch {
   display: none !important;
 }
@@ -437,7 +432,7 @@ html.js .gnb__start {
   outline-offset: -6px;
 }
 
-/* 로그인(화면만, site/auth.ts): 로그인 전에는 「로그인」 버튼, 후에는 아바타·닉네임 메뉴. */
+/* 로그인(site/auth.ts): 로그인 전에는 「로그인」(게임의 계정 화면으로 가는 링크), 후에는 아바타·닉네임 메뉴. */
 .gnb__acct {
   position: relative;
   display: flex;
@@ -552,17 +547,12 @@ html[data-auth='in'] .gnb__login {
 html[data-auth='loading'] .gnb__login {
   visibility: hidden;
 }
-/* 랜딩은 아직 계정과 이어지지 않았다(로그인은 게임 설정에서, site/features.ts): 실제 사이트에서는 로그인 버튼을 숨긴다.
-   빈 .gnb__acct가 margin-left: auto로 시작 블록을 오른쪽 끝에 그대로 붙여 둔다. 미리보기(data-preview)에서는 보인다. */
-html:not([data-preview]) .gnb__login {
-  display: none;
-}
 /* 휴대폰·터치 전용 기기(시작 버튼이 없는 기기와 같은 판정 html[data-platform='touch']): 게임을 할 수 없어 로그인할 곳(게임의 계정 화면)도 없다. */
 html[data-platform='touch'] .gnb__login {
   display: none;
 }
 
-/* 로그인 버튼을 누르면 잠깐 뜨는 안내. */
+/* 로그아웃 결과를 잠깐 띄우는 안내. */
 .toast {
   position: fixed;
   top: calc(var(--gnb-h) + 12px);
@@ -979,10 +969,10 @@ html.js .band__pause:not([hidden]) {
 .strip__cell + .strip__cell {
   border-left: 1px solid var(--line);
 }
-html:not([data-returning]):not([data-auth='in']) .strip {
+html:not([data-auth='in']) .strip {
   grid-template-columns: minmax(0, 1fr);
 }
-html:not([data-returning]):not([data-auth='in']) .strip__cell--best {
+html:not([data-auth='in']) .strip__cell--best {
   display: none;
 }
 /* 칸 높이를 미리 잡는다(이름 한 줄 + 값 두 줄 + 설명 한 줄). 기록이 채워지거나 로그인 상태가 바뀌어도 화면이 밀리지 않는다. */
@@ -1042,32 +1032,20 @@ html.intro .strip__cell {
   visibility: hidden;
 }
 
-/* 내 기록: 로그인 전(이 브라우저의 기록 + 랭킹 안내) · 로그인 후(계정 기록). */
-html[data-auth='in'] .records__local,
-html:not([data-auth='in']) .records__acct {
-  display: none;
-}
-.records__local,
-.records__acct {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
 /*
- * 계정 기록 시안(로그인해야 기록이 남는다 — 지금은 미리보기에서만): 로그인 전 .records__guest(빈 랩 + 한 줄 + 로그인),
- * 받는 중 .records__wait(html[data-auth='loading'] — 같은 자리에 빈 막대). Task 4.1이 붙이면 .records__local과 미리보기 조건을 걷는다.
+ * 내 기록(기록은 계정에 — site/auth.ts): html[data-auth]에 맞는 꼴 하나만. 로그인 전 .records__guest(빈 랩 + 한 줄 + 로그인),
+ * 받는 중 .records__wait(같은 자리에 빈 막대), 로그인 후 .records__acct(계정 기록). 스크립트가 없으면 HTML의 out(로그인 전).
  */
 .records__guest,
-.records__wait {
+.records__wait,
+.records__acct {
   display: none;
   flex-direction: column;
   gap: 20px;
 }
-html[data-preview] .records__local {
-  display: none;
-}
-html[data-preview][data-auth='out'] .records__guest,
-html[data-auth='loading'] .records__wait {
+html[data-auth='out'] .records__guest,
+html[data-auth='loading'] .records__wait,
+html[data-auth='in'] .records__acct {
   display: flex;
 }
 .records__login {
@@ -1096,13 +1074,6 @@ html[data-auth='loading'] .records__wait {
     animation: none;
   }
 }
-.records__join {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  color: var(--text-2);
-  font-size: 14px;
-  line-height: 1.6;
-}
 .textbtn {
   min-height: 44px;
   margin-left: 4px;
@@ -1119,15 +1090,6 @@ html[data-auth='loading'] .records__wait {
 }
 .textbtn:hover {
   text-decoration-color: var(--text-1);
-}
-.records__sample {
-  padding: 2px 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 2px;
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
 }
 .records__links {
   display: flex;
@@ -1252,12 +1214,6 @@ html[data-platform='touch'] .news {
   font-size: 13px;
   line-height: 1.4;
 }
-.records__empty,
-.records__has {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
 .records__facts {
   display: grid;
   gap: 12px;
@@ -1273,7 +1229,7 @@ html[data-platform='touch'] .news {
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
-/* 기록이 없을 때: 두 서킷 자리를 먼저 보여 주고 랩은 빈 자리(–:––.–––)로. 한 판 달리면 같은 자리에 숫자가 들어온다. */
+/* 로그인 전: 두 서킷 자리를 먼저 보여 주고 랩은 빈 자리(–:––.–––)로. 로그인하면 같은 자리(같은 이름표)에 숫자가 들어온다. */
 .records__facts.is-ghost dd {
   color: var(--text-3);
 }

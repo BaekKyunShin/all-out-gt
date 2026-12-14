@@ -1,21 +1,20 @@
 /**
- * 로그인 상태(화면만). 서버는 아직 없다: getSession()은 늘 null이고, 페이지는 로그인 전 화면으로 그린다.
+ * 로그인 상태와 「내 기록」(계정 기록 설계 5절): 기록의 원본은 서버다. 랜딩은 게임의 로그인 기억(apex-overdrive:account — 로그인 열쇠는
+ * HttpOnly 쿠키라 스크립트가 못 읽는다)이 있을 때만 「내 기록」(GET /api/records?inputs=0 — 같은 출처라 쿠키가 간다)을 한 번 묻는다.
+ * 기억이 없으면 요청하지 않는다(처음 온 사람·손님은 /api 요청 0).
  *
- * 상태는 html[data-auth="out"|"loading"|"in"] 하나로 보인다. 머리띠의 「로그인」 버튼 · 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸이 이 값을 따른다.
- * loading = 「내 기록」을 서버에 묻는 중(계정 기록 설계 5절 — 로그인 기억이 있을 때만 묻는다). 지금은 미리보기에서만 생긴다(Task 4.1이 붙인다).
- * 미리보기(html[data-preview])에서만 'preview:auth' 이벤트로 로그인 후 화면을 예시 값으로 그려 볼 수 있다.
- * 미리보기 스위처와의 약속(세 시안 같음):
- * - 'preview:auth' 리스너는 초기화 때 html[data-preview]가 있을 때만 붙인다. 실제 사이트(data-preview 없음)는 아예 듣지 않는다.
- * - 리스너를 붙인 뒤 'auth:ready'를 한 번 보낸다(스위처가 지금 상태를 다시 보낸다).
- * - 'auth:change'(detail {in:false})는 사이트 안에서 사용자가 로그아웃할 때만. 첫 그리기·미리보기 변경 때는 보내지 않는다(?auth=in 링크가 그대로 열린다).
- *   window.dispatchEvent(new CustomEvent('preview:auth', { detail: { session: { nickname: 'GT_레이서' }, laps: { coast: 68412, city: 64905 }, label: '미리보기 예시' } }))
- *   laps는 트랙 id → ms(0 < ms < 한 시간)만 받는다. detail.session이 null이면 로그인 전으로 돌아간다. detail.loading이 true면 받는 중.
- *
- * 서버가 생기면 할 일: getSession()이 세션 API(쿠키)를 읽고, 로그인 버튼이 로그인 창으로 가고, 로그아웃이 세션을 끊는다.
+ * 상태는 html[data-auth="out"|"loading"|"in"] 하나로 보인다(머리띠의 「로그인」 · 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 — site.css).
+ * - out: 로그인 전(기억 없음 · 401 · 서버 오류 · 끊김 — 가짜 숫자를 보이지 않는다). 로그인 기억은 게임이 지운다(랜딩은 로그아웃할 때만 지운다).
+ * - loading: 기억이 있어 묻는 중. 그리기 전에 머리의 인라인 스크립트가 같은 판정으로 먼저 단다(화면이 「로그인」 → 계정 메뉴로 튀지 않게).
+ * - in: 서버가 답한 계정과 트랙별 최고 랩.
  */
+import { ACCOUNT_KEY, asAccount } from '../src/online/account';
+import { isRecord, parseJson } from '../src/online/json';
+import type { AccountAnswer, MyRecordsAnswer } from '../src/online/types';
+import { SIM_VERSION } from '../src/sim/version';
 import { formatLapTime } from '../src/ui/hud/format';
 
-/** 보여 줄 서킷과 순서(site/returning.ts와 같다). */
+/** 보여 줄 서킷과 순서(연습장 proving 같은 숨은 트랙은 뺀다). 이름은 src/data/tracks의 name.ko에서 「서킷」을 뗀 것(e2e/build.spec.ts). */
 const TRACKS: [id: TrackId, ko: string][] = [
   ['coast', '크레센트 베이'],
   ['city', '네오 시티'],
@@ -25,24 +24,94 @@ export type TrackId = 'coast' | 'city';
 /** 한 랩이 이보다 길면 깨진 값으로 본다(한 시간). */
 export const LAP_MAX_MS = 3_600_000;
 
+/** 랜딩이 묻는 「내 기록」: 조작 기록은 필요 없다(랩만 — 답이 수백 KB 준다). */
+export const RECORDS_URL = '/api/records?inputs=0';
+/** 답을 이만큼 기다린다. 넘으면 로그인 전 꼴로(받는 중 빈 막대에 묶이지 않게). */
+const TIMEOUT_MS = 10_000;
+
 export interface Session {
   nickname: string;
-  /** 계정에 남은 트랙별 최고 랩(ms). */
+  /** 계정에 남은 트랙별 최고 랩(ms): 레이스 최고와 지금 물리 버전 기록 도전 최고 중 빠른 것. */
   laps: Partial<Record<TrackId, number>>;
-  /** 미리보기에서만: 예시 값이라는 표시(없으면 「예시」). */
-  label?: string;
 }
 
 export interface AccountLap {
   track: TrackId;
+  /** 서킷 이름(한글). */
   name: string;
+  /** 내 기록 카드의 줄 이름표(「<서킷> 최고 랩」 — 로그인 전·받는 중 카드의 HTML과 같다). */
+  label: string;
   ms: number;
+  /** 1:02.847 꼴. */
   time: string;
 }
 
-/** 지금 로그인한 사람. 서버가 없으니 늘 null(TODO: 세션 API). */
-export function getSession(): Session | null {
-  return null;
+/** 랜딩이 쓰는 저장소 몫: 읽기(로그인 기억)와 로그아웃 때 지우기뿐 — 그 밖에는 쓰지 않는다. */
+type AccountStorage = Pick<Storage, 'getItem' | 'removeItem'>;
+const defaultFetch: typeof fetch = (...a) => fetch(...a);
+
+/** 게임의 로그인 기억(번호·닉네임이 맞는 것만 — 게임 AccountState와 같은 판정). 읽을 수 없으면 없는 것. */
+export function rememberedAccount(storage: Pick<Storage, 'getItem'> | null): AccountAnswer | undefined {
+  try {
+    const raw = storage?.getItem(ACCOUNT_KEY);
+    return raw ? asAccount(parseJson(raw)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 로그인 기억이 없으면 null(묻지 않는다 — 손님). 있으면 「내 기록」을 한 번 묻는 약속: 로그인했으면 세션,
+ * 아니면(401 · 서버 오류 · 끊김 · 제한 시간 · 서버 답이 아닌 것) null. 던지지 않는다.
+ */
+export function getSession(storage: Pick<Storage, 'getItem'> | null, fetchFn: typeof fetch = defaultFetch): Promise<Session | null> | null {
+  if (!rememberedAccount(storage)) return null;
+  return (async () => {
+    try {
+      const res = await fetchFn(RECORDS_URL, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout?.(TIMEOUT_MS) });
+      if (!res.ok) return null;
+      const body = parseJson(await res.text());
+      return isRecord(body) ? sessionFromAnswer(body as unknown as MyRecordsAnswer) : null;
+    } catch {
+      return null;
+    }
+  })();
+}
+
+/** 「내 기록」 답 → 화면 세션. 닉네임이 없으면 null. 랩은 보이는 서킷만, 깨진 값(parseLap)은 버린다. */
+export function sessionFromAnswer(a: MyRecordsAnswer): Session | null {
+  const nickname = cleanNickname(a.nickname);
+  if (!nickname) return null;
+  const laps: Session['laps'] = {};
+  const keep = (trackId: string, value: unknown): void => {
+    const track = TRACKS.find(([id]) => id === trackId)?.[0];
+    const ms = parseLap(value);
+    if (track && ms !== null && ms < (laps[track] ?? Infinity)) laps[track] = ms;
+  };
+  for (const r of a.race) keep(r.trackId, r.best?.lapMs);
+  // 옛 물리 버전 기록 도전은 게임에서도 「업데이트 전 기록」으로 따로 보인다 — 최고 랩에는 세지 않는다
+  for (const r of a.challenge) if (r.sim === SIM_VERSION) keep(r.trackId, r.lapMs);
+  return { nickname, laps };
+}
+
+/**
+ * 게임과 같은 로그아웃(POST /api/logout) — 성공하면 로그인 기억을 지운다(열린 게임 탭도 storage 이벤트로 따라 로그아웃한다.
+ * 마지막 닉네임은 남는다 — 게임 계정 카드의 미리 채우기). 서버 오류·끊김이면 그대로 두고 거짓: 열쇠(쿠키)가 살아 있을 수 있어,
+ * 지우면 공용 PC에서 로그아웃한 줄 알고 떠나게 된다(src/ui/online/accountModel.ts logoutOutcome과 같은 규칙).
+ */
+export async function signOut(storage: Pick<Storage, 'removeItem'> | null, fetchFn: typeof fetch = defaultFetch): Promise<boolean> {
+  try {
+    const res = await fetchFn('/api/logout', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout?.(TIMEOUT_MS) });
+    if (!res.ok) return false;
+  } catch {
+    return false;
+  }
+  try {
+    storage?.removeItem(ACCOUNT_KEY);
+  } catch {
+    // 지우기가 막혔다 — 서버 로그인은 끝났다(다음에 묻는 「내 기록」이 401로 손님이 된다)
+  }
+  return true;
 }
 
 /** 랩 값(ms 숫자만). 0 이하·한 시간 이상·숫자 아닌 값은 null. */
@@ -66,70 +135,63 @@ export function initialOf(nickname: string): string {
   return first.toUpperCase();
 }
 
-/**
- * 'preview:auth' 이벤트의 detail을 세션으로. 미리보기가 아니면 무시(undefined = 바꾸지 않음).
- * loading이 true면 받는 중('loading'), session이 null이면 로그아웃(null). laps는 detail.laps(트랙 id → ms), label은 detail.label.
- */
-export function sessionFromPreview(detail: unknown, isPreview: boolean): Session | null | 'loading' | undefined {
-  if (!isPreview || !detail || typeof detail !== 'object') return undefined;
-  const d = detail as { session?: unknown; laps?: unknown; label?: unknown; loading?: unknown };
-  if (d.loading === true) return 'loading';
-  if (d.session === null) return null;
-  if (!d.session || typeof d.session !== 'object') return undefined;
-  const nickname = cleanNickname((d.session as { nickname?: unknown }).nickname);
-  if (!nickname) return undefined;
-  const raw = d.laps && typeof d.laps === 'object' ? (d.laps as Record<string, unknown>) : {};
-  const laps: Session['laps'] = {};
-  for (const [id] of TRACKS) {
-    const ms = parseLap(raw[id]);
-    if (ms !== null) laps[id] = ms;
-  }
-  const label = typeof d.label === 'string' && d.label.trim() ? [...d.label.trim()].slice(0, 20).join('') : undefined;
-  return label ? { nickname, laps, label } : { nickname, laps };
-}
-
-/** 계정 기록: 보이는 서킷 순서대로 [트랙, 랩]. */
+/** 계정 기록: 보이는 서킷 순서대로. */
 export function accountLaps(s: Session): AccountLap[] {
   const out: AccountLap[] = [];
   for (const [id, name] of TRACKS) {
     const ms = s.laps[id];
-    if (ms !== undefined) out.push({ track: id, name, ms, time: formatLapTime(ms) });
+    if (ms !== undefined) out.push({ track: id, name, label: `${name} 최고 랩`, ms, time: formatLapTime(ms) });
   }
   return out;
 }
 
-/** 계정 기록 가운데 가장 빠른 랩. */
+/** 계정 기록 가운데 가장 빠른 랩(기록 띠의 「내 최고 랩」 칸). */
 export function accountBest(s: Session): AccountLap | null {
   return accountLaps(s).reduce<AccountLap | null>((top, l) => (!top || l.ms < top.ms ? l : top), null);
 }
 
+export interface AuthOptions {
+  storage: AccountStorage | null;
+  /** 게임을 할 수 있는 기기인가(휴대폰은 내 기록을 보이지 않으니 묻지 않는다). */
+  ask: boolean;
+  fetchFn?: typeof fetch;
+  root?: Pick<HTMLElement, 'dataset'>;
+}
+
 /**
- * 로그인 상태를 html에 달고, 바뀔 때마다 onChange를 부른다(처음 한 번 포함).
- * 미리보기(초기화 때 html[data-preview])에서만 'preview:auth'를 듣고, 듣기 시작했다고 'auth:ready'를 한 번 알린다.
- * logout은 지금은 화면만 로그인 전으로 돌린다(TODO: 세션 끊기). 사용자가 로그아웃할 때만 'auth:change'를 보낸다.
+ * 로그인 상태를 html에 달고, 바뀔 때마다 onChange를 부른다(처음 한 번 포함 — 받는 중이면 세션 없이).
+ * refresh는 다시 묻는다(뒤로 가기로 돌아왔을 때 — 게임에서 로그인·기록이 바뀌었을 수 있다): 로그인 후 꼴은 답이 올 때까지 그대로 두고,
+ * 늦게 온 옛 답은 버린다. logout은 signOut이 성공했을 때만 로그인 전으로(돌려주는 값 = 성공).
  */
-export function initAuth(onChange: (s: Session | null) => void): { logout: () => void; current: () => Session | null } {
-  const root = document.documentElement;
-  let session = getSession();
-  /** 받는 중(loading)이면 세션은 아직 없다(로그인 전 꼴로 그리고 html[data-auth='loading']이 카드를 빈 꼴로 바꾼다). */
-  const apply = (s: Session | null | 'loading'): void => {
-    session = s === 'loading' ? null : s;
-    root.dataset.auth = s === 'loading' ? 'loading' : s ? 'in' : 'out';
-    onChange(session);
+export function initAuth(onChange: (s: Session | null) => void, opts: AuthOptions): { refresh: () => void; logout: () => Promise<boolean> } {
+  const { storage, ask, fetchFn = defaultFetch, root = document.documentElement } = opts;
+  let state: 'out' | 'loading' | 'in' | undefined;
+  /** 물을 때마다 오른다 — 답은 마지막에 물은 것만 쓴다. */
+  let asked = 0;
+  const apply = (next: Session | null | 'loading'): void => {
+    state = next === 'loading' ? 'loading' : next ? 'in' : 'out';
+    root.dataset.auth = state;
+    onChange(next === 'loading' ? null : next);
   };
-  apply(session);
-  if (root.hasAttribute('data-preview')) {
-    addEventListener('preview:auth', (e) => {
-      const next = sessionFromPreview((e as CustomEvent<unknown>).detail, true);
-      if (next !== undefined) apply(next);
+  const refresh = (): void => {
+    const n = ++asked;
+    const asking = ask ? getSession(storage, fetchFn) : null;
+    if (!asking) return apply(null);
+    if (state === undefined || state === 'out') apply('loading');
+    void asking.then((s) => {
+      if (n === asked) apply(s);
     });
-    dispatchEvent(new Event('auth:ready'));
-  }
+  };
+  refresh();
   return {
-    logout: () => {
-      apply(null);
-      dispatchEvent(new CustomEvent('auth:change', { detail: { in: false } }));
+    refresh,
+    logout: async () => {
+      const ok = await signOut(storage, fetchFn);
+      if (ok) {
+        asked++;
+        apply(null);
+      }
+      return ok;
     },
-    current: () => session,
   };
 }

@@ -1,44 +1,265 @@
-import { describe, expect, it } from 'vitest';
-import { accountBest, accountLaps, cleanNickname, getSession, initialOf, LAP_MAX_MS, parseLap, sessionFromPreview } from './auth';
-import { readBestLap } from './returning';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it, vi } from 'vitest';
+import { ACCOUNT_KEY, LAST_NICK_KEY } from '../src/online/account';
+import type { MyRecordsAnswer } from '../src/online/types';
+import { SIM_VERSION } from '../src/sim/version';
+import {
+  accountBest,
+  accountLaps,
+  cleanNickname,
+  getSession,
+  initAuth,
+  initialOf,
+  LAP_MAX_MS,
+  parseLap,
+  RECORDS_URL,
+  rememberedAccount,
+  sessionFromAnswer,
+  signOut,
+} from './auth';
 
-describe('로그인 상태(화면만)', () => {
-  it('서버가 없으니 처음에는 늘 로그인 전', () => {
-    expect(getSession()).toBeNull();
+/** 시험용 저장소(localStorage 꼴). */
+function memory(items: Record<string, unknown> = {}) {
+  const map = new Map(Object.entries(items).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
+  return {
+    map,
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+  };
+}
+const ME = { nickname: 'GT_레이서', id: 7 };
+const signedIn = () => memory({ [ACCOUNT_KEY]: ME, [LAST_NICK_KEY]: { nickname: ME.nickname } });
+
+/** 「내 기록」 답(바꿀 칸만). */
+const answer = (over: Partial<MyRecordsAnswer> = {}): MyRecordsAnswer => ({ id: ME.id, nickname: ME.nickname, challenge: [], race: [], ...over });
+const challengeRow = (trackId: string, lapMs: number, sim = SIM_VERSION): MyRecordsAnswer['challenge'][number] => ({
+  sim,
+  trackId,
+  surface: 'dry',
+  carId: 'mazda-rx7',
+  assists: 0,
+  lapMs,
+  date: '2026-12-14T00:00:00.000Z',
+});
+const raceRow = (trackId: string, lapMs?: number): MyRecordsAnswer['race'][number] => ({
+  trackId,
+  ...(lapMs === undefined ? {} : { best: { lapMs, carId: 'mazda-rx7', timeOfDay: 'day', weather: 'clear', date: '2026-12-14T00:00:00.000Z' } }),
+  races: 1,
+  wins: 0,
+  distanceKm: 10,
+});
+
+/** 서버 흉내: 부를 때마다 답 하나(Response · 던질 오류). 받은 주소·설정을 calls에 남긴다. */
+function server(...replies: (Response | Error)[]) {
+  const calls: [string, RequestInit | undefined][] = [];
+  const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push([String(url), init]);
+    const r = replies.shift() ?? new Error('답 없음');
+    if (r instanceof Error) throw r;
+    return r;
+  }) as unknown as typeof fetch;
+  return { fetchFn, calls };
+}
+const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+const fail = (status: number, error = 'server') => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } });
+
+describe('「내 기록」 답 → 화면 세션(sessionFromAnswer)', () => {
+  it('닉네임과 트랙별 최고 랩: 레이스 최고와 지금 물리 버전 기록 도전 최고 중 빠른 것', () => {
+    const s = sessionFromAnswer(
+      answer({
+        nickname: ' GT_레이서 ',
+        race: [raceRow('coast', 70_000), raceRow('city', 64_905)],
+        challenge: [challengeRow('coast', 68_412), challengeRow('coast', 69_000), challengeRow('city', 66_000)],
+      }),
+    );
+    expect(s).toEqual({ nickname: 'GT_레이서', laps: { coast: 68_412, city: 64_905 } });
   });
 
-  it('미리보기가 아니면 preview:auth를 무시한다', () => {
-    expect(sessionFromPreview({ session: { nickname: 'GT_레이서' } }, false)).toBeUndefined();
-    expect(sessionFromPreview({ session: null }, false)).toBeUndefined();
+  it('옛 물리 버전 기록 도전 · 숨은 트랙(proving) · 완주 못 한 레이스 · 깨진 랩은 세지 않는다', () => {
+    const s = sessionFromAnswer(
+      answer({
+        race: [raceRow('city'), raceRow('proving', 20_000), raceRow('coast', LAP_MAX_MS)],
+        challenge: [challengeRow('coast', 50_000, SIM_VERSION - 1), challengeRow('proving', 10_000), challengeRow('city', 0)],
+      }),
+    );
+    expect(s).toEqual({ nickname: ME.nickname, laps: {} });
   });
 
-  it('미리보기: session null이면 로그아웃, 닉네임이 없거나 비면 바꾸지 않는다', () => {
-    expect(sessionFromPreview({ session: null }, true)).toBeNull();
-    expect(sessionFromPreview({ session: { nickname: '   ' } }, true)).toBeUndefined();
-    expect(sessionFromPreview({}, true)).toBeUndefined();
-    expect(sessionFromPreview('in', true)).toBeUndefined();
+  it('닉네임이 없으면 세션이 아니다(서버 답이 아닌 것)', () => {
+    expect(sessionFromAnswer({ ...answer(), nickname: '  ' })).toBeNull();
+    expect(sessionFromAnswer({ ...answer(), nickname: 3 } as unknown as MyRecordsAnswer)).toBeNull();
+  });
+});
+
+describe('로그인 기억(게임의 apex-overdrive:account — 랜딩은 읽기만)', () => {
+  it('번호·닉네임이 맞는 기억만 로그인 기억으로 본다(게임 AccountState와 같은 판정)', () => {
+    expect(rememberedAccount(signedIn())).toEqual(ME);
+    expect(rememberedAccount(memory())).toBeUndefined();
+    expect(rememberedAccount(memory({ [ACCOUNT_KEY]: { nickname: 'a' } }))).toBeUndefined(); // 번호 없는 옛 꼴
+    expect(rememberedAccount(memory({ [ACCOUNT_KEY]: '{oops' }))).toBeUndefined();
+    expect(rememberedAccount(null)).toBeUndefined();
+    expect(
+      rememberedAccount({
+        getItem: () => {
+          throw new Error('막힘');
+        },
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe('getSession: 로그인 기억이 있을 때만 서버에 한 번 묻는다', () => {
+  it('기억이 없으면 묻지 않는다(요청 0 — null)', () => {
+    const { fetchFn } = server();
+    expect(getSession(memory(), fetchFn)).toBeNull();
+    expect(getSession(memory({ [ACCOUNT_KEY]: { nickname: 'a' } }), fetchFn)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it('미리보기: loading이면 「내 기록」을 받는 중(계정 기록 시안 — 로그인 기억이 있어 서버에 묻는 동안)', () => {
-    expect(sessionFromPreview({ loading: true }, true)).toBe('loading');
-    expect(sessionFromPreview({ loading: true, session: { nickname: 'a' } }, true)).toBe('loading');
-    expect(sessionFromPreview({ loading: true }, false)).toBeUndefined();
-    expect(sessionFromPreview({ loading: 'yes' }, true)).toBeUndefined();
+  it('답이 오면 세션 — 조작 기록 없이(?inputs=0), 쿠키를 싣고 캐시 없이', async () => {
+    const { fetchFn, calls } = server(ok(answer({ race: [raceRow('coast', 63_061)] })));
+    expect(await getSession(signedIn(), fetchFn)).toEqual({ nickname: ME.nickname, laps: { coast: 63_061 } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![0]).toBe(RECORDS_URL);
+    expect(RECORDS_URL).toBe('/api/records?inputs=0');
+    expect(calls[0]![1]).toMatchObject({ credentials: 'same-origin', cache: 'no-store' });
   });
 
-  it('미리보기: 랩은 트랙 id → ms 숫자만, label이 있으면 함께', () => {
-    expect(sessionFromPreview({ session: { nickname: ' GT_레이서 ' }, laps: { coast: 68_412, city: 64_905 }, label: '미리보기 예시' }, true)).toEqual({
-      nickname: 'GT_레이서',
-      laps: { coast: 68_412, city: 64_905 },
-      label: '미리보기 예시',
+  it('401(로그인이 풀림) · 서버 오류 · 끊김 · JSON이 아닌 답이면 손님(null) — 기억은 지우지 않는다(게임이 지운다)', async () => {
+    for (const reply of [fail(401, 'auth'), fail(500), new TypeError('Failed to fetch'), new Response('<html>', { status: 200 })]) {
+      const storage = signedIn();
+      const { fetchFn } = server(reply);
+      expect(await getSession(storage, fetchFn), String(reply)).toBeNull();
+      expect(storage.map.has(ACCOUNT_KEY)).toBe(true);
+    }
+  });
+});
+
+describe('signOut: 게임과 같은 POST /api/logout 뒤 로그인 기억을 지운다', () => {
+  it('성공하면 로그인 기억만 지운다(마지막 닉네임은 남는다 — 게임 계정 카드의 미리 채우기)', async () => {
+    const storage = signedIn();
+    const { fetchFn, calls } = server(ok({ ok: true }));
+    expect(await signOut(storage, fetchFn)).toBe(true);
+    expect(calls).toEqual([['/api/logout', expect.objectContaining({ method: 'POST', credentials: 'same-origin' })]]);
+    expect(storage.map.has(ACCOUNT_KEY)).toBe(false);
+    expect(storage.map.has(LAST_NICK_KEY)).toBe(true);
+  });
+
+  it('서버 오류·끊김이면 로그인 상태 그대로(열쇠가 살아 있을 수 있다 — 지우면 로그아웃한 줄 알고 떠난다)', async () => {
+    for (const reply of [fail(500), fail(429, 'limited'), new TypeError('Failed to fetch')]) {
+      const storage = signedIn();
+      expect(await signOut(storage, server(reply).fetchFn)).toBe(false);
+      expect(storage.map.has(ACCOUNT_KEY)).toBe(true);
+    }
+  });
+});
+
+describe('initAuth: html[data-auth]와 화면 세션', () => {
+  const setup = (storage: ReturnType<typeof memory>, ask: boolean, ...replies: (Response | Error)[]) => {
+    const root = { dataset: {} as DOMStringMap };
+    const seen: (string | null)[] = [];
+    const { fetchFn, calls } = server(...replies);
+    const auth = initAuth((s) => seen.push(s ? s.nickname : null), { storage, ask, fetchFn, root });
+    return { root, seen, calls, auth };
+  };
+
+  it('기억이 없으면 바로 로그인 전(out), 묻지 않는다', () => {
+    const { root, seen, calls } = setup(memory(), true);
+    expect(root.dataset.auth).toBe('out');
+    expect(seen).toEqual([null]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('게임을 할 수 없는 기기(ask 거짓)는 기억이 있어도 묻지 않는다', () => {
+    const { root, calls } = setup(signedIn(), false);
+    expect(root.dataset.auth).toBe('out');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('기억이 있으면 받는 중(loading) → 답이 오면 로그인 후(in), 401이면 로그인 전', async () => {
+    const a = setup(signedIn(), true, ok(answer()));
+    expect(a.root.dataset.auth).toBe('loading');
+    await vi.waitFor(() => expect(a.root.dataset.auth).toBe('in'));
+    expect(a.seen).toEqual([null, ME.nickname]);
+    const b = setup(signedIn(), true, fail(401, 'auth'));
+    await vi.waitFor(() => expect(b.root.dataset.auth).toBe('out'));
+  });
+
+  it('다시 묻기(refresh): 로그인 후 꼴은 답이 올 때까지 그대로 두고, 먼저 보낸 늦은 답은 버린다', async () => {
+    let first!: (r: Response) => void;
+    const late = new Promise<Response>((resolve) => (first = resolve));
+    const storage = signedIn();
+    const root = { dataset: {} as DOMStringMap };
+    const seen: (string | null)[] = [];
+    const replies = [late, Promise.resolve(ok(answer({ nickname: '새이름' })))];
+    const fetchFn = vi.fn(() => replies.shift()!) as unknown as typeof fetch;
+    const auth = initAuth((s) => seen.push(s ? s.nickname : null), { storage, ask: true, fetchFn, root });
+    auth.refresh();
+    await vi.waitFor(() => expect(root.dataset.auth).toBe('in'));
+    first(ok(answer({ nickname: '옛이름' })));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([null, '새이름']);
+    // 로그인 후에 다시 물으면 숫자를 빈 막대로 바꾸지 않는다
+    replies.push(Promise.resolve(ok(answer())));
+    auth.refresh();
+    expect(root.dataset.auth).toBe('in');
+    await vi.waitFor(() => expect(seen.at(-1)).toBe(ME.nickname));
+  });
+
+  it('로그아웃: 성공하면 로그인 전, 실패하면 그대로', async () => {
+    const a = setup(signedIn(), true, ok(answer()), ok({ ok: true }));
+    await vi.waitFor(() => expect(a.root.dataset.auth).toBe('in'));
+    expect(await a.auth.logout()).toBe(true);
+    expect(a.root.dataset.auth).toBe('out');
+    const b = setup(signedIn(), true, ok(answer()), fail(500));
+    await vi.waitFor(() => expect(b.root.dataset.auth).toBe('in'));
+    expect(await b.auth.logout()).toBe(false);
+    expect(b.root.dataset.auth).toBe('in');
+  });
+});
+
+describe('그리기 전 인라인 스크립트(site/index.html)도 같은 판정', () => {
+  /** 머리의 인라인 스크립트를 브라우저 흉내 속에서 돌려 html[data-auth]를 본다(그린 뒤 initAuth가 같은 값으로 이어 간다). */
+  function inlineAuth(items: Record<string, unknown>, userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'): string | undefined {
+    const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+    const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!.replace('%GAME_PARAMS%', '[]');
+    const root = { classList: { add() {}, remove() {} }, dataset: {} as Record<string, string>, style: {} };
+    runInNewContext(code, {
+      document: { documentElement: root },
+      location: { pathname: '/', search: '', hash: '' },
+      URLSearchParams,
+      matchMedia: () => ({ matches: false }),
+      navigator: { userAgent, platform: 'MacIntel' },
+      localStorage: memory(items),
+      sessionStorage: { getItem: () => '1' },
+      setTimeout: () => 0,
     });
-    // 글로 된 랩, 모르는 트랙, session 안의 laps는 받지 않는다(READY 약속: detail.laps의 ms만).
-    expect(sessionFromPreview({ session: { nickname: 'a', laps: { city: 59_500 } }, laps: { coast: '1:08.4', proving: 1000 } }, true)).toEqual({
-      nickname: 'a',
-      laps: {},
-    });
+    return root.dataset.auth;
+  }
+
+  const cases: [string, Record<string, unknown>][] = [
+    ['기억 없음', {}],
+    ['로그인 기억', { [ACCOUNT_KEY]: ME }],
+    ['번호 없는 옛 꼴', { [ACCOUNT_KEY]: { nickname: 'a' } }],
+    ['번호 0', { [ACCOUNT_KEY]: { nickname: 'a', id: 0 } }],
+    ['번호가 글자', { [ACCOUNT_KEY]: { nickname: 'a', id: '7' } }],
+    ['번호가 소수', { [ACCOUNT_KEY]: { nickname: 'a', id: 1.5 } }],
+    ['빈 닉네임', { [ACCOUNT_KEY]: { nickname: '  ', id: 1 } }],
+    ['배열', { [ACCOUNT_KEY]: [] }],
+    ['깨진 값', { [ACCOUNT_KEY]: '{oops' }],
+  ];
+  it.each(cases)('%s', (_, items) => {
+    expect(inlineAuth(items)).toBe(rememberedAccount(memory(items)) ? 'loading' : undefined);
   });
 
+  it('휴대폰은 기억이 있어도 받는 중으로 그리지 않는다(묻지 않는다)', () => {
+    expect(inlineAuth({ [ACCOUNT_KEY]: ME }, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148')).toBeUndefined();
+  });
+});
+
+describe('화면 도우미', () => {
   it('랩 값: 0 이하·한 시간 이상·숫자 아닌 값은 버린다', () => {
     expect(parseLap(0)).toBeNull();
     expect(parseLap(-1)).toBeNull();
@@ -58,23 +279,24 @@ describe('로그인 상태(화면만)', () => {
     expect(initialOf('👍🏽fast')).toBe('👍🏽');
   });
 
-  it('계정 기록: 서킷 순서대로, 가장 빠른 랩 하나', () => {
+  it('계정 기록: 서킷 순서대로 「<서킷> 최고 랩」 줄, 가장 빠른 랩 하나', () => {
     const s = { nickname: 'GT_레이서', laps: { city: 64_905, coast: 68_412 } };
-    expect(accountLaps(s).map((l) => [l.name, l.time])).toEqual([
-      ['크레센트 베이', '1:08.412'],
-      ['네오 시티', '1:04.905'],
+    expect(accountLaps(s).map((l) => [l.label, l.time])).toEqual([
+      ['크레센트 베이 최고 랩', '1:08.412'],
+      ['네오 시티 최고 랩', '1:04.905'],
     ]);
-    expect(accountBest(s)).toMatchObject({ track: 'city', time: '1:04.905' });
+    expect(accountBest(s)).toMatchObject({ track: 'city', name: '네오 시티', time: '1:04.905' });
     expect(accountBest({ nickname: 'x', laps: {} })).toBeNull();
   });
-});
 
-describe('기록 띠: 이 브라우저의 최고 랩도 한 시간 이상은 깨진 값', () => {
-  it('3_600_000ms 이상은 세지 않는다', () => {
-    const storage = {
-      getItem: (k: string) =>
-        k === 'apex-overdrive:save' ? JSON.stringify({ version: 3, records: { coast: { bestLapMs: 3_600_000 }, city: { bestLapMs: 70_001 } } }) : null,
+  it('로그인 전·받는 중 카드(HTML)의 줄 이름표는 로그인 후 줄과 같다(상태가 바뀌어도 이름표가 그대로)', () => {
+    const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+    const labels = (block: string): string[] => {
+      const part = new RegExp(`<div class="${block}"[^>]*>[\\s\\S]*?</dl>`).exec(html)![0];
+      return [...part.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]!);
     };
-    expect(readBestLap(storage)).toMatchObject({ track: 'city', ms: 70_001 });
+    const shown = accountLaps({ nickname: 'x', laps: { coast: 1, city: 1 } }).map((l) => l.label);
+    expect(labels('records__guest')).toEqual(shown);
+    expect(labels('records__wait')).toEqual(shown);
   });
 });
