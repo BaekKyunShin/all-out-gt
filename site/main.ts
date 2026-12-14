@@ -73,8 +73,7 @@ const auth = initAuth((s) => {
   for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = s ? `${nick} 님` : '';
   for (const el of document.querySelectorAll<HTMLElement>('[data-acct-initial]')) el.textContent = s ? initialOf(nick) : '';
   acctBtn?.setAttribute('aria-label', s ? `${nick} 계정 메뉴` : '계정 메뉴');
-  const title = document.querySelector<HTMLElement>('[data-records-title]');
-  if (title) title.textContent = s ? `${nick}님의 기록` : '내 기록';
+  // 카드 제목은 로그인 전·후 모두 「내 기록」(HTML 그대로 — 3.2 검토: 닉네임은 머리띠 계정 메뉴에 있다).
   const sample = document.querySelector<HTMLElement>('[data-records-sample]');
   if (sample) {
     sample.hidden = !(s && root.hasAttribute('data-preview'));

@@ -557,6 +557,10 @@ html[data-auth='loading'] .gnb__login {
 html:not([data-preview]) .gnb__login {
   display: none;
 }
+/* 휴대폰·터치 전용 기기(시작 버튼이 없는 기기와 같은 판정 html[data-platform='touch']): 게임을 할 수 없어 로그인할 곳(게임의 계정 화면)도 없다. */
+html[data-platform='touch'] .gnb__login {
+  display: none;
+}
 
 /* 로그인 버튼을 누르면 잠깐 뜨는 안내. */
 .toast {
