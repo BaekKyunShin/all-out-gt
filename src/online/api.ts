@@ -1,5 +1,6 @@
 import type { Surface } from '../data/challenge';
 import type { CarClass } from '../sim/vehicle/types';
+import { isRecord, parseJson } from './json';
 import type { Submission } from './submission';
 import type { AccountAnswer, ApiErrorCode, Board, MyRecordsAnswer, NickAnswer, RaceResult, SubmitAnswer } from './types';
 
@@ -185,13 +186,3 @@ function retryAfterSec(headers: Headers): number | undefined {
   const v = headers.get('retry-after')?.trim();
   return v !== undefined && /^\d+$/.test(v) ? Number(v) : undefined;
 }
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

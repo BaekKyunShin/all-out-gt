@@ -1,5 +1,6 @@
 import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
 import type { Api } from './api';
+import { isRecord, parseJson } from './json';
 import type { AccountAnswer } from './types';
 
 /** 로그인한 계정(번호 · 닉네임)을 기억하는 키(옛 이름 접두어 그대로 — 저장 키 규칙). */
@@ -19,26 +20,14 @@ const isNickname = (v: unknown): v is string => typeof v === 'string' && v.trim(
 /** 계정 번호로 볼 수 있는 값(서버 players.id — 1부터 오르는 정수). */
 const isAccountId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
-/** 객체의 한 칸(객체가 아니면 undefined). */
-const field = (v: unknown, key: string): unknown => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>)[key] : undefined);
-
 /**
  * 서버 답(가입·로그인·나)이나 기억에서 읽은 값이 계정이면 닉네임 · 번호 두 칸만 새 객체로, 아니면 undefined.
  * 모양은 우리 서버가 지키지만 틀린 값을 로그인 상태로 두지 않는다(계정 화면은 없음을 서버 오류로 다룬다).
  */
 export function asAccount(v: unknown): AccountAnswer | undefined {
-  const nickname = field(v, 'nickname');
-  const id = field(v, 'id');
+  if (!isRecord(v)) return undefined;
+  const { nickname, id } = v;
   return isNickname(nickname) && isAccountId(id) ? { nickname, id } : undefined;
-}
-
-/** 기억한 원문(JSON) → 값. 읽을 수 없으면 undefined. */
-function parseJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
 }
 
 /** 같은 계정인가(둘 다 로그인 전이어도 같다). */
@@ -209,8 +198,8 @@ export class AccountState {
 
   /** 기억한 마지막 닉네임(마지막 닉네임 키). */
   private readLast(): string | undefined {
-    const nickname = field(this.read(this.lastKey), 'nickname');
-    return isNickname(nickname) ? nickname : undefined;
+    const v = this.read(this.lastKey);
+    return isRecord(v) && isNickname(v.nickname) ? v.nickname : undefined;
   }
 
   /**
