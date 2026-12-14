@@ -122,7 +122,7 @@ describe('devApi 미들웨어', () => {
     expect(await res.json()).toEqual({ top: [], total: 0 });
   });
 
-  it('진짜 처리기: 가입 → 쿠키 → 나(같은 출처 = Host 머리글의 http 출처), 다른 출처는 403', async () => {
+  it('진짜 처리기: 가입 → 쿠키 → 내 기록(같은 출처 = Host 머리글의 http 출처), 다른 출처는 403', async () => {
     const signup = await fetch(`${base}/api/signup`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: base },
@@ -132,8 +132,8 @@ describe('devApi 미들웨어', () => {
     expect(await signup.json()).toEqual({ id: 1, nickname: '개발서버' });
     const [cookie] = signup.headers.getSetCookie();
     expect(cookie).toMatch(/^aog_session=[\w-]{43}; Path=\/api; HttpOnly; SameSite=Strict; Max-Age=\d+$/); // http라 Secure 없음
-    const me = await fetch(`${base}/api/me`, { headers: { cookie: cookie!.split(';')[0]! } });
-    expect(await me.json()).toEqual({ id: 1, nickname: '개발서버' });
+    const mine = await fetch(`${base}/api/records`, { headers: { cookie: cookie!.split(';')[0]! } });
+    expect(await mine.json()).toEqual({ id: 1, nickname: '개발서버', challenge: [], race: [] });
     const other = await fetch(`${base}/api/logout`, { method: 'POST', headers: { origin: 'http://evil.example' } });
     expect(other.status).toBe(403);
   });
@@ -158,7 +158,7 @@ describe('devApi 미들웨어', () => {
 
   it('Cookie 머리글이 여러 줄로 오면 "; "로 잇는다(", "로 이으면 열쇠를 못 읽는다)', async () => {
     const { got } = capture();
-    await rawGet('/api/me', [
+    await rawGet('/api/records', [
       ['cookie', 'a=1'],
       ['cookie', 'aog_session=abc'],
     ]);
@@ -167,7 +167,7 @@ describe('devApi 미들웨어', () => {
 
   it('GET은 몸통 없이 넘긴다', async () => {
     const { got } = capture();
-    await fetch(`${base}/api/me`);
+    await fetch(`${base}/api/records`);
     expect(got().req.method).toBe('GET');
     expect(got().req.body).toBeNull();
   });

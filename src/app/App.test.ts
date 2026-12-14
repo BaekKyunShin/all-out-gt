@@ -7,7 +7,7 @@ import { Uploader, type RunRef } from '../online/uploader';
 import { DeferredWriter } from '../save/deferredWriter';
 import { defaultSave, type StorageChange, type StorageEventSource, type StorageLike } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, followOtherTabLogin, launchFor, skipsMenu, startRecordSync, uploadedCourses } from './App';
+import { afterLogin, dropSharedGhosts, followOtherTabLogin, launchFor, recordSyncStarter, skipsMenu, uploadedCourses } from './App';
 import type { ResultBoardState } from './challengeRank';
 import { parseLaunchParams } from './launchParams';
 
@@ -74,7 +74,7 @@ describe('launchFor', () => {
   });
 });
 
-describe('startRecordSync(첫 화면 공개가 시작된 뒤 「내 기록」 맞추기)', () => {
+describe('recordSyncStarter(「내 기록」 맞추기를 처음 계기에 한 번 잇기)', () => {
   /** 메모리 저장소(키 목록도 — 계정 사본). */
   class MemStorage implements StorageLike {
     readonly map = new Map<string, string>();
@@ -121,18 +121,33 @@ describe('startRecordSync(첫 화면 공개가 시작된 뒤 「내 기록」 �
     return { mem, asked, account, records, sync };
   }
 
-  it('묶음을 짓기만 해서는 묻지 않고(첫 화면 전), 부르면 「내 기록」을 받는다', async () => {
+  it('묶음·잇는 함수를 짓기만 해서는 묻지 않고(첫 화면 전), 부르면 「내 기록」을 받는다', async () => {
     const o = online();
+    const start = recordSyncStarter(o.sync, o.records);
     await new Promise((r) => setTimeout(r, 0));
     expect(o.asked).toEqual([]);
-    startRecordSync(o.sync, o.records);
+    start();
     await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
     expect(o.asked).toEqual(['/api/records']);
   });
 
+  it('여러 계기가 불러도(첫 결승 · 메뉴로) 처음 한 번만 잇는다 — 받기 한 번, 사본이 바뀌면 한 번씩', async () => {
+    const o = online();
+    const start = recordSyncStarter(o.sync, o.records);
+    start();
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    start();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(o.asked).toHaveLength(1);
+    o.account.set({ id: 8, nickname: '두번째' });
+    await vi.waitFor(() => expect(o.records.current?.id).toBe(8));
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    expect(o.asked).toHaveLength(2);
+  });
+
   it('그 뒤로는 계정 사본이 바뀔 때마다 다시: 로그아웃이면 묻지 않고 idle, 다른 계정으로 로그인하면 그 사본을 받는다', async () => {
     const o = online();
-    startRecordSync(o.sync, o.records);
+    recordSyncStarter(o.sync, o.records)();
     await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
     const seen: string[] = [];
     o.sync.subscribe((status) => seen.push(status));
@@ -158,7 +173,7 @@ describe('startRecordSync(첫 화면 공개가 시작된 뒤 「내 기록」 �
       won: false,
       distanceKm: 10,
     });
-    startRecordSync(o.sync, o.records);
+    recordSyncStarter(o.sync, o.records)();
     await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
     expect([o.account.id, o.account.nickname]).toEqual([8, '두번째']);
     expect(o.records.current?.id).toBe(8);

@@ -337,6 +337,26 @@ describe('RaceStore — 저장', () => {
     expect(store.persistent).toBe(false);
     expect(store.stats().races).toBe(4);
   });
+
+  it('닫으면 미뤄 둔 다른 탭 합치기(`:pull` 자리)도 버린다 — 닫은 뒤에는 이 사본의 미룬 일이 하나도 돌지 않는다', () => {
+    const { state, writer, store } = setup();
+    const ran: string[] = [];
+    const write = writer.write.bind(writer);
+    vi.spyOn(writer, 'write').mockImplementation((key, job) =>
+      write(key, () => {
+        ran.push(key);
+        job();
+      }),
+    );
+    const win = new FakeWindow();
+    store.listen(win);
+    state.holding = true;
+    store.add(race(1));
+    win.fire(KEY);
+    store.close();
+    writer.flush();
+    expect(ran).toEqual([]);
+  });
 });
 
 /** 다른 탭의 storage 이벤트(브라우저에서는 window). */

@@ -101,12 +101,17 @@ describe('App — 계정 기록', () => {
     await vi.waitFor(() => expect(asked).toEqual(['GET /api/records']));
   });
 
-  it('로그인한 레이스: 카운트다운·경주 동안 받은 서버 답·사본 쓰기는 미뤘다가 결승하면 쓰고, 그 판은 계정 사본에 남아 보낸다', { timeout: 300_000 }, async () => {
+  it('로그인한 레이스: 첫 프레임 뒤에 받은 서버 답·사본 쓰기는 주행 중이라 미뤘다가 결승하면 쓰고, 그 판은 계정 사본에 남아 보낸다', { timeout: 300_000 }, async () => {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
     const a = open(RACE);
     expect(a.game.racing).toBe(true);
-    // 주행 중에 「내 기록」 답이 온다(첫 프레임 뒤에 시작한 받기가 출발 뒤에 돌아온 것과 같다) — 두 사본에 합치지만 저장소에는 쓰지 않는다.
-    await a.sync.sync();
+    // 주소로 바로 달리면 첫 프레임 뒤(requestAnimationFrame → setTimeout)에 「내 기록」을 받는다. 그리기 고리는 돌리지 않는다(프레임은 직접 넘긴다).
+    vi.spyOn(a.game, 'start').mockImplementation(() => {});
+    a.start();
+    expect(asked, '첫 프레임 전에는 묻지 않는다').toEqual([]);
+    // 주행 중에 답이 온다 — 두 사본에 합치지만 저장소에는 쓰지 않는다(막 지은 장면이 에셋을 푸는 동안이라 답 처리가 늦을 수 있다).
+    await vi.waitFor(() => expect(a.sync.status).toBe('ready'), { timeout: 60_000 });
+    expect(asked).toEqual(['GET /api/records']);
     expect(a.records.current?.race.stats().races).toBe(1);
     expect(accountWrites()).toEqual([]);
     await frames(a, () => a.menu.visible, 400);
@@ -122,20 +127,16 @@ describe('App — 계정 기록', () => {
     expect(Object.keys(JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}'))).not.toContain('records');
   });
 
-  it('로그인 전 레이스: 결승해도 기록 키가 없고 서버에 묻지도 보내지도 않는다', { timeout: 300_000 }, async () => {
+  it('로그인 전 레이스: 결승해도 기록 키가 없고 서버에 묻지도 보내지도 않는다 — 옛 공용 기록 도전 키(계정별 사본 전)는 시작할 때 지운다', { timeout: 300_000 }, async () => {
+    localStorage.setItem('apex-overdrive:ghosts', '{"version":2,"slots":{}}');
+    localStorage.setItem('apex-overdrive:ghosts:backup', '{"parts":{}}');
     const a = open(RACE);
+    expect(localStorage.getItem('apex-overdrive:ghosts')).toBeNull();
+    expect(localStorage.getItem('apex-overdrive:ghosts:backup')).toBeNull();
     await frames(a, () => a.menu.visible, 400);
     expect(a.menu.visible, '결승해 결과 화면이 떴다').toBe(true);
     expect(accountWrites()).toEqual([]);
     expect(Object.keys(localStorage).filter((k) => k.startsWith('apex-overdrive:acct:'))).toEqual([]);
     expect(asked).toEqual([]);
-  });
-
-  it('옛 공용 기록 도전 키(계정별 사본 전)는 시작할 때 지운다', { timeout: 120_000 }, () => {
-    localStorage.setItem('apex-overdrive:ghosts', '{"version":2,"slots":{}}');
-    localStorage.setItem('apex-overdrive:ghosts:backup', '{"parts":{}}');
-    open(RACE);
-    expect(localStorage.getItem('apex-overdrive:ghosts')).toBeNull();
-    expect(localStorage.getItem('apex-overdrive:ghosts:backup')).toBeNull();
   });
 });

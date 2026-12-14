@@ -81,7 +81,7 @@ export class RecordSync {
     };
   }
 
-  /** 보내기 · 받기 · 올리기(첫 화면 뒤 · 로그인 · 다른 탭 로그인). 다시 돈 것까지 끝나면 풀린다. */
+  /** 받기 · 보내기 · 올리기(첫 화면 뒤 · 로그인 · 다른 탭 로그인). 다시 돈 것까지 끝나면 풀린다. */
   sync(): Promise<void> {
     return this.request(true);
   }

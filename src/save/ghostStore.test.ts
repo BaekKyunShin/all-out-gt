@@ -1029,6 +1029,26 @@ describe('GhostStore — 닫기(계정 지우기)', () => {
     expect(store.persistent).toBe(false);
     expect(store.slot('coast', 'dry')?.cars['mazda-rx7']?.lapMs).toBe(89000);
   });
+
+  it('닫으면 미뤄 둔 다른 탭 합치기(`:pull` 자리)도 버린다 — 닫은 뒤에는 이 사본의 미룬 일이 하나도 돌지 않는다', () => {
+    const writer = new DeferredWriter(() => true);
+    const ran: string[] = [];
+    const write = writer.write.bind(writer);
+    vi.spyOn(writer, 'write').mockImplementation((key, job) =>
+      write(key, () => {
+        ran.push(key);
+        job();
+      }),
+    );
+    const store = testGhosts(new MemStorage(), writer);
+    const win = new FakeWindow();
+    store.listen(win);
+    store.submit(entry(90000));
+    win.fire(GHOSTS_KEY);
+    store.close();
+    writer.flush();
+    expect(ran).toEqual([]);
+  });
 });
 
 describe('GhostStore — 저장 공간 비우기(freeSpace)', () => {

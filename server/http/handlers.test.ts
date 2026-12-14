@@ -117,7 +117,7 @@ describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 �
     expect(sessionSetCookie(signup)).toMatch(new RegExp(`^${SESSION_COOKIE}=[A-Za-z0-9_-]{43}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure$`));
     const cookie = cookieFrom(signup);
 
-    expect(await read(await call('me', { cookie }))).toEqual({ status: 200, body: { id: 1, nickname: 'Speed_Kim' } });
+    expect(await read(await call('records', { cookie }))).toEqual({ status: 200, body: { id: 1, nickname: 'Speed_Kim', challenge: [], race: [] } });
     expect(await read(await post('records', real({ clientLapMs: fixture.lapMs }), { cookie }))).toEqual({
       status: 200,
       body: { lapMs: fixture.lapMs, improved: true, rank: 1, total: 1 },
@@ -128,7 +128,7 @@ describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 �
   });
 
   it('답은 늘 JSON · 저장 금지(Cache-Control: no-store) — 성공도 오류도', async () => {
-    for (const res of [await call('board', { query: BOARD }), await call('me'), await call('signup'), await post('signup', undefined, { origin: null })]) {
+    for (const res of [await call('board', { query: BOARD }), await call('records'), await call('signup'), await post('signup', undefined, { origin: null })]) {
       expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
       expect(res.headers.get('cache-control')).toBe('no-store');
     }
@@ -148,8 +148,8 @@ describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 �
     const login = await send('login', { method: 'POST', body: { nickname: 'kim', password: PW } });
     const cookie = cookieFrom(login);
     await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
-    const renewed = await send('me', { cookie });
-    const unknown = await send('me', { cookie: `${SESSION_COOKIE}=unknown-token` });
+    const renewed = await send('records', { cookie });
+    const unknown = await send('records', { cookie: `${SESSION_COOKIE}=unknown-token` });
     const logout = await send('logout', { method: 'POST', cookie });
     for (const res of [signup, login, renewed, unknown, logout]) expect(sessionSetCookie(res)).toMatch(/; Secure$/);
     expect(deviceSetCookie(signup)).toMatch(/; Secure$/);
@@ -165,7 +165,7 @@ describe('공통 규칙(설계 6절)', () => {
     const cookie = await join();
     expect((await call('me', { method: 'DELETE', body: { password: PW }, cookie, origin: 'https://evil.example' })).status).toBe(403);
     expect((await post('logout', undefined, { cookie, origin: 'https://evil.example' })).status).toBe(403);
-    expect((await call('me', { cookie })).status).toBe(200);
+    expect((await call('records', { cookie })).status).toBe(200);
   });
 
   describe('앞단(Vercel)을 거쳐 함수가 받는 주소가 http·내부 호스트일 때 — 공개 출처는 전달 머리글로', () => {
@@ -206,7 +206,9 @@ describe('공통 규칙(설계 6절)', () => {
     expect(get.headers.get('allow')).toBe('POST');
     const put = await call('me', { method: 'PUT', body: {} });
     expect(put.status).toBe(405);
-    expect(put.headers.get('allow')).toBe('GET, DELETE');
+    expect(put.headers.get('allow')).toBe('DELETE');
+    // 나(GET /api/me)는 없다 — 계정은 「내 기록」 답에 같이 온다
+    expect((await call('me', { cookie: await join() })).status).toBe(405);
     expect((await post('board')).headers.get('allow')).toBe('GET');
     expect((await call('records', { method: 'DELETE' })).headers.get('allow')).toBe('GET, POST');
     expect((await call('race')).headers.get('allow')).toBe('POST');
@@ -322,12 +324,12 @@ describe('가입 · 로그인 · 로그아웃', () => {
     const kim = await join('kim');
     const lee = await post('signup', { nickname: 'lee', password: PW }, { cookie: kim });
     expect(lee.status).toBe(200);
-    expect((await call('me', { cookie: kim })).status).toBe(401);
+    expect((await call('records', { cookie: kim })).status).toBe(401);
     const leeCookie = cookieFrom(lee);
     expect((await post('login', { nickname: 'kim', password: '틀린-비밀번호' }, { cookie: leeCookie })).status).toBe(401);
-    expect((await call('me', { cookie: leeCookie })).status).toBe(200);
+    expect((await call('records', { cookie: leeCookie })).status).toBe(200);
     expect((await post('login', { nickname: 'kim', password: PW }, { cookie: leeCookie })).status).toBe(200);
-    expect((await call('me', { cookie: leeCookie })).status).toBe(401);
+    expect((await call('records', { cookie: leeCookie })).status).toBe(401);
   });
 
   it('로그아웃: 쿠키를 지우고(Max-Age=0) 그 열쇠는 더는 쓸 수 없다 — 쿠키가 없어도 200', async () => {
@@ -335,7 +337,7 @@ describe('가입 · 로그인 · 로그아웃', () => {
     const res = await post('logout', undefined, { cookie });
     expect(await read(res.clone())).toEqual({ status: 200, body: { ok: true } });
     expect(sessionSetCookie(res)).toMatch(/Max-Age=0/);
-    expect((await call('me', { cookie })).status).toBe(401);
+    expect((await call('records', { cookie })).status).toBe(401);
     expect((await post('logout')).status).toBe(200);
   });
 });
@@ -405,32 +407,31 @@ describe('가입 한도 두 겹(브라우저 쿠키 5 · 접속 주소 30)', () 
   });
 });
 
-describe('나(me)', () => {
+describe('로그인 확인 · 계정 지우기(me)', () => {
   it('쿠키 없음 → 401(지울 쿠키도 없다), 모르는 열쇠 → 401 + 쿠키 지움', async () => {
-    const none = await call('me');
+    const none = await call('records');
     expect(await read(none.clone())).toEqual({ status: 401, body: { error: 'auth' } });
     expect(sessionSetCookie(none)).toBeUndefined();
-    const unknown = await call('me', { cookie: `${SESSION_COOKIE}=unknown-token` });
+    const unknown = await call('records', { cookie: `${SESSION_COOKIE}=unknown-token` });
     expect(unknown.status).toBe(401);
     expect(sessionSetCookie(unknown)).toMatch(/Max-Age=0/);
   });
 
   it('하루 넘게 안 쓴 로그인은 쓰는 순간 쿠키를 다시 준다(같은 열쇠 · 1년), 하루 안이면 주지 않는다', async () => {
     const cookie = await join();
-    expect(sessionSetCookie(await call('me', { cookie }))).toBeUndefined();
+    expect(sessionSetCookie(await call('records', { cookie }))).toBeUndefined();
     await db.query(`UPDATE sessions SET last_seen = now() - interval '2 days'`);
-    const renewed = await call('me', { cookie });
+    const renewed = await call('records', { cookie });
     expect(renewed.status).toBe(200);
     expect(sessionSetCookie(renewed)).toBe(`${cookie}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure`);
-    expect(sessionSetCookie(await call('me', { cookie }))).toBeUndefined();
+    expect(sessionSetCookie(await call('records', { cookie }))).toBeUndefined();
   });
 
-  it('기록 올리기·순위표·내 기록·레이스 판에서도 다시 준다', async () => {
+  it('기록 올리기·순위표·레이스 판에서도 다시 준다', async () => {
     const cookie = await join();
     const answers = [
       () => post('records', real(), { cookie }),
       () => call('board', { query: BOARD, cookie }),
-      () => call('records', { cookie }),
       () => post('race', raceResult(), { cookie }),
     ];
     for (const answer of answers) {
@@ -448,7 +449,7 @@ describe('나(me)', () => {
     const ok = await call('me', { method: 'DELETE', body: { password: PW }, cookie });
     expect(await read(ok.clone())).toEqual({ status: 200, body: { ok: true } });
     expect(sessionSetCookie(ok)).toMatch(/Max-Age=0/);
-    expect((await call('me', { cookie })).status).toBe(401);
+    expect((await call('records', { cookie })).status).toBe(401);
     expect(await read(await call('board', { query: BOARD }))).toEqual({ status: 200, body: { top: [], total: 0 } });
   });
 

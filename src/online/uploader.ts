@@ -84,6 +84,7 @@ export class Uploader {
   afterFinish(entry: GhostEntry | undefined, copy: UploadStore): { state: RankState; done: Promise<RankState> } | undefined {
     if (!entry || !copy.pending(SIM_VERSION).some((p) => uploadKey(p) === uploadKey(entry) && p.inputs === entry.inputs)) return undefined;
     if (copy !== this.store()) return { state: { kind: 'failed' }, done: Promise.resolve({ kind: 'failed' }) };
+    // 지금은 닿지 않는다(로그인 전이면 사본이 없어 위에서 끝난다 — 손님 사본은 올릴 차례가 없다). 계획 Task 3.5에서 화면과 함께 지운다.
     if (this.account.nickname === undefined) return { state: { kind: 'login' }, done: Promise.resolve({ kind: 'login' }) };
     const done = this.upload(entry, copy).then((state) => {
       if (state.kind === 'rank') void this.flush();

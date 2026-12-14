@@ -41,7 +41,7 @@ export interface SubmitAnswer {
   total: number;
 }
 
-/** 가입·로그인(POST /api/signup · /api/login), GET /api/me의 답: 계정 번호(사본 키)와 닉네임. */
+/** 가입·로그인(POST /api/signup · /api/login)의 답: 계정 번호(사본 키)와 닉네임. */
 export interface AccountAnswer {
   /** players.id — 닉네임은 계정을 지우면 남이 다시 쓸 수 있어 사본 키는 이 번호로 짓는다. */
   id: number;

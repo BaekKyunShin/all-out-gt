@@ -205,10 +205,11 @@ export class RaceStore {
     this.copy = this.read()?.copy ?? emptyCopy();
   }
 
-  /** 계정을 지울 때: 미룬 쓰기를 버리고 그 뒤로는 저장소에 쓰지 않는다(늦은 보냄 표시·서버 답이 지운 키를 다시 만들지 않게). */
+  /** 계정을 지울 때: 미룬 쓰기·합치기를 버리고 그 뒤로는 저장소에 쓰지 않는다(늦은 보냄 표시·서버 답이 지운 키를 다시 만들지 않게). */
   close(): void {
     this.persistent = false;
     this.writer.drop(this.key);
+    this.writer.drop(`${this.key}:pull`);
   }
 
   /**

@@ -464,11 +464,12 @@ export class GhostStore {
     this.load();
   }
 
-  /** 계정을 지울 때: 미룬 쓰기(백업 포함)를 버리고 그 뒤로는 저장소에 쓰지 않는다(늦은 올림 표시가 지운 키를 다시 만들지 않게). */
+  /** 계정을 지울 때: 미룬 쓰기(백업 포함)·합치기를 버리고 그 뒤로는 저장소에 쓰지 않는다(늦은 올림 표시가 지운 키를 다시 만들지 않게). */
   close(): void {
     this.persistent = false;
     this.writer.drop(this.key);
     this.writer.drop(this.backupKey());
+    this.writer.drop(`${this.key}:pull`);
   }
 
   /** 깨진 기록을 버린 일이 있었는지 한 번만 알려 주고 내린다(설정 화면이 한 번 알린다). */

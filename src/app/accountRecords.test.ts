@@ -342,6 +342,24 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
     expect(mem.keysOf(6)).toEqual([accountKey(6, 'ghosts')]);
   });
 
+  it('이 탭에서 연 다른 계정 사본은 저장소가 아니라 그 사본으로 본다 — 못 보낸 판이 메모리에만 있으면 지우지도 닫지도 않는다', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { mem, account, records } = setup();
+    account.set({ id: 2, nickname: '갑' });
+    const two = records.current!;
+    const e = big(91_000);
+    two.ghosts.submit(e);
+    two.ghosts.markUpload(e, 'done'); // 저장소의 2번 사본엔 못 보낸 것이 없다
+    account.set({ id: 5, nickname: '을' });
+    mem.quota = mem.used() + 10;
+    two.race.add(race(1)); // 한도 — 못 보낸 판은 2번 사본의 메모리에만
+    expect(two.race.persistent).toBe(false);
+    records.current!.ghosts.submit(big(90_000));
+    expect(mem.keysOf(2)).toEqual([accountKey(2, 'ghosts')]);
+    expect(two.ghosts.persistent).toBe(true);
+    expect(two.race.unsent()).toHaveLength(1);
+  });
+
   it('이 탭에서 연 다른 계정 사본을 지우면 닫는다 — 그 사본의 늦은 쓰기가 키를 다시 만들지 않는다', () => {
     const { mem, account, records } = setup();
     account.set({ id: 5, nickname: '갑' });

@@ -52,7 +52,7 @@ const METHODS: Readonly<Record<Route, readonly string[]>> = {
   signup: ['POST'],
   login: ['POST'],
   logout: ['POST'],
-  me: ['GET', 'DELETE'],
+  me: ['DELETE'],
   nickname: ['GET'],
   records: ['GET', 'POST'],
   race: ['POST'],
@@ -105,9 +105,9 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return clearCookie(req, deps, json(200, OK));
   },
 
+  // 계정 지우기(로그인 확인은 「내 기록」 GET — 계정 번호·닉네임이 같이 온다)
   async me(req, deps) {
     const { db, ipSalt } = deps;
-    if (req.method === 'GET') return asPlayer(req, deps, async ({ playerId, nickname }) => json(200, { id: playerId, nickname } satisfies AccountAnswer));
     const body = await readJson(req);
     if (body instanceof Response) return body;
     if (!hasStrings(body, 'password')) return fail(400, 'body');

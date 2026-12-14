@@ -1,12 +1,12 @@
 import { CARS } from '../src/data/cars';
 import { formatLapTime } from '../src/ui/hud/format';
 
-/** 게임 저장 키(src/save/store.ts SAVE_KEY, src/app/App.ts INTERIM_GHOST_KEY — 계정 사본으로 바꾸기 전 임시). 같은 주소라 랜딩에서도 읽힌다. 읽기만 하고 절대 쓰지 않는다. */
+/** 게임 저장 키와 옛 공용 기록 도전 키(계정 사본 전 — 게임은 기록을 더는 여기 남기지 않는다, 이 파일은 계획 Task 4.1에서 서버 「내 기록」 읽기로 바뀐다). 같은 주소라 랜딩에서도 읽힌다. 읽기만 하고 절대 쓰지 않는다. */
 const SAVE_KEY = 'apex-overdrive:save';
 const GHOST_KEY = 'apex-overdrive:ghosts';
 /**
  * 게임이 이번 업데이트(물리 1 → 2)에서 한 번 비운 옛 기록은 읽지 않는다(사용자 결정 2026-12-13 — 게임이 버린 기록을 랜딩이 보이지 않게).
- * - 레이스 저장: 기록(records)·통산(stats)은 버전이 이것 이상일 때만(src/save/store.ts VERSION·RECORDS_SINCE, 버전 없음 = 0).
+ * - 레이스 저장: 기록(records)·통산(stats)은 버전이 이것 이상일 때만(옛 게임 저장의 기준 — Task 4.1에서 이 파일과 함께 바뀐다, 버전 없음 = 0).
  *   지난번 차(last)는 게임처럼 버전과 상관없이 남긴다.
  * - 기록 도전 저장: 버전이 이것보다 작으면 칸이 없는 것으로(src/save/ghostStore.ts VERSION). 더 큰 버전(다음 판)·버전 없음은 게임처럼 읽는다.
  * 게임 저장 모듈을 가져오지 않는 까닭: ghostStore가 재생·코덱을 끌고 와 랜딩이 무거워진다. 같은 기준인지는 returning.test.ts가 실제 저장소와 견준다.
