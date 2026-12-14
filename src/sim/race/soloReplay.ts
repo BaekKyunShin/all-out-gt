@@ -12,10 +12,10 @@ export class LogPlayer {
   private readonly log: InputLog;
   private readonly onTick: ((run: SoloRun) => void) | undefined;
   private readonly input = emptyInput();
-  /** 다음에 적용할 조작 변화 · 트랙 복귀 · 돌 틱. */
-  private c = 0;
-  private r = 0;
-  private t = 0;
+  /** 다음에 적용할 조작 변화·트랙 복귀의 자리, 다음에 돌 틱. */
+  private nextChange = 0;
+  private nextRecover = 0;
+  private tick = 0;
 
   constructor(run: SoloRun, log: InputLog, onTick?: (run: SoloRun) => void) {
     if (run.ticks !== 0) throw new Error('다시 달리기는 출발 신호 순간(0틱)의 새 판에서 시작한다');
@@ -24,27 +24,28 @@ export class LogPlayer {
     this.onTick = onTick;
   }
 
-  private get done(): boolean {
-    return this.t >= this.log.ticks || this.run.finished;
+  /** 결승선을 지났거나 기록된 틱 수를 다 돌았다. */
+  get done(): boolean {
+    return this.tick >= this.log.ticks || this.run.finished;
   }
 
   /** 틱을 많아야 maxTicks개 돈다. 끝났으면 true(그 뒤로는 돌지 않는다). */
   step(maxTicks: number): boolean {
     const { run, log, input } = this;
-    for (let n = 0; n < maxTicks && !this.done; n++, this.t++) {
-      while (this.c < log.changes.length && log.changes[this.c]!.tick <= this.t) {
-        const ch = log.changes[this.c]!;
+    for (let n = 0; n < maxTicks && !this.done; n++, this.tick++) {
+      while (this.nextChange < log.changes.length && log.changes[this.nextChange]!.tick <= this.tick) {
+        const ch = log.changes[this.nextChange]!;
         input.throttle = ch.throttle;
         input.brake = ch.brake;
         input.steer = ch.steer;
         input.handbrake = ch.handbrake;
         input.nitro = ch.nitro;
         input.steerMode = ch.steerMode;
-        this.c++;
+        this.nextChange++;
       }
-      if (this.r < log.recovers.length && log.recovers[this.r] === this.t) {
+      if (this.nextRecover < log.recovers.length && log.recovers[this.nextRecover] === this.tick) {
         run.requestRecover();
-        this.r++;
+        this.nextRecover++;
       }
       run.tick(input);
       this.onTick?.(run);
