@@ -25,6 +25,11 @@ export class DeferredWriter {
     if (!this.holding()) this.flush();
   }
 
+  /** 그 키의 미룬 일을 버린다(닫은 계정 사본이 지운 키를 다시 쓰지 않게). flush 중이면 아직 하지 않은 일만. */
+  drop(key: string): void {
+    this.jobs.delete(key);
+  }
+
   /**
    * 밀려 있는 일을 키마다 한 번씩 지금 한다(주행 중이어도). 일 안에서 write하면 그 새 일도 이번에 한다 — 살아 있는 Map을 돌며 일마다 먼저
    * 빼므로, 아직 안 한 옛 일은 새 일로 바뀌고(옛 일이 새 일을 덮지 않는다) 새로 든 키는 돌기 끝에 붙는다.

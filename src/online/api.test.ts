@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { httpApi, REQUEST_TIMEOUT_MS, type Api, type ApiResult } from './api';
+import { httpApi, isPermanent, REQUEST_TIMEOUT_MS, type Api, type ApiResult } from './api';
 import type { Submission } from './submission';
 import type { Board, MyRecordsAnswer, RaceResult, SubmitAnswer } from './types';
 
@@ -296,6 +296,32 @@ describe('닿지 못함 · 이상한 답 — 메서드는 던지지 않는다', 
   it('race: 몸통 검사 실패(400 body)는 server + detail body — 브라우저가 보내기 전에 같은 검사(checkRaceResult)를 하므로 우리 쪽 버그다', async () => {
     const f = fakeFetch(() => json(400, { error: 'body' }));
     expect(await httpApi('/api', f.fn).race(RACE)).toStrictEqual({ ok: false, error: 'server', detail: 'body' });
+  });
+});
+
+describe('isPermanent — 다시 보내도 결코 성공하지 않는 실패', () => {
+  it.each(['body', 'size', 'type', 'method', 'query'])('server + detail %s(우리 쪽 버그인 4xx)는 영구 실패', (detail) => {
+    expect(isPermanent({ ok: false, error: 'server', detail })).toBe(true);
+  });
+
+  it('서버 오류·출처·앞단 상태·그 밖의 실패·성공은 영구 실패가 아니다(다음에 다시)', () => {
+    const retry: ApiResult<null>[] = [
+      { ok: false, error: 'server', detail: 'server' },
+      { ok: false, error: 'server', detail: 'origin' },
+      { ok: false, error: 'server', detail: 'http 502' },
+      { ok: false, error: 'server' },
+      { ok: false, error: 'offline' },
+      { ok: false, error: 'limited', retryAfterSec: 60 },
+      { ok: false, error: 'auth' },
+      { ok: false, error: 'rejected', detail: 'body' },
+      { ok: true, value: null },
+    ];
+    expect(retry.filter(isPermanent)).toEqual([]);
+  });
+
+  it('실제 400 body 답(race)도 영구 실패로 읽힌다', async () => {
+    const f = fakeFetch(() => json(400, { error: 'body' }));
+    expect(isPermanent(await httpApi('/api', f.fn).race(RACE))).toBe(true);
   });
 });
 

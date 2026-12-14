@@ -95,6 +95,12 @@ const FAILURE_OF: Readonly<Record<ApiErrorCode, ApiFailure>> = {
 
 const isCode = (code: string | undefined): code is ApiErrorCode => code !== undefined && Object.hasOwn(FAILURE_OF, code);
 
+/** 우리 쪽 버그인 4xx(몸통·주소 조건·방법·형식·크기) — 같은 요청은 다시 보내도 같다. 출처(배포 설정)·서버 오류는 고치면 되니 넣지 않는다. */
+const PERMANENT: readonly string[] = ['body', 'query', 'method', 'type', 'size'] satisfies ApiErrorCode[];
+
+/** 다시 보내도 결코 성공하지 않는 실패(server + 위의 코드) — 레이스 판 대기열은 이런 판을 버리고 다음으로 간다. */
+export const isPermanent = (r: ApiResult<unknown>): boolean => !r.ok && r.error === 'server' && PERMANENT.includes(r.detail ?? '');
+
 type Method = 'GET' | 'POST' | 'DELETE';
 
 /**

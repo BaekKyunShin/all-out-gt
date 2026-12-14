@@ -301,6 +301,42 @@ describe('RaceStore — 저장', () => {
     store.add(race(2));
     expect(mem.writes).toBe(0);
   });
+
+  it('한도에 걸리면 freeSpace가 비울 때마다 다시 쓴다 — 비운 것이 없다고 하면 메모리에만', () => {
+    const mem = new MemStorage();
+    mem.failWrites = true;
+    const free = vi.fn(() => {
+      if (free.mock.calls.length === 2) mem.failWrites = false;
+      return true;
+    });
+    const store = new RaceStore(mem, KEY, new DeferredWriter(() => false), free);
+    store.add(race(1));
+    expect(free).toHaveBeenCalledTimes(2);
+    expect(store.persistent).toBe(true);
+    expect(ids(new RaceStore(mem, KEY, new DeferredWriter(() => false)).unsent())).toEqual([uuid(1)]);
+
+    mem.failWrites = true;
+    free.mockReturnValue(false);
+    store.add(race(2));
+    expect(free).toHaveBeenCalledTimes(3);
+    expect(store.persistent).toBe(false);
+  });
+
+  it('닫으면 미룬 쓰기를 버리고, 그 뒤의 보냄 표시·서버 답·판도 저장소에 쓰지 않는다(지운 키를 다시 만들지 않는다) — 메모리에는 남는다', () => {
+    const { mem, state, writer, store } = setup();
+    state.holding = true;
+    store.add(race(1));
+    store.close();
+    writer.flush();
+    store.markSent(uuid(1));
+    store.applyServer([row('coast', { races: 3 })], store.beginFetch());
+    store.add(race(2));
+    writer.flush();
+    expect(mem.writes).toBe(0);
+    expect(mem.map.has(KEY)).toBe(false);
+    expect(store.persistent).toBe(false);
+    expect(store.stats().races).toBe(4);
+  });
 });
 
 /** 다른 탭의 storage 이벤트(브라우저에서는 window). */

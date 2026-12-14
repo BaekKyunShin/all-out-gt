@@ -7,7 +7,7 @@ import { GhostPlayback } from '../sim/race/ghostPlayback';
 import { isAssistLevel, type AssistLevel } from '../sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../sim/version';
 import type { DeferredWriter } from './deferredWriter';
-import type { StorageChange, StorageEventSource, StorageLike } from './store';
+import { setItemFreeing, type StorageChange, type StorageEventSource, type StorageLike } from './store';
 
 /** 기본 색(모델 원래 색)으로 달린 기록의 paint 값. 기록 칸은 숫자만 받고, 진짜 색(0x000000~0xffffff)과 겹치지 않는다. 서버 줄로 지은 기록도 이 값(서버에 색이 없다). */
 export const STOCK_PAINT = -1;
@@ -438,6 +438,7 @@ const sameRun = (a: GhostEntry, b: GhostEntry): boolean => a.lapMs === b.lapMs &
  * 깨진 데이터는 그 부분만 백업 키로 옮기고 버린다(`dropped`). 쓸 수 없으면 메모리에만 둔다(`persistent = false`).
  * 쓰기는 모두 DeferredWriter로(주행 중에는 미룬다). 여러 탭(R-8): 바꾸기 전과 쓸 때 저장소의 최신 원문을 읽어 합치고(pull), 다른 탭이 쓰면 listen으로 받아 합친다 —
  * 합친 결과가 저장소와 뜻이 다르면(옛 코드 탭이 덮어썼거나 동시에 써서 빠진 기록) 한 번 쓴다.
+ * 한도에 걸리면 자기 백업 → freeSpace(다른 계정 사본 — AccountRecords) 순으로 비우며 다시 쓴다. 계정을 지우면 close(그 뒤로는 메모리에만).
  */
 export class GhostStore {
   persistent: boolean;
@@ -446,18 +447,28 @@ export class GhostStore {
   private readonly storage: StorageLike | null;
   private readonly key: string;
   private readonly writer: DeferredWriter;
+  /** 한도에 걸렸을 때 다른 곳을 비운다(비웠는지). */
+  private readonly freeSpace: (() => boolean) | undefined;
   private slots: Record<string, ChallengeSlot> = {};
   /** 마지막으로 읽었거나 쓴 원문. 저장소가 이것과 같으면 다시 풀지 않는다(다른 탭이 올리기를 이어 쓰는 동안 수 MB를 거듭 풀지 않게). */
   private lastRaw: string | undefined;
   /** 백업 키에 아직 쓰지 않은 깨진 부분(미뤄 둔 백업 쓰기가 비운다). */
   private unsavedBroken: Broken = {};
 
-  constructor(storage: StorageLike | null, key: string, writer: DeferredWriter) {
+  constructor(storage: StorageLike | null, key: string, writer: DeferredWriter, freeSpace?: () => boolean) {
     this.storage = storage;
     this.key = key;
     this.writer = writer;
+    this.freeSpace = freeSpace;
     this.persistent = storage !== null;
     this.load();
+  }
+
+  /** 계정을 지울 때: 미룬 쓰기(백업 포함)를 버리고 그 뒤로는 저장소에 쓰지 않는다(늦은 올림 표시가 지운 키를 다시 만들지 않게). */
+  close(): void {
+    this.persistent = false;
+    this.writer.drop(this.key);
+    this.writer.drop(this.backupKey());
   }
 
   /** 깨진 기록을 버린 일이 있었는지 한 번만 알려 주고 내린다(설정 화면이 한 번 알린다). */
@@ -655,9 +666,13 @@ export class GhostStore {
    */
   private backup(parts: Broken): void {
     this.dropped = true;
-    if (!this.storage) return;
+    if (!this.storage || !this.persistent) return;
     this.unsavedBroken = { ...this.unsavedBroken, ...parts };
-    this.writer.write(`${this.key}:backup`, () => this.writeBackup());
+    this.writer.write(this.backupKey(), () => this.writeBackup());
+  }
+
+  private backupKey(): string {
+    return `${this.key}:backup`;
   }
 
   /** 미뤄 둔 백업 쓰기(쓰개가 부른다). 앞선 백업이 이 꼴이 아니면(옛 판이 남긴 통째 원문) 경로 ''에 옮겨 둔다. 백업을 못 하면 버린다. */
@@ -665,7 +680,7 @@ export class GhostStore {
     const parts = this.unsavedBroken;
     this.unsavedBroken = {};
     if (!this.storage) return;
-    const backupKey = `${this.key}:backup`;
+    const backupKey = this.backupKey();
     try {
       const prev = this.storage.getItem(backupKey);
       let old: Broken = {};
@@ -694,23 +709,25 @@ export class GhostStore {
 
   /**
    * 미뤄 둔 쓰기(쓰개가 부른다): 그사이 다른 탭이 쓴 것을 합치고(pull) 메모리를 쓴다. 던지지 않는다 — 한도에 걸리면 백업(깨진 조각 —
-   * 기록보다 덜 중요하다)을 지우고 한 번만 다시 쓰고, 그래도 안 되면 메모리에만 둔다.
+   * 기록보다 덜 중요하다)부터, 그다음 freeSpace로 비우며 다시 쓰고, 더 비울 것이 없으면 메모리에만 둔다.
    */
   private write(): void {
     this.pull();
-    if (!this.storage || !this.persistent) return;
+    const storage = this.storage;
+    if (!storage || !this.persistent) return;
     const text = this.serialize();
+    if (setItemFreeing(storage, this.key, text, () => this.dropBackup(storage) || (this.freeSpace?.() ?? false))) this.lastRaw = text;
+    else this.persistent = false;
+  }
+
+  /** 자기 백업을 지운다(있었고 지웠는지). */
+  private dropBackup(storage: StorageLike): boolean {
     try {
-      this.storage.setItem(this.key, text);
+      if (storage.getItem(this.backupKey()) === null) return false;
+      storage.removeItem(this.backupKey());
+      return true;
     } catch {
-      try {
-        this.storage.removeItem(`${this.key}:backup`);
-        this.storage.setItem(this.key, text);
-      } catch {
-        this.persistent = false;
-        return;
-      }
+      return false;
     }
-    this.lastRaw = text;
   }
 }

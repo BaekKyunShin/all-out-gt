@@ -77,6 +77,20 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/**
+ * 저장소에 쓴다. 실패하면(한도로 본다) free로 자리를 비우고 다시 쓴다 — free가 비운 것이 없다고(거짓) 할 때까지. 썼는지(던지지 않는다).
+ */
+export function setItemFreeing(storage: StorageLike, key: string, value: string, free: () => boolean): boolean {
+  for (;;) {
+    try {
+      storage.setItem(key, value);
+      return true;
+    } catch {
+      if (!free()) return false;
+    }
+  }
+}
+
 /** 다른 탭의 바뀜 알림에서 읽는 것(브라우저 StorageEvent의 일부 — 시험은 가짜를 넘긴다). */
 export interface StorageChange {
   /** 바뀐 키. null이면 그 저장소를 통째로 비웠다(clear). */

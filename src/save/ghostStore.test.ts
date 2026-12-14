@@ -973,6 +973,73 @@ describe('GhostStore — 쓰기 미루기(DeferredWriter)', () => {
   });
 });
 
+describe('GhostStore — 닫기(계정 지우기)', () => {
+  it('닫으면 미룬 쓰기·백업을 버리고, 그 뒤의 올림 표시·판·버리기도 저장소에 쓰지 않는다(지운 키를 다시 만들지 않는다) — 메모리에는 남는다', () => {
+    const mem = new MemStorage();
+    mem.setItem(GHOSTS_KEY, '{not json');
+    const writer = new DeferredWriter(() => true);
+    const store = testGhosts(mem, writer);
+    const e = entry(90000);
+    store.submit(e);
+    store.close();
+    mem.removeItem(GHOSTS_KEY);
+    writer.flush();
+    store.markUpload(e, 'done');
+    store.submit(entry(89000));
+    store.discardBest('coast', 'dry');
+    writer.flush();
+    expect([...mem.map.keys()]).toEqual([]);
+    expect(store.persistent).toBe(false);
+    expect(store.slot('coast', 'dry')?.cars['mazda-rx7']?.lapMs).toBe(89000);
+  });
+});
+
+describe('GhostStore — 저장 공간 비우기(freeSpace)', () => {
+  /** 한도 6,000자인 저장소에 다른 계정 사본 흉내(키마다 2,500자)를 채워 둔다. */
+  function full(others: string[]) {
+    const mem = new MemStorage();
+    for (const k of others) mem.setItem(k, 'x'.repeat(2500));
+    mem.quota = 6000;
+    return mem;
+  }
+  /** 남은 다른 사본을 하나씩 지운다(지웠는지). */
+  const freeing = (mem: MemStorage, others: string[]) => vi.fn(() => others.some((k) => mem.map.delete(k)));
+  const big = (lapMs: number): GhostEntry => entry(lapMs, 'mazda-rx7', { inputs: 'A'.repeat(1500) });
+
+  it('한도에 걸리면 자기 백업을 먼저 지우고, 그래도 안 되면 freeSpace가 비울 때마다 다시 쓴다', () => {
+    const others = ['o1', 'o2'];
+    const mem = full(others);
+    mem.setItem(`${GHOSTS_KEY}:backup`, 'b'.repeat(100));
+    const free = freeing(mem, others);
+    const store = new GhostStore(mem, GHOSTS_KEY, new DeferredWriter(() => false), free);
+    store.submit(big(90000));
+    expect(store.persistent).toBe(true);
+    expect(mem.getItem(`${GHOSTS_KEY}:backup`)).toBeNull();
+    expect(free).toHaveBeenCalledTimes(1);
+    expect([...mem.map.keys()].sort()).toEqual([GHOSTS_KEY, 'o2']);
+    expect(new GhostStore(mem, GHOSTS_KEY, new DeferredWriter(() => false)).slot('coast', 'dry')?.best?.lapMs).toBe(90000);
+  });
+
+  it('백업만 지워 자리가 나면 freeSpace는 부르지 않는다', () => {
+    const mem = full(['o1', 'o2']);
+    mem.setItem(`${GHOSTS_KEY}:backup`, 'b'.repeat(900));
+    const free = vi.fn(() => true);
+    new GhostStore(mem, GHOSTS_KEY, new DeferredWriter(() => false), free).submit(entry(90000));
+    expect(free).not.toHaveBeenCalled();
+    expect(mem.getItem(GHOSTS_KEY)).not.toBeNull();
+  });
+
+  it('freeSpace가 비운 것이 없다고 하면 메모리에만 둔다', () => {
+    const mem = full(['o1', 'o2']);
+    const free = vi.fn(() => false);
+    const store = new GhostStore(mem, GHOSTS_KEY, new DeferredWriter(() => false), free);
+    store.submit(big(90000));
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(store.persistent).toBe(false);
+    expect(mem.getItem(GHOSTS_KEY)).toBeNull();
+  });
+});
+
 /** 서버 「내 기록」의 기록 도전 줄: 지금 물리 줄(조작 기록 있음). */
 const row = (lapMs: number, over: Partial<MyChallengeRow> = {}): MyChallengeRow => ({
   sim: SIM_VERSION,

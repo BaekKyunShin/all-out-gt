@@ -3,7 +3,7 @@ import { isIn, isIso, isNum, isRecord } from '../online/json';
 import { MAX_RACE_LAP_MS, checkRaceResult } from '../online/raceResult';
 import type { RaceResult, RaceTrackRow } from '../online/types';
 import type { DeferredWriter } from './deferredWriter';
-import type { StorageChange, StorageEventSource, StorageLike } from './store';
+import { setItemFreeing, type StorageChange, type StorageEventSource, type StorageLike } from './store';
 
 /** 서버 「내 기록」의 레이스 트랙 줄(가장 늦게 시작한 요청의 답)과 그 요청 표의 시각(ISO). */
 interface ServerCopy {
@@ -182,23 +182,33 @@ function mergeCopies(a: RaceCopy, b: RaceCopy): RaceCopy {
 /**
  * 계정 하나의 레이스 기록 사본(localStorage, 키는 부른 쪽이 accountKey로): 마지막 서버 답 + 이 PC에서 낸 판(보냈는지).
  * 보이는 값 = 서버 줄 ⊕ 이 PC의 판 전부(합계 표를 따로 두지 않는다). 서버 답에 든 판(요청 표의 보낸 판)은 applyServer가 이 PC의 판에서 뺀다.
- * 쓰기는 모두 DeferredWriter로(주행 중에는 미룬다) — 쓸 때 저장소의 최신(다른 탭)과 합쳐 쓴다. 저장소를 못 쓰면 메모리에만(`persistent = false`).
+ * 쓰기는 모두 DeferredWriter로(주행 중에는 미룬다) — 쓸 때 저장소의 최신(다른 탭)과 합쳐 쓴다. 한도에 걸리면 freeSpace(다른 계정 사본 — AccountRecords)로
+ * 비우며 다시 쓰고, 그래도 못 쓰면 메모리에만(`persistent = false`). 계정을 지우면 close(그 뒤로는 메모리에만).
  */
 export class RaceStore {
   persistent: boolean;
   private readonly storage: StorageLike | null;
   private readonly key: string;
   private readonly writer: DeferredWriter;
+  /** 한도에 걸렸을 때 다른 곳을 비운다(비웠는지). */
+  private readonly freeSpace: (() => boolean) | undefined;
   private copy: RaceCopy;
   /** 이 탭이 마지막으로 내준 요청 표의 시각(표 시각은 탭 안에서 늘 늘어난다). */
   private lastTicketAt: string | undefined;
 
-  constructor(storage: StorageLike | null, key: string, writer: DeferredWriter) {
+  constructor(storage: StorageLike | null, key: string, writer: DeferredWriter, freeSpace?: () => boolean) {
     this.storage = storage;
     this.key = key;
     this.writer = writer;
+    this.freeSpace = freeSpace;
     this.persistent = storage !== null;
     this.copy = this.read()?.copy ?? emptyCopy();
+  }
+
+  /** 계정을 지울 때: 미룬 쓰기를 버리고 그 뒤로는 저장소에 쓰지 않는다(늦은 보냄 표시·서버 답이 지운 키를 다시 만들지 않게). */
+  close(): void {
+    this.persistent = false;
+    this.writer.drop(this.key);
   }
 
   /**
@@ -350,15 +360,11 @@ export class RaceStore {
     if (this.persistent) this.writer.write(this.key, () => this.persist());
   }
 
-  /** 미뤄 둔 쓰기(쓰개가 부른다): 그사이 다른 탭이 쓴 것과 합쳐 쓴다. 한도에 걸리면 던지지 않고 그때부터 메모리에만. */
+  /** 미뤄 둔 쓰기(쓰개가 부른다): 그사이 다른 탭이 쓴 것과 합쳐 쓴다. 한도에 걸리면 던지지 않고 freeSpace로 비우며 다시, 더 비울 것이 없으면 그때부터 메모리에만. */
   private persist(): void {
     const stored = this.read();
-    if (!stored) return;
+    if (!stored || !this.storage) return;
     this.copy = mergeCopies(this.copy, stored.copy);
-    try {
-      this.storage?.setItem(this.key, serialize(this.copy));
-    } catch {
-      this.persistent = false;
-    }
+    if (!setItemFreeing(this.storage, this.key, serialize(this.copy), () => this.freeSpace?.() ?? false)) this.persistent = false;
   }
 }

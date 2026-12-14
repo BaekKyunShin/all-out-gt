@@ -145,6 +145,24 @@ describe('DeferredWriter', () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 
+  it('drop: 그 키의 미룬 일을 버린다(다른 키는 그대로 · 없는 키는 아무 일 없음)', () => {
+    const { writer, storage } = setup(true);
+    writer.write('a', storage.job('a', '1'));
+    writer.write('b', storage.job('b', '1'));
+    writer.drop('a');
+    writer.drop('없는 키');
+    writer.flush();
+    expect(Object.fromEntries(storage.writes)).toEqual({ b: 1 });
+  });
+
+  it('drop: flush 중 앞선 일이 뒤의 일을 버리면 그 일은 하지 않는다(계정 사본을 닫는 일이 그 사본의 쓰기를 버림)', () => {
+    const { writer, storage } = setup(true);
+    writer.write('a', () => writer.drop('b'));
+    writer.write('b', storage.job('b', '1'));
+    writer.flush();
+    expect(storage.total()).toBe(0);
+  });
+
   it('바로 쓰는 일이 버그로 던져도 부른 쪽으로 나가지 않는다', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { writer } = setup();
