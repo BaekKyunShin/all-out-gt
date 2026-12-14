@@ -574,6 +574,8 @@ html[data-platform='touch'] .gnb__login {
 /* ───────── 본문 틀 ───────── */
 .page {
   display: grid;
+  /* 칸 하나(본문 폭). minmax(0, …): 안의 가로 스크롤 띠(움직임을 줄인 화면의 게임 화면 띠 — 줄 폭이 화면보다 넓다)가 칸을 넓히지 않게. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 96px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;

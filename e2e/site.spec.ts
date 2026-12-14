@@ -113,6 +113,21 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
 });
 
+test('움직임을 줄인 넓은 화면에서도 본문이 화면 폭 안에 있다(게임 화면 띠만 가로로 스크롤)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  const r = await page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const band = document.querySelector('.marquee')!;
+    return { vw: document.documentElement.clientWidth, page: box('.page').right, records: box('#records').right, gallery: box('.gallery').right, scrolls: band.scrollWidth > band.clientWidth };
+  });
+  expect(r.records).toBeLessThanOrEqual(r.vw);
+  expect(r.gallery).toBeLessThanOrEqual(r.page);
+  expect(r.scrolls).toBe(true);
+  await ctx.close();
+});
+
 test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 게임으로 옮긴다(광고·추적 파라미터만이면 랜딩에 남는다)', async ({ page }) => {
   await page.goto('/?quality=low&perfcheck=0');
   await page.waitForURL('**/play/?quality=low&perfcheck=0');
