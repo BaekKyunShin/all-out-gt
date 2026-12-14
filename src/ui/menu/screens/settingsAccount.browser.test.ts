@@ -162,7 +162,7 @@ describe('설정 — 로그인 전 「계정」 줄', () => {
     expect(m.$('.ol-card')!.dataset.mode).toBe('login');
     await press('racing-test-pw{Enter}');
     expect(api.logins.map((c) => c.args)).toEqual([[NICK, 'racing-test-pw']]);
-    api.logins[0]!.answer({ ok: true, value: { nickname: NICK } });
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: NICK } });
     await settle();
     expect(m.screen()).toBe('settings');
     await settle();

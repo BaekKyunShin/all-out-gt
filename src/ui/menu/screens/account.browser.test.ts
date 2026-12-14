@@ -272,7 +272,7 @@ describe('계정 화면 — Enter · 보내기', () => {
     // 보내는 중의 Enter는 아무 일도 하지 않는다
     await press('{Enter}');
     expect(api.signups).toHaveLength(1);
-    api.signups[0]!.answer({ ok: true, value: { nickname: 'turtle' } });
+    api.signups[0]!.answer({ ok: true, value: { id: 1, nickname: 'turtle' } });
     await expect.poll(() => m.screen()).toBe('main');
     expect(account.nickname).toBe('turtle');
     expect(account.lastNickname).toBe('turtle');
@@ -284,7 +284,7 @@ describe('계정 화면 — Enter · 보내기', () => {
     openFromMain();
     await press('secret!!{Enter}');
     expect(api.logins.map((c) => c.args)).toEqual([['KimGT', 'secret!!']]);
-    api.logins[0]!.answer({ ok: true, value: { nickname: 'kimGT' } });
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: 'kimGT' } });
     await expect.poll(() => m.screen()).toBe('main');
     expect(account.nickname).toBe('kimGT');
     expect(loggedIn).toEqual(['kimGT']);
@@ -428,7 +428,7 @@ describe('계정 화면 — Enter · 보내기', () => {
     loggedOutAs('달리는거북이');
     openFromMain();
     await press('secret!!{Enter}');
-    api.logins[0]!.answer({ ok: true, value: { nickname: '' } });
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '' } });
     await expect.poll(() => error()).toBe(ACCOUNT_TEXT.server);
     expect(submit().classList.contains('is-busy')).toBe(false);
     expect(account.nickname).toBeUndefined();
@@ -482,7 +482,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     m.menu.show('results');
     m.menu.openAccount('login');
     await press('secret!!{Enter}');
-    api.logins[0]!.answer({ ok: true, value: { nickname: '달리는거북이' } });
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
     await expect.poll(() => m.screen()).toBe('results');
     expect(loggedIn).toEqual(['달리는거북이']);
     expect(m.calls.restart).toBe(0);
@@ -494,7 +494,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     openFromMain();
     await press('secret!!{Enter}{Escape}');
     expect(m.screen()).toBe('main');
-    api.logins[0]!.answer({ ok: true, value: { nickname: '달리는거북이' } });
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
     await settle();
     expect(m.screen()).toBe('main');
     expect(account.nickname).toBe('달리는거북이');

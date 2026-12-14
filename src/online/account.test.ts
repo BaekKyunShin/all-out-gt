@@ -41,7 +41,7 @@ function watch(account: AccountState): { seen: (string | undefined)[]; stop: () 
   return { seen, stop };
 }
 
-const ok = (nickname: string): ApiResult<AccountAnswer> => ({ ok: true, value: { nickname } });
+const ok = (nickname: string): ApiResult<AccountAnswer> => ({ ok: true, value: { id: 1, nickname } });
 const fail = (error: ApiFailure): ApiResult<AccountAnswer> => ({ ok: false, error });
 
 /** me()만 있는 가짜 API — 답은 부른 차례대로 resolve로 정해 준다(날아가는 동안을 흉내 낸다). */

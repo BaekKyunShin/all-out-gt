@@ -51,8 +51,8 @@ describe('가입(signup)', () => {
     expect(r).toMatchObject({ ok: true, value: { nickname: 'Speed_Kim' } });
     if (!r.ok) return;
     expect(r.value.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const [p] = await db.query<{ nickname: string; nickname_key: string; pass_hash: string }>(`SELECT nickname, nickname_key, pass_hash FROM players`);
-    expect(p).toMatchObject({ nickname: 'Speed_Kim', nickname_key: nickKey('Speed_Kim') });
+    const [p] = await db.query<{ id: number; nickname: string; nickname_key: string; pass_hash: string }>(`SELECT id, nickname, nickname_key, pass_hash FROM players`);
+    expect(p).toMatchObject({ id: r.value.playerId, nickname: 'Speed_Kim', nickname_key: nickKey('Speed_Kim') });
     expect(p!.pass_hash).toMatch(/^scrypt\$/);
     expect(p!.pass_hash).not.toContain(PW);
     expect(await count(`SELECT count(*)::int AS n FROM sessions WHERE token_hash = $1`, [tokenHash(r.value.token)])).toBe(1);
@@ -91,7 +91,7 @@ describe('로그인(login)', () => {
   it('맞는 비밀번호 → 새 열쇠(기기마다 따로 — 앞 열쇠도 그대로 쓴다), 닉네임은 대소문자를 달리 쳐도 된다', async () => {
     const first = await join('Speed_Kim');
     const r = await login(db, 'speed_kim', PW, IP_A, SALT);
-    expect(r).toMatchObject({ ok: true, value: { nickname: 'Speed_Kim' } });
+    expect(r).toMatchObject({ ok: true, value: { playerId: (await me(db, first))!.playerId, nickname: 'Speed_Kim' } });
     if (!r.ok) return;
     expect(r.value.token).not.toBe(first);
     expect(await me(db, first)).toMatchObject({ nickname: 'Speed_Kim' });

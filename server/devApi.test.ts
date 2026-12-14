@@ -129,11 +129,11 @@ describe('devApi 미들웨어', () => {
       body: JSON.stringify({ nickname: '개발서버', password: '비밀번호-12345' }),
     });
     expect(signup.status).toBe(200);
-    expect(await signup.json()).toEqual({ nickname: '개발서버' });
+    expect(await signup.json()).toEqual({ id: 1, nickname: '개발서버' });
     const [cookie] = signup.headers.getSetCookie();
     expect(cookie).toMatch(/^aog_session=[\w-]{43}; Path=\/api; HttpOnly; SameSite=Strict; Max-Age=\d+$/); // http라 Secure 없음
     const me = await fetch(`${base}/api/me`, { headers: { cookie: cookie!.split(';')[0]! } });
-    expect(await me.json()).toEqual({ nickname: '개발서버' });
+    expect(await me.json()).toEqual({ id: 1, nickname: '개발서버' });
     const other = await fetch(`${base}/api/logout`, { method: 'POST', headers: { origin: 'http://evil.example' } });
     expect(other.status).toBe(403);
   });

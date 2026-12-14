@@ -96,11 +96,11 @@ const BOARD = `?track=${fixture.trackId}&surface=dry`;
 describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 줄', () => {
   it('끝까지', async () => {
     const signup = await post('signup', { nickname: 'Speed_Kim', password: PW });
-    expect(await read(signup.clone())).toEqual({ status: 200, body: { nickname: 'Speed_Kim' } });
+    expect(await read(signup.clone())).toEqual({ status: 200, body: { id: 1, nickname: 'Speed_Kim' } }); // 시험마다 번호를 1부터(RESTART IDENTITY)
     expect(sessionSetCookie(signup)).toMatch(new RegExp(`^${SESSION_COOKIE}=[A-Za-z0-9_-]{43}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=31536000; Secure$`));
     const cookie = cookieFrom(signup);
 
-    expect(await read(await call('me', { cookie }))).toEqual({ status: 200, body: { nickname: 'Speed_Kim' } });
+    expect(await read(await call('me', { cookie }))).toEqual({ status: 200, body: { id: 1, nickname: 'Speed_Kim' } });
     expect(await read(await post('records', real({ clientLapMs: fixture.lapMs }), { cookie }))).toEqual({
       status: 200,
       body: { lapMs: fixture.lapMs, improved: true, rank: 1, total: 1 },
@@ -287,7 +287,7 @@ describe('가입 · 로그인 · 로그아웃', () => {
   it('로그인: 맞으면 새 쿠키, 틀리면 401 auth(없는 닉네임도 같다), 한도 429', async () => {
     await join('kim');
     const ok = await post('login', { nickname: 'KIM', password: PW });
-    expect(await read(ok.clone())).toEqual({ status: 200, body: { nickname: 'kim' } });
+    expect(await read(ok.clone())).toEqual({ status: 200, body: { id: 1, nickname: 'kim' } });
     expect(sessionSetCookie(ok)).toContain('Max-Age=31536000');
     expect(await read(await post('login', { nickname: 'kim', password: '틀린-비밀번호' }))).toEqual({ status: 401, body: { error: 'auth' } });
     expect(await read(await post('login', { nickname: 'nobody', password: PW }))).toEqual({ status: 401, body: { error: 'auth' } });

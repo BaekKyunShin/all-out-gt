@@ -1,3 +1,5 @@
+import type { Surface } from '../data/challenge';
+import type { TimeOfDay, Weather } from '../data/conditions';
 import type { LogProblem } from '../sim/race/inputLogCheck';
 import type { NickProblem } from './nickname';
 import type { AssistLevel } from '../sim/vehicle/assistLevels';
@@ -39,10 +41,56 @@ export interface SubmitAnswer {
   total: number;
 }
 
-/** 가입·로그인(POST /api/signup · /api/login), GET /api/me의 답. */
+/** 가입·로그인(POST /api/signup · /api/login), GET /api/me의 답: 계정 번호(사본 키)와 닉네임. */
 export interface AccountAnswer {
+  /** players.id — 닉네임은 계정을 지우면 남이 다시 쓸 수 있어 사본 키는 이 번호로 짓는다. */
+  id: number;
   /** 보이는 꼴(NFC · 앞뒤 공백 제거 — 로그인은 가입 때 친 그대로). */
   nickname: string;
+}
+
+/** 내 기록 도전 한 줄(코스 × 차). 지금 물리 버전 줄만 inputs가 있다(옛 버전 줄은 랩만 — 「업데이트 전 기록」). */
+export interface MyChallengeRow {
+  sim: number;
+  trackId: string;
+  surface: Surface;
+  carId: string;
+  assists: AssistLevel;
+  lapMs: number;
+  /** 올린 시각(ISO). */
+  date: string;
+  /** base64 조작 기록(지금 SIM_VERSION 줄만). */
+  inputs?: string;
+}
+
+/** 레이스 트랙 하나의 내 기록: 최고 랩 판(완주한 판이 없으면 없음 — 기록 화면의 차·시간대·날씨·날짜 칸)과 판 수·우승·거리. */
+export interface RaceTrackRow {
+  trackId: string;
+  best?: { lapMs: number; carId: string; timeOfDay: TimeOfDay; weather: Weather; date: string };
+  races: number;
+  wins: number;
+  distanceKm: number;
+}
+
+/** GET /api/records: 내 계정·기록 도전 줄 전부·레이스 트랙별 줄. 통산은 트랙 줄을 더해 브라우저가 낸다. */
+export interface MyRecordsAnswer {
+  id: number;
+  nickname: string;
+  challenge: MyChallengeRow[];
+  race: RaceTrackRow[];
+}
+
+/** POST /api/race 몸통(판 하나 — 검사는 raceResult.ts). id = 브라우저가 지은 UUID — 같은 id는 서버가 한 번만 센다. */
+export interface RaceResult {
+  id: string;
+  trackId: string;
+  carId: string;
+  timeOfDay: TimeOfDay;
+  weather: Weather;
+  /** 이 판의 최고 랩(ms) — 완주 못 했으면 null. */
+  bestLapMs: number | null;
+  won: boolean;
+  distanceKm: number;
 }
 
 /**

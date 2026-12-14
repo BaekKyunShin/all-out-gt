@@ -17,6 +17,13 @@ export type AccountError = 'nick' | 'password' | 'taken' | 'auth' | 'limited';
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: AccountError; detail?: string; retryAfterSec?: number };
 type Failure = Extract<Outcome<never>, { ok: false }>;
 
+/** 가입·로그인 성공: 선수 번호 · 보이는 닉네임 · 새 로그인 열쇠(원래 값 — 쿠키에 싣는 것은 HTTP 처리기). */
+export interface SignedIn {
+  playerId: number;
+  nickname: string;
+  token: string;
+}
+
 const fail = (error: AccountError, detail?: string): Failure => (detail === undefined ? { ok: false, error } : { ok: false, error, detail });
 /** 한도에 걸림. 다시 해 볼 때까지는 그 한도의 창 길이(위쪽 어림 — 창 안의 가장 오랜 기록이 빠지면 더 일찍 풀린다). */
 const limited = (kind: LimitKind): Failure => ({ ok: false, error: 'limited', retryAfterSec: LIMITS[kind].windowSec });
@@ -53,7 +60,7 @@ export async function nickAvailable(db: Db, raw: string, ip: string): Promise<Ou
  * 가입하고 바로 로그인한다. 규칙(닉네임·비밀번호 길이)을 먼저 보고 — 친 글자를 고치는 데 가입 한도를 쓰지 않게 — 그다음 한도 → 변환 →
  * 선수와 열쇠를 한 문장으로 넣는다. 같은 키(대소문자·닮은 글자만 다름)가 있으면 고유 키 위반 → taken.
  */
-export async function signup(db: Db, raw: string, pw: string, ip: string): Promise<Outcome<{ nickname: string; token: string }>> {
+export async function signup(db: Db, raw: string, pw: string, ip: string): Promise<Outcome<SignedIn>> {
   const nickProblem = checkNick(raw);
   if (nickProblem) return fail('nick', nickProblem);
   const pwProblem = checkPassword(pw);
@@ -62,16 +69,16 @@ export async function signup(db: Db, raw: string, pw: string, ip: string): Promi
   const nickname = normalizeNick(raw);
   const token = newToken();
   try {
-    await db.query(
+    const [row] = await db.query<{ player_id: number }>(
       `WITH p AS (INSERT INTO players (nickname, nickname_key, pass_hash) VALUES ($1, $2, $3) RETURNING id)
-       INSERT INTO sessions (token_hash, player_id) SELECT $4, id FROM p`,
+       INSERT INTO sessions (token_hash, player_id) SELECT $4, id FROM p RETURNING player_id`,
       [nickname, nickKey(raw), await hashPassword(pw), tokenHash(token)],
     );
+    return { ok: true, value: { playerId: row!.player_id, nickname, token } };
   } catch (e) {
     if (isUniqueViolation(e)) return fail('taken');
     throw e;
   }
-  return { ok: true, value: { nickname, token } };
 }
 
 /** 글자 종류·길이 규칙(checkNick이 이 순서로 먼저 본다) — 바뀌지 않는 규칙이라 이것에 걸리는 이름은 가입된 적이 없다. */
@@ -90,7 +97,7 @@ const tooLong = (pw: string): boolean => checkPassword(pw) === 'long';
  * 적지 않게. 기호 자리·금칙어 규칙으로는 거르지 않는다(금칙어는 나중에 늘 수 있다 — 예전에 가입한 이름도 들어와야 한다). 새 열쇠를 넣으면서
  * 그 선수의 만료된 열쇠를 치운다.
  */
-export async function login(db: Db, raw: string, pw: string, ip: string, salt: string): Promise<Outcome<{ nickname: string; token: string }>> {
+export async function login(db: Db, raw: string, pw: string, ip: string, salt: string): Promise<Outcome<SignedIn>> {
   if (NEVER_SIGNED_UP.has(checkNick(raw)) || tooLong(pw)) return fail('auth');
   const key = nickKey(raw);
   const over = await loginLimited(db, key, ip, salt);
@@ -104,7 +111,7 @@ export async function login(db: Db, raw: string, pw: string, ip: string, salt: s
      INSERT INTO sessions (token_hash, player_id) VALUES ($2, $1)`,
     [p.id, tokenHash(token)],
   );
-  return { ok: true, value: { nickname: p.nickname, token } };
+  return { ok: true, value: { playerId: p.id, nickname: p.nickname, token } };
 }
 
 /** 이 열쇠만 지운다(다른 기기는 로그인 그대로). 열쇠가 없거나 모르는 열쇠면 할 일 없음. */

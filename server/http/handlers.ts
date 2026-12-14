@@ -2,7 +2,7 @@ import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
 import type { AccountAnswer, ApiError, ApiErrorCode, NickAnswer, OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
-import { deleteAccount, login, logout, me, nickAvailable, signup, type Outcome } from '../accounts';
+import { deleteAccount, login, logout, me, nickAvailable, signup, type Outcome, type SignedIn } from '../accounts';
 import { clearSessionCookie, isHttps, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
@@ -97,7 +97,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     const { db, ipSalt } = deps;
     if (req.method === 'GET') {
       const who = await whoAmI(req, deps);
-      return who.finish(who.player ? json(200, { nickname: who.player.nickname } satisfies AccountAnswer) : fail(401, 'auth'));
+      return who.finish(who.player ? json(200, { id: who.player.playerId, nickname: who.player.nickname } satisfies AccountAnswer) : fail(401, 'auth'));
     }
     const body = await readJson(req);
     if (body instanceof Response) return body;
@@ -150,13 +150,13 @@ function sameSite(req: Request, deps: Deps): boolean {
 const OK: OkAnswer = { ok: true };
 
 /**
- * 가입·로그인 결과: 성공이면 닉네임 + 로그인 쿠키. 이 브라우저가 들고 온 옛 열쇠는 지운다 — 새 쿠키가 덮어써서 다시 쓰이지 않는다
+ * 가입·로그인 결과: 성공이면 계정 번호·닉네임 + 로그인 쿠키. 이 브라우저가 들고 온 옛 열쇠는 지운다 — 새 쿠키가 덮어써서 다시 쓰이지 않는다
  * (다른 계정이었어도 이 브라우저에서는 끝났다). 실패하면 옛 로그인은 그대로.
  */
-async function signedIn(req: Request, deps: Deps, r: Outcome<{ nickname: string; token: string }>): Promise<Response> {
+async function signedIn(req: Request, deps: Deps, r: Outcome<SignedIn>): Promise<Response> {
   if (!r.ok) return accountFailure(r);
   await logout(deps.db, readToken(req));
-  const res = json(200, { nickname: r.value.nickname } satisfies AccountAnswer);
+  const res = json(200, { id: r.value.playerId, nickname: r.value.nickname } satisfies AccountAnswer);
   res.headers.append('set-cookie', sessionCookie(r.value.token, secure(req, deps)));
   return res;
 }
