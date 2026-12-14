@@ -75,16 +75,17 @@ export class Uploader {
   }
 
   /**
-   * 결승 직후(store.submit 바로 뒤): 그 판이 지금 사본의 올릴 차례(store.pending — 지금 물리 버전으로 그 차의 내 최고이고 조작 기록이 있는 판,
-   * 자동 주행 판 제외)에 있으면 올린다. 아니면(사본이 없으면 포함) undefined(순위 줄 없음). 결과 판의 「신기록·이 차로는 가장 빠른 기록」(SubmitResult)으로
+   * 결승 직후(copy.submit 바로 뒤 — copy = 판 묶음이 시작할 때 쥔 사본): 그 판이 그 사본의 올릴 차례(copy.pending — 지금 물리 버전으로 그 차의 내 최고이고
+   * 조작 기록이 있는 판, 자동 주행 판 제외)에 있으면 올린다. 아니면 undefined(순위 줄 없음). 결과 판의 「신기록·이 차로는 가장 빠른 기록」(SubmitResult)으로
    * 정하지 않는다 — 그것은 옛 물리 기록과도 견주므로, 물리를 고친 뒤 옛 기록보다 느린 새 물리의 첫 판을 빼 버린다(설계 1절 「새 순위표로 시작」).
+   * 그 사본이 지금 계정 사본이 아니면(달리는 사이 로그아웃 · 다른 계정) 요청 없이 failed — 그 사본에 올릴 차례로 남아 그 계정으로 다시 로그인하면 올린다.
    * 로그인 전이면 요청 없이 login(저장소에 올릴 차례로 남는다). 순위로 끝나면 남은 못 올린 기록도 이어 올린다(flush).
    */
-  afterFinish(entry: GhostEntry | undefined): { state: RankState; done: Promise<RankState> } | undefined {
-    const store = this.store();
-    if (!entry || !store?.pending(SIM_VERSION).some((p) => uploadKey(p) === uploadKey(entry) && p.inputs === entry.inputs)) return undefined;
+  afterFinish(entry: GhostEntry | undefined, copy: UploadStore): { state: RankState; done: Promise<RankState> } | undefined {
+    if (!entry || !copy.pending(SIM_VERSION).some((p) => uploadKey(p) === uploadKey(entry) && p.inputs === entry.inputs)) return undefined;
+    if (copy !== this.store()) return { state: { kind: 'failed' }, done: Promise.resolve({ kind: 'failed' }) };
     if (this.account.nickname === undefined) return { state: { kind: 'login' }, done: Promise.resolve({ kind: 'login' }) };
-    const done = this.upload(entry, store).then((state) => {
+    const done = this.upload(entry, copy).then((state) => {
       if (state.kind === 'rank') void this.flush();
       return state;
     });

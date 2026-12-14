@@ -369,6 +369,12 @@ describe('AccountRecords.memory — 로그인 전 자동 주행 기록 도전', 
     expect(mem.map.size).toBe(0);
     expect(records.current).toBeUndefined();
   });
+
+  it('올릴 것이 없다(손님은 기록을 올리지 않는다 — 결과 판에 순위 줄이 없다)', () => {
+    const ghosts = setup().records.memory();
+    ghosts.submit(entry(90_000));
+    expect(ghosts.pending(SIM_VERSION)).toEqual([]);
+  });
 });
 
 describe('AccountRecords — 꼴', () => {

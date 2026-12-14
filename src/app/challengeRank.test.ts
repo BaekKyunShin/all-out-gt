@@ -97,9 +97,12 @@ const RUN = { trackId: ENTRY.trackId, surface: ENTRY.surface, carId: ENTRY.carId
 const KEY = uploadKey(ENTRY);
 const OTHER = uploadKey({ ...ENTRY, lapMs: 95000 });
 
+/** 판 묶음이 쥔 사본(가짜 Uploader에는 넘겨 줄 뿐). */
+const COPY = testGhosts(new MemStorage());
+
 /** 결승 → 결과 판을 띄운다(Game.finishChallenge의 미룬 작업과 같은 차례). */
 function finishAndShow(rank: ChallengeRank, finish = finishOf()): void {
-  rank.show(rank.finish(finish, ENTRY.lapMs));
+  rank.show(rank.finish(finish, ENTRY.lapMs, COPY));
 }
 
 afterEach(() => {
@@ -114,7 +117,7 @@ describe('결과 판 순위 상태 흐름', () => {
     rank.connect(up);
     finishAndShow(rank);
     expect(up.afterFinish).toHaveBeenCalledTimes(1);
-    expect(up.afterFinish).toHaveBeenCalledWith(ENTRY);
+    expect(up.afterFinish).toHaveBeenCalledWith(ENTRY, COPY);
     // 결과 판의 다른 칸은 결과 내기 그대로
     expect(board.log[0]!.show).toEqual({ ...VIEW, online: { kind: 'pending' } });
     up.emit(KEY, RANK);
@@ -156,7 +159,7 @@ describe('결과 판 순위 상태 흐름', () => {
     rank.connect(up);
     finishAndShow(rank);
     const next = { ...ENTRY, lapMs: 91000 };
-    rank.show(rank.finish(finishOf(next), next.lapMs));
+    rank.show(rank.finish(finishOf(next), next.lapMs, COPY));
     up.emit(KEY, RANK);
     up.emit(uploadKey(next), { kind: 'failed' });
     expect(board.kinds()).toEqual(['pending', 'pending', 'failed']);
@@ -244,7 +247,7 @@ describe('결과 판의 판 꺼내기(waiting)·로그인 직후(loggedIn) — 5
     const up = fakeUploader(first);
     const rank = new ChallengeRank(board);
     rank.connect(up);
-    const finished = rank.finish(finishOf(), ENTRY.lapMs);
+    const finished = rank.finish(finishOf(), ENTRY.lapMs, COPY);
     rank.show(finished);
     return { board, up, rank, finished };
   }
@@ -419,7 +422,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     const rank = new ChallengeRank(board);
     rank.connect(uploader);
     const s = finishedRun(store, false);
-    rank.show(rank.finish(() => s.finish(), s.run.lapMs!));
+    rank.show(rank.finish(() => s.finish(), s.run.lapMs!, store));
     expect(board.log[0]!.show!.kind).toBe('first');
     expect(board.kinds()).toEqual(['-']);
     expect(submit).not.toHaveBeenCalled();
@@ -433,7 +436,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     rank.connect(uploader);
     const s = finishedRun(store, true);
     const lapMs = s.run.lapMs!;
-    rank.show(rank.finish(() => s.finish(), lapMs));
+    rank.show(rank.finish(() => s.finish(), lapMs, store));
     expect(board.kinds()).toEqual(['pending']);
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]![0]).toMatchObject({ trackId: 'proving', surface: 'dry', carId: CAR.id, clientLapMs: lapMs });
@@ -450,7 +453,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     rank.connect(uploader);
     const s = finishedRun(store, true);
     const lapMs = s.run.lapMs!;
-    rank.show(rank.finish(() => s.finish(), lapMs));
+    rank.show(rank.finish(() => s.finish(), lapMs, store));
     expect(board.kinds()).toEqual(['login']);
     expect(submit).not.toHaveBeenCalled();
     // 계정 화면(5단계)이 할 차례: 로그인 → 결과 판 「확인 중」 → 결과 판의 판을 먼저 올린다

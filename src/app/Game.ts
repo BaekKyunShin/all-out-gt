@@ -1022,7 +1022,7 @@ export class Game {
       if (c.run !== finished) return;
       // 내다가 실패해도 결과 판·결과 화면은 띄운다(결승 뒤에는 일시정지도 안 되어 갇힌다).
       // 온라인 기록판에 올릴 판이면 저장 바로 뒤 여기서 올리기를 시작한다(조작 기록 검사·요청도 결승 프레임이 아니라 이 미룬 작업에서).
-      const board = this.onlineRank.finish(() => c.finish(), finished.lapMs ?? 0);
+      const board = this.onlineRank.finish(() => c.finish(), finished.lapMs ?? 0, c.store);
       if (this.challenge !== c || this.kind !== 'challenge' || this.mode !== 'race') return;
       this.onlineRank.show(board);
       if (board.view.kind === 'best') this.rewardVoice?.record();

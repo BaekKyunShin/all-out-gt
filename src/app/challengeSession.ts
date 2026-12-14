@@ -65,7 +65,8 @@ export class ChallengeSession {
    * (타워의 「직전」 칸은 없다).
    */
   previousMs: number | undefined;
-  private readonly store: GhostStore;
+  /** 이 묶음의 기록 도전 사본(만들 때의 계정 사본 — 달리는 사이 계정이 바뀌어도 판은 여기에 낸다). */
+  readonly store: GhostStore;
   private readonly setup: ChallengeSetup;
   /** 판마다 차를 세울 시작 상태(soloStart — 검증 서버도 기록의 칸으로 같은 것을 낸다). */
   private readonly start: SoloStart;

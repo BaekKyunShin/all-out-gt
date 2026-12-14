@@ -116,10 +116,10 @@ function perAccount() {
   return { a: copies.get(1)!, b: copies.get(2)!, account, server, uploader };
 }
 
-/** 저장소에 한 판을 내고 결승 직후처럼 afterFinish를 부른다. */
+/** 저장소에 한 판을 내고 결승 직후처럼 afterFinish를 부른다(그 판을 낸 사본 = store). */
 function finish(store: GhostStore, uploader: Uploader, e: GhostEntry) {
   store.submit(e);
-  return uploader.afterFinish(e);
+  return uploader.afterFinish(e, store);
 }
 
 /** 그 판의 차별 최고 올림 상태. */
@@ -206,7 +206,7 @@ describe('afterFinish — 올릴 판인지', () => {
   ])('%s → undefined(순위 줄 없음), 요청하지 않는다', async (_why, make) => {
     const { store, server, uploader } = setup();
     const e = make(store);
-    expect(uploader.afterFinish(e)).toBeUndefined();
+    expect(uploader.afterFinish(e, store)).toBeUndefined();
     await settle();
     expect(server.calls).toHaveLength(0);
   });
@@ -247,17 +247,35 @@ describe('afterFinish — 올릴 판인지', () => {
     expect(server.calls.map((c) => c.body)).toEqual([submissionOf(e)]);
   });
 
-  it('계정 사본이 없으면 올릴 것이 없다 — afterFinish는 undefined, flush는 요청하지 않는다', async () => {
+  it('지금 계정 사본이 없으면 flush는 요청하지 않는다', async () => {
     const store = testGhosts(new MemStorage());
     const account = new AccountState(null);
     account.set({ id: 1, nickname: '김GT' });
     const server = fakeServer();
     const uploader = new Uploader(server.api, () => undefined, account);
-    const e = run(90000);
-    store.submit(e);
-    expect(uploader.afterFinish(e)).toBeUndefined();
+    store.submit(run(90000));
     await uploader.flush();
     expect(server.calls).toHaveLength(0);
+  });
+
+  it.each<[string, (account: AccountState) => void]>([
+    ['로그아웃', (account) => account.clear()],
+    ['다른 계정으로 로그인', (account) => account.set({ id: 2, nickname: '을' })],
+  ])('판을 낸 사본이 결승 때 지금 계정 사본이 아니면(달리는 사이 %s) 요청 없이 failed — 그 사본에 남아 그 계정으로 돌아오면 올린다', async (_why, change) => {
+    const { a, b, account, server, uploader } = perAccount();
+    const e = run(90000);
+    a.submit(e);
+    change(account);
+    const r = uploader.afterFinish(e, a);
+    expect(r?.state).toEqual({ kind: 'failed' });
+    await expect(r?.done).resolves.toEqual({ kind: 'failed' });
+    expect(server.calls).toHaveLength(0);
+    expect(a.pending(SIM_VERSION).map(uploadKey)).toEqual([uploadKey(e)]);
+    expect(b.pending(SIM_VERSION)).toEqual([]);
+    account.set({ id: 1, nickname: '갑' });
+    server.auto = () => ranked(1);
+    await uploader.flush();
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(e)]);
   });
 
   it('첫 기록이 아니어도 이 차로는 가장 빠르면 올린다', () => {
@@ -364,7 +382,7 @@ describe('afterFinish — 서버 답', () => {
     const uploader = new Uploader({ submit: () => Promise.reject(new Error('버그')) }, () => store, account);
     const e = run(90000);
     store.submit(e);
-    await expect(uploader.afterFinish(e)!.done).resolves.toEqual({ kind: 'failed' });
+    await expect(uploader.afterFinish(e, store)!.done).resolves.toEqual({ kind: 'failed' });
     expect(upload(store, e)).toBe('pending');
     expect(error).toHaveBeenCalled();
   });

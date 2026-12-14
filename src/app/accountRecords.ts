@@ -1,7 +1,7 @@
 import type { AccountState } from '../online/account';
 import { accountKey, accountKeysIn, type StorageKeys } from '../save/accountKeys';
 import { DeferredWriter } from '../save/deferredWriter';
-import { GhostStore } from '../save/ghostStore';
+import { GhostStore, type PendingUpload } from '../save/ghostStore';
 import { RaceStore } from '../save/raceStore';
 import type { StorageEventSource, StorageLike } from '../save/store';
 import { SIM_VERSION } from '../sim/version';
@@ -11,6 +11,13 @@ interface AccountCopy {
   readonly id: number;
   readonly ghosts: GhostStore;
   readonly race: RaceStore;
+}
+
+/** 로그인 전 기록 도전 사본(memory): 올릴 것이 없다 — 손님은 기록을 올리지 않는다(결과 판에 순위 줄이 없다). */
+class GuestGhosts extends GhostStore {
+  override pending(): PendingUpload[] {
+    return [];
+  }
 }
 
 /** 이 탭에서 연 사본과 그 사본의 다른 탭 듣기 끊기. */
@@ -65,7 +72,7 @@ export class AccountRecords {
 
   /** 저장소 없는 기록 도전 사본(로그인 전 자동 주행 — E2E·시험): 저장도 올리기도 하지 않는다. 페이지 동안 같은 것(다음 판의 반투명한 차). */
   memory(): GhostStore {
-    return (this.mem ??= new GhostStore(null, '', this.writer));
+    return (this.mem ??= new GuestGhosts(null, '', this.writer));
   }
 
   /**
