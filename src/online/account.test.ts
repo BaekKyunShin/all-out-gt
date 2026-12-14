@@ -439,6 +439,44 @@ describe('stamp · clearIf — 보낼 때의 상태가 그대로일 때만 지�
   });
 });
 
+describe('stamp · setIf — 보낼 때의 상태가 그대로일 때만 답의 계정으로 바로잡기(쿠키가 기억과 다른 계정)', () => {
+  it('표식을 받은 뒤 아무 일도 없었으면 그 계정으로 두고(저장 · 이 탭 알림) 참', () => {
+    const mem = storedAs('김GT', 7);
+    const account = new AccountState(mem);
+    const from: string[] = [];
+    account.subscribe((_a, f) => from.push(f));
+    expect(account.setIf(account.stamp(), acct('박GT', 8))).toBe(true);
+    expect([account.id, account.nickname]).toEqual([8, '박GT']);
+    expect(mem.getItem(ACCOUNT_KEY)).toBe(stored('박GT', 8));
+    expect(account.lastNickname).toBe('박GT');
+    expect(from).toEqual(['here']);
+  });
+
+  it.each<[string, (a: AccountState) => void]>([
+    ['로그아웃', (a) => a.clear()],
+    ['같은 계정으로 다시 로그인(값은 그대로)', (a) => a.set(acct('김GT', 7))],
+  ])('표식을 받은 뒤 %s 했으면 바꾸지 않고 거짓', (_why, change) => {
+    const account = new AccountState(storedAs('김GT', 7));
+    const stamp = account.stamp();
+    change(account);
+    const now = account.id;
+    expect(account.setIf(stamp, acct('박GT', 8))).toBe(false);
+    expect(account.id).toBe(now);
+  });
+
+  it('표식을 받은 뒤 다른 탭이 로그인을 바꿨으면 바꾸지 않는다', () => {
+    const mem = storedAs('김GT', 7);
+    const win = new FakeWindow();
+    const account = new AccountState(mem);
+    account.listen(win);
+    const stamp = account.stamp();
+    mem.setItem(ACCOUNT_KEY, stored('다른닉', 9));
+    win.fire(ACCOUNT_KEY);
+    expect(account.setIf(stamp, acct('박GT', 8))).toBe(false);
+    expect(account.id).toBe(9);
+  });
+});
+
 describe('마지막 닉네임 — 로그인 카드를 열면 로그인 탭에 미리 채운다(로그아웃 뒤에도 남는다)', () => {
   /** 마지막 닉네임만 기억된 저장소(로그아웃한 뒤의 꼴). */
   function lastOnly(nickname: string): MemStorage {

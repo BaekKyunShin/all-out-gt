@@ -35,8 +35,8 @@ const same = (a: AccountAnswer | undefined, b: AccountAnswer | undefined): boole
 /**
  * 이 브라우저의 로그인 상태(설계 3-2). 로그인 열쇠는 HttpOnly 쿠키라 스크립트가 못 읽으니, 계정 번호(계정별 사본 키)와 화면에 띄울 닉네임만
  * 따로 기억한다(`{"nickname":"…","id":N}` — 비밀 아님, 서버가 진실. 번호가 없는 옛 꼴은 로그인 전으로 읽는다). 로그인이 풀렸으면 서버에 묻는 요청
- * (「내 기록」 받기·올리기)이 auth로 알려 clearIf로 지운다. 다른 탭의 로그인·로그아웃은 listen으로 따라간다. 기억이 없는데 쿠키가 살아 있으면
- * 다시 로그인할 때까지 모른다. 저장소가 없거나 쓰기에 실패하면 메모리에만 둔다(그 실행 동안만
+ * (「내 기록」 받기·올리기)이 auth로 알려 clearIf로 지운다. 쿠키가 기억과 다른 계정이면 「내 기록」 답의 계정으로 setIf. 다른 탭의 로그인·로그아웃은
+ * listen으로 따라간다. 기억이 없는데 쿠키가 살아 있으면 다시 로그인할 때까지 모른다. 저장소가 없거나 쓰기에 실패하면 메모리에만 둔다(그 실행 동안만
  * 로그인 상태가 남는다). 마지막으로 로그인한 닉네임(lastNickname)은 따로 기억한다(LAST_NICK_KEY — `{"nickname":"…"}`, 저장소 규칙은 같다).
  */
 export class AccountState {
@@ -48,7 +48,7 @@ export class AccountState {
   private readonly listeners = new Set<(account: AccountAnswer | undefined, from: AccountChangeFrom) => void>();
   /**
    * 새로 알게 될 때마다 오른다(set·clear — 값이 같아도 — · 다른 탭의 바뀜).
-   * 요청(기록 올리기·「내 기록」 받기)은 stamp·clearIf로 보낼 때의 번호와 답이 온 때의 번호가 같을 때만 늦은 auth를 쓴다 — 날아가는 동안 더 새로 안 것을 덮지 않게.
+   * 요청(기록 올리기·「내 기록」 받기)은 stamp·clearIf·setIf로 보낼 때의 번호와 답이 온 때의 번호가 같을 때만 늦은 답을 쓴다 — 날아가는 동안 더 새로 안 것을 덮지 않게.
    */
   private epoch = 0;
 
@@ -119,6 +119,16 @@ export class AccountState {
   clearIf(stamp: number): boolean {
     if (stamp !== this.epoch) return false;
     this.clear();
+    return true;
+  }
+
+  /**
+   * 표식을 받은 뒤 바뀐 것이 없을 때만 그 계정으로 둔다(뒀으면 참). 쿠키의 계정이 기억과 다를 때(RecordSync — 「내 기록」 답의 계정) 쓴다:
+   * 다른 탭의 로그인 기억 쓰기가 용량에 걸려 삼켜지면 이 탭은 옛 계정을 기억한 채로 남는다.
+   */
+  setIf(stamp: number, answer: AccountAnswer): boolean {
+    if (stamp !== this.epoch) return false;
+    this.set(answer);
     return true;
   }
 

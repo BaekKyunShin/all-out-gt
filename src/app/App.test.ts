@@ -96,14 +96,21 @@ describe('startRecordSync(첫 화면 공개가 시작된 뒤 「내 기록」 �
   }
   const noEvents: StorageEventSource = { addEventListener: () => {}, removeEventListener: () => {} };
 
-  /** App과 같은 온라인 묶음(진짜 계정·사본·올리기·동기화 + 가짜 fetch). 계정 7로 로그인을 기억한 채 시작한다. */
-  function online() {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * App과 같은 온라인 묶음(진짜 계정·사본·올리기·동기화 + 가짜 fetch). 계정 7로 로그인을 기억한 채 시작한다.
+   * 쿠키의 계정은 cookie(없으면 기억한 계정 — 「내 기록」 답의 계정).
+   */
+  function online(cookie?: AccountAnswer) {
     const mem = new MemStorage();
     mem.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: '달리는사람' }));
     const asked: string[] = [];
     const fetchFn = vi.fn((url: RequestInfo | URL) => {
       asked.push(String(url));
-      const account = JSON.parse(mem.getItem(ACCOUNT_KEY)!) as AccountAnswer;
+      const account = cookie ?? (JSON.parse(mem.getItem(ACCOUNT_KEY)!) as AccountAnswer);
       return Promise.resolve(new Response(JSON.stringify({ ...account, challenge: [], race: [] }), { status: 200 }));
     });
     const api = httpApi('/api', fetchFn as typeof fetch);
@@ -136,6 +143,27 @@ describe('startRecordSync(첫 화면 공개가 시작된 뒤 「내 기록」 �
     await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
     expect(o.asked).toHaveLength(2);
     expect(o.records.current?.id).toBe(8);
+  });
+
+  it('기억한 계정(7)과 쿠키의 계정(8)이 다르면 답의 계정으로 바로잡고 그 사본으로 다시 받는다 — 기억한 계정의 판은 보내지 않는다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const o = online({ id: 8, nickname: '두번째' });
+    o.records.current!.race.add({
+      id: '00000000-0000-4000-8000-000000000001',
+      trackId: 'coast',
+      carId: 'mazda-rx7',
+      timeOfDay: 'day',
+      weather: 'clear',
+      bestLapMs: 90_000,
+      won: false,
+      distanceKm: 10,
+    });
+    startRecordSync(o.sync, o.records);
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    expect([o.account.id, o.account.nickname]).toEqual([8, '두번째']);
+    expect(o.records.current?.id).toBe(8);
+    expect(o.asked).toEqual(['/api/records', '/api/records']);
+    expect(JSON.parse(o.mem.getItem(ACCOUNT_KEY)!)).toEqual({ nickname: '두번째', id: 8 });
   });
 });
 

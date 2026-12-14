@@ -10,7 +10,7 @@ import type { ApiResult } from './api';
 import { RecordSync } from './recordSync';
 import type { MyChallengeRow, MyRecordsAnswer, RaceResult, RaceTrackRow } from './types';
 
-/** 계정 기록 동기화(계획 Task 2.6): ① 못 보낸 레이스 판 보내기 → ② 「내 기록」 받아 합치기 → ③ 기록 도전 올리기. */
+/** 계정 기록 동기화(계획 Task 2.6): ① 「내 기록」 받아 합치기(답의 계정 확인) → ② 못 보낸 레이스 판 보내기 → ③ 기록 도전 올리기. */
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const race = (n: number): RaceResult => ({
@@ -134,24 +134,27 @@ describe('RecordSync.sync — 차례', () => {
     expect(sync.status).toBe('idle');
   });
 
-  it('① 못 보낸 레이스 판을 옛것부터 하나씩 보내고 → ② 「내 기록」을 받아 두 사본에 합치고 → ③ 기록 도전을 올린다', async () => {
+  it('① 「내 기록」을 받아 두 사본에 합치고(답의 계정을 먼저 본다) → ② 못 보낸 레이스 판을 옛것부터 하나씩 보내고 → ③ 기록 도전을 올린다', async () => {
     const { copy, api, sync, statuses } = setup();
     copy.race.add(race(1));
     copy.race.add(race(2));
     const first = deferred<ApiResult<null>>();
     api.raceReply = (r) => (r.id === uuid(1) ? first.promise : OK);
     const done = sync.sync();
-    await Promise.resolve();
-    expect(api.log).toEqual(['race 1']);
+    await vi.waitFor(() => expect(api.log).toEqual(['records', 'race 1']));
     expect(sync.status).toBe('loading');
     first.resolve(OK);
     await done;
-    expect(api.log).toEqual(['race 1', 'race 2', 'records', 'upload']);
+    expect(api.log).toEqual(['records', 'race 1', 'race 2', 'upload']);
     expect(copy.race.unsent()).toEqual([]);
-    expect(copy.race.stats().races).toBe(3); // 보낸 두 판은 서버 답(3판)에 들었다
+    expect(copy.race.stats().races).toBe(5); // 서버 답 3판 + 답 뒤에 보낸 두 판(다음 답까지 이 PC의 판으로 센다)
     expect(copy.ghosts.slot('coast', 'dry')?.cars['mazda-rx7']?.upload).toBe('done');
     expect(sync.status).toBe('ready');
     expect(statuses).toEqual(['loading', 'ready']);
+    // 다음 받기: 보낸 두 판은 그 답에 들었으니 두 번 세지 않는다
+    api.recordsReply = () => answer({ race: [row(5)] });
+    await sync.sync();
+    expect(copy.race.stats().races).toBe(5);
   });
 
   it('서버가 결코 받지 않는 판(400 body 등)은 버리고 경고한 뒤 다음 판을 보낸다', async () => {
@@ -162,22 +165,22 @@ describe('RecordSync.sync — 차례', () => {
     api.raceReply = (r) => (r.id === uuid(1) ? { ok: false, error: 'server', detail: 'body' } : OK);
     api.recordsReply = () => answer({ race: [row(1)] });
     await sync.sync();
-    expect(api.log).toEqual(['race 1', 'race 2', 'records', 'upload']);
+    expect(api.log).toEqual(['records', 'race 1', 'race 2', 'upload']);
     expect(copy.race.unsent()).toEqual([]);
-    expect(copy.race.stats().races).toBe(1);
+    expect(copy.race.stats().races).toBe(2); // 서버 1판 + 보낸 판 2(버린 판 1은 세지 않는다)
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ['한도', { ok: false, error: 'limited', retryAfterSec: 60 }],
     ['서버 오류', { ok: false, error: 'server', detail: 'server' }],
-  ] as const)('%s면 보내기를 멈추지만 받기·올리기는 한다 — 남은 판은 다음에(사본엔 그대로 센다)', async (_, fail) => {
+  ] as const)('%s면 보내기를 멈추지만 올리기는 한다 — 남은 판은 다음에(사본엔 그대로 센다)', async (_, fail) => {
     const { copy, api, sync } = setup();
     copy.race.add(race(1));
     copy.race.add(race(2));
     api.raceReply = () => fail;
     await sync.sync();
-    expect(api.log).toEqual(['race 1', 'records', 'upload']);
+    expect(api.log).toEqual(['records', 'race 1', 'upload']);
     expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(1), uuid(2)]);
     expect(copy.race.stats().races).toBe(5);
     expect(sync.status).toBe('ready');
@@ -190,21 +193,21 @@ describe('RecordSync.sync — 차례', () => {
     const first = deferred<ApiResult<null>>();
     api.raceReply = () => first.promise;
     const done = sync.sync();
-    await vi.waitFor(() => expect(api.log).toEqual(['race 1']));
+    await vi.waitFor(() => expect(api.log).toEqual(['records', 'race 1']));
     account.clear();
     account.set({ id: 8, nickname: '박GT' });
     first.resolve(OK);
     await done;
-    expect(api.log).toEqual(['race 1']);
+    expect(api.log).toEqual(['records', 'race 1']);
     expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(2)]);
   });
 
-  it('보내다 닿지 못하면(offline) 이번 동기화를 멈춘다 — 받기·올리기 없이 failed, 사본 그대로', async () => {
+  it('보내다 닿지 못하면(offline) 이번 동기화를 멈춘다 — 올리기 없이 failed, 판은 남는다', async () => {
     const { copy, api, uploader, sync } = setup();
     copy.race.add(race(1));
     api.raceReply = () => ({ ok: false, error: 'offline' });
     await sync.sync();
-    expect(api.log).toEqual(['race 1']);
+    expect(api.log).toEqual(['records', 'race 1']);
     expect(uploader.flush).not.toHaveBeenCalled();
     expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(1)]);
     expect(sync.status).toBe('failed');
@@ -230,7 +233,7 @@ describe('RecordSync.sync — 차례', () => {
     a.copy.race.add(race(1));
     a.api.raceReply = () => ({ ok: false, error: 'auth' });
     await a.sync.sync();
-    expect(a.api.log).toEqual(['race 1']);
+    expect(a.api.log).toEqual(['records', 'race 1']);
     expect(a.account.id).toBeUndefined();
 
     const b = setup();
@@ -241,32 +244,60 @@ describe('RecordSync.sync — 차례', () => {
     expect(b.sync.status).toBe('idle');
   });
 
-  it('답의 계정 번호가 사본과 다르면(쿠키가 다른 계정 — 이 탭이 모르는 다른 탭의 로그인) 답을 버리고 올리지도 않는다 — failed, 사본 그대로', async () => {
+  it('답의 계정이 기억과 다르면(쿠키가 다른 계정 — 다른 탭의 로그인 기억 쓰기가 삼켜졌다) 답의 계정으로 바로잡고 멈춘다 — 이 사본에 합치지도, 판을 보내지도, 올리지도 않는다', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { copy, api, uploader, sync } = setup();
-    api.recordsReply = () => answer({ id: 8 });
+    const { copy, account, api, uploader, sync } = setup();
+    copy.race.add(race(1));
+    api.recordsReply = () => answer({ id: 8, nickname: '박GT' });
     await sync.sync();
-    expect(sync.status).toBe('failed');
+    expect([account.id, account.nickname]).toEqual([8, '박GT']);
+    expect(api.log).toEqual(['records']);
     expect(uploader.flush).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(copy.race.stats().races).toBe(0);
+    expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(1)]);
+    expect(copy.race.stats().races).toBe(1);
     expect(copy.ghosts.slot('coast', 'dry')).toBeUndefined();
   });
 
-  it('보낸 뒤 받기 전에 계정이 바뀌었으면 받지도 올리지도 않는다(바뀐 계정의 로그인으로 묻지 않게)', async () => {
+  it('답을 기다리는 사이 로그인 상태가 바뀌었으면 답의 계정으로 덮지 않는다(더 새로 안 것을 지킨다)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { account, api, uploader, sync } = setup();
+    const reply = deferred<ApiResult<MyRecordsAnswer>>();
+    api.recordsReply = () => reply.promise;
+    const done = sync.sync();
+    await vi.waitFor(() => expect(api.log).toEqual(['records']));
+    account.clear();
+    reply.resolve(answer({ id: 8, nickname: '박GT' }));
+    await done;
+    expect(account.id).toBeUndefined();
+    expect(uploader.flush).not.toHaveBeenCalled();
+  });
+
+  it('번호는 같고 닉네임만 다르면 닉네임을 바로잡고 이어 간다(같은 사본)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { account, api, sync } = setup();
+    api.recordsReply = () => answer({ nickname: '김GT2' });
+    await sync.sync();
+    expect([account.id, account.nickname]).toEqual([7, '김GT2']);
+    expect(api.log).toEqual(['records', 'upload']);
+    expect(sync.status).toBe('ready');
+  });
+
+  it('받은 뒤 보내기 전에 계정이 바뀌었으면 보내지도 올리지도 않는다(바뀐 계정의 로그인으로 보내지 않게)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { copy, account, api, uploader, sync } = setup();
     copy.race.add(race(1));
-    const first = deferred<ApiResult<null>>();
-    api.raceReply = () => first.promise;
+    const reply = deferred<ApiResult<MyRecordsAnswer>>();
+    api.recordsReply = () => reply.promise;
     const done = sync.sync();
-    await vi.waitFor(() => expect(api.log).toEqual(['race 1']));
+    await vi.waitFor(() => expect(api.log).toEqual(['records']));
     account.clear();
     account.set({ id: 8, nickname: '박GT' });
-    first.resolve(OK);
+    reply.resolve(answer());
     await done;
-    expect(api.log).toEqual(['race 1']);
+    expect(api.log).toEqual(['records']);
     expect(uploader.flush).not.toHaveBeenCalled();
-    expect(copy.race.unsent()).toEqual([]);
+    expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(1)]);
   });
 
   it('받는 사이 계정이 바뀌면 그 사본의 상태를 알리지 않는다 — 지금 상태는 idle', async () => {
@@ -419,11 +450,11 @@ describe('RecordSync.raceFinished — 레이스 결승', () => {
     api.recordsReply = () => answer();
     api.log.length = 0;
     await sync.raceFinished(finished);
-    expect(api.log).toEqual(['race new', 'records', 'upload']);
+    expect(api.log).toEqual(['records', 'race new', 'upload']);
     expect(sync.status).toBe('ready');
   });
 
-  it('받는 중에 결승하면 겹쳐 보내지 않고 받기가 끝난 뒤 보낸다 — 다음 답에 든 그 판은 두 번 세지 않는다', async () => {
+  it('받는 중에 결승하면 겹쳐 보내지 않고 받기가 끝난 뒤 보낸다(같은 차례 안 — 올리기 전) — 다음 답에 든 그 판은 두 번 세지 않는다', async () => {
     const { copy, api, sync } = setup();
     const reply = deferred<ApiResult<MyRecordsAnswer>>();
     api.recordsReply = () => reply.promise;
@@ -433,7 +464,7 @@ describe('RecordSync.raceFinished — 레이스 결승', () => {
     expect(copy.race.stats().races).toBe(1);
     reply.resolve(answer({ race: [row(3)] }));
     await Promise.all([loading, racing]);
-    expect(api.log).toEqual(['records', 'upload', 'race new']);
+    expect(api.log).toEqual(['records', 'race new', 'upload']);
     expect(api.maxFlying).toBe(1);
     expect(copy.race.stats().races).toBe(4);
     api.recordsReply = () => answer({ race: [row(3), { trackId: 'city', races: 1, wins: 1, distanceKm: 12.345 }] });
