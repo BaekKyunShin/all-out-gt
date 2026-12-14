@@ -1,0 +1,371 @@
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import type { RaceSummary } from '../app/Game';
+import { DeferredWriter } from '../save/deferredWriter';
+import { GhostStore, type GhostEntry } from '../save/ghostStore';
+import { STILL_MOTION } from '../save/ghostTestKit';
+import { RaceStore } from '../save/raceStore';
+import { SIM_VERSION } from '../sim/version';
+import { AccountState } from './account';
+import type { ApiResult } from './api';
+import { RecordSync } from './recordSync';
+import type { MyChallengeRow, MyRecordsAnswer, RaceResult, RaceTrackRow } from './types';
+
+/** 계정 기록 동기화(계획 Task 2.6): ① 못 보낸 레이스 판 보내기 → ② 「내 기록」 받아 합치기 → ③ 기록 도전 올리기. */
+
+const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const race = (n: number): RaceResult => ({
+  id: uuid(n),
+  trackId: 'coast',
+  carId: 'mazda-rx7',
+  timeOfDay: 'day',
+  weather: 'clear',
+  bestLapMs: 90_000,
+  won: false,
+  distanceKm: 10,
+});
+const row = (races: number): RaceTrackRow => ({ trackId: 'coast', races, wins: 0, distanceKm: races * 10 });
+const challengeRow: MyChallengeRow = {
+  sim: SIM_VERSION,
+  trackId: 'coast',
+  surface: 'dry',
+  carId: 'mazda-rx7',
+  assists: 0,
+  lapMs: 88_000,
+  date: '2026-12-10T00:00:00.000Z',
+  inputs: 'SRV',
+};
+const answer = (over: Partial<MyRecordsAnswer> = {}): ApiResult<MyRecordsAnswer> => ({
+  ok: true,
+  value: { id: 7, nickname: '김GT', challenge: [challengeRow], race: [row(3)], ...over },
+});
+const OK: ApiResult<null> = { ok: true, value: null };
+/** 기록 도전 한 판(사본에 직접 낸다). */
+const ghostRun = (lapMs: number): GhostEntry => ({
+  format: 1,
+  sim: SIM_VERSION,
+  trackId: 'coast',
+  surface: 'dry',
+  carId: 'mazda-rx7',
+  paint: 0,
+  timeOfDay: 'day',
+  weather: 'clear',
+  assists: 0,
+  lapMs,
+  date: '2026-12-14T00:00:00.000Z',
+  motion: STILL_MOTION,
+  inputs: 'AAAA',
+  marks: '',
+});
+
+/** 손으로 풀 수 있는 약속. */
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+/** 가짜 서버: 부른 차례를 log에, 답은 바꿔 끼우는 함수로(약속도 된다). 동시에 날아가는 요청 수의 최대를 잰다. */
+function fakeApi() {
+  const api = {
+    log: [] as string[],
+    flying: 0,
+    maxFlying: 0,
+    raceReply: (_r: RaceResult): ApiResult<null> | Promise<ApiResult<null>> => OK,
+    recordsReply: (): ApiResult<MyRecordsAnswer> | Promise<ApiResult<MyRecordsAnswer>> => answer(),
+    sent: [] as RaceResult[],
+    async race(r: RaceResult): Promise<ApiResult<null>> {
+      api.log.push(r.id.startsWith('00000000-') ? `race ${Number(r.id.slice(-12))}` : 'race new');
+      api.sent.push(r);
+      return api.track(api.raceReply(r));
+    },
+    async myRecords(): Promise<ApiResult<MyRecordsAnswer>> {
+      api.log.push('records');
+      return api.track(api.recordsReply());
+    },
+    async track<T>(p: T | Promise<T>): Promise<T> {
+      api.maxFlying = Math.max(api.maxFlying, ++api.flying);
+      try {
+        return await p;
+      } finally {
+        api.flying--;
+      }
+    },
+  };
+  return api;
+}
+
+/** 계정 7의 사본(메모리 저장소 — 다른 계정이면 사본 없음)·가짜 서버·가짜 올리기·동기화 한 벌. login이 거짓이면 로그인 전. */
+function setup(login = true) {
+  const writer = new DeferredWriter(() => false);
+  const copy = { id: 7, ghosts: new GhostStore(null, '', writer), race: new RaceStore(null, '', writer) };
+  const account = new AccountState(null);
+  if (login) account.set({ id: 7, nickname: '김GT' });
+  const records = {
+    get current() {
+      return account.id === copy.id ? copy : undefined;
+    },
+  };
+  const api = fakeApi();
+  const uploader = {
+    flush: vi.fn(() => {
+      api.log.push('upload');
+      return Promise.resolve();
+    }),
+  };
+  const sync = new RecordSync(api, account, records, uploader);
+  const statuses: string[] = [];
+  sync.subscribe((s) => statuses.push(s));
+  return { copy, account, api, uploader, sync, statuses };
+}
+
+const finished = { position: 1, totalCars: 8, bestLapMs: 91_234.5, distanceM: 12_345, carId: 'bmw-m4-csl', timeOfDay: 'night', weather: 'rain', trackId: 'city' } as const;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('RecordSync.sync — 차례', () => {
+  it('로그인 전이면 아무것도 하지 않는다(요청 없음 · 상태 idle)', async () => {
+    const { api, uploader, sync } = setup(false);
+    await sync.sync();
+    expect(api.log).toEqual([]);
+    expect(uploader.flush).not.toHaveBeenCalled();
+    expect(sync.status).toBe('idle');
+  });
+
+  it('① 못 보낸 레이스 판을 옛것부터 하나씩 보내고 → ② 「내 기록」을 받아 두 사본에 합치고 → ③ 기록 도전을 올린다', async () => {
+    const { copy, api, sync, statuses } = setup();
+    copy.race.add(race(1));
+    copy.race.add(race(2));
+    const first = deferred<ApiResult<null>>();
+    api.raceReply = (r) => (r.id === uuid(1) ? first.promise : OK);
+    const done = sync.sync();
+    await Promise.resolve();
+    expect(api.log).toEqual(['race 1']);
+    expect(sync.status).toBe('loading');
+    first.resolve(OK);
+    await done;
+    expect(api.log).toEqual(['race 1', 'race 2', 'records', 'upload']);
+    expect(copy.race.unsent()).toEqual([]);
+    expect(copy.race.stats().races).toBe(3); // 보낸 두 판은 서버 답(3판)에 들었다
+    expect(copy.ghosts.slot('coast', 'dry')?.cars['mazda-rx7']?.upload).toBe('done');
+    expect(sync.status).toBe('ready');
+    expect(statuses).toEqual(['loading', 'ready']);
+  });
+
+  it('서버가 결코 받지 않는 판(400 body 등)은 버리고 경고한 뒤 다음 판을 보낸다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { copy, api, sync } = setup();
+    copy.race.add(race(1));
+    copy.race.add(race(2));
+    api.raceReply = (r) => (r.id === uuid(1) ? { ok: false, error: 'server', detail: 'body' } : OK);
+    api.recordsReply = () => answer({ race: [row(1)] });
+    await sync.sync();
+    expect(api.log).toEqual(['race 1', 'race 2', 'records', 'upload']);
+    expect(copy.race.unsent()).toEqual([]);
+    expect(copy.race.stats().races).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['한도', { ok: false, error: 'limited', retryAfterSec: 60 }],
+    ['서버 오류', { ok: false, error: 'server', detail: 'server' }],
+  ] as const)('%s면 보내기를 멈추지만 받기·올리기는 한다 — 남은 판은 다음에(사본엔 그대로 센다)', async (_, fail) => {
+    const { copy, api, sync } = setup();
+    copy.race.add(race(1));
+    copy.race.add(race(2));
+    api.raceReply = () => fail;
+    await sync.sync();
+    expect(api.log).toEqual(['race 1', 'records', 'upload']);
+    expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(1), uuid(2)]);
+    expect(copy.race.stats().races).toBe(5);
+    expect(sync.status).toBe('ready');
+  });
+
+  it('보내는 사이 계정이 바뀌면 남은 판을 보내지 않고 멈춘다(그 판을 다른 계정의 로그인으로 보내지 않게)', async () => {
+    const { copy, account, api, sync } = setup();
+    copy.race.add(race(1));
+    copy.race.add(race(2));
+    const first = deferred<ApiResult<null>>();
+    api.raceReply = () => first.promise;
+    const done = sync.sync();
+    await vi.waitFor(() => expect(api.log).toEqual(['race 1']));
+    account.clear();
+    account.set({ id: 8, nickname: '박GT' });
+    first.resolve(OK);
+    await done;
+    expect(api.log).toEqual(['race 1']);
+    expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(2)]);
+  });
+
+  it('보내다 닿지 못하면(offline) 이번 동기화를 멈춘다 — 받기·올리기 없이 failed, 사본 그대로', async () => {
+    const { copy, api, uploader, sync } = setup();
+    copy.race.add(race(1));
+    api.raceReply = () => ({ ok: false, error: 'offline' });
+    await sync.sync();
+    expect(api.log).toEqual(['race 1']);
+    expect(uploader.flush).not.toHaveBeenCalled();
+    expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(1)]);
+    expect(sync.status).toBe('failed');
+  });
+
+  it('받다 닿지 못하거나 서버 오류면 failed — 사본은 그대로, 올리기는 서버 오류일 때만', async () => {
+    const { copy, api, uploader, sync } = setup();
+    copy.ghosts.submit(ghostRun(95_000));
+    api.recordsReply = () => ({ ok: false, error: 'offline' });
+    await sync.sync();
+    expect(sync.status).toBe('failed');
+    expect(uploader.flush).not.toHaveBeenCalled();
+    expect(copy.ghosts.slot('coast', 'dry')?.best?.lapMs).toBe(95_000);
+    api.recordsReply = () => ({ ok: false, error: 'server', detail: 'http 502' });
+    await sync.sync();
+    expect(sync.status).toBe('failed');
+    expect(uploader.flush).toHaveBeenCalledTimes(1);
+    expect(copy.race.stats().races).toBe(0);
+  });
+
+  it('로그인이 풀렸으면(auth) 계정을 지우고 멈춘다 — 보내기에서든 받기에서든', async () => {
+    const a = setup();
+    a.copy.race.add(race(1));
+    a.api.raceReply = () => ({ ok: false, error: 'auth' });
+    await a.sync.sync();
+    expect(a.api.log).toEqual(['race 1']);
+    expect(a.account.id).toBeUndefined();
+
+    const b = setup();
+    b.api.recordsReply = () => ({ ok: false, error: 'auth' });
+    await b.sync.sync();
+    expect(b.api.log).toEqual(['records']);
+    expect(b.account.id).toBeUndefined();
+    expect(b.sync.status).toBe('idle');
+  });
+
+  it('답의 계정 번호가 사본과 다르면(그사이 이 브라우저의 로그인이 바뀜) 답을 버린다 — failed, 사본 그대로', async () => {
+    const { copy, api, sync } = setup();
+    api.recordsReply = () => answer({ id: 8 });
+    await sync.sync();
+    expect(sync.status).toBe('failed');
+    expect(copy.race.stats().races).toBe(0);
+    expect(copy.ghosts.slot('coast', 'dry')).toBeUndefined();
+  });
+
+  it('답의 꼴이 틀려 사본이 받지 않으면 failed(받은 쪽 사본은 합친다)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { copy, api, sync } = setup();
+    api.recordsReply = () => answer({ challenge: 'x' as unknown as MyChallengeRow[] });
+    await sync.sync();
+    expect(sync.status).toBe('failed');
+    expect(copy.ghosts.slot('coast', 'dry')).toBeUndefined();
+    expect(copy.race.stats().races).toBe(3);
+  });
+
+  it('답을 기다리는 사이 보낸 판은 답에 들었는지 모르니 남긴다 — 요청 표는 요청 전에 받는다', async () => {
+    const { copy, api, sync } = setup();
+    const reply = deferred<ApiResult<MyRecordsAnswer>>();
+    api.recordsReply = () => reply.promise;
+    const done = sync.sync();
+    await vi.waitFor(() => expect(api.log).toEqual(['records']));
+    copy.race.add(race(5));
+    copy.race.markSent(uuid(5)); // 다른 길(다른 탭)이 그사이 보냈다
+    reply.resolve(answer({ race: [row(3)] }));
+    await done;
+    expect(copy.race.stats().races).toBe(4);
+  });
+});
+
+describe('RecordSync.sync — 한 번에 하나', () => {
+  it('도는 동안 여러 번 불러도 겹치지 않고 끝난 뒤 한 번만 더 돈다 — 그 약속들은 다시 돈 것까지 끝나야 풀린다', async () => {
+    const { api, sync } = setup();
+    const replies = [deferred<ApiResult<MyRecordsAnswer>>(), deferred<ApiResult<MyRecordsAnswer>>()];
+    let n = 0;
+    api.recordsReply = () => replies[n++]!.promise;
+    const first = sync.sync();
+    await vi.waitFor(() => expect(api.log).toEqual(['records']));
+    let laterDone = false;
+    const later = Promise.all([sync.sync(), sync.sync()]).then(() => (laterDone = true));
+    replies[0]!.resolve(answer());
+    await vi.waitFor(() => expect(api.log).toEqual(['records', 'upload', 'records']));
+    expect(laterDone).toBe(false);
+    replies[1]!.resolve(answer());
+    await Promise.all([first, later]);
+    expect(api.log).toEqual(['records', 'upload', 'records', 'upload']);
+    expect(api.maxFlying).toBe(1);
+  });
+
+  it('예상 못 한 오류가 나도 던지지 않고 failed — 다음 동기화는 다시 돈다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { api, sync } = setup();
+    api.recordsReply = () => {
+      throw new Error('버그');
+    };
+    await expect(sync.sync()).resolves.toBeUndefined();
+    expect(sync.status).toBe('failed');
+    expect(error).toHaveBeenCalledTimes(1);
+    api.recordsReply = () => answer();
+    await sync.sync();
+    expect(sync.status).toBe('ready');
+  });
+});
+
+describe('RecordSync.raceFinished — 레이스 결승', () => {
+  it('로그인 전이면 아무것도 하지 않는다', async () => {
+    const { copy, api, sync } = setup(false);
+    await sync.raceFinished(finished);
+    expect(api.log).toEqual([]);
+    expect(copy.race.stats().races).toBe(0);
+  });
+
+  it('로그인했으면 판 결과(번호 UUID · 1위면 우승 · km)를 사본에 남기고 보낸다 — 이미 받은 사본이면 다시 받지 않는다', async () => {
+    const { copy, api, sync } = setup();
+    await sync.sync();
+    api.log.length = 0;
+    await sync.raceFinished(finished);
+    expect(api.log).toEqual(['race new']);
+    const sent = api.sent[0]!;
+    expect(sent.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(sent).toEqual({ id: sent.id, trackId: 'city', carId: 'bmw-m4-csl', timeOfDay: 'night', weather: 'rain', bestLapMs: 91_234.5, won: true, distanceKm: 12.345 });
+    expect(copy.race.unsent()).toEqual([]);
+    expect(copy.race.stats().races).toBe(4);
+  });
+
+  it('Game의 결승 요약(RaceSummary)을 그대로 넘길 수 있다', () => {
+    expectTypeOf<RaceSummary>().toExtend<Parameters<RecordSync['raceFinished']>[0]>();
+  });
+
+  it('완주 랩이 없으면 bestLapMs null · 1위가 아니면 우승 아님', async () => {
+    const { api, sync } = setup();
+    await sync.sync();
+    const { bestLapMs: _, ...noLap } = finished;
+    await sync.raceFinished({ ...noLap, position: 3 });
+    expect(api.sent[0]).toMatchObject({ bestLapMs: null, won: false });
+  });
+
+  it('아직 받지 못했거나 지난 받기가 실패했으면 결승 때 다시 받는다(다음 계기)', async () => {
+    const { api, sync } = setup();
+    api.recordsReply = () => ({ ok: false, error: 'server', detail: 'server' });
+    await sync.sync();
+    api.recordsReply = () => answer();
+    api.log.length = 0;
+    await sync.raceFinished(finished);
+    expect(api.log).toEqual(['race new', 'records', 'upload']);
+    expect(sync.status).toBe('ready');
+  });
+
+  it('받는 중에 결승하면 겹쳐 보내지 않고 받기가 끝난 뒤 보낸다 — 다음 답에 든 그 판은 두 번 세지 않는다', async () => {
+    const { copy, api, sync } = setup();
+    const reply = deferred<ApiResult<MyRecordsAnswer>>();
+    api.recordsReply = () => reply.promise;
+    const loading = sync.sync();
+    await vi.waitFor(() => expect(api.log).toEqual(['records']));
+    const racing = sync.raceFinished(finished);
+    expect(copy.race.stats().races).toBe(1);
+    reply.resolve(answer({ race: [row(3)] }));
+    await Promise.all([loading, racing]);
+    expect(api.log).toEqual(['records', 'upload', 'race new']);
+    expect(api.maxFlying).toBe(1);
+    expect(copy.race.stats().races).toBe(4);
+    api.recordsReply = () => answer({ race: [row(3), { trackId: 'city', races: 1, wins: 1, distanceKm: 12.345 }] });
+    await sync.sync();
+    expect(copy.race.stats().races).toBe(4);
+  });
+});
