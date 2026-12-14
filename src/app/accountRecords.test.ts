@@ -213,7 +213,7 @@ describe('AccountRecords — 계정 지우기', () => {
     writer.flush();
     expect(mem.keysOf(7)).toEqual([]);
     expect(mem.keysOf(8)).toEqual([accountKey(8, 'race')]);
-    expect(win.count).toBe(1); // 계정 상태만 듣는다
+    expect(win.count).toBe(2); // 계정 상태 · 다른 탭이 지운 사본(묶음)만 듣는다
   });
 
   it('지운 뒤 같은 번호로 다시 열면 빈 새 사본', () => {
@@ -226,6 +226,48 @@ describe('AccountRecords — 계정 지우기', () => {
     account.set({ id: 7, nickname: '김GT' });
     expect(records.current).not.toBe(old);
     expect(records.current?.race.stats().races).toBe(0);
+  });
+});
+
+describe('AccountRecords — 다른 탭이 지운 사본', () => {
+  it('지금이 아닌 연 사본의 키를 다른 탭이 지우면(계정 지우기 · 자리 내기) 닫는다 — 미룬 쓰기·늦은 올림 표시가 키를 다시 만들지 않고, 다시 열면 새 사본', () => {
+    const { mem, win, account, state, writer, records } = setup();
+    account.set({ id: 5, nickname: '갑' });
+    const old = records.current!;
+    const e = entry(90_000);
+    old.ghosts.submit(e);
+    old.race.add(race(1));
+    account.set({ id: 6, nickname: '을' });
+    state.holding = true;
+    old.race.add(race(2));
+    for (const k of mem.keysOf(5)) {
+      mem.removeItem(k);
+      win.fire(k);
+    }
+    state.holding = false;
+    writer.flush();
+    old.ghosts.markUpload(e, 'done');
+    expect(mem.keysOf(5)).toEqual([]);
+    account.set({ id: 5, nickname: '갑' });
+    expect(records.current).not.toBe(old);
+    expect(records.current?.race.stats().races).toBe(0);
+  });
+
+  it('지금 계정 사본 · 키가 남은 사본 · 다른 키의 바뀜에는 닫지 않는다', () => {
+    const { mem, win, account, records } = setup();
+    account.set({ id: 5, nickname: '갑' });
+    const five = records.current!;
+    five.race.add(race(1));
+    account.set({ id: 6, nickname: '을' });
+    const six = records.current!;
+    six.race.add(race(2));
+    win.fire(accountKey(5, 'race'));
+    win.fire('apex-overdrive:save');
+    mem.removeItem(accountKey(6, 'race'));
+    win.fire(accountKey(6, 'race'));
+    expect(records.current).toBe(six);
+    account.set({ id: 5, nickname: '갑' });
+    expect(records.current).toBe(five);
   });
 });
 

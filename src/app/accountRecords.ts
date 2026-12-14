@@ -22,7 +22,8 @@ interface Opened {
 /**
  * 지금 로그인한 계정의 이 PC 사본(로그인 전이면 없음 — 손님은 기록을 남기지 않는다). 계정 상태를 따라(로그인·로그아웃·다른 탭) 바꿔 끼우고 onChange로 알린다.
  * 계정 번호마다 이 탭에 사본 하나 — 같은 키를 두 인스턴스가 쥐면 같은 탭의 쓰기에는 storage 이벤트가 없어 서로 못 보고(올린 판을 다시 올린다),
- * 올리기의 늦은 로그인 확인(Uploader — 사본이 같은지)도 틀린다. 그래서 로그아웃해도 연 사본은 닫지 않고(저장소에도 남는다) 다시 로그인하면 그대로 쓴다.
+ * 올리기의 늦은 로그인 확인(Uploader — 사본이 같은지)도 틀린다. 그래서 로그아웃해도 연 사본은 닫지 않고(저장소에도 남는다) 다시 로그인하면 그대로 쓴다
+ * (다른 탭이 그 키를 지웠을 때만 닫는다 — closeGone).
  * 사본의 쓰기는 모두 같은 쓰개(DeferredWriter — 주행 중 미루기)로. 저장소가 한도에 걸리면 못 보낸 기록이 없는 다른 계정 사본을 지워 자리를 낸다(freeSpace).
  */
 export class AccountRecords {
@@ -46,6 +47,7 @@ export class AccountRecords {
     this.events = events;
     this.now = account.id === undefined ? undefined : this.open(account.id);
     account.subscribe((a) => this.follow(a?.id));
+    events.addEventListener('storage', (e) => this.closeGone(e.key));
   }
 
   /** 지금 계정의 사본(로그인 전이면 undefined). */
@@ -96,15 +98,40 @@ export class AccountRecords {
     return copy;
   }
 
+  /** 이 탭에서 연 그 계정 사본을 닫는다(그 뒤로는 저장소에 쓰지 않고 다른 탭을 듣지 않는다 — 다시 열면 새 사본). */
+  private close(id: number): void {
+    const o = this.opened.get(id);
+    if (!o) return;
+    o.copy.ghosts.close();
+    o.copy.race.close();
+    o.unlisten();
+    this.opened.delete(id);
+  }
+
+  /**
+   * 다른 탭이 연 사본의 키를 지웠으면(계정 지우기 · 자리 내기 · 비우기) 그 사본을 닫는다 — 미룬 쓰기·늦은 올림 표시가 키를 다시 만들지 않게.
+   * 지금 계정 사본은 닫지 않는다(그 계정은 이 탭에서 쓰는 중 — 계정을 지운 탭은 로그인 상태부터 지우므로 이 탭도 먼저 로그아웃한다).
+   */
+  private closeGone(key: string | null): void {
+    const storage = this.storage;
+    if (!storage) return;
+    const gone = (k: string): boolean => {
+      try {
+        return storage.getItem(k) === null;
+      } catch {
+        return false;
+      }
+    };
+    for (const id of [...this.opened.keys()]) {
+      if (id === this.now?.id) continue;
+      const keys = [accountKey(id, 'ghosts'), accountKey(id, 'race')].filter((k) => key === null || k === key);
+      if (keys.some(gone)) this.close(id);
+    }
+  }
+
   /** 그 계정 사본을 이 탭에서 닫고 저장소의 그 계정 키를 모두 지운다. 지운 키가 있었는지(지우다 실패하면 거짓). */
   private forget(id: number): boolean {
-    const o = this.opened.get(id);
-    if (o) {
-      o.copy.ghosts.close();
-      o.copy.race.close();
-      o.unlisten();
-      this.opened.delete(id);
-    }
+    this.close(id);
     if (!this.storage) return false;
     const keys = accountKeysIn(this.storage).get(id) ?? [];
     try {
