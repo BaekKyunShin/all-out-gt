@@ -5,7 +5,7 @@ import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import type { CarClass } from '../src/sim/vehicle/types';
 import { SIM_VERSION } from '../src/sim/version';
 import type { Db } from './db/db';
-import { hit, LIMITS } from './limits';
+import { firstBlocked, LIMITS } from './limits';
 import { verifySubmission, type VerifyResult } from './verify';
 
 /**
@@ -76,9 +76,11 @@ export type SubmitResult = { ok: true; value: SubmitAnswer } | { ok: false; reas
  * 같은 랩은 바꾸지 않는다(먼저 올린 시각을 지킨다 — 같은 랩이면 먼저 올린 사람이 위).
  */
 export async function submitRecord(db: Db, playerId: number, body: unknown, ip: string): Promise<SubmitResult> {
-  for (const [kind, subject] of [['submitIp', ip], ['submit', String(playerId)]] as const) {
-    if (await hit(db, kind, subject)) return { ok: false, reason: 'limited', retryAfterSec: LIMITS[kind].windowSec };
-  }
+  const blocked = await firstBlocked(db, [
+    ['submitIp', ip],
+    ['submit', String(playerId)],
+  ]);
+  if (blocked) return { ok: false, reason: 'limited', retryAfterSec: LIMITS[blocked].windowSec };
   const v = verifySubmission(body);
   noteMismatch(body, v);
   if (!v.ok) return { ok: false, reason: v.reason };

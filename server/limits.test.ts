@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { memoryDb, type MemoryDb } from './db/memory';
-import { hit, ipSubject, LIMITS, nickSubject, type LimitKind } from './limits';
+import { firstBlocked, hit, ipSubject, LIMITS, nickSubject, type LimitKind } from './limits';
 
 /** 횟수 제한(설계 3-5). PGlite 하나를 파일 전체가 같이 쓰니 시험마다 대상 이름을 다르게 둔다. */
 
@@ -36,7 +36,18 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
       nickCheck: { max: 120, windowSec: 3600 },
       submit: { max: 100, windowSec: 3600 },
       submitIp: { max: 300, windowSec: 3600 },
+      race: { max: 100, windowSec: 3600 },
+      raceIp: { max: 300, windowSec: 3600 },
     });
+  });
+
+  it('firstBlocked: 차례로 세어 처음 막힌 종류를 답하고, 그 뒤는 세지 않는다(모두 통과면 undefined)', async () => {
+    expect(await firstBlocked(db, [['signup', '차례-가'], ['nickCheck', '차례-가']])).toBeUndefined();
+    expect(await rows('차례-가')).toBe(2);
+    await past('signup', '차례-나', 1, LIMITS.signup.max);
+    expect(await firstBlocked(db, [['nickCheck', '차례-다'], ['signup', '차례-나'], ['nickCheck', '차례-라']])).toBe('signup');
+    expect(await rows('차례-다')).toBe(1);
+    expect(await rows('차례-라')).toBe(0);
   });
 
   it('동시에 몰려도 한도보다 많이 통과하지 않는다(세고 나서 적으면 다 같이 0을 보고 통과한다)', async () => {

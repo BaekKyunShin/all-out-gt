@@ -161,7 +161,7 @@ async function signedIn(req: Request, deps: Deps, r: Outcome<SignedIn>): Promise
   return res;
 }
 
-const ACCOUNT_STATUS = { nick: 400, password: 400, auth: 401, taken: 409, limited: 429 } as const;
+const ACCOUNT_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, limited: 429 } as const;
 
 function accountFailure(r: Extract<Outcome<unknown>, { ok: false }>): Response {
   return fail(ACCOUNT_STATUS[r.error], r.error, r.detail, retryAfter(r.retryAfterSec));

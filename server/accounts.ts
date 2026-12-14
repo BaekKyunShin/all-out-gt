@@ -3,7 +3,7 @@ import { checkPassword } from '../src/online/password';
 import { hashPassword, verifyPassword } from './auth/password';
 import { newToken, tokenHash } from './auth/token';
 import { isUniqueViolation, type Db } from './db/db';
-import { hit, LIMITS, nickSubject, type LimitKind } from './limits';
+import { firstBlocked, hit, LIMITS, nickSubject, type LimitKind } from './limits';
 
 /**
  * 계정(설계 2-1 · 3-2 · 3-5): 가입 · 로그인 · 로그아웃 · 나 · 지우기 · 닉네임 확인. 모두 db를 받고, 열쇠는 원래 값을 돌려주기만 한다
@@ -12,7 +12,8 @@ import { hit, LIMITS, nickSubject, type LimitKind } from './limits';
  * Neon HTTP에는 대화형 트랜잭션이 없어 여러 단계는 CTE 한 문장으로 쓴다.
  */
 
-export type AccountError = 'nick' | 'password' | 'taken' | 'auth' | 'limited';
+/** body는 레이스 판 올리기(myRecords.ts)의 몸통 검사 실패. */
+export type AccountError = 'nick' | 'password' | 'taken' | 'auth' | 'limited' | 'body';
 /** 실패의 detail: nick → NickProblem · password → PasswordProblem · auth → 'password'(지우기에서 비밀번호만 틀림). */
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: AccountError; detail?: string; retryAfterSec?: number };
 type Failure = Extract<Outcome<never>, { ok: false }>;
@@ -26,7 +27,7 @@ export interface SignedIn {
 
 const fail = (error: AccountError, detail?: string): Failure => (detail === undefined ? { ok: false, error } : { ok: false, error, detail });
 /** 한도에 걸림. 다시 해 볼 때까지는 그 한도의 창 길이(위쪽 어림 — 창 안의 가장 오랜 기록이 빠지면 더 일찍 풀린다). */
-const limited = (kind: LimitKind): Failure => ({ ok: false, error: 'limited', retryAfterSec: LIMITS[kind].windowSec });
+export const limited = (kind: LimitKind): Failure => ({ ok: false, error: 'limited', retryAfterSec: LIMITS[kind].windowSec });
 
 /**
  * 없는 닉네임으로 로그인할 때 비밀번호를 맞춰 볼 가짜 변환 값(실제 값과 같은 변수 — 같은 시간이 걸린다).
@@ -41,10 +42,12 @@ export const DUMMY_HASH = 'scrypt$16384$8$5$UfvJtwd+dn6tsu2aJqjc/A==$atGN2+ro2o+
  */
 async function loginLimited(db: Db, key: string, ip: string, salt: string): Promise<Failure | undefined> {
   const nick = nickSubject(key, salt);
-  if (await hit(db, 'loginIp', ip)) return limited('loginIp');
-  if (await hit(db, 'login', `${nick}:${ip}`)) return limited('login');
-  if (await hit(db, 'loginNick', nick)) return limited('loginNick');
-  return undefined;
+  const blocked = await firstBlocked(db, [
+    ['loginIp', ip],
+    ['login', `${nick}:${ip}`],
+    ['loginNick', nick],
+  ]);
+  return blocked && limited(blocked);
 }
 
 /** 닉네임을 쓸 수 있는가(입력 중 바로 알리기 — 설계 2-0). 규칙 위반은 DB·한도 없이 답한다(브라우저도 같은 규칙을 먼저 본다). */

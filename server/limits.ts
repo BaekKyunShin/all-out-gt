@@ -34,6 +34,10 @@ export const LIMITS = {
    * 여기서 막힌 요청은 선수 몫을 쓰지 않는다.
    */
   submitIp: { max: 300, windowSec: 3600 },
+  /** 레이스 판 올리기 — 선수 번호당. 한 판이 1분 넘게 걸리고 못 올린 판은 브라우저가 쌓았다 다시 보낸다 — 기록 올리기와 같은 크기. */
+  race: { max: 100, windowSec: 3600 },
+  /** 레이스 판 올리기 — 접속 주소 변환 값당(선수 무관). 선수 한도보다 먼저 센다(여기서 막힌 요청은 선수 몫을 쓰지 않는다). */
+  raceIp: { max: 300, windowSec: 3600 },
 } as const;
 export type LimitKind = keyof typeof LIMITS;
 
@@ -52,6 +56,15 @@ export async function hit(db: Db, kind: LimitKind, subject: string): Promise<boo
     [kind, subject, windowSec],
   );
   return (row?.n ?? 0) > max;
+}
+
+/**
+ * 한도 여럿을 차례로 센다(hit): 처음 막힌 종류를 답하고(모두 통과면 undefined) 그 뒤는 세지 않는다 — 앞 한도(보통 접속 주소)에서 막힌
+ * 요청이 뒤 한도(선수·닉네임)의 몫을 쓰지 않게.
+ */
+export async function firstBlocked(db: Db, checks: readonly (readonly [LimitKind, string])[]): Promise<LimitKind | undefined> {
+  for (const [kind, subject] of checks) if (await hit(db, kind, subject)) return kind;
+  return undefined;
 }
 
 /** 소금(비밀값)의 최소 길이 — 짧거나 비었으면 설정 실수라 바로 예외로 드러낸다(배포 설정 검사 server/http/env.ts도 이 값). */
