@@ -3,9 +3,10 @@ import { LOGO_NAME, LOGO_SIZE } from '../../../core/brand/logo';
 import { logoUrl } from '../../../core/brand/logoImage';
 import { CARS } from '../../../data/cars';
 import { TRACKS } from '../../../data/tracks';
+import type { SaveData } from '../../../save/store';
 import { h } from '../../kit/dom';
 import { TRACK_MAP_H, cells, menuList, panel, trackHead } from '../../kit/parts';
-import { nextRace } from '../model';
+import { nextRace, type RaceBests } from '../model';
 import type { ScreenRender } from '../types';
 import { MOVE_V, SELECT, backPrompt, fullscreenPrompt } from './common';
 import { trackHeadData } from './setupModel';
@@ -38,23 +39,7 @@ export const main: ScreenRender = (ctx, root) => {
   );
 
   // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것.
-  const next = nextRace(ctx.save.data, ctx.on.records?.()?.race);
-  const card = panel(root, 'mn-next k-enter');
-  card.setAttribute('role', 'group');
-  card.setAttribute('aria-label', '다음 레이스');
-  h('div', 'k-label mn-next__label', card, '다음 레이스');
-  // 트랙 머리(지도 + 이름 + 영문·길이): 기록·레이스 설정과 같은 부품.
-  const track = TRACKS.find((t) => t.id === ctx.save.data.last.trackId);
-  if (track) trackHead(card).set(trackHeadData(track, TRACK_MAP_H.sm));
-  else h('div', 'k-track__name', card, next.track);
-  cells(card, next.cells, 'mn-next__cells');
-  const foot = h('div', 'mn-next__foot', card);
-  const car = h('div', 'mn-next__car', foot);
-  h('span', 'k-label', car, next.carBrand);
-  h('span', 'mn-next__model k-wide', car, next.carModel);
-  const best = h('div', 'mn-next__best', foot);
-  h('span', 'k-label', best, '최고 랩');
-  h('span', `mn-next__lap k-num${next.bestLap ? '' : ' is-empty'}`, best, next.bestLap ?? '아직 없음');
+  nextRaceCard(root, ctx.save.data, ctx.on.records?.()?.race);
 
   // 크레딧(에셋 출처)은 큰 목록에 넣지 않고 조작 안내 줄의 한 칸으로 둔다: 메인 목록(다섯)의 바닥에 일시정지 화면이 맞춰져 있다(pause.css).
   const toCredits = (): void => ctx.go('credits');
@@ -69,3 +54,30 @@ export const main: ScreenRender = (ctx, root) => {
     },
   };
 };
+
+/**
+ * 「다음 레이스」 카드(메인 오른쪽 아래): 트랙 머리 → 조건 칸 → 차 │ 최고 랩. 레이스 최고 랩은 지금 계정의 사본(race)에서 읽는다.
+ * guest = 로그인 전 꼴 — 최고 랩 칸이 없다(손님은 기록을 남기지 않는다 · 계정 기록 설계 4절). 시안 단계: 게임(메인)은 아직 넘기지 않는다
+ * (Task 3.4가 손님이면 guest로 붙인다).
+ */
+export function nextRaceCard(parent: Element, data: SaveData, race: RaceBests | undefined, guest = false): HTMLElement {
+  const next = nextRace(data, race);
+  const card = panel(parent, 'mn-next k-enter');
+  card.setAttribute('role', 'group');
+  card.setAttribute('aria-label', '다음 레이스');
+  h('div', 'k-label mn-next__label', card, '다음 레이스');
+  // 트랙 머리(지도 + 이름 + 영문·길이): 기록·레이스 설정과 같은 부품.
+  const track = TRACKS.find((t) => t.id === data.last.trackId);
+  if (track) trackHead(card).set(trackHeadData(track, TRACK_MAP_H.sm));
+  else h('div', 'k-track__name', card, next.track);
+  cells(card, next.cells, 'mn-next__cells');
+  const foot = h('div', 'mn-next__foot', card);
+  const car = h('div', 'mn-next__car', foot);
+  h('span', 'k-label', car, next.carBrand);
+  h('span', 'mn-next__model k-wide', car, next.carModel);
+  if (guest) return card;
+  const best = h('div', 'mn-next__best', foot);
+  h('span', 'k-label', best, '최고 랩');
+  h('span', `mn-next__lap k-num${next.bestLap ? '' : ' is-empty'}`, best, next.bestLap ?? '아직 없음');
+  return card;
+}

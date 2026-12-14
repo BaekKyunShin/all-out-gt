@@ -9,7 +9,7 @@ import { RaceStore } from '../../../save/raceStore';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
-import type { QualityAdvice, RaceInfo, RaceKind } from '../types';
+import type { QualityAdvice, RaceInfo, RaceKind, RecordsLoad } from '../types';
 
 /**
  * 화면 모듈 브라우저 시험용 도우미(시험 파일만 가져다 쓴다): 메뉴를 화면에 띄우고, 게임 쪽 동작이 몇 번 불렸는지 센다.
@@ -50,6 +50,8 @@ export interface Mounted {
   race: RaceStore;
   /** 로그인 전(계정 사본이 없다 — 손님은 기록을 남기지 않는다). 기본 거짓(로그인한 계정). */
   guest: boolean;
+  /** 기록 화면의 「내 기록」 받기 상태(사본이 없을 때만). 기본 없음(사본 그대로). */
+  load: RecordsLoad | undefined;
   /** 온라인 기록판(계정 화면). 기본 없음 — 계정 화면으로 가는 길이 없는 옛 경로. 계정 화면 시험이 가짜를 넣는다. */
   online: MenuOnline | undefined;
   host: HTMLDivElement;
@@ -104,6 +106,7 @@ export function mount(): Mounted {
     raceInfo: () => mounted.raceInfo,
     raceKind: () => mounted.kind,
     records: () => (mounted.guest ? undefined : { ghosts: mounted.ghosts, race: mounted.race }),
+    recordsLoad: () => mounted.load,
     qualityAdvice: () => mounted.advice,
     applyQuality: (level, kind) => {
       calls.applyQuality.push(level);
@@ -131,6 +134,7 @@ export function mount(): Mounted {
     ghosts: testGhosts(memoryStorage()),
     race: testRace(memoryStorage()),
     guest: false,
+    load: undefined,
     online: undefined,
     host,
     root,

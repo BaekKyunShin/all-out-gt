@@ -1099,9 +1099,22 @@
   color: #7a1fd0;
 }
 
+/* 표 아래 한 줄(로그인 전 레이스의 안내 — ResultInfo.note): 헤어라인 아래, 줄의 글자 왼쪽 끝(순위 숫자)에 맞춘다. 줄들 다음 차례로 들어온다. */
+.hud-results__note {
+  margin: calc(14 * var(--u)) 0 0;
+  padding: calc(16 * var(--u)) calc(12 * var(--u)) 0;
+  border-top: 1px solid var(--hair);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--paper);
+  animation: hud-row-in 0.45s calc(0.18s + var(--i, 0) * 0.05s) cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-results,
-  .hud-results__row {
+  .hud-results__row,
+  .hud-results__note {
     animation: none;
   }
 }

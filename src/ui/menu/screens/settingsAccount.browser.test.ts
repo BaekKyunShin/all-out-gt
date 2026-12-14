@@ -136,7 +136,7 @@ describe('설정 — 로그인 전 「계정」 줄', () => {
     expect(visibleButtons()).toEqual(['로그인']);
     expect(m.focused()).toBe(btn('login'));
     expect(head()).toBe('계정 · 로그인 전');
-    expect(summary()).toBe('로그인하면 기록 도전에서 낸 기록이 랭킹에 오릅니다.');
+    expect(summary()).toBe('로그인하면 기록이 계정에 남아 어느 PC에서나 볼 수 있습니다.');
     expect(m.texts('.mn-set__row.is-active .mn-set__name')).toEqual(['계정']);
     expect(m.prompts()).toBe('↑↓항목Enter로그인Esc뒤로');
     // 다른 줄로 돌아가면 그 줄의 설명 · 안내 줄

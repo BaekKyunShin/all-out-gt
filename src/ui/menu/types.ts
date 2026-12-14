@@ -70,6 +70,12 @@ export interface MenuHandlers {
    * 로그인 전이면 없다 — 손님은 기록을 남기지 않는다(빈 기록으로 보인다).
    */
   records?(): MenuRecords | undefined;
+  /**
+   * 기록 화면의 「내 기록」 받기(계정 기록 설계 4절): 이 PC에 그 계정의 사본이 아직 없을 때만 값이 있다 — 처음 받는 중(빈 막대) · 못 받음
+   * (한 줄 + 다시 시도). 사본이 있으면 undefined(사본을 그대로 보이고 답이 오면 조용히 채운다). 이 함수가 없으면 늘 사본 그대로.
+   * 시안 단계: 게임은 아직 주지 않는다(Task 3.4가 RecordSync 상태로 붙인다 — 바뀔 때 다시 그리기도 그때).
+   */
+  recordsLoad?(): RecordsLoad | undefined;
   /** 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발. */
   qualityAdvice?(): QualityAdvice | undefined;
   /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). */
@@ -91,6 +97,13 @@ export interface MenuHandlers {
 export interface MenuRecords {
   readonly ghosts: GhostStore;
   readonly race: Pick<RaceStore, 'best' | 'stats' | 'persistent'>;
+}
+
+/** 기록 화면의 「내 기록」 받기 상태(사본이 없을 때): 받는 중 · 못 받음 + 다시 받기. */
+export interface RecordsLoad {
+  readonly state: 'loading' | 'failed';
+  /** 「다시 시도」(못 받음). */
+  retry(): void;
 }
 
 /** 결과 화면이 읽는 기록 도전 결과 판: 결과 종류와 지금 순위 상태(순위 줄 없는 판 — 올리지 않는 판 — 이면 state 없음). */

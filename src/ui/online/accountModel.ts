@@ -22,6 +22,19 @@ export type CardField = 'nick' | 'password' | 'again';
 /** 계정 화면을 여는 까닭: 로그인(처음이면 계정 만들기 탭) · 계정 지우기(설정 화면에서). */
 export type AccountIntent = 'login' | 'delete';
 
+/** 로그인해야 열리는 곳(계정 기록 설계 4절): 손님이 고르면 계정 카드가 대신 열린다. */
+export type LoginGate = 'challenge' | 'records' | 'leaderboard';
+
+/**
+ * 로그인 문으로 연 계정 카드 맨 위의 까닭 한 줄(AccountCardView.reason). 셋 다 같은 꼴 — 무엇을 하려다 왔는지 + 로그인하면 된다.
+ * 시안(lab/leaderboard.html 「로그인 요구」) 단계: 게임은 아직 쓰지 않는다(Task 3.3 로그인 문이 붙인다).
+ */
+export const LOGIN_REASON: Readonly<Record<LoginGate, string>> = {
+  challenge: '기록 도전은 로그인하면 할 수 있습니다',
+  records: '내 기록은 로그인하면 볼 수 있습니다',
+  leaderboard: '랭킹은 로그인하면 볼 수 있습니다',
+};
+
 /**
  * 닉네임 칸의 확인 상태(계정 만들기만). unknown = 서버에 묻지 못함(인터넷·서버·횟수 제한) — 규칙은 맞으니 보내기를 막지 않는다
  * (가입 때 서버가 중복·금칙어를 다시 본다). 칸 아래는 규칙 그대로(맞다고도 틀렸다고도 하지 않는다).
@@ -342,7 +355,7 @@ export type AccountRowView = { kind: 'guest' } | { kind: 'member'; nickname: str
  * 눌러도 아무 일이 없다. 계정 카드의 보내기 단추가 「지우는 중」으로 바뀌는 것과 같다).
  */
 export function accountDetail(v: AccountRowView): { value: string; summary: string } {
-  if (v.kind === 'guest') return { value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 랭킹에 오릅니다.' };
+  if (v.kind === 'guest') return { value: '로그인 전', summary: '로그인하면 기록이 계정에 남아 어느 PC에서나 볼 수 있습니다.' };
   if (v.busy) return { value: v.nickname, summary: ACCOUNT_TEXT.loggingOut };
   if (v.error) return { value: v.nickname, summary: v.error };
   if (v.armed) return { value: v.nickname, summary: '다시 로그인하려면 비밀번호가 필요합니다. 한 번 더 누르면 로그아웃합니다.' };

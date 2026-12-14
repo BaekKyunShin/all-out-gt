@@ -77,7 +77,7 @@ function skeletonLine(parent: Element, i: number): void {
   row.setAttribute('aria-hidden', 'true');
   const bar = (cls: string, w?: number): void => {
     const c = h('span', `ol-lb__c ${cls}`, row);
-    const b = h('span', 'ol-skel', c);
+    const b = h('span', 'k-skel', c);
     if (w !== undefined) b.style.width = `${Math.round(w * 100)}%`;
   };
   bar('ol-lb__rank');

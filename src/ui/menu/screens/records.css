@@ -248,3 +248,46 @@
   flex: none;
   margin: var(--s-16) 0 0;
 }
+
+/* ── 「내 기록」을 처음 받는 중: 같은 짜임의 빈 막대(킷 .k-skel). 막대 높이 + 위아래 틈 = 그 자리 글자의 줄 높이(답이 와도 칸 높이가 그대로) ── */
+.mn-record__skel-v {
+  width: calc(236 * var(--u));
+  height: calc(47 * var(--u));
+}
+.mn-rec__skel {
+  width: calc(72 * var(--u));
+  margin-block: calc(6 * var(--u));
+}
+.mn-rec__career .mn-rec__skel {
+  width: calc(56 * var(--u));
+  height: calc(16 * var(--u));
+  margin-block: calc(7.5 * var(--u));
+}
+/* 기록 도전 칸: 시각(20u 줄) · 차 이름(12u 줄) 두 막대. */
+.mn-record__skel-chal {
+  width: calc(96 * var(--u));
+  margin-block: calc(5 * var(--u));
+}
+.mn-record__skel-chal + .mn-record__skel-chal {
+  width: calc(64 * var(--u));
+  height: calc(8 * var(--u));
+  margin-block: calc(2 * var(--u)) calc(4 * var(--u));
+  opacity: 0.6;
+}
+
+/* ── 못 받음(사본도 없음): 기록지 자리에 한 줄 + 다시 시도. 위아래 헤어라인 사이(통산 줄과 같은 그릇) ── */
+.mn-rec__fail {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-24);
+  padding: var(--s-32) 0;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+}
+.mn-rec__failline {
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--paper);
+}

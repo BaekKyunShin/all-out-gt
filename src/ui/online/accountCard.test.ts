@@ -71,4 +71,19 @@ describe('AccountCard — 모양', () => {
     expect(card.el.querySelector('.ol-card__lead')!.textContent).toBe('<b>거북이</b> 계정과 랭킹에 올린 기록을 모두 지웁니다. 되돌릴 수 없습니다.');
     expect(card.el.querySelector<HTMLElement>('.ol-card__keep')!.hidden).toBe(false);
   });
+
+  it('로그인 문으로 열면 카드 맨 위(세그먼트 위)에 까닭 한 줄, 없으면 감춘다 · 계정 지우기에는 없다', () => {
+    const { card } = mount();
+    const reason = (): HTMLElement => card.el.querySelector<HTMLElement>('.ol-card__reason')!;
+    card.set(view({ reason: '기록 도전은 로그인하면 할 수 있습니다' }));
+    expect(reason().hidden).toBe(false);
+    expect(reason().textContent).toBe('기록 도전은 로그인하면 할 수 있습니다');
+    expect(reason().compareDocumentPosition(card.seg.el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    card.set(view({ mode: 'login', reason: '랭킹은 로그인하면 볼 수 있습니다' }));
+    expect(reason().textContent).toBe('랭킹은 로그인하면 볼 수 있습니다');
+    card.set(view());
+    expect(reason().hidden).toBe(true);
+    card.set(view({ mode: 'delete', reason: '기록 도전은 로그인하면 할 수 있습니다' }));
+    expect(reason().hidden).toBe(true);
+  });
 });

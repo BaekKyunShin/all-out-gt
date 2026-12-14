@@ -327,42 +327,25 @@
   color: var(--paper);
 }
 
-/* ── 불러오는 중: 같은 짜임의 빈 막대 열 줄. 빛이 판 전체를 한 번에 지나가도록 위상을 화면 기준으로 맞춘다 ── */
+/* ── 불러오는 중: 같은 짜임의 빈 막대(킷 .k-skel) 열 줄 ── */
 .ol-lb__row.is-skel {
   animation: none;
 }
 
-.ol-skel {
-  display: block;
-  height: max(9px, calc(12 * var(--u)));
-  border-radius: calc(3 * var(--u));
-  background: linear-gradient(90deg, rgba(var(--paper-rgb), 0.06) 0%, rgba(var(--paper-rgb), 0.13) 50%, rgba(var(--paper-rgb), 0.06) 100%) fixed 0 0 / 200vw 100%;
-  animation: ol-skel-sweep 1.6s linear infinite;
-}
-
-@keyframes ol-skel-sweep {
-  from {
-    background-position: 100vw 0;
-  }
-  to {
-    background-position: -100vw 0;
-  }
-}
-
-.ol-lb__rank .ol-skel {
+.ol-lb__rank .k-skel {
   width: 50%;
 }
 
-.ol-lb__car .ol-skel {
+.ol-lb__car .k-skel {
   width: 70%;
 }
 
-.ol-lb__time .ol-skel {
+.ol-lb__time .k-skel {
   width: 80%;
   margin-left: auto;
 }
 
-.ol-lb__gap .ol-skel {
+.ol-lb__gap .k-skel {
   width: 64%;
   margin-left: auto;
   opacity: 0.6;
@@ -371,10 +354,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ol-lb__row {
     animation-name: ol-fade-only;
-  }
-
-  .ol-skel {
-    animation: none;
   }
 
   .ol-lb__tab {

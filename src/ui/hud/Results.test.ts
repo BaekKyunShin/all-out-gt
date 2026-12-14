@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { type ResultRow, formatGap, resultCells, resultDriver } from './Results';
+import { Results, type ResultRow, formatGap, resultCells, resultDriver } from './Results';
 import { stripeColor } from './teamColor';
 
 describe('결과표 1위와의 차', () => {
@@ -66,5 +67,24 @@ describe('결과표 줄의 열 — resultCells', () => {
       { car: 'A', stripe: '' },
       { car: 'Porsche 911 GT3 RS', stripe: '' },
     ]);
+  });
+});
+
+describe('결과표 아래 한 줄(note)', () => {
+  const rows: ResultRow[] = [
+    { position: 1, name: 'Nissan GT-R NISMO', timeMs: 300_000, isPlayer: false },
+    { position: 2, name: 'Porsche 911 GT3 RS', timeMs: 301_000, isPlayer: true },
+  ];
+
+  it('주면 표 아래(판의 맨 끝)에 한 줄, 다시 그릴 때 주지 않으면 없다', () => {
+    const host = document.createElement('div');
+    const results = new Results(host);
+    results.show(rows, undefined, { note: '로그인하면 기록이 남습니다' });
+    const panel = host.querySelector('.hud-results')!;
+    const note = panel.querySelector('.hud-results__note');
+    expect(note?.textContent).toBe('로그인하면 기록이 남습니다');
+    expect(panel.lastElementChild).toBe(note);
+    results.show(rows);
+    expect(host.querySelector('.hud-results__note')).toBeNull();
   });
 });

@@ -1,19 +1,20 @@
 import './records.css';
 import { carThumbBox, carThumbUrl } from '../../../data/carThumbs';
+import { SURFACES } from '../../../data/challenge';
 import { TRACKS } from '../../../data/tracks';
 import type { BoardCourse } from '../../../online/api';
 import type { GhostStore } from '../../../save/ghostStore';
-import { STORAGE_WARNING } from '../../copy';
+import { STORAGE_WARNING, SURFACE_NAME } from '../../copy';
 import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H, button, focusable, trackHead } from '../../kit/parts';
 import type { Prompt } from '../../kit/promptBar';
 import { unitGap } from '../model';
-import type { ScreenRender } from '../types';
+import type { MenuContext, RecordsLoad, ScreenHandle, ScreenRender } from '../types';
 import { challengeCells, type ChallengeCell } from './challengeModel';
 import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey } from './common';
 import { recordsBoardCourse } from './leaderboardModel';
-import { careerStats, recordEntries, type RecordEntry, type Stat } from './recordsModel';
+import { CAREER_K, CELL_K, careerStats, recordEntries, type RecordEntry, type Stat } from './recordsModel';
 import { trackHeadData } from './setupModel';
 
 /** 기록 도전 기록이 없을 때(로그인 전 — 계정 사본이 없다) 쓰는 빈 저장소. */
@@ -31,6 +32,67 @@ function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLEl
     if (s.unit) h('span', 'mn-rec__unit', v, `${unitGap(s.unit)}${s.unit}`);
   }
   return row;
+}
+
+/** 받는 중의 값 자리: 빈 막대(킷 .k-skel — 가짜 숫자 대신). cls로 크기를 준다. */
+function skel(parent: Element, cls: string): void {
+  h('span', `k-skel ${cls}`, parent).setAttribute('aria-hidden', 'true');
+}
+
+/** 받는 중의 이름표 + 빈 막대 칸 줄(statCells와 같은 짜임). */
+function skelCells(parent: Element, labels: readonly string[], cls: string): void {
+  const row = h('div', `k-cells ${cls}`, parent);
+  for (const k of labels) {
+    const cell = h('div', 'k-cell', row);
+    h('span', 'k-cell__k', cell, k);
+    skel(cell, 'mn-rec__skel');
+  }
+}
+
+/**
+ * 받는 중의 트랙 한 칸: 기록이 있는 칸(recordSection)과 같은 짜임 — 트랙 머리(실제 이름) · 최고 랩 · 차 그림 자리 · 조건 칸 · 기록 도전 줄.
+ * 값 자리는 빈 막대뿐이다(숫자도 「기록 없음」도 말하지 않는다 — 아직 모른다). 기록 도전 줄은 포커스하지 않는다(답이 온 뒤에).
+ */
+function skeletonSection(parent: Element, e: RecordEntry): void {
+  const sec = h('section', 'mn-record k-enter is-skel', parent);
+  sec.setAttribute('aria-label', `${e.track} 최고 랩`);
+  const head = h('div', 'mn-record__head', sec);
+  const track = TRACKS.find((t) => t.id === e.trackId);
+  if (track) trackHead(head).set(trackHeadData(track, TRACK_MAP_H.sm));
+  else h('div', 'k-track__name', head, e.track);
+  const hero = h('div', 'mn-record__hero', sec);
+  const lap = h('div', 'mn-record__lap', hero);
+  h('span', 'k-label', lap, '최고 랩');
+  skel(lap, 'mn-record__skel-v');
+  // 차 그림 자리(비워 둔다 — 답이 와도 칸 높이가 그대로)
+  h('span', 'mn-record__thumb', hero).setAttribute('aria-hidden', 'true');
+  const table = h('div', 'mn-record__table', sec);
+  skelCells(table, Object.values(CELL_K), 'mn-record__cells');
+  const row = h('div', 'mn-record__chal', h('div', 'mn-record__chalwrap', table));
+  h('span', 'k-label mn-record__chal-k', row, '기록 도전');
+  for (const surface of SURFACES) {
+    const cell = h('span', 'mn-record__chal-cell', row);
+    h('span', 'mn-record__chal-s', cell, SURFACE_NAME[surface]);
+    // 시각 · 그 차(두 줄)
+    skel(cell, 'mn-record__skel-chal');
+    skel(cell, 'mn-record__skel-chal');
+  }
+}
+
+/**
+ * 못 받음(이 PC에 사본도 없다 — 계정 기록 설계 4절): 기록지 자리에 한 줄 + 「다시 시도」(처음 포커스). 랭킹 화면의 못 불러옴과 같은 말투.
+ */
+function failedRecords(ctx: MenuContext, root: HTMLElement, load: RecordsLoad): ScreenHandle {
+  const body = frame(root, '기록');
+  body.classList.add('mn-records');
+  const box = h('div', 'mn-rec__fail k-enter', body);
+  box.dataset.plateHost = '';
+  h('p', 'mn-rec__failline', box, '기록을 불러오지 못했습니다');
+  const retry = button(box, '다시 시도', () => load.retry());
+  return {
+    prompts: [{ keys: ['Enter'], label: '다시 시도', action: () => load.retry() }, backPrompt(ctx)],
+    focus: retry,
+  };
 }
 
 /**
@@ -113,8 +175,13 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
  * 첫 트랙이 비어 있으면 그 트랙의 권하는 버튼(레이스 설정으로)에 포커스. ↑↓는 포커스할 수 있는 줄(권하는 버튼·기록 도전 줄)을
  * 옮기고 목록이 그 트랙 칸을 따라간다. 기록 도전 줄에서 Enter는 그 트랙의 기록 도전 설정(조작 안내 줄의 Enter도 따라 바뀐다),
  * 온라인 기록판이 있으면 L은 그 트랙에서 내 기록이 있는 노면의 랭킹(「L 랭킹」 — 기록 도전 줄에 있을 때만, 지금 날씨의 노면 먼저).
+ * 「내 기록」 받기(ctx.on.recordsLoad — 이 PC에 사본이 없을 때만): 받는 중이면 같은 짜임의 빈 막대(포커스 없음, Esc만),
+ * 못 받았으면 한 줄 + 다시 시도(failedRecords).
  */
 export const records: ScreenRender = (ctx, root) => {
+  const load = ctx.on.recordsLoad?.();
+  if (load?.state === 'failed') return failedRecords(ctx, root, load);
+  const loading = load?.state === 'loading';
   const data = ctx.save.data;
   const copy = ctx.on.records?.();
   const ghosts = copy?.ghosts ?? NO_GHOSTS;
@@ -125,7 +192,12 @@ export const records: ScreenRender = (ctx, root) => {
   const list = h('div', 'mn-rec__list k-scroll', sheet);
   // 포커스 판은 스크롤되는 목록 안에 둔다(빈 트랙의 버튼·기록 도전 줄과 함께 움직이게).
   list.dataset.plateHost = '';
+  if (loading) list.setAttribute('aria-busy', 'true');
   for (const e of recordEntries(copy?.race)) {
+    if (loading) {
+      skeletonSection(list, e);
+      continue;
+    }
     // 그 트랙을 고른 채로 레이스 설정(또는 기록 도전 설정)을 연다.
     const open = (screen: 'setup' | 'challenge'): void => {
       ctx.save.update((d) => (d.last.trackId = e.trackId));
@@ -143,7 +215,8 @@ export const records: ScreenRender = (ctx, root) => {
   career.setAttribute('role', 'group');
   career.setAttribute('aria-label', '통산 통계');
   h('div', 'k-label mn-rec__careerhead', career, '통산');
-  statCells(career, careerStats(copy?.race.stats() ?? NO_STATS), 'mn-rec__totals');
+  if (loading) skelCells(career, Object.values(CAREER_K), 'mn-rec__totals');
+  else statCells(career, careerStats(copy?.race.stats() ?? NO_STATS), 'mn-rec__totals');
 
   // 계정 사본을 이 브라우저에 남기지 못할 때(로그인 전에는 남길 기록이 없다)
   if (copy && !(copy.race.persistent && copy.ghosts.persistent)) h('p', 'mn-warn mn-rec__warn k-enter', body, STORAGE_WARNING);
@@ -157,12 +230,16 @@ export const records: ScreenRender = (ctx, root) => {
     const track = onChallenge() ? ctx.focus.current?.dataset.track : undefined;
     return track ? recordsBoardCourse(track, data.last.weather, ghosts) : undefined;
   };
-  const prompts = (): Prompt[] => [
-    MOVE_V,
-    { keys: ['Enter'], label: onChallenge() ? '기록 도전' : '레이스 설정', action: () => void (ctx.focus.activate() || toSetup()) },
-    ...boardPrompt(ctx, course),
-    backPrompt(ctx),
-  ];
+  // 받는 중: 할 수 있는 것은 뒤로뿐(Enter·L은 답이 온 뒤에).
+  const prompts = (): Prompt[] =>
+    loading
+      ? [backPrompt(ctx)]
+      : [
+          MOVE_V,
+          { keys: ['Enter'], label: onChallenge() ? '기록 도전' : '레이스 설정', action: () => void (ctx.focus.activate() || toSetup()) },
+          ...boardPrompt(ctx, course),
+          backPrompt(ctx),
+        ];
   // 포커스가 옮겨 가면(방향키·마우스 올림) 조작 안내 줄의 Enter·L 칸을 맞춘다(바뀔 때만).
   const promptKey = (): string => `${onChallenge()}|${course() !== undefined}`;
   let shownKey = promptKey();
@@ -220,6 +297,7 @@ export const records: ScreenRender = (ctx, root) => {
     prompts: prompts(),
     focus: invite ?? false,
     onKey(e) {
+      if (loading) return isSelectKey(e);
       if (boardKey(ctx, e, course)) return true;
       if (isSelectKey(e)) {
         // 포커스한 줄이 있으면 그 줄이(그 트랙을 고르고) 처리한다.

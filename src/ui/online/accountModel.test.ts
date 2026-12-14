@@ -4,6 +4,7 @@ import {
   NICK_CHECK_DELAY_MS,
   NICK_TEXT,
   LOCK_FALLBACK_SEC,
+  LOGIN_REASON,
   SUBMIT_LABEL,
   accountDetail,
   afterFailure,
@@ -313,9 +314,20 @@ describe('탭을 바꿀 때의 닉네임', () => {
   });
 });
 
+describe('로그인 문 — 계정 카드를 연 까닭 한 줄', () => {
+  it('기록 도전 · 기록 · 랭킹마다 한 줄(같은 꼴 「…은 로그인하면 …할 수 있습니다」, 카드의 다른 한 줄들처럼 마침표 없이)', () => {
+    expect(LOGIN_REASON).toEqual({
+      challenge: '기록 도전은 로그인하면 할 수 있습니다',
+      records: '내 기록은 로그인하면 볼 수 있습니다',
+      leaderboard: '랭킹은 로그인하면 볼 수 있습니다',
+    });
+  });
+});
+
 describe('설정 화면 계정 줄의 설명', () => {
   it('로그인 전 · 로그인 · 로그아웃 확인', () => {
-    expect(accountDetail({ kind: 'guest' })).toEqual({ value: '로그인 전', summary: '로그인하면 기록 도전에서 낸 기록이 랭킹에 오릅니다.' });
+    // 로그인 전에는 기록이 남지 않는다(설계 2절) — 로그인하면 기록이 계정에 남아 어느 PC에서나 이어진다.
+    expect(accountDetail({ kind: 'guest' })).toEqual({ value: '로그인 전', summary: '로그인하면 기록이 계정에 남아 어느 PC에서나 볼 수 있습니다.' });
     expect(accountDetail({ kind: 'member', nickname: '달리는거북이' })).toEqual({ value: '달리는거북이', summary: '기록 도전에서 낸 기록이 랭킹에 바로 오릅니다.' });
     expect(accountDetail({ kind: 'member', nickname: '달리는거북이', armed: true }).summary).toMatch(/한 번 더 누르면 로그아웃/);
   });

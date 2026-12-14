@@ -22,6 +22,11 @@ export interface ResultInfo {
   total?: number;
   /** 트랙·랩·시간대·날씨 한 줄. */
   subtitle?: string;
+  /**
+   * 표 아래(판의 맨 끝) 한 줄 — 로그인 전 레이스의 「로그인하면 기록이 남습니다」(계정 기록 설계 4절). 없으면 줄도 없다.
+   * 시안 단계: 게임은 아직 넘기지 않는다(Task 3.4가 붙인다 — 이 자리와 조작 안내 줄 중 검토가 고른다).
+   */
+  note?: string;
 }
 
 const PLACE = ['is-gold', 'is-silver', 'is-bronze'];
@@ -126,6 +131,10 @@ export class Results {
       const best = h('span', 'hud-results__best hud-num', row, r.bestLapMs === undefined ? '--:--.---' : formatLapTime(r.bestLapMs));
       if (r.bestLapMs !== undefined && r.bestLapMs === fastest) best.classList.add('is-fastest');
     });
+    if (info.note) {
+      const note = h('p', 'hud-results__note', this.root, info.note);
+      note.style.setProperty('--i', String(rows.length));
+    }
     this.root.hidden = false;
   }
 

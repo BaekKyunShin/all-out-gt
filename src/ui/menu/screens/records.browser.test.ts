@@ -507,3 +507,44 @@ describe('기록 — 로그인 전', () => {
     expect(m.$('.mn-warn')).toBeNull();
   });
 });
+
+describe('기록 — 「내 기록」 받기(이 PC에 사본이 없을 때)', () => {
+  it('처음 받는 중: 트랙 칸은 같은 짜임으로 서고 값 자리는 빈 막대뿐 — 숫자도 「기록 없음」도 없고, 포커스할 것이 없다', () => {
+    m.load = { state: 'loading', retry: () => {} };
+    m.menu.show('records');
+    expect(m.texts('.mn-record .k-track__name')).toEqual(['크레센트 베이 서킷', '네오 시티 서킷']);
+    expect(m.$('.mn-rec__list')!.getAttribute('aria-busy')).toBe('true');
+    // 큰 랩 자리 · 기록 도전 칸(시각 · 차) · 통산이 모두 빈 막대
+    expect(m.$$('.mn-record__hero .k-skel')).toHaveLength(2);
+    expect(m.$$('.mn-record__chal .k-skel')).toHaveLength(12);
+    expect(m.$$('.mn-rec__totals .k-skel').length).toBeGreaterThan(0);
+    const text = m.$('.mn-records')!.textContent!;
+    expect(text).not.toMatch(/\d:\d\d|아직|없습니다|–:––/);
+    expect(m.$('.mn-record__invite')).toBeNull();
+    expect(m.$$('.mn-records .k-f')).toHaveLength(0);
+    expect(m.focused()).toBeNull();
+    expect(m.prompts()).toBe('Esc뒤로');
+  });
+
+  it('못 받음(사본도 없음): 한 줄 + 「다시 시도」(포커스) — Enter·클릭이 다시 받는다', async () => {
+    let retried = 0;
+    m.load = { state: 'failed', retry: () => retried++ };
+    m.menu.show('records');
+    expect(m.$('.mn-rec__fail p')!.textContent).toBe('기록을 불러오지 못했습니다');
+    expect(m.$('.mn-record')).toBeNull();
+    expect(m.$('.mn-rec__career')).toBeNull();
+    expect(m.focused()?.textContent).toBe('다시 시도');
+    expect(m.prompts()).toBe('Enter다시 시도Esc뒤로');
+    await press('{Enter}');
+    expect(retried).toBe(1);
+    m.$<HTMLButtonElement>('.mn-rec__fail .k-btn')!.click();
+    expect(retried).toBe(2);
+  });
+
+  it('사본이 있으면(받기 상태 없음) 늘 사본 그대로', () => {
+    m.race.add(raceAt('coast', 83184, lap, { won: true }));
+    m.menu.show('records');
+    expect(m.$('.mn-record__v')!.textContent).toBe('1:23.184');
+    expect(m.$('.k-skel')).toBeNull();
+  });
+});

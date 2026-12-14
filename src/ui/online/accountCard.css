@@ -32,7 +32,16 @@
   box-shadow: inset 0 0 0 1px var(--hair);
 }
 
-/* ── 머리: 「계정 만들기 | 로그인」(두 칸이 카드 폭을 반씩) 또는 계정 지우기 제목 + 무엇이 지워지는지 + 남는 것 ── */
+/* ── 머리: (로그인 문이면) 까닭 한 줄 → 「계정 만들기 | 로그인」(두 칸이 카드 폭을 반씩) 또는 계정 지우기 제목 + 무엇이 지워지는지 + 남는 것 ── */
+.ol-card__reason {
+  margin: calc(4 * var(--u)) 0 calc(22 * var(--u));
+  font-size: var(--fs-20);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+  color: var(--paper);
+}
+
 .ol-card__seg {
   display: grid;
   grid-template-columns: 1fr 1fr;

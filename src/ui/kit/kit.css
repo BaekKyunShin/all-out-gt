@@ -597,6 +597,26 @@ button.k-prompt:focus-visible {
   border-radius: var(--r-plate);
 }
 
+/*
+ * ── 빈 막대(불러오는 동안 값 자리 — 가짜 숫자 대신): 빛이 화면 전체를 한 번에 지나가도록 위상을 화면 기준으로 맞춘다.
+ * 높이는 기본 12u, 큰 값 자리는 쓰는 쪽이 높이·폭만 바꾼다(랭킹 표 · 기록 화면). ──
+ */
+.k-skel {
+  display: block;
+  height: max(9px, calc(12 * var(--u)));
+  border-radius: calc(3 * var(--u));
+  background: linear-gradient(90deg, rgba(var(--paper-rgb), 0.06) 0%, rgba(var(--paper-rgb), 0.13) 50%, rgba(var(--paper-rgb), 0.06) 100%) fixed 0 0 / 200vw 100%;
+  animation: k-skel-sweep 1.6s linear infinite;
+}
+@keyframes k-skel-sweep {
+  from {
+    background-position: 100vw 0;
+  }
+  to {
+    background-position: -100vw 0;
+  }
+}
+
 /* ── 스크롤 영역 ──────────────────────────────────────────────────────── */
 .k-scroll {
   overflow-y: auto;
@@ -647,5 +667,8 @@ button.k-prompt:focus-visible {
   .k-track__apex,
   .k-track__start {
     animation: k-fade 300ms linear both;
+  }
+  .k-skel {
+    animation: none;
   }
 }

@@ -33,6 +33,11 @@ export interface RecordEntry {
   cells: Stat[];
 }
 
+/** 조건 칸의 이름표(기록 화면이 받는 중에 그리는 빈 칸 줄도 같은 이름표를 쓴다 — records.ts). */
+export const CELL_K = { time: '시간대', weather: '날씨', speed: '평균 속도', date: '날짜' } as const;
+/** 통산 칸의 이름표(받는 중의 빈 칸 줄도 같다). 승률은 레이스가 있을 때만 값으로 나온다. */
+export const CAREER_K = { races: '레이스', wins: '우승', rate: '승률', distance: '주행 거리' } as const;
+
 /** 한 바퀴 평균 속도(km/h): 길이 ÷ 랩 타임. */
 export function averageSpeedKmh(lengthKm: number, lapMs: number): number {
   return lapMs > 0 ? lengthKm / (lapMs / 3_600_000) : 0;
@@ -63,12 +68,12 @@ export function recordEntries(race: RaceBests | undefined, tracks: readonly Trac
       const car = cars.find((c) => c.id === r.carId);
       entry.car = { id: r.carId, brand: car?.brand ?? '', model: car?.model ?? r.carId };
       entry.cells = [
-        { k: '시간대', v: TIME_LABEL[r.timeOfDay] },
-        { k: '날씨', v: WEATHER_LABEL[r.weather] },
-        { k: '평균 속도', v: averageSpeedKmh(lengthKm, r.lapMs).toFixed(1), unit: 'km/h' },
+        { k: CELL_K.time, v: TIME_LABEL[r.timeOfDay] },
+        { k: CELL_K.weather, v: WEATHER_LABEL[r.weather] },
+        { k: CELL_K.speed, v: averageSpeedKmh(lengthKm, r.lapMs).toFixed(1), unit: 'km/h' },
       ];
       const date = formatRecordDate(r.date);
-      if (date) entry.cells.push({ k: '날짜', v: date });
+      if (date) entry.cells.push({ k: CELL_K.date, v: date });
     }
     out.push(entry);
   }
@@ -80,10 +85,10 @@ const KM = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFra
 /** 통산 통계: 레이스 · 우승 · (레이스가 있을 때만) 승률 · 주행 거리. 유도 값은 실제 데이터로만 만든다. */
 export function careerStats(stats: { races: number; wins: number; distanceKm: number }): Stat[] {
   const out: Stat[] = [
-    { k: '레이스', v: String(stats.races) },
-    { k: '우승', v: String(stats.wins) },
+    { k: CAREER_K.races, v: String(stats.races) },
+    { k: CAREER_K.wins, v: String(stats.wins) },
   ];
-  if (stats.races > 0) out.push({ k: '승률', v: String(Math.min(100, Math.round((stats.wins / stats.races) * 100))), unit: '%' });
-  out.push({ k: '주행 거리', v: KM.format(stats.distanceKm), unit: 'km' });
+  if (stats.races > 0) out.push({ k: CAREER_K.rate, v: String(Math.min(100, Math.round((stats.wins / stats.races) * 100))), unit: '%' });
+  out.push({ k: CAREER_K.distance, v: KM.format(stats.distanceKm), unit: 'km' });
   return out;
 }

@@ -7,6 +7,7 @@ import type { RaceStore } from '../../save/raceStore';
 import { SaveStore } from '../../save/store';
 import '../hud/hud.css';
 import { Menu, PAINTS, type MenuHandlers, type MenuScreen, type RaceKind } from './Menu';
+import { nextRaceCard } from './screens/main';
 import { memoryStorage, raceAt, testRace } from './screens/screenTestKit';
 
 interface Calls {
@@ -258,6 +259,16 @@ describe('메인 — 방향키 포커스', () => {
     menu.show('main');
     const text = root().querySelector('.mn-next')!.textContent!;
     for (const part of ['크레센트 베이 서킷', '노을', '맑음', '7대', '911 GT3 RS', '아직 없음']) expect(text).toContain(part);
+  });
+
+  it('"다음 레이스" 손님 꼴(nextRaceCard guest): 최고 랩 칸이 없다 — 손님은 기록을 남기지 않는다(트랙·조건·차는 그대로)', () => {
+    const save = new SaveStore(null);
+    const card = nextRaceCard(host, save.data, undefined, true);
+    expect(card.querySelector('.mn-next__best')).toBeNull();
+    for (const part of ['크레센트 베이 서킷', '노을', '맑음', '7대', 'Aventador SVJ']) expect(card.textContent).toContain(part);
+    expect(card.textContent).not.toContain('최고 랩');
+    // 로그인한 계정은 기록이 없어도 칸이 있다(「아직 없음」)
+    expect(nextRaceCard(host, save.data, undefined).querySelector('.mn-next__best')?.textContent).toBe('최고 랩아직 없음');
   });
 });
 

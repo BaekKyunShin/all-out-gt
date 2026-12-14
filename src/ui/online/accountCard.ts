@@ -6,6 +6,7 @@ import { ACCOUNT_TEXT, SUBMIT_LABEL, canSubmit, confirmHint, nickHint, passwordH
 /**
  * 계정 카드(설계 2-1 · 2-4): 작은 카드 하나 — 위에 두 칸 세그먼트 「계정 만들기 | 로그인」, 아래에 칸들과 버튼 하나.
  * 계정 지우기도 같은 카드(세그먼트 대신 제목 + 무엇이 지워지는지 + 비밀번호).
+ * 로그인 문(기록 도전 · 기록 · 랭킹을 손님이 고름)으로 열면 세그먼트 위에 까닭 한 줄(reason — accountModel.LOGIN_REASON).
  *
  * - 칸은 이름표(왼쪽) │ 입력(오른쪽) + 아래 한 줄. 아래 한 줄은 늘 자리를 잡아 두어(규칙 안내 → 맞음/고칠 것) 카드가 출렁이지 않는다.
  * - 입력칸도 포커스 판의 대상(.k-f)이다: 지금 칸은 흰 판 위의 검은 글자 — 메뉴 전체의 「흰 판 = 지금 여기」 규칙 그대로.
@@ -33,6 +34,8 @@ export interface AccountCardView {
   error?: string;
   /** 계정 지우기: 지울 계정의 닉네임. */
   nickname?: string;
+  /** 로그인 문으로 열었을 때 카드 맨 위의 까닭 한 줄(LOGIN_REASON). 계정 지우기에는 없다. */
+  reason?: string;
 }
 
 export interface AccountCardHandlers {
@@ -63,6 +66,7 @@ export class AccountCard {
   readonly submit: HTMLButtonElement;
   private readonly f: Record<CardField, Field>;
   private readonly status: HTMLElement;
+  private readonly reason: HTMLElement;
   private readonly title: HTMLElement;
   private readonly lead: HTMLElement;
   private readonly leadName: HTMLElement;
@@ -77,6 +81,7 @@ export class AccountCard {
     this.el.setAttribute('role', 'group');
 
     const top = h('div', 'ol-card__top', this.el);
+    this.reason = h('p', 'ol-card__reason', top);
     this.seg = segmented(top, {
       label: '계정',
       choices: [
@@ -158,6 +163,8 @@ export class AccountCard {
     this.el.setAttribute('aria-label', v.mode === 'delete' ? '계정 지우기' : signup ? '계정 만들기' : '로그인');
     if (v.mode !== 'delete') this.seg.set(v.mode);
     this.seg.el.hidden = v.mode === 'delete';
+    this.reason.textContent = v.mode === 'delete' ? '' : (v.reason ?? '');
+    this.reason.hidden = this.reason.textContent === '';
     for (const el of [this.title, this.lead, this.keep]) el.hidden = v.mode !== 'delete';
     this.leadName.textContent = v.nickname ?? '';
 
