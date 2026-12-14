@@ -7,6 +7,9 @@
  *   submitted_at은 같은 랩의 순서를 가르므로 문장 시작 시각(now)이 아니라 실제 시각(clock_timestamp).
  *   노면·등급·보조 단계·랩은 받을 수 있는 값만(CHECK — 검증을 거친 값만 들어오지만 표에서도 한 번 더 막는다).
  *   순위 인덱스는 칸 → 선수 → 랩 → 올린 시각: 순위 문장이 칸 안에서 선수마다 가장 빠른(같으면 먼저 올린) 한 줄을 고르는 순서다.
+ * - race_results: 레이스 판마다 한 줄. id는 브라우저가 지은 판 번호(UUID — 같은 판을 다시 보내도 한 줄), best_lap_ms NULL = 완주 못 함,
+ *   finished_at은 서버 시각(브라우저 시각은 믿지 않는다). 트랙별 최고·통산은 따로 합계 표 없이 이 표에서 센다.
+ *   CHECK 값은 몸통 검사(src/online/raceResult.ts)와 같다 — schema.test.ts가 묶는다(이 파일은 값 import 없이 둔다: apply-schema.mjs가 Node로 바로 읽는다).
  * - limits: 횟수 제한 기록(종류 · 대상의 변환 값 · 시각) — 한 시간 지난 줄은 server/limits.ts가 요청마다 지운다(시각 인덱스로 — 표 전체를 훑지 않게).
  */
 export const SCHEMA = `
@@ -38,6 +41,19 @@ CREATE TABLE IF NOT EXISTS records (
   PRIMARY KEY (player_id, sim_version, track_id, surface, car_id)
 );
 CREATE INDEX IF NOT EXISTS records_board ON records(sim_version, track_id, surface, player_id, lap_ms, submitted_at);
+CREATE TABLE IF NOT EXISTS race_results (
+  id UUID PRIMARY KEY,
+  player_id INT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  track_id TEXT NOT NULL,
+  car_id TEXT NOT NULL,
+  time_of_day TEXT NOT NULL CHECK (time_of_day IN ('day', 'sunset', 'night')),
+  weather TEXT NOT NULL CHECK (weather IN ('clear', 'rain', 'fog', 'snow')),
+  best_lap_ms DOUBLE PRECISION CHECK (best_lap_ms IS NULL OR (best_lap_ms > 0 AND best_lap_ms <= 600000)),
+  won BOOLEAN NOT NULL,
+  distance_km DOUBLE PRECISION NOT NULL CHECK (distance_km >= 0 AND distance_km <= 500),
+  finished_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS race_results_player ON race_results(player_id, track_id);
 CREATE TABLE IF NOT EXISTS limits (
   kind TEXT NOT NULL,
   subject TEXT NOT NULL,

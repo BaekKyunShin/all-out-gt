@@ -20,7 +20,7 @@ beforeAll(async () => {
 });
 afterAll(() => db.close());
 beforeEach(async () => {
-  await db.query(`TRUNCATE players, sessions, records, limits RESTART IDENTITY CASCADE`);
+  await db.query(`TRUNCATE players, sessions, records, race_results, limits RESTART IDENTITY CASCADE`);
 });
 
 /** 접속 주소 변환 값(ipSubject가 내는 값 자리 — 여기서는 아무 글자). */

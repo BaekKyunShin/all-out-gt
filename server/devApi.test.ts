@@ -38,7 +38,7 @@ afterAll(async () => {
   await db.close();
 });
 beforeEach(async () => {
-  await db.query(`TRUNCATE players, sessions, records, limits RESTART IDENTITY CASCADE`);
+  await db.query(`TRUNCATE players, sessions, records, race_results, limits RESTART IDENTITY CASCADE`);
   fake = undefined;
   load = vi.fn(
     async (): Promise<ApiRuntime> => ({

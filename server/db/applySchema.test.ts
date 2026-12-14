@@ -61,22 +61,22 @@ describe('applySchema', () => {
     expect(seen).toHaveLength(2);
   });
 
-  it('빈 DB에 SCHEMA를 적용하면 네 표와 모든 인덱스가 생기고, 다시 적용해도 그대로다', async () => {
+  it('빈 DB에 SCHEMA를 적용하면 다섯 표와 모든 인덱스가 생기고, 다시 적용해도 그대로다', async () => {
     expect(await publicTables(db)).toEqual([]);
     const count = schemaStatements(SCHEMA).length;
     expect(await applySchema(db, SCHEMA)).toBe(count);
     expect(await applySchema(db, SCHEMA)).toBe(count);
 
     const tables = names(/CREATE TABLE IF NOT EXISTS (\w+)/g);
-    expect(tables).toEqual(['limits', 'players', 'records', 'sessions']);
+    expect(tables).toEqual(['limits', 'players', 'race_results', 'records', 'sessions']);
     expect(await publicTables(db)).toEqual(tables);
 
     const indexes = names(/CREATE INDEX IF NOT EXISTS (\w+)/g);
-    expect(indexes).toEqual(['limits_at', 'limits_lookup', 'records_board', 'sessions_player']);
+    expect(indexes).toEqual(['limits_at', 'limits_lookup', 'race_results_player', 'records_board', 'sessions_player']);
     const made = (await db.query<{ indexname: string }>(`SELECT indexname FROM pg_indexes WHERE schemaname = 'public'`)).map((r) => r.indexname);
     expect(made).toEqual(expect.arrayContaining(indexes));
     // 기본 키 · 고유 제약의 인덱스도(닉네임 중복 검사 키)
-    expect(made).toEqual(expect.arrayContaining(['players_pkey', 'players_nickname_key_key', 'sessions_pkey', 'records_pkey']));
+    expect(made).toEqual(expect.arrayContaining(['players_pkey', 'players_nickname_key_key', 'sessions_pkey', 'records_pkey', 'race_results_pkey']));
   });
 });
 
