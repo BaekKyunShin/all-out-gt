@@ -394,7 +394,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     const submit = vi.fn<Api['submit']>(() => new Promise((answer) => answers.push(answer)));
     const account = new AccountState(new MemStorage());
     if (loggedIn) account.set({ id: 1, nickname: '달리는사람' });
-    const uploader = new Uploader({ submit }, store, account);
+    const uploader = new Uploader({ submit }, () => store, account);
     const narrow: ChallengeUpload = uploader;
     return { uploader: narrow, flush: uploader, account, submit, answers };
   }

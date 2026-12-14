@@ -11,7 +11,7 @@ import type { RankState } from './types';
 /** 올릴 판 하나: 결승한 기록(GhostEntry)이나 저장소의 올릴 차례 항목(PendingUpload) — 제출과 올림 표시에 드는 칸만. */
 export type UploadRun = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'assists' | 'sim' | 'inputs' | 'lapMs'>;
 
-/** Uploader가 쓰는 저장소·계정(좁은 꼴 — 시험에서 가짜로 바꿔 끼운다). */
+/** Uploader가 쓰는 저장소(계정 사본)·계정(좁은 꼴 — 시험에서 가짜로 바꿔 끼운다). */
 export type UploadStore = Pick<GhostStore, 'pending' | 'markUpload'>;
 export type UploadAccount = Pick<AccountState, 'nickname' | 'stamp' | 'clearIf'>;
 
@@ -46,13 +46,15 @@ export type RankListener = (key: string, state: RankState, run: RunRef) => void;
 
 /**
  * 기록 도전 기록을 온라인 기록판에 올린다(설계 2-2). 결승 직후에는 afterFinish가 그 판을, 로그인 직후·시작할 때는 flush가 못 올린 기록을 차례로.
- * 올림 상태는 저장소에 기기 단위로 적는다(올림·거절은 다시 올리지 않고, 그 밖의 실패는 올릴 차례로 남아 다음 flush가 다시 올린다).
+ * 올릴 판은 지금 계정의 사본에서 고르고, 올림 상태는 그 판의 사본에 적는다 — 사본마다 따로라 다른 계정의 판을 그 계정으로 올리지 않는다
+ * (올림·거절은 다시 올리지 않고, 그 밖의 실패는 올릴 차례로 남아 다음 flush가 다시 올린다).
  * 올린 판(이 기기 검사에서 걸린 판 포함)의 끝난 상태는 늘 onRank로도 알린다(로그인 전 결승의 login은 afterFinish의 답으로만). 같은 판은 동시에 두 번 보내지 않는다(한도를 쓰고, 두 번째 답은 이전 순위 = 순위라 오른 폭 연출을 잃는다).
  * 예외를 밖으로 내지 않는다(done·flush는 늘 이룬다 — 예상 못 한 예외는 console.error로 남기고 failed).
  */
 export class Uploader {
   private readonly api: Pick<Api, 'submit'>;
-  private readonly store: UploadStore;
+  /** 지금 계정의 사본(없으면 undefined — 올릴 것이 없다). */
+  private readonly store: () => UploadStore | undefined;
   private readonly account: UploadAccount;
   private readonly listeners = new Set<RankListener>();
   /** 날아가는 판: 판 열쇠 → 그 조작 기록과 답. 같은 판을 또 올리려 하면 이 답을 같이 쓴다. */
@@ -66,22 +68,23 @@ export class Uploader {
   /** onRank 구독자를 부르는 중 — 그 안에서 온 flush는 again을 세우지 않는다(늘 실패하는 판에서 알림 → flush → 다시 돌기가 끝없이 돌지 않게). */
   private notifying = false;
 
-  constructor(api: Pick<Api, 'submit'>, store: UploadStore, account: UploadAccount) {
+  constructor(api: Pick<Api, 'submit'>, store: () => UploadStore | undefined, account: UploadAccount) {
     this.api = api;
     this.store = store;
     this.account = account;
   }
 
   /**
-   * 결승 직후(store.submit 바로 뒤): 그 판이 저장소의 올릴 차례(store.pending — 지금 물리 버전으로 그 차의 내 최고이고 조작 기록이 있는 판,
-   * 자동 주행 판 제외)에 있으면 올린다. 아니면 undefined(순위 줄 없음). 결과 판의 「신기록·이 차로는 가장 빠른 기록」(SubmitResult)으로
+   * 결승 직후(store.submit 바로 뒤): 그 판이 지금 사본의 올릴 차례(store.pending — 지금 물리 버전으로 그 차의 내 최고이고 조작 기록이 있는 판,
+   * 자동 주행 판 제외)에 있으면 올린다. 아니면(사본이 없으면 포함) undefined(순위 줄 없음). 결과 판의 「신기록·이 차로는 가장 빠른 기록」(SubmitResult)으로
    * 정하지 않는다 — 그것은 옛 물리 기록과도 견주므로, 물리를 고친 뒤 옛 기록보다 느린 새 물리의 첫 판을 빼 버린다(설계 1절 「새 순위표로 시작」).
    * 로그인 전이면 요청 없이 login(저장소에 올릴 차례로 남는다). 순위로 끝나면 남은 못 올린 기록도 이어 올린다(flush).
    */
   afterFinish(entry: GhostEntry | undefined): { state: RankState; done: Promise<RankState> } | undefined {
-    if (!entry || !this.store.pending(SIM_VERSION).some((p) => uploadKey(p) === uploadKey(entry) && p.inputs === entry.inputs)) return undefined;
+    const store = this.store();
+    if (!entry || !store?.pending(SIM_VERSION).some((p) => uploadKey(p) === uploadKey(entry) && p.inputs === entry.inputs)) return undefined;
     if (this.account.nickname === undefined) return { state: { kind: 'login' }, done: Promise.resolve({ kind: 'login' }) };
-    const done = this.upload(entry).then((state) => {
+    const done = this.upload(entry, store).then((state) => {
       if (state.kind === 'rank') void this.flush();
       return state;
     });
@@ -89,10 +92,10 @@ export class Uploader {
   }
 
   /**
-   * 못 올린 기록(store.pending — 지금 물리 버전)을 한 번에 하나씩 올린다. 로그인 전이면 아무것도 안 한다.
+   * 지금 사본의 못 올린 기록(store.pending — 지금 물리 버전)을 한 번에 하나씩 올린다. 로그인 전·사본이 없으면 아무것도 안 한다.
    * 순위·거절이면 다음으로, 그 밖(failed — 한도 포함 · login · version)이면 멈춘다. 매번 저장소를 다시 읽어(다른 탭이 그사이 올렸거나
    * 더 빠른 판이 들어왔을 수 있다) 이번에 아직 해 보지 않은 판을 고른다 — first(결과 판의 판)가 올릴 차례에 있으면 그 판을, 아니면 칸·차 순으로 첫 판.
-   * 도중에 로그아웃하면 멈추고, 다른 계정으로 바뀌면 그 계정으로 이어 간다(올림 상태가 기기 단위라 결과가 같다).
+   * 도중에 로그아웃하면 멈추고, 다른 계정으로 바뀌면 그 계정의 사본으로 이어 간다(날아가던 판의 답은 그 판의 사본에 적는다).
    * 이미 도는 중이면 같은 Promise — 그 대신 멈춘 뒤 한 번 더 돈다(그때 받은 first는 다음 차례부터 먼저). onRank 구독자 안에서 부르면
    * 다시 돌지 않는다(first만 반영). 던지지 않는다.
    * 알려진 한계: 어떤 판이 늘 server로 실패하면(서버 버그) 칸·차 순으로 그 뒤의 밀린 판은 그 판에서 멈춘다 — 새 결승은 afterFinish·first로 따로 간다.
@@ -135,14 +138,15 @@ export class Uploader {
     const tried = new Set<string>();
     try {
       for (;;) {
-        if (this.account.nickname === undefined) return;
-        const fresh = this.store.pending(SIM_VERSION).filter((p) => !tried.has(uploadKey(p)));
+        const store = this.store();
+        if (this.account.nickname === undefined || !store) return;
+        const fresh = store.pending(SIM_VERSION).filter((p) => !tried.has(uploadKey(p)));
         const next = fresh.find((p) => uploadKey(p) === this.first) ?? fresh[0];
         if (!next) return;
         const key = uploadKey(next);
         if (key === this.first) this.first = undefined;
         tried.add(key);
-        const state = await this.upload(next);
+        const state = await this.upload(next, store);
         if (state.kind !== 'rank' && state.kind !== 'rejected') return;
       }
     } catch (e) {
@@ -150,12 +154,12 @@ export class Uploader {
     }
   }
 
-  /** 판 하나를 올리고 끝난 상태를 알린다. 같은 판(열쇠·조작 기록)이 날아가는 중이면 그 답을 같이 쓴다. */
-  private upload(run: UploadRun): Promise<RankState> {
+  /** 판 하나(store = 그 판의 사본)를 올리고 끝난 상태를 알린다. 같은 판(열쇠·조작 기록)이 날아가는 중이면 그 답을 같이 쓴다. */
+  private upload(run: UploadRun, store: UploadStore): Promise<RankState> {
     const key = uploadKey(run);
     const flying = this.inflight.get(key);
     if (flying?.inputs === run.inputs) return flying.done;
-    const done: Promise<RankState> = this.attempt(run)
+    const done: Promise<RankState> = this.attempt(run, store)
       .catch((e: unknown): RankState => {
         console.error('기록을 올리다 예상 못 한 오류가 났다(다음에 다시)', e);
         return { kind: 'failed' };
@@ -169,24 +173,25 @@ export class Uploader {
     return done;
   }
 
-  /** 이 기기 검사 → 보내기. 답에 따라 저장소에 올림·거절을 적는다. */
-  private async attempt(run: UploadRun): Promise<RankState> {
+  /** 이 기기 검사 → 보내기. 답에 따라 그 판의 사본에 올림·거절을 적는다. */
+  private async attempt(run: UploadRun, store: UploadStore): Promise<RankState> {
     if (!passesLocalCheck(run.inputs)) {
-      this.store.markUpload(run, 'rejected');
+      store.markUpload(run, 'rejected');
       return { kind: 'rejected' };
     }
-    return this.send(run, false);
+    return this.send(run, store, false);
   }
 
   /**
-   * 보낸다. auth면 보낼 때와 로그인 상태가 같을 때만 계정을 지운다(login). 그사이 바뀌었으면 옛 열쇠의 답이니 —
-   * 로그아웃했으면 login, 다시 로그인했으면 지금 열쇠로 한 번만 더 보낸다(그래도 또 바뀌면 failed — 다음에 다시).
+   * 보낸다. auth면 보낼 때와 로그인 상태가 같을 때만 계정을 지운다(login). 그사이 바뀌었으면 옛 열쇠의 답이니 — 로그아웃했으면 login,
+   * 같은 계정(그 판의 사본이 아직 지금 사본)으로 다시 로그인했으면 지금 열쇠로 한 번만 더 보낸다(그래도 또 바뀌면 failed — 다음에 다시).
+   * 다른 계정이면 그 계정으로 보내지 않고 failed(그 판의 사본에 올릴 차례로 남는다).
    */
-  private async send(run: UploadRun, retried: boolean): Promise<RankState> {
+  private async send(run: UploadRun, store: UploadStore, retried: boolean): Promise<RankState> {
     const stamp = this.account.stamp();
     const r = await this.api.submit(submissionOf(run));
     if (r.ok) {
-      this.store.markUpload(run, 'done');
+      store.markUpload(run, 'done');
       const { rank, prevRank, total, lapMs } = r.value;
       if (lapMs !== run.lapMs) {
         // 결정론 버그 신호(설계 4절) — 조작 기록은 크고 다시 만들 수 있으니 남기지 않는다
@@ -198,14 +203,14 @@ export class Uploader {
     switch (r.error) {
       case 'rejected':
         // 결정론이라 같은 조작은 다시 달려도 같은 결과 — 다시 올리지 않는다
-        this.store.markUpload(run, 'rejected');
+        store.markUpload(run, 'rejected');
         return { kind: 'rejected' };
       case 'version':
         // 남긴다: 새로 고치면 SIM_VERSION이 달라 어차피 pending에서 빠진다
         return { kind: 'version' };
       case 'auth':
         if (this.account.clearIf(stamp) || this.account.nickname === undefined) return { kind: 'login' };
-        return retried ? { kind: 'failed' } : this.send(run, true);
+        return retried || this.store() !== store ? { kind: 'failed' } : this.send(run, store, true);
       default:
         // offline · server · limited(Retry-After는 기다리지 않는다 — 다음 flush에서) · 그 밖: 올릴 차례로 남긴다
         return { kind: 'failed' };

@@ -156,7 +156,7 @@ export class App {
     this.api = httpApi();
     this.account = new AccountState(storage);
     this.account.listen(window);
-    this.uploader = new Uploader(this.api, this.ghosts, this.account);
+    this.uploader = new Uploader(this.api, () => this.ghosts, this.account);
     this.game.connectUploader(this.uploader);
     // 다른 탭에서 로그인하면: 이 탭 결과 판이 로그인을 권하던 판일 때만 그 판을 올린다(나머지 탭은 아무것도 하지 않는다).
     followOtherTabLogin(this.account, this.game, this.uploader);

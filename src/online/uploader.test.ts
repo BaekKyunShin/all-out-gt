@@ -97,10 +97,23 @@ function setup(nickname: string | null = '김GT') {
   const account = new AccountState(null);
   if (nickname !== null) account.set({ id: 1, nickname });
   const server = fakeServer();
-  const uploader = new Uploader(server.api, store, account);
+  const uploader = new Uploader(server.api, () => store, account);
   const seen: [string, RankState][] = [];
   uploader.onRank((key, state) => seen.push([key, state]));
   return { store, account, server, uploader, seen };
+}
+
+/** 계정마다 사본(갑 = 1번 · 을 = 2번 — 올리기는 지금 로그인한 계정의 사본을 쓴다)·가짜 서버. 갑으로 로그인해 둔다. */
+function perAccount() {
+  const copies = new Map([
+    [1, testGhosts(new MemStorage())],
+    [2, testGhosts(new MemStorage())],
+  ]);
+  const account = new AccountState(null);
+  account.set({ id: 1, nickname: '갑' });
+  const server = fakeServer();
+  const uploader = new Uploader(server.api, () => (account.id === undefined ? undefined : copies.get(account.id)), account);
+  return { a: copies.get(1)!, b: copies.get(2)!, account, server, uploader };
 }
 
 /** 저장소에 한 판을 내고 결승 직후처럼 afterFinish를 부른다. */
@@ -234,6 +247,19 @@ describe('afterFinish — 올릴 판인지', () => {
     expect(server.calls.map((c) => c.body)).toEqual([submissionOf(e)]);
   });
 
+  it('계정 사본이 없으면 올릴 것이 없다 — afterFinish는 undefined, flush는 요청하지 않는다', async () => {
+    const store = testGhosts(new MemStorage());
+    const account = new AccountState(null);
+    account.set({ id: 1, nickname: '김GT' });
+    const server = fakeServer();
+    const uploader = new Uploader(server.api, () => undefined, account);
+    const e = run(90000);
+    store.submit(e);
+    expect(uploader.afterFinish(e)).toBeUndefined();
+    await uploader.flush();
+    expect(server.calls).toHaveLength(0);
+  });
+
   it('첫 기록이 아니어도 이 차로는 가장 빠르면 올린다', () => {
     const { store, server, uploader } = setup();
     store.submit(run(85000, { carId: 'porsche-911-gt3-rs' }));
@@ -335,7 +361,7 @@ describe('afterFinish — 서버 답', () => {
     const store = testGhosts(new MemStorage());
     const account = new AccountState(null);
     account.set({ id: 1, nickname: '김GT' });
-    const uploader = new Uploader({ submit: () => Promise.reject(new Error('버그')) }, store, account);
+    const uploader = new Uploader({ submit: () => Promise.reject(new Error('버그')) }, () => store, account);
     const e = run(90000);
     store.submit(e);
     await expect(uploader.afterFinish(e)!.done).resolves.toEqual({ kind: 'failed' });
@@ -470,9 +496,11 @@ describe('flush — 못 올린 기록을 차례로', () => {
     expect(store.pending(SIM_VERSION)).toHaveLength(2);
   });
 
-  it('도중에 다른 계정으로 바뀌어도 이어 올린다(올림 상태는 기기 단위) — 그때 부른 flush도 같은 Promise', async () => {
-    const { store, account, server, uploader } = setup('갑');
-    const es = three(store);
+  it('도중에 다른 계정으로 바뀌면 그 계정 사본의 판을 이어 올린다(올림 상태는 사본마다) — 그때 부른 flush도 같은 Promise', async () => {
+    const { a, b, account, server, uploader } = perAccount();
+    const es = three(a);
+    const other = run(88000, { carId: 'bmw-m4' });
+    b.submit(other);
     const first = uploader.flush();
     await settle();
     account.clear();
@@ -481,8 +509,11 @@ describe('flush — 못 올린 기록을 차례로', () => {
     server.auto = () => ranked(1);
     server.calls[0]!.answer(ranked(1));
     await first;
-    expect(server.calls.map((c) => c.body)).toEqual(es.map(submissionOf));
-    expect(store.pending(SIM_VERSION)).toEqual([]);
+    expect(server.calls.map((c) => c.body)).toEqual([submissionOf(es[0]!), submissionOf(other)]);
+    // 날아가던 판의 답은 그 판의 사본(갑)에, 갑의 남은 판은 갑으로 다시 로그인할 때까지 올릴 차례로
+    expect(upload(a, es[0]!)).toBe('done');
+    expect(a.pending(SIM_VERSION).map(uploadKey)).toEqual([es[1]!, es[2]!].map(uploadKey));
+    expect(b.pending(SIM_VERSION)).toEqual([]);
   });
 
   it('도는 중에 또 불리면 멈춘 뒤 한 번 더 돈다(실패로 멈췄어도) — 다시 도는 동안 안 불리면 거기까지', async () => {
@@ -535,7 +566,7 @@ describe('flush — 못 올린 기록을 차례로', () => {
     const server = fakeServer();
     // 같은 판을 거듭 고르면 끝없이 돌지 않게 몇 번 뒤에는 실패로 멈춘다(그래도 시험은 요청 수로 걸린다)
     server.auto = () => (server.calls.length > 4 ? fail('offline') : ranked(1));
-    const uploader = new Uploader(server.api, { pending: () => items.map((i) => ({ ...i })), markUpload: () => {} }, account);
+    const uploader = new Uploader(server.api, () => ({ pending: () => items.map((i) => ({ ...i })), markUpload: () => {} }), account);
     await uploader.flush();
     expect(server.calls.map((c) => c.body.carId)).toEqual(['a', 'b']);
   });
@@ -560,12 +591,12 @@ describe('flush — 못 올린 기록을 차례로', () => {
     const server = fakeServer();
     const uploader = new Uploader(
       server.api,
-      {
+      () => ({
         pending: () => {
           throw new Error('버그');
         },
         markUpload: () => {},
-      },
+      }),
       account,
     );
     await expect(uploader.flush()).resolves.toBeUndefined();
@@ -703,20 +734,34 @@ describe('같은 판을 동시에 두 번 보내지 않는다', () => {
 });
 
 describe('보낸 뒤 로그인 상태가 바뀌었을 때의 늦은 auth', () => {
-  it('다른 계정으로 바뀌었으면 새 로그인을 지우지 않고, 새 열쇠로 한 번 더 보낸다', async () => {
-    const { store, account, server, uploader } = setup('갑');
+  it('같은 계정으로 다시 로그인했으면 새 로그인을 지우지 않고, 새 열쇠로 한 번 더 보낸다', async () => {
+    const { store, account, server, uploader } = setup();
     const e = run(90000);
     const r = finish(store, uploader, e)!;
     await settle();
     account.clear();
-    account.set({ id: 2, nickname: '을' });
+    account.set({ id: 1, nickname: '김GT' });
     server.calls[0]!.answer(fail('auth'));
     await settle();
-    expect(account.nickname).toBe('을');
+    expect(account.nickname).toBe('김GT');
     expect(server.calls).toHaveLength(2);
     server.calls[1]!.answer(ranked(5));
     await expect(r.done).resolves.toEqual({ kind: 'rank', rank: 5, total: 100, lapMs: 90000 });
     expect(upload(store, e)).toBe('done');
+  });
+
+  it('다른 계정으로 바뀌었으면 새 로그인을 지우지 않고, 그 판을 새 계정으로 보내지 않는다(failed — 그 판의 사본에 올릴 차례로 남는다)', async () => {
+    const { a, account, server, uploader } = perAccount();
+    const e = run(90000);
+    const r = finish(a, uploader, e)!;
+    await settle();
+    account.clear();
+    account.set({ id: 2, nickname: '을' });
+    server.calls[0]!.answer(fail('auth'));
+    await expect(r.done).resolves.toEqual({ kind: 'failed' });
+    expect(account.nickname).toBe('을');
+    expect(server.calls).toHaveLength(1);
+    expect(upload(a, e)).toBe('pending');
   });
 
   it('로그아웃했으면 다시 보내지 않고 login', async () => {
@@ -747,7 +792,7 @@ describe('보낸 뒤 로그인 상태가 바뀌었을 때의 늦은 auth', () =>
     const { store, account, server, uploader } = setup('갑');
     const r = finish(store, uploader, run(90000))!;
     await settle();
-    account.set({ id: 2, nickname: '을' });
+    account.set({ id: 1, nickname: '갑' }); // 같은 계정으로 다시 로그인
     server.calls[0]!.answer(fail('auth'));
     await settle();
     account.set({ id: 3, nickname: '병' });
