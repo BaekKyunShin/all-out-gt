@@ -8,9 +8,8 @@ import { countText } from './boardModel';
  * 1~3위도 메달 없이 숫자만 — 금·은·동 메달은 랭킹 화면에만 둔다(사용자 결정 2026-12-13).
  */
 
-/** 숫자 없는 줄의 문구(설계 2-5를 출발점으로 시안 검토에서 다듬은 것). 키는 조작 안내 줄(「L 로그인」)에만 — 판에는 이유만. */
+/** 숫자 없는 줄의 문구(설계 2-5를 출발점으로 시안 검토에서 다듬은 것). */
 export const RANK_TEXT = {
-  login: '로그인하면 랭킹에 오릅니다',
   failed: '랭킹에 올리지 못했습니다. 나중에 다시 올립니다',
   // 이 판은 옛 물리로 달린 판이라 새로 고침해도 올라가지 않는다 — 새로 고침한 뒤 다시 달린 판부터.
   version: '새 버전이 나왔습니다. 새로 고침하고 다시 달려 주세요',
@@ -19,7 +18,7 @@ export const RANK_TEXT = {
 
 /**
  * 순위 줄을 내는 판: 첫 기록·신기록만. 전체 순위는 선수의 가장 빠른 기록으로 세므로, 이 차로만 빠른 판(carBest)·그 차로 처음 달린 판은
- * 올려도(뒤에서 그대로 올린다) 순위가 바뀌지 않는다 — 그 판에는 줄도, 로그인 안내도 없다.
+ * 올려도(뒤에서 그대로 올린다) 순위가 바뀌지 않는다 — 그 판에는 줄이 없다.
  */
 export function showsRankLine(kind: ChallengeOutcomeKind | undefined): boolean {
   return kind === 'first' || kind === 'best';
@@ -39,7 +38,6 @@ export type RankLineView =
       /** 이 코스에 처음 오름(「12위로 등장」). */
       debut?: true;
     }
-  | { kind: 'login'; text: string }
   | { kind: 'note'; text: string };
 
 /** 결과 종류 + 순위 상태 → 줄. 줄을 내지 않는 판(showsRankLine)이거나 상태가 없으면(올리지 않는 판 — 설계 2-2) undefined. */
@@ -48,8 +46,6 @@ export function rankLineView(state: RankState | undefined, outcome: ChallengeOut
   switch (state.kind) {
     case 'pending':
       return { kind: 'pending' };
-    case 'login':
-      return { kind: 'login', text: RANK_TEXT.login };
     case 'failed':
     case 'version':
     case 'rejected':

@@ -211,12 +211,12 @@ describe('afterFinish — 올릴 판인지', () => {
     expect(server.calls).toHaveLength(0);
   });
 
-  it('로그인 전이면 요청 없이 login — 저장소에 올릴 차례로 남는다', async () => {
+  it('로그인 전이면(달리는 사이 로그아웃) 요청 없이 failed — 저장소에 올릴 차례로 남는다', async () => {
     const { store, server, uploader, seen } = setup(null);
     const e = run(90000);
     const r = finish(store, uploader, e);
-    expect(r?.state).toEqual({ kind: 'login' });
-    await expect(r?.done).resolves.toEqual({ kind: 'login' });
+    expect(r?.state).toEqual({ kind: 'failed' });
+    await expect(r?.done).resolves.toEqual({ kind: 'failed' });
     await settle();
     expect(server.calls).toHaveLength(0);
     expect(store.pending(SIM_VERSION).map(uploadKey)).toEqual([uploadKey(e)]);
@@ -236,11 +236,11 @@ describe('afterFinish — 올릴 판인지', () => {
     expect(seen).toEqual([[uploadKey(e), { kind: 'rank', rank: 1, total: 1, lapMs: 71000 }]]);
   });
 
-  it('물리를 고친 뒤 로그인 전에 낸 지금 물리의 판은 올릴 차례로 남아 로그인 뒤 flush가 올린다', async () => {
+  it('물리를 고친 뒤 로그인 전에(달리는 사이 로그아웃) 낸 지금 물리의 판은 올릴 차례로 남아 로그인 뒤 flush가 올린다', async () => {
     const { store, account, server, uploader } = setup(null);
     store.submit(run(70000, { sim: SIM_VERSION - 1, inputs: inputsOf(keyboardLog({ ticks: 1100 })) }));
     const e = run(71000);
-    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'login' });
+    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'failed' });
     account.set({ id: 1, nickname: '김GT' });
     server.auto = () => ranked(1, 1);
     await uploader.flush();
@@ -340,11 +340,11 @@ describe('afterFinish — 서버 답', () => {
     expect(store.pending(SIM_VERSION)).toEqual([]);
   });
 
-  it('auth(로그인이 풀림): 계정을 지우고 login — 기록은 올릴 차례로 남는다', async () => {
+  it('auth(로그인이 풀림): 계정을 지우고 failed — 기록은 올릴 차례로 남는다(다시 로그인하면 올린다)', async () => {
     const { store, account, server, uploader } = setup();
     server.auto = () => fail('auth');
     const e = run(90000);
-    await expect(finish(store, uploader, e)!.done).resolves.toEqual({ kind: 'login' });
+    await expect(finish(store, uploader, e)!.done).resolves.toEqual({ kind: 'failed' });
     expect(account.nickname).toBeUndefined();
     expect(upload(store, e)).toBe('pending');
   });
@@ -466,7 +466,7 @@ describe('flush — 못 올린 기록을 차례로', () => {
     ['인터넷 끊김', fail('offline'), { kind: 'failed' }],
     ['한도(429)', fail('limited', { retryAfterSec: 30 }), { kind: 'failed' }],
     ['새 버전', fail('version'), { kind: 'version' }],
-    ['로그인이 풀림', fail('auth'), { kind: 'login' }],
+    ['로그인이 풀림', fail('auth'), { kind: 'failed' }],
   ])('%s이면 거기서 멈춘다 — 남은 것은 올릴 차례 그대로', async (_why, answer, state) => {
     const { store, server, uploader, seen } = setup();
     const es = three(store);
@@ -625,10 +625,10 @@ describe('flush — 못 올린 기록을 차례로', () => {
 });
 
 describe('onRank — 결과 판의 판이 나중에 올라가면', () => {
-  it('로그인 전에 결승 → login, 로그인한 뒤 flush → 그 판 열쇠로 순위가 온다', async () => {
+  it('달리는 사이 로그아웃한 결승 → failed, 다시 로그인한 뒤 flush → 그 판 열쇠로 순위가 온다', async () => {
     const { store, account, server, uploader, seen } = setup(null);
     const e = run(90000);
-    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'login' });
+    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'failed' });
     account.set({ id: 1, nickname: '김GT' });
     server.auto = () => ranked(12, 50);
     await uploader.flush();
@@ -636,12 +636,12 @@ describe('onRank — 결과 판의 판이 나중에 올라가면', () => {
     expect(upload(store, e)).toBe('done');
   });
 
-  it('로그인 전 결승 + 칸·차 순으로 앞선 판이 실패해도, flush(결과 판의 판)가 그 판을 먼저 올려 순위가 온다', async () => {
+  it('달리는 사이 로그아웃한 결승 + 칸·차 순으로 앞선 판이 실패해도, 다시 로그인한 뒤 flush(결과 판의 판)가 그 판을 먼저 올려 순위가 온다', async () => {
     const { store, account, server, uploader, seen } = setup(null);
     const older = run(91000, { trackId: 'city' });
     store.submit(older);
     const e = run(90000);
-    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'login' });
+    expect(finish(store, uploader, e)?.state).toEqual({ kind: 'failed' });
     account.set({ id: 1, nickname: '김GT' });
     server.auto = (s) => (s.trackId === 'city' ? fail('offline') : ranked(7, 20));
     await uploader.flush(e);
@@ -782,26 +782,26 @@ describe('보낸 뒤 로그인 상태가 바뀌었을 때의 늦은 auth', () =>
     expect(upload(a, e)).toBe('pending');
   });
 
-  it('로그아웃했으면 다시 보내지 않고 login', async () => {
+  it('로그아웃했으면 다시 보내지 않고 failed', async () => {
     const { store, account, server, uploader } = setup();
     const e = run(90000);
     const r = finish(store, uploader, e)!;
     await settle();
     account.clear();
     server.calls[0]!.answer(fail('auth'));
-    await expect(r.done).resolves.toEqual({ kind: 'login' });
+    await expect(r.done).resolves.toEqual({ kind: 'failed' });
     expect(server.calls).toHaveLength(1);
     expect(upload(store, e)).toBe('pending');
   });
 
-  it('다시 보내도 auth면(그동안 그대로) 그때는 지우고 login', async () => {
+  it('다시 보내도 auth면(그동안 그대로) 그때는 지우고 failed', async () => {
     const { store, account, server, uploader } = setup();
     const r = finish(store, uploader, run(90000))!;
     await settle();
     account.set({ id: 1, nickname: '김GT' }); // 같은 계정으로 다시 로그인(값은 그대로)
     server.auto = () => fail('auth');
     server.calls[0]!.answer(fail('auth'));
-    await expect(r.done).resolves.toEqual({ kind: 'login' });
+    await expect(r.done).resolves.toEqual({ kind: 'failed' });
     expect(server.calls).toHaveLength(2);
     expect(account.nickname).toBeUndefined();
   });

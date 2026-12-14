@@ -16,7 +16,7 @@ import { medal } from './medal';
  * - 내 줄은 흰 판(레이스 결과표의 내 줄과 같다). 이 화면에서 흰 판은 그것 하나 — 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
  * - 순위 숫자는 오른쪽 끝을 맞추고, 1~3위는 그 숫자 왼쪽에 금·은·동 메달(숫자와 겹치지 않게 — medal.ts, 사용자 결정 2026-12-13).
  *   1위 시각은 전체 최고 보라.
- * - 내가 10위 밖이면 「⋮」 줄 뒤에 내 줄. 로그인 전이면 그 자리에 이유 한 줄(키는 조작 안내 줄의 「L 로그인」에만).
+ * - 내가 10위 밖이면 「⋮」 줄 뒤에 내 줄.
  * - 불러오는 동안은 같은 짜임의 빈 막대 열 줄. 빈 순위표·못 불러옴은 표 자리 가운데에 한 줄(못 불러옴은 다시 불러오기 단추).
  *   표 자리 높이는 늘 가장 긴 순위표(10줄 + ⋮ + 내 줄)와 같다 — 탭을 오가도·줄이 적어도 판 높이가 그대로다(leaderboard.css `.ol-lb__body`).
  * 닉네임은 글자(textContent)로만 넣는다(설계 6절).
@@ -31,8 +31,6 @@ export interface LeaderboardData {
   surface: string;
   tab: ClassTab;
   state: BoardState;
-  /** 로그인 전: 내 줄 대신 로그인 안내 한 줄. */
-  guest: boolean;
   /** 보던 판을 바꿔 그린다(다시 물은 답): 줄이 떠오르는 연출 없이. */
   still?: boolean;
 }
@@ -145,7 +143,6 @@ export class LeaderboardView {
     if (s.kind === 'board' && s.view.empty) {
       const msg = h('div', 'ol-lb__msg', this.body);
       h('p', 'ol-lb__msgline', msg, '아직 기록이 없습니다');
-      if (d.guest) this.guestLine();
       return;
     }
 
@@ -167,12 +164,5 @@ export class LeaderboardView {
       h('span', 'ol-lb__dots', gap, '⋮');
       boardLine(table, s.view.meBelow);
     }
-    if (d.guest) this.guestLine();
-  }
-
-  /** 로그인 전: 내 줄 자리의 이유 한 줄(키는 조작 안내 줄에). */
-  private guestLine(): void {
-    const line = h('div', 'ol-lb__guest', this.body);
-    h('span', 'ol-lb__guesttext', line, '로그인하면 내 순위가 여기에 나옵니다');
   }
 }

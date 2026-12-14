@@ -1,7 +1,6 @@
 import { AccountState } from '../online/account';
 import { httpApi, type Api, type BoardCourse } from '../online/api';
 import { RecordSync } from '../online/recordSync';
-import type { RankState } from '../online/types';
 import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { DeferredWriter } from '../save/deferredWriter';
@@ -110,38 +109,19 @@ export function recordsLoadOf(copy: { readonly race: Pick<RaceStore, 'fetched'> 
 }
 
 /**
- * 계정 화면에서 로그인·계정 만들기에 성공한 뒤(account.set 다음 — 메뉴의 online.loggedIn): 결과 판이 로그인을 권하던 판이면 「확인 중」으로 바꾸고,
- * 그다음에 결과 판의 판부터 못 올린 기록을 올린다(순서: flush가 먼저 답하면 결과 판이 로그인 안내에서 바로 순위로 건너뛴다 — 계획 4부).
+ * 계정 화면에서 로그인·계정 만들기에 성공한 뒤(account.set 다음 — 메뉴의 online.loggedIn): 못 올린 기록을 올린다 — 결과 판의 판이 아직
+ * 올라가지 않았으면(달리는 사이 로그아웃·로그인 풀림으로 못 올린 판 — 결과 화면의 L 랭킹이 로그인 문에 걸려 다시 로그인했다) 그 판부터.
+ * 계정 사본이 바뀌어 동기화(recordSyncStarter → RecordSync.sync)도 올리지만 「내 기록」 받기가 끝난 뒤라 결과 판의 판이 늦게 오른다.
+ * 같은 판을 두 번 보내지는 않는다(Uploader). 다른 탭의 로그인에는 타지 않는다 — 그때는 동기화가 올린다.
  * 올리기는 던지지 않지만, 거절돼도 console.error로만 남긴다.
  */
-export function afterLogin(game: { onlineLoggedIn(): void; onlineRun(): RunRef | undefined }, uploader: Pick<Uploader, 'flush'>): void {
-  game.onlineLoggedIn();
+export function afterLogin(game: { onlineRun(): RunRef | undefined }, uploader: Pick<Uploader, 'flush'>): void {
   uploader.flush(game.onlineRun()).catch((e: unknown) => console.error('로그인한 뒤 기록을 올리다 오류가 났다', e));
 }
 
 /**
- * 다른 탭에서 로그인했을 때(storage 이벤트): 이 탭 결과 판이 로그인을 권하던 판(login)이면 계정 화면 성공과 같은 길(afterLogin)을 한 번 탄다 —
- * 결과 판이 「로그인하면 랭킹에 오릅니다」 + 「L 로그인」으로 남지 않게. afterLogin이 결과 판을 확인 중으로 바꾸므로 한 번뿐이다.
- * 결과 판이 login이 아니면(결과 판이 없거나 이미 올렸거나 순위 줄 없는 판) 아무것도 하지 않는다 — 밀린 기록 올리기는 동기화가 한다(사본이 바뀌면
- * 열린 탭마다 sync → flush, recordSyncStarter). 이 탭의 로그인(계정 화면의 account.set — here)에는 타지 않는다:
- * 계정 화면이 곧이어 loggedIn으로 afterLogin을 부르니 두 번 타지 않게. 돌려주는 함수로 끊는다.
- * 지금은 닿지 않는다: 손님 결승은 순위 줄이 없어(GuestGhosts) login 결과 판이 생기지 않는다 — 계획 Task 3.5에서 화면과 함께 지운다.
- */
-export function followOtherTabLogin(
-  account: Pick<AccountState, 'subscribe'>,
-  game: Parameters<typeof afterLogin>[0] & { onlineResult(): { state?: RankState } | undefined },
-  uploader: Pick<Uploader, 'flush'>,
-): () => void {
-  return account.subscribe((now, from) => {
-    if (from !== 'otherTab' || now === undefined) return;
-    if (game.onlineResult()?.state?.kind !== 'login') return;
-    afterLogin(game, uploader);
-  });
-}
-
-/**
  * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위) 그 판의 코스(트랙·노면)를 알린다 — 메뉴의 online.onUploaded.
- * 랭킹 화면이 보고 있는 코스면 한 번 더 묻는다(로그인하고 돌아온 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
+ * 랭킹 화면이 보고 있는 코스면 한 번 더 묻는다(로그인 문을 지나 연 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
  */
 export function uploadedCourses(uploader: { onRank(fn: RankListener): () => void }, fn: (course: BoardCourse) => void): () => void {
   return uploader.onRank((_key, state, run) => {
@@ -233,8 +213,6 @@ export class App {
     this.sync = new RecordSync(this.api, this.account, this.records, this.uploader);
     this.startSync = recordSyncStarter(this.sync, this.records);
     this.game.connectUploader(this.uploader);
-    // 다른 탭에서 로그인하면: 이 탭 결과 판이 로그인을 권하던 판일 때만 그 판을 올린다(지금은 닿지 않는다 — 3.5에서 지운다).
-    followOtherTabLogin(this.account, this.game, this.uploader);
     this.game.introSeen = this.save.data.seen.challengeIntro;
     this.game.onIntroSeen = () =>
       this.save.update((d) => {

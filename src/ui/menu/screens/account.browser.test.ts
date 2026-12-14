@@ -579,7 +579,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     expect(m.screen()).toBe('account');
     otherTab({ id: 3, nickname: '박GT' });
     expect(m.screen()).toBe('results');
-    // 결과 판을 올리는 길(afterLogin)은 App이 따로 탄다 — 카드는 loggedIn을 부르지 않는다
+    // 다른 탭 로그인의 못 올린 기록은 동기화가 올린다 — 카드는 loggedIn을 부르지 않는다
     expect(loggedIn).toEqual([]);
     expect(m.calls.restart).toBe(0);
     expect(m.calls.backToMenu).toBe(0);
@@ -725,7 +725,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(m.screen()).toBe('account');
     otherTab({ id: 2, nickname: '김GT' });
     expect(m.screen()).toBe('records');
-    // 카드는 loggedIn을 부르지 않는다(다른 탭 로그인의 뒷일은 App이 따로 탄다)
+    // 카드는 loggedIn을 부르지 않는다(다른 탭 로그인의 못 올린 기록은 동기화가 올린다)
     expect(loggedIn).toEqual([]);
     await press('{Escape}');
     expect(m.screen()).toBe('main');

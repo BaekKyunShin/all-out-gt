@@ -20,11 +20,11 @@ export interface RankedResultBoard {
 
 /** 결승한 판에서 결과 판에 띄울 것. */
 export interface FinishedBoard {
-  /** 결과 판(올리는 판이면 online에 첫 순위 상태 — pending이나 로그인 전 login). */
+  /** 결과 판(올리는 판이면 online에 첫 순위 상태 — pending, 달리는 사이 로그아웃했으면 failed). */
   view: OutcomeView;
   /** 순위를 기다리는 판의 열쇠(uploadKey(run)). 올리지 않는 판이면 없다. */
   key?: string;
-  /** 올리는 판(트랙·노면·차·랩 — 로그인 직후 계정 화면이 uploader.flush(first)로 먼저 올린다). 올리지 않는 판이면 없다. */
+  /** 올리는 판(트랙·노면·차·랩 — 다시 로그인한 직후 uploader.flush(first)가 먼저 올린다). 올리지 않는 판이면 없다. */
   run?: RunRef;
 }
 
@@ -34,8 +34,8 @@ export interface ResultBoardState {
   state?: RankState;
 }
 
-/** 결과 판의 판이 아직 올라가지 않은 상태: 올리는 중 · 로그인 전 · 실패(다음에 다시). rank는 끝났고 rejected·version은 다시 올려도 안 된다. */
-const WAITING: ReadonlySet<RankState['kind']> = new Set(['pending', 'login', 'failed']);
+/** 결과 판의 판이 아직 올라가지 않은 상태: 올리는 중 · 실패(다음에 다시). rank는 끝났고 rejected·version은 다시 올려도 안 된다. */
+const WAITING: ReadonlySet<RankState['kind']> = new Set(['pending', 'failed']);
 
 /**
  * 결과 판 하나와 올리기의 알림을 잇는다. 결승하면 finish로 결과를 내며 올리기를 시작하고(첫 상태가 결과 판에 실린다),
@@ -43,8 +43,8 @@ const WAITING: ReadonlySet<RankState['kind']> = new Set(['pending', 'login', 'fa
  * 늦게 온 답이 다음 판의 결과 판에 붙지 않게 한다.
  *
  * 끝난 상태는 Uploader.onRank 하나로만 받는다(afterFinish의 done은 쓰지 않는다): afterFinish가 올린 판도 끝난 상태가 onRank로 오고
- * (Uploader 규칙), 로그인 전 결승한 판을 로그인 뒤 flush가 올린 순위는 onRank로만 온다 — 둘 다 들으면 같은 답에 결과 판이 두 번 바뀐다.
- * 로그인 전 결승의 login은 afterFinish의 첫 상태 그 자체라 따로 기다릴 것이 없다.
+ * (Uploader 규칙), 못 올린 판(failed)을 뒤에 flush가 올린 순위는 onRank로만 온다 — 둘 다 들으면 같은 답에 결과 판이 두 번 바뀐다.
+ * 보내지 않고 끝난 failed(달리는 사이 로그아웃)는 afterFinish의 첫 상태 그 자체라 따로 기다릴 것이 없다.
  */
 export class ChallengeRank {
   private readonly board: RankedResultBoard;
@@ -114,7 +114,7 @@ export class ChallengeRank {
     if (had) this.changed();
   }
 
-  /** 떠 있는 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키(로그인 · 랭킹). 결과 판이 없으면 undefined. */
+  /** 떠 있는 결과 판(결과 종류 · 순위 상태) — 결과 화면의 L 키(랭킹). 결과 판이 없으면 undefined. */
   result(): ResultBoardState | undefined {
     if (this.outcome === undefined) return undefined;
     return this.state === undefined ? { outcome: this.outcome } : { outcome: this.outcome, state: this.state };
@@ -132,22 +132,12 @@ export class ChallengeRank {
   }
 
   /**
-   * 결과 판의 판이 아직 올라가지 않았으면(올리는 중·로그인 전·실패) 그 판 — 계정 화면이 로그인 직후 uploader.flush(이것)으로 먼저 올린다.
+   * 결과 판의 판이 아직 올라가지 않았으면(올리는 중·실패) 그 판 — 계정 화면에서 다시 로그인한 직후(달리는 사이 로그아웃·로그인 풀림으로
+   * 못 올린 판) uploader.flush(이것)이 먼저 올린다(App afterLogin).
    * 올라갔거나(rank) 다시 올려도 안 되는 판(rejected·version), 순위 줄 없는 판, 결과 판이 없으면 undefined.
    */
   waiting(): RunRef | undefined {
     return this.state && WAITING.has(this.state.kind) ? this.run : undefined;
-  }
-
-  /**
-   * 로그인 직후(계정 화면 — account.set 뒤, flush 앞): 결과 판이 로그인 전(login)이면 올리는 중(pending)으로 바꿔 보인다
-   * (flush가 올려 답할 때까지 「로그인하면…」이 남지 않게). login이 아니거나 결과 판이 없으면 그대로.
-   */
-  loggedIn(): void {
-    if (this.state?.kind !== 'login') return;
-    this.state = { kind: 'pending' };
-    this.board.setChallengeRank(this.state);
-    this.changed();
   }
 
   private readonly onRank = (key: string, state: RankState): void => {

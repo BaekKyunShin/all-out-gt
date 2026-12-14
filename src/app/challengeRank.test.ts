@@ -165,14 +165,14 @@ describe('결과 판 순위 상태 흐름', () => {
     expect(board.kinds()).toEqual(['pending', 'pending', 'failed']);
   });
 
-  it('로그인 전에 결승한 판은 login으로 띄우고, 로그인 뒤 flush가 그 판을 올려 알린 순위로 바뀐다', () => {
+  it('달리는 사이 로그아웃한 판은 못 올림(failed)으로 띄우고, 다시 로그인한 뒤 flush가 그 판을 올려 알린 순위로 바뀐다', () => {
     const board = fakeBoard();
-    const up = fakeUploader({ kind: 'login' });
+    const up = fakeUploader({ kind: 'failed' });
     const rank = new ChallengeRank(board);
     rank.connect(up);
     finishAndShow(rank);
     up.emit(KEY, RANK);
-    expect(board.kinds()).toEqual(['login', 'rank']);
+    expect(board.kinds()).toEqual(['failed', 'rank']);
   });
 
   it('올리지 않는 판(afterFinish가 undefined — 최고가 아님·자동 주행·다른 물리 버전)은 순위 상태가 없고 알림도 받지 않는다', () => {
@@ -240,7 +240,7 @@ describe('결과 판 순위 상태 흐름', () => {
   });
 });
 
-describe('결과 판의 판 꺼내기(waiting)·로그인 직후(loggedIn) — 5단계 계정 화면이 쓴다', () => {
+describe('결과 판의 판 꺼내기(waiting) — 다시 로그인한 직후 올리기(App afterLogin)가 먼저 올린다', () => {
   /** 첫 상태 first로 결과 판을 띄운 접착부. */
   function shown(first: RankState | undefined) {
     const board = fakeBoard();
@@ -259,8 +259,8 @@ describe('결과 판의 판 꺼내기(waiting)·로그인 직후(loggedIn) — 5
     expect(shown(undefined).finished.run).toBeUndefined();
   });
 
-  it('아직 올라가지 않은 판(login·failed·pending)이면 그 판을 꺼낸다', () => {
-    for (const kind of ['login', 'pending'] as const) expect(shown({ kind }).rank.waiting(), kind).toEqual(RUN);
+  it('아직 올라가지 않은 판(failed·pending)이면 그 판을 꺼낸다', () => {
+    for (const kind of ['failed', 'pending'] as const) expect(shown({ kind }).rank.waiting(), kind).toEqual(RUN);
     const { up, rank } = shown({ kind: 'pending' });
     up.emit(KEY, { kind: 'failed' });
     expect(rank.waiting()).toEqual(RUN);
@@ -277,40 +277,13 @@ describe('결과 판의 판 꺼내기(waiting)·로그인 직후(loggedIn) — 5
   it('올리지 않는 판·결과 판이 사라진 뒤·결과 판을 띄운 적이 없으면 undefined', () => {
     expect(new ChallengeRank(fakeBoard()).waiting()).toBeUndefined();
     expect(shown(undefined).rank.waiting()).toBeUndefined();
-    const { rank } = shown({ kind: 'login' });
+    const { rank } = shown({ kind: 'failed' });
     rank.close();
     expect(rank.waiting()).toBeUndefined();
   });
-
-  it('loggedIn: login이던 결과 판을 pending으로 바꿔 보이고(서버 답까지 「로그인하면…」이 남지 않게) 판은 그대로 꺼낼 수 있다', () => {
-    const { board, up, rank } = shown({ kind: 'login' });
-    rank.loggedIn();
-    expect(board.kinds()).toEqual(['login', 'pending']);
-    expect(rank.waiting()).toEqual(RUN);
-    up.emit(KEY, RANK);
-    expect(board.kinds()).toEqual(['login', 'pending', 'rank']);
-    expect(rank.waiting()).toBeUndefined();
-  });
-
-  it('loggedIn: login이 아닌 결과 판·순위 줄 없는 판·사라진 결과 판은 그대로', () => {
-    for (const kind of ['pending', 'failed'] as const) {
-      const { board, up, rank } = shown({ kind: 'pending' });
-      if (kind === 'failed') up.emit(KEY, { kind });
-      const before = board.kinds();
-      rank.loggedIn();
-      expect(board.kinds(), kind).toEqual(before);
-    }
-    const none = shown(undefined);
-    none.rank.loggedIn();
-    expect(none.board.kinds()).toEqual(['-']);
-    const gone = shown({ kind: 'login' });
-    gone.rank.close();
-    gone.rank.loggedIn();
-    expect(gone.board.kinds()).toEqual(['login']);
-  });
 });
 
-describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(로그인 · 랭킹)', () => {
+describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(랭킹)', () => {
   function connected(first: RankState | undefined) {
     const up = fakeUploader(first);
     const rank = new ChallengeRank(fakeBoard());
@@ -328,11 +301,9 @@ describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(로�
   }
 
   it('결과 판이 없으면 undefined, 띄우면 결과 종류와 지금 순위 상태, 사라지면 다시 undefined', () => {
-    const f = connected({ kind: 'login' });
+    const f = connected({ kind: 'pending' });
     expect(f.rank.result()).toBeUndefined();
     finishAndShow(f.rank);
-    expect(f.rank.result()).toEqual({ outcome: 'first', state: { kind: 'login' } });
-    f.rank.loggedIn();
     expect(f.rank.result()).toEqual({ outcome: 'first', state: { kind: 'pending' } });
     f.up.emit(KEY, RANK);
     expect(f.rank.result()).toEqual({ outcome: 'first', state: RANK });
@@ -346,27 +317,23 @@ describe('결과 화면이 듣는 결과 판(result · onChange) — L 키(로�
     expect(f.rank.result()).toEqual({ outcome: 'slower' });
   });
 
-  it('띄울 때·순위 상태가 바뀔 때·사라질 때 알린다 — 다른 판의 답·바뀌지 않는 loggedIn·이미 사라진 뒤의 close는 알리지 않는다', () => {
-    const f = connected({ kind: 'login' });
+  it('띄울 때·순위 상태가 바뀔 때·사라질 때 알린다 — 다른 판의 답·이미 사라진 뒤의 close는 알리지 않는다', () => {
+    const f = connected({ kind: 'pending' });
     f.rank.close();
     expect(f.changes).toBe(0);
     finishAndShow(f.rank);
     expect(f.changes).toBe(1);
     f.up.emit(OTHER, RANK);
     expect(f.changes).toBe(1);
-    f.rank.loggedIn();
-    expect(f.changes).toBe(2);
-    f.rank.loggedIn();
-    expect(f.changes).toBe(2);
     f.up.emit(KEY, RANK);
+    expect(f.changes).toBe(2);
+    f.rank.close();
     expect(f.changes).toBe(3);
     f.rank.close();
-    expect(f.changes).toBe(4);
-    f.rank.close();
-    expect(f.changes).toBe(4);
+    expect(f.changes).toBe(3);
     f.off();
     finishAndShow(f.rank);
-    expect(f.changes).toBe(4);
+    expect(f.changes).toBe(3);
   });
 
   it('듣는 쪽이 던져도 결과 판은 뜬다(결승 뒤 갇히지 않게) — 오류는 남긴다', () => {
@@ -445,7 +412,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     expect(board.log[1]!.rank).toEqual({ kind: 'rank', rank: 3, total: 40, lapMs });
   });
 
-  it('로그인 전 결승 → login, 로그인 직후 loggedIn + flush(결과 판의 판) → pending → 서버 답(순위)으로 rank', async () => {
+  it('달리는 사이 로그아웃한 결승 → failed(보내지 않음), 다시 로그인한 직후 flush(결과 판의 판) → 서버 답(순위)으로 rank', async () => {
     const store = testGhosts(new MemStorage());
     const { uploader, flush, account, submit, answers } = online(store, false);
     const board = fakeBoard();
@@ -454,17 +421,15 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     const s = finishedRun(store, true);
     const lapMs = s.run.lapMs!;
     rank.show(rank.finish(() => s.finish(), lapMs, store));
-    expect(board.kinds()).toEqual(['login']);
+    expect(board.kinds()).toEqual(['failed']);
     expect(submit).not.toHaveBeenCalled();
-    // 계정 화면(5단계)이 할 차례: 로그인 → 결과 판 「확인 중」 → 결과 판의 판을 먼저 올린다
+    // 계정 화면에서 다시 로그인한 뒤(App afterLogin): 결과 판의 판을 먼저 올린다
     account.set({ id: 1, nickname: '달리는사람' });
-    rank.loggedIn();
     void flush.flush(rank.waiting());
-    expect(board.kinds()).toEqual(['login', 'pending']);
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]![0]).toMatchObject({ trackId: 'proving', carId: CAR.id, clientLapMs: lapMs });
     answers[0]!({ ok: true, value: { lapMs, improved: true, rank: 7, total: 41 } });
-    await vi.waitFor(() => expect(board.kinds()).toEqual(['login', 'pending', 'rank']));
+    await vi.waitFor(() => expect(board.kinds()).toEqual(['failed', 'rank']));
     expect(rank.waiting()).toBeUndefined();
   });
 });

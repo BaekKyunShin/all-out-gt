@@ -7,7 +7,7 @@ describe('순위 줄을 내는 판 — 첫 기록·신기록만', () => {
     expect(showsRankLine('best')).toBe(true);
     for (const k of ['carBest', 'slower', 'close', 'tie', 'unsaved'] as const) expect(showsRankLine(k)).toBe(false);
     expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 12, total: 40, lapMs: 1 }, 'carBest')).toBeUndefined();
-    expect(rankLineView({ kind: 'login' }, 'slower')).toBeUndefined();
+    expect(rankLineView({ kind: 'failed' }, 'slower')).toBeUndefined();
   });
 });
 
@@ -51,10 +51,6 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
       move: { from: '3', fromN: 3, by: '2' },
     });
     expect(rankLineView({ kind: 'rank', rank: 3, total: 40, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '3', rankN: 3, total: '40명', debut: true });
-  });
-
-  it('로그인 전: 이유만(키는 조작 안내 줄에)', () => {
-    expect(rankLineView({ kind: 'login' }, 'first')).toEqual({ kind: 'login', text: RANK_TEXT.login });
   });
 
   it('못 올림·새 버전·확인 안 됨은 한 줄 안내', () => {

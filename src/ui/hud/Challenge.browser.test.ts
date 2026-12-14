@@ -479,7 +479,7 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
   };
 
   it('자리: 시각 줄들 바로 다음, 안내 한 줄 위', () => {
-    hud.showChallengeResult({ ...FIRST, online: { kind: 'login' } });
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'failed' } });
     const panel = q('.hud-cr');
     expect(q('.hud-cr__rows').nextElementSibling).toBe(line());
     expect(line().nextElementSibling).toBe(q('.hud-cr__note'));
@@ -512,9 +512,8 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(host.querySelector('.ol-rank__from')).toBeNull();
   });
 
-  it('로그인 전·못 올림·새 버전·확인 안 됨: 숫자 없이 한 줄(키는 조작 안내 줄에만)', () => {
+  it('못 올림·새 버전·확인 안 됨: 숫자 없이 한 줄(키는 조작 안내 줄에만)', () => {
     const cases = [
-      [{ kind: 'login' }, 'login', RANK_TEXT.login],
       [{ kind: 'failed' }, 'note', RANK_TEXT.failed],
       [{ kind: 'version' }, 'note', RANK_TEXT.version],
       [{ kind: 'rejected' }, 'note', RANK_TEXT.rejected],
@@ -532,13 +531,13 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(shown('.ol-rank')).toBe(false);
     hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95200 });
     expect(shown('.ol-rank')).toBe(false);
-    hud.showChallengeResult({ ...outcomeView(submit({ prevBestMs: 90000 }), 95000), online: { kind: 'login' } });
+    hud.showChallengeResult({ ...outcomeView(submit({ prevBestMs: 90000 }), 95000), online: { kind: 'failed' } });
     expect(shown('.ol-rank')).toBe(false);
   });
 
   it('순위 상태 없이 띄운 결과 판(올리지 않는 판)에는 줄도 data-rank도 없다 — 앞 판의 상태가 남지 않는다', () => {
-    hud.showChallengeResult({ ...FIRST, online: { kind: 'login' } });
-    expect(q('.hud-cr').dataset.rank).toBe('login');
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'failed' } });
+    expect(q('.hud-cr').dataset.rank).toBe('failed');
     hud.showChallengeResult(FIRST);
     expect(q('.hud-cr').dataset.rank).toBeUndefined();
     expect(shown('.ol-rank')).toBe(false);
@@ -683,7 +682,7 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
   it('기다리는 동안 결과 판이 바뀌거나(다시 시작·다음 판) 다른 상태가 오면 늦춘 순위를 그리지 않는다', async () => {
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     hud.setChallengeRank(UP);
-    hud.showChallengeResult({ ...FIRST, online: { kind: 'login' } });
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'version' } });
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     hud.setChallengeRank(UP);
     hud.setChallengeRank({ kind: 'failed' });

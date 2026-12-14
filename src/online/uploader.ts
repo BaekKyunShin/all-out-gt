@@ -48,7 +48,7 @@ export type RankListener = (key: string, state: RankState, run: RunRef) => void;
  * 기록 도전 기록을 온라인 기록판에 올린다(설계 2-2). 결승 직후에는 afterFinish가 그 판을, 로그인 직후·시작할 때는 flush가 못 올린 기록을 차례로.
  * 올릴 판은 지금 계정의 사본에서 고르고, 올림 상태는 그 판의 사본에 적는다 — 사본마다 따로라 다른 계정의 판을 그 계정으로 올리지 않는다
  * (올림·거절은 다시 올리지 않고, 그 밖의 실패는 올릴 차례로 남아 다음 flush가 다시 올린다).
- * 올린 판(이 기기 검사에서 걸린 판 포함)의 끝난 상태는 늘 onRank로도 알린다(로그인 전 결승의 login은 afterFinish의 답으로만). 같은 판은 동시에 두 번 보내지 않는다(한도를 쓰고, 두 번째 답은 이전 순위 = 순위라 오른 폭 연출을 잃는다).
+ * 올린 판(이 기기 검사에서 걸린 판 포함)의 끝난 상태는 늘 onRank로도 알린다(보내지 않고 끝난 afterFinish의 failed는 그 답으로만). 같은 판은 동시에 두 번 보내지 않는다(한도를 쓰고, 두 번째 답은 이전 순위 = 순위라 오른 폭 연출을 잃는다).
  * 예외를 밖으로 내지 않는다(done·flush는 늘 이룬다 — 예상 못 한 예외는 console.error로 남기고 failed).
  */
 export class Uploader {
@@ -78,14 +78,12 @@ export class Uploader {
    * 결승 직후(copy.submit 바로 뒤 — copy = 판 묶음이 시작할 때 쥔 사본): 그 판이 그 사본의 올릴 차례(copy.pending — 지금 물리 버전으로 그 차의 내 최고이고
    * 조작 기록이 있는 판, 자동 주행 판 제외)에 있으면 올린다. 아니면 undefined(순위 줄 없음). 결과 판의 「신기록·이 차로는 가장 빠른 기록」(SubmitResult)으로
    * 정하지 않는다 — 그것은 옛 물리 기록과도 견주므로, 물리를 고친 뒤 옛 기록보다 느린 새 물리의 첫 판을 빼 버린다(설계 1절 「새 순위표로 시작」).
-   * 그 사본이 지금 계정 사본이 아니면(달리는 사이 로그아웃 · 다른 계정) 요청 없이 failed — 그 사본에 올릴 차례로 남아 그 계정으로 다시 로그인하면 올린다.
-   * 로그인 전이면 요청 없이 login(저장소에 올릴 차례로 남는다). 순위로 끝나면 남은 못 올린 기록도 이어 올린다(flush).
+   * 그 사본이 지금 계정 사본이 아니거나 로그인 전이면(달리는 사이 로그아웃 · 다른 계정) 요청 없이 failed — 그 사본에 올릴 차례로 남아
+   * 그 계정으로 다시 로그인하면 올린다. 순위로 끝나면 남은 못 올린 기록도 이어 올린다(flush).
    */
   afterFinish(entry: GhostEntry | undefined, copy: UploadStore): { state: RankState; done: Promise<RankState> } | undefined {
     if (!entry || !copy.pending(SIM_VERSION).some((p) => uploadKey(p) === uploadKey(entry) && p.inputs === entry.inputs)) return undefined;
-    if (copy !== this.store()) return { state: { kind: 'failed' }, done: Promise.resolve({ kind: 'failed' }) };
-    // 지금은 닿지 않는다(로그인 전이면 사본이 없어 위에서 끝난다 — 손님 사본은 올릴 차례가 없다). 계획 Task 3.5에서 화면과 함께 지운다.
-    if (this.account.nickname === undefined) return { state: { kind: 'login' }, done: Promise.resolve({ kind: 'login' }) };
+    if (copy !== this.store() || this.account.nickname === undefined) return { state: { kind: 'failed' }, done: Promise.resolve({ kind: 'failed' }) };
     const done = this.upload(entry, copy).then((state) => {
       if (state.kind === 'rank') void this.flush();
       return state;
@@ -95,7 +93,7 @@ export class Uploader {
 
   /**
    * 지금 사본의 못 올린 기록(store.pending — 지금 물리 버전)을 한 번에 하나씩 올린다. 로그인 전·사본이 없으면 아무것도 안 한다.
-   * 순위·거절이면 다음으로, 그 밖(failed — 한도 포함 · login · version)이면 멈춘다. 매번 저장소를 다시 읽어(다른 탭이 그사이 올렸거나
+   * 순위·거절이면 다음으로, 그 밖(failed — 한도·로그인 풀림 포함 · version)이면 멈춘다. 매번 저장소를 다시 읽어(다른 탭이 그사이 올렸거나
    * 더 빠른 판이 들어왔을 수 있다) 이번에 아직 해 보지 않은 판을 고른다 — first(결과 판의 판)가 올릴 차례에 있으면 그 판을, 아니면 칸·차 순으로 첫 판.
    * 도중에 로그아웃하면 멈추고, 다른 계정으로 바뀌면 그 계정의 사본으로 이어 간다(날아가던 판의 답은 그 판의 사본에 적는다).
    * 이미 도는 중이면 같은 Promise — 그 대신 멈춘 뒤 한 번 더 돈다(그때 받은 first는 다음 차례부터 먼저). onRank 구독자 안에서 부르면
@@ -185,9 +183,9 @@ export class Uploader {
   }
 
   /**
-   * 보낸다. auth면 보낼 때와 로그인 상태가 같을 때만 계정을 지운다(login). 그사이 바뀌었으면 옛 열쇠의 답이니 — 로그아웃했으면 login,
-   * 같은 계정(그 판의 사본이 아직 지금 사본)으로 다시 로그인했으면 지금 열쇠로 한 번만 더 보낸다(그래도 또 바뀌면 failed — 다음에 다시).
-   * 다른 계정이면 그 계정으로 보내지 않고 failed(그 판의 사본에 올릴 차례로 남는다).
+   * 보낸다. auth면 보낼 때와 로그인 상태가 같을 때만 계정을 지운다(로그인 풀림 — failed: 그 판의 사본에 올릴 차례로 남아 다시 로그인하면 올린다).
+   * 그사이 바뀌었으면 옛 열쇠의 답이니 — 로그아웃했으면 failed, 같은 계정(그 판의 사본이 아직 지금 사본)으로 다시 로그인했으면 지금 열쇠로
+   * 한 번만 더 보낸다(그래도 또 바뀌면 failed — 다음에 다시). 다른 계정이면 그 계정으로 보내지 않고 failed(그 판의 사본에 올릴 차례로 남는다).
    */
   private async send(run: UploadRun, store: UploadStore, retried: boolean): Promise<RankState> {
     const stamp = this.account.stamp();
@@ -211,8 +209,8 @@ export class Uploader {
         // 남긴다: 새로 고치면 SIM_VERSION이 달라 어차피 pending에서 빠진다
         return { kind: 'version' };
       case 'auth':
-        if (this.account.clearIf(stamp) || this.account.nickname === undefined) return { kind: 'login' };
-        return retried || this.store() !== store ? { kind: 'failed' } : this.send(run, store, true);
+        if (this.account.clearIf(stamp) || this.account.nickname === undefined || retried || this.store() !== store) return { kind: 'failed' };
+        return this.send(run, store, true);
       default:
         // offline · server · limited(Retry-After는 기다리지 않는다 — 다음 flush에서) · 그 밖: 올릴 차례로 남긴다
         return { kind: 'failed' };

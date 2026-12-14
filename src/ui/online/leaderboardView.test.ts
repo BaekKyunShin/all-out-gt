@@ -20,7 +20,7 @@ const row = (rank: number, over: Partial<BoardRow> = {}): BoardRow => ({
 const TRACK = trackHeadData(TRACKS.find((t) => t.id === 'coast')!, TRACK_MAP_H.sm);
 
 function data(board: Board): LeaderboardData {
-  return { track: TRACK, surface: '마른 노면', tab: 'all', state: { kind: 'board', view: boardView(board) }, guest: false };
+  return { track: TRACK, surface: '마른 노면', tab: 'all', state: { kind: 'board', view: boardView(board) } };
 }
 
 function mount(board: Board): LeaderboardView {

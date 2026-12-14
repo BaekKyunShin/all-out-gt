@@ -56,7 +56,7 @@ export class ChallengeResult {
     // 순위 줄은 시각 줄들 바로 아래(안내 한 줄 위). 줄을 내지 않는 판·상태 없는 판이면 RankLine이 숨긴다.
     this.rank = new RankLine(this.root);
     if (view.note) h('div', 'hud-cr__note', this.root, view.note);
-    // 첫 상태는 결과 판과 함께 바로(게임에서는 늘 확인 중·로그인 전 — 순위가 처음부터 실려 오는 것은 시안뿐이다).
+    // 첫 상태는 결과 판과 함께 바로(게임에서는 늘 확인 중, 달리는 사이 로그아웃했으면 못 올림 — 순위가 처음부터 실려 오는 것은 시안뿐이다).
     this.applyRank(view.online, false);
     // 다시 보일 때마다 들어오는 연출을 처음부터.
     this.hidden.set(true);

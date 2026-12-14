@@ -130,8 +130,8 @@ export interface MenuOnline {
   readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'logout' | 'deleteAccount' | 'board'>;
   readonly account: Pick<AccountState, 'nickname' | 'id' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
   /**
-   * 로그인·계정 만들기에 성공한 뒤(account.set 다음): 결과 판이 로그인을 권하던 판이면 「확인 중」으로 바꾸고 못 올린 기록을 올린다 —
-   * 결과 판의 판부터(App: game.onlineLoggedIn → uploader.flush(game.onlineRun())).
+   * 로그인·계정 만들기에 성공한 뒤(account.set 다음): 못 올린 기록을 올린다 — 결과 판의 판이 아직 올라가지 않았으면 그 판부터
+   * (App afterLogin: uploader.flush(game.onlineRun())).
    */
   loggedIn(): void;
   /** 계정을 지운 뒤(서버가 지우고 로그인 상태를 지운 다음): 그 계정의 이 PC 사본을 지운다(App: AccountRecords.deleteAccountData). */
@@ -147,7 +147,7 @@ export interface MenuOnline {
   challengeCourse(): BoardCourse | undefined;
   /**
    * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위 — App: uploader.onRank) 그 판의 코스를 알린다. 랭킹 화면이 보고 있는 코스면
-   * 한 번 더 묻는다(로그인하고 돌아온 순위 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
+   * 한 번 더 묻는다(로그인 문을 지나 연 순위 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
    */
   onUploaded(fn: (course: BoardCourse) => void): () => void;
 }

@@ -1072,7 +1072,7 @@ export class Game {
     this.onlineRank.connect(uploader);
   }
 
-  /** 결과 판의 판이 아직 올라가지 않았으면(올리는 중·로그인 전·실패) 그 판 — 계정 화면이 로그인 직후 uploader.flush(이것)으로 먼저 올린다. */
+  /** 결과 판의 판이 아직 올라가지 않았으면(올리는 중·실패) 그 판 — 계정 화면에서 다시 로그인한 직후 uploader.flush(이것)이 먼저 올린다(App afterLogin). */
   onlineRun(): RunRef | undefined {
     return this.onlineRank.waiting();
   }
@@ -1080,11 +1080,6 @@ export class Game {
   /** 레이스 결과표가 떠 있으면 아래 한 줄을 다시 묻는다(App: 로그인 상태가 바뀔 때 — 로그인하면 손님 안내가 사라진다). 표는 다시 그리지 않는다. */
   refreshResultNote(): void {
     this.hud.setResultNote(this.resultNote?.());
-  }
-
-  /** 로그인 직후(계정 화면 — account.set 뒤, flush 앞): 결과 판이 로그인 전(login)이면 올리는 중(pending)으로 바꿔 보인다. */
-  onlineLoggedIn(): void {
-    this.onlineRank.loggedIn();
   }
 
   /**

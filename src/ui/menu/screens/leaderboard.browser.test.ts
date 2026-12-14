@@ -9,7 +9,7 @@ import { ChallengeResult } from '../../hud/ChallengeResult';
 import '../../styles/fonts';
 // 게임(main.ts)과 같은 전역 규칙(box-sizing: border-box 등) — 판 높이 공식이 게임과 같은 상자 모델에서 맞는지 본다.
 import '../../styles/global.css';
-import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
+import { memoryStorage, mount, press, type Mounted } from './screenTestKit';
 
 /**
  * 랭킹 화면(메뉴 화면 `leaderboard` — 계획 Task 5.6, 설계 2-3, 확정 시안 lab/leaderboard.html): 코스(트랙 × 노면) 하나의 순위.
@@ -65,7 +65,7 @@ beforeEach(() => {
   uploaded.clear();
   m = mount();
   api = new FakeApi();
-  // 랭킹은 로그인해야 열린다(로그인 문 — 손님 길은 계정 화면 시험이 지킨다). 로그인 전 모습은 보는 동안 로그아웃해서 본다.
+  // 랭킹은 로그인해야 열린다(로그인 문 — 손님 길은 계정 화면 시험이 지킨다). 보는 동안의 로그아웃은 다른 탭처럼 account.clear로.
   account = new AccountState(memoryStorage());
   account.set({ id: 1, nickname: '달리는거북이' });
   m.online = {
@@ -147,7 +147,6 @@ describe('랭킹 — 순위표', () => {
     expect(m.$('.ol-lb__row.is-me .ol-lb__rank')?.textContent).toBe('37');
     expect(m.$('.ol-lb__more')).not.toBeNull();
     expect(sub()).toBe('마른 노면 · 1,284명');
-    expect(m.$('.ol-lb__guest')).toBeNull();
     expect(m.prompts()).toBe('←→등급Esc뒤로');
   });
 
@@ -172,7 +171,7 @@ describe('랭킹 — 판 높이', () => {
     [1920, 1080],
     [1280, 720],
     [1024, 768],
-  ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 로그인 전도 같다)', async (w, hgt) => {
+  ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 보는 동안 로그아웃해 내 줄이 없어도 같다)', async (w, hgt) => {
     await page.viewport(w, hgt);
     try {
       openFromMain();
@@ -190,11 +189,11 @@ describe('랭킹 — 판 높이', () => {
       const failed = await height();
       account.clear();
       api.last.answer(ok(TEN));
-      const guestTen = await height();
+      const outTen = await height();
       await press('{ArrowLeft}');
       api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
-      const guestOne = await height();
-      expect({ loading, two, empty, failed, guestTen, guestOne }).toEqual({ loading: full, two: full, empty: full, failed: full, guestTen: full, guestOne: full });
+      const outOne = await height();
+      expect({ loading, two, empty, failed, outTen, outOne }).toEqual({ loading: full, two: full, empty: full, failed: full, outTen: full, outOne: full });
       // 고정 높이는 가장 긴 표(10줄 + ⋮ + 내 줄)와 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
       account.set({ id: 1, nickname: '달리는거북이' });
       api.last.answer(ok(TEN_AND_ME));
@@ -320,55 +319,36 @@ describe('랭킹 — 못 불러옴', () => {
   });
 });
 
-describe('랭킹 — 로그인 전(보는 동안 다른 탭에서 로그아웃)', () => {
-  /** 순위 화면을 열고 답을 받은 뒤 로그아웃한다(다시 물은 답도 받는다). */
-  const openThenLogOut = async (): Promise<void> => {
+describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거나 이 코스의 기록이 올라가면)', () => {
+  it('L은 아무 일도 하지 않는다 — 보는 동안 로그아웃해도(다른 탭) 내 줄 없이 다시 그릴 뿐, 손님 안내·「L 로그인」은 없다(랭킹은 로그인해야 여는 화면)', async () => {
     openFromMain();
-    api.last.answer(ok(TEN));
+    await press('l');
+    expect(m.screen()).toBe('leaderboard');
+    api.last.answer(ok(TEN_AND_ME));
     await settle();
     account.clear();
     api.last.answer(ok(TEN));
     await settle();
-  };
-
-  it('내 줄 자리에 안내 한 줄 + 안내 줄 「L 로그인」 → 계정 화면(로그인)', async () => {
-    await openThenLogOut();
-    expect(m.$('.ol-lb__guest')?.textContent).toBe('로그인하면 내 순위가 여기에 나옵니다');
-    expect(m.prompts()).toBe('←→등급L로그인Esc뒤로');
+    expect(lines()).toEqual(NICKS);
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
     await press('l');
-    expect(m.screen()).toBe('account');
-    expect(m.$('.ol-card')?.dataset.mode).toBe('login');
-  });
-
-  it('꾹 누른 L(반복 입력)로는 열지 않는다', async () => {
-    await openThenLogOut();
-    repeatKey('KeyL');
     expect(m.screen()).toBe('leaderboard');
   });
 
-  it('로그인했으면 L은 아무 일도 하지 않는다', async () => {
+  it('보는 동안 다시 로그인하면(다른 탭) 지금 탭을 다시 물어 내 줄이 보인다(보던 탭 그대로)', async () => {
     openFromMain();
-    await press('l');
-    expect(m.screen()).toBe('leaderboard');
-  });
-
-  it('로그인하고 돌아오면 다시 불러와 내 줄이 보인다(보던 탭 그대로)', async () => {
-    await openThenLogOut();
+    api.last.answer(ok(TEN));
+    await settle();
+    account.clear();
     await press('{ArrowRight}');
     api.last.answer(ok(TEN));
     await settle();
-    await press('l');
-    expect(m.screen()).toBe('account');
-    // 계정 화면에서 로그인에 성공하면 account.set → 온 화면으로(계정 화면 시험이 지킨다)
     account.set({ id: 1, nickname: '달리는거북이' });
-    await press('{Escape}');
-    expect(m.screen()).toBe('leaderboard');
     expect(tab()).toBe('S');
     expect(api.last.q).toEqual({ trackId: 'coast', surface: 'dry', carClass: 'S' });
     expect(skeleton()).toBe(10);
     api.last.answer(ok({ ...TEN, me: row(37, '달리는거북이', 95_402, true) }));
     await settle();
-    expect(m.$('.ol-lb__guest')).toBeNull();
     expect(m.$('.ol-lb__row.is-me .ol-lb__nick')?.textContent).toBe('달리는거북이');
     expect(m.prompts()).toBe('←→등급Esc뒤로');
   });
@@ -383,7 +363,7 @@ describe('랭킹 — 로그인 전(보는 동안 다른 탭에서 로그아웃)'
     account.clear();
     expect(api.last.q.carClass).toBe('S');
     expect(skeleton()).toBe(10);
-    expect(m.prompts()).toBe('←→등급L로그인Esc뒤로');
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
     api.last.answer(ok(TEN));
     await settle();
     // 「전체」 탭도 받아 둔 것을 버렸다
@@ -532,15 +512,15 @@ describe('랭킹 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 
     expect(panel.getAnimations({ subtree: true }).filter((a) => a.playState === 'running')).toEqual([]);
   });
 
-  it('계정 카드(그사이 로그아웃한 결과 화면의 L — 로그인 문)에서는 결과 판이 그대로 보인다 — 로그인할 이유·성공 뒤 연출', async () => {
+  it('계정 카드(그사이 로그아웃한 결과 화면의 L — 로그인 문)에서는 결과 판이 그대로 보인다 — 로그인하면 못 올린 그 판이 올라가는 연출', async () => {
     const hud = document.createElement('div');
     hud.className = 'hud';
     m.host.append(hud);
     const panel = new ChallengeResult(hud);
-    panel.show({ ...outcomeView({ newBest: true, carBest: true, prevBestMs: undefined, prevCarBestMs: undefined }, 91_990), online: { kind: 'login' } });
+    panel.show({ ...outcomeView({ newBest: true, carBest: true, prevBestMs: undefined, prevCarBestMs: undefined }, 91_990), online: { kind: 'failed' } });
     account.clear();
     m.kind = 'challenge';
-    m.online = { ...m.online!, result: () => ({ outcome: 'first', state: { kind: 'login' } }), challengeCourse: () => COAST_DRY };
+    m.online = { ...m.online!, result: () => ({ outcome: 'first', state: { kind: 'failed' } }), challengeCourse: () => COAST_DRY };
     m.menu.show('results');
     await press('l');
     expect(m.screen()).toBe('account');

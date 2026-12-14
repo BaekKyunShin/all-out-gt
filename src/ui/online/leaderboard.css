@@ -27,8 +27,7 @@
 
 /*
  * 표 자리: 늘 「열 이름 + 10줄 + ⋮ + 내 줄」 높이(가장 긴 순위표)로 고정 — 줄이 적으면 아래는 판 바탕만(표는 위에 붙는다).
- * 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴·로그인 전 안내 줄이어도 판이 출렁이지 않는다(5.8 검토).
- * 로그인 전 안내 줄(위 여백 + 한 줄)은 「⋮ + 내 줄」보다 낮아 이 안에 든다.
+ * 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴이어도 판이 출렁이지 않는다(5.8 검토).
  */
 .ol-lb__body {
   display: flex;
@@ -289,25 +288,7 @@
   text-align: right;
 }
 
-/* ── 로그인 전: 내 줄 자리의 이유 한 줄(키는 조작 안내 줄에) ── */
-.ol-lb__guest {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-24);
-  min-height: var(--row-h);
-  margin-top: calc(10 * var(--u));
-  padding: calc(6 * var(--u)) var(--row-pad) 0;
-  border-top: 1px solid var(--hair);
-}
-
-.ol-lb__guesttext {
-  font-size: var(--fs-16);
-  font-weight: 600;
-  color: var(--paper);
-}
-
-/* ── 빈 순위표 · 못 불러옴: 표 자리(위 .ol-lb__body — 로그인 전이면 안내 줄 위까지)를 채운 가운데에 한 줄 ── */
+/* ── 빈 순위표 · 못 불러옴: 표 자리(위 .ol-lb__body)를 채운 가운데에 한 줄 ── */
 .ol-lb__msg {
   flex: 1 1 auto;
   display: flex;

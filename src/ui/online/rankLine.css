@@ -108,17 +108,12 @@
   }
 }
 
-/* 숫자 없는 줄(로그인 전 · 못 올림 · 새 버전 · 확인 안 됨): 문장 하나(판 폭이 고정이라 길면 두 줄로 감싼다). 키는 조작 안내 줄에만. */
+/* 숫자 없는 줄(못 올림 · 새 버전 · 확인 안 됨): 문장 하나(판 폭이 고정이라 길면 두 줄로 감싼다). */
 .ol-rank__text {
   font-size: var(--fs-16);
   font-weight: 500;
   line-height: 1.4;
   color: var(--mute);
-}
-
-.ol-rank[data-kind='login'] .ol-rank__text {
-  font-weight: 600;
-  color: var(--paper);
 }
 
 /* ── 순위가 들어오는 연출: 이전 순위 → 새 순위가 아래에서 올라옴 → 오른 폭 딱지가 톡 ── */

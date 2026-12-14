@@ -77,7 +77,7 @@ export class AccountState {
 
   /**
    * 계정이 바뀔 때마다(번호나 닉네임) 새 계정(로그아웃이면 undefined)과 바뀐 곳(이 탭 here · 다른 탭 otherTab)으로 부른다. 돌려주는 함수를 부르면 구독을 끊는다.
-   * 바뀐 곳은 다른 탭의 로그인만 따로 받으려는 쪽(App — 결과 판이 로그인을 권하던 판이면 이 탭도 올리기)이 쓴다.
+   * 바뀐 곳은 다른 탭의 로그인만 따로 받으려는 쪽(계정 화면 — 로그인·계정 만들기 카드는 다른 탭이 로그인하면 닫는다)이 쓴다.
    * 구독자가 던지면 SaveStore처럼 부른 쪽으로 나간다(값·저장은 이미 바뀐 뒤 — 뒤 구독자는 이번 알림을 못 받는다).
    */
   subscribe(listener: (account: AccountAnswer | undefined, from: AccountChangeFrom) => void): () => void {
