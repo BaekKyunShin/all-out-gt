@@ -675,6 +675,19 @@ describe('메뉴 배경 첫 등장(장면이 처음 밝아질 때 카메라가 �
     expect(inside(screenBox(pose, TALL, 16 / 9), MENU_SHOTS.main.frame)).toBe(true);
   });
 
+  it('다가오기를 기다리는 동안(arrive 뒤 첫 프레임 전) 화면이 바뀌면 그 화면 구도로 다가온다 — 호 이동으로 바뀌지 않는다', () => {
+    // 품질을 바꿔 다시 연 바로 출발이 로그인 문에 걸리면 밝아지는 그 순간 타이틀 대신 메인(그 위 계정 화면)이 뜬다.
+    const s = stageOf('title');
+    s.arrive();
+    s.setScreen('main');
+    const want = stageOf('main');
+    want.arrive();
+    expect(close(s.update(0, 16 / 9), want.update(0, 16 / 9))).toBe(true);
+    expect(s.moving).toBe(true);
+    for (let t = 0; t < STAGE.arrive.duration + 0.05; t += dt) expect(close(s.update(dt, 16 / 9), want.update(dt, 16 / 9))).toBe(true);
+    expect(s.moving).toBe(false);
+  });
+
   it('움직임 줄이기에서는 다가오지 않는다(그 구도 그대로)', () => {
     const s = stageOf('title');
     s.setReducedMotion(true);

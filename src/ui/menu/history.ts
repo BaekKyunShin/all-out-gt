@@ -27,6 +27,11 @@ export class ScreenHistory<S, M> {
     this.stack.push(from);
   }
 
+  /** 그 화면을 이력에서 뺀다(없으면 아무 일도 없다). */
+  forget(screen: S): void {
+    this.stack = this.stack.filter((v) => v.screen !== screen);
+  }
+
   /** 뒤로: 바로 앞 화면을 꺼낸다. 없으면 undefined. */
   back(): Visit<S, M> | undefined {
     return this.stack.pop();

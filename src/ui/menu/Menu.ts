@@ -83,7 +83,7 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  *   손님(온라인 기록판이 있고 로그인 전)이 기록 도전·기록·랭킹을 열려 하면 `open`이 계정 화면을 대신 연다(까닭 한 줄 — 화면마다 검사하지 않는다).
  *   로그인하면 가려던 화면으로(`closeAccount`), Esc는 계정 화면을 연 화면으로. 뒤로는 로그인 문에 닿지 않는다(그사이 로그아웃했으면
  *   이력의 로그인해야 열리는 화면을 건너뛴다). 기록 도전 출발(`begin` — 설정의 출발 · 품질 안내 · App의 다시 열린 바로 출발)과
- *   다시 시작(결과·일시정지의 ⌫)도 그사이 다른 탭에서 로그아웃했으면 문을 지난다(기록 도전 설정을 열려 한 것과 같다).
+ *   다시 시작(결과·일시정지의 ⌫)도 그사이 다른 탭에서 로그아웃했으면 문을 지난다(기록 도전 설정을 열려 한 것과 같다 — 자동 주행만 문 없이).
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
  *   ↑↓←→ / WASD 포커스 이동(위아래는 끝에서 돌고, 좌우는 끝에서 멈춘다) · Tab/Shift+Tab 다음·이전 정거장 ·
@@ -208,11 +208,13 @@ export class Menu {
   /**
    * 화면을 그린다. mark = 돌아온 화면에서 포커스를 둘 자리(떠날 때 적어 둔 것).
    * 로그인 문: 손님이 기록 도전·기록·랭킹을 열려 하면(어느 길로 오든 — 메인·기록 화면 줄·트랙·차 바꾸기·L·뒤로) 계정 화면을 대신 연다.
-   * 로그인하면 계정 화면이 closeAccount로 가려던 화면을 연다.
+   * 로그인하면 계정 화면이 closeAccount로 가려던 화면을 연다. 문에 걸린 화면은 이력에서 뺀다 — 이력을 거치지 않고 연 길(품질 안내의 출발이
+   * 그 앞 기록 도전 설정을 다시 여는 것)에서 남아 있으면 로그인 뒤 그 화면의 뒤로가 같은 화면으로 간다.
    */
   private open(screen: MenuScreen, mark: FocusMark | null = null): void {
     const gate = this.loginGate(screen);
     if (gate) {
+      this.history.forget(gate);
       this.accountIntent = { kind: 'login', then: gate };
       this.open('account');
       return;
@@ -308,7 +310,8 @@ export class Menu {
       startChallenge: () => this.begin('challenge'),
       restart: () => {
         // 기록 도전 다시 시작도 로그인 문을 지난다: 그사이 다른 탭에서 로그아웃했으면 메뉴로 돌아가 기록 도전 설정을 연다(문이 계정 화면으로).
-        if (this.on.raceKind?.() === 'challenge' && this.loginGate('challenge')) {
+        // 자동 주행은 손님도 메모리 사본으로 달리므로 문 없이 다시 시작한다(주행 중 ⌫와 같다).
+        if (this.on.raceKind?.() === 'challenge' && !this.on.autopilot && this.loginGate('challenge')) {
           toChallengeSetup();
           return;
         }

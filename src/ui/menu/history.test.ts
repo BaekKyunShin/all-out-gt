@@ -94,6 +94,24 @@ describe('ScreenHistory — 같은 화면은 한 번만 남는다(순환)', () =
   });
 });
 
+describe('ScreenHistory — 한 화면 잊기', () => {
+  it('forget하면 그 화면만 빠지고 나머지 차례는 그대로다(메뉴의 로그인 문 — 문에 걸린 화면)', () => {
+    const h = make();
+    go(h, 'main', 'records');
+    go(h, 'records', 'setup');
+    go(h, 'setup', 'garage');
+    h.forget('records');
+    expect(unwind(h)).toEqual(['setup', 'main']);
+  });
+
+  it('이력에 없는 화면이면 아무 일도 없다', () => {
+    const h = make();
+    go(h, 'main', 'setup');
+    h.forget('garage');
+    expect(unwind(h)).toEqual(['main']);
+  });
+});
+
 describe('ScreenHistory — 비우기', () => {
   it('clear하면 돌아갈 곳이 없다(메인·타이틀 도착, 레이스 시작)', () => {
     const h = make();

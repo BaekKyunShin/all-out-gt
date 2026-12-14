@@ -794,6 +794,24 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(m.screen()).toBe('main');
   });
 
+  it('품질 안내의 「그대로 출발」이 문에 걸려 로그인하면 기록 도전 설정 — Esc 한 번에 메인(문에 걸린 화면은 이력에 남지 않는다)', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.advice = { current: 'high', advice: 'low' };
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록 도전'));
+    await userEvent.click(m.$$('button').find((b) => b.textContent === '출발')!);
+    account.clear();
+    await userEvent.click(m.$$('button').find((b) => b.textContent === '그대로 출발')!);
+    expect(m.screen()).toBe('account');
+    await press('secret!!{Enter}');
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
+    await expect.poll(() => m.screen()).toBe('challenge');
+    expect(m.calls.startChallenge).toBe(0);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    expect(m.focused()).toBe(mainItem('기록 도전'));
+  });
+
   it('메뉴 밖의 기록 도전 출발(App — 품질을 바꿔 다시 연 바로 출발)도 같은 길: 손님이면 메인 위 계정 화면, 로그인했으면 그대로 출발', async () => {
     m.menu.start('challenge');
     expect(m.calls.startChallenge).toBe(0);
@@ -832,6 +850,20 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     m.menu.show('results');
     await press('r');
     expect(m.calls.restart).toBe(1);
+  });
+
+  it('자동 주행(손님도 저장하지 않는 메모리 사본으로 달린다)이면 기록 도전 다시 시작(결과·일시정지의 ⌫)에 문이 없다 — 주행 중 ⌫와 같다', async () => {
+    m.autopilot = true;
+    challengeResults();
+    await press('{Backspace}');
+    expect(m.calls.restart).toBe(1);
+    expect(m.calls.backToMenu).toBe(0);
+    expect(m.menu.visible).toBe(false);
+    m.raceInfo = { position: 1, total: 1, lap: 1, laps: 1, kind: 'challenge' };
+    m.menu.show('pause');
+    await press('{Backspace}');
+    expect(m.calls.restart).toBe(2);
+    expect(m.menu.visible).toBe(false);
   });
 
   it('레이스 시작 · 차고 · 설정은 손님도 그대로 열린다', async () => {

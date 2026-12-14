@@ -258,6 +258,7 @@ export class App {
       canFullscreen: () => this.fullscreen.supported,
       toggleFullscreen: () => this.toggleFullscreen(),
       titleStart: () => this.startFullscreen.onStart(),
+      autopilot: params.autopilot,
       // 계정 화면(로그인·계정 만들기·계정 지우기): 화면은 게임을 모르고 이것만 안다.
       online: {
         api: this.api,

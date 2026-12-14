@@ -582,11 +582,13 @@ export class MenuStage {
     }
     if (screen === this.current) return;
     this.current = screen;
+    this.clock = 0;
+    // 첫 등장을 기다리는 중(arrive 뒤 첫 프레임 전)이면 새 구도로 그대로 다가온다 — 호 이동으로 바꾸지 않는다
+    // (품질을 바꿔 다시 연 바로 출발이 로그인 문에 걸려 밝아지는 순간 메인이 뜰 때).
+    if (this.arriving) return;
     copyPose(this.from, this.pose);
-    this.arriving = false;
     this.span = STAGE.move;
     this.t = 0;
-    this.clock = 0;
   }
 
   /**
