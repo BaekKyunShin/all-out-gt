@@ -424,7 +424,8 @@ export class Game {
     const def = (params.track && trackById(params.track)) || TRACKS[0]!;
     this.raceSeed = params.seed ?? 7;
     this.laps = params.laps ?? def.laps;
-    // 주소로 기록 도전(mode=challenge): App이 곧바로 기록 도전으로 바꾸므로 상대 차를 세우지 않는다(원본을 받기 시작하지 않게).
+    // 주소로 바로 기록 도전(mode=challenge — 바로 달릴 때만, 메뉴로 시작하면 launchFor가 race로 넘긴다): App이 곧바로 기록 도전으로
+    // 바꾸므로 상대 차를 세우지 않는다(원본을 받기 시작하지 않게).
     this.rivalCount = params.mode === 'challenge' ? 0 : (params.opponents ?? RIVAL_COUNT);
     this.timeScale = params.timeScale;
     // 배속이면 한 프레임에 더 많은 물리 스텝을 허용한다.
@@ -1716,10 +1717,11 @@ export class Game {
     this.pipeline.setFocus(focus.start, focus.range, focus.strength);
     // 미리 디코드해 둔 하늘 사진을 프레임마다 띠 하나씩 올린다(화면 전환·미리보기 적용 중에는 쉰다).
     const idle = !this.stage.moving && !this.preview.pending;
-    this.env.warmSkies(dt, idle);
+    const uploaded = this.env.warmSkies(dt, idle);
     // 반투명한 차 되살리기도 쉬는 프레임에만, 첫 화면이 다 열린 뒤에(그 전에는 플레이어 차·하늘을 받고 화면 주기를 잰다). 보이는 날씨의 노면부터.
+    // 하늘 띠를 올린 프레임엔 쉰다(무거운 일은 한 프레임에 하나).
     const ghosts = this.ghosts?.();
-    if (ghosts) this.rebuilds.menuFrame(idle && !this.reveal, ghosts, surfaceOf(this.weather));
+    if (ghosts) this.rebuilds.menuFrame(idle && !uploaded && !this.reveal, ghosts, surfaceOf(this.weather));
     cam.position.set(p.position.x, p.position.y, p.position.z);
     cam.lookAt(p.look.x, p.look.y, p.look.z);
     cam.fov = p.fov;
@@ -1767,13 +1769,14 @@ export class Game {
   }
 
   /**
-   * 재도 되는 메뉴 프레임: 첫 화면 열기·차 바꾸기·화면 전환·조건·트랙·그리드 미리보기·하늘 사진 미리 받기·상대 차 원본 받기 중이
+   * 재도 되는 메뉴 프레임: 첫 화면 열기·차 바꾸기·화면 전환·조건·트랙·그리드 미리보기·하늘 사진 미리 받기·상대 차 원본 받기·반투명한 차 되살리기 중이
    * 아니고, 하늘이 자리 잡았고, 해상도 자동 조절이 올려 보는 중이 아니고, 탭이 보인다(단계를 바꾼 직후는 표본기가 warmup으로 거른다).
    */
   private perfQuiet(): boolean {
     return (
       !this.drs.testing &&
       !this.env.warmingSkies &&
+      !this.rebuilds.busy &&
       this.env.skySettled &&
       this.rivals.loadingTemplates === 0 &&
       !this.reveal &&

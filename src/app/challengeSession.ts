@@ -98,10 +98,12 @@ export class ChallengeSession {
 
   /**
    * 칸 최고를 다시 읽어 이번 판 목표로 삼는다: 움직임 없는 기록을 Game이 되살린 뒤, 신호등을 붙잡아 둔 출발 전에만 부른다.
-   * 되살리지 못했으면(아직 움직임 없음) 그대로.
+   * 되살리지 못했으면(아직 움직임 없음) 그대로. 이미 출발한 판이면 상대는 그대로 두고 다음 판부터 — 시간 차·반투명한 차가 판 도중 바뀌지 않게
+   * (던지지 않는다: Game 프레임 안에서 부르므로 그 프레임의 나머지를 건너뛰게 된다).
    */
   retarget(): void {
     this.loadTarget();
+    if (this.run.ticks !== 0) return;
     this.against = this.target;
     this.againstEntry = this.targetEntry;
   }

@@ -104,8 +104,10 @@ export interface PendingUpload extends CarBest {
   carId: string;
 }
 
-/** 판을 짚는 칸(칸·차와 그 판의 시각·조작 기록): 올린 결과를 적을 판(markUpload — pending의 항목을 그대로) · 되살린 판(restoreBest). GhostEntry도 그대로 넘긴다. */
+/** 판을 짚는 칸(칸·차와 그 판의 시각·조작 기록): 올린 결과를 적을 판(markUpload — pending의 항목을 그대로). GhostEntry도 그대로 넘긴다. */
 export type UploadRef = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'lapMs' | 'inputs'>;
+/** 되살린 판(restoreBest): 다시 달린 조건(보조 단계)까지 짚는다. GhostEntry도 그대로 넘긴다. */
+type RebuiltRef = UploadRef & Pick<GhostEntry, 'assists'>;
 
 /**
  * 한 판을 낸 결과(결과 판이 쓴다 — 1-a 그대로 물리 버전과 상관없이 견준다). carBest·prevCarBestMs는 그 차의 화면 시각(carShownMs) 기준이다.
@@ -562,14 +564,14 @@ export class GhostStore {
   }
 
   /**
-   * 되살린 움직임·표지(base64)를 칸 최고에 채운다: 칸 최고가 아직 그 판(움직임 없음 · 같은 차·시각·조작 기록)일 때만. 되살리는 사이 이 탭이나
+   * 되살린 움직임·표지(base64)를 칸 최고에 채운다: 칸 최고가 아직 그 판(움직임 없음 · 같은 차·보조 단계·시각·조작 기록)일 때만. 되살리는 사이 이 탭이나
    * 다른 탭이 더 빠른 판을 냈거나 먼저 되살렸으면, 또는 풀리지 않는 움직임이면 그대로 둔다. 채웠는지 돌려준다.
    */
-  restoreBest(run: UploadRef, motion: string, marks: string): boolean {
+  restoreBest(run: RebuiltRef, motion: string, marks: string): boolean {
     const stale = this.pull();
     const slot = this.slots[slotKey(run.trackId, run.surface)];
     const b = slot?.best;
-    const same = b && needsRebuild(b) && b.carId === run.carId && b.lapMs === run.lapMs && b.inputs === run.inputs;
+    const same = b && needsRebuild(b) && b.carId === run.carId && b.assists === run.assists && b.lapMs === run.lapMs && b.inputs === run.inputs;
     const restored = same ? { ...b, motion, marks } : undefined;
     const ok = !!slot && !!restored && playable(restored);
     if (ok) slot.best = restored;

@@ -1292,12 +1292,15 @@ describe('GhostStore — 되살린 움직임 채우기(restoreBest)', () => {
     expect(store.slot('coast', 'wet')?.best).toEqual(otherTab);
   });
 
-  it('이미 채워졌거나(다른 탭이 먼저 되살림) 같은 시각의 다른 판이면 채우지 않는다', () => {
+  it('이미 채워졌거나(다른 탭이 먼저 되살림) 같은 시각의 다른 판(조작 기록·차·보조 단계)이면 채우지 않는다', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
     store.applyServer([row(90000)]);
     const b = store.slot('coast', 'dry')!.best!;
     expect(store.restoreBest({ ...b, inputs: 'OTHER' }, STILL_MOTION, MARKS)).toBe(false);
+    expect(store.restoreBest({ ...b, carId: 'ford-gt' }, STILL_MOTION, MARKS)).toBe(false);
+    expect(store.restoreBest({ ...b, assists: 2 }, STILL_MOTION, MARKS)).toBe(false);
+    expect(store.slot('coast', 'dry')?.best).toEqual(b);
     testGhosts(mem).restoreBest(b, STILL_MOTION, MARKS);
     expect(store.restoreBest(b, STILL_MOTION, '')).toBe(false);
     expect(store.slot('coast', 'dry')?.best?.marks).toBe(MARKS);

@@ -328,6 +328,24 @@ describe('ChallengeSession', () => {
     expect(s.targetEntry).toBe(s.opponentEntry);
   });
 
+  it('retarget: 출발한 판의 상대는 바꾸지 않는다 — 되살린 기록은 다음 판부터 목표', () => {
+    const base = session(testGhosts(new MemStorage()));
+    lap(base);
+    const e = base.finish().entry!;
+    const store = testGhosts(new MemStorage());
+    store.applyServer([{ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs }]);
+    const s = session(store);
+    s.tick(emptyInput());
+    expect(store.restoreBest(e, e.motion, e.marks)).toBe(true);
+    s.retarget();
+    expect(s.opponent).toBeUndefined();
+    expect(s.opponentEntry).toBeUndefined();
+    expect(s.gapMs()).toBeUndefined();
+    s.reset();
+    expect(s.opponent?.lapMs).toBe(e.lapMs);
+    expect(s.opponentEntry?.motion).toBe(e.motion);
+  });
+
   it('깨진 기록을 버린 뒤 끝낸 판은 그 칸의 첫 기록이 되어 다음 판의 목표가 된다', () => {
     const base = session(testGhosts(new MemStorage()));
     lap(base);

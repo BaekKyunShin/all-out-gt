@@ -275,16 +275,18 @@ export class Environment {
   /**
    * 메뉴 프레임마다: 디코드가 끝난 하늘 사진을 프레임마다 띠 하나씩(5ms쯤) GPU에 올린다.
    * 쉬는 프레임(idle: 화면 전환·미리보기 적용 중이 아님)에만 한다. 다만 지금 고른 하늘이 아직 안 올라갔으면 그것부터 쉬지 않고 올린다.
+   * 이번 프레임에 띠를 올렸는지 돌려준다(그 프레임엔 다른 무거운 일 — 반투명한 차 되살리기 — 이 쉰다).
    */
-  warmSkies(dt: number, idle: boolean): void {
+  warmSkies(dt: number, idle: boolean): boolean {
     const wanted = this.conditions?.skyMap;
     const urgent = wanted !== undefined && this.skyUploads.has(wanted);
     if (urgent) this.skyJob = wanted;
     else if (this.skyJob === undefined || !this.skyUploads.has(this.skyJob)) this.skyJob = this.nextSkyJob(dt, idle);
     const key = this.skyJob;
-    if (key === undefined || !(idle || urgent)) return;
+    if (key === undefined || !(idle || urgent)) return false;
     const job = this.skyUploads.get(key)!;
     if (job.upload.step(this.renderer)) this.finishSky(key);
+    return true;
   }
 
   /** 다음에 올릴 하늘(차례·간격은 WarmQueue). 이미 처리된 것은 건너뛴다. */

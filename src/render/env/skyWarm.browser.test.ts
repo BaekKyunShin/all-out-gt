@@ -31,22 +31,27 @@ describe('하늘 사진 미리 받기(Environment.prewarmSkies)', () => {
     await new Promise((r) => setTimeout(r, 1500));
     expect(env.heldSkies).toEqual(['sunset']);
     // 바쁜 프레임(화면 전환·미리보기 적용 중)에는 올리지 않는다.
-    for (let k = 0; k < 40; k++) env.warmSkies(1, false);
+    for (let k = 0; k < 40; k++) expect(env.warmSkies(1, false)).toBe(false);
     expect(env.heldSkies).toEqual(['sunset']);
     expect(renderer.info.memory.textures).toBe(before);
-    // 쉬는 프레임마다 띠 하나씩: 한 장을 다 올리려면 띠 수만큼 프레임이 든다.
+    // 쉬는 프레임마다 띠 하나씩: 한 장을 다 올리려면 띠 수만큼 프레임이 든다. 띠를 올린 프레임만 참(그 프레임엔 되살리기가 쉰다).
     let frames = 0;
+    let uploads = 0;
     while (env.heldSkies.length < 2 && frames < 200) {
-      env.warmSkies(1, true);
+      if (env.warmSkies(1, true)) uploads++;
       frames++;
     }
     expect(env.heldSkies).toEqual(['sunset', 'night']);
     expect(frames).toBeGreaterThanOrEqual(SKY_STRIPS);
     expect(frames).toBeLessThanOrEqual(SKY_STRIPS + 2);
+    expect(uploads).toBe(SKY_STRIPS);
     // 나머지도 차례로 올라간다.
-    for (let k = 0; k < 200 && env.heldSkies.length < 5; k++) env.warmSkies(1, true);
+    for (let k = 0; k < 200 && env.heldSkies.length < 5; k++) if (env.warmSkies(1, true)) uploads++;
     expect([...env.heldSkies].sort()).toEqual(['day', 'night', 'overcast', 'snow', 'sunset']);
+    expect(uploads).toBe(4 * SKY_STRIPS);
     expect(env.warmingSkies).toBe(false);
+    // 올릴 것이 없으면 거짓.
+    expect(env.warmSkies(1, true)).toBe(false);
     expect(renderer.info.memory.textures).toBe(before + 4);
     expect(renderer.getContext().getError()).toBe(0);
 

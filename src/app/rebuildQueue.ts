@@ -8,20 +8,21 @@ export const MENU_BUDGET_MS = 3.5;
 /** 기록 도전 출발을 붙잡고 마저 되살릴 때 프레임 하나의 예산(ms) — 장면을 막 바꿔 어차피 바쁜 때다. */
 export const START_BUDGET_MS = 8;
 
-/** 같은 기록인지 가르는 열쇠: 칸 · 시각 · 조작 기록. */
-const keyOf = (e: GhostEntry): string => `${slotKey(e.trackId, e.surface)}|${e.lapMs}|${e.inputs}`;
+/** 같은 기록인지 가르는 열쇠: 칸 · 다시 달릴 조건(차·보조 단계) · 시각 · 조작 기록. */
+const keyOf = (e: GhostEntry): string => `${slotKey(e.trackId, e.surface)}|${e.carId}|${e.assists}|${e.lapMs}|${e.inputs}`;
 
 /**
  * 반투명한 차 되살리기 차례: 계정 사본에서 지금 트랙의 움직임 없는 칸 최고(needsRebuild)를 하나씩 다시 달려(GhostRebuild) 그 사본에 채운다(restoreBest).
  * 다른 트랙 칸은 그 트랙을 불러올 때 — 기록의 트랙으로 지은 트랙을 넘겨야 결정론 경고가 원인을 바로 짚는다. 먼저 할 노면부터, 나머지는 노면 순.
  * 하는 일은 늘 「지금 먼저 할 칸」 하나다: 사본(계정)·트랙·노면·칸 최고가 바뀌면 하던 것을 버리고 새로 고른다(다른 사본에 채우지 않는다).
- * 되살리지 못했거나(mismatch — 깨진 기록·결정론) 채우지 못한 기록은 그 페이지 동안 다시 달리지 않는다
+ * 되살리지 못했거나(mismatch — 깨진 기록·결정론) 채우지 못한 기록, 하다가 던진 기록은 그 페이지 동안 다시 달리지 않는다
  * (discardBest해도 다음 서버 답이 다시 넣어, 메뉴에 올 때마다 다시 달리고 경고하게 된다).
  */
 export class RebuildQueue {
   private trackId = '';
   private track: Track | undefined;
-  private job: { store: GhostStore; key: string; rebuild: GhostRebuild } | undefined;
+  /** 지금 하는 일: 고른 그 기록(entry — 다시 달린 조건 그대로 채운다)과 그 사본. */
+  private job: { store: GhostStore; key: string; entry: GhostEntry; rebuild: GhostRebuild } | undefined;
   private readonly skipped = new Set<string>();
   private readonly now: () => number;
 
@@ -29,10 +30,19 @@ export class RebuildQueue {
     this.now = now;
   }
 
-  /** 지금 트랙(Game.loadTrack): 이 트랙의 칸만 고른다. */
+  /** 지금 트랙(Game.loadTrack): 이 트랙의 칸만 고른다. 트랙이 바뀌면 하던 일을 바로 놓는다(돌아와도 처음부터). */
   setTrack(id: string, track: Track): void {
+    if (id !== this.trackId) this.job = undefined;
     this.trackId = id;
     this.track = track;
+  }
+
+  /**
+   * 하던 일이 있다(판 짓기 프레임부터 마무리 프레임까지): 메뉴 성능 표본(perfQuiet)에서 뺀다.
+   * 마무리한 프레임의 간격은 다음 프레임에 재는데, 그때는 거짓이어도 표본기의 warmup이 거른다(바로 앞 프레임이 바빴다).
+   */
+  get busy(): boolean {
+    return this.job !== undefined;
   }
 
   /** 메뉴 한 프레임: 쉬는 프레임이면 advance 한 번(예산 MENU_BUDGET_MS). first = 먼저 할 노면(설정 화면에 보이는 날씨의 노면). */
@@ -62,12 +72,19 @@ export class RebuildQueue {
     const key = keyOf(entry);
     let job = this.job;
     // 칸이 있으면 트랙도 있다(setTrack 전에는 trackId가 비어 고를 칸이 없다).
-    if (job?.store !== store || job.key !== key) job = this.job = { store, key, rebuild: new GhostRebuild(entry, this.track!) };
-    if (!job.rebuild.advance(budgetMs, this.now)) return;
-    // 끝난 되살리기는 놓는다(판·조작 기록·움직임 프레임을 쥐고 있지 않게).
-    this.job = undefined;
-    const r = job.rebuild.result();
-    if (r === 'mismatch' || !store.restoreBest(entry, r.motion, r.marks)) this.skipped.add(key);
+    if (job?.store !== store || job.key !== key) job = this.job = { store, key, entry, rebuild: new GhostRebuild(entry, this.track!) };
+    try {
+      if (!job.rebuild.advance(budgetMs, this.now)) return;
+      // 끝난 되살리기는 놓는다(판·조작 기록·움직임 프레임을 쥐고 있지 않게).
+      this.job = undefined;
+      const r = job.rebuild.result();
+      if (r === 'mismatch' || !store.restoreBest(job.entry, r.motion, r.marks)) this.skipped.add(key);
+    } catch (e) {
+      // 던지면 놓고 건너뛴다: 신호등을 영영 붙잡거나, 프레임마다 던져 그 뒤(카메라 등)를 건너뛰지 않게.
+      console.warn('반투명한 차 되살리기: 하다가 멈췄다 — 이 페이지에서는 다시 하지 않는다', e);
+      this.job = undefined;
+      this.skipped.add(key);
+    }
   }
 
   /** 그 칸의 최고가 아직 되살릴 기록이면 그것. */
