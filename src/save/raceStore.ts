@@ -1,10 +1,11 @@
-import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../data/conditions';
+import { TIMES_OF_DAY, WEATHERS } from '../data/conditions';
+import { isIn, isRecord } from '../online/json';
 import { MAX_RACE_LAP_MS, checkRaceResult } from '../online/raceResult';
 import type { RaceResult, RaceTrackRow } from '../online/types';
 import type { DeferredWriter } from './deferredWriter';
 import type { StorageChange, StorageEventSource, StorageLike } from './store';
 
-/** 서버 「내 기록」의 레이스 트랙 줄(마지막으로 받은 것)과 받은 시각(ISO). */
+/** 서버 「내 기록」의 레이스 트랙 줄(가장 늦게 시작한 요청의 답)과 그 요청 표의 시각(ISO). */
 interface ServerCopy {
   rows: RaceTrackRow[];
   at: string;
@@ -17,6 +18,12 @@ interface ServerCopy {
 interface Settled {
   id: string;
   date: string;
+}
+
+/** 서버 「내 기록」 요청 표(beginFetch): 요청을 시작한 차례(ISO — 답은 이 차례로 견준다)와 그때 이미 보낸 판. */
+export interface FetchTicket {
+  readonly at: string;
+  readonly sent: readonly Settled[];
 }
 
 /** 이 PC에서 낸 판(결승 시각 ISO · 서버에 보냈는지). */
@@ -41,20 +48,20 @@ const MAX_SETTLED = 200;
 
 const emptyCopy = (): RaceCopy => ({ server: null, settled: [], local: [] });
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
-const isIn = <T>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
+/** toISOString 꼴 그대로인 시각(차례는 ISO 글자 순으로 세우고, 요청 표의 시각은 1ms씩 늘린다). */
+const isIso = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;
 
 /** 트랙 줄 하나(아는 칸만 새 객체로 — 탭마다 같은 꼴로 써야 원문을 견줄 수 있다). 꼴이 틀리면 undefined. */
 function readRow(v: unknown): RaceTrackRow | undefined {
-  if (!isObject(v) || typeof v.trackId !== 'string' || !isCount(v.races) || !isCount(v.wins)) return undefined;
+  if (!isRecord(v) || typeof v.trackId !== 'string' || !isCount(v.races) || !isCount(v.wins)) return undefined;
   const { trackId, races, wins, distanceKm, best: b } = v;
-  if (!num(distanceKm) || distanceKm < 0) return undefined;
+  if (!isNum(distanceKm) || distanceKm < 0) return undefined;
   if (b === undefined) return { trackId, races, wins, distanceKm };
-  if (!isObject(b) || !num(b.lapMs) || b.lapMs <= 0) return undefined;
+  if (!isRecord(b) || !isNum(b.lapMs) || b.lapMs <= 0) return undefined;
   const { lapMs, carId, timeOfDay, weather, date } = b;
-  if (typeof carId !== 'string' || !isIn<TimeOfDay>(TIMES_OF_DAY, timeOfDay) || !isIn<Weather>(WEATHERS, weather) || typeof date !== 'string') return undefined;
+  if (typeof carId !== 'string' || !isIn(TIMES_OF_DAY, timeOfDay) || !isIn(WEATHERS, weather) || typeof date !== 'string') return undefined;
   return { trackId, best: { lapMs, carId, timeOfDay, weather, date }, races, wins, distanceKm };
 }
 
@@ -65,21 +72,18 @@ function readRows(v: unknown): RaceTrackRow[] | undefined {
   return rows.every((r) => r !== undefined) ? rows : undefined;
 }
 
-/** toISOString 꼴 그대로인 시각(받은 시각은 글자로 견주고 1ms씩 늘린다). */
-const isIso = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString() === v;
-
 function readServer(v: unknown): ServerCopy | null {
-  if (!isObject(v) || !isIso(v.at)) return null;
+  if (!isRecord(v) || !isIso(v.at)) return null;
   const rows = readRows(v.rows);
   return rows ? { rows, at: v.at } : null;
 }
 
 function readSettled(v: unknown): Settled | undefined {
-  return isObject(v) && typeof v.id === 'string' && typeof v.date === 'string' ? { id: v.id, date: v.date } : undefined;
+  return isRecord(v) && typeof v.id === 'string' && isIso(v.date) ? { id: v.id, date: v.date } : undefined;
 }
 
 function readLocal(v: unknown): LocalRace | undefined {
-  if (!isObject(v) || typeof v.date !== 'string' || typeof v.sent !== 'boolean') return undefined;
+  if (!isRecord(v) || !isIso(v.date) || typeof v.sent !== 'boolean') return undefined;
   const result = checkRaceResult(v.result);
   return result && { result, date: v.date, sent: v.sent };
 }
@@ -95,7 +99,7 @@ function parseCopy(raw: string | null): RaceCopy | 'future' {
   } catch {
     return emptyCopy();
   }
-  if (!isObject(p) || typeof p.version !== 'number') return emptyCopy();
+  if (!isRecord(p) || typeof p.version !== 'number') return emptyCopy();
   if (p.version > VERSION) return 'future';
   if (p.version !== VERSION) return emptyCopy();
   return { server: readServer(p.server), settled: readList(p.settled, readSettled), local: readList(p.local, readLocal) };
@@ -130,7 +134,7 @@ function capLocal(list: LocalRace[]): LocalRace[] {
 }
 
 /** 같은 번호의 두 판: 보냄은 둘 중 참. 내용이 다르면(생기지 않는다) 값이 작은 쪽 — 합치는 차례와 상관없이 같게. */
-function sameRace(x: LocalRace, y: LocalRace): LocalRace {
+function mergeRace(x: LocalRace, y: LocalRace): LocalRace {
   const content = (e: LocalRace): string => JSON.stringify([e.result, e.date]);
   const keep = content(x) <= content(y) ? x : y;
   return { result: keep.result, date: keep.date, sent: x.sent || y.sent };
@@ -144,23 +148,26 @@ function mergeLocal(a: readonly LocalRace[], b: readonly LocalRace[], settled: r
     const id = e.result.id;
     if (gone.has(id)) continue;
     const prev = byId.get(id);
-    byId.set(id, prev ? sameRace(prev, e) : e);
+    byId.set(id, prev ? mergeRace(prev, e) : e);
   }
   return capLocal(sortByTime([...byId.values()], (e) => e.date, (e) => e.result.id));
 }
 
-/** 늦게 받은 서버 답. 같은 시각이면 값이 작은 쪽(차례와 상관없이 같게). */
+/** 늦게 시작한 요청의 서버 답. 같은 시각이면 값이 작은 쪽(차례와 상관없이 같게). */
 function laterServer(a: ServerCopy | null, b: ServerCopy | null): ServerCopy | null {
   if (!a || !b) return a ?? b;
   if (a.at !== b.at) return a.at > b.at ? a : b;
   return JSON.stringify(a.rows) <= JSON.stringify(b.rows) ? a : b;
 }
 
-/** 새 답의 받은 시각: 지금, 단 앞선 답보다는 늦게 — 같은 ms에 두 번 받거나 시계가 뒤로 가도 합칠 때 새 답이 이긴다. */
+/** 새 요청 표의 시각: 지금, 단 가진 답의 표보다는 늦게 — 같은 ms에 다시 받기 시작하거나 시계가 뒤로 가도 새 답이 이긴다. */
 function nextAt(prev: string | undefined): string {
   const after = prev === undefined ? -Infinity : Date.parse(prev) + 1;
   return new Date(Math.max(Date.now(), after)).toISOString();
 }
+
+/** km를 천분의 일로(서버의 numeric 합처럼 0.1 + 0.2 = 0.3). */
+const roundKm = (km: number): number => Math.round(km * 1000) / 1000;
 
 /** 두 탭의 사본을 합친다(순수 · (a, b)와 (b, a)가 같은 값). */
 function mergeCopies(a: RaceCopy, b: RaceCopy): RaceCopy {
@@ -170,7 +177,7 @@ function mergeCopies(a: RaceCopy, b: RaceCopy): RaceCopy {
 
 /**
  * 계정 하나의 레이스 기록 사본(localStorage, 키는 부른 쪽이 accountKey로): 마지막 서버 답 + 이 PC에서 낸 판(보냈는지).
- * 보이는 값 = 서버 줄 ⊕ 이 PC의 판 전부(합계 표를 따로 두지 않는다). 서버 답에 든 판은 applyServer가 이 PC의 판에서 뺀다.
+ * 보이는 값 = 서버 줄 ⊕ 이 PC의 판 전부(합계 표를 따로 두지 않는다). 서버 답에 든 판(요청 표의 보낸 판)은 applyServer가 이 PC의 판에서 뺀다.
  * 쓰기는 모두 DeferredWriter로(주행 중에는 미룬다) — 쓸 때 저장소의 최신(다른 탭)과 합쳐 쓴다. 저장소를 못 쓰면 메모리에만(`persistent = false`).
  */
 export class RaceStore {
@@ -188,14 +195,18 @@ export class RaceStore {
     this.copy = this.read()?.copy ?? emptyCopy();
   }
 
-  /** 결승 직후 한 판을 남긴다. 10분 넘는 랩은 랩만 비운다(판은 센다). 그래도 검사를 통과하지 못하면 남기지 않는다. */
+  /**
+   * 결승 직후 한 판을 남긴다. 10분 넘는(유한한) 랩은 랩만 비운다(판은 센다). 그래도 검사를 통과하지 못하면(무한대 랩 등) 남기지 않는다.
+   * 이미 정리된 판이면 그대로 둔다.
+   */
   add(result: RaceResult): void {
     const lap = result.bestLapMs;
-    const checked = checkRaceResult({ ...result, bestLapMs: lap !== null && lap > MAX_RACE_LAP_MS ? null : lap });
+    const checked = checkRaceResult({ ...result, bestLapMs: isNum(lap) && lap > MAX_RACE_LAP_MS ? null : lap });
     if (!checked) {
       console.warn('레이스 판 결과가 틀려 남기지 않는다', result);
       return;
     }
+    if (this.copy.settled.some((s) => s.id === checked.id)) return;
     this.copy.local = mergeLocal(this.copy.local, [{ result: checked, date: new Date().toISOString(), sent: false }], this.copy.settled);
     this.save();
   }
@@ -205,10 +216,13 @@ export class RaceStore {
     return this.tracks().find((r) => r.trackId === trackId)?.best;
   }
 
-  /** 트랙별 줄: 서버 줄에 이 PC의 판을 더한다(판 수·우승·거리, 최고는 빠른 쪽 — 같은 랩이면 먼저 있던 쪽). 서버 줄 차례, 이 PC에만 있는 트랙은 그 뒤. */
+  /**
+   * 트랙별 줄(새 객체 — 고쳐도 사본은 그대로): 서버 줄에 이 PC의 판을 더한다(판 수·우승·거리, 최고는 빠른 쪽 — 같은 랩이면 먼저 있던 쪽).
+   * 서버 줄 차례, 이 PC에만 있는 트랙은 그 뒤.
+   */
   tracks(): RaceTrackRow[] {
     const rows = new Map<string, RaceTrackRow>();
-    for (const r of this.copy.server?.rows ?? []) rows.set(r.trackId, { ...r });
+    for (const r of this.copy.server?.rows ?? []) rows.set(r.trackId, r.best ? { ...r, best: { ...r.best } } : { ...r });
     for (const { result: r, date } of this.copy.local) {
       const row = rows.get(r.trackId) ?? { trackId: r.trackId, races: 0, wins: 0, distanceKm: 0 };
       row.races += 1;
@@ -219,6 +233,7 @@ export class RaceStore {
       }
       rows.set(r.trackId, row);
     }
+    for (const row of rows.values()) row.distanceKm = roundKm(row.distanceKm);
     return [...rows.values()];
   }
 
@@ -230,6 +245,7 @@ export class RaceStore {
       sum.wins += r.wins;
       sum.distanceKm += r.distanceKm;
     }
+    sum.distanceKm = roundKm(sum.distanceKm);
     return sum;
   }
 
@@ -255,28 +271,35 @@ export class RaceStore {
     this.save();
   }
 
-  /**
-   * 서버 「내 기록」의 레이스 줄을 받는다. sentBefore = 받기 시작할 때 이미 보낸 판의 번호 — 그 판들은 서버 답에 들었으니 이 PC의 판에서 뺀다.
-   * 받는 사이에 보낸 판은 답에 들었는지 알 수 없어 남긴다: 들었으면 다음 답까지 잠깐 두 번 세지만, 빼면 들지 않았을 때 그 판이 사라진다.
-   * 꼴이 틀린 답은 받지 않는다(사본 그대로).
-   */
-  applyServer(rows: RaceTrackRow[], sentBefore: ReadonlySet<string>): void {
-    const clean = readRows(rows);
-    if (!clean) {
-      console.warn('서버 레이스 기록의 꼴이 틀려 받지 않는다', rows);
-      return;
-    }
-    const done = this.copy.local.filter((e) => sentBefore.has(e.result.id));
-    this.copy = {
-      server: { rows: clean, at: nextAt(this.copy.server?.at) },
-      settled: mergeSettled(this.copy.settled, done.map(settledOf)),
-      local: this.copy.local.filter((e) => !done.includes(e)),
-    };
-    this.save();
+  /** 서버 「내 기록」 요청을 시작할 때 받는 표(답과 함께 applyServer에 낸다). */
+  beginFetch(): FetchTicket {
+    return { at: nextAt(this.copy.server?.at), sent: this.copy.local.filter((e) => e.sent).map(settledOf) };
   }
 
   /**
-   * 다른 탭이 이 키를 쓰면(또는 저장소를 비우면) 다시 읽어 합친다(mergeCopies). 합친 것이 저장소와 다르면 쓴다(쓰개로).
+   * 서버 「내 기록」의 레이스 줄을 받는다(t = 그 요청을 시작할 때의 표). 표의 보낸 판은 답에 들었으니 늘 정리한다 — 더 늦게 시작한 답이
+   * 이미 있어도 그 답에도 들었다. 줄은 이 표가 가진 답보다 늦게 시작했을 때만 바꾼다(먼저 시작한 다른 탭의 답이 늦게 와도 덮지 않게).
+   * 받는 사이에 보낸 판은 답에 들었는지 알 수 없어 남긴다: 들었으면 다음 답까지 잠깐 두 번 세지만, 빼면 들지 않았을 때 그 판이 사라진다.
+   * 꼴이 틀린 답은 받지 않는다(false · 사본 그대로).
+   */
+  applyServer(rows: unknown, t: FetchTicket): boolean {
+    const clean = readRows(rows);
+    if (!clean) {
+      console.warn('서버 레이스 기록의 꼴이 틀려 받지 않는다', rows);
+      return false;
+    }
+    const settled = mergeSettled(this.copy.settled, t.sent);
+    this.copy = {
+      server: laterServer(this.copy.server, { rows: clean, at: t.at }),
+      settled,
+      local: mergeLocal(this.copy.local, [], settled),
+    };
+    this.save();
+    return true;
+  }
+
+  /**
+   * 다른 탭이 이 키를 쓰면(또는 저장소를 비우면) 다시 읽어 합친다(mergeCopies). 합친 것이 저장소 원문과 다르면 쓴다(쓰개로 — 깨진 판도 바로 지운다).
    * 저장소에 이 키가 없으면(계정 지우기 · 비우기) 합치지도 되살리지도 않는다. 돌려준 함수를 부르면 그만 듣는다.
    */
   listen(target: StorageEventSource): () => void {
@@ -285,7 +308,7 @@ export class RaceStore {
       const stored = this.read();
       if (!stored || stored.raw === null) return;
       this.copy = mergeCopies(this.copy, stored.copy);
-      if (serialize(this.copy) !== serialize(stored.copy)) this.save();
+      if (serialize(this.copy) !== stored.raw) this.save();
     };
     target.addEventListener('storage', onStorage);
     return () => target.removeEventListener('storage', onStorage);
@@ -314,11 +337,11 @@ export class RaceStore {
   }
 
   private save(): void {
-    if (this.persistent) this.writer.write(this.key, () => this.write());
+    if (this.persistent) this.writer.write(this.key, () => this.persist());
   }
 
   /** 미뤄 둔 쓰기(쓰개가 부른다): 그사이 다른 탭이 쓴 것과 합쳐 쓴다. 한도에 걸리면 던지지 않고 그때부터 메모리에만. */
-  private write(): void {
+  private persist(): void {
     const stored = this.read();
     if (!stored) return;
     this.copy = mergeCopies(this.copy, stored.copy);

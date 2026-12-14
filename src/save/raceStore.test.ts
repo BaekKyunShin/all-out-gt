@@ -64,6 +64,7 @@ function setup(mem = new MemStorage()) {
 }
 
 const ids = (list: RaceResult[]): string[] => list.map((r) => r.id);
+const row = (trackId: string, over: Partial<RaceTrackRow> = {}): RaceTrackRow => ({ trackId, races: 0, wins: 0, distanceKm: 0, ...over });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -119,16 +120,17 @@ describe('RaceStore — 이 PC의 판', () => {
     expect(store.best('coast')?.lapMs).toBe(MAX_RACE_LAP_MS);
   });
 
-  it('검사를 통과하지 못한 판은 남기지 않고 console.warn', () => {
+  it('검사를 통과하지 못한 판은 남기지 않고 console.warn — 무한대 랩도(완주 못 함으로 세지 않는다)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { mem, store } = setup();
     store.add(race(1, { trackId: 'nowhere' }));
     store.add(race(2, { distanceKm: Number.NaN }));
     store.add({ ...race(3), id: 'NOT-A-UUID' });
     store.add(race(4, { bestLapMs: Number.NaN }));
+    store.add(race(5, { bestLapMs: Number.POSITIVE_INFINITY }));
     expect(store.stats().races).toBe(0);
     expect(store.unsent()).toEqual([]);
-    expect(warn).toHaveBeenCalledTimes(4);
+    expect(warn).toHaveBeenCalledTimes(5);
     expect(mem.writes).toBe(0);
   });
 
@@ -205,15 +207,20 @@ describe('RaceStore — 저장', () => {
     expect(setup(mem).store.stats().races).toBe(1);
   });
 
-  it('바뀌지 않으면 쓰지 않는다(이미 보낸 판 markSent · 없는 판 discard)', () => {
+  it('바뀌지 않으면 쓰지 않는다(이미 보낸 판 markSent · 없는 판 discard · 이미 정리된 판 add)', () => {
     const { mem, store } = setup();
     store.add(race(1));
     store.markSent(uuid(1));
+    store.applyServer([row('coast', { races: 1, distanceKm: 10 })], store.beginFetch());
+    store.add(race(2));
+    store.markSent(uuid(2));
     const writes = mem.writes;
-    store.markSent(uuid(1));
+    store.markSent(uuid(2));
     store.markSent(uuid(9));
     store.discard(uuid(9));
+    store.add(race(1));
     expect(mem.writes).toBe(writes);
+    expect(store.stats().races).toBe(2);
   });
 
   it.each([
@@ -240,6 +247,19 @@ describe('RaceStore — 저장', () => {
     raw.local.push({ result: { ...race(2), weather: 'hail' }, date: iso(1), sent: false }, { result: race(3), date: 5, sent: false }, 'junk');
     mem.map.set(KEY, JSON.stringify(raw));
     expect(ids(setup(mem).store.unsent())).toEqual([uuid(1)]);
+  });
+
+  it('날짜가 toISOString 꼴이 아닌 판·정리된 판 번호는 버린다(차례를 ISO 글자 순으로 세운다)', () => {
+    const mem = new MemStorage();
+    setup(mem).store.add(race(1));
+    const raw = mem.stored() as { local: unknown[]; settled: unknown[] };
+    raw.local.push({ result: race(2), date: '2026-12-14', sent: false });
+    raw.settled.push({ id: uuid(8), date: 'yesterday' }, { id: uuid(9), date: iso(9) });
+    mem.map.set(KEY, JSON.stringify(raw));
+    const { store } = setup(mem);
+    expect(ids(store.unsent())).toEqual([uuid(1)]);
+    store.add(race(3));
+    expect((mem.stored().settled as { id: string }[]).map((s) => s.id)).toEqual([uuid(9)]);
   });
 
   it('다음 판의 꼴(version 2)은 덮어쓰지 않는다 — 그 탭의 데이터를 지우지 않게 메모리에만', () => {
@@ -297,8 +317,6 @@ class FakeWindow implements StorageEventSource {
   }
 }
 
-const row = (trackId: string, over: Partial<RaceTrackRow> = {}): RaceTrackRow => ({ trackId, races: 0, wins: 0, distanceKm: 0, ...over });
-
 /**
  * 같은 저장소를 쓰는 두 탭. 한 탭이 쓰면 다른 탭에만 storage 이벤트가 간다 — 브라우저처럼 나중에(settle에서) 차례로.
  */
@@ -346,14 +364,15 @@ describe('RaceStore — 서버 답', () => {
     clock(3);
     store.add(race(3, { trackId: 'proving', bestLapMs: 110_000, won: true, distanceKm: 4 }));
     clock(4);
-    store.applyServer(
+    const accepted = store.applyServer(
       [
         row('coast', { best: serverBest, races: 10, wins: 3, distanceKm: 100 }),
         row('proving', { best: { ...serverBest, lapMs: 120_000 }, races: 1, distanceKm: 2 }),
         row('city', { races: 2, wins: 1, distanceKm: 7 }),
       ],
-      new Set([uuid(1)]),
+      store.beginFetch(),
     );
+    expect(accepted).toBe(true);
     expect(store.tracks()).toEqual([
       { trackId: 'coast', best: serverBest, races: 11, wins: 3, distanceKm: 110 },
       { trackId: 'proving', best: { lapMs: 110_000, carId: 'mazda-rx7', timeOfDay: 'day', weather: 'clear', date: iso(3) }, races: 2, wins: 1, distanceKm: 6 },
@@ -371,22 +390,22 @@ describe('RaceStore — 서버 답', () => {
     clock(1);
     store.add(race(2));
     store.markSent(uuid(1));
-    const sentBefore = new Set([uuid(1)]);
+    const ticket = store.beginFetch();
     store.markSent(uuid(2));
-    store.applyServer([row('coast', { races: 2, distanceKm: 20 })], sentBefore);
+    store.applyServer([row('coast', { races: 2, distanceKm: 20 })], ticket);
     expect(store.stats().races).toBe(3);
     expect(store.unsent()).toEqual([]);
-    store.applyServer([row('coast', { races: 2, distanceKm: 20 })], new Set([uuid(2)]));
+    store.applyServer([row('coast', { races: 2, distanceKm: 20 })], store.beginFetch());
     expect(store.stats()).toEqual({ races: 2, wins: 0, distanceKm: 20 });
   });
 
   it('새 답이 옛 답을 바꾼다(더하지 않는다) — 같은 ms에 받거나 시계가 뒤로 가도', () => {
     const { mem, store } = setup();
-    store.applyServer([row('coast', { races: 1 }), row('city', { races: 1 })], new Set());
-    store.applyServer([row('coast', { races: 2 })], new Set());
+    store.applyServer([row('coast', { races: 1 }), row('city', { races: 1 })], store.beginFetch());
+    store.applyServer([row('coast', { races: 2 })], store.beginFetch());
     expect(store.tracks()).toEqual([row('coast', { races: 2 })]);
     clock(-5);
-    store.applyServer([row('coast', { races: 3 })], new Set());
+    store.applyServer([row('coast', { races: 3 })], store.beginFetch());
     expect(store.tracks()).toEqual([row('coast', { races: 3 })]);
     expect(setup(mem).store.tracks()).toEqual([row('coast', { races: 3 })]);
   });
@@ -396,28 +415,48 @@ describe('RaceStore — 서버 답', () => {
     ['거리 NaN', { ...row('coast'), distanceKm: Number.NaN }],
     ['최고의 날씨', { ...row('coast'), best: { ...serverBest, weather: 'hail' } }],
     ['트랙 없음', { races: 1, wins: 0, distanceKm: 1 }],
-  ])('꼴이 틀린 서버 답(%s)은 받지 않는다 — 사본 그대로, console.warn', (_name, bad) => {
+  ])('꼴이 틀린 서버 답(%s)은 받지 않는다 — false, 사본 그대로(보낸 판도 정리하지 않는다), console.warn', (_name, bad) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { store } = setup();
+    const { mem, store } = setup();
     store.add(race(1));
     store.markSent(uuid(1));
-    store.applyServer([row('city', { races: 5 }), bad as RaceTrackRow], new Set([uuid(1)]));
+    const before = mem.map.get(KEY);
+    expect(store.applyServer([row('city', { races: 5 }), bad], store.beginFetch())).toBe(false);
+    expect(store.applyServer({ race: [] }, store.beginFetch())).toBe(false);
     expect(store.tracks()).toEqual([{ trackId: 'coast', best: expect.anything(), races: 1, wins: 0, distanceKm: 10 }]);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(mem.map.get(KEY)).toBe(before);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('내준 줄을 고쳐도 사본은 그대로', () => {
+    const { store } = setup();
+    store.applyServer([row('coast', { best: serverBest, races: 1 })], store.beginFetch());
+    const [r] = store.tracks();
+    r!.best!.lapMs = 1;
+    r!.races = 99;
+    expect(store.best('coast')).toEqual(serverBest);
+    expect(store.tracks()[0]!.races).toBe(1);
+  });
+
+  it('거리는 천분의 일 km로 반올림한다(서버의 정확한 합처럼 0.1 + 0.2 = 0.3)', () => {
+    const { store } = setup();
+    store.applyServer([row('coast', { distanceKm: 0.1 }), row('city', { distanceKm: 0.2 })], store.beginFetch());
+    expect(store.stats().distanceKm).toBe(0.3);
+    store.add(race(1, { distanceKm: 0.2 }));
+    expect(store.tracks()[0]!.distanceKm).toBe(0.3);
+    expect(store.stats().distanceKm).toBe(0.5);
   });
 
   it('정리된 판 번호는 최근 200개까지 남긴다', () => {
     const { mem, store } = setup();
     let n = 0;
     for (let round = 0; round < 5; round++) {
-      const sent = new Set<string>();
       for (let i = 0; i < 42; i++) {
         clock(++n);
         store.add(race(n));
         store.markSent(uuid(n));
-        sent.add(uuid(n));
       }
-      store.applyServer([], sent);
+      store.applyServer([], store.beginFetch());
     }
     const settled = (mem.stored().settled as { id: string }[]).map((s) => s.id);
     expect(settled).toHaveLength(200);
@@ -440,22 +479,53 @@ describe('RaceStore — 여러 탭', () => {
     t.settle();
     expect(ids(t.a.unsent())).toEqual([uuid(2)]);
     clock(5);
-    t.a.applyServer([row('coast', { races: 1, distanceKm: 10 })], new Set([uuid(1)]));
+    t.a.applyServer([row('coast', { races: 1, distanceKm: 10 })], t.a.beginFetch());
     t.settle();
     expect(t.b.tracks()).toEqual(t.a.tracks());
     expect(t.b.stats().races).toBe(2);
   });
 
-  it('이벤트를 놓친 탭도 쓸 때 저장소의 최신과 합친다 — 늦게 받은 서버 답이 이기고, 서버 답에 든 판은 다시 넣지 않는다', () => {
+  it('먼저 시작한 요청의 답이 늦게 와도 늦게 시작한 답을 덮지 않는다 — 그사이 보낸 판이 사라지지 않는다', () => {
+    const t = twoTabs();
+    const early = t.a.beginFetch();
+    clock(1);
+    t.b.add(race(1));
+    t.b.markSent(uuid(1));
+    t.settle();
+    clock(2);
+    t.b.applyServer([row('coast', { races: 1, distanceKm: 10 })], t.b.beginFetch());
+    t.settle();
+    clock(4);
+    expect(t.a.applyServer([], early)).toBe(true);
+    t.settle();
+    for (const tab of [t.a, t.b]) expect(tab.stats()).toEqual({ races: 1, wins: 0, distanceKm: 10 });
+  });
+
+  it('옛 표의 답은 줄을 바꾸지 않지만 그 표의 보낸 판은 정리한다 — 그 판을 모르던 탭이 잠깐 두 번 센 것이 풀린다', () => {
+    const mem = new MemStorage();
+    const a = setup(mem).store;
+    const b = setup(mem).store;
+    a.add(race(1));
+    a.markSent(uuid(1));
+    const stale = a.beginFetch();
+    clock(1);
+    b.applyServer([row('coast', { races: 1, distanceKm: 10 })], b.beginFetch());
+    expect(b.stats().races).toBe(2);
+    a.applyServer([], stale);
+    expect(a.tracks()).toEqual([row('coast', { races: 1, distanceKm: 10 })]);
+    expect(setup(mem).store.stats().races).toBe(1);
+  });
+
+  it('이벤트를 놓친 탭도 쓸 때 저장소의 최신과 합친다 — 늦게 시작한 서버 답이 이기고, 서버 답에 든 판은 다시 넣지 않는다', () => {
     const mem = new MemStorage();
     const a = setup(mem).store;
     a.add(race(1));
-    a.markSent(uuid(1));
     const b = setup(mem).store;
+    a.markSent(uuid(1));
     clock(3);
-    b.applyServer([row('city', { races: 9 })], new Set());
+    b.applyServer([row('city', { races: 9 })], b.beginFetch());
     clock(5);
-    a.applyServer([row('coast', { races: 1, distanceKm: 10 })], new Set([uuid(1)]));
+    a.applyServer([row('coast', { races: 1, distanceKm: 10 })], a.beginFetch());
     clock(6);
     b.add(race(2));
     expect(b.tracks()).toEqual([row('coast', { races: 2, distanceKm: 20, best: expect.anything() })]);
@@ -516,6 +586,18 @@ describe('RaceStore — 여러 탭', () => {
     ['같은 시각에 받은 다른 서버 답', A, { ...B, server: { ...B.server, at: A.server.at } }],
   ])('두 탭 합치기는 대칭 — 어느 쪽에서 합쳐도 같은 사본(%s)', (_name, x, y) => {
     expect(mergedVia(x, y)).toBe(mergedVia(y, x));
+  });
+
+  it('다른 탭이 쓴 원문에 깨진 판이 있으면 바로 지워 다시 쓴다', () => {
+    const { mem, store } = setup();
+    const win = new FakeWindow();
+    store.listen(win);
+    store.add(race(1));
+    const raw = mem.stored() as { local: unknown[] };
+    raw.local.push('junk');
+    mem.map.set(KEY, JSON.stringify(raw));
+    win.fire(KEY);
+    expect(mem.stored().local).toHaveLength(1);
   });
 
   it('저장소에서 이 키가 지워지면(계정 지우기·비우기) 되살리지 않는다', () => {

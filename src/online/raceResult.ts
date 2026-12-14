@@ -1,7 +1,7 @@
 import { CARS } from '../data/cars';
 import { TIMES_OF_DAY, WEATHERS } from '../data/conditions';
 import { TRACKS } from '../data/tracks';
-import { isRecord } from './json';
+import { isIn, isRecord } from './json';
 import type { RaceResult } from './types';
 
 /** 한 판 최고 랩 상한(ms, 10분). 서버 표 race_results의 CHECK와 같은 값이다(server/db/schema.test.ts가 묶는다). */
@@ -12,8 +12,6 @@ export const MAX_RACE_KM = 500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TRACK_IDS = TRACKS.map((t) => t.id);
 const CAR_IDS = CARS.map((c) => c.id);
-
-const isIn = <T>(list: readonly T[], v: unknown): v is T => list.includes(v as T);
 
 /**
  * POST /api/race 몸통 검사: 모양·범위가 맞으면 필요한 칸만 새 객체로(여분 칸은 버린다), 아니면 undefined.
