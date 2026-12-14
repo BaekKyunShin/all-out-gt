@@ -75,8 +75,8 @@ export function followOtherTabLogin(
   game: Parameters<typeof afterLogin>[0] & { onlineResult(): { state?: RankState } | undefined },
   uploader: Pick<Uploader, 'flush'>,
 ): () => void {
-  return account.subscribe((nickname, from) => {
-    if (from !== 'otherTab' || nickname === undefined) return;
+  return account.subscribe((now, from) => {
+    if (from !== 'otherTab' || now === undefined) return;
     if (game.onlineResult()?.state?.kind !== 'login') return;
     afterLogin(game, uploader);
   });

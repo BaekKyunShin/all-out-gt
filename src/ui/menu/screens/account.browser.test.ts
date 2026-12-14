@@ -76,7 +76,7 @@ function openFromMain(intent: 'login' | 'delete' = 'login'): void {
 
 /** 이 기기에서 그 닉네임으로 로그인했다가 로그아웃한 상태. */
 function loggedOutAs(nickname: string): void {
-  account.set(nickname);
+  account.set({ id: 1, nickname });
   account.clear();
 }
 
@@ -424,11 +424,14 @@ describe('계정 화면 — Enter · 보내기', () => {
     expect(error()).not.toBe('');
   });
 
-  it('성공 답인데 닉네임이 비었으면 서버 오류로 다루고 멈추지 않는다', async () => {
+  it.each<[string, AccountAnswer]>([
+    ['닉네임이 비었으면', { id: 1, nickname: '' }],
+    ['계정 번호가 없으면', { nickname: '달리는거북이' } as AccountAnswer],
+  ])('성공 답인데 %s 서버 오류로 다루고 멈추지 않는다', async (_why, value) => {
     loggedOutAs('달리는거북이');
     openFromMain();
     await press('secret!!{Enter}');
-    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '' } });
+    api.logins[0]!.answer({ ok: true, value });
     await expect.poll(() => error()).toBe(ACCOUNT_TEXT.server);
     expect(submit().classList.contains('is-busy')).toBe(false);
     expect(account.nickname).toBeUndefined();
@@ -532,7 +535,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     account.listen(win);
     m.online = { ...m.online!, account };
     const otherTab = (nickname: string | undefined): void => {
-      if (nickname) storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname }));
+      if (nickname) storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname, id: 1 }));
       else storage.removeItem(ACCOUNT_KEY);
       for (const fn of listeners) fn({ key: ACCOUNT_KEY });
     };
@@ -541,7 +544,7 @@ describe('계정 화면 — 닫기 · 키', () => {
     m.menu.openAccount('login');
     expect(tab()).toBe('계정 만들기');
     // 이 탭의 바뀜(계정 화면 자신의 set — 닫기는 보내기 성공이 맡는다)에는 그대로
-    account.set('나');
+    account.set({ id: 1, nickname: '나' });
     account.clear();
     expect(m.screen()).toBe('account');
     otherTab('김GT');
@@ -569,7 +572,7 @@ describe('계정 화면 — 닫기 · 키', () => {
 
 describe('계정 화면 — 계정 지우기', () => {
   it('지울 계정의 닉네임 · 비밀번호 칸 하나에 포커스, 성공하면 로그아웃 + 마지막 닉네임도 잊고 온 화면으로', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     expect(m.screen()).toBe('account');
@@ -597,7 +600,7 @@ describe('계정 화면 — 계정 지우기', () => {
   });
 
   it('비밀번호만 틀리면 단추 위 한 줄 + 칸을 비운다(로그인은 그대로)', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     await press('wrong!!!{Enter}');
@@ -609,7 +612,7 @@ describe('계정 화면 — 계정 지우기', () => {
   });
 
   it('로그인이 풀려 있었으면(auth) 로그인 전으로 돌리고 닫는다(마지막 닉네임은 남긴다)', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     await press('secret!!{Enter}');
@@ -620,7 +623,7 @@ describe('계정 화면 — 계정 지우기', () => {
   });
 
   it('보내는 중에 닫아도 늦게 온 성공은 반영한다(로그아웃 + 마지막 닉네임 잊기) — 화면은 건드리지 않는다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     await press('secret!!{Enter}{Escape}');
@@ -633,7 +636,7 @@ describe('계정 화면 — 계정 지우기', () => {
   });
 
   it('보내는 중에 닫아도 늦게 온 auth(로그인 풀림)는 반영한다 — 마지막 닉네임은 남긴다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     await press('secret!!{Enter}{Escape}');
@@ -645,7 +648,7 @@ describe('계정 화면 — 계정 지우기', () => {
   });
 
   it('닫은 뒤 늦게 온 비밀번호 틀림은 아무것도 건드리지 않는다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     await press('wrong!!!{Enter}{Escape}');
@@ -656,10 +659,18 @@ describe('계정 화면 — 계정 지우기', () => {
   });
 
   it('여는 동안 다른 곳에서 로그아웃하면(다른 탭 등) 닫는다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     account.clear();
+    expect(m.screen()).toBe('settings');
+  });
+
+  it('여는 동안 같은 닉네임의 다른 계정으로 바뀌면(번호만 다름) 닫는다 — 지울 계정이 아니다', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.show('settings');
+    m.menu.openAccount('delete');
+    account.set({ id: 2, nickname: '달리는거북이' });
     expect(m.screen()).toBe('settings');
   });
 });

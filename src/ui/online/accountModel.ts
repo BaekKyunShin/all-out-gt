@@ -331,12 +331,6 @@ export function nickOnSwitch(to: 'signup' | 'login', nick: string, last?: string
   return nick === '' && last ? last : nick;
 }
 
-/** 가입·로그인 성공 답의 닉네임: 글자이고 비지 않았을 때만(서버가 지키지만 — 아니면 화면은 서버 오류로 다룬다. AccountState.set이 빈 닉네임에 던진다). */
-export function answeredNick(value: unknown): string | undefined {
-  const nickname = typeof value === 'object' && value !== null ? (value as { nickname?: unknown }).nickname : undefined;
-  return typeof nickname === 'string' && nickname.trim() !== '' ? nickname : undefined;
-}
-
 /**
  * 설정 화면 「계정」 줄의 상태. armed = 로그아웃을 한 번 눌러 확인을 기다리는 중(일시정지 화면의 두 번 누르기와 같은 규칙),
  * busy = 로그아웃을 보낸 뒤 답을 기다리는 중, error = 로그아웃 실패 한 줄(로그인 상태는 그대로 — logoutOutcome).

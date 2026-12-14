@@ -309,8 +309,8 @@ function accountLine(ctx: MenuContext, online: MenuOnline, list: HTMLElement, vi
     });
   }
 
-  const unsubscribe = account.subscribe((nickname) => {
-    if (alive) set(viewOf(nickname));
+  const unsubscribe = account.subscribe((now) => {
+    if (alive) set(viewOf(now?.nickname));
   });
 
   const buttonOf = (el: HTMLElement): AccountButton => (el === row.buttons.login ? 'login' : el === row.buttons.remove ? 'remove' : 'logout');

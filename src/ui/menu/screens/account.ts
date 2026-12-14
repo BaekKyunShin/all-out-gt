@@ -1,3 +1,4 @@
+import { asAccount } from '../../../online/account';
 import type { ApiResult } from '../../../online/api';
 import type { AccountAnswer } from '../../../online/types';
 import type { Prompt } from '../../kit/promptBar';
@@ -7,7 +8,6 @@ import {
   ACCOUNT_TEXT,
   NICK_CHECK_DELAY_MS,
   afterFailure,
-  answeredNick,
   canSubmit,
   enterLabel,
   enterTarget,
@@ -43,7 +43,7 @@ import { MOVE_V, backPrompt } from './common';
  * - 보내기 성공: 로그인·계정 만들기는 account.set → online.loggedIn(결과 판을 「확인 중」으로 · 못 올린 기록 올리기) → 닫기,
  *   계정 지우기는 로그아웃 + 마지막 닉네임도 잊고 닫기. 실패면 단추 위 한 줄(가입 때의 닉네임 거절은 닉네임 칸), 틀리면 비밀번호를 비우고,
  *   횟수 제한이면 알려 준 시간 동안 단추를 끈다(탭마다 따로 기억 — 로그인은 잠긴 닉네임일 때만, 계정 만들기·지우기는 시간만).
- *   성공 답인데 닉네임이 비었으면 서버 오류로 다룬다.
+ *   성공 답에 계정(번호·닉네임)이 없으면 서버 오류로 다룬다.
  * - 닫기는 Esc만. 입력칸 밖의 ⌫는 아무 일도 하지 않는다(메뉴 공통의 뒤로도, 결과 화면의 다시 시작도 아니다 — 입력칸 안의 ⌫는 글자).
  * - 보내는 중에 닫으면: 서버에서는 이미 일어난 일이라 늦게 온 성공은 계정 상태에만 반영하고(로그인·지우기) 화면·메뉴는 건드리지 않는다.
  *   계정 지우기의 늦은 auth(로그인 풀림)도 계정 상태에는 반영한다. 그 밖의 늦은 실패·닉네임 답은 버린다. 계정 지우기를 여는 동안 다른 곳(다른 탭·로그인 풀림)에서 로그인이 바뀌면 닫는다.
@@ -59,9 +59,9 @@ export const account: ScreenRender = (ctx, root) => {
   /** 이 기기에서 마지막으로 로그인한 닉네임(로그인으로 열 때 — 로그인 탭 미리 채우기). */
   const last = intent === 'login' ? state.lastNickname : undefined;
   const start = openCard(intent, last);
-  /** 계정 지우기: 지울 계정(여는 동안 로그인이 이것에서 바뀌면 닫는다). */
-  const deleting = intent === 'delete' ? state.nickname : undefined;
-  const v: AccountCardView = { mode: start.mode, nick: start.nick, nickCheck: { kind: 'idle' }, password: '', again: '', nickname: deleting };
+  /** 계정 지우기: 지울 계정(여는 동안 로그인이 이 번호에서 바뀌면 닫는다 — 같은 닉네임의 다른 계정도). */
+  const deleting = intent === 'delete' ? state.id : undefined;
+  const v: AccountCardView = { mode: start.mode, nick: start.nick, nickCheck: { kind: 'idle' }, password: '', again: '', nickname: intent === 'delete' ? state.nickname : undefined };
 
   /** 화면이 떠 있다(치워지면 거짓 — 늦은 답·타이머가 화면을 건드리지 않는다). */
   let alive = true;
@@ -172,16 +172,16 @@ export const account: ScreenRender = (ctx, root) => {
     const sentNick = v.nick;
     let r: ApiResult<AccountAnswer | null> =
       mode === 'delete' ? await api.deleteAccount(v.password) : mode === 'signup' ? await api.signup(sentNick, v.password) : await api.login(sentNick, v.password);
-    const nickname = r.ok && mode !== 'delete' ? answeredNick(r.value) : undefined;
-    // 성공 답인데 닉네임이 없으면(서버·앞단 버그) 서버 오류로 — 빈 닉네임으로 로그인 상태를 두지 않고(set이 던진다) 「보내는 중」에 멈추지 않게
-    if (r.ok && mode !== 'delete' && nickname === undefined) r = { ok: false, error: 'server', detail: 'nickname' };
+    const answer = r.ok && mode !== 'delete' ? asAccount(r.value) : undefined;
+    // 성공 답에 계정이 없으면(서버·앞단 버그) 서버 오류로 — 틀린 계정으로 로그인 상태를 두지 않고(set이 던진다) 「보내는 중」에 멈추지 않게
+    if (r.ok && mode !== 'delete' && answer === undefined) r = { ok: false, error: 'server', detail: 'account' };
     if (r.ok) {
       // 서버에서는 이미 일어난 일: 화면을 닫았어도 계정 상태는 맞춘다(화면·메뉴는 떠 있을 때만)
       if (mode === 'delete') {
         leaving = true;
         state.clear({ forget: true });
       } else {
-        state.set(nickname!);
+        state.set(answer!);
         online.loggedIn();
       }
       close();
@@ -271,11 +271,11 @@ export const account: ScreenRender = (ctx, root) => {
   // 계정 지우기를 여는 동안 로그인이 다른 곳에서 바뀌면(다른 탭의 로그아웃 · 올리기의 로그인 풀림) 지울 계정이 없으니 닫는다.
   // 로그인·계정 만들기를 여는 동안 다른 탭에서 로그인하면 할 일이 끝났으니 닫는다(결과 판을 올리는 길은 App의 followOtherTabLogin).
   // 이 탭의 바뀜(here — 보내기 성공의 set)에는 닫지 않는다: 그 닫기는 보내기가 맡는다.
-  const unsubscribe = state.subscribe((nickname, from) => {
+  const unsubscribe = state.subscribe((now, from) => {
     if (leaving) return;
     if (v.mode === 'delete') {
-      if (nickname !== deleting) close();
-    } else if (from === 'otherTab' && nickname !== undefined) close();
+      if (now?.id !== deleting) close();
+    } else if (from === 'otherTab' && now !== undefined) close();
   });
 
   // 포커스가 옮겨질 때마다 안내 줄(Enter의 이름 · 세그먼트의 ←→)을 고친다 — 포커스 판이 먼저 옮겨진 뒤에.

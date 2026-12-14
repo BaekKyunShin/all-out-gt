@@ -96,7 +96,7 @@ export interface ResultRank {
  */
 export interface MenuOnline {
   readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'logout' | 'deleteAccount' | 'board'>;
-  readonly account: Pick<AccountState, 'nickname' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
+  readonly account: Pick<AccountState, 'nickname' | 'id' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
   /**
    * 로그인·계정 만들기에 성공한 뒤(account.set 다음): 결과 판이 로그인을 권하던 판이면 「확인 중」으로 바꾸고 못 올린 기록을 올린다 —
    * 결과 판의 판부터(App: game.onlineLoggedIn → uploader.flush(game.onlineRun())).

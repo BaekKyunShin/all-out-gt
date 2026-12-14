@@ -445,7 +445,7 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
   const f = menuFrame('settings', tod);
   const save = new SaveStore(memoryStorage());
   const state = new AccountState(memoryStorage());
-  if (account.kind === 'member') state.set(account.nickname);
+  if (account.kind === 'member') state.set({ id: 1, nickname: account.nickname });
   const never = <T>(): Promise<T> => new Promise<T>(() => {});
   const online: MenuOnline = {
     api: { nickname: never, signup: never, login: never, logout: async () => ({ ok: true, value: null }), deleteAccount: never, board: never },

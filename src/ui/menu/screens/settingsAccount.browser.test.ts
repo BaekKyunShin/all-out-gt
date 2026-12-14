@@ -53,7 +53,7 @@ beforeEach(() => {
   account = new AccountState(storage);
   account.listen(win);
   otherTab = (nickname) => {
-    if (nickname) storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname }));
+    if (nickname) storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname, id: 1 }));
     else storage.removeItem(ACCOUNT_KEY);
     for (const fn of listeners) fn({ key: ACCOUNT_KEY });
   };
@@ -62,6 +62,9 @@ beforeEach(() => {
   const tracked: MenuOnline['account'] = {
     get nickname() {
       return a.nickname;
+    },
+    get id() {
+      return a.id;
     },
     get lastNickname() {
       return a.lastNickname;
@@ -101,7 +104,7 @@ async function openAtAccount(): Promise<void> {
   await press('{ArrowDown}{ArrowDown}{ArrowDown}');
 }
 /** 이 기기에서 그 닉네임으로 로그인한 상태. */
-const signIn = (nickname = NICK): void => account.set(nickname);
+const signIn = (nickname = NICK): void => account.set({ id: 1, nickname });
 
 describe('설정 — 「계정」 줄이 있는가', () => {
   it('온라인 기록판이 없으면(시험·옛 경로) 줄도 설명 칸도 없다', () => {

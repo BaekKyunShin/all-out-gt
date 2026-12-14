@@ -140,7 +140,7 @@ describe('결과 화면(기록 도전) — L 로그인', () => {
 
   it('결과 판이 로그인 안내 → 확인 중으로 바뀌면(로그인 직후) 「L 로그인」이 「L 랭킹」으로 바뀐다', async () => {
     showResults({ outcome: 'first', state: LOGIN });
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     result.set({ outcome: 'first', state: { kind: 'pending' } });
     expect(m.prompts()).toBe(`${BASE}L랭킹`);
     account.clear();
@@ -154,7 +154,7 @@ describe('결과 화면(기록 도전) — L 로그인', () => {
 
   it('결과 판이 그대로여도 로그인 상태가 바뀌면(다른 탭에서 로그인) 「L 로그인」이 「L 랭킹」으로 바뀐다', () => {
     showResults({ outcome: 'first', state: LOGIN });
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     expect(m.prompts()).toBe(`${BASE}L랭킹`);
     account.clear();
     expect(m.prompts()).toBe(`${BASE}L로그인`);
@@ -185,7 +185,7 @@ describe('결과 화면(기록 도전) — L 로그인', () => {
 describe('결과 화면(기록 도전) — L 랭킹', () => {
   const RANKED: ResultRank = { outcome: 'best', state: { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } };
 
-  beforeEach(() => account.set('달리는거북이'));
+  beforeEach(() => account.set({ id: 1, nickname: '달리는거북이' }));
 
   it('로그인했으면 조작 안내 줄 끝에 「L 랭킹」, L을 누르면 이 판의 코스(트랙 × 노면) 순위 화면', async () => {
     showResults(RANKED);

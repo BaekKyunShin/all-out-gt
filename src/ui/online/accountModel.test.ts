@@ -7,7 +7,6 @@ import {
   SUBMIT_LABEL,
   accountDetail,
   afterFailure,
-  answeredNick,
   canSubmit,
   confirmHint,
   enterLabel,
@@ -311,17 +310,6 @@ describe('탭을 바꿀 때의 닉네임', () => {
     expect(nickOnSwitch('login', '', '달리는거북이')).toBe('달리는거북이');
     expect(nickOnSwitch('login', '새이름', '달리는거북이')).toBe('새이름');
     expect(nickOnSwitch('login', '')).toBe('');
-  });
-});
-
-describe('가입·로그인 성공 답의 닉네임', () => {
-  it('글자이고 비지 않았을 때만 — 아니면 없음(화면은 서버 오류로 다룬다)', () => {
-    expect(answeredNick({ nickname: '달리는거북이' })).toBe('달리는거북이');
-    expect(answeredNick({ nickname: '' })).toBeUndefined();
-    expect(answeredNick({ nickname: '  ' })).toBeUndefined();
-    expect(answeredNick({ nickname: 3 })).toBeUndefined();
-    expect(answeredNick({})).toBeUndefined();
-    expect(answeredNick(null)).toBeUndefined();
   });
 });
 

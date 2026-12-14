@@ -392,7 +392,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     const answers: ((v: Awaited<ReturnType<Api['submit']>>) => void)[] = [];
     const submit = vi.fn<Api['submit']>(() => new Promise((answer) => answers.push(answer)));
     const account = new AccountState(new MemStorage());
-    if (loggedIn) account.set('달리는사람');
+    if (loggedIn) account.set({ id: 1, nickname: '달리는사람' });
     const uploader = new Uploader({ submit }, store, account);
     const narrow: ChallengeUpload = uploader;
     return { uploader: narrow, flush: uploader, account, submit, answers };
@@ -453,7 +453,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
     expect(board.kinds()).toEqual(['login']);
     expect(submit).not.toHaveBeenCalled();
     // 계정 화면(5단계)이 할 차례: 로그인 → 결과 판 「확인 중」 → 결과 판의 판을 먼저 올린다
-    account.set('달리는사람');
+    account.set({ id: 1, nickname: '달리는사람' });
     rank.loggedIn();
     void flush.flush(rank.waiting());
     expect(board.kinds()).toEqual(['login', 'pending']);

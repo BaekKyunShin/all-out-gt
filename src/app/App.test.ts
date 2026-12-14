@@ -252,7 +252,7 @@ describe('followOtherTabLogin(다른 탭에서 로그인 — 이 탭 결과 판�
     const stop = followOtherTabLogin(account, game, uploader);
     const otherTab = {
       login(nickname: string): void {
-        storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname }));
+        storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname, id: 1 }));
         win.fire(ACCOUNT_KEY);
       },
       logout(): void {
@@ -295,14 +295,14 @@ describe('followOtherTabLogin(다른 탭에서 로그인 — 이 탭 결과 판�
 
   it('이 탭의 로그인(계정 화면 → account.set)에는 타지 않는다 — 계정 화면이 loggedIn으로 같은 길을 부르니 두 번 타지 않게', () => {
     const f = setup({ kind: 'login' });
-    f.account.set('김GT');
+    f.account.set({ id: 1, nickname: '김GT' });
     expect(f.game.onlineLoggedIn).not.toHaveBeenCalled();
     expect(f.uploader.flush).not.toHaveBeenCalled();
   });
 
   it('다른 탭의 로그아웃에는 타지 않는다, 끊으면 더는 듣지 않는다', () => {
     const f = setup({ kind: 'login' });
-    f.account.set('김GT');
+    f.account.set({ id: 1, nickname: '김GT' });
     f.otherTab.logout();
     expect(f.uploader.flush).not.toHaveBeenCalled();
     f.stop();

@@ -129,7 +129,7 @@ describe('랭킹 — 여는 길', () => {
 
 describe('랭킹 — 순위표', () => {
   it('답이 오면 10명 + 10위 밖 내 줄(「⋮」 뒤), 노면 옆에 인원', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
@@ -143,7 +143,7 @@ describe('랭킹 — 순위표', () => {
   });
 
   it('아무도 없으면 「아직 기록이 없습니다」', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     openFromMain();
     api.last.answer(ok({ top: [], total: 0 }));
     await settle();
@@ -167,7 +167,7 @@ describe('랭킹 — 판 높이', () => {
   ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 로그인 전도 같다)', async (w, hgt) => {
     await page.viewport(w, hgt);
     try {
-      account.set('달리는거북이');
+      account.set({ id: 1, nickname: '달리는거북이' });
       openFromMain();
       const loading = await height();
       api.last.answer(ok(TEN_AND_ME));
@@ -189,7 +189,7 @@ describe('랭킹 — 판 높이', () => {
       const guestOne = await height();
       expect({ loading, two, empty, failed, guestTen, guestOne }).toEqual({ loading: full, two: full, empty: full, failed: full, guestTen: full, guestOne: full });
       // 고정 높이는 가장 긴 표(10줄 + ⋮ + 내 줄)와 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
-      account.set('달리는거북이');
+      account.set({ id: 1, nickname: '달리는거북이' });
       api.last.answer(ok(TEN_AND_ME));
       await height();
       expect(m.$('.ol-lb__body')!.getBoundingClientRect().height).toBeCloseTo(m.$('.ol-lb__table')!.getBoundingClientRect().height, 0);
@@ -273,7 +273,7 @@ describe('랭킹 — 등급 탭', () => {
 
 describe('랭킹 — 못 불러옴', () => {
   it('「랭킹을 불러오지 못했습니다」 + 다시 불러오기에 포커스 · 안내 줄 Enter 다시 불러오기 → Enter로 같은 탭을 다시 묻는다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     openFromMain();
     await press('{ArrowRight}');
     api.last.answer({ ok: false, error: 'offline' });
@@ -333,7 +333,7 @@ describe('랭킹 — 로그인 전', () => {
   });
 
   it('로그인했으면 L은 아무 일도 하지 않는다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     openFromMain();
     await press('l');
     expect(m.screen()).toBe('leaderboard');
@@ -349,7 +349,7 @@ describe('랭킹 — 로그인 전', () => {
     await press('l');
     expect(m.screen()).toBe('account');
     // 계정 화면에서 로그인에 성공하면 account.set → 온 화면으로(계정 화면 시험이 지킨다)
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     await press('{Escape}');
     expect(m.screen()).toBe('leaderboard');
     expect(tab()).toBe('S');
@@ -369,7 +369,7 @@ describe('랭킹 — 로그인 전', () => {
     await press('{ArrowRight}');
     api.last.answer(ok(TEN));
     await settle();
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     expect(api.last.q.carClass).toBe('S');
     expect(skeleton()).toBe(10);
     expect(m.prompts()).toBe('←→등급Esc뒤로');
@@ -386,7 +386,7 @@ describe('랭킹 — 로그인 전', () => {
    * 보고 있는 코스의 판이 순위로 올라갔다는 답이 오면 한 번 더 묻는다(받아 둔 탭도 버린다). 빈 막대로 깜빡이지 않고 지금 판을 둔 채로.
    */
   it('보고 있는 코스의 기록이 올라가면(올리기 답) 지금 탭을 한 번 더 묻는다 — 빈 막대 없이 지금 판 그대로, 받아 둔 탭도 버린다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     openFromMain();
     api.last.answer(ok(TEN));
     await settle();
@@ -414,7 +414,7 @@ describe('랭킹 — 로그인 전', () => {
   });
 
   it('다시 물은 답이 보던 것과 같으면 판을 다시 그리지 않는다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
@@ -431,7 +431,7 @@ describe('랭킹 — 로그인 전', () => {
   });
 
   it('다른 코스의 올리기 답은 듣지 않고, 다시 물은 답이 실패하면 보던 판을 그대로 둔다', async () => {
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     openFromMain();
     api.last.answer(ok(TEN));
     await settle();
@@ -490,7 +490,7 @@ describe('랭킹 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 
     m.host.append(hud);
     const panel = new ChallengeResult(hud);
     panel.show({ ...outcomeView({ newBest: true, carBest: true, prevBestMs: 92_410, prevCarBestMs: 92_410 }, 91_990), online: { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } });
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     m.kind = 'challenge';
     m.online = { ...m.online!, result: () => ({ outcome: 'best', state: { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 } }), challengeCourse: () => COAST_DRY };
     m.menu.show('results');
@@ -549,7 +549,7 @@ describe('랭킹 — 화면이 치워진 뒤', () => {
     const before = m.prompts();
     pending.answer({ ok: false, error: 'offline' });
     await settle();
-    account.set('달리는거북이');
+    account.set({ id: 1, nickname: '달리는거북이' });
     expect(m.prompts()).toBe(before);
     expect(m.$('.ol-lb')).toBeNull();
     expect(api.boards).toHaveLength(1);
