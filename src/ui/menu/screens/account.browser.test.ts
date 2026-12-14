@@ -534,8 +534,8 @@ describe('계정 화면 — 닫기 · 키', () => {
     account = new AccountState(storage);
     account.listen(win);
     m.online = { ...m.online!, account };
-    const otherTab = (nickname: string | undefined): void => {
-      if (nickname) storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname, id: 1 }));
+    const otherTab = (signedIn: AccountAnswer | undefined): void => {
+      if (signedIn) storage.setItem(ACCOUNT_KEY, JSON.stringify(signedIn));
       else storage.removeItem(ACCOUNT_KEY);
       for (const fn of listeners) fn({ key: ACCOUNT_KEY });
     };
@@ -547,13 +547,13 @@ describe('계정 화면 — 닫기 · 키', () => {
     account.set({ id: 1, nickname: '나' });
     account.clear();
     expect(m.screen()).toBe('account');
-    otherTab('김GT');
+    otherTab({ id: 2, nickname: '김GT' });
     expect(m.screen()).toBe('results');
     m.menu.openAccount('login');
     expect(tab()).toBe('로그인');
     otherTab(undefined);
     expect(m.screen()).toBe('account');
-    otherTab('박GT');
+    otherTab({ id: 3, nickname: '박GT' });
     expect(m.screen()).toBe('results');
     // 결과 판을 올리는 길(afterLogin)은 App이 따로 탄다 — 카드는 loggedIn을 부르지 않는다
     expect(loggedIn).toEqual([]);

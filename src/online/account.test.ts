@@ -338,7 +338,7 @@ describe('refresh — 서버(me)로 맞추기', () => {
     const f = fakeApi();
     const done = account.refresh(f.api);
     account.set(acct('새닉'));
-    f.resolve(0, ok('옛닉'));
+    f.resolve(0, ok('옛닉', 2));
     await done;
     expect(account.nickname).toBe('새닉');
   });
@@ -353,8 +353,8 @@ describe('refresh — 서버(me)로 맞추기', () => {
     expect(account.nickname).toBeUndefined();
   });
 
-  it('날아가는 동안 같은 닉네임으로 다시 로그인해도 늦게 온 auth 답이 지우지 않는다', async () => {
-    // 기억은 남았지만 열쇠가 만료된 채 시작 → me가 날아가는 동안 같은 닉네임으로 로그인(값은 그대로라 알림은 없다)
+  it('날아가는 동안 같은 계정으로 다시 로그인해도 늦게 온 auth 답이 지우지 않는다', async () => {
+    // 기억은 남았지만 열쇠가 만료된 채 시작 → me가 날아가는 동안 같은 계정으로 로그인(값은 그대로라 알림은 없다)
     const account = new AccountState(storedAs('김GT'));
     const f = fakeApi();
     const done = account.refresh(f.api);
@@ -555,8 +555,8 @@ describe('stamp · clearIf — 보낼 때의 상태가 그대로일 때만 지�
   });
 
   it.each<[string, (a: AccountState) => void]>([
-    ['다른 계정으로 로그인', (a) => a.set(acct('다른닉'))],
-    ['같은 닉네임으로 다시 로그인(값은 그대로)', (a) => a.set(acct('김GT'))],
+    ['다른 계정으로 로그인', (a) => a.set(acct('다른닉', 2))],
+    ['같은 계정으로 다시 로그인(값은 그대로)', (a) => a.set(acct('김GT'))],
     ['로그아웃 뒤 다시 로그인', (a) => (a.clear(), a.set(acct('김GT')))],
     ['서버에 다시 맞추기(refresh)', (a) => void a.refresh(silent)],
   ])('표식을 받은 뒤 %s 했으면 지우지 않고 거짓', (_why, change) => {
@@ -620,7 +620,7 @@ describe('마지막 닉네임 — 로그인 카드를 열면 로그인 탭에 �
   it('다른 닉네임으로 로그인하면 그것으로 바뀐다', () => {
     const mem = storedAs('김GT');
     const account = new AccountState(mem);
-    account.set(acct('다른닉'));
+    account.set(acct('다른닉', 2));
     expect(account.lastNickname).toBe('다른닉');
     expect(new AccountState(mem).lastNickname).toBe('다른닉');
   });

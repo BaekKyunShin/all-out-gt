@@ -29,6 +29,8 @@ class FakeApi {
 }
 
 const NICK = '달리는거북이';
+/** 다른 탭에서 로그인하는 다른 계정(signIn의 계정과 번호도 다르다). */
+const KIM: AccountAnswer = { id: 2, nickname: '김GT' };
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 /** 마이크로태스크(답을 받은 뒤의 then · 포커스를 따라가는 관찰자)가 돌 때까지. */
 const settle = (): Promise<void> => sleep(0);
@@ -36,8 +38,8 @@ const settle = (): Promise<void> => sleep(0);
 let m: Mounted;
 let api: FakeApi;
 let account: AccountState;
-/** 다른 탭에서 로그인(닉네임)·로그아웃(undefined)한 것처럼 저장소를 바꾸고 storage 이벤트를 보낸다. */
-let otherTab: (nickname: string | undefined) => void;
+/** 다른 탭에서 로그인(계정)·로그아웃(undefined)한 것처럼 저장소를 바꾸고 storage 이벤트를 보낸다. */
+let otherTab: (signedIn: AccountAnswer | undefined) => void;
 /** 지금 살아 있는 계정 구독 수(화면이 치워질 때 끊는지). */
 let live: number;
 
@@ -52,8 +54,8 @@ beforeEach(() => {
   };
   account = new AccountState(storage);
   account.listen(win);
-  otherTab = (nickname) => {
-    if (nickname) storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname, id: 1 }));
+  otherTab = (signedIn) => {
+    if (signedIn) storage.setItem(ACCOUNT_KEY, JSON.stringify(signedIn));
     else storage.removeItem(ACCOUNT_KEY);
     for (const fn of listeners) fn({ key: ACCOUNT_KEY });
   };
@@ -103,8 +105,8 @@ async function openAtAccount(): Promise<void> {
   m.menu.show('settings');
   await press('{ArrowDown}{ArrowDown}{ArrowDown}');
 }
-/** 이 기기에서 그 닉네임으로 로그인한 상태. */
-const signIn = (nickname = NICK): void => account.set({ id: 1, nickname });
+/** 이 기기에서 NICK(1번 계정)으로 로그인한 상태. */
+const signIn = (): void => account.set({ id: 1, nickname: NICK });
 
 describe('설정 — 「계정」 줄이 있는가', () => {
   it('온라인 기록판이 없으면(시험·옛 경로) 줄도 설명 칸도 없다', () => {
@@ -369,7 +371,7 @@ describe('설정 — 다른 탭의 로그인·로그아웃', () => {
   it('줄이 따라 바뀌고, 포커스한 단추가 숨으면 같은 줄의 보이는 단추로', async () => {
     await openAtAccount();
     expect(m.focused()).toBe(btn('login'));
-    otherTab('김GT');
+    otherTab(KIM);
     await settle();
     expect(visibleButtons()).toEqual(['로그아웃', '계정 지우기']);
     expect(m.$('.ol-acrow__nick')!.textContent).toBe('김GT');
@@ -404,7 +406,7 @@ describe('설정 — 다른 탭의 로그인·로그아웃', () => {
     await openAtAccount();
     await press('{Enter}{Enter}');
     expect(api.logouts).toHaveLength(1);
-    otherTab('김GT');
+    otherTab(KIM);
     await settle();
     expect(m.$('.ol-acrow__nick')!.textContent).toBe('김GT');
     api.logouts[0]!.answer({ ok: true, value: null });
@@ -417,7 +419,7 @@ describe('설정 — 다른 탭의 로그인·로그아웃', () => {
 
   it('다른 줄에 포커스가 있으면 설명 칸은 그대로, 줄만 바뀐다', async () => {
     m.menu.show('settings');
-    otherTab('김GT');
+    otherTab(KIM);
     await settle();
     expect(head()).toBe('그래픽 품질 · 높음');
     expect(m.focused()?.textContent).toBe('높음');

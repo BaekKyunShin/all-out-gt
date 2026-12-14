@@ -113,30 +113,44 @@ describe('DeferredWriter', () => {
     expect(storage.values.get('a')).toBe('새');
   });
 
-  it('한 일이 던져도(용량 초과 등) 다른 키는 마저 쓴다 — 던진 일은 버리고(다시 하지 않는다) console.error로 남긴다', () => {
+  it('flush 중 일 안에서 다시 쓰면 새 일이 남는다 — 아직 안 한 옛 일이 덮지 않고, 새 키도 같은 flush에서 한다', () => {
+    const { state, writer, storage } = setup(true);
+    writer.write('a', () => {
+      storage.job('a', '1')();
+      writer.write('b', storage.job('b', '새'));
+      writer.write('c', storage.job('c', '1'));
+    });
+    writer.write('b', storage.job('b', '옛'));
+    state.driving = false;
+    writer.flush();
+    expect(Object.fromEntries(storage.values)).toEqual({ a: '1', b: '새', c: '1' });
+    expect(Object.fromEntries(storage.writes)).toEqual({ a: 1, b: 1, c: 1 });
+  });
+
+  it('한 일이 버그로 던져도 다른 키는 마저 쓴다 — 던진 일은 버리고(다시 하지 않는다) console.error로 남긴다', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { writer, storage } = setup(true);
-    const quota = new Error('QuotaExceededError');
+    const bug = new Error('버그');
     writer.write('a', storage.job('a', '1'));
     writer.write('b', () => {
-      throw quota;
+      throw bug;
     });
     writer.write('c', storage.job('c', '1'));
     expect(() => writer.flush()).not.toThrow();
     expect(Object.fromEntries(storage.writes)).toEqual({ a: 1, c: 1 });
     expect(error).toHaveBeenCalledTimes(1);
     expect(error.mock.calls[0]).toContain('b');
-    expect(error.mock.calls[0]).toContain(quota);
+    expect(error.mock.calls[0]).toContain(bug);
     writer.flush();
     expect(error).toHaveBeenCalledTimes(1);
   });
 
-  it('바로 쓰는 일이 던져도 부른 쪽으로 나가지 않는다', () => {
+  it('바로 쓰는 일이 버그로 던져도 부른 쪽으로 나가지 않는다', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { writer } = setup();
     expect(() =>
       writer.write('a', () => {
-        throw new Error('QuotaExceededError');
+        throw new Error('버그');
       }),
     ).not.toThrow();
   });

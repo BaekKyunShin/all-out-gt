@@ -476,7 +476,7 @@ describe('flush — 못 올린 기록을 차례로', () => {
     const first = uploader.flush();
     await settle();
     account.clear();
-    account.set({ id: 1, nickname: '을' });
+    account.set({ id: 2, nickname: '을' });
     expect(uploader.flush()).toBe(first);
     server.auto = () => ranked(1);
     server.calls[0]!.answer(ranked(1));
@@ -709,7 +709,7 @@ describe('보낸 뒤 로그인 상태가 바뀌었을 때의 늦은 auth', () =>
     const r = finish(store, uploader, e)!;
     await settle();
     account.clear();
-    account.set({ id: 1, nickname: '을' });
+    account.set({ id: 2, nickname: '을' });
     server.calls[0]!.answer(fail('auth'));
     await settle();
     expect(account.nickname).toBe('을');
@@ -735,7 +735,7 @@ describe('보낸 뒤 로그인 상태가 바뀌었을 때의 늦은 auth', () =>
     const { store, account, server, uploader } = setup();
     const r = finish(store, uploader, run(90000))!;
     await settle();
-    account.set({ id: 1, nickname: '김GT' }); // 같은 닉네임으로 다시 로그인(값은 그대로)
+    account.set({ id: 1, nickname: '김GT' }); // 같은 계정으로 다시 로그인(값은 그대로)
     server.auto = () => fail('auth');
     server.calls[0]!.answer(fail('auth'));
     await expect(r.done).resolves.toEqual({ kind: 'login' });
@@ -747,10 +747,10 @@ describe('보낸 뒤 로그인 상태가 바뀌었을 때의 늦은 auth', () =>
     const { store, account, server, uploader } = setup('갑');
     const r = finish(store, uploader, run(90000))!;
     await settle();
-    account.set({ id: 1, nickname: '을' });
+    account.set({ id: 2, nickname: '을' });
     server.calls[0]!.answer(fail('auth'));
     await settle();
-    account.set({ id: 1, nickname: '병' });
+    account.set({ id: 3, nickname: '병' });
     server.calls[1]!.answer(fail('auth'));
     await expect(r.done).resolves.toEqual({ kind: 'failed' });
     expect(server.calls).toHaveLength(2);
