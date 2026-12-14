@@ -68,8 +68,7 @@ import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
-import { DeferredWriter } from '../save/deferredWriter';
-import { GhostStore } from '../save/ghostStore';
+import type { GhostStore } from '../save/ghostStore';
 import { SceneVeil } from '../ui/sceneVeil';
 import { ModelCache, ModelSwap } from './carSwap';
 import type { OutcomeView } from './challengeOutcome';
@@ -369,9 +368,9 @@ export class Game {
   // ── 기록 도전: 혼자 정지 출발 한 바퀴를 내 최고 기록의 반투명한 차와 겨룬다(설계 docs/plans/2026-12-05-time-trial-design.md) ──
   /** 달리는 종류. 메뉴 배경은 늘 레이스 그리드라 showMenu가 race로 되돌린다. */
   private kind: 'race' | 'challenge' = 'race';
-  /** 이번 판 묶음(SoloRun·기록기·목표·저장). 같은 조건·같은 차 객체·같은 트랙이면 다시 시작마다 다시 쓴다(challengeKey). */
+  /** 이번 판 묶음(SoloRun·기록기·목표·저장). 같은 조건·같은 차 객체·같은 트랙·같은 사본이면 다시 시작마다 다시 쓴다(challengeKey). */
   private challenge?: ChallengeSession;
-  private challengeKey?: { setup: ChallengeSetup; vehicle: Vehicle; track: Track };
+  private challengeKey?: { setup: ChallengeSetup; vehicle: Vehicle; track: Track; store: GhostStore };
   /** 반투명한 차(처음 목표가 생긴 판에 만든다). 반사 프로브(probeCars)에는 넣지 않는다. */
   private ghost?: GhostCar;
   /** 반투명한 차 모델의 셰이더까지 준비됐는지: 그 전에는 보이지 않는다(처음 보일 때 멈칫하지 않게). */
@@ -395,8 +394,13 @@ export class Game {
   private challengeHintShown = false;
   /** 이번 판은 큰 조작 안내 없이(그 페이지 첫 판 뒤). */
   private challengeQuiet = false;
-  /** 기록 도전 기록 저장소(App이 넣는다). 없으면 첫 판에 메모리 저장소를 만든다(저장소가 없으니 키·쓰개는 쓰이지 않는다). */
-  ghosts?: GhostStore;
+  /**
+   * 기록 도전 사본(App이 넣는다): 지금 계정 사본, 로그인 전이면 이 페이지의 메모리 사본(AccountRecords.memory — 저장·올리기 없음).
+   * 판 묶음을 준비할 때 묻는다 — 묶음은 그때의 사본을 쥔다(달리는 사이 로그아웃해도 그 판은 그 계정 사본에).
+   */
+  ghosts: () => GhostStore = () => {
+    throw new Error('기록 도전 사본이 없다(App이 넣는다)');
+  };
   /** 기록 도전 결과 판의 온라인 순위 상태: 결승한 판을 올리기 시작하고, 늦게 온 순위를 결과 판에 잇는다(connectUploader). */
   private readonly onlineRank: ChallengeRank;
   /** 기록 도전 한 판이 끝나 결과 판을 띄운 뒤 한 번(App: 메뉴 결과 화면). */
@@ -758,8 +762,8 @@ export class Game {
 
   /**
    * 기록 도전 판 준비(startRace 안): 차는 묶음이 기록 조건으로 낸 시작 자리(soloStart — 레이스 그리드 첫 칸과 같은 자리)에 다시 세운다.
-   * 같은 조건·같은 차 객체(차를 바꾸면 새 Vehicle)·같은 트랙이면 묶음을 다시 써 reset(목표·바로 전 판 시각이 이어진다),
-   * 아니면 새 묶음(저장소에서 칸의 최고 기록을 목표로 푼다).
+   * 같은 조건·같은 차 객체(차를 바꾸면 새 Vehicle)·같은 트랙·같은 사본(계정이 바뀌면 새 사본)이면 묶음을 다시 써 reset(목표·바로 전 판 시각이 이어진다),
+   * 아니면 새 묶음(사본에서 칸의 최고 기록을 목표로 푼다).
    * 반투명한 차를 이번 판 상대 기록의 차로 준비하고, 상대가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다.
    */
   private prepareChallenge(): ChallengeSession {
@@ -771,10 +775,11 @@ export class Game {
       weather: this.weather,
       assists: this.assist.level,
     });
+    const store = this.ghosts();
     const key = this.challengeKey;
     const old = this.challenge;
     let c: ChallengeSession | undefined;
-    if (old && key && key.vehicle === this.vehicle && key.track === this.track && sameChallengeSetup(key.setup, setup)) {
+    if (old && key && key.vehicle === this.vehicle && key.track === this.track && key.store === store && sameChallengeSetup(key.setup, setup)) {
       try {
         // reset은 아직 내지 않은 결승 판을 먼저 낸다: 그것이 실패하면 묶음을 버리고 새로 만든다(다시 시작이 막히지 않게).
         old.reset();
@@ -788,10 +793,9 @@ export class Game {
     }
     if (!c) {
       // 자동 주행 판은 매 틱 조작이 바뀌어 조작 기록이 너무 커진다 → 남기지 않는다(검증 불가 기록, 시험 스위치는 keepsChallengeInputs).
-      this.ghosts ??= new GhostStore(null, '', new DeferredWriter(() => false));
-      c = new ChallengeSession(this.ghosts, setup, this.track, this.vehicle, { keepInputs: this.keepInputs });
+      c = new ChallengeSession(store, setup, this.track, this.vehicle, { keepInputs: this.keepInputs });
       this.challenge = c;
-      this.challengeKey = { setup, vehicle: this.vehicle, track: this.track };
+      this.challengeKey = { setup, vehicle: this.vehicle, track: this.track, store };
     }
     this.showGhost(c);
     this.challengeQuiet = this.challengeHintShown;

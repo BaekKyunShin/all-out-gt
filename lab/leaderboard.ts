@@ -451,6 +451,7 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
     api: { nickname: never, signup: never, login: never, logout: async () => ({ ok: true, value: null }), deleteAccount: never, board: never },
     account: state,
     loggedIn: () => {},
+    accountDeleted: () => {},
     result: () => undefined,
     onResult: () => () => {},
     challengeCourse: () => undefined,

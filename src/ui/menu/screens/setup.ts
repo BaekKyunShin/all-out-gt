@@ -72,7 +72,7 @@ const noteLines = (notes: readonly TargetNote[]): number => notes.reduce((n, not
  * 기록 도전 설정의 저장 경고(설정 화면에서 미리 알린다 — 설계 2-6). 깨진 기록을 버렸다는 알림은 한 번만: 보인 뒤 내린다.
  */
 function storageWarnings(ctx: MenuContext): string[] {
-  const ghosts = ctx.on.ghosts;
+  const ghosts = ctx.on.records?.()?.ghosts;
   if (!ghosts) return [];
   const out: string[] = [];
   if (!ghosts.persistent) out.push(STORAGE_WARNING);
@@ -275,7 +275,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
         surface.replaceChildren(h('span', '', undefined, surfaceLine(last.weather)));
       }
       function drawGoal(): void {
-        const slot = track ? ctx.on.ghosts?.slot(track.id, surfaceOf(last.weather)) : undefined;
+        const slot = track ? ctx.on.records?.()?.ghosts.slot(track.id, surfaceOf(last.weather)) : undefined;
         const t = challengeTarget(slot, { carId: ctx.car.id, assists: save.data.settings.assists });
         goalValue.textContent = t.time ?? t.goal;
         goalValue.className = t.time ? 'mn-setup__goal-v k-num' : 'mn-setup__goal-v is-empty';
@@ -330,7 +330,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       const bestTime = h('span', 'mn-setup__best-v k-num', best);
       const bestMeta = h('span', 'mn-setup__best-m', best);
       const drawBest = (): void => {
-        const lap = track ? bestLap(save.data, track.id) : null;
+        const lap = track ? bestLap(ctx.on.records?.()?.race, track.id) : null;
         // 기록이 있으면: 이름표 옆에 그때의 조건, 시간 아래에 그 차. 없으면 어떻게 생기는지 알려 준다.
         bestLabel.textContent = lap ? `최고 랩 · ${lap.conditions}` : '최고 랩';
         bestTime.textContent = lap?.time ?? '아직 없음';

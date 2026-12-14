@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { FullscreenControl, listenFullscreenKeys } from '../../app/fullscreen';
 import type { TimeOfDay, Weather } from '../../data/conditions';
+import { testGhosts } from '../../save/ghostTestKit';
+import type { RaceStore } from '../../save/raceStore';
 import { SaveStore } from '../../save/store';
 import '../hud/hud.css';
 import { Menu, PAINTS, type MenuHandlers, type MenuScreen, type RaceKind } from './Menu';
+import { memoryStorage, raceAt, testRace } from './screens/screenTestKit';
 
 interface Calls {
   stage: MenuScreen[];
@@ -34,7 +37,8 @@ afterEach(() => {
   host.remove();
 });
 
-function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): { menu: Menu; save: SaveStore; calls: Calls } {
+/** 메뉴 한 벌. 계정은 로그인한 상태(계정 사본 race — 메모리 저장소). */
+function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): { menu: Menu; save: SaveStore; race: RaceStore; calls: Calls } {
   const calls: Calls = { stage: [], conditions: [], preview: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, pause: 0 };
   const handlers: MenuHandlers = {
     preview: (id, paint) => calls.preview.push([id, paint]),
@@ -49,7 +53,10 @@ function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): {
     stage: (s) => calls.stage.push(s),
     previewConditions: (t, w) => calls.conditions.push([t, w]),
     previewTrack: () => {},
+    records: () => copy,
   };
+  const race = testRace(memoryStorage());
+  const copy = { ghosts: testGhosts(memoryStorage()), race };
   const save = new SaveStore(null);
   // 기본 차(처음 온 사람의 차)와 무관하게 911에서 시작한다: 띠 순서·이웃 차·등급을 이 차 기준으로 적었다.
   save.update((d) => {
@@ -57,7 +64,7 @@ function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): {
   });
   const menu = new Menu(host, save, handlers);
   menus.push(menu);
-  return { menu, save, calls };
+  return { menu, save, race, calls };
 }
 
 const root = (): HTMLElement => host.querySelector<HTMLElement>('.mn')!;
@@ -300,8 +307,8 @@ describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () =>
   });
 
   it('기록(기록 있음)에서 Enter로 간 레이스 설정도 Esc는 기록으로', async () => {
-    const { menu, save } = make();
-    save.recordLap('city', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' });
+    const { menu, race } = make();
+    race.add(raceAt('city', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
     menu.show('main');
     await userEvent.click(button('기록'));
     await press('{Enter}');
@@ -791,19 +798,19 @@ describe('차고', () => {
 
 describe('기록 · 설정', () => {
   it('기록이 없으면 한 줄(큰 빈 시간 없이), 있으면 랩 타임', () => {
-    const { menu, save } = make();
+    const { menu, race } = make();
     menu.show('records');
     expect(root().querySelector('.mn-record__v')).toBeNull();
     expect(root().querySelector('.mn-record__lead')?.textContent).toBe('아직 레이스 기록이 없습니다');
     // 기록 화면 첫 칸 = 기본(1번) 트랙인 해안 코스.
-    save.recordLap('coast', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' });
+    race.add(raceAt('coast', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
     menu.show('records');
     expect(root().querySelector('.mn-record__v')?.textContent).toBe('1:23.184');
   });
 
-  it('저장할 수 없는 브라우저면 경고를 보여 준다', () => {
-    const { menu, save } = make();
-    save.persistent = false;
+  it('계정 사본을 저장할 수 없는 브라우저면 경고를 보여 준다', () => {
+    const { menu, race } = make();
+    race.persistent = false;
     menu.show('records');
     expect(root().querySelector('.mn-warn')).not.toBeNull();
   });

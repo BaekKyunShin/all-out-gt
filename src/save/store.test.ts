@@ -33,25 +33,6 @@ describe('SaveStore', () => {
     expect(d.last.paint).toBeUndefined();
   });
 
-  it('랩 기록: 더 빠를 때만 최고 기록이 바뀌고 그때 true', () => {
-    const s = new SaveStore(memoryStorage());
-    const cond = { carId: 'porsche-911-gt3-rs', timeOfDay: 'sunset', weather: 'clear' } as const;
-    expect(s.recordLap('city', 92_345, cond)).toBe(true);
-    expect(s.recordLap('city', 95_000, cond)).toBe(false);
-    expect(s.recordLap('city', 91_000, cond)).toBe(true);
-    expect(s.data.records['city']!.bestLapMs).toBe(91_000);
-    expect(s.data.records['city']!.carId).toBe('porsche-911-gt3-rs');
-  });
-
-  it('레이스 결과로 통계(레이스 수·우승·주행 거리)가 쌓인다', () => {
-    const s = new SaveStore(memoryStorage());
-    s.recordRace({ position: 1, distanceM: 9_882 });
-    s.recordRace({ position: 3, distanceM: 9_882 });
-    expect(s.data.stats.races).toBe(2);
-    expect(s.data.stats.wins).toBe(1);
-    expect(s.data.stats.distanceKm).toBeCloseTo(19.764, 3);
-  });
-
   it('깨진 저장 데이터는 백업해 두고 기본값으로 시작한다', () => {
     const storage = memoryStorage({ [SAVE_KEY]: '{not json' });
     const s = new SaveStore(storage);
@@ -67,12 +48,11 @@ describe('SaveStore', () => {
     expect(s.data.last.carId).toBe('bmw-m4-csl');
     expect(s.data.last.trackId).toBe(defaultSave().last.trackId);
     expect(s.data.settings.quality).toBe('high');
-    expect(s.data.stats.races).toBe(0);
   });
 
   it('기본 트랙은 해안 코스(크레센트 베이)', () => {
     expect(defaultSave().last.trackId).toBe('coast');
-    expect(defaultSave().version).toBe(3);
+    expect(defaultSave().version).toBe(4);
   });
 
   it('해안 코스가 생기기 전 저장(버전 1·버전 없음)은 마지막 트랙을 한 번 해안으로 옮긴다(도심만 고를 수 있던 값이라)', () => {
@@ -80,11 +60,10 @@ describe('SaveStore', () => {
       const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ version, last: { carId: 'bmw-m4-csl', trackId: 'city', laps: 5 }, records: { city: { bestLapMs: 90_000, carId: 'bmw-m4-csl' } } }) });
       const s = new SaveStore(storage);
       expect(s.data.last.trackId).toBe('coast');
-      expect(s.data.version).toBe(3);
-      // 나머지 값은 그대로. 기록은 버전 3 전 저장이라 비운다(물리 1 → 2 업데이트).
+      expect(s.data.version).toBe(4);
+      // 나머지 값은 그대로(기록은 계정 사본에 — 이 저장은 읽지 않는다).
       expect(s.data.last.carId).toBe('bmw-m4-csl');
       expect(s.data.last.laps).toBe(5);
-      expect(s.data.records).toEqual({});
     }
   });
 
@@ -92,7 +71,7 @@ describe('SaveStore', () => {
     const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ version: 1, last: { trackId: 'city' } }) });
     const s = new SaveStore(storage);
     s.update((d) => (d.last.trackId = 'city'));
-    expect(JSON.parse(storage.data[SAVE_KEY]!).version).toBe(3);
+    expect(JSON.parse(storage.data[SAVE_KEY]!).version).toBe(4);
     expect(new SaveStore(storage).data.last.trackId).toBe('city');
   });
 
@@ -107,8 +86,8 @@ describe('SaveStore', () => {
       removeItem: () => undefined,
     };
     const s = new SaveStore(broken);
-    expect(() => s.update((d) => (d.stats.races = 5))).not.toThrow();
-    expect(s.data.stats.races).toBe(5);
+    expect(() => s.update((d) => (d.settings.volume = 0.4))).not.toThrow();
+    expect(s.data.settings.volume).toBe(0.4);
     expect(s.persistent).toBe(false);
   });
 
@@ -121,9 +100,6 @@ describe('SaveStore', () => {
     s.update((d) => (d.settings.volume = 0.4));
     s.update((d) => (d.settings.volume = 0));
     expect(seen).toEqual([0.4, 0]);
-    // 기록 저장도 같은 길로 알린다.
-    s.recordRace({ position: 1, distanceM: 100 });
-    expect(seen).toEqual([0.4, 0, 0]);
   });
 
   it('구독을 끊으면 더 알리지 않고, 다른 구독자는 그대로 받는다', () => {
@@ -164,9 +140,9 @@ describe('SaveStore', () => {
   });
 });
 
-describe('이번 업데이트(물리 1 → 2)에서 기록 비우기(사용자 결정 2026-12-13 — 한 번만)', () => {
-  const v2 = {
-    version: 2,
+describe('기록은 계정 사본으로(버전 4 — 손님은 기록을 남기지 않는다)', () => {
+  const v3 = {
+    version: 3,
     settings: { quality: 'medium', assists: 2, volume: 0.3, qualityCheck: 'answered' },
     last: { carId: 'mazda-rx7', paint: 0x2366c4, trackId: 'city', timeOfDay: 'night', weather: 'rain', laps: 5, opponents: 3 },
     records: { city: { bestLapMs: 90_000, carId: 'mazda-rx7', timeOfDay: 'night', weather: 'rain', date: '2026-12-01T00:00:00.000Z' } },
@@ -174,26 +150,15 @@ describe('이번 업데이트(물리 1 → 2)에서 기록 비우기(사용자 �
     seen: { challengeIntro: true },
   };
 
-  it('버전 2 저장은 트랙별 최고 랩·통산을 비우고, 설정·마지막 고른 것·본 안내는 남긴다', () => {
-    const s = new SaveStore(memoryStorage({ [SAVE_KEY]: JSON.stringify(v2) }));
-    expect(s.data.records).toEqual({});
-    expect(s.data.stats).toEqual(defaultSave().stats);
-    expect(s.data.settings).toEqual(v2.settings);
-    expect(s.data.last).toEqual(v2.last);
-    expect(s.data.seen.challengeIntro).toBe(true);
-    expect(s.data.version).toBe(3);
+  it('옛 저장(버전 3)은 설정·마지막 고른 것·본 안내만 읽고 기록(트랙별 최고 랩·통산)은 버린다', () => {
+    const s = new SaveStore(memoryStorage({ [SAVE_KEY]: JSON.stringify(v3) }));
+    expect(s.data).toEqual({ version: 4, settings: v3.settings, last: v3.last, seen: v3.seen });
   });
 
-  it('비운 뒤 새로 세운 기록은 다시 읽어도 남는다(버전 3 저장은 비우지 않는다)', () => {
-    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(v2) });
-    const s = new SaveStore(storage);
-    // 이전 기록(90.000)보다 느려도 첫 기록이다.
-    expect(s.recordLap('city', 95_000, { carId: 'bmw-m4-csl', timeOfDay: 'day', weather: 'clear' })).toBe(true);
-    s.recordRace({ position: 1, distanceM: 5_000 });
-    expect(JSON.parse(storage.data[SAVE_KEY]!).version).toBe(3);
-    const again = new SaveStore(storage);
-    expect(again.data.records['city']!.bestLapMs).toBe(95_000);
-    expect(again.data.stats).toEqual({ races: 1, wins: 1, distanceKm: 5 });
+  it('다시 쓰면 저장소에도 기록 칸이 남지 않는다', () => {
+    const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify(v3) });
+    new SaveStore(storage).update((d) => (d.settings.volume = 0.4));
+    expect(Object.keys(JSON.parse(storage.data[SAVE_KEY]!)).sort()).toEqual(['last', 'seen', 'settings', 'version']);
   });
 });
 

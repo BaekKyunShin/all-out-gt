@@ -41,7 +41,7 @@ import { MOVE_V, backPrompt } from './common';
  *   그사이 글자가 바뀌었으면 늦게 온 답을 버린다. 묻지 못하면 규칙 안내 그대로 보내기를 막지 않는다(가입 때 서버가 다시 본다).
  * - Enter: 다음 칸, 다 맞으면 보내기(accountModel.enterTarget). 입력 중 Enter도 메뉴가 이 화면 onKey로 넘긴다.
  * - 보내기 성공: 로그인·계정 만들기는 account.set → online.loggedIn(결과 판을 「확인 중」으로 · 못 올린 기록 올리기) → 닫기,
- *   계정 지우기는 로그아웃 + 마지막 닉네임도 잊고 닫기. 실패면 단추 위 한 줄(가입 때의 닉네임 거절은 닉네임 칸), 틀리면 비밀번호를 비우고,
+ *   계정 지우기는 로그아웃 + 마지막 닉네임도 잊고(먼저 — 사본을 닫을 때 지금 계정이 아니게) 그 계정의 이 PC 사본을 지운 뒤(online.accountDeleted) 닫기. 실패면 단추 위 한 줄(가입 때의 닉네임 거절은 닉네임 칸), 틀리면 비밀번호를 비우고,
  *   횟수 제한이면 알려 준 시간 동안 단추를 끈다(탭마다 따로 기억 — 로그인은 잠긴 닉네임일 때만, 계정 만들기·지우기는 시간만).
  *   성공 답에 계정(번호·닉네임)이 없으면 서버 오류로 다룬다.
  * - 닫기는 Esc만. 입력칸 밖의 ⌫는 아무 일도 하지 않는다(메뉴 공통의 뒤로도, 결과 화면의 다시 시작도 아니다 — 입력칸 안의 ⌫는 글자).
@@ -180,6 +180,7 @@ export const account: ScreenRender = (ctx, root) => {
       if (mode === 'delete') {
         leaving = true;
         state.clear({ forget: true });
+        if (deleting !== undefined) online.accountDeleted(deleting);
       } else {
         state.set(answer!);
         online.loggedIn();

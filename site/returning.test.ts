@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import type { GhostEntry } from '../src/save/ghostStore';
 import { GHOSTS_KEY, STILL_MOTION, testGhosts } from '../src/save/ghostTestKit';
-import { SAVE_KEY, SaveStore, type StorageLike } from '../src/save/store';
+import type { StorageLike } from '../src/save/store';
 import { readBestLap, readReturning } from './returning';
 
 const store = (items: Record<string, unknown>): Pick<Storage, 'getItem'> => ({
@@ -127,19 +127,8 @@ class MemStorage implements StorageLike {
 }
 
 describe('게임 저장소(src/save)와 같은 기준', () => {
-  // 문자열 '3'·null은 숫자가 아니라 버전 없음으로 읽힌다(레이스 저장은 0 = 옛 저장, 기록 도전 저장은 버전 없음 = 읽음).
+  // 문자열 '3'·null은 숫자가 아니라 버전 없음으로 읽힌다(기록 도전 저장은 버전 없음 = 읽음).
   const VERSIONS = [undefined, null, '3', 1, 2, 3, 4];
-
-  it('레이스 저장: 게임이 기록을 남기는 버전에서만 랜딩도 최고 랩을 읽는다', () => {
-    for (const version of VERSIONS) {
-      const raw = JSON.stringify({ version, last: { carId: 'mclaren-720s' }, records: { coast: { bestLapMs: 63_061, carId: 'mclaren-720s' } }, stats: { races: 2, wins: 0 } });
-      const mem = new MemStorage();
-      mem.setItem(SAVE_KEY, raw);
-      const game = new SaveStore(mem).data;
-      expect(readBestLap(mem)?.ms, `version ${version}`).toBe(game.records.coast?.bestLapMs);
-      expect(readReturning(mem) !== null, `version ${version}`).toBe(game.stats.races > 0);
-    }
-  });
 
   it('기록 도전 저장: 게임이 칸을 읽는 버전에서만 랜딩도 읽는다', () => {
     const best: GhostEntry = {

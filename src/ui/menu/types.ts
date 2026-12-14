@@ -3,6 +3,7 @@ import type { AccountState } from '../../online/account';
 import type { Api, BoardCourse } from '../../online/api';
 import type { QualityLevel } from '../../render/core/quality';
 import type { GhostStore } from '../../save/ghostStore';
+import type { RaceStore } from '../../save/raceStore';
 import type { SaveStore } from '../../save/store';
 import type { RankState } from '../../online/types';
 import type { CarSpec } from '../../sim/vehicle/types';
@@ -64,8 +65,11 @@ export interface MenuHandlers {
   raceInfo?(): RaceInfo | undefined;
   /** 지금(또는 방금 끝난) 판의 종류: 결과 화면의 키가 다르다. 없으면 레이스. */
   raceKind?(): RaceKind;
-  /** 기록 도전 기록(설정 화면의 목표 줄·저장 경고, 기록 화면의 기록 도전 줄). 없으면 기록이 없는 것으로 본다. */
-  readonly ghosts?: GhostStore;
+  /**
+   * 지금 계정의 기록 사본(메인 카드·레이스 설정의 최고 랩, 기록 화면, 기록 도전 설정의 목표 줄·저장 경고).
+   * 로그인 전이면 없다 — 손님은 기록을 남기지 않는다(빈 기록으로 보인다).
+   */
+  records?(): MenuRecords | undefined;
   /** 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발. */
   qualityAdvice?(): QualityAdvice | undefined;
   /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). */
@@ -81,6 +85,12 @@ export interface MenuHandlers {
    * 하지 않고, 결과 화면 · 기록 도전 설정 · 기록 화면에 L이 없다).
    */
   readonly online?: MenuOnline;
+}
+
+/** 메뉴가 읽는 계정 사본(App: AccountRecords.current — 기록 도전 · 레이스). */
+export interface MenuRecords {
+  readonly ghosts: GhostStore;
+  readonly race: Pick<RaceStore, 'best' | 'stats' | 'persistent'>;
 }
 
 /** 결과 화면이 읽는 기록 도전 결과 판: 결과 종류와 지금 순위 상태(순위 줄 없는 판 — 올리지 않는 판 — 이면 state 없음). */
@@ -102,6 +112,8 @@ export interface MenuOnline {
    * 결과 판의 판부터(App: game.onlineLoggedIn → uploader.flush(game.onlineRun())).
    */
   loggedIn(): void;
+  /** 계정을 지운 뒤(서버가 지우고 로그인 상태를 지운 다음): 그 계정의 이 PC 사본을 지운다(App: AccountRecords.deleteAccountData). */
+  accountDeleted(id: number): void;
   /** 떠 있는 기록 도전 결과 판(결과 종류 · 순위 상태). 결과 판이 없으면 undefined. */
   result(): ResultRank | undefined;
   /** 결과 판이 뜨거나 사라지거나 순위 상태가 바뀔 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */

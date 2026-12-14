@@ -1,13 +1,14 @@
 import { AccountState } from '../online/account';
 import { httpApi, type Api, type BoardCourse } from '../online/api';
+import { RecordSync } from '../online/recordSync';
 import type { RankState } from '../online/types';
 import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { DeferredWriter } from '../save/deferredWriter';
-import { GhostStore } from '../save/ghostStore';
-import { SaveStore, browserStorage, type SaveData } from '../save/store';
+import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../save/store';
 import { LoadingNote } from '../ui/loadingNote';
 import { Menu } from '../ui/menu/Menu';
+import { AccountRecords } from './accountRecords';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import type { LaunchParams } from './launchParams';
@@ -36,22 +37,12 @@ export function launchFor(params: LaunchParams, direct: boolean, save: SaveData)
 }
 
 /**
- * 시작할 때 온라인 기록판에 맞춘다: 로그인 상태를 서버에 맞추고(account.refresh) 그 뒤 못 올린 기록을 올린다(uploader.flush).
- * 맞추기가 거절돼도(계정 구독자가 던짐) 올리기는 돌고, 어느 쪽 오류도 console.error로 남길 뿐 처리 안 된 거절로 남기지 않는다.
- * 로그인을 기억하지 않으면(로그인 전 — 대부분의 플레이어) 서버에 묻지 않는다: 로그인 전 /api/me는 401이라 열 때마다 요청 하나를 쓰고
- * 브라우저 콘솔에 오류 줄(Failed to load resource)이 남는다(E2E가 콘솔 오류를 실패로 본다). 로그인하면 닉네임을 기억하므로 기억이 없으면
- * 로그인 전으로 친다 — flush도 로그인 전이면 아무것도 하지 않는다.
+ * 「내 기록」 맞추기를 잇는다 — 첫 화면 공개가 시작된 뒤에 부른다(설계 9-2 「첫 화면을 늦추지 않는다」): 지금 한 번, 그 뒤로는 계정 사본이 바뀔 때마다
+ * (로그인 · 다른 탭 로그인 · 로그아웃 — 로그아웃이면 상태만 idle). 로그인 전이면 요청하지 않는다(RecordSync). sync는 던지지 않는다.
  */
-export function syncOnline(
-  account: Pick<AccountState, 'nickname' | 'refresh'>,
-  api: Pick<Api, 'me'>,
-  uploader: Pick<Uploader, 'flush'>,
-): Promise<void> {
-  if (account.nickname === undefined) return Promise.resolve();
-  return account
-    .refresh(api)
-    .finally(() => uploader.flush())
-    .catch((e: unknown) => console.error('시작할 때 온라인 기록판에 맞추다 오류가 났다', e));
+export function startRecordSync(sync: Pick<RecordSync, 'sync'>, records: Pick<AccountRecords, 'onChange'>): void {
+  void sync.sync();
+  records.onChange(() => void sync.sync());
 }
 
 /**
@@ -93,11 +84,17 @@ export function uploadedCourses(uploader: { onRank(fn: RankListener): () => void
   });
 }
 
-/**
- * 임시(계획 Task 2.7에서 계정별 사본으로 바꾼다): 계정을 나누지 않는 옛 기록 도전 키 하나에 바로 쓴다(주행 중 미루기 없음).
- * 그때까지는 이 PC의 기록·올림 상태를 모든 계정이 같이 쓴다.
- */
-const INTERIM_GHOST_KEY = 'apex-overdrive:ghosts';
+/** 계정별 사본 전의 공용 기록 도전 키와 그 백업(이번 업데이트에서 버린다 — 계정 키가 아니라 자리 내기(freeSpace)가 지우지 못한다). */
+const SHARED_GHOST_KEYS = ['apex-overdrive:ghosts', 'apex-overdrive:ghosts:backup'];
+
+/** 옛 공용 기록 도전 키를 지운다(시작할 때마다 — 이미 없으면 아무 일도 없다). 저장소가 막혀 있어도 던지지 않는다. */
+export function dropSharedGhosts(storage: Pick<StorageLike, 'removeItem'> | null): void {
+  try {
+    for (const key of SHARED_GHOST_KEYS) storage?.removeItem(key);
+  } catch {
+    // 막힌 저장소 — 다음 시작에 다시
+  }
+}
 
 /** 품질을 바꿔 다시 여는 동안 가림막 위 안내(앞 페이지의 마지막 화면과 다시 열린 페이지의 첫 화면이 같다). */
 const RELOAD_NOTE = '그래픽 품질을 바꿔 다시 불러오는 중';
@@ -109,9 +106,9 @@ export class App {
   readonly game: Game;
   readonly menu: Menu;
   readonly save: SaveStore;
-  /** 기록 도전 기록(메인 저장과 나눈 키 — 크기·손상을 격리). 저장소가 없으면 메모리에만(persistent 거짓). */
-  readonly ghosts: GhostStore;
   private readonly params: LaunchParams;
+  /** 주소로 바로 달린다(메뉴 없이 — 첫 화면 공개가 없다). */
+  private readonly direct: boolean;
   /** 메뉴로 시작했다(주소로 바로 달리거나 '바로 출발'로 다시 열린 실행이 아니다). */
   private readonly menuStart: boolean;
   /** 이번 실행의 그래픽 품질(시작할 때 고정). */
@@ -125,8 +122,14 @@ export class App {
   readonly api: Api;
   /** 이 브라우저의 로그인 상태(한 탭에 하나 — 다른 탭의 로그인·로그아웃을 따라간다). */
   readonly account: AccountState;
-  /** 기록 도전 기록 올리기(결승한 판은 Game이, 시작할 때 밀린 기록은 start가). 로그인 성공 뒤의 올리기는 계정 화면이 부른다. */
+  /** 계정 사본 쓰기(주행 중 — 카운트다운·경주 — 에는 미뤘다가 주행이 끝날 때 · 페이지를 떠날 때 한 번에, 설계 9-2). */
+  private readonly writer: DeferredWriter;
+  /** 지금 계정의 이 PC 사본(기록 도전 · 레이스 — 로그인 전이면 없다, 손님은 기록을 남기지 않는다). */
+  readonly records: AccountRecords;
+  /** 기록 도전 기록 올리기(결승한 판은 Game이, 밀린 기록은 동기화가). 로그인 성공 뒤의 올리기는 계정 화면이 부른다. */
   readonly uploader: Uploader;
+  /** 지금 계정 사본을 서버(원본)와 맞춘다(첫 화면 뒤 · 계정이 바뀔 때 · 레이스 결승). */
+  readonly sync: RecordSync;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, params: LaunchParams, search: string) {
     const storage = browserStorage();
@@ -134,11 +137,13 @@ export class App {
     // 저장소가 아예 없으면(사이트 데이터 차단·저장소 꺼짐) SaveStore는 메모리에만 두면서도 persistent가 참이다
     // (시험이 SaveStore(null)을 메모리 저장소로 쓴다). 이 실행에서는 아무것도 남지 않으므로 거짓으로 둔다(품질 안내를 묻지 않는다).
     if (!storage) this.save.persistent = false;
+    dropSharedGhosts(storage);
     this.params = params;
     this.uiRoot = uiRoot;
     // 캡처용(hud=0): 캔버스 위 UI를 통째로 숨긴다. 크기는 그대로 두어야 Game이 읽는 화면 크기가 맞다(display 대신 visibility).
     if (!params.hud) uiRoot.style.visibility = 'hidden';
     const direct = skipsMenu(params, search);
+    this.direct = direct;
     // 품질을 낮추고 다시 열린 실행: 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로).
     const quick = direct ? null : takeQuickStart(sessionStore());
     this.menuStart = !direct && !quick;
@@ -148,15 +153,17 @@ export class App {
     // 그래야 한 번의 keydown이 키 기록 → 메뉴 처리(출발·계속하기·다시 시작) → Game.leaveMenu·setPaused(false)의 눌림 지우기 순서로 돈다.
     // 순서가 바뀌면 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 기록 도전 안내 카드 닫기·다시 시작으로 샌다(App.browser.slow.test.ts).
     this.game = new Game(canvas, uiRoot, launch);
-    this.ghosts = new GhostStore(storage, INTERIM_GHOST_KEY, new DeferredWriter(() => false));
-    // 다른 탭이 기록 도전 기록을 쓰면 받아 합친다(R-8 — 이 탭이 쓸 때도 저장소의 최신을 먼저 합친다).
-    this.ghosts.listen(window);
-    this.game.ghosts = this.ghosts;
-    // 온라인 기록판(설계 2-2): 로그인 상태는 기록 도전 저장과 같은 저장소에 닉네임만 기억한다.
+    this.writer = new DeferredWriter(() => this.game.racing);
+    this.writer.listen(document, window);
+    // 온라인 기록판(설계 2-2): 로그인 상태는 계정 번호·닉네임만 기억한다. 기록은 계정마다 이 PC 사본(서버가 원본).
     this.api = httpApi();
     this.account = new AccountState(storage);
     this.account.listen(window);
-    this.uploader = new Uploader(this.api, () => this.ghosts, this.account);
+    this.records = new AccountRecords(storage, this.account, this.writer, window);
+    // 로그인 전 기록 도전(자동 주행 시험 — 사람은 로그인 문을 거친다)은 저장·올리기 없는 메모리 사본으로.
+    this.game.ghosts = () => this.records.current?.ghosts ?? this.records.memory();
+    this.uploader = new Uploader(this.api, () => this.records.current?.ghosts, this.account);
+    this.sync = new RecordSync(this.api, this.account, this.records, this.uploader);
     this.game.connectUploader(this.uploader);
     // 다른 탭에서 로그인하면: 이 탭 결과 판이 로그인을 권하던 판일 때만 그 판을 올린다(나머지 탭은 아무것도 하지 않는다).
     followOtherTabLogin(this.account, this.game, this.uploader);
@@ -175,7 +182,10 @@ export class App {
       start: () => this.beginSavedRace(),
       startChallenge: () => this.beginChallenge(this.savedSetup()),
       restart: () => this.game.restartRace(),
-      backToMenu: () => this.game.showMenu(),
+      backToMenu: () => {
+        this.game.showMenu();
+        this.writer.flush();
+      },
       resume: () => this.game.setPaused(false),
       canPause: () => this.game.racing,
       pause: () => this.game.setPaused(true),
@@ -184,7 +194,7 @@ export class App {
       previewTrack: (id) => this.game.previewTrack(id),
       raceInfo: () => this.game.raceSnapshot(),
       raceKind: () => this.game.raceKind,
-      ghosts: this.ghosts,
+      records: () => this.records.current,
       qualityAdvice: () => {
         const advice = adviseQuality(this.adviceGate(), this.game.perfReading());
         return advice ? { current: this.quality, advice } : undefined;
@@ -198,31 +208,37 @@ export class App {
         api: this.api,
         account: this.account,
         loggedIn: () => afterLogin(this.game, this.uploader),
+        accountDeleted: (id) => this.records.deleteAccountData(id),
         result: () => this.game.onlineResult(),
         onResult: (fn) => this.game.onOnlineResult(fn),
         challengeCourse: () => this.game.challengeCourse(),
         onUploaded: (fn) => uploadedCourses(this.uploader, fn),
       },
     });
+    // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 한다. 레이스 판은 로그인했으면 계정 사본에 남기고 보낸다(손님은 남기지 않는다).
     this.game.onRaceFinished = (r) => {
-      if (r.bestLapMs !== undefined) this.save.recordLap(r.trackId, r.bestLapMs, { carId: r.carId, timeOfDay: r.timeOfDay, weather: r.weather });
-      this.save.recordRace({ position: r.position, distanceM: r.distanceM });
+      this.writer.flush();
+      void this.sync.raceFinished(r);
       this.menu.show('results');
     };
     // 기록 도전은 Game이 기록을 저장하고 결과 판을 띄운 뒤 부른다: 결과 화면(⌫ 다시 시작 · M 트랙·차 바꾸기) 키를 받는다.
-    this.game.onChallengeFinished = () => this.menu.show('results');
+    this.game.onChallengeFinished = () => {
+      this.writer.flush();
+      this.menu.show('results');
+    };
     if (!direct) {
       // 첫 화면: 차·하늘이 자리 잡을 때까지 장면을 가렸다가 서서히 밝힌다(바뀌는 장면을 보이지 않는다).
       this.game.revealFirst();
       this.game.showMenu();
-      if (quick) {
-        // 다시 열린 뒤 장면이 밝아질 때까지(느린 PC는 길다) 가림막만 보이지 않게 안내 한 줄을 둔다.
-        const note = new LoadingNote(uiRoot, RELOAD_NOTE);
-        this.game.onRevealBegin = () => {
-          note.remove();
-          this.beginSaved(quick);
-        };
-      } else this.menu.show('title');
+      // 다시 열린 뒤 장면이 밝아질 때까지(느린 PC는 길다) 가림막만 보이지 않게 안내 한 줄을 둔다.
+      const note = quick ? new LoadingNote(uiRoot, RELOAD_NOTE) : undefined;
+      // 밝아지기 시작하면: 다시 열린 실행이면 바로 출발, 「내 기록」 맞추기는 그 뒤에(첫 화면을 늦추지 않게).
+      this.game.onRevealBegin = () => {
+        note?.remove();
+        if (quick) this.beginSaved(quick);
+        startRecordSync(this.sync, this.records);
+      };
+      if (!quick) this.menu.show('title');
     }
     // 주소로 기록 도전(mode=challenge): 주소의 차·트랙·조건(없으면 게임 기본값) 그대로 메뉴 없이 시작한다.
     if (direct && params.mode === 'challenge') this.beginChallenge(this.game.setup);
@@ -248,8 +264,8 @@ export class App {
 
   start(): void {
     this.game.start();
-    // 계정 구독(subscribe)에 묶지 않는다: 다른 탭의 로그인(storage 이벤트)에 열린 탭이 모두 같이 올리면 한도(선수당 한 시간 100번)를 낭비한다.
-    void syncOnline(this.account, this.api, this.uploader);
+    // 메뉴 없이 바로 달리면 첫 프레임 뒤에 「내 기록」 맞추기를 잇는다(메뉴로 시작하면 첫 화면이 밝아지기 시작할 때 — 생성자).
+    if (this.direct) requestAnimationFrame(() => setTimeout(() => startRecordSync(this.sync, this.records), 0));
   }
 
   /** 마지막으로 고른 설정(save.last)으로 출발(메뉴의 출발 · 다시 열린 바로 출발). */

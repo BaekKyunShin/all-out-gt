@@ -47,13 +47,25 @@ let api: FakeApi;
 let account: AccountState;
 /** loggedIn이 불린 때의 로그인 닉네임(순서: account.set 뒤에 불려야 한다). */
 let loggedIn: (string | undefined)[];
+/** accountDeleted가 받은 계정 번호와 그때의 로그인 번호(순서: 로그인 상태를 지운 뒤에 불려야 한다). */
+let deleted: [number, number | undefined][];
 
 beforeEach(() => {
   m = mount();
   api = new FakeApi();
   account = new AccountState(memoryStorage());
   loggedIn = [];
-  m.online = { api, account, loggedIn: () => loggedIn.push(account.nickname), result: () => undefined, onResult: () => () => {}, challengeCourse: () => undefined, onUploaded: () => () => {} };
+  deleted = [];
+  m.online = {
+    api,
+    account,
+    loggedIn: () => loggedIn.push(account.nickname),
+    accountDeleted: (id) => deleted.push([id, account.id]),
+    result: () => undefined,
+    onResult: () => () => {},
+    challengeCourse: () => undefined,
+    onUploaded: () => () => {},
+  };
 });
 afterEach(() => m.dispose());
 
@@ -571,8 +583,8 @@ describe('계정 화면 — 닫기 · 키', () => {
 });
 
 describe('계정 화면 — 계정 지우기', () => {
-  it('지울 계정의 닉네임 · 비밀번호 칸 하나에 포커스, 성공하면 로그아웃 + 마지막 닉네임도 잊고 온 화면으로', async () => {
-    account.set({ id: 1, nickname: '달리는거북이' });
+  it('지울 계정의 닉네임 · 비밀번호 칸 하나에 포커스, 성공하면 로그아웃 + 마지막 닉네임도 잊고 그 계정의 이 PC 사본을 지운 뒤 온 화면으로', async () => {
+    account.set({ id: 4, nickname: '달리는거북이' });
     m.menu.show('settings');
     m.menu.openAccount('delete');
     expect(m.screen()).toBe('account');
@@ -597,6 +609,7 @@ describe('계정 화면 — 계정 지우기', () => {
     expect(account.nickname).toBeUndefined();
     expect(account.lastNickname).toBeUndefined();
     expect(loggedIn).toEqual([]);
+    expect(deleted).toEqual([[4, undefined]]);
   });
 
   it('비밀번호만 틀리면 단추 위 한 줄 + 칸을 비운다(로그인은 그대로)', async () => {
@@ -609,6 +622,7 @@ describe('계정 화면 — 계정 지우기', () => {
     expect(input('password').value).toBe('');
     expect(account.nickname).toBe('달리는거북이');
     expect(m.screen()).toBe('account');
+    expect(deleted).toEqual([]);
   });
 
   it('로그인이 풀려 있었으면(auth) 로그인 전으로 돌리고 닫는다(마지막 닉네임은 남긴다)', async () => {
@@ -620,6 +634,8 @@ describe('계정 화면 — 계정 지우기', () => {
     await expect.poll(() => m.screen()).toBe('settings');
     expect(account.nickname).toBeUndefined();
     expect(account.lastNickname).toBe('달리는거북이');
+    // 지웠는지 모른다(로그인이 이미 풀렸다) — 사본은 그대로
+    expect(deleted).toEqual([]);
   });
 
   it('보내는 중에 닫아도 늦게 온 성공은 반영한다(로그아웃 + 마지막 닉네임 잊기) — 화면은 건드리지 않는다', async () => {
@@ -633,6 +649,7 @@ describe('계정 화면 — 계정 지우기', () => {
     expect(m.screen()).toBe('settings');
     expect(account.nickname).toBeUndefined();
     expect(account.lastNickname).toBeUndefined();
+    expect(deleted).toEqual([[1, undefined]]);
   });
 
   it('보내는 중에 닫아도 늦게 온 auth(로그인 풀림)는 반영한다 — 마지막 닉네임은 남긴다', async () => {

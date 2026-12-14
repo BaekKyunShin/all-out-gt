@@ -1,7 +1,11 @@
 import { userEvent } from 'vitest/browser';
+import type { RaceResult } from '../../../online/types';
 import type { QualityLevel } from '../../../render/core/quality';
+import { accountKey } from '../../../save/accountKeys';
+import { DeferredWriter } from '../../../save/deferredWriter';
 import type { GhostStore } from '../../../save/ghostStore';
 import { testGhosts } from '../../../save/ghostTestKit';
+import { RaceStore } from '../../../save/raceStore';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
@@ -40,8 +44,12 @@ export interface Mounted {
   fullscreen: boolean;
   /** 게임이 알려 주는 지금 판의 종류(결과 화면의 키). 기본 레이스. */
   kind: RaceKind;
-  /** 기록 도전 기록(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
+  /** 지금 계정의 기록 도전 사본(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
   ghosts: GhostStore;
+  /** 지금 계정의 레이스 사본(ghosts와 같다). */
+  race: RaceStore;
+  /** 로그인 전(계정 사본이 없다 — 손님은 기록을 남기지 않는다). 기본 거짓(로그인한 계정). */
+  guest: boolean;
   /** 온라인 기록판(계정 화면). 기본 없음 — 계정 화면으로 가는 길이 없는 옛 경로. 계정 화면 시험이 가짜를 넣는다. */
   online: MenuOnline | undefined;
   host: HTMLDivElement;
@@ -61,6 +69,18 @@ export interface Mounted {
 export function memoryStorage(): StorageLike {
   const map = new Map<string, string>();
   return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
+}
+
+/** 시험용 레이스 사본(계정 1의 키). 저장소가 null이면 저장할 수 없는 브라우저. 쓰개는 바로 쓴다. */
+export function testRace(storage: StorageLike | null): RaceStore {
+  return new RaceStore(storage, accountKey(1, 'race'), new DeferredWriter(() => false));
+}
+
+let raceNo = 0;
+/** 시험용 레이스 한 판(이 PC에서 낸 판): 그 트랙에서 완주 랩 lapMs · 차와 조건. 기본은 우승 아님 · 9.9 km. */
+export function raceAt(trackId: string, lapMs: number, cond: Pick<RaceResult, 'carId' | 'timeOfDay' | 'weather'>, over: Partial<RaceResult> = {}): RaceResult {
+  raceNo++;
+  return { id: `00000000-0000-4000-8000-${String(raceNo).padStart(12, '0')}`, trackId, bestLapMs: lapMs, won: false, distanceKm: 9.9, ...cond, ...over };
 }
 
 /** 메뉴를 만들어 화면에 붙인다. 저장소는 메모리에만 둔다. */
@@ -83,9 +103,7 @@ export function mount(): Mounted {
     previewTrack: () => {},
     raceInfo: () => mounted.raceInfo,
     raceKind: () => mounted.kind,
-    get ghosts() {
-      return mounted.ghosts;
-    },
+    records: () => (mounted.guest ? undefined : { ghosts: mounted.ghosts, race: mounted.race }),
     qualityAdvice: () => mounted.advice,
     applyQuality: (level, kind) => {
       calls.applyQuality.push(level);
@@ -111,6 +129,8 @@ export function mount(): Mounted {
     fullscreen: false,
     kind: 'race',
     ghosts: testGhosts(memoryStorage()),
+    race: testRace(memoryStorage()),
+    guest: false,
     online: undefined,
     host,
     root,

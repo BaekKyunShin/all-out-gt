@@ -9,8 +9,6 @@ import { App } from './App';
 import { parseLaunchParams } from './launchParams';
 
 const SAVE_KEY = 'apex-overdrive:save';
-/** App이 쓰는 기록 도전 키(계정 사본으로 바꾸기 전 임시 — App.ts INTERIM_GHOST_KEY). */
-const GHOST_KEY = 'apex-overdrive:ghosts';
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /**
@@ -26,14 +24,12 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 describe('기록 도전 — 저장된 조작 기록만으로 같은 랩 시각이 다시 나온다', () => {
   beforeAll(async () => {
     await page.viewport(320, 180);
-    localStorage.removeItem(GHOST_KEY);
     localStorage.removeItem(SAVE_KEY);
-    // 로그인 전(온라인 기록판): 결과 판은 요청 없이 「로그인 전」(login)
+    // 로그인 전: 기록 도전은 저장·올리기 없는 메모리 사본(AccountRecords.memory)으로 달린다
     localStorage.removeItem(ACCOUNT_KEY);
   });
 
   afterAll(() => {
-    localStorage.removeItem(GHOST_KEY);
     localStorage.removeItem(SAVE_KEY);
   });
 
@@ -50,7 +46,7 @@ describe('기록 도전 — 저장된 조작 기록만으로 같은 랩 시각�
     // 그리기 고리(start)를 돌리지 않고 프레임을 직접 넘긴다: 한 프레임 0.1초 × 8배속 = 0.8초(틱 96개).
     // 결승 결과 내기는 다음 작업(setTimeout 0)이라 프레임마다 한 번 양보한다.
     const g = app.game as unknown as { frame(time: number): void };
-    const best = () => app.ghosts.slot('coast', 'dry')?.best;
+    const best = () => app.records.memory().slot('coast', 'dry')?.best;
     const key = (type: 'keydown' | 'keyup'): boolean => window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyR', key: 'r' }));
     let recoverPressed = false;
     let time = performance.now();
@@ -71,8 +67,8 @@ describe('기록 도전 — 저장된 조작 기록만으로 같은 랩 시각�
     expect(e, '한 바퀴를 다 돌고 기록을 냈다').toBeDefined();
     if (!e) return;
     expect(e.inputs, '시험 스위치로 자동 주행 판도 조작을 남겼다').not.toBe('');
-    // 올릴 판(첫 기록·조작 기록 있음)이지만 로그인 전이라 요청 없이 결과 판이 「로그인 전」 — Uploader가 Game의 결과 판까지 이어져 있다.
-    expect(ui.querySelector<HTMLElement>('.hud-cr')?.dataset.rank, '결과 판의 순위 상태').toBe('login');
+    // 로그인 전 메모리 사본은 올리지 않는다: 결과 판에 순위 줄이 없다.
+    expect(ui.querySelector<HTMLElement>('.hud-cr')?.dataset.rank, '결과 판의 순위 상태').toBeUndefined();
     expect(e.lapMs).toBeGreaterThan(30_000);
 
     // 기록에 적힌 것만으로 다시 달린다(온라인 기록판 1-b의 검증과 같은 재료).

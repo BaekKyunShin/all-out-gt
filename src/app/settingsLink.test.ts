@@ -54,12 +54,12 @@ describe('저장된 설정 → 게임', () => {
     expect(t.assists.at(-1)).toBe(1);
   });
 
-  it('설정이 아닌 저장(차 고르기·기록)에는 다시 적용하지 않는다', () => {
+  it('설정이 아닌 저장(차 고르기·본 안내)에는 다시 적용하지 않는다', () => {
     const save = new SaveStore(memoryStorage());
     const t = target();
     linkSettings(save, t);
     save.update((d) => (d.last.carId = 'mazda-rx7'));
-    save.recordRace({ position: 1, distanceM: 1000 });
+    save.update((d) => (d.seen.challengeIntro = true));
     expect(t.volumes).toHaveLength(1);
     expect(t.assists).toHaveLength(1);
   });

@@ -70,6 +70,7 @@ beforeEach(() => {
     api,
     account,
     loggedIn: () => {},
+    accountDeleted: () => {},
     result: () => undefined,
     onResult: () => () => {},
     challengeCourse: () => undefined,

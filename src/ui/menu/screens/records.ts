@@ -16,8 +16,10 @@ import { recordsBoardCourse } from './leaderboardModel';
 import { careerStats, recordEntries, type RecordEntry, type Stat } from './recordsModel';
 import { trackHeadData } from './setupModel';
 
-/** 기록 도전 기록이 없을 때(게임이 저장소를 넘기지 않았을 때) 쓰는 빈 저장소. */
+/** 기록 도전 기록이 없을 때(로그인 전 — 계정 사본이 없다) 쓰는 빈 저장소. */
 const NO_GHOSTS: Pick<GhostStore, 'slot'> = { slot: () => undefined };
+/** 레이스 기록이 없을 때(로그인 전)의 통산. */
+const NO_STATS = { races: 0, wins: 0, distanceKm: 0 };
 
 /** 이름표 + 값(+ 작은 단위) 칸 줄. 단위 띄어쓰기는 메뉴 공통 규칙(라틴 단위는 한 칸, %는 붙임). */
 function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLElement {
@@ -114,7 +116,8 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
  */
 export const records: ScreenRender = (ctx, root) => {
   const data = ctx.save.data;
-  const ghosts = ctx.on.ghosts ?? NO_GHOSTS;
+  const copy = ctx.on.records?.();
+  const ghosts = copy?.ghosts ?? NO_GHOSTS;
   const body = frame(root, '기록');
   body.classList.add('mn-records');
 
@@ -122,7 +125,7 @@ export const records: ScreenRender = (ctx, root) => {
   const list = h('div', 'mn-rec__list k-scroll', sheet);
   // 포커스 판은 스크롤되는 목록 안에 둔다(빈 트랙의 버튼·기록 도전 줄과 함께 움직이게).
   list.dataset.plateHost = '';
-  for (const e of recordEntries(data)) {
+  for (const e of recordEntries(copy?.race)) {
     // 그 트랙을 고른 채로 레이스 설정(또는 기록 도전 설정)을 연다.
     const open = (screen: 'setup' | 'challenge'): void => {
       ctx.save.update((d) => (d.last.trackId = e.trackId));
@@ -140,9 +143,10 @@ export const records: ScreenRender = (ctx, root) => {
   career.setAttribute('role', 'group');
   career.setAttribute('aria-label', '통산 통계');
   h('div', 'k-label mn-rec__careerhead', career, '통산');
-  statCells(career, careerStats(data.stats), 'mn-rec__totals');
+  statCells(career, careerStats(copy?.race.stats() ?? NO_STATS), 'mn-rec__totals');
 
-  if (!ctx.save.persistent) h('p', 'mn-warn mn-rec__warn k-enter', body, STORAGE_WARNING);
+  // 계정 사본을 이 브라우저에 남기지 못할 때(로그인 전에는 남길 기록이 없다)
+  if (copy && !(copy.race.persistent && copy.ghosts.persistent)) h('p', 'mn-warn mn-rec__warn k-enter', body, STORAGE_WARNING);
 
   const toSetup = (): void => ctx.go('setup');
   // Enter: 포커스한 줄의 일(권하는 버튼 = 그 트랙의 레이스 설정, 기록 도전 줄 = 그 트랙의 기록 도전 설정), 포커스가 없으면 레이스 설정.

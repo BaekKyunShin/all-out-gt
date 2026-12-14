@@ -4,32 +4,18 @@ import { isAssistLevel, type AssistLevel } from '../sim/vehicle/assistLevels';
 export const SAVE_KEY = 'apex-overdrive:save';
 /**
  * 저장 형식 버전. 2: 해안 코스가 생기고 기본(1번) 트랙이 됐다 — 버전 1 저장의 마지막 트랙은 도심밖에 고를 수 없던 값이라
- * 한 번 해안으로 옮긴다(그 뒤 도심을 고르면 버전 2로 저장돼 그대로 남는다).
- * 3: 온라인 기록판과 함께 물리가 바뀐 업데이트(물리 1 → 2) — 버전 3보다 옛 저장의 기록(트랙별 최고 랩·통산)을 한 번 비운다
- * (사용자 결정 2026-12-13, 「게임을 새로 시작한 느낌」. 기록 도전 기록도 같이 — ghostStore). 설정·마지막 고른 것·본 안내는 남긴다.
- * 비운 뒤 처음 쓸 때 버전 3이 되어 다시 비우지 않는다. 그 뒤 물리를 고칠 때는 비우지 않는다.
+ * 한 번 해안으로 옮긴다(그 뒤 도심을 고르면 버전 2 이상으로 저장돼 그대로 남는다).
+ * 3: 온라인 기록판과 함께 물리가 바뀐 업데이트(물리 1 → 2) — 옛 기록(트랙별 최고 랩·통산)을 한 번 비웠다.
+ * 4: 기록은 계정 사본으로(설계 2026-12-14-account-records — 손님은 기록을 남기지 않는다). 이 저장에는 설정·마지막 고른 것·본 안내만 남고
+ * 옛 저장의 records·stats는 읽지 않는다(다음에 쓸 때 사라진다).
  */
-const VERSION = 3;
-/**
- * 기록(records·stats)을 남기는 가장 옛 저장 버전(VERSION 주석).
- * 랜딩(site/returning.ts·site/index.html 인라인 스크립트)이 같은 기준을 따로 적는다 — site/returning.test.ts가 지킨다.
- */
-const RECORDS_SINCE = 3;
+const VERSION = 4;
 /** 기본(1번) 트랙. */
 const DEFAULT_TRACK = 'coast';
 
 export type QualityChoice = 'low' | 'medium' | 'high';
 /** 저사양 품질 안내: pending = 아직(첫 출발 전에 성능을 보고 물을 수 있다), answered = 답했거나 설정에서 품질을 직접 골랐다. */
 export type QualityCheck = 'pending' | 'answered';
-
-export interface LapRecord {
-  bestLapMs: number;
-  carId: string;
-  timeOfDay: TimeOfDay;
-  weather: Weather;
-  /** 기록한 날짜(ISO). */
-  date: string;
-}
 
 export interface SaveData {
   version: number;
@@ -52,9 +38,6 @@ export interface SaveData {
     laps: number;
     opponents: number;
   };
-  /** 트랙별 최고 랩. */
-  records: Record<string, LapRecord>;
-  stats: { races: number; wins: number; distanceKm: number };
   /** 한 번만 보여 주는 안내를 봤는지. challengeIntro = 기록 도전 안내 카드(반투명한 차가 처음 나오는 판). */
   seen: { challengeIntro: boolean };
 }
@@ -64,8 +47,6 @@ export function defaultSave(): SaveData {
     version: VERSION,
     settings: { quality: 'high', assists: 0, volume: 0.8, qualityCheck: 'pending' },
     last: { carId: 'lamborghini-aventador-svj', trackId: DEFAULT_TRACK, timeOfDay: 'sunset', weather: 'clear', laps: 3, opponents: 7 },
-    records: {},
-    stats: { races: 0, wins: 0, distanceKm: 0 },
     seen: { challengeIntro: false },
   };
 }
@@ -143,23 +124,6 @@ function sanitize(raw: unknown): SaveData {
   d.last.weather = pick(l.weather, WEATHERS, d.last.weather);
   d.last.laps = Math.round(num(l.laps, d.last.laps, 1, 10));
   d.last.opponents = Math.round(num(l.opponents, d.last.opponents, 0, 7));
-  if (version >= RECORDS_SINCE && r.records && typeof r.records === 'object') {
-    for (const [track, rec] of Object.entries(r.records as Record<string, Partial<LapRecord>>)) {
-      if (rec && typeof rec.bestLapMs === 'number' && rec.bestLapMs > 0 && typeof rec.carId === 'string') {
-        d.records[track] = {
-          bestLapMs: rec.bestLapMs,
-          carId: rec.carId,
-          timeOfDay: pick(rec.timeOfDay, TIMES, 'day'),
-          weather: pick(rec.weather, WEATHERS, 'clear'),
-          date: typeof rec.date === 'string' ? rec.date : new Date(0).toISOString(),
-        };
-      }
-    }
-  }
-  const st = (version >= RECORDS_SINCE ? (r.stats ?? {}) : {}) as Partial<SaveData['stats']>;
-  d.stats.races = Math.round(num(st.races, 0, 0, 1e9));
-  d.stats.wins = Math.round(num(st.wins, 0, 0, 1e9));
-  d.stats.distanceKm = num(st.distanceKm, 0, 0, 1e9);
   // 칸이 없던 옛 저장·잘못된 값은 안 본 것으로 둔다.
   d.seen.challengeIntro = (r.seen as { challengeIntro?: unknown } | null | undefined)?.challengeIntro === true;
   return d;
@@ -228,28 +192,10 @@ export class SaveStore {
       this.listeners.delete(listener);
     };
   }
-
-  /** 랩 기록. 그 트랙 최고 기록보다 빠르면 저장하고 true. */
-  recordLap(trackId: string, lapMs: number, cond: { carId: string; timeOfDay: TimeOfDay; weather: Weather }): boolean {
-    const prev = this.data.records[trackId];
-    if (prev && prev.bestLapMs <= lapMs) return false;
-    this.update((d) => {
-      d.records[trackId] = { bestLapMs: lapMs, carId: cond.carId, timeOfDay: cond.timeOfDay, weather: cond.weather, date: new Date().toISOString() };
-    });
-    return true;
-  }
-
-  recordRace(result: { position: number; distanceM: number }): void {
-    this.update((d) => {
-      d.stats.races += 1;
-      if (result.position === 1) d.stats.wins += 1;
-      d.stats.distanceKm += result.distanceM / 1000;
-    });
-  }
 }
 
-/** 브라우저 localStorage(없거나 막혀 있으면 null). */
-export function browserStorage(): StorageLike | null {
+/** 브라우저 localStorage(없거나 막혀 있으면 null). 키 목록도 읽는다(계정 사본 — AccountRecords). */
+export function browserStorage(): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {

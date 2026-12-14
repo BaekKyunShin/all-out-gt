@@ -57,6 +57,7 @@ beforeEach(() => {
     },
     account,
     loggedIn: () => {},
+    accountDeleted: () => {},
     result: () => result.board,
     onResult: (fn) => {
       result.listeners.add(fn);

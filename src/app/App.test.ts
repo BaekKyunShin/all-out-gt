@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT_KEY, AccountState } from '../online/account';
-import type { Api } from '../online/api';
+import { httpApi } from '../online/api';
+import { RecordSync } from '../online/recordSync';
 import type { AccountAnswer, RankState } from '../online/types';
+import { Uploader, type RunRef } from '../online/uploader';
+import { DeferredWriter } from '../save/deferredWriter';
 import { defaultSave, type StorageChange, type StorageEventSource, type StorageLike } from '../save/store';
-import type { RunRef } from '../online/uploader';
-import { afterLogin, followOtherTabLogin, launchFor, skipsMenu, syncOnline, uploadedCourses } from './App';
+import { AccountRecords } from './accountRecords';
+import { afterLogin, dropSharedGhosts, followOtherTabLogin, launchFor, skipsMenu, startRecordSync, uploadedCourses } from './App';
 import type { ResultBoardState } from './challengeRank';
 import { parseLaunchParams } from './launchParams';
 
@@ -71,70 +74,89 @@ describe('launchFor', () => {
   });
 });
 
-describe('syncOnline(시작할 때 로그인 상태를 서버에 맞추고 못 올린 기록을 올린다)', () => {
-  const api = {} as Pick<Api, 'me'>;
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+describe('startRecordSync(첫 화면 공개가 시작된 뒤 「내 기록」 맞추기)', () => {
+  /** 메모리 저장소(키 목록도 — 계정 사본). */
+  class MemStorage implements StorageLike {
+    readonly map = new Map<string, string>();
+    get length(): number {
+      return this.map.size;
+    }
+    key(i: number): string | null {
+      return [...this.map.keys()][i] ?? null;
+    }
+    getItem(k: string): string | null {
+      return this.map.get(k) ?? null;
+    }
+    setItem(k: string, v: string): void {
+      this.map.set(k, v);
+    }
+    removeItem(k: string): void {
+      this.map.delete(k);
+    }
+  }
+  const noEvents: StorageEventSource = { addEventListener: () => {}, removeEventListener: () => {} };
 
-  /** 기억한 닉네임 + 답을 손으로 주는 refresh. */
-  function fakeAccount(nickname: string | undefined) {
-    const order: string[] = [];
-    let settle: { ok: () => void; fail: (e: unknown) => void } | undefined;
-    const account = {
-      nickname,
-      refresh: vi.fn(
-        () =>
-          new Promise<void>((ok, fail) => {
-            order.push('refresh');
-            settle = { ok, fail };
-          }),
-      ),
-    };
-    const uploader = {
-      flush: vi.fn(() => {
-        order.push('flush');
-        return Promise.resolve();
-      }),
-    };
-    return { account, uploader, order, settle: () => settle! };
+  /** App과 같은 온라인 묶음(진짜 계정·사본·올리기·동기화 + 가짜 fetch). 계정 7로 로그인을 기억한 채 시작한다. */
+  function online() {
+    const mem = new MemStorage();
+    mem.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: '달리는사람' }));
+    const asked: string[] = [];
+    const fetchFn = vi.fn((url: RequestInfo | URL) => {
+      asked.push(String(url));
+      const account = JSON.parse(mem.getItem(ACCOUNT_KEY)!) as AccountAnswer;
+      return Promise.resolve(new Response(JSON.stringify({ ...account, challenge: [], race: [] }), { status: 200 }));
+    });
+    const api = httpApi('/api', fetchFn as typeof fetch);
+    const account = new AccountState(mem);
+    const records = new AccountRecords(mem, account, new DeferredWriter(() => false), noEvents);
+    const uploader = new Uploader(api, () => records.current?.ghosts, account);
+    const sync = new RecordSync(api, account, records, uploader);
+    return { mem, asked, account, records, sync };
   }
 
-  it('로그인을 기억하고 있으면 서버에 맞춘 뒤 못 올린 기록을 올린다(맞추기가 끝나기 전에는 올리지 않는다)', async () => {
-    const f = fakeAccount('달리는사람');
-    const done = syncOnline(f.account, api, f.uploader);
-    expect(f.account.refresh).toHaveBeenCalledWith(api);
-    expect(f.order).toEqual(['refresh']);
-    f.settle().ok();
-    await done;
-    expect(f.order).toEqual(['refresh', 'flush']);
+  it('묶음을 짓기만 해서는 묻지 않고(첫 화면 전), 부르면 「내 기록」을 받는다', async () => {
+    const o = online();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(o.asked).toEqual([]);
+    startRecordSync(o.sync, o.records);
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    expect(o.asked).toEqual(['/api/records']);
   });
 
-  it('맞추기가 거절돼도(계정 구독자가 던짐) 올리기는 돌고, 오류는 남기되 처리 안 된 거절은 남지 않는다', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const f = fakeAccount('달리는사람');
-    const done = syncOnline(f.account, api, f.uploader);
-    f.settle().fail(new Error('구독자 버그'));
-    await expect(done).resolves.toBeUndefined();
-    expect(f.order).toEqual(['refresh', 'flush']);
-    expect(error).toHaveBeenCalledTimes(1);
+  it('그 뒤로는 계정 사본이 바뀔 때마다 다시: 로그아웃이면 묻지 않고 idle, 다른 계정으로 로그인하면 그 사본을 받는다', async () => {
+    const o = online();
+    startRecordSync(o.sync, o.records);
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    const seen: string[] = [];
+    o.sync.subscribe((status) => seen.push(status));
+    o.account.clear();
+    await vi.waitFor(() => expect(seen).toEqual(['idle']));
+    expect(o.asked).toHaveLength(1);
+    o.account.set({ id: 8, nickname: '두번째' });
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    expect(o.asked).toHaveLength(2);
+    expect(o.records.current?.id).toBe(8);
   });
+});
 
-  it('올리기가 거절해도 처리 안 된 거절은 남지 않는다', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const f = fakeAccount('달리는사람');
-    f.uploader.flush.mockImplementation(() => Promise.reject(new Error('올리기 버그')));
-    const done = syncOnline(f.account, api, f.uploader);
-    f.settle().ok();
-    await expect(done).resolves.toBeUndefined();
-    expect(error).toHaveBeenCalledTimes(1);
-  });
-
-  it('로그인을 기억하지 않으면(로그인 전) 서버에 묻지 않는다 — 401 답이 요청마다 콘솔 오류 줄을 남긴다', async () => {
-    const f = fakeAccount(undefined);
-    await syncOnline(f.account, api, f.uploader);
-    expect(f.account.refresh).not.toHaveBeenCalled();
-    expect(f.uploader.flush).not.toHaveBeenCalled();
+describe('dropSharedGhosts(계정별 사본 전의 공용 기록 도전 키)', () => {
+  it('옛 공용 키와 그 백업만 지운다 — 계정 사본·메인 저장은 그대로, 저장소가 없거나 막혀도 던지지 않는다', () => {
+    const items = new Map([
+      ['apex-overdrive:ghosts', '{}'],
+      ['apex-overdrive:ghosts:backup', '{}'],
+      ['apex-overdrive:acct:7:ghosts', '{}'],
+      ['apex-overdrive:save', '{}'],
+    ]);
+    dropSharedGhosts({ removeItem: (k) => void items.delete(k) });
+    expect([...items.keys()]).toEqual(['apex-overdrive:acct:7:ghosts', 'apex-overdrive:save']);
+    expect(() => dropSharedGhosts(null)).not.toThrow();
+    expect(() =>
+      dropSharedGhosts({
+        removeItem: () => {
+          throw new Error('SecurityError');
+        },
+      }),
+    ).not.toThrow();
   });
 });
 

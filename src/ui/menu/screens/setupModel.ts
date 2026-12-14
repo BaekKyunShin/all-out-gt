@@ -2,12 +2,11 @@ import { CARS } from '../../../data/cars';
 import { resolveConditions, type TimeOfDay, type Weather } from '../../../data/conditions';
 import { TRACKS, isChallengeTrack } from '../../../data/tracks';
 import type { TrackDef } from '../../../data/tracks/types';
-import type { SaveData } from '../../../save/store';
 import { buildTrack, type Track } from '../../../sim/track/track';
 import type { CarSpec } from '../../../sim/vehicle/types';
 import { formatLapTime } from '../../hud/format';
 import type { TrackHeadData } from '../../kit/parts';
-import { TIME_LABEL, WEATHER_LABEL, formatKm, outlinePath, roundKm, withUnit, type Cell } from '../model';
+import { TIME_LABEL, WEATHER_LABEL, formatKm, outlinePath, roundKm, withUnit, type Cell, type RaceBests } from '../model';
 
 /**
  * 레이스 설정 화면의 순수 뷰모델: 트랙 수치(길이·코너 수·고저차)와 지도, 날씨가 주행에 주는 영향,
@@ -305,12 +304,12 @@ export interface BestLap {
   conditions: string;
 }
 
-/** 그 트랙의 최고 랩. 없으면 null. */
-export function bestLap(save: SaveData, trackId: string, cars: readonly CarSpec[] = CARS): BestLap | null {
-  const r = save.records[trackId];
+/** 그 트랙의 최고 랩(지금 계정의 레이스 사본 — 로그인 전이면 없다). 없으면 null. */
+export function bestLap(race: RaceBests | undefined, trackId: string, cars: readonly CarSpec[] = CARS): BestLap | null {
+  const r = race?.best(trackId);
   if (!r) return null;
   return {
-    time: formatLapTime(r.bestLapMs),
+    time: formatLapTime(r.lapMs),
     car: cars.find((c) => c.id === r.carId)?.model ?? r.carId,
     conditions: `${TIME_LABEL[r.timeOfDay]} · ${WEATHER_LABEL[r.weather]}`,
   };

@@ -38,7 +38,7 @@ export const main: ScreenRender = (ctx, root) => {
   );
 
   // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것.
-  const next = nextRace(ctx.save.data);
+  const next = nextRace(ctx.save.data, ctx.on.records?.()?.race);
   const card = panel(root, 'mn-next k-enter');
   card.setAttribute('role', 'group');
   card.setAttribute('aria-label', '다음 레이스');

@@ -15,7 +15,8 @@ import '../../styles/global.css';
 import { FocusScope } from '../../kit/focus';
 import { stagger } from '../../kit/parts';
 import { Menu, PAINTS, type MenuContext, type MenuHandlers, type MenuOnline, type MenuScreen, type ScreenHandle } from '../Menu';
-import { memoryStorage } from './screenTestKit';
+import type { MenuRecords } from '../types';
+import { memoryStorage, raceAt, testRace } from './screenTestKit';
 import { createSetup } from './setup';
 import { icon, type IconName } from './setupIcons';
 
@@ -43,13 +44,14 @@ interface Calls {
   went: MenuScreen[];
 }
 
-function handlers(calls: Calls, ghosts?: GhostStore, online?: MenuOnline): MenuHandlers {
+/** copy = 지금 계정 사본(없으면 로그인 전). */
+function handlers(calls: Calls, copy?: MenuRecords, online?: MenuOnline): MenuHandlers {
   return {
     online,
     preview: () => {},
     start: () => calls.start++,
     startChallenge: () => calls.startChallenge++,
-    ghosts,
+    records: () => copy,
     restart: () => {},
     backToMenu: () => {},
     resume: () => {},
@@ -61,19 +63,30 @@ function handlers(calls: Calls, ghosts?: GhostStore, online?: MenuOnline): MenuH
   };
 }
 
-/** 실제 메뉴로 띄운 설정 화면(트랙 하나 — 지금 게임 그대로). */
-function open(prepare?: (d: SaveData) => void): { menu: Menu; save: SaveStore; calls: Calls } {
+/** 그 트랙에서 그 차·조건으로 완주한 레이스 한 판이 있는 지금 계정 사본. */
+function bestOn(trackId: string, lapMs: number, carId: string, timeOfDay: TimeOfDay, weather: Weather): MenuRecords {
+  const race = testRace(memoryStorage());
+  race.add(raceAt(trackId, lapMs, { carId, timeOfDay, weather }));
+  return { ghosts: testGhosts(memoryStorage()), race };
+}
+
+/** 실제 메뉴로 띄운 설정 화면(트랙 하나 — 지금 게임 그대로). copy = 지금 계정 사본(없으면 로그인 전 — 기록 없음). */
+function open(prepare?: (d: SaveData) => void, copy?: MenuRecords): { menu: Menu; save: SaveStore; calls: Calls } {
   const calls: Calls = { conditions: [], tracks: [], start: 0, startChallenge: 0, went: [] };
   const save = new SaveStore(null);
   prepare?.(save.data);
-  const menu = new Menu(host, save, handlers(calls));
+  const menu = new Menu(host, save, handlers(calls, copy));
   menus.push(menu);
   menu.show('setup');
   return { menu, save, calls };
 }
 
 /** 트랙 목록을 넣어 화면 모듈만 띄운다(트랙이 여럿일 때의 모습). 메뉴가 하는 일(틀·진입 차례·포커스)을 그대로 따라 한다. */
-function mount(tracks: readonly TrackDef[], prepare?: (d: SaveData) => void): { view: HTMLElement; save: SaveStore; focus: FocusScope; calls: Calls; handle: ScreenHandle } {
+function mount(
+  tracks: readonly TrackDef[],
+  prepare?: (d: SaveData) => void,
+  copy?: MenuRecords,
+): { view: HTMLElement; save: SaveStore; focus: FocusScope; calls: Calls; handle: ScreenHandle } {
   const calls: Calls = { conditions: [], tracks: [], start: 0, startChallenge: 0, went: [] };
   const save = new SaveStore(null);
   prepare?.(save.data);
@@ -87,7 +100,7 @@ function mount(tracks: readonly TrackDef[], prepare?: (d: SaveData) => void): { 
   const focus = new FocusScope(root);
   const ctx: MenuContext = {
     save,
-    on: handlers(calls),
+    on: handlers(calls, copy),
     focus,
     car: CARS.find((c) => c.id === save.data.last.carId) ?? CARS[0]!,
     carIndex: 0,
@@ -162,10 +175,7 @@ describe('레이스 설정 — 트랙 카드', () => {
   });
 
   it('트랙이 여럿이면 작은 지도 칸으로 고른다: 카드·총 거리·최고 랩이 바뀌고 저장된다(화면은 그대로)', () => {
-    const { view, save, focus } = mount([CITY_CIRCUIT, COAST], (d) => {
-      d.last.trackId = 'city';
-      d.records.coast = { bestLapMs: 71234, carId: 'mazda-rx7', timeOfDay: 'day', weather: 'clear', date: '2026-11-12T03:00:00.000Z' };
-    });
+    const { view, save, focus } = mount([CITY_CIRCUIT, COAST], (d) => (d.last.trackId = 'city'), bestOn('coast', 71234, 'mazda-rx7', 'day', 'clear'));
     const tiles = [...group('트랙').querySelectorAll<HTMLElement>('[role="radio"]')];
     expect(tiles.map((t) => t.getAttribute('aria-label'))).toEqual(['네오 시티 서킷', '해안 순환로']);
     for (const t of tiles) expect(t.querySelector('svg path')?.getAttribute('d')).toMatch(/Z$/);
@@ -312,10 +322,7 @@ describe('레이스 설정 — 차 · 최고 랩', () => {
   });
 
   it('최고 랩이 있으면 기록과 그때의 차·조건', () => {
-    open((d) => {
-      d.last.trackId = 'city';
-      d.records.city = { bestLapMs: 83184, carId: 'porsche-911-gt3-rs', timeOfDay: 'night', weather: 'rain', date: '2026-11-12T03:00:00.000Z' };
-    });
+    open((d) => (d.last.trackId = 'city'), bestOn('city', 83184, 'porsche-911-gt3-rs', 'night', 'rain'));
     expect(text('.mn-setup__best-k')).toBe('최고 랩 · 밤 · 비');
     expect(text('.mn-setup__best-v')).toBe('1:23.184');
     expect(text('.mn-setup__best-m')).toBe('911 GT3 RS');
@@ -485,10 +492,7 @@ describe('레이스 설정 — 배치(1280×720)', () => {
   });
 
   it('최고 랩 칸은 차 이름이 길어도 버튼과 겹치지 않는다', () => {
-    open((d) => {
-      d.last.trackId = 'city';
-      d.records.city = { bestLapMs: 83184, carId: 'ford-mustang-gt500', timeOfDay: 'sunset', weather: 'fog', date: '2026-11-12T03:00:00.000Z' };
-    });
+    open((d) => (d.last.trackId = 'city'), bestOn('city', 83184, 'ford-mustang-gt500', 'sunset', 'fog'));
     const buttons = all('.mn-setup__actions .k-btn').map(rect);
     for (const part of ['.mn-setup__best-k', '.mn-setup__best-v', '.mn-setup__best-m']) {
       expect(rect(q(part)).left, part).toBeGreaterThanOrEqual(Math.max(...buttons.map((b) => b.right)) + 4);
@@ -539,7 +543,7 @@ function openChallenge(
     d.last.weather = 'clear';
   });
   prepare?.(save.data);
-  const menu = new Menu(host, save, handlers(calls, ghosts, online));
+  const menu = new Menu(host, save, handlers(calls, { ghosts, race: testRace(memoryStorage()) }, online));
   menus.push(menu);
   menu.show('challenge');
   return { menu, save, calls, ghosts };
@@ -614,6 +618,7 @@ describe('기록 도전 설정 — L 랭킹', () => {
       api: { nickname: never, signup: never, login: never, logout: never, deleteAccount: never, board: (q) => (boards.push(q), never()) },
       account: new AccountState(memoryStorage()),
       loggedIn: () => {},
+      accountDeleted: () => {},
       result: () => undefined,
       onResult: () => () => {},
       challengeCourse: () => undefined,
@@ -727,6 +732,15 @@ describe('기록 도전 설정 — 저장 경고', () => {
   it('저장할 수 없는 브라우저면 기록 화면과 같은 경고', () => {
     openChallenge(undefined, testGhosts(null));
     expect(text('.mn-warn')).toBe('이 브라우저에서는 기록을 저장할 수 없어 창을 닫으면 사라집니다');
+  });
+
+  it('로그인 전이면(계정 사본 없음) 경고 없이 첫 기록', () => {
+    const calls: Calls = { conditions: [], tracks: [], start: 0, startChallenge: 0, went: [] };
+    const menu = new Menu(host, new SaveStore(null), handlers(calls));
+    menus.push(menu);
+    menu.show('challenge');
+    expect(root().querySelector('.mn-warn')).toBeNull();
+    expect(text('.mn-setup__goal-v')).toBe('이번 주행이 첫 기록이 됩니다');
   });
 
   it('깨진 기록을 버렸으면 한 번만 알린다(보인 뒤 다시 열면 없다)', () => {

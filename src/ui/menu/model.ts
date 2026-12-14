@@ -3,6 +3,7 @@ import type { TimeOfDay, Weather } from '../../data/conditions';
 import { shownHandlingG } from '../../data/handling';
 import { TRACKS } from '../../data/tracks';
 import type { TrackDef } from '../../data/tracks/types';
+import type { RaceStore } from '../../save/raceStore';
 import type { QualityChoice, SaveData } from '../../save/store';
 import { buildTrack, type Track } from '../../sim/track/track';
 import { statBars } from '../../sim/vehicle/calibrate';
@@ -97,6 +98,9 @@ export function paintCss(color: number | undefined): string | null {
   return color === undefined ? null : `#${color.toString(16).padStart(6, '0')}`;
 }
 
+/** 트랙별 레이스 최고 랩을 읽는 곳: 지금 계정의 레이스 사본(로그인 전이면 없다 — 손님은 기록을 남기지 않는다). */
+export type RaceBests = Pick<RaceStore, 'best'>;
+
 export interface NextRace {
   track: string;
   trackEn: string;
@@ -110,12 +114,12 @@ export interface NextRace {
   bestLap: string | null;
 }
 
-/** 메인 화면 "다음 레이스" 요약: 마지막으로 고른 설정 그대로 출발하면 무엇을 달리는지. */
-export function nextRace(save: SaveData, cars: readonly CarSpec[] = CARS, tracks: readonly TrackDef[] = TRACKS): NextRace {
+/** 메인 화면 "다음 레이스" 요약: 마지막으로 고른 설정 그대로 출발하면 무엇을 달리는지(최고 랩은 race — 지금 계정의 사본). */
+export function nextRace(save: SaveData, race: RaceBests | undefined, cars: readonly CarSpec[] = CARS, tracks: readonly TrackDef[] = TRACKS): NextRace {
   const last = save.last;
   const track = tracks.find((t) => t.id === last.trackId);
   const car = cars.find((c) => c.id === last.carId) ?? cars[0]!;
-  const record = save.records[last.trackId];
+  const record = race?.best(last.trackId);
   return {
     track: track?.name.ko ?? last.trackId,
     trackEn: track?.name.en ?? '',
@@ -128,7 +132,7 @@ export function nextRace(save: SaveData, cars: readonly CarSpec[] = CARS, tracks
     ],
     carBrand: car.brand,
     carModel: car.model,
-    bestLap: record ? formatLapTime(record.bestLapMs) : null,
+    bestLap: record ? formatLapTime(record.lapMs) : null,
   };
 }
 
@@ -305,41 +309,4 @@ export function formatRecordDate(iso: string): string {
   if (!Number.isFinite(t) || t <= 0) return '';
   const d = new Date(t);
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-}
-
-export interface RecordRow {
-  trackId: string;
-  track: string;
-  /** 최고 랩. 없으면 "--:--.---". */
-  time: string;
-  has: boolean;
-  car: string;
-  /** "밤 · 비" */
-  conditions: string;
-  date: string;
-}
-
-/** 기록 화면: 트랙마다 한 줄. */
-export function recordRows(save: SaveData, tracks: readonly TrackDef[] = TRACKS, cars: readonly CarSpec[] = CARS): RecordRow[] {
-  return tracks.map((t) => {
-    const r = save.records[t.id];
-    return {
-      trackId: t.id,
-      track: t.name.ko,
-      time: formatLapTime(r?.bestLapMs),
-      has: r !== undefined,
-      car: r ? (cars.find((c) => c.id === r.carId)?.model ?? r.carId) : '',
-      conditions: r ? `${TIME_LABEL[r.timeOfDay]} · ${WEATHER_LABEL[r.weather]}` : '',
-      date: r ? formatRecordDate(r.date) : '',
-    };
-  });
-}
-
-/** 기록 화면 통계 3칸. */
-export function careerCells(stats: SaveData['stats']): Cell[] {
-  return [
-    { k: '레이스', v: String(stats.races) },
-    { k: '우승', v: String(stats.wins) },
-    { k: '주행 거리', v: formatKm(stats.distanceKm) },
-  ];
 }

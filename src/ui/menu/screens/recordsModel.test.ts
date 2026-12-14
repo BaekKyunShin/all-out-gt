@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { TRACKS } from '../../../data/tracks';
-import { defaultSave, type LapRecord } from '../../../save/store';
-import { trackLengthKm } from '../model';
+import type { RaceTrackRow } from '../../../online/types';
+import { trackLengthKm, type RaceBests } from '../model';
 import { averageSpeedKmh, careerStats, recordEntries } from './recordsModel';
 
-const lap = (over: Partial<LapRecord> = {}): LapRecord => ({
-  bestLapMs: 83184,
+type Best = NonNullable<RaceTrackRow['best']>;
+
+const lap = (over: Partial<Best> = {}): Best => ({
+  lapMs: 83184,
   carId: 'porsche-911-gt3-rs',
   timeOfDay: 'sunset',
   weather: 'rain',
@@ -13,9 +15,13 @@ const lap = (over: Partial<LapRecord> = {}): LapRecord => ({
   ...over,
 });
 
+/** 트랙별 최고 랩이 그 표대로인 레이스 사본(지금 계정). */
+const race = (bests: Record<string, Best>): RaceBests => ({ best: (id) => bests[id] });
+
 describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
-  it('기록이 없으면 메뉴에서 고를 수 있는 트랙만 빈 상태로 보여 준다', () => {
-    const list = recordEntries(defaultSave());
+  it('기록이 없으면(로그인 전 — 사본 없음 포함) 메뉴에서 고를 수 있는 트랙만 빈 상태로 보여 준다', () => {
+    expect(recordEntries(undefined)).toEqual(recordEntries(race({})));
+    const list = recordEntries(race({}));
     expect(list.map((e) => e.trackId)).toEqual(['coast', 'city']);
     const coast = list[0]!;
     expect(coast.has).toBe(false);
@@ -28,9 +34,7 @@ describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
   });
 
   it('기록이 있으면 랩 타임·차·조건·평균 속도·날짜를 채운다', () => {
-    const save = defaultSave();
-    save.records.coast = lap();
-    const city = recordEntries(save)[0]!;
+    const city = recordEntries(race({ coast: lap() }))[0]!;
     expect(city.has).toBe(true);
     expect(city.time).toBe('1:23.184');
     expect(city.car).toEqual({ id: 'porsche-911-gt3-rs', brand: 'Porsche', model: '911 GT3 RS' });
@@ -44,24 +48,18 @@ describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
   });
 
   it('메뉴에서 고를 수 없는 트랙(시험 트랙)은 기록이 있을 때만 나온다', () => {
-    const save = defaultSave();
-    save.records.proving = lap({ bestLapMs: 61000 });
-    const list = recordEntries(save);
+    const list = recordEntries(race({ proving: lap({ lapMs: 61000 }) }));
     expect(list.map((e) => e.trackId)).toEqual(['coast', 'city', 'proving']);
     expect(list[0]!.has).toBe(false);
     expect(list[2]!.time).toBe('1:01.000');
   });
 
   it('날짜가 없던 옛 기록은 날짜 칸을 뺀다', () => {
-    const save = defaultSave();
-    save.records.coast = lap({ date: new Date(0).toISOString() });
-    expect(recordEntries(save)[0]!.cells.map((c) => c.k)).toEqual(['시간대', '날씨', '평균 속도']);
+    expect(recordEntries(race({ coast: lap({ date: new Date(0).toISOString() }) }))[0]!.cells.map((c) => c.k)).toEqual(['시간대', '날씨', '평균 속도']);
   });
 
   it('지금은 없는 차로 세운 기록이면 차 id를 이름으로 쓴다', () => {
-    const save = defaultSave();
-    save.records.coast = lap({ carId: 'ghost-car' });
-    expect(recordEntries(save)[0]!.car).toEqual({ id: 'ghost-car', brand: '', model: 'ghost-car' });
+    expect(recordEntries(race({ coast: lap({ carId: 'ghost-car' }) }))[0]!.car).toEqual({ id: 'ghost-car', brand: '', model: 'ghost-car' });
   });
 });
 

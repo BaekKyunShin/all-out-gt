@@ -6,7 +6,7 @@ import type { BoardQuery } from '../../../online/api';
 import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
-import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
+import { memoryStorage, mount, press, raceAt, repeatKey, testRace, type Mounted } from './screenTestKit';
 
 let m: Mounted;
 beforeEach(() => {
@@ -58,8 +58,7 @@ describe('기록 — 빈 상태', () => {
 
   it('1920×1080: 한 트랙만 레이스 기록이 있어도 두 트랙 칸이 다 들어간다(목록 끝 흐림 없음)', async () => {
     await page.viewport(1920, 1080);
-    m.save.recordLap('coast', 83184, lap);
-    m.save.recordRace({ position: 1, distanceM: 9900 });
+    m.race.add(raceAt('coast', 83184, lap, { won: true }));
     m.ghosts.submit(ghost());
     m.menu.show('records');
     await document.fonts.ready;
@@ -93,10 +92,8 @@ describe('기록 — 빈 상태', () => {
 
 describe('기록 — 기록이 있을 때', () => {
   beforeEach(() => {
-    m.save.recordLap('coast', 83184, lap);
-    m.save.recordLap('city', 64512, lap);
-    m.save.recordRace({ position: 1, distanceM: 9900 });
-    m.save.recordRace({ position: 3, distanceM: 9900 });
+    m.race.add(raceAt('coast', 83184, lap, { won: true }));
+    m.race.add(raceAt('city', 64512, lap));
   });
 
   it('랩 타임 · 그 기록을 낸 차(이름 + 옆모습 그림) · 조건 칸을 보여 준다', () => {
@@ -154,7 +151,7 @@ describe('기록 — 기록이 있을 때', () => {
   });
 
   it('메뉴에서 고를 수 없는 트랙도 기록이 있으면 한 칸 더 나온다', () => {
-    m.save.recordLap('proving', 61240, { carId: 'bugatti-chiron-super-sport', timeOfDay: 'night', weather: 'clear' });
+    m.race.add(raceAt('proving', 61240, { carId: 'bugatti-chiron-super-sport', timeOfDay: 'night', weather: 'clear' }));
     m.menu.show('records');
     expect(m.texts('.mn-record .k-track__name')).toEqual(['크레센트 베이 서킷', '네오 시티 서킷', '프루빙 그라운드']);
     expect(m.texts('.mn-record__v')).toEqual(['1:23.184', '1:04.512', '1:01.240']);
@@ -163,9 +160,9 @@ describe('기록 — 기록이 있을 때', () => {
 
 describe('기록 — 화면보다 길 때', () => {
   it('목록만 스크롤된다: 방향키로 줄을 옮기면 목록이 그 트랙 칸을 따라간다. 통산 통계는 제자리', async () => {
-    m.save.recordLap('coast', 83184, lap);
-    m.save.recordLap('city', 83184, lap);
-    m.save.recordLap('proving', 61240, lap);
+    m.race.add(raceAt('coast', 83184, lap));
+    m.race.add(raceAt('city', 83184, lap));
+    m.race.add(raceAt('proving', 61240, lap));
     // 낮은 화면: 세 칸이 다 들어가지 않는다.
     m.host.style.inset = '0 0 auto 0';
     m.host.style.height = '460px';
@@ -200,9 +197,9 @@ describe('기록 — 화면보다 길 때', () => {
 
   it('칸이 목록에 다 들어가면 방향키로 옮긴 줄의 트랙 칸째로 보인다(트랙 이름부터)', async () => {
     await page.viewport(1280, 650);
-    m.save.recordLap('coast', 83184, lap);
-    m.save.recordLap('city', 83184, lap);
-    m.save.recordLap('proving', 61240, lap);
+    m.race.add(raceAt('coast', 83184, lap));
+    m.race.add(raceAt('city', 83184, lap));
+    m.race.add(raceAt('proving', 61240, lap));
     m.menu.show('records');
     for (const a of document.getAnimations()) a.finish();
     const list = m.$('.mn-rec__list')!;
@@ -221,7 +218,7 @@ describe('기록 — 화면보다 길 때', () => {
 
   it('다 들어가면 목록 끝 흐림이 없다', async () => {
     await page.viewport(1600, 1500);
-    m.save.recordLap('city', 83184, lap);
+    m.race.add(raceAt('city', 83184, lap));
     m.menu.show('records');
     expect(m.$('.mn-rec__list')!.classList.contains('is-more')).toBe(false);
   });
@@ -258,7 +255,7 @@ describe('기록 — 기록 도전 줄', () => {
   });
 
   it('레이스 최고 랩이 이 화면에서 가장 큰 숫자다(기록 도전 줄은 그보다 작다)', () => {
-    m.save.recordLap('coast', 83184, lap);
+    m.race.add(raceAt('coast', 83184, lap));
     m.ghosts.submit(ghost());
     m.menu.show('records');
     const size = (el: Element): number => parseFloat(getComputedStyle(el).fontSize);
@@ -266,8 +263,8 @@ describe('기록 — 기록 도전 줄', () => {
   });
 
   it('그 줄에서 Enter → 그 트랙을 고른 채 기록 도전 설정, Esc는 기록으로(그 줄에 포커스)', async () => {
-    m.save.recordLap('coast', 83184, lap);
-    m.save.recordLap('city', 64512, lap);
+    m.race.add(raceAt('coast', 83184, lap));
+    m.race.add(raceAt('city', 64512, lap));
     m.menu.show('records');
     // 읽는 화면(레이스 기록이 다 있다): 처음에는 포커스가 없고 Enter는 레이스 설정.
     expect(m.focused()).toBeNull();
@@ -296,7 +293,7 @@ describe('기록 — 기록 도전 줄', () => {
   });
 
   it('첫 트랙이 비어 있으면 처음 포커스는 여전히 그 트랙의 권하는 버튼(레이스 설정으로)', () => {
-    m.save.recordLap('city', 83184, lap);
+    m.race.add(raceAt('city', 83184, lap));
     m.menu.show('records');
     expect(m.focused()?.textContent).toBe('레이스 설정으로');
     expect(m.focused()?.closest('.mn-record')).toBe(m.$('.mn-record'));
@@ -304,7 +301,7 @@ describe('기록 — 기록 도전 줄', () => {
   });
 
   it('뒤 트랙만 비어 있으면(목록 아래로 밀려 흐림에 덮일 수 있다) 처음에는 포커스가 없고, ↓로 간다', async () => {
-    m.save.recordLap('coast', 83184, lap);
+    m.race.add(raceAt('coast', 83184, lap));
     m.menu.show('records');
     expect(m.focused()).toBeNull();
     await press('{ArrowDown}');
@@ -355,13 +352,14 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
       },
       account: new AccountState(memoryStorage()),
       loggedIn: () => {},
+      accountDeleted: () => {},
       result: () => undefined,
       onResult: () => () => {},
       challengeCourse: () => undefined,
       onUploaded: () => () => {},
     };
-    m.save.recordLap('coast', 83184, lap);
-    m.save.recordLap('city', 64512, lap);
+    m.race.add(raceAt('coast', 83184, lap));
+    m.race.add(raceAt('city', 64512, lap));
   });
 
   it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 랭킹」 — 내 기록이 없는 트랙이면 L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
@@ -413,7 +411,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
   });
 
   it('메뉴에서 고를 수 없는 트랙(시험 트랙)의 기록 도전 줄에는 L이 없다 — 순위표가 없다', async () => {
-    m.save.recordLap('proving', 70000, lap);
+    m.race.add(raceAt('proving', 70000, lap));
     m.menu.show('records');
     const last = m.$$('.mn-record__chal').length - 1;
     for (let i = 0; i <= last; i++) await press('{ArrowDown}');
@@ -441,7 +439,7 @@ describe('기록 — 기록 도전 칸의 차 이름', () => {
     [1920, 1080],
   ] as const)('%i×%i: 12종 짧은 이름이 노면 세 칸 어디서나 말줄임 없이 든다(레이스 기록·날짜 열이 있어 칸이 가장 좁을 때)', async (w, h) => {
     await page.viewport(w, h);
-    m.save.recordLap('coast', 83184, lap);
+    m.race.add(raceAt('coast', 83184, lap));
     for (const [i, car] of CARS.entries()) {
       // 앞 차보다 빠른 기록이라 칸마다 이 차가 최고 기록이 된다.
       const lapMs = 200_000 - (i + 1) * 1000;
@@ -463,7 +461,7 @@ describe('기록 — 기록 도전 줄은 조건 칸과 같은 4열 격자', () 
     [1920, 1080],
   ] as const)('%i×%i: 1열 이름표 = 시간대, 2–4열 노면 = 날씨·평균 속도·날짜 — 글자 왼쪽 끝이 위아래로 맞고, 값은 제 칸 안', async (w, h) => {
     await page.viewport(w, h);
-    m.save.recordLap('coast', 83184, lap);
+    m.race.add(raceAt('coast', 83184, lap));
     for (const [surface, weather] of [['dry', 'clear'], ['wet', 'rain'], ['snow', 'snow']] as const) {
       m.ghosts.submit(ghost({ surface, weather, carId: 'mercedes-amg-gt-black-series', lapMs: 151234 }));
     }
@@ -487,11 +485,25 @@ describe('기록 — 기록 도전 줄은 조건 칸과 같은 4열 격자', () 
 });
 
 describe('기록 — 저장할 수 없는 브라우저', () => {
-  it('경고를 주의색으로 보여 준다(기록 도전 설정과 같은 문장, 마침표 없음)', () => {
-    m.save.persistent = false;
+  it('계정 사본을 남길 수 없으면 경고를 주의색으로 보여 준다(기록 도전 설정과 같은 문장, 마침표 없음)', () => {
+    m.race = testRace(null);
     m.menu.show('records');
     const warn = m.$('.mn-warn')!;
     expect(warn.textContent).toBe('이 브라우저에서는 기록을 저장할 수 없어 창을 닫으면 사라집니다');
     expect(getComputedStyle(warn).color).toBe('rgb(255, 210, 63)');
+  });
+});
+
+describe('기록 — 로그인 전', () => {
+  it('계정 사본이 없으면 빈 기록(레이스·기록 도전·통산 0) — 저장 경고도 없다', () => {
+    m.race.add(raceAt('coast', 83184, lap, { won: true }));
+    m.ghosts.submit(ghost());
+    m.race.persistent = false;
+    m.guest = true;
+    m.menu.show('records');
+    expect(m.$('.mn-record__v')).toBeNull();
+    expect(m.$$('.mn-record__chal-v.k-num')).toHaveLength(0);
+    expect(m.texts('.mn-rec__totals .k-cell__v')).toEqual(['0', '0', '0.0 km']);
+    expect(m.$('.mn-warn')).toBeNull();
   });
 });

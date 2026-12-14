@@ -1,14 +1,41 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ACCOUNT_KEY } from '../src/online/account';
+import type { AccountAnswer } from '../src/online/types';
+import { accountKey } from '../src/save/accountKeys';
 
 /**
  * 기록 도전(설계 docs/plans/2026-12-05-time-trial-design.md 2절 — 화면 문구는 거기가 기준).
  * 자동 주행·8배속으로 한 바퀴(약 56초 → 7초 남짓). 새 컨텍스트라 저장소가 비어 첫 판이 「첫 기록」이다.
+ * 로그인 전 자동 주행은 저장하지 않는 메모리 사본으로 달린다 — 저장소의 계정 사본까지 보는 시험은 먼저 계정을 만든다(미리보기 서버의 /api, 끝나면 지운다).
  * 「차 상태는 SoloRun.tick만 바꾼다」(조작 기록으로 다시 달리기)는 배포 빌드에서는 볼 수 없어(자동 주행 판은 조작을 남기지 않는다)
  * src/app/challengeReplay.browser.slow.test.ts가 본다.
  */
 const DIRECT = '/play/?mode=challenge&autopilot=1&timescale=8&quality=low&perfcheck=0&tod=day&weather=clear';
 /** 메뉴로 시작(주소에 레이스 파라미터 없음). */
 const MENU = '/play/?quality=low&perfcheck=0';
+const ORIGIN = 'http://localhost:4173';
+
+/** 이 시험이 서버에 만든 계정(가입 답이 200이면 바로 적는다) — afterEach가 지운다(그 계정의 기록도 같이). */
+let account: { password: string } | undefined;
+
+test.afterEach(async ({ page }) => {
+  if (!account) return;
+  const { password } = account;
+  account = undefined;
+  const res = await page.request.delete('/api/me', { data: { password }, headers: { Origin: ORIGIN } });
+  expect(res.status(), '시험 계정 지우기').toBe(200);
+});
+
+/** 계정을 만들고(로그인 쿠키는 이 컨텍스트에) 게임이 그 계정으로 로그인한 상태로 열리게 기억 키를 둔다(계정 화면이 남기는 것과 같은 꼴). 계정 번호. */
+async function signUp(page: Page): Promise<number> {
+  const password = 'e2e-pass-1234';
+  const res = await page.request.post('/api/signup', { data: { nickname: `ch${Math.random().toString(36).slice(2, 10)}`, password }, headers: { Origin: ORIGIN } });
+  expect(res.status(), '429면 가입 한도(주소당 한 시간 30번) — 4173 미리보기를 다시 켠다').toBe(200);
+  account = { password };
+  const me = (await res.json()) as AccountAnswer;
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify({ nickname: me.nickname, id: me.id })] as const);
+  return me.id;
+}
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -52,10 +79,11 @@ test('첫 판: 타워에 「기록 도전」·「첫 기록」 → 결과 판 �
   expect(errors).toEqual([]);
 });
 
-test('다시 시작 → 안내 카드 → 반투명한 차와 겨루기 → 주행 중 다시 시작 → 결과 판에서 M → 기록 도전 설정, 저장소에 coast:dry 칸', async ({ page }) => {
+test('다시 시작 → 안내 카드 → 반투명한 차와 겨루기 → 주행 중 다시 시작 → 결과 판에서 M → 기록 도전 설정, 계정 사본에 coast:dry 칸', async ({ page }) => {
   test.setTimeout(300_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 720 });
+  const id = await signUp(page);
   // 시험 스위치 keepinputs=1을 붙여 둔다: 배포 빌드는 그것을 무시해야 한다(아래 5번 — 자동 주행 판의 조작 기록이 비어 있다).
   await page.goto(`${DIRECT}&keepinputs=1`);
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
@@ -109,8 +137,8 @@ test('다시 시작 → 안내 카드 → 반투명한 차와 겨루기 → 주�
   await expect(page.locator('.mn-head')).toHaveText('기록 도전');
   await expect(page.locator('.mn-setup__goal')).toHaveText(/^목표\s+\d+:\d\d\.\d{3}/, { useInnerText: true });
 
-  // 5. 저장소(메인 저장과 나눈 키)에 해안 코스 · 마른 노면 칸.
-  const slot = await page.evaluate(() => JSON.parse(localStorage.getItem('apex-overdrive:ghosts') ?? '{}')?.slots?.['coast:dry']);
+  // 5. 그 계정의 기록 도전 사본(메인 저장과 나눈 키)에 해안 코스 · 마른 노면 칸.
+  const slot = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}')?.slots?.['coast:dry'], accountKey(id, 'ghosts'));
   expect(slot?.best?.trackId).toBe('coast');
   expect(slot?.best?.surface).toBe('dry');
   expect(slot?.best?.lapMs).toBeGreaterThan(30_000);
