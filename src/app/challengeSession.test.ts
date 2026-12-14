@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fromBase64, toBase64 } from '../core/base64';
 import { CARS } from '../data/cars';
 import { resolveConditions } from '../data/conditions';
 import { PROVING_GROUND } from '../data/tracks/proving';
-import { GHOST_KEY, GhostStore, carBestOf, type GhostEntry } from '../save/ghostStore';
+import { carBestOf, needsRebuild, type GhostEntry, type GhostStore } from '../save/ghostStore';
+import { GHOSTS_KEY, testGhosts } from '../save/ghostTestKit';
 import type { StorageLike } from '../save/store';
 import { followLine } from '../sim/ai/testDriver';
 import { decodeInputs, decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
@@ -52,7 +53,7 @@ function replayEntry(e: GhostEntry): SoloRun {
 
 /** 한 판을 끝내 저장해 둔 저장소(목표가 있는 상태). */
 function storeWithBest(pace = 1): { store: GhostStore; lapMs: number } {
-  const store = new GhostStore(new MemStorage());
+  const store = testGhosts(new MemStorage());
   const s = session(store);
   const lapMs = lap(s, pace);
   s.finish();
@@ -69,7 +70,7 @@ function lap(s: ChallengeSession, pace = 1): number {
 
 describe('ChallengeSession', () => {
   it('코스(랭킹 화면이 여는 것)는 이 판의 트랙 × 날씨의 노면(안개는 마른 노면)', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     expect(session(store).course).toEqual({ trackId: 'proving', surface: 'dry' });
     expect(session(store, { ...SETUP, weather: 'fog' }).course).toEqual({ trackId: 'proving', surface: 'dry' });
     expect(session(store, { ...SETUP, weather: 'rain' }).course).toEqual({ trackId: 'proving', surface: 'wet' });
@@ -77,7 +78,7 @@ describe('ChallengeSession', () => {
   });
 
   it('기록이 없으면 겨룰 목표도 시간 차도 없다', () => {
-    const s = session(new GhostStore(new MemStorage()));
+    const s = session(testGhosts(new MemStorage()));
     expect(s.target).toBeUndefined();
     expect(s.targetEntry).toBeUndefined();
     expect(s.opponent).toBeUndefined();
@@ -89,7 +90,7 @@ describe('ChallengeSession', () => {
   });
 
   it('첫 판을 끝내면 첫 기록으로 저장하고, 그 주행이 목표가 된다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const s = session(store);
     const lapMs = lap(s);
     const f = s.finish();
@@ -110,7 +111,7 @@ describe('ChallengeSession', () => {
   });
 
   it('저장한 조작 기록만으로 새 차가 같은 랩을 다시 낸다(온라인 기록판 검증의 바탕)', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const s = session(store);
     const lapMs = lap(s);
     const entry = s.finish().entry!;
@@ -118,7 +119,7 @@ describe('ChallengeSession', () => {
   });
 
   it('결승 뒤에 더 달려도 기록은 결승선에서 끝난다', () => {
-    const s = session(new GhostStore(new MemStorage()));
+    const s = session(testGhosts(new MemStorage()));
     lap(s);
     const ticks = s.run.ticks;
     const input = emptyInput();
@@ -129,7 +130,7 @@ describe('ChallengeSession', () => {
   });
 
   it('다시 시작하면 출발 자리에 새 차 상태로 서고, 같은 조작이면 출발선부터 표지마다 시간 차가 정확히 0이다', () => {
-    const s = session(new GhostStore(new MemStorage()));
+    const s = session(testGhosts(new MemStorage()));
     const first = lap(s);
     s.finish();
     s.run.vehicle.nitro = 0.1;
@@ -209,7 +210,7 @@ describe('ChallengeSession', () => {
   });
 
   it('신기록이면 다음 판의 목표가 이번 주행이 되고, 끝난 판의 시간 차는 겨룬 기록과의 최종 차로 남는다', () => {
-    const s = session(new GhostStore(new MemStorage()));
+    const s = session(testGhosts(new MemStorage()));
     const slow = lap(s, 0.85);
     s.finish();
     s.reset();
@@ -255,7 +256,7 @@ describe('ChallengeSession', () => {
   });
 
   it('같은 저장소로 새로 만들면 저장된 기록을 풀어 목표로 둔다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const a = session(store);
     const lapMs = lap(a);
     a.finish();
@@ -265,7 +266,7 @@ describe('ChallengeSession', () => {
   });
 
   it('저장된 움직임·표지가 깨졌으면 목표 없이 시작한다(예외 없이)', () => {
-    const base = session(new GhostStore(new MemStorage()));
+    const base = session(testGhosts(new MemStorage()));
     lap(base);
     const entry = base.finish().entry!;
     const broken = [
@@ -279,8 +280,8 @@ describe('ChallengeSession', () => {
       const mem = new MemStorage();
       const rx7 = { ...entry, carId: 'mazda-rx7', lapMs: entry.lapMs + 9000 };
       const saved = { [CAR.id]: carBestOf(entry), 'mazda-rx7': carBestOf(rx7) };
-      mem.setItem(GHOST_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, ...patch }, cars: saved } } }));
-      const store = new GhostStore(mem);
+      mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, ...patch }, cars: saved } } }));
+      const store = testGhosts(mem);
       let s: ChallengeSession | undefined;
       expect(() => (s = session(store))).not.toThrow();
       expect(s!.target).toBeUndefined();
@@ -295,13 +296,26 @@ describe('ChallengeSession', () => {
     }
   });
 
+  it('칸 최고가 아직 움직임을 만들지 않은 기록(서버에서 받음)이면 목표 없이 시작하고 버리지 않는다(되살리기를 기다린다)', () => {
+    const store = testGhosts(new MemStorage());
+    store.applyServer([{ sim: SIM_VERSION, trackId: 'proving', surface: 'dry', carId: CAR.id, assists: 0, lapMs: 60000, date: '2026-12-10T00:00:00.000Z', inputs: 'AAAA' }]);
+    const discard = vi.spyOn(store, 'discardBest');
+    const s = session(store);
+    expect(s.target).toBeUndefined();
+    expect(s.targetEntry).toBeUndefined();
+    expect(s.opponent).toBeUndefined();
+    expect(discard).not.toHaveBeenCalled();
+    expect(needsRebuild(store.slot('proving', 'dry')!.best!)).toBe(true);
+    expect(store.dropped).toBe(false);
+  });
+
   it('깨진 기록을 버린 뒤 끝낸 판은 그 칸의 첫 기록이 되어 다음 판의 목표가 된다', () => {
-    const base = session(new GhostStore(new MemStorage()));
+    const base = session(testGhosts(new MemStorage()));
     lap(base);
     const entry = base.finish().entry!;
     const mem = new MemStorage();
-    mem.setItem(GHOST_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, motion: 'AAAA' }, cars: { [CAR.id]: carBestOf(entry) } } } }));
-    const store = new GhostStore(mem);
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, motion: 'AAAA' }, cars: { [CAR.id]: carBestOf(entry) } } } }));
+    const store = testGhosts(mem);
     const s = session(store);
     const lapMs = lap(s);
     const f = s.finish();
@@ -312,7 +326,7 @@ describe('ChallengeSession', () => {
   });
 
   it('keepInputs: false(자동 주행)면 조작 기록을 남기지 않는다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const s = session(store, SETUP, { keepInputs: false });
     lap(s);
     const f = s.finish();
@@ -322,7 +336,7 @@ describe('ChallengeSession', () => {
   });
 
   it('저장소가 받지 않는 기록이어도 결과는 돌려주고 목표는 그대로다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const s = session(store, { ...SETUP, paint: Number.NaN });
     lap(s);
     let f: ReturnType<ChallengeSession['finish']> | undefined;
@@ -341,12 +355,12 @@ describe('ChallengeSession', () => {
     const e = first.slot('proving', 'dry')!.best!;
     // 옛 물리의 최고(best) + 지금 물리의 그 차 항목(더 느림): 차 항목 시각은 best + 5초, 화면 시각은 best
     const mem = new MemStorage();
-    mem.setItem(GHOST_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...e, sim: SIM_VERSION - 1 }, cars: { [CAR.id]: { ...carBestOf(e), lapMs: best + 5000 } } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...e, sim: SIM_VERSION - 1 }, cars: { [CAR.id]: { ...carBestOf(e), lapMs: best + 5000 } } } } }));
     const want = { newBest: false, carBest: false, prevBestMs: best, prevCarBestMs: best };
-    const rejected = session(new GhostStore(mem), { ...SETUP, paint: Number.NaN });
+    const rejected = session(testGhosts(mem), { ...SETUP, paint: Number.NaN });
     lap(rejected);
     expect(rejected.finish().result).toEqual(want);
-    const tooLong = session(new GhostStore(mem));
+    const tooLong = session(testGhosts(mem));
     const hold = { ...emptyInput(), brake: 1 };
     for (let t = 0; t <= MAX_RECORD_TICKS; t++) tooLong.tick(hold);
     lap(tooLong);
@@ -368,7 +382,7 @@ describe('ChallengeSession', () => {
   });
 
   it('결승선을 지나고 결과를 내기 전에 다시 시작해도 그 판의 기록은 저장한다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const s = session(store);
     const lapMs = lap(s);
     s.reset();
@@ -379,7 +393,7 @@ describe('ChallengeSession', () => {
   });
 
   it('달리다 다시 시작한 판은 결과를 내지 않고, 다음 판의 기록에는 새 판만 남는다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const s = session(store);
     const input = emptyInput();
     for (let t = 0; t < 120 * 5; t++) s.tick(followLine(track, s.run.vehicle, input));
@@ -395,7 +409,7 @@ describe('ChallengeSession', () => {
 
   it('그립·보조는 기록 조건(날씨·보조 단계)에서 정한다', () => {
     const setup: ChallengeSetup = { ...SETUP, weather: 'rain', assists: 2 };
-    const s = session(new GhostStore(new MemStorage()), setup);
+    const s = session(testGhosts(new MemStorage()), setup);
     const v = new Vehicle(calibrate(CAR));
     v.placeAt(track, START.s, START.lateral);
     const manual = new SoloRun(v, { track, startS: PROVING_GROUND.startS, gripScale: resolveConditions('day', 'rain').grip, assists: assistsFor(2) });
@@ -411,7 +425,7 @@ describe('ChallengeSession', () => {
   });
 
   it('finish는 결승선을 지난 판에만, 같은 판에 두 번 불러도 한 번만 낸다', () => {
-    const s = session(new GhostStore(new MemStorage()));
+    const s = session(testGhosts(new MemStorage()));
     expect(() => s.finish()).toThrow();
     lap(s);
     const f = s.finish();
@@ -442,7 +456,7 @@ describe('ChallengeSession', () => {
   });
 
   it('첫 판이 10분을 넘으면 「첫 기록」이라 하지 않는다: 시각과 안내만, 저장소는 비어 있고 다음 판도 첫 판', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const s = session(store);
     const hold = { ...emptyInput(), brake: 1 };
     for (let t = 0; t <= MAX_RECORD_TICKS; t++) s.tick(hold);

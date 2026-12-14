@@ -1,6 +1,7 @@
 import { userEvent } from 'vitest/browser';
 import type { QualityLevel } from '../../../render/core/quality';
-import { GhostStore } from '../../../save/ghostStore';
+import type { GhostStore } from '../../../save/ghostStore';
+import { testGhosts } from '../../../save/ghostTestKit';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
@@ -109,7 +110,7 @@ export function mount(): Mounted {
     advice: undefined,
     fullscreen: false,
     kind: 'race',
-    ghosts: new GhostStore(memoryStorage()),
+    ghosts: testGhosts(memoryStorage()),
     online: undefined,
     host,
     root,

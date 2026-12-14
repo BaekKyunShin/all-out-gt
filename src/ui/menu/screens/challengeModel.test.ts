@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../../data/cars';
-import { GhostStore, carBestOf, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
-import { STILL_MOTION } from '../../../save/ghostTestKit';
+import { carBestOf, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
+import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
 import type { StorageLike } from '../../../save/store';
 import { SIM_VERSION } from '../../../sim/version';
 import { challengeCells, challengeTarget, surfaceLine, withRo } from './challengeModel';
@@ -154,7 +154,7 @@ describe('surfaceLine — 날씨 줄 옆: 어느 기록과 겨루는지(한 문�
 
 describe('challengeCells — 기록 화면의 「기록 도전」 줄', () => {
   it('기록이 하나도 없으면 노면 세 칸 모두 빈 시간', () => {
-    const cells = challengeCells(new GhostStore(new MemStorage()), 'coast');
+    const cells = challengeCells(testGhosts(new MemStorage()), 'coast');
     expect(cells).toEqual([
       { k: '마른 노면', v: '--:--.---', empty: true },
       { k: '젖은 노면', v: '--:--.---', empty: true },
@@ -163,7 +163,7 @@ describe('challengeCells — 기록 화면의 「기록 도전」 줄', () => {
   });
 
   it('있는 칸만 시각과 차(짧은 이름 — 좁은 칸에서 말줄임 없이 알아보게), 다른 트랙의 기록은 섞이지 않는다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     store.submit(entry({ surface: 'wet', weather: 'rain', lapMs: 95120 }));
     store.submit(entry({ surface: 'snow', weather: 'snow', lapMs: 146673, carId: 'mercedes-amg-gt-black-series' }));
     store.submit(entry({ carId: 'ferrari-812-competizione', lapMs: 54160 }));
@@ -176,7 +176,7 @@ describe('challengeCells — 기록 화면의 「기록 도전」 줄', () => {
   });
 
   it('지금은 없는 차의 기록이면 id를 차 이름으로 쓴다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     store.submit(entry({ carId: 'old-car' }));
     expect(challengeCells(store, 'coast')[0]).toEqual({ k: '마른 노면', v: '1:32.410', car: 'old-car' });
   });

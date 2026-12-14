@@ -1,7 +1,7 @@
 import { CARS } from '../src/data/cars';
 import { formatLapTime } from '../src/ui/hud/format';
 
-/** 게임 저장 키(src/save/store.ts SAVE_KEY, src/save/ghostStore.ts GHOST_KEY). 같은 주소라 랜딩에서도 읽힌다. 읽기만 하고 절대 쓰지 않는다. */
+/** 게임 저장 키(src/save/store.ts SAVE_KEY, src/app/App.ts INTERIM_GHOST_KEY — 계정 사본으로 바꾸기 전 임시). 같은 주소라 랜딩에서도 읽힌다. 읽기만 하고 절대 쓰지 않는다. */
 const SAVE_KEY = 'apex-overdrive:save';
 const GHOST_KEY = 'apex-overdrive:ghosts';
 /**

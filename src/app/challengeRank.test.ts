@@ -5,7 +5,8 @@ import { AccountState } from '../online/account';
 import type { Api } from '../online/api';
 import type { RankState } from '../online/types';
 import { Uploader, uploadKey } from '../online/uploader';
-import { GhostStore, type GhostEntry, type SubmitResult } from '../save/ghostStore';
+import type { GhostEntry, GhostStore, SubmitResult } from '../save/ghostStore';
+import { testGhosts } from '../save/ghostTestKit';
 import type { StorageLike } from '../save/store';
 import { keyboardDriver } from '../sim/ai/keyboardDriver';
 import { buildTrack } from '../sim/track/track';
@@ -412,7 +413,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
   }
 
   it('자동 주행 판(조작 기록 없음)은 올리지 않는다: 순위 줄 없음, 서버에 보내지 않음', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const { uploader, submit } = online(store);
     const board = fakeBoard();
     const rank = new ChallengeRank(board);
@@ -425,7 +426,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
   });
 
   it('사람이 몬 첫 기록은 올린다: pending으로 띄우고 서버 답(순위)이 오면 rank로 바뀐다', async () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const { uploader, submit, answers } = online(store);
     const board = fakeBoard();
     const rank = new ChallengeRank(board);
@@ -442,7 +443,7 @@ describe('진짜 기록 도전 판 + 진짜 Uploader(가짜 서버)', () => {
   });
 
   it('로그인 전 결승 → login, 로그인 직후 loggedIn + flush(결과 판의 판) → pending → 서버 답(순위)으로 rank', async () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const { uploader, flush, account, submit, answers } = online(store, false);
     const board = fakeBoard();
     const rank = new ChallengeRank(board);

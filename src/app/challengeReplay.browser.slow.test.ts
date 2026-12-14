@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { fromBase64 } from '../core/base64';
 import { ACCOUNT_KEY } from '../online/account';
-import { GHOST_KEY } from '../save/ghostStore';
 import { decodeInputs, decodeMarks } from '../sim/race/ghostCodec';
 import { replayLog } from '../sim/race/soloReplay';
 import { soloStart, startSoloRun } from '../sim/race/soloStart';
@@ -10,6 +9,8 @@ import { App } from './App';
 import { parseLaunchParams } from './launchParams';
 
 const SAVE_KEY = 'apex-overdrive:save';
+/** App이 쓰는 기록 도전 키(계정 사본으로 바꾸기 전 임시 — App.ts INTERIM_GHOST_KEY). */
+const GHOST_KEY = 'apex-overdrive:ghosts';
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /**

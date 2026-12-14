@@ -3,6 +3,7 @@ import { httpApi, type Api, type BoardCourse } from '../online/api';
 import type { RankState } from '../online/types';
 import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
+import { DeferredWriter } from '../save/deferredWriter';
 import { GhostStore } from '../save/ghostStore';
 import { SaveStore, browserStorage, type SaveData } from '../save/store';
 import { LoadingNote } from '../ui/loadingNote';
@@ -92,6 +93,12 @@ export function uploadedCourses(uploader: { onRank(fn: RankListener): () => void
   });
 }
 
+/**
+ * 임시(계획 Task 2.7에서 계정별 사본으로 바꾼다): 계정을 나누지 않는 옛 기록 도전 키 하나에 바로 쓴다(주행 중 미루기 없음).
+ * 그때까지는 이 PC의 기록·올림 상태를 모든 계정이 같이 쓴다.
+ */
+const INTERIM_GHOST_KEY = 'apex-overdrive:ghosts';
+
 /** 품질을 바꿔 다시 여는 동안 가림막 위 안내(앞 페이지의 마지막 화면과 다시 열린 페이지의 첫 화면이 같다). */
 const RELOAD_NOTE = '그래픽 품질을 바꿔 다시 불러오는 중';
 
@@ -141,7 +148,7 @@ export class App {
     // 그래야 한 번의 keydown이 키 기록 → 메뉴 처리(출발·계속하기·다시 시작) → Game.leaveMenu·setPaused(false)의 눌림 지우기 순서로 돈다.
     // 순서가 바뀌면 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 기록 도전 안내 카드 닫기·다시 시작으로 샌다(App.browser.slow.test.ts).
     this.game = new Game(canvas, uiRoot, launch);
-    this.ghosts = new GhostStore(storage);
+    this.ghosts = new GhostStore(storage, INTERIM_GHOST_KEY, new DeferredWriter(() => false));
     // 다른 탭이 기록 도전 기록을 쓰면 받아 합친다(R-8 — 이 탭이 쓸 때도 저장소의 최신을 먼저 합친다).
     this.ghosts.listen(window);
     this.game.ghosts = this.ghosts;

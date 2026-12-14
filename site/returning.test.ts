@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { GHOST_KEY, GhostStore, type GhostEntry } from '../src/save/ghostStore';
-import { STILL_MOTION } from '../src/save/ghostTestKit';
+import type { GhostEntry } from '../src/save/ghostStore';
+import { GHOSTS_KEY, STILL_MOTION, testGhosts } from '../src/save/ghostTestKit';
 import { SAVE_KEY, SaveStore, type StorageLike } from '../src/save/store';
 import { readBestLap, readReturning } from './returning';
 
@@ -159,9 +159,11 @@ describe('게임 저장소(src/save)와 같은 기준', () => {
       marks: '',
     };
     for (const version of VERSIONS) {
+      const raw = JSON.stringify({ version, slots: { 'coast:dry': { best, cars: {} } } });
       const mem = new MemStorage();
-      mem.setItem(GHOST_KEY, JSON.stringify({ version, slots: { 'coast:dry': { best, cars: {} } } }));
-      const game = new GhostStore(mem).slot('coast', 'dry')?.best?.lapMs;
+      mem.setItem('apex-overdrive:ghosts', raw); // 랜딩이 읽는 키
+      mem.setItem(GHOSTS_KEY, raw); // 같은 원문을 게임 사본으로
+      const game = testGhosts(mem).slot('coast', 'dry')?.best?.lapMs;
       expect(readBestLap(mem)?.ms, `version ${version}`).toBe(game);
       expect(readReturning(mem) !== null, `version ${version}`).toBe(game !== undefined);
     }

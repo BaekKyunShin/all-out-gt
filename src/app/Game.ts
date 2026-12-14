@@ -68,6 +68,7 @@ import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
+import { DeferredWriter } from '../save/deferredWriter';
 import { GhostStore } from '../save/ghostStore';
 import { SceneVeil } from '../ui/sceneVeil';
 import { ModelCache, ModelSwap } from './carSwap';
@@ -394,7 +395,7 @@ export class Game {
   private challengeHintShown = false;
   /** 이번 판은 큰 조작 안내 없이(그 페이지 첫 판 뒤). */
   private challengeQuiet = false;
-  /** 기록 도전 기록 저장소(App이 넣는다). 없으면 첫 판에 메모리 저장소를 만든다. */
+  /** 기록 도전 기록 저장소(App이 넣는다). 없으면 첫 판에 메모리 저장소를 만든다(저장소가 없으니 키·쓰개는 쓰이지 않는다). */
   ghosts?: GhostStore;
   /** 기록 도전 결과 판의 온라인 순위 상태: 결승한 판을 올리기 시작하고, 늦게 온 순위를 결과 판에 잇는다(connectUploader). */
   private readonly onlineRank: ChallengeRank;
@@ -787,7 +788,8 @@ export class Game {
     }
     if (!c) {
       // 자동 주행 판은 매 틱 조작이 바뀌어 조작 기록이 너무 커진다 → 남기지 않는다(검증 불가 기록, 시험 스위치는 keepsChallengeInputs).
-      c = new ChallengeSession((this.ghosts ??= new GhostStore(null)), setup, this.track, this.vehicle, { keepInputs: this.keepInputs });
+      this.ghosts ??= new GhostStore(null, '', new DeferredWriter(() => false));
+      c = new ChallengeSession(this.ghosts, setup, this.track, this.vehicle, { keepInputs: this.keepInputs });
       this.challenge = c;
       this.challengeKey = { setup, vehicle: this.vehicle, track: this.track };
     }

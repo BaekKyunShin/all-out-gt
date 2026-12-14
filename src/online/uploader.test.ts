@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toBase64 } from '../core/base64';
-import { GhostStore, type GhostEntry, type PendingUpload } from '../save/ghostStore';
-import { STILL_MOTION } from '../save/ghostTestKit';
+import type { GhostEntry, GhostStore, PendingUpload } from '../save/ghostStore';
+import { STILL_MOTION, testGhosts } from '../save/ghostTestKit';
 import type { StorageLike } from '../save/store';
 import { encodeInputs } from '../sim/race/ghostCodec';
 import type { InputLog } from '../sim/race/ghostTypes';
@@ -93,7 +93,7 @@ function fakeServer(): { api: Pick<Api, 'submit'>; calls: Call[]; auto: ((s: Sub
 
 /** 진짜 저장소(메모리)·계정(메모리)·가짜 서버. nickname이 null이면 로그인 전. */
 function setup(nickname: string | null = '김GT') {
-  const store = new GhostStore(new MemStorage());
+  const store = testGhosts(new MemStorage());
   const account = new AccountState(null);
   if (nickname !== null) account.set({ id: 1, nickname });
   const server = fakeServer();
@@ -332,7 +332,7 @@ describe('afterFinish — 서버 답', () => {
 
   it('부르다 예외가 나도(우리 쪽 버그) done은 failed로 끝난다', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     const account = new AccountState(null);
     account.set({ id: 1, nickname: '김GT' });
     const uploader = new Uploader({ submit: () => Promise.reject(new Error('버그')) }, store, account);

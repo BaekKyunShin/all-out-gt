@@ -1,7 +1,7 @@
 import { toBase64 } from '../core/base64';
 import { surfaceOf, type Surface } from '../data/challenge';
 import type { TimeOfDay, Weather } from '../data/conditions';
-import { carShownMs, playbackOf, type GhostEntry, type GhostStore, type SubmitResult } from '../save/ghostStore';
+import { carShownMs, needsRebuild, playbackOf, type GhostEntry, type GhostStore, type SubmitResult } from '../save/ghostStore';
 import { encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
 import { GhostPlayback } from '../sim/race/ghostPlayback';
 import { GhostRecorder } from '../sim/race/ghostRecorder';
@@ -79,7 +79,8 @@ export class ChallengeSession {
   private outcome: ChallengeFinish | undefined;
 
   /**
-   * 저장소에서 칸(트랙 × 노면)의 최고 기록을 목표로 풀고, 첫 판을 준비한다(차를 출발 자리에 세운다).
+   * 저장소에서 칸(트랙 × 노면)의 최고 기록을 목표로 풀고, 첫 판을 준비한다(차를 출발 자리에 세운다). 최고 기록이 아직 움직임을 만들지 않은
+   * 서버 기록(needsRebuild)이면 목표 없이 겨룬다 — 버리지 않는다(되살리면 다음 묶음부터 목표가 된다).
    * 출발선·시작 자리·그립·보조·부스트는 기록 조건(트랙·차·노면·보조 단계)에서 soloStart로 정해 기록과 물리가 어긋날 수 없다.
    * track = Game이 setup.trackId의 정의로 지은 트랙, vehicle = setup.carId로 보정한 플레이어 차(판마다 다시 쓴다).
    */
@@ -91,7 +92,7 @@ export class ChallengeSession {
     this.vehicle = vehicle;
     this.keepInputs = options.keepInputs ?? true;
     const best = store.slot(setup.trackId, surface)?.best;
-    if (best) {
+    if (best && !needsRebuild(best)) {
       try {
         this.target = playbackOf(best);
         this.targetEntry = best;
