@@ -55,7 +55,7 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 
 ## 랜딩 사이트 (`site/`)
 
-검색으로 들어오는 첫 화면. 배포에서 `/` = 랜딩(`site/index.html`), `/play/` = 게임(`index.html`, `noindex`). 개발 서버에서 랜딩은 `/site/`.
+검색으로 들어오는 첫 화면. 배포에서 `/` = 랜딩(`site/index.html`), `/play/` = 게임(`index.html`, `noindex`). 개발 서버에서 랜딩은 `/site/`. 검색용 파일은 `public/`의 `robots.txt`·`sitemap.xml`·`llms.txt`(AI 검색용 소개, 랜딩과 같은 사실만, 저장소 링크 없이).
 
 - 빌드: `vite.config.ts`의 두 입력(`game`·`site`) + `site/plugin.ts`(`landingSite`)가 끝에 HTML 두 장의 자리를 바꾸고(`dist/index.html` = 랜딩, `dist/play/index.html` = 게임), 랜딩에 차고 카드(`src/data/cars.ts`에서)·빌드 날짜·게임 키 목록·게임 첫 화면 JS·CSS 목록(`#game-assets`, 미리 받기용)을 채운다.
 - 랜딩 사진: `scripts/site/images.mjs`가 `docs/images`·`docs/screenshots`에서 잘라 `public/site/*.webp`를 만든다(첫 주석에 실행법). 차 사진은 게임의 차 썸네일을 그대로 쓴다.
