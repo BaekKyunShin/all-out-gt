@@ -7,9 +7,10 @@ import { Uploader, type RunRef } from '../online/uploader';
 import { DeferredWriter } from '../save/deferredWriter';
 import { defaultSave, type StorageChange, type StorageEventSource, type StorageLike } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, firstScreen, followOtherTabLogin, launchFor, recordSyncStarter, skipsMenu, uploadedCourses } from './App';
+import { afterLogin, dropSharedGhosts, firstScreen, followOtherTabLogin, launchFor, launchRoute, openFirst, recordSyncStarter, skipsMenu, uploadedCourses } from './App';
 import type { ResultBoardState } from './challengeRank';
 import { parseLaunchParams } from './launchParams';
+import { QUICK_START_KEY, markQuickStart } from './quickStart';
 
 describe('skipsMenu', () => {
   const skips = (q: string, loggedIn = true): boolean => skipsMenu(parseLaunchParams(q), q, loggedIn);
@@ -55,8 +56,60 @@ describe('firstScreen — 메뉴로 시작할 때 처음 여는 화면', () => {
     expect(first('?screen=garage', false)).toBe('title');
   });
 
-  it('주소로 연 기록 도전이 메뉴로 왔으면(로그인 전 — skipsMenu) 기록 도전: 메뉴의 로그인 문이 계정 화면으로 바꾼다', () => {
+  it('주소로 연 기록 도전이 메뉴로 왔으면 기록 도전 — 로그인 전이면 메뉴의 로그인 문이 계정 화면으로 바꾸고, 로그인했으면 설정 그대로(카드 없음)', () => {
     expect(first('?mode=challenge', false)).toBe('challenge');
+    expect(first('?mode=challenge', true)).toBe('challenge');
+  });
+});
+
+describe('openFirst — 처음 화면 열기', () => {
+  /** 메뉴 흉내: 부른 순서대로 적는다. */
+  function fakeMenu(): { log: unknown[]; show(s: string): void; go(s: string): void; openAccount(i: unknown): void } {
+    const log: unknown[] = [];
+    return { log, show: (s) => log.push(['show', s]), go: (s) => log.push(['go', s]), openAccount: (i) => log.push(['account', i]) };
+  }
+
+  it('타이틀·메인은 그 화면', () => {
+    for (const s of ['title', 'main'] as const) {
+      const menu = fakeMenu();
+      openFirst(menu, s);
+      expect(menu.log).toEqual([['show', s]]);
+    }
+  });
+
+  it('계정 화면(screen=account — 랜딩의 로그인 단추)은 메인 위에 로그인 탭으로(Esc로 메인)', () => {
+    const menu = fakeMenu();
+    openFirst(menu, 'account');
+    expect(menu.log).toEqual([['show', 'main'], ['account', { kind: 'login', tab: 'login' }]]);
+  });
+
+  it('기록 도전은 메인에서 앞으로 간다 — 카드를 직접 열지 않고 메뉴의 로그인 문이 정한다(Esc로 메인)', () => {
+    const menu = fakeMenu();
+    openFirst(menu, 'challenge');
+    expect(menu.log).toEqual([['show', 'main'], ['go', 'challenge']]);
+  });
+});
+
+describe('launchRoute — 이번 실행을 여는 길', () => {
+  function session(): StorageLike & { data: Map<string, string> } {
+    const data = new Map<string, string>();
+    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) };
+  }
+  const route = (q: string, loggedIn: boolean, s: StorageLike | null): ReturnType<typeof launchRoute> => launchRoute(parseLaunchParams(q), q, loggedIn, s);
+
+  it('바로 출발 표시가 없으면 주소대로(skipsMenu)', () => {
+    expect(route('?mode=challenge', true, session())).toEqual({ direct: true, quick: null });
+    expect(route('?mode=challenge', false, session())).toEqual({ direct: false, quick: null });
+    expect(route('', true, null)).toEqual({ direct: false, quick: null });
+  });
+
+  it('품질을 바꿔 다시 열린 실행은 주소가 메뉴를 건너뛰어도 마지막 설정으로 바로 출발하고 표시를 지운다(손님 mode=challenge → 로그인 → 낮추고 출발)', () => {
+    const s = session();
+    markQuickStart(s, 'challenge');
+    expect(route('?mode=challenge', true, s)).toEqual({ direct: false, quick: 'challenge' });
+    // 표시가 남지 않는다 — 이 탭의 다음 메뉴 출발이 기록 도전으로 건너뛰지 않게
+    expect(s.data.has(QUICK_START_KEY)).toBe(false);
+    expect(route('?mode=challenge', true, s)).toEqual({ direct: true, quick: null });
   });
 });
 
@@ -104,6 +157,12 @@ describe('launchFor', () => {
     expect(launchFor(parseLaunchParams('?track=city'), true, save).track).toBe('city');
     // 바로 달리면서 트랙을 주지 않으면 기본 트랙(저장값을 쓰지 않는다)
     expect(launchFor(parseLaunchParams('?autopilot=1'), true, save).track).toBeUndefined();
+  });
+
+  it('메뉴로 시작하면 주소의 mode=challenge를 넘기지 않는다(메뉴 배경은 레이스 그리드 — 기록 도전은 메뉴에서 출발할 때), 바로 달리면 그대로', () => {
+    const save = defaultSave();
+    expect(launchFor(parseLaunchParams('?mode=challenge'), false, save).mode).toBe('race');
+    expect(launchFor(parseLaunchParams('?mode=challenge'), true, save).mode).toBe('challenge');
   });
 });
 

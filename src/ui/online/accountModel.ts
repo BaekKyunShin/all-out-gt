@@ -25,8 +25,9 @@ export type LoginGate = 'challenge' | 'records' | 'leaderboard';
 /**
  * 계정 화면을 여는 까닭: 로그인(처음이면 계정 만들기 탭) · 계정 지우기(설정 화면에서).
  * then = 로그인 문으로 열었을 때 가려던 화면 — 카드 맨 위에 그 까닭 한 줄, 로그인하면 그 화면으로 이어 간다.
+ * tab = 처음 이 기기여도 로그인 탭으로(주소 screen=account — 랜딩의 로그인 단추는 다른 PC에서 온 사람이 누른다).
  */
-export type AccountIntent = { kind: 'login'; then?: LoginGate } | { kind: 'delete' };
+export type AccountIntent = { kind: 'login'; then?: LoginGate; tab?: 'login' } | { kind: 'delete' };
 
 /** 로그인 문으로 연 계정 카드 맨 위의 까닭 한 줄(AccountCardView.reason). 셋 다 같은 꼴 — 무엇을 하려다 왔는지 + 로그인하면 된다. */
 export const LOGIN_REASON: Readonly<Record<LoginGate, string>> = {
@@ -153,12 +154,12 @@ export function nickFromFailure(mode: CardMode, failure: ApiFailure, detail?: st
 }
 
 /**
- * 카드를 여는 모양: 로그인은 이 기기에서 로그인한 적이 있으면(last) 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭.
- * 로그인 문으로 열었으면(then) 맨 위의 까닭 한 줄(reason)도.
+ * 카드를 여는 모양: 로그인은 이 기기에서 로그인한 적이 있으면(last) 로그인 탭 + 닉네임 미리 채움, 처음이면 계정 만들기 탭
+ * (로그인 탭을 정해 열면(tab) 처음이어도 로그인 탭). 로그인 문으로 열었으면(then) 맨 위의 까닭 한 줄(reason)도.
  */
 export function openCard(intent: AccountIntent, last?: string): { mode: CardMode; nick: string; reason?: string } {
   if (intent.kind === 'delete') return { mode: 'delete', nick: '' };
-  const start = last ? { mode: 'login' as const, nick: last } : { mode: 'signup' as const, nick: '' };
+  const start = last || intent.tab === 'login' ? { mode: 'login' as const, nick: last ?? '' } : { mode: 'signup' as const, nick: '' };
   return intent.then ? { ...start, reason: LOGIN_REASON[intent.then] } : start;
 }
 

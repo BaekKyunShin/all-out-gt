@@ -51,10 +51,9 @@ async function toMain(page: Page): Promise<void> {
 }
 
 /** 메인 → 기록 도전 설정 → L → 랭킹(지금 고른 트랙 × 날씨의 노면). */
-async function openBoard(page: Page, weather?: string): Promise<void> {
+async function openBoard(page: Page): Promise<void> {
   await page.getByRole('button', { name: '기록 도전', exact: true }).click();
   await expect(page.locator('.mn-head')).toHaveText('기록 도전');
-  if (weather) await page.getByRole('radio', { name: weather, exact: true }).click();
   await expect(page.locator('.mn-bar')).toContainText('랭킹');
   await page.keyboard.press('KeyL');
   await expect(page.locator('.mn-head')).toHaveText('랭킹');

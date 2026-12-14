@@ -745,6 +745,95 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(api.boards).toEqual([COAST_DRY]);
   });
 
+  it('주소로 연 기록 도전(App.openFirst — 메인에서 앞으로): 손님이면 계정 화면(배경은 메인 구도), 로그인했으면 카드 없이 설정 — Esc는 둘 다 메인', async () => {
+    m.menu.show('main');
+    m.menu.go('challenge');
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    expect(m.calls.stage).toEqual(['main', 'account']);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.show('main');
+    m.menu.go('challenge');
+    expect(m.screen()).toBe('challenge');
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('출발도 같은 길: 기록 도전 설정을 보는 동안 다른 탭에서 로그아웃했으면 「출발」은 계정 화면 — 로그인하면 기록 도전 설정, Esc는 메인', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록 도전'));
+    account.clear();
+    await userEvent.click(m.$$('button').find((b) => b.textContent === '출발')!);
+    expect(m.calls.startChallenge).toBe(0);
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    await press('secret!!{Enter}');
+    api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
+    await expect.poll(() => m.screen()).toBe('challenge');
+    expect(m.calls.startChallenge).toBe(0);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('품질 안내의 「그대로 출발」도 같은 길 — Esc는 로그인해야 열리는 기록 도전 설정을 건너뛰어 메인', async () => {
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.advice = { current: 'high', advice: 'low' };
+    m.menu.show('main');
+    await userEvent.click(mainItem('기록 도전'));
+    await userEvent.click(m.$$('button').find((b) => b.textContent === '출발')!);
+    expect(m.screen()).toBe('quality');
+    account.clear();
+    await userEvent.click(m.$$('button').find((b) => b.textContent === '그대로 출발')!);
+    expect(m.calls.startChallenge).toBe(0);
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('메뉴 밖의 기록 도전 출발(App — 품질을 바꿔 다시 연 바로 출발)도 같은 길: 손님이면 메인 위 계정 화면, 로그인했으면 그대로 출발', async () => {
+    m.menu.start('challenge');
+    expect(m.calls.startChallenge).toBe(0);
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    expect(m.calls.stage).toEqual(['main', 'account']);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    // 레이스는 손님도 그대로
+    m.menu.hide();
+    m.menu.start('race');
+    expect(m.calls.start).toBe(1);
+    expect(m.menu.visible).toBe(false);
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.menu.start('challenge');
+    expect(m.calls.startChallenge).toBe(1);
+    expect(m.menu.visible).toBe(false);
+  });
+
+  it('기록 도전 다시 시작(결과·일시정지의 ⌫)도 같은 길: 그사이 다른 탭에서 로그아웃했으면 메뉴로 돌아가 계정 화면 — 레이스 다시 시작은 손님도 그대로', async () => {
+    challengeResults();
+    await press('{Backspace}');
+    expect(m.calls.restart).toBe(0);
+    expect(m.calls.backToMenu).toBe(1);
+    expect(m.screen()).toBe('account');
+    expect(reason()).toBe(LOGIN_REASON.challenge);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+    m.raceInfo = { position: 1, total: 1, lap: 1, laps: 1, kind: 'challenge' };
+    m.menu.show('pause');
+    await press('{Backspace}');
+    expect(m.calls.restart).toBe(0);
+    expect(m.calls.backToMenu).toBe(2);
+    expect(m.screen()).toBe('account');
+    m.kind = 'race';
+    m.menu.show('results');
+    await press('r');
+    expect(m.calls.restart).toBe(1);
+  });
+
   it('레이스 시작 · 차고 · 설정은 손님도 그대로 열린다', async () => {
     m.menu.show('main');
     for (const [name, screen] of [
@@ -765,6 +854,18 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     await press('secret!!{Enter}');
     api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
     await expect.poll(() => m.screen()).toBe('main');
+  });
+
+  it('주소 screen=account(App.openFirst — 로그인 탭)는 이 기기가 처음이어도 로그인 탭(빈 닉네임 칸에 포커스) — 로그인 문 카드는 처음이면 계정 만들기 그대로', () => {
+    m.menu.show('main');
+    m.menu.openAccount({ kind: 'login', tab: 'login' });
+    expect(tab()).toBe('로그인');
+    expect(reason()).toBe('');
+    expect(input('nick').value).toBe('');
+    expect(active()).toBe(input('nick'));
+    m.menu.show('main');
+    m.menu.go('challenge');
+    expect(tab()).toBe('계정 만들기');
   });
 });
 

@@ -95,11 +95,12 @@ test('주소로 여는 계정 화면(screen=account — 랜딩의 로그인 단�
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const card = page.getByRole('group', { name: '계정 만들기' });
+  const login = page.getByRole('group', { name: '로그인', exact: true });
   const mainItem = page.getByRole('button', { name: '기록 도전', exact: true });
-  // screen=account: 타이틀 없이 계정 카드(로그인한 적이 없어 계정 만들기 탭 — 까닭 줄 없음).
+  // screen=account: 타이틀 없이 계정 카드 — 이 기기가 처음이어도 로그인 탭(다른 PC에서 온 사람이 누른다), 까닭 줄 없음.
   await page.goto('/play/?screen=account&quality=low&perfcheck=0');
-  await expect(card).toBeVisible();
-  await expect(card.locator('.ol-card__reason')).toBeHidden();
+  await expect(login).toBeVisible();
+  await expect(login.locator('.ol-card__reason')).toBeHidden();
   await expect(page.locator('.mn-title')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(mainItem).toBeVisible();

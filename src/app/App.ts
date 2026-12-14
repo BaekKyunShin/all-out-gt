@@ -19,7 +19,7 @@ import { linkSettings } from './settingsLink';
 
 /**
  * URL에 레이스 옵션이 있으면(시험·개발) 메뉴를 건너뛰고 바로 달린다. 단 로그인 전에 사람이 여는 기록 도전(mode=challenge, 자동 주행 아님)은
- * 메뉴부터 — 기록 도전은 로그인해야 한다(계정 기록 설계 4절, firstScreen이 로그인 문으로 간다). 자동 주행이면 저장하지 않는 메모리 사본으로 바로.
+ * 메뉴부터 — 기록 도전은 로그인해야 한다(계정 기록 설계 4절, 메뉴의 로그인 문이 계정 화면을 연다). 자동 주행이면 저장하지 않는 메모리 사본으로 바로.
  */
 export function skipsMenu(params: LaunchParams, search: string, loggedIn: boolean): boolean {
   if (params.autopilot) return true;
@@ -29,25 +29,53 @@ export function skipsMenu(params: LaunchParams, search: string, loggedIn: boolea
   return ['car', 'paint', 'tod', 'weather', 'laps', 'ai', 'track', 'timescale', 'devmodel', 'mode'].some((k) => q.has(k));
 }
 
+export type FirstScreen = 'title' | 'main' | 'account' | 'challenge';
+
 /**
- * 메뉴로 시작할 때 처음 여는 화면: 보통은 타이틀. 주소로 연 기록 도전이 메뉴로 왔으면(로그인 전 — skipsMenu) 기록 도전의 로그인 문
- * (메인 위 계정 화면 — 로그인하면 기록 도전 설정). screen=account(랜딩의 로그인 단추)면 메인 위에 계정 화면, 이미 로그인했으면 메인.
+ * 메뉴로 시작할 때 처음 여는 화면: 보통은 타이틀. 주소로 연 기록 도전이 메뉴로 왔으면(로그인 전 — skipsMenu) 메인 위 기록 도전 —
+ * 로그인했는지는 메뉴의 로그인 문이 그때 본다(손님이면 계정 화면, 로그인했으면 설정 그대로). screen=account(랜딩의 로그인 단추)면
+ * 메인 위에 계정 화면, 이미 로그인했으면 메인.
  */
-export function firstScreen(params: LaunchParams, loggedIn: boolean): 'title' | 'main' | 'account' | 'challenge' {
+export function firstScreen(params: LaunchParams, loggedIn: boolean): FirstScreen {
   if (params.mode === 'challenge') return 'challenge';
   if (params.screen === 'account') return loggedIn ? 'main' : 'account';
   return 'title';
 }
 
 /**
+ * 처음 화면을 연다(firstScreen). 계정 화면·기록 도전은 메인 위에(배경 구도는 메인, Esc로 메인): 계정 화면은 로그인 탭으로
+ * (랜딩의 로그인 단추는 다른 PC에서 온 사람이 누른다), 기록 도전은 메인에서 앞으로 가 메뉴의 로그인 문이 정한다.
+ */
+export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, screen: FirstScreen): void {
+  if (screen === 'title' || screen === 'main') {
+    menu.show(screen);
+    return;
+  }
+  menu.show('main');
+  if (screen === 'challenge') menu.go('challenge');
+  else menu.openAccount({ kind: 'login', tab: 'login' });
+}
+
+/**
+ * 이번 실행을 여는 길: 품질을 바꿔 다시 열린 실행이면(바로 출발 표시 — 꺼내면서 지운다) 주소와 상관없이 메뉴 배경에서 마지막 설정으로
+ * 바로 출발(quick), 아니면 주소가 메뉴를 건너뛰는지(direct). 표시는 늘 먼저 꺼낸다 — 주소로 연 손님 기록 도전이 로그인 뒤 품질을 낮춰
+ * 다시 열리면 주소가 메뉴를 건너뛴다(그대로 두면 고른 설정 대신 주소 설정으로 달리고, 남은 표시가 이 탭의 다음 메뉴 출발을 가로챈다).
+ */
+export function launchRoute(params: LaunchParams, search: string, loggedIn: boolean, session: StorageLike | null): { direct: boolean; quick: QuickStart | null } {
+  const quick = takeQuickStart(session);
+  return { direct: !quick && skipsMenu(params, search, loggedIn), quick };
+}
+
+/**
  * 이번 실행의 장면 설정: 메뉴로 시작하면 마지막으로 고른 차·차 색·트랙·시간대·날씨로 배경을 띄우고(바로 달리면 주소 그대로),
- * 그래픽 품질은 주소(quality)가 없으면 설정 메뉴에서 저장한 값.
+ * 그래픽 품질은 주소(quality)가 없으면 설정 메뉴에서 저장한 값. 메뉴로 시작하면 달리는 종류는 레이스 — 주소의 mode=challenge(손님)는
+ * 메뉴에서 출발할 때 정해진다(넘기면 Game이 상대 차 없이 지었다가 메뉴 배경으로 다시 짓는다).
  */
 export function launchFor(params: LaunchParams, direct: boolean, save: SaveData): LaunchParams {
   const last = save.last;
   const base: LaunchParams = direct
     ? params
-    : { ...params, car: last.carId, paint: last.paint, track: last.trackId, timeOfDay: last.timeOfDay, weather: last.weather, laps: last.laps, opponents: last.opponents };
+    : { ...params, mode: 'race', car: last.carId, paint: last.paint, track: last.trackId, timeOfDay: last.timeOfDay, weather: last.weather, laps: last.laps, opponents: last.opponents };
   return { ...base, quality: params.quality ?? save.settings.quality };
 }
 
@@ -172,10 +200,9 @@ export class App {
     this.account = new AccountState(storage);
     this.account.listen(window);
     const loggedIn = this.account.nickname !== undefined;
-    const direct = skipsMenu(params, search, loggedIn);
+    // 품질을 낮추고 다시 열린 실행(quick): 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로 — 주소보다 먼저).
+    const { direct, quick } = launchRoute(params, search, loggedIn, sessionStore());
     this.direct = direct;
-    // 품질을 낮추고 다시 열린 실행: 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로).
-    const quick = direct ? null : takeQuickStart(sessionStore());
     this.menuStart = !direct && !quick;
     const launch = launchFor(params, direct, this.save.data);
     this.quality = launch.quality ?? 'high';
@@ -268,9 +295,10 @@ export class App {
       this.game.onRevealBegin = () => {
         note?.remove();
         if (quick) this.beginSaved(quick);
-        else this.startSync();
+        // 바로 출발이 로그인 문에 걸려 메뉴가 떴으면(그사이 다른 탭에서 로그아웃) 메뉴로 시작한 것처럼 지금 잇는다(로그인하면 받게).
+        if (!quick || this.menu.visible) this.startSync();
       };
-      if (!quick) this.openFirst(firstScreen(params, loggedIn));
+      if (!quick) openFirst(this.menu, firstScreen(params, loggedIn));
     }
     // 주소로 기록 도전(mode=challenge — 로그인했거나 자동 주행): 주소의 차·트랙·조건(없으면 게임 기본값) 그대로 메뉴 없이 시작한다.
     if (direct && params.mode === 'challenge') this.beginChallenge(this.game.setup);
@@ -286,19 +314,6 @@ export class App {
         this.menu.show('pause');
       },
     }, this.fullscreen);
-  }
-
-  /**
-   * 메뉴로 시작할 때 처음 화면을 연다(firstScreen). 계정 화면은 메인 위에(배경 구도는 메인, Esc로 메인) — 로그인 문(기록 도전)이면
-   * 로그인하고 기록 도전 설정으로.
-   */
-  private openFirst(screen: ReturnType<typeof firstScreen>): void {
-    if (screen === 'title' || screen === 'main') {
-      this.menu.show(screen);
-      return;
-    }
-    this.menu.show('main');
-    this.menu.openAccount(screen === 'challenge' ? { kind: 'login', then: 'challenge' } : { kind: 'login' });
   }
 
   /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */
@@ -318,10 +333,12 @@ export class App {
     this.game.beginRace(this.savedSetup());
   }
 
-  /** 마지막으로 고른 설정으로 그 종류를 출발(품질을 바꾼 뒤). */
+  /**
+   * 마지막으로 고른 설정으로 그 종류를 출발(품질을 바꾼 뒤): 메뉴의 출발과 같은 길(menu.start → startChallenge·start) —
+   * 기록 도전은 로그인 문을 지난다(그사이 다른 탭에서 로그아웃했으면 메인 위 계정 화면).
+   */
   private beginSaved(kind: QuickStart): void {
-    if (kind === 'challenge') this.beginChallenge(this.savedSetup());
-    else this.beginSavedRace();
+    this.menu.start(kind);
   }
 
   /** 마지막으로 고른 설정(save.last). */

@@ -82,7 +82,8 @@ const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
  * ── 로그인 문 (계정 기록 설계 4절) ───────────────────────────────────────
  *   손님(온라인 기록판이 있고 로그인 전)이 기록 도전·기록·랭킹을 열려 하면 `open`이 계정 화면을 대신 연다(까닭 한 줄 — 화면마다 검사하지 않는다).
  *   로그인하면 가려던 화면으로(`closeAccount`), Esc는 계정 화면을 연 화면으로. 뒤로는 로그인 문에 닿지 않는다(그사이 로그아웃했으면
- *   이력의 로그인해야 열리는 화면을 건너뛴다).
+ *   이력의 로그인해야 열리는 화면을 건너뛴다). 기록 도전 출발(`begin` — 설정의 출발 · 품질 안내 · App의 다시 열린 바로 출발)과
+ *   다시 시작(결과·일시정지의 ⌫)도 그사이 다른 탭에서 로그아웃했으면 문을 지난다(기록 도전 설정을 열려 한 것과 같다).
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
  *   ↑↓←→ / WASD 포커스 이동(위아래는 끝에서 돌고, 좌우는 끝에서 멈춘다) · Tab/Shift+Tab 다음·이전 정거장 ·
@@ -156,6 +157,20 @@ export class Menu {
     this.dropView();
     this.focus.clear();
     this.root.hidden = true;
+  }
+
+  /**
+   * 앞으로(화면의 ctx.go와 같다 — App이 주소로 연 기록 도전을 메인 위에 열 때도): 지금 화면과 포커스 자리를 이력에 남기고 옮긴다.
+   * 로그인 문을 지난다(open).
+   */
+  go(screen: MenuScreen): void {
+    this.history.leave({ screen: this.screen, memo: this.focus.mark() }, screen);
+    this.open(screen);
+  }
+
+  /** 출발(화면의 ctx.startRace·startChallenge와 같다 — App이 품질을 바꾼 뒤 마지막 설정으로 출발할 때도 로그인 문을 지나게). */
+  start(kind: RaceKind): void {
+    this.begin(kind);
   }
 
   /**
@@ -238,12 +253,6 @@ export class Menu {
     else this.back();
   }
 
-  /** 앞으로: 지금 화면과 포커스 자리를 이력에 남기고 옮긴다. */
-  private go(screen: MenuScreen): void {
-    this.history.leave({ screen: this.screen, memo: this.focus.mark() }, screen);
-    this.open(screen);
-  }
-
   private dropView(): void {
     this.handle?.dispose?.();
     this.handle = null;
@@ -254,6 +263,10 @@ export class Menu {
   private makeContext(): MenuContext {
     // 화면 모듈에는 메뉴 자신이 아니라 필요한 것만 넘긴다.
     const menu = this;
+    const toChallengeSetup = (): void => {
+      this.on.backToMenu();
+      this.show('challenge');
+    };
     return {
       save: this.save,
       on: this.on,
@@ -294,6 +307,11 @@ export class Menu {
       startRace: () => this.begin('race'),
       startChallenge: () => this.begin('challenge'),
       restart: () => {
+        // 기록 도전 다시 시작도 로그인 문을 지난다: 그사이 다른 탭에서 로그아웃했으면 메뉴로 돌아가 기록 도전 설정을 연다(문이 계정 화면으로).
+        if (this.on.raceKind?.() === 'challenge' && this.loginGate('challenge')) {
+          toChallengeSetup();
+          return;
+        }
         this.hide();
         this.on.restart();
       },
@@ -301,10 +319,7 @@ export class Menu {
         this.on.backToMenu();
         this.show('main');
       },
-      toChallengeSetup: () => {
-        this.on.backToMenu();
-        this.show('challenge');
-      },
+      toChallengeSetup,
       resume: () => {
         this.hide();
         this.on.resume();
@@ -316,8 +331,15 @@ export class Menu {
   /**
    * 출발(레이스·기록 도전): 처음 출발할 때 이 PC에 낮은 품질을 권하면 먼저 묻는다(답하면 qualityAdvice가 비어 다시 묻지 않는다).
    * 품질 안내 화면은 preparing(지금 준비 중인 종류)으로 출발한다.
+   * 기록 도전은 로그인 문을 지난다(그사이 다른 탭에서 로그아웃했으면 기록 도전 설정을 열려 한 것처럼 계정 화면 — 로그인하면 설정).
+   * 메뉴가 숨어 있으면(App의 다시 열린 바로 출발) 메인 위에 연다(배경은 메인 구도, Esc로 메인).
    */
   private begin(kind: RaceKind): void {
+    if (kind === 'challenge' && this.loginGate('challenge')) {
+      if (!this.visible) this.show('main');
+      this.open('challenge');
+      return;
+    }
     if (this.screen !== 'quality' && this.on.qualityAdvice?.()) {
       this.preparing = kind;
       this.go('quality');

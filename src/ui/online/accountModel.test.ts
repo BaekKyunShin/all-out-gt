@@ -204,6 +204,11 @@ describe('카드를 여는 모양', () => {
     expect(openCard({ kind: 'login', then: 'leaderboard' }).reason).toBe(LOGIN_REASON.leaderboard);
   });
 
+  it('로그인 탭을 정해 열면(랜딩의 로그인 단추 — 다른 PC에서 온 사람) 이 기기가 처음이어도 로그인 탭, 기억한 닉네임은 그대로 채운다', () => {
+    expect(openCard({ kind: 'login', tab: 'login' })).toEqual({ mode: 'login', nick: '' });
+    expect(openCard({ kind: 'login', tab: 'login' }, '달리는거북이')).toEqual({ mode: 'login', nick: '달리는거북이' });
+  });
+
   it('계정 지우기는 비밀번호 칸 하나(닉네임은 쓰지 않는다)', () => {
     expect(openCard({ kind: 'delete' }, '달리는거북이')).toEqual({ mode: 'delete', nick: '' });
   });
