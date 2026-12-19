@@ -478,6 +478,41 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     expect(m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
   });
 
+  it('사본을 보는 중 답이 와 조용히 다시 그려도 기록 도전 줄의 포커스와 안내 줄(「Enter 기록 도전」·「L 랭킹」) 그대로 — L은 그 줄의 코스', async () => {
+    m.save.update((d) => (d.last.weather = 'rain'));
+    m.menu.show('records');
+    await press('{ArrowDown}');
+    await press('{ArrowDown}');
+    expect(m.focused()).toBe(row(1));
+    const sheet = m.$('.mn-rec__sheet');
+    // 다른 PC에서 낸 네오 시티 최고 랩이 답에 들어와 합쳐졌다
+    m.race.add(raceAt('city', 60001, lap));
+    m.setLoad(undefined);
+    expect(m.$('.mn-rec__sheet')).not.toBe(sheet);
+    expect(m.focused()).toBe(row(1));
+    // 안내 줄은 돌아온 포커스를 따라 고친다(포커스가 자리 잡은 한 박자 뒤 — 같은 작업 안이라 그 사이 화면에 그려지지 않는다)
+    await expect.poll(() => m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
+    await press('l');
+    expect(boards).toEqual([{ trackId: 'city', surface: 'wet' }]);
+  });
+
+  it('조용히 다시 그린 화면의 짜임이 달라 포커스가 없어지면(답에 새 트랙 칸) 안내 줄도 포커스 없는 꼴 — 「Enter 레이스 설정」, L 없음', async () => {
+    m.menu.show('records');
+    await press('{ArrowDown}');
+    await press('{ArrowDown}');
+    expect(m.focused()).toBe(row(1));
+    expect(m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
+    // 메뉴에서 고를 수 없는 시험 트랙 기록이 답에 들어와 칸이 하나 늘었다(포커스할 줄 수가 달라 포커스 자리를 이어 받지 못한다)
+    m.race.add(raceAt('proving', 61240, lap));
+    m.setLoad(undefined);
+    expect(m.$$('.mn-record')).toHaveLength(3);
+    expect(m.focused()).toBeNull();
+    expect(m.prompts()).toBe('↑↓항목Enter레이스 설정Esc뒤로');
+    await press('l');
+    expect(m.screen()).toBe('records');
+    expect(boards).toEqual([]);
+  });
+
   it('L은 그 트랙에서 내 기록이 있는 노면: 지금 날씨(비 = 젖은 노면)에 기록이 없고 마른 노면에만 있으면 마른 노면 순위', async () => {
     m.ghosts.submit(ghost({ trackId: 'city', surface: 'dry', weather: 'clear' }));
     m.save.update((d) => (d.last.weather = 'rain'));

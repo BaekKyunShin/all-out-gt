@@ -243,6 +243,9 @@ export class Menu {
     if (HOME.has(screen) || screen === 'setup') this.preparing = 'race';
     else if (screen === 'challenge') this.preparing = 'challenge';
     this.dropView();
+    // 새 화면은 포커스 없이 그린다: 앞 화면(조용히 다시 그리면 같은 화면의 옛 줄)의 포커스가 새 화면이 처음 거는 안내 줄을 정하지 않게.
+    // 포커스는 그린 뒤 reset이 두고(focusin), 화면은 그것을 따라 안내 줄을 고친다 — 포커스를 두지 않으면 안내 줄도 포커스 없는 꼴 그대로다.
+    this.focus.clear();
     this.screen = screen;
     this.root.hidden = false;
     this.root.dataset.screen = screen;
