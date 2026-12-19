@@ -2,22 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CARS } from '../../../data/cars';
 import { carBestOf, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
-import type { StorageLike } from '../../../save/store';
+import { MemStorage } from '../../../save/storageTestKit';
 import { SIM_VERSION } from '../../../sim/version';
 import { challengeCells, challengeTarget, surfaceLine, withRo } from './challengeModel';
-
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-}
 
 const entry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   format: 1,

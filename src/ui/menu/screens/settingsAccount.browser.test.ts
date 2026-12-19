@@ -3,10 +3,11 @@ import { ACCOUNT_KEY, AccountState } from '../../../online/account';
 import type { ApiResult } from '../../../online/api';
 import type { AccountAnswer, Board, NickAnswer } from '../../../online/types';
 import type { StorageChange, StorageEventSource } from '../../../save/store';
+import { MemStorage } from '../../../save/storageTestKit';
 import '../../styles/fonts';
 import { ACCOUNT_TEXT } from '../../online/accountModel';
 import type { MenuOnline } from '../types';
-import { memoryStorage, mount, press, type Mounted } from './screenTestKit';
+import { mount, press, type Mounted } from './screenTestKit';
 
 /** 한 번 부른 것: 받은 값과, 그 답을 손으로 정하는 함수(날아가는 동안을 흉내 낸다). */
 interface Call<T> {
@@ -46,7 +47,7 @@ let live: number;
 beforeEach(() => {
   m = mount();
   api = new FakeApi();
-  const storage = memoryStorage();
+  const storage = new MemStorage();
   const listeners = new Set<(e: StorageChange) => void>();
   const win: StorageEventSource = {
     addEventListener: (_t, fn) => void listeners.add(fn),

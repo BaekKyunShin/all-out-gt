@@ -7,6 +7,7 @@ import { DeferredWriter } from '../../../save/deferredWriter';
 import type { GhostStore } from '../../../save/ghostStore';
 import { testGhosts } from '../../../save/ghostTestKit';
 import { RaceStore } from '../../../save/raceStore';
+import { MemStorage } from '../../../save/storageTestKit';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
@@ -74,15 +75,9 @@ export interface Mounted {
   dispose(): void;
 }
 
-/** 메모리 저장소(localStorage 대신): 쓸 수 있는 저장소라 GhostStore가 persistent로 시작한다. */
-export function memoryStorage(): StorageLike {
-  const map = new Map<string, string>();
-  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
-}
-
 /** 로그인한 계정 상태(메모리 저장소, 계정 1) — 기록 도전·기록·랭킹은 로그인해야 열린다(메뉴의 로그인 문). */
 export function memberAccount(): AccountState {
-  const account = new AccountState(memoryStorage());
+  const account = new AccountState(new MemStorage());
   account.set({ id: 1, nickname: '달리는거북이' });
   return account;
 }
@@ -153,8 +148,8 @@ export function mount(): Mounted {
     advice: undefined,
     fullscreen: false,
     kind: 'race',
-    ghosts: testGhosts(memoryStorage()),
-    race: testRace(memoryStorage()),
+    ghosts: testGhosts(new MemStorage()),
+    race: testRace(new MemStorage()),
     guest: false,
     autopilot: false,
     load: undefined,

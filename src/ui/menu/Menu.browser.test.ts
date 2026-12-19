@@ -6,10 +6,11 @@ import { AccountState } from '../../online/account';
 import { testGhosts } from '../../save/ghostTestKit';
 import type { RaceStore } from '../../save/raceStore';
 import { SaveStore } from '../../save/store';
+import { MemStorage } from '../../save/storageTestKit';
 import '../hud/hud.css';
 import { Menu, PAINTS, type MenuHandlers, type MenuOnline, type MenuScreen, type RaceKind } from './Menu';
 import { nextRaceCard } from './screens/main';
-import { memoryStorage, mount, raceAt, testRace } from './screens/screenTestKit';
+import { mount, raceAt, testRace } from './screens/screenTestKit';
 
 interface Calls {
   stage: MenuScreen[];
@@ -57,8 +58,8 @@ function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): {
     previewTrack: () => {},
     records: () => copy,
   };
-  const race = testRace(memoryStorage());
-  const copy = { ghosts: testGhosts(memoryStorage()), race };
+  const race = testRace(new MemStorage());
+  const copy = { ghosts: testGhosts(new MemStorage()), race };
   const save = new SaveStore(null);
   // 기본 차(처음 온 사람의 차)와 무관하게 911에서 시작한다: 띠 순서·이웃 차·등급을 이 차 기준으로 적었다.
   save.update((d) => {
@@ -275,7 +276,7 @@ describe('메인 — 방향키 포커스', () => {
   it('메인의 "다음 레이스": 손님(온라인 기록판이 있고 로그인 전)이면 손님 꼴, 로그인하면 최고 랩 칸 — 온라인 기록판이 없으면(옛 경로) 지금 꼴', () => {
     const t = mount();
     try {
-      const account = new AccountState(memoryStorage());
+      const account = new AccountState(new MemStorage());
       t.online = {
         api: {} as MenuOnline['api'],
         account,

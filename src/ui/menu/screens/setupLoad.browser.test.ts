@@ -3,10 +3,11 @@ import { page, userEvent } from 'vitest/browser';
 import { AccountState } from '../../../online/account';
 import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
+import { MemStorage } from '../../../save/storageTestKit';
 import { SIM_VERSION } from '../../../sim/version';
 import { STORAGE_WARNING } from '../../copy';
 import type { MenuOnline, RecordsLoad } from '../types';
-import { memberAccount, memoryStorage, mount, press, raceAt, type Mounted } from './screenTestKit';
+import { memberAccount, mount, press, raceAt, type Mounted } from './screenTestKit';
 
 /*
  * 레이스 설정 · 기록 도전 설정 — 「내 기록」 받기(이 PC에 그 계정의 사본이 없을 때만 받는 중 · 못 받음, 계정 기록 설계 4절).
@@ -118,7 +119,7 @@ describe('레이스 설정 — 최고 랩(「내 기록」 받기)', () => {
   });
 
   it('손님(로그인 전 — 기록이 남지 않는다): 최고 랩 칸이 없다(메인 카드처럼) — 「아직 없음 · 완주하면 여기에 남습니다」를 말하지 않는다', async () => {
-    online(new AccountState(memoryStorage()));
+    online(new AccountState(new MemStorage()));
     m.menu.show('setup');
     expect(shown(best())).toBe(false);
     expect(m.$('.mn-setup')!.textContent).not.toMatch(/아직 없음|완주하면/);
@@ -265,7 +266,7 @@ describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
     m.ghosts.submit(ghost());
     openChallenge();
     expect(m.texts('.mn-setup__goal-note')).toEqual([expect.stringContaining('Porsche')]);
-    const merged = testGhosts(memoryStorage());
+    const merged = testGhosts(new MemStorage());
     merged.submit(ghost({ carId: 'mazda-rx7' }));
     m.ghosts = merged;
     m.setLoad(undefined);

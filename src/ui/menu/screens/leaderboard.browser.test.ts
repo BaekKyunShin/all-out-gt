@@ -5,11 +5,12 @@ import { boardEdge } from '../../../app/menuStage';
 import { AccountState } from '../../../online/account';
 import type { ApiResult, BoardCourse, BoardQuery } from '../../../online/api';
 import type { Board, BoardRow } from '../../../online/types';
+import { MemStorage } from '../../../save/storageTestKit';
 import { ChallengeResult } from '../../hud/ChallengeResult';
 import '../../styles/fonts';
 // 게임(main.ts)과 같은 전역 규칙(box-sizing: border-box 등) — 판 높이 공식이 게임과 같은 상자 모델에서 맞는지 본다.
 import '../../styles/global.css';
-import { memoryStorage, mount, press, type Mounted } from './screenTestKit';
+import { mount, press, type Mounted } from './screenTestKit';
 
 /**
  * 랭킹 화면(메뉴 화면 `leaderboard` — 계획 Task 5.6, 설계 2-3, 확정 시안 lab/leaderboard.html): 코스(트랙 × 노면) 하나의 순위.
@@ -66,7 +67,7 @@ beforeEach(() => {
   m = mount();
   api = new FakeApi();
   // 랭킹은 로그인해야 열린다(로그인 문 — 손님 길은 계정 화면 시험이 지킨다). 보는 동안의 로그아웃은 다른 탭처럼 account.clear로.
-  account = new AccountState(memoryStorage());
+  account = new AccountState(new MemStorage());
   account.set({ id: 1, nickname: '달리는거북이' });
   m.online = {
     api,

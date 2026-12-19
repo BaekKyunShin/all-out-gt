@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { AccountState } from '../../../online/account';
 import type { BoardCourse, BoardQuery } from '../../../online/api';
+import { MemStorage } from '../../../save/storageTestKit';
 import { GUEST_RACE_NOTE } from '../../copy';
 import { Results } from '../../hud/Results';
 import { LOGIN_REASON } from '../../online/accountModel';
 import '../../styles/fonts';
 import type { MenuOnline } from '../Menu';
-import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
+import { mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 /**
  * 결과 화면(기록 도전)의 키: ⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹(온라인 기록판 — 결과 판이 있는 어떤 판이든 그 코스의 랭킹 화면).
@@ -37,7 +38,7 @@ const BASE = `${cap}다시 시작M트랙·차 바꾸기`;
 beforeEach(() => {
   m = mount();
   m.kind = 'challenge';
-  account = new AccountState(memoryStorage());
+  account = new AccountState(new MemStorage());
   shown = false;
   listeners.clear();
   course = { trackId: 'city', surface: 'wet' };

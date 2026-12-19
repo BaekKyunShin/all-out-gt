@@ -8,6 +8,7 @@ import { PROVING_GROUND } from '../../../data/tracks/proving';
 import type { TrackDef } from '../../../data/tracks/types';
 import type { GhostEntry, GhostStore } from '../../../save/ghostStore';
 import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
+import { MemStorage } from '../../../save/storageTestKit';
 import { SaveStore, type SaveData } from '../../../save/store';
 import { SIM_VERSION } from '../../../sim/version';
 import '../../styles/global.css';
@@ -15,7 +16,7 @@ import { FocusScope } from '../../kit/focus';
 import { stagger } from '../../kit/parts';
 import { Menu, PAINTS, type MenuContext, type MenuHandlers, type MenuOnline, type MenuScreen, type ScreenHandle } from '../Menu';
 import type { MenuRecords } from '../types';
-import { memberAccount, memoryStorage, raceAt, testRace } from './screenTestKit';
+import { memberAccount, raceAt, testRace } from './screenTestKit';
 import { createSetup } from './setup';
 import { icon, type IconName } from './setupIcons';
 
@@ -64,9 +65,9 @@ function handlers(calls: Calls, copy?: MenuRecords, online?: MenuOnline): MenuHa
 
 /** 그 트랙에서 그 차·조건으로 완주한 레이스 한 판이 있는 지금 계정 사본. */
 function bestOn(trackId: string, lapMs: number, carId: string, timeOfDay: TimeOfDay, weather: Weather): MenuRecords {
-  const race = testRace(memoryStorage());
+  const race = testRace(new MemStorage());
   race.add(raceAt(trackId, lapMs, { carId, timeOfDay, weather }));
-  return { ghosts: testGhosts(memoryStorage()), race };
+  return { ghosts: testGhosts(new MemStorage()), race };
 }
 
 /** 실제 메뉴로 띄운 설정 화면(트랙 하나 — 지금 게임 그대로). copy = 지금 계정 사본(없으면 로그인 전 — 기록 없음). */
@@ -532,7 +533,7 @@ const ghostEntry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
 /** 실제 메뉴로 띄운 기록 도전 설정. ghosts를 주지 않으면 빈 메모리 저장소(저장할 수 있는 상태). online을 주면 온라인 기록판이 있다. */
 function openChallenge(
   prepare?: (d: SaveData) => void,
-  ghosts: GhostStore = testGhosts(memoryStorage()),
+  ghosts: GhostStore = testGhosts(new MemStorage()),
   online?: MenuOnline,
 ): { menu: Menu; save: SaveStore; calls: Calls; ghosts: GhostStore } {
   const calls: Calls = { conditions: [], tracks: [], start: 0, startChallenge: 0, went: [] };
@@ -544,7 +545,7 @@ function openChallenge(
     d.last.weather = 'clear';
   });
   prepare?.(save.data);
-  const menu = new Menu(host, save, handlers(calls, { ghosts, race: testRace(memoryStorage()) }, online));
+  const menu = new Menu(host, save, handlers(calls, { ghosts, race: testRace(new MemStorage()) }, online));
   menus.push(menu);
   menu.show('challenge');
   return { menu, save, calls, ghosts };
@@ -688,7 +689,7 @@ describe('기록 도전 설정 — 목표 줄', () => {
   });
 
   it('기록이 있으면 목표 시각(숫자 글꼴·최고 기록 색) + 다른 차로 세운 기록이면 그 차', () => {
-    const ghosts = testGhosts(memoryStorage());
+    const ghosts = testGhosts(new MemStorage());
     ghosts.submit(ghostEntry());
     openChallenge(undefined, ghosts);
     expect(text('.mn-setup__goal-k')).toBe('목표');
@@ -708,7 +709,7 @@ describe('기록 도전 설정 — 목표 줄', () => {
   });
 
   it('같은 차·같은 보조면 맥락 없음, 보조가 다르면 그 단계 이름, 물리 버전이 다르면 「업데이트 전 기록」', () => {
-    const ghosts = testGhosts(memoryStorage());
+    const ghosts = testGhosts(new MemStorage());
     ghosts.submit(ghostEntry({ carId: 'mazda-rx7', assists: 2, sim: SIM_VERSION + 1 }));
     openChallenge(undefined, ghosts);
     expect(notes()).toEqual(['주행 보조 ‘끔’으로 세운 기록', '업데이트 전 기록']);
@@ -716,7 +717,7 @@ describe('기록 도전 설정 — 목표 줄', () => {
   });
 
   it('날씨·트랙을 바꾸면 그 칸의 목표로 바뀐다(안개는 맑은 날과 같은 칸)', async () => {
-    const ghosts = testGhosts(memoryStorage());
+    const ghosts = testGhosts(new MemStorage());
     ghosts.submit(ghostEntry({ carId: 'mazda-rx7' }));
     openChallenge(undefined, ghosts);
     expect(goal()).toBe('1:32.410');
@@ -745,7 +746,7 @@ describe('기록 도전 설정 — 저장 경고', () => {
   });
 
   it('깨진 기록을 버렸으면 한 번만 알린다(보인 뒤 다시 열면 없다)', () => {
-    const ghosts = testGhosts(memoryStorage());
+    const ghosts = testGhosts(new MemStorage());
     ghosts.dropped = true;
     const first = openChallenge(undefined, ghosts);
     expect(all('.mn-warn').map((w) => w.textContent)).toEqual(['저장된 기록을 읽지 못해 지웠습니다']);
@@ -778,7 +779,7 @@ describe('기록 도전 설정 — 배치(긴 경우: 안개 + 차·보조 한 �
 
   /** 안개 + 다른 차(가장 긴 이름)·다른 보조(한 줄)·업데이트 전 기록. warn이면 저장 경고 둘까지(저장 못 함 + 깨진 기록 비움). */
   function openLong(warn: boolean): void {
-    const ghosts = testGhosts(warn ? null : memoryStorage());
+    const ghosts = testGhosts(warn ? null : new MemStorage());
     ghosts.submit(ghostEntry({ carId: 'mercedes-amg-gt-black-series', assists: 1, sim: SIM_VERSION + 1, weather: 'fog' }));
     if (warn) ghosts.dropped = true;
     openChallenge((d) => {
@@ -845,7 +846,7 @@ describe('기록 도전 설정 — 차·보조가 둘 다 다르면 두 줄(「�
 
   /** 가장 긴 차 이름 + 다른 보조. long이면 안개 줄 + 업데이트 전 기록 + 저장 경고 둘까지. */
   function openCarAssist(long: boolean): void {
-    const ghosts = testGhosts(long ? null : memoryStorage());
+    const ghosts = testGhosts(long ? null : new MemStorage());
     ghosts.submit(ghostEntry({ carId: 'mercedes-amg-gt-black-series', assists: 1, sim: long ? SIM_VERSION + 1 : SIM_VERSION, weather: long ? 'fog' : 'clear' }));
     if (long) ghosts.dropped = true;
     openChallenge((d) => {
@@ -924,7 +925,7 @@ describe('기록 도전 설정 — 차·보조가 둘 다 다르면 두 줄(「�
 
   it('차만 다르면 한 줄 그대로(나눔표 없음) — 좁은 창에서는 차 이름만 줄인다', async () => {
     await page.viewport(1280, 650);
-    const ghosts = testGhosts(memoryStorage());
+    const ghosts = testGhosts(new MemStorage());
     ghosts.submit(ghostEntry({ carId: 'mercedes-amg-gt-black-series' }));
     openChallenge(undefined, ghosts);
     for (const a of document.getAnimations()) a.finish();

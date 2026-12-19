@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { AccountState } from '../../../online/account';
+import { MemStorage } from '../../../save/storageTestKit';
 import type { MenuOnline, RecordsLoad } from '../types';
-import { memberAccount, memoryStorage, mount, press, raceAt, type Mounted } from './screenTestKit';
+import { memberAccount, mount, press, raceAt, type Mounted } from './screenTestKit';
 
 let m: Mounted;
 beforeEach(() => {
@@ -294,7 +295,7 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
   });
 
   it('손님이면 아무것도 없다 · 온라인 기록판이 없으면(옛 경로) 없다', () => {
-    online(new AccountState(memoryStorage()));
+    online(new AccountState(new MemStorage()));
     m.menu.show('main');
     expect(who()).toBeNull();
     m.online = undefined;
@@ -304,7 +305,7 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
   });
 
   it('로그인 상태가 바뀌면(다른 탭 로그인 · 로그아웃 · 다른 계정으로 바로잡기) 메인을 조용히 다시 그린다 — 카드의 손님 꼴도 함께', async () => {
-    const account = new AccountState(memoryStorage());
+    const account = new AccountState(new MemStorage());
     online(account);
     m.menu.show('main');
     await press('{ArrowDown}');

@@ -21,7 +21,8 @@ import { accountKey } from '../src/save/accountKeys';
 import { DeferredWriter } from '../src/save/deferredWriter';
 import { STILL_MOTION } from '../src/save/ghostTestKit';
 import { RaceStore } from '../src/save/raceStore';
-import { SaveStore, type StorageLike } from '../src/save/store';
+import { MemStorage } from '../src/save/storageTestKit';
+import { SaveStore } from '../src/save/store';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
 import { BOARD_LABEL, GUEST_RACE_NOTE, RELOAD_LABEL } from '../src/ui/copy';
@@ -440,11 +441,6 @@ function showBoard(s: BoardSetup): void {
 
 // ── 설정 화면 「계정」 줄 ─────────────────────────────────────────────────
 
-function memoryStorage(): StorageLike {
-  const map = new Map<string, string>();
-  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
-}
-
 /**
  * 설정 화면(게임과 같은 길 — 5.7부터 settings.ts가 「계정」 줄·설명 칸을 직접 그린다): 가짜 온라인 기록판의 로그인 상태로 그리고,
  * 확인 상태(armed)는 로그아웃 단추를 한 번 누른 모습이다. 로그아웃을 두 번 누르면 로그인 전으로 바뀐다(가짜 API는 늘 성공).
@@ -453,8 +449,8 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
   const tod = params.get('tod') ?? 'sunset';
   setPlate('menu', tod);
   const f = menuFrame('settings', tod);
-  const save = new SaveStore(memoryStorage());
-  const state = new AccountState(memoryStorage());
+  const save = new SaveStore(new MemStorage());
+  const state = new AccountState(new MemStorage());
   if (account.kind === 'member') state.set({ id: 1, nickname: account.nickname });
   const never = <T>(): Promise<T> => new Promise<T>(() => {});
   const online: MenuOnline = {
@@ -510,8 +506,8 @@ function ghostEntry(over: Partial<GhostEntry>): GhostEntry {
 /** 가짜 계정 사본(로그인한 계정 1): 해안 레이스 최고 1:31.482(우승 포함 12판) · 도심 1:04.905 · 기록 도전 칸 셋. */
 function fakeRecords(): MenuRecords {
   const writer = new DeferredWriter(() => false);
-  const race = new RaceStore(memoryStorage(), accountKey(1, 'race'), writer);
-  const ghosts = new GhostStore(memoryStorage(), accountKey(1, 'ghosts'), writer);
+  const race = new RaceStore(new MemStorage(), accountKey(1, 'race'), writer);
+  const ghosts = new GhostStore(new MemStorage(), accountKey(1, 'ghosts'), writer);
   race.add(raceResult('coast', 91_482.6, { won: true }));
   for (let i = 0; i < 7; i++) race.add(raceResult('coast', 93_000 + i * 410, { won: i % 3 === 0 }));
   race.add(raceResult('city', 64_905.2, { carId: 'mclaren-720s', timeOfDay: 'night', weather: 'rain', won: true, distanceKm: 9.9 }));
@@ -530,7 +526,7 @@ function showMenuScreen(screen: 'main' | 'records', render: ScreenRender, opts: 
   const tod = params.get('tod') ?? 'sunset';
   setPlate('menu', tod);
   const f = menuFrame(screen, tod);
-  const save = new SaveStore(memoryStorage());
+  const save = new SaveStore(new MemStorage());
   const ctx = {
     save,
     on: {
@@ -539,7 +535,7 @@ function showMenuScreen(screen: 'main' | 'records', render: ScreenRender, opts: 
       canFullscreen: () => true,
       toggleFullscreen: () => {},
       // 메인 손님: 온라인 기록판이 있고 로그인 전(손님 판정 isGuest가 보는 것만)
-      online: screen === 'main' && !opts.copy ? ({ account: new AccountState(memoryStorage()) } as unknown as MenuOnline) : undefined,
+      online: screen === 'main' && !opts.copy ? ({ account: new AccountState(new MemStorage()) } as unknown as MenuOnline) : undefined,
     },
     focus: f.focus,
     back: () => {},
