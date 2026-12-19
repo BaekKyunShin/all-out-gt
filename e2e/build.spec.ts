@@ -264,6 +264,9 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(llms.startsWith('# ALL OUT GT')).toBe(true);
   expect(llms).toContain('https://all-out-gt.vercel.app/');
   expect(llms).not.toContain('github.com');
+  // 랜딩 FAQ와 같은 사실(계정 기록 — 2026-12-14): 기록 도전 랭킹은 열려 있고, 기록은 로그인한 계정에 남는다.
+  expect(llms).toContain('기록 도전에는 랭킹이 있어요');
+  expect(llms).not.toMatch(/랭킹[^\n]*준비 중/);
 });
 
 test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그대로 새 주소로 영구 이동한다(vercel.json)', () => {
