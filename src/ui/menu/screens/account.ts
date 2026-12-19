@@ -2,7 +2,7 @@ import './account.css';
 import { asAccount } from '../../../online/account';
 import type { ApiResult } from '../../../online/api';
 import type { AccountAnswer } from '../../../online/types';
-import type { Prompt } from '../../kit/promptBar';
+import { promptsKey, type Prompt } from '../../kit/promptBar';
 import { h } from '../../kit/dom';
 import { AccountCard, type AccountCardView } from '../../online/accountCard';
 import {
@@ -100,8 +100,15 @@ export const account: ScreenRender = (ctx, root) => {
       backPrompt(ctx, '닫기'),
     ];
   };
-  /** 지금 포커스 칸으로 안내 줄을 다시 쓴다. */
-  const syncPrompts = (): void => ctx.setPrompts(prompts(card.fieldOf(ctx.focus.current)));
+  /** 지금 포커스 칸으로 안내 줄을 다시 쓴다(글자를 칠 때마다 불리니 달라졌을 때만 — 처음 줄은 메뉴가 핸들에서 건다). */
+  let shownPrompts = '';
+  const syncPrompts = (): void => {
+    const next = prompts(card.fieldOf(ctx.focus.current));
+    const key = promptsKey(next);
+    if (key === shownPrompts) return;
+    shownPrompts = key;
+    ctx.setPrompts(next);
+  };
   /** 상태 → 카드 · 포커스 판 · 안내 줄. */
   const render = (): void => {
     if (!alive) return;
@@ -294,8 +301,10 @@ export const account: ScreenRender = (ctx, root) => {
   root.addEventListener('focusin', () => queueMicrotask(() => alive && syncPrompts()));
 
   const first = firstEmpty(form());
+  const firstPrompts = prompts(first);
+  shownPrompts = promptsKey(firstPrompts);
   return {
-    prompts: prompts(first),
+    prompts: firstPrompts,
     focus: card.fields[first],
     onKey(e) {
       // 입력칸 밖의 ⌫: 아무 일도 하지 않는다(입력칸 안의 ⌫는 메뉴가 이 화면까지 보내지 않는다 — 글자다)
