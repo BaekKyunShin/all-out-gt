@@ -55,7 +55,7 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 
 ## 랜딩 사이트 (`site/`)
 
-검색으로 들어오는 첫 화면. 배포에서 `/` = 랜딩(`site/index.html`), `/play/` = 게임(`index.html`, `noindex`). 개발 서버에서 랜딩은 `/site/`.
+검색으로 들어오는 첫 화면. 배포에서 `/` = 랜딩(`site/index.html`), `/play/` = 게임(`index.html`, `noindex`). 개발 서버에서 랜딩은 `/site/`. 검색용 파일은 `public/`의 `robots.txt`·`sitemap.xml`·`llms.txt`(AI 검색용 소개, 랜딩과 같은 사실만, 저장소 링크 없이).
 
 - 빌드: `vite.config.ts`의 두 입력(`game`·`site`) + `site/plugin.ts`(`landingSite`)가 끝에 HTML 두 장의 자리를 바꾸고(`dist/index.html` = 랜딩, `dist/play/index.html` = 게임), 랜딩에 차고 카드(`src/data/cars.ts`에서)·빌드 날짜·게임 키 목록·게임 첫 화면 JS·CSS 목록(`#game-assets`, 미리 받기용)을 채운다.
 - 랜딩 사진: `scripts/site/images.mjs`가 `docs/images`·`docs/screenshots`에서 잘라 `public/site/*.webp`를 만든다(첫 주석에 실행법). 차 사진은 게임의 차 썸네일을 그대로 쓴다.
@@ -144,7 +144,7 @@ api/         Vercel 함수 7개(signup·login·logout·me·nickname·records·bo
 
 ## 저장소
 
-깃헙 <https://github.com/BaekKyunShin/all-out-gt> (공개, 원격 `origin`. 2026-12-12 `apex-overdrive`에서 이름 변경 — 옛 주소는 깃헙이 넘겨 준다). 코드·직접 만든 콘텐츠는 CC BY-NC-SA 4.0(`LICENSE`), 외부 에셋은 각자의 라이선스(`credits.json`). **푸시도 사용자 승인 후.** README 스크린샷은 `scripts/docs/readme-shots.mjs`(배포 빌드를 4182에 띄우고 찍는다, 첫 주석에 실행법) → `docs/images/`.
+깃헙 <https://github.com/BaekKyunShin/all-out-gt> (공개, 원격 `origin`. 2026-12-12 `apex-overdrive`에서 이름 변경 — 옛 주소는 깃헙이 넘겨 준다). 코드·직접 만든 콘텐츠는 CC BY-NC-SA 4.0(`LICENSE`), 외부 에셋은 각자의 라이선스(`credits.json`). **푸시도 사용자 승인 후.** README 사진은 `docs/readme/`(맨 위 배너는 `docs/screenshots/sunset-coast-lambo-rear-34.jpg` + 로고, 갤러리는 `docs/screenshots`의 장면). `docs/images/`는 랜딩 사진 원본으로 쓰이니 지우지 않는다(`scripts/site/images.mjs`, 다시 찍기는 `scripts/docs/readme-shots.mjs`).
 
 ## 배포
 
