@@ -80,3 +80,8 @@
   line-height: 1.5;
   color: var(--faint);
 }
+/* 받는 중(「내 기록」을 처음 받는 동안): 랩 글자 줄 안의 빈 막대(킷 skelText) — 시각 한 개 폭. */
+.mn-next__skel {
+  width: calc(124 * var(--u));
+  min-width: 93px;
+}

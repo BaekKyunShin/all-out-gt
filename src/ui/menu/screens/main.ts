@@ -5,10 +5,10 @@ import { CARS } from '../../../data/cars';
 import { TRACKS } from '../../../data/tracks';
 import type { SaveData } from '../../../save/store';
 import { h } from '../../kit/dom';
-import { TRACK_MAP_H, cells, menuList, panel, trackHead } from '../../kit/parts';
+import { TRACK_MAP_H, cells, menuList, panel, skelText, trackHead } from '../../kit/parts';
 import { nextRace, type RaceBests } from '../model';
-import type { ScreenRender } from '../types';
-import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, isGuest } from './common';
+import type { MenuContext, ScreenRender } from '../types';
+import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, isGuest, watchRecordsLoad } from './common';
 import { trackHeadData } from './setupModel';
 
 /**
@@ -38,9 +38,10 @@ export const main: ScreenRender = (ctx, root) => {
     { enter: true },
   );
 
-  // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것. 손님이면 최고 랩 칸이 없다(온라인 기록판이 없으면 — 시험·옛 경로 —
-  // 로그인할 길이 없어 손님 꼴을 쓰지 않는다: isGuest).
-  nextRaceCard(root, ctx.save.data, ctx.on.records?.()?.race, isGuest(ctx.on));
+  // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것. 최고 랩 칸은 nextBest(손님 · 받는 중 · 못 받음 · 사본).
+  // 「내 기록」 받기가 바뀌거나 사본에 답이 합쳐져 이 트랙 최고 랩이 바뀌면 조용히 다시 그린다(기록 화면과 같은 규칙).
+  nextRaceCard(root, ctx.save.data, nextBest(ctx));
+  const offLoad = watchRecordsLoad(ctx, (copy) => nextRace(ctx.save.data, copy?.race).bestLap ?? '');
 
   // 크레딧(에셋 출처)은 큰 목록에 넣지 않고 조작 안내 줄의 한 칸으로 둔다: 메인 목록(다섯)의 바닥에 일시정지 화면이 맞춰져 있다(pause.css).
   const toCredits = (): void => ctx.go('credits');
@@ -53,15 +54,34 @@ export const main: ScreenRender = (ctx, root) => {
       if (!e.repeat) toCredits();
       return true;
     },
+    dispose: offLoad,
   };
 };
 
 /**
- * 「다음 레이스」 카드(메인 오른쪽 아래): 트랙 머리 → 조건 칸 → 차 │ 최고 랩. 레이스 최고 랩은 지금 계정의 사본(race)에서 읽는다.
- * guest = 로그인 전 꼴 — 최고 랩 칸이 없다(손님은 기록을 남기지 않는다 · 계정 기록 설계 4절).
+ * 「다음 레이스」 카드의 최고 랩 칸: 사본의 값(그 트랙 기록이 없으면 「아직 없음」) · 받는 중(빈 막대) · 없음.
+ * 없음 = 손님(기록을 남기지 않는다 — 계정 기록 설계 4절) 또는 「내 기록」을 못 받았는데 이 PC에 사본도 없을 때(모르는 것을 「아직 없음」이라 하지 않는다).
  */
-export function nextRaceCard(parent: Element, data: SaveData, race: RaceBests | undefined, guest = false): HTMLElement {
-  const next = nextRace(data, race);
+export type NextBest = { kind: 'copy'; race: RaceBests | undefined } | { kind: 'loading' } | { kind: 'none' };
+
+/**
+ * 지금 메인 카드의 최고 랩 칸(nextBest): 손님(온라인 기록판이 없으면 — 시험·옛 경로 — 로그인할 길이 없어 손님으로 치지 않는다: isGuest)이면 없음,
+ * 「내 기록」 받기(이 PC에 사본이 없을 때만 — on.recordsLoad)가 받는 중이면 빈 막대, 못 받았으면 없음, 아니면 사본.
+ */
+function nextBest(ctx: MenuContext): NextBest {
+  if (isGuest(ctx.on)) return { kind: 'none' };
+  const load = ctx.on.recordsLoad?.()?.state;
+  if (load === 'loading') return { kind: 'loading' };
+  if (load === 'failed') return { kind: 'none' };
+  return { kind: 'copy', race: ctx.on.records?.()?.race };
+}
+
+/**
+ * 「다음 레이스」 카드(메인 오른쪽 아래): 트랙 머리 → 조건 칸 → 차 │ 최고 랩. 최고 랩 칸은 best(NextBest) — 사본이면 그 트랙의 레이스 최고 랩,
+ * 받는 중이면 그 자리에 빈 막대(랩 글자 줄 그대로 — 답이 와도 카드 높이가 같다), 없음이면 칸째로 없다.
+ */
+export function nextRaceCard(parent: Element, data: SaveData, best: NextBest): HTMLElement {
+  const next = nextRace(data, best.kind === 'copy' ? best.race : undefined);
   const card = panel(parent, 'mn-next k-enter');
   card.setAttribute('role', 'group');
   card.setAttribute('aria-label', '다음 레이스');
@@ -75,9 +95,12 @@ export function nextRaceCard(parent: Element, data: SaveData, race: RaceBests | 
   const car = h('div', 'mn-next__car', foot);
   h('span', 'k-label', car, next.carBrand);
   h('span', 'mn-next__model k-wide', car, next.carModel);
-  if (guest) return card;
-  const best = h('div', 'mn-next__best', foot);
-  h('span', 'k-label', best, '최고 랩');
-  h('span', `mn-next__lap k-num${next.bestLap ? '' : ' is-empty'}`, best, next.bestLap ?? '아직 없음');
+  if (best.kind === 'none') return card;
+  const cell = h('div', 'mn-next__best', foot);
+  h('span', 'k-label', cell, '최고 랩');
+  if (best.kind === 'loading') {
+    cell.setAttribute('aria-busy', 'true');
+    skelText(cell, 'mn-next__lap', 'mn-next__skel');
+  } else h('span', `mn-next__lap k-num${next.bestLap ? '' : ' is-empty'}`, cell, next.bestLap ?? '아직 없음');
   return card;
 }

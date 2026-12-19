@@ -262,14 +262,14 @@ describe('메인 — 방향키 포커스', () => {
     for (const part of ['크레센트 베이 서킷', '노을', '맑음', '7대', '911 GT3 RS', '아직 없음']) expect(text).toContain(part);
   });
 
-  it('"다음 레이스" 손님 꼴(nextRaceCard guest): 최고 랩 칸이 없다 — 손님은 기록을 남기지 않는다(트랙·조건·차는 그대로)', () => {
+  it('"다음 레이스" 손님 꼴(nextRaceCard 최고 랩 칸 없음): 최고 랩 칸이 없다 — 손님은 기록을 남기지 않는다(트랙·조건·차는 그대로)', () => {
     const save = new SaveStore(null);
-    const card = nextRaceCard(host, save.data, undefined, true);
+    const card = nextRaceCard(host, save.data, { kind: 'none' });
     expect(card.querySelector('.mn-next__best')).toBeNull();
     for (const part of ['크레센트 베이 서킷', '노을', '맑음', '7대', 'Aventador SVJ']) expect(card.textContent).toContain(part);
     expect(card.textContent).not.toContain('최고 랩');
     // 로그인한 계정은 기록이 없어도 칸이 있다(「아직 없음」)
-    expect(nextRaceCard(host, save.data, undefined).querySelector('.mn-next__best')?.textContent).toBe('최고 랩아직 없음');
+    expect(nextRaceCard(host, save.data, { kind: 'copy', race: undefined }).querySelector('.mn-next__best')?.textContent).toBe('최고 랩아직 없음');
   });
 
   it('메인의 "다음 레이스": 손님(온라인 기록판이 있고 로그인 전)이면 손님 꼴, 로그인하면 최고 랩 칸 — 온라인 기록판이 없으면(옛 경로) 지금 꼴', () => {

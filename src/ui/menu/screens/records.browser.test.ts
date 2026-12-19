@@ -720,13 +720,14 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
 
   it('기록 화면을 떠나면 듣지 않는다(다시 그릴 때는 새 화면이 이어 듣는다)', async () => {
     m.load = loading;
-    m.menu.show('main');
+    // 듣지 않는 화면(설정)에서 연다 — 메인도 「다음 레이스」 카드 때문에 듣는다
+    m.menu.show('settings');
     m.menu.go('records');
     expect(m.loadListeners.size).toBe(1);
     m.setLoad(undefined);
     expect(m.loadListeners.size).toBe(1);
     await press('{Escape}');
-    expect(m.screen()).toBe('main');
+    expect(m.screen()).toBe('settings');
     expect(m.loadListeners.size).toBe(0);
   });
 });
