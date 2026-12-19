@@ -106,7 +106,7 @@ function still(view: HTMLElement, was: Still): void {
  * ── 로그인 문 (계정 기록 설계 4절) ───────────────────────────────────────
  *   손님(온라인 기록판이 있고 로그인 전)이 기록 도전·기록·랭킹을 열려 하면 `open`이 계정 화면을 대신 연다(까닭 한 줄 — 화면마다 검사하지 않는다).
  *   로그인하면 가려던 화면으로(`closeAccount`), Esc는 계정 화면을 연 화면으로(출발이 문에 걸렸으면 그 앞 화면 — 문에 걸린 화면은 이력에서 뺀다). 뒤로는 로그인 문에 닿지 않는다(그사이 로그아웃했으면
- *   이력의 로그인해야 열리는 화면을 건너뛴다). 기록 도전 출발(`begin` — 설정의 출발 · 품질 안내 · App의 다시 열린 바로 출발)과
+ *   이력의 로그인해야 열리는 화면을 건너뛴다). 기록 도전 출발(`start` — 설정의 출발 · 품질 안내 · App의 다시 열린 바로 출발)과
  *   다시 시작(결과·일시정지의 ⌫)도 그사이 다른 탭에서 로그아웃했으면 문을 지난다(기록 도전 설정을 열려 한 것과 같다 — 자동 주행만 문 없이).
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
@@ -190,11 +190,6 @@ export class Menu {
   go(screen: MenuScreen): void {
     this.history.leave({ screen: this.screen, memo: this.focus.mark() }, screen);
     this.open(screen);
-  }
-
-  /** 출발(화면의 ctx.startRace·startChallenge와 같다 — App이 품질을 바꾼 뒤 마지막 설정으로 출발할 때도 로그인 문을 지나게). */
-  start(kind: RaceKind): void {
-    this.begin(kind);
   }
 
   /**
@@ -340,8 +335,8 @@ export class Menu {
         this.save.update((d) => (d.last.paint = this.paint));
         this.on.preview(this.car.id, this.paint);
       },
-      startRace: () => this.begin('race'),
-      startChallenge: () => this.begin('challenge'),
+      startRace: () => this.start('race'),
+      startChallenge: () => this.start('challenge'),
       restart: () => {
         // 기록 도전 다시 시작도 로그인 문을 지난다: 그사이 다른 탭에서 로그아웃했으면 메뉴로 돌아가 기록 도전 설정을 연다(문이 계정 화면으로).
         // 자동 주행은 손님도 메모리 사본으로 달리므로 문 없이 다시 시작한다(주행 중 ⌫와 같다).
@@ -366,12 +361,13 @@ export class Menu {
   }
 
   /**
-   * 출발(레이스·기록 도전): 처음 출발할 때 이 PC에 낮은 품질을 권하면 먼저 묻는다(답하면 qualityAdvice가 비어 다시 묻지 않는다).
+   * 출발(레이스·기록 도전 — 화면의 ctx.startRace·startChallenge, App이 품질을 바꾼 뒤 마지막 설정으로 출발할 때도 이 길이라 로그인 문을 지난다):
+   * 처음 출발할 때 이 PC에 낮은 품질을 권하면 먼저 묻는다(답하면 qualityAdvice가 비어 다시 묻지 않는다).
    * 품질 안내 화면은 preparing(지금 준비 중인 종류)으로 출발한다.
    * 기록 도전은 로그인 문을 지난다(그사이 다른 탭에서 로그아웃했으면 기록 도전 설정을 열려 한 것처럼 계정 화면 — 로그인하면 설정).
    * 메뉴가 숨어 있으면(App의 다시 열린 바로 출발) 메인 위에 연다(배경은 메인 구도, Esc로 메인).
    */
-  private begin(kind: RaceKind): void {
+  start(kind: RaceKind): void {
     if (kind === 'challenge' && this.loginGate('challenge')) {
       if (!this.visible) this.show('main');
       this.open('challenge');

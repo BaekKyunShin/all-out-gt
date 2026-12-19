@@ -124,8 +124,8 @@ export const CARD_FIELDS: Readonly<Record<CardMode, readonly CardField[]>> = {
  * 닉네임을 물을 때가 됐나: 마지막 입력에서 400ms가 지났고 한글 조합 중이 아니다.
  * 조합 중의 글자(「다」를 치는 동안의 「ㄷ」)는 낱자라 규칙에 걸린다 — 조합이 끝나야(compositionend) 센다.
  */
-export function nickCheckDue(lastInputAt: number, now: number, composing = false, delay = NICK_CHECK_DELAY_MS): boolean {
-  return !composing && now - lastInputAt >= delay;
+export function nickCheckDue(lastInputAt: number, now: number, composing = false): boolean {
+  return !composing && now - lastInputAt >= NICK_CHECK_DELAY_MS;
 }
 
 /** 브라우저에서 먼저 보는 규칙(서버와 같은 코드). 규칙에 맞으면 'ask' — 중복·금칙어는 서버에 묻는다. */

@@ -16,7 +16,6 @@ export function frame(root: HTMLElement, title: string): HTMLElement {
  * 「이동」은 한 줄 안의 단추를 ←→로 옮길 때 쓴다(5.8 검토: 같은 키에 화면마다 다른 이름을 쓰지 않는다).
  */
 export const MOVE_V: Prompt = { keys: ['↑', '↓'], label: '항목' };
-export const MOVE_ALL: Prompt = { keys: ['↑', '↓', '←', '→'], label: '이동' };
 export const SELECT: Prompt = { keys: ['Enter'], label: '선택' };
 
 export function backPrompt(ctx: MenuContext, label = '뒤로'): Prompt {

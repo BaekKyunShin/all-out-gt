@@ -271,14 +271,12 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       const goalRow = h('div', 'mn-setup__row mn-setup__goal k-enter', rows);
       goalRow.setAttribute('role', 'group');
       goalRow.setAttribute('aria-label', '목표');
-      const goalKey = h('span', 'mn-setup__k mn-setup__goal-k', goalRow, '목표');
-      goalKey.setAttribute('aria-hidden', 'true');
+      h('span', 'mn-setup__k mn-setup__goal-k', goalRow, '목표').setAttribute('aria-hidden', 'true');
       const goalBody = h('div', 'mn-setup__goal-body', goalRow);
       goalBody.setAttribute('aria-live', 'polite');
       let goalValue = h('span', 'mn-setup__goal-v', goalBody);
       const goalNotes = h('div', 'mn-setup__goal-notes', goalBody);
-      const warnings = storageWarnings(ctx);
-      for (const warn of warnings) h('p', 'mn-warn mn-setup__warn', goalBody, warn);
+      for (const warn of storageWarnings(ctx)) h('p', 'mn-warn mn-setup__warn', goalBody, warn);
 
       function drawSurface(): void {
         surface.replaceChildren(h('span', '', undefined, surfaceLine(last.weather)));

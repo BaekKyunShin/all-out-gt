@@ -34,13 +34,12 @@ export type RankLineView =
   | { kind: 'pending' }
   | {
       kind: 'rank';
-      /** 순위(쉼표 묶음)와 그 숫자. */
+      /** 순위(쉼표 묶음). */
       rank: string;
-      rankN: number;
       /** 그 코스의 인원(「1,284명」). */
       total: string;
       /** 순위가 올랐다(▲): 이전 순위와 오른 폭. 그대로·내려감(올리는 사이 남이 앞지른 경합 때뿐)은 숫자만. */
-      move?: { from: string; fromN: number; by: string };
+      move?: { from: string; by: string };
       /** 이 코스에 처음 오름(「12위로 등장」). */
       debut?: true;
     }
@@ -62,10 +61,10 @@ export function rankLineView(state: RankState | undefined, outcome: ChallengeOut
       return { kind: 'note', text: RANK_TEXT[state.kind] };
     case 'rank': {
       const { rank, prevRank } = state;
-      const base = { kind: 'rank' as const, rank: countText(rank), rankN: rank, total: `${countText(state.total)}명` };
+      const base = { kind: 'rank' as const, rank: countText(rank), total: `${countText(state.total)}명` };
       if (prevRank === undefined) return { ...base, debut: true };
       if (prevRank <= rank) return base;
-      return { ...base, move: { from: countText(prevRank), fromN: prevRank, by: countText(prevRank - rank) } };
+      return { ...base, move: { from: countText(prevRank), by: countText(prevRank - rank) } };
     }
   }
 }

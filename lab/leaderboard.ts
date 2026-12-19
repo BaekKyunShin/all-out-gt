@@ -59,7 +59,7 @@ import { CLASS_TABS, boardView, type ClassTab } from '../src/ui/online/boardMode
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
 
 /*
- * 온라인 기록판 시안(설계 2-0 · 계획 Task 5.2): 모든 상태를 가짜 데이터로 한 페이지에서 고른다. 게임에는 아직 붙이지 않는다.
+ * 온라인 기록판 시안(설계 2-0 · 계획 Task 5.2): 모든 상태를 가짜 데이터로 한 페이지에서 고른다.
  * 화면 부품은 src/ui/online(게임이 그대로 쓴다), 이 파일은 가짜 데이터·메뉴 틀(가림막·조작 안내 줄·포커스 판)·배경판만.
  * 배경판(lab/plates): 실제 게임(높은 품질)에서 UI를 걷고 찍은 장면 — 메뉴 = 기록 화면 구도, 결과 = 기록 도전 결승 직후.
  *
@@ -723,9 +723,6 @@ const SECTIONS: { title: string; states: State[] }[] = [
       { name: 'settings-long', what: '긴 닉네임(12자)으로 로그인', show: () => showSettings({ kind: 'member', nickname: '오늘도한계를넘는드라이버' }, 'remove') },
     ],
   },
-];
-
-SECTIONS.push(
   {
     title: '계정 기록 — 로그인 요구(손님이 고르면 계정 카드가 대신 열림)',
     states: [
@@ -762,7 +759,7 @@ SECTIONS.push(
       },
     ],
   },
-);
+];
 
 /** 못 받음: 「다시 불러오기」를 누르면 받는 중(빈 막대)으로 다시 그렸다가 1.2초 뒤 다시 못 받음(실제 게임은 RecordSync 상태 — App recordsLoadOf). */
 function showRecordsFailed(): void {

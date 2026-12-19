@@ -26,33 +26,31 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
     expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }, 'best')).toEqual({
       kind: 'rank',
       rank: '12',
-      rankN: 12,
       total: '1,284명',
-      move: { from: '37', fromN: 37, by: '25' },
+      move: { from: '37', by: '25' },
     });
   });
 
   it('처음 오름(이전 순위 없음)은 등장', () => {
-    expect(rankLineView({ kind: 'rank', rank: 12, total: 1284, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '12', rankN: 12, total: '1,284명', debut: true });
+    expect(rankLineView({ kind: 'rank', rank: 12, total: 1284, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '12', total: '1,284명', debut: true });
   });
 
   it('그대로면 지금 순위만', () => {
-    expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 12, total: 40, lapMs: 1 }, 'best')).toEqual({ kind: 'rank', rank: '12', rankN: 12, total: '40명' });
+    expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 12, total: 40, lapMs: 1 }, 'best')).toEqual({ kind: 'rank', rank: '12', total: '40명' });
   });
 
   it('내려감(올리는 사이 남이 앞지른 경합)도 딱지 없이 숫자만 — 신기록 순간에 ▼를 보이지 않는다', () => {
-    expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 10, total: 40, lapMs: 1 }, 'best')).toEqual({ kind: 'rank', rank: '12', rankN: 12, total: '40명' });
+    expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 10, total: 40, lapMs: 1 }, 'best')).toEqual({ kind: 'rank', rank: '12', total: '40명' });
   });
 
   it('1~3위도 숫자만 — 메달은 랭킹 화면에만(사용자 결정 2026-12-13)', () => {
     expect(rankLineView({ kind: 'rank', rank: 1, prevRank: 3, total: 40, lapMs: 1 }, 'best')).toEqual({
       kind: 'rank',
       rank: '1',
-      rankN: 1,
       total: '40명',
-      move: { from: '3', fromN: 3, by: '2' },
+      move: { from: '3', by: '2' },
     });
-    expect(rankLineView({ kind: 'rank', rank: 3, total: 40, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '3', rankN: 3, total: '40명', debut: true });
+    expect(rankLineView({ kind: 'rank', rank: 3, total: 40, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '3', total: '40명', debut: true });
   });
 
   it('못 올림·새 버전·확인 안 됨은 안내(두 문장이면 문장마다 한 줄)', () => {
