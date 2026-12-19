@@ -587,11 +587,11 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
   it('못 올림 줄은 로그인 여부로 문구를 고르고(setSignedIn), 결과 판이 떠 있는 동안 로그인 상태가 바뀌면 그 줄만 다시 쓴다', () => {
     hud.setSignedIn(false);
     hud.showChallengeResult({ ...BEST, online: { kind: 'failed' } });
-    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다. 다시 로그인하면 올립니다');
+    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다\n다시 로그인하면 올립니다');
     const root = q('.hud-cr');
     const rows = q('.hud-cr__rows');
     hud.setSignedIn(true);
-    expect(part('.ol-rank__text')).toBe('랭킹에 올리지 못했습니다. 나중에 다시 올립니다');
+    expect(part('.ol-rank__text')).toBe('랭킹에 올리지 못했습니다\n나중에 다시 올립니다');
     expect(q('.hud-cr')).toBe(root);
     expect(q('.hud-cr__rows')).toBe(rows);
     expect(root.dataset.rank).toBe('failed');
@@ -600,7 +600,7 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     hud.setSignedIn(true);
     expect(q('.ol-rank__text')).toBe(text);
     hud.setSignedIn(false);
-    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다. 다시 로그인하면 올립니다');
+    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다\n다시 로그인하면 올립니다');
     // 다시 로그인해 올라간 순위가 오면 순위(로그인 여부와 상관없이)
     settlePop();
     hud.setChallengeRank(UP);
@@ -608,13 +608,20 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(part('.ol-rank__now')).toBe('12위');
   });
 
-  it('안내 줄이 두 줄로 감기면 문장 사이에서 나뉜다(문장마다 한 줄 — 끝 낱말 하나만 떨어지지 않게)', () => {
+  it.each([
+    [1920, 1080],
+    [1024, 768],
+  ] as const)('%i×%i: 두 문장 안내는 늘 두 줄 — 문장마다 한 줄(마침표 없이 이어지지 않게, 문장 가운데서 감기지 않게)', async (w, h) => {
+    await page.viewport(w, h);
     hud.setSignedIn(false);
-    hud.showChallengeResult({ ...BEST, online: { kind: 'failed' } });
-    const sentences = [...host.querySelectorAll<HTMLElement>('.ol-rank__text .ol-rank__sentence')];
-    expect(sentences.map((s) => s.textContent)).toEqual(['로그아웃되어 랭킹에 올리지 못했습니다.', '다시 로그인하면 올립니다']);
-    const line = parseFloat(getComputedStyle(q('.ol-rank__text')).lineHeight);
-    for (const s of sentences) expect(s.getBoundingClientRect().height, s.textContent ?? '').toBeLessThan(line * 1.5);
+    for (const state of [{ kind: 'failed' }, { kind: 'version' }] as const) {
+      hud.showChallengeResult({ ...BEST, online: state });
+      const text = q('.ol-rank__text');
+      const line = parseFloat(getComputedStyle(text).lineHeight);
+      const height = text.getBoundingClientRect().height;
+      expect(height, state.kind).toBeGreaterThan(line * 1.5);
+      expect(height, state.kind).toBeLessThan(line * 2.5);
+    }
   });
 
   it('같은 상태가 다시 와도 줄을 다시 짓지 않는다(연출이 처음부터 다시 돌지 않게)', () => {

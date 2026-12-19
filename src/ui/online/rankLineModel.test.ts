@@ -55,19 +55,23 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
     expect(rankLineView({ kind: 'rank', rank: 3, total: 40, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '3', rankN: 3, total: '40명', debut: true });
   });
 
-  it('못 올림·새 버전·확인 안 됨은 한 줄 안내', () => {
-    expect(rankLineView({ kind: 'failed' }, 'best')).toEqual({ kind: 'note', text: RANK_TEXT.failed });
-    expect(rankLineView({ kind: 'version' }, 'best')).toEqual({ kind: 'note', text: '새 버전이 나왔습니다. 새로 고침하고 다시 달려 주세요' });
+  it('못 올림·새 버전·확인 안 됨은 안내(두 문장이면 문장마다 한 줄)', () => {
+    expect(rankLineView({ kind: 'failed' }, 'best')).toEqual({ kind: 'note', text: '랭킹에 올리지 못했습니다\n나중에 다시 올립니다' });
+    expect(rankLineView({ kind: 'version' }, 'best')).toEqual({ kind: 'note', text: '새 버전이 나왔습니다\n새로 고침하고 다시 달려 주세요' });
     expect(rankLineView({ kind: 'rejected' }, 'best')).toEqual({ kind: 'note', text: '기록을 확인하지 못해 랭킹에 올리지 않았습니다' });
   });
 
   it('못 올림인데 지금 로그아웃 상태면(signedIn 거짓) 그 까닭과 다시 로그인하면 올린다는 한 줄 — 다른 상태는 로그인 여부와 상관없다', () => {
-    expect(rankLineView({ kind: 'failed' }, 'best', false)).toEqual({ kind: 'note', text: '로그아웃되어 랭킹에 올리지 못했습니다. 다시 로그인하면 올립니다' });
+    expect(rankLineView({ kind: 'failed' }, 'best', false)).toEqual({ kind: 'note', text: '로그아웃되어 랭킹에 올리지 못했습니다\n다시 로그인하면 올립니다' });
     expect(rankLineView({ kind: 'failed' }, 'first', true)).toEqual({ kind: 'note', text: RANK_TEXT.failed });
     expect(rankLineView({ kind: 'version' }, 'best', false)).toEqual({ kind: 'note', text: RANK_TEXT.version });
     expect(rankLineView({ kind: 'rejected' }, 'best', false)).toEqual({ kind: 'note', text: RANK_TEXT.rejected });
     expect(rankLineView({ kind: 'pending' }, 'best', false)).toEqual({ kind: 'pending' });
     expect(rankLineView({ kind: 'failed' }, 'slower', false)).toBeUndefined();
+  });
+
+  it('안내 줄은 마침표 없이(게임의 다른 안내 줄과 같다) — 두 문장은 줄을 나눠 잇는다', () => {
+    for (const t of Object.values(RANK_TEXT)) for (const line of t.split('\n')) expect(line, t).not.toMatch(/[.。]/);
   });
 
   it('화면에 「타임 트라이얼」·「고스트」를 쓰지 않는다', () => {
