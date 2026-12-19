@@ -13,7 +13,7 @@
   --bar: clamp(4vh, calc((100vh - 100vw / 2.39) / 2), 16vh);
   --bars: 0;
   /* 조작 안내 줄(메뉴의 .mn-bar)의 자리: 바닥에서 --safe-y, 키캡 한 줄 높이. 건너뛰기 안내가 여기에 선다. */
-  --prompt-h: max(22px, calc(28 * var(--u)));
+  --prompt-h: var(--key-h);
   --prompt-top: calc(var(--safe-y) + var(--prompt-h));
   position: absolute;
   inset: 0;

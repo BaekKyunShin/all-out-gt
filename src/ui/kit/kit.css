@@ -575,8 +575,8 @@
 .k-key {
   display: inline-grid;
   place-items: center;
-  min-width: max(22px, calc(28 * var(--u)));
-  height: max(22px, calc(28 * var(--u)));
+  min-width: var(--key-h);
+  height: var(--key-h);
   padding: 0 max(6px, calc(8 * var(--u)));
   border-radius: var(--r-plate);
   background: rgba(var(--paper-rgb), 0.07);

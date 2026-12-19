@@ -154,7 +154,7 @@
   right: var(--safe-x);
   bottom: var(--safe-y);
   z-index: 2;
-  min-height: max(22px, calc(28 * var(--u)));
+  min-height: var(--key-h);
 }
 /* 타이틀: 안내가 "시작" 하나뿐이라 조금 크게. */
 .mn[data-screen='title'] .mn-bar .k-prompt {
