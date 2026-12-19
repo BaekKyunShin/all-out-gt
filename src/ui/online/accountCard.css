@@ -278,32 +278,7 @@
   opacity: 0.35;
 }
 
-/* 보내는 중: 단추 바닥을 오가는 진행 막대(글자색 — 흰 판 위면 먹색). */
-.ol-card__submit.is-busy {
-  cursor: progress;
-}
-
-.ol-card__submit.is-busy::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 32%;
-  height: max(2px, calc(3 * var(--u)));
-  border-radius: 2px;
-  background: currentColor;
-  opacity: 0.7;
-  animation: ol-busy 1.1s cubic-bezier(0.6, 0, 0.4, 1) infinite;
-}
-
-@keyframes ol-busy {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(320%);
-  }
-}
+/* 보내는 중의 진행 막대는 킷 .k-btn.is-busy. */
 
 .ol-card.is-busy .ol-input,
 .ol-card.is-busy .ol-field__k {
@@ -315,16 +290,13 @@
     animation-name: k-fade;
   }
 
-  .ol-dot,
-  .ol-card__submit.is-busy::after {
-    animation: none;
-  }
-
   .ol-dot {
+    animation: none;
     opacity: 0.7;
   }
 
-  .ol-card__submit.is-busy::after {
+  /* 멈춘 진행 막대는 단추 가운데에. */
+  .ol-card .ol-card__submit.is-busy::after {
     left: 34%;
   }
 }

@@ -12,13 +12,7 @@
   margin-top: calc(6 * var(--u));
   padding-top: calc(12 * var(--u));
   border-top: 1px solid var(--hair);
-  animation: ol-rank-in 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) 0.36s both;
-}
-
-@keyframes ol-rank-in {
-  from {
-    opacity: 0;
-  }
+  animation: ol-fade 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) 0.36s both;
 }
 
 /* 왼쪽: 「랭킹」 + 그 코스의 인원(작게) */
@@ -161,7 +155,6 @@
   animation-delay: 0.55s;
 }
 
-
 @keyframes ol-fade {
   from {
     opacity: 0;
@@ -190,7 +183,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ol-rank,
   .ol-rank[data-kind='rank'] :is(.ol-rank__total, .ol-rank__from, .ol-rank__arrow, .ol-rank__now, .ol-rank__by) {
     animation-name: ol-fade;
   }

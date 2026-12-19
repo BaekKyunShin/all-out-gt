@@ -1096,7 +1096,7 @@
 }
 
 .hud-results__row.is-player .hud-results__best.is-fastest {
-  color: #7a1fd0;
+  color: var(--best-ink);
 }
 
 /* 표 아래 한 줄(로그인 전 레이스의 안내 — ResultInfo.note): 헤어라인 아래, 줄의 글자 왼쪽 끝(순위 숫자)에 맞춘다. 줄들 다음 차례로 들어온다. */

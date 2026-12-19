@@ -271,7 +271,7 @@
 }
 
 .ol-lb__row.is-me .ol-lb__time.is-leader {
-  color: #7a1fd0;
+  color: var(--best-ink);
 }
 
 /* 10위 밖의 내 줄 앞: 건너뛴 줄들 */
@@ -334,17 +334,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ol-lb__row {
-    animation-name: ol-fade-only;
+    animation-name: k-fade;
   }
 
   .ol-lb__tab {
     transition: none;
-  }
-}
-
-@keyframes ol-fade-only {
-  from {
-    opacity: 0;
   }
 }
 
