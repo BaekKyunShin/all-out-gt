@@ -7,12 +7,12 @@ import type { GhostStore } from '../../../save/ghostStore';
 import { RELOAD_LABEL, STORAGE_WARNING, SURFACE_NAME } from '../../copy';
 import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
-import { TRACK_MAP_H, button, focusable, trackHead } from '../../kit/parts';
+import { TRACK_MAP_H, button, focusable, skelText, trackHead } from '../../kit/parts';
 import type { Prompt } from '../../kit/promptBar';
 import { unitGap } from '../model';
 import type { MenuContext, MenuRecords, RecordsLoad, ScreenHandle, ScreenRender } from '../types';
 import { challengeCells, type ChallengeCell } from './challengeModel';
-import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey } from './common';
+import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey, watchRecordsLoad } from './common';
 import { recordsBoardCourse } from './leaderboardModel';
 import { CAREER_K, CELL_K, careerStats, recordEntries, type RecordEntry, type Stat } from './recordsModel';
 import { trackHeadData } from './setupModel';
@@ -34,23 +34,13 @@ function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLEl
   return row;
 }
 
-/**
- * 받는 중의 값 자리: 빈 막대(킷 .k-skel — 가짜 숫자 대신). 막대는 그 자리 값과 같은 글자 줄(line = 값의 클래스 — 글자 크기·줄 높이) 안에
- * 글자처럼 서서, 답이 와 값이 들어와도 칸 높이가 그대로다. bar로 막대 크기를 준다(records.css).
- */
-function skel(parent: Element, line: string, bar: string): void {
-  const el = h('span', `${line} mn-rec__skelline`, parent);
-  el.setAttribute('aria-hidden', 'true');
-  h('span', `k-skel ${bar}`, el);
-}
-
-/** 받는 중의 이름표 + 빈 막대 칸 줄(statCells와 같은 짜임). */
+/** 받는 중의 이름표 + 빈 막대 칸 줄(statCells와 같은 짜임 — 막대 크기는 records.css). */
 function skelCells(parent: Element, labels: readonly string[], cls: string): void {
   const row = h('div', `k-cells ${cls}`, parent);
   for (const k of labels) {
     const cell = h('div', 'k-cell', row);
     h('span', 'k-cell__k', cell, k);
-    skel(cell, 'k-cell__v', 'mn-rec__skel');
+    skelText(cell, 'k-cell__v', 'mn-rec__skel');
   }
 }
 
@@ -68,7 +58,7 @@ function skeletonSection(parent: Element, e: RecordEntry): void {
   const hero = h('div', 'mn-record__hero', sec);
   const lap = h('div', 'mn-record__lap', hero);
   h('span', 'k-label', lap, '최고 랩');
-  skel(lap, 'mn-record__v', 'mn-record__skel-v');
+  skelText(lap, 'mn-record__v', 'mn-record__skel-v');
   // 차 그림 자리(비워 둔다 — 답이 와도 칸 높이가 그대로)
   h('span', 'mn-record__thumb', hero).setAttribute('aria-hidden', 'true');
   const table = h('div', 'mn-record__table', sec);
@@ -79,8 +69,8 @@ function skeletonSection(parent: Element, e: RecordEntry): void {
     const cell = h('span', 'mn-record__chal-cell', row);
     h('span', 'mn-record__chal-s', cell, SURFACE_NAME[surface]);
     // 시각 · 그 차(두 줄 — 기록이 있는 칸과 같은 글자 줄)
-    skel(cell, 'mn-record__chal-v', 'mn-record__skel-chal');
-    skel(cell, 'mn-record__chal-car', 'mn-record__skel-car');
+    skelText(cell, 'mn-record__chal-v', 'mn-record__skel-chal');
+    skelText(cell, 'mn-record__chal-car', 'mn-record__skel-car');
   }
 }
 
@@ -181,12 +171,19 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
  * 옮기고 목록이 그 트랙 칸을 따라간다. 기록 도전 줄에서 Enter는 그 트랙의 기록 도전 설정(조작 안내 줄의 Enter도 따라 바뀐다),
  * 온라인 기록판이 있으면 L은 그 트랙에서 내 기록이 있는 노면의 랭킹(「L 랭킹」 — 기록 도전 줄에 있을 때만, 지금 날씨의 노면 먼저).
  * 「내 기록」 받기(ctx.on.recordsLoad — 이 PC에 사본이 없을 때만): 받는 중이면 같은 짜임의 빈 막대(포커스 없음, Esc만),
- * 못 받았으면 한 줄 + 다시 불러오기(failedRecords). 받기 상태가 바뀌거나 사본에 답이 합쳐져 보이는 값이 바뀌면 조용히 다시 그린다(redrawOnLoad).
+ * 못 받았으면 한 줄 + 다시 불러오기(failedRecords). 받기 상태가 바뀌거나 사본에 답이 합쳐져 보이는 값(sheetPrint)이 바뀌면 조용히 다시 그린다(watchRecordsLoad).
  */
 export const records: ScreenRender = (ctx, root) => {
   const load = ctx.on.recordsLoad?.();
   const handle = load?.state === 'failed' ? failedRecords(ctx, root, load) : recordSheet(ctx, root, load?.state === 'loading');
-  return redrawOnLoad(ctx, load?.state, handle);
+  const off = watchRecordsLoad(ctx, sheetPrint);
+  return {
+    ...handle,
+    dispose() {
+      handle.dispose?.();
+      off();
+    },
+  };
 };
 
 /** 기록지에 보이는 사본 값의 지문: 트랙 칸(최고 랩·차·조건) · 기록 도전 칸 · 통산 · 저장 경고. */
@@ -199,28 +196,6 @@ function sheetPrint(copy: MenuRecords | undefined): string {
     copy?.race.stats() ?? NO_STATS,
     copy ? copy.race.persistent && copy.ghosts.persistent : true,
   ]);
-}
-
-/**
- * 「내 기록」 받기 알림마다 그린 것과 견줘 조용히 다시 그린다(ctx.redraw — 진입 연출 없이 스크롤·포커스 자리 그대로):
- * 받기 상태(drawn — 받는 중 · 못 받음 · 없음 = 사본)가 달라졌으면(받는 중 → 채움, 못 받음 → 다시 불러오기 → 받는 중),
- * 사본을 보는 중이면 답이 합쳐져 보이는 값(sheetPrint)이 바뀌었을 때만(설계 9-2 「사본을 먼저 그리고 답이 오면 채운다」).
- * 사본을 보다 사본이 없어지면(다른 탭 로그아웃) 보던 기록 그대로 둔다.
- */
-function redrawOnLoad(ctx: MenuContext, drawn: RecordsLoad['state'] | undefined, handle: ScreenHandle): ScreenHandle {
-  const shown = drawn ? undefined : sheetPrint(ctx.on.records?.());
-  const off = ctx.on.onRecordsLoad?.(() => {
-    if (ctx.on.recordsLoad?.()?.state !== drawn) return ctx.redraw();
-    const copy = ctx.on.records?.();
-    if (!drawn && copy && sheetPrint(copy) !== shown) ctx.redraw();
-  });
-  return {
-    ...handle,
-    dispose() {
-      handle.dispose?.();
-      off?.();
-    },
-  };
 }
 
 /** 기록지(사본 — loading이면 같은 짜임의 빈 막대). */

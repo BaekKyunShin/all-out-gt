@@ -608,6 +608,18 @@ button.k-prompt:focus-visible {
   background: linear-gradient(90deg, rgba(var(--paper-rgb), 0.06) 0%, rgba(var(--paper-rgb), 0.13) 50%, rgba(var(--paper-rgb), 0.06) 100%) fixed 0 0 / 200vw 100%;
   animation: k-skel-sweep 1.6s linear infinite;
 }
+/*
+ * 글자 줄 안의 빈 막대(skelText): 막대가 그 자리 값의 글자 줄(값의 클래스를 같이 달아 글자 크기·줄 높이가 같다) 안에 글자처럼 선다 —
+ * 줄 높이는 글자가 정하므로 답이 와 값이 들어와도 칸 높이가 그대로다. 막대 높이는 글자 크기 비례(--bar-h), 숫자 높이(≈ 0.7em)의 가운데.
+ */
+.k-skelline {
+  --bar-h: 0.6em;
+}
+.k-skelline > .k-skel {
+  display: inline-block;
+  height: var(--bar-h);
+  vertical-align: calc((0.7em - var(--bar-h)) / 2);
+}
 @keyframes k-skel-sweep {
   from {
     background-position: 100vw 0;

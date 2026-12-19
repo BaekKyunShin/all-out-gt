@@ -2,7 +2,7 @@ import type { BoardCourse } from '../../../online/api';
 import { h } from '../../kit/dom';
 import { isSelectCode } from '../../kit/focusNav';
 import type { Prompt } from '../../kit/promptBar';
-import type { MenuContext, MenuHandlers } from '../types';
+import type { MenuContext, MenuHandlers, MenuRecords } from '../types';
 import { BOARD_TEXT } from './leaderboardModel';
 
 /** 화면 제목 + 본문 틀: 제목은 모든 화면에서 같은 자리(왼쪽 정렬선, 위 안전 여백). */
@@ -78,4 +78,24 @@ export function boardKey(ctx: MenuContext, e: KeyboardEvent, course: () => Board
 function openBoard(ctx: MenuContext, course: () => BoardCourse | undefined): void {
   const c = course();
   if (c) ctx.openLeaderboard(c);
+}
+
+/**
+ * 「내 기록」 받기(on.recordsLoad — 이 PC에 그 계정의 사본이 없을 때만 받는 중 · 못 받음)를 보이는 화면이 바뀐 것을 다시 그리게 듣는다(on.onRecordsLoad):
+ * 받기 상태(받는 중 · 못 받음 · 없음 = 사본)가 지난번과 다르거나, 사본을 보는 중이면 그 화면에 보이는 사본 값의 지문(print)이 달라졌을 때만 draw
+ * (기본 ctx.redraw — 진입 연출 없이 스크롤·포커스 자리 그대로. 화면 안의 몇 칸만 고치면 그 함수). 같은 상태로 다시 알려도 그대로다.
+ * 사본을 보다 사본이 없어지면(다른 탭 로그아웃) 보던 것 그대로 둔다. 돌려주는 함수로 끊는다(화면의 dispose).
+ */
+export function watchRecordsLoad(ctx: MenuContext, print: (copy: MenuRecords | undefined) => string, draw: () => void = () => ctx.redraw()): () => void {
+  let state = ctx.on.recordsLoad?.()?.state;
+  let shown = print(ctx.on.records?.());
+  const off = ctx.on.onRecordsLoad?.(() => {
+    const now = ctx.on.recordsLoad?.()?.state;
+    const copy = ctx.on.records?.();
+    if (now === state && (now !== undefined || !copy || print(copy) === shown)) return;
+    state = now;
+    shown = print(copy);
+    draw();
+  });
+  return () => off?.();
 }
