@@ -6,6 +6,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import { outcomeView } from '../../app/challengeOutcome';
 import type { SubmitResult } from '../../save/ghostStore';
 import { ControlsHint } from './ControlsHint';
+import { HOLD_NOTE_TEXT } from './HoldNote';
 import { Hud } from './Hud';
 import { RANK_LATE_ROLL_MS } from '../online/rankLine';
 import { RANK_TEXT } from '../online/rankLineModel';
@@ -866,6 +867,35 @@ describe('조작 안내: 다시 시작 키(setRetryKey)', () => {
     } finally {
       wide.remove();
       await page.viewport(before.width, before.height);
+    }
+  });
+});
+
+describe('신호등을 붙잡는 동안의 한 줄(setHoldNote)', () => {
+  it('「내 기록을 불러오는 중」 글자만 옅게 숨쉰다(불투명도 0.6 ↔ 0.9, 약 1.6초 — 길게 붙잡아도 멈춘 것처럼 보이지 않게). 판은 그대로', () => {
+    hud.setHoldNote(true);
+    const words = q('.hud-hold__text');
+    expect(words.textContent).toBe(HOLD_NOTE_TEXT);
+    expect(q('.hud-hold').textContent).toBe(HOLD_NOTE_TEXT);
+    const [breathe] = words.getAnimations() as CSSAnimation[];
+    expect(breathe?.animationName).toBe('hud-hold-breathe');
+    const timing = breathe!.effect!.getComputedTiming();
+    expect(timing.iterations).toBe(Infinity);
+    expect(Number(timing.duration) * (timing.direction === 'alternate' ? 2 : 1)).toBeCloseTo(1600, -2);
+    const opacities = (breathe!.effect as KeyframeEffect).getKeyframes().map((k) => Number(k.opacity));
+    expect(Math.min(...opacities)).toBeCloseTo(0.6, 2);
+    expect(Math.max(...opacities)).toBeCloseTo(0.9, 2);
+    expect(q('.hud-hold').getAnimations()).toEqual([]);
+  });
+
+  it('움직임 줄이기 설정이면 숨쉬지 않는다', async () => {
+    const session = cdp();
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    try {
+      hud.setHoldNote(true);
+      expect(q('.hud-hold__text').getAnimations()).toEqual([]);
+    } finally {
+      await session.send('Emulation.setEmulatedMedia', { features: [] });
     }
   });
 });

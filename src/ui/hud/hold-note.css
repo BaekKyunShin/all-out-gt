@@ -1,6 +1,7 @@
 /*
  * 신호등을 붙잡은 동안의 한 줄(HoldNote): 신호등 판(.hud-lights)과 같은 자리·같은 판(.hud-panel) — 붙잡는 동안 신호등 판은 숨는다.
- * 높이는 신호등 판과 같다(위아래 여백 11u + 등 18u). 글자는 흐린 흰색(상태 안내 — 알림이 아니다).
+ * 높이는 신호등 판과 같다(위아래 여백 11u + 등 18u). 글자는 흐린 흰색(상태 안내 — 알림이 아니다)이고 옅게 숨쉰다(불투명도 0.6 ↔ 0.9, 1.6초에 한 번 —
+ * 길게(최대 8초) 붙잡아도 멈춘 것처럼 보이지 않게). 판은 숨쉬지 않는다. 움직임 줄이기 설정이면 숨쉬지 않는다.
  */
 .hud-hold {
   position: absolute;
@@ -16,4 +17,20 @@
   font-weight: 600;
   white-space: nowrap;
   color: rgba(var(--paper-rgb), 0.86);
+}
+.hud-hold__text {
+  animation: hud-hold-breathe 0.8s ease-in-out infinite alternate;
+}
+@keyframes hud-hold-breathe {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-hold__text {
+    animation: none;
+  }
 }
