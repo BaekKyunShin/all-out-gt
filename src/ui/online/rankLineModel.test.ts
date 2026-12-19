@@ -57,7 +57,7 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
 
   it('못 올림·새 버전·확인 안 됨은 안내(두 문장이면 문장마다 한 줄)', () => {
     expect(rankLineView({ kind: 'failed' }, 'best')).toEqual({ kind: 'note', text: '랭킹에 올리지 못했습니다\n나중에 다시 올립니다' });
-    expect(rankLineView({ kind: 'version' }, 'best')).toEqual({ kind: 'note', text: '새 버전이 나왔습니다\n새로 고침하고 다시 달려 주세요' });
+    expect(rankLineView({ kind: 'version' }, 'best')).toEqual({ kind: 'note', text: '새 버전이 나와 랭킹에 올리지 못했습니다\n새로 고침하고 다시 달려 주세요' });
     expect(rankLineView({ kind: 'rejected' }, 'best')).toEqual({ kind: 'note', text: '기록을 확인하지 못해 랭킹에 올리지 않았습니다' });
   });
 
