@@ -24,7 +24,7 @@ ALL OUT GT는 PC 브라우저에서 바로 즐기는 3D 레이싱 게임입니�
 ## 시작하기
 
 1. [all-out-gt.vercel.app](https://all-out-gt.vercel.app)에서 **게임 시작**을 누릅니다.
-2. 타이틀 화면에서 <kbd>Enter</kbd>를 누르고 **레이스 시작** 또는 **기록 도전**을 고릅니다.
+2. 타이틀 화면에서 <kbd>Enter</kbd>를 누르고 **레이스 시작** 또는 **기록 도전**을 고릅니다. 기록 도전은 로그인하면 할 수 있어요.
 3. 차와 서킷, 조건을 정한 뒤 **출발**을 누릅니다.
 
 ## 조작법
@@ -90,9 +90,9 @@ npm test        # 단위 테스트
 npm run build   # 배포용 빌드
 ```
 
-개발 서버는 첫 주소(`/`)가 바로 게임이고, 랜딩 사이트는 `/site/`에 있습니다. 게임 주소에 `?track=city&tod=night&weather=rain`을 붙이면 메뉴 없이 그 조건으로 바로 출발합니다. 다른 주소 옵션은 [`CLAUDE.md`](CLAUDE.md)에 정리해 두었어요.
+개발 서버는 첫 주소(`/`)가 바로 게임이고, 랜딩 사이트는 `/site/`에 있습니다. 로그인과 랭킹 API(`/api`)도 개발 서버가 같이 받아요(DB는 저장소 안 `.pglite/` 폴더). 게임 주소에 `?track=city&tod=night&weather=rain`을 붙이면 메뉴 없이 그 조건으로 바로 출발합니다. 다른 주소 옵션은 [`CLAUDE.md`](CLAUDE.md)에 정리해 두었어요.
 
-TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 없이 DOM과 CSS로 짰고, 차 물리는 화면 렌더링과 별도로 120Hz로 계산합니다. AI 차도 플레이어와 같은 물리로 달리고, 엔진음은 녹음 파일 없이 코드로 합성해요.
+TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 없이 DOM과 CSS로 짰고, 차 물리는 화면 렌더링과 별도로 120Hz로 계산합니다. AI 차도 플레이어와 같은 물리로 달리고, 엔진음은 녹음 파일 없이 코드로 합성해요. 온라인 랭킹은 브라우저가 보낸 랩을 그대로 믿지 않고, 서버가 조작 기록을 같은 물리로 다시 달려 검증합니다.
 
 <details>
 <summary>폴더 구조</summary>
@@ -107,7 +107,10 @@ TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 �
 | `src/audio` | 엔진음 합성 |
 | `src/data` | 차, 서킷, 조건 데이터 |
 | `src/input` | 키보드 입력 |
-| `src/save` | 설정과 기록 저장 |
+| `src/save` | 설정 저장, 계정 기록의 PC 사본 |
+| `src/online` | 로그인, 기록 주고받기, 랭킹 올리기 |
+| `server/` | 서버: 계정, 기록 검증, 랭킹 |
+| `api/` | Vercel 함수(서버 처리기를 부른다) |
 | `site/` | 랜딩 사이트 |
 | `lab/` | 차, 트랙 등을 따로 띄워 보는 개발용 페이지 |
 | `e2e/` | Playwright 브라우저 테스트 |
