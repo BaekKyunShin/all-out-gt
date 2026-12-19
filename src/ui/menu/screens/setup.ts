@@ -92,6 +92,8 @@ function storageWarnings(ctx: MenuContext): string[] {
  * 날씨 줄 아래 접지력 대신 어느 노면 기록과 겨루는지 한 문장, 그 아래 목표 줄
  * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락) + 저장 경고. 출발은 기록 도전으로.
  * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 랭킹(조작 안내 줄 「L 랭킹」 — 「Esc 뒤로」 앞).
+ * 「내 기록」을 처음 받는 중(이 PC에 사본이 없을 때 — 기록 화면과 같은 규칙)이면 레이스 최고 랩 · 목표 자리에 빈 막대, 못 받았는데 사본도 없으면
+ * 그 칸을 감추고, 받기 상태나 사본 값이 바뀌면 그 칸만 조용히 고친다(watchRecordsLoad). 받는 중에도 출발은 막지 않는다.
  * 고르는 데 필요 없는 설명(시간대가 기록에 영향이 없다, 레이스 기록과 따로 센다)은 쓰지 않는다(사용자 결정 2026-12-05).
  */
 export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'): ScreenRender {
@@ -268,25 +270,44 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       const goalRow = h('div', 'mn-setup__row mn-setup__goal k-enter', rows);
       goalRow.setAttribute('role', 'group');
       goalRow.setAttribute('aria-label', '목표');
-      h('span', 'mn-setup__k mn-setup__goal-k', goalRow, '목표').setAttribute('aria-hidden', 'true');
+      const goalKey = h('span', 'mn-setup__k mn-setup__goal-k', goalRow, '목표');
+      goalKey.setAttribute('aria-hidden', 'true');
       const goalBody = h('div', 'mn-setup__goal-body', goalRow);
       goalBody.setAttribute('aria-live', 'polite');
-      const goalValue = h('span', 'mn-setup__goal-v', goalBody);
+      let goalValue = h('span', 'mn-setup__goal-v', goalBody);
       const goalNotes = h('div', 'mn-setup__goal-notes', goalBody);
-      for (const warn of storageWarnings(ctx)) h('p', 'mn-warn mn-setup__warn', goalBody, warn);
+      const warnings = storageWarnings(ctx);
+      for (const warn of warnings) h('p', 'mn-warn mn-setup__warn', goalBody, warn);
 
       function drawSurface(): void {
         surface.replaceChildren(h('span', '', undefined, surfaceLine(last.weather)));
       }
+      /**
+       * 목표 칸(이 칸의 최고 기록 + 맥락). 「내 기록」을 받는 중이면 목표 시각 자리에 빈 막대(첫 기록이라 말하지 않는다), 못 받았는데 사본도 없으면
+       * 목표를 감춘다(저장 경고가 있으면 그 줄만 남는다).
+       */
       function drawGoal(): void {
-        const slot = track ? ctx.on.records?.()?.ghosts.slot(track.id, surfaceOf(last.weather)) : undefined;
-        const t = challengeTarget(slot, { carId: ctx.car.id, assists: save.data.settings.assists });
-        goalValue.textContent = t.time ?? t.goal;
-        goalValue.className = t.time ? 'mn-setup__goal-v k-num' : 'mn-setup__goal-v is-empty';
-        goalNotes.replaceChildren(...t.notes.map(goalNote));
-        goalBody.classList.toggle('is-single', noteLines(t.notes) === 1);
+        const state = loadState();
+        const unknown = state === 'failed';
+        goalRow.hidden = unknown && warnings.length === 0;
+        goalKey.hidden = unknown;
+        if (state === 'loading') goalBody.setAttribute('aria-busy', 'true');
+        else goalBody.removeAttribute('aria-busy');
+        const slot = track && ctx.on.records?.()?.ghosts.slot(track.id, surfaceOf(last.weather));
+        const t = state ? undefined : challengeTarget(slot, { carId: ctx.car.id, assists: save.data.settings.assists });
+        const value =
+          state === 'loading'
+            ? skelText(goalBody, 'mn-setup__goal-v', 'mn-setup__skel-goal')
+            : h('span', `mn-setup__goal-v${t?.time ? ' k-num' : ' is-empty'}`, undefined, t ? (t.time ?? t.goal) : '');
+        value.hidden = unknown;
+        goalValue.replaceWith(value);
+        goalValue = value;
+        const notes = t?.notes ?? [];
+        goalNotes.replaceChildren(...notes.map(goalNote));
+        goalBody.classList.toggle('is-single', noteLines(notes) === 1);
       }
       redraw.push(drawSurface, drawGoal);
+      recordDraws.push(drawGoal);
       drawSurface();
       drawGoal();
     }

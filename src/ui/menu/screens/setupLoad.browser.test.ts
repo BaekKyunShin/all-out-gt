@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import type { GhostEntry } from '../../../save/ghostStore';
+import { STILL_MOTION } from '../../../save/ghostTestKit';
+import { SIM_VERSION } from '../../../sim/version';
 import type { RecordsLoad } from '../types';
 import { mount, raceAt, type Mounted } from './screenTestKit';
 
@@ -95,5 +98,108 @@ describe('레이스 설정 — 최고 랩(「내 기록」 받기)', () => {
     m.menu.show('setup');
     await userEvent.click(m.$$('.mn-setup__tracks .k-seg__opt')[1]!);
     expect(best().querySelectorAll('.k-skel')).toHaveLength(2);
+  });
+});
+
+/** 기록 도전 기록 한 칸(해안 코스 마른 노면, 911). */
+const ghost = (over: Partial<GhostEntry> = {}): GhostEntry => ({
+  format: 1,
+  sim: SIM_VERSION,
+  trackId: 'coast',
+  surface: 'dry',
+  carId: 'porsche-911-gt3-rs',
+  paint: -1,
+  timeOfDay: 'day',
+  weather: 'clear',
+  assists: 0,
+  lapMs: 92410,
+  date: '2026-12-05T00:00:00.000Z',
+  motion: STILL_MOTION,
+  inputs: 'AAAA',
+  marks: '',
+  ...over,
+});
+
+describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
+  const goal = (): HTMLElement => m.$('.mn-setup__goal')!;
+  /** 해안 코스 · 맑음(마른 노면 칸). */
+  const openChallenge = (): void => {
+    m.save.update((d) => {
+      d.last.trackId = 'coast';
+      d.last.weather = 'clear';
+    });
+    m.menu.show('challenge');
+  };
+
+  it('받는 중: 목표 자리에 빈 막대 — 「이번 주행이 첫 기록이 됩니다」라고 말하지 않는다', () => {
+    m.load = loading;
+    openChallenge();
+    expect(shown(goal())).toBe(true);
+    expect(text('.mn-setup__goal-k')).toBe('목표');
+    expect(m.$('.mn-setup__goal-body')!.getAttribute('aria-busy')).toBe('true');
+    expect(goal().querySelector('.mn-setup__goal-v .k-skel')).not.toBeNull();
+    expect(goal().textContent).toBe('목표');
+  });
+
+  it('못 받음(사본도 없음): 목표 칸을 감춘다', () => {
+    m.load = failed;
+    openChallenge();
+    expect(shown(goal())).toBe(false);
+    expect(m.$('.mn-setup')!.textContent).not.toContain('첫 기록');
+  });
+
+  it('받는 중 → 답이 오면 목표만 조용히 채운다(화면 그대로 — 포커스 출발) · 못 받음이면 감추고 다시 받으면 보인다', () => {
+    m.load = loading;
+    openChallenge();
+    const body = m.$('.mn-setup');
+    m.ghosts.submit(ghost({ carId: 'mazda-rx7' }));
+    m.setLoad(undefined);
+    expect(m.$('.mn-setup')).toBe(body);
+    expect(m.$('.mn-setup__goal-body')!.hasAttribute('aria-busy')).toBe(false);
+    expect(text('.mn-setup__goal-v')).toBe('1:32.410');
+    expect(m.texts('.mn-setup__goal-note')).toEqual(['Mazda RX-7 Spirit R로 세운 기록']);
+    expect(m.focused()?.textContent).toBe('출발');
+    m.setLoad(failed);
+    expect(shown(goal())).toBe(false);
+    m.setLoad(undefined);
+    expect(shown(goal())).toBe(true);
+    expect(text('.mn-setup__goal-v')).toBe('1:32.410');
+  });
+
+  it('받은 뒤 이 칸에 기록이 없으면 그때 첫 기록 한 줄', () => {
+    m.load = loading;
+    openChallenge();
+    m.setLoad(undefined);
+    expect(text('.mn-setup__goal-v')).toBe('이번 주행이 첫 기록이 됩니다');
+  });
+
+  it('사본을 보는 중 답이 합쳐져 이 칸 목표가 바뀌면 고친다', () => {
+    m.ghosts.submit(ghost());
+    openChallenge();
+    expect(text('.mn-setup__goal-v')).toBe('1:32.410');
+    m.ghosts.submit(ghost({ lapMs: 90001 }));
+    m.setLoad(undefined);
+    expect(text('.mn-setup__goal-v')).toBe('1:30.001');
+  });
+
+  it('날씨를 바꿔도 받는 중이면 빈 막대 그대로', async () => {
+    m.load = loading;
+    openChallenge();
+    await userEvent.click(m.$$('.mn-setup__cond .k-seg__opt').find((o) => o.textContent === '비')!);
+    expect(goal().querySelector('.mn-setup__goal-v .k-skel')).not.toBeNull();
+    expect(goal().textContent).toBe('목표');
+  });
+
+  it('받는 중의 목표 줄은 목표 시각이 들어온 줄과 높이·자리가 같다', async () => {
+    m.load = loading;
+    openChallenge();
+    await settle();
+    const before = goal().getBoundingClientRect();
+    m.ghosts.submit(ghost());
+    m.setLoad(undefined);
+    await settle();
+    const after = goal().getBoundingClientRect();
+    expect(after.height).toBeCloseTo(before.height, 1);
+    expect(after.top).toBeCloseTo(before.top, 1);
   });
 });
