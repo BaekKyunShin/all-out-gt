@@ -126,6 +126,33 @@ describe('메인 「다음 레이스」 — 받기가 바뀌면 조용히 다시
   });
 });
 
+describe('메인 「다음 레이스」 — 최고 랩은 트랙의 기록(B10a · C17c 검토)', () => {
+  it.each([
+    [1920, 1080],
+    [1024, 768],
+  ] as const)('%i×%i: 「최고 랩」은 트랙 머리 줄 오른쪽 끝에 서고, 차 줄에는 차만 있다(차 이름 옆이라 그 차 기록처럼 읽히지 않게)', async (w, h) => {
+    await page.viewport(w, h);
+    // 다른 차(911)로 낸 기록 — 고른 차는 기본(Aventador SVJ)
+    m.race.add(raceAt(m.save.data.last.trackId, 61804, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
+    m.menu.show('main');
+    await settle();
+    const head = m.$('.mn-next__head')!;
+    const cell = best()!;
+    expect(head.contains(cell)).toBe(true);
+    expect(head.querySelector('.k-track')).not.toBeNull();
+    expect(cell.textContent).toBe('최고 랩1:01.804');
+    expect(m.$('.mn-next__car')!.textContent).toBe('LamborghiniAventador SVJ');
+    expect(m.$$('.mn-next .mn-next__best')).toHaveLength(1);
+    // 트랙 머리와 한 줄: 세로로 트랙 머리 안, 가로로 카드 안쪽 오른쪽 끝(조건 칸 줄 오른쪽 끝과 같은 선)
+    const t = head.querySelector('.k-track')!.getBoundingClientRect();
+    const c = cell.getBoundingClientRect();
+    expect(c.top).toBeGreaterThanOrEqual(t.top - 1);
+    expect(c.bottom).toBeLessThanOrEqual(t.bottom + 1);
+    expect(c.right).toBeCloseTo(m.$('.mn-next__cells')!.getBoundingClientRect().right, 0);
+    expect(c.left).toBeGreaterThan(head.querySelector('.k-track__name')!.getBoundingClientRect().right);
+  });
+});
+
 describe('메인 「다음 레이스」 — 조작 안내 줄과의 자리', () => {
   /** 배치가 자리 잡을 때까지(글꼴 · 진입 연출 · 크기 관찰). */
   async function laid(): Promise<void> {

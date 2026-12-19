@@ -99,7 +99,7 @@ function nextBest(ctx: MenuContext): NextBest {
 }
 
 /**
- * 「다음 레이스」 카드(메인 오른쪽 아래): 트랙 머리 → 조건 칸 → 차 │ 최고 랩. 최고 랩 칸은 best(NextBest) — 사본이면 그 트랙의 레이스 최고 랩,
+ * 「다음 레이스」 카드(메인 오른쪽 아래): 트랙 머리 │ 최고 랩 → 조건 칸 → 차. 최고 랩 칸은 best(NextBest) — 사본이면 그 트랙의 레이스 최고 랩,
  * 받는 중이면 그 자리에 빈 막대(랩 글자 줄 그대로 — 답이 와도 카드 높이가 같다), 없음이면 칸째로 없다.
  */
 export function nextRaceCard(parent: Element, data: SaveData, best: NextBest): HTMLElement {
@@ -108,21 +108,24 @@ export function nextRaceCard(parent: Element, data: SaveData, best: NextBest): H
   card.setAttribute('role', 'group');
   card.setAttribute('aria-label', '다음 레이스');
   h('div', 'k-label mn-next__label', card, '다음 레이스');
-  // 트랙 머리(지도 + 이름 + 영문·길이): 기록·레이스 설정과 같은 부품.
+  // 머리 줄: 트랙 머리(지도 + 이름 + 영문·길이 — 기록·레이스 설정과 같은 부품) + 오른쪽 끝에 그 트랙의 최고 랩.
+  // 최고 랩은 트랙 기록이라(어느 차로 냈든) 트랙 줄에 둔다 — 차 이름 옆이면 고른 차의 기록처럼 읽힌다(B10a 검토).
+  const head = h('div', 'mn-next__head', card);
   const track = TRACKS.find((t) => t.id === data.last.trackId);
-  if (track) trackHead(card).set(trackHeadData(track, TRACK_MAP_H.sm));
-  else h('div', 'k-track__name', card, next.track);
+  if (track) trackHead(head).set(trackHeadData(track, TRACK_MAP_H.sm));
+  else h('div', 'k-track__name', head, next.track);
+  if (best.kind !== 'none') {
+    const cell = h('div', 'mn-next__best', head);
+    h('span', 'k-label', cell, '최고 랩');
+    if (best.kind === 'loading') {
+      cell.setAttribute('aria-busy', 'true');
+      skelText(cell, 'mn-next__lap', 'mn-next__skel');
+    } else h('span', `mn-next__lap k-num${next.bestLap ? '' : ' is-empty'}`, cell, next.bestLap ?? '아직 없음');
+  }
   cells(card, next.cells, 'mn-next__cells');
-  const foot = h('div', 'mn-next__foot', card);
-  const car = h('div', 'mn-next__car', foot);
+  // 아래 줄: 차만.
+  const car = h('div', 'mn-next__car', card);
   h('span', 'k-label', car, next.carBrand);
   h('span', 'mn-next__model k-wide', car, next.carModel);
-  if (best.kind === 'none') return card;
-  const cell = h('div', 'mn-next__best', foot);
-  h('span', 'k-label', cell, '최고 랩');
-  if (best.kind === 'loading') {
-    cell.setAttribute('aria-busy', 'true');
-    skelText(cell, 'mn-next__lap', 'mn-next__skel');
-  } else h('span', `mn-next__lap k-num${next.bestLap ? '' : ' is-empty'}`, cell, next.bestLap ?? '아직 없음');
   return card;
 }

@@ -51,19 +51,24 @@
 .mn-next__cells .k-cell {
   flex: 1 1 0;
 }
-.mn-next__foot {
+/* 머리 줄: 트랙 머리(남는 폭을 다 쓴다) + 오른쪽 끝에 그 트랙의 최고 랩(기록 화면의 머리 줄 오른쪽 차 이름과 같은 짜임). */
+.mn-next__head {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--s-24);
-  margin-top: var(--s-16);
 }
-.mn-next__car,
-.mn-next__best {
+.mn-next__head .k-track {
+  flex: 1 1 auto;
+}
+.mn-next__car {
   display: grid;
   gap: var(--s-4);
+  margin-top: var(--s-16);
 }
 .mn-next__best {
+  display: grid;
+  flex: none;
+  gap: var(--s-4);
   justify-items: end;
   text-align: right;
 }
