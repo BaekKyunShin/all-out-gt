@@ -18,6 +18,28 @@
   width: auto;
 }
 
+/*
+ * 로그인한 계정(오른쪽 위): 이름표 「계정」 + 닉네임 한 줄(맨 글자 — 판·설명 없음, 눌러서 가는 곳 없음). 로고와 같은 높이 띠의 세로 가운데,
+ * 「다음 레이스」 카드와 같은 오른쪽 선. 닉네임은 12자까지라 줄이지 않는다.
+ */
+.mn-who {
+  position: absolute;
+  right: var(--safe-x);
+  top: round(var(--safe-y), 1px);
+  height: round(max(44px, calc(60 * var(--u))), 1px);
+  display: grid;
+  grid-auto-flow: column;
+  align-content: center;
+  align-items: baseline;
+  column-gap: var(--s-12);
+  white-space: nowrap;
+}
+.mn-who__nick {
+  font-size: var(--fs-20);
+  font-weight: 700;
+  color: var(--paper);
+}
+
 /* 목록: 글자의 왼쪽 끝이 정렬선(96u)에 오도록 판의 안쪽 여백만큼 왼쪽으로 뺀다. */
 .mn-main__nav {
   position: absolute;

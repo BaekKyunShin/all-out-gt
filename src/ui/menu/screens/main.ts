@@ -12,7 +12,7 @@ import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, isGuest, watchRecordsLoad
 import { trackHeadData } from './setupModel';
 
 /**
- * 메인: 상자 없는 큰 글자 목록(왼쪽 정렬선) + 오른쪽 아래 "다음 레이스" 요약. 가운데·오른쪽 위는 비운다.
+ * 메인: 상자 없는 큰 글자 목록(왼쪽 정렬선) + 오른쪽 아래 "다음 레이스" 요약. 가운데는 비우고, 오른쪽 위에는 로그인했을 때만 계정 한 줄.
  * 조작 안내 줄의 C는 크레딧(에셋 출처와 라이선스).
  */
 export const main: ScreenRender = (ctx, root) => {
@@ -23,6 +23,15 @@ export const main: ScreenRender = (ctx, root) => {
   logo.setAttribute('width', String(LOGO_SIZE.w));
   logo.setAttribute('height', String(LOGO_SIZE.h));
   logo.src = logoUrl();
+
+  // 로그인한 계정(오른쪽 위 한 줄 — PC방에서 앞사람이 로그아웃하지 않고 갔는지, 다른 PC에서 잘 들어왔는지 바로 알게). 손님이면 없다
+  // (로그인 문 · 설정의 계정 줄이 있다). 눌러서 가는 곳은 없다(로그아웃은 설정에서).
+  const account = ctx.on.online?.account;
+  if (account?.nickname !== undefined) {
+    const who = h('div', 'mn-who k-enter', root);
+    h('span', 'k-label', who, '계정');
+    h('span', 'mn-who__nick', who, account.nickname);
+  }
 
   const nav = h('nav', 'mn-main__nav', root);
   nav.setAttribute('aria-label', '메인 메뉴');
@@ -43,6 +52,12 @@ export const main: ScreenRender = (ctx, root) => {
   const card = nextRaceCard(root, ctx.save.data, nextBest(ctx));
   const offLoad = watchRecordsLoad(ctx, (copy) => nextRace(ctx.save.data, copy?.race).bestLap ?? '');
   const offLift = liftOverPrompts(card, root);
+  // 로그인 상태가 바뀌면(다른 탭의 로그인·로그아웃 · 받은 기록의 계정으로 바로잡기) 계정 줄과 카드의 손님 꼴이 달라진다: 조용히 다시 그린다.
+  const signedIn = (): string => (account?.nickname === undefined ? '' : `${account.id}:${account.nickname}`);
+  const shownAccount = signedIn();
+  const offAccount = account?.subscribe(() => {
+    if (signedIn() !== shownAccount) ctx.redraw();
+  });
 
   // 크레딧(에셋 출처)은 큰 목록에 넣지 않고 조작 안내 줄의 한 칸으로 둔다: 메인 목록(다섯)의 바닥에 일시정지 화면이 맞춰져 있다(pause.css).
   const toCredits = (): void => ctx.go('credits');
@@ -58,6 +73,7 @@ export const main: ScreenRender = (ctx, root) => {
     dispose() {
       offLoad();
       offLift();
+      offAccount?.();
     },
   };
 };

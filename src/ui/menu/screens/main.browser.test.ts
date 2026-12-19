@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import type { RecordsLoad } from '../types';
-import { mount, press, raceAt, type Mounted } from './screenTestKit';
+import { AccountState } from '../../../online/account';
+import type { MenuOnline, RecordsLoad } from '../types';
+import { memberAccount, memoryStorage, mount, press, raceAt, type Mounted } from './screenTestKit';
 
 let m: Mounted;
 beforeEach(() => {
@@ -150,6 +151,98 @@ describe('메인 「다음 레이스」 — 최고 랩은 트랙의 기록(B10a 
     expect(c.bottom).toBeLessThanOrEqual(t.bottom + 1);
     expect(c.right).toBeCloseTo(m.$('.mn-next__cells')!.getBoundingClientRect().right, 0);
     expect(c.left).toBeGreaterThan(head.querySelector('.k-track__name')!.getBoundingClientRect().right);
+  });
+});
+
+describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
+  /** 온라인 기록판이 있는 메뉴(계정 상태 account). 로그인했으면 사본도 있다. */
+  function online(account: AccountState): void {
+    m.online = {
+      api: {} as MenuOnline['api'],
+      account,
+      loggedIn: () => {},
+      accountDeleted: () => {},
+      resultShown: () => false,
+      onResult: () => () => {},
+      challengeCourse: () => undefined,
+      onUploaded: () => () => {},
+    };
+    m.guest = account.nickname === undefined;
+  }
+  const who = (): HTMLElement | null => m.$('.mn-who');
+
+  it.each([
+    [1920, 1080],
+    [1280, 800],
+    [1024, 768],
+  ] as const)('%i×%i: 이름표 「계정」 + 닉네임 — 로고 · 「다음 레이스」 카드 · 조작 안내 줄과 겹치지 않고 카드와 같은 오른쪽 선에 선다', async (w, h) => {
+    await page.viewport(w, h);
+    online(memberAccount());
+    m.fullscreen = true;
+    m.menu.show('main');
+    await settle();
+    const el = who()!;
+    expect(el.textContent).toBe('계정달리는거북이');
+    expect(el.querySelector('.k-label')!.textContent).toBe('계정');
+    // 눌러서 가는 곳이 없다(로그아웃은 설정에서)
+    expect(el.querySelector('button, a, .k-f')).toBeNull();
+    const r = el.getBoundingClientRect();
+    expect(r.top).toBeGreaterThanOrEqual(0);
+    expect(r.right).toBeCloseTo(m.$('.mn-next')!.getBoundingClientRect().right, 0);
+    const overlaps = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    for (const sel of ['.mn-brand', '.mn-next', '.mn-main__nav', '.mn-bar']) expect(overlaps(r, m.$(sel)!.getBoundingClientRect()), sel).toBe(false);
+    // 로고와 같은 높이 띠(로고의 세로 가운데 안에)
+    const logo = m.$('.mn-brand')!.getBoundingClientRect();
+    const mid = (r.top + r.bottom) / 2;
+    expect(mid).toBeGreaterThan(logo.top);
+    expect(mid).toBeLessThan(logo.bottom);
+  });
+
+  it('손님이면 아무것도 없다 · 온라인 기록판이 없으면(옛 경로) 없다', () => {
+    online(new AccountState(memoryStorage()));
+    m.menu.show('main');
+    expect(who()).toBeNull();
+    m.online = undefined;
+    m.guest = false;
+    m.menu.show('main');
+    expect(who()).toBeNull();
+  });
+
+  it('로그인 상태가 바뀌면(다른 탭 로그인 · 로그아웃 · 다른 계정으로 바로잡기) 메인을 조용히 다시 그린다 — 카드의 손님 꼴도 함께', async () => {
+    const account = new AccountState(memoryStorage());
+    online(account);
+    m.menu.show('main');
+    await press('{ArrowDown}');
+    const focused = m.focused()!.textContent;
+    expect(who()).toBeNull();
+    expect(best()).toBeNull();
+    account.set({ id: 1, nickname: '달리는거북이' });
+    m.guest = false;
+    expect(who()!.textContent).toBe('계정달리는거북이');
+    expect(best()).not.toBeNull();
+    expect(m.$$('.mn-screen .k-enter')).toHaveLength(0);
+    expect(m.focused()!.textContent).toBe(focused);
+    account.set({ id: 2, nickname: '바다거북' });
+    expect(who()!.textContent).toBe('계정바다거북');
+    const screen = m.$('.mn-screen');
+    // 같은 계정으로 다시 알려도 그대로
+    account.set({ id: 2, nickname: '바다거북' });
+    expect(m.$('.mn-screen')).toBe(screen);
+    account.clear();
+    m.guest = true;
+    expect(who()).toBeNull();
+    expect(best()).toBeNull();
+  });
+
+  it('메인을 떠나면 로그인 바뀜을 듣지 않는다', async () => {
+    const account = memberAccount();
+    online(account);
+    m.menu.show('main');
+    await press('{ArrowDown}{ArrowDown}{Enter}');
+    expect(m.screen()).toBe('garage');
+    const garage = m.$('.mn-screen');
+    account.clear();
+    expect(m.$('.mn-screen')).toBe(garage);
   });
 });
 
