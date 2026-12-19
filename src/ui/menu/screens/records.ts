@@ -271,20 +271,24 @@ function recordSheet(ctx: MenuContext, root: HTMLElement, loading: boolean): Scr
 
   /**
    * 방향키로 옮긴 줄의 트랙 칸을 보인다: 칸이 목록에 다 들어가면 칸째로(트랙 이름부터), 아니면 그 줄을 목록 바닥에 붙여
-   * 줄 위로 칸을 되도록 많이. 마우스로 올렸을 때는 움직이지 않는다(목록이 포인터 밑에서 미끄러지지 않게).
+   * 줄 위로 칸을 되도록 많이. 바닥은 목록 끝 흐림 띠 위(목록의 scroll-padding-bottom — 줄과 흰 판이 흐림에 깔리지 않게)다.
+   * 끝까지 내려가 흐림이 걷히면 목록이 더 내려가지 않아 그 자리 그대로다. 마우스로 올렸을 때는 움직이지 않는다(목록이 포인터 밑에서 미끄러지지 않게).
    */
   const reveal = (): void => {
     const row = ctx.focus.current;
     const sec = row?.closest<HTMLElement>('.mn-record');
     if (!row || !sec || !list.contains(sec)) return;
     const area = list.getBoundingClientRect();
+    const bottom = area.bottom - (parseFloat(getComputedStyle(list).scrollPaddingBottom) || 0);
     const box = sec.getBoundingClientRect();
-    if (box.height > area.height) {
-      list.scrollTop += row.getBoundingClientRect().bottom - area.bottom;
+    if (box.height > bottom - area.top) {
+      // 줄 아래끝을 바닥에 — 아주 낮은 창에서 줄이 바닥 위에 다 들어가지 않으면 줄 위끝이 목록 위끝에 남는 데까지만
+      const r = row.getBoundingClientRect();
+      list.scrollTop += Math.min(r.bottom - bottom, r.top - area.top);
       return;
     }
     if (box.top < area.top) list.scrollTop -= area.top - box.top;
-    else if (box.bottom > area.bottom) list.scrollTop += box.bottom - area.bottom;
+    else if (box.bottom > bottom) list.scrollTop += box.bottom - bottom;
   };
 
   // 목록이 넘치면 아래에 더 있을 때 목록 끝을 흐리게 지운다(끝까지 내리면 걷힌다). 진입 연출의 이동에 속지 않게 배치 높이로 잰다.

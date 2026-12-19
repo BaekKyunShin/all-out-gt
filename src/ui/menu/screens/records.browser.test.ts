@@ -160,6 +160,7 @@ describe('기록 — 기록이 있을 때', () => {
 
 describe('기록 — 화면보다 길 때', () => {
   it('목록만 스크롤된다: 방향키로 줄을 옮기면 목록이 그 트랙 칸을 따라간다. 통산 통계는 제자리', async () => {
+    await page.viewport(1280, 800);
     m.race.add(raceAt('coast', 83184, lap));
     m.race.add(raceAt('city', 83184, lap));
     m.race.add(raceAt('proving', 61240, lap));
@@ -187,16 +188,17 @@ describe('기록 — 화면보다 길 때', () => {
     }
     const atLast = list.scrollTop;
     expect(atLast).toBeGreaterThan(0);
-    // 끝에서 돌아 첫 줄로: 목록이 위로 돌아온다. 칸이 목록보다 크면 그 줄이 목록 바닥에 붙어 줄 위로 칸이 보인다.
+    // 끝에서 돌아 첫 줄로: 목록이 위로 돌아온다. 칸이 목록보다 크면 그 줄이 목록 바닥(아래에 더 있으니 흐림 띠 위)에 붙어 줄 위로 칸이 보인다.
     await press('{ArrowDown}');
     expect(m.focused()).toBe(rows[0]);
     expect(visible(rows[0]!)).toBe(true);
     expect(list.scrollTop).toBeLessThan(atLast);
-    expect(Math.abs(rows[0]!.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom)).toBeLessThan(2);
+    const floor = list.getBoundingClientRect().bottom - parseFloat(getComputedStyle(list).scrollPaddingBottom);
+    expect(Math.abs(rows[0]!.getBoundingClientRect().bottom - floor)).toBeLessThan(2);
   });
 
-  it('칸이 목록에 다 들어가면 방향키로 옮긴 줄의 트랙 칸째로 보인다(트랙 이름부터)', async () => {
-    await page.viewport(1280, 650);
+  it('칸이 목록(아래 흐림 띠 위)에 다 들어가면 방향키로 옮긴 줄의 트랙 칸째로 보인다(트랙 이름부터)', async () => {
+    await page.viewport(1280, 760);
     m.race.add(raceAt('coast', 83184, lap));
     m.race.add(raceAt('city', 83184, lap));
     m.race.add(raceAt('proving', 61240, lap));
@@ -214,6 +216,54 @@ describe('기록 — 화면보다 길 때', () => {
       expect(visible(names[i]!), `트랙 ${i}`).toBe(true);
       expect(visible(m.focused()!)).toBe(true);
     }
+  });
+
+  /*
+   * 좁은 창(3.6 검토): 목록이 그 줄을 따라가도 줄이 목록 바닥에 붙으면 아래에 더 있을 때 흐림 띠(96u)에 깔렸다 — 아래에 더 있으면
+   * 띠 높이만큼 더 올려 포커스한 줄과 흰 판이 늘 흐림 위에 선다(끝까지 내려가 흐림이 걷히면 바닥까지).
+   */
+  it.each([
+    ['1024×768', 1024, 768, 0],
+    ['낮은 화면(460px)', 1280, 800, 460],
+  ] as const)('%s: 방향키로 옮긴 줄과 흰 판은 아래 흐림 띠에 깔리지 않는다', async (_, w, h, low) => {
+    await page.viewport(w, h);
+    m.race.add(raceAt('coast', 83184, lap));
+    m.race.add(raceAt('city', 83184, lap));
+    m.race.add(raceAt('proving', 61240, lap));
+    if (low) {
+      m.host.style.inset = '0 0 auto 0';
+      m.host.style.height = `${low}px`;
+    }
+    m.menu.show('records');
+    await document.fonts.ready;
+    const list = m.$('.mn-rec__list')!;
+    const frames = async (): Promise<void> => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      for (const a of document.getAnimations()) a.finish();
+    };
+    await frames();
+    expect(list.classList.contains('is-more')).toBe(true);
+    const band = Number(/calc\(100% - ([\d.]+)px\)/.exec(getComputedStyle(list).maskImage)?.[1]);
+    expect(band).toBeGreaterThan(0);
+    const rows = m.$$('.mn-record__chal');
+    let covered = 0;
+    // 한 바퀴 돌고 첫 줄로(끝에서 돌아 위로 — 그때도 아래에 더 있다), Tab으로 옮겨도(킷 포커스의 스크롤) 같다
+    for (const [key, i] of [['{ArrowDown}', 0], ['{ArrowDown}', 1], ['{ArrowDown}', 2], ['{ArrowDown}', 0], ['{Tab}', 1]] as const) {
+      await press(key);
+      await frames();
+      expect(m.focused()).toBe(rows[i]);
+      const area = list.getBoundingClientRect();
+      // 흐림이 걷혔으면(끝까지 내려감) 바닥까지, 아니면 띠 위까지
+      const floor = area.bottom - (list.classList.contains('is-more') ? band : 0);
+      if (list.classList.contains('is-more')) covered++;
+      const row = rows[i]!.getBoundingClientRect();
+      const plate = list.querySelector('.k-plate.is-on')!.getBoundingClientRect();
+      expect(row.top, `줄 ${i} 위`).toBeGreaterThanOrEqual(area.top - 1);
+      expect(row.bottom, `줄 ${i} 아래`).toBeLessThanOrEqual(floor + 1);
+      expect(plate.bottom, `줄 ${i} 흰 판`).toBeLessThanOrEqual(floor + 1);
+    }
+    // 흐림이 있는 채로 확인한 줄이 있다(시험이 늘 참이 아니게)
+    expect(covered).toBeGreaterThan(0);
   });
 
   it('다 들어가면 목록 끝 흐림이 없다', async () => {
