@@ -32,7 +32,6 @@ const challengeRow: MyChallengeRow = {
   assists: 0,
   lapMs: 88_000,
   date: '2026-12-10T00:00:00.000Z',
-  inputs: 'SRV',
 };
 const answer = (over: Partial<MyRecordsAnswer> = {}): ApiResult<MyRecordsAnswer> => ({
   ok: true,

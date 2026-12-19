@@ -304,17 +304,20 @@ describe('ChallengeSession', () => {
     }
   });
 
-  it('칸 최고가 아직 움직임을 만들지 않은 기록(서버에서 받음)이면 목표 없이 시작하고 버리지 않는다(되살리기를 기다린다)', () => {
-    const store = testGhosts(new MemStorage());
-    store.applyServer([{ sim: SIM_VERSION, trackId: 'proving', surface: 'dry', carId: CAR.id, assists: 0, lapMs: 60000, date: '2026-12-10T00:00:00.000Z', inputs: 'AAAA' }]);
-    const discard = vi.spyOn(store, 'discardBest');
-    const s = session(store);
-    expect(s.target).toBeUndefined();
-    expect(s.targetEntry).toBeUndefined();
-    expect(s.opponent).toBeUndefined();
-    expect(discard).not.toHaveBeenCalled();
-    expect(needsRebuild(store.slot('proving', 'dry')!.best!)).toBe(true);
-    expect(store.dropped).toBe(false);
+  it('칸 최고가 아직 움직임을 만들지 않은 기록(서버에서 받음 — 조작 기록을 받기 전 · 받은 뒤)이면 목표 없이 시작하고 버리지 않는다(되살리기를 기다린다)', () => {
+    const row = { sim: SIM_VERSION, trackId: 'proving', surface: 'dry', carId: CAR.id, assists: 0, lapMs: 60000, date: '2026-12-10T00:00:00.000Z' } as const;
+    for (const fill of [(st: GhostStore) => st.applyServer([row]), (st: GhostStore) => st.applyCourseBest({ ...row, inputs: 'AAAA' })]) {
+      const store = testGhosts(new MemStorage());
+      fill(store);
+      const discard = vi.spyOn(store, 'discardBest');
+      const s = session(store);
+      expect(s.target).toBeUndefined();
+      expect(s.targetEntry).toBeUndefined();
+      expect(s.opponent).toBeUndefined();
+      expect(discard).not.toHaveBeenCalled();
+      expect(needsRebuild(store.slot('proving', 'dry')!.best!)).toBe(true);
+      expect(store.dropped).toBe(false);
+    }
   });
 
   it('retarget: 출발 전에 되살린 칸 최고를 이번 판 목표로 삼는다 — 아직 움직임이 없으면 목표 없이 그대로', () => {
@@ -322,7 +325,7 @@ describe('ChallengeSession', () => {
     lap(base);
     const e = base.finish().entry!;
     const store = testGhosts(new MemStorage());
-    store.applyServer([{ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs }]);
+    store.applyCourseBest({ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs });
     const s = session(store);
     s.retarget();
     expect(s.opponent).toBeUndefined();
@@ -341,7 +344,7 @@ describe('ChallengeSession', () => {
     lap(base);
     const e = base.finish().entry!;
     const store = testGhosts(new MemStorage());
-    store.applyServer([{ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs }]);
+    store.applyCourseBest({ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs });
     const s = session(store);
     s.tick(emptyInput());
     expect(store.restoreBest(e, e.motion, e.marks)).toBe(true);

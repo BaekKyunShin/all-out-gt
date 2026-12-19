@@ -5,7 +5,7 @@ import { SURFACES } from '../../src/data/challenge';
 import { isChallengeTrack, TRACKS } from '../../src/data/tracks';
 import { nickKey } from '../../src/online/nickname';
 import type { Submission } from '../../src/online/submission';
-import { ACCOUNT_HEADER, type Board, type MyRecordsAnswer } from '../../src/online/types';
+import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer } from '../../src/online/types';
 import { decodeInputs, encodeInputs } from '../../src/sim/race/ghostCodec';
 import { checkInputLog, MAX_CHANGES, MAX_RECOVERS } from '../../src/sim/race/inputLogCheck';
 import fixture from '../../src/sim/race/lapFixture.json';
@@ -521,7 +521,7 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
   });
 
-  it('내 계정 번호·닉네임과 내 줄만 — 기록 도전 줄(조작 기록 포함) · 레이스 트랙 줄', async () => {
+  it('내 계정 번호·닉네임과 내 줄만 — 기록 도전 줄(랩만 — 조작 기록은 코스마다 따로) · 레이스 트랙 줄', async () => {
     const kim = await join('kim');
     const lee = await join('lee');
     expect((await post('records', fixtureSubmission(), { cookie: kim })).status).toBe(200);
@@ -533,42 +533,70 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect(body).toMatchObject({
       id: await playerId('kim'),
       nickname: 'kim',
-      challenge: [{ sim: SIM_VERSION, trackId: fixture.trackId, surface: 'dry', carId: fixture.carId, lapMs: fixture.lapMs, inputs: fixture.inputs }],
+      challenge: [{ sim: SIM_VERSION, trackId: fixture.trackId, surface: 'dry', carId: fixture.carId, lapMs: fixture.lapMs }],
       race: [{ trackId: 'coast', races: 1, wins: 1, distanceKm: 10 }],
     });
     expect([body.challenge.length, body.race.length]).toEqual([1, 1]);
+    expect(body.challenge[0]).not.toHaveProperty('inputs');
   });
 
-  it('?inputs=0(랜딩)이면 기록 도전 줄에 조작 기록을 싣지 않는다 · 1이면 싣는다 · 그 밖의 값은 400 query', async () => {
-    const cookie = await join();
-    expect((await post('records', fixtureSubmission(), { cookie })).status).toBe(200);
-    const bare = await read<MyRecordsAnswer>(await call('records', { cookie, query: '?inputs=0' }));
-    expect(bare.status).toBe(200);
-    expect(bare.body.challenge).toHaveLength(1);
-    expect(bare.body.challenge[0]).not.toHaveProperty('inputs');
-    expect((await read<MyRecordsAnswer>(await call('records', { cookie, query: '?inputs=1' }))).body.challenge[0]!.inputs).toBe(fixture.inputs);
-    for (const query of ['?inputs=', '?inputs=false', '?inputs=0&inputs=1']) {
-      expect(await read(await call('records', { cookie, query })), query).toEqual({ status: 400, body: { error: 'query' } });
-    }
+  it('코스 최고(?track=&surface=): 그 코스의 내 가장 빠른 줄 하나 + 조작 기록, 없으면 best 없음 — 남의 기록은 보이지 않는다', async () => {
+    const kim = await join('kim');
+    const lee = await join('lee');
+    expect((await post('records', fixtureSubmission(), { cookie: lee })).status).toBe(200);
+    expect(await read(await call('records', { cookie: kim, query: BOARD }))).toEqual({ status: 200, body: {} });
+    expect((await post('records', fixtureSubmission(), { cookie: kim })).status).toBe(200);
+    const { status, body } = await read<CourseBestAnswer>(await call('records', { cookie: kim, query: BOARD }));
+    expect(status).toBe(200);
+    expect(body).toStrictEqual({
+      best: { sim: SIM_VERSION, trackId: fixture.trackId, surface: 'dry', carId: fixture.carId, assists: fixture.assists, lapMs: fixture.lapMs, date: expect.any(String), inputs: fixture.inputs },
+    });
+    expect(await read(await call('records', { cookie: kim, query: `?track=${fixture.trackId}&surface=wet` }))).toEqual({ status: 200, body: {} });
   });
 
-  it('「내 기록」 한도 429 + Retry-After — 선수 한도 · 접속 주소 한도(랜딩 ?inputs=0도 같은 몫), 주소 조건이 틀린 요청은 세지 않는다', async () => {
+  it('코스 최고: 로그인 안 함 401 · 코스가 틀리면(하나만 · 모르는 트랙·노면 · 시험 트랙) 400 query · 실은 계정 번호가 로그인과 다르면 409 account', async () => {
+    expect(await read(await call('records', { query: BOARD }))).toEqual({ status: 401, body: { error: 'auth' } });
     const cookie = await join();
     const id = await playerId('kim');
-    for (let i = 0; i < 3; i++) expect((await call('records', { cookie, query: '?inputs=x' })).status).toBe(400);
-    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'myRecords%'`)).toBe(0);
-    await fill('myRecords', String(id), LIMITS.myRecords.max);
-    for (const query of ['', '?inputs=0']) {
-      const mine = await call('records', { cookie, query });
-      expect(await read(mine.clone()), query).toEqual({ status: 429, body: { error: 'limited' } });
-      expect(mine.headers.get('retry-after')).toBe(String(LIMITS.myRecords.windowSec));
+    for (const query of ['?track=coast', '?surface=dry', '?track=monaco&surface=dry', '?track=coast&surface=ice', '?track=proving&surface=dry', '?track=&surface=']) {
+      expect(await read(await call('records', { cookie, query })), query).toEqual({ status: 400, body: { error: 'query' } });
     }
+    expect(await read(await call('records', { cookie, query: BOARD, headers: { [ACCOUNT_HEADER]: String(id + 1) } }))).toEqual({ status: 409, body: { error: 'account' } });
+    expect((await call('records', { cookie, query: BOARD, headers: { [ACCOUNT_HEADER]: String(id) } })).status).toBe(200);
+    // 틀린 요청 · 다른 계정은 한도를 쓰지 않는다
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'myInputs%'`)).toBe(2);
+  });
+
+  it('「내 기록」 한도 429 + Retry-After — 선수 한도 · 접속 주소 한도', async () => {
+    const cookie = await join();
+    const id = await playerId('kim');
+    await fill('myRecords', String(id), LIMITS.myRecords.max);
+    const mine = await call('records', { cookie });
+    expect(await read(mine.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(mine.headers.get('retry-after')).toBe(String(LIMITS.myRecords.windowSec));
+    // 코스 최고는 따로 센다
+    expect((await call('records', { cookie, query: BOARD })).status).toBe(200);
     const lee = await join('lee');
     await fill('myRecordsIp', myIp(), LIMITS.myRecordsIp.max);
     const ip = await call('records', { cookie: lee });
     expect(await read(ip.clone())).toEqual({ status: 429, body: { error: 'limited' } });
     expect(ip.headers.get('retry-after')).toBe(String(LIMITS.myRecordsIp.windowSec));
     expect((await call('records', { cookie: lee, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
+  });
+
+  it('코스 최고 한도 429 + Retry-After — 선수 한도 · 접속 주소 한도(「내 기록」 몫과 따로)', async () => {
+    const cookie = await join();
+    await fill('myInputs', String(await playerId('kim')), LIMITS.myInputs.max);
+    const mine = await call('records', { cookie, query: BOARD });
+    expect(await read(mine.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(mine.headers.get('retry-after')).toBe(String(LIMITS.myInputs.windowSec));
+    expect((await call('records', { cookie })).status).toBe(200);
+    const lee = await join('lee');
+    await fill('myInputsIp', myIp(), LIMITS.myInputsIp.max);
+    const ip = await call('records', { cookie: lee, query: BOARD });
+    expect(await read(ip.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(ip.headers.get('retry-after')).toBe(String(LIMITS.myInputsIp.windowSec));
+    expect((await call('records', { cookie: lee, query: BOARD, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
   });
 
   it('레이스 판을 올리면(200 ok) 다음 「내 기록」에 바로 나온다 — 같은 판을 다시 보내도 200, 한 번만 센다', async () => {
@@ -622,7 +650,7 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
   });
 
-  it('기록 도전 72줄(트랙 2 × 노면 3 × 차 12, 조작 기록은 고정본 크기) + 레이스 3트랙도 한 답 — 크기는 조작 기록 + 줄마다 수백 바이트', async () => {
+  it('기록 도전 72줄(트랙 2 × 노면 3 × 차 12) + 레이스 3트랙도 한 답 — 조작 기록 없이 줄마다 수백 바이트, 코스 최고는 그 코스 한 줄의 조작 기록만', async () => {
     const cookie = await join();
     const tracks = TRACKS.filter(isChallengeTrack).map((t) => t.id);
     await db.query(
@@ -636,10 +664,12 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     const body = JSON.parse(text) as MyRecordsAnswer;
     expect(res.status).toBe(200);
     expect(body.challenge).toHaveLength(72);
-    expect(body.challenge.every((r) => r.inputs === fixture.inputs)).toBe(true);
+    expect(body.challenge.every((r) => !('inputs' in r))).toBe(true);
     expect(body.race).toHaveLength(TRACKS.length);
-    const bytes = new TextEncoder().encode(text).length;
-    expect(bytes).toBeLessThan(72 * (fixture.inputs.length + 200) + TRACKS.length * 300);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(72 * 200 + TRACKS.length * 300);
+    const one = await (await call('records', { cookie, query: BOARD })).text();
+    expect((JSON.parse(one) as CourseBestAnswer).best!.inputs).toBe(fixture.inputs);
+    expect(one.length).toBeLessThan(fixture.inputs.length + 300);
   });
 });
 

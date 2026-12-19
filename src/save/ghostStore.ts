@@ -63,8 +63,8 @@ const UPLOAD_RANK: Readonly<Record<UploadState, number>> = { pending: 0, rejecte
 /**
  * 칸 안의 차별 최고(R-5): 그 차로 낸 판 중 물리 버전이 가장 높은 것들의 최고 = 온라인 기록판에 올릴 판(서버는 선수·코스·차마다 최고 한 줄).
  * 결과 판의 「이 차로는 가장 빠른 기록」은 이 항목 시각이 아니라 화면 시각(carShownMs — 옛 물리 시각 olderMs까지 넣어 가장 빠른 것)과 견준다.
- * 조작 기록(inputs)이 빈 문자열이면 올릴 수 없다 — 자동 주행 판.
- * 크기: 칸 최고 기록을 낸 차의 항목은 대개 그 기록과 같은 조작 문자열을 한 벌 더 담는다(두 번 저장 — 단순함을 위해 허용).
+ * 조작 기록(inputs)이 빈 문자열이면 올릴 수 없다 — 자동 주행 판 · 서버 줄(서버가 가진 그 차 최고 — 올림, 조작 기록은 받지 않는다).
+ * 크기: 이 PC에서 낸 칸 최고 기록의 차 항목은 대개 그 기록과 같은 조작 문자열을 한 벌 더 담는다(두 번 저장 — 단순함을 위해 허용).
  * 가득 차면(차 항목 72개 + 최고 기록 6개) 수 MB까지 갈 수 있다 — 그래서 백업은 깨진 부분만 담고, 저장이 한도에 걸리면 백업부터 지운다.
  */
 export interface CarBest {
@@ -73,11 +73,12 @@ export interface CarBest {
   sim: number;
   /** 주행 보조 단계. */
   assists: AssistLevel;
-  /** base64(encodeInputs(조작 기록)). ''면 올릴 수 없다. */
+  /** base64(encodeInputs(조작 기록)). ''면 올릴 수 없다(자동 주행 판 · 서버 줄). */
   inputs: string;
   /**
-   * 올림 상태(inputs ''면 늘 'pending'). 계정 사본마다 따로다 — 사본은 그 계정으로 낸 판과 그 계정의 서버 기록만 담으니 다른 계정의 판이 섞여 올라가지 않는다.
-   * 서버 「내 기록」에 같은 판(시각·조작 기록)이 있으면 합칠 때 올림이 된다(applyServer).
+   * 올림 상태. 계정 사본마다 따로다 — 사본은 그 계정으로 낸 판과 그 계정의 서버 기록만 담으니 다른 계정의 판이 섞여 올라가지 않는다.
+   * 서버 「내 기록」의 줄은 조작 기록 없는 올림 항목이다(서버가 가진 그 차 최고 랩 — applyServer): 이 PC의 판은 그보다 엄격히 빠를 때만 올릴 차례로 남는다
+   * (같은 랩이면 서버가 먼저 올린 것을 지킨다 — 같은 판이든 아니든 올릴 것이 없다).
    */
   upload: UploadState;
   /**
@@ -162,10 +163,17 @@ export function playbackOf(e: Pick<GhostEntry, 'motion' | 'marks' | 'lapMs'>): G
 const isBare = (e: GhostEntry): boolean => e.motion === '' && e.marks === '';
 
 /**
- * 아직 움직임을 만들지 않은 기록(서버 줄로 지은 칸 최고): 지금 물리의 조작 기록을 다시 달려 움직임·표지를 되살린다(restoreBest).
- * 그 전에는 재생할 수 없다(playbackOf가 던진다) — 쓰는 쪽은 되살린 뒤에만 재생한다.
+ * 아직 움직임을 만들지 않은 지금 물리의 기록(서버 줄로 지은 칸 최고): 조작 기록을 다시 달려 움직임·표지를 되살린다(restoreBest).
+ * 서버 「내 기록」은 랩만 싣는다 — 조작 기록이 아직 없으면(needsInputs) 먼저 그 코스 최고를 받아 채운다(applyCourseBest, 그 PC에서 한 번).
+ * 그 전에는 재생할 수 없다(playbackOf가 던진다) — 쓰는 쪽은 되살린 뒤에만 재생한다. 옛 물리 기록은 다시 달릴 수 없어 되살릴 기록이 아니다.
  */
-export const needsRebuild = (e: GhostEntry): boolean => isBare(e) && e.inputs !== '' && e.sim === SIM_VERSION;
+export const needsRebuild = (e: GhostEntry): boolean => isBare(e) && e.sim === SIM_VERSION;
+
+/** 되살리기 전에 조작 기록부터 받아야 하는 기록(needsRebuild이고 조작 기록이 빈 것 — 서버 줄 그대로). */
+export const needsInputs = (e: GhostEntry): boolean => needsRebuild(e) && e.inputs === '';
+
+/** 같은 시각의 두 칸 최고 중 앞설 쪽을 가르는 준비 단계: 움직임 있음(바로 재생) 2 > 조작 기록만(되살리면 된다) 1 > 둘 다 없음(받아야 한다) 0. */
+const readiness = (e: GhostEntry): number => (!isBare(e) ? 2 : e.inputs !== '' ? 1 : 0);
 
 /**
  * 기록이 풀리는지(반투명한 차로 재생할 수 있는지). 결과를 기억하지 않고 매번 푼다(판마다 약 0.2ms, 원문이 바뀔 때만 읽는다):
@@ -189,9 +197,7 @@ function readCar(c: unknown): CarBest | undefined {
   if (!isRecord(c)) return undefined;
   if (!(isNum(c.lapMs) && c.lapMs > 0 && isNum(c.sim) && isAssistLevel(c.assists) && typeof c.inputs === 'string' && isIn(UPLOAD_STATES, c.upload))) return undefined;
   if (c.olderMs !== undefined && !(isNum(c.olderMs) && c.olderMs > 0)) return undefined;
-  // 조작 기록이 없으면 올릴 수 없으니 올림·거절이 붙을 수 없다.
-  const car: CarBest = { lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.inputs === '' ? 'pending' : c.upload };
-  return withOlder(car, c.olderMs);
+  return withOlder({ lapMs: c.lapMs, sim: c.sim, assists: c.assists, inputs: c.inputs, upload: c.upload }, c.olderMs);
 }
 
 /** 그 판의 차별 최고 항목(올릴 차례). */
@@ -235,13 +241,14 @@ function parseSlotKey(key: string): { trackId: string; surface: Surface } | unde
 
 /**
  * 최고 기록을 낸 차의 항목에 그 기록을 더한다(addRun — 화면 시각은 그 기록보다 느릴 수 없다). 그 기록이 옛 물리면 지금 물리의 항목을 밀어내지 않는다.
- * 같은 물리·같은 시각인데 조작이 없으면(자동 주행 판) 그 기록의 조작으로 채운다 — 그 판의 조작 기록이 실제로 있으니 올릴 수 있다.
+ * 같은 물리·같은 시각의 올릴 차례 항목인데 조작이 없으면(자동 주행 판) 그 기록의 조작으로 채운다 — 그 판의 조작 기록이 실제로 있으니 올릴 수 있다.
+ * 올림 항목(서버 줄 — 조작 기록 없음)은 채우지 않는다: 서버에 이미 그 랩이 있어 올릴 것이 없다.
  */
 function fitBestCar(slot: ChallengeSlot): ChallengeSlot {
   const b = slot.best;
   if (!b) return slot;
   const c = slot.cars[b.carId];
-  const fill = c && c.sim === b.sim && c.lapMs === b.lapMs && c.inputs === '' && b.inputs !== '';
+  const fill = c && c.upload === 'pending' && c.sim === b.sim && c.lapMs === b.lapMs && c.inputs === '' && b.inputs !== '';
   slot.cars[b.carId] = fill ? withOlder(carBestOf(b), c.olderMs) : addRun(c, b);
   return slot;
 }
@@ -320,12 +327,13 @@ const entryKey = (e: GhostEntry): string => JSON.stringify(ENTRY_FIELDS.map((f) 
 const carKey = (c: CarBest): string => JSON.stringify([c.sim, c.assists, c.inputs]);
 
 /**
- * 칸 최고 기록 둘 중 앞서는 것: 빠른 쪽, 같으면 움직임이 있는 쪽(되살릴 필요가 없다), 그다음 먼저 세운 쪽(같은 시각은 기록을 바꾸지 않는 submit과 같다),
- * 그래도 같으면 값으로.
+ * 칸 최고 기록 둘 중 앞서는 것: 빠른 쪽, 같으면 준비가 된 쪽(readiness — 움직임 > 조작 기록만 > 서버 줄 그대로: 받은 조작 기록·되살린 움직임을 다음 서버 답이
+ * 덮지 않게), 그다음 먼저 세운 쪽(같은 시각은 기록을 바꾸지 않는 submit과 같다), 그래도 같으면 값으로.
  */
 function betterEntry(a: GhostEntry, b: GhostEntry): GhostEntry {
   if (a.lapMs !== b.lapMs) return a.lapMs < b.lapMs ? a : b;
-  if (isBare(a) !== isBare(b)) return isBare(a) ? b : a;
+  const ready = readiness(a) - readiness(b);
+  if (ready !== 0) return ready > 0 ? a : b;
   if (a.date !== b.date) return a.date < b.date ? a : b;
   return entryKey(a) <= entryKey(b) ? a : b;
 }
@@ -371,10 +379,10 @@ export function mergeSlots(a: Readonly<Record<string, ChallengeSlot>>, b: Readon
 const SURFACE_WEATHER: Readonly<Record<Surface, Weather>> = { dry: 'clear', wet: 'rain', snow: 'snow' };
 
 /**
- * 서버 줄 하나 → 움직임 없는 기록(꼴은 serverEntries가 isEntry로 본다). 서버에 없는 색·시간대·날씨는 기본 색·낮·노면의 날씨, 날짜는 올린 시각.
- * 조작 기록은 지금 물리 줄만 둔다(다른 물리로는 다시 달릴 수 없다 — 서버도 옛 물리 줄에는 싣지 않는다).
+ * 서버 줄 하나 → 움직임 없는 기록(꼴은 부르는 쪽이 isEntry로 본다). 서버에 없는 색·시간대·날씨는 기본 색·낮·노면의 날씨, 날짜는 올린 시각.
+ * 조작 기록은 코스 최고(applyCourseBest)에서만 넣는다 — 「내 기록」 줄에는 없다(실려 와도 쓰지 않는다).
  */
-const rowEntry = (r: Record<string, unknown>): unknown => ({
+const rowEntry = (r: Record<string, unknown>, inputs = ''): unknown => ({
   format: 1,
   sim: r.sim,
   trackId: r.trackId,
@@ -387,7 +395,7 @@ const rowEntry = (r: Record<string, unknown>): unknown => ({
   lapMs: r.lapMs,
   date: r.date,
   motion: '',
-  inputs: r.sim === SIM_VERSION ? (r.inputs ?? '') : '',
+  inputs,
   marks: '',
 });
 
@@ -399,14 +407,15 @@ function serverEntries(rows: unknown): GhostEntry[] | undefined {
 }
 
 /**
- * 서버 줄(serverEntries) → 칸 표(순수). 차마다 지금 물리 줄은 올린 항목(조작 기록 · 올림), 다른 물리 줄은 조작 없는 항목 — 같은 차의 줄끼리는
- * mergeCar(물리 버전이 높은 쪽이 항목, 진 쪽이 더 빠르면 그 시각은 olderMs). 칸 최고는 되살릴 수 있는 줄(지금 물리) 중 앞서는 것 — 옛 물리 줄은 되지 않는다.
+ * 서버 줄(serverEntries · 코스 최고) → 칸 표(순수). 차마다 서버가 가진 그 차 최고 = 조작 기록 없는 올림 항목(올릴 것이 없다 — 이 PC의 더 빠른 판만
+ * 합칠 때 올릴 차례로 남는다) — 같은 차의 줄끼리는 mergeCar(물리 버전이 높은 쪽이 항목, 진 쪽이 더 빠르면 그 시각은 olderMs).
+ * 칸 최고는 되살릴 수 있는 줄(지금 물리) 중 앞서는 것 — 옛 물리 줄은 되지 않는다.
  */
 function fromServer(entries: readonly GhostEntry[]): Record<string, ChallengeSlot> {
   const slots: Record<string, ChallengeSlot> = {};
   for (const e of entries) {
     const slot = (slots[slotKey(e.trackId, e.surface)] ??= { cars: {} });
-    const car: CarBest = e.inputs === '' ? carBestOf(e) : { ...carBestOf(e), upload: 'done' };
+    const car: CarBest = { ...carBestOf(e), inputs: '', upload: 'done' };
     const prev = slot.cars[e.carId];
     slot.cars[e.carId] = prev ? mergeCar(prev, car) : car;
     if (needsRebuild(e)) slot.best = slot.best ? betterEntry(slot.best, e) : e;
@@ -435,7 +444,8 @@ const sameRun = (a: GhostEntry, b: GhostEntry): boolean => a.lapMs === b.lapMs &
 
 /**
  * 계정 하나의 기록 도전 사본(localStorage, 키는 부른 쪽이 accountKey로 — 메인 저장과 크기·손상을 나눈다). 칸(`트랙:노면`)마다 최고 기록 하나 +
- * 차별 최고(조작 기록·올림 상태). 서버 「내 기록」과 합치고(applyServer), 서버 줄이 칸 최고면 움직임 없는 기록으로 두었다가 되살린다(needsRebuild → restoreBest).
+ * 차별 최고(조작 기록·올림 상태). 서버 「내 기록」(랩만)과 합치고(applyServer), 서버 줄이 칸 최고면 움직임·조작 기록 없는 기록으로 두었다가
+ * 그 코스 최고를 받아 조작 기록을 채우고(needsInputs → applyCourseBest) 되살린다(needsRebuild → restoreBest).
  * 깨진 데이터는 그 부분만 백업 키로 옮기고 버린다(`dropped`). 쓸 수 없으면 메모리에만 둔다(`persistent = false`).
  * 쓰기는 모두 DeferredWriter로(주행 중에는 미룬다). 여러 탭(R-8): 바꾸기 전과 쓸 때 저장소의 최신 원문을 읽어 합치고(pull), 다른 탭이 쓰면 listen으로 받아 합친다 —
  * 합친 결과가 저장소와 뜻이 다르면(옛 코드 탭이 덮어썼거나 동시에 써서 빠진 기록) 한 번 쓴다.
@@ -543,9 +553,9 @@ export class GhostStore {
   }
 
   /**
-   * 서버 「내 기록」의 기록 도전 줄을 사본에 합친다(mergeSlots — 칸마다 빠른 쪽, 차마다 물리 버전 → 시각 → 상태 순).
-   * 이 PC에만 있거나 서버보다 빠른 판은 올릴 차례로 남고(Uploader가 올린다), 서버에 있는 같은 판(시각·조작 기록)은 올림이 된다.
-   * 칸 최고가 서버 줄이면 움직임 없는 되살릴 기록이 된다. 바뀐 것이 없으면 쓰지 않는다.
+   * 서버 「내 기록」의 기록 도전 줄(랩만)을 사본에 합친다(mergeSlots — 칸마다 빠른 쪽, 차마다 물리 버전 → 시각 → 상태 순).
+   * 차마다 서버 랩보다 엄격히 빠른 이 PC의 판만 올릴 차례로 남고(Uploader가 올린다), 같거나 느리면 서버 줄(올림)이 된다.
+   * 칸 최고가 서버 줄이면 조작 기록을 받아야 되살릴 기록(needsInputs)이 된다 — 이미 받았거나 되살렸으면 그쪽이 남는다. 바뀐 것이 없으면 쓰지 않는다.
    * 답의 꼴은 여기서 본다(Api는 보지 않는다): 배열이 아니거나 꼴이 틀린 줄이 하나라도 있으면 받지 않는다(false · 사본 그대로).
    */
   applyServer(rows: unknown): boolean {
@@ -554,11 +564,22 @@ export class GhostStore {
       console.warn('서버 기록 도전 기록의 꼴이 틀려 받지 않는다', rows);
       return false;
     }
-    const stale = this.pull();
-    const next = mergeSlots(this.slots, fromServer(entries));
-    const changed = !sameSlots(this.slots, next);
-    this.slots = next;
-    if (changed || stale) this.save();
+    this.mergeServer(entries);
+    return true;
+  }
+
+  /**
+   * 서버가 준 코스 최고(CourseBestAnswer의 best — 지금 물리 줄 + 조작 기록)를 서버 줄 하나처럼 합친다(applyServer와 같은 규칙): 칸 최고가 같은 판이면
+   * 조작 기록이 있는 쪽이 앞서 채워지고(betterEntry — 저장소에 남아 그 PC에서는 다시 받지 않는다), 그사이 서버에 더 빠른 판이 올라왔으면 그 판이 칸 최고가
+   * 된다(조작 기록이 있어 바로 되살릴 수 있다). 이 PC의 더 빠른 판은 그대로. 꼴이 틀리면(없음 · 옛 물리 · 빈 조작 기록 포함) 받지 않는다(false · 경고).
+   */
+  applyCourseBest(best: unknown): boolean {
+    const e = isRecord(best) && best.sim === SIM_VERSION && typeof best.inputs === 'string' && best.inputs !== '' ? rowEntry(best, best.inputs) : undefined;
+    if (!isEntry(e)) {
+      console.warn('서버 코스 최고의 꼴이 틀려 받지 않는다', best);
+      return false;
+    }
+    this.mergeServer([e]);
     return true;
   }
 
@@ -570,7 +591,7 @@ export class GhostStore {
     const stale = this.pull();
     const slot = this.slots[slotKey(run.trackId, run.surface)];
     const b = slot?.best;
-    const same = b && needsRebuild(b) && b.carId === run.carId && b.assists === run.assists && b.lapMs === run.lapMs && b.inputs === run.inputs;
+    const same = b && needsRebuild(b) && run.inputs !== '' && b.carId === run.carId && b.assists === run.assists && b.lapMs === run.lapMs && b.inputs === run.inputs;
     const restored = same ? { ...b, motion, marks } : undefined;
     const ok = !!slot && !!restored && playable(restored);
     if (ok) slot.best = restored;
@@ -602,6 +623,15 @@ export class GhostStore {
     return listenOtherTabs(target, this.key, this.writer, () => {
       if (this.pull()) this.save();
     });
+  }
+
+  /** 서버 줄(꼴을 본 기록들)을 사본에 합친다 — 저장소의 최신과 먼저 합치고, 뜻이 바뀌었을 때만 쓴다. */
+  private mergeServer(entries: readonly GhostEntry[]): void {
+    const stale = this.pull();
+    const next = mergeSlots(this.slots, fromServer(entries));
+    const changed = !sameSlots(this.slots, next);
+    this.slots = next;
+    if (changed || stale) this.save();
   }
 
   private load(): void {

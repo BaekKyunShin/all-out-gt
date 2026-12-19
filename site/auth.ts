@@ -1,6 +1,6 @@
 /**
  * 로그인 상태와 「내 기록」(계정 기록 설계 5절): 기록의 원본은 서버다. 랜딩은 게임의 로그인 기억(apex-overdrive:account — 로그인 열쇠는
- * HttpOnly 쿠키라 스크립트가 못 읽는다)이 있을 때만 「내 기록」(GET /api/records?inputs=0 — 같은 출처라 쿠키가 간다)을 한 번 묻는다.
+ * HttpOnly 쿠키라 스크립트가 못 읽는다)이 있을 때만 「내 기록」(GET /api/records — 랩만, 같은 출처라 쿠키가 간다)을 한 번 묻는다.
  * 기억이 없으면 요청하지 않는다(처음 온 사람·손님은 /api 요청 0).
  *
  * 상태는 html[data-auth="out"|"loading"|"in"] 하나로 보인다(머리띠의 「로그인」 · 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 — site.css).
@@ -32,8 +32,8 @@ export type LapKind = 'race' | 'challenge';
 /** 한 랩이 이보다 길면 깨진 값으로 본다(한 시간). */
 export const LAP_MAX_MS = 3_600_000;
 
-/** 랜딩이 묻는 「내 기록」: 조작 기록은 필요 없다(랩만 — 답이 수백 KB 준다). */
-export const RECORDS_URL = '/api/records?inputs=0';
+/** 랜딩이 묻는 「내 기록」(게임과 같은 답 — 랩만). */
+export const RECORDS_URL = '/api/records';
 /** 답을 이만큼 기다린다. 넘으면 로그인 전 꼴로(받는 중 빈 막대에 묶이지 않게). */
 const TIMEOUT_MS = 10_000;
 

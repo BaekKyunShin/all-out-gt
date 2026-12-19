@@ -86,8 +86,8 @@ import { rivalLineup, type RivalEntry } from './lineup';
 import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFocus, stageFor, stageRivalsAfter, stageToWorld, type StageFocus, type StageRoom } from './menuStage';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
-import { RebuildQueue } from './rebuildQueue';
-import { RecordsWait, showsHoldNote } from './recordsWait';
+import { RebuildQueue, type FetchCourseBest } from './rebuildQueue';
+import { RECORDS_WAIT_MS, RecordsWait, showsHoldNote } from './recordsWait';
 import { Rivals } from './Rivals';
 import { ShiftKick } from './shiftKick';
 import { TrackPreview } from './trackPreview';
@@ -394,11 +394,13 @@ export class Game {
   private markerBase = 0;
   /** 처음 안내 카드가 신호등을 붙잡고 있다(그동안 세션 시계를 돌리지 않는다). */
   private introHold = false;
-  /** 반투명한 차 되살리기: 메뉴가 쉬는 프레임마다 지금 트랙의 움직임 없는 칸 최고를 조금씩. */
-  private readonly rebuilds = new RebuildQueue();
+  /**
+   * 반투명한 차 되살리기: 메뉴가 쉬는 프레임마다 지금 트랙의 움직임 없는 칸 최고를 조금씩(조작 기록이 없으면 그 코스 최고부터 받는다 — courseBest).
+   */
+  private readonly rebuilds = new RebuildQueue((store, course) => this.courseBest?.(store, course));
   /**
    * 이번 판 목표를 기다리느라 신호등을 붙잡고 있다(holdStart — 끝나면 칸 최고가 목표): 「내 기록」을 받는 중이거나(recordsWait) 칸 최고가 아직
-   * 움직임 없는 기록이라 되살리는 중(rebuilds).
+   * 움직임 없는 기록이라 조작 기록을 받거나 되살리는 중(rebuilds).
    */
   private targetHold = false;
   /** 기록 도전 출발 전 「내 기록」 받기 기다리기(판마다 한 번 — 이 판 사본을 받는 중이면, 길어야 RECORDS_WAIT_MS). 시계는 프레임 시각. */
@@ -428,6 +430,11 @@ export class Game {
    * (ChallengeSession.targetUnknown). 넣지 않으면 기다리지 않는다.
    */
   recordsLoad?: (store: GhostStore) => 'loading' | 'failed' | undefined;
+  /**
+   * 코스 최고 받기(App: 그 사본이 지금 계정 사본이면 그 계정으로 Api.courseBest, 아니면 undefined) — 다른 PC에서 받은 칸 최고(조작 기록 없음)를
+   * 되살리기 전에 그 코스의 조작 기록을 받는다(RebuildQueue). 넣지 않으면 받지 않는다(그 칸은 그 페이지 동안 반투명한 차 없이).
+   */
+  courseBest?: FetchCourseBest;
   /** 기록 도전 결과 판의 온라인 순위 상태: 결승한 판을 올리기 시작하고, 늦게 온 순위를 결과 판에 잇는다(connectUploader). */
   private readonly onlineRank: ChallengeRank;
   /** 기록 도전 한 판이 끝나 결과 판을 띄운 뒤 한 번(App: 메뉴 결과 화면). */
@@ -830,7 +837,9 @@ export class Game {
     this.challengeQuiet = this.challengeHintShown;
     this.challengeHintShown = true;
     // 칸 최고가 아직 움직임 없는 기록이면 신호등을 붙잡는다. 「내 기록」을 받는 중이면 첫 프레임부터(holdStart — 끝나면 칸 최고를 목표로 삼는다).
+    // 붙잡기 시각도 이 판부터 잰다(받기 시간 상한 · 안내 한 줄).
     this.recordsWait.arm();
+    this.holdSince = undefined;
     this.targetHold = this.rebuilds.waiting(store, c.course.surface);
     this.meetOpponent(c);
     return c;
@@ -849,9 +858,11 @@ export class Game {
 
   /**
    * 출발 전 한 프레임 — 이번 판 목표를 기다리는 붙잡기(targetHold). 「내 기록」을 받는 중이면 답이 올 때까지(recordsWait — 판을 준비한 뒤 받기가
-   * 늦게 시작된 판도 첫 틱 전 카운트다운이면 그때부터, 길어야 RECORDS_WAIT_MS), 이어서 칸 최고가 움직임 없는 기록이면 마저 되살린다(예산 8ms —
-   * 장면을 막 바꿔 어차피 바쁜 때). 끝나면 풀고 칸 최고를 목표로(첫 틱 전 retarget). 못 받았거나 시간을 넘겼거나 되살리지 못했으면(mismatch)
-   * 목표 없이 첫 판처럼. 판 묶음의 사본에 채운다(달리는 사이 계정이 바뀌어도 그 기록이 온 사본).
+   * 늦게 시작된 판도 첫 틱 전 카운트다운이면 그때부터, 길어야 RECORDS_WAIT_MS), 이어서 칸 최고가 움직임 없는 기록이면 조작 기록이 없을 때 그 코스
+   * 최고를 받고(망 — 붙잡기를 시작한 때부터 「내 기록」 받기와 합쳐 길어야 RECORDS_WAIT_MS) 마저 되살린다(예산 8ms — 장면을 막 바꿔 어차피 바쁜 때).
+   * 끝나면 풀고 칸 최고를 목표로(첫 틱 전 retarget). 못 받았거나 시간을 넘겼거나 되살리지 못했으면(mismatch) 반투명한 차 없이 — 칸 최고 랩은
+   * 알므로 결과 판정(신기록 · 느림)은 그대로다(「내 기록」을 못 받은 targetUnknown과 다르다). 판 묶음의 사본에 채운다(달리는 사이 계정이 바뀌어도
+   * 그 기록이 온 사본). 시간을 넘긴 받기는 그대로 이어져 답이 오면 사본에 남는다(다음 판부터 목표).
    * 첫 틱 전까지 프레임마다 이 판이 목표를 모르고 출발하는지(이 판 사본이 아직 답을 받지 못했다 — c.targetUnknown)도 정한다.
    */
   private holdStart(c: ChallengeSession): void {
@@ -860,7 +871,12 @@ export class Game {
       if (c.run.ticks !== 0 || this.session.phase !== 'countdown' || !this.recordsWait.holds()) return;
       this.targetHold = true;
     }
-    if (this.recordsWait.holds() || this.rebuilds.hold(c.store, c.course.surface)) return;
+    if (this.recordsWait.holds()) return;
+    const surface = c.course.surface;
+    if (this.rebuilds.hold(c.store, surface)) {
+      const waited = this.frameAt - (this.holdSince ?? this.frameAt);
+      if (!this.rebuilds.awaitsInputs(c.store, surface) || waited < RECORDS_WAIT_MS) return;
+    }
     this.targetHold = false;
     c.retarget();
     this.meetOpponent(c);

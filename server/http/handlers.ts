@@ -1,13 +1,13 @@
 import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
-import { ACCOUNT_HEADER, type AccountAnswer, type ApiError, type ApiErrorCode, type MyRecordsAnswer, type NickAnswer, type OkAnswer } from '../../src/online/types';
+import { ACCOUNT_HEADER, type AccountAnswer, type ApiError, type ApiErrorCode, type CourseBestAnswer, type MyRecordsAnswer, type NickAnswer, type OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
 import { deleteAccount, login, logout, me, nickAvailable, signup, type Player, type SignedIn } from '../accounts';
 import { clearSessionCookie, deviceCookie, isHttps, newDevice, readDevice, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
 import { deviceSubject, ipSubject } from '../limits';
-import { addRaceResult, readMyRecords } from '../myRecords';
+import { addRaceResult, readCourseBest, readMyRecords, type Course } from '../myRecords';
 import type { Failure, Outcome, OutcomeError } from '../outcome';
 import { publicOrigin } from '../origin';
 import { getBoard, submitRecord, type SubmitResult } from '../records';
@@ -128,14 +128,20 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
 
-  // GET: 내 기록(계정 번호·닉네임을 같이 — 랜딩이 요청 하나로 끝난다. ?inputs=0이면 조작 기록 없이 — 랜딩. 한도 429) · POST: 기록 올리기
+  // GET: 내 기록(랩만 — 계정 번호·닉네임을 같이, 랜딩이 요청 하나로 끝난다) · ?track=&surface=면 그 코스의 내 최고 + 조작 기록(반투명한 차 되살리기 —
+  // 계정 번호 머리글이 로그인과 다르면 409, 한도 429) · POST: 기록 올리기
   async records(req, deps) {
     const { db, ipSalt } = deps;
     return asPlayer(req, deps, async ({ playerId, nickname }) => {
       if (req.method === 'GET') {
-        const inputs = inputsFlag(new URL(req.url).searchParams);
-        if (inputs === undefined) return fail(400, 'query');
-        const r = await readMyRecords(db, playerId, ipSubject(req, ipSalt), { inputs });
+        const course = courseQuery(new URL(req.url).searchParams);
+        if (course === undefined) return fail(400, 'query');
+        if (course) {
+          if (otherAccount(req, playerId)) return fail(409, 'account');
+          const r = await readCourseBest(db, playerId, ipSubject(req, ipSalt), course);
+          return r.ok ? json(200, r.value satisfies CourseBestAnswer) : outcomeFailure(r);
+        }
+        const r = await readMyRecords(db, playerId, ipSubject(req, ipSalt));
         return r.ok ? json(200, { id: playerId, nickname, ...r.value } satisfies MyRecordsAnswer) : outcomeFailure(r);
       }
       if (otherAccount(req, playerId)) return fail(409, 'account');
@@ -159,22 +165,26 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
 
   async board(req, deps) {
     const q = new URL(req.url).searchParams;
-    const track = trackById(q.get('track') ?? '');
-    const surface = q.get('surface') as Surface | null;
+    const course = courseQuery(q);
     const cls = q.get('class') || undefined;
-    if (!track || !isChallengeTrack(track) || !surface || !SURFACES.includes(surface)) return fail(400, 'query');
+    if (!course) return fail(400, 'query');
     if (cls !== undefined && !CLASSES.includes(cls as CarClass)) return fail(400, 'query');
     const who = await whoAmI(req, deps);
-    const board = await getBoard(deps.db, { trackId: track.id, surface, carClass: cls as CarClass | undefined, playerId: who.player?.playerId });
+    const board = await getBoard(deps.db, { ...course, carClass: cls as CarClass | undefined, playerId: who.player?.playerId });
     return who.finish(json(200, board));
   },
 };
 
-/** 「내 기록」 주소의 inputs: 없으면 참, 하나뿐인 '0'·'1'이면 그 값, 그 밖(빈 값·다른 글자·여러 번)은 undefined(400 query). */
-function inputsFlag(q: URLSearchParams): boolean | undefined {
-  const v = q.getAll('inputs');
-  if (v.length === 0) return true;
-  return v.length === 1 && (v[0] === '0' || v[0] === '1') ? v[0] === '1' : undefined;
+/**
+ * 주소의 코스(track · surface): 둘 다 없으면 null, 둘 다 있고 기록 도전 트랙 · 노면이면 그 코스, 그 밖(하나만 · 빈 값 · 모르는 트랙·노면 ·
+ * 시험 트랙)은 undefined(400 query).
+ */
+function courseQuery(q: URLSearchParams): Course | null | undefined {
+  const trackId = q.get('track');
+  const surface = q.get('surface') as Surface | null;
+  if (trackId === null && surface === null) return null;
+  const track = trackById(trackId ?? '');
+  return track && isChallengeTrack(track) && surface !== null && SURFACES.includes(surface) ? { trackId: track.id, surface } : undefined;
 }
 
 /**

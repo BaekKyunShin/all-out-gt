@@ -255,7 +255,7 @@ test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그
   await expect(page.locator('.gnb__login')).toBeVisible();
   // 받는 중에 잡아 둔 최고 랩 칸은 손님 답이면 다시 감춘다(로그인 전 꼴은 최신 소식 한 칸).
   await expect(page.locator('.strip__cell--best')).toBeHidden();
-  expect(api).toEqual(['/api/records?inputs=0']);
+  expect(api).toEqual(['/api/records']);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBe(JSON.stringify(memory));
 });
 
@@ -267,7 +267,7 @@ test('좁은 창(900px — 기록 띠가 한 줄씩): 내 기록을 받는 중 �
   const answer: MyRecordsAnswer = { ...me, race: [], challenge: [{ sim: SIM_VERSION, trackId: 'city', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 62_500, date: '2026-12-19T00:00:00.000Z' }] };
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
-  await page.route('**/api/records?inputs=0', async (route) => {
+  await page.route('**/api/records', async (route) => {
     await held;
     await route.fulfill({ json: answer });
   });
@@ -294,7 +294,7 @@ test('좁은 PC 폭(1024px — 내 기록 단이 가장 좁다): 표의 랩 둘�
     race: [{ trackId: 'coast', best: { lapMs: 61_804, carId: 'mclaren-720s', timeOfDay: 'day', weather: 'clear', date }, races: 1, wins: 1, distanceKm: 10 }],
     challenge: [{ sim: SIM_VERSION, trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 64_120, date }],
   };
-  await page.route('**/api/records?inputs=0', (route) => route.fulfill({ json: answer }));
+  await page.route('**/api/records', (route) => route.fulfill({ json: answer }));
   await page.goto('/');
   await expect(page.locator('[data-lap="coast:challenge"] .lap')).toHaveText('1:04.120');
   const m = await page.evaluate(() => {
@@ -326,7 +326,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   const cityChallenge: MyRecordsAnswer['challenge'][number] = { sim: SIM_VERSION, trackId: 'city', surface: 'wet', carId: 'mazda-rx7', assists: 0, lapMs: 62_500, date: '2026-12-19T00:00:00.000Z' };
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
-  await page.route('**/api/records?inputs=0', async (route) => {
+  await page.route('**/api/records', async (route) => {
     await held;
     const res = await route.fetch();
     const body = (await res.json()) as MyRecordsAnswer;
@@ -355,7 +355,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   expect(await stripCols()).toBe(2);
   release();
   await expect(html).toHaveAttribute('data-auth', 'in');
-  expect(api).toEqual(['/api/records?inputs=0']);
+  expect(api).toEqual(['/api/records']);
   await expect(page.locator('[data-records-title]')).toHaveText('내 기록');
   await expect(page.locator('[data-acct-name]')).toHaveText(`${me.nickname} 님`);
   // 로그인 후 표도 같은 짜임(서킷 × 레이스 · 기록 도전): 기록 없는 칸은 로그인 전과 같은 빈 랩(읽어 주는 프로그램에는 「기록 없음」).
@@ -417,7 +417,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   await expect(page.locator('.strip__cell--best')).toBeHidden();
   await expect(page.locator('.laps .lap.is-none')).toHaveCount(4);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBeNull();
-  expect(api).toEqual(['/api/records?inputs=0', '/api/records?inputs=0', '/api/logout']);
+  expect(api).toEqual(['/api/records', '/api/records', '/api/logout']);
   // 시험 계정 지우기(로그아웃한 쿠키를 다시 받아)
   expect((await page.request.post('/api/login', { data: { nickname: me.nickname, password: PASSWORD }, headers: { Origin: ORIGIN } })).status()).toBe(200);
   await dropAccount(page);

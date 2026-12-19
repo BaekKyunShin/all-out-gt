@@ -4,10 +4,10 @@ import { toBase64 } from '../core/base64';
 import { CARS } from '../data/cars';
 import { SURFACES, type Surface } from '../data/challenge';
 import { ACCOUNT_KEY } from '../online/account';
-import type { MyChallengeRow, MyRecordsAnswer } from '../online/types';
+import type { CourseBest, CourseBestAnswer, MyChallengeRow, MyRecordsAnswer } from '../online/types';
 import { accountKey } from '../save/accountKeys';
 import { DeferredWriter } from '../save/deferredWriter';
-import { GhostStore, needsRebuild, type GhostEntry } from '../save/ghostStore';
+import { GhostStore, needsRebuild, type CarBest, type ChallengeSlot, type GhostEntry } from '../save/ghostStore';
 import { RaceStore } from '../save/raceStore';
 import { bareFixtureEntry } from '../save/ghostTestKit';
 import { encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
@@ -21,10 +21,11 @@ import { RECORDS_WAIT_MS } from './recordsWait';
 
 /**
  * 반투명한 차는 필요할 때만 되살린다(계획 Task 2.8)를 실제 게임으로 본다: 서버에서 받아 움직임 없는 칸 최고(고정본 — 해안·마름)가 있는 계정으로
- * 기록 도전을 열면 신호등을 붙잡고 마저 되살린 뒤 그 기록과 겨루고, 메뉴에서는 쉬는 프레임마다 조금씩 되살린다.
+ * 기록 도전을 열면 신호등을 붙잡고 그 코스 최고(조작 기록 — 「내 기록」은 랩만)를 받아 마저 되살린 뒤 그 기록과 겨루고, 메뉴에서는 쉬는 프레임마다 조금씩 되살린다.
  * 되살리지 못한 판(mismatch)은 같은 길에서 목표만 없다 — rebuildQueue.test.ts가 본다(browser-slow 파일들은 한 탭의 메인 스레드를 나눠 써 시험을 늘리면 다른 파일이 느려진다).
  * 게임 전체를 짓는 무거운 시험이라 browser-slow에서 돈다. 그리기 고리(start)를 돌리지 않고 프레임을 직접 넘긴다. /api만 가짜로 답한다.
- * 사본은 꽉 채운다(두 트랙 여섯 칸 × 차 12대 = 조작 기록 있는 차 항목 72개 + 움직임 있는 칸 최고 여섯): 마무리 프레임의 사본 쓰기까지 잰다.
+ * 사본은 꽉 채운다(두 트랙 여섯 칸 × 차 12대 = 조작 기록 있는 차 항목 72개 — 이 PC에서 달려 올린 판 + 움직임 있는 칸 최고 여섯 — 가장 무거운 사본):
+ * 마무리 프레임의 사본 쓰기까지 잰다.
  * 잰 값은 이 파일만 따로 돌려 본다(다른 슬로 파일과 같이 돌면 한 탭의 메인 스레드를 나눠 써 부풀어 보인다).
  */
 
@@ -87,11 +88,14 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
   const answer: MyRecordsAnswer = { ...ME, challenge: [], race: [] };
+  const course: CourseBestAnswer = { best: BARE_COURSE };
   const real = window.fetch.bind(window);
   vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (!url.pathname.startsWith('/api/')) return real(input, init);
-    return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } }));
+    // 코스 최고(?track=&surface=)는 고정본 줄과 조작 기록, 그 밖은 빈 「내 기록」
+    const body = url.pathname === '/api/records' && url.searchParams.has('track') ? course : answer;
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
   });
   budgets = [];
   frameCosts = [];
@@ -127,37 +131,53 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const rowOf = (e: GhostEntry): MyChallengeRow => ({ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs });
+const rowOf = (e: GhostEntry): MyChallengeRow => ({ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date });
 const WEATHER = { dry: 'clear', wet: 'rain', snow: 'snow' } as const;
 
-/** 서버 「내 기록」에 새로 온 줄: 해안·마름 칸의 더 빠른 판(고정본 — 움직임 없는 칸 최고가 되어 되살릴 것). */
+/** 서버 「내 기록」에 새로 온 줄(랩만): 해안·마름 칸의 더 빠른 판(고정본 — 조작 기록을 받아 되살릴 움직임 없는 칸 최고가 된다). */
 const BARE_ROW = rowOf(bareFixtureEntry());
+/** 그 판의 코스 최고(GET /api/records?track=&surface= — 조작 기록까지). */
+const BARE_COURSE: CourseBest = { ...BARE_ROW, inputs: fixture.inputs };
 
 /**
- * 꽉 찬 계정 사본을 넣어 둔다: 해안·도심 여섯 칸 × 차 12대의 서버 줄(조작 기록 있음 — 차 항목 72개)과 여섯 칸 모두 움직임 있는 칸 최고.
+ * 꽉 찬 계정 사본을 넣어 둔다: 해안·도심 여섯 칸 × 차 12대의 차 항목(이 PC에서 달려 올린 판 — 조작 기록 있음, 72개)과 여섯 칸 모두 움직임 있는 칸 최고.
  * 해안·마름 칸 최고는 고정본보다 느리다(BARE_ROW가 오면 밀려난다). 서버 답을 이미 받은 사본이다(레이스 사본도 받음 — 출발 전 「내 기록」 기다림이 없다).
  */
 function seedFull(): void {
   const race = new RaceStore(localStorage, accountKey(ME.id, 'race'), new DeferredWriter(() => false));
   expect(race.applyServer([], race.beginFetch())).toBe(true);
-  const store = new GhostStore(localStorage, KEY, new DeferredWriter(() => false));
-  const slots = ['coast', 'city'].flatMap((trackId) => SURFACES.map((surface): [string, Surface] => [trackId, surface]));
-  for (const [trackId, surface] of slots) {
+  const courses = ['coast', 'city'].flatMap((trackId) => SURFACES.map((surface): [string, Surface] => [trackId, surface]));
+  const slots: Record<string, ChallengeSlot> = {};
+  for (const [trackId, surface] of courses) {
     const lapMs = trackId === fixture.trackId && surface === fixture.surface ? fixture.lapMs + 500 : fixture.lapMs;
-    store.submit({ ...bareFixtureEntry({ trackId, surface, weather: WEATHER[surface], lapMs }), ...filled });
+    const best: GhostEntry = { ...bareFixtureEntry({ trackId, surface, weather: WEATHER[surface], lapMs }), ...filled };
+    const cars = Object.fromEntries(
+      CARS.map((car, k): [string, CarBest] => [car.id, { lapMs: fixture.lapMs + 1000 + k, sim: fixture.sim, assists: 0, inputs: fixture.inputs, upload: 'done' }]),
+    );
+    cars[best.carId] = { lapMs, sim: fixture.sim, assists: 0, inputs: best.inputs, upload: 'done' };
+    slots[`${trackId}:${surface}`] = { best, cars };
   }
-  const rows = slots.flatMap(([trackId, surface]) => CARS.map((car, k) => rowOf(bareFixtureEntry({ trackId, surface, carId: car.id, lapMs: fixture.lapMs + 1000 + k }))));
-  expect(rows).toHaveLength(72);
-  expect(store.applyServer(rows)).toBe(true);
-  for (const [trackId, surface] of slots) {
+  localStorage.setItem(KEY, JSON.stringify({ version: 2, slots }));
+  const store = new GhostStore(localStorage, KEY, new DeferredWriter(() => false));
+  for (const [trackId, surface] of courses) {
     const slot = store.slot(trackId, surface)!;
     expect(Object.keys(slot.cars)).toHaveLength(12);
     expect(needsRebuild(slot.best!)).toBe(false);
   }
+  expect(store.pending(fixture.sim)).toEqual([]);
+  expect(store.dropped).toBe(false);
 }
 
 /** 저장소 원문의 글자 수. */
 const storedSize = (): number => localStorage.getItem(KEY)!.length;
+
+/** 코스 최고를 물은 주소들의 조건(?track=&surface=). */
+const courseAsks = (): string[] =>
+  vi
+    .mocked(window.fetch)
+    .mock.calls.map(([input]) => new URL(input instanceof Request ? input.url : String(input), location.href))
+    .filter((u) => u.pathname === '/api/records' && u.searchParams.has('track'))
+    .map((u) => u.search);
 
 function open(search: string): { a: App; g: Inside; ui: HTMLElement } {
   const canvas = document.createElement('canvas');
@@ -205,7 +225,7 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
     const settled = await frames(g, () => g.perfQuiet(), 300, undefined, 20);
     expect(g.perfQuiet(), `메뉴 프레임 ${settled}개 안에 조용해졌다`).toBe(true);
     expect(budgets).toEqual([]);
-    // 첫 화면이 열린 뒤 서버 「내 기록」이 움직임 없는 칸 최고를 들인다.
+    // 첫 화면이 열린 뒤 서버 「내 기록」이 움직임 없는 칸 최고(랩만)를 들인다 — 쉬는 프레임에 그 코스 최고(조작 기록)를 받아 되살린다.
     expect(copy.applyServer([BARE_ROW])).toBe(true);
     expect(needsRebuild(copy.slot('coast', 'dry')!.best!)).toBe(true);
     const size = storedSize();
@@ -213,6 +233,7 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
     const n = await frames(g, () => !needsRebuild(copy.slot('coast', 'dry')!.best!), 600, () => {
       if (g.rebuilds.busy && g.perfQuiet()) sampledBusy++;
     });
+    expect(courseAsks(), '그 코스 최고를 한 번 받았다').toEqual(['?track=coast&surface=dry']);
     expect(needsRebuild(copy.slot('coast', 'dry')!.best!), `메뉴 프레임 ${n}개 안에 되살렸다`).toBe(false);
     expect(budgets.every((budget) => budget === MENU_BUDGET_MS)).toBe(true);
     expect(sampledBusy, '되살리는 동안 메뉴 성능 표본을 재지 않는다').toBe(0);
@@ -225,7 +246,7 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
     expect(stored.slots['coast:dry']!.best.motion).not.toBe('');
   });
 
-  it('출발할 때 그 칸이 아직이면 신호등을 붙잡고(예산 8ms) 되살린 뒤 그 기록과 겨룬다 — 사본 쓰기는 주행 중이라 미룬다', { timeout: 300_000 }, async () => {
+  it('출발할 때 그 칸이 아직이면 신호등을 붙잡고 그 코스 최고를 받아(예산 8ms) 되살린 뒤 그 기록과 겨룬다 — 사본 쓰기는 주행 중이라 미룬다', { timeout: 300_000 }, async () => {
     seedFull();
     expect(new GhostStore(localStorage, KEY, new DeferredWriter(() => false)).applyServer([BARE_ROW])).toBe(true);
     const size = storedSize();
@@ -239,6 +260,7 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
       if (g.targetHold && g.session.clock > 0) clockRan = true;
     });
     expect(g.targetHold, '되살리기가 끝나 풀었다').toBe(false);
+    expect(courseAsks()).toEqual(['?track=coast&surface=dry']);
     expect(held).toBeGreaterThan(1);
     expect(clockRan, '붙잡은 동안 신호등 시계가 돌지 않았다').toBe(false);
     expect(budgets.every((budget) => budget === START_BUDGET_MS)).toBe(true);
@@ -270,7 +292,7 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
     const base = vi.mocked(window.fetch).getMockImplementation()!;
     vi.mocked(window.fetch).mockImplementation(async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-      if (url.pathname !== '/api/records' || (init?.method ?? 'GET') !== 'GET') return base(input, init);
+      if (url.pathname !== '/api/records' || url.searchParams.has('track') || (init?.method ?? 'GET') !== 'GET') return base(input, init);
       await answered;
       return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } });
     });
@@ -309,6 +331,7 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
       if (g.targetHold && g.session.clock !== clock) clockRan = true;
     }, 5);
     expect(g.targetHold, `프레임 ${held}개 안에 답을 받고 되살려 풀었다`).toBe(false);
+    expect(courseAsks(), '「내 기록」 다음에 그 코스 최고를 한 번 받았다').toEqual(['?track=coast&surface=dry']);
     expect(clockRan).toBe(false);
     expect(holdNote(ui).hidden, '풀리면 한 줄이 사라진다').toBe(true);
     const best = a.records.current!.ghosts.slot('coast', 'dry')!.best!;

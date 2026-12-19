@@ -126,12 +126,12 @@ describe('getSession: 로그인 기억이 있을 때만 서버에 한 번 묻는
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it('답이 오면 세션 — 조작 기록 없이(?inputs=0), 쿠키를 싣고 캐시 없이', async () => {
+  it('답이 오면 세션 — 「내 기록」(랩만), 쿠키를 싣고 캐시 없이', async () => {
     const { fetchFn, calls } = server(ok(answer({ race: [raceRow('coast', 63_061)] })));
     expect(await getSession(signedIn(), fetchFn)).toEqual({ nickname: ME.nickname, race: { coast: 63_061 }, challenge: {} });
     expect(calls).toHaveLength(1);
     expect(calls[0]![0]).toBe(RECORDS_URL);
-    expect(RECORDS_URL).toBe('/api/records?inputs=0');
+    expect(RECORDS_URL).toBe('/api/records');
     expect(calls[0]![1]).toMatchObject({ credentials: 'same-origin', cache: 'no-store' });
   });
 

@@ -3,8 +3,9 @@ import { CARS } from '../data/cars';
 import type { Surface } from '../data/challenge';
 import { trackById } from '../data/tracks';
 import { PROVING_GROUND } from '../data/tracks/proving';
-import type { MyChallengeRow } from '../online/types';
-import { needsRebuild, type GhostEntry, type GhostStore } from '../save/ghostStore';
+import type { ApiResult } from '../online/api';
+import type { CourseBest, CourseBestAnswer, MyChallengeRow } from '../online/types';
+import { needsInputs, needsRebuild, type GhostEntry, type GhostStore } from '../save/ghostStore';
 import { bareFixtureEntry, testGhosts } from '../save/ghostTestKit';
 import fixture from '../sim/race/lapFixture.json';
 import { buildTrack } from '../sim/track/track';
@@ -12,12 +13,12 @@ import { calibrate } from '../sim/vehicle/calibrate';
 import { Vehicle } from '../sim/vehicle/vehicle';
 import { ChallengeSession } from './challengeSession';
 import { GhostRebuild } from './ghostRebuild';
-import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS } from './rebuildQueue';
+import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS, type FetchCourseBest } from './rebuildQueue';
 
 const coast = buildTrack(trackById('coast')!.layout);
 const proving = buildTrack(PROVING_GROUND.layout);
 
-/** 서버 「내 기록」 줄(사본에 넣으면 움직임 없는 칸 최고가 된다). */
+/** 서버 「내 기록」 줄(랩만 — 사본에 넣으면 조작 기록을 받아야 되살릴 칸 최고가 된다). */
 const rowOf = (e: GhostEntry): MyChallengeRow => ({
   sim: e.sim,
   trackId: e.trackId,
@@ -26,11 +27,19 @@ const rowOf = (e: GhostEntry): MyChallengeRow => ({
   assists: e.assists,
   lapMs: e.lapMs,
   date: e.date,
-  inputs: e.inputs,
 });
+/** 그 기록의 코스 최고(조작 기록까지 — 사본에 넣으면 되살릴 칸 최고가 된다). */
+const courseOf = (e: GhostEntry): CourseBest => ({ ...rowOf(e), inputs: e.inputs });
 
-/** 그 기록들을 서버에서 받은 메모리 사본. */
+/** 그 기록들의 코스 최고를 받은 메모리 사본(조작 기록이 있는 움직임 없는 칸 최고). */
 function copyWith(...entries: GhostEntry[]): GhostStore {
+  const store = testGhosts(null);
+  for (const e of entries) expect(store.applyCourseBest(courseOf(e))).toBe(true);
+  return store;
+}
+
+/** 그 기록들을 「내 기록」으로만 받은 메모리 사본(칸 최고는 조작 기록을 받아야 한다). */
+function rowsOnly(...entries: GhostEntry[]): GhostStore {
   const store = testGhosts(null);
   expect(store.applyServer(entries.map(rowOf))).toBe(true);
   return store;
@@ -42,11 +51,35 @@ function tickingClock(): () => number {
   return () => ++ms;
 }
 
-/** 해안 코스에 둔 대기열(가짜 시계). */
-function coastQueue(): RebuildQueue {
-  const q = new RebuildQueue(tickingClock());
+/** 해안 코스에 둔 대기열(가짜 시계). fetch = 코스 최고 받기(없으면 받을 수 없다). */
+function coastQueue(fetch: FetchCourseBest = () => undefined): RebuildQueue {
+  const q = new RebuildQueue(fetch, tickingClock());
   q.setTrack('coast', coast);
   return q;
+}
+
+/** 손으로 답하는 코스 최고 받기: 부른 사본·코스를 남기고, answer로 마지막 요청에 답한다. */
+function manualFetch() {
+  const calls: { store: GhostStore; course: { trackId: string; surface: Surface } }[] = [];
+  let reply: ((r: ApiResult<CourseBestAnswer>) => void) | undefined;
+  let fail: ((e: unknown) => void) | undefined;
+  const fetch = vi.fn<FetchCourseBest>((store, course) => {
+    calls.push({ store, course });
+    return new Promise<ApiResult<CourseBestAnswer>>((resolve, reject) => {
+      reply = resolve;
+      fail = reject;
+    });
+  });
+  /** 마지막 요청에 답하고 그 답의 뒤처리(then)까지 돈다. */
+  const answer = async (r: ApiResult<CourseBestAnswer>): Promise<void> => {
+    reply!(r);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const reject = async (e: unknown): Promise<void> => {
+    fail!(e);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  return { fetch, calls, answer, reject };
 }
 
 const bareAt = (store: GhostStore, surface: Surface = 'dry'): boolean => needsRebuild(store.slot('coast', surface)!.best!);
@@ -143,7 +176,7 @@ describe('RebuildQueue — 반투명한 차는 필요할 때만 되살린다', (
     expect(advance).toHaveBeenCalledTimes(calls);
     expect(q.waiting(store, 'dry')).toBe(false);
     // 서버가 같은 칸에 더 빠른 다른 판을 주면 그 판은 되살린다.
-    store.applyServer([rowOf(bareFixtureEntry())]);
+    store.applyCourseBest(courseOf(bareFixtureEntry()));
     expect(q.waiting(store, 'dry')).toBe(true);
     for (let k = 0; k < 1000 && bareAt(store); k++) q.menuFrame(true, store, 'dry');
     expect(store.slot('coast', 'dry')!.best!.lapMs).toBe(fixture.lapMs);
@@ -200,7 +233,7 @@ describe('RebuildQueue — 반투명한 차는 필요할 때만 되살린다', (
     const q = coastQueue();
     for (let k = 0; k < 3; k++) q.menuFrame(true, store, 'dry');
     const first = advance.mock.contexts[0];
-    store.applyServer([rowOf(broken({ lapMs: fixture.lapMs - 1 }))]);
+    store.applyCourseBest(courseOf(broken({ lapMs: fixture.lapMs - 1 })));
     q.menuFrame(true, store, 'dry');
     expect(advance.mock.contexts[3]).not.toBe(first);
     expect(warn).toHaveBeenCalledTimes(1);
@@ -222,7 +255,7 @@ describe('RebuildQueue — 반투명한 차는 필요할 때만 되살린다', (
     for (let k = 0; k < 3; k++) q.menuFrame(true, store, 'dry');
     const first = advance.mock.contexts[0];
     // 먼저 세운(날짜가 앞선) 같은 시각의 판이 칸 최고가 된다.
-    store.applyServer([rowOf(bareFixtureEntry({ ...over, date: '2026-12-13T00:00:00.000Z' }))]);
+    store.applyCourseBest(courseOf(bareFixtureEntry({ ...over, date: '2026-12-13T00:00:00.000Z' })));
     expect(store.slot('coast', 'dry')!.best).toMatchObject(over);
     for (let k = 0; k < 1000 && q.waiting(store, 'dry'); k++) q.menuFrame(true, store, 'dry');
     expect(advance.mock.contexts[3]).not.toBe(first);
@@ -321,5 +354,147 @@ describe('RebuildQueue — 반투명한 차는 필요할 때만 되살린다', (
       expect(q.hold(store, 'dry')).toBe(false);
       expect(advance).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('RebuildQueue — 조작 기록이 없는 칸 최고는 그 코스 최고부터 받는다(「내 기록」은 랩만)', () => {
+  const COAST_DRY = { trackId: 'coast', surface: 'dry' };
+  const ok = (best?: CourseBest): ApiResult<CourseBestAnswer> => ({ ok: true, value: best ? { best } : {} });
+
+  it('쉬는 프레임에 한 번만 보내고 받는 동안 프레임을 막지 않는다 — 답이 오면 사본에 채우고(그 PC에서는 다시 받지 않는다) 되살린다', async () => {
+    const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+    const store = rowsOnly(bareFixtureEntry());
+    expect(needsInputs(store.slot('coast', 'dry')!.best!)).toBe(true);
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    q.menuFrame(false, store, 'dry');
+    expect(f.fetch).not.toHaveBeenCalled();
+    for (let k = 0; k < 10; k++) q.menuFrame(true, store, 'dry');
+    expect(f.calls).toEqual([{ store, course: COAST_DRY }]);
+    expect(advance).not.toHaveBeenCalled();
+    expect(q.busy).toBe(false); // 받는 동안은 CPU 일이 없다(품질 안내 표본에서 빼지 않는다)
+    expect(q.waiting(store, 'dry')).toBe(true);
+    expect(q.awaitsInputs(store, 'dry')).toBe(true);
+    await f.answer(ok(courseOf(bareFixtureEntry())));
+    expect(store.slot('coast', 'dry')!.best!.inputs).toBe(fixture.inputs);
+    expect(q.awaitsInputs(store, 'dry')).toBe(false);
+    for (let k = 0; k < 1000 && bareAt(store); k++) q.menuFrame(true, store, 'dry');
+    expect(bareAt(store)).toBe(false);
+    expect(store.slot('coast', 'dry')!.best!.motion).not.toBe('');
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('한 번에 하나 — 받는 동안 다른 칸은 보내지 않고, 답이 오면 다음 칸을 보낸다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = rowsOnly(broken({ surface: 'dry' }), broken({ surface: 'wet' }));
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    q.menuFrame(true, store, 'dry');
+    q.menuFrame(true, store, 'wet');
+    expect(f.calls.map((c) => c.course.surface)).toEqual(['dry']);
+    await f.answer(ok());
+    q.menuFrame(true, store, 'dry');
+    expect(f.calls.map((c) => c.course.surface)).toEqual(['dry', 'wet']);
+  });
+
+  it.each([
+    ['서버에 없음', ok()],
+    ['끊김', { ok: false, error: 'offline' } as const],
+    ['한도', { ok: false, error: 'limited', retryAfterSec: 3600 } as const],
+    ['계정 다름', { ok: false, error: 'account' } as const],
+  ] as const)('%s이면 그 페이지 동안 그 칸을 건너뛴다(경고 한 번) — 다시 묻지 않고, 붙잡기도 풀린다', async (_, reply) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = rowsOnly(bareFixtureEntry());
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    expect(q.hold(store, 'dry')).toBe(true);
+    await f.answer(reply);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain('반투명한 차 되살리기');
+    expect(q.waiting(store, 'dry')).toBe(false);
+    expect(q.hold(store, 'dry')).toBe(false);
+    for (let k = 0; k < 20; k++) q.menuFrame(true, store, 'dry');
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    expect(needsInputs(store.slot('coast', 'dry')!.best!)).toBe(true);
+    // 같은 칸에 다른 판이 오면(다음 「내 기록」) 그 판은 다시 받는다.
+    store.applyServer([rowOf(bareFixtureEntry({ lapMs: fixture.lapMs - 1 }))]);
+    q.menuFrame(true, store, 'dry');
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('받기가 거절되거나(던짐) 그 사본으로는 받을 수 없으면(undefined — 손님 메모리 · 지난 계정) 건너뛴다(경고 한 번)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = rowsOnly(bareFixtureEntry());
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    q.menuFrame(true, store, 'dry');
+    await f.reject(new Error('터짐'));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(q.waiting(store, 'dry')).toBe(false);
+    const none = rowsOnly(bareFixtureEntry());
+    const nobody = coastQueue();
+    expect(nobody.hold(none, 'dry')).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('받는 사이 서버에 더 빠른 판이 올라왔으면(답이 다른 판) 그 판을 칸 최고로 되살린다', async () => {
+    const slow = bareFixtureEntry({ carId: 'mazda-rx7', lapMs: fixture.lapMs + 1000 });
+    const store = rowsOnly(slow);
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    q.menuFrame(true, store, 'dry');
+    await f.answer(ok(courseOf(bareFixtureEntry())));
+    expect(store.slot('coast', 'dry')!.best).toMatchObject({ carId: fixture.carId, lapMs: fixture.lapMs, inputs: fixture.inputs });
+    for (let k = 0; k < 1000 && bareAt(store); k++) q.menuFrame(true, store, 'dry');
+    expect(store.slot('coast', 'dry')!.best!.motion).not.toBe('');
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('답이 와도 칸 최고가 여전히 조작 기록을 기다리면(다른 판인데 더 느림) 그 페이지 동안 건너뛴다 — 다시 묻지 않는다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = rowsOnly(bareFixtureEntry());
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    q.menuFrame(true, store, 'dry');
+    await f.answer(ok(courseOf(bareFixtureEntry({ carId: 'mazda-rx7', lapMs: fixture.lapMs + 1000 }))));
+    expect(needsInputs(store.slot('coast', 'dry')!.best!)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    for (let k = 0; k < 20; k++) q.menuFrame(true, store, 'dry');
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    expect(q.waiting(store, 'dry')).toBe(false);
+  });
+
+  it('답은 받기를 시작한 그 사본에 채운다 — 그사이 계정 사본이 바뀌어도 다른 사본에 섞지 않는다', async () => {
+    const mine = rowsOnly(bareFixtureEntry());
+    const other = rowsOnly(bareFixtureEntry());
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    q.menuFrame(true, mine, 'dry');
+    q.menuFrame(true, other, 'dry'); // 한 번에 하나 — 아직 보내지 않는다
+    await f.answer(ok(courseOf(bareFixtureEntry())));
+    expect(mine.slot('coast', 'dry')!.best!.inputs).toBe(fixture.inputs);
+    expect(needsInputs(other.slot('coast', 'dry')!.best!)).toBe(true);
+    q.menuFrame(true, other, 'dry');
+    expect(f.calls.map((c) => c.store)).toEqual([mine, other]);
+  });
+
+  it('출발 붙잡기: 받는 동안 기다리고(awaitsInputs — Game이 시간 상한을 잰다), 답이 오면 마저 되살려 판 묶음의 목표가 된다', async () => {
+    const spec = CARS.find((c) => c.id === fixture.carId)!;
+    const setup = { carId: spec.id, paint: 0, trackId: 'coast', timeOfDay: 'day', weather: 'clear', assists: 0 } as const;
+    const store = rowsOnly(bareFixtureEntry());
+    const f = manualFetch();
+    const q = coastQueue(f.fetch);
+    const session = new ChallengeSession(store, setup, coast, new Vehicle(calibrate(spec)));
+    expect(session.opponent).toBeUndefined();
+    for (let k = 0; k < 5; k++) expect(q.hold(store, 'dry')).toBe(true);
+    expect(q.awaitsInputs(store, 'dry')).toBe(true);
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    await f.answer(ok(courseOf(bareFixtureEntry())));
+    expect(q.awaitsInputs(store, 'dry')).toBe(false);
+    let held = 0;
+    while (q.hold(store, 'dry') && held < 1000) held++;
+    expect(held).toBeGreaterThan(1);
+    session.retarget();
+    expect(session.opponent?.lapMs).toBe(fixture.lapMs);
   });
 });

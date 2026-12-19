@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { httpApi, isPermanent, REQUEST_TIMEOUT_MS, type Api, type ApiResult } from './api';
 import type { Submission } from './submission';
-import { ACCOUNT_HEADER, type Board, type MyRecordsAnswer, type RaceResult, type SubmitAnswer } from './types';
+import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer, type RaceResult, type SubmitAnswer } from './types';
 
 /** 가짜 fetch: 부른 인자를 남기고, 정한 답을 돌려준다(답 함수가 던지면 fetch가 던진 것과 같다). */
 interface Call {
@@ -41,7 +41,7 @@ const RACE: RaceResult = {
   distanceKm: 14.2,
 };
 
-/** 아홉 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
+/** 열 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
 const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>][] = [
   ['nickname', (a) => a.nickname('김GT')],
   ['signup', (a) => a.signup('김GT', 'password1')],
@@ -51,6 +51,7 @@ const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>]
   ['submit', (a) => a.submit(SUB, 7)],
   ['board', (a) => a.board({ trackId: 'coast', surface: 'dry' })],
   ['myRecords', (a) => a.myRecords()],
+  ['courseBest', (a) => a.courseBest({ trackId: 'coast', surface: 'dry' }, 7)],
   ['race', (a) => a.race(RACE, 7)],
 ];
 
@@ -69,6 +70,7 @@ describe('요청 모양', () => {
     ['board(전체)', (a: Api) => a.board({ trackId: 'coast', surface: 'dry' }), 'GET', '/api/board?track=coast&surface=dry', undefined],
     ['board(등급 탭)', (a: Api) => a.board({ trackId: 'city', surface: 'snow', carClass: 'A' }), 'GET', '/api/board?track=city&surface=snow&class=A', undefined],
     ['myRecords', (a: Api) => a.myRecords(), 'GET', '/api/records', undefined],
+    ['courseBest', (a: Api) => a.courseBest({ trackId: 'city', surface: 'wet' }, 7), 'GET', '/api/records?track=city&surface=wet', undefined],
     ['race', (a: Api) => a.race(RACE, 7), 'POST', '/api/race', RACE],
   ] as const)('%s → %s %s', async (_, call, method, url, body) => {
     const f = fakeFetch(() => json(200, {}));
@@ -89,8 +91,9 @@ describe('요청 모양', () => {
     }
     // GET은 브라우저 캐시를 쓰지 않는다(서버도 no-store를 주지만 휴리스틱 캐시를 피한다)
     expect(init.cache).toBe(method === 'GET' ? 'no-store' : undefined);
-    // 판을 올리는 요청(기록 · 레이스 판)만 그 판의 계정 번호를 싣는다
-    expect(new Headers(init.headers).get(ACCOUNT_HEADER)).toBe((url === '/api/records' && method === 'POST') || url === '/api/race' ? '7' : null);
+    // 판을 올리는 요청(기록 · 레이스 판)과 코스 최고 받기만 그 판·사본의 계정 번호를 싣는다
+    const carries = (url === '/api/records' && method === 'POST') || url === '/api/race' || url.startsWith('/api/records?track=');
+    expect(new Headers(init.headers).get(ACCOUNT_HEADER)).toBe(carries ? '7' : null);
   });
 
   it('닉네임의 한글·공백·&·=·#도 그대로 서버에 닿는다(주소 인코딩)', async () => {
@@ -155,11 +158,19 @@ describe('성공 답', () => {
     const mine: MyRecordsAnswer = {
       id: 7,
       nickname: '김GT',
-      challenge: [{ sim: 2, trackId: 'coast', surface: 'dry', carId: 'porsche-911-gt3-rs', assists: 0, lapMs: 80000, date: '2026-12-14T01:02:03.000Z', inputs: 'AAEC' }],
+      challenge: [{ sim: 2, trackId: 'coast', surface: 'dry', carId: 'porsche-911-gt3-rs', assists: 0, lapMs: 80000, date: '2026-12-14T01:02:03.000Z' }],
       race: [{ trackId: 'city', races: 2, wins: 1, distanceKm: 28.4 }],
     };
     const f = fakeFetch(() => json(200, mine));
     expect(await httpApi('/api', f.fn).myRecords()).toEqual({ ok: true, value: mine });
+  });
+
+  it('courseBest → 그 코스의 내 최고와 조작 기록(없으면 best 없는 답 그대로)', async () => {
+    const best: CourseBestAnswer = {
+      best: { sim: 2, trackId: 'coast', surface: 'dry', carId: 'porsche-911-gt3-rs', assists: 0, lapMs: 80000, date: '2026-12-14T01:02:03.000Z', inputs: 'AAEC' },
+    };
+    expect(await httpApi('/api', fakeFetch(() => json(200, best)).fn).courseBest({ trackId: 'coast', surface: 'dry' }, 7)).toEqual({ ok: true, value: best });
+    expect(await httpApi('/api', fakeFetch(() => json(200, {})).fn).courseBest({ trackId: 'coast', surface: 'dry' }, 7)).toEqual({ ok: true, value: {} });
   });
 
   it('board → 순위표', async () => {

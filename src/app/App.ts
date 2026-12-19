@@ -159,6 +159,20 @@ export function recordsLoadFor(
 }
 
 /**
+ * 코스 최고 받기(Game.courseBest — 다른 PC에서 받은 칸 최고를 되살리기 전에 그 코스의 조작 기록을): 그 사본(store)이 지금 계정 사본일 때만 그 계정
+ * 번호를 실어 묻는다(쿠키가 다른 계정이면 서버가 account로 답하지 않는다 — 다른 계정의 조작 기록이 이 사본에 섞이지 않게). 다른 사본(손님 메모리 ·
+ * 달리는 사이 바뀐 계정의 옛 사본)이거나 로그인 전이면 undefined — 묻지 않는다.
+ */
+export function courseBestFor(
+  api: Pick<Api, 'courseBest'>,
+  copy: { readonly id: number; readonly ghosts: unknown } | undefined,
+  store: unknown,
+  course: BoardCourse,
+): ReturnType<Api['courseBest']> | undefined {
+  return copy !== undefined && copy.ghosts === store ? api.courseBest(course, copy.id) : undefined;
+}
+
+/**
  * 계정 화면에서 로그인·계정 만들기에 성공한 뒤(account.set 다음 — 메뉴의 online.loggedIn): 못 올린 기록을 올린다 — 결과 판의 판이 아직
  * 올라가지 않았으면(달리는 사이 로그아웃·로그인 풀림으로 못 올린 판 — 결과 화면의 L 랭킹이 로그인 문에 걸려 다시 로그인했다) 그 판부터.
  * 계정 사본이 바뀌어 동기화(recordSyncStarter → RecordSync.sync)도 올리지만 「내 기록」 받기가 끝난 뒤라 결과 판의 판이 늦게 오른다.
@@ -262,6 +276,8 @@ export class App {
     this.game.ghosts = () => this.records.current?.ghosts ?? this.records.memory();
     // 기록 도전 출발 전: 그 판의 사본이 아직 답을 받지 못했고 받는 중이면 답을 기다린다(목표 없이 달려 거짓 「첫 기록」이 되지 않게).
     this.game.recordsLoad = (store) => recordsLoadFor(store, this.records.current, this.sync);
+    // 다른 PC에서 받은 칸 최고(랩만)를 되살리기 전에 그 코스의 조작 기록을 받는다(지금 계정 사본일 때만).
+    this.game.courseBest = (store, course) => courseBestFor(this.api, this.records.current, store, course);
     this.uploader = new Uploader(this.api, () => this.records.current?.ghosts, this.account);
     this.sync = new RecordSync(this.api, this.account, this.records, this.uploader);
     this.startSync = recordSyncStarter(this.sync, this.records);

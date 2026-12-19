@@ -10,9 +10,10 @@ import type { AssistLevel } from '../sim/vehicle/assistLevels';
  */
 
 /**
- * 판을 올리는 요청(POST /api/records · /api/race)에 브라우저가 싣는 머리글: 그 판의 계정 번호. 서버는 쿠키의 로그인과 다르면 409 account로
- * 받지 않는다 — 같은 브라우저 프로필의 다른 탭이 방금 다른 계정으로 로그인해 쿠키가 바뀌었는데 이 탭이 아직 모르는 사이(보통 몇 ms),
- * 이 탭의 판이 그 계정으로 가지 않게. 없으면 서버는 보지 않는다(게임은 늘 싣는다).
+ * 판을 올리는 요청(POST /api/records · /api/race)과 코스 최고 받기(GET /api/records?track=&surface=)에 브라우저가 싣는 머리글: 그 판·사본의
+ * 계정 번호. 서버는 쿠키의 로그인과 다르면 409 account로 답하지 않는다 — 같은 브라우저 프로필의 다른 탭이 방금 다른 계정으로 로그인해 쿠키가
+ * 바뀌었는데 이 탭이 아직 모르는 사이(보통 몇 ms), 이 탭의 판이 그 계정으로 가거나 그 계정의 조작 기록이 이 사본에 섞이지 않게.
+ * 없으면 서버는 보지 않는다(게임은 늘 싣는다).
  */
 export const ACCOUNT_HEADER = 'x-aog-account';
 
@@ -56,7 +57,10 @@ export interface AccountAnswer {
   nickname: string;
 }
 
-/** 내 기록 도전 한 줄(코스 × 차). 지금 물리 버전 줄만 inputs가 있다(옛 버전 줄은 랩만 — 「업데이트 전 기록」). */
+/**
+ * 내 기록 도전 한 줄(코스 × 차) — 랩만(옛 물리 버전 줄은 「업데이트 전 기록」). 조작 기록은 싣지 않는다: 다 찬 계정이면 「내 기록」이 약 880KB가 되던 것
+ * (DB 송신 — Neon 무료 한 달 5GB)을 약 11KB로. 반투명한 차를 되살릴 조작 기록은 코스마다 필요할 때 따로 받는다(CourseBestAnswer).
+ */
 export interface MyChallengeRow {
   sim: number;
   trackId: string;
@@ -66,8 +70,19 @@ export interface MyChallengeRow {
   lapMs: number;
   /** 올린 시각(ISO). */
   date: string;
-  /** base64 조작 기록(지금 SIM_VERSION 줄만). */
-  inputs?: string;
+}
+
+/** 코스 하나에서 내 지금 물리 버전 기록 중 가장 빠른 줄과 그 조작 기록(base64). */
+export interface CourseBest extends MyChallengeRow {
+  inputs: string;
+}
+
+/**
+ * GET /api/records?track=&surface= — 그 코스(트랙 × 노면)의 내 최고(CourseBest — 다른 PC에서 받은 칸 최고의 반투명한 차를 되살릴 때 PC마다
+ * 칸 하나씩 한 번). 그 코스에 내 지금 물리 버전 기록이 없으면 best 없음.
+ */
+export interface CourseBestAnswer {
+  best?: CourseBest;
 }
 
 /** 레이스 트랙 하나의 내 기록: 최고 랩 판(완주한 판이 없으면 없음 — 기록 화면의 차·시간대·날씨·날짜 칸)과 판 수·우승·거리. */
@@ -79,7 +94,7 @@ export interface RaceTrackRow {
   distanceKm: number;
 }
 
-/** GET /api/records: 내 계정·기록 도전 줄 전부·레이스 트랙별 줄. 통산은 트랙 줄을 더해 브라우저가 낸다. */
+/** GET /api/records: 내 계정·기록 도전 줄 전부(랩만)·레이스 트랙별 줄. 통산은 트랙 줄을 더해 브라우저가 낸다. */
 export interface MyRecordsAnswer {
   id: number;
   nickname: string;

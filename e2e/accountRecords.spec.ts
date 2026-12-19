@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { runnerImport } from 'vite';
-import type { Board, RaceResult } from '../src/online/types';
+import type { Board, MyRecordsAnswer, RaceResult } from '../src/online/types';
 import { accountKey } from '../src/save/accountKeys';
 import { formatLapTime } from '../src/ui/hud/format';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
@@ -10,7 +10,8 @@ import { apiPost, expectEmptyBoard, fixture, submission, toMain, watchErrors } f
 import type * as KeyboardLap from './keyboardLap';
 
 /**
- * 계정 기록(로그인해야 기록이 남고 원본은 서버 — GET /api/records · POST /api/race · 기록 도전은 POST /api/records, PC엔 계정별 사본).
+ * 계정 기록(로그인해야 기록이 남고 원본은 서버 — GET /api/records(랩만) · 코스 최고 GET /api/records?track=&surface=(반투명한 차 조작 기록) ·
+ * POST /api/race · 기록 도전은 POST /api/records, PC엔 계정별 사본).
  * 미리보기 서버(4173)의 /api는 켤 때마다 빈 메모리 DB: 시험이 만든 계정은 afterEach가 지운다(그 계정의 기록도 같이 — 같은 서버를 쓰는
  * 랭킹 시험의 「빈 순위표」 전제가 흔들리지 않게). 가입은 한 시간에 접속 주소당 30번(미리보기는 모든 요청이 한 주소)이라 시험마다 계정 하나.
  * 로그인 전 레이스(기록이 남지 않는다 · 결과표 아래 한 줄 · L 로그인)는 race.spec.ts, 랜딩의 내 기록 카드는 site.spec.ts가 본다.
@@ -31,7 +32,7 @@ async function recordSheet(page: Page, raceBest: string): Promise<string> {
   return page.locator('.mn-rec__sheet').innerText();
 }
 
-test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 저장소가 빈 다른 PC에서 「기록 도전」 → 로그인 → 기록 도전 설정·기록 화면 그대로 → 출발하면 받은 조작으로 되살린 반투명한 차', async ({ page, browser }) => {
+test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 저장소가 빈 다른 PC에서 「기록 도전」 → 로그인 → 기록 도전 설정·기록 화면 그대로 → 출발하면 그 코스 조작 기록을 한 번 받아 되살린 반투명한 차', async ({ page, browser }) => {
   test.setTimeout(300_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -68,6 +69,16 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
   try {
     const pc = await other.newPage();
     const errorsB = watchErrors(pc);
+    // 이 PC의 「내 기록」 GET 주소 조건들(랩만 받는 것 '' · 코스 최고 '?track=&surface=')과 코스 최고 답의 상태
+    const asked: string[] = [];
+    const courseStatus: number[] = [];
+    const isRecordsGet = (url: string, method: string): boolean => new URL(url).pathname === '/api/records' && method === 'GET';
+    pc.on('request', (r) => {
+      if (isRecordsGet(r.url(), r.method())) asked.push(new URL(r.url()).search);
+    });
+    pc.on('response', (r) => {
+      if (isRecordsGet(r.url(), r.request().method()) && new URL(r.url()).search !== '') courseStatus.push(r.status());
+    });
     await toMain(pc);
     // 로그인 문: 손님이 「기록 도전」을 고르면 계정 카드(이 기기가 처음이라 계정 만들기 탭) → 로그인 탭으로 바꿔 로그인.
     await pc.getByRole('button', { name: '기록 도전', exact: true }).click();
@@ -79,8 +90,13 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
     await card.getByLabel('닉네임').fill(me.nickname);
     await card.getByLabel('비밀번호', { exact: true }).fill(PASSWORD);
     const login = apiPost(pc, 'login', 10_000);
+    const firstRecords = pc.waitForResponse((r) => isRecordsGet(r.url(), r.request().method()) && new URL(r.url()).search === '', { timeout: 30_000 });
     await pc.keyboard.press('Enter');
     expect((await login).status()).toBe(200);
+    // 「내 기록」은 랩만(조작 기록 없음 — 다 찬 계정 약 11KB).
+    const mine = (await (await firstRecords).json()) as MyRecordsAnswer;
+    expect(mine.challenge).toEqual([expect.objectContaining({ trackId: 'coast', surface: 'dry', carId: fixture.carId, lapMs: fixture.lapMs })]);
+    expect(mine.challenge[0]).not.toHaveProperty('inputs');
     // 로그인하면 가려던 기록 도전 설정으로 — 목표는 서버에서 받은 고정본 기록(다른 차로 세운 기록이라 그 차 이름도).
     await expect(card).toBeHidden();
     await expect(pc.locator('.mn-head')).toHaveText('기록 도전');
@@ -128,6 +144,9 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
     const best = await pc.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}')?.slots?.['coast:dry']?.best, accountKey(me.id, 'ghosts'));
     expect(best).toMatchObject({ trackId: 'coast', surface: 'dry', carId: fixture.carId, lapMs: fixture.lapMs, inputs: fixture.inputs });
     expect(best.motion.length).toBeGreaterThan(1000);
+    // 조작 기록은 그 코스 최고 하나를 한 번만 받았다(받은 것은 사본에 남는다 — 위의 inputs).
+    expect(asked.filter((q) => q !== '')).toEqual(['?track=coast&surface=dry']);
+    expect(courseStatus).toEqual([200]);
     expect(errorsB).toEqual([]);
   } finally {
     await other.close();

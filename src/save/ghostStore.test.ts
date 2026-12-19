@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fromBase64, toBase64 } from '../core/base64';
 import type { Weather } from '../data/conditions';
-import type { MyChallengeRow } from '../online/types';
+import type { CourseBest, MyChallengeRow } from '../online/types';
 import { encodeMarks } from '../sim/race/ghostCodec';
 import { SIM_VERSION } from '../sim/version';
 import { DeferredWriter } from './deferredWriter';
@@ -10,6 +10,7 @@ import {
   STOCK_PAINT,
   carBestOf,
   mergeSlots,
+  needsInputs,
   needsRebuild,
   playbackOf,
   type CarBest,
@@ -230,11 +231,12 @@ describe('GhostStore — 차별 최고의 조작 기록(R-5)', () => {
     });
   });
 
-  it('조작 기록이 빈 차 항목은 올림 상태를 늘 「올릴 차례」로 읽는다(올릴 수 없는 기록에 올림·거절이 붙지 않게)', () => {
+  it('조작 기록이 빈 차 항목도 올림 상태를 그대로 읽는다(서버 줄 = 서버가 가진 그 차 최고 · 자동 주행 판) — 올릴 차례(pending)에는 나오지 않는다', () => {
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000, { inputs: '', upload: 'done' }), 'audi-r8-v10': car(91000, { inputs: '', upload: 'rejected' }) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000, { inputs: '', upload: 'done' }), 'audi-r8-v10': car(91000, { inputs: '' }) } } } }));
     const store = testGhosts(mem);
-    expect(Object.values(store.slot('coast', 'dry')!.cars).map((c) => c.upload)).toEqual(['pending', 'pending']);
+    expect(Object.values(store.slot('coast', 'dry')!.cars).map((c) => c.upload)).toEqual(['done', 'pending']);
+    expect(store.pending(1)).toEqual([]);
     expect(store.dropped).toBe(false);
   });
 
@@ -655,11 +657,55 @@ describe('mergeSlots — 두 탭의 기록 합치기(R-8)', () => {
     expect(filled['coast:dry']?.cars['mazda-rx7']).toEqual(car(90000, { inputs: 'RUN', sim: 2 }));
   });
 
-  it('같은 시각이면 움직임이 있는 쪽이 칸 최고 — 먼저 세운 것이 움직임 없는 쪽이어도, 어느 순서로 합쳐도 같다', () => {
+  it('같은 시각이면 움직임이 있는 쪽 → 조작 기록만 있는 쪽 → 둘 다 없는 쪽(서버 줄)이 칸 최고 — 먼저 세운 쪽보다 앞서고, 어느 순서로 합쳐도 같다', () => {
     const run = entry(90000, 'mazda-rx7', { sim: SIM_VERSION, inputs: 'RUN', date: '2026-12-09T00:00:00.000Z' });
-    const server: GhostEntry = { ...run, paint: STOCK_PAINT, motion: '', marks: '', date: '2026-12-01T00:00:00.000Z' };
-    expect(mergeSlots(one({ best: run, cars: {} }), one({ best: server, cars: {} }))['coast:dry']?.best).toEqual(run);
-    expect(mergeSlots(one({ best: server, cars: {} }), one({ best: run, cars: {} }))['coast:dry']?.best).toEqual(run);
+    const got: GhostEntry = { ...run, paint: STOCK_PAINT, motion: '', marks: '', date: '2026-12-01T00:00:00.000Z' };
+    const server: GhostEntry = { ...got, inputs: '', date: '2026-11-01T00:00:00.000Z' };
+    for (const [x, y, want] of [
+      [run, got, run],
+      [run, server, run],
+      [got, server, got],
+    ] as const) {
+      expect(mergeSlots(one({ best: x, cars: {} }), one({ best: y, cars: {} }))['coast:dry']?.best).toEqual(want);
+      expect(mergeSlots(one({ best: y, cars: {} }), one({ best: x, cars: {} }))['coast:dry']?.best).toEqual(want);
+    }
+  });
+
+  it('성질(무작위 3,000쌍): 대칭 · 멱등 · 결합 — 칸 최고(움직임 · 조작 기록 · 서버 줄)와 차 항목(올림 상태 · 조작 기록 유무)이 섞여도', () => {
+    let seed = 7;
+    const rnd = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed % n;
+    };
+    const pick = <T>(xs: readonly T[]): T => xs[rnd(xs.length)]!;
+    const laps = [90000, 91000];
+    const anEntry = (): GhostEntry => {
+      const kind = rnd(3);
+      return entry(pick(laps), pick(['mazda-rx7', 'ford-gt']), {
+        sim: SIM_VERSION,
+        date: pick(['2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z']),
+        ...(kind === 0 ? {} : { paint: STOCK_PAINT, motion: '', marks: '' }),
+        inputs: kind === 2 ? '' : pick(['P', 'Q']),
+      });
+    };
+    const aCar = (): CarBest => {
+      const inputs = pick(['', 'P', 'Q']);
+      return car(pick(laps), { sim: pick([SIM_VERSION - 1, SIM_VERSION]), inputs, upload: pick(['pending', 'done', ...(inputs === '' ? [] : ['rejected' as const])]) });
+    };
+    // 사본은 읽기·합치기 때 늘 「칸 최고를 낸 차의 항목이 있고 그 기록보다 느리지 않다」로 맞춘다 — 만든 표도 한 번 맞춰(빈 표와 합쳐) 넣는다.
+    const aTable = (): Record<string, ChallengeSlot> => {
+      const cars: Record<string, CarBest> = {};
+      for (const id of ['mazda-rx7', 'ford-gt']) if (rnd(2)) cars[id] = aCar();
+      return mergeSlots(one(rnd(3) ? { best: anEntry(), cars } : { cars }), {});
+    };
+    for (let i = 0; i < 3000; i++) {
+      const [a, b, c] = [aTable(), aTable(), aTable()];
+      const ab = mergeSlots(a, b);
+      expect(mergeSlots(b, a)).toEqual(ab);
+      expect(mergeSlots(ab, ab)).toEqual(ab);
+      expect(mergeSlots(ab, b)).toEqual(ab);
+      expect(mergeSlots(ab, c)).toEqual(mergeSlots(a, mergeSlots(b, c)));
+    }
   });
 
   it('넘긴 표는 바꾸지 않는다(순수 함수)', () => {
@@ -1058,7 +1104,7 @@ describe('GhostStore — 저장 공간 비우기(freeSpace)', () => {
   });
 });
 
-/** 서버 「내 기록」의 기록 도전 줄: 지금 물리 줄(조작 기록 있음). */
+/** 서버 「내 기록」의 기록 도전 줄(랩만 — 조작 기록은 코스마다 따로): 지금 물리 줄. */
 const row = (lapMs: number, over: Partial<MyChallengeRow> = {}): MyChallengeRow => ({
   sim: SIM_VERSION,
   trackId: 'coast',
@@ -1067,16 +1113,14 @@ const row = (lapMs: number, over: Partial<MyChallengeRow> = {}): MyChallengeRow 
   assists: 0,
   lapMs,
   date: '2026-12-10T00:00:00.000Z',
-  inputs: 'SRV',
   ...over,
 });
-/** 옛 물리 줄(조작 기록 없음 — 「업데이트 전 기록」). */
-const oldRow = (lapMs: number, over: Partial<MyChallengeRow> = {}): MyChallengeRow => {
-  const { inputs: _, ...r } = row(lapMs, { sim: SIM_VERSION - 1, ...over });
-  return r;
-};
-/** 서버 줄의 움직임 없는 칸 최고(되살릴 기록): 기본 색 · 낮 · 노면의 날씨. */
-const bare = (r: MyChallengeRow, weather: Weather = 'clear'): GhostEntry => ({
+/** 옛 물리 줄(「업데이트 전 기록」). */
+const oldRow = (lapMs: number, over: Partial<MyChallengeRow> = {}): MyChallengeRow => row(lapMs, { sim: SIM_VERSION - 1, ...over });
+/** 코스 최고(GET /api/records?track=&surface=의 best): 그 줄 + 조작 기록. */
+const course = (lapMs: number, over: Partial<CourseBest> = {}): CourseBest => ({ ...row(lapMs), inputs: 'SRV', ...over });
+/** 서버 줄의 움직임 없는 칸 최고(되살릴 기록): 기본 색 · 낮 · 노면의 날씨. 조작 기록은 코스 최고에서만(줄에는 없다). */
+const bare = (r: MyChallengeRow | CourseBest, weather: Weather = 'clear'): GhostEntry => ({
   format: 1,
   sim: r.sim,
   trackId: r.trackId,
@@ -1089,56 +1133,86 @@ const bare = (r: MyChallengeRow, weather: Weather = 'clear'): GhostEntry => ({
   lapMs: r.lapMs,
   date: r.date,
   motion: '',
-  inputs: r.inputs ?? '',
+  inputs: 'inputs' in r ? r.inputs : '',
   marks: '',
 });
+/** 서버 줄의 차 항목: 서버가 가진 그 차 최고(올림 — 조작 기록은 싣지 않는다). */
+const served = (lapMs: number, over: Partial<CarBest> = {}): CarBest => ({ lapMs, sim: SIM_VERSION, assists: 0, inputs: '', upload: 'done', ...over });
 
 describe('GhostStore — 서버 줄 합치기(applyServer)', () => {
-  it('서버 줄 → 칸: 지금 물리 줄은 차별 최고(올림), 그중 가장 빠른 줄이 움직임 없는 칸 최고 — 옛 물리 줄은 칸 최고가 되지 않는다', () => {
+  it('서버 줄 → 칸: 차마다 서버가 가진 최고(올림 · 조작 기록 없음), 지금 물리 줄 중 가장 빠른 줄이 조작 기록을 받아야 되살릴 칸 최고 — 옛 물리 줄은 칸 최고가 되지 않는다', () => {
     const store = testGhosts(new MemStorage());
-    const r8 = row(90000, { carId: 'audi-r8-v10', inputs: 'R8', assists: 1 });
+    const r8 = row(90000, { carId: 'audi-r8-v10', assists: 1 });
     store.applyServer([
       row(91000),
       r8,
       oldRow(88000), // RX-7의 옛 물리 시각이 더 빠르다 → 화면 비교용(olderMs)
-      oldRow(87000, { carId: 'ford-gt' }), // 옛 물리 줄뿐인 차 → 그 물리의 항목(조작 없음)
+      oldRow(87000, { carId: 'ford-gt' }), // 옛 물리 줄뿐인 차 → 그 물리의 항목
       oldRow(60000, { trackId: 'city' }), // 옛 물리 줄뿐인 칸 → 칸 최고 없음
-      row(99000, { surface: 'wet', inputs: 'WET' }),
-      row(70000, { trackId: 'city', surface: 'snow', inputs: 'SNOW' }),
+      row(99000, { surface: 'wet' }),
+      row(70000, { trackId: 'city', surface: 'snow' }),
     ]);
     expect(store.slot('coast', 'dry')).toEqual({
       best: bare(r8),
       cars: {
-        'mazda-rx7': { lapMs: 91000, sim: SIM_VERSION, assists: 0, inputs: 'SRV', upload: 'done', olderMs: 88000 },
-        'audi-r8-v10': { lapMs: 90000, sim: SIM_VERSION, assists: 1, inputs: 'R8', upload: 'done' },
-        'ford-gt': { lapMs: 87000, sim: SIM_VERSION - 1, assists: 0, inputs: '', upload: 'pending' },
+        'mazda-rx7': served(91000, { olderMs: 88000 }),
+        'audi-r8-v10': served(90000, { assists: 1 }),
+        'ford-gt': served(87000, { sim: SIM_VERSION - 1 }),
       },
     });
-    expect(store.slot('city', 'dry')).toEqual({ cars: { 'mazda-rx7': { lapMs: 60000, sim: SIM_VERSION - 1, assists: 0, inputs: '', upload: 'pending' } } });
-    expect(store.slot('coast', 'wet')?.best).toEqual(bare(row(99000, { surface: 'wet', inputs: 'WET' }), 'rain'));
+    expect(needsInputs(store.slot('coast', 'dry')!.best!)).toBe(true);
+    expect(store.slot('city', 'dry')).toEqual({ cars: { 'mazda-rx7': served(60000, { sim: SIM_VERSION - 1 }) } });
+    expect(store.slot('coast', 'wet')?.best).toEqual(bare(row(99000, { surface: 'wet' }), 'rain'));
     expect(store.slot('city', 'snow')?.best?.weather).toBe('snow');
     expect(store.pending(SIM_VERSION)).toEqual([]);
   });
 
-  it('사본과 합친다: 이 PC에만 있는 판·서버보다 빠른 판은 올릴 차례로 남고, 서버에 있는 같은 판(시각·조작 기록)은 올림 — 저장소에도', () => {
+  it('줄에 조작 기록이 실려 와도 쓰지 않는다(칸 최고는 늘 코스 최고로 받는다)', () => {
+    const store = testGhosts(new MemStorage());
+    expect(store.applyServer([{ ...row(90000), inputs: 'OLD' }])).toBe(true);
+    expect(store.slot('coast', 'dry')).toEqual({ best: bare(row(90000)), cars: { 'mazda-rx7': served(90000) } });
+  });
+
+  it('사본과 합친다: 서버 랩보다 엄격히 빠른 이 PC의 판만 올릴 차례 — 같은 랩(서버는 먼저 올린 것을 지킨다)·느린 판은 서버 줄(올림)로, 저장소에도', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
     const now = (lapMs: number, carId: string, inputs: string) => entry(lapMs, carId, { sim: SIM_VERSION, inputs });
-    store.submit(now(90000, 'mazda-rx7', 'SENT')); // 올렸지만 올림 표시 전(다른 PC에서 받은 답 등)
+    store.submit(now(90000, 'mazda-rx7', 'SENT')); // 올렸지만 올림 표시 전(답을 잃음 · 다른 탭이 올림)
     store.submit(now(95000, 'audi-r8-v10', 'LOCAL')); // 이 PC에만
     store.submit(now(92000, 'bmw-m4', 'SLOW')); // 서버가 더 빠르다
     const fast = now(79000, 'ford-gt', 'FAST'); // 서버보다 빠르다
     store.submit(fast);
-    store.applyServer([row(90000, { inputs: 'SENT' }), row(91000, { carId: 'bmw-m4', inputs: 'BMW' }), row(80000, { carId: 'ford-gt', inputs: 'FORD' })]);
+    store.applyServer([row(90000), row(91000, { carId: 'bmw-m4' }), row(80000, { carId: 'ford-gt' })]);
     const slot = store.slot('coast', 'dry');
-    expect(slot?.cars['mazda-rx7']).toEqual({ lapMs: 90000, sim: SIM_VERSION, assists: 0, inputs: 'SENT', upload: 'done' });
-    expect(slot?.cars['bmw-m4']).toEqual({ lapMs: 91000, sim: SIM_VERSION, assists: 0, inputs: 'BMW', upload: 'done' });
+    expect(slot?.cars['mazda-rx7']).toEqual(served(90000));
+    expect(slot?.cars['bmw-m4']).toEqual(served(91000));
     expect(store.pending(SIM_VERSION).map((p) => [p.carId, p.inputs])).toEqual([
       ['audi-r8-v10', 'LOCAL'],
       ['ford-gt', 'FAST'],
     ]);
     expect(slot?.best).toEqual(fast);
     expect(testGhosts(mem).slot('coast', 'dry')).toEqual(slot);
+  });
+
+  it('칸 최고를 낸 이 PC의 판이 서버에 이미 있으면(같은 랩) 올릴 차례가 아니다 — 칸 최고의 조작 기록으로 차 항목을 다시 올릴 차례로 채우지 않는다', () => {
+    const mem = new MemStorage();
+    const store = testGhosts(mem);
+    const run = entry(90000, 'mazda-rx7', { sim: SIM_VERSION, inputs: 'SENT' });
+    store.submit(run);
+    store.applyServer([row(90000)]);
+    expect(store.slot('coast', 'dry')).toEqual({ best: run, cars: { 'mazda-rx7': served(90000) } });
+    expect(store.pending(SIM_VERSION)).toEqual([]);
+    expect(testGhosts(mem).pending(SIM_VERSION)).toEqual([]);
+  });
+
+  it('올린 판(올림 표시 — 조작 기록 있음)과 서버 줄이 같은 랩이면 그대로 올림이다', () => {
+    const store = testGhosts(new MemStorage());
+    const run = entry(90000, 'mazda-rx7', { sim: SIM_VERSION, inputs: 'SENT' });
+    store.submit(run);
+    store.markUpload(run, 'done');
+    store.applyServer([row(90000)]);
+    expect(store.slot('coast', 'dry')?.cars['mazda-rx7']?.upload).toBe('done');
+    expect(store.pending(SIM_VERSION)).toEqual([]);
   });
 
   it('합쳐도 바뀐 것이 없으면 저장소에 쓰지 않는다', () => {
@@ -1158,7 +1232,7 @@ describe('GhostStore — 서버 줄 합치기(applyServer)', () => {
     const again = testGhosts(mem);
     expect(again.applyServer(rows)).toBe(true);
     expect(mem.writes).toBe(writes);
-    expect(again.slot('coast', 'dry')).toEqual({ cars: { 'ford-gt': { lapMs: 87000, sim: SIM_VERSION - 1, assists: 0, inputs: '', upload: 'pending' } } });
+    expect(again.slot('coast', 'dry')).toEqual({ cars: { 'ford-gt': served(87000, { sim: SIM_VERSION - 1 }) } });
   });
 
   it('꼴이 틀린 답(줄 하나라도 · 배열이 아님)은 받지 않는다 — false, 사본 그대로, 경고 한 줄', () => {
@@ -1169,7 +1243,6 @@ describe('GhostStore — 서버 줄 합치기(applyServer)', () => {
       { ...row(80000), surface: 'mud' },
       { ...row(80000), lapMs: -1 },
       { ...row(80000), assists: 9 },
-      { ...row(80000), inputs: 7 },
       { ...row(80000), date: 'yesterday' },
       { ...row(80000), date: '2026-12-10' },
       null,
@@ -1184,41 +1257,109 @@ describe('GhostStore — 서버 줄 합치기(applyServer)', () => {
   });
 });
 
+describe('GhostStore — 코스 최고의 조작 기록 합치기(applyCourseBest)', () => {
+  it('칸 최고가 그 판(움직임·조작 기록 없음)이면 조작 기록이 채워진다 — 저장소에 남아 다시 받지 않는다(「내 기록」을 다시 합쳐도 그대로)', () => {
+    const mem = new MemStorage();
+    const store = testGhosts(mem);
+    store.applyServer([row(90000)]);
+    expect(store.applyCourseBest(course(90000))).toBe(true);
+    const want = bare(course(90000));
+    expect(store.slot('coast', 'dry')).toEqual({ best: want, cars: { 'mazda-rx7': served(90000) } });
+    expect([needsRebuild(want), needsInputs(want)]).toEqual([true, false]);
+    store.applyServer([row(90000)]);
+    expect(store.slot('coast', 'dry')?.best).toEqual(want);
+    const again = testGhosts(mem);
+    again.applyServer([row(90000)]);
+    expect(again.slot('coast', 'dry')?.best).toEqual(want);
+  });
+
+  it('그사이 서버에 더 빠른 판이 올라왔으면(다른 PC) 그 판이 칸 최고가 된다 — 조작 기록이 있어 바로 되살릴 수 있고, 차 항목은 서버 줄처럼', () => {
+    const store = testGhosts(new MemStorage());
+    store.applyServer([row(90000)]);
+    expect(store.applyCourseBest(course(85000, { carId: 'ford-gt', assists: 2, inputs: 'FORD' }))).toBe(true);
+    expect(store.slot('coast', 'dry')).toEqual({
+      best: bare(course(85000, { carId: 'ford-gt', assists: 2, inputs: 'FORD' })),
+      cars: { 'mazda-rx7': served(90000), 'ford-gt': served(85000, { assists: 2 }) },
+    });
+  });
+
+  it('이 PC의 더 빠른 판(움직임 있음)은 밀어내지 않는다', () => {
+    const store = testGhosts(new MemStorage());
+    const fast = entry(80000, 'mazda-rx7', { sim: SIM_VERSION, inputs: 'FAST' });
+    store.submit(fast);
+    expect(store.applyCourseBest(course(90000))).toBe(true);
+    expect(store.slot('coast', 'dry')?.best).toEqual(fast);
+    expect(store.pending(SIM_VERSION).map((p) => p.inputs)).toEqual(['FAST']);
+  });
+
+  it('꼴이 틀리면(없음 · 조작 기록 없음 · 빈 조작 기록 · 옛 물리 · 꼴 틀린 줄) 받지 않는다 — false, 사본 그대로, 경고', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const mem = new MemStorage();
+    const store = testGhosts(mem);
+    store.applyServer([row(90000)]);
+    const writes = mem.writes;
+    const bad: unknown[] = [undefined, null, row(90000), course(90000, { inputs: '' }), course(90000, { sim: SIM_VERSION - 1 }), { ...course(90000), lapMs: -1 }, { ...course(90000), inputs: 7 }];
+    for (const b of bad) expect(store.applyCourseBest(b), JSON.stringify(b)).toBe(false);
+    expect(store.slot('coast', 'dry')?.best).toEqual(bare(row(90000)));
+    expect(mem.writes).toBe(writes);
+    expect(warn).toHaveBeenCalledTimes(bad.length);
+    warn.mockRestore();
+  });
+
+  it('두 탭: 한 탭이 받은 조작 기록이 다른 탭에도 모이고, 조작 기록 없는 서버 줄을 다시 받아도 덮지 않는다', () => {
+    const mem = new MemStorage();
+    const { a, b, drain } = twoTabs(mem);
+    a.applyServer([row(90000)]);
+    drain();
+    b.applyCourseBest(course(90000));
+    a.applyServer([row(90000)]); // a는 이벤트를 받기 전 — 조작 기록 없는 것을 들고 서버 답을 다시 받는다
+    drain();
+    for (const tab of [a, b, testGhosts(mem)]) expect(tab.slot('coast', 'dry')?.best).toEqual(bare(course(90000)));
+  });
+});
+
 describe('GhostStore — 되살릴 기록(움직임 없는 칸 최고)', () => {
-  it('needsRebuild: 움직임·표지가 비었고 지금 물리의 조작 기록이 있는 기록 — 재생(playbackOf)은 되살린 뒤에만', () => {
+  it('needsRebuild: 움직임·표지가 빈 지금 물리의 기록(서버 줄로 지은 칸 최고) · needsInputs: 그중 조작 기록을 아직 받지 않은 것 — 재생(playbackOf)은 되살린 뒤에만', () => {
     const b = bare(row(90000));
-    expect(needsRebuild(b)).toBe(true);
-    expect(needsRebuild(entry(90000, 'mazda-rx7', { sim: SIM_VERSION }))).toBe(false);
-    expect(needsRebuild({ ...b, sim: SIM_VERSION - 1 })).toBe(false);
-    expect(needsRebuild({ ...b, inputs: '' })).toBe(false);
+    expect([needsRebuild(b), needsInputs(b)]).toEqual([true, true]);
+    const got = bare(course(90000));
+    expect([needsRebuild(got), needsInputs(got)]).toEqual([true, false]);
+    const run = entry(90000, 'mazda-rx7', { sim: SIM_VERSION });
+    expect([needsRebuild(run), needsInputs(run)]).toEqual([false, false]);
+    expect([needsRebuild({ ...b, sim: SIM_VERSION - 1 }), needsInputs({ ...b, sim: SIM_VERSION - 1 })]).toEqual([false, false]);
     expect(() => playbackOf(b)).toThrow();
+    expect(() => playbackOf(got)).toThrow();
   });
 
   it('submit: 다 달린 판은 풀려야 한다 — 움직임 없는 기록(되살리기 전)은 받지 않는다(읽기·서버 줄에만 있다)', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
-    expect(() => store.submit(bare(row(90000)))).toThrow();
+    expect(() => store.submit(bare(course(90000)))).toThrow();
     expect(store.slot('coast', 'dry')).toBeUndefined();
     expect(mem.writes).toBe(0);
   });
 
-  it('저장소를 거쳐도 그대로 읽힌다(깨진 기록으로 버리지 않는다)', () => {
+  it('저장소를 거쳐도 그대로 읽힌다(조작 기록을 받기 전 · 받은 뒤 모두 — 깨진 기록으로 버리지 않는다)', () => {
     const mem = new MemStorage();
-    testGhosts(mem).applyServer([row(90000)]);
+    const store = testGhosts(mem);
+    store.applyServer([row(90000), row(95000, { surface: 'wet' })]);
+    store.applyCourseBest(course(95000, { surface: 'wet' }));
     const again = testGhosts(mem);
     expect(again.slot('coast', 'dry')?.best).toEqual(bare(row(90000)));
+    expect(again.slot('coast', 'wet')?.best).toEqual(bare(course(95000, { surface: 'wet' }), 'rain'));
     expect(again.dropped).toBe(false);
   });
 
   it('물리가 바뀌어 되살릴 수 없게 된 기록은 알리지 않고 버린다(깨진 것이 아니다) — 차별 최고는 남는다', () => {
     const mem = new MemStorage();
-    const stale = bare(row(90000, { sim: SIM_VERSION - 1 }));
     const cars = { 'mazda-rx7': car(90000, { sim: SIM_VERSION - 1, inputs: 'SRV', upload: 'done' }) };
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: stale, cars } } }));
-    const store = testGhosts(mem);
-    expect(store.slot('coast', 'dry')).toEqual({ cars });
-    expect(store.dropped).toBe(false);
-    expect(mem.getItem(`${GHOSTS_KEY}:backup`)).toBeNull();
+    for (const stale of [bare(course(90000, { sim: SIM_VERSION - 1 })), bare(row(90000, { sim: SIM_VERSION - 1 }))]) {
+      mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: stale, cars } } }));
+      const store = testGhosts(mem);
+      expect(store.slot('coast', 'dry')).toEqual({ cars });
+      expect(store.dropped).toBe(false);
+      expect(mem.getItem(`${GHOSTS_KEY}:backup`)).toBeNull();
+    }
   });
 });
 
@@ -1228,7 +1369,7 @@ describe('GhostStore — 되살린 움직임 채우기(restoreBest)', () => {
   it('움직임 없는 칸 최고에 되살린 움직임·표지를 채운다 — 저장소에도, 그 뒤로는 재생할 수 있다', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
-    store.applyServer([row(90000)]);
+    store.applyCourseBest(course(90000));
     const b = store.slot('coast', 'dry')!.best!;
     expect(store.restoreBest(b, STILL_MOTION, MARKS)).toBe(true);
     const want = { ...b, motion: STILL_MOTION, marks: MARKS };
@@ -1240,7 +1381,8 @@ describe('GhostStore — 되살린 움직임 채우기(restoreBest)', () => {
   it('그사이 더 빠른 판이 들어왔으면(이 탭·다른 탭) 채우지 않는다 — 새 판 그대로', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
-    store.applyServer([row(90000), row(95000, { surface: 'wet' })]);
+    store.applyCourseBest(course(90000));
+    store.applyCourseBest(course(95000, { surface: 'wet' }));
     const dry = store.slot('coast', 'dry')!.best!;
     const wet = store.slot('coast', 'wet')!.best!;
     const faster = entry(85000, 'mazda-rx7', { sim: SIM_VERSION, inputs: 'NEW' });
@@ -1256,7 +1398,7 @@ describe('GhostStore — 되살린 움직임 채우기(restoreBest)', () => {
   it('이미 채워졌거나(다른 탭이 먼저 되살림) 같은 시각의 다른 판(조작 기록·차·보조 단계)이면 채우지 않는다', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
-    store.applyServer([row(90000)]);
+    store.applyCourseBest(course(90000));
     const b = store.slot('coast', 'dry')!.best!;
     expect(store.restoreBest({ ...b, inputs: 'OTHER' }, STILL_MOTION, MARKS)).toBe(false);
     expect(store.restoreBest({ ...b, carId: 'ford-gt' }, STILL_MOTION, MARKS)).toBe(false);
@@ -1269,16 +1411,24 @@ describe('GhostStore — 되살린 움직임 채우기(restoreBest)', () => {
 
   it('풀리지 않는 움직임이면 채우지 않는다(되살릴 기록으로 남는다)', () => {
     const store = testGhosts(new MemStorage());
-    store.applyServer([row(90000)]);
+    store.applyCourseBest(course(90000));
     const b = store.slot('coast', 'dry')!.best!;
     expect(store.restoreBest(b, 'AAAA', MARKS)).toBe(false);
+    expect(store.slot('coast', 'dry')?.best).toEqual(b);
+  });
+
+  it('조작 기록을 받기 전(needsInputs)이면 채우지 않는다', () => {
+    const store = testGhosts(new MemStorage());
+    store.applyServer([row(90000)]);
+    const b = store.slot('coast', 'dry')!.best!;
+    expect(store.restoreBest(b, STILL_MOTION, MARKS)).toBe(false);
     expect(store.slot('coast', 'dry')?.best).toEqual(b);
   });
 
   it('두 탭: 한 탭은 움직임 없는 칸 최고, 다른 탭은 되살린 것을 들고 있어도 움직임이 있는 쪽으로 모인다', () => {
     const mem = new MemStorage();
     const { a, b, drain } = twoTabs(mem);
-    a.applyServer([row(90000)]);
+    a.applyCourseBest(course(90000));
     drain();
     const plain = b.slot('coast', 'dry')!.best!;
     expect(needsRebuild(plain)).toBe(true);

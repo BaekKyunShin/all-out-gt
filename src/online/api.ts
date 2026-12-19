@@ -2,7 +2,7 @@ import type { Surface } from '../data/challenge';
 import type { CarClass } from '../sim/vehicle/types';
 import { isRecord, parseJson } from './json';
 import type { Submission } from './submission';
-import { ACCOUNT_HEADER, type AccountAnswer, type ApiErrorCode, type Board, type MyRecordsAnswer, type NickAnswer, type RaceResult, type SubmitAnswer } from './types';
+import { ACCOUNT_HEADER, type AccountAnswer, type ApiErrorCode, type Board, type CourseBestAnswer, type MyRecordsAnswer, type NickAnswer, type RaceResult, type SubmitAnswer } from './types';
 
 /**
  * 기록판 서버(같은 출처의 /api — server/http/handlers.ts) 부르기. 로그인 열쇠는 쿠키로만 오가므로 브라우저가 실어 보낸다.
@@ -53,8 +53,13 @@ export interface Api {
   /** account = 그 판의 계정 번호(ACCOUNT_HEADER — 쿠키의 로그인과 다르면 서버가 받지 않고 account). */
   submit(s: Submission, account: number): Promise<ApiResult<SubmitAnswer>>;
   board(q: BoardQuery): Promise<ApiResult<Board>>;
-  /** 내 계정(번호·닉네임)과 서버에 있는 내 기록 전부(로그인 전·만료면 auth). */
+  /** 내 계정(번호·닉네임)과 서버에 있는 내 기록 전부 — 랩만(로그인 전·만료면 auth). */
   myRecords(): Promise<ApiResult<MyRecordsAnswer>>;
+  /**
+   * 그 코스의 내 최고 + 조작 기록(반투명한 차 되살리기 — 없으면 best 없음). account = 그 사본의 계정 번호(ACCOUNT_HEADER — 쿠키의 로그인과 다르면
+   * 서버가 답하지 않고 account: 다른 계정의 조작 기록이 이 사본에 섞이지 않게).
+   */
+  courseBest(course: BoardCourse, account: number): Promise<ApiResult<CourseBestAnswer>>;
   /** 레이스 판 하나 — 같은 판 번호를 다시 보내도 성공(서버가 한 번만 센다). account는 submit과 같다. */
   race(r: RaceResult, account: number): Promise<ApiResult<null>>;
 }
@@ -118,10 +123,13 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     const init: RequestInit = { method, credentials: 'same-origin', signal: ctrl.signal };
     // 서버도 no-store를 주지만, 브라우저의 휴리스틱 캐시가 옛 순위·로그인을 보여 주지 않게 GET에도 못 박는다
     if (method === 'GET') init.cache = 'no-store';
+    // 그 판·사본의 계정 번호(판 올리기 · 코스 최고 받기 — 쿠키의 로그인과 다르면 서버가 account로 답한다)
+    const sent: Record<string, string> = opts.account === undefined ? {} : { [ACCOUNT_HEADER]: String(opts.account) };
     if (opts.body !== undefined) {
-      init.headers = { 'content-type': 'application/json', ...(opts.account === undefined ? {} : { [ACCOUNT_HEADER]: String(opts.account) }) };
+      sent['content-type'] = 'application/json';
       init.body = JSON.stringify(opts.body);
     }
+    if (Object.keys(sent).length > 0) init.headers = sent;
     const url = `${base}/${path}${opts.query ? `?${new URLSearchParams(opts.query)}` : ''}`;
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let status: number;
@@ -152,6 +160,7 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     board: ({ trackId, surface, carClass }) =>
       request('GET', 'board', { query: { track: trackId, surface, ...(carClass === undefined ? {} : { class: carClass }) } }),
     myRecords: () => request('GET', 'records'),
+    courseBest: ({ trackId, surface }, account) => request('GET', 'records', { query: { track: trackId, surface }, account }),
     race: (r, account) => nothing(request('POST', 'race', { body: r, account })),
   };
 }

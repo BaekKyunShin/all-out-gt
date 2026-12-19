@@ -1,7 +1,7 @@
 import type { Surface } from '../src/data/challenge';
 import type { TimeOfDay, Weather } from '../src/data/conditions';
 import { checkRaceResult } from '../src/online/raceResult';
-import type { MyChallengeRow, MyRecordsAnswer, RaceTrackRow } from '../src/online/types';
+import type { CourseBest, CourseBestAnswer, MyChallengeRow, MyRecordsAnswer, RaceTrackRow } from '../src/online/types';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
 import type { Db } from './db/db';
@@ -9,8 +9,8 @@ import { firstBlocked } from './limits';
 import { limited, type Outcome } from './outcome';
 
 /**
- * 내 기록(설계 3절 · 9-2): 기록 도전 줄(records)과 레이스 트랙별 줄(race_results). 레이스 판은 판마다 한 줄 쌓고 트랙별 최고·통산은
- * 읽을 때 센다(합계 표가 없어 두 PC가 동시에 올려도 어긋나지 않는다).
+ * 내 기록(설계 3절 · 9-2): 기록 도전 줄(records — 랩만)과 레이스 트랙별 줄(race_results), 그리고 코스 하나의 내 최고 + 조작 기록(반투명한 차 되살리기).
+ * 레이스 판은 판마다 한 줄 쌓고 트랙별 최고·통산은 읽을 때 센다(합계 표가 없어 두 PC가 동시에 올려도 어긋나지 않는다).
  */
 
 interface ChallengeDbRow {
@@ -21,7 +21,17 @@ interface ChallengeDbRow {
   assists: AssistLevel;
   lap_ms: number;
   submitted_at: Date;
-  inputs: string | null;
+}
+
+/** 코스 최고 질의의 줄(조작 기록까지). */
+interface CourseDbRow extends ChallengeDbRow {
+  inputs: string;
+}
+
+/** 코스: 트랙 × 노면(기록 도전 칸 · 순위표 단위). */
+export interface Course {
+  trackId: string;
+  surface: Surface;
 }
 
 /** 트랙마다 최고 랩 판 한 줄 + 그 트랙 전체의 판 수·우승·거리. 완주한 판이 없으면 best_lap_ms가 NULL인 아무 판이다. */
@@ -38,18 +48,17 @@ interface RaceDbRow {
 }
 
 /**
- * 선수의 기록 도전 줄 전부와 레이스 트랙별 줄 — 줄·트랙 수와 상관없이 질의 두 번을 함께 보낸다. 옛 물리 버전 줄은 조작 기록을 싣지 않는다
- * (지금 물리로는 다시 달릴 수 없다 — 「업데이트 전 기록」은 랩만). inputs가 거짓이면 어느 줄에도 싣지 않는다(랜딩 — 랩만 본다, 답이 수백 KB 준다).
+ * 선수의 기록 도전 줄 전부(랩만 — 조작 기록은 getCourseBest로 코스마다)와 레이스 트랙별 줄 — 줄·트랙 수와 상관없이 질의 두 번을 함께 보낸다.
  * 줄은 버전 → 트랙 → 노면 → 차, 트랙 줄은 트랙 이름순.
  * 최고 랩이 같으면 먼저 끝난 판 → 판 번호 순(늘 같은 답). 거리는 numeric으로 더한다(0.1 세 번이 0.30000000000000004가 되지 않게).
  */
-export async function getMyRecords(db: Db, playerId: number, { inputs = true }: { inputs?: boolean } = {}): Promise<Omit<MyRecordsAnswer, 'id' | 'nickname'>> {
+export async function getMyRecords(db: Db, playerId: number): Promise<Omit<MyRecordsAnswer, 'id' | 'nickname'>> {
   const [challenge, race] = await Promise.all([
     db.query<ChallengeDbRow>(
-      `SELECT sim_version, track_id, surface, car_id, assists, lap_ms, submitted_at, CASE WHEN sim_version = $2 AND $3 THEN inputs END AS inputs
+      `SELECT sim_version, track_id, surface, car_id, assists, lap_ms, submitted_at
        FROM records WHERE player_id = $1
        ORDER BY sim_version, track_id, surface, car_id`,
-      [playerId, SIM_VERSION, inputs],
+      [playerId],
     ),
     db.query<RaceDbRow>(
       `SELECT DISTINCT ON (track_id) track_id, best_lap_ms, car_id, time_of_day, weather, finished_at,
@@ -65,25 +74,49 @@ export async function getMyRecords(db: Db, playerId: number, { inputs = true }: 
 }
 
 /**
- * 「내 기록」 받기(GET /api/records): 한도(접속 주소당 600번 → 선수당 60번, 한 시간 — 앞에서 막히면 뒤는 세지 않는다) → getMyRecords.
- * 조작 기록 없이 받는 랜딩(inputs 거짓)도 같은 몫을 쓴다. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
+ * 「내 기록」 받기(GET /api/records — 게임·랜딩): 한도(접속 주소당 600번 → 선수당 60번, 한 시간 — 앞에서 막히면 뒤는 세지 않는다) → getMyRecords.
+ * `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
  */
-export async function readMyRecords(
-  db: Db,
-  playerId: number,
-  ip: string,
-  opts: { inputs?: boolean } = {},
-): Promise<Outcome<Omit<MyRecordsAnswer, 'id' | 'nickname'>>> {
+export async function readMyRecords(db: Db, playerId: number, ip: string): Promise<Outcome<Omit<MyRecordsAnswer, 'id' | 'nickname'>>> {
   const blocked = await firstBlocked(db, [
     ['myRecordsIp', ip],
     ['myRecords', String(playerId)],
   ]);
   if (blocked) return limited(blocked);
-  return { ok: true, value: await getMyRecords(db, playerId, opts) };
+  return { ok: true, value: await getMyRecords(db, playerId) };
+}
+
+/**
+ * 코스 하나에서 내 지금 물리 버전 기록 중 가장 빠른 줄과 그 조작 기록(차는 가리지 않는다 — 브라우저 칸 최고가 고르는 줄). 옛 물리 줄은 다시 달릴 수
+ * 없어 보지 않는다. 같은 랩이면 먼저 올린 줄 → 차 id 순(순위표가 선수마다 고르는 줄과 같다 — records.ts RANKED). 없으면 undefined.
+ * 기본 키(선수 · 물리 버전 · 트랙 · 노면 · 차)의 앞부분으로 찾는다 — 코스 하나에 줄은 많아야 차 수(12)만큼.
+ */
+export async function getCourseBest(db: Db, playerId: number, course: Course): Promise<CourseBest | undefined> {
+  const [r] = await db.query<CourseDbRow>(
+    `SELECT sim_version, track_id, surface, car_id, assists, lap_ms, submitted_at, inputs
+     FROM records WHERE player_id = $1 AND sim_version = $2 AND track_id = $3 AND surface = $4
+     ORDER BY lap_ms, submitted_at, car_id LIMIT 1`,
+    [playerId, SIM_VERSION, course.trackId, course.surface],
+  );
+  return r && { ...challengeRow(r), inputs: r.inputs };
+}
+
+/**
+ * 코스 최고 받기(GET /api/records?track=&surface= — 게임의 반투명한 차 되살리기): 한도(접속 주소당 600번 → 선수당 60번, 한 시간 — 「내 기록」과
+ * 따로, 앞에서 막히면 뒤는 세지 않는다) → getCourseBest. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
+ */
+export async function readCourseBest(db: Db, playerId: number, ip: string, course: Course): Promise<Outcome<CourseBestAnswer>> {
+  const blocked = await firstBlocked(db, [
+    ['myInputsIp', ip],
+    ['myInputs', String(playerId)],
+  ]);
+  if (blocked) return limited(blocked);
+  const best = await getCourseBest(db, playerId, course);
+  return { ok: true, value: best ? { best } : {} };
 }
 
 function challengeRow(r: ChallengeDbRow): MyChallengeRow {
-  const row: MyChallengeRow = {
+  return {
     sim: r.sim_version,
     trackId: r.track_id,
     surface: r.surface,
@@ -92,8 +125,6 @@ function challengeRow(r: ChallengeDbRow): MyChallengeRow {
     lapMs: r.lap_ms,
     date: r.submitted_at.toISOString(),
   };
-  if (r.inputs !== null) row.inputs = r.inputs;
-  return row;
 }
 
 function raceRow(r: RaceDbRow): RaceTrackRow {

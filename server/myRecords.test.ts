@@ -5,7 +5,7 @@ import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
 import type { Db } from './db/db';
 import { LIMITS } from './limits';
-import { addRaceResult, getMyRecords, readMyRecords } from './myRecords';
+import { addRaceResult, getCourseBest, getMyRecords, readCourseBest, readMyRecords } from './myRecords';
 import { raceBody, useMemoryDb } from './testKit';
 
 /** 「내 기록」과 레이스 판 저장(설계 3절 · 9-2). PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
@@ -54,25 +54,14 @@ describe('내 기록(getMyRecords)', () => {
     expect(await getMyRecords(db, await player('빈'))).toEqual({ challenge: [], race: [] });
   });
 
-  it('기록 도전: 내 줄 전부 — 지금 물리 버전 줄만 조작 기록을 싣고, 옛 버전 줄은 랩만', async () => {
+  it('기록 도전: 내 줄 전부(물리 버전 → 트랙 → 노면 → 차 순) — 랩만, 조작 기록은 싣지 않는다(코스마다 따로 — getCourseBest)', async () => {
     const a = await player('가');
     const now = await putRecord(a, { surface: 'wet', carId: 'bmw-m4-csl', assists: 2, lapMs: 61234.567890123, inputs: 'QUJD' });
     const old = await putRecord(a, { sim: SIM_VERSION - 1, lapMs: 60000, inputs: 'T0xE' });
     expect((await getMyRecords(db, a)).challenge).toStrictEqual([
       { sim: SIM_VERSION - 1, trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 60000, date: old },
-      { sim: SIM_VERSION, trackId: 'coast', surface: 'wet', carId: 'bmw-m4-csl', assists: 2, lapMs: 61234.567890123, date: now, inputs: 'QUJD' },
+      { sim: SIM_VERSION, trackId: 'coast', surface: 'wet', carId: 'bmw-m4-csl', assists: 2, lapMs: 61234.567890123, date: now },
     ]);
-  });
-
-  it('조작 기록 없이(inputs 거짓 — 랜딩): 같은 줄에서 조작 기록만 뺀다', async () => {
-    const a = await player('가');
-    const now = await putRecord(a, { inputs: 'QUJD' });
-    const old = await putRecord(a, { sim: SIM_VERSION - 1, lapMs: 60000, inputs: 'T0xE' });
-    expect((await getMyRecords(db, a, { inputs: false })).challenge).toStrictEqual([
-      { sim: SIM_VERSION - 1, trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 60000, date: old },
-      { sim: SIM_VERSION, trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 61000, date: now },
-    ]);
-    expect((await getMyRecords(db, a, { inputs: true })).challenge[1]!.inputs).toBe('QUJD');
   });
 
   it('다른 선수의 줄은 섞이지 않는다', async () => {
@@ -147,15 +136,12 @@ describe('내 기록(getMyRecords)', () => {
         return db.query<T>(text, params);
       },
     };
-    for (const inputs of [true, false]) {
-      calls = 0;
-      const pending = getMyRecords(counted, a, { inputs });
-      expect(calls).toBe(2); // 첫 답을 기다리기 전에 둘 다 보냈다
-      release();
-      const mine = await pending;
-      expect(calls).toBe(2);
-      expect([mine.challenge.length, mine.race.length]).toEqual([4, 2]);
-    }
+    const pending = getMyRecords(counted, a);
+    expect(calls).toBe(2); // 첫 답을 기다리기 전에 둘 다 보냈다
+    release();
+    const mine = await pending;
+    expect(calls).toBe(2);
+    expect([mine.challenge.length, mine.race.length]).toEqual([4, 2]);
   });
 });
 
@@ -164,17 +150,16 @@ describe('「내 기록」 받기 한도(readMyRecords)', () => {
     const a = await player('가');
     await putRecord(a);
     await fill('myRecords', String(a), LIMITS.myRecords.max - 1);
-    expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: true, value: { challenge: [{ inputs: 'QUJD' }] } }); // 예순째
+    expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: true, value: { challenge: [{ lapMs: 61000 }] } }); // 예순째
     expect(await readMyRecords(db, a, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecords.windowSec });
-    // 랜딩(조작 기록 없이)도 같은 몫이다
-    expect(await readMyRecords(db, a, IP_B, { inputs: false })).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecords.windowSec });
+    expect(await readMyRecords(db, a, IP_B)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecords.windowSec });
   });
 
   it('접속 주소당 한 시간 600번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(다른 주소는 따로)', async () => {
     const [a, b] = [await player('가'), await player('나')];
     await fill('myRecordsIp', IP_A, LIMITS.myRecordsIp.max - 1);
     expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: true });
-    expect(await readMyRecords(db, b, IP_A, { inputs: false })).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecordsIp.windowSec });
+    expect(await readMyRecords(db, b, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecordsIp.windowSec });
     expect(await readMyRecords(db, b, IP_B)).toMatchObject({ ok: true });
   });
 
@@ -183,6 +168,80 @@ describe('「내 기록」 받기 한도(readMyRecords)', () => {
     await fill('myRecordsIp', IP_A, LIMITS.myRecordsIp.max);
     for (let i = 0; i < 3; i++) expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: false, error: 'limited' });
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'myRecords'`)).toBe(0);
+  });
+});
+
+describe('코스 최고의 조작 기록(getCourseBest — 반투명한 차 되살리기)', () => {
+  const COAST_DRY = { trackId: 'coast', surface: 'dry' } as const;
+
+  it('그 코스에서 내 지금 물리 버전 기록 중 가장 빠른 줄 하나(차는 가리지 않는다) + 조작 기록', async () => {
+    const a = await player('가');
+    await putRecord(a, { carId: 'mazda-rx7', lapMs: 62000, inputs: 'UlgNNw' });
+    const date = await putRecord(a, { carId: 'bmw-m4-csl', assists: 2, lapMs: 61234.567890123, inputs: 'QUJD' });
+    await putRecord(a, { carId: 'audi-r8-v10', lapMs: 63000, inputs: 'UjhS' });
+    expect(await getCourseBest(db, a, COAST_DRY)).toStrictEqual({
+      sim: SIM_VERSION,
+      trackId: 'coast',
+      surface: 'dry',
+      carId: 'bmw-m4-csl',
+      assists: 2,
+      lapMs: 61234.567890123,
+      date,
+      inputs: 'QUJD',
+    });
+  });
+
+  it('다른 선수 · 다른 코스(트랙 · 노면) · 옛 물리 버전 줄은 보지 않는다 — 내 줄이 없으면 undefined', async () => {
+    const [a, b] = [await player('가'), await player('나')];
+    await putRecord(b, { lapMs: 50000, inputs: 'Qg' });
+    await putRecord(a, { trackId: 'city', lapMs: 50000, inputs: 'Qw' });
+    await putRecord(a, { surface: 'wet', lapMs: 50000, inputs: 'RA' });
+    await putRecord(a, { sim: SIM_VERSION - 1, lapMs: 50000, inputs: 'T0xE' });
+    expect(await getCourseBest(db, a, COAST_DRY)).toBeUndefined();
+    await putRecord(a, { lapMs: 70000, inputs: 'TUlORQ' });
+    expect(await getCourseBest(db, a, COAST_DRY)).toMatchObject({ lapMs: 70000, inputs: 'TUlORQ' });
+    expect(await getCourseBest(db, a, { trackId: 'city', surface: 'snow' })).toBeUndefined();
+  });
+
+  it('같은 랩이면 먼저 올린 줄, 올린 시각도 같으면 차 id 순(순위표가 선수마다 고르는 줄과 같다 — 늘 같은 답)', async () => {
+    const a = await player('가');
+    await putRecord(a, { carId: 'mazda-rx7', lapMs: 61000 });
+    await putRecord(a, { carId: 'bmw-m4-csl', lapMs: 61000 });
+    await db.query(`UPDATE records SET submitted_at = now() - interval '1 hour' WHERE car_id = 'mazda-rx7'`);
+    expect((await getCourseBest(db, a, COAST_DRY))!.carId).toBe('mazda-rx7');
+    await db.query(`UPDATE records SET submitted_at = '2026-12-01T00:00:00Z'`);
+    expect((await getCourseBest(db, a, COAST_DRY))!.carId).toBe('bmw-m4-csl');
+  });
+});
+
+describe('코스 최고 받기 한도(readCourseBest)', () => {
+  const COAST_DRY = { trackId: 'coast', surface: 'dry' } as const;
+
+  it('선수당 한 시간 60번 — 61번째는 limited(묻지 않는다), 없는 코스는 best 없는 답', async () => {
+    const a = await player('가');
+    await putRecord(a);
+    await fill('myInputs', String(a), LIMITS.myInputs.max - 2);
+    expect(await readCourseBest(db, a, IP_A, { trackId: 'city', surface: 'dry' })).toEqual({ ok: true, value: {} });
+    expect(await readCourseBest(db, a, IP_A, COAST_DRY)).toMatchObject({ ok: true, value: { best: { lapMs: 61000, inputs: 'QUJD' } } }); // 예순째
+    expect(await readCourseBest(db, a, IP_B, COAST_DRY)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myInputs.windowSec });
+  });
+
+  it('접속 주소당 한 시간 600번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(다른 주소는 따로)', async () => {
+    const [a, b] = [await player('가'), await player('나')];
+    await fill('myInputsIp', IP_A, LIMITS.myInputsIp.max - 1);
+    expect(await readCourseBest(db, a, IP_A, COAST_DRY)).toMatchObject({ ok: true });
+    expect(await readCourseBest(db, b, IP_A, COAST_DRY)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myInputsIp.windowSec });
+    expect(await readCourseBest(db, b, IP_B, COAST_DRY)).toMatchObject({ ok: true });
+  });
+
+  it('주소 → 선수 순으로 센다(주소에서 막힌 요청은 선수 몫을 쓰지 않는다) · 「내 기록」 몫과 따로다', async () => {
+    const a = await player('가');
+    await fill('myInputsIp', IP_A, LIMITS.myInputsIp.max);
+    for (let i = 0; i < 3; i++) expect(await readCourseBest(db, a, IP_A, COAST_DRY)).toMatchObject({ ok: false, error: 'limited' });
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'myInputs'`)).toBe(0);
+    expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: true });
+    await fill('myRecords', String(a), LIMITS.myRecords.max);
+    expect(await readCourseBest(db, a, IP_B, COAST_DRY)).toMatchObject({ ok: true });
   });
 });
 

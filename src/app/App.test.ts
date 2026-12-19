@@ -8,7 +8,7 @@ import { DeferredWriter } from '../save/deferredWriter';
 import { MemStorage } from '../save/storageTestKit';
 import { defaultSave, type StorageEventSource } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, syncAtReveal, uploadedCourses } from './App';
+import { afterLogin, courseBestFor, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, syncAtReveal, uploadedCourses } from './App';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY, markQuickStart } from './quickStart';
 
@@ -408,6 +408,22 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     expect(recordsLoadFor(o.records.current!.ghosts, o.records.current, o.sync)).toBe('failed');
     o.account.clear();
     expect(recordsLoadFor(mine, o.records.current, o.sync)).toBeUndefined();
+  });
+
+  it('courseBestFor(반투명한 차의 조작 기록 받기): 그 사본이 지금 계정 사본일 때만 그 계정 번호를 실어 묻는다 — 손님 메모리 · 지난 계정 사본 · 로그아웃이면 묻지 않는다', async () => {
+    const api = { courseBest: vi.fn(() => Promise.resolve({ ok: true, value: {} } as const)) };
+    const o = online();
+    const mine = o.records.current!.ghosts;
+    const course = { trackId: 'coast', surface: 'wet' } as const;
+    expect(await courseBestFor(api, o.records.current, mine, course)).toEqual({ ok: true, value: {} });
+    expect(api.courseBest).toHaveBeenCalledWith(course, 7);
+    expect(courseBestFor(api, o.records.current, o.records.memory(), course)).toBeUndefined();
+    o.account.set({ id: 8, nickname: '두번째' });
+    await vi.waitFor(() => expect(o.records.current?.id).toBe(8));
+    expect(courseBestFor(api, o.records.current, mine, course)).toBeUndefined();
+    o.account.clear();
+    expect(courseBestFor(api, o.records.current, mine, course)).toBeUndefined();
+    expect(api.courseBest).toHaveBeenCalledTimes(1);
   });
 
   it('recordsLoadFor: 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면(idle — 주소로 바로 연 판은 첫 프레임 뒤에 잇는다) 받는 중으로 본다 — 받은 사본이면 없음', async () => {
