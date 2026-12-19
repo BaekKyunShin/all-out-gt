@@ -70,6 +70,14 @@ test('첫 판: 타워에 「기록 도전」·「첫 기록」 → 결과 판 �
   await expect(bar).toBeVisible();
   await expect(bar).toContainText('다시 시작');
   await expect(bar).toContainText('트랙·차 바꾸기');
+  // 결과 화면 ⌫ 한 번 → 로그인 문(계정 카드) 없이 다시 시작(손님은 자동 주행의 다시 시작만 문 없이 — 저장하지 않는 메모리 사본):
+  // 메뉴·결과 판이 걷히고 신호등부터, 방금 판이 반투명한 차라 그 안내 카드가 신호등을 붙잡는다.
+  await page.keyboard.press('Backspace');
+  await expect(result).toBeHidden();
+  await expect(page.locator('.mn')).toBeHidden();
+  await expect(page.locator('.ol-card')).toBeHidden();
+  await expect(page.locator('html')).toHaveAttribute('data-phase', 'grid');
+  await expect(page.getByRole('dialog', { name: '기록 도전 안내' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
