@@ -111,7 +111,7 @@ export interface GhostTagPlacement {
  * 기록 도전 결과 종류 — `src/app/challengeOutcome.ts`의 OutcomeKind와 같은 목록(ui가 app을 가져오지 않게 따로 적는다.
  * 어긋나면 결과 판 시험이 outcomeView 결과를 그대로 넘기는 곳에서 타입 검사가 깨진다).
  */
-export type ChallengeOutcomeKind = 'first' | 'best' | 'unsaved' | 'carBest' | 'tie' | 'close' | 'slower';
+export type ChallengeOutcomeKind = 'first' | 'best' | 'unsaved' | 'carBest' | 'tie' | 'close' | 'slower' | 'unknown';
 
 /**
  * 기록 도전 결과 판에 그릴 것(`src/app/challengeOutcome.ts`의 OutcomeView가 그대로 맞는다).

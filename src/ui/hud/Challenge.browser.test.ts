@@ -526,6 +526,17 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     }
   });
 
+  it('목표를 모르고 낸 판(첫 기록인지 모름): 제목·안내 없이 이번 시각 한 줄 + 순위 줄(순위가 그대로면 숫자만)', () => {
+    hud.showChallengeResult({ ...outcomeView(submit({ newBest: true, carBest: true }), 92410, true, undefined, true), online: { kind: 'pending' } });
+    expect(q('.hud-cr').dataset.kind).toBe('unknown');
+    expect(host.querySelector('.hud-cr__title')).toBeNull();
+    expect(host.querySelector('.hud-cr__note')).toBeNull();
+    expect([...host.querySelectorAll('.hud-cr__row')].map((r) => r.textContent)).toEqual(['이번1:32.410']);
+    expect(shown('.ol-rank')).toBe(true);
+    hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 92410 });
+    expect(part('.ol-rank__now')).toBe('12위');
+  });
+
   it('이 차로만 빠른 판·못 깬 판은 순위 상태가 있어도 줄이 없다(올리기는 뒤에서)', () => {
     hud.showChallengeResult({ ...CAR_BEST, online: { kind: 'pending' } });
     expect(shown('.ol-rank')).toBe(false);

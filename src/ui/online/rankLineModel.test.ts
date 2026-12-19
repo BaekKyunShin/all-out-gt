@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { RANK_TEXT, rankLineView, showsRankLine } from './rankLineModel';
 
-describe('순위 줄을 내는 판 — 첫 기록·신기록만', () => {
+describe('순위 줄을 내는 판 — 첫 기록·신기록(과 목표를 모르고 낸 판)만', () => {
   it('이 차로만 빠른 판·그 차로 처음 달린 판·못 깬 판에는 줄이 없다(올리기는 뒤에서 그대로)', () => {
     expect(showsRankLine('first')).toBe(true);
     expect(showsRankLine('best')).toBe(true);
+    // 첫 기록인지 모르는 판: 순위가 바뀌었는지는 올리기 답이 말한다(서버에 더 빠른 기록이 있으면 순위 그대로 — 「12위」)
+    expect(showsRankLine('unknown')).toBe(true);
     for (const k of ['carBest', 'slower', 'close', 'tie', 'unsaved'] as const) expect(showsRankLine(k)).toBe(false);
     expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 12, total: 40, lapMs: 1 }, 'carBest')).toBeUndefined();
     expect(rankLineView({ kind: 'failed' }, 'slower')).toBeUndefined();
