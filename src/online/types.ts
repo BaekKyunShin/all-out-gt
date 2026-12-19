@@ -29,14 +29,14 @@ export interface Board {
   total: number;
 }
 
-/** POST /api/records — 올린 뒤 그 코스의 전체 순위(등급 무관). */
+/** POST /api/records — 올린 뒤 그 코스의 랭킹(등급 무관)에서 내 순위. */
 export interface SubmitAnswer {
   /** 서버가 다시 달린 랩(브라우저 랩과 다르면 이 값을 쓴다 — 설계 2-2). */
   lapMs: number;
   /** 이 차로 낸 내 최고가 바뀌었는가(같거나 느리면 거짓 — 순위표는 그대로). */
   improved: boolean;
   rank: number;
-  /** 올리기 전 전체 순위(이 코스에 기록이 처음이면 없다 — 「12위로 등장」, 설계 2-0). */
+  /** 올리기 전 순위(같은 랭킹 — 이 코스에 기록이 처음이면 없다: 「12위로 등장」, 설계 2-0). */
   prevRank?: number;
   total: number;
 }
@@ -140,7 +140,7 @@ export interface ApiError {
 
 /**
  * 결과 판의 순위 줄 상태(설계 2-2 · 2-5 — 브라우저 쪽만 쓴다: 올리기(uploader.ts)가 내고 결과 판(ui/hud)·게임(app)이 받는다). 화면 문구는 5단계.
- * - pending: 보내고 답을 기다림 · rank: 올렸다(그 코스의 전체 순위 — 이 코스에 처음이면 prevRank 없음. lapMs는 서버가 다시 달린 랩:
+ * - pending: 보내고 답을 기다림 · rank: 올렸다(그 코스 랭킹(등급 무관)의 순위 — 이 코스에 처음이면 prevRank 없음. lapMs는 서버가 다시 달린 랩:
  *   브라우저 랩과 다르면 화면은 이 값을 쓴다 — 설계 2-2)
  * - failed: 인터넷·서버·한도·로그인 풀림 — 올릴 차례로 남아 다음에 다시(로그인 풀림이면 그 계정으로 다시 로그인한 뒤) · version: 새 버전(새로 고침)
  *   · rejected: 확인되지 않은 기록
