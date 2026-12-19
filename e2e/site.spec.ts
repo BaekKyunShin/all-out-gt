@@ -182,6 +182,32 @@ test('브라우저 저장의 옛 기록은 읽지 않는다(기록은 계정에)
   expect(api).toEqual([]);
 });
 
+/** 요소의 가로 자리(왼쪽·오른쪽 끝, px). */
+const xs = (page: Page, sel: string) =>
+  page.locator(sel).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: Math.round(r.left * 10) / 10, right: Math.round(r.right * 10) / 10 };
+  });
+
+test('머리띠 「로그인」은 본문 오른쪽 선(기록 띠의 오른쪽 끝)에 선다 — 머리띠 「게임 시작」이 나타나면 겹치지 않게 비켜나고, 메뉴 글자는 움직이지 않는다', async ({ browser }) => {
+  for (const width of [1024, 1280, 1920]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto('/');
+    const line = (await xs(page, '.strip')).right;
+    await expect.poll(async () => Math.abs((await xs(page, '.gnb__login')).right - line), { message: `${width}px 맨 위` }).toBeLessThan(1);
+    const nav = await xs(page, '.gnb__nav');
+    await page.locator('#guide').scrollIntoViewIfNeeded();
+    await expect(page.locator('.gnb__start')).toBeVisible();
+    const start = await xs(page, '.gnb__start');
+    await expect.poll(async () => (await xs(page, '.gnb__login')).right <= start.left, { message: `${width}px 스크롤 뒤` }).toBe(true);
+    // 넓은 창(본문 오른쪽 선이 시작 블록보다 왼쪽)에서는 비켜날 까닭이 없어 그 자리 그대로다.
+    if (width === 1920) expect(Math.abs((await xs(page, '.gnb__login')).right - line)).toBeLessThan(1);
+    expect(await xs(page, '.gnb__nav')).toEqual(nav);
+    await ctx.close();
+  }
+});
+
 test('로그인 버튼: 로그인 전에는 머리띠와 내 기록 카드에 보이고, 게임의 계정 화면(/play/?screen=account)으로 간다', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
@@ -234,6 +260,39 @@ test('좁은 창(900px — 기록 띠가 한 줄씩): 내 기록을 받는 중 �
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'in');
   await expect(page.locator('[data-best-track]')).toHaveText('네오 시티 · 기록 도전');
   expect((await best.boundingBox())!.height).toBeCloseTo(before, 0);
+  await ctx.close();
+});
+
+test('좁은 PC 폭(1024px — 내 기록 단이 가장 좁다): 표의 랩 둘이 맞붙지 않고, 열 이름·설명은 한 줄씩', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+  const page = await ctx.newPage();
+  const me = { nickname: '좁은표', id: 999_997 };
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify(me)] as const);
+  const date = '2026-12-19T00:00:00.000Z';
+  const answer: MyRecordsAnswer = {
+    ...me,
+    race: [{ trackId: 'coast', best: { lapMs: 61_804, carId: 'mclaren-720s', timeOfDay: 'day', weather: 'clear', date }, races: 1, wins: 1, distanceKm: 10 }],
+    challenge: [{ sim: SIM_VERSION, trackId: 'coast', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 64_120, date }],
+  };
+  await page.route('**/api/records?inputs=0', (route) => route.fulfill({ json: answer }));
+  await page.goto('/');
+  await expect(page.locator('[data-lap="coast:challenge"] .lap')).toHaveText('1:04.120');
+  const m = await page.evaluate(() => {
+    const text = (sel: string) => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector(sel)!);
+      return range.getBoundingClientRect();
+    };
+    const lines = (el: Element) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+    return {
+      gap: text('[data-lap="coast:challenge"] .lap').left - text('[data-lap="coast:race"] .lap').right,
+      notes: [...document.querySelectorAll('.laps__note')].map(lines),
+      heads: [...document.querySelectorAll('.laps thead th')].map((th) => th.getBoundingClientRect().height),
+    };
+  });
+  expect(m.gap).toBeGreaterThanOrEqual(12);
+  expect(m.notes).toEqual([1, 1]);
+  expect(m.heads[0]).toBe(m.heads[1]);
   await ctx.close();
 });
 
@@ -299,8 +358,12 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
 
   const btn = page.locator('[data-acct-btn]');
   const menu = page.locator('[data-acct-menu]');
+  // 맨 위(머리띠 「게임 시작」이 숨은 동안): 닉네임은 본문 오른쪽 선에, 펼친 계정 메뉴는 화면 안에.
+  const line = (await xs(page, '.strip')).right;
+  await expect.poll(async () => Math.abs((await xs(page, '.acct__btn')).right - line)).toBeLessThan(1);
   await btn.click();
   await expect(btn).toHaveAttribute('aria-expanded', 'true');
+  expect((await xs(page, '[data-acct-menu]')).right).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
   await expect(page.locator('[data-acct-close]')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();

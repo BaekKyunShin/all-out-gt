@@ -222,7 +222,10 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const laps = /<table class="laps">[\s\S]*?<\/table>/.exec(html)![0];
   const circuit = (ko: string): string => ko.replace(/ 서킷$/, '');
   expect([...laps.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual([circuit(COAST_CIRCUIT.name.ko), circuit(CITY_CIRCUIT.name.ko)]);
-  expect([...laps.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual(['레이스', '기록 도전']);
+  expect([...laps.matchAll(/<th scope="col">([^<]+?) <span class="laps__note">([^<]+)<\/span><\/th>/g)].map((m) => [m[1], m[2]])).toEqual([
+    ['레이스', 'AI와 대결'],
+    ['기록 도전', '혼자 한 바퀴'],
+  ]);
   expect([...laps.matchAll(/<span class="lap is-none"><span aria-hidden="true">–:––\.–––<\/span>/g)]).toHaveLength(4);
   expect(strip).toContain('아직 기록이 없어요');
   // 날짜는 소식과 같은 꼴(12.12(토)).

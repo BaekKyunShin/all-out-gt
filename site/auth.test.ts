@@ -339,11 +339,16 @@ describe('화면 도우미', () => {
 
     it('줄은 서킷 이름, 열은 「레이스」·「기록 도전」, 칸 이름(data-lap)은 계정 기록과 같은 순서', () => {
       const rows = [...table.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1]);
-      const cols = [...table.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1]);
+      const cols = [...table.matchAll(/<th scope="col">([^<]+?) <span/g)].map((m) => m[1]);
       const cells = [...table.matchAll(/data-lap="([^"]+)"/g)].map((m) => m[1]);
       expect(rows).toEqual([...new Set(all.map((l) => l.name))]);
       expect(cols).toEqual([...new Set(all.map((l) => l.kindName))]);
       expect(cells).toEqual(all.map((l) => l.key));
+    });
+
+    it('열 이름 아래 짧은 설명 한 줄(같은 머리 칸 안 — 읽는 프로그램에는 「레이스 AI와 대결」)', () => {
+      const heads = [...table.matchAll(/<th scope="col">([\s\S]*?)<\/th>/g)].map((m) => m[1]);
+      expect(heads).toEqual(['레이스 <span class="laps__note">AI와 대결</span>', '기록 도전 <span class="laps__note">혼자 한 바퀴</span>']);
     });
 
     it('칸마다 받는 중의 빈 막대(읽어 주는 프로그램에는 「불러오는 중」)와 로그인 전의 빈 랩(–:––.–––, 「기록 없음」)', () => {
@@ -354,7 +359,7 @@ describe('화면 도우미', () => {
     });
 
     it('머리 왼쪽 칸 「최고 랩」은 화면에만 — 칸은 접근성 트리에 남아 열 머리가 밀리지 않는다', () => {
-      expect(table).toContain('<thead>\n              <tr><td><span aria-hidden="true">최고 랩</span></td><th scope="col">');
+      expect(table).toMatch(/<thead>\s*<tr>\s*<td><span aria-hidden="true">최고 랩<\/span><\/td>\s*<th scope="col">/);
     });
 
     it('기록 띠 최고 랩 칸의 받는 중 빈 막대도 「불러오는 중」, 쓰이지 않는 이름표 표시(data-best-label)는 없다', () => {

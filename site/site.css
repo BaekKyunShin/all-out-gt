@@ -362,6 +362,11 @@ html[data-platform='touch'] .only-touch {
   /* 불투명: 반투명하면 스크롤한 뒤 히어로 제목이 메뉴 글자 뒤로 비친다(3.6 검토). */
   background: var(--bg);
   transition: border-color 0.2s var(--ease-out);
+  /* 안의 것이 머리띠 폭(cqw)으로 본문 오른쪽 선을 잰다(.gnb__acct). 100vw는 스크롤바 폭까지 센다. */
+  container-type: inline-size;
+  /* 오른쪽 끝 게임 시작 블록의 폭과 왼쪽 틈. */
+  --start-w: 200px;
+  --start-gap: 16px;
 }
 .gnb.is-scrolled {
   border-bottom-color: var(--line);
@@ -404,8 +409,8 @@ html[data-platform='touch'] .only-touch {
   align-items: center;
   justify-content: center;
   align-self: stretch;
-  width: 200px;
-  margin-left: 16px;
+  width: var(--start-w);
+  margin-left: var(--start-gap);
   padding-left: 20px;
   background: var(--accent);
   color: #fff;
@@ -443,6 +448,26 @@ html.js .gnb__start {
 /* 휴대폰에는 머리띠 시작 블록이 없다: 로그인 버튼을 오른쪽 끝에서 띄운다. */
 html[data-platform='touch'] .gnb__acct {
   margin-right: max(var(--pad), calc((100% - var(--max)) / 2));
+}
+/*
+ * PC: 「로그인」·닉네임은 본문 오른쪽 선(--gutter — 기록 띠·내 기록 단의 오른쪽 끝)에 선다. 머리띠 「게임 시작」이 보이면 그와 겹칠 때만
+ * 그 왼쪽으로 비켜난다(시작 블록이 숨은 동안 옆으로 민 transform을 푼다 — 다른 메뉴 글자는 움직이지 않는다). 움직임은 시작 블록이 나타나는 것과 같은 0.2초.
+ * 휴대폰 폭(767px 이하)은 머리띠가 두 줄이라 예전 자리 그대로. :has를 모르는 브라우저도 예전 자리(시작 블록 옆).
+ */
+@media (min-width: 768px) {
+  html[data-platform='desktop'] .gnb__acct {
+    --gutter: max(var(--pad), (100cqw - var(--max)) / 2);
+    margin-right: max(0px, var(--gutter) - var(--start-w) - var(--start-gap));
+    transition: transform 0.2s var(--ease-out);
+  }
+  html.js[data-platform='desktop'] .gnb__in:has(> .gnb__start:not(.is-on)) .gnb__acct {
+    transform: translateX(max(0px, var(--start-w) + var(--start-gap) - var(--gutter)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gnb__acct {
+    transition: none !important;
+  }
 }
 .gnb__login,
 .acct__btn {
@@ -1245,8 +1270,10 @@ html[data-platform='touch'] .news {
   text-align: left;
   vertical-align: middle;
 }
+/* 머리 줄은 위에 맞춘다(열 이름 아래 설명 줄이 있어도 「최고 랩」·열 이름이 한 줄에). */
 .laps thead > tr > * {
   padding-top: 0;
+  vertical-align: top;
   color: var(--text-3);
   font-size: 13px;
   font-weight: 600;
@@ -1254,6 +1281,14 @@ html[data-platform='touch'] .news {
 }
 .laps thead > tr > :first-child {
   width: 40%;
+}
+/* 열 이름 아래 짧은 설명(「AI와 대결」·「혼자 한 바퀴」): 한 줄, 더 작고 가는 글자. */
+.laps__note {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 .laps tbody tr {
   border-top: 1px solid var(--line);
@@ -1274,6 +1309,16 @@ html[data-platform='touch'] .news {
 /* 기록 없는 칸(로그인 전은 모두): 빈 자리(–:––.–––). 로그인하면 같은 칸에 숫자가 들어온다. */
 .laps .lap.is-none {
   color: var(--text-3);
+}
+/* 내 기록 단이 가장 좁은 폭(1024~1199px — 표 255~305px): 랩 둘이 맞붙지 않게 서킷 열을 줄이고 랩 글자를 한 단 작게(줄 높이는 그대로 — 받는 중 막대와 같다). */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .laps thead > tr > :first-child {
+    width: 34%;
+  }
+  .laps .lap {
+    font-size: 16px;
+    line-height: calc(17px * 1.45);
+  }
 }
 .records__hint {
   color: var(--text-2);
