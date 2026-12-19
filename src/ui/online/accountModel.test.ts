@@ -252,6 +252,12 @@ describe('서버 답 → 카드의 한 줄', () => {
     expect(failureText('signup', 'taken')).toBe(NICK_TEXT.taken);
   });
 
+  it('가입 때 서버가 알린 닉네임 규칙(모르는 까닭은 「쓸 수 없는 닉네임」 — nickFromFailure와 같은 규칙)', () => {
+    expect(failureText('signup', 'nick', undefined, 'edge')).toBe(NICK_TEXT.edge);
+    expect(failureText('signup', 'nick')).toBe(NICK_TEXT.banned);
+    expect(failureText('signup', 'nick', undefined, 'toString')).toBe(NICK_TEXT.banned);
+  });
+
   it('틀리면 비밀번호 칸을 비우고(로그인·지우기), 횟수 제한이면 단추를 끈다', () => {
     expect(afterFailure('login', 'auth')).toEqual({ clearPassword: true, lock: false });
     expect(afterFailure('delete', 'auth')).toEqual({ clearPassword: true, lock: false });

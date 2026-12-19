@@ -2,7 +2,7 @@ import './garage.css';
 import { CARS } from '../../../data/cars';
 import { h } from '../../kit/dom';
 import { cells, statBar, swatch } from '../../kit/parts';
-import { keycap, type Prompt } from '../../kit/promptBar';
+import { keycap, promptsKey, type Prompt } from '../../kit/promptBar';
 import { CLASS_LABEL, PAINTS, paintCss, statRows } from '../model';
 import type { ScreenRender } from '../types';
 import { backPrompt, frame, isSelectKey } from './common';
@@ -201,7 +201,6 @@ export const garage: ScreenRender = (ctx, root) => {
     const toPaint: Prompt[] = isBrowsing(flow) ? [] : [{ keys: ['↑', '↓'], label: '색상' }];
     return [{ keys: ['←', '→'], label: '차' }, ...toPaint, jump, enter, backPrompt(ctx)];
   };
-  const promptKey = (list: readonly Prompt[]): string => list.map((p) => `${p.keys.join('')}${p.label}`).join('|');
   /**
    * Enter 안내 두 곳을 지금 상태(포커스한 줄·둘러보기·올려 둔 것)에 맞춘다. 두 글자를 한 번에 받아 같이 찍는다.
    * 버튼 글자는 늘 다시 적고(싸다), 조작 안내 줄은 달라졌을 때만 갈아 끼운다(돌려준 값 = 지금 줄).
@@ -211,7 +210,7 @@ export const garage: ScreenRender = (ctx, root) => {
     const enter = enterNow();
     actionLabel.textContent = enter.button;
     const next = prompts(enter.bar);
-    const key = promptKey(next);
+    const key = promptsKey(next);
     if (key !== shownPrompts) {
       // 처음(화면을 만드는 중)에는 메뉴가 돌려받은 줄을 직접 건다.
       if (shownPrompts !== '') ctx.setPrompts(next);

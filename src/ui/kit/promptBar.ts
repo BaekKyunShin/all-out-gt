@@ -7,6 +7,11 @@ export interface Prompt {
   action?: () => void;
 }
 
+/** 조작 안내 줄의 지문(키 + 이름 — action은 보지 않는다): 같은 줄을 다시 걸지 않으려고 견준다. */
+export function promptsKey(prompts: readonly Prompt[]): string {
+  return prompts.map((p) => `${p.keys.join('')}${p.label}`).join('|');
+}
+
 /** 키캡 하나. */
 export function keycap(parent: Element, key: string): HTMLElement {
   return h('kbd', 'k-key', parent, key);

@@ -75,14 +75,18 @@ function offsetIn(host: HTMLElement, el: HTMLElement): { x: number; y: number } 
   return { x: b.left - a.left - host.clientLeft + host.scrollLeft, y: b.top - a.top - host.clientTop + host.scrollTop };
 }
 
-/** 스크롤 영역(.k-scroll) 안이면 보이게 스크롤한다. 영역의 scroll-padding(가장자리를 덮는 것 — 기록 화면 목록 끝 흐림)은 보이는 곳에서 뺀다. */
+/** 스크롤 영역(.k-scroll)의 보이는 띠(화면 좌표): 영역의 scroll-padding(가장자리를 덮는 것 — 기록 화면 목록 끝 흐림)을 뺀 위·아래. */
+export function scrollBand(area: HTMLElement): { top: number; bottom: number } {
+  const a = area.getBoundingClientRect();
+  const pad = getComputedStyle(area);
+  return { top: a.top + (parseFloat(pad.scrollPaddingTop) || 0), bottom: a.bottom - (parseFloat(pad.scrollPaddingBottom) || 0) };
+}
+
+/** 스크롤 영역(.k-scroll) 안이면 보이는 띠(scrollBand) 안에 들게 스크롤한다. */
 function scrollIntoArea(el: HTMLElement): void {
   const area = el.closest<HTMLElement>('.k-scroll');
   if (!area) return;
-  const a = area.getBoundingClientRect();
-  const pad = getComputedStyle(area);
-  const top = a.top + (parseFloat(pad.scrollPaddingTop) || 0);
-  const bottom = a.bottom - (parseFloat(pad.scrollPaddingBottom) || 0);
+  const { top, bottom } = scrollBand(area);
   const b = el.getBoundingClientRect();
   if (b.top < top) area.scrollTop -= top - b.top;
   else if (b.bottom > bottom) area.scrollTop += b.bottom - bottom;

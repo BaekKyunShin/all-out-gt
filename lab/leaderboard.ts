@@ -24,7 +24,7 @@ import { RaceStore } from '../src/save/raceStore';
 import { SaveStore, type StorageLike } from '../src/save/store';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
-import { GUEST_RACE_NOTE } from '../src/ui/copy';
+import { BOARD_LABEL, GUEST_RACE_NOTE, RELOAD_LABEL } from '../src/ui/copy';
 import { ChallengeResult } from '../src/ui/hud/ChallengeResult';
 import { Results, type ResultRow } from '../src/ui/hud/Results';
 import { h } from '../src/ui/kit/dom';
@@ -33,6 +33,8 @@ import { dirFromCode } from '../src/ui/kit/focusNav';
 import { TRACK_MAP_H, stagger } from '../src/ui/kit/parts';
 import { retryKeyLabel } from '../src/ui/kit/platform';
 import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
+import { MOVE_V } from '../src/ui/menu/screens/common';
+import { stepTab } from '../src/ui/menu/screens/leaderboardModel';
 import { main } from '../src/ui/menu/screens/main';
 import { records } from '../src/ui/menu/screens/records';
 import { settings } from '../src/ui/menu/screens/settings';
@@ -55,7 +57,7 @@ import {
   type CardForm,
   type NickCheck,
 } from '../src/ui/online/accountModel';
-import { CLASS_TABS, boardView, type ClassTab } from '../src/ui/online/boardModel';
+import { boardView, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
 
 /*
@@ -209,7 +211,7 @@ function resultPrompts(): Prompt[] {
   return [
     { keys: [RETRY], label: '다시 시작' },
     { keys: ['M'], label: '트랙·차 바꾸기' },
-    { keys: [LOGIN_KEY], label: '랭킹' },
+    { keys: [LOGIN_KEY], label: BOARD_LABEL },
   ];
 }
 
@@ -275,7 +277,7 @@ function showCard(setup: CardSetup): void {
     const cur = card.fieldOf(f.focus.current);
     const enter = enterLabel(form(), cur);
     f.bar.set([
-      { keys: ['↑', '↓'], label: '항목' },
+      MOVE_V,
       ...(cur === 'seg' ? [{ keys: ['←', '→'], label: `${ACCOUNT_TEXT.signupTab}·로그인` }] : []),
       ...(enter ? [{ keys: ['Enter'], label: enter }] : []),
       { keys: ['Esc'], label: '닫기' },
@@ -402,12 +404,12 @@ function showBoard(s: BoardSetup): void {
   const tod = params.get('tod') ?? 'sunset';
   setPlate('menu', tod);
   const f = menuFrame('leaderboard', tod);
-  h('h1', 'k-title mn-head k-enter', f.view, '랭킹');
+  h('h1', 'k-title mn-head k-enter', f.view, BOARD_LABEL);
   const place = h('div', 'ol-lb-place k-enter', f.view);
   let tab: ClassTab = s.tab ?? 'all';
   const prompts = (): Prompt[] => [
     { keys: ['←', '→'], label: '등급' },
-    ...(s.state === 'error' ? [{ keys: ['Enter'], label: '다시 불러오기' }] : []),
+    ...(s.state === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL }] : []),
     { keys: ['Esc'], label: '뒤로' },
   ];
   const draw = (state: BoardState): void => {
@@ -430,9 +432,8 @@ function showBoard(s: BoardSetup): void {
   addEventListener('keydown', (e) => {
     const dir = e.code === 'KeyQ' ? 'left' : e.code === 'KeyE' ? 'right' : dirFromCode(e.code);
     if (dir !== 'left' && dir !== 'right') return;
-    const i = CLASS_TABS.findIndex((t) => t.value === tab) + (dir === 'right' ? 1 : -1);
-    const t = CLASS_TABS[i];
-    if (t) go(t.value);
+    const t = stepTab(tab, dir === 'right' ? 1 : -1);
+    if (t) go(t);
   });
   labKeys(f, { horizontal: false });
 }

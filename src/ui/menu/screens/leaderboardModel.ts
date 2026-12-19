@@ -10,11 +10,6 @@ import { CLASS_TABS, type ClassTab } from '../../online/boardModel';
  * 판의 줄은 src/ui/online/boardModel(서버 답 → 화면 줄), 판 그리기는 leaderboardView.
  */
 
-export const BOARD_TEXT = {
-  /** 들어가는 키(L)의 이름: 결과 화면(로그인 뒤) · 기록 도전 설정 · 기록 화면의 기록 도전 줄. */
-  open: '랭킹',
-} as const;
-
 /** 그 탭의 순위표 요청: 「전체」 탭은 등급 없이(코스 전체), 등급 탭은 그 등급만. */
 export function boardQuery(course: BoardCourse, tab: ClassTab): BoardQuery {
   const q: BoardQuery = { trackId: course.trackId, surface: course.surface };

@@ -1,9 +1,9 @@
 import type { BoardCourse } from '../../../online/api';
+import { BOARD_LABEL } from '../../copy';
 import { h } from '../../kit/dom';
 import { isSelectCode } from '../../kit/focusNav';
 import type { Prompt } from '../../kit/promptBar';
 import type { AccountIntent, MenuContext, MenuHandlers, MenuRecords } from '../types';
-import { BOARD_TEXT } from './leaderboardModel';
 
 /** 화면 제목 + 본문 틀: 제목은 모든 화면에서 같은 자리(왼쪽 정렬선, 위 안전 여백). */
 export function frame(root: HTMLElement, title: string): HTMLElement {
@@ -98,7 +98,7 @@ const RACE_RESULT_LOGIN: AccountIntent = { kind: 'login', from: 'raceResult' };
  */
 export function boardPrompt(ctx: MenuContext, course: () => BoardCourse | undefined): Prompt[] {
   if (!ctx.on.online || !course()) return [];
-  return [{ keys: ['L'], label: BOARD_TEXT.open, action: () => openBoard(ctx, course) }];
+  return [{ keys: ['L'], label: BOARD_LABEL, action: () => openBoard(ctx, course) }];
 }
 
 /** L 키(boardPrompt와 같은 조건): 받았으면 true. 꾹 누른 L(반복 입력)은 삼키기만 한다. */

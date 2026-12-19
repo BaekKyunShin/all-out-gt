@@ -290,7 +290,7 @@ export function failureText(mode: CardMode, failure: ApiFailure, retryAfterSec?:
     case 'taken':
       return NICK_TEXT.taken;
     case 'nick':
-      return detail && detail in NICK_TEXT ? NICK_TEXT[detail as NickProblem] : NICK_TEXT.banned;
+      return NICK_TEXT[isNickProblem(detail) ? detail : 'banned'];
     case 'password':
       return detail === 'long' ? ACCOUNT_TEXT.passwordLong : ACCOUNT_TEXT.passwordShort;
     default:

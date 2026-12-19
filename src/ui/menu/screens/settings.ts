@@ -1,12 +1,12 @@
 import './settings.css';
 import { h } from '../../kit/dom';
 import { segmented, type Choice } from '../../kit/parts';
-import type { Prompt } from '../../kit/promptBar';
+import { promptsKey, type Prompt } from '../../kit/promptBar';
 import { leaveLogout, logoutOutcome, pressLogout, type AccountRowView } from '../../online/accountModel';
 import { AccountRow } from '../../online/accountRow';
 import { ASSIST_CHOICES, QUALITY_CHOICES, VOLUME_CHOICES } from '../model';
 import type { MenuContext, MenuOnline, ScreenRender } from '../types';
-import { backPrompt, frame } from './common';
+import { MOVE_V, backPrompt, frame } from './common';
 import { QUALITY_NOTE, accountPrompts, assistDetail, qualityDetail, volumeDetail, type AccountButton } from './settingsModel';
 
 interface Def<T> {
@@ -200,9 +200,8 @@ export const settings: ScreenRender = (ctx, root) => {
     }
   };
 
-  const basePrompts: readonly Prompt[] = [{ keys: ['↑', '↓'], label: '항목' }, { keys: ['←', '→'], label: '값 바꾸기' }, backPrompt(ctx)];
-  const promptKey = (p: readonly Prompt[]): string => p.map((x) => `${x.keys.join('')}${x.label}`).join('|');
-  let shownPrompts = promptKey(basePrompts);
+  const basePrompts: readonly Prompt[] = [MOVE_V, { keys: ['←', '→'], label: '값 바꾸기' }, backPrompt(ctx)];
+  let shownPrompts = promptsKey(basePrompts);
   let alive = true;
   let account: AccountLine | null = null;
 
@@ -215,7 +214,7 @@ export const settings: ScreenRender = (ctx, root) => {
     const row = focused && rows.find((r) => r.el.contains(focused));
     if (focused && row) show(row, focused);
     const next = own ? [...own, backPrompt(ctx)] : basePrompts;
-    const key = promptKey(next);
+    const key = promptsKey(next);
     if (key === shownPrompts) return;
     shownPrompts = key;
     ctx.setPrompts(next);

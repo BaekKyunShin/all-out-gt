@@ -10,7 +10,7 @@ import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, p
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
 import { challengeTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
-import { backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchAccount, watchRecordsLoad } from './common';
+import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchAccount, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
 import { icon, type IconName } from './setupIcons';
@@ -372,9 +372,10 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
 
     // 「내 기록」 받기가 바뀌거나(받는 중 → 채움 · 못 받음) 사본에 답이 합쳐져 보이는 값(목표는 시각과 맥락 통째로)이 바뀌면 그 칸만 조용히 고친다.
     const shownRecord = (copy: MenuRecords | undefined): string => (!track ? '' : JSON.stringify(challenge ? goalOf(copy) : bestLap(copy?.race, track.id)));
-    const offLoad = watchRecordsLoad(ctx, shownRecord, () => recordDraws.forEach((draw) => draw()));
+    const drawRecords = (): void => recordDraws.forEach((draw) => draw());
+    const offLoad = watchRecordsLoad(ctx, shownRecord, drawRecords);
     // 로그인 상태가 바뀌면(다른 탭) 그 칸만 다시 그린다 — 로그아웃 뒤 앞 계정의 최고 랩·목표가 남지 않게.
-    const offAccount = watchAccount(ctx, () => recordDraws.forEach((draw) => draw()));
+    const offAccount = watchAccount(ctx, drawRecords);
 
     // ── 바뀐 곳만 다시 그린다 ──────────────────────────────────────────
     function drawTrack(): void {
@@ -398,7 +399,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const prompts = (at: SetupSpot): Prompt[] => {
       const keys = setupKeys(at);
       return [
-        { keys: ['↑', '↓'], label: '항목' },
+        MOVE_V,
         { keys: ['←', '→'], label: keys.sides },
         { keys: ['Enter'], label: keys.enter },
         ...boardPrompt(ctx, course),

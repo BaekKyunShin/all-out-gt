@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Surface } from '../../../data/challenge';
 import type { ChallengeSlot, GhostEntry, GhostStore } from '../../../save/ghostStore';
-import { BOARD_TEXT, boardCourse, boardQuery, recordsBoardCourse, stepTab } from './leaderboardModel';
+import { BOARD_LABEL } from '../../copy';
+import { boardCourse, boardQuery, recordsBoardCourse, stepTab } from './leaderboardModel';
 
 describe('랭킹 화면 — 요청', () => {
   it('「전체」 탭은 등급 없이, 등급 탭은 그 등급으로 그 코스(트랙 × 노면)를 묻는다', () => {
@@ -38,7 +39,7 @@ describe('랭킹 화면 — 들어가는 곳의 코스', () => {
   });
 
   it('들어가는 키의 이름은 「랭킹」(결과 화면 · 기록 도전 설정 · 기록 화면이 같다)', () => {
-    expect(BOARD_TEXT.open).toBe('랭킹');
+    expect(BOARD_LABEL).toBe('랭킹');
   });
 });
 

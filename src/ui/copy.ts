@@ -17,6 +17,9 @@ export const STORAGE_WARNING = '이 브라우저에서는 기록을 저장할 �
 /** 노면 이름(「기록」을 뺀 것 — 기록 화면 기록 도전 줄의 칸, 랭킹 판의 트랙 이름 아래 「마른 노면 · 1,284명」). */
 export const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 노면', wet: '젖은 노면', snow: '눈 덮인 노면' };
 
+/** 랭킹 화면의 이름: 그 화면 제목 · 들어가는 키(L)의 이름(결과 화면 · 기록 도전 설정 · 기록 화면) · 결과 판 순위 줄의 이름표. */
+export const BOARD_LABEL = '랭킹';
+
 /** 받지 못한 것을 다시 받는 단추·조작 안내 줄의 이름(랭킹 화면의 못 불러옴 · 기록 화면의 「내 기록」 못 받음). */
 export const RELOAD_LABEL = '다시 불러오기';
 

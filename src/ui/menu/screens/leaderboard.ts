@@ -2,7 +2,7 @@ import './leaderboard.css';
 import { trackById } from '../../../data/tracks';
 import type { ApiResult, BoardCourse } from '../../../online/api';
 import type { Board } from '../../../online/types';
-import { RELOAD_LABEL, SURFACE_NAME } from '../../copy';
+import { BOARD_LABEL, RELOAD_LABEL, SURFACE_NAME } from '../../copy';
 import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H } from '../../kit/parts';
@@ -48,7 +48,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   const online = ctx.on.online;
   const opened = ctx.boardCourse;
   const track = opened && trackById(opened.trackId);
-  h('h1', 'k-title mn-head k-enter', root, '랭킹');
+  h('h1', 'k-title mn-head k-enter', root, BOARD_LABEL);
   // 여는 길(openLeaderboard)이 online이 있을 때만 열지만, 그래도 들어왔으면 뒤로만 있는 빈 화면.
   if (!online || !opened || !track) return { prompts: [backPrompt(ctx)] };
   const course: BoardCourse = opened;

@@ -1,6 +1,7 @@
 import './rankLine.css';
 import type { RankState } from '../../online/types';
 import type { ChallengeOutcomeKind } from '../hud/types';
+import { BOARD_LABEL } from '../copy';
 import { h } from '../kit/dom';
 import { rankLineView } from './rankLineModel';
 
@@ -59,7 +60,7 @@ export class RankLine {
     }
 
     const k = h('span', 'ol-rank__k', this.el);
-    h('span', 'ol-rank__label', k, '랭킹');
+    h('span', 'ol-rank__label', k, BOARD_LABEL);
     const val = h('span', 'ol-rank__v', this.el);
     if (v.kind === 'pending') {
       h('span', 'ol-rank__total', k, ' ');

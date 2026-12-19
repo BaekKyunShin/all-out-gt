@@ -1,11 +1,12 @@
 import './records.css';
 import { carThumbBox, carThumbUrl } from '../../../data/carThumbs';
 import { SURFACES } from '../../../data/challenge';
-import { TRACKS } from '../../../data/tracks';
+import { trackById } from '../../../data/tracks';
 import type { BoardCourse } from '../../../online/api';
 import type { GhostStore } from '../../../save/ghostStore';
 import { RELOAD_LABEL, STORAGE_WARNING, SURFACE_NAME } from '../../copy';
 import { h } from '../../kit/dom';
+import { scrollBand } from '../../kit/focus';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H, button, focusable, skelText, trackHead } from '../../kit/parts';
 import type { Prompt } from '../../kit/promptBar';
@@ -34,6 +35,15 @@ function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLEl
   return row;
 }
 
+/** 트랙 칸의 머리(지도 + 이름 + 영문·길이 — 메인·레이스 설정과 같은 부품). 지금은 없는 트랙이면 이름만. */
+function recordHead(sec: Element, e: RecordEntry): HTMLElement {
+  const head = h('div', 'mn-record__head', sec);
+  const track = trackById(e.trackId);
+  if (track) trackHead(head).set(trackHeadData(track, TRACK_MAP_H.sm));
+  else h('div', 'k-track__name', head, e.track);
+  return head;
+}
+
 /** 받는 중의 이름표 + 빈 막대 칸 줄(statCells와 같은 짜임 — 막대 크기는 records.css). */
 function skelCells(parent: Element, labels: readonly string[], cls: string): void {
   const row = h('div', `k-cells ${cls}`, parent);
@@ -51,10 +61,7 @@ function skelCells(parent: Element, labels: readonly string[], cls: string): voi
 function skeletonSection(parent: Element, e: RecordEntry): void {
   const sec = h('section', 'mn-record k-enter is-skel', parent);
   sec.setAttribute('aria-label', `${e.track} 최고 랩`);
-  const head = h('div', 'mn-record__head', sec);
-  const track = TRACKS.find((t) => t.id === e.trackId);
-  if (track) trackHead(head).set(trackHeadData(track, TRACK_MAP_H.sm));
-  else h('div', 'k-track__name', head, e.track);
+  recordHead(sec, e);
   const hero = h('div', 'mn-record__hero', sec);
   const lap = h('div', 'mn-record__lap', hero);
   h('span', 'k-label', lap, '최고 랩');
@@ -123,11 +130,7 @@ function recordSection(parent: Element, e: RecordEntry, race: () => void, challe
   const sec = h('section', `mn-record k-enter${e.has ? '' : ' is-empty'}`, parent);
   sec.setAttribute('aria-label', `${e.track} 최고 랩`);
 
-  const head = h('div', 'mn-record__head', sec);
-  // 트랙 머리(지도 + 이름 + 영문·길이): 메인·레이스 설정과 같은 부품.
-  const track = TRACKS.find((t) => t.id === e.trackId);
-  if (track) trackHead(head).set(trackHeadData(track, TRACK_MAP_H.sm));
-  else h('div', 'k-track__name', head, e.track);
+  const head = recordHead(sec, e);
   // 머리줄 오른쪽: 그 기록을 낸 차 이름(바로 아래 차 그림과 한 단을 이룬다).
   if (e.car) {
     const name = h('div', 'mn-record__carname', head);
@@ -278,10 +281,7 @@ function recordSheet(ctx: MenuContext, root: HTMLElement, loading: boolean): Scr
     const row = ctx.focus.current;
     const sec = row?.closest<HTMLElement>('.mn-record');
     if (!row || !sec || !list.contains(sec)) return;
-    const area = list.getBoundingClientRect();
-    const pad = getComputedStyle(list);
-    const top = area.top + (parseFloat(pad.scrollPaddingTop) || 0);
-    const bottom = area.bottom - (parseFloat(pad.scrollPaddingBottom) || 0);
+    const { top, bottom } = scrollBand(list);
     const box = sec.getBoundingClientRect();
     if (box.height > bottom - top) {
       // 줄 아래끝을 바닥에 — 아주 낮은 창에서 줄이 두 띠 사이에 다 들어가지 않으면 줄 위끝이 위 띠 아래에 남는 데까지만
