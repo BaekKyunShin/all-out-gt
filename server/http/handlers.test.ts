@@ -197,7 +197,8 @@ describe('공통 규칙(설계 6절)', () => {
     const change = { tick: 0, throttle: 1, brake: 1, steer: -1, handbrake: true, nitro: true, steerMode: 'keyboard' } as const;
     const log = {
       ticks: MAX_RECORD_TICKS,
-      changes: Array.from({ length: MAX_CHANGES }, (_, tick) => ({ ...change, tick })),
+      // 바로 앞과 같은 변화는 받지 않는다(repeat) — 조향을 번갈아(크기는 값과 상관없다)
+      changes: Array.from({ length: MAX_CHANGES }, (_, tick) => ({ ...change, tick, steer: tick % 2 === 0 ? -1 : 1 })),
       recovers: Array.from({ length: MAX_RECOVERS }, (_, i) => MAX_CHANGES + i),
     };
     expect(checkInputLog(log)).toBeUndefined();

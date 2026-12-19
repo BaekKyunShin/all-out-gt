@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromBase64, toBase64 } from '../src/core/base64';
 import type { Surface } from '../src/data/challenge';
 import { decodeInputs, encodeInputs } from '../src/sim/race/ghostCodec';
-import type { InputLog } from '../src/sim/race/ghostTypes';
+import type { InputChange, InputLog } from '../src/sim/race/ghostTypes';
 import fixture from '../src/sim/race/lapFixture.json';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
@@ -113,6 +113,15 @@ describe('기록 검증(설계 3-3)', () => {
     ['배열', [fixture.inputs]],
   ])('조작 기록이 글자가 아님(%s) → 예외 없이 decode', (_, inputs) => {
     expect(verifySubmission({ ...fixtureSubmission(), inputs })).toEqual({ ok: false, reason: 'decode' });
+  });
+
+  it('바로 앞과 값이 같은 변화(결승 전에 끼워 넣어도 주행은 그대로) → 다시 달리기 전에 repeat', () => {
+    const inputs = spoiled((log) => {
+      const [a, b] = log.changes as [InputChange, InputChange];
+      expect(b.tick - a.tick).toBeGreaterThan(1);
+      log.changes.splice(1, 0, { ...a, tick: a.tick + 1 });
+    });
+    expect(verifySubmission(fixtureSubmission({ inputs }))).toEqual({ ok: false, reason: 'repeat' });
   });
 
   it('키보드로 낼 수 없는 값(조향 0.5) → 다시 달리기 전에 value', () => {

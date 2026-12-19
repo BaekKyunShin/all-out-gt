@@ -380,6 +380,7 @@ describe('이 기기에서 먼저 검사(서버와 같은 규칙) — 걸리면 
     ['키보드가 아닌 조향 방식', inputsOf(keyboardLog({ changes: [{ tick: 0, throttle: 1, brake: 0, steer: 0.4, handbrake: false, nitro: false, steerMode: 'analog' }] }))],
     ['키보드로 낼 수 없는 값', inputsOf(keyboardLog({ changes: [{ tick: 0, throttle: 0.5, brake: 0, steer: 0, handbrake: false, nitro: false, steerMode: 'keyboard' }] }))],
     ['첫 변화가 0틱이 아님', inputsOf(keyboardLog({ changes: [{ tick: 5, throttle: 1, brake: 0, steer: 0, handbrake: false, nitro: false, steerMode: 'keyboard' }] }))],
+    ['바로 앞과 같은 변화', inputsOf(keyboardLog({ changes: [keyboardLog().changes[0]!, { ...keyboardLog().changes[0]!, tick: 9 }] }))],
     ['base64가 아님', '!!!'],
     ['풀리지 않는 바이트(너무 짧음)', 'AAAA'],
     ['뒤에 군더더기 바이트', toBase64(new Uint8Array([...encodeInputs(keyboardLog()), 0]))],

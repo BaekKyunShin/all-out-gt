@@ -189,6 +189,7 @@ describe('실패 답 → 오류 종류(상태 · 서버 오류 코드)', () => {
     ['400 order', json(400, { error: 'order' }), { error: 'rejected', detail: 'order' }],
     ['400 mode', json(400, { error: 'mode' }), { error: 'rejected', detail: 'mode' }],
     ['400 value', json(400, { error: 'value' }), { error: 'rejected', detail: 'value' }],
+    ['400 repeat', json(400, { error: 'repeat' }), { error: 'rejected', detail: 'repeat' }],
     ['400 recover', json(400, { error: 'recover' }), { error: 'rejected', detail: 'recover' }],
     ['422 rejected unfinished', json(422, { error: 'rejected', detail: 'unfinished' }), { error: 'rejected', detail: 'unfinished' }],
     ['422 rejected overrun', json(422, { error: 'rejected', detail: 'overrun' }), { error: 'rejected', detail: 'overrun' }],

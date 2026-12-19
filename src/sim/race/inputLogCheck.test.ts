@@ -91,7 +91,7 @@ describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
     ['empty', (l: InputLog) => { l.changes = []; }],
     ['empty', (l: InputLog) => { l.changes[0]!.tick = 3; }],
     ['order', (l: InputLog) => { l.changes.push({ ...l.changes[0]!, tick: 0 }); }],
-    ['order', (l: InputLog) => { l.changes.push({ ...l.changes[0]!, tick: 50 }, { ...l.changes[0]!, tick: 40 }); }],
+    ['order', (l: InputLog) => { l.changes.push({ ...l.changes[0]!, tick: 50, steer: 1 }, { ...l.changes[0]!, tick: 40 }); }],
     ['order', (l: InputLog) => { l.changes.push({ ...l.changes[0]!, tick: 100 }); }],
     ['order', (l: InputLog) => { l.changes.push({ ...l.changes[0]!, tick: 2.5 }); }],
     ['mode', (l: InputLog) => { l.changes[0]!.steerMode = 'analog'; }],
@@ -101,6 +101,8 @@ describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
     ['value', (l: InputLog) => { l.changes[0]!.steer = 2; }],
     ['value', (l: InputLog) => { l.changes[0]!.brake = NaN; }],
     ['value', (l: InputLog) => { l.changes[0]!.throttle = -1; }],
+    ['repeat', (l: InputLog) => { l.changes.push({ ...l.changes[0]!, tick: 50 }); }],
+    ['repeat', (l: InputLog) => { l.changes.push({ ...l.changes[0]!, tick: 10, nitro: true }, { ...l.changes[0]!, tick: 20, nitro: true }); }],
     ['recover', (l: InputLog) => { l.recovers = [5, 5]; }],
     ['recover', (l: InputLog) => { l.recovers = [7, 3]; }],
     ['recover', (l: InputLog) => { l.recovers = [100]; }],
@@ -110,6 +112,16 @@ describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
     const l = ok();
     spoil(l);
     expect(checkInputLog(l)).toBe(want);
+  });
+
+  it('바로 앞과 다른 변화는 하나만 달라도 받는다(가속·제동·조향·핸드브레이크·부스트 어느 것이든)', () => {
+    const base = ok().changes[0]!;
+    const one = [{ throttle: 0 }, { brake: 1 }, { steer: -1 }, { handbrake: true }, { nitro: true }];
+    for (const diff of one) {
+      const l = ok();
+      l.changes.push({ ...base, ...diff, tick: 10 }, { ...base, tick: 20 });
+      expect(checkInputLog(l), JSON.stringify(diff)).toBeUndefined();
+    }
   });
 
   it('한도 끝(MAX_RECORD_TICKS틱)까지 돈 기록은 받는다', () => {

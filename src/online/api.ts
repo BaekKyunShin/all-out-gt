@@ -80,6 +80,7 @@ const FAILURE_OF: Readonly<Record<ApiErrorCode, ApiFailure>> = {
   order: 'rejected',
   mode: 'rejected',
   value: 'rejected',
+  repeat: 'rejected',
   recover: 'rejected',
   // 사람이 고칠 수 없는 것: 우리 쪽 버그(몸통·주소 조건·방법·형식·크기) · 배포 설정(출처) · 서버 오류 — 화면은 「다음에 다시」
   body: 'server',

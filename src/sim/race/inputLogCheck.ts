@@ -1,10 +1,10 @@
 import { MAX_RECORD_TICKS } from '../step';
-import type { InputLog } from './ghostTypes';
+import type { InputChange, InputLog } from './ghostTypes';
 
 /**
- * 조작 기록 검사에서 걸린 까닭: 틱 수 · 첫 변화가 0틱이 아님(또는 변화 없음) · 변화 틱 순서 · 조향 방식 · 조작 값 · 복귀 틱.
+ * 조작 기록 검사에서 걸린 까닭: 틱 수 · 첫 변화가 0틱이 아님(또는 변화 없음) · 변화 틱 순서 · 조향 방식 · 조작 값 · 바로 앞과 같은 변화 · 복귀 틱.
  */
-export type LogProblem = 'ticks' | 'empty' | 'order' | 'mode' | 'value' | 'recover';
+export type LogProblem = 'ticks' | 'empty' | 'order' | 'mode' | 'value' | 'repeat' | 'recover';
 
 /**
  * 변화·복귀 개수 상한. 사람이 키보드로 10분(MAX_RECORD_TICKS) 동안 내는 변화는 초당 25번을 꾸준히 넘지 않는다(고정본은 75초에 148번).
@@ -24,6 +24,8 @@ const STEER_KEYS: readonly number[] = [-1, 0, 1];
  * - 변화: 첫 변화는 0틱(기록기는 출발 신호 뒤 첫 틱의 조작을 늘 남긴다 — 아무 키도 안 눌러도), 틱은 정수로 순증가하고 틱 수보다 작다.
  * - 값: 조향 방식은 keyboard만(다른 방식은 조향 필터·속도별 조향 제한을 건너뛰어 부정행위 통로가 된다),
  *   가속·제동 ∈ {0, 1}, 조향 ∈ {−1, 0, 1}(KeyboardInput.readDriver가 내는 값 그대로).
+ * - 바로 앞 변화와 값(가속·제동·조향·핸드브레이크·부스트)이 모두 같으면 repeat: 기록기(GhostRecorder)는 바뀐 틱만 남긴다 —
+ *   아무것도 바꾸지 않는 변화는 주행에 닿지 않고 저장 크기만 키운다.
  * - 복귀 틱: 정수로 순증가하고 틱 수보다 작다(한 틱에 한 번).
  * 핸드브레이크·부스트는 디코드가 늘 참·거짓으로 낸다. 결승선을 지났는지는 다시 달려 본다(여기서는 모양만).
  */
@@ -33,11 +35,15 @@ export function checkInputLog(log: InputLog): LogProblem | undefined {
   if (log.recovers.length > MAX_RECOVERS) return 'recover';
   if (log.changes.length === 0 || log.changes[0]!.tick !== 0) return 'empty';
   let prev = -1;
+  let last: InputChange | undefined;
   for (const c of log.changes) {
     if (!Number.isInteger(c.tick) || c.tick <= prev || c.tick >= log.ticks) return 'order';
     prev = c.tick;
     if (c.steerMode !== 'keyboard') return 'mode';
     if (!PEDAL_KEYS.includes(c.throttle) || !PEDAL_KEYS.includes(c.brake) || !STEER_KEYS.includes(c.steer)) return 'value';
+    // 조향 방식은 위에서 모두 keyboard다
+    if (last && c.throttle === last.throttle && c.brake === last.brake && c.steer === last.steer && c.handbrake === last.handbrake && c.nitro === last.nitro) return 'repeat';
+    last = c;
   }
   prev = -1;
   for (const r of log.recovers) {
