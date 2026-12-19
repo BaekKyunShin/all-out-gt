@@ -114,7 +114,7 @@ describe('기록 올리기(submitRecord)', () => {
     expect(board.top.map((r) => [r.rank, r.nickname])).toEqual([[1, '나'], [2, '가'], [3, '라'], [4, '다']]);
   });
 
-  it('순위는 등급과 상관없는 전체 순위 — 다른 차로 낸 더 빠른 기록이 내 자리다', async () => {
+  it('순위는 랭킹(등급 무관)에서 센다 — 다른 차로 낸 더 빠른 기록이 내 자리다', async () => {
     const [a, b] = [await player('가'), await player('나')];
     await put(b, { lapMs: LAP - 3000 });
     await put(a, { lapMs: LAP - 2000, carId: 'mclaren-720s', carClass: 'S' });
