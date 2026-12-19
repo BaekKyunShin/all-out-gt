@@ -319,6 +319,16 @@
   line-height: 1.4;
   color: var(--paper);
 }
+/* 받는 중(「내 기록」을 처음 받는 동안): 시각 · 차 이름 자리의 빈 막대(킷 skelText — 그 글자 줄 그대로, 차 이름은 짧고 흐리게). */
+.mn-setup__skel-v {
+  width: calc(124 * var(--u));
+  min-width: 93px;
+}
+.mn-setup__skel-m {
+  width: calc(72 * var(--u));
+  min-width: 54px;
+  opacity: 0.6;
+}
 
 /* ── 기록 도전 설정(.mn-setup--challenge): 같은 틀에 랩·상대 줄 대신 목표 줄 ─────────────── */
 

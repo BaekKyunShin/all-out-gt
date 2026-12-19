@@ -5,12 +5,12 @@ import type { TrackDef } from '../../../data/tracks/types';
 import type { BoardCourse } from '../../../online/api';
 import { STORAGE_WARNING } from '../../copy';
 import { h, svg } from '../../kit/dom';
-import { TRACK_MAP_H, button, cells, segmented, trackHead, type Choice, type PickHandle } from '../../kit/parts';
+import { TRACK_MAP_H, button, cells, segmented, skelText, trackHead, type Choice, type PickHandle } from '../../kit/parts';
 import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, paintCss } from '../model';
 import type { Prompt } from '../../kit/promptBar';
-import type { MenuContext, RaceKind, ScreenRender } from '../types';
+import type { MenuContext, MenuRecords, RaceKind, RecordsLoad, ScreenRender } from '../types';
 import { challengeTarget, surfaceLine, type TargetNote } from './challengeModel';
-import { backPrompt, boardKey, boardPrompt, frame, isSelectKey } from './common';
+import { backPrompt, boardKey, boardPrompt, frame, isSelectKey, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
 import { icon, type IconName } from './setupIcons';
@@ -155,6 +155,10 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const preview = (): void => ctx.on.previewConditions(last.timeOfDay, last.weather);
     /** 트랙·날씨가 바뀌면 다시 그릴 것(레이스: 총 거리·최고 랩, 기록 도전: 노면 줄·목표). */
     const redraw: (() => void)[] = [];
+    /** 사본 값을 보이는 칸(레이스: 최고 랩, 기록 도전: 목표) — 「내 기록」 받기가 바뀌면 이것만 다시 그린다. */
+    const recordDraws: (() => void)[] = [];
+    /** 「내 기록」 받기(이 PC에 사본이 없을 때만): 받는 중이면 그 칸에 빈 막대, 못 받았으면 그 칸을 감춘다(모르는 것을 「없음」이라 하지 않는다). */
+    const loadState = (): RecordsLoad['state'] | undefined => ctx.on.recordsLoad?.()?.state;
 
     const timeRow = addRow('시간대');
     withIcons(
@@ -326,20 +330,35 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     // 이 트랙의 레이스 최고 랩(레이스만 — 기록 도전은 정지 출발 한 바퀴라 따로 센다, 목표 줄이 그 기록이다).
     if (!challenge) {
       const best = h('div', 'mn-setup__best', actions);
-      const bestLabel = h('span', 'mn-setup__best-k', best);
-      const bestTime = h('span', 'mn-setup__best-v k-num', best);
-      const bestMeta = h('span', 'mn-setup__best-m', best);
       const drawBest = (): void => {
+        const state = loadState();
+        best.hidden = state === 'failed';
+        best.replaceChildren();
+        best.removeAttribute('aria-busy');
+        if (state === 'failed') return;
+        if (state === 'loading') {
+          // 받는 중: 이름표 + 시각 · 차 자리의 빈 막대(그 글자 줄 그대로 — 답이 와도 칸 높이가 같다)
+          best.setAttribute('aria-busy', 'true');
+          h('span', 'mn-setup__best-k', best, '최고 랩');
+          skelText(best, 'mn-setup__best-v', 'mn-setup__skel-v');
+          skelText(best, 'mn-setup__best-m', 'mn-setup__skel-m');
+          return;
+        }
         const lap = track ? bestLap(ctx.on.records?.()?.race, track.id) : null;
         // 기록이 있으면: 이름표 옆에 그때의 조건, 시간 아래에 그 차. 없으면 어떻게 생기는지 알려 준다.
-        bestLabel.textContent = lap ? `최고 랩 · ${lap.conditions}` : '최고 랩';
-        bestTime.textContent = lap?.time ?? '아직 없음';
-        bestTime.className = lap ? 'mn-setup__best-v k-num' : 'mn-setup__best-v is-empty';
-        bestMeta.textContent = lap?.car ?? '완주하면 여기에 남습니다';
+        h('span', 'mn-setup__best-k', best, lap ? `최고 랩 · ${lap.conditions}` : '최고 랩');
+        h('span', lap ? 'mn-setup__best-v k-num' : 'mn-setup__best-v is-empty', best, lap?.time ?? '아직 없음');
+        h('span', 'mn-setup__best-m', best, lap?.car ?? '완주하면 여기에 남습니다');
       };
       redraw.push(drawBest);
+      recordDraws.push(drawBest);
       drawBest();
     }
+
+    // 「내 기록」 받기가 바뀌거나(받는 중 → 채움 · 못 받음) 사본에 답이 합쳐져 보이는 값이 바뀌면 그 칸만 조용히 고친다.
+    const shownRecord = (copy: MenuRecords | undefined): string =>
+      !track ? '' : JSON.stringify(challenge ? copy?.ghosts.slot(track.id, surfaceOf(last.weather))?.best?.lapMs : bestLap(copy?.race, track.id));
+    const offLoad = watchRecordsLoad(ctx, shownRecord, () => recordDraws.forEach((draw) => draw()));
 
     // ── 바뀐 곳만 다시 그린다 ──────────────────────────────────────────
     function drawTrack(): void {
@@ -395,6 +414,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       },
       dispose: () => {
         disposed = true;
+        offLoad();
       },
     };
   };
