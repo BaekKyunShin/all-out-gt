@@ -26,8 +26,10 @@ const keyOf = (e: GhostEntry): string => `${slotKey(e.trackId, e.surface)}|${e.c
  * 다른 트랙 칸은 그 트랙을 불러올 때 — 기록의 트랙으로 지은 트랙을 넘겨야 결정론 경고가 원인을 바로 짚는다. 먼저 할 노면부터, 나머지는 노면 순.
  * 하는 일은 늘 「지금 먼저 할 칸」 하나다: 사본(계정)·트랙·노면·칸 최고가 바뀌면 하던 것을 버리고 새로 고른다(다른 사본에 채우지 않는다 —
  * 받던 답은 받기를 시작한 사본에 합친다).
- * 되살리지 못했거나(mismatch — 깨진 기록·결정론) 채우지 못한 기록, 받지 못한 기록(끊김·한도·서버에 없음 등), 하다가 던진 기록은 그 페이지 동안
+ * 되살리지 못했거나(mismatch — 깨진 기록·결정론) 채우지 못한 기록, 받지 못한 기록(끊김·한도·계정 다름·서버에 없음 등), 하다가 던진 기록은 그 페이지 동안
  * 다시 하지 않는다(경고 한 번 — discardBest해도 다음 서버 답이 다시 넣어, 메뉴에 올 때마다 다시 하고 경고하게 된다).
+ * 그 사본으로는 받을 수 없을 때(fetchBest가 undefined — 판 묶음의 사본이 지금 계정 사본이 아님)는 건너뛰지 않는다: 그 프레임의 출발 붙잡기만 풀고
+ * (hold 거짓), 같은 계정으로 다시 로그인하면(같은 사본) 다음 걸음에 다시 묻는다.
  */
 export class RebuildQueue {
   private trackId = '';
@@ -36,6 +38,8 @@ export class RebuildQueue {
   private job: { store: GhostStore; key: string; entry: GhostEntry; rebuild: GhostRebuild } | undefined;
   /** 코스 최고를 받는 중(한 번에 하나). */
   private fetching = false;
+  /** 이번 걸음에서 그 사본으로는 코스 최고를 받을 수 없었다(hold가 붙잡기를 푼다 — 다음 걸음마다 다시 본다). */
+  private unfetchable = false;
   private readonly skipped = new Set<string>();
   private readonly fetchBest: FetchCourseBest;
   private readonly now: () => number;
@@ -65,11 +69,15 @@ export class RebuildQueue {
     if (idle) this.step(store, first, MENU_BUDGET_MS);
   }
 
-  /** 기록 도전 출발 전 한 프레임: 그 칸이 아직이면 한 걸음(예산 START_BUDGET_MS). 더 기다려야 하는지 돌려준다. */
+  /**
+   * 기록 도전 출발 전 한 프레임: 그 칸이 아직이면 한 걸음(예산 START_BUDGET_MS). 더 기다려야 하는지 돌려준다 — 그 사본으로는 조작 기록을 받을 수
+   * 없으면(지금 계정 사본이 아님) 기다리지 않는다(건너뛰지는 않는다).
+   */
   hold(store: GhostStore, surface: Surface): boolean {
     if (!this.waiting(store, surface)) return false;
+    this.unfetchable = false;
     this.step(store, surface, START_BUDGET_MS);
-    return this.waiting(store, surface);
+    return !this.unfetchable && this.waiting(store, surface);
   }
 
   /** 지금 트랙 그 노면 칸의 최고가 되살릴 기록인지(건너뛸 기록은 아니다 — 조작 기록을 받아야 하는 것 포함). */
@@ -113,7 +121,7 @@ export class RebuildQueue {
     }
   }
 
-  /** 그 기록의 코스 최고를 받기 시작한다(답은 받기를 시작한 사본에 합친다). 받을 수 없으면 바로 건너뛴다. */
+  /** 그 기록의 코스 최고를 받기 시작한다(답은 받기를 시작한 사본에 합친다). 그 사본으로는 받을 수 없으면 unfetchable만 세운다(건너뛰지 않는다). */
   private fetch(store: GhostStore, entry: GhostEntry, key: string): void {
     let asked: Promise<ApiResult<CourseBestAnswer>> | undefined;
     try {
@@ -121,7 +129,10 @@ export class RebuildQueue {
     } catch (e) {
       return this.giveUp(key, entry, '조작 기록을 받다가 멈췄다', { error: e });
     }
-    if (!asked) return this.giveUp(key, entry, '이 사본으로는 조작 기록을 받을 수 없다', {});
+    if (!asked) {
+      this.unfetchable = true;
+      return;
+    }
     this.fetching = true;
     asked.then(
       (res) => {

@@ -422,7 +422,7 @@ describe('RebuildQueue — 조작 기록이 없는 칸 최고는 그 코스 최�
     expect(f.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('받기가 거절되거나(던짐) 그 사본으로는 받을 수 없으면(undefined — 손님 메모리 · 지난 계정) 건너뛴다(경고 한 번)', async () => {
+  it('받기가 거절되면(던짐) 그 페이지 동안 건너뛴다(경고 한 번)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const store = rowsOnly(bareFixtureEntry());
     const f = manualFetch();
@@ -431,10 +431,30 @@ describe('RebuildQueue — 조작 기록이 없는 칸 최고는 그 코스 최�
     await f.reject(new Error('터짐'));
     expect(warn).toHaveBeenCalledTimes(1);
     expect(q.waiting(store, 'dry')).toBe(false);
-    const none = rowsOnly(bareFixtureEntry());
-    const nobody = coastQueue();
-    expect(nobody.hold(none, 'dry')).toBe(false);
-    expect(warn).toHaveBeenCalledTimes(2);
+    for (let k = 0; k < 5; k++) q.menuFrame(true, store, 'dry');
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('그 사본으로는 받을 수 없으면(undefined — 출발 붙잡기 중 다른 탭 로그아웃 등으로 판 묶음 사본이 지금 계정 사본이 아님) 붙잡기만 풀고 건너뛰지 않는다 — 같은 계정으로 다시 로그인하면 다시 묻는다', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = rowsOnly(bareFixtureEntry());
+    let current = false;
+    const asked: string[] = [];
+    const q = coastQueue((_store, course) => {
+      if (!current) return undefined;
+      asked.push(course.surface);
+      return new Promise<ApiResult<CourseBestAnswer>>(() => {});
+    });
+    expect(q.hold(store, 'dry'), '붙잡기를 푼다').toBe(false);
+    expect(q.hold(store, 'dry')).toBe(false);
+    // 건너뛰기 열쇠에 넣지 않았다 — 다음 판 준비(waiting)도, 다시 로그인한 뒤의 쉬는 프레임도 다시 본다
+    expect(q.waiting(store, 'dry')).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    current = true; // 같은 계정으로 다시 로그인(AccountRecords는 같은 사본을 돌려준다)
+    q.menuFrame(true, store, 'dry');
+    expect(asked).toEqual(['dry']);
+    expect(q.hold(store, 'dry'), '받는 중이면 다시 붙잡는다').toBe(true);
+    expect(asked).toHaveLength(1);
   });
 
   it('받는 사이 서버에 더 빠른 판이 올라왔으면(답이 다른 판) 그 판을 칸 최고로 되살린다', async () => {
