@@ -9,7 +9,7 @@ import { TRACK_MAP_H, button, cells, segmented, skelText, trackHead, type Choice
 import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, paintCss } from '../model';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
-import { challengeTarget, surfaceLine, type TargetNote } from './challengeModel';
+import { challengeTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
 import { backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
@@ -159,6 +159,9 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const redraw: (() => void)[] = [];
     /** 사본 값을 보이는 칸(레이스: 최고 랩, 기록 도전: 목표 — 꼴은 recordCell) — 「내 기록」 받기가 바뀌면 이것만 다시 그린다. */
     const recordDraws: (() => void)[] = [];
+    /** 기록 도전 목표 줄에 보일 것: 사본(copy)에서 지금 고른 트랙 × 날씨의 노면 칸 최고 + 고른 차·보조와 다른 점. */
+    const goalOf = (copy: MenuRecords | undefined): ChallengeTarget =>
+      challengeTarget(track && copy?.ghosts.slot(track.id, surfaceOf(last.weather)), { carId: ctx.car.id, assists: save.data.settings.assists });
 
     const timeRow = addRow('시간대');
     withIcons(
@@ -289,8 +292,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
         goalRow.classList.toggle('is-unknown', cell === 'none');
         if (cell === 'loading') goalBody.setAttribute('aria-busy', 'true');
         else goalBody.removeAttribute('aria-busy');
-        const slot = track && ctx.on.records?.()?.ghosts.slot(track.id, surfaceOf(last.weather));
-        const t = cell === 'copy' ? challengeTarget(slot, { carId: ctx.car.id, assists: save.data.settings.assists }) : undefined;
+        const t = cell === 'copy' ? goalOf(ctx.on.records?.()) : undefined;
         const value = t
           ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}`, undefined, t.time ?? t.goal)
           : skelText(goalBody, 'mn-setup__goal-v', 'mn-setup__skel-goal');
@@ -370,9 +372,8 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       drawBest();
     }
 
-    // 「내 기록」 받기가 바뀌거나(받는 중 → 채움 · 못 받음) 사본에 답이 합쳐져 보이는 값이 바뀌면 그 칸만 조용히 고친다.
-    const shownRecord = (copy: MenuRecords | undefined): string =>
-      !track ? '' : JSON.stringify(challenge ? copy?.ghosts.slot(track.id, surfaceOf(last.weather))?.best?.lapMs : bestLap(copy?.race, track.id));
+    // 「내 기록」 받기가 바뀌거나(받는 중 → 채움 · 못 받음) 사본에 답이 합쳐져 보이는 값(목표는 시각과 맥락 통째로)이 바뀌면 그 칸만 조용히 고친다.
+    const shownRecord = (copy: MenuRecords | undefined): string => (!track ? '' : JSON.stringify(challenge ? goalOf(copy) : bestLap(copy?.race, track.id)));
     const offLoad = watchRecordsLoad(ctx, shownRecord, () => recordDraws.forEach((draw) => draw()));
 
     // ── 바뀐 곳만 다시 그린다 ──────────────────────────────────────────

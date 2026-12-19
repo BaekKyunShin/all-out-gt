@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { AccountState } from '../../../online/account';
 import type { GhostEntry } from '../../../save/ghostStore';
-import { STILL_MOTION } from '../../../save/ghostTestKit';
+import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
 import type { MenuOnline, RecordsLoad } from '../types';
 import { memberAccount, memoryStorage, mount, raceAt, type Mounted } from './screenTestKit';
@@ -233,6 +233,18 @@ describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
     m.ghosts.submit(ghost({ lapMs: 90001 }));
     m.setLoad(undefined);
     expect(text('.mn-setup__goal-v')).toBe('1:30.001');
+  });
+
+  it('사본을 보는 중 답이 합쳐져 목표의 맥락만 바뀌어도(같은 시각 · 다른 차) 고친다', () => {
+    m.ghosts.submit(ghost());
+    openChallenge();
+    expect(m.texts('.mn-setup__goal-note')).toEqual([expect.stringContaining('Porsche')]);
+    const merged = testGhosts(memoryStorage());
+    merged.submit(ghost({ carId: 'mazda-rx7' }));
+    m.ghosts = merged;
+    m.setLoad(undefined);
+    expect(text('.mn-setup__goal-v')).toBe('1:32.410');
+    expect(m.texts('.mn-setup__goal-note')).toEqual(['Mazda RX-7 Spirit R로 세운 기록']);
   });
 
   it('날씨를 바꿔도 받는 중이면 빈 막대 그대로', async () => {
