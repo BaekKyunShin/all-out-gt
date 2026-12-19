@@ -288,6 +288,24 @@ test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그
   expect(host!.has!.some((h) => new RegExp(`^${h.value}$`).test('all-out-gt.vercel.app'))).toBe(false);
 });
 
+test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·게임은 다른 사이트의 틀(iframe)에 들어가지 않는다(vercel.json)', () => {
+  const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+  // 그 경로에 걸리는 규칙들의 그 머리글 값(vercel의 source는 path-to-regexp — 여기 쓰는 꼴은 같은 뜻의 정규식이다)
+  const values = (path: string, key: string): string[] =>
+    cfg.headers
+      .filter((h) => new RegExp(`^${h.source}$`).test(path))
+      .flatMap((h) => h.headers)
+      .filter((h) => h.key.toLowerCase() === key.toLowerCase())
+      .map((h) => h.value);
+  for (const path of ['/api/records', '/api/board', '/api/signup']) expect(values(path, 'X-Content-Type-Options'), path).toEqual(['nosniff']);
+  for (const path of ['/', '/play/', '/play/index.html', '/site/hero.webp', '/api/records']) {
+    expect(values(path, 'X-Frame-Options'), path).toEqual(['DENY']);
+    expect(values(path, 'Content-Security-Policy'), path).toEqual(["frame-ancestors 'none'"]);
+  }
+  // 캐시 규칙과 겹치지 않는다(한 경로에 캐시 머리글은 하나)
+  for (const path of ['/assets/index-AbCd1234.js', '/site/hero.webp', '/og-all-out-gt.jpg']) expect(values(path, 'Cache-Control'), path).toHaveLength(1);
+});
+
 test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일만 1년 캐시(vercel.json)', () => {
   const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
     redirects: { source: string; destination: string; permanent: boolean; has?: unknown }[];
