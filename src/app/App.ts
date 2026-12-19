@@ -69,6 +69,17 @@ export function launchRoute(params: LaunchParams, search: string, loggedIn: bool
 }
 
 /**
+ * 메뉴로 여는 실행에서 첫 화면이 밝아지기 시작할 때 「내 기록」 맞추기를 바로 잇는가(quick = 품질을 바꿔 다시 연 바로 출발의 종류, menuVisible =
+ * 그 출발 뒤 메뉴가 떠 있나). 메뉴로 시작했으면 늘. 바로 출발이 로그인 문에 걸려 메뉴가 떴으면(그사이 다른 탭에서 로그아웃) 메뉴로 시작한 것처럼
+ * (로그인하면 받게). 바로 출발한 종류가 기록 도전이면 잇는다 — 시네마틱이 없고, 아직 받지 않은 사본이면 어차피 출발 전에 답을 기다리는 판이다
+ * (잇지 않으면 받지도 않으면서 판마다 8초를 기다린다). 레이스 바로 출발은 첫 결승·메뉴로 돌아갈 때 — 느린 PC의 시네마틱·카운트다운에
+ * 받기(JSON 풀기)·합치기·올리기가 돌지 않게.
+ */
+export function syncAtReveal(quick: QuickStart | null, menuVisible: boolean): boolean {
+  return !quick || menuVisible || quick === 'challenge';
+}
+
+/**
  * 이번 실행의 장면 설정: 메뉴로 시작하면 마지막으로 고른 차·차 색·트랙·시간대·날씨로 배경을 띄우고(바로 달리면 주소 그대로),
  * 그래픽 품질은 주소(quality)가 없으면 설정 메뉴에서 저장한 값. 메뉴로 시작하면 달리는 종류는 레이스 — 주소의 mode=challenge(손님)는
  * 메뉴에서 출발할 때 정해진다(넘기면 Game이 상대 차 없이 지었다가 메뉴 배경으로 다시 짓는다).
@@ -135,8 +146,8 @@ function loadState(copy: { readonly race: Pick<RaceStore, 'fetched'> } | undefin
  * 기록 도전 판의 사본(store)의 「내 기록」 받기 상태(Game.recordsLoad): 그 사본이 지금 계정 사본일 때만 recordsLoadOf의 상태 — 다른 사본이면 없음
  * (카운트다운 중 다른 탭에서 다른 계정으로 로그인하면 답은 새 사본에 오고 이 판은 자기 사본을 읽는다 · 손님 메모리 사본은 받지 않는다).
  * 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면(idle) 받는 중으로 본다: 주소로 바로 연 판은 받기를 첫 프레임 뒤에 잇는다(App.start) —
- * 그 사이 한두 프레임 타워에 「첫 기록」이 비치지 않게. 끝내 시작하지 않는 길(품질을 바꿔 다시 연 바로 출발 — 첫 결승·메뉴로 돌아갈 때 잇는다)은
- * 출발 전 기다림의 상한(RECORDS_WAIT_MS)이 막고, 그 판은 목표를 모르는 판이 된다.
+ * 그 사이 한두 프레임 타워에 「첫 기록」이 비치지 않게(품질을 바꿔 다시 연 기록 도전 바로 출발도 밝아질 때 잇는다 — syncAtReveal). 그래도 받기가
+ * 끝내 시작하지 않으면 출발 전 기다림의 상한(RECORDS_WAIT_MS)이 막고, 그 판은 목표를 모르는 판이 된다.
  */
 export function recordsLoadFor(
   store: unknown,
@@ -336,13 +347,11 @@ export class App {
       this.game.showMenu();
       // 다시 열린 뒤 장면이 밝아질 때까지(느린 PC는 길다) 가림막만 보이지 않게 안내 한 줄을 둔다.
       const note = quick ? new LoadingNote(uiRoot, RELOAD_NOTE) : undefined;
-      // 밝아지기 시작하면 「내 기록」 맞추기를 잇는다(첫 화면을 늦추지 않게 그 뒤에). 다시 열린 실행이면 바로 출발하고 맞추기는
-      // 첫 결승·메뉴로 돌아갈 때 — 느린 PC의 시네마틱·카운트다운에 받기(JSON 풀기)·합치기·올리기가 돌지 않게.
+      // 밝아지기 시작하면 「내 기록」 맞추기를 잇는다(첫 화면을 늦추지 않게 그 뒤에 — 다시 열린 바로 출발은 syncAtReveal).
       this.game.onRevealBegin = () => {
         note?.remove();
         if (quick) this.beginSaved(quick);
-        // 바로 출발이 로그인 문에 걸려 메뉴가 떴으면(그사이 다른 탭에서 로그아웃) 메뉴로 시작한 것처럼 지금 잇는다(로그인하면 받게).
-        if (!quick || this.menu.visible) {
+        if (syncAtReveal(quick, this.menu.visible)) {
           const firstSync = this.startSync();
           // 랜딩의 로그인 단추로 왔는데 기억만 남은 로그인이었으면(첫 받기가 로그아웃시키면) 메인 대신 계정 화면으로
           if (!quick && params.screen === 'account' && loggedIn) openLoginIfSignedOut(this.account, firstSync, this.menu);

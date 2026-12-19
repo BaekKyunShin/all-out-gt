@@ -8,7 +8,7 @@ import { DeferredWriter } from '../save/deferredWriter';
 import { MemStorage } from '../save/storageTestKit';
 import { defaultSave, type StorageEventSource } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, uploadedCourses } from './App';
+import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, syncAtReveal, uploadedCourses } from './App';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY, markQuickStart } from './quickStart';
 
@@ -224,6 +224,23 @@ describe('openLoginIfSignedOut — 랜딩의 로그인 단추(screen=account)로
     await new Promise((r) => setTimeout(r, 0));
     expect(o.account.nickname).toBeUndefined();
     expect(menu.opened).toEqual([]);
+  });
+});
+
+describe('syncAtReveal(첫 화면이 밝아지기 시작할 때 「내 기록」 맞추기를 바로 잇나)', () => {
+  it('메뉴로 시작했으면 늘 잇는다', () => {
+    expect(syncAtReveal(null, true)).toBe(true);
+    expect(syncAtReveal(null, false)).toBe(true);
+  });
+
+  it('품질을 바꿔 다시 연 바로 출발: 기록 도전이면 잇고(출발 전에 답을 기다리는 판 — 안 이으면 받지도 않으면서 판마다 8초를 기다린다), 레이스면 첫 결승·메뉴 뒤로', () => {
+    expect(syncAtReveal('challenge', false)).toBe(true);
+    expect(syncAtReveal('race', false)).toBe(false);
+  });
+
+  it('바로 출발이 로그인 문에 걸려 메뉴가 떴으면(그사이 다른 탭에서 로그아웃) 메뉴로 시작한 것처럼 잇는다', () => {
+    expect(syncAtReveal('race', true)).toBe(true);
+    expect(syncAtReveal('challenge', true)).toBe(true);
   });
 });
 
