@@ -114,15 +114,16 @@ function salted(salt: string, text: string): string {
 }
 
 /**
- * 한 사람으로 볼 주소: IPv4는 그대로, IPv4를 담은 IPv6(::ffff:a.b.c.d)는 그 IPv4로, 나머지 IPv6는 앞 64비트만
- * (가입자 한 집이 보통 /64를 통째로 받아 뒤 64비트는 마음대로 바꿀 수 있다). 주소 꼴이 아니면 받은 그대로.
+ * 한 사람으로 볼 주소: IPv4는 그대로, IPv4를 담은 IPv6(::ffff:a.b.c.d)는 그 IPv4로, 나머지 IPv6는 앞 56비트만
+ * (가입자 회선 하나가 /56을 받는 일이 흔하다 — /64로 묶으면 그 안의 /64 256개를 바꿔 가며 한도를 256배 쓴다). 휴대폰 망은 여러 가입자가
+ * 한 /56에 묶일 수 있지만 PC 전용 게임이라 부작용이 작다. 주소 꼴이 아니면 받은 그대로.
  */
 function ipKey(raw: string): string {
   const ip = raw.replace(/^\[(.*)\]$/, '$1').replace(/%.*$/, '').toLowerCase();
   if (isIPv4(ip) || !isIPv6(ip)) return ip;
   const g = ipv6Groups(ip);
   if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return [g[6]! >> 8, g[6]! & 255, g[7]! >> 8, g[7]! & 255].join('.');
-  return `${g.slice(0, 4).map((x) => x.toString(16)).join(':')}::/64`;
+  return `${[g[0]!, g[1]!, g[2]!, g[3]! & 0xff00].map((x) => x.toString(16)).join(':')}::/56`;
 }
 
 /** 올바른 IPv6(isIPv6 통과) → 16비트 여덟 칸. `::` 줄임과 끝의 IPv4 꼴을 푼다. */

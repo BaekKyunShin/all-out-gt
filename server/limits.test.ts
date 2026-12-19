@@ -114,13 +114,15 @@ describe('접속 주소 변환(ipSubject)', () => {
     expect(ipSubject(req({}), SALT)).toBe(sha(`${SALT}unknown`));
   });
 
-  it('IPv6는 앞 64비트만 본다(한 집이 /64를 통째로 받아 뒤쪽은 마음대로 바꿀 수 있다)', () => {
-    const home = of('2001:db8:1:2::1');
-    expect(of('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe(home);
-    expect(of('2001:0DB8:0001:0002:0000:0000:0000:0009')).toBe(home);
-    expect(of('[2001:db8:1:2::5]')).toBe(home);
-    expect(of('2001:db8:1:3::1')).not.toBe(home);
-    expect(of('::1')).not.toBe(of('::2:0:0:0:1'));
+  it('IPv6는 앞 56비트만 본다(회선 하나가 /56을 받으면 그 안의 /64 256개를 마음대로 바꿔 쓸 수 있다)', () => {
+    const home = of('2001:db8:1:200::1');
+    expect(of('2001:db8:1:2aa:bbbb:cccc:dddd:eeee')).toBe(home);
+    expect(of('2001:0DB8:0001:02ff:0000:0000:0000:0009')).toBe(home);
+    expect(of('[2001:db8:1:2ff::5]')).toBe(home);
+    expect(of('2001:db8:1:300::1')).not.toBe(home);
+    expect(of('2001:db8:2:200::1')).not.toBe(home);
+    expect(of('::1')).toBe(of('::ff:0:0:0:1'));
+    expect(of('::1')).not.toBe(of('0:0:0:100::1'));
   });
 
   it('IPv4를 담은 IPv6(::ffff:a.b.c.d)는 IPv4로 본다', () => {
