@@ -1,3 +1,8 @@
+// 순위 상태는 온라인 기록판의 공용 꼴(src/online/types.ts — 로직 없이 타입만)을 그대로 쓴다(메뉴가 save·sim 타입을 가져오는 것과 같다).
+import type { RankState } from '../../online/types';
+
+export type { RankState } from '../../online/types';
+
 /** 매 프레임 HUD에 넘기는 값. */
 export interface HudState {
   /** km/h, 0 이상. */
@@ -106,7 +111,7 @@ export interface GhostTagPlacement {
  * 기록 도전 결과 종류 — `src/app/challengeOutcome.ts`의 OutcomeKind와 같은 목록(ui가 app을 가져오지 않게 따로 적는다.
  * 어긋나면 결과 판 시험이 outcomeView 결과를 그대로 넘기는 곳에서 타입 검사가 깨진다).
  */
-export type ChallengeOutcomeKind = 'first' | 'best' | 'unsaved' | 'carBest' | 'tie' | 'close' | 'slower';
+export type ChallengeOutcomeKind = 'first' | 'best' | 'unsaved' | 'carBest' | 'tie' | 'close' | 'slower' | 'unknown';
 
 /**
  * 기록 도전 결과 판에 그릴 것(`src/app/challengeOutcome.ts`의 OutcomeView가 그대로 맞는다).
@@ -118,6 +123,8 @@ export interface ChallengeResultView {
   title?: string;
   rows: readonly { k: string; v: string; tone?: 'best' | 'gain' | 'behind' }[];
   note?: string;
+  /** 온라인 기록판 순위 줄의 첫 상태(올리는 판만 — 없으면 순위 줄 없음, 첫 기록·신기록·첫 기록인지 모르는 판에만 그린다). 늦게 온 답은 Hud.setChallengeRank. */
+  online?: RankState;
 }
 
 export type NotifyKind = 'info' | 'record' | 'warning';

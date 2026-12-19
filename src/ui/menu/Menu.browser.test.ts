@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { FullscreenControl, listenFullscreenKeys } from '../../app/fullscreen';
 import type { TimeOfDay, Weather } from '../../data/conditions';
+import { AccountState } from '../../online/account';
+import { testGhosts } from '../../save/ghostTestKit';
+import type { RaceStore } from '../../save/raceStore';
 import { SaveStore } from '../../save/store';
+import { MemStorage } from '../../save/storageTestKit';
 import '../hud/hud.css';
-import { Menu, PAINTS, type MenuHandlers, type MenuScreen, type RaceKind } from './Menu';
+import { Menu, PAINTS, type MenuHandlers, type MenuOnline, type MenuScreen, type RaceKind } from './Menu';
+import { nextRaceCard } from './screens/main';
+import { mount, raceAt, testRace } from './screens/screenTestKit';
 
 interface Calls {
   stage: MenuScreen[];
@@ -33,7 +40,8 @@ afterEach(() => {
   host.remove();
 });
 
-function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): { menu: Menu; save: SaveStore; calls: Calls } {
+/** 메뉴 한 벌. 계정은 로그인한 상태(계정 사본 race — 메모리 저장소). */
+function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): { menu: Menu; save: SaveStore; race: RaceStore; calls: Calls } {
   const calls: Calls = { stage: [], conditions: [], preview: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, pause: 0 };
   const handlers: MenuHandlers = {
     preview: (id, paint) => calls.preview.push([id, paint]),
@@ -48,7 +56,10 @@ function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): {
     stage: (s) => calls.stage.push(s),
     previewConditions: (t, w) => calls.conditions.push([t, w]),
     previewTrack: () => {},
+    records: () => copy,
   };
+  const race = testRace(new MemStorage());
+  const copy = { ghosts: testGhosts(new MemStorage()), race };
   const save = new SaveStore(null);
   // 기본 차(처음 온 사람의 차)와 무관하게 911에서 시작한다: 띠 순서·이웃 차·등급을 이 차 기준으로 적었다.
   save.update((d) => {
@@ -56,7 +67,7 @@ function make(opts: { canPause?: () => boolean; kind?: () => RaceKind } = {}): {
   });
   const menu = new Menu(host, save, handlers);
   menus.push(menu);
-  return { menu, save, calls };
+  return { menu, save, race, calls };
 }
 
 const root = (): HTMLElement => host.querySelector<HTMLElement>('.mn')!;
@@ -251,6 +262,48 @@ describe('메인 — 방향키 포커스', () => {
     const text = root().querySelector('.mn-next')!.textContent!;
     for (const part of ['크레센트 베이 서킷', '노을', '맑음', '7대', '911 GT3 RS', '아직 없음']) expect(text).toContain(part);
   });
+
+  it('"다음 레이스" 손님 꼴(nextRaceCard 최고 랩 칸 없음): 최고 랩 칸이 없다 — 손님은 기록을 남기지 않는다(트랙·조건·차는 그대로)', () => {
+    const save = new SaveStore(null);
+    const card = nextRaceCard(host, save.data, { kind: 'none' });
+    expect(card.querySelector('.mn-next__best')).toBeNull();
+    for (const part of ['크레센트 베이 서킷', '노을', '맑음', '7대', 'Aventador SVJ']) expect(card.textContent).toContain(part);
+    expect(card.textContent).not.toContain('최고 랩');
+    // 로그인한 계정은 기록이 없어도 칸이 있다(「아직 없음」)
+    expect(nextRaceCard(host, save.data, { kind: 'copy', race: undefined }).querySelector('.mn-next__best')?.textContent).toBe('최고 랩아직 없음');
+  });
+
+  it('메인의 "다음 레이스": 손님(온라인 기록판이 있고 로그인 전)이면 손님 꼴, 로그인하면 최고 랩 칸 — 온라인 기록판이 없으면(옛 경로) 지금 꼴', () => {
+    const t = mount();
+    try {
+      const account = new AccountState(new MemStorage());
+      t.online = {
+        api: {} as MenuOnline['api'],
+        account,
+        loggedIn: () => {},
+        accountDeleted: () => {},
+        resultShown: () => false,
+        onResult: () => () => {},
+        challengeCourse: () => undefined,
+        onUploaded: () => () => {},
+      };
+      t.guest = true;
+      t.menu.show('main');
+      expect(t.$('.mn-next')).not.toBeNull();
+      expect(t.$('.mn-next__best')).toBeNull();
+      account.set({ id: 1, nickname: '달리는거북이' });
+      t.guest = false;
+      t.race.add(raceAt(t.save.data.last.trackId, 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
+      t.menu.show('main');
+      expect(t.$('.mn-next__best')?.textContent).toBe('최고 랩1:23.184');
+      t.online = undefined;
+      t.guest = true;
+      t.menu.show('main');
+      expect(t.$('.mn-next__best')?.textContent).toBe('최고 랩아직 없음');
+    } finally {
+      t.dispose();
+    }
+  });
 });
 
 describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () => {
@@ -299,8 +352,8 @@ describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () =>
   });
 
   it('기록(기록 있음)에서 Enter로 간 레이스 설정도 Esc는 기록으로', async () => {
-    const { menu, save } = make();
-    save.recordLap('city', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' });
+    const { menu, race } = make();
+    race.add(raceAt('city', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
     menu.show('main');
     await userEvent.click(button('기록'));
     await press('{Enter}');
@@ -790,19 +843,19 @@ describe('차고', () => {
 
 describe('기록 · 설정', () => {
   it('기록이 없으면 한 줄(큰 빈 시간 없이), 있으면 랩 타임', () => {
-    const { menu, save } = make();
+    const { menu, race } = make();
     menu.show('records');
     expect(root().querySelector('.mn-record__v')).toBeNull();
     expect(root().querySelector('.mn-record__lead')?.textContent).toBe('아직 레이스 기록이 없습니다');
     // 기록 화면 첫 칸 = 기본(1번) 트랙인 해안 코스.
-    save.recordLap('coast', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' });
+    race.add(raceAt('coast', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
     menu.show('records');
     expect(root().querySelector('.mn-record__v')?.textContent).toBe('1:23.184');
   });
 
-  it('저장할 수 없는 브라우저면 경고를 보여 준다', () => {
-    const { menu, save } = make();
-    save.persistent = false;
+  it('계정 사본을 저장할 수 없는 브라우저면 경고를 보여 준다', () => {
+    const { menu, race } = make();
+    race.persistent = false;
     menu.show('records');
     expect(root().querySelector('.mn-warn')).not.toBeNull();
   });
@@ -934,5 +987,119 @@ describe('레이스 중(메뉴 숨김) · 일시정지 · 결과', () => {
     menu.show('results');
     await userEvent.click(button('다시 시작'));
     expect(calls.restart).toBe(2);
+  });
+});
+
+describe('글을 쓰는 칸(계정 카드의 닉네임·비밀번호) — 메뉴·전체 화면 키를 가로채지 않는다', () => {
+  /** 전체 화면 켜기 요청 수를 세는 문서 흉내 + 앱과 같은 창 캡처 단계 F 리스너. */
+  let fsRequests = 0;
+  let stopFullscreen: () => void = () => {};
+  beforeEach(() => {
+    fsRequests = 0;
+    const doc = Object.assign(new EventTarget(), {
+      fullscreenEnabled: true,
+      fullscreenElement: null,
+      documentElement: {
+        requestFullscreen: async (): Promise<void> => {
+          fsRequests++;
+        },
+      },
+      exitFullscreen: async (): Promise<void> => {},
+    });
+    stopFullscreen = listenFullscreenKeys(window, new FullscreenControl(doc));
+  });
+  afterEach(() => stopFullscreen());
+
+  /** 지금 화면에 글을 쓰는 칸 둘(닉네임·비밀번호)을 위아래로 놓는다. 킷 부품처럼 `.k-f`라 흰 판·방향키가 닿는다. */
+  function fields(): [HTMLInputElement, HTMLInputElement] {
+    const view = root().querySelector<HTMLElement>('.mn-screen')!;
+    const field = (top: number, type: string): HTMLInputElement => {
+      const el = document.createElement('input');
+      el.type = type;
+      el.className = 'k-f';
+      el.style.cssText = `position:absolute;right:40px;top:${top}px;width:240px;height:32px`;
+      view.append(el);
+      return el;
+    };
+    return [field(80, 'text'), field(130, 'password')];
+  }
+
+  it('wasd f c + Space + Backspace·←: 글자가 들어가고 포커스 이동·선택·뒤로·화면 키(C 크레딧)·전체 화면이 일어나지 않는다', async () => {
+    const { menu, calls } = make();
+    menu.show('main');
+    const [nick] = fields();
+    nick.focus();
+    expect(focused()).toBe(nick);
+    const stages = calls.stage.length;
+    await press('wasd fc');
+    await press(' ');
+    await press('{Backspace}');
+    await press('{ArrowLeft}x');
+    expect(nick.value).toBe('wasd fxc');
+    expect(document.activeElement).toBe(nick);
+    expect(focused()).toBe(nick);
+    expect(screen()).toBe('main');
+    expect(calls.stage.length).toBe(stages);
+    expect(calls.start).toBe(0);
+    expect(fsRequests).toBe(0);
+    // 칸 밖(메뉴 단추)에서는 그대로 메뉴·전체 화면 키다.
+    button('레이스 시작').focus();
+    await press('s');
+    expect(focusedText()).toContain('기록 도전');
+    await press('f');
+    expect(fsRequests).toBe(1);
+  });
+
+  it('↑↓는 칸 사이를 옮기고, Tab은 다음 칸, 눌러도 칸에 남고, Esc는 뒤로(메인 → 타이틀)', async () => {
+    const { menu } = make();
+    menu.show('main');
+    const [nick, pass] = fields();
+    nick.focus();
+    await press('{ArrowDown}');
+    expect(document.activeElement).toBe(pass);
+    expect(focused()).toBe(pass);
+    await press('{ArrowUp}');
+    expect(document.activeElement).toBe(nick);
+    await press('{Tab}');
+    expect(document.activeElement).toBe(pass);
+    // 눌러 들어간 칸에서도 실제 포커스가 판이 있던 항목으로 되돌아가지 않는다.
+    await userEvent.click(nick);
+    expect(document.activeElement).toBe(nick);
+    expect(focused()).toBe(nick);
+    await press('{Escape}');
+    expect(screen()).toBe('title');
+  });
+
+  it('Enter는 칸에 맡긴다(폼이면 보내기): 메뉴가 막지도, 포커스 항목을 누르지도 않는다', async () => {
+    const { menu } = make();
+    menu.show('main');
+    const [nick] = fields();
+    const form = document.createElement('form');
+    nick.before(form);
+    form.append(nick);
+    let sent = 0;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      sent++;
+    });
+    nick.focus();
+    await press('abc{Enter}');
+    expect(sent).toBe(1);
+    expect(nick.value).toBe('abc');
+    expect(screen()).toBe('main');
+  });
+
+  it('한글 조합 중의 Esc·Enter·↓는 조합 확정·취소라 메뉴가 받지 않는다', () => {
+    const { menu } = make();
+    menu.show('main');
+    const [nick] = fields();
+    nick.focus();
+    for (const code of ['Escape', 'Enter', 'ArrowDown']) {
+      const e = new KeyboardEvent('keydown', { code, key: code, isComposing: true, bubbles: true, cancelable: true });
+      nick.dispatchEvent(e);
+      expect(e.defaultPrevented, code).toBe(false);
+    }
+    expect(screen()).toBe('main');
+    expect(document.activeElement).toBe(nick);
   });
 });

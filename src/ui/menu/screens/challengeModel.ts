@@ -1,10 +1,11 @@
 import { CARS } from '../../../data/cars';
-import { SURFACES, SURFACE_RECORD_LABEL, surfaceOf, type Surface } from '../../../data/challenge';
+import { SURFACES, SURFACE_RECORD_LABEL, surfaceOf } from '../../../data/challenge';
 import type { Weather } from '../../../data/conditions';
 import type { ChallengeSlot, GhostStore } from '../../../save/ghostStore';
 import { SIM_VERSION } from '../../../sim/version';
 import type { AssistLevel } from '../../../sim/vehicle/assistLevels';
 import type { CarSpec } from '../../../sim/vehicle/types';
+import { SURFACE_NAME } from '../../copy';
 import { formatLapTime } from '../../hud/format';
 import { ASSIST_CHOICES } from '../model';
 
@@ -78,7 +79,7 @@ export function withRo(word: string): string {
   return `${word}${takesEuro(word) ? '으로' : '로'}`;
 }
 
-/** 이름을 ‘’로 묶고 「로/으로」를 붙인다 — 조사는 묶기 전 이름의 끝소리로(「‘끔’으로」, 「‘전체’로」). */
+/** 이름을 ‘’로 묶고 「로/으로」를 붙인다 — 조사는 묶기 전 이름의 끝소리로(「‘끔’으로」, 「‘드리프트만’으로」). */
 function quotedRo(word: string): string {
   return `‘${word}’${takesEuro(word) ? '으로' : '로'}`;
 }
@@ -94,7 +95,7 @@ function carShortName(carId: string, cars: readonly CarSpec[]): string {
   return cars.find((c) => c.id === carId)?.shortName ?? carId;
 }
 
-/** 주행 보조 단계 이름: 설정 화면의 고르기 칸과 같은 이름(「전체」 「드리프트만」 「끔」). */
+/** 주행 보조 단계 이름: 설정 화면의 고르기 칸과 같은 이름(「모두 켬」 「드리프트만」 「끔」). */
 function assistName(level: AssistLevel): string {
   return ASSIST_CHOICES.find((c) => c.value === level)?.label ?? String(level);
 }
@@ -130,8 +131,6 @@ export function surfaceLine(weather: Weather): string {
   return weather === 'fog' ? `안개 속에서도 ${label}과 겨룹니다` : `${label}과 겨룹니다`;
 }
 
-/** 기록 화면 칸의 노면 이름(「기록」을 뺀 것 — 줄 이름이 「기록 도전」이다). */
-const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 노면', wet: '젖은 노면', snow: '눈 덮인 노면' };
 
 export interface ChallengeCell {
   k: string;

@@ -4,13 +4,12 @@ import './site.css';
 import { mountBanner } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
-import { mountOnline } from './features';
 import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
 import { refreshMotion, scrollToSection, startMotion } from './motion';
 import { mountInfo } from './info';
 import { prefetchGame, warmGame } from './prefetch';
-import { readBestLap, readReturning, type Returning } from './returning';
+import { readLastCar } from './returning';
 
 const root = document.documentElement;
 const device = detectDevice();
@@ -18,38 +17,64 @@ const device = detectDevice();
 root.dataset.platform = device.canPlay ? 'desktop' : 'touch';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ── 다시 온 사람: 내 기록 카드와 게임 링크(지난번 차) ──
+const storage = localStorageOrNull();
+
+// ── 게임 링크(지난번 차) ──
 // 게임 링크의 원래 주소. 다시 온 사람에게는 지난번 차를 붙여 적어 둔다(마우스를 올렸을 때 보이는 주소 = 실제로 가는 주소).
 const playLinks = [...document.querySelectorAll<HTMLAnchorElement>('a[data-play]')];
 for (const a of playLinks) a.dataset.base = a.getAttribute('href') ?? '/play/';
-let session: Session | null = null;
-let motionOn = false;
-let back = applyReturning();
+let lastCar = applyLastCar();
 
-function applyReturning(): Returning | null {
-  showBestLap();
-  const r = device.canPlay ? readReturning(localStorageOrNull()) : null;
-  if (r) root.dataset.returning = '1';
-  else delete root.dataset.returning;
-  const facts = document.querySelector<HTMLElement>('[data-welcome-facts]');
-  facts?.replaceChildren(
-    ...(r?.facts ?? []).map(([k, v]) => {
-      const row = document.createElement('div');
-      const dt = document.createElement('dt');
-      const dd = document.createElement('dd');
-      dt.textContent = k;
-      dd.textContent = v;
-      row.append(dt, dd);
-      return row;
-    }),
-  );
-  for (const a of playLinks) setPlayHref(a, r?.carId);
-  return r;
+function applyLastCar(): string | undefined {
+  const carId = device.canPlay ? readLastCar(storage) : undefined;
+  for (const a of playLinks) setPlayHref(a, carId);
+  return carId;
+}
+
+// ── 로그인 상태와 내 기록(site/auth.ts — 서버 「내 기록」): 머리띠 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 ──
+let session: Session | null = null;
+/** 지금 그린 계정(상태 · 닉네임). 다시 물은 답이 같은 계정이면 열린 계정 메뉴를 닫지 않는다(뒤로 가기로 돌아와 연 메뉴의 초점이 숨은 곳에 떨어지지 않게). */
+let shownAccount = '';
+let motionOn = false;
+const acctBtn = document.querySelector<HTMLButtonElement>('[data-acct-btn]');
+const acctMenu = document.querySelector<HTMLElement>('[data-acct-menu]');
+/** 내 기록 표의 빈 랩(HTML 그대로 — –:––.––– + 읽어 주는 「기록 없음」). 기록 없는 칸은 이것으로 되돌린다. initAuth가 처음 부르기 전에 잡는다. */
+const blankLap = document.querySelector<HTMLElement>('.laps .lap')?.cloneNode(true) as HTMLElement | undefined;
+const auth = initAuth(
+  (s) => {
+    session = s;
+    const account = `${root.dataset.auth}:${s?.nickname ?? ''}`;
+    if (account !== shownAccount) closeMenu(false);
+    shownAccount = account;
+    const nick = s?.nickname ?? '';
+    for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = s ? `${nick} 님` : '';
+    for (const el of document.querySelectorAll<HTMLElement>('[data-acct-initial]')) el.textContent = s ? initialOf(nick) : '';
+    acctBtn?.setAttribute('aria-label', s ? `${nick} 계정 메뉴` : '계정 메뉴');
+    // 카드 제목은 로그인 전·후 모두 「내 기록」(HTML 그대로 — 닉네임은 머리띠 계정 메뉴에 있다). 표의 칸은 HTML에 늘 있고 값만 바꾼다.
+    const laps = s ? accountLaps(s) : [];
+    for (const cell of document.querySelectorAll<HTMLElement>('[data-lap]')) {
+      const lap = cell.querySelector<HTMLElement>('.lap');
+      if (lap) showLap(lap, laps.find((l) => l.key === cell.dataset.lap)?.time ?? null);
+    }
+    // 「내 기록」을 받는 중(html[data-auth='loading'] — 표·기록 띠는 빈 막대): 읽어 주는 프로그램에도 알린다.
+    const busy = String(root.dataset.auth === 'loading');
+    for (const el of document.querySelectorAll('#records, [data-best]')) el.setAttribute('aria-busy', busy);
+    showBestLap();
+    if (motionOn) refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
+  },
+  { storage, ask: device.canPlay },
+);
+
+/** 표의 한 칸: 랩(1:02.847), 없으면 HTML의 빈 랩(blankLap)으로 되돌린다. */
+function showLap(el: HTMLElement, time: string | null): void {
+  el.classList.toggle('is-none', !time);
+  if (time) el.textContent = time;
+  else if (blankLap) el.replaceChildren(...blankLap.cloneNode(true).childNodes);
 }
 
 /**
- * 첫 화면 기록 띠의 「내 최고 랩」 칸. 가장 빠른 랩(1:02.847)과 서킷 이름.
- * 로그인 전에는 이 브라우저에 남은 기록, 로그인 후에는 계정 기록. 없으면 HTML에 적힌 「아직 기록이 없어요 / 한 판 달리면 채워져요」.
+ * 첫 화면 기록 띠의 「내 최고 랩」 칸: 계정 기록 가운데 가장 빠른 랩(1:02.847)과 어디서 낸 것인지(「크레센트 베이 · 기록 도전」 — 내 기록 표의 줄·열 이름).
+ * 로그인 전에는 칸이 숨고, 받는 중에는 값 자리에 빈 막대(site.css). 로그인했는데 기록이 없으면 HTML에 적힌 「아직 기록이 없어요 / 한 판 달리면 채워져요」.
  */
 function showBestLap(): void {
   const time = document.querySelector<HTMLElement>('[data-best-time]');
@@ -57,46 +82,11 @@ function showBestLap(): void {
   if (!time || !track) return;
   time.dataset.empty ??= time.textContent ?? '';
   track.dataset.empty ??= track.textContent ?? '';
-  const best = session ? accountBest(session) : readBestLap(localStorageOrNull());
+  const best = session ? accountBest(session) : null;
   time.textContent = best ? best.time : time.dataset.empty;
   time.classList.toggle('strip__value--text', !best);
-  track.textContent = best ? best.name : track.dataset.empty;
+  track.textContent = best ? `${best.name} · ${best.kindName}` : track.dataset.empty;
 }
-
-// ── 로그인 상태(화면만, site/auth.ts): 머리띠 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 ──
-const acctBtn = document.querySelector<HTMLButtonElement>('[data-acct-btn]');
-const acctMenu = document.querySelector<HTMLElement>('[data-acct-menu]');
-const auth = initAuth((s) => {
-  session = s;
-  closeMenu(false);
-  const nick = s?.nickname ?? '';
-  for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = s ? `${nick} 님` : '';
-  for (const el of document.querySelectorAll<HTMLElement>('[data-acct-initial]')) el.textContent = s ? initialOf(nick) : '';
-  acctBtn?.setAttribute('aria-label', s ? `${nick} 계정 메뉴` : '계정 메뉴');
-  const title = document.querySelector<HTMLElement>('[data-records-title]');
-  if (title) title.textContent = s ? `${nick}님의 기록` : '내 기록';
-  const sample = document.querySelector<HTMLElement>('[data-records-sample]');
-  if (sample) {
-    sample.hidden = !(s && root.hasAttribute('data-preview'));
-    sample.textContent = s?.label ?? '예시';
-  }
-  const laps = s ? accountLaps(s) : [];
-  document.querySelector('[data-acct-laps]')?.replaceChildren(
-    ...laps.map((l) => {
-      const row = document.createElement('div');
-      const dt = document.createElement('dt');
-      const dd = document.createElement('dd');
-      dt.textContent = `${l.name} 최고 랩`;
-      dd.textContent = l.time;
-      row.append(dt, dd);
-      return row;
-    }),
-  );
-  const empty = document.querySelector<HTMLElement>('[data-acct-empty]');
-  if (empty) empty.hidden = laps.length > 0;
-  showBestLap();
-  if (motionOn) refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
-});
 
 function closeMenu(focusBtn: boolean): void {
   if (!acctMenu || acctMenu.hidden) return;
@@ -132,13 +122,15 @@ document.querySelector('[data-acct-close]')?.addEventListener('click', (e) => {
   if (records) scrollToSection(records, !reduceMotion.matches);
   title?.focus({ preventScroll: true });
 });
+// 로그아웃: 게임과 같은 서버 로그아웃(site/auth.ts signOut). 실패하면 로그인 상태 그대로 두고 알린다.
 document.querySelector('[data-logout]')?.addEventListener('click', () => {
-  auth.logout();
-  showToast('로그아웃했어요');
-  document.querySelector<HTMLElement>('[data-login]')?.focus();
+  void auth.logout().then((ok) => {
+    showToast(ok ? '로그아웃했어요' : '로그아웃하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    if (ok) document.querySelector<HTMLElement>('[data-login]')?.focus();
+  });
 });
 
-// 로그인 버튼: 서버가 생기기 전까지는 안내만 띄운다. 같은 글이어도 화면 읽기 프로그램이 다시 읽도록 비운 뒤 채운다.
+// 로그아웃 결과를 잠깐 띄우는 안내. 같은 글이어도 화면 읽기 프로그램이 다시 읽도록 비운 뒤 채운다.
 const toast = document.querySelector<HTMLElement>('[data-toast]');
 let toastTimer = 0;
 function showToast(text: string): void {
@@ -153,7 +145,6 @@ function showToast(text: string): void {
     toast.hidden = true;
   }, 2600);
 }
-for (const b of document.querySelectorAll('[data-login]')) b.addEventListener('click', () => showToast('로그인은 준비 중이에요'));
 
 /** 링크 주소 = 원래 주소(data-base) + 다시 온 사람이면 지난번 차. 같은 사이트 안이라 상대 주소로 적는다. */
 function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {
@@ -225,13 +216,13 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// 뒤로 가기로 돌아오면(bfcache) 덮개를 걷고, 게임에서 쌓인 기록으로 다시 맞춘다.
+// 뒤로 가기로 돌아오면(bfcache) 덮개를 걷고, 게임에서 바뀌었을 수 있는 지난번 차·로그인·기록을 다시 맞춘다(카드 높이는 initAuth 알림이 다시 잰다).
 addEventListener('pageshow', (e) => {
   navigating = false;
   launch?.classList.remove('is-on');
   if (e.persisted) {
-    back = applyReturning();
-    refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
+    lastCar = applyLastCar();
+    auth.refresh();
   }
 });
 
@@ -262,7 +253,7 @@ if (device.canPlay) {
       if (!a) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        warmGame(firstCar(a.href, back?.carId), device);
+        warmGame(firstCar(a.href, lastCar), device);
       }, 200);
     };
     const cancel = (): void => window.clearTimeout(timer);
@@ -294,6 +285,13 @@ const syncGnbStart = (): void => {
   gnbStart.inert = !heroGone;
   gnbStart.classList.toggle('is-on', heroGone);
 };
+/**
+ * 첫 판정을 그린 다음 프레임에 머리띠에 data-ready — 그 뒤로만 로그인·닉네임이 미끄러진다(site.css). #guide로 열거나 스크롤 자리를 되살려 열면
+ * 첫 판정이 「시작 블록 보임」이라, 움직임이 켜져 있으면 맨 위 자리에서 0.2초 미끄러져 온다. 같은 프레임에 켜면 그 변화에도 움직임이 붙어 두 프레임 뒤에.
+ */
+const markReady = (): void => {
+  if (topbar && topbar.dataset.ready === undefined) requestAnimationFrame(() => requestAnimationFrame(() => (topbar.dataset.ready = '')));
+};
 syncGnbStart();
 if (heroCta) {
   // 위에 붙은 줄(64px) 밑에 가린 것도 안 보이는 것으로 친다.
@@ -301,16 +299,16 @@ if (heroCta) {
     ([entry]) => {
       heroGone = !entry!.isIntersecting;
       syncGnbStart();
+      markReady();
     },
     { rootMargin: '-72px 0px 0px 0px' },
   ).observe(heroCta);
-}
+} else markReady();
 
 mountBanner();
 mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).
 startMotion();
 motionOn = true;
-mountOnline();
 mountInfo(); // 업데이트 기록 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
 
 function localStorageOrNull(): Storage | null {

@@ -43,10 +43,14 @@ describe('parseLaunchParams', () => {
     expect(p.track).toBeUndefined();
   });
 
-  it('treats autostart and screen as shortcuts', () => {
-    const p = parseLaunchParams('?autostart&screen=garage');
-    expect(p.autostart).toBe(true);
-    expect(p.screen).toBe('garage');
+  it('treats autostart as a shortcut', () => {
+    expect(parseLaunchParams('?autostart').autostart).toBe(true);
+  });
+
+  it('screen은 메뉴로 시작할 때 처음 열 화면 — 지금은 계정 화면(account)만, 모르는 값은 없음', () => {
+    expect(parseLaunchParams('?screen=account').screen).toBe('account');
+    expect(parseLaunchParams('?screen=garage').screen).toBeUndefined();
+    expect(parseLaunchParams('').screen).toBeUndefined();
   });
 });
 

@@ -1,4 +1,9 @@
-/* 메인: 왼쪽 정렬선의 큰 글자 목록 + 오른쪽 아래 "다음 레이스". 가운데·오른쪽 위는 장면(차)에 내준다. */
+/* 메인: 왼쪽 정렬선의 큰 글자 목록 + 오른쪽 아래 "다음 레이스" + 오른쪽 위에 로그인한 계정 한 줄(로그인했을 때만). 가운데는 장면(차)에 내준다. */
+
+/* 위 띠의 높이 = 로고 높이(계정 줄이 같은 띠의 세로 가운데에 선다). */
+.mn-screen--main {
+  --brand-h: max(44px, calc(60 * var(--u)));
+}
 
 /*
  * 작은 상표(왼쪽 위): 타이틀과 같은 로고(public/assets/brand/logo.svg, 비율은 img 속성). 다른 화면의 제목과 같은 자리·같은 정렬선.
@@ -13,9 +18,31 @@
 }
 .mn-brand img {
   display: block;
-  height: max(44px, calc(60 * var(--u)));
-  height: round(max(44px, calc(60 * var(--u))), 1px);
+  height: var(--brand-h);
+  height: round(var(--brand-h), 1px);
   width: auto;
+}
+
+/*
+ * 로그인한 계정(오른쪽 위): 이름표 「계정」 + 닉네임 한 줄(맨 글자 — 판·설명 없음, 눌러서 가는 곳 없음). 로고와 같은 높이 띠의 세로 가운데,
+ * 「다음 레이스」 카드와 같은 오른쪽 선. 닉네임은 12자까지라 줄이지 않는다.
+ */
+.mn-who {
+  position: absolute;
+  right: var(--safe-x);
+  top: round(var(--safe-y), 1px);
+  height: round(var(--brand-h), 1px);
+  display: grid;
+  grid-auto-flow: column;
+  align-content: center;
+  align-items: baseline;
+  column-gap: var(--s-12);
+  white-space: nowrap;
+}
+.mn-who__nick {
+  font-size: var(--fs-20);
+  font-weight: 700;
+  color: var(--paper);
 }
 
 /* 목록: 글자의 왼쪽 끝이 정렬선(96u)에 오도록 판의 안쪽 여백만큼 왼쪽으로 뺀다. */
@@ -34,6 +61,10 @@
   min-width: 400px;
   padding: var(--s-24) var(--s-32);
 }
+/* 좁은 창(1024): 카드 왼쪽 끝이 조작 안내 줄 끝에 붙으면 안내 줄(키캡 높이) 위로 올린다(main.ts liftOverPrompts). */
+.mn-next.is-lifted {
+  bottom: calc(var(--safe-y) + var(--key-h) + var(--s-24));
+}
 /* 이름표 아래에 트랙 머리(킷: 지도 + 이름 + 영문·길이)가 온다. */
 .mn-next__label {
   margin-bottom: var(--s-12);
@@ -47,19 +78,24 @@
 .mn-next__cells .k-cell {
   flex: 1 1 0;
 }
-.mn-next__foot {
+/* 머리 줄: 트랙 머리(남는 폭을 다 쓴다) + 오른쪽 끝에 그 트랙의 최고 랩(기록 화면의 머리 줄 오른쪽 차 이름과 같은 짜임). */
+.mn-next__head {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--s-24);
-  margin-top: var(--s-16);
 }
-.mn-next__car,
-.mn-next__best {
+.mn-next__head .k-track {
+  flex: 1 1 auto;
+}
+.mn-next__car {
   display: grid;
   gap: var(--s-4);
+  margin-top: var(--s-16);
 }
 .mn-next__best {
+  display: grid;
+  flex: none;
+  gap: var(--s-4);
   justify-items: end;
   text-align: right;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeInputs, decodeMarks, decodeMotion, encodeInputs, encodeMarks, encodeMotion } from './ghostCodec';
+import { decodeInputs, decodeMarks, decodeMotion, encodeInputs, encodeMarks, encodeMotion, inputsByteLength } from './ghostCodec';
 import type { InputLog, MotionFrame } from './ghostTypes';
 
 const frame = (k: number): MotionFrame => ({
@@ -52,6 +52,17 @@ describe('ghostCodec', () => {
       ticks: 9876,
     };
     expect(decodeInputs(encodeInputs(log))).toEqual(log);
+  });
+
+  it('inputsByteLength: encodeInputs가 내는 바이트 수 그대로(서버가 뒤에 붙은 군더더기를 거르는 데 쓴다)', () => {
+    const change = { tick: 0, throttle: 1, brake: 0, steer: 0, handbrake: false, nitro: false, steerMode: 'keyboard' } as const;
+    for (const log of [
+      { changes: [], recovers: [], ticks: 1 },
+      { changes: [change, { ...change, tick: 5 }], recovers: [3], ticks: 10 },
+      { changes: [change], recovers: [1, 2, 3, 4], ticks: 10 },
+    ] satisfies InputLog[]) {
+      expect(inputsByteLength(log)).toBe(encodeInputs(log).length);
+    }
   });
 
   it('표지: 0.01ms 안으로', () => {

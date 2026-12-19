@@ -1,0 +1,193 @@
+/*
+ * 결과 판 순위 줄(rankLine.ts). 결과 판(../hud/challenge.css `.hud-cr`) 안에서 시각 줄들 아래에 선다.
+ * 짜임은 위 시각 줄과 같다 — 왼쪽 이름표(+ 인원), 오른쪽 숫자. 숫자는 hud-num, 오른 폭 딱지는 타워의 차이 딱지(.hud-delta)와 같은 모양.
+ * 줄 높이는 모든 상태가 같다(기다림 → 순위가 들어와도 판이 출렁이지 않게). 의미색은 숫자에만(오름 초록). 메달은 두지 않는다(랭킹 화면에만).
+ */
+.ol-rank {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(32 * var(--u));
+  min-height: calc(58 * var(--u));
+  margin-top: calc(6 * var(--u));
+  padding-top: calc(12 * var(--u));
+  border-top: 1px solid var(--hair);
+  animation: ol-fade 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) 0.36s both;
+}
+
+/* 왼쪽: 「랭킹」 + 그 코스의 인원(작게) */
+.ol-rank__k {
+  display: grid;
+  gap: calc(3 * var(--u));
+}
+
+/* 이름표는 위 시각 줄의 이름표(.hud-cr__k)와 같은 크기·밝기(challenge.css — 사용자 요청 2026-12-13으로 한 단계 밝고 조금 크게). */
+.ol-rank__label {
+  font-size: max(15px, calc(17 * var(--u)));
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.8);
+}
+
+.ol-rank__total {
+  font-size: var(--fs-14);
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.72);
+}
+
+/* 오른쪽: (이전 순위 →) 큰 순위 + 「위」 (+ 오른 폭 딱지) */
+.ol-rank__v {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: calc(10 * var(--u));
+  white-space: nowrap;
+}
+
+.ol-rank__from {
+  font-size: max(15px, calc(22 * var(--u)));
+  color: var(--mute);
+}
+
+.ol-rank__arrow {
+  font-size: var(--fs-16);
+  color: var(--faint);
+}
+
+.ol-rank__now {
+  display: inline-flex;
+  align-items: baseline;
+  color: var(--paper);
+}
+
+.ol-rank__n {
+  font-size: calc(44 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ol-rank__u {
+  margin-left: calc(3 * var(--u));
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+
+/* 오른 폭 딱지: 타워의 차이 딱지와 같은 모양(떠 있지 않고 줄 안에). 오를 때만 있다. */
+.ol-rank .ol-rank__by {
+  position: static;
+  align-self: center;
+  min-width: 0;
+  margin-left: calc(4 * var(--u));
+  padding: calc(4 * var(--u)) calc(9 * var(--u));
+  font-size: max(14px, calc(18 * var(--u)));
+  line-height: 1.1;
+}
+
+/* 기다림: 숫자 자리의 빈 막대(살짝 빛이 지나간다). */
+.ol-rank__skel {
+  display: block;
+  align-self: center;
+  width: calc(150 * var(--u));
+  height: calc(34 * var(--u));
+  border-radius: var(--r-plate);
+  background: linear-gradient(90deg, rgba(var(--paper-rgb), 0.06) 0%, rgba(var(--paper-rgb), 0.14) 50%, rgba(var(--paper-rgb), 0.06) 100%) 0 0 / 300% 100%;
+  animation: ol-skel 1.4s linear infinite;
+}
+
+@keyframes ol-skel {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/*
+ * 숫자 없는 줄(못 올림 · 새 버전 · 확인 안 됨): 한두 문장, 마침표 없이. 두 문장은 문구의 줄바꿈대로 문장마다 한 줄 —
+ * 「로그아웃되어 랭킹에 올리지 못했습니다」 / 「다시 로그인하면 올립니다」(한 줄에 이어지거나 문장 가운데서 감기지 않게).
+ */
+.ol-rank__text {
+  font-size: var(--fs-16);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: pre-line;
+  color: var(--mute);
+}
+
+/* ── 순위가 들어오는 연출: 이전 순위 → 새 순위가 아래에서 올라옴 → 오른 폭 딱지가 톡 ── */
+.ol-rank[data-kind='rank'] .ol-rank__total,
+.ol-rank[data-kind='rank'] .ol-rank__from {
+  animation: ol-fade 0.3s linear 0.4s both;
+}
+
+.ol-rank[data-kind='rank'] .ol-rank__arrow {
+  animation: ol-fade 0.3s linear 0.55s both;
+}
+
+.ol-rank[data-kind='rank'] .ol-rank__now {
+  animation: ol-rank-roll 0.55s cubic-bezier(0.16, 0.84, 0.3, 1) 0.6s both;
+}
+
+.ol-rank[data-kind='rank'] .ol-rank__by {
+  transform-origin: 50% 60%;
+  animation: ol-rank-pop 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) 1s both;
+}
+
+/*
+ * 빈 막대 뒤에 늦게 온 순위(data-late — 결과 판의 setRank): 위 차례는 결과 판 첫 등장에 맞춘 것이라 그대로 쓰면 빈 막대가 사라진 뒤
+ * 0.4~0.6초 동안 줄이 텅 빈다. 빈 막대가 그 순간까지 자리를 지켰으니 인원·이전 순위는 바로, 화살표·새 순위는 짧게 뒤따르고 ▲ 딱지는
+ * 새 순위가 거의 올라온 뒤(첫 등장 차례와 같은 0.4초 간격).
+ * 0.15s = rankLine.ts RANK_LATE_ROLL_MS(결과 판이 신기록 차이 연출이 끝나는 때에 새 순위가 오르기 시작하게 그리기를 늦춘다 — 시험이 같은지 본다).
+ */
+.ol-rank[data-kind='rank'][data-late] :is(.ol-rank__total, .ol-rank__from) {
+  animation-delay: 0s;
+}
+
+.ol-rank[data-kind='rank'][data-late] .ol-rank__arrow {
+  animation-delay: 0.08s;
+}
+
+.ol-rank[data-kind='rank'][data-late] .ol-rank__now {
+  animation-delay: 0.15s;
+}
+
+.ol-rank[data-kind='rank'][data-late] .ol-rank__by {
+  animation-delay: 0.55s;
+}
+
+@keyframes ol-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ol-rank-roll {
+  from {
+    opacity: 0;
+    transform: translateY(55%);
+  }
+}
+
+@keyframes ol-rank-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-rank[data-kind='rank'] :is(.ol-rank__total, .ol-rank__from, .ol-rank__arrow, .ol-rank__now, .ol-rank__by) {
+    animation-name: ol-fade;
+  }
+
+  .ol-rank__skel {
+    animation: none;
+  }
+}

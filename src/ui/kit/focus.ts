@@ -1,4 +1,4 @@
-import { nextIndex, type Dir, type NavItem } from './focusNav';
+import { isTyping, nextIndex, type Dir, type NavItem } from './focusNav';
 
 /**
  * 포커스 범위: 한 화면 안의 포커스 가능한 부품(`.k-f`) 사이를 방향키·마우스로 옮기고,
@@ -15,6 +15,7 @@ import { nextIndex, type Dir, type NavItem } from './focusNav';
  * - `data-plate="ring"`      (부품에) 판이 원으로 감싼다(색 견본). `data-plate="none"`이면 판 없이 `.is-focus`만.
  *
  * 끝에서 도는 규칙(설계 8절): 위아래는 화면 전체에서 언제나 돌고, 좌우는 어떤 묶음에서도 줄 끝에서 멈춘다.
+ * 마우스 올림은 포커스를 옮기지만, 글을 쓰는 칸(input·textarea)에 있는 동안은 누를 때만 옮긴다.
  * 실제 포커스(document.activeElement)는 언제나 흰 판이 있는 항목이다 — Tab도, 빈 곳을 누르는 것도 둘을 갈라놓지 않는다.
  */
 
@@ -48,6 +49,11 @@ function disabled(el: HTMLElement): boolean {
   return (el as HTMLButtonElement).disabled === true;
 }
 
+/** 지금 포커스를 받을 수 있나: 쓸 수 있고 보인다(숨은 항목은 상자가 없다). */
+function usable(el: HTMLElement): boolean {
+  return !disabled(el) && el.getClientRects().length > 0;
+}
+
 /** host 안쪽(패딩 상자) 기준 el의 위치. transform(진입 연출)의 영향을 받지 않도록 offset 사슬로 잰다. */
 function offsetIn(host: HTMLElement, el: HTMLElement): { x: number; y: number } {
   let x = 0;
@@ -69,13 +75,21 @@ function offsetIn(host: HTMLElement, el: HTMLElement): { x: number; y: number } 
   return { x: b.left - a.left - host.clientLeft + host.scrollLeft, y: b.top - a.top - host.clientTop + host.scrollTop };
 }
 
+/** 스크롤 영역(.k-scroll)의 보이는 띠(화면 좌표): 영역의 scroll-padding(가장자리를 덮는 것 — 기록 화면 목록 끝 흐림)을 뺀 위·아래. */
+export function scrollBand(area: HTMLElement): { top: number; bottom: number } {
+  const a = area.getBoundingClientRect();
+  const pad = getComputedStyle(area);
+  return { top: a.top + (parseFloat(pad.scrollPaddingTop) || 0), bottom: a.bottom - (parseFloat(pad.scrollPaddingBottom) || 0) };
+}
+
+/** 스크롤 영역(.k-scroll) 안이면 보이는 띠(scrollBand) 안에 들게 스크롤한다. */
 function scrollIntoArea(el: HTMLElement): void {
   const area = el.closest<HTMLElement>('.k-scroll');
   if (!area) return;
-  const a = area.getBoundingClientRect();
+  const { top, bottom } = scrollBand(area);
   const b = el.getBoundingClientRect();
-  if (b.top < a.top) area.scrollTop -= a.top - b.top;
-  else if (b.bottom > a.bottom) area.scrollTop += b.bottom - a.bottom;
+  if (b.top < top) area.scrollTop -= top - b.top;
+  else if (b.bottom > bottom) area.scrollTop += b.bottom - bottom;
 }
 
 export class FocusScope {
@@ -110,19 +124,20 @@ export class FocusScope {
 
   /** 범위 안의 포커스 가능한 항목(보이고 쓸 수 있는 것만, 문서 순서). */
   items(): HTMLElement[] {
-    return [...this.scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !disabled(el) && el.getClientRects().length > 0);
+    return [...this.scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(usable);
   }
 
   /**
-   * 새 화면: 범위를 scope로 바꾸고 포커스를 둔다. 자리는 mark(떠날 때 적어 둔 자리)가 가리키는 항목 →
+   * 새 화면: 범위를 scope로 바꾸고 포커스를 둔다. 자리는 mark(떠날 때 적어 둔 자리)가 가리키는 항목(숨었으면 같은 묶음의 받는 칸) →
    * initial → 첫 항목 순서로 고른다. initial = false면 (돌아온 자리가 없을 때) 처음에는 아무 항목에도 두지 않는다(읽는 화면).
+   * enter = 판도 화면 진입처럼 떠오른다(같은 화면을 조용히 다시 그릴 때는 거짓 — 판이 그 자리에 바로 선다).
    */
-  reset(scope: HTMLElement, initial?: HTMLElement | null | false, mark?: FocusMark | null): void {
+  reset(scope: HTMLElement, initial?: HTMLElement | null | false, mark?: FocusMark | null, enter = true): void {
     this.drop();
     this.scope = scope;
     this.observer?.observe(scope);
     const first = (mark ? this.at(mark) : null) ?? (initial === false ? null : (initial ?? this.entry(this.items()[0])));
-    if (first) this.focus(first, { instant: true, enter: true });
+    if (first) this.focus(first, { instant: true, enter });
     else if (this.root.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
@@ -134,11 +149,20 @@ export class FocusScope {
     return index < 0 ? null : { index, count: all.length };
   }
 
-  /** mark가 가리키는 항목. 화면 구성이 달라졌거나(부품 수가 다르다) 지금은 쓸 수 없는 항목이면 null. */
+  /**
+   * mark가 가리키는 항목. 그 항목을 지금 쓸 수 없는데(숨음·꺼짐) 묶음 안에 있으면 같은 묶음의 받는 칸(없으면 보이는 첫 칸) — 떠난 사이 그 줄의
+   * 모양만 바뀐 것이다(설정 「계정」 줄: 로그인하고 돌아오면 로그인 단추가 숨고 로그아웃). 화면 구성이 달라졌거나(부품 수가 다르다)
+   * 묶음에도 쓸 칸이 없으면 null.
+   */
   private at(mark: FocusMark): HTMLElement | null {
     const all = [...this.scope.querySelectorAll<HTMLElement>(FOCUSABLE)];
     const el = all.length === mark.count ? all[mark.index] : undefined;
-    return el && !disabled(el) && el.getClientRects().length > 0 ? el : null;
+    if (!el) return null;
+    if (usable(el)) return el;
+    const group = el.closest('[data-nav-group]');
+    if (!group) return null;
+    const near = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(usable);
+    return near.find(isEntry) ?? near[0] ?? null;
   }
 
   /** 범위를 비운다(메뉴를 숨길 때). */
@@ -217,12 +241,12 @@ export class FocusScope {
     this.place(true, false);
   }
 
-  /** 항목이 묶음 안에 있으면 그 묶음의 받는 칸(지금 값 또는 data-nav-entry), 아니면 그 항목. */
+  /** 항목이 묶음 안에 있으면 그 묶음의 받는 칸(지금 값 또는 data-nav-entry — 숨은 칸은 빼고), 아니면 그 항목. */
   private entry(el: HTMLElement | undefined): HTMLElement | null {
     if (!el) return null;
     const group = el.closest('[data-nav-group]');
     if (!group) return el;
-    const entry = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && !disabled(e));
+    const entry = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && usable(e));
     return entry ?? el;
   }
 
@@ -251,7 +275,7 @@ export class FocusScope {
     if (!cur || !cur.isConnected || isEntry(cur)) return;
     const group = cur.closest(AUTO_GROUP);
     if (!group || (over && group.contains(over))) return;
-    const chosen = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && !disabled(e));
+    const chosen = [...group.querySelectorAll<HTMLElement>(FOCUSABLE)].find((e) => isEntry(e) && usable(e));
     if (chosen) this.focus(chosen);
   }
 
@@ -331,6 +355,9 @@ export class FocusScope {
     if (e.clientX === this.lastX && e.clientY === this.lastY) return;
     this.lastX = e.clientX;
     this.lastY = e.clientY;
+    // 글을 쓰는 칸에 있는 동안은 올리기만으로 옮기지 않는다(누르면 옮긴다): 비밀번호를 치다 손이 트랙패드에 닿아 포커스가 닉네임 칸·보내기 단추로
+    // 넘어가면 나머지 글자가 다른 칸에 평문으로 들어가거나 Space가 덜 친 비밀번호를 보낸다.
+    if (isTyping({ target: document.activeElement })) return;
     const over = e.target instanceof Element ? e.target : null;
     const target = over?.closest<HTMLElement>(FOCUSABLE) ?? null;
     if (target === this.cur) return;

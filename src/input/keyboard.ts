@@ -48,6 +48,7 @@ interface KeyEventLike extends Event {
  * 글을 쓰는 칸(개발용 조절판의 입력칸 등)인가: 거기서 친 키는 게임이 가로채지 않는다.
  * 단추는 넣지 않는다 — 메뉴가 실제 포커스를 단추에 두므로, 넣으면 레이스 중 방향키가 먹지 않는다.
  */
+// 메뉴의 isTyping(src/ui/kit/focusNav.ts)보다 넓다: 게임 입력은 누르는 input·select까지 모두 건너뛰고, 메뉴는 글자를 받는 칸만 칸에 맡긴다.
 function isEditable(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object') return false;
   const el = target as { tagName?: unknown; isContentEditable?: unknown };

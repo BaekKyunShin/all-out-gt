@@ -1,0 +1,12 @@
+{
+  // 서버 코드(server/ · api/ — Vercel 함수·Node 규칙)의 타입 검사. 브라우저 쪽(tsconfig.json)에는 node 타입을 넣지 않는다:
+  // 넣으면 브라우저 코드가 Node의 setTimeout 같은 타입을 조용히 쓰게 된다. 거꾸로 여기서는 DOM을 빼서, 서버가 가져다 쓰는
+  // src(공용 규칙·시뮬레이션)가 브라우저에만 있는 것(window·document)에 기대면 타입 검사에서 걸린다.
+  // src가 server를 가져오지 않는 것은 server/boundary.test.ts가 지킨다.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["server", "api"]
+}

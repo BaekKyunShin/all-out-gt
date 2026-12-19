@@ -1,12 +1,31 @@
 import type { TimeOfDay, Weather } from '../../data/conditions';
+import type { AccountState } from '../../online/account';
+import type { Api, BoardCourse } from '../../online/api';
 import type { QualityLevel } from '../../render/core/quality';
 import type { GhostStore } from '../../save/ghostStore';
+import type { RaceStore } from '../../save/raceStore';
 import type { SaveStore } from '../../save/store';
 import type { CarSpec } from '../../sim/vehicle/types';
 import type { FocusScope } from '../kit/focus';
 import type { Prompt } from '../kit/promptBar';
+import type { AccountIntent } from '../online/accountModel';
 
-export type MenuScreen = 'title' | 'main' | 'garage' | 'setup' | 'challenge' | 'records' | 'settings' | 'credits' | 'pause' | 'results' | 'quality';
+export type { AccountIntent } from '../online/accountModel';
+
+export type MenuScreen =
+  | 'title'
+  | 'main'
+  | 'garage'
+  | 'setup'
+  | 'challenge'
+  | 'records'
+  | 'settings'
+  | 'credits'
+  | 'pause'
+  | 'results'
+  | 'quality'
+  | 'account'
+  | 'leaderboard';
 
 /** 달리는 종류: 레이스, 또는 기록 도전(혼자 한 바퀴 — 내 최고 기록과 대결). */
 export type RaceKind = 'race' | 'challenge';
@@ -44,8 +63,21 @@ export interface MenuHandlers {
   raceInfo?(): RaceInfo | undefined;
   /** 지금(또는 방금 끝난) 판의 종류: 결과 화면의 키가 다르다. 없으면 레이스. */
   raceKind?(): RaceKind;
-  /** 기록 도전 기록(설정 화면의 목표 줄·저장 경고, 기록 화면의 기록 도전 줄). 없으면 기록이 없는 것으로 본다. */
-  readonly ghosts?: GhostStore;
+  /**
+   * 지금 계정의 기록 사본(메인 카드·레이스 설정의 최고 랩, 기록 화면, 기록 도전 설정의 목표 줄·저장 경고).
+   * 로그인 전이면 없다 — 손님은 기록을 남기지 않는다(빈 기록으로 보인다).
+   */
+  records?(): MenuRecords | undefined;
+  /**
+   * 기록 화면의 「내 기록」 받기(계정 기록 설계 4절 — App: recordsLoadOf): 이 PC에 그 계정의 사본이 아직 없을 때만 값이 있다 — 처음 받는 중(빈 막대) ·
+   * 못 받음(한 줄 + 다시 불러오기). 사본이 있으면 undefined(사본을 그대로 보인다). 이 함수가 없으면 늘 사본 그대로.
+   */
+  recordsLoad?(): RecordsLoad | undefined;
+  /**
+   * 「내 기록」 받기 상태가 바뀔 수 있을 때마다 부른다(App: RecordSync.subscribe — 같은 값으로 다시 부를 수도 있다). 기록 화면이 recordsLoad를
+   * 다시 읽어 그린 것과 다르면 다시 그린다(받는 중 → 채움 · 못 받음 → 다시 불러오기 → 받는 중). 돌려주는 함수로 끊는다.
+   */
+  onRecordsLoad?(fn: () => void): () => void;
   /** 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발. */
   qualityAdvice?(): QualityAdvice | undefined;
   /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). */
@@ -56,6 +88,60 @@ export interface MenuHandlers {
   toggleFullscreen?(): void;
   /** 타이틀에서 시작했다(그 키·클릭 안에서 부른다 — 랜딩에서 온 사람은 이때 전체 화면을 켠다). */
   titleStart?(): void;
+  /**
+   * 자동 주행 실행(주소 autopilot — 시험·데모): 로그인 전 기록 도전도 저장하지 않는 메모리 사본으로 달려(App), 기록 도전 다시 시작(결과·일시정지의 ⌫)이
+   * 로그인 문을 지나지 않는다(주행 중 ⌫와 같다).
+   */
+  readonly autopilot?: boolean;
+  /**
+   * 온라인 기록판(계정 화면 · 랭킹 화면이 쓴다). 없으면(시험·옛 경로) 두 화면으로 가는 길이 없다(openAccount·openLeaderboard가 아무 일도
+   * 하지 않고, 결과 화면 · 기록 도전 설정 · 기록 화면에 L이 없다).
+   */
+  readonly online?: MenuOnline;
+}
+
+/** 메뉴가 읽는 계정 사본(App: AccountRecords.current — 기록 도전 · 레이스). */
+export interface MenuRecords {
+  readonly ghosts: GhostStore;
+  readonly race: Pick<RaceStore, 'best' | 'stats' | 'persistent'>;
+}
+
+/** 기록 화면의 「내 기록」 받기 상태(사본이 없을 때): 받는 중 · 못 받음 + 다시 받기. */
+export interface RecordsLoad {
+  readonly state: 'loading' | 'failed';
+  /** 「다시 불러오기」(못 받음 — App: RecordSync.sync). */
+  retry(): void;
+}
+
+/**
+ * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
+ * 기록 도전 결과 화면이 resultShown·onResult·challengeCourse(L 키 — 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
+ * 설정 화면의 「계정」 줄이 api.logout·account를, 손님 꼴(레이스 결과의 L 로그인 · 메인의 다음 레이스 카드 · 로그인 문 — isGuest)이 account를 쓴다.
+ */
+export interface MenuOnline {
+  readonly api: Pick<Api, 'nickname' | 'signup' | 'login' | 'logout' | 'deleteAccount' | 'board'>;
+  readonly account: Pick<AccountState, 'nickname' | 'id' | 'lastNickname' | 'set' | 'clear' | 'stamp' | 'clearIf' | 'subscribe'>;
+  /**
+   * 로그인·계정 만들기에 성공한 뒤(account.set 다음): 못 올린 기록을 올린다 — 결과 판의 판이 아직 올라가지 않았으면 그 판부터
+   * (App afterLogin: uploader.flush(game.onlineRun())).
+   */
+  loggedIn(): void;
+  /** 계정을 지운 뒤(서버가 지우고 로그인 상태를 지운 다음): 그 계정의 이 PC 사본을 지운다(App: AccountRecords.deleteAccountData). */
+  accountDeleted(id: number): void;
+  /** 기록 도전 결과 판이 떠 있는지. */
+  resultShown(): boolean;
+  /** 결과 판이 뜨거나 사라질 때마다 부른다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
+  onResult(fn: () => void): () => void;
+  /**
+   * 지금(또는 방금 끝낸) 기록 도전의 코스 — 결과 화면의 「L 랭킹」가 연다. 결과 판의 올림 상태가 아니라 게임의 기록 도전 설정에서 읽는다
+   * (저장하지 못한 판 · 올리지 않는 판에서도 맞게). 기록 도전 중이 아니면 undefined.
+   */
+  challengeCourse(): BoardCourse | undefined;
+  /**
+   * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위 — App: uploader.onRank) 그 판의 코스를 알린다. 랭킹 화면이 보고 있는 코스면
+   * 한 번 더 묻는다(로그인 문을 지나 연 랭킹 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
+   */
+  onUploaded(fn: (course: BoardCourse) => void): () => void;
 }
 
 /** 진행 중인 레이스 요약. */
@@ -89,8 +175,35 @@ export interface MenuContext {
   readonly paintIndex: number;
   /** 다른 화면으로. 지금 화면과 포커스 자리는 이력에 남아, 뒤로 가면 여기로 돌아온다. */
   go(screen: MenuScreen): void;
+  /**
+   * 계정 화면을 연다(go와 같이 이력에 남아 닫으면 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
+   * login = 로그인(이 기기에서 로그인한 적이 없으면 계정 만들기 탭), delete = 계정 지우기(로그인했을 때만).
+   * 온라인 기록판이 없으면(on.online 없음) 또는 로그인 전의 delete면 아무 일도 하지 않는다.
+   * 로그인 문(손님이 기록 도전·기록·랭킹을 열려 함)은 메뉴가 스스로 연다 — then이 있는 의도.
+   */
+  openAccount(intent: AccountIntent): void;
+  /** 계정 화면이 열린 까닭(마지막 openAccount · 로그인 문). 계정 화면만 읽는다. */
+  readonly accountIntent: AccountIntent;
+  /**
+   * 할 일을 마친 계정 화면을 닫는다(로그인 성공 · 다른 탭 로그인 · 계정 지우기 끝 — Esc는 back): 로그인 문으로 열었으면 가려던 화면으로
+   * (계정 화면은 이력에 남지 않는다), 아니면 온 화면으로. 계정 화면만 부른다.
+   */
+  closeAccount(): void;
+  /**
+   * 랭킹 화면을 연다(openAccount와 같이 이력에 남아 Esc로 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
+   * course = 볼 코스(트랙 × 노면). 온라인 기록판이 없으면(on.online 없음) 아무 일도 하지 않는다.
+   */
+  openLeaderboard(course: BoardCourse): void;
+  /** 랭킹 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체). 랭킹 화면만 읽는다. 한 번도 열지 않았으면 undefined. */
+  readonly boardCourse: BoardCourse | undefined;
   /** 뒤로(Esc/Backspace와 같다): 온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. */
   back(): void;
+  /**
+   * 지금 화면을 조용히 처음부터 다시 그린다 — 화면의 짜임이나 보이는 값이 통째로 바뀔 때(기록 화면의 「내 기록」 받는 중 → 채움 · 사본에 답이 합쳐짐).
+   * 진입 연출 없이(이미 보이던 트랙 지도도 다 그린 꼴로), 이력·스크롤은 그대로, 포커스는 같은 자리(짜임이 같을 때 — 아니면 그 화면의 처음 포커스). 메뉴가 숨어 있으면 아무 일도 없다.
+   * 사람이 값 하나를 바꿀 때는 쓰지 않는다(바뀐 곳만 고친다).
+   */
+  redraw(): void;
   /** 차를 고른다: 저장 + 배경 미리보기. */
   selectCar(index: number): void;
   /** 색을 고른다: 저장 + 배경 미리보기. */

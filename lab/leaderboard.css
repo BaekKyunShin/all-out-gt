@@ -1,0 +1,67 @@
+/* 시안 페이지 전용(배포 안 함): 배경판과 상태 목록. 화면 부품의 모양은 src/ui/online/*.css. */
+#lab-plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+#lab-plate:not([src]) {
+  display: none;
+}
+
+.lab-index {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: var(--safe-y) var(--safe-x);
+  background: rgba(var(--ink-rgb), 0.86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  user-select: text;
+}
+
+.lab-index__lead {
+  margin: var(--s-16) 0 var(--s-32);
+  font-size: var(--fs-16);
+  color: var(--mute);
+}
+
+.lab-index__sec {
+  margin-bottom: var(--s-32);
+}
+
+.lab-index__h {
+  margin: 0 0 var(--s-12);
+  padding-bottom: var(--s-8);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-20);
+  font-weight: 700;
+}
+
+.lab-index__list {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lab-index__list li {
+  display: grid;
+  grid-template-columns: calc(260 * var(--u)) 1fr;
+  gap: var(--s-16);
+  font-size: var(--fs-16);
+}
+
+.lab-index__a {
+  font-family: var(--font-num);
+  font-weight: 600;
+  color: var(--paper);
+}
+
+.lab-index__what {
+  color: var(--mute);
+}

@@ -2,6 +2,8 @@ import { qualitySettings, renderLadder } from '../../../render/core/quality';
 import type { QualityChoice } from '../../../save/store';
 import { ASSIST_SETS, type AssistLevel } from '../../../sim/vehicle/assistLevels';
 import type { Choice } from '../../kit/parts';
+import type { Prompt } from '../../kit/promptBar';
+import type { AccountRowView } from '../../online/accountModel';
 import { VOLUME_CHOICES } from '../model';
 
 /**
@@ -128,4 +130,22 @@ export function volumeDetail(volume: number, choices: readonly Choice<number>[] 
     percent,
     steps: choices.map((c) => ({ name: c.label, level: c.value, value: `${toPercent(c.value)}%`, on: c.value === volume })),
   };
+}
+
+/** 「계정」 줄의 단추(로그인 전 = 로그인, 로그인 = 로그아웃 · 계정 지우기). */
+export type AccountButton = 'login' | 'logout' | 'remove';
+
+const ACCOUNT_BUTTON_LABEL: Readonly<Record<AccountButton, string>> = { login: '로그인', logout: '로그아웃', remove: '계정 지우기' };
+
+/**
+ * 「계정」 줄에 포커스했을 때 조작 안내 줄(「Esc 뒤로」 앞까지 — 화면이 붙인다). 다른 줄의 「←→ 값 바꾸기」 대신 단추 사이 이동과 Enter의 일:
+ * 로그아웃 확인 상태면 일시정지 화면의 두 번 누르기와 같은 줄(Enter 로그아웃 · ↑↓ 취소), 보내는 중이면 Enter를 뺀다(아무 일도 하지 않는다).
+ */
+export function accountPrompts(v: AccountRowView, at: AccountButton): Prompt[] {
+  const items: Prompt = { keys: ['↑', '↓'], label: '항목' };
+  if (v.kind === 'guest') return [items, { keys: ['Enter'], label: ACCOUNT_BUTTON_LABEL.login }];
+  const move: Prompt = { keys: ['←', '→'], label: '이동' };
+  if (v.busy) return [items, move];
+  if (v.armed && at === 'logout') return [{ keys: ['Enter'], label: ACCOUNT_BUTTON_LABEL.logout }, { keys: ['↑', '↓'], label: '취소' }];
+  return [items, move, { keys: ['Enter'], label: ACCOUNT_BUTTON_LABEL[at] }];
 }

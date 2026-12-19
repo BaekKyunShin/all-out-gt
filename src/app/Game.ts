@@ -10,6 +10,7 @@ import { ScrapeVoice } from '../audio/scrapeVoice';
 import { REFERENCE_VOLUME } from '../audio/volume';
 import { clamp, damp, smoothstep } from '../core/math';
 import { CARS } from '../data/cars';
+import { surfaceOf, type Surface } from '../data/challenge';
 import { shortName } from '../data/drivers';
 import type { MenuScreen } from '../ui/menu/Menu';
 import type { RaceInfo } from '../ui/menu/types';
@@ -18,6 +19,7 @@ import { trackById, TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/tracks/types';
 import { KeyboardInput } from '../input/keyboard';
 import { DEFAULT_STEERING } from '../input/steeringFilter';
+import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
 import { finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
 import { buildCar, type CarModel } from '../render/car/buildCar';
@@ -64,12 +66,14 @@ import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
 import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
+import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
-import { GhostStore } from '../save/ghostStore';
+import type { GhostStore } from '../save/ghostStore';
 import { SceneVeil } from '../ui/sceneVeil';
 import { ModelCache, ModelSwap } from './carSwap';
 import type { OutcomeView } from './challengeOutcome';
 import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
+import { ChallengeRank, type ChallengeUpload } from './challengeRank';
 import { ChallengeSession, type ChallengeSetup } from './challengeSession';
 import { DebugOverlay, type ResolutionInfo } from './DebugOverlay';
 import { devKeysActive } from './devKeys';
@@ -82,6 +86,8 @@ import { rivalLineup, type RivalEntry } from './lineup';
 import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFocus, stageFor, stageRivalsAfter, stageToWorld, type StageFocus, type StageRoom } from './menuStage';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
+import { RebuildQueue, type FetchCourseBest } from './rebuildQueue';
+import { RECORDS_WAIT_MS, RecordsWait, showsHoldNote } from './recordsWait';
 import { Rivals } from './Rivals';
 import { ShiftKick } from './shiftKick';
 import { TrackPreview } from './trackPreview';
@@ -140,7 +146,7 @@ const PLAYER_GRID = 4;
 const MENU_RIVALS = RIVAL_COUNT;
 
 /** 주행 보조 단계를 바꿨을 때 알림 글(단계 구성은 src/sim/vehicle/assistLevels.ts, 이름은 설정 화면과 같게). */
-const ASSIST_LABEL: Record<AssistLevel, string> = { 0: '주행 보조: 전체', 1: '주행 보조: 드리프트만', 2: '주행 보조: 끔' };
+const ASSIST_LABEL: Record<AssistLevel, string> = { 0: '주행 보조: 모두 켬', 1: '주행 보조: 드리프트만', 2: '주행 보조: 끔' };
 
 const TIME_KEYS: Record<string, TimeOfDay> = { Digit1: 'day', Digit2: 'sunset', Digit3: 'night' };
 const WEATHER_KEYS: Record<string, Weather> = { Digit4: 'clear', Digit5: 'rain', Digit6: 'fog', Digit7: 'snow' };
@@ -281,6 +287,10 @@ export class Game {
   private paint?: number;
   /** 플레이어가 완주했을 때(결과표가 뜬 뒤) 한 번 부른다. */
   onRaceFinished?: (r: RaceSummary) => void;
+  /**
+   * 레이스 결과표 아래 한 줄(결과표를 띄울 때 · refreshResultNote 때 묻는다 — App: 로그인 전이면 GUEST_RACE_NOTE). 없거나 undefined면 줄도 없다.
+   */
+  resultNote?: () => string | undefined;
   private readonly timeScale: number;
   private readonly autopilot: boolean;
   /** 기록 도전 판이 조작 기록을 남기는가(자동 주행 판은 아니다 — 시험 스위치 keepinputs는 개발·시험 빌드에서만, keepsChallengeInputs). */
@@ -364,9 +374,9 @@ export class Game {
   // ── 기록 도전: 혼자 정지 출발 한 바퀴를 내 최고 기록의 반투명한 차와 겨룬다(설계 docs/plans/2026-12-05-time-trial-design.md) ──
   /** 달리는 종류. 메뉴 배경은 늘 레이스 그리드라 showMenu가 race로 되돌린다. */
   private kind: 'race' | 'challenge' = 'race';
-  /** 이번 판 묶음(SoloRun·기록기·목표·저장). 같은 조건·같은 차 객체·같은 트랙이면 다시 시작마다 다시 쓴다(challengeKey). */
+  /** 이번 판 묶음(SoloRun·기록기·목표·저장). 같은 조건·같은 차 객체·같은 트랙·같은 사본이면 다시 시작마다 다시 쓴다(challengeKey). */
   private challenge?: ChallengeSession;
-  private challengeKey?: { setup: ChallengeSetup; vehicle: Vehicle; track: Track };
+  private challengeKey?: { setup: ChallengeSetup; vehicle: Vehicle; track: Track; store: GhostStore };
   /** 반투명한 차(처음 목표가 생긴 판에 만든다). 반사 프로브(probeCars)에는 넣지 않는다. */
   private ghost?: GhostCar;
   /** 반투명한 차 모델의 셰이더까지 준비됐는지: 그 전에는 보이지 않는다(처음 보일 때 멈칫하지 않게). */
@@ -384,14 +394,49 @@ export class Game {
   private markerBase = 0;
   /** 처음 안내 카드가 신호등을 붙잡고 있다(그동안 세션 시계를 돌리지 않는다). */
   private introHold = false;
+  /**
+   * 반투명한 차 되살리기: 메뉴가 쉬는 프레임마다 지금 트랙의 움직임 없는 칸 최고를 조금씩(조작 기록이 없으면 그 코스 최고부터 받는다 — courseBest).
+   */
+  private readonly rebuilds = new RebuildQueue((store, course) => this.courseBest?.(store, course));
+  /**
+   * 이번 판 목표를 기다리느라 신호등을 붙잡고 있다(holdStart — 끝나면 칸 최고가 목표): 「내 기록」을 받는 중이거나(recordsWait) 칸 최고가 아직
+   * 움직임 없는 기록이라 조작 기록을 받거나 되살리는 중(rebuilds).
+   */
+  private targetHold = false;
+  /** 기록 도전 출발 전 「내 기록」 받기 기다리기(판마다 한 번 — 이 판 사본을 받는 중이면, 길어야 RECORDS_WAIT_MS). 시계는 프레임 시각. */
+  private readonly recordsWait = new RecordsWait(
+    () => this.recordsLoadOf(this.challenge) === 'loading',
+    () => this.frameAt,
+  );
+  /** 목표를 기다리는 붙잡기(targetHold)가 시작된 프레임 시각 — 1초 넘게 붙잡으면 신호등 자리에 한 줄(Hud.setHoldNote). 붙잡지 않으면 undefined. */
+  private holdSince: number | undefined;
+  /** 이번 프레임 시각(ms — frame의 time): 출발 전 붙잡기의 시계(내 기록 받기 기다림 · 붙잡기 안내 한 줄). */
+  private frameAt = 0;
   /** 기록 도전 처음 안내 카드를 봤는지(App이 저장 값 seen.challengeIntro로 정하고, 카드를 닫으면 참). */
   introSeen = false;
   /** 그 페이지의 첫 기록 도전 판에 큰 조작 안내를 띄웠다(트랙·차를 바꿔 묶음을 새로 만들어도 다시 띄우지 않는다). */
   private challengeHintShown = false;
   /** 이번 판은 큰 조작 안내 없이(그 페이지 첫 판 뒤). */
   private challengeQuiet = false;
-  /** 기록 도전 기록 저장소(App이 넣는다). 없으면 첫 판에 메모리 저장소를 만든다. */
-  ghosts?: GhostStore;
+  /**
+   * 기록 도전 사본(App이 넣는다): 지금 계정 사본, 로그인 전이면 이 페이지의 메모리 사본(AccountRecords.memory — 저장·올리기 없음).
+   * 판 묶음을 준비할 때 묻는다 — 묶음은 그때의 사본을 쥔다(달리는 사이 로그아웃해도 그 판은 그 계정 사본에). 메뉴의 되살리기도 이 사본에서.
+   * 넣지 않으면(Game만 짓는 시험) 되살리기는 쉬고, 기록 도전은 시작하지 못한다.
+   */
+  ghosts?: () => GhostStore;
+  /**
+   * 기록 도전 판 사본(store)의 「내 기록」 받기 상태(App: recordsLoadFor — 그 사본이 지금 계정 사본이고 아직 서버 답을 받지 못했을 때만 받는 중 · 못 받음,
+   * 아니면 undefined — 손님 메모리 · 자동 주행 사본도). 받는 중이면 출발 전에 답을 기다리고(recordsWait), 답 없이 출발한 판은 목표를 모르는 판이다
+   * (ChallengeSession.targetUnknown). 넣지 않으면 기다리지 않는다.
+   */
+  recordsLoad?: (store: GhostStore) => 'loading' | 'failed' | undefined;
+  /**
+   * 코스 최고 받기(App: 그 사본이 지금 계정 사본이면 그 계정으로 Api.courseBest, 아니면 undefined) — 다른 PC에서 받은 칸 최고(조작 기록 없음)를
+   * 되살리기 전에 그 코스의 조작 기록을 받는다(RebuildQueue). 넣지 않으면 받지 않는다(그 칸은 그 페이지 동안 반투명한 차 없이).
+   */
+  courseBest?: FetchCourseBest;
+  /** 기록 도전 결과 판의 온라인 순위 상태: 결승한 판을 올리기 시작하고, 늦게 온 순위를 결과 판에 잇는다(connectUploader). */
+  private readonly onlineRank: ChallengeRank;
   /** 기록 도전 한 판이 끝나 결과 판을 띄운 뒤 한 번(App: 메뉴 결과 화면). */
   onChallengeFinished?: (view: OutcomeView) => void;
   /** 처음 안내 카드를 닫았을 때 한 번(App: seen.challengeIntro 저장). */
@@ -409,7 +454,8 @@ export class Game {
     const def = (params.track && trackById(params.track)) || TRACKS[0]!;
     this.raceSeed = params.seed ?? 7;
     this.laps = params.laps ?? def.laps;
-    // 주소로 기록 도전(mode=challenge): App이 곧바로 기록 도전으로 바꾸므로 상대 차를 세우지 않는다(원본을 받기 시작하지 않게).
+    // 주소로 바로 기록 도전(mode=challenge — 바로 달릴 때만, 메뉴로 시작하면 launchFor가 race로 넘긴다): App이 곧바로 기록 도전으로
+    // 바꾸므로 상대 차를 세우지 않는다(원본을 받기 시작하지 않게).
     this.rivalCount = params.mode === 'challenge' ? 0 : (params.opponents ?? RIVAL_COUNT);
     this.timeScale = params.timeScale;
     // 배속이면 한 프레임에 더 많은 물리 스텝을 허용한다.
@@ -441,6 +487,7 @@ export class Game {
 
     this.curtain = new Curtain(uiRoot);
     this.hud = new Hud(uiRoot);
+    this.onlineRank = new ChallengeRank(this.hud);
     this.loadTrack(def);
     this.hudState.totalLaps = this.laps;
     this.debug = new DebugOverlay(uiRoot, params.debug);
@@ -484,6 +531,7 @@ export class Game {
     }
     this.def = def;
     this.track = buildTrack(def.layout);
+    this.rebuilds.setTrack(def.id, this.track);
     this.line = buildRacingLine(this.track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
     this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line);
     this.scene.add(this.trackScene.group);
@@ -750,8 +798,8 @@ export class Game {
 
   /**
    * 기록 도전 판 준비(startRace 안): 차는 묶음이 기록 조건으로 낸 시작 자리(soloStart — 레이스 그리드 첫 칸과 같은 자리)에 다시 세운다.
-   * 같은 조건·같은 차 객체(차를 바꾸면 새 Vehicle)·같은 트랙이면 묶음을 다시 써 reset(목표·바로 전 판 시각이 이어진다),
-   * 아니면 새 묶음(저장소에서 칸의 최고 기록을 목표로 푼다).
+   * 같은 조건·같은 차 객체(차를 바꾸면 새 Vehicle)·같은 트랙·같은 사본(계정이 바뀌면 새 사본)이면 묶음을 다시 써 reset(목표·바로 전 판 시각이 이어진다),
+   * 아니면 새 묶음(사본에서 칸의 최고 기록을 목표로 푼다).
    * 반투명한 차를 이번 판 상대 기록의 차로 준비하고, 상대가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다.
    */
   private prepareChallenge(): ChallengeSession {
@@ -763,10 +811,12 @@ export class Game {
       weather: this.weather,
       assists: this.assist.level,
     });
+    if (!this.ghosts) throw new Error('기록 도전 사본이 없다(App이 넣는다)');
+    const store = this.ghosts();
     const key = this.challengeKey;
     const old = this.challenge;
     let c: ChallengeSession | undefined;
-    if (old && key && key.vehicle === this.vehicle && key.track === this.track && sameChallengeSetup(key.setup, setup)) {
+    if (old && key && key.vehicle === this.vehicle && key.track === this.track && key.store === store && sameChallengeSetup(key.setup, setup)) {
       try {
         // reset은 아직 내지 않은 결승 판을 먼저 낸다: 그것이 실패하면 묶음을 버리고 새로 만든다(다시 시작이 막히지 않게).
         old.reset();
@@ -780,20 +830,61 @@ export class Game {
     }
     if (!c) {
       // 자동 주행 판은 매 틱 조작이 바뀌어 조작 기록이 너무 커진다 → 남기지 않는다(검증 불가 기록, 시험 스위치는 keepsChallengeInputs).
-      c = new ChallengeSession((this.ghosts ??= new GhostStore(null)), setup, this.track, this.vehicle, { keepInputs: this.keepInputs });
+      c = new ChallengeSession(store, setup, this.track, this.vehicle, { keepInputs: this.keepInputs });
       this.challenge = c;
-      this.challengeKey = { setup, vehicle: this.vehicle, track: this.track };
+      this.challengeKey = { setup, vehicle: this.vehicle, track: this.track, store };
     }
-    this.showGhost(c);
     this.challengeQuiet = this.challengeHintShown;
     this.challengeHintShown = true;
+    // 칸 최고가 아직 움직임 없는 기록이면 신호등을 붙잡는다. 「내 기록」을 받는 중이면 첫 프레임부터(holdStart — 끝나면 칸 최고를 목표로 삼는다).
+    // 붙잡기 시각도 이 판부터 잰다(받기 시간 상한 · 안내 한 줄).
+    this.recordsWait.arm();
+    this.holdSince = undefined;
+    this.targetHold = this.rebuilds.waiting(store, c.course.surface);
+    this.meetOpponent(c);
+    return c;
+  }
+
+  /** 이번 판 상대를 세운다(판 준비 · 되살리기를 마친 출발 전): 반투명한 차를 준비하고, 상대가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다. */
+  private meetOpponent(c: ChallengeSession): void {
+    this.showGhost(c);
     this.hud.hideChallengeIntro();
     this.introHold = false;
     if (c.opponent && !this.introSeen) {
       this.introHold = true;
       this.hud.showChallengeIntro(retryKeyLabel(), this.closeIntro);
     }
-    return c;
+  }
+
+  /**
+   * 출발 전 한 프레임 — 이번 판 목표를 기다리는 붙잡기(targetHold). 「내 기록」을 받는 중이면 답이 올 때까지(recordsWait — 판을 준비한 뒤 받기가
+   * 늦게 시작된 판도 첫 틱 전 카운트다운이면 그때부터, 길어야 RECORDS_WAIT_MS), 이어서 칸 최고가 움직임 없는 기록이면 조작 기록이 없을 때 그 코스
+   * 최고를 받고(망 — 붙잡기를 시작한 때부터 「내 기록」 받기와 합쳐 길어야 RECORDS_WAIT_MS) 마저 되살린다(예산 8ms — 장면을 막 바꿔 어차피 바쁜 때).
+   * 끝나면 풀고 칸 최고를 목표로(첫 틱 전 retarget). 못 받았거나 시간을 넘겼거나 되살리지 못했으면(mismatch) 반투명한 차 없이 — 칸 최고 랩은
+   * 알므로 결과 판정(신기록 · 느림)은 그대로다(「내 기록」을 못 받은 targetUnknown과 다르다). 판 묶음의 사본에 채운다(달리는 사이 계정이 바뀌어도
+   * 그 기록이 온 사본). 시간을 넘긴 받기는 그대로 이어져 답이 오면 사본에 남는다(다음 판부터 목표).
+   * 첫 틱 전까지 프레임마다 이 판이 목표를 모르고 출발하는지(이 판 사본이 아직 답을 받지 못했다 — c.targetUnknown)도 정한다.
+   */
+  private holdStart(c: ChallengeSession): void {
+    if (c.run.ticks === 0) c.targetUnknown = this.recordsLoadOf(c) !== undefined;
+    if (!this.targetHold) {
+      if (c.run.ticks !== 0 || this.session.phase !== 'countdown' || !this.recordsWait.holds()) return;
+      this.targetHold = true;
+    }
+    if (this.recordsWait.holds()) return;
+    const surface = c.course.surface;
+    if (this.rebuilds.hold(c.store, surface)) {
+      const waited = this.frameAt - (this.holdSince ?? this.frameAt);
+      if (!this.rebuilds.awaitsInputs(c.store, surface) || waited < RECORDS_WAIT_MS) return;
+    }
+    this.targetHold = false;
+    c.retarget();
+    this.meetOpponent(c);
+  }
+
+  /** 이 판 사본의 「내 기록」 받기 상태(App의 recordsLoad — 판이 없으면 undefined). */
+  private recordsLoadOf(c: ChallengeSession | undefined): 'loading' | 'failed' | undefined {
+    return c ? this.recordsLoad?.(c.store) : undefined;
   }
 
   /** 처음 안내 카드 닫기(Enter·카드 클릭 같은 길): 신호등을 풀고, 본 것으로 저장한다(App). */
@@ -905,6 +996,7 @@ export class Game {
       position: me.position,
       total: rows.length,
       subtitle: `${this.def.name.ko} · ${this.laps}랩 · ${TIME_LABEL[this.time]} · ${WEATHER_LABEL[this.weather]}`,
+      note: this.resultNote?.(),
     });
     const player = session.entrants[0]!;
     this.onRaceFinished?.({
@@ -931,7 +1023,8 @@ export class Game {
     window.addEventListener('keydown', skip);
     window.addEventListener('pointerdown', skip);
     window.addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyH' || e.repeat || this.mode !== 'race' || this.show.phase === 'intro') return;
+      // 글을 쓰는 칸(결과 화면에서 연 계정 카드 등)의 h는 글자다.
+      if (e.code !== 'KeyH' || e.repeat || isTyping(e) || this.mode !== 'race' || this.show.phase === 'intro') return;
       this.hintManual = !this.hint.visible;
     });
   }
@@ -957,7 +1050,7 @@ export class Game {
       weather: this.weather,
     });
     this.hud.setCinema(false);
-    this.hud.hideResults();
+    this.hideResults();
     this.hud.resetStart();
     this.hud.setVisible(phase !== 'intro');
     this.gantryLights?.set(0);
@@ -1001,7 +1094,8 @@ export class Game {
    * 결과 판 제목과 겹친다. 차는 레이스처럼 감속 주행(cooldown)으로 선다. 반투명한 차는 다음 판을 준비할 때 바뀐다.
    *
    * 저장(저장소 전체 직렬화·setItem, 칸당 100KB 넘게)은 결승 프레임에서 하지 않는다(사파리에서 멈칫한다) → 다음 작업으로 미룬다.
-   * 그 사이 다시 시작(reset)이 먼저 왔으면 reset이 이미 냈으니 아무것도 하지 않는다.
+   * 온라인 기록판 올리기도 그 작업에서 시작한다(challengeRank.ts — 결과 판에 첫 순위 상태, 늦게 온 순위는 결과 판 상태만 바꾼다).
+   * 그 사이 다시 시작(reset)이 먼저 왔으면 reset이 이미 냈으니 아무것도 하지 않는다(그 판은 올릴 차례로 남아 다음 flush가 올린다).
    */
   private finishChallenge(): void {
     const c = this.challenge;
@@ -1010,12 +1104,63 @@ export class Game {
     setTimeout(() => {
       if (c.run !== finished) return;
       // 내다가 실패해도 결과 판·결과 화면은 띄운다(결승 뒤에는 일시정지도 안 되어 갇힌다).
-      const view = safeFinishView(() => c.finish(), finished.lapMs ?? 0);
+      // 온라인 기록판에 올릴 판이면 저장 바로 뒤 여기서 올리기를 시작한다(조작 기록 검사·요청도 결승 프레임이 아니라 이 미룬 작업에서).
+      const board = this.onlineRank.finish(() => c.finish(), finished.lapMs ?? 0, c.store);
       if (this.challenge !== c || this.kind !== 'challenge' || this.mode !== 'race') return;
-      this.hud.showChallengeResult(view);
-      if (view.kind === 'best') this.rewardVoice?.record();
-      this.onChallengeFinished?.(view);
+      this.onlineRank.show(board);
+      if (board.view.kind === 'best') this.rewardVoice?.record();
+      this.onChallengeFinished?.(board.view);
     }, 0);
+  }
+
+  /**
+   * 기록 도전 기록을 온라인 기록판에 올리는 곳을 잇는다(App이 넣는다). 넣지 않으면 온라인 없이 지금과 같다(결과 판에 순위 줄 없음).
+   * 그 알림(onRank)은 이을 때 한 번만 구독한다 — 바꿔 이으면 앞 구독을 끊고, undefined면 끊기만 한다(Game은 페이지와 수명이 같아 따로 해지하지 않는다).
+   */
+  connectUploader(uploader: ChallengeUpload | undefined): void {
+    this.onlineRank.connect(uploader);
+  }
+
+  /** 결과 판의 판이 아직 올라가지 않았으면(올리는 중·실패) 그 판 — 계정 화면에서 다시 로그인한 직후 uploader.flush(이것)이 먼저 올린다(App afterLogin). */
+  onlineRun(): RunRef | undefined {
+    return this.onlineRank.waiting();
+  }
+
+  /** 레이스 결과표가 떠 있으면 아래 한 줄을 다시 묻는다(App: 로그인 상태가 바뀔 때 — 로그인하면 손님 안내가 사라진다). 표는 다시 그리지 않는다. */
+  refreshResultNote(): void {
+    this.hud.setResultNote(this.resultNote?.());
+  }
+
+  /**
+   * 지금 로그인 상태인가(App: 처음 한 번 + 바뀔 때마다): 기록 도전 결과 판의 「못 올림」 줄을 로그아웃 상태면 「다시 로그인하면 올립니다」로
+   * (순위 상태 종류는 그대로 — 결과 판이 떠 있으면 그 줄만 다시 쓴다).
+   */
+  setSignedIn(signedIn: boolean): void {
+    this.hud.setSignedIn(signedIn);
+  }
+
+  /**
+   * 지금(또는 방금 끝낸) 기록 도전의 코스(트랙 × 노면) — 결과 화면의 「L 랭킹」. 결과 판의 올림 상태가 아니라 이 판의 설정에서 읽는다
+   * (저장하지 못한 판에서도 맞게 — 계획 5.5 인계). 기록 도전 중이 아니면 undefined.
+   */
+  challengeCourse(): { trackId: string; surface: Surface } | undefined {
+    return this.kind === 'challenge' ? this.challenge?.course : undefined;
+  }
+
+  /** 기록 도전 결과 판이 떠 있는지 — 결과 화면의 L 키(랭킹). */
+  onlineResultShown(): boolean {
+    return this.onlineRank.shown();
+  }
+
+  /** 결과 판이 뜨거나 사라질 때마다(결과 화면이 조작 안내 줄의 L을 고친다). 돌려주는 함수로 끊는다. */
+  onOnlineResult(fn: () => void): () => void {
+    return this.onlineRank.onChange(fn);
+  }
+
+  /** 결과표·기록 도전 결과 판을 걷는다: 걷힌 결과 판의 순위 답이 늦게 와도 다음 판에 붙지 않게 잊는다. */
+  private hideResults(): void {
+    this.hud.hideResults();
+    this.onlineRank.close();
   }
 
   /**
@@ -1038,7 +1183,12 @@ export class Game {
     this.hud.setSolo(challenge);
     this.hint.setRetryKey(challenge ? retryKeyLabel() : undefined);
     if (challenge) return;
+    // setSolo(false)가 결과 판도 걷었다.
+    this.onlineRank.close();
     this.introHold = false;
+    this.targetHold = false;
+    this.recordsWait.cancel();
+    this.holdSince = undefined;
     this.ghostToken++;
     this.ghost?.hide();
     this.hud.setGhostTag(null);
@@ -1156,6 +1306,8 @@ export class Game {
     // 이름표는 HUD 좌표(CSS px)에 놓는다: 프레임마다 읽지 않게 여기서만 잰다.
     this.viewport.w = this.uiRoot.clientWidth || w;
     this.viewport.h = this.uiRoot.clientHeight || h;
+    // 메뉴 배경 카메라: 랭킹 구도는 창 크기에 따라 판을 비켜 둔다.
+    this.stage.setViewport(this.viewport.w, this.viewport.h);
     // 창 크기가 바뀌면 화면비(투영)가 바뀌어 지난 프레임 기록으로는 움직임을 잘못 잰다: 다음 한 프레임은 번지지 않게.
     // (해상도 자동 조절은 투영이 그대로라 기록을 이어 쓴다.)
     this.pipeline.motionBlur?.resetHistory();
@@ -1307,7 +1459,7 @@ export class Game {
     // 메뉴 배경은 늘 레이스 그리드(기록 도전 표시·반투명한 차를 걷는다). 기록 도전 묶음은 남겨 같은 조건으로 다시 오면 이어 쓴다.
     this.setKind('race');
     this.hud.setVisible(false);
-    this.hud.hideResults();
+    this.hideResults();
     this.hud.setCinema(false);
     this.cinema.clear();
     this.hint.setVisible(false);
@@ -1374,9 +1526,14 @@ export class Game {
     this.stageFresh = true;
   }
 
-  /** 메뉴 화면이 바뀌었다: 배경 카메라 구도를 그 화면에 맞춘다(일시정지·결과는 레이스 장면 위라 해당 없음). */
+  /**
+   * 메뉴 화면이 바뀌었다: 배경 카메라 구도를 그 화면에 맞춘다. 레이스 장면 위의 메뉴(일시정지·결과, 결과 화면에서 연 계정·랭킹)는
+   * 메뉴 카메라를 쓰지 않으니 구도·상대 차 표시를 건드리지 않는다 — 결과 화면에서 랭킹(구도가 있는 화면)를 열어도 결승 장면 그대로다.
+   * 메뉴로 돌아올 때는 showMenu가 메뉴 모드로 바꾼 뒤 메뉴가 화면을 연다(그때 구도가 맞춰진다).
+   */
   setMenuStage(screen: MenuScreen): void {
     this.menuStage = screen;
+    if (this.mode !== 'menu') return;
     this.stageRivals = stageRivalsAfter(screen, this.stageRivals);
     // 차고에 들어올 때 타던 차는 보관함에서 밀려나지 않게 한다: 여러 대를 둘러보다 되돌아가도 바로 나온다.
     if (screen === 'garage') this.carModels.pin(this.carKey());
@@ -1623,7 +1780,12 @@ export class Game {
     const focus = stageFocus(pose, this.stage.stageCar, this.stageFocus);
     this.pipeline.setFocus(focus.start, focus.range, focus.strength);
     // 미리 디코드해 둔 하늘 사진을 프레임마다 띠 하나씩 올린다(화면 전환·미리보기 적용 중에는 쉰다).
-    this.env.warmSkies(dt, !this.stage.moving && !this.preview.pending);
+    const idle = !this.stage.moving && !this.preview.pending;
+    const uploaded = this.env.warmSkies(dt, idle);
+    // 반투명한 차 되살리기도 쉬는 프레임에만, 첫 화면이 다 열린 뒤에(그 전에는 플레이어 차·하늘을 받고 화면 주기를 잰다). 보이는 날씨의 노면부터.
+    // 하늘 띠를 올린 프레임·조건 미리보기를 적용한 프레임(반사맵 굽기)엔 쉰다(무거운 일은 한 프레임에 하나).
+    const ghosts = this.ghosts?.();
+    if (ghosts) this.rebuilds.menuFrame(idle && !uploaded && next === undefined && !this.reveal, ghosts, surfaceOf(this.weather));
     cam.position.set(p.position.x, p.position.y, p.position.z);
     cam.lookAt(p.look.x, p.look.y, p.look.z);
     cam.fov = p.fov;
@@ -1671,13 +1833,14 @@ export class Game {
   }
 
   /**
-   * 재도 되는 메뉴 프레임: 첫 화면 열기·차 바꾸기·화면 전환·조건·트랙·그리드 미리보기·하늘 사진 미리 받기·상대 차 원본 받기 중이
+   * 재도 되는 메뉴 프레임: 첫 화면 열기·차 바꾸기·화면 전환·조건·트랙·그리드 미리보기·하늘 사진 미리 받기·상대 차 원본 받기·반투명한 차 되살리기 중이
    * 아니고, 하늘이 자리 잡았고, 해상도 자동 조절이 올려 보는 중이 아니고, 탭이 보인다(단계를 바꾼 직후는 표본기가 warmup으로 거른다).
    */
   private perfQuiet(): boolean {
     return (
       !this.drs.testing &&
       !this.env.warmingSkies &&
+      !this.rebuilds.busy &&
       this.env.skySettled &&
       this.rivals.loadingTemplates === 0 &&
       !this.reveal &&
@@ -1767,7 +1930,8 @@ export class Game {
       window.addEventListener('keydown', (e) => {
         if (e.repeat) return;
         if (e.code !== 'F4') {
-          if (this.devKeys) this.onConditionKey(e.code);
+          // 튜닝 패널의 숫자 칸에 친 1~7은 글자다.
+          if (this.devKeys && !isTyping(e)) this.onConditionKey(e.code);
           return;
         }
         e.preventDefault();
@@ -1793,6 +1957,7 @@ export class Game {
   }
 
   private frame(time: number): void {
+    this.frameAt = time;
     const interval = this.updateResolution(time);
     this.timer.update(time);
     const real = Math.min(this.timer.getDelta(), 0.1) * this.timeScale;
@@ -1990,8 +2155,14 @@ export class Game {
     const session = this.session;
     // 기록 도전: 결승선은 SoloRun이 틱 단위로 잰다 → 그 랩 시각으로 세션을 끝낸다(세션 랩 수는 Infinity라 스스로 끝나지 않는다).
     if (c?.run.lapMs !== undefined && session.phase !== 'finished') session.finishPlayer(c.run.lapMs);
-    // 시네마틱 동안·기록 도전 안내 카드가 떠 있는 동안은 신호등 카운트다운을 시작하지 않는다.
-    if (this.show.clockRunning && !this.introHold) session.update(dt);
+    // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기)은 신호등 카운트다운을 시작하지 않는다.
+    if (c) this.holdStart(c);
+    const held = this.introHold || this.targetHold;
+    // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
+    if (this.targetHold) this.holdSince ??= this.frameAt;
+    else this.holdSince = undefined;
+    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt));
+    if (this.show.clockRunning && !held) session.update(dt);
     const pp = session.entrants[0]!.progress;
     if (!c) {
       if (pp.lapDone && session.phase === 'racing') this.hud.notify(pp.lapsDone === this.laps - 1 ? 'FINAL LAP' : `LAP ${pp.lapsDone}  ${formatLapTime(pp.lastLapMs)}`, 'info');
@@ -2023,7 +2194,7 @@ export class Game {
     for (const ev of this.show.update(real, session.phase)) this.onShowEvent(ev);
     // 관중 흥분도: 시네마틱·신호등 대기에 술렁이고(박수·일부 기립), 결승에 일어나 환호한다.
     CROWD_HYPE.value = stepCrowdHype(CROWD_HYPE.value, crowdHypeTarget(this.show.phase, session.lightsOn), real);
-    const counting = session.phase === 'countdown' && this.show.phase === 'grid' && !this.introHold;
+    const counting = session.phase === 'countdown' && this.show.phase === 'grid' && !held;
     this.hud.setStart(session.lightsOn, counting, real, counting && this.gantryInView());
     this.gantryLights?.set(counting ? session.lightsOn : 0);
     this.updateShowScreen();
@@ -2077,7 +2248,9 @@ export class Game {
       st.lastLapMs = undefined;
       st.position = undefined;
       st.totalCars = 1;
-      this.hud.setLapNote(c.opponent ? undefined : FIRST_RUN_NOTE);
+      // 「첫 기록」은 그 코스의 첫 판만: 목표를 기다리는 동안(내 기록 받기 · 조작 기록 받기 · 되살리기), 목표를 모르고 출발한 판(내 기록을 받지 못했다),
+      // 칸 최고가 있는데 반투명한 차로 풀지 못한 판(조작 기록을 받지 못함 · 되살리지 못함)은 띄우지 않는다.
+      this.hud.setLapNote(c.opponent || !c.firstRun || this.targetHold || c.targetUnknown ? undefined : FIRST_RUN_NOTE);
     } else {
       st.drift = this.drift;
       st.slipstream = session.phase === 'racing' ? this.slip : 0;

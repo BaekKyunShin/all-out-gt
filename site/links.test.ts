@@ -16,6 +16,12 @@ describe('withLastCar', () => {
     expect(withLastCar(`${O}/play/?fullscreen=1`, 'bmw-m4')).toBe(`${O}/play/?fullscreen=1`);
     expect(withLastCar(`${O}/play/?fullscreen=1&track=coast`, 'bmw-m4')).toBe(`${O}/play/?fullscreen=1&track=coast&car=bmw-m4`);
   });
+  it('처음 화면(screen=account, 로그인 단추)만 붙은 링크도 메뉴로 가는 링크다 — 차를 붙이면 메뉴를 건너뛰어 바로 달리니 그대로', () => {
+    expect(withLastCar(`${O}/play/?screen=account`, 'bmw-m4')).toBe(`${O}/play/?screen=account`);
+    expect(withLastCar(`${O}/play/?fullscreen=1&screen=account`, 'bmw-m4')).toBe(`${O}/play/?fullscreen=1&screen=account`);
+    expect(firstCar(`${O}/play/?screen=account`, 'bmw-m4')).toBe('bmw-m4');
+    expect(firstCar(`${O}/play/?screen=account`, undefined)).toBeUndefined();
+  });
 });
 
 describe('firstCar', () => {

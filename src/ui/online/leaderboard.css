@@ -1,0 +1,350 @@
+/*
+ * 랭킹 판(leaderboardView.ts). 토큰은 ../kit/tokens.css, 트랙 머리·세그먼트 모양은 킷 그대로.
+ * 표가 왼쪽 단(540u)보다 넓어 가림막이 풀리는 자리까지 나가므로 맨 글자가 아니라 흐린 유리 판(.k-panel과 같은 바탕) 위에 놓는다 —
+ * 가장 가까운 형제인 레이스 결과표(HUD)와 같은 그릇이다. 판은 왼쪽 정렬선에서 시작하고 차(장면 오른쪽)는 비켜 둔다.
+ */
+.ol-lb {
+  --row-pad: calc(16 * var(--u));
+  --row-h: max(28px, calc(44 * var(--u)));
+  /* 열 이름 줄의 높이(아래 여백·헤어라인 포함 — 전역 box-sizing: border-box. 표 자리 높이를 정해 두려고 — 아래 .ol-lb__body)와 그 안의 아래 여백. */
+  --cols-h: max(26px, calc(32 * var(--u)));
+  --cols-pad: calc(10 * var(--u));
+  /* 10위 밖 내 줄 앞의 「⋮」 줄 높이. */
+  --more-h: max(14px, calc(22 * var(--u)));
+  position: relative;
+  box-sizing: border-box;
+  /* 주행 보조 열을 뺀 만큼(사용자 결정 2026-12-13) 좁혀 메뉴 차를 덜 가린다(940u → 840u). */
+  /* 이 폭 공식은 src/app/menuStage.ts의 boardEdge(랭킹 화면 카메라 구도)에 그대로 옮겨 두었다 — 고치면 함께(leaderboard.browser.test.ts가 지킨다). */
+  width: min(max(710px, calc(840 * var(--u))), calc(100vw - 2 * var(--safe-x)));
+  padding: calc(26 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
+  border-radius: var(--r-panel);
+  /* 빽빽한 숫자 표라 킷 패널(--graphite .72)보다 한 단계 짙게 — 뒤 장면의 흰 차선이 글자 사이로 비치지 않게(결과표 .78과 같은 결). */
+  background: rgba(var(--ink-rgb), 0.82);
+  -webkit-backdrop-filter: var(--panel-blur);
+  backdrop-filter: var(--panel-blur);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+/*
+ * 표 자리: 늘 「열 이름 + 10줄 + ⋮ + 내 줄」 높이(가장 긴 순위표)로 고정 — 줄이 적으면 아래는 판 바탕만(표는 위에 붙는다).
+ * 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴이어도 판이 출렁이지 않는다(5.8 검토).
+ */
+.ol-lb__body {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--cols-h) + 11 * var(--row-h) + var(--more-h));
+}
+
+/* ── 머리: 트랙(지도 · 이름 · 노면 · 인원) │ 등급 탭 ─────────────────────── */
+.ol-lb__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-24);
+  padding: 0 calc(var(--row-pad) - 16 * var(--u)) calc(18 * var(--u));
+}
+
+.ol-lb__track {
+  flex: 1 1 auto;
+}
+
+/* 등급 탭: 세그먼트 모양(킷)을 그대로, 포커스 판 없이 ←→·클릭으로 바로 바뀐다. 칸은 같은 폭. */
+.ol-lb__tabs {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max(52px, calc(72 * var(--u)));
+  gap: var(--s-4);
+}
+
+.ol-lb__tab {
+  appearance: none;
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: color var(--t-plate) var(--ease);
+}
+
+.ol-lb__tab:not(.is-selected):hover {
+  color: rgba(var(--paper-rgb), 0.86);
+}
+
+.ol-lb__tab:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+/*
+ * ── 표: 순위 │ 닉네임 │ 차 │ 기록 │ 차이 ──
+ * 줄은 표의 열을 물려받는다(subgrid — 레이스 결과표와 같은 방법). 줄의 좌우 여백(내 줄 흰 판의 안쪽 여백)은 물려받은 양끝 칸에서
+ * 빠지므로 양끝 칸에 그만큼 더해 둔다. 숫자 열(기록·차이)은 오른쪽 끝을 맞춘다.
+ */
+.ol-lb__table {
+  /* 메달(약 25u 폭) + 틈 + 한 자리 숫자, 또는 「12,345」가 들어가는 폭. */
+  --c-rank: max(48px, calc(66 * var(--u)));
+  --c-car: max(124px, calc(164 * var(--u)));
+  --c-time: max(76px, calc(116 * var(--u)));
+  --c-gap: max(64px, calc(96 * var(--u)));
+  display: grid;
+  grid-template-columns:
+    calc(var(--c-rank) + var(--row-pad)) minmax(0, 1fr) var(--c-car) var(--c-time)
+    calc(var(--c-gap) + var(--row-pad));
+  column-gap: var(--s-16);
+}
+
+.ol-lb__cols,
+.ol-lb__row,
+.ol-lb__more {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 0 var(--row-pad);
+}
+
+/* subgrid가 없는 브라우저: 같은 열 폭을 줄마다 다시 적는다. */
+@supports not (grid-template-columns: subgrid) {
+  .ol-lb__cols,
+  .ol-lb__row,
+  .ol-lb__more {
+    grid-template-columns: var(--c-rank) minmax(0, 1fr) var(--c-car) var(--c-time) var(--c-gap);
+    column-gap: var(--s-16);
+  }
+}
+
+.ol-lb__cols {
+  height: var(--cols-h);
+  padding-bottom: var(--cols-pad);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--mute);
+}
+
+.ol-lb__c {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.ol-lb__col0,
+.ol-lb__col3,
+.ol-lb__col4,
+.ol-lb__time,
+.ol-lb__gap {
+  text-align: right;
+}
+
+.ol-lb__row {
+  height: var(--row-h);
+  border-radius: var(--r-plate);
+  animation: ol-row-in 0.4s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+.ol-lb__row + .ol-lb__row {
+  box-shadow: inset 0 1px 0 var(--hair);
+}
+
+/* 1~10위가 차례로(40ms) 떠오른다 — 메뉴 화면 진입과 같은 간격. */
+.ol-lb__row:nth-child(2) { animation-delay: 0.04s; }
+.ol-lb__row:nth-child(3) { animation-delay: 0.08s; }
+.ol-lb__row:nth-child(4) { animation-delay: 0.12s; }
+.ol-lb__row:nth-child(5) { animation-delay: 0.16s; }
+.ol-lb__row:nth-child(6) { animation-delay: 0.2s; }
+.ol-lb__row:nth-child(7) { animation-delay: 0.24s; }
+.ol-lb__row:nth-child(8) { animation-delay: 0.28s; }
+.ol-lb__row:nth-child(9) { animation-delay: 0.32s; }
+.ol-lb__row:nth-child(10) { animation-delay: 0.36s; }
+.ol-lb__row:nth-child(n + 11) { animation-delay: 0.4s; }
+
+/* 보던 판을 바꿔 그릴 때(다시 물은 답 — leaderboardView still): 줄이 다시 떠오르면 표 전체가 깜빡인다. */
+.ol-lb[data-still] .ol-lb__row {
+  animation: none;
+}
+
+@keyframes ol-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8 * var(--u)));
+  }
+}
+
+/*
+ * 순위: 좁은 숫자, 오른쪽 끝 맞춤(「1」과 「1,284」의 끝자리가 한 줄에 선다). 4위부터는 흐리게,
+ * 1~3위는 숫자 왼쪽에 금·은·동 메달(medal.css)을 두고 숫자는 흰색으로 — 메달과 숫자가 겹치지 않는다.
+ */
+.ol-lb__rank {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(10 * var(--u));
+  font-size: max(15px, calc(21 * var(--u)));
+  color: var(--mute);
+}
+
+.ol-lb__row.is-podium .ol-lb__rank {
+  color: var(--paper);
+}
+
+.ol-lb__rank .ol-medal {
+  order: -1;
+}
+
+.ol-lb__nick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: max(15px, calc(19 * var(--u)));
+  font-weight: 600;
+  color: var(--paper);
+}
+
+/* 차: (「전체」 탭에서만) 등급 글자(폭이 같아 이름이 위아래로 맞는다) + 짧은 이름 */
+.ol-lb__car {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  overflow: hidden;
+}
+
+.ol-lb__carname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-14);
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.86);
+}
+
+/* 등급: 테두리 없는 넓은 글꼴 글자 하나(키캡처럼 보이지 않게), 고정 폭. */
+.ol-cls {
+  flex: none;
+  width: max(13px, calc(17 * var(--u)));
+  font-size: var(--fs-14);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--mute);
+}
+
+.ol-lb__time {
+  font-size: max(15px, calc(22 * var(--u)));
+  color: var(--paper);
+}
+
+/* 1위 시각 = 이 순위표의 최고(전체 최고 보라 — 숫자에만) */
+.ol-lb__time.is-leader {
+  color: var(--best);
+}
+
+.ol-lb__gap {
+  font-size: var(--fs-16);
+  font-weight: 500;
+  color: var(--mute);
+}
+
+/* ── 내 줄: 흰 판(레이스 결과표의 내 줄과 같다). 보라는 흰 바탕에서도 읽히게 짙게 ── */
+.ol-lb__row.is-me {
+  background: var(--paper);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.ol-lb__row.is-me + .ol-lb__row {
+  box-shadow: none;
+}
+
+.ol-lb__row.is-me :is(.ol-lb__rank, .ol-lb__nick, .ol-lb__time) {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ol-lb__row.is-me :is(.ol-lb__carname, .ol-lb__gap) {
+  color: rgba(var(--ink-rgb), 0.74);
+}
+
+.ol-lb__row.is-me .ol-cls {
+  color: rgba(var(--ink-rgb), 0.74);
+}
+
+.ol-lb__row.is-me .ol-lb__time.is-leader {
+  color: var(--best-ink);
+}
+
+/* 10위 밖의 내 줄 앞: 건너뛴 줄들 */
+.ol-lb__more {
+  height: var(--more-h);
+  font-size: var(--fs-16);
+  line-height: 1;
+  color: var(--faint);
+}
+
+.ol-lb__dots {
+  grid-column: 1;
+  /* 순위 숫자와 같은 오른쪽 끝에. */
+  text-align: right;
+}
+
+/* ── 빈 순위표 · 못 불러옴: 표 자리(위 .ol-lb__body)를 채운 가운데에 한 줄 ── */
+.ol-lb__msg {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-24);
+  padding: 0 var(--row-pad);
+  border-top: 1px solid var(--hair);
+  text-align: center;
+}
+
+.ol-lb__msgline {
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  color: var(--paper);
+}
+
+/* ── 불러오는 중: 같은 짜임의 빈 막대(킷 .k-skel) 열 줄 ── */
+.ol-lb__row.is-skel {
+  animation: none;
+}
+
+.ol-lb__rank .k-skel {
+  width: 50%;
+}
+
+.ol-lb__car .k-skel {
+  width: 70%;
+}
+
+.ol-lb__time .k-skel {
+  width: 80%;
+  margin-left: auto;
+}
+
+.ol-lb__gap .k-skel {
+  width: 64%;
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-lb__row {
+    animation-name: k-fade;
+  }
+
+  .ol-lb__tab {
+    transition: none;
+  }
+}
+
+/* 화면 안의 자리(메뉴 화면 `leaderboard`): 제목 아래, 왼쪽 정렬선에서 — 다른 메뉴 화면의 본문(.mn-body)과 같은 위쪽 선. */
+.ol-lb-place {
+  position: absolute;
+  left: var(--safe-x);
+  top: calc(156 * var(--u));
+}

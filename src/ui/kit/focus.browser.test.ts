@@ -212,6 +212,52 @@ describe('FocusScope — 포커스 자리(mark): 다시 그린 화면에서 같�
     scope.reset(screen, null, mark);
     expect(scope.current).toBe(again[0]);
   });
+
+  /** 위에 버튼 하나 + 버튼 줄(묶음) 하나: 줄의 단추는 상태에 따라 숨는다(설정 「계정」 줄 — 로그인 ↔ 로그아웃 · 계정 지우기). */
+  const drawRow = (): { top: HTMLButtonElement; login: HTMLButtonElement; logout: HTMLButtonElement; remove: HTMLButtonElement } => {
+    screen.replaceChildren();
+    const top = button(screen, '위', noop);
+    const row = document.createElement('div');
+    row.dataset.navGroup = '';
+    row.style.cssText = 'display:flex;gap:8px';
+    screen.append(row);
+    const login = button(row, '로그인', noop);
+    const logout = button(row, '로그아웃', noop);
+    const remove = button(row, '계정 지우기', noop);
+    login.dataset.navEntry = '';
+    logout.dataset.navEntry = '';
+    return { top, login, logout, remove };
+  };
+
+  it('떠날 때의 항목이 숨었으면(그 줄의 모양이 바뀜) 같은 묶음의 받는 칸 — initial보다 먼저', () => {
+    let r = drawRow();
+    r.logout.hidden = true;
+    r.remove.hidden = true;
+    scope.reset(screen, r.top);
+    scope.focus(r.login);
+    const mark = scope.mark();
+    // 돌아와 보니 로그인했다: 로그인 단추는 숨고 로그아웃 · 계정 지우기
+    r = drawRow();
+    r.login.hidden = true;
+    scope.reset(screen, r.top, mark);
+    expect(scope.current).toBe(r.logout);
+    // 계정 지우기에서 떠났는데 돌아와 보니 로그인 전: 보이는 하나(로그인)
+    scope.focus(r.remove);
+    const mark2 = scope.mark();
+    r = drawRow();
+    r.logout.hidden = true;
+    r.remove.hidden = true;
+    scope.reset(screen, r.top, mark2);
+    expect(scope.current).toBe(r.login);
+  });
+
+  it('받는 칸이 숨어 있으면 받는 칸으로 치지 않는다(처음 포커스 · 묶음 안의 보이는 칸)', () => {
+    const r = drawRow();
+    r.top.remove();
+    r.login.hidden = true;
+    scope.reset(screen);
+    expect(scope.current).toBe(r.logout);
+  });
 });
 
 describe('FocusScope — 묶음(세그먼트)', () => {
@@ -461,6 +507,19 @@ describe('FocusScope — 마우스', () => {
     expect(picked).toEqual([]);
   });
 
+  it('포인터가 떠날 때 돌아갈 받는 칸이 숨어 있으면 건너뛰고 보이는 고른 칸으로', () => {
+    button(screen, '하나', noop);
+    const seg = seg3();
+    // 문서 앞쪽에 숨은 받는 칸
+    seg.options[0]!.dataset.navEntry = '';
+    seg.options[0]!.hidden = true;
+    scope.reset(screen);
+    pointTo(seg.options[2]!);
+    expect(scope.current).toBe(seg.options[2]);
+    pointAt(700, 500);
+    expect(scope.current).toBe(seg.options[1]);
+  });
+
   it('묶음 안의 틈(칸 사이)을 지나는 동안에는 올려 둔 칸에 그대로 있다', () => {
     const seg = seg3();
     seg.el.style.cssText = 'display:flex;gap:40px;padding:10px';
@@ -488,6 +547,30 @@ describe('FocusScope — 마우스', () => {
     pointTo(seg.options[0]!);
     pointTo(a);
     expect(scope.current).toBe(a);
+  });
+
+  it('글을 쓰는 칸에 있는 동안은 포인터를 움직이기만 해서는 포커스를 옮기지 않는다(치던 글자가 다른 칸·단추로 새지 않게) — 누르면 옮긴다', async () => {
+    const field = document.createElement('input');
+    field.type = 'password';
+    field.className = 'k-f';
+    screen.append(field);
+    const ok = button(screen, '보내기', noop);
+    scope.reset(screen, field);
+    expect(document.activeElement).toBe(field);
+    pointTo(ok);
+    expect(scope.current).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect(ok.classList.contains('is-focus')).toBe(false);
+    await userEvent.type(field, 'ab');
+    expect(field.value).toBe('ab');
+    // 누르면 그대로 옮긴다
+    await userEvent.click(ok);
+    expect(scope.current).toBe(ok);
+    expect(document.activeElement).toBe(ok);
+    // 칸을 떠난 뒤에는 다시 올리기만 해도 옮긴다
+    const other = button(screen, '하나 더', noop);
+    pointTo(other);
+    expect(scope.current).toBe(other);
   });
 
   it('포인터가 화면 밖으로 나가도 고른 칸으로 돌아간다', () => {

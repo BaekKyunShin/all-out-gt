@@ -8,7 +8,11 @@ export type PerfCheck = 'auto' | 'off' | 'slow';
 /** 달리는 종류: race(레이스) · challenge(기록 도전 — 혼자 한 바퀴를 내 최고 기록의 반투명한 차와). */
 export type RaceMode = 'race' | 'challenge';
 
+/** 주소로 처음 열 수 있는 메뉴 화면. */
+export type StartScreen = 'account';
+
 const TIMES: readonly TimeOfDay[] = ['day', 'sunset', 'night'];
+const START_SCREENS: readonly StartScreen[] = ['account'];
 const WEATHERS: readonly Weather[] = ['clear', 'rain', 'fog', 'snow'];
 
 /** URL로 특정 장면을 바로 여는 개발·테스트용 옵션. */
@@ -24,7 +28,11 @@ export interface LaunchParams {
   opponents?: number;
   debug: boolean;
   autostart: boolean;
-  screen?: string;
+  /**
+   * 메뉴로 시작할 때 처음 열 화면(screen). 지금은 계정 화면(account — 랜딩의 로그인 단추)뿐: 메인 위에 연다(App.firstScreen).
+   * 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다.
+   */
+  screen?: StartScreen;
   /** 플레이어 차를 AI가 운전(시험·데모). */
   autopilot: boolean;
   /** 시뮬레이션 배속(시험용, 1~8). */
@@ -92,7 +100,7 @@ export function parseLaunchParams(search: string): LaunchParams {
     opponents: intParam(q.get('ai'), 0, 7),
     debug: flag(q, 'debug'),
     autostart: flag(q, 'autostart'),
-    screen: q.get('screen') ?? undefined,
+    screen: pickOne(q.get('screen'), START_SCREENS),
     autopilot: flag(q, 'autopilot'),
     timeScale: intParam(q.get('timescale'), 1, 8) ?? 1,
     devModel: flag(q, 'devmodel'),

@@ -96,7 +96,7 @@ describe('설정 — 포커스한 값의 설명', () => {
     const screen = m.$('.mn-screen')!;
     const sheet = m.$('.mn-set__sheet')!;
     await press('{ArrowDown}');
-    expect(head()).toEqual(['주행 보조', '전체']);
+    expect(head()).toEqual(['주행 보조', '모두 켬']);
     expect(view().id).toBe('mn-set-assists');
     expect(view().querySelector('.mn-set__dnote')).toBeNull();
     expect(m.texts('.mn-set__row.is-active .mn-set__name')).toEqual(['주행 보조']);

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { STOCK_PAINT } from '../save/ghostStore';
 import { SIM_STEP } from '../sim/step';
-import { CHALLENGE_SHOW, FIRST_RUN_NOTE, STOCK_PAINT, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
+import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
 
 const STEP_MS = SIM_STEP * 1000;
 

@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { DEG, angleDelta } from '../core/math';
 import { CARS } from '../data/cars';
+import { TRACKS } from '../data/tracks';
 import { newPose, type CarPose } from '../render/camera/cinematic';
 import { focusCoc } from '../render/core/focusMath';
+import { gridSlots } from '../sim/race/session';
+import { buildTrack } from '../sim/track/track';
 import {
   MENU_SHOTS,
   MenuStage,
   STAGE,
   STAGE_SCREENS,
   Settled,
+  boardEdge,
+  shotFor,
   inCameraZone,
   isStageScreen,
   newStagePose,
@@ -108,8 +113,11 @@ function stageOf(screen: StageScreen, car = TALL, aspect = 16 / 9): MenuStage {
 }
 
 describe('메뉴 배경 구도', () => {
-  it('구도 영역은 UI가 놓이는 곳(왼쪽 40%, 차고는 아래 22%)과 화면 가장자리를 피한다', () => {
-    for (const screen of STAGE_SCREENS) expect(inside(MENU_SHOTS[screen].frame, safeArea(screen), 0), screen).toBe(true);
+  it('구도 영역은 UI가 놓이는 곳(왼쪽 40%, 차고는 아래 22%)과 화면 가장자리를 피한다(랭킹만 오른쪽 화면 밖으로 반쯤 — 아래 따로)', () => {
+    for (const screen of STAGE_SCREENS) {
+      const safe = safeArea(screen);
+      expect(inside(MENU_SHOTS[screen].frame, safe, 0), screen).toBe(true);
+    }
     // 왼쪽 단 본문(33%)과 차 사이에 숨 쉴 틈이 있고, 가림막은 화면 절반 남짓에서 풀린다.
     expect(STAGE.uiBody).toBeCloseTo(0.33, 2);
     expect(STAGE.uiLeft).toBeGreaterThanOrEqual(STAGE.uiBody + 0.06);
@@ -211,6 +219,100 @@ describe('메뉴 배경 구도', () => {
         expect((box.x0 + box.x1) / 2).toBeGreaterThan(0.6);
         expect((box.y0 + box.y1) / 2).toBeGreaterThan(0.6);
       }
+  });
+
+  it('랭킹 판이 끝나는 곳(boardEdge — leaderboard.css의 .ol-lb): 판이 최소 폭 710px에서 멈춰 작은 창일수록 화면을 더 덮는다', () => {
+    expect(boardEdge(1920, 1080)).toBeCloseTo(0.4875, 3);
+    expect(boardEdge(2560, 1440)).toBeCloseTo(0.4875, 3);
+    expect(boardEdge(1280, 720)).toBeCloseTo(0.611, 3);
+    expect(boardEdge(1024, 768)).toBeCloseTo(0.764, 3);
+    // 1280×720부터 기록 화면 구도(차 54% 오른쪽)로는 차 앞이 판 밑에 든다.
+    expect(boardEdge(1280, 720)).toBeGreaterThan(MENU_SHOTS.records.frame.x0);
+  });
+
+  it('랭킹: 넓은 창은 기록 화면과 같은 구도(확정 시안 — 판 오른쪽에 차가 온전히 크게), 판이 차 자리를 덮는 좁은 창만 차를 오른쪽으로 민다', () => {
+    const base = MENU_SHOTS.leaderboard;
+    expect(base).toEqual(MENU_SHOTS.records);
+    for (const [w, h] of [
+      [1920, 1080],
+      [2560, 1440],
+      [1600, 1200],
+    ] as const)
+      expect(shotFor('leaderboard', w, h), `${w}×${h}`).toEqual(base);
+    // 다른 화면은 창 크기와 상관없다.
+    for (const screen of STAGE_SCREENS) if (screen !== 'leaderboard') expect(shotFor(screen, 1024, 768), screen).toBe(MENU_SHOTS[screen]);
+    // 답은 고쳐 쓰는 같은 객체라 복사해 둔다.
+    const at1280 = { ...shotFor('leaderboard', 1280, 720).frame };
+    const at1024 = { ...shotFor('leaderboard', 1024, 768).frame };
+    expect(at1280.x0).toBeGreaterThan(base.frame.x0);
+    expect(at1024.x0).toBeGreaterThan(at1280.x0);
+    // 민 만큼 조금 작게(아주 좁은 창에서도 차가 반 넘게 화면 밖으로 나가지 않게), 위아래 자리는 그대로.
+    expect(at1024.x1 - at1024.x0).toBeLessThan(at1280.x1 - at1280.x0);
+    expect(at1280.x1 - at1280.x0).toBeLessThan(base.frame.x1 - base.frame.x0);
+    expect([at1024.y0, at1024.y1]).toEqual([base.frame.y0, base.frame.y1]);
+  });
+
+  it('랭킹: 창 크기마다 차는 판이 끝나는 곳보다 오른쪽, 넓을수록 온전하다(1280×720 거의 다 · 1024×768도 3분의 2 넘게 화면 안)', () => {
+    const views: [number, number, number][] = [
+      // 폭 · 높이 · 화면 안에 있어야 하는 차 상자 비율
+      [1920, 1080, 1],
+      [2560, 1440, 1],
+      [1440, 900, 1],
+      [1366, 768, 0.97],
+      [1280, 720, 0.95],
+      [1280, 1024, 0.95],
+      [1024, 768, 0.6],
+    ];
+    for (const [w, h, visible] of views) {
+      const shot = shotFor('leaderboard', w, h);
+      for (const spec of CARS)
+        for (const time of [0, shot.period / 4, shot.period / 2, (shot.period * 3) / 4]) {
+          const car = stageCar(spec);
+          const box = screenBox(solveShot(shot, car, w / h, ROOM, time, newStagePose()), car, w / h);
+          const at = `${w}×${h} ${spec.id} t=${time}`;
+          expect(box.x0, at).toBeGreaterThan(boardEdge(w, h));
+          expect(Math.min(1, (1 - box.x0) / (box.x1 - box.x0)), at).toBeGreaterThanOrEqual(visible);
+        }
+    }
+  });
+
+  it('랭킹: 실제 트랙의 출발 그리드(모든 칸 — 열린 쪽 17.5m 남짓)에서 창 크기마다 차 12종이 구도 영역에 든다', () => {
+    for (const def of TRACKS) {
+      const track = buildTrack(def.layout);
+      for (const slot of gridSlots(8, def.startS, track.length)) {
+        const i = ((Math.round(slot.s / track.spacing) % track.count) + track.count) % track.count;
+        const room = openSide(slot.lateral, track.wallLeft[i]!, track.wallRight[i]!);
+        for (const [w, h] of [
+          [1920, 1080],
+          [1280, 720],
+          [1024, 768],
+          [1024, 576],
+        ] as const) {
+          const shot = shotFor('leaderboard', w, h);
+          for (const spec of CARS) {
+            const car = stageCar(spec);
+            const box = screenBox(solveShot(shot, car, w / h, room, 0, newStagePose()), car, w / h);
+            expect(inside(box, shot.frame), `${def.id} ${w}×${h} ${spec.id}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('창 크기를 바꾸면(setViewport) 랭킹 구도가 다음 프레임부터 따라간다 — 다른 화면은 그대로', () => {
+    const s = stageOf('leaderboard', TALL);
+    s.setViewport(1920, 1080);
+    const wide = screenBox({ ...s.update(0, 16 / 9) }, TALL, 16 / 9);
+    expect(wide.x0).toBeLessThan(boardEdge(1280, 720));
+    s.setViewport(1280, 720);
+    const narrow = screenBox({ ...s.update(0, 16 / 9) }, TALL, 16 / 9);
+    expect(narrow.x0).toBeGreaterThan(boardEdge(1280, 720));
+    expect(s.moving).toBe(false);
+    const r = stageOf('records', TALL);
+    r.setViewport(1920, 1080);
+    const a = { ...r.update(0, 16 / 9) };
+    r.setViewport(1024, 768);
+    expect(eyeDistance(a, r.update(0, 16 / 9))).toBeLessThan(1e-9);
   });
 
   it('기록·설정: 높은 데서 내려다보는 서로 다른 숏(앞 3/4, 옆 3/4) — 지평선이 화면 위 밖이라 하늘·관중석이 들지 않는다', () => {
@@ -573,6 +675,21 @@ describe('메뉴 배경 첫 등장(장면이 처음 밝아질 때 카메라가 �
     expect(inside(screenBox(pose, TALL, 16 / 9), MENU_SHOTS.main.frame)).toBe(true);
   });
 
+  it('다가오기를 기다리는 동안(arrive 뒤 첫 프레임 전) 화면이 바뀌면 그 화면 구도로 다가온다 — 호 이동으로 바뀌지 않는다', () => {
+    // 품질을 바꿔 다시 연 바로 출발이 로그인 문에 걸리면 밝아지는 그 순간 타이틀 대신 메인(그 위 계정 화면)이 뜬다.
+    const s = stageOf('title');
+    // 가림막 아래서 시계가 쌓인 뒤에 다가오기를 시작한다(arrive가 시계를 0으로 되돌려야 한다).
+    s.update(0.5, 16 / 9);
+    s.arrive();
+    s.setScreen('main');
+    const want = stageOf('main');
+    want.arrive();
+    expect(close(s.update(0, 16 / 9), want.update(0, 16 / 9))).toBe(true);
+    expect(s.moving).toBe(true);
+    for (let t = 0; t < STAGE.arrive.duration + 0.05; t += dt) expect(close(s.update(dt, 16 / 9), want.update(dt, 16 / 9))).toBe(true);
+    expect(s.moving).toBe(false);
+  });
+
   it('움직임 줄이기에서는 다가오지 않는다(그 구도 그대로)', () => {
     const s = stageOf('title');
     s.setReducedMotion(true);
@@ -811,7 +928,7 @@ describe('메뉴 배경 좌표·보조', () => {
 
   it('구도가 있는 화면만 가려낸다(일시정지·결과는 레이스 장면 위라 해당 없음)', () => {
     for (const s of STAGE_SCREENS) expect(isStageScreen(s)).toBe(true);
-    expect(STAGE_SCREENS).toHaveLength(7);
+    expect(STAGE_SCREENS).toHaveLength(8);
     expect(isStageScreen('pause')).toBe(false);
     expect(isStageScreen('results')).toBe(false);
   });
@@ -822,11 +939,16 @@ describe('메뉴 배경 좌표·보조', () => {
     expect(stageFor('pause')).toBeNull();
     expect(stageFor('results')).toBeNull();
     expect(stageFor('quality')).toBeNull();
+    // 계정 화면: 결과 화면에서 열어도 레이스 끝 장면이 그대로여야 한다(카메라를 옮기지 않는다)
+    expect(stageFor('account')).toBeNull();
+    expect(stageRivalsAfter('account', true)).toBe(true);
+    expect(stageRivalsAfter('account', false)).toBe(false);
   });
 
-  it('기록 도전 설정 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {
+  it('기록 도전 설정·랭킹 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {
     expect(stageShowsRivals('challenge')).toBe(false);
-    for (const s of STAGE_SCREENS) expect(stageShowsRivals(s), s).toBe(true);
+    expect(stageShowsRivals('leaderboard')).toBe(false);
+    for (const s of STAGE_SCREENS) if (s !== 'leaderboard') expect(stageShowsRivals(s), s).toBe(true);
   });
 
   it('구도가 없는 화면(품질 안내·일시정지·결과)은 상대 차 보이기를 바꾸지 않는다 — 기록 도전 설정에서 품질 안내로 가도 숨긴 채', () => {

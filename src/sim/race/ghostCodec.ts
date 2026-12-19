@@ -70,8 +70,11 @@ export function decodeMotion(bytes: Uint8Array): MotionFrame[] {
 /** 조작 한 변화: u32 틱 + f64 ×3 + u8 플래그. */
 const CHANGE = 4 + 24 + 1;
 
+/** encodeInputs가 내는 바이트 수(틱 수·변화 수 + 변화 + 복귀 수 + 복귀). 서버는 받은 바이트가 이 길이와 다르면 거른다(뒤에 붙은 군더더기). */
+export const inputsByteLength = (log: InputLog): number => 8 + log.changes.length * CHANGE + 4 + log.recovers.length * 4;
+
 export function encodeInputs(log: InputLog): Uint8Array {
-  const out = new Uint8Array(8 + log.changes.length * CHANGE + 4 + log.recovers.length * 4);
+  const out = new Uint8Array(inputsByteLength(log));
   const d = new DataView(out.buffer);
   d.setUint32(0, log.ticks, true);
   d.setUint32(4, log.changes.length, true);

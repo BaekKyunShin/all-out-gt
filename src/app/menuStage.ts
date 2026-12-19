@@ -9,9 +9,9 @@ import type { CamPose, CarPose } from '../render/camera/cinematic';
  * - 화면이 바뀌면 차를 중심으로 호를 그리며 새 구도로 옮겨 가고, 머무는 동안은 몇 도 범위를 아주 느리게 오간다.
  * - 움직임 줄이기(prefers-reduced-motion)에서는 전환도 숨쉬기도 없이 화면마다 멈춘 구도로 바로 바뀐다(MenuStage.setReducedMotion).
  */
-export type StageScreen = 'title' | 'main' | 'garage' | 'setup' | 'records' | 'settings' | 'credits';
+export type StageScreen = 'title' | 'main' | 'garage' | 'setup' | 'records' | 'settings' | 'credits' | 'leaderboard';
 
-export const STAGE_SCREENS: readonly StageScreen[] = ['title', 'main', 'garage', 'setup', 'records', 'settings', 'credits'];
+export const STAGE_SCREENS: readonly StageScreen[] = ['title', 'main', 'garage', 'setup', 'records', 'settings', 'credits', 'leaderboard'];
 
 /** 구도가 있는 화면인지(일시정지·결과는 레이스 장면 위라 메뉴 카메라와 무관). */
 export function isStageScreen(screen: string): screen is StageScreen {
@@ -29,10 +29,10 @@ export function stageFor(screen: string): StageScreen | null {
 
 /**
  * 그 메뉴 화면의 배경에 상대 차(출발 그리드)를 세우는가. 기록 도전 설정은 레이스 설정 구도를 빌리지만 혼자 달리는 모드라
- * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게).
+ * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게). 기록 도전의 랭킹 화면도 같다.
  */
 export function stageShowsRivals(screen: string): boolean {
-  return screen !== 'challenge';
+  return screen !== 'challenge' && screen !== 'leaderboard';
 }
 
 /**
@@ -60,6 +60,12 @@ export const STAGE = {
   uiScrim: 0.52,
   /** 차고 화면 아래 썸네일 띠 높이 비율. 차는 여기 들어가지 않는다. */
   garageStrip: 0.22,
+  /**
+   * 랭킹 판을 비켜 둘 때(boardShot): 판 끝과 차 상자 사이 여유(화면 폭 비율), 그리고 민 폭의 몇 배만큼 영역 폭을 줄이는가 —
+   * 아주 좁은 창(1024×768)에서도 차가 반 넘게 화면 밖으로 나가지 않게 조금 작게 한다.
+   */
+  boardGap: 0.02,
+  boardShrink: 0.37,
   /** 화면 가장자리 여백(차가 잘리지 않게). */
   edge: 0.03,
   /**
@@ -162,7 +168,47 @@ export const MENU_SHOTS: Record<StageScreen, StageShot> = {
   settings: { azimuth: 70, height: 6.5, fov: 36, frame: { x0: 0.53, y0: 0.18, x1: 0.96, y1: 0.6 }, sway: 2, period: 36, dolly: 0.04, blur: 1 },
   // 기록과 같은 숏(메인에서만 오가므로 겹쳐도 된다): 긴 목록 뒤는 노면뿐.
   credits: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
+  // 랭킹: 기록과 같은 숏(확정 시안 — 판 오른쪽에 차가 온전히). 판이 차 자리를 덮는 좁은 창에서는 창 크기에 맞춰 차를 민다(shotFor).
+  leaderboard: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
 };
+
+/**
+ * 랭킹 판이 끝나는 곳(화면 폭 비율): src/ui/online/leaderboard.css의 `.ol-lb`(왼쪽 정렬선 96u에서 폭 max(710px, 840u), 화면 폭 − 양쪽 여백까지)와
+ * tokens.css의 `--u`(clamp(0.75px, min(0.0521vw, 0.0926vh), 2px))를 그대로 옮긴 것 — CSS를 바꾸면 여기도(순위 화면 브라우저 시험이 실제 판과 견준다).
+ * 판이 최소 폭에서 멈춰 작은 창일수록 화면을 더 덮는다: 1920×1080 0.49 · 1280×720 0.61 · 1024×768 0.76. width·height = 창 CSS px.
+ */
+export function boardEdge(width: number, height: number): number {
+  const u = clamp(Math.min(0.000521 * width, 0.000926 * height), 0.75, 2);
+  const left = 96 * u;
+  return (left + Math.min(Math.max(710, 840 * u), width - 2 * left)) / width;
+}
+
+/** 랭킹 구도의 영역을 판 끝 오른쪽으로 민다(민 만큼 조금 작게, 위아래는 그대로). 판이 영역에 닿지 않으면 그대로. */
+function clearOfBoard(f: ScreenRect, edge: number, out: ScreenRect): ScreenRect {
+  const x0 = Math.max(f.x0, edge + STAGE.boardGap);
+  const push = x0 - f.x0;
+  out.x0 = x0;
+  out.x1 = x0 + (f.x1 - f.x0) - push * STAGE.boardShrink;
+  out.y0 = f.y0;
+  out.y1 = f.y1;
+  return out;
+}
+
+const boardShot: StageShot = { ...MENU_SHOTS.leaderboard, frame: { ...MENU_SHOTS.leaderboard.frame } };
+
+/**
+ * 창 크기(CSS px)에 맞춘 그 화면의 구도. 랭킹만 창에 따라 다르다: 넓은 창은 기록 화면과 같은 구도(차가 판 오른쪽에 온전히),
+ * 판이 최소 폭에서 멈춰 차 자리를 덮는 좁은 창(1280×720부터)은 차를 판 끝 오른쪽으로 민다. 나머지 화면은 MENU_SHOTS 그대로(같은 객체).
+ * 랭킹 구도의 답은 고쳐 쓰는 같은 객체다(프레임마다 새로 만들지 않는다).
+ */
+export function shotFor(screen: StageScreen, width: number, height: number): StageShot {
+  if (screen !== 'leaderboard') return MENU_SHOTS[screen];
+  const base = MENU_SHOTS.leaderboard;
+  const edge = boardEdge(width, height);
+  if (edge + STAGE.boardGap <= base.frame.x0) return base;
+  clearOfBoard(base.frame, edge, boardShot.frame);
+  return boardShot;
+}
 
 /** 카메라가 설 수 있는 쪽(1 = 차 왼쪽, −1 = 오른쪽)과 그쪽으로 나갈 수 있는 거리(m). */
 export interface StageRoom {
@@ -501,6 +547,9 @@ export class MenuStage {
   private drawn = false;
   /** 움직임 줄이기: 전환·숨쉬기·차 치수 따라가기 없이 멈춘 구도. */
   private still = false;
+  /** 창 크기(CSS px): 랭킹 구도가 판을 비켜 둔다(shotFor). */
+  private viewW = 1920;
+  private viewH = 1080;
 
   constructor(screen: StageScreen = 'title') {
     this.current = screen;
@@ -533,11 +582,13 @@ export class MenuStage {
     }
     if (screen === this.current) return;
     this.current = screen;
+    this.clock = 0;
+    // 첫 등장을 기다리는 중(arrive 뒤 첫 프레임 전)이면 새 구도로 그대로 다가온다 — 호 이동으로 바꾸지 않는다
+    // (품질을 바꿔 다시 연 바로 출발이 로그인 문에 걸려 밝아지는 순간 메인이 뜰 때).
+    if (this.arriving) return;
     copyPose(this.from, this.pose);
-    this.arriving = false;
     this.span = STAGE.move;
     this.t = 0;
-    this.clock = 0;
   }
 
   /**
@@ -553,6 +604,12 @@ export class MenuStage {
   setCar(car: StageCar, snap = false): void {
     Object.assign(this.carGoal, car);
     if (snap || !this.drawn || this.still) Object.assign(this.car, car);
+  }
+
+  /** 창 크기(CSS px)가 바뀌었다: 다음 프레임부터 그 크기의 구도로(화면비가 바뀔 때처럼 곧바로 — 전환 없이). */
+  setViewport(width: number, height: number): void {
+    this.viewW = width;
+    this.viewH = height;
   }
 
   setRoom(room: StageRoom): void {
@@ -578,7 +635,7 @@ export class MenuStage {
     c.width = damp(c.width, g.width, STAGE.carEase, dt);
     c.height = damp(c.height, g.height, STAGE.carEase, dt);
     c.centerAhead = damp(c.centerAhead, g.centerAhead, STAGE.carEase, dt);
-    solveShot(MENU_SHOTS[this.current], c, aspect, this.room, this.clock, this.goal);
+    solveShot(shotFor(this.current, this.viewW, this.viewH), c, aspect, this.room, this.clock, this.goal);
     if (this.arriving) {
       this.arriving = false;
       arrivalStart(this.goal, this.room, this.from);

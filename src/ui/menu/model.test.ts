@@ -3,13 +3,18 @@ import { CARS } from '../../data/cars';
 import { HANDLING_META, shownHandlingG } from '../../data/handling';
 import { defaultSave } from '../../save/store';
 import { TRACKS } from '../../data/tracks';
-import { PAINTS, careerCells, carGroups, carSpecCells, formatKm, formatRecordDate, nextRace, opponentsLabel, outlinePath, paintCss, recordRows, statRows, trackLengthKm, trackOutline, unitGap, withUnit } from './model';
+import { PAINTS, carGroups, carSpecCells, formatKm, formatRecordDate, nextRace, opponentsLabel, outlinePath, paintCss, statRows, trackLengthKm, trackOutline, unitGap, withUnit, type RaceBests } from './model';
 
 const car = (id: string) => CARS.find((c) => c.id === id)!;
 
+/** 그 트랙에만 최고 랩이 있는 레이스 사본(지금 계정). */
+const bestOn = (trackId: string, lapMs: number, carId = 'porsche-911-gt3-rs'): RaceBests => ({
+  best: (id) => (id === trackId ? { lapMs, carId, timeOfDay: 'night', weather: 'rain', date: '2026-11-12T03:00:00.000Z' } : undefined),
+});
+
 describe('nextRace — 메인 화면 "다음 레이스" 요약', () => {
   it('마지막으로 고른 설정을 트랙·조건 칸·차로 풀어 준다', () => {
-    const n = nextRace(defaultSave());
+    const n = nextRace(defaultSave(), undefined);
     expect(n.track).toBe('크레센트 베이 서킷');
     expect(n.trackEn).toBe('Crescent Bay Circuit');
     expect(n.cells).toEqual([
@@ -22,27 +27,25 @@ describe('nextRace — 메인 화면 "다음 레이스" 요약', () => {
     expect(n.carModel).toBe('Aventador SVJ');
   });
 
-  it('그 트랙의 최고 랩이 없으면 null, 있으면 랩 타임 글자', () => {
+  it('그 트랙의 최고 랩(지금 계정의 레이스 사본)이 없으면 null, 있으면 랩 타임 글자 — 로그인 전(사본 없음)도 null', () => {
     const save = defaultSave();
-    expect(nextRace(save).bestLap).toBeNull();
-    save.records.coast = { bestLapMs: 83184, carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear', date: '2026-11-12T03:00:00.000Z' };
-    expect(nextRace(save).bestLap).toBe('1:23.184');
+    expect(nextRace(save, undefined).bestLap).toBeNull();
+    expect(nextRace(save, bestOn('coast', 83184)).bestLap).toBe('1:23.184');
     // 다른 트랙(도심)의 기록은 보이지 않는다.
-    save.records = { city: save.records.coast! };
-    expect(nextRace(save).bestLap).toBeNull();
+    expect(nextRace(save, bestOn('city', 83184)).bestLap).toBeNull();
   });
 
   it('상대가 없으면 "없음"', () => {
     const save = defaultSave();
     save.last.opponents = 0;
-    expect(nextRace(save).cells[3]).toEqual({ k: '상대', v: '없음' });
+    expect(nextRace(save, undefined).cells[3]).toEqual({ k: '상대', v: '없음' });
   });
 
   it('저장된 차·트랙 id를 모르면 첫 차, 트랙 이름은 id 그대로', () => {
     const save = defaultSave();
     save.last.carId = 'no-such-car';
     save.last.trackId = 'moon';
-    const n = nextRace(save);
+    const n = nextRace(save, undefined);
     expect(n.carModel).toBe(CARS[0]!.model);
     expect(n.track).toBe('moon');
   });
@@ -168,27 +171,6 @@ describe('carGroups — 등급별 차 목록', () => {
   });
 });
 
-describe('recordRows — 기록 화면 줄', () => {
-  it('기록이 없는 트랙은 빈 시간', () => {
-    const rows = recordRows(defaultSave());
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0]).toMatchObject({ trackId: 'coast', track: '크레센트 베이 서킷', time: '--:--.---', has: false, car: '', conditions: '', date: '' });
-  });
-
-  it('기록이 있으면 랩 타임·차·조건·날짜', () => {
-    const save = defaultSave();
-    save.records.coast = { bestLapMs: 83184, carId: 'porsche-911-gt3-rs', timeOfDay: 'night', weather: 'rain', date: '2026-11-12T03:00:00.000Z' };
-    expect(recordRows(save)[0]).toMatchObject({ time: '1:23.184', has: true, car: '911 GT3 RS', conditions: '밤 · 비' });
-    expect(recordRows(save)[0]!.date).toMatch(/^2026\.11\.1[12]$/);
-  });
-
-  it('모르는 차 id는 id 그대로 보여 준다', () => {
-    const save = defaultSave();
-    save.records.coast = { bestLapMs: 90000, carId: 'ghost', timeOfDay: 'day', weather: 'clear', date: '' };
-    expect(recordRows(save)[0]!.car).toBe('ghost');
-  });
-});
-
 describe('formatRecordDate', () => {
   it('ISO 날짜를 yyyy.mm.dd로, 못 읽으면 빈 글자', () => {
     expect(formatRecordDate('2026-03-05T12:00:00')).toBe('2026.03.05');
@@ -198,16 +180,6 @@ describe('formatRecordDate', () => {
 
   it('기록 날짜가 없던 옛 저장(1970년)은 빈 글자', () => {
     expect(formatRecordDate(new Date(0).toISOString())).toBe('');
-  });
-});
-
-describe('careerCells — 통계 3칸', () => {
-  it('레이스·우승·주행 거리', () => {
-    expect(careerCells({ races: 12, wins: 3, distanceKm: 48.26 })).toEqual([
-      { k: '레이스', v: '12' },
-      { k: '우승', v: '3' },
-      { k: '주행 거리', v: '48.3 km' },
-    ]);
   });
 });
 
@@ -273,9 +245,9 @@ describe('trackOutline · trackLengthKm — 실제 트랙', () => {
 
 describe('nextRace — 트랙 길이', () => {
   it('트랙 길이를 km 글자로 준다(모르는 트랙이면 빈 글자)', () => {
-    expect(nextRace(defaultSave()).trackLength).toMatch(/^3\.\d km$/);
+    expect(nextRace(defaultSave(), undefined).trackLength).toMatch(/^3\.\d km$/);
     const save = defaultSave();
     save.last.trackId = 'moon';
-    expect(nextRace(save).trackLength).toBe('');
+    expect(nextRace(save, undefined).trackLength).toBe('');
   });
 });

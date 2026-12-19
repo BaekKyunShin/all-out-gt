@@ -1,3 +1,5 @@
+import { isTyping } from '../ui/kit/focusNav';
+
 /**
  * 전체 화면(F 키 · 메뉴 조작 안내 줄). 문서 전체(캔버스 + HUD·메뉴)를 전체 화면으로 띄운다.
  *
@@ -117,7 +119,7 @@ export class StartFullscreen {
   }
 }
 
-/** keydown이 전체 화면 키(F)인가: 꾹 누른 반복·조합키(⌘F 찾기 등)·글자 입력 칸은 아니다. */
+/** keydown이 전체 화면 키(F)인가: 꾹 누른 반복·조합키(⌘F 찾기 등)·글을 쓰는 칸(메뉴와 같은 기준 isTyping)은 아니다. */
 export function isFullscreenKey(e: {
   code: string;
   repeat: boolean;
@@ -126,8 +128,32 @@ export function isFullscreenKey(e: {
   altKey: boolean;
   target: unknown;
 }): boolean {
-  if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
-  const t = e.target as { tagName?: string; isContentEditable?: boolean } | null;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable === true)) return false;
-  return true;
+  return e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e);
+}
+
+/**
+ * F(메뉴·레이스 어디서나): 전체 화면 켜고 끄기. 창의 캡처 단계에서 먼저 받아 다른 키 처리(시네마틱 건너뛰기 등)로 넘기지 않는다.
+ * 브라우저가 Esc로 전체 화면을 끈 직후 뒤따라 온 그 Esc도 여기서 삼킨다(방금 멈춘 레이스가 일시정지 화면의 Esc로 바로 풀리지 않게).
+ * 글을 쓰는 칸의 F는 글자라 넘긴다(isFullscreenKey). F를 받으면 toggle을 부른다(App은 StartFullscreen도 거둔다).
+ * 돌려주는 함수를 부르면 그만 듣는다(시험).
+ */
+export function listenFullscreenKeys(
+  win: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+  control: FullscreenControl,
+  toggle: () => void = () => void control.toggle(),
+): () => void {
+  const onKey = (ev: Event): void => {
+    const e = ev as KeyboardEvent;
+    if (control.swallowsEsc(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (!control.supported || !isFullscreenKey(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toggle();
+  };
+  win.addEventListener('keydown', onKey, { capture: true });
+  return () => win.removeEventListener('keydown', onKey, { capture: true });
 }

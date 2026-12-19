@@ -1,11 +1,16 @@
+/// <reference types="@vitest/browser-playwright" />
+// ↑ cdp()의 send 타입(플레이우라이트 제공자가 vitest/browser의 CDPSession을 넓힌다 — 움직임 줄이기 흉내).
 import '../styles/fonts';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { outcomeView } from '../../app/challengeOutcome';
 import type { SubmitResult } from '../../save/ghostStore';
 import { ControlsHint } from './ControlsHint';
+import { HOLD_NOTE_TEXT } from './HoldNote';
 import { Hud } from './Hud';
-import type { HudState, MinimapMarker } from './types';
+import { RANK_LATE_ROLL_MS } from '../online/rankLine';
+import { RANK_TEXT } from '../online/rankLineModel';
+import type { HudState, MinimapMarker, RankState } from './types';
 
 // 기록 도전 HUD(설계 docs/plans/2026-12-05-time-trial-design.md 2-2·2-3·2-4): 타워·이름표·미니맵 고리·안내 카드·결과 판·다시 시작 키.
 
@@ -458,6 +463,304 @@ describe('결과 판(showChallengeResult)', () => {
   });
 });
 
+describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아래, 첫 기록·신기록만)', () => {
+  const BEST = outcomeView(submit({ newBest: true, carBest: true, prevBestMs: 92410 }), 91990);
+  const FIRST = outcomeView(submit({ newBest: true, carBest: true }), 92410);
+  const CAR_BEST = outcomeView(submit({ carBest: true, prevBestMs: 92410, prevCarBestMs: 95612 }), 95200);
+  const UP: RankState = { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91990 };
+  const line = (): HTMLElement => q('.ol-rank');
+  const part = (sel: string): string | undefined => host.querySelector(`.ol-rank ${sel}`)?.textContent ?? undefined;
+  /** 신기록 차이 숫자의 1.5초 크게 뜨기(움직임 줄이기면 없다). */
+  const popOf = (): Animation | undefined => q('.hud-cr__v.is-gain').getAnimations().find((a) => (a as CSSAnimation).animationName === 'hud-cr-pop');
+  /** 순위가 차이 연출이 끝난 뒤에 온 것처럼(늦춤 없이 바로 그린다). */
+  const settlePop = (): void => popOf()?.finish();
+  /** 순위 줄(빈 막대)이 이미 나타난 뒤처럼: 줄 자체의 들어오는 연출을 끝낸다. */
+  const seeLine = (): void => {
+    for (const a of line().getAnimations()) a.finish();
+  };
+
+  it('자리: 시각 줄들 바로 다음, 안내 한 줄 위', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'failed' } });
+    const panel = q('.hud-cr');
+    expect(q('.hud-cr__rows').nextElementSibling).toBe(line());
+    expect(line().nextElementSibling).toBe(q('.hud-cr__note'));
+    expect(line().parentElement).toBe(panel);
+  });
+
+  it('확인 중: 「랭킹」 + 숫자 자리의 빈 막대(숫자 없음)', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(true);
+    expect(line().dataset.kind).toBe('pending');
+    expect(part('.ol-rank__label')).toBe('랭킹');
+    expect(shown('.ol-rank__skel')).toBe(true);
+    expect(host.querySelector('.ol-rank__n')).toBeNull();
+  });
+
+  it('순위: 「전체 12위」 + 인원, 오름은 「37위 → 12위 ▲25」, 처음은 「12위로 등장」', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 91990 } });
+    expect(line().dataset.kind).toBe('rank');
+    expect(part('.ol-rank__total')).toBe('1,284명');
+    expect(part('.ol-rank__now')).toBe('12위');
+    expect(host.querySelector('.ol-rank__from')).toBeNull();
+    expect(host.querySelector('.ol-rank__by')).toBeNull();
+
+    hud.showChallengeResult({ ...BEST, online: UP });
+    expect([part('.ol-rank__from'), part('.ol-rank__arrow'), part('.ol-rank__now'), part('.ol-rank__by')]).toEqual(['37위', '→', '12위', '▲25']);
+    expect(getComputedStyle(q('.ol-rank__by')).color).toBe('rgb(47, 224, 122)'); // 오름 초록(--gain — 타워의 앞섬 딱지와 같은 모양)
+
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'rank', rank: 12, total: 1284, lapMs: 92410 } });
+    expect(part('.ol-rank__now')).toBe('12위로 등장');
+    expect(host.querySelector('.ol-rank__from')).toBeNull();
+  });
+
+  it('못 올림·새 버전·확인 안 됨: 숫자 없이 한 줄(키는 조작 안내 줄에만)', () => {
+    const cases = [
+      [{ kind: 'failed' }, 'note', RANK_TEXT.failed],
+      [{ kind: 'version' }, 'note', RANK_TEXT.version],
+      [{ kind: 'rejected' }, 'note', RANK_TEXT.rejected],
+    ] as const;
+    for (const [state, kind, words] of cases) {
+      hud.showChallengeResult({ ...FIRST, online: state });
+      expect(line().dataset.kind, state.kind).toBe(kind);
+      expect(line().textContent, state.kind).toBe(words);
+      expect(line().textContent, state.kind).not.toMatch(/\bL\b/);
+    }
+  });
+
+  it('목표를 모르고 낸 판(첫 기록인지 모름): 제목·안내 없이 이번 시각 한 줄 + 순위 줄(순위가 그대로면 숫자만)', () => {
+    hud.showChallengeResult({ ...outcomeView(submit({ newBest: true, carBest: true }), 92410, true, undefined, true), online: { kind: 'pending' } });
+    expect(q('.hud-cr').dataset.kind).toBe('unknown');
+    expect(host.querySelector('.hud-cr__title')).toBeNull();
+    expect(host.querySelector('.hud-cr__note')).toBeNull();
+    expect([...host.querySelectorAll('.hud-cr__row')].map((r) => r.textContent)).toEqual(['이번1:32.410']);
+    expect(shown('.ol-rank')).toBe(true);
+    hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 92410 });
+    expect(part('.ol-rank__now')).toBe('12위');
+  });
+
+  it('이 차로만 빠른 판·못 깬 판은 순위 상태가 있어도 줄이 없다(올리기는 뒤에서)', () => {
+    hud.showChallengeResult({ ...CAR_BEST, online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(false);
+    hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95200 });
+    expect(shown('.ol-rank')).toBe(false);
+    hud.showChallengeResult({ ...outcomeView(submit({ prevBestMs: 90000 }), 95000), online: { kind: 'failed' } });
+    expect(shown('.ol-rank')).toBe(false);
+  });
+
+  it('순위 상태 없이 띄운 결과 판(올리지 않는 판)에는 줄도 data-rank도 없다 — 앞 판의 상태가 남지 않는다', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'failed' } });
+    expect(q('.hud-cr').dataset.rank).toBe('failed');
+    hud.showChallengeResult(FIRST);
+    expect(q('.hud-cr').dataset.rank).toBeUndefined();
+    expect(shown('.ol-rank')).toBe(false);
+  });
+
+  it('늦게 온 순위(setChallengeRank)는 줄만 바꾼다: 결과 판의 다른 칸·들어오는 연출은 그대로, 줄 자체도 다시 들어오지 않는다', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    const root = q('.hud-cr');
+    const rankEl = line();
+    const inLine = (n: Node): boolean => rankEl.contains(n);
+    const outside = [...root.querySelectorAll('*')].filter((el) => !inLine(el));
+    const words = outside.map((el) => el.textContent);
+    const outsideAnims = root.getAnimations({ subtree: true }).filter((a) => !inLine((a.effect as KeyframeEffect).target!) || (a.effect as KeyframeEffect).target === rankEl);
+    const watch = new MutationObserver(() => undefined);
+    watch.observe(root, { attributes: true, childList: true, subtree: true, characterData: true });
+    hud.setChallengeRank(UP);
+    const records = watch.takeRecords();
+    watch.disconnect();
+    // 바뀐 곳은 결과 판 루트의 data-rank와 줄 안뿐
+    for (const r of records) {
+      if (r.target === root) expect(r.attributeName).toBe('data-rank');
+      else expect(inLine(r.target)).toBe(true);
+    }
+    expect(root.dataset.rank).toBe('rank');
+    expect(line()).toBe(rankEl);
+    expect(part('.ol-rank__now')).toBe('12위');
+    expect([...root.querySelectorAll('*')].filter((el) => !inLine(el))).toEqual(outside);
+    expect(outside.map((el) => el.textContent)).toEqual(words);
+    // 결과 판·시각 줄·차이 숫자·줄 자체의 들어오는 연출은 같은 것이 이어진다(처음부터 다시 돌지 않는다)
+    const after = root.getAnimations({ subtree: true }).filter((a) => !inLine((a.effect as KeyframeEffect).target!) || (a.effect as KeyframeEffect).target === rankEl);
+    expect(after).toHaveLength(outsideAnims.length);
+    expect(after.every((a, i) => a === outsideAnims[i])).toBe(true);
+  });
+
+  it('못 올림 줄은 로그인 여부로 문구를 고르고(setSignedIn), 결과 판이 떠 있는 동안 로그인 상태가 바뀌면 그 줄만 다시 쓴다', () => {
+    hud.setSignedIn(false);
+    hud.showChallengeResult({ ...BEST, online: { kind: 'failed' } });
+    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다\n다시 로그인하면 올립니다');
+    const root = q('.hud-cr');
+    const rows = q('.hud-cr__rows');
+    hud.setSignedIn(true);
+    expect(part('.ol-rank__text')).toBe('랭킹에 올리지 못했습니다\n나중에 다시 올립니다');
+    expect(q('.hud-cr')).toBe(root);
+    expect(q('.hud-cr__rows')).toBe(rows);
+    expect(root.dataset.rank).toBe('failed');
+    // 같은 값이면 줄을 다시 짓지 않는다
+    const text = q('.ol-rank__text');
+    hud.setSignedIn(true);
+    expect(q('.ol-rank__text')).toBe(text);
+    hud.setSignedIn(false);
+    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다\n다시 로그인하면 올립니다');
+    // 다시 로그인해 올라간 순위가 오면 순위(로그인 여부와 상관없이)
+    settlePop();
+    hud.setChallengeRank(UP);
+    hud.setSignedIn(true);
+    expect(part('.ol-rank__now')).toBe('12위');
+  });
+
+  it.each([
+    [1920, 1080],
+    [1024, 768],
+  ] as const)('%i×%i: 두 문장 안내는 늘 두 줄 — 문장마다 한 줄(마침표 없이 이어지지 않게, 문장 가운데서 감기지 않게)', async (w, h) => {
+    await page.viewport(w, h);
+    hud.setSignedIn(false);
+    for (const state of [{ kind: 'failed' }, { kind: 'version' }] as const) {
+      hud.showChallengeResult({ ...BEST, online: state });
+      const text = q('.ol-rank__text');
+      const line = parseFloat(getComputedStyle(text).lineHeight);
+      const height = text.getBoundingClientRect().height;
+      expect(height, state.kind).toBeGreaterThan(line * 1.5);
+      expect(height, state.kind).toBeLessThan(line * 2.5);
+    }
+  });
+
+  it('같은 상태가 다시 와도 줄을 다시 짓지 않는다(연출이 처음부터 다시 돌지 않게)', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    hud.setChallengeRank(UP);
+    const now = q('.ol-rank__now');
+    hud.setChallengeRank({ ...UP });
+    expect(q('.ol-rank__now')).toBe(now);
+  });
+
+  it('오름 연출: 새 순위가 아래에서 올라오고 오른 폭 딱지가 톡 튄다', () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    hud.setChallengeRank(UP);
+    const names = (sel: string): string[] => q(sel).getAnimations().map((a) => (a as CSSAnimation).animationName);
+    expect(names('.ol-rank__now')).toContain('ol-rank-roll');
+    expect(names('.ol-rank__by')).toContain('ol-rank-pop');
+  });
+
+  /** 줄 안 칸들의 등장 지연(초). */
+  const delays = (): Record<string, number> =>
+    Object.fromEntries(
+      ['total', 'from', 'arrow', 'now', 'by']
+        .map((k) => [k, host.querySelector<HTMLElement>(`.ol-rank .ol-rank__${k}`)] as const)
+        .filter(([, el]) => el)
+        .map(([k, el]) => [k, parseFloat(getComputedStyle(el!).animationDelay)]),
+    );
+
+  /*
+   * 빈 막대 뒤에 온 순위(5.8 검토): 예전에는 빈 막대가 사라진 뒤 숫자가 결과 판 첫 등장의 차례(인원 0.4 · 이전 순위 0.55 · 새 순위 0.6초)대로
+   * 들어와 0.4~0.6초 동안 줄이 텅 비었다. 빈 막대가 그 순간까지 자리를 지켰으니 인원·이전 순위는 바로, 화살표·새 순위는 짧게 뒤따른다.
+   */
+  it('빈 막대 뒤에 온 순위는 앞당긴 차례: 인원·이전 순위는 바로, 화살표 → 새 순위(RANK_LATE_ROLL_MS — rankLine.css와 같다) → ▲ 딱지', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    seeLine();
+    hud.setChallengeRank(UP);
+    expect(line().dataset.late).toBe('');
+    const d = delays();
+    expect(d.total).toBe(0);
+    expect(d.from).toBe(0);
+    expect(d.now).toBe(RANK_LATE_ROLL_MS / 1000);
+    expect(d.arrow).toBeGreaterThan(0);
+    expect(d.arrow).toBeLessThanOrEqual(d.now!);
+    expect(d.by).toBeGreaterThan(d.now!);
+    // 첫 기록(「N위로 등장」)도 같은 길
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
+    seeLine();
+    hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
+    expect(line().dataset.late).toBe('');
+    expect(delays()).toEqual({ total: 0, now: RANK_LATE_ROLL_MS / 1000 });
+  });
+
+  /*
+   * 결과 판이 막 떠 순위 줄(빈 막대)이 아직 나타나기 전(줄의 들어오는 연출 0.36초 기다림 안)에 온 순위는 빈 막대를 본 적이 없다 —
+   * 앞당긴 차례로 그리면 위 시각 줄들보다 먼저 든다. 그래서 결과 판 첫 등장의 차례 그대로.
+   */
+  it('결과 판이 막 떠 순위 줄이 아직 나타나기 전에 온 순위는 원래 차례(시각 줄보다 먼저 들지 않는다)', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
+    hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
+    expect(line().dataset.late).toBeUndefined();
+    expect(delays()).toEqual({ total: 0.4, now: 0.6 });
+    // 신기록 판은 차이 연출이 끝날 때까지 미뤄 그때(줄이 보인 뒤) 앞당긴 차례로 — 아래 늦춤 시험
+  });
+
+  it('결과 판이 처음 뜰 때 이미 순위가 있으면 등장 차례는 그대로(결과 판과 함께 — 인원 0.4 · 이전 순위 0.4 · 화살표 0.55 · 새 순위 0.6 · ▲ 1초)', () => {
+    hud.showChallengeResult({ ...BEST, online: UP });
+    expect(line().dataset.late).toBeUndefined();
+    expect(delays()).toEqual({ total: 0.4, from: 0.4, arrow: 0.55, now: 0.6, by: 1 });
+  });
+
+  /*
+   * 신기록은 차이 숫자가 1.5초 크게 떴다가 돌아온다(바로 위 줄). 순위가 일찍 오면 둘이 겹쳐 — 차이가 1.5배인 채로 큰 순위 숫자가 올라오고,
+   * 차이가 줄어드는 동안 순위가 올라온다 — 눈이 두 곳으로 갈린다(프레임으로 확인 2026-12-13). 차이 연출이 끝나는 때에 순위가 오르기 시작하게
+   * 그때까지 빈 막대를 둔다.
+   */
+  it('신기록: 순위가 차이 연출 중에 오면 빈 막대를 두었다가 차이가 제자리로 돌아오는 때에 오르기 시작한다', async () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    const pop = popOf()!;
+    const end = Number(pop.effect!.getComputedTiming().endTime);
+    // 차이 연출이 끝나기 (구르기 지연 + 100)ms 전에 순위가 온다 → 100ms 동안은 빈 막대
+    pop.currentTime = end - RANK_LATE_ROLL_MS - 100;
+    hud.setChallengeRank(UP);
+    expect(q('.hud-cr').dataset.rank).toBe('rank');
+    expect(line().dataset.kind).toBe('pending');
+    expect(host.querySelector('.ol-rank__now')).toBeNull();
+    await expect.poll(() => part('.ol-rank__now'), { timeout: 2000 }).toBe('12위');
+    // 그린 때 차이 연출은 거의 끝(남은 시간 ≈ 순위가 오르기 시작할 때까지 — 차이가 제자리로 돌아오는 때에 구르기 시작)
+    expect(end - Number(pop.currentTime)).toBeLessThanOrEqual(RANK_LATE_ROLL_MS + 30);
+    expect(line().dataset.late).toBe('');
+  });
+
+  it('신기록이라도 차이 연출이 끝난 뒤에 온 순위·첫 기록(크게 뜨기 없음)·숫자 없는 줄은 바로 그린다', () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    settlePop();
+    hud.setChallengeRank(UP);
+    expect(part('.ol-rank__now')).toBe('12위');
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
+    hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
+    expect(part('.ol-rank__now')).toBe('12위로 등장');
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    hud.setChallengeRank({ kind: 'failed' });
+    expect(line().textContent).toBe(RANK_TEXT.failed);
+  });
+
+  it('기다리는 동안 결과 판이 바뀌거나(다시 시작·다음 판) 다른 상태가 오면 늦춘 순위를 그리지 않는다', async () => {
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    hud.setChallengeRank(UP);
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'version' } });
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    hud.setChallengeRank(UP);
+    hud.setChallengeRank({ kind: 'failed' });
+    await new Promise((r) => setTimeout(r, 2100));
+    expect(line().dataset.kind).toBe('note');
+    expect(line().textContent).toBe(RANK_TEXT.failed);
+    expect(q('.hud-cr').dataset.rank).toBe('failed');
+  });
+
+  it('움직임 줄이기 설정이면 순위 줄은 투명도만(미끄러짐·튀기·빛 지나감 없음 — 결과 판과 같은 규칙)', async () => {
+    const session = cdp();
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    try {
+      expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+      hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+      expect(q('.ol-rank__skel').getAnimations()).toEqual([]);
+      hud.setChallengeRank(UP);
+      const names = new Set(q('.hud-cr').getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName));
+      // 결과 판(hud-ci-fade)·순위 줄(ol-fade) 모두 투명도만 — 신기록 차이 숫자의 크게 뜨기도 없다
+      expect([...names].sort()).toEqual(['hud-ci-fade', 'ol-fade']);
+    } finally {
+      await session.send('Emulation.setEmulatedMedia', { features: [] });
+    }
+  });
+});
+
 describe('결과 판이 뜨면 미니맵·속도계·타워를 걷는다', () => {
   const initialViewport = { width: window.innerWidth, height: window.innerHeight };
   afterAll(() => page.viewport(initialViewport.width, initialViewport.height));
@@ -564,6 +867,35 @@ describe('조작 안내: 다시 시작 키(setRetryKey)', () => {
     } finally {
       wide.remove();
       await page.viewport(before.width, before.height);
+    }
+  });
+});
+
+describe('신호등을 붙잡는 동안의 한 줄(setHoldNote)', () => {
+  it('「내 기록을 불러오는 중」 글자만 옅게 숨쉰다(불투명도 0.6 ↔ 0.9, 약 1.6초 — 길게 붙잡아도 멈춘 것처럼 보이지 않게). 판은 그대로', () => {
+    hud.setHoldNote(true);
+    const words = q('.hud-hold__text');
+    expect(words.textContent).toBe(HOLD_NOTE_TEXT);
+    expect(q('.hud-hold').textContent).toBe(HOLD_NOTE_TEXT);
+    const [breathe] = words.getAnimations() as CSSAnimation[];
+    expect(breathe?.animationName).toBe('hud-hold-breathe');
+    const timing = breathe!.effect!.getComputedTiming();
+    expect(timing.iterations).toBe(Infinity);
+    expect(Number(timing.duration) * (timing.direction === 'alternate' ? 2 : 1)).toBeCloseTo(1600, -2);
+    const opacities = (breathe!.effect as KeyframeEffect).getKeyframes().map((k) => Number(k.opacity));
+    expect(Math.min(...opacities)).toBeCloseTo(0.6, 2);
+    expect(Math.max(...opacities)).toBeCloseTo(0.9, 2);
+    expect(q('.hud-hold').getAnimations()).toEqual([]);
+  });
+
+  it('움직임 줄이기 설정이면 숨쉬지 않는다', async () => {
+    const session = cdp();
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    try {
+      hud.setHoldNote(true);
+      expect(q('.hud-hold__text').getAnimations()).toEqual([]);
+    } finally {
+      await session.send('Emulation.setEmulatedMedia', { features: [] });
     }
   });
 });

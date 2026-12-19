@@ -27,12 +27,33 @@ function same(c: InputChange, i: DriverInput): boolean {
 }
 
 /**
+ * 움직임 남기기(기록기와 반투명한 차 되살리기가 같이 쓴다): begin(0틱) 자세 하나 + 틱 MOTION_EVERY개마다 그 틱이 끝난 자세(frames[k] = 4k틱 뒤).
+ * onTick은 틱마다 SoloRun.tick 바로 뒤에 부른다.
+ */
+export class MotionRecorder {
+  private list: MotionFrame[] = [];
+
+  /** begin마다 새 배열이라 앞 판 배열을 쥔 쪽(재생)은 그대로다. */
+  get frames(): readonly MotionFrame[] {
+    return this.list;
+  }
+
+  begin(run: SoloRun): void {
+    this.list = [frameOf(run.vehicle)];
+  }
+
+  onTick(run: SoloRun): void {
+    if (run.ticks % MOTION_EVERY === 0) this.list.push(frameOf(run.vehicle));
+  }
+}
+
+/**
  * 기록 도전 한 판의 기록기: 출발 신호 순간 begin(run), 틱마다 SoloRun.tick 바로 뒤에 onTick.
- * 조작은 바뀐 틱만, 움직임은 begin(0틱) + 틱 MOTION_EVERY개마다 그 틱이 끝난 자세를 남긴다(motion[k] = 4k틱 뒤).
+ * 조작은 바뀐 틱만, 움직임은 MotionRecorder 규칙으로 남긴다.
  * 틱 번호·차는 run에서 읽어 어긋날 수 없게 한다.
  */
 export class GhostRecorder {
-  private frames: MotionFrame[] = [];
+  private readonly moves = new MotionRecorder();
   private changes: InputChange[] = [];
   private recovers: number[] = [];
   private ticks = 0;
@@ -45,13 +66,13 @@ export class GhostRecorder {
 
   /** 이번 판의 움직임. begin마다 새 배열이라 앞 판 배열을 쥔 재생은 지워지지 않는다. */
   get motion(): readonly MotionFrame[] {
-    return this.frames;
+    return this.moves.frames;
   }
 
   /** 출발 신호 순간(run이 아직 한 틱도 돌지 않았을 때) 부른다. */
   begin(run: SoloRun): void {
     if (run.ticks !== 0) throw new Error('기록은 출발 신호 순간(0틱)에 시작한다');
-    this.frames = [frameOf(run.vehicle)];
+    this.moves.begin(run);
     this.changes = [];
     this.recovers = [];
     this.ticks = 0;
@@ -73,7 +94,7 @@ export class GhostRecorder {
     }
     if (r.recovered) this.recovers.push(tick);
     this.ticks = run.ticks;
-    if (this.ticks % MOTION_EVERY === 0) this.frames.push(frameOf(run.vehicle));
+    this.moves.onTick(run);
   }
 
   log(): InputLog {

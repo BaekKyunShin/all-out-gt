@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
-import { NEWS } from '../site/news';
+import { NEWS, NEWS_MAX } from '../site/news';
 import { trackKm } from '../site/tracklen';
 import { CITY_CIRCUIT } from '../src/data/tracks/city';
 import { COAST_CIRCUIT } from '../src/data/tracks/coast';
@@ -22,6 +22,18 @@ test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
   expect(js.length).toBeGreaterThan(0);
   expect(js.some((f) => f.startsWith('perfLab'))).toBe(false);
   for (const f of js) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('__apexLab');
+});
+
+test('배포 빌드(브라우저 쪽)에는 서버 코드가 없다(server/ · DB 드라이버 · 비밀번호 변환)', () => {
+  // 서버 코드는 Vercel 함수(api/)로만 간다. dist 전체(랜딩·게임 play/·assets/)를 본다. src가 server/를 가져오지 않는 것은 server/boundary.test.ts가 보고, 여기서는 결과물을 직접 본다.
+  // 새어 들어오면 압축한 뒤에도 남는 글자: Neon 드라이버('pkg:npm/%40neondatabase/serverless@…') · PGlite('/pglite' 경로) ·
+  // 비밀번호 변환 저장값 머리('scrypt') · players 표의 열 이름(pass_hash) · 개발 서버 소금(dev-only-salt) · 배포 설정 오류 문장(LIMIT_SALT).
+  const files = readdirSync('dist', { recursive: true, encoding: 'utf8' }).filter((f) => /\.(m?js|html)$/.test(f));
+  expect(files.some((f) => f.endsWith('.js'))).toBe(true);
+  for (const f of files) {
+    const text = readFileSync(`dist/${f}`, 'utf8');
+    for (const leak of ['neondatabase', '/pglite', 'scrypt', 'pass_hash', 'dev-only-salt', 'LIMIT_SALT']) expect(text, `${f}: ${leak}`).not.toContain(leak);
+  }
 });
 
 // 배포 주소 구조(site/plugin.ts): `/` = 랜딩(dist/index.html), `/play/` = 게임(dist/play/index.html).
@@ -82,9 +94,9 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const assets = JSON.parse(/<script type="application\/json" id="game-assets">([^<]*)<\/script>/.exec(html)![1]!) as string[];
   expect(assets.some((a) => /^\/assets\/game-.*\.js$/.test(a))).toBe(true);
   for (const a of assets) expect(existsSync(`dist${a}`), a).toBe(true);
-  // 소식: site/news.ts의 항목이 모두 정적 HTML로(검색 엔진이 읽는다), 각 줄은 사이트 안 「업데이트 기록」 창을 연다.
+  // 소식: site/news.ts의 맨 위 NEWS_MAX개가 정적 HTML로(검색 엔진이 읽는다 — 나머지는 아래 「업데이트 기록」 창에), 각 줄은 사이트 안 「업데이트 기록」 창을 연다.
   const rows = [...html.matchAll(/<li class="news__row" data-tag="[^"]+">\s*<a href="#info-log" data-info-open="log"/g)];
-  expect(rows.length).toBe(NEWS.length);
+  expect(rows.length).toBe(Math.min(NEWS.length, NEWS_MAX));
   expect(html).not.toContain('<!--@news-->');
   // 소식 탭은 전체·공지·업데이트 셋(패치는 업데이트로 합쳤다, 사용자 피드백 2026-12-13). 항목이 없는 탭은 빌드에서 빠진다.
   const tabs = [...html.matchAll(/<button type="button" role="tab" id="news-tab-[^"]+"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
@@ -120,8 +132,9 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 휴대폰에는 시작 버튼 대신 한 줄 안내.
   expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
-  // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번.
-  expect([...main.matchAll(/<a [^>]*data-play/g)]).toHaveLength(2);
+  // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖의 게임 링크는 내 기록 카드의 로그인(게임의 계정 화면으로)뿐.
+  expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);
+  expect([...main.matchAll(/<a [^>]*data-play[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['게임 시작', '로그인', '게임 시작']);
   // 첫 화면은 사진 셋이 차례로 바뀐다(D7안: 노을 속 람보르기니 → 네오 시티 부가티 → 비 오는 밤의 맥라렌). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
@@ -174,12 +187,20 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toMatch(/<nav class="gnb__nav"[^>]*>[\s\S]*?<a href="#circuits">서킷<\/a>/);
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
-  // 로그인(화면만): 처음에는 로그인 전. 머리띠 로그인 버튼과 계정 메뉴, 내 기록 카드의 로그인 전·후 칸이 있다.
+  // 로그인: 처음(스크립트 전)에는 로그인 전. 머리띠·내 기록 카드의 「로그인」은 게임의 계정 화면으로 가는 링크이고(로그인은 게임에서), 계정 메뉴와 내 기록 카드의 세 꼴이 있다.
   expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
-  expect(html).toMatch(/<button type="button" class="gnb__login" data-login>/);
+  expect(html).toMatch(/<a class="gnb__login" href="\/play\/\?screen=account" data-play data-login>/);
+  expect(html).toContain('<a class="btn btn--line records__login" href="/play/?screen=account" data-play>로그인</a>');
+  expect(html).toContain('<div class="records__guest">');
+  expect(html).toContain('<table class="laps">');
   expect(html).toContain('data-acct-menu hidden');
-  expect(html).toContain('로그인 준비 중 · 기록은 이 브라우저에 저장돼요');
-  expect(html).toContain('랭킹은 준비 중이에요');
+  // 계정·랭킹은 게임에 있다(온라인 기록판): 로그인·랭킹이 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(랭킹 — 사용자 결정 2026-12-14)을 쓴다.
+  expect(html).toContain('기록 도전에는 랭킹이 있어요');
+  expect(html).not.toMatch(/전체 순위|순위표|로그인 준비 중/);
+  // 기록은 계정에 남는다(계정 기록 — 2026-12-14): 브라우저에 저장된다는 옛 말 · 「게임 설정에서 로그인」 안내 · 옛 주소 안내가 없다.
+  expect(html).not.toMatch(/브라우저에 저장|게임 설정에서 로그인|apex-overdrive-five/);
+  // 「기록은 어디에 남나요?」는 로그인 전·후 같은 한 문단(로그인 뒤에만 보이던 「계정에 남아요」 줄은 사실과 달라 뺐다 — 브라우저 기록은 계정으로 옮겨지지 않는다).
+  expect(html).not.toContain('only-in');
   // 계정 메뉴는 디스클로저(메뉴 키 조작이 없으니 aria-haspopup을 달지 않는다). 메뉴 「내 기록」은 휴대폰에서 숨는다.
   expect(html).not.toContain('aria-haspopup');
   expect(html).toMatch(/<a href="#records" class="hide-touch" data-acct-close>/);
@@ -197,9 +218,15 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
   expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(2);
   expect(strip).not.toContain('마지막 업데이트');
-  // 내 기록이 비었을 때: 두 서킷 자리와 빈 랩(서킷 이름은 게임 데이터와 같다).
-  const ghost = /<dl class="records__facts is-ghost">[\s\S]*?<\/dl>/.exec(html)![0];
-  expect([...ghost.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual([COAST_CIRCUIT.name.ko, CITY_CIRCUIT.name.ko]);
+  // 내 기록 표: 줄은 두 서킷(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
+  const laps = /<table class="laps">[\s\S]*?<\/table>/.exec(html)![0];
+  const circuit = (ko: string): string => ko.replace(/ 서킷$/, '');
+  expect([...laps.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual([circuit(COAST_CIRCUIT.name.ko), circuit(CITY_CIRCUIT.name.ko)]);
+  expect([...laps.matchAll(/<th scope="col">([^<]+?) <span class="laps__note">([^<]+)<\/span><\/th>/g)].map((m) => [m[1], m[2]])).toEqual([
+    ['레이스', 'AI와 대결'],
+    ['기록 도전', '혼자 한 바퀴'],
+  ]);
+  expect([...laps.matchAll(/<span class="lap is-none"><span aria-hidden="true">–:––\.–––<\/span>/g)]).toHaveLength(4);
   expect(strip).toContain('아직 기록이 없어요');
   // 날짜는 소식과 같은 꼴(12.12(토)).
   expect(strip).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}">\d{1,2}\.\d{1,2}\([일월화수목금토]\)<\/time>/);
@@ -243,6 +270,9 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(llms.startsWith('# ALL OUT GT')).toBe(true);
   expect(llms).toContain('https://all-out-gt.vercel.app/');
   expect(llms).not.toContain('github.com');
+  // 랜딩 FAQ와 같은 사실(계정 기록 — 2026-12-14): 기록 도전 랭킹은 열려 있고, 기록은 로그인한 계정에 남는다.
+  expect(llms).toContain('기록 도전에는 랭킹이 있어요');
+  expect(llms).not.toMatch(/랭킹[^\n]*준비 중/);
 });
 
 test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그대로 새 주소로 영구 이동한다(vercel.json)', () => {
@@ -256,6 +286,24 @@ test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그
   expect(host!.permanent).toBe(true);
   // 새 주소 자신은 이 규칙에 걸리지 않는다(돌고 도는 이동 방지).
   expect(host!.has!.some((h) => new RegExp(`^${h.value}$`).test('all-out-gt.vercel.app'))).toBe(false);
+});
+
+test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·게임은 다른 사이트의 틀(iframe)에 들어가지 않는다(vercel.json)', () => {
+  const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+  // 그 경로에 걸리는 규칙들의 그 머리글 값(vercel의 source는 path-to-regexp — 여기 쓰는 꼴은 같은 뜻의 정규식이다)
+  const values = (path: string, key: string): string[] =>
+    cfg.headers
+      .filter((h) => new RegExp(`^${h.source}$`).test(path))
+      .flatMap((h) => h.headers)
+      .filter((h) => h.key.toLowerCase() === key.toLowerCase())
+      .map((h) => h.value);
+  for (const path of ['/api/records', '/api/board', '/api/signup']) expect(values(path, 'X-Content-Type-Options'), path).toEqual(['nosniff']);
+  for (const path of ['/', '/play/', '/play/index.html', '/site/hero.webp', '/api/records']) {
+    expect(values(path, 'X-Frame-Options'), path).toEqual(['DENY']);
+    expect(values(path, 'Content-Security-Policy'), path).toEqual(["frame-ancestors 'none'"]);
+  }
+  // 캐시 규칙과 겹치지 않는다(한 경로에 캐시 머리글은 하나)
+  for (const path of ['/assets/index-AbCd1234.js', '/site/hero.webp', '/og-all-out-gt.jpg']) expect(values(path, 'Cache-Control'), path).toHaveLength(1);
 });
 
 test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일만 1년 캐시(vercel.json)', () => {

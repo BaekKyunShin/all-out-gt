@@ -1,8 +1,8 @@
-import { fromBase64, toBase64 } from '../core/base64';
-import { surfaceOf } from '../data/challenge';
+import { toBase64 } from '../core/base64';
+import { surfaceOf, type Surface } from '../data/challenge';
 import type { TimeOfDay, Weather } from '../data/conditions';
-import type { GhostEntry, GhostStore, SubmitResult } from '../save/ghostStore';
-import { decodeMarks, decodeMotion, encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
+import { carShownMs, needsRebuild, playbackOf, type GhostEntry, type GhostStore, type SubmitResult } from '../save/ghostStore';
+import { encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
 import { GhostPlayback } from '../sim/race/ghostPlayback';
 import { GhostRecorder } from '../sim/race/ghostRecorder';
 import type { SoloRun, SoloTick } from '../sim/race/soloRun';
@@ -41,10 +41,6 @@ export interface ChallengeFinish {
   saved: boolean;
 }
 
-function playbackOf(e: GhostEntry): GhostPlayback {
-  return new GhostPlayback(decodeMotion(fromBase64(e.motion)), decodeMarks(fromBase64(e.marks)), e.lapMs);
-}
-
 /**
  * 기록 도전 한 판 묶음: SoloRun(이번 판) · 기록기 · 목표 재생 · 저장을 묶는다. Game이 부르는 접착부(three 없음).
  * 다시 시작은 장면을 다시 짓지 않고 reset으로 차와 판만 새로 한다.
@@ -63,7 +59,19 @@ export class ChallengeSession {
    * (타워의 「직전」 칸은 없다).
    */
   previousMs: number | undefined;
-  private readonly store: GhostStore;
+  /**
+   * 이번 판이 목표를 모르고 출발했다(Game이 출발 전 프레임마다 정하고 첫 틱부터는 그대로): 이 PC 사본이 아직 서버 「내 기록」을 받지 못한 채
+   * (못 받음 · 기다리다 RECORDS_WAIT_MS를 넘김) 출발한 판 — 칸 최고가 없어 보여도 서버에는 있을 수 있다. 타워는 「첫 기록」 메모를 띄우지 않는다.
+   * 결과도 「첫 기록」이라 단정하지 않는다(finish → outcomeView의 unknown). 판을 준비할 때마다(prepare) 거짓으로 돌아간다.
+   */
+  targetUnknown = false;
+  /**
+   * 이번 판이 그 코스의 첫 판이다(판을 준비할 때 · 출발 전 retarget 때 칸 최고가 없었다): 타워의 「첫 기록」 메모는 이때만(Game).
+   * 칸 최고가 있는데 반투명한 차로 풀지 못한 판(조작 기록을 받지 못함 · 시간을 넘김 · 되살리지 못함)은 첫 판이 아니다 — 결과도 그 랩과 견준다.
+   */
+  firstRun = true;
+  /** 이 묶음의 기록 도전 사본(만들 때의 계정 사본 — 달리는 사이 계정이 바뀌어도 판은 여기에 낸다). */
+  readonly store: GhostStore;
   private readonly setup: ChallengeSetup;
   /** 판마다 차를 세울 시작 상태(soloStart — 검증 서버도 기록의 칸으로 같은 것을 낸다). */
   private readonly start: SoloStart;
@@ -77,7 +85,9 @@ export class ChallengeSession {
   private outcome: ChallengeFinish | undefined;
 
   /**
-   * 저장소에서 칸(트랙 × 노면)의 최고 기록을 목표로 풀고, 첫 판을 준비한다(차를 출발 자리에 세운다).
+   * 저장소에서 칸(트랙 × 노면)의 최고 기록을 목표로 풀고, 첫 판을 준비한다(차를 출발 자리에 세운다). 최고 기록이 아직 움직임을 만들지 않은
+   * 서버 기록(needsRebuild — 조작 기록을 아직 받지 않은 것 포함)이면 목표 없이 시작한다 — 버리지 않는다(Game이 출발 전에 조작 기록을 받고 되살려
+   * retarget한다).
    * 출발선·시작 자리·그립·보조·부스트는 기록 조건(트랙·차·노면·보조 단계)에서 soloStart로 정해 기록과 물리가 어긋날 수 없다.
    * track = Game이 setup.trackId의 정의로 지은 트랙, vehicle = setup.carId로 보정한 플레이어 차(판마다 다시 쓴다).
    */
@@ -88,17 +98,46 @@ export class ChallengeSession {
     this.start = soloStart({ trackId: setup.trackId, carId: setup.carId, surface, assists: setup.assists }, track);
     this.vehicle = vehicle;
     this.keepInputs = options.keepInputs ?? true;
-    const best = store.slot(setup.trackId, surface)?.best;
-    if (best) {
-      try {
-        this.target = playbackOf(best);
-        this.targetEntry = best;
-      } catch {
-        // 모양은 맞는데 바이트가 깨진 기록: 저장소에서도 버리고(차별 최고 시각은 남는다) 목표 없이 겨룬다.
-        store.discardBest(setup.trackId, surface);
-      }
-    }
+    this.loadTarget();
     this.run = this.prepare();
+  }
+
+  /**
+   * 칸 최고를 다시 읽어 이번 판 목표로 삼는다: 움직임 없는 기록을 Game이 되살린 뒤, 신호등을 붙잡아 둔 출발 전에만 부른다.
+   * 되살리지 못했으면(아직 움직임 없음) 그대로. 이미 출발한 판이면 상대는 그대로 두고 다음 판부터 — 시간 차·반투명한 차가 판 도중 바뀌지 않게
+   * (던지지 않는다: Game 프레임 안에서 부르므로 그 프레임의 나머지를 건너뛰게 된다).
+   */
+  retarget(): void {
+    this.loadTarget();
+    if (this.run.ticks !== 0) return;
+    this.against = this.target;
+    this.againstEntry = this.targetEntry;
+    this.firstRun = this.courseEmpty();
+  }
+
+  /** 지금 사본의 이 코스에 칸 최고가 없는가(움직임 없는 기록이어도 있다). */
+  private courseEmpty(): boolean {
+    const { trackId, surface } = this.course;
+    return this.store.slot(trackId, surface)?.best === undefined;
+  }
+
+  /** 칸 최고를 목표로 푼다. 없거나 아직 움직임 없는 기록이면 그대로 둔다 — 지금 목표와 같은 기록이면 다시 풀지 않는다. */
+  private loadTarget(): void {
+    const { trackId, surface } = this.course;
+    const best = this.store.slot(trackId, surface)?.best;
+    if (!best || needsRebuild(best) || best === this.targetEntry) return;
+    try {
+      this.target = playbackOf(best);
+      this.targetEntry = best;
+    } catch {
+      // 대비용(저장소가 읽을 때·받을 때 이미 풀어 본다): 풀리지 않으면 저장소에서도 버리고(차별 최고는 남는다) 목표 없이 겨룬다.
+      this.store.discardBest(trackId, surface);
+    }
+  }
+
+  /** 이 묶음의 코스(트랙 × 노면 — 기록 칸이자 온라인 순위표 단위). 결과 화면의 「L 랭킹」가 연다(저장하지 못한 판에서도 맞게). */
+  get course(): { trackId: string; surface: Surface } {
+    return { trackId: this.setup.trackId, surface: surfaceOf(this.setup.weather) };
   }
 
   /** 이번 판이 겨루는 기록(반투명한 차·타워 「목표」·일시정지 줄): 달리는 중에도, 결승 뒤 감속 주행 동안에도 판을 준비할 때의 것. */
@@ -113,9 +152,12 @@ export class ChallengeSession {
   /**
    * 다시 시작: 차를 출발 자리에 세우고 새 판을 준비한다. 부스트 게이지까지 새 차와 같게 되돌린다.
    * 결승선을 지났는데 아직 결과를 내지 않은 판이면 먼저 낸다(바로 다시 시작해도 기록을 잃지 않게).
+   * 칸 최고를 다시 읽어 새 판의 목표로 삼는다: Game이 같은 설정으로 묶음을 다시 쓰는 사이(메뉴에 다녀옴) 사본에 서버 답이 합쳐져 되살아난 기록 ·
+   * 다른 탭의 더 빠른 기록과 겨루게.
    */
   reset(): void {
     if (this.run.finished && !this.outcome) this.finish();
+    this.loadTarget();
     this.run = this.prepare();
   }
 
@@ -124,7 +166,9 @@ export class ChallengeSession {
     this.recorder.begin(run);
     this.against = this.target;
     this.againstEntry = this.targetEntry;
+    this.firstRun = this.courseEmpty();
     this.outcome = undefined;
+    this.targetUnknown = false;
     return run;
   }
 
@@ -173,8 +217,7 @@ export class ChallengeSession {
     if (this.recorder.overLimit) {
       // 10분이 넘은 판(자리를 비운 판 등): 기록이 잘렸으니 내지 않는다. 지금 칸과 견준 시각만 보이고,
       // 「직전보다 …초 빨라졌습니다」의 견줄 판(previousMs)으로도 삼지 않는다.
-      const slot = this.store.slot(s.trackId, surface);
-      const result: SubmitResult = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: slot?.carBest[s.carId] };
+      const result = this.unsavedResult();
       this.outcome = { result, view: tooLongView(result, lapMs), entry: undefined, saved: false };
       return this.outcome;
     }
@@ -201,10 +244,9 @@ export class ChallengeSession {
     } catch {
       // 저장하면 다음에 읽을 때 칸이 통째로 버려질 기록: 저장하지 않고 지금 칸과 견준 결과만 보인다.
       saved = false;
-      const slot = this.store.slot(s.trackId, surface);
-      result = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: slot?.carBest[s.carId] };
+      result = this.unsavedResult();
     }
-    const view = outcomeView(result, lapMs, saved, this.previousMs);
+    const view = outcomeView(result, lapMs, saved, this.previousMs, this.targetUnknown);
     if (result.newBest) {
       this.target = new GhostPlayback(this.recorder.motion.slice(), run.marks.slice(), lapMs);
       this.targetEntry = entry;
@@ -212,5 +254,13 @@ export class ChallengeSession {
     this.previousMs = lapMs;
     this.outcome = { result, view, entry, saved };
     return this.outcome;
+  }
+
+  /** 저장하지 않은 판의 결과: 지금 칸과 견준 시각만. 그 차는 저장소의 submit과 같은 화면 시각(carShownMs — 물리와 상관없이 가장 빠른 것). */
+  private unsavedResult(): SubmitResult {
+    const { trackId, surface } = this.course;
+    const slot = this.store.slot(trackId, surface);
+    const car = slot?.cars[this.setup.carId];
+    return { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: car && carShownMs(car) };
   }
 }

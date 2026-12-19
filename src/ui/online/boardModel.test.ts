@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import type { Board, BoardRow } from '../../online/types';
+import { CLASS_TABS, boardView, countText, gapText } from './boardModel';
+
+const row = (rank: number, lapMs: number, over: Partial<BoardRow> = {}): BoardRow => ({
+  rank,
+  nickname: `선수${rank}`,
+  lapMs,
+  carId: 'ferrari-812-competizione',
+  assists: 2,
+  me: false,
+  ...over,
+});
+
+describe('gapText — 1위와의 차이', () => {
+  it('화면에 찍힌 두 시각(ms 내림)의 차를 초 세 자리로', () => {
+    expect(gapText(92_410.9, 91_990.2)).toBe('+0.420');
+    expect(gapText(93_234, 92_000)).toBe('+1.234');
+  });
+
+  it('같은 시각은 +0.000 — 먼저 올린 사람이 위지만 차이는 없다', () => {
+    expect(gapText(92_410.7, 92_410.1)).toBe('+0.000');
+  });
+
+  it('1분이 넘으면 분:초', () => {
+    expect(gapText(152_410, 90_000)).toBe('+1:02.410');
+  });
+});
+
+describe('countText — 숫자 묶음', () => {
+  it('세 자리마다 쉼표', () => {
+    expect(countText(7)).toBe('7');
+    expect(countText(1284)).toBe('1,284');
+    expect(countText(1_234_567)).toBe('1,234,567');
+  });
+});
+
+describe('boardView — 순위표 한 장', () => {
+  it('상위 줄: 순위·닉네임·시각·차이(1위는 없음)·짧은 차 이름·등급 — 주행 보조는 보이지 않는다', () => {
+    const board: Board = { top: [row(1, 91_990), row(2, 92_410, { carId: 'porsche-911-gt3-rs', assists: 0 })], total: 2 };
+    const v = boardView(board);
+    expect(v.empty).toBe(false);
+    expect(v.total).toBe('2명');
+    expect(v.lines[0]).toMatchObject({ rank: '1', nickname: '선수1', time: '1:31.990', car: 'Ferrari 812', carClass: 'S', leader: true, podium: 1, me: false });
+    expect(v.lines[0]!.gap).toBeUndefined();
+    expect(v.lines[0]).not.toHaveProperty('assist');
+    expect(v.lines[1]).toMatchObject({ rank: '2', time: '1:32.410', gap: '+0.420', car: '911 GT3 RS', carClass: 'A', leader: false, podium: 2 });
+  });
+
+  it('4위부터는 시상대가 아니다', () => {
+    const board: Board = { top: [1, 2, 3, 4].map((r) => row(r, 90_000 + r * 100)), total: 4 };
+    expect(boardView(board).lines.map((l) => l.podium)).toEqual([1, 2, 3, undefined]);
+  });
+
+  it('내 줄이 10위 안이면 그 줄에 표시하고 아래 줄은 없다', () => {
+    const top = [1, 2, 3, 4].map((r) => row(r, 90_000 + r * 100, { me: r === 3 }));
+    const v = boardView({ top, me: top[2], total: 4 });
+    expect(v.lines.map((l) => l.me)).toEqual([false, false, true, false]);
+    expect(v.meBelow).toBeUndefined();
+  });
+
+  it('내가 10위 밖이면 맨 아래 한 줄로(차이는 이 순위표의 1위와)', () => {
+    const top = Array.from({ length: 10 }, (_, i) => row(i + 1, 90_000 + i * 100));
+    const me = row(37, 95_500, { nickname: '나의닉네임', me: true });
+    const v = boardView({ top, me, total: 1284 });
+    expect(v.lines).toHaveLength(10);
+    expect(v.meBelow).toMatchObject({ rank: '37', nickname: '나의닉네임', gap: '+5.500', me: true, leader: false });
+    expect(v.total).toBe('1,284명');
+  });
+
+  it('빈 순위표', () => {
+    const v = boardView({ top: [], total: 0 });
+    expect(v.empty).toBe(true);
+    expect(v.lines).toEqual([]);
+  });
+
+  it('지금은 없는 차는 id를 그대로, 등급 없이', () => {
+    const v = boardView({ top: [row(1, 90_000, { carId: 'old-car' })], total: 1 });
+    expect(v.lines[0]).toMatchObject({ car: 'old-car' });
+    expect(v.lines[0]).not.toHaveProperty('carClass');
+  });
+
+  it('등급 표시는 「전체」 탭에서만 — S·A·B 탭은 모든 줄이 같은 등급이라 뺀다', () => {
+    const board: Board = { top: [row(1, 90_000)], me: row(20, 95_000, { me: true }), total: 30 };
+    expect(boardView(board, 'all').lines[0]!.carClass).toBe('S');
+    expect(boardView(board, 'S').lines[0]).not.toHaveProperty('carClass');
+    expect(boardView(board, 'S').meBelow).not.toHaveProperty('carClass');
+  });
+});
+
+describe('등급 탭', () => {
+  it('탭은 전체 · S · A · B', () => {
+    expect(CLASS_TABS.map((t) => t.label)).toEqual(['전체', 'S', 'A', 'B']);
+  });
+});

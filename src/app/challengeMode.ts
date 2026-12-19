@@ -1,4 +1,5 @@
 import type { TimeOfDay, Weather } from '../data/conditions';
+import { STOCK_PAINT } from '../save/ghostStore';
 import { SIM_STEP } from '../sim/step';
 import type { AssistLevel } from '../sim/vehicle/assistLevels';
 import { formatLapTime } from '../ui/hud/format';
@@ -9,9 +10,6 @@ import type { ShowOptions } from './showtime';
 /**
  * 기록 도전을 Game에 잇는 작은 규칙들(three 없음). 판 묶음은 challengeSession.ts, 결과 문구는 challengeOutcome.ts.
  */
-
-/** 기본 색(모델 원래 색)으로 달린 기록의 paint 값. 기록 칸은 숫자만 받고, 진짜 색(0x000000~0xffffff)과 겹치지 않는다. */
-export const STOCK_PAINT = -1;
 
 /** 첫 판(견줄 기록 없음) 타워 머리 줄 메모(설계 2-3). */
 export { FIRST_RUN_NOTE } from '../ui/copy';

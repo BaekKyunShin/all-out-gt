@@ -319,6 +319,12 @@
   line-height: 1.4;
   color: var(--paper);
 }
+/* 받는 중(「내 기록」을 처음 받는 동안): 시각(킷 .k-skel--time) · 차 이름 자리의 빈 막대(킷 skelText — 그 글자 줄 그대로, 차 이름은 짧고 흐리게). */
+.mn-setup__skel-m {
+  width: calc(72 * var(--u));
+  min-width: 54px;
+  opacity: 0.6;
+}
 
 /* ── 기록 도전 설정(.mn-setup--challenge): 같은 틀에 랩·상대 줄 대신 목표 줄 ─────────────── */
 
@@ -361,6 +367,19 @@
 /* 맥락이 한 줄이면 목표 시각과 같은 기준선에 선다(여러 줄은 가운데 — 줄이 늘어도 높이가 덜 자란다). */
 .mn-setup__goal-body.is-single {
   align-items: baseline;
+}
+/*
+ * 못 받음(받지 못한 사본 — 목표를 모른다): 받는 중과 같은 짜임에서 목표 글자(이름표 · 빈 막대)만 보이지 않게 둔다(자리는 그대로 — 위 칸이 내려앉지 않게).
+ * 저장 경고는 그대로 보인다. 경고가 없으면 줄 위 헤어라인도 감춘다(빈 줄에 선만 남지 않게).
+ */
+.mn-setup__goal.is-unknown :is(.mn-setup__goal-k, .mn-setup__goal-v) {
+  visibility: hidden;
+}
+.mn-setup__goal.is-unknown:not(:has(.mn-setup__warn)) {
+  border-top-color: transparent;
+}
+.mn-setup__goal.is-unknown .k-skel {
+  animation: none;
 }
 /* 기록이 없을 때: 숫자 대신 한 줄(본문 글꼴), 맥락 칸 없이 줄 폭 전부. */
 .mn-setup__goal-v.is-empty {

@@ -1,22 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../../data/cars';
-import { GhostStore, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
-import type { StorageLike } from '../../../save/store';
+import { carBestOf, type ChallengeSlot, type GhostEntry } from '../../../save/ghostStore';
+import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
+import { MemStorage } from '../../../save/storageTestKit';
 import { SIM_VERSION } from '../../../sim/version';
 import { challengeCells, challengeTarget, surfaceLine, withRo } from './challengeModel';
-
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-}
 
 const entry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   format: 1,
@@ -30,13 +18,13 @@ const entry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   assists: 0,
   lapMs: 92410,
   date: '2026-12-05T00:00:00.000Z',
-  motion: 'AAAA',
+  motion: STILL_MOTION,
   inputs: 'AAAA',
   marks: '',
   ...over,
 });
 
-const slotOf = (e: GhostEntry): ChallengeSlot => ({ best: e, carBest: { [e.carId]: e.lapMs } });
+const slotOf = (e: GhostEntry): ChallengeSlot => ({ best: e, cars: { [e.carId]: carBestOf(e) } });
 /** 맥락의 온전한 글만. */
 const texts = (t: { notes: readonly { text: string }[] }): string[] => t.notes.map((n) => n.text);
 
@@ -49,7 +37,7 @@ describe('challengeTarget — 설정 화면의 목표 줄', () => {
   });
 
   it('최고 기록이 버려진 칸(차별 시각만 남음)도 기록 없음이다', () => {
-    expect(challengeTarget({ carBest: { 'mazda-rx7': 90000 } }, { carId: 'mazda-rx7', assists: 0 }).goal).toBe('이번 주행이 첫 기록이 됩니다');
+    expect(challengeTarget({ cars: { 'mazda-rx7': carBestOf(entry({ carId: 'mazda-rx7', lapMs: 90000 })) } }, { carId: 'mazda-rx7', assists: 0 }).goal).toBe('이번 주행이 첫 기록이 됩니다');
   });
 
   it('같은 차·같은 보조·같은 물리 버전이면 목표 시각만(게임 표기, 소수 세 자리)', () => {
@@ -66,7 +54,7 @@ describe('challengeTarget — 설정 화면의 목표 줄', () => {
 
   it('주행 보조가 다르면 그 단계 이름(설정 화면과 같은 이름 — 이름으로 읽히게 ‘’로 묶고, 조사는 이름 끝 소리대로)', () => {
     expect(challengeTarget(slotOf(entry({ assists: 2 })), { carId: 'porsche-911-gt3-rs', assists: 0 }).notes).toEqual([{ text: '주행 보조 ‘끔’으로 세운 기록' }]);
-    expect(texts(challengeTarget(slotOf(entry({ assists: 0 })), { carId: 'porsche-911-gt3-rs', assists: 2 }))).toEqual(['주행 보조 ‘전체’로 세운 기록']);
+    expect(texts(challengeTarget(slotOf(entry({ assists: 0 })), { carId: 'porsche-911-gt3-rs', assists: 2 }))).toEqual(['주행 보조 ‘모두 켬’으로 세운 기록']);
     expect(texts(challengeTarget(slotOf(entry({ assists: 1 })), { carId: 'porsche-911-gt3-rs', assists: 0 }))).toEqual(['주행 보조 ‘드리프트만’으로 세운 기록']);
   });
 
@@ -85,7 +73,7 @@ describe('challengeTarget — 설정 화면의 목표 줄', () => {
     ]);
     // 차 이름이 「으로」를 받는 차여도 조사는 보조 단계 이름을 따른다.
     const mustang = challengeTarget(slotOf(entry({ carId: 'ford-mustang-gt500', assists: 0 })), { carId: 'mazda-rx7', assists: 1 }).notes[0]!;
-    expect(mustang.text).toBe('Ford Mustang Shelby GT500 · 주행 보조 ‘전체’로 세운 기록');
+    expect(mustang.text).toBe('Ford Mustang Shelby GT500 · 주행 보조 ‘모두 켬’으로 세운 기록');
     const car = mustang.car!;
     expect(`${car.name}${car.sep} ${car.rest}`).toBe(mustang.text);
   });
@@ -153,7 +141,7 @@ describe('surfaceLine — 날씨 줄 옆: 어느 기록과 겨루는지(한 문�
 
 describe('challengeCells — 기록 화면의 「기록 도전」 줄', () => {
   it('기록이 하나도 없으면 노면 세 칸 모두 빈 시간', () => {
-    const cells = challengeCells(new GhostStore(new MemStorage()), 'coast');
+    const cells = challengeCells(testGhosts(new MemStorage()), 'coast');
     expect(cells).toEqual([
       { k: '마른 노면', v: '--:--.---', empty: true },
       { k: '젖은 노면', v: '--:--.---', empty: true },
@@ -162,7 +150,7 @@ describe('challengeCells — 기록 화면의 「기록 도전」 줄', () => {
   });
 
   it('있는 칸만 시각과 차(짧은 이름 — 좁은 칸에서 말줄임 없이 알아보게), 다른 트랙의 기록은 섞이지 않는다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     store.submit(entry({ surface: 'wet', weather: 'rain', lapMs: 95120 }));
     store.submit(entry({ surface: 'snow', weather: 'snow', lapMs: 146673, carId: 'mercedes-amg-gt-black-series' }));
     store.submit(entry({ carId: 'ferrari-812-competizione', lapMs: 54160 }));
@@ -175,7 +163,7 @@ describe('challengeCells — 기록 화면의 「기록 도전」 줄', () => {
   });
 
   it('지금은 없는 차의 기록이면 id를 차 이름으로 쓴다', () => {
-    const store = new GhostStore(new MemStorage());
+    const store = testGhosts(new MemStorage());
     store.submit(entry({ carId: 'old-car' }));
     expect(challengeCells(store, 'coast')[0]).toEqual({ k: '마른 노면', v: '1:32.410', car: 'old-car' });
   });

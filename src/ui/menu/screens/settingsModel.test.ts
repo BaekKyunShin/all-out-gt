@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { qualitySettings } from '../../../render/core/quality';
 import { FULL_ASSISTS, NO_ASSISTS } from '../../../sim/vehicle/types';
-import { ASSIST_SETS, assistDetail, qualityDetail, volumeDetail } from './settingsModel';
+import { ASSIST_SETS, accountPrompts, assistDetail, qualityDetail, volumeDetail } from './settingsModel';
 
 describe('assistDetail — 주행 보조 단계가 켜는 장치', () => {
   it('단계별 장치 구성은 게임(ASSIST_LEVELS)과 같다: 전체 · ABS+드리프트 · 없음', () => {
@@ -85,5 +85,29 @@ describe('volumeDetail', () => {
       { name: '크게', level: 1, value: '100%', on: false },
     ]);
     expect(volumeDetail(0).steps.filter((s) => s.on).map((s) => s.name)).toEqual(['끔']);
+  });
+});
+
+describe('accountPrompts — 「계정」 줄에 포커스했을 때 조작 안내 줄(Esc 뒤로 앞까지)', () => {
+  const line = (prompts: readonly { keys: readonly string[]; label: string }[]): string => prompts.map((p) => `${p.keys.join('')} ${p.label}`).join(' · ');
+  const me = { kind: 'member', nickname: '달리는거북이' } as const;
+
+  it('로그인 전: ↑↓ 항목 · Enter 로그인(줄에 단추가 하나라 ←→가 없다)', () => {
+    expect(line(accountPrompts({ kind: 'guest' }, 'login'))).toBe('↑↓ 항목 · Enter 로그인');
+  });
+
+  it('로그인: ↑↓ 항목 · ←→ 이동 · Enter <포커스한 단추>', () => {
+    expect(line(accountPrompts(me, 'logout'))).toBe('↑↓ 항목 · ←→ 이동 · Enter 로그아웃');
+    expect(line(accountPrompts(me, 'remove'))).toBe('↑↓ 항목 · ←→ 이동 · Enter 계정 지우기');
+  });
+
+  it('로그아웃 확인 상태: Enter 로그아웃 · ↑↓ 취소(일시정지 화면의 두 번 누르기와 같은 줄)', () => {
+    expect(line(accountPrompts({ ...me, armed: true }, 'logout'))).toBe('Enter 로그아웃 · ↑↓ 취소');
+    // 실패 한 줄이 떠 있어도 확인 상태면 Enter 한 번에 다시 보낸다
+    expect(line(accountPrompts({ ...me, armed: true, error: '로그아웃하지 못했습니다.' }, 'logout'))).toBe('Enter 로그아웃 · ↑↓ 취소');
+  });
+
+  it('보내는 중: Enter가 아무 일도 하지 않으니 빼고, 취소도 없다(이미 보냈다)', () => {
+    expect(line(accountPrompts({ ...me, armed: true, busy: true }, 'logout'))).toBe('↑↓ 항목 · ←→ 이동');
   });
 });

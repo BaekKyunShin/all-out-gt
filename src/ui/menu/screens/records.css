@@ -24,15 +24,34 @@
  * 좌우로 16u 넓혀 두고 안쪽 여백으로 되돌린다: 글자 자리는 그대로이고, 기록 도전 줄의 흰 판이 글자 바깥으로 나와도 잘리지 않는다.
  */
 .mn-rec__list {
+  /*
+   * 아래에 더 있으면 목록 끝을 흐리게 지운다(.is-more). 띠는 한 줄 높이쯤(96u): 목록이 줄 사이에서 잘리면(1024 창 — 다음 트랙의 기록 도전 줄이 통째로 아래)
+   * 띠가 마지막으로 보이는 줄의 글자까지 흐려야 더 있다는 것이 보인다(64u 띠는 줄 아래 여백만 덮었다 — B10 검토).
+   * 위로 스크롤돼 있으면(.is-above) 위끝에도 짧은 띠(28u): 위로 밀려 반쯤 잘린 트랙 이름·이름표 조각을 지운다. 위로 더 없으면 없다.
+   * 띠가 덮는 곳은 보이는 곳이 아니다(scroll-padding): 방향키로 옮긴 줄과 흰 판은 두 띠 사이에만 선다(records.ts · 킷 포커스).
+   */
+  --rec-fade: calc(96 * var(--u));
+  --rec-fade-top: calc(28 * var(--u));
+  /* 지금 덮는 띠(없으면 0 — 마스크 한 장이 둘 다 그린다). */
+  --fade-t: 0px;
+  --fade-b: 0px;
   flex: 0 1 auto;
   min-height: 0;
   margin-inline: calc(-1 * var(--s-16));
   padding-inline: var(--s-16);
+  scroll-padding-top: var(--rec-fade-top);
+  scroll-padding-bottom: var(--rec-fade);
   scrollbar-width: none;
 }
+.mn-rec__list.is-above {
+  --fade-t: var(--rec-fade-top);
+}
 .mn-rec__list.is-more {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64 * var(--u)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 64 * var(--u)), transparent);
+  --fade-b: var(--rec-fade);
+}
+.mn-rec__list:is(.is-above, .is-more) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent);
 }
 
 /* ── 트랙 한 칸: 트랙 머리(킷) → 최고 랩 + 차 → 조건 칸 ───────────────── */
@@ -130,11 +149,15 @@
   padding-top: var(--s-16);
   border-top: 1px solid var(--hair);
 }
-/* 값 뒤의 작은 단위. 띄어쓰기는 글자에 들어 있다(라틴 단위 앞 한 칸, %는 붙임 — records.ts). */
+/*
+ * 값 뒤의 작은 단위. 띄어쓰기는 글자에 들어 있다(라틴 단위 앞 한 칸, %는 붙임 — records.ts).
+ * 줄 높이 1: 다른 글꼴의 단위가 값 줄을 0.2px 늘리지 않게(받는 중의 빈 막대 줄과 높이가 꼭 같다 — 답이 와도 헤어라인이 그대로).
+ */
 .mn-rec__unit {
   font-family: var(--font-ui);
   font-size: var(--fs-12);
   font-weight: 500;
+  line-height: 1;
   white-space: pre;
   color: var(--mute);
 }
@@ -247,4 +270,45 @@
 .mn-rec__warn {
   flex: none;
   margin: var(--s-16) 0 0;
+}
+
+/*
+ * ── 「내 기록」을 처음 받는 중: 같은 짜임의 빈 막대(킷 skelText — 그 자리 값과 같은 글자 줄 안에 선다) ──
+ */
+/* 최고 랩(가장 큰 숫자): 줄 높이의 6할 남짓 — 숫자 줄을 꽉 채운 판은 꺼진 단추·입력칸처럼 보인다. */
+.mn-record__skel-v {
+  --bar-h: 0.44em;
+  width: calc(236 * var(--u));
+}
+.mn-rec__skel {
+  width: calc(72 * var(--u));
+}
+.mn-rec__career .mn-rec__skel {
+  --bar-h: 0.56em;
+  width: calc(56 * var(--u));
+}
+/* 기록 도전 칸: 시각 · 차 이름 두 막대(차 이름은 짧고 흐리게). */
+.mn-record__skel-chal {
+  width: calc(96 * var(--u));
+}
+.mn-record__skel-car {
+  --bar-h: 0.5em;
+  width: calc(64 * var(--u));
+  opacity: 0.6;
+}
+
+/* ── 못 받음(사본도 없음): 기록지 자리에 한 줄 + 다시 불러오기. 조작 안내 줄 바로 위, 아래 헤어라인만(위는 비운다) ── */
+.mn-rec__fail {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-24);
+  padding-bottom: var(--s-32);
+  border-bottom: 1px solid var(--hair);
+}
+.mn-rec__failline {
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--paper);
 }

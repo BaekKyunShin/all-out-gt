@@ -97,6 +97,20 @@ describe('outcomeView', () => {
     });
   });
 
+  /*
+   * 목표를 모르고 출발한 판(targetUnknown — 이 PC 사본이 서버 「내 기록」을 받지 못한 채 출발: 못 받음 · 기다리다 8초를 넘김): 칸 최고가 없어 보여도
+   * 서버에는 더 빠른 기록이 있을 수 있다 — 「첫 기록」이라 단정하지 않고 제목·안내 없이 이번 시각만(순위 줄은 올리기 답이 말한다 — showsRankLine).
+   */
+  it('목표를 모르고 낸 판: 칸 최고가 없어 보여도 「첫 기록」이라 하지 않는다 — 제목·안내 없이 이번 시각만', () => {
+    const blind = { kind: 'unknown', rows: [{ k: '이번', v: '1:32.410' }] };
+    expect(outcomeView(r({ newBest: true, carBest: true }), 92410, true, undefined, true)).toEqual(blind);
+    expect(outcomeView(r({}), 92410, false, undefined, true)).toEqual(blind);
+    // 견줄 기록이 있으면(이 PC에 남은 기록) 그 기록과 견준다 — 지금과 같다
+    expect(outcomeView(r({ newBest: true, carBest: true, prevBestMs: 92410, prevCarBestMs: 92410 }), 91990, true, undefined, true).kind).toBe('best');
+    // 기본은 목표를 안다(지금 호출 그대로)
+    expect(outcomeView(r({ newBest: true, carBest: true }), 92410, true, undefined).kind).toBe('first');
+  });
+
   it('저장하지 못한 판(saved = false): 「다음 판부터 …」 없음, 더 빨랐으면 앞선 차이(−)와 저장하지 못했다는 안내만(제목 없음)', () => {
     expect(outcomeView(r({}), 92410, false)).toEqual({ kind: 'first', title: '첫 기록', rows: [{ k: '이번', v: '1:32.410' }] });
     const v = outcomeView(r({ prevBestMs: 92410 }), 91990, false);
@@ -193,5 +207,23 @@ describe('tooLongView(기록 한도 10분을 넘겨 저장하지 않은 판)', (
 
   it('첫 판이어도 「첫 기록」이라 하지 않는다: 이번 시각과 안내만', () => {
     expect(tooLongView(r({}), 612_345)).toEqual({ kind: 'unsaved', rows: [{ k: '이번', v: formatLapTime(612_345) }], note: TOO_LONG_NOTE });
+  });
+});
+
+describe('온라인 순위 상태(online)', () => {
+  it('결과 내기는 순위 상태를 정하지 않는다 — 올릴 판인지는 올리기가 정해 붙인다(challengeRank.ts)', () => {
+    const views = [
+      outcomeView(r({ newBest: true, carBest: true }), 92410),
+      outcomeView(r({ newBest: true, carBest: true, prevBestMs: 92410 }), 91990),
+      outcomeView(r({ prevBestMs: 95000 }), 93000, false),
+      outcomeView(r({ carBest: true, prevBestMs: 90000, prevCarBestMs: 95000 }), 93000),
+      outcomeView(r({ prevBestMs: 90000 }), 90000),
+      outcomeView(r({ prevBestMs: 90000 }), 90100),
+      outcomeView(r({ prevBestMs: 90000 }), 95000),
+      tooLongView(r({}), 612_345),
+      outcomeView(r({ newBest: true, carBest: true }), 92410, true, undefined, true),
+    ];
+    expect(views.map((v) => v.kind)).toEqual(['first', 'best', 'unsaved', 'carBest', 'tie', 'close', 'slower', 'unsaved', 'unknown']);
+    for (const v of views) expect('online' in v, v.kind).toBe(false);
   });
 });

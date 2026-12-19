@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { WEATHERS } from '../../../data/conditions';
+import { WEATHERS, type TimeOfDay, type Weather } from '../../../data/conditions';
 import { TRACKS } from '../../../data/tracks';
 import { CITY_CIRCUIT } from '../../../data/tracks/city';
 import { PROVING_GROUND } from '../../../data/tracks/proving';
-import { defaultSave } from '../../../save/store';
+import type { RaceBests } from '../model';
 import { bestLap, distanceCell, findCorners, gridCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, trackMap, weatherEffect } from './setupModel';
 
 const DEG = Math.PI / 180;
@@ -256,21 +256,24 @@ describe('distanceCell · gridCell — 랩·상대에서 나오는 값', () => {
   });
 });
 
-describe('bestLap — 이 트랙의 최고 랩', () => {
-  it('기록이 없으면 null', () => {
-    expect(bestLap(defaultSave(), 'city')).toBeNull();
+describe('bestLap — 이 트랙의 최고 랩(지금 계정의 레이스 사본)', () => {
+  /** 그 트랙에만 최고 랩이 있는 사본. */
+  const bestOn = (trackId: string, lapMs: number, carId: string, timeOfDay: TimeOfDay, weather: Weather): RaceBests => ({
+    best: (id) => (id === trackId ? { lapMs, carId, timeOfDay, weather, date: '2026-11-12T03:00:00.000Z' } : undefined),
+  });
+
+  it('기록이 없거나 로그인 전(사본 없음)이면 null', () => {
+    expect(bestLap(undefined, 'city')).toBeNull();
+    expect(bestLap({ best: () => undefined }, 'city')).toBeNull();
   });
 
   it('있으면 랩 타임과 그때의 차·조건(좁은 단에서 두 줄로 나눠 쓰도록 따로 준다)', () => {
-    const save = defaultSave();
-    save.records.city = { bestLapMs: 83184, carId: 'porsche-911-gt3-rs', timeOfDay: 'night', weather: 'rain', date: '2026-11-12T03:00:00.000Z' };
-    expect(bestLap(save, 'city')).toEqual({ time: '1:23.184', car: '911 GT3 RS', conditions: '밤 · 비' });
-    expect(bestLap(save, 'coast')).toBeNull();
+    const race = bestOn('city', 83184, 'porsche-911-gt3-rs', 'night', 'rain');
+    expect(bestLap(race, 'city')).toEqual({ time: '1:23.184', car: '911 GT3 RS', conditions: '밤 · 비' });
+    expect(bestLap(race, 'coast')).toBeNull();
   });
 
   it('모르는 차면 id 그대로', () => {
-    const save = defaultSave();
-    save.records.city = { bestLapMs: 60000, carId: 'ghost', timeOfDay: 'day', weather: 'clear', date: '' };
-    expect(bestLap(save, 'city')).toEqual({ time: '1:00.000', car: 'ghost', conditions: '낮 · 맑음' });
+    expect(bestLap(bestOn('city', 60000, 'ghost', 'day', 'clear'), 'city')).toEqual({ time: '1:00.000', car: 'ghost', conditions: '낮 · 맑음' });
   });
 });

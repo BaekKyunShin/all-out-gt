@@ -1,3 +1,5 @@
+import type { Surface } from '../data/challenge';
+
 /**
  * 여러 화면(HUD·메뉴)이 같이 쓰는 화면 문구. 같은 행동·상태는 어디서나 같은 말이라(설계 docs/plans/2026-12-05-time-trial-design.md 2절)
  * 글을 한 곳에 둔다. 상수만 둔다 — 순수 뷰모델이 이것 때문에 화면 부품 모듈(CSS·DOM)을 가져오지 않게.
@@ -11,3 +13,18 @@ export const FIRST_RUN_NOTE = '첫 기록';
 
 /** 저장소를 쓸 수 없을 때의 경고(기록 화면·기록 도전 설정 — 같은 문장, 마침표 없음). */
 export const STORAGE_WARNING = '이 브라우저에서는 기록을 저장할 수 없어 창을 닫으면 사라집니다';
+
+/** 노면 이름(「기록」을 뺀 것 — 기록 화면 기록 도전 줄의 칸, 랭킹 판의 트랙 이름 아래 「마른 노면 · 1,284명」). */
+export const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 노면', wet: '젖은 노면', snow: '눈 덮인 노면' };
+
+/** 랭킹 화면의 이름: 그 화면 제목 · 들어가는 키(L)의 이름(결과 화면 · 기록 도전 설정 · 기록 화면) · 결과 판 순위 줄의 이름표. */
+export const BOARD_LABEL = '랭킹';
+
+/** 받지 못한 것을 다시 받는 단추·조작 안내 줄의 이름(랭킹 화면의 못 불러옴 · 기록 화면의 「내 기록」 못 받음). */
+export const RELOAD_LABEL = '다시 불러오기';
+
+/**
+ * 로그인 전 레이스 결과의 안내(계정 기록 설계 4절 — 손님 레이스는 기록이 남지 않는다. 이번 판도 남지 않으니 「다음 레이스부터」):
+ * 결과표 아래 한 줄(App → Game.resultNote) + 조작 안내 줄의 「L 로그인」(결과 화면 — 3.2 검토: 로그인하면 둘 다 없다).
+ */
+export const GUEST_RACE_NOTE = '로그인하면 다음 레이스부터 기록이 남습니다';

@@ -19,7 +19,7 @@
   /* 바닥 152px: 본문 글꼴(작은 창에서 12px)의 가장 긴 이름("Mustang Shelby GT500" + 타는 차 점)이 잘리지 않는 폭. */
   --strip-cell: max(152px, calc(184 * var(--u)));
   --strip-label: max(24px, calc(28 * var(--u)));
-  --bar-h: max(22px, calc(28 * var(--u)));
+  --bar-h: var(--key-h);
 }
 
 /* 가림막 보강: 썸네일이 서는 아래 띠만. 왼쪽 가림막은 menu.css 한 곳에서만 깐다(여기서 더하면 차 앞코가 눌린다). */

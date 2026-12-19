@@ -1,27 +1,22 @@
 import type { TimeOfDay, Weather } from '../app/launchParams';
 import { isAssistLevel, type AssistLevel } from '../sim/vehicle/assistLevels';
+import type { DeferredWriter } from './deferredWriter';
 
 export const SAVE_KEY = 'apex-overdrive:save';
 /**
  * 저장 형식 버전. 2: 해안 코스가 생기고 기본(1번) 트랙이 됐다 — 버전 1 저장의 마지막 트랙은 도심밖에 고를 수 없던 값이라
- * 한 번 해안으로 옮긴다(그 뒤 도심을 고르면 버전 2로 저장돼 그대로 남는다).
+ * 한 번 해안으로 옮긴다(그 뒤 도심을 고르면 버전 2 이상으로 저장돼 그대로 남는다).
+ * 3: 온라인 기록판과 함께 물리가 바뀐 업데이트(물리 1 → 2) — 옛 기록(트랙별 최고 랩·통산)을 한 번 비웠다.
+ * 4: 기록은 계정 사본으로(설계 2026-12-14-account-records — 손님은 기록을 남기지 않는다). 이 저장에는 설정·마지막 고른 것·본 안내만 남고
+ * 옛 저장의 records·stats는 읽지 않는다(다음에 쓸 때 사라진다).
  */
-const VERSION = 2;
+const VERSION = 4;
 /** 기본(1번) 트랙. */
 const DEFAULT_TRACK = 'coast';
 
 export type QualityChoice = 'low' | 'medium' | 'high';
 /** 저사양 품질 안내: pending = 아직(첫 출발 전에 성능을 보고 물을 수 있다), answered = 답했거나 설정에서 품질을 직접 골랐다. */
 export type QualityCheck = 'pending' | 'answered';
-
-export interface LapRecord {
-  bestLapMs: number;
-  carId: string;
-  timeOfDay: TimeOfDay;
-  weather: Weather;
-  /** 기록한 날짜(ISO). */
-  date: string;
-}
 
 export interface SaveData {
   version: number;
@@ -44,9 +39,6 @@ export interface SaveData {
     laps: number;
     opponents: number;
   };
-  /** 트랙별 최고 랩. */
-  records: Record<string, LapRecord>;
-  stats: { races: number; wins: number; distanceKm: number };
   /** 한 번만 보여 주는 안내를 봤는지. challengeIntro = 기록 도전 안내 카드(반투명한 차가 처음 나오는 판). */
   seen: { challengeIntro: boolean };
 }
@@ -56,8 +48,6 @@ export function defaultSave(): SaveData {
     version: VERSION,
     settings: { quality: 'high', assists: 0, volume: 0.8, qualityCheck: 'pending' },
     last: { carId: 'lamborghini-aventador-svj', trackId: DEFAULT_TRACK, timeOfDay: 'sunset', weather: 'clear', laps: 3, opponents: 7 },
-    records: {},
-    stats: { races: 0, wins: 0, distanceKm: 0 },
     seen: { challengeIntro: false },
   };
 }
@@ -67,6 +57,55 @@ export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+}
+
+/** 저장 한도에 걸린 오류인지(브라우저마다 이름·코드가 다르다 — 22·1014는 옛 브라우저). */
+function isQuotaError(e: unknown): boolean {
+  const { name, code } = (e ?? {}) as { name?: unknown; code?: unknown };
+  return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || code === 22 || code === 1014;
+}
+
+/**
+ * 저장소에 쓴다. 한도에 걸리면 free로 자리를 비우고 다시 쓴다 — free가 비운 것이 없다고(거짓) 할 때까지.
+ * 한도가 아닌 실패(저장소 막힘 등)면 비우지 않는다(지워도 소용없다). 썼는지(던지지 않는다).
+ */
+export function setItemFreeing(storage: StorageLike, key: string, value: string, free: () => boolean): boolean {
+  for (;;) {
+    try {
+      storage.setItem(key, value);
+      return true;
+    } catch (e) {
+      if (!isQuotaError(e) || !free()) return false;
+    }
+  }
+}
+
+/** 다른 탭의 바뀜 알림에서 읽는 것(브라우저 StorageEvent의 일부 — 시험은 가짜를 넘긴다). */
+export interface StorageChange {
+  /** 바뀐 키. null이면 그 저장소를 통째로 비웠다(clear). */
+  readonly key: string | null;
+}
+
+/** storage 이벤트를 들을 곳(브라우저에서는 window). */
+export interface StorageEventSource {
+  addEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
+  removeEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
+}
+
+/** 계정 사본(GhostStore·RaceStore)의 다른 탭 합치기 일 자리 — 그 키의 쓰기 일(key)과 따로다(listenOtherTabs). 사본을 닫으면 둘 다 버린다. */
+export const pullJob = (key: string): string => `${key}:pull`;
+
+/**
+ * 계정 사본의 다른 탭 듣기: 다른 탭이 그 키를 쓰거나 저장소를 통째로 비우면 합치기(pull)를 쓰개에 맡긴다 — 주행 중이면 주행이 끝날 때
+ * (사본이 1MB 가까이라 그 자리에서 풀면 프레임이 끊긴다). 쓰기 일과는 다른 자리(pullJob)에 둔다 — 쓰기 일을 바꾸면 이벤트보다 먼저 그 원문을
+ * 읽은 이 탭의 미룬 바뀜을 잃는다. 돌려준 함수를 부르면 그만 듣는다.
+ */
+export function listenOtherTabs(target: StorageEventSource, key: string, writer: DeferredWriter, pull: () => void): () => void {
+  const onStorage = (e: StorageChange): void => {
+    if (e.key === null || e.key === key) writer.write(pullJob(key), pull);
+  };
+  target.addEventListener('storage', onStorage);
+  return () => target.removeEventListener('storage', onStorage);
 }
 
 const TIMES: readonly string[] = ['day', 'sunset', 'night'];
@@ -102,23 +141,6 @@ function sanitize(raw: unknown): SaveData {
   d.last.weather = pick(l.weather, WEATHERS, d.last.weather);
   d.last.laps = Math.round(num(l.laps, d.last.laps, 1, 10));
   d.last.opponents = Math.round(num(l.opponents, d.last.opponents, 0, 7));
-  if (r.records && typeof r.records === 'object') {
-    for (const [track, rec] of Object.entries(r.records as Record<string, Partial<LapRecord>>)) {
-      if (rec && typeof rec.bestLapMs === 'number' && rec.bestLapMs > 0 && typeof rec.carId === 'string') {
-        d.records[track] = {
-          bestLapMs: rec.bestLapMs,
-          carId: rec.carId,
-          timeOfDay: pick(rec.timeOfDay, TIMES, 'day'),
-          weather: pick(rec.weather, WEATHERS, 'clear'),
-          date: typeof rec.date === 'string' ? rec.date : new Date(0).toISOString(),
-        };
-      }
-    }
-  }
-  const st = (r.stats ?? {}) as Partial<SaveData['stats']>;
-  d.stats.races = Math.round(num(st.races, 0, 0, 1e9));
-  d.stats.wins = Math.round(num(st.wins, 0, 0, 1e9));
-  d.stats.distanceKm = num(st.distanceKm, 0, 0, 1e9);
   // 칸이 없던 옛 저장·잘못된 값은 안 본 것으로 둔다.
   d.seen.challengeIntro = (r.seen as { challengeIntro?: unknown } | null | undefined)?.challengeIntro === true;
   return d;
@@ -187,28 +209,10 @@ export class SaveStore {
       this.listeners.delete(listener);
     };
   }
-
-  /** 랩 기록. 그 트랙 최고 기록보다 빠르면 저장하고 true. */
-  recordLap(trackId: string, lapMs: number, cond: { carId: string; timeOfDay: TimeOfDay; weather: Weather }): boolean {
-    const prev = this.data.records[trackId];
-    if (prev && prev.bestLapMs <= lapMs) return false;
-    this.update((d) => {
-      d.records[trackId] = { bestLapMs: lapMs, carId: cond.carId, timeOfDay: cond.timeOfDay, weather: cond.weather, date: new Date().toISOString() };
-    });
-    return true;
-  }
-
-  recordRace(result: { position: number; distanceM: number }): void {
-    this.update((d) => {
-      d.stats.races += 1;
-      if (result.position === 1) d.stats.wins += 1;
-      d.stats.distanceKm += result.distanceM / 1000;
-    });
-  }
 }
 
-/** 브라우저 localStorage(없거나 막혀 있으면 null). */
-export function browserStorage(): StorageLike | null {
+/** 브라우저 localStorage(없거나 막혀 있으면 null). 키 목록도 읽는다(계정 사본 — AccountRecords). */
+export function browserStorage(): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {

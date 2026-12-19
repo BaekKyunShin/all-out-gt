@@ -1,10 +1,17 @@
 import { userEvent } from 'vitest/browser';
+import { AccountState } from '../../../online/account';
+import type { RaceResult } from '../../../online/types';
 import type { QualityLevel } from '../../../render/core/quality';
-import { GhostStore } from '../../../save/ghostStore';
+import { accountKey } from '../../../save/accountKeys';
+import { DeferredWriter } from '../../../save/deferredWriter';
+import type { GhostStore } from '../../../save/ghostStore';
+import { testGhosts } from '../../../save/ghostTestKit';
+import { RaceStore } from '../../../save/raceStore';
+import { MemStorage } from '../../../save/storageTestKit';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
-import { Menu, type MenuHandlers, type MenuScreen } from '../Menu';
-import type { QualityAdvice, RaceInfo, RaceKind } from '../types';
+import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
+import type { QualityAdvice, RaceInfo, RaceKind, RecordsLoad } from '../types';
 
 /**
  * 화면 모듈 브라우저 시험용 도우미(시험 파일만 가져다 쓴다): 메뉴를 화면에 띄우고, 게임 쪽 동작이 몇 번 불렸는지 센다.
@@ -39,8 +46,22 @@ export interface Mounted {
   fullscreen: boolean;
   /** 게임이 알려 주는 지금 판의 종류(결과 화면의 키). 기본 레이스. */
   kind: RaceKind;
-  /** 기록 도전 기록(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
+  /** 지금 계정의 기록 도전 사본(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
   ghosts: GhostStore;
+  /** 지금 계정의 레이스 사본(ghosts와 같다). */
+  race: RaceStore;
+  /** 로그인 전(계정 사본이 없다 — 손님은 기록을 남기지 않는다). 기본 거짓(로그인한 계정). */
+  guest: boolean;
+  /** 자동 주행 실행(주소 autopilot). 기본 거짓. */
+  autopilot: boolean;
+  /** 기록 화면의 「내 기록」 받기 상태(사본이 없을 때만). 기본 없음(사본 그대로). 띄운 뒤에 바꾸려면 setLoad. */
+  load: RecordsLoad | undefined;
+  /** 받기 상태를 바꾸고 듣는 쪽(onRecordsLoad)에 알린다(App: 동기화 상태가 바뀔 때 — 같은 상태로 다시 알릴 수도 있다). */
+  setLoad(load: RecordsLoad | undefined): void;
+  /** onRecordsLoad로 듣는 쪽. */
+  readonly loadListeners: ReadonlySet<() => void>;
+  /** 온라인 기록판(계정 화면). 기본 없음 — 계정 화면으로 가는 길이 없는 옛 경로. 계정 화면 시험이 가짜를 넣는다. */
+  online: MenuOnline | undefined;
   host: HTMLDivElement;
   root(): HTMLElement;
   screen(): string | undefined;
@@ -54,10 +75,23 @@ export interface Mounted {
   dispose(): void;
 }
 
-/** 메모리 저장소(localStorage 대신): 쓸 수 있는 저장소라 GhostStore가 persistent로 시작한다. */
-export function memoryStorage(): StorageLike {
-  const map = new Map<string, string>();
-  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
+/** 로그인한 계정 상태(메모리 저장소, 계정 1) — 기록 도전·기록·랭킹은 로그인해야 열린다(메뉴의 로그인 문). */
+export function memberAccount(): AccountState {
+  const account = new AccountState(new MemStorage());
+  account.set({ id: 1, nickname: '달리는거북이' });
+  return account;
+}
+
+/** 시험용 레이스 사본(계정 1의 키). 저장소가 null이면 저장할 수 없는 브라우저. 쓰개는 바로 쓴다. */
+export function testRace(storage: StorageLike | null): RaceStore {
+  return new RaceStore(storage, accountKey(1, 'race'), new DeferredWriter(() => false));
+}
+
+let raceNo = 0;
+/** 시험용 레이스 한 판(이 PC에서 낸 판): 그 트랙에서 완주 랩 lapMs · 차와 조건. 기본은 우승 아님 · 9.9 km. */
+export function raceAt(trackId: string, lapMs: number, cond: Pick<RaceResult, 'carId' | 'timeOfDay' | 'weather'>, over: Partial<RaceResult> = {}): RaceResult {
+  raceNo++;
+  return { id: `00000000-0000-4000-8000-${String(raceNo).padStart(12, '0')}`, trackId, bestLapMs: lapMs, won: false, distanceKm: 9.9, ...cond, ...over };
 }
 
 /** 메뉴를 만들어 화면에 붙인다. 저장소는 메모리에만 둔다. */
@@ -66,6 +100,7 @@ export function mount(): Mounted {
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
   const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, titleStart: 0 };
+  const loadListeners = new Set<() => void>();
   const handlers: MenuHandlers = {
     preview: () => {},
     start: () => calls.start++,
@@ -80,8 +115,11 @@ export function mount(): Mounted {
     previewTrack: () => {},
     raceInfo: () => mounted.raceInfo,
     raceKind: () => mounted.kind,
-    get ghosts() {
-      return mounted.ghosts;
+    records: () => (mounted.guest ? undefined : { ghosts: mounted.ghosts, race: mounted.race }),
+    recordsLoad: () => mounted.load,
+    onRecordsLoad: (fn) => {
+      loadListeners.add(fn);
+      return () => void loadListeners.delete(fn);
     },
     qualityAdvice: () => mounted.advice,
     applyQuality: (level, kind) => {
@@ -91,6 +129,12 @@ export function mount(): Mounted {
     canFullscreen: () => mounted.fullscreen,
     toggleFullscreen: () => calls.fullscreen++,
     titleStart: () => calls.titleStart++,
+    get online() {
+      return mounted.online;
+    },
+    get autopilot() {
+      return mounted.autopilot;
+    },
   };
   const save = new SaveStore(null);
   const menu = new Menu(host, save, handlers);
@@ -104,7 +148,17 @@ export function mount(): Mounted {
     advice: undefined,
     fullscreen: false,
     kind: 'race',
-    ghosts: new GhostStore(memoryStorage()),
+    ghosts: testGhosts(new MemStorage()),
+    race: testRace(new MemStorage()),
+    guest: false,
+    autopilot: false,
+    load: undefined,
+    setLoad(load) {
+      mounted.load = load;
+      for (const fn of loadListeners) fn();
+    },
+    loadListeners,
+    online: undefined,
     host,
     root,
     screen: () => root().dataset.screen,

@@ -9,6 +9,7 @@ import { ClassSlot, h } from './dom';
 import { DriftMeter } from './DriftMeter';
 import { EdgeFlash } from './EdgeFlash';
 import { GhostTag } from './GhostTag';
+import { HoldNote } from './HoldNote';
 import { LapPanel } from './LapPanel';
 import { Minimap } from './Minimap';
 import { OvertakePop } from './OvertakePop';
@@ -29,6 +30,7 @@ import type {
   MinimapMarker,
   MinimapTrack,
   NotifyKind,
+  RankState,
 } from './types';
 
 export type {
@@ -44,6 +46,7 @@ export type {
   MinimapMarker,
   MinimapTrack,
   NotifyKind,
+  RankState,
 } from './types';
 export { tagPlacement } from './GhostTag';
 export type { ResultInfo, ResultRow } from './Results';
@@ -63,6 +66,8 @@ export class Hud {
   private readonly overtakePop: OvertakePop;
   private readonly slipTag: SlipstreamTag;
   private readonly lights: StartLights;
+  /** 기록 도전 출발 전 신호등을 오래 붙잡을 때 그 자리의 한 줄(「내 기록을 불러오는 중」). */
+  private readonly holdNote: HoldNote;
   private readonly results: Results;
   private readonly standings: Standings;
   private readonly ghostTag: GhostTag;
@@ -93,6 +98,7 @@ export class Hud {
     this.overtakePop = new OvertakePop(this.position.root);
     this.slipTag = new SlipstreamTag(this.root);
     this.lights = new StartLights(this.root);
+    this.holdNote = new HoldNote(this.root);
     this.results = new Results(this.root);
     this.challengeResult = new ChallengeResult(this.root);
     this.challengeIntro = new ChallengeIntro(this.root);
@@ -111,6 +117,7 @@ export class Hud {
     if (on) return;
     this.lap.setNote(undefined);
     this.ghostTag.set(null);
+    this.holdNote.set(false);
     this.challengeIntro.hide();
     this.challengeResult.hide();
     this.resultShown.set(false);
@@ -153,6 +160,19 @@ export class Hud {
     this.resultShown.set(true);
   }
 
+  /**
+   * 기록 도전 결과 판의 온라인 순위 상태만 바꾼다(올린 판의 답이 늦게 왔을 때 — 첫 상태는 view.online).
+   * 결과 판을 다시 그리지 않고 순위 줄만 고친다(들어오는 연출도 다시 하지 않는다 — ChallengeResult.setRank).
+   */
+  setChallengeRank(state: RankState): void {
+    this.challengeResult.setRank(state);
+  }
+
+  /** 지금 로그인 상태인가: 기록 도전 결과 판의 못 올림 줄 문구만 가른다(떠 있으면 그 줄만 다시 쓴다 — ChallengeResult.setSignedIn). */
+  setSignedIn(signedIn: boolean): void {
+    this.challengeResult.setSignedIn(signedIn);
+  }
+
   /** 순위표와 이번 랩 섹터 색. */
   setStandings(rows: readonly StandingRow[], sectors: readonly SectorColor[]): void {
     this.standings.update(rows, sectors);
@@ -163,6 +183,14 @@ export class Hud {
     this.lights.update(lightsOn, counting, dt, gantryInView);
   }
 
+  /**
+   * 기록 도전 출발 전 신호등을 붙잡은 동안의 한 줄(「내 기록을 불러오는 중」 — 붙잡는 동안 숨는 신호등 판 자리). Game이 1초 넘게 붙잡을 때만 켠다.
+   * 같은 값이면 DOM을 건드리지 않는다.
+   */
+  setHoldNote(show: boolean): void {
+    this.holdNote.set(show);
+  }
+
   /** 새 레이스: 남은 GO 글자 등을 지운다. */
   resetStart(): void {
     this.lights.reset();
@@ -171,6 +199,11 @@ export class Hud {
   /** 결과표. title을 주지 않으면 기본 제목 "레이스 결과". 떠 있는 동안에는 연출 층의 레터박스가 걷힌다(cinema.css). */
   showResults(rows: readonly ResultRow[], title?: string, info?: ResultInfo): void {
     this.results.show(rows, title, info);
+  }
+
+  /** 떠 있는 레이스 결과표의 아래 한 줄만 바꾼다(숨어 있으면 아무 일도 없다 — Results.setNote). */
+  setResultNote(note: string | undefined): void {
+    this.results.setNote(note);
   }
 
   /** 연출 중(결승 슬로모션·결과표): 주행 HUD를 걷고 결과표만 남긴다. */

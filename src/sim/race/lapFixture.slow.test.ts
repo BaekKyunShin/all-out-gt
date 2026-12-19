@@ -22,7 +22,7 @@ import { soloStart, startSoloRun, type SoloKey } from './soloStart';
  */
 const UPDATE = process.env.UPDATE_LAP_FIXTURE === '1';
 const FILE = fileURLToPath(new URL('./lapFixture.json', import.meta.url));
-/** 고정본의 칸: 해안 · 911 GT3 RS(S 등급) · 마른 노면 · 보조 0. */
+/** 고정본의 칸: 해안 · 911 GT3 RS(A 등급) · 마른 노면 · 보조 0. */
 const KEY: SoloKey = { trackId: 'coast', carId: 'porsche-911-gt3-rs', surface: 'dry', assists: 0 };
 /** 운전자가 결승선까지 가야 하는 시간 한도(틱, 4분). */
 const LIMIT_TICKS = 4 * 60 * 120;

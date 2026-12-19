@@ -3,7 +3,7 @@
  * 머리띠 오른쪽 끝 게임 시작 블록, 첫 화면은 사진 셋이 차례로 바뀌는 낮은 시네마 띠(아래 그러데이션 위에 로고·한 줄·시작 버튼 하나)와
  * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 마지막 업데이트), 그 아래 소식·내 기록.
  * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font]의 후보 d·e·f, 비교용 a).
- * 로그인 상태는 html[data-auth="out"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
+ * 로그인 상태는 html[data-auth="out"|"loading"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
  * 수치 근거: /mnt/project-files/racing-site/research/hero-references.md 3절, portal-and-copy.md 2·3절, display-fonts.md.
  * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
  * 모서리는 카드 12px, 작은 것 6px 두 가지. 기록 띠는 모서리 없이 각지게.
@@ -266,11 +266,6 @@ html[data-mac] .k-pc,
 html:not([data-mac]) .k-mac {
   display: none;
 }
-html[data-returning] .only-new,
-html:not([data-returning]) .only-back {
-  display: none !important;
-}
-html[data-platform='touch'] .only-back,
 html[data-platform='touch'] .hide-touch {
   display: none !important;
 }
@@ -318,9 +313,6 @@ html[data-platform='touch'] .only-touch {
 .btn:active {
   translate: 0 1px;
 }
-.btn--block {
-  width: 100%;
-}
 
 /* 첫 화면 시작 버튼: 머리띠 시작 블록과 같은 쪽으로 왼쪽 변이 기운 빨간 블록(5인 검토, 2026-12-13). 움직임은 색 바뀜과 눌림 1px뿐.
  * 기운 모양은 ::before에 그린다. 버튼 자체를 자르면(clip-path) 키보드 초점 테두리까지 잘리기 때문이다. 글자는 모양의 가운데(왼쪽 변 중간 = 10px)에 오게
@@ -364,8 +356,14 @@ html[data-platform='touch'] .only-touch {
   z-index: 50;
   height: var(--gnb-h);
   border-bottom: 1px solid transparent;
-  background: rgba(13, 15, 18, 0.94);
+  /* 불투명: 반투명하면 스크롤한 뒤 히어로 제목이 메뉴 글자 뒤로 비친다(3.6 검토). */
+  background: var(--bg);
   transition: border-color 0.2s var(--ease-out);
+  /* 안의 것이 머리띠 폭(cqw)으로 본문 오른쪽 선을 잰다(.gnb__acct). 100vw는 스크롤바 폭까지 센다. */
+  container-type: inline-size;
+  /* 오른쪽 끝 게임 시작 블록의 폭과 왼쪽 틈. */
+  --start-w: 200px;
+  --start-gap: 16px;
 }
 .gnb.is-scrolled {
   border-bottom-color: var(--line);
@@ -408,8 +406,8 @@ html[data-platform='touch'] .only-touch {
   align-items: center;
   justify-content: center;
   align-self: stretch;
-  width: 200px;
-  margin-left: 16px;
+  width: var(--start-w);
+  margin-left: var(--start-gap);
   padding-left: 20px;
   background: var(--accent);
   color: #fff;
@@ -422,7 +420,8 @@ html[data-platform='touch'] .only-touch {
 .gnb__start:hover {
   background: var(--accent-hi);
 }
-/* 첫 화면 버튼이 보이는 동안은 숨긴다(자리는 그대로, site/main.ts). 스크립트가 늦어도 처음부터 숨어 있다(html.js는 머리 인라인 스크립트가 단다). */
+/* 첫 화면 버튼이 보이는 동안은 숨긴다(자리는 그대로, site/main.ts). 스크립트가 늦어도 처음부터 숨어 있다(html.js는 머리 인라인 스크립트가 단다).
+   숨기는 방법(.is-on)을 바꾸면 아래 .gnb__acct의 :has도 같이 바꾼다. */
 html.js .gnb__start:not(.is-on) {
   opacity: 0;
   visibility: hidden;
@@ -437,7 +436,7 @@ html.js .gnb__start {
   outline-offset: -6px;
 }
 
-/* 로그인(화면만, site/auth.ts): 로그인 전에는 「로그인」 버튼, 후에는 아바타·닉네임 메뉴. */
+/* 로그인(site/auth.ts): 로그인 전에는 「로그인」(게임의 계정 화면으로 가는 링크), 후에는 아바타·닉네임 메뉴. */
 .gnb__acct {
   position: relative;
   display: flex;
@@ -447,6 +446,24 @@ html.js .gnb__start {
 /* 휴대폰에는 머리띠 시작 블록이 없다: 로그인 버튼을 오른쪽 끝에서 띄운다. */
 html[data-platform='touch'] .gnb__acct {
   margin-right: max(var(--pad), calc((100% - var(--max)) / 2));
+}
+/*
+ * PC: 「로그인」·닉네임은 본문 오른쪽 선(--gutter — 기록 띠·내 기록 단의 오른쪽 끝)에 선다. 머리띠 「게임 시작」이 보이면 그와 겹칠 때만
+ * 그 왼쪽으로 비켜난다(시작 블록이 숨은 동안 옆으로 민 transform을 푼다 — 다른 메뉴 글자는 움직이지 않는다). 움직임은 시작 블록이 나타나는 것과 같은 0.2초.
+ * 휴대폰 폭(767px 이하)은 머리띠가 두 줄이라 예전 자리 그대로. :has를 모르는 브라우저도 예전 자리(시작 블록 옆).
+ */
+@media (min-width: 768px) {
+  html[data-platform='desktop'] .gnb__acct {
+    --gutter: max(var(--pad), (100cqw - var(--max)) / 2);
+    margin-right: max(0px, var(--gutter) - var(--start-w) - var(--start-gap));
+  }
+  /* 움직임은 첫 판정을 그린 뒤부터(.gnb[data-ready] — site/main.ts): #guide로 열거나 스크롤 자리를 되살려 열면 처음부터 제자리. */
+  html[data-platform='desktop'] .gnb[data-ready] .gnb__acct {
+    transition: transform 0.2s var(--ease-out);
+  }
+  html.js[data-platform='desktop'] .gnb__in:has(> .gnb__start:not(.is-on)) .gnb__acct {
+    transform: translateX(max(0px, var(--start-w) + var(--start-gap) - var(--gutter)));
+  }
 }
 .gnb__login,
 .acct__btn {
@@ -548,8 +565,16 @@ html:not([data-auth='in']) .acct,
 html[data-auth='in'] .gnb__login {
   display: none;
 }
+/* 「내 기록」을 받는 중(로그인 기억이 있다 — 아마 로그인한 사람): 「로그인」을 잠깐 내보이지 않는다(자리는 그대로, 답이 오면 계정 메뉴나 로그인). */
+html[data-auth='loading'] .gnb__login {
+  visibility: hidden;
+}
+/* 휴대폰·터치 전용 기기(시작 버튼이 없는 기기와 같은 판정 html[data-platform='touch']): 게임을 할 수 없어 로그인할 곳(게임의 계정 화면)도 없다. */
+html[data-platform='touch'] .gnb__login {
+  display: none;
+}
 
-/* 로그인 버튼을 누르면 잠깐 뜨는 안내. */
+/* 로그아웃 결과를 잠깐 띄우는 안내. */
 .toast {
   position: fixed;
   top: calc(var(--gnb-h) + 12px);
@@ -571,6 +596,8 @@ html[data-auth='in'] .gnb__login {
 /* ───────── 본문 틀 ───────── */
 .page {
   display: grid;
+  /* 칸 하나(본문 폭). minmax(0, …): 안의 가로 스크롤 띠(움직임을 줄인 화면의 게임 화면 띠 — 줄 폭이 화면보다 넓다)가 칸을 넓히지 않게. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 96px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
@@ -966,11 +993,19 @@ html.js .band__pause:not([hidden]) {
 .strip__cell + .strip__cell {
   border-left: 1px solid var(--line);
 }
-html:not([data-returning]):not([data-auth='in']) .strip {
+/* 로그인 전에는 최고 랩 칸을 감춘다. 받는 중(loading)에는 칸을 먼저 잡아 두고 값 자리에 빈 막대 — 답이 오면 막대 자리에 랩이 들어온다. */
+html[data-auth='out'] .strip {
   grid-template-columns: minmax(0, 1fr);
 }
-html:not([data-returning]):not([data-auth='in']) .strip__cell--best {
+html[data-auth='out'] .strip__cell--best {
   display: none;
+}
+/* 받는 중 값 자리의 빈 막대(띠의 값 글자 22px × 1.35 한 줄과 같은 높이). 띠 바탕이 카드 색이라 한 단 밝게. */
+.strip .skel {
+  width: 132px;
+  height: 18px;
+  margin: calc((22px * 1.35 - 18px) / 2) 0;
+  background-image: linear-gradient(90deg, var(--card-2) 0%, var(--line-2) 50%, var(--card-2) 100%);
 }
 /* 칸 높이를 미리 잡는다(이름 한 줄 + 값 두 줄 + 설명 한 줄). 기록이 채워지거나 로그인 상태가 바뀌어도 화면이 밀리지 않는다. */
 .strip__in {
@@ -1029,24 +1064,55 @@ html.intro .strip__cell {
   visibility: hidden;
 }
 
-/* 내 기록: 로그인 전(이 브라우저의 기록 + 로그인 권유) · 로그인 후(계정 기록 + 랭킹 준비 중). */
-html[data-auth='in'] .records__local,
-html:not([data-auth='in']) .records__acct {
+/*
+ * 내 기록(기록은 계정에 — site/auth.ts): 서킷 × (레이스 · 기록 도전) 표 하나. 로그인 전·받는 중·로그인 후가 같은 짜임이고 칸 안의 것만 바뀐다:
+ * 로그인 전 빈 랩(–:––.–––) + 아래 .records__guest(한 줄 + 로그인), 받는 중 빈 막대, 로그인 후 계정 기록. 스크립트가 없으면 HTML의 out(로그인 전).
+ */
+.records__guest {
   display: none;
-}
-.records__local,
-.records__acct {
-  display: flex;
   flex-direction: column;
   gap: 20px;
+  margin-top: 20px;
 }
-.records__join,
-.records__rank {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  color: var(--text-2);
-  font-size: 14px;
-  line-height: 1.6;
+html[data-auth='out'] .records__guest {
+  display: flex;
+}
+.records__login {
+  align-self: flex-start;
+}
+/* 빈 막대(받는 중에만): 랩 글자(17px × 1.45) 한 줄과 같은 높이. 빛이 천천히 지나간다(움직임을 줄이면 멈춘 막대). 값은 그동안 숨는다. */
+.skel {
+  display: none;
+  width: 72px;
+  height: 14px;
+  margin: calc((17px * 1.45 - 14px) / 2) 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--card) 0%, var(--card-2) 50%, var(--card) 100%) 0 0 / 300% 100%;
+  animation: skel 1.4s linear infinite;
+}
+@keyframes skel {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel {
+    animation: none;
+  }
+}
+html[data-auth='loading'] .skel {
+  display: block;
+}
+html[data-auth='loading'] .laps .lap,
+html[data-auth='loading'] [data-best-time] {
+  display: none;
+}
+/* 기록 띠의 아랫줄(어디서 낸 랩인지)은 자리만 남긴다: 한 줄씩 쌓이는 좁은 창에서 답이 와도 칸 높이가 그대로. */
+html[data-auth='loading'] [data-best-track] {
+  visibility: hidden;
 }
 .textbtn {
   min-height: 44px;
@@ -1064,15 +1130,6 @@ html:not([data-auth='in']) .records__acct {
 }
 .textbtn:hover {
   text-decoration-color: var(--text-1);
-}
-.records__sample {
-  padding: 2px 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 2px;
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
 }
 .records__links {
   display: flex;
@@ -1197,30 +1254,67 @@ html[data-platform='touch'] .news {
   font-size: 13px;
   line-height: 1.4;
 }
-.records__empty,
-.records__has {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+/* 줄 = 서킷, 열 = 레이스 · 기록 도전. 머리 줄과 서킷 이름은 작은 회색 글자, 랩은 본문보다 큰 숫자(자릿수 폭이 같은 숫자). 줄 사이는 소식 목록처럼 가는 선. */
+.laps {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
 }
-.records__facts {
-  display: grid;
-  gap: 12px;
+.laps th,
+.laps td {
+  padding: 10px 0;
+  text-align: left;
+  vertical-align: middle;
 }
-.records__facts dt {
+/* 머리 줄은 위에 맞춘다(열 이름 아래 설명 줄이 있어도 「최고 랩」·열 이름이 한 줄에). */
+.laps thead > tr > * {
+  padding-top: 0;
+  vertical-align: top;
   color: var(--text-3);
   font-size: 13px;
+  font-weight: 600;
   line-height: 1.4;
 }
-.records__facts dd {
+.laps thead > tr > :first-child {
+  width: 40%;
+}
+/* 열 이름 아래 짧은 설명(「AI와 대결」·「혼자 한 바퀴」): 한 줄, 더 작고 가는 글자. */
+.laps__note {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.laps tbody tr {
+  border-top: 1px solid var(--line);
+}
+.laps tbody th {
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.laps .lap {
+  display: block;
   font-size: 17px;
   font-weight: 600;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
-/* 기록이 없을 때: 두 서킷 자리를 먼저 보여 주고 랩은 빈 자리(–:––.–––)로. 한 판 달리면 같은 자리에 숫자가 들어온다. */
-.records__facts.is-ghost dd {
+/* 기록 없는 칸(로그인 전은 모두): 빈 자리(–:––.–––). 로그인하면 같은 칸에 숫자가 들어온다. */
+.laps .lap.is-none {
   color: var(--text-3);
+}
+/* 내 기록 단이 가장 좁은 폭(1024~1199px — 표 약 256~315px, 스크롤바를 겹쳐 그리면 261~320px): 랩 둘이 맞붙지 않게 서킷 열을 줄이고 랩 글자를 한 단 작게(줄 높이는 그대로 — 받는 중 막대와 같다). */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .laps thead > tr > :first-child {
+    width: 34%;
+  }
+  .laps .lap {
+    font-size: 16px;
+    line-height: calc(17px * 1.45);
+  }
 }
 .records__hint {
   color: var(--text-2);
@@ -1512,13 +1606,6 @@ kbd {
 }
 .faq details[open] summary::after {
   transform: translateY(2px) rotate(-135deg);
-}
-.faq__store .only-in,
-html[data-auth='in'] .faq__store p:not(.only-in) {
-  display: none;
-}
-html[data-auth='in'] .faq__store .only-in {
-  display: block;
 }
 .faq details p {
   max-width: 38em;
@@ -2052,6 +2139,12 @@ main {
   }
   .gnb__logo img {
     height: 24px;
+  }
+  /* 휴대폰에는 시작 블록이 없고 로그인 버튼도 숨어(위) 로고만 남는다: 로고 줄을 예전처럼 44px로 잡아 둔다. */
+  .gnb__logo {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
   .gnb__start {
     align-self: center;

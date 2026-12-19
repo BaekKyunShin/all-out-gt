@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dirFromCode, isBackCode, isSelectCode, nextIndex, type NavItem, type Rect } from './focusNav';
+import { dirFromCode, isBackCode, isFieldKey, isSelectCode, isTyping, nextIndex, type NavItem, type Rect } from './focusNav';
 
 const r = (x: number, y: number, w = 100, h = 40): Rect => ({ x, y, w, h });
 const items = (...rects: Rect[]): NavItem[] => rects.map((rect) => ({ rect }));
@@ -31,6 +31,61 @@ describe('isSelectCode · isBackCode', () => {
   it('뒤로는 Esc·Backspace', () => {
     expect(['Escape', 'Backspace'].every(isBackCode)).toBe(true);
     expect(isBackCode('Enter')).toBe(false);
+  });
+});
+
+describe('isTyping — 글을 쓰는 칸', () => {
+  const at = (target: unknown) => ({ target });
+
+  it('글자를 받는 input(종류 없음·text·password·search·email·number·tel·url)·textarea·contenteditable', () => {
+    for (const type of [undefined, 'text', 'password', 'search', 'email', 'number', 'tel', 'url']) {
+      expect(isTyping(at({ tagName: 'INPUT', type }))).toBe(true);
+    }
+    expect(isTyping(at({ tagName: 'TEXTAREA' }))).toBe(true);
+    expect(isTyping(at({ tagName: 'DIV', isContentEditable: true }))).toBe(true);
+    // contenteditable 안쪽 요소도 글을 쓰는 중이다.
+    expect(isTyping(at({ tagName: 'SPAN', isContentEditable: true }))).toBe(true);
+  });
+
+  it('단추처럼 누르는 input(checkbox·radio·range·button·submit 등)·단추·그 밖의 요소는 아니다', () => {
+    for (const type of ['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file']) {
+      expect(isTyping(at({ tagName: 'INPUT', type }))).toBe(false);
+    }
+    expect(isTyping(at({ tagName: 'BUTTON' }))).toBe(false);
+    expect(isTyping(at({ tagName: 'DIV', isContentEditable: false }))).toBe(false);
+    expect(isTyping(at(null))).toBe(false);
+    expect(isTyping(at(globalThis))).toBe(false);
+  });
+});
+
+describe('isFieldKey — 글을 쓰는 동안 칸(브라우저)에 맡기는 키', () => {
+  const field = { tagName: 'INPUT', type: 'text' };
+  const key = (code: string, over: { isComposing?: boolean; keyCode?: number; target?: unknown } = {}) => ({ code, target: field, isComposing: false, keyCode: 0, ...over });
+
+  it('글자·Space·Backspace·←→·Home·End는 칸의 것이다(WASD 이동·선택·뒤로·F 전체 화면이 아니다)', () => {
+    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyC', 'Space', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Digit1']) {
+      expect(isFieldKey(key(code)), code).toBe(true);
+    }
+  });
+
+  it('Esc(닫기)·Enter(보내기)·Tab(다음 칸)·↑↓(칸 사이)는 메뉴가 받는다', () => {
+    for (const code of ['Escape', 'Enter', 'NumpadEnter', 'Tab', 'ArrowUp', 'ArrowDown']) {
+      expect(isFieldKey(key(code)), code).toBe(false);
+    }
+  });
+
+  it('한글 조합 중(isComposing 또는 keyCode 229)이면 Enter·Esc·↑↓도 칸의 것이다(조합 확정·취소가 보내기·닫기로 새지 않는다)', () => {
+    for (const code of ['Enter', 'Escape', 'ArrowUp', 'ArrowDown', 'Tab']) {
+      expect(isFieldKey(key(code, { isComposing: true })), code).toBe(true);
+      expect(isFieldKey(key(code, { keyCode: 229 })), code).toBe(true);
+    }
+  });
+
+  it('글을 쓰는 칸이 아니면 언제나 메뉴가 받는다', () => {
+    const button = { tagName: 'BUTTON' };
+    for (const code of ['KeyW', 'Space', 'Backspace', 'KeyF', 'Enter']) {
+      expect(isFieldKey(key(code, { target: button })), code).toBe(false);
+    }
   });
 });
 
