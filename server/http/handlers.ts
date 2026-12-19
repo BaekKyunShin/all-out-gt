@@ -43,10 +43,10 @@ export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records
 
 /**
  * 몸통 상한(글자 수 — content-length 바이트도 같은 값으로 먼저 본다. 정상 몸통은 거의 ASCII다). 조작 기록 검사가 받는 가장 큰 기록
- * (MAX_CHANGES · MAX_RECOVERS — src/sim/race/inputLogCheck.ts)이 base64로 237,352자라 그 위에 맞췄다(handlers.test.ts가 지킨다).
- * 사람이 친 한 바퀴는 수~20KB다(고정본 5.7K자 · 키보드 운전자 도심 많아야 약 17K자).
+ * (MAX_CHANGES · MAX_RECOVERS — src/sim/race/inputLogCheck.ts)이 base64로 121,352자라 그 위에 다른 칸(수백 자) 몫을 두고 맞췄다
+ * (handlers.test.ts가 지킨다). 사람이 친 한 바퀴는 수~20KB다(고정본 5.7K자 · 키보드 운전자 도심 많아야 약 17K자).
  */
-export const MAX_BODY = 240_000;
+export const MAX_BODY = 125_000;
 
 const METHODS: Readonly<Record<Route, readonly string[]>> = {
   signup: ['POST'],

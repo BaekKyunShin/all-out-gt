@@ -41,6 +41,8 @@ describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
       recovers: [],
       changes: Array.from({ length: n }, (_, tick) => ({ ...ok().changes[0]!, tick, steer: tick % 2 })),
     });
+    // 키보드 운전자 288판 실측 최대 608개의 약 5배(10분 내내 초당 5번)
+    expect(MAX_CHANGES).toBe(3_000);
     expect(checkInputLog(many(MAX_CHANGES))).toBeUndefined();
     expect(checkInputLog(many(MAX_CHANGES + 1))).toBe('order');
     const recovers = (n: number): InputLog => ({ ...ok(), ticks: MAX_RECORD_TICKS, recovers: Array.from({ length: n }, (_, i) => i) });
@@ -48,14 +50,14 @@ describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
     expect(checkInputLog(recovers(MAX_RECOVERS + 1))).toBe('recover');
   });
 
-  it('받는 가장 큰 기록(변화·복귀 상한, 10분)도 base64로 240,000자 안 — 서버에 저장되고 「내 기록」으로 내려가는 한 줄의 상한', () => {
+  it('받는 가장 큰 기록(변화·복귀 상한, 10분)도 base64로 125,000자 안 — 서버에 저장되고 반투명한 차 조작 기록으로 내려가는 한 줄의 상한', () => {
     const log: InputLog = {
       ticks: MAX_RECORD_TICKS,
       changes: Array.from({ length: MAX_CHANGES }, (_, tick) => ({ ...ok().changes[0]!, tick, steer: tick % 2 })),
       recovers: Array.from({ length: MAX_RECOVERS }, (_, i) => MAX_CHANGES + i),
     };
     expect(checkInputLog(log)).toBeUndefined();
-    expect(toBase64(encodeInputs(log)).length).toBeLessThanOrEqual(240_000);
+    expect(toBase64(encodeInputs(log)).length).toBeLessThanOrEqual(125_000);
   });
 
   it('고정본(키보드로 낸 진짜 한 바퀴)은 통과', () => {

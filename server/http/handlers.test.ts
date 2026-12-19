@@ -188,7 +188,7 @@ describe('공통 규칙(설계 6절)', () => {
   });
 
   it(`몸통이 ${MAX_BODY.toLocaleString()}자를 넘으면 413`, async () => {
-    expect(MAX_BODY).toBe(240_000);
+    expect(MAX_BODY).toBe(125_000);
     expect(await read(await post('signup', undefined, { raw: 'x'.repeat(MAX_BODY + 1) }))).toEqual({ status: 413, body: { error: 'size' } });
     expect((await post('signup', undefined, { raw: ' '.repeat(MAX_BODY - 2) + '{}' })).status).toBe(400); // 상한 안: 읽고 나서 모양 검사
   });
