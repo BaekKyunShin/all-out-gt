@@ -478,6 +478,19 @@ describe('기록 올리기(POST /api/records)', () => {
     expect((await post('records', fixtureSubmission(), { cookie: kim, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
   });
 
+  it('결승 뒤로 이어지는 기록 → 422 rejected(detail overrun) — 저장하지 않는다', async () => {
+    const cookie = await join();
+    const log = decodeInputs(fromBase64(fixture.inputs));
+    const finish = log.ticks;
+    log.ticks = MAX_RECORD_TICKS;
+    for (let k = 0; k < 100; k++) log.changes.push({ ...log.changes[0]!, tick: finish + 2 * k, steer: k % 2 });
+    expect(await read(await post('records', fixtureSubmission({ inputs: toBase64(encodeInputs(log)) }), { cookie }))).toEqual({
+      status: 422,
+      body: { error: 'rejected', detail: 'overrun' },
+    });
+    expect(await count(`SELECT count(*)::int AS n FROM records`)).toBe(0);
+  });
+
   it('조작 기록 검사의 까닭은 그대로 400(조향 0.5 → value)', async () => {
     const cookie = await join();
     const log = decodeInputs(fromBase64(fixture.inputs));

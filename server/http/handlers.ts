@@ -201,7 +201,10 @@ function outcomeFailure(r: Failure): Response {
   return fail(OUTCOME_STATUS[r.error], r.error, r.detail, retryAfter(r.retryAfterSec));
 }
 
-/** 기록 올리기 결과 → 상태: 다른 물리 버전 409(새 버전 안내) · 결승 전에 끝남 422 · 한도 429 · 그 밖의 검증 실패(칸·풀기·조작 기록 검사) 400. */
+/**
+ * 기록 올리기 결과 → 상태: 다른 물리 버전 409(새 버전 안내) · 다시 달린 결승이 기록과 어긋남(결승 전에 끝남 · 결승 뒤로 이어짐) 422 ·
+ * 한도 429 · 그 밖의 검증 실패(칸·풀기·조작 기록 검사) 400.
+ */
 function submitAnswer(r: SubmitResult): Response {
   if (r.ok) return json(200, r.value);
   switch (r.reason) {
@@ -210,7 +213,8 @@ function submitAnswer(r: SubmitResult): Response {
     case 'version':
       return fail(409, 'version');
     case 'unfinished':
-      return fail(422, 'rejected', 'unfinished');
+    case 'overrun':
+      return fail(422, 'rejected', r.reason);
     default:
       return fail(400, r.reason);
   }

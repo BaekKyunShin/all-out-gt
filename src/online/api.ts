@@ -71,7 +71,7 @@ const FAILURE_OF: Readonly<Record<ApiErrorCode, ApiFailure>> = {
   taken: 'taken', // 409 가입
   version: 'version', // 409 기록 — 새 버전
   limited: 'limited', // 429
-  // 확인되지 않은 기록(설계 2-5): 칸 · 풀기 · 조작 기록 검사(LogProblem — src/sim/race/inputLogCheck.ts)는 400, 결승 전에 끝남은 422
+  // 확인되지 않은 기록(설계 2-5): 칸 · 풀기 · 조작 기록 검사(LogProblem — src/sim/race/inputLogCheck.ts)는 400, 결승 전에 끝남 · 결승 뒤로 이어짐은 422
   rejected: 'rejected',
   cell: 'rejected',
   decode: 'rejected',
@@ -179,7 +179,7 @@ function failure(status: number, code: string | undefined, detail: string | unde
     return sec === undefined ? { ok: false, error } : { ok: false, error, retryAfterSec: sec };
   }
   if (error === 'server') return { ok: false, error, detail: code ?? `http ${status}` };
-  // 400의 검사 까닭(cell·decode·LogProblem)은 코드가 곧 까닭이다. 422 rejected는 detail('unfinished')이 까닭
+  // 400의 검사 까닭(cell·decode·LogProblem)은 코드가 곧 까닭이다. 422 rejected는 detail('unfinished' · 'overrun')이 까닭
   const why = error === 'rejected' && code !== 'rejected' ? code : detail;
   return why === undefined ? { ok: false, error } : { ok: false, error, detail: why };
 }

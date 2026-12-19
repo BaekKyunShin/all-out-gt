@@ -76,6 +76,21 @@ describe('기록 검증(설계 3-3)', () => {
   });
 
   it.each([
+    ['틱 수만 늘림', (log: InputLog) => void (log.ticks += 1)],
+    [
+      '결승 뒤에 조작 변화·복귀를 덧붙임(다시 달리기는 결승에서 멈춰 한 번도 쓰이지 않는다)',
+      (log: InputLog) => {
+        const finish = log.ticks;
+        log.ticks += 3000;
+        for (let k = 0; k < 1000; k++) log.changes.push({ ...log.changes[0]!, tick: finish + 2 * k, steer: k % 2 });
+        log.recovers.push(finish + 2500);
+      },
+    ],
+  ])('결승선을 지난 틱보다 기록이 김(%s) → overrun(받은 그대로 저장되어 「내 기록」 답을 부풀리지 않게)', (_, edit) => {
+    expect(verifySubmission(fixtureSubmission({ inputs: spoiled(edit) }))).toEqual({ ok: false, reason: 'overrun' });
+  });
+
+  it.each([
     ['null', null],
     ['숫자', 42],
     ['글자', 'coast'],

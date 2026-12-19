@@ -185,6 +185,17 @@ describe('기록 올리기(submitRecord)', () => {
       expect(String(warn.mock.calls[0]![0])).toContain('unfinished');
     });
 
+    it('서버가 기록의 마지막 틱보다 먼저 결승함 → 서버 쪽 overrun(저장하지 않는다)', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const a = await player('가');
+      const log = decodeInputs(fromBase64(fixture.inputs));
+      log.ticks += 1000;
+      expect(await submitRecord(db, a, fixtureSubmission({ inputs: toBase64(encodeInputs(log)), clientLapMs: LAP }), IP_A)).toEqual({ ok: false, reason: 'overrun' });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain('overrun');
+      expect(await count(`SELECT count(*)::int AS n FROM records`)).toBe(0);
+    });
+
     it('같음 · 안 보냄 · 다른 까닭의 실패 → 조용히', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const a = await player('가');

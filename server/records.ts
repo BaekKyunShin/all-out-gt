@@ -114,10 +114,11 @@ export async function submitRecord(db: Db, playerId: number, body: unknown, ip: 
 
 /**
  * 브라우저가 잰 랩(clientLapMs)과 서버가 다시 달린 랩이 다르면 한 줄 남긴다 — 결정론 버그 신호(설계 2-5). 서버가 결승 전에 끝났으면
- * 서버 쪽은 unfinished. 칸 검사를 통과한 경우만(로그에 들어가는 칸 값이 알려진 값뿐이다). 열쇠·선수 정보는 남기지 않는다.
+ * 서버 쪽은 unfinished, 기록의 마지막 틱보다 먼저 결승했으면 overrun(정직한 기록이면 결정론이 갈린 것이다).
+ * 칸 검사를 통과한 경우만(로그에 들어가는 칸 값이 알려진 값뿐이다). 열쇠·선수 정보는 남기지 않는다.
  */
 function noteMismatch(body: unknown, v: VerifyResult): void {
-  const server = v.ok ? v.lapMs : v.reason === 'unfinished' ? 'unfinished' : undefined;
+  const server = v.ok ? v.lapMs : v.reason === 'unfinished' || v.reason === 'overrun' ? v.reason : undefined;
   if (server === undefined) return; // 여기까지 왔으면 본문은 칸 검사를 통과한 객체다
   const s = body as Partial<Submission>;
   const client = s.clientLapMs;

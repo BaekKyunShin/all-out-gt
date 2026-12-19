@@ -15,11 +15,12 @@ import { SIM_VERSION } from '../src/sim/version';
 /**
  * 검증 결과. 실패 까닭: version = 다른 물리 버전(설계 2-5 「새 버전」) · cell = 받지 않는 칸(트랙·노면·차·보조 단계) ·
  * decode = 조작 기록을 풀 수 없음(뒤에 군더더기가 붙은 것 포함) · unfinished = 다시 달려도 결승선을 지나지 못함 ·
- * 그 밖 = 조작 기록 검사(checkInputLog)의 까닭. 통과하면 inputs = 저장할 조작 기록(다시 인코딩한 표준 base64 — 받은 글자 그대로가 아니다).
+ * overrun = 결승선을 지난 틱보다 기록이 김(기록기는 결승 틱까지만 남긴다 — 다시 달리기는 결승에서 멈추니 그 뒤 조작은 한 번도 쓰이지 않고
+ * 그대로 저장되어 「내 기록」 답을 부풀린다) · 그 밖 = 조작 기록 검사(checkInputLog)의 까닭. 통과하면 inputs = 저장할 조작 기록(다시 인코딩한 표준 base64 — 받은 글자 그대로가 아니다).
  */
 export type VerifyResult =
   | { ok: true; lapMs: number; carClass: CarClass; inputs: string }
-  | { ok: false; reason: 'version' | 'cell' | 'decode' | 'unfinished' | LogProblem };
+  | { ok: false; reason: 'version' | 'cell' | 'decode' | 'unfinished' | 'overrun' | LogProblem };
 
 /** 함수 인스턴스가 다시 쓰이는 동안(Fluid compute) 트랙마다 한 번만 짓는다. */
 const tracks = new Map<string, Track>();
@@ -54,5 +55,7 @@ export function verifySubmission(body: unknown): VerifyResult {
   if (!track) tracks.set(def.id, (track = buildTrack(def.layout)));
   const run = replayLog(startSoloRun(soloStart({ trackId: def.id, carId: car.id, surface: surface as Surface, assists }, track)), log);
   if (!run.finished || run.lapMs === undefined) return { ok: false, reason: 'unfinished' };
+  // 게임의 기록기(ChallengeSession.tick → GhostRecorder)는 결승선을 지난 틱까지 남기고 멈춘다 — 정직한 기록은 결승 틱 = 틱 수
+  if (run.ticks !== log.ticks) return { ok: false, reason: 'overrun' };
   return { ok: true, lapMs: run.lapMs, carClass: car.carClass, inputs: toBase64(encodeInputs(log)) };
 }

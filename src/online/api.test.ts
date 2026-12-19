@@ -191,6 +191,7 @@ describe('실패 답 → 오류 종류(상태 · 서버 오류 코드)', () => {
     ['400 value', json(400, { error: 'value' }), { error: 'rejected', detail: 'value' }],
     ['400 recover', json(400, { error: 'recover' }), { error: 'rejected', detail: 'recover' }],
     ['422 rejected unfinished', json(422, { error: 'rejected', detail: 'unfinished' }), { error: 'rejected', detail: 'unfinished' }],
+    ['422 rejected overrun', json(422, { error: 'rejected', detail: 'overrun' }), { error: 'rejected', detail: 'overrun' }],
     ['429 limited', json(429, { error: 'limited' }), { error: 'limited' }],
     ['429 HTML(앞단 방화벽)', html(429), { error: 'limited' }],
     // 서버 오류

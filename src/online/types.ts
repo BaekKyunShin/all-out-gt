@@ -112,7 +112,7 @@ export interface OkAnswer {
  * - 400: body(JSON이 아니거나 모양이 틀림) · query(주소 조건) · nick(가입 — detail = NickProblem) · password(detail = PasswordProblem) ·
  *   cell · decode · LogProblem(조작 기록 검사 — 확인되지 않은 기록, 설계 2-5)
  * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken(가입) · 409 version(새 버전)
- * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남) · 429 limited(Retry-After 초) · 500 server
+ * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남 · 'overrun' — 결승 뒤로 기록이 이어짐) · 429 limited(Retry-After 초) · 500 server
  */
 export type ApiErrorCode =
   | 'body'
