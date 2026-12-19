@@ -80,6 +80,20 @@ async function frames(a: App, until: () => boolean, max: number): Promise<void> 
   }
 }
 
+/** 「내 기록」(GET /api/records) 답을 붙잡아 둔다: 돌려준 함수를 부르면 그때까지 온 요청에 RECORDS로 답한다. */
+function holdRecords(): () => void {
+  const waiting: (() => void)[] = [];
+  const fetchSpy = vi.mocked(window.fetch);
+  const respond = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementation((input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    if (url.pathname !== '/api/records' || (init?.method ?? 'GET') !== 'GET') return respond(input, init);
+    asked.push(`GET ${url.pathname}`);
+    return new Promise((done) => waiting.push(() => done(new Response(JSON.stringify(RECORDS), { status: 200 }))));
+  });
+  return () => waiting.splice(0).forEach((answer) => answer());
+}
+
 const accountWrites = (): { key: string; racing: boolean }[] => writes.filter((w) => w.key.startsWith('apex-overdrive:acct:'));
 
 describe('App — 계정 기록', () => {
@@ -156,18 +170,31 @@ describe('App — 계정 기록', () => {
     expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로');
   });
 
+  it('로그인한 메뉴: 첫 화면이 밝아지기 전(받기가 아직 시작되지 않음)에 연 기록 화면도 이 PC에 사본이 없으면 처음부터 받는 중 — 「기록 없음」을 그렸다가 바꾸지 않는다', { timeout: 300_000 }, async () => {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
+    const answer = holdRecords();
+    const a = open('?quality=low&perfcheck=0');
+    a.menu.show('main');
+    a.menu.go('records');
+    expect(a.sync.status, '받기 시작 전').toBe('idle');
+    expect(asked).toEqual([]);
+    const sheet = ui.querySelector('.mn-rec__sheet');
+    expect(ui.querySelectorAll('.mn-record .k-skel').length).toBeGreaterThan(0);
+    expect(ui.querySelector('.mn-record__invite')).toBeNull();
+    // 밝아지기 시작하면 받는다: 받는 중으로 넘어가도 같은 빈 막대 그대로(다시 그리지 않는다), 답이 오면 채운다
+    a.game.onRevealBegin?.();
+    await vi.waitFor(() => expect(asked).toEqual(['GET /api/records']));
+    expect(a.sync.status).toBe('loading');
+    expect(ui.querySelector('.mn-rec__sheet')).toBe(sheet);
+    answer();
+    await vi.waitFor(() => expect(a.sync.status).toBe('ready'));
+    expect(ui.querySelector('.k-skel')).toBeNull();
+    expect(ui.querySelector('.mn-record__v.k-num')?.textContent).toBe('1:10.000');
+  });
+
   it('로그인한 메뉴: 이 PC에 그 계정의 사본이 없으면 기록 화면은 받는 중(빈 막대) → 답이 오면 기록이 채워진다(같은 화면)', { timeout: 300_000 }, async () => {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
-    // 「내 기록」 답을 붙잡아 둔다
-    let answer: (() => void) | undefined;
-    const fetchSpy = vi.mocked(window.fetch);
-    const respond = fetchSpy.getMockImplementation()!;
-    fetchSpy.mockImplementation((input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-      if (url.pathname !== '/api/records') return respond(input, init);
-      asked.push(`GET ${url.pathname}`);
-      return new Promise((done) => (answer = () => done(new Response(JSON.stringify(RECORDS), { status: 200 }))));
-    });
+    const answer = holdRecords();
     const a = open('?quality=low&perfcheck=0');
     a.game.onRevealBegin?.();
     await vi.waitFor(() => expect(a.sync.status).toBe('loading'));
@@ -177,7 +204,7 @@ describe('App — 계정 기록', () => {
     expect(screen()).toBe('records');
     expect(ui.querySelectorAll('.mn-record .k-skel').length).toBeGreaterThan(0);
     expect(ui.querySelector('.mn-record__v.k-num')).toBeNull();
-    answer!();
+    answer();
     await vi.waitFor(() => expect(a.sync.status).toBe('ready'));
     expect(screen()).toBe('records');
     expect(ui.querySelector('.k-skel')).toBeNull();

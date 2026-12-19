@@ -326,10 +326,12 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     return { respond, release, pending: () => waiting.length };
   }
 
-  it('사본 없는 계정: 잇기 전(idle)은 없음 → 받는 중이면 loading → 답이 오면 없음(받은 사본을 그린다)', async () => {
+  it('사본 없는 계정: 받기가 아직 시작되지 않았어도(idle — 메뉴로 시작하면 첫 화면이 밝아질 때 잇는다) 받는 중 → 답이 오면 없음(받은 사본을 그린다)', async () => {
     const h = held();
     const o = online(undefined, h.respond);
-    expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
+    // 아직 받지 않은 사본을 「기록 없음」으로 그렸다가 받기가 시작되면 빈 막대로 바뀌지 않게(그사이 옮긴 포커스도 잃는다 — e2e challenge.spec 기록 도전 줄)
+    expect(o.sync.status).toBe('idle');
+    expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading');
     void o.sync.sync();
     await vi.waitFor(() => expect(h.pending()).toBe(1));
     expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading');
@@ -369,6 +371,8 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     const again = new AccountRecords(o.mem, o.account, new DeferredWriter(() => false), noEvents);
     const api = httpApi('/api', ((_url: RequestInfo | URL) => h.respond(() => new Response('{}'))) as typeof fetch);
     const sync = new RecordSync(api, o.account, again, { flush: () => Promise.resolve() });
+    expect(sync.status).toBe('idle');
+    expect(recordsLoadOf(again.current, sync)).toBeUndefined();
     void sync.sync();
     await vi.waitFor(() => expect(sync.status).toBe('loading'));
     expect(recordsLoadOf(again.current, sync)).toBeUndefined();
@@ -400,7 +404,8 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     void o.sync.sync();
     // 앞 계정의 받기가 끝나면 이어서 새 사본을 받는다
     h.release();
-    await vi.waitFor(() => expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading'));
+    await vi.waitFor(() => expect(h.pending()).toBe(1));
+    expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading');
     expect(recordsLoadFor(mine, o.records.current, o.sync)).toBeUndefined();
     expect(recordsLoadFor(o.records.current!.ghosts, o.records.current, o.sync)).toBe('loading');
     h.release(true);
@@ -431,8 +436,8 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     const o = online(undefined, h.respond);
     const mine = o.records.current!.ghosts;
     expect(o.sync.status).toBe('idle');
-    // 기록 화면(recordsLoadOf)은 잇기 전이면 없음 그대로, 기록 도전 출발 전에는 곧 시작할 받기를 기다린다
-    expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
+    // 기록 화면(recordsLoadOf)도 기록 도전 출발 전(recordsLoadFor)도 곧 시작할 받기를 받는 중으로 본다
+    expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading');
     expect(recordsLoadFor(mine, o.records.current, o.sync)).toBe('loading');
     void o.sync.sync();
     await vi.waitFor(() => expect(h.pending()).toBe(1));

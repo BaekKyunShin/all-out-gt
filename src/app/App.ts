@@ -128,24 +128,28 @@ export function openLoginIfSignedOut(account: Pick<AccountState, 'subscribe'>, f
 /**
  * 기록 화면의 「내 기록」 받기 상태(계정 기록 설계 4절 — 메뉴의 recordsLoad): 이 PC에 지금 계정의 사본이 없을 때만 — 서버 답을 한 번도 받지 못한
  * 사본(RaceStore.fetched — 받은 답은 사본에 남고 다른 탭이 받은 답도 합쳐진다)이 받는 중이면 loading, 못 받았으면 failed(다시 불러오기 = sync).
- * 한 번이라도 받았으면 받는 중·못 받음이어도 없음(사본을 그대로 보이고 답이 오면 사본에 합쳐진다). 로그인 전이거나 아직 잇지 않았으면(idle) 없음.
+ * 한 번이라도 받았으면 받는 중·못 받음이어도 없음(사본을 그대로 보이고 답이 오면 사본에 합쳐진다). 로그인 전이면 없음.
  */
 export function recordsLoadOf(copy: { readonly race: Pick<RaceStore, 'fetched'> } | undefined, sync: Pick<RecordSync, 'status' | 'sync'>): RecordsLoad | undefined {
   const state = loadState(copy, sync);
   return state && { state, retry: () => void sync.sync() };
 }
 
-/** recordsLoadOf의 상태만(다시 불러오기 없이 — 출발 전 프레임마다 묻는 recordsLoadFor가 쓴다). */
+/**
+ * recordsLoadOf의 상태만(다시 불러오기 없이 — 출발 전 프레임마다 묻는 recordsLoadFor도 쓴다). 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면
+ * (idle — 메뉴로 시작하면 첫 화면이 밝아질 때, 주소로 바로 열면 첫 프레임 뒤, 품질을 바꿔 다시 연 바로 출발은 첫 결승·메뉴로 돌아갈 때 잇는다)
+ * 곧 받을 것이니 받는 중으로 본다: 모르는 기록을 「기록 없음」으로 그렸다가 받기가 시작되면 빈 막대로 바꾸지 않게(그사이 옮긴 포커스를 잃는다).
+ */
 function loadState(copy: { readonly race: Pick<RaceStore, 'fetched'> } | undefined, sync: Pick<RecordSync, 'status'>): RecordsLoad['state'] | undefined {
   if (!copy || copy.race.fetched) return undefined;
   const state = sync.status;
-  return state === 'loading' || state === 'failed' ? state : undefined;
+  return state === 'failed' ? 'failed' : state === 'ready' ? undefined : 'loading';
 }
 
 /**
  * 기록 도전 판의 사본(store)의 「내 기록」 받기 상태(Game.recordsLoad): 그 사본이 지금 계정 사본일 때만 recordsLoadOf의 상태 — 다른 사본이면 없음
  * (카운트다운 중 다른 탭에서 다른 계정으로 로그인하면 답은 새 사본에 오고 이 판은 자기 사본을 읽는다 · 손님 메모리 사본은 받지 않는다).
- * 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면(idle) 받는 중으로 본다: 주소로 바로 연 판은 받기를 첫 프레임 뒤에 잇는다(App.start) —
+ * 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면(idle) 받는 중이다(loadState): 주소로 바로 연 판은 받기를 첫 프레임 뒤에 잇는다(App.start) —
  * 그 사이 한두 프레임 타워에 「첫 기록」이 비치지 않게(품질을 바꿔 다시 연 기록 도전 바로 출발도 밝아질 때 잇는다 — syncAtReveal). 그래도 받기가
  * 끝내 시작하지 않으면 출발 전 기다림의 상한(RECORDS_WAIT_MS)이 막고, 그 판은 목표를 모르는 판이 된다.
  */
@@ -155,7 +159,7 @@ export function recordsLoadFor(
   sync: Pick<RecordSync, 'status'>,
 ): RecordsLoad['state'] | undefined {
   if (copy === undefined || copy.ghosts !== store) return undefined;
-  return loadState(copy, sync) ?? (!copy.race.fetched && sync.status === 'idle' ? 'loading' : undefined);
+  return loadState(copy, sync);
 }
 
 /**
