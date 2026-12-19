@@ -40,8 +40,9 @@ export const main: ScreenRender = (ctx, root) => {
 
   // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것. 최고 랩 칸은 nextBest(손님 · 받는 중 · 못 받음 · 사본).
   // 「내 기록」 받기가 바뀌거나 사본에 답이 합쳐져 이 트랙 최고 랩이 바뀌면 조용히 다시 그린다(기록 화면과 같은 규칙).
-  nextRaceCard(root, ctx.save.data, nextBest(ctx));
+  const card = nextRaceCard(root, ctx.save.data, nextBest(ctx));
   const offLoad = watchRecordsLoad(ctx, (copy) => nextRace(ctx.save.data, copy?.race).bestLap ?? '');
+  const offLift = liftOverPrompts(card, root);
 
   // 크레딧(에셋 출처)은 큰 목록에 넣지 않고 조작 안내 줄의 한 칸으로 둔다: 메인 목록(다섯)의 바닥에 일시정지 화면이 맞춰져 있다(pause.css).
   const toCredits = (): void => ctx.go('credits');
@@ -54,9 +55,30 @@ export const main: ScreenRender = (ctx, root) => {
       if (!e.repeat) toCredits();
       return true;
     },
-    dispose: offLoad,
+    dispose() {
+      offLoad();
+      offLift();
+    },
   };
 };
+
+/**
+ * 좁은 창(1024)에서는 「다음 레이스」 카드의 왼쪽 끝이 조작 안내 줄의 끝(「F 전체 화면」)에 붙는다: 카드 왼쪽 끝이 안내 줄 마지막 칸에서 카드 안쪽 여백보다
+ * 가까우면 카드를 안내 줄 위로 올린다(.is-lifted). 넓은 창(1280·1920)은 안내 줄과 같은 바닥 그대로(사용자가 확인한 배치).
+ * 안내 줄은 화면을 그린 뒤에 채워지므로 크기 관찰(처음 한 번 + 창 크기가 바뀔 때마다)로 잰다. 올려도 가로 자리는 그대로라 잰 값이 흔들리지 않는다.
+ */
+function liftOverPrompts(card: HTMLElement, root: HTMLElement): () => void {
+  const bar = root.parentElement?.querySelector('.mn-bar');
+  if (!bar || typeof ResizeObserver === 'undefined') return () => {};
+  const fit = (): void => {
+    const end = Math.max(0, ...[...bar.querySelectorAll('.k-prompt')].map((p) => p.getBoundingClientRect().right));
+    const clear = parseFloat(getComputedStyle(card).paddingLeft) || 0;
+    card.classList.toggle('is-lifted', card.getBoundingClientRect().left - end < clear);
+  };
+  const watch = new ResizeObserver(fit);
+  watch.observe(root);
+  return () => watch.disconnect();
+}
 
 /**
  * 「다음 레이스」 카드의 최고 랩 칸: 사본의 값(그 트랙 기록이 없으면 「아직 없음」) · 받는 중(빈 막대) · 없음.

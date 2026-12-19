@@ -34,6 +34,10 @@
   min-width: 400px;
   padding: var(--s-24) var(--s-32);
 }
+/* 좁은 창(1024): 카드 왼쪽 끝이 조작 안내 줄 끝에 붙으면 안내 줄(키캡 높이) 위로 올린다(main.ts liftOverPrompts). */
+.mn-next.is-lifted {
+  bottom: calc(var(--safe-y) + max(22px, calc(28 * var(--u))) + var(--s-24));
+}
 /* 이름표 아래에 트랙 머리(킷: 지도 + 이름 + 영문·길이)가 온다. */
 .mn-next__label {
   margin-bottom: var(--s-12);
