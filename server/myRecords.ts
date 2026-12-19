@@ -64,6 +64,24 @@ export async function getMyRecords(db: Db, playerId: number, { inputs = true }: 
   return { challenge: challenge.map(challengeRow), race: race.map(raceRow) };
 }
 
+/**
+ * 「내 기록」 받기(GET /api/records): 한도(접속 주소당 600번 → 선수당 60번, 한 시간 — 앞에서 막히면 뒤는 세지 않는다) → getMyRecords.
+ * 조작 기록 없이 받는 랜딩(inputs 거짓)도 같은 몫을 쓴다. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
+ */
+export async function readMyRecords(
+  db: Db,
+  playerId: number,
+  ip: string,
+  opts: { inputs?: boolean } = {},
+): Promise<Outcome<Omit<MyRecordsAnswer, 'id' | 'nickname'>>> {
+  const blocked = await firstBlocked(db, [
+    ['myRecordsIp', ip],
+    ['myRecords', String(playerId)],
+  ]);
+  if (blocked) return limited(blocked);
+  return { ok: true, value: await getMyRecords(db, playerId, opts) };
+}
+
 function challengeRow(r: ChallengeDbRow): MyChallengeRow {
   const row: MyChallengeRow = {
     sim: r.sim_version,

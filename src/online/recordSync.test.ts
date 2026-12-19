@@ -264,6 +264,19 @@ describe('RecordSync.sync — 차례', () => {
     expect(copy.race.stats().races).toBe(0);
   });
 
+  it('받기가 한도에 걸리면(429 limited — 서버의 「내 기록」 한도) failed — 사본은 그대로 보이고, 못 보낸 판 보내기·올리기는 이어 간다', async () => {
+    const { copy, api, uploader, sync } = setup();
+    copy.ghosts.submit(ghostRun(95_000));
+    copy.race.add(race(1));
+    api.recordsReply = () => ({ ok: false, error: 'limited', retryAfterSec: 3600 });
+    await sync.sync();
+    expect(api.log).toEqual(['records', 'race 1', 'records', 'upload']);
+    expect(sync.status).toBe('failed');
+    expect(uploader.flush).toHaveBeenCalledTimes(1);
+    expect(copy.ghosts.slot('coast', 'dry')?.best?.lapMs).toBe(95_000);
+    expect(copy.race.unsent()).toEqual([]);
+  });
+
   it('로그인이 풀렸으면(auth) 계정을 지우고 멈춘다 — 보내기에서든 받기에서든', async () => {
     const a = setup();
     a.copy.race.add(race(1));

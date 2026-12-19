@@ -5,7 +5,7 @@ import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import { SIM_VERSION } from '../src/sim/version';
 import type { Db } from './db/db';
 import { LIMITS } from './limits';
-import { addRaceResult, getMyRecords } from './myRecords';
+import { addRaceResult, getMyRecords, readMyRecords } from './myRecords';
 import { raceBody, useMemoryDb } from './testKit';
 
 /** 「내 기록」과 레이스 판 저장(설계 3절 · 9-2). PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
@@ -156,6 +156,33 @@ describe('내 기록(getMyRecords)', () => {
       expect(calls).toBe(2);
       expect([mine.challenge.length, mine.race.length]).toEqual([4, 2]);
     }
+  });
+});
+
+describe('「내 기록」 받기 한도(readMyRecords)', () => {
+  it('선수당 한 시간 60번 — 61번째는 limited(묻지 않는다)', async () => {
+    const a = await player('가');
+    await putRecord(a);
+    await fill('myRecords', String(a), LIMITS.myRecords.max - 1);
+    expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: true, value: { challenge: [{ inputs: 'QUJD' }] } }); // 예순째
+    expect(await readMyRecords(db, a, IP_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecords.windowSec });
+    // 랜딩(조작 기록 없이)도 같은 몫이다
+    expect(await readMyRecords(db, a, IP_B, { inputs: false })).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecords.windowSec });
+  });
+
+  it('접속 주소당 한 시간 600번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(다른 주소는 따로)', async () => {
+    const [a, b] = [await player('가'), await player('나')];
+    await fill('myRecordsIp', IP_A, LIMITS.myRecordsIp.max - 1);
+    expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: true });
+    expect(await readMyRecords(db, b, IP_A, { inputs: false })).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myRecordsIp.windowSec });
+    expect(await readMyRecords(db, b, IP_B)).toMatchObject({ ok: true });
+  });
+
+  it('주소 → 선수 순으로 센다 — 주소에서 막힌 요청은 선수 몫을 쓰지 않는다', async () => {
+    const a = await player('가');
+    await fill('myRecordsIp', IP_A, LIMITS.myRecordsIp.max);
+    for (let i = 0; i < 3; i++) expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: false, error: 'limited' });
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'myRecords'`)).toBe(0);
   });
 });
 

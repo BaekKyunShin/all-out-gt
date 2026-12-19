@@ -7,7 +7,7 @@ import { clearSessionCookie, deviceCookie, isHttps, newDevice, readDevice, readT
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
 import { deviceSubject, ipSubject } from '../limits';
-import { addRaceResult, getMyRecords } from '../myRecords';
+import { addRaceResult, readMyRecords } from '../myRecords';
 import type { Failure, Outcome, OutcomeError } from '../outcome';
 import { publicOrigin } from '../origin';
 import { getBoard, submitRecord, type SubmitResult } from '../records';
@@ -128,14 +128,15 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     return json(200, { available: false, problem: (r.error === 'nick' ? r.detail : 'taken') as NickAnswer['problem'] } satisfies NickAnswer);
   },
 
-  // GET: 내 기록(계정 번호·닉네임을 같이 — 랜딩이 요청 하나로 끝난다. ?inputs=0이면 조작 기록 없이 — 랜딩) · POST: 기록 올리기
+  // GET: 내 기록(계정 번호·닉네임을 같이 — 랜딩이 요청 하나로 끝난다. ?inputs=0이면 조작 기록 없이 — 랜딩. 한도 429) · POST: 기록 올리기
   async records(req, deps) {
     const { db, ipSalt } = deps;
     return asPlayer(req, deps, async ({ playerId, nickname }) => {
       if (req.method === 'GET') {
         const inputs = inputsFlag(new URL(req.url).searchParams);
         if (inputs === undefined) return fail(400, 'query');
-        return json(200, { id: playerId, nickname, ...(await getMyRecords(db, playerId, { inputs })) } satisfies MyRecordsAnswer);
+        const r = await readMyRecords(db, playerId, ipSubject(req, ipSalt), { inputs });
+        return r.ok ? json(200, { id: playerId, nickname, ...r.value } satisfies MyRecordsAnswer) : outcomeFailure(r);
       }
       const body = await readJson(req);
       if (body instanceof Response) return body;

@@ -538,6 +538,25 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     }
   });
 
+  it('「내 기록」 한도 429 + Retry-After — 선수 한도 · 접속 주소 한도(랜딩 ?inputs=0도 같은 몫), 주소 조건이 틀린 요청은 세지 않는다', async () => {
+    const cookie = await join();
+    const id = await playerId('kim');
+    for (let i = 0; i < 3; i++) expect((await call('records', { cookie, query: '?inputs=x' })).status).toBe(400);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'myRecords%'`)).toBe(0);
+    await fill('myRecords', String(id), LIMITS.myRecords.max);
+    for (const query of ['', '?inputs=0']) {
+      const mine = await call('records', { cookie, query });
+      expect(await read(mine.clone()), query).toEqual({ status: 429, body: { error: 'limited' } });
+      expect(mine.headers.get('retry-after')).toBe(String(LIMITS.myRecords.windowSec));
+    }
+    const lee = await join('lee');
+    await fill('myRecordsIp', myIp(), LIMITS.myRecordsIp.max);
+    const ip = await call('records', { cookie: lee });
+    expect(await read(ip.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(ip.headers.get('retry-after')).toBe(String(LIMITS.myRecordsIp.windowSec));
+    expect((await call('records', { cookie: lee, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
+  });
+
   it('레이스 판을 올리면(200 ok) 다음 「내 기록」에 바로 나온다 — 같은 판을 다시 보내도 200, 한 번만 센다', async () => {
     const cookie = await join();
     expect(await read<MyRecordsAnswer>(await call('records', { cookie }))).toMatchObject({ status: 200, body: { challenge: [], race: [] } });
