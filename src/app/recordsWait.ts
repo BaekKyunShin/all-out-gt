@@ -49,3 +49,11 @@ export class RecordsWait {
     return false;
   }
 }
+
+/** 신호등을 이만큼(ms) 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 한 줄 — 빠른 답(대개 1초 안)에는 아무것도 보이지 않게. */
+export const HOLD_NOTE_MS = 1000;
+
+/** 붙잡기 안내 한 줄을 띄울지: 목표를 기다리는 붙잡기가 시작된 시각(since — 붙잡지 않으면 undefined)에서 HOLD_NOTE_MS가 지났나. */
+export function showsHoldNote(since: number | undefined, now: number): boolean {
+  return since !== undefined && now - since >= HOLD_NOTE_MS;
+}

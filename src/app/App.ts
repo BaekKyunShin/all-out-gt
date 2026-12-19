@@ -126,6 +126,18 @@ export function recordsLoadOf(copy: { readonly race: Pick<RaceStore, 'fetched'> 
 }
 
 /**
+ * 기록 도전 판의 사본(store)의 「내 기록」 받기 상태(Game.recordsLoad): 그 사본이 지금 계정 사본일 때만 recordsLoadOf의 상태 — 다른 사본이면 없음
+ * (카운트다운 중 다른 탭에서 다른 계정으로 로그인하면 답은 새 사본에 오고 이 판은 자기 사본을 읽는다 · 손님 메모리 사본은 받지 않는다).
+ */
+export function recordsLoadFor(
+  store: unknown,
+  copy: { readonly ghosts: unknown; readonly race: Pick<RaceStore, 'fetched'> } | undefined,
+  sync: Pick<RecordSync, 'status' | 'sync'>,
+): RecordsLoad['state'] | undefined {
+  return copy !== undefined && copy.ghosts === store ? recordsLoadOf(copy, sync)?.state : undefined;
+}
+
+/**
  * 계정 화면에서 로그인·계정 만들기에 성공한 뒤(account.set 다음 — 메뉴의 online.loggedIn): 못 올린 기록을 올린다 — 결과 판의 판이 아직
  * 올라가지 않았으면(달리는 사이 로그아웃·로그인 풀림으로 못 올린 판 — 결과 화면의 L 랭킹이 로그인 문에 걸려 다시 로그인했다) 그 판부터.
  * 계정 사본이 바뀌어 동기화(recordSyncStarter → RecordSync.sync)도 올리지만 「내 기록」 받기가 끝난 뒤라 결과 판의 판이 늦게 오른다.
@@ -227,8 +239,8 @@ export class App {
     this.records = new AccountRecords(storage, this.account, this.writer, window);
     // 로그인 전 기록 도전(자동 주행 시험 — 사람은 로그인 문을 거친다)은 저장·올리기 없는 메모리 사본으로.
     this.game.ghosts = () => this.records.current?.ghosts ?? this.records.memory();
-    // 기록 도전 출발 전: 이 PC에 계정 사본이 아직 답을 받지 못했고 받는 중이면 답을 기다린다(목표 없이 달려 거짓 「첫 기록」이 되지 않게).
-    this.game.recordsPending = () => recordsLoadOf(this.records.current, this.sync)?.state === 'loading';
+    // 기록 도전 출발 전: 그 판의 사본이 아직 답을 받지 못했고 받는 중이면 답을 기다린다(목표 없이 달려 거짓 「첫 기록」이 되지 않게).
+    this.game.recordsLoad = (store) => recordsLoadFor(store, this.records.current, this.sync);
     this.uploader = new Uploader(this.api, () => this.records.current?.ghosts, this.account);
     this.sync = new RecordSync(this.api, this.account, this.records, this.uploader);
     this.startSync = recordSyncStarter(this.sync, this.records);

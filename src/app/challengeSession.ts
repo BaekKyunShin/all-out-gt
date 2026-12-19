@@ -65,6 +65,12 @@ export class ChallengeSession {
    * (타워의 「직전」 칸은 없다).
    */
   previousMs: number | undefined;
+  /**
+   * 이번 판이 목표를 모르고 출발했다(Game이 출발 전 프레임마다 정하고 첫 틱부터는 그대로): 이 PC 사본이 아직 서버 「내 기록」을 받지 못한 채
+   * (못 받음 · 기다리다 RECORDS_WAIT_MS를 넘김) 출발한 판 — 칸 최고가 없어 보여도 서버에는 있을 수 있다. 타워는 「첫 기록」 메모를 띄우지 않는다.
+   * 결과도 「첫 기록」이라 단정하지 않는다(finish → outcomeView의 unknown). 판을 준비할 때마다(prepare) 거짓으로 돌아간다.
+   */
+  targetUnknown = false;
   /** 이 묶음의 기록 도전 사본(만들 때의 계정 사본 — 달리는 사이 계정이 바뀌어도 판은 여기에 낸다). */
   readonly store: GhostStore;
   private readonly setup: ChallengeSetup;
@@ -151,6 +157,7 @@ export class ChallengeSession {
     this.against = this.target;
     this.againstEntry = this.targetEntry;
     this.outcome = undefined;
+    this.targetUnknown = false;
     return run;
   }
 
@@ -230,7 +237,7 @@ export class ChallengeSession {
       const slot = this.store.slot(s.trackId, surface);
       result = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: shownCarMs(slot, s.carId) };
     }
-    const view = outcomeView(result, lapMs, saved, this.previousMs);
+    const view = outcomeView(result, lapMs, saved, this.previousMs, this.targetUnknown);
     if (result.newBest) {
       this.target = new GhostPlayback(this.recorder.motion.slice(), run.marks.slice(), lapMs);
       this.targetEntry = entry;

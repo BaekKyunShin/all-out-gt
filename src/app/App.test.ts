@@ -7,7 +7,7 @@ import { Uploader, type RunRef } from '../online/uploader';
 import { DeferredWriter } from '../save/deferredWriter';
 import { defaultSave, type StorageEventSource, type StorageLike } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadOf, skipsMenu, uploadedCourses } from './App';
+import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, uploadedCourses } from './App';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY, markQuickStart } from './quickStart';
 
@@ -387,6 +387,31 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     await o.sync.sync();
     expect(o.records.current).toBeUndefined();
     expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
+  });
+
+  it('recordsLoadFor(기록 도전 판의 사본): 그 판의 사본이 지금 계정 사본일 때만 그 받기 상태 — 다른 사본(달리는 사이 다른 계정으로 바뀜 · 손님 메모리 사본)이면 없음', async () => {
+    const h = held();
+    const o = online(undefined, h.respond);
+    const mine = o.records.current!.ghosts;
+    const memory = o.records.memory();
+    void o.sync.sync();
+    await vi.waitFor(() => expect(h.pending()).toBe(1));
+    expect(recordsLoadFor(mine, o.records.current, o.sync)).toBe('loading');
+    expect(recordsLoadFor(memory, o.records.current, o.sync)).toBeUndefined();
+    // 카운트다운 중 다른 탭에서 다른 계정으로 로그인: 새 사본이 받는 중이어도 이 판의 사본(mine)은 기다리지 않는다
+    o.account.set({ id: 8, nickname: '두번째' });
+    await vi.waitFor(() => expect(o.records.current?.id).toBe(8));
+    void o.sync.sync();
+    // 앞 계정의 받기가 끝나면 이어서 새 사본을 받는다
+    h.release();
+    await vi.waitFor(() => expect(recordsLoadOf(o.records.current, o.sync)?.state).toBe('loading'));
+    expect(recordsLoadFor(mine, o.records.current, o.sync)).toBeUndefined();
+    expect(recordsLoadFor(o.records.current!.ghosts, o.records.current, o.sync)).toBe('loading');
+    h.release(true);
+    await vi.waitFor(() => expect(o.sync.status).toBe('failed'));
+    expect(recordsLoadFor(o.records.current!.ghosts, o.records.current, o.sync)).toBe('failed');
+    o.account.clear();
+    expect(recordsLoadFor(mine, o.records.current, o.sync)).toBeUndefined();
   });
 });
 

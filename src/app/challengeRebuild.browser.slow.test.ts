@@ -16,6 +16,7 @@ import type { ChallengeSession } from './challengeSession';
 import { GhostRebuild } from './ghostRebuild';
 import { parseLaunchParams } from './launchParams';
 import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS } from './rebuildQueue';
+import { RECORDS_WAIT_MS } from './recordsWait';
 
 /**
  * 반투명한 차는 필요할 때만 되살린다(계획 Task 2.8)를 실제 게임으로 본다: 서버에서 받아 움직임 없는 칸 최고(고정본 — 해안·마름)가 있는 계정으로
@@ -121,6 +122,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   app = undefined;
+  clockAt = 0;
   localStorage.clear();
 });
 
@@ -154,21 +156,27 @@ function seedFull(): void {
 /** 저장소 원문의 글자 수. */
 const storedSize = (): number => localStorage.getItem(KEY)!.length;
 
-function open(search: string): { a: App; g: Inside } {
+function open(search: string): { a: App; g: Inside; ui: HTMLElement } {
   const canvas = document.createElement('canvas');
   const ui = document.createElement('div');
   document.body.append(canvas, ui);
   app = new App(canvas, ui, parseLaunchParams(search), search);
-  return { a: app, g: app.game as unknown as Inside };
+  return { a: app, g: app.game as unknown as Inside, ui };
 }
 
-/** 프레임을 넘긴다(한 프레임 0.1초). each는 프레임마다, until이 참이 되면 멈춘다. 프레임 사이 gap ms 쉰다(받기 등이 끝나게). 넘긴 프레임 수. */
+/**
+ * 프레임 시각(ms): 가짜 시계 — 한 프레임 0.1초씩, 시험마다 처음부터 이어진다(frames를 여러 번 불러도). 실제로 걸린 시간과 상관없다 —
+ * 첫 프레임들은 셰이더 동기 컴파일로 한 장에 몇 초씩 걸려, 실제 시계면 출발 전 「내 기록」 기다림(RECORDS_WAIT_MS — 프레임 시각으로 잰다)이 저절로 넘친다.
+ */
+let clockAt = 0;
+
+/** 프레임을 넘긴다(한 프레임 0.1초 — 가짜 시계). each는 프레임마다, until이 참이 되면 멈춘다. 프레임 사이 gap ms 쉰다(받기 등이 끝나게). 넘긴 프레임 수. */
 async function frames(g: Inside, until: () => boolean, max: number, each = (): void => {}, gap = 0): Promise<number> {
-  let time = performance.now();
+  clockAt ||= performance.now();
   let k = 0;
   for (; k < max && !until(); k++) {
-    time += 100;
-    g.frame(time);
+    clockAt += 100;
+    g.frame(clockAt);
     each();
     await wait(gap);
   }
@@ -248,8 +256,11 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
 });
 
 describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(다른 PC에서 처음 로그인 — 이 PC에 사본이 없다)', () => {
-  it('받는 중에 출발하면 답이 올 때까지 신호등을 붙잡고(시계 멈춤 · 「첫 기록」 없음), 답의 칸 최고(움직임 없는 기록)를 이어서 되살려 그 기록과 겨룬다 — 주행 중이라 사본은 쓰지 않는다', { timeout: 300_000 }, async () => {
-    // 「내 기록」 받기만 붙잡아 둔다(release까지) — 답은 해안·마름 칸 최고 하나(고정본, 움직임 없는 기록)
+  /**
+   * 「내 기록」 받기만 붙잡아 둔(release까지 — 답은 해안·마름 칸 최고 하나, 고정본의 움직임 없는 기록) 다른 PC에서 주소로 바로 기록 도전을 열고,
+   * 받기가 시작돼 출발 전에 신호등을 붙잡을 때까지 넘긴다. 주소로 바로 연 판: 받기는 첫 프레임 뒤에 잇는다(App.start) — 그 전에는 붙잡을 것이 없다.
+   */
+  async function heldStart(): Promise<{ a: App; g: Inside; ui: HTMLElement; release: () => void }> {
     let release!: () => void;
     const answered = new Promise<void>((done) => (release = done));
     const answer: MyRecordsAnswer = { ...ME, challenge: [BARE_ROW], race: [] };
@@ -260,20 +271,31 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
       await answered;
       return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } });
     });
-    const { a, g } = open(`?mode=challenge&${SAME_CAR}&${COND}&cine=0`);
-    const note = (): string => document.querySelector('.hud')?.textContent ?? '';
-    // 주소로 바로 연 판: 받기는 첫 프레임 뒤에 잇는다(App.start) — 그 전에는 붙잡을 것이 없다
+    const { a, g, ui } = open(`?mode=challenge&${SAME_CAR}&${COND}&cine=0`);
     expect(g.targetHold).toBe(false);
     await frames(g, () => false, 1);
     void a.sync.sync();
     await wait(0);
     await frames(g, () => g.targetHold, 3, undefined, 5);
     expect(g.targetHold, '받기가 시작되자 출발 전이라 붙잡았다').toBe(true);
+    return { a, g, ui, release };
+  }
+  /** 이 게임 UI의 타워 글(「첫 기록」 메모가 있나)과 신호등 자리 한 줄(「내 기록을 불러오는 중」) — 앞 시험의 게임 UI도 문서에 남아 있다. */
+  const tower = (ui: HTMLElement): string => ui.querySelector('.hud-tower')?.textContent ?? '';
+  const holdNote = (ui: HTMLElement): HTMLElement => ui.querySelector<HTMLElement>('.hud > .hud-hold')!;
+
+  it('받는 중에 출발하면 답이 올 때까지 신호등을 붙잡고(시계 멈춤 · 「첫 기록」 없음 · 1초 넘으면 「내 기록을 불러오는 중」), 답의 칸 최고(움직임 없는 기록)를 이어서 되살려 그 기록과 겨룬다 — 주행 중이라 사본은 쓰지 않는다', { timeout: 300_000 }, async () => {
+    const { a, g, ui, release } = await heldStart();
     const clock = g.session.clock;
-    await frames(g, () => false, 10, undefined, 5);
+    // 1초(가짜 시계 — 열 프레임) 전에는 한 줄이 없고, 넘으면 신호등 자리에 보인다
+    await frames(g, () => false, 5, undefined, 5);
+    expect(holdNote(ui).hidden, '1초 전에는 없다').toBe(true);
+    await frames(g, () => false, 6, undefined, 5);
+    expect(holdNote(ui).hidden, '1초 넘게 붙잡으면 보인다').toBe(false);
+    expect(holdNote(ui).textContent).toBe('내 기록을 불러오는 중');
     expect(g.session.clock, '붙잡은 동안 신호등 시계가 돌지 않았다').toBe(clock);
     expect(g.challenge?.opponent).toBeUndefined();
-    expect(note(), '붙잡은 동안 「첫 기록」을 띄우지 않는다').not.toContain('첫 기록');
+    expect(tower(ui), '붙잡은 동안 「첫 기록」을 띄우지 않는다').not.toContain('첫 기록');
 
     release();
     let clockRan = false;
@@ -282,12 +304,35 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
     }, 5);
     expect(g.targetHold, `프레임 ${held}개 안에 답을 받고 되살려 풀었다`).toBe(false);
     expect(clockRan).toBe(false);
+    expect(holdNote(ui).hidden, '풀리면 한 줄이 사라진다').toBe(true);
     const best = a.records.current!.ghosts.slot('coast', 'dry')!.best!;
     expect(needsRebuild(best)).toBe(false);
     expect(g.challenge?.opponent?.lapMs).toBe(fixture.lapMs);
     expect(g.challenge?.opponentEntry).toBe(best);
+    expect(g.challenge?.targetUnknown).toBe(false);
     // 반투명한 차가 처음 나온 판: 안내 카드가 신호등을 이어 붙잡는다
     expect(g.introHold).toBe(true);
     expect(localStorage.getItem(KEY), '주행 중에는 사본을 쓰지 않는다').toBeNull();
+  });
+
+  it(`답이 ${RECORDS_WAIT_MS}ms(가짜 시계) 안에 오지 않으면 풀고 목표 없이 출발 — 목표를 모르는 판이라 「첫 기록」 메모가 없고, 주행 중에 답이 와도 그대로`, { timeout: 300_000 }, async () => {
+    const { a, g, ui, release } = await heldStart();
+    const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 5, undefined, 5);
+    expect(g.targetHold, `프레임 ${n}개(가짜 시계 ${n * 100}ms) 뒤 풀었다`).toBe(false);
+    expect(n * 100).toBeGreaterThanOrEqual(RECORDS_WAIT_MS - 300);
+    expect(holdNote(ui).hidden, '풀리면 한 줄이 사라진다').toBe(true);
+    expect(g.challenge?.opponent).toBeUndefined();
+    expect(g.challenge?.targetUnknown).toBe(true);
+    // 신호등이 돌아 출발한다(목표 없이) — 타워에 「첫 기록」이 없다
+    await frames(g, () => (g.challenge?.run.ticks ?? 0) > 0, 200);
+    expect(g.challenge!.run.ticks).toBeGreaterThan(0);
+    expect(tower(ui)).not.toContain('첫 기록');
+    // 주행 중에 답이 와 사본에 칸 최고가 생겨도 이 판은 그대로(목표도 메모도 바뀌지 않는다)
+    release();
+    await vi.waitFor(() => expect(a.records.current!.ghosts.slot('coast', 'dry')?.best).toBeDefined());
+    await frames(g, () => false, 5, undefined, 5);
+    expect(g.challenge?.opponent).toBeUndefined();
+    expect(g.challenge?.targetUnknown).toBe(true);
+    expect(tower(ui)).not.toContain('첫 기록');
   });
 });

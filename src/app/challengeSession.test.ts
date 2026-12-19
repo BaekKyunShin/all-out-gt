@@ -110,6 +110,27 @@ describe('ChallengeSession', () => {
     expect(decodeMarks(fromBase64(f.entry!.marks))).toHaveLength(s.run.marks.length);
   });
 
+  it('목표를 모르고 출발한 판(targetUnknown — 내 기록을 받지 못한 채)이 사본 기준 첫 기록이면 결과는 unknown(「첫 기록」이라 단정하지 않는다), 견줄 기록이 있으면 그대로 — 다시 준비하면 풀린다', () => {
+    const store = testGhosts(new MemStorage());
+    const s = session(store);
+    s.targetUnknown = true;
+    const lapMs = lap(s);
+    const f = s.finish();
+    expect(f.view.kind).toBe('unknown');
+    expect(f.view.title).toBeUndefined();
+    expect(f.view.rows).toEqual([{ k: '이번', v: formatLapTime(lapMs) }]);
+    // 기록은 그대로 저장한다(서버 답이 오면 합쳐진다)
+    expect(f.saved).toBe(true);
+    expect(store.slot('proving', 'dry')?.best).toEqual(f.entry);
+    // 다시 준비한 판은 목표를 아는 판에서 시작한다(Game이 출발 전에 다시 정한다)
+    s.reset();
+    expect(s.targetUnknown).toBe(false);
+    // 견줄 기록이 있는 판(prevBestMs)은 목표를 모르고 출발했어도 지금 그대로
+    s.targetUnknown = true;
+    lap(s, 0.95);
+    expect(s.finish().view.kind).not.toBe('unknown');
+  });
+
   it('저장한 조작 기록만으로 새 차가 같은 랩을 다시 낸다(온라인 기록판 검증의 바탕)', () => {
     const store = testGhosts(new MemStorage());
     const s = session(store);

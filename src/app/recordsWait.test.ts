@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REQUEST_TIMEOUT_MS } from '../online/api';
-import { RECORDS_WAIT_MS, RecordsWait } from './recordsWait';
+import { HOLD_NOTE_MS, RECORDS_WAIT_MS, RecordsWait, showsHoldNote } from './recordsWait';
 
 /** 받는 중인지(바꿔 가며)와 가짜 시계(ms). */
 function make(): { wait: RecordsWait; set(pending: boolean): void; at(ms: number): void } {
@@ -83,5 +83,14 @@ describe('RecordsWait — 기록 도전 출발 전 「내 기록」 받기 기�
   it(`기다리는 시간은 요청 제한(15초)보다 짧고, 느린 망에서도 「내 기록」 한 번(약 425KB, 1Mbps에서 3.4초)을 받을 만큼`, () => {
     expect(RECORDS_WAIT_MS).toBeLessThan(REQUEST_TIMEOUT_MS);
     expect(RECORDS_WAIT_MS).toBeGreaterThan(3_400);
+  });
+});
+
+describe(`showsHoldNote — 신호등을 ${HOLD_NOTE_MS}ms 넘게 붙잡을 때만 「내 기록을 불러오는 중」`, () => {
+  it('붙잡지 않았으면 없다 · 붙잡은 지 1초 전엔 없고 넘으면 보인다(빠른 답에는 아무것도 안 보인다)', () => {
+    expect(showsHoldNote(undefined, 5000)).toBe(false);
+    expect(showsHoldNote(1000, 1000)).toBe(false);
+    expect(showsHoldNote(1000, 1000 + HOLD_NOTE_MS - 1)).toBe(false);
+    expect(showsHoldNote(1000, 1000 + HOLD_NOTE_MS)).toBe(true);
   });
 });

@@ -1,0 +1,19 @@
+/*
+ * 신호등을 붙잡은 동안의 한 줄(HoldNote): 신호등 판(.hud-lights)과 같은 자리·같은 판(.hud-panel) — 붙잡는 동안 신호등 판은 숨는다.
+ * 높이는 신호등 판과 같다(위아래 여백 11u + 등 18u). 글자는 흐린 흰색(상태 안내 — 알림이 아니다).
+ */
+.hud-hold {
+  position: absolute;
+  top: calc(56 * var(--u));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  min-height: calc(40 * var(--u));
+  padding: 0 calc(18 * var(--u));
+  box-sizing: border-box;
+  transform: translateX(-50%);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  white-space: nowrap;
+  color: rgba(var(--paper-rgb), 0.86);
+}
