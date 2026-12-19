@@ -8,9 +8,9 @@ import { h, svg } from '../../kit/dom';
 import { TRACK_MAP_H, button, cells, segmented, skelText, trackHead, type Choice, type PickHandle } from '../../kit/parts';
 import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, paintCss } from '../model';
 import type { Prompt } from '../../kit/promptBar';
-import type { MenuContext, MenuRecords, RaceKind, RecordsLoad, ScreenRender } from '../types';
+import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
 import { challengeTarget, surfaceLine, type TargetNote } from './challengeModel';
-import { backPrompt, boardKey, boardPrompt, frame, isSelectKey, watchRecordsLoad } from './common';
+import { backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
 import { icon, type IconName } from './setupIcons';
@@ -93,7 +93,7 @@ function storageWarnings(ctx: MenuContext): string[] {
  * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락) + 저장 경고. 출발은 기록 도전으로.
  * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 랭킹(조작 안내 줄 「L 랭킹」 — 「Esc 뒤로」 앞).
  * 「내 기록」을 처음 받는 중(이 PC에 사본이 없을 때 — 기록 화면과 같은 규칙)이면 레이스 최고 랩 · 목표 자리에 빈 막대, 못 받았는데 사본도 없으면
- * 그 칸을 감추고, 받기 상태나 사본 값이 바뀌면 그 칸만 조용히 고친다(watchRecordsLoad). 받는 중에도 출발은 막지 않는다.
+ * 그 칸을 감추고(손님 레이스 설정도 — 기록을 남기지 않는다, 메인 카드와 같은 recordCell), 받기 상태나 사본 값이 바뀌면 그 칸만 조용히 고친다(watchRecordsLoad). 받는 중에도 출발은 막지 않는다.
  * 고르는 데 필요 없는 설명(시간대가 기록에 영향이 없다, 레이스 기록과 따로 센다)은 쓰지 않는다(사용자 결정 2026-12-05).
  */
 export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'): ScreenRender {
@@ -157,10 +157,8 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const preview = (): void => ctx.on.previewConditions(last.timeOfDay, last.weather);
     /** 트랙·날씨가 바뀌면 다시 그릴 것(레이스: 총 거리·최고 랩, 기록 도전: 노면 줄·목표). */
     const redraw: (() => void)[] = [];
-    /** 사본 값을 보이는 칸(레이스: 최고 랩, 기록 도전: 목표) — 「내 기록」 받기가 바뀌면 이것만 다시 그린다. */
+    /** 사본 값을 보이는 칸(레이스: 최고 랩, 기록 도전: 목표 — 꼴은 recordCell) — 「내 기록」 받기가 바뀌면 이것만 다시 그린다. */
     const recordDraws: (() => void)[] = [];
-    /** 「내 기록」 받기(이 PC에 사본이 없을 때만): 받는 중이면 그 칸에 빈 막대, 못 받았으면 그 칸을 감춘다(모르는 것을 「없음」이라 하지 않는다). */
-    const loadState = (): RecordsLoad['state'] | undefined => ctx.on.recordsLoad?.()?.state;
 
     const timeRow = addRow('시간대');
     withIcons(
@@ -287,15 +285,15 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
        * 목표를 감춘다 — 받는 중과 같은 짜임을 보이지 않게 두어(.is-unknown) 받는 중 → 못 받음에 위 칸이 내려앉지 않는다.
        */
       function drawGoal(): void {
-        const state = loadState();
-        goalRow.classList.toggle('is-unknown', state === 'failed');
-        if (state === 'loading') goalBody.setAttribute('aria-busy', 'true');
+        const cell = recordCell(ctx);
+        goalRow.classList.toggle('is-unknown', cell === 'none');
+        if (cell === 'loading') goalBody.setAttribute('aria-busy', 'true');
         else goalBody.removeAttribute('aria-busy');
         const slot = track && ctx.on.records?.()?.ghosts.slot(track.id, surfaceOf(last.weather));
-        const t = state ? undefined : challengeTarget(slot, { carId: ctx.car.id, assists: save.data.settings.assists });
-        const value = state
-          ? skelText(goalBody, 'mn-setup__goal-v', 'mn-setup__skel-goal')
-          : h('span', `mn-setup__goal-v${t?.time ? ' k-num' : ' is-empty'}`, undefined, t ? (t.time ?? t.goal) : '');
+        const t = cell === 'copy' ? challengeTarget(slot, { carId: ctx.car.id, assists: save.data.settings.assists }) : undefined;
+        const value = t
+          ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}`, undefined, t.time ?? t.goal)
+          : skelText(goalBody, 'mn-setup__goal-v', 'mn-setup__skel-goal');
         goalValue.replaceWith(value);
         goalValue = value;
         const notes = t?.notes ?? [];
@@ -344,16 +342,16 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const go = button(actions, '출발', () => (challenge ? ctx.startChallenge() : ctx.startRace()), 'go');
     go.dataset.navEntry = '';
     button(actions, '차 바꾸기', () => ctx.go('garage'));
-    // 이 트랙의 레이스 최고 랩(레이스만 — 기록 도전은 정지 출발 한 바퀴라 따로 센다, 목표 줄이 그 기록이다).
+    // 이 트랙의 레이스 최고 랩(레이스만 — 기록 도전은 정지 출발 한 바퀴라 따로 센다, 목표 줄이 그 기록이다). 손님이면 칸이 없다.
     if (!challenge) {
       const best = h('div', 'mn-setup__best', actions);
       const drawBest = (): void => {
-        const state = loadState();
-        best.hidden = state === 'failed';
+        const cell = recordCell(ctx);
+        best.hidden = cell === 'none';
         best.replaceChildren();
         best.removeAttribute('aria-busy');
-        if (state === 'failed') return;
-        if (state === 'loading') {
+        if (cell === 'none') return;
+        if (cell === 'loading') {
           // 받는 중: 이름표 + 시각 · 차 자리의 빈 막대(그 글자 줄 그대로 — 답이 와도 칸 높이가 같다)
           best.setAttribute('aria-busy', 'true');
           h('span', 'mn-setup__best-k', best, '최고 랩');

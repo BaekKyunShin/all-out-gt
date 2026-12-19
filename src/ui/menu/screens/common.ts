@@ -47,6 +47,18 @@ export function isGuest(on: Pick<MenuHandlers, 'online'>): boolean {
 }
 
 /**
+ * 사본 값을 보이는 칸(메인 「다음 레이스」 카드 · 레이스 설정의 최고 랩 · 기록 도전 설정의 목표)의 꼴(계정 기록 설계 4절): 손님(기록을 남기지 않는다)이거나
+ * 「내 기록」을 못 받았는데 이 PC에 사본도 없으면 없음(모르는 것을 「아직 없음」이라 하지 않는다), 처음 받는 중이면 빈 막대, 아니면 사본.
+ */
+export type RecordCell = 'none' | 'loading' | 'copy';
+
+export function recordCell(ctx: Pick<MenuContext, 'on'>): RecordCell {
+  if (isGuest(ctx.on)) return 'none';
+  const state = ctx.on.recordsLoad?.()?.state;
+  return state === 'loading' ? 'loading' : state === 'failed' ? 'none' : 'copy';
+}
+
+/**
  * 「L 로그인」(손님 레이스 결과): 손님일 때만 — 누르면 계정 화면(로그인 · 이 기기가 처음이면 계정 만들기 탭, 맨 위 까닭 줄은 결과표 아래 한 줄 —
  * 카드가 떠 있는 동안 결과표는 감춘다), Esc로 온 화면에.
  */

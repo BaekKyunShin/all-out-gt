@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { AccountState } from '../../../online/account';
 import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
-import type { RecordsLoad } from '../types';
-import { mount, raceAt, type Mounted } from './screenTestKit';
+import type { MenuOnline, RecordsLoad } from '../types';
+import { memberAccount, memoryStorage, mount, raceAt, type Mounted } from './screenTestKit';
 
 /*
  * 레이스 설정 · 기록 도전 설정 — 「내 기록」 받기(이 PC에 그 계정의 사본이 없을 때만 받는 중 · 못 받음, 계정 기록 설계 4절).
@@ -98,6 +99,39 @@ describe('레이스 설정 — 최고 랩(「내 기록」 받기)', () => {
     m.menu.show('setup');
     await userEvent.click(m.$$('.mn-setup__tracks .k-seg__opt')[1]!);
     expect(best().querySelectorAll('.k-skel')).toHaveLength(2);
+  });
+
+  /** 온라인 기록판이 있는 메뉴(계정 상태 account — 로그인 전이면 손님, 사본도 없다). */
+  function online(account: AccountState): void {
+    m.online = {
+      api: {} as MenuOnline['api'],
+      account,
+      loggedIn: () => {},
+      accountDeleted: () => {},
+      resultShown: () => false,
+      onResult: () => () => {},
+      challengeCourse: () => undefined,
+      onUploaded: () => () => {},
+    };
+    m.guest = account.nickname === undefined;
+  }
+
+  it('손님(로그인 전 — 기록이 남지 않는다): 최고 랩 칸이 없다(메인 카드처럼) — 「아직 없음 · 완주하면 여기에 남습니다」를 말하지 않는다', async () => {
+    online(new AccountState(memoryStorage()));
+    m.menu.show('setup');
+    expect(shown(best())).toBe(false);
+    expect(m.$('.mn-setup')!.textContent).not.toMatch(/아직 없음|완주하면/);
+    // 트랙을 바꿔도
+    await userEvent.click(m.$$('.mn-setup__tracks .k-seg__opt')[1]!);
+    expect(shown(best())).toBe(false);
+  });
+
+  it('로그인했으면 사본 그대로(기록이 없으면 「아직 없음 · 완주하면 여기에 남습니다」)', () => {
+    online(memberAccount());
+    m.menu.show('setup');
+    expect(shown(best())).toBe(true);
+    expect(text('.mn-setup__best-v')).toBe('아직 없음');
+    expect(text('.mn-setup__best-m')).toBe('완주하면 여기에 남습니다');
   });
 });
 

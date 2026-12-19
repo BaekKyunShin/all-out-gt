@@ -8,7 +8,7 @@ import { h } from '../../kit/dom';
 import { TRACK_MAP_H, cells, menuList, panel, skelText, trackHead } from '../../kit/parts';
 import { nextRace, type RaceBests } from '../model';
 import type { MenuContext, ScreenRender } from '../types';
-import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, isGuest, watchRecordsLoad } from './common';
+import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, recordCell, watchRecordsLoad } from './common';
 import { trackHeadData } from './setupModel';
 
 /**
@@ -102,16 +102,10 @@ function liftOverPrompts(card: HTMLElement, root: HTMLElement): () => void {
  */
 export type NextBest = { kind: 'copy'; race: RaceBests | undefined } | { kind: 'loading' } | { kind: 'none' };
 
-/**
- * 지금 메인 카드의 최고 랩 칸(nextBest): 손님(온라인 기록판이 없으면 — 시험·옛 경로 — 로그인할 길이 없어 손님으로 치지 않는다: isGuest)이면 없음,
- * 「내 기록」 받기(이 PC에 사본이 없을 때만 — on.recordsLoad)가 받는 중이면 빈 막대, 못 받았으면 없음, 아니면 사본.
- */
+/** 지금 메인 카드의 최고 랩 칸(recordCell — 손님 · 못 받음 + 사본 없음이면 없음, 받는 중이면 빈 막대, 아니면 사본). */
 function nextBest(ctx: MenuContext): NextBest {
-  if (isGuest(ctx.on)) return { kind: 'none' };
-  const load = ctx.on.recordsLoad?.()?.state;
-  if (load === 'loading') return { kind: 'loading' };
-  if (load === 'failed') return { kind: 'none' };
-  return { kind: 'copy', race: ctx.on.records?.()?.race };
+  const cell = recordCell(ctx);
+  return cell === 'copy' ? { kind: 'copy', race: ctx.on.records?.()?.race } : { kind: cell };
 }
 
 /**
