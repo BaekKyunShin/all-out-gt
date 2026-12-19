@@ -368,9 +368,15 @@
 .mn-setup__goal-body.is-single {
   align-items: baseline;
 }
-/* 못 받음(사본도 없다 — 목표를 모른다): 받는 중과 같은 짜임을 보이지 않게 둔다(자리는 그대로 — 위 칸이 내려앉지 않게). */
-.mn-setup__goal.is-unknown {
+/*
+ * 못 받음(받지 못한 사본 — 목표를 모른다): 받는 중과 같은 짜임에서 목표 글자(이름표 · 빈 막대)만 보이지 않게 둔다(자리는 그대로 — 위 칸이 내려앉지 않게).
+ * 저장 경고는 그대로 보인다. 경고가 없으면 줄 위 헤어라인도 감춘다(빈 줄에 선만 남지 않게).
+ */
+.mn-setup__goal.is-unknown :is(.mn-setup__goal-k, .mn-setup__goal-v) {
   visibility: hidden;
+}
+.mn-setup__goal.is-unknown:not(:has(.mn-setup__warn)) {
+  border-top-color: transparent;
 }
 .mn-setup__goal.is-unknown .k-skel {
   animation: none;

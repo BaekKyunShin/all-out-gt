@@ -285,7 +285,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       }
       /**
        * 목표 칸(이 칸의 최고 기록 + 맥락). 「내 기록」을 받는 중이면 목표 시각 자리에 빈 막대(첫 기록이라 말하지 않는다), 못 받았는데 사본도 없으면
-       * 목표를 감춘다 — 받는 중과 같은 짜임을 보이지 않게 두어(.is-unknown) 받는 중 → 못 받음에 위 칸이 내려앉지 않는다.
+       * 목표를 감춘다 — 받는 중과 같은 짜임에서 목표 글자만 보이지 않게 두어(.is-unknown) 받는 중 → 못 받음에 위 칸이 내려앉지 않는다(저장 경고는 보인다).
        */
       function drawGoal(): void {
         const cell = recordCell(ctx);

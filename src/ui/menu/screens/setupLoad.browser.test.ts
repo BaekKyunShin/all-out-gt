@@ -4,6 +4,7 @@ import { AccountState } from '../../../online/account';
 import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
+import { STORAGE_WARNING } from '../../copy';
 import type { MenuOnline, RecordsLoad } from '../types';
 import { memberAccount, memoryStorage, mount, press, raceAt, type Mounted } from './screenTestKit';
 
@@ -175,8 +176,11 @@ describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
     expect(goal().textContent).toBe('목표');
   });
 
-  /** 목표 줄이 보이는가(못 받음이면 자리는 남기고 보이지 않게 둔다 — visibility). */
-  const seen = (): boolean => shown(goal()) && getComputedStyle(goal()).visibility === 'visible';
+  /** 목표(이름표 · 시각)가 보이는가(못 받음이면 자리는 남기고 보이지 않게 둔다 — visibility). */
+  const seen = (): boolean =>
+    shown(goal()) && ['.mn-setup__goal-k', '.mn-setup__goal-v'].every((sel) => getComputedStyle(m.$(sel)!).visibility === 'visible');
+  /** 목표 줄 위 헤어라인이 보이는가. */
+  const ruled = (): boolean => getComputedStyle(goal()).borderTopColor !== 'rgba(0, 0, 0, 0)';
 
   it('못 받음(사본도 없음): 목표 칸을 감춘다(읽어 주지도 않는다)', () => {
     m.load = failed;
@@ -195,10 +199,32 @@ describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
     m.setLoad(failed);
     await settle();
     expect(seen()).toBe(false);
+    // 빈 줄에 선만 남지 않게 헤어라인도 보이지 않는다
+    expect(ruled()).toBe(false);
     const after = goal().getBoundingClientRect();
     expect(after.height).toBeCloseTo(before.height, 1);
     expect(after.top).toBeCloseTo(before.top, 1);
     expect(m.$$('.mn-setup__row')[1]!.getBoundingClientRect().top).toBeCloseTo(weather.top, 1);
+  });
+
+  it('못 받음이어도 저장 경고는 보인다(저장할 수 없는 브라우저 — 받지 못한 사본도 있다) · 목표 글자만 보이지 않고 자리는 그대로', async () => {
+    m.ghosts = testGhosts(null);
+    m.load = loading;
+    openChallenge();
+    await settle();
+    const before = m.$('.mn-setup__goal-v')!.getBoundingClientRect();
+    m.setLoad(failed);
+    await settle();
+    expect(seen()).toBe(false);
+    const warn = m.$('.mn-setup__warn')!;
+    expect(warn.textContent).toBe(STORAGE_WARNING);
+    expect(getComputedStyle(warn).visibility).toBe('visible');
+    expect(ruled()).toBe(true);
+    expect(m.$('.mn-setup__goal-v')!.getBoundingClientRect().top).toBeCloseTo(before.top, 1);
+    // 처음부터 못 받음으로 열어도
+    m.menu.show('main');
+    openChallenge();
+    expect(getComputedStyle(m.$('.mn-setup__warn')!).visibility).toBe('visible');
   });
 
   it('받는 중 → 답이 오면 목표만 조용히 채운다(화면 그대로 — 포커스 출발) · 못 받음이면 감추고 다시 받으면 보인다', () => {
