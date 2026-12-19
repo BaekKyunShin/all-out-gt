@@ -7,7 +7,7 @@ import type { AccountAnswer, ApiErrorCode, Board, MyRecordsAnswer, NickAnswer, R
 /**
  * 기록판 서버(같은 출처의 /api — server/http/handlers.ts) 부르기. 로그인 열쇠는 쿠키로만 오가므로 브라우저가 실어 보낸다.
  * 메서드는 닿지 못하거나 서버가 어떻게 답해도 던지지 않고 ApiResult로 답한다(요청을 만들다 던지는 우리 쪽 버그만 그대로 던진다): 실패는 화면·올리기가 가를 몇 가지 종류(ApiFailure)로 접는다.
- * 다시 시도·캐시는 하지 않는다(못 올린 기록을 다시 올리는 일은 올리기 — Task 4.4).
+ * 다시 시도·캐시는 하지 않는다(못 올린 기록·못 보낸 판을 다시 보내는 일은 Uploader·RecordSync).
  */
 
 /**
