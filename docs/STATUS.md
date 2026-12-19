@@ -400,20 +400,18 @@
   - 전부터: 설정 화면 배경 주차선이 1280·1024에서 「계정」 줄 단추 옆에 붙음 · 실제 한글 입력기로 닉네임 손 확인 · 다른 탭 로그인 경합 · 결과 화면 안내 줄 0.45초 깜빡임(1-b 때 L 칸 이름이 바뀔 때 — 3.5 뒤 기록 도전 결과의 L은 늘 「L 랭킹」이니, 레이스 결과에서 로그인해 L 로그인이 사라질 때도 그런지 확인) · 랭킹 내 줄 `aria-current` 없음 · 차 항목 규칙 한계(`299350a`).
   - 새로: 레이스 설정 1024×768에서 트랙·시간대·날씨 줄이 눌림(아래 약 90px 빔) · 사본 크기와 PC방(다 찬 계정 사본 약 1.5M자, 출처당 약 5M자라 한 PC에 다 찬 계정 셋이면 한도 — `freeSpace`가 못 보낸 기록이 없는 다른 계정 사본만 비우고, 못 비우면 메모리에만) · 함수 응답 압축은 배포 때 확인(다 찬 계정 「내 기록」 압축 전 약 880KB — 압축되지 않으면 조작 기록을 칸별로 늦게 받을지 정한다) · `GET /api/records` 횟수 제한은 없음(방화벽 속도 제한으로 `/api/*`를 덮을지 배포 때 사용자와).
 
-## 5. 검증 현황 (2026-12-13, 온라인 기록판 1-b Task 6.4, 브랜치 `feat/online-leaderboard` `ec229c6`)
+## 5. 검증 현황 (2026-12-19, 1-b 온라인 기록판 + 계정 기록 Task 5.5, 브랜치 `feat/online-leaderboard` `c929fa5`)
 
 | 검사 | 결과 |
 |---|---|
 | `npm run typecheck` | 통과(`tsconfig.json`·`tsconfig.node.json`·`tsconfig.server.json`) |
-| `npm test` | 3018 통과(200개 파일) |
-| `npm run test:browser` | 828 통과(56개 파일) |
-| `npm run test:slow` | 132 통과(12개 파일 — slow + browser-slow) |
+| `npm test` | 3514 통과(224개 파일 — src·site·server·scripts) |
+| `npm run test:browser` | 935 통과(59개 파일) |
+| `npm run test:slow` | 142 통과(14개 파일 — slow + browser-slow) |
 | `npm run test:engines` | 15 통과(크로미움·WebKit·파이어폭스가 Node 기준과 비트까지 같음) |
-| `npm run test:e2e` | 47 통과(3.1분, 크로미움 전체 + WebKit `@smoke`) |
-| `npm run build` | 통과. `dist`에 서버 코드 흔적 없음(`e2e/build.spec.ts`) |
-| 함수 묶기 | 워크트리에서는 이미 있는 `.vercel/output`에 `node scripts/build/functions.mjs`만 돌렸다: 함수 7개 모두 통과(각 339KB 안팎, 설정 없이 500). `vercel build`는 워크트리에서 돌리지 않는다(6.5 때 메인에서) |
+| `npm run test:e2e` | 77 통과(4.1분, 크로미움 전체 + WebKit `@smoke` — 실제 키 한 바퀴 `@gpu` 포함) |
+| `npm run build` | 통과. 게임 JS gzip 579.85kB · 랜딩 JS gzip 62.23kB, `dist`에 서버 코드·`dev-assets` 없음(`e2e/build.spec.ts`) |
+| 함수 묶기 | 워크트리에서는 확인하지 못했다 — 워크트리의 `.vercel/output`이 `race` 함수 전에 만든 것이라 `functions.mjs`가 「api/와 결과가 다르다」로 멈춘다. 6.5 배포 때 메인 체크아웃의 `npm run build:vercel`이 함수 8개를 묶고 불러 보며, 실패하면 0이 아닌 코드로 멈춰 올리지 않는다 |
 
-- 2026-12-14 메인 병합·후속 커밋 뒤 부분 검증(`1e573a7`): typecheck 통과 · unit 3127(213개 파일 — site·server 포함) · browser `src/ui`·`src/app` 606 · E2E `site`·`build` 22 · `leaderboard` 4. 전체 스위트(browser 전체·slow·engines·E2E 전체·함수 묶기)는 계정 기록 구현 뒤 다시 돈다.
-
-- 최종 리뷰를 반영하기 전 첫 검증(`ea991e2`)도 같은 스위트가 모두 통과했다.
-- 위 숫자는 1-b 의존성이 공유 `node_modules`에서 지워지기 전(`ec229c6`) 기준이다. 2026-12-13 23:50 메인 체크아웃의 `npm install`이 둘을 지운 뒤로는 워크트리의 `npm test`에서 server 시험 8개 파일이 `Cannot find package`로 실패했다 — 2026-12-14에는 다시 깔려 있었고, 메인 병합으로 `package.json`에 들어가 메인의 `npm install`에도 남는다.
+- 첫 전체 검증(`0ffafe7`)에서 E2E 하나(`challenge.spec.ts:163`)가 전체 실행 때만 깨졌다 — 첫 화면 공개 전에 연 기록 화면이 아직 받지 않은 빈 사본을 「기록 없음」으로 그렸다가 받는 중 → 채움으로 두 번 다시 그리며 포커스를 잃던 결함(`a3ac7b7`)과, 새 화면이 앞 화면 포커스로 첫 안내 줄을 정하던 결함(`c929fa5`)을 고친 뒤 위 스위트를 처음부터 다시 돌려 모두 통과(검토 승인).
+- 1-b 때(2026-12-13 `ec229c6`) 숫자: unit 3018 · browser 828 · slow 132 · engines 15 · E2E 47.
