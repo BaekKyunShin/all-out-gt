@@ -13,13 +13,11 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function* sources(dir: string): Generator<string> {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) yield* sources(p);
-    else if (/\.(ts|tsx|js|mjs)$/.test(e.name)) yield p;
-  }
-}
+/** dir 아래(하위 폴더까지) 소스 파일 전부 — 시험 파일 포함. */
+const sources = (dir: string): string[] =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && /\.(ts|tsx|js|mjs)$/.test(e.name))
+    .map((e) => join(e.parentPath, e.name));
 
 /** 상대 경로 import를 파일로 푼다(확장자 없는 꼴 · 폴더의 index). 못 풀면 undefined. */
 function resolveLocal(from: string, spec: string): string | undefined {
