@@ -313,9 +313,6 @@ html[data-platform='touch'] .only-touch {
 .btn:active {
   translate: 0 1px;
 }
-.btn--block {
-  width: 100%;
-}
 
 /* 첫 화면 시작 버튼: 머리띠 시작 블록과 같은 쪽으로 왼쪽 변이 기운 빨간 블록(5인 검토, 2026-12-13). 움직임은 색 바뀜과 눌림 1px뿐.
  * 기운 모양은 ::before에 그린다. 버튼 자체를 자르면(clip-path) 키보드 초점 테두리까지 잘리기 때문이다. 글자는 모양의 가운데(왼쪽 변 중간 = 10px)에 오게
