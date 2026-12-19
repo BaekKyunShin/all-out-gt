@@ -210,29 +210,27 @@ describe('메인 「다음 레이스」 — 조작 안내 줄과의 자리', () 
     expect(r.bottom).toBeCloseTo(barBox.bottom, 0);
   });
 
-  it('글꼴이 늦게 와 안내 줄이 넓어지면(창 크기는 그대로) 다시 잰다', async () => {
+  it('글꼴이 늦게 와 안내 줄이 넓어지면(창 크기는 그대로 — 화면을 그린 뒤 시작한 글꼴 받기도) 다시 잰다 · 메인을 떠나면 듣지 않는다', async () => {
     await page.viewport(1280, 800);
-    let loaded!: () => void;
-    const ready = new Promise<FontFaceSet>((r) => (loaded = () => r(document.fonts)));
-    Object.defineProperty(document.fonts, 'ready', { configurable: true, get: () => ready });
-    try {
-      m.fullscreen = true;
-      m.menu.show('main');
-      for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const card = m.$('.mn-next')!;
-      expect(card.classList.contains('is-lifted')).toBe(false);
-      // 늦게 온 글꼴로 안내 줄 글자가 넓어진 것처럼(화면 크기는 그대로라 크기 관찰은 부르지 않는다)
-      m.$('.mn-bar')!.style.letterSpacing = '40px';
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      expect(card.classList.contains('is-lifted')).toBe(false);
-      loaded();
-      await ready;
-      await Promise.resolve();
-      expect(card.classList.contains('is-lifted')).toBe(true);
-    } finally {
-      delete (document.fonts as { ready?: unknown }).ready;
-    }
+    m.fullscreen = true;
+    m.menu.show('main');
+    for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const card = m.$('.mn-next')!;
+    expect(card.classList.contains('is-lifted')).toBe(false);
+    // 늦게 온 글꼴로 안내 줄 글자가 넓어진 것처럼(화면 크기는 그대로라 크기 관찰은 부르지 않는다)
+    m.$('.mn-bar')!.style.letterSpacing = '40px';
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(card.classList.contains('is-lifted')).toBe(false);
+    document.fonts.dispatchEvent(new Event('loadingdone'));
+    expect(card.classList.contains('is-lifted')).toBe(true);
+    // 떠나면 끊는다: 떨어진 카드(자리 0 — 다시 재면 올린다)를 더 고치지 않는다
+    m.$('.mn-bar')!.style.letterSpacing = '';
+    await press('{ArrowDown}{ArrowDown}{Enter}');
+    expect(m.screen()).toBe('garage');
+    card.classList.remove('is-lifted');
+    document.fonts.dispatchEvent(new Event('loadingdone'));
+    expect(card.classList.contains('is-lifted')).toBe(false);
   });
 
   it('창 크기가 바뀌면 다시 잰다(1280 → 1024 → 1280)', async () => {

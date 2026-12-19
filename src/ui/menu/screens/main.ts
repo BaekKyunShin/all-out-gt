@@ -82,7 +82,7 @@ export const main: ScreenRender = (ctx, root) => {
 /**
  * 좁은 창(1024)에서는 「다음 레이스」 카드의 왼쪽 끝이 조작 안내 줄의 끝(「F 전체 화면」)에 붙는다: 카드 왼쪽 끝이 안내 줄 마지막 칸에서 카드 안쪽 여백보다
  * 가까우면 카드를 안내 줄 위로 올린다(.is-lifted). 넓은 창(1280·1920)은 안내 줄과 같은 바닥 그대로(사용자가 확인한 배치).
- * 안내 줄은 화면을 그린 뒤에 채워지므로 크기 관찰(처음 한 번 + 창 크기가 바뀔 때마다)로 잰다 — 글꼴이 늦게 오면 안내 줄 폭만 바뀌니 그때 한 번 더.
+ * 안내 줄은 화면을 그린 뒤에 채워지므로 크기 관찰(처음 한 번 + 창 크기가 바뀔 때마다)로 잰다 — 글꼴이 늦게 오면 안내 줄 폭만 바뀌니 글꼴을 받을 때마다(loadingdone) 한 번 더.
  * 올려도 가로 자리는 그대로라 잰 값이 흔들리지 않는다.
  */
 function liftOverPrompts(card: HTMLElement, root: HTMLElement): () => void {
@@ -95,9 +95,11 @@ function liftOverPrompts(card: HTMLElement, root: HTMLElement): () => void {
   };
   const watch = new ResizeObserver(fit);
   watch.observe(root);
-  // 화면을 떠난 뒤 와도 떨어진 카드의 클래스만 바뀐다.
-  void document.fonts.ready.then(fit);
-  return () => watch.disconnect();
+  document.fonts?.addEventListener?.('loadingdone', fit);
+  return () => {
+    watch.disconnect();
+    document.fonts?.removeEventListener?.('loadingdone', fit);
+  };
 }
 
 /**
