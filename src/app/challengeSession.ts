@@ -14,12 +14,6 @@ import type { Vehicle } from '../sim/vehicle/vehicle';
 import { SIM_VERSION } from '../sim/version';
 import { outcomeView, tooLongView, type OutcomeView } from './challengeOutcome';
 
-/** 저장하지 않은 판의 결과가 견줄 그 차의 시각: 저장소의 submit과 같은 화면 시각(carShownMs — 물리와 상관없이 가장 빠른 것). */
-const shownCarMs = (slot: ReturnType<GhostStore['slot']>, carId: string): number | undefined => {
-  const c = slot?.cars[carId];
-  return c && carShownMs(c);
-};
-
 /** 기록 도전 한 판의 조건(기록에 그대로 남는다). 물리의 그립·보조도 이것(날씨·보조 단계)에서 정한다. */
 export interface ChallengeSetup {
   carId: string;
@@ -206,8 +200,7 @@ export class ChallengeSession {
     if (this.recorder.overLimit) {
       // 10분이 넘은 판(자리를 비운 판 등): 기록이 잘렸으니 내지 않는다. 지금 칸과 견준 시각만 보이고,
       // 「직전보다 …초 빨라졌습니다」의 견줄 판(previousMs)으로도 삼지 않는다.
-      const slot = this.store.slot(s.trackId, surface);
-      const result: SubmitResult = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: shownCarMs(slot, s.carId) };
+      const result = this.unsavedResult();
       this.outcome = { result, view: tooLongView(result, lapMs), entry: undefined, saved: false };
       return this.outcome;
     }
@@ -234,8 +227,7 @@ export class ChallengeSession {
     } catch {
       // 저장하면 다음에 읽을 때 칸이 통째로 버려질 기록: 저장하지 않고 지금 칸과 견준 결과만 보인다.
       saved = false;
-      const slot = this.store.slot(s.trackId, surface);
-      result = { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: shownCarMs(slot, s.carId) };
+      result = this.unsavedResult();
     }
     const view = outcomeView(result, lapMs, saved, this.previousMs, this.targetUnknown);
     if (result.newBest) {
@@ -245,5 +237,13 @@ export class ChallengeSession {
     this.previousMs = lapMs;
     this.outcome = { result, view, entry, saved };
     return this.outcome;
+  }
+
+  /** 저장하지 않은 판의 결과: 지금 칸과 견준 시각만. 그 차는 저장소의 submit과 같은 화면 시각(carShownMs — 물리와 상관없이 가장 빠른 것). */
+  private unsavedResult(): SubmitResult {
+    const { trackId, surface } = this.course;
+    const slot = this.store.slot(trackId, surface);
+    const car = slot?.cars[this.setup.carId];
+    return { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: car && carShownMs(car) };
   }
 }
