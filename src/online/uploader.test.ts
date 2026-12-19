@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toBase64 } from '../core/base64';
 import type { GhostEntry, GhostStore, PendingUpload } from '../save/ghostStore';
 import { STILL_MOTION, testGhosts } from '../save/ghostTestKit';
-import type { StorageLike } from '../save/store';
+import { MemStorage } from '../save/storageTestKit';
 import { encodeInputs } from '../sim/race/ghostCodec';
 import type { InputLog } from '../sim/race/ghostTypes';
 import { SIM_VERSION } from '../sim/version';
@@ -12,19 +12,6 @@ import type { Submission } from './submission';
 import type { SubmitAnswer } from './types';
 import type { RankState } from './types';
 import { Uploader, submissionOf, uploadKey } from './uploader';
-
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-}
 
 /** 사람이 키보드로 낸 것 같은 작은 조작 기록(첫 변화 0틱, 값 0/1·−1/0/1). ticks로 서로 다른 판을 만든다. */
 const keyboardLog = (over: Partial<InputLog> = {}): InputLog => ({

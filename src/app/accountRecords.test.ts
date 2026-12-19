@@ -2,65 +2,19 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ACCOUNT_KEY, AccountState } from '../online/account';
 import { RecordSync } from '../online/recordSync';
 import type { RaceResult } from '../online/types';
-import { accountKey, type StorageKeys } from '../save/accountKeys';
+import { accountKey } from '../save/accountKeys';
 import { DeferredWriter } from '../save/deferredWriter';
 import { GhostStore, type GhostEntry } from '../save/ghostStore';
 import { STILL_MOTION } from '../save/ghostTestKit';
 import { RaceStore } from '../save/raceStore';
-import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
+import { FakeWindow, MemStorage } from '../save/storageTestKit';
 import { SIM_VERSION } from '../sim/version';
 import { AccountRecords } from './accountRecords';
 
 /** 계정 기록 묶음(계획 Task 2.6): 지금 계정의 이 PC 사본을 계정 상태에 맞춰 바꿔 끼운다. */
 
-/** localStorage 흉내: 키 목록을 읽을 수 있고, 모든 값의 글자 수 합이 quota를 넘기면 쓰기가 던진다. */
-class MemStorage implements StorageLike, StorageKeys {
-  map = new Map<string, string>();
-  quota = Infinity;
-  get length(): number {
-    return this.map.size;
-  }
-  key(i: number): string | null {
-    return [...this.map.keys()][i] ?? null;
-  }
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    let size = v.length;
-    for (const [key, val] of this.map) if (key !== k) size += val.length;
-    if (size > this.quota) throw new DOMException('가득', 'QuotaExceededError');
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-  /** 쓰인 글자 수 합. */
-  used(): number {
-    return [...this.map.values()].reduce((n, v) => n + v.length, 0);
-  }
-  /** 그 계정의 키(백업 포함). */
-  keysOf(id: number): string[] {
-    return [...this.map.keys()].filter((k) => k.startsWith(`apex-overdrive:acct:${id}:`)).sort();
-  }
-}
-
-/** 다른 탭의 storage 이벤트(브라우저에서는 window). */
-class FakeWindow implements StorageEventSource {
-  private readonly fns = new Set<(e: StorageChange) => void>();
-  addEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.fns.add(fn);
-  }
-  removeEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.fns.delete(fn);
-  }
-  fire(key: string | null): void {
-    for (const fn of this.fns) fn({ key });
-  }
-  get count(): number {
-    return this.fns.size;
-  }
-}
+/** 저장소에 든 그 계정의 키(백업 포함). */
+const keysOf = (mem: MemStorage, id: number): string[] => [...mem.map.keys()].filter((k) => k.startsWith(`apex-overdrive:acct:${id}:`)).sort();
 
 const entry = (lapMs: number, over: Partial<GhostEntry> = {}): GhostEntry => ({
   format: 1,
@@ -128,7 +82,7 @@ describe('AccountRecords — 계정을 따라 사본 바꿔 끼우기', () => {
     account.set({ id: 7, nickname: '김GT' });
     expect(records.current?.id).toBe(7);
     records.current!.race.add(race(1));
-    expect(mem.keysOf(7)).toEqual([accountKey(7, 'race')]);
+    expect(keysOf(mem, 7)).toEqual([accountKey(7, 'race')]);
     account.clear();
     expect(records.current).toBeUndefined();
     expect(seen).toEqual([7, undefined]);
@@ -174,7 +128,7 @@ describe('AccountRecords — 계정을 따라 사본 바꿔 끼우기', () => {
     records.current!.ghosts.submit(entry(90_000));
     records.current!.race.add(race(1));
     account.clear();
-    expect(mem.keysOf(7)).toEqual([accountKey(7, 'ghosts'), accountKey(7, 'race')]);
+    expect(keysOf(mem, 7)).toEqual([accountKey(7, 'ghosts'), accountKey(7, 'race')]);
   });
 
   it('연 사본은 다른 탭이 그 키에 쓴 것을 따라간다(로그아웃한 사이에도)', () => {
@@ -204,15 +158,15 @@ describe('AccountRecords — 계정 지우기', () => {
     copy.ghosts.submit(entry(89_000));
     account.clear({ forget: true });
     records.deleteAccountData(7);
-    expect(mem.keysOf(7)).toEqual([]);
+    expect(keysOf(mem, 7)).toEqual([]);
     writer.flush();
     copy.ghosts.markUpload(run, 'done');
     copy.race.markSent(race(2).id);
     win.fire(accountKey(7, 'race'));
     win.fire(null);
     writer.flush();
-    expect(mem.keysOf(7)).toEqual([]);
-    expect(mem.keysOf(8)).toEqual([accountKey(8, 'race')]);
+    expect(keysOf(mem, 7)).toEqual([]);
+    expect(keysOf(mem, 8)).toEqual([accountKey(8, 'race')]);
     expect(win.count).toBe(2); // 계정 상태 · 다른 탭이 지운 사본(묶음)만 듣는다
   });
 
@@ -240,14 +194,14 @@ describe('AccountRecords — 다른 탭이 지운 사본', () => {
     account.set({ id: 6, nickname: '을' });
     state.holding = true;
     old.race.add(race(2));
-    for (const k of mem.keysOf(5)) {
+    for (const k of keysOf(mem, 5)) {
       mem.removeItem(k);
       win.fire(k);
     }
     state.holding = false;
     writer.flush();
     old.ghosts.markUpload(e, 'done');
-    expect(mem.keysOf(5)).toEqual([]);
+    expect(keysOf(mem, 5)).toEqual([]);
     account.set({ id: 5, nickname: '갑' });
     expect(records.current).not.toBe(old);
     expect(records.current?.race.stats().races).toBe(0);
@@ -291,16 +245,16 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
     const copy = records.current!;
 
     copy.ghosts.submit(big(90_000));
-    expect(mem.keysOf(3)).toEqual([]);
+    expect(keysOf(mem, 3)).toEqual([]);
     expect(copy.ghosts.persistent).toBe(true);
     expect(warn).not.toHaveBeenCalled();
 
     copy.ghosts.submit(big(80_000, 'city'));
-    expect(mem.keysOf(2)).not.toEqual([]);
-    expect(mem.keysOf(4)).not.toEqual([]);
+    expect(keysOf(mem, 2)).not.toEqual([]);
+    expect(keysOf(mem, 4)).not.toEqual([]);
     expect(copy.ghosts.persistent).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(mem.keysOf(5)).toEqual([accountKey(5, 'ghosts')]);
+    expect(keysOf(mem, 5)).toEqual([accountKey(5, 'ghosts')]);
     expect(JSON.parse(mem.getItem(accountKey(5, 'ghosts'))!).slots['coast:dry'].best.lapMs).toBe(90_000);
   });
 
@@ -321,12 +275,12 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
     const copy = records.current!;
 
     copy.ghosts.submit(big(90_000));
-    expect(mem.keysOf(6)).toEqual([]);
+    expect(keysOf(mem, 6)).toEqual([]);
     copy.ghosts.submit(big(80_000, 'city'));
     expect(copy.ghosts.persistent).toBe(false);
-    expect(mem.keysOf(2)).toEqual([accountKey(2, 'ghosts')]);
-    expect(mem.keysOf(3)).toEqual([accountKey(3, 'race')]);
-    expect(mem.keysOf(4)).toEqual([accountKey(4, 'ghosts')]);
+    expect(keysOf(mem, 2)).toEqual([accountKey(2, 'ghosts')]);
+    expect(keysOf(mem, 3)).toEqual([accountKey(3, 'race')]);
+    expect(keysOf(mem, 4)).toEqual([accountKey(4, 'ghosts')]);
   });
 
   it('지금 계정이 아닌 사본(로그아웃한 이 탭의 계정)이 한도에 걸려도 지금 계정 사본은 지우지 않는다', () => {
@@ -339,7 +293,7 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
     mem.quota = mem.used() + 10;
     old.race.add(race(1));
     expect(old.race.persistent).toBe(false);
-    expect(mem.keysOf(6)).toEqual([accountKey(6, 'ghosts')]);
+    expect(keysOf(mem, 6)).toEqual([accountKey(6, 'ghosts')]);
   });
 
   it('이 탭에서 연 다른 계정 사본은 저장소가 아니라 그 사본으로 본다 — 못 보낸 판이 메모리에만 있으면 지우지도 닫지도 않는다', () => {
@@ -355,7 +309,7 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
     two.race.add(race(1)); // 한도 — 못 보낸 판은 2번 사본의 메모리에만
     expect(two.race.persistent).toBe(false);
     records.current!.ghosts.submit(big(90_000));
-    expect(mem.keysOf(2)).toEqual([accountKey(2, 'ghosts')]);
+    expect(keysOf(mem, 2)).toEqual([accountKey(2, 'ghosts')]);
     expect(two.ghosts.persistent).toBe(true);
     expect(two.race.unsent()).toHaveLength(1);
   });
@@ -370,10 +324,10 @@ describe('AccountRecords — 저장 공간(다른 계정 사본 비우기)', () 
     account.set({ id: 6, nickname: '을' });
     mem.quota = mem.used() + 1000;
     records.current!.ghosts.submit(big(90_000));
-    expect(mem.keysOf(5)).toEqual([]);
+    expect(keysOf(mem, 5)).toEqual([]);
     mem.quota = Infinity;
     old.race.add(race(1));
-    expect(mem.keysOf(5)).toEqual([]);
+    expect(keysOf(mem, 5)).toEqual([]);
   });
 });
 

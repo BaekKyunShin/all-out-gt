@@ -17,46 +17,7 @@ import {
   type GhostEntry,
 } from './ghostStore';
 import { GHOSTS_KEY, STILL_MOTION, testGhosts } from './ghostTestKit';
-import type { StorageChange, StorageEventSource, StorageLike } from './store';
-
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  failWrites = false;
-  writes = 0;
-  /** 모든 값의 글자 수 합이 이것을 넘기면 쓰기가 던진다(localStorage 한도 흉내). */
-  quota = Infinity;
-  /** 쓸 때마다 부른다(다른 탭에 storage 이벤트를 보내는 시험용). */
-  onSet: ((k: string) => void) | undefined;
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    if (this.failWrites) throw new DOMException('가득', 'QuotaExceededError');
-    let size = v.length;
-    for (const [key, val] of this.map) if (key !== k) size += val.length;
-    if (size > this.quota) throw new DOMException('가득', 'QuotaExceededError');
-    this.writes++;
-    this.map.set(k, v);
-    this.onSet?.(k);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-}
-
-/** 다른 탭의 storage 이벤트를 흉내 낸다(브라우저에서는 window). */
-class FakeWindow implements StorageEventSource {
-  private readonly fns = new Set<(e: StorageChange) => void>();
-  addEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.fns.add(fn);
-  }
-  removeEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.fns.delete(fn);
-  }
-  fire(key: string | null): void {
-    for (const fn of this.fns) fn({ key });
-  }
-}
+import { FakeWindow, MemStorage } from './storageTestKit';
 
 const entry = (lapMs: number, carId = 'mazda-rx7', over: Partial<GhostEntry> = {}): GhostEntry => ({
   format: 1,

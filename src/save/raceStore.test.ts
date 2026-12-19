@@ -4,34 +4,15 @@ import type { RaceResult, RaceTrackRow } from '../online/types';
 import { accountKey } from './accountKeys';
 import { DeferredWriter } from './deferredWriter';
 import { RaceStore } from './raceStore';
-import type { StorageChange, StorageEventSource, StorageLike } from './store';
+import { FakeWindow, MemStorage } from './storageTestKit';
+import type { StorageLike } from './store';
 
 /** 계정별 레이스 사본(계획 Task 2.3): 보이는 값 = 서버 줄 ⊕ 이 PC의 판. */
 
 const KEY = accountKey(7, 'race');
 
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  writes = 0;
-  failReads = false;
-  failWrites = false;
-  getItem(k: string): string | null {
-    if (this.failReads) throw new Error('SecurityError');
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    if (this.failWrites) throw new DOMException('가득', 'QuotaExceededError');
-    this.writes++;
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-  /** 이 키에 저장된 사본(JSON). */
-  stored(): Record<string, unknown> {
-    return JSON.parse(this.map.get(KEY)!) as Record<string, unknown>;
-  }
-}
+/** 이 키에 저장된 사본(JSON). */
+const stored = (mem: MemStorage): Record<string, unknown> => JSON.parse(mem.map.get(KEY)!) as Record<string, unknown>;
 
 /** 판 번호 n(소문자 UUID). */
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -236,14 +217,14 @@ describe('RaceStore — 저장', () => {
     expect(store.persistent).toBe(true);
     expect(store.tracks()).toEqual([]);
     store.add(race(1));
-    expect(mem.stored()).toMatchObject({ version: 1 });
+    expect(stored(mem)).toMatchObject({ version: 1 });
     expect(setup(mem).store.stats().races).toBe(1);
   });
 
   it('깨진 판만 버리고 나머지는 읽는다', () => {
     const mem = new MemStorage();
     setup(mem).store.add(race(1));
-    const raw = mem.stored() as { local: unknown[] };
+    const raw = stored(mem) as { local: unknown[] };
     raw.local.push({ result: { ...race(2), weather: 'hail' }, date: iso(1), sent: false }, { result: race(3), date: 5, sent: false }, 'junk');
     mem.map.set(KEY, JSON.stringify(raw));
     expect(ids(setup(mem).store.unsent())).toEqual([uuid(1)]);
@@ -252,14 +233,14 @@ describe('RaceStore — 저장', () => {
   it('날짜가 toISOString 꼴이 아닌 판·정리된 판 번호는 버린다(차례를 ISO 글자 순으로 세운다)', () => {
     const mem = new MemStorage();
     setup(mem).store.add(race(1));
-    const raw = mem.stored() as { local: unknown[]; settled: unknown[] };
+    const raw = stored(mem) as { local: unknown[]; settled: unknown[] };
     raw.local.push({ result: race(2), date: '2026-12-14', sent: false });
     raw.settled.push({ id: uuid(8), date: 'yesterday' }, { id: uuid(9), date: iso(9) });
     mem.map.set(KEY, JSON.stringify(raw));
     const { store } = setup(mem);
     expect(ids(store.unsent())).toEqual([uuid(1)]);
     store.add(race(3));
-    expect((mem.stored().settled as { id: string }[]).map((s) => s.id)).toEqual([uuid(9)]);
+    expect((stored(mem).settled as { id: string }[]).map((s) => s.id)).toEqual([uuid(9)]);
   });
 
   it('다음 판의 꼴(version 2)은 덮어쓰지 않는다 — 그 탭의 데이터를 지우지 않게 메모리에만', () => {
@@ -358,20 +339,6 @@ describe('RaceStore — 저장', () => {
     expect(ran).toEqual([]);
   });
 });
-
-/** 다른 탭의 storage 이벤트(브라우저에서는 window). */
-class FakeWindow implements StorageEventSource {
-  private readonly fns = new Set<(e: StorageChange) => void>();
-  addEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.fns.add(fn);
-  }
-  removeEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.fns.delete(fn);
-  }
-  fire(key: string | null): void {
-    for (const fn of this.fns) fn({ key });
-  }
-}
 
 /**
  * 같은 저장소를 쓰는 두 탭. 한 탭이 쓰면 다른 탭에만 storage 이벤트가 간다 — 브라우저처럼 나중에(settle에서) 차례로.
@@ -557,7 +524,7 @@ describe('RaceStore — 서버 답', () => {
       }
       store.applyServer([], store.beginFetch());
     }
-    const settled = (mem.stored().settled as { id: string }[]).map((s) => s.id);
+    const settled = (stored(mem).settled as { id: string }[]).map((s) => s.id);
     expect(settled).toHaveLength(200);
     expect(settled[0]).toBe(uuid(11));
     expect(settled.at(-1)).toBe(uuid(210));
@@ -692,11 +659,11 @@ describe('RaceStore — 여러 탭', () => {
     const win = new FakeWindow();
     store.listen(win);
     store.add(race(1));
-    const raw = mem.stored() as { local: unknown[] };
+    const raw = stored(mem) as { local: unknown[] };
     raw.local.push('junk');
     mem.map.set(KEY, JSON.stringify(raw));
     win.fire(KEY);
-    expect(mem.stored().local).toHaveLength(1);
+    expect(stored(mem).local).toHaveLength(1);
   });
 
   it('저장소에서 이 키가 지워지면(계정 지우기·비우기) 되살리지 않는다', () => {

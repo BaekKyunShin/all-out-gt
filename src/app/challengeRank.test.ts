@@ -7,7 +7,7 @@ import type { RankState } from '../online/types';
 import { Uploader, uploadKey } from '../online/uploader';
 import type { GhostEntry, GhostStore, SubmitResult } from '../save/ghostStore';
 import { testGhosts } from '../save/ghostTestKit';
-import type { StorageLike } from '../save/store';
+import { MemStorage } from '../save/storageTestKit';
 import { keyboardDriver } from '../sim/ai/keyboardDriver';
 import { buildTrack } from '../sim/track/track';
 import { calibrate } from '../sim/vehicle/calibrate';
@@ -22,19 +22,6 @@ import { ChallengeSession, type ChallengeFinish, type ChallengeSetup } from './c
  * 결과 판 순위 상태 흐름(온라인 기록판 — 설계 2-2): 결승한 판을 올리기 시작하고, 첫 상태로 결과 판을 띄운 뒤
  * 같은 판의 끝난 상태(Uploader.onRank)가 오면 결과 판 상태만 바꾼다. Game 대신 접착부(ChallengeRank)를 가짜 결과 판·가짜 Uploader로 본다.
  */
-
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-}
 
 /** 결과 판(Hud 자리): 띄운 결과 판과 바뀐 순위 상태를 차례로 남긴다. */
 function fakeBoard() {

@@ -1,31 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type { StorageChange, StorageEventSource, StorageLike } from '../save/store';
+import { FakeWindow, MemStorage } from '../save/storageTestKit';
+import type { StorageEventSource } from '../save/store';
 import { ACCOUNT_KEY, AccountState, asAccount, LAST_NICK_KEY } from './account';
 import type { AccountAnswer } from './types';
-
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  failWrites = false;
-  /** 가득 참: setItem만 실패한다(지우기는 된다). */
-  full = false;
-  failReads = false;
-  /** setItem·removeItem을 부른 횟수(실패한 것도 센다). */
-  writes = 0;
-  getItem(k: string): string | null {
-    if (this.failReads) throw new Error('SecurityError');
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    this.writes++;
-    if (this.failWrites || this.full) throw new DOMException('가득', 'QuotaExceededError');
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.writes++;
-    if (this.failWrites) throw new Error('SecurityError');
-    this.map.delete(k);
-  }
-}
 
 /** 계정(번호 + 닉네임). */
 const acct = (nickname: string, id = 1): AccountAnswer => ({ id, nickname });
@@ -45,20 +22,6 @@ function watch(account: AccountState): { seen: (string | undefined)[]; stop: () 
   const seen: (string | undefined)[] = [];
   const stop = account.subscribe((a) => seen.push(a?.nickname));
   return { seen, stop };
-}
-
-/** 다른 탭이 같은 저장소를 바꾼 것처럼 storage 이벤트를 보내는 가짜 window. */
-class FakeWindow implements StorageEventSource {
-  listeners = new Set<(e: StorageChange) => void>();
-  addEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.listeners.add(fn);
-  }
-  removeEventListener(_type: 'storage', fn: (e: StorageChange) => void): void {
-    this.listeners.delete(fn);
-  }
-  fire(key: string | null): void {
-    for (const fn of this.listeners) fn({ key });
-  }
 }
 
 describe('asAccount — 서버 답·기억에서 읽은 계정', () => {
@@ -367,7 +330,7 @@ describe('다른 탭(storage 이벤트)', () => {
     const account = new AccountState(mem);
     const stop = account.listen(win);
     stop();
-    expect(win.listeners.size).toBe(0);
+    expect(win.count).toBe(0);
     mem.setItem(ACCOUNT_KEY, stored('김GT'));
     win.fire(ACCOUNT_KEY);
     expect(account.nickname).toBeUndefined();

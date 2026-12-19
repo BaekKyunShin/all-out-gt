@@ -5,7 +5,7 @@ import { resolveConditions } from '../data/conditions';
 import { PROVING_GROUND } from '../data/tracks/proving';
 import { carBestOf, needsRebuild, type GhostEntry, type GhostStore } from '../save/ghostStore';
 import { GHOSTS_KEY, testGhosts } from '../save/ghostTestKit';
-import type { StorageLike } from '../save/store';
+import { MemStorage } from '../save/storageTestKit';
 import { followLine } from '../sim/ai/testDriver';
 import { decodeInputs, decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
 import { gridSlots } from '../sim/race/session';
@@ -22,19 +22,6 @@ import { SIM_VERSION } from '../sim/version';
 import { formatLapTime } from '../ui/hud/format';
 import { TOO_LONG_NOTE } from './challengeOutcome';
 import { ChallengeSession, type ChallengeSetup } from './challengeSession';
-
-class MemStorage implements StorageLike {
-  map = new Map<string, string>();
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-}
 
 const track = buildTrack(PROVING_GROUND.layout);
 const CAR = CARS.find((c) => c.id === 'porsche-911-gt3-rs')!;

@@ -5,7 +5,8 @@ import { RecordSync } from '../online/recordSync';
 import type { AccountAnswer, RankState } from '../online/types';
 import { Uploader, type RunRef } from '../online/uploader';
 import { DeferredWriter } from '../save/deferredWriter';
-import { defaultSave, type StorageEventSource, type StorageLike } from '../save/store';
+import { MemStorage } from '../save/storageTestKit';
+import { defaultSave, type StorageEventSource } from '../save/store';
 import { AccountRecords } from './accountRecords';
 import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, uploadedCourses } from './App';
 import { parseLaunchParams } from './launchParams';
@@ -90,24 +91,20 @@ describe('openFirst — 처음 화면 열기', () => {
 });
 
 describe('launchRoute — 이번 실행을 여는 길', () => {
-  function session(): StorageLike & { data: Map<string, string> } {
-    const data = new Map<string, string>();
-    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) };
-  }
-  const route = (q: string, loggedIn: boolean, s: StorageLike | null): ReturnType<typeof launchRoute> => launchRoute(parseLaunchParams(q), q, loggedIn, s);
+  const route = (q: string, loggedIn: boolean, s: MemStorage | null): ReturnType<typeof launchRoute> => launchRoute(parseLaunchParams(q), q, loggedIn, s);
 
   it('바로 출발 표시가 없으면 주소대로(skipsMenu)', () => {
-    expect(route('?mode=challenge', true, session())).toEqual({ direct: true, quick: null });
-    expect(route('?mode=challenge', false, session())).toEqual({ direct: false, quick: null });
+    expect(route('?mode=challenge', true, new MemStorage())).toEqual({ direct: true, quick: null });
+    expect(route('?mode=challenge', false, new MemStorage())).toEqual({ direct: false, quick: null });
     expect(route('', true, null)).toEqual({ direct: false, quick: null });
   });
 
   it('품질을 바꿔 다시 열린 실행은 주소가 메뉴를 건너뛰어도 마지막 설정으로 바로 출발하고 표시를 지운다(손님 mode=challenge → 로그인 → 낮추고 출발)', () => {
-    const s = session();
+    const s = new MemStorage();
     markQuickStart(s, 'challenge');
     expect(route('?mode=challenge', true, s)).toEqual({ direct: false, quick: 'challenge' });
     // 표시가 남지 않는다 — 이 탭의 다음 메뉴 출발이 기록 도전으로 건너뛰지 않게
-    expect(s.data.has(QUICK_START_KEY)).toBe(false);
+    expect(s.map.has(QUICK_START_KEY)).toBe(false);
     expect(route('?mode=challenge', true, s)).toEqual({ direct: true, quick: null });
   });
 });
@@ -166,24 +163,6 @@ describe('launchFor', () => {
 });
 
 /** 메모리 저장소(키 목록도 — 계정 사본). */
-class MemStorage implements StorageLike {
-  readonly map = new Map<string, string>();
-  get length(): number {
-    return this.map.size;
-  }
-  key(i: number): string | null {
-    return [...this.map.keys()][i] ?? null;
-  }
-  getItem(k: string): string | null {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string): void {
-    this.map.set(k, v);
-  }
-  removeItem(k: string): void {
-    this.map.delete(k);
-  }
-}
 const noEvents: StorageEventSource = { addEventListener: () => {}, removeEventListener: () => {} };
 
 /**
