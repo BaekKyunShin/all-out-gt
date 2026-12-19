@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromBase64 } from '../../core/base64';
+import { fromBase64, toBase64 } from '../../core/base64';
 import { KeyboardInput } from '../../input/keyboard';
 import { MAX_RECORD_TICKS } from '../step';
 import { emptyInput } from '../vehicle/types';
@@ -46,6 +46,16 @@ describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
     const recovers = (n: number): InputLog => ({ ...ok(), ticks: MAX_RECORD_TICKS, recovers: Array.from({ length: n }, (_, i) => i) });
     expect(checkInputLog(recovers(MAX_RECOVERS))).toBeUndefined();
     expect(checkInputLog(recovers(MAX_RECOVERS + 1))).toBe('recover');
+  });
+
+  it('받는 가장 큰 기록(변화·복귀 상한, 10분)도 base64로 240,000자 안 — 서버에 저장되고 「내 기록」으로 내려가는 한 줄의 상한', () => {
+    const log: InputLog = {
+      ticks: MAX_RECORD_TICKS,
+      changes: Array.from({ length: MAX_CHANGES }, (_, tick) => ({ ...ok().changes[0]!, tick, steer: tick % 2 })),
+      recovers: Array.from({ length: MAX_RECOVERS }, (_, i) => MAX_CHANGES + i),
+    };
+    expect(checkInputLog(log)).toBeUndefined();
+    expect(toBase64(encodeInputs(log)).length).toBeLessThanOrEqual(240_000);
   });
 
   it('고정본(키보드로 낸 진짜 한 바퀴)은 통과', () => {

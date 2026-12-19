@@ -28,7 +28,7 @@ const SALT = 'test-salt-0123456789';
 const nick = (name: string) => nickSubject(nickKey(name), SALT);
 const PW = '비밀번호-12345';
 /** 몸통 상한(handlers.ts의 MAX_BODY)에 가까운 길이 — 처리기가 받을 수 있는 가장 긴 비밀번호 자리. */
-const MAX_BODY_LIKE = 500_000;
+const MAX_BODY_LIKE = 200_000;
 
 /** 가입하고 열쇠를 돌려준다(실패하면 시험 실패). */
 async function join(nick: string, pw = PW, ip = IP_A): Promise<string> {

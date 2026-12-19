@@ -7,11 +7,15 @@ import type { InputChange, InputLog } from './ghostTypes';
 export type LogProblem = 'ticks' | 'empty' | 'order' | 'mode' | 'value' | 'repeat' | 'recover';
 
 /**
- * 변화·복귀 개수 상한. 사람이 키보드로 10분(MAX_RECORD_TICKS) 동안 내는 변화는 초당 25번을 꾸준히 넘지 않는다(고정본은 75초에 148번).
- * 가장 큰 기록(변화 15,000 · 복귀 1,000 — 약 439KB, base64 약 585,000자)도 서버 몸통 상한(server/http/handlers.ts의 MAX_BODY 600,000자)
- * 안에 들게 맞췄다(handlers.test.ts가 지킨다). 넘으면 변화는 order, 복귀는 recover.
+ * 변화·복귀 개수 상한 — 받은 기록은 그대로 서버에 저장되고 「내 기록」 답으로 내려가니 한 줄의 크기 상한이기도 하다.
+ * 잰 값(2026-12-19, 키보드 시험 운전자 keyboardDriver — 차 12 × 트랙 2 × 노면 3 × 버릇 4 = 288판, 보조 0): 한 바퀴 변화는 92~608개,
+ * 초당 1.0~8.0번(가장 많은 판은 해안 카운터 버릇 608개 · 76초, 도심은 많아야 453개 · 130초). 고정본은 75초에 148개.
+ * 변화는 10분(MAX_RECORD_TICKS) 내내 초당 10번으로 6,000개 — 잰 최대의 열 배쯤이고, 사람이 키 하나를 초당 다섯 번 두드리며(누르고 떼기 = 변화 둘)
+ * 10분을 달려도 들어간다. 복귀는 1,000번(바이트로는 4KB — 상한 크기의 2%라 사람 몫을 넉넉히 둔다).
+ * 가장 큰 기록(약 178KB, base64 237,352자)도 서버 몸통 상한(server/http/handlers.ts의 MAX_BODY 240,000자) 안에 든다(handlers.test.ts가 지킨다).
+ * 넘으면 변화는 order, 복귀는 recover.
  */
-export const MAX_CHANGES = 15_000;
+export const MAX_CHANGES = 6_000;
 export const MAX_RECOVERS = 1_000;
 
 /** 키보드로 낼 수 있는 값(KeyboardInput.readDriver): 가속·제동은 떼거나 누르거나, 조향은 왼쪽·없음·오른쪽. */
