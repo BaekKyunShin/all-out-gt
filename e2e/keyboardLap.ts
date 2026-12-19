@@ -14,7 +14,7 @@ import { emptyInput, type DriverInput } from '../src/sim/vehicle/types';
  */
 
 /** 운전 → 누를 키(Playwright 키 이름 — 게임 조작키 src/input/keyboard.ts DEFAULT_BINDINGS). */
-export function keysOf(input: DriverInput): string[] {
+function keysOf(input: DriverInput): string[] {
   const keys: string[] = [];
   if (input.throttle > 0) keys.push('ArrowUp');
   if (input.brake > 0) keys.push('ArrowDown');

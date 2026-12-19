@@ -5,8 +5,8 @@ import type { Board, RaceResult } from '../src/online/types';
 import { accountKey } from '../src/save/accountKeys';
 import { formatLapTime } from '../src/ui/hud/format';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
-import { ORIGIN, PASSWORD, dropAccount, signUp } from './account';
-import { fixture, submission, toMain, watchErrors } from './fixture';
+import { ORIGIN, PASSWORD, dropAfterEach, signUp } from './account';
+import { apiPost, expectEmptyBoard, fixture, submission, toMain, watchErrors } from './fixture';
 import type * as KeyboardLap from './keyboardLap';
 
 /**
@@ -16,24 +16,8 @@ import type * as KeyboardLap from './keyboardLap';
  * 로그인 전 레이스(기록이 남지 않는다 · 결과표 아래 한 줄 · L 로그인)는 race.spec.ts, 랜딩의 내 기록 카드는 site.spec.ts가 본다.
  */
 
-/** 이 시험이 서버에 만든 계정(가입 답이 200이면 바로 적는다)의 로그인 쿠키를 가진 페이지 — afterEach가 그 쿠키로 지운다. */
-let owner: Page | undefined;
-
-test.afterEach(async () => {
-  const page = owner;
-  owner = undefined;
-  if (page) await dropAccount(page);
-});
-
-/**
- * 전제: 고정본 코스(해안 · 마른 노면)의 순위표가 비어 있다(새로 켠 미리보기) — 「1위」 확인이 맞게. 아니면 가입 한도를 쓰기 전에 바로 멈춘다
- * (leaderboard.spec.ts와 같은 확인).
- */
-async function expectEmptyBoard(page: Page): Promise<void> {
-  const before = await page.request.get(`/api/board?track=${fixture.trackId}&surface=${fixture.surface}`);
-  expect(before.status()).toBe(200);
-  expect(((await before.json()) as Board).total, '4173 서버에 지난 실행의 기록이 남았다 — 서버를 다시 켠다').toBe(0);
-}
+/** 시험이 서버에 만든 계정(그 기록도 같이)을 그 시험 끝에 지운다 — 가입한 페이지의 로그인 쿠키로. */
+const created = dropAfterEach();
 
 /** 메인 → 기록 → 받은 기록지(빈 막대가 걷히고 해안 코스 칸에 레이스 최고 랩·기록 도전 고정본 시각). 기록지의 글자(innerText). */
 async function recordSheet(page: Page, raceBest: string): Promise<string> {
@@ -53,14 +37,14 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
   await page.setViewportSize({ width: 1280, height: 720 });
   await expectEmptyBoard(page);
   const me = await signUp(page);
-  owner = page;
+  created(page);
 
   // 1) 첫 PC: 기록 도전 한 바퀴는 고정본 조작을 올린다(서버가 다시 달려 받는다 — 게임의 자동 주행 판은 조작 기록이 없어 올라가지 않는다).
   const posted = await page.request.post('/api/records', { data: submission, headers: { Origin: ORIGIN } });
   expect(posted.status()).toBe(200);
   expect(await posted.json()).toMatchObject({ lapMs: fixture.lapMs, rank: 1 });
   // 레이스 1랩(자동 주행 · 8배속 · 상대 없음 = 우승): 로그인했으니 결승하면 판을 서버에 보낸다.
-  const sent = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/race' && r.request().method() === 'POST', { timeout: 220_000 });
+  const sent = apiPost(page, 'race', 220_000);
   await page.goto('/play/?laps=1&ai=0&autopilot=1&timescale=8&quality=low&perfcheck=0&tod=day&weather=clear&track=coast');
   await expect(page.locator('.hud-results')).toBeVisible({ timeout: 200_000 });
   const race = await sent;
@@ -94,7 +78,7 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
     await expect(card).toHaveAttribute('aria-label', '로그인');
     await card.getByLabel('닉네임').fill(me.nickname);
     await card.getByLabel('비밀번호', { exact: true }).fill(PASSWORD);
-    const login = pc.waitForResponse((r) => new URL(r.url()).pathname === '/api/login' && r.request().method() === 'POST', { timeout: 10_000 });
+    const login = apiPost(pc, 'login', 10_000);
     await pc.keyboard.press('Enter');
     expect((await login).status()).toBe(200);
     // 로그인하면 가려던 기록 도전 설정으로 — 목표는 서버에서 받은 고정본 기록(다른 차로 세운 기록이라 그 차 이름도).
@@ -179,12 +163,12 @@ test('실제 키 입력(page.keyboard)으로 한 바퀴 → 서버가 조작 기
   const sim = await loadKeyboardLap();
   await expectEmptyBoard(page);
   const me = await signUp(page);
-  owner = page;
+  created(page);
   // 고정본과 같은 칸(해안 · 마른 노면 · 911 · 보조는 설정 기본값 0) — 그림자 판도 같은 칸으로 짓는다.
   const lap = sim.shadowLap({ trackId: 'coast', carId: 'porsche-911-gt3-rs', surface: 'dry', assists: 0 });
   // 페이지의 시계(requestAnimationFrame·performance.now 포함)를 가짜로: 불러오는 동안은 그대로 흐르다가 출발 신호 전에 멈춘다.
   await page.clock.install();
-  const upload = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/records' && r.request().method() === 'POST', { timeout: 280_000 });
+  const upload = apiPost(page, 'records', 280_000);
   await page.goto('/play/?mode=challenge&track=coast&car=porsche-911-gt3-rs&tod=day&weather=clear&quality=low&perfcheck=0&drs=0');
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-ready', '1');

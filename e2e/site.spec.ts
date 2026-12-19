@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { ACCOUNT_KEY } from '../src/online/account';
 import type { MyRecordsAnswer, RaceResult } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
-import { dropAccount, ORIGIN, PASSWORD, signUp } from './account';
+import { dropAccount, ORIGIN, PASSWORD, rememberAccount, signUp } from './account';
+import { watchErrors } from './fixture';
 
 // 랜딩(배포 `/`, site/ — 포털형). 검색으로 들어온 사람이 버튼 한 번으로 게임에 들어가는지 본다.
 
@@ -18,11 +19,7 @@ function apiCalls(page: Page): string[] {
 }
 
 test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 누르면 게임(/play/)이 열린다 @smoke', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
+  const errors = watchErrors(page);
   const api = apiCalls(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ALL OUT GT');
@@ -143,7 +140,7 @@ test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에�
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   const page = await ctx.newPage();
   // 게임을 할 수 없는 기기는 로그인 기억이 있어도 「내 기록」을 묻지 않는다(내 기록·로그인을 보이지 않는다).
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify({ nickname: '폰', id: 1 })] as const);
+  await rememberAccount(page, { nickname: '폰', id: 1 });
   const api = apiCalls(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-platform', 'touch');
@@ -249,8 +246,8 @@ test('로그인 버튼: 로그인 전에는 머리띠와 내 기록 카드에 �
 });
 
 test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그인 전 꼴 — 기억은 그대로 둔다(게임이 지운다)', async ({ page }) => {
-  const memory = JSON.stringify({ nickname: '풀린계정', id: 999_999 });
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, memory] as const);
+  const memory = { nickname: '풀린계정', id: 999_999 };
+  await rememberAccount(page, memory);
   const api = apiCalls(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
@@ -259,14 +256,14 @@ test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그
   // 받는 중에 잡아 둔 최고 랩 칸은 손님 답이면 다시 감춘다(로그인 전 꼴은 최신 소식 한 칸).
   await expect(page.locator('.strip__cell--best')).toBeHidden();
   expect(api).toEqual(['/api/records?inputs=0']);
-  expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBe(memory);
+  expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBe(JSON.stringify(memory));
 });
 
 test('좁은 창(900px — 기록 띠가 한 줄씩): 내 기록을 받는 중 → 답이 와도 최고 랩 칸 높이가 같다(아래가 밀리지 않는다)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 800 } });
   const page = await ctx.newPage();
   const me = { nickname: '좁은창', id: 999_998 };
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify(me)] as const);
+  await rememberAccount(page, me);
   const answer: MyRecordsAnswer = { ...me, race: [], challenge: [{ sim: SIM_VERSION, trackId: 'city', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 62_500, date: '2026-12-19T00:00:00.000Z' }] };
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
@@ -290,7 +287,7 @@ test('좁은 PC 폭(1024px — 내 기록 단이 가장 좁다): 표의 랩 둘�
   const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
   const page = await ctx.newPage();
   const me = { nickname: '좁은표', id: 999_997 };
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify(me)] as const);
+  await rememberAccount(page, me);
   const date = '2026-12-19T00:00:00.000Z';
   const answer: MyRecordsAnswer = {
     ...me,

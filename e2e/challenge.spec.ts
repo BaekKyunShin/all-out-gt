@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
 import { accountKey } from '../src/save/accountKeys';
-import { PASSWORD, dropAccount, freshNickname, signUp } from './account';
-import { toMain, watchErrors } from './fixture';
+import { PASSWORD, SIGNUP_LIMITED, dropAfterEach, freshNickname, signUp } from './account';
+import { apiPost, toMain, watchErrors } from './fixture';
 
 /**
  * 기록 도전(설계 docs/plans/2026-12-05-time-trial-design.md 2절 — 화면 문구는 거기가 기준).
@@ -14,19 +14,13 @@ import { toMain, watchErrors } from './fixture';
  */
 const DIRECT = '/play/?mode=challenge&autopilot=1&timescale=8&quality=low&perfcheck=0&tod=day&weather=clear';
 
-/** 이 시험이 서버에 계정을 만들었다(가입 답이 200이면 바로 적는다) — afterEach가 지운다(그 계정의 기록도 같이). */
-let signedUp = false;
-
-test.afterEach(async ({ page }) => {
-  if (!signedUp) return;
-  signedUp = false;
-  await dropAccount(page);
-});
+/** 시험이 서버에 만든 계정(그 기록도 같이)을 그 시험 끝에 지운다. */
+const created = dropAfterEach();
 
 /** 계정을 만들고 게임이 그 계정으로 로그인한 상태로 열리게 한다(e2e/account.ts). 계정 번호. */
 async function member(page: Page): Promise<number> {
   const me = await signUp(page);
-  signedUp = true;
+  created(page);
   return me.id;
 }
 
@@ -147,10 +141,10 @@ test('로그인 전 메인 → 「기록 도전」 → 계정 카드(까닭 한 
   await page.keyboard.type(PASSWORD);
   await page.keyboard.press('Enter');
   await page.keyboard.type(PASSWORD);
-  const signup = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/signup' && r.request().method() === 'POST', { timeout: 10_000 });
+  const signup = apiPost(page, 'signup', 10_000);
   await page.keyboard.press('Enter');
-  expect((await signup).status(), '429면 가입 한도(주소당 한 시간 30번) — 4173 미리보기를 다시 켠다').toBe(200);
-  signedUp = true;
+  expect((await signup).status(), SIGNUP_LIMITED).toBe(200);
+  created(page);
   // 가입하면 가려던 기록 도전 설정으로(계정 카드는 이력에 없다).
   await expect(card).toBeHidden();
   await expect(page.locator('.mn-head')).toHaveText('기록 도전');

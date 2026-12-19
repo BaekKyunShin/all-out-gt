@@ -1,9 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { Board } from '../src/online/types';
 import { formatLapTime } from '../src/ui/hud/format';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
-import { ORIGIN, PASSWORD, dropAccount, freshNickname } from './account';
-import { fixture, submission, toMain, watchErrors } from './fixture';
+import { ORIGIN, PASSWORD, SIGNUP_LIMITED, dropAfterEach, freshNickname } from './account';
+import { apiPost, expectEmptyBoard, fixture, submission, toMain, watchErrors } from './fixture';
 
 /**
  * 온라인 기록판(1-b) — 미리보기 서버(4173)의 /api는 메모리 PGlite(server/devApi.ts: 서버를 켤 때마다 빈 DB, 한 번 실행의 모든 시험·두 브라우저가 같이 쓴다).
@@ -25,23 +24,13 @@ async function openBoard(page: Page): Promise<void> {
   await expect(page.locator('.mn-head')).toHaveText('랭킹');
 }
 
+/** 시험이 서버에 만든 계정(그 기록도 같이)을 그 시험 끝에 지운다 — 같은 서버로 다시 돌려도 1위 확인이 맞게. */
+const created = dropAfterEach();
+
 test.describe('계정 만들기부터 랭킹 1위까지', () => {
-  /** 이 시험이 서버에 계정을 만들었다(가입 답이 200이면 바로 적는다) — afterEach가 지운다. */
-  let signedUp = false;
-
-  test.afterEach(async ({ page }) => {
-    if (!signedUp) return;
-    signedUp = false;
-    // 계정을 지우면 올린 기록도 지워진다(같은 서버로 다시 돌려도 1위 확인이 맞게). 로그인 쿠키는 이 시험의 브라우저 컨텍스트에 있다.
-    await dropAccount(page);
-  });
-
   test('설정 → 계정 → 계정 만들기 → 고정본 한 바퀴 올리기 → 기록 도전 설정에서 L → 랭킹 1위가 내 줄(전체·A 탭에만)', async ({ page }) => {
     const errors = watchErrors(page);
-    // 전제: 이 코스의 순위표가 비어 있다(새로 켠 미리보기). 아니면 가입 한도를 쓰기 전에 바로 멈춘다.
-    const before = await page.request.get(`/api/board?track=${fixture.trackId}&surface=${fixture.surface}`);
-    expect(before.status()).toBe(200);
-    expect(((await before.json()) as Board).total, '4173 서버에 지난 실행의 기록이 남았다 — 서버를 다시 켠다').toBe(0);
+    await expectEmptyBoard(page);
     const nick = await freshNickname(page);
     const password = PASSWORD;
 
@@ -68,11 +57,11 @@ test.describe('계정 만들기부터 랭킹 1위까지', () => {
     await expect(card.getByLabel('비밀번호 확인')).toBeFocused();
     await page.keyboard.type(password);
     await expect(page.locator('.mn-bar')).toContainText('계정 만들기');
-    const signup = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/signup' && r.request().method() === 'POST', { timeout: 10_000 });
+    const signup = apiPost(page, 'signup', 10_000);
     await page.keyboard.press('Enter');
     // 서버에 계정이 생겼는가는 가입 답으로 본다(카드가 안 닫혀도 계정이 남으면 지워야 한다).
-    expect((await signup).status(), '429면 가입 한도(주소당 한 시간 30번) — 4173 미리보기를 다시 켠다').toBe(200);
-    signedUp = true;
+    expect((await signup).status(), SIGNUP_LIMITED).toBe(200);
+    created(page);
 
     // 성공하면 카드가 닫히고 설정 화면의 「계정」 줄에 닉네임.
     await expect(card).toBeHidden();
