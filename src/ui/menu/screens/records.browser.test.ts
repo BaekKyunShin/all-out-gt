@@ -735,6 +735,18 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
     expect(m.$$('.mn-record .k-track__road').map((el) => getComputedStyle(el).strokeDashoffset)).toEqual(['0px', '0px']);
   });
 
+  it('트랙 지도: 받은 답에 트랙이 늘면 새 트랙의 지도만 그려지고 이미 보이던 지도는 그대로', () => {
+    const drawing = (): string[] => m.$$('.mn-record .k-track__road').map((el) => getComputedStyle(el).animationName);
+    m.load = loading;
+    m.menu.show('records');
+    expect(drawing()).toEqual(['k-track-draw', 'k-track-draw']);
+    // 메뉴에서 고를 수 없는 트랙도 기록이 있으면 한 칸 더(맨 끝)
+    m.race.add(raceAt('proving', 61240, lap));
+    m.setLoad(undefined);
+    expect(m.texts('.mn-record .k-track__name')).toEqual(['크레센트 베이 서킷', '네오 시티 서킷', '프루빙 그라운드']);
+    expect(drawing()).toEqual(['none', 'none', 'k-track-draw']);
+  });
+
   it('그린 것과 같은 상태로 알리면 다시 그리지 않는다 — 사본을 보는 중이면 보이는 값이 그대로일 때 그대로', () => {
     m.load = loading;
     m.menu.show('records');

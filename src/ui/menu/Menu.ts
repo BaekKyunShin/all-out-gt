@@ -8,7 +8,7 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import { h } from '../kit/dom';
 import { FocusScope, type FocusMark } from '../kit/focus';
 import { dirFromCode, isBackCode, isFieldKey, isSelectCode, isTyping } from '../kit/focusNav';
-import { settleTrackMaps, stagger } from '../kit/parts';
+import { settleTrackMaps, stagger, trackMapNames } from '../kit/parts';
 import { PromptBar } from '../kit/promptBar';
 import { isLoginGate, type LoginGate } from '../online/accountModel';
 import { ScreenHistory } from './history';
@@ -53,26 +53,26 @@ const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
 /** 이 화면에 닿으면 이력을 비운다(메뉴의 출발점). */
 const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
 
-/** 조용히 다시 그리기 전 화면에서 적어 두는 것: 스크롤 영역(.k-scroll)의 자리(차례대로)와 트랙 머리 지도(.k-track)의 수. */
+/** 조용히 다시 그리기 전 화면에서 적어 두는 것: 스크롤 영역(.k-scroll)의 자리(차례대로)와 보이던 트랙 머리 지도(이름). */
 interface Still {
   scroll: readonly number[];
-  maps: number;
+  maps: readonly string[];
 }
 
 function stillOf(view: HTMLElement): Still {
-  return { scroll: [...view.querySelectorAll<HTMLElement>('.k-scroll')].map((el) => el.scrollTop), maps: view.querySelectorAll('.k-track').length };
+  return { scroll: [...view.querySelectorAll<HTMLElement>('.k-scroll')].map((el) => el.scrollTop), maps: trackMapNames(view) };
 }
 
 /**
  * 조용히 다시 그린 화면(redraw): 진입 연출(.k-enter)을 떼고, 스크롤 영역을 보던 자리로(차례대로 — 개수가 다르면 짜임이 달라 두지 않는다).
- * 트랙 지도도 같은 규칙: 전에도 같은 수가 서 있었으면 이미 보이던 지도라 그리기 연출 없이 다 그린 꼴로, 처음 나타나는 지도(기록 화면의 못 받음 →
- * 다시 불러오기 → 받는 중)는 그려진다.
+ * 트랙 지도도 같은 규칙: 전에도 서 있던 지도(같은 트랙)는 그리기 연출 없이 다 그린 꼴로, 처음 나타나는 지도(기록 화면의 못 받음 →
+ * 다시 불러오기 → 받는 중 · 받은 답에 늘어난 트랙)는 그려진다.
  */
 function still(view: HTMLElement, was: Still): void {
   for (const el of view.querySelectorAll('.k-enter')) el.classList.remove('k-enter');
   const areas = view.querySelectorAll<HTMLElement>('.k-scroll');
   if (areas.length === was.scroll.length) areas.forEach((el, i) => (el.scrollTop = was.scroll[i]!));
-  if (view.querySelectorAll('.k-track').length === was.maps) settleTrackMaps(view);
+  settleTrackMaps(view, was.maps);
 }
 
 /**

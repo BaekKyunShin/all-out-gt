@@ -316,12 +316,20 @@ export function trackHead(parent: Element, opts: TrackHeadOptions = {}): TrackHe
   };
 }
 
+/** root 안 트랙 머리 지도의 이름(지도의 aria-label — 트랙마다 하나). 조용히 다시 그리기 전에 적어 두고 settleTrackMaps에 넘긴다(Menu). */
+export function trackMapNames(root: Element): string[] {
+  return [...root.querySelectorAll('.k-track__map')].map((map) => map.getAttribute('aria-label') ?? '');
+}
+
 /**
- * root 안 트랙 머리 지도를 그리기 연출 없이 다 그린 꼴로 둔다(조용히 다시 그린 화면에 이미 보이던 지도가 다시 섰을 때 — Menu).
- * 지금 그린 길에만 붙어(.is-drawn) 다음 set()은 다시 그려진다.
+ * root 안 트랙 머리 지도 중 이미 보이던 것(names — 다시 그리기 전의 trackMapNames)을 그리기 연출 없이 다 그린 꼴로 둔다(조용히 다시 그린 화면 — Menu).
+ * 처음 나타나는 지도는 그대로 그려진다. 지금 그린 길에만 붙어(.is-drawn) 다음 set()은 다시 그려진다.
  */
-export function settleTrackMaps(root: Element): void {
-  for (const el of root.querySelectorAll('.k-track__map > *')) el.classList.add('is-drawn');
+export function settleTrackMaps(root: Element, names: readonly string[]): void {
+  const shown = new Set(names);
+  for (const map of root.querySelectorAll('.k-track__map')) {
+    if (shown.has(map.getAttribute('aria-label') ?? '')) for (const el of map.children) el.classList.add('is-drawn');
+  }
 }
 
 /**
