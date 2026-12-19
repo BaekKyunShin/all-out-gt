@@ -120,9 +120,15 @@ export function openLoginIfSignedOut(account: Pick<AccountState, 'subscribe'>, f
  * 한 번이라도 받았으면 받는 중·못 받음이어도 없음(사본을 그대로 보이고 답이 오면 사본에 합쳐진다). 로그인 전이거나 아직 잇지 않았으면(idle) 없음.
  */
 export function recordsLoadOf(copy: { readonly race: Pick<RaceStore, 'fetched'> } | undefined, sync: Pick<RecordSync, 'status' | 'sync'>): RecordsLoad | undefined {
+  const state = loadState(copy, sync);
+  return state && { state, retry: () => void sync.sync() };
+}
+
+/** recordsLoadOf의 상태만(다시 불러오기 없이 — 출발 전 프레임마다 묻는 recordsLoadFor가 쓴다). */
+function loadState(copy: { readonly race: Pick<RaceStore, 'fetched'> } | undefined, sync: Pick<RecordSync, 'status'>): RecordsLoad['state'] | undefined {
   if (!copy || copy.race.fetched) return undefined;
   const state = sync.status;
-  return state === 'loading' || state === 'failed' ? { state, retry: () => void sync.sync() } : undefined;
+  return state === 'loading' || state === 'failed' ? state : undefined;
 }
 
 /**
@@ -132,9 +138,9 @@ export function recordsLoadOf(copy: { readonly race: Pick<RaceStore, 'fetched'> 
 export function recordsLoadFor(
   store: unknown,
   copy: { readonly ghosts: unknown; readonly race: Pick<RaceStore, 'fetched'> } | undefined,
-  sync: Pick<RecordSync, 'status' | 'sync'>,
+  sync: Pick<RecordSync, 'status'>,
 ): RecordsLoad['state'] | undefined {
-  return copy !== undefined && copy.ghosts === store ? recordsLoadOf(copy, sync)?.state : undefined;
+  return copy !== undefined && copy.ghosts === store ? loadState(copy, sync) : undefined;
 }
 
 /**
