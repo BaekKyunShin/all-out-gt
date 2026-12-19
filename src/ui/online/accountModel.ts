@@ -1,6 +1,6 @@
 import type { ApiFailure, ApiResult } from '../../online/api';
-import { NICK_PROBLEM_TEXT, checkNick, nickKey, type NickProblem } from '../../online/nickname';
-import { checkPassword } from '../../online/password';
+import { NICK_MAX, NICK_MIN, checkNick, isNickProblem, nickKey, type NickProblem } from '../../online/nickname';
+import { PASSWORD_MAX, PASSWORD_MIN, checkPassword } from '../../online/password';
 import type { NickAnswer } from '../../online/types';
 import { GUEST_RACE_NOTE } from '../copy';
 
@@ -66,8 +66,8 @@ export const NICK_CHECK_DELAY_MS = 400;
  * 글자 종류 위반(chars)은 친 글자를 보고 셋으로 나눈다: 낱자(jamo) · 띄어쓰기(space) · 그 밖(chars) — nickProblemText.
  */
 export const NICK_TEXT: Readonly<Record<NickProblem | 'taken' | 'jamo' | 'space', string>> = {
-  short: '2자 이상 입력해 주세요',
-  long: '12자까지 쓸 수 있습니다',
+  short: `${NICK_MIN}자 이상 입력해 주세요`,
+  long: `${NICK_MAX}자까지 쓸 수 있습니다`,
   jamo: 'ㅋ, ㅠ 같은 낱자는 쓸 수 없습니다',
   space: '띄어 쓸 수 없습니다',
   chars: '한글·영문·숫자와 - _만 쓸 수 있습니다',
@@ -79,11 +79,11 @@ export const NICK_TEXT: Readonly<Record<NickProblem | 'taken' | 'jamo' | 'space'
 
 export const ACCOUNT_TEXT = {
   signupTab: '계정 만들기',
-  nickRule: '한글·영문·숫자 2~12자',
+  nickRule: `한글·영문·숫자 ${NICK_MIN}~${NICK_MAX}자`,
   nickOk: '사용할 수 있는 닉네임입니다',
-  passwordRule: '8자 이상',
-  passwordShort: '8자 이상 입력해 주세요',
-  passwordLong: '64자까지 쓸 수 있습니다',
+  passwordRule: `${PASSWORD_MIN}자 이상`,
+  passwordShort: `${PASSWORD_MIN}자 이상 입력해 주세요`,
+  passwordLong: `${PASSWORD_MAX}자까지 쓸 수 있습니다`,
   mismatch: '비밀번호가 서로 다릅니다',
   forget: '비밀번호를 잊으면 되찾을 수 없습니다',
   wrongLogin: '닉네임 또는 비밀번호가 맞지 않습니다',
@@ -141,8 +141,6 @@ export function nickCheckOf(r: ApiResult<NickAnswer>): NickCheck {
   if (r.value.available) return { kind: 'ok' };
   return { kind: 'problem', problem: r.value.problem ?? 'banned' };
 }
-
-const isNickProblem = (v: string | undefined): v is NickProblem => v !== undefined && Object.hasOwn(NICK_PROBLEM_TEXT, v);
 
 /**
  * 가입을 보낸 뒤 서버가 닉네임을 거절했으면(그사이 남이 가져간 중복 · 규칙) 닉네임 칸의 상태 — 화면은 단추 위 한 줄 대신 칸에 알린다

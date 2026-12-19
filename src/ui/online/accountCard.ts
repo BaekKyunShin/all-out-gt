@@ -1,4 +1,5 @@
 import './accountCard.css';
+import { NICK_MAX } from '../../online/nickname';
 import { h, svg } from '../kit/dom';
 import { button, segmented, type PickHandle } from '../kit/parts';
 import { ACCOUNT_TEXT, SUBMIT_LABEL, canSubmit, confirmHint, nickHint, passwordHint, type CardField, type CardMode, type Hint, type NickCheck } from './accountModel';
@@ -127,7 +128,7 @@ export class AccountCard {
       return { row, input, hint };
     };
     const nick = field('nick', '닉네임');
-    nick.input.maxLength = 12;
+    nick.input.maxLength = NICK_MAX;
     this.status = h('span', 'ol-field__status', nick.input.parentElement!);
     this.status.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < 3; i++) h('span', 'ol-dot', this.status);

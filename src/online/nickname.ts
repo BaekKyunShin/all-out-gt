@@ -7,17 +7,12 @@ import { ALLOWED_PARTS, ALLOWED_TAILS, BANNED_LONG, BANNED_TOKENS } from './bann
 
 export const NICK_MIN = 2;
 export const NICK_MAX = 12;
-export type NickProblem = 'short' | 'long' | 'chars' | 'edge' | 'double' | 'banned';
+/** 규칙 위반의 종류(서버 답의 detail로도 온다). 화면 문구는 src/ui/online/accountModel.ts의 NICK_TEXT. */
+export const NICK_PROBLEMS = ['short', 'long', 'chars', 'edge', 'double', 'banned'] as const;
+export type NickProblem = (typeof NICK_PROBLEMS)[number];
 
-/** 칸 아래 한 줄 안내(초안 — 화면 단계의 문구 윤문에서 다듬는다). */
-export const NICK_PROBLEM_TEXT: Readonly<Record<NickProblem, string>> = {
-  short: `닉네임은 ${NICK_MIN}자 이상이어야 합니다`,
-  long: `닉네임은 ${NICK_MAX}자까지 쓸 수 있습니다`,
-  chars: '완성된 한글·영문·숫자와 기호(- _)만 쓸 수 있습니다',
-  edge: '기호(- _)는 맨 앞이나 맨 끝에 쓸 수 없습니다',
-  double: '기호(- _)는 두 개 연달아 쓸 수 없습니다',
-  banned: '쓸 수 없는 닉네임입니다',
-};
+/** 서버가 알린 까닭(문자열)이 아는 규칙 위반인가. */
+export const isNickProblem = (v: string | undefined): v is NickProblem => (NICK_PROBLEMS as readonly (string | undefined)[]).includes(v);
 
 /** 보이는 그대로 저장할 꼴: NFC(풀어 쓴 자모 → 완성형) + 앞뒤 공백 제거. */
 export const normalizeNick = (raw: string): string => raw.normalize('NFC').trim();

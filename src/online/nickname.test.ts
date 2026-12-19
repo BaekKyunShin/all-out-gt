@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CARS } from '../data/cars';
 import { DRIVERS } from '../data/drivers';
 import { ALLOWED_PARTS, ALLOWED_TAILS, BANNED_LONG, BANNED_TOKENS } from './bannedWords';
-import { NICK_PROBLEM_TEXT, checkNick, nickKey, normalizeNick, type NickProblem } from './nickname';
+import { checkNick, isNickProblem, nickKey, normalizeNick } from './nickname';
 
 /** 코드 포인트로 글자를 만든다(풀어 쓴 자모·전각·폭 없는 글자 — 소스에 그대로 두면 편집기가 바꿔 버릴 수 있다). */
 const cp = (...codes: number[]): string => String.fromCodePoint(...codes);
@@ -56,10 +56,9 @@ describe('닉네임 규칙(설계 1절)', () => {
     expect(checkNick(`${KIM_NFD}GT`)).toBeUndefined();
   });
 
-  it('문제마다 화면 문구가 있다', () => {
-    const all: NickProblem[] = ['short', 'long', 'chars', 'edge', 'double', 'banned'];
-    for (const p of all) expect(NICK_PROBLEM_TEXT[p], p).toMatch(/\S/);
-    expect(Object.keys(NICK_PROBLEM_TEXT).sort()).toEqual([...all].sort());
+  it('서버가 알린 까닭이 아는 규칙 위반인가(모르는 글자 · 물려받은 속성 이름은 아니다)', () => {
+    for (const p of ['short', 'long', 'chars', 'edge', 'double', 'banned']) expect(isNickProblem(p), p).toBe(true);
+    for (const p of [undefined, '', 'taken', 'toString', 'constructor']) expect(isNickProblem(p), String(p)).toBe(false);
   });
 });
 
