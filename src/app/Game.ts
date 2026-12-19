@@ -2248,8 +2248,9 @@ export class Game {
       st.lastLapMs = undefined;
       st.position = undefined;
       st.totalCars = 1;
-      // 목표를 기다리는 동안(내 기록 받기 · 되살리기)이나 목표를 모르고 출발한 판(내 기록을 받지 못했다)은 「첫 기록」을 띄우지 않는다.
-      this.hud.setLapNote(c.opponent || this.targetHold || c.targetUnknown ? undefined : FIRST_RUN_NOTE);
+      // 「첫 기록」은 그 코스의 첫 판만: 목표를 기다리는 동안(내 기록 받기 · 조작 기록 받기 · 되살리기), 목표를 모르고 출발한 판(내 기록을 받지 못했다),
+      // 칸 최고가 있는데 반투명한 차로 풀지 못한 판(조작 기록을 받지 못함 · 되살리지 못함)은 띄우지 않는다.
+      this.hud.setLapNote(c.opponent || !c.firstRun || this.targetHold || c.targetUnknown ? undefined : FIRST_RUN_NOTE);
     } else {
       st.drift = this.drift;
       st.slipstream = session.phase === 'racing' ? this.slip : 0;

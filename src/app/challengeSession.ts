@@ -65,6 +65,11 @@ export class ChallengeSession {
    * 결과도 「첫 기록」이라 단정하지 않는다(finish → outcomeView의 unknown). 판을 준비할 때마다(prepare) 거짓으로 돌아간다.
    */
   targetUnknown = false;
+  /**
+   * 이번 판이 그 코스의 첫 판이다(판을 준비할 때 · 출발 전 retarget 때 칸 최고가 없었다): 타워의 「첫 기록」 메모는 이때만(Game).
+   * 칸 최고가 있는데 반투명한 차로 풀지 못한 판(조작 기록을 받지 못함 · 시간을 넘김 · 되살리지 못함)은 첫 판이 아니다 — 결과도 그 랩과 견준다.
+   */
+  firstRun = true;
   /** 이 묶음의 기록 도전 사본(만들 때의 계정 사본 — 달리는 사이 계정이 바뀌어도 판은 여기에 낸다). */
   readonly store: GhostStore;
   private readonly setup: ChallengeSetup;
@@ -107,6 +112,13 @@ export class ChallengeSession {
     if (this.run.ticks !== 0) return;
     this.against = this.target;
     this.againstEntry = this.targetEntry;
+    this.firstRun = this.courseEmpty();
+  }
+
+  /** 지금 사본의 이 코스에 칸 최고가 없는가(움직임 없는 기록이어도 있다). */
+  private courseEmpty(): boolean {
+    const { trackId, surface } = this.course;
+    return this.store.slot(trackId, surface)?.best === undefined;
   }
 
   /** 칸 최고를 목표로 푼다. 없거나 아직 움직임 없는 기록이면 그대로 둔다 — 지금 목표와 같은 기록이면 다시 풀지 않는다. */
@@ -154,6 +166,7 @@ export class ChallengeSession {
     this.recorder.begin(run);
     this.against = this.target;
     this.againstEntry = this.targetEntry;
+    this.firstRun = this.courseEmpty();
     this.outcome = undefined;
     this.targetUnknown = false;
     return run;

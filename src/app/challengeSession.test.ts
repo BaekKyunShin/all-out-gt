@@ -357,6 +357,33 @@ describe('ChallengeSession', () => {
     expect(s.opponentEntry?.motion).toBe(e.motion);
   });
 
+  it('firstRun: 판을 준비할 때(출발 전 retarget 포함) 그 코스에 칸 최고가 없었던 판만 — 반투명한 차로 풀지 못한 칸 최고(조작 기록 받기 전 · 되살리기 전)가 있으면 첫 판이 아니다', () => {
+    const empty = session(testGhosts(new MemStorage()));
+    expect(empty.firstRun).toBe(true);
+    // 결승해 칸 최고가 생겨도 그 판은 첫 판 그대로(결과 판 「첫 기록」과 같은 판), 다음 판부터 아니다
+    lap(empty);
+    const e = empty.finish().entry!;
+    expect(empty.firstRun).toBe(true);
+    empty.reset();
+    expect(empty.firstRun).toBe(false);
+
+    const row = { sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date } as const;
+    for (const fill of [(st: GhostStore) => st.applyServer([row]), (st: GhostStore) => st.applyCourseBest({ ...row, inputs: e.inputs })]) {
+      const store = testGhosts(new MemStorage());
+      fill(store);
+      const s = session(store);
+      expect(s.opponent).toBeUndefined();
+      expect(s.firstRun).toBe(false);
+    }
+    // 판을 준비한 뒤 출발 전에 칸 최고가 들어오면(「내 기록」 답) retarget이 다시 본다
+    const store = testGhosts(new MemStorage());
+    const s = session(store);
+    expect(s.firstRun).toBe(true);
+    store.applyServer([row]);
+    s.retarget();
+    expect(s.firstRun).toBe(false);
+  });
+
   it('다시 준비하면(reset — Game이 같은 설정으로 묶음을 다시 쓸 때 · 다시 시작) 그 사이 사본에 생긴 칸 최고가 이번 판 상대 — 같은 기록이면 다시 풀지 않는다', () => {
     const store = testGhosts(new MemStorage());
     const a = session(store);

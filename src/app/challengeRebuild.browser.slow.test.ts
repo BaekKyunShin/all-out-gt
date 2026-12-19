@@ -344,6 +344,44 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
     expect(localStorage.getItem(KEY), '주행 중에는 사본을 쓰지 않는다').toBeNull();
   });
 
+  it(`「내 기록」은 왔는데 코스 최고(조작 기록)가 합쳐 ${RECORDS_WAIT_MS}ms 안에 오지 않으면 반투명한 차 없이 출발 — 칸 최고 랩은 알아 목표를 모르는 판이 아니고 「첫 기록」 메모도 없다, 답이 늦게 오면 사본에 남는다`, { timeout: 300_000 }, async () => {
+    let release!: () => void;
+    const answered = new Promise<void>((done) => (release = done));
+    const records: MyRecordsAnswer = { ...ME, challenge: [BARE_ROW], race: [] };
+    const base = vi.mocked(window.fetch).getMockImplementation()!;
+    vi.mocked(window.fetch).mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (url.pathname !== '/api/records' || (init?.method ?? 'GET') !== 'GET') return base(input, init);
+      if (!url.searchParams.has('track')) return new Response(JSON.stringify(records), { status: 200, headers: { 'content-type': 'application/json' } });
+      await answered;
+      return base(input, init);
+    });
+    const { a, g, ui } = open(`?mode=challenge&${SAME_CAR}&${COND}&cine=0`);
+    await frames(g, () => false, 1);
+    void a.sync.sync();
+    await frames(g, () => false, 15, undefined, 5);
+    expect(courseAsks(), '「내 기록」 다음에 코스 최고를 물었다').toEqual(['?track=coast&surface=dry']);
+    expect(g.targetHold, '코스 최고를 기다린다').toBe(true);
+    expect(holdNote(ui).hidden, '1초 넘게 붙잡으면 한 줄').toBe(false);
+    const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100, undefined, 5);
+    expect(g.targetHold, `프레임 ${n + 16}개(가짜 시계) 뒤 풀었다`).toBe(false);
+    expect((n + 16) * 100).toBeGreaterThanOrEqual(RECORDS_WAIT_MS - 300);
+    expect(holdNote(ui).hidden).toBe(true);
+    expect(g.challenge?.opponent).toBeUndefined();
+    expect(g.challenge?.targetUnknown, '「내 기록」은 받았다').toBe(false);
+    expect(g.challenge?.firstRun, '칸 최고가 있다').toBe(false);
+    await frames(g, () => (g.challenge?.run.ticks ?? 0) > 0, 200);
+    expect(g.challenge!.run.ticks).toBeGreaterThan(0);
+    expect(tower(ui)).not.toContain('첫 기록');
+    // 주행 중에 늦게 온 답은 사본에 남는다(다음 판부터 — 이 판은 그대로)
+    release();
+    await vi.waitFor(() => expect(a.records.current!.ghosts.slot('coast', 'dry')!.best!.inputs).toBe(fixture.inputs));
+    await frames(g, () => false, 5, undefined, 5);
+    expect(g.challenge?.opponent).toBeUndefined();
+    expect(tower(ui)).not.toContain('첫 기록');
+    expect(courseAsks()).toHaveLength(1);
+  });
+
   it(`답이 ${RECORDS_WAIT_MS}ms(가짜 시계) 안에 오지 않으면 풀고 목표 없이 출발 — 목표를 모르는 판이라 「첫 기록」 메모가 없고, 주행 중에 답이 와도 그대로`, { timeout: 300_000 }, async () => {
     const { a, g, ui, release } = await heldStart();
     const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 5, undefined, 5);
