@@ -10,7 +10,7 @@ import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, p
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
 import { challengeTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
-import { backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchRecordsLoad } from './common';
+import { backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchAccount, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
 import { icon, type IconName } from './setupIcons';
@@ -93,7 +93,7 @@ function storageWarnings(ctx: MenuContext): string[] {
  * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락) + 저장 경고. 출발은 기록 도전으로.
  * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 랭킹(조작 안내 줄 「L 랭킹」 — 「Esc 뒤로」 앞).
  * 「내 기록」을 처음 받는 중(이 PC에 사본이 없을 때 — 기록 화면과 같은 규칙)이면 레이스 최고 랩 · 목표 자리에 빈 막대, 못 받았는데 사본도 없으면
- * 그 칸을 감추고(손님 레이스 설정도 — 기록을 남기지 않는다, 메인 카드와 같은 recordCell), 받기 상태나 사본 값이 바뀌면 그 칸만 조용히 고친다(watchRecordsLoad). 받는 중에도 출발은 막지 않는다.
+ * 그 칸을 감추고(손님 레이스 설정도 — 기록을 남기지 않는다, 메인 카드와 같은 recordCell), 받기 상태나 사본 값(watchRecordsLoad) · 로그인 상태(watchAccount)가 바뀌면 그 칸만 조용히 고친다. 받는 중에도 출발은 막지 않는다.
  * 고르는 데 필요 없는 설명(시간대가 기록에 영향이 없다, 레이스 기록과 따로 센다)은 쓰지 않는다(사용자 결정 2026-12-05).
  */
 export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'): ScreenRender {
@@ -375,6 +375,8 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     // 「내 기록」 받기가 바뀌거나(받는 중 → 채움 · 못 받음) 사본에 답이 합쳐져 보이는 값(목표는 시각과 맥락 통째로)이 바뀌면 그 칸만 조용히 고친다.
     const shownRecord = (copy: MenuRecords | undefined): string => (!track ? '' : JSON.stringify(challenge ? goalOf(copy) : bestLap(copy?.race, track.id)));
     const offLoad = watchRecordsLoad(ctx, shownRecord, () => recordDraws.forEach((draw) => draw()));
+    // 로그인 상태가 바뀌면(다른 탭) 그 칸만 다시 그린다 — 로그아웃 뒤 앞 계정의 최고 랩·목표가 남지 않게.
+    const offAccount = watchAccount(ctx, () => recordDraws.forEach((draw) => draw()));
 
     // ── 바뀐 곳만 다시 그린다 ──────────────────────────────────────────
     function drawTrack(): void {
@@ -431,6 +433,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       dispose: () => {
         disposed = true;
         offLoad();
+        offAccount();
       },
     };
   };

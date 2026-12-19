@@ -8,7 +8,7 @@ import { h } from '../../kit/dom';
 import { TRACK_MAP_H, cells, menuList, panel, skelText, trackHead } from '../../kit/parts';
 import { nextRace, type RaceBests } from '../model';
 import type { MenuContext, ScreenRender } from '../types';
-import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, recordCell, watchRecordsLoad } from './common';
+import { MOVE_V, SELECT, backPrompt, fullscreenPrompt, recordCell, watchAccount, watchRecordsLoad } from './common';
 import { trackHeadData } from './setupModel';
 
 /**
@@ -52,13 +52,8 @@ export const main: ScreenRender = (ctx, root) => {
   const card = nextRaceCard(root, ctx.save.data, nextBest(ctx));
   const offLoad = watchRecordsLoad(ctx, (copy) => nextRace(ctx.save.data, copy?.race).bestLap ?? '');
   const offLift = liftOverPrompts(card, root);
-  // 로그인 상태가 바뀌면(다른 탭의 로그인·로그아웃 · 받은 기록의 계정으로 바로잡기) 계정 줄과 카드의 손님 꼴이 달라진다: 조용히 다시 그린다.
-  // 보이는 계정과 같으면 그대로 — 다시 그린 메인의 새 구독도 같은 알림을 받는다(구독 목록은 도는 중에 더한 것도 돈다: 없으면 끝없이 다시 그린다).
-  const signedIn = (): string => (account?.nickname === undefined ? '' : `${account.id}:${account.nickname}`);
-  const shownAccount = signedIn();
-  const offAccount = account?.subscribe(() => {
-    if (signedIn() !== shownAccount) ctx.redraw();
-  });
+  // 로그인 상태가 바뀌면 계정 줄과 카드의 손님 꼴이 달라진다: 조용히 다시 그린다(watchAccount).
+  const offAccount = watchAccount(ctx, () => ctx.redraw());
 
   // 크레딧(에셋 출처)은 큰 목록에 넣지 않고 조작 안내 줄의 한 칸으로 둔다: 메인 목록(다섯)의 바닥에 일시정지 화면이 맞춰져 있다(pause.css).
   const toCredits = (): void => ctx.go('credits');
@@ -74,7 +69,7 @@ export const main: ScreenRender = (ctx, root) => {
     dispose() {
       offLoad();
       offLift();
-      offAccount?.();
+      offAccount();
     },
   };
 };

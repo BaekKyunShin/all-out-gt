@@ -59,6 +59,23 @@ export function recordCell(ctx: Pick<MenuContext, 'on'>): RecordCell {
 }
 
 /**
+ * 로그인 상태(계정 번호·닉네임)가 바뀌면 draw(다른 탭의 로그인·로그아웃 · 받은 기록의 계정으로 바로잡기 — 앞 계정의 기록이 화면에 남지 않게).
+ * 보이는 계정이 지난번과 같으면 부르지 않는다: draw가 화면을 다시 그리면(ctx.redraw) 새 화면의 구독도 같은 알림 안에서 불린다(구독 목록은 도는 중에
+ * 더한 것도 돈다 — 이 확인이 없으면 알림 하나에 끝없이 다시 그린다). 온라인 기록판이 없으면 듣지 않는다. 돌려주는 함수로 끊는다(화면의 dispose).
+ */
+export function watchAccount(ctx: Pick<MenuContext, 'on'>, draw: () => void): () => void {
+  const account = ctx.on.online?.account;
+  if (!account) return () => {};
+  const who = (): string => (account.nickname === undefined ? '' : `${account.id}:${account.nickname}`);
+  let shown = who();
+  return account.subscribe(() => {
+    if (who() === shown) return;
+    shown = who();
+    draw();
+  });
+}
+
+/**
  * 「L 로그인」(손님 레이스 결과): 손님일 때만 — 누르면 계정 화면(로그인 · 이 기기가 처음이면 계정 만들기 탭, 맨 위 까닭 줄은 결과표 아래 한 줄 —
  * 카드가 떠 있는 동안 결과표는 감춘다), Esc로 온 화면에.
  */

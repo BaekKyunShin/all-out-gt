@@ -34,6 +34,21 @@ async function settle(): Promise<void> {
 const shown = (el: Element | null): boolean => !!el && (el as HTMLElement).offsetParent !== null;
 const text = (sel: string): string => m.$(sel)?.textContent ?? '';
 
+/** 온라인 기록판이 있는 메뉴(계정 상태 account — 로그인 전이면 손님, 사본도 없다). */
+function online(account: AccountState): void {
+  m.online = {
+    api: {} as MenuOnline['api'],
+    account,
+    loggedIn: () => {},
+    accountDeleted: () => {},
+    resultShown: () => false,
+    onResult: () => () => {},
+    challengeCourse: () => undefined,
+    onUploaded: () => () => {},
+  };
+  m.guest = account.nickname === undefined;
+}
+
 describe('레이스 설정 — 최고 랩(「내 기록」 받기)', () => {
   const best = (): HTMLElement => m.$('.mn-setup__best')!;
 
@@ -101,21 +116,6 @@ describe('레이스 설정 — 최고 랩(「내 기록」 받기)', () => {
     await userEvent.click(m.$$('.mn-setup__tracks .k-seg__opt')[1]!);
     expect(best().querySelectorAll('.k-skel')).toHaveLength(2);
   });
-
-  /** 온라인 기록판이 있는 메뉴(계정 상태 account — 로그인 전이면 손님, 사본도 없다). */
-  function online(account: AccountState): void {
-    m.online = {
-      api: {} as MenuOnline['api'],
-      account,
-      loggedIn: () => {},
-      accountDeleted: () => {},
-      resultShown: () => false,
-      onResult: () => () => {},
-      challengeCourse: () => undefined,
-      onUploaded: () => () => {},
-    };
-    m.guest = account.nickname === undefined;
-  }
 
   it('손님(로그인 전 — 기록이 남지 않는다): 최고 랩 칸이 없다(메인 카드처럼) — 「아직 없음 · 완주하면 여기에 남습니다」를 말하지 않는다', async () => {
     online(new AccountState(memoryStorage()));
@@ -306,5 +306,69 @@ describe('레이스 설정 · 기록 도전 설정 — 받기 알림 듣기', ()
     expect(m.loadListeners.size).toBe(0);
     m.menu.go(screen);
     expect(m.loadListeners.size).toBe(1);
+  });
+});
+
+describe('레이스 설정 · 기록 도전 설정 — 로그인 상태가 바뀌면(다른 탭)', () => {
+  /** 해안 코스 · 맑음(마른 노면 칸). */
+  const openAt = (screen: 'setup' | 'challenge'): void => {
+    m.save.update((d) => {
+      d.last.trackId = 'coast';
+      d.last.weather = 'clear';
+    });
+    m.menu.show(screen);
+  };
+
+  it('레이스 설정: 로그아웃하면 앞 계정의 최고 랩이 남지 않고(그 칸만 — 화면 그대로), 다시 로그인하면 그 계정 사본으로', () => {
+    const account = memberAccount();
+    online(account);
+    m.race.add(raceAt('coast', 83184, lap));
+    openAt('setup');
+    const body = m.$('.mn-setup');
+    expect(text('.mn-setup__best-v')).toBe('1:23.184');
+    account.clear();
+    m.guest = true;
+    expect(m.$('.mn-setup')).toBe(body);
+    expect(shown(m.$('.mn-setup__best'))).toBe(false);
+    m.guest = false;
+    account.set({ id: 1, nickname: '달리는거북이' });
+    expect(text('.mn-setup__best-v')).toBe('1:23.184');
+    expect(m.focused()?.textContent).toBe('출발');
+  });
+
+  it('기록 도전 설정: 로그아웃하면 앞 계정의 목표가 남지 않는다', () => {
+    const account = memberAccount();
+    online(account);
+    m.ghosts.submit(ghost());
+    openAt('challenge');
+    expect(text('.mn-setup__goal-v')).toBe('1:32.410');
+    account.clear();
+    m.guest = true;
+    expect(getComputedStyle(m.$('.mn-setup__goal-v')!).visibility).toBe('hidden');
+    expect(m.$('.mn-setup')!.textContent).not.toContain('1:32.410');
+  });
+
+  it.each(['setup', 'challenge'] as const)('%s: 떠나면 로그인 상태를 듣지 않는다(돌아오면 다시 듣는다)', async (screen) => {
+    const account = memberAccount();
+    let live = 0;
+    const subscribe = account.subscribe.bind(account);
+    account.subscribe = (fn) => {
+      live++;
+      const off = subscribe(fn);
+      return () => {
+        live--;
+        off();
+      };
+    };
+    online(account);
+    // 듣지 않는 화면(차고)에서 연다
+    m.menu.show('garage');
+    m.menu.go(screen);
+    expect(live).toBe(1);
+    await press('{Escape}');
+    expect(m.screen()).toBe('garage');
+    expect(live).toBe(0);
+    m.menu.go(screen);
+    expect(live).toBe(1);
   });
 });
