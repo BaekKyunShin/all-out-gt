@@ -285,6 +285,13 @@ const syncGnbStart = (): void => {
   gnbStart.inert = !heroGone;
   gnbStart.classList.toggle('is-on', heroGone);
 };
+/**
+ * 첫 판정을 그린 다음 프레임에 머리띠에 data-ready — 그 뒤로만 로그인·닉네임이 미끄러진다(site.css). #guide로 열거나 스크롤 자리를 되살려 열면
+ * 첫 판정이 「시작 블록 보임」이라, 움직임이 켜져 있으면 맨 위 자리에서 0.2초 미끄러져 온다. 같은 프레임에 켜면 그 변화에도 움직임이 붙어 두 프레임 뒤에.
+ */
+const markReady = (): void => {
+  if (topbar && topbar.dataset.ready === undefined) requestAnimationFrame(() => requestAnimationFrame(() => (topbar.dataset.ready = '')));
+};
 syncGnbStart();
 if (heroCta) {
   // 위에 붙은 줄(64px) 밑에 가린 것도 안 보이는 것으로 친다.
@@ -292,10 +299,11 @@ if (heroCta) {
     ([entry]) => {
       heroGone = !entry!.isIntersecting;
       syncGnbStart();
+      markReady();
     },
     { rootMargin: '-72px 0px 0px 0px' },
   ).observe(heroCta);
-}
+} else markReady();
 
 mountBanner();
 mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).

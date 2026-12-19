@@ -189,8 +189,9 @@ const xs = (page: Page, sel: string) =>
     return { left: Math.round(r.left * 10) / 10, right: Math.round(r.right * 10) / 10 };
   });
 
-test('머리띠 「로그인」은 본문 오른쪽 선(기록 띠의 오른쪽 끝)에 선다 — 머리띠 「게임 시작」이 나타나면 겹치지 않게 비켜나고, 메뉴 글자는 움직이지 않는다', async ({ browser }) => {
-  for (const width of [1024, 1280, 1920]) {
+// @smoke: 이 자리는 :has·cqw(컨테이너 단위)에 기대어 사파리가 가장 불안하다 — WebKit도 돈다.
+test('머리띠 「로그인」은 본문 오른쪽 선(기록 띠의 오른쪽 끝)에 선다 — 머리띠 「게임 시작」이 나타나면 겹치지 않게 비켜나고, 메뉴 글자는 움직이지 않는다 @smoke', async ({ browser }) => {
+  for (const width of [800, 1024, 1280, 1500, 1920]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await ctx.newPage();
     await page.goto('/');
@@ -206,6 +207,28 @@ test('머리띠 「로그인」은 본문 오른쪽 선(기록 띠의 오른쪽 
     expect(await xs(page, '.gnb__nav')).toEqual(nav);
     await ctx.close();
   }
+});
+
+test('#guide로 열면(스크롤 자리를 되살려 열 때도) 머리띠 「로그인」은 첫 판정 자리에 바로 선다 — 맨 위 자리에서 미끄러져 오지 않는다', async ({ page }) => {
+  // 머리띠 계정 칸에 걸린 움직임(CSS 전환)을 매 프레임 센다.
+  await page.addInitScript(() => {
+    const w = window as unknown as { acctMoves: number };
+    w.acctMoves = 0;
+    const tick = (): void => {
+      w.acctMoves = Math.max(w.acctMoves, document.querySelector('.gnb__acct')?.getAnimations().length ?? 0);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const moves = () => page.evaluate(() => (window as unknown as { acctMoves: number }).acctMoves);
+  await page.goto('/#guide');
+  await expect(page.locator('.gnb__start')).toBeVisible();
+  await expect(page.locator('.gnb[data-ready]')).toHaveCount(1);
+  await page.waitForTimeout(400);
+  expect(await moves()).toBe(0);
+  // 첫 판정 뒤에는 움직인다(맨 위로 돌아가 시작 블록이 숨으면 오른쪽 선으로 미끄러진다).
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(moves).toBeGreaterThan(0);
 });
 
 test('로그인 버튼: 로그인 전에는 머리띠와 내 기록 카드에 보이고, 게임의 계정 화면(/play/?screen=account)으로 간다', async ({ page }) => {
