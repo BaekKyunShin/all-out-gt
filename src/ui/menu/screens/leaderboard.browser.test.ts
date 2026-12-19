@@ -84,7 +84,7 @@ beforeEach(() => {
 });
 afterEach(() => m.dispose());
 
-/** 메인에서 그 코스의 순위 화면을 연다(온 화면 = 메인). */
+/** 메인에서 그 코스의 랭킹 화면을 연다(온 화면 = 메인). */
 function openFromMain(course: BoardCourse = COAST_DRY): void {
   m.menu.show('main');
   m.menu.openLeaderboard(course);
@@ -104,7 +104,7 @@ describe('랭킹 — 여는 길', () => {
     expect(m.screen()).toBe('main');
   });
 
-  it('열면 제목 「랭킹」 + 그 코스(트랙 이름 · 노면), 배경 카메라는 순위 화면 구도', () => {
+  it('열면 제목 「랭킹」 + 그 코스(트랙 이름 · 노면), 배경 카메라는 랭킹 화면 구도', () => {
     openFromMain({ trackId: 'city', surface: 'wet' });
     expect(m.screen()).toBe('leaderboard');
     expect(m.$('.mn-head')?.textContent).toBe('랭킹');
@@ -373,7 +373,7 @@ describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거�
   });
 
   /*
-   * 순위 화면에서 로그인하고 돌아오면 다시 묻지만, 그때는 올리기(flush)가 막 시작한 참이라 답에 내 줄이 없을 수 있다(5.8 검토) →
+   * 랭킹 화면에서 로그인하고 돌아오면 다시 묻지만, 그때는 올리기(flush)가 막 시작한 참이라 답에 내 줄이 없을 수 있다(5.8 검토) →
    * 보고 있는 코스의 판이 순위로 올라갔다는 답이 오면 한 번 더 묻는다(받아 둔 탭도 버린다). 빈 막대로 깜빡이지 않고 지금 판을 둔 채로.
    */
   it('보고 있는 코스의 기록이 올라가면(올리기 답) 지금 탭을 한 번 더 묻는다 — 빈 막대 없이 지금 판 그대로, 받아 둔 탭도 버린다', async () => {
@@ -471,7 +471,7 @@ describe('랭킹 — 판이 끝나는 곳', () => {
 });
 
 describe('랭킹 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 있다)', () => {
-  /** 게임처럼 메뉴 옆에 HUD의 기록 도전 결과 판(오른쪽)을 띄우고 결과 화면 → L로 순위 화면을 연다. */
+  /** 게임처럼 메뉴 옆에 HUD의 기록 도전 결과 판(오른쪽)을 띄우고 결과 화면 → L로 랭킹 화면을 연다. */
   async function overResults(): Promise<HTMLElement> {
     const hud = document.createElement('div');
     hud.className = 'hud';
@@ -493,14 +493,14 @@ describe('랭킹 — 결과 화면에서 열었을 때(결과 판이 뒤에 떠 
   afterEach(() => page.viewport(1280, 720));
 
   /*
-   * 모든 폭에서 순위 화면이 떠 있는 동안 결과 판을 감춘다(5.8 검토): 결과 판의 「4위로 등장」과 순위 판의 내 줄이 같은 것을 두 번 보이고,
+   * 모든 폭에서 랭킹 화면이 떠 있는 동안 결과 판을 감춘다(5.8 검토): 결과 판의 「4위로 등장」과 랭킹 판의 내 줄이 같은 것을 두 번 보이고,
    * 등급 탭을 바꾸면 서로 다른 순위 숫자가 한 화면에 뜨며, 좁은 창에서는 판이 겹친다. Esc로 돌아오면 다시 그리지 않고 그대로 보인다.
    */
   it.each([
     [1920, 1080],
     [1280, 720],
     [1024, 768],
-  ] as const)('%i×%i: 순위 화면이 떠 있는 동안만 결과 판을 감추고, Esc로 돌아오면 그대로(같은 순위 줄 — 들어오는 연출 다시 없음)', async (w, h) => {
+  ] as const)('%i×%i: 랭킹 화면이 떠 있는 동안만 결과 판을 감추고, Esc로 돌아오면 그대로(같은 순위 줄 — 들어오는 연출 다시 없음)', async (w, h) => {
     await page.viewport(w, h);
     const panel = await overResults();
     const line = panel.querySelector('.ol-rank');

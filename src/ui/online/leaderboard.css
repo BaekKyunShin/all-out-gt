@@ -14,7 +14,7 @@
   position: relative;
   box-sizing: border-box;
   /* 주행 보조 열을 뺀 만큼(사용자 결정 2026-12-13) 좁혀 메뉴 차를 덜 가린다(940u → 840u). */
-  /* 이 폭 공식은 src/app/menuStage.ts의 boardEdge(순위 화면 카메라 구도)에 그대로 옮겨 두었다 — 고치면 함께(leaderboard.browser.test.ts가 지킨다). */
+  /* 이 폭 공식은 src/app/menuStage.ts의 boardEdge(랭킹 화면 카메라 구도)에 그대로 옮겨 두었다 — 고치면 함께(leaderboard.browser.test.ts가 지킨다). */
   width: min(max(710px, calc(840 * var(--u))), calc(100vw - 2 * var(--safe-x)));
   padding: calc(26 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
   border-radius: var(--r-panel);

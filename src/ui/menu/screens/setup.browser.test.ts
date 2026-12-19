@@ -627,7 +627,7 @@ describe('기록 도전 설정 — L 랭킹', () => {
     };
   }
 
-  it('조작 안내 줄 「Esc 뒤로」 앞에 「L 랭킹」 — L을 누르면 지금 고른 트랙 × 날씨의 노면 순위 화면, Esc로 이 화면(출발에 포커스)', async () => {
+  it('조작 안내 줄 「Esc 뒤로」 앞에 「L 랭킹」 — L을 누르면 지금 고른 트랙 × 날씨의 노면 랭킹 화면, Esc로 이 화면(출발에 포커스)', async () => {
     const boards: BoardQuery[] = [];
     openChallenge(undefined, undefined, fakeOnline(boards));
     expect(bar()).toBe('↑↓항목←→이동Enter선택L랭킹Esc뒤로');

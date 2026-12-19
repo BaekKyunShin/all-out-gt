@@ -10,7 +10,7 @@ import type { MenuOnline } from '../Menu';
 import { memoryStorage, mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 /**
- * 결과 화면(기록 도전)의 키: ⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹(온라인 기록판 — 결과 판이 있는 어떤 판이든 그 코스의 순위 화면).
+ * 결과 화면(기록 도전)의 키: ⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹(온라인 기록판 — 결과 판이 있는 어떤 판이든 그 코스의 랭킹 화면).
  * 기록 도전 결과는 늘 로그인한 판이다(로그인 문 — 계정 기록 설계 4절). 그사이 로그아웃했으면 L은 메뉴의 로그인 문을 지난다.
  * 결과 판이 뜨거나 사라지면 조작 안내 줄을 고친다.
  */
@@ -241,7 +241,7 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
 });
 
 describe('결과 화면(기록 도전) — L 랭킹', () => {
-  it('조작 안내 줄 끝에 「L 랭킹」, L을 누르면 이 판의 코스(트랙 × 노면) 순위 화면', async () => {
+  it('조작 안내 줄 끝에 「L 랭킹」, L을 누르면 이 판의 코스(트랙 × 노면) 랭킹 화면', async () => {
     showResults();
     expect(m.prompts()).toBe(`${BASE}L랭킹`);
     await press('l');
@@ -266,13 +266,13 @@ describe('결과 화면(기록 도전) — L 랭킹', () => {
     expect(m.calls.backToMenu).toBe(0);
   });
 
-  it('결과 화면에서 열어도 배경 카메라에 순위 화면 구도를 알린다(결승 장면 위에서는 게임이 무시한다 — Game.setMenuStage)', async () => {
+  it('결과 화면에서 열어도 배경 카메라에 랭킹 화면 구도를 알린다(결승 장면 위에서는 게임이 무시한다 — Game.setMenuStage)', async () => {
     showResults();
     await press('l');
     expect(m.calls.stage.at(-1)).toBe('leaderboard');
   });
 
-  it('「L 랭킹」 단추를 눌러도 순위 화면', async () => {
+  it('「L 랭킹」 단추를 눌러도 랭킹 화면', async () => {
     showResults();
     const button = m.$$<HTMLButtonElement>('.mn-bar button').find((b) => b.textContent === 'L랭킹')!;
     await userEvent.click(button);

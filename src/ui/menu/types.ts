@@ -139,7 +139,7 @@ export interface MenuOnline {
   challengeCourse(): BoardCourse | undefined;
   /**
    * 기록 도전 기록이 순위표에 올라갈 때마다(올리기 답이 순위 — App: uploader.onRank) 그 판의 코스를 알린다. 랭킹 화면이 보고 있는 코스면
-   * 한 번 더 묻는다(로그인 문을 지나 연 순위 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
+   * 한 번 더 묻는다(로그인 문을 지나 연 랭킹 화면의 첫 답에는 막 올리기 시작한 내 줄이 없을 수 있다). 돌려주는 함수로 끊는다.
    */
   onUploaded(fn: (course: BoardCourse) => void): () => void;
 }

@@ -73,7 +73,7 @@ import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardVi
  *       &fail=server|auth|limited|offline          계정 카드에서 보내면 나올 실패(기본: 계정 만들기 server, 로그인·지우기 auth)
  * 계정 기록(로그인 필수 · 서버 원본 — 계정 기록 계획 Task 3.1)의 새 상태는 「계정 기록 —」 묶음들. 랜딩(site/)의 내 기록 카드는 이 페이지에 없다 —
  * 실제 서버 「내 기록」으로 그린다(site/auth.ts, 개발·미리보기 서버의 /api로 가입해 보거나 e2e/site.spec.ts).
- * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 항목 · ←→ 등급 탭/값(순위 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
+ * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 항목 · ←→ 등급 탭/값(랭킹 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
  */
 
 const params = new URLSearchParams(location.search);
