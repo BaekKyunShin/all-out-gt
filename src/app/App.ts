@@ -85,16 +85,33 @@ export function launchFor(params: LaunchParams, direct: boolean, save: SaveData)
  * 「내 기록」 맞추기를 잇는 함수: 처음 부를 때 한 번 받고, 그 뒤로는 계정 사본이 바뀔 때마다(로그인 · 다른 탭 로그인 · 로그아웃 — 로그아웃이면
  * 상태만 idle). 두 번째부터는 아무 일도 없다 — 부르는 곳이 여럿이라 먼저 온 계기에 잇는다(설계 9-2 「첫 화면을 늦추지 않는다」: 메뉴로 시작하면
  * 첫 화면 공개가 시작될 때, 주소로 바로 달리면 첫 프레임 뒤, 품질을 바꿔 다시 연 바로 출발이면 첫 결승·메뉴로 돌아갈 때).
- * 로그인 전이면 요청하지 않는다(RecordSync). sync는 던지지 않는다.
+ * 로그인 전이면 요청하지 않는다(RecordSync). sync는 던지지 않는다. 부를 때마다 첫 받기(끝나면 풀리는 약속)를 돌려준다(openLoginIfSignedOut).
  */
-export function recordSyncStarter(sync: Pick<RecordSync, 'sync'>, records: Pick<AccountRecords, 'onChange'>): () => void {
-  let started = false;
+export function recordSyncStarter(sync: Pick<RecordSync, 'sync'>, records: Pick<AccountRecords, 'onChange'>): () => Promise<void> {
+  let first: Promise<void> | undefined;
   return () => {
-    if (started) return;
-    started = true;
-    void sync.sync();
+    if (first) return first;
+    first = sync.sync();
     records.onChange(() => void sync.sync());
+    return first;
   };
+}
+
+/**
+ * 랜딩의 로그인 단추(screen=account)로 왔는데 이 PC에 로그인 기억만 남고 서버 로그인은 풀려 있을 때(다른 PC에서 계정을 지움 · 열쇠 만료):
+ * firstScreen은 기억을 보고 메인을 열고, 첫 「내 기록」 받기가 로그인 풀림(auth)으로 로그아웃시킨다 — 그러면 계정 화면(로그인 탭, openFirst와
+ * 같은 카드)을 연다. 그 사람은 로그인하러 왔다. 첫 받기가 끝나거나 로그인 상태가 한 번 바뀌면 그만 본다(나중에 직접 로그아웃했을 때 카드를
+ * 띄우지 않게). 메뉴가 닫혀 있으면(그사이 출발했다) 열지 않는다. 카드는 로그아웃 알림이 다 돈 뒤에 연다(계정 화면이 같은 알림 목록에 끼지 않게).
+ */
+export function openLoginIfSignedOut(account: Pick<AccountState, 'subscribe'>, firstSync: Promise<void>, menu: Pick<Menu, 'visible' | 'openAccount'>): void {
+  const stop = account.subscribe((now) => {
+    stop();
+    if (now) return;
+    queueMicrotask(() => {
+      if (menu.visible) menu.openAccount({ kind: 'login', tab: 'login' });
+    });
+  });
+  void firstSync.finally(stop);
 }
 
 /**
@@ -177,7 +194,7 @@ export class App {
   /** 지금 계정 사본을 서버(원본)와 맞춘다(첫 화면 뒤 · 계정이 바뀔 때 · 레이스 결승). */
   readonly sync: RecordSync;
   /** 「내 기록」 맞추기를 잇는다(처음 부를 때 한 번 — recordSyncStarter). */
-  private readonly startSync: () => void;
+  private readonly startSync: () => Promise<void>;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, params: LaunchParams, search: string) {
     const storage = browserStorage();
@@ -295,7 +312,11 @@ export class App {
         note?.remove();
         if (quick) this.beginSaved(quick);
         // 바로 출발이 로그인 문에 걸려 메뉴가 떴으면(그사이 다른 탭에서 로그아웃) 메뉴로 시작한 것처럼 지금 잇는다(로그인하면 받게).
-        if (!quick || this.menu.visible) this.startSync();
+        if (!quick || this.menu.visible) {
+          const firstSync = this.startSync();
+          // 랜딩의 로그인 단추로 왔는데 기억만 남은 로그인이었으면(첫 받기가 로그아웃시키면) 메인 대신 계정 화면으로
+          if (!quick && params.screen === 'account' && loggedIn) openLoginIfSignedOut(this.account, firstSync, this.menu);
+        }
       };
       if (!quick) openFirst(this.menu, firstScreen(params, loggedIn));
     }

@@ -7,7 +7,7 @@ import { Uploader, type RunRef } from '../online/uploader';
 import { DeferredWriter } from '../save/deferredWriter';
 import { defaultSave, type StorageEventSource, type StorageLike } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, recordSyncStarter, recordsLoadOf, skipsMenu, uploadedCourses } from './App';
+import { afterLogin, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadOf, skipsMenu, uploadedCourses } from './App';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY, markQuickStart } from './quickStart';
 
@@ -207,6 +207,47 @@ function online(cookie?: AccountAnswer, respond: (ok: () => Response) => Promise
   return { mem, asked, account, records, sync };
 }
 
+describe('openLoginIfSignedOut — 랜딩의 로그인 단추(screen=account)로 왔는데 로그인 기억만 남은 경우', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  /** 계정 카드를 연 기록만 남기는 메뉴 흉내. */
+  const fakeMenu = (visible = true) => ({ visible, opened: [] as unknown[], openAccount(i: unknown) { this.opened.push(i); } });
+  const signedOut = () => Promise.resolve(new Response(JSON.stringify({ error: 'auth' }), { status: 401 }));
+
+  it('첫 「내 기록」 받기가 로그인 풀림(401)으로 로그아웃시키면 계정 화면(로그인 탭)을 연다 — 기억만 보고 메인을 연 뒤', async () => {
+    const o = online(undefined, signedOut);
+    const menu = fakeMenu();
+    const first = recordSyncStarter(o.sync, o.records)();
+    openLoginIfSignedOut(o.account, first, menu);
+    await first;
+    await vi.waitFor(() => expect(menu.opened).toEqual([{ kind: 'login', tab: 'login' }]));
+    expect(o.account.nickname).toBeUndefined();
+  });
+
+  it('첫 받기가 되면 그만 본다 — 나중에 직접 로그아웃해도 카드를 열지 않는다', async () => {
+    const o = online();
+    const menu = fakeMenu();
+    const first = recordSyncStarter(o.sync, o.records)();
+    openLoginIfSignedOut(o.account, first, menu);
+    await first;
+    o.account.clear();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(menu.opened).toEqual([]);
+  });
+
+  it('메뉴가 닫혀 있으면(그사이 출발했다) 열지 않는다', async () => {
+    const o = online(undefined, signedOut);
+    const menu = fakeMenu(false);
+    const first = recordSyncStarter(o.sync, o.records)();
+    openLoginIfSignedOut(o.account, first, menu);
+    await first;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(o.account.nickname).toBeUndefined();
+    expect(menu.opened).toEqual([]);
+  });
+});
+
 describe('recordSyncStarter(「내 기록」 맞추기를 처음 계기에 한 번 잇기)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -222,12 +263,13 @@ describe('recordSyncStarter(「내 기록」 맞추기를 처음 계기에 한 �
     expect(o.asked).toEqual(['/api/records']);
   });
 
-  it('여러 계기가 불러도(첫 결승 · 메뉴로) 처음 한 번만 잇는다 — 받기 한 번, 사본이 바뀌면 한 번씩', async () => {
+  it('여러 계기가 불러도(첫 결승 · 메뉴로) 처음 한 번만 잇는다 — 받기 한 번, 사본이 바뀌면 한 번씩. 부를 때마다 첫 받기를 돌려준다', async () => {
     const o = online();
     const start = recordSyncStarter(o.sync, o.records);
-    start();
+    const first = start();
     await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
-    start();
+    expect(first).toBeInstanceOf(Promise);
+    expect(start()).toBe(first);
     await new Promise((r) => setTimeout(r, 0));
     expect(o.asked).toHaveLength(1);
     o.account.set({ id: 8, nickname: '두번째' });

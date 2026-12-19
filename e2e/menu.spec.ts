@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ACCOUNT_KEY } from '../src/online/account';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
 import { dropAccount, signUp } from './account';
 
@@ -111,6 +112,22 @@ test('주소로 여는 계정 화면(screen=account — 랜딩의 로그인 단�
   await expect(page.locator('.hud-lap')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(mainItem).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('screen=account로 왔는데 이 PC에 로그인 기억만 남고 서버 로그인이 풀렸으면(다른 PC에서 계정을 지움 등) 첫 받기가 로그아웃시킨 뒤 계정 화면(로그인 탭)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // 쿠키 없이 기억만: 게임은 기억을 보고 메인을 열고, 「내 기록」 받기가 401로 로그아웃시킨다.
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify({ nickname: '지운계정', id: 999_999 })] as const);
+  const signedOut = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/records' && r.status() === 401);
+  await page.goto('/play/?screen=account&quality=low&perfcheck=0');
+  await signedOut;
+  const login = page.getByRole('group', { name: '로그인', exact: true });
+  await expect(login).toBeVisible();
+  await expect(page.locator('.mn-title')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '기록 도전', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
