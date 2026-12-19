@@ -284,22 +284,18 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       }
       /**
        * 목표 칸(이 칸의 최고 기록 + 맥락). 「내 기록」을 받는 중이면 목표 시각 자리에 빈 막대(첫 기록이라 말하지 않는다), 못 받았는데 사본도 없으면
-       * 목표를 감춘다(저장 경고가 있으면 그 줄만 남는다).
+       * 목표를 감춘다 — 받는 중과 같은 짜임을 보이지 않게 두어(.is-unknown) 받는 중 → 못 받음에 위 칸이 내려앉지 않는다.
        */
       function drawGoal(): void {
         const state = loadState();
-        const unknown = state === 'failed';
-        goalRow.hidden = unknown && warnings.length === 0;
-        goalKey.hidden = unknown;
+        goalRow.classList.toggle('is-unknown', state === 'failed');
         if (state === 'loading') goalBody.setAttribute('aria-busy', 'true');
         else goalBody.removeAttribute('aria-busy');
         const slot = track && ctx.on.records?.()?.ghosts.slot(track.id, surfaceOf(last.weather));
         const t = state ? undefined : challengeTarget(slot, { carId: ctx.car.id, assists: save.data.settings.assists });
-        const value =
-          state === 'loading'
-            ? skelText(goalBody, 'mn-setup__goal-v', 'mn-setup__skel-goal')
-            : h('span', `mn-setup__goal-v${t?.time ? ' k-num' : ' is-empty'}`, undefined, t ? (t.time ?? t.goal) : '');
-        value.hidden = unknown;
+        const value = state
+          ? skelText(goalBody, 'mn-setup__goal-v', 'mn-setup__skel-goal')
+          : h('span', `mn-setup__goal-v${t?.time ? ' k-num' : ' is-empty'}`, undefined, t ? (t.time ?? t.goal) : '');
         goalValue.replaceWith(value);
         goalValue = value;
         const notes = t?.notes ?? [];

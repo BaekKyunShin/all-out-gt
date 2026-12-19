@@ -134,18 +134,37 @@ describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
   it('받는 중: 목표 자리에 빈 막대 — 「이번 주행이 첫 기록이 됩니다」라고 말하지 않는다', () => {
     m.load = loading;
     openChallenge();
-    expect(shown(goal())).toBe(true);
+    expect(seen()).toBe(true);
     expect(text('.mn-setup__goal-k')).toBe('목표');
     expect(m.$('.mn-setup__goal-body')!.getAttribute('aria-busy')).toBe('true');
     expect(goal().querySelector('.mn-setup__goal-v .k-skel')).not.toBeNull();
     expect(goal().textContent).toBe('목표');
   });
 
-  it('못 받음(사본도 없음): 목표 칸을 감춘다', () => {
+  /** 목표 줄이 보이는가(못 받음이면 자리는 남기고 보이지 않게 둔다 — visibility). */
+  const seen = (): boolean => shown(goal()) && getComputedStyle(goal()).visibility === 'visible';
+
+  it('못 받음(사본도 없음): 목표 칸을 감춘다(읽어 주지도 않는다)', () => {
     m.load = failed;
     openChallenge();
-    expect(shown(goal())).toBe(false);
+    expect(seen()).toBe(false);
+    expect(m.$('.mn-setup__goal-body')!.hasAttribute('aria-busy')).toBe(false);
     expect(m.$('.mn-setup')!.textContent).not.toContain('첫 기록');
+  });
+
+  it('받는 중 → 못 받음: 목표 줄은 보이지 않게 되어도 자리는 그대로 — 위 칸이 내려앉지 않는다', async () => {
+    m.load = loading;
+    openChallenge();
+    await settle();
+    const before = goal().getBoundingClientRect();
+    const weather = m.$$('.mn-setup__row')[1]!.getBoundingClientRect();
+    m.setLoad(failed);
+    await settle();
+    expect(seen()).toBe(false);
+    const after = goal().getBoundingClientRect();
+    expect(after.height).toBeCloseTo(before.height, 1);
+    expect(after.top).toBeCloseTo(before.top, 1);
+    expect(m.$$('.mn-setup__row')[1]!.getBoundingClientRect().top).toBeCloseTo(weather.top, 1);
   });
 
   it('받는 중 → 답이 오면 목표만 조용히 채운다(화면 그대로 — 포커스 출발) · 못 받음이면 감추고 다시 받으면 보인다', () => {
@@ -160,9 +179,9 @@ describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
     expect(m.texts('.mn-setup__goal-note')).toEqual(['Mazda RX-7 Spirit R로 세운 기록']);
     expect(m.focused()?.textContent).toBe('출발');
     m.setLoad(failed);
-    expect(shown(goal())).toBe(false);
+    expect(seen()).toBe(false);
     m.setLoad(undefined);
-    expect(shown(goal())).toBe(true);
+    expect(seen()).toBe(true);
     expect(text('.mn-setup__goal-v')).toBe('1:32.410');
   });
 
