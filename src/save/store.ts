@@ -1,5 +1,6 @@
 import type { TimeOfDay, Weather } from '../app/launchParams';
 import { isAssistLevel, type AssistLevel } from '../sim/vehicle/assistLevels';
+import type { DeferredWriter } from './deferredWriter';
 
 export const SAVE_KEY = 'apex-overdrive:save';
 /**
@@ -89,6 +90,22 @@ export interface StorageChange {
 export interface StorageEventSource {
   addEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
   removeEventListener(type: 'storage', listener: (e: StorageChange) => void): void;
+}
+
+/** 계정 사본(GhostStore·RaceStore)의 다른 탭 합치기 일 자리 — 그 키의 쓰기 일(key)과 따로다(listenOtherTabs). 사본을 닫으면 둘 다 버린다. */
+export const pullJob = (key: string): string => `${key}:pull`;
+
+/**
+ * 계정 사본의 다른 탭 듣기: 다른 탭이 그 키를 쓰거나 저장소를 통째로 비우면 합치기(pull)를 쓰개에 맡긴다 — 주행 중이면 주행이 끝날 때
+ * (사본이 1MB 가까이라 그 자리에서 풀면 프레임이 끊긴다). 쓰기 일과는 다른 자리(pullJob)에 둔다 — 쓰기 일을 바꾸면 이벤트보다 먼저 그 원문을
+ * 읽은 이 탭의 미룬 바뀜을 잃는다. 돌려준 함수를 부르면 그만 듣는다.
+ */
+export function listenOtherTabs(target: StorageEventSource, key: string, writer: DeferredWriter, pull: () => void): () => void {
+  const onStorage = (e: StorageChange): void => {
+    if (e.key === null || e.key === key) writer.write(pullJob(key), pull);
+  };
+  target.addEventListener('storage', onStorage);
+  return () => target.removeEventListener('storage', onStorage);
 }
 
 const TIMES: readonly string[] = ['day', 'sunset', 'night'];

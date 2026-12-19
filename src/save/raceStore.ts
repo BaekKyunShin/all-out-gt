@@ -16,7 +16,7 @@ import {
   type RaceCopy,
   type Settled,
 } from './raceCopy';
-import { setItemFreeing, type StorageChange, type StorageEventSource, type StorageLike } from './store';
+import { listenOtherTabs, pullJob, setItemFreeing, type StorageEventSource, type StorageLike } from './store';
 
 /** 서버 「내 기록」 요청 표(beginFetch): 요청을 시작한 차례(ISO — 답은 이 차례로 견준다)와 그때 이미 보낸 판. */
 export interface FetchTicket {
@@ -67,7 +67,7 @@ export class RaceStore {
   close(): void {
     this.persistent = false;
     this.writer.drop(this.key);
-    this.writer.drop(`${this.key}:pull`);
+    this.writer.drop(pullJob(this.key));
   }
 
   /**
@@ -188,17 +188,11 @@ export class RaceStore {
   }
 
   /**
-   * 다른 탭이 이 키를 쓰면(또는 저장소를 비우면) 다시 읽어 합친다(mergeCopies). 합친 것이 저장소 원문과 다르면 쓴다(쓰개로 — 깨진 판도 바로 지운다).
-   * 저장소에 이 키가 없으면(계정 지우기 · 비우기) 합치지도 되살리지도 않는다. 돌려준 함수를 부르면 그만 듣는다.
-   * 합치기도 쓰개에 맡긴다(주행 중이면 주행이 끝날 때 — GhostStore.listen과 같은 자리 `:pull`).
+   * 다른 탭이 이 키를 쓰면(또는 저장소를 비우면) 다시 읽어 합친다(mergeCopies — 쓰개로, listenOtherTabs). 합친 것이 저장소 원문과 다르면 쓴다
+   * (깨진 판도 바로 지운다). 저장소에 이 키가 없으면(계정 지우기 · 비우기) 합치지도 되살리지도 않는다. 돌려준 함수를 부르면 그만 듣는다.
    */
   listen(target: StorageEventSource): () => void {
-    const onStorage = (e: StorageChange): void => {
-      if (e.key !== null && e.key !== this.key) return;
-      this.writer.write(`${this.key}:pull`, () => this.pull());
-    };
-    target.addEventListener('storage', onStorage);
-    return () => target.removeEventListener('storage', onStorage);
+    return listenOtherTabs(target, this.key, this.writer, () => this.pull());
   }
 
   /** 저장소의 최신과 합친다(listen이 쓰개로 부른다). */
