@@ -7,7 +7,7 @@
  * - out: 로그인 전(기억 없음 · 401 · 서버 오류 · 끊김 — 가짜 숫자를 보이지 않는다). 로그인 기억은 게임이 지운다(랜딩은 로그아웃할 때만 지운다).
  * - loading: 기억이 있어 묻는 중. 그리기 전에 머리의 인라인 스크립트가 같은 판정으로 먼저 단다(화면이 「로그인」 → 계정 메뉴로 튀지 않게).
  *   이 스크립트가 맡으면 html[data-auth-live]를 단다 — 없으면 인라인 스크립트가 15초 뒤 out으로 되돌린다(JS가 못 왔을 때의 안전장치).
- * - in: 서버가 답한 계정과 트랙별 최고 랩.
+ * - in: 서버가 답한 계정과 서킷별 최고 랩(레이스 · 기록 도전).
  */
 import { ACCOUNT_KEY, asAccount } from '../src/online/account';
 import { isRecord, parseJson } from '../src/online/json';
@@ -22,6 +22,13 @@ const TRACKS: [id: TrackId, ko: string][] = [
 ];
 export type TrackId = 'coast' | 'city';
 
+/** 서킷마다 보이는 두 값과 순서(내 기록 표의 열 — 이름은 게임 「기록」 화면의 「기록 도전」 줄과 같은 말). */
+const KINDS: [kind: LapKind, ko: string][] = [
+  ['race', '레이스'],
+  ['challenge', '기록 도전'],
+];
+export type LapKind = 'race' | 'challenge';
+
 /** 한 랩이 이보다 길면 깨진 값으로 본다(한 시간). */
 export const LAP_MAX_MS = 3_600_000;
 
@@ -30,22 +37,26 @@ export const RECORDS_URL = '/api/records?inputs=0';
 /** 답을 이만큼 기다린다. 넘으면 로그인 전 꼴로(받는 중 빈 막대에 묶이지 않게). */
 const TIMEOUT_MS = 10_000;
 
-export interface Session {
-  nickname: string;
-  /** 계정에 남은 트랙별 최고 랩(ms): 레이스 최고와 지금 물리 버전 기록 도전 최고 중 빠른 것. */
-  laps: Partial<Record<TrackId, number>>;
-}
+/** 계정에 남은 서킷별 최고 랩(ms): 레이스 최고 랩과 기록 도전 최고(지금 물리 버전에서 노면·차 상관없이 가장 빠른 것). */
+export type Session = { nickname: string } & Record<LapKind, Partial<Record<TrackId, number>>>;
+
+/** 랩이 없는 칸의 빈 랩(로그인 전 표의 HTML과 같은 글자 — 읽어 주는 프로그램에는 「기록 없음」). */
+export const NO_LAP = '–:––.–––';
 
 export interface AccountLap {
-  track: TrackId;
-  /** 서킷 이름(한글). */
+  /** 내 기록 표의 칸 이름(data-lap — 「coast:race」 꼴). */
+  key: `${TrackId}:${LapKind}`;
+  /** 서킷 이름(한글 — 표의 줄 이름). */
   name: string;
-  /** 내 기록 카드의 줄 이름표(「<서킷> 최고 랩」 — 로그인 전·받는 중 카드의 HTML과 같다). */
-  label: string;
-  ms: number;
-  /** 1:02.847 꼴. */
-  time: string;
+  /** 「레이스」·「기록 도전」(표의 열 이름). */
+  kindName: string;
+  /** 기록이 없으면 null. */
+  ms: number | null;
+  /** 1:02.847 꼴. 기록이 없으면 null. */
+  time: string | null;
 }
+/** 기록이 있는 칸. */
+type RecordedLap = AccountLap & { ms: number; time: string };
 
 /** 랜딩이 쓰는 저장소 몫: 읽기(로그인 기억)와 로그아웃 때 지우기뿐 — 그 밖에는 쓰지 않는다. */
 type AccountStorage = Pick<Storage, 'getItem' | 'removeItem'>;
@@ -80,23 +91,23 @@ export function getSession(storage: Pick<Storage, 'getItem'> | null, fetchFn: ty
 
 /**
  * 「내 기록」 답(MyRecordsAnswer) → 화면 세션. 모양이 틀리면(객체 아님 · 닉네임 없음 · 줄 목록이 배열 아님) 던지지 않고 null,
- * 틀린 줄 하나는 건너뛴다. 랩은 보이는 서킷만, 깨진 값(parseLap)은 버린다.
+ * 틀린 줄 하나는 건너뛴다. 랩은 보이는 서킷만, 깨진 값(parseLap)은 버린다. 기록 도전은 노면·차 칸 가운데 가장 빠른 것.
  */
 export function sessionFromAnswer(v: unknown): Session | null {
   if (!isRecord(v)) return null;
   const a: Partial<Record<keyof MyRecordsAnswer, unknown>> = v;
   const nickname = cleanNickname(a.nickname);
   if (!nickname || !Array.isArray(a.race) || !Array.isArray(a.challenge)) return null;
-  const laps: Session['laps'] = {};
-  const keep = (trackId: unknown, value: unknown): void => {
+  const s: Session = { nickname, race: {}, challenge: {} };
+  const keep = (kind: LapKind, trackId: unknown, value: unknown): void => {
     const track = TRACKS.find(([id]) => id === trackId)?.[0];
     const ms = parseLap(value);
-    if (track && ms !== null && ms < (laps[track] ?? Infinity)) laps[track] = ms;
+    if (track && ms !== null && ms < (s[kind][track] ?? Infinity)) s[kind][track] = ms;
   };
-  for (const r of a.race) if (isRecord(r)) keep(r.trackId, isRecord(r.best) ? r.best.lapMs : undefined);
-  // 옛 물리 버전 기록 도전은 게임에서도 「업데이트 전 기록」으로 따로 보인다 — 최고 랩에는 세지 않는다
-  for (const r of a.challenge) if (isRecord(r) && r.sim === SIM_VERSION) keep(r.trackId, r.lapMs);
-  return { nickname, laps };
+  for (const r of a.race) if (isRecord(r)) keep('race', r.trackId, isRecord(r.best) ? r.best.lapMs : undefined);
+  // 옛 물리 버전 기록 도전은 게임에서도 「업데이트 전 기록」으로 따로 보인다 — 최고에 세지 않는다
+  for (const r of a.challenge) if (isRecord(r) && r.sim === SIM_VERSION) keep('challenge', r.trackId, r.lapMs);
+  return s;
 }
 
 /**
@@ -140,19 +151,21 @@ export function initialOf(nickname: string): string {
   return first.toUpperCase();
 }
 
-/** 계정 기록: 보이는 서킷 순서대로. */
+/** 계정 기록: 보이는 서킷마다 레이스 · 기록 도전 두 칸, 순서대로(기록 없는 칸도 — 로그인 전 표와 같은 짜임). */
 export function accountLaps(s: Session): AccountLap[] {
-  const out: AccountLap[] = [];
-  for (const [id, name] of TRACKS) {
-    const ms = s.laps[id];
-    if (ms !== undefined) out.push({ track: id, name, label: `${name} 최고 랩`, ms, time: formatLapTime(ms) });
-  }
-  return out;
+  return TRACKS.flatMap(([track, name]) =>
+    KINDS.map(([kind, kindName]): AccountLap => {
+      const ms = s[kind][track] ?? null;
+      return { key: `${track}:${kind}`, name, kindName, ms, time: ms === null ? null : formatLapTime(ms) };
+    }),
+  );
 }
 
-/** 계정 기록 가운데 가장 빠른 랩(기록 띠의 「내 최고 랩」 칸). */
-export function accountBest(s: Session): AccountLap | null {
-  return accountLaps(s).reduce<AccountLap | null>((top, l) => (!top || l.ms < top.ms ? l : top), null);
+/** 계정 기록 가운데 가장 빠른 랩(기록 띠의 「내 최고 랩」 칸 — 두 종류 · 모든 서킷에서). 기록이 없으면 null. */
+export function accountBest(s: Session): RecordedLap | null {
+  return accountLaps(s)
+    .filter((l): l is RecordedLap => l.ms !== null)
+    .reduce<RecordedLap | null>((top, l) => (!top || l.ms < top.ms ? l : top), null);
 }
 
 export interface AuthOptions {

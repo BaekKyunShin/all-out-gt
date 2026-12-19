@@ -178,7 +178,7 @@
         ───────── 첫 화면: 낮은 시네마 띠(사진 셋이 차례로 바뀐다) + 아래에 걸친 기록 띠 ─────────
         사진에는 글을 얹지 않는다. 로고 · 한 줄 · 시작 버튼은 왼쪽 아래 그러데이션 위에 고정이고, 사진만 바뀐다(site/banner.ts).
         차례: 네오 시티의 노을(맥라렌) → 네오 시티의 흰색 부가티 → 크레센트 베이의 노을(사용자 지정, 2026-12-13). 오른쪽 아래 얇은 막대 셋으로 고르고, 옆 버튼으로 멈춘다.
-        기록 띠 두 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(계정 기록 — 로그인했을 때만 보인다).
+        기록 띠 두 칸은 모두 실제 값: 최신 소식(site/news.ts), 내 최고 랩(계정 기록 — 로그인했거나 받는 중일 때만 보인다).
         내 최고 랩 칸은 PC에서만 보인다(휴대폰에는 게임 기록이 없다).
       -->
       <section class="cover" aria-labelledby="hero-title" data-intro>
@@ -233,7 +233,8 @@
           </div>
         </div>
 
-        <!-- 기록 띠: 시작 버튼이 아니다. 두 칸 모두 링크다(최신 소식 · 내 최고 랩). 로그인 전에는 최고 랩 칸을 감춘다(site.css). 칸 높이는 CSS가 미리 잡아 둔다(기록이 채워져도 화면이 밀리지 않게). -->
+        <!-- 기록 띠: 시작 버튼이 아니다. 두 칸 모두 링크다(최신 소식 · 내 최고 랩). 로그인 전에는 최고 랩 칸을 감추고, 내 기록을 받는 중에는
+             칸을 먼저 잡아 값 자리에 빈 막대를 둔다(답이 와도 띠가 한 칸 → 두 칸으로 바뀌지 않게 — site.css). 칸 높이는 CSS가 미리 잡아 둔다(기록이 채워져도 화면이 밀리지 않게). -->
         <ul class="strip" aria-label="최신 소식과 내 최고 랩">
           <li class="strip__cell strip__cell--news">
             <a class="strip__in" href="#news">
@@ -244,6 +245,7 @@
           <li class="strip__cell strip__cell--best hide-touch">
             <a class="strip__in" href="#records" data-best>
               <span class="strip__label" data-best-label>내 최고 랩</span>
+              <span class="skel" aria-hidden="true"></span>
               <span class="strip__value strip__value--text" data-best-time>아직 기록이 없어요</span>
               <span class="strip__sub" data-best-track>한 판 달리면 채워져요</span>
             </a>
@@ -277,28 +279,32 @@
           <header class="card__head">
             <h2 id="records-title" tabindex="-1" data-records-title>내 기록</h2>
           </header>
-          <!-- 기록은 계정에 남는다(서버 「내 기록」 — site/auth.ts). 세 꼴 가운데 html[data-auth]에 맞는 하나만 보인다(site.css).
-               줄 이름표는 셋이 같다(「<서킷> 최고 랩」 — 로그인 후 줄은 site/main.ts가 그린다, site/auth.test.ts가 견준다).
-               로그인 전: 두 서킷 자리(빈 랩) + 한 줄 + 로그인(게임의 계정 화면으로). -->
+          <!-- 기록은 계정에 남는다(서버 「내 기록」 — site/auth.ts). 서킷마다 레이스 최고 랩과 기록 도전 최고(노면·차 상관없이 가장 빠른 것).
+               표는 로그인 전·받는 중·로그인 후가 같은 짜임이라 답이 와도 자리가 움직이지 않는다. 칸마다 html[data-auth]에 맞는 것만 보인다(site.css):
+               로그인 전 빈 랩, 받는 중 빈 막대, 로그인 후 계정 기록(없는 칸은 빈 랩 — site/main.ts가 채운다).
+               줄 이름은 게임 데이터의 서킷 이름에서 「서킷」을 뗀 것(e2e/build.spec.ts), 칸 이름(data-lap)은 site/auth.ts accountLaps와 같다(site/auth.test.ts). -->
+          <table class="laps">
+            <caption class="sr-only">서킷별 최고 랩</caption>
+            <thead>
+              <tr><td aria-hidden="true">최고 랩</td><th scope="col">레이스</th><th scope="col">기록 도전</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">크레센트 베이</th>
+                <td data-lap="coast:race"><span class="skel" aria-hidden="true"></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+                <td data-lap="coast:challenge"><span class="skel" aria-hidden="true"></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">네오 시티</th>
+                <td data-lap="city:race"><span class="skel" aria-hidden="true"></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+                <td data-lap="city:challenge"><span class="skel" aria-hidden="true"></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+              </tr>
+            </tbody>
+          </table>
+          <!-- 로그인 전에만: 한 줄 + 로그인(게임의 계정 화면으로). -->
           <div class="records__guest">
-            <dl class="records__facts is-ghost">
-              <div><dt>크레센트 베이 최고 랩</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
-              <div><dt>네오 시티 최고 랩</dt><dd><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></dd></div>
-            </dl>
             <p class="records__hint">로그인하면 여기에 나와요.</p>
             <a class="btn btn--line records__login" href="/play/?screen=account" data-play>로그인</a>
-          </div>
-          <!-- 받는 중(로그인 기억이 있어 서버에 묻는 동안, html[data-auth='loading']): 같은 자리에 빈 막대. 가짜 숫자는 보이지 않는다. -->
-          <div class="records__wait" aria-hidden="true">
-            <dl class="records__facts">
-              <div><dt>크레센트 베이 최고 랩</dt><dd><span class="skel"></span></dd></div>
-              <div><dt>네오 시티 최고 랩</dt><dd><span class="skel"></span></dd></div>
-            </dl>
-          </div>
-          <!-- 로그인 후: 계정에 남은 트랙별 최고 랩(site/main.ts가 채운다). -->
-          <div class="records__acct">
-            <dl class="records__facts" data-acct-laps></dl>
-            <p class="empty" data-acct-empty hidden>아직 계정에 남은 기록이 없어요. 한 판 달려 보세요.</p>
           </div>
           <p class="records__links"><a href="#guide">조작법 보기</a><a href="#faq-pc" data-open-faq>사양 확인</a></p>
         </section>

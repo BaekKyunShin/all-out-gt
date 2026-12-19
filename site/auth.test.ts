@@ -12,6 +12,7 @@ import {
   initAuth,
   initialOf,
   LAP_MAX_MS,
+  NO_LAP,
   parseLap,
   RECORDS_URL,
   rememberedAccount,
@@ -66,15 +67,15 @@ const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, 
 const fail = (status: number, error = 'server') => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('「내 기록」 답 → 화면 세션(sessionFromAnswer)', () => {
-  it('닉네임과 트랙별 최고 랩: 레이스 최고와 지금 물리 버전 기록 도전 최고 중 빠른 것', () => {
+  it('닉네임과 서킷별 두 값: 레이스 최고 랩 · 기록 도전 최고(지금 물리 버전에서 노면·차 상관없이 가장 빠른 것)', () => {
     const s = sessionFromAnswer(
       answer({
         nickname: ' GT_레이서 ',
         race: [raceRow('coast', 70_000), raceRow('city', 64_905)],
-        challenge: [challengeRow('coast', 68_412), challengeRow('coast', 69_000), challengeRow('city', 66_000)],
+        challenge: [challengeRow('coast', 69_000), { ...challengeRow('coast', 68_412), surface: 'snow', carId: 'ferrari-812' }, challengeRow('city', 66_000)],
       }),
     );
-    expect(s).toEqual({ nickname: 'GT_레이서', laps: { coast: 68_412, city: 64_905 } });
+    expect(s).toEqual({ nickname: 'GT_레이서', race: { coast: 70_000, city: 64_905 }, challenge: { coast: 68_412, city: 66_000 } });
   });
 
   it('옛 물리 버전 기록 도전 · 숨은 트랙(proving) · 완주 못 한 레이스 · 깨진 랩은 세지 않는다', () => {
@@ -84,7 +85,7 @@ describe('「내 기록」 답 → 화면 세션(sessionFromAnswer)', () => {
         challenge: [challengeRow('coast', 50_000, SIM_VERSION - 1), challengeRow('proving', 10_000), challengeRow('city', 0)],
       }),
     );
-    expect(s).toEqual({ nickname: ME.nickname, laps: {} });
+    expect(s).toEqual({ nickname: ME.nickname, race: {}, challenge: {} });
   });
 
   it('모양이 틀린 답은 던지지 않고 세션이 아니다(닉네임 없음 · 줄 목록이 배열이 아님 · 객체가 아님)', () => {
@@ -97,7 +98,7 @@ describe('「내 기록」 답 → 화면 세션(sessionFromAnswer)', () => {
 
   it('줄 하나가 틀린 모양이면 그 줄만 건너뛴다', () => {
     const s = sessionFromAnswer({ ...answer(), race: [null, 'x', { trackId: 'coast', best: 'fast' }, raceRow('city', 64_905)], challenge: [7, { trackId: 'coast' }] });
-    expect(s).toEqual({ nickname: ME.nickname, laps: { city: 64_905 } });
+    expect(s).toEqual({ nickname: ME.nickname, race: { city: 64_905 }, challenge: {} });
   });
 });
 
@@ -128,7 +129,7 @@ describe('getSession: 로그인 기억이 있을 때만 서버에 한 번 묻는
 
   it('답이 오면 세션 — 조작 기록 없이(?inputs=0), 쿠키를 싣고 캐시 없이', async () => {
     const { fetchFn, calls } = server(ok(answer({ race: [raceRow('coast', 63_061)] })));
-    expect(await getSession(signedIn(), fetchFn)).toEqual({ nickname: ME.nickname, laps: { coast: 63_061 } });
+    expect(await getSession(signedIn(), fetchFn)).toEqual({ nickname: ME.nickname, race: { coast: 63_061 }, challenge: {} });
     expect(calls).toHaveLength(1);
     expect(calls[0]![0]).toBe(RECORDS_URL);
     expect(RECORDS_URL).toBe('/api/records?inputs=0');
@@ -309,24 +310,52 @@ describe('화면 도우미', () => {
     expect(initialOf('👍🏽fast')).toBe('👍🏽');
   });
 
-  it('계정 기록: 서킷 순서대로 「<서킷> 최고 랩」 줄, 가장 빠른 랩 하나', () => {
-    const s = { nickname: 'GT_레이서', laps: { city: 64_905, coast: 68_412 } };
-    expect(accountLaps(s).map((l) => [l.label, l.time])).toEqual([
-      ['크레센트 베이 최고 랩', '1:08.412'],
-      ['네오 시티 최고 랩', '1:04.905'],
+  it('계정 기록: 서킷마다 레이스 · 기록 도전 두 칸, 순서대로. 기록 없는 칸도 있다(랩 없음)', () => {
+    const s = { nickname: 'x', race: { coast: 63_061, city: 64_905 }, challenge: { city: 68_412 } };
+    expect(accountLaps(s).map((l) => [l.key, l.name, l.kindName, l.ms, l.time])).toEqual([
+      ['coast:race', '크레센트 베이', '레이스', 63_061, '1:03.061'],
+      ['coast:challenge', '크레센트 베이', '기록 도전', null, null],
+      ['city:race', '네오 시티', '레이스', 64_905, '1:04.905'],
+      ['city:challenge', '네오 시티', '기록 도전', 68_412, '1:08.412'],
     ]);
-    expect(accountBest(s)).toMatchObject({ track: 'city', name: '네오 시티', time: '1:04.905' });
-    expect(accountBest({ nickname: 'x', laps: {} })).toBeNull();
+    expect(accountLaps({ nickname: 'x', race: {}, challenge: {} }).map((l) => l.time)).toEqual([null, null, null, null]);
   });
 
-  it('로그인 전·받는 중 카드(HTML)의 줄 이름표는 로그인 후 줄과 같다(상태가 바뀌어도 이름표가 그대로)', () => {
+  it('가장 빠른 랩 하나(기록 띠): 두 종류 · 모든 서킷에서, 기록 있는 칸만', () => {
+    expect(accountBest({ nickname: 'x', race: { coast: 70_000 }, challenge: { city: 64_905, coast: 69_000 } })).toMatchObject({
+      key: 'city:challenge',
+      name: '네오 시티',
+      kindName: '기록 도전',
+      time: '1:04.905',
+    });
+    expect(accountBest({ nickname: 'x', race: { coast: 63_061 }, challenge: {} })).toMatchObject({ key: 'coast:race', time: '1:03.061' });
+    expect(accountBest({ nickname: 'x', race: {}, challenge: {} })).toBeNull();
+  });
+
+  describe('내 기록 표(site/index.html) — 로그인 전·받는 중·로그인 후가 같은 짜임', () => {
     const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-    const labels = (block: string): string[] => {
-      const part = new RegExp(`<div class="${block}"[^>]*>[\\s\\S]*?</dl>`).exec(html)![0];
-      return [...part.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]!);
-    };
-    const shown = accountLaps({ nickname: 'x', laps: { coast: 1, city: 1 } }).map((l) => l.label);
-    expect(labels('records__guest')).toEqual(shown);
-    expect(labels('records__wait')).toEqual(shown);
+    const table = /<table class="laps"[\s\S]*?<\/table>/.exec(html)?.[0] ?? '';
+    const all = accountLaps({ nickname: 'x', race: {}, challenge: {} });
+
+    it('줄은 서킷 이름, 열은 「레이스」·「기록 도전」, 칸 이름(data-lap)은 계정 기록과 같은 순서', () => {
+      const rows = [...table.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1]);
+      const cols = [...table.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1]);
+      const cells = [...table.matchAll(/data-lap="([^"]+)"/g)].map((m) => m[1]);
+      expect(rows).toEqual([...new Set(all.map((l) => l.name))]);
+      expect(cols).toEqual([...new Set(all.map((l) => l.kindName))]);
+      expect(cells).toEqual(all.map((l) => l.key));
+    });
+
+    it('칸마다 받는 중의 빈 막대와 로그인 전의 빈 랩(–:––.–––, 읽어 주는 프로그램에는 「기록 없음」)', () => {
+      const cells = [...table.matchAll(/<td data-lap="[^"]+">([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+      expect(cells).toHaveLength(all.length);
+      for (const c of cells)
+        expect(c).toBe(`<span class="skel" aria-hidden="true"></span><span class="lap is-none"><span aria-hidden="true">${NO_LAP}</span><span class="sr-only">기록 없음</span></span>`);
+      expect(NO_LAP).toBe('–:––.–––');
+    });
+
+    it('로그인 후에만 쓰던 따로 된 꼴(받는 중 · 로그인 후 목록)과 「기록이 없어요」 문장은 없다', () => {
+      for (const gone of ['records__wait', 'records__acct', 'records__facts', 'data-acct-empty', '아직 계정에 남은 기록이 없어요']) expect(html).not.toContain(gone);
+    });
   });
 });

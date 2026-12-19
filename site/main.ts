@@ -2,7 +2,7 @@
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
 import { mountBanner } from './banner';
-import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
+import { accountBest, accountLaps, initAuth, initialOf, NO_LAP, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
 import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
@@ -48,32 +48,40 @@ const auth = initAuth(
     for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = s ? `${nick} 님` : '';
     for (const el of document.querySelectorAll<HTMLElement>('[data-acct-initial]')) el.textContent = s ? initialOf(nick) : '';
     acctBtn?.setAttribute('aria-label', s ? `${nick} 계정 메뉴` : '계정 메뉴');
-    // 카드 제목은 로그인 전·후 모두 「내 기록」(HTML 그대로 — 닉네임은 머리띠 계정 메뉴에 있다).
+    // 카드 제목은 로그인 전·후 모두 「내 기록」(HTML 그대로 — 닉네임은 머리띠 계정 메뉴에 있다). 표의 칸은 HTML에 늘 있고 값만 바꾼다.
     const laps = s ? accountLaps(s) : [];
-    document.querySelector('[data-acct-laps]')?.replaceChildren(
-      ...laps.map((l) => {
-        const row = document.createElement('div');
-        const dt = document.createElement('dt');
-        const dd = document.createElement('dd');
-        dt.textContent = l.label;
-        dd.textContent = l.time;
-        row.append(dt, dd);
-        return row;
-      }),
-    );
-    const empty = document.querySelector<HTMLElement>('[data-acct-empty]');
-    if (empty) empty.hidden = laps.length > 0;
-    // 「내 기록」을 받는 중(html[data-auth='loading'] — 카드는 빈 막대): 읽어 주는 프로그램에도 알린다.
-    document.getElementById('records')?.setAttribute('aria-busy', String(root.dataset.auth === 'loading'));
+    for (const cell of document.querySelectorAll<HTMLElement>('[data-lap]')) {
+      const lap = cell.querySelector<HTMLElement>('.lap');
+      if (lap) showLap(lap, laps.find((l) => l.key === cell.dataset.lap)?.time ?? null);
+    }
+    // 「내 기록」을 받는 중(html[data-auth='loading'] — 표·기록 띠는 빈 막대): 읽어 주는 프로그램에도 알린다.
+    const busy = String(root.dataset.auth === 'loading');
+    for (const el of document.querySelectorAll('#records, [data-best]')) el.setAttribute('aria-busy', busy);
     showBestLap();
     if (motionOn) refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
   },
   { storage, ask: device.canPlay },
 );
 
+/** 표의 한 칸: 랩(1:02.847), 없으면 로그인 전 표와 같은 빈 랩(–:––.–––, 읽어 주는 프로그램에는 「기록 없음」). */
+function showLap(el: HTMLElement, time: string | null): void {
+  el.classList.toggle('is-none', !time);
+  if (time) {
+    el.textContent = time;
+    return;
+  }
+  const blank = document.createElement('span');
+  const sr = document.createElement('span');
+  blank.setAttribute('aria-hidden', 'true');
+  blank.textContent = NO_LAP;
+  sr.className = 'sr-only';
+  sr.textContent = '기록 없음';
+  el.replaceChildren(blank, sr);
+}
+
 /**
- * 첫 화면 기록 띠의 「내 최고 랩」 칸: 계정 기록 가운데 가장 빠른 랩(1:02.847)과 서킷 이름. 로그인 전에는 칸이 숨는다(site.css).
- * 로그인했는데 기록이 없으면 HTML에 적힌 「아직 기록이 없어요 / 한 판 달리면 채워져요」.
+ * 첫 화면 기록 띠의 「내 최고 랩」 칸: 계정 기록 가운데 가장 빠른 랩(1:02.847)과 어디서 낸 것인지(「크레센트 베이 · 기록 도전」 — 내 기록 표의 줄·열 이름).
+ * 로그인 전에는 칸이 숨고, 받는 중에는 값 자리에 빈 막대(site.css). 로그인했는데 기록이 없으면 HTML에 적힌 「아직 기록이 없어요 / 한 판 달리면 채워져요」.
  */
 function showBestLap(): void {
   const time = document.querySelector<HTMLElement>('[data-best-time]');
@@ -84,7 +92,7 @@ function showBestLap(): void {
   const best = session ? accountBest(session) : null;
   time.textContent = best ? best.time : time.dataset.empty;
   time.classList.toggle('strip__value--text', !best);
-  track.textContent = best ? best.name : track.dataset.empty;
+  track.textContent = best ? `${best.name} · ${best.kindName}` : track.dataset.empty;
 }
 
 function closeMenu(focusBtn: boolean): void {

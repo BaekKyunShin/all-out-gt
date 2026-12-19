@@ -191,7 +191,8 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toMatch(/<html lang="ko" data-font="a" data-auth="out">/);
   expect(html).toMatch(/<a class="gnb__login" href="\/play\/\?screen=account" data-play data-login>/);
   expect(html).toContain('<a class="btn btn--line records__login" href="/play/?screen=account" data-play>로그인</a>');
-  for (const block of ['records__guest', 'records__wait', 'records__acct']) expect(html).toContain(`<div class="${block}"`);
+  expect(html).toContain('<div class="records__guest">');
+  expect(html).toContain('<table class="laps">');
   expect(html).toContain('data-acct-menu hidden');
   // 계정·랭킹은 게임에 있다(온라인 기록판): 로그인·랭킹이 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(랭킹 — 사용자 결정 2026-12-14)을 쓴다.
   expect(html).toContain('기록 도전에는 랭킹이 있어요');
@@ -217,10 +218,12 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
   expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(2);
   expect(strip).not.toContain('마지막 업데이트');
-  // 로그인 전 내 기록: 두 서킷 자리와 빈 랩(이름표 「<서킷> 최고 랩」 — 서킷 이름은 게임 데이터에서 「서킷」을 뗀 것).
-  const ghost = /<dl class="records__facts is-ghost">[\s\S]*?<\/dl>/.exec(html)![0];
-  const lapLabel = (ko: string): string => `${ko.replace(/ 서킷$/, '')} 최고 랩`;
-  expect([...ghost.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1])).toEqual([lapLabel(COAST_CIRCUIT.name.ko), lapLabel(CITY_CIRCUIT.name.ko)]);
+  // 내 기록 표: 줄은 두 서킷(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
+  const laps = /<table class="laps">[\s\S]*?<\/table>/.exec(html)![0];
+  const circuit = (ko: string): string => ko.replace(/ 서킷$/, '');
+  expect([...laps.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual([circuit(COAST_CIRCUIT.name.ko), circuit(CITY_CIRCUIT.name.ko)]);
+  expect([...laps.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual(['레이스', '기록 도전']);
+  expect([...laps.matchAll(/<span class="lap is-none"><span aria-hidden="true">–:––\.–––<\/span>/g)]).toHaveLength(4);
   expect(strip).toContain('아직 기록이 없어요');
   // 날짜는 소식과 같은 꼴(12.12(토)).
   expect(strip).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}">\d{1,2}\.\d{1,2}\([일월화수목금토]\)<\/time>/);

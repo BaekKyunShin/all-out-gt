@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { ACCOUNT_KEY } from '../src/online/account';
-import type { RaceResult } from '../src/online/types';
+import type { MyRecordsAnswer, RaceResult } from '../src/online/types';
+import { SIM_VERSION } from '../src/sim/version';
 import { dropAccount, ORIGIN, PASSWORD, signUp } from './account';
 
 // 랜딩(배포 `/`, site/ — 포털형). 검색으로 들어온 사람이 버튼 한 번으로 게임에 들어가는지 본다.
@@ -34,12 +35,14 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await expect(page.locator('main a.cta[data-play]')).toHaveCount(2);
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('.records__guest')).toBeVisible();
-  await expect(page.locator('.records__wait')).toBeHidden();
-  await expect(page.locator('.records__acct')).toBeHidden();
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(4);
+  await expect(page.locator('.records .skel').first()).toBeHidden();
   // 머리띠 「게임 시작」은 히어로 버튼을 지나 스크롤하면 나타난다.
   await expect(page.locator('.gnb__start')).toBeHidden();
   await page.locator('#guide').scrollIntoViewIfNeeded();
   await expect(page.locator('.gnb__start')).toBeVisible();
+  // 머리띠는 불투명하다: 반투명하면 스크롤한 뒤 히어로 제목이 메뉴 글자 뒤로 비친다(3.6 검토).
+  expect(await page.locator('.gnb').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(13, 15, 18)');
   await page.evaluate(() => scrollTo(0, 0));
   // 로그인 기억이 없으면 서버에 묻지 않는다.
   expect(api).toEqual([]);
@@ -204,39 +207,70 @@ test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('.records__guest')).toBeVisible();
   await expect(page.locator('.gnb__login')).toBeVisible();
+  // 받는 중에 잡아 둔 최고 랩 칸은 손님 답이면 다시 감춘다(로그인 전 꼴은 최신 소식 한 칸).
+  await expect(page.locator('.strip__cell--best')).toBeHidden();
   expect(api).toEqual(['/api/records?inputs=0']);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBe(memory);
 });
 
-test('로그인한 사람: 서버 「내 기록」으로 닉네임과 트랙별 최고 랩, 계정 메뉴(Esc·바깥 누르기·Tab에 닫힘), 로그아웃하면 로그인 전으로', async ({ page }) => {
+test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 레이스·기록 도전 최고, 계정 메뉴(Esc·바깥 누르기·Tab에 닫힘), 로그아웃하면 로그인 전으로', async ({ page }) => {
   const me = await signUp(page);
   const race: RaceResult = { id: randomUUID(), trackId: 'coast', carId: 'mclaren-720s', timeOfDay: 'day', weather: 'clear', bestLapMs: 63_061, won: true, distanceKm: 10 };
   expect((await page.request.post('/api/race', { data: race, headers: { Origin: ORIGIN } })).status()).toBe(200);
-  // 답을 붙잡아 받는 중 꼴을 본다: 같은 자리의 빈 막대, 「로그인」은 내보이지 않고, 최고 랩 칸도 아직 없다.
+  // 답을 붙잡아 받는 중 꼴을 본다: 같은 자리의 빈 막대, 「로그인」은 내보이지 않고, 기록 띠의 최고 랩 칸은 자리를 먼저 잡고 값 자리에 빈 막대
+  // (답이 오면 칸이 생겨 띠가 1칸 → 2칸으로 바뀌지 않게).
+  // 서버 답에 기록 도전 줄 하나를 덧붙인다: 검증된 기록 도전을 서버에 올리면 랭킹에도 올라, 같은 서버를 쓰는 랭킹 시험의 1위 확인을 흔든다.
+  const cityChallenge: MyRecordsAnswer['challenge'][number] = { sim: SIM_VERSION, trackId: 'city', surface: 'wet', carId: 'mazda-rx7', assists: 0, lapMs: 62_500, date: '2026-12-19T00:00:00.000Z' };
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await page.route('**/api/records?inputs=0', async (route) => {
     await held;
-    await route.continue();
+    const res = await route.fetch();
+    const body = (await res.json()) as MyRecordsAnswer;
+    await route.fulfill({ response: res, json: { ...body, challenge: [...body.challenge, cityChallenge] } });
   });
   const api = apiCalls(page);
   await page.goto('/');
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-auth', 'loading');
-  await expect(page.locator('.records__wait')).toBeVisible();
+  const cells = page.locator('.laps [data-lap]');
+  await expect(cells).toHaveCount(4);
+  for (const c of await cells.all()) {
+    await expect(c.locator('.skel')).toBeVisible();
+    await expect(c.locator('.lap')).toBeHidden();
+  }
+  const tableBox = await page.locator('.laps').boundingBox();
   await expect(page.locator('.records__guest')).toBeHidden();
   await expect(page.locator('.gnb__login')).toBeHidden();
-  await expect(page.locator('.strip__cell--best')).toBeHidden();
+  const best = page.locator('.strip__cell--best');
+  await expect(best).toBeVisible();
+  await expect(best.locator('.strip__label')).toHaveText('내 최고 랩');
+  await expect(best.locator('.skel')).toBeVisible();
+  await expect(page.locator('[data-best-time]')).toBeHidden();
+  await expect(page.locator('[data-best-track]')).toBeHidden();
+  const stripCols = () => page.locator('.strip').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  expect(await stripCols()).toBe(2);
   release();
   await expect(html).toHaveAttribute('data-auth', 'in');
   expect(api).toEqual(['/api/records?inputs=0']);
   await expect(page.locator('[data-records-title]')).toHaveText('내 기록');
   await expect(page.locator('[data-acct-name]')).toHaveText(`${me.nickname} 님`);
-  const laps = page.locator('[data-acct-laps] > div');
-  await expect(laps).toHaveCount(1);
-  await expect(laps.first()).toHaveText('크레센트 베이 최고 랩1:03.061');
-  await expect(page.locator('[data-best-time]')).toHaveText('1:03.061');
-  await expect(page.locator('[data-best-track]')).toHaveText('크레센트 베이');
+  // 로그인 후 표도 같은 짜임(서킷 × 레이스 · 기록 도전): 기록 없는 칸은 로그인 전과 같은 빈 랩(읽어 주는 프로그램에는 「기록 없음」).
+  // 받는 중과 표 크기가 같다(답이 와도 아래가 밀리지 않는다).
+  const lapOf = (key: string) => page.locator(`[data-lap="${key}"] .lap`);
+  await expect(lapOf('coast:race')).toHaveText('1:03.061');
+  await expect(lapOf('city:challenge')).toHaveText('1:02.500');
+  await expect(lapOf('coast:race')).not.toHaveClass(/is-none/);
+  for (const key of ['coast:challenge', 'city:race']) await expect(lapOf(key)).toHaveText('–:––.–––기록 없음');
+  const after = (await page.locator('.laps').boundingBox())!;
+  expect(Math.abs(after.height - tableBox!.height)).toBeLessThan(0.5);
+  await expect(page.locator('.records .skel').first()).toBeHidden();
+  await expect(page.locator('.records__guest')).toBeHidden();
+  await expect(best.locator('.skel')).toBeHidden();
+  // 기록 띠는 두 종류 · 모든 서킷에서 가장 빠른 랩 하나와 그 자리(표의 줄 · 열 이름).
+  await expect(page.locator('[data-best-time]')).toHaveText('1:02.500');
+  await expect(page.locator('[data-best-track]')).toHaveText('네오 시티 · 기록 도전');
+  expect(await stripCols()).toBe(2);
   await expect(page.locator('.gnb__login')).toBeHidden();
 
   const btn = page.locator('[data-acct-btn]');
@@ -274,6 +308,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 트랙별 
   await expect(page.locator('[data-toast]')).toHaveText('로그아웃했어요');
   await expect(page.locator('.gnb__login')).toBeFocused();
   await expect(page.locator('.strip__cell--best')).toBeHidden();
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(4);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBeNull();
   expect(api).toEqual(['/api/records?inputs=0', '/api/records?inputs=0', '/api/logout']);
   // 시험 계정 지우기(로그아웃한 쿠키를 다시 받아)

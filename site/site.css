@@ -359,7 +359,8 @@ html[data-platform='touch'] .only-touch {
   z-index: 50;
   height: var(--gnb-h);
   border-bottom: 1px solid transparent;
-  background: rgba(13, 15, 18, 0.94);
+  /* 불투명: 반투명하면 스크롤한 뒤 히어로 제목이 메뉴 글자 뒤로 비친다(3.6 검토). */
+  background: var(--bg);
   transition: border-color 0.2s var(--ease-out);
 }
 .gnb.is-scrolled {
@@ -971,11 +972,19 @@ html.js .band__pause:not([hidden]) {
 .strip__cell + .strip__cell {
   border-left: 1px solid var(--line);
 }
-html:not([data-auth='in']) .strip {
+/* 로그인 전에는 최고 랩 칸을 감춘다. 받는 중(loading)에는 칸을 먼저 잡아 두고 값 자리에 빈 막대 — 답이 오면 막대 자리에 랩이 들어온다. */
+html[data-auth='out'] .strip {
   grid-template-columns: minmax(0, 1fr);
 }
-html:not([data-auth='in']) .strip__cell--best {
+html[data-auth='out'] .strip__cell--best {
   display: none;
+}
+/* 받는 중 값 자리의 빈 막대(띠의 값 글자 22px × 1.35 한 줄과 같은 높이). 띠 바탕이 카드 색이라 한 단 밝게. */
+.strip .skel {
+  width: 132px;
+  height: 18px;
+  margin: calc((22px * 1.35 - 18px) / 2) 0;
+  background-image: linear-gradient(90deg, var(--card-2) 0%, var(--line-2) 50%, var(--card-2) 100%);
 }
 /* 칸 높이를 미리 잡는다(이름 한 줄 + 값 두 줄 + 설명 한 줄). 기록이 채워지거나 로그인 상태가 바뀌어도 화면이 밀리지 않는다. */
 .strip__in {
@@ -1035,30 +1044,27 @@ html.intro .strip__cell {
 }
 
 /*
- * 내 기록(기록은 계정에 — site/auth.ts): html[data-auth]에 맞는 꼴 하나만. 로그인 전 .records__guest(빈 랩 + 한 줄 + 로그인),
- * 받는 중 .records__wait(같은 자리에 빈 막대), 로그인 후 .records__acct(계정 기록). 스크립트가 없으면 HTML의 out(로그인 전).
+ * 내 기록(기록은 계정에 — site/auth.ts): 서킷 × (레이스 · 기록 도전) 표 하나. 로그인 전·받는 중·로그인 후가 같은 짜임이고 칸 안의 것만 바뀐다:
+ * 로그인 전 빈 랩(–:––.–––) + 아래 .records__guest(한 줄 + 로그인), 받는 중 빈 막대, 로그인 후 계정 기록. 스크립트가 없으면 HTML의 out(로그인 전).
  */
-.records__guest,
-.records__wait,
-.records__acct {
+.records__guest {
   display: none;
   flex-direction: column;
   gap: 20px;
+  margin-top: 20px;
 }
-html[data-auth='out'] .records__guest,
-html[data-auth='loading'] .records__wait,
-html[data-auth='in'] .records__acct {
+html[data-auth='out'] .records__guest {
   display: flex;
 }
 .records__login {
   align-self: flex-start;
 }
-/* 빈 막대: 랩 글자(17px × 1.45) 한 줄과 같은 높이. 빛이 천천히 지나간다(움직임을 줄이면 멈춘 막대). */
+/* 빈 막대(받는 중에만): 랩 글자(17px × 1.45) 한 줄과 같은 높이. 빛이 천천히 지나간다(움직임을 줄이면 멈춘 막대). 값은 그동안 숨는다. */
 .skel {
-  display: block;
-  width: 104px;
+  display: none;
+  width: 72px;
   height: 14px;
-  margin: 5px 0 6px;
+  margin: calc((17px * 1.45 - 14px) / 2) 0;
   border-radius: 2px;
   background: linear-gradient(90deg, var(--card) 0%, var(--card-2) 50%, var(--card) 100%) 0 0 / 300% 100%;
   animation: skel 1.4s linear infinite;
@@ -1075,6 +1081,14 @@ html[data-auth='in'] .records__acct {
   .skel {
     animation: none;
   }
+}
+html[data-auth='loading'] .skel {
+  display: block;
+}
+html[data-auth='loading'] .laps .lap,
+html[data-auth='loading'] [data-best-time],
+html[data-auth='loading'] [data-best-track] {
+  display: none;
 }
 .textbtn {
   min-height: 44px;
@@ -1216,23 +1230,46 @@ html[data-platform='touch'] .news {
   font-size: 13px;
   line-height: 1.4;
 }
-.records__facts {
-  display: grid;
-  gap: 12px;
+/* 줄 = 서킷, 열 = 레이스 · 기록 도전. 머리 줄과 서킷 이름은 작은 회색 글자, 랩은 본문보다 큰 숫자(자릿수 폭이 같은 숫자). 줄 사이는 소식 목록처럼 가는 선. */
+.laps {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
 }
-.records__facts dt {
+.laps th,
+.laps td {
+  padding: 10px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+.laps thead > tr > * {
+  padding-top: 0;
   color: var(--text-3);
   font-size: 13px;
+  font-weight: 600;
   line-height: 1.4;
 }
-.records__facts dd {
+.laps thead > tr > :first-child {
+  width: 40%;
+}
+.laps tbody tr {
+  border-top: 1px solid var(--line);
+}
+.laps tbody th {
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.laps .lap {
+  display: block;
   font-size: 17px;
   font-weight: 600;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
-/* 로그인 전: 두 서킷 자리를 먼저 보여 주고 랩은 빈 자리(–:––.–––)로. 로그인하면 같은 자리(같은 이름표)에 숫자가 들어온다. */
-.records__facts.is-ghost dd {
+/* 기록 없는 칸(로그인 전은 모두): 빈 자리(–:––.–––). 로그인하면 같은 칸에 숫자가 들어온다. */
+.laps .lap.is-none {
   color: var(--text-3);
 }
 .records__hint {
