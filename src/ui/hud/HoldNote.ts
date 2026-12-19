@@ -6,7 +6,7 @@ export const HOLD_NOTE_TEXT = '내 기록을 불러오는 중';
 
 /**
  * 기록 도전 출발 전 신호등을 붙잡은 동안(Game — 1초 넘게)의 한 줄: HUD 신호등 판(.hud-lights — 붙잡는 동안은 숨는다) 자리에 같은 판으로.
- * 빠른 답에는 뜨지 않고, 풀리면 사라진다. HUD 층(.hud) 안에 붙어 메뉴·연출에서 HUD와 같이 숨는다.
+ * 빠른 답에는 뜨지 않고, 풀리면 사라진다. Hud가 들고(setHoldNote) 메뉴·연출에서 HUD와 같이 숨는다.
  */
 export class HoldNote {
   private readonly root: HTMLElement;

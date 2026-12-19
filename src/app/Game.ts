@@ -66,7 +66,6 @@ import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
 import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
-import { HoldNote } from '../ui/hud/HoldNote';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
 import type { GhostStore } from '../save/ghostStore';
@@ -407,12 +406,10 @@ export class Game {
     () => this.recordsLoadOf(this.challenge) === 'loading',
     () => this.frameAt,
   );
-  /** 목표를 기다리는 붙잡기(targetHold)가 시작된 프레임 시각 — 1초 넘게 붙잡으면 신호등 자리에 한 줄(holdNote). 붙잡지 않으면 undefined. */
+  /** 목표를 기다리는 붙잡기(targetHold)가 시작된 프레임 시각 — 1초 넘게 붙잡으면 신호등 자리에 한 줄(Hud.setHoldNote). 붙잡지 않으면 undefined. */
   private holdSince: number | undefined;
   /** 이번 프레임 시각(ms — frame의 time): 출발 전 붙잡기의 시계(내 기록 받기 기다림 · 붙잡기 안내 한 줄). */
   private frameAt = 0;
-  /** 신호등을 오래 붙잡을 때 신호등 자리의 한 줄(「내 기록을 불러오는 중」). */
-  private readonly holdNote: HoldNote;
   /** 기록 도전 처음 안내 카드를 봤는지(App이 저장 값 seen.challengeIntro로 정하고, 카드를 닫으면 참). */
   introSeen = false;
   /** 그 페이지의 첫 기록 도전 판에 큰 조작 안내를 띄웠다(트랙·차를 바꿔 묶음을 새로 만들어도 다시 띄우지 않는다). */
@@ -483,8 +480,6 @@ export class Game {
 
     this.curtain = new Curtain(uiRoot);
     this.hud = new Hud(uiRoot);
-    // HUD 판들과 같은 층(.hud — 메뉴·연출에서 같이 숨는다).
-    this.holdNote = new HoldNote(uiRoot.querySelector<HTMLElement>(':scope > .hud') ?? uiRoot);
     this.onlineRank = new ChallengeRank(this.hud);
     this.loadTrack(def);
     this.hudState.totalLaps = this.laps;
@@ -1178,7 +1173,6 @@ export class Game {
     this.targetHold = false;
     this.recordsWait.cancel();
     this.holdSince = undefined;
-    this.holdNote.set(false);
     this.ghostToken++;
     this.ghost?.hide();
     this.hud.setGhostTag(null);
@@ -2151,7 +2145,7 @@ export class Game {
     // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
     if (this.targetHold) this.holdSince ??= this.frameAt;
     else this.holdSince = undefined;
-    this.holdNote.set(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt));
+    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt));
     if (this.show.clockRunning && !held) session.update(dt);
     const pp = session.entrants[0]!.progress;
     if (!c) {

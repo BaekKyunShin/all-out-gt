@@ -9,6 +9,7 @@ import { ClassSlot, h } from './dom';
 import { DriftMeter } from './DriftMeter';
 import { EdgeFlash } from './EdgeFlash';
 import { GhostTag } from './GhostTag';
+import { HoldNote } from './HoldNote';
 import { LapPanel } from './LapPanel';
 import { Minimap } from './Minimap';
 import { OvertakePop } from './OvertakePop';
@@ -65,6 +66,8 @@ export class Hud {
   private readonly overtakePop: OvertakePop;
   private readonly slipTag: SlipstreamTag;
   private readonly lights: StartLights;
+  /** 기록 도전 출발 전 신호등을 오래 붙잡을 때 그 자리의 한 줄(「내 기록을 불러오는 중」). */
+  private readonly holdNote: HoldNote;
   private readonly results: Results;
   private readonly standings: Standings;
   private readonly ghostTag: GhostTag;
@@ -95,6 +98,7 @@ export class Hud {
     this.overtakePop = new OvertakePop(this.position.root);
     this.slipTag = new SlipstreamTag(this.root);
     this.lights = new StartLights(this.root);
+    this.holdNote = new HoldNote(this.root);
     this.results = new Results(this.root);
     this.challengeResult = new ChallengeResult(this.root);
     this.challengeIntro = new ChallengeIntro(this.root);
@@ -113,6 +117,7 @@ export class Hud {
     if (on) return;
     this.lap.setNote(undefined);
     this.ghostTag.set(null);
+    this.holdNote.set(false);
     this.challengeIntro.hide();
     this.challengeResult.hide();
     this.resultShown.set(false);
@@ -176,6 +181,14 @@ export class Hud {
   /** 출발 신호등: 켜진 등 수, 카운트다운 중인지, 3D 갠트리 신호등이 화면에 잘 보이는지(그러면 HUD 쪽은 숨김). */
   setStart(lightsOn: number, counting: boolean, dt: number, gantryInView = false): void {
     this.lights.update(lightsOn, counting, dt, gantryInView);
+  }
+
+  /**
+   * 기록 도전 출발 전 신호등을 붙잡은 동안의 한 줄(「내 기록을 불러오는 중」 — 붙잡는 동안 숨는 신호등 판 자리). Game이 1초 넘게 붙잡을 때만 켠다.
+   * 같은 값이면 DOM을 건드리지 않는다.
+   */
+  setHoldNote(show: boolean): void {
+    this.holdNote.set(show);
   }
 
   /** 새 레이스: 남은 GO 글자 등을 지운다. */
