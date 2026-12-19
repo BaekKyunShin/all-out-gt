@@ -6,6 +6,7 @@
  * 상태는 html[data-auth="out"|"loading"|"in"] 하나로 보인다(머리띠의 「로그인」 · 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 — site.css).
  * - out: 로그인 전(기억 없음 · 401 · 서버 오류 · 끊김 — 가짜 숫자를 보이지 않는다). 로그인 기억은 게임이 지운다(랜딩은 로그아웃할 때만 지운다).
  * - loading: 기억이 있어 묻는 중. 그리기 전에 머리의 인라인 스크립트가 같은 판정으로 먼저 단다(화면이 「로그인」 → 계정 메뉴로 튀지 않게).
+ *   이 스크립트가 맡으면 html[data-auth-live]를 단다 — 없으면 인라인 스크립트가 15초 뒤 out으로 되돌린다(JS가 못 왔을 때의 안전장치).
  * - in: 서버가 답한 계정과 트랙별 최고 랩.
  */
 import { ACCOUNT_KEY, asAccount } from '../src/online/account';
@@ -70,27 +71,31 @@ export function getSession(storage: Pick<Storage, 'getItem'> | null, fetchFn: ty
     try {
       const res = await fetchFn(RECORDS_URL, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout?.(TIMEOUT_MS) });
       if (!res.ok) return null;
-      const body = parseJson(await res.text());
-      return isRecord(body) ? sessionFromAnswer(body as unknown as MyRecordsAnswer) : null;
+      return sessionFromAnswer(parseJson(await res.text()));
     } catch {
       return null;
     }
   })();
 }
 
-/** 「내 기록」 답 → 화면 세션. 닉네임이 없으면 null. 랩은 보이는 서킷만, 깨진 값(parseLap)은 버린다. */
-export function sessionFromAnswer(a: MyRecordsAnswer): Session | null {
+/**
+ * 「내 기록」 답(MyRecordsAnswer) → 화면 세션. 모양이 틀리면(객체 아님 · 닉네임 없음 · 줄 목록이 배열 아님) 던지지 않고 null,
+ * 틀린 줄 하나는 건너뛴다. 랩은 보이는 서킷만, 깨진 값(parseLap)은 버린다.
+ */
+export function sessionFromAnswer(v: unknown): Session | null {
+  if (!isRecord(v)) return null;
+  const a: Partial<Record<keyof MyRecordsAnswer, unknown>> = v;
   const nickname = cleanNickname(a.nickname);
-  if (!nickname) return null;
+  if (!nickname || !Array.isArray(a.race) || !Array.isArray(a.challenge)) return null;
   const laps: Session['laps'] = {};
-  const keep = (trackId: string, value: unknown): void => {
+  const keep = (trackId: unknown, value: unknown): void => {
     const track = TRACKS.find(([id]) => id === trackId)?.[0];
     const ms = parseLap(value);
     if (track && ms !== null && ms < (laps[track] ?? Infinity)) laps[track] = ms;
   };
-  for (const r of a.race) keep(r.trackId, r.best?.lapMs);
+  for (const r of a.race) if (isRecord(r)) keep(r.trackId, isRecord(r.best) ? r.best.lapMs : undefined);
   // 옛 물리 버전 기록 도전은 게임에서도 「업데이트 전 기록」으로 따로 보인다 — 최고 랩에는 세지 않는다
-  for (const r of a.challenge) if (r.sim === SIM_VERSION) keep(r.trackId, r.lapMs);
+  for (const r of a.challenge) if (isRecord(r) && r.sim === SIM_VERSION) keep(r.trackId, r.lapMs);
   return { nickname, laps };
 }
 
@@ -165,6 +170,7 @@ export interface AuthOptions {
  */
 export function initAuth(onChange: (s: Session | null) => void, opts: AuthOptions): { refresh: () => void; logout: () => Promise<boolean> } {
   const { storage, ask, fetchFn = defaultFetch, root = document.documentElement } = opts;
+  root.dataset.authLive = '';
   let state: 'out' | 'loading' | 'in' | undefined;
   /** 물을 때마다 오른다 — 답은 마지막에 물은 것만 쓴다. */
   let asked = 0;

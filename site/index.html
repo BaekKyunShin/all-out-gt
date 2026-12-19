@@ -28,10 +28,14 @@
         if (/^mac/i.test(os)) d.dataset.mac = '1'; // 맥 자판은 Backspace 자리에 delete라고 적혀 있다(src/ui/kit/platform.ts)
         // 로그인 상태(site/auth.ts)는 html[data-auth]에 있다(HTML은 로그인 전 out). 게임의 로그인 기억(번호·닉네임 — src/online/account.ts
         // asAccount와 같은 판정)이 있는 PC면 「내 기록」을 묻는 동안의 꼴(loading)로 먼저 그린다. 답은 site/auth.ts가 받는다.
+        // 랜딩 JS가 못 오거나 실패해도 빈 막대·숨은 「로그인」이 남지 않게, 15초 뒤 JS가 맡지 않았으면(html[data-auth-live] 없음) 로그인 전으로.
         var acct = null;
         try { acct = JSON.parse(localStorage.getItem('apex-overdrive:account') || 'null'); } catch (e) {}
         if (d.dataset.platform === 'desktop' && acct && typeof acct === 'object' && typeof acct.nickname === 'string' && acct.nickname.trim() &&
-          Number.isSafeInteger(acct.id) && acct.id > 0) d.dataset.auth = 'loading';
+          Number.isSafeInteger(acct.id) && acct.id > 0) {
+          d.dataset.auth = 'loading';
+          setTimeout(function () { if (d.dataset.authLive === undefined) d.dataset.auth = 'out'; }, 15000);
+        }
         // 첫 화면 등장(site/motion.ts): 움직임을 줄이지 않은 화면에서, 이 탭에서 처음 열 때만 띠 위 글과 기록 띠 칸을 미리 숨긴다.
         // 스크립트가 늦거나 실패해도 1.2초 뒤에는 보인다(그 뒤에 온 스크립트는 등장을 건너뛴다).
         var seen = false;

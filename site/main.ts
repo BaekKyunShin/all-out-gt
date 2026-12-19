@@ -33,13 +33,17 @@ function applyLastCar(): string | undefined {
 
 // ── 로그인 상태와 내 기록(site/auth.ts — 서버 「내 기록」): 머리띠 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 ──
 let session: Session | null = null;
+/** 지금 그린 계정(상태 · 닉네임). 다시 물은 답이 같은 계정이면 열린 계정 메뉴를 닫지 않는다(뒤로 가기로 돌아와 연 메뉴의 초점이 숨은 곳에 떨어지지 않게). */
+let shownAccount = '';
 let motionOn = false;
 const acctBtn = document.querySelector<HTMLButtonElement>('[data-acct-btn]');
 const acctMenu = document.querySelector<HTMLElement>('[data-acct-menu]');
 const auth = initAuth(
   (s) => {
     session = s;
-    closeMenu(false);
+    const account = `${root.dataset.auth}:${s?.nickname ?? ''}`;
+    if (account !== shownAccount) closeMenu(false);
+    shownAccount = account;
     const nick = s?.nickname ?? '';
     for (const el of document.querySelectorAll<HTMLElement>('[data-acct-name]')) el.textContent = s ? `${nick} 님` : '';
     for (const el of document.querySelectorAll<HTMLElement>('[data-acct-initial]')) el.textContent = s ? initialOf(nick) : '';

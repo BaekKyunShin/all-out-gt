@@ -258,15 +258,24 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 트랙별 
   await page.locator('[data-acct-close]').click();
   await expect(page.locator('#records-title')).toBeFocused();
 
-  // 로그아웃: 게임과 같은 서버 로그아웃 → 로그인 기억을 지우고 로그인 전으로(초점은 「로그인」에).
+  // 뒤로 가기로 돌아와(bfcache) 다시 물은 답이 같은 계정이면 열어 둔 계정 메뉴는 닫히지 않는다(초점도 메뉴 안에).
   await btn.click();
+  await expect(page.locator('[data-acct-close]')).toBeFocused();
+  const again = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/records');
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await again;
+  await page.waitForTimeout(200);
+  await expect(menu).toBeVisible();
+  await expect(page.locator('[data-acct-close]')).toBeFocused();
+
+  // 로그아웃: 게임과 같은 서버 로그아웃 → 로그인 기억을 지우고 로그인 전으로(초점은 「로그인」에).
   await page.locator('[data-logout]').click();
   await expect(html).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('[data-toast]')).toHaveText('로그아웃했어요');
   await expect(page.locator('.gnb__login')).toBeFocused();
   await expect(page.locator('.strip__cell--best')).toBeHidden();
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBeNull();
-  expect(api).toEqual(['/api/records?inputs=0', '/api/logout']);
+  expect(api).toEqual(['/api/records?inputs=0', '/api/records?inputs=0', '/api/logout']);
   // 시험 계정 지우기(로그아웃한 쿠키를 다시 받아)
   expect((await page.request.post('/api/login', { data: { nickname: me.nickname, password: PASSWORD }, headers: { Origin: ORIGIN } })).status()).toBe(200);
   await dropAccount(page);

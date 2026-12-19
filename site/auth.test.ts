@@ -87,9 +87,17 @@ describe('「내 기록」 답 → 화면 세션(sessionFromAnswer)', () => {
     expect(s).toEqual({ nickname: ME.nickname, laps: {} });
   });
 
-  it('닉네임이 없으면 세션이 아니다(서버 답이 아닌 것)', () => {
+  it('모양이 틀린 답은 던지지 않고 세션이 아니다(닉네임 없음 · 줄 목록이 배열이 아님 · 객체가 아님)', () => {
     expect(sessionFromAnswer({ ...answer(), nickname: '  ' })).toBeNull();
-    expect(sessionFromAnswer({ ...answer(), nickname: 3 } as unknown as MyRecordsAnswer)).toBeNull();
+    expect(sessionFromAnswer({ ...answer(), nickname: 3 })).toBeNull();
+    expect(sessionFromAnswer({ ...answer(), race: undefined })).toBeNull();
+    expect(sessionFromAnswer({ ...answer(), challenge: {} })).toBeNull();
+    for (const v of [null, undefined, 'x', 3, [answer()]]) expect(sessionFromAnswer(v), String(v)).toBeNull();
+  });
+
+  it('줄 하나가 틀린 모양이면 그 줄만 건너뛴다', () => {
+    const s = sessionFromAnswer({ ...answer(), race: [null, 'x', { trackId: 'coast', best: 'fast' }, raceRow('city', 64_905)], challenge: [7, { trackId: 'coast' }] });
+    expect(s).toEqual({ nickname: ME.nickname, laps: { city: 64_905 } });
   });
 });
 
@@ -221,11 +229,12 @@ describe('initAuth: html[data-auth]와 화면 세션', () => {
 });
 
 describe('그리기 전 인라인 스크립트(site/index.html)도 같은 판정', () => {
-  /** 머리의 인라인 스크립트를 브라우저 흉내 속에서 돌려 html[data-auth]를 본다(그린 뒤 initAuth가 같은 값으로 이어 간다). */
-  function inlineAuth(items: Record<string, unknown>, userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'): string | undefined {
+  /** 머리의 인라인 스크립트를 브라우저 흉내 속에서 돌린다(html 흉내와 스크립트가 건 시계). */
+  function runInline(items: Record<string, unknown>, userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)') {
     const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
     const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!.replace('%GAME_PARAMS%', '[]');
-    const root = { classList: { add() {}, remove() {} }, dataset: {} as Record<string, string>, style: {} };
+    const root = { classList: { add() {}, remove() {} }, dataset: {} as DOMStringMap, style: {} };
+    const timers: [fn: () => void, ms: number][] = [];
     runInNewContext(code, {
       document: { documentElement: root },
       location: { pathname: '/', search: '', hash: '' },
@@ -234,10 +243,12 @@ describe('그리기 전 인라인 스크립트(site/index.html)도 같은 판정
       navigator: { userAgent, platform: 'MacIntel' },
       localStorage: memory(items),
       sessionStorage: { getItem: () => '1' },
-      setTimeout: () => 0,
+      setTimeout: (fn: () => void, ms: number) => timers.push([fn, ms]),
     });
-    return root.dataset.auth;
+    return { root, timers };
   }
+  /** html[data-auth](그린 뒤 initAuth가 같은 값으로 이어 간다). */
+  const inlineAuth = (items: Record<string, unknown>, userAgent?: string): string | undefined => runInline(items, userAgent).root.dataset.auth;
 
   const cases: [string, Record<string, unknown>][] = [
     ['기억 없음', {}],
@@ -256,6 +267,25 @@ describe('그리기 전 인라인 스크립트(site/index.html)도 같은 판정
 
   it('휴대폰은 기억이 있어도 받는 중으로 그리지 않는다(묻지 않는다)', () => {
     expect(inlineAuth({ [ACCOUNT_KEY]: ME }, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148')).toBeUndefined();
+  });
+
+  it('랜딩 JS가 못 오거나 멈추면 15초 뒤 로그인 전(out)으로 되돌린다 — 빈 막대·숨은 「로그인」이 남지 않게', () => {
+    const { root, timers } = runInline({ [ACCOUNT_KEY]: ME });
+    expect(root.dataset.auth).toBe('loading');
+    expect(timers.map(([, ms]) => ms)).toEqual([15_000]);
+    timers[0]![0]();
+    expect(root.dataset.auth).toBe('out');
+    // 기억이 없으면 시계도 없다
+    expect(runInline({}).timers).toEqual([]);
+  });
+
+  it('랜딩 JS가 맡았으면(initAuth) 그 시계는 아무것도 바꾸지 않는다 — 답을 기다리는 중이어도', () => {
+    const { root, timers } = runInline({ [ACCOUNT_KEY]: ME });
+    const pending = new Promise<Response>(() => {});
+    initAuth(() => {}, { storage: signedIn(), ask: true, fetchFn: (() => pending) as unknown as typeof fetch, root });
+    expect(root.dataset.auth).toBe('loading');
+    timers[0]![0]();
+    expect(root.dataset.auth).toBe('loading');
   });
 });
 
