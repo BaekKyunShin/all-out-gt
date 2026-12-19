@@ -8,6 +8,7 @@ import type { MyChallengeRow, MyRecordsAnswer } from '../online/types';
 import { accountKey } from '../save/accountKeys';
 import { DeferredWriter } from '../save/deferredWriter';
 import { GhostStore, needsRebuild, type GhostEntry } from '../save/ghostStore';
+import { RaceStore } from '../save/raceStore';
 import { bareFixtureEntry } from '../save/ghostTestKit';
 import { encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
 import fixture from '../sim/race/lapFixture.json';
@@ -134,9 +135,11 @@ const BARE_ROW = rowOf(bareFixtureEntry());
 
 /**
  * 꽉 찬 계정 사본을 넣어 둔다: 해안·도심 여섯 칸 × 차 12대의 서버 줄(조작 기록 있음 — 차 항목 72개)과 여섯 칸 모두 움직임 있는 칸 최고.
- * 해안·마름 칸 최고는 고정본보다 느리다(BARE_ROW가 오면 밀려난다).
+ * 해안·마름 칸 최고는 고정본보다 느리다(BARE_ROW가 오면 밀려난다). 서버 답을 이미 받은 사본이다(레이스 사본도 받음 — 출발 전 「내 기록」 기다림이 없다).
  */
 function seedFull(): void {
+  const race = new RaceStore(localStorage, accountKey(ME.id, 'race'), new DeferredWriter(() => false));
+  expect(race.applyServer([], race.beginFetch())).toBe(true);
   const store = new GhostStore(localStorage, KEY, new DeferredWriter(() => false));
   const slots = ['coast', 'city'].flatMap((trackId) => SURFACES.map((surface): [string, Surface] => [trackId, surface]));
   for (const [trackId, surface] of slots) {
@@ -258,7 +261,7 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
 describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(다른 PC에서 처음 로그인 — 이 PC에 사본이 없다)', () => {
   /**
    * 「내 기록」 받기만 붙잡아 둔(release까지 — 답은 해안·마름 칸 최고 하나, 고정본의 움직임 없는 기록) 다른 PC에서 주소로 바로 기록 도전을 열고,
-   * 받기가 시작돼 출발 전에 신호등을 붙잡을 때까지 넘긴다. 주소로 바로 연 판: 받기는 첫 프레임 뒤에 잇는다(App.start) — 그 전에는 붙잡을 것이 없다.
+   * 받기를 잇는다. 주소로 바로 연 판: 받기는 첫 프레임 뒤에 잇는다(App.start) — 아직 받지 않은 사본이라 그 전(idle) 첫 프레임부터 붙잡는다.
    */
   async function heldStart(): Promise<{ a: App; g: Inside; ui: HTMLElement; release: () => void }> {
     let release!: () => void;
@@ -274,10 +277,13 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
     const { a, g, ui } = open(`?mode=challenge&${SAME_CAR}&${COND}&cine=0`);
     expect(g.targetHold).toBe(false);
     await frames(g, () => false, 1);
+    expect(a.sync.status).toBe('idle');
+    expect(g.targetHold, '받기가 아직 시작되지 않았어도 첫 프레임부터 붙잡는다').toBe(true);
+    expect(ui.querySelector('.hud-tower')?.textContent, '그 사이 「첫 기록」이 비치지 않는다').not.toContain('첫 기록');
     void a.sync.sync();
     await wait(0);
-    await frames(g, () => g.targetHold, 3, undefined, 5);
-    expect(g.targetHold, '받기가 시작되자 출발 전이라 붙잡았다').toBe(true);
+    await frames(g, () => false, 1, undefined, 5);
+    expect(g.targetHold, '받기가 시작돼도 그대로 붙잡는다').toBe(true);
     return { a, g, ui, release };
   }
   /** 이 게임 UI의 타워 글(「첫 기록」 메모가 있나)과 신호등 자리 한 줄(「내 기록을 불러오는 중」) — 앞 시험의 게임 UI도 문서에 남아 있다. */
@@ -333,6 +339,20 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
     await frames(g, () => false, 5, undefined, 5);
     expect(g.challenge?.opponent).toBeUndefined();
     expect(g.challenge?.targetUnknown).toBe(true);
+    expect(tower(ui)).not.toContain('첫 기록');
+
+    // 메뉴로 → 쉬는 프레임에 받은 칸 최고를 되살린다 → 같은 차·트랙·날씨로 다시 출발: 묶음은 다시 쓰지만(reset) 새 칸 최고와 겨룬다
+    const bundle = g.challenge;
+    const copy = a.records.current!.ghosts;
+    a.game.showMenu();
+    const rebuilt = await frames(g, () => !needsRebuild(copy.slot('coast', 'dry')!.best!), 600, undefined, 5);
+    expect(needsRebuild(copy.slot('coast', 'dry')!.best!), `메뉴 프레임 ${rebuilt}개 안에 되살렸다`).toBe(false);
+    a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
+    await frames(g, () => false, 3, undefined, 5);
+    expect(g.challenge, '같은 설정이라 묶음을 다시 쓴다').toBe(bundle);
+    expect(g.targetHold, '이미 받았고 되살려 붙잡지 않는다').toBe(false);
+    expect(g.challenge?.opponent?.lapMs).toBe(fixture.lapMs);
+    expect(g.challenge?.targetUnknown).toBe(false);
     expect(tower(ui)).not.toContain('첫 기록');
   });
 });

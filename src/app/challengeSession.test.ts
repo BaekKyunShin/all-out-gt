@@ -5,7 +5,7 @@ import { resolveConditions } from '../data/conditions';
 import { PROVING_GROUND } from '../data/tracks/proving';
 import { carBestOf, needsRebuild, type GhostEntry, type GhostStore } from '../save/ghostStore';
 import { GHOSTS_KEY, testGhosts } from '../save/ghostTestKit';
-import { MemStorage } from '../save/storageTestKit';
+import { FakeWindow, MemStorage } from '../save/storageTestKit';
 import { followLine } from '../sim/ai/testDriver';
 import { decodeInputs, decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
 import { gridSlots } from '../sim/race/session';
@@ -352,6 +352,66 @@ describe('ChallengeSession', () => {
     s.reset();
     expect(s.opponent?.lapMs).toBe(e.lapMs);
     expect(s.opponentEntry?.motion).toBe(e.motion);
+  });
+
+  it('다시 준비하면(reset — Game이 같은 설정으로 묶음을 다시 쓸 때 · 다시 시작) 그 사이 사본에 생긴 칸 최고가 이번 판 상대 — 같은 기록이면 다시 풀지 않는다', () => {
+    const store = testGhosts(new MemStorage());
+    const a = session(store);
+    expect(a.opponent).toBeUndefined();
+    // 그 사이 같은 사본에 칸 최고가 생긴다(서버 답이 합쳐져 메뉴에서 되살아난 기록과 같다 — 여기서는 다른 묶음의 한 판)
+    const b = session(store);
+    const fast = lap(b, 0.9);
+    b.finish();
+    a.reset();
+    expect(a.opponent?.lapMs).toBe(fast);
+    expect(a.opponentEntry).toBe(store.slot('proving', 'dry')!.best);
+    const target = a.target;
+    a.reset();
+    expect(a.target, '같은 기록이면 다시 풀지 않는다').toBe(target);
+  });
+
+  it('이 PC의 느린 기록을 목표로 쥔 묶음도 다시 준비하면 그 사이 사본에 온 더 빠른 칸 최고와 겨룬다', () => {
+    const store = testGhosts(new MemStorage());
+    const a = session(store);
+    const slow = lap(a, 0.8);
+    a.finish();
+    a.reset();
+    expect(a.opponent?.lapMs).toBe(slow);
+    const b = session(store);
+    const fast = lap(b);
+    b.finish();
+    expect(fast).toBeLessThan(slow);
+    a.reset();
+    expect(a.opponent?.lapMs).toBe(fast);
+  });
+
+  it('⌫ 다시 시작(같은 묶음 reset): 방금 낸 신기록과 겨루고(다시 풀지 않는다), 다른 탭이 낸 더 빠른 기록이 사본에 합쳐지면 그것과 겨룬다', () => {
+    const mem = new MemStorage();
+    const win = new FakeWindow();
+    const store = testGhosts(mem);
+    store.listen(win);
+    const s = session(store);
+    const first = lap(s, 0.85);
+    s.finish();
+    const firstTarget = s.target;
+    s.reset();
+    expect(s.opponent?.lapMs).toBe(first);
+    expect(s.target, '방금 낸 기록은 다시 풀지 않는다(이번 주행 그대로)').toBe(firstTarget);
+    const better = lap(s, 0.95);
+    expect(s.finish().result.newBest).toBe(true);
+    const betterTarget = s.target;
+    s.reset();
+    expect(s.opponent?.lapMs).toBe(better);
+    expect(s.target).toBe(betterTarget);
+    // 다른 탭(같은 저장소의 다른 사본)이 더 빠른 판을 낸다 → storage 알림으로 이 탭 사본에 합쳐진다
+    const other = session(testGhosts(mem));
+    const fastest = lap(other, 1);
+    other.finish();
+    expect(fastest).toBeLessThan(better);
+    win.fire(GHOSTS_KEY);
+    expect(store.slot('proving', 'dry')!.best!.lapMs).toBe(fastest);
+    s.reset();
+    expect(s.opponent?.lapMs).toBe(fastest);
   });
 
   it('깨진 기록을 버린 뒤 끝낸 판은 그 칸의 첫 기록이 되어 다음 판의 목표가 된다', () => {

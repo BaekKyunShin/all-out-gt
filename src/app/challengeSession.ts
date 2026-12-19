@@ -108,11 +108,11 @@ export class ChallengeSession {
     this.againstEntry = this.targetEntry;
   }
 
-  /** 칸 최고를 목표로 푼다. 없거나 아직 움직임 없는 기록이면 그대로 둔다. */
+  /** 칸 최고를 목표로 푼다. 없거나 아직 움직임 없는 기록이면 그대로 둔다 — 지금 목표와 같은 기록이면 다시 풀지 않는다. */
   private loadTarget(): void {
     const { trackId, surface } = this.course;
     const best = this.store.slot(trackId, surface)?.best;
-    if (!best || needsRebuild(best)) return;
+    if (!best || needsRebuild(best) || best === this.targetEntry) return;
     try {
       this.target = playbackOf(best);
       this.targetEntry = best;
@@ -139,9 +139,12 @@ export class ChallengeSession {
   /**
    * 다시 시작: 차를 출발 자리에 세우고 새 판을 준비한다. 부스트 게이지까지 새 차와 같게 되돌린다.
    * 결승선을 지났는데 아직 결과를 내지 않은 판이면 먼저 낸다(바로 다시 시작해도 기록을 잃지 않게).
+   * 칸 최고를 다시 읽어 새 판의 목표로 삼는다: Game이 같은 설정으로 묶음을 다시 쓰는 사이(메뉴에 다녀옴) 사본에 서버 답이 합쳐져 되살아난 기록 ·
+   * 다른 탭의 더 빠른 기록과 겨루게.
    */
   reset(): void {
     if (this.run.finished && !this.outcome) this.finish();
+    this.loadTarget();
     this.run = this.prepare();
   }
 
