@@ -1,10 +1,10 @@
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { memoryDb, type MemoryDb } from './db/memory';
 import { apiMiddleware, DEV_ONLY_SALT, lazyRuntime, type ApiRuntime, type LoadedRuntime } from './devApi';
 import { handle, MAX_BODY } from './http/handlers';
 import { MIN_SALT } from './limits';
+import { useMemoryDb } from './testKit';
 
 /**
  * 개발·미리보기 서버의 /api 연결(Vite 미들웨어): Node 요청 → Web Request → 처리기 → Node 답. 진짜 node:http 서버에 미들웨어를 꽂고
@@ -13,7 +13,7 @@ import { MIN_SALT } from './limits';
 
 type Fake = (req: Request) => Promise<Response> | Response;
 
-let db: MemoryDb;
+const { db } = useMemoryDb();
 let server: Server;
 let base: string;
 /** 지금 시험의 미들웨어(시험마다 새로). */
@@ -23,7 +23,6 @@ let fake: Fake | undefined;
 let load: ReturnType<typeof vi.fn<() => Promise<ApiRuntime>>>;
 
 beforeAll(async () => {
-  db = await memoryDb();
   server = createServer((req, res) =>
     mw(req, res, () => {
       res.statusCode = 418;
@@ -35,10 +34,8 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await new Promise((done) => server.close(done));
-  await db.close();
 });
-beforeEach(async () => {
-  await db.query(`TRUNCATE players, sessions, records, race_results, limits RESTART IDENTITY CASCADE`);
+beforeEach(() => {
   fake = undefined;
   load = vi.fn(
     async (): Promise<ApiRuntime> => ({

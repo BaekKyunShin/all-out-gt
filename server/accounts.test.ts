@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { nickKey } from '../src/online/nickname';
 import { hashPassword, verifyPassword } from './auth/password';
 import { tokenHash } from './auth/token';
 import { DUMMY_HASH, deleteAccount, login, logout, me, nickAvailable, signup } from './accounts';
-import { memoryDb, type MemoryDb } from './db/memory';
-import { LIMITS, nickSubject, type LimitKind } from './limits';
+import { LIMITS, nickSubject } from './limits';
+import { useMemoryDb } from './testKit';
 
 /** 계정(설계 2-1 · 3-2 · 3-5). PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
 
@@ -14,14 +14,7 @@ vi.mock('./auth/password', async (importOriginal) => {
   return { ...real, verifyPassword: vi.fn(real.verifyPassword) };
 });
 
-let db: MemoryDb;
-beforeAll(async () => {
-  db = await memoryDb();
-});
-afterAll(() => db.close());
-beforeEach(async () => {
-  await db.query(`TRUNCATE players, sessions, records, race_results, limits RESTART IDENTITY CASCADE`);
-});
+const { db, fill, count } = useMemoryDb();
 
 /** 접속 주소 변환 값(ipSubject가 내는 값 자리 — 여기서는 아무 글자). */
 const IP_A = 'ip-가';
@@ -43,10 +36,6 @@ async function join(nick: string, pw = PW, ip = IP_A): Promise<string> {
   if (!r.ok) throw new Error(`가입 실패: ${r.error}`);
   return r.value.token;
 }
-/** 지난 횟수 기록을 직접 넣는다(한도 바로 앞까지 채워 두기 — scrypt를 수십 번 돌지 않게). */
-const fill = (kind: LimitKind, subject: string, n: number) =>
-  db.query(`INSERT INTO limits (kind, subject) SELECT $1, $2 FROM generate_series(1, $3)`, [kind, subject, n]);
-const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(sql, params))[0]!.n;
 
 describe('가입(signup)', () => {
   it('닉네임은 보이는 그대로(NFC·앞뒤 공백 제거) 저장, 비밀번호는 변환 값만, 로그인 열쇠는 SHA-256 값만', async () => {

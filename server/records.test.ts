@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromBase64, toBase64 } from '../src/core/base64';
 import type { Surface } from '../src/data/challenge';
 import type { Submission } from '../src/online/submission';
@@ -7,9 +7,9 @@ import fixture from '../src/sim/race/lapFixture.json';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import type { CarClass } from '../src/sim/vehicle/types';
 import { SIM_VERSION } from '../src/sim/version';
-import { memoryDb, type MemoryDb } from './db/memory';
-import { LIMITS, type LimitKind } from './limits';
+import { LIMITS } from './limits';
 import { getBoard, submitRecord } from './records';
+import { fixtureSubmission, useMemoryDb } from './testKit';
 import { verifySubmission } from './verify';
 
 /**
@@ -23,14 +23,7 @@ vi.mock('./verify', async (importOriginal) => {
   return { ...real, verifySubmission: vi.fn(real.verifySubmission) };
 });
 
-let db: MemoryDb;
-beforeAll(async () => {
-  db = await memoryDb();
-});
-afterAll(() => db.close());
-beforeEach(async () => {
-  await db.query(`TRUNCATE players, sessions, records, race_results, limits RESTART IDENTITY CASCADE`);
-});
+const { db, fill, count } = useMemoryDb();
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -40,15 +33,6 @@ const LAP = fixture.lapMs;
 const IP_A = 'ip-가';
 const IP_B = 'ip-나';
 const CELL = { trackId: fixture.trackId, surface: fixture.surface as Surface };
-
-const real = (over: Partial<Submission> = {}): Submission => ({
-  ...CELL,
-  carId: fixture.carId,
-  assists: fixture.assists as AssistLevel,
-  sim: SIM_VERSION,
-  inputs: fixture.inputs,
-  ...over,
-});
 
 async function player(nickname: string): Promise<number> {
   const [row] = await db.query<{ id: number }>(`INSERT INTO players (nickname, nickname_key, pass_hash) VALUES ($1, $2, 'x') RETURNING id`, [nickname, nickname.toLowerCase()]);
@@ -75,15 +59,10 @@ const put = (playerId: number, p: Put) =>
   );
 
 async function submit(playerId: number, over: Partial<Submission> = {}) {
-  const r = await submitRecord(db, playerId, real(over), IP_A);
+  const r = await submitRecord(db, playerId, fixtureSubmission(over), IP_A);
   if (!r.ok) throw new Error(`올리기 실패: ${r.reason}`);
   return r.value;
 }
-
-/** 지난 횟수 기록을 직접 넣는다(한도 바로 앞까지 채워 두기 — 검증을 수백 번 돌지 않게). */
-const fill = (kind: LimitKind, subject: string, n: number) =>
-  db.query(`INSERT INTO limits (kind, subject) SELECT $1, $2 FROM generate_series(1, $3)`, [kind, subject, n]);
-const count = async (sql: string) => (await db.query<{ n: number }>(sql))[0]!.n;
 
 const stored = (playerId: number) =>
   db.query<{ lap_ms: number; car_class: string; assists: number; inputs: string; sim_version: number; submitted_at: Date }>(
@@ -145,12 +124,12 @@ describe('기록 올리기(submitRecord)', () => {
 
   it('검증 실패는 그대로 알리고 아무것도 적지 않는다(다른 물리 버전 → version, 결승 전에 끝남 → unfinished)', async () => {
     const a = await player('가');
-    expect(await submitRecord(db, a, real({ sim: SIM_VERSION + 1 }), IP_A)).toEqual({ ok: false, reason: 'version' });
+    expect(await submitRecord(db, a, fixtureSubmission({ sim: SIM_VERSION + 1 }), IP_A)).toEqual({ ok: false, reason: 'version' });
     const log = decodeInputs(fromBase64(fixture.inputs));
     log.ticks -= 1000;
     log.changes = log.changes.filter((ch) => ch.tick < log.ticks);
     log.recovers = log.recovers.filter((t) => t < log.ticks);
-    expect(await submitRecord(db, a, real({ inputs: toBase64(encodeInputs(log)) }), IP_A)).toEqual({ ok: false, reason: 'unfinished' });
+    expect(await submitRecord(db, a, fixtureSubmission({ inputs: toBase64(encodeInputs(log)) }), IP_A)).toEqual({ ok: false, reason: 'unfinished' });
     expect(await submitRecord(db, a, { nope: true }, IP_A)).toEqual({ ok: false, reason: 'cell' });
     expect(await submitRecord(db, a, null, IP_A)).toEqual({ ok: false, reason: 'cell' });
     expect(await submitRecord(db, a, 'coast', IP_A)).toEqual({ ok: false, reason: 'cell' });
@@ -161,7 +140,7 @@ describe('기록 올리기(submitRecord)', () => {
     const a = await player('가');
     await fill('submit', String(a), LIMITS.submit.max);
     vi.mocked(verifySubmission).mockClear();
-    expect(await submitRecord(db, a, real(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submit.windowSec });
+    expect(await submitRecord(db, a, fixtureSubmission(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submit.windowSec });
     expect(verifySubmission).not.toHaveBeenCalled();
     expect(await stored(a)).toEqual([]);
   });
@@ -169,18 +148,18 @@ describe('기록 올리기(submitRecord)', () => {
   it('접속 주소당 한 시간 300번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(계정을 여럿 만들어도 다시 달리기 CPU가 늘지 않는다)', async () => {
     const [a, b] = [await player('가'), await player('나')];
     await fill('submitIp', IP_A, LIMITS.submitIp.max - 1);
-    expect((await submitRecord(db, a, real(), IP_A)).ok).toBe(true); // 삼백째
+    expect((await submitRecord(db, a, fixtureSubmission(), IP_A)).ok).toBe(true); // 삼백째
     vi.mocked(verifySubmission).mockClear();
-    expect(await submitRecord(db, b, real(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submitIp.windowSec });
-    expect(await submitRecord(db, a, real(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submitIp.windowSec });
+    expect(await submitRecord(db, b, fixtureSubmission(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submitIp.windowSec });
+    expect(await submitRecord(db, a, fixtureSubmission(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submitIp.windowSec });
     expect(verifySubmission).not.toHaveBeenCalled();
-    expect((await submitRecord(db, b, real(), IP_B)).ok).toBe(true); // 다른 주소는 따로
+    expect((await submitRecord(db, b, fixtureSubmission(), IP_B)).ok).toBe(true); // 다른 주소는 따로
   });
 
   it('주소 한도를 선수 한도보다 먼저 센다 — 주소에서 막힌 요청은 선수 몫을 쓰지 않는다', async () => {
     const a = await player('가');
     await fill('submitIp', IP_A, LIMITS.submitIp.max);
-    for (let i = 0; i < 3; i++) await submitRecord(db, a, real(), IP_A);
+    for (let i = 0; i < 3; i++) await submitRecord(db, a, fixtureSubmission(), IP_A);
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'submit'`)).toBe(0);
   });
 
@@ -201,7 +180,7 @@ describe('기록 올리기(submitRecord)', () => {
       log.ticks -= 1000;
       log.changes = log.changes.filter((ch) => ch.tick < log.ticks);
       log.recovers = log.recovers.filter((t) => t < log.ticks);
-      await submitRecord(db, a, real({ inputs: toBase64(encodeInputs(log)), clientLapMs: LAP }), IP_A);
+      await submitRecord(db, a, fixtureSubmission({ inputs: toBase64(encodeInputs(log)), clientLapMs: LAP }), IP_A);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0]![0])).toContain('unfinished');
     });
@@ -211,8 +190,8 @@ describe('기록 올리기(submitRecord)', () => {
       const a = await player('가');
       await submit(a, { clientLapMs: LAP });
       await submit(a);
-      await submitRecord(db, a, real({ sim: SIM_VERSION + 1, clientLapMs: 1 }), IP_A);
-      await submitRecord(db, a, real({ inputs: '!!!', clientLapMs: 1 }), IP_A);
+      await submitRecord(db, a, fixtureSubmission({ sim: SIM_VERSION + 1, clientLapMs: 1 }), IP_A);
+      await submitRecord(db, a, fixtureSubmission({ inputs: '!!!', clientLapMs: 1 }), IP_A);
       expect(warn).not.toHaveBeenCalled();
     });
   });
