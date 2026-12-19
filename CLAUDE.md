@@ -59,9 +59,8 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 
 - 빌드: `vite.config.ts`의 두 입력(`game`·`site`) + `site/plugin.ts`(`landingSite`)가 끝에 HTML 두 장의 자리를 바꾸고(`dist/index.html` = 랜딩, `dist/play/index.html` = 게임), 랜딩에 차고 카드(`src/data/cars.ts`에서)·빌드 날짜·게임 키 목록·게임 첫 화면 JS·CSS 목록(`#game-assets`, 미리 받기용)을 채운다.
 - 랜딩 사진: `scripts/site/images.mjs`가 `docs/images`·`docs/screenshots`에서 잘라 `public/site/*.webp`를 만든다(첫 주석에 실행법). 차 사진은 게임의 차 썸네일을 그대로 쓴다.
-- 랜딩은 게임 저장(`apex-overdrive:save`·`:ghosts`)을 **읽기만** 한다(다시 온 사람의 지난 차·최고 랩, `site/returning.ts`). 휴대폰·터치 전용 기기에서는 시작 버튼이 「PC로 링크 보내기」(공유 창 → 없으면 링크 복사)다.
+- 내 기록은 계정에서 받는다(`site/auth.ts`): 게임의 로그인 기억(`apex-overdrive:account`)이 있을 때만 「내 기록」(`GET /api/records?inputs=0`)을 한 번 묻는다(없으면 `/api` 요청 0 — 그리기 전 인라인 스크립트가 같은 판정으로 받는 중 꼴을 먼저 단다). 게임 저장에서는 지난번 차(`apex-overdrive:save`의 `last.carId`, `site/returning.ts`)만 읽고, 저장소에 쓰는 것은 로그아웃(`POST /api/logout` 성공) 때 로그인 기억을 지우는 것뿐이다. 「로그인」은 게임의 계정 화면(`/play/?screen=account`)으로 간다. 휴대폰·터치 전용 기기에는 시작 버튼·내 기록·로그인이 없고 「PC에서 검색하세요」 한 줄 안내다.
 - 디자인은 게임 UI 문법(Pit Wall)을 따른다: 주 행동은 옅은 판 + 왼쪽 빨간 띠, 고른 것은 흰 막대, 포커스·마우스는 흰 판. 꽉 찬 빨강 판·기울임은 쓰지 않는다.
-- 온라인 기록판 자리: `site/features.ts`의 `ONLINE` 플래그(지금 꺼짐).
 - 링크 미리보기(OG) 태그는 랜딩·게임 HTML 두 장에 같은 값으로 있다(`e2e/build.spec.ts`가 둘 다 본다).
 
 ## 조작키
