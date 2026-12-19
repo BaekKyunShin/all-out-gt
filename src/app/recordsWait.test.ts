@@ -80,9 +80,9 @@ describe('RecordsWait — 기록 도전 출발 전 「내 기록」 받기 기�
     expect(t.wait.holds()).toBe(false);
   });
 
-  it(`기다리는 시간은 요청 제한(15초)보다 짧고, 느린 망에서도 「내 기록」 한 번(약 425KB, 1Mbps에서 3.4초)을 받을 만큼`, () => {
+  it(`기다리는 시간은 요청 제한(15초)보다 짧고, 느린 망에서도 「내 기록」 한 번(다 찬 계정 실측 약 880KB, 1Mbps에서 7초)을 받을 만큼`, () => {
     expect(RECORDS_WAIT_MS).toBeLessThan(REQUEST_TIMEOUT_MS);
-    expect(RECORDS_WAIT_MS).toBeGreaterThan(3_400);
+    expect(RECORDS_WAIT_MS).toBeGreaterThan(7_000);
   });
 });
 
