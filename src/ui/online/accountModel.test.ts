@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GUEST_RACE_NOTE } from '../copy';
 import {
   ACCOUNT_TEXT,
   NICK_CHECK_DELAY_MS,
@@ -202,6 +203,11 @@ describe('카드를 여는 모양', () => {
     expect(openCard({ kind: 'login', then: 'challenge' })).toEqual({ mode: 'signup', nick: '', reason: LOGIN_REASON.challenge });
     expect(openCard({ kind: 'login', then: 'records' }, '달리는거북이')).toEqual({ mode: 'login', nick: '달리는거북이', reason: LOGIN_REASON.records });
     expect(openCard({ kind: 'login', then: 'leaderboard' }).reason).toBe(LOGIN_REASON.leaderboard);
+  });
+
+  it('손님 레이스 결과의 「L 로그인」으로 열면 맨 위에 결과표 아래 한 줄과 같은 까닭(로그인 문의 까닭 줄과 같은 자리) — 탭 고르기는 같다', () => {
+    expect(openCard({ kind: 'login', from: 'raceResult' })).toEqual({ mode: 'signup', nick: '', reason: GUEST_RACE_NOTE });
+    expect(openCard({ kind: 'login', from: 'raceResult' }, '달리는거북이')).toEqual({ mode: 'login', nick: '달리는거북이', reason: GUEST_RACE_NOTE });
   });
 
   it('로그인 탭을 정해 열면(랜딩의 로그인 단추 — 다른 PC에서 온 사람) 이 기기가 처음이어도 로그인 탭, 기억한 닉네임은 그대로 채운다', () => {

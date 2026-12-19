@@ -2,7 +2,7 @@ import type { BoardCourse } from '../../../online/api';
 import { h } from '../../kit/dom';
 import { isSelectCode } from '../../kit/focusNav';
 import type { Prompt } from '../../kit/promptBar';
-import type { MenuContext, MenuHandlers, MenuRecords } from '../types';
+import type { AccountIntent, MenuContext, MenuHandlers, MenuRecords } from '../types';
 import { BOARD_TEXT } from './leaderboardModel';
 
 /** 화면 제목 + 본문 틀: 제목은 모든 화면에서 같은 자리(왼쪽 정렬선, 위 안전 여백). */
@@ -46,18 +46,23 @@ export function isGuest(on: Pick<MenuHandlers, 'online'>): boolean {
   return on.online !== undefined && on.online.account.nickname === undefined;
 }
 
-/** 「L 로그인」(손님 레이스 결과): 손님일 때만 — 누르면 계정 화면(로그인 · 이 기기가 처음이면 계정 만들기 탭), Esc로 온 화면에. */
+/**
+ * 「L 로그인」(손님 레이스 결과): 손님일 때만 — 누르면 계정 화면(로그인 · 이 기기가 처음이면 계정 만들기 탭, 맨 위 까닭 줄은 결과표 아래 한 줄 —
+ * 카드가 떠 있는 동안 결과표는 감춘다), Esc로 온 화면에.
+ */
 export function loginPrompt(ctx: MenuContext): Prompt[] {
   if (!isGuest(ctx.on)) return [];
-  return [{ keys: ['L'], label: '로그인', action: () => ctx.openAccount({ kind: 'login' }) }];
+  return [{ keys: ['L'], label: '로그인', action: () => ctx.openAccount(RACE_RESULT_LOGIN) }];
 }
 
 /** L 키(loginPrompt와 같은 조건): 받았으면 true. 꾹 누른 L(반복 입력)은 삼키기만 한다. */
 export function loginKey(ctx: MenuContext, e: KeyboardEvent): boolean {
   if (e.code !== 'KeyL' || !isGuest(ctx.on)) return false;
-  if (!e.repeat) ctx.openAccount({ kind: 'login' });
+  if (!e.repeat) ctx.openAccount(RACE_RESULT_LOGIN);
   return true;
 }
+
+const RACE_RESULT_LOGIN: AccountIntent = { kind: 'login', from: 'raceResult' };
 
 /**
  * 「L 랭킹」(기록 도전 설정 · 기록 화면의 기록 도전 줄 · 기록 도전 결과): 온라인 기록판이 있고 볼 코스가 있을 때만.

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { AccountState } from '../../../online/account';
 import type { BoardCourse, BoardQuery } from '../../../online/api';
+import { GUEST_RACE_NOTE } from '../../copy';
+import { Results } from '../../hud/Results';
 import { LOGIN_REASON } from '../../online/accountModel';
 import '../../styles/fonts';
 import type { MenuOnline } from '../Menu';
@@ -121,13 +123,14 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
     account.clear();
   });
 
-  it('조작 안내 줄 끝에 「L 로그인」 — L이면 계정 화면(로그인 문이 아니라 까닭 줄 없음), Esc로 결과 화면(게임은 그대로)', async () => {
+  it('조작 안내 줄 끝에 「L 로그인」 — L이면 계정 화면(맨 위 까닭 줄은 결과표 아래 한 줄 그대로), Esc로 결과 화면(게임은 그대로)', async () => {
     m.menu.show('results');
     expect(m.prompts()).toBe(`${RACE}L로그인`);
     await press('l');
     expect(m.screen()).toBe('account');
     expect(m.$('.ol-card')!.dataset.mode).toBe('login');
-    expect(m.$('.ol-card__reason')!.hidden).toBe(true);
+    expect(m.$('.ol-card__reason')!.hidden).toBe(false);
+    expect(m.$('.ol-card__reason')!.textContent).toBe(GUEST_RACE_NOTE);
     await press('{Escape}');
     expect(m.screen()).toBe('results');
     expect(m.prompts()).toBe(`${RACE}L로그인`);
@@ -185,6 +188,35 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
     expect(m.prompts()).toBe(RACE);
     await press('l');
     expect(m.screen()).toBe('results');
+  });
+
+  /*
+   * 계정 카드가 떠 있는 동안 결과표를 감춘다(모든 창 폭 — A04 검토: 1024에서는 카드가 결과표 왼쪽 절반을 덮고 반투명 카드 안에 아래 글자가 비쳤다.
+   * 기록 도전 결과 위 랭킹 화면이 결과 판을 감추는 것과 같다). 까닭(결과표 아래 한 줄)은 카드 맨 위로 옮겨 간다. Esc로 돌아오면 그대로 보인다.
+   */
+  it.each([
+    [1920, 1080],
+    [1280, 800],
+    [1024, 768],
+  ] as const)('%i×%i: 계정 카드가 떠 있는 동안만 결과표를 감추고, Esc로 돌아오면 그대로(다시 그리지 않는다)', async (w, h) => {
+    await page.viewport(w, h);
+    const hud = document.createElement('div');
+    hud.className = 'hud';
+    m.host.append(hud);
+    const table = new Results(hud);
+    table.show([{ position: 1, name: 'Aventador SVJ', timeMs: 254_000, bestLapMs: 83_184, isPlayer: true }], '레이스 결과', { position: 1, total: 4, note: GUEST_RACE_NOTE });
+    const el = m.host.querySelector<HTMLElement>('.hud-results')!;
+    const visible = (): boolean => getComputedStyle(el).visibility === 'visible';
+    m.menu.show('results');
+    expect(visible()).toBe(true);
+    const first = el.firstElementChild;
+    await press('l');
+    expect(m.screen()).toBe('account');
+    expect(visible()).toBe(false);
+    await press('{Escape}');
+    expect(m.screen()).toBe('results');
+    expect(visible()).toBe(true);
+    expect(el.firstElementChild).toBe(first);
   });
 });
 

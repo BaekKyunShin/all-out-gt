@@ -1,3 +1,4 @@
+import './account.css';
 import { asAccount } from '../../../online/account';
 import type { ApiResult } from '../../../online/api';
 import type { AccountAnswer } from '../../../online/types';
