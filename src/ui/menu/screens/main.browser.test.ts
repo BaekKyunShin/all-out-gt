@@ -154,6 +154,64 @@ describe('메인 「다음 레이스」 — 최고 랩은 트랙의 기록(B10a 
   });
 });
 
+describe('메인 「다음 레이스」 — 조작 안내 줄과의 자리', () => {
+  /** 배치가 자리 잡을 때까지(글꼴 · 진입 연출 · 크기 관찰). */
+  async function laid(): Promise<void> {
+    await settle();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
+  /** 조작 안내 줄의 마지막 칸 오른쪽 끝과 줄의 위. */
+  function bar(): { end: number; top: number } {
+    const items = m.$$('.mn-bar .k-prompt').map((p) => p.getBoundingClientRect());
+    return { end: Math.max(...items.map((r) => r.right)), top: Math.min(...items.map((r) => r.top)) };
+  }
+
+  it('1024×768: 카드 왼쪽 끝이 안내 줄 끝(F 전체 화면)에 붙는 창에서만 카드를 안내 줄 위로 올린다', async () => {
+    await page.viewport(1024, 768);
+    m.fullscreen = true;
+    m.menu.show('main');
+    await laid();
+    const card = m.$('.mn-next')!;
+    const r = card.getBoundingClientRect();
+    expect(m.prompts()).toContain('전체 화면');
+    // 가로로는 여전히 안내 줄 끝 가까이 있지만(올려도 가로 자리는 그대로) 세로로 안내 줄 위에 있다
+    expect(r.left - bar().end).toBeLessThan(24);
+    expect(card.classList.contains('is-lifted')).toBe(true);
+    expect(r.bottom).toBeLessThan(bar().top - 8);
+  });
+
+  it.each([
+    [1280, 800],
+    [1920, 1080],
+  ] as const)('%i×%i: 안내 줄과 넉넉히 떨어져 있으면 그대로(오른쪽 아래 — 안내 줄과 같은 바닥)', async (w, h) => {
+    await page.viewport(w, h);
+    m.fullscreen = true;
+    m.menu.show('main');
+    await laid();
+    const card = m.$('.mn-next')!;
+    expect(card.classList.contains('is-lifted')).toBe(false);
+    const r = card.getBoundingClientRect();
+    expect(r.left - bar().end).toBeGreaterThan(100);
+    const barBox = m.$('.mn-bar')!.getBoundingClientRect();
+    expect(r.bottom).toBeCloseTo(barBox.bottom, 0);
+  });
+
+  it('창 크기가 바뀌면 다시 잰다(1280 → 1024 → 1280)', async () => {
+    await page.viewport(1280, 800);
+    m.fullscreen = true;
+    m.menu.show('main');
+    await laid();
+    const card = m.$('.mn-next')!;
+    expect(card.classList.contains('is-lifted')).toBe(false);
+    await page.viewport(1024, 768);
+    await laid();
+    expect(card.classList.contains('is-lifted')).toBe(true);
+    await page.viewport(1280, 800);
+    await laid();
+    expect(card.classList.contains('is-lifted')).toBe(false);
+  });
+});
+
 describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
   /** 온라인 기록판이 있는 메뉴(계정 상태 account). 로그인했으면 사본도 있다. */
   function online(account: AccountState): void {
@@ -243,63 +301,5 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
     const garage = m.$('.mn-screen');
     account.clear();
     expect(m.$('.mn-screen')).toBe(garage);
-  });
-});
-
-describe('메인 「다음 레이스」 — 조작 안내 줄과의 자리', () => {
-  /** 배치가 자리 잡을 때까지(글꼴 · 진입 연출 · 크기 관찰). */
-  async function laid(): Promise<void> {
-    await settle();
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  }
-  /** 조작 안내 줄의 마지막 칸 오른쪽 끝과 줄의 위. */
-  function bar(): { end: number; top: number } {
-    const items = m.$$('.mn-bar .k-prompt').map((p) => p.getBoundingClientRect());
-    return { end: Math.max(...items.map((r) => r.right)), top: Math.min(...items.map((r) => r.top)) };
-  }
-
-  it('1024×768: 카드 왼쪽 끝이 안내 줄 끝(F 전체 화면)에 붙는 창에서만 카드를 안내 줄 위로 올린다', async () => {
-    await page.viewport(1024, 768);
-    m.fullscreen = true;
-    m.menu.show('main');
-    await laid();
-    const card = m.$('.mn-next')!;
-    const r = card.getBoundingClientRect();
-    expect(m.prompts()).toContain('전체 화면');
-    // 가로로는 여전히 안내 줄 끝 가까이 있지만(올려도 가로 자리는 그대로) 세로로 안내 줄 위에 있다
-    expect(r.left - bar().end).toBeLessThan(24);
-    expect(card.classList.contains('is-lifted')).toBe(true);
-    expect(r.bottom).toBeLessThan(bar().top - 8);
-  });
-
-  it.each([
-    [1280, 800],
-    [1920, 1080],
-  ] as const)('%i×%i: 안내 줄과 넉넉히 떨어져 있으면 그대로(오른쪽 아래 — 안내 줄과 같은 바닥)', async (w, h) => {
-    await page.viewport(w, h);
-    m.fullscreen = true;
-    m.menu.show('main');
-    await laid();
-    const card = m.$('.mn-next')!;
-    expect(card.classList.contains('is-lifted')).toBe(false);
-    const r = card.getBoundingClientRect();
-    expect(r.left - bar().end).toBeGreaterThan(100);
-    const barBox = m.$('.mn-bar')!.getBoundingClientRect();
-    expect(r.bottom).toBeCloseTo(barBox.bottom, 0);
-  });
-
-  it('창 크기가 바뀌면 다시 잰다(1280 → 1024 → 1280)', async () => {
-    await page.viewport(1280, 800);
-    m.fullscreen = true;
-    m.menu.show('main');
-    await laid();
-    const card = m.$('.mn-next')!;
-    expect(card.classList.contains('is-lifted')).toBe(false);
-    await page.viewport(1024, 768);
-    await laid();
-    expect(card.classList.contains('is-lifted')).toBe(true);
-    await page.viewport(1280, 800);
-    await laid();
-    expect(card.classList.contains('is-lifted')).toBe(false);
   });
 });
