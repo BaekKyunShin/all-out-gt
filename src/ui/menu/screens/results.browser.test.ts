@@ -218,6 +218,26 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
     expect(visible()).toBe(true);
     expect(el.firstElementChild).toBe(first);
   });
+
+  it('계정 카드에서 로그인해 결과 화면으로 돌아와도 결과표가 그대로 다시 보인다(다시 그리지 않는다)', async () => {
+    await page.viewport(1024, 768);
+    m.online = { ...m.online!, api: { ...m.online!.api, login: (nickname) => Promise.resolve({ ok: true, value: { id: 1, nickname } }) } };
+    const hud = document.createElement('div');
+    hud.className = 'hud';
+    m.host.append(hud);
+    new Results(hud).show([{ position: 1, name: 'Aventador SVJ', timeMs: 254_000, bestLapMs: 83_184, isPlayer: true }], '레이스 결과', { position: 1, total: 4, note: GUEST_RACE_NOTE });
+    const el = m.host.querySelector<HTMLElement>('.hud-results')!;
+    const visible = (): boolean => getComputedStyle(el).visibility === 'visible';
+    m.menu.show('results');
+    const first = el.firstElementChild;
+    await press('l');
+    expect(visible()).toBe(false);
+    await press('secret!!{Enter}');
+    await expect.poll(() => m.screen()).toBe('results');
+    expect(account.nickname).toBe('달리는거북이');
+    expect(visible()).toBe(true);
+    expect(el.firstElementChild).toBe(first);
+  });
 });
 
 describe('결과 화면(기록 도전) — L 랭킹', () => {

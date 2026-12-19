@@ -320,12 +320,15 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
     expect(m.$$('.mn-screen .k-enter')).toHaveLength(0);
     expect(getComputedStyle(m.$('.mn-next .k-track__road')!).animationName).toBe('none');
     expect(m.focused()!.textContent).toBe(focused);
+    // 한 번 바뀌면 한 번만 다시 그린다: 다시 그린 메인이 새로 든 구독도 같은 알림을 받는다(구독 목록은 도는 중에 더한 것도 돈다) —
+    // 보이는 계정이 이미 그 계정이라 그대로(이 확인이 없으면 알림 하나에 끝없이 다시 그린다)
+    const drawn = new MutationObserver(() => {});
+    drawn.observe(m.root(), { childList: true });
     account.set({ id: 2, nickname: '바다거북' });
+    const screens = drawn.takeRecords().flatMap((r) => [...r.addedNodes].filter((n) => n instanceof HTMLElement && n.classList.contains('mn-screen')));
+    drawn.disconnect();
+    expect(screens).toHaveLength(1);
     expect(who()!.textContent).toBe('계정바다거북');
-    const screen = m.$('.mn-screen');
-    // 같은 계정으로 다시 알려도 그대로
-    account.set({ id: 2, nickname: '바다거북' });
-    expect(m.$('.mn-screen')).toBe(screen);
     account.clear();
     m.guest = true;
     expect(who()).toBeNull();

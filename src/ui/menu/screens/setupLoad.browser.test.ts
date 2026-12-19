@@ -5,7 +5,7 @@ import type { GhostEntry } from '../../../save/ghostStore';
 import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
 import { SIM_VERSION } from '../../../sim/version';
 import type { MenuOnline, RecordsLoad } from '../types';
-import { memberAccount, memoryStorage, mount, raceAt, type Mounted } from './screenTestKit';
+import { memberAccount, memoryStorage, mount, press, raceAt, type Mounted } from './screenTestKit';
 
 /*
  * 레이스 설정 · 기록 도전 설정 — 「내 기록」 받기(이 PC에 그 계정의 사본이 없을 때만 받는 중 · 못 받음, 계정 기록 설계 4절).
@@ -266,5 +266,19 @@ describe('기록 도전 설정 — 목표(「내 기록」 받기)', () => {
     const after = goal().getBoundingClientRect();
     expect(after.height).toBeCloseTo(before.height, 1);
     expect(after.top).toBeCloseTo(before.top, 1);
+  });
+});
+
+describe('레이스 설정 · 기록 도전 설정 — 받기 알림 듣기', () => {
+  it.each(['setup', 'challenge'] as const)('%s: 떠나면 듣지 않는다(돌아오면 다시 듣는다)', async (screen) => {
+    // 듣지 않는 화면(설정)에서 연다 — 메인도 「다음 레이스」 카드 때문에 듣는다
+    m.menu.show('settings');
+    m.menu.go(screen);
+    expect(m.loadListeners.size).toBe(1);
+    await press('{Escape}');
+    expect(m.screen()).toBe('settings');
+    expect(m.loadListeners.size).toBe(0);
+    m.menu.go(screen);
+    expect(m.loadListeners.size).toBe(1);
   });
 });

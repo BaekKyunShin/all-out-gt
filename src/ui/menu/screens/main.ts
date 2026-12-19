@@ -53,6 +53,7 @@ export const main: ScreenRender = (ctx, root) => {
   const offLoad = watchRecordsLoad(ctx, (copy) => nextRace(ctx.save.data, copy?.race).bestLap ?? '');
   const offLift = liftOverPrompts(card, root);
   // 로그인 상태가 바뀌면(다른 탭의 로그인·로그아웃 · 받은 기록의 계정으로 바로잡기) 계정 줄과 카드의 손님 꼴이 달라진다: 조용히 다시 그린다.
+  // 보이는 계정과 같으면 그대로 — 다시 그린 메인의 새 구독도 같은 알림을 받는다(구독 목록은 도는 중에 더한 것도 돈다: 없으면 끝없이 다시 그린다).
   const signedIn = (): string => (account?.nickname === undefined ? '' : `${account.id}:${account.nickname}`);
   const shownAccount = signedIn();
   const offAccount = account?.subscribe(() => {
