@@ -8,7 +8,7 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import { h } from '../kit/dom';
 import { FocusScope, type FocusMark } from '../kit/focus';
 import { dirFromCode, isBackCode, isFieldKey, isSelectCode, isTyping } from '../kit/focusNav';
-import { stagger } from '../kit/parts';
+import { settleTrackMaps, stagger } from '../kit/parts';
 import { PromptBar } from '../kit/promptBar';
 import { isLoginGate, type LoginGate } from '../online/accountModel';
 import { ScreenHistory } from './history';
@@ -53,11 +53,26 @@ const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
 /** 이 화면에 닿으면 이력을 비운다(메뉴의 출발점). */
 const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
 
-/** 조용히 다시 그린 화면(redraw): 진입 연출(.k-enter)을 떼고, 스크롤 영역을 보던 자리로(차례대로 — 개수가 다르면 짜임이 달라 두지 않는다). */
-function still(view: HTMLElement, scroll: readonly number[]): void {
+/** 조용히 다시 그리기 전 화면에서 적어 두는 것: 스크롤 영역(.k-scroll)의 자리(차례대로)와 트랙 머리 지도(.k-track)의 수. */
+interface Still {
+  scroll: readonly number[];
+  maps: number;
+}
+
+function stillOf(view: HTMLElement): Still {
+  return { scroll: [...view.querySelectorAll<HTMLElement>('.k-scroll')].map((el) => el.scrollTop), maps: view.querySelectorAll('.k-track').length };
+}
+
+/**
+ * 조용히 다시 그린 화면(redraw): 진입 연출(.k-enter)을 떼고, 스크롤 영역을 보던 자리로(차례대로 — 개수가 다르면 짜임이 달라 두지 않는다).
+ * 트랙 지도도 같은 규칙: 전에도 같은 수가 서 있었으면 이미 보이던 지도라 그리기 연출 없이 다 그린 꼴로, 처음 나타나는 지도(기록 화면의 못 받음 →
+ * 다시 불러오기 → 받는 중)는 그려진다.
+ */
+function still(view: HTMLElement, was: Still): void {
   for (const el of view.querySelectorAll('.k-enter')) el.classList.remove('k-enter');
   const areas = view.querySelectorAll<HTMLElement>('.k-scroll');
-  if (areas.length === scroll.length) areas.forEach((el, i) => (el.scrollTop = scroll[i]!));
+  if (areas.length === was.scroll.length) areas.forEach((el, i) => (el.scrollTop = was.scroll[i]!));
+  if (view.querySelectorAll('.k-track').length === was.maps) settleTrackMaps(view);
 }
 
 /**
@@ -78,7 +93,7 @@ function still(view: HTMLElement, scroll: readonly number[]): void {
  *   `dispose?`(정리).
  * - 값 하나를 바꿀 때 화면을 다시 그리지 않는다(`ctx.go(같은 화면)` 금지): 바뀐 글자·클래스만 고친다.
  *   그래야 진입 연출이 다시 돌지 않고 포커스가 남는다. 목록을 갈아 끼웠으면 `ctx.focus.refresh()`.
- *   화면의 짜임이나 보이는 값이 통째로 바뀔 때만(기록 화면의 받는 중 → 채움) `ctx.redraw()` — 진입 연출 없이 이력·포커스 자리·스크롤 그대로.
+ *   화면의 짜임이나 보이는 값이 통째로 바뀔 때만(기록 화면의 받는 중 → 채움) `ctx.redraw()` — 진입 연출(이미 보이던 트랙 지도의 그리기 포함) 없이 이력·포커스 자리·스크롤 그대로.
  * - 진입 연출: 차례로 떠오를 요소에 `.k-enter`(순서는 문서 순서, 메뉴가 `stagger`로 매긴다).
  * - 포커스 가능한 것은 킷 부품(`button.k-f`)으로 만든다. 그러면 방향키·마우스 올림·Enter가 저절로 된다(`kit/focus.ts`).
  *
@@ -219,9 +234,9 @@ export class Menu {
    * 로그인 문: 손님이 기록 도전·기록·랭킹을 열려 하면(어느 길로 오든 — 메인·기록 화면 줄·트랙·차 바꾸기·L·뒤로) 계정 화면을 대신 연다.
    * 로그인하면 계정 화면이 closeAccount로 가려던 화면을 연다. 문에 걸린 화면은 이력에서 뺀다 — 이력을 거치지 않고 연 길(품질 안내의 출발이
    * 그 앞 기록 도전 설정을 다시 여는 것)에서 남아 있으면 로그인 뒤 그 화면의 뒤로가 같은 화면으로 간다.
-   * scroll이 있으면 같은 화면을 조용히 다시 그린다(redraw): 진입 연출 없이, 스크롤 영역(.k-scroll)은 차례대로 그 자리 그대로(개수가 같을 때).
+   * was가 있으면 같은 화면을 조용히 다시 그린다(redraw — still): 진입 연출 없이, 스크롤 영역(.k-scroll)은 차례대로 그 자리 그대로(개수가 같을 때).
    */
-  private open(screen: MenuScreen, mark: FocusMark | null = null, scroll?: readonly number[]): void {
+  private open(screen: MenuScreen, mark: FocusMark | null = null, was?: Still): void {
     const gate = this.loginGate(screen);
     if (gate) {
       this.history.forget(gate);
@@ -243,20 +258,19 @@ export class Menu {
     this.view = view;
     const handle = SCREENS[screen](this.ctx, view);
     this.handle = handle;
-    if (scroll) still(view, scroll);
+    if (was) still(view, was);
     else stagger(view);
     this.bar.set(handle.prompts);
-    this.focus.reset(view, handle.focus, mark, !scroll);
+    this.focus.reset(view, handle.focus, mark, !was);
   }
 
   /**
-   * 지금 화면을 조용히 다시 그린다(화면의 ctx.redraw — 짜임이 통째로 바뀔 때): 이력·포커스 자리·스크롤은 그대로, 진입 연출은 없다.
+   * 지금 화면을 조용히 다시 그린다(화면의 ctx.redraw — 짜임이 통째로 바뀔 때): 이력·포커스 자리·스크롤은 그대로, 진입 연출(이미 보이던 지도의 그리기 포함)은 없다.
    * 메뉴가 숨어 있으면(레이스 중) 아무것도 하지 않는다 — 레이스 위에 메뉴가 뜨지 않게.
    */
   private redraw(): void {
     if (!this.visible || !this.view) return;
-    const scroll = [...this.view.querySelectorAll<HTMLElement>('.k-scroll')].map((el) => el.scrollTop);
-    this.open(this.screen, this.focus.mark(), scroll);
+    this.open(this.screen, this.focus.mark(), stillOf(this.view));
   }
 
   /** 손님이 열려 하는 로그인해야 열리는 화면(아니면 undefined). 온라인 기록판이 없으면(시험·옛 경로) 로그인할 길이 없어 문도 없다. */

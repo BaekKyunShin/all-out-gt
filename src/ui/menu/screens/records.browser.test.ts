@@ -672,6 +672,19 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
     expect(m.texts('.mn-record .k-track__name')).toEqual(['크레센트 베이 서킷', '네오 시티 서킷']);
   });
 
+  it('트랙 지도: 처음 나타나는 기록지(못 받음 → 다시 불러오기 → 받는 중)에서는 그려지고, 받는 중 → 채움에는 다 그린 꼴 그대로', () => {
+    const failed = { state: 'failed', retry: () => {} } as const;
+    const drawing = (): string[] => m.$$('.mn-record .k-track__road').map((el) => getComputedStyle(el).animationName);
+    m.load = failed;
+    m.menu.show('records');
+    expect(drawing()).toEqual([]);
+    m.setLoad(loading);
+    expect(drawing()).toEqual(['k-track-draw', 'k-track-draw']);
+    m.setLoad(undefined);
+    expect(drawing()).toEqual(['none', 'none']);
+    expect(m.$$('.mn-record .k-track__road').map((el) => getComputedStyle(el).strokeDashoffset)).toEqual(['0px', '0px']);
+  });
+
   it('그린 것과 같은 상태로 알리면 다시 그리지 않는다 — 사본을 보는 중이면 보이는 값이 그대로일 때 그대로', () => {
     m.load = loading;
     m.menu.show('records');

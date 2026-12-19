@@ -87,6 +87,18 @@ describe('메인 「다음 레이스」 — 받기가 바뀌면 조용히 다시
     expect(m.focused()!.textContent).toBe(focused);
   });
 
+  it('조용히 다시 그려도 트랙 지도는 다 그린 꼴 그대로 — 그리기 연출이 다시 돌지 않는다', () => {
+    const road = (): SVGElement => m.$('.mn-next .k-track__road')!;
+    m.load = loading;
+    m.menu.show('main');
+    // 처음 그릴 때만 출발선에서 한 바퀴 그려진다
+    expect(getComputedStyle(road()).animationName).toBe('k-track-draw');
+    m.setLoad(undefined);
+    expect(getComputedStyle(road()).animationName).toBe('none');
+    expect(getComputedStyle(road()).strokeDashoffset).toBe('0px');
+    for (const el of m.$$('.mn-next .k-track__map > :not(.k-track__road)')) expect(getComputedStyle(el).animationName).toBe('none');
+  });
+
   it('받는 중 → 못 받음이면 칸을 감추고, 다시 받는 중 → 받으면 채운다', () => {
     m.load = loading;
     m.menu.show('main');
@@ -279,6 +291,7 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
     expect(who()!.textContent).toBe('계정달리는거북이');
     expect(best()).not.toBeNull();
     expect(m.$$('.mn-screen .k-enter')).toHaveLength(0);
+    expect(getComputedStyle(m.$('.mn-next .k-track__road')!).animationName).toBe('none');
     expect(m.focused()!.textContent).toBe(focused);
     account.set({ id: 2, nickname: '바다거북' });
     expect(who()!.textContent).toBe('계정바다거북');

@@ -469,6 +469,11 @@
     stroke-dashoffset: 0;
   }
 }
+/* 이미 보이던 지도(조용히 다시 그린 화면 — settleTrackMaps): 연출 없이 다 그린 꼴. */
+.k-track__map > .is-drawn {
+  animation: none;
+  stroke-dashoffset: 0;
+}
 .k-track__info {
   display: grid;
   flex: 1 1 auto;

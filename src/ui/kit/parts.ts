@@ -317,6 +317,14 @@ export function trackHead(parent: Element, opts: TrackHeadOptions = {}): TrackHe
 }
 
 /**
+ * root 안 트랙 머리 지도를 그리기 연출 없이 다 그린 꼴로 둔다(조용히 다시 그린 화면에 이미 보이던 지도가 다시 섰을 때 — Menu).
+ * 지금 그린 길에만 붙어(.is-drawn) 다음 set()은 다시 그려진다.
+ */
+export function settleTrackMaps(root: Element): void {
+  for (const el of root.querySelectorAll('.k-track__map > *')) el.classList.add('is-drawn');
+}
+
+/**
  * 받는 중의 값 자리(가짜 숫자·「없음」 대신 — 아직 모른다): 빈 막대(.k-skel)가 그 자리 값과 같은 글자 줄 안에 글자처럼 선다.
  * line = 값의 클래스(글자 크기·줄 높이가 같아 답이 와 값이 들어와도 칸 높이가 그대로), bar = 막대 크기 클래스(높이 --bar-h · 폭은 쓰는 쪽 CSS).
  * 읽어 주지 않는다(받는 중은 그 자리를 품은 쪽이 aria-busy로 알린다).
