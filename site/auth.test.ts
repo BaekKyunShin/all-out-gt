@@ -12,7 +12,6 @@ import {
   initAuth,
   initialOf,
   LAP_MAX_MS,
-  NO_LAP,
   parseLap,
   RECORDS_URL,
   rememberedAccount,
@@ -336,6 +335,7 @@ describe('화면 도우미', () => {
     const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
     const table = /<table class="laps"[\s\S]*?<\/table>/.exec(html)?.[0] ?? '';
     const all = accountLaps({ nickname: 'x', race: {}, challenge: {} });
+    const SKEL = '<span class="skel"><span class="sr-only">불러오는 중</span></span>';
 
     it('줄은 서킷 이름, 열은 「레이스」·「기록 도전」, 칸 이름(data-lap)은 계정 기록과 같은 순서', () => {
       const rows = [...table.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1]);
@@ -346,12 +346,21 @@ describe('화면 도우미', () => {
       expect(cells).toEqual(all.map((l) => l.key));
     });
 
-    it('칸마다 받는 중의 빈 막대와 로그인 전의 빈 랩(–:––.–––, 읽어 주는 프로그램에는 「기록 없음」)', () => {
+    it('칸마다 받는 중의 빈 막대(읽어 주는 프로그램에는 「불러오는 중」)와 로그인 전의 빈 랩(–:––.–––, 「기록 없음」)', () => {
       const cells = [...table.matchAll(/<td data-lap="[^"]+">([\s\S]*?)<\/td>/g)].map((m) => m[1]);
       expect(cells).toHaveLength(all.length);
       for (const c of cells)
-        expect(c).toBe(`<span class="skel" aria-hidden="true"></span><span class="lap is-none"><span aria-hidden="true">${NO_LAP}</span><span class="sr-only">기록 없음</span></span>`);
-      expect(NO_LAP).toBe('–:––.–––');
+        expect(c).toBe(`${SKEL}<span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span>`);
+    });
+
+    it('머리 왼쪽 칸 「최고 랩」은 화면에만 — 칸은 접근성 트리에 남아 열 머리가 밀리지 않는다', () => {
+      expect(table).toContain('<thead>\n              <tr><td><span aria-hidden="true">최고 랩</span></td><th scope="col">');
+    });
+
+    it('기록 띠 최고 랩 칸의 받는 중 빈 막대도 「불러오는 중」, 쓰이지 않는 이름표 표시(data-best-label)는 없다', () => {
+      const best = /<li class="strip__cell strip__cell--best[\s\S]*?<\/li>/.exec(html)?.[0] ?? '';
+      expect(best).toContain(SKEL);
+      expect(html).not.toContain('data-best-label');
     });
 
     it('로그인 후에만 쓰던 따로 된 꼴(받는 중 · 로그인 후 목록)과 「기록이 없어요」 문장은 없다', () => {

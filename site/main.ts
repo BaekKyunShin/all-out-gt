@@ -2,7 +2,7 @@
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
 import { mountBanner } from './banner';
-import { accountBest, accountLaps, initAuth, initialOf, NO_LAP, type Session } from './auth';
+import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
 import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
@@ -38,6 +38,8 @@ let shownAccount = '';
 let motionOn = false;
 const acctBtn = document.querySelector<HTMLButtonElement>('[data-acct-btn]');
 const acctMenu = document.querySelector<HTMLElement>('[data-acct-menu]');
+/** 내 기록 표의 빈 랩(HTML 그대로 — –:––.––– + 읽어 주는 「기록 없음」). 기록 없는 칸은 이것으로 되돌린다. initAuth가 처음 부르기 전에 잡는다. */
+const blankLap = document.querySelector<HTMLElement>('.laps .lap')?.cloneNode(true) as HTMLElement | undefined;
 const auth = initAuth(
   (s) => {
     session = s;
@@ -63,20 +65,11 @@ const auth = initAuth(
   { storage, ask: device.canPlay },
 );
 
-/** 표의 한 칸: 랩(1:02.847), 없으면 로그인 전 표와 같은 빈 랩(–:––.–––, 읽어 주는 프로그램에는 「기록 없음」). */
+/** 표의 한 칸: 랩(1:02.847), 없으면 HTML의 빈 랩(blankLap)으로 되돌린다. */
 function showLap(el: HTMLElement, time: string | null): void {
   el.classList.toggle('is-none', !time);
-  if (time) {
-    el.textContent = time;
-    return;
-  }
-  const blank = document.createElement('span');
-  const sr = document.createElement('span');
-  blank.setAttribute('aria-hidden', 'true');
-  blank.textContent = NO_LAP;
-  sr.className = 'sr-only';
-  sr.textContent = '기록 없음';
-  el.replaceChildren(blank, sr);
+  if (time) el.textContent = time;
+  else if (blankLap) el.replaceChildren(...blankLap.cloneNode(true).childNodes);
 }
 
 /**

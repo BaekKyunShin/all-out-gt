@@ -40,9 +40,6 @@ const TIMEOUT_MS = 10_000;
 /** 계정에 남은 서킷별 최고 랩(ms): 레이스 최고 랩과 기록 도전 최고(지금 물리 버전에서 노면·차 상관없이 가장 빠른 것). */
 export type Session = { nickname: string } & Record<LapKind, Partial<Record<TrackId, number>>>;
 
-/** 랩이 없는 칸의 빈 랩(로그인 전 표의 HTML과 같은 글자 — 읽어 주는 프로그램에는 「기록 없음」). */
-export const NO_LAP = '–:––.–––';
-
 export interface AccountLap {
   /** 내 기록 표의 칸 이름(data-lap — 「coast:race」 꼴). */
   key: `${TrackId}:${LapKind}`;

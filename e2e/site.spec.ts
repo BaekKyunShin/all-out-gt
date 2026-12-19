@@ -213,6 +213,30 @@ test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBe(memory);
 });
 
+test('좁은 창(900px — 기록 띠가 한 줄씩): 내 기록을 받는 중 → 답이 와도 최고 랩 칸 높이가 같다(아래가 밀리지 않는다)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 900, height: 800 } });
+  const page = await ctx.newPage();
+  const me = { nickname: '좁은창', id: 999_998 };
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [ACCOUNT_KEY, JSON.stringify(me)] as const);
+  const answer: MyRecordsAnswer = { ...me, race: [], challenge: [{ sim: SIM_VERSION, trackId: 'city', surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: 62_500, date: '2026-12-19T00:00:00.000Z' }] };
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/api/records?inputs=0', async (route) => {
+    await held;
+    await route.fulfill({ json: answer });
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'loading');
+  const best = page.locator('.strip__cell--best');
+  await expect(best.locator('.skel')).toBeVisible();
+  const before = (await best.boundingBox())!.height;
+  release();
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'in');
+  await expect(page.locator('[data-best-track]')).toHaveText('네오 시티 · 기록 도전');
+  expect((await best.boundingBox())!.height).toBeCloseTo(before, 0);
+  await ctx.close();
+});
+
 test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 레이스·기록 도전 최고, 계정 메뉴(Esc·바깥 누르기·Tab에 닫힘), 로그아웃하면 로그인 전으로', async ({ page }) => {
   const me = await signUp(page);
   const race: RaceResult = { id: randomUUID(), trackId: 'coast', carId: 'mclaren-720s', timeOfDay: 'day', weather: 'clear', bestLapMs: 63_061, won: true, distanceKm: 10 };

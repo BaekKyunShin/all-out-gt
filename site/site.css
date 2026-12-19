@@ -1086,9 +1086,12 @@ html[data-auth='loading'] .skel {
   display: block;
 }
 html[data-auth='loading'] .laps .lap,
-html[data-auth='loading'] [data-best-time],
-html[data-auth='loading'] [data-best-track] {
+html[data-auth='loading'] [data-best-time] {
   display: none;
+}
+/* 기록 띠의 아랫줄(어디서 낸 랩인지)은 자리만 남긴다: 한 줄씩 쌓이는 좁은 창에서 답이 와도 칸 높이가 그대로. */
+html[data-auth='loading'] [data-best-track] {
+  visibility: hidden;
 }
 .textbtn {
   min-height: 44px;
