@@ -597,6 +597,15 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(part('.ol-rank__now')).toBe('12위');
   });
 
+  it('안내 줄이 두 줄로 감기면 문장 사이에서 나뉜다(문장마다 한 줄 — 끝 낱말 하나만 떨어지지 않게)', () => {
+    hud.setSignedIn(false);
+    hud.showChallengeResult({ ...BEST, online: { kind: 'failed' } });
+    const sentences = [...host.querySelectorAll<HTMLElement>('.ol-rank__text .ol-rank__sentence')];
+    expect(sentences.map((s) => s.textContent)).toEqual(['로그아웃되어 랭킹에 올리지 못했습니다.', '다시 로그인하면 올립니다']);
+    const line = parseFloat(getComputedStyle(q('.ol-rank__text')).lineHeight);
+    for (const s of sentences) expect(s.getBoundingClientRect().height, s.textContent ?? '').toBeLessThan(line * 1.5);
+  });
+
   it('같은 상태가 다시 와도 줄을 다시 짓지 않는다(연출이 처음부터 다시 돌지 않게)', () => {
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     settlePop();

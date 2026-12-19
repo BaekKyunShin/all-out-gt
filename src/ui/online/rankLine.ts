@@ -53,7 +53,12 @@ export class RankLine {
     else delete this.el.dataset.late;
 
     if (v.kind === 'note') {
-      h('span', 'ol-rank__text', this.el, v.text);
+      // 문장마다 한 덩어리: 판 폭이 좁아 두 줄이 되면 문장 사이에서 나뉜다(「…못했습니다.」 / 「다시 로그인하면 올립니다」 — 끝 낱말 하나만 떨어지지 않게)
+      const text = h('span', 'ol-rank__text', this.el);
+      v.text.split(/(?<=\.) /).forEach((sentence, i) => {
+        if (i > 0) text.append(' ');
+        h('span', 'ol-rank__sentence', text, sentence);
+      });
       return;
     }
 
