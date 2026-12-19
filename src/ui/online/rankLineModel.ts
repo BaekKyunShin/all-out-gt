@@ -11,6 +11,8 @@ import { countText } from './boardModel';
 /** 숫자 없는 줄의 문구(설계 2-5를 출발점으로 시안 검토에서 다듬은 것). */
 export const RANK_TEXT = {
   failed: '랭킹에 올리지 못했습니다. 나중에 다시 올립니다',
+  // 못 올림인데 지금 로그아웃 상태(달리는 사이 로그아웃 · 로그인 풀림): 로그인해야 올라간다 — 상태 종류가 아니라 화면이 로그인 여부로 고른다.
+  signedOut: '로그아웃되어 랭킹에 올리지 못했습니다. 다시 로그인하면 올립니다',
   // 이 판은 옛 물리로 달린 판이라 새로 고침해도 올라가지 않는다 — 새로 고침한 뒤 다시 달린 판부터.
   version: '새 버전이 나왔습니다. 새로 고침하고 다시 달려 주세요',
   rejected: '기록을 확인하지 못해 랭킹에 올리지 않았습니다',
@@ -40,13 +42,17 @@ export type RankLineView =
     }
   | { kind: 'note'; text: string };
 
-/** 결과 종류 + 순위 상태 → 줄. 줄을 내지 않는 판(showsRankLine)이거나 상태가 없으면(올리지 않는 판 — 설계 2-2) undefined. */
-export function rankLineView(state: RankState | undefined, outcome: ChallengeOutcomeKind | undefined): RankLineView | undefined {
+/**
+ * 결과 종류 + 순위 상태 → 줄. 줄을 내지 않는 판(showsRankLine)이거나 상태가 없으면(올리지 않는 판 — 설계 2-2) undefined.
+ * signedIn = 지금 로그인 상태인가(못 올림의 문구만 가른다 — 로그아웃 상태면 다시 로그인하면 올린다고 알린다).
+ */
+export function rankLineView(state: RankState | undefined, outcome: ChallengeOutcomeKind | undefined, signedIn = true): RankLineView | undefined {
   if (!state || !showsRankLine(outcome)) return undefined;
   switch (state.kind) {
     case 'pending':
       return { kind: 'pending' };
     case 'failed':
+      return { kind: 'note', text: signedIn ? RANK_TEXT.failed : RANK_TEXT.signedOut };
     case 'version':
     case 'rejected':
       return { kind: 'note', text: RANK_TEXT[state.kind] };

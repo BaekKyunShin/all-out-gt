@@ -31,6 +31,9 @@ export class ChallengeResult {
   private kind: ChallengeOutcomeKind | undefined;
   /** 차이 연출이 끝날 때까지 미룬 순위 그리기. */
   private held = 0;
+  /** 지금 순위 상태(로그인 상태가 바뀌면 그 상태로 줄을 다시 쓴다)와 지금 로그인 상태인가(못 올림 문구만 가른다 — setSignedIn). */
+  private state: RankState | undefined;
+  private signedIn = true;
 
   constructor(parent: HTMLElement) {
     this.root = h('div', 'hud-cr hud-panel hud-frost', parent);
@@ -69,6 +72,16 @@ export class ChallengeResult {
     this.applyRank(state, true);
   }
 
+  /**
+   * 지금 로그인 상태인가(App — 처음 한 번 + 바뀔 때마다): 못 올림 줄은 로그아웃 상태면 「다시 로그인하면 올립니다」. 결과 판이 떠 있으면 그 줄만 다시 쓴다
+   * (결과 판·들어오는 연출은 그대로 — 같은 값이면 아무 일도 없다).
+   */
+  setSignedIn(signedIn: boolean): void {
+    if (signedIn === this.signedIn) return;
+    this.signedIn = signedIn;
+    if (!this.held) this.rank?.set(this.state, this.kind, true, signedIn);
+  }
+
   /** 이미 숨어 있으면 DOM을 건드리지 않는다. */
   hide(): void {
     this.cancelHeld();
@@ -81,11 +94,16 @@ export class ChallengeResult {
    */
   private applyRank(state: RankState | undefined, hold: boolean): void {
     this.cancelHeld();
+    this.state = state;
     if (state) this.root.dataset.rank = state.kind;
     else delete this.root.dataset.rank;
     const wait = hold && state?.kind === 'rank' ? this.popLeftMs() - RANK_LATE_ROLL_MS : 0;
-    if (wait > 0) this.held = window.setTimeout(() => this.rank?.set(state, this.kind, true), wait);
-    else this.rank?.set(state, this.kind, hold && this.lineShown());
+    if (wait > 0) {
+      this.held = window.setTimeout(() => {
+        this.held = 0;
+        this.rank?.set(state, this.kind, true, this.signedIn);
+      }, wait);
+    } else this.rank?.set(state, this.kind, hold && this.lineShown(), this.signedIn);
   }
 
   /** 순위 줄이 이미 나타나기 시작했나: 줄 자체의 들어오는 연출이 기다림(지연)을 지났거나 연출이 없다(움직임 줄이기도 같은 지연이 있다). */

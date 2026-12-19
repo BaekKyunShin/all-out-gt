@@ -573,6 +573,30 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(after.every((a, i) => a === outsideAnims[i])).toBe(true);
   });
 
+  it('못 올림 줄은 로그인 여부로 문구를 고르고(setSignedIn), 결과 판이 떠 있는 동안 로그인 상태가 바뀌면 그 줄만 다시 쓴다', () => {
+    hud.setSignedIn(false);
+    hud.showChallengeResult({ ...BEST, online: { kind: 'failed' } });
+    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다. 다시 로그인하면 올립니다');
+    const root = q('.hud-cr');
+    const rows = q('.hud-cr__rows');
+    hud.setSignedIn(true);
+    expect(part('.ol-rank__text')).toBe('랭킹에 올리지 못했습니다. 나중에 다시 올립니다');
+    expect(q('.hud-cr')).toBe(root);
+    expect(q('.hud-cr__rows')).toBe(rows);
+    expect(root.dataset.rank).toBe('failed');
+    // 같은 값이면 줄을 다시 짓지 않는다
+    const text = q('.ol-rank__text');
+    hud.setSignedIn(true);
+    expect(q('.ol-rank__text')).toBe(text);
+    hud.setSignedIn(false);
+    expect(part('.ol-rank__text')).toBe('로그아웃되어 랭킹에 올리지 못했습니다. 다시 로그인하면 올립니다');
+    // 다시 로그인해 올라간 순위가 오면 순위(로그인 여부와 상관없이)
+    settlePop();
+    hud.setChallengeRank(UP);
+    hud.setSignedIn(true);
+    expect(part('.ol-rank__now')).toBe('12위');
+  });
+
   it('같은 상태가 다시 와도 줄을 다시 짓지 않는다(연출이 처음부터 다시 돌지 않게)', () => {
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     settlePop();

@@ -163,6 +163,11 @@ export class Hud {
     this.challengeResult.setRank(state);
   }
 
+  /** 지금 로그인 상태인가: 기록 도전 결과 판의 못 올림 줄 문구만 가른다(떠 있으면 그 줄만 다시 쓴다 — ChallengeResult.setSignedIn). */
+  setSignedIn(signedIn: boolean): void {
+    this.challengeResult.setSignedIn(signedIn);
+  }
+
   /** 순위표와 이번 랩 섹터 색. */
   setStandings(rows: readonly StandingRow[], sectors: readonly SectorColor[]): void {
     this.standings.update(rows, sectors);
