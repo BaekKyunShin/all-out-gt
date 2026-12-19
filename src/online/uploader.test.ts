@@ -54,6 +54,8 @@ const fail = (error: ApiFailure, more: { retryAfterSec?: number; detail?: string
 
 interface Call {
   body: Submission;
+  /** 실은 계정 번호(x-aog-account). */
+  account: number;
   answer: (r: ApiResult<SubmitAnswer>) => void;
 }
 
@@ -66,11 +68,11 @@ function fakeServer(): { api: Pick<Api, 'submit'>; calls: Call[]; auto: ((s: Sub
     calls: [] as Call[],
     auto: undefined as ((s: Submission) => ApiResult<SubmitAnswer>) | undefined,
     api: {
-      submit: (body: Submission) =>
+      submit: (body: Submission, account: number) =>
         new Promise<ApiResult<SubmitAnswer>>((resolve) => {
           const answer = (r: ApiResult<SubmitAnswer>): void =>
             resolve(r.ok && r.value.lapMs === SAME_LAP ? { ok: true, value: { ...r.value, lapMs: body.clientLapMs! } } : r);
-          server.calls.push({ body, answer });
+          server.calls.push({ body, account, answer });
           if (server.auto) answer(server.auto(body));
         }),
     },
@@ -336,6 +338,16 @@ describe('afterFinish — 서버 답', () => {
     expect(upload(store, e)).toBe('pending');
   });
 
+  it('판마다 지금 계정 번호를 싣는다 — 서버가 쿠키의 계정과 다르다고 하면(409 account — 다른 탭이 방금 다른 계정으로 로그인) failed: 계정은 그대로(바로잡기는 다음 받기), 기록은 올릴 차례로 남는다', async () => {
+    const { store, account, server, uploader } = setup();
+    server.auto = () => fail('account');
+    const e = run(90000);
+    await expect(finish(store, uploader, e)!.done).resolves.toEqual({ kind: 'failed' });
+    expect(server.calls.map((c) => c.account)).toEqual([1]);
+    expect(account.id).toBe(1);
+    expect(upload(store, e)).toBe('pending');
+  });
+
   it('version(새 버전): 그대로 남긴다', async () => {
     const { store, account, server, uploader } = setup();
     server.auto = () => fail('version');
@@ -516,10 +528,21 @@ describe('flush — 못 올린 기록을 차례로', () => {
     server.calls[0]!.answer(ranked(1));
     await first;
     expect(server.calls.map((c) => c.body)).toEqual([submissionOf(es[0]!), submissionOf(other)]);
+    // 판마다 그 판의 사본의 계정 번호(갑 1 · 을 2)
+    expect(server.calls.map((c) => c.account)).toEqual([1, 2]);
     // 날아가던 판의 답은 그 판의 사본(갑)에, 갑의 남은 판은 갑으로 다시 로그인할 때까지 올릴 차례로
     expect(upload(a, es[0]!)).toBe('done');
     expect(a.pending(SIM_VERSION).map(uploadKey)).toEqual([es[1]!, es[2]!].map(uploadKey));
     expect(b.pending(SIM_VERSION)).toEqual([]);
+  });
+
+  it('계정이 다르다는 답(409 account)이면 멈춘다 — 남은 판은 보내지 않고 모두 올릴 차례로', async () => {
+    const { store, server, uploader } = setup();
+    const es = three(store);
+    server.auto = () => fail('account');
+    await uploader.flush();
+    expect(server.calls).toHaveLength(1);
+    expect(store.pending(SIM_VERSION).map(uploadKey)).toEqual(es.map(uploadKey));
   });
 
   it('도는 중에 또 불리면 멈춘 뒤 한 번 더 돈다(실패로 멈췄어도) — 다시 도는 동안 안 불리면 거기까지', async () => {

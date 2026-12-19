@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { httpApi, isPermanent, REQUEST_TIMEOUT_MS, type Api, type ApiResult } from './api';
 import type { Submission } from './submission';
-import type { Board, MyRecordsAnswer, RaceResult, SubmitAnswer } from './types';
+import { ACCOUNT_HEADER, type Board, type MyRecordsAnswer, type RaceResult, type SubmitAnswer } from './types';
 
 /** 가짜 fetch: 부른 인자를 남기고, 정한 답을 돌려준다(답 함수가 던지면 fetch가 던진 것과 같다). */
 interface Call {
@@ -48,10 +48,10 @@ const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>]
   ['login', (a) => a.login('김GT', 'password1')],
   ['logout', (a) => a.logout()],
   ['deleteAccount', (a) => a.deleteAccount('password1')],
-  ['submit', (a) => a.submit(SUB)],
+  ['submit', (a) => a.submit(SUB, 7)],
   ['board', (a) => a.board({ trackId: 'coast', surface: 'dry' })],
   ['myRecords', (a) => a.myRecords()],
-  ['race', (a) => a.race(RACE)],
+  ['race', (a) => a.race(RACE, 7)],
 ];
 
 afterEach(() => {
@@ -65,11 +65,11 @@ describe('요청 모양', () => {
     ['login', (a: Api) => a.login('김GT', 'pass word'), 'POST', '/api/login', { nickname: '김GT', password: 'pass word' }],
     ['logout', (a: Api) => a.logout(), 'POST', '/api/logout', undefined],
     ['deleteAccount', (a: Api) => a.deleteAccount('pass word'), 'DELETE', '/api/me', { password: 'pass word' }],
-    ['submit', (a: Api) => a.submit(SUB), 'POST', '/api/records', SUB],
+    ['submit', (a: Api) => a.submit(SUB, 7), 'POST', '/api/records', SUB],
     ['board(전체)', (a: Api) => a.board({ trackId: 'coast', surface: 'dry' }), 'GET', '/api/board?track=coast&surface=dry', undefined],
     ['board(등급 탭)', (a: Api) => a.board({ trackId: 'city', surface: 'snow', carClass: 'A' }), 'GET', '/api/board?track=city&surface=snow&class=A', undefined],
     ['myRecords', (a: Api) => a.myRecords(), 'GET', '/api/records', undefined],
-    ['race', (a: Api) => a.race(RACE), 'POST', '/api/race', RACE],
+    ['race', (a: Api) => a.race(RACE, 7), 'POST', '/api/race', RACE],
   ] as const)('%s → %s %s', async (_, call, method, url, body) => {
     const f = fakeFetch(() => json(200, {}));
     await call(httpApi('/api', f.fn));
@@ -89,6 +89,8 @@ describe('요청 모양', () => {
     }
     // GET은 브라우저 캐시를 쓰지 않는다(서버도 no-store를 주지만 휴리스틱 캐시를 피한다)
     expect(init.cache).toBe(method === 'GET' ? 'no-store' : undefined);
+    // 판을 올리는 요청(기록 · 레이스 판)만 그 판의 계정 번호를 싣는다
+    expect(new Headers(init.headers).get(ACCOUNT_HEADER)).toBe((url === '/api/records' && method === 'POST') || url === '/api/race' ? '7' : null);
   });
 
   it('닉네임의 한글·공백·&·=·#도 그대로 서버에 닿는다(주소 인코딩)', async () => {
@@ -137,7 +139,7 @@ describe('성공 답', () => {
   it.each([
     ['logout', (a: Api) => a.logout()],
     ['deleteAccount', (a: Api) => a.deleteAccount('password1')],
-    ['race', (a: Api) => a.race(RACE)],
+    ['race', (a: Api) => a.race(RACE, 7)],
   ] as const)('%s → null', async (_, call) => {
     const f = fakeFetch(() => json(200, { ok: true }));
     expect(await call(httpApi('/api', f.fn))).toEqual({ ok: true, value: null });
@@ -146,7 +148,7 @@ describe('성공 답', () => {
   it('submit → 서버 랩과 순위', async () => {
     const answer: SubmitAnswer = { lapMs: 81234.25, improved: true, rank: 3, prevRank: 7, total: 42 };
     const f = fakeFetch(() => json(200, answer));
-    expect(await httpApi('/api', f.fn).submit(SUB)).toEqual({ ok: true, value: answer });
+    expect(await httpApi('/api', f.fn).submit(SUB, 7)).toEqual({ ok: true, value: answer });
   });
 
   it('myRecords → 계정 번호·닉네임과 내 기록', async () => {
@@ -181,6 +183,7 @@ describe('실패 답 → 오류 종류(상태 · 서버 오류 코드)', () => {
     ['400 password', json(400, { error: 'password', detail: 'short' }), { error: 'password', detail: 'short' }],
     ['409 taken', json(409, { error: 'taken' }), { error: 'taken' }],
     ['409 version', json(409, { error: 'version' }), { error: 'version' }],
+    ['409 account', json(409, { error: 'account' }), { error: 'account' }],
     // 확인되지 않은 기록(설계 2-5) — detail은 서버의 까닭(로그·디버깅용)
     ['400 cell', json(400, { error: 'cell' }), { error: 'rejected', detail: 'cell' }],
     ['400 decode', json(400, { error: 'decode' }), { error: 'rejected', detail: 'decode' }],
@@ -239,7 +242,7 @@ describe('429 Retry-After(초)', () => {
     ['빈 값', { 'retry-after': '' }, undefined],
   ])('%s', async (_, headers, want) => {
     const f = fakeFetch(() => json(429, { error: 'limited' }, headers));
-    const r = await httpApi('/api', f.fn).submit(SUB);
+    const r = await httpApi('/api', f.fn).submit(SUB, 7);
     expect(r).toStrictEqual(want === undefined ? { ok: false, error: 'limited' } : { ok: false, error: 'limited', retryAfterSec: want });
   });
 
@@ -265,7 +268,7 @@ describe('닿지 못함 · 이상한 답 — 메서드는 던지지 않는다', 
   it('요청을 만들다 던지면(우리 쪽 버그 — 몸통을 JSON으로 못 바꿈) offline으로 감추지 않고 보내지도 않는다', async () => {
     const f = fakeFetch(() => json(200, {}));
     const bad = { ...SUB, clientLapMs: 1n } as unknown as Submission;
-    await expect(httpApi('/api', f.fn).submit(bad)).rejects.toThrow(TypeError);
+    await expect(httpApi('/api', f.fn).submit(bad, 7)).rejects.toThrow(TypeError);
     expect(f.calls).toHaveLength(0);
   });
 
@@ -289,12 +292,12 @@ describe('닿지 못함 · 이상한 답 — 메서드는 던지지 않는다', 
     const f = fakeFetch(() => html(200));
     expect(await httpApi('/api', f.fn).logout()).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
     expect(await httpApi('/api', f.fn).deleteAccount('password1')).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
-    expect(await httpApi('/api', f.fn).race(RACE)).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
+    expect(await httpApi('/api', f.fn).race(RACE, 7)).toStrictEqual({ ok: false, error: 'server', detail: 'http 200' });
   });
 
   it('race: 몸통 검사 실패(400 body)는 server + detail body — 브라우저가 보내기 전에 같은 검사(checkRaceResult)를 하므로 우리 쪽 버그다', async () => {
     const f = fakeFetch(() => json(400, { error: 'body' }));
-    expect(await httpApi('/api', f.fn).race(RACE)).toStrictEqual({ ok: false, error: 'server', detail: 'body' });
+    expect(await httpApi('/api', f.fn).race(RACE, 7)).toStrictEqual({ ok: false, error: 'server', detail: 'body' });
   });
 });
 
@@ -320,7 +323,7 @@ describe('isPermanent — 다시 보내도 결코 성공하지 않는 실패', (
 
   it('실제 400 body 답(race)도 영구 실패로 읽힌다', async () => {
     const f = fakeFetch(() => json(400, { error: 'body' }));
-    expect(isPermanent(await httpApi('/api', f.fn).race(RACE))).toBe(true);
+    expect(isPermanent(await httpApi('/api', f.fn).race(RACE, 7))).toBe(true);
   });
 });
 

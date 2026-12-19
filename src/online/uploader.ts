@@ -13,7 +13,7 @@ export type UploadRun = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'assi
 
 /** Uploader가 쓰는 저장소(계정 사본)·계정(좁은 꼴 — 시험에서 가짜로 바꿔 끼운다). */
 export type UploadStore = Pick<GhostStore, 'pending' | 'markUpload'>;
-export type UploadAccount = Pick<AccountState, 'nickname' | 'stamp' | 'clearIf'>;
+export type UploadAccount = Pick<AccountState, 'id' | 'nickname' | 'stamp' | 'clearIf'>;
 
 /** 판을 짚는 칸(트랙·노면·차·시각) — 결승한 기록·올릴 차례 항목을 그대로 넘긴다. */
 export type RunRef = Pick<GhostEntry, 'trackId' | 'surface' | 'carId' | 'lapMs'>;
@@ -183,13 +183,18 @@ export class Uploader {
   }
 
   /**
-   * 보낸다. auth면 보낼 때와 로그인 상태가 같을 때만 계정을 지운다(로그인 풀림 — failed: 그 판의 사본에 올릴 차례로 남아 다시 로그인하면 올린다).
+   * 보낸다 — 지금 계정 번호를 싣고(부르는 쪽 afterFinish·drain·아래 다시 보내기가 그 판의 사본이 지금 계정 사본임을 막 보았다 — 그래서 그 사본의 번호다).
+   * 서버는 쿠키의 계정과 다르면 account로 받지 않는다(다른 탭이 방금 다른 계정으로 로그인 — failed: 그 판의 사본에 올릴 차례로 남고,
+   * 계정 바로잡기는 다음 「내 기록」 받기가 한다).
+   * auth면 보낼 때와 로그인 상태가 같을 때만 계정을 지운다(로그인 풀림 — failed: 그 판의 사본에 올릴 차례로 남아 다시 로그인하면 올린다).
    * 그사이 바뀌었으면 옛 열쇠의 답이니 — 로그아웃했으면 failed, 같은 계정(그 판의 사본이 아직 지금 사본)으로 다시 로그인했으면 지금 열쇠로
    * 한 번만 더 보낸다(그래도 또 바뀌면 failed — 다음에 다시). 다른 계정이면 그 계정으로 보내지 않고 failed(그 판의 사본에 올릴 차례로 남는다).
    */
   private async send(run: UploadRun, store: UploadStore, retried: boolean): Promise<RankState> {
+    const account = this.account.id;
+    if (account === undefined) return { kind: 'failed' };
     const stamp = this.account.stamp();
-    const r = await this.api.submit(submissionOf(run));
+    const r = await this.api.submit(submissionOf(run), account);
     if (r.ok) {
       store.markUpload(run, 'done');
       const { rank, prevRank, total, lapMs } = r.value;
@@ -212,7 +217,7 @@ export class Uploader {
         if (this.account.clearIf(stamp) || this.account.nickname === undefined || retried || this.store() !== store) return { kind: 'failed' };
         return this.send(run, store, true);
       default:
-        // offline · server · limited(Retry-After는 기다리지 않는다 — 다음 flush에서) · 그 밖: 올릴 차례로 남긴다
+        // offline · server · limited(Retry-After는 기다리지 않는다 — 다음 flush에서) · account(다른 탭의 로그인) · 그 밖: 올릴 차례로 남긴다
         return { kind: 'failed' };
     }
   }

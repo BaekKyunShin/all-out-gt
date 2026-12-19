@@ -2,7 +2,7 @@ import type { Surface } from '../data/challenge';
 import type { CarClass } from '../sim/vehicle/types';
 import { isRecord, parseJson } from './json';
 import type { Submission } from './submission';
-import type { AccountAnswer, ApiErrorCode, Board, MyRecordsAnswer, NickAnswer, RaceResult, SubmitAnswer } from './types';
+import { ACCOUNT_HEADER, type AccountAnswer, type ApiErrorCode, type Board, type MyRecordsAnswer, type NickAnswer, type RaceResult, type SubmitAnswer } from './types';
 
 /**
  * 기록판 서버(같은 출처의 /api — server/http/handlers.ts) 부르기. 로그인 열쇠는 쿠키로만 오가므로 브라우저가 실어 보낸다.
@@ -17,8 +17,10 @@ import type { AccountAnswer, ApiErrorCode, Board, MyRecordsAnswer, NickAnswer, R
  * - version: 다른 물리 버전(새로 고침 안내) · auth: 로그인 필요·틀림(계정 지우기에서 비밀번호만 틀리면 detail 'password')
  * - limited: 한도(retryAfterSec) · taken: 이미 있는 닉네임 · nick·password: 가입 규칙(detail = 첫 문제)
  * - rejected: 확인되지 않은 기록(설계 2-5 — detail = 서버가 거른 까닭, 로그·디버깅용)
+ * - account: 보낸 판의 계정 번호가 쿠키의 로그인과 다름(같은 브라우저의 다른 탭이 방금 다른 계정으로 로그인 — 보내기를 멈추고, 다음 「내 기록」 받기가
+ *   답의 계정으로 바로잡는다)
  */
-export type ApiFailure = 'offline' | 'server' | 'version' | 'auth' | 'limited' | 'taken' | 'nick' | 'password' | 'rejected';
+export type ApiFailure = 'offline' | 'server' | 'version' | 'auth' | 'limited' | 'taken' | 'nick' | 'password' | 'rejected' | 'account';
 
 export type ApiResult<T> =
   | { ok: true; value: T }
@@ -48,12 +50,13 @@ export interface Api {
   login(nickname: string, password: string): Promise<ApiResult<AccountAnswer>>;
   logout(): Promise<ApiResult<null>>;
   deleteAccount(password: string): Promise<ApiResult<null>>;
-  submit(s: Submission): Promise<ApiResult<SubmitAnswer>>;
+  /** account = 그 판의 계정 번호(ACCOUNT_HEADER — 쿠키의 로그인과 다르면 서버가 받지 않고 account). */
+  submit(s: Submission, account: number): Promise<ApiResult<SubmitAnswer>>;
   board(q: BoardQuery): Promise<ApiResult<Board>>;
   /** 내 계정(번호·닉네임)과 서버에 있는 내 기록 전부(로그인 전·만료면 auth). */
   myRecords(): Promise<ApiResult<MyRecordsAnswer>>;
-  /** 레이스 판 하나 — 같은 판 번호를 다시 보내도 성공(서버가 한 번만 센다). */
-  race(r: RaceResult): Promise<ApiResult<null>>;
+  /** 레이스 판 하나 — 같은 판 번호를 다시 보내도 성공(서버가 한 번만 센다). account는 submit과 같다. */
+  race(r: RaceResult, account: number): Promise<ApiResult<null>>;
 }
 
 /** 한 요청의 제한 시간(몸통을 다 읽을 때까지). 매달린 요청이 결과 판을 '확인 중'에 묶어 두지 않게 — 넘기면 끊고 offline. */
@@ -70,6 +73,7 @@ const FAILURE_OF: Readonly<Record<ApiErrorCode, ApiFailure>> = {
   password: 'password', // 400 가입 — detail = PasswordProblem
   taken: 'taken', // 409 가입
   version: 'version', // 409 기록 — 새 버전
+  account: 'account', // 409 기록·레이스 판 — 판의 계정 번호가 로그인과 다름
   limited: 'limited', // 429
   // 확인되지 않은 기록(설계 2-5): 칸 · 풀기 · 조작 기록 검사(LogProblem — src/sim/race/inputLogCheck.ts)는 400, 결승 전에 끝남 · 결승 뒤로 이어짐은 422
   rejected: 'rejected',
@@ -108,14 +112,14 @@ type Method = 'GET' | 'POST' | 'DELETE';
  */
 export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(...a), timeoutMs = REQUEST_TIMEOUT_MS): Api {
   /** 한 번 부르고 답을 ApiResult로 접는다. 성공 값은 서버 답 그대로(모양은 우리 서버가 지킨다 — 객체인지만 본다). */
-  async function request<T>(method: Method, path: string, opts: { query?: Record<string, string>; body?: unknown } = {}): Promise<ApiResult<T>> {
+  async function request<T>(method: Method, path: string, opts: { query?: Record<string, string>; body?: unknown; account?: number } = {}): Promise<ApiResult<T>> {
     const ctrl = new AbortController();
     // 요청 만들기는 try 밖에서 — 여기서 던지면 우리 쪽 버그다(offline으로 감추지 않는다)
     const init: RequestInit = { method, credentials: 'same-origin', signal: ctrl.signal };
     // 서버도 no-store를 주지만, 브라우저의 휴리스틱 캐시가 옛 순위·로그인을 보여 주지 않게 GET에도 못 박는다
     if (method === 'GET') init.cache = 'no-store';
     if (opts.body !== undefined) {
-      init.headers = { 'content-type': 'application/json' };
+      init.headers = { 'content-type': 'application/json', ...(opts.account === undefined ? {} : { [ACCOUNT_HEADER]: String(opts.account) }) };
       init.body = JSON.stringify(opts.body);
     }
     const url = `${base}/${path}${opts.query ? `?${new URLSearchParams(opts.query)}` : ''}`;
@@ -144,11 +148,11 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     // 서버는 로그아웃 몸통을 읽지 않는다
     logout: () => nothing(request('POST', 'logout')),
     deleteAccount: (password) => nothing(request('DELETE', 'me', { body: { password } })),
-    submit: (s) => request('POST', 'records', { body: s }),
+    submit: (s, account) => request('POST', 'records', { body: s, account }),
     board: ({ trackId, surface, carClass }) =>
       request('GET', 'board', { query: { track: trackId, surface, ...(carClass === undefined ? {} : { class: carClass }) } }),
     myRecords: () => request('GET', 'records'),
-    race: (r) => nothing(request('POST', 'race', { body: r })),
+    race: (r, account) => nothing(request('POST', 'race', { body: r, account })),
   };
 }
 

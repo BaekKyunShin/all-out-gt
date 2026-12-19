@@ -78,9 +78,12 @@ function fakeApi() {
     raceReply: (_r: RaceResult): ApiResult<null> | Promise<ApiResult<null>> => OK,
     recordsReply: (): ApiResult<MyRecordsAnswer> | Promise<ApiResult<MyRecordsAnswer>> => answer({ race: [row(api.base + api.accepted.size)] }),
     sent: [] as RaceResult[],
-    async race(r: RaceResult): Promise<ApiResult<null>> {
+    /** 판마다 실은 계정 번호(x-aog-account). */
+    accounts: [] as number[],
+    async race(r: RaceResult, account: number): Promise<ApiResult<null>> {
       api.log.push(r.id.startsWith('00000000-') ? `race ${Number(r.id.slice(-12))}` : 'race new');
       api.sent.push(r);
+      api.accounts.push(account);
       const res = await api.track(api.raceReply(r));
       if (res.ok) api.accepted.add(r.id);
       return res;
@@ -236,6 +239,24 @@ describe('RecordSync.sync — 차례', () => {
     await done;
     expect(api.log).toEqual(['records', 'race 1']);
     expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(2)]);
+  });
+
+  it('판마다 그 사본의 계정 번호를 싣는다 — 서버가 쿠키의 계정과 다르다고 하면(409 account — 다른 탭이 방금 다른 계정으로 로그인) 멈춘다: 남은 판도 올리기도 없이 failed', async () => {
+    const { copy, api, uploader, sync } = setup();
+    copy.race.add(race(1));
+    copy.race.add(race(2));
+    api.raceReply = () => ({ ok: false, error: 'account' });
+    await sync.sync();
+    expect(api.log).toEqual(['records', 'race 1']);
+    expect(api.accounts).toEqual([7]);
+    expect(uploader.flush).not.toHaveBeenCalled();
+    expect(copy.race.unsent().map((r) => r.id)).toEqual([uuid(1), uuid(2)]);
+    expect(sync.status).toBe('failed');
+    // 다음 차례(결승 · 계정이 바뀔 때)는 받기부터 다시 — 받은 계정을 보고 바로잡는다
+    api.raceReply = () => OK;
+    await sync.sync();
+    expect(api.log).toEqual(['records', 'race 1', 'records', 'race 1', 'race 2', 'records', 'upload']);
+    expect(api.accounts).toEqual([7, 7, 7]);
   });
 
   it('보내다 닿지 못하면(offline) 이번 동기화를 멈춘다 — 올리기 없이 failed, 판은 남는다', async () => {

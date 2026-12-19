@@ -158,12 +158,11 @@ export class RecordSync {
 
   /**
    * ② 못 보낸 레이스 판을 옛것부터 하나씩. 받으면(같은 판을 다시 받은 것 포함) 보냄, 결코 받지 않는 판(isPermanent)은 버리고 다음으로.
-   * 그 밖의 실패면 남은 판은 다음에 — 한도·서버 오류는 올리기로 넘어가고, 닿지 못함·로그인 풀림은 멈춘다. 하나라도 보냈는지(any)도 낸다.
-   * 보내는 사이 계정이 바뀌면 멈춘다(판에는 계정이 없다 — 다른 계정의 로그인으로 보내지 않게).
-   * 알려진 한계: 판에 계정이 없어 쿠키가 다른 계정이면 그 계정으로 간다. 받기(①)가 먼저 답의 계정을 보지만, 이미 받은 사본의 결승(보내기만)과
-   * 받기가 실패한(서버 오류) 차례에는 번호를 보지 않는다 — 결승 직후 기록 도전 올리기(Uploader.afterFinish)도 같다. 둘 다 다른 탭의 로그인을
-   * 이 탭이 알기 전까지(보통 몇 ms)다. 그 탭의 로그인 기억 쓰기가 한도로 삼켜지면 새로 고칠 때까지 가므로, 그 탭이 옛 기억을 지워
-   * (AccountState.write) 이 탭을 손님으로 떨군다 — 지우기마저 실패하면 남는다. 바로잡으려면 서버가 요청의 계정 번호를 본다 — 이번 범위 밖.
+   * 그 밖의 실패면 남은 판은 다음에 — 한도·서버 오류는 올리기로 넘어가고, 닿지 못함·로그인 풀림·계정 다름은 멈춘다. 하나라도 보냈는지(any)도 낸다.
+   * 보내는 사이 계정이 바뀌면 멈춘다(다른 계정의 로그인으로 보내지 않게). 판마다 그 사본의 계정 번호를 싣는다 — 쿠키가 다른 계정이면
+   * (다른 탭이 방금 다른 계정으로 로그인했는데 이 탭이 아직 모른다 · 그 탭의 로그인 기억 쓰기가 한도로 삼켜졌다) 서버가 account로 받지 않고,
+   * 이번 동기화는 failed로 멈춘다. 다음 차례(계정이 바뀔 때 · 결승)는 받기부터 다시 해 답의 계정으로 바로잡는다(①). 결승 직후 기록 도전
+   * 올리기(Uploader)도 같은 번호를 싣는다.
    * 어떤 판이 늘 server로 실패하면(서버 버그) 그 뒤 판은 그 판에서 멈춘다(Uploader와 같은 한계).
    */
   private async sendRaces(copy: SyncCopy): Promise<{ step: Step; any: boolean }> {
@@ -171,7 +170,7 @@ export class RecordSync {
     for (const r of copy.race.unsent()) {
       if (this.records.current !== copy) return { step: 'stop', any };
       const stamp = this.account.stamp();
-      const res = await this.api.race(r);
+      const res = await this.api.race(r, copy.id);
       if (res.ok) {
         copy.race.markSent(r.id);
         any = true;
@@ -214,10 +213,13 @@ export class RecordSync {
     return ghosts && race ? 'ready' : 'failed';
   }
 
-  /** 실패 답 뒤: 닿지 못함이면 멈춘다, 로그인 풀림이면 그때와 로그인이 같을 때만 계정을 지우고 멈춘다, 그 밖은 다음 단계로. */
+  /**
+   * 실패 답 뒤: 닿지 못함이면 멈춘다, 로그인 풀림이면 그때와 로그인이 같을 때만 계정을 지우고 멈춘다, 계정 다름(쿠키가 다른 계정)이면 멈춘다
+   * (다음 받기가 바로잡는다), 그 밖은 다음 단계로.
+   */
   private afterFailure(res: Extract<ApiResult<unknown>, { ok: false }>, stamp: number): Step {
     if (res.error === 'auth') this.account.clearIf(stamp);
-    return res.error === 'offline' || res.error === 'auth' ? 'stop' : 'go';
+    return res.error === 'offline' || res.error === 'auth' || res.error === 'account' ? 'stop' : 'go';
   }
 
   /** 그 사본의 상태를 남기고, 지금 계정 사본이면 알린다(그사이 계정이 바뀌었으면 남의 상태를 알리지 않는다). 받는 쪽이 던져도 이어 간다. */

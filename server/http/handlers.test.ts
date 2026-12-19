@@ -5,7 +5,7 @@ import { SURFACES } from '../../src/data/challenge';
 import { isChallengeTrack, TRACKS } from '../../src/data/tracks';
 import { nickKey } from '../../src/online/nickname';
 import type { Submission } from '../../src/online/submission';
-import type { Board, MyRecordsAnswer } from '../../src/online/types';
+import { ACCOUNT_HEADER, type Board, type MyRecordsAnswer } from '../../src/online/types';
 import { decodeInputs, encodeInputs } from '../../src/sim/race/ghostCodec';
 import { checkInputLog, MAX_CHANGES, MAX_RECOVERS } from '../../src/sim/race/inputLogCheck';
 import fixture from '../../src/sim/race/lapFixture.json';
@@ -479,6 +479,20 @@ describe('기록 올리기(POST /api/records)', () => {
     expect((await post('records', fixtureSubmission(), { cookie: kim, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
   });
 
+  it(`실은 계정 번호(${ACCOUNT_HEADER})가 로그인과 다르면 409 account — 검증·저장·한도 없이. 같으면 · 없으면 그대로`, async () => {
+    const cookie = await join();
+    const id = await playerId('kim');
+    for (const claim of [String(id + 1), 'kim', '']) {
+      expect(await read(await post('records', fixtureSubmission(), { cookie, headers: { [ACCOUNT_HEADER]: claim } })), claim).toEqual({ status: 409, body: { error: 'account' } });
+    }
+    expect(await count(`SELECT count(*)::int AS n FROM records`)).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'submit%'`)).toBe(0);
+    expect((await post('records', fixtureSubmission(), { cookie, headers: { [ACCOUNT_HEADER]: String(id) } })).status).toBe(200);
+    expect((await post('records', fixtureSubmission(), { cookie })).status).toBe(200);
+    // 로그인이 먼저다 — 쿠키가 없으면 번호와 상관없이 401
+    expect((await post('records', fixtureSubmission(), { headers: { [ACCOUNT_HEADER]: String(id + 1) } })).status).toBe(401);
+  });
+
   it('결승 뒤로 이어지는 기록 → 422 rejected(detail overrun) — 저장하지 않는다', async () => {
     const cookie = await join();
     const log = decodeInputs(fromBase64(fixture.inputs));
@@ -589,6 +603,16 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect(await read(ip.clone())).toEqual({ status: 429, body: { error: 'limited' } });
     expect(ip.headers.get('retry-after')).toBe(String(LIMITS.raceIp.windowSec));
     expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
+  });
+
+  it(`레이스 판도 실은 계정 번호(${ACCOUNT_HEADER})가 로그인과 다르면 409 account(적지 않는다) — 같으면 · 없으면 그대로`, async () => {
+    const cookie = await join();
+    const id = await playerId('kim');
+    expect(await read(await post('race', raceBody(), { cookie, headers: { [ACCOUNT_HEADER]: String(id + 1) } }))).toEqual({ status: 409, body: { error: 'account' } });
+    expect(await count(`SELECT count(*)::int AS n FROM race_results`)).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'race%'`)).toBe(0);
+    expect((await post('race', raceBody(), { cookie, headers: { [ACCOUNT_HEADER]: String(id) } })).status).toBe(200);
+    expect((await post('race', raceBody(), { cookie })).status).toBe(200);
   });
 
   it('다른 출처의 레이스 판 → 403(아무것도 적지 않는다)', async () => {

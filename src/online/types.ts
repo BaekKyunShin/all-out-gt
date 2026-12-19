@@ -9,6 +9,13 @@ import type { AssistLevel } from '../sim/vehicle/assistLevels';
  * 순위는 모두 지금 SIM_VERSION의 코스(트랙 × 노면) 순위표에서, 선수마다 가장 빠른 한 줄로 센다(설계 3-4).
  */
 
+/**
+ * 판을 올리는 요청(POST /api/records · /api/race)에 브라우저가 싣는 머리글: 그 판의 계정 번호. 서버는 쿠키의 로그인과 다르면 409 account로
+ * 받지 않는다 — 같은 브라우저 프로필의 다른 탭이 방금 다른 계정으로 로그인해 쿠키가 바뀌었는데 이 탭이 아직 모르는 사이(보통 몇 ms),
+ * 이 탭의 판이 그 계정으로 가지 않게. 없으면 서버는 보지 않는다(게임은 늘 싣는다).
+ */
+export const ACCOUNT_HEADER = 'x-aog-account';
+
 /** 순위표 한 줄(설계 2-3). */
 export interface BoardRow {
   rank: number;
@@ -111,7 +118,8 @@ export interface OkAnswer {
  * 오류 답의 `error`(상태 코드와 함께, server/http/handlers.ts):
  * - 400: body(JSON이 아니거나 모양이 틀림) · query(주소 조건) · nick(가입 — detail = NickProblem) · password(detail = PasswordProblem) ·
  *   cell · decode · LogProblem(조작 기록 검사 — 확인되지 않은 기록, 설계 2-5)
- * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken(가입) · 409 version(새 버전)
+ * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken(가입) · 409 version(새 버전) ·
+ *   409 account(판의 계정 번호 ACCOUNT_HEADER가 쿠키의 로그인과 다름)
  * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남 · 'overrun' — 결승 뒤로 기록이 이어짐) · 429 limited(Retry-After 초) · 500 server
  */
 export type ApiErrorCode =
@@ -127,6 +135,7 @@ export type ApiErrorCode =
   | 'method'
   | 'taken'
   | 'version'
+  | 'account'
   | 'size'
   | 'type'
   | 'rejected'

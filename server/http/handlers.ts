@@ -1,6 +1,6 @@
 import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
-import type { AccountAnswer, ApiError, ApiErrorCode, MyRecordsAnswer, NickAnswer, OkAnswer } from '../../src/online/types';
+import { ACCOUNT_HEADER, type AccountAnswer, type ApiError, type ApiErrorCode, type MyRecordsAnswer, type NickAnswer, type OkAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
 import { deleteAccount, login, logout, me, nickAvailable, signup, type Player, type SignedIn } from '../accounts';
 import { clearSessionCookie, deviceCookie, isHttps, newDevice, readDevice, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
@@ -138,6 +138,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
         const r = await readMyRecords(db, playerId, ipSubject(req, ipSalt), { inputs });
         return r.ok ? json(200, { id: playerId, nickname, ...r.value } satisfies MyRecordsAnswer) : outcomeFailure(r);
       }
+      if (otherAccount(req, playerId)) return fail(409, 'account');
       const body = await readJson(req);
       if (body instanceof Response) return body;
       return submitAnswer(await submitRecord(db, playerId, body, ipSubject(req, ipSalt)));
@@ -148,6 +149,7 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
   async race(req, deps) {
     const { db, ipSalt } = deps;
     return asPlayer(req, deps, async ({ playerId }) => {
+      if (otherAccount(req, playerId)) return fail(409, 'account');
       const body = await readJson(req);
       if (body instanceof Response) return body;
       const r = await addRaceResult(db, playerId, body, ipSubject(req, ipSalt));
@@ -173,6 +175,16 @@ function inputsFlag(q: URLSearchParams): boolean | undefined {
   const v = q.getAll('inputs');
   if (v.length === 0) return true;
   return v.length === 1 && (v[0] === '0' || v[0] === '1') ? v[0] === '1' : undefined;
+}
+
+/**
+ * 판을 올리는 요청(기록 · 레이스 판)이 실은 계정 번호(ACCOUNT_HEADER)가 쿠키로 로그인한 선수와 다른가 — 다르면 409 account로 받지 않는다
+ * (다른 탭이 방금 다른 계정으로 로그인해 이 탭의 판이 그 계정으로 가려는 것 — src/online/types.ts). 머리글이 없으면 보지 않는다.
+ * 한도·몸통 읽기보다 먼저 본다(받지 않을 판이 한도를 쓰지 않게).
+ */
+function otherAccount(req: Request, playerId: number): boolean {
+  const claim = req.headers.get(ACCOUNT_HEADER);
+  return claim !== null && claim !== String(playerId);
 }
 
 /** Origin이 공개 출처이거나 허용 목록에 있는가(없으면 거짓 — 브라우저는 GET이 아닌 요청에 늘 붙인다). */
