@@ -27,19 +27,31 @@
   /*
    * 아래에 더 있으면 목록 끝을 흐리게 지운다(.is-more). 띠는 한 줄 높이쯤(96u): 목록이 줄 사이에서 잘리면(1024 창 — 다음 트랙의 기록 도전 줄이 통째로 아래)
    * 띠가 마지막으로 보이는 줄의 글자까지 흐려야 더 있다는 것이 보인다(64u 띠는 줄 아래 여백만 덮었다 — B10 검토).
-   * 띠가 덮는 곳은 보이는 곳이 아니다(scroll-padding-bottom): 방향키로 옮긴 줄과 흰 판은 띠 위까지만 내려간다(records.ts · 킷 포커스).
+   * 위로 스크롤돼 있으면(.is-above) 위끝에도 짧은 띠(28u): 위로 밀려 반쯤 잘린 트랙 이름·이름표 조각을 지운다. 위로 더 없으면 없다.
+   * 띠가 덮는 곳은 보이는 곳이 아니다(scroll-padding): 방향키로 옮긴 줄과 흰 판은 두 띠 사이에만 선다(records.ts · 킷 포커스).
    */
   --rec-fade: calc(96 * var(--u));
+  --rec-fade-top: calc(28 * var(--u));
+  /* 지금 덮는 띠(없으면 0 — 마스크 한 장이 둘 다 그린다). */
+  --fade-t: 0px;
+  --fade-b: 0px;
   flex: 0 1 auto;
   min-height: 0;
   margin-inline: calc(-1 * var(--s-16));
   padding-inline: var(--s-16);
+  scroll-padding-top: var(--rec-fade-top);
   scroll-padding-bottom: var(--rec-fade);
   scrollbar-width: none;
 }
+.mn-rec__list.is-above {
+  --fade-t: var(--rec-fade-top);
+}
 .mn-rec__list.is-more {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rec-fade)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--rec-fade)), transparent);
+  --fade-b: var(--rec-fade);
+}
+.mn-rec__list:is(.is-above, .is-more) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent);
 }
 
 /* ── 트랙 한 칸: 트랙 머리(킷) → 최고 랩 + 차 → 조건 칸 ───────────────── */

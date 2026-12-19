@@ -221,11 +221,12 @@ describe('기록 — 화면보다 길 때', () => {
   /*
    * 좁은 창(3.6 검토): 목록이 그 줄을 따라가도 줄이 목록 바닥에 붙으면 아래에 더 있을 때 흐림 띠(96u)에 깔렸다 — 아래에 더 있으면
    * 띠 높이만큼 더 올려 포커스한 줄과 흰 판이 늘 흐림 위에 선다(끝까지 내려가 흐림이 걷히면 바닥까지).
+   * 위로 스크롤돼 있으면 위끝에도 짧은 흐림 띠(잘린 조각을 지운다 — 3.6 다듬기 검토) — 줄과 흰 판은 그 아래에 선다. 위로 더 없으면 위 띠는 없다.
    */
   it.each([
     ['1024×768', 1024, 768, 0],
     ['낮은 화면(460px)', 1280, 800, 460],
-  ] as const)('%s: 방향키로 옮긴 줄과 흰 판은 아래 흐림 띠에 깔리지 않는다', async (_, w, h, low) => {
+  ] as const)('%s: 방향키로 옮긴 줄과 흰 판은 위·아래 흐림 띠에 깔리지 않는다', async (_, w, h, low) => {
     await page.viewport(w, h);
     m.race.add(raceAt('coast', 83184, lap));
     m.race.add(raceAt('city', 83184, lap));
@@ -243,10 +244,17 @@ describe('기록 — 화면보다 길 때', () => {
     };
     await frames();
     expect(list.classList.contains('is-more')).toBe(true);
+    // 맨 위에서는 위 띠가 없다
+    expect(list.classList.contains('is-above')).toBe(false);
     const band = Number(/calc\(100% - ([\d.]+)px\)/.exec(getComputedStyle(list).maskImage)?.[1]);
     expect(band).toBeGreaterThan(0);
+    // 위 띠(마스크 한 장의 처음 「검정」 자리)와 같은 폭의 scroll-padding-top
+    const top = parseFloat(getComputedStyle(list).scrollPaddingTop);
+    expect(top).toBeGreaterThan(band / 5);
+    expect(top).toBeLessThan(band / 2);
     const rows = m.$$('.mn-record__chal');
     let covered = 0;
+    let above = 0;
     // 한 바퀴 돌고 첫 줄로(끝에서 돌아 위로 — 그때도 아래에 더 있다), Tab으로 옮겨도(킷 포커스의 스크롤) 같다
     for (const [key, i] of [['{ArrowDown}', 0], ['{ArrowDown}', 1], ['{ArrowDown}', 2], ['{ArrowDown}', 0], ['{Tab}', 1]] as const) {
       await press(key);
@@ -256,14 +264,24 @@ describe('기록 — 화면보다 길 때', () => {
       // 흐림이 걷혔으면(끝까지 내려감) 바닥까지, 아니면 띠 위까지
       const floor = area.bottom - (list.classList.contains('is-more') ? band : 0);
       if (list.classList.contains('is-more')) covered++;
+      // 위로 스크롤돼 있으면 위 띠 아래부터(마스크의 첫 「검정」이 그 폭에 선다)
+      const isAbove = list.classList.contains('is-above');
+      expect(isAbove, `줄 ${i} 위 띠`).toBe(list.scrollTop > 1);
+      const ceiling = area.top + (isAbove ? top : 0);
+      if (isAbove) {
+        above++;
+        expect(getComputedStyle(list).maskImage).toMatch(new RegExp(`rgb\\(0, 0, 0\\) ${top}px`));
+      }
       const row = rows[i]!.getBoundingClientRect();
       const plate = list.querySelector('.k-plate.is-on')!.getBoundingClientRect();
-      expect(row.top, `줄 ${i} 위`).toBeGreaterThanOrEqual(area.top - 1);
+      expect(row.top, `줄 ${i} 위`).toBeGreaterThanOrEqual(ceiling - 1);
+      expect(plate.top, `줄 ${i} 흰 판 위`).toBeGreaterThanOrEqual(ceiling - 1);
       expect(row.bottom, `줄 ${i} 아래`).toBeLessThanOrEqual(floor + 1);
       expect(plate.bottom, `줄 ${i} 흰 판`).toBeLessThanOrEqual(floor + 1);
     }
     // 흐림이 있는 채로 확인한 줄이 있다(시험이 늘 참이 아니게)
     expect(covered).toBeGreaterThan(0);
+    expect(above).toBeGreaterThan(0);
   });
 
   it('다 들어가면 목록 끝 흐림이 없다', async () => {
