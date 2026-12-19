@@ -222,6 +222,35 @@ describe('기록 — 화면보다 길 때', () => {
     m.menu.show('records');
     expect(m.$('.mn-rec__list')!.classList.contains('is-more')).toBe(false);
   });
+
+  /*
+   * 1024×768(B10 검토): 해안 코스에 기록 · 네오 시티는 비어 있으면 목록이 네오 시티의 기록 도전 줄 하나만큼 넘치고, 자르는 자리가 줄 사이라
+   * 흐림(아래 띠)이 바닥 여백만 덮어 더 있다는 것이 보이지 않았다. 흐림은 마지막으로 보이는 줄의 글자까지 닿아야 한다(그 글자가 6할 넘게 흐려진다).
+   */
+  it.each([
+    [1024, 768],
+    [1280, 800],
+  ] as const)('%i×%i: 줄 사이에서 잘려도 흐림이 마지막으로 보이는 줄의 글자까지 닿는다', async (w, h) => {
+    await page.viewport(w, h);
+    m.race.add(raceAt('coast', 61804, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
+    m.ghosts.submit(ghost());
+    m.menu.show('records');
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) a.finish();
+    const list = m.$('.mn-rec__list')!;
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    expect(list.classList.contains('is-more')).toBe(true);
+    // 흐림 띠의 높이(마스크 그러데이션 「검정 calc(100% - 띠)」 → 투명)
+    const band = Number(/calc\(100% - ([\d.]+)px\)/.exec(getComputedStyle(list).maskImage)?.[1]);
+    expect(band).toBeGreaterThan(0);
+    const box = list.getBoundingClientRect();
+    // 목록 안에 조금이라도 보이는 마지막 글자 줄(줄 사이에서 잘리면 그 위 줄)과 그 보이는 부분의 가운데
+    const lines = m.$$('.mn-rec__list .mn-record__lead, .mn-rec__list .k-label, .mn-rec__list .k-cell__v, .mn-rec__list .mn-record__chal-v, .mn-rec__list .mn-record__v');
+    const last = lines.filter((el) => el.getBoundingClientRect().top < box.bottom - 1).at(-1)!;
+    const r = last.getBoundingClientRect();
+    const alpha = Math.min(1, (box.bottom - (r.top + Math.min(r.bottom, box.bottom)) / 2) / band);
+    expect(alpha, last.textContent ?? '').toBeLessThan(0.6);
+  });
 });
 
 describe('기록 — 기록 도전 줄', () => {

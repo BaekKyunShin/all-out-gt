@@ -30,9 +30,13 @@
   padding-inline: var(--s-16);
   scrollbar-width: none;
 }
+/*
+ * 아래에 더 있으면 목록 끝을 흐리게 지운다. 띠는 한 줄 높이쯤(96u): 목록이 줄 사이에서 잘리면(1024 창 — 다음 트랙의 기록 도전 줄이 통째로 아래)
+ * 띠가 마지막으로 보이는 줄의 글자까지 흐려야 더 있다는 것이 보인다(64u 띠는 줄 아래 여백만 덮었다 — B10 검토).
+ */
 .mn-rec__list.is-more {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64 * var(--u)), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 64 * var(--u)), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 96 * var(--u)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 96 * var(--u)), transparent);
 }
 
 /* ── 트랙 한 칸: 트랙 머리(킷) → 최고 랩 + 차 → 조건 칸 ───────────────── */
