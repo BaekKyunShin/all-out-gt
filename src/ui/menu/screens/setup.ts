@@ -295,7 +295,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
         const t = cell === 'copy' ? goalOf(ctx.on.records?.()) : undefined;
         const value = t
           ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}`, undefined, t.time ?? t.goal)
-          : skelText(goalBody, 'mn-setup__goal-v', 'mn-setup__skel-goal');
+          : skelText(goalBody, 'mn-setup__goal-v', 'k-skel--time');
         goalValue.replaceWith(value);
         goalValue = value;
         const notes = t?.notes ?? [];
@@ -357,7 +357,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
           // 받는 중: 이름표 + 시각 · 차 자리의 빈 막대(그 글자 줄 그대로 — 답이 와도 칸 높이가 같다)
           best.setAttribute('aria-busy', 'true');
           h('span', 'mn-setup__best-k', best, '최고 랩');
-          skelText(best, 'mn-setup__best-v', 'mn-setup__skel-v');
+          skelText(best, 'mn-setup__best-v', 'k-skel--time');
           skelText(best, 'mn-setup__best-m', 'mn-setup__skel-m');
           return;
         }

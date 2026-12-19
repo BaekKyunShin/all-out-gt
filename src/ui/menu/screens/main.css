@@ -1,4 +1,9 @@
-/* 메인: 왼쪽 정렬선의 큰 글자 목록 + 오른쪽 아래 "다음 레이스". 가운데·오른쪽 위는 장면(차)에 내준다. */
+/* 메인: 왼쪽 정렬선의 큰 글자 목록 + 오른쪽 아래 "다음 레이스" + 오른쪽 위에 로그인한 계정 한 줄(로그인했을 때만). 가운데는 장면(차)에 내준다. */
+
+/* 위 띠의 높이 = 로고 높이(계정 줄이 같은 띠의 세로 가운데에 선다). */
+.mn-screen--main {
+  --brand-h: max(44px, calc(60 * var(--u)));
+}
 
 /*
  * 작은 상표(왼쪽 위): 타이틀과 같은 로고(public/assets/brand/logo.svg, 비율은 img 속성). 다른 화면의 제목과 같은 자리·같은 정렬선.
@@ -13,8 +18,8 @@
 }
 .mn-brand img {
   display: block;
-  height: max(44px, calc(60 * var(--u)));
-  height: round(max(44px, calc(60 * var(--u))), 1px);
+  height: var(--brand-h);
+  height: round(var(--brand-h), 1px);
   width: auto;
 }
 
@@ -26,7 +31,7 @@
   position: absolute;
   right: var(--safe-x);
   top: round(var(--safe-y), 1px);
-  height: round(max(44px, calc(60 * var(--u))), 1px);
+  height: round(var(--brand-h), 1px);
   display: grid;
   grid-auto-flow: column;
   align-content: center;
@@ -110,9 +115,4 @@
   font-stretch: normal;
   line-height: 1.5;
   color: var(--faint);
-}
-/* 받는 중(「내 기록」을 처음 받는 동안): 랩 글자 줄 안의 빈 막대(킷 skelText) — 시각 한 개 폭. */
-.mn-next__skel {
-  width: calc(124 * var(--u));
-  min-width: 93px;
 }

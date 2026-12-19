@@ -132,7 +132,7 @@ export function nextRaceCard(parent: Element, data: SaveData, best: NextBest): H
     h('span', 'k-label', cell, '최고 랩');
     if (best.kind === 'loading') {
       cell.setAttribute('aria-busy', 'true');
-      skelText(cell, 'mn-next__lap', 'mn-next__skel');
+      skelText(cell, 'mn-next__lap', 'k-skel--time');
     } else h('span', `mn-next__lap k-num${next.bestLap ? '' : ' is-empty'}`, cell, next.bestLap ?? '아직 없음');
   }
   cells(card, next.cells, 'mn-next__cells');

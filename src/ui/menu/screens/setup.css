@@ -319,11 +319,7 @@
   line-height: 1.4;
   color: var(--paper);
 }
-/* 받는 중(「내 기록」을 처음 받는 동안): 시각 · 차 이름 자리의 빈 막대(킷 skelText — 그 글자 줄 그대로, 차 이름은 짧고 흐리게). */
-.mn-setup__skel-v {
-  width: calc(124 * var(--u));
-  min-width: 93px;
-}
+/* 받는 중(「내 기록」을 처음 받는 동안): 시각(킷 .k-skel--time) · 차 이름 자리의 빈 막대(킷 skelText — 그 글자 줄 그대로, 차 이름은 짧고 흐리게). */
 .mn-setup__skel-m {
   width: calc(72 * var(--u));
   min-width: 54px;
@@ -371,11 +367,6 @@
 /* 맥락이 한 줄이면 목표 시각과 같은 기준선에 선다(여러 줄은 가운데 — 줄이 늘어도 높이가 덜 자란다). */
 .mn-setup__goal-body.is-single {
   align-items: baseline;
-}
-/* 받는 중(「내 기록」을 처음 받는 동안): 목표 시각 자리의 빈 막대(킷 skelText — 그 글자 줄 그대로). */
-.mn-setup__skel-goal {
-  width: calc(124 * var(--u));
-  min-width: 93px;
 }
 /* 못 받음(사본도 없다 — 목표를 모른다): 받는 중과 같은 짜임을 보이지 않게 둔다(자리는 그대로 — 위 칸이 내려앉지 않게). */
 .mn-setup__goal.is-unknown {

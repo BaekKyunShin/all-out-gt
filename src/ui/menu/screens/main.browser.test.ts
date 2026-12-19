@@ -58,6 +58,8 @@ describe('메인 「다음 레이스」 — 「내 기록」 받기(이 PC에 �
     await settle();
     const bar = m.$('.mn-next__best .k-skel')!.getBoundingClientRect();
     const line = m.$('.mn-next__best .k-skel')!.parentElement!.getBoundingClientRect();
+    // 시각 한 개 폭(킷 .k-skel--time — 1080p 124px, 좁은 창에서도 93px 아래로 줄지 않는다)
+    expect(bar.width).toBeCloseTo(Math.max(93, (124 * w) / 1920), 0);
     expect(bar.top).toBeGreaterThanOrEqual(line.top - 0.5);
     expect(bar.bottom).toBeLessThanOrEqual(line.bottom + 0.5);
     const before = m.$('.mn-next')!.getBoundingClientRect();

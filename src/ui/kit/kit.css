@@ -625,6 +625,11 @@ button.k-prompt:focus-visible {
   height: var(--bar-h);
   vertical-align: calc((0.7em - var(--bar-h)) / 2);
 }
+/* 랩 시각 한 개 폭(「1:23.184」 — 메인 카드·레이스 설정의 최고 랩 · 기록 도전 설정의 목표). */
+.k-skel--time {
+  width: calc(124 * var(--u));
+  min-width: 93px;
+}
 @keyframes k-skel-sweep {
   from {
     background-position: 100vw 0;
