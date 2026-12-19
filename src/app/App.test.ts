@@ -392,6 +392,27 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     o.account.clear();
     expect(recordsLoadFor(mine, o.records.current, o.sync)).toBeUndefined();
   });
+
+  it('recordsLoadFor: 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면(idle — 주소로 바로 연 판은 첫 프레임 뒤에 잇는다) 받는 중으로 본다 — 받은 사본이면 없음', async () => {
+    const h = held();
+    const o = online(undefined, h.respond);
+    const mine = o.records.current!.ghosts;
+    expect(o.sync.status).toBe('idle');
+    // 기록 화면(recordsLoadOf)은 잇기 전이면 없음 그대로, 기록 도전 출발 전에는 곧 시작할 받기를 기다린다
+    expect(recordsLoadOf(o.records.current, o.sync)).toBeUndefined();
+    expect(recordsLoadFor(mine, o.records.current, o.sync)).toBe('loading');
+    void o.sync.sync();
+    await vi.waitFor(() => expect(h.pending()).toBe(1));
+    h.release();
+    await vi.waitFor(() => expect(o.sync.status).toBe('ready'));
+    expect(recordsLoadFor(mine, o.records.current, o.sync)).toBeUndefined();
+    // 받은 사본은 계정이 바뀌어 idle이 되어도(같은 사본으로 돌아옴) 기다리지 않는다
+    o.account.clear();
+    o.account.set({ id: 7, nickname: '달리는사람' });
+    await vi.waitFor(() => expect(o.records.current).toBeDefined());
+    expect(o.records.current!.race.fetched).toBe(true);
+    expect(recordsLoadFor(o.records.current!.ghosts, o.records.current, o.sync)).toBeUndefined();
+  });
 });
 
 describe('dropSharedGhosts(계정별 사본 전의 공용 기록 도전 키)', () => {

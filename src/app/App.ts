@@ -134,13 +134,17 @@ function loadState(copy: { readonly race: Pick<RaceStore, 'fetched'> } | undefin
 /**
  * 기록 도전 판의 사본(store)의 「내 기록」 받기 상태(Game.recordsLoad): 그 사본이 지금 계정 사본일 때만 recordsLoadOf의 상태 — 다른 사본이면 없음
  * (카운트다운 중 다른 탭에서 다른 계정으로 로그인하면 답은 새 사본에 오고 이 판은 자기 사본을 읽는다 · 손님 메모리 사본은 받지 않는다).
+ * 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면(idle) 받는 중으로 본다: 주소로 바로 연 판은 받기를 첫 프레임 뒤에 잇는다(App.start) —
+ * 그 사이 한두 프레임 타워에 「첫 기록」이 비치지 않게. 끝내 시작하지 않는 길(품질을 바꿔 다시 연 바로 출발 — 첫 결승·메뉴로 돌아갈 때 잇는다)은
+ * 출발 전 기다림의 상한(RECORDS_WAIT_MS)이 막고, 그 판은 목표를 모르는 판이 된다.
  */
 export function recordsLoadFor(
   store: unknown,
   copy: { readonly ghosts: unknown; readonly race: Pick<RaceStore, 'fetched'> } | undefined,
   sync: Pick<RecordSync, 'status'>,
 ): RecordsLoad['state'] | undefined {
-  return copy !== undefined && copy.ghosts === store ? loadState(copy, sync) : undefined;
+  if (copy === undefined || copy.ghosts !== store) return undefined;
+  return loadState(copy, sync) ?? (!copy.race.fetched && sync.status === 'idle' ? 'loading' : undefined);
 }
 
 /**
