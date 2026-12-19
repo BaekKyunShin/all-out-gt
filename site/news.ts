@@ -16,7 +16,7 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
-  { date: '2026-12-14', tag: '공지', title: '기록 도전 랭킹 오픈, 기존 기록은 초기화', source: 'ec229c6' },
+  { date: '2026-12-19', tag: '공지', title: '기록 도전 랭킹 오픈, 기존 기록은 초기화', source: 'ec229c6' },
   { date: '2026-12-12', tag: '공지', title: '공개 주소 변경과 기존 기록 안내', source: '720d6d2' },
   { date: '2026-12-12', tag: '공지', title: '게임 이름 ALL OUT GT로 변경', source: '6253012' },
   { date: '2026-12-07', tag: '업데이트', title: '기록 도전 모드 오픈', source: 'e2a3875' },
