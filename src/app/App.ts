@@ -111,7 +111,7 @@ export function openLoginIfSignedOut(account: Pick<AccountState, 'subscribe'>, f
       if (menu.visible) menu.openAccount({ kind: 'login', tab: 'login' });
     });
   });
-  void firstSync.finally(stop);
+  void firstSync.then(stop, stop);
 }
 
 /**
