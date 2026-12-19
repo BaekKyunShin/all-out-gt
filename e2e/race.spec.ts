@@ -35,7 +35,6 @@ test('AI 상대와 1랩 레이스를 끝까지 치르고 결과표가 뜬다(자
   const keys = await page.evaluate(() => Object.keys(localStorage));
   expect(keys.filter((k) => k.startsWith('apex-overdrive:acct:'))).toEqual([]);
   expect(keys).not.toContain(ACCOUNT_KEY);
-  expect(api.filter((c) => c.endsWith('/api/race'))).toEqual([]);
   // L → 계정 카드(이 기기가 처음이라 계정 만들기 탭 · 맨 위 까닭 줄은 결과표 아래 한 줄). 카드가 떠 있는 동안 결과표는 감추고, Esc면 결과 화면 그대로.
   await page.keyboard.press('KeyL');
   const card = page.locator('.ol-card');
@@ -46,5 +45,7 @@ test('AI 상대와 1랩 레이스를 끝까지 치르고 결과표가 뜬다(자
   await expect(card).toBeHidden();
   await expect(results).toBeVisible();
   await expect(bar).toContainText('로그인');
+  // 서버로 보낸 판이 없다 — 결과 화면을 오가는 동안 늦게 나가는 요청까지 보려고 시험 끝에서.
+  expect(api.filter((c) => c.endsWith('/api/race'))).toEqual([]);
   expect(errors).toEqual([]);
 });

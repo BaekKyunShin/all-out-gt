@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { runnerImport } from 'vite';
-import type { Submission } from '../src/online/submission';
 import type { Board, RaceResult } from '../src/online/types';
 import { accountKey } from '../src/save/accountKeys';
 import { formatLapTime } from '../src/ui/hud/format';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
 import { ORIGIN, PASSWORD, dropAccount, signUp } from './account';
+import { fixture, submission, toMain, watchErrors } from './fixture';
 import type * as KeyboardLap from './keyboardLap';
 
 /**
@@ -16,21 +15,6 @@ import type * as KeyboardLap from './keyboardLap';
  * 랭킹 시험의 「빈 순위표」 전제가 흔들리지 않게). 가입은 한 시간에 접속 주소당 30번(미리보기는 모든 요청이 한 주소)이라 시험마다 계정 하나.
  * 로그인 전 레이스(기록이 남지 않는다 · 결과표 아래 한 줄 · L 로그인)는 race.spec.ts, 랜딩의 내 기록 카드는 site.spec.ts가 본다.
  */
-const MENU = '/play/?quality=low&perfcheck=0';
-
-/** 키보드 한 바퀴 조작 고정본(src/sim/race/lapFixture.slow.test.ts가 만든다 — 해안 코스·마른 노면·911 GT3 RS·보조 0). */
-type LapFixture = Pick<Submission, 'sim' | 'trackId' | 'carId' | 'surface' | 'assists' | 'inputs'> & { lapMs: number };
-const fixture = JSON.parse(readFileSync('src/sim/race/lapFixture.json', 'utf8')) as LapFixture;
-/** 게임이 /api/records로 보내는 몸통 — 고정본의 칸과 조작 기록(leaderboard.spec.ts와 같다). */
-const submission: Submission = {
-  trackId: fixture.trackId,
-  surface: fixture.surface,
-  carId: fixture.carId,
-  assists: fixture.assists,
-  sim: fixture.sim,
-  inputs: fixture.inputs,
-  clientLapMs: fixture.lapMs,
-};
 
 /** 이 시험이 서버에 만든 계정(가입 답이 200이면 바로 적는다)의 로그인 쿠키를 가진 페이지 — afterEach가 그 쿠키로 지운다. */
 let owner: Page | undefined;
@@ -41,22 +25,14 @@ test.afterEach(async () => {
   if (page) await dropAccount(page);
 });
 
-function watchErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  return errors;
-}
-
-/** 타이틀 → 메인. */
-async function toMain(page: Page): Promise<void> {
-  await page.goto(MENU);
-  await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
-  await expect(page.locator('.mn-title')).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: '기록 도전', exact: true })).toBeVisible();
+/**
+ * 전제: 고정본 코스(해안 · 마른 노면)의 순위표가 비어 있다(새로 켠 미리보기) — 「1위」 확인이 맞게. 아니면 가입 한도를 쓰기 전에 바로 멈춘다
+ * (leaderboard.spec.ts와 같은 확인).
+ */
+async function expectEmptyBoard(page: Page): Promise<void> {
+  const before = await page.request.get(`/api/board?track=${fixture.trackId}&surface=${fixture.surface}`);
+  expect(before.status()).toBe(200);
+  expect(((await before.json()) as Board).total, '4173 서버에 지난 실행의 기록이 남았다 — 서버를 다시 켠다').toBe(0);
 }
 
 /** 메인 → 기록 → 받은 기록지(빈 막대가 걷히고 해안 코스 칸에 레이스 최고 랩·기록 도전 고정본 시각). 기록지의 글자(innerText). */
@@ -75,6 +51,7 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
   test.setTimeout(300_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 720 });
+  await expectEmptyBoard(page);
   const me = await signUp(page);
   owner = page;
 
@@ -149,7 +126,8 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
     await expect(intro).toBeVisible({ timeout: 30_000 });
     await pc.keyboard.press('Enter');
     await expect(intro).toBeHidden();
-    await expect(pc.locator('html')).toHaveAttribute('data-phase', 'race');
+    // 첫 판 신호등은 1배속으로 4초 + 무작위 대기 0.3~1초(challengeCountdown — 기본 기다림 5초로는 빠듯하다).
+    await expect(pc.locator('html')).toHaveAttribute('data-phase', 'race', { timeout: 15_000 });
     await expect(pc.locator('.hud-ghost__tag')).toHaveText('내 최고 기록');
     await expect(pc.locator('.hud-lap__note')).toBeHidden();
     // 가속 키로 달려 10m 표지를 지나면 타워의 차이 칸이 되살린 표지와 견준 숫자(같은 길을 도는 판이 아니라 부호는 셋 다 받는다).
@@ -175,7 +153,8 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
 /** 그림자 판 모듈(e2e/keyboardLap.ts)을 Vite로 불러온다 — src/data의 JSON import를 Playwright 로더가 못 읽어서(그 파일 머리 주석). */
 async function loadKeyboardLap(): Promise<typeof KeyboardLap> {
   const root = process.cwd();
-  const { module } = await runnerImport<typeof KeyboardLap>(resolve(root, 'e2e/keyboardLap.ts'), { root, configFile: false, logLevel: 'warn', cacheDir: '.vite-cache' });
+  // runnerImport가 설정 파일을 읽지 않고 cacheDir를 정한다 — 개발 서버 캐시에 쓰지 않음.
+  const { module } = await runnerImport<typeof KeyboardLap>(resolve(root, 'e2e/keyboardLap.ts'), { root, logLevel: 'warn' });
   return module;
 }
 
@@ -198,6 +177,7 @@ test('실제 키 입력(page.keyboard)으로 한 바퀴 → 서버가 조작 기
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 960, height: 540 });
   const sim = await loadKeyboardLap();
+  await expectEmptyBoard(page);
   const me = await signUp(page);
   owner = page;
   // 고정본과 같은 칸(해안 · 마른 노면 · 911 · 보조는 설정 기본값 0) — 그림자 판도 같은 칸으로 짓는다.

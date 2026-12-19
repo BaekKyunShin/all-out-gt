@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
 import { accountKey } from '../src/save/accountKeys';
 import { PASSWORD, dropAccount, freshNickname, signUp } from './account';
+import { toMain, watchErrors } from './fixture';
 
 /**
  * 기록 도전(설계 docs/plans/2026-12-05-time-trial-design.md 2절 — 화면 문구는 거기가 기준).
@@ -12,8 +13,6 @@ import { PASSWORD, dropAccount, freshNickname, signUp } from './account';
  * src/app/challengeReplay.browser.slow.test.ts가 본다.
  */
 const DIRECT = '/play/?mode=challenge&autopilot=1&timescale=8&quality=low&perfcheck=0&tod=day&weather=clear';
-/** 메뉴로 시작(주소에 레이스 파라미터 없음). */
-const MENU = '/play/?quality=low&perfcheck=0';
 
 /** 이 시험이 서버에 계정을 만들었다(가입 답이 200이면 바로 적는다) — afterEach가 지운다(그 계정의 기록도 같이). */
 let signedUp = false;
@@ -29,24 +28,6 @@ async function member(page: Page): Promise<number> {
   const me = await signUp(page);
   signedUp = true;
   return me.id;
-}
-
-function watchErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  return errors;
-}
-
-/** 타이틀 → 메인. */
-async function toMain(page: Page): Promise<void> {
-  await page.goto(MENU);
-  await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
-  await expect(page.locator('.mn-title')).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: '기록 도전', exact: true })).toBeVisible();
 }
 
 test('첫 판: 타워에 「기록 도전」·「첫 기록」 → 결과 판 「첫 기록」, 안내 줄 「다시 시작」·「트랙·차 바꾸기」 @smoke', async ({ page }) => {

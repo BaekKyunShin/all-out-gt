@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import type { Submission } from '../src/online/submission';
 import type { Board } from '../src/online/types';
 import { formatLapTime } from '../src/ui/hud/format';
 import { LOGIN_REASON } from '../src/ui/online/accountModel';
 import { ORIGIN, PASSWORD, dropAccount, freshNickname } from './account';
+import { fixture, submission, toMain, watchErrors } from './fixture';
 
 /**
  * 온라인 기록판(1-b) — 미리보기 서버(4173)의 /api는 메모리 PGlite(server/devApi.ts: 서버를 켤 때마다 빈 DB, 한 번 실행의 모든 시험·두 브라우저가 같이 쓴다).
@@ -16,39 +15,6 @@ import { ORIGIN, PASSWORD, dropAccount, freshNickname } from './account';
  *   로그인 문(기록 도전 → 계정 카드)과 같은 출처 POST 하나만 본다(짧게 — 로그인 흐름은 크로미움 시험이 본다).
  * - 낡은 빌드·남은 기록 주의: playwright.config.ts는 4173에 떠 있는 서버를 그대로 쓴다(reuseExistingServer). 돌리기 전에 4173의 미리보기를 끈다.
  */
-const MENU = '/play/?quality=low&perfcheck=0';
-
-/** 키보드 한 바퀴 조작 고정본(src/sim/race/lapFixture.slow.test.ts가 만든다 — 해안 코스·마른 노면·911 GT3 RS·보조 끔). */
-type LapFixture = Pick<Submission, 'sim' | 'trackId' | 'carId' | 'surface' | 'assists' | 'inputs'> & { lapMs: number };
-const fixture = JSON.parse(readFileSync('src/sim/race/lapFixture.json', 'utf8')) as LapFixture;
-/** 게임이 /api/records로 보내는 몸통 — 고정본의 칸과 조작 기록. Submission의 모양이 바뀌면 타입 검사가 여기를 가리킨다. */
-const submission: Submission = {
-  trackId: fixture.trackId,
-  surface: fixture.surface,
-  carId: fixture.carId,
-  assists: fixture.assists,
-  sim: fixture.sim,
-  inputs: fixture.inputs,
-  clientLapMs: fixture.lapMs,
-};
-
-function watchErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  return errors;
-}
-
-/** 타이틀 → 메인. */
-async function toMain(page: Page): Promise<void> {
-  await page.goto(MENU);
-  await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
-  await expect(page.locator('.mn-title')).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: '기록 도전', exact: true })).toBeVisible();
-}
 
 /** 메인 → 기록 도전 설정 → L → 랭킹(지금 고른 트랙 × 날씨의 노면). */
 async function openBoard(page: Page): Promise<void> {

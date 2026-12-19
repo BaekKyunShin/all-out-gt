@@ -7,6 +7,8 @@ import { emptyInput, type DriverInput } from '../src/sim/vehicle/types';
  * 게임·검증 서버와 같은 시작 상태), 게임이 돈 틱 수만큼 같은 조작으로 따라 돌며(follow), 키보드 시험 운전자(keyboardDriver — 고정본을 만든 운전자)가
  * 다음 프레임 동안 누를 키를 정한다(next). 시뮬레이션은 결정론이라 게임 틱 수와 그동안 누른 키만 맞으면 그림자 판의 차가 곧 게임의 차다.
  * 게임은 키를 프레임 처음에 한 번 읽어(Keyboard.readDriver) 그 프레임의 틱(1~2틱)에 같이 쓰므로, 운전자도 프레임마다 한 번만 정한다.
+ * 그래서 운전자가 「틱」으로 세는 유지 시간(STEER_HOLD · HB_HOLD · HB_REST)은 사실상 프레임(약 2틱)으로 센다 — 기준은 그림자 판이라 게임과
+ * 맞고 틀림에는 영향이 없고, 이 판의 랩이 고정본(틱마다 정한 운전) 랩과 다른 까닭이다.
  *
  * Vite runnerImport로만 불러온다: src/data가 JSON을 가져오는 줄(import 속성 없음)을 Playwright의 ESM 로더가 읽지 못한다.
  */
