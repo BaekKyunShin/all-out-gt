@@ -87,6 +87,7 @@ import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFocus
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
 import { RebuildQueue } from './rebuildQueue';
+import { RecordsWait } from './recordsWait';
 import { Rivals } from './Rivals';
 import { ShiftKick } from './shiftKick';
 import { TrackPreview } from './trackPreview';
@@ -395,8 +396,13 @@ export class Game {
   private introHold = false;
   /** 반투명한 차 되살리기: 메뉴가 쉬는 프레임마다 지금 트랙의 움직임 없는 칸 최고를 조금씩. */
   private readonly rebuilds = new RebuildQueue();
-  /** 이번 판 칸 최고를 아직 되살리는 중이라 신호등을 붙잡고 있다(끝나면 그 기록이 목표). */
-  private rebuildHold = false;
+  /**
+   * 이번 판 목표를 기다리느라 신호등을 붙잡고 있다(holdStart — 끝나면 칸 최고가 목표): 「내 기록」을 받는 중이거나(recordsWait) 칸 최고가 아직
+   * 움직임 없는 기록이라 되살리는 중(rebuilds).
+   */
+  private targetHold = false;
+  /** 기록 도전 출발 전 「내 기록」 받기 기다리기(판마다 한 번 — recordsPending이 참이면, 길어야 RECORDS_WAIT_MS). */
+  private readonly recordsWait = new RecordsWait(() => this.recordsPending?.() ?? false);
   /** 기록 도전 처음 안내 카드를 봤는지(App이 저장 값 seen.challengeIntro로 정하고, 카드를 닫으면 참). */
   introSeen = false;
   /** 그 페이지의 첫 기록 도전 판에 큰 조작 안내를 띄웠다(트랙·차를 바꿔 묶음을 새로 만들어도 다시 띄우지 않는다). */
@@ -409,6 +415,11 @@ export class Game {
    * 넣지 않으면(Game만 짓는 시험) 되살리기는 쉬고, 기록 도전은 시작하지 못한다.
    */
   ghosts?: () => GhostStore;
+  /**
+   * 지금 계정 사본이 아직 서버 답을 받지 못했고 「내 기록」 받기가 진행 중인가(App: recordsLoadOf가 loading — 사본이 없으면(손님 메모리 · 자동 주행)
+   * 거짓). 참이면 기록 도전 출발 전에 답을 기다린다(recordsWait). 넣지 않으면 기다리지 않는다.
+   */
+  recordsPending?: () => boolean;
   /** 기록 도전 결과 판의 온라인 순위 상태: 결승한 판을 올리기 시작하고, 늦게 온 순위를 결과 판에 잇는다(connectUploader). */
   private readonly onlineRank: ChallengeRank;
   /** 기록 도전 한 판이 끝나 결과 판을 띄운 뒤 한 번(App: 메뉴 결과 화면). */
@@ -810,8 +821,9 @@ export class Game {
     }
     this.challengeQuiet = this.challengeHintShown;
     this.challengeHintShown = true;
-    // 칸 최고가 아직 움직임 없는 기록이면 되살릴 때까지 신호등을 붙잡는다(holdForRebuild — 끝나면 목표로 삼는다).
-    this.rebuildHold = this.rebuilds.waiting(store, c.course.surface);
+    // 「내 기록」을 받는 중이거나 칸 최고가 아직 움직임 없는 기록이면 신호등을 붙잡는다(holdStart — 끝나면 칸 최고를 목표로 삼는다).
+    this.recordsWait.arm();
+    this.targetHold = this.recordsWait.holds() || this.rebuilds.waiting(store, c.course.surface);
     this.meetOpponent(c);
     return c;
   }
@@ -828,12 +840,18 @@ export class Game {
   }
 
   /**
-   * 신호등을 붙잡은 출발 전 한 프레임: 이번 판 칸 최고를 마저 되살린다(예산 8ms — 장면을 막 바꿔 어차피 바쁜 때). 끝나면 풀고 그 기록을 목표로,
-   * 되살리지 못했으면(mismatch) 목표 없이 첫 판처럼. 판 묶음의 사본에 채운다(달리는 사이 계정이 바뀌어도 그 기록이 온 사본).
+   * 출발 전 한 프레임 — 이번 판 목표를 기다리는 붙잡기(targetHold). 「내 기록」을 받는 중이면 답이 올 때까지(recordsWait — 판을 준비한 뒤 받기가
+   * 늦게 시작된 판도 첫 틱 전 카운트다운이면 그때부터, 길어야 RECORDS_WAIT_MS), 이어서 칸 최고가 움직임 없는 기록이면 마저 되살린다(예산 8ms —
+   * 장면을 막 바꿔 어차피 바쁜 때). 끝나면 풀고 칸 최고를 목표로(첫 틱 전 retarget). 못 받았거나 시간을 넘겼거나 되살리지 못했으면(mismatch)
+   * 목표 없이 첫 판처럼. 판 묶음의 사본에 채운다(달리는 사이 계정이 바뀌어도 그 기록이 온 사본).
    */
-  private holdForRebuild(c: ChallengeSession): void {
-    if (this.rebuilds.hold(c.store, c.course.surface)) return;
-    this.rebuildHold = false;
+  private holdStart(c: ChallengeSession): void {
+    if (!this.targetHold) {
+      if (c.run.ticks !== 0 || this.session.phase !== 'countdown' || !this.recordsWait.holds()) return;
+      this.targetHold = true;
+    }
+    if (this.recordsWait.holds() || this.rebuilds.hold(c.store, c.course.surface)) return;
+    this.targetHold = false;
     c.retarget();
     this.meetOpponent(c);
   }
@@ -1137,7 +1155,8 @@ export class Game {
     // setSolo(false)가 결과 판도 걷었다.
     this.onlineRank.close();
     this.introHold = false;
-    this.rebuildHold = false;
+    this.targetHold = false;
+    this.recordsWait.cancel();
     this.ghostToken++;
     this.ghost?.hide();
     this.hud.setGhostTag(null);
@@ -2103,9 +2122,9 @@ export class Game {
     const session = this.session;
     // 기록 도전: 결승선은 SoloRun이 틱 단위로 잰다 → 그 랩 시각으로 세션을 끝낸다(세션 랩 수는 Infinity라 스스로 끝나지 않는다).
     if (c?.run.lapMs !== undefined && session.phase !== 'finished') session.finishPlayer(c.run.lapMs);
-    // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 되살리는 동안은 신호등 카운트다운을 시작하지 않는다.
-    if (c && this.rebuildHold) this.holdForRebuild(c);
-    const held = this.introHold || this.rebuildHold;
+    // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기)은 신호등 카운트다운을 시작하지 않는다.
+    if (c) this.holdStart(c);
+    const held = this.introHold || this.targetHold;
     if (this.show.clockRunning && !held) session.update(dt);
     const pp = session.entrants[0]!.progress;
     if (!c) {
@@ -2192,8 +2211,8 @@ export class Game {
       st.lastLapMs = undefined;
       st.position = undefined;
       st.totalCars = 1;
-      // 목표를 되살리는 동안은 「첫 기록」을 띄우지 않는다(곧 목표가 선다).
-      this.hud.setLapNote(c.opponent || this.rebuildHold ? undefined : FIRST_RUN_NOTE);
+      // 목표를 기다리는 동안(내 기록 받기 · 되살리기)은 「첫 기록」을 띄우지 않는다(곧 목표가 설 수 있다).
+      this.hud.setLapNote(c.opponent || this.targetHold ? undefined : FIRST_RUN_NOTE);
     } else {
       st.drift = this.drift;
       st.slipstream = session.phase === 'racing' ? this.slip : 0;

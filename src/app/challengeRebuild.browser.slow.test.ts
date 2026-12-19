@@ -35,7 +35,7 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 interface Inside {
   frame(time: number): void;
-  rebuildHold: boolean;
+  targetHold: boolean;
   introHold: boolean;
   challenge?: ChallengeSession;
   session: { phase: string; clock: number };
@@ -220,14 +220,14 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
     const size = storedSize();
     const { a, g } = open(`?mode=challenge&${SAME_CAR}&${COND}`);
     expect(a.game.raceKind).toBe('challenge');
-    expect(g.rebuildHold, '출발 전에 붙잡았다').toBe(true);
+    expect(g.targetHold, '출발 전에 붙잡았다').toBe(true);
     expect(g.challenge?.opponent).toBeUndefined();
 
     let clockRan = false;
-    const held = await frames(g, () => !g.rebuildHold, 200, () => {
-      if (g.rebuildHold && g.session.clock > 0) clockRan = true;
+    const held = await frames(g, () => !g.targetHold, 200, () => {
+      if (g.targetHold && g.session.clock > 0) clockRan = true;
     });
-    expect(g.rebuildHold, '되살리기가 끝나 풀었다').toBe(false);
+    expect(g.targetHold, '되살리기가 끝나 풀었다').toBe(false);
     expect(held).toBeGreaterThan(1);
     expect(clockRan, '붙잡은 동안 신호등 시계가 돌지 않았다').toBe(false);
     expect(budgets.every((budget) => budget === START_BUDGET_MS)).toBe(true);
@@ -244,5 +244,50 @@ describe('기록 도전 — 움직임 없는 칸 최고는 필요할 때 되살�
     expect(g.introHold).toBe(true);
     const stored = JSON.parse(localStorage.getItem(KEY)!) as { slots: Record<string, { best: GhostEntry }> };
     expect(stored.slots['coast:dry']!.best.motion, '주행 중에는 사본을 쓰지 않는다').toBe('');
+  });
+});
+
+describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(다른 PC에서 처음 로그인 — 이 PC에 사본이 없다)', () => {
+  it('받는 중에 출발하면 답이 올 때까지 신호등을 붙잡고(시계 멈춤 · 「첫 기록」 없음), 답의 칸 최고(움직임 없는 기록)를 이어서 되살려 그 기록과 겨룬다 — 주행 중이라 사본은 쓰지 않는다', { timeout: 300_000 }, async () => {
+    // 「내 기록」 받기만 붙잡아 둔다(release까지) — 답은 해안·마름 칸 최고 하나(고정본, 움직임 없는 기록)
+    let release!: () => void;
+    const answered = new Promise<void>((done) => (release = done));
+    const answer: MyRecordsAnswer = { ...ME, challenge: [BARE_ROW], race: [] };
+    const base = vi.mocked(window.fetch).getMockImplementation()!;
+    vi.mocked(window.fetch).mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (url.pathname !== '/api/records' || (init?.method ?? 'GET') !== 'GET') return base(input, init);
+      await answered;
+      return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const { a, g } = open(`?mode=challenge&${SAME_CAR}&${COND}&cine=0`);
+    const note = (): string => document.querySelector('.hud')?.textContent ?? '';
+    // 주소로 바로 연 판: 받기는 첫 프레임 뒤에 잇는다(App.start) — 그 전에는 붙잡을 것이 없다
+    expect(g.targetHold).toBe(false);
+    await frames(g, () => false, 1);
+    void a.sync.sync();
+    await wait(0);
+    await frames(g, () => g.targetHold, 3, undefined, 5);
+    expect(g.targetHold, '받기가 시작되자 출발 전이라 붙잡았다').toBe(true);
+    const clock = g.session.clock;
+    await frames(g, () => false, 10, undefined, 5);
+    expect(g.session.clock, '붙잡은 동안 신호등 시계가 돌지 않았다').toBe(clock);
+    expect(g.challenge?.opponent).toBeUndefined();
+    expect(note(), '붙잡은 동안 「첫 기록」을 띄우지 않는다').not.toContain('첫 기록');
+
+    release();
+    let clockRan = false;
+    const held = await frames(g, () => !g.targetHold, 300, () => {
+      if (g.targetHold && g.session.clock !== clock) clockRan = true;
+    }, 5);
+    expect(g.targetHold, `프레임 ${held}개 안에 답을 받고 되살려 풀었다`).toBe(false);
+    expect(clockRan).toBe(false);
+    const best = a.records.current!.ghosts.slot('coast', 'dry')!.best!;
+    expect(needsRebuild(best)).toBe(false);
+    expect(g.challenge?.opponent?.lapMs).toBe(fixture.lapMs);
+    expect(g.challenge?.opponentEntry).toBe(best);
+    // 반투명한 차가 처음 나온 판: 안내 카드가 신호등을 이어 붙잡는다
+    expect(g.introHold).toBe(true);
+    expect(localStorage.getItem(KEY), '주행 중에는 사본을 쓰지 않는다').toBeNull();
   });
 });

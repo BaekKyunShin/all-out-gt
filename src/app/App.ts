@@ -227,6 +227,8 @@ export class App {
     this.records = new AccountRecords(storage, this.account, this.writer, window);
     // 로그인 전 기록 도전(자동 주행 시험 — 사람은 로그인 문을 거친다)은 저장·올리기 없는 메모리 사본으로.
     this.game.ghosts = () => this.records.current?.ghosts ?? this.records.memory();
+    // 기록 도전 출발 전: 이 PC에 계정 사본이 아직 답을 받지 못했고 받는 중이면 답을 기다린다(목표 없이 달려 거짓 「첫 기록」이 되지 않게).
+    this.game.recordsPending = () => recordsLoadOf(this.records.current, this.sync)?.state === 'loading';
     this.uploader = new Uploader(this.api, () => this.records.current?.ghosts, this.account);
     this.sync = new RecordSync(this.api, this.account, this.records, this.uploader);
     this.startSync = recordSyncStarter(this.sync, this.records);
