@@ -428,10 +428,12 @@ describe('설정 — 다른 탭의 로그인·로그아웃', () => {
 
   it('화면이 치워지면 구독을 끊는다', async () => {
     expect(live).toBe(0);
-    m.menu.show('settings');
+    // 로그인 상태를 듣지 않는 화면(차고)에서 연다 — 메인도 계정 줄 때문에 듣는다
+    m.menu.show('garage');
+    m.menu.go('settings');
     expect(live).toBe(1);
     await press('{Escape}');
-    expect(m.screen()).toBe('main');
+    expect(m.screen()).toBe('garage');
     expect(live).toBe(0);
   });
 });
