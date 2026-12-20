@@ -41,6 +41,9 @@ describe('크레딧 — 에셋 출처와 라이선스', () => {
     const note = m.$('.mn-credits__note')!.textContent!;
     expect(note).toContain('줄였');
     expect(note).toContain('비상업');
+    // 분류 이름(「노면·벽 재질」)과 같은 낱말 — 「텍스처」를 쓰지 않는다.
+    expect(note).toContain('재질');
+    expect(note).not.toContain('텍스처');
     // 이 모델들로 우리가 만든 그림(차 썸네일)의 조건도 여기서 밝힌다.
     expect(note).toContain('같은 조건');
   });

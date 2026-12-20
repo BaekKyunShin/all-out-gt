@@ -124,8 +124,11 @@
   margin: 0 0 calc(20 * var(--u));
   font-size: var(--fs-16);
   line-height: 1.55;
-  /* 두 줄이 되면 길이를 고르게 나눈다(낱말 하나만 다음 줄로 떨어지지 않게). */
-  text-wrap: balance;
+  /*
+   * 두 문장이면 문장마다 한 줄(글의 \n — settingsModel). 고르게 나누기(balance)는 「…장식을 / 줄입니다」처럼 구절 가운데서 꺾어 쓰지 않는다
+   * — 문장마다 칸 한 줄에 들게 글을 맞춘다(2026-12-20 UI/UX 검토).
+   */
+  white-space: pre-line;
   color: rgba(var(--paper-rgb), 0.82);
 }
 

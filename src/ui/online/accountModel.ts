@@ -69,12 +69,12 @@ export const NICK_TEXT: Readonly<Record<NickProblem | 'taken' | 'jamo' | 'space'
   short: `${NICK_MIN}자 이상 입력해 주세요`,
   long: `${NICK_MAX}자까지 쓸 수 있습니다`,
   jamo: 'ㅋ, ㅠ처럼 자음·모음만 따로 쓸 수 없습니다',
-  space: '띄어쓰기는 쓸 수 없습니다',
+  space: '띄어쓰기 없이 입력해 주세요',
   chars: '한글·영문·숫자와 - _만 쓸 수 있습니다',
   edge: '기호(- _)는 맨 앞이나 맨 끝에 올 수 없습니다',
   double: '기호(- _)는 연달아 쓸 수 없습니다',
   banned: '쓸 수 없는 닉네임입니다',
-  taken: '이미 쓰고 있는 닉네임입니다',
+  taken: '이미 사용 중인 닉네임입니다',
 };
 
 export const ACCOUNT_TEXT = {
@@ -344,7 +344,7 @@ export function lockHolds(mode: CardMode, lock: CardLock | undefined, now: numbe
 }
 
 /**
- * 탭을 바꿀 때 닉네임 칸: 로그인 탭에 미리 채운 내 닉네임(last) 그대로 계정 만들기로 가면 비운다(내 이름을 물으면 「이미 쓰고 있는…」이 뜬다).
+ * 탭을 바꿀 때 닉네임 칸: 로그인 탭에 미리 채운 내 닉네임(last) 그대로 계정 만들기로 가면 비운다(내 이름을 물으면 「이미 사용 중인…」이 뜬다).
  * 비운 채 로그인 탭으로 돌아오면 다시 채운다. 친 것은 그대로 둔다.
  */
 export function nickOnSwitch(to: 'signup' | 'login', nick: string, last?: string): string {

@@ -23,7 +23,7 @@ export function qualityPromptText(current: QualityLevel, advice: QualityLevel): 
   const to = levelName(advice);
   return {
     title: '그래픽 품질',
-    lines: [`이 PC에서는 지금 품질 ‘${now}’으로 달리면 화면이 끊길 수 있습니다.`, `‘${to}’으로 바꾸면 더 부드럽게 달립니다.`],
+    lines: [`이 PC에서는 ‘${now}’으로 달리면 화면이 끊길 수 있습니다.`, `‘${to}’으로 바꾸면 더 부드럽게 달립니다.`],
     note: '설정에서 언제든 다시 바꿀 수 있습니다.',
     lower: `${to}으로 바꾸고 출발`,
     keep: '그대로 출발',

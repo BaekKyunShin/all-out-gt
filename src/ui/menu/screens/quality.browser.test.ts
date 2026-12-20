@@ -26,7 +26,7 @@ describe('품질 안내 — 출발 전', () => {
     expect(m.screen()).toBe('quality');
     const dialog = m.$('[role="dialog"]')!;
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(dialog.textContent).toContain('지금 품질 ‘높음’으로');
+    expect(dialog.textContent).toContain('이 PC에서는 ‘높음’으로 달리면');
     expect(m.texts('.mn-quality .k-btn')).toEqual(['중간으로 바꾸고 출발', '그대로 출발']);
     expect(m.focused()).toBe(btn('중간으로 바꾸고 출발'));
     expect(m.prompts()).toBe('←→이동Enter선택Esc레이스 설정');

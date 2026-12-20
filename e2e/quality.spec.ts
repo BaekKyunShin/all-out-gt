@@ -21,7 +21,7 @@ test('느린 PC(흉내): 첫 출발에 품질 안내 → 낮음으로 바꾸고 
   await page.getByRole('button', { name: '출발', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '그래픽 품질' });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('지금 품질 ‘높음’으로');
+  await expect(dialog).toContainText('이 PC에서는 ‘높음’으로 달리면');
   await dialog.getByRole('button', { name: '낮음으로 바꾸고 출발' }).click();
   // 다시 열리면 메뉴 없이 바로 출발 전 시네마틱.
   await expect(page.locator('html')).toHaveAttribute('data-phase', 'intro', { timeout: 90_000 });
