@@ -1,22 +1,30 @@
 /**
- * 첫 화면 로딩(index.html의 #boot — 모양은 그 HTML과 <style>에 있다): JS가 돌기 전 첫 그림부터 로고와 막대가 서서
+ * 첫 화면 로딩(index.html의 #boot — 모양은 그 HTML과 <style>에 있다): JS가 돌기 전 첫 그림부터 그늘·로고·막대가 서서
  * 무거운 시작(장면 짓기·첫 프레임 — 주 스레드가 1~3초 멈춘다) 동안 빈 화면이 보이지 않는다. 막대는 transform 애니메이션이라 합성기가 돌린다.
  * 걷는 때는 이번 실행을 여는 길마다 다르다(App.ts bootEnd): 타이틀은 같은 자리에서 로고를 넘겨받고(handOffLogo) 막대는 장면이 밝아지기
  * 시작할 때까지 남는다. 다 걷으면 지우지 않고 숨겨 둔다 — 품질을 바꿔 다시 열기 직전에 다시 띄운다(다시 열린 페이지의 첫 그림과 같은 화면).
  * 상태는 요소의 class(is-bar 막대만 · is-out 걷는 중 · is-failed 시작 못 함)와 hidden이다.
+ *
+ * 사진(#boot-art — 캔버스 바로 뒤·메뉴 아래)은 따로 걷는다: 메뉴로 시작하면 장면이 밝아지기 시작할 때(releaseArt — 그 전에 로딩 화면을
+ * 걷어도 메뉴 뒤의 가림막으로 남는다), 바로 달리면 로딩 화면과 함께. 상태는 class(is-out 걷는 중 · is-late 서서히 나타남)와 hidden.
  */
 export const BOOT_ID = 'boot';
-/** 걷는 시간(ms) — index.html의 #boot transition과 같다. */
+/** 사진 자리(index.html — 없으면 건너뛴다). */
+export const BOOT_ART_ID = 'boot-art';
+/** 걷는 시간(ms) — index.html의 #boot·#boot-art transition과 같다. */
 export const BOOT_FADE_MS = 300;
 /** rAF가 돌지 않을 때(숨은 탭 · rAF를 쥔 캡처 스크립트) 이만큼(ms) 뒤에 시작한다. */
 export const BOOT_FALLBACK_MS = 100;
 
 export class BootScreen {
   private readonly el: HTMLElement;
+  private readonly art: HTMLElement | null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private artTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(el: HTMLElement) {
+  constructor(el: HTMLElement, art: HTMLElement | null = null) {
     this.el = el;
+    this.art = art;
   }
 
   /** 게임 스크립트가 돌기 시작했다: index.html의 오류 지킴이는 그 뒤의 오류를 보지 않는다(그 뒤는 main.ts가 fail로 알린다). */
@@ -41,16 +49,29 @@ export class BootScreen {
     this.timer = setTimeout(() => this.hide(), BOOT_FADE_MS);
   }
 
-  /** 곧바로 숨긴다(hud=0 — 소개용 캡처에 남지 않게). */
-  drop(): void {
-    this.hide();
+  /**
+   * 사진을 서서히 걷는다(장면이 밝아지기 시작할 때 — 길게 겹치면 구도가 다른 빨간 차 두 대가 이중 노출처럼 보인다). 로딩 화면은 그대로.
+   * 걷는 중·숨은 뒤·시작하지 못했으면 그대로.
+   */
+  releaseArt(): void {
+    const art = this.art;
+    if (!art || art.hidden || art.classList.contains('is-out') || this.has('is-failed')) return;
+    art.classList.add('is-out');
+    this.artTimer = setTimeout(() => this.hideArt(), BOOT_FADE_MS);
   }
 
-  /** 처음 모습(로고·배경판·막대)으로 다시 띄운다(품질을 바꿔 다시 열기 직전). */
+  /** 곧바로 숨긴다(hud=0 — 소개용 캡처에 남지 않게). 사진도. */
+  drop(): void {
+    this.hide();
+    this.hideArt();
+  }
+
+  /** 처음 모습(그늘·로고·막대 + 사진)으로 다시 띄운다(품질을 바꿔 다시 열기 직전). */
   show(): void {
     this.stopTimer();
     this.el.classList.remove('is-bar', 'is-out', 'is-failed');
     this.el.hidden = false;
+    this.showArt();
   }
 
   /**
@@ -59,6 +80,8 @@ export class BootScreen {
    */
   fail(reason?: 'webgl'): void {
     this.stopTimer();
+    // 사진은 둔다(안내는 그늘이 가장 진한 막대 자리).
+    this.showArt();
     this.el.classList.remove('is-bar', 'is-out');
     this.el.classList.add('is-failed');
     this.el.hidden = false;
@@ -86,6 +109,30 @@ export class BootScreen {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
   }
+
+  /** 사진을 다시 세운다: 숨었으면 0.2초에 서서히(다시 보이면 CSS 애니메이션이 처음부터 돈다), 빠지던 중이면 멈춘다. 서 있었으면 그대로. */
+  private showArt(): void {
+    const art = this.art;
+    if (!art) return;
+    this.stopArtTimer();
+    art.classList.remove('is-out');
+    if (!art.hidden) return;
+    art.classList.add('is-late');
+    art.hidden = false;
+  }
+
+  private hideArt(): void {
+    const art = this.art;
+    if (!art) return;
+    this.stopArtTimer();
+    art.classList.remove('is-out');
+    art.hidden = true;
+  }
+
+  private stopArtTimer(): void {
+    if (this.artTimer !== undefined) clearTimeout(this.artTimer);
+    this.artTimer = undefined;
+  }
 }
 
 const screens = new WeakMap<HTMLElement, BootScreen>();
@@ -95,7 +142,7 @@ export function bootScreen(doc: Document = document): BootScreen | undefined {
   const el = doc.getElementById(BOOT_ID);
   if (!el) return undefined;
   let s = screens.get(el);
-  if (!s) screens.set(el, (s = new BootScreen(el)));
+  if (!s) screens.set(el, (s = new BootScreen(el, doc.getElementById(BOOT_ART_ID))));
   return s;
 }
 

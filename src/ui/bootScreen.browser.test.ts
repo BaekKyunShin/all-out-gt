@@ -254,3 +254,102 @@ describe('로딩 화면 사진(index.html의 #boot-art)', () => {
     expect(effect.getKeyframes()[0]!.opacity).toBe('0');
   });
 });
+
+describe('사진 걷기·다시 띄우기(BootScreen)', () => {
+  const art = (): HTMLElement => dom.app.querySelector<HTMLElement>('#boot-art')!;
+
+  it('장면이 밝아지기 시작하면(releaseArt) 0.3초에 서서히 빠진 뒤 숨는다 — 여러 번 불러도 한 번, 로딩 화면(로고·막대)은 그대로', () => {
+    vi.useFakeTimers();
+    const boot = bootScreen()!;
+    boot.releaseArt();
+    expect(art().classList.contains('is-out')).toBe(true);
+    expect(getComputedStyle(art()).transitionProperty).toBe('opacity');
+    expect(getComputedStyle(art()).transitionDuration).toBe('0.3s');
+    vi.advanceTimersByTime(BOOT_FADE_MS - 100);
+    boot.releaseArt();
+    vi.advanceTimersByTime(99);
+    expect(art().hidden).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(art().hidden).toBe(true);
+    expect(visible(art())).toBe(false);
+    expect(art().isConnected).toBe(true);
+    // 로딩 화면은 따로 걷는다.
+    expect(visible(dom.boot)).toBe(true);
+    expect(dom.boot.className).toBe('');
+    boot.releaseArt();
+    expect(art().classList.contains('is-out')).toBe(false);
+  });
+
+  it('로고를 넘겨받거나 로딩 화면을 걷어도(finish — 밝아지기 전에 타이틀을 떠날 때) 사진은 남는다(밝아질 때까지 메뉴 뒤의 가림막)', () => {
+    vi.useFakeTimers();
+    const boot = bootScreen()!;
+    boot.handOffLogo();
+    boot.finish();
+    vi.advanceTimersByTime(BOOT_FADE_MS * 2);
+    expect(dom.boot.hidden).toBe(true);
+    expect(visible(art())).toBe(true);
+    expect(art().className).toBe('');
+  });
+
+  it('바로 숨기기(drop — hud=0 캡처)는 사진도 곧바로, 빠지던 중이어도', () => {
+    vi.useFakeTimers();
+    const boot = bootScreen()!;
+    boot.releaseArt();
+    boot.drop();
+    expect(art().hidden).toBe(true);
+    expect(visible(art())).toBe(false);
+    expect(dom.boot.hidden).toBe(true);
+  });
+
+  it('다시 띄우기(show — 품질을 바꿔 다시 열기 직전): 숨었으면 사진도 0.2초에 서서히 다시, 빠지던 타이머가 다시 숨기지 않는다', () => {
+    vi.useFakeTimers();
+    const boot = bootScreen()!;
+    boot.releaseArt();
+    vi.advanceTimersByTime(BOOT_FADE_MS);
+    expect(art().hidden).toBe(true);
+    boot.show();
+    expect(visible(art())).toBe(true);
+    expect(art().classList.contains('is-out')).toBe(false);
+    const anims = art().getAnimations({ subtree: true });
+    expect(anims).toHaveLength(1);
+    expect((anims[0]!.effect as KeyframeEffect).getTiming().duration).toBe(200);
+    // 빠지던 중에 다시 띄우면 타이머를 멈춘다.
+    boot.releaseArt();
+    boot.show();
+    vi.advanceTimersByTime(BOOT_FADE_MS * 2);
+    expect(art().hidden).toBe(false);
+    expect(art().classList.contains('is-out')).toBe(false);
+  });
+
+  it('서 있던 사진은 다시 띄워도 그대로(서서히 다시 나타나지 않는다)', () => {
+    bootScreen()!.show();
+    expect(art().getAnimations({ subtree: true })).toHaveLength(0);
+    expect(visible(art())).toBe(true);
+  });
+
+  it('시작하지 못하면(fail) 사진은 둔다 — 빠지던 중이면 멈추고, 그 뒤에는 걷지 않는다', () => {
+    vi.useFakeTimers();
+    const boot = bootScreen()!;
+    boot.releaseArt();
+    boot.fail();
+    vi.advanceTimersByTime(BOOT_FADE_MS * 2);
+    expect(visible(art())).toBe(true);
+    expect(art().classList.contains('is-out')).toBe(false);
+    boot.releaseArt();
+    vi.advanceTimersByTime(BOOT_FADE_MS * 2);
+    expect(visible(art())).toBe(true);
+  });
+
+  it('사진 자리가 없는 문서(개발용 lab 페이지·시험)는 건너뛴다', () => {
+    vi.useFakeTimers();
+    art().remove();
+    const boot = bootScreen()!;
+    expect(() => {
+      boot.releaseArt();
+      boot.drop();
+      boot.show();
+      boot.fail();
+    }).not.toThrow();
+    expect(visible(dom.boot)).toBe(true);
+  });
+});
