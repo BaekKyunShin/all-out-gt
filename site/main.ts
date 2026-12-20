@@ -8,6 +8,7 @@ import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
 import { refreshMotion, scrollToSection, startMotion } from './motion';
 import { mountInfo } from './info';
+import { mountLogin } from './loginDialog';
 import { prefetchGame, warmGame } from './prefetch';
 import { readLastCar } from './returning';
 
@@ -36,6 +37,8 @@ let session: Session | null = null;
 /** 지금 그린 계정(상태 · 닉네임). 다시 물은 답이 같은 계정이면 열린 계정 메뉴를 닫지 않는다(뒤로 가기로 돌아와 연 메뉴의 초점이 숨은 곳에 떨어지지 않게). */
 let shownAccount = '';
 let motionOn = false;
+/** 로그인 창에서 막 로그인했다: 「내 기록」 답이 오면 초점을 계정 메뉴 단추로(못 받아 로그인 전 꼴이면 「로그인」으로). */
+let focusAccount = false;
 const acctBtn = document.querySelector<HTMLButtonElement>('[data-acct-btn]');
 const acctMenu = document.querySelector<HTMLElement>('[data-acct-menu]');
 /** 내 기록 표의 빈 랩(HTML 그대로 — –:––.––– + 읽어 주는 「기록 없음」). 기록 없는 칸은 이것으로 되돌린다. initAuth가 처음 부르기 전에 잡는다. */
@@ -61,9 +64,27 @@ const auth = initAuth(
     for (const el of document.querySelectorAll('#records, [data-best]')) el.setAttribute('aria-busy', busy);
     showBestLap();
     if (motionOn) refreshMotion(); // 내 기록 카드 높이가 바뀌었을 수 있다
+    if (focusAccount && root.dataset.auth !== 'loading') {
+      focusAccount = false;
+      (s ? acctBtn : document.querySelector<HTMLElement>('[data-login]'))?.focus({ preventScroll: true });
+    }
   },
   { storage, ask: device.canPlay },
 );
+
+// ── 로그인 창(site/loginDialog.ts — 게임을 띄우지 않고 여기서 로그인한다). 휴대폰에는 로그인이 없다(게임을 할 수 없는 기기) ──
+// 로그인하면 게임과 같은 로그인 기억이 남는다 → 다시 물어 머리띠 계정 메뉴 · 내 기록 카드 · 기록 띠를 채운다.
+const loginDialog = document.querySelector<HTMLDialogElement>('[data-login-dialog]');
+if (loginDialog && device.canPlay) {
+  mountLogin({
+    dialog: loginDialog,
+    storage,
+    onSignedIn: (_account, shown) => {
+      focusAccount = shown;
+      auth.refresh();
+    },
+  });
+}
 
 /** 표의 한 칸: 랩(1:02.847), 없으면 HTML의 빈 랩(blankLap)으로 되돌린다. */
 function showLap(el: HTMLElement, time: string | null): void {

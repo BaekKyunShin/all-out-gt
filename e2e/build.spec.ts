@@ -132,9 +132,9 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 휴대폰에는 시작 버튼 대신 한 줄 안내.
   expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
-  // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖의 게임 링크는 내 기록 카드의 로그인(게임의 계정 화면으로)뿐.
+  // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖에 게임 링크는 없다(내 기록 카드의 「로그인」은 이 페이지의 로그인 창 — 2026-12-20).
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);
-  expect([...main.matchAll(/<a [^>]*data-play[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['게임 시작', '로그인', '게임 시작']);
+  expect([...main.matchAll(/<a [^>]*data-play[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['게임 시작', '게임 시작']);
   // 첫 화면은 사진 셋이 차례로 바뀐다(D7안: 노을 속 람보르기니 → 네오 시티 부가티 → 비 오는 밤의 맥라렌). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
@@ -187,10 +187,17 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toMatch(/<nav class="gnb__nav"[^>]*>[\s\S]*?<a href="#circuits">서킷<\/a>/);
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
-  // 로그인: 처음(스크립트 전)에는 로그인 전. 머리띠·내 기록 카드의 「로그인」은 게임의 계정 화면으로 가는 링크이고(로그인은 게임에서), 계정 메뉴와 내 기록 카드의 세 꼴이 있다.
+  // 로그인: 처음(스크립트 전)에는 로그인 전. 머리띠·내 기록 카드의 「로그인」은 이 페이지의 로그인 창을 연다(2026-12-20 — 스크립트가 없으면
+  // 게임의 계정 화면으로 가는 링크. 게임 링크(data-play)가 아니다 — 누른다고 게임을 미리 받거나 덮개를 씌우지 않는다). 계정 메뉴와 내 기록 카드의 세 꼴이 있다.
   expect(html).toMatch(/<html lang="ko" data-font="g" data-auth="out">/);
-  expect(html).toMatch(/<a class="gnb__login" href="\/play\/\?screen=account" data-play data-login>/);
-  expect(html).toContain('<a class="btn btn--line records__login" href="/play/?screen=account" data-play>로그인</a>');
+  expect(html).toMatch(/<a class="gnb__login" href="\/play\/\?screen=account" data-login data-login-open>/);
+  expect(html).toContain('<a class="btn btn--line records__login" href="/play/?screen=account" data-login-open>로그인</a>');
+  // 로그인 창: 웹 폼 그대로(비밀번호 관리자가 알아보게) — 닉네임 username · 비밀번호 current-password(계정 만들기에서는 new-password).
+  const loginDialog = /<dialog class="sheet login" data-login-dialog[\s\S]*?<\/dialog>/.exec(html)![0];
+  expect(loginDialog).toMatch(/<form class="sheet__in login__in" data-login-form novalidate>/);
+  expect(loginDialog).toMatch(/<label for="login-nick">닉네임<\/label>[\s\S]*?<input [^>]*id="login-nick" name="username" type="text" autocomplete="username"/);
+  expect(loginDialog).toMatch(/<label for="login-password">비밀번호<\/label>\s*<input [^>]*id="login-password" name="password" type="password" autocomplete="current-password"/);
+  expect(loginDialog).toMatch(/<button type="submit" class="login__submit"/);
   expect(html).toContain('<div class="records__guest">');
   expect(html).toContain('<table class="laps">');
   expect(html).toContain('data-acct-menu hidden');
