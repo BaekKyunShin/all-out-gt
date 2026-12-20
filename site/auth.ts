@@ -4,7 +4,9 @@
  * 기억이 없으면 요청하지 않는다(처음 온 사람·손님은 /api 요청 0).
  *
  * 상태는 html[data-auth="out"|"loading"|"in"] 하나로 보인다(머리띠의 「로그인」 · 계정 메뉴, 내 기록 카드, 기록 띠의 최고 랩 칸 — site.css).
- * - out: 로그인 전(기억 없음 · 401 · 서버 오류 · 끊김 — 가짜 숫자를 보이지 않는다). 로그인 기억은 게임이 지운다(랜딩은 로그아웃할 때만 지운다).
+ * - out: 로그인 전(기억 없음 · 401 · 서버 오류 · 끊김 — 가짜 숫자를 보이지 않는다). 401이어도 로그인 기억은 게임이 지운다(랜딩은 로그아웃할 때만 지운다).
+ *
+ * 로그인은 랜딩의 로그인 창(site/loginDialog.ts — 2026-12-20, 그 전에는 게임의 계정 화면으로 갔다)이 받아 게임과 같은 로그인 기억을 쓰고 refresh를 부른다.
  * - loading: 기억이 있어 묻는 중. 그리기 전에 머리의 인라인 스크립트가 같은 판정으로 먼저 단다(화면이 「로그인」 → 계정 메뉴로 튀지 않게).
  *   이 스크립트가 맡으면 html[data-auth-live]를 단다 — 없으면 인라인 스크립트가 15초 뒤 out으로 되돌린다(JS가 못 왔을 때의 안전장치).
  * - in: 서버가 답한 계정과 서킷별 최고 랩(레이스 · 기록 도전).
@@ -55,7 +57,7 @@ export interface AccountLap {
 /** 기록이 있는 칸. */
 type RecordedLap = AccountLap & { ms: number; time: string };
 
-/** 랜딩이 쓰는 저장소 몫: 읽기(로그인 기억)와 로그아웃 때 지우기뿐 — 그 밖에는 쓰지 않는다. */
+/** 여기서 쓰는 저장소 몫: 읽기(로그인 기억)와 로그아웃 때 지우기뿐(로그인 기억 쓰기는 로그인 창 — 게임의 AccountState.set). */
 type AccountStorage = Pick<Storage, 'getItem' | 'removeItem'>;
 const defaultFetch: typeof fetch = (...a) => fetch(...a);
 
@@ -177,13 +179,24 @@ export interface AuthOptions {
  * 로그인 상태를 html에 달고, 바뀔 때마다 onChange를 부른다(처음 한 번 포함 — 받는 중이면 세션 없이).
  * refresh는 다시 묻는다(뒤로 가기로 돌아왔을 때 — 게임에서 로그인·기록이 바뀌었을 수 있다): 로그인 후 꼴은 답이 올 때까지 그대로 두고,
  * 늦게 온 옛 답은 버린다. logout은 signOut이 성공했을 때만 로그인 전으로(돌려주는 값 = 성공).
+ * signedInElsewhere는 마지막으로 물은 뒤 로그인 기억이 새로 생기거나 다른 계정으로 바뀌었나(다른 탭·게임에서 로그인 — 로그인 창을 열지 말고 다시 물을 때).
+ * 서버 로그인이 풀린 채 남은 같은 기억(401)이나 사라진 기억은 아니다 — 그때는 로그인 창을 연다.
  */
-export function initAuth(onChange: (s: Session | null) => void, opts: AuthOptions): { refresh: () => void; logout: () => Promise<boolean> } {
+export function initAuth(
+  onChange: (s: Session | null) => void,
+  opts: AuthOptions,
+): { refresh: () => void; logout: () => Promise<boolean>; signedInElsewhere: () => boolean } {
   const { storage, ask, fetchFn = defaultFetch, root = document.documentElement } = opts;
   root.dataset.authLive = '';
   let state: 'out' | 'loading' | 'in' | undefined;
   /** 물을 때마다 오른다 — 답은 마지막에 물은 것만 쓴다. */
   let asked = 0;
+  /** 마지막으로 물을 때의 로그인 기억(번호:닉네임 — 없으면 빈 글자). */
+  let askedWith = '';
+  const memoryKey = (): string => {
+    const a = rememberedAccount(storage);
+    return a ? `${a.id}:${a.nickname}` : '';
+  };
   const apply = (next: Session | null | 'loading'): void => {
     state = next === 'loading' ? 'loading' : next ? 'in' : 'out';
     root.dataset.auth = state;
@@ -191,6 +204,7 @@ export function initAuth(onChange: (s: Session | null) => void, opts: AuthOption
   };
   const refresh = (): void => {
     const n = ++asked;
+    askedWith = memoryKey();
     const asking = ask ? getSession(storage, fetchFn) : null;
     if (!asking) return apply(null);
     if (state === undefined || state === 'out') apply('loading');
@@ -205,9 +219,14 @@ export function initAuth(onChange: (s: Session | null) => void, opts: AuthOption
       const ok = await signOut(storage, fetchFn);
       if (ok) {
         asked++;
+        askedWith = '';
         apply(null);
       }
       return ok;
+    },
+    signedInElsewhere: () => {
+      const now = memoryKey();
+      return now !== '' && now !== askedWith;
     },
   };
 }

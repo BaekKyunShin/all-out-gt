@@ -3,10 +3,23 @@ import { expect, test, type Page } from '@playwright/test';
 import { ACCOUNT_KEY } from '../src/online/account';
 import type { MyRecordsAnswer, RaceResult } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
-import { dropAccount, ORIGIN, PASSWORD, rememberAccount, signUp } from './account';
-import { watchErrors } from './fixture';
+import { dropAccount, dropAfterEach, freshNickname, ORIGIN, PASSWORD, rememberAccount, SIGNUP_LIMITED, signUp } from './account';
+import { apiPost, watchErrors } from './fixture';
 
 // 랜딩(배포 `/`, site/ — 포털형). 검색으로 들어온 사람이 버튼 한 번으로 게임에 들어가는지 본다.
+
+/** 로그인 창 시험이 화면에서 만든 계정을 끝날 때 지운다(가입은 접속 주소당 한 시간 30번 — 이 파일은 가입 둘). */
+const dropLater = dropAfterEach();
+
+/**
+ * 미리보기 서버의 /api는 첫 요청 때 처리기와 메모리 DB(PGlite)를 띄운다(server/devApi.ts lazyRuntime) — 느린 CI에서는 몇 초 걸려,
+ * 그 첫 요청을 맡은 시험의 기본 기다림(5초)을 넘긴다(2026-12-20 main CI: 401 시험이 「받는 중」에 머물렀다). 파일을 시작할 때 한 번 미리 띄운다.
+ */
+test.beforeAll(async ({ playwright }) => {
+  const api = await playwright.request.newContext({ baseURL: ORIGIN });
+  expect((await api.get('/api/nickname?name=warmup', { timeout: 60_000 })).status()).toBe(200);
+  await api.dispose();
+});
 
 /** 페이지가 보낸 /api 요청(경로 + 주소 조건). 로그인 기억이 없으면 랜딩은 묻지 않는다(계정 기록 계획 4.1 속도 조건). */
 function apiCalls(page: Page): string[] {
@@ -53,6 +66,34 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await page.keyboard.press('Enter');
   await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('「게임 시작」 덮개의 로고는 게임 첫 로딩 화면(#boot)·타이틀 로고와 같은 자리(왼쪽 아래) — 넘어가는 사이 로고가 튀지 않는다', async ({ page }) => {
+  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개가 떠 있는 프레임을 본다. 크롬은 시작 버튼에 손이 가면 speculation rules로
+  // /play/를 미리 받아(site/prefetch.ts) 그 응답으로 넘어가 page.route를 거치지 않는다 — 이 시험에서만 speculation rules를 모르는 브라우저로 둔다.
+  await page.addInitScript(() => {
+    const supports = HTMLScriptElement.supports.bind(HTMLScriptElement);
+    HTMLScriptElement.supports = (type: string) => type !== 'speculationrules' && supports(type);
+  });
+  await page.route((url) => url.pathname.startsWith('/play/'), (route) => route.fulfill({ status: 204 }));
+  await page.goto('/');
+  await page.locator('[data-hero-cta]').click();
+  const launch = page.locator('[data-launch]');
+  await expect(launch).toHaveClass(/is-on/);
+  await expect(launch.locator('img')).toHaveAttribute('src', '/assets/brand/logo.svg');
+  const m = await launch.locator('img').evaluate((img) => {
+    const r = img.getBoundingClientRect();
+    const w = innerWidth;
+    const h = innerHeight;
+    // 게임 쪽 식(타이틀 로고 · #boot): --u = clamp(0.75px, min(0.0521vw, 0.0926vh), 2px)
+    const u = Math.min(2, Math.max(0.75, Math.min(0.0521 * w / 100, 0.0926 * h / 100)));
+    const width = Math.min(617 * u, 0.3214 * w, 0.5713 * h);
+    const bottom = 64 * u + Math.max(26, 36 * u) + 65 * u;
+    return { got: [r.left, h - r.bottom, r.width], want: [96 * u, bottom, width] };
+  });
+  m.got.forEach((v, i) => expect(Math.abs(v - m.want[i]!)).toBeLessThan(1));
+  // 204로 넘어가기를 멈춰 랜딩에 그대로다(잰 것이 랜딩의 덮개다). 멈춘 넘어가기를 Playwright는 끝나지 않은 것으로 봐 뒤의 locator는 기다리기만 한다 — 주소만 본다.
+  expect(new URL(page.url()).pathname).toBe('/');
 });
 
 test('소식 탭: 고른 분류만 보이고, 줄은 사이트 안 업데이트 기록 창을 연다', async ({ page }) => {
@@ -108,7 +149,7 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   await pause.click();
   await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
   await expect(page.locator('.strip .strip__cell')).toHaveCount(2);
-  // 로그인 전에는 최고 랩 칸을 감춘다: 내 기록 카드의 「로그인하면 여기에 나와요」와 겹치는 말이다(로그인한 사람의 칸은 아래 시험).
+  // 로그인 전에는 최고 랩 칸을 감춘다: 내 기록 카드의 「로그인하면 내 기록이 여기에 나와요」와 겹치는 말이다(로그인한 사람의 칸은 아래 시험).
   await expect(page.locator('.strip__cell--best')).toBeHidden();
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
 });
@@ -136,7 +177,7 @@ test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 
   await expect(page.locator('[data-hero-cta]')).toBeVisible();
 });
 
-test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색하세요」 한 줄', async ({ browser }) => {
+test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색해 보세요」 한 줄', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   const page = await ctx.newPage();
   // 게임을 할 수 없는 기기는 로그인 기억이 있어도 「내 기록」을 묻지 않는다(내 기록·로그인을 보이지 않는다).
@@ -152,7 +193,7 @@ test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에�
   await expect(page.locator('#records')).toBeHidden();
   await expect(page.locator('.gnb__start')).toBeHidden();
   await expect(page.locator('a[data-play]:visible')).toHaveCount(0);
-  // 머리띠 로그인도 없다(로그인할 곳 — 게임의 계정 화면 — 을 열 수 없는 기기, 3.2 검토).
+  // 머리띠 로그인도 없다(게임을 할 수 없는 기기 — 3.2 검토).
   await expect(page.locator('.gnb__login')).toBeHidden();
   expect(api).toEqual([]);
   await ctx.close();
@@ -228,11 +269,14 @@ test('#guide로 열면(스크롤 자리를 되살려 열 때도) 머리띠 「�
   await expect.poll(moves).toBeGreaterThan(0);
 });
 
-test('로그인 버튼: 로그인 전에는 머리띠와 내 기록 카드에 보이고, 게임의 계정 화면(/play/?screen=account)으로 간다', async ({ page }) => {
+// @smoke: 창(<dialog>)의 Esc · 초점 돌려주기는 사파리가 크롬과 다르게 굴던 곳 — WebKit도 돈다.
+test('로그인 버튼: 로그인 전에는 머리띠와 내 기록 카드에 보이고, 누르면 게임으로 가지 않고 이 페이지의 로그인 창이 열린다(Esc · 바깥 · 닫기 — 연 단추로 초점) @smoke', async ({ page }) => {
+  const api = apiCalls(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   const login = page.locator('.gnb__login');
   await expect(login).toBeVisible();
+  // 스크립트가 없으면 링크 그대로 게임의 계정 화면으로 간다.
   await expect(login).toHaveAttribute('href', '/play/?screen=account');
   await expect(page.locator('.records__login')).toHaveAttribute('href', '/play/?screen=account');
   // 머리띠 시작 블록은 그대로 오른쪽 끝(히어로를 지나기 전에는 숨어 있어도 자리는 잡혀 있다).
@@ -241,8 +285,102 @@ test('로그인 버튼: 로그인 전에는 머리띠와 내 기록 카드에 �
     return right('.gnb__in') - right('[data-gnb-start]');
   });
   expect(Math.abs(gap)).toBeLessThan(1);
+
+  const dialog = page.getByRole('dialog', { name: 'ALL OUT GT 계정' });
   await login.click();
-  await page.waitForURL('**/play/?screen=account');
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  // 늘 로그인 탭(다른 PC에서 만든 계정으로 들어오는 사람이 누른다). 이 기기가 처음이면 닉네임 칸에 포커스.
+  await expect(dialog.getByRole('tab', { name: '로그인' })).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByLabel('닉네임')).toBeFocused();
+  await expect(dialog.getByLabel('비밀번호 확인')).toBeHidden();
+  await expect(dialog.getByRole('button', { name: '로그인', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(login).toBeFocused();
+
+  // 내 기록 카드의 「로그인」도 같은 창. 바깥(배경)을 누르면 닫힌다.
+  const card = page.locator('.records__login');
+  await card.click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(8, 450);
+  await expect(dialog).toBeHidden();
+  await expect(card).toBeFocused();
+  await card.click();
+  await dialog.getByRole('button', { name: '닫기' }).click();
+  await expect(dialog).toBeHidden();
+  // 열고 닫기만으로는 서버에 묻지 않는다(닉네임 확인은 계정 만들기에서 칠 때만).
+  expect(api).toEqual([]);
+});
+
+test('로그인 창: 계정 만들기 → 머리띠에 닉네임 → 로그아웃 → 다시 로그인(마지막 닉네임 미리 채움 · 틀린 비밀번호 한 번) → 「게임 시작」을 누르면 게임도 로그인한 채로 열린다', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const nickname = await freshNickname(page);
+  await page.goto('/');
+  const html = page.locator('html');
+  const dialog = page.getByRole('dialog', { name: 'ALL OUT GT 계정' });
+  const nick = dialog.getByLabel('닉네임');
+  const pw = dialog.getByLabel('비밀번호', { exact: true });
+
+  await test.step('계정 만들기: 닉네임 확인 → 비밀번호 두 번 → Enter', async () => {
+    await page.locator('.gnb__login').click();
+    await dialog.getByRole('tab', { name: '계정 만들기' }).click();
+    await nick.fill(nickname);
+    await expect(dialog.locator('[data-login-hint="nick"]')).toHaveText('사용할 수 있는 닉네임입니다');
+    await pw.fill(PASSWORD);
+    await dialog.getByLabel('비밀번호 확인').fill(PASSWORD);
+    const signup = apiPost(page, 'signup', 15_000);
+    await page.keyboard.press('Enter');
+    expect((await signup).status(), SIGNUP_LIMITED).toBe(200);
+    dropLater(page);
+    await expect(dialog).toBeHidden();
+    await expect(html).toHaveAttribute('data-auth', 'in');
+    await expect(page.locator('[data-acct-name]')).toHaveText(`${nickname} 님`);
+    // 초점은 계정 메뉴 단추로(머리띠가 「로그인」 → 닉네임으로 바뀌었다)
+    await expect(page.locator('[data-acct-btn]')).toBeFocused();
+  });
+
+  await test.step('로그아웃 → 내 기록 카드의 「로그인」: 마지막 닉네임 미리 채움, 틀린 비밀번호 → 한 줄 + 비밀번호 비움', async () => {
+    await page.locator('[data-acct-btn]').click();
+    await page.locator('[data-logout]').click();
+    await expect(html).toHaveAttribute('data-auth', 'out');
+    await page.locator('.records__login').click();
+    await expect(dialog.getByRole('tab', { name: '로그인' })).toHaveAttribute('aria-selected', 'true');
+    await expect(nick).toHaveValue(nickname);
+    await expect(pw).toBeFocused();
+    await expect(pw).toHaveAttribute('autocomplete', 'current-password');
+    await pw.fill('wrong-pass-0000');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('alert')).toHaveText('닉네임 또는 비밀번호가 맞지 않습니다');
+    await expect(pw).toHaveValue('');
+    await expect(pw).toBeFocused();
+  });
+
+  await test.step('다시 로그인 → 머리띠 닉네임 · 게임과 같은 로그인 기억', async () => {
+    await pw.fill(PASSWORD);
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(html).toHaveAttribute('data-auth', 'in');
+    await expect(page.locator('[data-acct-name]')).toHaveText(`${nickname} 님`);
+    const memory = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as unknown, ACCOUNT_KEY);
+    expect(memory).toEqual({ nickname, id: expect.any(Number) });
+  });
+
+  await test.step('「게임 시작」 → 게임이 로그인한 채로 열린다(메인에 닉네임, 로그인 쿠키로 「내 기록」을 받는다)', async () => {
+    await page.locator('[data-hero-cta]').click();
+    await page.waitForURL('**/play/?fullscreen=1');
+    await expect(html).toHaveAttribute('data-ready', '1');
+    await expect(page.locator('.mn-title')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mn-who__nick')).toHaveText(nickname);
+    // 게임의 첫 「내 기록」 받기는 첫 화면이 밝아질 때라(GPU 없는 CI에서는 1분을 넘긴다) 기다리지 않고, 게임 페이지의 쿠키로 직접 묻는다
+    // — 쿠키가 없으면 401이고 게임은 그 답에 로그아웃시킨다.
+    expect((await page.request.get('/api/records')).status()).toBe(200);
+  });
+  // 콘솔의 401은 일부러 틀린 비밀번호 한 번뿐(브라우저가 실패한 요청을 적는다)
+  expect(errors.filter((e) => !e.includes('401'))).toEqual([]);
+  expect(errors.filter((e) => e.includes('401'))).toHaveLength(1);
 });
 
 test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그인 전 꼴 — 기억은 그대로 둔다(게임이 지운다)', async ({ page }) => {
@@ -250,7 +388,8 @@ test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그
   await rememberAccount(page, memory);
   const api = apiCalls(page);
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
+  // 서버가 늦어도 랜딩은 길어야 10초(site/auth.ts TIMEOUT_MS) 뒤 로그인 전 꼴이 된다 — 그보다 길게 기다린다
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out', { timeout: 15_000 });
   await expect(page.locator('.records__guest')).toBeVisible();
   await expect(page.locator('.gnb__login')).toBeVisible();
   // 받는 중에 잡아 둔 최고 랩 칸은 손님 답이면 다시 감춘다(로그인 전 꼴은 최신 소식 한 칸).

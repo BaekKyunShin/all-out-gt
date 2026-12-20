@@ -49,7 +49,7 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 | `cine` | `0`·`1` | 출발 전 시네마틱 강제 끔/켬(기본: 자동 주행·배속이면 생략, `src/app/showtime.ts`) |
 | `fullscreen` | 플래그 | 랜딩의 「게임 시작」 버튼이 붙인다(`/play/?fullscreen=1`). 타이틀에서 처음 시작할 때(그 키·클릭 안에서) 한 번 전체 화면을 켠다 — 페이지가 바뀌면 전체 화면이 풀려 랜딩의 클릭을 넘겨받지 못한다. 그 전에 F로 직접 켜고 껐으면 켜지 않는다(`StartFullscreen`, `src/app/fullscreen.ts`). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다 |
 | `devmodel` | 플래그 | 모든 차를 개발 확인용 모델로(`public/dev-assets`, 배포 안 함) |
-| `screen` | `account` | 메뉴로 시작할 때 타이틀 대신 메인 위에 계정 화면(랜딩의 로그인 단추 — 이 기기가 처음이어도 로그인 탭, 이미 로그인했으면 메인). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다. 모르는 값은 무시 |
+| `screen` | `account` | 메뉴로 시작할 때 타이틀 대신 메인 위에 계정 화면(이 기기가 처음이어도 로그인 탭, 이미 로그인했으면 메인). 랜딩의 로그인 단추는 랜딩의 로그인 창을 열고, 이 주소는 스크립트가 없을 때의 길이다(2026-12-20). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다. 모르는 값은 무시 |
 
 예: `/play/?laps=1&ai=7&autopilot=1&timescale=8&quality=low&tod=day&weather=clear` (E2E가 쓰는 조합). 배포·preview에서 게임은 `/play/`, 첫 화면 `/`는 랜딩이다(아래 「랜딩 사이트」). 개발 서버는 예전처럼 `/`가 게임이다. 첫 화면 주소에 게임 키가 붙어 오면(`/?track=city`) 랜딩이 그리기 전에 `/play/?track=city`로 넘긴다 — **키를 새로 만들면 `site/params.ts`에도 더한다**(`site/params.test.ts`가 src에서 키를 찾아 빠진 것을 알려 준다).
 
@@ -59,7 +59,8 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 
 - 빌드: `vite.config.ts`의 두 입력(`game`·`site`) + `site/plugin.ts`(`landingSite`)가 끝에 HTML 두 장의 자리를 바꾸고(`dist/index.html` = 랜딩, `dist/play/index.html` = 게임), 랜딩에 차고 카드(`src/data/cars.ts`에서)·빌드 날짜·게임 키 목록·게임 첫 화면 JS·CSS 목록(`#game-assets`, 미리 받기용)을 채운다.
 - 랜딩 사진: `scripts/site/images.mjs`가 `docs/images`·`docs/screenshots`에서 잘라 `public/site/*.webp`를 만든다(첫 주석에 실행법). 차 사진은 게임의 차 썸네일을 그대로 쓴다.
-- 내 기록은 계정에서 받는다(`site/auth.ts`): 게임의 로그인 기억(`apex-overdrive:account`)이 있을 때만 「내 기록」(`GET /api/records` — 랩만, 닉네임과 서킷마다 레이스 최고 랩·기록 도전 최고)을 한 번 묻는다(없으면 `/api` 요청 0 — 그리기 전 인라인 스크립트가 같은 판정으로 받는 중 꼴을 먼저 단다). 게임 저장에서는 지난번 차(`apex-overdrive:save`의 `last.carId`, `site/returning.ts`)만 읽고, 저장소에 쓰는 것은 로그아웃(`POST /api/logout` 성공) 때 로그인 기억을 지우는 것뿐이다. 「로그인」은 게임의 계정 화면(`/play/?screen=account`)으로 간다. 휴대폰·터치 전용 기기에는 시작 버튼·내 기록·로그인이 없고 「PC에서 검색하세요」 한 줄 안내다.
+- 내 기록은 계정에서 받는다(`site/auth.ts`): 게임의 로그인 기억(`apex-overdrive:account`)이 있을 때만 「내 기록」(`GET /api/records` — 랩만, 닉네임과 서킷마다 레이스 최고 랩·기록 도전 최고)을 한 번 묻는다(없으면 `/api` 요청 0 — 그리기 전 인라인 스크립트가 같은 판정으로 받는 중 꼴을 먼저 단다). 게임 저장에서는 지난번 차(`apex-overdrive:save`의 `last.carId`, `site/returning.ts`)만 읽는다. 저장소에 쓰는 것은 로그인 기억뿐이다 — 로그인 창에서 로그인하면 게임과 같은 `AccountState.set`으로 쓰고(마지막 닉네임 포함), 로그아웃(`POST /api/logout` 성공) 때 지운다.
+- 「로그인」(머리띠 · 내 기록 카드)은 게임을 띄우지 않고 랜딩의 로그인 창(`<dialog data-login-dialog>` — `site/loginDialog.ts` 창, `site/login.ts` 상태·규칙)을 연다(사용자 결정 2026-12-20 — 포털·게임 런처 사이트처럼). 로그인 · 계정 만들기 두 탭, 말·규칙은 게임 계정 카드와 같다(`src/ui/online/accountModel.ts`의 순수 함수 — 문구를 바꾸면 둘 다 바뀐다). 늘 로그인 탭으로 열고(그래서 로그인이 앞 칸 — 게임 카드는 「계정 만들기 | 로그인」) 마지막 닉네임을 미리 채운다. 성공하면 같은 출처의 로그인 쿠키(`Path=/api`)와 로그인 기억이 남아 「게임 시작」을 누르면 게임도 로그인한 채로 열린다(`e2e/site.spec.ts`가 본다). 스크립트가 없으면 두 단추는 게임의 계정 화면(`/play/?screen=account`)으로 가는 링크다. 휴대폰·터치 전용 기기에는 시작 버튼·내 기록·로그인이 없고 「PC에서 검색해 보세요」 한 줄 안내다.
 - 디자인은 게임 UI 문법(Pit Wall)을 따른다: 주 행동은 옅은 판 + 왼쪽 빨간 띠, 고른 것은 흰 막대, 포커스·마우스는 흰 판. 꽉 찬 빨강 판·기울임은 쓰지 않는다 — 예외는 「게임 시작」(머리띠 오른쪽 끝 블록·첫 화면 시작 버튼, 왼쪽 변이 기운 빨간 블록)과 기울어 흐르는 게임 화면 사진 띠뿐이다(2026-12-13 5인 검토 결정, `site/site.css` 주석 — 로고처럼 확정 디자인).
 - 링크 미리보기(OG) 태그는 랜딩·게임 HTML 두 장에 같은 값으로 있다(`e2e/build.spec.ts`가 둘 다 본다).
 

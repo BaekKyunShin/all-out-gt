@@ -186,6 +186,23 @@ describe('initAuth: html[data-auth]와 화면 세션', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('signedInElsewhere: 지난번에 물은 뒤 로그인 기억이 새로 생기거나 다른 계정으로 바뀌었나(다른 탭·게임에서 로그인) — 물으면 다시 거짓', () => {
+    const storage = memory();
+    const { auth } = setup(storage, true, fail(401, 'auth'), fail(401, 'auth'));
+    expect(auth.signedInElsewhere()).toBe(false);
+    storage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
+    expect(auth.signedInElsewhere()).toBe(true);
+    auth.refresh();
+    expect(auth.signedInElsewhere()).toBe(false);
+    // 서버 로그인이 풀린 채 남은 같은 기억(401)은 다른 곳의 로그인이 아니다 — 로그인 창을 열어야 한다
+    expect(auth.signedInElsewhere()).toBe(false);
+    storage.setItem(ACCOUNT_KEY, JSON.stringify({ nickname: '다른계정', id: 8 }));
+    expect(auth.signedInElsewhere()).toBe(true);
+    // 기억이 사라진 것(다른 탭의 로그아웃)은 로그인이 아니다
+    storage.removeItem(ACCOUNT_KEY);
+    expect(auth.signedInElsewhere()).toBe(false);
+  });
+
   it('기억이 있으면 받는 중(loading) → 답이 오면 로그인 후(in), 401이면 로그인 전', async () => {
     const a = setup(signedIn(), true, ok(answer()));
     expect(a.root.dataset.auth).toBe('loading');

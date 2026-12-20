@@ -21,7 +21,7 @@ export function firstCar(href: string, lastCar: string | undefined): string | un
   return url.searchParams.get('car') ?? (hasOptions(url) ? DIRECT_DEFAULT_CAR : lastCar);
 }
 
-/** 메뉴를 건너뛰게 하지 않는 키: 전체 화면 표시(fullscreen=1, 시작 버튼) · 처음 화면(screen=account, 로그인 단추). */
+/** 메뉴를 건너뛰게 하지 않는 키: 전체 화면 표시(fullscreen=1, 시작 버튼) · 처음 화면(screen=account — 스크립트가 없을 때 로그인 단추가 가는 곳). */
 const MENU_KEYS: ReadonlySet<string> = new Set(['fullscreen', 'screen']);
 
 /** 레이스 옵션이 붙었는가. MENU_KEYS는 옵션이 아니다 — 그것만 있으면 메뉴로 간다. */
