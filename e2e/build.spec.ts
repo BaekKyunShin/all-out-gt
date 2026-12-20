@@ -117,7 +117,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).not.toContain('<!--@credits-->');
   // 버그 제보 폼: 보내는 곳이 빌드 설정에 없으면 보내기 버튼이 꺼진 채로 나간다.
   expect(html).toMatch(/<form class="bug" data-bug-form/);
-  expect(html).toMatch(/<button type="submit" class="btn bug__send" data-bug-send disabled>/);
+  expect(html).toMatch(/<button type="submit" class="bug__send" data-bug-send disabled>/);
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);
@@ -173,7 +173,10 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(gallery).not.toMatch(/<figcaption|class="shot__cap|marquee__row--rev/);
   // 같은 사진은 페이지에 한 번만 쓴다(크레센트 베이 서킷 띠는 같은 시네마틱의 다른 자리를 잘라 만든 따로 된 사진 circuit-coast).
   // 단, 게임 화면 띠는 흐름을 잇기 위해 일부러 사진을 되풀이한다: 띠 밖에서만 센다. 띠의 사진은 띠 밖 어디에도 없다(5인 검토).
-  const photos = [...html.replace(gallery, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
+  // 「게임 시작」 덮개(보이지 않는 장식 — 끝 모습이 게임 로딩 화면)는 첫 장과 같은 사진을 일부러 다시 쓴다: 덮개 밖에서만 센다.
+  const launch = /<div class="launch" data-launch[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/.exec(html)![0];
+  expect(launch).toContain('src="/site/sunset-lambo-');
+  const photos = [...html.replace(gallery, '').replace(launch, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
   expect(new Set(photos).size).toBe(photos.length);
   for (const p of galleryPhotos) expect(photos).not.toContain(p);
   // 서킷 띠(D3안): 넓은 사진 띠 둘, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.

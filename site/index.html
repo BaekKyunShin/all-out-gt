@@ -543,6 +543,7 @@
         <h2 id="info-bug-title">버그 제보</h2>
         <!-- 보내는 곳은 빌드 설정(VITE_BUG_FORM_ENDPOINT)으로 정한다. 비어 있으면 보내기 버튼이 꺼져 있고 아무 데도 보내지 않는다. -->
         <form class="bug" data-bug-form novalidate>
+          <p class="bug__closed" data-bug-closed>제보 접수는 곧 열려요.</p>
           <label class="bug__field">
             <span>어떤 문제가 있었나요?</span>
             <textarea name="message" rows="4" required minlength="10" maxlength="2000" placeholder="예: 네오 시티 서킷 두 번째 코너에서 차가 벽을 뚫고 지나가요"></textarea>
@@ -567,7 +568,7 @@
             <p class="bug__hint">원인을 찾는 데 써요. 보내고 싶지 않으면 지워 주세요.</p>
           </div>
           <label class="bug__field">
-            <span>답장받을 이메일 <em>선택</em></span>
+            <span>답장받을 이메일 <em>(선택)</em></span>
             <input name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" />
             <span class="bug__hint">이 제보에 답할 때만 써요.</span>
           </label>
@@ -576,8 +577,7 @@
             <label>비워 두세요 <input name="_gotcha" type="text" tabindex="-1" autocomplete="off" /></label>
           </div>
           <p class="bug__status" role="status" aria-live="polite" data-bug-status></p>
-          <button type="submit" class="btn bug__send" data-bug-send disabled>보내기</button>
-          <p class="bug__closed" data-bug-closed>제보 접수는 곧 열려요.</p>
+          <button type="submit" class="bug__send" data-bug-send disabled>보내기</button>
         </form>
       </div>
     </dialog>
@@ -585,9 +585,19 @@
     <!-- 로그아웃 결과를 잠깐 띄우는 안내(site/main.ts). -->
     <p class="toast" role="status" aria-live="polite" data-toast hidden></p>
 
-    <!-- 데스크톱 시작: 화면이 어두워지며 게임으로 넘어간다. -->
+    <!-- 「게임 시작」 덮개(site/launch.ts): 끝 모습이 게임 첫 로딩 화면(index.html #boot-art·#boot)과 같다 — 사진은 첫 장과 같은 후보(받아 둔 것을 그대로 쓴다). -->
     <div class="launch" data-launch aria-hidden="true">
-      <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
+      <div class="launch__back"></div>
+      <div class="launch__art">
+        <img src="/site/sunset-lambo-1920.webp"
+          srcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" sizes="(min-width: 768px) 100vw, 134vw"
+          width="1920" height="1080" alt="" />
+      </div>
+      <div class="launch__shade"></div>
+      <div class="launch__mark">
+        <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
+        <div class="launch__bar"></div>
+      </div>
     </div>
 
     <script type="module" src="./main.ts"></script>

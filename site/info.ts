@@ -72,6 +72,40 @@ export function mountInfo(): void {
   mountBugForm();
 }
 
+/**
+ * 고칠 것을 그 칸 바로 아래 한 줄에 보인다(로그인 창 문법 — 주의 노랑): 안내 줄이 있으면 그 줄을 바꾸고(원래 글은 data-idle에), 없으면 만든다.
+ * 칸에는 aria-invalid(노랑 테두리 — 포커스가 떠나면 보인다)와 그 줄을 가리키는 aria-describedby를 단다. 보낼 때 그 칸에 포커스를 준다.
+ */
+export function showFieldProblem(form: HTMLFormElement, name: string, text: string): void {
+  const input = form.querySelector<HTMLElement>(`[name="${name}"]`);
+  const field = input?.closest('.bug__field');
+  if (!input || !field) return;
+  let hint = field.querySelector<HTMLElement>('.bug__hint');
+  if (!hint) {
+    hint = document.createElement('span');
+    hint.className = 'bug__hint';
+    hint.dataset.idle = '';
+    input.after(hint);
+  }
+  if (hint.dataset.idle === undefined) hint.dataset.idle = hint.textContent ?? '';
+  hint.id ||= `bug-hint-${name}`;
+  hint.textContent = text;
+  hint.dataset.tone = 'bad';
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', hint.id);
+}
+
+/** 고치기 시작했다: 원래 안내로 돌린다(없던 줄은 비운다). */
+export function clearFieldProblem(input: HTMLElement): void {
+  if (!input.hasAttribute('aria-invalid')) return;
+  input.removeAttribute('aria-invalid');
+  const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+  if (!hint || hint.dataset.idle === undefined) return;
+  hint.textContent = hint.dataset.idle;
+  delete hint.dataset.idle;
+  delete hint.dataset.tone;
+}
+
 function mountBugForm(): void {
   const form = document.querySelector<HTMLFormElement>('[data-bug-form]');
   if (!form) return;
@@ -97,13 +131,16 @@ function mountBugForm(): void {
     send.disabled = false;
     form.dataset.open = '1';
   }
+  form.addEventListener('input', (e) => {
+    if (e.target instanceof HTMLElement) clearFieldProblem(e.target);
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!endpoint || !send) return; // 접수 전: 어디에도 보내지 않는다
     const data = new FormData(form);
     const field = (name: string): string => String(data.get(name) ?? '');
-    for (const el of form.querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
+    for (const el of form.querySelectorAll<HTMLElement>('[aria-invalid]')) clearFieldProblem(el);
     const problem = checkBug({ message: field('message'), email: field('email'), trap: field('_gotcha') });
     if (problem === 'bot') {
       say('보냈어요. 알려 주셔서 고마워요.');
@@ -111,14 +148,14 @@ function mountBugForm(): void {
       return;
     }
     if (problem) {
-      const input = form.querySelector<HTMLElement>(`[name="${problem.field}"]`);
-      input?.setAttribute('aria-invalid', 'true');
-      input?.focus();
-      say(problem.text, 'error');
+      say('');
+      showFieldProblem(form, problem.field, problem.text);
+      form.querySelector<HTMLElement>(`[name="${problem.field}"]`)?.focus();
       return;
     }
     data.delete('_gotcha');
     send.disabled = true;
+    send.classList.add('is-busy'); // 단추 바닥의 진행 막대(로그인 창과 같다)
     say('보내는 중이에요…');
     try {
       const res = await fetch(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
@@ -130,6 +167,7 @@ function mountBugForm(): void {
       say('보내지 못했어요. 잠시 뒤에 다시 눌러 주세요.', 'error');
     } finally {
       send.disabled = false;
+      send.classList.remove('is-busy');
     }
   });
 }
