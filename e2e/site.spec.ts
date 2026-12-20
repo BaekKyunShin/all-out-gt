@@ -11,6 +11,16 @@ import { apiPost, watchErrors } from './fixture';
 /** 로그인 창 시험이 화면에서 만든 계정을 끝날 때 지운다(가입은 접속 주소당 한 시간 30번 — 이 파일은 가입 둘). */
 const dropLater = dropAfterEach();
 
+/**
+ * 미리보기 서버의 /api는 첫 요청 때 처리기와 메모리 DB(PGlite)를 띄운다(server/devApi.ts lazyRuntime) — 느린 CI에서는 몇 초 걸려,
+ * 그 첫 요청을 맡은 시험의 기본 기다림(5초)을 넘긴다(2026-12-20 main CI: 401 시험이 「받는 중」에 머물렀다). 파일을 시작할 때 한 번 미리 띄운다.
+ */
+test.beforeAll(async ({ playwright }) => {
+  const api = await playwright.request.newContext({ baseURL: ORIGIN });
+  expect((await api.get('/api/nickname?name=warmup', { timeout: 60_000 })).status()).toBe(200);
+  await api.dispose();
+});
+
 /** 페이지가 보낸 /api 요청(경로 + 주소 조건). 로그인 기억이 없으면 랜딩은 묻지 않는다(계정 기록 계획 4.1 속도 조건). */
 function apiCalls(page: Page): string[] {
   const calls: string[] = [];
@@ -350,7 +360,8 @@ test('로그인 기억이 있어도 서버 로그인이 풀렸으면(401) 로그
   await rememberAccount(page, memory);
   const api = apiCalls(page);
   await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
+  // 서버가 늦어도 랜딩은 길어야 10초(site/auth.ts TIMEOUT_MS) 뒤 로그인 전 꼴이 된다 — 그보다 길게 기다린다
+  await expect(page.locator('html')).toHaveAttribute('data-auth', 'out', { timeout: 15_000 });
   await expect(page.locator('.records__guest')).toBeVisible();
   await expect(page.locator('.gnb__login')).toBeVisible();
   // 받는 중에 잡아 둔 최고 랩 칸은 손님 답이면 다시 감춘다(로그인 전 꼴은 최신 소식 한 칸).
