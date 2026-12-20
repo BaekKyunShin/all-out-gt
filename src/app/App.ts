@@ -60,12 +60,13 @@ export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, scree
 
 /**
  * 첫 화면 로딩(index.html의 #boot — src/ui/bootScreen.ts)을 언제 걷는가, 이번 실행을 여는 길마다:
- * - now: 곧바로 숨긴다(hud=0 — 소개용 캡처에 남지 않게).
- * - frame: 첫 프레임을 그린 뒤 서서히(주소로 바로 달리기 — 무거운 첫 프레임 동안 로딩 화면이 선다).
+ * - now: 곧바로 숨긴다(hud=0 — 소개용 캡처에 남지 않게). 사진도.
+ * - frame: 첫 프레임을 그린 뒤 사진과 함께 서서히(주소로 바로 달리기 — 무거운 첫 프레임 동안 로딩 화면이 선다).
  * - reveal: 장면이 밝아지기 시작할 때(타이틀 — 로고는 그 전에 타이틀이 같은 자리에서 넘겨받는다 · 품질을 바꿔 다시 연 바로 출발 — 메뉴 없이
  *   가림막만이라 앞 페이지의 마지막 화면과 같은 로딩 화면이 이어진다).
  * - menu: 메뉴가 서자마자 서서히(타이틀이 아닌 첫 화면 — 메인·계정 화면·기록 도전 설정은 로고·막대 자리에 다른 것이 선다).
- * 타이틀을 떠나면(밝아지기 전에 Enter) 그때 걷는다(title.ts).
+ * 타이틀을 떠나면(밝아지기 전에 Enter) 그때 걷는다(title.ts). 메뉴로 시작하면(reveal·menu) 사진(#boot-art)은 따로, 장면이 밝아지기
+ * 시작할 때 빠진다 — 그 전에 로딩 화면을 걷어도 메뉴 뒤의 가림막으로 남는다.
  */
 export type BootEnd = 'now' | 'frame' | 'reveal' | 'menu';
 
@@ -383,10 +384,12 @@ export class App {
       // 첫 화면: 차·하늘이 자리 잡을 때까지 장면을 가렸다가 서서히 밝힌다(바뀌는 장면을 보이지 않는다).
       this.game.revealFirst();
       this.game.showMenu();
-      // 밝아지기 시작하면 첫 화면 로딩(#boot — 다시 열린 바로 출발이면 앞 페이지에서 이어진 같은 화면)을 걷고,
+      // 밝아지기 시작하면 첫 화면 로딩(#boot — 다시 열린 바로 출발이면 앞 페이지에서 이어진 같은 화면)과 사진을 걷고
+      // (사진 → 어두운 가림막 → 장면: 길게 겹치면 구도가 다른 차 두 대가 이중 노출처럼 보인다),
       // 「내 기록」 맞추기를 잇는다(첫 화면을 늦추지 않게 그 뒤에 — 다시 열린 바로 출발은 syncAtReveal).
       this.game.onRevealBegin = () => {
         if (this.bootEnd === 'reveal') bootScreen()?.finish();
+        bootScreen()?.releaseArt();
         if (quick) this.beginSaved(quick);
         if (syncAtReveal(quick, this.menu.visible)) {
           const firstSync = this.startSync();
@@ -421,8 +424,12 @@ export class App {
 
   start(): void {
     this.game.start();
-    // 바로 달리면 첫 프레임(Game 루프가 먼저 등록돼 같은 프레임에 먼저 그린다)과 함께 첫 화면 로딩을 걷기 시작한다.
-    if (this.bootEnd === 'frame') requestAnimationFrame(() => bootScreen()?.finish());
+    // 바로 달리면 첫 프레임(Game 루프가 먼저 등록돼 같은 프레임에 먼저 그린다)과 함께 첫 화면 로딩과 사진을 걷기 시작한다.
+    if (this.bootEnd === 'frame')
+      requestAnimationFrame(() => {
+        bootScreen()?.finish();
+        bootScreen()?.releaseArt();
+      });
     // 메뉴 없이 바로 달리면 첫 프레임 뒤에 「내 기록」 맞추기를 잇는다(메뉴로 시작하면 첫 화면이 밝아지기 시작할 때 — 생성자).
     if (this.direct) requestAnimationFrame(() => setTimeout(this.startSync, 0));
   }
