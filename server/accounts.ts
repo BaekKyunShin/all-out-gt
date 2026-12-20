@@ -90,6 +90,12 @@ export async function signup(db: Db, raw: string, pw: string, ip: string, device
 const NEVER_SIGNED_UP: ReadonlySet<NickProblem | undefined> = new Set(['short', 'long', 'chars']);
 
 /**
+ * 가입된 적이 없는 닉네임인가(NUL·홑자모·공백·빈 이름·13자 이상 등): 로그인 · 상대 받기가 DB에 묻지 않고(Postgres TEXT는 NUL을 받지 않는다)
+ * 한도도 쓰지 않고 거른다. 기호 자리·금칙어 규칙으로는 거르지 않는다(금칙어는 나중에 늘 수 있다 — 예전에 가입한 이름도 찾아야 한다).
+ */
+export const neverSignedUp = (raw: string): boolean => NEVER_SIGNED_UP.has(checkNick(raw));
+
+/**
  * 가입할 수 없는 긴 비밀번호(가입과 같은 checkPassword — 완성형으로 센다): 맞을 수 없으니 한도·DB·scrypt 없이 바로 틀렸다고 답한다.
  * 짧은 쪽은 거르지 않는다 — 나중에 최소 길이를 올려도 예전에 가입한 비밀번호가 들어와야 한다(최대 길이를 내리면 이 검사도 함께 본다).
  */
@@ -97,13 +103,11 @@ const tooLong = (pw: string): boolean => checkPassword(pw) === 'long';
 
 /**
  * 로그인: 한도 → 선수 찾기 → 비밀번호 맞춰 보기 → 새 열쇠(기기마다 따로 — 다른 기기의 열쇠는 그대로). 닉네임이 없어도 가짜 값과 맞춰 보고,
- * 없는 닉네임과 틀린 비밀번호를 같은 auth로 답한다(무엇이 틀렸는지 알려 주지 않는다). 글자 종류·길이 규칙에 걸리는 이름(NUL·홑자모·공백·
- * 13자 이상 등)과 가입할 수 없는 긴 비밀번호(tooLong)는 DB에 묻지 않고 바로 auth — Postgres TEXT는 NUL을 받지 않고, 한도 기록에 긴 글자를
- * 적지 않게. 기호 자리·금칙어 규칙으로는 거르지 않는다(금칙어는 나중에 늘 수 있다 — 예전에 가입한 이름도 들어와야 한다). 새 열쇠를 넣으면서
- * 그 선수의 만료된 열쇠를 치운다.
+ * 없는 닉네임과 틀린 비밀번호를 같은 auth로 답한다(무엇이 틀렸는지 알려 주지 않는다). 가입된 적이 없는 이름(neverSignedUp)과 가입할 수 없는
+ * 긴 비밀번호(tooLong)는 DB에 묻지 않고 바로 auth — 한도 기록에 긴 글자를 적지 않게. 새 열쇠를 넣으면서 그 선수의 만료된 열쇠를 치운다.
  */
 export async function login(db: Db, raw: string, pw: string, ip: string, salt: string): Promise<Outcome<SignedIn>> {
-  if (NEVER_SIGNED_UP.has(checkNick(raw)) || tooLong(pw)) return fail('auth');
+  if (neverSignedUp(raw) || tooLong(pw)) return fail('auth');
   const key = nickKey(raw);
   const over = await loginLimited(db, key, ip, salt);
   if (over) return over;
