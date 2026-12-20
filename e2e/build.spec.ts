@@ -117,7 +117,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).not.toContain('<!--@credits-->');
   // 버그 제보 폼: 보내는 곳이 빌드 설정에 없으면 보내기 버튼이 꺼진 채로 나간다.
   expect(html).toMatch(/<form class="bug" data-bug-form/);
-  expect(html).toMatch(/<button type="submit" class="btn bug__send" data-bug-send disabled>/);
+  expect(html).toMatch(/<button type="submit" class="bug__send" data-bug-send disabled>/);
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);

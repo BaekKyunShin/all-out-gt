@@ -1957,8 +1957,10 @@ kbd {
 .login__error:empty {
   margin-top: 0;
 }
-/* 주 행동: 옅은 판 + 왼쪽 빨간 띠(창에서 하나뿐인 빨강). 마우스·포커스는 흰 판(띠는 그대로). 보낼 수 없으면 흐리게, 보내는 동안은 바닥에 진행 막대. */
-.login__submit {
+/* 주 행동: 옅은 판 + 왼쪽 빨간 띠(창에서 하나뿐인 빨강). 마우스·포커스는 흰 판(띠는 그대로). 보낼 수 없으면 흐리게, 보내는 동안은 바닥에 진행 막대.
+   버그 제보의 「보내기」도 같은 단추(.bug__send). */
+.login__submit,
+.bug__send {
   position: relative;
   display: flex;
   align-items: center;
@@ -1980,7 +1982,8 @@ kbd {
     color 0.2s var(--ease-out),
     background-color 0.2s var(--ease-out);
 }
-.login__submit::before {
+.login__submit::before,
+.bug__send::before {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
@@ -1988,23 +1991,29 @@ kbd {
   background: var(--signal);
 }
 .login__submit:hover:not(:disabled),
-.login__submit:focus-visible {
+.login__submit:focus-visible,
+.bug__send:hover:not(:disabled),
+.bug__send:focus-visible {
   outline: none;
   background: var(--text-1);
   color: var(--bg);
 }
-.login__submit:disabled {
+.login__submit:disabled,
+.bug__send:disabled {
   background: rgba(242, 244, 247, 0.03);
   color: var(--text-3);
   cursor: not-allowed;
 }
-.login__submit:disabled::before {
+.login__submit:disabled::before,
+.bug__send:disabled::before {
   opacity: 0.35;
 }
-.login__submit.is-busy {
+.login__submit.is-busy,
+.bug__send.is-busy {
   cursor: progress;
 }
-.login__submit.is-busy::after {
+.login__submit.is-busy::after,
+.bug__send.is-busy::after {
   content: '';
   position: absolute;
   left: 0;
@@ -2064,7 +2073,11 @@ kbd {
   .login__seg button,
   .login__seg button::after,
   .login__input,
-  .login__submit {
+  .login__submit,
+  .bug textarea,
+  .bug select,
+  .bug input,
+  .bug__send {
     transition: none;
   }
   .login__dots i {
@@ -2072,7 +2085,8 @@ kbd {
     opacity: 0.7;
   }
   /* 멈춘 진행 막대는 단추 가운데에. */
-  .login__submit.is-busy::after {
+  .login__submit.is-busy::after,
+  .bug__send.is-busy::after {
     left: 34%;
     animation: none;
   }
@@ -2088,6 +2102,10 @@ kbd {
 }
 .sheet--info .sheet__in {
   padding: 32px 28px 28px;
+}
+/* 닫기 단추는 제목 줄의 세로 가운데(위 여백 32px · 제목 한 줄). */
+.sheet--info .sheet__close {
+  top: 24px;
 }
 .sheet--info h2 {
   margin-bottom: 20px;
@@ -2177,6 +2195,8 @@ html:not(.js) .sheet--info:target .sheet__close {
   line-height: 1.5;
 }
 
+/* 버그 제보 폼: 로그인 창과 같은 문법 — 이름표(보조 글자색) · 칸(옅은 판 + 테두리, 지금 칸은 흰 판 위 검은 글자) · 고칠 것은 주의 노랑(테두리 + 아래 한 줄) ·
+   주 행동 하나(옅은 판 + 왼쪽 빨간 띠, 위 .bug__send). 꽉 찬 흰 단추·빨간 오류 글자는 쓰지 않는다. */
 .bug {
   display: grid;
   gap: 20px;
@@ -2184,8 +2204,10 @@ html:not(.js) .sheet--info:target .sheet__close {
 .bug__field {
   display: grid;
   gap: 8px;
+  color: var(--text-2);
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.4;
 }
 .bug__field em {
   margin-left: 6px;
@@ -2198,45 +2220,97 @@ html:not(.js) .sheet--info:target .sheet__close {
 .bug select,
 .bug input[type='text'],
 .bug input[type='email'] {
+  display: block;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-2);
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 0;
   border-radius: 2px;
-  background: var(--bg);
+  background-color: rgba(242, 244, 247, 0.05);
+  /* 테두리는 바탕 대비 3:1 이상(--line-3) — 칸이 어디인지 보이게(로그인 칸과 같다) */
+  box-shadow: inset 0 0 0 1px var(--line-3);
   color: var(--text-1);
   font: inherit;
-  font-size: 15px;
-  font-weight: 400;
+  font-size: 16px;
+  font-weight: 500;
   line-height: 1.5;
+  caret-color: var(--text-1);
+  transition:
+    color 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
 }
 .bug textarea {
   resize: vertical;
 }
-.bug textarea:focus-visible,
-.bug select:focus-visible,
-.bug input:focus-visible {
-  outline: 2px solid var(--text-1);
-  outline-offset: 1px;
+.bug ::placeholder {
+  color: var(--text-3);
+  opacity: 1;
 }
-.bug [aria-invalid='true'] {
-  border-color: var(--signal);
+/* 고르기 칸: 브라우저 모양 대신 같은 칸 + 오른쪽 꺾쇠(평소 보조 글자색, 지금 칸은 먹색). */
+.bug select {
+  appearance: none;
+  padding-right: 44px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23b4bac4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+.bug select option {
+  background: #1c1f24;
+  color: var(--text-1);
+}
+.bug textarea:hover,
+.bug select:hover,
+.bug input:hover {
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.bug textarea:focus,
+.bug select:focus,
+.bug input:focus {
+  outline: none;
+  background-color: var(--text-1);
+  box-shadow: none;
+  color: var(--bg);
+  caret-color: var(--bg);
+}
+.bug :focus::placeholder {
+  color: rgba(13, 15, 18, 0.5);
+}
+.bug select:focus {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%230d0f12' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* 고칠 것이 있는 칸: 테두리만 주의 색(무엇이 문제인지는 아래 한 줄이 말한다 — 로그인 창과 같다). */
+.bug [aria-invalid='true']:not(:focus) {
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 63, 0.6);
 }
 .bug__ua {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.bug__ua input {
+/* 브라우저 정보는 읽기용에 가까운 긴 한 줄: 작게, 평소에는 보조 글자색(위 칸 규칙보다 앞서게 .bug를 붙인다). */
+.bug .bug__ua input {
   flex: 1;
-  color: var(--text-2) !important;
-  font-size: 13px !important;
+  font-size: 13px;
+}
+.bug .bug__ua input:not(:focus) {
+  color: var(--text-2);
 }
 .bug__hint {
   color: var(--text-3);
   font-size: 13px;
-  font-weight: 400;
-  line-height: 1.5;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.bug__hint:empty {
+  display: none;
+}
+/* 고칠 것: 칸 바로 아래 한 줄이 주의 노랑(site/info.ts showFieldProblem — 로그인 창 .login__hint[data-tone='bad']와 같다). */
+.bug__hint[data-tone='bad'] {
+  color: var(--caution);
+  font-weight: 600;
 }
 .bug__trap {
   position: absolute;
@@ -2251,28 +2325,23 @@ html:not(.js) .sheet--info:target .sheet__close {
 .bug__status {
   color: var(--text-2);
   font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
 }
 .bug__status[data-tone='error'] {
-  color: var(--signal);
+  color: var(--caution);
+  font-weight: 600;
 }
+/* 틈 20px + 4px = 로그인 창의 단추 위 여백(24px). */
 .bug__send {
-  justify-self: start;
-  min-width: 120px;
-  background: var(--text-1);
-  color: var(--bg);
+  margin-top: 4px;
 }
-.bug__send:hover:not(:disabled) {
-  background: #fff;
-}
-.bug__send:disabled {
-  background: var(--card-2);
-  color: var(--text-3);
-  cursor: not-allowed;
-}
+/* 접수 전 안내: 첫 칸보다 위에(다 쓰고 나서야 보내지 못한다는 것을 알지 않게). */
 .bug__closed {
-  margin-top: -8px;
-  color: var(--text-3);
-  font-size: 13px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
 }
 .bug[data-open='1'] .bug__closed {
   display: none;
@@ -2286,8 +2355,11 @@ html:not(.js) .sheet--info:target .sheet__close {
  * launch.ts가 인라인으로 처음 모습을 그린 뒤 지우면 아래 전환으로 끝 모습이 된다. 펼치지 않을 때(띠가 거의 화면 밖·다른 사진)는 모두 서서히 선다.
  * 가장 긴 움직임(지연 포함)은 launch.ts LAUNCH_MS(넘어가는 때)보다 짧아야 한다. 움직임을 줄인 화면은 덮개 없이 바로 넘어간다(site/main.ts). */
 .launch {
+  --u: clamp(0.75px, min(0.0521vw, 0.0926vh), 2px);
   position: fixed;
-  inset: 0;
+  /* 스크롤바 칸까지 화면 폭 전체: 게임 화면에는 스크롤바가 없다 — 칸을 빼고 맞추면 윈도에서 사진이 칸 폭의 절반만큼 밀린다. */
+  inset: 0 auto 0 0;
+  width: 100vw;
   z-index: 90;
   visibility: hidden;
   pointer-events: none;
@@ -2336,7 +2408,13 @@ html:not(.js) .sheet--info:target .sheet__close {
   left: calc(96 * var(--u));
   bottom: calc(64 * var(--u) + max(26px, calc(36 * var(--u))) + 65 * var(--u));
   width: min(calc(617 * var(--u)), 32.14vw, 57.13vh);
+  line-height: 0;
+}
+.launch__mark img {
+  display: block;
+  width: 100%;
   height: auto;
+  transform-origin: 0 0;
 }
 .launch__bar {
   position: absolute;
@@ -2466,7 +2544,6 @@ main {
   height: clamp(220px, 20vw, 280px);
   overflow: clip;
   background: #05070a;
-  --u: clamp(0.75px, min(0.0521vw, 0.0926vh), 2px);
 }
 .circuit__media img {
   position: absolute;
@@ -2483,15 +2560,7 @@ main {
 .circuit__media::after {
   content: '';
   position: absolute;
-  /* 스크롤바 칸까지 화면 폭 전체: 게임 화면에는 스크롤바가 없다 — 칸을 빼고 맞추면 윈도에서 사진이 칸 폭의 절반만큼 밀린다. */
-  line-height: 0;
-}
-.launch__mark img {
-  display: block;
-  width: 100%;
-  inset: 0 auto 0 0;
-  transform-origin: 0 0;
-  width: 100vw;
+  inset: 0;
   background: linear-gradient(180deg, var(--bg) 0, rgba(13, 15, 18, 0) 12%, rgba(13, 15, 18, 0) 88%, var(--bg) 100%);
   pointer-events: none;
 }
