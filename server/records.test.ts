@@ -268,6 +268,67 @@ describe('순위표(getBoard)', () => {
     expect('me' in (await getBoard(db, { ...CELL, playerId: none }))).toBe(false);
   });
 
+  describe('내 바로 위 줄(above — 상대로 고를 수 있는 줄, 설계 3-2)', () => {
+    /** 선수 n명을 0.1초 간격으로 줄 세운다(i번째 = i+1위). */
+    async function field(n: number, over: Partial<Put> = {}, prefix = '선수'): Promise<number[]> {
+      const ids: number[] = [];
+      for (let i = 0; i < n; i++) {
+        ids.push(await player(`${prefix}${i}`));
+        await put(ids[i]!, { lapMs: 70000 + i * 100, ...over });
+      }
+      return ids;
+    }
+    const row = (rank: number, nickname: string, lapMs: number, me = false) => ({ rank, nickname, lapMs, carId: fixture.carId, assists: 0, me });
+
+    it('11위 → 없음(바로 위 10위가 top 안이다)', async () => {
+      const ids = await field(11);
+      const board = await getBoard(db, { ...CELL, playerId: ids[10] });
+      expect(board.me).toMatchObject({ rank: 11 });
+      expect(board.top.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect('above' in board).toBe(false);
+    });
+
+    it('12위 → 11위 줄(me 거짓, top에 섞이지 않는다)', async () => {
+      const ids = await field(12);
+      const board = await getBoard(db, { ...CELL, playerId: ids[11] });
+      expect(board.above).toStrictEqual(row(11, '선수10', 71000));
+      expect(board.me).toStrictEqual(row(12, '선수11', 71100, true));
+      expect(board.top.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    });
+
+    it('37위 → 36위 줄(그 밑 줄은 싣지 않는다)', async () => {
+      const ids = await field(40);
+      const board = await getBoard(db, { ...CELL, playerId: ids[36] });
+      expect(board).toStrictEqual({
+        top: Array.from({ length: 10 }, (_, i) => row(i + 1, `선수${i}`, 70000 + i * 100)),
+        above: row(36, '선수35', 73500),
+        me: row(37, '선수36', 73600, true),
+        total: 40,
+      });
+    });
+
+    it('로그인 안 함 · 이 코스에 내 기록 없음 → 없음', async () => {
+      await field(37);
+      expect('above' in (await getBoard(db, CELL))).toBe(false);
+      const none = await player('기록없음');
+      expect('above' in (await getBoard(db, { ...CELL, playerId: none }))).toBe(false);
+    });
+
+    it('등급 탭에서는 그 탭 순위로 — 다른 등급의 줄은 바로 위가 아니다', async () => {
+      const ids = await field(12, { carClass: 'A' });
+      const s = await player('에스');
+      await put(s, { lapMs: 71050, carId: 'mclaren-720s', carClass: 'S' }); // 전체에서는 나(A 12번째, 71100) 바로 위
+      const all = await getBoard(db, { ...CELL, playerId: ids[11] });
+      expect(all.me).toMatchObject({ rank: 13 });
+      expect(all.above).toMatchObject({ rank: 12, nickname: '에스' });
+      const a = await getBoard(db, { ...CELL, carClass: 'A', playerId: ids[11] });
+      expect(a.me).toMatchObject({ rank: 12 });
+      expect(a.above).toStrictEqual(row(11, '선수10', 71000));
+      const s1 = await getBoard(db, { ...CELL, carClass: 'S', playerId: ids[11] });
+      expect('above' in s1 || 'me' in s1).toBe(false);
+    });
+  });
+
   it('다른 물리 버전·트랙·노면의 줄은 보이지 않는다', async () => {
     const [a, b, c, d] = [await player('가'), await player('나'), await player('다'), await player('라')];
     await put(a, { lapMs: 70000 });

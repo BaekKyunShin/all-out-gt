@@ -41,13 +41,16 @@ export interface BoardQuery {
   playerId?: number;
 }
 
-/** 상위 10명 + 내 줄(로그인했고 기록이 있으면) + 전체 인원. */
+/**
+ * 상위 10명 + 내 줄(로그인했고 기록이 있으면) + 내 바로 위 줄(내 순위가 12 이상일 때만 — 11위면 바로 위가 top 안) + 전체 인원.
+ * 바로 위 줄도 같은 질의 한 번으로 읽는다(설계 3-2).
+ */
 export async function getBoard(db: Db, q: BoardQuery): Promise<Board> {
   const rows = await db.query<{ player_id: number; nickname: string; car_id: string; assists: AssistLevel; lap_ms: number; rank: number; total: number }>(
     `WITH ${RANKED}
      SELECT k.player_id, p.nickname, k.car_id, k.assists, k.lap_ms, k.rank, k.total
      FROM ranked k JOIN players p ON p.id = k.player_id
-     WHERE k.rank <= ${TOP} OR k.player_id = $5
+     WHERE k.rank <= ${TOP} OR k.player_id = $5 OR k.rank = (SELECT rank - 1 FROM ranked WHERE player_id = $5)
      ORDER BY k.rank`,
     [SIM_VERSION, q.trackId, q.surface, q.carClass ?? null, q.playerId ?? null],
   );
@@ -63,6 +66,8 @@ export async function getBoard(db: Db, q: BoardQuery): Promise<Board> {
   const board: Board = { top: all.filter((r) => r.rank <= TOP), total: rows[0]?.total ?? 0 };
   const mine = all.find((r) => r.me);
   if (mine) board.me = mine;
+  const above = mine && mine.rank >= TOP + 2 ? all.find((r) => r.rank === mine.rank - 1) : undefined;
+  if (above) board.above = above;
   return board;
 }
 
