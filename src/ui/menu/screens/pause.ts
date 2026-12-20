@@ -23,13 +23,13 @@ const RACE_ENTRIES: readonly Entry[] = [
     action: 'restart',
     label: '다시 시작',
     hint: '같은 조건으로 처음부터',
-    confirm: { hint: '이 레이스의 기록은 남지 않습니다. 한 번 더 누르면 다시 시작합니다.', prompt: '레이스 버리고 다시 시작' },
+    confirm: { hint: '이 레이스의 기록은 남지 않습니다. 한 번 더 누르면 다시 시작합니다.', prompt: '레이스를 그만두고 다시 시작' },
   },
   {
     action: 'menu',
     label: '메뉴로',
     hint: '레이스를 끝내고 메인 메뉴로',
-    confirm: { hint: '이 레이스의 기록은 남지 않습니다. 한 번 더 누르면 메뉴로 나갑니다.', prompt: '레이스 버리고 메뉴로' },
+    confirm: { hint: '이 레이스의 기록은 남지 않습니다. 한 번 더 누르면 메뉴로 나갑니다.', prompt: '레이스를 그만두고 메뉴로' },
   },
 ];
 

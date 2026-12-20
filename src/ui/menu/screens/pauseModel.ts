@@ -34,7 +34,7 @@ export function controlGroups(hints: readonly KeyHint[], dev: boolean): ControlG
 }
 
 /**
- * 기록 도전의 조작 안내: 「다시 시작」(⌫ — 키캡 글자는 retryKey)을 「도로로 복귀」(R) 바로 뒤에 넣는다(주행 중 조작 안내와 같은 자리).
+ * 기록 도전의 조작 안내: 「다시 시작」(⌫ — 키캡 글자는 retryKey)을 「트랙으로 복귀」(R) 바로 뒤에 넣는다(주행 중 조작 안내와 같은 자리).
  * 원래 목록은 건드리지 않는다.
  */
 export function withRetry(hints: readonly KeyHint[], retryKey: string): KeyHint[] {

@@ -855,13 +855,13 @@ describe('조작 안내: 다시 시작 키(setRetryKey)', () => {
       ]),
     );
 
-  it('아래 줄 「도로로 복귀」 다음에 「[키] 다시 시작」을 넣고 빼며, 두 번 넣어도 하나', () => {
+  it('아래 줄 「트랙으로 복귀」 다음에 「[키] 다시 시작」을 넣고 빼며, 두 번 넣어도 하나', () => {
     const hint = new ControlsHint(host, { fullscreen: true });
     hint.setRetryKey('delete');
     hint.setRetryKey('delete');
     expect(rows()[1]).toEqual([
       [['C'], '시점 바꾸기'],
-      [['R'], '도로로 복귀'],
+      [['R'], '트랙으로 복귀'],
       [['delete'], '다시 시작'],
       [['Esc'], '일시정지'],
       [['H'], '안내 숨기기'],

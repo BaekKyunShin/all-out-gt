@@ -54,7 +54,7 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     expect(armed()).toEqual(['다시 시작']);
     expect(item('다시 시작').textContent).toContain('기록은 남지 않습니다');
     expect(m.$('[role="status"]')!.textContent).toContain('한 번 더 누르면 다시 시작합니다');
-    expect(m.prompts()).toContain('레이스 버리고 다시 시작');
+    expect(m.prompts()).toContain('레이스를 그만두고 다시 시작');
     expect(m.prompts()).toContain('취소');
     await press('{Enter}');
     expect(m.calls.restart).toBe(1);
@@ -67,7 +67,7 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     await press(' ');
     expect(m.calls.backToMenu).toBe(0);
     expect(armed()).toEqual(['메뉴로']);
-    expect(m.prompts()).toContain('레이스 버리고 메뉴로');
+    expect(m.prompts()).toContain('레이스를 그만두고 메뉴로');
     await press(' ');
     expect(m.calls.backToMenu).toBe(1);
     expect(m.screen()).toBe('main');
@@ -248,7 +248,7 @@ describe('일시정지 — 조작 안내', () => {
 
   it('주행 키만 기본으로 보여 준다(키캡 + 설명)', () => {
     m.menu.show('pause');
-    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '핸들', '드리프트', '부스트', '시점 바꾸기', '도로로 복귀', '일시정지', '주행 중 조작 안내']);
+    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '방향 전환', '드리프트', '부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
     expect(m.$$('.mn-pause__caps:not(.is-dev)')[0]!.querySelectorAll('kbd')).toHaveLength(1);
   });
 
@@ -263,7 +263,7 @@ describe('일시정지 — 조작 안내', () => {
     m.menu.show('pause');
     expect(capsOf('가속')).toEqual(['↑']);
     expect(capsOf('브레이크·후진')).toEqual(['↓']);
-    expect(capsOf('핸들')).toEqual(['←', '→']);
+    expect(capsOf('방향 전환')).toEqual(['←', '→']);
     expect(capsOf('부스트')).toEqual(['Shift']);
     const caps = m.texts('.mn-pause__keys kbd');
     for (const k of ['W', 'A', 'S', 'D', 'N', 'P', 'B']) expect(caps).not.toContain(k);
@@ -436,11 +436,11 @@ describe('일시정지 — 기록 도전', () => {
     }
   });
 
-  it('오른쪽 조작 안내에도 [다시 시작 키캡] 다시 시작 — 「도로로 복귀」 바로 뒤(레이스에는 없다)', () => {
+  it('오른쪽 조작 안내에도 [다시 시작 키캡] 다시 시작 — 「트랙으로 복귀」 바로 뒤(레이스에는 없다)', () => {
     m.raceInfo = CH;
     m.menu.show('pause');
     const what = m.texts('.mn-pause__what:not(.is-dev)');
-    expect(what[what.indexOf('도로로 복귀') + 1]).toBe('다시 시작');
+    expect(what[what.indexOf('트랙으로 복귀') + 1]).toBe('다시 시작');
     const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
     const retry = m.$$('.mn-pause__what').find((el) => el.textContent === '다시 시작')!;
     expect([...retry.previousElementSibling!.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual([cap]);
