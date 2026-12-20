@@ -12,6 +12,12 @@ import { apiPost, watchErrors } from './fixture';
 const dropLater = dropAfterEach();
 
 /**
+ * 게임을 실제로 여는 단계의 기다림: GPU 없는 CI(리눅스 SwiftShader)에서는 게임 첫 화면까지 24초~1분을 넘기고, 그동안 주 스레드가 몇 초씩
+ * 멈춰 키 입력(전체 화면 켜기 등)도 늦게 듣는다. 기본 5초로 재면 코드와 상관없이 가끔 시간 초과로 깨진다(2026-12-20 main CI).
+ */
+const GAME = { timeout: 60_000 };
+
+/**
  * 미리보기 서버의 /api는 첫 요청 때 처리기와 메모리 DB(PGlite)를 띄운다(server/devApi.ts lazyRuntime) — 느린 CI에서는 몇 초 걸려,
  * 그 첫 요청을 맡은 시험의 기본 기다림(5초)을 넘긴다(2026-12-20 main CI: 401 시험이 「받는 중」에 머물렀다). 파일을 시작할 때 한 번 미리 띄운다.
  */
@@ -32,6 +38,7 @@ function apiCalls(page: Page): string[] {
 }
 
 test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 누르면 게임(/play/)이 열린다 @smoke', async ({ page }) => {
+  test.slow();
   const errors = watchErrors(page);
   const api = apiCalls(page);
   await page.goto('/');
@@ -60,11 +67,11 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   await cta.click();
   await page.waitForURL('**/play/?fullscreen=1');
-  await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('html')).toHaveAttribute('data-ready', '1', GAME);
   await expect(page.locator('#game-canvas')).toBeVisible();
-  await expect(page.locator('.mn-title')).toBeVisible();
+  await expect(page.locator('.mn-title')).toBeVisible(GAME);
   await page.keyboard.press('Enter');
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null), GAME).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -314,7 +321,7 @@ test('로그인 버튼: 로그인 전에는 머리띠와 내 기록 카드에 �
 });
 
 test('로그인 창: 계정 만들기 → 머리띠에 닉네임 → 로그아웃 → 다시 로그인(마지막 닉네임 미리 채움 · 틀린 비밀번호 한 번) → 「게임 시작」을 누르면 게임도 로그인한 채로 열린다', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow();
   const errors = watchErrors(page);
   const nickname = await freshNickname(page);
   await page.goto('/');
@@ -370,10 +377,10 @@ test('로그인 창: 계정 만들기 → 머리띠에 닉네임 → 로그아�
   await test.step('「게임 시작」 → 게임이 로그인한 채로 열린다(메인에 닉네임, 로그인 쿠키로 「내 기록」을 받는다)', async () => {
     await page.locator('[data-hero-cta]').click();
     await page.waitForURL('**/play/?fullscreen=1');
-    await expect(html).toHaveAttribute('data-ready', '1');
-    await expect(page.locator('.mn-title')).toBeVisible();
+    await expect(html).toHaveAttribute('data-ready', '1', GAME);
+    await expect(page.locator('.mn-title')).toBeVisible(GAME);
     await page.keyboard.press('Enter');
-    await expect(page.locator('.mn-who__nick')).toHaveText(nickname);
+    await expect(page.locator('.mn-who__nick')).toHaveText(nickname, GAME);
     // 게임의 첫 「내 기록」 받기는 첫 화면이 밝아질 때라(GPU 없는 CI에서는 1분을 넘긴다) 기다리지 않고, 게임 페이지의 쿠키로 직접 묻는다
     // — 쿠키가 없으면 401이고 게임은 그 답에 로그아웃시킨다.
     expect((await page.request.get('/api/records')).status()).toBe(200);
