@@ -11,12 +11,15 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- 첫 화면 로고: 장면을 가린 동안 먼저 선다(src/ui/menu/screens/title.ts). -->
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
+    <!-- 로딩 화면 사진(#boot-art): 랜딩 첫 장과 같은 사진·같은 후보(srcset·sizes — 랜딩에서 오면 받아 둔 것을 그대로 쓴다. src/ui/bootArt.test.ts가 같게 지킨다). -->
+    <link rel="preload" as="image" type="image/webp" fetchpriority="high"
+      imagesrcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" imagesizes="(min-width: 768px) 100vw, 134vw" />
     <!--
-      첫 화면 로딩(#boot, src/ui/bootScreen.ts): JS가 돌기 전 첫 그림부터 로고와 막대가 선다(빈 화면 없이).
+      첫 화면 로딩(#boot, src/ui/bootScreen.ts): JS가 돌기 전 첫 그림부터 로고와 막대가 선다(빈 화면 없이). 사진(#boot-art)이 오면 그 뒤에 깔린다.
       로고 자리는 타이틀 로고(src/ui/menu/screens/title.css · menu.css --title-key · kit/tokens.css --u·--safe-x·--safe-y)와 같다 —
       타이틀이 서면 그 로고가 같은 자리에서 넘겨받고, 막대는 장면이 밝아지기 시작할 때 걷힌다. 막대는 transform 애니메이션만 쓴다:
       합성기가 돌려 무거운 시작(장면 짓기·첫 프레임, 주 스레드가 1~3초 멈춘다) 동안에도 움직인다(폭·위치·JS로 움직이면 멈춘다).
-      색은 페이지 배경(global.css --bg)·키트 토큰(kit/tokens.css --redline·--hair·--paper)과 같은 값이다(이 스타일은 CSS 파일보다 먼저 선다).
+      색은 페이지 배경(global.css --bg)·키트 토큰(kit/tokens.css --redline·--paper·--ink-rgb)과 같은 값이다(이 스타일은 CSS 파일보다 먼저 선다).
     -->
     <style>
       html,
@@ -31,7 +34,13 @@
         position: fixed;
         inset: 0;
         z-index: 1;
-        background: #05070b;
+        /*
+          그늘: 타이틀 화면 그늘(menu.css .mn[data-screen='title']::before, --ink-rgb = 11, 13, 17)과 같은 값 — 넘겨받을 때(is-bar) 같은 자리에
+          타이틀 그늘이 서서 로고 뒤 밝기가 바뀌지 않는다(src/ui/bootArt.test.ts). 사진이 오기 전에는 페이지 배경(어두운 바탕) 위에 선다.
+        */
+        background:
+          radial-gradient(ellipse 64% 74% at 0% 100%, rgba(11, 13, 17, 0.9) 0%, rgba(11, 13, 17, 0.62) 36%, rgba(11, 13, 17, 0.22) 70%, rgba(11, 13, 17, 0) 100%),
+          linear-gradient(0deg, rgba(11, 13, 17, 0.62) 0%, rgba(11, 13, 17, 0.2) 12%, rgba(11, 13, 17, 0) 22%);
         pointer-events: none;
         transition: opacity 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
       }
@@ -53,16 +62,16 @@
       }
       /*
         막대: 로고 아래 틈(65u — 타이틀에서는 그 아래에 조작 안내가 선다)의 위쪽. 왼쪽 끝은 로고·조작 안내 정렬선, 오른쪽 끝은 GT 판 아래 모서리
-        (로고 폭의 오른쪽 7.88% 안 — 로고 그림에서 잰 값)를 넘지 않는다. 회색 길(--hair) 위로 빨간 조각(--redline)이 고른 속도로 흐른다.
+        (로고 폭의 오른쪽 7.88% 안 — 로고 그림에서 잰 값)를 넘지 않는다. 옅은 길(종이색 0.32 — 사진 위에서도 보인다) 위로 빨간 조각(--redline)이 고른 속도로 흐른다.
       */
       .boot-bar {
         position: absolute;
         left: 0;
         right: 7.9%;
         top: calc(100% + 24 * var(--u));
-        height: max(2px, calc(2 * var(--u)));
+        height: max(6px, calc(8 * var(--u)));
         overflow: hidden;
-        background: rgba(244, 245, 241, 0.14);
+        background: rgba(244, 245, 241, 0.32);
       }
       .boot-bar::after {
         content: '';
@@ -108,7 +117,7 @@
         clip-path: inset(50%);
         white-space: nowrap;
       }
-      /* 타이틀이 로고를 넘겨받았다: 막대만 남는다(장면 가림막·타이틀 화면이 보인다). */
+      /* 타이틀이 로고를 넘겨받았다: 막대만 남는다(그늘도 타이틀 화면이 같은 자리에 세운다). */
       #boot.is-bar {
         background: transparent;
       }
@@ -135,6 +144,47 @@
         word-break: keep-all;
         font: 500 max(14px, calc(16 * var(--u))) / 1.4 'Wanted Sans Variable', system-ui, sans-serif;
         color: #f4f5f1;
+      }
+      /*
+        사진(#boot-art — #app 안 캔버스 바로 뒤, #ui-root 앞): 장면 가림막(캔버스 바로 뒤에 붙는다) 위, 메뉴 아래에 선다 — 타이틀 로고·조작 안내가
+        그대로 위에 보인다. 장면이 밝아지기 시작하면 걷힌다(bootScreen.ts releaseArt). 차가 잘리지 않게 맞추고, 1.3:1보다 좁은 창은 더 오른쪽으로.
+      */
+      #boot-art {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        transition: opacity 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      #boot-art[hidden] {
+        display: none;
+      }
+      #boot-art img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 62% 55%;
+      }
+      @media (max-aspect-ratio: 13/10) {
+        #boot-art img {
+          object-position: 70% 55%;
+        }
+      }
+      /* 받는 중: 조금씩 그려지지 않게 숨긴다. 페이지를 연 뒤 늦게 왔으면 0.2초에 서서히(아래 인라인 스크립트가 붙인다). */
+      #boot-art.is-wait img {
+        opacity: 0;
+      }
+      #boot-art.is-late img {
+        animation: boot-art-in 200ms ease-out backwards;
+      }
+      @keyframes boot-art-in {
+        from {
+          opacity: 0;
+        }
+      }
+      /* 걷는 중(300ms 뒤 hidden). */
+      #boot-art.is-out {
+        opacity: 0;
       }
     </style>
     <!-- 게임 스크립트를 받지 못했거나 읽다 멈추면(main.ts가 돌기 전) 로딩 화면이 끝없이 돌지 않게 시작하지 못했다고 알린다. 그 뒤의 오류는 main.ts가 본다. -->
@@ -182,8 +232,26 @@
     </div>
     <div id="app">
       <canvas id="game-canvas"></canvas>
+      <div id="boot-art">
+        <img src="/site/sunset-lambo-1920.webp"
+          srcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" sizes="(min-width: 768px) 100vw, 134vw"
+          width="1920" height="1080" fetchpriority="high" alt="" />
+      </div>
       <div id="ui-root"></div>
     </div>
+    <!-- 사진이 아직 오지 않았으면 숨겨 두었다가, 페이지를 연 뒤 150ms 안에 오면(랜딩에서 와 캐시에 있다) 그대로, 늦게 오면 0.2초에 서서히 세운다. 못 받으면 어두운 바탕 그대로. -->
+    <script>
+      (function () {
+        var art = document.getElementById('boot-art');
+        var img = art && art.querySelector('img');
+        if (!img || img.complete) return;
+        art.classList.add('is-wait');
+        img.addEventListener('load', function () {
+          art.classList.remove('is-wait');
+          if (performance.now() >= 150) art.classList.add('is-late');
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,8 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 // 게임 화면(#app·캔버스)의 실제 배치(index.html의 나머지 모양은 이 파일이 준다).
 import './styles/global.css';
 import { BOOT_FADE_MS, bootScreen } from './bootScreen';
 import { mountBoot } from './bootTestKit';
+import { SceneVeil } from './sceneVeil';
 
 let dom: ReturnType<typeof mountBoot>;
 const part = (sel: string): HTMLElement => dom.boot.querySelector<HTMLElement>(sel)!;
@@ -17,6 +19,9 @@ afterEach(() => {
   dom.cleanup();
 });
 
+const initialViewport = { width: window.innerWidth, height: window.innerHeight };
+afterAll(() => page.viewport(initialViewport.width, initialViewport.height));
+
 describe('첫 화면 로딩(index.html의 #boot)', () => {
   it('없는 문서(개발용 lab 페이지·시험)에서는 없음 — 부르는 쪽은 ?.로 건너뛴다', () => {
     dom.cleanup();
@@ -27,9 +32,11 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(bootScreen()).toBe(bootScreen());
   });
 
-  it('처음: 페이지 배경색 판 위에 로고와 막대, 상태 문구는 읽어 주기만 한다. 게임(#app) 위에 서되 마우스는 통과시킨다', () => {
+  it('처음: 타이틀 화면과 같은 그늘(왼쪽 아래 모서리) 위에 로고와 막대, 상태 문구는 읽어 주기만 한다. 게임(#app) 위에 서되 마우스는 통과시킨다', () => {
     expect(visible(dom.boot)).toBe(true);
-    expect(getComputedStyle(dom.boot).backgroundColor).toBe('rgb(5, 7, 11)');
+    // 판은 그늘뿐(뒤 사진이 보인다 — 사진이 오기 전에는 페이지 배경). 값이 타이틀 그늘과 같은지는 bootArt.test.ts.
+    expect(getComputedStyle(dom.boot).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(dom.boot).backgroundImage).toMatch(/^radial-gradient\(.+\), linear-gradient\(/);
     expect(visible(part('.boot-mark img'))).toBe(true);
     expect(visible(part('.boot-bar'))).toBe(true);
     const status = part('.boot-status');
@@ -70,9 +77,9 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(after.animationDuration).toBe('1.6s');
   });
 
-  it('색·두께는 키트 값(빨강 --redline, 길 --hair), 막대 두께는 max(2px, 2u)', () => {
+  it('색은 키트 빨강(--redline)과 사진 위에서도 보이는 길(종이색 0.32), 막대 두께는 max(6px, 8u)', () => {
     const bar = part('.boot-bar');
-    expect(getComputedStyle(bar).backgroundColor).toBe('rgba(244, 245, 241, 0.14)');
+    expect(getComputedStyle(bar).backgroundColor).toBe('rgba(244, 245, 241, 0.32)');
     expect(getComputedStyle(bar, '::after').backgroundColor).toBe('rgb(255, 59, 48)');
     // 화면 단위 --u(px): #boot 안에서 1000u를 잰다.
     const probe = document.createElement('div');
@@ -80,7 +87,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     dom.boot.append(probe);
     const u = probe.getBoundingClientRect().width / 1000;
     probe.remove();
-    expect(bar.getBoundingClientRect().height).toBeCloseTo(Math.max(2, 2 * u), 1);
+    expect(bar.getBoundingClientRect().height).toBeCloseTo(Math.max(6, 8 * u), 1);
   });
 
   it('막대는 로고 왼쪽 끝(조작 안내 정렬선)에서 GT 판 아래 모서리(로고 폭의 오른쪽 7.88% 안)까지 — 그보다 나가지 않는다', () => {
@@ -97,6 +104,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(visible(part('.boot-mark img'))).toBe(false);
     expect(visible(part('.boot-bar'))).toBe(true);
     expect(getComputedStyle(dom.boot).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(dom.boot).backgroundImage).toBe('none');
     // 로고 자리는 그대로 잰다(타이틀 로고와 자리를 견주는 시험이 쓴다).
     expect(part('.boot-mark img').getBoundingClientRect().width).toBeGreaterThan(100);
     expect(boot.handOffLogo()).toBe(false);
@@ -135,7 +143,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(dom.boot.hidden).toBe(false);
     expect(dom.boot.className).toBe('');
     expect(visible(part('.boot-mark img'))).toBe(true);
-    expect(getComputedStyle(dom.boot).backgroundColor).toBe('rgb(5, 7, 11)');
+    expect(getComputedStyle(dom.boot).backgroundImage).toMatch(/^radial-gradient\(/);
     boot.drop();
     boot.show();
     expect(visible(dom.boot)).toBe(true);
@@ -181,5 +189,68 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(dom.boot.dataset.run).toBeUndefined();
     bootScreen()!.running();
     expect(dom.boot.dataset.run).toBe('1');
+  });
+});
+
+describe('로딩 화면 사진(index.html의 #boot-art)', () => {
+  const art = (): HTMLElement => dom.app.querySelector<HTMLElement>('#boot-art')!;
+  const img = (): HTMLImageElement => art().querySelector('img')!;
+
+  it('화면을 꽉 채우고(cover), 캔버스·장면 가림막 위·메뉴(#ui-root) 아래에 선다 — 마우스는 통과시킨다', () => {
+    const canvas = dom.app.querySelector('canvas')!;
+    // 장면 가림막은 캔버스 바로 뒤에 붙는다(그래서 사진 아래).
+    const veil = new SceneVeil(canvas);
+    expect(visible(art())).toBe(true);
+    const r = img().getBoundingClientRect();
+    expect([r.left, r.top, r.width, r.height]).toEqual([0, 0, window.innerWidth, window.innerHeight]);
+    expect(getComputedStyle(img()).objectFit).toBe('cover');
+
+    const x = window.innerWidth * 0.7;
+    const y = window.innerHeight * 0.3;
+    expect(document.elementFromPoint(x, y)).toBe(canvas);
+    // 잠깐 잡히게 해서 쌓인 순서를 본다(앞에 있을수록 위).
+    const uiRoot = dom.app.querySelector<HTMLElement>('#ui-root')!;
+    const veilEl = document.querySelector<HTMLElement>('.scene-veil')!;
+    const layers = [dom.boot, art(), uiRoot, veilEl];
+    for (const el of layers) el.style.pointerEvents = 'auto';
+    const stack = document.elementsFromPoint(x, y);
+    for (const el of layers) el.style.pointerEvents = '';
+    const at = (el: Element): number => stack.indexOf(el);
+    for (const el of [uiRoot, img(), veilEl, canvas]) expect(at(el)).toBeGreaterThanOrEqual(0);
+    expect(at(uiRoot)).toBeLessThan(at(img()));
+    expect(at(img())).toBeLessThan(at(veilEl));
+    expect(at(veilEl)).toBeLessThan(at(canvas));
+    // 로딩 화면(그늘·로고·막대)은 사진 위.
+    expect(at(dom.boot)).toBeLessThan(at(uiRoot));
+    veil.remove();
+  });
+
+  it.each([
+    [1440, 900, '62% 55%'],
+    [1920, 1080, '62% 55%'],
+    [2560, 1080, '62% 55%'],
+    [1024, 768, '62% 55%'],
+    [1280, 1024, '70% 55%'],
+  ] as const)('%i×%i: 차가 잘리지 않게 맞추는 자리 %s(1.3:1보다 좁으면 더 오른쪽)', async (w, h, pos) => {
+    await page.viewport(w, h);
+    expect(getComputedStyle(img()).objectPosition).toBe(pos);
+  });
+
+  it('받는 중(is-wait)에는 숨기고, 다 받으면 그대로 — 늦게 온 사진(is-late)만 0.2초에 서서히 나타난다(투명도만)', () => {
+    expect(art().getAnimations({ subtree: true })).toHaveLength(0);
+    art().classList.add('is-wait');
+    expect(visible(img())).toBe(false);
+    art().classList.remove('is-wait');
+    expect(visible(img())).toBe(true);
+    expect(art().getAnimations({ subtree: true })).toHaveLength(0);
+    art().classList.add('is-late');
+    const anims = art().getAnimations({ subtree: true });
+    expect(anims).toHaveLength(1);
+    const effect = anims[0]!.effect as KeyframeEffect;
+    expect(effect.target).toBe(img());
+    expect(effect.getTiming().duration).toBe(200);
+    const props = new Set(effect.getKeyframes().flatMap((k) => Object.keys(k)).filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)));
+    expect([...props]).toEqual(['opacity']);
+    expect(effect.getKeyframes()[0]!.opacity).toBe('0');
   });
 });
