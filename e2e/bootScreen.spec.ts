@@ -158,8 +158,27 @@ test('게임 스크립트를 받지 못하면 막대를 멈추고 그 자리에 
   await expect(page.locator('#boot')).toHaveClass('is-failed');
   await expect(page.locator('#boot .boot-bar')).toBeHidden();
   await expect(page.locator('#boot .boot-status')).toBeVisible();
-  await expect(page.locator('#boot .boot-status')).toHaveText('게임을 불러오지 못했습니다. 새로 고침해 주세요.');
+  await expect(page.locator('#boot .boot-status')).toHaveText('게임을 불러오지 못했습니다. 새로 고침해 주세요');
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test('WebGL2를 못 쓰는 브라우저면 시작이 실패한 자리에 새로 고침 대신 브라우저 안내', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind === 'webgl2' || kind === 'webgl' ? null : (get as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof get;
+  });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/play/');
+  await expect(page.locator('#boot')).toHaveClass('is-failed');
+  await expect(page.locator('#boot .boot-bar')).toBeHidden();
+  await expect(page.locator('#boot .boot-status')).toBeVisible();
+  await expect(page.locator('#boot .boot-status')).toContainText('이 브라우저는 3D 화면을 지원하지 않습니다');
+  await expect(page.locator('#boot .boot-status')).not.toContainText('새로 고침');
+  // 오류는 그대로 콘솔에 남는다(던진다).
+  expect(errors.length).toBeGreaterThan(0);
 });
 
 test('움직임 줄이기 설정이면 막대가 흐르지 않고 천천히 밝아졌다 흐려진다', async ({ page }) => {

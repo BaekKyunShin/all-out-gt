@@ -62,8 +62,33 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     );
     expect([...props]).toEqual(['transform']);
     // 기울임 없음(가로 이동만).
-    const m = new DOMMatrix(getComputedStyle(part('.boot-bar'), '::after').transform);
+    const after = getComputedStyle(part('.boot-bar'), '::after');
+    const m = new DOMMatrix(after.transform);
     expect([m.b, m.c]).toEqual([0, 0]);
+    // 고른 속도로 흐른다: 양 끝에서 머물면(ease) 멈춘 순간이 「5%에서 멈춘 진행률」로 읽힌다.
+    expect(after.animationTimingFunction).toBe('linear');
+    expect(after.animationDuration).toBe('1.6s');
+  });
+
+  it('색·두께는 키트 값(빨강 --redline, 길 --hair), 막대 두께는 max(2px, 2u)', () => {
+    const bar = part('.boot-bar');
+    expect(getComputedStyle(bar).backgroundColor).toBe('rgba(244, 245, 241, 0.14)');
+    expect(getComputedStyle(bar, '::after').backgroundColor).toBe('rgb(255, 59, 48)');
+    // 화면 단위 --u(px): #boot 안에서 1000u를 잰다.
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;width:calc(1000 * var(--u));height:0';
+    dom.boot.append(probe);
+    const u = probe.getBoundingClientRect().width / 1000;
+    probe.remove();
+    expect(bar.getBoundingClientRect().height).toBeCloseTo(Math.max(2, 2 * u), 1);
+  });
+
+  it('막대는 로고 왼쪽 끝(조작 안내 정렬선)에서 GT 판 아래 모서리(로고 폭의 오른쪽 7.88% 안)까지 — 그보다 나가지 않는다', () => {
+    const img = part('.boot-mark img').getBoundingClientRect();
+    const bar = part('.boot-bar').getBoundingClientRect();
+    expect(bar.left).toBeCloseTo(img.left, 1);
+    expect(bar.right).toBeLessThanOrEqual(img.right - img.width * 0.0788 + 0.01);
+    expect(bar.right).toBeGreaterThan(img.right - img.width * 0.0788 - 2);
   });
 
   it('타이틀이 로고를 넘겨받으면(한 번만) 로고와 배경판을 내주고 막대만 남는다', () => {
@@ -127,13 +152,29 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(visible(part('.boot-bar'))).toBe(false);
     expect(dom.boot.getAnimations({ subtree: true })).toHaveLength(0);
     const status = part('.boot-status');
-    expect(status.textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요.');
+    expect(status.textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요');
     expect(status.getBoundingClientRect().width).toBeGreaterThan(100);
     expect(getComputedStyle(status).fontStyle).toBe('normal');
+    // 주 글자색(--paper) — 보조색이면 실패 화면에서 묻힌다.
+    expect(getComputedStyle(status).color).toBe('rgb(244, 245, 241)');
     expect(boot.handOffLogo()).toBe(false);
     boot.finish();
     vi.advanceTimersByTime(BOOT_FADE_MS * 2);
     expect(visible(dom.boot)).toBe(true);
+  });
+
+  it('WebGL2를 못 쓰는 브라우저라서 시작하지 못했으면: 새로 고침 대신 브라우저 안내(랜딩 안내 시트와 같은 뜻) — 문장마다 한 줄, 낱말을 쪼개지 않는다', () => {
+    const boot = bootScreen()!;
+    boot.fail('webgl');
+    const status = part('.boot-status');
+    expect(status.textContent).toBe('이 브라우저는 3D 화면을 지원하지 않습니다\n크롬·엣지·사파리 최신 버전에서 열어 주세요\n그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요');
+    expect(visible(status)).toBe(true);
+    expect(visible(part('.boot-bar'))).toBe(false);
+    const r = status.getBoundingClientRect();
+    const lineHeight = parseFloat(getComputedStyle(status).lineHeight);
+    expect(r.height).toBeGreaterThan(lineHeight * 1.5);
+    expect(r.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(getComputedStyle(status).wordBreak).toBe('keep-all');
   });
 
   it('게임 스크립트가 돌기 시작했다고 적는다(index.html의 오류 지킴이가 그 뒤의 오류는 main.ts에 맡긴다)', () => {

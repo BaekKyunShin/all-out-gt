@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterFirstPaint, type PaintClock } from './bootScreen';
+import { afterFirstPaint, supportsWebGL2, type PaintClock } from './bootScreen';
 
 /** 시계 흉내: rAF·setTimeout을 부른 순서대로 쌓아 두고, 시험이 하나씩 돌린다. */
 function fakeClock(): PaintClock & { frame(): void; elapse(ms: number): void; pending(): number } {
@@ -57,5 +57,35 @@ describe('afterFirstPaint — 무거운 시작을 첫 그림(로딩 화면) 뒤�
     // 뒤늦게 rAF가 돌아도 다시 부르지 않는다.
     clock.frame();
     expect(calls).toBe(1);
+  });
+});
+
+describe('supportsWebGL2 — 시작하지 못한 까닭이 브라우저(3D를 못 그림)인지', () => {
+  /** 캔버스 하나를 만들어 주는 문서 흉내: getContext('webgl2')가 돌려줄 것을 정한다. */
+  function fakeDoc(webgl2: () => unknown): { doc: Pick<Document, 'createElement'>; lost: number } {
+    const out = { lost: 0, doc: undefined as unknown as Pick<Document, 'createElement'> };
+    out.doc = {
+      createElement: (() => ({
+        getContext: (kind: string) => (kind === 'webgl2' ? webgl2() : null),
+      })) as unknown as Document['createElement'],
+    };
+    return out;
+  }
+
+  it('webgl2 문맥을 만들 수 있으면 참 — 시험한 문맥은 바로 놓아 준다', () => {
+    const f = fakeDoc(() => ({ getExtension: (n: string) => (n === 'WEBGL_lose_context' ? { loseContext: () => f.lost++ } : null) }));
+    expect(supportsWebGL2(f.doc)).toBe(true);
+    expect(f.lost).toBe(1);
+  });
+
+  it('못 만들거나(null) 만들다 던지면 거짓', () => {
+    expect(supportsWebGL2(fakeDoc(() => null).doc)).toBe(false);
+    expect(
+      supportsWebGL2(
+        fakeDoc(() => {
+          throw new Error('막힘');
+        }).doc,
+      ),
+    ).toBe(false);
   });
 });

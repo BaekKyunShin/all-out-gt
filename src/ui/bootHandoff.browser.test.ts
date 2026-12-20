@@ -50,7 +50,7 @@ describe('첫 화면 로딩 → 타이틀 로고 넘겨받기', () => {
     [1024, 768],
     [1280, 720],
     [2560, 1080],
-  ] as const)('%i×%i: 로딩 화면 로고와 타이틀 로고가 같은 자리·크기(넘겨받을 때 움직이지 않는다), 막대는 로고 폭으로 로고와 조작 안내 사이', async (w, h) => {
+  ] as const)('%i×%i: 로딩 화면 로고와 타이틀 로고가 같은 자리·크기(넘겨받을 때 움직이지 않는다), 막대는 조작 안내 정렬선에서 GT 판 아래 모서리까지, 로고와 조작 안내 사이', async (w, h) => {
     await page.viewport(w, h);
     m.menu.show('title');
     await shown();
@@ -59,7 +59,8 @@ describe('첫 화면 로딩 → 타이틀 로고 넘겨받기', () => {
     for (const k of ['left', 'top', 'width', 'height'] as const) expect(Math.abs(a[k] - b[k]), k).toBeLessThan(0.01);
     const bar = bootBar().getBoundingClientRect();
     expect(bar.left).toBeCloseTo(b.left, 2);
-    expect(bar.width).toBeCloseTo(b.width, 2);
+    expect(bar.left).toBeCloseTo(m.$('.mn-bar .k-key')!.getBoundingClientRect().left, 1);
+    expect(bar.right).toBeLessThanOrEqual(b.right - b.width * 0.0788 + 0.01);
     expect(bar.top).toBeGreaterThan(b.bottom);
     expect(bar.bottom).toBeLessThan(m.$('.mn-bar .k-key')!.getBoundingClientRect().top);
   });

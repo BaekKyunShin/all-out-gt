@@ -53,14 +53,17 @@ export class BootScreen {
     this.el.hidden = false;
   }
 
-  /** 시작하지 못했다: 막대를 멈추고 그 자리에 안내 한 줄(문구는 HTML의 data-fail — 인라인 오류 지킴이와 같은 문구). 숨었어도 다시 보인다. */
-  fail(): void {
+  /**
+   * 시작하지 못했다: 막대를 멈추고 그 자리에 안내. 숨었어도 다시 보인다. 문구는 HTML(상태 문구의 data-fail — 인라인 오류 지킴이와 같은 문구,
+   * 까닭이 WebGL2를 못 쓰는 브라우저면 data-fail-webgl — 랜딩의 안내 시트와 같은 뜻: 새로 고침으로는 풀리지 않는다).
+   */
+  fail(reason?: 'webgl'): void {
     this.stopTimer();
     this.el.classList.remove('is-bar', 'is-out');
     this.el.classList.add('is-failed');
     this.el.hidden = false;
     const status = this.el.querySelector<HTMLElement>('.boot-status');
-    const text = status?.dataset.fail;
+    const text = reason === 'webgl' ? status?.dataset.failWebgl : status?.dataset.fail;
     if (status && text) status.textContent = text;
   }
 
@@ -94,6 +97,17 @@ export function bootScreen(doc: Document = document): BootScreen | undefined {
   let s = screens.get(el);
   if (!s) screens.set(el, (s = new BootScreen(el)));
   return s;
+}
+
+/** 이 브라우저가 WebGL2 문맥을 만들 수 있는가(시작하지 못한 까닭이 브라우저인지 가른다 — site/device.ts hasWebGL2와 같은 방법). 시험한 문맥은 바로 놓는다. */
+export function supportsWebGL2(doc: Pick<Document, 'createElement'> = document): boolean {
+  try {
+    const gl = doc.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
 }
 
 export interface PaintClock {
