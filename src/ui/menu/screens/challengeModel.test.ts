@@ -127,15 +127,15 @@ describe('withRo — 이름 뒤 「로/으로」(받침이 있으면 으로, ㄹ
   });
 });
 
-describe('surfaceLine — 날씨 줄 옆: 어느 기록과 겨루는지(한 문장)', () => {
-  it('맑음·비·눈은 그 노면 기록과 겨룬다', () => {
-    expect(surfaceLine('clear')).toBe('마른 노면 기록과 겨룹니다');
-    expect(surfaceLine('rain')).toBe('젖은 노면 기록과 겨룹니다');
-    expect(surfaceLine('snow')).toBe('눈 덮인 노면 기록과 겨룹니다');
+describe('surfaceLine — 날씨 줄 옆: 어느 기록에 도전하는지(한 문장)', () => {
+  it('맑음·비·눈은 그 노면 기록에 도전한다', () => {
+    expect(surfaceLine('clear')).toBe('마른 노면 기록에 도전합니다');
+    expect(surfaceLine('rain')).toBe('젖은 노면 기록에 도전합니다');
+    expect(surfaceLine('snow')).toBe('눈 덮인 노면 기록에 도전합니다');
   });
 
-  it('안개도 한 줄: 안개 속에서도 마른 노면 기록과 겨룬다', () => {
-    expect(surfaceLine('fog')).toBe('안개 속에서도 마른 노면 기록과 겨룹니다');
+  it('안개도 한 줄: 안개 속에서도 마른 노면 기록에 도전한다', () => {
+    expect(surfaceLine('fog')).toBe('안개 속에서도 마른 노면 기록에 도전합니다');
   });
 });
 

@@ -159,7 +159,7 @@
   stroke-linejoin: round;
 }
 
-/* 줄 오른쪽 끝: 그 값에서 나오는 수치(총 거리·그리드). */
+/* 줄 오른쪽 끝: 그 값에서 나오는 수치(총 거리·출전 대수). */
 .mn-setup__aside {
   grid-column: 3;
   justify-self: end;

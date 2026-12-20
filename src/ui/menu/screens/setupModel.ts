@@ -257,7 +257,7 @@ export interface WeatherEffect {
   surface: string;
   /** 접지력이 얼마나 달라지나: "−18%" · "최대" · "그대로". */
   gripValue: string;
-  /** "접지력 −18%" · "접지력 최대" · "접지력 그대로". */
+  /** "접지력 −18%" · "접지력 최대"(맑음·안개 — 안개는 시야만 짧고 접지력은 맑은 날과 같다). */
   gripText: string;
   /** 한 줄로: "젖은 노면 · 접지력 −18%". */
   text: string;
@@ -272,8 +272,8 @@ export function weatherEffect(weather: Weather, time: TimeOfDay = 'day'): Weathe
   const foggy = c.fogDensity >= resolveConditions(time, 'clear').fogDensity * FOG_RATIO;
   const loss = Math.round((1 - c.grip) * 100);
   const reduced = loss > 0;
-  const surface = c.snowCover >= 0.5 ? '눈 덮인 노면' : c.wetness >= 0.5 ? '젖은 노면' : foggy ? '시야 짧음' : '마른 노면';
-  const gripValue = reduced ? withUnit(`${MINUS}${loss}`, '%') : foggy ? '그대로' : '최대';
+  const surface = c.snowCover >= 0.5 ? '눈 덮인 노면' : c.wetness >= 0.5 ? '젖은 노면' : foggy ? '가시거리 짧음' : '마른 노면';
+  const gripValue = reduced ? withUnit(`${MINUS}${loss}`, '%') : '최대';
   const gripText = `접지력 ${gripValue}`;
   return { grip: c.grip, reduced, surface, gripValue, gripText, text: `${surface} · ${gripText}` };
 }
@@ -288,9 +288,9 @@ export function distanceCell(laps: number, lengthKm: number): Cell {
   return { k: '총', v: formatKm(laps * roundKm(lengthKm)) };
 }
 
-/** 출발선에 서는 차 수(상대 + 나). 상대가 없으면 혼자 달리는 연습 주행이라 수치가 없다. */
+/** 출발선에 서는 차 수(상대 + 나 — 출발 전 정보 카드 Cinema.ts와 같은 「출전」). 상대가 없으면 혼자 달리는 연습 주행이라 수치가 없다. */
 export function gridCell(opponents: number): Cell {
-  return opponents <= 0 ? { k: '연습 주행', v: '' } : { k: '그리드', v: withUnit(opponents + 1, '대') };
+  return opponents <= 0 ? { k: '연습 주행', v: '' } : { k: '출전', v: withUnit(opponents + 1, '대') };
 }
 
 // ── 최고 랩 ──────────────────────────────────────────────────────────────

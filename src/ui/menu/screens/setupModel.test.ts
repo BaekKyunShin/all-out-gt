@@ -221,12 +221,13 @@ describe('weatherEffect — 날씨가 주행에 주는 영향 한 줄', () => {
     expect(e.text).toBe('눈 덮인 노면 · 접지력 −32%');
   });
 
-  it('안개: 접지력은 그대로고 시야만 짧다', () => {
+  it('안개: 접지력은 맑은 날처럼 최대, 가시거리만 짧다', () => {
     const e = weatherEffect('fog');
     expect(e.grip).toBe(1);
     expect(e.reduced).toBe(false);
-    expect(e.gripValue).toBe('그대로');
-    expect(e.text).toBe('시야 짧음 · 접지력 그대로');
+    expect(e.surface).toBe('가시거리 짧음');
+    expect(e.gripValue).toBe('최대');
+    expect(e.text).toBe('가시거리 짧음 · 접지력 최대');
   });
 
   it('모든 날씨에 문구가 있고, 접지력은 0~1', () => {
@@ -250,8 +251,9 @@ describe('distanceCell · gridCell — 랩·상대에서 나오는 값', () => {
   });
 
   it('출발선에 서는 차 수 = 상대 + 나. 상대가 없으면 혼자 달리는 연습 주행(수치 없음)', () => {
-    expect(gridCell(7)).toEqual({ k: '그리드', v: '8대' });
-    expect(gridCell(3)).toEqual({ k: '그리드', v: '4대' });
+    // 출발 전 시네마틱 정보 카드(Cinema.ts 「출전 8대」)와 같은 낱말
+    expect(gridCell(7)).toEqual({ k: '출전', v: '8대' });
+    expect(gridCell(3)).toEqual({ k: '출전', v: '4대' });
     expect(gridCell(0)).toEqual({ k: '연습 주행', v: '' });
   });
 });
