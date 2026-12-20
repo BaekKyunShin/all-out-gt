@@ -52,6 +52,11 @@ describe('LeaderboardView — 순위 칸', () => {
     expect(v.el.querySelector('.ol-lb__n.k-num')).toBeNull();
   });
 
+  it('모든 차 탭의 등급 글자는 「S 등급」으로 읽힌다(차고·탭과 같은 낱말 — 「클래스」가 아니다)', () => {
+    const v = mount({ top: [row(1)], total: 1 });
+    expect([...v.el.querySelectorAll('.ol-cls')].map((e) => [e.textContent, e.getAttribute('aria-label')])).toEqual([['S', 'S 등급']]);
+  });
+
   it('다시 그려도 메달 그라데이션 id가 겹치지 않는다', () => {
     const v = mount({ top: [1, 2, 3].map((r) => row(r)), total: 3 });
     v.set(data({ top: [1, 2, 3].map((r) => row(r)), total: 3 }));

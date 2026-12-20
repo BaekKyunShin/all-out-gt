@@ -264,7 +264,7 @@ describe('레이스 설정 — 시간대·날씨', () => {
     expect(q('.mn-setup__effect-v').classList.contains('is-reduced')).toBe(true);
     expect(q('.mn-setup__gripfill').style.getPropertyValue('--v')).toBe('0.82');
     await press('{ArrowRight}');
-    expect(text('.mn-setup__effect')).toBe('시야 짧음 · 접지력 그대로');
+    expect(text('.mn-setup__effect')).toBe('가시거리 짧음 · 접지력 최대');
     await press('{ArrowRight}');
     expect(text('.mn-setup__effect')).toBe('눈 덮인 노면 · 접지력 −32%');
   });
@@ -280,12 +280,12 @@ describe('레이스 설정 — 시간대·날씨', () => {
 });
 
 describe('레이스 설정 — 랩·상대', () => {
-  it('숫자만 보이고(단위는 이름에만) 고른 값에서 총 거리·그리드가 나온다', async () => {
+  it('숫자만 보이고(단위는 이름에만) 고른 값에서 총 거리·출전 대수가 나온다', async () => {
     const { save } = open((d) => (d.last.trackId = 'city'));
     expect(checked('랩 수')).toBe('3랩');
     expect(option('랩 수', '3랩').querySelector('.mn-setup__n')?.textContent).toBe('3');
     const asides = (): string[] => all('.mn-setup__aside').map((a) => a.textContent ?? '');
-    expect(asides()).toEqual(['총9.9 km', '그리드8대']);
+    expect(asides()).toEqual(['총9.9 km', '출전8대']);
 
     await userEvent.click(option('랩 수', '5랩'));
     expect(save.data.last.laps).toBe(5);
@@ -295,7 +295,7 @@ describe('레이스 설정 — 랩·상대', () => {
     expect(save.data.last.opponents).toBe(0);
     expect(asides()[1]).toBe('연습 주행');
     await userEvent.click(option('상대 차', '3대'));
-    expect(asides()[1]).toBe('그리드4대');
+    expect(asides()[1]).toBe('출전4대');
   });
 });
 
@@ -583,19 +583,19 @@ describe('기록 도전 설정 — 레이스 설정과 같은 부품, 랩·상�
     expect(row.querySelector('.mn-setup__aside')).toBeNull();
   });
 
-  it('날씨 옆: 접지력 줄 대신 어느 노면 기록과 겨루는지 한 문장 — 값을 옮기면 바로 바뀐다(안개도 한 줄)', async () => {
+  it('날씨 옆: 접지력 줄 대신 어느 노면 기록에 도전하는지 한 문장 — 값을 옮기면 바로 바뀐다(안개도 한 줄)', async () => {
     const { save } = openChallenge();
     expect(root().querySelector('.mn-setup__effect')).toBeNull();
     const surface = (): string[] => all('.mn-setup__surface > span').map((e) => e.textContent ?? '');
-    expect(surface()).toEqual(['마른 노면 기록과 겨룹니다']);
+    expect(surface()).toEqual(['마른 노면 기록에 도전합니다']);
     await userEvent.click(option('날씨', '맑음'));
     await press('{ArrowRight}');
     expect(save.data.last.weather).toBe('rain');
-    expect(surface()).toEqual(['젖은 노면 기록과 겨룹니다']);
+    expect(surface()).toEqual(['젖은 노면 기록에 도전합니다']);
     await press('{ArrowRight}');
-    expect(surface()).toEqual(['안개 속에서도 마른 노면 기록과 겨룹니다']);
+    expect(surface()).toEqual(['안개 속에서도 마른 노면 기록에 도전합니다']);
     await press('{ArrowRight}');
-    expect(surface()).toEqual(['눈 덮인 노면 기록과 겨룹니다']);
+    expect(surface()).toEqual(['눈 덮인 노면 기록에 도전합니다']);
   });
 
   it('↑↓는 항목: 출발에서 위로 날씨 → 시간대 → 트랙 → 출발(목표 줄은 읽기만 한다)', async () => {

@@ -68,9 +68,12 @@
     transform 0.7s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
-/* 위 줄: 처음 하는 사람이 가장 먼저 봐야 할 운전 키 */
+/*
+ * 위 줄: 처음 하는 사람이 가장 먼저 봐야 할 운전 키. 칸 사이는 아래 줄과 같은 28u —
+ * 「방향 전환」(2026-12-20 「핸들」 대신)이 들어와도 1280×720에서 한 줄에 든다(36u면 넘친다 — Cinema.browser.test).
+ */
 .ctl-hint .keys--main {
-  gap: var(--s-12) calc(36 * var(--u));
+  gap: var(--s-12) calc(28 * var(--u));
 }
 
 .ctl-hint .keys--main .keys__cap {
@@ -92,9 +95,9 @@
   border-top: 1px solid var(--hair);
 }
 
-/* 기록 도전(아래 줄에 다시 시작이 더해진다): 작은 창(1280×720)에서도 한 줄에 들도록 칸 사이만 조금 좁힌다. */
+/* 기록 도전(아래 줄에 다시 시작이 더해진다): 작은 창(1280×720)에서도 한 줄에 들도록 칸 사이만 조금 좁힌다(「트랙으로 복귀」로 길어져 18u → 16u). */
 .ctl-hint.is-retry .keys--sub {
-  column-gap: calc(18 * var(--u));
+  column-gap: calc(16 * var(--u));
 }
 
 .ctl-hint.is-on {

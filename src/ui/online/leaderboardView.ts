@@ -46,7 +46,7 @@ const SKEL_NICK = [0.62, 0.48, 0.7, 0.4, 0.56, 0.66, 0.44, 0.58, 0.5, 0.36];
 
 function classMark(parent: Element, c: CarClass | undefined): void {
   if (!c) return;
-  h('span', 'ol-cls k-wide', parent, c).setAttribute('aria-label', `${c} 클래스`);
+  h('span', 'ol-cls k-wide', parent, c).setAttribute('aria-label', `${c} 등급`);
 }
 
 function boardLine(parent: Element, l: BoardLine): HTMLElement {

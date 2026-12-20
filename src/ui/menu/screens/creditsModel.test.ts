@@ -52,7 +52,7 @@ describe('creditGroups — 종류별 묶음', () => {
       item({ key: 'crowd-in3d-body', title: 'scan', license: 'CC Attribution' }),
       item({ key: 'car-a', title: 'A' }),
     ]);
-    expect(groups.map((g) => g.label)).toEqual(['차 모델', '관중', '하늘 사진', '노면·벽 텍스처']);
+    expect(groups.map((g) => g.label)).toEqual(['차 모델', '관중', '하늘 사진', '노면·벽 재질']);
     expect(groups[0]!.rows.map((r) => r.title)).toEqual(['B', 'A']);
   });
 

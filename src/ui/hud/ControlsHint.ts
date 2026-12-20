@@ -15,7 +15,7 @@ export interface KeyHint {
 export const DRIVE_HINTS: readonly KeyHint[] = [
   { keys: ['↑'], label: '가속' },
   { keys: ['↓'], label: '브레이크·후진' },
-  { keys: ['←', '→'], label: '핸들' },
+  { keys: ['←', '→'], label: '방향 전환' },
   { keys: ['Space'], label: '드리프트' },
   { keys: ['Shift'], label: '부스트' },
 ];
@@ -23,7 +23,7 @@ export const DRIVE_HINTS: readonly KeyHint[] = [
 /** 주행 안내 아래 줄: 나머지 키(작게). */
 export const OTHER_HINTS: readonly KeyHint[] = [
   { keys: ['C'], label: '시점 바꾸기' },
-  { keys: ['R'], label: '도로로 복귀' },
+  { keys: ['R'], label: '트랙으로 복귀' },
   { keys: ['Esc'], label: '일시정지' },
   { keys: ['H'], label: '안내 숨기기' },
 ];
@@ -75,7 +75,7 @@ export class ControlsHint {
   }
 
   /**
-   * 기록 도전: 아래 줄 「도로로 복귀」 다음에 「[label] 다시 시작」을 넣는다(label = 키캡 글자, 맥 'delete' · 그 밖 'Backspace').
+   * 기록 도전: 아래 줄 「트랙으로 복귀」 다음에 「[label] 다시 시작」을 넣는다(label = 키캡 글자, 맥 'delete' · 그 밖 'Backspace').
    * undefined면 뺀다(레이스).
    */
   setRetryKey(label: string | undefined): void {
@@ -87,7 +87,7 @@ export class ControlsHint {
     this.root.classList.toggle('is-retry', label !== undefined);
     if (label === undefined) return;
     this.retry = keycapItem({ keys: [label], label: RETRY_LABEL });
-    // 「도로로 복귀」(R) 바로 뒤 — 되돌리는 키끼리 붙여 둔다.
+    // 「트랙으로 복귀」(R) 바로 뒤 — 되돌리는 키끼리 붙여 둔다.
     const r = OTHER_HINTS.findIndex((k) => k.keys[0] === 'R');
     this.sub.children[r]!.after(this.retry);
   }

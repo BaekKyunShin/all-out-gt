@@ -24,8 +24,8 @@ import {
 } from './garageModel';
 import { carStrip } from './garageStrip';
 
-/** 둘러보는 동안 색 이름 자리에 뜨는 안내(한 줄 힌트는 명사형). */
-const PAINT_LOCKED = '이 차로 바꾼 뒤 선택';
+/** 둘러보는 동안 색 이름 자리에 뜨는 안내: 색은 지금 타는 차에만 칠하므로 그 차로 바꿔야 고를 수 있다(한 줄 힌트는 명사형). */
+const PAINT_LOCKED = '이 차로 바꾸면 고를 수 있음';
 
 /** 모델명이 쓸 수 있는 폭(왼쪽 단 폭에 대한 비율). */
 const FIT_MARGIN = 0.985;

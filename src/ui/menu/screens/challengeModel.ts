@@ -125,10 +125,10 @@ export function challengeTarget(slot: ChallengeSlot | undefined, sel: ChallengeS
   return { goal: `목표 ${time}`, time, notes };
 }
 
-/** 날씨 줄 옆 한 문장: 어느 노면 기록과 겨루는지. 안개는 맑은 날과 같은 칸(마른 노면)이라 그것까지 한 문장에. */
+/** 날씨 줄 옆 한 문장: 어느 노면 기록에 도전하는지. 안개는 맑은 날과 같은 칸(마른 노면)이라 그것까지 한 문장에. */
 export function surfaceLine(weather: Weather): string {
   const label = SURFACE_RECORD_LABEL[surfaceOf(weather)];
-  return weather === 'fog' ? `안개 속에서도 ${label}과 겨룹니다` : `${label}과 겨룹니다`;
+  return weather === 'fog' ? `안개 속에서도 ${label}에 도전합니다` : `${label}에 도전합니다`;
 }
 
 

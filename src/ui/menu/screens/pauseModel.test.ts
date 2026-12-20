@@ -6,11 +6,11 @@ import { controlGroups, pressAction, raceCells, withRetry } from './pauseModel';
 const HINTS: readonly KeyHint[] = [
   { keys: ['↑'], label: '가속' },
   { keys: ['↓'], label: '브레이크·후진' },
-  { keys: ['←', '→'], label: '핸들' },
+  { keys: ['←', '→'], label: '방향 전환' },
   { keys: ['Space'], label: '드리프트' },
   { keys: ['Shift'], label: '부스트' },
   { keys: ['C'], label: '시점 바꾸기' },
-  { keys: ['R'], label: '도로로 복귀' },
+  { keys: ['R'], label: '트랙으로 복귀' },
   { keys: ['Esc'], label: '일시정지' },
   { keys: ['1', '2', '3'], label: '낮·노을·밤' },
   { keys: ['4', '5', '6', '7'], label: '맑음·비·안개·눈' },
@@ -24,7 +24,7 @@ describe('controlGroups — 조작 안내를 주행 키와 개발 키로 나눈�
     const groups = controlGroups(HINTS, false);
     expect(groups.map((g) => g.id)).toEqual(['drive']);
     expect(groups[0]!.label).toBe('주행 조작');
-    expect(groups[0]!.hints.map((h) => h.label)).toEqual(['가속', '브레이크·후진', '핸들', '드리프트', '부스트', '시점 바꾸기', '도로로 복귀', '일시정지', '주행 중 조작 안내']);
+    expect(groups[0]!.hints.map((h) => h.label)).toEqual(['가속', '브레이크·후진', '방향 전환', '드리프트', '부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
   });
 
   it('H(주행 중 조작 안내 켜고 끄기)는 플레이어 키다: 배포 빌드에서도 주행 묶음에 남는다', () => {
@@ -58,7 +58,7 @@ describe('controlGroups — 조작 안내를 주행 키와 개발 키로 나눈�
 });
 
 describe('withRetry — 기록 도전의 조작 안내에 「다시 시작」 키를 넣는다', () => {
-  it('「도로로 복귀」(R) 바로 뒤에(주행 중 조작 안내와 같은 자리), 원래 목록은 그대로', () => {
+  it('「트랙으로 복귀」(R) 바로 뒤에(주행 중 조작 안내와 같은 자리), 원래 목록은 그대로', () => {
     const out = withRetry(HINTS, 'delete');
     const r = out.findIndex((h) => h.keys[0] === 'R');
     expect(out[r + 1]).toEqual({ keys: ['delete'], label: '다시 시작' });

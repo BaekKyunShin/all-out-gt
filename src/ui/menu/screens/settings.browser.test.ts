@@ -56,6 +56,38 @@ describe('설정 — 좁은 화면', () => {
     valueText.selectNodeContents(m.$('.mn-set__row .k-seg__opt')!);
     expect(nameText.getBoundingClientRect().right).toBeLessThan(valueText.getBoundingClientRect().left);
   });
+
+  /*
+   * 설명 문장(2026-12-20 UI/UX 검토): 두 문장이면 문장마다 한 줄 — 고르게 나누기(balance)는 「…장식을 / 줄입니다」처럼 구절 한가운데서 꺾었다.
+   * 문장이 칸 폭(1280×720에서 약 405px)을 넘어 감기지 않는지 모든 단계에서 본다.
+   */
+  it('1280×720에서도 설명 문장은 문장마다 한 줄(구절 가운데서 꺾이지 않는다) — 품질·주행 보조 모든 단계', async () => {
+    await page.viewport(1280, 720);
+    await document.fonts.ready;
+    m.menu.show('settings');
+    const check = (): void => {
+      const summary = view().querySelector<HTMLElement>('.mn-set__summary')!;
+      expect(getComputedStyle(summary).whiteSpace).toBe('pre-line');
+      expect(getComputedStyle(summary).textWrap).not.toContain('balance');
+      const sentences = summary.textContent!.split('\n');
+      const line = parseFloat(getComputedStyle(summary).lineHeight);
+      const label = `${head().join(' · ')}: ${summary.textContent}`;
+      // 줄 수 = 문장 수(감긴 줄이 없다). 칸은 두 줄 높이를 늘 잡아 두므로(min-height) 글자 자체의 높이로 센다.
+      const text = document.createRange();
+      text.selectNodeContents(summary);
+      expect(Math.round(text.getBoundingClientRect().height / line), label).toBe(sentences.length);
+      for (const s of sentences) expect(s.trim().endsWith('.'), label).toBe(true);
+    };
+    for (const name of ['낮음', '중간', '높음']) {
+      await userEvent.click(option(name));
+      check();
+    }
+    await press('{ArrowDown}');
+    for (const name of ['모두 켬', '드리프트만', '끔']) {
+      await userEvent.click(option(name));
+      check();
+    }
+  });
 });
 
 describe('설정 — 포커스한 값의 설명', () => {

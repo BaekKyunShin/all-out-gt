@@ -685,7 +685,7 @@ const SECTIONS: { title: string; states: State[] }[] = [
     states: [
       rank('rank-pending', '확인 중(빈자리)', OUTCOME.best, { kind: 'pending' }),
       rank('rank-up', '오름 「37위 → 12위 ▲25」 + 조작 안내 줄 「L 랭킹」', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 37, total: 1284, lapMs: 91_990 }),
-      rank('rank-debut', '처음 — 12위로 등장', OUTCOME.first, { kind: 'rank', rank: 12, total: 1284, lapMs: 92_410 }),
+      rank('rank-debut', '처음 — 「12위 NEW」', OUTCOME.first, { kind: 'rank', rank: 12, total: 1284, lapMs: 92_410 }),
       rank('rank-same', '신기록인데 순위 그대로(숫자만 — 남이 앞지른 경합으로 내려가도 이 모습)', OUTCOME.best, { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 91_990 }),
       rank('rank-top1', '1위로 오름', OUTCOME.best, { kind: 'rank', rank: 1, prevRank: 3, total: 1284, lapMs: 91_990 }),
       rank('rank-third', '3위로 오름', OUTCOME.best, { kind: 'rank', rank: 3, prevRank: 9, total: 1284, lapMs: 91_990 }),

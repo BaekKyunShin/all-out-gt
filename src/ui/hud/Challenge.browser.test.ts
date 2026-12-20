@@ -496,7 +496,7 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(host.querySelector('.ol-rank__n')).toBeNull();
   });
 
-  it('순위: 「전체 12위」 + 인원, 오름은 「37위 → 12위 ▲25」, 처음은 「12위로 등장」', () => {
+  it('순위: 「전체 12위」 + 인원, 오름은 「37위 → 12위 ▲25」, 처음은 「12위 NEW」(▲ 딱지 자리에 초록 NEW)', () => {
     hud.showChallengeResult({ ...BEST, online: { kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 91990 } });
     expect(line().dataset.kind).toBe('rank');
     expect(part('.ol-rank__total')).toBe('1,284명');
@@ -509,8 +509,27 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(getComputedStyle(q('.ol-rank__by')).color).toBe('rgb(47, 224, 122)'); // 오름 초록(--gain — 타워의 앞섬 딱지와 같은 모양)
 
     hud.showChallengeResult({ ...FIRST, online: { kind: 'rank', rank: 12, total: 1284, lapMs: 92410 } });
-    expect(part('.ol-rank__now')).toBe('12위로 등장');
+    expect(part('.ol-rank__now')).toBe('12위');
+    expect(q('.ol-rank__now').getAttribute('aria-label')).toBe('12위, 랭킹 처음 진입');
     expect(host.querySelector('.ol-rank__from')).toBeNull();
+    expect(host.querySelector('.ol-rank__by')).toBeNull();
+    // NEW는 오름의 ▲ 딱지가 서는 바로 그 자리(값 칸 맨 끝)에, 같은 모양(초록 딱지)으로 — 읽어 주는 글은 aria-label이 맡는다.
+    const tag = q('.ol-rank__new');
+    expect(tag.textContent).toBe('NEW');
+    expect(q('.ol-rank__v').lastElementChild).toBe(tag);
+    expect(tag.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(tag).color).toBe('rgb(47, 224, 122)'); // --gain
+    expect(getComputedStyle(tag).position).toBe('static'); // 타워 딱지처럼 떠 있지 않고 줄 안에
+  });
+
+  it('NEW 딱지는 ▲ 딱지와 크기가 같다(높이·글자 크기)', () => {
+    hud.showChallengeResult({ ...BEST, online: UP });
+    const by = q('.ol-rank__by').getBoundingClientRect();
+    const byFont = parseFloat(getComputedStyle(q('.ol-rank__by')).fontSize);
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'rank', rank: 12, total: 1284, lapMs: 92410 } });
+    const tag = q('.ol-rank__new');
+    expect(Math.abs(tag.getBoundingClientRect().height - by.height)).toBeLessThanOrEqual(1);
+    expect(parseFloat(getComputedStyle(tag).fontSize)).toBeLessThanOrEqual(byFont);
   });
 
   it('못 올림·새 버전·확인 안 됨: 숫자 없이 한 줄(키는 조작 안내 줄에만)', () => {
@@ -642,12 +661,15 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     const names = (sel: string): string[] => q(sel).getAnimations().map((a) => (a as CSSAnimation).animationName);
     expect(names('.ol-rank__now')).toContain('ol-rank-roll');
     expect(names('.ol-rank__by')).toContain('ol-rank-pop');
+    // 처음 진입의 NEW 딱지도 같은 톡
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'rank', rank: 12, total: 1284, lapMs: 92410 } });
+    expect(names('.ol-rank__new')).toContain('ol-rank-pop');
   });
 
   /** 줄 안 칸들의 등장 지연(초). */
   const delays = (): Record<string, number> =>
     Object.fromEntries(
-      ['total', 'from', 'arrow', 'now', 'by']
+      ['total', 'from', 'arrow', 'now', 'by', 'new']
         .map((k) => [k, host.querySelector<HTMLElement>(`.ol-rank .ol-rank__${k}`)] as const)
         .filter(([, el]) => el)
         .map(([k, el]) => [k, parseFloat(getComputedStyle(el!).animationDelay)]),
@@ -670,12 +692,12 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(d.arrow).toBeGreaterThan(0);
     expect(d.arrow).toBeLessThanOrEqual(d.now!);
     expect(d.by).toBeGreaterThan(d.now!);
-    // 첫 기록(「N위로 등장」)도 같은 길
+    // 첫 기록(「N위 NEW」)도 같은 길 — NEW 딱지는 ▲ 딱지와 같은 때
     hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
     seeLine();
     hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
     expect(line().dataset.late).toBe('');
-    expect(delays()).toEqual({ total: 0, now: RANK_LATE_ROLL_MS / 1000 });
+    expect(delays()).toEqual({ total: 0, now: RANK_LATE_ROLL_MS / 1000, new: d.by });
   });
 
   /*
@@ -686,7 +708,7 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
     hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
     expect(line().dataset.late).toBeUndefined();
-    expect(delays()).toEqual({ total: 0.4, now: 0.6 });
+    expect(delays()).toEqual({ total: 0.4, now: 0.6, new: 1 });
     // 신기록 판은 차이 연출이 끝날 때까지 미뤄 그때(줄이 보인 뒤) 앞당긴 차례로 — 아래 늦춤 시험
   });
 
@@ -725,7 +747,8 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(part('.ol-rank__now')).toBe('12위');
     hud.showChallengeResult({ ...FIRST, online: { kind: 'pending' } });
     hud.setChallengeRank({ kind: 'rank', rank: 12, total: 1284, lapMs: 92410 });
-    expect(part('.ol-rank__now')).toBe('12위로 등장');
+    expect(part('.ol-rank__now')).toBe('12위');
+    expect(part('.ol-rank__new')).toBe('NEW');
     hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
     hud.setChallengeRank({ kind: 'failed' });
     expect(line().textContent).toBe(RANK_TEXT.failed);
@@ -755,6 +778,9 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
       const names = new Set(q('.hud-cr').getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName));
       // 결과 판(hud-ci-fade)·순위 줄(ol-fade) 모두 투명도만 — 신기록 차이 숫자의 크게 뜨기도 없다
       expect([...names].sort()).toEqual(['hud-ci-fade', 'ol-fade']);
+      // 처음 진입의 NEW 딱지도 톡 튀지 않고 투명도만
+      hud.showChallengeResult({ ...FIRST, online: { kind: 'rank', rank: 12, total: 1284, lapMs: 92410 } });
+      expect(q('.ol-rank__new').getAnimations().map((a) => (a as CSSAnimation).animationName)).toEqual(['ol-fade']);
     } finally {
       await session.send('Emulation.setEmulatedMedia', { features: [] });
     }
@@ -829,13 +855,13 @@ describe('조작 안내: 다시 시작 키(setRetryKey)', () => {
       ]),
     );
 
-  it('아래 줄 「도로로 복귀」 다음에 「[키] 다시 시작」을 넣고 빼며, 두 번 넣어도 하나', () => {
+  it('아래 줄 「트랙으로 복귀」 다음에 「[키] 다시 시작」을 넣고 빼며, 두 번 넣어도 하나', () => {
     const hint = new ControlsHint(host, { fullscreen: true });
     hint.setRetryKey('delete');
     hint.setRetryKey('delete');
     expect(rows()[1]).toEqual([
       [['C'], '시점 바꾸기'],
-      [['R'], '도로로 복귀'],
+      [['R'], '트랙으로 복귀'],
       [['delete'], '다시 시작'],
       [['Esc'], '일시정지'],
       [['H'], '안내 숨기기'],

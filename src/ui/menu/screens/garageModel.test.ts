@@ -97,9 +97,9 @@ describe('enterLabels — Enter 안내 두 곳(이름 아래 버튼 · 조작 �
 
 describe('carLabel — 띠의 차 이름표를 읽어 주는 이름', () => {
   it('브랜드 + 모델 + 등급, 지금 타는 차면 그것까지', () => {
-    expect(carLabel(CARS[P911]!, false)).toBe('Porsche 911 GT3 RS, A 클래스');
-    expect(carLabel(CARS[P911]!, true)).toBe('Porsche 911 GT3 RS, A 클래스, 지금 타는 차');
-    expect(carLabel(CARS[RX7]!, false)).toBe('Mazda RX-7 Spirit R, B 클래스');
+    expect(carLabel(CARS[P911]!, false)).toBe('Porsche 911 GT3 RS, A 등급');
+    expect(carLabel(CARS[P911]!, true)).toBe('Porsche 911 GT3 RS, A 등급, 지금 타는 차');
+    expect(carLabel(CARS[RX7]!, false)).toBe('Mazda RX-7 Spirit R, B 등급');
   });
 });
 

@@ -31,7 +31,7 @@ describe('rankLineView — 결과 판의 순위 줄', () => {
     });
   });
 
-  it('처음 오름(이전 순위 없음)은 등장', () => {
+  it('처음 오름(이전 순위 없음)은 처음 진입(NEW 딱지)', () => {
     expect(rankLineView({ kind: 'rank', rank: 12, total: 1284, lapMs: 1 }, 'first')).toEqual({ kind: 'rank', rank: '12', total: '1,284명', debut: true });
   });
 
