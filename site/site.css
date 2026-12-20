@@ -2,7 +2,7 @@
  * 포털형 첫 화면(D안 바탕, C2안에서 시작). 라이브 서비스 게임 홈(FC 온라인·로스트아크·카트라이더 홈)의 배치를 따른다:
  * 머리띠 오른쪽 끝 게임 시작 블록, 첫 화면은 사진 셋이 차례로 바뀌는 낮은 시네마 띠(아래 그러데이션 위에 로고·한 줄·시작 버튼 하나)와
  * 그 아래에 걸친 기록 띠(최신 소식 · 내 최고 랩 · 마지막 업데이트), 그 아래 소식·내 기록.
- * 글꼴은 둘. 본문은 Pretendard Variable, 제목·큰 숫자·시작 버튼은 --font-display(html[data-font]의 후보 d·e·f, 비교용 a).
+ * 글꼴은 셋. 본문은 Pretendard Variable, 제목·시작 버튼은 나눔스퀘어 네오(--font-display, html[data-font='g']), 큰 숫자는 Zalando Sans Expanded.
  * 로그인 상태는 html[data-auth="out"|"loading"|"in"](site/auth.ts). 버튼은 모서리 2px의 평평한 사각형 하나로 통일한다.
  * 수치 근거: /mnt/project-files/racing-site/research/hero-references.md 3절, portal-and-copy.md 2·3절, display-fonts.md.
  * 빨강은 두 가지: 흰 글자를 얹는 버튼·표시는 --accent(흰 글자 대비 4.5:1 이상), 글자가 없는 선·판·막대는 밝은 --signal.
@@ -27,8 +27,8 @@
 
   --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   /*
-   * 제목 글꼴. 후보마다 html[data-font='?'] 블록 하나가 아래 변수만 바꾼다(a~e, 더 늘려도 된다). 블록이 없는 값이면 이 기본값(Pretendard)으로 그린다.
-   * 웹 글꼴은 사이트가 직접 받지 않는다: 고른 하나를 나중에 직접 올려 둔다. 글꼴 파일이 없으면 Pretendard로 그린다.
+   * 제목 글꼴. html[data-font='g'] 블록(아래)이 이 변수만 바꾼다. 블록이 없는 값이면 이 기본값(Pretendard)으로 그린다.
+   * 글꼴 파일은 사이트가 직접 낸다(아래 @font-face). 받기 전에는 Pretendard로 그린다.
    *   --font-display      제목 글꼴 이름(뒤에 var(--font)를 붙여 받아 둔다)
    *   --display-w1 / w2   첫 화면 한 줄 / 칸 제목(h2) 굵기,  --display-w-sm 작은 제목 글(버튼·카드 제목) 굵기
    *   --display-ls / -md / -sm   큰 글(32px 이상) · 중간(24~31px) · 작은 글(22px 이하) 자간,  --display-lh 두 줄 제목 행간
@@ -58,60 +58,48 @@
   color-scheme: dark;
 }
 /*
- * 제목 글꼴 후보. a = 원티드 산스(기본, 사용자 선택), d = G마켓 산스, e = LINE Seed Sans KR, f = SUIT.
- * e LINE Seed Sans KR·f SUIT·a 원티드 산스는 SIL OFL, d G마켓 산스는 G마켓이 무료로 배포하는 글꼴(공식 안내는 OFL, 원문 파일은 고를 때 다시 확인).
- * 사용자 피드백(2026-12-12 14:42): 원티드 산스는 단순하고 검은고딕·페이퍼로지는 촌스럽다 → b·c는 뺐다.
- * 같은 꼴의 블록 하나만 쓴다. 바꾸지 않는 변수는 :root 기본값을 따른다. 18px 아래 글은 어느 후보든 Pretendard.
+ * 제목 글꼴: 나눔스퀘어 네오(2026-12-14 사용자 선택, 후보 7종 비교 끝에). 네모난 골격의 고딕이라 계기판·HUD 결이 난다.
+ * 큰 숫자·영문은 넓은 폭의 Zalando Sans Expanded 800(F1 Wide 계열). 조사: /mnt/project-files/racing-site/research/display-fonts-2.md.
+ * 파일은 사이트가 직접 낸다(site/fonts, 빌드가 해시를 붙인다). 둘 다 SIL OFL 1.1이라 손대지 않은 원본 그대로 둔다(나눔스퀘어 네오는 네이버 배포 woff2,
+ * Zalando Sans Expanded는 Google Fonts의 라틴 묶음 woff2). 받는 동안은 Pretendard로 그리고(swap), 다 받으면 바꾼다.
+ * 나눔스퀘어 네오는 한 굵기에 약 370KB라 첫 화면 사진과 다투지 않게 미리 받지(preload) 않는다.
  */
-/* d(G마켓 산스): 굵기는 500·700 둘. 넓은 글자라 자간을 조금 좁히고(-0.02em) 행간 1.2. 가짜 굵게는 막는다. */
-html[data-font='d'] {
-  --font-display: 'Gmarket Sans', var(--font);
-  --display-w1: 700;
-  --display-w2: 700;
-  --display-w-sm: 700;
-  --display-ls: -0.02em;
-  --display-ls-md: -0.015em;
-  --display-ls-sm: -0.01em;
-  --display-lh: 1.2;
-  --display-synth: none;
-  --num-w: 700;
-  --num-ls: -0.02em;
+@font-face {
+  font-family: 'NanumSquare Neo';
+  src: url('./fonts/nanum-square-neo-800.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
 }
-/* e(LINE Seed Sans KR): 굵기가 700 하나. 자간 -0.025em, 행간 1.2, 가짜 굵게 막기. */
-html[data-font='e'] {
-  --font-display: 'LINE Seed Sans KR', var(--font);
-  --display-w1: 700;
-  --display-w2: 700;
-  --display-w-sm: 700;
-  --display-ls: -0.025em;
-  --display-ls-md: -0.02em;
-  --display-ls-sm: -0.01em;
-  --display-lh: 1.2;
-  --display-synth: none;
-  --num-w: 700;
-  --num-ls: -0.02em;
+@font-face {
+  font-family: 'NanumSquare Neo';
+  src: url('./fonts/nanum-square-neo-900.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
 }
-/* f(SUIT, 굵기 100~900): 큰 제목 800, 숫자 800. 촘촘해지기 쉬워 자간은 -0.02em까지만. */
-html[data-font='f'] {
-  --font-display: 'SUIT Variable', 'SUIT', var(--font);
+@font-face {
+  font-family: 'Zalando Sans Expanded';
+  src: url('./fonts/zalando-sans-expanded-800-latin.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* 900(Heavy) 칸 제목, 800 첫 화면 한 줄·작은 제목 글. 굵기 둘을 다 받아 가짜 굵게는 막는다. 넓은 글자라 자간을 조금 좁히고 행간 1.22. */
+html[data-font='g'] {
+  --font-display: 'NanumSquare Neo', var(--font);
   --display-w1: 800;
-  --display-w2: 800;
-  --display-w-sm: 700;
+  --display-w2: 900;
+  --display-w-sm: 800;
   --display-ls: -0.02em;
   --display-ls-md: -0.015em;
   --display-ls-sm: -0.005em;
   --display-lh: 1.22;
+  --display-synth: none;
+  --font-num: 'Zalando Sans Expanded', var(--font-display);
   --num-w: 800;
-  --num-ls: -0.02em;
-}
-/* a(Wanted Sans Variable, 굵기 400~1000): 사용자 선택(2026-12-13). 굵게는 살짝만: 첫 화면 한 줄·칸 제목·카드 제목 700, 버튼 600, 큰 숫자 700.
- * 자간·행간은 :root 기본(-0.015em·-0.01em·0, 행간 1.28) 그대로 둬서 숨 쉬게 한다. 가변 글꼴이라 가짜 굵게는 생기지 않는다. */
-html[data-font='a'] {
-  --font-display: 'Wanted Sans Variable', 'Wanted Sans', var(--font);
-  --display-w1: 700;
-  --display-w2: 700;
-  --display-w-sm: 600;
-  --num-w: 700;
+  --num-ls: -0.01em;
 }
 /* 제목 글꼴을 쓰는 자리: 첫 화면 한 줄, 칸 제목(h2). 작은 제목 글(카드 제목·시작 버튼)과 큰 숫자는 각자의 변수. 본문·소식 줄·질문 답은 Pretendard 그대로. */
 .hero__line,
@@ -131,6 +119,10 @@ html[data-font='a'] {
 .strip__value {
   font-family: var(--font-num);
   font-synthesis: var(--display-synth);
+}
+/* 검토: 위 .strip__value가 뒤에 있어 글로 된 값(소식 제목·「기록 없음」)까지 숫자 글꼴로 덮었다. */
+.strip__value.strip__value--text {
+  font-family: var(--font-display-sm);
 }
 
 *,
@@ -636,7 +628,8 @@ html[data-platform='touch'] .gnb__login {
   /* 2차 검토: 페이지에서 로고 다음으로 큰 글이 34px뿐이라 위계가 없었다. 칸 제목을 52px까지 키우고 행간은 1.15로 조인다(자간은 글꼴 변수 그대로). */
   font-size: clamp(34px, 3.6vw, 52px);
   font-weight: var(--display-w2);
-  line-height: 1.15;
+  /* 검토: 명조·구기처럼 키가 큰 글꼴은 1.15에서 두 줄이 붙어, 글꼴 행간보다 조금 좁게만 조인다. */
+  line-height: max(1.15, calc(var(--display-lh) - 0.05));
   letter-spacing: var(--display-ls);
 }
 .block__head {
@@ -671,8 +664,10 @@ html[data-platform='touch'] .gnb__login {
  * ───────── 첫 화면: 낮은 시네마 띠 + 기록 띠 (D안 바탕) ─────────
  * VALORANT 홈의 낮은 띠(뷰포트의 약 60%)와 ARC Raiders의 키아트 아래 데이터 띠를 섞었다(research/hero-references.md 3절).
  * 사진 셋이 5초마다 겹쳐 흐려지며 바뀐다(site/banner.ts, B안의 회전). 사진에는 글을 얹지 않는다.
- * 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤. 사진은 세 장 모두 띠 오른쪽 70%의 같은 틀(아래 .band__slides).
- * 띠는 1440px까지만 넓히고(크레센트 베이 원본이 1440px), 그보다 넓은 화면에서는 양옆 120px을 바탕색으로 녹인다(.band::after).
+ * 글은 사진 가운데가 아니라 아래 그러데이션 위에만, 왼쪽 맞춤.
+ * 띠와 사진은 화면 좌우 끝까지 채운다(2026-12-13·14 사용자 요청). 글이 놓이는 왼쪽만 어둡게 덮는다(.band__shade, Forza Horizon · Gran Turismo 7 홈의 방식).
+ * 글 · 시작 버튼 · 기록 띠 · 진행 막대는 그대로 본문 폭(--max 1280px) 격자에 맞춘다.
+ * 1440px보다 넓은 화면에서는 띠를 조금 더 높인다(2560×1440에서 860px). 띠는 늘 16:9보다 납작해 사진은 화면 폭에 맞춰 그려지고 위아래만 잘린다.
  */
 .cover {
   position: relative;
@@ -680,9 +675,7 @@ html[data-platform='touch'] .gnb__login {
 }
 .band {
   position: relative;
-  max-width: 1440px;
   height: clamp(440px, min(64svh, 48vw), 640px);
-  margin: 0 auto;
   overflow: clip;
   background: #05070a;
 }
@@ -705,32 +698,18 @@ html[data-platform='touch'] .gnb__login {
   object-position: 50% 50%;
 }
 /*
- * 사진 틀(D1안과 같다). 세 장 모두 띠 오른쪽 70%에 같은 틀로 깔고, 왼쪽 끝 18%를 바탕으로 녹인다
- * (Forza Horizon 6 홈의 「키 아트 + 행동 칸」 나눔, research/hero-references.md 패턴 D). 왼쪽 30%는 글(로고 · 한 줄 · 시작 버튼) 자리.
- * 네오 시티 부가티는 사진 폭의 절반(19~72%)이라 띠 전체에 깔면 어떻게 밀어도 앞쪽이 글 밑에 들었다. 그래서 셋 다 같은 틀이다.
- * 녹이는 마스크는 사진 하나하나가 아니라 틀(.band__slides)에 건다: 사진마다 걸면 넘기는 동안 새 사진의 녹은 자리로 옛 사진이 비치다가
- * 옛 사진이 숨는 순간 그 자리가 툭 바뀐다. 틀 안의 사진은 바탕색(#05070a)을 깔아 늘 꽉 차 있다.
- * 값은 사진 속 차의 자리(원본에 대한 비율)와 띠 크기로 셈했다: node scripts/site/hero-fit.mjs 가 여러 화면 크기에서 다시 센다.
+ * 사진은 세 장 모두 띠 좌우 끝까지. 차가 가운데보다 조금 아래라 세로는 60% 자리를 남긴다(가로는 화면 폭에 맞춰 잘리지 않는다).
+ * 차가 글과 겹치는지는 node scripts/site/hero-fit.mjs 가 여러 화면 크기에서 센다.
  * transform은 자리, scale 속성은 머무는 동안의 확대에 쓴다.
  */
 .band__slides {
-  left: 30%;
-  /* 첫 화면 등장(motion.ts)에서 틀을 1.08 → 1로 키울 때 틀 왼쪽 끝을 기준으로: 차가 글 쪽으로 다가오지 않는다. */
-  transform-origin: 0% 60%;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 18%);
+  /* 첫 화면 등장(motion.ts)에서 사진을 1.08 → 1로 줄일 때 오른쪽 끝을 기준으로: 차가 글 쪽으로 다가오지 않고 오른쪽으로 물러난다. */
+  transform-origin: 100% 60%;
 }
 .slide {
   background: #05070a;
 }
-#slide-garage .slide__img {
-  object-position: 10% 60%;
-}
-/* D7안: 노을 속 람보르기니(첫 장)와 비 오는 밤의 맥라렌(셋째 장). 둘 다 차가 사진 오른쪽 절반에 커서 키우지 않는다. */
-#slide-rain .slide__img {
-  object-position: 50% 60%;
-}
-#slide-dusk .slide__img {
+.slide__img {
   object-position: 50% 60%;
 }
 /* 스크립트가 없거나 와이프를 못 쓸 때의 바꿈: 1.2초 동안 겹쳐 흐려진다. 켜진 사진은 머무는 동안 1.06에서 제자리로 천천히 다가온다(Ken Burns를 작게, B안과 같다). */
@@ -775,9 +754,12 @@ html[data-platform='touch'] .gnb__login {
 .band--wipe .slide:not(.is-on):not(.is-leaving) .slide__img {
   transition: none;
 }
-/* 아래 절반을 일찍부터 눌러 글이 밝은 하늘·물빛이 아닌 어두운 그러데이션 위에 앉는다. 왼쪽 아래를 넓게 더 눌러 로고·버튼 자리를 만든다. */
+/* 왼쪽 글 자리를 덮는다: 글 오른쪽 끝(넓은 화면에서 화면 가운데 − 200px 안팎)까지 짙게, 가운데 + 40px에서 사라진다.
+   흰 글자 밑이 가장 밝은 하늘이어도 0.68 이상 눌려, 세 사진 모두 글 자리 대비가 8.7:1 이상이다(1280~2560 화면에서 사진으로 셈).
+   아래 절반도 일찍부터 눌러 글이 밝은 하늘·물빛이 아닌 어두운 그러데이션 위에 앉는다. 왼쪽 아래를 넓게 더 눌러 로고·버튼 자리를 만든다. */
 .band__shade {
   background:
+    linear-gradient(90deg, rgba(5, 7, 10, 0.82) 0, rgba(5, 7, 10, 0.68) max(34%, calc(50% - 200px)), rgba(5, 7, 10, 0) max(50%, calc(50% + 40px))),
     linear-gradient(180deg, rgba(13, 15, 18, 0) 40%, rgba(13, 15, 18, 0.6) 70%, rgba(13, 15, 18, 0.92) 88%, var(--bg) 100%),
     radial-gradient(120% 95% at 0% 100%, rgba(13, 15, 18, 0.62) 0%, rgba(13, 15, 18, 0) 66%);
 }
@@ -788,13 +770,10 @@ html[data-platform='touch'] .gnb__login {
   pointer-events: none;
 }
 @media (min-width: 1441px) {
-  .band::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    background: linear-gradient(90deg, var(--bg) 0, rgba(13, 15, 18, 0) 120px, rgba(13, 15, 18, 0) calc(100% - 120px), var(--bg) 100%);
-    pointer-events: none;
+  /* 1440에서 640px로 이어지고, 1920×1080에서 653px, 2560×1440에서 860px. 화면 높이의 64%를 넘지 않는다
+     (검토: 하한 640px이 앞서면 1441px에서 띠가 한 번에 튀고 낮은 창에서 화면의 90%를 덮었다). */
+  .band {
+    height: clamp(440px, min(64svh, max(640px, 34vw)), 860px);
   }
 }
 /* 진행 막대: 띠 오른쪽 아래(기록 띠 위), 글 없는 얇은 막대 셋 + 멈춤. 이름은 화면 읽기 프로그램에만(aria-label). */
@@ -1959,10 +1938,11 @@ html[data-platform='touch'] .strip__cell + .strip__cell {
 /* ───────── 좁은 화면 ───────── */
 /*
  * ───────── 서킷: 넓은 사진 띠 둘 (D3안) ─────────
- * 사진은 본문 칸(1280px) 밖으로 나가 첫 화면 띠와 같은 폭(1440px까지)으로 깐다. 이름과 길이는 사진 아래 본문 칸에(사진에는 글을 얹지 않는다).
+ * 사진은 본문 칸(1280px) 밖으로 나가 첫 화면 띠처럼 화면 좌우 끝까지 깐다(2026-12-14 사용자 선택). 이름과 길이는 사진 아래 본문 칸에(사진에는 글을 얹지 않는다).
+ * 좌우는 녹이지 않고, 위아래 경계만 바탕색으로 살짝 녹여 앞뒤 칸과 이어지게 한다(.circuit__media::after).
  * 2차 검토: 같은 높이의 띠 둘은 좌우 대칭의 채우기처럼 보였다 → 높이를 다르게. 네오 시티(원본 2560×1097)는 높게 clamp(320px, 36vw, 520px),
  * 크레센트 베이(원본 1600×405, 약 3.95:1)는 낮게 clamp(220px, 20vw, 280px). 패럴랙스 몫(사진을 띠보다 120% 높게 깐다)을 더해도
- * 크레센트 베이가 원본보다 넓게 그려지지 않는다(280 × 1.2 × 3.95 ≈ 1327 < 1440, 그려지는 폭은 띠 폭 1440px까지 = 원본의 0.9배).
+ * 크레센트 베이는 같은 구도를 3840×972로 다시 찍은 사진(2026-12-14), 네오 시티는 2560px 원본이라 둘 다 넓은 화면 끝까지 선명하다.
  * 움직임(site/motion.ts): 처음 보일 때 사진이 아래에서 위로 열리는 클립 한 번(P5), 이름·길이는 그 뒤에 올라온다.
  *   스크롤에 따라 사진 yPercent −8 → 8(scrub, 데스크톱만).
  * 화면 폭: 100vw는 세로 스크롤 막대까지 넣어 재서(윈도의 막대 약 17px) 양옆이 잘린다. 그래서 main을 폭 컨테이너로 두고
@@ -1975,10 +1955,10 @@ main {
 .circuits__list {
   display: grid;
   gap: 48px;
-  width: min(100vw, 1440px);
-  width: min(100cqw, 1440px);
-  margin: 0 calc(50% - min(50vw, 720px));
-  margin: 0 calc(50% - min(50cqw, 720px));
+  width: 100vw;
+  width: 100cqw;
+  margin: 0 calc(50% - 50vw);
+  margin: 0 calc(50% - 50cqw);
   padding: 0;
   list-style: none;
 }
@@ -2002,6 +1982,14 @@ main {
 }
 .circuit--coast .circuit__media img {
   object-position: 50% 60%;
+}
+/* 위아래 경계만 바탕색으로 살짝 녹인다(사진 높이의 12%씩). 좌우는 화면 끝까지 그대로. */
+.circuit__media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--bg) 0, rgba(13, 15, 18, 0) 12%, rgba(13, 15, 18, 0) 88%, var(--bg) 100%);
+  pointer-events: none;
 }
 .circuit--city .circuit__media {
   height: clamp(320px, 36vw, 520px);
@@ -2042,16 +2030,6 @@ main {
   font-size: 0.7em;
   font-weight: 600;
   letter-spacing: 0;
-}
-/* 띠가 1440px로 멈춘 넓은 화면: 사진 양옆 120px을 바탕색으로 녹인다(첫 화면 띠와 같다). */
-@media (min-width: 1441px) {
-  .circuit__media::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, var(--bg) 0, rgba(13, 15, 18, 0) 120px, rgba(13, 15, 18, 0) calc(100% - 120px), var(--bg) 100%);
-    pointer-events: none;
-  }
 }
 
 @media (max-width: 1023px) {
@@ -2195,15 +2173,12 @@ main {
   }
   /* 글이 사진 아래로 내려가니 차를 밀 필요가 없다: 차가 가운데 오게만. 막대는 사진 오른쪽 위로. */
   .band__slides {
-    left: 0;
     transform-origin: 50% 60%;
-    -webkit-mask-image: none;
-    mask-image: none;
   }
+  /* 세 장 모두 차가 오른쪽에 있어 4:3 창을 오른쪽으로 민다(차 전체가 창 안에). */
   #slide-garage .slide__img {
-    object-position: 44% 60%;
+    object-position: 100% 60%;
   }
-  /* 두 장 모두 차가 오른쪽에 있어 4:3 창을 오른쪽으로 민다(차 전체가 창 안에). */
   #slide-rain .slide__img {
     object-position: 100% 60%;
   }
