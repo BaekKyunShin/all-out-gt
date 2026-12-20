@@ -208,6 +208,18 @@ describe('tooLongView(기록 한도 10분을 넘겨 저장하지 않은 판)', (
   it('첫 판이어도 「첫 기록」이라 하지 않는다: 이번 시각과 안내만', () => {
     expect(tooLongView(r({}), 612_345)).toEqual({ kind: 'unsaved', rows: [{ k: '이번', v: formatLapTime(612_345) }], note: TOO_LONG_NOTE });
   });
+
+  it('상대와 겨룬 판이면 줄은 「이번 · 닉네임 · 차이」(상대와) — 제목·mine 없이 같은 까닭 한 줄(순위 줄·효과음 없음)', () => {
+    const rival = { name: '달리는거북이', lapMs: 92410 };
+    const rows = [
+      { k: '이번', v: formatLapTime(612_345) },
+      { k: '달리는거북이', v: '1:32.410' },
+      { k: '차이', v: '+519.935', tone: 'behind' },
+    ];
+    // 신기록·첫 기록이 될 판이어도 저장하지 않았으니 따지지 않는다(이번 시각은 흰색)
+    expect(tooLongView(r({ newBest: true, carBest: true, prevBestMs: 700_000 }), 612_345, rival)).toEqual({ kind: 'unsaved', rows, note: TOO_LONG_NOTE });
+    expect(tooLongView(r({}), 612_345, rival)).toEqual({ kind: 'unsaved', rows, note: TOO_LONG_NOTE });
+  });
 });
 
 describe('온라인 순위 상태(online)', () => {
@@ -278,8 +290,8 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
   }
 
   it('닉네임이 그대로 줄 이름이 된다(12자도 줄이지 않는다 — 줄임은 화면 몫)', () => {
-    const v = rivalOutcomeView(r({ prevBestMs: 90000 }), 95000, { name: 'Speed_Racer12', lapMs: 91234.5 });
-    expect(v.rows[1]).toEqual({ k: 'Speed_Racer12', v: '1:31.234' });
+    const v = rivalOutcomeView(r({ prevBestMs: 90000 }), 95000, { name: 'SpeedRacer12', lapMs: 91234.5 });
+    expect(v.rows[1]).toEqual({ k: 'SpeedRacer12', v: '1:31.234' });
   });
 
   describe('1ms 안 차이: 화면 시각(ms 내림)끼리 견준다', () => {
@@ -317,6 +329,12 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
       expect(v.note).toBe(UNSAVED_NOTE);
       expect(v.mine).toBeUndefined();
       expect(v.kind).toBe('rivalLose');
+    });
+
+    it('목표를 모르고 낸 첫 판(targetUnknown)도 저장하지 못했으면 저장하지 못했다고(mine 없음 — 순위 줄도 없다)', () => {
+      const v = rivalOutcomeView(r({}), 91990, RIVAL, false, undefined, true);
+      expect(v.note).toBe(UNSAVED_NOTE);
+      expect('mine' in v).toBe(false);
     });
 
     it('직전보다 빨라짐보다도 먼저', () => {

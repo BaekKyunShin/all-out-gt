@@ -63,8 +63,8 @@ export const TOO_LONG_NOTE = `${Math.round((MAX_RECORD_TICKS * SIM_STEP) / 60)}�
 /** 차이 초(세 자리). */
 const secs = (ms: number): string => (Math.abs(ms) / 1000).toFixed(3);
 
-/** 화면에 쓴 두 시각(formatLapTime은 ms를 내린다)의 차 — 랩 시각에는 소수 ms가 있어 그냥 빼면 끝자리가 어긋난다. */
-const shownDiff = (lapMs: number, otherMs: number): number => Math.floor(lapMs) - Math.floor(otherMs);
+/** 화면에 쓴 두 시각(formatLapTime은 ms를 내린다)의 차 ms − otherMs — 랩 시각에는 소수 ms가 있어 그냥 빼면 끝자리가 어긋난다. */
+const shownDiff = (ms: number, otherMs: number): number => Math.floor(ms) - Math.floor(otherMs);
 
 /** 차이 줄(diff = shownDiff): 앞섬은 초록 −, 같은 시각은 앞서지도 뒤지지도 않아 색 없는 ±, 뒤짐은 노랑 +. */
 function gapRow(diff: number, ahead: boolean): OutcomeRow {
@@ -79,7 +79,7 @@ function gapRow(diff: number, ahead: boolean): OutcomeRow {
  */
 function betterThanPrevious(lapMs: number, previousMs: number | undefined): string | undefined {
   if (previousMs === undefined) return undefined;
-  const cs = Math.round((Math.floor(previousMs) - Math.floor(lapMs)) / 10);
+  const cs = Math.round(shownDiff(previousMs, lapMs) / 10);
   if (cs < 1) return undefined;
   return `직전보다 ${(cs / 100).toFixed(2)}초 빨라졌습니다`;
 }
@@ -167,9 +167,11 @@ function myNews(r: SubmitResult, lapMs: number, saved: boolean, targetUnknown: b
 
 /**
  * 기록 한도(10분)를 넘겨 저장하지 않은 판: 제목 없이(첫 판이어도 「첫 기록」이라 하지 않는다) 이번 시각 — 기록이 있으면 최고·차이도 —
- * 과 까닭 한 줄. 저장하지 않았으니 신기록·차별 최고는 따지지 않는다.
+ * 과 까닭 한 줄. 저장하지 않았으니 신기록·차별 최고는 따지지 않는다. 상대와 겨룬 판(rival)이면 줄은 「이번 · 닉네임 · 차이」(상대와 — rivalOutcomeView)이고
+ * 나머지는 같다(mine이 없어 순위 줄도 없다).
  */
-export function tooLongView(r: SubmitResult, lapMs: number): OutcomeView {
-  const { rows } = outcomeView({ ...r, newBest: false, carBest: false }, lapMs, false);
+export function tooLongView(r: SubmitResult, lapMs: number, rival?: { name: string; lapMs: number }): OutcomeView {
+  const unsaved = { ...r, newBest: false, carBest: false };
+  const { rows } = rival ? rivalOutcomeView(unsaved, lapMs, rival, false) : outcomeView(unsaved, lapMs, false);
   return { kind: 'unsaved', rows, note: TOO_LONG_NOTE };
 }
