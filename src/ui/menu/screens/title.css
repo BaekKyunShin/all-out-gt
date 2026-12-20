@@ -30,6 +30,11 @@
   animation: mn-logo-rise 600ms var(--ease) both;
 }
 
+/* 첫 화면 로딩(index.html의 #boot)의 같은 자리 로고를 넘겨받았다: 이미 서 있던 로고라 연출 없이 그대로(title.ts). */
+.mn-title__logo.is-handoff {
+  animation: none;
+}
+
 @keyframes mn-logo-rise {
   from {
     opacity: 0;

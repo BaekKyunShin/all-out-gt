@@ -1,0 +1,122 @@
+/**
+ * 첫 화면 로딩(index.html의 #boot — 모양은 그 HTML과 <style>에 있다): JS가 돌기 전 첫 그림부터 로고와 막대가 서서
+ * 무거운 시작(장면 짓기·첫 프레임 — 주 스레드가 1~3초 멈춘다) 동안 빈 화면이 보이지 않는다. 막대는 transform 애니메이션이라 합성기가 돌린다.
+ * 걷는 때는 이번 실행을 여는 길마다 다르다(App.ts bootEnd): 타이틀은 같은 자리에서 로고를 넘겨받고(handOffLogo) 막대는 장면이 밝아지기
+ * 시작할 때까지 남는다. 다 걷으면 지우지 않고 숨겨 둔다 — 품질을 바꿔 다시 열기 직전에 다시 띄운다(다시 열린 페이지의 첫 그림과 같은 화면).
+ * 상태는 요소의 class(is-bar 막대만 · is-out 걷는 중 · is-failed 시작 못 함)와 hidden이다.
+ */
+export const BOOT_ID = 'boot';
+/** 걷는 시간(ms) — index.html의 #boot transition과 같다. */
+export const BOOT_FADE_MS = 300;
+/** rAF가 돌지 않을 때(숨은 탭 · rAF를 쥔 캡처 스크립트) 이만큼(ms) 뒤에 시작한다. */
+export const BOOT_FALLBACK_MS = 100;
+
+export class BootScreen {
+  private readonly el: HTMLElement;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(el: HTMLElement) {
+    this.el = el;
+  }
+
+  /** 게임 스크립트가 돌기 시작했다: index.html의 오류 지킴이는 그 뒤의 오류를 보지 않는다(그 뒤는 main.ts가 fail로 알린다). */
+  running(): void {
+    this.el.dataset.run = '1';
+  }
+
+  /**
+   * 타이틀 로고가 같은 자리에 섰다: 로고와 배경판을 내주고 막대만 남긴다. 넘겨줬으면 true — 타이틀은 올라오는 연출 없이 바로 선다.
+   * 이미 넘겨줬거나 걷는 중·숨었거나 시작하지 못했으면 false(타이틀은 평소 연출).
+   */
+  handOffLogo(): boolean {
+    if (!this.standing || this.has('is-bar')) return false;
+    this.el.classList.add('is-bar');
+    return true;
+  }
+
+  /** 서서히 걷는다(남은 것 모두 — 로고·막대). 걷는 중·숨은 뒤·시작하지 못했으면 그대로. */
+  finish(): void {
+    if (!this.standing) return;
+    this.el.classList.add('is-out');
+    this.timer = setTimeout(() => this.hide(), BOOT_FADE_MS);
+  }
+
+  /** 곧바로 숨긴다(hud=0 — 소개용 캡처에 남지 않게). */
+  drop(): void {
+    this.hide();
+  }
+
+  /** 처음 모습(로고·배경판·막대)으로 다시 띄운다(품질을 바꿔 다시 열기 직전). */
+  show(): void {
+    this.stopTimer();
+    this.el.classList.remove('is-bar', 'is-out', 'is-failed');
+    this.el.hidden = false;
+  }
+
+  /** 시작하지 못했다: 막대를 멈추고 그 자리에 안내 한 줄(문구는 HTML의 data-fail — 인라인 오류 지킴이와 같은 문구). 숨었어도 다시 보인다. */
+  fail(): void {
+    this.stopTimer();
+    this.el.classList.remove('is-bar', 'is-out');
+    this.el.classList.add('is-failed');
+    this.el.hidden = false;
+    const status = this.el.querySelector<HTMLElement>('.boot-status');
+    const text = status?.dataset.fail;
+    if (status && text) status.textContent = text;
+  }
+
+  /** 서 있다(걷는 중·숨음·시작 못 함이 아니다). */
+  private get standing(): boolean {
+    return !this.el.hidden && !this.has('is-out') && !this.has('is-failed');
+  }
+
+  private has(name: string): boolean {
+    return this.el.classList.contains(name);
+  }
+
+  private hide(): void {
+    this.stopTimer();
+    this.el.classList.remove('is-bar', 'is-out');
+    this.el.hidden = true;
+  }
+
+  private stopTimer(): void {
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+}
+
+const screens = new WeakMap<HTMLElement, BootScreen>();
+
+/** 이 문서의 로딩 화면(없으면 — 개발용 lab 페이지·시험 — undefined). 같은 요소면 늘 같은 것. */
+export function bootScreen(doc: Document = document): BootScreen | undefined {
+  const el = doc.getElementById(BOOT_ID);
+  if (!el) return undefined;
+  let s = screens.get(el);
+  if (!s) screens.set(el, (s = new BootScreen(el)));
+  return s;
+}
+
+export interface PaintClock {
+  raf(cb: () => void): unknown;
+  timeout(cb: () => void, ms: number): unknown;
+}
+
+const browserClock: PaintClock = {
+  raf: (cb) => requestAnimationFrame(cb),
+  timeout: (cb, ms) => setTimeout(cb, ms),
+};
+
+/**
+ * fn을 다음 그림 뒤에 한 번 부른다: 그 그림에 로딩 화면이 먼저 서고 막대 애니메이션이 합성기에 올라간 뒤에 무거운 시작을 한다
+ * (같은 프레임의 rAF 다음 작업 — 그 프레임을 그린 뒤). rAF가 돌지 않으면(숨은 탭 · rAF를 쥔 캡처 스크립트) fallbackMs 뒤에. 먼저 온 쪽 한 번.
+ */
+export function afterFirstPaint(fn: () => void, clock: PaintClock = browserClock, fallbackMs = BOOT_FALLBACK_MS): void {
+  let done = false;
+  const run = (): void => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  clock.raf(() => clock.timeout(run, 0));
+  clock.timeout(run, fallbackMs);
+}
