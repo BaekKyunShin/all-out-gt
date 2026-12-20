@@ -81,7 +81,10 @@ describe('타이틀 — 로고', () => {
   });
 
   it('그림을 받기 전에는 숨겨 두고, 받으면 로고 전체가 1초 안에 올라오며 나타난다. 끝나면 제자리에 다 보인다', async () => {
+    // 아직 받지 않은 그림(이 페이지는 앞 시험이 받아 두어 주소를 넣는 순간 다 받은 상태가 된다 — 그때는 기다리지 않고 바로 나타난다).
+    const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false);
     m.menu.show('title');
+    complete.mockRestore();
     const box = m.$('.mn-title__logo')!;
     expect(box.classList.contains('is-in')).toBe(false);
     expect(getComputedStyle(box).opacity).toBe('0');

@@ -8,7 +8,7 @@ import { DeferredWriter } from '../save/deferredWriter';
 import { MemStorage } from '../save/storageTestKit';
 import { defaultSave, type StorageEventSource } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, courseBestFor, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, syncAtReveal, uploadedCourses } from './App';
+import { afterLogin, bootEnd, courseBestFor, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, syncAtReveal, uploadedCourses } from './App';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY, markQuickStart } from './quickStart';
 
@@ -59,6 +59,30 @@ describe('firstScreen — 메뉴로 시작할 때 처음 여는 화면', () => {
   it('주소로 연 기록 도전이 메뉴로 왔으면 기록 도전 — 로그인 전이면 메뉴의 로그인 문이 계정 화면으로 바꾸고, 로그인했으면 설정 그대로(카드 없음)', () => {
     expect(first('?mode=challenge', false)).toBe('challenge');
     expect(first('?mode=challenge', true)).toBe('challenge');
+  });
+});
+
+describe('bootEnd — 첫 화면 로딩(index.html의 #boot)을 언제 걷나', () => {
+  it('hud=0(소개용 캡처)이면 바로 숨긴다 — 어떤 길이든', () => {
+    expect(bootEnd({ hud: false, direct: true, quick: false, first: 'title' })).toBe('now');
+    expect(bootEnd({ hud: false, direct: false, quick: false, first: 'title' })).toBe('now');
+  });
+
+  it('주소로 바로 달리면 첫 프레임을 그린 뒤', () => {
+    expect(bootEnd({ hud: true, direct: true, quick: false, first: 'title' })).toBe('frame');
+  });
+
+  it('타이틀로 시작하면 장면이 밝아지기 시작할 때(로고는 타이틀이 같은 자리에서 먼저 넘겨받는다)', () => {
+    expect(bootEnd({ hud: true, direct: false, quick: false, first: 'title' })).toBe('reveal');
+  });
+
+  it('품질을 바꿔 다시 연 바로 출발도 장면이 밝아지기 시작할 때(메뉴 없이 가림막만 — 앞 페이지의 마지막 화면과 같은 로딩 화면이 이어진다)', () => {
+    expect(bootEnd({ hud: true, direct: false, quick: true, first: 'title' })).toBe('reveal');
+    expect(bootEnd({ hud: true, direct: false, quick: true, first: 'account' })).toBe('reveal');
+  });
+
+  it('타이틀이 아닌 첫 화면(메인·계정 화면·기록 도전)은 메뉴가 서자마자 — 로고 자리에 다른 것이 선다', () => {
+    for (const first of ['main', 'account', 'challenge'] as const) expect(bootEnd({ hud: true, direct: false, quick: false, first }), first).toBe('menu');
   });
 });
 

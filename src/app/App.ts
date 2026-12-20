@@ -6,8 +6,8 @@ import type { QualityLevel } from '../render/core/quality';
 import { DeferredWriter } from '../save/deferredWriter';
 import type { RaceStore } from '../save/raceStore';
 import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../save/store';
+import { bootScreen } from '../ui/bootScreen';
 import { GUEST_RACE_NOTE } from '../ui/copy';
-import { LoadingNote } from '../ui/loadingNote';
 import { Menu } from '../ui/menu/Menu';
 import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
@@ -56,6 +56,25 @@ export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, scree
   menu.show('main');
   if (screen === 'challenge') menu.go('challenge');
   else menu.openAccount({ kind: 'login', tab: 'login' });
+}
+
+/**
+ * 첫 화면 로딩(index.html의 #boot — src/ui/bootScreen.ts)을 언제 걷는가, 이번 실행을 여는 길마다:
+ * - now: 곧바로 숨긴다(hud=0 — 소개용 캡처에 남지 않게). 사진도.
+ * - frame: 첫 프레임을 그린 뒤 사진과 함께 서서히(주소로 바로 달리기 — 무거운 첫 프레임 동안 로딩 화면이 선다).
+ * - reveal: 장면이 밝아지기 시작할 때(타이틀 — 로고는 그 전에 타이틀이 같은 자리에서 넘겨받는다 · 품질을 바꿔 다시 연 바로 출발 — 메뉴 없이
+ *   가림막만이라 앞 페이지의 마지막 화면과 같은 로딩 화면이 이어진다).
+ * - menu: 메뉴가 서자마자 서서히(타이틀이 아닌 첫 화면 — 메인·계정 화면·기록 도전 설정은 로고·막대 자리에 다른 것이 선다).
+ * 타이틀을 떠나면(밝아지기 전에 Enter) 그때 걷는다(title.ts). 메뉴로 시작하면(reveal·menu) 사진(#boot-art)은 따로, 장면이 밝아지기
+ * 시작할 때 빠진다 — 그 전에 로딩 화면을 걷어도 메뉴 뒤의 가림막으로 남는다.
+ */
+export type BootEnd = 'now' | 'frame' | 'reveal' | 'menu';
+
+export function bootEnd(route: { hud: boolean; direct: boolean; quick: boolean; first: FirstScreen }): BootEnd {
+  if (!route.hud) return 'now';
+  if (route.direct) return 'frame';
+  if (route.quick || route.first === 'title') return 'reveal';
+  return 'menu';
 }
 
 /**
@@ -210,9 +229,6 @@ export function dropSharedGhosts(storage: Pick<StorageLike, 'removeItem'> | null
   }
 }
 
-/** 품질을 바꿔 다시 여는 동안 가림막 위 안내(앞 페이지의 마지막 화면과 다시 열린 페이지의 첫 화면이 같다). */
-const RELOAD_NOTE = '그래픽 품질을 바꿔 다시 불러오는 중';
-
 /**
  * 앱: 저장소 → 게임(3D) → 메뉴. 메뉴에서 고른 설정으로 레이스를 시작하고, 완주하면 기록을 저장한다.
  */
@@ -223,11 +239,12 @@ export class App {
   private readonly params: LaunchParams;
   /** 주소로 바로 달린다(메뉴 없이 — 첫 화면 공개가 없다). */
   private readonly direct: boolean;
+  /** 첫 화면 로딩(#boot)을 걷는 때(bootEnd). */
+  private readonly bootEnd: BootEnd;
   /** 메뉴로 시작했다(주소로 바로 달리거나 '바로 출발'로 다시 열린 실행이 아니다). */
   private readonly menuStart: boolean;
   /** 이번 실행의 그래픽 품질(시작할 때 고정). */
   private readonly quality: QualityLevel;
-  private readonly uiRoot: HTMLElement;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
   /** 랜딩의 게임 시작 버튼으로 왔으면 타이틀에서 시작할 때 한 번 전체 화면을 켠다. */
@@ -255,7 +272,6 @@ export class App {
     if (!storage) this.save.persistent = false;
     dropSharedGhosts(storage);
     this.params = params;
-    this.uiRoot = uiRoot;
     // 캡처용(hud=0): 캔버스 위 UI를 통째로 숨긴다. 크기는 그대로 두어야 Game이 읽는 화면 크기가 맞다(display 대신 visibility).
     if (!params.hud) uiRoot.style.visibility = 'hidden';
     // 온라인 기록판(설계 2-2): 로그인 상태는 계정 번호·닉네임만 기억한다. 기록은 계정마다 이 PC 사본(서버가 원본).
@@ -267,6 +283,9 @@ export class App {
     const { direct, quick } = launchRoute(params, search, loggedIn, sessionStore());
     this.direct = direct;
     this.menuStart = !direct && !quick;
+    const first = firstScreen(params, loggedIn);
+    this.bootEnd = bootEnd({ hud: params.hud, direct, quick: quick !== null, first });
+    if (this.bootEnd === 'now') bootScreen()?.drop();
     const launch = launchFor(params, direct, this.save.data);
     this.quality = launch.quality ?? 'high';
     // 키 리스너 순서: Game이 만드는 KeyboardInput(window keydown)이 아래 Menu 것보다 먼저 등록돼야 한다.
@@ -365,11 +384,12 @@ export class App {
       // 첫 화면: 차·하늘이 자리 잡을 때까지 장면을 가렸다가 서서히 밝힌다(바뀌는 장면을 보이지 않는다).
       this.game.revealFirst();
       this.game.showMenu();
-      // 다시 열린 뒤 장면이 밝아질 때까지(느린 PC는 길다) 가림막만 보이지 않게 안내 한 줄을 둔다.
-      const note = quick ? new LoadingNote(uiRoot, RELOAD_NOTE) : undefined;
-      // 밝아지기 시작하면 「내 기록」 맞추기를 잇는다(첫 화면을 늦추지 않게 그 뒤에 — 다시 열린 바로 출발은 syncAtReveal).
+      // 밝아지기 시작하면 첫 화면 로딩(#boot — 다시 열린 바로 출발이면 앞 페이지에서 이어진 같은 화면)과 사진을 걷고
+      // (사진 → 어두운 가림막 → 장면: 길게 겹치면 구도가 다른 차 두 대가 이중 노출처럼 보인다),
+      // 「내 기록」 맞추기를 잇는다(첫 화면을 늦추지 않게 그 뒤에 — 다시 열린 바로 출발은 syncAtReveal).
       this.game.onRevealBegin = () => {
-        note?.remove();
+        if (this.bootEnd === 'reveal') bootScreen()?.finish();
+        bootScreen()?.releaseArt();
         if (quick) this.beginSaved(quick);
         if (syncAtReveal(quick, this.menu.visible)) {
           const firstSync = this.startSync();
@@ -377,7 +397,8 @@ export class App {
           if (!quick && params.screen === 'account' && loggedIn) openLoginIfSignedOut(this.account, firstSync, this.menu);
         }
       };
-      if (!quick) openFirst(this.menu, firstScreen(params, loggedIn));
+      if (!quick) openFirst(this.menu, first);
+      if (this.bootEnd === 'menu') bootScreen()?.finish();
     }
     // 주소로 기록 도전(mode=challenge — 로그인했거나 자동 주행): 주소의 차·트랙·조건(없으면 게임 기본값) 그대로 메뉴 없이 시작한다.
     if (direct && params.mode === 'challenge') this.beginChallenge(this.game.setup);
@@ -403,6 +424,12 @@ export class App {
 
   start(): void {
     this.game.start();
+    // 바로 달리면 첫 프레임(Game 루프가 먼저 등록돼 같은 프레임에 먼저 그린다)과 함께 첫 화면 로딩과 사진을 걷기 시작한다.
+    if (this.bootEnd === 'frame')
+      requestAnimationFrame(() => {
+        bootScreen()?.finish();
+        bootScreen()?.releaseArt();
+      });
     // 메뉴 없이 바로 달리면 첫 프레임 뒤에 「내 기록」 맞추기를 잇는다(메뉴로 시작하면 첫 화면이 밝아지기 시작할 때 — 생성자).
     if (this.direct) requestAnimationFrame(() => setTimeout(this.startSync, 0));
   }
@@ -470,7 +497,8 @@ export class App {
     markQuickStart(sessionStore(), kind);
     this.menu.hide();
     this.game.coverScene();
-    new LoadingNote(this.uiRoot, RELOAD_NOTE);
+    // 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세운다 — 다시 여는 동안 화면이 바뀌지 않는다.
+    bootScreen()?.show();
     location.reload();
   }
 }

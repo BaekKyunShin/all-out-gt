@@ -33,3 +33,6 @@ public/dev-assets
 
 # 성능 측정 빌드(scripts/perf — 측정 빌드 dist-perf, 비교용 기준 빌드 dist-base 등)
 dist-*
+
+# 화면 확인용 캡처(작업하며 찍는 그림·영상 — 커밋하지 않는다)
+.shots/
