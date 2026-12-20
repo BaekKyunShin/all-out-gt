@@ -8,6 +8,7 @@ import fixture from '../src/sim/race/lapFixture.json';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import type { CarClass } from '../src/sim/vehicle/types';
 import { SIM_VERSION } from '../src/sim/version';
+import type { Db } from './db/db';
 import { LIMITS } from './limits';
 import { getBoard, getRival, readRival, submitRecord } from './records';
 import { fixtureSubmission, useMemoryDb } from './testKit';
@@ -431,6 +432,26 @@ describe('상대 받기(getRival — 설계 3-1)', () => {
     expect(await ask(me, '옛날')).toBeUndefined();
     await put(old, { lapMs: 75000, inputs: '지금' });
     expect(await ask(me, '옛날')).toStrictEqual(rival(1, '옛날', 75000, { inputs: '지금' }));
+  });
+
+  it('조작 기록은 지금 코스 · 지금 물리 버전의 그 차 줄 하나만 붙인다 — 같은 차로 다른 트랙 · 노면 · 옛 버전에 줄이 있어도', async () => {
+    const t = await player('여기저기');
+    await put(t, { lapMs: 70000, inputs: '여기' });
+    await put(t, { lapMs: 60000, trackId: 'city', inputs: '도심' });
+    await put(t, { lapMs: 60000, surface: 'wet', inputs: '젖음' });
+    await put(t, { lapMs: 60000, sim: SIM_VERSION - 1, inputs: '옛' });
+    const me = await player('나');
+    // 조인 조건이 빠지면 줄이 둘 이상 나온다 — 첫 줄만 쓰므로 답이 우연히 맞을 수 있어 받은 줄 수도 본다
+    const rows: number[] = [];
+    const watched: Db = {
+      query: async <T,>(text: string, params?: readonly unknown[]) => {
+        const r = await db.query<T>(text, params);
+        rows.push(r.length);
+        return r;
+      },
+    };
+    expect(await getRival(watched, { ...CELL, playerId: me, nickname: '여기저기' })).toStrictEqual(rival(1, '여기저기', 70000, { inputs: '여기' }));
+    expect(rows).toEqual([1]);
   });
 
   it('같은 랩이면 순위표 순서대로(먼저 올린 사람이 위) — 10위 · 11위가 같은 랩이어도 10위만', async () => {

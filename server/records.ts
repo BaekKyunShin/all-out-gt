@@ -11,7 +11,8 @@ import { limited, type Outcome } from './outcome';
 import { verifySubmission, type VerifyResult } from './verify';
 
 /**
- * 기록 올리기와 순위(설계 2-2 · 3-3 · 3-4). 순위표는 지금 SIM_VERSION의 코스(트랙 × 노면) 하나 — 옛 물리 버전 줄은 남지만 보이지 않는다.
+ * 기록 올리기와 순위(설계 2-2 · 3-3 · 3-4), 상대 받기(1-c 설계 3-1 — 순위표에 보이는 남의 줄 + 그 조작 기록). 순위표는 지금 SIM_VERSION의
+ * 코스(트랙 × 노면) 하나 — 옛 물리 버전 줄은 남지만 보이지 않는다.
  */
 
 /** 상위 몇 명을 보여 주나(설계 2-3). */
