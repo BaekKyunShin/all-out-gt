@@ -57,12 +57,15 @@ describe('로딩 화면 그늘 — 타이틀 화면 그늘과 같은 값', () =>
   });
 });
 
-describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () => {
-  /** 사진 자리를 흉내 낸 문서에서 index.html의 인라인 스크립트를 돌린다. fire(종류, 시각)로 받기가 끝난 때를 정한다. */
+describe('사진이 로딩 화면보다 늦게 왔을 때만 서서히(인라인 스크립트)', () => {
+  /**
+   * 사진 자리를 흉내 낸 문서에서 index.html의 인라인 스크립트를 돌린다. frame()은 다음 그림(rAF — 그 프레임이 그려진다),
+   * fire(종류)는 받기가 끝난 때.
+   */
   function run(
     complete: boolean,
     naturalWidth = complete ? 2560 : 0,
-  ): { cls: Set<string>; options: Map<string, unknown>; fire(type: 'load' | 'error', at: number): void } {
+  ): { cls: Set<string>; options: Map<string, unknown>; frame(): void; fire(type: 'load' | 'error'): void } {
     const code = [...game.querySelectorAll('script:not([src])')].map((s) => s.textContent!).find((c) => c.includes("'boot-art'"))!;
     expect(code).toBeDefined();
     const cls = new Set<string>();
@@ -77,16 +80,20 @@ describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () 
       },
     };
     const art = { classList: { add: (c: string) => cls.add(c), remove: (c: string) => cls.delete(c) }, querySelector: () => img };
-    let now = 0;
+    let frames: (() => void)[] = [];
     runInNewContext(code, {
       document: { getElementById: (id: string) => (id === 'boot-art' ? art : null) },
-      performance: { now: () => now },
+      requestAnimationFrame: (cb: () => void) => frames.push(cb),
     });
     return {
       cls,
       options,
-      fire(type, at) {
-        now = at;
+      frame() {
+        const due = frames;
+        frames = [];
+        for (const cb of due) cb();
+      },
+      fire(type) {
         listeners.get(type)?.();
       },
     };
@@ -96,10 +103,10 @@ describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () 
     expect([...run(true).cls]).toEqual([]);
   });
 
-  it('받는 중이면 숨겨 두고(조금씩 그려지지 않게), 페이지를 연 뒤 150ms 안에 오면 서서히 없이 그대로 선다', () => {
+  it('받는 중이면 숨겨 두고(조금씩 그려지지 않게), 로딩 화면이 처음 그려지기 전에 오면 서서히 없이 그대로 선다(첫 그림부터 사진)', () => {
     const r = run(false);
     expect([...r.cls]).toEqual(['is-wait']);
-    r.fire('load', 149);
+    r.fire('load');
     expect([...r.cls]).toEqual([]);
   });
 
@@ -107,15 +114,17 @@ describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () 
     expect(run(false).options.get('load')).toEqual({ once: true });
   });
 
-  it('그보다 늦게 오면 0.2초에 서서히 나타난다(is-late)', () => {
+  it('로딩 화면이 사진 없이 한 번 그려진 뒤에 오면 0.2초에 서서히 나타난다(is-late)', () => {
     const r = run(false);
-    r.fire('load', 150);
+    r.frame();
+    r.fire('load');
     expect([...r.cls]).toEqual(['is-late']);
   });
 
   it('못 받으면 숨긴 그대로(어두운 바탕 — 깨진 그림 표시·테두리가 보이지 않게)', () => {
     const r = run(false);
-    r.fire('error', 400);
+    r.frame();
+    r.fire('error');
     expect([...r.cls]).toEqual(['is-wait']);
   });
 

@@ -291,8 +291,8 @@ test('사진이 늦게 오면 받는 동안 숨겨 두었다가(조금씩 그려
   await page.goto('/play/', { waitUntil: 'commit' });
   await expect(page.locator('#boot-art')).toHaveClass('is-wait');
   await expect(page.locator('#boot .boot-mark img')).toBeVisible();
-  // 페이지를 연 뒤 150ms 안에 온 사진은 서서히 없이 선다 — 그보다 늦게 보낸다.
-  await page.waitForFunction(() => performance.now() > 300);
+  // 로딩 화면이 처음 그려지기 전에 온 사진은 서서히 없이 선다 — 한 번 그려진 뒤에 보낸다.
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
   release();
   await expect(page.locator('#boot-art')).toHaveClass('is-late');
   await artStands(page);
