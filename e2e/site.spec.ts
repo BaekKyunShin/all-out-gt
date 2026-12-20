@@ -367,16 +367,16 @@ test('로그인 창: 계정 만들기 → 머리띠에 닉네임 → 로그아�
     expect(memory).toEqual({ nickname, id: expect.any(Number) });
   });
 
-  await test.step('「게임 시작」 → 게임이 로그인한 채로 열린다(쿠키로 「내 기록」을 받고, 메인에 닉네임)', async () => {
-    // 랜딩은 로그인한 뒤 이미 물었다 — 이 뒤에 오는 「내 기록」은 게임의 첫 받기다(쿠키가 없으면 401로 게임이 로그아웃시킨다)
-    const records = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/records' && r.request().method() === 'GET', { timeout: 60_000 });
+  await test.step('「게임 시작」 → 게임이 로그인한 채로 열린다(메인에 닉네임, 로그인 쿠키로 「내 기록」을 받는다)', async () => {
     await page.locator('[data-hero-cta]').click();
     await page.waitForURL('**/play/?fullscreen=1');
     await expect(html).toHaveAttribute('data-ready', '1');
     await expect(page.locator('.mn-title')).toBeVisible();
-    expect((await records).status()).toBe(200);
     await page.keyboard.press('Enter');
     await expect(page.locator('.mn-who__nick')).toHaveText(nickname);
+    // 게임의 첫 「내 기록」 받기는 첫 화면이 밝아질 때라(GPU 없는 CI에서는 1분을 넘긴다) 기다리지 않고, 게임 페이지의 쿠키로 직접 묻는다
+    // — 쿠키가 없으면 401이고 게임은 그 답에 로그아웃시킨다.
+    expect((await page.request.get('/api/records')).status()).toBe(200);
   });
   // 콘솔의 401은 일부러 틀린 비밀번호 한 번뿐(브라우저가 실패한 요청을 적는다)
   expect(errors.filter((e) => !e.includes('401'))).toEqual([]);
