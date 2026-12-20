@@ -42,15 +42,21 @@ export function clips(frame: HTMLElement | null): Record<'hiddenRight' | 'hidden
   };
 }
 
-export function mountBanner(): void {
+/** 사진 넘김 손잡이: hold(true)면 다른 까닭이 없어도 멈춘다(로그인 창이 떠 있는 동안 — site/main.ts). */
+export interface BannerHandle {
+  hold(on: boolean): void;
+}
+
+export function mountBanner(): BannerHandle {
+  const none: BannerHandle = { hold: () => {} };
   const banner = document.querySelector<HTMLElement>('[data-banner]');
   const nav = banner?.querySelector<HTMLElement>('[data-banner-nav]');
-  if (!banner || !nav) return;
+  if (!banner || !nav) return none;
   const slides = [...banner.querySelectorAll<HTMLElement>('[data-slide]')];
   const tabs = [...nav.querySelectorAll<HTMLButtonElement>('[data-slide-tab]')];
   const pause = nav.querySelector<HTMLButtonElement>('[data-slide-pause]');
   const live = banner.querySelector<HTMLElement>('[data-slides]');
-  if (slides.length < 2 || slides.length !== tabs.length) return;
+  if (slides.length < 2 || slides.length !== tabs.length) return none;
   const load = (slide: HTMLElement | undefined): void => {
     const img = slide?.querySelector<HTMLImageElement>('img[data-src]');
     if (!img) return;
@@ -87,9 +93,11 @@ export function mountBanner(): void {
   let focus = false;
   let hiddenTab = document.hidden;
   let offscreen = false;
+  /** 바깥에서 멈춤(로그인 창 등 — hold). */
+  let outside = false;
 
   const holdState = (): void => {
-    const held = userPaused || focus || hiddenTab || offscreen || reduce.matches;
+    const held = userPaused || focus || hiddenTab || offscreen || outside || reduce.matches;
     nav.dataset.held = held ? '1' : '';
     live?.setAttribute('aria-live', held ? 'polite' : 'off');
     if (pause) {
@@ -198,4 +206,10 @@ export function mountBanner(): void {
   show(0, false);
   started = true;
   holdState();
+  return {
+    hold(on) {
+      outside = on;
+      holdState();
+    },
+  };
 }

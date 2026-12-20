@@ -72,6 +72,27 @@ describe('loginController — 열기', () => {
   });
 });
 
+describe('loginController — touched(무엇이든 쳤나: 바깥 누르기로 닫지 않는다)', () => {
+  it('연 그대로(미리 채운 닉네임 포함)면 거짓, 비밀번호·확인을 쳤거나 닉네임을 바꿨으면 참. 다시 열면 거짓', () => {
+    const { c } = setup();
+    c.open();
+    expect(c.touched()).toBe(false);
+    c.input('password', 'x', false);
+    expect(c.touched()).toBe(true);
+    c.input('password', '', false);
+    expect(c.touched()).toBe(false);
+    c.input('nick', 'other', false);
+    expect(c.touched()).toBe(true);
+    c.input('nick', ME.nickname, false);
+    c.setMode('signup');
+    c.input('again', 'y', false);
+    expect(c.touched()).toBe(true);
+    c.close();
+    c.open();
+    expect(c.touched()).toBe(false);
+  });
+});
+
 describe('loginController — 탭 바꾸기', () => {
   it('미리 채운 내 닉네임 그대로 계정 만들기로 가면 비우고, 비운 채 돌아오면 다시 채운다(nickOnSwitch). 친 닉네임은 그대로', () => {
     const { c, api } = setup();

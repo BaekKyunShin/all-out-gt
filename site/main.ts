@@ -1,7 +1,7 @@
 // 포털형 첫 화면 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
-import { mountBanner } from './banner';
+import { mountBanner, type BannerHandle } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
 import { firstCar, withLastCar } from './links';
@@ -74,6 +74,8 @@ const auth = initAuth(
 
 // ── 로그인 창(site/loginDialog.ts — 게임을 띄우지 않고 여기서 로그인한다). 휴대폰에는 로그인이 없다(게임을 할 수 없는 기기) ──
 // 로그인하면 게임과 같은 로그인 기억이 남는다 → 다시 물어 머리띠 계정 메뉴 · 내 기록 카드 · 기록 띠를 채운다.
+// 다른 탭·게임에서 이미 로그인했으면(로그인 기억이 새로 생김) 창을 열지 않고 다시 묻기만 한다. 창이 떠 있는 동안은 첫 화면 사진 넘김을 멈춘다.
+let banner: BannerHandle | undefined;
 const loginDialog = document.querySelector<HTMLDialogElement>('[data-login-dialog]');
 if (loginDialog && device.canPlay) {
   mountLogin({
@@ -83,6 +85,13 @@ if (loginDialog && device.canPlay) {
       focusAccount = shown;
       auth.refresh();
     },
+    beforeOpen: () => {
+      if (!auth.signedInElsewhere()) return true;
+      focusAccount = true;
+      auth.refresh();
+      return false;
+    },
+    onToggle: (open) => banner?.hold(open),
   });
 }
 
@@ -326,7 +335,7 @@ if (heroCta) {
   ).observe(heroCta);
 } else markReady();
 
-mountBanner();
+banner = mountBanner();
 mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).
 startMotion();
 motionOn = true;

@@ -3,7 +3,10 @@
  * 상태·규칙은 site/login.ts(게임 계정 카드와 같은 순수 규칙), 여기는 창과 칸을 잇기만 한다.
  *
  * - showModal: 뒤쪽을 막고(초점이 창 안에만) Esc로 닫힌다. 닫기 단추 · 바깥(배경) 누르기로도 닫고, 연 단추로 초점을 돌려준다.
- *   바깥은 누르기 시작한 곳도 바깥일 때만(칸에서 글자를 고르다 바깥에서 놓아도 닫히지 않게). 한글 조합 중의 Esc는 조합만 끝낸다.
+ *   바깥은 누르기 시작한 곳도 바깥일 때만(칸에서 글자를 고르다 바깥에서 놓아도 닫히지 않게), 칸에 무엇이든 쳤으면 바깥으로는 닫지 않는다
+ *   (친 것을 잃지 않게 — Esc · 닫기 단추는 닫는다). 한글 조합 중의 Esc는 조합만 끝낸다.
+ * - 탭: 마우스로 누르면 그 탭의 첫 빈칸으로 초점, 키보드(Enter · Space · ← →)면 탭에 그대로.
+ * - 실패 한 줄(role=alert)은 늘 DOM에 두고 글자만 바꾼다(넣고 빼면 읽어 주는 프로그램이 놓친다).
  * - 웹 폼 그대로(비밀번호 관리자가 알아보게): <form> · 이름표 · autocomplete(username · current-password / new-password).
  *   Enter는 게임 카드와 같다 — 다 맞으면 보내기(requestSubmit — 폼 보내기), 아니면 고칠 칸으로. 한글 조합 중의 Enter는 조합만 끝낸다.
  * - 성공하면 게임과 같은 로그인 기억(src/online/account.ts AccountState.set — 번호·닉네임 + 마지막 닉네임)을 쓰고 창을 닫은 뒤 onSignedIn.
@@ -28,6 +31,10 @@ export interface LoginDialogOptions {
    * 보내는 중에 창을 닫아 늦게 온 성공이면 거짓.
    */
   onSignedIn(account: AccountAnswer, shown: boolean): void;
+  /** 여는 단추를 눌렀을 때 열어도 되나(거짓이면 열지 않는다 — 다른 탭에서 이미 로그인해 다시 묻기만 할 때). */
+  beforeOpen?: () => boolean;
+  /** 창이 열리고 닫힐 때(첫 화면 사진 넘김 멈추기 등). */
+  onToggle?: (open: boolean) => void;
   now?: () => number;
 }
 
@@ -116,8 +123,7 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     for (const k of FIELDS) f[k].row.classList.toggle('is-quiet', !signup);
     dots.dataset.s = signup ? v.nickCheck.kind : 'idle';
     note.hidden = !signup;
-    error.textContent = v.error ?? '';
-    error.hidden = !v.error;
+    if (error.textContent !== (v.error ?? '')) error.textContent = v.error ?? '';
     const busy = v.busy;
     form.classList.toggle('is-busy', busy);
     for (const k of FIELDS) f[k].input.readOnly = busy;
@@ -153,12 +159,14 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     dialog.showModal();
     dialog.scrollTop = 0;
     f[c.firstField()].input.focus();
+    o.onToggle?.(true);
   };
 
   for (const a of doc.querySelectorAll<HTMLElement>('[data-login-open]')) {
     a.addEventListener('click', (e) => {
       if (!opensDialog(e)) return;
       e.preventDefault();
+      if (o.beforeOpen && !o.beforeOpen()) return;
       open(a);
     });
   }
@@ -168,7 +176,7 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     downOnBackdrop = e.target === dialog;
   });
   dialog.addEventListener('click', (e) => {
-    if (e.target === dialog && downOnBackdrop) dialog.close();
+    if (e.target === dialog && downOnBackdrop && !c.touched()) dialog.close();
     downOnBackdrop = false;
   });
   // Esc: 한글 조합 중이면 조합만 끝낸다(창을 닫지 않는다)
@@ -181,6 +189,7 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     const back = opener;
     opener = null;
     back?.focus({ preventScroll: true });
+    o.onToggle?.(false);
   });
 
   for (const k of FIELDS) {
@@ -194,7 +203,13 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     input.addEventListener('blur', () => c.leave(k));
   }
 
-  for (const m of MODES) tabs[m].addEventListener('click', () => c.setMode(m));
+  for (const m of MODES) {
+    tabs[m].addEventListener('click', (e) => {
+      c.setMode(m);
+      // 마우스로 누름(detail = 누른 횟수): 그 탭의 첫 빈칸으로. 키보드로 누른 click은 detail 0 — 탭에 그대로
+      if (e.detail > 0) f[c.firstField()].input.focus();
+    });
+  }
   q('[data-login-tabs]').addEventListener('keydown', (e) => {
     const ke = e as KeyboardEvent;
     const i = MODES.indexOf(dialog.dataset.mode as LoginMode);

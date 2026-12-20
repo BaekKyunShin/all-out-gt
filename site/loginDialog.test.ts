@@ -34,19 +34,20 @@ function fakeApi() {
 }
 
 /** 머리띠 「로그인」 · 내 기록 카드 「로그인」 + 창. last = 이 기기에서 마지막으로 로그인한 닉네임(null = 처음 온 기기). */
-function mount(last: string | null = ME.nickname) {
+function mount(last: string | null = ME.nickname, extra: { beforeOpen?: () => boolean } = {}) {
   document.body.innerHTML = `<a class="gnb__login" href="/play/?screen=account" data-login-open>로그인</a>
     <a class="records__login" href="/play/?screen=account" data-login-open>로그인</a>${markup}`;
   const storage = memory(last === null ? {} : { [LAST_NICK_KEY]: { nickname: last } });
   const api = fakeApi();
   const signedIn = vi.fn<(a: AccountAnswer, shown: boolean) => void>();
+  const toggled = vi.fn<(open: boolean) => void>();
   const dialog = document.querySelector<HTMLDialogElement>('[data-login-dialog]')!;
-  mountLogin({ dialog, storage, api, onSignedIn: signedIn });
+  mountLogin({ dialog, storage, api, onSignedIn: signedIn, onToggle: toggled, ...extra });
   const q = <T extends Element>(sel: string) => dialog.querySelector<T>(sel)!;
   const input = (k: 'nick' | 'password' | 'again') => q<HTMLInputElement>(`[data-login-input="${k}"]`);
   const tab = (k: 'login' | 'signup') => q<HTMLButtonElement>(`[data-login-tab="${k}"]`);
   const openers = [...document.querySelectorAll<HTMLAnchorElement>('[data-login-open]')];
-  return { dialog, storage, api, signedIn, q, input, tab, openers, submit: q<HTMLButtonElement>('[data-login-submit]'), error: q<HTMLElement>('[data-login-error]') };
+  return { dialog, storage, api, signedIn, toggled, q, input, tab, openers, submit: q<HTMLButtonElement>('[data-login-submit]'), error: q<HTMLElement>('[data-login-error]') };
 }
 
 const click = (el: Element, init: MouseEventInit = {}) => {
@@ -99,7 +100,10 @@ describe('mountLogin — 열고 닫기', () => {
     expect(m.q<HTMLElement>('[data-login-note]').hidden).toBe(true);
     expect(m.submit.textContent).toBe(SUBMIT_LABEL.login.idle);
     expect(m.submit.disabled).toBe(true);
-    expect(m.error.hidden).toBe(true);
+    // 실패 한 줄(alert)은 늘 DOM에 두고 글자만 바꾼다(넣고 빼면 읽어 주는 프로그램이 놓친다)
+    expect(m.error.hidden).toBe(false);
+    expect(m.error.textContent).toBe('');
+    expect(m.toggled).toHaveBeenLastCalledWith(true);
   });
 
   it('이 기기가 처음이면 닉네임 칸에 포커스. 내 기록 카드의 「로그인」도 같은 창', () => {
@@ -126,6 +130,28 @@ describe('mountLogin — 열고 닫기', () => {
     m.dialog.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     click(m.dialog);
     expect(m.dialog.open).toBe(false);
+    expect(m.toggled).toHaveBeenLastCalledWith(false);
+  });
+
+  it('칸에 무엇이든 쳤으면 바깥(배경) 누르기로 닫지 않는다(친 것을 잃지 않게) — 닫기 단추는 닫는다', () => {
+    const m = mount();
+    click(m.openers[0]!);
+    type(m.input('password'), 'abc');
+    m.dialog.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    click(m.dialog);
+    expect(m.dialog.open).toBe(true);
+    click(m.q('[data-login-close]'));
+    expect(m.dialog.open).toBe(false);
+  });
+
+  it('여는 쪽이 막으면(beforeOpen 거짓 — 다른 탭에서 이미 로그인) 창을 열지 않는다. 링크로도 가지 않는다', () => {
+    const beforeOpen = vi.fn(() => false);
+    const m = mount(ME.nickname, { beforeOpen });
+    const e = click(m.openers[0]!);
+    expect(beforeOpen).toHaveBeenCalledOnce();
+    expect(e.defaultPrevented).toBe(true);
+    expect(m.dialog.open).toBe(false);
+    expect(m.toggled).not.toHaveBeenCalled();
   });
 });
 
@@ -148,6 +174,18 @@ describe('mountLogin — 탭', () => {
     // 칸 아래 한 줄은 계정 만들기만(규칙 안내부터)
     expect(m.q('[data-login-hint="nick"]').textContent).toBe(ACCOUNT_TEXT.nickRule);
     expect(m.q('[data-login-hint="password"]').textContent).toBe(ACCOUNT_TEXT.passwordRule);
+  });
+
+  it('마우스로 탭을 누르면 그 탭의 첫 빈칸으로 초점, 키보드(Enter · Space — detail 0)로 누르면 탭에 그대로', () => {
+    const m = mount();
+    click(m.openers[0]!);
+    click(m.tab('signup'), { detail: 1 });
+    expect(document.activeElement).toBe(m.input('nick'));
+    m.tab('login').focus();
+    click(m.tab('login'));
+    expect(document.activeElement).toBe(m.tab('login'));
+    click(m.tab('login'), { detail: 1 });
+    expect(document.activeElement).toBe(m.input('password'));
   });
 
   it('← →로 탭을 오가고 포커스가 따라간다(소식 탭과 같은 손버릇)', () => {
@@ -227,13 +265,16 @@ describe('mountLogin — 보내기', () => {
     click(m.submit);
     await settle();
     expect(m.dialog.open).toBe(true);
-    expect(m.error.hidden).toBe(false);
     expect(m.error.textContent).toBe(ACCOUNT_TEXT.wrongLogin);
     expect(m.input('password').value).toBe('');
     // 단추가 꺼졌으니 초점은 고칠 칸으로
     expect(document.activeElement).toBe(m.input('password'));
     expect(m.storage.map.has(ACCOUNT_KEY)).toBe(false);
     expect(m.signedIn).not.toHaveBeenCalled();
+    // 다시 치면 그 한 줄은 글자만 비운다(자리는 그대로 DOM에)
+    type(m.input('password'), 'x');
+    expect(m.error.textContent).toBe('');
+    expect(m.error.isConnected).toBe(true);
   });
 
   it('보내는 중에 닫아도 늦게 온 성공은 로그인 기억을 쓰고 알린다(shown 거짓 — 초점은 옮기지 않는다)', async () => {

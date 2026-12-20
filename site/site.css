@@ -1726,10 +1726,14 @@ kbd {
 .login h2 {
   margin-bottom: 20px;
 }
+/* 닫기 단추는 제목 줄의 세로 가운데(제목 21px × 1.3 한 줄, 위 여백 28px). */
+.login .sheet__close {
+  top: 20px;
+}
+/* 두 칸 사이 틈 없이 — 바닥 헤어라인이 한 줄로 이어진다. */
 .login__seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
   margin-bottom: 24px;
 }
 .login__seg button {
@@ -1773,15 +1777,17 @@ kbd {
 .login__seg [aria-selected='true']::after {
   transform: scaleX(1);
 }
-.login__seg button:hover,
+/* 마우스는 옅은 바탕만(바닥 막대는 그대로). 흰 판 = 지금 여기(키보드 초점) 한 곳 — 입력칸의 흰 판과 겹쳐 둘이 되지 않게. */
+.login__seg button:hover {
+  background: rgba(242, 244, 247, 0.06);
+  color: var(--text-1);
+}
 .login__seg button:focus-visible {
   outline: none;
   background: var(--text-1);
   color: var(--bg);
 }
 /* 흰 판이 받치는 동안 바닥 줄은 판에 묻힌다. */
-.login__seg button:hover::before,
-.login__seg button:hover::after,
 .login__seg button:focus-visible::before,
 .login__seg button:focus-visible::after {
   opacity: 0;
@@ -1811,7 +1817,8 @@ kbd {
   border: 0;
   border-radius: 2px;
   background: rgba(242, 244, 247, 0.05);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  /* 테두리는 바탕 대비 3:1 이상(--line-3) — 칸이 어디인지 보이게 */
+  box-shadow: inset 0 0 0 1px var(--line-3);
   color: var(--text-1);
   font: inherit;
   font-size: 16px;
@@ -1831,7 +1838,7 @@ kbd {
   letter-spacing: 0.12em;
 }
 .login__input:hover {
-  box-shadow: inset 0 0 0 1px var(--line-3);
+  box-shadow: inset 0 0 0 1px var(--text-3);
 }
 .login__input:focus,
 .login__input:focus-visible {
@@ -1845,7 +1852,7 @@ kbd {
 .login__input:-webkit-autofill {
   -webkit-text-fill-color: var(--text-1);
   box-shadow:
-    inset 0 0 0 1px var(--line-2),
+    inset 0 0 0 1px var(--line-3),
     inset 0 0 0 48px #1c1f24;
 }
 .login__input:-webkit-autofill:focus {
@@ -1935,8 +1942,6 @@ kbd {
   stroke-linejoin: round;
 }
 .login__note {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
   color: var(--text-3);
   font-size: 13px;
   line-height: 1.5;
@@ -1947,6 +1952,10 @@ kbd {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.45;
+}
+/* 한 줄은 늘 DOM에 있다(읽어 주는 alert) — 빈 동안은 자리를 잡지 않는다. */
+.login__error:empty {
+  margin-top: 0;
 }
 /* 주 행동: 옅은 판 + 왼쪽 빨간 띠(창에서 하나뿐인 빨강). 마우스·포커스는 흰 판(띠는 그대로). 보낼 수 없으면 흐리게, 보내는 동안은 바닥에 진행 막대. */
 .login__submit {
@@ -1985,6 +1994,7 @@ kbd {
   color: var(--bg);
 }
 .login__submit:disabled {
+  background: rgba(242, 244, 247, 0.03);
   color: var(--text-3);
   cursor: not-allowed;
 }
@@ -2017,6 +2027,37 @@ kbd {
 @media (max-width: 480px) {
   .login__in {
     padding: 24px 20px 20px;
+  }
+}
+/* 낮은 화면(1366×768 노트북 — 창 안 높이 ≈ 620px): 계정 만들기 + 실패 한 줄까지 단추가 잘리지 않게 촘촘하게. */
+@media (max-height: 760px) {
+  .login__in {
+    padding: 20px 24px;
+  }
+  .login h2 {
+    margin-bottom: 12px;
+  }
+  .login .sheet__close {
+    top: 12px;
+  }
+  .login__seg {
+    margin-bottom: 16px;
+  }
+  .login__seg button {
+    min-height: 40px;
+  }
+  .login__input {
+    height: 44px;
+  }
+  .login__panel {
+    gap: 12px;
+  }
+  .login__field {
+    gap: 6px;
+  }
+  .login__submit {
+    min-height: 48px;
+    margin-top: 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -80,6 +80,8 @@ export interface LoginController {
   enterTarget(current?: CardField | 'submit'): CardField | 'submit' | null;
   /** 처음 포커스할 칸(비어 있는 첫 칸). */
   firstField(): CardField;
+  /** 연 뒤 무엇이든 쳤나(닉네임을 연 때와 다르게 · 비밀번호나 확인 칸에 글자) — 바깥 누르기로 닫지 않는다(친 것을 잃지 않게). */
+  touched(): boolean;
   submit(): Promise<SubmitOutcome>;
 }
 
@@ -101,6 +103,8 @@ export function loginController(deps: LoginDeps): LoginController {
   let v = blank('login', '');
   /** 연 때 읽은 마지막 닉네임(탭을 오갈 때 다시 채우기). */
   let last: string | undefined;
+  /** 연 때 닉네임 칸의 글자(미리 채운 것 — touched의 기준). */
+  let startNick = '';
   /** 열려 있다(닫히면 늦은 답·타이머가 창을 건드리지 않는다). */
   let alive = false;
   /** 열 때마다 오른다 — 닫기 전에 보낸 요청의 늦은 실패가 새로 연 창에 붙지 않게. */
@@ -183,6 +187,7 @@ export function loginController(deps: LoginDeps): LoginController {
       last = deps.lastNickname();
       const start = openCard({ kind: 'login', tab: 'login' }, last);
       v = blank(start.mode === 'signup' ? 'signup' : 'login', start.nick);
+      startNick = start.nick;
       syncLock();
       render();
     },
@@ -232,6 +237,9 @@ export function loginController(deps: LoginDeps): LoginController {
     },
     firstField() {
       return firstEmpty(form());
+    },
+    touched() {
+      return v.nick !== startNick || v.password !== '' || v.again !== '';
     },
     async submit() {
       if (!alive || v.busy || !canSubmit(form())) return 'ignored';

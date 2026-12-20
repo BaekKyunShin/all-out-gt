@@ -179,13 +179,24 @@ export interface AuthOptions {
  * 로그인 상태를 html에 달고, 바뀔 때마다 onChange를 부른다(처음 한 번 포함 — 받는 중이면 세션 없이).
  * refresh는 다시 묻는다(뒤로 가기로 돌아왔을 때 — 게임에서 로그인·기록이 바뀌었을 수 있다): 로그인 후 꼴은 답이 올 때까지 그대로 두고,
  * 늦게 온 옛 답은 버린다. logout은 signOut이 성공했을 때만 로그인 전으로(돌려주는 값 = 성공).
+ * signedInElsewhere는 마지막으로 물은 뒤 로그인 기억이 새로 생기거나 다른 계정으로 바뀌었나(다른 탭·게임에서 로그인 — 로그인 창을 열지 말고 다시 물을 때).
+ * 서버 로그인이 풀린 채 남은 같은 기억(401)이나 사라진 기억은 아니다 — 그때는 로그인 창을 연다.
  */
-export function initAuth(onChange: (s: Session | null) => void, opts: AuthOptions): { refresh: () => void; logout: () => Promise<boolean> } {
+export function initAuth(
+  onChange: (s: Session | null) => void,
+  opts: AuthOptions,
+): { refresh: () => void; logout: () => Promise<boolean>; signedInElsewhere: () => boolean } {
   const { storage, ask, fetchFn = defaultFetch, root = document.documentElement } = opts;
   root.dataset.authLive = '';
   let state: 'out' | 'loading' | 'in' | undefined;
   /** 물을 때마다 오른다 — 답은 마지막에 물은 것만 쓴다. */
   let asked = 0;
+  /** 마지막으로 물을 때의 로그인 기억(번호:닉네임 — 없으면 빈 글자). */
+  let askedWith = '';
+  const memoryKey = (): string => {
+    const a = rememberedAccount(storage);
+    return a ? `${a.id}:${a.nickname}` : '';
+  };
   const apply = (next: Session | null | 'loading'): void => {
     state = next === 'loading' ? 'loading' : next ? 'in' : 'out';
     root.dataset.auth = state;
@@ -193,6 +204,7 @@ export function initAuth(onChange: (s: Session | null) => void, opts: AuthOption
   };
   const refresh = (): void => {
     const n = ++asked;
+    askedWith = memoryKey();
     const asking = ask ? getSession(storage, fetchFn) : null;
     if (!asking) return apply(null);
     if (state === undefined || state === 'out') apply('loading');
@@ -207,9 +219,14 @@ export function initAuth(onChange: (s: Session | null) => void, opts: AuthOption
       const ok = await signOut(storage, fetchFn);
       if (ok) {
         asked++;
+        askedWith = '';
         apply(null);
       }
       return ok;
+    },
+    signedInElsewhere: () => {
+      const now = memoryKey();
+      return now !== '' && now !== askedWith;
     },
   };
 }
