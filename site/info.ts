@@ -4,7 +4,7 @@
  * - 여는 링크는 `#info-…` 주소라 스크립트가 없어도 그 자리로 가서 펼쳐진다(site.css :target).
  * - showModal()이 뒤쪽을 막고 Esc로 닫힌다. 닫히면 연 버튼으로 초점을 돌려준다.
  *
- * 버그 제보 보내는 곳은 빌드 설정 VITE_BUG_FORM_ENDPOINT(Formspree 폼 주소처럼 폼 데이터를 POST로 받는 https 주소).
+ * 버그 제보 보내는 곳은 빌드 설정 VITE_BUG_FORM_ENDPOINT(폼 데이터를 POST로 받는 https 주소 — 지금은 Formspree 폼, 값은 .env.production).
  * 비어 있으면 보내기 버튼이 꺼진 채로 「제보 접수는 곧 열려요」만 보이고, 아무 데도 보내지 않는다.
  */
 
