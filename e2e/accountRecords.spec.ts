@@ -175,7 +175,7 @@ function ticksOf(text: string): number {
  * 프레임마다 타워 시각으로 게임이 돈 틱 수를 읽어 그림자 판을 따라 돌린다(게임은 키를 프레임 처음에 읽으므로 그 프레임의 틱은 그 키로 돈다).
  * 결정론이라 그림자 판의 차가 곧 게임의 차여서, 실제 시간으로 키를 누를 때처럼 어긋나 벽에 박히지 않는다. 주행은 맥 GPU에서 10초 남짓.
  */
-test('실제 키 입력(page.keyboard)으로 한 바퀴 → 서버가 조작 기록을 다시 달려 받는다: 결과 판 랭킹 「1위로 등장」 @gpu', async ({ page }) => {
+test('실제 키 입력(page.keyboard)으로 한 바퀴 → 서버가 조작 기록을 다시 달려 받는다: 결과 판 랭킹 「1위 NEW」 @gpu', async ({ page }) => {
   test.setTimeout(300_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 960, height: 540 });
@@ -239,7 +239,8 @@ test('실제 키 입력(page.keyboard)으로 한 바퀴 → 서버가 조작 기
   expect(await posted.json()).toMatchObject({ lapMs: lap.lapMs, improved: true, rank: 1, total: 1 });
   await expect(result).toHaveAttribute('data-rank', 'rank', { timeout: 20_000 });
   await expect(result.locator('.ol-rank__n')).toHaveText('1');
-  await expect(result.locator('.ol-rank__u')).toHaveText('위로 등장');
+  await expect(result.locator('.ol-rank__u')).toHaveText('위');
+  await expect(result.locator('.ol-rank__new')).toHaveText('NEW');
   const board = (await (await page.request.get('/api/board?track=coast&surface=dry')).json()) as Board;
   expect(board.top.find((r) => r.nickname === me.nickname)?.lapMs).toBe(lap.lapMs);
   expect(errors).toEqual([]);

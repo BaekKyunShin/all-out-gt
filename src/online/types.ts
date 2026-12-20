@@ -44,7 +44,7 @@ export interface SubmitAnswer {
   /** 이 차로 낸 내 최고가 바뀌었는가(같거나 느리면 거짓 — 순위표는 그대로). */
   improved: boolean;
   rank: number;
-  /** 올리기 전 순위(같은 랭킹 — 이 코스에 기록이 처음이면 없다: 「12위로 등장」, 설계 2-0). */
+  /** 올리기 전 순위(같은 랭킹 — 이 코스에 기록이 처음이면 없다: 「12위」 + NEW, 설계 2-0). */
   prevRank?: number;
   total: number;
 }
