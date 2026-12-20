@@ -59,12 +59,23 @@ describe('로딩 화면 그늘 — 타이틀 화면 그늘과 같은 값', () =>
 
 describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () => {
   /** 사진 자리를 흉내 낸 문서에서 index.html의 인라인 스크립트를 돌린다. fire(종류, 시각)로 받기가 끝난 때를 정한다. */
-  function run(complete: boolean, naturalWidth = complete ? 2560 : 0): { cls: Set<string>; fire(type: 'load' | 'error', at: number): void } {
+  function run(
+    complete: boolean,
+    naturalWidth = complete ? 2560 : 0,
+  ): { cls: Set<string>; options: Map<string, unknown>; fire(type: 'load' | 'error', at: number): void } {
     const code = [...game.querySelectorAll('script:not([src])')].map((s) => s.textContent!).find((c) => c.includes("'boot-art'"))!;
     expect(code).toBeDefined();
     const cls = new Set<string>();
     const listeners = new Map<string, () => void>();
-    const img = { complete, naturalWidth, addEventListener: (type: string, fn: () => void) => listeners.set(type, fn) };
+    const options = new Map<string, unknown>();
+    const img = {
+      complete,
+      naturalWidth,
+      addEventListener: (type: string, fn: () => void, opts?: unknown) => {
+        listeners.set(type, fn);
+        options.set(type, opts);
+      },
+    };
     const art = { classList: { add: (c: string) => cls.add(c), remove: (c: string) => cls.delete(c) }, querySelector: () => img };
     let now = 0;
     runInNewContext(code, {
@@ -73,6 +84,7 @@ describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () 
     });
     return {
       cls,
+      options,
       fire(type, at) {
         now = at;
         listeners.get(type)?.();
@@ -89,6 +101,10 @@ describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () 
     expect([...r.cls]).toEqual(['is-wait']);
     r.fire('load', 149);
     expect([...r.cls]).toEqual([]);
+  });
+
+  it('받기 끝을 한 번만 듣는다', () => {
+    expect(run(false).options.get('load')).toEqual({ once: true });
   });
 
   it('그보다 늦게 오면 0.2초에 서서히 나타난다(is-late)', () => {
