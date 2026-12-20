@@ -79,7 +79,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(watchBoot);
 });
 
-test('게임 스크립트가 돌기 전, 첫 그림부터 로고와 흐르는 막대가 선다(빈 화면 없음)', async ({ page }) => {
+test('게임 스크립트가 돌기 전, 첫 그림부터 로고와 흐르는 막대가 선다(빈 화면 없음) @smoke', async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
   await page.route(GAME_JS, async (route) => {
@@ -105,7 +105,7 @@ test('게임 스크립트가 돌기 전, 첫 그림부터 로고와 흐르는 �
   await expect(page.locator('.mn-title')).toBeVisible();
 });
 
-test('타이틀은 같은 자리의 로고를 연출 없이 넘겨받고, 막대는 장면이 밝아지기 시작할 때까지 남았다가 걷힌다', async ({ page }) => {
+test('타이틀은 같은 자리의 로고를 연출 없이 넘겨받고, 막대는 장면이 밝아지기 시작할 때까지 남았다가 걷힌다 @smoke', async ({ page }) => {
   await page.goto('/play/?quality=low');
   await expect(page.locator('.mn-title__logo.is-in')).toBeVisible();
   const h = (await watched(page)).handoff!;
