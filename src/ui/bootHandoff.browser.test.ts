@@ -26,7 +26,7 @@ const shown = (): Promise<void> =>
     if (!m.$('.mn-title__logo.is-in')) throw new Error('로고가 아직 나타나지 않았다');
   });
 const visible = (el: Element): boolean => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-const bootLogo = (): HTMLElement => boot!.boot.querySelector<HTMLElement>('.boot-mark img')!;
+const bootLogo = (): HTMLImageElement => boot!.boot.querySelector<HTMLImageElement>('.boot-mark img')!;
 const bootBar = (): HTMLElement => boot!.boot.querySelector<HTMLElement>('.boot-bar')!;
 
 describe('첫 화면 로딩 → 타이틀 로고 넘겨받기', () => {
@@ -42,6 +42,25 @@ describe('첫 화면 로딩 → 타이틀 로고 넘겨받기', () => {
     expect(visible(bootLogo())).toBe(false);
     expect(visible(bootBar())).toBe(true);
     expect(getComputedStyle(boot!.boot).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  });
+
+  it('로딩 화면이 같은 로고 그림을 받아 두었으면 load를 기다리지 않고 타이틀이 선 그 작업 안에서 넘겨받는다 — 그 사이 한 프레임이라도 그려지면 그늘이 두 겹으로 짙어진다', async () => {
+    await vi.waitFor(() => {
+      if (!bootLogo().complete || bootLogo().naturalWidth === 0) throw new Error('로딩 화면 로고를 아직 받지 못했다');
+    });
+    const shade = getComputedStyle(boot!.boot).backgroundImage;
+    m.menu.show('title');
+    // 기다리지 않고(같은 작업 안) 바로.
+    const box = m.$('.mn-title__logo')!;
+    expect(box.classList.contains('is-in')).toBe(true);
+    expect(box.classList.contains('is-handoff')).toBe(true);
+    expect(boot!.boot.classList.contains('is-bar')).toBe(true);
+    // 그늘을 내주면 같은 그늘을 타이틀 화면이 그 자리에 세운다(로고 뒤 밝기가 그대로).
+    expect(getComputedStyle(boot!.boot).backgroundImage).toBe('none');
+    expect(getComputedStyle(m.root(), '::before').backgroundImage).toBe(shade);
+    // 뒤늦게 오는 load가 다시 하지 않는다.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(box.getAnimations()).toHaveLength(0);
   });
 
   it.each([
