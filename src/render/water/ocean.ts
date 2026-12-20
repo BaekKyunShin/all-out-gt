@@ -183,7 +183,7 @@ export function buildOcean(opts: OceanOptions): Ocean {
   const normalSlot = { value: placeholder(128, 128, 255) as Texture };
   const foamSlot = { value: placeholder(0, 0, 0) as Texture };
   const unuse = [
-    useSharedTexture(ASSET('ocean_normal.png'), (t) => (normalSlot.value = t)),
+    useSharedTexture(ASSET('ocean_normal.jpg'), (t) => (normalSlot.value = t)),
     useSharedTexture(ASSET('ocean_foam.png'), (t) => (foamSlot.value = t)),
   ];
 
