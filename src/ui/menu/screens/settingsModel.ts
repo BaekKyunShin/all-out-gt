@@ -18,16 +18,16 @@ export { ASSIST_SETS };
 
 /** 장치마다 무엇을 돕는지(`src/sim/vehicle/vehicle.ts`의 보조 코드 그대로). */
 const ASSIST_SYSTEMS: readonly { key: AssistKey; name: string; what: string }[] = [
-  { key: 'abs', name: 'ABS', what: '급제동해도 바퀴가 잠기지 않아 조향이 듣습니다' },
+  { key: 'abs', name: 'ABS', what: '급제동해도 바퀴가 잠기지 않아 방향을 틀 수 있습니다' },
   { key: 'traction', name: '구동력 제어', what: '가속할 때 바퀴가 헛돌지 않게 힘을 줄입니다' },
   { key: 'stability', name: '자세 제어', what: '차가 돌기 시작하면 출력을 줄이고 자세를 바로잡습니다' },
-  { key: 'drift', name: '드리프트 보조', what: '핸드브레이크나 브레이크 탭으로 걸고, 각을 잡아 줍니다' },
+  { key: 'drift', name: '드리프트 보조', what: 'Space나 브레이크를 짧게 눌러 드리프트를 걸면 각을 잡아 줍니다' },
 ];
 
 const ASSIST_SUMMARY: Readonly<Record<AssistLevel, string>> = {
-  0: '제동·가속·코너에서 차가 미끄러지지 않게 모두 잡아 줍니다. 드리프트는 핸드브레이크나 브레이크 탭으로 겁니다.',
-  1: '구동력 제어와 자세 제어를 끕니다. 가속 페달을 깊게 밟으면 뒤가 미끄러질 수 있고, 드리프트 각은 계속 잡아 줍니다.',
-  2: '보조 없이 달립니다. 급제동하면 바퀴가 잠겨 조향이 듣지 않고, 미끄러진 차는 직접 잡아야 합니다.',
+  0: '제동·가속·코너에서 차가 미끄러지지 않게 모두 잡아 줍니다. 드리프트는 Space나 브레이크를 짧게 눌러 겁니다.',
+  1: '구동력 제어와 자세 제어를 끕니다. 코너에서 가속하면 뒤가 미끄러질 수 있고, 드리프트 각은 계속 잡아 줍니다.',
+  2: '보조 없이 달립니다. 급제동하면 바퀴가 잠겨 방향을 틀 수 없고, 미끄러진 차는 직접 잡아야 합니다.',
 };
 
 export interface AssistSystem {
@@ -50,12 +50,12 @@ export function assistDetail(level: AssistLevel): AssistDetail {
 }
 
 const QUALITY_LEAD: Readonly<Record<QualityChoice, string>> = {
-  low: '가장 가볍습니다. 그림자와 장식을 줄이고 주변 그림자(AO)를 끕니다.',
-  medium: '화질과 속도의 균형입니다.',
+  low: 'PC 부담이 가장 적습니다. 그림자와 장식을 줄입니다.',
+  medium: '화질과 부드러움을 적당히 맞춥니다.',
   high: '가장 선명합니다.',
 };
 
-/** 설명 칸 표의 한 줄: 이름 · 그것이 무엇인지 · 이 단계의 값. */
+/** 설명 칸 표의 한 줄: 이름 · 그것이 무엇인지(「얼마나 …지」 한 꼴) · 이 단계의 값. */
 export interface DetailLine {
   name: string;
   what: string;
@@ -91,9 +91,9 @@ export function qualityDetail(level: QualityChoice, devicePixelRatio: number): Q
   return {
     summary: `${QUALITY_LEAD[level]} ${follow}`,
     lines: [
-      { name: '해상도', what: '화면 픽셀 하나를 몇 배로 그리는지', value: top > bottom ? `최대 ${ratio(top)}×` : `${ratio(top)}×` },
-      { name: '계단 제거', what: '물체 가장자리의 계단 현상을 줄입니다', value: q.msaa > 0 ? `MSAA ${q.msaa}×` : '끔' },
-      { name: '그림자', what: '그림자 지도 크기. 클수록 가장자리가 또렷합니다', value: String(q.shadowMapSize) },
+      { name: '해상도', what: '화면을 얼마나 촘촘히 그리는지', value: top > bottom ? `최대 ${ratio(top)}×` : `${ratio(top)}×` },
+      { name: '계단 제거', what: '물체 가장자리가 얼마나 매끄러운지', value: q.msaa > 0 ? `MSAA ${q.msaa}×` : '끔' },
+      { name: '그림자', what: '그림자 경계가 얼마나 또렷한지', value: String(q.shadowMapSize) },
       { name: '장식 밀도', what: '건물·가로수·소품을 얼마나 촘촘히 세우는지', value: `${Math.round(q.sceneryDensity * 100)}%` },
     ],
     auto,

@@ -173,6 +173,8 @@
 .mn-set__lmid {
   font-size: var(--fs-14);
   line-height: 1.35;
+  /* 두 줄이 되면 길이를 고르게(「있습니다」 한 낱말만 다음 줄로 떨어지지 않게 — 설명 문장 .mn-set__summary와 같다). */
+  text-wrap: balance;
   color: var(--mute);
 }
 .mn-set__lvalue {

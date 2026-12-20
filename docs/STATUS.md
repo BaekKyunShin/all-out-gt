@@ -160,7 +160,7 @@
 | 추정 | 1080p 높음 기준 GTX 1060·라데온 780M급이 '약간 버벅' 경계, 인텔 UHD 620/630·Iris Xe 내장은 확실히 버벅. 배율 1 화면은 해상도 자동 조절이 MSAA 4→2 한 단계뿐 | 설계 0-1절 |
 | 측정 | 첫 화면 가림막 아래에서 장면을 그리지 않은 rAF 간격으로 화면 주기를 재고(±12% 안에 셋 이상 모인 가장 짧은 간격 — WebKit의 늦은 프레임 뒤 짧은 간격에 속지 않게, 가장 짧은 것이 셋 모이면 바로 끝), 조용한 메뉴 프레임 4초의 rAF 간격 평균을 낸다. 재는 중 창 크기가 바뀌면 이번 실행은 그만둔다. GPU 타이머는 이 맥(ANGLE-Metal)에서 실제보다 크게 나와 쓰지 않는다 | `src/app/perfProbe.ts`, `framePeriod.ts`, `Game.ts`(`perfQuiet`·`samplePeriod`) |
 | 판정 | 평균 간격 ≥ 1.25 × max(화면 주기, 16.7ms)면 '낮음'을 권한다(60Hz 이상 화면에서 주사율과 상관없이 메뉴 약 48fps 미만). 30Hz 상한(절전 모드)·50Hz 화면의 빠른 PC, 75·85·120Hz에서 60fps 넘게 도는 PC는 묻지 않는다. 경계 PC(메뉴 48~60fps)는 일부러 묻지 않는다 | `src/app/qualityAdvice.ts` |
-| 안내 | 처음 '출발'을 누를 때 한 번, 화면 가운데 창(낮추고 출발 / 그대로 출발, Esc는 레이스 설정으로). 답하거나 설정에서 품질을 직접 바꾸면 다시 묻지 않는다(`settings.qualityCheck`) | `src/ui/menu/screens/quality.ts`·`qualityModel.ts`, `src/save/store.ts` |
+| 안내 | 처음 '출발'을 누를 때 한 번, 화면 가운데 창(「낮음·중간으로 바꾸고 출발」 / 「그대로 출발」, Esc는 레이스 설정으로). 답하거나 설정에서 품질을 직접 바꾸면 다시 묻지 않는다(`settings.qualityCheck`) | `src/ui/menu/screens/quality.ts`·`qualityModel.ts`, `src/save/store.ts` |
 | 적용 | 낮추면 저장 → 세션 표시 → 새로 고침 → 메뉴 없이 마지막 설정으로 바로 출발(가운데 '다시 불러오는 중' 한 줄). 저장소가 아예 없으면 재지도 묻지도 않고, 쓰다가 실패하면 다시 열지 않고 지금 품질로 출발 | `src/app/App.ts`, `quickStart.ts`, `src/ui/loadingNote.ts` |
 | 시험 | 판정·표본·화면 주기 단위 시험, 안내 창 브라우저 시험, E2E 3개(`perfcheck=slow` 낮추기·그대로, 기본 흐름에서 빠른 PC는 안 묻기) | `e2e/quality.spec.ts` |
 
