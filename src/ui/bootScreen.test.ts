@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterFirstPaint, supportsWebGL2, type PaintClock } from './bootScreen';
+import { ART_WAIT_MS, afterFirstPaint, artReady, supportsWebGL2, type PaintClock } from './bootScreen';
 
 /** 시계 흉내: rAF·setTimeout을 부른 순서대로 쌓아 두고, 시험이 하나씩 돌린다. */
 function fakeClock(): PaintClock & { frame(): void; elapse(ms: number): void; pending(): number } {
@@ -57,6 +57,106 @@ describe('afterFirstPaint — 무거운 시작을 첫 그림(로딩 화면) 뒤�
     // 뒤늦게 rAF가 돌아도 다시 부르지 않는다.
     clock.frame();
     expect(calls).toBe(1);
+  });
+});
+
+describe('afterFirstPaint 문(gate) — 무거운 시작 전에 사진을 기다리기', () => {
+  /** 마이크로태스크를 모두 돌린다(약속이 풀린 뒤의 then). */
+  const settle = (): Promise<void> => new Promise((r) => setImmediate(r));
+  /** 시험이 직접 푸는 약속. */
+  function deferred(): { promise: Promise<void>; resolve(): void; reject(): void } {
+    let resolve!: () => void;
+    let reject!: () => void;
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = () => rej(new Error('못 받음'));
+    });
+    return { promise, resolve, reject };
+  }
+
+  it('문이 열리기 전에는 그림이 그려져도·대비 시간이 지나도 부르지 않고, 열린 뒤 다음 그림 뒤에 한 번 부른다(사진이 먼저 그려진다)', async () => {
+    const clock = fakeClock();
+    const gate = deferred();
+    let calls = 0;
+    afterFirstPaint(() => calls++, clock, 100, gate.promise);
+    clock.frame();
+    clock.elapse(1000);
+    clock.frame();
+    expect(calls).toBe(0);
+    gate.resolve();
+    await settle();
+    expect(calls).toBe(0);
+    clock.frame();
+    expect(calls).toBe(1);
+    clock.elapse(1000);
+    clock.frame();
+    expect(calls).toBe(1);
+  });
+
+  it('문이 거절돼도(사진을 못 받음) 시작한다 — rAF가 돌지 않으면 대비 시간 뒤에', async () => {
+    const clock = fakeClock();
+    const gate = deferred();
+    let calls = 0;
+    afterFirstPaint(() => calls++, clock, 100, gate.promise);
+    gate.reject();
+    await settle();
+    clock.elapse(100);
+    expect(calls).toBe(1);
+  });
+});
+
+describe('artReady — 사진을 그릴 준비(decode)를 길어야 정한 시간만 기다린다', () => {
+  const settle = (): Promise<void> => new Promise((r) => setImmediate(r));
+  /** 끝날 때를 시험이 정하는 decode. */
+  function fakeImg(): { img: { decode(): Promise<void> }; done(): void; fail(): void } {
+    let done!: () => void;
+    let fail!: () => void;
+    const p = new Promise<void>((res, rej) => {
+      done = res;
+      fail = () => rej(new Error('decode 실패'));
+    });
+    return { img: { decode: () => p }, done, fail };
+  }
+  /** 약속이 풀렸는가(마이크로태스크를 돌린 뒤). */
+  async function isSettled(p: Promise<void>): Promise<boolean> {
+    let out = false;
+    void p.then(() => (out = true));
+    await settle();
+    return out;
+  }
+
+  it('기다리는 시간은 250ms', () => {
+    expect(ART_WAIT_MS).toBe(250);
+  });
+
+  it('decode가 끝나면 풀린다', async () => {
+    const clock = fakeClock();
+    const f = fakeImg();
+    const p = artReady(f.img, ART_WAIT_MS, clock);
+    expect(await isSettled(p)).toBe(false);
+    f.done();
+    expect(await isSettled(p)).toBe(true);
+  });
+
+  it('decode가 실패해도(못 받음 · 깨진 사진) 풀린다 — 거절하지 않는다', async () => {
+    const f = fakeImg();
+    const p = artReady(f.img, ART_WAIT_MS, fakeClock());
+    f.fail();
+    await expect(p).resolves.toBeUndefined();
+  });
+
+  it('정한 시간이 지나도 안 오면 그만 기다린다(느린 망 — 사진은 늦게 서서히 나타난다)', async () => {
+    const clock = fakeClock();
+    const p = artReady(fakeImg().img, ART_WAIT_MS, clock);
+    clock.elapse(ART_WAIT_MS - 1);
+    expect(await isSettled(p)).toBe(false);
+    clock.elapse(1);
+    expect(await isSettled(p)).toBe(true);
+  });
+
+  it('사진 자리가 없거나(개발용 lab 페이지) decode가 없는 브라우저면 곧바로', async () => {
+    expect(await isSettled(artReady(null, ART_WAIT_MS, fakeClock()))).toBe(true);
+    expect(await isSettled(artReady({} as { decode(): Promise<void> }, ART_WAIT_MS, fakeClock()))).toBe(true);
   });
 });
 

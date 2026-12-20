@@ -15,6 +15,8 @@ export const BOOT_ART_ID = 'boot-art';
 export const BOOT_FADE_MS = 300;
 /** rAF가 돌지 않을 때(숨은 탭 · rAF를 쥔 캡처 스크립트) 이만큼(ms) 뒤에 시작한다. */
 export const BOOT_FALLBACK_MS = 100;
+/** 무거운 시작 전에 사진을 길어야 이만큼(ms) 기다린다(그 뒤에 오면 무거운 시작이 끝날 때 서서히 나타난다). */
+export const ART_WAIT_MS = 250;
 
 export class BootScreen {
   private readonly el: HTMLElement;
@@ -170,14 +172,34 @@ const browserClock: PaintClock = {
 /**
  * fn을 다음 그림 뒤에 한 번 부른다: 그 그림에 로딩 화면이 먼저 서고 막대 애니메이션이 합성기에 올라간 뒤에 무거운 시작을 한다
  * (같은 프레임의 rAF 다음 작업 — 그 프레임을 그린 뒤). rAF가 돌지 않으면(숨은 탭 · rAF를 쥔 캡처 스크립트) fallbackMs 뒤에. 먼저 온 쪽 한 번.
+ * gate가 있으면 그것이 끝난(풀리거나 거절된) 뒤의 다음 그림을 기다린다 — 사진(artReady)이 무거운 시작 전에 그려진다
+ * (그 동안 도착하면 주 스레드가 멈춰 그려지지 않는다).
  */
-export function afterFirstPaint(fn: () => void, clock: PaintClock = browserClock, fallbackMs = BOOT_FALLBACK_MS): void {
+export function afterFirstPaint(fn: () => void, clock: PaintClock = browserClock, fallbackMs = BOOT_FALLBACK_MS, gate?: PromiseLike<unknown>): void {
   let done = false;
   const run = (): void => {
     if (done) return;
     done = true;
     fn();
   };
-  clock.raf(() => clock.timeout(run, 0));
-  clock.timeout(run, fallbackMs);
+  const afterPaint = (): void => {
+    clock.raf(() => clock.timeout(run, 0));
+    clock.timeout(run, fallbackMs);
+  };
+  if (gate) gate.then(afterPaint, afterPaint);
+  else afterPaint();
+}
+
+/**
+ * 사진을 그릴 준비가 되면(decode) 풀리는 약속 — 길어야 ms까지. 못 받거나 깨졌어도 풀린다(거절하지 않는다).
+ * 사진 자리가 없거나(개발용 lab 페이지) decode가 없는 브라우저면 곧바로.
+ */
+export function artReady(img: { decode?(): Promise<void> } | null | undefined, ms = ART_WAIT_MS, clock: Pick<PaintClock, 'timeout'> = browserClock): Promise<void> {
+  if (typeof img?.decode !== 'function') return Promise.resolve();
+  const decoding = img.decode();
+  return new Promise<void>((resolve) => {
+    const done = (): void => resolve();
+    clock.timeout(done, ms);
+    decoding.then(done, done);
+  });
 }
