@@ -49,17 +49,22 @@ describe('첫 화면 로딩 → 타이틀 로고 넘겨받기', () => {
       if (!bootLogo().complete || bootLogo().naturalWidth === 0) throw new Error('로딩 화면 로고를 아직 받지 못했다');
     });
     const shade = getComputedStyle(boot!.boot).backgroundImage;
+    const handOff = vi.spyOn(bootScreen()!, 'handOffLogo');
     m.menu.show('title');
     // 기다리지 않고(같은 작업 안) 바로.
     const box = m.$('.mn-title__logo')!;
+    // 타이틀의 load 듣기 다음에 거는 듣기 — 뒤늦은 load가 지나간 뒤를 잰다.
+    const loaded = new Promise((r) => m.$<HTMLImageElement>('.mn-title__logo img')!.addEventListener('load', r, { once: true }));
     expect(box.classList.contains('is-in')).toBe(true);
     expect(box.classList.contains('is-handoff')).toBe(true);
     expect(boot!.boot.classList.contains('is-bar')).toBe(true);
     // 그늘을 내주면 같은 그늘을 타이틀 화면이 그 자리에 세운다(로고 뒤 밝기가 그대로).
     expect(getComputedStyle(boot!.boot).backgroundImage).toBe('none');
     expect(getComputedStyle(m.root(), '::before').backgroundImage).toBe(shade);
-    // 뒤늦게 오는 load가 다시 하지 않는다.
-    await new Promise((r) => setTimeout(r, 50));
+    expect(handOff).toHaveBeenCalledTimes(1);
+    // 뒤늦게 오는 load가 다시 하지 않는다(넘겨받기를 다시 묻지 않는다).
+    await loaded;
+    expect(handOff).toHaveBeenCalledTimes(1);
     expect(box.getAnimations()).toHaveLength(0);
   });
 
