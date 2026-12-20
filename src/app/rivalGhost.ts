@@ -1,5 +1,5 @@
 import { slotKey } from '../data/challenge';
-import type { ApiResult, BoardCourse, RivalQuery } from '../online/api';
+import type { ApiFailure, ApiResult, BoardCourse, RivalQuery } from '../online/api';
 import { nickKey } from '../online/nickname';
 import type { RivalAnswer, RivalRow } from '../online/types';
 import { serverEntry, type GhostEntry } from '../save/ghostStore';
@@ -50,21 +50,25 @@ interface Selection {
   rebuild?: GhostRebuild;
 }
 
+/** 콘솔에 남기지 않는 받기 실패(흔한 일 — 화면만 알린다): 끊김 · 한도 · 로그인 풀림. 나머지(서버 오류 · 계정 다름 등)는 고칠 일이라 경고 한 줄. */
+const QUIET: readonly ApiFailure[] = ['offline', 'limited', 'auth'];
+
 /** 같은 기록을 가르는 열쇠: 코스 · 닉네임 키(가입 중복 규칙 — 대소문자·닮은 글자) · 랩. 탭은 넣지 않는다(같은 사람의 같은 랩은 같은 기록이다). */
 const keyOf = (c: BoardCourse & { nickname: string }, lapMs: number): string => `${slotKey(c.trackId, c.surface)}|${nickKey(c.nickname)}|${lapMs}`;
 
 const sameCourse = (a: BoardCourse, b: BoardCourse): boolean => a.trackId === b.trackId && a.surface === b.surface;
 
 /**
- * 고른 상대(남의 랭킹 줄) 하나의 기록을 받아 반투명한 차로 되살린다(설계 4-1, three 없음): 고르는 즉시 받기 시작하고(FetchRival — 한 번에 하나,
- * 늦게 온 옛 답은 버린다), 받은 줄을 메모리 기록으로 바꿔 지금 트랙이 그 코스 트랙일 때만 frame이 예산만큼 다시 달린다(GhostRebuild — 트랙이 바뀌면
+ * 고른 상대(남의 랭킹 줄) 하나의 기록을 받아 반투명한 차로 되살린다(설계 4-1, three 없음): 고르는 즉시 받기 시작하고(FetchRival — 마지막 선택의 답만
+ * 쓰고 늦게 온 옛 답은 버린다), 받은 줄을 메모리 기록으로 바꿔 지금 트랙이 그 코스 트랙일 때만 frame이 예산만큼 다시 달린다(GhostRebuild — 트랙이 바뀌면
  * 놓고 돌아오면 처음부터, RebuildQueue와 같다).
  * 기록은 페이지 메모리에만 둔다(계정 사본에 쓰지 않는다): 받은 기록(열쇠 = 코스 · 닉네임 키 · 받은 랩)을 되살린 것과 되살릴 수 없는 것을 기억해,
  * 같은 상대·같은 랩을 다시 고르면 묻지도 달리지도 않는다. 랭킹 줄이 낡았으면(그사이 더 빨라짐) 서버가 준 새 기록이 그 선택의 상대이고 —
  * 열쇠는 받은 랩이라 그 낡은 줄을 다시 고르면 다시 묻되(어느 탭의 최고인지는 서버가 안다), 같은 기록이 오면 다시 달리지 않는다.
- * 못 받으면(끊김 · 서버 오류 · 한도 · 계정 다름 · 범위 밖 빈 답 · 로그인 전) 그 선택 동안 다시 묻지 않고, 다시 고르면 다시 묻는다.
+ * 못 받으면(끊김 · 서버 오류 · 한도 · 계정 다름 · 범위 밖 빈 답 · 로그인 전) 그 선택 동안 다시 묻지 않고, 다시 고르면 다시 묻는다. 콘솔 경고는 고칠 일
+ * (서버 오류 · 계정 다름 등)만 한 줄 — 끊김 · 한도 · 로그인 풀림 · 빈 답은 흔한 일이라 화면만 알린다.
  * 다시 달린 랩이 서버 랩과 다르면(결정론 · 깨진 기록 — GhostRebuild가 경고 한 번) 못 받음이고, 그 기록은 그 페이지 동안 다시 달리지 않는다.
- * 상태가 바뀌면 subscribe한 쪽에 알린다(설정 화면이 다시 그린다).
+ * 상태가 바뀌면 subscribe한 쪽에 알린다(설정 화면이 다시 그린다 — 받는 쪽이 던져도 나머지에 알리고 이어 간다).
  */
 export class RivalGhost {
   private sel: Selection | undefined;
@@ -167,7 +171,13 @@ export class RivalGhost {
   }
 
   private notify(): void {
-    for (const fn of [...this.listeners]) fn();
+    for (const fn of [...this.listeners]) {
+      try {
+        fn();
+      } catch (e) {
+        console.error('상대 상태를 듣는 쪽이 던졌다', e);
+      }
+    }
   }
 
   /** 받기를 시작한다(알림은 부르는 쪽 — 받을 수 없으면 바로 못 받음). */
@@ -194,6 +204,10 @@ export class RivalGhost {
   /** 받은 답: 그사이 다른 상대를 골랐거나 지웠으면 버린다. 기억한 기록이면 그것으로, 아니면 되살릴 기록으로 둔다(frame). */
   private received(sel: Selection, res: ApiResult<RivalAnswer>): void {
     if (sel !== this.sel) return;
+    if (!res.ok && !QUIET.includes(res.error)) {
+      const { trackId, surface, nickname } = sel.choice;
+      console.warn('상대 기록: 받지 못했다', { trackId, surface, nickname, error: res.error, detail: res.detail });
+    }
     const row = res.ok ? res.value.rival : undefined;
     const entry = row && entryOf(sel.choice, row);
     if (!entry) sel.state = 'failed';

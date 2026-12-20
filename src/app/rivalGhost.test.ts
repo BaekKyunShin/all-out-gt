@@ -191,7 +191,13 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     expect(advance.mock.calls.every(([budget]) => budget === START_BUDGET_MS)).toBe(true);
   });
 
-  it.each<ApiFailure>(['offline', 'server', 'limited', 'auth', 'account'])('받지 못하면(%s) 못 받음 — 되살리지 않고, 기다리지도 않는다', async (error) => {
+  it.each<[ApiFailure, number]>([
+    ['offline', 0],
+    ['limited', 0],
+    ['auth', 0],
+    ['server', 1],
+    ['account', 1],
+  ])('받지 못하면(%s) 못 받음 — 되살리지 않고, 기다리지도 않는다(경고 %i번)', async (error, warned) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
     const f = manualFetch();
@@ -199,15 +205,16 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     const heard = vi.fn();
     r.subscribe(heard);
     r.choose(choice());
-    await f.calls[0]!.reply({ ok: false, error });
+    await f.calls[0]!.reply({ ok: false, error, detail: 'why' });
     expect(r.view()).toMatchObject({ state: 'failed', name: 'rivalA', lapMs: undefined });
     expect(heard).toHaveBeenCalledTimes(2);
     expect(r.waiting(course)).toBe(false);
     expect(r.ready(course)).toBeUndefined();
     expect(r.frame(START_BUDGET_MS)).toBe(false);
     expect(advance).not.toHaveBeenCalled();
-    // 망·한도는 흔한 일이라 콘솔에 남기지 않는다(화면이 알린다).
-    expect(warn).not.toHaveBeenCalled();
+    // 망·한도·로그인 풀림은 흔한 일이라 콘솔에 남기지 않는다(화면이 알린다). 서버 오류·계정 다름은 고칠 일이라 한 줄.
+    expect(warn).toHaveBeenCalledTimes(warned);
+    if (warned) expect(warn.mock.calls[0]![1]).toMatchObject({ trackId: 'coast', surface: 'dry', nickname: 'rivalA', error, detail: 'why' });
   });
 
   it('빈 답(범위 밖 · 그 탭에 없음 · 계정 지움)도 못 받음', async () => {
@@ -280,6 +287,43 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     expect(f.fetch).toHaveBeenCalledTimes(1);
     settle(r);
     expect(advance).toHaveBeenCalledTimes(runs);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['advance', () => vi.spyOn(GhostRebuild.prototype, 'advance').mockImplementation(() => {
+      throw new Error('터짐');
+    })],
+    ['result', () => vi.spyOn(GhostRebuild.prototype, 'result').mockImplementation(() => {
+      throw new Error('터짐');
+    })],
+  ] as const)('되살리기(%s)가 던져도 경고만 하고 못 받음 — 신호등을 영영 붙잡거나 프레임마다 던지지 않고, 다시 골라도 달리지 않는다', async (_, explode) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const thrower = explode();
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    r.choose(choice());
+    await f.calls[0]!.reply(answer());
+    let frames = 0;
+    expect(() => {
+      while (r.waiting(course) && frames < 1000) {
+        r.frame(START_BUDGET_MS);
+        frames++;
+      }
+    }).not.toThrow();
+    expect(frames).toBeLessThan(1000);
+    expect(r.view()!.state).toBe('failed');
+    expect(r.busy).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const calls = thrower.mock.calls.length;
+    expect(r.frame(MENU_BUDGET_MS)).toBe(false);
+
+    r.choose(undefined);
+    r.choose(choice());
+    expect(r.view()!.state).toBe('failed');
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    for (let k = 0; k < 20; k++) expect(r.frame(MENU_BUDGET_MS)).toBe(false);
+    expect(thrower).toHaveBeenCalledTimes(calls);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -475,6 +519,34 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     expect(r.busy).toBe(true);
     r.choose(undefined);
     expect(r.busy).toBe(false);
+  });
+
+  it('듣는 쪽이 던져도 다른 쪽은 듣고, 답 뒤처리에 처리되지 않은 거절이 남지 않는다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const f = manualFetch();
+      const r = coastRival(f.fetch);
+      r.subscribe(() => {
+        throw new Error('그리다 터짐');
+      });
+      const second = vi.fn();
+      r.subscribe(second);
+      expect(() => r.choose(choice())).not.toThrow();
+      expect(second).toHaveBeenCalledTimes(1);
+      await f.calls[0]!.reply(answer());
+      await flush();
+      expect(second).toHaveBeenCalledTimes(2);
+      expect(r.view()).toMatchObject({ state: 'loading', lapMs: fixture.lapMs });
+      expect(() => settle(r)).not.toThrow();
+      expect(r.view()!.state).toBe('ready');
+      expect(second).toHaveBeenCalledTimes(3);
+      expect(error).toHaveBeenCalledTimes(3);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 
   it('subscribe가 돌려준 함수를 부르면 그만 듣는다', () => {
