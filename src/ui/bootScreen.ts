@@ -188,13 +188,22 @@ const browserClock: PaintClock = {
   timeout: (cb, ms) => setTimeout(cb, ms),
 };
 
+export interface AfterPaintOptions {
+  /** 시계(시험은 흉내). 기본은 브라우저의 rAF·setTimeout. */
+  clock?: PaintClock;
+  /** rAF가 돌지 않을 때 이만큼(ms) 뒤에. 기본 BOOT_FALLBACK_MS. */
+  fallbackMs?: number;
+  /** 이것이 끝난(풀리거나 거절된) 뒤의 다음 그림을 기다린다(예: artReady). */
+  gate?: PromiseLike<unknown>;
+}
+
 /**
  * fn을 다음 그림 뒤에 한 번 부른다: 그 그림에 로딩 화면이 먼저 서고 막대 애니메이션이 합성기에 올라간 뒤에 무거운 시작을 한다
  * (같은 프레임의 rAF 다음 작업 — 그 프레임을 그린 뒤). rAF가 돌지 않으면(숨은 탭 · rAF를 쥔 캡처 스크립트) fallbackMs 뒤에. 먼저 온 쪽 한 번.
  * gate가 있으면 그것이 끝난(풀리거나 거절된) 뒤의 다음 그림을 기다린다 — 사진(artReady)이 무거운 시작 전에 그려진다
  * (그 동안 도착하면 주 스레드가 멈춰 그려지지 않는다).
  */
-export function afterFirstPaint(fn: () => void, clock: PaintClock = browserClock, fallbackMs = BOOT_FALLBACK_MS, gate?: PromiseLike<unknown>): void {
+export function afterFirstPaint(fn: () => void, { clock = browserClock, fallbackMs = BOOT_FALLBACK_MS, gate }: AfterPaintOptions = {}): void {
   let done = false;
   const run = (): void => {
     if (done) return;

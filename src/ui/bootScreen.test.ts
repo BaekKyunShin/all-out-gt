@@ -36,7 +36,7 @@ describe('afterFirstPaint — 무거운 시작을 첫 그림(로딩 화면) 뒤�
   it('곧바로 부르지 않고, 다음 프레임이 그려진 뒤(그 프레임의 rAF 다음 작업)에 한 번 부른다', () => {
     const clock = fakeClock();
     let calls = 0;
-    afterFirstPaint(() => calls++, clock, 100);
+    afterFirstPaint(() => calls++, { clock, fallbackMs: 100 });
     expect(calls).toBe(0);
     clock.frame();
     expect(calls).toBe(1);
@@ -49,7 +49,7 @@ describe('afterFirstPaint — 무거운 시작을 첫 그림(로딩 화면) 뒤�
   it('rAF가 돌지 않으면(숨은 탭·캡처 스크립트가 rAF를 쥔 페이지) 대비 시간 뒤에 한 번 부른다', () => {
     const clock = fakeClock();
     let calls = 0;
-    afterFirstPaint(() => calls++, clock, 100);
+    afterFirstPaint(() => calls++, { clock, fallbackMs: 100 });
     clock.elapse(99);
     expect(calls).toBe(0);
     clock.elapse(1);
@@ -78,7 +78,7 @@ describe('afterFirstPaint 문(gate) — 무거운 시작 전에 사진을 기다
     const clock = fakeClock();
     const gate = deferred();
     let calls = 0;
-    afterFirstPaint(() => calls++, clock, 100, gate.promise);
+    afterFirstPaint(() => calls++, { clock, fallbackMs: 100, gate: gate.promise });
     clock.frame();
     clock.elapse(1000);
     clock.frame();
@@ -97,7 +97,7 @@ describe('afterFirstPaint 문(gate) — 무거운 시작 전에 사진을 기다
     const clock = fakeClock();
     const gate = deferred();
     let calls = 0;
-    afterFirstPaint(() => calls++, clock, 100, gate.promise);
+    afterFirstPaint(() => calls++, { clock, fallbackMs: 100, gate: gate.promise });
     gate.reject();
     await settle();
     clock.elapse(100);

@@ -22,4 +22,4 @@ const start = (): void => {
 
 // 첫 화면 로딩(index.html의 #boot)이 한 번 그려지고 그 막대가 합성기에서 돌기 시작한 뒤에 무거운 시작(장면 짓기 — 주 스레드가 1~3초 멈춘다)을 한다.
 // 사진(#boot-art)은 길어야 ART_WAIT_MS 기다려 그보다 먼저 그린다(무거운 시작 동안 도착하면 끝날 때까지 그려지지 않는다).
-afterFirstPaint(start, undefined, undefined, artReady(document.querySelector<HTMLImageElement>(`#${BOOT_ART_ID} img`)));
+afterFirstPaint(start, { gate: artReady(document.querySelector<HTMLImageElement>(`#${BOOT_ART_ID} img`)) });
