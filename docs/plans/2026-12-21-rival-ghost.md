@@ -1,0 +1,211 @@
+# 1-c 남의 반투명한 차와 겨루기 구현 계획
+
+> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
+
+> **현재 상태 (2026-12-21)** — 계획 작성. 사용자 확인 전. 브랜치 `feat/rival-ghost`(워크트리 `.claude/worktrees/rival-ghost`). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
+
+**Goal:** 랭킹에 오른 다른 사람(탭마다 상위 10명 + 내 바로 위)의 기록을 반투명한 차로 불러와 기록 도전에서 겨룬다.
+
+**Architecture:** 서버는 랭킹 요청(`GET /api/board`)에 닉네임(`rival`)을 더하면 허용 범위를 확인해 그 줄의 조작 기록을 준다. 브라우저는 그것을 지금의 `GhostRebuild`로 다시 달려 움직임을 만들고(페이지 메모리만), 기록 도전 판의 상대로 쓴다. 화면은 랭킹 줄 고르기 → 기록 도전 설정 목표 줄 → 주행(닉네임 이름표) → 결과 판(상대와 견줌).
+
+**Tech Stack:** TypeScript · Vite · vitest(unit/browser/slow) · Playwright · PGlite(개발·시험) / Neon(배포) · Vercel 함수.
+
+설계: [`2026-12-21-rival-ghost-design.md`](2026-12-21-rival-ghost-design.md)(1절 결정 · 2절 흐름). 1-b·계정 기록 계획(`2026-12-12-online-leaderboard.md`·`2026-12-14-account-records.md`)의 규칙(「먼저 적고 센다」 한도 `firstBlocked`, `whoAmI`·`asPlayer`·`finish`, `Outcome`, 공용 꼴은 `src/online/types.ts`, 던지지 않는 `ApiResult`)을 그대로 따른다.
+
+---
+
+## 모든 작업의 완료 조건(작업마다 검토자가 확인한다)
+
+1. **TDD**: 시험 먼저(실패 확인) → 최소 구현 → 통과 → 리팩터(@refactoring). 픽셀은 스크린샷으로 직접 본다.
+2. **한 곳에 모으기**: 응답·요청 꼴은 `src/online/types.ts`, 서버 경로는 `server/http/handlers.ts`의 `ROUTES` 꼴, 한도는 `server/limits.ts`의 `LIMITS`, 결과 문구는 `src/app/challengeOutcome.ts`, 화면 문구 상수는 `src/ui/copy.ts`.
+3. **속도**: 주행 중(카운트다운·경주) 저장소 쓰기 없음(상대는 저장하지 않는다) · 되살리기 한 걸음은 메뉴 3.5ms(`MENU_BUDGET_MS`)·출발 붙잡기 8ms(`START_BUDGET_MS`) · 랭킹 질의는 지금처럼 한 번(바로 위 줄도 같은 질의).
+4. **셰이더 재컴파일 없음**: 반투명한 차 재질은 그대로(`GhostCar.apply`·`update`), 차 모델만 바꿔 끼운다(지금도 상대 차가 바뀌면 그렇게 한다).
+5. **화면 낱말**: '고스트'·'타임 트라이얼' 금지, 「반투명한 차」 「상대」 「내 최고 기록」. 문구는 쉬운 한국어로 윤문.
+6. **검토**: 구현 서브에이전트와 다른 검토 서브에이전트가 코드를 읽고 시험을 돌려 정확성 + 중복·죽은 코드·불필요한 추상화·속도를 본다. 지적은 따져서 반영하고 버린 것은 「현재 상태」에 이유를 남긴다.
+7. **커밋**: 한국어 `type: 요약`(명사형·35자 이내), `git add`는 파일 하나씩, 본문 끝에 세션 줄. 푸시는 PR 때만.
+8. **명령**: 단위 `npx vitest run --project unit <파일>` · 브라우저 `npx vitest run --project browser <파일>` · 타입 `npm run typecheck`. 개발 서버는 `npx vite --config vite.agent.config.ts --port 51xx --strictPort`(5173·4173 금지). E2E(4173)는 잠금 `mkdir /private/tmp/claude-501/s/187678171723/e2e.lock` 안에서만(끝나면 `rmdir`).
+9. **건드리지 않는 파일**: 다른 세션이 `site/`의 버그 제보 폼, `scripts/assets`·`public/assets` 텍스처를 만진다. 4부(랜딩 알림) 말고는 `site/`를 건드리지 않고, 4부는 `git rebase origin/main` 뒤 겹침을 본다.
+
+## 정한 것(설계에 없던 세부)
+
+| 항목 | 정한 값 | 까닭 |
+|---|---|---|
+| 요청 | `GET /api/board?track=&surface=&class=&rival=<닉네임>` — `rival`이 있으면 로그인 필수(`asPlayer`), 답은 `RivalAnswer` | 새 함수 없이 8개 그대로(설계 3-1) |
+| 답 꼴 | `RivalRow { nickname; rank; carId; assists; lapMs; inputs }`, `RivalAnswer { rival?: RivalRow }`(범위 밖·없음 = `{}`) · `Board.above?: BoardRow` | 브라우저가 다시 달리는 데 차·보조·조작이 필요하고, 랩은 되살린 랩과 견준다 |
+| 닉네임 비교 | 서버는 `players.nickname_key`(NFC + 소문자, `src/online/nickname.ts`의 키 함수)로 찾는다 | 가입 중복 규칙과 같다 |
+| 허용 | 그 탭 순위에서 `rank <= 10` 또는 `rank = 내 순위 − 1`(내 줄이 없으면 10위 안만) | 화면에 보이는 줄과 같다(설계 1절) |
+| 한도 | `rivalIp` 600/시간 → `rival` 60/시간 | `myInputs`와 같은 크기·까닭 |
+| 계정 번호 머리글 | 상대 받기도 `x-aog-account`를 싣는다(`courseBest`처럼) — 답의 계정이 기억과 다르면 쓰지 않는다 | 다른 탭 로그인 사이에 남의 「바로 위」로 받지 않게 |
+| 상대 기록 | 메모리 `GhostEntry`(motion '' → 되살린 뒤 채움, `paint` = 차의 기본 색 `STOCK_PAINT`, 시간대·날씨 = 설정 값, `date` = 받은 시각). 캐시 키 `트랙:노면|닉네임 키|랩` | 사본에 쓰지 않는다(설계 4-1) |
+| 상대 상태가 사는 곳 | `Game`(트랙을 지어 되살리기 예산을 프레임마다 쓴다 — `RebuildQueue`와 같은 자리). 받기 함수는 App이 넣는다(`FetchRival`) | 트랙·프레임 예산·출발 붙잡기가 Game에 있다 |
+| 메뉴 길 | `MenuOnline.rival: { choose(c: RivalChoice \| undefined): void; view(): RivalView \| undefined; subscribe(fn): () => void }` (App → Game 위임) | 화면은 게임을 모른다(지금 `MenuOnline` 규칙) |
+| 결과 종류 | `OutcomeKind`에 `rivalWin · rivalTie · rivalClose · rivalLose`. 효과음은 `rivalWin`도 신기록 효과음(`Game.ts`의 `board.view.kind === 'best'` 자리) | 시안·검토에서 확인(설계 2-5) |
+
+## 측정해 둔 기준
+
+- 한 판 다시 달리기(계정 기록 계획 측정): 해안 8,761틱 데운 뒤 12~17ms · 도심 12,330틱 17~18ms, 틱당 약 1.4µs → 메뉴 3.5ms 예산이면 약 5~10프레임.
+- 조작 기록 한 줄: 도심 13.7~16.9K자, 상한 약 121K자.
+- 빌드: 이 작업 뒤 게임 JS가 gzip으로 +5kB 넘게 늘면 원인을 적는다(랜딩은 문구만).
+
+---
+
+## 1부 — 서버
+
+### Task 1.1: 공용 꼴과 API 클라이언트
+
+**Files:** Modify `src/online/types.ts`, `src/online/api.ts`(+ `api.test.ts`)
+
+- `types.ts`: `Board.above?: BoardRow`(주석: 내 순위 12 이상일 때만), `RivalRow`, `RivalAnswer`.
+- `api.ts`: `RivalQuery extends BoardQuery { nickname: string }`, `Api.rival(q, account)` → `request('GET', 'board', { query: { track, surface, class?, rival: nickname }, account })`.
+- 시험: 요청 주소·머리글(계정 번호)·401/429 → `ApiResult` 실패 꼴(지금 `courseBest` 시험을 본뜬다).
+- 커밋 `feat(온라인): 상대 기록 꼴과 요청 추가`.
+
+### Task 1.2: 랭킹 답의 「내 바로 위」
+
+**Files:** Modify `server/records.ts`(+ `server/records.test.ts`)
+
+- `getBoard`의 `WHERE k.rank <= ${TOP} OR k.player_id = $5`에 `OR k.rank = (SELECT rank - 1 FROM ranked WHERE player_id = $5)`. 줄을 나눌 때 `above` = 내 순위 − 1 줄이고 내 순위가 `TOP + 2` 이상일 때만.
+- 시험(PGlite, `server/testKit.ts`): 11위 → `above` 없음 · 12위 → 11위 줄 · 37위 → 36위 줄 · 로그인 안 함 → 없음 · 등급 탭에서는 그 탭 순위로.
+- 커밋 `feat(서버): 랭킹에 내 바로 위 줄 추가`.
+
+### Task 1.3: 상대 기록 읽기와 한도
+
+**Files:** Modify `server/records.ts`, `server/limits.ts`(+ 각 `.test.ts`)
+
+- `limits.ts`: `rival`(60/3600) · `rivalIp`(600/3600) — 주석은 `myInputs` 꼴(언제 묻는지: 랭킹에서 남의 줄을 고를 때 한 번, 같은 페이지에서 같은 상대·랩은 다시 묻지 않는다).
+- `records.ts`: `getRival(db, q: BoardQuery & { nickname: string; playerId: number }): Promise<RivalRow | undefined>` — `RANKED`(그 탭) + `players` 조인으로 대상 줄과 내 순위를 한 질의로 읽고, 허용(정한 것 표)이면 기본 키로 `inputs` 한 줄을 읽는다(질의 둘). `readRival(db, playerId, ip, q): Promise<Outcome<RivalAnswer>>` — `firstBlocked([['rivalIp', ip], ['rival', id]])` → `getRival`.
+- 시험: 10위 안 허용 · 11위(내가 12위) 허용 · 11위(내가 13위) 빈 답 · 내가 기록 없음 → 10위 안만 · 대소문자 다른 닉네임 · 없는 닉네임 · 등급 탭 순위(전체 25위·B 탭 3위 허용) · 옛 `sim_version` 줄 안 보임 · 같은 랩 동점은 순위 CTE 순서대로 · 한도(주소 → 선수, 앞에서 막히면 뒤 안 셈).
+- 커밋 `feat(서버): 상대 기록 읽기와 횟수 제한`.
+
+### Task 1.4: HTTP 경로
+
+**Files:** Modify `server/http/handlers.ts`(+ `handlers.test.ts`)
+
+- `board` 경로: `rival`이 있으면 닉네임 길이·모양을 먼저 거른다(`src/online/nickname.ts` 규칙에 안 맞으면 `{}` 200 — 그런 닉네임은 순위표에 없다), `asPlayer`(401), 계정 번호 머리글 확인(지금 `records` GET 꼴), `readRival` → `outcomeFailure`/`json(200)`. 없으면 지금 그대로.
+- 시험: 로그인 전 401 · 한도 429 · 정상 · 범위 밖 `{}` · 머리글 계정 다름 · 기존 랭킹 응답 그대로.
+- 개발 서버 손 확인: 두 계정으로 `curl`(시험 계정은 STATUS 4-1의 개발 전용 목록 참고).
+- 커밋 `feat(서버): 랭킹 요청에서 상대 기록 받기`.
+
+## 2부 — 브라우저 규칙
+
+### Task 2.1: 결과 규칙(상대와 견줌)
+
+**Files:** Modify `src/app/challengeOutcome.ts`(+ `challengeOutcome.test.ts`)
+
+- `rivalOutcomeView(r: SubmitResult, lapMs, rival: { name: string; lapMs: number }, saved, previousMs?)`: 줄 「이번 · (닉네임) · 차이」, 제목·색은 설계 2-5 표(차이는 화면 시각끼리 — 지금 `outcomeView`의 `Math.floor` 규칙 그대로, `CLOSE_MS`). 안내 한 줄: 저장 못 함(`UNSAVED_NOTE`) > 내 신기록 「내 최고 기록을 0.800초 줄였습니다」(이번 시각 보라) > 첫 기록 「이 코스 첫 기록입니다」 > 직전보다 빨라짐(`betterThanPrevious`, 진 판만). `tooLongView`는 상대 판에도 그대로 앞선다.
+- 시험: 네 경우 × (신기록 · 첫 기록 · 그냥) · 1ms 안 차이 · 저장 못 함 우선 · 닉네임이 줄 이름으로.
+- 커밋 `feat(기록 도전): 상대와 견준 결과 규칙`.
+
+### Task 2.2: 상대 상태 `RivalGhost`
+
+**Files:** Create `src/app/rivalGhost.ts`(+ `rivalGhost.test.ts`)
+
+- `type FetchRival = (q: RivalQuery) => Promise<ApiResult<RivalAnswer>> | undefined`(undefined = 지금 받을 수 없음 — 로그인 전).
+- `class RivalGhost { choose(c: RivalChoice | undefined); setTrack(id, track); frame(budgetMs); view(): RivalView | undefined; ready(course): { entry: GhostEntry; name: string } | undefined; waiting(course): boolean; subscribe(fn) }`.
+  - `RivalChoice { trackId; surface; tab; nickname; lapMs /* 랭킹 줄 */ }`, `RivalView { choice; state: 'loading' | 'ready' | 'failed'; name; lapMs /* 받은 값, 받기 전엔 undefined */; carId? }`.
+  - 받기 → `RivalRow` → `GhostEntry` → `GhostRebuild`(지금 트랙이 그 코스 트랙일 때만, `frame`이 예산만큼) → 랩이 서버 랩과 다르면 `failed`(경고 한 번).
+  - 캐시(정한 것 표의 키): 같은 상대·랩을 다시 고르면 바로 `ready`. 못 받은 상대는 그 선택 동안 다시 묻지 않는다(다시 고르면 다시 묻는다).
+  - 상태가 바뀌면 `subscribe` 알림(설정 화면이 다시 그린다).
+- 시험(가짜 `FetchRival` + 고정본 `src/sim/race/lapFixture.json`): 받기 → 되살리기 → ready(움직임·표지가 `GhostRecorder`로 같은 조작을 달린 것과 같다) · 실패 답 · 빈 답 · 랩 다름 → failed · 같은 상대 다시 고르기(받기 0번) · 늦게 온 옛 답 버림 · 다른 트랙이면 되살리지 않음 · `choose(undefined)`.
+- 커밋 `feat(기록 도전): 상대 기록 받기·되살리기`.
+
+### Task 2.3: 판 묶음의 상대
+
+**Files:** Modify `src/app/challengeSession.ts`(+ `challengeSession.test.ts`)
+
+- `setRival(r: { entry: GhostEntry; name: string } | undefined)`: 다음 판(또는 첫 틱 전이면 이번 판)의 상대. 있으면 `opponent`·`opponentEntry`는 상대 것이고 `opponentName` = 닉네임(없으면 undefined = 「내 최고 기록」). `loadTarget`·신기록 뒤 `target` 바꾸기는 상대가 없을 때만 상대를 바꾼다(내 사본 칸 최고는 그대로 읽어 `firstRun` 등은 지금처럼).
+- `finish`: 상대가 있으면 `rivalOutcomeView`, `store.submit`은 그대로.
+- 시험: 상대 판의 `gapMs`가 상대 표지와 견줌 · 신기록 뒤에도 상대 그대로 · 상대 지우면 다음 판부터 칸 최고 · 결과 종류 · 첫 틱 뒤 `setRival`은 다음 판부터.
+- 커밋 `feat(기록 도전): 판 묶음에 상대 넣기`.
+
+### Task 2.4: Game·App 붙이기(화면 없이)
+
+**Files:** Modify `src/app/Game.ts`, `src/app/App.ts`, `src/ui/menu/types.ts`(`MenuOnline.rival`), `src/app/challengeMode.ts`(필요하면) · 시험 `src/app/*.browser.test.ts` 중 기록 도전 붙잡기 시험 곁에
+
+- Game: `rival: RivalGhost`(App이 `FetchRival`을 넣는다 — 지금 계정 사본일 때만, `x-aog-account`). `loadTrack` → `rival.setTrack`, 메뉴 쉬는 프레임 → `rival.frame(MENU_BUDGET_MS)`(되살리기 차례 `rebuilds.menuFrame`과 한 프레임에 둘 다 하지 않는다 — 상대가 먼저), `prepareChallenge` → `c.setRival(rival.ready(course))`, `targetHold`에 `rival.waiting(course)`를 더해 상한 `RECORDS_WAIT_MS`(넘기면 상대 없이), `meetOpponent` → 상대 판이면 안내 카드 건너뜀, `showGhost` 이름표 글자(`hud.setGhostLabel(name ?? '내 최고 기록')`), 타워 아래 줄 이름(Task 3.1의 `LapPanel` 이름 칸), 일시정지 한 줄, `rivalWin` 효과음.
+- App: 계정이 바뀌면 `rival.choose(undefined)`. `MenuOnline.rival`을 Game에 위임.
+- 시험(브라우저): 상대가 준비 안 됐으면 신호등 붙잡음 → 준비되면 풀림 · 8초 넘으면 상대 없이 · 상대 판에서 안내 카드 없음.
+- 커밋 `feat(기록 도전): 게임에 상대 붙이기`.
+
+## 3부 — 화면(시안 먼저)
+
+### Task 3.1: 화면 부품과 시안
+
+**Files:** Modify `src/ui/hud/GhostTag.ts`(글자 `setLabel`), `src/ui/hud/Hud.ts`(`setGhostLabel`), `src/ui/hud/LapPanel.ts`(아래 줄 이름 칸 — 「목표」 자리에 닉네임, 길면 줄임), `src/ui/online/boardModel.ts`(`above` 줄 · 고를 줄 목록), `src/ui/online/leaderboardView.ts`(줄 포커스 대상 · 「…」 + 바로 위 줄), `src/ui/menu/screens/challengeModel.ts`(목표 줄 세 상태), `lab/leaderboard.ts`, `lab/hud.ts`(+ 각 단위·브라우저 시험)
+
+- 실제 모듈을 가짜 데이터로 그린다(시안에만 새 그리기 코드를 두지 않는다). 상태:
+  1. 랭킹: 10위 안 남의 줄 포커스 · 37위(「…」 + 36위 + 37위 나) 36위 포커스 · 내 줄 포커스 · 조작 안내 줄(「↑↓ 고르기 · Enter 겨루기」 초안).
+  2. 기록 도전 설정 목표 줄: 받는 중 · 준비(「목표 1:12.420」 + 「달리는거북이 · 812 Competizione」) · 못 받음.
+  3. HUD: 이름표(닉네임 2자·12자) · 타워 아래 줄 · 결과 판 네 경우(이김+신기록 · 같음 · 거의 · 짐).
+- 1920·1280·1024에서 찍는다(세션 임시 폴더). 판 높이 고정(「10줄 + 내 줄」)에 바로 위 줄이 드는지 본다.
+- 커밋 `feat(화면): 상대 겨루기 시안 상태 추가`.
+
+### Task 3.2: UI/UX 검토 → 다듬기 → **사용자 확인**(멈춤 지점)
+
+1. UI/UX 서브에이전트에 스크린샷 + 설계 2절 + UI 설계 문서(`2026-11-12-ui-redesign-design.md` 3·8절): 혼동·뺄 것·문구 윤문·키.
+2. 지적을 따져 반영(버린 것은 「현재 상태」에 이유). 다시 찍는다.
+3. 사용자에게 `SendUserFile`로 시안 한 장 · 설명 하나씩 차례로. 취향이 갈리는 것만 묻는다. **확인 전에는 3.3 이후를 붙이지 않는다.**
+
+### Task 3.3: 랭킹 줄 고르기 → 기록 도전 설정
+
+**Files:** Modify `src/ui/menu/screens/leaderboard.ts`, `leaderboardModel.ts`, `src/ui/menu/Menu.ts`(필요하면 `openChallengeSetup(course)` 같은 길), `src/ui/menu/screens/setup.ts`(받는 쪽)(+ 시험)
+
+- ↑↓ 줄 포커스(읽는 화면이던 `focus: false`를 바꾼다 — 처음 포커스는 없고 ↑↓ 첫 누름에 내 줄 또는 1위), Enter: 남의 줄 → `online.rival.choose({...})` → 그 코스 기록 도전 설정(이력: 결과 화면에서 열었으면 「M 트랙·차 바꾸기」와 같은 길), 내 줄 → `choose(undefined)` → 같은 설정. 날씨를 노면에 맞춘다(설계 2-1 — 순수 함수 `weatherFor(surface, now)`를 `leaderboardModel.ts`에, 시험).
+- 탭을 바꾸면 포커스를 놓는다. 못 불러옴의 「다시 불러오기」 Enter는 그대로.
+- 시험(브라우저): 줄 포커스 이동 · Enter가 상대를 고르고 설정을 연다 · 내 줄은 지운다 · 결과 화면에서 연 경우.
+- 커밋 `feat(랭킹): 줄을 골라 상대로 겨루기`.
+
+### Task 3.4: 기록 도전 설정의 상대
+
+**Files:** Modify `src/ui/menu/screens/setup.ts`, `challengeModel.ts`(+ 시험)
+
+- 목표 줄이 `online.rival.view()`를 읽어 세 상태로 그리고, `subscribe`로 다시 그린다(포커스 유지).
+- 지우는 때: 트랙을 바꿀 때 · 날씨가 노면을 바꿀 때 · Esc로 메인(설계 2-2). 차를 바꾸면 남는다.
+- 시험: 세 상태 · 지우는 때 넷 · 차 바꾸기는 남음.
+- 커밋 `feat(기록 도전): 설정 화면에 상대 목표 표시`.
+
+### Task 3.5: 붙인 화면 검토 → **사용자 확인**
+
+- 개발 서버 + 두 계정(개발 DB)으로 실제 흐름을 찍는다: 랭킹 → 설정 → 주행(이름표·타워) → 결과 판 → ⌫ 다시 시작(상대 남음) → M → 트랙 바꾸기(지워짐).
+- UI/UX 검토 → 반영 → 사용자에게 한 장씩 확인.
+
+## 4부 — 랜딩 알림
+
+### Task 4.1: 소식·FAQ·`llms.txt`
+
+**Files:** Modify `site/index.html`(소식·FAQ 줄만), `public/llms.txt`, 관련 시험(`site/*.test.ts`가 문구를 보면)
+
+- 먼저 `git fetch origin && git rebase origin/main`(다른 세션의 `site/` 변경 받기). 소식에 날짜와 한 줄, FAQ에 「다른 사람과 겨룰 수 있나요?」 류 한 문답(랭킹에 오른 주행은 다른 사람이 반투명한 차로 불러와 겨룬다 — 탭마다 상위 10명과 내 바로 위). 구조화 데이터 FAQPage도 같은 문답.
+- 문구 윤문 → UI/UX 검토 한 번(랜딩 스크린샷 1920·390).
+- 커밋 `docs(랜딩): 상대 겨루기 소식·FAQ 추가`.
+
+## 5부 — 마무리
+
+### Task 5.1: E2E
+
+**Files:** Create `e2e/rival.spec.ts` · 도구는 `e2e/account.ts`·`e2e/fixture.ts` 재사용
+
+- 계정 A 가입 → 고정본 올리기(`lapFixture.json`, 해안 마름 911) → 계정 B(새 컨텍스트) 가입·로그인 → 기록 도전 설정 L → 랭킹에서 A 줄 Enter → 목표 줄 「A」 → 자동 주행(`autopilot` — 결과 판 견줌만 본다, 올리기는 안 됨) 출발 → 이름표 글자 A · 결과 판 A 줄. 범위 밖 닉네임 요청 `{}`. 끝나면 두 계정 지움.
+- 잠금 안에서 `npm run test:e2e -- e2e/rival.spec.ts` 다음 전체.
+- 커밋 `test(e2e): 상대 겨루기 흐름`.
+
+### Task 5.2: 정리와 문서
+
+- /simplify로 이번 변경 훑기. `CLAUDE.md`(구조: `rivalGhost` · API `board?rival` · 한도 · 상대는 메모리만), STATUS 3절 새 절 + 4절 갱신, 1-b 설계 9절 「1-c」 → 이 설계로 링크, 이 계획 「현재 상태」.
+- 커밋 `docs: 1-c 상대 겨루기 문서 정리`.
+
+### Task 5.3: 최종 코드 리뷰(@superpowers:requesting-code-review)
+
+- 브랜치 전체 diff를 검토 서브에이전트에(서버 보안 — 허용 범위 우회·닉네임 열거·한도, 결정론 실패 처리, 메뉴 흐름). 따져서 반영.
+
+### Task 5.4: 전체 검증(@superpowers:verification-before-completion)
+
+- `npm run typecheck` · `npm test` · `npm run test:browser` · `npm run test:slow` · `npm run test:engines` · `npm run build` · E2E 전체(잠금 안). 숫자를 STATUS 5절에.
+
+### Task 5.5: PR·병합
+
+- `git fetch origin && git rebase origin/main` → 푸시 → PR(본문 끝 Claude Code 줄) → `gh pr checks <번호> --watch` 초록 → 병합 직전 다시 `git rebase origin/main`(바뀌었으면 다시 검사) → `gh pr merge <번호> --merge`.
+
+### Task 5.6: 배포(**사용자 승인 뒤에만**)
+
+- `CLAUDE.md` 「배포」 절 그대로(메인 체크아웃). 스키마 변경 없음. 배포 뒤 두 계정으로 상대 고르기 → 반투명한 차 → 결과 판, 범위 밖 요청 빈 답, 함수 응답 압축 확인.
