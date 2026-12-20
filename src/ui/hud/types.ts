@@ -111,7 +111,19 @@ export interface GhostTagPlacement {
  * 기록 도전 결과 종류 — `src/app/challengeOutcome.ts`의 OutcomeKind와 같은 목록(ui가 app을 가져오지 않게 따로 적는다.
  * 어긋나면 결과 판 시험이 outcomeView 결과를 그대로 넘기는 곳에서 타입 검사가 깨진다).
  */
-export type ChallengeOutcomeKind = 'first' | 'best' | 'unsaved' | 'carBest' | 'tie' | 'close' | 'slower' | 'unknown';
+export type ChallengeOutcomeKind =
+  | 'first'
+  | 'best'
+  | 'unsaved'
+  | 'carBest'
+  | 'tie'
+  | 'close'
+  | 'slower'
+  | 'unknown'
+  | 'rivalWin'
+  | 'rivalTie'
+  | 'rivalClose'
+  | 'rivalLose';
 
 /**
  * 기록 도전 결과 판에 그릴 것(`src/app/challengeOutcome.ts`의 OutcomeView가 그대로 맞는다).
@@ -123,6 +135,8 @@ export interface ChallengeResultView {
   title?: string;
   rows: readonly { k: string; v: string; tone?: 'best' | 'gain' | 'behind' }[];
   note?: string;
+  /** 상대와 견준 판(kind rival*)의 내 기록 소식(첫 기록·신기록·첫 기록인지 모름): 순위 줄은 kind 대신 이것으로 선다. 없으면 kind로. */
+  mine?: Extract<ChallengeOutcomeKind, 'first' | 'best' | 'unknown'>;
   /** 온라인 기록판 순위 줄의 첫 상태(올리는 판만 — 없으면 순위 줄 없음, 첫 기록·신기록·첫 기록인지 모르는 판에만 그린다). 늦게 온 답은 Hud.setChallengeRank. */
   online?: RankState;
 }

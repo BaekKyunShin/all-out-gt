@@ -13,7 +13,8 @@ const LATIN = /^[\x20-\x7e]+$/;
  * 아래 키 안내(⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹)는 메뉴 결과 화면의 조작 안내 줄이 그린다(여기 없음).
  *
  * 온라인 기록판 순위 줄(../online/rankLine — 확정 시안 그대로): 시각 줄들 바로 아래. 첫 상태는 view.online, 늦게 온 순위는 setRank가
- * 줄만 바꾼다(결과 판을 다시 그리지 않고 들어오는 연출도 다시 하지 않는다). 줄을 내는 판은 첫 기록·신기록·첫 기록인지 모르는 판뿐(rankLineModel.showsRankLine).
+ * 줄만 바꾼다(결과 판을 다시 그리지 않고 들어오는 연출도 다시 하지 않는다). 줄을 내는 판은 첫 기록·신기록·첫 기록인지 모르는 판뿐(rankLineModel.showsRankLine
+ * — 상대와 견준 판은 내 기록 소식 view.mine으로).
  * 루트 data-rank에는 순위 상태 종류를 단다(시험·게임 전체 시험이 상태가 결과 판까지 왔는지 본다).
  *
  * 신기록이면 차이 숫자가 1.5초 크게 떴다가 돌아온다(바로 위 줄). 순위가 그 사이에 오면 둘이 겹친다 — 차이가 1.5배인 채로 큰 순위 숫자가
@@ -26,7 +27,10 @@ const LATIN = /^[\x20-\x7e]+$/;
 export class ChallengeResult {
   private readonly root: HTMLDivElement;
   private readonly hidden: HiddenSlot;
-  /** 지금 결과 판의 순위 줄(결과 판을 그릴 때마다 새로)과 결과 종류(줄을 내는 판인지). */
+  /**
+   * 지금 결과 판의 순위 줄(결과 판을 그릴 때마다 새로)과 줄을 내는 판인지 정하는 결과 종류 — 상대와 견준 판은 내 기록 소식(mine),
+   * 아니면 결과 종류 그대로(올리기는 상대와 상관없다).
+   */
   private rank: RankLine | undefined;
   private kind: ChallengeOutcomeKind | undefined;
   /** 차이 연출이 끝날 때까지 미룬 순위 그리기. */
@@ -45,7 +49,7 @@ export class ChallengeResult {
   show(view: ChallengeResultView): void {
     this.cancelHeld();
     this.root.replaceChildren();
-    this.kind = view.kind;
+    this.kind = view.mine ?? view.kind;
     if (view.kind) this.root.dataset.kind = view.kind;
     else delete this.root.dataset.kind;
     if (view.title) h('div', `hud-cr__title${LATIN.test(view.title) ? ' hud-wide' : ''}`, this.root, view.title);

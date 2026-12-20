@@ -9,8 +9,21 @@ import { formatLapTime } from '../ui/hud/format';
  * · tie 최고 기록과 같은 시각 · close 0.2초 안으로 못 깸 · slower 그냥 못 깸(그 차로 처음 달린 판도 — 늘 참이라 소식이 아니다)
  * · unknown 첫 기록인지 모름(목표를 모르고 출발한 판인데 견줄 기록이 없다 — 서버에 더 빠른 기록이 있을 수 있다. first 자리에 온다).
  * 앞에 적은 것이 먼저다(같은 판이 여럿에 맞으면 앞의 것).
+ * 상대(남의 기록)와 견준 판(rivalOutcomeView)은 rivalWin 이김 · rivalTie 같은 시각 · rivalClose 0.2초 안으로 짐 · rivalLose 그냥 짐 — 내 기록 소식은 mine.
  */
-export type OutcomeKind = 'first' | 'best' | 'unsaved' | 'carBest' | 'tie' | 'close' | 'slower' | 'unknown';
+export type OutcomeKind =
+  | 'first'
+  | 'best'
+  | 'unsaved'
+  | 'carBest'
+  | 'tie'
+  | 'close'
+  | 'slower'
+  | 'unknown'
+  | 'rivalWin'
+  | 'rivalTie'
+  | 'rivalClose'
+  | 'rivalLose';
 
 export interface OutcomeRow {
   k: string;
@@ -25,6 +38,11 @@ export interface OutcomeView {
   rows: OutcomeRow[];
   note?: string;
   /**
+   * 상대와 견준 판(kind rival*)의 내 기록 소식: 첫 기록 · 신기록 · 첫 기록인지 모름. 순위 줄은 상대와 상관없이 이것으로 선다(ChallengeResult → showsRankLine).
+   * 소식이 없거나 상대 판이 아니면 없다(상대 판이 아니면 kind가 곧 내 기록 소식).
+   */
+  mine?: Extract<OutcomeKind, 'first' | 'best' | 'unknown'>;
+  /**
    * 온라인 기록판 순위 줄의 첫 상태(올리는 판만 — 없으면 순위 줄 없음). outcomeView는 정하지 않는다:
    * 결승한 판을 올리기 시작할 때 challengeRank.ts가 붙이고, 늦게 온 답은 결과 판 상태만 바꾼다(Hud.setChallengeRank).
    */
@@ -34,6 +52,7 @@ export interface OutcomeView {
 /** 아깝게 못 깼다고 말해 주는 차이(ms). */
 export const CLOSE_MS = 200;
 const MINUS = '−';
+const CLOSE_TITLE = '거의 다 왔습니다';
 /** 첫 기록 판의 안내(신기록 판에는 없다 — 반투명한 차가 처음 나오는 판의 안내 카드가 이미 가르친다). */
 const NEXT = '다음 판부터 반투명한 차가 이번 주행 그대로 달립니다';
 /** 저장하지 못한 판의 안내. 결과 내기가 실패한 판(challengeMode.ts safeFinishView)도 같은 말이다. */
@@ -44,8 +63,18 @@ export const TOO_LONG_NOTE = `${Math.round((MAX_RECORD_TICKS * SIM_STEP) / 60)}�
 /** 차이 초(세 자리). */
 const secs = (ms: number): string => (Math.abs(ms) / 1000).toFixed(3);
 
+/** 화면에 쓴 두 시각(formatLapTime은 ms를 내린다)의 차 — 랩 시각에는 소수 ms가 있어 그냥 빼면 끝자리가 어긋난다. */
+const shownDiff = (lapMs: number, otherMs: number): number => Math.floor(lapMs) - Math.floor(otherMs);
+
+/** 차이 줄(diff = shownDiff): 앞섬은 초록 −, 같은 시각은 앞서지도 뒤지지도 않아 색 없는 ±, 뒤짐은 노랑 +. */
+function gapRow(diff: number, ahead: boolean): OutcomeRow {
+  if (ahead) return { k: '차이', v: `${MINUS}${secs(diff)}`, tone: 'gain' };
+  if (diff === 0) return { k: '차이', v: `±${secs(0)}` };
+  return { k: '차이', v: `+${secs(diff)}`, tone: 'behind' };
+}
+
 /**
- * 못 깬 판(close·slower)에서 바로 전 판보다 빨랐을 때만 쓰는 한 줄(「직전보다 0.35초 빨라졌습니다」).
+ * 못 깬 판(close·slower — 상대 판은 진 판 rivalClose·rivalLose)에서 바로 전 판보다 빨랐을 때만 쓰는 한 줄(「직전보다 0.35초 빨라졌습니다」).
  * 화면 시각(ms 내림)끼리의 차를 1/100초로 반올림해 두 자리 — 0.00이 되거나 느렸거나 같으면 undefined(나무라는 말은 쓰지 않는다).
  */
 function betterThanPrevious(lapMs: number, previousMs: number | undefined): string | undefined {
@@ -70,17 +99,10 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
     if (targetUnknown) return { kind: 'unknown', rows };
     return { kind: 'first', title: '첫 기록', rows, ...(saved ? { note: NEXT } : {}) };
   }
-  // 화면에 쓴 두 시각(formatLapTime은 ms를 내린다)의 차 — 랩 시각에는 소수 ms가 있어 그냥 빼면 끝자리가 어긋난다.
   // 내리면 같아지는 신기록(1ms 안으로 깸)만 신기록인지로 앞섬을 정한다.
-  const diff = Math.floor(lapMs) - Math.floor(r.prevBestMs);
+  const diff = shownDiff(lapMs, r.prevBestMs);
   const ahead = diff < 0 || (diff === 0 && r.newBest);
-  // 같은 시각은 앞서지도 뒤지지도 않았다: 색 없는 ±.
-  const gap: OutcomeRow = ahead
-    ? { k: '차이', v: `${MINUS}${secs(diff)}`, tone: 'gain' }
-    : diff === 0
-      ? { k: '차이', v: `±${secs(0)}` }
-      : { k: '차이', v: `+${secs(diff)}`, tone: 'behind' };
-  rows.push({ k: r.newBest ? '이전 최고' : '최고', v: formatLapTime(r.prevBestMs) }, gap);
+  rows.push({ k: r.newBest ? '이전 최고' : '최고', v: formatLapTime(r.prevBestMs) }, gapRow(diff, ahead));
   if (r.newBest) {
     now.tone = 'best';
     return { kind: 'best', title: 'NEW BEST', rows };
@@ -91,8 +113,56 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
   if (diff === 0) return { kind: 'tie', title: '최고 기록과 똑같습니다', rows };
   const better = betterThanPrevious(lapMs, previousMs);
   const note = better === undefined ? {} : { note: better };
-  if (diff <= CLOSE_MS) return { kind: 'close', title: '거의 다 왔습니다', rows, ...note };
+  if (diff <= CLOSE_MS) return { kind: 'close', title: CLOSE_TITLE, rows, ...note };
   return { kind: 'slower', rows, ...note };
+}
+
+/**
+ * 상대(남의 기록 — 설계 docs/plans/2026-12-21-rival-ghost-design.md 2-5)와 겨룬 판의 결과 판. 줄은 늘 「이번 · (닉네임) · 차이」(차이는 상대와),
+ * 제목은 상대와 견준 것(rivalHead). 내 기록 소식(r = 내 사본에 낸 결과)은 안내 한 줄로만 — 저장 못 함 > 내 신기록(이번 시각 보라) > 이 코스 첫 기록
+ * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 순위 줄을 낼 판인지는 mine이 말한다. 이 차로만 빠름(carBest)은 따지지 않는다.
+ * saved · previousMs · targetUnknown은 outcomeView와 같다. 기록 한도(10분)를 넘긴 판은 상대 판이어도 tooLongView가 먼저다(판 묶음이 고른다).
+ */
+export function rivalOutcomeView(
+  r: SubmitResult,
+  lapMs: number,
+  rival: { name: string; lapMs: number },
+  saved = true,
+  previousMs?: number,
+  targetUnknown = false,
+): OutcomeView {
+  const diff = shownDiff(lapMs, rival.lapMs);
+  const news = myNews(r, lapMs, saved, targetUnknown);
+  const now: OutcomeRow = { k: '이번', v: formatLapTime(lapMs) };
+  if (news.mine === 'best') now.tone = 'best';
+  const rows: OutcomeRow[] = [now, { k: rival.name, v: formatLapTime(rival.lapMs) }, gapRow(diff, diff < 0)];
+  const better = news.note === undefined && diff > 0 ? betterThanPrevious(lapMs, previousMs) : undefined;
+  return { ...rivalHead(diff), rows, ...news, ...(better === undefined ? {} : { note: better }) };
+}
+
+/** 상대와 견준 결과 종류·제목(diff = shownDiff(이번, 상대)). 그냥 진 판은 제목 없음. */
+function rivalHead(diff: number): Pick<OutcomeView, 'kind' | 'title'> {
+  if (diff < 0) return { kind: 'rivalWin', title: '상대를 이겼습니다' };
+  if (diff === 0) return { kind: 'rivalTie', title: '상대와 똑같습니다' };
+  if (diff <= CLOSE_MS) return { kind: 'rivalClose', title: CLOSE_TITLE };
+  return { kind: 'rivalLose' };
+}
+
+/**
+ * 상대 판의 내 기록 소식: 안내 한 줄과 mine. 저장하지 못한 판은 내 기록이 될 판(첫 기록 · 내 최고보다 빠름)만 저장하지 못했다고 알리고,
+ * 목표를 모르고 출발한 판은 견줄 내 기록이 없어도 첫 기록이라 단정하지 않는다(안내 없이 mine unknown — 순위 줄이 말한다).
+ * 줄인 양은 화면 시각끼리 세 자리 — 내리면 같아지는 신기록(1ms 안으로 깸)은 0.000초라 숫자 없이.
+ */
+function myNews(r: SubmitResult, lapMs: number, saved: boolean, targetUnknown: boolean): Pick<OutcomeView, 'note' | 'mine'> {
+  if (r.prevBestMs === undefined) {
+    // 첫 기록이 될 판을 저장하지 못했으면 다음 판도 첫 기록이다.
+    if (!saved) return { note: UNSAVED_NOTE };
+    return targetUnknown ? { mine: 'unknown' } : { note: '이 코스 첫 기록입니다', mine: 'first' };
+  }
+  const diff = shownDiff(lapMs, r.prevBestMs);
+  if (r.newBest) return { note: diff < 0 ? `내 최고 기록을 ${secs(diff)}초 줄였습니다` : '내 최고 기록을 줄였습니다', mine: 'best' };
+  // 내 최고보다 빨랐는데 신기록이 아니면 저장하지 못한 판이다(outcomeView의 unsaved).
+  return diff < 0 ? { note: UNSAVED_NOTE } : {};
 }
 
 /**

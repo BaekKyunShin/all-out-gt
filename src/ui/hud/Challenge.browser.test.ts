@@ -3,7 +3,7 @@
 import '../styles/fonts';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { outcomeView } from '../../app/challengeOutcome';
+import { outcomeView, rivalOutcomeView } from '../../app/challengeOutcome';
 import type { SubmitResult } from '../../save/ghostStore';
 import { ControlsHint } from './ControlsHint';
 import { HOLD_NOTE_TEXT } from './HoldNote';
@@ -563,6 +563,32 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95200 });
     expect(shown('.ol-rank')).toBe(false);
     hud.showChallengeResult({ ...outcomeView(submit({ prevBestMs: 90000 }), 95000), online: { kind: 'failed' } });
+    expect(shown('.ol-rank')).toBe(false);
+  });
+
+  it('상대와 견준 판: 내 첫 기록·신기록·첫 기록인지 모름이면 순위 줄이 선다(올리기는 상대와 상관없다), 내 최고를 못 깼으면 없다', () => {
+    const RIVAL = { name: '달리는거북이', lapMs: 92410 };
+    // 상대에게 졌지만 내 신기록
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL), online: { kind: 'pending' } });
+    expect(q('.hud-cr').dataset.kind).toBe('rivalLose');
+    expect(shown('.ol-rank')).toBe(true);
+    hud.setChallengeRank(UP);
+    expect(part('.ol-rank__now')).toBe('12위');
+    hud.setChallengeRank({ kind: 'failed' });
+    expect(line().textContent).toBe(RANK_TEXT.failed);
+    hud.setSignedIn(false);
+    expect(line().textContent).toBe(RANK_TEXT.signedOut);
+    hud.setSignedIn(true);
+    // 이 코스 첫 기록 · 첫 기록인지 모름
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ newBest: true, carBest: true }), 91990, RIVAL), online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(true);
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ newBest: true, carBest: true }), 91990, RIVAL, true, undefined, true), online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(true);
+    // 상대는 이겼지만 내 최고는 못 깸(이 차로만 빠름 — 올리기는 뒤에서 그대로)
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ carBest: true, prevBestMs: 90000, prevCarBestMs: 99000 }), 91990, RIVAL), online: { kind: 'pending' } });
+    expect(q('.hud-cr').dataset.kind).toBe('rivalWin');
+    expect(shown('.ol-rank')).toBe(false);
+    hud.setChallengeRank(UP);
     expect(shown('.ol-rank')).toBe(false);
   });
 

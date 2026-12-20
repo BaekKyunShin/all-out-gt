@@ -24,7 +24,8 @@ export const RANK_TEXT = {
 /**
  * 순위 줄을 내는 판: 첫 기록·신기록·첫 기록인지 모르는 판. 랭킹(등급 무관)은 선수의 가장 빠른 기록으로 세므로, 이 차로만 빠른 판(carBest)·그 차로 처음 달린 판은
  * 올려도(뒤에서 그대로 올린다) 순위가 바뀌지 않는다 — 그 판에는 줄이 없다. 첫 기록인지 모르는 판(unknown — 목표를 모르고 출발)은
- * 순위가 바뀌었는지(처음 오름 · 오름 · 그대로)를 올리기 답이 말한다.
+ * 순위가 바뀌었는지(처음 오름 · 오름 · 그대로)를 올리기 답이 말한다. 상대와 견준 판(rival*)은 결과 종류가 상대와의 결과라 줄이 없고,
+ * 결과 판이 대신 내 기록 소식(mine)으로 묻는다(ChallengeResult — 올리기는 상대와 상관없다).
  */
 export function showsRankLine(kind: ChallengeOutcomeKind | undefined): boolean {
   return kind === 'first' || kind === 'best' || kind === 'unknown';

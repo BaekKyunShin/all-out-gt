@@ -8,6 +8,8 @@ describe('순위 줄을 내는 판 — 첫 기록·신기록(과 목표를 모�
     // 첫 기록인지 모르는 판: 순위가 바뀌었는지는 올리기 답이 말한다(서버에 더 빠른 기록이 있으면 순위 그대로 — 「12위」)
     expect(showsRankLine('unknown')).toBe(true);
     for (const k of ['carBest', 'slower', 'close', 'tie', 'unsaved'] as const) expect(showsRankLine(k)).toBe(false);
+    // 상대와 견준 판의 결과 종류는 상대와의 결과라 그것만으로는 줄이 없다(결과 판이 내 기록 소식 mine으로 묻는다)
+    for (const k of ['rivalWin', 'rivalTie', 'rivalClose', 'rivalLose'] as const) expect(showsRankLine(k)).toBe(false);
     expect(rankLineView({ kind: 'rank', rank: 12, prevRank: 12, total: 40, lapMs: 1 }, 'carBest')).toBeUndefined();
     expect(rankLineView({ kind: 'failed' }, 'slower')).toBeUndefined();
   });
