@@ -609,3 +609,222 @@ describe('ChallengeSession', () => {
     expect(store.slot('proving', 'dry')?.best?.lapMs).toBe(next);
   });
 });
+
+/** 상대 닉네임(설계 2-3의 예). */
+const NAME = '달리는거북이';
+
+/** 남의 기록(RivalGhost가 되살려 넘기는 것과 같은 꼴 — 움직임·표지가 있는 메모리 기록): 다른 저장소에서 한 판을 끝낸 기록. */
+function rivalEntry(pace = 1): GhostEntry {
+  const s = session(testGhosts(new MemStorage()));
+  lap(s, pace);
+  return s.finish().entry!;
+}
+
+describe('ChallengeSession 상대(setRival — 남의 기록과 겨루기)', () => {
+  it('상대를 두면 이번 판 상대(반투명한 차 · 시간 차)는 상대 기록이고 이름은 닉네임 — 내 칸 최고(target)는 그대로 읽는다', () => {
+    const { store, lapMs: mine } = storeWithBest(0.85);
+    const entry = rivalEntry();
+    const s = session(store);
+    expect(s.opponent?.lapMs).toBe(mine);
+    expect(s.opponentName, '내 최고 기록이면 이름 없음').toBeUndefined();
+    s.setRival({ entry, name: NAME });
+    expect(s.opponentEntry).toBe(entry);
+    expect(s.opponent?.lapMs).toBe(entry.lapMs);
+    expect(s.opponentName).toBe(NAME);
+    expect(s.target?.lapMs).toBe(mine);
+    expect(s.targetEntry).toBe(store.slot('proving', 'dry')!.best);
+    expect(s.firstRun).toBe(false);
+    // 상대와 같은 조작으로 달리면 표지마다 시간 차가 0 안팎(상대 표지는 Float32) — 내 최고(훨씬 느림)와 견준 값이 아니다
+    const input = emptyInput();
+    let compared = 0;
+    for (let t = 0; t < 120 * 150 && !s.run.finished; t++) {
+      s.tick(followLine(track, s.run.vehicle, input));
+      if (s.run.finished || s.run.marks.length === 0) continue;
+      expect(Math.abs(s.gapMs()!)).toBeLessThan(0.01);
+      compared++;
+    }
+    expect(s.run.finished).toBe(true);
+    expect(compared).toBeGreaterThan(120 * 30);
+    expect(s.gapMs()).toBe(0);
+    const f = s.finish();
+    // 결과는 상대와 견준다(같은 시각) — 내 판은 내 사본에 그대로 내고, 내 신기록은 안내 한 줄
+    expect(f.view.kind).toBe('rivalTie');
+    expect(f.view.rows).toEqual([
+      { k: '이번', v: formatLapTime(entry.lapMs), tone: 'best' },
+      { k: NAME, v: formatLapTime(entry.lapMs) },
+      { k: '차이', v: '±0.000' },
+    ]);
+    expect(f.view.mine).toBe('best');
+    expect(f.saved).toBe(true);
+    expect(f.result.newBest).toBe(true);
+    expect(store.slot('proving', 'dry')?.best).toBe(f.entry);
+  });
+
+  it('결과 종류: 이김(이 코스 첫 기록) · 짐(직전보다 빨라짐) · 목표를 모르고 출발한 판은 내 기록 소식 unknown', () => {
+    const slowRival = rivalEntry(0.85);
+    const fastRival = rivalEntry(1);
+    const store = testGhosts(new MemStorage());
+    const s = session(store);
+    s.setRival({ entry: slowRival, name: NAME });
+    lap(s);
+    const win = s.finish();
+    expect(win.view).toMatchObject({ kind: 'rivalWin', title: '상대를 이겼습니다', mine: 'first', note: '이 코스 첫 기록입니다' });
+    expect(win.view.rows.map((r) => r.k)).toEqual(['이번', NAME, '차이']);
+    expect(win.view.rows[2]!.tone).toBe('gain');
+    expect(store.slot('proving', 'dry')?.best).toBe(win.entry);
+
+    s.setRival({ entry: fastRival, name: NAME });
+    s.reset();
+    const slow = lap(s, 0.85);
+    const lose = s.finish();
+    expect(lose.view.kind).toBe('rivalLose');
+    expect(lose.view.rows[1]).toEqual({ k: NAME, v: formatLapTime(fastRival.lapMs) });
+    expect(lose.view.mine).toBeUndefined();
+    // 바로 전 판(이긴 판)보다 느렸다: 나무라지 않는다
+    expect(lose.view.note).toBeUndefined();
+    s.reset();
+    const better = lap(s, 0.9);
+    expect(better).toBeLessThan(slow);
+    const again = s.finish();
+    expect(again.view.kind).toBe('rivalLose');
+    const cs = Math.round((Math.floor(slow) - Math.floor(better)) / 10);
+    expect(again.view.note).toBe(`직전보다 ${(cs / 100).toFixed(2)}초 빨라졌습니다`);
+
+    const unknown = session(testGhosts(new MemStorage()));
+    unknown.setRival({ entry: slowRival, name: NAME });
+    unknown.targetUnknown = true;
+    lap(unknown);
+    expect(unknown.finish().view).toMatchObject({ kind: 'rivalWin', mine: 'unknown' });
+  });
+
+  it('상대 판이 10분(기록 한도)을 넘으면 저장하지 않고, 줄은 「이번 · 닉네임 · 차이」(상대와)', () => {
+    const { store, lapMs: best } = storeWithBest();
+    const entry = rivalEntry(0.85);
+    const s = session(store);
+    s.setRival({ entry, name: NAME });
+    const hold = { ...emptyInput(), brake: 1 };
+    for (let t = 0; t <= MAX_RECORD_TICKS; t++) s.tick(hold);
+    const lapMs = lap(s);
+    const f = s.finish();
+    expect(f.saved).toBe(false);
+    expect(f.entry).toBeUndefined();
+    expect(f.view.kind).toBe('unsaved');
+    expect(f.view.note).toBe(TOO_LONG_NOTE);
+    expect(f.view.rows.map((r) => r.k)).toEqual(['이번', NAME, '차이']);
+    expect(f.view.rows[0]!.v).toBe(formatLapTime(lapMs));
+    expect(f.view.rows[1]!.v).toBe(formatLapTime(entry.lapMs));
+    expect(store.slot('proving', 'dry')?.best?.lapMs).toBe(best);
+  });
+
+  it('신기록을 내도 상대는 바뀌지 않는다(내 칸 최고 target만 이번 주행) — 같은 기록으로 다시 부르면 아무 일도 하지 않는다', () => {
+    const entry = rivalEntry();
+    const store = testGhosts(new MemStorage());
+    const s = session(store);
+    s.setRival({ entry, name: NAME });
+    const playback = s.opponent;
+    // Game이 프레임마다 불러도(같은 기록 · 새 감싸개) 다시 풀지 않는다
+    s.setRival({ entry, name: NAME });
+    expect(s.opponent).toBe(playback);
+    const first = lap(s, 0.85);
+    const a = s.finish();
+    expect(a.result.newBest).toBe(true);
+    expect(a.view.mine).toBe('first');
+    expect(s.target?.lapMs).toBe(first);
+    expect(s.opponent).toBe(playback);
+    s.reset();
+    expect(s.opponent).toBe(playback);
+    expect(s.opponentEntry).toBe(entry);
+    expect(s.opponentName).toBe(NAME);
+    expect(s.firstRun).toBe(false);
+    const better = lap(s, 0.9);
+    const b = s.finish();
+    expect(b.result.newBest).toBe(true);
+    expect(b.view.mine).toBe('best');
+    expect(s.target?.lapMs).toBe(better);
+    s.setRival({ entry, name: NAME });
+    s.reset();
+    expect(s.opponent).toBe(playback);
+    expect(s.opponentName).toBe(NAME);
+  });
+
+  it('상대를 지우면: 첫 틱 전이면 이번 판부터, 출발한 뒤면 이번 판(결과까지)은 상대 그대로이고 다음 판부터 칸 최고', () => {
+    const { store, lapMs: mine } = storeWithBest(0.85);
+    const entry = rivalEntry();
+    const s = session(store);
+    s.setRival({ entry, name: NAME });
+    s.setRival(undefined);
+    expect(s.opponent?.lapMs).toBe(mine);
+    expect(s.opponentEntry).toBe(store.slot('proving', 'dry')!.best);
+    expect(s.opponentName).toBeUndefined();
+
+    s.setRival({ entry, name: NAME });
+    s.tick(emptyInput());
+    s.setRival(undefined);
+    expect(s.opponentEntry).toBe(entry);
+    expect(s.opponentName).toBe(NAME);
+    const better = lap(s, 0.9);
+    expect(s.finish().view.kind).toBe('rivalLose');
+    s.reset();
+    // 다음 판은 내 칸 최고(방금 낸 신기록)
+    expect(s.opponent?.lapMs).toBe(better);
+    expect(s.opponentEntry).toBe(store.slot('proving', 'dry')!.best);
+    expect(s.opponentName).toBeUndefined();
+  });
+
+  it('첫 틱 뒤에 둔 상대는 다음 판부터 — 이번 판은 내 최고 기록과 겨루고 결과도 지금 규칙', () => {
+    const { store, lapMs: mine } = storeWithBest(0.85);
+    const entry = rivalEntry(0.9);
+    const s = session(store);
+    s.tick(emptyInput());
+    s.setRival({ entry, name: NAME });
+    expect(s.opponent?.lapMs).toBe(mine);
+    expect(s.opponentName).toBeUndefined();
+    lap(s);
+    expect(s.gapMs()).toBeCloseTo(s.run.lapMs! - mine, 6);
+    expect(s.finish().view.kind).toBe('best');
+    s.reset();
+    expect(s.opponentEntry).toBe(entry);
+    expect(s.opponentName).toBe(NAME);
+  });
+
+  it('firstRun · 출발 전 retarget은 내 사본 칸 최고 기준 그대로 — 되살린 내 칸 최고는 target만, 상대는 그대로', () => {
+    const rival = rivalEntry();
+    const empty = session(testGhosts(new MemStorage()));
+    empty.setRival({ entry: rival, name: NAME });
+    expect(empty.firstRun, '내 기록이 없는 코스라 첫 판').toBe(true);
+
+    const e = rivalEntry(0.85);
+    const store = testGhosts(new MemStorage());
+    store.applyCourseBest({ sim: e.sim, trackId: e.trackId, surface: e.surface, carId: e.carId, assists: e.assists, lapMs: e.lapMs, date: e.date, inputs: e.inputs });
+    const s = session(store);
+    s.setRival({ entry: rival, name: NAME });
+    expect(s.firstRun).toBe(false);
+    expect(store.restoreBest(e, e.motion, e.marks)).toBe(true);
+    s.retarget();
+    expect(s.target?.lapMs).toBe(e.lapMs);
+    expect(s.targetEntry?.motion).toBe(e.motion);
+    expect(s.opponentEntry).toBe(rival);
+    expect(s.opponentName).toBe(NAME);
+    // 상대를 지우면 되살린 칸 최고와 겨룬다
+    s.setRival(undefined);
+    expect(s.opponentEntry).toBe(s.targetEntry);
+  });
+
+  it('풀 수 없는 상대 기록이면 던지지 않고(경고 한 번) 내 최고 기록과 겨룬다 — 같은 기록을 다시 줘도 다시 풀지 않는다', () => {
+    const { store, lapMs: mine } = storeWithBest();
+    const broken = { ...rivalEntry(0.9), motion: 'AAAA' };
+    const s = session(store);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => s.setRival({ entry: broken, name: NAME })).not.toThrow();
+      s.setRival({ entry: broken, name: NAME });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(s.opponent?.lapMs).toBe(mine);
+    expect(s.opponentName).toBeUndefined();
+    lap(s, 0.9);
+    expect(s.finish().view.kind).not.toMatch(/^rival/);
+  });
+});
