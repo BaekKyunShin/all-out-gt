@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
 
-> **현재 상태 (2026-12-21)** — 계획 작성. 사용자 확인 전. 브랜치 `feat/rival-ghost`(워크트리 `.claude/worktrees/rival-ghost`). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
+> **현재 상태 (2026-12-21)** — 계획 작성 · 사용자 확인(새 세션에서 실행하기로). 다음은 1부 1.1부터 — 새 세션이 이 계획을 읽고 작업마다 구현 서브에이전트 + 검토 서브에이전트로 진행한다. 브랜치 `feat/rival-ghost`(워크트리 `.claude/worktrees/rival-ghost`). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
 
 **Goal:** 랭킹에 오른 다른 사람(탭마다 상위 10명 + 내 바로 위)의 기록을 반투명한 차로 불러와 기록 도전에서 겨룬다.
 
