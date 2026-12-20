@@ -1,11 +1,13 @@
 import type { Surface } from '../src/data/challenge';
+import { nickKey } from '../src/online/nickname';
 import type { Submission } from '../src/online/submission';
-import type { Board, BoardRow, SubmitAnswer } from '../src/online/types';
+import type { Board, BoardRow, RivalAnswer, RivalRow, SubmitAnswer } from '../src/online/types';
 import type { AssistLevel } from '../src/sim/vehicle/assistLevels';
 import type { CarClass } from '../src/sim/vehicle/types';
 import { SIM_VERSION } from '../src/sim/version';
 import type { Db } from './db/db';
 import { firstBlocked, LIMITS } from './limits';
+import { limited, type Outcome } from './outcome';
 import { verifySubmission, type VerifyResult } from './verify';
 
 /**
@@ -32,6 +34,12 @@ best AS (
   FROM best b
 )`;
 
+/**
+ * 랭킹 답에 싣는 줄(RANKED 뒤 `ranked k`, $5 요청한 선수 — NULL이면 상위 10명만): 상위 10명 · 내 줄 · 내 바로 위 줄. 상대로 받을 수 있는 줄도
+ * 이것과 같다(화면에 보이는 줄만 고른다 — 설계 3-1). `ranked`를 두 번 참조해도 PG 12 이상은 한 번 계산한다(EXPLAIN 확인).
+ */
+const SHOWN = `(k.rank <= ${TOP} OR k.player_id = $5 OR k.rank = (SELECT rank - 1 FROM ranked WHERE player_id = $5))`;
+
 export interface BoardQuery {
   trackId: string;
   surface: Surface;
@@ -50,7 +58,7 @@ export async function getBoard(db: Db, q: BoardQuery): Promise<Board> {
     `WITH ${RANKED}
      SELECT k.player_id, p.nickname, k.car_id, k.assists, k.lap_ms, k.rank, k.total
      FROM ranked k JOIN players p ON p.id = k.player_id
-     WHERE k.rank <= ${TOP} OR k.player_id = $5 OR k.rank = (SELECT rank - 1 FROM ranked WHERE player_id = $5)
+     WHERE ${SHOWN}
      ORDER BY k.rank`,
     [SIM_VERSION, q.trackId, q.surface, q.carClass ?? null, q.playerId ?? null],
   );
@@ -69,6 +77,39 @@ export async function getBoard(db: Db, q: BoardQuery): Promise<Board> {
   const above = mine && mine.rank >= TOP + 2 ? all.find((r) => r.rank === mine.rank - 1) : undefined;
   if (above) board.above = above;
   return board;
+}
+
+/**
+ * 상대 한 줄(설계 3-1): 그 탭 순위에서 그 닉네임(nickKey — 가입 중복 규칙과 같은 키)의 줄이 랭킹 답에 싣는 줄(SHOWN)이면 그 줄 + 조작 기록,
+ * 아니면(범위 밖 · 없는 닉네임 · 이 탭에 줄 없음) undefined. 조작 기록은 순위 CTE에 싣지 않고 고른 한 줄에만 기본 키(선수 · 물리 버전 · 트랙 ·
+ * 노면 · 차)로 붙인다 — 코스 줄 모두의 바이트를 끌지 않게. 한 문장이라 순위 줄과 조작 기록이 같은 때의 표를 본다(그사이 상대가 같은 차로
+ * 더 빠른 판을 올려도 랩과 조작 기록이 어긋나지 않는다 — 어긋나면 브라우저의 다시 달리기가 랩 다름으로 실패한다).
+ */
+export async function getRival(db: Db, q: BoardQuery & { nickname: string; playerId: number }): Promise<RivalRow | undefined> {
+  const [r] = await db.query<{ nickname: string; car_id: string; assists: AssistLevel; lap_ms: number; rank: number; inputs: string }>(
+    `WITH ${RANKED}
+     SELECT p.nickname, k.car_id, k.assists, k.lap_ms, k.rank, r.inputs
+     FROM ranked k
+     JOIN players p ON p.id = k.player_id
+     JOIN records r ON r.player_id = k.player_id AND r.sim_version = $1 AND r.track_id = $2 AND r.surface = $3 AND r.car_id = k.car_id
+     WHERE p.nickname_key = $6 AND ${SHOWN}`,
+    [SIM_VERSION, q.trackId, q.surface, q.carClass ?? null, q.playerId, nickKey(q.nickname)],
+  );
+  return r && { rank: r.rank, nickname: r.nickname, lapMs: r.lap_ms, carId: r.car_id, assists: r.assists, inputs: r.inputs };
+}
+
+/**
+ * 상대 기록 받기(GET /api/board?…&rival= — 랭킹에서 남의 줄을 상대로 고를 때): 한도(접속 주소당 600번 → 선수당 60번, 한 시간 — 코스 최고 받기와
+ * 따로, 앞에서 막히면 뒤는 세지 않는다) → getRival. 고를 수 없으면 빈 답. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
+ */
+export async function readRival(db: Db, playerId: number, ip: string, q: Omit<BoardQuery, 'playerId'> & { nickname: string }): Promise<Outcome<RivalAnswer>> {
+  const blocked = await firstBlocked(db, [
+    ['rivalIp', ip],
+    ['rival', String(playerId)],
+  ]);
+  if (blocked) return limited(blocked);
+  const rival = await getRival(db, { ...q, playerId });
+  return { ok: true, value: rival ? { rival } : {} };
 }
 
 export type SubmitFailure = Extract<VerifyResult, { ok: false }>['reason'] | 'limited';

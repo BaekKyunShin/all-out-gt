@@ -1,7 +1,7 @@
 import { LIMITS, type LimitKind } from './limits';
 
 /**
- * 서버 함수(계정 accounts.ts · 내 기록 myRecords.ts)의 결과 꼴: 성공 값, 또는 실패 이름 + 덧붙임. HTTP 상태로 바꾸는 것은 처리기
+ * 서버 함수(계정 accounts.ts · 내 기록 myRecords.ts · 상대 받기 records.ts의 readRival)의 결과 꼴: 성공 값, 또는 실패 이름 + 덧붙임. HTTP 상태로 바꾸는 것은 처리기
  * (handlers.ts의 OUTCOME_STATUS). 기록 올리기(records.ts)는 검증 까닭이 많아 따로 꼴(SubmitResult)을 쓴다.
  */
 
