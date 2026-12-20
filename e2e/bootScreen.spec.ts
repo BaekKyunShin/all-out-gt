@@ -118,6 +118,17 @@ function logoRects(page: Page): Promise<{ boot: DOMRect; title: DOMRect }> {
   });
 }
 
+/** 하늘 사진을 붙잡아 장면이 밝아지기를 늦춘다(차·하늘이 자리 잡아야 밝아진다). 돌려준 함수로 푼다. */
+async function holdSky(page: Page): Promise<() => void> {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/assets/sky/**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(watchBoot);
 });
@@ -177,13 +188,7 @@ test('타이틀은 같은 자리의 로고를 연출 없이 같은 작업 안에
 });
 
 test('타이틀을 밝아지기 전에 떠나도(Enter) 사진은 밝아질 때까지 메뉴 뒤에 남는다', async ({ page }) => {
-  // 하늘 사진을 붙잡아 밝아지기를 늦춘다.
-  let release!: () => void;
-  const held = new Promise<void>((r) => (release = r));
-  await page.route('**/assets/sky/**', async (route) => {
-    await held;
-    await route.continue();
-  });
+  const release = await holdSky(page);
   await page.goto('/play/?quality=low');
   await expect(page.locator('.mn-title__logo.is-in')).toBeVisible();
   await page.keyboard.press('Enter');
@@ -191,6 +196,21 @@ test('타이틀을 밝아지기 전에 떠나도(Enter) 사진은 밝아질 때�
   await expect(page.locator('#boot')).toBeHidden();
   await page.waitForTimeout(500);
   await artStands(page);
+  release();
+  await expect(page.locator('#boot-art')).toBeHidden({ timeout: 30_000 });
+  expect(await artStates(page)).toEqual(['is-out', 'hidden']);
+});
+
+test('타이틀이 아닌 첫 화면(계정 화면): 로딩 화면은 메뉴가 서자마자 걷히고, 사진은 밝아질 때까지 메뉴 뒤에 서 있다가 걷힌다', async ({ page }) => {
+  const release = await holdSky(page);
+  await page.goto('/play/?screen=account&quality=low');
+  await expect(page.locator('.mn[data-screen="account"]')).toBeVisible();
+  await expect(page.locator('#boot')).toBeHidden();
+  expect(await bootStates(page)).toEqual(['is-out', 'hidden']);
+  expect((await watched(page)).title).toBe(false);
+  await page.waitForTimeout(500);
+  await artStands(page);
+  expect(await artStates(page)).toEqual([]);
   release();
   await expect(page.locator('#boot-art')).toBeHidden({ timeout: 30_000 });
   expect(await artStates(page)).toEqual(['is-out', 'hidden']);
