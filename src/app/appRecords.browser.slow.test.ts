@@ -122,10 +122,11 @@ describe('App — 계정 기록', () => {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
     const a = open(RACE);
     expect(a.game.racing).toBe(true);
-    // 주소로 바로 달리면 첫 프레임 뒤(requestAnimationFrame → setTimeout)에 「내 기록」을 받는다. 그리기 고리는 돌리지 않는다(프레임은 직접 넘긴다).
+    // 주소로 바로 달리면 첫 프레임 뒤(Game.firstFrame → setTimeout)에 「내 기록」을 받는다. 그리기 고리는 돌리지 않는다(프레임은 직접 넘긴다).
     vi.spyOn(a.game, 'start').mockImplementation(() => {});
     a.start();
     expect(asked, '첫 프레임 전에는 묻지 않는다').toEqual([]);
+    await frames(a, () => false, 1);
     // 주행 중에 답이 온다 — 두 사본에 합치지만 저장소에는 쓰지 않는다(막 지은 장면이 에셋을 푸는 동안이라 답 처리가 늦을 수 있다).
     await vi.waitFor(() => expect(a.sync.status).toBe('ready'), { timeout: 60_000 });
     expect(asked).toEqual(['GET /api/records']);

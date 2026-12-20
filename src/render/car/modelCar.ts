@@ -20,6 +20,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { CarSpec } from '../../sim/vehicle/types';
+import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
 import { bodyFrame, type WheelPlacement } from './bodyGeometry';
 import { applyEnvironment, contactShadowTexture, type CarModel } from './buildCar';
@@ -164,12 +165,7 @@ function mergeByMaterial(group: Object3D): void {
   }
 }
 
-/** 텍스처 픽셀(작은 캔버스로 줄여 읽는다). 가벼운 버전에서 정점마다 텍스처 색을 굽는 데 쓴다. */
-interface Pixels {
-  w: number;
-  h: number;
-  data: Uint8ClampedArray;
-}
+/** 텍스처 픽셀(작은 캔버스로 줄여 읽는다 — Pixels). 가벼운 버전에서 정점마다 텍스처 색을 굽는 데 쓴다. */
 const pixelCache = new WeakMap<object, Pixels | null>();
 function texturePixels(map: Texture | null | undefined, max = 256): Pixels | null {
   const img = map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
@@ -191,21 +187,6 @@ function texturePixels(map: Texture | null | undefined, max = 256): Pixels | nul
   }
   pixelCache.set(img as object, out);
   return out;
-}
-
-/** 텍스처 평균색(선형). */
-function averageColor(px: Pixels): Color {
-  let r = 0;
-  let g = 0;
-  let b = 0;
-  const d = px.data;
-  for (let i = 0; i < d.length; i += 4) {
-    r += d[i]!;
-    g += d[i + 1]!;
-    b += d[i + 2]!;
-  }
-  const n = d.length / 4;
-  return new Color().setRGB(r / n / 255, g / n / 255, b / n / 255).convertSRGBToLinear();
 }
 
 const SRGB_TO_LINEAR = Array.from({ length: 256 }, (_, i) => {
@@ -765,7 +746,8 @@ function liteGeometry(mesh: Mesh, toGroup: Matrix4, ctx: BakeCtx): BufferGeometr
     }
     tiled = u1 - u0 > 1.6 || w1 - w0 > 1.6;
   }
-  const avg = px ? averageColor(px) : undefined;
+  // 평균색은 정점마다 텍스처를 읽지 않는 부품(반복 무늬이거나 UV가 없음 — 아래 else 갈래)에만 쓴다: 쓸 때만 센다.
+  const avg = px && (tiled || !uv) ? averageColor(px) : undefined;
   const pattern =
     kind === 'paint' ? PATTERN.paint : kind === 'lamp' ? PATTERN.lamp : kind === 'carbon' ? PATTERN.carbon : /grille/i.test(m.name) ? PATTERN.grille : PATTERN.none;
   const col = new Float32Array(n * 3);
