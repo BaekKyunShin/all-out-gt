@@ -441,8 +441,12 @@ export class Game {
   onChallengeFinished?: (view: OutcomeView) => void;
   /** 처음 안내 카드를 닫았을 때 한 번(App: seen.challengeIntro 저장). */
   onIntroSeen?: () => void;
+  /** 첫 프레임을 그린 뒤 풀린다(start가 장면을 미리 컴파일한 다음 그리기 고리를 돌린다 — 바로 달리면 App이 이 뒤에 로딩 화면을 걷는다). */
+  readonly firstFrame: Promise<void>;
+  private firstFrameDone!: () => void;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, params: LaunchParams) {
+    this.firstFrame = new Promise<void>((done) => (this.firstFrameDone = done));
     this.quality = qualitySettings(params.quality);
     this.autoResolution = params.autoResolution;
     this.uiRoot = uiRoot;
@@ -1947,7 +1951,21 @@ export class Game {
     const unlock = (): void => this.enableAudio();
     window.addEventListener('keydown', unlock);
     window.addEventListener('pointerdown', unlock);
-    this.renderer.setAnimationLoop((time) => this.frame(time));
+    // 첫 프레임 전에 장면 전체 셰이더를 뒤에서(브라우저가 되면 병렬로) 컴파일하고, 다 되면(또는 WARM_TIMEOUT_MS) 그리기 고리를 돌린다:
+    // 첫 프레임이 셰이더 링크를 동기로 기다리지 않고(1× 약 170ms), 그사이 주 스레드는 차 모델 받기·풀기를 한다 — 장면이 0.15~0.33초 일찍 밝아진다.
+    // 컴파일은 다음 프레임에 시작한다: 타이틀(조작 안내 줄)이 먼저 그려진다 — 바로 시작하면 CPU 4배에서 타이틀이 0.2초 늦게 섰다
+    // (docs/plans/2026-12-20-boot-loading-screen.md 「3차」). 광원 수·재질은 이미 고정이라 이 컴파일이 그대로 쓰인다(셰이더 재컴파일 방지).
+    requestAnimationFrame(() => {
+      void this.precompile(this.scene).then(() =>
+        this.renderer.setAnimationLoop((time) => {
+          try {
+            this.frame(time);
+          } finally {
+            this.firstFrameDone(); // 첫 프레임이 던져도 로딩 화면이 남지 않게(전에는 App의 rAF가 늘 돌았다). 두 번째부터는 아무 일 없다.
+          }
+        }),
+      );
+    });
     document.documentElement.dataset.ready = '1';
     // 성능 실험실(개발 서버·측정 빌드 `--mode perf`에서 주소에 lab·off가 있을 때만, 배포 빌드에서는 통째로 빠진다).
     if (import.meta.env.DEV || import.meta.env.MODE === 'perf') {

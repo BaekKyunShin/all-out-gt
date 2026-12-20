@@ -424,14 +424,14 @@ export class App {
 
   start(): void {
     this.game.start();
-    // 바로 달리면 첫 프레임(Game 루프가 먼저 등록돼 같은 프레임에 먼저 그린다)과 함께 첫 화면 로딩과 사진을 걷기 시작한다.
+    // 바로 달리면 첫 프레임(Game이 장면을 미리 컴파일한 뒤 그린다 — firstFrame은 그 프레임 안에서 풀린다)과 함께 첫 화면 로딩과 사진을 걷기 시작한다.
     if (this.bootEnd === 'frame')
-      requestAnimationFrame(() => {
+      void this.game.firstFrame.then(() => {
         bootScreen()?.finish();
         bootScreen()?.releaseArt();
       });
     // 메뉴 없이 바로 달리면 첫 프레임 뒤에 「내 기록」 맞추기를 잇는다(메뉴로 시작하면 첫 화면이 밝아지기 시작할 때 — 생성자).
-    if (this.direct) requestAnimationFrame(() => setTimeout(this.startSync, 0));
+    if (this.direct) void this.game.firstFrame.then(() => setTimeout(this.startSync, 0));
   }
 
   /** 마지막으로 고른 설정(save.last)으로 출발(메뉴의 출발 · 다시 열린 바로 출발). */
