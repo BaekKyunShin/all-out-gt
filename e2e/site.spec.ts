@@ -75,31 +75,107 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   expect(errors).toEqual([]);
 });
 
-test('「게임 시작」 덮개의 로고는 게임 첫 로딩 화면(#boot)·타이틀 로고와 같은 자리(왼쪽 아래) — 넘어가는 사이 로고가 튀지 않는다', async ({ page }) => {
-  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개가 떠 있는 프레임을 본다. 크롬은 시작 버튼에 손이 가면 speculation rules로
-  // /play/를 미리 받아(site/prefetch.ts) 그 응답으로 넘어가 page.route를 거치지 않는다 — 이 시험에서만 speculation rules를 모르는 브라우저로 둔다.
-  await page.addInitScript(() => {
-    const supports = HTMLScriptElement.supports.bind(HTMLScriptElement);
-    HTMLScriptElement.supports = (type: string) => type !== 'speculationrules' && supports(type);
-  });
+test('「게임 시작」 덮개: 히어로 사진·로고가 그 자리에서 펼쳐져 게임 첫 로딩 화면(#boot)과 같은 그림이 된다 — 넘어가는 사이 그림이 튀지 않는다', async ({ page }) => {
+  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개를 본다(미리보기는 http라 speculation rules 미리 받기가 없다 — site/prefetch.ts).
   await page.route((url) => url.pathname.startsWith('/play/'), (route) => route.fulfill({ status: 204 }));
   await page.goto('/');
-  await page.locator('[data-hero-cta]').click();
-  const launch = page.locator('[data-launch]');
-  await expect(launch).toHaveClass(/is-on/);
-  await expect(launch.locator('img')).toHaveAttribute('src', '/assets/brand/logo.svg');
-  const m = await launch.locator('img').evaluate((img) => {
-    const r = img.getBoundingClientRect();
+  await expect.poll(() => page.locator('.slide.is-on .slide__img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // 누른 순간: 덮개 움직임을 처음(0ms)에 세워 잰다. 사진(화면 가득, 게임 맞춤)이 변환으로 히어로 사진 자리에 포개지고, 사진 층은 띠 자리로 잘리며, 로고는 히어로 로고 위에.
+  const start = await page.evaluate(() => {
+    const cover = (r: DOMRect, el: HTMLImageElement): number[] => {
+      const [px, py] = getComputedStyle(el).objectPosition.split(' ').map((v) => parseFloat(v) / 100) as [number, number];
+      const f = r.width / el.offsetWidth;
+      const s = Math.max(el.offsetWidth / el.naturalWidth, el.offsetHeight / el.naturalHeight);
+      const w = el.naturalWidth * s;
+      const h = el.naturalHeight * s;
+      return [r.x + (el.offsetWidth - w) * px * f, r.y + (el.offsetHeight - h) * py * f, w * f, h * f];
+    };
+    document.querySelector<HTMLElement>('[data-hero-cta]')!.click();
+    for (const a of document.getAnimations()) {
+      if (!(a.effect as KeyframeEffect).target?.closest('[data-launch]') || a instanceof CSSAnimation) continue;
+      a.pause();
+      a.currentTime = 0;
+    }
+    const hero = document.querySelector<HTMLImageElement>('.slide.is-on .slide__img')!;
+    const art = document.querySelector<HTMLImageElement>('.launch__art img')!;
+    const band = document.querySelector('.band')!.getBoundingClientRect();
+    const r = (sel: string): number[] => {
+      const b = document.querySelector(sel)!.getBoundingClientRect();
+      return [b.x, b.y, b.width, b.height];
+    };
+    return {
+      on: document.querySelector('[data-launch]')!.className,
+      // 로고를 옮기는 동안 히어로 글은 곧바로 숨는다(사진이 서서히 서는 사이 비쳐 두 겹으로 보이지 않게).
+      heroText: getComputedStyle(document.querySelector('.hero')!).visibility,
+      hero: cover(hero.getBoundingClientRect(), hero),
+      art: cover(art.getBoundingClientRect(), art),
+      clip: getComputedStyle(document.querySelector('.launch__art')!).clipPath,
+      band: [band.top, innerHeight - band.bottom],
+      heroLogo: r('.hero__logo img'),
+      logo: r('.launch__mark img'),
+    };
+  });
+  expect(start.on).toMatch(/is-on.*is-morph|is-morph.*is-on/);
+  expect(start.heroText).toBe('hidden');
+  start.art.forEach((v, i) => expect(Math.abs(v - start.hero[i]!), `사진 ${i}`).toBeLessThan(1));
+  start.logo.forEach((v, i) => expect(Math.abs(v - start.heroLogo[i]!), `로고 ${i}`).toBeLessThan(1));
+  const inset = start.clip.match(/-?[\d.]+/g)!.map(Number);
+  expect(Math.abs(inset[0]! - start.band[0]!)).toBeLessThan(1);
+  expect(Math.abs(inset[2]! - start.band[1]!)).toBeLessThan(1);
+  // 끝: 사진은 화면 가득(게임 로딩 화면과 같은 cover 자리 — 잘림·변환 없이), 로고는 게임 첫 로딩 화면(#boot)·타이틀 로고와 같은 자리,
+  // 막대 조각은 벽시계에 맞춰 흐른다(게임 로딩 화면도 같은 식이라 페이지가 바뀌어도 이어진다).
+  const end = await page.evaluate(() => {
+    for (const a of document.getAnimations()) if ((a.effect as KeyframeEffect).target?.closest('[data-launch]') && !(a instanceof CSSAnimation)) a.finish();
+    const bar = document.getAnimations().find((a) => a instanceof CSSAnimation && a.animationName === 'boot-slide')!;
+    const delay = (bar.effect as KeyframeEffect).getTiming().delay as number;
+    const phase = ((Number(bar.currentTime) - delay) % 1600 + 1600) % 1600;
+    const wall = Date.now() % 1600;
+    const photo = document.querySelector<HTMLImageElement>('.launch__art img')!;
+    const art = photo.getBoundingClientRect();
+    const view = document.querySelector<HTMLElement>('[data-launch]')!;
+    const [px, py] = getComputedStyle(photo).objectPosition.split(' ').map((v) => parseFloat(v) / 100) as [number, number];
+    const s = Math.max(view.clientWidth / 1920, view.clientHeight / 1080);
+    const logo = document.querySelector('.launch__mark img')!.getBoundingClientRect();
     const w = innerWidth;
     const h = innerHeight;
     // 게임 쪽 식(타이틀 로고 · #boot): --u = clamp(0.75px, min(0.0521vw, 0.0926vh), 2px)
-    const u = Math.min(2, Math.max(0.75, Math.min(0.0521 * w / 100, 0.0926 * h / 100)));
-    const width = Math.min(617 * u, 0.3214 * w, 0.5713 * h);
-    const bottom = 64 * u + Math.max(26, 36 * u) + 65 * u;
-    return { got: [r.left, h - r.bottom, r.width], want: [96 * u, bottom, width] };
+    const u = Math.min(2, Math.max(0.75, Math.min((0.0521 * w) / 100, (0.0926 * h) / 100)));
+    return {
+      art: [art.x, art.y, art.width, art.height],
+      view: [(view.clientWidth - 1920 * s) * px, (view.clientHeight - 1080 * s) * py, 1920 * s, 1080 * s],
+      off: Math.min(Math.abs(phase - wall), 1600 - Math.abs(phase - wall)),
+      clip: getComputedStyle(document.querySelector('.launch__art')!).clipPath,
+      got: [logo.left, h - logo.bottom, logo.width],
+      want: [96 * u, 64 * u + Math.max(26, 36 * u) + 65 * u, Math.min(617 * u, 0.3214 * w, 0.5713 * h)],
+      bar: getComputedStyle(document.querySelector('.launch__bar')!).opacity,
+    };
   });
-  m.got.forEach((v, i) => expect(Math.abs(v - m.want[i]!)).toBeLessThan(1));
+  end.art.forEach((v, i) => expect(Math.abs(v - end.view[i]!)).toBeLessThan(1));
+  expect(end.clip).toMatch(/^inset\(0(px)?\)$/);
+  end.got.forEach((v, i) => expect(Math.abs(v - end.want[i]!)).toBeLessThan(1));
+  expect(end.bar).toBe('1');
+  expect(end.off).toBeLessThan(50);
   // 204로 넘어가기를 멈춰 랜딩에 그대로다(잰 것이 랜딩의 덮개다). 멈춘 넘어가기를 Playwright는 끝나지 않은 것으로 봐 뒤의 locator는 기다리기만 한다 — 주소만 본다.
+  expect(new URL(page.url()).pathname).toBe('/');
+});
+
+test('「게임 시작」 덮개: 띠가 화면 밖이면(머리띠 버튼) 펼치지 않고 같은 그림으로 서서히 선다', async ({ page }) => {
+  await page.route((url) => url.pathname.startsWith('/play/'), (route) => route.fulfill({ status: 204 }));
+  await page.goto('/');
+  await page.locator('#guide').scrollIntoViewIfNeeded();
+  await expect(page.locator('.gnb__start')).toBeVisible();
+  // 넘어가기(204)가 시작되면 locator는 그 끝을 기다리기만 한다 — 누르기부터 끝 모습까지 한 번에 잰다.
+  const got = await page.evaluate(() => {
+    document.querySelector<HTMLElement>('.gnb__start')!.click();
+    const cls = document.querySelector('[data-launch]')!.className;
+    for (const a of document.getAnimations()) if ((a.effect as KeyframeEffect).target?.closest('[data-launch]') && !(a instanceof CSSAnimation)) a.finish();
+    const art = document.querySelector('.launch__art')!;
+    return { cls, opacity: getComputedStyle(art).opacity, clip: getComputedStyle(art).clipPath, transform: getComputedStyle(art.querySelector('img')!).transform };
+  });
+  expect(got.cls).toContain('is-on');
+  expect(got.cls).not.toContain('is-morph');
+  expect(got).toMatchObject({ opacity: '1', transform: 'none' });
+  expect(got.clip).toMatch(/^inset\(0(px)?\)$/);
   expect(new URL(page.url()).pathname).toBe('/');
 });
 

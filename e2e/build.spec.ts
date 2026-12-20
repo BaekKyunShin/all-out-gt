@@ -173,7 +173,10 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(gallery).not.toMatch(/<figcaption|class="shot__cap|marquee__row--rev/);
   // 같은 사진은 페이지에 한 번만 쓴다(크레센트 베이 서킷 띠는 같은 시네마틱의 다른 자리를 잘라 만든 따로 된 사진 circuit-coast).
   // 단, 게임 화면 띠는 흐름을 잇기 위해 일부러 사진을 되풀이한다: 띠 밖에서만 센다. 띠의 사진은 띠 밖 어디에도 없다(5인 검토).
-  const photos = [...html.replace(gallery, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
+  // 「게임 시작」 덮개(보이지 않는 장식 — 끝 모습이 게임 로딩 화면)는 첫 장과 같은 사진을 일부러 다시 쓴다: 덮개 밖에서만 센다.
+  const launch = /<div class="launch" data-launch[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/.exec(html)![0];
+  expect(launch).toContain('src="/site/sunset-lambo-');
+  const photos = [...html.replace(gallery, '').replace(launch, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
   expect(new Set(photos).size).toBe(photos.length);
   for (const p of galleryPhotos) expect(photos).not.toContain(p);
   // 서킷 띠(D3안): 넓은 사진 띠 둘, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.

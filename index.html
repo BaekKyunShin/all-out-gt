@@ -47,6 +47,7 @@
       #boot[hidden] {
         display: none;
       }
+
       /* 로고 + 막대 묶음: 타이틀 로고와 같은 자리·폭(왼쪽 safe-x, 아래 safe-y + 타이틀 키 높이 + 65u). */
       .boot-mark {
         position: absolute;
@@ -85,6 +86,8 @@
         will-change: transform;
         /* 고른 속도(linear): 양 끝에서 머물면 멈춘 순간이 「조금 차고 멈춘 진행률」로 읽힌다. */
         animation: boot-slide 1.6s linear infinite;
+        /* 시작 자리를 벽시계에 맞춘다(아래 인라인 스크립트): 랜딩 「게임 시작」 덮개의 막대(site/launch.ts barPhase)가 페이지가 바뀌어도 이어 흐른다. */
+        animation-delay: var(--boot-phase, 0s);
       }
       @keyframes boot-slide {
         to {
@@ -159,9 +162,26 @@
         사진(#boot-art — #app 안 캔버스 바로 뒤, #ui-root 앞): 장면 가림막(캔버스 바로 뒤에 붙는다) 위, 메뉴 아래에 선다 — 타이틀 로고·조작 안내가
         그대로 위에 보인다. 장면이 밝아지기 시작하면 걷힌다(bootScreen.ts releaseArt). 차가 잘리지 않게 맞추고, 1.3:1보다 좁은 창은 더 오른쪽으로.
       */
+      /*
+        자리 그림(--boot-lqip): 로딩 사진을 줄이고 흐리게 해 문서 안에 넣은 것(scripts/site/boot-lqip.mjs가 만든다 — 사진을 바꾸면 다시, src/ui/bootLqip.test.ts).
+        새 페이지의 첫 한두 프레임은 사진을 아직 못 그린다(캐시에 있어도 새 문서는 다시 읽고 푼다 — 랜딩 「게임 시작」 덮개(같은 그림)에서 오면 그 사이
+        어두운 화면이 한 번 끼었다). 문서에 든 작은 그림은 첫 프레임부터 그려져 같은 그림의 흐린 판으로 채운다. 두 곳에 깐다:
+        페이지 바탕(사진 층을 읽기 전의 첫 프레임 — global.css의 html, body 배경보다 앞서게 html body, 사진 층이 걷히면 어두운 바탕)과
+        사진 층 바탕(장면 가림막 위 — 사진이 늦어도 흐림 → 어두움 → 사진으로 깜빡이지 않는다. is-wait는 사진만 숨기고, 사진 층과 같이 걷힌다).
+      */
+      :root {
+        --boot-lqip: url(data:image/webp;base64,UklGRmgCAABXRUJQVlA4IFwCAADQGACdASqAAEgAPpU+l0gltCIhMzVceoASiWcAxnR8e38aq9AgAqsGYykaaupXtyMZG6dduuXdATXMM/cuQbHwxS1AlMLSKduXbS8k+sydnbO2CtD4PHeeWcohLCLBjgXHtuEz6gbhAJgf6/ACKJ6Ngctgj0rVGW5WOWWNlt8bP8VL2uO5uD9H4L9AmdaOQupmKMQ6TKgX+pGp5S/MxRG/Me42g3LZEXNGaE0aMMGOqcbOhJcih5WqrcsreV1u4fXlh5C3FgsXADLy5ixk6AAA/vo2a86NM0V/zULO4uWaDdNiwhW+cLyPkpKcApkizqG6faTwRtY3A+d+OuTXtP5HcobTME9nsY9L/mQHjBfbc08W6AkcZqmlh74viqsFz0g+yqzwzDIRVyv5hQtlG5LDzbjCmsDEtHGsSQCTiYQd7XciYe4/69tsBq8aPGK5hfMExIEUYzLYlE6uSS3O8Ae4BPRikfbiI2/rj9u1EnDD/BGByuv9lrlT7ItP/D1bxFN02L0bJgwZt80eu6d+lj+h1IjnpPOgrmacqLDLVPjFl/WT0J74NaPXw8Dm46nKiy6ueBeAl+wE56PmMtRQsOA7eScLBgTAlu/XNcZ5qJWyPdOAIZDLdpVYwd5DFoY7+EAXayka3/OhneAiC9YivdkMbaZmuYgnYoBK/x/L+78pY3gMwbiCx3torN4Nvz16TNn/dApFEbqLHqF+RX9AwWq7ytXLJVYgCPf8HzNAjU0xuW7mVSMVYtliv/EJokJl0plQFHo38Ckqig3JEoAbYAxMdE8g4wjIEWqyMIAA);
+      }
+      html body {
+        background: #05070b var(--boot-lqip) 62% 55% / cover no-repeat;
+      }
+      html body:has(#boot-art[hidden]) {
+        background: #05070b;
+      }
       #boot-art {
         position: absolute;
         inset: 0;
+        background: var(--boot-lqip) 62% 55% / cover no-repeat;
         pointer-events: none;
         transition: opacity 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
       }
@@ -176,6 +196,10 @@
         object-position: 62% 55%;
       }
       @media (max-aspect-ratio: 13/10) {
+        html body,
+        #boot-art {
+          background-position: 70% 55%;
+        }
         #boot-art img {
           object-position: 70% 55%;
         }
@@ -245,6 +269,10 @@
         >불러오는 중</p>
       </div>
     </div>
+    <!-- 막대 조각의 시작 자리 = 벽시계(1.6초 주기 — site/launch.ts barPhase와 같은 식). 첫 그림 전에 돈다. -->
+    <script>
+      document.getElementById('boot').style.setProperty('--boot-phase', -(Date.now() % 1600) + 'ms');
+    </script>
     <div id="app">
       <canvas id="game-canvas"></canvas>
       <div id="boot-art">
@@ -257,7 +285,7 @@
     <!--
       사진이 아직 오지 않았으면 숨겨 두었다가, 로딩 화면이 처음 그려지기 전에 오면(랜딩에서 와 캐시에 있다 — 첫 그림부터 사진) 그대로,
       사진 없이 한 번 그려진 뒤에 오면 0.2초에 서서히 세운다(그림 = 첫 rAF: 그 프레임을 그리기 직전에 돈다).
-      못 받으면(이미 못 받았어도 — 다 받았다지만 크기 0) 숨긴 그대로 어두운 바탕(크기를 준 그림은 깨진 그림 표시·테두리를 그린다).
+      못 받으면(이미 못 받았어도 — 다 받았다지만 크기 0) 숨긴 그대로 바탕의 흐린 자리 그림(크기를 준 그림은 깨진 그림 표시·테두리를 그린다).
     -->
     <script>
       (function () {

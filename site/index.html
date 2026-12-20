@@ -585,9 +585,19 @@
     <!-- 로그아웃 결과를 잠깐 띄우는 안내(site/main.ts). -->
     <p class="toast" role="status" aria-live="polite" data-toast hidden></p>
 
-    <!-- 데스크톱 시작: 화면이 어두워지며 게임으로 넘어간다. -->
+    <!-- 「게임 시작」 덮개(site/launch.ts): 끝 모습이 게임 첫 로딩 화면(index.html #boot-art·#boot)과 같다 — 사진은 첫 장과 같은 후보(받아 둔 것을 그대로 쓴다). -->
     <div class="launch" data-launch aria-hidden="true">
-      <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
+      <div class="launch__back"></div>
+      <div class="launch__art">
+        <img src="/site/sunset-lambo-1920.webp"
+          srcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" sizes="(min-width: 768px) 100vw, 134vw"
+          width="1920" height="1080" alt="" />
+      </div>
+      <div class="launch__shade"></div>
+      <div class="launch__mark">
+        <img src="/assets/brand/logo.svg" alt="" width="799" height="260" />
+        <div class="launch__bar"></div>
+      </div>
     </div>
 
     <script type="module" src="./main.ts"></script>
