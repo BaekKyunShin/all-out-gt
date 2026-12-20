@@ -70,6 +70,7 @@ import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
 import type { GhostStore } from '../save/ghostStore';
 import { SceneVeil } from '../ui/sceneVeil';
+import { settleWithin } from './settleWithin';
 import { ModelCache, ModelSwap } from './carSwap';
 import type { OutcomeView } from './challengeOutcome';
 import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
@@ -1894,18 +1895,15 @@ export class Game {
   /** root 아래 셰이더를 합성기 입력 버퍼를 묶은 채 뒤에서 컴파일한다(warm 참고). 다 되거나 너무 오래 걸리면 끝난다. */
   private precompile(root: Object3D): Promise<void> {
     const r = this.renderer;
-    const target = r.getRenderTarget();
-    let compiled: Promise<unknown>;
-    try {
+    return settleWithin(() => {
+      const target = r.getRenderTarget();
       r.setRenderTarget(this.pipeline.composer.inputBuffer);
-      compiled = r.compileAsync(root, this.camera, this.scene);
-    } catch {
-      compiled = Promise.resolve();
-    } finally {
-      r.setRenderTarget(target);
-    }
-    const timeout = new Promise<void>((done) => setTimeout(done, WARM_TIMEOUT_MS));
-    return Promise.race([compiled.then(() => undefined, () => undefined), timeout]);
+      try {
+        return r.compileAsync(root, this.camera, this.scene);
+      } finally {
+        r.setRenderTarget(target);
+      }
+    }, WARM_TIMEOUT_MS);
   }
 
   /** 차 재질에 반사맵을 준다: 프로브가 준비되면 프로브, 아니면(품질 낮음 포함) 장면 기본 반사맵. */
@@ -1951,21 +1949,16 @@ export class Game {
     const unlock = (): void => this.enableAudio();
     window.addEventListener('keydown', unlock);
     window.addEventListener('pointerdown', unlock);
-    // 첫 프레임 전에 장면 전체 셰이더를 뒤에서(브라우저가 되면 병렬로) 컴파일하고, 다 되면(또는 WARM_TIMEOUT_MS) 그리기 고리를 돌린다:
-    // 첫 프레임이 셰이더 링크를 동기로 기다리지 않고(1× 약 170ms), 그사이 주 스레드는 차 모델 받기·풀기를 한다 — 장면이 0.15~0.33초 일찍 밝아진다.
-    // 컴파일은 다음 프레임에 시작한다: 타이틀(조작 안내 줄)이 먼저 그려진다 — 바로 시작하면 CPU 4배에서 타이틀이 0.2초 늦게 섰다
-    // (docs/plans/2026-12-20-boot-loading-screen.md 「3차」). 광원 수·재질은 이미 고정이라 이 컴파일이 그대로 쓰인다(셰이더 재컴파일 방지).
+    // 첫 프레임 전에 장면 전체 셰이더를 뒤에서(브라우저가 되면 병렬로) 컴파일하고, 다 되면(실패·WARM_TIMEOUT_MS도 — settleWithin) 그리기 고리를 돌린다:
+    // 첫 프레임이 셰이더 링크를 동기로 기다리지 않고(1× 약 170ms), 그사이 주 스레드는 차 모델 받기·풀기를 한다 — 장면이 0.14~0.33초 일찍 밝아진다.
+    // 컴파일은 다음 프레임에 시작한다: 곧바로 시작하면 CPU 4배·캐시 있음에서 타이틀이 0.2초 늦게 섰다(측정 — 1×에서는 차이 없음,
+    // docs/plans/2026-12-20-boot-loading-screen.md 「3차」). 광원 수·재질은 이미 고정이라 이 컴파일이 그대로 쓰인다(셰이더 재컴파일 방지).
     requestAnimationFrame(() => {
       void this.precompile(this.scene).then(() =>
-        this.renderer.setAnimationLoop((time) => {
-          try {
-            this.frame(time);
-          } finally {
-            this.firstFrameDone(); // 첫 프레임이 던져도 로딩 화면이 남지 않게(전에는 App의 rAF가 늘 돌았다). 두 번째부터는 아무 일 없다.
-          }
-        }),
+        this.renderer.setAnimationLoop((time) => this.frame(time)),
       );
     });
+    // 그리기 고리를 맡겼다는 표시(첫 프레임은 미리 컴파일 뒤 — 길어야 WARM_TIMEOUT_MS 늦다. 첫 프레임을 기다리려면 firstFrame).
     document.documentElement.dataset.ready = '1';
     // 성능 실험실(개발 서버·측정 빌드 `--mode perf`에서 주소에 lab·off가 있을 때만, 배포 빌드에서는 통째로 빠진다).
     if (import.meta.env.DEV || import.meta.env.MODE === 'perf') {
@@ -1974,7 +1967,16 @@ export class Game {
     }
   }
 
+  /** 한 프레임. 첫 프레임이 끝나면(던져도) firstFrame을 푼다 — 바로 달리면 App이 그 뒤에 로딩 화면을 걷는다. 두 번째부터는 아무 일 없다. */
   private frame(time: number): void {
+    try {
+      this.drawFrame(time);
+    } finally {
+      this.firstFrameDone();
+    }
+  }
+
+  private drawFrame(time: number): void {
     this.frameAt = time;
     const interval = this.updateResolution(time);
     this.timer.update(time);

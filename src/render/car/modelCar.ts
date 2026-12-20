@@ -746,8 +746,8 @@ function liteGeometry(mesh: Mesh, toGroup: Matrix4, ctx: BakeCtx): BufferGeometr
     }
     tiled = u1 - u0 > 1.6 || w1 - w0 > 1.6;
   }
-  // 평균색은 정점마다 읽지 않는 텍스처(반복 무늬·UV·변환 없음)에만 쓴다 — 쓸 때만 센다.
-  const avg = px && (tiled || !uv || !m.map) ? averageColor(px) : undefined;
+  // 평균색은 정점마다 텍스처를 읽지 않는 부품(반복 무늬이거나 UV가 없음 — 아래 else 갈래)에만 쓴다: 쓸 때만 센다.
+  const avg = px && (tiled || !uv) ? averageColor(px) : undefined;
   const pattern =
     kind === 'paint' ? PATTERN.paint : kind === 'lamp' ? PATTERN.lamp : kind === 'carbon' ? PATTERN.carbon : /grille/i.test(m.name) ? PATTERN.grille : PATTERN.none;
   const col = new Float32Array(n * 3);
