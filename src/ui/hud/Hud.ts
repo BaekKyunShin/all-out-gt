@@ -131,9 +131,19 @@ export class Hud {
     this.lap.setNote(text);
   }
 
-  /** 반투명한 차 이름표 「내 최고 기록」: HUD 안 화면 좌표(px, 꼬리 끝)·크기(`tagPlacement`). null이면 숨김. 매 프레임 불러도 된다. */
+  /** 반투명한 차 이름표: HUD 안 화면 좌표(px, 꼬리 끝)·크기(`tagPlacement`). null이면 숨김. 매 프레임 불러도 된다. */
   setGhostTag(p: GhostTagPlacement | null): void {
     this.ghostTag.set(p);
+  }
+
+  /** 반투명한 차 이름표 글자: 「내 최고 기록」(`MY_BEST_LABEL` — 처음 값) 또는 상대 닉네임. 같은 글이면 DOM을 건드리지 않는다. */
+  setGhostLabel(text: string): void {
+    this.ghostTag.setLabel(text);
+  }
+
+  /** 기록 도전 타워 아래 줄 이름표: 상대 닉네임, undefined면 「목표」. 같은 값이면 DOM을 건드리지 않는다. */
+  setTargetName(name: string | undefined): void {
+    this.lap.setTargetName(name);
   }
 
   /**

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { cdp, page, userEvent } from 'vitest/browser';
 import { outcomeView, rivalOutcomeView } from '../../app/challengeOutcome';
 import type { SubmitResult } from '../../save/ghostStore';
+import { MY_BEST_LABEL } from '../copy';
 import { ControlsHint } from './ControlsHint';
 import { HOLD_NOTE_TEXT } from './HoldNote';
 import { Hud } from './Hud';
@@ -144,6 +145,26 @@ describe('기록 도전 타워(setSolo)', () => {
     expect(shown('.hud-lap__splits')).toBe(false);
   });
 
+  it('상대 판: 아래 줄 이름표 「목표」 자리에 닉네임(setTargetName), undefined면 「목표」 — setSolo(true)를 다시 불러도 그대로, 레이스 타워는 「최고」', () => {
+    const label = (): string => text('.hud-lap__split.is-best .hud-k');
+    hud.setSolo(true);
+    hud.update(state({ bestLapMs: 92410 }), [], DT);
+    expect(label()).toBe('목표');
+    hud.setTargetName('달리는거북이');
+    expect(label()).toBe('달리는거북이');
+    expect(text('.hud-lap__split.is-best')).toBe('달리는거북이1:32.410');
+    hud.setSolo(true);
+    expect(label()).toBe('달리는거북이');
+    hud.setSolo(false);
+    expect(label()).toBe('최고');
+    hud.setTargetName('rivalB');
+    expect(label(), '레이스 타워에서는 「최고」 그대로').toBe('최고');
+    hud.setSolo(true);
+    expect(label()).toBe('rivalB');
+    hud.setTargetName(undefined);
+    expect(label()).toBe('목표');
+  });
+
   it('setSolo(false)는 기록 도전에서만 쓰는 것(메모·이름표·안내 카드·결과 판)을 모두 걷는다', () => {
     hud.setSolo(true);
     hud.setLapNote('첫 기록');
@@ -167,6 +188,9 @@ describe('기록 도전 타워(setSolo)', () => {
       ['setLapNote(undefined)', () => hud.setLapNote(undefined)],
       ['setGhostTag(자리)', () => hud.setGhostTag({ x: 10, y: 20, scale: 0.8 })],
       ['setGhostTag(null)', () => hud.setGhostTag(null)],
+      ['setGhostLabel(닉네임)', () => hud.setGhostLabel('달리는거북이')],
+      ['setTargetName(닉네임)', () => hud.setTargetName('달리는거북이')],
+      ['setTargetName(undefined)', () => hud.setTargetName(undefined)],
       ['hideChallengeIntro()', () => hud.hideChallengeIntro()],
       ['hideResults()', () => hud.hideResults()],
       ['setSolo(false)', () => hud.setSolo(false)],
@@ -273,6 +297,21 @@ describe('반투명한 차 이름표(setGhostTag)', () => {
     expect(Math.abs(small.bottom - box.top - 300)).toBeLessThan(1.5);
     hud.setGhostTag(null);
     expect(shown('.hud-ghost')).toBe(false);
+  });
+});
+
+describe('반투명한 차 이름표 글자(setGhostLabel)', () => {
+  it('처음은 「내 최고 기록」, 상대 판이면 닉네임으로 바꾸고 다시 「내 최고 기록」으로 — 꼬리 끝 자리는 글자가 바뀌어도 그 좌표', () => {
+    hud.setGhostTag({ x: 640, y: 300, scale: 1 });
+    expect(text('.hud-ghost')).toBe(MY_BEST_LABEL);
+    hud.setGhostLabel('달리는거북이');
+    expect(text('.hud-ghost')).toBe('달리는거북이');
+    const box = host.getBoundingClientRect();
+    const r = q('.hud-ghost').getBoundingClientRect();
+    expect(Math.abs((r.left + r.right) / 2 - box.left - 640)).toBeLessThan(1.5);
+    expect(Math.abs(r.bottom - box.top - 300)).toBeLessThan(1.5);
+    hud.setGhostLabel(MY_BEST_LABEL);
+    expect(text('.hud-ghost')).toBe('내 최고 기록');
   });
 });
 

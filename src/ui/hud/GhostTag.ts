@@ -1,4 +1,5 @@
-import { HiddenSlot, h, n1 } from './dom';
+import { MY_BEST_LABEL } from '../copy';
+import { HiddenSlot, TextSlot, h, n1 } from './dom';
 import type { GhostTagPlacement } from './types';
 
 /** 이보다 가까우면 이름표를 숨긴다(차가 화면을 크게 차지해 글자가 방해만 된다). */
@@ -31,12 +32,13 @@ export function tagPlacement(
 }
 
 /**
- * 반투명한 차 위에 뜨는 「내 최고 기록」 이름표(안내 카드 첫 줄과 같은 낱말, 시간은 쓰지 않는다 — 시간은 타워에).
+ * 반투명한 차 위에 뜨는 이름표: 「내 최고 기록」(안내 카드 첫 줄과 같은 낱말), 상대와 겨루는 판이면 그 닉네임(setLabel). 시간은 쓰지 않는다 — 시간은 타워에.
  * 작은 흑연 딱지 + 가는 꼬리, 꼬리 끝이 받은 화면 좌표에 닿는다. 매 프레임 불러도 바뀐 값만 DOM에 쓴다.
  */
 export class GhostTag {
   private readonly root: HTMLDivElement;
   private readonly hidden: HiddenSlot;
+  private readonly label: TextSlot;
   private transform = '';
 
   constructor(parent: HTMLElement) {
@@ -44,8 +46,14 @@ export class GhostTag {
     this.root.hidden = true;
     this.root.setAttribute('aria-hidden', 'true');
     this.hidden = new HiddenSlot(this.root);
-    h('span', 'hud-ghost__tag', this.root, '내 최고 기록');
+    this.label = new TextSlot(h('span', 'hud-ghost__tag', this.root));
+    this.label.set(MY_BEST_LABEL);
     h('i', 'hud-ghost__stem', this.root);
+  }
+
+  /** 이름표 글자(MY_BEST_LABEL 또는 상대 닉네임). 같은 글이면 DOM을 건드리지 않는다. */
+  setLabel(text: string): void {
+    this.label.set(text);
   }
 
   set(p: GhostTagPlacement | null): void {
