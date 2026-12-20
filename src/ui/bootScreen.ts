@@ -98,7 +98,17 @@ export class BootScreen {
     const text = reason === 'webgl' ? status?.dataset.failWebgl : status?.dataset.fail;
     if (!status || !text) return;
     status.dataset.idle ??= status.textContent ?? '';
-    status.textContent = text;
+    // 첫 줄(무엇이 안 되나)은 그대로, 나머지 줄(어떻게 하나)은 보조 줄(.boot-sub)로 — 읽어 주는 글은 줄바꿈 그대로다.
+    const [lead = '', ...rest] = text.split('\n');
+    status.replaceChildren(
+      lead,
+      ...rest.flatMap((line) => {
+        const sub = document.createElement('span');
+        sub.className = 'boot-sub';
+        sub.textContent = line;
+        return ['\n', sub];
+      }),
+    );
   }
 
   private get status(): HTMLElement | null {

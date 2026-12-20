@@ -9,6 +9,22 @@ import { SceneVeil } from './sceneVeil';
 let dom: ReturnType<typeof mountBoot>;
 const part = (sel: string): HTMLElement => dom.boot.querySelector<HTMLElement>(sel)!;
 const visible = (el: Element): boolean => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+/** 화면 단위 --u(px): #boot 안에서 1000u를 잰다. */
+function unit(): number {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;width:calc(1000 * var(--u));height:0';
+  dom.boot.append(probe);
+  const u = probe.getBoundingClientRect().width / 1000;
+  probe.remove();
+  return u;
+}
+/** 실패 안내의 첫 줄(주 문장) 꼴: 굵기 600 · max(16px, 20u) · 주 글자색(--paper). */
+function expectLead(el: HTMLElement): void {
+  const cs = getComputedStyle(el);
+  expect(cs.fontWeight).toBe('600');
+  expect(parseFloat(cs.fontSize)).toBeCloseTo(Math.max(16, 20 * unit()), 1);
+  expect(cs.color).toBe('rgb(244, 245, 241)');
+}
 
 beforeEach(() => {
   dom = mountBoot();
@@ -81,13 +97,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     const bar = part('.boot-bar');
     expect(getComputedStyle(bar).backgroundColor).toBe('rgba(244, 245, 241, 0.32)');
     expect(getComputedStyle(bar, '::after').backgroundColor).toBe('rgb(255, 59, 48)');
-    // 화면 단위 --u(px): #boot 안에서 1000u를 잰다.
-    const probe = document.createElement('div');
-    probe.style.cssText = 'position:absolute;width:calc(1000 * var(--u));height:0';
-    dom.boot.append(probe);
-    const u = probe.getBoundingClientRect().width / 1000;
-    probe.remove();
-    expect(bar.getBoundingClientRect().height).toBeCloseTo(Math.max(6, 8 * u), 1);
+    expect(bar.getBoundingClientRect().height).toBeCloseTo(Math.max(6, 8 * unit()), 1);
   });
 
   it('막대는 로고 왼쪽 끝(조작 안내 정렬선)에서 GT 판 아래 모서리(로고 폭의 오른쪽 7.88% 안)까지 — 그보다 나가지 않는다', () => {
@@ -163,8 +173,9 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(status.textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요');
     expect(status.getBoundingClientRect().width).toBeGreaterThan(100);
     expect(getComputedStyle(status).fontStyle).toBe('normal');
-    // 주 글자색(--paper) — 보조색이면 실패 화면에서 묻힌다.
-    expect(getComputedStyle(status).color).toBe('rgb(244, 245, 241)');
+    // 한 줄짜리 안내는 첫 줄 꼴 그대로(주 글자색 — 보조색이면 실패 화면에서 묻힌다).
+    expectLead(status);
+    expect(status.querySelector('.boot-sub')).toBeNull();
     expect(boot.handOffLogo()).toBe(false);
     boot.finish();
     vi.advanceTimersByTime(BOOT_FADE_MS * 2);
@@ -183,6 +194,29 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(r.height).toBeGreaterThan(lineHeight * 1.5);
     expect(r.right).toBeLessThanOrEqual(window.innerWidth);
     expect(getComputedStyle(status).wordBreak).toBe('keep-all');
+  });
+
+  it('여러 줄 안내는 위계가 있다: 첫 줄(무엇이 안 되나)만 굵고 크게, 나머지 줄(어떻게 하나)은 보조 글자색(--mute 값)·본문 크기로 그 아래', () => {
+    bootScreen()!.fail('webgl');
+    const status = part('.boot-status');
+    expectLead(status);
+    const subs = [...status.querySelectorAll<HTMLElement>('.boot-sub')];
+    expect(subs.map((s) => s.textContent)).toEqual(['크롬·엣지·사파리 최신 버전에서 열어 주세요', '그래픽 가속이 꺼져 있다면 브라우저 설정에서 켜 주세요']);
+    for (const sub of subs) {
+      const cs = getComputedStyle(sub);
+      expect(cs.color).toBe('rgba(244, 245, 241, 0.72)');
+      expect(cs.fontWeight).toBe('500');
+      expect(parseFloat(cs.fontSize)).toBeCloseTo(Math.max(14, 16 * unit()), 1);
+    }
+    // 첫 줄은 혼자 한 줄, 나머지는 그 아래로 차례로.
+    const lead = parseFloat(getComputedStyle(status).lineHeight);
+    expect(subs[0]!.getBoundingClientRect().top - status.getBoundingClientRect().top).toBeGreaterThanOrEqual(lead * 0.95);
+    expect(subs[1]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(subs[0]!.getBoundingClientRect().bottom - 0.5);
+  });
+
+  it('지킴이가 붙인 한 줄 안내(게임 스크립트를 받지 못함)도 첫 줄 꼴', () => {
+    errorGuard()({ target: window });
+    expectLead(part('.boot-status'));
   });
 
   it('게임과 상관없는 창 오류로 지킴이가 실패를 붙였어도, 게임 스크립트가 돌기 시작하면(running) 서 있는 로딩 화면으로 돌아오고 그 뒤 넘겨주기·걷기를 평소대로 한다', () => {
