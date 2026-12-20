@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { httpApi, isPermanent, REQUEST_TIMEOUT_MS, type Api, type ApiResult } from './api';
 import type { Submission } from './submission';
-import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer, type RaceResult, type SubmitAnswer } from './types';
+import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer, type RaceResult, type RivalAnswer, type SubmitAnswer } from './types';
 
 /** 가짜 fetch: 부른 인자를 남기고, 정한 답을 돌려준다(답 함수가 던지면 fetch가 던진 것과 같다). */
 interface Call {
@@ -41,7 +41,7 @@ const RACE: RaceResult = {
   distanceKm: 14.2,
 };
 
-/** 열 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
+/** 열한 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
 const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>][] = [
   ['nickname', (a) => a.nickname('김GT')],
   ['signup', (a) => a.signup('김GT', 'password1')],
@@ -52,6 +52,7 @@ const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>]
   ['board', (a) => a.board({ trackId: 'coast', surface: 'dry' })],
   ['myRecords', (a) => a.myRecords()],
   ['courseBest', (a) => a.courseBest({ trackId: 'coast', surface: 'dry' }, 7)],
+  ['rival', (a) => a.rival({ trackId: 'coast', surface: 'dry', nickname: '김GT' }, 7)],
   ['race', (a) => a.race(RACE, 7)],
 ];
 
@@ -71,6 +72,14 @@ describe('요청 모양', () => {
     ['board(등급 탭)', (a: Api) => a.board({ trackId: 'city', surface: 'snow', carClass: 'A' }), 'GET', '/api/board?track=city&surface=snow&class=A', undefined],
     ['myRecords', (a: Api) => a.myRecords(), 'GET', '/api/records', undefined],
     ['courseBest', (a: Api) => a.courseBest({ trackId: 'city', surface: 'wet' }, 7), 'GET', '/api/records?track=city&surface=wet', undefined],
+    ['rival(전체)', (a: Api) => a.rival({ trackId: 'coast', surface: 'dry', nickname: '김GT' }, 7), 'GET', '/api/board?track=coast&surface=dry&rival=%EA%B9%80GT', undefined],
+    [
+      'rival(등급 탭)',
+      (a: Api) => a.rival({ trackId: 'city', surface: 'snow', carClass: 'A', nickname: '김GT' }, 7),
+      'GET',
+      '/api/board?track=city&surface=snow&class=A&rival=%EA%B9%80GT',
+      undefined,
+    ],
     ['race', (a: Api) => a.race(RACE, 7), 'POST', '/api/race', RACE],
   ] as const)('%s → %s %s', async (_, call, method, url, body) => {
     const f = fakeFetch(() => json(200, {}));
@@ -91,8 +100,8 @@ describe('요청 모양', () => {
     }
     // GET은 브라우저 캐시를 쓰지 않는다(서버도 no-store를 주지만 휴리스틱 캐시를 피한다)
     expect(init.cache).toBe(method === 'GET' ? 'no-store' : undefined);
-    // 판을 올리는 요청(기록 · 레이스 판)과 코스 최고 받기만 그 판·사본의 계정 번호를 싣는다
-    const carries = (url === '/api/records' && method === 'POST') || url === '/api/race' || url.startsWith('/api/records?track=');
+    // 판을 올리는 요청(기록 · 레이스 판)과 조작 기록 받기(코스 최고 · 상대)만 그 판·사본의 계정 번호를 싣는다
+    const carries = (url === '/api/records' && method === 'POST') || url === '/api/race' || url.startsWith('/api/records?track=') || url.includes('&rival=');
     expect(new Headers(init.headers).get(ACCOUNT_HEADER)).toBe(carries ? '7' : null);
   });
 
@@ -173,6 +182,13 @@ describe('성공 답', () => {
     expect(await httpApi('/api', fakeFetch(() => json(200, {})).fn).courseBest({ trackId: 'coast', surface: 'dry' }, 7)).toEqual({ ok: true, value: {} });
   });
 
+  it('rival → 상대 줄과 조작 기록(범위 밖·없으면 rival 없는 답 그대로)', async () => {
+    const rival: RivalAnswer = { rival: { nickname: '달리는거북이', rank: 3, carId: 'ferrari-812-competizione', assists: 1, lapMs: 78123.5, inputs: 'AAEC' } };
+    const q = { trackId: 'coast', surface: 'dry', nickname: '달리는거북이' } as const;
+    expect(await httpApi('/api', fakeFetch(() => json(200, rival)).fn).rival(q, 7)).toEqual({ ok: true, value: rival });
+    expect(await httpApi('/api', fakeFetch(() => json(200, {})).fn).rival(q, 7)).toEqual({ ok: true, value: {} });
+  });
+
   it('board → 순위표', async () => {
     const board: Board = {
       top: [{ rank: 1, nickname: '김GT', lapMs: 80000, carId: 'porsche-911-gt3-rs', assists: 0, me: true }],
@@ -232,6 +248,14 @@ describe('실패 답 → 오류 종류(상태 · 서버 오류 코드)', () => {
   ])('%s', async (_, res, want) => {
     const f = fakeFetch(() => res);
     expect(await httpApi('/api', f.fn).myRecords()).toStrictEqual({ ok: false, ...want });
+  });
+
+  it.each<[string, Response, { error: string; retryAfterSec?: number }]>([
+    ['401 auth(로그인 전·만료 — 상대 받기는 로그인해야 한다)', json(401, { error: 'auth' }), { error: 'auth' }],
+    ['429 limited(한도)', json(429, { error: 'limited' }, { 'retry-after': '600' }), { error: 'limited', retryAfterSec: 600 }],
+  ])('rival: %s', async (_, res, want) => {
+    const f = fakeFetch(() => res);
+    expect(await httpApi('/api', f.fn).rival({ trackId: 'coast', surface: 'dry', nickname: '김GT' }, 7)).toStrictEqual({ ok: false, ...want });
   });
 
   it.each(EVERY_METHOD)('%s도 같은 규칙으로 답한다', async (_, call) => {

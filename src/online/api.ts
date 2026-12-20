@@ -2,7 +2,18 @@ import type { Surface } from '../data/challenge';
 import type { CarClass } from '../sim/vehicle/types';
 import { isRecord, parseJson } from './json';
 import type { Submission } from './submission';
-import { ACCOUNT_HEADER, type AccountAnswer, type ApiErrorCode, type Board, type CourseBestAnswer, type MyRecordsAnswer, type NickAnswer, type RaceResult, type SubmitAnswer } from './types';
+import {
+  ACCOUNT_HEADER,
+  type AccountAnswer,
+  type ApiErrorCode,
+  type Board,
+  type CourseBestAnswer,
+  type MyRecordsAnswer,
+  type NickAnswer,
+  type RaceResult,
+  type RivalAnswer,
+  type SubmitAnswer,
+} from './types';
 
 /**
  * 기록판 서버(같은 출처의 /api — server/http/handlers.ts) 부르기. 로그인 열쇠는 쿠키로만 오가므로 브라우저가 실어 보낸다.
@@ -43,6 +54,11 @@ export interface BoardQuery extends BoardCourse {
   carClass?: CarClass;
 }
 
+/** 상대 받기: 그 순위표(탭)에서 이 닉네임의 줄. */
+export interface RivalQuery extends BoardQuery {
+  nickname: string;
+}
+
 export interface Api {
   /** 입력 중 바로 알리기 — 쓸 수 없는 이름도 성공 답(available 거짓 + problem)이다. */
   nickname(name: string): Promise<ApiResult<NickAnswer>>;
@@ -60,6 +76,11 @@ export interface Api {
    * 서버가 답하지 않고 account: 다른 계정의 조작 기록이 이 사본에 섞이지 않게).
    */
   courseBest(course: BoardCourse, account: number): Promise<ApiResult<CourseBestAnswer>>;
+  /**
+   * 그 탭에서 고른 상대의 줄 + 조작 기록(10위 안이거나 내 바로 위가 아니면 rival 없음 — 로그인 전·만료면 auth). account는 courseBest와 같다
+   * (다른 탭이 방금 다른 계정으로 로그인했으면 그 계정의 「바로 위」로 받지 않게).
+   */
+  rival(q: RivalQuery, account: number): Promise<ApiResult<RivalAnswer>>;
   /** 레이스 판 하나 — 같은 판 번호를 다시 보내도 성공(서버가 한 번만 센다). account는 submit과 같다. */
   race(r: RaceResult, account: number): Promise<ApiResult<null>>;
 }
@@ -123,7 +144,7 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     const init: RequestInit = { method, credentials: 'same-origin', signal: ctrl.signal };
     // 서버도 no-store를 주지만, 브라우저의 휴리스틱 캐시가 옛 순위·로그인을 보여 주지 않게 GET에도 못 박는다
     if (method === 'GET') init.cache = 'no-store';
-    // 그 판·사본의 계정 번호(판 올리기 · 코스 최고 받기 — 쿠키의 로그인과 다르면 서버가 account로 답한다)
+    // 그 판·사본의 계정 번호(판 올리기 · 조작 기록 받기 — 쿠키의 로그인과 다르면 서버가 account로 답한다)
     const sent: Record<string, string> = opts.account === undefined ? {} : { [ACCOUNT_HEADER]: String(opts.account) };
     if (opts.body !== undefined) {
       sent['content-type'] = 'application/json';
@@ -157,13 +178,20 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     logout: () => nothing(request('POST', 'logout')),
     deleteAccount: (password) => nothing(request('DELETE', 'me', { body: { password } })),
     submit: (s, account) => request('POST', 'records', { body: s, account }),
-    board: ({ trackId, surface, carClass }) =>
-      request('GET', 'board', { query: { track: trackId, surface, ...(carClass === undefined ? {} : { class: carClass }) } }),
+    board: (q) => request('GET', 'board', { query: boardQuery(q) }),
     myRecords: () => request('GET', 'records'),
     courseBest: ({ trackId, surface }, account) => request('GET', 'records', { query: { track: trackId, surface }, account }),
+    rival: ({ nickname, ...q }, account) => request('GET', 'board', { query: { ...boardQuery(q), rival: nickname }, account }),
     race: (r, account) => nothing(request('POST', 'race', { body: r, account })),
   };
 }
+
+/** 순위표 주소 조건(랭킹 · 상대 받기) — 등급이 없으면(전체 탭) class를 보내지 않는다. */
+const boardQuery = ({ trackId, surface, carClass }: BoardQuery): Record<string, string> => ({
+  track: trackId,
+  surface,
+  ...(carClass === undefined ? {} : { class: carClass }),
+});
 
 /** 성공 몸통(`{ ok: true }`)은 버리고 null로. */
 async function nothing(p: Promise<ApiResult<unknown>>): Promise<ApiResult<null>> {
