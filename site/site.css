@@ -2278,20 +2278,26 @@ html:not(.js) .sheet--info:target .sheet__close {
   display: none;
 }
 
-/* ───────── 게임으로 넘어갈 때 덮개 ───────── */
+/* ───────── 게임으로 넘어갈 때 덮개 ─────────
+ * 로고는 게임 첫 로딩 화면(#boot)·타이틀 로고와 같은 자리·크기(왼쪽 아래 — 게임 메뉴의 --u 식 그대로). 랜딩 → 게임 사이에 로고가 가운데에서
+ * 왼쪽 아래로 튀지 않게. 게임 쪽 식이 바뀌면 같이 바꾼다(e2e/site.spec.ts가 이 식과 견준다). 움직임을 줄인 화면은 덮개 없이 바로 넘어간다(site/main.ts). */
 .launch {
   position: fixed;
   inset: 0;
   z-index: 90;
-  display: grid;
-  place-items: center;
+  display: block;
   background: #05070b;
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms var(--ease-out);
 }
 .launch img {
-  width: min(300px, 50vw);
+  --u: clamp(0.75px, min(0.0521vw, 0.0926vh), 2px);
+  position: absolute;
+  left: calc(96 * var(--u));
+  bottom: calc(64 * var(--u) + max(26px, calc(36 * var(--u))) + 65 * var(--u));
+  width: min(calc(617 * var(--u)), 32.14vw, 57.13vh);
+  height: auto;
 }
 .launch.is-on {
   opacity: 1;

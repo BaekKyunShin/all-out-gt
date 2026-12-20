@@ -68,6 +68,34 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   expect(errors).toEqual([]);
 });
 
+test('「게임 시작」 덮개의 로고는 게임 첫 로딩 화면(#boot)·타이틀 로고와 같은 자리(왼쪽 아래) — 넘어가는 사이 로고가 튀지 않는다', async ({ page }) => {
+  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개가 떠 있는 프레임을 본다. 크롬은 시작 버튼에 손이 가면 speculation rules로
+  // /play/를 미리 받아(site/prefetch.ts) 그 응답으로 넘어가 page.route를 거치지 않는다 — 이 시험에서만 speculation rules를 모르는 브라우저로 둔다.
+  await page.addInitScript(() => {
+    const supports = HTMLScriptElement.supports.bind(HTMLScriptElement);
+    HTMLScriptElement.supports = (type: string) => type !== 'speculationrules' && supports(type);
+  });
+  await page.route((url) => url.pathname.startsWith('/play/'), (route) => route.fulfill({ status: 204 }));
+  await page.goto('/');
+  await page.locator('[data-hero-cta]').click();
+  const launch = page.locator('[data-launch]');
+  await expect(launch).toHaveClass(/is-on/);
+  await expect(launch.locator('img')).toHaveAttribute('src', '/assets/brand/logo.svg');
+  const m = await launch.locator('img').evaluate((img) => {
+    const r = img.getBoundingClientRect();
+    const w = innerWidth;
+    const h = innerHeight;
+    // 게임 쪽 식(타이틀 로고 · #boot): --u = clamp(0.75px, min(0.0521vw, 0.0926vh), 2px)
+    const u = Math.min(2, Math.max(0.75, Math.min(0.0521 * w / 100, 0.0926 * h / 100)));
+    const width = Math.min(617 * u, 0.3214 * w, 0.5713 * h);
+    const bottom = 64 * u + Math.max(26, 36 * u) + 65 * u;
+    return { got: [r.left, h - r.bottom, r.width], want: [96 * u, bottom, width] };
+  });
+  m.got.forEach((v, i) => expect(Math.abs(v - m.want[i]!)).toBeLessThan(1));
+  // 204로 넘어가기를 멈춰 랜딩에 그대로다(잰 것이 랜딩의 덮개다). 멈춘 넘어가기를 Playwright는 끝나지 않은 것으로 봐 뒤의 locator는 기다리기만 한다 — 주소만 본다.
+  expect(new URL(page.url()).pathname).toBe('/');
+});
+
 test('소식 탭: 고른 분류만 보이고, 줄은 사이트 안 업데이트 기록 창을 연다', async ({ page }) => {
   await page.goto('/');
   const rows = page.locator('[data-news] .news__row');
