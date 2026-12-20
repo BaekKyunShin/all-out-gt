@@ -163,7 +163,7 @@ describe('carGroups — 등급별 차 목록', () => {
   it('B → A → S 순서, 각 차는 CARS에서의 번호를 가진다', () => {
     const groups = carGroups();
     expect(groups.map((g) => g.carClass)).toEqual(['B', 'A', 'S']);
-    expect(groups.map((g) => g.label)).toEqual(['B 클래스', 'A 클래스', 'S 클래스']);
+    expect(groups.map((g) => g.label)).toEqual(['B 등급', 'A 등급', 'S 등급']);
     const all = groups.flatMap((g) => g.cars);
     expect(all).toHaveLength(CARS.length);
     for (const e of all) expect(CARS[e.index]).toBe(e.car);

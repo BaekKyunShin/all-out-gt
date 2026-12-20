@@ -65,7 +65,7 @@ export function formatKm(km: number): string {
 
 export const TIME_LABEL: Readonly<Record<TimeOfDay, string>> = { day: '낮', sunset: '노을', night: '밤' };
 export const WEATHER_LABEL: Readonly<Record<Weather, string>> = { clear: '맑음', rain: '비', fog: '안개', snow: '눈' };
-export const CLASS_LABEL: Readonly<Record<CarClass, string>> = { B: 'B 클래스', A: 'A 클래스', S: 'S 클래스' };
+export const CLASS_LABEL: Readonly<Record<CarClass, string>> = { B: 'B 등급', A: 'A 등급', S: 'S 등급' };
 export const CLASS_ORDER: readonly CarClass[] = ['B', 'A', 'S'];
 
 export const TIME_CHOICES: readonly Choice<TimeOfDay>[] = (['day', 'sunset', 'night'] as const).map((value) => ({ value, label: TIME_LABEL[value] }));

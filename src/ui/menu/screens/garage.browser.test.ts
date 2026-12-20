@@ -86,7 +86,7 @@ describe('차고 — 썸네일 띠', () => {
     open();
     expect(carButtons().map((b) => b.dataset.car)).toEqual(CARS.map((c) => c.id));
     expect(all('.mn-strip__group').map((g) => g.dataset.class)).toEqual(['B', 'A', 'S']);
-    expect(all('.mn-strip__tag').map((t) => t.textContent)).toEqual(['B 클래스', 'A 클래스', 'S 클래스']);
+    expect(all('.mn-strip__tag').map((t) => t.textContent)).toEqual(['B 등급', 'A 등급', 'S 등급']);
     expect(all('.mn-strip__group').map((g) => g.querySelectorAll('.mn-strip__car').length)).toEqual([3, 4, 5]);
     const tops = carButtons().map((b) => Math.round(b.getBoundingClientRect().top));
     expect(new Set(tops).size).toBe(1);
@@ -124,7 +124,7 @@ describe('차고 — 썸네일 띠', () => {
     expect(previews.at(-1)).toEqual(['mercedes-amg-gt-black-series', undefined]);
     expect(q('.mn-garage__brand').textContent).toBe('Mercedes-AMG');
     expect(modelName()).toBe('GT Black Series');
-    expect(q('.mn-garage__class').textContent).toBe('S 클래스');
+    expect(q('.mn-garage__class').textContent).toBe('S 등급');
     expect(stateText()).toBe('둘러보는 중');
     expect(save.data.last.carId).toBe(P911);
     expect(menu.car.id).toBe(P911);
@@ -522,7 +522,7 @@ describe('차고 — 색상', () => {
     await press('{ArrowRight}');
     expect(swatches().every((b) => b.disabled)).toBe(true);
     expect(q('.mn-garage__paints').classList.contains('is-locked')).toBe(true);
-    expect(q('.mn-garage__paint').textContent).toBe('이 차로 바꾼 뒤 선택');
+    expect(q('.mn-garage__paint').textContent).toBe('이 차로 바꾸면 고를 수 있음');
     expect(barText()).not.toContain('색상');
     await press('{ArrowUp}');
     expect(focused()).toBe(carButton('mercedes-amg-gt-black-series'));
@@ -621,12 +621,12 @@ describe('차고 — 접근성 역할(레이스 설정·설정의 세그먼트�
 
   it('차 이름표의 이름: 브랜드 모델, 등급(, 지금 타는 차)', async () => {
     open();
-    expect(carButton(P911).getAttribute('aria-label')).toBe('Porsche 911 GT3 RS, A 클래스, 지금 타는 차');
-    expect(carButton('mazda-rx7').getAttribute('aria-label')).toBe('Mazda RX-7 Spirit R, B 클래스');
+    expect(carButton(P911).getAttribute('aria-label')).toBe('Porsche 911 GT3 RS, A 등급, 지금 타는 차');
+    expect(carButton('mazda-rx7').getAttribute('aria-label')).toBe('Mazda RX-7 Spirit R, B 등급');
     await press('{ArrowRight}');
     await press('{Enter}');
-    expect(carButton(P911).getAttribute('aria-label')).toBe('Porsche 911 GT3 RS, A 클래스');
-    expect(carButton('mercedes-amg-gt-black-series').getAttribute('aria-label')).toBe('Mercedes-AMG GT Black Series, S 클래스, 지금 타는 차');
+    expect(carButton(P911).getAttribute('aria-label')).toBe('Porsche 911 GT3 RS, A 등급');
+    expect(carButton('mercedes-amg-gt-black-series').getAttribute('aria-label')).toBe('Mercedes-AMG GT Black Series, S 등급, 지금 타는 차');
   });
 
   it('radiogroup "차 고르기" 안에서 보조 기술에 보이는 조작부는 radio뿐이다: 등급 이름표는 숨기고 클릭은 그대로 받는다', async () => {
@@ -674,7 +674,7 @@ describe('차고 — 배치', () => {
     await document.fonts.ready;
     const info = q('.mn-garage');
     const name = q('.mn-garage__model');
-    // 맨 앞 차(B 클래스 첫 차)부터 →로 하나씩 본다.
+    // 맨 앞 차(B 등급 첫 차)부터 →로 하나씩 본다.
     await press('q');
     for (const car of CARS) {
       if (car !== CARS[0]) await press('{ArrowRight}');

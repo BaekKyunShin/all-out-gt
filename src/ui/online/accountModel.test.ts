@@ -80,13 +80,13 @@ describe('닉네임 칸 아래 한 줄', () => {
   it('쓸 수 있음 · 규칙 위반 · 중복', () => {
     expect(nickHint({ kind: 'ok' })).toEqual({ text: ACCOUNT_TEXT.nickOk, tone: 'ok' });
     expect(nickHint({ kind: 'problem', problem: 'double' }, 'a__b')).toEqual({ text: NICK_TEXT.double, tone: 'bad' });
-    expect(nickHint({ kind: 'problem', problem: 'taken' }, 'Speedster')).toEqual({ text: '다른 사람이 쓰고 있는 닉네임입니다', tone: 'bad' });
+    expect(nickHint({ kind: 'problem', problem: 'taken' }, 'Speedster')).toEqual({ text: '이미 쓰고 있는 닉네임입니다', tone: 'bad' });
   });
 
   it('글자 종류 위반은 친 글자를 보고 셋으로: 낱자 · 띄어쓰기 · 그 밖', () => {
-    expect(nickProblemText('chars', 'ㅋㅋ레이서')).toBe('ㅋ, ㅠ 같은 낱자는 쓸 수 없습니다');
+    expect(nickProblemText('chars', 'ㅋㅋ레이서')).toBe('ㅋ, ㅠ처럼 자음·모음만 따로 쓸 수 없습니다');
     expect(nickProblemText('chars', '레이서ㅠ')).toBe(NICK_TEXT.jamo);
-    expect(nickProblemText('chars', '달리는 거북이')).toBe('띄어 쓸 수 없습니다');
+    expect(nickProblemText('chars', '달리는 거북이')).toBe('띄어쓰기는 쓸 수 없습니다');
     expect(nickProblemText('chars', '레이서!')).toBe('한글·영문·숫자와 - _만 쓸 수 있습니다');
     expect(nickProblemText('chars', 'racer😀')).toBe(NICK_TEXT.chars);
     expect(nickHint({ kind: 'problem', problem: 'chars' }, 'ㅋㅋ')).toEqual({ text: NICK_TEXT.jamo, tone: 'bad' });
