@@ -111,7 +111,7 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   await pause.click();
   await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
   await expect(page.locator('.strip .strip__cell')).toHaveCount(2);
-  // 로그인 전에는 최고 랩 칸을 감춘다: 내 기록 카드의 「로그인하면 여기에 나와요」와 겹치는 말이다(로그인한 사람의 칸은 아래 시험).
+  // 로그인 전에는 최고 랩 칸을 감춘다: 내 기록 카드의 「로그인하면 내 기록이 여기에 나와요」와 겹치는 말이다(로그인한 사람의 칸은 아래 시험).
   await expect(page.locator('.strip__cell--best')).toBeHidden();
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
 });
@@ -139,7 +139,7 @@ test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 
   await expect(page.locator('[data-hero-cta]')).toBeVisible();
 });
 
-test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색하세요」 한 줄', async ({ browser }) => {
+test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색해 보세요」 한 줄', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   const page = await ctx.newPage();
   // 게임을 할 수 없는 기기는 로그인 기억이 있어도 「내 기록」을 묻지 않는다(내 기록·로그인을 보이지 않는다).

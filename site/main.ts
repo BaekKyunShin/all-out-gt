@@ -209,7 +209,7 @@ for (const t of tabs) {
 }
 
 // ── 시작 버튼(데스크톱만 보인다): 화면을 어둡게 덮고 게임으로. 3D를 못 그리는 브라우저에서는 안내 시트 ──
-// 휴대폰에는 시작 버튼이 없다(「PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색하세요.」 한 줄 안내만).
+// 휴대폰에는 시작 버튼이 없다(「PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색해 보세요.」 한 줄 안내만).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
 let navigating = false;
