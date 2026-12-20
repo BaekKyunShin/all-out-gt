@@ -187,7 +187,10 @@
         opacity: 0;
       }
     </style>
-    <!-- 게임 스크립트를 받지 못했거나 읽다 멈추면(main.ts가 돌기 전) 로딩 화면이 끝없이 돌지 않게 시작하지 못했다고 알린다. 그 뒤의 오류는 main.ts가 본다. -->
+    <!--
+      게임 스크립트를 받지 못했거나 읽다 멈추면(main.ts가 돌기 전) 로딩 화면이 끝없이 돌지 않게 시작하지 못했다고 알린다. 그 뒤의 오류는 main.ts가 본다.
+      처음 문구는 data-idle에 남긴다 — 게임과 상관없는 창 오류였으면 main.ts가 돌 때 되돌린다(bootScreen.ts running).
+    -->
     <script>
       addEventListener(
         'error',
@@ -197,7 +200,9 @@
           if (!b || b.dataset.run || !(t === window || (t && t.tagName === 'SCRIPT'))) return;
           b.classList.add('is-failed');
           var s = b.querySelector('.boot-status');
-          if (s) s.textContent = s.getAttribute('data-fail');
+          if (!s) return;
+          if (s.getAttribute('data-idle') === null) s.setAttribute('data-idle', s.textContent);
+          s.textContent = s.getAttribute('data-fail');
         },
         true,
       );

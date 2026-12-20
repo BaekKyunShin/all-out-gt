@@ -29,9 +29,15 @@ export class BootScreen {
     this.art = art;
   }
 
-  /** 게임 스크립트가 돌기 시작했다: index.html의 오류 지킴이는 그 뒤의 오류를 보지 않는다(그 뒤는 main.ts가 fail로 알린다). */
+  /**
+   * 게임 스크립트가 돌기 시작했다: index.html의 오류 지킴이는 그 뒤의 오류를 보지 않는다(그 뒤는 main.ts가 fail로 알린다).
+   * 지킴이가 이미 실패를 붙였으면 게임과 상관없는 창 오류였다(게임 스크립트는 돌았다) — 서 있는 로딩 화면으로 되돌린다.
+   */
   running(): void {
     this.el.dataset.run = '1';
+    if (!this.has('is-failed')) return;
+    this.el.classList.remove('is-failed');
+    this.idleStatus();
   }
 
   /**
@@ -73,6 +79,7 @@ export class BootScreen {
     this.stopTimer();
     this.el.classList.remove('is-bar', 'is-out', 'is-failed');
     this.el.hidden = false;
+    this.idleStatus();
     this.showArt();
   }
 
@@ -87,9 +94,21 @@ export class BootScreen {
     this.el.classList.remove('is-bar', 'is-out');
     this.el.classList.add('is-failed');
     this.el.hidden = false;
-    const status = this.el.querySelector<HTMLElement>('.boot-status');
+    const status = this.status;
     const text = reason === 'webgl' ? status?.dataset.failWebgl : status?.dataset.fail;
-    if (status && text) status.textContent = text;
+    if (!status || !text) return;
+    status.dataset.idle ??= status.textContent ?? '';
+    status.textContent = text;
+  }
+
+  private get status(): HTMLElement | null {
+    return this.el.querySelector<HTMLElement>('.boot-status');
+  }
+
+  /** 상태 문구를 처음 문구(HTML에 있던 것 — 바꾼 쪽이 data-idle에 남겼다)로. */
+  private idleStatus(): void {
+    const status = this.status;
+    if (status?.dataset.idle !== undefined) status.textContent = status.dataset.idle;
   }
 
   /** 서 있다(걷는 중·숨음·시작 못 함이 아니다). */

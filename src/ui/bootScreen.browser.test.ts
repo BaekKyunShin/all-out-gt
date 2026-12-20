@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 // 게임 화면(#app·캔버스)의 실제 배치(index.html의 나머지 모양은 이 파일이 준다).
 import './styles/global.css';
 import { BOOT_FADE_MS, bootScreen } from './bootScreen';
-import { mountBoot } from './bootTestKit';
+import { errorGuard, mountBoot } from './bootTestKit';
 import { SceneVeil } from './sceneVeil';
 
 let dom: ReturnType<typeof mountBoot>;
@@ -183,6 +183,37 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(r.height).toBeGreaterThan(lineHeight * 1.5);
     expect(r.right).toBeLessThanOrEqual(window.innerWidth);
     expect(getComputedStyle(status).wordBreak).toBe('keep-all');
+  });
+
+  it('게임과 상관없는 창 오류로 지킴이가 실패를 붙였어도, 게임 스크립트가 돌기 시작하면(running) 서 있는 로딩 화면으로 돌아오고 그 뒤 넘겨주기·걷기를 평소대로 한다', () => {
+    vi.useFakeTimers();
+    const status = part('.boot-status');
+    errorGuard()({ target: window });
+    expect(dom.boot.classList.contains('is-failed')).toBe(true);
+    expect(status.textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요');
+    const boot = bootScreen()!;
+    boot.running();
+    expect(dom.boot.className).toBe('');
+    expect(status.textContent).toBe('불러오는 중');
+    expect(status.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    expect(visible(part('.boot-bar'))).toBe(true);
+    expect(dom.boot.getAnimations({ subtree: true })).toHaveLength(1);
+    // 그 뒤 지킴이는 오류를 보지 않는다.
+    errorGuard()({ target: window });
+    expect(dom.boot.className).toBe('');
+    expect(boot.handOffLogo()).toBe(true);
+    boot.releaseArt();
+    expect(dom.app.querySelector('#boot-art')!.classList.contains('is-out')).toBe(true);
+    boot.finish();
+    vi.advanceTimersByTime(BOOT_FADE_MS);
+    expect(dom.boot.hidden).toBe(true);
+  });
+
+  it('시작하지 못했다가 다시 띄우면(show) 상태 문구도 처음 문구로', () => {
+    const boot = bootScreen()!;
+    boot.fail('webgl');
+    boot.show();
+    expect(part('.boot-status').textContent).toBe('불러오는 중');
   });
 
   it('게임 스크립트가 돌기 시작했다고 적는다(index.html의 오류 지킴이가 그 뒤의 오류는 main.ts에 맡긴다)', () => {

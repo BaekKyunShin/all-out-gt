@@ -22,3 +22,17 @@ export function mountBoot(): { boot: HTMLElement; app: HTMLElement; cleanup(): v
     },
   };
 }
+
+/**
+ * index.html 머리의 오류 지킴이(인라인 스크립트)를 이 문서에서 돌려 그 처리기를 돌려준다 — 창에 걸지 않으므로 시험이 직접 부른다
+ * (예: 처리기({ target: window }) = 게임과 상관없는 창 오류).
+ */
+export function errorGuard(): (e: { target: EventTarget | null }) => void {
+  const src = new DOMParser().parseFromString(indexHtml, 'text/html');
+  const code = [...src.head.querySelectorAll('script')].map((s) => s.textContent!).find((c) => c.includes("'error'"))!;
+  let handler!: (e: { target: EventTarget | null }) => void;
+  new Function('addEventListener', code)((type: string, fn: typeof handler) => {
+    if (type === 'error') handler = fn;
+  });
+  return handler;
+}
