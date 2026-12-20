@@ -297,3 +297,14 @@ test('사진이 늦게 오면 받는 동안 숨겨 두었다가(조금씩 그려
   await expect(page.locator('#boot-art')).toHaveClass('is-late');
   await artStands(page);
 });
+
+test('사진을 못 받으면 어두운 바탕 그대로(깨진 그림 표시·테두리 없이)', async ({ page }) => {
+  await page.route(GAME_JS, () => {}); // 스크립트를 붙잡아 로딩 화면만
+  await page.route(ART, (route) => route.abort());
+  await page.goto('/play/', { waitUntil: 'commit' });
+  await expect(page.locator('#boot .boot-mark img')).toBeVisible();
+  await expect.poll(() => page.locator('#boot-art img').evaluate((i) => (i as HTMLImageElement).complete)).toBe(true);
+  await expect(page.locator('#boot-art')).toHaveClass('is-wait');
+  // 투명(Playwright의 toBeVisible은 투명도를 보지 않는다).
+  expect(await page.locator('#boot-art img').evaluate((i) => getComputedStyle(i).opacity)).toBe('0');
+});

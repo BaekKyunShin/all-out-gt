@@ -170,7 +170,7 @@
           object-position: 70% 55%;
         }
       }
-      /* 받는 중: 조금씩 그려지지 않게 숨긴다. 페이지를 연 뒤 늦게 왔으면 0.2초에 서서히(아래 인라인 스크립트가 붙인다). */
+      /* 받는 중(조금씩 그려지지 않게)·못 받음(깨진 그림 표시 없이): 숨긴다. 페이지를 연 뒤 늦게 왔으면 0.2초에 서서히(아래 인라인 스크립트가 붙인다). */
       #boot-art.is-wait img {
         opacity: 0;
       }
@@ -239,13 +239,17 @@
       </div>
       <div id="ui-root"></div>
     </div>
-    <!-- 사진이 아직 오지 않았으면 숨겨 두었다가, 페이지를 연 뒤 150ms 안에 오면(랜딩에서 와 캐시에 있다) 그대로, 늦게 오면 0.2초에 서서히 세운다. 못 받으면 어두운 바탕 그대로. -->
+    <!--
+      사진이 아직 오지 않았으면 숨겨 두었다가, 페이지를 연 뒤 150ms 안에 오면(랜딩에서 와 캐시에 있다) 그대로, 늦게 오면 0.2초에 서서히 세운다.
+      못 받으면(이미 못 받았어도 — 다 받았다지만 크기 0) 숨긴 그대로 어두운 바탕(크기를 준 그림은 깨진 그림 표시·테두리를 그린다).
+    -->
     <script>
       (function () {
         var art = document.getElementById('boot-art');
         var img = art && art.querySelector('img');
-        if (!img || img.complete) return;
+        if (!img || (img.complete && img.naturalWidth)) return;
         art.classList.add('is-wait');
+        if (img.complete) return;
         img.addEventListener('load', function () {
           art.classList.remove('is-wait');
           if (performance.now() >= 150) art.classList.add('is-late');

@@ -59,12 +59,12 @@ describe('로딩 화면 그늘 — 타이틀 화면 그늘과 같은 값', () =>
 
 describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () => {
   /** 사진 자리를 흉내 낸 문서에서 index.html의 인라인 스크립트를 돌린다. fire(종류, 시각)로 받기가 끝난 때를 정한다. */
-  function run(complete: boolean): { cls: Set<string>; fire(type: 'load' | 'error', at: number): void } {
+  function run(complete: boolean, naturalWidth = complete ? 2560 : 0): { cls: Set<string>; fire(type: 'load' | 'error', at: number): void } {
     const code = [...game.querySelectorAll('script:not([src])')].map((s) => s.textContent!).find((c) => c.includes("'boot-art'"))!;
     expect(code).toBeDefined();
     const cls = new Set<string>();
     const listeners = new Map<string, () => void>();
-    const img = { complete, addEventListener: (type: string, fn: () => void) => listeners.set(type, fn) };
+    const img = { complete, naturalWidth, addEventListener: (type: string, fn: () => void) => listeners.set(type, fn) };
     const art = { classList: { add: (c: string) => cls.add(c), remove: (c: string) => cls.delete(c) }, querySelector: () => img };
     let now = 0;
     runInNewContext(code, {
@@ -97,9 +97,13 @@ describe('사진이 늦게 왔을 때만 서서히(인라인 스크립트)', () 
     expect([...r.cls]).toEqual(['is-late']);
   });
 
-  it('못 받으면 숨긴 그대로(어두운 바탕)', () => {
+  it('못 받으면 숨긴 그대로(어두운 바탕 — 깨진 그림 표시·테두리가 보이지 않게)', () => {
     const r = run(false);
     r.fire('error', 400);
     expect([...r.cls]).toEqual(['is-wait']);
+  });
+
+  it('스크립트가 돌기 전에 이미 못 받았으면(다 받았다지만 크기 0) 숨긴다', () => {
+    expect([...run(true, 0).cls]).toEqual(['is-wait']);
   });
 });
