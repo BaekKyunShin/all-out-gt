@@ -30,6 +30,13 @@ export const SURFACE_NAME: Readonly<Record<Surface, string>> = { dry: '마른 �
 /** 랭킹 화면의 이름: 그 화면 제목 · 들어가는 키(L)의 이름(결과 화면 · 기록 도전 설정 · 기록 화면) · 결과 판 순위 줄의 이름표. */
 export const BOARD_LABEL = '랭킹';
 
+/**
+ * 랭킹 줄 고르기(1-c — 사용자 결정 3.6): 포커스한 줄 끝 칸의 「[Enter] 도전」(남의 줄은 그 사람 기록에, 내 줄은 내 기록에 — 같은 말)과
+ * 표 아래 고정 안내 한 줄(사용자가 고른 문구 그대로 — 「반투명한 차」는 처음 보는 사람이 모르는 말이라 뺐다).
+ */
+export const PICK_CHIP_LABEL = '도전';
+export const PICK_NOTE = '랭킹에 있는 누구와도 겨룰 수 있습니다. 고른 사람이 달렸던 그대로 함께 달립니다';
+
 /** 받지 못한 것을 다시 받는 단추·조작 안내 줄의 이름(랭킹 화면의 못 불러옴 · 기록 화면의 「내 기록」 못 받음). */
 export const RELOAD_LABEL = '다시 불러오기';
 

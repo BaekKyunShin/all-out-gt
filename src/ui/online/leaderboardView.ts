@@ -1,8 +1,9 @@
 import './leaderboard.css';
 import type { CarClass } from '../../sim/vehicle/types';
-import { RELOAD_LABEL } from '../copy';
+import { PICK_CHIP_LABEL, PICK_NOTE, RELOAD_LABEL } from '../copy';
 import { h } from '../kit/dom';
 import { button, trackHead, type TrackHeadData } from '../kit/parts';
+import { keycap } from '../kit/promptBar';
 import { CLASS_TABS, pickLines, type BoardLine, type BoardView, type ClassTab } from './boardModel';
 import { medal } from './medal';
 
@@ -15,11 +16,14 @@ import { medal } from './medal';
  * 등급은 「전체」 탭에서만 차 이름 앞에 넓은 글꼴 글자 하나로(테두리 없이 — 키캡처럼 보이지 않게). 등급 탭(S·A·B)에서는 뺀다.
  * - 줄을 고를 수 있으면(onPick — 1-c 설계 2-1: 남의 줄은 상대로, 내 줄은 내 최고 기록과) 줄마다 포커스 대상이고 포커스는 흰 판(킷 그대로).
  *   그래서 내 줄은 흰 판이 아니라 옅은 판 + 굵은 글자다(흰 판은 늘 포커스 하나 — 내 줄에 포커스가 오면 옅은 판 대신 흰 판). 내 줄은 화면 읽기에도 aria-current로 알린다. 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
+ *   Enter가 하는 일은 그 자리에서 보인다(사용자 결정 3.6 — 판에 data-pick): 줄 끝 칸에 「[Enter] 도전」(포커스한 줄에만 — 내 줄도 같은 말),
+ *   표 아래에 고정 안내 한 줄(PICK_NOTE — 나 말고 아무도 없으면 없다). 판 폭은 그대로 두고 열을 다시 나눠 칩 칸을 내고, 줄 높이를 줄여 안내 줄 자리를 낸다
+ *   (leaderboard.css). 조작 안내 줄의 Enter 칸은 메뉴 화면이 뺀다(같은 뜻이 두 번).
  * - 순위 숫자는 오른쪽 끝을 맞추고, 1~3위는 그 숫자 왼쪽에 금·은·동 메달(숫자와 겹치지 않게 — medal.ts, 사용자 결정 2026-12-13).
  *   1위 시각은 전체 최고 보라.
  * - 내가 10위 밖이면 맨 아래에 내 줄, 내가 12위 밖이면 그 앞에 내 바로 위 줄(서버 Board.above). 상위 줄과 그 줄들 사이에 건너뛴 순위가 있으면 「⋮」 줄.
  * - 불러오는 동안은 같은 짜임의 빈 막대 열 줄. 빈 순위표·못 불러옴은 표 자리 가운데에 한 줄(못 불러옴은 다시 불러오기 단추).
- *   표 자리 높이는 늘 가장 긴 순위표(10줄 + ⋮ + 바로 위 + 내 줄)와 같다 — 탭을 오가도·줄이 적어도 판 높이가 그대로다(leaderboard.css `.ol-lb__body`).
+ *   표 자리 높이는 늘 가장 긴 순위표(10줄 + ⋮ + 바로 위 + 내 줄, 줄을 고르는 판은 + 안내 줄)와 같다 — 탭을 오가도·줄이 적어도 판 높이가 그대로다(leaderboard.css `.ol-lb__body`).
  * 닉네임은 글자(textContent)로만 넣는다(설계 6절).
  */
 
@@ -39,7 +43,10 @@ export interface LeaderboardData {
 export interface LeaderboardHandlers {
   onTab(tab: ClassTab): void;
   onRetry(): void;
-  /** 줄을 골랐다(클릭 · 포커스한 줄에서 Enter — 메뉴의 공통 선택이 누른다). 주면 줄마다 포커스 대상(.k-f)이고, 없으면 읽는 표. */
+  /**
+   * 줄을 골랐다(클릭 · 포커스한 줄에서 Enter — 메뉴의 공통 선택이 누른다). 주면 줄마다 포커스 대상(.k-f)이고 줄 끝 칩 · 표 아래 안내 줄이 있다.
+   * 없으면 읽는 표(지금 모습 그대로).
+   */
   onPick?(line: BoardLine): void;
 }
 
@@ -79,6 +86,13 @@ function boardLine(parent: Element, l: BoardLine, onPick: ((line: BoardLine) => 
   h('span', 'ol-lb__carname', car, l.car);
   cell(`ol-lb__time k-num${l.leader ? ' is-leader' : ''}`, l.time);
   cell('ol-lb__gap k-num', l.gap ?? '');
+  if (onPick) {
+    // 끝 칸 「[Enter] 도전」: 줄마다 두고 포커스한 줄에서만 보인다(leaderboard.css — 칸 자리는 늘 있어 열이 흔들리지 않는다). 화면 읽기는 건너뛴다.
+    const chip = h('span', 'ol-lb__c ol-lb__chip', row);
+    chip.setAttribute('aria-hidden', 'true');
+    keycap(chip, 'Enter');
+    h('span', 'ol-lb__chiplabel', chip, PICK_CHIP_LABEL);
+  }
   return row;
 }
 
@@ -113,6 +127,8 @@ export class LeaderboardView {
     this.el = h('div', 'ol-lb', parent);
     // 다시 불러오기 단추의 흰 판이 이 판 안에서 움직인다.
     this.el.dataset.plateHost = '';
+    // 줄을 고르는 판: 열을 다시 나누고 줄 높이를 줄인다(leaderboard.css).
+    if (on.onPick) this.el.dataset.pick = '';
     const top = h('div', 'ol-lb__head', this.el);
     this.head = trackHead(top, { cls: 'ol-lb__track' });
     const tabs = h('div', 'k-seg ol-lb__tabs', top);
@@ -173,7 +189,8 @@ export class LeaderboardView {
     this.el.removeAttribute('aria-busy');
     const { view } = s;
     const top = view.lines.length;
-    pickLines(view).forEach((l, i) => {
+    const lines = pickLines(view);
+    lines.forEach((l, i) => {
       if (i === top && view.skipped) {
         const gap = h('div', 'ol-lb__more', table);
         gap.setAttribute('aria-hidden', 'true');
@@ -181,5 +198,7 @@ export class LeaderboardView {
       }
       this.rows.push(boardLine(table, l, this.on.onPick));
     });
+    // 표 아래 고정 안내: 마지막 줄 바로 아래를 따라온다(줄이 적으면 위로). 나 말고 아무도 없으면 겨룰 사람이 없어 뺀다(자리는 표 자리 높이가 잡아 둔다).
+    if (this.on.onPick && lines.some((l) => !l.me)) h('p', 'ol-lb__note', this.body, PICK_NOTE);
   }
 }

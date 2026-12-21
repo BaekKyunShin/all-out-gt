@@ -7,6 +7,7 @@ import type { ApiResult, BoardCourse, BoardQuery } from '../../../online/api';
 import type { Board, BoardRow } from '../../../online/types';
 import { MemStorage } from '../../../save/storageTestKit';
 import type { RivalChoice, RivalView } from '../types';
+import { PICK_NOTE } from '../../copy';
 import { ChallengeResult } from '../../hud/ChallengeResult';
 import '../../styles/fonts';
 // 게임(main.ts)과 같은 전역 규칙(box-sizing: border-box 등) — 판 높이 공식이 게임과 같은 상자 모델에서 맞는지 본다.
@@ -56,6 +57,8 @@ const TEN_AND_ME: Board = {
   total: 1284,
 };
 const TEN: Board = { top: TEN_AND_ME.top, total: 1284 };
+/** 나 혼자(1위). */
+const SOLO: Board = { top: [row(1, '달리는거북이', 91_482, true)], me: row(1, '달리는거북이', 91_482, true), total: 1 };
 const ok = (value: Board): ApiResult<Board> => ({ ok: true, value });
 
 let m: Mounted;
@@ -226,18 +229,32 @@ describe('랭킹 — 판 높이', () => {
       await press('{ArrowRight}');
       api.last.answer({ ok: false, error: 'offline' });
       const failed = await height();
+      // 나 혼자: 표 아래 안내 줄이 없어도 그 자리는 남는다
+      await press('{Enter}');
+      api.last.answer(ok(SOLO));
+      const solo = await height();
+      expect(m.$('.ol-lb__note')).toBeNull();
       account.clear();
       api.last.answer(ok(TEN));
       const outTen = await height();
       await press('{ArrowLeft}');
       api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
       const outOne = await height();
-      expect({ loading, two, empty, failed, outTen, outOne }).toEqual({ loading: full, two: full, empty: full, failed: full, outTen: full, outOne: full });
-      // 고정 높이는 가장 긴 표(10줄 + ⋮ + 바로 위 + 내 줄)와 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
+      expect({ loading, two, empty, failed, solo, outTen, outOne }).toEqual({
+        loading: full,
+        two: full,
+        empty: full,
+        failed: full,
+        solo: full,
+        outTen: full,
+        outOne: full,
+      });
+      // 고정 높이는 가장 긴 표(10줄 + ⋮ + 바로 위 + 내 줄) + 표 아래 안내 줄과 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
       account.set({ id: 1, nickname: '달리는거북이' });
       api.last.answer(ok(TEN_AND_ME));
       await height();
-      expect(m.$('.ol-lb__body')!.getBoundingClientRect().height).toBeCloseTo(m.$('.ol-lb__table')!.getBoundingClientRect().height, 0);
+      const filled = m.$('.ol-lb__table')!.getBoundingClientRect().height + m.$('.ol-lb__note')!.getBoundingClientRect().height;
+      expect(m.$('.ol-lb__body')!.getBoundingClientRect().height).toBeCloseTo(filled, 0);
       // 줄이 적으면 아래는 판 바탕만: 표는 위에 붙는다(머리 바로 아래).
       const head = m.$('.ol-lb__head')!.getBoundingClientRect();
       expect(m.$('.ol-lb__table')!.getBoundingClientRect().top - head.bottom).toBeLessThan(2);
@@ -548,6 +565,48 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(focusedNick()).toBe('해안도로');
     await press('{ArrowUp}');
     expect(focusedNick()).toBe('slipstream');
+  });
+
+  it('포커스한 줄에만 끝 칸 「Enter 도전」(키 칩 + 말) — 내 줄에 와도 같은 말, 포커스가 떠난 줄에서는 숨는다', async () => {
+    openFromMain();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    /** 보이는 칩 → [그 줄의 닉네임, 칩 글자]. */
+    const shown = (): [string, string][] =>
+      m
+        .$$('.ol-lb__chip')
+        .filter((c) => getComputedStyle(c).visibility === 'visible')
+        .map((c) => [c.closest('.ol-lb__row')?.querySelector('.ol-lb__nick')?.textContent ?? '', c.textContent ?? '']);
+    expect(shown()).toEqual([['해안도로', 'Enter도전']]);
+    await press('{ArrowDown}');
+    expect(shown()).toEqual([['달리는거북이', 'Enter도전']]);
+    // 흰 판 위의 키 칩: 킷 키캡 모양을 먹색으로 뒤집는다(글자가 흰 판에서 읽힌다)
+    const key = m.$('.ol-lb__row.is-focus .ol-lb__chip .k-key')!;
+    expect(getComputedStyle(key).color).toBe('rgb(11, 13, 17)');
+  });
+
+  it('표 아래 고정 안내 한 줄(포커스를 따라 바뀌지 않는다) — 나 말고 아무도 없거나 빈 순위표·받는 중·못 불러옴이면 없다', async () => {
+    const note = (): string | undefined => m.$('.ol-lb__note')?.textContent ?? undefined;
+    openFromMain();
+    expect(note()).toBeUndefined();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    expect(note()).toBe(PICK_NOTE);
+    await press('{ArrowDown}');
+    expect(note()).toBe(PICK_NOTE);
+    await press('{ArrowRight}');
+    expect(note()).toBeUndefined();
+    api.last.answer(ok(SOLO));
+    await settle();
+    expect(note()).toBeUndefined();
+    await press('{ArrowRight}');
+    api.last.answer(ok({ top: [], total: 0 }));
+    await settle();
+    expect(note()).toBeUndefined();
+    await press('{ArrowRight}');
+    api.last.answer({ ok: false, error: 'offline' });
+    await settle();
+    expect(note()).toBeUndefined();
   });
 
   it('탭을 바꾸면 포커스를 놓고(빈 막대 — 안내 줄에 ↑↓·Enter 없음) 새 탭 답이 그려지면 다시 처음 포커스(바로 위, 내 줄이 없으면 1위) — 받아 둔 탭으로 돌아가도 같다', async () => {

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { TRACKS } from '../../data/tracks';
 import type { Board, BoardRow } from '../../online/types';
+import { PICK_NOTE } from '../copy';
 import { TRACK_MAP_H } from '../kit/parts';
 import { trackHeadData } from '../menu/screens/setupModel';
 import { boardView, pickLines, type BoardLine } from './boardModel';
@@ -130,5 +131,51 @@ describe('LeaderboardView — 내 바로 위 줄(1-c)', () => {
     expect(v.rows).toEqual([]);
     v.set(data({ top: [], total: 0 }));
     expect(v.rows).toEqual([]);
+  });
+});
+
+describe('LeaderboardView — 줄 고르기 안내(사용자 결정 3.6)', () => {
+  const chips = (v: LeaderboardView): string[] => v.rows.map((r) => r.querySelector('.ol-lb__chip')?.textContent ?? '');
+  const note = (v: LeaderboardView): string | undefined => v.el.querySelector('.ol-lb__note')?.textContent ?? undefined;
+
+  it('줄을 고르는 판(onPick)은 data-pick — 줄마다 끝 칸에 키 칩 「Enter」 + 「도전」(내 줄도 같은 말, 화면 읽기는 건너뛴다 — 보이는 건 CSS가 포커스한 줄만)', () => {
+    const v = mount(OUT, () => {});
+    expect(v.el.dataset.pick).toBe('');
+    expect(chips(v)).toEqual(Array<string>(12).fill('Enter도전'));
+    for (const r of v.rows) {
+      const chip = r.querySelector('.ol-lb__chip')!;
+      expect(chip.getAttribute('aria-hidden')).toBe('true');
+      expect(chip.querySelector('kbd.k-key')?.textContent).toBe('Enter');
+      expect(r.lastElementChild).toBe(chip);
+    }
+  });
+
+  it('표 아래 고정 안내 한 줄(사용자가 고른 문구 그대로) — 표 바로 다음(표가 가진 것은 줄뿐), 포커스를 따라 바뀌지 않는다', () => {
+    const v = mount(OUT, () => {});
+    expect(PICK_NOTE).toBe('랭킹에 있는 누구와도 겨룰 수 있습니다. 고른 사람이 달렸던 그대로 함께 달립니다');
+    expect(note(v)).toBe(PICK_NOTE);
+    expect(v.el.querySelector('.ol-lb__table')!.nextElementSibling).toBe(v.el.querySelector('.ol-lb__note'));
+  });
+
+  it('나 말고 아무도 없으면 안내 줄이 없다(자리는 CSS가 잡아 둔다) — 남이 하나라도 있으면(내 줄이 없어도) 있다', () => {
+    expect(note(mount({ top: [row(1, { me: true })], me: row(1, { me: true }), total: 1 }, () => {}))).toBeUndefined();
+    expect(note(mount({ top: [row(1)], total: 1 }, () => {}))).toBe(PICK_NOTE);
+  });
+
+  it('빈 막대 · 빈 순위표 · 못 불러옴에는 안내 줄이 없다', () => {
+    const v = mount(OUT, () => {});
+    v.set({ ...data(OUT), state: { kind: 'loading' } });
+    expect(note(v)).toBeUndefined();
+    v.set({ ...data(OUT), state: { kind: 'error' } });
+    expect(note(v)).toBeUndefined();
+    v.set(data({ top: [], total: 0 }));
+    expect(note(v)).toBeUndefined();
+  });
+
+  it('읽는 표(onPick 없음)는 지금 모습 그대로: data-pick · 칩 · 안내 줄이 없다', () => {
+    const v = mount(OUT);
+    expect(v.el.dataset.pick).toBeUndefined();
+    expect(v.el.querySelector('.ol-lb__chip')).toBeNull();
+    expect(note(v)).toBeUndefined();
   });
 });
