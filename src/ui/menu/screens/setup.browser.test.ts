@@ -734,7 +734,11 @@ describe('기록 도전 설정 — 목표 줄', () => {
 describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 — 바뀔 때 다시 그리기 · 지우는 때는 Task 3.4)', () => {
   const goal = (): string => text('.mn-setup__goal-v');
   const notes = (): string[] => all('.mn-setup__goal-note').map((n) => n.textContent ?? '');
-  const warns = (): string[] => all('.mn-setup__goal .mn-warn').map((n) => n.textContent ?? '');
+  const warns = (): string[] => all('.mn-setup__goal .mn-setup__goal-note.is-warn').map((n) => n.textContent ?? '');
+  const color = (sel: string): string => getComputedStyle(q(sel)).color;
+  const PAPER = 'rgb(244, 245, 241)';
+  const BEST = 'rgb(180, 92, 255)';
+  const CAUTION = 'rgb(255, 210, 63)';
   const CHOICE = { trackId: 'coast', surface: 'dry' as const, nickname: '달리는거북이', lapMs: 72_420.4 };
   /** 지금 고른 상대가 view인 온라인 기록판(그 밖은 쓰지 않는다). */
   function withRival(view: RivalView | undefined): MenuOnline {
@@ -758,37 +762,87 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 �
     return ghosts;
   };
 
-  it('받는 중: 목표 시각 자리에 빈 막대(내 최고 기록이 있어도 그것을 쓰지 않는다) + 맥락은 닉네임', () => {
+  it('받는 중: 목표 시각 자리에 빈 막대(내 최고 기록이 있어도 그것을 쓰지 않는다 — 막대는 헤어라인만큼 밝아 구멍처럼 보이지 않는다) + 맥락은 닉네임', () => {
     openChallenge(undefined, mine(), withRival({ choice: CHOICE, state: 'loading', name: '달리는거북이' }));
     expect(q('.mn-setup__goal-v').querySelector('.k-skel')).not.toBeNull();
+    // 막대 바탕의 가장 옅은 곳이 헤어라인(.14) — 킷 기본(.06)은 왼쪽 단 가림막 위에서 바탕과 같아 보였다(UI/UX 검토)
+    expect(getComputedStyle(q('.mn-setup__goal-v .k-skel')).backgroundImage).toContain('rgba(244, 245, 241, 0.14)');
     expect(q('.mn-setup__goal-body').getAttribute('aria-busy')).toBe('true');
     expect(notes()).toEqual(['달리는거북이']);
     expect(warns()).toEqual([]);
   });
 
-  it('준비: 받은 기록의 시각(숫자 글꼴 · 목표 색) + 맥락 한 줄 「닉네임 · 차의 짧은 이름」', () => {
+  it('준비: 받은 기록의 시각(숫자 글꼴 · 흰색 — 보라는 내 최고 기록 전용) + 맥락 한 줄 「닉네임 · 차의 짧은 이름」(닉네임만 흰 글자 600 · 14u, 차는 흐리게)', () => {
     openChallenge(undefined, mine(), withRival({ choice: CHOICE, state: 'ready', name: '달리는거북이', lapMs: 72_420.4, carId: 'ferrari-812-competizione' }));
     expect(text('.mn-setup__goal-k')).toBe('목표');
     expect(goal()).toBe('1:12.420');
     expect(q('.mn-setup__goal-v').classList.contains('k-num')).toBe(true);
+    expect(color('.mn-setup__goal-v')).toBe(PAPER);
     expect(q('.mn-setup__goal-body').hasAttribute('aria-busy')).toBe(false);
     expect(notes()).toEqual(['달리는거북이 · Ferrari 812']);
+    const who = getComputedStyle(q('.mn-setup__goal-who'));
+    expect([q('.mn-setup__goal-who').textContent, who.color, who.fontWeight]).toEqual(['달리는거북이', PAPER, '600']);
+    expect(parseFloat(who.fontSize)).toBeCloseTo(Math.max(13, 14 * 0.75), 0);
+    const car = q('.mn-setup__goal-note .mn-setup__goal-rest');
+    expect(car.textContent).toBe(' · Ferrari 812');
+    expect(parseFloat(getComputedStyle(car).fontSize)).toBeLessThan(parseFloat(who.fontSize));
+    expect(getComputedStyle(car).color).not.toBe(PAPER);
     expect(warns()).toEqual([]);
   });
 
-  it('못 받음: 내 최고 기록이 목표 + 아래 한 줄(주의 글자) 「상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다」 — 내 기록도 없으면 「상대 기록을 불러오지 못했습니다」', () => {
+  it('못 받음: 내 최고 기록이 목표(보라) + 맥락 줄 자리에 주의 글자 한 줄 「상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다」(내 기록의 맥락은 뺀다 — 줄이 늘지 않게) — 내 기록도 없으면 「상대 기록을 불러오지 못했습니다」', () => {
     const failed: RivalView = { choice: CHOICE, state: 'failed', name: '달리는거북이' };
     openChallenge(undefined, mine(), withRival(failed));
     expect(goal()).toBe('1:32.410');
-    expect(notes()).toEqual(['Porsche 911 GT3 RS로 세운 기록']);
+    expect(color('.mn-setup__goal-v')).toBe(BEST);
+    expect(notes()).toEqual(['상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다']);
     expect(warns()).toEqual(['상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다']);
-    expect(q('.mn-setup__goal .mn-warn').classList.contains('mn-warn')).toBe(true);
+    expect(color('.mn-setup__goal-note.is-warn')).toBe(CAUTION);
+    expect(root().querySelector('.mn-setup__goal p.mn-warn')).toBeNull();
+    // 목표 시각 옆(맥락 칸)에 선다
+    const v = q('.mn-setup__goal-v').getBoundingClientRect();
+    const w = q('.mn-setup__goal-note.is-warn').getBoundingClientRect();
+    expect(w.left).toBeGreaterThan(v.right);
     for (const m of menus) m.hide();
     host.replaceChildren();
     openChallenge(undefined, undefined, withRival(failed));
     expect(goal()).toBe('이번 주행이 첫 기록이 됩니다');
     expect(warns()).toEqual(['상대 기록을 불러오지 못했습니다']);
   });
+
+  for (const [w, h] of [
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const) {
+    it(`${w}×${h}: 상대 판 동안 목표 줄 높이가 늘 같다(받는 중 → 준비 · 못 받음 — 위 줄들이 튀지 않는다, 긴 닉네임도)`, async () => {
+      await page.viewport(w, h);
+      try {
+        const heights: Record<string, number> = {};
+        const views: [string, RivalView, GhostStore | undefined][] = [
+          ['loading', { choice: CHOICE, state: 'loading', name: '달리는거북이' }, mine()],
+          ['ready', { choice: CHOICE, state: 'ready', name: '달리는거북이', lapMs: 72_420.4, carId: 'ferrari-812-competizione' }, mine()],
+          ['long', { choice: CHOICE, state: 'ready', name: '오늘도한계를넘는드라이버', lapMs: 72_420.4, carId: 'mercedes-amg-gt-black-series' }, mine()],
+          ['failed', { choice: CHOICE, state: 'failed', name: '달리는거북이' }, mine()],
+          ['failed-first', { choice: CHOICE, state: 'failed', name: '달리는거북이' }, undefined],
+        ];
+        for (const [name, view, ghosts] of views) {
+          for (const m of menus) m.hide();
+          host.replaceChildren();
+          openChallenge(undefined, ghosts, withRival(view));
+          for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish();
+          heights[name] = Math.round(q('.mn-setup__goal').getBoundingClientRect().height);
+          // 글이 단 밖으로 넘치지 않는다
+          const body = q('.mn-setup__goal-body').getBoundingClientRect();
+          for (const n of all('.mn-setup__goal-note')) expect(n.getBoundingClientRect().right, name).toBeLessThanOrEqual(body.right + 1);
+        }
+        const ready = heights.ready!;
+        expect(heights).toEqual({ loading: ready, ready, long: ready, failed: ready, 'failed-first': ready });
+      } finally {
+        await page.viewport(1280, 720);
+      }
+    });
+  }
 
   it('다른 코스(노면)를 고른 상대는 이 설정의 목표가 아니다 — 날씨를 그 노면으로 바꾸면 그 상대', async () => {
     openChallenge(undefined, mine(), withRival({ choice: { ...CHOICE, surface: 'wet' }, state: 'ready', name: '달리는거북이', lapMs: 79_001, carId: 'mclaren-720s' }));
@@ -798,9 +852,10 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 �
     expect(notes()).toEqual(['달리는거북이 · 720S']);
   });
 
-  it('상대가 없으면 지금과 같다(내 최고 기록 · 경고 없음)', () => {
+  it('상대가 없으면 지금과 같다(내 최고 기록 — 보라 · 경고 없음)', () => {
     openChallenge(undefined, mine(), withRival(undefined));
     expect(goal()).toBe('1:32.410');
+    expect(color('.mn-setup__goal-v')).toBe(BEST);
     expect(warns()).toEqual([]);
   });
 });

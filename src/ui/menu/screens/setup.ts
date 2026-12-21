@@ -9,7 +9,7 @@ import { TRACK_MAP_H, button, cells, segmented, skelText, trackHead, type Choice
 import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, paintCss } from '../model';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
-import { challengeTarget, rivalFailedNote, rivalOn, rivalTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
+import { challengeTarget, rivalFailedTarget, rivalOn, rivalTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
 import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchAccount, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
@@ -45,9 +45,10 @@ const DROPPED_NOTE = '저장된 기록을 읽지 못해 지웠습니다';
  * 한 줄로는 1920 창에서도 차 이름이 잘렸다. 두 줄이면 목표 줄이 약 8px 늘지만 1280×650에서도 출발 줄이 조작 안내 줄 위에 남는다
  * (setup.browser.test가 지킨다). 차 이름은 단보다 길 때만 줄인다.
  * 온전한 글은 마우스를 올리면(title)·읽어 주는 글(textContent). 플레이에 영향이 없는 맥락(minor — 「업데이트 전 기록」)은 작게.
+ * 상대 줄(who — 1-c)은 닉네임만 흰 글자로 도드라지게, 차 이름은 다른 맥락처럼. 경고(warn — 상대 기록을 못 받음)는 주의 글자로, 칸보다 길면 줄을 바꾼다.
  */
 function goalNote(note: TargetNote): HTMLElement {
-  const el = h('span', `mn-setup__goal-note${note.minor ? ' is-minor' : ''}`);
+  const el = h('span', `mn-setup__goal-note${note.minor ? ' is-minor' : ''}${note.warn ? ' is-warn' : ''}`);
   el.title = note.text;
   const car = note.car;
   if (car?.sep !== undefined) {
@@ -61,12 +62,19 @@ function goalNote(note: TargetNote): HTMLElement {
   } else if (car) {
     h('span', 'mn-setup__goal-car', el, car.name);
     h('span', 'mn-setup__goal-rest', el, car.rest);
+  } else if (note.who) {
+    el.classList.add('is-who');
+    h('span', 'mn-setup__goal-who', el, note.who.name);
+    if (note.who.car !== undefined) h('span', 'mn-setup__goal-rest', el, ` · ${note.who.car}`);
   } else el.textContent = note.text;
   return el;
 }
 
-/** 맥락이 화면에 차지하는 줄 수(두 줄로 놓는 차·보조 맥락은 2). 한 줄일 때만 목표 시각과 기준선을 맞춘다. */
-const noteLines = (notes: readonly TargetNote[]): number => notes.reduce((n, note) => n + (note.car?.sep !== undefined ? 2 : 1), 0);
+/**
+ * 맥락이 화면에 차지하는 줄 수(두 줄로 놓는 차·보조 맥락은 2, 좁은 창에서 줄을 바꾸는 경고도 2로 센다). 한 줄일 때만 목표 시각과 기준선을 맞춘다
+ * (두 줄 경고를 기준선에 맞추면 둘째 줄이 시각 아래로 처져 줄이 3px 높아진다 — 상대 판의 목표 줄 높이를 잡아 둔 것보다 커진다).
+ */
+const noteLines = (notes: readonly TargetNote[]): number => notes.reduce((n, note) => n + (note.car?.sep !== undefined || note.warn ? 2 : 1), 0);
 
 /**
  * 기록 도전 설정의 저장 경고(설정 화면에서 미리 알린다 — 설계 2-6). 깨진 기록을 버렸다는 알림은 한 번만: 보인 뒤 내린다.
@@ -276,8 +284,6 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       goalBody.setAttribute('aria-live', 'polite');
       let goalValue = h('span', 'mn-setup__goal-v', goalBody);
       const goalNotes = h('div', 'mn-setup__goal-notes', goalBody);
-      /** 상대 기록을 못 받았을 때의 한 줄(목표 바로 아래 — 저장 경고보다 먼저). 그때만 있다. */
-      let rivalWarn: HTMLElement | undefined;
       for (const warn of storageWarnings(ctx)) h('p', 'mn-warn mn-setup__warn', goalBody, warn);
 
       function drawSurface(): void {
@@ -286,29 +292,28 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       /**
        * 목표 칸(이 칸의 최고 기록 + 맥락). 「내 기록」을 받는 중이면 목표 시각 자리에 빈 막대(첫 기록이라 말하지 않는다), 못 받았는데 사본도 없으면
        * 목표를 감춘다 — 받는 중과 같은 짜임에서 목표 글자만 보이지 않게 두어(.is-unknown) 받는 중 → 못 받음에 위 칸이 내려앉지 않는다(저장 경고는 보인다).
-       * 이 코스의 상대를 골랐으면(ctx.on.online.rival) 그 사람 기록: 받는 중 = 빈 막대 + 닉네임, 준비 = 그 시각 + 「닉네임 · 차」,
-       * 못 받음 = 내 목표 그대로 + 아래 한 줄(rivalFailedNote).
+       * 이 코스의 상대를 골랐으면(ctx.on.online.rival) 그 사람 기록: 받는 중 = 빈 막대 + 닉네임, 준비 = 그 시각(흰색) + 「닉네임 · 차」,
+       * 못 받음 = 내 목표 그대로 + 맥락 자리에 경고 한 줄(rivalFailedTarget). 상대가 있는 동안은 줄 높이를 잡아 둔다(.is-rival — 상태가 바뀌어도 위 줄이 튀지 않게).
        */
       function drawGoal(): void {
         const rival = track && rivalOn(ctx.on.online?.rival.view(), track.id, surfaceOf(last.weather));
         const theirs = rival ? rivalTarget(rival) : undefined;
         const cell = theirs ? 'copy' : recordCell(ctx);
         goalRow.classList.toggle('is-unknown', cell === 'none');
-        const t = theirs ?? (cell === 'copy' ? goalOf(ctx.on.records?.()) : undefined);
+        const mine = cell === 'copy' ? goalOf(ctx.on.records?.()) : undefined;
+        const t = theirs ?? (rival ? rivalFailedTarget(mine) : mine);
         if (cell === 'loading' || t?.pending) goalBody.setAttribute('aria-busy', 'true');
         else goalBody.removeAttribute('aria-busy');
         const value =
           t && !t.pending
-            ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}`, undefined, t.time ?? t.goal)
+            ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}${t.theirs ? ' is-theirs' : ''}`, undefined, t.time ?? t.goal)
             : skelText(goalBody, 'mn-setup__goal-v', 'k-skel--time');
         goalValue.replaceWith(value);
         goalValue = value;
         const notes = t?.notes ?? [];
         goalNotes.replaceChildren(...notes.map(goalNote));
         goalBody.classList.toggle('is-single', noteLines(notes) === 1);
-        rivalWarn?.remove();
-        rivalWarn = rival?.state === 'failed' ? h('p', 'mn-warn mn-setup__warn', undefined, rivalFailedNote(t)) : undefined;
-        if (rivalWarn) goalNotes.after(rivalWarn);
+        goalBody.classList.toggle('is-rival', rival !== undefined);
       }
       redraw.push(drawSurface, drawGoal);
       recordDraws.push(drawGoal);
