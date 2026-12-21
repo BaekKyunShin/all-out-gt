@@ -50,12 +50,26 @@ export interface BoardQuery {
   playerId?: number;
 }
 
+/** 순위 질의(RANKED + players)의 한 줄 — 랭킹 줄 · 상대 줄이 같이 쓴다. */
+interface RankedDbRow {
+  nickname: string;
+  car_id: string;
+  assists: AssistLevel;
+  lap_ms: number;
+  rank: number;
+}
+
+/** 순위 질의 한 줄 → 답의 순위 줄(내 줄인지 · 조작 기록은 부르는 쪽이 더한다). */
+function rankedRow(r: RankedDbRow): Omit<BoardRow, 'me'> {
+  return { rank: r.rank, nickname: r.nickname, lapMs: r.lap_ms, carId: r.car_id, assists: r.assists };
+}
+
 /**
  * 상위 10명 + 내 줄(로그인했고 기록이 있으면) + 내 바로 위 줄(내 순위가 12 이상일 때만 — 11위면 바로 위가 top 안) + 전체 인원.
  * 바로 위 줄도 같은 질의 한 번으로 읽는다(설계 3-2).
  */
 export async function getBoard(db: Db, q: BoardQuery): Promise<Board> {
-  const rows = await db.query<{ player_id: number; nickname: string; car_id: string; assists: AssistLevel; lap_ms: number; rank: number; total: number }>(
+  const rows = await db.query<RankedDbRow & { player_id: number; total: number }>(
     `WITH ${RANKED}
      SELECT k.player_id, p.nickname, k.car_id, k.assists, k.lap_ms, k.rank, k.total
      FROM ranked k JOIN players p ON p.id = k.player_id
@@ -63,15 +77,7 @@ export async function getBoard(db: Db, q: BoardQuery): Promise<Board> {
      ORDER BY k.rank`,
     [SIM_VERSION, q.trackId, q.surface, q.carClass ?? null, q.playerId ?? null],
   );
-  const toRow = (r: (typeof rows)[number]): BoardRow => ({
-    rank: r.rank,
-    nickname: r.nickname,
-    lapMs: r.lap_ms,
-    carId: r.car_id,
-    assists: r.assists,
-    me: r.player_id === q.playerId,
-  });
-  const all = rows.map(toRow);
+  const all = rows.map((r): BoardRow => ({ ...rankedRow(r), me: r.player_id === q.playerId }));
   const board: Board = { top: all.filter((r) => r.rank <= TOP), total: rows[0]?.total ?? 0 };
   const mine = all.find((r) => r.me);
   if (mine) board.me = mine;
@@ -87,7 +93,7 @@ export async function getBoard(db: Db, q: BoardQuery): Promise<Board> {
  * 더 빠른 판을 올려도 랩과 조작 기록이 어긋나지 않는다 — 어긋나면 브라우저의 다시 달리기가 랩 다름으로 실패한다).
  */
 export async function getRival(db: Db, q: BoardQuery & { nickname: string; playerId: number }): Promise<RivalRow | undefined> {
-  const [r] = await db.query<{ nickname: string; car_id: string; assists: AssistLevel; lap_ms: number; rank: number; inputs: string }>(
+  const [r] = await db.query<RankedDbRow & { inputs: string }>(
     `WITH ${RANKED}
      SELECT p.nickname, k.car_id, k.assists, k.lap_ms, k.rank, r.inputs
      FROM ranked k
@@ -96,7 +102,7 @@ export async function getRival(db: Db, q: BoardQuery & { nickname: string; playe
      WHERE p.nickname_key = $6 AND ${SHOWN}`,
     [SIM_VERSION, q.trackId, q.surface, q.carClass ?? null, q.playerId, nickKey(q.nickname)],
   );
-  return r && { rank: r.rank, nickname: r.nickname, lapMs: r.lap_ms, carId: r.car_id, assists: r.assists, inputs: r.inputs };
+  return r && { ...rankedRow(r), inputs: r.inputs };
 }
 
 /**
