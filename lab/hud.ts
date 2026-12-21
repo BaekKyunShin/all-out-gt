@@ -25,12 +25,13 @@ import { PromptBar } from '../src/ui/kit/promptBar';
 //              + &show=hold | hold-rival(출발 붙잡기 1초 넘음 — 「내 기록을 불러오는 중」 / 「상대 기록을 불러오는 중」)
 //              + &rival=<닉네임>(상대와 겨루는 판 — 1-c: 이름표·타워 아래 줄 「목표」 자리에 그 닉네임, 결과 판은 상대와 견줌. 값 없이 쓰면 「새벽질주」)
 //                + &show=cr-rival-win(이김 + 내 신기록 + 순위 줄) | cr-rival-tie | cr-rival-close | cr-rival-lose
+//                  | cr-rival-close-best(거의 + 내 신기록 — 제목 + 안내) | cr-rival-lose-best(짐 + 내 신기록 — 그 소식이 제목)
 //                예: ?challenge=ahead&rival=번개(2자) · &rival=오늘도한계를넘는드라이버(12자) · &rival=차이&show=cr-rival-lose(줄 이름과 같은 닉네임)
 // 키: Space 멈춤, 1 정보 알림, 2 신기록, 3 경고, 4 드리프트 중 벽 충돌, E 전기차 전환
 //     5 니어미스, 6 추월, 7 슬립스트림 추월, 8 체인 끊김(충돌), 9 슬립스트림 켜기/끄기
 //     0 결과표(4위 → 우승 → 끔), L 출발 신호등, T 타이틀 카드, F 결승 자막, H 조작 안내
 //     (challenge) I 안내 카드 켜고 끄기, B 결과 판(첫 기록 → 신기록 → 아깝게 → 못 깸 → 같은 시각 → 이 차로 가장 빠름 → 그 차로 첫 판(제목 없음) → 저장 못 함 → 직전보다 빨라짐
-//                 → 첫 기록인지 모름(목표를 모르고 출발 — 제목 없이 이번 시각 + 순위 줄) → 상대 판 넷(이김·같음·거의·짐) → 끔)
+//                 → 첫 기록인지 모름(목표를 모르고 출발 — 제목 없이 이번 시각 + 순위 줄) → 상대 판 여섯(이김·같음·거의·짐·거의+신기록·짐+신기록) → 끔)
 // 콘솔: lab.override = { limiter: true, rpm: 8000 } 처럼 상태를 덮어쓸 수 있다. lab.rows·lab.sectors로 순위표·섹터 색도.
 
 const params = new URLSearchParams(location.search);
@@ -607,6 +608,15 @@ async function main(): Promise<void> {
     rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 92410, RIVAL),
     rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 92590, RIVAL),
     rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 93734, RIVAL),
+    // 거의 · 짐 + 내 신기록(내 이전 최고보다 0.800 빠름): 거의는 제목 + 안내, 제목 없는 짐은 그 소식이 제목(UI/UX 검토)
+    {
+      ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 93390, prevCarBestMs: 93390 }), 92590, RIVAL),
+      online: { kind: 'rank' as const, rank: 14, prevRank: 37, total: 1284, lapMs: 92590 },
+    },
+    {
+      ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 94534, prevCarBestMs: 94534 }), 93734, RIVAL),
+      online: { kind: 'rank' as const, rank: 30, prevRank: 37, total: 1284, lapMs: 93734 },
+    },
   ];
   /** show=cr-… 이름 → OUTCOMES 차례. */
   const OUTCOME_SHOW: Record<string, number> = {
@@ -624,6 +634,8 @@ async function main(): Promise<void> {
     'cr-rival-tie': 11,
     'cr-rival-close': 12,
     'cr-rival-lose': 13,
+    'cr-rival-close-best': 14,
+    'cr-rival-lose-best': 15,
   };
   let introOn = false;
   const intro = (on: boolean): void => {

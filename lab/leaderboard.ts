@@ -59,7 +59,7 @@ import {
   type CardForm,
   type NickCheck,
 } from '../src/ui/online/accountModel';
-import { boardView, type BoardLine, type ClassTab } from '../src/ui/online/boardModel';
+import { boardView, firstPick, type BoardLine, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
 
 /*
@@ -387,8 +387,11 @@ interface BoardSetup {
   me?: 'out' | 'top' | 'in' | 'none' | 'r11' | 'r12';
   long?: boolean;
   tie?: boolean;
-  /** 줄을 고르는 화면(1-c): 처음 포커스할 줄 — other = 10위 안 남의 줄(4위), above = 내 바로 위, me = 내 줄, none = 없음. 없으면 읽는 표(지금 게임). */
-  pick?: 'other' | 'above' | 'me' | 'none';
+  /**
+   * 줄을 고르는 화면(1-c): 처음 포커스할 줄 — first = 처음 연 모습(내 줄, 없으면 1위 — firstPick, UI/UX 검토), other = 10위 안 남의 줄(4위),
+   * above = 내 바로 위. 탭을 바꾸면 다시 처음 포커스 규칙. 없으면 읽는 표(지금 게임).
+   */
+  pick?: 'first' | 'other' | 'above';
 }
 
 function boardFor(tab: ClassTab, s: BoardSetup): BoardState {
@@ -425,7 +428,7 @@ function showBoard(s: BoardSetup): void {
   h('h1', 'k-title mn-head k-enter', f.view, BOARD_LABEL);
   const place = h('div', 'ol-lb-place k-enter', f.view);
   let tab: ClassTab = s.tab ?? 'all';
-  // 줄을 고르는 화면(1-c 초안): ↑↓ 고르기 · ←→ 등급 · Enter 겨루기 · Esc 뒤로(기록 도전 설정과 같은 차례 — 이동 · 좌우 · Enter · 뒤로).
+  // 줄을 고르는 화면(1-c, UI/UX 검토 문구): ↑↓ 상대 · ←→ 등급 · Enter 겨루기 · Esc 뒤로(기록 도전 설정과 같은 차례 — 이동 · 좌우 · Enter · 뒤로).
   const prompts = (): Prompt[] => [
     ...(s.pick && s.state === 'board' ? [PICK_MOVE] : []),
     { keys: ['←', '→'], label: '등급' },
@@ -438,20 +441,26 @@ function showBoard(s: BoardSetup): void {
     f.bar.set(prompts());
     f.focus.refresh();
   };
-  // 탭을 바꾸면 잠깐 빈 막대(실제 요청처럼) → 그 등급의 순위표.
+  /** 처음 포커스할 줄(내 줄, 없으면 1위 — firstPick). */
+  const first = (state: BoardState): HTMLElement | undefined => (state.kind === 'board' ? view.rows[firstPick(state.view)] : undefined);
+  // 탭을 바꾸면 잠깐 빈 막대(실제 요청처럼) → 그 등급의 순위표(줄을 고르는 화면이면 다시 처음 포커스 규칙).
   const go = (next: ClassTab): void => {
     if (next === tab) return;
     tab = next;
     draw({ kind: 'loading' });
-    setTimeout(() => draw(boardFor(tab, s)), 450);
+    setTimeout(() => {
+      const state = boardFor(tab, s);
+      draw(state);
+      if (s.pick) f.focus.focus(first(state) ?? null, { instant: true });
+    }, 450);
   };
   const view = new LeaderboardView(place, { onTab: go, onRetry: () => draw({ kind: 'loading' }), ...(s.pick ? { onPick: pickLine } : {}) });
-  draw(boardFor(tab, s));
+  const opened = boardFor(tab, s);
+  draw(opened);
   stagger(f.view);
   const key = params.get('focus');
   const rowAt = key?.startsWith('row:') ? view.rows[Number(key.slice(4))] : undefined;
-  const picked =
-    s.pick === 'other' ? view.rows[3] : s.pick === 'above' ? view.rows.at(-2) : s.pick === 'me' ? view.rows.find((r) => r.classList.contains('is-me')) : undefined;
+  const picked = s.pick === 'other' ? view.rows[3] : s.pick === 'above' ? view.rows.at(-2) : s.pick === 'first' ? first(opened) : undefined;
   f.focus.reset(f.view, key === 'retry' || (s.state === 'error' && key !== 'none') ? view.retry : key === 'none' ? false : (rowAt ?? picked ?? false));
   // 등급 탭: ←→(안내 줄) — 차고처럼 Q/E도 같다(L6).
   addEventListener('keydown', (e) => {
@@ -824,12 +833,13 @@ const SECTIONS: { title: string; states: State[] }[] = [
   {
     title: '상대 겨루기(1-c) — 랭킹 줄 고르기(↑↓ · Enter — 지금 게임의 랭킹은 아직 읽는 표, 연결은 Task 3.3)',
     states: [
-      board('pick-other', '10위 안 남의 줄(4위)에 포커스 — 37위 나(「⋮」 + 36위 바로 위 + 37위), 조작 안내 줄 「↑↓ 고르기 · Enter 겨루기」', { state: 'board', me: 'out', pick: 'other' }),
+      board('pick-me', '처음 연 모습: 내 줄(37위)에 포커스(옅은 판 대신 흰 판) — 37위 나(「⋮」 + 36위 바로 위 + 37위), 조작 안내 줄 「↑↓ 상대 · Enter 겨루기」', { state: 'board', me: 'out', pick: 'first' }),
+      board('pick-other', '10위 안 남의 줄(4위)에 포커스 — 내 줄은 옅은 판 + 굵은 글자', { state: 'board', me: 'out', pick: 'other' }),
       board('pick-above', '내 바로 위(36위)에 포커스', { state: 'board', me: 'out', pick: 'above' }),
-      board('pick-me', '내 줄(37위)에 포커스 — 옅은 판 대신 흰 판', { state: 'board', me: 'out', pick: 'me' }),
-      board('pick-none', '포커스 없음(처음 연 모습) — 내 줄은 옅은 판 + 굵은 글자', { state: 'board', me: 'out', pick: 'none' }),
-      board('pick-me-in', '내가 10위 안(3위)이고 내 줄에 포커스(흰 판 위의 동메달)', { state: 'board', me: 'in', pick: 'me' }),
-      board('pick-r11', '내가 11위: 10위와 이어져 「⋮」·바로 위 줄 없음', { state: 'board', me: 'r11', pick: 'other' }),
+      board('pick-no-me', '처음 연 모습 — 그 탭에 내 줄이 없으면 1위에 포커스(등급 탭 S)', { state: 'board', tab: 'S', me: 'none', pick: 'first' }),
+      board('pick-me-in', '내가 10위 안(3위)이고 내 줄에 포커스(흰 판 위의 동메달)', { state: 'board', me: 'in', pick: 'first' }),
+      board('pick-me-top', '내가 1위: 포커스가 없는 내 줄도 시각은 전체 최고 보라(포커스는 4위)', { state: 'board', me: 'top', pick: 'other' }),
+      board('pick-r11', '내가 11위: 10위와 이어져 「⋮」·바로 위 줄 없음', { state: 'board', me: 'r11', pick: 'first' }),
       board('pick-r12', '내가 12위: 바로 위는 11위라 「⋮」 없이 10명 → 11위 → 12위', { state: 'board', me: 'r12', pick: 'above' }),
       board('pick-a', '등급 탭 A(내 줄 14위 + 13위 바로 위)', { state: 'board', tab: 'A', me: 'out', pick: 'above' }),
       board('pick-long', '긴 닉네임(12자) 줄에 포커스', { state: 'board', me: 'out', long: true, pick: 'other' }),
