@@ -563,9 +563,18 @@ describe('결과 판 — 상대와 견준 판(1-c 설계 2-5)', () => {
     expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
   });
 
+  it('졌지만 내 신기록: 그 소식이 제목(판 없는 흰 글자), 안내 줄은 없다 — 이번 시각은 보라', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 94534 }), 93734, RIVAL));
+    expect(q('.hud-cr').dataset.kind).toBe('rivalLose');
+    expect(text('.hud-cr__title')).toBe('내 최고 기록을 0.800초 줄였습니다');
+    expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(host.querySelector('.hud-cr__note')).toBeNull();
+    expect(getComputedStyle(host.querySelector('.hud-cr__v')!).color).toBe('rgb(180, 92, 255)');
+  });
+
   it('같음(색 없는 ±) · 거의(노랑, 제목) · 짐(노랑, 제목 없음): 차이는 크게 뜨지 않는다', () => {
     hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 92410, RIVAL));
-    expect(text('.hud-cr__title')).toBe('상대와 똑같습니다');
+    expect(text('.hud-cr__title')).toBe('상대와 같은 기록입니다');
     expect(getComputedStyle(host.querySelectorAll('.hud-cr__v')[2]!).color).toBe('rgb(244, 245, 241)');
     hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 92590, RIVAL));
     expect(text('.hud-cr__title')).toBe('거의 다 왔습니다');

@@ -121,8 +121,9 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
 
 /**
  * 상대(남의 기록 — 설계 docs/plans/2026-12-21-rival-ghost-design.md 2-5)와 겨룬 판의 결과 판. 줄은 늘 「이번 · (닉네임) · 차이」(차이는 상대와),
- * 제목은 상대와 견준 것(rivalHead). 내 기록 소식(r = 내 사본에 낸 결과)은 안내 한 줄로만 — 저장 못 함 > 내 신기록(이번 시각 보라) > 이 코스 첫 기록
- * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 순위 줄을 낼 판인지는 mine이 말한다. 이 차로만 빠름(carBest)은 따지지 않는다.
+ * 제목은 상대와 견준 것(rivalHead). 내 기록 소식(r = 내 사본에 낸 결과)은 안내 한 줄로 — 저장 못 함 > 내 신기록(이번 시각 보라) > 이 코스 첫 기록
+ * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 다만 제목 없는 짐 판의 내 신기록은 그 소식이 제목 자리로 오르고 안내 줄은 비운다(UI/UX 검토 —
+ * 진 판에서도 신기록이 주인공). 순위 줄을 낼 판인지는 mine이 말한다. 이 차로만 빠름(carBest)은 따지지 않는다.
  * saved · previousMs · targetUnknown은 outcomeView와 같다. 기록 한도(10분)를 넘긴 판은 상대 판이어도 tooLongView가 먼저다(판 묶음이 고른다).
  */
 export function rivalOutcomeView(
@@ -138,14 +139,16 @@ export function rivalOutcomeView(
   const now: OutcomeRow = { k: '이번', v: formatLapTime(lapMs) };
   if (news.mine === 'best') now.tone = 'best';
   const rows: OutcomeRow[] = [now, { k: rival.name, v: formatLapTime(rival.lapMs), name: true }, gapRow(diff, diff < 0)];
+  const head = rivalHead(diff);
+  if (head.title === undefined && news.mine === 'best') return { ...head, title: news.note, rows, mine: news.mine };
   const better = news.note === undefined && diff > 0 ? betterThanPrevious(lapMs, previousMs) : undefined;
-  return { ...rivalHead(diff), rows, ...news, ...(better === undefined ? {} : { note: better }) };
+  return { ...head, rows, ...news, ...(better === undefined ? {} : { note: better }) };
 }
 
 /** 상대와 견준 결과 종류·제목(diff = shownDiff(이번, 상대)). 그냥 진 판은 제목 없음. */
 function rivalHead(diff: number): Pick<OutcomeView, 'kind' | 'title'> {
   if (diff < 0) return { kind: 'rivalWin', title: '상대를 이겼습니다' };
-  if (diff === 0) return { kind: 'rivalTie', title: '상대와 똑같습니다' };
+  if (diff === 0) return { kind: 'rivalTie', title: '상대와 같은 기록입니다' };
   if (diff <= CLOSE_MS) return { kind: 'rivalClose', title: CLOSE_TITLE };
   return { kind: 'rivalLose' };
 }
