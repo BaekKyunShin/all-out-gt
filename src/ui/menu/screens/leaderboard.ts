@@ -7,11 +7,11 @@ import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H } from '../../kit/parts';
 import type { Prompt } from '../../kit/promptBar';
-import { boardView, type ClassTab } from '../../online/boardModel';
+import { boardView, firstPick, pickLines, type BoardLine, type ClassTab } from '../../online/boardModel';
 import { LeaderboardView, type BoardState } from '../../online/leaderboardView';
 import type { ScreenRender } from '../types';
 import { backPrompt, isSelectKey } from './common';
-import { boardQuery, stepTab } from './leaderboardModel';
+import { PICK_ENTER, PICK_MOVE, boardQuery, stepTab } from './leaderboardModel';
 import { trackHeadData } from './setupModel';
 
 /** 받은 순위표 → 판 상태. 성공 답인데 모양이 틀려 줄을 못 지으면(서버·앞단 버그) 못 불러옴으로 — 빈 막대에 갇히지 않게. */
@@ -24,6 +24,9 @@ function boardState(board: Board, tab: ClassTab): BoardState {
   }
 }
 
+/** 조작 안내 줄의 꼴: 고를 줄이 있는 순위표 · 못 불러옴 · 그 밖(받는 중 · 빈 순위표 — 할 수 있는 것은 등급 탭과 뒤로뿐). */
+type Bar = 'pick' | 'error' | 'none';
+
 /** 등급 탭을 옮기는 키: ←→(A·D)와 Q/E(차고의 등급 키와 같다). */
 function tabDir(e: KeyboardEvent): -1 | 1 | 0 {
   if (e.code === 'KeyQ') return -1;
@@ -35,14 +38,20 @@ function tabDir(e: KeyboardEvent): -1 | 1 | 0 {
 /**
  * 랭킹(설계 2-3, 확정 시안 lab/leaderboard.html — 판은 src/ui/online/leaderboardView): 코스(트랙 × 노면) 하나의 순위.
  * 여는 길은 ctx.openLeaderboard(코스)뿐이라 늘 온 화면이 이력에 있고 Esc로 그 화면에 돌아간다(결과 화면에서 열어도 결과 판 그대로).
- * 로그인해야 여는 화면이다(메뉴의 로그인 문) — 이 화면에서 다른 화면으로 나아가는 길은 없고, 열 때마다 「전체」 탭부터.
+ * 로그인해야 여는 화면이다(메뉴의 로그인 문) — 열 때마다 「전체」 탭부터.
+ *
+ * - 줄 고르기(1-c 설계 2-1, 확정 시안 lab/leaderboard.html 「상대 겨루기」): 순위표의 줄(상위 줄 · 내 바로 위 · 10위 밖 내 줄 — pickLines)마다 포커스 대상(↑↓ —
+ *   끝에서 돈다, 메뉴 목록 규칙). 순위표가 그려지면 처음 포커스는 내 줄, 그 탭에 내 줄이 없으면 1위(firstPick — 탭을 바꿔 새로 그려도 같다). 받는 중·빈 순위표·못 불러옴에는 줄 포커스가 없다.
+ *   보던 판을 조용히 바꿔 그리면(올리기 답) 보던 사람에 그대로. Enter(·클릭): 남의 줄이면 그 사람을 상대로 골라(online.rival.choose — 지금 탭의 요청 + 닉네임 + 그 줄의 서버 랩),
+ *   내 줄이면 상대를 지우고(내 최고 기록과 겨룸) 그 코스의 기록 도전 설정으로(ctx.openChallenge — 이 화면은 이력에 남지 않는다).
+ *   조작 안내 줄은 고를 줄이 있을 때만 「↑↓ 상대」·「Enter 겨루기」(이 화면에서 쓸 수 있는 키만).
  *
  * - 등급 탭 ←→·Q/E(끝에서 멈춘다)·클릭: 탭을 바꾸면 빈 막대 → 답. 늦게 온 옛 답은 버린다(요청 차례).
  *   이 화면에서 이미 받은 탭으로 돌아가면 다시 묻지 않고 바로 그린다(빈 막대로 깜빡이지 않게 — 화면을 떠나면 잊는다). 못 불러온 탭은 기억하지 않는다.
  * - 못 불러옴: 판 가운데 한 줄 + 「다시 불러오기」(포커스 — Enter).
  * - 보는 동안 로그인 상태가 바뀌면(다른 탭 · 로그인 풀림) 받아 둔 것을 버리고 지금 탭을 다시 묻는다(로그아웃했으면 내 줄 없이 — 손님 안내는 없다).
  *   이 코스의 기록이 순위표에 올라가도(올리기 답) 받아 둔 것을 버리고 지금 탭을 다시 묻는다 — 빈 막대 없이 보던 판을 둔 채로(실패하면 그대로).
- * - 읽는 화면이라 처음에는 포커스 판이 없다. 화면이 치워지면 늦은 답·알림은 아무것도 건드리지 않는다.
+ * - 처음(받는 중)에는 포커스 판이 없다. 화면이 치워지면 늦은 답·알림은 아무것도 건드리지 않는다.
  */
 export const leaderboard: ScreenRender = (ctx, root) => {
   const online = ctx.on.online;
@@ -52,7 +61,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   // 여는 길(openLeaderboard)이 online이 있을 때만 열지만, 그래도 들어왔으면 뒤로만 있는 빈 화면.
   if (!online || !opened || !track) return { prompts: [backPrompt(ctx)] };
   const course: BoardCourse = opened;
-  const { api, account } = online;
+  const { api, account, rival } = online;
 
   const head = trackHeadData(track, TRACK_MAP_H.sm);
   const surface = SURFACE_NAME[course.surface];
@@ -65,28 +74,47 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   let alive = true;
 
   const place = h('div', 'ol-lb-place k-enter', root);
-  const view = new LeaderboardView(place, { onTab: (t) => select(t), onRetry: () => load() });
+  const view = new LeaderboardView(place, { onTab: (t) => select(t), onRetry: () => load(), onPick: (l) => pick(l) });
+  /** 그린 순위표의 고를 줄(view.rows와 같은 차례). 순위표가 아니면 비었다. */
+  let lines: BoardLine[] = [];
 
-  const prompts = (): Prompt[] => [
-    { keys: ['←', '→'], label: '등급' },
-    ...(state.kind === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL, action: () => load() }] : []),
-    backPrompt(ctx),
-  ];
-  /** 조작 안내 줄은 못 불러옴이 바뀔 때만 고친다. */
-  let shownError = false;
+  const bar = (): Bar => (state.kind === 'error' ? 'error' : lines.length > 0 ? 'pick' : 'none');
+  const prompts = (): Prompt[] => {
+    const now = bar();
+    return [
+      ...(now === 'pick' ? [PICK_MOVE] : []),
+      { keys: ['←', '→'], label: '등급' },
+      ...(now === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL, action: () => load() }] : []),
+      ...(now === 'pick' ? [{ ...PICK_ENTER, action: () => void ctx.focus.activate() }] : []),
+      backPrompt(ctx),
+    ];
+  };
+  /** 조작 안내 줄은 그 꼴이 바뀔 때만 고친다. */
+  let shownBar: Bar = 'none';
 
-  /** 그린다. still = 보던 판을 바꿔 그린다(다시 물은 답) — 줄이 다시 떠오르지 않게(표 전체가 깜빡인다). */
+  /** 그린다. still = 보던 판을 바꿔 그린다(다시 물은 답) — 줄이 다시 떠오르지 않게(표 전체가 깜빡인다), 포커스는 보던 사람에. */
   const draw = (still = false): void => {
+    const cur = ctx.focus.current;
+    const was = still && cur ? lines[view.rows.indexOf(cur)]?.nickname : undefined;
     view.set({ track: head, surface, tab, state, still });
-    // 못 불러옴이면 다시 불러오기에 포커스(흰 판), 아니면 사라진 단추에서 판을 걷는다.
+    lines = state.kind === 'board' ? pickLines(state.view) : [];
+    // 못 불러옴이면 다시 불러오기에, 순위표면 고를 줄에(보던 사람 · 아니면 처음 포커스 규칙) 흰 판. 그 밖이면 사라진 줄·단추에서 판을 걷는다.
     if (state.kind === 'error' && view.retry) ctx.focus.focus(view.retry, { instant: true });
-    else ctx.focus.refresh();
-    const error = state.kind === 'error';
-    if (error !== shownError) {
-      shownError = error;
+    else if (state.kind === 'board' && lines.length > 0) {
+      const at = lines.findIndex((l) => l.nickname === was);
+      ctx.focus.focus(view.rows[at >= 0 ? at : firstPick(state.view)] ?? null, { instant: true });
+    } else ctx.focus.refresh();
+    if (bar() !== shownBar) {
+      shownBar = bar();
       ctx.setPrompts(prompts());
     }
   };
+
+  /** 줄을 골랐다(Enter · 클릭): 남의 줄이면 그 사람을 상대로, 내 줄이면 상대를 지우고 그 코스의 기록 도전 설정으로. */
+  function pick(line: BoardLine): void {
+    rival.choose(line.me ? undefined : { ...boardQuery(course, tab), nickname: line.nickname, lapMs: line.lapMs });
+    ctx.openChallenge(course);
+  }
 
   /** 지금 탭을 묻는다(빈 막대부터). */
   function load(): void {

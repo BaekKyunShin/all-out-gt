@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Surface } from '../../../data/challenge';
+import { SURFACES, surfaceOf, type Surface } from '../../../data/challenge';
+import { WEATHERS } from '../../../data/conditions';
 import type { ChallengeSlot, GhostEntry, GhostStore } from '../../../save/ghostStore';
 import { BOARD_LABEL } from '../../copy';
-import { PICK_ENTER, PICK_MOVE, boardCourse, boardQuery, recordsBoardCourse, stepTab } from './leaderboardModel';
+import { PICK_ENTER, PICK_MOVE, boardCourse, boardQuery, recordsBoardCourse, stepTab, weatherFor } from './leaderboardModel';
 
 describe('랭킹 화면 — 줄 고르기 조작 안내(UI/UX 검토 문구)', () => {
   it('「↑↓ 상대 · Enter 겨루기」', () => {
@@ -10,6 +11,29 @@ describe('랭킹 화면 — 줄 고르기 조작 안내(UI/UX 검토 문구)', (
       ['↑↓', '상대'],
       ['Enter', '겨루기'],
     ]);
+  });
+});
+
+describe('랭킹에서 줄을 고른 코스의 날씨(1-c 설계 2-1) — 기록 도전 설정을 그 노면에 맞춘다', () => {
+  it('지금 날씨가 그 노면이면 그대로(마름 = 맑음·안개 · 젖음 = 비 · 눈 = 눈)', () => {
+    expect(weatherFor('dry', 'clear')).toBe('clear');
+    expect(weatherFor('dry', 'fog')).toBe('fog');
+    expect(weatherFor('wet', 'rain')).toBe('rain');
+    expect(weatherFor('snow', 'snow')).toBe('snow');
+  });
+
+  it('아니면 그 노면의 날씨: 마름 = 맑음 · 젖음 = 비 · 눈 = 눈', () => {
+    expect(weatherFor('dry', 'rain')).toBe('clear');
+    expect(weatherFor('dry', 'snow')).toBe('clear');
+    expect(weatherFor('wet', 'clear')).toBe('rain');
+    expect(weatherFor('wet', 'fog')).toBe('rain');
+    expect(weatherFor('wet', 'snow')).toBe('rain');
+    expect(weatherFor('snow', 'clear')).toBe('snow');
+    expect(weatherFor('snow', 'rain')).toBe('snow');
+  });
+
+  it('어느 날씨에서 골라도 맞춘 날씨의 노면은 고른 코스의 노면(기록 도전 칸이 같다)', () => {
+    for (const surface of SURFACES) for (const now of WEATHERS) expect(surfaceOf(weatherFor(surface, now))).toBe(surface);
   });
 });
 

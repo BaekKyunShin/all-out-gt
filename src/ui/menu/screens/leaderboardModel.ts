@@ -1,4 +1,4 @@
-import { SURFACES, surfaceOf } from '../../../data/challenge';
+import { SURFACES, surfaceOf, type Surface } from '../../../data/challenge';
 import type { Weather } from '../../../data/conditions';
 import { isChallengeTrack, trackById } from '../../../data/tracks';
 import type { BoardCourse, BoardQuery } from '../../../online/api';
@@ -7,7 +7,7 @@ import type { Prompt } from '../../kit/promptBar';
 import { CLASS_TABS, type ClassTab } from '../../online/boardModel';
 
 /**
- * 랭킹 화면(메뉴 화면 `leaderboard`)의 순수 규칙: 코스·탭 → 요청, 등급 탭 옮기기, 들어가는 곳의 코스. DOM을 모른다.
+ * 랭킹 화면(메뉴 화면 `leaderboard`)의 순수 규칙: 코스·탭 → 요청, 등급 탭 옮기기, 들어가는 곳의 코스, 고른 코스의 날씨. DOM을 모른다.
  * 판의 줄은 src/ui/online/boardModel(서버 답 → 화면 줄), 판 그리기는 leaderboardView.
  */
 
@@ -24,6 +24,15 @@ export function boardQuery(course: BoardCourse, tab: ClassTab): BoardQuery {
  */
 export const PICK_MOVE: Prompt = { keys: ['↑', '↓'], label: '상대' };
 export const PICK_ENTER: Prompt = { keys: ['Enter'], label: '겨루기' };
+
+/**
+ * 랭킹에서 줄을 고른 코스의 날씨(1-c 설계 2-1): 그 코스의 기록 도전 설정을 열 때 날씨를 노면에 맞춘다(기록 화면에서 다른 노면의 랭킹을 연 경우 등).
+ * 지금 날씨가 그 노면이면 그대로(마름이면 맑음·안개 둘 다), 아니면 그 노면의 날씨 — 마름 = 맑음 · 젖음 = 비 · 눈 = 눈.
+ */
+export function weatherFor(surface: Surface, now: Weather): Weather {
+  if (surfaceOf(now) === surface) return now;
+  return surface === 'wet' ? 'rain' : surface === 'snow' ? 'snow' : 'clear';
+}
 
 /** 등급 탭 ←→(Q/E): 전체 · S · A · B 차례로 옮기고 끝에서 멈춘다(메뉴의 좌우는 돌지 않는다). 끝이면 undefined. */
 export function stepTab(tab: ClassTab, dir: -1 | 1): ClassTab | undefined {

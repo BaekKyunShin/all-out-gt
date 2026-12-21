@@ -136,7 +136,7 @@ export interface RivalView {
 
 /**
  * 온라인 기록판 — 화면은 게임을 모르고 이것만 안다. 계정 화면(로그인·계정 만들기·계정 지우기)이 api·account·loggedIn을,
- * 기록 도전 결과 화면이 resultShown·onResult·challengeCourse(L 키 — 랭킹)를, 랭킹 화면이 api.board·account·onUploaded를,
+ * 기록 도전 결과 화면이 resultShown·onResult·challengeCourse(L 키 — 랭킹)를, 랭킹 화면이 api.board·account·onUploaded·rival.choose(줄 고르기)를,
  * 설정 화면의 「계정」 줄이 api.logout·account를, 손님 꼴(레이스 결과의 L 로그인 · 메인의 다음 레이스 카드 · 로그인 문 — isGuest)이 account를 쓴다.
  */
 export interface MenuOnline {
@@ -227,6 +227,12 @@ export interface MenuContext {
   openLeaderboard(course: BoardCourse): void;
   /** 랭킹 화면이 볼 코스(마지막 openLeaderboard — 열 때마다 새 객체). 랭킹 화면만 읽는다. 한 번도 열지 않았으면 undefined. */
   readonly boardCourse: BoardCourse | undefined;
+  /**
+   * 그 코스(트랙 × 노면)의 기록 도전 설정을 연다 — 랭킹에서 줄을 고른 뒤(상대는 화면이 먼저 고른다, 1-c 설계 2-1). 트랙을 그 트랙으로, 날씨를 그 노면에 맞추고
+   * (weatherFor) 포커스는 출발. 랭킹 화면은 이력에 남지 않는다(설정이 그 자리를 갈음한다). 결과 화면에서 연 랭킹이면 「M 트랙·차 바꾸기」(toChallengeSetup)와 같은 길.
+   * 랭킹 화면만 부른다.
+   */
+  openChallenge(course: BoardCourse): void;
   /** 뒤로(Esc/Backspace와 같다): 온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. */
   back(): void;
   /**

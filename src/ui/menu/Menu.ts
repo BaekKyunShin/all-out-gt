@@ -18,6 +18,7 @@ import { isGuest } from './screens/common';
 import { credits } from './screens/credits';
 import { garage } from './screens/garage';
 import { leaderboard } from './screens/leaderboard';
+import { weatherFor } from './screens/leaderboardModel';
 import { main } from './screens/main';
 import { pause } from './screens/pause';
 import { quality } from './screens/quality';
@@ -86,7 +87,8 @@ function still(view: HTMLElement, was: Still): void {
  *
  * - root: 화면 전체를 덮는 빈 `section.mn-screen.mn-screen--<이름>`. 화면이 바뀌면 메뉴가 통째로 지운다.
  * - ctx(MenuContext): 저장 데이터(`save`), 고른 차(`car`·`selectCar`·`selectPaint`), 전환(`go`·`back` — 아래 "뒤로 가기",
- *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로 읽고 할 일을 마치면 `closeAccount`, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽는다),
+ *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로 읽고 할 일을 마치면 `closeAccount`, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽고
+ *   줄을 고르면 `openChallenge(코스)`로 그 코스의 기록 도전 설정),
  *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toChallengeSetup`·`resume`·`on.previewConditions`),
  *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것), 포커스 범위(`focus`), `setPrompts`.
  * - 돌려주는 ScreenHandle: `prompts`(조작 안내 줄), `focus?`(처음 포커스할 항목), `onKey?`(공통 처리보다 먼저, true면 끝),
@@ -136,6 +138,8 @@ export class Menu {
   private accountIntent: AccountIntent = { kind: 'login' };
   /** 랭킹 화면이 볼 코스(마지막 openLeaderboard). */
   private boardCourse: BoardCourse | undefined;
+  /** 랭킹 화면을 연 화면(마지막 openLeaderboard) — 줄을 고른 뒤 기록 도전 설정으로 가는 길이 이것으로 갈린다(openChallenge). */
+  private boardFrom: MenuScreen = 'main';
 
   constructor(parent: HTMLElement, save: SaveStore, handlers: MenuHandlers) {
     this.root = h('div', 'mn k-root', parent);
@@ -211,7 +215,29 @@ export class Menu {
   openLeaderboard(course: BoardCourse): void {
     if (!this.on.online) return;
     this.boardCourse = { trackId: course.trackId, surface: course.surface };
+    this.boardFrom = this.screen;
     this.go('leaderboard');
+  }
+
+  /**
+   * 랭킹에서 줄을 고른 뒤 그 코스의 기록 도전 설정을 연다(화면의 ctx.openChallenge — 1-c 설계 2-1): 고른 트랙·날씨를 그 코스로(날씨는 노면에 맞춘다 — weatherFor.
+   * 배경의 트랙은 설정 화면이 열며 맞추고, 날씨는 여기서 — 결과 화면 길이면 게임을 메뉴 배경으로 돌린 뒤에: 돌릴 때 기다리던 미리보기를 버린다). 포커스는 출발.
+   * 랭킹 화면은 이력에 남기지 않는다 — 설정이 랭킹 자리를 갈음한다: 기록 도전 설정에서 연 랭킹이면 그 설정으로 돌아간 꼴(이력의 옛 자리를 빼고 다시 연다 —
+   * 뒤로는 그 설정의 뒤로), 기록 화면에서 열었으면 뒤로가 기록 화면, 결과 화면에서 열었으면 「M 트랙·차 바꾸기」와 같은 길(결과 판을 떠난다 — 뒤로는 메인).
+   */
+  private openChallenge(course: BoardCourse): void {
+    const now = this.save.data.last.weather;
+    const weather = weatherFor(course.surface, now);
+    this.save.update((d) => {
+      d.last.trackId = course.trackId;
+      d.last.weather = weather;
+    });
+    if (this.boardFrom === 'results') this.ctx.toChallengeSetup();
+    else {
+      this.history.forget('challenge');
+      this.open('challenge');
+    }
+    if (weather !== now) this.on.previewConditions(this.save.data.last.timeOfDay, weather);
   }
 
   /**
@@ -326,6 +352,7 @@ export class Menu {
       openAccount: (intent) => this.openAccount(intent),
       closeAccount: () => this.closeAccount(),
       openLeaderboard: (course) => this.openLeaderboard(course),
+      openChallenge: (course) => this.openChallenge(course),
       back: () => this.back(),
       redraw: () => this.redraw(),
       selectCar: (index) => {
