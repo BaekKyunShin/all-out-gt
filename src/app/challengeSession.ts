@@ -12,7 +12,7 @@ import type { AssistLevel } from '../sim/vehicle/assistLevels';
 import type { DriverInput } from '../sim/vehicle/types';
 import type { Vehicle } from '../sim/vehicle/vehicle';
 import { SIM_VERSION } from '../sim/version';
-import { outcomeView, rivalOutcomeView, tooLongView, type OutcomeView } from './challengeOutcome';
+import { outcomeView, rivalOutcomeView, tooLongView, type OutcomeView, type RivalLap } from './challengeOutcome';
 import type { ReadyRival } from './rivalGhost';
 
 /** 기록 도전 한 판의 조건(기록에 그대로 남는다). 물리의 그립·보조도 이것(날씨·보조 단계)에서 정한다. */
@@ -85,7 +85,7 @@ export class ChallengeSession {
   private against: GhostPlayback | undefined;
   private againstEntry: GhostEntry | undefined;
   /** 이번 판 상대가 고른 상대면 그 닉네임 · 랩(opponentName — 결과도 상대 판 규칙). */
-  private againstRival: { name: string; lapMs: number } | undefined;
+  private againstRival: RivalLap | undefined;
   /** 고른 상대(setRival). playback이 없으면 풀 수 없는 기록이라 내 칸 최고와 겨룬다(같은 기록을 다시 받아도 다시 풀지 않게 기억만). */
   private rival: (ReadyRival & { playback: GhostPlayback | undefined }) | undefined;
   /** 이번 판을 낸 결과(같은 판에 두 번 내지 않는다). */

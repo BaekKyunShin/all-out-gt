@@ -127,6 +127,12 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
   return { kind: 'slower', rows, ...note };
 }
 
+/** 겨룬 상대(남의 기록): 닉네임과 그 기록의 랩. */
+export interface RivalLap {
+  name: string;
+  lapMs: number;
+}
+
 /**
  * 상대(남의 기록 — 설계 docs/plans/2026-12-21-rival-ghost-design.md 2-5)와 겨룬 판의 결과 판. 줄은 늘 「이번 · (닉네임) · 차이」(차이는 상대와),
  * 제목은 상대와 견준 것(rivalHead). 내 기록 소식(r = 내 사본에 낸 결과)은 안내 한 줄로 — 저장 못 함 > 내 신기록(이번 시각 보라) > 이 코스 첫 기록
@@ -139,23 +145,20 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
 export function rivalOutcomeView(
   r: SubmitResult,
   lapMs: number,
-  rival: { name: string; lapMs: number },
+  rival: RivalLap,
   saved = true,
   previousMs?: number,
   targetUnknown = false,
 ): OutcomeView {
   const diff = shownDiff(lapMs, rival.lapMs);
-  const news = myNews(r, lapMs, saved, targetUnknown);
+  const { cut, ...news } = myNews(r, lapMs, saved, targetUnknown);
   const now: OutcomeRow = { k: '이번', v: formatLapTime(lapMs) };
   if (news.mine === 'best') now.tone = 'best';
   const rows: OutcomeRow[] = [now, { k: rival.name, v: formatLapTime(rival.lapMs), name: true }, gapRow(diff, diff < 0)];
   const head = rivalHead(diff);
-  // mine best면 늘 내 이전 최고가 있다(myNews — prevBestMs는 타입 좁히기). 1ms 안으로 깨 화면 시각이 같으면 안내 줄 없이 제목만.
-  if (head.title === undefined && news.mine === 'best' && r.prevBestMs !== undefined) {
-    const cut = cutNote(lapMs, r.prevBestMs);
-    return { ...head, title: LOSE_BEST_TITLE, rows, mine: 'best', ...(cut === undefined ? {} : { note: cut }) };
-  }
-  if (head.title === undefined && news.mine === 'first') return { ...head, title: FIRST_TITLE, rows, mine: 'first' };
+  // 그냥 진 판의 내 신기록 · 첫 기록은 제목이 그 소식이다. 줄인 양이 없으면(1ms 안으로 깨 화면 시각이 같다) 안내 줄 없이 제목만.
+  if (head.kind === 'rivalLose' && news.mine === 'best') return { ...head, title: LOSE_BEST_TITLE, rows, mine: 'best', ...(cut === undefined ? {} : { note: cut }) };
+  if (head.kind === 'rivalLose' && news.mine === 'first') return { ...head, title: FIRST_TITLE, rows, mine: 'first' };
   const better = news.note === undefined && diff > 0 ? betterThanPrevious(lapMs, previousMs) : undefined;
   return { ...head, rows, ...news, ...(better === undefined ? {} : { note: better }) };
 }
@@ -169,11 +172,11 @@ function rivalHead(diff: number): Pick<OutcomeView, 'kind' | 'title'> {
 }
 
 /**
- * 상대 판의 내 기록 소식: 안내 한 줄과 mine. 저장하지 못한 판은 내 기록이 될 판(첫 기록 · 내 최고보다 빠름)만 저장하지 못했다고 알리고,
+ * 상대 판의 내 기록 소식: 안내 한 줄과 mine(신기록이면 줄인 양 cut도 — 진 판의 제목 아래 줄). 저장하지 못한 판은 내 기록이 될 판(첫 기록 · 내 최고보다 빠름)만 저장하지 못했다고 알리고,
  * 목표를 모르고 출발한 판은 견줄 내 기록이 없어도 첫 기록이라 단정하지 않는다(안내 없이 mine unknown — 순위 줄이 말한다).
  * 줄인 양은 화면 시각끼리 세 자리(cutNote) — 내리면 같아지는 신기록(1ms 안으로 깸)은 0.000초라 숫자 없이.
  */
-function myNews(r: SubmitResult, lapMs: number, saved: boolean, targetUnknown: boolean): Pick<OutcomeView, 'note' | 'mine'> {
+function myNews(r: SubmitResult, lapMs: number, saved: boolean, targetUnknown: boolean): Pick<OutcomeView, 'note' | 'mine'> & { cut?: string } {
   if (r.prevBestMs === undefined) {
     // 첫 기록이 될 판을 저장하지 못했으면 다음 판도 첫 기록이다.
     if (!saved) return { note: UNSAVED_NOTE };
@@ -182,7 +185,7 @@ function myNews(r: SubmitResult, lapMs: number, saved: boolean, targetUnknown: b
   const diff = shownDiff(lapMs, r.prevBestMs);
   if (r.newBest) {
     const cut = cutNote(lapMs, r.prevBestMs);
-    return { note: cut === undefined ? '내 최고 기록을 줄였습니다' : `내 최고 기록을 ${cut}`, mine: 'best' };
+    return cut === undefined ? { note: '내 최고 기록을 줄였습니다', mine: 'best' } : { note: `내 최고 기록을 ${cut}`, mine: 'best', cut };
   }
   // 내 최고보다 빨랐는데 신기록이 아니면 저장하지 못한 판이다(outcomeView의 unsaved).
   return diff < 0 ? { note: UNSAVED_NOTE } : {};
@@ -199,7 +202,7 @@ function cutNote(lapMs: number, prevBestMs: number): string | undefined {
  * 과 까닭 한 줄. 저장하지 않았으니 신기록·차별 최고는 따지지 않는다. 상대와 겨룬 판(rival)이면 줄은 「이번 · 닉네임 · 차이」(상대와 — rivalOutcomeView)이고
  * 나머지는 같다(mine이 없어 순위 줄도 없다).
  */
-export function tooLongView(r: SubmitResult, lapMs: number, rival?: { name: string; lapMs: number }): OutcomeView {
+export function tooLongView(r: SubmitResult, lapMs: number, rival?: RivalLap): OutcomeView {
   const unsaved = { ...r, newBest: false, carBest: false };
   const { rows } = rival ? rivalOutcomeView(unsaved, lapMs, rival, false) : outcomeView(unsaved, lapMs, false);
   return { kind: 'unsaved', rows, note: TOO_LONG_NOTE };
