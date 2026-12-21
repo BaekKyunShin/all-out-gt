@@ -419,8 +419,6 @@ export class Game {
   );
   /** 목표를 기다리는 붙잡기(targetHold)가 시작된 프레임 시각 — 1초 넘게 붙잡으면 신호등 자리에 한 줄(Hud.setHoldNote). 붙잡지 않으면 undefined. */
   private holdSince: number | undefined;
-  /** 붙잡기가 지금 무엇을 기다리는지(holdStart가 프레임마다 — 신호등 자리 한 줄의 글자): 고른 상대를 받는 중이면 'rival', 그 밖(내 기록)은 'mine'. */
-  private holdFor: HoldNoteKind = 'mine';
   /**
    * 고른 상대를 기다리는 붙잡기로 판을 세웠다(meetOpponent가 정한다 — 풀 때 다시): 판 묶음은 그사이 내 최고 기록과 겨루는 상태지만, 받기가 끝나면
    * 상대로 바뀔 목표라 화면에는 세우지 않는다 — 반투명한 차(모델도 받지 않는다) · 타워 아래 줄 · 일시정지 줄 목표가 비어 있다(shownOpponent).
@@ -863,14 +861,15 @@ export class Game {
     }
     // 다시 쓴 묶음은 reset 직후 앞 판의 상대가 서 있다 — 반투명한 차를 세우기 전에 지금 고른 상대로 바꾼다.
     const course = c.course;
-    c.setRival(this.rival.ready(course));
+    const ready = this.rival.ready(course);
+    c.setRival(ready);
     this.challengeQuiet = this.challengeHintShown;
     this.challengeHintShown = true;
     // 고른 상대를 받거나 되살리는 중이거나, 상대 없이 겨룰 칸 최고가 아직 움직임 없는 기록이면 신호등을 붙잡는다. 「내 기록」을 받는 중이면 첫 프레임부터
     // (holdStart — 끝나면 상대 또는 칸 최고를 목표로 삼는다). 붙잡기 시각도 이 판부터 잰다(받기 시간 상한 · 안내 한 줄).
     this.recordsWait.arm();
     this.holdSince = undefined;
-    this.targetHold = this.rival.waiting(course) || (!this.rival.ready(course) && this.rebuilds.waiting(store, course.surface));
+    this.targetHold = this.rival.waiting(course) || (!ready && this.rebuilds.waiting(store, course.surface));
     this.meetOpponent(c);
     return c;
   }
@@ -889,7 +888,7 @@ export class Game {
     this.hud.setTargetName(name);
     this.hud.hideChallengeIntro();
     this.introHold = false;
-    if (c.opponent && name === undefined && !this.introSeen && !this.rivalPending) {
+    if (this.shownOpponent(c) && name === undefined && !this.introSeen) {
       this.introHold = true;
       this.hud.showChallengeIntro(retryKeyLabel(), this.closeIntro);
     }
@@ -908,27 +907,30 @@ export class Game {
    * 없이 — 칸 최고 랩은 알므로 결과 판정(신기록 · 느림)은 그대로다(「내 기록」을 못 받은 targetUnknown과 다르다). 판 묶음의 사본에 채운다(달리는 사이
    * 계정이 바뀌어도 그 기록이 온 사본). 시간을 넘긴 받기는 그대로 이어져 답이 오면 사본에 남는다(다음 판부터 목표).
    * 첫 틱 전까지 프레임마다 이 판이 목표를 모르고 출발하는지(이 판 사본이 아직 답을 받지 못했다 — c.targetUnknown)도 정한다.
+   * 돌려주는 것은 붙잡기가 이 프레임에 무엇을 기다리는지(신호등 자리 한 줄의 글자): 고른 상대를 받는 중이면 'rival', 그 밖(내 기록)은 'mine'.
    */
-  private holdStart(c: ChallengeSession): void {
+  private holdStart(c: ChallengeSession): HoldNoteKind {
     if (c.run.ticks === 0) c.targetUnknown = this.recordsLoadOf(c) !== undefined;
     if (!this.targetHold) {
-      if (c.run.ticks !== 0 || this.session.phase !== 'countdown' || !this.recordsWait.holds()) return;
+      if (c.run.ticks !== 0 || this.session.phase !== 'countdown' || !this.recordsWait.holds()) return 'mine';
       this.targetHold = true;
     }
     const course = c.course;
     const waited = this.frameAt - (this.holdSince ?? this.frameAt);
     const records = this.recordsWait.holds();
     const rivalDue = this.rival.waiting(course) && waited < RECORDS_WAIT_MS;
-    this.holdFor = rivalDue ? 'rival' : 'mine';
+    const holdFor: HoldNoteKind = rivalDue ? 'rival' : 'mine';
     const worked = rivalDue && this.rival.frame(START_BUDGET_MS);
-    if (records) return;
-    const mine = !worked && !this.rival.ready(course) && this.rebuilds.hold(c.store, course.surface);
-    if (rivalDue) return;
-    if (mine && (!this.rebuilds.awaitsInputs(c.store, course.surface) || waited < RECORDS_WAIT_MS)) return;
+    if (records) return holdFor;
+    const ready = this.rival.ready(course);
+    const mine = !worked && !ready && this.rebuilds.hold(c.store, course.surface);
+    if (rivalDue) return holdFor;
+    if (mine && (!this.rebuilds.awaitsInputs(c.store, course.surface) || waited < RECORDS_WAIT_MS)) return holdFor;
     this.targetHold = false;
-    c.setRival(this.rival.ready(course));
+    c.setRival(ready);
     c.retarget();
     this.meetOpponent(c);
+    return holdFor;
   }
 
   /** 이 판 사본의 「내 기록」 받기 상태(App의 recordsLoad — 판이 없으면 undefined). */
@@ -1242,7 +1244,6 @@ export class Game {
     this.introHold = false;
     this.targetHold = false;
     this.rivalPending = false;
-    this.holdFor = 'mine';
     this.recordsWait.cancel();
     this.holdSince = undefined;
     this.ghostToken++;
@@ -2231,12 +2232,12 @@ export class Game {
     // 기록 도전: 결승선은 SoloRun이 틱 단위로 잰다 → 그 랩 시각으로 세션을 끝낸다(세션 랩 수는 Infinity라 스스로 끝나지 않는다).
     if (c?.run.lapMs !== undefined && session.phase !== 'finished') session.finishPlayer(c.run.lapMs);
     // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기 · 상대 받기)은 신호등 카운트다운을 시작하지 않는다.
-    if (c) this.holdStart(c);
+    const holdFor = c ? this.holdStart(c) : 'mine';
     const held = this.introHold || this.targetHold;
     // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 · 상대를 받는 중이면 「상대 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
     if (this.targetHold) this.holdSince ??= this.frameAt;
     else this.holdSince = undefined;
-    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt), this.holdFor);
+    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt), holdFor);
     if (this.show.clockRunning && !held) session.update(dt);
     const pp = session.entrants[0]!.progress;
     if (!c) {
