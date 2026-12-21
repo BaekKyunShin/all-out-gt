@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TIMES_OF_DAY, WEATHERS, resolveConditions } from './conditions';
-import { SURFACES, SURFACE_GRIP, SURFACE_RECORD_LABEL, SURFACE_WEATHER, slotKey, surfaceOf } from './challenge';
+import { SURFACES, SURFACE_GRIP, SURFACE_RECORD_LABEL, SURFACE_WEATHER, sameCourse, slotKey, surfaceOf } from './challenge';
 
 describe('기록 도전 칸', () => {
   it('날씨를 노면으로 묶는다: 맑음·안개 = 마름, 비 = 젖음, 눈 = 눈', () => {
@@ -26,6 +26,13 @@ describe('기록 도전 칸', () => {
 
   it('칸 이름은 트랙:노면', () => {
     expect(slotKey('coast', 'wet')).toBe('coast:wet');
+  });
+
+  it('같은 코스는 트랙과 노면이 둘 다 같을 때만이다(다른 칸은 보지 않는다)', () => {
+    const choice = { trackId: 'coast', surface: 'wet' as const, nickname: 'x', carClass: 'S' };
+    expect(sameCourse({ trackId: 'coast', surface: 'wet' }, choice)).toBe(true);
+    expect(sameCourse({ trackId: 'coast', surface: 'wet' }, { trackId: 'coast', surface: 'dry' })).toBe(false);
+    expect(sameCourse({ trackId: 'coast', surface: 'wet' }, { trackId: 'city', surface: 'wet' })).toBe(false);
   });
 
   it('노면마다 화면 이름이 있다', () => {

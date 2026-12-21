@@ -1,4 +1,5 @@
 import './leaderboard.css';
+import { sameCourse } from '../../../data/challenge';
 import { trackById } from '../../../data/tracks';
 import type { ApiResult, BoardCourse } from '../../../online/api';
 import type { Board } from '../../../online/types';
@@ -176,7 +177,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   // 이 코스의 기록이 순위표에 올라가면(올리기 답) 내 줄이 달라진다: 보던 판을 둔 채 지금 탭을 한 번 더 묻는다(받아 둔 탭도 버린다).
   // 로그인 문을 지나 연 이 화면의 첫 답은 올리기(flush)가 막 시작한 참이라 내 줄이 없을 수 있다(5.8 검토).
   const unUploaded = online.onUploaded((c) => {
-    if (c.trackId !== course.trackId || c.surface !== course.surface) return;
+    if (!sameCourse(c, course)) return;
     got.clear();
     ask(true);
   });

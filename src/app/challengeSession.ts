@@ -1,5 +1,5 @@
 import { toBase64 } from '../core/base64';
-import { surfaceOf, type Surface } from '../data/challenge';
+import { sameCourse, surfaceOf, type Surface } from '../data/challenge';
 import type { TimeOfDay, Weather } from '../data/conditions';
 import { carShownMs, needsRebuild, playbackOf, type GhostEntry, type GhostStore, type SubmitResult } from '../save/ghostStore';
 import { encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
@@ -131,7 +131,7 @@ export class ChallengeSession {
     const now = this.rival;
     if (r?.entry === now?.entry && r?.name === now?.name) return;
     const { trackId, surface } = this.course;
-    if (r && (r.entry.trackId !== trackId || r.entry.surface !== surface)) {
+    if (r && !sameCourse(r.entry, this.course)) {
       console.warn('다른 코스의 상대 기록이라 겨루지 않는다', { trackId, surface, got: { trackId: r.entry.trackId, surface: r.entry.surface }, name: r.name });
       return;
     }

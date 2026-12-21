@@ -1,4 +1,4 @@
-import { slotKey } from '../data/challenge';
+import { sameCourse, slotKey } from '../data/challenge';
 import type { ApiFailure, ApiResult, BoardCourse, RivalQuery } from '../online/api';
 import { nickKey } from '../online/nickname';
 import type { RivalAnswer, RivalRow } from '../online/types';
@@ -35,8 +35,6 @@ const QUIET: readonly ApiFailure[] = ['offline', 'limited', 'auth'];
 
 /** 같은 기록을 가르는 열쇠: 코스 · 닉네임 키(가입 중복 규칙 — 대소문자·닮은 글자) · 랩. 탭은 넣지 않는다(같은 사람의 같은 랩은 같은 기록이다). */
 const keyOf = (c: BoardCourse & { nickname: string }, lapMs: number): string => `${slotKey(c.trackId, c.surface)}|${nickKey(c.nickname)}|${lapMs}`;
-
-const sameCourse = (a: BoardCourse, b: BoardCourse): boolean => a.trackId === b.trackId && a.surface === b.surface;
 
 /**
  * 고른 상대(남의 랭킹 줄) 하나의 기록을 받아 반투명한 차로 되살린다(설계 4-1, three 없음): 고르는 즉시 받기 시작하고(FetchRival — 마지막 선택의 답만

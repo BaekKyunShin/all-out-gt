@@ -1,5 +1,5 @@
 import { CARS } from '../../../data/cars';
-import { SURFACES, SURFACE_RECORD_LABEL, surfaceOf, type Surface } from '../../../data/challenge';
+import { SURFACES, SURFACE_RECORD_LABEL, sameCourse, surfaceOf, type Surface } from '../../../data/challenge';
 import type { Weather } from '../../../data/conditions';
 import type { ChallengeSlot, GhostStore } from '../../../save/ghostStore';
 import { SIM_VERSION } from '../../../sim/version';
@@ -142,7 +142,7 @@ export const RIVAL_FAILED = {
 
 /** 이 설정의 코스(트랙 × 노면)를 고른 상대만 — 다른 코스를 고른 상대는 이 설정의 목표가 아니다. */
 export function rivalOn(view: RivalView | undefined, trackId: string, surface: Surface): RivalView | undefined {
-  return view && view.choice.trackId === trackId && view.choice.surface === surface ? view : undefined;
+  return view && sameCourse(view.choice, { trackId, surface }) ? view : undefined;
 }
 
 /**

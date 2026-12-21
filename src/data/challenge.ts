@@ -29,6 +29,13 @@ export function slotKey(trackId: string, surface: Surface): string {
   return `${trackId}:${surface}`;
 }
 
+type CourseOf = { readonly trackId: string; readonly surface: Surface };
+
+/** 같은 기록 도전 코스(트랙 × 노면 — 저장 칸 · 순위표 하나)인가. */
+export function sameCourse(a: CourseOf, b: CourseOf): boolean {
+  return a.trackId === b.trackId && a.surface === b.surface;
+}
+
 /** 설정 화면·기록 화면에서 어느 기록과 겨루는지 보여 주는 이름. */
 export const SURFACE_RECORD_LABEL: Readonly<Record<Surface, string>> = {
   dry: '마른 노면 기록',
