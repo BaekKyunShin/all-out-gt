@@ -51,6 +51,17 @@
   visibility: hidden;
 }
 
+/*
+ * 아래 줄 이름표: 「목표」, 상대 판이면 그 닉네임(LapPanel.setTargetName). 닉네임 최대 12자(NICK_MAX)가 다 드는 폭(12.5em)까지만 —
+ * 그보다 긴 글(규칙 밖)은 말줄임으로 줄여 타워가 넓어지지 않는다. 12자는 타워 최소 폭 안에 들어 「목표」일 때와 폭이 같다.
+ */
+.hud-lap.is-challenge .hud-lap__split.is-best .hud-k {
+  max-width: 12.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 첫 판 메모: 차이 딱지 자리(머리 줄 오른쪽 끝). 견줄 기록이 없다는 안내라 색 없이 보조 글자로. */
 .hud-lap.is-challenge .hud-lap__note {
   margin-left: auto;
@@ -287,7 +298,30 @@
   color: rgba(var(--paper-rgb), 0.8);
 }
 
+/*
+ * 상대 닉네임 줄(상대와 견준 판): 사람 이름 꼴 — 랭킹 줄의 닉네임처럼 흰 글자 600(「이번」·「차이」 이름표와 갈린다 — 닉네임이 「차이」여도).
+ * 한글 12자(닉네임 최대)가 1024에서도 다 들게 이 판만 조금 넓고(420u → 440u, 최소 320px → 340px) 이름과 시각 사이를 좁힌다(40u → 24u).
+ * 그보다 넓은 이름(넓은 라틴 12자 등)은 말줄임 — 시각 칸은 줄지 않는다.
+ */
+.hud-cr:has(.hud-cr__row.is-name) {
+  width: max(340px, calc(440 * var(--u)));
+}
+
+.hud-cr__row.is-name {
+  gap: calc(24 * var(--u));
+}
+
+.hud-cr__row.is-name .hud-cr__k {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--paper);
+}
+
 .hud-cr__v {
+  flex: none;
   font-size: calc(32 * var(--u));
   line-height: 1;
   text-align: right;
@@ -311,8 +345,11 @@
   color: var(--caution);
 }
 
-/* 신기록: 차이를 1.5초 크게 보였다가 제자리로(오른쪽 끝을 기준으로 줄어든다) */
-.hud-cr[data-kind='best'] .hud-cr__v.is-gain {
+/*
+ * 신기록 · 상대를 이긴 판: 차이를 1.5초 크게 보였다가 제자리로(오른쪽 끝을 기준으로 줄어든다). 이긴 판의 제목은 판 없이 흰 글자 —
+ * 보라 판은 내 신기록(NEW BEST)의 말이고, 의미색은 숫자에만 쓴다(이김의 초록은 차이 숫자). 이기면서 내 신기록이면 이번 시각이 보라.
+ */
+.hud-cr:is([data-kind='best'], [data-kind='rivalWin']) .hud-cr__v.is-gain {
   transform-origin: 100% 60%;
   animation: hud-cr-pop 1.5s cubic-bezier(0.2, 0.9, 0.25, 1) 0.35s both;
 }
@@ -362,7 +399,7 @@
     animation-name: hud-ci-fade;
   }
 
-  .hud-cr[data-kind='best'] .hud-cr__v.is-gain {
+  .hud-cr:is([data-kind='best'], [data-kind='rivalWin']) .hud-cr__v.is-gain {
     animation: none;
   }
 }

@@ -11,6 +11,13 @@ export const RETRY_LABEL = '다시 시작';
 /** 반투명한 차 이름표의 기본 글자(내 최고 기록과 겨룰 때 — 상대 판이면 닉네임, Hud.setGhostLabel). 안내 카드 첫 줄과 같은 낱말. */
 export const MY_BEST_LABEL = '내 최고 기록';
 
+/**
+ * 기록 도전 출발 전 신호등을 1초 넘게 붙잡을 때 그 자리의 한 줄(HUD HoldNote — Hud.setHoldNote): 무엇을 기다리는지.
+ * mine = 내 기록(「내 기록」 받기 · 내 최고 기록의 반투명한 차 되살리기), rival = 상대 기록(랭킹에서 고른 남의 기록을 받거나 되살리는 중 — 1-c).
+ */
+export const HOLD_NOTE = { mine: '내 기록을 불러오는 중', rival: '상대 기록을 불러오는 중' } as const;
+export type HoldNoteKind = keyof typeof HOLD_NOTE;
+
 /** 기록 도전 첫 판(견줄 기록 없음): 타워 머리 줄 오른쪽 메모. */
 export const FIRST_RUN_NOTE = '첫 기록';
 

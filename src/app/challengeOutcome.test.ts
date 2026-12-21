@@ -213,7 +213,7 @@ describe('tooLongView(기록 한도 10분을 넘겨 저장하지 않은 판)', (
     const rival = { name: '달리는거북이', lapMs: 92410 };
     const rows = [
       { k: '이번', v: formatLapTime(612_345) },
-      { k: '달리는거북이', v: '1:32.410' },
+      { k: '달리는거북이', v: '1:32.410', name: true },
       { k: '차이', v: '+519.935', tone: 'behind' },
     ];
     // 신기록·첫 기록이 될 판이어도 저장하지 않았으니 따지지 않는다(이번 시각은 흰색)
@@ -265,7 +265,7 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
         expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000, prevCarBestMs: 96000 }), c.lap, RIVAL)).toEqual({
           kind: c.kind,
           ...titled(c.title),
-          rows: [{ k: '이번', v: c.now, tone: 'best' }, { k: '달리는거북이', v: '1:32.410' }, c.gap],
+          rows: [{ k: '이번', v: c.now, tone: 'best' }, { k: '달리는거북이', v: '1:32.410', name: true }, c.gap],
           note: CUT(((96000 - Math.floor(c.lap)) / 1000).toFixed(3)),
           mine: 'best',
         });
@@ -275,23 +275,24 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
         expect(rivalOutcomeView(r({ newBest: true, carBest: true }), c.lap, RIVAL)).toEqual({
           kind: c.kind,
           ...titled(c.title),
-          rows: [{ k: '이번', v: c.now }, { k: '달리는거북이', v: '1:32.410' }, c.gap],
+          rows: [{ k: '이번', v: c.now }, { k: '달리는거북이', v: '1:32.410', name: true }, c.gap],
           note: FIRST,
           mine: 'first',
         });
       });
 
       it('내 최고 기록은 못 깸: 안내·mine 없음(그 차의 기록을 줄였어도 — 상대 판은 상대와만 견준다)', () => {
-        const expected = { kind: c.kind, ...titled(c.title), rows: [{ k: '이번', v: c.now }, { k: '달리는거북이', v: '1:32.410' }, c.gap] };
+        const expected = { kind: c.kind, ...titled(c.title), rows: [{ k: '이번', v: c.now }, { k: '달리는거북이', v: '1:32.410', name: true }, c.gap] };
         expect(rivalOutcomeView(r({ prevBestMs: 90000, prevCarBestMs: 90000 }), c.lap, RIVAL)).toEqual(expected);
         expect(rivalOutcomeView(r({ carBest: true, prevBestMs: 90000, prevCarBestMs: 99000 }), c.lap, RIVAL)).toEqual(expected);
       });
     });
   }
 
-  it('닉네임이 그대로 줄 이름이 된다(12자도 줄이지 않는다 — 줄임은 화면 몫)', () => {
+  it('닉네임이 그대로 줄 이름이 된다(12자도 줄이지 않는다 — 줄임은 화면 몫). 그 줄은 이름 줄(name — 화면이 「이번」·「차이」 같은 이름표와 다르게 쓴다)', () => {
     const v = rivalOutcomeView(r({ prevBestMs: 90000 }), 95000, { name: 'SpeedRacer12', lapMs: 91234.5 });
-    expect(v.rows[1]).toEqual({ k: 'SpeedRacer12', v: '1:31.234' });
+    expect(v.rows[1]).toEqual({ k: 'SpeedRacer12', v: '1:31.234', name: true });
+    expect(v.rows.filter((row) => row.name)).toHaveLength(1);
   });
 
   describe('1ms 안 차이: 화면 시각(ms 내림)끼리 견준다', () => {
@@ -319,7 +320,7 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
       expect(rivalOutcomeView(r({ prevBestMs: 92790 }), 91990, RIVAL, false)).toEqual({
         kind: 'rivalWin',
         title: '상대를 이겼습니다',
-        rows: [{ k: '이번', v: '1:31.990' }, { k: '달리는거북이', v: '1:32.410' }, { k: '차이', v: '−0.420', tone: 'gain' }],
+        rows: [{ k: '이번', v: '1:31.990' }, { k: '달리는거북이', v: '1:32.410', name: true }, { k: '차이', v: '−0.420', tone: 'gain' }],
         note: UNSAVED_NOTE,
       });
     });
@@ -369,7 +370,7 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
     expect(v).toEqual({
       kind: 'rivalWin',
       title: '상대를 이겼습니다',
-      rows: [{ k: '이번', v: '1:31.990' }, { k: '달리는거북이', v: '1:32.410' }, { k: '차이', v: '−0.420', tone: 'gain' }],
+      rows: [{ k: '이번', v: '1:31.990' }, { k: '달리는거북이', v: '1:32.410', name: true }, { k: '차이', v: '−0.420', tone: 'gain' }],
       mine: 'unknown',
     });
     // 견줄 내 기록이 있으면(이 PC에 남은 기록) 그 기록과 견준다

@@ -30,6 +30,8 @@ export interface OutcomeRow {
   v: string;
   /** 숫자 색: best = 보라(--best, 신기록의 이번 시각), gain = 초록(--gain, 앞선 차이), behind = 노랑(--caution). 없으면 흰색. */
   tone?: 'best' | 'gain' | 'behind';
+  /** k가 사람 이름(상대 닉네임)이다 — 화면은 「이번」·「차이」 같은 이름표와 다르게 쓴다(닉네임이 「차이」여도 갈린다). */
+  name?: true;
 }
 
 export interface OutcomeView {
@@ -135,7 +137,7 @@ export function rivalOutcomeView(
   const news = myNews(r, lapMs, saved, targetUnknown);
   const now: OutcomeRow = { k: '이번', v: formatLapTime(lapMs) };
   if (news.mine === 'best') now.tone = 'best';
-  const rows: OutcomeRow[] = [now, { k: rival.name, v: formatLapTime(rival.lapMs) }, gapRow(diff, diff < 0)];
+  const rows: OutcomeRow[] = [now, { k: rival.name, v: formatLapTime(rival.lapMs), name: true }, gapRow(diff, diff < 0)];
   const better = news.note === undefined && diff > 0 ? betterThanPrevious(lapMs, previousMs) : undefined;
   return { ...rivalHead(diff), rows, ...news, ...(better === undefined ? {} : { note: better }) };
 }

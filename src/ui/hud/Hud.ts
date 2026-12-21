@@ -2,6 +2,7 @@ import '../kit/tokens.css';
 import './hud.css';
 import './race-feedback.css';
 import './challenge.css';
+import type { HoldNoteKind } from '../copy';
 import { Banner } from './Banner';
 import { ChallengeIntro } from './ChallengeIntro';
 import { ChallengeResult } from './ChallengeResult';
@@ -66,7 +67,7 @@ export class Hud {
   private readonly overtakePop: OvertakePop;
   private readonly slipTag: SlipstreamTag;
   private readonly lights: StartLights;
-  /** 기록 도전 출발 전 신호등을 오래 붙잡을 때 그 자리의 한 줄(「내 기록을 불러오는 중」). */
+  /** 기록 도전 출발 전 신호등을 오래 붙잡을 때 그 자리의 한 줄(「내 기록을 불러오는 중」 · 「상대 기록을 불러오는 중」). */
   private readonly holdNote: HoldNote;
   private readonly results: Results;
   private readonly standings: Standings;
@@ -194,11 +195,11 @@ export class Hud {
   }
 
   /**
-   * 기록 도전 출발 전 신호등을 붙잡은 동안의 한 줄(「내 기록을 불러오는 중」 — 붙잡는 동안 숨는 신호등 판 자리). Game이 1초 넘게 붙잡을 때만 켠다.
-   * 같은 값이면 DOM을 건드리지 않는다.
+   * 기록 도전 출발 전 신호등을 붙잡은 동안의 한 줄(붙잡는 동안 숨는 신호등 판 자리). Game이 1초 넘게 붙잡을 때만 켠다.
+   * kind = 무엇을 기다리는지(HOLD_NOTE — 「내 기록을 불러오는 중」(기본) · 「상대 기록을 불러오는 중」). 같은 값이면 DOM을 건드리지 않는다.
    */
-  setHoldNote(show: boolean): void {
-    this.holdNote.set(show);
+  setHoldNote(show: boolean, kind?: HoldNoteKind): void {
+    this.holdNote.set(show, kind);
   }
 
   /** 새 레이스: 남은 GO 글자 등을 지운다. */

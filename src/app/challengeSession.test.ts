@@ -651,7 +651,7 @@ describe('ChallengeSession 상대(setRival — 남의 기록과 겨루기)', () 
     expect(f.view.kind).toBe('rivalTie');
     expect(f.view.rows).toEqual([
       { k: '이번', v: formatLapTime(entry.lapMs), tone: 'best' },
-      { k: NAME, v: formatLapTime(entry.lapMs) },
+      { k: NAME, v: formatLapTime(entry.lapMs), name: true },
       { k: '차이', v: '±0.000' },
     ]);
     expect(f.view.mine).toBe('best');
@@ -678,7 +678,7 @@ describe('ChallengeSession 상대(setRival — 남의 기록과 겨루기)', () 
     const slow = lap(s, 0.85);
     const lose = s.finish();
     expect(lose.view.kind).toBe('rivalLose');
-    expect(lose.view.rows[1]).toEqual({ k: NAME, v: formatLapTime(fastRival.lapMs) });
+    expect(lose.view.rows[1]).toEqual({ k: NAME, v: formatLapTime(fastRival.lapMs), name: true });
     expect(lose.view.mine).toBeUndefined();
     // 바로 전 판(이긴 판)보다 느렸다: 나무라지 않는다
     expect(lose.view.note).toBeUndefined();
