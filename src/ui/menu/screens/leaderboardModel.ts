@@ -19,11 +19,10 @@ export function boardQuery(course: BoardCourse, tab: ClassTab): BoardQuery {
 }
 
 /**
- * 줄을 골라 겨루기(1-c 설계 2-1, 시안 lab/leaderboard.html 「상대 겨루기」 — UI/UX 검토 문구): 조작 안내 줄의 두 칸 「↑↓ 상대 · Enter 겨루기」.
- * 남의 줄의 Enter는 그 사람과, 내 줄의 Enter는 내 최고 기록과 겨룬다(같은 낱말).
+ * 줄을 골라 겨루기(1-c 설계 2-1, 시안 lab/leaderboard.html 「상대 겨루기」 — UI/UX 검토 문구): 조작 안내 줄의 칸 「↑↓ 상대」.
+ * Enter(남의 줄은 그 사람과, 내 줄은 내 최고 기록과)는 포커스한 줄 끝 칩 「[Enter] 도전」이 알린다(사용자 결정 3.6 — 안내 줄에는 두지 않는다).
  */
 export const PICK_MOVE: Prompt = { keys: ['↑', '↓'], label: '상대' };
-export const PICK_ENTER: Prompt = { keys: ['Enter'], label: '겨루기' };
 
 /**
  * 랭킹에서 줄을 고른 코스의 날씨(1-c 설계 2-1): 그 코스의 기록 도전 설정을 열 때 날씨를 노면에 맞춘다(기록 화면에서 다른 노면의 랭킹을 연 경우 등).

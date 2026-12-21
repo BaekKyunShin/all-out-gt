@@ -11,7 +11,7 @@ import { boardView, firstPick, pickLines, type BoardLine, type ClassTab } from '
 import { LeaderboardView, type BoardState } from '../../online/leaderboardView';
 import type { ScreenRender } from '../types';
 import { backPrompt, isSelectKey } from './common';
-import { PICK_ENTER, PICK_MOVE, boardQuery, stepTab } from './leaderboardModel';
+import { PICK_MOVE, boardQuery, stepTab } from './leaderboardModel';
 import { trackHeadData } from './setupModel';
 
 /** 받은 순위표 → 판 상태. 성공 답인데 모양이 틀려 줄을 못 지으면(서버·앞단 버그) 못 불러옴으로 — 빈 막대에 갇히지 않게. */
@@ -45,7 +45,8 @@ function tabDir(e: KeyboardEvent): -1 | 1 | 0 {
  *   사용자 결정 3.6: 처음 보는 사람이 남과 겨룰 수 있음을 바로 알게. 탭을 바꿔 새로 그려도 같다). 받는 중·빈 순위표·못 불러옴에는 줄 포커스가 없다.
  *   보던 판을 조용히 바꿔 그리면(올리기 답) 보던 사람에 그대로. Enter(·클릭): 남의 줄이면 그 사람을 상대로 골라(online.rival.choose — 지금 탭의 요청 + 닉네임 + 그 줄의 서버 랩),
  *   내 줄이면 상대를 지우고(내 최고 기록과 겨룸) 그 코스의 기록 도전 설정으로(ctx.openChallenge — 이 화면은 이력에 남지 않는다).
- *   조작 안내 줄은 고를 줄이 있을 때만 「↑↓ 상대」·「Enter 겨루기」(이 화면에서 쓸 수 있는 키만).
+ *   조작 안내 줄은 고를 줄이 있을 때만 「↑↓ 상대」(이 화면에서 쓸 수 있는 키만). Enter는 포커스한 줄 끝 칩 「[Enter] 도전」이 알려
+ *   안내 줄에는 두지 않는다(같은 뜻이 두 번 — 사용자 결정 3.6). 키는 메뉴의 공통 선택(포커스한 줄을 누른다) 그대로다.
  *
  * - 등급 탭 ←→·Q/E(끝에서 멈춘다)·클릭: 탭을 바꾸면 빈 막대 → 답. 늦게 온 옛 답은 버린다(요청 차례).
  *   이 화면에서 이미 받은 탭으로 돌아가면 다시 묻지 않고 바로 그린다(빈 막대로 깜빡이지 않게 — 화면을 떠나면 잊는다). 못 불러온 탭은 기억하지 않는다.
@@ -86,7 +87,6 @@ export const leaderboard: ScreenRender = (ctx, root) => {
       ...(now === 'pick' ? [PICK_MOVE] : []),
       { keys: ['←', '→'], label: '등급' },
       ...(now === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL, action: () => load() }] : []),
-      ...(now === 'pick' ? [{ ...PICK_ENTER, action: () => void ctx.focus.activate() }] : []),
       backPrompt(ctx),
     ];
   };

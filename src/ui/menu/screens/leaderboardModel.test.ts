@@ -3,14 +3,11 @@ import { SURFACES, surfaceOf, type Surface } from '../../../data/challenge';
 import { WEATHERS } from '../../../data/conditions';
 import type { ChallengeSlot, GhostEntry, GhostStore } from '../../../save/ghostStore';
 import { BOARD_LABEL } from '../../copy';
-import { PICK_ENTER, PICK_MOVE, boardCourse, boardQuery, recordsBoardCourse, stepTab, weatherFor } from './leaderboardModel';
+import { PICK_MOVE, boardCourse, boardQuery, recordsBoardCourse, stepTab, weatherFor } from './leaderboardModel';
 
 describe('랭킹 화면 — 줄 고르기 조작 안내(UI/UX 검토 문구)', () => {
-  it('「↑↓ 상대 · Enter 겨루기」', () => {
-    expect([PICK_MOVE, PICK_ENTER].map((p) => [p.keys.join(''), p.label])).toEqual([
-      ['↑↓', '상대'],
-      ['Enter', '겨루기'],
-    ]);
+  it('「↑↓ 상대」(Enter는 포커스한 줄 끝 칩이 알린다 — 사용자 결정 3.6)', () => {
+    expect([PICK_MOVE.keys.join(''), PICK_MOVE.label]).toEqual(['↑↓', '상대']);
   });
 });
 

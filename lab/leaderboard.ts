@@ -35,7 +35,7 @@ import { TRACK_MAP_H, stagger } from '../src/ui/kit/parts';
 import { retryKeyLabel } from '../src/ui/kit/platform';
 import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
 import { MOVE_V } from '../src/ui/menu/screens/common';
-import { PICK_ENTER, PICK_MOVE, stepTab } from '../src/ui/menu/screens/leaderboardModel';
+import { PICK_MOVE, stepTab } from '../src/ui/menu/screens/leaderboardModel';
 import { main } from '../src/ui/menu/screens/main';
 import { records } from '../src/ui/menu/screens/records';
 import { settings } from '../src/ui/menu/screens/settings';
@@ -439,12 +439,11 @@ function showBoard(s: BoardSetup): void {
   h('h1', 'k-title mn-head k-enter', f.view, BOARD_LABEL);
   const place = h('div', 'ol-lb-place k-enter', f.view);
   let tab: ClassTab = s.tab ?? 'all';
-  // 줄을 고르는 화면(1-c, UI/UX 검토 문구): ↑↓ 상대 · ←→ 등급 · Enter 겨루기 · Esc 뒤로(기록 도전 설정과 같은 차례 — 이동 · 좌우 · Enter · 뒤로).
+  // 줄을 고르는 화면(1-c): ↑↓ 상대 · ←→ 등급 · Esc 뒤로(Enter는 포커스한 줄 끝 칩이 알린다 — 같은 뜻이 두 번이라 뺀다, 사용자 결정 3.6).
   const prompts = (): Prompt[] => [
     ...(s.pick && s.state === 'board' ? [PICK_MOVE] : []),
     { keys: ['←', '→'], label: '등급' },
     ...(s.state === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL }] : []),
-    ...(s.pick && s.state === 'board' ? [PICK_ENTER] : []),
     { keys: ['Esc'], label: '뒤로' },
   ];
   const draw = (state: BoardState): void => {
