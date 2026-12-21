@@ -667,6 +667,39 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     await press('{Escape}');
     expect(m.screen()).toBe('main');
   });
+
+  it('결과 화면에서 연 다른 노면의 랭킹(저장 날씨 맑음 · 젖은 코스): 고르면 날씨를 비로 — 배경 날씨는 게임을 메뉴 배경으로 돌린 뒤에 바꾼다(돌릴 때 기다리던 미리보기를 버린다)', async () => {
+    const COAST_WET: BoardCourse = { trackId: 'coast', surface: 'wet' };
+    m.save.update((d) => {
+      d.last.trackId = 'coast';
+      d.last.weather = 'clear';
+      d.last.timeOfDay = 'sunset';
+    });
+    m.kind = 'challenge';
+    m.online = { ...m.online!, resultShown: () => true, challengeCourse: () => COAST_WET };
+    m.menu.show('results');
+    await press('l');
+    api.last.answer(ok(TEN));
+    await settle();
+    // 배경 날씨를 미리 보인 때마다 그때까지 게임을 메뉴 배경으로 돌린 횟수(배열 값 견주기에 끼지 않게 숨은 칸으로 갈아 끼운다)
+    const backsAtPreview: number[] = [];
+    const conditions = m.calls.conditions;
+    Object.defineProperty(conditions, 'push', {
+      value: (...c: typeof conditions): number => {
+        backsAtPreview.push(m.calls.backToMenu);
+        return Array.prototype.push.apply(conditions, c);
+      },
+    });
+    await press('{Enter}');
+    expect(chosen).toEqual([{ trackId: 'coast', surface: 'wet', nickname: 'Kairo', lapMs: 91_482 }]);
+    expect(m.screen()).toBe('challenge');
+    expect(m.save.data.last).toMatchObject({ trackId: 'coast', weather: 'rain', timeOfDay: 'sunset' });
+    expect(weather()).toBe('비');
+    expect(m.calls.backToMenu).toBe(1);
+    expect(conditions).toEqual([{ timeOfDay: 'sunset', weather: 'rain' }]);
+    expect(backsAtPreview).toEqual([1]);
+    expect(goalIsRival()).toBe(true);
+  });
 });
 
 describe('랭킹 — 판이 끝나는 곳', () => {
