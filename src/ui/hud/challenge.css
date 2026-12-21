@@ -383,6 +383,8 @@
   font-weight: 500;
   line-height: 1.45;
   color: rgba(var(--paper-rgb), 0.8);
+  /* 좁은 창(1024)에서 두 줄로 감길 때 끝 단어만 홀로 남지 않게 */
+  text-wrap: balance;
 }
 
 @keyframes hud-ci-fade {
