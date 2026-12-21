@@ -309,7 +309,8 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       function drawGoal(): void {
         const rival = track && rivalOn(ctx.on.online?.rival.view(), track.id, surfaceOf(last.weather));
         const theirs = rival ? rivalTarget(rival) : undefined;
-        const cell = theirs ? 'copy' : recordCell(ctx);
+        // 상대 목표가 서 있으면 내 사본 칸(받는 중 · 못 받음 · 내 목표)은 보지 않는다.
+        const cell = theirs ? undefined : recordCell(ctx);
         goalRow.classList.toggle('is-unknown', cell === 'none');
         const mine = cell === 'copy' ? goalOf(ctx.on.records?.()) : undefined;
         const t = theirs ?? (rival ? rivalFailedTarget(mine) : mine);
