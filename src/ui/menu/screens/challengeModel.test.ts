@@ -4,7 +4,8 @@ import { carBestOf, type ChallengeSlot, type GhostEntry } from '../../../save/gh
 import { STILL_MOTION, testGhosts } from '../../../save/ghostTestKit';
 import { MemStorage } from '../../../save/storageTestKit';
 import { SIM_VERSION } from '../../../sim/version';
-import { challengeCells, challengeTarget, surfaceLine, withRo } from './challengeModel';
+import type { RivalView } from '../types';
+import { RIVAL_FAILED, challengeCells, challengeTarget, rivalFailedNote, rivalOn, rivalTarget, surfaceLine, withRo } from './challengeModel';
 
 const entry = (over: Partial<GhostEntry> = {}): GhostEntry => ({
   format: 1,
@@ -91,6 +92,55 @@ describe('challengeTarget — 설정 화면의 목표 줄', () => {
 
   it('지금은 없는 차의 기록이면 id를 그대로 쓴다', () => {
     expect(texts(challengeTarget(slotOf(entry({ carId: 'old-car' })), { carId: 'mazda-rx7', assists: 0 }))).toEqual(['old-car로 세운 기록']);
+  });
+});
+
+describe('상대 목표 줄(1-c 설계 2-3) — 랭킹에서 고른 남의 기록', () => {
+  const view = (over: Partial<RivalView> = {}): RivalView => ({
+    choice: { trackId: 'coast', surface: 'dry', nickname: '달리는거북이', lapMs: 72_420.4 },
+    state: 'loading',
+    name: '달리는거북이',
+    ...over,
+  });
+
+  it('rivalOn: 그 코스(트랙 × 노면)를 고른 상대만 이 설정의 목표다', () => {
+    const v = view();
+    expect(rivalOn(v, 'coast', 'dry')).toBe(v);
+    expect(rivalOn(v, 'coast', 'wet')).toBeUndefined();
+    expect(rivalOn(v, 'city', 'dry')).toBeUndefined();
+    expect(rivalOn(undefined, 'coast', 'dry')).toBeUndefined();
+  });
+
+  it('받는 중: 시각 자리는 빈 막대(pending — 랭킹 줄의 시각을 알아도 그사이 더 빨라졌을 수 있다), 맥락은 닉네임', () => {
+    expect(rivalTarget(view())).toEqual({ goal: '상대 기록을 불러오는 중', pending: true, notes: [{ text: '달리는거북이' }] });
+  });
+
+  it('받은 뒤 되살리는 동안(아직 받는 중): 빈 막대 그대로, 맥락에 그 기록의 차가 붙는다', () => {
+    expect(rivalTarget(view({ lapMs: 72_420.4, carId: 'ferrari-812-competizione' }))).toEqual({
+      goal: '상대 기록을 불러오는 중',
+      pending: true,
+      notes: [{ text: '달리는거북이 · Ferrari 812' }],
+    });
+  });
+
+  it('준비: 받은 기록의 시각(그사이 더 빨라졌으면 받은 것 — 고른 줄의 시각이 아니다) + 「닉네임 · 차의 짧은 이름」(랭킹 줄과 같은 이름)', () => {
+    expect(rivalTarget(view({ state: 'ready', lapMs: 72_101.9, carId: 'ferrari-812-competizione' }))).toEqual({
+      goal: '목표 1:12.101',
+      time: '1:12.101',
+      notes: [{ text: '달리는거북이 · Ferrari 812' }],
+    });
+    expect(rivalTarget(view({ state: 'ready', lapMs: 72_101.9, carId: 'old-car' }))!.notes).toEqual([{ text: '달리는거북이 · old-car' }]);
+  });
+
+  it('못 받음: 상대 목표가 없다(undefined — 내 최고 기록과 겨룬다)', () => {
+    expect(rivalTarget(view({ state: 'failed' }))).toBeUndefined();
+  });
+
+  it('rivalFailedNote: 겨룰 내 최고 기록이 있으면 그것과 겨룬다고, 없으면(첫 기록 · 아직 모름) 못 불러왔다는 것만', () => {
+    expect(RIVAL_FAILED).toEqual({ mine: '상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다', none: '상대 기록을 불러오지 못했습니다' });
+    expect(rivalFailedNote(challengeTarget(slotOf(entry()), { carId: 'porsche-911-gt3-rs', assists: 0 }))).toBe(RIVAL_FAILED.mine);
+    expect(rivalFailedNote(challengeTarget(undefined, { carId: 'porsche-911-gt3-rs', assists: 0 }))).toBe(RIVAL_FAILED.none);
+    expect(rivalFailedNote(undefined)).toBe(RIVAL_FAILED.none);
   });
 });
 

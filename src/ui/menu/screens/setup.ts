@@ -9,7 +9,7 @@ import { TRACK_MAP_H, button, cells, segmented, skelText, trackHead, type Choice
 import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, paintCss } from '../model';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
-import { challengeTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
+import { challengeTarget, rivalFailedNote, rivalOn, rivalTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
 import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchAccount, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
 import { setupKeys, type SetupSpot } from './setupFocus';
@@ -90,7 +90,7 @@ function storageWarnings(ctx: MenuContext): string[] {
  *
  * kind = 'challenge'면 기록 도전 설정(같은 부품, 설계 2-1): 제목 「기록 도전」, 랩·상대 줄과 레이스 최고 랩 칸이 없다.
  * 날씨 줄 아래 접지력 대신 어느 노면 기록에 도전하는지 한 문장, 그 아래 목표 줄
- * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락) + 저장 경고. 출발은 기록 도전으로.
+ * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락 — 랭킹에서 이 코스의 상대를 골랐으면 그 사람 기록, 1-c 설계 2-3) + 저장 경고. 출발은 기록 도전으로.
  * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 랭킹(조작 안내 줄 「L 랭킹」 — 「Esc 뒤로」 앞).
  * 「내 기록」을 처음 받는 중(이 PC에 사본이 없을 때 — 기록 화면과 같은 규칙)이면 레이스 최고 랩 · 목표 자리에 빈 막대, 못 받았는데 사본도 없으면
  * 그 칸을 감추고(손님 레이스 설정도 — 기록을 남기지 않는다, 메인 카드와 같은 recordCell), 받기 상태나 사본 값(watchRecordsLoad) · 로그인 상태(watchAccount)가 바뀌면 그 칸만 조용히 고친다. 받는 중에도 출발은 막지 않는다.
@@ -276,6 +276,8 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       goalBody.setAttribute('aria-live', 'polite');
       let goalValue = h('span', 'mn-setup__goal-v', goalBody);
       const goalNotes = h('div', 'mn-setup__goal-notes', goalBody);
+      /** 상대 기록을 못 받았을 때의 한 줄(목표 바로 아래 — 저장 경고보다 먼저). 그때만 있다. */
+      let rivalWarn: HTMLElement | undefined;
       for (const warn of storageWarnings(ctx)) h('p', 'mn-warn mn-setup__warn', goalBody, warn);
 
       function drawSurface(): void {
@@ -284,21 +286,29 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       /**
        * 목표 칸(이 칸의 최고 기록 + 맥락). 「내 기록」을 받는 중이면 목표 시각 자리에 빈 막대(첫 기록이라 말하지 않는다), 못 받았는데 사본도 없으면
        * 목표를 감춘다 — 받는 중과 같은 짜임에서 목표 글자만 보이지 않게 두어(.is-unknown) 받는 중 → 못 받음에 위 칸이 내려앉지 않는다(저장 경고는 보인다).
+       * 이 코스의 상대를 골랐으면(ctx.on.online.rival) 그 사람 기록: 받는 중 = 빈 막대 + 닉네임, 준비 = 그 시각 + 「닉네임 · 차」,
+       * 못 받음 = 내 목표 그대로 + 아래 한 줄(rivalFailedNote).
        */
       function drawGoal(): void {
-        const cell = recordCell(ctx);
+        const rival = track && rivalOn(ctx.on.online?.rival.view(), track.id, surfaceOf(last.weather));
+        const theirs = rival ? rivalTarget(rival) : undefined;
+        const cell = theirs ? 'copy' : recordCell(ctx);
         goalRow.classList.toggle('is-unknown', cell === 'none');
-        if (cell === 'loading') goalBody.setAttribute('aria-busy', 'true');
+        const t = theirs ?? (cell === 'copy' ? goalOf(ctx.on.records?.()) : undefined);
+        if (cell === 'loading' || t?.pending) goalBody.setAttribute('aria-busy', 'true');
         else goalBody.removeAttribute('aria-busy');
-        const t = cell === 'copy' ? goalOf(ctx.on.records?.()) : undefined;
-        const value = t
-          ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}`, undefined, t.time ?? t.goal)
-          : skelText(goalBody, 'mn-setup__goal-v', 'k-skel--time');
+        const value =
+          t && !t.pending
+            ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}`, undefined, t.time ?? t.goal)
+            : skelText(goalBody, 'mn-setup__goal-v', 'k-skel--time');
         goalValue.replaceWith(value);
         goalValue = value;
         const notes = t?.notes ?? [];
         goalNotes.replaceChildren(...notes.map(goalNote));
         goalBody.classList.toggle('is-single', noteLines(notes) === 1);
+        rivalWarn?.remove();
+        rivalWarn = rival?.state === 'failed' ? h('p', 'mn-warn mn-setup__warn', undefined, rivalFailedNote(t)) : undefined;
+        if (rivalWarn) goalNotes.after(rivalWarn);
       }
       redraw.push(drawSurface, drawGoal);
       recordDraws.push(drawGoal);

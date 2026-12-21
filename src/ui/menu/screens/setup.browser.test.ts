@@ -15,7 +15,7 @@ import '../../styles/global.css';
 import { FocusScope } from '../../kit/focus';
 import { stagger } from '../../kit/parts';
 import { Menu, PAINTS, type MenuContext, type MenuHandlers, type MenuOnline, type MenuScreen, type ScreenHandle } from '../Menu';
-import type { MenuRecords } from '../types';
+import type { MenuRecords, RivalView } from '../types';
 import { memberAccount, raceAt, testRace } from './screenTestKit';
 import { createSetup } from './setup';
 import { icon, type IconName } from './setupIcons';
@@ -728,6 +728,80 @@ describe('기록 도전 설정 — 목표 줄', () => {
     expect(goal()).toBe('1:32.410');
     await userEvent.click(option('트랙', '네오 시티 서킷'));
     expect(goal()).toBe('이번 주행이 첫 기록이 됩니다');
+  });
+});
+
+describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 — 바뀔 때 다시 그리기 · 지우는 때는 Task 3.4)', () => {
+  const goal = (): string => text('.mn-setup__goal-v');
+  const notes = (): string[] => all('.mn-setup__goal-note').map((n) => n.textContent ?? '');
+  const warns = (): string[] => all('.mn-setup__goal .mn-warn').map((n) => n.textContent ?? '');
+  const CHOICE = { trackId: 'coast', surface: 'dry' as const, nickname: '달리는거북이', lapMs: 72_420.4 };
+  /** 지금 고른 상대가 view인 온라인 기록판(그 밖은 쓰지 않는다). */
+  function withRival(view: RivalView | undefined): MenuOnline {
+    const never = <T,>(): Promise<T> => new Promise<T>(() => {});
+    return {
+      api: { nickname: never, signup: never, login: never, logout: never, deleteAccount: never, board: never },
+      account: memberAccount(),
+      loggedIn: () => {},
+      accountDeleted: () => {},
+      resultShown: () => false,
+      onResult: () => () => {},
+      challengeCourse: () => undefined,
+      onUploaded: () => () => {},
+      rival: { choose: () => {}, view: () => view, subscribe: () => () => {} },
+    };
+  }
+  /** 내 최고 기록(1:32.410 — 이 칸)이 있는 사본. */
+  const mine = (): GhostStore => {
+    const ghosts = testGhosts(new MemStorage());
+    ghosts.submit(ghostEntry());
+    return ghosts;
+  };
+
+  it('받는 중: 목표 시각 자리에 빈 막대(내 최고 기록이 있어도 그것을 쓰지 않는다) + 맥락은 닉네임', () => {
+    openChallenge(undefined, mine(), withRival({ choice: CHOICE, state: 'loading', name: '달리는거북이' }));
+    expect(q('.mn-setup__goal-v').querySelector('.k-skel')).not.toBeNull();
+    expect(q('.mn-setup__goal-body').getAttribute('aria-busy')).toBe('true');
+    expect(notes()).toEqual(['달리는거북이']);
+    expect(warns()).toEqual([]);
+  });
+
+  it('준비: 받은 기록의 시각(숫자 글꼴 · 목표 색) + 맥락 한 줄 「닉네임 · 차의 짧은 이름」', () => {
+    openChallenge(undefined, mine(), withRival({ choice: CHOICE, state: 'ready', name: '달리는거북이', lapMs: 72_420.4, carId: 'ferrari-812-competizione' }));
+    expect(text('.mn-setup__goal-k')).toBe('목표');
+    expect(goal()).toBe('1:12.420');
+    expect(q('.mn-setup__goal-v').classList.contains('k-num')).toBe(true);
+    expect(q('.mn-setup__goal-body').hasAttribute('aria-busy')).toBe(false);
+    expect(notes()).toEqual(['달리는거북이 · Ferrari 812']);
+    expect(warns()).toEqual([]);
+  });
+
+  it('못 받음: 내 최고 기록이 목표 + 아래 한 줄(주의 글자) 「상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다」 — 내 기록도 없으면 「상대 기록을 불러오지 못했습니다」', () => {
+    const failed: RivalView = { choice: CHOICE, state: 'failed', name: '달리는거북이' };
+    openChallenge(undefined, mine(), withRival(failed));
+    expect(goal()).toBe('1:32.410');
+    expect(notes()).toEqual(['Porsche 911 GT3 RS로 세운 기록']);
+    expect(warns()).toEqual(['상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다']);
+    expect(q('.mn-setup__goal .mn-warn').classList.contains('mn-warn')).toBe(true);
+    for (const m of menus) m.hide();
+    host.replaceChildren();
+    openChallenge(undefined, undefined, withRival(failed));
+    expect(goal()).toBe('이번 주행이 첫 기록이 됩니다');
+    expect(warns()).toEqual(['상대 기록을 불러오지 못했습니다']);
+  });
+
+  it('다른 코스(노면)를 고른 상대는 이 설정의 목표가 아니다 — 날씨를 그 노면으로 바꾸면 그 상대', async () => {
+    openChallenge(undefined, mine(), withRival({ choice: { ...CHOICE, surface: 'wet' }, state: 'ready', name: '달리는거북이', lapMs: 79_001, carId: 'mclaren-720s' }));
+    expect(goal()).toBe('1:32.410');
+    await userEvent.click(option('날씨', '비'));
+    expect(goal()).toBe('1:19.001');
+    expect(notes()).toEqual(['달리는거북이 · 720S']);
+  });
+
+  it('상대가 없으면 지금과 같다(내 최고 기록 · 경고 없음)', () => {
+    openChallenge(undefined, mine(), withRival(undefined));
+    expect(goal()).toBe('1:32.410');
+    expect(warns()).toEqual([]);
   });
 });
 
