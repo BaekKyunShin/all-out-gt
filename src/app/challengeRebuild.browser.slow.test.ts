@@ -45,6 +45,7 @@ interface Inside {
   frame(time: number): void;
   targetHold: boolean;
   introHold: boolean;
+  closeIntro(): void;
   challenge?: ChallengeSession;
   session: { phase: string; clock: number };
   rebuilds: RebuildQueue;
@@ -494,20 +495,30 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     expect(g.rival.view()).toBeUndefined();
   });
 
-  it(`상대 받기가 붙잡기를 시작한 때부터 ${RECORDS_WAIT_MS}ms(가짜 시계) 안에 끝나지 않으면 내 최고 기록과 출발하고, 받기는 이어져 다음 판(다시 시작)부터 상대`, { timeout: 300_000 }, async () => {
+  it(`상대 받기가 붙잡기를 시작한 때부터 ${RECORDS_WAIT_MS}ms(가짜 시계) 안에 끝나지 않으면 내 최고 기록과 출발하고(안내 카드는 붙잡는 동안 미뤘다가 풀 때), 받기는 이어져 다음 판(다시 시작)부터 상대`, { timeout: 300_000 }, async () => {
+    // 내 칸 최고는 움직임이 있다(seedFull) — 안내 카드를 본 적 없는 저장이라 내 최고 기록과 겨루는 판이면 카드가 뜬다.
     seedFull();
     const r = heldRival();
     const { a, g, ui } = open(`?mode=challenge&${OTHER_CAR}`);
-    a.game.introSeen = true;
+    expect(a.game.introSeen).toBe(false);
     g.rival.choose(CHOICE);
     a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
     expect(g.targetHold).toBe(true);
-    const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 5, undefined, 5);
+    expect(g.challenge?.opponent, '받는 동안은 내 최고 기록과 겨루는 판').toBeDefined();
+    let introShown = 0;
+    const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 5, () => {
+      if (g.targetHold && g.introHold) introShown++;
+    }, 5);
     expect(g.targetHold, `프레임 ${n}개(가짜 시계 ${n * 100}ms) 뒤 풀었다`).toBe(false);
     expect(n * 100).toBeGreaterThanOrEqual(RECORDS_WAIT_MS - 300);
+    expect(introShown, '상대를 받는 동안은 안내 카드를 미룬다').toBe(0);
     const mine = a.records.current!.ghosts.slot('coast', 'dry')!.best!;
     expect(g.challenge?.opponentName, '상대 없이').toBeUndefined();
     expect(g.challenge?.opponentEntry).toBe(mine);
+    expect(g.introHold, '내 최고 기록과 겨루는 판이라 풀 때 안내 카드').toBe(true);
+    g.closeIntro();
+    expect(g.introHold).toBe(false);
+    expect(a.game.introSeen).toBe(true);
     await frames(g, () => false, 2, undefined, 5);
     expect(ghostLabel(ui)).toBe(MY_BEST_LABEL);
     expect(targetLabel(ui)).toBe('목표');
