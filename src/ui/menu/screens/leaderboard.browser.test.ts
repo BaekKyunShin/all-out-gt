@@ -628,6 +628,30 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(focusedNick()).toBe('해안도로');
   });
 
+  it('고를 줄이 하나뿐이면(나 혼자 · 남 하나) ↑↓로 옮길 곳이 없어 조작 안내 줄에 ↑↓ 없음 — 여러 명인 탭으로 가면 다시 나오고, 한 줄도 Enter로 고른다', async () => {
+    openFromMain();
+    api.last.answer(ok(SOLO));
+    await settle();
+    expect(m.focused()).toBe(m.$('.ol-lb__row.is-me'));
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    await press('{ArrowRight}');
+    api.last.answer(ok(TEN));
+    await settle();
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
+    await press('{ArrowRight}');
+    api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
+    await settle();
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    // 받아 둔 탭으로 돌아가도 같은 규칙
+    await press('{ArrowLeft}');
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
+    await press('{ArrowLeft}');
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    await press('{Enter}');
+    expect(chosen).toEqual([undefined]);
+    expect(m.screen()).toBe('challenge');
+  });
+
   it('빈 순위표면 고를 줄이 없다: 포커스 없음 · 조작 안내 줄에 ↑↓ 없음 · Enter는 아무 일도 없다', async () => {
     openFromMain();
     api.last.answer(ok({ top: [], total: 0 }));

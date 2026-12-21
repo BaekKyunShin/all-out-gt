@@ -24,7 +24,10 @@ function boardState(board: Board, tab: ClassTab): BoardState {
   }
 }
 
-/** 조작 안내 줄의 꼴: 고를 줄이 있는 순위표 · 못 불러옴 · 그 밖(받는 중 · 빈 순위표 — 할 수 있는 것은 등급 탭과 뒤로뿐). */
+/**
+ * 조작 안내 줄의 꼴: ↑↓로 옮길 줄이 있는 순위표(고를 줄 둘 이상) · 못 불러옴 · 그 밖(받는 중 · 빈 순위표 · 고를 줄 하나 —
+ * 안내 줄은 등급 탭과 뒤로뿐, 한 줄이면 Enter는 그대로 고른다).
+ */
 type Bar = 'pick' | 'error' | 'none';
 
 /** 등급 탭을 옮기는 키: ←→(A·D)와 Q/E(차고의 등급 키와 같다). */
@@ -45,7 +48,7 @@ function tabDir(e: KeyboardEvent): -1 | 1 | 0 {
  *   사용자 결정 3.6: 처음 보는 사람이 남과 겨룰 수 있음을 바로 알게. 탭을 바꿔 새로 그려도 같다). 받는 중·빈 순위표·못 불러옴에는 줄 포커스가 없다.
  *   보던 판을 조용히 바꿔 그리면(올리기 답) 보던 사람에 그대로. Enter(·클릭): 남의 줄이면 그 사람을 상대로 골라(online.rival.choose — 지금 탭의 요청 + 닉네임 + 그 줄의 서버 랩),
  *   내 줄이면 상대를 지우고(내 최고 기록과 겨룸) 그 코스의 기록 도전 설정으로(ctx.openChallenge — 이 화면은 이력에 남지 않는다).
- *   조작 안내 줄은 고를 줄이 있을 때만 「↑↓ 상대」(이 화면에서 쓸 수 있는 키만). Enter는 포커스한 줄 끝 칩 「[Enter] 도전」이 알려
+ *   조작 안내 줄은 고를 줄이 둘 이상일 때만 「↑↓ 상대」(이 화면에서 쓸 수 있는 키만 — 나 혼자면 옮길 곳이 없다). Enter는 포커스한 줄 끝 칩 「[Enter] 도전」이 알려
  *   안내 줄에는 두지 않는다(같은 뜻이 두 번 — 사용자 결정 3.6). 키는 메뉴의 공통 선택(포커스한 줄을 누른다) 그대로다.
  *
  * - 등급 탭 ←→·Q/E(끝에서 멈춘다)·클릭: 탭을 바꾸면 빈 막대 → 답. 늦게 온 옛 답은 버린다(요청 차례).
@@ -80,7 +83,7 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   /** 그린 순위표의 고를 줄(view.rows와 같은 차례). 순위표가 아니면 비었다. */
   let lines: BoardLine[] = [];
 
-  const bar = (): Bar => (state.kind === 'error' ? 'error' : lines.length > 0 ? 'pick' : 'none');
+  const bar = (): Bar => (state.kind === 'error' ? 'error' : lines.length > 1 ? 'pick' : 'none');
   const prompts = (): Prompt[] => {
     const now = bar();
     return [

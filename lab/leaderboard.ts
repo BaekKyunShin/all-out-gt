@@ -441,7 +441,8 @@ function showBoard(s: BoardSetup): void {
   let tab: ClassTab = s.tab ?? 'all';
   // 줄을 고르는 화면(1-c): ↑↓ 상대 · ←→ 등급 · Esc 뒤로(Enter는 포커스한 줄 끝 칩이 알린다 — 같은 뜻이 두 번이라 뺀다, 사용자 결정 3.6).
   const prompts = (): Prompt[] => [
-    ...(s.pick && s.state === 'board' ? [PICK_MOVE] : []),
+    // ↑↓는 옮길 줄이 있을 때만(고를 줄 둘 이상 — 나 혼자면 뺀다, 메뉴와 같은 규칙).
+    ...(s.pick && view.rows.length > 1 ? [PICK_MOVE] : []),
     { keys: ['←', '→'], label: '등급' },
     ...(s.state === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL }] : []),
     { keys: ['Esc'], label: '뒤로' },
@@ -862,7 +863,7 @@ const SECTIONS: { title: string; states: State[] }[] = [
       board('pick-r12', '내가 12위: 바로 위는 11위라 「⋮」 없이 10명 → 11위 → 12위', { state: 'board', me: 'r12', pick: 'above' }),
       board('pick-a', '등급 탭 A(내 줄 14위 + 13위 바로 위)', { state: 'board', tab: 'A', me: 'out', pick: 'above' }),
       board('pick-long', '긴 닉네임(12자) 줄에 포커스', { state: 'board', me: 'out', long: true, pick: 'other' }),
-      board('pick-solo', '나 혼자(1명 — 지금 실제 게임처럼): 처음 포커스는 내 줄(1위), 겨룰 사람이 없어 표 아래 안내 줄 없음(자리는 그대로)', { state: 'board', me: 'solo', pick: 'first' }),
+      board('pick-solo', '나 혼자(1명 — 지금 실제 게임처럼): 처음 포커스는 내 줄(1위), 겨룰 사람이 없어 표 아래 안내 줄 없음(자리는 그대로) · 옮길 줄이 없어 조작 안내 줄에 ↑↓ 없음', { state: 'board', me: 'solo', pick: 'first' }),
       board('pick-few', '셋뿐(내가 3위) — 처음 연 모습: 바로 위 2위에 포커스', { state: 'board', me: 'few', pick: 'first' }),
     ],
   },
