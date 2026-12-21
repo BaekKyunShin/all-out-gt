@@ -57,8 +57,10 @@ const MINUS = '−';
 const CLOSE_TITLE = '거의 다 왔습니다';
 /** 상대에게 0.2초 안으로 진 판의 제목(사용자 결정 2026-12-21 — 내 기록 판의 CLOSE_TITLE과 따로). */
 const RIVAL_CLOSE_TITLE = '거의 따라잡았습니다';
-/** 신기록 제목(레이스 NEW BEST LAP 알림과 같은 말). 상대에게 졌지만 내 신기록인 판도 이 제목이다. */
+/** 신기록 제목(레이스 NEW BEST LAP 알림과 같은 말). */
 const NEW_BEST = 'NEW BEST';
+/** 상대에게 졌지만 내 신기록인 판의 제목(보라 판 — NEW BEST는 상대보다 빨랐다고 읽힌다, 사용자 결정 2026-12-21). */
+const LOSE_BEST_TITLE = '내 최고 기록 경신';
 /** 첫 기록 판의 안내(신기록 판에는 없다 — 반투명한 차가 처음 나오는 판의 안내 카드가 이미 가르친다). */
 const NEXT = '다음 판부터 반투명한 차가 이번 주행 그대로 달립니다';
 /** 저장하지 못한 판의 안내. 결과 내기가 실패한 판(challengeMode.ts safeFinishView)도 같은 말이다. */
@@ -126,8 +128,8 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
 /**
  * 상대(남의 기록 — 설계 docs/plans/2026-12-21-rival-ghost-design.md 2-5)와 겨룬 판의 결과 판. 줄은 늘 「이번 · (닉네임) · 차이」(차이는 상대와),
  * 제목은 상대와 견준 것(rivalHead). 내 기록 소식(r = 내 사본에 낸 결과)은 안내 한 줄로 — 저장 못 함 > 내 신기록(이번 시각 보라) > 이 코스 첫 기록
- * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 다만 제목 없는 짐 판의 내 신기록은 제목이 내 신기록 판과 같은 NEW BEST(진 판에서도 신기록이
- * 주인공 — 사용자 결정 2026-12-21. 보라 판은 결과 판이 kind rivalLose + mine best로 고른다), 줄인 시간은 안내 줄 그대로.
+ * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 다만 제목 없는 짐 판의 내 신기록은 제목이 「내 최고 기록 경신」(진 판에서도 신기록이 주인공 —
+ * 사용자 결정 2026-12-21. 보라 판은 결과 판이 kind rivalLose + mine best로 고른다)이고 안내 줄은 제목과 겹치지 않게 줄인 양만(cutNote).
  * 순위 줄을 낼 판인지는 mine이 말한다. 이 차로만 빠름(carBest)은 따지지 않는다.
  * saved · previousMs · targetUnknown은 outcomeView와 같다. 기록 한도(10분)를 넘긴 판은 상대 판이어도 tooLongView가 먼저다(판 묶음이 고른다).
  */
@@ -145,7 +147,11 @@ export function rivalOutcomeView(
   if (news.mine === 'best') now.tone = 'best';
   const rows: OutcomeRow[] = [now, { k: rival.name, v: formatLapTime(rival.lapMs), name: true }, gapRow(diff, diff < 0)];
   const head = rivalHead(diff);
-  if (head.title === undefined && news.mine === 'best') return { ...head, title: NEW_BEST, rows, ...news };
+  // mine best면 늘 내 이전 최고가 있다(myNews — prevBestMs는 타입 좁히기). 1ms 안으로 깨 화면 시각이 같으면 안내 줄 없이 제목만.
+  if (head.title === undefined && news.mine === 'best' && r.prevBestMs !== undefined) {
+    const cut = cutNote(lapMs, r.prevBestMs);
+    return { ...head, title: LOSE_BEST_TITLE, rows, mine: 'best', ...(cut === undefined ? {} : { note: cut }) };
+  }
   const better = news.note === undefined && diff > 0 ? betterThanPrevious(lapMs, previousMs) : undefined;
   return { ...head, rows, ...news, ...(better === undefined ? {} : { note: better }) };
 }
@@ -161,7 +167,7 @@ function rivalHead(diff: number): Pick<OutcomeView, 'kind' | 'title'> {
 /**
  * 상대 판의 내 기록 소식: 안내 한 줄과 mine. 저장하지 못한 판은 내 기록이 될 판(첫 기록 · 내 최고보다 빠름)만 저장하지 못했다고 알리고,
  * 목표를 모르고 출발한 판은 견줄 내 기록이 없어도 첫 기록이라 단정하지 않는다(안내 없이 mine unknown — 순위 줄이 말한다).
- * 줄인 양은 화면 시각끼리 세 자리 — 내리면 같아지는 신기록(1ms 안으로 깸)은 0.000초라 숫자 없이.
+ * 줄인 양은 화면 시각끼리 세 자리(cutNote) — 내리면 같아지는 신기록(1ms 안으로 깸)은 0.000초라 숫자 없이.
  */
 function myNews(r: SubmitResult, lapMs: number, saved: boolean, targetUnknown: boolean): Pick<OutcomeView, 'note' | 'mine'> {
   if (r.prevBestMs === undefined) {
@@ -170,9 +176,18 @@ function myNews(r: SubmitResult, lapMs: number, saved: boolean, targetUnknown: b
     return targetUnknown ? { mine: 'unknown' } : { note: '이 코스 첫 기록입니다', mine: 'first' };
   }
   const diff = shownDiff(lapMs, r.prevBestMs);
-  if (r.newBest) return { note: diff < 0 ? `내 최고 기록을 ${secs(diff)}초 줄였습니다` : '내 최고 기록을 줄였습니다', mine: 'best' };
+  if (r.newBest) {
+    const cut = cutNote(lapMs, r.prevBestMs);
+    return { note: cut === undefined ? '내 최고 기록을 줄였습니다' : `내 최고 기록을 ${cut}`, mine: 'best' };
+  }
   // 내 최고보다 빨랐는데 신기록이 아니면 저장하지 못한 판이다(outcomeView의 unsaved).
   return diff < 0 ? { note: UNSAVED_NOTE } : {};
+}
+
+/** 내 신기록으로 줄인 양 「0.800초 줄였습니다」(화면 시각끼리 세 자리). 내리면 같아지는 신기록(1ms 안으로 깸)이면 undefined. */
+function cutNote(lapMs: number, prevBestMs: number): string | undefined {
+  const diff = shownDiff(lapMs, prevBestMs);
+  return diff < 0 ? `${secs(diff)}초 줄였습니다` : undefined;
 }
 
 /**

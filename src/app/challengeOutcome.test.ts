@@ -248,6 +248,9 @@ describe('온라인 순위 상태(online)', () => {
 describe('rivalOutcomeView(상대와 견준 결과)', () => {
   const RIVAL = { name: '달리는거북이', lapMs: 92410 };
   const CUT = (s: string) => `내 최고 기록을 ${s}초 줄였습니다`;
+  /** 졌지만 내 신기록인 판의 제목과 안내 줄(제목과 겹치지 않게 줄인 양만). */
+  const LOSE_BEST = '내 최고 기록 경신';
+  const SHORT = (s: string) => `${s}초 줄였습니다`;
   const FIRST = '이 코스 첫 기록입니다';
 
   // 상대 1:32.410과 견준 네 경우 — 이번 시각 · 제목 · 차이 줄.
@@ -261,14 +264,14 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
 
   for (const c of cases) {
     describe(c.kind, () => {
-      it('내 신기록: 이번 시각은 보라, 안내 한 줄에 줄인 만큼(내 이전 최고와 화면 시각끼리, 세 자리) — 제목 없는 짐 판은 제목이 NEW BEST, mine = best', () => {
-        const cut = CUT(((96000 - Math.floor(c.lap)) / 1000).toFixed(3));
+      it('내 신기록: 이번 시각은 보라, 안내 한 줄에 줄인 만큼(내 이전 최고와 화면 시각끼리, 세 자리) — 제목 없는 짐 판은 제목 「내 최고 기록 경신」 + 줄인 양만, mine = best', () => {
+        const cut = ((96000 - Math.floor(c.lap)) / 1000).toFixed(3);
         const rows = [{ k: '이번', v: c.now, tone: 'best' }, { k: '달리는거북이', v: '1:32.410', name: true }, c.gap];
         expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000, prevCarBestMs: 96000 }), c.lap, RIVAL)).toEqual({
           kind: c.kind,
-          title: c.title ?? 'NEW BEST',
+          title: c.title ?? LOSE_BEST,
           rows,
-          note: cut,
+          note: c.title === undefined ? SHORT(cut) : CUT(cut),
           mine: 'best',
         });
       });
@@ -316,11 +319,12 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
       expect(hair.mine).toBe('best');
     });
 
-    it('졌지만 내 신기록(제목 없는 짐 판): 제목은 내 신기록 판과 같은 NEW BEST, 줄인 시간은 안내 줄 — 1ms 안으로 깬 신기록이면 숫자 없는 안내', () => {
+    it('졌지만 내 신기록(제목 없는 짐 판): 제목 「내 최고 기록 경신」(NEW BEST는 상대보다 빨랐다고 읽힌다), 안내 줄은 줄인 양만 — 1ms 안으로 깨 화면 시각이 같으면 안내 없음', () => {
       const lose = rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 95800.4 }), 95000.2, RIVAL);
-      expect(lose).toMatchObject({ kind: 'rivalLose', title: 'NEW BEST', note: CUT('0.800'), mine: 'best' });
+      expect(lose).toMatchObject({ kind: 'rivalLose', title: LOSE_BEST, note: SHORT('0.800'), mine: 'best' });
       const hair = rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 95000.9 }), 95000.1, RIVAL);
-      expect(hair).toMatchObject({ kind: 'rivalLose', title: 'NEW BEST', note: '내 최고 기록을 줄였습니다', mine: 'best' });
+      expect(hair).toMatchObject({ kind: 'rivalLose', title: LOSE_BEST, mine: 'best' });
+      expect('note' in hair).toBe(false);
       // 「거의 따라잡았습니다」 · 「상대를 이겼습니다」 + 신기록은 그 제목 그대로 + 안내
       expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 93290 }), 92490, RIVAL)).toMatchObject({ kind: 'rivalClose', title: '거의 따라잡았습니다', note: CUT('0.800') });
       expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 92790 }), 91990, RIVAL)).toMatchObject({ kind: 'rivalWin', title: '상대를 이겼습니다', note: CUT('0.800') });
@@ -376,7 +380,7 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
     });
 
     it('내 신기록·첫 기록 소식이 먼저', () => {
-      expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL, true, 95500)).toMatchObject({ title: 'NEW BEST', note: CUT('1.000') });
+      expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL, true, 95500)).toMatchObject({ title: LOSE_BEST, note: SHORT('1.000') });
       expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 93290 }), 92490, RIVAL, true, 92800).note).toBe(CUT('0.800'));
       expect(rivalOutcomeView(r({ newBest: true, carBest: true }), 95000, RIVAL, true, 95500).note).toBe(FIRST);
     });
@@ -391,7 +395,7 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
       mine: 'unknown',
     });
     // 견줄 내 기록이 있으면(이 PC에 남은 기록) 그 기록과 견준다
-    expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL, true, undefined, true)).toMatchObject({ title: 'NEW BEST', note: CUT('1.000'), mine: 'best' });
+    expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL, true, undefined, true)).toMatchObject({ title: LOSE_BEST, note: SHORT('1.000'), mine: 'best' });
     // 진 판이면 직전보다 빨라짐은 그대로
     expect(rivalOutcomeView(r({ newBest: true, carBest: true }), 95000, RIVAL, true, 95500, true)).toMatchObject({ note: '직전보다 0.50초 빨라졌습니다', mine: 'unknown' });
   });

@@ -132,7 +132,7 @@ export type ChallengeOutcomeKind =
 export interface ChallengeResultView {
   /**
    * 결과 종류. best면 제목이 보라 판이 되고 차이 숫자(gain)가 1.5초 크게 떴다가 돌아온다(rivalWin은 차이만 — 제목 판 없음).
-   * rivalLose + mine best(졌지만 내 신기록 — 제목 NEW BEST)는 제목만 같은 보라 판.
+   * rivalLose + mine best(졌지만 내 신기록 — 제목 「내 최고 기록 경신」)는 제목만 같은 보라 판.
    */
   kind?: ChallengeOutcomeKind;
   title?: string;
