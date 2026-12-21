@@ -19,6 +19,11 @@ export function surfaceOf(weather: Weather): Surface {
   return weather === 'rain' ? 'wet' : weather === 'snow' ? 'snow' : 'dry';
 }
 
+/**
+ * 노면마다 대표 날씨 하나(surfaceOf를 거꾸로 — 마름은 맑음): 날씨를 모르는 서버 줄로 지은 기록의 날씨, 랭킹에서 고른 코스에 맞춘 설정의 날씨.
+ */
+export const SURFACE_WEATHER: Readonly<Record<Surface, Weather>> = { dry: 'clear', wet: 'rain', snow: 'snow' };
+
 /** 저장 칸 이름: `<트랙 id>:<노면>`. */
 export function slotKey(trackId: string, surface: Surface): string {
   return `${trackId}:${surface}`;

@@ -1,5 +1,5 @@
 import { fromBase64 } from '../core/base64';
-import { SURFACES, slotKey, type Surface } from '../data/challenge';
+import { SURFACES, SURFACE_WEATHER, slotKey, type Surface } from '../data/challenge';
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../data/conditions';
 import { isIn, isIso, isNum, isRecord } from '../online/json';
 import { decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
@@ -375,11 +375,8 @@ export function mergeSlots(a: Readonly<Record<string, ChallengeSlot>>, b: Readon
   return out;
 }
 
-/** 서버 줄로 지은 기록의 날씨(서버에 날씨가 없다): 노면마다 하나 — 마름은 맑음. */
-const SURFACE_WEATHER: Readonly<Record<Surface, Weather>> = { dry: 'clear', wet: 'rain', snow: 'snow' };
-
 /**
- * 서버 줄 하나 → 움직임 없는 기록(꼴은 부르는 쪽이 isEntry로 본다). 서버에 없는 색·시간대·날씨는 기본 색·낮·노면의 날씨, 날짜는 올린 시각.
+ * 서버 줄 하나 → 움직임 없는 기록(꼴은 부르는 쪽이 isEntry로 본다). 서버에 없는 색·시간대·날씨는 기본 색·낮·노면의 날씨(SURFACE_WEATHER), 날짜는 올린 시각.
  * 조작 기록은 코스 최고·상대 기록(serverEntry)에서만 넣는다 — 「내 기록」 줄에는 없다(실려 와도 쓰지 않는다).
  */
 const rowEntry = (r: Record<string, unknown>, inputs = ''): unknown => ({

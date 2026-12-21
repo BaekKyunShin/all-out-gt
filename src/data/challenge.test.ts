@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TIMES_OF_DAY, WEATHERS, resolveConditions } from './conditions';
-import { SURFACES, SURFACE_GRIP, SURFACE_RECORD_LABEL, slotKey, surfaceOf } from './challenge';
+import { SURFACES, SURFACE_GRIP, SURFACE_RECORD_LABEL, SURFACE_WEATHER, slotKey, surfaceOf } from './challenge';
 
 describe('기록 도전 칸', () => {
   it('날씨를 노면으로 묶는다: 맑음·안개 = 마름, 비 = 젖음, 눈 = 눈', () => {
@@ -17,6 +17,11 @@ describe('기록 도전 칸', () => {
 
   it('날씨의 접지력(레이스·AI·화면이 읽는 resolveConditions().grip)은 그 노면의 SURFACE_GRIP 그대로다', () => {
     for (const t of TIMES_OF_DAY) for (const w of WEATHERS) expect(resolveConditions(t, w).grip, `${t} ${w}`).toBe(SURFACE_GRIP[surfaceOf(w)]);
+  });
+
+  it('노면마다 대표 날씨 하나(마름 = 맑음 · 젖음 = 비 · 눈 = 눈) — 그 날씨의 노면은 그 노면이다', () => {
+    expect(SURFACE_WEATHER).toEqual({ dry: 'clear', wet: 'rain', snow: 'snow' });
+    for (const s of SURFACES) expect(surfaceOf(SURFACE_WEATHER[s]), s).toBe(s);
   });
 
   it('칸 이름은 트랙:노면', () => {
