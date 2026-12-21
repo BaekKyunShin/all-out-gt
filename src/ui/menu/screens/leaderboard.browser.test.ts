@@ -509,38 +509,48 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(m.screen()).toBe('leaderboard');
   }
 
-  it('답이 오면 처음 포커스는 내 줄(10위 밖이어도 — ↑ 몇 번이면 바로 위·10위 안) · 조작 안내 줄 「↑↓ 상대 · ←→ 등급 · Enter 겨루기 · Esc 뒤로」', async () => {
+  it('답이 오면 처음 포커스는 내 바로 위 사람(10위 밖이면 바로 위 줄 — 처음 보는 사람도 남과 겨룰 수 있음을 바로 안다) · 조작 안내 줄 「↑↓ 상대 · ←→ 등급 · Enter 겨루기 · Esc 뒤로」', async () => {
     openFromMain();
     expect(m.focused()).toBeNull();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
-    expect(m.focused()).toBe(m.$('.ol-lb__row.is-me'));
+    expect(focusedNick()).toBe('해안도로');
     expect(m.prompts()).toBe('↑↓상대←→등급Enter겨루기Esc뒤로');
   });
 
-  it('그 탭에 내 줄이 없으면 1위', async () => {
+  it('내가 10위 안이면 내 위 순위, 내가 1위면 내 줄, 그 탭에 내 줄이 없으면 1위', async () => {
+    const third = NICKS.map((n, i) => row(i + 1, i === 2 ? '달리는거북이' : n, 91_482 + i * 250, i === 2));
+    const first = NICKS.map((n, i) => row(i + 1, i === 0 ? '달리는거북이' : n, 91_482 + i * 250, i === 0));
     openFromMain();
+    api.last.answer(ok({ top: third, me: third[2], total: 1284 }));
+    await settle();
+    expect(focusedNick()).toBe('새벽질주');
+    await press('{ArrowRight}');
+    api.last.answer(ok({ top: first, me: first[0], total: 1284 }));
+    await settle();
+    expect(m.focused()).toBe(m.$('.ol-lb__row.is-me'));
+    await press('{ArrowRight}');
     api.last.answer(ok(TEN));
     await settle();
     expect(focusedNick()).toBe('Kairo');
   });
 
-  it('↑↓로 줄을 옮긴다: 내 줄 ↑ 내 바로 위 ↑ 10위(「⋮」는 줄이 아니다), 맨 아래에서 ↓는 1위로 돈다(메뉴 목록 규칙)', async () => {
+  it('↑↓로 줄을 옮긴다: 바로 위 ↓ 내 줄 ↓ 1위로 돈다(메뉴 목록 규칙), 바로 위 ↑ 10위(「⋮」는 줄이 아니다)', async () => {
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
-    await press('{ArrowUp}');
-    expect(focusedNick()).toBe('해안도로');
-    await press('{ArrowUp}');
-    expect(focusedNick()).toBe('slipstream');
-    await press('{ArrowDown}');
     await press('{ArrowDown}');
     expect(focusedNick()).toBe('달리는거북이');
     await press('{ArrowDown}');
     expect(focusedNick()).toBe('Kairo');
+    await press('{ArrowUp}');
+    await press('{ArrowUp}');
+    expect(focusedNick()).toBe('해안도로');
+    await press('{ArrowUp}');
+    expect(focusedNick()).toBe('slipstream');
   });
 
-  it('탭을 바꾸면 포커스를 놓고(빈 막대 — 안내 줄에 ↑↓·Enter 없음) 새 탭 답이 그려지면 다시 처음 포커스(내 줄, 없으면 1위) — 받아 둔 탭으로 돌아가도 같다', async () => {
+  it('탭을 바꾸면 포커스를 놓고(빈 막대 — 안내 줄에 ↑↓·Enter 없음) 새 탭 답이 그려지면 다시 처음 포커스(바로 위, 내 줄이 없으면 1위) — 받아 둔 탭으로 돌아가도 같다', async () => {
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
@@ -553,7 +563,7 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(focusedNick()).toBe('S만');
     expect(m.prompts()).toBe('↑↓상대←→등급Enter겨루기Esc뒤로');
     await press('{ArrowLeft}');
-    expect(focusedNick()).toBe('달리는거북이');
+    expect(focusedNick()).toBe('해안도로');
   });
 
   it('빈 순위표면 고를 줄이 없다: 포커스 없음 · 안내 줄에 ↑↓·Enter 없음 · Enter는 아무 일도 없다', async () => {
@@ -606,6 +616,8 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     await openFromSetup();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
+    await press('{ArrowDown}');
+    expect(focusedNick()).toBe('달리는거북이');
     await press('{Enter}');
     expect(chosen).toEqual([undefined]);
     expect(m.screen()).toBe('challenge');
@@ -625,7 +637,7 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     await settle();
     await userEvent.click(m.$$('.mn-bar .k-prompt').find((p) => p.textContent?.includes('겨루기'))!);
     expect(chosen).toHaveLength(2);
-    expect(chosen.at(-1)).toBeUndefined();
+    expect(chosen.at(-1)).toEqual({ trackId: 'coast', surface: 'dry', nickname: '해안도로', lapMs: 95_189 });
     expect(m.screen()).toBe('challenge');
   });
 
@@ -663,7 +675,6 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(m.screen()).toBe('leaderboard');
     api.last.answer(ok(TEN_AND_ME));
     await settle();
-    await press('{ArrowUp}');
     await press('{Enter}');
     expect(chosen).toEqual([{ trackId: 'coast', surface: 'dry', nickname: '해안도로', lapMs: 95_189 }]);
     expect(m.calls.backToMenu).toBe(1);

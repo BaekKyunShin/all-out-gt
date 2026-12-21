@@ -157,18 +157,33 @@ describe('pickLines — ↑↓로 고를 수 있는 줄(화면 위에서 아래�
   });
 });
 
-describe('firstPick — 처음 포커스할 줄(UI/UX 검토: 내 줄, 없으면 1위 — 탭을 바꿔도 같다)', () => {
+describe('firstPick — 처음 포커스할 줄(사용자 결정 3.6: 내 바로 위 사람, 내가 1위면 내 줄, 없으면 1위 — 탭을 바꿔도 같다)', () => {
   const top = Array.from({ length: 10 }, (_, i) => row(i + 1, 90_000 + i * 100));
+  const picked = (v: ReturnType<typeof boardView>): string => pickLines(v)[firstPick(v)]!.nickname;
 
-  it('내 줄이 10위 밖이면 맨 아래 내 줄(고를 줄 목록의 차례)', () => {
+  it('내 줄이 10위 밖이면 내 바로 위 줄(서버 above — 고를 줄 목록의 차례)', () => {
     const v = boardView({ top, above: row(36, 95_100), me: row(37, 95_402, { me: true }), total: 40 });
-    expect(firstPick(v)).toBe(11);
-    expect(pickLines(v)[firstPick(v)]!.me).toBe(true);
+    expect(firstPick(v)).toBe(10);
+    expect(picked(v)).toBe('선수36');
   });
 
-  it('내 줄이 10위 안이면 그 줄', () => {
+  it('내가 11위면(바로 위 줄 없이 10위와 이어진다) 10위', () => {
+    const v = boardView({ top, me: row(11, 91_050, { me: true }), total: 40 });
+    expect(picked(v)).toBe('선수10');
+  });
+
+  it('내 줄이 10위 안이면 내 위 순위(3위면 2위)', () => {
     const mine = top.map((r) => (r.rank === 3 ? { ...r, me: true } : r));
-    expect(firstPick(boardView({ top: mine, me: mine[2], total: 10 }))).toBe(2);
+    const v = boardView({ top: mine, me: mine[2], total: 10 });
+    expect(firstPick(v)).toBe(1);
+    expect(picked(v)).toBe('선수2');
+  });
+
+  it('내가 1위면 내 줄(위에 아무도 없다)', () => {
+    const mine = top.map((r) => (r.rank === 1 ? { ...r, me: true } : r));
+    const v = boardView({ top: mine, me: mine[0], total: 10 });
+    expect(firstPick(v)).toBe(0);
+    expect(pickLines(v)[0]!.me).toBe(true);
   });
 
   it('내 줄이 없으면(그 탭에 내 기록이 없다 · 로그아웃) 1위', () => {
