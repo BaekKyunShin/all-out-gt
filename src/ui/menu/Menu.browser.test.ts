@@ -996,7 +996,7 @@ describe('레이스 중(메뉴 숨김) · 일시정지 · 결과', () => {
 describe('기록 도전의 상대 — 기록 도전 밖(메인 · 타이틀 · 기록 화면)에 닿으면 지우고, 도전 안에서는 남는다(1-c 설계 2-2)', () => {
   const COAST_DRY: BoardCourse = { trackId: 'coast', surface: 'dry' };
   /** 랭킹에서 고른 상대(해안 마른 노면 — 지금 설정과 같은 코스). */
-  const READY: RivalView = { choice: { ...COAST_DRY, nickname: '해안도로', lapMs: 95_189 }, state: 'ready', name: '해안도로', lapMs: 95_189, carId: 'mclaren-720s' };
+  const READY: RivalView = { choice: { ...COAST_DRY, nickname: '해안도로', lapMs: 95_189 }, state: 'ready', lapMs: 95_189, carId: 'mclaren-720s' };
   const never = <T,>(): Promise<T> => new Promise<T>(() => {});
   let t: Mounted;
   let live: TestRival;

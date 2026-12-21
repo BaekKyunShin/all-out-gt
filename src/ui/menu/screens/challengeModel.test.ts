@@ -99,7 +99,6 @@ describe('상대 목표 줄(1-c 설계 2-3) — 랭킹에서 고른 남의 기�
   const view = (over: Partial<RivalView> = {}): RivalView => ({
     choice: { trackId: 'coast', surface: 'dry', nickname: '달리는거북이', lapMs: 72_420.4 },
     state: 'loading',
-    name: '달리는거북이',
     ...over,
   });
 

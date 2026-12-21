@@ -126,8 +126,6 @@ export type RivalState = 'loading' | 'ready' | 'failed';
 export interface RivalView {
   choice: RivalChoice;
   state: RivalState;
-  /** 닉네임(이름표 · 목표 줄). */
-  name: string;
   /** 받은 기록의 랩(ms) — 받기 전엔 없다. */
   lapMs?: number;
   /** 받은 기록의 차 — 받기 전엔 없다. */

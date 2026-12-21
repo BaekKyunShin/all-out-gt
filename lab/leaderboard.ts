@@ -510,7 +510,6 @@ function fakeRival(state: RivalView['state']): RivalView {
   return {
     choice: { trackId: 'coast', surface: 'dry', nickname, lapMs },
     state,
-    name: nickname,
     ...(state === 'loading' ? {} : state === 'ready' ? { lapMs, carId } : {}),
   };
 }
@@ -875,7 +874,10 @@ const SECTIONS: { title: string; states: State[] }[] = [
       {
         name: 'goal-ready-long',
         what: '준비 — 긴 닉네임(12자)·긴 차 이름',
-        show: () => showChallengeSetup({ ...fakeRival('ready'), name: '오늘도한계를넘는드라이버', carId: 'mercedes-amg-gt-black-series' }, fakeRecords()),
+        show: () => {
+          const r = fakeRival('ready');
+          showChallengeSetup({ ...r, choice: { ...r.choice, nickname: '오늘도한계를넘는드라이버' }, carId: 'mercedes-amg-gt-black-series' }, fakeRecords());
+        },
       },
       { name: 'goal-failed', what: '못 받음 — 내 최고 기록(1:32.410)과 겨룬다는 한 줄', show: () => showChallengeSetup(fakeRival('failed'), fakeRecords()) },
       { name: 'goal-failed-first', what: '못 받음 — 이 코스 내 기록도 없을 때', show: () => showChallengeSetup(fakeRival('failed')) },

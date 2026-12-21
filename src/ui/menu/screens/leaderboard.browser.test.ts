@@ -99,7 +99,7 @@ beforeEach(() => {
       choose: (c) => void chosen.push(c),
       view: (): RivalView | undefined => {
         const c = chosen.at(-1);
-        return c && { choice: c, state: 'loading', name: c.nickname };
+        return c && { choice: c, state: 'loading' };
       },
       subscribe: () => () => {},
     },

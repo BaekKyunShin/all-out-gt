@@ -152,8 +152,9 @@ export function rivalOn(view: RivalView | undefined, trackId: string, surface: S
  */
 export function rivalTarget(view: RivalView, cars: readonly CarSpec[] = CARS): ChallengeTarget | undefined {
   if (view.state === 'failed') return undefined;
+  const name = view.choice.nickname;
   const car = view.carId === undefined ? undefined : carShortName(view.carId, cars);
-  const who: TargetNote = car === undefined ? { text: view.name, who: { name: view.name } } : { text: `${view.name} · ${car}`, who: { name: view.name, car } };
+  const who: TargetNote = car === undefined ? { text: name, who: { name } } : { text: `${name} · ${car}`, who: { name, car } };
   if (view.state === 'loading' || view.lapMs === undefined) return { pending: true, notes: [who] };
   const time = formatLapTime(view.lapMs);
   return { goal: `목표 ${time}`, time, theirs: true, notes: [who] };

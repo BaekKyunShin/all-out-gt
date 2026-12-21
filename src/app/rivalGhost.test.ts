@@ -132,7 +132,7 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     r.choose(choice({ carClass: 'A' }));
     expect(f.fetch).toHaveBeenCalledTimes(1);
     expect(f.fetch.mock.calls[0]![0]).toMatchObject({ trackId: 'coast', surface: 'dry', carClass: 'A', nickname: 'rivalA' });
-    expect(r.view()).toEqual({ choice: choice({ carClass: 'A' }), state: 'loading', name: 'rivalA', lapMs: undefined, carId: undefined });
+    expect(r.view()).toEqual({ choice: choice({ carClass: 'A' }), state: 'loading', lapMs: undefined, carId: undefined });
     expect(r.waiting(course)).toBe(true);
     expect(r.ready(course)).toBeUndefined();
     expect(heard).toHaveBeenCalledTimes(1);
@@ -172,7 +172,7 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
       inputs: fixture.inputs,
     });
     expect(isIso(got.entry.date)).toBe(true);
-    expect(r.view()).toMatchObject({ state: 'ready', name: 'rivalA', lapMs: fixture.lapMs, carId: fixture.carId });
+    expect(r.view()).toMatchObject({ state: 'ready', lapMs: fixture.lapMs, carId: fixture.carId });
     expect(r.waiting(course)).toBe(false);
     expect(r.busy).toBe(false);
     // 준비된 뒤로는 돌지 않는다.
@@ -207,7 +207,7 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     r.subscribe(heard);
     r.choose(choice());
     await f.calls[0]!.reply({ ok: false, error, detail: 'why' });
-    expect(r.view()).toMatchObject({ state: 'failed', name: 'rivalA', lapMs: undefined });
+    expect(r.view()).toMatchObject({ state: 'failed', lapMs: undefined });
     expect(heard).toHaveBeenCalledTimes(2);
     expect(r.waiting(course)).toBe(false);
     expect(r.ready(course)).toBeUndefined();
@@ -343,7 +343,7 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     r.choose(choice({ nickname: 'RIVALA', carClass: 'A' }));
     expect(f.fetch).toHaveBeenCalledTimes(2);
     expect(heard).toHaveBeenCalledTimes(1);
-    expect(r.view()).toMatchObject({ state: 'ready', name: 'RIVALA', lapMs: fixture.lapMs });
+    expect(r.view()).toMatchObject({ state: 'ready', choice: { nickname: 'RIVALA' }, lapMs: fixture.lapMs });
     expect(r.ready(course)!.entry).toBe(first);
     expect(r.frame(MENU_BUDGET_MS)).toBe(false);
     expect(advance).toHaveBeenCalledTimes(runs);

@@ -127,7 +127,7 @@ export class RivalGhost {
 
   view(): RivalView | undefined {
     const sel = this.sel;
-    return sel && { choice: sel.choice, state: sel.state, name: sel.choice.nickname, lapMs: sel.entry?.lapMs, carId: sel.entry?.carId };
+    return sel && { choice: sel.choice, state: sel.state, lapMs: sel.entry?.lapMs, carId: sel.entry?.carId };
   }
 
   /** 그 코스에서 겨룰 수 있는 상대(준비됐을 때만 — 같은 기록이면 늘 같은 entry). */

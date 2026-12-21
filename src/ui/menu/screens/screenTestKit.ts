@@ -199,7 +199,7 @@ export function testRival(view?: RivalView): TestRival {
     rival: {
       choose(c) {
         chosen.push(c);
-        view = c && { choice: c, state: 'loading', name: c.nickname };
+        view = c && { choice: c, state: 'loading' };
         notify();
       },
       view: () => view,
