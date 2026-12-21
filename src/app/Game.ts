@@ -49,7 +49,7 @@ import { createContact, resolveCarPair, resolveWalls, type Contact } from '../si
 import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, NearMissDetector, nearMissNitro, nearMissPoints, type NearMissEvent } from '../sim/race/nearMiss';
 import { OvertakeTracker, overtakeNitro, overtakePoints, type OvertakeEvent } from '../sim/race/overtake';
-import { createGhostPose } from '../sim/race/ghostPlayback';
+import { createGhostPose, type GhostPlayback } from '../sim/race/ghostPlayback';
 import { RaceSession, gridSlots } from '../sim/race/session';
 import { SKILL_LABEL, SkillChain, chainNitro, type SkillKind } from '../sim/race/skillChain';
 import { slipstreamFactor, slipstreamFrom } from '../sim/race/slipstream';
@@ -66,10 +66,10 @@ import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
 import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
-import { MY_BEST_LABEL } from '../ui/copy';
+import { MY_BEST_LABEL, type HoldNoteKind } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
-import type { GhostStore } from '../save/ghostStore';
+import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { SceneVeil } from '../ui/sceneVeil';
 import { settleWithin } from './settleWithin';
 import { ModelCache, ModelSwap } from './carSwap';
@@ -419,6 +419,13 @@ export class Game {
   );
   /** 목표를 기다리는 붙잡기(targetHold)가 시작된 프레임 시각 — 1초 넘게 붙잡으면 신호등 자리에 한 줄(Hud.setHoldNote). 붙잡지 않으면 undefined. */
   private holdSince: number | undefined;
+  /** 붙잡기가 지금 무엇을 기다리는지(holdStart가 프레임마다 — 신호등 자리 한 줄의 글자): 고른 상대를 받는 중이면 'rival', 그 밖(내 기록)은 'mine'. */
+  private holdFor: HoldNoteKind = 'mine';
+  /**
+   * 고른 상대를 기다리는 붙잡기로 판을 세웠다(meetOpponent가 정한다 — 풀 때 다시): 판 묶음은 그사이 내 최고 기록과 겨루는 상태지만, 받기가 끝나면
+   * 상대로 바뀔 목표라 화면에는 세우지 않는다 — 반투명한 차(모델도 받지 않는다) · 타워 아래 줄 · 일시정지 줄 목표가 비어 있다(shownOpponent).
+   */
+  private rivalPending = false;
   /** 이번 프레임 시각(ms — frame의 time): 출발 전 붙잡기의 시계(내 기록 받기 기다림 · 붙잡기 안내 한 줄). */
   private frameAt = 0;
   /** 기록 도전 처음 안내 카드를 봤는지(App이 저장 값 seen.challengeIntro로 정하고, 카드를 닫으면 참). */
@@ -870,16 +877,18 @@ export class Game {
   /**
    * 이번 판 상대를 세운다(판 준비 · 붙잡기를 마친 출발 전): 반투명한 차 · 이름표 · 타워 아래 줄 이름(상대 판이면 닉네임)을 준비하고, 내 최고 기록의
    * 반투명한 차가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다. 안내 카드는 「내 최고 기록」을 가르치므로 상대 판에는 띄우지 않고
-   * 본 것으로 적지도 않는다. 고른 상대를 기다리는 붙잡기 동안에도 미룬다(풀 때 다시 부른다 — 상대가 오면 카드가 떴다 사라지지 않게).
+   * 본 것으로 적지도 않는다. 고른 상대를 기다리는 붙잡기 동안에는 반투명한 차 · 카드 모두 미룬다(rivalPending — 풀 때 다시 부른다: 상대가 오면 내 최고 기록의
+   * 차를 받았다 버리거나 카드가 떴다 사라지지 않게).
    */
   private meetOpponent(c: ChallengeSession): void {
-    this.showGhost(c);
+    this.rivalPending = this.targetHold && this.rival.waiting(c.course);
+    this.showGhost(this.rivalPending ? undefined : c.opponentEntry);
     const name = c.opponentName;
     this.hud.setGhostLabel(name ?? MY_BEST_LABEL);
     this.hud.setTargetName(name);
     this.hud.hideChallengeIntro();
     this.introHold = false;
-    if (c.opponent && name === undefined && !this.introSeen && !(this.targetHold && this.rival.waiting(c.course))) {
+    if (c.opponent && name === undefined && !this.introSeen && !this.rivalPending) {
       this.introHold = true;
       this.hud.showChallengeIntro(retryKeyLabel(), this.closeIntro);
     }
@@ -909,6 +918,7 @@ export class Game {
     const waited = this.frameAt - (this.holdSince ?? this.frameAt);
     const records = this.recordsWait.holds();
     const rivalDue = this.rival.waiting(course) && waited < RECORDS_WAIT_MS;
+    this.holdFor = rivalDue ? 'rival' : 'mine';
     const worked = rivalDue && this.rival.frame(START_BUDGET_MS);
     if (records) return;
     const mine = !worked && !this.rival.ready(course) && this.rebuilds.hold(c.store, course.surface);
@@ -935,12 +945,12 @@ export class Game {
   };
 
   /**
-   * 반투명한 차를 이번 판 상대(opponentEntry)의 차로 준비한다(판을 준비할 때만 — 신기록 직후 바뀌는 target이 아니다).
+   * 반투명한 차를 이번 판 상대 기록(opponentEntry)의 차로 준비한다(판을 세울 때만 — 신기록 직후 바뀌는 target이 아니다).
    * 받는 순서는 상대 차 받기 문(플레이어 차 먼저)을 따르고, 받은 뒤 셰이더를 미리 컴파일해 처음 보일 때 멈칫하지 않게 한다.
-   * 상대가 없거나(첫 판) 모르는 차면 숨긴다. 받기·모습 바꾸기에 실패하면 반투명한 차 없이 달린다.
+   * 상대가 없거나(첫 판 · 고른 상대를 기다리는 중) 모르는 차면 숨긴다. 받기·모습 바꾸기에 실패하면 반투명한 차 없이 달린다.
    */
-  private showGhost(c: ChallengeSession): void {
-    const id = c.opponentEntry?.carId;
+  private showGhost(entry: GhostEntry | undefined): void {
+    const id = entry?.carId;
     const spec = id === undefined ? undefined : CARS.find((s) => s.id === id);
     const token = ++this.ghostToken;
     if (!spec) {
@@ -974,7 +984,7 @@ export class Game {
    */
   private updateGhost(c: ChallengeSession, alpha: number, dt: number): boolean {
     const ghost = this.ghost;
-    const target = c.opponent;
+    const target = this.shownOpponent(c);
     if (!ghost || !target || !this.ghostReady) {
       this.hud.setGhostTag(null);
       return false;
@@ -1000,6 +1010,11 @@ export class Game {
     m.z = pose.z;
     m.yaw = pose.yaw;
     return fade > 0;
+  }
+
+  /** 화면(반투명한 차 · 타워 「목표」 · 일시정지 줄)에 세운 이번 판 상대: 고른 상대를 기다리는 붙잡기 동안(rivalPending)은 없다. */
+  private shownOpponent(c: ChallengeSession): GhostPlayback | undefined {
+    return this.rivalPending ? undefined : c.opponent;
   }
 
   private createGhost(): GhostCar {
@@ -1582,7 +1597,7 @@ export class Game {
   /** 진행 중인 레이스 요약(일시정지 화면용): 순위·랩·이번 레이스 최고 랩, 기록 도전이면 목표·지금 차이. 레이스 중이 아니면 없음. */
   raceSnapshot(): RaceInfo | undefined {
     const c = this.kind === 'challenge' ? this.challenge : undefined;
-    return raceInfo({ mode: this.mode, session: this.session, challenge: c && { targetMs: c.opponent?.lapMs, gapMs: c.gapMs() } });
+    return raceInfo({ mode: this.mode, session: this.session, challenge: c && { targetMs: this.shownOpponent(c)?.lapMs, gapMs: c.gapMs() } });
   }
 
   /** 메뉴가 지금 보여 주는 화면. */
@@ -2215,10 +2230,10 @@ export class Game {
     // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기)은 신호등 카운트다운을 시작하지 않는다.
     if (c) this.holdStart(c);
     const held = this.introHold || this.targetHold;
-    // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
+    // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 · 상대를 받는 중이면 「상대 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
     if (this.targetHold) this.holdSince ??= this.frameAt;
     else this.holdSince = undefined;
-    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt));
+    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt), this.holdFor);
     if (this.show.clockRunning && !held) session.update(dt);
     const pp = session.entrants[0]!.progress;
     if (!c) {
@@ -2301,7 +2316,7 @@ export class Game {
       st.lap = 1;
       st.lapTimeMs = run.lapMs ?? run.timeMs;
       st.deltaMs = c.gapMs();
-      st.bestLapMs = c.opponent?.lapMs;
+      st.bestLapMs = this.shownOpponent(c)?.lapMs;
       st.lastLapMs = undefined;
       st.position = undefined;
       st.totalCars = 1;

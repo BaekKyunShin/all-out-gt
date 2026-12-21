@@ -1,10 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { page } from 'vitest/browser';
 import { toBase64 } from '../core/base64';
 import { CARS } from '../data/cars';
 import { SURFACES, type Surface } from '../data/challenge';
 import { ACCOUNT_KEY } from '../online/account';
 import type { CourseBest, CourseBestAnswer, MyChallengeRow, MyRecordsAnswer, RivalAnswer } from '../online/types';
+import { GhostCar } from '../render/car/ghostCar';
 import { accountKey } from '../save/accountKeys';
 import { DeferredWriter } from '../save/deferredWriter';
 import { GhostStore, needsRebuild, type CarBest, type ChallengeSlot, type GhostEntry } from '../save/ghostStore';
@@ -13,7 +14,7 @@ import { bareFixtureEntry } from '../save/ghostTestKit';
 import { encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
 import fixture from '../sim/race/lapFixture.json';
 import type { AssistLevel } from '../sim/vehicle/assistLevels';
-import { MY_BEST_LABEL } from '../ui/copy';
+import { HOLD_NOTE, MY_BEST_LABEL } from '../ui/copy';
 import type { RivalChoice } from '../ui/menu/types';
 import { App } from './App';
 import type { ChallengeSession } from './challengeSession';
@@ -186,6 +187,12 @@ const courseAsks = (): string[] =>
     .filter((u) => u.pathname === '/api/records' && u.searchParams.has('track'))
     .map((u) => u.search);
 
+/** 이 게임 UI의 타워 글(「첫 기록」 메모가 있나)과 신호등 자리 한 줄(「내 기록을 불러오는 중」) — 앞 시험의 게임 UI도 문서에 남아 있다. */
+const tower = (ui: HTMLElement): string => ui.querySelector('.hud-tower')?.textContent ?? '';
+const holdNote = (ui: HTMLElement): HTMLElement => ui.querySelector<HTMLElement>('.hud > .hud-hold')!;
+/** 타워 아래 줄(「목표」 또는 상대 닉네임 + 시각)이 숨었나 — 견줄 시각이 없으면 줄째 숨는다. */
+const targetHidden = (ui: HTMLElement): boolean => ui.querySelector<HTMLElement>('.hud-lap__splits')!.hidden === true;
+
 function open(search: string): { a: App; g: Inside; ui: HTMLElement } {
   const canvas = document.createElement('canvas');
   const ui = document.createElement('div');
@@ -315,9 +322,6 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
     expect(g.targetHold, '받기가 시작돼도 그대로 붙잡는다').toBe(true);
     return { a, g, ui, release };
   }
-  /** 이 게임 UI의 타워 글(「첫 기록」 메모가 있나)과 신호등 자리 한 줄(「내 기록을 불러오는 중」) — 앞 시험의 게임 UI도 문서에 남아 있다. */
-  const tower = (ui: HTMLElement): string => ui.querySelector('.hud-tower')?.textContent ?? '';
-  const holdNote = (ui: HTMLElement): HTMLElement => ui.querySelector<HTMLElement>('.hud > .hud-hold')!;
 
   it('받는 중에 출발하면 답이 올 때까지 신호등을 붙잡고(시계 멈춤 · 「첫 기록」 없음 · 1초 넘으면 「내 기록을 불러오는 중」), 답의 칸 최고(움직임 없는 기록)를 이어서 되살려 그 기록과 겨룬다 — 주행 중이라 사본은 쓰지 않는다', { timeout: 300_000 }, async () => {
     const { a, g, ui, release } = await heldStart();
@@ -452,8 +456,14 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
   }
   const ghostLabel = (ui: HTMLElement): string => ui.querySelector('.hud-ghost')?.textContent ?? '';
   const targetLabel = (ui: HTMLElement): string => ui.querySelector('.hud-lap__split.is-best .hud-k')?.textContent ?? '';
+  /** 반투명한 차로 보이려 한 차 id들(GhostCar.show 차례 — 다른 차면 그 모델을 받는다). */
+  let ghostShow: MockInstance<GhostCar['show']>;
+  beforeEach(() => {
+    ghostShow = vi.spyOn(GhostCar.prototype, 'show');
+  });
+  const ghostCars = (): string[] => ghostShow.mock.calls.map(([spec]) => spec.id);
 
-  it('출발할 때 상대가 아직이면 신호등을 붙잡고(내 칸 최고 되살리기는 기다리지 않는다) 받아 되살리면 풀어 그 상대와 겨룬다 — 안내 카드 없이(본 것으로 적지도 않는다) 이름표·타워는 닉네임, 계정이 바뀌면 상대를 지운다', { timeout: 300_000 }, async () => {
+  it('출발할 때 상대가 아직이면 신호등을 붙잡고(내 칸 최고 되살리기는 기다리지 않는다 · 타워 목표는 빈 채 · 1초 넘으면 「상대 기록을 불러오는 중」) 받아 되살리면 풀어 그 상대와 겨룬다 — 안내 카드 없이(본 것으로 적지도 않는다) 이름표·타워는 닉네임, 계정이 바뀌면 상대를 지운다', { timeout: 300_000 }, async () => {
     // 내 해안·마름 칸 최고는 아직 움직임 없는 기록이고 그 조작 기록은 오지 않는다 — 상대 판은 그것을 기다리지 않는다.
     seedFull();
     expect(new GhostStore(localStorage, KEY, new DeferredWriter(() => false)).applyServer([BARE_ROW])).toBe(true);
@@ -461,17 +471,23 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     const { a, g, ui } = open(`?mode=challenge&${OTHER_CAR}`);
     g.rival.choose(CHOICE);
     expect(r.asks()).toBe(1);
+    ghostShow.mockClear(); // 주소로 연 첫 판(상대를 고르기 전)의 반투명한 차는 세지 않는다
     a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
     expect(g.targetHold, '상대를 받는 중이라 붙잡았다').toBe(true);
     const clock = g.session.clock;
-    await frames(g, () => false, 5, undefined, 5);
+    // 1초(가짜 시계 — 열 프레임) 넘게 붙잡으면 신호등 자리에 「상대 기록을 불러오는 중」
+    await frames(g, () => false, 11, undefined, 5);
     expect(g.targetHold).toBe(true);
     expect(g.session.clock, '붙잡은 동안 신호등 시계가 돌지 않았다').toBe(clock);
     expect(g.challenge?.opponentName).toBeUndefined();
+    expect(holdNote(ui).hidden, '1초 넘게 붙잡으면 보인다').toBe(false);
+    expect(holdNote(ui).textContent, '기다리는 것은 상대 기록').toBe(HOLD_NOTE.rival);
+    expect(targetHidden(ui), '받는 동안 타워 아래 줄은 비어 있다').toBe(true);
 
     r.release();
     const held = await frames(g, () => !g.targetHold, 100, undefined, 5);
     expect(g.targetHold, `프레임 ${held}개 안에 받고 되살려 풀었다`).toBe(false);
+    expect(holdNote(ui).hidden, '풀리면 한 줄이 사라진다').toBe(true);
     expect(held * 100, '내 칸 최고의 조작 기록(오지 않는다)을 기다리지 않았다').toBeLessThan(RECORDS_WAIT_MS / 4);
     expect(g.rival.view()?.state).toBe('ready');
     expect(budgets.length, '출발 붙잡기 예산으로 되살렸다').toBeGreaterThan(0);
@@ -489,29 +505,43 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     expect(g.session.clock, '풀리면 신호등 시계가 돈다').toBeGreaterThan(clock);
     expect(ghostLabel(ui)).toBe('rivalA');
     expect(targetLabel(ui)).toBe('rivalA');
+    expect(targetHidden(ui), '풀리면 타워 아래 줄에 상대 시각').toBe(false);
+    expect(ghostCars(), '반투명한 차는 상대의 차 하나만 받았다').toEqual([fixture.carId]);
 
     // 로그아웃(계정이 바뀜): 고른 상대를 지운다 — 다음 판은 내 최고 기록과(이름표 · 타워도 돌아온다)
     a.account.clear();
     expect(g.rival.view()).toBeUndefined();
   });
 
-  it(`상대 받기가 붙잡기를 시작한 때부터 ${RECORDS_WAIT_MS}ms(가짜 시계) 안에 끝나지 않으면 내 최고 기록과 출발하고(안내 카드는 붙잡는 동안 미뤘다가 풀 때), 받기는 이어져 다음 판(다시 시작)부터 상대`, { timeout: 300_000 }, async () => {
+  it(`상대 받기가 붙잡기를 시작한 때부터 ${RECORDS_WAIT_MS}ms(가짜 시계) 안에 끝나지 않으면 내 최고 기록과 출발하고(반투명한 차 · 타워 목표 · 안내 카드는 붙잡는 동안 미뤘다가 풀 때), 받기는 이어져 다음 판(다시 시작)부터 상대`, { timeout: 300_000 }, async () => {
     // 내 칸 최고는 움직임이 있다(seedFull) — 안내 카드를 본 적 없는 저장이라 내 최고 기록과 겨루는 판이면 카드가 뜬다.
     seedFull();
     const r = heldRival();
     const { a, g, ui } = open(`?mode=challenge&${OTHER_CAR}`);
     expect(a.game.introSeen).toBe(false);
     g.rival.choose(CHOICE);
+    ghostShow.mockClear(); // 주소로 연 첫 판(상대를 고르기 전)의 반투명한 차는 세지 않는다
     a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
     expect(g.targetHold).toBe(true);
-    expect(g.challenge?.opponent, '받는 동안은 내 최고 기록과 겨루는 판').toBeDefined();
+    expect(g.challenge?.opponent, '받는 동안 판 묶음은 내 최고 기록과 겨루는 상태').toBeDefined();
+    // 그래도 화면에는 내 최고 기록을 세우지 않는다: 반투명한 차(모델도 받지 않는다) · 타워 아래 줄 · 일시정지 줄 목표가 비어 있다
     let introShown = 0;
+    let shownGhost = 0;
+    let shownTarget = 0;
+    const notes = new Set<string>();
     const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 5, () => {
-      if (g.targetHold && g.introHold) introShown++;
+      if (!g.targetHold) return;
+      if (g.introHold) introShown++;
+      if (ghostShow.mock.calls.length > 0) shownGhost++;
+      if (!targetHidden(ui) || a.game.raceSnapshot()?.targetMs !== undefined) shownTarget++;
+      if (!holdNote(ui).hidden) notes.add(holdNote(ui).textContent ?? '');
     }, 5);
     expect(g.targetHold, `프레임 ${n}개(가짜 시계 ${n * 100}ms) 뒤 풀었다`).toBe(false);
     expect(n * 100).toBeGreaterThanOrEqual(RECORDS_WAIT_MS - 300);
     expect(introShown, '상대를 받는 동안은 안내 카드를 미룬다').toBe(0);
+    expect(shownGhost, '상대를 받는 동안 내 최고 기록의 반투명한 차를 받지 않는다').toBe(0);
+    expect(shownTarget, '상대를 받는 동안 목표 시각을 보이지 않는다').toBe(0);
+    expect([...notes], '1초 넘게 붙잡은 동안 「상대 기록을 불러오는 중」만').toEqual([HOLD_NOTE.rival]);
     const mine = a.records.current!.ghosts.slot('coast', 'dry')!.best!;
     expect(g.challenge?.opponentName, '상대 없이').toBeUndefined();
     expect(g.challenge?.opponentEntry).toBe(mine);
@@ -522,6 +552,8 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     await frames(g, () => false, 2, undefined, 5);
     expect(ghostLabel(ui)).toBe(MY_BEST_LABEL);
     expect(targetLabel(ui)).toBe('목표');
+    expect(targetHidden(ui), '풀리면 내 최고 기록이 목표').toBe(false);
+    expect(ghostCars(), '풀 때 내 최고 기록의 차를 받았다').toEqual([mine.carId]);
 
     // 늦게 온 답은 그 선택에 남는다(이 판은 그대로) → 다시 시작: 곧 되살려 그 상대와
     r.release();
