@@ -9,6 +9,12 @@
 > - 1.3: **질의 하나**(계획은 둘) — 순위 CTE + `players` + `records` 기본 키 조인(`WHERE nickname_key = … AND SHOWN`). 한 시점의 표라 「옛 랩 + 새 조작 기록」 어긋남이 없고 왕복도 하나. EXPLAIN: `ranked` 한 번 계산, 조작 기록은 고른 줄만 `records_pkey`로. 허용 조건은 상수 `SHOWN`으로 `getBoard`와 같이 쓴다(받을 수 있는 줄 = 랭킹에 보이는 줄 — 10위 안 · 내 바로 위 · 내 줄). 닉네임 키는 `nickKey`(닮은 글자 접기 포함 — 「NFC + 소문자」보다 넓다).
 > - 1.4: 순서 **코스(400) → 로그인(401) → 머리글 계정(409) → 닉네임 모양(`{}`) → 한도·읽기**(계획은 모양 먼저) — 로그인 전엔 늘 401이 일관적이고, 모양이 틀리면 한도를 쓰기 전에 끝난다. 모양은 `checkNick` 전체가 아니라 로그인이 쓰는 규칙(`neverSignedUp` — 짧음·김·글자 종류)만: 금칙어가 늘어도 예전 가입자를 받는다. `rival=`(빈 값)도 상대 받기(401/`{}`).
 > - 버린 지적: 「모양 검사를 `readRival` 안으로」(부르는 곳이 처리기 하나라 계획대로 둠).
+> - **2부**: 2.1 `25fd408`+`3eeaabd` · 2.2 `1a45253`+`ecbb1ff` · 2.3 `48c8d19`. 달라진 점:
+>   - 2.1: `rivalOutcomeView`에 `targetUnknown`(계획 서명 밖 — 내 기록을 모르고 출발한 판이면 「첫 기록」 단정 안 함). `OutcomeView.mine?: 'first'|'best'|'unknown'`(상대 판의 내 기록 소식 — 결과 판이 `mine ?? kind`로 순위 줄을 정한다, `data-kind`·CSS는 kind 그대로). 저장 못 한 첫 판은 「이 코스 첫 기록입니다」 대신 `UNSAVED_NOTE`. 1ms 안으로 깬 신기록은 숫자 없이 「내 최고 기록을 줄였습니다」. 10분 넘음은 `tooLongView(r, lapMs, rival?)`(상대 판도 줄 「이번·닉네임·차이」).
+>   - 2.2: `RivalChoice extends RivalQuery { lapMs }` — 탭은 `carClass?`(랭킹이 `{ ...boardQuery(course, tab), nickname, lapMs }`로 넘긴다). `frame()`이 boolean(이 프레임에 일했나) + `busy`(perfQuiet). 상대 기록의 시간대·날씨는 설정 값이 아니라 서버 줄 규칙(낮·노면의 날씨 — `ghostStore.serverEntry`를 내보내 `applyCourseBest`와 같이 씀, 두 칸은 아무도 읽지 않는다). 캐시 열쇠는 **받은** 랩 기준(탭 없음). 로그인 전이면 바로 `failed`. 받기 실패 중 `server`·`account`만 경고, 구독자 예외는 막는다.
+>   - 2.3: 같은 entry 객체면 `setRival`은 아무 일도 안 한다(프레임마다 불러도 재생기를 다시 짓지 않음). 판마다 겨룬 상대 `{name, lapMs}`를 담아 결과는 그 판의 상대와 견준다. 풀 수 없는 상대 기록은 경고 한 번 + 내 최고 기록과.
+>   - 2.4 `eb33d97`(HUD 글자 부품) · `922b8a4`(`setRival`이 다른 코스 기록을 거른다) · `dff9bf6`(Game·App): 상대를 고른 판은 내 칸 최고 되살리기를 기다리지 않는다(상대 판에 내 반투명한 차가 없어 랩만 필요) — 상대가 failed면 지금 규칙으로, 시계는 하나(`holdSince`, 합쳐 8초). 효과음은 순수 함수 `chimesRecord`(`best`·`rivalWin`·`mine === 'best'`). 상대를 받는 동안에도 안내 카드를 미룬다(떴다 사라지며 「본 것」으로 적히지 않게). 꼴 `RivalChoice`·`RivalState`·`RivalView`는 `src/ui/menu/types.ts`로 옮겼다(ui가 꼴을 두고 app이 맞춘다). HUD: `MY_BEST_LABEL`(`copy.ts`)·`Hud.setGhostLabel`·`Hud.setTargetName`(글자만, 모양은 3.1).
+>   - **3.5에서 볼 것**: 상대를 받는 동안(붙잡기 중) 판이 내 최고 기록과 겨루는 상태라 타워 아래 줄 「목표 1:15.xxx」가 닉네임·상대 랩으로 바뀌고, 버릴 내 최고 차 모델을 한 번 받는다 → 그동안 반투명한 차·타워 목표를 비우는 쪽(Game만). 1초 넘는 붙잡기 안내 「내 기록을 불러오는 중」이 상대를 기다릴 때는 틀린 말(문구는 3.1 시안에 넣는다). `holdStart` 판정을 순수 함수로 떼는 것은 3부에서 또 만지면.
 > - 워크트리 개발 DB(`.pglite/`) 시험 계정: `rivalA1221`(고정본 한 바퀴 올림, 해안 마름 911 1위) · `rivalB1221`(개발 전용).
 
 **Goal:** 랭킹에 오른 다른 사람(탭마다 상위 10명 + 내 바로 위)의 기록을 반투명한 차로 불러와 기록 도전에서 겨룬다.
