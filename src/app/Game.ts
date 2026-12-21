@@ -826,7 +826,8 @@ export class Game {
    * 기록 도전 판 준비(startRace 안): 차는 묶음이 기록 조건으로 낸 시작 자리(soloStart — 레이스 그리드 첫 칸과 같은 자리)에 다시 세운다.
    * 같은 조건·같은 차 객체(차를 바꾸면 새 Vehicle)·같은 트랙·같은 사본(계정이 바뀌면 새 사본)이면 묶음을 다시 써 reset(목표·바로 전 판 시각이 이어진다),
    * 아니면 새 묶음(사본에서 칸의 최고 기록을 목표로 푼다). 고른 상대가 그 코스에 준비돼 있으면 이번 판 상대로 둔다(아니면 지운다 — 앞 판 상대가 남지 않게).
-   * 반투명한 차를 이번 판 상대 기록의 차로 준비하고, 상대가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다.
+   * 반투명한 차를 이번 판 상대 기록의 차로 준비하고(고른 상대를 기다리는 동안은 반투명한 차를 미룬다 — 풀 때 meetOpponent), 상대가 처음 생긴 판이면
+   * (안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다.
    */
   private prepareChallenge(): ChallengeSession {
     const setup = challengeSetupOf({
@@ -1240,6 +1241,8 @@ export class Game {
     this.onlineRank.close();
     this.introHold = false;
     this.targetHold = false;
+    this.rivalPending = false;
+    this.holdFor = 'mine';
     this.recordsWait.cancel();
     this.holdSince = undefined;
     this.ghostToken++;
@@ -2227,7 +2230,7 @@ export class Game {
     const session = this.session;
     // 기록 도전: 결승선은 SoloRun이 틱 단위로 잰다 → 그 랩 시각으로 세션을 끝낸다(세션 랩 수는 Infinity라 스스로 끝나지 않는다).
     if (c?.run.lapMs !== undefined && session.phase !== 'finished') session.finishPlayer(c.run.lapMs);
-    // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기)은 신호등 카운트다운을 시작하지 않는다.
+    // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기 · 상대 받기)은 신호등 카운트다운을 시작하지 않는다.
     if (c) this.holdStart(c);
     const held = this.introHold || this.targetHold;
     // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 · 상대를 받는 중이면 「상대 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).

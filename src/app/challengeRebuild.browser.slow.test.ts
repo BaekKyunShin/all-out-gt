@@ -52,6 +52,11 @@ interface Inside {
   rebuilds: RebuildQueue;
   rival: RivalGhost;
   perfQuiet(): boolean;
+  /** 미니맵 표식(플레이어 · 상대 차 markerBase개 뒤에 반투명한 차 고리를 붙였다 뗀다). */
+  markers: readonly unknown[];
+  markerBase: number;
+  /** 반투명한 차 모델의 셰이더까지 준비됐는지. */
+  ghostReady: boolean;
 }
 
 /** 되살리기를 돈 프레임의 종류: 판 짓기 · 조각 · 마무리(인코딩 + 사본에 채우기). */
@@ -519,6 +524,9 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     const r = heldRival();
     const { a, g, ui } = open(`?mode=challenge&${OTHER_CAR}`);
     expect(a.game.introSeen).toBe(false);
+    // 주소로 연 첫 판의 내 최고 기록 반투명한 차가 준비된 뒤에 상대를 고른다 — 받는 동안 그 차의 이름표 · 미니맵 고리가 새지 않는지 보려고
+    const prepared = await frames(g, () => g.ghostReady, 300, undefined, 10);
+    expect(g.ghostReady, `프레임 ${prepared}개 안에 내 최고 기록의 반투명한 차를 준비했다`).toBe(true);
     g.rival.choose(CHOICE);
     ghostShow.mockClear(); // 주소로 연 첫 판(상대를 고르기 전)의 반투명한 차는 세지 않는다
     a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
@@ -527,12 +535,14 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     // 그래도 화면에는 내 최고 기록을 세우지 않는다: 반투명한 차(모델도 받지 않는다) · 타워 아래 줄 · 일시정지 줄 목표가 비어 있다
     let introShown = 0;
     let shownGhost = 0;
+    let shownTag = 0;
     let shownTarget = 0;
     const notes = new Set<string>();
     const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 5, () => {
       if (!g.targetHold) return;
       if (g.introHold) introShown++;
       if (ghostShow.mock.calls.length > 0) shownGhost++;
+      if (!ui.querySelector<HTMLElement>('.hud-ghost')!.hidden || g.markers.length > g.markerBase) shownTag++;
       if (!targetHidden(ui) || a.game.raceSnapshot()?.targetMs !== undefined) shownTarget++;
       if (!holdNote(ui).hidden) notes.add(holdNote(ui).textContent ?? '');
     }, 5);
@@ -540,6 +550,7 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     expect(n * 100).toBeGreaterThanOrEqual(RECORDS_WAIT_MS - 300);
     expect(introShown, '상대를 받는 동안은 안내 카드를 미룬다').toBe(0);
     expect(shownGhost, '상대를 받는 동안 내 최고 기록의 반투명한 차를 받지 않는다').toBe(0);
+    expect(shownTag, '상대를 받는 동안 이름표 · 미니맵 고리도 없다').toBe(0);
     expect(shownTarget, '상대를 받는 동안 목표 시각을 보이지 않는다').toBe(0);
     expect([...notes], '1초 넘게 붙잡은 동안 「상대 기록을 불러오는 중」만').toEqual([HOLD_NOTE.rival]);
     const mine = a.records.current!.ghosts.slot('coast', 'dry')!.best!;
