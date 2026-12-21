@@ -4,7 +4,7 @@
  * - 여는 링크는 `#info-…` 주소라 스크립트가 없어도 그 자리로 가서 펼쳐진다(site.css :target).
  * - showModal()이 뒤쪽을 막고 Esc로 닫힌다. 닫히면 연 버튼으로 초점을 돌려준다.
  *
- * 버그 제보 보내는 곳은 빌드 설정 VITE_BUG_FORM_ENDPOINT(Formspree 폼 주소처럼 폼 데이터를 POST로 받는 https 주소).
+ * 버그 제보 보내는 곳은 빌드 설정 VITE_BUG_FORM_ENDPOINT(폼 데이터를 POST로 받는 https 주소 — 지금은 Formspree 폼, 값은 .env.production).
  * 비어 있으면 보내기 버튼이 꺼진 채로 「제보 접수는 곧 열려요」만 보이고, 아무 데도 보내지 않는다.
  */
 
@@ -69,7 +69,8 @@ export function mountInfo(): void {
   const fromHash = dialogs.find((d) => location.hash === `#${d.id}`);
   if (fromHash) open(fromHash.dataset.info ?? '', null);
 
-  mountBugForm();
+  const bug = document.querySelector<HTMLFormElement>('[data-bug-form]');
+  if (bug) mountBugForm(bug, bugEndpoint(import.meta.env.VITE_BUG_FORM_ENDPOINT as string | undefined));
 }
 
 /**
@@ -106,13 +107,14 @@ export function clearFieldProblem(input: HTMLElement): void {
   delete hint.dataset.tone;
 }
 
-function mountBugForm(): void {
-  const form = document.querySelector<HTMLFormElement>('[data-bug-form]');
-  if (!form) return;
+/**
+ * 버그 제보 폼을 붙인다. endpoint가 빈 값이면 닫힌 채(보내기 꺼짐 · 「곧 열려요」)로 두고 아무 데도 보내지 않는다.
+ * post는 시험에서 바꿔 끼우는 보내기(기본 fetch).
+ */
+export function mountBugForm(form: HTMLFormElement, endpoint: string, post: typeof fetch = (u, i) => fetch(u, i)): void {
   const ua = form.querySelector<HTMLInputElement>('[data-bug-ua]');
   const status = form.querySelector<HTMLElement>('[data-bug-status]');
   const send = form.querySelector<HTMLButtonElement>('[data-bug-send]');
-  const endpoint = bugEndpoint(import.meta.env.VITE_BUG_FORM_ENDPOINT as string | undefined);
 
   if (ua && ua.value === '') ua.value = navigator.userAgent.slice(0, 400);
   form.querySelector('[data-bug-ua-clear]')?.addEventListener('click', () => {
@@ -137,7 +139,7 @@ function mountBugForm(): void {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!endpoint || !send) return; // 접수 전: 어디에도 보내지 않는다
+    if (!endpoint || !send || send.disabled) return; // 접수 전이거나 보내는 중: 어디에도 보내지 않는다
     const data = new FormData(form);
     const field = (name: string): string => String(data.get(name) ?? '');
     for (const el of form.querySelectorAll<HTMLElement>('[aria-invalid]')) clearFieldProblem(el);
@@ -158,7 +160,7 @@ function mountBugForm(): void {
     send.classList.add('is-busy'); // 단추 바닥의 진행 막대(로그인 창과 같다)
     say('보내는 중이에요…');
     try {
-      const res = await fetch(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
+      const res = await post(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
       if (!res.ok) throw new Error(String(res.status));
       form.reset();
       if (ua) ua.value = navigator.userAgent.slice(0, 400);

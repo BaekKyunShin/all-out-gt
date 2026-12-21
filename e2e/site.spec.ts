@@ -200,7 +200,14 @@ test('소식 탭: 고른 분류만 보이고, 줄은 사이트 안 업데이트 
   await expect(first).toBeFocused();
 });
 
-test('바닥 안내: 에셋 출처 창과 버그 제보 폼(보내는 곳이 없으면 보내기 버튼이 꺼져 있다)', async ({ page }) => {
+test('바닥 안내: 에셋 출처 창과 버그 제보 폼(접수 주소로 보내고, 실패하면 다시 누르라고 한다)', async ({ page }) => {
+  // 보내는 곳은 빌드 설정(.env.production의 VITE_BUG_FORM_ENDPOINT — Formspree 폼 주소). 시험은 진짜 접수처로 보내지 않고 답을 흉내 낸다.
+  let answer = 200;
+  const sent: string[] = [];
+  await page.route('https://formspree.io/**', async (route) => {
+    sent.push(route.request().postData() ?? '');
+    await route.fulfill({ status: answer, contentType: 'application/json', body: answer === 200 ? '{"ok":true}' : '{"errors":[]}' });
+  });
   await page.goto('/');
   await page.getByRole('link', { name: '에셋 출처·라이선스' }).click();
   const credits = page.getByRole('dialog', { name: '에셋 출처·라이선스' });
@@ -210,8 +217,24 @@ test('바닥 안내: 에셋 출처 창과 버그 제보 폼(보내는 곳이 없
   await page.getByRole('link', { name: '버그 제보' }).click();
   const bug = page.getByRole('dialog', { name: '버그 제보' });
   await expect(bug.getByLabel('브라우저 정보')).not.toHaveValue('');
-  await expect(bug.getByRole('button', { name: '보내기' })).toBeDisabled();
-  await expect(bug.getByText('제보 접수는 곧 열려요.')).toBeVisible();
+  // 접수가 열렸다: 「곧 열려요」는 없고 보내기가 켜져 있다.
+  await expect(bug.getByText('제보 접수는 곧 열려요.')).toBeHidden();
+  const send = bug.getByRole('button', { name: '보내기' });
+  await expect(send).toBeEnabled();
+  const message = bug.getByLabel('어떤 문제가 있었나요?');
+  await message.fill('두 번째 코너에서 차가 벽을 뚫고 지나가요');
+  // 접수처가 거절하면 쓴 글은 그대로 두고 다시 누르라고 한다.
+  answer = 500;
+  await send.click();
+  await expect(bug.getByText('보내지 못했어요. 잠시 뒤에 다시 눌러 주세요.')).toBeVisible();
+  await expect(message).toHaveValue('두 번째 코너에서 차가 벽을 뚫고 지나가요');
+  // 다시 누르면 보내지고, 칸이 비워진다.
+  answer = 200;
+  await send.click();
+  await expect(bug.getByText('보냈어요. 알려 주셔서 고마워요.')).toBeVisible();
+  await expect(message).toHaveValue('');
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toContain('두 번째 코너에서 차가 벽을 뚫고 지나가요');
 });
 
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 두 칸 — 로그인 전에는 최고 랩 칸을 감춘다', async ({ page }) => {

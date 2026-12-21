@@ -24,6 +24,12 @@ test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
   for (const f of js) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('__apexLab');
 });
 
+test('배포 빌드에는 버그 제보를 받을 주소(Formspree 폼)가 들어 있다', () => {
+  // VITE_BUG_FORM_ENDPOINT는 빌드할 때 박힌다(.env.production). 빠지면 랜딩 폼이 「곧 열려요」로 닫힌 채 나간다.
+  const js = readdirSync('dist/assets').filter((f) => f.endsWith('.js'));
+  expect(js.some((f) => /https:\/\/formspree\.io\/f\/[A-Za-z0-9]+/.test(readFileSync(`dist/assets/${f}`, 'utf8')))).toBe(true);
+});
+
 test('배포 빌드(브라우저 쪽)에는 서버 코드가 없다(server/ · DB 드라이버 · 비밀번호 변환)', () => {
   // 서버 코드는 Vercel 함수(api/)로만 간다. dist 전체(랜딩·게임 play/·assets/)를 본다. src가 server/를 가져오지 않는 것은 server/boundary.test.ts가 보고, 여기서는 결과물을 직접 본다.
   // 새어 들어오면 압축한 뒤에도 남는 글자: Neon 드라이버('pkg:npm/%40neondatabase/serverless@…') · PGlite('/pglite' 경로) ·
@@ -115,7 +121,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(creditRows).toContain('creativecommons.org/licenses/');
   expect(html).not.toContain('<!--@log-->');
   expect(html).not.toContain('<!--@credits-->');
-  // 버그 제보 폼: 보내는 곳이 빌드 설정에 없으면 보내기 버튼이 꺼진 채로 나간다.
+  // 버그 제보 폼: 보내기 버튼은 꺼진 채로 나가고, 스크립트가 보내는 곳(빌드 설정 — .env.production)을 확인한 뒤 켠다.
   expect(html).toMatch(/<form class="bug" data-bug-form/);
   expect(html).toMatch(/<button type="submit" class="bug__send" data-bug-send disabled>/);
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
