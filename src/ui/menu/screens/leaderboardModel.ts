@@ -19,10 +19,10 @@ export function boardQuery(course: BoardCourse, tab: ClassTab): BoardQuery {
 }
 
 /**
- * 줄을 골라 겨루기(1-c 설계 2-1 — 초안, 시안 lab/leaderboard.html 「상대 겨루기」): 조작 안내 줄의 두 칸. 남의 줄의 Enter는 그 사람과,
- * 내 줄의 Enter는 내 최고 기록과 겨룬다(같은 낱말).
+ * 줄을 골라 겨루기(1-c 설계 2-1, 시안 lab/leaderboard.html 「상대 겨루기」 — UI/UX 검토 문구): 조작 안내 줄의 두 칸 「↑↓ 상대 · Enter 겨루기」.
+ * 남의 줄의 Enter는 그 사람과, 내 줄의 Enter는 내 최고 기록과 겨룬다(같은 낱말).
  */
-export const PICK_MOVE: Prompt = { keys: ['↑', '↓'], label: '고르기' };
+export const PICK_MOVE: Prompt = { keys: ['↑', '↓'], label: '상대' };
 export const PICK_ENTER: Prompt = { keys: ['Enter'], label: '겨루기' };
 
 /** 등급 탭 ←→(Q/E): 전체 · S · A · B 차례로 옮기고 끝에서 멈춘다(메뉴의 좌우는 돌지 않는다). 끝이면 undefined. */

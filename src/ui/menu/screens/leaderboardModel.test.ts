@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { Surface } from '../../../data/challenge';
 import type { ChallengeSlot, GhostEntry, GhostStore } from '../../../save/ghostStore';
 import { BOARD_LABEL } from '../../copy';
-import { boardCourse, boardQuery, recordsBoardCourse, stepTab } from './leaderboardModel';
+import { PICK_ENTER, PICK_MOVE, boardCourse, boardQuery, recordsBoardCourse, stepTab } from './leaderboardModel';
+
+describe('랭킹 화면 — 줄 고르기 조작 안내(UI/UX 검토 문구)', () => {
+  it('「↑↓ 상대 · Enter 겨루기」', () => {
+    expect([PICK_MOVE, PICK_ENTER].map((p) => [p.keys.join(''), p.label])).toEqual([
+      ['↑↓', '상대'],
+      ['Enter', '겨루기'],
+    ]);
+  });
+});
 
 describe('랭킹 화면 — 요청', () => {
   it('「전체」 탭은 등급 없이, 등급 탭은 그 등급으로 그 코스(트랙 × 노면)를 묻는다', () => {

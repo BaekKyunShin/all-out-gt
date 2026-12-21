@@ -262,6 +262,10 @@
 
 .ol-lb__row.is-me :is(.ol-lb__rank, .ol-lb__nick, .ol-lb__time) {
   font-weight: 700;
+}
+
+/* 순위 숫자만 밝힌다(4위부터는 흐린 숫자) — 닉네임·시각은 원래 흰색이고, 내가 1위면 시각은 전체 최고 보라 그대로(.is-leader). */
+.ol-lb__row.is-me .ol-lb__rank {
   color: var(--paper);
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Board, BoardRow } from '../../online/types';
-import { CLASS_TABS, boardView, countText, gapText, pickLines } from './boardModel';
+import { CLASS_TABS, boardView, countText, firstPick, gapText, pickLines } from './boardModel';
 
 const row = (rank: number, lapMs: number, over: Partial<BoardRow> = {}): BoardRow => ({
   rank,
@@ -124,6 +124,15 @@ describe('boardView — 내 바로 위 줄(상대로 고를 수 있다 — 1-c �
     expect(boardView({ top: mine, me: mine[2], above, total: 40 }).above).toBeUndefined();
   });
 
+  it('등급 탭(A)에서도 그 탭의 순위로: 14위 나 + 13위 바로 위, 그 사이 「⋮」 — 등급 글자는 빼고 차이는 이 탭의 1위와', () => {
+    const tab = Array.from({ length: 10 }, (_, i) => row(i + 1, 92_000 + i * 100, { carId: 'porsche-911-gt3-rs' }));
+    const v = boardView({ top: tab, above: row(13, 93_500, { carId: 'nissan-gtr-nismo' }), me: row(14, 93_700, { carId: 'porsche-911-gt3-rs', me: true }), total: 486 }, 'A');
+    expect(v.skipped).toBe(true);
+    expect(v.above).toMatchObject({ rank: '13', car: 'GT-R', gap: '+1.500' });
+    expect(v.above).not.toHaveProperty('carClass');
+    expect(pickLines(v).map((l) => l.rank).slice(-3)).toEqual(['10', '13', '14']);
+  });
+
   it('10위 안이면 건너뛴 순위가 없다', () => {
     expect(boardView({ top: top.slice(0, 4), total: 4 }).skipped).toBe(false);
   });
@@ -145,6 +154,29 @@ describe('pickLines — ↑↓로 고를 수 있는 줄(화면 위에서 아래�
 
   it('빈 순위표는 고를 줄이 없다', () => {
     expect(pickLines(boardView({ top: [], total: 0 }))).toEqual([]);
+  });
+});
+
+describe('firstPick — 처음 포커스할 줄(UI/UX 검토: 내 줄, 없으면 1위 — 탭을 바꿔도 같다)', () => {
+  const top = Array.from({ length: 10 }, (_, i) => row(i + 1, 90_000 + i * 100));
+
+  it('내 줄이 10위 밖이면 맨 아래 내 줄(고를 줄 목록의 차례)', () => {
+    const v = boardView({ top, above: row(36, 95_100), me: row(37, 95_402, { me: true }), total: 40 });
+    expect(firstPick(v)).toBe(11);
+    expect(pickLines(v)[firstPick(v)]!.me).toBe(true);
+  });
+
+  it('내 줄이 10위 안이면 그 줄', () => {
+    const mine = top.map((r) => (r.rank === 3 ? { ...r, me: true } : r));
+    expect(firstPick(boardView({ top: mine, me: mine[2], total: 10 }))).toBe(2);
+  });
+
+  it('내 줄이 없으면(그 탭에 내 기록이 없다 · 로그아웃) 1위', () => {
+    expect(firstPick(boardView({ top, total: 10 }))).toBe(0);
+  });
+
+  it('빈 순위표는 고를 줄이 없다(-1)', () => {
+    expect(firstPick(boardView({ top: [], total: 0 }))).toBe(-1);
   });
 });
 

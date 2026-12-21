@@ -157,6 +157,17 @@ describe('랭킹 — 순위표', () => {
     expect(m.prompts()).toBe('←→등급Esc뒤로');
   });
 
+  it('내가 1위면 내 줄(옅은 판 + 굵은 글자)의 시각도 전체 최고 보라(--best), 다른 줄 시각은 흰색', async () => {
+    openFromMain();
+    const top = NICKS.map((n, i) => row(i + 1, i === 0 ? '달리는거북이' : n, 91_482 + i * 250, i === 0));
+    api.last.answer(ok({ top, me: top[0], total: 1284 }));
+    await settle();
+    const time = (sel: string): string => getComputedStyle(m.$(sel)!).color;
+    expect(time('.ol-lb__row.is-me .ol-lb__time')).toBe('rgb(180, 92, 255)');
+    expect(getComputedStyle(m.$('.ol-lb__row.is-me .ol-lb__time')!).fontWeight).toBe('700');
+    expect(time('.ol-lb__row:not(.is-me) .ol-lb__time')).toBe('rgb(244, 245, 241)');
+  });
+
   it('아무도 없으면 「아직 기록이 없습니다」', async () => {
     openFromMain();
     api.last.answer(ok({ top: [], total: 0 }));

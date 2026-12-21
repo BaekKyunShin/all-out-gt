@@ -115,3 +115,13 @@ export function boardView(board: Board, tab: ClassTab = 'all', cars: readonly Ca
 export function pickLines(v: BoardView): BoardLine[] {
   return [...v.lines, ...(v.above ? [v.above] : []), ...(v.meBelow ? [v.meBelow] : [])];
 }
+
+/**
+ * 처음 포커스할 줄(pickLines의 차례 — UI/UX 검토 2026-12-21): 내 줄, 그 탭에 내 줄이 없으면 1위. 탭을 바꿔 다시 그려도 같은 규칙. 고를 줄이 없으면 -1.
+ * 내 자리에서 바로 위·10위 안으로 ↑ 몇 번이면 닿고, 내 줄의 Enter는 내 최고 기록과 겨루기다.
+ */
+export function firstPick(v: BoardView): number {
+  const lines = pickLines(v);
+  if (lines.length === 0) return -1;
+  return Math.max(0, lines.findIndex((l) => l.me));
+}
