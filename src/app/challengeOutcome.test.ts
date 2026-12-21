@@ -252,6 +252,8 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
   const LOSE_BEST = '내 최고 기록 경신';
   const SHORT = (s: string) => `${s}초 줄였습니다`;
   const FIRST = '이 코스 첫 기록입니다';
+  /** 제목 없는 짐 판이 이 코스 첫 기록이면 제목(내 기록 판의 첫 기록과 같은 말). */
+  const FIRST_TITLE = '첫 기록';
 
   // 상대 1:32.410과 견준 네 경우 — 이번 시각 · 제목 · 차이 줄.
   const cases = [
@@ -276,12 +278,12 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
         });
       });
 
-      it('이 코스 첫 기록: 안내 「이 코스 첫 기록입니다」(이번 시각은 흰색), mine = first', () => {
+      it('이 코스 첫 기록(이번 시각은 흰색, mine = first): 상대 제목 + 안내 「이 코스 첫 기록입니다」 — 제목 없는 짐 판은 제목 「첫 기록」, 안내 줄은 겹쳐 뺀다', () => {
         expect(rivalOutcomeView(r({ newBest: true, carBest: true }), c.lap, RIVAL)).toEqual({
           kind: c.kind,
-          ...titled(c.title),
+          title: c.title ?? FIRST_TITLE,
           rows: [{ k: '이번', v: c.now }, { k: '달리는거북이', v: '1:32.410', name: true }, c.gap],
-          note: FIRST,
+          ...(c.title === undefined ? {} : { note: FIRST }),
           mine: 'first',
         });
       });
@@ -328,10 +330,13 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
       // 「거의 따라잡았습니다」 · 「상대를 이겼습니다」 + 신기록은 그 제목 그대로 + 안내
       expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 93290 }), 92490, RIVAL)).toMatchObject({ kind: 'rivalClose', title: '거의 따라잡았습니다', note: CUT('0.800') });
       expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 92790 }), 91990, RIVAL)).toMatchObject({ kind: 'rivalWin', title: '상대를 이겼습니다', note: CUT('0.800') });
-      // 짐 판의 다른 소식(첫 기록 · 저장 못 함)은 안내 줄 그대로, 제목 없음
+      // 짐 판의 첫 기록은 제목 「첫 기록」(안내 줄 없음), 저장 못 함은 안내 줄 그대로 · 제목 없음
       const first = rivalOutcomeView(r({ newBest: true, carBest: true }), 95000, RIVAL);
-      expect(first).toMatchObject({ kind: 'rivalLose', note: FIRST, mine: 'first' });
-      expect('title' in first).toBe(false);
+      expect(first).toMatchObject({ kind: 'rivalLose', title: FIRST_TITLE, mine: 'first' });
+      expect('note' in first).toBe(false);
+      const unsaved = rivalOutcomeView(r({}), 95000, RIVAL, false);
+      expect(unsaved).toMatchObject({ kind: 'rivalLose', note: UNSAVED_NOTE });
+      expect('title' in unsaved).toBe(false);
     });
   });
 
@@ -382,7 +387,10 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
     it('내 신기록·첫 기록 소식이 먼저', () => {
       expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL, true, 95500)).toMatchObject({ title: LOSE_BEST, note: SHORT('1.000') });
       expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 93290 }), 92490, RIVAL, true, 92800).note).toBe(CUT('0.800'));
-      expect(rivalOutcomeView(r({ newBest: true, carBest: true }), 95000, RIVAL, true, 95500).note).toBe(FIRST);
+      expect(rivalOutcomeView(r({ newBest: true, carBest: true }), 92490, RIVAL, true, 92800).note).toBe(FIRST);
+      const first = rivalOutcomeView(r({ newBest: true, carBest: true }), 95000, RIVAL, true, 95500);
+      expect(first).toMatchObject({ title: FIRST_TITLE, mine: 'first' });
+      expect('note' in first, '짐 판의 첫 기록은 제목이 말한다 — 직전보다 빨라짐도 쓰지 않는다').toBe(false);
     });
   });
 
@@ -396,8 +404,10 @@ describe('rivalOutcomeView(상대와 견준 결과)', () => {
     });
     // 견줄 내 기록이 있으면(이 PC에 남은 기록) 그 기록과 견준다
     expect(rivalOutcomeView(r({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL, true, undefined, true)).toMatchObject({ title: LOSE_BEST, note: SHORT('1.000'), mine: 'best' });
-    // 진 판이면 직전보다 빨라짐은 그대로
-    expect(rivalOutcomeView(r({ newBest: true, carBest: true }), 95000, RIVAL, true, 95500, true)).toMatchObject({ note: '직전보다 0.50초 빨라졌습니다', mine: 'unknown' });
+    // 진 판이면 직전보다 빨라짐은 그대로(첫 기록이라 단정하지 않으니 「첫 기록」 제목도 없다)
+    const lose = rivalOutcomeView(r({ newBest: true, carBest: true }), 95000, RIVAL, true, 95500, true);
+    expect(lose).toMatchObject({ note: '직전보다 0.50초 빨라졌습니다', mine: 'unknown' });
+    expect('title' in lose).toBe(false);
   });
 
   it('순위 상태(online)는 정하지 않는다 — 올리기가 붙인다(challengeRank.ts)', () => {

@@ -61,6 +61,8 @@ const RIVAL_CLOSE_TITLE = '거의 따라잡았습니다';
 const NEW_BEST = 'NEW BEST';
 /** 상대에게 졌지만 내 신기록인 판의 제목(보라 판 — NEW BEST는 상대보다 빨랐다고 읽힌다, 사용자 결정 2026-12-21). */
 const LOSE_BEST_TITLE = '내 최고 기록 경신';
+/** 첫 기록 판의 제목. 상대에게 그냥 진 판(제목 없음)이 이 코스 첫 기록이어도 이 제목(판 없는 흰 글자 — 안내 줄 「이 코스 첫 기록입니다」는 겹쳐 뺀다, 3.5 검토). */
+const FIRST_TITLE = '첫 기록';
 /** 첫 기록 판의 안내(신기록 판에는 없다 — 반투명한 차가 처음 나오는 판의 안내 카드가 이미 가르친다). */
 const NEXT = '다음 판부터 반투명한 차가 이번 주행 그대로 달립니다';
 /** 저장하지 못한 판의 안내. 결과 내기가 실패한 판(challengeMode.ts safeFinishView)도 같은 말이다. */
@@ -105,7 +107,7 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
   const rows: OutcomeRow[] = [now];
   if (r.prevBestMs === undefined) {
     if (targetUnknown) return { kind: 'unknown', rows };
-    return { kind: 'first', title: '첫 기록', rows, ...(saved ? { note: NEXT } : {}) };
+    return { kind: 'first', title: FIRST_TITLE, rows, ...(saved ? { note: NEXT } : {}) };
   }
   // 내리면 같아지는 신기록(1ms 안으로 깸)만 신기록인지로 앞섬을 정한다.
   const diff = shownDiff(lapMs, r.prevBestMs);
@@ -129,7 +131,8 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
  * 상대(남의 기록 — 설계 docs/plans/2026-12-21-rival-ghost-design.md 2-5)와 겨룬 판의 결과 판. 줄은 늘 「이번 · (닉네임) · 차이」(차이는 상대와),
  * 제목은 상대와 견준 것(rivalHead). 내 기록 소식(r = 내 사본에 낸 결과)은 안내 한 줄로 — 저장 못 함 > 내 신기록(이번 시각 보라) > 이 코스 첫 기록
  * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 다만 제목 없는 짐 판의 내 신기록은 제목이 「내 최고 기록 경신」(진 판에서도 신기록이 주인공 —
- * 사용자 결정 2026-12-21. 보라 판은 결과 판이 kind rivalLose + mine best로 고른다)이고 안내 줄은 제목과 겹치지 않게 줄인 양만(cutNote).
+ * 사용자 결정 2026-12-21. 보라 판은 결과 판이 kind rivalLose + mine best로 고른다)이고 안내 줄은 제목과 겹치지 않게 줄인 양만(cutNote),
+ * 짐 판의 이 코스 첫 기록은 제목 「첫 기록」이고 안내 줄은 없다(제목과 같은 말 — 직전보다 빨라짐도 쓰지 않는다).
  * 순위 줄을 낼 판인지는 mine이 말한다. 이 차로만 빠름(carBest)은 따지지 않는다.
  * saved · previousMs · targetUnknown은 outcomeView와 같다. 기록 한도(10분)를 넘긴 판은 상대 판이어도 tooLongView가 먼저다(판 묶음이 고른다).
  */
@@ -152,6 +155,7 @@ export function rivalOutcomeView(
     const cut = cutNote(lapMs, r.prevBestMs);
     return { ...head, title: LOSE_BEST_TITLE, rows, mine: 'best', ...(cut === undefined ? {} : { note: cut }) };
   }
+  if (head.title === undefined && news.mine === 'first') return { ...head, title: FIRST_TITLE, rows, mine: 'first' };
   const better = news.note === undefined && diff > 0 ? betterThanPrevious(lapMs, previousMs) : undefined;
   return { ...head, rows, ...news, ...(better === undefined ? {} : { note: better }) };
 }

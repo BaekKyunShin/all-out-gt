@@ -20,12 +20,14 @@ import { PromptBar } from '../src/ui/kit/promptBar';
 //            &bars=0.55(레터박스 두께를 그 값으로 — 결승 연출 뒤 결과표가 뜬 상태 확인: show=results&bars=0.55)
 //            &challenge=ahead|behind|first(기록 도전 HUD: 타워·차이 딱지/첫 판 메모·반투명한 차 이름표와 미니맵 고리·조작 안내의 다시 시작 키)
 //              + &show=intro(처음 안내 카드) | cr-first | cr-best | cr-close | cr-slower | cr-tie | cr-carbest | cr-carfirst | cr-unsaved | cr-better | cr-unknown(결과 판)
+//                | cr-first-rank(첫 기록 + 숫자 없는 순위 줄 두 줄 + 안내 — 가장 긴 내 기록 판)
 //                | hint-big(카운트다운 큰 조작 안내)
 //              + &tag=0.8(이름표 크기, 0이면 숨김) &retry=Backspace(다시 시작 키캡 글자, 기본은 이 컴퓨터 기준) &gd=40(미니맵 고리: 몇 m 앞)
 //              + &show=hold | hold-rival(출발 붙잡기 1초 넘음 — 「내 기록을 불러오는 중」 / 「상대 기록을 불러오는 중」)
 //              + &rival=<닉네임>(상대와 겨루는 판 — 1-c: 이름표·타워 아래 줄 「목표」 자리에 그 닉네임, 결과 판은 상대와 견줌. 값 없이 쓰면 「새벽질주」)
 //                + &show=cr-rival-win(이김 + 내 신기록 + 순위 줄) | cr-rival-tie | cr-rival-close | cr-rival-lose
 //                  | cr-rival-close-best(거의 + 내 신기록 — 제목 + 안내) | cr-rival-lose-best(짐 + 내 신기록 — 보라 판 「내 최고 기록 경신」 + 줄인 양)
+//                  | cr-rival-lose-first(짐 + 이 코스 첫 기록 — 제목 「첫 기록」, 안내 줄 없음 + 순위 줄)
 //                예: ?challenge=ahead&rival=번개(2자) · &rival=오늘도한계를넘는드라이버(12자) · &rival=차이&show=cr-rival-lose(줄 이름과 같은 닉네임)
 // 키: Space 멈춤, 1 정보 알림, 2 신기록, 3 경고, 4 드리프트 중 벽 충돌, E 전기차 전환
 //     5 니어미스, 6 추월, 7 슬립스트림 추월, 8 체인 끊김(충돌), 9 슬립스트림 켜기/끄기
@@ -617,6 +619,10 @@ async function main(): Promise<void> {
       ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 94534, prevCarBestMs: 94534 }), 93734, RIVAL),
       online: { kind: 'rank' as const, rank: 30, prevRank: 37, total: 1284, lapMs: 93734 },
     },
+    // 짐 + 이 코스 첫 기록: 제목 「첫 기록」(판 없는 흰 글자), 안내 줄 없음 + 순위 줄(처음 진입)
+    { ...rivalOutcomeView(submit({ newBest: true, carBest: true }), 93734, RIVAL), online: { kind: 'rank' as const, rank: 30, total: 1284, lapMs: 93734 } },
+    // 가장 긴 내 기록 판: 첫 기록 + 숫자 없는 순위 줄 두 줄(못 올림) + 안내 「다음 판부터 …」
+    { ...outcomeView(submit({ newBest: true, carBest: true }), 92410), online: { kind: 'failed' as const } },
   ];
   /** show=cr-… 이름 → OUTCOMES 차례. */
   const OUTCOME_SHOW: Record<string, number> = {
@@ -636,6 +642,8 @@ async function main(): Promise<void> {
     'cr-rival-lose': 13,
     'cr-rival-close-best': 14,
     'cr-rival-lose-best': 15,
+    'cr-rival-lose-first': 16,
+    'cr-first-rank': 17,
   };
   let introOn = false;
   const intro = (on: boolean): void => {
