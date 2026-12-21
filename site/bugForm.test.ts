@@ -53,6 +53,13 @@ describe('버그 제보 — 고칠 것은 그 칸 아래 한 줄에', () => {
   });
 });
 
+describe('버그 제보 — 어디에서 생겼나요', () => {
+  it('서킷 둘 다음에 기록 도전·랭킹, 로그인·계정을 고를 수 있다(로그인해야 쓰는 기능이라 제보가 따로 모이게)', () => {
+    const options = [...form.querySelectorAll<HTMLOptionElement>('select[name="where"] option')].map((o) => o.textContent);
+    expect(options).toEqual(['잘 모르겠어요', '크레센트 베이 서킷', '네오 시티 서킷', '기록 도전·랭킹', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
+  });
+});
+
 describe('버그 제보 — 접수 전 안내는 맨 위에', () => {
   it('「제보 접수는 곧 열려요」가 첫 칸보다 앞에 있다(다 쓰고 나서야 알지 않게)', () => {
     const closed = form.querySelector('[data-bug-closed]')!;
@@ -110,6 +117,21 @@ describe('버그 제보 — 보내기(보내는 곳은 Formspree 같은 폼 접�
     expect(body.get('email')).toBe('me@example.com');
     expect(body.get('browser')).not.toBe('');
     expect(body.has('_gotcha')).toBe(false);
+    // 받은 메일 제목을 고정한다(Formspree의 subject 칸 — 없으면 「New submission from …」으로 와 다른 메일과 섞인다).
+    expect(body.get('subject')).toBe('ALL OUT GT 버그 제보');
+  });
+
+  it('메일 제목은 보내고 칸을 비운 뒤에도 남는다(두 번째 제보도 같은 제목)', async () => {
+    const post = vi.fn(async () => answer(true));
+    mountBugForm(form, ENDPOINT, post);
+    for (let i = 0; i < 2; i++) {
+      write('message', '두 번째 코너에서 차가 벽을 뚫고 지나가요');
+      submit();
+      await settle();
+    }
+    expect(post).toHaveBeenCalledTimes(2);
+    const second = (post.mock.calls[1] as unknown as [string, RequestInit])[1].body as FormData;
+    expect(second.get('subject')).toBe('ALL OUT GT 버그 제보');
   });
 
   it('보내고 나면 고맙다는 말을 하고 칸을 비운다(브라우저 정보는 다시 채운다)', async () => {
