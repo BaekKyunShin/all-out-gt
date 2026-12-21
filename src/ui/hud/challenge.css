@@ -374,14 +374,15 @@
   }
 }
 
+/* 안내 한 줄: 순위 줄 글자와 같은 크기 · 이름표(「랭킹」)와 같은 밝기(작고 흐려 안 보였다 — 3.5 사용자 지적) */
 .hud-cr__note {
   margin-top: calc(14 * var(--u));
   padding-top: calc(14 * var(--u));
   border-top: 1px solid var(--hair);
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
   font-weight: 500;
   line-height: 1.45;
-  color: var(--mute);
+  color: rgba(var(--paper-rgb), 0.8);
 }
 
 @keyframes hud-ci-fade {

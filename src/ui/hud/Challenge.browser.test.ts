@@ -581,6 +581,17 @@ describe('결과 판 — 상대와 견준 판(1-c 설계 2-5)', () => {
     expect(q('.hud-cr').dataset.mine).toBeUndefined();
   });
 
+  it('짐 + 이 코스 첫 기록: 제목 「첫 기록」은 판 없는 흰 글자(내 기록 판의 첫 기록과 같은 말), 안내 줄 없음 — 이번 시각은 흰색', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true }), 93734, RIVAL));
+    expect([q('.hud-cr').dataset.kind, q('.hud-cr').dataset.mine]).toEqual(['rivalLose', 'first']);
+    expect(text('.hud-cr__title')).toBe('첫 기록');
+    const title = getComputedStyle(q('.hud-cr__title'));
+    expect(title.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(title.color).toBe('rgb(244, 245, 241)');
+    expect(host.querySelector('.hud-cr__note')).toBeNull();
+    expect(getComputedStyle(host.querySelector('.hud-cr__v')!).color).toBe('rgb(244, 245, 241)');
+  });
+
   it('같음(색 없는 ±) · 거의(노랑, 제목) · 짐(노랑, 제목 없음): 차이는 크게 뜨지 않는다', () => {
     hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 92410, RIVAL));
     expect(text('.hud-cr__title')).toBe('상대와 같은 기록입니다');
@@ -650,6 +661,17 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(q('.hud-cr__rows').nextElementSibling).toBe(line());
     expect(line().nextElementSibling).toBe(q('.hud-cr__note'));
     expect(line().parentElement).toBe(panel);
+  });
+
+  it('안내 한 줄 · 숫자 없는 순위 줄은 이름표(「랭킹」)와 같은 밝기(종이색 .8)이고 안내 줄은 순위 줄 글자와 같은 크기(fs-16) — 작고 흐려 안 보였다(3.5 사용자 지적)', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'failed' } });
+    const note = getComputedStyle(q('.hud-cr__note'));
+    const rank = getComputedStyle(q('.ol-rank__text'));
+    expect(note.color).toBe('rgba(244, 245, 241, 0.8)');
+    expect(rank.color).toBe('rgba(244, 245, 241, 0.8)');
+    expect(note.fontSize).toBe(rank.fontSize);
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    expect(getComputedStyle(q('.ol-rank__label')).color, '이름표와 같은 값').toBe('rgba(244, 245, 241, 0.8)');
   });
 
   it('확인 중: 「랭킹」 + 숫자 자리의 빈 막대(숫자 없음)', () => {
