@@ -88,11 +88,12 @@ const OUT: Board = { top: TOP, above: row(36, { nickname: '해안도로' }), me:
 describe('LeaderboardView — 내 바로 위 줄(1-c)', () => {
   const nicks = (v: LeaderboardView): string[] => v.rows.map((r) => r.querySelector('.ol-lb__nick')!.textContent ?? '');
 
-  it('37위: 10명 → 「⋮」 → 36위 → 37위(나). 그린 줄(rows)은 고를 줄 목록(pickLines)과 같은 차례', () => {
+  it('37위: 10명 → 「⋮」 → 36위 → 37위(나). 그린 줄(rows)과 그 줄 값(lines)은 고를 줄 목록(pickLines)과 같은 차례', () => {
     const v = mount(OUT);
     const order = [...v.el.querySelectorAll('.ol-lb__table > *')].map((e) => (e.classList.contains('ol-lb__more') ? '⋮' : (e.querySelector('.ol-lb__nick')?.textContent ?? 'cols')));
     expect(order).toEqual(['cols', ...TOP.map((r) => r.nickname), '⋮', '해안도로', '달리는거북이']);
     expect(nicks(v)).toEqual(pickLines(boardView(OUT)).map((l) => l.nickname));
+    expect(v.lines).toEqual(pickLines(boardView(OUT)));
     expect(v.rows.at(-1)!.classList.contains('is-me')).toBe(true);
   });
 
@@ -126,11 +127,11 @@ describe('LeaderboardView — 내 바로 위 줄(1-c)', () => {
   it('빈 막대 · 빈 순위표 · 못 불러옴이면 고를 줄이 없다', () => {
     const v = mount(OUT, () => {});
     v.set({ ...data(OUT), state: { kind: 'loading' } });
-    expect(v.rows).toEqual([]);
+    expect([v.rows, v.lines]).toEqual([[], []]);
     v.set({ ...data(OUT), state: { kind: 'error' } });
-    expect(v.rows).toEqual([]);
+    expect([v.rows, v.lines]).toEqual([[], []]);
     v.set(data({ top: [], total: 0 }));
-    expect(v.rows).toEqual([]);
+    expect([v.rows, v.lines]).toEqual([[], []]);
   });
 });
 

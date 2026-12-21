@@ -121,6 +121,8 @@ export class LeaderboardView {
   retry: HTMLButtonElement | null = null;
   /** 그린 순위표 줄(고를 줄 목록 pickLines와 같은 차례 — onPick이 있으면 포커스 대상). 순위표가 아니면(빈 막대 · 빈 순위표 · 못 불러옴) 비었다. */
   rows: HTMLElement[] = [];
+  /** rows 각 줄의 값(같은 차례 — rows[i]가 lines[i]). 순위표가 아니면 비었다. */
+  lines: BoardLine[] = [];
 
   constructor(parent: Element, on: LeaderboardHandlers) {
     this.on = on;
@@ -159,6 +161,7 @@ export class LeaderboardView {
     this.body.replaceChildren();
     this.retry = null;
     this.rows = [];
+    this.lines = [];
     this.el.dataset.state = d.state.kind;
     if (d.still) this.el.dataset.still = '';
     else delete this.el.dataset.still;
@@ -190,6 +193,7 @@ export class LeaderboardView {
     const { view } = s;
     const top = view.lines.length;
     const lines = pickLines(view);
+    this.lines = lines;
     lines.forEach((l, i) => {
       if (i === top && view.skipped) {
         const gap = h('div', 'ol-lb__more', table);

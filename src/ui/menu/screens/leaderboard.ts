@@ -8,7 +8,7 @@ import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { TRACK_MAP_H } from '../../kit/parts';
 import type { Prompt } from '../../kit/promptBar';
-import { boardView, firstPick, pickLines, type BoardLine, type ClassTab } from '../../online/boardModel';
+import { boardView, firstPick, type BoardLine, type ClassTab } from '../../online/boardModel';
 import { LeaderboardView, type BoardState } from '../../online/leaderboardView';
 import type { ScreenRender } from '../types';
 import { backPrompt, isSelectKey } from './common';
@@ -81,10 +81,8 @@ export const leaderboard: ScreenRender = (ctx, root) => {
 
   const place = h('div', 'ol-lb-place k-enter', root);
   const view = new LeaderboardView(place, { onTab: (t) => select(t), onRetry: () => load(), onPick: (l) => pick(l) });
-  /** 그린 순위표의 고를 줄(view.rows와 같은 차례). 순위표가 아니면 비었다. */
-  let lines: BoardLine[] = [];
 
-  const bar = (): Bar => (state.kind === 'error' ? 'error' : lines.length > 1 ? 'pick' : 'none');
+  const bar = (): Bar => (state.kind === 'error' ? 'error' : view.lines.length > 1 ? 'pick' : 'none');
   const prompts = (): Prompt[] => {
     const now = bar();
     return [
@@ -100,17 +98,17 @@ export const leaderboard: ScreenRender = (ctx, root) => {
   /** 그린다. still = 보던 판을 바꿔 그린다(다시 물은 답) — 줄이 다시 떠오르지 않게(표 전체가 깜빡인다), 포커스는 보던 사람에. */
   const draw = (still = false): void => {
     const cur = ctx.focus.current;
-    const was = still && cur ? lines[view.rows.indexOf(cur)]?.nickname : undefined;
+    const was = still && cur ? view.lines[view.rows.indexOf(cur)]?.nickname : undefined;
     view.set({ track: head, surface, tab, state, still });
-    lines = state.kind === 'board' ? pickLines(state.view) : [];
     // 못 불러옴이면 다시 불러오기에, 순위표면 고를 줄에(보던 사람 · 아니면 처음 포커스 규칙) 흰 판. 그 밖이면 사라진 줄·단추에서 판을 걷는다.
     if (state.kind === 'error' && view.retry) ctx.focus.focus(view.retry, { instant: true });
-    else if (state.kind === 'board' && lines.length > 0) {
-      const at = lines.findIndex((l) => l.nickname === was);
+    else if (state.kind === 'board' && view.lines.length > 0) {
+      const at = view.lines.findIndex((l) => l.nickname === was);
       ctx.focus.focus(view.rows[at >= 0 ? at : firstPick(state.view)] ?? null, { instant: true });
     } else ctx.focus.refresh();
-    if (bar() !== shownBar) {
-      shownBar = bar();
+    const now = bar();
+    if (now !== shownBar) {
+      shownBar = now;
       ctx.setPrompts(prompts());
     }
   };
