@@ -8,6 +8,22 @@ export const CACHE = join(ROOT, '.assets-cache');
 export const OUT = join(ROOT, 'public', 'assets');
 const CREDITS = join(OUT, 'credits.json');
 
+/**
+ * 배포용 텍스처 화질(2026-12-20 다시 압축 — docs/plans/2026-12-20-boot-loading-screen.md 「4차」).
+ * 느린 망에서 첫 화면 전에 받는 양을 줄이려고 법선·ORM을 85로 낮췄다. 아스팔트 색은 잡음 같은 결이라 80에서도
+ * 눈에 띄는 차이가 적고, 나머지 색은 다시 구워도 거의 줄지 않아 그대로 86이다.
+ */
+export const DELIVERY_Q = { color: 86, asphaltColor: 80, normal: 85, orm: 85, emit: 85, treesColor: 80 };
+
+/**
+ * 배포용 JPEG 옵션. 기준선(baseline) JPEG에 trellis 양자화·허프만 최적화를 켠다 — 같은 화질에서 약 14% 작고 풀기 시간은 같다.
+ * sharp의 `mozjpeg: true`는 점진(progressive) JPEG을 강제해 브라우저 풀기가 약 1.7배 느려지므로 쓰지 않는다
+ * (텍스처는 주 스레드에서 풀린다 — 빠른 망에서는 바이트보다 CPU가 첫 화면을 막는다).
+ */
+export function jpegOut(quality, chromaSubsampling = '4:2:0') {
+  return { quality, chromaSubsampling, trellisQuantisation: true, overshootDeringing: true, optimiseCoding: true, progressive: false };
+}
+
 export function ensureDir(path) {
   mkdirSync(path, { recursive: true });
   return path;

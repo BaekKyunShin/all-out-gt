@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
-import { CACHE, OUT, ROOT, addCredit, download, ensureDir, getJson, polyHavenAuthors } from './lib.mjs';
+import { CACHE, DELIVERY_Q, OUT, ROOT, addCredit, download, ensureDir, getJson, polyHavenAuthors } from './lib.mjs';
 
 /** 게임 종 목록. scale = 원본 모델 → 게임 크기 배율(배치의 무작위 배율이 그 위에 곱해진다). */
 const SPECIES = [
@@ -208,7 +208,7 @@ try {
 
 const outDir = ensureDir(join(OUT, 'trees'));
 await sharp(colorAtlas, { raw: { width: W, height: Hpx, channels: 4 } })
-  .webp({ quality: 90, alphaQuality: 100, smartSubsample: true, effort: 6 })
+  .webp({ quality: DELIVERY_Q.treesColor, alphaQuality: 100, smartSubsample: true, effort: 6 })
   .toFile(join(outDir, 'trees_color.webp'));
 // 노멀·차폐는 색보다 덜 세밀해도 되므로 반 해상도(용량 ↓). 채널끼리 섞이지 않게 색차 축소 없이.
 const atlasAlpha = new Uint8Array(W * Hpx);

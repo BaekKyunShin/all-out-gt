@@ -5,7 +5,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import sharp from 'sharp';
-import { CACHE, OUT, ROOT, addCredit, download, ensureDir } from './lib.mjs';
+import { CACHE, DELIVERY_Q, OUT, ROOT, addCredit, download, ensureDir, jpegOut } from './lib.mjs';
 
 const SIZE = 1024;
 
@@ -45,8 +45,8 @@ const meta = [];
 for (const f of FACADES) {
   const day = await fetchSet(f.id);
   const base = join(outDir, f.key);
-  await sharp(day('Color')).resize(SIZE, SIZE).jpeg({ quality: 86 }).toFile(`${base}_color.jpg`);
-  await sharp(day('NormalGL')).resize(SIZE, SIZE).jpeg({ quality: 90 }).toFile(`${base}_normal.jpg`);
+  await sharp(day('Color')).resize(SIZE, SIZE).jpeg(jpegOut(DELIVERY_Q.color)).toFile(`${base}_color.jpg`);
+  await sharp(day('NormalGL')).resize(SIZE, SIZE).jpeg(jpegOut(DELIVERY_Q.normal)).toFile(`${base}_normal.jpg`);
   const ao = await gray(day('AmbientOcclusion'), 255);
   const rough = await gray(day('Roughness'), 200);
   const metal = await gray(day('Metalness'), 0);
@@ -56,7 +56,7 @@ for (const f of FACADES) {
     orm[i * 3 + 1] = rough[i];
     orm[i * 3 + 2] = metal[i];
   }
-  await sharp(orm, { raw: { width: SIZE, height: SIZE, channels: 3 } }).jpeg({ quality: 90 }).toFile(`${base}_orm.jpg`);
+  await sharp(orm, { raw: { width: SIZE, height: SIZE, channels: 3 } }).jpeg(jpegOut(DELIVERY_Q.orm)).toFile(`${base}_orm.jpg`);
 
   // 밤 창문 불빛
   let emit;
@@ -84,7 +84,7 @@ for (const f of FACADES) {
       emit[i * 3 + 2] = Math.round(w * 0.78);
     }
   }
-  await sharp(emit, { raw: { width: SIZE, height: SIZE, channels: 3 } }).jpeg({ quality: 85 }).toFile(`${base}_emit.jpg`);
+  await sharp(emit, { raw: { width: SIZE, height: SIZE, channels: 3 } }).jpeg(jpegOut(DELIVERY_Q.emit)).toFile(`${base}_emit.jpg`);
 
   meta.push({ key: f.key, id: f.id, night: f.night ?? null, tile: f.tile, window: f.window });
   for (const id of [f.id, f.night].filter(Boolean)) {
