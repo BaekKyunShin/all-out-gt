@@ -5,11 +5,12 @@
  */
 .ol-lb {
   --row-pad: calc(16 * var(--u));
-  --row-h: max(28px, calc(44 * var(--u)));
+  /* 42u: 가장 긴 순위표(10줄 + ⋮ + 바로 위 + 내 줄 — 1-c)가 1280×720에서도 조작 안내 줄 위에서 끝나게(44u면 2px 겹친다). */
+  --row-h: max(28px, calc(42 * var(--u)));
   /* 열 이름 줄의 높이(아래 여백·헤어라인 포함 — 전역 box-sizing: border-box. 표 자리 높이를 정해 두려고 — 아래 .ol-lb__body)와 그 안의 아래 여백. */
   --cols-h: max(26px, calc(32 * var(--u)));
   --cols-pad: calc(10 * var(--u));
-  /* 10위 밖 내 줄 앞의 「⋮」 줄 높이. */
+  /* 건너뛴 순위(10위와 바로 위 줄 사이)의 「⋮」 줄 높이. */
   --more-h: max(14px, calc(22 * var(--u)));
   position: relative;
   box-sizing: border-box;
@@ -26,13 +27,13 @@
 }
 
 /*
- * 표 자리: 늘 「열 이름 + 10줄 + ⋮ + 내 줄」 높이(가장 긴 순위표)로 고정 — 줄이 적으면 아래는 판 바탕만(표는 위에 붙는다).
- * 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴이어도 판이 출렁이지 않는다(5.8 검토).
+ * 표 자리: 늘 「열 이름 + 10줄 + ⋮ + 바로 위 + 내 줄」 높이(가장 긴 순위표 — 37위면 36위 줄이 내 줄 앞에 선다, 1-c)로 고정 —
+ * 줄이 적으면 아래는 판 바탕만(표는 위에 붙는다). 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴이어도 판이 출렁이지 않는다(5.8 검토).
  */
 .ol-lb__body {
   display: flex;
   flex-direction: column;
-  min-height: calc(var(--cols-h) + 11 * var(--row-h) + var(--more-h));
+  min-height: calc(var(--cols-h) + 12 * var(--row-h) + var(--more-h));
 }
 
 /* ── 머리: 트랙(지도 · 이름 · 노면 · 인원) │ 등급 탭 ─────────────────────── */
@@ -83,7 +84,7 @@
 
 /*
  * ── 표: 순위 │ 닉네임 │ 차 │ 기록 │ 차이 ──
- * 줄은 표의 열을 물려받는다(subgrid — 레이스 결과표와 같은 방법). 줄의 좌우 여백(내 줄 흰 판의 안쪽 여백)은 물려받은 양끝 칸에서
+ * 줄은 표의 열을 물려받는다(subgrid — 레이스 결과표와 같은 방법). 줄의 좌우 여백(내 줄 옅은 판 · 포커스 흰 판의 안쪽 여백)은 물려받은 양끝 칸에서
  * 빠지므로 양끝 칸에 그만큼 더해 둔다. 숫자 열(기록·차이)은 오른쪽 끝을 맞춘다.
  */
 .ol-lb__table {
@@ -246,11 +247,13 @@
   color: var(--mute);
 }
 
-/* ── 내 줄: 흰 판(레이스 결과표의 내 줄과 같다). 보라는 흰 바탕에서도 읽히게 짙게 ── */
+/*
+ * ── 내 줄: 옅은 판 + 굵은 글자. 흰 판은 포커스 하나뿐이라(줄을 고르는 화면 — 1-c) 내 줄은 흰 판이 아니다 ──
+ * 순위·닉네임·시각을 굵게(700), 판은 흰빛 12%(흐린 유리 판 위에서 한 줄이 떠 보이는 만큼). 위아래 헤어라인은 판이 대신한다.
+ */
 .ol-lb__row.is-me {
-  background: var(--paper);
+  background: rgba(var(--paper-rgb), 0.12);
   box-shadow: none;
-  color: var(--ink);
 }
 
 .ol-lb__row.is-me + .ol-lb__row {
@@ -259,22 +262,35 @@
 
 .ol-lb__row.is-me :is(.ol-lb__rank, .ol-lb__nick, .ol-lb__time) {
   font-weight: 700;
+  color: var(--paper);
+}
+
+/*
+ * ── 포커스한 줄: 흰 판(킷 FocusScope가 밑에 깐다) 위 먹색 글자. 보라는 흰 바탕에서도 읽히게 짙게 ──
+ * 내 줄의 옅은 판·줄 사이 헤어라인은 걷는다(흰 판이 그 자리다).
+ */
+.ol-lb__row.is-focus {
+  background: none;
+  box-shadow: none;
+}
+
+.ol-lb__row.is-focus + .ol-lb__row {
+  box-shadow: none;
+}
+
+.ol-lb__row.is-focus :is(.ol-lb__rank, .ol-lb__nick, .ol-lb__time) {
   color: var(--ink);
 }
 
-.ol-lb__row.is-me :is(.ol-lb__carname, .ol-lb__gap) {
+.ol-lb__row.is-focus :is(.ol-lb__carname, .ol-lb__gap, .ol-cls) {
   color: rgba(var(--ink-rgb), 0.74);
 }
 
-.ol-lb__row.is-me .ol-cls {
-  color: rgba(var(--ink-rgb), 0.74);
-}
-
-.ol-lb__row.is-me .ol-lb__time.is-leader {
+.ol-lb__row.is-focus .ol-lb__time.is-leader {
   color: var(--best-ink);
 }
 
-/* 10위 밖의 내 줄 앞: 건너뛴 줄들 */
+/* 상위 줄과 아래 줄(바로 위 · 내 줄) 사이: 건너뛴 순위들 */
 .ol-lb__more {
   height: var(--more-h);
   font-size: var(--fs-16);

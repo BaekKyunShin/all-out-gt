@@ -46,8 +46,13 @@ const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 const NICKS = ['Kairo', '새벽질주', 'apex_hunter', '레드라인', 'NightOwl', '코너킹', '바다바람', 'Hayabusa', '드리프트장인', 'slipstream'];
 const row = (rank: number, nickname: string, lapMs: number, me = false): BoardRow => ({ rank, nickname, lapMs, carId: 'porsche-911-gt3-rs', assists: 1, me });
-/** 10명 + 내 기록(37위 — 10위 밖). */
-const TEN_AND_ME: Board = { top: NICKS.map((n, i) => row(i + 1, n, 91_482 + i * 250)), me: row(37, '달리는거북이', 95_402, true), total: 1284 };
+/** 10명 + 내 바로 위(36위) + 내 기록(37위 — 10위 밖). 가장 긴 순위표다. */
+const TEN_AND_ME: Board = {
+  top: NICKS.map((n, i) => row(i + 1, n, 91_482 + i * 250)),
+  above: row(36, '해안도로', 95_189),
+  me: row(37, '달리는거북이', 95_402, true),
+  total: 1284,
+};
 const TEN: Board = { top: TEN_AND_ME.top, total: 1284 };
 const ok = (value: Board): ApiResult<Board> => ({ ok: true, value });
 
@@ -140,12 +145,12 @@ describe('랭킹 — 여는 길', () => {
 });
 
 describe('랭킹 — 순위표', () => {
-  it('답이 오면 10명 + 10위 밖 내 줄(「⋮」 뒤), 노면 옆에 인원', async () => {
+  it('답이 오면 10명 + 「⋮」 + 내 바로 위 + 10위 밖 내 줄, 노면 옆에 인원', async () => {
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
     expect(skeleton()).toBe(0);
-    expect(lines()).toEqual([...NICKS, '달리는거북이']);
+    expect(lines()).toEqual([...NICKS, '해안도로', '달리는거북이']);
     expect(m.$('.ol-lb__row.is-me .ol-lb__rank')?.textContent).toBe('37');
     expect(m.$('.ol-lb__more')).not.toBeNull();
     expect(sub()).toBe('마른 노면 · 1,284명');
@@ -173,7 +178,7 @@ describe('랭킹 — 판 높이', () => {
     [1920, 1080],
     [1280, 720],
     [1024, 768],
-  ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 보는 동안 로그아웃해 내 줄이 없어도 같다)', async (w, hgt) => {
+  ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + ⋮ + 바로 위 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 보는 동안 로그아웃해 내 줄이 없어도 같다)', async (w, hgt) => {
     await page.viewport(w, hgt);
     try {
       openFromMain();
@@ -196,7 +201,7 @@ describe('랭킹 — 판 높이', () => {
       api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
       const outOne = await height();
       expect({ loading, two, empty, failed, outTen, outOne }).toEqual({ loading: full, two: full, empty: full, failed: full, outTen: full, outOne: full });
-      // 고정 높이는 가장 긴 표(10줄 + ⋮ + 내 줄)와 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
+      // 고정 높이는 가장 긴 표(10줄 + ⋮ + 바로 위 + 내 줄)와 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
       account.set({ id: 1, nickname: '달리는거북이' });
       api.last.answer(ok(TEN_AND_ME));
       await height();
@@ -204,6 +209,8 @@ describe('랭킹 — 판 높이', () => {
       // 줄이 적으면 아래는 판 바탕만: 표는 위에 붙는다(머리 바로 아래).
       const head = m.$('.ol-lb__head')!.getBoundingClientRect();
       expect(m.$('.ol-lb__table')!.getBoundingClientRect().top - head.bottom).toBeLessThan(2);
+      // 가장 긴 표여도 판은 조작 안내 줄 위에서 끝난다(1280×720이 가장 빠듯하다).
+      expect(m.$('.mn-bar')!.getBoundingClientRect().top - m.$('.ol-lb')!.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(8);
     } finally {
       await page.viewport(1280, 720);
     }

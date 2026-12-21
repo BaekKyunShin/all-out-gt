@@ -3,6 +3,7 @@ import type { Weather } from '../../../data/conditions';
 import { isChallengeTrack, trackById } from '../../../data/tracks';
 import type { BoardCourse, BoardQuery } from '../../../online/api';
 import type { GhostStore } from '../../../save/ghostStore';
+import type { Prompt } from '../../kit/promptBar';
 import { CLASS_TABS, type ClassTab } from '../../online/boardModel';
 
 /**
@@ -16,6 +17,13 @@ export function boardQuery(course: BoardCourse, tab: ClassTab): BoardQuery {
   if (tab !== 'all') q.carClass = tab;
   return q;
 }
+
+/**
+ * 줄을 골라 겨루기(1-c 설계 2-1 — 초안, 시안 lab/leaderboard.html 「상대 겨루기」): 조작 안내 줄의 두 칸. 남의 줄의 Enter는 그 사람과,
+ * 내 줄의 Enter는 내 최고 기록과 겨룬다(같은 낱말).
+ */
+export const PICK_MOVE: Prompt = { keys: ['↑', '↓'], label: '고르기' };
+export const PICK_ENTER: Prompt = { keys: ['Enter'], label: '겨루기' };
 
 /** 등급 탭 ←→(Q/E): 전체 · S · A · B 차례로 옮기고 끝에서 멈춘다(메뉴의 좌우는 돌지 않는다). 끝이면 undefined. */
 export function stepTab(tab: ClassTab, dir: -1 | 1): ClassTab | undefined {

@@ -3,7 +3,7 @@ import type { CarClass } from '../../sim/vehicle/types';
 import { RELOAD_LABEL } from '../copy';
 import { h } from '../kit/dom';
 import { button, trackHead, type TrackHeadData } from '../kit/parts';
-import { CLASS_TABS, type BoardLine, type BoardView, type ClassTab } from './boardModel';
+import { CLASS_TABS, pickLines, type BoardLine, type BoardView, type ClassTab } from './boardModel';
 import { medal } from './medal';
 
 /**
@@ -13,12 +13,13 @@ import { medal } from './medal';
  * 순위표 한 줄 = 순위 · 닉네임 · 차(등급 + 짧은 이름) · 시각 · 1위와의 차이. 숫자 열은 오른쪽 끝에 맞춘다(레이스 결과표와 같다).
  * 주행 보조 단계는 보이지 않는다(사용자 결정 2026-12-13).
  * 등급은 「전체」 탭에서만 차 이름 앞에 넓은 글꼴 글자 하나로(테두리 없이 — 키캡처럼 보이지 않게). 등급 탭(S·A·B)에서는 뺀다.
- * - 내 줄은 흰 판(레이스 결과표의 내 줄과 같다) + aria-current. 이 화면에서 흰 판은 그것 하나 — 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
+ * - 줄을 고를 수 있으면(onPick — 1-c 설계 2-1: 남의 줄은 상대로, 내 줄은 내 최고 기록과) 줄마다 포커스 대상이고 포커스는 흰 판(킷 그대로).
+ *   그래서 내 줄은 흰 판이 아니라 옅은 판 + 굵은 글자다(흰 판은 늘 포커스 하나 — 내 줄에 포커스가 오면 옅은 판 대신 흰 판). 내 줄은 화면 읽기에도 aria-current로 알린다. 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
  * - 순위 숫자는 오른쪽 끝을 맞추고, 1~3위는 그 숫자 왼쪽에 금·은·동 메달(숫자와 겹치지 않게 — medal.ts, 사용자 결정 2026-12-13).
  *   1위 시각은 전체 최고 보라.
- * - 내가 10위 밖이면 「⋮」 줄 뒤에 내 줄.
+ * - 내가 10위 밖이면 맨 아래에 내 줄, 내가 12위 밖이면 그 앞에 내 바로 위 줄(서버 Board.above). 상위 줄과 그 줄들 사이에 건너뛴 순위가 있으면 「⋮」 줄.
  * - 불러오는 동안은 같은 짜임의 빈 막대 열 줄. 빈 순위표·못 불러옴은 표 자리 가운데에 한 줄(못 불러옴은 다시 불러오기 단추).
- *   표 자리 높이는 늘 가장 긴 순위표(10줄 + ⋮ + 내 줄)와 같다 — 탭을 오가도·줄이 적어도 판 높이가 그대로다(leaderboard.css `.ol-lb__body`).
+ *   표 자리 높이는 늘 가장 긴 순위표(10줄 + ⋮ + 바로 위 + 내 줄)와 같다 — 탭을 오가도·줄이 적어도 판 높이가 그대로다(leaderboard.css `.ol-lb__body`).
  * 닉네임은 글자(textContent)로만 넣는다(설계 6절).
  */
 
@@ -38,6 +39,8 @@ export interface LeaderboardData {
 export interface LeaderboardHandlers {
   onTab(tab: ClassTab): void;
   onRetry(): void;
+  /** 줄을 골랐다(클릭 · 포커스한 줄에서 Enter — 메뉴의 공통 선택이 누른다). 주면 줄마다 포커스 대상(.k-f)이고, 없으면 읽는 표. */
+  onPick?(line: BoardLine): void;
 }
 
 const COLS: readonly string[] = ['순위', '닉네임', '차', '기록', '차이'];
@@ -49,11 +52,17 @@ function classMark(parent: Element, c: CarClass | undefined): void {
   h('span', 'ol-cls k-wide', parent, c).setAttribute('aria-label', `${c} 등급`);
 }
 
-function boardLine(parent: Element, l: BoardLine): HTMLElement {
+function boardLine(parent: Element, l: BoardLine, onPick: ((line: BoardLine) => void) | undefined): HTMLElement {
   const row = h('div', `ol-lb__row${l.me ? ' is-me' : ''}${l.podium ? ' is-podium' : ''}`, parent);
   row.setAttribute('role', 'row');
-  // 내 줄의 흰 판은 눈에만 보인다 — 화면 읽기에도 「현재 항목」으로 알린다.
+  // 내 줄의 판은 눈에만 보인다 — 화면 읽기에도 「현재 항목」으로 알린다.
   if (l.me) row.setAttribute('aria-current', 'true');
+  if (onPick) {
+    // 포커스는 방향키(FocusScope)로만 옮긴다 — 브라우저 Tab 순서에는 넣지 않는다(다른 메뉴 부품과 같다).
+    row.classList.add('k-f');
+    row.tabIndex = -1;
+    row.addEventListener('click', () => onPick(l));
+  }
   if (l.podium) row.dataset.place = String(l.podium);
   const cell = (cls: string, text?: string): HTMLElement => {
     const c = h('span', `ol-lb__c ${cls}`, row, text);
@@ -96,6 +105,8 @@ export class LeaderboardView {
   private readonly on: LeaderboardHandlers;
   /** 못 불러옴 상태의 다시 불러오기 단추(포커스 대상). 다른 상태면 null. */
   retry: HTMLButtonElement | null = null;
+  /** 그린 순위표 줄(고를 줄 목록 pickLines와 같은 차례 — onPick이 있으면 포커스 대상). 순위표가 아니면(빈 막대 · 빈 순위표 · 못 불러옴) 비었다. */
+  rows: HTMLElement[] = [];
 
   constructor(parent: Element, on: LeaderboardHandlers) {
     this.on = on;
@@ -131,6 +142,7 @@ export class LeaderboardView {
 
     this.body.replaceChildren();
     this.retry = null;
+    this.rows = [];
     this.el.dataset.state = d.state.kind;
     if (d.still) this.el.dataset.still = '';
     else delete this.el.dataset.still;
@@ -159,12 +171,15 @@ export class LeaderboardView {
       return;
     }
     this.el.removeAttribute('aria-busy');
-    s.view.lines.forEach((l) => boardLine(table, l));
-    if (s.view.meBelow) {
-      const gap = h('div', 'ol-lb__more', table);
-      gap.setAttribute('aria-hidden', 'true');
-      h('span', 'ol-lb__dots', gap, '⋮');
-      boardLine(table, s.view.meBelow);
-    }
+    const { view } = s;
+    const top = view.lines.length;
+    pickLines(view).forEach((l, i) => {
+      if (i === top && view.skipped) {
+        const gap = h('div', 'ol-lb__more', table);
+        gap.setAttribute('aria-hidden', 'true');
+        h('span', 'ol-lb__dots', gap, '⋮');
+      }
+      this.rows.push(boardLine(table, l, this.on.onPick));
+    });
   }
 }
