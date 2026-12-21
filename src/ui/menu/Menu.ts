@@ -54,6 +54,13 @@ const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
 /** 이 화면에 닿으면 이력을 비운다(메뉴의 출발점). */
 const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
 
+/**
+ * 기록 도전 밖: 이 화면에 닿으면 고른 상대를 지운다 — 이번 도전이 끝났다(1-c 설계 2-2). 설정 Esc → 메인 · 기록 화면에서 연 설정의 Esc ·
+ * 일시정지 「메뉴로」가 모두 여기를 지난다. 차고 · 랭킹 · 결과 · 일시정지 · 계정 · 품질 안내는 도전 안에서도 오가므로 남긴다
+ * (그 밖의 화면은 메인을 거쳐야 닿는다). 코스를 바꿀 때 지우는 것은 설정 화면.
+ */
+const OUTSIDE_CHALLENGE: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main', 'records']);
+
 /** 조용히 다시 그리기 전 화면에서 적어 두는 것: 스크롤 영역(.k-scroll)의 자리(차례대로)와 보이던 트랙 머리 지도(이름). */
 interface Still {
   scroll: readonly number[];
@@ -269,6 +276,8 @@ export class Menu {
     if (HOME.has(screen) || screen === 'setup') this.preparing = 'race';
     else if (screen === 'challenge') this.preparing = 'challenge';
     this.dropView();
+    // 앞 화면(설정)을 치운 뒤에 — 사라질 목표 줄을 다시 그리지 않게.
+    if (OUTSIDE_CHALLENGE.has(screen)) this.on.online?.rival.choose(undefined);
     // 새 화면은 포커스 없이 그린다: 앞 화면(조용히 다시 그리면 같은 화면의 옛 줄)의 포커스가 새 화면이 처음 거는 안내 줄을 정하지 않게.
     // 포커스는 그린 뒤 reset이 두고(focusin), 화면은 그것을 따라 안내 줄을 고친다 — 포커스를 두지 않으면 안내 줄도 포커스 없는 꼴 그대로다.
     this.focus.clear();

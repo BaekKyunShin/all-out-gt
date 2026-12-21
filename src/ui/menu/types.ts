@@ -166,7 +166,7 @@ export interface MenuOnline {
   /**
    * 기록 도전에서 겨룰 상대(남의 기록 — App: Game.rival 그대로): 랭킹에서 줄을 고르면 choose(받기 · 되살리기를 시작한다, undefined = 지움 · 내 최고 기록과
    * 겨룸), 설정 화면의 목표 줄은 view(지금 고른 상대와 그 상태)를 그리고 subscribe로 바뀔 때마다 다시 그린다(돌려준 함수로 끊는다).
-   * 계정이 바뀌면 App이 지운다.
+   * 지우는 때: 설정 화면에서 사람이 코스(트랙 · 날씨의 노면)를 바꿀 때, 메뉴가 기록 도전 밖(메인 · 타이틀 · 기록 화면)에 닿을 때, 계정이 바뀔 때(App).
    */
   readonly rival: {
     choose(c: RivalChoice | undefined): void;

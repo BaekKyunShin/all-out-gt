@@ -16,7 +16,7 @@ import { FocusScope } from '../../kit/focus';
 import { stagger } from '../../kit/parts';
 import { Menu, PAINTS, type MenuContext, type MenuHandlers, type MenuOnline, type MenuScreen, type ScreenHandle } from '../Menu';
 import type { MenuRecords, RivalView } from '../types';
-import { memberAccount, raceAt, testRace } from './screenTestKit';
+import { memberAccount, raceAt, testRace, testRival, type TestRival } from './screenTestKit';
 import { createSetup } from './setup';
 import { icon, type IconName } from './setupIcons';
 
@@ -732,7 +732,7 @@ describe('기록 도전 설정 — 목표 줄', () => {
   });
 });
 
-describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 — 바뀔 때 다시 그리기 · 지우는 때는 Task 3.4)', () => {
+describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-2·2-3: 그리기 · 바뀔 때 다시 그리기 · 지우는 때)', () => {
   const goal = (): string => text('.mn-setup__goal-v');
   const notes = (): string[] => all('.mn-setup__goal-note').map((n) => n.textContent ?? '');
   const warns = (): string[] => all('.mn-setup__goal .mn-setup__goal-note.is-warn').map((n) => n.textContent ?? '');
@@ -741,8 +741,8 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 �
   const BEST = 'rgb(180, 92, 255)';
   const CAUTION = 'rgb(255, 210, 63)';
   const CHOICE = { trackId: 'coast', surface: 'dry' as const, nickname: '달리는거북이', lapMs: 72_420.4 };
-  /** 지금 고른 상대가 view인 온라인 기록판(그 밖은 쓰지 않는다). */
-  function withRival(view: RivalView | undefined): MenuOnline {
+  /** 지금 고른 상대가 view인 온라인 기록판(그 밖은 쓰지 않는다). rival을 주면 그것이 게임의 상대(고르기 · 알림 — testRival). */
+  function withRival(view: RivalView | undefined, rival: MenuOnline['rival'] = { choose: () => {}, view: () => view, subscribe: () => () => {} }): MenuOnline {
     const never = <T,>(): Promise<T> => new Promise<T>(() => {});
     return {
       api: { nickname: never, signup: never, login: never, logout: never, deleteAccount: never, board: never },
@@ -753,7 +753,7 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 �
       onResult: () => () => {},
       challengeCourse: () => undefined,
       onUploaded: () => () => {},
-      rival: { choose: () => {}, view: () => view, subscribe: () => () => {} },
+      rival,
     };
   }
   /** 내 최고 기록(1:32.410 — 이 칸)이 있는 사본. */
@@ -845,12 +845,13 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 �
     });
   }
 
-  it('다른 코스(노면)를 고른 상대는 이 설정의 목표가 아니다 — 날씨를 그 노면으로 바꾸면 그 상대', async () => {
-    openChallenge(undefined, mine(), withRival({ choice: { ...CHOICE, surface: 'wet' }, state: 'ready', name: '달리는거북이', lapMs: 79_001, carId: 'mclaren-720s' }));
+  it('다른 코스(노면)를 고른 상대는 이 설정의 목표가 아니다(내 최고 기록) — 날씨를 그 노면으로 바꿔도 사람이 코스를 바꾼 것이라 지운다', async () => {
+    const live = testRival({ choice: { ...CHOICE, surface: 'wet' }, state: 'ready', name: '달리는거북이', lapMs: 79_001, carId: 'mclaren-720s' });
+    openChallenge(undefined, mine(), withRival(undefined, live.rival));
     expect(goal()).toBe('1:32.410');
     await userEvent.click(option('날씨', '비'));
-    expect(goal()).toBe('1:19.001');
-    expect(notes()).toEqual(['달리는거북이 · 720S']);
+    expect(live.chosen).toEqual([undefined]);
+    expect(goal()).toBe('이번 주행이 첫 기록이 됩니다');
   });
 
   it('상대가 없으면 지금과 같다(내 최고 기록 — 보라 · 경고 없음)', () => {
@@ -858,6 +859,80 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-3: 그리기 �
     expect(goal()).toBe('1:32.410');
     expect(color('.mn-setup__goal-v')).toBe(BEST);
     expect(warns()).toEqual([]);
+  });
+
+  const READY: RivalView = { choice: CHOICE, state: 'ready', name: '달리는거북이', lapMs: 72_420.4, carId: 'ferrari-812-competizione' };
+  /** 게임의 상대(testRival — 고르기 · 알림)가 있는 기록 도전 설정. 내 최고 기록은 1:32.410(이 칸). */
+  const openLive = (view?: RivalView): { live: TestRival; save: SaveStore } => {
+    const live = testRival(view);
+    const { save } = openChallenge(undefined, mine(), withRival(undefined, live.rival));
+    return { live, save };
+  };
+
+  it('상대 상태가 바뀌면(subscribe) 목표 줄만 다시 그린다: 받는 중 → 준비 → 못 받음 — 포커스는 그 자리 그대로', async () => {
+    const { live } = openLive({ choice: CHOICE, state: 'loading', name: '달리는거북이' });
+    expect(q('.mn-setup__goal-v').querySelector('.k-skel')).not.toBeNull();
+    await press('{ArrowUp}');
+    const at = focused();
+    expect(at?.textContent).toBe('맑음');
+    live.set(READY);
+    expect(goal()).toBe('1:12.420');
+    expect(notes()).toEqual(['달리는거북이 · Ferrari 812']);
+    expect(q('.mn-setup__goal-body').hasAttribute('aria-busy')).toBe(false);
+    expect(focused()).toBe(at);
+    live.set({ choice: CHOICE, state: 'failed', name: '달리는거북이' });
+    expect(goal()).toBe('1:32.410');
+    expect(warns()).toEqual(['상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다']);
+    expect(focused()).toBe(at);
+    // 지우면(랭킹에서 내 줄 · 계정이 바뀜) 내 최고 기록 그대로
+    live.set(undefined);
+    expect(goal()).toBe('1:32.410');
+    expect(warns()).toEqual([]);
+    expect(q('.mn-setup__goal-body').classList.contains('is-rival')).toBe(false);
+  });
+
+  it('화면이 닫히면 그만 듣는다(차고에 갔다 오면 다시 하나만)', async () => {
+    const { live } = openLive(READY);
+    expect(live.listening).toBe(1);
+    const menu = menus.at(-1)!;
+    menu.go('garage');
+    expect(live.listening).toBe(0);
+    await press('{Escape}');
+    expect(root().dataset.screen).toBe('challenge');
+    expect(live.listening).toBe(1);
+    menu.hide();
+    expect(live.listening).toBe(0);
+  });
+
+  it('사람이 트랙을 바꾸면 상대를 지운다 — 그 트랙으로 돌아와도 내 최고 기록과 겨룬다', async () => {
+    const { live } = openLive(READY);
+    expect(goal()).toBe('1:12.420');
+    await userEvent.click(option('트랙', '네오 시티 서킷'));
+    expect(live.chosen).toEqual([undefined]);
+    expect(live.rival.view()).toBeUndefined();
+    await userEvent.click(option('트랙', '크레센트 베이 서킷'));
+    expect(goal()).toBe('1:32.410');
+    expect(q('.mn-setup__goal-body').classList.contains('is-rival')).toBe(false);
+  });
+
+  it('사람이 날씨를 바꿔 노면이 바뀔 때만 지운다: 맑음 ↔ 안개(같은 마른 노면)는 남고, 비(젖은 노면)로 바꾸면 지운다 — 돌아와도 내 최고 기록', async () => {
+    const { live, save } = openLive(READY);
+    await userEvent.click(option('날씨', '안개'));
+    await userEvent.click(option('날씨', '맑음'));
+    expect(live.chosen).toEqual([]);
+    expect(goal()).toBe('1:12.420');
+    await userEvent.click(option('날씨', '비'));
+    expect(save.data.last.weather).toBe('rain');
+    expect(live.chosen).toEqual([undefined]);
+    await userEvent.click(option('날씨', '맑음'));
+    expect(goal()).toBe('1:32.410');
+  });
+
+  it('시간대를 바꿔도 남는다(기록과 상관없다)', async () => {
+    const { live } = openLive(READY);
+    await userEvent.click(option('시간대', '밤'));
+    expect(live.chosen).toEqual([]);
+    expect(goal()).toBe('1:12.420');
   });
 });
 

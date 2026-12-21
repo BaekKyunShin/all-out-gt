@@ -99,6 +99,8 @@ function storageWarnings(ctx: MenuContext): string[] {
  * kind = 'challenge'면 기록 도전 설정(같은 부품, 설계 2-1): 제목 「기록 도전」, 랩·상대 줄과 레이스 최고 랩 칸이 없다.
  * 날씨 줄 아래 접지력 대신 어느 노면 기록에 도전하는지 한 문장, 그 아래 목표 줄
  * (이 칸의 최고 기록 + 다른 차·보조·업데이트 전이면 그 맥락 — 랭킹에서 이 코스의 상대를 골랐으면 그 사람 기록, 1-c 설계 2-3) + 저장 경고. 출발은 기록 도전으로.
+ * 상대는 그 상태가 바뀔 때마다(받는 중 → 준비 · 못 받음 — online.rival.subscribe) 목표 줄만 다시 그리고, 사람이 트랙을 바꾸거나 날씨로 노면을 바꾸면
+ * 지운다(다른 코스 — 1-c 설계 2-2. 맑음 ↔ 안개는 같은 코스라 남는다). 차를 바꿔도(차고) 남는다 — 기록 도전 밖(메인 · 기록 화면)에 닿을 때 지우는 것은 Menu.
  * 온라인 기록판이 있으면 L = 지금 고른 트랙 × 날씨의 노면 랭킹(조작 안내 줄 「L 랭킹」 — 「Esc 뒤로」 앞).
  * 「내 기록」을 처음 받는 중(이 PC에 사본이 없을 때 — 기록 화면과 같은 규칙)이면 레이스 최고 랩 · 목표 자리에 빈 막대, 못 받았는데 사본도 없으면
  * 그 칸을 감추고(손님 레이스 설정도 — 기록을 남기지 않는다, 메인 카드와 같은 recordCell), 받기 상태나 사본 값(watchRecordsLoad) · 로그인 상태(watchAccount)가 바뀌면 그 칸만 조용히 고친다. 받는 중에도 출발은 막지 않는다.
@@ -144,6 +146,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
         onChange: (id) => {
           track = tracks.find((t) => t.id === id) ?? track;
           save.update((d) => (d.last.trackId = id));
+          dropRival();
           ctx.on.previewTrack(id);
           drawTrack();
           redraw.forEach((draw) => draw());
@@ -167,6 +170,12 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const redraw: (() => void)[] = [];
     /** 사본 값을 보이는 칸(레이스: 최고 랩, 기록 도전: 목표 — 꼴은 recordCell) — 「내 기록」 받기가 바뀌면 이것만 다시 그린다. */
     const recordDraws: (() => void)[] = [];
+    /** 기록 도전: 상대 상태 듣기를 끊는다(화면이 닫힐 때). */
+    let offRival: (() => void) | undefined;
+    /** 기록 도전: 고른 상대를 지운다 — 사람이 코스(트랙 × 노면)를 바꿨다. 레이스 설정에는 상대가 없다. */
+    const dropRival = (): void => {
+      if (challenge) ctx.on.online?.rival.choose(undefined);
+    };
     /** 기록 도전 목표 줄에 보일 것: 사본(copy)에서 지금 고른 트랙 × 날씨의 노면 칸 최고 + 고른 차·보조와 다른 점. */
     const goalOf = (copy: MenuRecords | undefined): ChallengeTarget =>
       challengeTarget(track && copy?.ghosts.slot(track.id, surfaceOf(last.weather)), { carId: ctx.car.id, assists: save.data.settings.assists });
@@ -194,7 +203,9 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
         choices: WEATHER_CHOICES,
         value: last.weather,
         onChange: (v) => {
+          const was = surfaceOf(last.weather);
           save.update((d) => (d.last.weather = v));
+          if (surfaceOf(v) !== was) dropRival();
           preview();
           redraw.forEach((draw) => draw());
         },
@@ -319,6 +330,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       recordDraws.push(drawGoal);
       drawSurface();
       drawGoal();
+      offRival = ctx.on.online?.rival.subscribe(drawGoal);
     }
 
     h('div', 'mn-setup__rule k-enter', body);
@@ -448,6 +460,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
         disposed = true;
         offLoad();
         offAccount();
+        offRival?.();
       },
     };
   };

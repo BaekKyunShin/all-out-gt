@@ -12,7 +12,7 @@ import { MemStorage } from '../../../save/storageTestKit';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
-import type { QualityAdvice, RaceInfo, RaceKind, RecordsLoad } from '../types';
+import type { QualityAdvice, RaceInfo, RaceKind, RecordsLoad, RivalChoice, RivalView } from '../types';
 
 /**
  * 화면 모듈 브라우저 시험용 도우미(시험 파일만 가져다 쓴다): 메뉴를 화면에 띄우고, 게임 쪽 동작이 몇 번 불렸는지 센다.
@@ -176,6 +176,47 @@ export function mount(): Mounted {
     },
   };
   return mounted;
+}
+
+/** 게임의 상대(Game.rival)를 흉내 낸 가짜: 고르면 받는 중, 그 뒤 상태는 set으로 손수 바꾼다. 바뀔 때마다(choose · set) 듣는 쪽에 알린다. */
+export interface TestRival {
+  readonly rival: MenuOnline['rival'];
+  /** choose를 부른 차례(undefined = 지움). */
+  readonly chosen: readonly (RivalChoice | undefined)[];
+  /** 지금 듣는 쪽 수(화면이 구독을 끊었는지). */
+  readonly listening: number;
+  set(view: RivalView | undefined): void;
+}
+
+/** view = 처음부터 골라져 있는 상대(없으면 없음). */
+export function testRival(view?: RivalView): TestRival {
+  const listeners = new Set<() => void>();
+  const chosen: (RivalChoice | undefined)[] = [];
+  const notify = (): void => {
+    for (const fn of [...listeners]) fn();
+  };
+  return {
+    rival: {
+      choose(c) {
+        chosen.push(c);
+        view = c && { choice: c, state: 'loading', name: c.nickname };
+        notify();
+      },
+      view: () => view,
+      subscribe(fn) {
+        listeners.add(fn);
+        return () => void listeners.delete(fn);
+      },
+    },
+    chosen,
+    get listening() {
+      return listeners.size;
+    },
+    set(v) {
+      view = v;
+      notify();
+    },
+  };
 }
 
 export const press = (keys: string): Promise<void> => userEvent.keyboard(keys);

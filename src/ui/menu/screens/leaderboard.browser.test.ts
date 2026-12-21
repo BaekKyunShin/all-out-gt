@@ -104,9 +104,13 @@ beforeEach(() => {
 });
 afterEach(() => m.dispose());
 
+/** 여기부터 고른 것만 센다: 메인 · 기록 화면에 닿으며 지운 것(기록 도전 밖 — Menu 시험이 지킨다)은 빼고 랭킹이 고른 것만. */
+const countFromHere = (): void => void (chosen.length = 0);
+
 /** 메인에서 그 코스의 랭킹 화면을 연다(온 화면 = 메인). */
 function openFromMain(course: BoardCourse = COAST_DRY): void {
   m.menu.show('main');
+  countFromHere();
   m.menu.openLeaderboard(course);
 }
 
@@ -499,6 +503,7 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
   /** 메인 → 기록 도전 설정 → L → 랭킹(해안 코스 · 맑음 = 마른 노면). */
   async function openFromSetup(): Promise<void> {
     m.menu.show('main');
+    countFromHere();
     m.menu.go('challenge');
     await press('l');
     expect(m.screen()).toBe('leaderboard');
@@ -632,6 +637,7 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     });
     m.menu.show('main');
     m.menu.go('records');
+    countFromHere();
     // 기록 화면의 기록 도전 줄에서 L(그 줄의 트랙에서 내 기록이 있는 노면 — 기록 화면 시험이 지킨다)
     m.menu.openLeaderboard({ trackId: 'city', surface: 'snow' });
     api.last.answer(ok(TEN));
