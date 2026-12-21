@@ -810,6 +810,27 @@ describe('ChallengeSession 상대(setRival — 남의 기록과 겨루기)', () 
     expect(s.opponentEntry).toBe(s.targetEntry);
   });
 
+  it('다른 코스(트랙 · 노면) 기록이면 경고 한 줄 남기고 무시한다 — 지금 상대 그대로', () => {
+    const { store, lapMs: mine } = storeWithBest();
+    const entry = rivalEntry();
+    const s = session(store);
+    s.setRival({ entry, name: NAME });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const other of [{ ...rivalEntry(0.9), trackId: 'coast' }, { ...rivalEntry(0.9), surface: 'wet' as const }]) {
+        warn.mockClear();
+        expect(() => s.setRival({ entry: other, name: 'rivalB' })).not.toThrow();
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(s.opponentEntry).toBe(entry);
+        expect(s.opponentName).toBe(NAME);
+      }
+    } finally {
+      warn.mockRestore();
+    }
+    s.setRival(undefined);
+    expect(s.opponent?.lapMs).toBe(mine);
+  });
+
   it('풀 수 없는 상대 기록이면 던지지 않고(경고 한 번) 내 최고 기록과 겨룬다 — 같은 기록을 다시 줘도 다시 풀지 않는다', () => {
     const { store, lapMs: mine } = storeWithBest();
     const broken = { ...rivalEntry(0.9), motion: 'AAAA' };

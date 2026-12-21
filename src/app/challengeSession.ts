@@ -125,11 +125,16 @@ export class ChallengeSession {
    * 고른 상대(남의 기록 — RivalGhost.ready, undefined = 지움 · 내 최고 기록과 겨룸): 다음 판부터, 아직 첫 틱 전이면 이번 판부터의 상대(retarget과 같은 규칙 —
    * 출발한 판은 결과까지 겨루던 상대 그대로). 신기록을 내도 바뀌지 않는다. firstRun · targetUnknown · 내 판 저장은 상대와 상관없다(내 사본 칸 최고 기준).
    * 같은 기록 · 같은 이름이면 아무 일도 하지 않는다(Game이 프레임마다 불러도 다시 풀지 않는다). 풀 수 없는 기록이면 경고 한 번 남기고 내 최고 기록과
-   * 겨룬다(던지지 않는다 — Game 프레임 안에서 부른다).
+   * 겨룬다(던지지 않는다 — Game 프레임 안에서 부른다). 이 묶음과 다른 코스(트랙 · 노면)의 기록이면 경고 한 줄 남기고 무시한다(대비용 — RivalGhost.ready가 코스로 거른다).
    */
   setRival(r: ReadyRival | undefined): void {
     const now = this.rival;
     if (r?.entry === now?.entry && r?.name === now?.name) return;
+    const { trackId, surface } = this.course;
+    if (r && (r.entry.trackId !== trackId || r.entry.surface !== surface)) {
+      console.warn('다른 코스의 상대 기록이라 겨루지 않는다', { trackId, surface, got: { trackId: r.entry.trackId, surface: r.entry.surface }, name: r.name });
+      return;
+    }
     this.rival = r && { entry: r.entry, name: r.name, playback: rivalPlayback(r.entry) };
     if (this.run.ticks === 0) this.faceOpponent();
   }
