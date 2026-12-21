@@ -164,7 +164,8 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
   },
 
   // 랭킹(로그인 없이도) · ?rival=<닉네임>이면(값이 비어도) 그 탭에서 고른 상대의 줄 + 조작 기록(1-c 설계 3-1 — 로그인 401, 계정 번호 머리글이
-  // 로그인과 다르면 409, 가입된 적이 없는 닉네임은 한도를 쓰지 않고 빈 답, 한도 429)
+  // 로그인과 다르면 409, 가입할 수 없는 모양(짧음 · 김 · 허용하지 않는 글자 — neverSignedUp)이면 한도를 쓰지 않고 빈 답, 한도 429).
+  // 모양이 맞으면 없는 닉네임도 한도를 쓰고 DB에 묻는다 — 한도를 쓰는지로 그 닉네임이 가입돼 있는지 가려내지 못하게.
   async board(req, deps) {
     const q = new URL(req.url).searchParams;
     const course = courseQuery(q);
