@@ -55,6 +55,10 @@ export interface OutcomeView {
 export const CLOSE_MS = 200;
 const MINUS = '−';
 const CLOSE_TITLE = '거의 다 왔습니다';
+/** 상대에게 0.2초 안으로 진 판의 제목(사용자 결정 2026-12-21 — 내 기록 판의 CLOSE_TITLE과 따로). */
+const RIVAL_CLOSE_TITLE = '거의 따라잡았습니다';
+/** 신기록 제목(레이스 NEW BEST LAP 알림과 같은 말). 상대에게 졌지만 내 신기록인 판도 이 제목이다. */
+const NEW_BEST = 'NEW BEST';
 /** 첫 기록 판의 안내(신기록 판에는 없다 — 반투명한 차가 처음 나오는 판의 안내 카드가 이미 가르친다). */
 const NEXT = '다음 판부터 반투명한 차가 이번 주행 그대로 달립니다';
 /** 저장하지 못한 판의 안내. 결과 내기가 실패한 판(challengeMode.ts safeFinishView)도 같은 말이다. */
@@ -107,7 +111,7 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
   rows.push({ k: r.newBest ? '이전 최고' : '최고', v: formatLapTime(r.prevBestMs) }, gapRow(diff, ahead));
   if (r.newBest) {
     now.tone = 'best';
-    return { kind: 'best', title: 'NEW BEST', rows };
+    return { kind: 'best', title: NEW_BEST, rows };
   }
   // 앞섰는데 신기록이 아니면 저장하지 못한 판이다.
   if (ahead) return { kind: 'unsaved', rows, note: UNSAVED_NOTE };
@@ -122,8 +126,9 @@ export function outcomeView(r: SubmitResult, lapMs: number, saved = true, previo
 /**
  * 상대(남의 기록 — 설계 docs/plans/2026-12-21-rival-ghost-design.md 2-5)와 겨룬 판의 결과 판. 줄은 늘 「이번 · (닉네임) · 차이」(차이는 상대와),
  * 제목은 상대와 견준 것(rivalHead). 내 기록 소식(r = 내 사본에 낸 결과)은 안내 한 줄로 — 저장 못 함 > 내 신기록(이번 시각 보라) > 이 코스 첫 기록
- * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 다만 제목 없는 짐 판의 내 신기록은 그 소식이 제목 자리로 오르고 안내 줄은 비운다(UI/UX 검토 —
- * 진 판에서도 신기록이 주인공). 순위 줄을 낼 판인지는 mine이 말한다. 이 차로만 빠름(carBest)은 따지지 않는다.
+ * (myNews) > 직전보다 빨라짐(진 판 — 거의·짐만). 다만 제목 없는 짐 판의 내 신기록은 제목이 내 신기록 판과 같은 NEW BEST(진 판에서도 신기록이
+ * 주인공 — 사용자 결정 2026-12-21. 보라 판은 결과 판이 kind rivalLose + mine best로 고른다), 줄인 시간은 안내 줄 그대로.
+ * 순위 줄을 낼 판인지는 mine이 말한다. 이 차로만 빠름(carBest)은 따지지 않는다.
  * saved · previousMs · targetUnknown은 outcomeView와 같다. 기록 한도(10분)를 넘긴 판은 상대 판이어도 tooLongView가 먼저다(판 묶음이 고른다).
  */
 export function rivalOutcomeView(
@@ -140,7 +145,7 @@ export function rivalOutcomeView(
   if (news.mine === 'best') now.tone = 'best';
   const rows: OutcomeRow[] = [now, { k: rival.name, v: formatLapTime(rival.lapMs), name: true }, gapRow(diff, diff < 0)];
   const head = rivalHead(diff);
-  if (head.title === undefined && news.mine === 'best') return { ...head, title: news.note, rows, mine: news.mine };
+  if (head.title === undefined && news.mine === 'best') return { ...head, title: NEW_BEST, rows, ...news };
   const better = news.note === undefined && diff > 0 ? betterThanPrevious(lapMs, previousMs) : undefined;
   return { ...head, rows, ...news, ...(better === undefined ? {} : { note: better }) };
 }
@@ -149,7 +154,7 @@ export function rivalOutcomeView(
 function rivalHead(diff: number): Pick<OutcomeView, 'kind' | 'title'> {
   if (diff < 0) return { kind: 'rivalWin', title: '상대를 이겼습니다' };
   if (diff === 0) return { kind: 'rivalTie', title: '상대와 같은 기록입니다' };
-  if (diff <= CLOSE_MS) return { kind: 'rivalClose', title: CLOSE_TITLE };
+  if (diff <= CLOSE_MS) return { kind: 'rivalClose', title: RIVAL_CLOSE_TITLE };
   return { kind: 'rivalLose' };
 }
 

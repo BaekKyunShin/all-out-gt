@@ -130,7 +130,10 @@ export type ChallengeOutcomeKind =
  * tone: best = 보라(--best), gain = 초록(--gain), behind = 노랑(--caution) — 숫자에만. 없으면 흰색.
  */
 export interface ChallengeResultView {
-  /** 결과 종류. best면 제목이 보라 판이 되고 차이 숫자(gain)가 1.5초 크게 떴다가 돌아온다(rivalWin은 차이만 — 제목 판 없음). */
+  /**
+   * 결과 종류. best면 제목이 보라 판이 되고 차이 숫자(gain)가 1.5초 크게 떴다가 돌아온다(rivalWin은 차이만 — 제목 판 없음).
+   * rivalLose + mine best(졌지만 내 신기록 — 제목 NEW BEST)는 제목만 같은 보라 판.
+   */
   kind?: ChallengeOutcomeKind;
   title?: string;
   /** name = k가 상대 닉네임(이름표가 아니라 사람 이름 — 랭킹 줄의 닉네임처럼 흰 글자, 넘치면 말줄임). */

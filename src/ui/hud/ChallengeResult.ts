@@ -10,6 +10,7 @@ const LATIN = /^[\x20-\x7e]+$/;
  * 기록 도전 결과 판(설계 2-4): 레이스 결과표 자리(화면 오른쪽)에 작게 — 제목(있으면) · 이름표 + 시각 줄들 · (순위 줄) · 안내 한 줄.
  * 차이 숫자는 앞서면 초록(--gain), 뒤지면 노랑(--caution), 같으면 흰 ±. 신기록(kind best)이면 제목이 보라 판, 이번 시각이 보라(--best),
  * 차이가 1.5초 크게 떴다가 제자리로 돌아온다. 상대를 이긴 판(rivalWin — 1-c)도 차이가 같이 크게 뜬다(제목은 판 없이 — 보라 판은 내 신기록만).
+ * 상대에게 졌지만 내 신기록인 판(rivalLose + mine best — 제목 NEW BEST)도 제목이 같은 보라 판이다(노란 차이라 크게 뜨지는 않는다). 루트 data-mine에 mine을 단다.
  * 상대와 견준 판의 닉네임 줄은 이름 꼴(is-name — 흰 글자 600, 넘치면 말줄임).
  * 아래 키 안내(⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹)는 메뉴 결과 화면의 조작 안내 줄이 그린다(여기 없음).
  *
@@ -53,6 +54,8 @@ export class ChallengeResult {
     this.kind = view.mine ?? view.kind;
     if (view.kind) this.root.dataset.kind = view.kind;
     else delete this.root.dataset.kind;
+    if (view.mine) this.root.dataset.mine = view.mine;
+    else delete this.root.dataset.mine;
     if (view.title) h('div', `hud-cr__title${LATIN.test(view.title) ? ' hud-wide' : ''}`, this.root, view.title);
     const rows = h('div', 'hud-cr__rows', this.root);
     view.rows.forEach((r, i) => {

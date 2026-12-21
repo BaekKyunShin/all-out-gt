@@ -25,7 +25,7 @@ import { PromptBar } from '../src/ui/kit/promptBar';
 //              + &show=hold | hold-rival(출발 붙잡기 1초 넘음 — 「내 기록을 불러오는 중」 / 「상대 기록을 불러오는 중」)
 //              + &rival=<닉네임>(상대와 겨루는 판 — 1-c: 이름표·타워 아래 줄 「목표」 자리에 그 닉네임, 결과 판은 상대와 견줌. 값 없이 쓰면 「새벽질주」)
 //                + &show=cr-rival-win(이김 + 내 신기록 + 순위 줄) | cr-rival-tie | cr-rival-close | cr-rival-lose
-//                  | cr-rival-close-best(거의 + 내 신기록 — 제목 + 안내) | cr-rival-lose-best(짐 + 내 신기록 — 그 소식이 제목)
+//                  | cr-rival-close-best(거의 + 내 신기록 — 제목 + 안내) | cr-rival-lose-best(짐 + 내 신기록 — 보라 판 NEW BEST + 안내)
 //                예: ?challenge=ahead&rival=번개(2자) · &rival=오늘도한계를넘는드라이버(12자) · &rival=차이&show=cr-rival-lose(줄 이름과 같은 닉네임)
 // 키: Space 멈춤, 1 정보 알림, 2 신기록, 3 경고, 4 드리프트 중 벽 충돌, E 전기차 전환
 //     5 니어미스, 6 추월, 7 슬립스트림 추월, 8 체인 끊김(충돌), 9 슬립스트림 켜기/끄기
@@ -608,7 +608,7 @@ async function main(): Promise<void> {
     rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 92410, RIVAL),
     rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 92590, RIVAL),
     rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 93734, RIVAL),
-    // 거의 · 짐 + 내 신기록(내 이전 최고보다 0.800 빠름): 거의는 제목 + 안내, 제목 없는 짐은 그 소식이 제목(UI/UX 검토)
+    // 거의 · 짐 + 내 신기록(내 이전 최고보다 0.800 빠름): 거의는 제목 + 안내, 제목 없는 짐은 보라 판 NEW BEST + 안내(사용자 결정 2026-12-21)
     {
       ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 93390, prevCarBestMs: 93390 }), 92590, RIVAL),
       online: { kind: 'rank' as const, rank: 14, prevRank: 37, total: 1284, lapMs: 92590 },

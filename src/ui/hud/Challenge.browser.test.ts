@@ -563,13 +563,23 @@ describe('결과 판 — 상대와 견준 판(1-c 설계 2-5)', () => {
     expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
   });
 
-  it('졌지만 내 신기록: 그 소식이 제목(판 없는 흰 글자), 안내 줄은 없다 — 이번 시각은 보라', () => {
+  it('졌지만 내 신기록: 제목은 내 신기록 판과 같은 NEW BEST(보라 판 + 먹색 글자), 줄인 시간은 안내 줄 — 이번 시각은 보라, 노란 차이는 크게 뜨지 않는다', () => {
     hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 94534 }), 93734, RIVAL));
     expect(q('.hud-cr').dataset.kind).toBe('rivalLose');
-    expect(text('.hud-cr__title')).toBe('내 최고 기록을 0.800초 줄였습니다');
-    expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-    expect(host.querySelector('.hud-cr__note')).toBeNull();
+    expect(text('.hud-cr__title')).toBe('NEW BEST');
+    expect(q('.hud-cr__title').classList.contains('hud-wide')).toBe(true);
+    const title = getComputedStyle(q('.hud-cr__title'));
+    expect(title.backgroundColor).toBe('rgb(180, 92, 255)'); // --best
+    expect(title.color).toBe('rgb(11, 13, 17)'); // --ink
+    expect(text('.hud-cr__note')).toBe('내 최고 기록을 0.800초 줄였습니다');
     expect(getComputedStyle(host.querySelector('.hud-cr__v')!).color).toBe('rgb(180, 92, 255)');
+    expect(pops(host.querySelectorAll('.hud-cr__v')[2]!)).toBe(false);
+    // 보라 판은 짐 판의 내 신기록만: 거의 + 내 신기록은 판 없는 제목 그대로, 다음 판에 남지 않는다.
+    hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 93390 }), 92590, RIVAL));
+    expect(text('.hud-cr__title')).toBe('거의 따라잡았습니다');
+    expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 95000, RIVAL));
+    expect(q('.hud-cr').dataset.mine).toBeUndefined();
   });
 
   it('같음(색 없는 ±) · 거의(노랑, 제목) · 짐(노랑, 제목 없음): 차이는 크게 뜨지 않는다', () => {
@@ -577,7 +587,7 @@ describe('결과 판 — 상대와 견준 판(1-c 설계 2-5)', () => {
     expect(text('.hud-cr__title')).toBe('상대와 같은 기록입니다');
     expect(getComputedStyle(host.querySelectorAll('.hud-cr__v')[2]!).color).toBe('rgb(244, 245, 241)');
     hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 92590, RIVAL));
-    expect(text('.hud-cr__title')).toBe('거의 다 왔습니다');
+    expect(text('.hud-cr__title')).toBe('거의 따라잡았습니다');
     expect(host.querySelectorAll('.hud-cr__v')[2]!.classList.contains('is-behind')).toBe(true);
     expect(pops(host.querySelectorAll('.hud-cr__v')[2]!)).toBe(false);
     hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 95000, RIVAL));
