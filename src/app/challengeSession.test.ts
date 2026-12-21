@@ -479,7 +479,7 @@ describe('ChallengeSession', () => {
     expect(f!.saved).toBe(false);
     expect(f!.view.kind).toBe('first');
     expect(f!.view.rows[0]!.k).toBe('이번');
-    // 「다음 판부터 반투명한 차가 …」는 저장했을 때만.
+    // 「다음 판부터는 방금 달린 그대로 …」는 저장했을 때만.
     expect(f!.view.note).toBeUndefined();
     expect(store.slot('proving', 'dry')).toBeUndefined();
     expect(s.target).toBeUndefined();

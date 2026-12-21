@@ -28,7 +28,9 @@ export class ChallengeIntro {
     this.hidden = new HiddenSlot(this.root);
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', '기록 도전 안내');
-    h('p', 'hud-ci__line hud-ci__lead', this.root, '반투명한 차 = 내 최고 기록');
+    // 뜻 단위로 꺾는다(사용자 결정 4.2 문구 — 저절로 감기면 「주행 / 그대로」나 「내가 / 가장」으로 갈린다).
+    const lead = h('p', 'hud-ci__line hud-ci__lead', this.root, '앞에 보이는 반투명한 차는 ');
+    lead.append(document.createElement('br'), '내가 가장 빨랐던 주행 그대로 달립니다');
     h('p', 'hud-ci__line hud-ci__body', this.root, '이 차보다 먼저 들어오면 새 기록이 됩니다');
     // 왼쪽 위(타워) 숫자를 읽는 법: 색 이름 대신 실제 모양 그대로 둘.
     const samples = h('p', 'hud-ci__line hud-ci__row hud-ci__samples', this.root);

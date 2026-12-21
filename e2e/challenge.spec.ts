@@ -40,7 +40,7 @@ test('첫 판: 타워에 「기록 도전」·「첫 기록」 → 결과 판 �
   const result = page.locator('.hud-cr');
   await expect(result).toBeVisible({ timeout: 200_000 });
   await expect(result.locator('.hud-cr__title')).toHaveText('첫 기록');
-  await expect(result.locator('.hud-cr__note')).toHaveText('다음 판부터 반투명한 차가 이번 주행 그대로 달립니다');
+  await expect(result.locator('.hud-cr__note')).toHaveText('다음 판부터는 방금 달린 그대로 함께 달리는 차와 겨룹니다');
   const bar = page.locator('.mn-bar');
   await expect(bar).toBeVisible();
   await expect(bar).toContainText('다시 시작');
@@ -72,7 +72,7 @@ test('다시 시작 → 안내 카드 → 반투명한 차와 겨루기 → 주�
   await page.keyboard.press('Backspace');
   const card = page.getByRole('dialog', { name: '기록 도전 안내' });
   await expect(card).toBeVisible();
-  await expect(card.locator('.hud-ci__lead')).toHaveText('반투명한 차 = 내 최고 기록');
+  await expect(card.locator('.hud-ci__lead')).toHaveText('앞에 보이는 반투명한 차는 내가 가장 빨랐던 주행 그대로 달립니다');
   await expect(result).toBeHidden();
   await expect(phase).toHaveAttribute('data-phase', 'grid');
   // 카드가 떠 있는 동안은 출발하지 않는다(8배속이면 짧은 신호가 0.4초 안에 끝난다).

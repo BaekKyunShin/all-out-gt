@@ -384,11 +384,15 @@ describe('처음 안내 카드(showChallengeIntro)', () => {
     expect(shown('.hud-ci')).toBe(true);
     const lines = [...host.querySelectorAll('.hud-ci__line')].map((e) => e.textContent);
     expect(lines).toEqual([
-      '반투명한 차 = 내 최고 기록',
+      '앞에 보이는 반투명한 차는 내가 가장 빨랐던 주행 그대로 달립니다',
       '이 차보다 먼저 들어오면 새 기록이 됩니다',
       '왼쪽 위 숫자−0.42앞서는 중+0.31뒤지는 중',
       'delete언제든 다시 시작',
     ]);
+    // 첫 줄은 뜻 단위로 「…차는 / 내가 가장 빨랐던 주행 그대로 달립니다」에서 꺾는다(어느 폭에서든 「주행 / 그대로」로 갈리지 않게).
+    const lead = host.querySelector('.hud-ci__lead')!;
+    expect(lead.querySelectorAll('br')).toHaveLength(1);
+    expect(lead.firstChild?.textContent).toBe('앞에 보이는 반투명한 차는 ');
     expect(text('.hud-ci__line:nth-child(4) kbd')).toBe('delete');
     expect(text('.hud-ci__line:nth-child(4) .hud-ci__label')).toBe('언제든 다시 시작');
     expect(text('.hud-ci__foot kbd')).toBe('Enter');
@@ -516,7 +520,7 @@ describe('결과 판(showChallengeResult)', () => {
     hud.showChallengeResult(outcomeView(submit({ newBest: true, carBest: true }), 92410));
     expect(text('.hud-cr__title')).toBe('첫 기록');
     expect(host.querySelectorAll('.hud-cr__row')).toHaveLength(1);
-    expect(text('.hud-cr__note')).toBe('다음 판부터 반투명한 차가 이번 주행 그대로 달립니다');
+    expect(text('.hud-cr__note')).toBe('다음 판부터는 방금 달린 그대로 함께 달리는 차와 겨룹니다');
   });
 
   it('연출 중(is-cinema)에도 결과 판은 남는다', () => {

@@ -4,11 +4,11 @@ import { formatLapTime } from '../ui/hud/format';
 import { CLOSE_MS, TOO_LONG_NOTE, UNSAVED_NOTE, outcomeView, rivalOutcomeView, tooLongView } from './challengeOutcome';
 
 const r = (o: Partial<SubmitResult>): SubmitResult => ({ newBest: false, carBest: false, prevBestMs: undefined, prevCarBestMs: undefined, ...o });
-const NEXT = '다음 판부터 반투명한 차가 이번 주행 그대로 달립니다';
+const NEXT = '다음 판부터는 방금 달린 그대로 함께 달리는 차와 겨룹니다';
 const UNSAVED = '기록을 저장하지 못했습니다';
 
 describe('outcomeView', () => {
-  it('첫 기록: 다음 판부터 반투명한 차가 나온다는 안내', () => {
+  it('첫 기록: 다음 판부터 방금 달린 그대로 함께 달리는 차가 나온다는 안내', () => {
     expect(outcomeView(r({ newBest: true, carBest: true }), 92410)).toEqual({
       kind: 'first',
       title: '첫 기록',
