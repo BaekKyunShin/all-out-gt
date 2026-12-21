@@ -45,7 +45,7 @@ export interface LeaderboardHandlers {
   onRetry(): void;
   /**
    * 줄을 골랐다(클릭 · 포커스한 줄에서 Enter — 메뉴의 공통 선택이 누른다). 주면 줄마다 포커스 대상(.k-f)이고 줄 끝 칩 · 표 아래 안내 줄이 있다.
-   * 없으면 읽는 표(지금 모습 그대로).
+   * 없으면 읽는 표(칩·안내 줄 없이 원래 열 폭 · 줄 높이).
    */
   onPick?(line: BoardLine): void;
 }

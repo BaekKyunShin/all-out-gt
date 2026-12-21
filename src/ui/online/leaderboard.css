@@ -307,7 +307,8 @@
 .ol-lb[data-pick] {
   --row-h: max(26px, calc(38 * var(--u)));
   /* 안내 줄 = 위 여백(마지막 줄과 글자 사이 — 1920 약 20px) + 글줄(키캡 높이와 같다). */
-  --note-h: calc(var(--s-8) + var(--s-12) + var(--key-h));
+  --note-pad: calc(var(--s-8) + var(--s-12));
+  --note-h: calc(var(--note-pad) + var(--key-h));
 }
 
 .ol-lb[data-pick] .ol-lb__body {
@@ -365,7 +366,7 @@
   flex: none;
   height: var(--note-h);
   margin: 0;
-  padding: calc(var(--s-8) + var(--s-12)) var(--row-pad) 0 calc(var(--row-pad) + var(--c-rank) + var(--s-16));
+  padding: var(--note-pad) var(--row-pad) 0 calc(var(--row-pad) + var(--c-rank) + var(--s-16));
   overflow: hidden;
   font-size: var(--fs-16);
   font-weight: 500;

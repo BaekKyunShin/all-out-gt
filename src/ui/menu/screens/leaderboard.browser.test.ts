@@ -612,7 +612,7 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(note()).toBeUndefined();
   });
 
-  it('탭을 바꾸면 포커스를 놓고(빈 막대 — 안내 줄에 ↑↓·Enter 없음) 새 탭 답이 그려지면 다시 처음 포커스(바로 위, 내 줄이 없으면 1위) — 받아 둔 탭으로 돌아가도 같다', async () => {
+  it('탭을 바꾸면 포커스를 놓고(빈 막대 — 조작 안내 줄에 ↑↓ 없음) 새 탭 답이 그려지면 다시 처음 포커스(바로 위, 내 줄이 없으면 1위) — 받아 둔 탭으로 돌아가도 같다', async () => {
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
@@ -628,7 +628,7 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(focusedNick()).toBe('해안도로');
   });
 
-  it('빈 순위표면 고를 줄이 없다: 포커스 없음 · 안내 줄에 ↑↓·Enter 없음 · Enter는 아무 일도 없다', async () => {
+  it('빈 순위표면 고를 줄이 없다: 포커스 없음 · 조작 안내 줄에 ↑↓ 없음 · Enter는 아무 일도 없다', async () => {
     openFromMain();
     api.last.answer(ok({ top: [], total: 0 }));
     await settle();

@@ -9,7 +9,7 @@
   --m-shade: color-mix(in srgb, var(--m) 62%, var(--ink));
   display: inline-block;
   flex: none;
-  /* 순위표 줄(44u) 안에 위아래 여유를 두고, 1024에서도 원판이 15px 이상 되게. */
+  /* 순위표 줄(읽는 표 42u — 줄을 고르는 판은 38u라 26u로 줄인다, leaderboard.css) 안에 위아래 여유를 두고, 1024에서도 원판이 15px 이상 되게. */
   height: max(22px, calc(29 * var(--u)));
   aspect-ratio: 24 / 28;
   line-height: 0;
