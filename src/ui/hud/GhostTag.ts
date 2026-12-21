@@ -51,9 +51,9 @@ export class GhostTag {
     h('i', 'hud-ghost__stem', this.root);
   }
 
-  /** 이름표 글자(MY_BEST_LABEL 또는 상대 닉네임). 같은 글이면 DOM을 건드리지 않는다. */
-  setLabel(text: string): void {
-    this.label.set(text);
+  /** 이름표 글자: 상대 닉네임, undefined면 「내 최고 기록」(MY_BEST_LABEL). 같은 글이면 DOM을 건드리지 않는다. */
+  setLabel(name: string | undefined): void {
+    this.label.set(name ?? MY_BEST_LABEL);
   }
 
   set(p: GhostTagPlacement | null): void {

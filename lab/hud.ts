@@ -576,10 +576,7 @@ async function main(): Promise<void> {
   if (challenge) {
     hud.setSolo(true);
     hint.setRetryKey(retryKey);
-    if (rivalName) {
-      hud.setGhostLabel(rivalName);
-      hud.setTargetName(rivalName);
-    }
+    hud.setOpponentName(rivalName);
     const target = { bestLapMs: 92410, lastLapMs: 93105 };
     if (challenge === 'first') hud.setLapNote(FIRST_RUN_NOTE);
     lab.override =

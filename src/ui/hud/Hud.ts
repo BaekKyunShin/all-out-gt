@@ -137,13 +137,12 @@ export class Hud {
     this.ghostTag.set(p);
   }
 
-  /** 반투명한 차 이름표 글자: 「내 최고 기록」(`MY_BEST_LABEL` — 처음 값) 또는 상대 닉네임. 같은 글이면 DOM을 건드리지 않는다. */
-  setGhostLabel(text: string): void {
-    this.ghostTag.setLabel(text);
-  }
-
-  /** 기록 도전 타워 아래 줄 이름표: 상대 닉네임, undefined면 「목표」. 같은 값이면 DOM을 건드리지 않는다. */
-  setTargetName(name: string | undefined): void {
+  /**
+   * 이번 판 상대의 이름: 상대 닉네임, undefined면 내 최고 기록과 겨룬다 — 반투명한 차 이름표(「내 최고 기록」 `MY_BEST_LABEL` — 처음 값)와
+   * 기록 도전 타워 아래 줄 이름표(「목표」)를 함께 바꾼다. 같은 값이면 DOM을 건드리지 않는다.
+   */
+  setOpponentName(name: string | undefined): void {
+    this.ghostTag.setLabel(name);
     this.lap.setTargetName(name);
   }
 

@@ -144,23 +144,23 @@ describe('기록 도전 타워(setSolo)', () => {
     expect(shown('.hud-lap__splits')).toBe(false);
   });
 
-  it('상대 판: 아래 줄 이름표 「목표」 자리에 닉네임(setTargetName), undefined면 「목표」 — setSolo(true)를 다시 불러도 그대로, 레이스 타워는 「최고」', () => {
+  it('상대 판: 아래 줄 이름표 「목표」 자리에 닉네임(setOpponentName), undefined면 「목표」 — setSolo(true)를 다시 불러도 그대로, 레이스 타워는 「최고」', () => {
     const label = (): string => text('.hud-lap__split.is-best .hud-k');
     hud.setSolo(true);
     hud.update(state({ bestLapMs: 92410 }), [], DT);
     expect(label()).toBe('목표');
-    hud.setTargetName('달리는거북이');
+    hud.setOpponentName('달리는거북이');
     expect(label()).toBe('달리는거북이');
     expect(text('.hud-lap__split.is-best')).toBe('달리는거북이1:32.410');
     hud.setSolo(true);
     expect(label()).toBe('달리는거북이');
     hud.setSolo(false);
     expect(label()).toBe('최고');
-    hud.setTargetName('rivalB');
+    hud.setOpponentName('rivalB');
     expect(label(), '레이스 타워에서는 「최고」 그대로').toBe('최고');
     hud.setSolo(true);
     expect(label()).toBe('rivalB');
-    hud.setTargetName(undefined);
+    hud.setOpponentName(undefined);
     expect(label()).toBe('목표');
   });
 
@@ -187,9 +187,8 @@ describe('기록 도전 타워(setSolo)', () => {
       ['setLapNote(undefined)', () => hud.setLapNote(undefined)],
       ['setGhostTag(자리)', () => hud.setGhostTag({ x: 10, y: 20, scale: 0.8 })],
       ['setGhostTag(null)', () => hud.setGhostTag(null)],
-      ['setGhostLabel(닉네임)', () => hud.setGhostLabel('달리는거북이')],
-      ['setTargetName(닉네임)', () => hud.setTargetName('달리는거북이')],
-      ['setTargetName(undefined)', () => hud.setTargetName(undefined)],
+      ['setOpponentName(닉네임)', () => hud.setOpponentName('달리는거북이')],
+      ['setOpponentName(undefined)', () => hud.setOpponentName(undefined)],
       ['setHoldNote(true, rival)', () => hud.setHoldNote(true, 'rival')],
       ['setHoldNote(false)', () => hud.setHoldNote(false)],
       ['hideChallengeIntro()', () => hud.hideChallengeIntro()],
@@ -278,13 +277,13 @@ describe('기록 도전 타워: 차이는 랩 시간 오른쪽에 크게(시안 
       const label = (): HTMLElement => q('.hud-lap__split.is-best .hud-k');
       const width = box('.hud-tower').width;
       for (const name of ['번개', '오늘도한계를넘는드라이버', 'WWWWWWWWWWWW', '레드라인브레이커King']) {
-        hud.setTargetName(name);
+        hud.setOpponentName(name);
         expect(label().scrollWidth, name).toBeLessThanOrEqual(label().clientWidth);
         expect(box('.hud-tower').width, name).toBeCloseTo(width, 0);
         // 이름과 목표 시각이 겹치지 않는다(같은 줄)
         expect(label().getBoundingClientRect().right, name).toBeLessThanOrEqual(box('.hud-lap__best').left);
       }
-      hud.setTargetName('가나다라마바사아자차카타파하가나다라마바사아자차카타');
+      hud.setOpponentName('가나다라마바사아자차카타파하가나다라마바사아자차카타');
       expect(label().scrollWidth).toBeGreaterThan(label().clientWidth);
       expect(getComputedStyle(label()).textOverflow).toBe('ellipsis');
       expect(box('.hud-tower').right).toBeLessThanOrEqual(box('.hud-tower').left + width * 1.25);
@@ -328,17 +327,17 @@ describe('반투명한 차 이름표(setGhostTag)', () => {
   });
 });
 
-describe('반투명한 차 이름표 글자(setGhostLabel)', () => {
-  it('처음은 「내 최고 기록」, 상대 판이면 닉네임으로 바꾸고 다시 「내 최고 기록」으로 — 꼬리 끝 자리는 글자가 바뀌어도 그 좌표', () => {
+describe('반투명한 차 이름표 글자(setOpponentName)', () => {
+  it('처음은 「내 최고 기록」, 상대 판이면 닉네임으로 바꾸고 undefined면 다시 「내 최고 기록」으로 — 꼬리 끝 자리는 글자가 바뀌어도 그 좌표', () => {
     hud.setGhostTag({ x: 640, y: 300, scale: 1 });
     expect(text('.hud-ghost')).toBe(MY_BEST_LABEL);
-    hud.setGhostLabel('달리는거북이');
+    hud.setOpponentName('달리는거북이');
     expect(text('.hud-ghost')).toBe('달리는거북이');
     const box = host.getBoundingClientRect();
     const r = q('.hud-ghost').getBoundingClientRect();
     expect(Math.abs((r.left + r.right) / 2 - box.left - 640)).toBeLessThan(1.5);
     expect(Math.abs(r.bottom - box.top - 300)).toBeLessThan(1.5);
-    hud.setGhostLabel(MY_BEST_LABEL);
+    hud.setOpponentName(undefined);
     expect(text('.hud-ghost')).toBe('내 최고 기록');
   });
 });

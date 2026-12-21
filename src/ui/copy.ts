@@ -8,7 +8,7 @@ import type { Surface } from '../data/challenge';
 /** 다시 하는 행동(주행 중 조작 안내·일시정지 키 판). */
 export const RETRY_LABEL = '다시 시작';
 
-/** 반투명한 차 이름표의 기본 글자(내 최고 기록과 겨룰 때 — 상대 판이면 닉네임, Hud.setGhostLabel). 안내 카드 첫 줄과 같은 낱말. */
+/** 반투명한 차 이름표의 기본 글자(내 최고 기록과 겨룰 때 — 상대 판이면 닉네임, Hud.setOpponentName). 안내 카드 첫 줄과 같은 낱말. */
 export const MY_BEST_LABEL = '내 최고 기록';
 
 /**

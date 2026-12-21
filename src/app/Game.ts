@@ -66,7 +66,7 @@ import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
 import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
-import { MY_BEST_LABEL, type HoldNoteKind } from '../ui/copy';
+import type { HoldNoteKind } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
@@ -884,8 +884,7 @@ export class Game {
     this.rivalPending = this.targetHold && this.rival.waiting(c.course);
     this.showGhost(this.rivalPending ? undefined : c.opponentEntry);
     const name = c.opponentName;
-    this.hud.setGhostLabel(name ?? MY_BEST_LABEL);
-    this.hud.setTargetName(name);
+    this.hud.setOpponentName(name);
     this.hud.hideChallengeIntro();
     this.introHold = false;
     if (this.shownOpponent(c) && name === undefined && !this.introSeen) {
