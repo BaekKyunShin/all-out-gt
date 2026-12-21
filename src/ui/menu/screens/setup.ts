@@ -318,7 +318,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
         const value =
           t && !t.pending
             ? h('span', `mn-setup__goal-v${t.time ? ' k-num' : ' is-empty'}${t.theirs ? ' is-theirs' : ''}`, undefined, t.time ?? t.goal)
-            : skelText(goalBody, 'mn-setup__goal-v', 'k-skel--time');
+            : skelText(goalBody, 'mn-setup__goal-v k-num', 'mn-setup__goal-skel');
         goalValue.replaceWith(value);
         goalValue = value;
         const notes = t?.notes ?? [];

@@ -816,10 +816,12 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-2·2-3: 그리
     [1280, 720],
     [1024, 768],
   ] as const) {
-    it(`${w}×${h}: 상대 판 동안 목표 줄 높이가 늘 같다(받는 중 → 준비 · 못 받음 — 위 줄들이 튀지 않는다, 긴 닉네임도)`, async () => {
+    it(`${w}×${h}: 상대 판 동안 목표 줄 높이가 늘 같다(받는 중 → 준비 · 못 받음 — 위 줄들이 튀지 않는다, 긴 닉네임도) · 받는 중 빈 막대는 시각 글자 폭이라 준비돼도 닉네임이 옆으로 튀지 않는다`, async () => {
       await page.viewport(w, h);
       try {
         const heights: Record<string, number> = {};
+        /** 맥락 줄(닉네임)의 왼쪽 끝. */
+        const lefts: Record<string, number> = {};
         const views: [string, RivalView, GhostStore | undefined][] = [
           ['loading', { choice: CHOICE, state: 'loading', name: '달리는거북이' }, mine()],
           ['ready', { choice: CHOICE, state: 'ready', name: '달리는거북이', lapMs: 72_420.4, carId: 'ferrari-812-competizione' }, mine()],
@@ -833,12 +835,14 @@ describe('기록 도전 설정 — 상대 목표 줄(1-c 설계 2-2·2-3: 그리
           openChallenge(undefined, ghosts, withRival(view));
           for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().iterations !== Infinity) a.finish();
           heights[name] = Math.round(q('.mn-setup__goal').getBoundingClientRect().height);
+          lefts[name] = q('.mn-setup__goal-note').getBoundingClientRect().left;
           // 글이 단 밖으로 넘치지 않는다
           const body = q('.mn-setup__goal-body').getBoundingClientRect();
           for (const n of all('.mn-setup__goal-note')) expect(n.getBoundingClientRect().right, name).toBeLessThanOrEqual(body.right + 1);
         }
         const ready = heights.ready!;
         expect(heights).toEqual({ loading: ready, ready, long: ready, failed: ready, 'failed-first': ready });
+        expect(Math.abs(lefts.loading! - lefts.ready!), `받는 중 ${lefts.loading} · 준비 ${lefts.ready}`).toBeLessThanOrEqual(1);
       } finally {
         await page.viewport(1280, 720);
       }

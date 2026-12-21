@@ -364,6 +364,17 @@
   white-space: nowrap;
   color: var(--best);
 }
+/*
+ * 받는 중 목표 시각 자리의 빈 막대: 시각 글자(「0:00.000」)를 같은 글꼴(숫자 글꼴 · 고정 폭 숫자 — 글줄에 .k-num)로 막대 안에 투명하게 넣어 폭을 잡는다.
+ * 답이 와 시각이 들어와도 옆 맥락(닉네임)이 옆으로 튀지 않는다(3.5 검토 — 글꼴이 늦게 와도 같은 글꼴로 잰다). 글자는 화면에도 글에도 없다(가상 요소).
+ */
+.mn-setup__goal-skel {
+  overflow: hidden;
+  color: transparent;
+}
+.mn-setup__goal-skel::before {
+  content: '0:00.000';
+}
 /* 맥락이 한 줄이면 목표 시각과 같은 기준선에 선다(여러 줄은 가운데 — 줄이 늘어도 높이가 덜 자란다). */
 .mn-setup__goal-body.is-single {
   align-items: baseline;
