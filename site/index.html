@@ -71,7 +71,7 @@
     <meta property="og:locale" content="ko_KR" />
     <meta property="og:url" content="https://all-out-gt.vercel.app/" />
     <meta property="og:title" content="ALL OUT GT | 무료 브라우저 레이싱 게임" />
-    <meta property="og:description" content="설치 없이 PC로 실사 레이싱 게임" />
+    <meta property="og:description" content="설치 없이 PC로 즐기는 실사 레이싱" />
     <meta property="og:image" content="https://all-out-gt.vercel.app/og-all-out-gt.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -554,6 +554,8 @@
               <option value="">잘 모르겠어요</option>
               <option>크레센트 베이 서킷</option>
               <option>네오 시티 서킷</option>
+              <option>기록 도전·랭킹</option>
+              <option>로그인·계정</option>
               <option>게임 메뉴·설정</option>
               <option>이 페이지</option>
               <option>기타</option>
@@ -572,6 +574,8 @@
             <input name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" />
             <span class="bug__hint">이 제보에 답할 때만 써요.</span>
           </label>
+          <!-- 받은 메일 제목(Formspree subject 칸 — 밑줄 없는 이름이 지금 문서의 것). 없으면 「New submission from …」으로 와 다른 메일과 섞인다. -->
+          <input type="hidden" name="subject" value="ALL OUT GT 버그 제보" />
           <!-- 자동 입력 봇 거르기: 사람에게는 보이지 않고, 채워져 오면 보내지 않는다. -->
           <div class="bug__trap" aria-hidden="true">
             <label>비워 두세요 <input name="_gotcha" type="text" tabindex="-1" autocomplete="off" /></label>

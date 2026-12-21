@@ -13,7 +13,7 @@ import { medal } from './medal';
  * 순위표 한 줄 = 순위 · 닉네임 · 차(등급 + 짧은 이름) · 시각 · 1위와의 차이. 숫자 열은 오른쪽 끝에 맞춘다(레이스 결과표와 같다).
  * 주행 보조 단계는 보이지 않는다(사용자 결정 2026-12-13).
  * 등급은 「전체」 탭에서만 차 이름 앞에 넓은 글꼴 글자 하나로(테두리 없이 — 키캡처럼 보이지 않게). 등급 탭(S·A·B)에서는 뺀다.
- * - 내 줄은 흰 판(레이스 결과표의 내 줄과 같다). 이 화면에서 흰 판은 그것 하나 — 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
+ * - 내 줄은 흰 판(레이스 결과표의 내 줄과 같다) + aria-current. 이 화면에서 흰 판은 그것 하나 — 등급 탭은 포커스 판 없이 ←→로 바로 바뀐다.
  * - 순위 숫자는 오른쪽 끝을 맞추고, 1~3위는 그 숫자 왼쪽에 금·은·동 메달(숫자와 겹치지 않게 — medal.ts, 사용자 결정 2026-12-13).
  *   1위 시각은 전체 최고 보라.
  * - 내가 10위 밖이면 「⋮」 줄 뒤에 내 줄.
@@ -52,6 +52,8 @@ function classMark(parent: Element, c: CarClass | undefined): void {
 function boardLine(parent: Element, l: BoardLine): HTMLElement {
   const row = h('div', `ol-lb__row${l.me ? ' is-me' : ''}${l.podium ? ' is-podium' : ''}`, parent);
   row.setAttribute('role', 'row');
+  // 내 줄의 흰 판은 눈에만 보인다 — 화면 읽기에도 「현재 항목」으로 알린다.
+  if (l.me) row.setAttribute('aria-current', 'true');
   if (l.podium) row.dataset.place = String(l.podium);
   const cell = (cls: string, text?: string): HTMLElement => {
     const c = h('span', `ol-lb__c ${cls}`, row, text);

@@ -52,6 +52,20 @@ describe('LeaderboardView — 순위 칸', () => {
     expect(v.el.querySelector('.ol-lb__n.k-num')).toBeNull();
   });
 
+  it('내 줄은 화면 읽기에도 「현재 항목」으로 알린다(aria-current — 흰 판은 눈에만 보이니까). 다른 줄에는 없다', () => {
+    const v = mount({ top: [row(1), row(2, { me: true }), row(3)], total: 3 });
+    const rows = [...v.el.querySelectorAll<HTMLElement>('.ol-lb__row')];
+    expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, 'true', null]);
+  });
+
+  it('10위 밖의 내 줄(⋮ 뒤)도 aria-current를 단다', () => {
+    const top = Array.from({ length: 10 }, (_, i) => row(i + 1));
+    const v = mount({ top, me: row(37, { me: true }), total: 50 });
+    const current = [...v.el.querySelectorAll<HTMLElement>('.ol-lb__row[aria-current="true"]')];
+    expect(current).toHaveLength(1);
+    expect(current[0]!.querySelector('.ol-lb__n')!.textContent).toBe('37');
+  });
+
   it('모든 차 탭의 등급 글자는 「S 등급」으로 읽힌다(차고·탭과 같은 낱말 — 「클래스」가 아니다)', () => {
     const v = mount({ top: [row(1)], total: 1 });
     expect([...v.el.querySelectorAll('.ol-cls')].map((e) => [e.textContent, e.getAttribute('aria-label')])).toEqual([['S', 'S 등급']]);
