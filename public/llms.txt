@@ -1,11 +1,12 @@
 # ALL OUT GT
 
-> 설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임입니다. 실제 브랜드 슈퍼카로 해안과 알프스, 도심 서킷을 달립니다.
+> ALL OUT GT(올아웃 GT)는 설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 실사 레이싱 게임입니다. 실제 브랜드 슈퍼카로 해안과 알프스, 도심 서킷을 달립니다.
 > ALL OUT GT is a free 3D racing game that runs in a desktop web browser, with no install and no sign-up.
 
 ## 기본 정보
 
 - 이름: ALL OUT GT
+- 한글 이름: 올아웃 GT
 - 주소: https://alloutgt.com/ (첫 화면의 「게임 시작」을 누르면 바로 시작됩니다)
 - 가격: 무료입니다. 결제도 광고도 없습니다.
 - 기기: PC 전용입니다. 크롬이나 엣지, 사파리 최신 버전과 키보드가 있으면 됩니다. 휴대폰에서는 할 수 없습니다.
