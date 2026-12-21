@@ -71,6 +71,7 @@ beforeEach(() => {
     onResult: () => () => {},
     challengeCourse: () => undefined,
     onUploaded: () => () => {},
+    rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
   };
 });
 afterEach(() => m.dispose());

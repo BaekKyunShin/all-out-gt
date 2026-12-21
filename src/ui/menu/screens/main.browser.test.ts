@@ -262,6 +262,7 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
       onResult: () => () => {},
       challengeCourse: () => undefined,
       onUploaded: () => () => {},
+      rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
     };
     m.guest = account.nickname === undefined;
   }

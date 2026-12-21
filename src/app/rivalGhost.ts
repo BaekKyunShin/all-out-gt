@@ -5,6 +5,7 @@ import type { RivalAnswer, RivalRow } from '../online/types';
 import { serverEntry, type GhostEntry } from '../save/ghostStore';
 import type { Track } from '../sim/track/track';
 import { SIM_VERSION } from '../sim/version';
+import type { RivalChoice, RivalState, RivalView } from '../ui/menu/types';
 import { GhostRebuild } from './ghostRebuild';
 
 /**
@@ -12,27 +13,6 @@ import { GhostRebuild } from './ghostRebuild';
  * 답은 던지지 않는 ApiResult(Api 규칙)다.
  */
 export type FetchRival = (q: RivalQuery) => Promise<ApiResult<RivalAnswer>> | undefined;
-
-/** 랭킹에서 고른 상대: 그 탭의 요청(코스 · 등급 carClass — 없으면 전체 · 닉네임) + 고른 줄의 랩. */
-export interface RivalChoice extends RivalQuery {
-  /** 고른 랭킹 줄의 랩(ms). 서버는 그사이 더 빨라진 기록을 줄 수 있다(받은 랩은 RivalView.lapMs). */
-  lapMs: number;
-}
-
-/** loading = 받는 중 · 되살리는 중, ready = 겨룰 수 있다, failed = 못 받았거나 되살리지 못했다(내 최고 기록과 겨룬다). */
-export type RivalState = 'loading' | 'ready' | 'failed';
-
-/** 기록 도전 설정 목표 줄이 그리는 상대. */
-export interface RivalView {
-  choice: RivalChoice;
-  state: RivalState;
-  /** 닉네임(이름표 · 목표 줄). */
-  name: string;
-  /** 받은 기록의 랩(ms) — 받기 전엔 없다. */
-  lapMs?: number;
-  /** 받은 기록의 차 — 받기 전엔 없다. */
-  carId?: string;
-}
 
 /** 겨룰 수 있는 상대(ChallengeSession.setRival): 움직임까지 채운 메모리 기록과 닉네임. */
 export interface ReadyRival {

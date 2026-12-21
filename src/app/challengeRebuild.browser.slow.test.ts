@@ -4,7 +4,7 @@ import { toBase64 } from '../core/base64';
 import { CARS } from '../data/cars';
 import { SURFACES, type Surface } from '../data/challenge';
 import { ACCOUNT_KEY } from '../online/account';
-import type { CourseBest, CourseBestAnswer, MyChallengeRow, MyRecordsAnswer } from '../online/types';
+import type { CourseBest, CourseBestAnswer, MyChallengeRow, MyRecordsAnswer, RivalAnswer } from '../online/types';
 import { accountKey } from '../save/accountKeys';
 import { DeferredWriter } from '../save/deferredWriter';
 import { GhostStore, needsRebuild, type CarBest, type ChallengeSlot, type GhostEntry } from '../save/ghostStore';
@@ -12,17 +12,22 @@ import { RaceStore } from '../save/raceStore';
 import { bareFixtureEntry } from '../save/ghostTestKit';
 import { encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
 import fixture from '../sim/race/lapFixture.json';
+import type { AssistLevel } from '../sim/vehicle/assistLevels';
+import { MY_BEST_LABEL } from '../ui/copy';
+import type { RivalChoice } from '../ui/menu/types';
 import { App } from './App';
 import type { ChallengeSession } from './challengeSession';
 import { GhostRebuild } from './ghostRebuild';
 import { parseLaunchParams } from './launchParams';
 import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS } from './rebuildQueue';
 import { RECORDS_WAIT_MS } from './recordsWait';
+import { RivalGhost } from './rivalGhost';
 
 /**
  * 반투명한 차는 필요할 때만 되살린다(계획 Task 2.8)를 실제 게임으로 본다: 서버에서 받아 움직임 없는 칸 최고(고정본 — 해안·마름)가 있는 계정으로
  * 기록 도전을 열면 신호등을 붙잡고 그 코스 최고(조작 기록 — 「내 기록」은 랩만)를 받아 마저 되살린 뒤 그 기록과 겨루고, 메뉴에서는 쉬는 프레임마다 조금씩 되살린다.
  * 되살리지 못한 판(mismatch)은 같은 길에서 목표만 없다 — rebuildQueue.test.ts가 본다(browser-slow 파일들은 한 탭의 메인 스레드를 나눠 써 시험을 늘리면 다른 파일이 느려진다).
+ * 랭킹에서 고른 상대(남의 기록 — RivalGhost)도 같은 길(출발 붙잡기 · 메뉴 쉬는 프레임)로 본다 — 못 받음 · 랩 다름은 rivalGhost.test.ts.
  * 게임 전체를 짓는 무거운 시험이라 browser-slow에서 돈다. 그리기 고리(start)를 돌리지 않고 프레임을 직접 넘긴다. /api만 가짜로 답한다.
  * 사본은 꽉 채운다(두 트랙 여섯 칸 × 차 12대 = 조작 기록 있는 차 항목 72개 — 이 PC에서 달려 올린 판 + 움직임 있는 칸 최고 여섯 — 가장 무거운 사본):
  * 마무리 프레임의 사본 쓰기까지 잰다.
@@ -43,6 +48,7 @@ interface Inside {
   challenge?: ChallengeSession;
   session: { phase: string; clock: number };
   rebuilds: RebuildQueue;
+  rival: RivalGhost;
   perfQuiet(): boolean;
 }
 
@@ -415,5 +421,141 @@ describe('기록 도전 — 출발 때 「내 기록」 받기를 기다린다(�
     expect(g.challenge?.opponent?.lapMs).toBe(fixture.lapMs);
     expect(g.challenge?.targetUnknown).toBe(false);
     expect(tower(ui)).not.toContain('첫 기록');
+  });
+});
+
+describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬다', () => {
+  /** 랭킹에서 고른 줄: 고정본을 올린 rivalA(해안 마름 — 그 사람의 차는 고정본의 911, 플레이어는 RX-7). */
+  const CHOICE: RivalChoice = { trackId: fixture.trackId, surface: fixture.surface as Surface, nickname: 'rivalA', lapMs: fixture.lapMs };
+  const ANSWER: RivalAnswer = {
+    rival: { rank: 1, nickname: 'rivalA', carId: fixture.carId, assists: fixture.assists as AssistLevel, lapMs: fixture.lapMs, inputs: fixture.inputs },
+  };
+  const OTHER_CAR = `car=mazda-rx7&${COND}&cine=0`;
+  const COURSE = { trackId: CHOICE.trackId, surface: CHOICE.surface };
+
+  /** 상대 받기(GET /api/board?rival=)는 release까지 붙잡는다. 코스 최고 받기(내 칸 최고의 조작 기록)는 hangCourse면 답하지 않는다. */
+  function heldRival(hangCourse = false): { release: () => void; asks: () => number } {
+    let release!: () => void;
+    const answered = new Promise<void>((done) => (release = done));
+    let asks = 0;
+    const base = vi.mocked(window.fetch).getMockImplementation()!;
+    vi.mocked(window.fetch).mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (hangCourse && url.pathname === '/api/records' && url.searchParams.has('track')) return new Promise<Response>(() => {});
+      if (url.pathname !== '/api/board' || !url.searchParams.has('rival')) return base(input, init);
+      asks++;
+      await answered;
+      return new Response(JSON.stringify(ANSWER), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    return { release, asks: () => asks };
+  }
+  const ghostLabel = (ui: HTMLElement): string => ui.querySelector('.hud-ghost')?.textContent ?? '';
+  const targetLabel = (ui: HTMLElement): string => ui.querySelector('.hud-lap__split.is-best .hud-k')?.textContent ?? '';
+
+  it('출발할 때 상대가 아직이면 신호등을 붙잡고(내 칸 최고 되살리기는 기다리지 않는다) 받아 되살리면 풀어 그 상대와 겨룬다 — 안내 카드 없이(본 것으로 적지도 않는다) 이름표·타워는 닉네임, 계정이 바뀌면 상대를 지운다', { timeout: 300_000 }, async () => {
+    // 내 해안·마름 칸 최고는 아직 움직임 없는 기록이고 그 조작 기록은 오지 않는다 — 상대 판은 그것을 기다리지 않는다.
+    seedFull();
+    expect(new GhostStore(localStorage, KEY, new DeferredWriter(() => false)).applyServer([BARE_ROW])).toBe(true);
+    const r = heldRival(true);
+    const { a, g, ui } = open(`?mode=challenge&${OTHER_CAR}`);
+    g.rival.choose(CHOICE);
+    expect(r.asks()).toBe(1);
+    a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
+    expect(g.targetHold, '상대를 받는 중이라 붙잡았다').toBe(true);
+    const clock = g.session.clock;
+    await frames(g, () => false, 5, undefined, 5);
+    expect(g.targetHold).toBe(true);
+    expect(g.session.clock, '붙잡은 동안 신호등 시계가 돌지 않았다').toBe(clock);
+    expect(g.challenge?.opponentName).toBeUndefined();
+
+    r.release();
+    const held = await frames(g, () => !g.targetHold, 100, undefined, 5);
+    expect(g.targetHold, `프레임 ${held}개 안에 받고 되살려 풀었다`).toBe(false);
+    expect(held * 100, '내 칸 최고의 조작 기록(오지 않는다)을 기다리지 않았다').toBeLessThan(RECORDS_WAIT_MS / 4);
+    expect(g.rival.view()?.state).toBe('ready');
+    expect(budgets.length, '출발 붙잡기 예산으로 되살렸다').toBeGreaterThan(0);
+    expect(budgets.every((budget) => budget === START_BUDGET_MS)).toBe(true);
+    const c = g.challenge!;
+    expect(c.opponentName).toBe('rivalA');
+    expect(c.opponentEntry).toBe(g.rival.ready(COURSE)!.entry);
+    expect(c.opponentEntry?.carId, '반투명한 차는 그 사람의 차').toBe(fixture.carId);
+    expect(c.opponent?.lapMs).toBe(fixture.lapMs);
+    expect(needsRebuild(a.records.current!.ghosts.slot('coast', 'dry')!.best!), '내 칸 최고는 아직(기다리지 않았다)').toBe(true);
+    expect(g.introHold, '상대 판에는 안내 카드가 없다').toBe(false);
+    expect(a.game.introSeen).toBe(false);
+    expect(a.save.data.seen.challengeIntro).toBe(false);
+    await frames(g, () => false, 2, undefined, 5);
+    expect(g.session.clock, '풀리면 신호등 시계가 돈다').toBeGreaterThan(clock);
+    expect(ghostLabel(ui)).toBe('rivalA');
+    expect(targetLabel(ui)).toBe('rivalA');
+
+    // 로그아웃(계정이 바뀜): 고른 상대를 지운다 — 다음 판은 내 최고 기록과(이름표 · 타워도 돌아온다)
+    a.account.clear();
+    expect(g.rival.view()).toBeUndefined();
+  });
+
+  it(`상대 받기가 붙잡기를 시작한 때부터 ${RECORDS_WAIT_MS}ms(가짜 시계) 안에 끝나지 않으면 내 최고 기록과 출발하고, 받기는 이어져 다음 판(다시 시작)부터 상대`, { timeout: 300_000 }, async () => {
+    seedFull();
+    const r = heldRival();
+    const { a, g, ui } = open(`?mode=challenge&${OTHER_CAR}`);
+    a.game.introSeen = true;
+    g.rival.choose(CHOICE);
+    a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
+    expect(g.targetHold).toBe(true);
+    const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 5, undefined, 5);
+    expect(g.targetHold, `프레임 ${n}개(가짜 시계 ${n * 100}ms) 뒤 풀었다`).toBe(false);
+    expect(n * 100).toBeGreaterThanOrEqual(RECORDS_WAIT_MS - 300);
+    const mine = a.records.current!.ghosts.slot('coast', 'dry')!.best!;
+    expect(g.challenge?.opponentName, '상대 없이').toBeUndefined();
+    expect(g.challenge?.opponentEntry).toBe(mine);
+    await frames(g, () => false, 2, undefined, 5);
+    expect(ghostLabel(ui)).toBe(MY_BEST_LABEL);
+    expect(targetLabel(ui)).toBe('목표');
+
+    // 늦게 온 답은 그 선택에 남는다(이 판은 그대로) → 다시 시작: 곧 되살려 그 상대와
+    r.release();
+    await vi.waitFor(() => expect(g.rival.view()?.lapMs).toBe(fixture.lapMs));
+    await frames(g, () => false, 3, undefined, 5);
+    expect(g.challenge?.opponentName).toBeUndefined();
+    a.game.restartRace();
+    const again = await frames(g, () => !g.targetHold, 100, undefined, 5);
+    expect(g.targetHold, `다시 시작한 판은 프레임 ${again}개 안에 상대를 되살려 풀었다`).toBe(false);
+    expect(g.challenge?.opponentName).toBe('rivalA');
+    expect(g.introHold).toBe(false);
+    expect(r.asks(), '같은 선택이라 다시 묻지 않았다').toBe(1);
+  });
+
+  it('메뉴: 고른 상대는 쉬는 프레임마다 메뉴 예산으로 되살리고 그 프레임엔 내 되살리기를 쉰다 — 되살리는 동안 성능 표본을 재지 않는다', { timeout: 300_000 }, async () => {
+    seedFull();
+    const r = heldRival();
+    r.release();
+    const { a, g } = open(`?ai=0&laps=1&${OTHER_CAR}`);
+    a.game.showMenu();
+    const copy = a.records.current!.ghosts;
+    await frames(g, () => g.perfQuiet(), 300, undefined, 20);
+    expect(g.perfQuiet()).toBe(true);
+    // 내 칸 최고도 되살릴 것이 생긴다 — 상대가 먼저, 한 프레임에 되살리기 하나
+    expect(copy.applyServer([BARE_ROW])).toBe(true);
+    const rivalFrame = vi.spyOn(RivalGhost.prototype, 'frame');
+    g.rival.choose(CHOICE);
+    let sampledBusy = 0;
+    let both = 0;
+    let rivalWorked = 0;
+    let advanced = budgets.length;
+    let asked = 0;
+    const n = await frames(g, () => g.rival.view()?.state === 'ready' && !needsRebuild(copy.slot('coast', 'dry')!.best!), 600, () => {
+      // 이 프레임의 되살리기 걸음 수(상대 · 내 것 모두 GhostRebuild.advance)와 상대가 일했는지
+      if (budgets.length - advanced > 1) both++;
+      advanced = budgets.length;
+      if (rivalFrame.mock.results.slice(asked).some((x) => x.value === true)) rivalWorked++;
+      asked = rivalFrame.mock.results.length;
+      if (g.rival.busy && g.perfQuiet()) sampledBusy++;
+    }, 5);
+    expect(g.rival.view()?.state, `메뉴 프레임 ${n}개 안에 상대를 되살렸다`).toBe('ready');
+    expect(needsRebuild(copy.slot('coast', 'dry')!.best!), '내 칸 최고도').toBe(false);
+    expect(rivalWorked, '상대는 쉬는 프레임마다 한 걸음').toBeGreaterThan(1);
+    expect(budgets.every((budget) => budget === MENU_BUDGET_MS)).toBe(true);
+    expect(both, '한 프레임에 되살리기는 하나(상대가 일한 프레임엔 내 것을 쉰다)').toBe(0);
+    expect(sampledBusy, '되살리는 동안 메뉴 성능 표본을 재지 않는다').toBe(0);
   });
 });

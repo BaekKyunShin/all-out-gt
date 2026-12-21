@@ -81,6 +81,7 @@ beforeEach(() => {
       uploaded.add(fn);
       return () => uploaded.delete(fn);
     },
+    rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
   };
 });
 afterEach(() => m.dispose());

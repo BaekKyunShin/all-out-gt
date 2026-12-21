@@ -14,9 +14,10 @@ import { buildTrack } from '../sim/track/track';
 import type { AssistLevel } from '../sim/vehicle/assistLevels';
 import { emptyInput } from '../sim/vehicle/types';
 import { SIM_VERSION } from '../sim/version';
+import type { RivalChoice } from '../ui/menu/types';
 import { GhostRebuild } from './ghostRebuild';
 import { MENU_BUDGET_MS, START_BUDGET_MS } from './rebuildQueue';
-import { RivalGhost, type FetchRival, type RivalChoice } from './rivalGhost';
+import { RivalGhost, type FetchRival } from './rivalGhost';
 
 const coast = buildTrack(trackById('coast')!.layout);
 const proving = buildTrack(PROVING_GROUND.layout);

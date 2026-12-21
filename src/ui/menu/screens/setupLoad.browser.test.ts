@@ -46,6 +46,7 @@ function online(account: AccountState): void {
     onResult: () => () => {},
     challengeCourse: () => undefined,
     onUploaded: () => () => {},
+    rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
   };
   m.guest = account.nickname === undefined;
 }

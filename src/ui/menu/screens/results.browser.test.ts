@@ -65,6 +65,7 @@ beforeEach(() => {
     },
     challengeCourse: () => course,
     onUploaded: () => () => {},
+    rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
   };
   m.online = online;
   account.set({ id: 1, nickname: '달리는거북이' });

@@ -625,6 +625,7 @@ describe('기록 도전 설정 — L 랭킹', () => {
       onResult: () => () => {},
       challengeCourse: () => undefined,
       onUploaded: () => () => {},
+      rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
     };
   }
 

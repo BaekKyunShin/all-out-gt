@@ -462,6 +462,7 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
     onResult: () => () => {},
     challengeCourse: () => undefined,
     onUploaded: () => () => {},
+    rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
   };
   const ctx = {
     save,

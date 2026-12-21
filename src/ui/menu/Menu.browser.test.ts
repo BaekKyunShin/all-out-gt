@@ -286,6 +286,7 @@ describe('메인 — 방향키 포커스', () => {
         onResult: () => () => {},
         challengeCourse: () => undefined,
         onUploaded: () => () => {},
+        rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
       };
       t.guest = true;
       t.menu.show('main');
