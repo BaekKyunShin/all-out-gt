@@ -67,6 +67,8 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   const share = meta('property', 'og:description')!;
   for (const word of ['설치 없이', 'PC', '실사 레이싱']) expect(share).toContain(word);
   expect([...share].length).toBeLessThanOrEqual(20);
+  // 두 장이 같은 말이다(랜딩만 「…실사 레이싱 게임」으로 끝이 어색했다 — 2026-12-21).
+  expect(share).toBe('설치 없이 PC로 즐기는 실사 레이싱');
   expect(meta('name', 'description')).toContain('PC 브라우저');
   expect(meta('property', 'og:type')).toBe('website');
   expect(meta('property', 'og:url')).toBe('https://all-out-gt.vercel.app/');
