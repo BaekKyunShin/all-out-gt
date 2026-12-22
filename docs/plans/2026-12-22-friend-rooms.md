@@ -197,7 +197,7 @@ export interface RoomCore {
   v: 1; code: string; createdAt: number; hostId: number; joins: number;
   seats: Seat[]; banned: number[]; config: RoomConfig; ai: number[];
   phase: 'lobby' | 'race' | 'results'; raceNo: number; lastOrder: number[];
-  race: Race | null; results: ResultRow[] | null; phaseEndsAt: number | null; idleSince: number;
+  race: Race | null; results: ResultRow[] | null; resultsUntil: number | null; idleSince: number;
 }
 /** 소켓마다의 값(휴면에서 살아남게 소켓 첨부에 둔다). */
 export interface Conn { cid: string; id: number; build: string; ready: boolean; away: Away; pct: number | null; visible: boolean }
