@@ -24,7 +24,7 @@ import './roomGarage.css';
 
 const params = new URLSearchParams(location.search);
 const top: CarClass = params.get('class') === 'b' ? 'B' : 'A';
-const WHY = top === 'B' ? '이 방에서는 B 등급 차만 고를 수 있습니다' : '이 방에서는 A 등급 이하 차만 고를 수 있습니다';
+const WHY = top === 'B' ? '이 방에서는 B 등급 차만 고를 수 있습니다.' : '이 방에서는 A 등급 이하 차만 고를 수 있습니다.';
 const OFF = '고를 수 없음';
 const BACK = '대기실로';
 const PLATES: Readonly<Record<string, string>> = { 'porsche-911-gt3-rs': plateRs, 'lamborghini-aventador-svj': plateSvj };

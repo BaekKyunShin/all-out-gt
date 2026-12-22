@@ -40,9 +40,9 @@ const LIMITS: readonly Choice<Limit>[] = [
 ];
 /** 고른 것의 결과 한 문장. 등급이 무엇인지(빠르기 순서)도 여기서 안다. */
 const LIMIT_SAYS: Readonly<Record<Limit, string>> = {
-  none: '차는 S, A, B 순으로 빠릅니다',
-  a: '가장 빠른 S 등급 차는 고를 수 없습니다',
-  b: '모두 B 등급 차로 달립니다',
+  none: '차는 S, A, B 순으로 빠릅니다.',
+  a: '가장 빠른 S 등급 차는 고를 수 없습니다.',
+  b: '모두 B 등급 차로 달립니다.',
 };
 const LAPS: readonly Choice<number>[] = [1, 2, 3, 4, 5].map((value) => ({ value, label: `${value}랩` }));
 
