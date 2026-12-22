@@ -471,13 +471,17 @@ describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거�
     const board = m.$('.ol-lb')!;
     const changes: MutationRecord[] = [];
     const watch = new MutationObserver((rs) => changes.push(...rs));
-    watch.observe(board, { attributes: true, childList: true, subtree: true, characterData: true });
+    watch.observe(board, { attributes: true, attributeOldValue: true, childList: true, subtree: true, characterData: true });
     upload(COAST_DRY);
     api.last.answer(ok(structuredClone(TEN_AND_ME)));
     await settle();
+    // 화면 프레임을 일부러 끼운다: 포커스한 줄의 크기를 처음 재는 알림(ResizeObserver — FocusScope)이 이 사이에 와 흰 판에 같은 값을 다시 쓴다
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     changes.push(...watch.takeRecords());
     watch.disconnect();
-    expect(changes).toEqual([]);
+    // 그래서 값이 그대로인 속성 쓰기는 뺀다(다시 그리면 줄이 새로 들어와 childList로 잡힌다)
+    const real = changes.filter((c) => c.type !== 'attributes' || c.oldValue !== (c.target as Element).getAttribute(c.attributeName!));
+    expect(real).toEqual([]);
   });
 
   it('다른 코스의 올리기 답은 듣지 않고, 다시 물은 답이 실패하면 보던 판을 그대로 둔다', async () => {
