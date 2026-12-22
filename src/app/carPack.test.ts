@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROVING_GROUND } from '../data/tracks/proving';
 import { CARS } from '../data/cars';
 import type { Contact } from '../sim/collision/collision';
+import { NearMissDetector } from '../sim/race/nearMiss';
 import { SIM_STEP } from '../sim/step';
 import { buildTrack } from '../sim/track/track';
 import { calibrate } from '../sim/vehicle/calibrate';
@@ -96,6 +97,15 @@ describe('CarPack — 내 차와 AI의 한 틱(레이스와 방 판이 같이 �
     expect(pack.nearMisses.map((e) => e.index)).toEqual([0]);
     run(car(START, 0, 50), [car(START + 12, w - 0.3, 38)], 2);
     expect(pack.nearMisses).toEqual([]);
+  });
+
+  it('스침 판정에는 그 틱에 나와 부딪힌 차만 부딪힌 것으로 알린다', () => {
+    const update = vi.spyOn(NearMissDetector.prototype, 'update');
+    const touching = new Set<string>();
+    update.mockImplementation((_dt, _me, _others, _out, hits) => void touching.add(Array.from(hits!).join()));
+    run(car(START, 0, 50), [car(START + 60, 0, 50), car(START + 7, 0, 38)], 1);
+    update.mockRestore();
+    expect([...touching].sort()).toEqual(['0,0', '0,1']);
   });
 
   it('벽에 부딪힌 충격을 돌려주고 접점을 남긴다', () => {
