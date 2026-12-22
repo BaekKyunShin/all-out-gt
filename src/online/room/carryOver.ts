@@ -1,5 +1,4 @@
 import type { ClientMsg, RoomView, RunnerView, SeatView } from './protocol';
-import { LOST_MS } from './state';
 import type { CarPick } from './state';
 
 /**
@@ -73,18 +72,18 @@ export class CarryOver {
   }
 
   /**
-   * 환영을 받았다: 다시 알릴 것과, 놓친 출발이 있는지. before = 끊기기 전에 보던 방(처음 들어왔으면 null), silentMs = 방에서 소식이 끊겼던 시간.
+   * 환영을 받았다: 다시 알릴 것과, 놓친 출발이 있는지. before = 끊기기 전에 보던 방(처음 들어왔으면 null).
    * 놓친 출발: 끊긴 사이에 내가 달리는 판이 시작됐다. 모르고 대기실에 있으면 방은 나를 달리는 사람으로 알고 모두가 기다린다.
    */
-  welcome(before: RoomView | null, room: RoomView, you: number, silentMs: number): { say: RoomSay[]; missedGo: boolean } {
+  welcome(before: RoomView | null, room: RoomView, you: number): { say: RoomSay[]; missedGo: boolean } {
     const say: RoomSay[] = [];
     const mine = seatOf(room, you);
     if (mine && !sameCar(mine, this.car)) say.push({ t: 'car', ...this.car });
     if (mine && mine.away !== this.away.what) say.push(this.away);
     if (!this.visible) say.push({ t: 'visible', on: false });
-    // 누를 때 보던 것과 달라졌으면 되살리지 않는다(방장이 트랙을 바꿨거나 다음 판이 시작됐다). 대기실에서 대기실로 돌아오면 그사이 한 판이
-    // 지나갔는지 보이지 않으므로, 방이 자리를 치울 만큼 오래 끊겼어도 그만둔다. 방장에게는 준비가 없다
-    this.ready &&= silentMs < LOST_MS && before !== null && sameSetup(before, room) && room.hostId !== you;
+    // 준비는 누를 때 보던 설정으로 할 다음 판의 것이다: 그사이 방장이 설정을 바꿨거나 판이 시작됐으면 되살리지 않는다.
+    // 얼마나 끊겼는지는 보지 않는다 — 이어진 채 자리를 비운 사람과 같고, 가린 탭은 타이머가 1분에 한 번 돌아 잠깐 끊겨도 길다. 방장에게는 준비가 없다
+    this.ready &&= before !== null && sameSetup(before, room) && room.hostId !== you;
     if (this.ready && mine?.ready === false) say.push({ t: 'ready', on: true });
 
     const runner = runnerOf(room, you);
@@ -111,6 +110,5 @@ const seatOf = (room: RoomView, id: number): SeatView | undefined => room.seats.
 const runnerOf = (room: RoomView, id: number): RunnerView | undefined =>
   (room.phase === 'race' ? room.race?.runners.find((r) => r.id === id && r.ms === null && !r.out) : undefined);
 const sameCar = (a: CarPick, b: CarPick): boolean => a.carId === b.carId && a.paint === b.paint && a.carClass === b.carClass;
-/** 설정 · 단계 · 달리는 판이 그대로인가. */
-const sameSetup = (a: RoomView, b: RoomView): boolean =>
-  a.phase === b.phase && a.race?.goAt === b.race?.goAt && JSON.stringify(a.config) === JSON.stringify(b.config);
+/** 누른 준비가 아직 뜻이 있나: 설정이 그대로이고 그사이 판이 시작되지 않았다(방도 이 둘에서만 모두의 준비를 푼다). */
+const sameSetup = (a: RoomView, b: RoomView): boolean => a.raceNo === b.raceNo && JSON.stringify(a.config) === JSON.stringify(b.config);

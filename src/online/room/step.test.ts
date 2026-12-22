@@ -13,7 +13,7 @@ describe('모두에게 보이는 방', () => {
   it('자리마다 연결의 값(준비 · 자리 비움 · 버전)을 붙인다', () => {
     const room = roomOf([1, 2], {}, [conn(1), conn(2, { ready: true, away: 'loading', pct: 62, build: '3.2' })]);
     expect(viewOf(room)).toStrictEqual({
-      code: '482913', hostId: 1, phase: 'lobby', config: CONFIG, grid: [1, 2], ai: [], race: null, results: null,
+      code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: CONFIG, grid: [1, 2], ai: [], race: null, results: null,
       seats: [
         { id: 1, nick: 'p1', carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '3.1' },
         { id: 2, nick: 'p2', carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: true, away: 'loading', pct: 62, lost: false, build: '3.2' },
@@ -31,13 +31,14 @@ describe('모두에게 보이는 방', () => {
       seats: [seat(1, { lastIat: 777_001 }), seat(2, { lastIat: 777_002 })], banned: [888_001], left: [{ id: 888_002, iat: 777_003, at: T0 }],
     });
     const text = JSON.stringify(viewOf(room));
-    for (const secret of ['hash-', '777', '888', 'banned', 'left', 'iat', 'Iat', 'cid', 'floods']) expect(text).not.toContain(secret);
+    for (const secret of ['hash-', 'win-', '777', '888', 'banned', 'left', 'iat', 'Iat', 'cid', 'floods']) expect(text).not.toContain(secret);
   });
 
   it('달리는 판과 결과를 싣는다(셈에만 쓰는 거리 · 끊긴 적은 빼고)', () => {
     const race = raceOf([2, 1], { deadlineMs: 151_000 });
     const results = [{ id: 2, nick: 'p2', carId: 'car-a', rank: 1, ms: 121_000, bestLapMs: 60_000 }];
     const runner = (id: number) => ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false });
+    expect(viewOf(roomOf([1, 2], { phase: 'race', raceNo: 3, race }))).toMatchObject({ raceNo: 3 });
     expect(viewOf(roomOf([1, 2], { phase: 'race', race })).race).toStrictEqual({ ...race, runners: [runner(2), runner(1)] });
     expect(viewOf(roomOf([1, 2], { phase: 'results', race, results })).results).toStrictEqual(results);
   });

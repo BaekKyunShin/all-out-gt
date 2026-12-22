@@ -144,8 +144,6 @@ export class RoomClient {
   private beatAt = 0;
   private deadAt = 0;
   private checking = false;
-  /** 방에서 마지막으로 무언가 들은 때(서버 시각 — 잠든 동안 내 시계는 서 있을 수 있다). */
-  private heardAt = -Infinity;
 
   /** 만들면 바로 들어가기 시작한다. */
   constructor(deps: RoomClientDeps) {
@@ -326,7 +324,7 @@ export class RoomClient {
   // ── 받기 ──
 
   private hear(data: unknown): void {
-    if (this.current.link.at === 'on') this.alive();
+    this.alive();
     if (data instanceof ArrayBuffer) return this.relay(new Uint8Array(data));
     if (typeof data !== 'string' || data === PONG) return;
     const msg = readServer(data);
@@ -351,7 +349,7 @@ export class RoomClient {
     this.hurry = false;
     this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다
     this.time.goAt = room.race?.goAt ?? null;
-    const { say, missedGo } = this.carry.welcome(this.current.room, room, you, now - this.heardAt);
+    const { say, missedGo } = this.carry.welcome(this.current.room, room, you);
     for (const msg of say) this.post(msg);
     this.stopStep?.();
     this.alive();
@@ -389,7 +387,6 @@ export class RoomClient {
 
   private alive(): void {
     this.deadAt = this.deps.now() + SILENT_MS;
-    this.heardAt = this.time.now();
     this.checking = false;
   }
 

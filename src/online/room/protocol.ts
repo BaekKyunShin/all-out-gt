@@ -55,6 +55,8 @@ export interface RoomView {
   code: string;
   hostId: number;
   phase: 'lobby' | 'race' | 'results';
+  /** 지금까지 시작한 판의 수. 끊긴 사이에 판이 시작됐는지 안다(한 판이 통째로 지나가면 다시 대기실이라 다른 칸으로는 모른다). */
+  raceNo: number;
   config: RoomConfig;
   /** 들어온 순서. */
   seats: SeatView[];

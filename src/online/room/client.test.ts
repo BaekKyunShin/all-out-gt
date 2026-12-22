@@ -24,11 +24,11 @@ const runner = (id: number, more: Partial<RunnerView> = {}): RunnerView =>
   ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, ...more });
 /** 방(방장과 나). mine은 내 줄에서 다른 칸. */
 const lobby = (more: Partial<RoomView> = {}, mine: Partial<SeatView> = {}): RoomView =>
-  ({ code: '048291', hostId: HOST, phase: 'lobby', config: CONFIG, seats: [seat(HOST), seat(ME, mine)], grid: [HOST, ME], ai: [], race: null, results: null, ...more });
+  ({ code: '048291', hostId: HOST, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [seat(HOST), seat(ME, mine)], grid: [HOST, ME], ai: [], race: null, results: null, ...more });
 const GO = S0 + 7000;
 const raceOf = (mine: Partial<RunnerView> | null = {}, goAt = GO): RaceView =>
   ({ goAt, seed: 9, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null, runners: [runner(HOST), ...(mine ? [runner(ME, mine)] : [])] });
-const racing = (mine: Partial<RunnerView> | null = {}, goAt = GO): RoomView => lobby({ phase: 'race', race: raceOf(mine, goAt) });
+const racing = (mine: Partial<RunnerView> | null = {}, goAt = GO): RoomView => lobby({ phase: 'race', raceNo: 1, race: raceOf(mine, goAt) });
 
 const sampleAt = (tick: number): PoseSample => ({
   tick, distance: tick / 4, flags: 0,
@@ -104,7 +104,6 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
   const sockets: FakeSocket[] = [];
   const asked: RoomRequest[] = [];
   const rig = { openThrows: false };
-  let slept = 0;
   const client = new RoomClient({
     want, build: '3.1', car: CAR, config: CONFIG,
     enter: async (w) => {
@@ -139,7 +138,7 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
     get timers() { return timers.size; },
     get now() { return now; },
     /** 지금 서버 시각. */
-    get server() { return S0 + now - 1000 + slept; },
+    get server() { return S0 + now - 1000; },
     /** 시간을 민다(그사이 타이머는 제때 돈다). */
     async pass(ms: number): Promise<void> {
       const end = now + ms;
@@ -155,8 +154,6 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
     },
     /** 시간은 가는데 타이머가 돌지 않는다(가린 탭 · 잠든 노트북). */
     stall(ms: number): void { now += ms; },
-    /** 내 시계까지 서 있는 잠(잠든 동안 performance.now가 멈추는 브라우저). */
-    sleep(ms: number): void { slept += ms; },
     /** 방이 받아 준다. */
     welcome(room: RoomView = lobby()): void {
       b.socket.readyState = 1;
@@ -790,16 +787,28 @@ describe('다시 이은 뒤: 바란 것', () => {
   }
   const READY = { t: 'ready', on: true };
 
-  it('준비는 설정과 단계가 끊기기 전 그대로일 때만 다시 보낸다', async () => {
+  it('준비는 설정이 끊기기 전 그대로이고 그사이 판이 시작되지 않았을 때만 다시 보낸다', async () => {
     expect((await readyThen(lobby())).socket.said).toEqual([READY]);
     expect((await readyThen(lobby({ ai: [0], seats: [seat(HOST), seat(ME), seat(9)] }))).socket.said).toEqual([READY]);
     expect((await readyThen(lobby({ config: { ...CONFIG, trackId: 'city' } }))).socket.said).toEqual([]);
     expect((await readyThen(racing(null))).socket.said).toEqual([]);
+    expect((await readyThen(lobby({ raceNo: 1 }))).socket.said).toEqual([]); // 한 판이 통째로 지나가 다시 대기실이다
     expect((await readyThen(lobby({ hostId: ME }))).socket.said).toEqual([]); // 방장에게는 준비가 없다
   });
 
-  it('달리는 판을 보며 미리 누른 준비는 그 판이 이어지고 있을 때만 다시 보낸다(다음 판이 시작됐으면 이미 쓴 준비다)', async () => {
-    for (const [room, said] of [[racing(null), [READY]], [racing(null, GO + 20_000), []], [racing({}, GO + 20_000), []]] as const) {
+  it('끊긴 시간은 보지 않는다: 이어진 채 자리를 비운 사람과 같고, 가린 탭은 잠깐 끊겨도 길어 보인다', async () => {
+    const b = await readyThen(lobby(), (c) => c.stall(10 * 60_000));
+    expect(b.socket.said).toEqual([READY]);
+  });
+
+  it('달리는 판을 보며 미리 누른 준비는 다음 판이 시작될 때까지 살아 있다', async () => {
+    for (const [room, said] of [
+      [racing(null), [READY]],
+      [lobby({ phase: 'results', raceNo: 1, race: raceOf(null), results: [] }), [READY]],
+      [lobby({ raceNo: 1 }), [READY]],
+      [{ ...racing(null), raceNo: 2 }, []],
+      [{ ...racing(), raceNo: 2 }, []], // 그 준비로 이미 달리고 있다
+    ] as const) {
       const b = bench();
       await b.enter(racing(null));
       b.client.send({ t: 'ready', on: true });
@@ -807,31 +816,6 @@ describe('다시 이은 뒤: 바란 것', () => {
       b.welcome(room);
       expect(b.socket.said).toEqual(said);
     }
-  });
-
-  it('방에서 30초 넘게 소식이 끊겼으면 되살리지 않는다: 그사이 한 판이 지나갔을 수 있고, 화면 앞에 없을 수도 있다', async () => {
-    // cut()이 1초를 더 쓴다
-    expect((await readyThen(lobby(), (b) => b.stall(28_999))).socket.said).toEqual([READY]);
-    expect((await readyThen(lobby(), (b) => b.stall(29_000))).socket.said).toEqual([]);
-    // 잠든 동안 내 시계는 서 있어도 방의 시계로 안다
-    expect((await readyThen(lobby(), (b) => b.sleep(29_000))).socket.said).toEqual([]);
-  });
-
-  it('소식이 끊긴 때부터 센다: 핑의 답도 소식이고, 다시 잇느라 오간 말은 아니다', async () => {
-    const heard = await readyThen(lobby(), (b) => { b.stall(20_000); b.socket.text('q'); b.stall(20_000); });
-    expect(heard.socket.said).toEqual([READY]);
-
-    const b = bench();
-    await b.enter();
-    b.client.send({ t: 'ready', on: true });
-    b.socket.say({ t: 'room', room: lobby({}, { ready: true }) });
-    await b.cut();
-    b.socket.readyState = 1;
-    b.stall(20_000);
-    b.socket.text('q');
-    b.stall(20_000);
-    b.welcome();
-    expect(b.socket.said).toEqual([]);
   });
 
   it('방에 닿기 전에 끊긴 준비도 다시 보낸다', async () => {

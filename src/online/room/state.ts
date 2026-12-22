@@ -221,7 +221,7 @@ export function raceView({ goAt, seed, poseHz, runners, ai, aiClass, deadlineMs 
 /** 모두에게 보이는 방. 비밀(토큰 해시 · 입장권 시각 · 내보낸 명단)은 싣지 않는다. */
 export function viewOf({ core, conns }: Room): RoomView {
   return {
-    code: core.code, hostId: core.hostId, phase: core.phase, config: core.config,
+    code: core.code, hostId: core.hostId, phase: core.phase, raceNo: core.raceNo, config: core.config,
     seats: core.seats.map((s) => seatView(s, conns.find((c) => c.id === s.id))),
     grid: gridOrder(core), ai: core.ai, race: core.race && raceView(core.race), results: core.results,
   };
