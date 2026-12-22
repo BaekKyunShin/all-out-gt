@@ -124,9 +124,11 @@ export class RoomClient {
   private readonly poseHearers = new Set<(poses: RoomPoses) => void>();
 
   private want: RoomRequest;
-  /** 마지막 입장권의 방과, 마지막 환영의 선수 번호 · 재입장 토큰. */
+  /** 이 창의 번호(Hello.win). */
+  private readonly win: string;
+  /** 마지막 입장권의 방과, 마지막 환영의 재입장 토큰. */
   private entry: Pick<RoomEntry, 'url' | 'code'> | null = null;
-  private resume: { id: number; token: string } | null = null;
+  private resume: string | null = null;
   private socket: RoomSocket | null = null;
   private openedAt = 0;
   private welcomedAt: number | null = null;
@@ -149,6 +151,7 @@ export class RoomClient {
   constructor(deps: RoomClientDeps) {
     this.deps = deps;
     this.want = deps.want;
+    this.win = `${deps.random()}`;
     this.carry = new CarryOver(deps.car);
     this.time = new ServerTime(() => deps.now());
     this.connect();
@@ -229,7 +232,7 @@ export class RoomClient {
     const { round, entry, resume, tries } = this;
     if (tries > 0) this.update({ link: { at: 'again', tries, nextAt: null } });
     if (round !== this.round) return; // 듣는 쪽이 그사이 나갔다
-    if (entry && resume) this.dial(resumeUrl(entry.url, entry.code, resume.id, resume.token, this.hello()));
+    if (entry && resume !== null) this.dial(resumeUrl(entry.url, entry.code, resume, this.hello()));
     else void this.enter(round);
   }
 
@@ -252,7 +255,8 @@ export class RoomClient {
 
   private hello(): Hello {
     const { build, config } = this.deps;
-    return { v: ROOM_PROTOCOL, build, car: this.carry.car, config: this.current.room?.config ?? config };
+    const { room } = this.current;
+    return { v: ROOM_PROTOCOL, build, car: this.carry.car, config: room?.config ?? config, win: this.win, again: room !== null };
   }
 
   private dial(url: string): void {
@@ -276,8 +280,8 @@ export class RoomClient {
   private closed(code: number): void {
     const why = code >= 4000 && code < 5000 ? (WHY_OF_CODE.get(code) ?? 'server') : 'retry';
     if (why === 'retry') return this.lose();
-    if (this.resume && this.current.link.at !== 'on' && (why === 'auth' || why === 'missing')) {
-      // 오래 끊겨 자리가 치워졌다 → 새 입장권으로 한 번 더. 다른 창이 이어받았으면 replaced로 닫히므로 여기 오지 않는다
+    if (this.resume !== null && this.current.link.at !== 'on' && (why === 'auth' || why === 'missing')) {
+      // 환영을 놓쳐 새 토큰을 모르거나, 자리가 치워졌거나, 다른 창이 이어받았다 → 새 입장권으로 한 번 더(다른 창이 있으면 이번에는 replaced로 닫힌다)
       this.resume = null;
       return this.connect();
     }
@@ -342,7 +346,7 @@ export class RoomClient {
   }
 
   private welcome({ you, resume, now, room }: Extract<ServerMsg, { t: 'welcome' }>): void {
-    this.resume = { id: you, token: resume };
+    this.resume = resume;
     this.welcomedAt = this.deps.now();
     this.hurry = false;
     this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다

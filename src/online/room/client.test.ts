@@ -198,7 +198,7 @@ describe('들어가기', () => {
     expect(b.sockets).toHaveLength(1);
     expect(`${b.socket.url.host}${b.socket.url.pathname}`).toBe('room.test/ws');
     expect(params(b.socket)).toEqual({ ticket: 'ticket-1' });
-    expect(helloOf(b.socket)).toStrictEqual({ v: 1, build: '3.1', car: CAR, config: CONFIG });
+    expect(helloOf(b.socket)).toStrictEqual({ v: 1, build: '3.1', car: CAR, config: CONFIG, win: '0.5', again: false });
     expect(b.socket.binaryType).toBe('arraybuffer');
     expect(b.states).toHaveLength(0);
 
@@ -343,12 +343,12 @@ describe('다시 잇기', () => {
     await b.enter();
     b.socket.say({ t: 'room', room: lobby({ config: { ...CONFIG, laps: 5 } }) });
     await b.cut();
-    expect(params(b.socket)).toEqual({ code: '048291', id: '7', resume: 'token-1' });
+    expect(params(b.socket)).toEqual({ code: '048291', resume: 'token-1' });
     expect(helloOf(b.socket)).toMatchObject({ config: { laps: 5 } }); // 그사이 방이 사라졌으면 마지막으로 본 설정으로 다시 짓는다
     b.welcome();
     await b.pass(10_000);
     await b.cut();
-    expect(params(b.socket)).toEqual({ code: '048291', id: '7', resume: 'token-2' });
+    expect(params(b.socket)).toEqual({ code: '048291', resume: 'token-2' });
     expect(b.asked).toHaveLength(1);
   });
 
@@ -365,14 +365,32 @@ describe('다시 잇기', () => {
     expect(b.link).toStrictEqual({ at: 'off', why });
   });
 
-  it.each([['다른 창이 이어받음', 'replaced'], ['내보내짐', 'kicked']] as const)('토큰 자리에서 받은 다른 까닭(%s)은 그대로 끝이다: 새 입장권으로 밀고 들어가지 않는다', async (_, why) => {
+  it('창 번호는 창마다 하나로 끝까지 같고, 한 번이라도 환영을 받은 창은 그렇다고 밝힌다(방이 어느 창의 자리인지 가린다)', async () => {
+    const b = bench({ random: 0.25 });
+    const seen = () => { const h = helloOf(b.socket); return typeof h === 'object' && [h.win, h.again]; };
+    await settle();
+    expect(seen()).toEqual(['0.25', false]);
+    await b.cut();
+    await settle();
+    expect(seen()).toEqual(['0.25', false]); // 두 번째 시도지만 아직 들어온 적이 없다
+    b.welcome();
+    await b.cut();
+    expect(seen()).toEqual(['0.25', true]);
+    b.socket.shut(CLOSE.auth);
+    await settle();
+    expect([params(b.socket), seen()]).toEqual([{ ticket: 'ticket-3' }, ['0.25', true]]);
+    // 그사이 다른 창이 이어받았다: 또 밀고 들어가지 않는다
+    b.socket.shut(CLOSE.replaced);
+    await b.pass(60_000);
+    expect([b.link, b.sockets.length]).toEqual([{ at: 'off', why: 'replaced' }, 4]);
+  });
+
+  it('토큰 자리에서 받은 다른 까닭은 그대로 끝이다', async () => {
     const b = bench();
     await b.enter();
     await b.cut();
-    b.socket.shut(CLOSE[why]);
-    await b.pass(60_000);
-    expect(b.link).toStrictEqual({ at: 'off', why });
-    expect([b.asked.length, b.sockets.length]).toEqual([1, 2]);
+    b.socket.shut(CLOSE.kicked);
+    expect(b.link).toStrictEqual({ at: 'off', why: 'kicked' });
   });
 
   it('이어지자마자 끊기기를 되풀이하면 계속 늘리고, 10초를 버틴 뒤의 끊김은 처음부터 센다', async () => {

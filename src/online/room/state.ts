@@ -39,11 +39,8 @@ export interface Seat extends CarPick {
   lastIat: number;
   /** 재입장 토큰의 해시. 토큰 자체는 저장하지 않는다. */
   resumeHash: string | null;
-  /**
-   * 지금 연결이 쓰고 들어온 토큰의 해시(입장권으로 들어왔으면 null). 환영이 오다가 끊긴 창은 새 토큰을 모르니, 다음 연결이 들어올 때까지는 이것도 받는다.
-   * 입장권으로 들어온 새 창이 있으면 비므로 옛 창은 이것으로 돌아오지 못한다.
-   */
-  usedHash: string | null;
+  /** 이 자리를 쥔 창(첫인사의 창 번호). */
+  win: string;
   /** 이 자리에서 도배로 닫힌 횟수. 나갔다 들어오면 다시 센다. */
   floods: number;
 }
@@ -108,10 +105,10 @@ export interface Resume { token: string; hash: string }
 export type RoomMsg = Exclude<ClientMsg, { t: 'start' }>;
 
 export type RoomEvent =
-  /** 입장권으로 들어옴(서명은 부르는 쪽이 확인했다). */
-  | { e: 'join'; cid: string; id: number; nick: string; iat: number; build: string; create: boolean; car: CarPick; resume: Resume }
-  /** 재입장 토큰으로 다시 이음(hash = 받은 토큰의 해시). id는 주소에 적힌 그대로라 믿지 않는다: 거절할 때 까닭을 가르는 데만 쓴다. */
-  | { e: 'resume'; cid: string; id: number; hash: string; build: string; resume: Resume }
+  /** 입장권으로 들어옴(서명은 부르는 쪽이 확인했다). win · again = 첫인사의 창 번호와 「이 방에 들어온 적 있음」. */
+  | { e: 'join'; cid: string; id: number; nick: string; iat: number; build: string; create: boolean; car: CarPick; win: string; again: boolean; resume: Resume }
+  /** 재입장 토큰으로 다시 이음(hash = 받은 토큰의 해시). */
+  | { e: 'resume'; cid: string; hash: string; build: string; resume: Resume }
   | { e: 'msg'; cid: string; msg: RoomMsg }
   /** 출발(seed = 이 판의 무작위 시드, barred = 하루 예산이 다해 새 레이스를 막는다). */
   | { e: 'start'; cid: string; without: number[]; seed: number; barred: boolean }

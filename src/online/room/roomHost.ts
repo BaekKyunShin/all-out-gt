@@ -43,8 +43,8 @@ export interface RoomPort {
   budget(): Budget;
 }
 
-/** 재입장: 주소의 선수 번호와 토큰의 해시(hashResumeToken). 맞는지는 규칙이 본다. */
-export interface Rejoin { id: number; hash: string }
+/** 재입장: 토큰의 해시(hashResumeToken). 맞는지는 규칙이 본다. */
+export interface Rejoin { hash: string }
 
 /** 방금 받은 소켓이 내민 것. */
 export interface Arrival {
@@ -133,12 +133,12 @@ export class RoomHost {
     if (!hello || pass === undefined) return this.hangUp(sock, CLOSE.auth);
     const refused = this.refusal(pass);
     if (refused !== null) return this.hangUp(sock, refused);
-    const { build, car, config } = hello;
+    const { build, car, config, win, again } = hello;
     const cid = this.newCid();
     this.lines.set(sock, lineOf(sock, cid));
-    if ('hash' in pass) return this.run({ e: 'resume', cid, id: pass.id, hash: pass.hash, build, resume });
+    if ('hash' in pass) return this.run({ e: 'resume', cid, hash: pass.hash, build, resume });
     const { id, nick, code, use, iat } = pass;
-    this.run({ e: 'join', cid, id, nick, iat, build, create: use === 'create', car, resume }, this.room ?? newRoom(code, config, this.port.now()));
+    this.run({ e: 'join', cid, id, nick, iat, build, create: use === 'create', car, win, again, resume }, this.room ?? newRoom(code, config, this.port.now()));
   }
 
   /** 소켓이 보낸 것(글자 또는 바이트). */

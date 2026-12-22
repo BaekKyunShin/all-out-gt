@@ -11,13 +11,15 @@ const HELLO: Hello = {
   build: '3.1',
   car: { carId: 'porsche-911-gt3-rs', paint: 0x2366c4, carClass: 'S' },
   config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null },
+  win: '0.8414709848078965',
+  again: false,
 };
 const read = (v: unknown) => readHello(JSON.stringify(v));
 
 describe('첫인사 읽기', () => {
   it('쓴 그대로 읽는다', () => {
     expect(readHello(writeHello(HELLO))).toStrictEqual(HELLO);
-    const plain: Hello = { ...HELLO, car: { ...HELLO.car, paint: null }, config: { ...HELLO.config, carClass: 'A' } };
+    const plain: Hello = { ...HELLO, again: true, car: { ...HELLO.car, paint: null }, config: { ...HELLO.config, carClass: 'A' } };
     expect(readHello(writeHello(plain))).toStrictEqual(plain);
   });
 
@@ -39,6 +41,11 @@ describe('첫인사 읽기', () => {
     ['색이 소수', { ...HELLO, car: { ...HELLO.car, paint: 1.5 } }],
     ['설정 없음', { ...HELLO, config: undefined }],
     ['랩 수가 범위 밖', { ...HELLO, config: { ...HELLO.config, laps: 6 } }],
+    ['창 번호 없음', { ...HELLO, win: undefined }],
+    ['창 번호가 빈 글', { ...HELLO, win: '' }],
+    ['창 번호가 너무 긺', { ...HELLO, win: 'x'.repeat(25) }],
+    ['들어온 적 있는지 모름', { ...HELLO, again: undefined }],
+    ['들어온 적 있는지가 참거짓이 아님', { ...HELLO, again: 1 }],
   ])('틀린 칸이 하나라도 있으면 받지 않는다: %s', (_, v) => {
     expect(read(v)).toBeUndefined();
   });
@@ -60,17 +67,17 @@ describe('첫인사 읽기', () => {
 describe('소켓 주소', () => {
   const URL_DEV = 'ws://localhost:5173/room-ws';
 
-  it('첫 입장은 입장권, 다시 잇기는 방 코드 · 선수 번호 · 재입장 토큰을 싣는다', () => {
+  it('첫 입장은 입장권, 다시 잇기는 방 코드와 재입장 토큰을 싣는다', () => {
     const join = new URL(joinUrl(URL_DEV, 'aGk.c2ln-_', HELLO));
     expect(`${join.origin}${join.pathname}`).toBe('ws://localhost:5173/room-ws/ws');
     expect([...join.searchParams.keys()]).toEqual(['ticket', 'hello']);
     expect(join.searchParams.get('ticket')).toBe('aGk.c2ln-_');
     expect(readHello(join.searchParams.get('hello')!)).toStrictEqual(HELLO);
 
-    const resume = new URL(resumeUrl('wss://room.example.dev', '048291', 7, 'tok-_en', HELLO));
+    const resume = new URL(resumeUrl('wss://room.example.dev', '048291', 'tok-_en', HELLO));
     expect(`${resume.protocol}//${resume.host}${resume.pathname}`).toBe('wss://room.example.dev/ws');
-    expect([...resume.searchParams.keys()]).toEqual(['code', 'id', 'resume', 'hello']);
-    expect(['code', 'id', 'resume'].map((k) => resume.searchParams.get(k))).toEqual(['048291', '7', 'tok-_en']);
+    expect([...resume.searchParams.keys()]).toEqual(['code', 'resume', 'hello']);
+    expect([resume.searchParams.get('code'), resume.searchParams.get('resume')]).toEqual(['048291', 'tok-_en']);
     expect(readHello(resume.searchParams.get('hello')!)).toStrictEqual(HELLO);
   });
 

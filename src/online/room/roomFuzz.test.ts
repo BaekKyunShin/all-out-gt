@@ -178,10 +178,12 @@ interface Person {
   id: number;
   /** 마지막으로 쓴 입장권의 발급 시각. */
   iat: number;
-  /** 재입장 토큰의 해시(없으면 null): 마지막으로 받은 것 · 지금 연결이 쓰고 들어온 것(환영을 놓쳤으면 이것으로 또 온다) · 더는 통하지 않는 것. */
+  /** 받아 둔 재입장 토큰의 해시(처음이면 null)와 이미 바뀐 옛것. */
   hash: string | null;
   used: string | null;
-  dead: string | null;
+  /** 마지막으로 들어온 창과, 그 창에 자리를 내준 옛 창. */
+  win: string | null;
+  old: string | null;
 }
 
 /** 시험이 정말 방을 돌렸는지 세는 것: 시작한 판 · 누군가 완주하고 끝난 판 · 그 가운데 그 방의 둘째 판부터 · 방이 한 일의 종류. */
@@ -232,7 +234,7 @@ class World {
     seal(this.room);
     this.back = revive(this.room);
     this.alarm = null;
-    this.people = Array.from({ length: 10 }, (_, i) => ({ id: 251 + i, iat: 0, hash: null, used: null, dead: null }));
+    this.people = Array.from({ length: 10 }, (_, i) => ({ id: 251 + i, iat: 0, hash: null, used: null, win: null, old: null }));
     this.size = this.rng.int(2, 9);
     this.gone = [];
     this.screens.clear();
@@ -340,12 +342,17 @@ class World {
     must(cut.every((cid) => closed.includes(cid) || (ev.e === 'drop' && ev.cid === cid)), '닫지 않고 방에서만 뺀 소켓이 있다');
     this.bury([...new Set([...cut, ...closed])]);
     if (ev.e !== 'join' && ev.e !== 'resume') return;
-    if (ev.e === 'resume' && !hasConn(room, ev.cid)) {
-      const why = room.conns.some((c) => c.id === ev.id) ? CLOSE.replaced : CLOSE.auth;
-      must(effects.some((x) => x.x === 'close' && x.cid === ev.cid && x.code === why), '토큰을 거절한 까닭이 틀렸다');
-    }
+    const [code] = effects.flatMap((x) => (x.x === 'close' && x.cid === ev.cid ? [x.code] : []));
+    must((code === CLOSE.replaced) === this.isLate(ev, old), code === CLOSE.replaced ? '자리를 쥔 창이나 처음 온 창을 막았다' : '옛 창이 새 창의 자리를 가져갔다');
+    must(ev.e === 'join' || code === undefined || code === CLOSE.auth, '틀린 토큰의 까닭이 auth가 아니다');
+    if (ev.e === 'join' && code === CLOSE.replaced && old.conns.some((c) => c.id === ev.id)) this.tally.seen.add('옛 창을 막음');
     const greeted = effects.filter((x) => x.x === 'send' && x.msg.t === 'welcome').length;
     must(hasConn(room, ev.cid) ? greeted === 1 : greeted === 0 && closed.includes(ev.cid), '들어온 소켓이 welcome도 닫힘도 받지 못했다');
+  }
+
+  /** 다른 창에 자리를 내준 옛 창이 새 입장권으로 돌아왔나. */
+  private isLate(ev: RoomEvent, old: Room): boolean {
+    return ev.e === 'join' && ev.again && old.core.seats.some((s) => s.id === ev.id) && this.people.find((p) => p.id === ev.id)!.win !== ev.win;
   }
 
   private receive(to: string, msg: ServerMsg, ev: RoomEvent): void {
@@ -400,25 +407,15 @@ class World {
       if (ev.e === 'join') {
         must(ev.iat > p.iat, '이미 쓴 입장권으로 들어왔다');
         p.iat = ev.iat;
-        // 새 창이다: 여태의 토큰은 모두 옛 창의 것이다
-        p.dead = p.hash ?? p.dead;
-        p.used = null;
-      } else {
-        must(ev.hash === p.hash || ev.hash === p.used, '틀린 토큰으로 들어왔다');
-        p.dead = (ev.hash === p.hash ? p.used : p.hash) ?? p.dead;
-        p.used = ev.hash;
-      }
+        if (ev.win !== p.win) p.old = p.win;
+        p.win = ev.win;
+      } else must(ev.hash === p.hash, '틀린 토큰으로 들어왔다');
+      p.used = p.hash;
       p.hash = ev.resume.hash;
       this.actedAt = this.now;
     } else if ((ev.e === 'start' || (ev.e === 'msg' && !QUIET.has(ev.msg.t))) && hasConn(old, ev.cid)) this.actedAt = this.now;
     if (ev.e === 'resume' && !hasConn(this.room, ev.cid)) {
-      must(!this.people.some((p) => (p.hash === ev.hash || p.used === ev.hash) && old.core.seats.some((s) => s.id === p.id)), '맞는 토큰을 거절했다');
-      const now = this.people.find((p) => p.dead === ev.hash);
-      if (now && now.used === null && old.conns.some((c) => c.id === now.id)) {
-        // 입장권으로 들어온 새 창이 있다: 그 전에 끊긴 창은 넘겨받지 못한다
-        must(this.room.conns.some((c) => old.conns.includes(c) && c.id === now.id), '옛 창이 새 창을 밀어냈다');
-        tally.seen.add('옛 창을 막음');
-      }
+      must(!this.people.some((p) => p.hash === ev.hash && old.core.seats.some((s) => s.id === p.id)), '맞는 토큰을 거절했다');
     }
     if (this.room.conns.length === 0 && old.conns.length > 0) this.actedAt = this.now; // 빈 방 10분은 이때부터다
     if (core.raceNo > old.core.raceNo) {
@@ -453,15 +450,15 @@ const buildOf = ({ rng }: World): string => (rng.chance(0.96) ? '3.1' : '3.0');
 
 const byTicket = (w: World, p: Person, iat: number): RoomEvent => ({
   e: 'join', cid: `s${w.next()}`, id: p.id, nick: `p${p.id}`, iat, build: buildOf(w),
-  create: w.rng.chance(w.room.core.joins === 0 ? 0.95 : 0.1), car: carOf(w), resume: newResume(w),
+  create: w.rng.chance(w.room.core.joins === 0 ? 0.95 : 0.1), car: carOf(w), resume: newResume(w), ...windowOf(w, p),
 });
-/** 선수 번호는 주소에 적힌 그대로라 틀릴 수 있다. */
-const byToken = (w: World, p: Person, hash: string): RoomEvent =>
-  ({ e: 'resume', cid: `s${w.next()}`, id: w.rng.chance(0.95) ? p.id : w.rng.pick(w.people).id, hash, build: buildOf(w), resume: newResume(w) });
-const comeBack = (w: World, p: Person): RoomEvent => {
-  const token = w.rng.chance(0.2) ? p.used ?? p.hash : p.hash;
-  return token !== null && w.rng.chance(0.6) ? byToken(w, p, token) : byTicket(w, p, w.now - w.rng.int(0, 900));
-};
+/** 어느 창으로 오나: 새 창 · 자리를 쥔 창(환영을 놓쳤거나 자리가 치워졌다) · 그 창에 자리를 내준 옛 창. */
+function windowOf(w: World, { win, old }: Person): { win: string; again: boolean } {
+  const known = w.rng.pick([win, win, old, null, null]);
+  return { win: known ?? `win${w.next()}`, again: known !== null };
+}
+const byToken = (w: World, hash: string): RoomEvent => ({ e: 'resume', cid: `s${w.next()}`, hash, build: buildOf(w), resume: newResume(w) });
+const comeBack = (w: World, p: Person): RoomEvent => (p.hash !== null && w.rng.chance(0.6) ? byToken(w, p.hash) : byTicket(w, p, w.now - w.rng.int(0, 900)));
 
 /** 방 밖의 사람이 들어온다(처음이든 끊겼다가 돌아오든). 모이려던 수가 찼으면 드물게만. */
 function enter(w: World): RoomEvent | undefined {
@@ -478,7 +475,7 @@ function openAgain(w: World): RoomEvent | undefined {
 /** 이미 쓴 입장권(수명이 남은 것만 — 지난 것은 서명 확인이 막는다)이나 틀린 토큰으로 두드린다. */
 function sneak(w: World): RoomEvent | undefined {
   const p = w.rng.pick(w.people);
-  if (w.rng.chance(0.4)) return byToken(w, p, p.dead ?? `${HASH}none`);
+  if (w.rng.chance(0.4)) return byToken(w, p.used ?? `${HASH}none`);
   return w.now - p.iat < 60 * SEC ? byTicket(w, p, p.iat - w.rng.int(0, 1) * 500) : undefined;
 }
 

@@ -16,9 +16,13 @@ export interface Hello {
   car: CarPick;
   /** 방 설정. 방을 새로 지을 때만 쓰지만 늘 싣는다 — 만든 사람의 입장권은 코드로 다시 와도 방을 새로 지을 수 있고, 답에는 그 구분이 없다. */
   config: RoomConfig;
+  /** 창 번호: 방과의 연결을 쥔 창(RoomClient)마다 하나인 무작위 글자. 한 사람이 창을 둘 열면 방이 이것으로 어느 창의 자리인지 가린다. */
+  win: string;
+  /** 이 창이 이 방에 들어온 적이 있다(환영을 한 번이라도 받았다). */
+  again: boolean;
 }
 
-export const writeHello = ({ v, build, car, config }: Hello): string => JSON.stringify({ v, build, car, config });
+export const writeHello = ({ v, build, car, config, win, again }: Hello): string => JSON.stringify({ v, build, car, config, win, again });
 
 /**
  * 첫인사 읽기(방 서버). 아는 칸만 담은 새 객체, 틀린 꼴이면 undefined(던지지 않는다).
@@ -31,14 +35,14 @@ export function readHello(text: string): Hello | 'version' | undefined {
   if (h.v !== ROOM_PROTOCOL) return 'version';
   const car = parseCar(h.car);
   const config = parseConfig(h.config);
-  return isId(h.build) && car && config ? { v: h.v, build: h.build, car, config } : undefined;
+  const { v, build, win, again } = h;
+  return isId(build) && car && config && isId(win) && typeof again === 'boolean' ? { v, build, car, config, win, again } : undefined;
 }
 
 /** 입장권으로 들어가는 소켓 주소. url은 입장권 답의 것(끝에 / 없음). */
 export const joinUrl = (url: string, ticket: string, hello: Hello): string => address(url, { ticket, hello: writeHello(hello) });
 
-/** 재입장 토큰으로 다시 잇는 소켓 주소. 토큰만으로는 어느 방인지 몰라 코드를, 토큰이 낡았을 때 다른 창이 이어받았는지 가리게 선수 번호(id)를 싣는다. */
-export const resumeUrl = (url: string, code: string, id: number, resume: string, hello: Hello): string =>
-  address(url, { code, id: `${id}`, resume, hello: writeHello(hello) });
+/** 재입장 토큰으로 다시 잇는 소켓 주소. 토큰만으로는 어느 방인지 몰라 코드도 싣는다. */
+export const resumeUrl = (url: string, code: string, resume: string, hello: Hello): string => address(url, { code, resume, hello: writeHello(hello) });
 
 const address = (url: string, query: Record<string, string>): string => `${url}/ws?${new URLSearchParams(query)}`;

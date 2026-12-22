@@ -12,7 +12,7 @@ export const SEC = 1000, MIN = 60 * SEC;
 
 /** 자리에 앉은 사람 id(소켓은 `c<id>`). 들어온 순서는 번호 순. */
 export const seat = (id: number, more: Partial<Seat> = {}): Seat =>
-  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 100, resumeHash: `hash-${id}`, usedHash: null, floods: 0, ...more });
+  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 100, resumeHash: `hash-${id}`, win: `win-${id}`, floods: 0, ...more });
 export const conn = (id: number, more: Partial<Conn> = {}): Conn =>
   ({ cid: `c${id}`, id, build: '3.1', ready: false, away: null, pct: null, visible: true, ...more });
 /** 손으로 지은 방: 첫 사람이 방장이고 모두 이어져 있다. */
@@ -76,7 +76,7 @@ export function bench(start: Room, at = T0) {
 
 export const joinOf = (id: number, more: Partial<Extract<RoomEvent, { e: 'join' }>> = {}): RoomEvent => ({
   e: 'join', cid: `c${id}`, id, nick: `p${id}`, iat: 1000, build: '3.1', create: false,
-  car: { carId: 'car-a', paint: null, carClass: 'S' }, resume: { token: `token-${id}`, hash: `hash-${id}` }, ...more,
+  car: { carId: 'car-a', paint: null, carClass: 'S' }, win: `win-${id}`, again: false, resume: { token: `token-${id}`, hash: `hash-${id}` }, ...more,
 });
 export const closes = (fx: Effect[]) => fx.filter((x) => x.x === 'close').map((x) => [x.cid, x.code]);
 export const sends = (fx: Effect[]) => fx.filter((x) => x.x === 'send').map((x) => [x.to, x.msg] as [string, ServerMsg]);

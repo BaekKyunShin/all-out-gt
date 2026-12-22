@@ -235,8 +235,7 @@ describe('같은 선수가 또 들어옴', () => {
 });
 
 describe('재입장 토큰', () => {
-  const back = (hash: string, cid = 'new2', id = 2, next = 'next'): RoomEvent =>
-    ({ e: 'resume', cid, id, hash, build: '3.1', resume: { token: `token-${next}`, hash: `hash-${next}` } });
+  const back = (hash: string, cid = 'new2'): RoomEvent => ({ e: 'resume', cid, hash, build: '3.1', resume: { token: 'token-next', hash: 'hash-next' } });
 
   it('맞는 자리를 이어받고 새 토큰으로 바꾼다', () => {
     const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { lostAt: T0 - SEC, wins: 1 })] }, [conn(1)]));
@@ -246,38 +245,8 @@ describe('재입장 토큰', () => {
     ]);
     expect(b.seat(2)).toMatchObject({ lost: false, wins: 1 });
     expect(b.core.seats[1]).toMatchObject({ lostAt: null, resumeHash: 'hash-next', lastIat: 100 });
-  });
-
-  it('환영을 놓친 창은 쓴 토큰으로 몇 번이고 다시 이을 수 있고, 새 토큰을 쓰면 옛 토큰은 죽는다', () => {
-    const b = bench(roomOf([1, 2]));
-    b.fire(back('hash-2', 'a', 2, 'A'));
-    expect(closes(b.fire(back('hash-2', 'b', 2, 'B')))).toEqual([['a', CLOSE.replaced]]);
-    b.fire({ e: 'drop', cid: 'b' });
-    expect(closes(b.fire(back('hash-2', 'c', 2, 'C')))).toEqual([]);
-    for (const dead of ['hash-A', 'hash-B']) expect(closes(b.fire(back(dead, 'x')))).toEqual([['x', CLOSE.replaced]]);
-    expect(closes(b.fire(back('hash-C', 'd', 2, 'D')))).toEqual([['c', CLOSE.replaced]]);
-    expect(closes(b.fire(back('hash-2', 'x')))).toEqual([['x', CLOSE.replaced]]);
-  });
-
-  it('새 창이 입장권으로 이어받았으면, 끊겼던 옛 창의 토큰은 새 창을 밀어내지 못하고 까닭(replaced)을 듣는다', () => {
-    const b = bench(roomOf([1, 2]));
-    b.fire(back('hash-2', 'old', 2, 'old'));
-    b.fire({ e: 'drop', cid: 'old' });
-    b.fire(joinOf(2, { cid: 'fresh', resume: { token: 'token-fresh', hash: 'hash-fresh' } }));
-    const { room } = b;
-    for (const mine of ['hash-old', 'hash-2']) expect(b.fire(back(mine, 'late'))).toStrictEqual([{ x: 'close', cid: 'late', code: CLOSE.replaced }]);
-    expect(b.room).toBe(room);
-    // 새 창도 끊겼으면 밀어낼 창이 없다: 까닭이 auth라 옛 창은 새 입장권으로 들어온다
-    b.fire({ e: 'drop', cid: 'fresh' });
-    expect(closes(b.fire(back('hash-old', 'late')))).toEqual([['late', CLOSE.auth]]);
-    expect(closes(b.fire(back('hash-fresh', 'fresh2')))).toEqual([]);
-  });
-
-  it('선수 번호는 거절하는 까닭만 가른다(서명된 값이 아니다): 자리는 토큰으로만 찾는다', () => {
-    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { lostAt: T0 })] }, [conn(1)]));
-    for (const [id, code] of [[1, CLOSE.replaced], [2, CLOSE.auth], [9, CLOSE.auth]] as const) expect(closes(b.fire(back('nope', 'x', id)))).toEqual([['x', code]]);
-    expect(sends(b.fire(back('hash-2', 'new2', 1)))[0]).toMatchObject(['new2', { t: 'welcome', you: 2 }]);
-    expect(b.room.conns.map((c) => [c.cid, c.id])).toEqual([['c1', 1], ['new2', 2]]);
+    // 쓴 토큰은 다시 쓸 수 없다
+    expect(closes(b.fire(back('hash-2', 'new3')))).toEqual([['new3', CLOSE.auth]]);
   });
 
   it('끊긴 줄 모르는 옛 소켓이 남아 있으면 그것을 닫는다', () => {
@@ -294,10 +263,65 @@ describe('재입장 토큰', () => {
   });
 
   it('맞는 자리가 없으면 auth', () => {
-    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { lostAt: T0, resumeHash: null })] }, [conn(1)]));
+    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { resumeHash: null })] }));
     const { room } = b;
     expect(b.fire(back('nope'))).toStrictEqual([{ x: 'close', cid: 'new2', code: CLOSE.auth }]);
     expect(b.room).toBe(room);
+  });
+});
+
+describe('한 사람의 창 여럿: 어느 창이 자리를 쥐나', () => {
+  /** 창 A로 들어왔다가 끊긴 사이 창 B로 들어온 사람 2. */
+  function taken(): Bench {
+    const b = bench(roomOf([1]));
+    b.fire(joinOf(2, { cid: 'a', iat: 1000, win: 'A' }));
+    b.fire({ e: 'drop', cid: 'a' });
+    b.fire(joinOf(2, { cid: 'b', iat: 2000, win: 'B' }));
+    return b;
+  }
+
+  it('처음 들어오는 창은 언제나 넘겨받는다', () => {
+    const b = taken();
+    expect(closes(b.fire(joinOf(2, { cid: 'c', iat: 3000, win: 'C' })))).toEqual([['b', CLOSE.replaced]]);
+    expect(b.core.seats[1]).toMatchObject({ id: 2, win: 'C' });
+  });
+
+  it('들어온 적 있는 옛 창이 새 입장권으로 돌아와도 새 창의 자리는 가져가지 못한다(새 창이 잠깐 끊겼어도)', () => {
+    const b = taken();
+    const old = joinOf(2, { cid: 'a2', iat: 3000, win: 'A', again: true });
+    const { room } = b;
+    expect(b.fire(old)).toStrictEqual([{ x: 'close', cid: 'a2', code: CLOSE.replaced }]);
+    expect(b.room).toBe(room);
+    b.fire({ e: 'drop', cid: 'b' });
+    b.pass(LOST_MS - 1);
+    expect(closes(b.fire(old))).toEqual([['a2', CLOSE.replaced]]);
+    // 새 창의 자리가 치워졌으면(30초) 옛 창이 앉는다
+    b.pass(1);
+    b.wake();
+    expect(closes(b.fire(old))).toEqual([]);
+    expect(b.core.seats[1]).toMatchObject({ id: 2, win: 'A', lostAt: null });
+  });
+
+  it('자리를 쥔 창은 새 입장권으로 와도 제 자리에 앉는다(환영을 놓쳐 새 토큰을 모르는 창)', () => {
+    const b = taken();
+    expect(closes(b.fire(joinOf(2, { cid: 'b2', iat: 3000, win: 'B', again: true })))).toEqual([['b', CLOSE.replaced]]);
+    expect(b.room.conns.map((c) => c.cid)).toEqual(['c1', 'b2']);
+  });
+
+  it('까닭은 화면이 할 일에 맞는 것부터: 내보냄 → 다른 창이 이어받음 → 이미 쓴 입장권', () => {
+    const b = taken();
+    expect(closes(b.fire(joinOf(2, { cid: 'x', iat: 1500, win: 'A', again: true })))).toEqual([['x', CLOSE.replaced]]);
+    expect(closes(b.fire(joinOf(2, { cid: 'x', iat: 1500, win: 'B', again: true })))).toEqual([['x', CLOSE.auth]]);
+    b.say(1, { t: 'kick', id: 2 });
+    expect(closes(b.fire(joinOf(2, { cid: 'x', iat: 3000, win: 'A', again: true })))).toEqual([['x', CLOSE.kicked]]);
+  });
+
+  it('토큰으로 이어도 자리를 쥔 창은 그대로이고, 창 번호는 아무에게도 보이지 않는다', () => {
+    const b = bench(roomOf([1]));
+    b.fire(joinOf(2, { win: 'secret-win' }));
+    const fx = b.fire({ e: 'resume', cid: 'new2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } });
+    expect(b.core.seats[1]!.win).toBe('secret-win');
+    expect(JSON.stringify(fx)).not.toContain('secret-win');
   });
 });
 
@@ -522,7 +546,7 @@ describe('끊김', () => {
   });
 
   it('소켓이 모두 사라진 채 되살아난 방: 끊긴 줄 모르던 자리도 누가 돌아온 때부터 30초를 센다', () => {
-    const comes: RoomEvent[] = [joinOf(3, { cid: 'new3' }), { e: 'resume', cid: 'new3', id: 3, hash: 'hash-3', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    const comes: RoomEvent[] = [joinOf(3, { cid: 'new3' }), { e: 'resume', cid: 'new3', hash: 'hash-3', build: '3.1', resume: { token: 't', hash: 'h' } }];
     for (const ev of comes) {
       const b = bench(roomOf([1, 2, 3], {}, []), T0 + 5 * MIN);
       const fx = b.fire(ev);
@@ -683,7 +707,7 @@ describe('내보내기', () => {
     expect(closes(fx)).toEqual([['c2', CLOSE.kicked]]);
     expect(heard(fx)).toEqual(['all:room', 'all:notice-kicked-2']);
     expect(closes(b.fire(joinOf(2, { cid: 'new2' })))).toEqual([['new2', CLOSE.kicked]]);
-    expect(closes(b.fire({ e: 'resume', cid: 'new2', id: 2, hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }))).toEqual([['new2', CLOSE.auth]]);
+    expect(closes(b.fire({ e: 'resume', cid: 'new2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }))).toEqual([['new2', CLOSE.auth]]);
   });
 
   it('끊긴 줄도 내보낸다', () => {
@@ -740,7 +764,7 @@ describe('방장 승계', () => {
   });
 
   it('30초가 되는 순간 알람보다 먼저 누가 들어오거나 다시 이어도 넘긴다', () => {
-    const comes: RoomEvent[] = [joinOf(3, { cid: 'new3' }), { e: 'resume', cid: 'new3', id: 3, hash: 'hash-3', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    const comes: RoomEvent[] = [joinOf(3, { cid: 'new3' }), { e: 'resume', cid: 'new3', hash: 'hash-3', build: '3.1', resume: { token: 't', hash: 'h' } }];
     for (const ev of comes) {
       const b = bench(roomOf([1, 2, 3]));
       b.drop(1);
@@ -792,7 +816,7 @@ describe('방장 승계', () => {
       b.pass(90 * SEC);
       return b;
     };
-    const comes: RoomEvent[] = [joinOf(1, { cid: 'new1' }), { e: 'resume', cid: 'new1', id: 1, hash: 'hash-1', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    const comes: RoomEvent[] = [joinOf(1, { cid: 'new1' }), { e: 'resume', cid: 'new1', hash: 'hash-1', build: '3.1', resume: { token: 't', hash: 'h' } }];
     for (const ev of comes) {
       const b = late();
       expect(heard(b.fire(ev))).toEqual(['new1:welcome', 'c2:room', 'c3:room']);

@@ -6,7 +6,7 @@ import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { BUDGET, RoomHost } from './roomHost';
 import type { Arrival, Budget, HostSocket, RoomPort } from './roomHost';
-import { CAR, conn, CONFIG, MIN, ON, racing, roomOf, seat, SEC, showing, T0 } from './roomTestKit';
+import { CAR, conn, CONFIG, MIN, ON, racing, roomOf, SEC, showing, T0 } from './roomTestKit';
 import { EMPTY_MS, IDLE_MS, nextWake } from './state';
 import type { Conn, Room, RoomCore } from './state';
 import type { Ticket } from './ticket';
@@ -14,7 +14,7 @@ import type { Ticket } from './ticket';
 /** 방 운전기: 가짜 소켓 · 저장소 · 알람으로 본다. 방 규칙 자체는 step · race 시험의 일이다. */
 
 const CODE = '482913';
-const HELLO: Hello = { v: ROOM_PROTOCOL, build: '3.1', car: { carId: 'car-a', paint: null, carClass: 'S' }, config: CONFIG };
+const HELLO: Hello = { v: ROOM_PROTOCOL, build: '3.1', car: { carId: 'car-a', paint: null, carClass: 'S' }, config: CONFIG, win: 'win-1', again: false };
 const GARBAGE = '{"t":"몰라"}';
 const TIME: ClientMsg = { t: 'time', c: 5 };
 const CHAT: ClientMsg = { t: 'chat', text: '안녕' };
@@ -139,7 +139,7 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
     /** 입장권으로 들어온다. */
     enter: (id: number, more: Partial<Ticket> = {}, hello: Arrival['hello'] = HELLO) => come(id, { pass: ticket(id, more), hello }),
     /** 마지막으로 받은 토큰으로 다시 잇는다. */
-    resume: (id: number) => come(id, { pass: { id, hash: (JSON.parse(box.stored!) as RoomCore).seats.find((s) => s.id === id)!.resumeHash! } }),
+    resume: (id: number) => come(id, { pass: { hash: (JSON.parse(box.stored!) as RoomCore).seats.find((s) => s.id === id)!.resumeHash! } }),
     say: (id: number, ...msgs: (ClientMsg | string)[]) => {
       for (const m of msgs) on().message(sock(id), typeof m === 'string' ? m : JSON.stringify(m));
     },
@@ -219,21 +219,24 @@ describe('들어오기', () => {
   it('거절: 다른 방의 입장권 · 틀린 토큰 · 이미 쓴 입장권(규칙)', () => {
     const r = rig({ room: roomOf([1, 2]) });
     expect(r.enter(9, { code: '000001' }).code).toBe(CLOSE.auth);
-    expect(r.come(9, { pass: { id: 9, hash: 'hash:none' } }).code).toBe(CLOSE.auth);
+    expect(r.come(9, { pass: { hash: 'hash:none' } }).code).toBe(CLOSE.auth);
     expect(r.enter(2, { iat: 100 }).code).toBe(CLOSE.auth);
     expect(r.count.saves).toBe(0);
   });
 
-  it('틀린 토큰은 그 번호의 사람이 이어져 있으면 replaced(다른 창이 이어받음), 아니면 auth다', () => {
-    const r = rig({ room: roomOf([1, 2], { seats: [seat(1), seat(2, { lostAt: T0 })] }, [conn(1)]) });
-    expect([1, 2].map((id) => r.come(9, { pass: { id, hash: 'hash:none' } }).code)).toEqual([CLOSE.replaced, CLOSE.auth]);
-    expect([r.sock(1).code, r.count.saves]).toEqual([null, 0]);
+  it('첫인사의 창 번호가 규칙까지 간다: 들어온 적 있는 옛 창은 새 창을 밀어내지 못한다', () => {
+    const r = rig();
+    r.enter(1, { use: 'create' }, { ...HELLO, win: 'A' });
+    const fresh = r.enter(1, {}, { ...HELLO, win: 'B' });
+    expect(r.enter(1, {}, { ...HELLO, win: 'A', again: true }).code).toBe(CLOSE.replaced);
+    expect(fresh.code).toBeNull();
+    expect(r.enter(1, {}, { ...HELLO, win: 'B', again: true }).kinds).toEqual(['welcome']);
   });
 
   it('없는 방에 들어오려 하면 닫고, 저장도 알람도 남기지 않는다', () => {
     const r = rig();
     expect(r.enter(1).code).toBe(CLOSE.missing);
-    expect(r.come(1, { pass: { id: 1, hash: 'hash:token-0' } }).code).toBe(CLOSE.missing);
+    expect(r.come(1, { pass: { hash: 'hash:token-0' } }).code).toBe(CLOSE.missing);
     untouched(r);
     // 같은 객체에 만들 수 있는 사람이 오면 그때 짓는다
     expect(r.enter(2, { use: 'create' }).kinds).toEqual(['welcome']);

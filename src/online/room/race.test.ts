@@ -335,7 +335,7 @@ describe('결승', () => {
 
 describe('판 도중에 끊기거나 나감', () => {
   it('다시 이으면(토큰이든 새 창이든) 끊긴 적이 있는 사람이 되고 이어 달린다', () => {
-    const comes: RoomEvent[] = [joinOf(2, { cid: 'c2' }), { e: 'resume', cid: 'c2', id: 2, hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    const comes: RoomEvent[] = [joinOf(2, { cid: 'c2' }), { e: 'resume', cid: 'c2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }];
     for (const ev of comes) {
       const b = bench(racing([1, 2], [1, 2]));
       to(b, 60_000);
@@ -576,7 +576,7 @@ describe('다시 대기실', () => {
     b.say(1, finish(150_900));
     expect(b.view()).toMatchObject({ phase: 'results', results: [{ id: 2, rank: 1 }, { id: 1, rank: 2 }], seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: true }] });
     b.pass(RESULTS_MS - 1);
-    b.fire({ e: 'resume', cid: 'c2', id: 2, hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } });
+    b.fire({ e: 'resume', cid: 'c2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } });
     b.pass(1);
     b.wake();
     expect(b.view()).toMatchObject({ phase: 'lobby', seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: false }] });
@@ -712,7 +712,7 @@ describe('알람 없이도 지나간 시각을 본다', () => {
   });
 
   it('오래 끊겼던 본인이 돌아온 순간이면 자리와 우승을 지킨다', () => {
-    const comes: RoomEvent[] = [joinOf(2, { cid: 'new2' }), { e: 'resume', cid: 'new2', id: 2, hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    const comes: RoomEvent[] = [joinOf(2, { cid: 'new2' }), { e: 'resume', cid: 'new2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }];
     for (const ev of comes) {
       const b = stale({ hostId: 2, seats: [seat(1), seat(2, { wins: 2, lostAt: T0 - MIN }), seat(3, { lostAt: T0 - MIN })] }, [conn(1)]);
       b.fire(ev);
