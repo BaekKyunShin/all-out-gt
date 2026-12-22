@@ -181,6 +181,7 @@ function onFlood(t: Turn, { conn, seat }: Who): void {
   const floods = seat.floods + 1;
   if (floods >= FLOOD_MAX) {
     ban(t, seat, CLOSE.flood);
+    markLost(t);
     return settleHost(t);
   }
   shut(t, conn.cid, CLOSE.flood);

@@ -554,6 +554,16 @@ describe('도배', () => {
     expect(r.view()).toMatchObject({ hostId: 1, seats: [{ id: 2 }], race: { runners: [{ id: 1, out: true }, { id: 2, out: false }] } });
   });
 
+  it('도배로 내보낼 때도 사라진 소켓을 알아챈다: 빈 방은 이때부터 10분이다', () => {
+    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { floods: 2 })] }, [conn(2)]), T0 + MIN);
+    b.flood(2);
+    expect(b.core.seats.map((s) => [s.id, s.lostAt])).toEqual([[1, b.now]]);
+    b.pass(LOST_MS);
+    b.wake();
+    b.pass(EMPTY_MS - LOST_MS);
+    expect(b.wake()).toStrictEqual([{ x: 'end' }]);
+  });
+
   it('나갔다 들어오면 다시 센다', () => {
     const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { floods: 2 })] }));
     b.say(2, LEAVE);
