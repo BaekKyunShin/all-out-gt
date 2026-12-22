@@ -584,6 +584,36 @@ describe('간격', () => {
     expect(r.order.apartMs(0)).toBeCloseTo(1000, 0);
   });
 
+  it('나와의 시간 차는 순위를 거스르지 않는다: 앞의 둘이 막 자리를 바꿨어도 더 앞선 사람이 더 멀다', () => {
+    // 둘이 자리를 바꾼 직후, 뒤처진 사람은 내가 지금 선 자리를 더 일찍 지났다(느려진 것은 그 뒤의 일이다)
+    const swap = [via([0, 300], [10, 700], [30, 1100]), via([0, 200], [10, 640], [30, 1900])];
+    const r = run([...swap, cruise(0, 50)], 2);
+    let turned = 0;
+    r.to(20 * SEC, () => {
+      const [first, second] = r.order.order, far = r.order.apartMs(first!), near = r.order.apartMs(second!);
+      if (far === undefined || near === undefined) return; // 아직 출발선 앞
+      expect(far).toBeGreaterThanOrEqual(near);
+      if (first === 1) turned++;
+    });
+    expect(turned).toBeGreaterThan(SEC);
+  });
+
+  it('세워 두면(hold) 순위도 시간 차도 그대로이고 앞질렀다고 하지 않는다. 풀면 그 뒤를 이어 견준다', () => {
+    const r = run([cruise(20, 60), cruise(0, 60)], 1);
+    r.to(5 * SEC);
+    const gap = r.order.apartMs(0);
+    r.people[0]!.silent = true;
+    for (let t = 5 * SEC; t <= 25 * SEC; t++) {
+      r.people[1]!.reach(t);
+      r.order.update(t, true);
+      expect([r.order.rankOf(1), r.order.apartMs(0), r.order.passed.length]).toEqual([2, gap, 0]);
+    }
+    r.people[0]!.reach(25 * SEC);
+    r.order.update(25 * SEC);
+    expect([r.order.rankOf(1), r.order.passed.length]).toEqual([2, 0]);
+    expect(r.order.apartMs(0)).toBeCloseTo(gap!, 0);
+  });
+
   it('출발선을 지나기 전에는 모르고, 앞섰어도 1m 안이라 순위가 그대로인 동안은 0이다', () => {
     const r = run([cruise(0, 60), via([0, -30], [1, -5], [2, 120.5], [3, 180.5])]);
     r.to(SEC);

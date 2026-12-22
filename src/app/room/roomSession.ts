@@ -28,6 +28,11 @@ const LIGHTS_S = 4;
 /** 다 켜진 뒤 꺼지기까지(초). 레이스처럼 판마다 다르되, 방의 시드로 뽑아 모두에게 같다. */
 const HOLD_S = [0.3, 1] as const;
 
+/** 친구의 소식이 이만큼(틱) 없으면 끊긴 것으로 본다. */
+const QUIET = 2 / SIM_STEP;
+/** 다시 이어진 뒤 모두의 소식을 기다리는 가장 긴 시간(틱). */
+const REJOIN = 1 / SIM_STEP;
+
 /** 이 PC의 AI 차들(Rivals). */
 export interface RoomAiCars extends PackRivals {
   readonly list: readonly { id: string; vehicle: Vehicle }[];
@@ -76,6 +81,8 @@ export interface RoomFrame {
 export interface RoomRunner extends OrderRunner, Pick<RunnerView, 'id' | 'nick' | 'carId' | 'paint'> {
   /** 받은 자세. 내 것에는 내가 보낸 표본이 들어 있다. */
   readonly log: LivePoseBuffer;
+  /** lost = 방과 끊겼다(돌아올 수 있고, 제 PC에서는 계속 달린다), left = 포기했거나 나갔다. */
+  gone: 'lost' | 'left' | undefined;
 }
 
 /**
@@ -109,6 +116,8 @@ export class RoomSession {
   /** 이번 프레임의 방 시계(tickAt). */
   private now = -Infinity;
   private recoverNext = false;
+  /** 내 인터넷이 끊겼던 순위를 이때(틱)까지는 세워 둔다. */
+  private holdUntil = -Infinity;
   /** 알린 랩 수와, 그 랩을 마칠 때까지의 기록(ms). */
   private laps = 0;
   private lapsMs = 0;
@@ -144,7 +153,7 @@ export class RoomSession {
     this.runners = race.runners.map(({ id, nick, carId, paint }, i) => {
       const log = new LivePoseBuffer();
       log.push([gridPose(track, startS, carId, grid.humans[i]!)], 0);
-      return { id, nick, carId, paint, log, ms: null, away: false };
+      return { id, nick, carId, paint, log, ms: null, away: false, gone: undefined };
     });
     this.order = new RoomOrder(this.runners, this.me);
     this.sender = new PoseSender((bytes) => this.stoppedS === undefined && this.current !== null && client.sendPoses(bytes), race.poseHz);
@@ -175,7 +184,7 @@ export class RoomSession {
     if (idle) pack.nearMisses.length = 0;
     this.sender.flush(this.ticks);
     this.follow();
-    this.order.update(Math.max(this.ticks, Math.floor(this.now)));
+    this.order.update(Math.max(this.ticks, Math.floor(this.now)), this.cutOff());
     return frame;
   }
 
@@ -189,17 +198,24 @@ export class RoomSession {
     return this.runners[this.me]!.ms;
   }
 
+  /** 나는 지금: 달리는 중(출발 전도) · 결승함 · 멈춤(그만둠 · 30초 넘게 밀림 · 결승했지만 마감을 넘김). race.phase는 멈춘 것을 모른다. */
+  get status(): 'driving' | 'finished' | 'stopped' {
+    if (this.ms !== null) return 'finished';
+    return this.stoppedS === undefined && this.entrant.finishedAtMs === undefined ? 'driving' : 'stopped';
+  }
+
   /** 트랙 복귀(R): 다음 틱에 한다. 달리는 중에만 받는다(출발 전이면 자리를 벗어난다). */
   requestRecover(): void {
-    this.recoverNext = this.ticks > 0 && this.driving;
+    this.recoverNext = this.ticks > 0 && this.status === 'driving';
   }
 
   /**
-   * 이 판을 그만둔다(포기 · 마감 · 30초 넘게 밀림): 방에 한 번 알리고, 차는 천천히 선다. 결승한 뒤에는 아무 일도 없다.
+   * 이 판을 그만둔다(포기 · 마감 · 30초 넘게 밀림): 방에 한 번 알리고, 차는 천천히 선다(30초 넘게 밀렸으면 더 돌지 않아 그 자리에 굳는다).
+   * 결승한 뒤에는 아무 일도 없다.
    * 방을 나갈 때는 leave보다 먼저 부른다 — 달린 거리가 결과표의 차례를 정한다.
    */
   stop(): void {
-    if (!this.driving) return;
+    if (this.status !== 'driving') return;
     this.sender.flush(this.ticks, true);
     this.stoppedS = this.deps.car.q.s;
     this.report({ t: 'stop', distance: this.entrant.progress.distance });
@@ -220,7 +236,7 @@ export class RoomSession {
       this.recoverNext = false;
       frame.recovered = true;
     }
-    const { driving } = this;
+    const driving = this.status === 'driving';
     if (!driving) coolDown(car, track, input);
     else deps.drive?.(pack.cars, input);
     const wall = pack.tick(true, input, this.env, deps.ai, (impulse, contact) => on?.pair(impulse, contact));
@@ -254,11 +270,6 @@ export class RoomSession {
     this.report({ t: 'finish', ms: this.lapsMs, bestLapMs: progress.bestLapMs! });
   }
 
-  /** 아직 달리는 중인가(결승도 멈춤도 하지 않았다). */
-  private get driving(): boolean {
-    return this.stoppedS === undefined && this.entrant.finishedAtMs === undefined;
-  }
-
   // ── 방 ──
 
   /** 방이 아직 이 판인가. 보고와 자세에는 어느 판의 것인지 적혀 있지 않다. */
@@ -279,9 +290,28 @@ export class RoomSession {
       const { ms, out } = room.race!.runners[i]!;
       // 방이 받아 주기 전의 내 기록은 내가 안다. 마감을 넘겼다고 하면 없던 것이 된다
       if (i !== this.me || ms !== null || out) r.ms = ms;
-      // 끊긴 사람(lost)은 제 PC에서 계속 달린다
-      r.away = out || (i === this.me ? this.stoppedS !== undefined : room.seats.find((s) => s.id === r.id)?.away === 'loading');
+      const seat = room.seats.find((s) => s.id === r.id);
+      r.gone = out ? 'left' : seat?.lost ? 'lost' : undefined;
+      r.away = out || (i === this.me ? this.stoppedS !== undefined : seat?.away === 'loading');
     });
+  }
+
+  /**
+   * 끊긴 것이 내 쪽인가: 연결이 끊겼거나, 달리는 친구가 모두 함께 조용하다(소켓이 말없이 죽으면 연결은 25초 뒤에야 안다).
+   * 다시 이어진 뒤에도 모두의 소식이 닿기까지는 그대로 친다 — 하나씩 닿는 동안 순위가 튀지 않게.
+   */
+  private cutOff(): boolean {
+    const { runners, me, now } = this;
+    let live = 0, heard = 0;
+    for (let i = 0; i < runners.length; i++) {
+      const { ms, away, gone, log } = runners[i]!;
+      if (i === me || ms !== null || away || gone) continue;
+      live++;
+      if (now - log.lastTick < QUIET) heard++;
+    }
+    const cut = this.deps.client.state().link.at !== 'on' || (live > 0 && heard === 0);
+    if (cut) this.holdUntil = now + REJOIN;
+    return cut || (heard < live && now < this.holdUntil);
   }
 
   // ── 시계 ──

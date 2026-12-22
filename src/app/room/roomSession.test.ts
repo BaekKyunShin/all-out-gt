@@ -224,6 +224,14 @@ describe('RoomSession — 틱', () => {
     expect(events.tick).toHaveBeenCalledTimes(120);
   });
 
+  it('30초 넘게 지난 판에 들어오면 출발하지 않고 멈춘 것이다: 신호등 앞에 선 것과 가를 수 있다', () => {
+    const pc = new Pc();
+    expect(pc.session.status).toBe('driving');
+    pc.now = GO + 40_000;
+    pc.session.update(gas);
+    expect([pc.session.race.phase, pc.session.status]).toEqual(['countdown', 'stopped']);
+  });
+
   it('0.25초까지 밀린 프레임은 누르던 조작 그대로 돈다', () => {
     const [slow, fast] = [new Pc(), new Pc()];
     slow.drive(600, 30, gas);
@@ -242,6 +250,7 @@ describe('RoomSession — 틱', () => {
       expect(pc.session.update(gas).steps).toBe(0);
     }
     expect(pc.car.x).toBe(x);
+    expect(pc.session.status).toBe('stopped');
     expect(pc.reports('stop')).toEqual([{ tick: 600, msg: { t: 'stop', distance } }]);
     expect(pc.samples.at(-1)!.tick).toBe(600);
     expect(pc.session.order.order).toEqual([0, 1]);
@@ -252,7 +261,7 @@ describe('RoomSession — 틱', () => {
   });
 
   it('앞 틱의 자리를 남긴다(그림은 그 사이를 잇는다). 친구 차를 그릴 틱도 그 순간이다', () => {
-    const pc = new Pc(), one = new Pc();
+    const pc = new Pc({ ai: [1, 2] }), one = new Pc({ ai: [1, 2] });
     one.drive(599, 1, gas);
     const { x, y, z, yaw } = one.car;
     pc.drive(596, 1, gas);
@@ -261,6 +270,7 @@ describe('RoomSession — 틱', () => {
     expect(frame.steps).toBe(4);
     expect(frame.alpha).toBeCloseTo(0.5, 3);
     expect(pc.session.prev).toEqual({ x, y, z, yaw });
+    expect(pc.ai.list.map((r) => r.prev)).toEqual(one.ai.list.map(({ vehicle: v }) => ({ x: v.x, y: v.y, z: v.z, yaw: v.yaw })));
     expect(pc.session.drawTick).toBeCloseTo(599.5, 3);
   });
 
@@ -359,6 +369,14 @@ describe('RoomSession — 랩과 결승', () => {
     expect(pc.samples.map((s) => s.tick)).toEqual(Array.from({ length: end / 8 }, (_, i) => (i + 1) * 8));
     expect(Math.abs(pc.car.speed)).toBeLessThan(0.5);
     expect(pc.car.q.lateral).toBeGreaterThan(2);
+    expect(pc.session.status).toBe('finished');
+  });
+
+  it('결승한 뒤에는 트랙 복귀를 듣지 않는다', () => {
+    const { pc } = full;
+    pc.session.requestRecover();
+    pc.now = at(pc.session.ticks + 2);
+    expect(pc.session.update(gas)).toMatchObject({ steps: 2, recovered: false });
   });
 
   it('방이 다른 기록을 주면 그것을 쓰고, 마감을 넘겼다고 하면 기록이 없다', () => {
@@ -369,6 +387,7 @@ describe('RoomSession — 랩과 결승', () => {
     pc.room({}, [0, { ms: null, out: true }]);
     pc.drive(pc.session.ticks + 2);
     expect(pc.session.ms).toBeNull();
+    expect(pc.session.status).toBe('stopped');
     expect(pc.session.runners[0]!.away).toBe(true);
   });
 
@@ -383,7 +402,7 @@ describe('RoomSession — 랩과 결승', () => {
     expect(pc.sent).toEqual([{ tick: ticks, msg: { t: 'stop', distance } }]);
     expect(pc.poses.length).toBe(sent);
     expect(pc.samples.at(-1)!.tick).toBeGreaterThan(ticks - 8);
-    expect(pc.session.race.phase).toBe('racing');
+    expect([pc.session.race.phase, pc.session.status]).toEqual(['racing', 'stopped']);
     expect(pc.car.q.s).toBeLessThan(track.length / 2);
     expect(Math.abs(pc.car.speed)).toBeLessThan(0.5);
     expect(pc.session.runners[0]!.away).toBe(true);
@@ -416,10 +435,74 @@ describe('RoomSession — 친구들', () => {
     pc.room({ seats: pc.state.room!.seats.map((s, i) => ({ ...s, lost: i === 1, away: i === 2 ? 'loading' as const : null })) }, [1, { ms: 1900 }]);
     pc.drive(250);
     expect(session.runners.map((r) => [r.ms, r.away])).toEqual([[null, false], [1900, false], [null, true]]);
+    expect(session.runners.map((r) => r.gone)).toEqual([undefined, 'lost', undefined]);
     expect(session.order.order).toEqual([1, 2, 0]);
     pc.room({ seats: [] }, [2, { out: true }]);
     pc.drive(252);
     expect(session.runners[2]!.away).toBe(true);
+    expect(session.runners[2]!.gone).toBe('left');
+  });
+
+  /** 셋 가운데 꼴찌로 20초를 달린 PC. friends = 친구들의 소식(나보다 앞선 m)이 지금 틱까지 닿는다. */
+  function third() {
+    const pc = new Pc({ you: 2, humans: 3, auto: true }), { session } = pc;
+    const passed: number[] = [];
+    const mine = (): number => session.race.entrants[0]!.progress.distance;
+    const friends = (...ahead: (number | null)[]): void => ahead.forEach((m, i) => m !== null && pc.receive(i, [sample(session.ticks, pc.car, mine() + m)]));
+    const go = (seconds: number, ...ahead: (number | null)[]): void => {
+      for (const end = session.ticks + seconds * 120; session.ticks < end; ) {
+        pc.drive(session.ticks + 8, 8);
+        passed.push(...session.order.passed);
+        friends(...ahead);
+      }
+    };
+    go(20, 40, 80);
+    expect(session.order.order).toEqual([1, 0, 2]);
+    return { pc, session, go, friends, passed };
+  }
+  const cut: RoomState['link'] = { at: 'again', tries: 1, nextAt: null };
+
+  it('내 인터넷이 끊기면 순위와 시간 차가 끊기기 직전에 멈춘다: 서 버린 친구들을 앞질러 1위가 되지 않는다', () => {
+    // 끊김을 바로 알았을 때와, 소켓이 말없이 죽어 아직 모를 때
+    for (const link of [cut, { at: 'on' } as const]) {
+      const { pc, session, go, passed } = third();
+      const gaps = [0, 1].map((i) => session.order.apartMs(i));
+      pc.state = { ...pc.state, link };
+      go(15, null, null);
+      expect(session.order.order).toEqual([1, 0, 2]);
+      expect(session.order.rankOf(2)).toBe(3);
+      [0, 1].forEach((i) => expect(session.order.apartMs(i)).toBeCloseTo(gaps[i]!, -2));
+      expect(passed).toEqual([]);
+    }
+  });
+
+  it('다시 이어지면 친구들의 소식이 다 닿은 뒤부터 견준다. 끝내 오지 않는 사람은 1초만 기다린다', () => {
+    const { pc, session, go, friends, passed } = third();
+    pc.state = { ...pc.state, link: cut };
+    go(15, null, null);
+    pc.state = { ...pc.state, link: { at: 'on' } };
+    go(0.2, null, null);
+    expect(session.order.order).toEqual([1, 0, 2]);
+    go(0.4, null, 90); // 한 사람의 소식만 먼저
+    expect(session.order.order).toEqual([1, 0, 2]);
+    friends(95, 90);
+    go(0.2, 95, 90);
+    expect(session.order.order).toEqual([0, 1, 2]);
+    expect(passed).toEqual([]);
+
+    const late = third();
+    late.pc.state = { ...late.pc.state, link: cut };
+    late.go(15, null, null);
+    late.pc.state = { ...late.pc.state, link: { at: 'on' } };
+    late.go(2, null, 90);
+    expect(late.session.order.order).toEqual([1, 2, 0]);
+  });
+
+  it('끊긴 것이 친구라고 방이 알리면 세우지 않는다', () => {
+    const { pc, session, go } = third();
+    pc.room({ seats: pc.state.room!.seats.map((s, i) => ({ ...s, lost: i < 2 })) });
+    go(15, null, null);
+    expect(session.order.order[0]).toBe(2);
   });
 
   it('방이 다른 판으로 넘어갔으면 보고도 자세도 보내지 않고, 그 판의 자세를 받지 않는다', () => {
