@@ -3,51 +3,16 @@ import './roomHud.css';
 import { CinemaOverlay } from '../src/ui/hud/Cinema';
 import { h } from '../src/ui/hud/dom';
 import { formatLapTime } from '../src/ui/hud/format';
-import { Hud, type HudState, type MinimapMarker } from '../src/ui/hud/Hud';
+import { Hud } from '../src/ui/hud/Hud';
 import { formatGap } from '../src/ui/hud/Results';
 import { stripeColor } from '../src/ui/hud/teamColor';
 import { SHOW } from '../src/app/showtime';
 import { keycap } from '../src/ui/kit/promptBar';
 
 /**
- * 친구 방 주행 HUD 시안: 지금 레이스 HUD(src/ui/hud) 위에 방에서만 필요한 것만 얹는다 — 닉네임 타워 · 이름표 · 위 가운데 한 줄(종료 시계 · 끊김 · 포기) ·
- * 채워지는 결과표. 결승 순간은 지금 레이스의 연출 자막(Cinema.ts)을 그대로 쓰고 한 문장만 더한다. 상태 화면(lab/hudRoom.ts)과 출발 영상(scripts/docs/race-start-video.mjs)이 같이 쓴다.
+ * 친구 방 HUD 시안: 달리는 동안의 순위표 · 이름표 · 추월은 진짜 부품(Hud.update의 room)이 그리고, 여기서는 아직 부품이 없는 것만 얹는다 —
+ * 위 가운데 한 줄(종료 시계 · 끊김 · 포기) · 결승 자막의 한 문장 · 채워지는 결과표. 상태 화면(lab/hudRoom.ts)과 출발 영상(scripts/docs/race-start-video.mjs)이 같이 쓴다.
  */
-
-/** 타워의 한 줄(사람만 — AI는 결과표에만 있다). */
-export interface TowerRow {
-  id: string;
-  name: string;
-  color: string;
-  rank: number;
-  /** 나와의 차(ms, 부호 없이). 내 줄이거나 모르면 비운다. */
-  gapMs?: number;
-  /** 차이 대신: 완주 · 끊김(돌아올 수 있다) · 나감(돌아오지 않는다). */
-  state?: 'done' | 'lost' | 'left';
-  me?: boolean;
-}
-
-/** 차 위 이름표. x · y = 화면 px(차 지붕 위 한 점), d = 카메라 거리(m). */
-export interface Tag {
-  id: string;
-  name: string;
-  color: string;
-  x: number;
-  y: number;
-  d: number;
-  /** 바로 앞사람이면 그 사람과의 시간 차(ms). */
-  aheadMs?: number;
-  /** 끊겨 사라지는 중. */
-  lost?: boolean;
-}
-
-/** 화면의 네모(px). */
-export interface Box {
-  l: number;
-  r: number;
-  t: number;
-  b: number;
-}
 
 /** 위 가운데: 종료 시계 · 알림 한 줄. */
 export interface TopLine {
@@ -104,16 +69,6 @@ export interface ResultBoard {
   back?: number;
 }
 
-/** 이름표는 가까운 세 대까지. */
-const TAGS = 3;
-/** 이보다 멀면 뗀다(기록 도전과 같다). 가까운 쪽 한계(15m)는 없다 — 방에서는 바로 앞 차가 누군지가 가장 궁금하다. */
-const TAG_FAR = 120;
-/** 겹친 이름표는 두 층까지만 쌓는다. */
-const TAG_LAYERS = 2;
-/** 뗀 이름표는 이만큼(u) 떨어져야 다시 붙는다(경계에서 깜빡이지 않게). */
-const TAG_BACK = 8;
-/** OVERTAKE 판이 다 들어온 때(ms, OvertakePop의 앞 12%). */
-const POP_IN = 0.12 * 1700;
 const SLIDE_MS = 420;
 
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -137,10 +92,6 @@ function reorder(list: HTMLElement, els: readonly HTMLElement[]): void {
 export class RoomHud {
   readonly hud: Hud;
   readonly root: HTMLElement;
-  private readonly tower: HTMLElement;
-  private readonly towerRows = new Map<string, HTMLElement>();
-  private readonly tagLayer: HTMLElement;
-  private readonly tagEls = new Map<string, HTMLElement>();
   private readonly top: HTMLElement;
   private readonly cinema: CinemaOverlay;
   private readonly cine: HTMLElement;
@@ -149,159 +100,16 @@ export class RoomHud {
   private table: HTMLElement | undefined;
   private topKey = '';
   private finishKey = '';
-  /** 떠 있는 OVERTAKE 판에 모인 수. */
-  private passes = 0;
   private boardKey = '';
-  private myRank: number | undefined;
 
   constructor(parent: HTMLElement) {
     this.hud = new Hud(parent);
     this.root = parent.querySelector<HTMLElement>('.hud')!;
-    this.root.classList.add('is-room');
-    // 이름표는 장면 위 글자라 다른 판들 아래에 깐다.
-    this.tagLayer = h('div', 'hr-tags');
-    this.root.prepend(this.tagLayer);
-    this.tower = h('div', 'hr-list', this.root.querySelector<HTMLElement>('.hud-stand')!);
     this.top = h('div', 'hr-top', this.root);
     this.board = h('div', 'hud-results hud-panel hud-frost hr-res', this.root);
     this.board.hidden = true;
     this.cinema = new CinemaOverlay(parent);
     this.cine = parent.querySelector<HTMLElement>('.cine')!;
-  }
-
-  update(state: HudState, markers: readonly MinimapMarker[], colors: readonly (string | undefined)[], dt: number, quiet = false): void {
-    this.hud.update(state, markers, dt);
-    // 친구가 나가서 오른 순위는 내가 해낸 것이 아니다 → 번쩍이지 않는다.
-    if (quiet) for (const a of this.root.querySelector('.hud-pos__flash')!.getAnimations()) a.cancel();
-    // 미니맵 점: 사람은 타워 띠와 같은 색, AI는 지금의 검은 구슬을 조금 작게.
-    this.root.querySelectorAll<SVGCircleElement>('.hud-map__marker.is-rival circle').forEach((c, i) => {
-      const color = colors[i];
-      c.style.fill = color ? stripeColor(color) : '';
-      c.style.stroke = color ? 'var(--ink)' : '';
-      c.setAttribute('r', color ? '5.6' : '3.4');
-    });
-  }
-
-  /** quiet: 친구가 나가서 바뀐 순위(번쩍이지 않는다). */
-  setTower(rows: readonly TowerRow[], quiet = false): void {
-    const els = rows.map((r) => {
-      let el = this.towerRows.get(r.id);
-      if (!el) {
-        el = h('div', 'hud-stand__row');
-        h('i', 'hud-stand__team', el);
-        h('span', 'hud-stand__pos hud-num', el);
-        h('span', 'hud-stand__name', el);
-        h('span', 'hud-stand__gap hud-num', el);
-        this.towerRows.set(r.id, el);
-      }
-      const [team, pos, name, gap] = [...el.children] as HTMLElement[];
-      const word = r.state && { done: '완주', lost: '끊김', left: '나감' }[r.state];
-      el.className = `hud-stand__row${r.me ? ' is-player' : ''}${r.state === 'lost' || r.state === 'left' ? ' is-away' : ''}`;
-      team!.hidden = !!r.me;
-      team!.style.background = stripeColor(r.color);
-      pos!.textContent = String(r.rank);
-      name!.textContent = r.name;
-      gap!.textContent = r.me ? '' : (word ?? (r.gapMs === undefined ? '' : (r.gapMs / 1000).toFixed(1)));
-      gap!.classList.toggle('is-leader', !!word);
-      return el;
-    });
-    const mine = rows.find((r) => r.me)?.rank;
-    const el = els[rows.findIndex((r) => r.me)];
-    if (!quiet && this.myRank !== undefined && mine !== undefined && mine !== this.myRank) {
-      el?.animate([{ backgroundColor: mine < this.myRank ? '#2fe07a' : '#ff3b30' }, { backgroundColor: '#f4f5f1' }], { duration: 900, easing: 'ease-out' });
-    }
-    this.myRank = mine;
-    reorder(this.tower, els);
-  }
-
-  /**
-   * 가까운 것부터 제자리에, 겹치면 먼 것을 한 층 위로 올리고 꼬리를 늘인다. 셋째 층이 될 것과 내 차(mine)에 닿는 것은 뗀다.
-   * all: 카운트다운 — 모두에게 붙이고 층도 막지 않는다(서 있는 동안은 읽을 틈이 있다).
-   */
-  setTags(tags: readonly Tag[], mine?: Box, all = false): void {
-    const near = tags.filter((t) => t.d <= TAG_FAR).sort((a, b) => a.d - b.d).slice(0, all ? undefined : TAGS);
-    const u = parseFloat(getComputedStyle(this.tagLayer).fontSize);
-    const placed: (Box & { layer: number })[] = [];
-    const keep = new Set<string>();
-    for (const t of near) {
-      let el = this.tagEls.get(t.id);
-      const back = el ? 0 : TAG_BACK * u;
-      if (!el) {
-        el = h('div', 'hr-tag', this.tagLayer);
-        const plate = h('span', 'hr-tag__plate', el);
-        h('i', 'hr-tag__band', plate);
-        h('span', 'hr-tag__name', plate);
-        h('span', 'hr-tag__gap', plate);
-        h('i', 'hr-tag__stem', el);
-        this.tagEls.set(t.id, el);
-      }
-      const plate = el.firstElementChild as HTMLElement;
-      const gap = el.querySelector<HTMLElement>('.hr-tag__gap')!;
-      el.classList.toggle('is-lost', !!t.lost);
-      el.classList.toggle('is-ahead', t.aheadMs !== undefined);
-      el.style.setProperty('--c', stripeColor(t.color));
-      el.querySelector<HTMLElement>('.hr-tag__name')!.textContent = t.name;
-      gap.textContent = t.lost ? '끊김' : t.aheadMs === undefined ? '' : `${(t.aheadMs / 1000).toFixed(1)}초`;
-      gap.hidden = gap.textContent === '';
-      const w = plate.offsetWidth;
-      const ph = plate.offsetHeight;
-      let stem = 14 * u;
-      let layer = 1;
-      const box = (): Box => ({ l: t.x - w / 2, r: t.x + w / 2, t: t.y - stem - ph, b: t.y - stem });
-      const hits = (p: Box, pad: number): boolean => {
-        const b = box();
-        return b.l < p.r + pad && b.r > p.l - pad && b.b > p.t - pad && b.t < p.b + pad;
-      };
-      for (const p of placed) {
-        if (!hits(p, 5 * u)) continue;
-        stem = t.y - p.t + 5 * u;
-        layer = p.layer + 1;
-      }
-      if (!all && (layer > TAG_LAYERS || (mine && hits(mine, back)))) continue;
-      keep.add(t.id);
-      placed.push({ ...box(), layer });
-      // 가까운 이름표가 먼 이름표의 꼬리 위로 온다.
-      el.style.zIndex = String(near.length - placed.length);
-      el.style.transform = `translate(${t.x.toFixed(1)}px, ${t.y.toFixed(1)}px)`;
-      el.style.setProperty('--stem', `${stem.toFixed(1)}px`);
-    }
-    for (const [id, el] of this.tagEls) {
-      if (keep.has(id)) continue;
-      el.remove();
-      this.tagEls.delete(id);
-    }
-  }
-
-  /** 내가 앞질렀다. 판이 떠 있는 동안 또 앞지르면 판은 그대로 두고 ×2, ×3으로 올리고 이름은 마지막 사람만. */
-  overtake(name: string): void {
-    const pop = this.root.querySelector<HTMLElement>('.hud-ot')!;
-    if (pop.hidden) {
-      this.passes = 1;
-      this.hud.overtake(name, false);
-      return;
-    }
-    const tag = pop.querySelector<HTMLElement>('.hud-ot__tag')!;
-    tag.replaceChildren('OVERTAKE ');
-    const n = h('b', 'hr-ot__n', tag, `×${++this.passes}`);
-    pop.querySelector('.hud-ot__name')!.textContent = name;
-    for (const a of pop.getAnimations()) a.currentTime = POP_IN;
-    if (!still()) n.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1)' });
-  }
-
-  /** 추월당했다: 초록 판을 바로 끄고, 앞지른 사람의 이름표가 0.6초 번쩍인다(글 없음 — 배지와 내 줄이 빨강으로 말한다). */
-  passedBy(id: string): void {
-    const pop = this.root.querySelector<HTMLElement>('.hud-ot')!;
-    for (const a of pop.getAnimations()) a.finish();
-    pop.hidden = true;
-    const plate = this.tagEls.get(id)?.firstElementChild;
-    plate?.animate(
-      [
-        { backgroundColor: '#f4f5f1', color: '#0b0d11' },
-        { backgroundColor: '#f4f5f1', color: '#0b0d11', offset: 0.65 },
-        { backgroundColor: 'rgba(11, 13, 17, 0.76)', color: '#f4f5f1' },
-      ],
-      { duration: 600 },
-    );
   }
 
   /** 시계는 늘 가운데 한자리에 서고, 누가 들어왔는지 · 알림은 그 아래 줄에 붙는다(시계의 숫자가 튀지 않게). */

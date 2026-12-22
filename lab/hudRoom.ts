@@ -5,10 +5,10 @@ import { TRACKS } from '../src/data/tracks';
 import { buildTrack } from '../src/sim/track/track';
 import { h } from '../src/ui/hud/dom';
 import { ControlsHint } from '../src/ui/hud/ControlsHint';
-import type { HudState, MinimapMarker } from '../src/ui/hud/Hud';
+import type { HudState, MinimapMarker, RoomHudState, RoomRacer } from '../src/ui/hud/Hud';
 import plateTags from './plates/race-tags.json';
 import { CORNER, DAWN, KYUN, LONG, MINSU, OWL, SEA, TURTLE, TWINS, paintOf, type Racer } from './roomRacers';
-import { RoomHud, type Box, type FinishCard, type ResultLine, type Tag, type TopLine, type TowerRow } from './roomHud';
+import { RoomHud, type FinishCard, type ResultLine, type TopLine } from './roomHud';
 
 /**
  * 친구 방 주행 · 결승 · 결과 시안(lab/hud.html?room=<상태> — 상태 없이 ?room이면 목록). 배경은 실제 게임 사진(lab/plates/race-*.jpg,
@@ -31,7 +31,7 @@ type PlateName = keyof typeof plateTags;
 interface Runner {
   who: Racer | number;
   at: number;
-  state?: TowerRow['state'];
+  state?: RoomRacer['state'];
 }
 
 interface Scene {
@@ -58,11 +58,8 @@ interface Step {
   /** 몇 초 뒤. */
   at: number;
   runners: readonly Runner[];
-  /** 이 순간 내가 앞지른 사람 · 나를 앞지른 사람. */
+  /** 이 순간 내가 앞지른 사람(추월당함은 순위 차례에서 HUD가 안다). */
   overtake?: string;
-  by?: string;
-  /** 친구가 나가서 바뀐 순위(번쩍이지 않는다). */
-  quiet?: boolean;
   /** 움직이는 화면에서만. */
   live?: boolean;
 }
@@ -83,7 +80,7 @@ interface Board extends Table {
   clock?: number;
 }
 
-const me = (state?: TowerRow['state']): Runner => ({ who: KYUN, at: 0, ...(state ? { state } : {}) });
+const me = (state?: RoomRacer['state']): Runner => ({ who: KYUN, at: 0, ...(state ? { state } : {}) });
 /** 평소: 새벽질주 · 달리는거북이 · 나 · 민수_02 */
 const FOUR: readonly Runner[] = [{ who: DAWN, at: 31 }, { who: TURTLE, at: 13 }, me(), { who: MINSU, at: -210 }];
 const EIGHT: readonly Runner[] = [
@@ -156,21 +153,21 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
         steps: [
           { at: 1.4, overtake: MINSU.nick, runners: [{ who: DAWN, at: 31 }, { who: TURTLE, at: 3 }, me(), { who: MINSU, at: -4 }] },
           { at: 2.3, overtake: TURTLE.nick, runners: [{ who: DAWN, at: 31 }, me(), { who: TURTLE, at: -4 }, { who: MINSU, at: -10 }] },
-          { at: 3.3, by: TURTLE.nick, live: true, runners: [{ who: DAWN, at: 31 }, { who: TURTLE, at: 3 }, me(), { who: MINSU, at: -10 }] },
+          { at: 3.3, live: true, runners: [{ who: DAWN, at: 31 }, { who: TURTLE, at: 3 }, me(), { who: MINSU, at: -10 }] },
         ],
       },
       passed: {
         what: '추월당함 — 글 없이 배지와 내 줄이 빨강으로, 앞지른 사람의 이름표가 0.6초 번쩍',
         plate: 'passed',
         runners: [{ who: DAWN, at: 27 }, me(), { who: TURTLE, at: -4 }, { who: MINSU, at: -210 }],
-        steps: [{ at: 1.4, by: TURTLE.nick, runners: [{ who: DAWN, at: 27 }, { who: TURTLE, at: 4.6 }, me(), { who: MINSU, at: -210 }] }],
+        steps: [{ at: 1.4, runners: [{ who: DAWN, at: 27 }, { who: TURTLE, at: 4.6 }, me(), { who: MINSU, at: -210 }] }],
       },
       lost: { what: '친구가 끊김 — 차가 옅어지고 줄에 「끊김」(돌아올 수 있다)', plate: 'lost', runners: [{ who: DAWN, at: 31 }, { who: TURTLE, at: 13, state: 'lost' }, me(), { who: MINSU, at: -210 }] },
       left: {
         what: '친구가 나감(포기 포함) — 줄이 맨 아래로, 그래서 오른 순위는 번쩍이지 않는다',
         plate: 'last',
         runners: [{ who: DAWN, at: 31 }, { who: TURTLE, at: 13, state: 'lost' }, me(), { who: MINSU, at: -210 }],
-        steps: [{ at: 1.4, quiet: true, runners: [{ who: DAWN, at: 31 }, me(), { who: MINSU, at: -210 }, { who: TURTLE, at: -400, state: 'left' }] }],
+        steps: [{ at: 1.4, runners: [{ who: DAWN, at: 31 }, me(), { who: MINSU, at: -210 }, { who: TURTLE, at: -400, state: 'left' }] }],
       },
       offline: { what: '내 인터넷이 끊김 — 친구 차가 사라지고, 계속 달린다', plate: 'alone', runners: FOUR, top: { offline: true } },
       quit: { what: 'Esc 한 번 — 3초 안에 한 번 더 누르면 포기', plate: 'trio', runners: FOUR, top: { quit: 1 } },
@@ -336,24 +333,18 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
 const SCENES = new Map(SECTIONS.flatMap((s) => Object.entries(s.scenes)));
 
 const isAi = (r: Runner): r is Runner & { who: number } => typeof r.who === 'number';
-const idOf = (r: Runner): string => (isAi(r) ? `ai${r.who}` : (r.who as Racer).nick);
 const colorOf = (r: Runner): string => (isAi(r) ? roomAi(CODE, r.who, null).color : paintOf(r.who as Racer).mark);
 
-function towerRows(runners: readonly Runner[], offline: boolean): TowerRow[] {
-  const people = runners.filter((r): r is Runner & { who: Racer } => !isAi(r));
-  const mine = people.find((r) => r.who === KYUN);
-  return people.map((r, i) => ({
-    id: idOf(r),
-    name: r.who.nick,
-    color: colorOf(r),
-    rank: i + 1,
-    ...(offline || r.state || r === mine || !mine ? {} : { gapMs: (Math.abs(r.at - mine.at) / V) * 1000 }),
-    ...(r.state ? { state: r.state } : {}),
-    ...(r === mine ? { me: true } : {}),
-  }));
-}
+type Person = Runner & { who: Racer };
+const peopleOf = (runners: readonly Runner[]): Person[] => runners.filter((r): r is Person => !isAi(r));
 
-function show(name: string, st: Scene): void {
+/** 이 판의 사람들(HUD가 판 내내 읽는 객체). 자리와 차이는 pose가 채운다. */
+const racersOf = (runners: readonly Runner[]): RoomRacer[] =>
+  peopleOf(runners).map((r, i) => ({ id: i, name: r.who.nick, color: colorOf(r), rank: 0, gapMs: undefined, state: undefined, x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity }));
+
+const nextFrame = (): Promise<number> => new Promise(requestAnimationFrame);
+
+async function show(name: string, st: Scene): Promise<void> {
   document.title = `${name} — 친구 방 주행 시안`;
   const uiRoot = document.querySelector<HTMLElement>('#ui-root')!;
   document.querySelector('canvas')?.remove();
@@ -372,7 +363,6 @@ function show(name: string, st: Scene): void {
   const def = TRACKS.find((t) => t.id === (st.track ?? 'coast'))!;
   const track = buildTrack(def.layout);
   room.hud.setTrack({ xs: track.px.subarray(0, track.count), zs: track.pz.subarray(0, track.count) }, Math.round(def.startS / track.spacing) % track.count);
-  room.root.classList.toggle('is-offline', !!st.top?.offline);
   const shot = (plateTags as unknown as Record<string, { kmh: number; me: readonly [number, number, number, number]; tags: { nick: string; x: number; y: number; d: number }[] }>)[st.plate]!;
   const s = st.s ?? 3000;
 
@@ -380,29 +370,37 @@ function show(name: string, st: Scene): void {
   // 사진은 16:9를 화면 가득 채워 자른다(object-fit: cover) — 이름표와 내 차 자리도 같은 배율로.
   const px = (x: number): number => innerWidth / 2 + (x / 100 - 0.5) * 1920 * Math.max(innerWidth / 1920, innerHeight / 1080);
   const py = (y: number): number => innerHeight / 2 + (y / 100 - 0.5) * 1080 * Math.max(innerWidth / 1920, innerHeight / 1080);
-  const mine = (): Box => ({ l: px(shot.me[0]), t: py(shot.me[1]), r: px(shot.me[2]), b: py(shot.me[3]) });
-  const tags = (): Tag[] => {
-    const at = runners.findIndex((r) => r.who === KYUN);
-    const ahead = runners.slice(0, at).filter((r) => !isAi(r)).at(-1);
-    return shot.tags.flatMap((t) => {
-      const r = runners.find((x) => !isAi(x) && (x.who as Racer).nick === t.nick);
-      if (!r) return [];
-      return [
-        {
-          id: t.nick,
-          name: t.nick,
-          color: colorOf(r),
-          x: px(t.x),
-          y: py(t.y),
-          d: t.d,
-          ...(r === ahead && !r.state ? { aheadMs: (r.at / V) * 1000 } : {}),
-          ...(r.state === 'lost' ? { lost: true } : {}),
-        },
-      ];
+  /** 트랙 위 내 앞 at미터의 자리. */
+  const spot = (at: number): { x: number; z: number; yaw: number } => {
+    const i = Math.round((((s + at) % track.length) + track.length) / track.spacing) % track.count;
+    const j = (i + 4) % track.count;
+    return { x: track.px[i]!, z: track.pz[i]!, yaw: Math.atan2(track.px[j]! - track.px[i]!, track.pz[j]! - track.pz[i]!) };
+  };
+  /** 방의 판(결승 · 결과 화면에는 없다). 이름표는 사진 속 차 자리에. */
+  const newRace = (): RoomHudState | undefined => {
+    const racers = racersOf(runners);
+    return racers.length ? { racers, me: racers.findIndex((r) => r.name === KYUN.nick), order: [], car: undefined, grid: false, offline: !!st.top?.offline } : undefined;
+  };
+  let race = newRace();
+  const pose = (): void => {
+    if (!race) return;
+    const people = peopleOf(runners);
+    const at = (nick: string): number => race!.racers.findIndex((r) => r.name === nick);
+    race.order = people.map((r) => at(r.who.nick));
+    race.car = { l: px(shot.me[0]), t: py(shot.me[1]), r: px(shot.me[2]), b: py(shot.me[3]) };
+    people.forEach((r, k) => {
+      const t = shot.tags.find((x) => x.nick === r.who.nick);
+      Object.assign(race!.racers[at(r.who.nick)]!, {
+        rank: k + 1,
+        gapMs: r.who === KYUN ? undefined : (Math.abs(r.at) / V) * 1000,
+        state: r.state,
+        ...spot(r.at),
+        ...(t ? { tagX: px(t.x), tagY: py(t.y), distance: t.d } : { distance: Infinity }),
+      });
     });
   };
   const state = (): HudState => {
-    const people = runners.filter((r) => !isAi(r));
+    const people = peopleOf(runners);
     return {
       speedKmh: shot.kmh,
       gear: 6,
@@ -425,31 +423,11 @@ function show(name: string, st: Scene): void {
       totalCars: people.length,
     };
   };
-  const markers = (): { list: MinimapMarker[]; colors: (string | undefined)[] } => {
-    const list: MinimapMarker[] = [];
-    const colors: (string | undefined)[] = [];
-    const put = (at: number, kind: MinimapMarker['kind']): void => {
-      const i = Math.round((((s + at) % track.length) + track.length) / track.spacing) % track.count;
-      const j = (i + 4) % track.count;
-      list.push({ x: track.px[i]!, z: track.pz[i]!, yaw: Math.atan2(track.px[j]! - track.px[i]!, track.pz[j]! - track.pz[i]!), kind });
-    };
-    // AI를 먼저(사람 점이 위로 온다). 끊긴 · 나간 · 내가 끊긴 동안의 친구는 점이 없다.
-    for (const r of [...runners].sort((a, b) => Number(isAi(b)) - Number(isAi(a)))) {
-      if (r.who === KYUN || r.state === 'lost' || r.state === 'left' || st.top?.offline) continue;
-      put(r.at, 'rival');
-      colors.push(isAi(r) ? undefined : colorOf(r));
-    }
-    put(0, 'player');
-    return { list, colors };
-  };
+  const markers = (): MinimapMarker[] => [...runners.filter(isAi).map((r): MinimapMarker => ({ ...spot(r.at), kind: 'rival' })), { ...spot(0), kind: 'player' }];
 
-  const draw = (dt: number, fresh = false, quiet = false): void => {
-    const m = markers();
-    if (fresh) {
-      room.setTower(towerRows(runners, !!st.top?.offline), quiet);
-      room.setTags(tags(), mine());
-    }
-    room.update(state(), m.list, m.colors, dt, quiet);
+  const draw = (dt: number): void => {
+    pose();
+    room.hud.update(state(), markers(), dt, race);
   };
   const board = (t: number): void => {
     const b = st.board!;
@@ -468,7 +446,7 @@ function show(name: string, st: Scene): void {
   };
 
   room.setFinish(st.finish);
-  draw(1, true);
+  draw(1);
   if (st.board) board(0);
   /** 잠깐 떴다 사라지는 것을 가장 잘 보이는 때에 세운다. */
   const freeze = (root: Element, ms: number): void => {
@@ -480,24 +458,24 @@ function show(name: string, st: Scene): void {
   const steps = st.steps?.filter((x) => !paused || !x.live) ?? [];
   const turn = (x: Step): void => {
     runners = x.runners;
-    draw(1 / 60, true, x.quiet);
-    if (x.overtake) room.overtake(x.overtake);
-    if (x.by) room.passedBy(x.by);
+    if (x.overtake) room.hud.overtake(x.overtake, false);
+    draw(1 / 60);
   };
-  window.addEventListener('resize', () => draw(1 / 60, true));
+  window.addEventListener('resize', () => draw(1 / 60));
   if (paused) {
+    // 이름표의 크기를 재는 데 한 프레임이 든다.
+    await nextFrame();
+    await nextFrame();
     for (let i = 0; i < 90; i++) draw(1 / 60);
     for (const x of steps) turn(x);
     if (st.banner) room.hud.notify(st.banner);
     if (st.top) room.setTop({ ...st.top, ...(st.top.quit ? { quit: 0.72 } : {}) });
     freeze(room.root, st.board ? 2000 : steps.length ? 260 : 700);
     // 결승 자막은 다음 프레임에 켜진다. 색종이는 한창 떨어지는 때에.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        freeze(uiRoot.querySelector('.cine')!, 1900);
-        document.documentElement.dataset.ready = '1';
-      }),
-    );
+    await nextFrame();
+    await nextFrame();
+    freeze(uiRoot.querySelector('.cine')!, 1900);
+    document.documentElement.dataset.ready = '1';
     return;
   }
   const t0 = performance.now();
@@ -514,7 +492,7 @@ function show(name: string, st: Scene): void {
       next = 0;
       if (steps.length && k > 0) {
         runners = st.runners;
-        draw(dt, true, true);
+        race = newRace();
       }
       if (st.banner) room.hud.notify(st.banner);
       room.setFinish(st.finish);
@@ -558,5 +536,5 @@ export async function roomLab(): Promise<void> {
   if (!st) return index();
   // 이름표 폭은 글꼴이 온 뒤에 잰다.
   await Promise.all(['600 16px "Wanted Sans Variable"', '600 16px "Barlow Semi Condensed"', '700 16px "Zalando Sans SemiExpanded Variable"'].map((f) => document.fonts.load(f, '가A1')));
-  show(name, st);
+  await show(name, st);
 }

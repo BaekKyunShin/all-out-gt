@@ -100,6 +100,52 @@ export interface MinimapMarker {
   kind: 'player' | 'rival' | 'ghost';
 }
 
+/** 화면의 네모(HUD 안 px). */
+export interface ScreenBox {
+  l: number;
+  r: number;
+  t: number;
+  b: number;
+}
+
+/** 친구 방 레이스의 사람 한 명(나도). 판 내내 같은 객체를 두고 값만 고쳐 쓴다(매 프레임 읽는다). */
+export interface RoomRacer {
+  readonly id: number;
+  readonly name: string;
+  /** 고른 차 색(CSS 색 — 어두우면 밝힌 뒤의 것). 타워 띠 · 이름표 · 미니맵 점이 같이 쓴다. */
+  readonly color: string;
+  /** 사람끼리의 순위. 같은 기록은 같은 숫자다. */
+  rank: number;
+  /** 나와의 시간 차(ms, 부호 없이). 모르면 undefined — 빈칸으로 둔다. */
+  gapMs: number | undefined;
+  /** done = 완주, lost = 끊김(돌아올 수 있다), left = 나감 · 포기(돌아오지 않는다). */
+  state: 'done' | 'lost' | 'left' | undefined;
+  /** 차가 있는 자리(m)와 방향(미니맵). */
+  x: number;
+  z: number;
+  yaw: number;
+  /** 이름표 꼬리 끝(차 지붕 위 한 점)의 HUD 안 좌표(px)와 카메라까지의 거리(m). 차가 화면에 없거나 그려지지 않으면 거리가 Infinity. */
+  tagX: number;
+  tagY: number;
+  distance: number;
+}
+
+/** 친구 방 레이스에서만 더 그리는 것(순위 배지는 HudState.position · totalCars에 사람만 센 값을 준다). 매 프레임 같은 객체를 고쳐 쓴다. */
+export interface RoomHudState {
+  /** 달리는 사람들(출발 자리 차례). 판 내내 같은 배열이고, 새 배열이면 새 판으로 본다. */
+  racers: readonly RoomRacer[];
+  /** racers 안의 내 자리. */
+  me: number;
+  /** 순위 차례(racers의 자리, 1등부터). */
+  order: readonly number[];
+  /** 화면에서 내 차가 차지한 네모. 후드 시점처럼 보이지 않으면 undefined. */
+  car: ScreenBox | undefined;
+  /** 출발 전이다: 서 있는 동안에는 모두에게 이름표를 붙인다. */
+  grid: boolean;
+  /** 내 인터넷이 끊겼다: 친구들의 순위 · 차이는 마지막으로 안 것이다. */
+  offline: boolean;
+}
+
 /** 반투명한 차 이름표 자리: HUD 안 화면 좌표(px, 이름표 꼬리 끝)와 크기 배수. */
 export interface GhostTagPlacement {
   x: number;

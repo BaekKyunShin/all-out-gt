@@ -1,13 +1,13 @@
 import { hashString } from '../src/core/rng';
-import type { Hud, HudState, MinimapMarker } from '../src/ui/hud/Hud';
+import type { Hud, HudState, MinimapMarker, RoomHudState, RoomRacer } from '../src/ui/hud/Hud';
 import { OVERTAKE } from '../src/sim/race/overtake';
 import { RaceStage } from './raceStage';
 import { DAWN, CORNER, EVERYONE, KYUN, LONG, MINSU, TURTLE, paintOf, type Racer } from './roomRacers';
-import { RoomHud, type TowerRow } from './roomHud';
+import { RoomHud } from './roomHud';
 
 /**
  * 출발 영상(scripts/docs/race-start-video.mjs): 개발 서버의 실제 게임을 방의 출발 자리(roomGrid)에 세우고 한 프레임씩 돌린다.
- * 친구는 반투명한 차, AI는 단단한 차. 게임의 HUD는 숨기고(hud=0) 같은 값을 방 HUD 시안으로 그린다.
+ * 친구는 반투명한 차, AI는 단단한 차. 게임의 HUD는 숨기고(hud=0) 같은 값을 방의 HUD로 그린다.
  */
 
 interface Loop {
@@ -50,63 +50,39 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
   /** 출발선에서 달린 거리(출발 전에는 음수). */
   const dist = (s: number): number => ((((s - g.def.startS + L / 2) % L) + L) % L) - L / 2;
   let order: number[] = [];
+  const race: RoomHudState & { racers: RoomRacer[] } = {
+    racers: cast.who.map((r, i) => ({ id: i, name: r.nick, color: paintOf(r).mark, rank: 0, gapMs: undefined, state: undefined, x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity })),
+    me: cast.me, order: [], car: undefined, grid: true, offline: false,
+  };
   g.hud.update = (state: HudState, markers: readonly MinimapMarker[], dt: number) => {
     update(state, markers, dt);
     const cars = stage.field.map((c, i) => ({ ...c, i, d: dist(c.v.q.s) }));
     const racing = g.session.phase === 'racing';
     if (!order.length) order = cars.map((c) => c.i);
-    const passed: number[] = [];
-    let by: number | undefined;
     for (let k = 1; racing && k < order.length; k++) {
       for (let j = k; j > 0 && cars[order[j]!]!.d - cars[order[j - 1]!]!.d > LEAD; j--) {
-        if (order[j] === cast.me) passed.push(order[j - 1]!);
-        else if (order[j - 1] === cast.me && cars[order[j]!]!.racer) by = order[j];
+        const { racer, ai } = cars[order[j - 1]!]!;
+        if (order[j] === cast.me) room.hud.overtake(racer?.nick ?? ai!.driver.tag, false);
         order.splice(j - 1, 2, order[j]!, order[j - 1]!);
       }
     }
-    const field = order.map((i) => cars[i]!);
-    const people = field.filter((c) => c.racer);
-    const at = people.findIndex((c) => c.i === cast.me);
-    const mine = people[at]!;
-    /** 나와의 차: 뒤선 쪽이 그 거리를 지금 속도로 가는 데 걸리는 시간. 타워와 이름표가 같은 값을 쓴다. */
-    const gaps = new Map(
-      people.flatMap((c): [number, number][] => {
-        if (c === mine || !racing || c.d <= 0 || mine.d <= 0) return [];
-        const behind = c.d < mine.d ? c : mine;
-        return [[c.i, (Math.abs(c.d - mine.d) / Math.max(8, behind.v.speed)) * 1000]];
-      }),
-    );
-    room.setTower(
-      people.map((c, k): TowerRow => ({
-        id: String(c.i),
-        name: c.racer!.nick,
-        color: paintOf(c.racer!).mark,
-        rank: k + 1,
-        ...(gaps.has(c.i) ? { gapMs: gaps.get(c.i)! } : {}),
-        ...(c === mine ? { me: true } : {}),
-      })),
-    );
-    const ahead = people[at - 1];
-    const box = stage.mine;
-    room.setTags(
-      stage.tags.map((t) => {
-        const r = cast.who[t.i]!;
-        const aheadMs = ahead?.i === t.i ? gaps.get(t.i) : undefined;
-        return { id: r.nick, name: r.nick, color: paintOf(r).mark, x: t.x * innerWidth, y: t.y * innerHeight, d: t.d, ...(aheadMs === undefined ? {} : { aheadMs }) };
-      }),
-      { l: box.l * innerWidth, r: box.r * innerWidth, t: box.t * innerHeight, b: box.b * innerHeight },
-      !racing,
-    );
-    for (const i of passed) room.overtake(cars[i]!.racer?.nick ?? cars[i]!.ai!.driver.tag);
-    if (by !== undefined) room.passedBy(cars[by]!.racer!.nick);
-    const dots = cars.filter((c) => c.i !== cast.me).sort((a, b) => Number(!!a.racer) - Number(!!b.racer));
-    room.update(
-      // 차를 출발 자리로 옮기며 생긴 헛 점수(니어미스)는 그리지 않는다.
-      { ...state, chain: undefined, position: at + 1, totalCars: people.length },
-      [...dots.map((c): MinimapMarker => ({ x: c.v.x, z: c.v.z, yaw: c.v.yaw, kind: 'rival' })), ...markers.filter((m) => m.kind === 'player')],
-      dots.map((c) => (c.racer ? paintOf(c.racer).mark : undefined)),
-      dt,
-    );
+    // 순위 · 차이는 사람끼리만. 나와의 차 = 뒤선 쪽이 그 거리를 지금 속도로 가는 데 걸리는 시간.
+    race.order = order.filter((i) => cars[i]!.racer);
+    race.grid = !racing;
+    const mine = cars[cast.me]!, { l, r, t: top, b } = stage.mine;
+    race.car = { l: l * innerWidth, r: r * innerWidth, t: top * innerHeight, b: b * innerHeight };
+    race.racers.forEach((x, i) => {
+      const c = cars[i]!, behind = c.d < mine.d ? c : mine, tag = stage.tags.find((t) => t.i === i);
+      Object.assign(x, {
+        rank: race.order.indexOf(i) + 1,
+        gapMs: i === cast.me || !racing || c.d <= 0 || mine.d <= 0 ? undefined : (Math.abs(c.d - mine.d) / Math.max(8, behind.v.speed)) * 1000,
+        x: c.v.x, z: c.v.z, yaw: c.v.yaw,
+        ...(tag ? { tagX: tag.x * innerWidth, tagY: tag.y * innerHeight, distance: tag.d } : { distance: Infinity }),
+      });
+    });
+    const bots = cars.filter((c) => !c.racer).map((c): MinimapMarker => ({ x: c.v.x, z: c.v.z, yaw: c.v.yaw, kind: 'rival' }));
+    // 차를 출발 자리로 옮기며 생긴 헛 점수(니어미스)는 그리지 않는다.
+    room.hud.update({ ...state, chain: undefined, position: race.racers[cast.me]!.rank, totalCars: race.racers.length }, [...bots, ...markers.filter((m) => m.kind === 'player')], dt, race);
   };
   const start = g.hud.setStart.bind(g.hud);
   g.hud.setStart = (lights, counting, dt, gantry) => {

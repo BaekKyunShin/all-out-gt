@@ -1,134 +1,7 @@
 /*
- * 친구 방 주행 HUD 시안(lab/roomHud.ts). 지금 HUD의 판 · 글자 · 색 규칙을 그대로 쓴다(src/ui/hud/hud.css 맨 위 주석).
+ * 친구 방 HUD 시안(lab/roomHud.ts)에서 아직 부품이 없는 것. 지금 HUD의 판 · 글자 · 색 규칙을 그대로 쓴다(src/ui/hud/hud.css 맨 위 주석).
  * 새로 더한 색은 각자 고른 차 색뿐이고, 띠 · 점 · 이름표 띠에만 쓴다(글자는 언제나 흰색 — 색만으로 사람을 구별하지 않는다).
  */
-
-/* ── 타워: 지금 순위표 줄과 같은 꼴. 진짜 목록은 숨기고 방용 목록을 그 자리에 ── */
-.hud.is-room .hud-stand__list {
-  display: none;
-}
-
-.hr-list {
-  margin-top: calc(10 * var(--u));
-}
-
-/* 띠를 조금 굵게: 차 · 이름표 · 미니맵과 이어 주는 색이라 한눈에 보여야 한다. */
-.hr-list .hud-stand__team {
-  width: max(3px, calc(4 * var(--u)));
-  height: 62%;
-}
-
-/* 끊김 · 나감: 줄은 남고 흐려진다. */
-.hr-list .is-away {
-  color: rgba(var(--paper-rgb), 0.5);
-}
-
-.hr-list .is-away .hud-stand__pos {
-  color: var(--faint);
-}
-
-.hr-list .is-away .hud-stand__team {
-  opacity: 0.35;
-}
-
-/* 내 인터넷이 끊긴 동안: 친구 줄과 순위는 마지막으로 안 것이라 흐리게. */
-.hud.is-offline .hr-list .hud-stand__row:not(.is-player),
-.hud.is-offline .hud-pos > :is(.hud-pos__value, .hud-pos__unit, .hud-pos__total) {
-  opacity: 0.55;
-}
-
-/* ── 이름표: 지금 기록 도전 이름표(.hud-ghost)와 같은 딱지 + 왼쪽 색 띠, 꼬리도 그 색 ── */
-.hr-tags {
-  position: absolute;
-  inset: 0;
-  /* 1em = 1u(자리 계산이 이 값을 읽는다) */
-  font-size: calc(1 * var(--u));
-}
-
-.hr-tag {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-
-.hr-tag__plate {
-  position: absolute;
-  bottom: var(--stem);
-  left: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: calc(8 * var(--u));
-  height: max(22px, calc(28 * var(--u)));
-  padding: 0 calc(11 * var(--u)) 0 calc(13 * var(--u));
-  overflow: hidden;
-  border-radius: var(--r-plate);
-  background: rgba(var(--ink-rgb), 0.76);
-  box-shadow: inset 0 0 0 1px var(--hair);
-  font-size: var(--fs-14);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  color: var(--paper);
-  transform: translateX(-50%);
-  animation: hr-tag-in 0.16s ease-out;
-}
-
-@keyframes hr-tag-in {
-  from {
-    opacity: 0;
-  }
-}
-
-.hr-tag__band {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: max(3px, calc(4 * var(--u)));
-  background: var(--c);
-}
-
-.hr-tag__gap {
-  font-family: var(--font-num);
-  font-size: max(14px, calc(17 * var(--u)));
-  font-variant-numeric: tabular-nums;
-}
-
-/* 바로 앞사람: 지금 겨루는 사람이라 한 단계 크게 */
-.hr-tag.is-ahead {
-  z-index: 9;
-}
-
-.hr-tag.is-ahead .hr-tag__plate {
-  height: max(25px, calc(32 * var(--u)));
-  font-size: max(14px, calc(16 * var(--u)));
-}
-
-.hr-tag.is-ahead .hr-tag__gap {
-  font-size: max(16px, calc(20 * var(--u)));
-}
-
-.hr-tag__stem {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: max(1px, calc(1.5 * var(--u)));
-  height: var(--stem);
-  background: linear-gradient(var(--c), color-mix(in srgb, var(--c) 30%, transparent));
-  translate: -50% 0;
-}
-
-.hr-tag.is-lost .hr-tag__plate {
-  color: var(--mute);
-}
-
-.hr-tag.is-lost .hr-tag__band,
-.hr-tag.is-lost .hr-tag__stem {
-  opacity: 0.4;
-}
-
-.hr-tag.is-lost .hr-tag__gap {
-  font-family: var(--font-ui);
-  font-size: var(--fs-14);
-}
 
 /* ── 위 가운데: 신호등 자리(달리는 동안 비어 있다)에 종료 시계 → 알림 한 줄 ── */
 .hr-top {
@@ -245,12 +118,6 @@
 /* 추월 알림: 방에서는 누구를 앞질렀는지가 주인공이라 닉네임을 한 단계 키운다(지금은 12px 차 이름). */
 .hud.is-room .hud-ot__name {
   font-size: var(--fs-16);
-}
-
-/* 잇달아 앞지르면 ×2, ×3 */
-.hr-ot__n {
-  display: inline-block;
-  font-weight: inherit;
 }
 
 /* ── 결과표: 지금 결과표(.hud-results)의 칸 그대로. 맨 아래 한 줄만 더한다 ── */

@@ -1,0 +1,110 @@
+import type { ScreenBox } from './types';
+
+/** 이름표는 가까운 이만큼까지. 더 많으면 달리면서 읽지 못하고 길을 가린다. */
+const TAGS = 3;
+/** 이보다(m) 멀면 떼어 점처럼 작은 차에 글자만 떠 있지 않게 한다. 가까운 쪽 한계는 없다: 바로 앞 차가 누군지가 가장 궁금하다. */
+const TAG_FAR = 120;
+/** 겹친 이름표는 이만큼까지만 쌓는다. */
+const TAG_LAYERS = 2;
+/** 이만큼(m) 넘게 가까워져야 더 가까운 차로 친다(나란히 달리는 두 차의 이름표가 번갈아 깜빡이지 않게). */
+const NEAR_HOLD = 1;
+
+// 아래 셋은 u.
+/** 겹치지 않은 이름표의 꼬리 길이. */
+export const TAG_STEM = 14;
+/** 이름표 사이의 여백. */
+export const TAG_GAP = 5;
+/** 뗀 이름표는 이만큼 떨어져야 다시 붙고, 올린 이름표는 이만큼 더 떨어져야 내려온다. */
+export const TAG_BACK = 8;
+
+/** 한 사람의 이름표. 같은 객체를 두고 값만 고쳐 쓴다. */
+export interface Tag {
+  /** 꼬리 끝(px)과 카메라까지의 거리(m, 화면에 없으면 Infinity). */
+  x: number;
+  y: number;
+  distance: number;
+  /** 판의 크기(px). 아직 재지 못했으면 0이고, 그동안은 붙이지 않는다. */
+  w: number;
+  h: number;
+  /** 결과: 몇 층인가(0 = 뗌, 1 = 제자리) · 꼬리 길이(px) · 쌓이는 앞뒤(클수록 앞). */
+  layer: number;
+  stem: number;
+  z: number;
+}
+
+/**
+ * 이름표 자리 정하기: 가까운 차부터 제자리에 놓고, 겹치면 먼 것을 그 위로 올려 꼬리를 늘인다. 셋째 층이 될 것과 내 차 그림에 닿는 것은 뗀다.
+ * 경계에서 깜빡이지 않도록 앞 프레임의 결과(차례 · 층)를 이어 쓴다. 매 프레임 불러도 새로 만드는 것이 없다.
+ */
+export class TagLayout {
+  private readonly tags: readonly Tag[];
+  /** 가까운 차례. */
+  private readonly near: number[];
+  /** 이번에 붙인 것(가까운 것부터). */
+  private readonly placed: Tag[] = [];
+
+  constructor(tags: readonly Tag[]) {
+    this.tags = tags;
+    this.near = tags.map((_, i) => i);
+  }
+
+  /** u = 1u의 px, mine = 내 차 그림. all = 모두에게 붙이고 층도 내 차도 막지 않는다(서 있는 동안은 읽을 틈이 있다). */
+  place(u: number, mine: ScreenBox | undefined, all: boolean): void {
+    const { tags, near, placed } = this;
+    this.sort();
+    placed.length = 0;
+    for (let k = 0; k < near.length; k++) {
+      const tag = tags[near[k]!]!;
+      tag.z = near.length - k;
+      const seen = tag.distance <= TAG_FAR && tag.w > 0 && (all || k < TAGS);
+      if (seen && this.fit(tag, u, mine, all)) placed.push(tag);
+      else tag.layer = 0;
+    }
+  }
+
+  /** 위에서부터 한 대씩, 처음으로 NEAR_HOLD 넘게 먼 차의 앞으로 옮긴다(RoomOrder.settle과 같은 법). */
+  private sort(): void {
+    const { tags, near } = this;
+    for (let k = 1; k < near.length; k++) {
+      const i = near[k]!, d = tags[i]!.distance;
+      let at = 0;
+      while (at < k && !(tags[near[at]!]!.distance - d > NEAR_HOLD)) at++;
+      for (let j = k; j > at; j--) near[j] = near[j - 1]!;
+      near[at] = i;
+    }
+  }
+
+  private fit(tag: Tag, u: number, mine: ScreenBox | undefined, all: boolean): boolean {
+    const back = TAG_BACK * u;
+    if (all) {
+      tag.layer = this.stack(tag, u, 0);
+      return true;
+    }
+    if (tag.layer === 0 && this.stack(tag, u, back) > TAG_LAYERS) return false;
+    const layer = this.stack(tag, u, tag.layer > 1 ? back : 0), near = tag.layer > 0 ? 0 : back;
+    if (layer > TAG_LAYERS || (mine && overlaps(tag, mine.l, mine.r, mine.t, mine.b, near, near))) return false;
+    tag.layer = layer;
+    return true;
+  }
+
+  /** 앞서 붙인 것과 겹치지 않을 때까지 올리고 몇 층인지 답한다. more = 옆으로 더 둘 여백(px). */
+  private stack(tag: Tag, u: number, more: number): number {
+    const { placed } = this, gap = TAG_GAP * u;
+    let layer = 1;
+    tag.stem = TAG_STEM * u;
+    for (let k = 0; k < placed.length; k++) {
+      const p = placed[k]!, top = p.y - p.stem - p.h, above = tag.y - top + gap;
+      if (tag.stem >= above || !overlaps(tag, p.x - p.w / 2, p.x + p.w / 2, top, p.y - p.stem, gap + more, gap)) continue;
+      tag.stem = above;
+      layer = Math.max(layer, p.layer + 1);
+      k = -1; // 올라간 자리에서 처음부터 다시 견준다
+    }
+    return layer;
+  }
+}
+
+/** 이름표의 판이 네모와 겹치나(옆으로 dx, 위아래로 dy만큼 여백을 두고). */
+function overlaps(tag: Tag, l: number, r: number, t: number, b: number, dx: number, dy: number): boolean {
+  const { x, w, h } = tag, bottom = tag.y - tag.stem;
+  return x - w / 2 < r + dx && x + w / 2 > l - dx && bottom - h < b + dy && bottom > t - dy;
+}

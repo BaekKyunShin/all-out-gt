@@ -27,7 +27,8 @@ export class PositionBadge {
     this.total = new TextSlot(h('span', 'hud-pos__total hud-num', root));
   }
 
-  update(s: HudState): void {
+  /** quiet = 내가 해낸 것이 아닌 바뀜(친구가 나갔다): 숫자만 굴리고 번쩍이지 않는다. */
+  update(s: HudState, quiet = false): void {
     const p = s.position;
     this.hidden.set(p === undefined);
     if (p === undefined) {
@@ -36,13 +37,13 @@ export class PositionBadge {
     }
     this.value.set(String(p));
     this.total.set(s.totalCars === undefined ? '' : `/${s.totalCars}`);
-    if (this.last !== undefined && p !== this.last) this.roll(p < this.last ? 'up' : 'down');
+    if (this.last !== undefined && p !== this.last) this.roll(p < this.last ? 'up' : 'down', quiet);
     this.last = p;
   }
 
-  private roll(trend: 'up' | 'down'): void {
+  private roll(trend: 'up' | 'down', quiet: boolean): void {
     this.root.dataset.trend = trend;
-    this.flash.animate([{ opacity: 0.8 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' });
+    if (!quiet) this.flash.animate([{ opacity: 0.8 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' });
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // 오르면 새 숫자가 아래에서 올라오고, 내리면 위에서 내려온다.
     const from = trend === 'up' ? '55%' : '-55%';
