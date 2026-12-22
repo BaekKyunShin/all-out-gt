@@ -15,10 +15,10 @@ import {
   type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createRng } from '../../core/rng';
 import type { Conditions } from '../../data/conditions';
 import { patchMaterial } from '../core/materialPatch';
+import { meshDecoder } from '../core/meshDecoder';
 import { boundedGrid, groupByTile } from '../track/scenery/tiles';
 import { photoTexture } from '../track/trackMaterials';
 import { WET_GLSL } from '../weather/wetSurface';
@@ -343,7 +343,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.3, 0.28), ${prefix}Barn * 0
 diffuseColor.rgb *= mix(1.0, 0.45, ${prefix}Wet.x);
 `;
 
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader().setMeshoptDecoder(meshDecoder);
 
 /** 바위 텍스처는 한 번만 받아 같이 쓴다(트랙을 바꿔 안벽을 다시 지어도 GPU 텍스처가 늘지 않게, trackMaterials.photoTexture와 같은 방식). */
 const rockTextures = new Map<string, Texture>();

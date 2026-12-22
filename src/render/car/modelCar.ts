@@ -18,10 +18,10 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Breather } from '../../core/breather';
 import { STOCK_PAINTS } from '../../data/stockPaints';
 import type { CarSpec } from '../../sim/vehicle/types';
+import { meshDecoder } from '../core/meshDecoder';
 import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
 import { bodyFrame, type WheelPlacement } from './bodyGeometry';
@@ -67,7 +67,7 @@ export interface ModelFit {
 const SLICE_MS = 6;
 
 /** 메시를 하나씩, 화면에 차례를 넘기며 만든다: 911은 메시가 수백 개라 GLTFLoader가 한꺼번에 만들면 그것만으로 50ms다. */
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => {
+const loader = new GLTFLoader().setMeshoptDecoder(meshDecoder).register((parser) => {
   const breather = new Breather(SLICE_MS);
   let last: Promise<unknown> = Promise.resolve();
   return {
@@ -394,16 +394,8 @@ interface Rig {
   scale: number;
 }
 
-let decodesAside = false;
-/** 압축(meshopt)을 푸는 일을 일꾼 스레드로 넘긴다: 한 대에 30~70ms라 화면이 멈칫한다. 첫 차를 받을 때 한 번 켠다. */
-function decodeAside(): void {
-  if (decodesAside) return;
-  decodesAside = true;
-  MeshoptDecoder.useWorkers(1);
-}
-
 async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) => void): Promise<Rig> {
-  decodeAside();
+  meshDecoder.warm();
   const gltf = await loader.loadAsync(fit.url, (e) => {
     if (e.lengthComputable) onProgress?.(e.loaded / e.total);
   });
