@@ -28,7 +28,7 @@ describe('모두에게 보이는 방', () => {
 
   it('비밀은 새지 않는다: 토큰 해시 · 입장권 시각 · 내보낸 명단 · 떠난 사람', () => {
     const room = racing([1, 2], [1, 2], {
-      seats: [seat(1, { lastIat: 777_001 }), seat(2, { lastIat: 777_002 })], banned: [888_001], left: [{ id: 888_002, iat: 777_003, at: T0 }],
+      seats: [seat(1, { lastIat: 777_001 }), seat(2, { lastIat: 777_002 })], banned: [888_001], left: [{ id: 888_002, iat: 777_003, at: T0, floods: 1 }],
     });
     const text = JSON.stringify(viewOf(room));
     for (const secret of ['hash-', 'win-', '777', '888', 'banned', 'left', 'iat', 'Iat', 'cid', 'floods']) expect(text).not.toContain(secret);
@@ -633,11 +633,20 @@ describe('도배', () => {
     expect(b.wake()).toStrictEqual([{ x: 'end' }]);
   });
 
-  it('나갔다 들어오면 다시 센다', () => {
-    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { floods: 2 })] }));
+  it('나갔다 들어와도 이어 센다 — 얼마를 쉬든, 끊긴 줄로 있다 치워졌든', () => {
+    const b = bench(roomOf([1, 2, 3], { seats: [seat(1), seat(2, { floods: 1 }), seat(3)] }));
     b.say(2, LEAVE);
+    b.pass(20 * MIN);
+    b.say(3, LEAVE); // 떠난 사람의 기억은 다음 사람이 떠날 때 치운다
     b.fire(joinOf(2));
-    expect(b.core.seats[1]!.floods).toBe(0);
+    b.flood(2);
+    b.pass(LOST_MS);
+    b.wake();
+    expect(b.seat(2)).toBeUndefined();
+    b.fire(joinOf(2, { iat: 2000 }));
+    expect(b.core.seats[1]!.floods).toBe(2);
+    b.flood(2);
+    expect(b.core.banned).toEqual([2]);
   });
 
   it('모르는 소켓이면 아무 일도 없다', () => {

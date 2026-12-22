@@ -41,12 +41,15 @@ export interface Seat extends CarPick {
   resumeHash: string | null;
   /** 이 자리를 쥔 창(첫인사의 창 번호). */
   win: string;
-  /** 이 자리에서 도배로 닫힌 횟수. 나갔다 들어오면 다시 센다. */
+  /** 이 방에서 도배로 닫힌 횟수. 나갔다 들어와도 이어 센다. */
   floods: number;
 }
 
-/** 자리가 없어진 사람의 마지막 입장권(at = 없어진 시각). 나간 뒤 옛 입장권으로 다시 앉지 못하게 잠깐 기억한다. */
-export interface Left { id: number; iat: number; at: number }
+/**
+ * 자리가 없어진 사람(at = 없어진 시각). 마지막 입장권은 옛 입장권으로 다시 앉지 못하게 잠깐, 도배로 닫힌 횟수는 나갔다 들어와 지우지 못하게
+ * 방이 끝날 때까지 기억한다.
+ */
+export interface Left { id: number; iat: number; at: number; floods: number }
 
 /** 달리는 사람. 보이는 것에 셈에만 쓰는 칸을 더했다(raceView가 칸을 골라 싣는다). */
 export interface Runner extends RunnerView {

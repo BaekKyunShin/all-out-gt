@@ -136,6 +136,10 @@ function checkForward(old: RoomCore, core: RoomCore): void {
     if (old.phase === 'race' && core.phase === 'results') must(won === Number(core.results!.some((v) => v.id === s.id && v.rank === 1 && v.ms !== null)), '우승 횟수가 결과와 다르다');
     must(s.id === was.id && s.lastIat >= was.lastIat && s.floods >= was.floods, '자리의 값이 되돌아갔다');
   }
+  for (const { id, floods } of [...old.seats, ...old.left]) {
+    const kept = core.seats.find((s) => s.id === id) ?? core.left.find((l) => l.id === id);
+    must(floods === 0 || core.banned.includes(id) || (kept?.floods ?? 0) >= floods, '도배로 닫힌 횟수가 지워졌다');
+  }
   const { race: a } = old, { race: b } = core;
   if (!a || !b || core.raceNo !== old.raceNo || a === b) return;
   must(a.deadlineMs === null || b.deadlineMs === a.deadlineMs, '마감이 바뀌었다');

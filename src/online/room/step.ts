@@ -148,7 +148,8 @@ function joinRefusal(core: RoomCore, ev: Join): number | null {
 function sitDown(t: Turn, ev: Join): void {
   const { core } = t;
   const joined = core.joins + 1;
-  const seat: Seat = { id: ev.id, nick: ev.nick, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null, win: ev.win, floods: 0 };
+  const floods = core.left.find((l) => l.id === ev.id)?.floods ?? 0;
+  const seat: Seat = { id: ev.id, nick: ev.nick, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null, win: ev.win, floods };
   const seats = [...core.seats, seat];
   const ai = seats.length + core.ai.length > ROOM_MAX ? core.ai.slice(0, ROOM_MAX - seats.length) : core.ai;
   t.core = { ...core, joins: joined, hostId: core.joins === 0 ? ev.id : core.hostId, seats, ai };
@@ -219,8 +220,8 @@ function standUp(t: Turn, seat: Seat, what: 'left' | 'kicked', code: number): vo
   for (const c of t.conns) if (c.id === seat.id) shut(t, c.cid, code);
   stopRunner(t, seat.id);
   const { core } = t;
-  const left = core.left.filter((l) => l.id !== seat.id && t.now - l.at < LEFT_MS);
-  t.core = { ...core, seats: core.seats.filter((s) => s.id !== seat.id), left: [...left, { id: seat.id, iat: seat.lastIat, at: t.now }] };
+  const left = core.left.filter((l) => l.id !== seat.id && (l.floods > 0 || t.now - l.at < LEFT_MS));
+  t.core = { ...core, seats: core.seats.filter((s) => s.id !== seat.id), left: [...left, { id: seat.id, iat: seat.lastIat, at: t.now, floods: seat.floods }] };
   unplug(t, seat.id);
   say(t, 'all', { t: 'notice', what, id: seat.id, nick: seat.nick });
 }
