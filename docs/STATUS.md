@@ -399,7 +399,7 @@
    - 순서(사용자 확인 2026-12-21): **1-c 먼저 → 친구 초대 방(10~13세션).** 1-c의 남의 반투명한 차·닉네임 이름표를 친구 방이 다시 쓴다.
    - 1-b에서 범위 밖으로 둔 나머지(닉네임·비밀번호 바꾸기, 비밀번호 되찾기, 레이스 최고 랩 순위, 옛 물리 버전 순위표, 신고·관리 화면)는 1-b 설계 9절
 
-0-2. **2단계 친구 초대 방 — 설계 확정**(2026-12-22, 브랜치 `feat/friend-rooms`, 워크트리 `.claude/worktrees/friend-rooms`): 설계 [`plans/2026-12-22-friend-rooms-design.md`](plans/2026-12-22-friend-rooms-design.md)(맨 위 「현재 상태」와 1절 결정 표가 기준, 미정 없음). 두 조각: **2-a 통과**(친구는 반투명한 차, 약 17~19세션) → 직접 달려 본 뒤 **2-b 충돌**(어림 5~7세션). 방 서버는 Cloudflare Durable Objects(사용자가 무료 계정을 만든다). 대기실 시안 2차는 `lab/room.html`(게임에는 붙지 않았다).
+0-2. **2단계 친구 초대 방 — 설계 확정**(2026-12-22, 브랜치 `feat/friend-rooms`, 워크트리 `.claude/worktrees/friend-rooms`): 설계 [`plans/2026-12-22-friend-rooms-design.md`](plans/2026-12-22-friend-rooms-design.md)(맨 위 「현재 상태」와 1절 결정 표가 기준, 미정 없음). 두 조각: **2-a 통과**(친구는 반투명한 차, 약 17~19세션) → 직접 달려 본 뒤 **2-b 충돌**(어림 5~7세션). 방 서버는 Cloudflare Durable Objects(사용자가 무료 계정을 만든다). 대기실 시안 2차는 `lab/room.html`(게임에는 붙지 않았다). 구현 계획(2-a): [`plans/2026-12-22-friend-rooms.md`](plans/2026-12-22-friend-rooms.md) — 진행 상황은 그 문서 맨 위 「현재 상태」.
    - **다음(새 세션)**: 설계 문서로 구현 계획을 쓴다(`superpowers:writing-plans` → `plans/2026-12-22-friend-rooms.md`) → 설계 7절 0단계(착수 전 실험: Cloudflare 가입 안내 · 에코 방 · 반투명한 차 7대 성능)부터.
    - 요구 사항 메모(설계의 출발점): [`plans/2026-12-12-friend-rooms-requirements.md`](plans/2026-12-12-friend-rooms-requirements.md)
 

@@ -1,0 +1,610 @@
+# 2단계 친구 초대 방(2-a 통과) 구현 계획
+
+> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
+
+> **현재 상태 (2026-12-22)** — 계획 작성, **사용자 확인 대기**. 아직 구현한 것은 없다. 브랜치 `feat/friend-rooms`(워크트리 `.claude/worktrees/friend-rooms`, `origin/main` `4818b02` 위). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
+
+**Goal:** 아는 친구 2~8명이 링크나 숫자 코드로 한 방에 모여, 같은 트랙을 같은 순간에 출발해 서로의 반투명한 차와 순위를 겨루고 방으로 돌아와 다시 달린다.
+
+**Architecture:** 방 규칙은 런타임을 모르는 순수 상태 기계(`src/online/room/`) 하나이고, 배포에서는 Cloudflare Durable Object가, 개발·시험에서는 Node `ws` 서버가 같은 규칙을 얇게 감싼다. 입장권은 Vercel(`api/room.ts` + Neon `rooms`)이 서명해 주고, 그 뒤로 브라우저와 방이 WebSocket으로 직접 주고받는다. 각자 PC가 자기 차와 AI만 물리로 달리고(방 시계에 묶은 목표 틱), 친구 차는 받은 자세를 보간해 `GhostCar`로 그린다. 게임에는 세 번째 종류 `room`으로 붙고 계정 기록·랭킹 길은 타지 않는다.
+
+**Tech Stack:** TypeScript · Three.js 0.186.1 · Vite 8 · vitest 5 · Playwright · Vercel 함수 + Neon(PGlite) · Cloudflare Workers + Durable Objects(SQLite 저장소, WebSocket 휴면) · `wrangler` · `@cloudflare/vitest-plugin` · `ws`(개발·시험 전용)
+
+설계: [`2026-12-22-friend-rooms-design.md`](2026-12-22-friend-rooms-design.md) — 1절 결정 표가 기준, 9절 「버린 지적」은 다시 꺼내지 않는다. **이번 범위는 2-a까지**다. 2-b(충돌, 3-6절)는 사용자가 2-a를 친구와 달려 본 뒤 따로 계획한다.
+
+---
+
+## 모든 작업의 완료 조건
+
+1. 실패하는 시험 먼저 → 최소 구현 → 통과. 순수 규칙·코덱·시계·뷰모델·서버는 예외 없다. 픽셀은 스크린샷으로 본다.
+2. `npm run typecheck`와 `npm test`(기준: 235파일 3,782개), 화면을 건드렸으면 관련 `*.browser.test.ts`. `worker/`를 건드렸으면 `npm --prefix worker test`. 서로 상관없는 시험 묶음은 동시에 돌린다(브라우저 시험끼리는 GPU 때문에 하나씩).
+3. 구현 서브에이전트와 **다른** 검토 서브에이전트가 이 문서·설계·diff로 검토 → 타당한 지적만 고친다. 버린 지적은 이유와 함께 「현재 상태」에.
+4. 화면은 아래 「화면 절차」를 따른다.
+5. 커밋은 한국어 `type: 요약`(35자 이내), `git add`는 파일 하나씩. 푸시·PR·배포는 사용자 승인 뒤.
+6. `src/sim`의 물리·판정은 고치지 않는다. `SIM_VERSION`과 기준 파일 넷(지문·기준값·한 바퀴 고정본·엔진 간 기준)이 그대로여야 한다.
+7. 새 화면 문구는 쉬운 한국어로 쓰고, 처음 보는 사람이 뜻을 모를 낱말·줄임말을 쓰지 않는다. 화면에 '고스트'·'로비'·'호스트'를 쓰지 않는다(코드 이름만).
+
+### 화면 절차(대기실 · 들어가기 · 주행 · 결승 · 결과 · 오류 · 휴대폰 모두)
+
+① `lab/` 시안(가짜 데이터 + 실제 게임 사진)으로 모든 상태 → ② 1920×1080 · 1280×720 · 1024×768 스크린샷 → ③ UI/UX 전문 서브에이전트 검토(상용 게임과 견줌, **뺄 것**도 찾게 한다) → ④ **★사용자 확인**: 한 장씩, 설명 하나씩 차례로 → ⑤ 확인받은 모습대로 붙인다 → ⑥ 실제 게임 화면으로 한 번 더 ②③ → 달라진 것이 있으면 ④.
+
+### 사용자가 멈춰 보는 곳(★)
+
+| 곳 | 무엇 |
+|---|---|
+| 이 계획 | 확인 뒤 0부 시작 |
+| 0.1 | Cloudflare 가입 · 로그인(사용자가 직접), 실험용 방 올리기 승인 |
+| 2.2 | 대기실 · 들어가기 · 오류 · 휴대폰 시안 |
+| 3.1 | 주행 · 결승 · 결과 시안(상대 차 색 세 안, 출발 자리) |
+| 2.11 · 4.5 | 게임에 붙인 실제 화면 |
+| 5.6 · 5.7 | 푸시와 PR · 배포 |
+
+---
+
+## 정한 것(설계에 없던 세부 · 달라지는 점)
+
+| 항목 | 정한 값 | 까닭 |
+|---|---|---|
+| Worker 자리 | `worker/` — **자기 `package.json`·잠금 파일·`node_modules`**. 규칙은 `../src/online/room/`을 그대로 가져온다 | `wrangler`가 공유 `node_modules`와 Vercel 설치에 섞이지 않는다(CLAUDE.md 「함정」). 워크트리에서 `npm --prefix worker ci`가 안전하다 |
+| 루트의 새 의존성 | `ws` 8.22.0 · `@types/ws` 8.18.2(devDependencies) | 이미 vitest·happy-dom이 끌어와 깔려 있는 바로 그 버전이다. `npm install --package-lock-only --ignore-scripts`로 잠금 파일만 고친다 |
+| Worker 시험 도구 | `@cloudflare/vitest-plugin`(1.13 — vitest 4.1·5 지원). `vitest-pool-workers`는 vitest 4 전용이라 쓰지 않는다 | npm peerDependencies 확인(2026-12-22). 휴면 시험은 `evictDurableObject(stub)` |
+| 방 규칙의 꼴 | `step(room, event, now) → { room, effects }`. `room = { core(저장), conns(소켓 첨부) }`, 효과는 `send`·`close`·`wake(시각)` 셋 | 설계 4-3. 저장·타이머·소켓을 규칙이 모른다 |
+| 방이 아는 것 | 트랙·차·날씨·등급은 24자 이하 글자, 자세는 256B 이하 바이트. 뜻은 모른다 | 게임을 배포해도 Worker를 건드리지 않는다 |
+| 버전 | 소켓을 열 때 `v`(전송 규칙 `ROOM_PROTOCOL`)와 `build`(`SIM_VERSION`.`ROOM_RULES`). `v`가 다르면 닫고(새로 고침 안내), `build`가 섞이면 출발만 막는다 | 설계 2-6 |
+| 입장권 전달 | 소켓 주소 `?ticket=`. Worker가 서명·Origin을 먼저 보고 틀리면 방 객체를 깨우지 않는다 | 60초짜리이고 방은 자리마다 더 새 `iat`만 받는다. 무작정 두드리는 요청이 방의 몫을 덜 쓴다 |
+| 방 주소 | 입장권 답에 `url`을 싣는다(Vercel 환경 변수 `ROOM_URL`, 개발은 같은 서버의 `/room-ws`) | 주소를 바꾸거나 끌 때 게임을 다시 빌드하지 않는다. `ROOM_OFF=1`이면 입장권을 주지 않는다 |
+| 끝난 방 확인 | `GET /api/room?code=`는 표에서 찾은 뒤 Worker의 `/peek`(서명, 1.5초 안)로 살아 있는지 묻는다. 답이 없으면 표만으로 답한다 | 표만 보면 유휴로 닫힌 방도 6시간 동안 「있음」이라, 계정을 만든 뒤에야 끝난 방인 것을 안다 |
+| AI 목록 | 방은 AI 번호 목록 `ai: number[]`만 갖고(더하기 = 가장 작은 빈 번호), 드라이버·차는 브라우저가 `roomAi(code, 번호, 등급)`로 똑같이 뽑는다. 등급은 방 설정, 자유면 방장 차의 등급 | 방이 게임을 모른 채 모든 화면이 같다. 가운데 줄을 빼도 나머지 줄이 바뀌지 않는다 |
+| 순위 | 사람끼리 **모두의 기록이 있는 가장 늦은 같은 틱**에서 달린 거리로 줄을 세우고, 간격은 뒤차가 그 거리를 지난 틱 − 앞차가 같은 거리를 지난 틱 | 설계 3-5의 뜻(그림이 아니라 같은 시각의 기록끼리)을 지키면서, 표지를 쌍마다 견줄 때 생기는 「A>B>C>A」가 없다 |
+| 추월 알림 | 순서가 0.3초 이어져야 바뀐 것으로 친다 | 나란히 달릴 때 깜빡이지 않게(설계 2-4) |
+| 결승 기록 | `RaceProgress`의 랩 시각(관문 통과를 틱 안에서 보간)을 더한 ms. 마감은 1등 ms + 30,000 | 틱(8.3ms)보다 촘촘해 헛된 공동 순위가 줄고 `src/sim`을 고치지 않는다 |
+| 달리는 중의 랩 | 랩을 마칠 때마다 `lap` 한 번을 보낸다 | 기다리는 사람의 「2/2랩」, 끊긴 사람의 순위에 쓴다. 자세 바이트를 방이 풀지 않는다 |
+| 우승 | 사람 둘 이상이 출발한 판만 센다 | 혼자 남아 끝낸 판이 우승이 되지 않게 |
+| 하루 예산 | Worker 안의 `Budget` 객체 하나. 방은 입장·출발·판 끝에 쓴 양을 알리고 단계(보통·새 방 금지·새 레이스 금지·입장 금지)를 받는다. 방 하나는 하루 1.5만 요청까지. UTC 0시(한국 09:00)에 비운다 | 무료 한도는 계정 전체 몫이라 방마다 세면 모른다 |
+| 배포 때 열린 방 | `code_update_strategy: { mode: 'deferred', max_delay: '3600s' }`(값의 꼴은 1.12에서 문서로 확인) | 기본 300초면 달리는 방이 끊길 수 있다. 휴면한 방의 소켓은 새 코드로 바뀌어도 이어진다 |
+| 가린 창 | rAF가 멈추므로 전용 Web Worker 타이머로 0.25초마다 방 시계를 민다(그리지 않고 물리와 전송만) | 다른 사람 화면에서 차가 사라지지 않게. 0.3에서 확인하고 정한다 |
+
+### 전송 규칙 한눈에
+
+```ts
+// src/online/room/protocol.ts
+export const ROOM_PROTOCOL = 1;
+export const ROOM_MAX = 8;
+export const PING = 'p', PONG = 'q'; // 자동 응답 핑(방을 깨우지 않는다)
+
+export interface RoomConfig { trackId: string; laps: number; timeOfDay: string; weather: string; carClass: string | null }
+export type Away = 'garage' | 'loading' | null;
+
+/** 브라우저 → 방(글자 프레임 JSON). 자세는 이진 프레임. */
+export type ClientMsg =
+  | { t: 'car'; carId: string; paint: number | null; carClass: string }
+  | { t: 'ready'; on: boolean }
+  | { t: 'away'; what: Away; pct?: number }
+  | { t: 'chat'; text: string }
+  | { t: 'config'; config: RoomConfig }            // 방장
+  | { t: 'ai'; add: true } | { t: 'ai'; remove: number } // 방장
+  | { t: 'kick'; id: number }                      // 방장
+  | { t: 'start'; without: number[] }              // 방장. 준비 안 한 사람 = without과 같아야 출발
+  | { t: 'lap'; laps: number; distance: number }
+  | { t: 'finish'; ms: number; bestLapMs: number }
+  | { t: 'stop'; distance: number }                // 마감 · 포기 · 30초 넘게 밀림
+  | { t: 'time'; c: number }
+  | { t: 'leave' };
+
+/** 방 → 브라우저. */
+export type ServerMsg =
+  | { t: 'welcome'; you: number; resume: string; now: number; room: RoomView }
+  | { t: 'room'; room: RoomView }                  // 바뀔 때마다 통째로(8명 1KB 안팎)
+  | { t: 'go'; race: RaceView; now: number }
+  | { t: 'chat'; id: number | null; nick: string; text: string }
+  | { t: 'finish'; id: number; ms: number; deadlineMs: number }
+  | { t: 'time'; c: number; s: number }
+  | { t: 'resume'; token: string }
+  | { t: 'no'; why: 'unready' | 'build' | 'class' | 'budget' | 'alone' };
+
+/** 닫는 까닭(WebSocket close code). 4000번대는 다시 잇지 않는다(4010만 잇는다). */
+export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, ended: 4004, budget: 4005, flood: 4006, full: 4007, missing: 4008, auth: 4009, retry: 4010 } as const;
+```
+
+## 측정해 둔 기준
+
+- 무료 한도(하루, UTC 0시 초기화, Cloudflare 문서 2026-12-22): 요청 10만(들어오는 메시지 20개 = 1, **나가는 메시지·프로토콜 핑은 무료**) · 지속 13,000 GB-s(128MB 고정 → 깨어 있는 방 약 28.9시간) · 줄 쓰기 10만(`setAlarm` 한 번 = 한 줄).
+- 문서에 답이 없어 0부에서 볼 것: 가입에 카드가 필요한가 · 한도를 넘겼을 때 열린 연결 · 자동 응답 핑이 요청으로 세지는가.
+- 휴면은 10초 동안 일이 없고 `setTimeout`·바깥 요청이 없을 때. 소켓 첨부 상한 16,384B. 알람은 객체마다 하나.
+- 자세: 표본 36B(틱 4 + 움직임 27 + 거리 4 + 표시 1), 10Hz면 묶음 1~2개, 5Hz면 3개 → 110B. 8명 2랩(약 3분) ≈ 메시지 7,200개 = **360요청** → 시험 상한 450.
+- 한 틱 비용 약 1.4µs(차 한 대, 1-c 계획) — 30초 밀린 것(3,600틱 × 8대)을 한 번에 따라잡아도 수십 ms다. 충돌 고리까지의 실제 값은 3.6에서 잰다.
+- 출발 직선 폭: 해안 16m · 도심 14m → 네 대를 3.2m 간격(±1.6 · ±4.8m)으로 나란히 세울 수 있다.
+- 0부에서 채울 것: 한국 왕복 지연(중앙값 · 95%) · 방 객체 위치 · 반투명한 차 7대의 프레임 비용(낮음 품질).
+
+---
+
+## 0부 — 착수 전 실험
+
+### Task 0.1: Cloudflare 계정과 메아리 방 ★
+
+**Files:** Create `worker/{package.json,tsconfig.json,wrangler.jsonc,src/echo.ts}` · `scripts/room/echo-bench.mjs`
+
+1. 사용자에게 가입 절차를 쉬운 말로 안내한다(가입 → 메일 확인 → Workers 메뉴를 한 번 열어 `workers.dev` 이름 정하기). 카드를 요구하면 멈추고 알린다. 로그인은 사용자가 `! npx --prefix worker wrangler login`으로 직접 한다.
+2. `echo.ts`: `acceptWebSocket` + `setWebSocketAutoResponse` + 받은 이진 프레임을 나머지에게 중계 + `time` 답. 객체는 `locationHint: 'apac-ne'`로 만든다. `/where`는 객체에서 본 Cloudflare 위치.
+3. **올리기 전에 사용자 승인** → `wrangler deploy`.
+4. `echo-bench.mjs`(1분 안쪽): 소켓 8개를 열고 10Hz로 60초 — 왕복 지연 중앙값·95%·최대, 순서 뒤바뀜. 이어서 15초 쉬고 첫 메시지 지연(휴면에서 깨는 값). 메시지 수를 알고 있으니 대시보드의 요청 수와 견줘 20:1과 핑 과금을 확인한다.
+5. 기대: 95% 지연 100ms 안쪽. 200ms를 넘으면 재생 지연 범위(200~450ms)를 다시 정하고 사용자에게 알린다.
+
+커밋 `chore(방): 지연을 재는 메아리 방 추가`. 실험이 끝나면 `echo.ts`는 1.12에서 진짜 방으로 바뀐다.
+
+### Task 0.2: 반투명한 차 7대
+
+**Files:** Modify `lab/ghost.ts`(`?n=7&quality=low`)
+
+- 서로 다른 차 7대를 나란히 세우고 주행 거리에서 본다. 잴 것: 그리기 횟수, 프로그램 수(`renderer.info.programs` — 14개 재질 인스턴스가 하나를 같이 쓰는지), 0대와의 프레임 차(직렬 GPU 기다림 — `scripts/perf` 방식), 모션 블러 몸체 1·3·7.
+- 합격: 낮음 품질 1280×720에서 7대가 프레임당 3ms 안쪽, 프로그램 +2 이하. 넘으면 가까운 3대만 반투명 · 나머지는 차체만 그리는 안을 견준다.
+
+커밋 `feat(lab): 반투명한 차 여러 대 보기`.
+
+### Task 0.3: 브라우저 동작 확인
+
+**Files:** Create `lab/room-probe.html` · `lab/room-probe.ts`
+
+- 가린 탭에서 `setInterval`과 Web Worker 타이머의 실제 간격(5분 이상 가렸을 때 포함), 소켓이 열려 있을 때의 차이 — 크롬 · 사파리 · 파이어폭스.
+- 사파리 · 파이어폭스 전체 화면의 Esc: 브라우저가 전체 화면을 먼저 끈다. 방 레이스에서 첫 Esc는 전체 화면만 끄고 알림을 띄우지 않는 것으로 되는지(400ms 삼키기 규칙 그대로).
+- 메인 메뉴 여섯 항목이 1024×768 · 1280×720에서 일시정지 화면 정렬과 「다음 레이스」 카드에 걸리지 않는지(스크린샷).
+- 결과를 「측정해 둔 기준」에 적는다. 커밋 `docs: 친구 방 착수 전 실험 결과`.
+
+**0부가 끝나면** 사용자에게 결과를 쉬운 말로 한 번 알린다(지연이 사람에게 어떻게 느껴지는지, 무료 한도로 하루에 몇 판인지).
+
+---
+
+## 1부 — 방 규칙과 서버
+
+### Task 1.1: 공용 꼴과 메시지 검사
+
+**Files:** Create `src/online/room/protocol.ts`(위 「전송 규칙」) · `src/online/room/parse.ts` + `parse.test.ts`
+
+- `parseClient(text: string): ClientMsg | undefined` — 모르는 `t`, 틀린 꼴, 1KB 초과, 24자 넘는 id, 랩 1~5 밖, 유한하지 않은 수는 모두 `undefined`. 던지지 않는다. 모르는 칸은 버리고 아는 칸만 새 객체로 옮긴다.
+- 채팅 글: NFC, 제어 문자·줄바꿈 제거, 앞뒤 공백 제거, 60자(코드포인트), 빈 글은 `undefined`.
+- 시험: 종류마다 정상 하나 + 경계 + 깨진 JSON · 배열 · `__proto__`.
+- 커밋 `feat(방): 전송 규칙과 메시지 검사`.
+
+### Task 1.2: 채팅 욕설 가리기
+
+**Files:** Create `src/online/room/chatFilter.ts` + `chatFilter.test.ts`(목록은 `src/online/bannedWords.ts`를 같이 쓴다)
+
+- `maskChat(text: string): string` — 욕설 낱말만 「***」로. 막지 않는다. 닉네임 규칙(부분 일치 + 예약어)을 그대로 쓰면 「공식 기록」·「시스템」이 걸리므로 **예약어는 빼고**, 부분 일치는 낱말 단위로 하되 봐주는 목록을 따른다.
+- 시험: 평범한 문장 60개(「시발점」 · 「차 좀 고르고ㅋㅋ」 · 「패스 좀」 · 「class A로」 등)에서 가림 0, 욕설 20개는 모두 가림, 가린 뒤 길이 60자 이내.
+- 커밋 `feat(방): 채팅 욕설 가리기`.
+
+### Task 1.3: 상태 기계 ① — 입장 · 자리 · 준비 · 방장
+
+**Files:** Create `src/online/room/{state.ts,step.ts}` + `step.test.ts`
+
+```ts
+export interface Seat { id: number; nick: string; carId: string; paint: number | null; carClass: string; wins: number; joined: number; lostAt: number | null; lastIat: number; resumeHash: string | null }
+export interface RoomCore {
+  v: 1; code: string; createdAt: number; hostId: number; joins: number;
+  seats: Seat[]; banned: number[]; config: RoomConfig; ai: number[];
+  phase: 'lobby' | 'race' | 'results'; raceNo: number; lastOrder: number[];
+  race: Race | null; results: ResultRow[] | null; phaseEndsAt: number | null; idleSince: number;
+}
+/** 소켓마다의 값(휴면에서 살아남게 소켓 첨부에 둔다). */
+export interface Conn { cid: string; id: number; build: string; ready: boolean; away: Away; pct: number | null; visible: boolean }
+export interface Room { core: RoomCore; conns: Conn[] }
+export type RoomEvent =
+  | { e: 'join'; cid: string; id: number; nick: string; iat: number; build: string; create: boolean; car: CarPick }
+  | { e: 'msg'; cid: string; msg: ClientMsg }
+  | { e: 'drop'; cid: string }
+  | { e: 'wake' };
+export type Effect =
+  | { x: 'send'; to: 'all' | string; msg: ServerMsg }
+  | { x: 'close'; cid: string; code: number }
+  | { x: 'wake'; at: number | null }
+  | { x: 'end' }; // 방을 지운다
+export function step(room: Room, ev: RoomEvent, now: number): { room: Room; effects: Effect[] };
+```
+
+규칙과 시험(하나씩 실패 → 구현):
+- 첫 입장(`create`)이 방장. 아홉째 사람 `full`, 내보낸 사람 `kicked`, 만든 적 없는 방 `missing`, 옛 `iat` `auth`.
+- 같은 선수가 또 들어오면 옛 소켓은 `replaced`로 닫히고 자리·우승 횟수는 이어진다.
+- 사람이 들어와 사람 + AI가 8을 넘으면 번호가 가장 큰 AI가 빠진다. AI는 방장만, 8까지.
+- 준비는 손님만. 차 · 설정이 바뀌거나 차고로 가면 풀린다(설정은 모두의 준비를 푼다). 등급이 정해졌는데 다른 등급 차면 준비할 수 없다(`no class`).
+- 방장 승계는 대기실에서만: 끊긴 지 30초 → 준비했거나 화면을 보고 있는 사람 먼저, 그다음 들어온 순서. 레이스 중에는 바뀌지 않고 대기실로 돌아온 순간 정한다.
+- 끊김: 대기실 30초 · 레이스 중에는 판이 끝날 때까지 줄을 남긴다. 스스로 나가면 바로 빠진다. 빈 방은 10분 뒤 `end`.
+- 내보내기는 방장만, 자기 자신은 못 내보낸다.
+- 커밋 `feat(방): 입장 · 자리 · 준비 규칙`.
+
+### Task 1.4: 상태 기계 ② — 출발 · 결승 · 다시
+
+**Files:** Modify `state.ts` · `step.ts`; Create `src/online/room/race.ts` + `race.test.ts`
+
+- 출발 조건: 방장 · 대기실 · 이어진 사람 둘 이상 · `without`이 지금 준비 안 한 사람과 같음(그사이 달라졌으면 `no unready`) · 달릴 사람의 `build`가 모두 같음 · 예산. 명단을 굳히고 `goAt = now + 7000`, `seed`, `poseHz = 사람 ≤ 4 ? 10 : 5`.
+- 출발 자리 순서: 지난 판의 역순(새로 온 사람은 앞), 첫 판은 들어온 순서.
+- `finish`: `ms`가 `now − goAt`과 견줘 −2~+5초 밖이면(그 판에 끊긴 적이 없을 때) 온 시각을 쓴다. 첫 결승이 `deadlineMs = ms + 30000`을 정하고 모두에게 알린다. 더 빠른 `ms`가 늦게 오면 순위는 `ms`로 다시 세우되 마감은 당기지 않는다.
+- 끝: 달리는 사람이 모두 결승 · 포기 · 끊김이면 바로, 아니면 마감 + 5초, 판 상한 min(20분, 랩 × 4분). 결과 = 완주자(ms순, 0.5ms 안은 공동) → 「완주 못 함」(달린 거리순). 우승 횟수는 1등(공동이면 모두)에게.
+- 결과 8초 뒤 대기실: 준비 풀림, 레이스 중에 들어와 미리 준비한 사람은 그대로.
+- 알람은 하나: `nextWake(room)`이 가장 가까운 시각(끊김 30초 · 마감 · 상한 · 결과 8초 · 유휴 30분 · 수명 6시간 · 빈 방 10분)을 낸다. 수명이 다해도 달리는 판은 끝낸다.
+- 커밋 `feat(방): 출발과 결승 규칙`.
+
+### Task 1.5: 무작위 순서와 휴면 내성
+
+**Files:** Create `src/online/room/roomFuzz.test.ts`
+
+- 시드 200개 × 사건 300개(입장 · 끊김 · 재입장 · 메시지 · 시간 밀기)를 섞는다. 사건마다 볼 것: 이어진 사람이 있으면 방장은 자리 안의 한 명 · 달리는 명단 ⊆ 자리(스스로 나간 사람은 결과에만) · 사람 + AI ≤ 8 · 자리 번호 중복 0 · 대기실에 `race` 없음 · 단계마다 앞으로 깨울 시각이 있음(영영 멈춘 방 0) · 닫은 소켓에 보내지 않음.
+- 같은 시험을 사건마다 `core`는 JSON, `conns`는 첨부 꼴로 한 번 돌렸다 되살린 값으로도 돌려 효과까지 같은지 본다.
+- 5초 안에 끝나게 한다. 커밋 `test(방): 무작위 순서와 휴면 내성`.
+
+### Task 1.6: 자세 묶음 코덱
+
+**Files:** Create `src/online/room/poseCodec.ts` + `poseCodec.test.ts`; Modify `src/sim/race/ghostCodec.ts`(프레임 하나 쓰기·읽기 함수를 밖으로 — 바이트는 그대로)
+
+- `PoseSample { tick: number; frame: MotionFrame; distance: number; flags: number }`, `encodePoses(samples): Uint8Array`(머리 2B: 종류 · 개수, 표본 36B, 최대 7개 = 254B), `decodePoses(bytes): PoseSample[] | undefined`(길이·개수·유한한 수를 본다). 방은 앞에 자리 번호 한 바이트를 붙여 넘긴다(`relayFrame(seat, bytes)`).
+- 시험: 왕복, 움직임은 저장된 기록 코덱과 같은 바이트, 틀린 길이·NaN·개수 거짓말은 `undefined`, 기존 `ghostCodec` 시험 그대로 통과.
+- 커밋 `feat(방): 자세 묶음 코덱`.
+
+### Task 1.7: 입장권
+
+**Files:** Create `src/online/room/ticket.ts` + `ticket.test.ts`
+
+```ts
+export interface Ticket { v: 1; aud: 'room'; id: number; nick: string; code: string; use: 'create' | 'join' | 'peek'; iat: number; exp: number }
+export function signTicket(t: Ticket, secret: string): Promise<string>;               // base64url(JSON).base64url(HMAC-SHA256)
+export function openTicket(raw: string, secrets: readonly string[], now: number): Promise<Ticket | undefined>;
+```
+
+- WebCrypto(`crypto.subtle`)만 써서 Node · Worker가 같은 코드로 돈다. 비밀값은 32자 이상, 현재 · 이전 둘을 받는다. 견주기는 `crypto.subtle.verify`.
+- 재입장 토큰: 무작위 32바이트, 방에는 SHA-256만, 쓸 때마다 바꾼다(`resume` 메시지).
+- 시험: 왕복 · 한 글자 바꿈 · 만료 · 미래 `iat` · 옛 비밀값 · `aud` 다름 · 60초 초과 발급 거절.
+- 커밋 `feat(방): 입장권 서명과 확인`.
+
+### Task 1.8: 방 운전기 — 소켓과 규칙 사이
+
+**Files:** Create `src/online/room/roomHost.ts` + `roomHost.test.ts`
+
+- 배포와 개발이 같이 쓰는 한 겹: `RoomHost(port)`, `port = { load(): RoomCore | null; save(core); wake(at | null); sockets(): Sock[]; now() }`, `Sock = { send(data); close(code); attachment: Conn & Meter }`.
+- 하는 일: 입장권 결과 → `join`, 글자 → `parseClient` → `step`, 이진 → 단계 문(레이스가 아니면 경고 한 번 뒤 닫기) → **저장도 규칙도 거치지 않고** 나머지에게 바로 중계. 효과 실행. `core`가 바뀐 때만 저장한다.
+- 속도 제한(설계 4-5): 자세 초당 12 · 제어 초당 5 · 채팅 10초 5. 넘으면 `flood`로 닫고 3번이면 그 방에서 차단. 계수는 첨부에. 방 하나의 소켓은 12개까지(넘으면 `full`).
+- 시험: 가짜 포트로 — 중계는 보낸 사람 빼고 · 자세 100개에 저장 0번 · 레이스 한 판 저장 15번 미만 · 포트를 버리고 새로 만들어도 이어짐.
+- 커밋 `feat(방): 소켓과 규칙을 잇는 운전기`.
+
+### Task 1.9: 개발용 방 서버
+
+**Files:** Create `server/devRoom.ts` + `devRoom.test.ts`; Modify `server/{devApi,devEntry}.ts` · `package.json` · `package-lock.json`
+
+- `ws`를 `noServer`로 켜고 개발·미리보기 서버의 `/room-ws` 업그레이드만 받는다(Vite HMR 소켓은 건드리지 않는다). 방 저장은 메모리. `runnerImport`로 늦게 불러오는 지금 길을 그대로 쓴다.
+- 지연 흉내: `ROOM_LAG=80,30`(평균 · 흔들림 ms) — 주행 시험에서 쓴다.
+- `ws` 추가는 `npm install --package-lock-only --ignore-scripts`(깔린 8.22.0 그대로). 끝나고 메인 체크아웃의 `node_modules`가 바뀌지 않았는지 본다.
+- 배포 묶음에 들어가지 않는지 `server/boundary.test.ts`에 `ws` 금지를 더한다.
+- 커밋 `feat(방): 개발용 방 서버`.
+
+### Task 1.10: 방 클라이언트
+
+**Files:** Create `src/online/room/client.ts` + `client.test.ts` · `src/online/room/serverTime.ts` + `serverTime.test.ts`
+
+- `RoomClient({ open(url): WebSocket, enter(): Promise<TicketResult>, now(), later(fn, ms) })` — `state()` · `subscribe(fn)` · `send(msg)` · `sendPoses(bytes)` · `onPoses(fn)` · `leave()`. DOM을 모른다(봇도 이것을 쓴다).
+- 재연결: 1 · 2 · 4 … 30초(흔들림 ±20%), 10번 뒤 멈춤. 먼저 재입장 토큰, 거절되면 새 입장권 한 번. `CLOSE` 4000번대는 까닭을 상태에 남기고 다시 잇지 않는다.
+- 핑 10초마다, 25초 동안 답이 없으면 끊긴 것으로 친다.
+- `ServerTime`: `time`을 이어진 직후 5번, 그 뒤 30초마다 — 왕복이 가장 짧은 표본의 차이를 쓴다. 바뀐 값은 초당 5ms까지만 따라간다(출발 전에는 바로). 시험: 한쪽만 느린 길 · 시계 이동 · 표본 튐.
+- 커밋 `feat(방): 방 클라이언트와 서버 시각`.
+
+### Task 1.11: 봇 시험
+
+**Files:** Create `server/roomBots.ts`(화면 없는 참가자) + `server/roomBots.test.ts` · `scripts/room/bots.mjs`
+
+- 봇 2 · 5 · 8명이 진짜 소켓으로: 입장 → 준비 → 출발 → 가짜 주행(미리 만든 자세) → 결승 → 결과 → 대기실 → 둘째 판. 시각은 `now` 주입으로 빨리 돌린다(실제 10초 안).
+- 도중 끊김 · 방장 나감 · 내보내기 · 코드 틀림도 한 번씩.
+- `bots.mjs --code 482913 --n 3`: 개발 서버의 방에 봇을 넣는 손 도구(시안·주행 확인에 쓴다). 계정은 개발 DB에만 만든다.
+- 커밋 `test(방): 봇으로 두 판 돌리기`.
+
+### Task 1.12: Worker
+
+**Files:** Create `worker/src/{index.ts,room.ts,budget.ts}` · `worker/{vitest.config.ts,test/room.test.ts,test/budget.test.ts}`; Modify `worker/wrangler.jsonc`; Delete `worker/src/echo.ts`
+
+- 짓기 전에 Context7 · 공식 문서로 확인: `acceptWebSocket` · `serializeAttachment` · `setWebSocketAutoResponse` · `code_update_strategy` · `ratelimits` 바인딩(무료 요금제에서 되는지는 문서에 없다 — 안 되면 뺀다) · `cloudflareTest({ wrangler: { configPath } })`.
+- `index.ts`: `GET /ws?ticket=`(Origin 허용 목록 → 서명 → 방 객체), `GET /ws?resume=`, `GET /peek?ticket=`, `GET /status`(예산 단계만), 그 밖 404. 비밀값 `ROOM_SECRET` · `ROOM_SECRET_OLD`는 `wrangler secret`으로만 둔다.
+- `room.ts`: `RoomHost`에 저장소 · 알람 · 소켓을 끼운다. `setTimeout` 없음.
+- 시험(실제 런타임): 두 소켓 입장과 중계 · `evictDurableObject` 뒤 같은 자리와 단계 · 알람으로 마감 · 바뀐 서명 401 · 다른 Origin 403 · **8명 2랩 흉내의 요청 수 ≤ 450, 줄 쓰기 ≤ 40**.
+- 커밋 `feat(방): Cloudflare 방 서버`.
+
+### Task 1.13: 방 등록부와 입장권 발급
+
+**Files:** Modify `server/db/schema.ts`(+ `schema.test.ts`) · `server/limits.ts` · `server/http/{handlers,env}.ts`(+ 시험) · `src/online/{types,api}.ts`; Create `server/rooms.ts` + `rooms.test.ts` · `api/room.ts`
+
+```sql
+CREATE TABLE IF NOT EXISTS rooms (
+  code TEXT PRIMARY KEY CHECK (code ~ '^[0-9]{6}$'),
+  host_id INT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+- 코드 뽑기: 무작위 6자리(`000000`~`999999`) → `INSERT … ON CONFLICT (code) DO UPDATE … WHERE rooms.created_at < now() - interval '48 hours' RETURNING code`, 겹치면 8번까지 다시.
+- `GET /api/room?code=` → `{ room?: { host: string } }`(로그인 없이, 주소당 시간 120). `POST /api/room` `{ create: true }` | `{ code }` → `{ code, url, ticket }`(로그인 · 계정 머리글, 선수당 10분 30 · 만들기 시간당 10 · 주소당 시간 120). 6시간 넘은 코드는 없는 방. `ROOM_OFF` · 설정 누락은 503 `room`.
+- 방 설정이 빠져도 다른 경로는 그대로 돈다(`depsFromEnv`가 전체를 막지 않는다 — 시험).
+- 배포 함수는 9개(상한 12). 커밋 `feat(서버): 방 코드와 입장권`.
+
+### Task 1.14: CI와 점검
+
+**Files:** Modify `.github/workflows/ci.yml`; Create `.github/workflows/room-status.yml`
+
+- CI에 `worker` 일 하나(`npm --prefix worker ci` → 타입 검사 → 시험). `room-status.yml`은 30분마다 `/status`를 본다(공개 전까지는 손으로만 돌게 둔다).
+- 커밋 `ci: 방 서버 시험 추가`.
+
+**1부 끝**: 1부 전체를 보안 관점의 검토 서브에이전트가 한 번 더 본다(서명 · 코드 추측 · 도배 · 남의 자리 넘겨받기).
+
+---
+
+## 2부 — 대기실
+
+### Task 2.1: 시안 3차와 나머지 화면
+
+**Files:** Modify `lab/room.ts` · `lab/room.css` · `scripts/docs/room-plates.mjs`; Create `lab/roomEntry.html` · `lab/roomEntry.ts` · `lab/roomPhone.html`
+
+- 대기실을 설계 맨 위 목록에 맞춘다: 「✓ 준비 완료」 · AI 줄(가상 드라이버 이름 · 썸네일 · 「AI」)과 「＋ AI 차 추가」 · AI는 뒷줄(배경판 다시 찍기) · 「우승 2번」 · 채팅 글자 한 단계 크게 · 8명 판의 이름표 겹침과 왼쪽 끝 간판 · 1024 폭 · 「[Enter] 내보내기」 · 「[Enter] 빼기」 · 「연결 끊김」.
+- 상태: 방장 셋 · 방장 덜 준비(「민수_02 빼고 출발」) · 모두 준비 · 손님 준비 전/후 · 혼자(복사 전/후) · 여덟 · 사람 2 + AI 5 · 등급 섞임/정함 · 불러오는 중 62% · 레이스 중에 들어옴(「2/2랩」) · 채팅 입력 중 · 나가기 한 번 더 · 끊겨서 다시 잇는 중.
+- 들어가기 화면(방 만들기 + 코드 칸: 빈칸 · 치는 중 · 확인 중 · 없는 방), 로그인 카드의 까닭 줄, 설계 2-6 표의 오류 전부, 휴대폰 안내 한 장(390×844).
+- 상용 게임을 견준다: 카트라이더 드리프트 · 마리오 카트 월드 · 그란 투리스모 7 · 포르자 · 트랙매니아 · 스타크래프트의 대기실에서 자리 표시 · 준비 · 초대가 어떻게 읽히는지 정리하고 **가져올 것과 그 까닭만** 적는다.
+- 커밋 `feat(lab): 친구 방 시안 3차`.
+
+### Task 2.2: 검토와 사용자 확인 ★
+
+- UI/UX 서브에이전트 검토(이해 · 시선 · 넘침 · 말 · 빼도 될 것) → 고침 → 사용자에게 한 장씩: 대기실(방장) → 손님 → 혼자 → 여덟 명 → AI 있는 방 → 들어가기 → 오류 → 휴대폰. 결정은 설계 문서 1절 · 2절에 적는다.
+
+### Task 2.3: 대기실 뷰모델
+
+**Files:** Create `src/ui/online/roomModel.ts` + `roomModel.test.ts`
+
+- `roomView(room: RoomView, me: number, ui: RoomUi): LobbyView` — 줄(밝기 · 상태 말 · 등급 칩은 섞였을 때만 · 우승 0이면 없음) · 설정 한 줄(기본값은 쓰지 않는다) · 주 행동 버튼(말 · 작은 글 · 빨간 띠) · 초대 줄 · AI 추가 줄 · 채팅 줄 · 조작 안내. 두 번 누르기(출발 · 내보내기 · 나가기)는 순수 상태로 3초.
+- 시험: 설계 2-2의 문장마다 하나씩. 닉네임 12자 · 여덟 명 · 동률.
+- 커밋 `feat(방): 대기실 뷰모델`.
+
+### Task 2.4: 주소 키 · 로그인 문 · 다시 열기
+
+**Files:** Modify `src/app/{launchParams,quickStart,App}.ts` · `site/params.ts` · `src/ui/online/accountModel.ts` · `src/ui/menu/{types,Menu}.ts`(+ 각 시험)
+
+- `room=482913`(공백 · 하이픈은 빼고 숫자 6자리만). `skipsMenu`에는 넣지 않는다. 첫 화면은 `FirstScreen = … | 'room'`.
+- 링크로 온 손님: 방 확인(`GET /api/room`)이 먼저 — 없으면 들어가기 화면에 「방을 찾을 수 없습니다…」, 있으면 계정 카드 + 「Kyun 님의 방은 로그인하면 들어갈 수 있습니다」. 로그인하면 곧장 그 방. 메뉴로 온 손님의 까닭 줄은 「친구와 레이스는 로그인하면 할 수 있습니다」.
+- `LoginGate`에 `friends` · `room`. `QuickStart`는 품질을 낮춰 다시 열 때 `room:482913`을 남긴다(옛 값 `1` · `challenge`는 그대로 읽는다). 저사양 품질 안내는 방에 들어올 때 묻는다 — 출발 때 물으면 페이지가 다시 열려 그 판을 놓친다.
+- 커밋 `feat(방): 초대 주소와 로그인 문`.
+
+### Task 2.5: App의 방 연결
+
+**Files:** Create `src/app/room/roomLink.ts` + `roomLink.test.ts`; Modify `src/app/App.ts` · `src/ui/menu/types.ts`(`MenuOnline.room`)
+
+- `RoomLink`가 `RoomClient`를 쥔다: `create()` · `enter(code)` · `leave()` · `view()` · `subscribe(fn)`. 화면이 바뀌어도 끊기지 않는다. 계정이 바뀌거나 로그아웃하면 나간다(「로그아웃해서 방에서 나왔습니다」).
+- 차 · 색을 바꾸면 방에 알리고, 트랙과 차를 받는 동안은 `away: 'loading'`과 퍼센트.
+- 커밋 `feat(방): 게임이 쥐는 방 연결`.
+
+### Task 2.6: 들어가기 화면
+
+**Files:** Create `src/ui/menu/screens/friends.ts` · `friends.css` · `friends.browser.test.ts`; Modify `main.ts`(셋째 항목 「친구와 레이스」 — 힌트 「방 만들기 · 초대 코드로 들어가기」) · `Menu.ts`
+
+- 포커스 없이도 숫자를 받고 여섯째 숫자에 바로 들어간다. 붙여 넣은 링크 · 「482 913」도 받는다. 틀리면 칸을 비우고 까닭 한 줄.
+- 메인 여섯 항목이 「다음 레이스」 카드 · 일시정지 정렬과 맞는지 스크린샷(1024 포함).
+- 커밋 `feat(메뉴): 친구와 레이스 화면`.
+
+### Task 2.7: 대기실 화면과 채팅
+
+**Files:** Create `src/ui/menu/screens/room.ts` · `room.css` · `room.browser.test.ts`(모양은 `lab/room.css`에서 옮긴다)
+
+- 바뀐 줄만 고친다(통째로 다시 그리지 않는다 — 포커스와 채팅 입력이 남게). 포커스하던 줄이 사라지면 바로 위 줄로.
+- 채팅: T 또는 ↓로 들어가고 Enter 보내기 · Esc 닫기, 한글 조합 중의 Enter는 보내지 않는다(`isFieldKey` 규칙). 화면 읽기 도구에는 새 말만 조용히 알린다.
+- 「준비」 직후의 Enter 연타는 무시한다(준비가 풀리지 않게). 설정이 바뀌면 바뀐 낱말만 잠깐 밝힌다.
+- Esc 두 번 = 나가기. ⌫는 아무 일도 없다. 링크 복사가 막히면 링크를 선택해 둔다.
+- 커밋 `feat(메뉴): 친구 방 대기실`.
+
+### Task 2.8: 차고 왕복과 레이스 설정
+
+**Files:** Modify `src/ui/menu/screens/{garage,garageModel,setup,setupModel}.ts`(+ 시험) · `src/ui/menu/Menu.ts`
+
+- `preparing`에 `room`을 더해 차고의 Enter가 방으로 돌아온다. 등급이 정해진 방이면 그 등급 탭만 보인다.
+- 방장의 레이스 설정: 트랙 · 랩 1~5(기본 2) · 시간대 · 날씨 · 「차 등급」(설명 「같은 등급끼리 달리면 차 성능 차이가 줄어듭니다」). 상대 수 줄은 없다. 방 설정은 `save.last`를 덮지 않는다. 정하는 대로 모두의 장면(트랙 · 하늘 · 노면)이 따라 바뀐다.
+- 커밋 `feat(메뉴): 방에서 차고와 레이스 설정`.
+
+### Task 2.9: 출발 자리와 방 AI
+
+**Files:** Create `src/app/room/{roomGrid,roomAi}.ts` + 시험
+
+- `roomGrid(humans, ai, startS, length)` — 사람은 한 줄에 4대까지(가로 ±1.6 · ±4.8m, 출발선 6m 뒤), 5명부터 8m 뒤 둘째 줄. AI는 마지막 사람 줄 8m 뒤부터 지금의 엇갈린 줄. 시험: 두 트랙 모두 차 전체가 도로 안 · 어떤 두 차도 겹치지 않음 · 2 · 6 · 사람 2 + AI 5 · 사람 7 + AI 1.
+- `roomAi(code, index, carClass)` — 드라이버와 팀 색은 번호끼리 겹치지 않고, 같은 입력이면 늘 같다.
+- 커밋 `feat(방): 출발 자리와 AI 배정`.
+
+### Task 2.10: 장면 — 출발 자리에 선 친구들의 차
+
+**Files:** Create `src/app/room/roomCars.ts` + `roomCars.test.ts`; Modify `src/app/{Game,menuStage}.ts` · `src/render/car/modelCar.ts`(기본 색을 받는 AI 모델 — 지금은 `paint: number` 필수)
+
+- 방 화면에서는 메뉴의 AI 그리드를 치우고 방 사람들의 실제 차(그 사람의 차 · 색, 원본 텍스처)와 AI를 `roomGrid` 자리에 세운다. 들어오면 뒤에서 굴러와 서고(바퀴 회전 · 제동 때 앞으로 숙임 · 브레이크등), 차를 바꾸면 준비된 뒤 그 자리에서 바뀐다. 나가면 조용히 빠진다.
+- 준비 = 그 차의 전조등(램프 발광 + 노면 빛은 **개수를 고정한** 빛으로 — 재컴파일 금지). 낮에도 켜진 것이 읽히는지 스크린샷으로 본다.
+- 구도 `room`: 혼자 · 2~4 · 5~8(높은 시점) — 본문 끝 ≤ 화면 폭 37%, 차 시작 ≥ 44%, 차마다 70% 이상 보임을 시험으로(차 상자 투영). 인원이 바뀌면 부드럽게 옮긴다.
+- 차 위 이름표 「닉네임 ✓」 자리는 투영으로. 5명부터는 내 차와 방금 바뀐 차만. 겹치면 위로 비킨다.
+- 받는 순서: 내 차 → 친구 차 → AI. 멈칫함을 잰다(차 한 대가 들어올 때 50ms 넘는 프레임 0).
+- 품질이 중요한 자리다: 낮 · 노을 · 밤 × 맑음 · 비 · 눈에서 스크린샷을 찍어 실사 느낌을 따로 검토받는다.
+- 커밋 `feat(방): 출발 자리에 선 친구들의 차`.
+
+### Task 2.11: 실제 화면 검토 ★
+
+- 봇을 넣은 실제 게임으로 화면 절차 ⑥. 사용자에게 한 장씩.
+
+**2부 끝 = 끊기 좋은 곳**: STATUS와 「현재 상태」에 인계.
+
+---
+
+## 3부 — 주행
+
+### Task 3.1: 주행 · 결승 · 결과 시안 ★
+
+**Files:** Modify `lab/hud.ts`(`?room=`) · `lab/ghost.ts`(색 세 안); Create `lab/plates/race-*.jpg`
+
+- 순위 타워(닉네임, 내 줄도 닉네임, AI는 숫자 없이 흐리게) · 이름표(가까운 3대) · 추월 알림 · 바로 앞 차와의 차이 · 「레이스 포기: Esc 한 번 더」 · 「종료까지 0:30」(10초부터 노랑) · 결승선의 공식 차이 「Kyun −0.08」 · `TIME UP` · 결과표(채워지는 중 / 다 참 / 「완주 못 함」 / 공동 순위 / AI 줄).
+- 상대 차 색 세 안((a) 한 색 + 이름표 (b) 각자 고른 색 (c) 자리별 고정 색)을 **실제 게임 화면**으로 낮 맑음 · 밤 비에서. 타워 띠 · 미니맵 점 · 이름표가 같은 색을 쓴다.
+- 출발 5초를 짧은 영상으로: 2명 · 6명 · 사람 2 + AI 5.
+- 검토 → 사용자 확인(한 장씩). 커밋 `feat(lab): 친구 방 주행 시안`.
+
+### Task 3.2: 방 시계
+
+**Files:** Create `src/app/room/roomClock.ts` + `roomClock.test.ts`
+
+```ts
+export interface ClockStep { steps: number; alpha: number; idle: boolean; lost: boolean }
+/** 서버 시각에 묶은 틱. done = 지금까지 돈 틱(뒤로 가지 않는다). */
+export function clockStep(serverNow: number, goAt: number, done: number): ClockStep {
+  const t = ((serverNow - goAt) / 1000) * 120;
+  const behind = Math.floor(t) - done;
+  if (behind > 3600) return { steps: 0, alpha: 0, idle: true, lost: true };
+  if (behind <= 0) return { steps: 0, alpha: behind < 0 ? 1 : t - Math.floor(t), idle: false, lost: false };
+  return { steps: behind, alpha: t - Math.floor(t), idle: behind > 30, lost: false };
+}
+```
+
+- 시험: 60 · 144 · 20fps에서 60초 뒤 돈 틱이 같다 · 0.25초까지는 조작 그대로, 넘으면 조작 없이 · 30초 경계 · 서버 시각이 5ms 뒤로 가도 틱은 그대로 · 출발 전 음수.
+- 커밋 `feat(방): 서버 시각에 묶은 시계`.
+
+### Task 3.3: 받은 자세의 재생
+
+**Files:** Create `src/sim/race/motionLerp.ts`(`GhostPlayback.poseAt`의 보간 본문을 그대로 뺀 순수 함수) · `src/app/room/{livePoseBuffer,playoutDelay}.ts` + 시험; Modify `src/sim/race/ghostPlayback.ts`
+
+- `LivePoseBuffer`: `push(samples)`(순서 뒤바뀜 · 중복을 견딤) · `poseAt(tick, out)` · `fadeAt(tick)`(0.5초 외삽 뒤 0.5초에 걸쳐 옅어짐) · `distanceAt(tick)` · `tickAt(distance)` · `lastTick`. 복귀 표시가 낀 두 표본은 잇지 않고 건너뛴다. 최근 20초 + 10m마다 지난 틱.
+- `PlayoutDelay`: 표본이 늦게 온 정도의 95%와 전송 주기로 200~450ms, 초당 30ms까지만 움직인다.
+- 시험: 같은 기록을 `GhostPlayback`과 `LivePoseBuffer`로 재생해 같은 자세 · 0.3초 끊김 · 되살아날 때 튐 없음. `soloGolden` 등 기존 시험 그대로.
+- 커밋 `feat(방): 받은 자세를 이어 재생`.
+
+### Task 3.4: 순위와 간격
+
+**Files:** Create `src/app/room/roomOrder.ts` + `roomOrder.test.ts`
+
+- 「정한 것」의 순위 · 간격 · 추월 규칙. 입력은 사람마다 `distanceAt` · `tickAt` · 결승 ms. 끊긴 사람은 마지막 거리에 서고, 결승한 사람은 ms순으로 위에.
+- 시험: 두 브라우저가 서로 다른 지연으로 받은 같은 주행에서 **같은 순위 바뀜 차례** · 세 명이 물고 물려도 순환 없음 · 나란히 달릴 때 깜빡임 0.
+- 커밋 `feat(방): 사람끼리의 순위와 간격`.
+
+### Task 3.5: 「저장 · 요청 0」 시험과 방 판 묶음
+
+**Files:** Create `src/app/room/roomRace.browser.slow.test.ts`(먼저, 실패) · `src/app/room/roomSession.ts` + `roomSession.test.ts` · `src/app/room/poseSender.ts` + 시험
+
+- 먼저 만드는 시험: 봇과 한 판을 끝까지 달리는 동안 `localStorage` 쓰기 0 · `/api/race` · `/api/records` 요청 0 · 계정 사본 그대로.
+- `RoomSession`: `RaceSession`을 틱마다 민다(출발 신호는 방 시계의 GO에 정확히 꺼지게 — 첫 틱 직전에 남은 몫만 채운다). 차 묶음 · 충돌 · 슬립스트림 고리는 `Game`의 레이스 고리를 함수로 빼 같이 쓴다. 친구 차는 이 고리에 들어오지 않는다.
+- `PoseSender`: 8틱마다 표본, `poseHz`로 묶어 보냄. 크게 따라잡은 프레임은 최근 것부터 7개까지만.
+- 커밋 `feat(방): 방 레이스 판 묶음`.
+
+### Task 3.6: Game의 세 번째 종류 `room`
+
+**Files:** Modify `src/app/Game.ts` · `src/app/{raceInfo,showtime}.ts` · `src/ui/menu/types.ts`(`RaceKind`)
+
+- `kind: 'race' | 'challenge' | 'room'`. 누산기 대신 `clockStep`. 결승 슬로모션 · 일시정지 · 배속 없음. `onRaceFinished` · `store.submit` 어느 길도 타지 않는다.
+- 크게 따라잡은 프레임(30틱 초과): 카메라를 붙이고 흔들림 · 충돌음 · 불꽃을 버린다. 30초치 따라잡기 비용을 잰다(200ms 안쪽, 넘으면 나눠서).
+- 기존 레이스 · 기록 도전 시험이 그대로 통과해야 한다(`challengeReplay` · `gameStart` slow 포함).
+- 커밋 `feat(방): 게임에 친구 방 레이스 붙이기`.
+
+### Task 3.7: 친구 차 그리기
+
+**Files:** Create `src/app/room/roomRivals.ts` + 시험; Modify `src/render/car/ghostCar.ts`(색을 인스턴스 옵션으로 — 유니폼만)
+
+- `GhostCar` 최대 7대. 대기실에서 받은 차 원본을 쓰고, 못 받은 차는 그 판 동안 직접 만든 차체로(달리는 중에 바꾸지 않는다). 내 차와 겹치면 더 옅게(`overlapFade`). 모션 블러는 가까운 3대.
+- 「반투명 / 단단」 두 모습을 가질 수 있는 이음새만 남긴다(2-b — 구현하지 않는다).
+- 셰이더 프로그램 수가 달리는 동안 늘지 않는지 브라우저 시험. 커밋 `feat(방): 친구들의 반투명한 차`.
+
+### Task 3.8: 주행 화면
+
+**Files:** Create `src/ui/hud/NameTags.ts` + 시험; Modify `src/ui/hud/{Hud,Standings,Minimap,types}.ts`(+ 시험)
+
+- 타워에 순위 숫자 없는 흐린 줄(AI)과 닉네임, 이름표 셋(겹치면 가까운 것 우선), 미니맵 점 색, `OVERTAKE` + 닉네임, 앞 차와의 차이. 기존 레이스 화면의 모습은 그대로.
+- 커밋 `feat(HUD): 친구 방 주행 화면`.
+
+### Task 3.9: 대기실에서 신호등으로
+
+**Files:** Modify `src/app/{Game,menuStage,showtime}.ts`(+ 시험)
+
+- 「출발」 → 대기실 카메라가 내 차 뒤로 돌아 들어가고(약 2.5초), 그동안 친구 차가 반투명으로 바뀌고, 신호등 → GO. 가림막 · 장면 다시 짓기 없음. 늦게 들어온 사람은 그 순간의 시각부터.
+- 두 브라우저의 GO 어긋남을 잰다(같은 PC에서 20ms 안쪽). 50ms 넘는 프레임 0.
+- 커밋 `feat(방): 대기실에서 출발로 이어지는 카메라`.
+
+### Task 3.10: 멈출 수 없는 레이스
+
+**Files:** Modify `src/app/{pageGuard,App,Game}.ts` · `src/ui/menu/Menu.ts`(+ 시험); Create `src/app/room/hiddenBeat.ts` + 시험
+
+- 방 레이스에서는 자동 일시정지 · Esc 일시정지가 없다. Esc → 「레이스 포기: Esc 한 번 더」(3초) → 포기하면 대기실에서 기다린다. ⌫ · 개발 키는 무시, R 복귀는 그대로.
+- 창을 떠나면 누르던 키가 풀리고 엔진음이 꺼진다. 가린 동안은 0.3에서 정한 방법으로 물리와 전송을 잇는다.
+- 커밋 `feat(방): 멈추지 않는 친구 방 레이스`.
+
+**3부 끝 = 끊기 좋은 곳.** 지연 흉내(80 ± 30ms · 200 ± 80ms)로 봇과 달린 화면을 확인한다.
+
+---
+
+## 4부 — 결승 · 결과 · 예외
+
+### Task 4.1: 결승과 카운트다운
+
+**Files:** Create `src/ui/hud/FinishClock.ts` + 시험; Modify `src/app/room/roomSession.ts` · `Hud.ts`
+
+- 1등이 들어오면 「종료까지 0:30」, 마감 틱은 각자 센다. 결승선에서 앞뒤 사람과의 공식 차이를 바로. 못 들어오면 `TIME UP` → `stop`.
+- 커밋 `feat(방): 결승 카운트다운`.
+
+### Task 4.2: 결과표
+
+**Files:** Create `src/ui/hud/RoomResults.ts` + `roomResultsModel.ts` + 시험
+
+- 줄을 하나씩 채우고(다시 그리지 않는다) 순위가 바뀌면 줄이 미끄러진다. 달리는 줄은 「2/2랩」, 공동 순위, 「완주 못 함」, AI는 숫자 없이 흐리게. 8초 뒤 대기실, Enter로 먼저. 대기실에서 우승 숫자가 한 번 올라간다.
+- 커밋 `feat(방): 채워지는 결과표`.
+
+### Task 4.3: 끊김과 다시 잇기
+
+**Files:** Modify `src/app/room/{roomLink,roomSession}.ts` · `client.ts`(+ 시험)
+
+- 달리다 끊겨도 내 차는 계속 달리고, 이어지면 그때부터 보낸다. 끊긴 동안 결승하면 이어진 뒤 보고한다(그 판에 끊긴 적이 있으면 시각 검사를 하지 않는다). 새로 고치면 그 판은 「완주 못 함」이고 같은 방의 대기실로.
+- 봇 시험: 레이스 중 5초 · 40초 끊김, 방장 새로 고침, 같은 계정 둘째 창.
+- 커밋 `feat(방): 끊긴 연결 다시 잇기`.
+
+### Task 4.4: 오류와 빈 상태
+
+**Files:** Modify `src/ui/online/roomModel.ts` · `friends.ts` · `room.ts`(+ 시험)
+
+- 설계 2-6 표의 줄마다: 닫힌 까닭 → 문구와 할 일(표 하나 `ROOM_END`). 버전 · 한도 · 오래 쉼 · 로그아웃 · 방 서버 불가 포함. 방 서버가 멈춰도 다른 메뉴는 그대로인지 시험한다.
+- 커밋 `feat(방): 오류와 빈 상태 화면`.
+
+### Task 4.5: 실제 화면 검토 ★
+
+- 주행 · 결승 · 결과 · 오류를 실제 게임 화면으로 화면 절차 ⑥. 사용자에게 한 장씩.
+
+---
+
+## 5부 — 마무리
+
+### Task 5.1: 랜딩과 휴대폰 안내
+
+**Files:** Modify `site/index.html` · `site/site.css` · `site/*.ts` · `public/llms.txt` · `e2e/site.spec.ts`
+
+- `/?room=`을 휴대폰 · 터치 전용으로 열면 게임으로 넘기지 않고 안내 한 장(「PC에서 이 코드로 들어오세요 · 482 913」 + 링크 복사). 그리기 전 인라인 스크립트가 가른다. 소식 · FAQ에 친구 방과 「채팅은 저장하지 않습니다」.
+- 커밋 `feat(랜딩): 친구 방 초대 안내`.
+
+### Task 5.2: E2E
+
+**Files:** Create `e2e/room.spec.ts`
+
+- 두 브라우저: 링크 → 로그인 문 → 대기실 → 준비 · 출발 → GO · 내보내기 · 방장 새로 고침 · 둘째 창. `@gpu`: 브라우저 1 + 봇(키보드 한 바퀴 고정본) 한 판 → 결과 → 방 → 둘째 판. WebKit `@smoke` 하나(대기실까지).
+- 커밋 `test(e2e): 친구 방`.
+
+### Task 5.3: 다듬기와 최종 검토
+
+- `/simplify` → 전체 diff 최종 코드 검토 서브에이전트 → `npx vite build` 크기(게임 JS가 gzip으로 +25kB를 넘으면 까닭을 적는다) · 성능 비교(`scripts/perf/compareBuilds.mjs` — 혼자 달리는 레이스가 느려지지 않았는지).
+
+### Task 5.4: 문서
+
+**Files:** Modify `CLAUDE.md`(구조 · 주소 키 `room` · 조작키 T · 배포 절에 Worker · 함정) · `docs/STATUS.md` · `README.md` · 설계와 이 문서의 「현재 상태」
+
+### Task 5.5: 전체 검증
+
+- `superpowers:verification-before-completion`. 타입 검사 · 단위 · Worker · 엔진은 동시에, 브라우저 · slow · E2E는 차례로. 결과 숫자를 「현재 상태」에.
+- 수동 점검표(설계 6절): PC방 상황 · 카톡 링크 · 절전 · 창 가림 20초 · 60분 연속 · 방을 연 채 Worker 배포.
+
+### Task 5.6: PR ★
+
+- 사용자 승인 → 푸시 → PR → CI 초록 → 병합.
+
+### Task 5.7: 올리고 친구와 달리기 ★
+
+승인 뒤 차례대로: ① 비밀값 만들기(출력하지 않고 두 곳에 넣는다) → Worker 배포 → `/status` 확인 → ② 스키마 적용(`rooms`) → ③ Vercel 환경 변수 `ROOM_SECRET` · `ROOM_URL` → ④ 게임 배포. **먼저 친구만 써 볼지(메뉴에 숨기고 초대 링크로만) 바로 공개할지는 그때 묻는다.** 되돌리기는 `ROOM_OFF=1` 하나다.
+사용자가 친구와 달려 본 느낌과 실제 지연을 설계 3-6절에 적고, 2-b 계획은 그다음에 쓴다.
+
+---
+
+## 차례와 나누기
+
+- 0부 → 1부 → 2부 → 3부 → 4부 → 5부. 1부 안에서 1.2 · 1.6 · 1.7은 1.1 뒤에 서로 독립이라 함께 할 수 있다. 2.1 시안은 1부와 나란히 시작해도 된다. 3.2 · 3.3 · 3.4도 서로 독립이다.
+- `Game.ts` · `Menu.ts` · `App.ts`를 고치는 작업(2.4 · 2.5 · 2.10 · 3.6 · 3.9 · 3.10)은 한 번에 하나만.
+- 세션을 끊기 좋은 곳: 0부 끝 · 1부 끝 · 2.2(사용자 확인) · 2부 끝 · 3.1(사용자 확인) · 3부 끝 · 4부 끝.
