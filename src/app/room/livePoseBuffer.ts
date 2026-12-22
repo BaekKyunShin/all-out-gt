@@ -17,8 +17,8 @@ const LEAVE = 8, APPEAR = 30;
 const TURN = 36;
 /** 이웃한 두 구간의 빠르기가 이만큼(틱마다 m · rad — 제동과 조향으로 낼 수 있는 것의 곱절) 넘게 다르면 부딪힌 것이라, 달라지던 기세를 잇지 않는다. */
 const CRASH = 0.03;
-/** 어긋난 자리를 메우는 시간(틱 — 0.5초면 열에 아홉을 메운다). 이보다 크게 어긋나면 미끄러져 보이므로 건너뛴다(m · rad). */
-const SETTLE = 15, SLIDE_M = 3, SLIDE_RAD = 0.6;
+/** 어긋난 자리를 메우는 시간(틱 — 0.5초면 열에 아홉을 메운다). 이보다 크게 어긋나면 미끄러져 보이므로 건너뛴다(m). */
+const SETTLE = 15, SLIDE_M = 3;
 /** 방 시계보다 이만큼(2초) 넘게 앞선 틱은 깨졌거나 지어낸 값이다. 두 PC의 시각 어긋남은 봐준다. */
 const AHEAD = 2 / SIM_STEP;
 
@@ -155,8 +155,9 @@ export class LivePoseBuffer {
       drift[key] = fade > 0 ? gap(next, to, key) - off[key] : 0;
     }
     if (fade === 0) return;
-    const far = (key: Curved): number => off[key] + (drift[key] * SETTLE) / 2; // 메우다가 가장 벌어질 때의 크기쯤
-    seam.leaving = Math.hypot(far('x'), far('y'), far('z')) > SLIDE_M || Math.abs(far('yaw')) > SLIDE_RAD || this.shade(at) < fade;
+    // 메우다가 가장 벌어질 때의 크기쯤. off만 보면, 사라지던 마지막 틱에 또 표본이 왔을 때(한 틱 뒤가 새 자리라 drift가 수 m다) 10m 넘게 튕겨 나간다
+    const far = (key: Curved): number => off[key] + (drift[key] * SETTLE) / 2;
+    seam.leaving = Math.hypot(far('x'), far('y'), far('z')) > SLIDE_M || this.shade(at) < fade;
   }
 
   private show(tick: number, out: GhostPose): GhostPose {
@@ -214,10 +215,7 @@ export class LivePoseBuffer {
   private slope(i: number, key: Curved): number {
     const { knots } = this;
     const a = knots[i]!, p = a.cut ? undefined : knots[i - 1], n = knots[i + 1]?.cut ? undefined : knots[i + 1];
-    if (p && n) {
-      const l = a.tick - p.tick, r = n.tick - a.tick; // 가까운 쪽을 더 믿는다
-      return (rate(p, a, key) * r + rate(a, n, key) * l) / (l + r);
-    }
+    if (p && n) return (rate(p, a, key) + rate(a, n, key)) / 2;
     if (n) return rate(a, n, key);
     if (p) {
       const last = rate(p, a, key), q = p.cut ? undefined : knots[i - 2];

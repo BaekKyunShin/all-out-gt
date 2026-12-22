@@ -247,6 +247,17 @@ describe('표본이 늦을 때', () => {
     }
   });
 
+  it('사라지던 끝에 또 새 표본이 와도 튕겨 나가지 않는다', () => {
+    const behind = (from: number, to: number, m: number): PoseSample[] => line(from, to).map((s) => straight(s.tick, s.distance, { x: s.distance - m }));
+    const buffer = filled(line(0, 80));
+    for (let tick = 110; tick < 200; tick += 0.5) {
+      if (tick === 110.5) buffer.push(behind(88, 112, 3.5), 125); // 3m 넘게 어긋나 8틱에 걸쳐 사라진다
+      if (tick === 118) buffer.push(behind(120, 200, 2), 205); // 그 마지막 틱에
+      const off = Math.abs(xAt(buffer, tick) - tick / 2);
+      if (buffer.fadeAt(tick) > 0.1) expect(off).toBeLessThan(4);
+    }
+  });
+
   it('와이파이가 3초 멎었다 밀린 묶음이 한꺼번에 와도, 사라졌다가 제자리에서 서서히 나타난다', () => {
     const shots = watch(lap, { ...net, stalls: [[BEND, BEND + 3000]] }, { from: BEND, to: BEND + 6000 });
     const back = shots.findLastIndex((s) => s.fade === 0) + 1;
