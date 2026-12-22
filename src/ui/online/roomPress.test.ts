@@ -9,7 +9,7 @@ import { chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEs
 
 const T0 = Date.UTC(2026, 11, 22, 3); // 한국 시각 정오
 const seat = (id: number, nick: string, more: Partial<SeatView> = {}): SeatView =>
-  ({ id, nick, carId: 'nissan-gtr-nismo', paint: null, carClass: 'A', wins: 0, ready: true, away: null, pct: null, lost: false, build: '2.1', ...more });
+  ({ id, nick, slot: id - 11, carId: 'nissan-gtr-nismo', paint: null, carClass: 'A', wins: 0, ready: true, away: null, pct: null, lost: false, build: '2.1', ...more });
 const HOST = seat(11, 'Kyun', { ready: false });
 const TURTLE = seat(12, '달리는거북이');
 const MINSU = seat(13, '민수_02', { ready: false });

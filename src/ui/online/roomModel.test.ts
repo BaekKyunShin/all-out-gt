@@ -3,7 +3,7 @@ import { aiClassOf, classCapOf, classesUpTo } from '../../app/room/classLimit';
 import { roomAi } from '../../app/room/roomAi';
 import { carById } from '../../data/cars';
 import type { RoomConfig, RoomView, RunnerView, SeatView } from '../../online/room/protocol';
-import { CHAT_KEEP, hearChat, isOutdated, LOBBY_START, lobbyView, type ChatLine, type Lobby, type LobbyUi, type LobbyView } from './roomModel';
+import { CHAT_KEEP, hearChat, isOutdated, LOBBY_START, LOBBY_TEXT, lobbyView, type ChatLine, type Lobby, type LobbyUi, type LobbyView } from './roomModel';
 import { SEAT_TEXT_COLORS } from './seatColors';
 
 /** 대기실 뷰모델: 시안(lab/room.html)의 상태마다 화면을 글로 그려 견준다. 누르는 일은 roomPress.test.ts. */
@@ -12,7 +12,7 @@ const KST = (h: number, m = 0): number => Date.UTC(2026, 11, 22, h - 9, m);
 const NOON = KST(12);
 
 const seat = (id: number, nick: string, carId: string, more: Partial<SeatView> = {}): SeatView =>
-  ({ id, nick, carId, paint: null, carClass: carById(carId)!.carClass, wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
+  ({ id, nick, slot: id - 11, carId, paint: null, carClass: carById(carId)!.carClass, wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
 const KYUN = seat(11, 'Kyun', 'lamborghini-aventador-svj', { wins: 2 });
 const TURTLE = seat(12, '달리는거북이', 'porsche-911-gt3-rs', { ready: true });
 const MINSU = seat(13, '민수_02', 'nissan-gtr-nismo', { wins: 1, away: 'garage' });
@@ -411,12 +411,19 @@ describe('시안: 채팅 · 나가기 · 끊김', () => {
   });
 });
 
+describe('온점', () => {
+  it('설명 문장에는 온점이 있고, 제목 · 버튼 · 이름표에는 없다(설계 2-6)', () => {
+    const { aiHint, kick, ...labels } = LOBBY_TEXT;
+    for (const text of [...aiHint, ...kick]) expect(text).toMatch(/다\.$/);
+    for (const text of Object.values(labels)) expect(text).not.toMatch(/\.$/);
+  });
+});
+
 describe('자리 색', () => {
   it('방이 준 자리의 색이다: 누가 나가도 남은 사람의 색은 그대로', () => {
-    const seats = [KYUN, TURTLE, MINSU].map((s, slot) => ({ ...s, slot }));
     const colors = (list: SeatView[]): (string | null)[] => lobbyView(lobby(roomOf(list)), LOBBY_START, NOON).rows.map((r) => r.color);
-    expect(colors(seats)).toEqual(SEAT_TEXT_COLORS.slice(0, 3));
-    expect(colors([seats[0]!, seats[2]!])).toEqual([SEAT_TEXT_COLORS[0], SEAT_TEXT_COLORS[2]]);
+    expect(colors(WAIT)).toEqual(SEAT_TEXT_COLORS.slice(0, 3));
+    expect(colors([KYUN, MINSU, seat(19, '새로온사람', 'mazda-rx7', { slot: 1 })])).toEqual([SEAT_TEXT_COLORS[0], SEAT_TEXT_COLORS[2], SEAT_TEXT_COLORS[1]]);
   });
 
   it('여덟 자리의 색이 모두 다르다', () => {
@@ -428,11 +435,10 @@ describe('자리 색', () => {
 
 describe('채팅', () => {
   const said = (id: number, text: string) => ({ t: 'chat', id, nick: WAIT.find((s) => s.id === id)!.nick, text }) as const;
-  const slots = WAIT.map((s, slot) => ({ ...s, slot }));
 
   it('chatLeft — 나간 사람의 지난 말은 말할 때의 색을 남긴다', () => {
-    let log = hearChat([], said(13, '차 좀 고르고ㅋㅋ'), roomOf(slots), 11);
-    log = hearChat(log, said(12, '민수 금방 다시 온대'), roomOf(slots.slice(0, 2)), 11);
+    let log = hearChat([], said(13, '차 좀 고르고ㅋㅋ'), roomOf(WAIT), 11);
+    log = hearChat(log, said(12, '민수 금방 다시 온대'), roomOf([KYUN, TURTLE]), 11);
     expect(log).toEqual([
       { nick: '민수_02', color: SEAT_TEXT_COLORS[2], text: '차 좀 고르고ㅋㅋ' },
       { nick: '달리는거북이', color: SEAT_TEXT_COLORS[1], text: '민수 금방 다시 온대' },
@@ -441,14 +447,14 @@ describe('채팅', () => {
 
   it('방이 하는 말은 방장이 바뀐 것뿐이다. 들어오고 나간 일은 목록과 장면이 말한다', () => {
     const notice = (what: 'joined' | 'left' | 'kicked' | 'host') => ({ t: 'notice', what, id: 13, nick: '민수_02' }) as const;
-    expect(hearChat([], notice('host'), roomOf(WAIT), 13)).toEqual([{ nick: null, color: null, text: '방장이 되었습니다' }]);
-    expect(hearChat([], notice('host'), roomOf(WAIT), 12)).toEqual([{ nick: null, color: null, text: '민수_02 님이 방장이 되었습니다' }]);
+    expect(hearChat([], notice('host'), roomOf(WAIT), 13)).toEqual([{ nick: null, color: null, text: '방장이 되었습니다.' }]);
+    expect(hearChat([], notice('host'), roomOf(WAIT), 12)).toEqual([{ nick: null, color: null, text: '민수_02 님이 방장이 되었습니다.' }]);
     const log: ChatLine[] = [];
     for (const what of ['joined', 'left', 'kicked'] as const) expect(hearChat(log, notice(what), roomOf(WAIT), 12)).toBe(log);
   });
 
   it('너무 자주 쳐서 버려진 말은 나에게만 알린다. 다른 거절은 채팅의 일이 아니다', () => {
-    expect(hearChat([], { t: 'no', why: 'chat' }, roomOf(WAIT), 12)).toMatchObject([{ nick: null, text: '너무 자주 보내 방금 한 말이 전달되지 않았습니다' }]);
+    expect(hearChat([], { t: 'no', why: 'chat' }, roomOf(WAIT), 12)).toMatchObject([{ nick: null, text: '채팅을 너무 빨리 보냈습니다. 잠시 뒤 다시 보내 주세요.' }]);
     const log: ChatLine[] = [];
     expect(hearChat(log, { t: 'no', why: 'budget' }, roomOf(WAIT), 12)).toBe(log);
   });

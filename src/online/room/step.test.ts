@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { RoomView, ServerMsg } from './protocol';
 import { bench, CAR, closes, CONFIG, conn, heard, ignored, joinOf, LEAVE, MIN, ON, raceOf, racing, roomOf, SEC, seat, sends, setTo, showing, T0, wakes } from './roomTestKit';
-import { EMPTY_MS, gridOrder, IDLE_MS, LIFE_MS, LOST_MS, newRoom, nextWake, raceCapMs, viewOf } from './state';
+import { EMPTY_MS, gridOrder, IDLE_MS, LIFE_MS, LOST_MS, newRoom, nextWake, raceCapMs, RESULTS_MS, viewOf } from './state';
 import type { Conn, Effect, Room, RoomEvent } from './state';
 
 /** 친구 방 규칙: 입장 · 자리 · 준비 · 방장(출발부터 결과까지는 race.test.ts). */
@@ -15,8 +15,8 @@ describe('모두에게 보이는 방', () => {
     expect(viewOf(room)).toStrictEqual({
       code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: CONFIG, grid: [1, 2], ai: [], race: null, results: null,
       seats: [
-        { id: 1, nick: 'p1', carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '3.1' },
-        { id: 2, nick: 'p2', carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: true, away: 'loading', pct: 62, lost: false, build: '3.2' },
+        { id: 1, nick: 'p1', slot: 0, carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '3.1' },
+        { id: 2, nick: 'p2', slot: 1, carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: true, away: 'loading', pct: 62, lost: false, build: '3.2' },
       ],
     } satisfies RoomView);
   });
@@ -191,6 +191,52 @@ describe('입장', () => {
     const b = bench(roomOf([1]));
     b.fire(joinOf(2, { car: { carId: 'car-a', paint: -0, carClass: 'S' } }));
     expect(b.seat(2)!.paint).toBe(0);
+  });
+});
+
+describe('자리 번호', () => {
+  const slots = (b: ReturnType<typeof bench>) => b.view().seats.map((s) => [s.id, s.slot]);
+
+  it('들어온 순서대로 0부터 여덟 자리', () => {
+    const b = bench(newRoom('482913', CONFIG, T0));
+    for (let id = 11; id <= 18; id++) b.fire(joinOf(id, { create: id === 11 }));
+    expect(slots(b)).toEqual([11, 12, 13, 14, 15, 16, 17, 18].map((id, i) => [id, i]));
+  });
+
+  it('누가 나가도 남은 사람은 그대로이고, 다음 사람이 비어 있는 가장 작은 번호를 받는다', () => {
+    const b = bench(roomOf([1, 2, 3, 4]));
+    for (const id of [3, 2]) b.say(id, LEAVE);
+    expect(slots(b)).toEqual([[1, 0], [4, 3]]);
+    for (const id of [5, 6, 7]) b.fire(joinOf(id));
+    expect(slots(b)).toEqual([[1, 0], [4, 3], [5, 1], [6, 2], [7, 4]]);
+  });
+
+  it('끊겼다 이어도(입장권 · 토큰) 다른 창이 이어받아도 그대로다. 끊긴 동안 남이 그 번호를 받지 않는다', () => {
+    const b = bench(roomOf([1, 2, 3]));
+    b.drop(2);
+    b.fire(joinOf(4));
+    expect(slots(b)).toEqual([[1, 0], [2, 1], [3, 2], [4, 3]]);
+    b.fire(joinOf(2));
+    b.drop(3);
+    b.fire({ e: 'resume', cid: 'again3', hash: 'hash-3', build: '3.1', resume: { token: 'token-3b', hash: 'hash-3b' } });
+    b.fire(joinOf(4, { cid: 'new4', iat: 1001, win: 'other' }));
+    expect(slots(b)).toEqual([[1, 0], [2, 1], [3, 2], [4, 3]]);
+  });
+
+  it('30초가 지나 치워진 번호는 그 순간 들어오는 사람이 받는다', () => {
+    const b = bench(roomOf([1, 2, 3]));
+    b.drop(2);
+    b.pass(LOST_MS);
+    b.fire(joinOf(4));
+    expect(slots(b)).toEqual([[1, 0], [3, 2], [4, 1]]);
+  });
+
+  it('한 판을 달리고 대기실로 돌아와도 그대로다', () => {
+    const b = bench(showing([1, 2, 3], { seats: [seat(1, { slot: 5 }), seat(2, { slot: 0 }), seat(3)] }));
+    b.pass(RESULTS_MS);
+    b.wake();
+    expect(b.view().phase).toBe('lobby');
+    expect(slots(b)).toEqual([[1, 5], [2, 0], [3, 2]]);
   });
 });
 

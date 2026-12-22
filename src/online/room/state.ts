@@ -30,6 +30,7 @@ export interface CarPick { carId: string; paint: number | null; carClass: string
 export interface Seat extends CarPick {
   id: number;
   nick: string;
+  slot: number;
   wins: number;
   /** 몇 번째로 들어왔나(RoomCore.joins). */
   joined: number;
@@ -212,7 +213,7 @@ const NO_CONN: Omit<Conn, 'cid' | 'id' | 'visible'> = { build: '', ready: false,
 
 function seatView(s: Seat, conn: Conn | undefined): SeatView {
   const { ready, away, pct, build } = conn ?? NO_CONN;
-  return { id: s.id, nick: s.nick, carId: s.carId, paint: s.paint, carClass: s.carClass, wins: s.wins, ready, away, pct, lost: !conn, build };
+  return { id: s.id, nick: s.nick, slot: s.slot, carId: s.carId, paint: s.paint, carClass: s.carClass, wins: s.wins, ready, away, pct, lost: !conn, build };
 }
 
 /** 모두에게 보이는 판. 셈에만 쓰는 칸은 싣지 않는다. */

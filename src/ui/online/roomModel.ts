@@ -22,9 +22,9 @@ export const LOBBY_TEXT = {
   waiting: '친구를 기다리는 중',
   addAi: 'AI 차 추가',
   /** 「AI 차 추가」에 포커스하면 옆에 뜨는 두 줄. */
-  aiHint: ['컴퓨터가 운전하는 차입니다.', '친구 차는 통과하지만 AI 차는 부딪힙니다'],
+  aiHint: ['컴퓨터가 운전하는 차입니다.', '친구 차는 통과하지만 AI 차는 부딪힙니다.'],
   /** 내보내기를 한 번 누른 줄의 칩(앞은 주의 색). */
-  kick: ['다시 못 들어옵니다.', '한 번 더 누르면 내보냅니다'],
+  kick: ['다시 못 들어옵니다.', '한 번 더 누르면 내보냅니다.'],
   car: '차 바꾸기',
   setup: '레이스 설정',
   chat: '채팅',
@@ -311,7 +311,7 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
   const called = ui.called && now < ui.called.until ? ui.called.ids : [];
   const mixed = new Set([...room.seats.map((s) => s.carClass), ...ai.map((a) => a.spec.carClass)]).size > 1;
   const car = (carId: string, carClass: string) => ({ carId, carName: carById(carId)?.shortName ?? null, carClass: mixed ? carClass : null });
-  const people = room.seats.map((s, i): LobbyRow => {
+  const people = room.seats.map((s): LobbyRow => {
     const state = stateOf(room, s), key = seatKey(s.id);
     return {
       key, ai: false, me: s.id === me, nick: s.nick, wins: s.wins || null, ...car(s.carId, s.carClass),
@@ -319,7 +319,7 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
       text: solo ? '' : STATE_TEXT[state],
       lap: lapOf(room, s),
       lit: state === 'host' || state === 'ready' || state === 'racing' || solo,
-      color: solo ? null : colorAt(s, i),
+      color: solo ? null : colorOf(s),
       act: online && isHost(l) && s.id !== me && !s.lost ? '내보내기' : null,
       armed: armed === key,
       called: called.includes(s.id),
@@ -332,8 +332,8 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
   return [...people, ...racers];
 }
 
-/** 방이 준 자리(slot)의 색. 아직 방이 자리를 알려 주지 않으므로(protocol.ts의 SeatView) 그때까지는 목록 차례로 고른다 — 누가 나가면 색이 당겨진다. */
-const colorAt = (s: SeatView & { slot?: number }, index: number): string => SEAT_TEXT_COLORS[(s.slot ?? index) % SEAT_TEXT_COLORS.length]!;
+/** 그 사람의 색: 목록의 차례가 아니라 방이 준 자리 번호로 고른다(누가 나가도 남은 사람의 색은 그대로다). */
+const colorOf = ({ slot }: SeatView): string => SEAT_TEXT_COLORS[slot]!;
 
 // ── 버튼과 그 위의 한 줄 ──
 
@@ -433,10 +433,10 @@ export function hearChat(log: readonly ChatLine[], news: RoomNews, room: RoomVie
 function lineOf(news: RoomNews, { seats }: RoomView, me: number): ChatLine | undefined {
   const fromRoom = (text: string): ChatLine => ({ nick: null, color: null, text });
   if (news.t === 'chat') {
-    const i = seats.findIndex((s) => s.id === news.id);
-    return { nick: news.nick, color: i < 0 ? null : colorAt(seats[i]!, i), text: news.text };
+    const from = seats.find((s) => s.id === news.id);
+    return { nick: news.nick, color: from ? colorOf(from) : null, text: news.text };
   }
-  if (news.t === 'notice' && news.what === 'host') return fromRoom(news.id === me ? '방장이 되었습니다' : `${news.nick} 님이 방장이 되었습니다`);
-  if (news.t === 'no' && news.why === 'chat') return fromRoom('너무 자주 보내 방금 한 말이 전달되지 않았습니다');
+  if (news.t === 'notice' && news.what === 'host') return fromRoom(news.id === me ? '방장이 되었습니다.' : `${news.nick} 님이 방장이 되었습니다.`);
+  if (news.t === 'no' && news.why === 'chat') return fromRoom('채팅을 너무 빨리 보냈습니다. 잠시 뒤 다시 보내 주세요.');
   return undefined;
 }

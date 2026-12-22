@@ -64,6 +64,7 @@ function checkRoom({ core, conns }: Room): void {
   const { phase, race, results, seats, ai, config } = core;
   const ids = seats.map((s) => s.id);
   must(!twice(ids), '한 사람이 두 자리에 앉았다');
+  must(!twice(seats.map((s) => s.slot)) && seats.every((s) => Number.isInteger(s.slot) && s.slot >= 0 && s.slot < ROOM_MAX), '자리 번호가 겹치거나 0~7이 아니다');
   must(!twice(conns.map((c) => c.id)) && !twice(conns.map((c) => c.cid)), '한 사람에 연결이 둘이다');
   must(seats.length + ai.length <= ROOM_MAX, '사람과 AI가 정원을 넘었다');
   must(ai.every((n, i) => Number.isInteger(n) && n >= 0 && (i === 0 || n > ai[i - 1]!)), 'AI 번호가 겹치거나 차례가 틀렸다');
@@ -134,6 +135,7 @@ function checkForward(old: RoomCore, core: RoomCore): void {
     const won = s.wins - was.wins;
     must(won === 0 || (won === 1 && old.phase === 'race' && core.phase !== 'race'), '우승 횟수가 줄거나, 판이 끝나지 않았는데 늘었다');
     if (old.phase === 'race' && core.phase === 'results') must(won === Number(core.results!.some((v) => v.id === s.id && v.rank === 1 && v.ms !== null)), '우승 횟수가 결과와 다르다');
+    must(s.slot === was.slot, '앉아 있는 사람의 자리 번호가 바뀌었다');
     must(s.id === was.id && s.lastIat >= was.lastIat && s.floods >= was.floods, '자리의 값이 되돌아갔다');
   }
   for (const { id, floods } of [...old.seats, ...old.left]) {
@@ -159,7 +161,7 @@ const OPEN = new Set([
   't', 'you', 'resume', 'now', 'room', 'race', 'id', 'nick', 'text', 'what', 'ms', 'deadlineMs', 'c', 's', 'why', // ServerMsg
   'code', 'hostId', 'phase', 'raceNo', 'config', 'seats', 'grid', 'ai', 'results', // RoomView
   'trackId', 'laps', 'timeOfDay', 'weather', 'classes', // RoomConfig
-  'carId', 'paint', 'carClass', 'wins', 'ready', 'away', 'pct', 'lost', 'build', // SeatView
+  'slot', 'carId', 'paint', 'carClass', 'wins', 'ready', 'away', 'pct', 'lost', 'build', // SeatView
   'goAt', 'seed', 'poseHz', 'runners', 'aiClass', 'bestLapMs', 'out', 'rank', // RaceView · RunnerView · ResultRow
 ]);
 /** 시험의 토큰과 해시는 이 글자로 시작한다. */

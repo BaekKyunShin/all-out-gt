@@ -37,6 +37,30 @@ describe('출발', () => {
     expect(b.core.raceNo).toBe(1);
   });
 
+  it('차와 색은 출발 때의 것이다: 그 뒤에 색이나 차를 바꾸거나 나가도 이 판에는 그대로이고, 바꾼 것은 다음 판에 쓴다', () => {
+    const b = bench(lined([1, 2, 3], { seats: [seat(1, { paint: 0x111111 }), seat(2, { paint: 0x222222 }), seat(3)] }));
+    b.start(1);
+    const looks = () => b.view().race!.runners.map((r) => [r.id, r.carId, r.paint]);
+    const start = [[1, 'car-a', 0x111111], [2, 'car-a', 0x222222], [3, 'car-a', null]];
+    expect(looks()).toEqual(start);
+    b.say(1, { t: 'car', carId: 'car-a', paint: 0xabcdef, carClass: 'S' });
+    b.say(3, CAR);
+    b.say(2, LEAVE);
+    b.fire(joinOf(4, { car: { carId: 'car-c', paint: 7, carClass: 'S' } }));
+    expect(looks()).toEqual(start);
+    // 모두 끝나 결과가 뜬 동안에도
+    b.say(1, { t: 'stop', distance: 10 });
+    b.say(3, { t: 'stop', distance: 5 });
+    expect(b.view().phase).toBe('results');
+    expect(looks()).toEqual(start);
+    expect([b.seat(1)!.paint, b.seat(3)!.carId]).toEqual([0xabcdef, 'car-b']);
+    b.pass(RESULTS_MS);
+    b.wake();
+    for (const id of [3, 4]) b.say(id, ON);
+    b.start(1);
+    expect(looks()).toEqual(expect.arrayContaining([[1, 'car-a', 0xabcdef], [3, 'car-b', CAR.paint], [4, 'car-c', 7]]));
+  });
+
   it('방장이, 대기실에서만(그 밖은 조용히 무시)', () => {
     for (const [room, id] of [[lined([1, 2]), 2], [racing([1, 2], [1, 2]), 1], [showing([1, 2]), 1], [lined([1, 2]), 9]] as const) {
       const b = bench(room);

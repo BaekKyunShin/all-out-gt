@@ -144,12 +144,20 @@ function joinRefusal(core: RoomCore, ev: Join): number | null {
   return !seat && core.seats.length >= ROOM_MAX ? CLOSE.full : null;
 }
 
+/** 비어 있는 가장 작은 번호(자리와 AI가 같이 쓴다). */
+function lowestFree(used: readonly number[]): number {
+  let n = 0;
+  while (used.includes(n)) n++;
+  return n;
+}
+
 /** 새 자리. 방의 첫 사람이면 방장이고, 사람 + AI가 정원을 넘으면 번호가 큰 AI부터 빠진다. */
 function sitDown(t: Turn, ev: Join): void {
   const { core } = t;
   const joined = core.joins + 1;
   const floods = core.left.find((l) => l.id === ev.id)?.floods ?? 0;
-  const seat: Seat = { id: ev.id, nick: ev.nick, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null, win: ev.win, floods };
+  const slot = lowestFree(core.seats.map((s) => s.slot));
+  const seat: Seat = { id: ev.id, nick: ev.nick, slot, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null, win: ev.win, floods };
   const seats = [...core.seats, seat];
   const ai = seats.length + core.ai.length > ROOM_MAX ? core.ai.slice(0, ROOM_MAX - seats.length) : core.ai;
   t.core = { ...core, joins: joined, hostId: core.joins === 0 ? ev.id : core.hostId, seats, ai };
@@ -280,13 +288,11 @@ function onConfig(t: Turn, who: Who, config: RoomConfig): void {
   unreadyAll(t);
 }
 
-/** 가장 작은 빈 번호로 하나 더한다(빠진 번호를 메워도 나머지 AI의 드라이버 · 차는 그대로다). */
+/** 하나 더한다(빠진 번호를 메워도 나머지 AI의 드라이버 · 차는 그대로다). */
 function addAi(t: Turn, who: Who): void {
   const { seats, ai } = t.core;
   if (!canSetUp(t, who) || seats.length + ai.length >= ROOM_MAX) return;
-  let n = 0;
-  while (ai.includes(n)) n++;
-  t.core = { ...t.core, ai: [...ai, n].sort((a, b) => a - b) };
+  t.core = { ...t.core, ai: [...ai, lowestFree(ai)].sort((a, b) => a - b) };
 }
 
 function removeAi(t: Turn, who: Who, n: number): void {

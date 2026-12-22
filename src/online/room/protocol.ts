@@ -89,6 +89,8 @@ export interface RoomView {
 export interface SeatView {
   id: number;
   nick: string;
+  /** 자리 번호(0~7, 앉은 사람끼리 겹치지 않는다). 앉아 있는 동안 그대로라, 누가 나가도 대기실에서 그 사람을 알아보는 색이 바뀌지 않는다. */
+  slot: number;
   carId: string;
   /** 고른 색(null = 그 차의 기본 색). */
   paint: number | null;

@@ -10,9 +10,9 @@ export const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunse
 export const T0 = 1_800_000_000_000;
 export const SEC = 1000, MIN = 60 * SEC;
 
-/** 자리에 앉은 사람 id(소켓은 `c<id>`). 들어온 순서는 번호 순. */
+/** 자리에 앉은 사람 id(소켓은 `c<id>`). 들어온 순서도 자리도 번호 순. */
 export const seat = (id: number, more: Partial<Seat> = {}): Seat =>
-  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 100, resumeHash: `hash-${id}`, win: `win-${id}`, floods: 0, ...more });
+  ({ id, nick: `p${id}`, slot: id - 1, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 100, resumeHash: `hash-${id}`, win: `win-${id}`, floods: 0, ...more });
 export const conn = (id: number, more: Partial<Conn> = {}): Conn =>
   ({ cid: `c${id}`, id, build: '3.1', ready: false, away: null, pct: null, visible: true, ...more });
 /** 손으로 지은 방: 첫 사람이 방장이고 모두 이어져 있다. */

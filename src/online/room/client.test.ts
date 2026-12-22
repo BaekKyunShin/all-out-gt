@@ -21,7 +21,7 @@ const ME = 7, HOST = 3;
 const S0 = 1_800_000_000_000;
 
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
-  ({ id, nick: `p${id}`, ...CAR, wins: 0, ready: false, away: null, pct: null, lost: false, build: '3.1', ...more });
+  ({ id, nick: `p${id}`, slot: id - 1, ...CAR, wins: 0, ready: false, away: null, pct: null, lost: false, build: '3.1', ...more });
 const runner = (id: number, more: Partial<RunnerView> = {}): RunnerView =>
   ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, ...more });
 /** 방(방장과 나). mine은 내 줄에서 다른 칸. */
