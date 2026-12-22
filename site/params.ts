@@ -18,6 +18,7 @@ export const GAME_PARAMS = [
   'debug',
   'autostart',
   'screen',
+  'room',
   'autopilot',
   'timescale',
   'devmodel',

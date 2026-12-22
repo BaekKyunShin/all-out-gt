@@ -24,6 +24,9 @@ describe('skipsMenu', () => {
     // screen=account(랜딩의 로그인 단추)도 레이스 옵션이 아니다 — 메뉴 위에 계정 화면을 연다.
     expect(skips('?screen=account')).toBe(false);
     expect(skips('?screen=account', false)).toBe(false);
+    // room(초대 주소)도 마찬가지다 — 방에는 메뉴를 거쳐 들어간다.
+    expect(skips('?room=482913')).toBe(false);
+    expect(skips('?room=482913', false)).toBe(false);
   });
 
   it('시험·개발용 옵션이 있으면 바로 레이스', () => {

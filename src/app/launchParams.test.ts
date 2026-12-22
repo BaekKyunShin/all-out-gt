@@ -36,6 +36,16 @@ describe('parseLaunchParams', () => {
     expect(p.seed).toBeUndefined();
   });
 
+  it('초대 주소의 방 코드(room): 공백과 하이픈은 빼고 숫자 여섯 자리만', () => {
+    const room = (q: string): string | undefined => parseLaunchParams(q).room;
+    expect(room('?room=482913')).toBe('482913');
+    expect(room('?room=482%20913')).toBe('482913');
+    expect(room('?room=482+913')).toBe('482913');
+    expect(room('?room=482-913&quality=low')).toBe('482913');
+    expect(room('?room=004201')).toBe('004201');
+    for (const q of ['', '?room=', '?room', '?room=48291', '?room=4829131', '?room=48291a']) expect(room(q), q).toBeUndefined();
+  });
+
   it('defaults to a plain launch', () => {
     const p = parseLaunchParams('');
     expect(p.debug).toBe(false);

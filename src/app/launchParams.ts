@@ -1,4 +1,5 @@
 import { clamp } from '../core/math';
+import { readInvite } from '../online/room/invite';
 import { QUALITY_LEVELS, type QualityLevel } from '../render/core/quality';
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
@@ -33,6 +34,8 @@ export interface LaunchParams {
    * 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다.
    */
   screen?: StartScreen;
+  /** 초대 링크로 온 방의 코드(room, 숫자 여섯 자리). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다. */
+  room?: string;
   /** 플레이어 차를 AI가 운전(시험·데모). */
   autopilot: boolean;
   /** 시뮬레이션 배속(시험용, 1~8). */
@@ -101,6 +104,7 @@ export function parseLaunchParams(search: string): LaunchParams {
     debug: flag(q, 'debug'),
     autostart: flag(q, 'autostart'),
     screen: pickOne(q.get('screen'), START_SCREENS),
+    room: readInvite(q.get('room') ?? ''),
     autopilot: flag(q, 'autopilot'),
     timeScale: intParam(q.get('timescale'), 1, 8) ?? 1,
     devModel: flag(q, 'devmodel'),
