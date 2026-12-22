@@ -1,0 +1,312 @@
+import { clamp } from '../../core/math';
+import { createRng } from '../../core/rng';
+import { carById, CARS } from '../../data/cars';
+import type { RoomClient, RoomSay } from '../../online/room/client';
+import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
+import type { Contact } from '../../sim/collision/collision';
+import { DriftScore, driftNitro, type DriftEvent } from '../../sim/race/drift';
+import { frameOf } from '../../sim/race/ghostRecorder';
+import { RaceProgress } from '../../sim/race/progress';
+import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
+import { RaceSession, type Entrant } from '../../sim/race/session';
+import { SIM_STEP } from '../../sim/step';
+import type { Track } from '../../sim/track/track';
+import { calibrate } from '../../sim/vehicle/calibrate';
+import { emptyInput, type Assists, type DriverInput } from '../../sim/vehicle/types';
+import { Vehicle, type VehicleEnv } from '../../sim/vehicle/vehicle';
+import { CarPack, type PackRivals } from '../carPack';
+import { coolDown } from '../cooldown';
+import type { RivalEntry } from '../lineup';
+import { LivePoseBuffer } from './livePoseBuffer';
+import { PoseSender } from './poseSender';
+import { roomAi } from './roomAi';
+import { clockStep } from './roomClock';
+import { RoomOrder, type OrderRunner } from './roomOrder';
+
+/** 신호등 다섯 개가 켜지는 시간(초). 레이스와 같다. */
+const LIGHTS_S = 4;
+/** 다 켜진 뒤 꺼지기까지(초). 레이스처럼 판마다 다르되, 방의 시드로 뽑아 모두에게 같다. */
+const HOLD_S = [0.3, 1] as const;
+
+/** 이 PC의 AI 차들(Rivals). */
+export interface RoomAiCars extends PackRivals {
+  readonly list: readonly { id: string; vehicle: Vehicle }[];
+  spawn(entries: readonly RivalEntry[], slots: readonly GridSlot[], seed: number, gripScale: number, devModel?: boolean): void;
+  savePrev(): void;
+}
+
+export interface RoomSessionDeps {
+  /** 이 방의 연결(RoomLink.client). */
+  client: Pick<RoomClient, 'time' | 'state' | 'send' | 'sendPoses' | 'onPoses'>;
+  track: Track;
+  startS: number;
+  gripScale: number;
+  assists: Assists;
+  /** 내 차. 출발 자리에는 여기서 세운다. */
+  car: Vehicle;
+  ai: RoomAiCars;
+  devModel?: boolean;
+  /** 자동 주행(시험 · 데모): 틱마다 조작을 만든다. */
+  drive?: (cars: readonly Vehicle[], input: DriverInput) => void;
+}
+
+/** 틱마다 일어난 일(흔들림 · 소리 · 불꽃 · 알림). 크게 따라잡는 프레임에는 부르지 않는다. */
+export interface RoomEvents {
+  /** 틱 하나가 끝났다. wall = 벽 충격량(0 = 없음). 내 progress의 lapDone · sectorDone도 여기서 읽는다 — 다음 틱이 덮어쓴다. */
+  tick(wall: number, contact: Contact): void;
+  /** 내 차가 AI와 부딪혔다. */
+  pair(impulse: number, contact: Contact): void;
+  drift(event: DriftEvent): void;
+}
+
+/** 한 프레임의 결과. 같은 객체를 고쳐 쓴다. */
+export interface RoomFrame {
+  steps: number;
+  /** 앞 틱과 지금 틱 사이에서 그릴 자리(0~1). */
+  alpha: number;
+  /** 크게 따라잡았다(창을 떠나 있었다). */
+  idle: boolean;
+  /** 트랙 복귀를 했다. idle과 함께, 카메라를 새 자리에 바로 붙일 때다. */
+  recovered: boolean;
+  /** 확정된 드리프트 점수(부스트는 이미 채웠다). */
+  banked: number;
+}
+
+/** 이 판의 사람 하나(출발 자리 차례). */
+export interface RoomRunner extends OrderRunner, Pick<RunnerView, 'id' | 'nick' | 'carId' | 'paint'> {
+  /** 받은 자세. 내 것에는 내가 보낸 표본이 들어 있다. */
+  readonly log: LivePoseBuffer;
+}
+
+/**
+ * 친구 방의 판 하나: 내 차와 이 PC의 AI를 방 시계(clockStep)의 틱만큼 달리게 하고, 내 자세 · 랩 · 결승을 방에 알리고, 친구들의 자세를 모아 순위를 낸다.
+ * 친구 차는 차 묶음에 넣지 않는다 — 서로 통과하고 슬립스트림도 없다.
+ * 화면 · 소리 · 저장은 모른다. 판마다 새로 만들고 끝나면 dispose한다.
+ */
+export class RoomSession {
+  readonly race: RaceSession;
+  readonly pack = new CarPack();
+  readonly drift = new DriftScore();
+  /** 달리는 사람(RaceView.runners 차례)과 그 가운데 내 자리. */
+  readonly runners: readonly RoomRunner[];
+  readonly me: number;
+  /** 사람끼리의 순위 · 간격 · 추월. */
+  readonly order: RoomOrder;
+  /** 앞 틱의 내 차(그림은 여기서 지금 자리로 잇는다). */
+  readonly prev = { x: 0, y: 0, z: 0, yaw: 0 };
+  /** 출발 신호부터 돈 틱. */
+  ticks = 0;
+  private readonly deps: RoomSessionDeps;
+  private readonly env: VehicleEnv;
+  private readonly goAt: number;
+  /** 신호등이 켜지기 시작해 꺼질 때까지(초). */
+  private readonly countdown: number;
+  private readonly sender: PoseSender;
+  private readonly entrant: Entrant;
+  private readonly input = emptyInput();
+  private readonly frame: RoomFrame = { steps: 0, alpha: 0, idle: false, recovered: false, banked: 0 };
+  private readonly unhear: () => void;
+  /** 이번 프레임의 방 시계(tickAt). */
+  private now = -Infinity;
+  private recoverNext = false;
+  /** 알린 랩 수와, 그 랩을 마칠 때까지의 기록(ms). */
+  private laps = 0;
+  private lapsMs = 0;
+  /** 멈췄다고 알린 자리(진행거리 s). */
+  private stoppedS: number | undefined;
+
+  /** race = 출발 소식의 판. 내가 달리는 판이어야 한다. */
+  constructor(race: RaceView, deps: RoomSessionDeps) {
+    const { client, track, startS, gripScale, car, ai } = deps;
+    const { you, room } = client.state();
+    this.deps = deps;
+    this.env = { track, gripScale, assists: deps.assists };
+    this.goAt = race.goAt;
+    this.me = race.runners.findIndex((r) => r.id === you);
+    if (!room || this.me < 0) throw new Error('이 판을 달리는 사람이 아니다');
+    this.countdown = LIGHTS_S + createRng(race.seed).range(...HOLD_S);
+
+    const grid = roomGrid(race.runners.length, race.ai.length, startS, track.length);
+    const mine = grid.humans[this.me]!;
+    car.placeAt(track, mine.s, mine.lateral);
+    car.nitro = 1;
+    ai.spawn(race.ai.map((k) => roomAi(room.code, k, race.aiClass)), grid.ai, race.seed, gripScale, deps.devModel);
+    this.pack.reset(car, ai.list.map((r) => r.vehicle));
+    this.savePrev();
+
+    // 신호등은 방 시계가 켜고 끈다(lightsAt): 세션의 카운트다운은 비워 두어 첫 틱에 바로 출발한다
+    this.race = new RaceSession(track.length, startS, room.config.laps, [
+      { id: 'player', isPlayer: true, s: () => this.stoppedS ?? car.q.s },
+      ...ai.list.map((r) => ({ id: r.id, isPlayer: false, s: () => r.vehicle.q.s })),
+    ], { countdownSeconds: 0, holdSeconds: 0 });
+    this.entrant = this.race.entrants[0]!;
+
+    this.runners = race.runners.map(({ id, nick, carId, paint }, i) => {
+      const log = new LivePoseBuffer();
+      log.push([gridPose(track, startS, carId, grid.humans[i]!)], 0);
+      return { id, nick, carId, paint, log, ms: null, away: false };
+    });
+    this.order = new RoomOrder(this.runners, this.me);
+    this.sender = new PoseSender((bytes) => this.stoppedS === undefined && this.current !== null && client.sendPoses(bytes), race.poseHz);
+    this.unhear = client.onPoses(({ runner, samples }) => {
+      const now = this.tickAt(client.time.now());
+      if (runner !== this.me && this.current && now > -Infinity) this.runners[runner]?.log.push(samples, now);
+    });
+  }
+
+  /** 매 프레임. input = 지금 누르고 있는 조작. */
+  update(input: DriverInput, on?: RoomEvents): RoomFrame {
+    const { deps: { client, ai }, frame, pack, race } = this;
+    const serverNow = client.time.now();
+    const { steps, alpha, idle, lost } = clockStep(serverNow, this.goAt, this.ticks);
+    Object.assign(frame, { steps, alpha, idle, recovered: false, banked: 0 });
+    this.now = this.tickAt(serverNow);
+    if (this.ticks === 0) race.lightsOn = this.lightsAt(-this.now * SIM_STEP);
+    if (lost) this.stop();
+    Object.assign(this.input, idle ? emptyInput() : input);
+    for (let i = 1; i <= steps; i++) {
+      if (i === steps) {
+        this.savePrev();
+        ai.savePrev();
+      }
+      this.tick(idle ? undefined : on);
+    }
+    if (frame.recovered) this.savePrev(); // 옛 자리에서 끌려오지 않게
+    if (idle) pack.nearMisses.length = 0;
+    this.sender.flush(this.ticks);
+    this.follow();
+    this.order.update(Math.max(this.ticks, Math.floor(this.now)));
+    return frame;
+  }
+
+  /** 친구 차를 그릴 틱. 내 차가 앞 틱과 지금 틱 사이에 그려지므로 친구도 그 순간의 자리에 그린다. */
+  get drawTick(): number {
+    return Math.max(0, this.ticks - 1, this.now - 1);
+  }
+
+  /** 내 결승 기록(ms, 아직이면 null). 방이 고쳐 주면 그 값이다. */
+  get ms(): number | null {
+    return this.runners[this.me]!.ms;
+  }
+
+  /** 트랙 복귀(R): 다음 틱에 한다. 달리는 중에만 받는다(출발 전이면 자리를 벗어난다). */
+  requestRecover(): void {
+    this.recoverNext = this.ticks > 0 && this.driving;
+  }
+
+  /**
+   * 이 판을 그만둔다(포기 · 마감 · 30초 넘게 밀림): 방에 한 번 알리고, 차는 천천히 선다. 결승한 뒤에는 아무 일도 없다.
+   * 방을 나갈 때는 leave보다 먼저 부른다 — 달린 거리가 결과표의 차례를 정한다.
+   */
+  stop(): void {
+    if (!this.driving) return;
+    this.sender.flush(this.ticks, true);
+    this.stoppedS = this.deps.car.q.s;
+    this.report({ t: 'stop', distance: this.entrant.progress.distance });
+  }
+
+  dispose(): void {
+    this.unhear();
+  }
+
+  // ── 틱 ──
+
+  private tick(on: RoomEvents | undefined): void {
+    const { deps, pack, race, input, frame } = this;
+    const { car, track } = deps;
+    if (this.recoverNext) {
+      car.recover(track);
+      this.sender.recovered();
+      this.recoverNext = false;
+      frame.recovered = true;
+    }
+    const { driving } = this;
+    if (!driving) coolDown(car, track, input);
+    else deps.drive?.(pack.cars, input);
+    const wall = pack.tick(true, input, this.env, deps.ai, (impulse, contact) => on?.pair(impulse, contact));
+    input.shiftUp = input.shiftDown = false;
+    if (driving) this.scoreDrift(wall > 0, on);
+    this.ticks++;
+    race.update(SIM_STEP);
+    const { progress } = this.entrant;
+    const sample = this.sender.take(this.ticks, car, progress.distance);
+    if (sample) this.runners[this.me]!.log.push([sample], this.ticks);
+    if (progress.lapsDone > this.laps) this.lapDone(progress);
+    on?.tick(wall, pack.wall);
+  }
+
+  /** 드리프트 점수와 부스트 충전. 프레임이 아니라 틱마다 재어 느린 PC도 같은 만큼 받는다. */
+  private scoreDrift(wallHit: boolean, on: RoomEvents | undefined): void {
+    const { deps: { car }, drift, frame } = this;
+    const banked = drift.update(SIM_STEP, car.bodySlipAngle, Math.abs(car.speed), wallHit);
+    if (banked > 0) car.nitro = Math.min(1, car.nitro + driftNitro(banked));
+    frame.banked += banked;
+    if (drift.lastEvent) on?.drift(drift.lastEvent);
+  }
+
+  private lapDone(progress: RaceProgress): void {
+    this.laps = progress.lapsDone;
+    this.lapsMs += progress.lastLapMs!;
+    if (this.laps < this.race.laps) return this.report({ t: 'lap', laps: this.laps, distance: progress.distance });
+    // 세션이 적은 기록은 틱 단위다. 공식 기록은 결승선을 지난 순간을 틱 안에서 보간한 것
+    this.runners[this.me]!.ms = this.entrant.finishedAtMs = this.lapsMs;
+    this.sender.flush(this.ticks, true); // 기록이 자세보다 먼저 닿으면 친구들의 순위가 잠깐 뒤바뀐다
+    this.report({ t: 'finish', ms: this.lapsMs, bestLapMs: progress.bestLapMs! });
+  }
+
+  /** 아직 달리는 중인가(결승도 멈춤도 하지 않았다). */
+  private get driving(): boolean {
+    return this.stoppedS === undefined && this.entrant.finishedAtMs === undefined;
+  }
+
+  // ── 방 ──
+
+  /** 방이 아직 이 판인가. 보고와 자세에는 어느 판의 것인지 적혀 있지 않다. */
+  private get current(): RoomView | null {
+    const { room } = this.deps.client.state();
+    return room?.race?.goAt === this.goAt ? room : null;
+  }
+
+  private report(msg: RoomSay): void {
+    if (this.current?.phase === 'race') this.deps.client.send(msg);
+  }
+
+  /** 방이 아는 기록과 멈춤을 옮긴다. */
+  private follow(): void {
+    const room = this.current;
+    if (!room) return;
+    this.runners.forEach((r, i) => {
+      const { ms, out } = room.race!.runners[i]!;
+      // 방이 받아 주기 전의 내 기록은 내가 안다. 마감을 넘겼다고 하면 없던 것이 된다
+      if (i !== this.me || ms !== null || out) r.ms = ms;
+      // 끊긴 사람(lost)은 제 PC에서 계속 달린다
+      r.away = out || (i === this.me ? this.stoppedS !== undefined : room.seats.find((s) => s.id === r.id)?.away === 'loading');
+    });
+  }
+
+  // ── 시계 ──
+
+  /** 그 서버 시각의 틱(소수, 출발 전이면 음수, 시각을 모르면 -Infinity). */
+  private tickAt(serverNow: number): number {
+    return (serverNow - this.goAt) / (SIM_STEP * 1000);
+  }
+
+  /** 출발까지 left초 남았을 때 켜진 신호등. */
+  private lightsAt(left: number): number {
+    return left > 0 ? clamp(Math.floor(((this.countdown - left) / LIGHTS_S) * 5 + 1e-9), 0, 5) : 0;
+  }
+
+  private savePrev(): void {
+    const { x, y, z, yaw } = this.deps.car;
+    Object.assign(this.prev, { x, y, z, yaw });
+  }
+}
+
+/** 출발 자리에 선 모습(0틱 표본): 그 사람의 첫 자세가 올 때까지 보인다. */
+function gridPose(track: Track, startS: number, carId: string, { s, lateral }: GridSlot): Parameters<LivePoseBuffer['push']>[0][number] {
+  const car = new Vehicle(calibrate(carById(carId) ?? CARS[0]!));
+  car.placeAt(track, s, lateral);
+  const progress = new RaceProgress(track.length, startS);
+  progress.reset(car.q.s);
+  return { tick: 0, frame: frameOf(car), distance: Math.fround(progress.distance), flags: 0 };
+}

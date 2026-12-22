@@ -1,0 +1,464 @@
+import { Scene } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { carById, CARS } from '../../data/cars';
+import { COAST_CIRCUIT } from '../../data/tracks/coast';
+import type { RoomPoses, RoomSay, RoomState } from '../../online/room/client';
+import { decodePoses, POSE_RECOVERED, type PoseSample } from '../../online/room/poseCodec';
+import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
+import { AiDriver } from '../../sim/ai/driver';
+import { buildRacingLine } from '../../sim/ai/racingLine';
+import { driftNitro } from '../../sim/race/drift';
+import { frameOf } from '../../sim/race/ghostRecorder';
+import { SIM_STEP } from '../../sim/step';
+import { buildTrack } from '../../sim/track/track';
+import { calibrate } from '../../sim/vehicle/calibrate';
+import { emptyInput, FULL_ASSISTS, type DriverInput } from '../../sim/vehicle/types';
+import { Vehicle } from '../../sim/vehicle/vehicle';
+import { Rivals } from '../Rivals';
+import { RoomSession, type RoomEvents } from './roomSession';
+
+// 실사 모델은 받지 않는다(직접 만든 차체로 선다)
+vi.mock('../../render/car/modelCar', async (orig) => ({
+  ...(await orig<typeof import('../../render/car/modelCar')>()),
+  loadCarTemplate: () => new Promise(() => {}),
+}));
+
+const track = buildTrack(COAST_CIRCUIT.layout);
+const line = buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
+const { startS } = COAST_CIRCUIT;
+const GO = 1_800_000_000_000;
+const TICK = SIM_STEP * 1000;
+const PLAYERS = ['porsche-911-gt3-rs', CARS[3]!.id, CARS[7]!.id];
+/** 방 시계가 그 틱에 막 들어섰을 때(부동소수 오차를 피해 조금 뒤). */
+const at = (tick: number): number => GO + tick * TICK + 0.01;
+
+interface Setup { you?: number; laps?: number; ai?: number[]; humans?: number; poseHz?: number; auto?: boolean; pace?: number; seed?: number }
+
+/** 방 하나와 그 방을 보는 한 PC. 시각은 시험이 민다. */
+class Pc {
+  now = GO - 7000;
+  readonly sent: { tick: number; msg: RoomSay }[] = [];
+  readonly poses: { tick: number; samples: PoseSample[] }[] = [];
+  /** 보낸 차례 그대로(자세는 마지막 틱). */
+  readonly wire: string[] = [];
+  open = true;
+  state: RoomState;
+  readonly race: RaceView;
+  readonly car: Vehicle;
+  readonly ai = new Rivals(new Scene(), track, line);
+  readonly session: RoomSession;
+  private hear: (poses: RoomPoses) => void = () => {};
+
+  constructor({ you = 0, laps = 1, ai = [], humans = 2, poseHz = 10, auto = false, pace = 0.97, seed = 5 }: Setup = {}) {
+    const runners = PLAYERS.slice(0, humans).map((carId, i): RunnerView => ({ id: 11 + i, nick: `p${i}`, carId, paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
+    this.race = { goAt: GO, seed, poseHz, runners, ai, aiClass: 'S', deadlineMs: null };
+    const seats = runners.map(({ id }) => ({ id, away: null, lost: false }));
+    const room = { code: '482913', phase: 'race', config: { trackId: 'coast', laps }, seats, race: this.race } as unknown as RoomView;
+    this.state = { link: { at: 'on' }, you: 11 + you, room };
+    this.car = new Vehicle(calibrate(carById(PLAYERS[you]!)!));
+    this.car.nitro = 0.3; // 앞 판에서 쓰던 차
+    const driver = new AiDriver(track, line, this.car, { pace, seed: 99, gripScale: 1 });
+    this.session = new RoomSession(this.race, {
+      client: {
+        time: { now: () => this.now } as never,
+        state: () => this.state,
+        send: (msg) => {
+          this.sent.push({ tick: this.session.ticks, msg });
+          this.wire.push(msg.t);
+          return true;
+        },
+        sendPoses: (bytes) => {
+          if (!this.open) return false;
+          const samples = decodePoses(bytes)!;
+          this.poses.push({ tick: this.session.ticks, samples });
+          this.wire.push(`${samples.at(-1)!.tick}`);
+          return true;
+        },
+        onPoses: (fn) => {
+          this.hear = fn;
+          return () => (this.hear = () => {});
+        },
+      },
+      track, startS, gripScale: 1, assists: FULL_ASSISTS, car: this.car, ai: this.ai,
+      ...(auto ? { drive: (cars, input) => driver.update(SIM_STEP, cars, input) } : {}),
+    });
+  }
+  /** from 틱부터 to 틱까지 frame틱마다 그린다. */
+  drive(to: number, frame: number | (() => number) = 2, input: DriverInput = emptyInput(), on?: RoomEvents): void {
+    let tick = Math.max(0, this.session.ticks);
+    while (tick < to) {
+      tick = Math.min(to, tick + (typeof frame === 'number' ? frame : frame()));
+      this.now = at(tick);
+      this.session.update(input, on);
+    }
+  }
+  /** 방이 바뀐다. */
+  room(change: Partial<RoomView>, runner?: [index: number, change: Partial<RunnerView>]): void {
+    const race = { ...this.state.room!.race!, ...change.race };
+    if (runner) race.runners = race.runners.map((r, i) => (i === runner[0] ? { ...r, ...runner[1] } : r));
+    this.state = { ...this.state, room: { ...this.state.room!, ...change, race } };
+  }
+  /** 친구의 자세가 닿는다. */
+  receive(runner: number, samples: PoseSample[]): void {
+    this.hear({ runner, samples });
+  }
+  get samples(): PoseSample[] {
+    return this.poses.flatMap((p) => p.samples);
+  }
+  reports(t: RoomSay['t']): { tick: number; msg: RoomSay }[] {
+    return this.sent.filter(({ msg }) => msg.t === t);
+  }
+}
+
+const bits = (v: Vehicle): number[] => [v.x, v.y, v.z, v.yaw, v.vx, v.vz, v.yawRate, v.rpm, v.nitro, v.speed];
+const gas: DriverInput = { ...emptyInput(), throttle: 1 };
+/** 그 자리에 서 있거나 달리는 친구의 표본. */
+const sample = (tick: number, v: Vehicle, distance: number): PoseSample => ({ tick, frame: frameOf(v), distance, flags: 0 });
+
+describe('RoomSession — 출발', () => {
+  it('신호등은 방 시계가 켜고, 정확히 GO에 꺼진다. 그 순간부터 틱을 세고 경기 시각은 0에서 시작한다', () => {
+    const pc = new Pc();
+    const { session } = pc;
+    const lights = new Set<number>();
+    for (pc.now = GO - 7000; pc.now < GO; pc.now += 10) {
+      session.update(gas);
+      lights.add(session.race.lightsOn);
+      expect(session.race.phase).toBe('countdown');
+    }
+    expect([...lights]).toEqual([0, 1, 2, 3, 4, 5]);
+    pc.now = GO - 0.001;
+    session.update(gas);
+    expect([session.race.lightsOn, session.ticks, pc.car.speed]).toEqual([5, 0, 0]);
+    pc.now = at(1);
+    session.update(gas);
+    expect(session.race).toMatchObject({ phase: 'racing', lightsOn: 0, timeMs: TICK });
+    expect(session.race.entrants[0]!.progress.lapTimeMs).toBe(TICK);
+    expect(session.ticks).toBe(1);
+  });
+
+  it('다섯 개가 켜져 있는 시간은 판마다 다르되 모두의 화면에서 같다', () => {
+    const allOnAt = (you: number, seed: number): number => {
+      const pc = new Pc({ you, seed });
+      for (pc.now = GO - 7000; pc.now < GO; pc.now += 5) {
+        pc.session.update(gas);
+        if (pc.session.race.lightsOn === 5) return GO - pc.now;
+      }
+      return 0;
+    };
+    const holds = [1, 2, 3, 4].map((seed) => allOnAt(0, seed));
+    expect(holds).toEqual([1, 2, 3, 4].map((seed) => allOnAt(1, seed)));
+    expect(new Set(holds).size).toBeGreaterThan(2);
+    for (const ms of holds) expect(ms).toBeGreaterThanOrEqual(295);
+    for (const ms of holds) expect(ms).toBeLessThanOrEqual(1005);
+  });
+
+  it('모두가 같은 출발 자리와 같은 AI를 본다: 내 자리는 내 차가, 남의 자리는 받은 것이 없어도 그 사람의 차가 서 있다', () => {
+    const [a, b] = [new Pc({ you: 0, ai: [0, 2, 5] }), new Pc({ you: 1, ai: [0, 2, 5] })];
+    expect(a.ai.list.map((r) => [r.spec.id, r.driver, r.paint, ...bits(r.vehicle)])).toEqual(b.ai.list.map((r) => [r.spec.id, r.driver, r.paint, ...bits(r.vehicle)]));
+    expect(a.ai.list.every((r) => r.spec.carClass === 'S')).toBe(true);
+    const out = {} as Parameters<(typeof a.session.runners)[0]['log']['poseAt']>[1];
+    a.session.runners[1]!.log.poseAt(0, out);
+    expect([out.x, out.z]).toEqual([b.car.x, b.car.z]);
+    expect(a.session.runners[1]!.log.distanceAt(0)).toBeCloseTo(-26, 0);
+    expect(a.car.nitro).toBe(1);
+  });
+
+  it('AI의 달리기는 방의 시드를 따른다', () => {
+    const run = (seed: number): number[][] => {
+      const pc = new Pc({ ai: [0, 2], seed });
+      pc.drive(1800);
+      return pc.ai.list.map((r) => bits(r.vehicle));
+    };
+    expect(run(5)).not.toEqual(run(6));
+  });
+
+  it('이 판을 달리지 않는 사람에게는 만들지 않는다', () => {
+    expect(() => new Pc({ you: 2, humans: 2 })).toThrow();
+  });
+});
+
+describe('RoomSession — 틱', () => {
+  it('화면을 어떻게 나눠 그리든 같은 틱의 내 차와 AI는 비트까지 같다', () => {
+    const run = (frame: number | (() => number)): number[][] => {
+      const pc = new Pc({ ai: [0, 1, 2, 3], auto: true });
+      pc.drive(1800, frame);
+      return [pc.car, ...pc.ai.list.map((r) => r.vehicle)].map(bits);
+    };
+    let k = 0;
+    const smooth = run(2);
+    expect(run(1)).toEqual(smooth);
+    expect(run(() => [1, 5, 30, 2, 17][k++ % 5]!)).toEqual(smooth);
+    expect(smooth[0]![9]).toBeGreaterThan(20);
+  });
+
+  it('친구 차와는 부딪히지도, 그 뒤에서 바람을 타지도 않는다', () => {
+    const run = (friend: boolean): { me: number[]; slip: number } => {
+      const pc = new Pc({ auto: true });
+      let slip = 0;
+      for (let t = 2; t <= 1200; t += 2) {
+        pc.drive(t);
+        // 친구가 늘 내 5m 앞에 있다
+        const ahead = Object.assign(new Vehicle(pc.car.params), { x: pc.car.x + Math.sin(pc.car.yaw) * 5, y: pc.car.y, z: pc.car.z + Math.cos(pc.car.yaw) * 5, yaw: pc.car.yaw, speed: pc.car.speed });
+        if (friend && t % 8 === 0) pc.receive(1, [sample(t, ahead, t)]);
+        slip = Math.max(slip, pc.session.pack.slip);
+      }
+      return { me: bits(pc.car), slip };
+    };
+    expect(run(true)).toEqual(run(false));
+    expect(run(true).slip).toBe(0);
+  });
+
+  it('늦게 들어오면 그 순간의 틱부터 달린다: 밀린 동안은 조작이 없던 것으로 하고, AI는 제때 와서 가만히 있던 PC와 똑같이 가 있다', () => {
+    const late = new Pc({ ai: [0, 1, 2] }), onTime = new Pc({ ai: [0, 1, 2] });
+    onTime.drive(1200);
+    late.now = at(1200);
+    const events = { tick: vi.fn(), pair: vi.fn(), drift: vi.fn() };
+    expect(late.session.update(gas, events)).toMatchObject({ steps: 1200, idle: true });
+    expect([late.car, ...late.ai.list.map((r) => r.vehicle)].map(bits)).toEqual([onTime.car, ...onTime.ai.list.map((r) => r.vehicle)].map(bits));
+    expect(late.ai.list[0]!.vehicle.speed).toBeGreaterThan(30);
+    expect(events.tick).not.toHaveBeenCalled();
+    expect(events.pair).not.toHaveBeenCalled();
+    expect(late.samples.map((s) => s.tick)).toEqual([1152, 1160, 1168, 1176, 1184, 1192, 1200]);
+    late.drive(1320, 2, gas, events);
+    expect(late.car.speed).toBeGreaterThan(5);
+    expect(events.tick).toHaveBeenCalledTimes(120);
+  });
+
+  it('0.25초까지 밀린 프레임은 누르던 조작 그대로 돈다', () => {
+    const [slow, fast] = [new Pc(), new Pc()];
+    slow.drive(600, 30, gas);
+    fast.drive(600, 1, gas);
+    expect(bits(slow.car)).toEqual(bits(fast.car));
+    expect(slow.car.speed).toBeGreaterThan(20);
+  });
+
+  it('30초 넘게 밀리면 더 달리지 않고 멈췄다고 한 번 알린다. 친구들의 순위는 계속 낸다', () => {
+    const pc = new Pc();
+    pc.drive(600, 2, gas);
+    pc.receive(1, [sample(600, pc.car, -20)]);
+    const { x } = pc.car, { distance } = pc.session.race.entrants[0]!.progress;
+    for (let k = 0; k < 5; k++) {
+      pc.now = at(600 + 3601 + k * 2);
+      expect(pc.session.update(gas).steps).toBe(0);
+    }
+    expect(pc.car.x).toBe(x);
+    expect(pc.reports('stop')).toEqual([{ tick: 600, msg: { t: 'stop', distance } }]);
+    expect(pc.samples.at(-1)!.tick).toBe(600);
+    expect(pc.session.order.order).toEqual([0, 1]);
+    pc.now = at(4300);
+    pc.receive(1, [sample(4296, pc.car, 2000)]);
+    pc.session.update(gas);
+    expect(pc.session.order.order).toEqual([1, 0]);
+  });
+
+  it('앞 틱의 자리를 남긴다(그림은 그 사이를 잇는다). 친구 차를 그릴 틱도 그 순간이다', () => {
+    const pc = new Pc(), one = new Pc();
+    one.drive(599, 1, gas);
+    const { x, y, z, yaw } = one.car;
+    pc.drive(596, 1, gas);
+    pc.now = GO + 600.5 * TICK;
+    const frame = pc.session.update(gas);
+    expect(frame.steps).toBe(4);
+    expect(frame.alpha).toBeCloseTo(0.5, 3);
+    expect(pc.session.prev).toEqual({ x, y, z, yaw });
+    expect(pc.session.drawTick).toBeCloseTo(599.5, 3);
+  });
+
+  it('트랙 복귀는 다음 틱에 하고 그 뒤의 표본에 표시한다. 출발 전에 누른 것은 듣지 않는다', () => {
+    const pc = new Pc();
+    const grid = pc.car.q.lateral;
+    pc.session.requestRecover();
+    pc.drive(2);
+    expect(pc.car.q.lateral).toBeCloseTo(grid, 6);
+    pc.drive(601, 2, gas);
+    pc.session.requestRecover();
+    pc.now = at(603);
+    const frame = pc.session.update(gas);
+    expect(frame.recovered).toBe(true);
+    expect(pc.car.speed).toBeLessThan(1);
+    const { x, z } = pc.car;
+    expect(pc.session.prev).toMatchObject({ x, z });
+    pc.now = at(605);
+    expect(pc.session.update(gas).recovered).toBe(false);
+    pc.drive(700, 2, gas);
+    expect(pc.samples.filter((s) => s.flags & POSE_RECOVERED).map((s) => s.tick)).toEqual([608]);
+  });
+
+  it('드리프트 점수가 확정되면 부스트가 차고, 그 프레임에 알린다', () => {
+    const pc = new Pc(), drift = vi.fn();
+    pc.drive(240, 2, gas);
+    pc.car.nitro = 0.2;
+    const event = { kind: 'bank' } as never;
+    vi.spyOn(pc.session.drift, 'update').mockImplementationOnce(() => 0).mockImplementationOnce(() => {
+      pc.session.drift.lastEvent = event;
+      return 900;
+    });
+    pc.now = at(242);
+    expect(pc.session.update(gas, { tick() {}, pair() {}, drift }).banked).toBe(900);
+    expect(pc.car.nitro).toBeCloseTo(0.2 + driftNitro(900), 6);
+    expect(drift.mock.calls).toEqual([[event]]);
+  });
+
+  it('AI와 부딪히면 알린다. 스쳐 앞지른 것은 크게 따라잡는 동안의 것만 버린다', () => {
+    const pc = new Pc({ ai: [0] });
+    pc.drive(240);
+    const rival = pc.ai.list[0]!.vehicle;
+    rival.placeAt(track, pc.car.q.s + 6, pc.car.q.lateral);
+    pc.car.setSpeed(20);
+    const pair = vi.fn();
+    pc.drive(300, 2, gas, { tick() {}, pair, drift() {} });
+    expect(pair).toHaveBeenCalled();
+    const event = { index: 0, gap: 1, relSpeed: 5, speed: 40, side: 'left' } as const;
+    pc.session.pack.nearMisses.push(event);
+    pc.drive(302);
+    expect(pc.session.pack.nearMisses).toContain(event);
+    pc.drive(402, 100);
+    expect(pc.session.pack.nearMisses).toEqual([]);
+  });
+});
+
+describe('RoomSession — 랩과 결승', () => {
+  /** 2랩을 끝까지 달리고, 10초 더 간 뒤의 보내는 차례(24틱마다)까지. */
+  const full = (() => {
+    const pc = new Pc({ laps: 2, poseHz: 5, auto: true, pace: 0.95 });
+    let laps = 0;
+    const on: RoomEvents = {
+      tick: () => {
+        if (pc.session.race.entrants[0]!.progress.lapDone && pc.session.race.phase === 'racing') laps++;
+      },
+      pair() {}, drift() {},
+    };
+    while (pc.session.race.phase !== 'finished' && pc.session.ticks < 40_000) pc.drive(pc.session.ticks + 3, 3, gas, on);
+    const finishTick = pc.reports('finish')[0]!.tick;
+    const end = Math.ceil((finishTick + 1200) / 24) * 24;
+    pc.drive(end, 3, gas, on);
+    return { pc, finishTick, end, laps };
+  })();
+
+  it('마지막 전 랩은 lap으로, 마지막은 finish로 한 번씩 알린다. 기록은 틱 안에서 보간한 값이다', () => {
+    const { pc, finishTick, laps } = full;
+    expect(pc.sent.map(({ msg }) => msg.t)).toEqual(['lap', 'finish']);
+    const [lap, finish] = pc.sent.map(({ msg }) => msg) as [Extract<RoomSay, { t: 'lap' }>, Extract<RoomSay, { t: 'finish' }>];
+    expect(lap.laps).toBe(1);
+    expect(lap.distance).toBeCloseTo(track.length, -1);
+    expect(laps).toBe(1);
+    expect(finish.ms).toBeGreaterThan((finishTick - 1) * TICK);
+    expect(finish.ms).toBeLessThanOrEqual(finishTick * TICK);
+    expect(finish.ms % TICK).not.toBeCloseTo(0, 3);
+    expect(finish.bestLapMs).toBeGreaterThan(finish.ms * 0.4);
+    expect(finish.bestLapMs).toBeLessThan(finish.ms / 2);
+    expect(pc.session.ms).toBe(finish.ms);
+    expect(pc.session.race.entrants[0]!.finishedAtMs).toBe(finish.ms);
+  });
+
+  it('결승까지의 자세를 모두 보낸 뒤에 기록을 알리고, 결승한 뒤에도 자세를 계속 보내며 천천히 선다', () => {
+    const { pc, finishTick, end } = full;
+    const k = pc.wire.indexOf('finish');
+    expect(finishTick % 24).toBeGreaterThan(8 + 3); // 보낼 차례가 아닐 때 들어온 판이라야 볼 것이 있다
+    expect(Number(pc.wire[k - 1])).toBe(Math.floor(finishTick / 8) * 8);
+    expect(pc.samples.map((s) => s.tick)).toEqual(Array.from({ length: end / 8 }, (_, i) => (i + 1) * 8));
+    expect(Math.abs(pc.car.speed)).toBeLessThan(0.5);
+    expect(pc.car.q.lateral).toBeGreaterThan(2);
+  });
+
+  it('방이 다른 기록을 주면 그것을 쓰고, 마감을 넘겼다고 하면 기록이 없다', () => {
+    const { pc } = full;
+    pc.room({}, [0, { ms: 123_456 }]);
+    pc.drive(pc.session.ticks + 2);
+    expect(pc.session.ms).toBe(123_456);
+    pc.room({}, [0, { ms: null, out: true }]);
+    pc.drive(pc.session.ticks + 2);
+    expect(pc.session.ms).toBeNull();
+    expect(pc.session.runners[0]!.away).toBe(true);
+  });
+
+  it('그만두면 달린 거리를 한 번 알리고 천천히 선다. 그 뒤로는 자세도 결승도 알리지 않는다', () => {
+    const pc = new Pc({ auto: true });
+    while (pc.session.race.entrants[0]!.progress.distance < track.length - 60) pc.drive(pc.session.ticks + 2);
+    pc.session.stop();
+    pc.session.stop();
+    const { ticks } = pc.session, sent = pc.poses.length;
+    const { distance } = pc.session.race.entrants[0]!.progress;
+    pc.drive(ticks + 1200);
+    expect(pc.sent).toEqual([{ tick: ticks, msg: { t: 'stop', distance } }]);
+    expect(pc.poses.length).toBe(sent);
+    expect(pc.samples.at(-1)!.tick).toBeGreaterThan(ticks - 8);
+    expect(pc.session.race.phase).toBe('racing');
+    expect(pc.car.q.s).toBeLessThan(track.length / 2);
+    expect(Math.abs(pc.car.speed)).toBeLessThan(0.5);
+    expect(pc.session.runners[0]!.away).toBe(true);
+  });
+
+  it('결승한 뒤의 그만두기는 아무것도 알리지 않는다', () => {
+    const { pc } = full;
+    const before = pc.sent.length;
+    pc.session.stop();
+    expect(pc.sent.length).toBe(before);
+  });
+});
+
+describe('RoomSession — 친구들', () => {
+  it('받은 자세로 순위를 내고, 방의 기록과 멈춤을 따른다. 끊긴 사람은 멈춘 것이 아니다', () => {
+    const pc = new Pc({ humans: 3 });
+    const { session } = pc;
+    const friend = (k: number, m: number): void => pc.receive(k, [sample(session.ticks, pc.car, m)]);
+    for (let t = 8; t <= 240; t += 8) {
+      pc.drive(t);
+      friend(1, t / 4);
+      friend(2, t / 2);
+    }
+    pc.receive(0, [sample(248, pc.car, 999)]); // 내 자리의 자세는 내가 안다
+    pc.drive(242);
+    expect(session.order.order).toEqual([2, 1, 0]);
+    expect(session.order.rankOf(session.me)).toBe(3);
+    expect(session.runners.map((r) => r.nick)).toEqual(['p0', 'p1', 'p2']);
+
+    pc.room({ seats: pc.state.room!.seats.map((s, i) => ({ ...s, lost: i === 1, away: i === 2 ? 'loading' as const : null })) }, [1, { ms: 1900 }]);
+    pc.drive(250);
+    expect(session.runners.map((r) => [r.ms, r.away])).toEqual([[null, false], [1900, false], [null, true]]);
+    expect(session.order.order).toEqual([1, 2, 0]);
+    pc.room({ seats: [] }, [2, { out: true }]);
+    pc.drive(252);
+    expect(session.runners[2]!.away).toBe(true);
+  });
+
+  it('방이 다른 판으로 넘어갔으면 보고도 자세도 보내지 않고, 그 판의 자세를 받지 않는다', () => {
+    const pc = new Pc({ auto: true });
+    pc.drive(240);
+    const poses = pc.poses.length, { lastTick } = pc.session.runners[1]!.log;
+    pc.room({ race: { ...pc.race, goAt: GO + 60_000 } });
+    pc.receive(1, [sample(240, pc.car, 60)]);
+    pc.drive(480);
+    pc.session.stop();
+    expect([pc.poses.length, pc.sent.length, pc.session.runners[1]!.log.lastTick]).toEqual([poses, 0, lastTick]);
+  });
+
+  it('서버 시각을 모르는 동안에는 자세를 받지 않고 기다린다', () => {
+    const pc = new Pc();
+    pc.now = -Infinity;
+    pc.receive(1, [sample(8, pc.car, 1)]);
+    expect(pc.session.update(gas)).toMatchObject({ steps: 0, idle: false });
+    expect([pc.session.race.lightsOn, pc.session.drawTick, pc.session.runners[1]!.log.lastTick]).toEqual([0, 0, 0]);
+  });
+
+  it('끊긴 동안에도 계속 달리고, 이어지면 그때부터 자세를 보낸다', () => {
+    const pc = new Pc();
+    pc.drive(240, 2, gas);
+    pc.open = false;
+    pc.drive(480, 2, gas);
+    pc.open = true;
+    pc.drive(600, 2, gas);
+    expect(pc.session.ticks).toBe(600);
+    const ticks = pc.samples.map((s) => s.tick);
+    expect(ticks.filter((t) => t > 240 && t <= 472)).toEqual([]);
+    expect(ticks.filter((t) => t > 480).length).toBe(15);
+  });
+
+  it('버리면 더 받지 않는다', () => {
+    const pc = new Pc();
+    pc.drive(8);
+    pc.session.dispose();
+    pc.receive(1, [sample(8, pc.car, 1)]);
+    expect(pc.session.runners[1]!.log.lastTick).toBe(0);
+  });
+});
