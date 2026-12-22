@@ -81,7 +81,7 @@ console.log(`앉았다: ${bots.map((b) => b.account.nick).join(' · ')}`);
 const NO = {
   unready: '준비하지 않은 사람이 있다',
   build: '게임 버전이 다른 사람이 있다(모두 새로 고친다)',
-  class: '차가 방의 등급과 다르다',
+  class: '차가 방의 등급 제한에 걸린다',
   budget: '방 서버의 오늘 한도가 다 찼다',
   alone: '같이 달릴 사람이 없다',
 };

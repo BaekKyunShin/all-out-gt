@@ -73,14 +73,13 @@ describe('출발', () => {
     expect(b.view().race!.runners.map((r) => r.id)).toEqual([4, 1, 3]);
   });
 
-  it('AI 등급은 방 설정의 것, 자유면 방장 차의 것', () => {
-    const seats = [seat(1, { carClass: 'B' }), seat(2)];
-    const free = bench(lined([1, 2], { seats }));
-    free.start(1);
-    expect(free.view().race!.aiClass).toBe('B');
-    const fixed = bench(lined([1, 2], { config: { ...CONFIG, carClass: 'S' } }));
-    fixed.start(1);
-    expect(fixed.view().race!.aiClass).toBe('S');
+  it('AI 등급은 방장 차의 것이다(제한이 있어도 — 더 높은 등급을 고를 수 있는 방이라도)', () => {
+    const seats = [seat(1, { carClass: 'B' }), seat(2, { carClass: 'A' })];
+    for (const classes of [null, ['A', 'B']]) {
+      const b = bench(lined([1, 2], { seats, config: { ...CONFIG, classes } }));
+      b.start(1);
+      expect(b.view().race!.aiClass).toBe('B');
+    }
   });
 
   it('모두의 준비를 풀고, 유휴를 다시 센다', () => {
@@ -111,7 +110,7 @@ describe('출발을 거절함', () => {
     return sends(fx);
   };
   const says = (why: string) => [['c1', { t: 'no', why }]];
-  const A = { ...CONFIG, carClass: 'A' };
+  const UP_TO_A = { ...CONFIG, classes: ['A', 'B'] };
 
   it('unready: 방장이 본 아직인 사람과 지금이 다르면(차례는 상관없다)', () => {
     const some = () => bench(lined([1, 2, 3, 4], {}, [conn(1), conn(2, { ready: true }), conn(3), conn(4)]));
@@ -144,10 +143,12 @@ describe('출발을 거절함', () => {
     expect(no(bench(lined([1, 2], { ai: [0, 1] }, [conn(1), conn(2)])), 1, [2])).toStrictEqual(says('alone'));
   });
 
-  it('class: 정한 등급과 다른 차가 있으면(방장 차도 본다). 달리지 않는 사람의 차는 보지 않는다', () => {
-    expect(no(bench(lined([1, 2], { config: A, seats: [seat(1), seat(2, { carClass: 'A' })] })), 1)).toStrictEqual(says('class'));
-    const b = bench(lined([1, 2, 3], { config: { ...CONFIG, carClass: 'S' }, seats: [seat(1), seat(2), seat(3, { carClass: 'A' })] }, [conn(1), conn(2, { ready: true }), conn(3)]));
-    expect(heard(b.start(1, [3]))).toContain('all:go');
+  it('class: 제한에 걸리는 차가 있으면(방장 차도 본다). 달리지 않는 사람의 차는 보지 않는다', () => {
+    const room = (...classes: string[]) =>
+      bench(lined([1, 2, 3], { config: UP_TO_A, seats: classes.map((carClass, i) => seat(i + 1, { carClass })) }, [conn(1), conn(2, { ready: true }), conn(3)]));
+    expect(no(room('S', 'A', 'B'), 1, [3])).toStrictEqual(says('class'));
+    expect(no(room('A', 'S', 'B'), 1, [3])).toStrictEqual(says('class'));
+    expect(heard(room('A', 'B', 'S').start(1, [3]))).toContain('all:go');
   });
 
   it('build: 달릴 사람의 버전이 섞이면. 달리지 않는 사람의 버전은 보지 않는다', () => {
@@ -161,7 +162,7 @@ describe('출발을 거절함', () => {
   });
 
   it('여럿이 겹치면 방장이 바로 풀 수 있는 것부터: unready → alone → class → build → budget', () => {
-    const wrong = { config: A, seats: [seat(1), seat(2)] };
+    const wrong = { config: UP_TO_A, seats: [seat(1), seat(2)] };
     const barred = { barred: true };
     expect(no(bench(lined([1, 2], wrong, [conn(1), conn(2, { build: '3.2' })])), 1, [], barred)).toStrictEqual(says('unready'));
     expect(no(bench(lined([1, 2], wrong, [conn(1), conn(2, { build: '3.2' })])), 1, [2], barred)).toStrictEqual(says('alone'));

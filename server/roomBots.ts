@@ -7,6 +7,7 @@ import { httpApi, type Api } from '../src/online/api';
 import { RoomClient, type RoomSocket } from '../src/online/room/client';
 import { LAPS_MAX } from '../src/online/room/parse';
 import { encodePoses, POSE_MAX, POSE_TICKS, type PoseSample } from '../src/online/room/poseCodec';
+import { canDrive } from '../src/online/room/protocol';
 import type { RaceView, RoomConfig, RoomView, SeatView } from '../src/online/room/protocol';
 import { raceCapMs, type CarPick } from '../src/online/room/state';
 import { ROOM_BUILD } from '../src/online/room/version';
@@ -293,18 +294,18 @@ export function aiRun({ trackId, weather, laps }: RoomConfig, carId: string, slo
 export function roomConfig(trackId: string, laps: number): RoomConfig {
   if (!trackById(trackId)) throw new Error(`없는 트랙이다: ${trackId}(${TRACKS.map((t) => t.id).join(' · ')} 가운데 하나)`);
   if (!Number.isInteger(laps) || laps < 1 || laps > LAPS_MAX) throw new Error(`랩 수는 1~${LAPS_MAX}다`);
-  return { trackId, laps, timeOfDay: 'day', weather: 'clear', carClass: null };
+  return { trackId, laps, timeOfDay: 'day', weather: 'clear', classes: null };
 }
 
-/** k번째 봇의 차. 방이 등급을 정했으면 그 등급에서 고른다. */
-export function carOf(k: number, carClass: string | null): CarPick {
-  const pool = CARS.filter((c) => carClass === null || c.carClass === carClass);
+/** k번째 봇의 차. 방이 고를 수 있는 등급을 정했으면 거기서 고른다. */
+export function carOf(k: number, classes: RoomConfig['classes']): CarPick {
+  const pool = CARS.filter((c) => canDrive(classes, c.carClass));
   const car = pool[(k * 7) % pool.length]!; // 같은 차가 되도록 겹치지 않게
   return { carId: car.id, paint: null, carClass: car.carClass };
 }
 
 /**
- * 대기실에 올 때마다 잠깐 뒤에 준비한다(사람처럼 저마다 조금 늦게). 등급이 바뀌었으면 차도 바꾼다.
+ * 대기실에 올 때마다 잠깐 뒤에 준비한다(사람처럼 저마다 조금 늦게). 등급 제한에 걸리면 차도 바꾼다.
  * boss면 제가 방장일 때 모두 준비하는 대로 출발시킨다.
  */
 export function keepRacing(bot: RoomBot, k: number, boss = false): void {
@@ -317,8 +318,8 @@ export function keepRacing(bot: RoomBot, k: number, boss = false): void {
       const others = room.seats.filter((s) => s.id !== seat.id && !s.lost);
       if (boss && others.length > 0 && others.every((s) => s.ready)) bot.start();
     } else if (!seat.ready) {
-      const { carClass } = room.config;
-      if (carClass !== null && carClass !== seat.carClass) bot.client.send({ t: 'car', ...carOf(k, carClass) });
+      const { classes } = room.config;
+      if (!canDrive(classes, seat.carClass)) bot.client.send({ t: 'car', ...carOf(k, classes) });
       bot.ready();
     }
   };

@@ -72,7 +72,7 @@ function checkRoom({ core, conns }: Room): void {
     const seat = seats.find((s) => s.id === c.id);
     must(seat !== undefined, '이어진 연결에 자리가 없다');
     must(seat.lostAt === null, '이어진 사람이 끊긴 것으로 적혀 있다');
-    must(!c.ready || (c.id !== core.hostId && c.away !== 'garage' && (config.carClass ?? seat.carClass) === seat.carClass), '준비할 수 없는 사람이 준비했다');
+    must(!c.ready || (c.id !== core.hostId && c.away !== 'garage' && (config.classes?.includes(seat.carClass) ?? true)), '준비할 수 없는 사람이 준비했다');
   }
   if (phase === 'lobby') {
     must(race === null && results === null && core.resultsUntil === null, '대기실에 지난 판이 남았다');
@@ -158,8 +158,8 @@ function checkForward(old: RoomCore, core: RoomCore): void {
 const OPEN = new Set([
   't', 'you', 'resume', 'now', 'room', 'race', 'id', 'nick', 'text', 'what', 'ms', 'deadlineMs', 'c', 's', 'why', // ServerMsg
   'code', 'hostId', 'phase', 'raceNo', 'config', 'seats', 'grid', 'ai', 'results', // RoomView
-  'trackId', 'laps', 'timeOfDay', 'weather', 'carClass', // RoomConfig
-  'carId', 'paint', 'wins', 'ready', 'away', 'pct', 'lost', 'build', // SeatView
+  'trackId', 'laps', 'timeOfDay', 'weather', 'classes', // RoomConfig
+  'carId', 'paint', 'carClass', 'wins', 'ready', 'away', 'pct', 'lost', 'build', // SeatView
   'goAt', 'seed', 'poseHz', 'runners', 'aiClass', 'bestLapMs', 'out', 'rank', // RaceView · RunnerView · ResultRow
 ]);
 /** 시험의 토큰과 해시는 이 글자로 시작한다. */
@@ -449,7 +449,7 @@ const racer = (w: World): Conn | undefined =>
   (w.rng.chance(0.9) ? pickOf(w, w.room.conns.filter((c) => w.room.core.race?.runners.some((r) => r.id === c.id && running(r)))) : anyone(w));
 
 const newResume = (w: World): Resume => { const n = w.next(); return { token: `${TOKEN}${n}`, hash: `${HASH}${n}` }; };
-const carOf = ({ rng }: World): CarPick => ({ carId: rng.pick(['car-a', 'car-b', 'car-c']), paint: rng.pick([null, 0x2366c4, 0, -0]), carClass: rng.chance(0.85) ? 'S' : 'A' });
+const carOf = ({ rng }: World): CarPick => ({ carId: rng.pick(['car-a', 'car-b', 'car-c']), paint: rng.pick([null, 0x2366c4, 0, -0]), carClass: rng.pick(['S', 'A', 'A', 'B', 'B', 'B']) });
 const buildOf = ({ rng }: World): string => (rng.chance(0.96) ? '3.1' : '3.0');
 
 const byTicket = (w: World, p: Person, iat: number): RoomEvent => ({
@@ -527,7 +527,7 @@ const say = (make: (w: World) => RoomMsg, who: (w: World) => Conn | undefined = 
 };
 const AWAYS: readonly Away[] = ['garage', 'loading', null, null];
 const configOf = ({ rng }: World): RoomConfig =>
-  ({ ...CONFIG, trackId: rng.pick(['coast', 'city']), laps: rng.pick([1, 2, 2, 3, 5]), carClass: rng.pick([null, null, 'S']) });
+  ({ ...CONFIG, trackId: rng.pick(['coast', 'city']), laps: rng.pick([1, 2, 2, 3, 5]), classes: rng.pick([null, null, ['A', 'B'], ['B']]) });
 
 /** 할 일과 그 무게(대기실 · 레이스 · 결과). 사람이 모여 준비하고 달리는 일이 잦고, 훼방은 드물다. 할 사람이 없으면 다시 뽑는다. */
 const ACTS: readonly { at: readonly [number, number, number]; make: (w: World) => RoomEvent | undefined }[] = [

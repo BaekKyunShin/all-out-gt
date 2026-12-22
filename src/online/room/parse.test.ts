@@ -7,7 +7,7 @@ import type { ClientMsg, RoomConfig } from './protocol';
 
 /** 방이 받는 글자 메시지 검사(브라우저가 보낸 것은 무엇이든 올 수 있다). */
 
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null };
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
 
 /** 종류마다 정상 하나(꼴이 둘이면 배열). 메시지 종류를 더하면 여기가 타입 검사에 걸리고, 채우면 아래 시험이 검사를 빠뜨린 것을 알린다. */
 type Samples = { [T in ClientMsg['t']]: Extract<ClientMsg, { t: T }> | Extract<ClientMsg, { t: T }>[] };
@@ -98,7 +98,8 @@ describe('칸마다의 범위', () => {
     ['퍼센트를 모르는 불러오는 중', { t: 'away', what: 'loading' }],
     ['방을 보고 있음', { t: 'visible', on: true }],
     ['1랩', { t: 'config', config: { ...CONFIG, laps: 1 } }],
-    ['5랩 · 등급 정함 · 24자 트랙', { t: 'config', config: { ...CONFIG, laps: LAPS_MAX, carClass: 'S', trackId: 'x'.repeat(24) } }],
+    ['5랩 · 등급 둘 · 24자 트랙', { t: 'config', config: { ...CONFIG, laps: LAPS_MAX, classes: ['A', 'B'], trackId: 'x'.repeat(24) } }],
+    ['등급 여덟(24자까지)', { t: 'config', config: { ...CONFIG, classes: [...'abcdefg', 'x'.repeat(24)] } }],
     ['AI 0번', { t: 'ai', remove: 0 }],
     ['AI 7번', { t: 'ai', remove: 7 }],
     ['모두 준비', { t: 'start', without: [] }],
@@ -136,8 +137,13 @@ describe('칸마다의 범위', () => {
     ['25자 트랙', { t: 'config', config: { ...CONFIG, trackId: 'x'.repeat(25) } }],
     ['25자 시간대', { t: 'config', config: { ...CONFIG, timeOfDay: 'x'.repeat(25) } }],
     ['25자 날씨', { t: 'config', config: { ...CONFIG, weather: 'x'.repeat(25) } }],
-    ['25자 방 등급', { t: 'config', config: { ...CONFIG, carClass: 'x'.repeat(25) } }],
-    ['등급 칸 빠진 설정', { t: 'config', config: { ...CONFIG, carClass: undefined } }],
+    ['25자 방 등급', { t: 'config', config: { ...CONFIG, classes: ['A', 'x'.repeat(25)] } }],
+    ['등급 칸 빠진 설정', { t: 'config', config: { ...CONFIG, classes: undefined } }],
+    ['아무 차도 고를 수 없는 설정(빈 등급 목록)', { t: 'config', config: { ...CONFIG, classes: [] } }],
+    ['겹친 등급', { t: 'config', config: { ...CONFIG, classes: ['A', 'B', 'A'] } }],
+    ['등급 아홉', { t: 'config', config: { ...CONFIG, classes: [...'abcdefghi'] } }],
+    ['목록이 아닌 등급', { t: 'config', config: { ...CONFIG, classes: 'A' } }],
+    ['글자가 아닌 등급', { t: 'config', config: { ...CONFIG, classes: ['A', null] } }],
     ['AI 더하기 false', { t: 'ai', add: false }],
     ['AI 더하기와 빼기를 같이', { t: 'ai', add: true, remove: 1 }],
     ['AI −1번', { t: 'ai', remove: -1 }],
@@ -181,13 +187,14 @@ describe('칸마다의 범위', () => {
 
   it.each(['<img src=x onerror=1>', 'car a', 'car/../a', '차', 'a\u202eb', 'a\n', '"', ''])('id에는 영문 · 숫자 · . _ - 만 받는다: %j', (id) => {
     for (const key of ['carId', 'carClass']) expect(parse({ ...GOOD.car, [key]: id }), key).toBeUndefined();
-    for (const key of ['trackId', 'timeOfDay', 'weather', 'carClass']) expect(parse({ t: 'config', config: { ...CONFIG, [key]: id } }), key).toBeUndefined();
+    for (const key of ['trackId', 'timeOfDay', 'weather']) expect(parse({ t: 'config', config: { ...CONFIG, [key]: id } }), key).toBeUndefined();
+    expect(parse({ t: 'config', config: { ...CONFIG, classes: ['A', id] } })).toBeUndefined();
   });
 
   it('게임의 차 · 트랙 · 시간대 · 날씨 · 등급 id는 모두 지난다(막히는 id가 생기면 방에서만 조용히 안 된다)', () => {
     for (const { id, carClass } of CARS) {
       expect(parse({ ...GOOD.car, carId: id, carClass }), id).toBeDefined();
-      expect(parse({ t: 'config', config: { ...CONFIG, carClass } }), carClass).toBeDefined();
+      expect(parse({ t: 'config', config: { ...CONFIG, classes: [carClass] } }), carClass).toBeDefined();
     }
     for (const { id } of TRACKS) expect(parse({ t: 'config', config: { ...CONFIG, trackId: id } }), id).toBeDefined();
     for (const timeOfDay of TIMES_OF_DAY) expect(parse({ t: 'config', config: { ...CONFIG, timeOfDay } }), timeOfDay).toBeDefined();

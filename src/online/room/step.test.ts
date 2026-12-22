@@ -376,13 +376,16 @@ describe('준비', () => {
     expect(b.seat(2)).toMatchObject({ ready: true, away: null, pct: null });
   });
 
-  it('등급이 정해졌는데 다른 등급 차면 준비할 수 없다(no class — 그 소켓에만)', () => {
-    const b = bench(roomOf([1, 2], { config: { ...CONFIG, carClass: 'A' } })), { room } = b;
+  it('등급 제한에 걸리는 차면 준비할 수 없다(no class — 그 소켓에만). 목록에 있는 등급이면 어느 것이든 된다', () => {
+    const b = bench(roomOf([1, 2], { config: { ...CONFIG, classes: ['A', 'B'] } })), { room } = b;
     expect(sends(b.say(2, ON))).toStrictEqual([['c2', { t: 'no', why: 'class' }]]);
+    ignored(b, 2, { t: 'ready', on: false }); // 푸는 것은 거절할 일이 아니다
     expect(b.room).toBe(room);
-    b.say(2, CAR);
-    b.say(2, ON);
-    expect(b.seat(2)!.ready).toBe(true);
+    for (const carClass of ['A', 'B']) {
+      b.say(2, { ...CAR, carClass });
+      b.say(2, ON);
+      expect(b.seat(2), carClass).toMatchObject({ carClass, ready: true });
+    }
   });
 
   it('레이스 중에 들어온 사람은 미리 준비할 수 있다', () => {
@@ -416,11 +419,24 @@ describe('레이스 설정', () => {
     expect(b.view().seats.map((s) => s.ready)).toEqual([false, false, false]);
   });
 
-  it('같은 값으로 다시 보내면 아무 일도 없다', () => {
-    const b = bench(roomOf([1, 2]));
-    b.say(2, ON);
-    ignored(b, 1, setTo({}));
-    expect(b.seat(2)!.ready).toBe(true);
+  it('등급 제한을 걸거나 바꾸거나 없애도 모두의 준비가 풀린다(그대로 걸리지 않는 사람도)', () => {
+    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { carClass: 'B' })] }));
+    for (const classes of [['A', 'B'], ['B'], null]) {
+      b.say(2, ON);
+      expect(b.seat(2)!.ready).toBe(true);
+      b.say(1, setTo({ classes }));
+      expect(b.view().config.classes).toEqual(classes);
+      expect(b.seat(2)!.ready).toBe(false);
+    }
+  });
+
+  it('같은 값으로 다시 보내면 아무 일도 없다(등급 목록은 올 때마다 새 목록이다)', () => {
+    for (const classes of [null, ['A', 'B']]) {
+      const b = bench(roomOf([1, 2], { config: { ...CONFIG, classes }, seats: [seat(1), seat(2, { carClass: 'A' })] }));
+      b.say(2, ON);
+      ignored(b, 1, setTo({ classes: classes && [...classes] }));
+      expect(b.seat(2)!.ready).toBe(true);
+    }
   });
 
   it('방장만, 대기실에서만', () => {

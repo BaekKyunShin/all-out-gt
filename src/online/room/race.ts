@@ -1,3 +1,4 @@
+import { canDrive } from './protocol';
 import type { ResultRow, ServerMsg } from './protocol';
 import { gridOrder, phaseEnd, raceView, RESULTS_MS, seatOf } from './state';
 import type { Conn, Race, RoomEvent, RoomMsg, Runner } from './state';
@@ -37,7 +38,7 @@ export function onStart(t: Turn, who: Who, ev: Start): void {
     const { nick, carId, paint } = seatOf(core, id)!;
     return { id, nick, carId, paint, laps: 0, ms: null, bestLapMs: null, out: false, distance: 0 };
   });
-  // 등급을 정한 방이면 방장 차도 그 등급이다(아니면 위에서 거절했다)
+  // 방장 차는 제한에 걸리지 않는 등급이다(걸렸으면 위에서 거절했다)
   const race: Race = {
     goAt: t.now + GO_MS, seed: ev.seed, poseHz: poseHz(runners.length), runners,
     ai: core.ai, aiClass: who.seat.carClass, deadlineMs: null,
@@ -54,8 +55,7 @@ function startRefusal({ core, conns }: Turn, going: Conn[], { without, barred }:
   const waiting = conns.filter((c) => !going.includes(c));
   if (without.length !== waiting.length || !waiting.every((c) => without.includes(c.id))) return 'unready';
   if (going.length < 2) return 'alone';
-  const { carClass } = core.config;
-  if (carClass !== null && going.some((c) => seatOf(core, c.id)!.carClass !== carClass)) return 'class';
+  if (going.some((c) => !canDrive(core.config.classes, seatOf(core, c.id)!.carClass))) return 'class';
   if (new Set(going.map((c) => c.build)).size > 1) return 'build';
   return barred ? 'budget' : null;
 }

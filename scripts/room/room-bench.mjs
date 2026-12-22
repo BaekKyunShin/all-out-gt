@@ -41,7 +41,7 @@ console.log('접속한 곳:', /^colo=(\w+)/m.exec(trace)?.[1] ?? '모름', '· �
 
 const code = String(randomInt(1_000_000)).padStart(6, '0');
 const car = { carId: 'car-a', paint: null, carClass: 'S' };
-const config = { trackId: 'coast', laps: 5, timeOfDay: 'day', weather: 'clear', carClass: null };
+const config = { trackId: 'coast', laps: 5, timeOfDay: 'day', weather: 'clear', classes: null };
 let messages = 0;
 
 /** 들어와 환영을 받은 사람. hear는 그 종류의 다음 메시지를 기다린다. */

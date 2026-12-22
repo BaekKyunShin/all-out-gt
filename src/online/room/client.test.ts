@@ -12,7 +12,8 @@ import type { ClientMsg, RaceView, RoomConfig, RoomView, RunnerView, SeatView } 
 
 /** 방 클라이언트: 가짜 소켓 · 가짜 시계로 끊김과 다시 잇기를 본다(진짜 시간은 기다리지 않는다). */
 
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null };
+/** 등급 제한이 있는 방: 소식마다 새 목록이 오므로, 참조로 견주면 설정이 언제나 바뀐 것처럼 보인다. */
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: ['A', 'B'] };
 const CAR = { carId: 'car-a', paint: null, carClass: 'S' };
 const CAR_B = { carId: 'car-b', paint: 0x2366c4, carClass: 'A' };
 const ME = 7, HOST = 3;

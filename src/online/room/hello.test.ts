@@ -10,7 +10,7 @@ const HELLO: Hello = {
   v: ROOM_PROTOCOL,
   build: '3.1',
   car: { carId: 'porsche-911-gt3-rs', paint: 0x2366c4, carClass: 'S' },
-  config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null },
+  config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
   win: '0.8414709848078965',
   again: false,
 };
@@ -19,7 +19,7 @@ const read = (v: unknown) => readHello(JSON.stringify(v));
 describe('첫인사 읽기', () => {
   it('쓴 그대로 읽는다', () => {
     expect(readHello(writeHello(HELLO))).toStrictEqual(HELLO);
-    const plain: Hello = { ...HELLO, again: true, car: { ...HELLO.car, paint: null }, config: { ...HELLO.config, carClass: 'A' } };
+    const plain: Hello = { ...HELLO, again: true, car: { ...HELLO.car, paint: null }, config: { ...HELLO.config, classes: ['A', 'B'] } };
     expect(readHello(writeHello(plain))).toStrictEqual(plain);
   });
 

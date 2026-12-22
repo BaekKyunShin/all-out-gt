@@ -1,4 +1,5 @@
-import type { ClientMsg, RoomConfig, RoomView, RunnerView, SeatView } from './protocol';
+import { sameConfig } from './protocol';
+import type { ClientMsg, RoomView, RunnerView, SeatView } from './protocol';
 import type { CarPick } from './state';
 
 /**
@@ -113,7 +114,7 @@ export class CarryOver {
     this.runAt(goAt);
   }
 
-  /** 등급이 달라 준비를 거절당했다. 아직 못 알린 준비는 그 뒤에 누른 것이다. */
+  /** 등급 제한에 걸려 준비를 거절당했다. 아직 못 알린 준비는 그 뒤에 누른 것이다. */
   refused(): void {
     if (!this.owed.has('ready')) this.ready = false;
   }
@@ -138,7 +139,7 @@ export class CarryOver {
     // 얼마나 끊겼는지는 보지 않는다 — 이어진 채 자리를 비운 사람과 같고, 가린 탭은 타이머가 1분에 한 번 돌아 잠깐 끊겨도 길다. 방장에게는 준비가 없다
     this.ready &&= before !== null && sameSetup(before, room) && room.hostId !== you;
     const unknown: Record<Latest, boolean> = {
-      config: this.owed.has('config') && room.hostId === you && !same(this.config!.config, room.config), // 그사이 방장이 바뀌었으면 없던 일이다
+      config: this.owed.has('config') && room.hostId === you && !sameConfig(this.config!.config, room.config), // 그사이 방장이 바뀌었으면 없던 일이다
       car: mine !== undefined && !sameCar(mine, this.car),
       away: mine !== undefined && mine.away !== this.away.what,
       visible: !this.visible,
@@ -171,5 +172,4 @@ const runnerOf = (room: RoomView, id: number): RunnerView | undefined =>
   (room.phase === 'race' ? room.race?.runners.find((r) => r.id === id && r.ms === null && !r.out) : undefined);
 const sameCar = (a: CarPick, b: CarPick): boolean => a.carId === b.carId && a.paint === b.paint && a.carClass === b.carClass;
 /** 누른 준비가 아직 뜻이 있나: 설정이 그대로이고 그사이 판이 시작되지 않았다(방도 이 둘에서만 모두의 준비를 푼다). */
-const sameSetup = (a: RoomView, b: RoomView): boolean => a.raceNo === b.raceNo && same(a.config, b.config);
-const same = (a: RoomConfig, b: RoomConfig): boolean => (Object.keys(b) as (keyof RoomConfig)[]).every((k) => a[k] === b[k]);
+const sameSetup = (a: RoomView, b: RoomView): boolean => a.raceNo === b.raceNo && sameConfig(a.config, b.config);

@@ -6,7 +6,7 @@ import { step } from './step';
 
 /** 친구 방 규칙의 시험 도구(시험에서만 가져온다): 손으로 지은 방 · 사건을 넣어 보는 시험대 · 보낸 것 읽기. */
 
-export const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null };
+export const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
 export const T0 = 1_800_000_000_000;
 export const SEC = 1000, MIN = 60 * SEC;
 

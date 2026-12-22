@@ -7,7 +7,22 @@ export const ROOM_PROTOCOL = 1;
 export const ROOM_MAX = 8;
 export const PING = 'p', PONG = 'q'; // 자동 응답 핑(방을 깨우지 않는다)
 
-export interface RoomConfig { trackId: string; laps: number; timeOfDay: string; weather: string; carClass: string | null }
+export interface RoomConfig {
+  trackId: string;
+  laps: number;
+  timeOfDay: string;
+  weather: string;
+  /** 고를 수 있는 차 등급(null = 제한 없음). 「A 이하」를 상한 하나로 적지 않는 까닭: 방은 등급의 순서를 모른다(게임이 푼다 — src/app/room/classLimit.ts). */
+  classes: readonly string[] | null;
+}
+
+/** 이 등급의 차로 준비하고 출발할 수 있나. */
+export const canDrive = (classes: RoomConfig['classes'], carClass: string): boolean => classes === null || classes.includes(carClass);
+
+/** 같은 설정인가. 칸을 ===로 견주지 않는다: 방을 오간 등급 목록은 내용이 같아도 언제나 새 목록이다. */
+export const sameConfig = (a: RoomConfig, b: RoomConfig): boolean =>
+  (Object.keys(b) as (keyof RoomConfig)[]).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+
 export type Away = 'garage' | 'loading' | null;
 
 /** 브라우저 → 방(글자 프레임 JSON). 자세는 이진 프레임. */
@@ -102,7 +117,7 @@ export interface RaceView {
   runners: RunnerView[];
   /** 이 판의 AI 번호. 달리는 중에 사람이 들어오면 방의 목록은 줄 수 있어 따로 굳힌다. */
   ai: number[];
-  /** 이 판의 AI 등급(방 설정의 등급, 자유면 방장 차의 등급). 방장이 달리는 중에 차를 바꿔도 AI가 달라지지 않게 굳힌다. */
+  /** 이 판의 AI 등급(방장 차의 등급). 방장이 달리는 중에 차를 바꿔도 AI가 달라지지 않게 굳힌다. */
   aiClass: string;
   /** 결승 마감(출발부터 ms — 1등이 들어오면 정해진다). */
   deadlineMs: number | null;

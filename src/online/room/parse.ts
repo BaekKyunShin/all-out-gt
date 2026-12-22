@@ -12,6 +12,8 @@ import type { CarPick } from './state';
 export const MSG_MAX_BYTES = 1024;
 /** 방 설정의 랩 수 상한. */
 export const LAPS_MAX = 5;
+/** 방 설정이 적는 등급 수의 상한. 게임의 등급은 셋이다. */
+const CLASSES_MAX = 8;
 /** 채팅 한 줄의 상한(글자 = 코드 포인트). */
 export const CHAT_MAX = 60;
 
@@ -45,7 +47,9 @@ const isText = (v: unknown, max: number): v is string => typeof v === 'string' &
 export const isShort = (v: unknown): v is string => isText(v, ID_MAX);
 const isId = (v: unknown): v is string => isShort(v) && ID.test(v);
 const isCarId = (v: unknown): v is string => isText(v, CAR_ID_MAX) && ID.test(v);
-const isClass = (v: unknown): v is string | null => v === null || isId(v);
+/** 고를 수 있는 등급: 서로 다른 것 하나부터(비었으면 아무도 준비할 수 없다). null = 제한 없음. */
+const isClasses = (v: unknown): v is string[] | null =>
+  v === null || (Array.isArray(v) && v.length > 0 && v.length <= CLASSES_MAX && v.every(isId) && new Set(v).size === v.length);
 /** min 이상 max 이하의 유한한 수. */
 const isWithin = (v: unknown, min: number, max: number): v is number => isNum(v) && v >= min && v <= max;
 const isIntWithin = (v: unknown, min: number, max: number): v is number => isWithin(v, min, max) && Number.isInteger(v);
@@ -92,9 +96,9 @@ export function parseCar(v: unknown): CarPick | undefined {
 
 export function parseConfig(v: unknown): RoomConfig | undefined {
   if (!isRecord(v)) return undefined;
-  const { trackId, laps, timeOfDay, weather, carClass } = v;
-  if (!isId(trackId) || !isLaps(laps) || !isId(timeOfDay) || !isId(weather) || !isClass(carClass)) return undefined;
-  return { trackId, laps, timeOfDay, weather, carClass };
+  const { trackId, laps, timeOfDay, weather, classes } = v;
+  if (!isId(trackId) || !isLaps(laps) || !isId(timeOfDay) || !isId(weather) || !isClasses(classes)) return undefined;
+  return { trackId, laps, timeOfDay, weather, classes };
 }
 
 /**

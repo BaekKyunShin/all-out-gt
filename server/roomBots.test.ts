@@ -617,7 +617,7 @@ describe('봇', () => {
   });
 
   it('AI가 미리 달린 판은 출발 자리에서 떠나 코스를 다 돌고, 결승 뒤 멈춰 간다', () => {
-    const { samples, lapsAt, lapM } = aiRun({ ...CONFIG, laps: 2 }, carOf(0, 'S').carId, 3, 0.9);
+    const { samples, lapsAt, lapM } = aiRun({ ...CONFIG, laps: 2 }, carOf(0, ['S']).carId, 3, 0.9);
     expect(samples.map((s) => s.tick)).toEqual(samples.map((_, k) => k * POSE_TICKS));
     expect(lapsAt).toHaveLength(2);
     expect(lapsAt[0]).toBeGreaterThan(50 * SEC); // 가장 빠른 등급이다
@@ -632,7 +632,7 @@ describe('봇', () => {
     const track = buildTrack(layout);
     const { humans } = roomGrid(8, 0, startS, track.length);
     for (const slot of [0, 3, 6]) {
-      const { frame, distance } = aiRun({ ...CONFIG, laps: 1 }, carOf(0, 'S').carId, slot, 0.9).samples[0]!;
+      const { frame, distance } = aiRun({ ...CONFIG, laps: 1 }, carOf(0, ['S']).carId, slot, 0.9).samples[0]!;
       const at = track.query(frame.x, frame.y, frame.z, createTrackQuery());
       expect(at.s, `${slot}번`).toBeCloseTo(humans[slot]!.s, 0);
       expect(at.lateral, `${slot}번`).toBeCloseTo(humans[slot]!.lateral, 3);
@@ -640,7 +640,7 @@ describe('봇', () => {
     }
   });
 
-  it('내버려 두면 스스로 준비하고 출발해 판을 되풀이한다 — 등급이 바뀌면 차도 바꾼다', async () => {
+  it('내버려 두면 스스로 준비하고 출발해 판을 되풀이한다 — 등급 제한이 걸리면 차도 바꾼다', async () => {
     const all = await gather(3);
     const boss = all[0]!;
     keepRacing(all[2]!.bot, 2);
@@ -651,10 +651,11 @@ describe('봇', () => {
       p.goal = 8000 + 100 * k;
       if (k < 2) keepRacing(p.bot, k, k === 0);
     });
-    boss.bot.client.send({ t: 'car', ...carOf(0, 'A') });
-    boss.bot.client.send({ t: 'config', config: { ...CONFIG, carClass: 'A' } });
+    boss.bot.client.send({ t: 'car', ...carOf(0, ['A']) });
+    boss.bot.client.send({ t: 'config', config: { ...CONFIG, classes: ['A', 'B'] } });
     await passUntil(() => boss.room.raceNo === 2);
-    expect(boss.room.seats.map((s) => s.carClass)).toEqual(['A', 'A', 'A']);
+    expect(boss.room.seats[0]!.carClass).toBe('A');
+    for (const s of boss.room.seats) expect(['A', 'B']).toContain(s.carClass);
     expect(boss.room.seats.map((s) => s.wins)).toEqual([1, 0, 0]);
   });
 });

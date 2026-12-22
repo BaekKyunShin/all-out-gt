@@ -1,5 +1,5 @@
 import { maskChat } from './chatFilter';
-import { CLOSE, ROOM_MAX } from './protocol';
+import { canDrive, CLOSE, ROOM_MAX, sameConfig } from './protocol';
 import type { Away, RoomConfig, ServerMsg } from './protocol';
 import { endRace, endResults, onFinish, onLap, onStart, onStop, stopRunner } from './race';
 import { expiresAt, nextWake, roomClosesAt, seatOf, vanished, viewOf } from './state';
@@ -263,8 +263,7 @@ function onCar(t: Turn, { conn, seat }: Who, car: CarPick): void {
 function onReady(t: Turn, { conn, seat }: Who, on: boolean): void {
   if (seat.id === t.core.hostId) return;
   if (on && conn.away === 'garage') return;
-  const { carClass } = t.core.config;
-  if (on && carClass !== null && seat.carClass !== carClass) return say(t, conn.cid, { t: 'no', why: 'class' });
+  if (on && !canDrive(t.core.config.classes, seat.carClass)) return say(t, conn.cid, { t: 'no', why: 'class' });
   setConn(t, conn.cid, { ready: on });
 }
 
@@ -276,9 +275,8 @@ function onAway(t: Turn, { conn }: Who, what: Away, pct: number | undefined): vo
 // ── 방장의 일 ──
 
 function onConfig(t: Turn, who: Who, config: RoomConfig): void {
-  const next = patch(t.core.config, config);
-  if (!canSetUp(t, who) || next === t.core.config) return;
-  t.core = { ...t.core, config: next };
+  if (!canSetUp(t, who) || sameConfig(t.core.config, config)) return;
+  t.core = { ...t.core, config };
   unreadyAll(t);
 }
 
