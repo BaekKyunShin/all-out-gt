@@ -13,7 +13,7 @@ const seat = (id: number): Seat =>
 const conn = (id: number): Conn => ({ cid: `c${id}`, id, build: '3.1', ready: false, away: null, pct: null, visible: true });
 function turnOf(ids: number[]): Turn {
   const { core } = newRoom('482913', CONFIG, 0);
-  return { core: { ...core, seats: ids.map(seat) }, conns: ids.map(conn), now: 0, closes: [], says: [], greet: null, over: false };
+  return { core: { ...core, seats: ids.map(seat) }, conns: ids.map(conn), now: 0, closes: [], says: [], greet: null };
 }
 
 describe('작업대', () => {

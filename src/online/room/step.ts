@@ -24,10 +24,11 @@ type Join = Extract<RoomEvent, { e: 'join' }>;
 type Rejoin = Extract<RoomEvent, { e: 'resume' }>;
 
 export function step(room: Room, ev: RoomEvent, now: number): { room: Room; effects: Effect[] } {
-  const t: Turn = { core: room.core, conns: room.conns, now, closes: [], says: [], greet: null, over: false };
+  const t: Turn = { core: room.core, conns: room.conns, now, closes: [], says: [], greet: null };
   handle(t, ev);
-  if (t.over) return endRoom(room);
-  keepTime(t);
+  catchUp(t);
+  // 방을 닫는 것만은 알람이 한다(늦은 사이 누가 왔으면 이어 쓴다). 단계를 넘긴 뒤에 본다 — 달리는 판에는 유휴와 수명이 없다
+  if (ev.e === 'wake' && now >= (roomClosesAt(t) ?? Infinity)) return endRoom(room);
   // 울린 알람은 이미 없어졌다
   return settle(room, t, ev.e === 'wake' ? null : nextWake(room, now));
 }
@@ -36,9 +37,9 @@ function handle(t: Turn, ev: RoomEvent): void {
   switch (ev.e) {
     case 'join': return onJoin(t, ev);
     case 'resume': return onResume(t, ev);
-    case 'wake': return onWake(t);
+    case 'wake': return markLost(t);
   }
-  if (forLobby(ev)) leaveResults(t);
+  if (forLobby(ev)) catchUp(t);
   const who = whoOf(t, ev.cid);
   if (!who) return; // 이미 밀려나거나 닫은 소켓의 뒤늦은 사건
   switch (ev.e) {
@@ -52,7 +53,7 @@ function handle(t: Turn, ev: RoomEvent): void {
   }
 }
 
-/** 대기실에서만 되는 방장의 일. 결과를 보일 시각이 지났으면 먼저 대기실로 돌아온다 — 알람이 늦었다고 누른 것이 답 없이 버려지지 않게. */
+/** 대기실에서만 되는 방장의 일. 이것만은 밀린 일부터 하고 다룬다 — 알람이 늦었다고 누른 것이 답 없이 버려지지 않게. */
 const forLobby = (ev: RoomEvent): boolean => ev.e === 'start' || (ev.e === 'msg' && (ev.msg.t === 'config' || ev.msg.t === 'ai'));
 
 /** 자격이 없거나 지금 단계에 맞지 않는 메시지는 조용히 무시한다(화면이 막는 일이라 답할 말이 없다). */
@@ -74,7 +75,7 @@ function onMsg(t: Turn, who: Who, msg: RoomMsg): void {
     case 'config': return onConfig(t, who, msg.config);
     case 'ai': return 'add' in msg ? addAi(t, who) : removeAi(t, who, msg.remove);
     case 'kick': return onKick(t, who, msg.id);
-    case 'leave': return onLeave(t, who);
+    case 'leave': return standUp(t, who.seat, 'left', CLOSE_LEFT);
   }
 }
 
@@ -122,7 +123,6 @@ function onJoin(t: Turn, ev: Join): void {
   const refused = joinRefusal(t.core, ev);
   if (refused === null) enter(t, ev);
   else shut(t, ev.cid, refused);
-  settleHost(t);
 }
 
 function enter(t: Turn, ev: Join): void {
@@ -162,7 +162,6 @@ function onResume(t: Turn, ev: Rejoin): void {
   const seat = t.core.seats.find((s) => s.resumeHash === ev.hash || s.usedHash === ev.hash);
   if (!seat) return shut(t, ev.cid, t.conns.some((c) => c.id === ev.id) ? CLOSE.replaced : CLOSE.auth);
   plugIn(t, seat.id, ev, ev.hash);
-  settleHost(t);
 }
 
 /** 앉은 사람에게 새 소켓을 잇는다. 그 사람의 옛 소켓은 나중 것에 밀려 닫힌다. 준비처럼 연결마다의 값은 처음부터다. */
@@ -186,14 +185,12 @@ function onDrop(t: Turn, { seat }: Who): void {
 /** 도배. 두 번까지는 닫기만 하고(자리는 끊긴 줄로 남아 다시 이을 수 있다) 세 번째면 내보낸다. 방장이라도 같다. */
 function onFlood(t: Turn, { conn, seat }: Who): void {
   const floods = seat.floods + 1;
-  if (floods >= FLOOD_MAX) {
-    ban(t, seat, CLOSE.flood);
-    markLost(t);
-    return settleHost(t);
+  if (floods >= FLOOD_MAX) ban(t, seat, CLOSE.flood);
+  else {
+    shut(t, conn.cid, CLOSE.flood);
+    setSeat(t, seat.id, { floods });
+    unplug(t, seat.id);
   }
-  shut(t, conn.cid, CLOSE.flood);
-  setSeat(t, seat.id, { floods });
-  unplug(t, seat.id);
   markLost(t);
 }
 
@@ -219,11 +216,6 @@ function restIfEmpty(t: Turn): void {
   if (t.conns.length === 0) t.core = patch(t.core, { idleSince: t.now });
 }
 
-function onLeave(t: Turn, { seat }: Who): void {
-  standUp(t, seat, 'left', CLOSE_LEFT);
-  settleHost(t);
-}
-
 /** 자리를 없앤다. 달리던 사람이면 그 판에는 멈춘 사람으로 남는다. */
 function standUp(t: Turn, seat: Seat, what: 'left' | 'kicked', code: number): void {
   for (const c of t.conns) if (c.id === seat.id) shut(t, c.cid, code);
@@ -236,37 +228,20 @@ function standUp(t: Turn, seat: Seat, what: 'left' | 'kicked', code: number): vo
 }
 
 /**
- * 단계를 지금 시각까지 넘긴다: 달리는 중 → 결과 → 대기실. 알람이 늦어도 갇히지 않게 어떤 사건이든 다룬 뒤에 본다.
- * 다루기 전에 넘기지 않는 까닭: 이미 닿은 결승 · 멈춤 보고는 세고 닫아야 하고, 오래 끊겼다 지금 돌아온 본인의 자리를 치우면 안 되고,
+ * 지금 시각까지 밀린 일: 달리는 중 → 결과 → 대기실로 넘기고, 오래 끊긴 자리를 치우고, 방장을 정한다. 알람이 늦어도 갇히지 않게 어떤 사건이든
+ * 다룬 뒤에 하고, 할 일마다 제 시각이 됐는지 다시 본다(알람이 일찍 울리거나 겹쳐 울려도 되게).
+ * 다루기 전에 하지 않는 까닭: 이미 닿은 결승 · 멈춤 보고는 세고 닫아야 하고, 오래 끊겼다 지금 돌아온 본인의 자리를 치우면 안 되고,
  * 지금 나가는 사람을 방장으로 뽑으면 안 된다.
  */
-function keepTime(t: Turn): void {
+function catchUp(t: Turn): void {
   endRace(t);
-  leaveResults(t);
-}
-
-/** 결과를 다 보였으면 대기실로 돌아와, 판 때문에 미뤄 둔 자리와 방장을 정리한다. */
-function leaveResults(t: Turn): void {
-  if (!endResults(t)) return;
-  clearLost(t);
-  settleHost(t);
-}
-
-/** 알람. 할 일마다 제 시각이 됐는지 다시 본다(일찍 울리거나 겹쳐 울려도 되게). 방을 닫을지는 판을 넘긴 뒤에 본다(달리는 판에는 유휴와 수명이 없다). */
-function onWake(t: Turn): void {
-  markLost(t);
-  keepTime(t);
-  const end = roomClosesAt(t);
-  if (end !== null && t.now >= end) {
-    t.over = true;
-    return;
-  }
+  endResults(t);
   clearLost(t);
   settleHost(t);
 }
 
 /**
- * 시각이 지난 끊긴 자리를 치운다. 누가 들어올 때도 부른다(알람이 늦으면 지난 자리 때문에 새 사람이 못 들어온다)
+ * 시각이 지난 끊긴 자리를 치운다. 누가 들어올 때는 앉히기 전에도 부른다(알람이 늦으면 지난 자리 때문에 새 사람이 못 들어온다)
  * — 그때 들어오는 본인(but)의 자리는 둔다(우승 횟수가 이어지게).
  */
 function clearLost(t: Turn, but?: number): void {

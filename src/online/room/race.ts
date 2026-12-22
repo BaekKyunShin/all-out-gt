@@ -120,13 +120,12 @@ export function endRace(t: Turn): void {
   if (t.core.phase === 'race' && t.core.race && due(t)) closeRace(t, t.core.race);
 }
 
-/** 결과를 보일 만큼 보였으면 대기실로 돌아간다. 돌아갔으면 true(자리와 방장은 부르는 쪽이 정리한다). */
-export function endResults(t: Turn): boolean {
-  if (t.core.phase !== 'results' || !due(t)) return false;
+/** 결과를 보일 만큼 보였으면 대기실로 돌아간다. */
+export function endResults(t: Turn): void {
+  if (t.core.phase !== 'results' || !due(t)) return;
   // 빈 방이면 idleSince는 비게 된 시각이다 — 새로 적으면 빈 방 10분이 늘어난다
   const idleSince = t.conns.length > 0 ? t.now : t.core.idleSince;
   t.core = { ...t.core, phase: 'lobby', race: null, results: null, resultsUntil: null, idleSince };
-  return true;
 }
 
 /**

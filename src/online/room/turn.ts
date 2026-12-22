@@ -15,8 +15,6 @@ export interface Turn extends Room {
   says: Effect[];
   /** 방금 들어온 소켓: 바뀐 방 대신 welcome을 받는다. */
   greet: { cid: string; id: number; token: string } | null;
-  /** 방을 닫는다. */
-  over: boolean;
 }
 
 /** 메시지를 보낸 사람(이어진 소켓과 그 자리 — 사건이 시작될 때의 값). */
@@ -80,11 +78,11 @@ export const shut = (t: Turn, cid: string, code: number): void => void t.closes.
 
 /**
  * 방장 자리를 정한다(누가 방장이어야 하는지는 pickHost). 대기실에서만 바뀐다 — 레이스 · 결과는 방이 스스로 넘기므로 방장이 필요 없다.
- * 대기실로 돌아오는 순간에도 부른다.
+ * 사건마다 부른다(step.ts의 catchUp).
  */
 export function settleHost(t: Turn): void {
   if (t.core.phase !== 'lobby') return;
-  const hostId = pickHost(t, t.now);
+  const hostId = pickHost(t);
   if (hostId === t.core.hostId) return;
   t.core = { ...t.core, hostId };
   setConn(t, t.conns.find((c) => c.id === hostId)!.cid, { ready: false });

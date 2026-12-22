@@ -7,6 +7,8 @@ import type { Conn, Effect, Room, RoomEvent } from './state';
 
 /** 친구 방 규칙: 입장 · 자리 · 준비 · 방장(출발부터 결과까지는 race.test.ts). */
 
+type Bench = ReturnType<typeof bench>;
+
 describe('모두에게 보이는 방', () => {
   it('자리마다 연결의 값(준비 · 자리 비움 · 버전)을 붙인다', () => {
     const room = roomOf([1, 2], {}, [conn(1), conn(2, { ready: true, away: 'loading', pct: 62, build: '3.2' })]);
@@ -415,6 +417,17 @@ describe('AI', () => {
     ignored(b, 1, { t: 'ai', remove: 7 });
   });
 
+  it('끊긴 지 30초가 지난 줄은 알람이 늦어도 AI 자리를 막지 않는다', () => {
+    const b = bench(roomOf([1, 2, 3, 4, 5, 6, 7, 8]));
+    b.drop(8);
+    b.pass(LOST_MS - 1);
+    b.say(1, { t: 'ai', add: true });
+    expect(b.view().ai).toEqual([]);
+    b.pass(1);
+    b.say(1, { t: 'ai', add: true });
+    expect(b.view()).toMatchObject({ ai: [0], seats: { length: 7 } });
+  });
+
   it('사람 + AI 8까지(끊긴 줄도 센다)', () => {
     const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { lostAt: T0 })] }, [conn(1)]));
     for (let i = 0; i < ROOM_MAX - 2; i++) b.say(1, { t: 'ai', add: true });
@@ -739,6 +752,55 @@ describe('방장 승계', () => {
     }
   });
 
+  it('30초가 지났으면 알람이 늦어도 어떤 사건에든 넘긴다(아무도 출발할 수 없는 방이 되지 않게)', () => {
+    const time = (b: Bench): Effect[] => b.say(2, { t: 'time', c: 1 });
+    const comes = [time, (b: Bench) => b.say(3, { t: 'chat', text: '방장 어디 갔어?' }), (b: Bench) => b.drop(9)];
+    for (const come of comes) {
+      const b = bench(roomOf([1, 2, 3]));
+      b.drop(1);
+      b.pass(LOST_MS - 1);
+      come(b);
+      expect(b.view()).toMatchObject({ hostId: 1, seats: [{ id: 1, lost: true }, { id: 2 }, { id: 3 }] });
+      b.pass(1);
+      expect(heard(come(b)).filter((s) => s.startsWith('all:notice'))).toEqual(['all:notice-left-1', 'all:notice-host-2']);
+      expect(b.view()).toMatchObject({ hostId: 2, seats: [{ id: 2 }, { id: 3 }] });
+      const { room } = b;
+      expect(heard(time(b))).toEqual(['c2:time']); // 한 번 정리했으면 더 할 일이 없다
+      expect(b.room).toBe(room);
+    }
+  });
+
+  it('그때 새 방장이 될 사람이 누른 것은 한 번에 먹는다', () => {
+    const late = (): Bench => {
+      const b = bench(roomOf([1, 2, 3], {}, [conn(1), conn(2), conn(3, { ready: true })]));
+      b.drop(1);
+      b.pass(90 * SEC);
+      return b;
+    };
+    const go = late();
+    expect(heard(go.start(2))).toEqual(['all:room', 'all:notice-left-1', 'all:notice-host-2', 'all:go']);
+    expect(go.view().race!.runners.map((r) => r.id)).toEqual([2, 3]);
+    const set = late();
+    set.say(2, setTo({ laps: 3 }));
+    expect(set.view()).toMatchObject({ hostId: 2, config: { laps: 3 } });
+  });
+
+  it('그때 돌아온 방장은 그대로 방장이고, 나가는 사람에게는 넘기지 않는다', () => {
+    const late = (): Bench => {
+      const b = bench(roomOf([1, 2, 3], { seats: [seat(1, { wins: 2 }), seat(2), seat(3)] }));
+      b.drop(1);
+      b.pass(90 * SEC);
+      return b;
+    };
+    const comes: RoomEvent[] = [joinOf(1, { cid: 'new1' }), { e: 'resume', cid: 'new1', id: 1, hash: 'hash-1', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    for (const ev of comes) {
+      const b = late();
+      expect(heard(b.fire(ev))).toEqual(['new1:welcome', 'c2:room', 'c3:room']);
+      expect(b.view()).toMatchObject({ hostId: 1, seats: [{ id: 1, wins: 2, lost: false }, { id: 2 }, { id: 3 }] });
+    }
+    expect(heard(late().say(2, LEAVE))).toEqual(['all:room', 'all:notice-left-2', 'all:notice-left-1', 'all:notice-host-3']);
+  });
+
   it('끊긴 사람에게는 넘기지 않는다', () => {
     const b = bench(roomOf([1, 2, 3], { seats: [seat(1), seat(2, { lostAt: T0 }), seat(3)] }, [conn(1), conn(3)]));
     b.say(1, LEAVE);
@@ -853,6 +915,14 @@ describe('방 닫기', () => {
     b.say(1, { t: 'time', c: 1 });
     b.pass(1);
     expect(b.wake()).toStrictEqual(ended(['c1']));
+  });
+
+  it('닫을 시각이 지났어도 닫는 것은 알람이다: 그 전에 누가 말하면 이어 쓴다', () => {
+    const b = bench(roomOf([1, 2]));
+    b.pass(IDLE_MS);
+    expect(heard(b.say(1, { t: 'time', c: 1 }))).toEqual(['c1:time']);
+    expect(heard(b.say(2, { t: 'chat', text: '한 판 더?' }))).toEqual(['all:chat']);
+    expect(b.wake()).toStrictEqual([{ x: 'wake', at: b.now + IDLE_MS }]);
   });
 
   it('레이스와 결과 중에는 유휴도 수명도 보지 않는다', () => {

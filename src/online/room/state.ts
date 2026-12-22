@@ -178,12 +178,11 @@ export function phaseEnd(core: RoomCore): number | null {
 }
 
 /**
- * 방장이 되어야 할 사람(대기실에서만 묻는다). 지금 방장의 줄이 남아 있으면 그대로이고, 없으면 이어진 사람 가운데
+ * 방장이 되어야 할 사람(대기실에서, 시각이 지난 끊긴 자리를 치운 뒤에 묻는다). 지금 방장의 줄이 남아 있으면 그대로이고, 없으면 이어진 사람 가운데
  * 준비했거나 화면을 보고 있는 사람 먼저, 그다음 들어온 순서. 이어진 사람이 없으면 그대로 둔다(누가 돌아오면 그때 다시 묻는다).
  */
-export function pickHost({ core, conns }: Room, now: number): number {
-  const host = seatOf(core, core.hostId);
-  if (host && now < (expiresAt(core, host) ?? Infinity)) return core.hostId;
+export function pickHost({ core, conns }: Room): number {
+  if (seatOf(core, core.hostId)) return core.hostId;
   const here = core.seats.flatMap((s) => conns.filter((c) => c.id === s.id));
   return (here.find((c) => c.ready || c.visible) ?? here[0])?.id ?? core.hostId;
 }
