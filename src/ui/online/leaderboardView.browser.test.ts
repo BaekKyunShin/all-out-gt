@@ -121,3 +121,54 @@ describe('랭킹 판 — 줄을 고르는 판(A2: 판 폭 그대로 열 다시 �
     expect(box(note).bottom).toBeLessThanOrEqual(box(v.el).bottom);
   });
 });
+
+describe('랭킹 판 — 화면 읽기(줄을 고르는 판에서만 Enter와 표 아래 안내 줄을 알린다)', () => {
+  const noteOf = (v: LeaderboardView) => v.el.querySelector<HTMLElement>('.ol-lb__note');
+
+  it('고를 줄마다 aria-keyshortcuts="Enter" · aria-describedby = 표 아래 안내 줄(다시 그려도 그 판의 안내 줄)', () => {
+    const v = mount(true);
+    const check = () => {
+      const note = noteOf(v)!;
+      expect(note.id).not.toBe('');
+      expect(document.getElementById(note.id)).toBe(note);
+      expect(v.rows.length).toBeGreaterThan(0);
+      for (const r of v.rows) {
+        expect(r.getAttribute('aria-describedby')).toBe(note.id);
+        expect(r.getAttribute('aria-keyshortcuts')).toBe('Enter');
+      }
+    };
+    check();
+    v.set({ track: TRACK, surface: '마른 노면', tab: 'all', state: { kind: 'board', view: boardView(LONGEST) }, still: true });
+    check();
+  });
+
+  it('판이 여럿이어도 안내 줄 id가 겹치지 않는다 — 줄은 제 판의 안내 줄을 가리킨다', () => {
+    const a = mount(true);
+    const b = new LeaderboardView(document.body, { onTab: () => {}, onRetry: () => {}, onPick: () => {} });
+    try {
+      b.set({ track: TRACK, surface: '마른 노면', tab: 'all', state: { kind: 'board', view: boardView(LONGEST) } });
+      expect(noteOf(a)!.id).not.toBe(noteOf(b)!.id);
+      expect(a.rows[0]!.getAttribute('aria-describedby')).toBe(noteOf(a)!.id);
+      expect(b.rows[0]!.getAttribute('aria-describedby')).toBe(noteOf(b)!.id);
+    } finally {
+      b.el.remove();
+    }
+  });
+
+  it('나 말고 아무도 없으면 안내 줄이 없고 aria-describedby도 걸지 않는다(없는 요소를 가리키지 않게) — Enter는 알린다', () => {
+    const me = row(1, { me: true });
+    const v = mount(true, { top: [me], me, total: 1 });
+    expect(noteOf(v)).toBeNull();
+    expect(v.rows).toHaveLength(1);
+    expect(v.rows[0]!.hasAttribute('aria-describedby')).toBe(false);
+    expect(v.rows[0]!.getAttribute('aria-keyshortcuts')).toBe('Enter');
+  });
+
+  it('읽는 표(onPick 없음)는 둘 다 없다', () => {
+    const v = mount(false);
+    for (const r of v.rows) {
+      expect(r.hasAttribute('aria-describedby')).toBe(false);
+      expect(r.hasAttribute('aria-keyshortcuts')).toBe(false);
+    }
+  });
+});

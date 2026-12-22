@@ -19,6 +19,8 @@ import { medal } from './medal';
  *   Enter가 하는 일은 그 자리에서 보인다(사용자 결정 3.6 — 판에 data-pick): 줄 끝 칸에 「[Enter] 도전」(포커스한 줄에만 — 내 줄도 같은 말),
  *   표 아래에 고정 안내 한 줄(PICK_NOTE — 나 말고 아무도 없으면 없다). 판 폭은 그대로 두고 열을 다시 나눠 칩 칸을 내고, 줄 높이를 줄여 안내 줄 자리를 낸다
  *   (leaderboard.css). 조작 안내 줄의 Enter 칸은 메뉴 화면이 뺀다(같은 뜻이 두 번).
+ *   화면 읽기에는 고를 줄마다 aria-keyshortcuts="Enter"와, 안내 줄이 있을 때만 그 줄을 가리키는 aria-describedby(id는 판마다 다르다 — 판이 여럿이어도
+ *   제 판의 안내 줄을 가리킨다)로 알린다. 칩은 화면 읽기가 건너뛴다.
  * - 순위 숫자는 오른쪽 끝을 맞추고, 1~3위는 그 숫자 왼쪽에 금·은·동 메달(숫자와 겹치지 않게 — medal.ts, 사용자 결정 2026-12-13).
  *   1위 시각은 전체 최고 보라.
  * - 내가 10위 밖이면 맨 아래에 내 줄, 내가 12위 밖이면 그 앞에 내 바로 위 줄(서버 Board.above). 상위 줄과 그 줄들 사이에 건너뛴 순위가 있으면 「⋮」 줄.
@@ -59,7 +61,11 @@ function classMark(parent: Element, c: CarClass | undefined): void {
   h('span', 'ol-cls k-wide', parent, c).setAttribute('aria-label', `${c} 등급`);
 }
 
-function boardLine(parent: Element, l: BoardLine, onPick: ((line: BoardLine) => void) | undefined): HTMLElement {
+/** 판마다 다른 안내 줄 id를 내는 번호(판이 여럿이어도 줄의 aria-describedby가 겹치지 않게). */
+let notes = 0;
+
+/** 순위표 한 줄. noteId = 표 아래 안내 줄의 id(줄을 고르는 판에서 안내 줄이 있을 때만). */
+function boardLine(parent: Element, l: BoardLine, onPick: ((line: BoardLine) => void) | undefined, noteId: string | undefined): HTMLElement {
   const row = h('div', `ol-lb__row${l.me ? ' is-me' : ''}${l.podium ? ' is-podium' : ''}`, parent);
   row.setAttribute('role', 'row');
   // 내 줄의 판은 눈에만 보인다 — 화면 읽기에도 「현재 항목」으로 알린다.
@@ -69,6 +75,9 @@ function boardLine(parent: Element, l: BoardLine, onPick: ((line: BoardLine) => 
     row.classList.add('k-f');
     row.tabIndex = -1;
     row.addEventListener('click', () => onPick(l));
+    // 화면 읽기: Enter로 고르고, 고르면 무엇을 하는지는 표 아래 안내 줄이 말한다(나 말고 아무도 없어 안내 줄이 없으면 가리키지 않는다).
+    row.setAttribute('aria-keyshortcuts', 'Enter');
+    if (noteId) row.setAttribute('aria-describedby', noteId);
   }
   if (l.podium) row.dataset.place = String(l.podium);
   const cell = (cls: string, text?: string): HTMLElement => {
@@ -117,6 +126,8 @@ export class LeaderboardView {
   private readonly tabs: HTMLButtonElement[] = [];
   private readonly body: HTMLDivElement;
   private readonly on: LeaderboardHandlers;
+  /** 이 판의 표 아래 안내 줄 id(다시 그려도 같다). */
+  private readonly noteId = `ol-lb-note-${++notes}`;
   /** 못 불러옴 상태의 다시 불러오기 단추(포커스 대상). 다른 상태면 null. */
   retry: HTMLButtonElement | null = null;
   /** 그린 순위표 줄(고를 줄 목록 pickLines와 같은 차례 — onPick이 있으면 포커스 대상). 순위표가 아니면(빈 막대 · 빈 순위표 · 못 불러옴) 비었다. */
@@ -194,15 +205,17 @@ export class LeaderboardView {
     const top = view.lines.length;
     const lines = pickLines(view);
     this.lines = lines;
+    // 표 아래 고정 안내: 나 말고 아무도 없으면 겨룰 사람이 없어 뺀다(자리는 표 자리 높이가 잡아 둔다).
+    const noteId = this.on.onPick && lines.some((l) => !l.me) ? this.noteId : undefined;
     lines.forEach((l, i) => {
       if (i === top && view.skipped) {
         const gap = h('div', 'ol-lb__more', table);
         gap.setAttribute('aria-hidden', 'true');
         h('span', 'ol-lb__dots', gap, '⋮');
       }
-      this.rows.push(boardLine(table, l, this.on.onPick));
+      this.rows.push(boardLine(table, l, this.on.onPick, noteId));
     });
-    // 표 아래 고정 안내: 마지막 줄 바로 아래를 따라온다(줄이 적으면 위로). 나 말고 아무도 없으면 겨룰 사람이 없어 뺀다(자리는 표 자리 높이가 잡아 둔다).
-    if (this.on.onPick && lines.some((l) => !l.me)) h('p', 'ol-lb__note', this.body, PICK_NOTE);
+    // 안내 줄은 마지막 줄 바로 아래를 따라온다(줄이 적으면 위로).
+    if (noteId) h('p', 'ol-lb__note', this.body, PICK_NOTE).id = noteId;
   }
 }
