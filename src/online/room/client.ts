@@ -58,7 +58,7 @@ export interface RoomClientDeps {
  * 끝난 까닭(화면이 문구를 고른다).
  * - 방이 닫음: replaced · version · kicked · idle · expired · budget · flood · full · missing · auth(CLOSE의 이름 그대로)
  * - 입장권을 받지 못함: missing(없는 방) · login(로그인이 풀림) · account(다른 탭이 다른 계정으로 로그인) · limited(한도 — retryAfterSec) · server(친구 방을 꺼 두었거나 서버 오류, 모르는 까닭)
- * - offline: 열 번 이어도 닿지 않음(retryNow로 다시) · left: leave를 불렀다
+ * - offline: 3분쯤 이어 보아도 닿지 않음(retryNow로 다시) · left: leave를 불렀다
  */
 export type RoomEnd = Exclude<keyof typeof CLOSE, 'retry'> | 'login' | 'account' | 'limited' | 'server' | 'offline' | 'left';
 
@@ -66,7 +66,7 @@ export type LinkState =
   /** 처음 들어가는 중. */
   | { at: 'entering' }
   | { at: 'on' }
-  /** 끊겨서 다시 잇는 중: tries번째(1~10). nextAt = 다음에 해 볼 때(내 시계), 지금 해 보는 중이면 null. 한 번도 못 들어갔으면 room이 null이다. */
+  /** 끊겨서 다시 잇는 중: tries번째. nextAt = 다음에 해 볼 때(내 시계), 지금 해 보는 중이면 null. 한 번도 못 들어갔으면 room이 null이다. */
   | { at: 'again'; tries: number; nextAt: number | null }
   | { at: 'off'; why: RoomEnd; retryAfterSec?: number };
 
@@ -84,16 +84,30 @@ export type RoomNews = Extract<ServerMsg, { t: 'go' | 'chat' | 'notice' | 'finis
 /** 달리는 사람 하나의 자세 묶음(runner = race.runners의 순번). */
 export interface RoomPoses { runner: number; samples: PoseSample[] }
 
-/** 다시 잇기: 1초에서 두 배씩 30초까지, 열 번. 방이 다시 시작하면 모두가 한꺼번에 끊기므로 20%까지 흔들어 겹치지 않게 한다. */
-const RETRY_MS = 1000, RETRY_TOP_MS = 30_000, RETRY_MAX = 10, RETRY_SHAKE = 0.2;
+/** 다시 잇기: 1초에서 두 배씩 늘린다(윗값과 횟수는 Pace). 방이 다시 시작하면 모두가 한꺼번에 끊기므로 20%까지 흔들어 겹치지 않게 한다. */
+const RETRY_MS = 1000, RETRY_SHAKE = 0.2;
+
+/** 다시 잇고 살피는 박자(ms). */
+interface Pace {
+  /** 다시 이을 때까지 기다리는 시간의 윗값과, 그치기까지의 횟수. */
+  readonly topMs: number;
+  readonly max: number;
+  /** 소켓을 열고 환영을 받을 때까지. 열리기만 하고 방이 말이 없는 것도 여기서 걸린다(핑은 방이 자고 있어도 답이 온다). */
+  readonly openMs: number;
+  readonly pingMs: number;
+  /** 이만큼 아무것도 오지 않으면 끊긴 것이다. 달리는 동안의 값도 10초보다 넉넉하다: 대기실에서 맞춰 둔 핑이 출발한 뒤에 나간다. */
+  readonly silentMs: number;
+}
+const CALM: Pace = { topMs: 30_000, max: 10, openMs: 10_000, pingMs: 10_000, silentMs: 25_000 };
+/**
+ * 내가 달리는 동안. 판은 기다려 주지 않으므로, 인터넷이 돌아온 뒤 길어야 7.4초(잇다가 멎은 시도 5초 + 흔든 2초)에 다시 나선다.
+ * 기다리는 시간의 합은 대기실과 같은 181초다. 인터넷이 끊긴 동안의 시도는 방에 닿지 않아 하루 한도를 쓰지 않고, 방 서버가 고장 나 모두 헛걸음해도
+ * 한 사람에 91번 · 여덟이면 728번이다(하루 10만 번의 0.7%).
+ */
+const RACING: Pace = { topMs: 2000, max: 91, openMs: 5000, pingMs: 4000, silentMs: 12_000 };
 /** 이만큼 이어져 있었으면 다음 끊김은 처음부터 센다. 환영만 받고 바로 끊기는 일이 되풀이될 때 1초마다 두드리지 않게. */
 const STEADY_MS = 10_000;
-/** 소켓을 열고 환영을 받을 때까지. 열리기만 하고 방이 말이 없는 것도 여기서 걸린다(핑은 방이 자고 있어도 답이 온다). */
-const OPEN_MS = 10_000;
-const PING_MS = 10_000;
-/** 이만큼 아무것도 오지 않으면 끊긴 것이다. */
-const SILENT_MS = 25_000;
-/** 타이머가 이보다 늦게 돌았으면 끊긴 것이 아니라 이쪽이 멈춰 있던 것이다. 가린 탭의 1초 늦음은 봐준다(그래도 핑 사이가 25초를 넘지 않는다). */
+/** 타이머가 이보다 늦게 돌았으면 끊긴 것이 아니라 이쪽이 멈춰 있던 것이다. 가린 탭의 1초 늦음은 봐준다. */
 const LATE_MS = 5000;
 /** 멈춰 있다 깬 뒤 핑의 답을 기다리는 시간. */
 const ANSWER_MS = 5000;
@@ -141,6 +155,8 @@ export class RoomClient {
   private openedAt = 0;
   private welcomedAt: number | null = null;
   private tries = 0;
+  /** tries를 센 박자. */
+  private paced = CALM;
   /** 잇는 중에 retryNow가 불렸다: 이번 시도가 실패하면 기다리지 않고 바로 한 번 더 한다. */
   private hurry = false;
   /** 잇기를 새로 하거나 그칠 때마다 오른다: 그사이 늦게 온 입장권을 가린다. */
@@ -214,8 +230,8 @@ export class RoomClient {
    * 방은 달리지 않는 사람의 자세를 조용히 버리면서 도배로 세어, 이어 보내면 몇 초 만에 닫는다.
    */
   sendPoses(bytes: Uint8Array<ArrayBuffer>): boolean {
-    const { socket, current: { link, room, you } } = this;
-    if (link.at !== 'on' || room?.phase !== 'race' || !room.race?.runners.some((r) => r.id === you && !r.out)) return false;
+    const { socket } = this;
+    if (this.current.link.at !== 'on' || !this.racing) return false;
     if (socket?.readyState !== OPEN || socket.bufferedAmount > POSE_BACKLOG) return false;
     socket.send(bytes);
     return true;
@@ -223,7 +239,7 @@ export class RoomClient {
 
   /**
    * 다시 이으려고 기다리는 중이면 바로 잇는다(인터넷이 돌아옴 · 화면으로 돌아옴). 이미 잇는 중이면 그것이 실패했을 때 바로 한 번 더 한다
-   * — 인터넷이 돌아오기 직전에 나선 소켓은 대개 실패한다. 열 번 뒤에 그친 것도 처음부터 다시 한다(「다시 연결」).
+   * — 인터넷이 돌아오기 직전에 나선 소켓은 대개 실패한다. 그친 것도 처음부터 다시 한다(「다시 연결」).
    */
   retryNow(): void {
     const { link } = this.current;
@@ -251,6 +267,17 @@ export class RoomClient {
   }
 
   // ── 잇기 ──
+
+  /** 마지막으로 본 방에서 내가 달리는 판이 돌고 있다(결승한 뒤에도. 멈췄으면 아니다). */
+  private get racing(): boolean {
+    const { room, you } = this.current;
+    return room?.phase === 'race' && (room.race?.runners.some((r) => r.id === you && !r.out) ?? false);
+  }
+
+  /** 재입장 토큰이 없으면 시도마다 입장권을 받아야 하는데, 한 사람에 10분 30장이라 자주 두드리면 한도에 걸려 끝난다 → 대기실의 박자로. */
+  private get pace(): Pace {
+    return this.racing && this.resume !== null ? RACING : CALM;
+  }
 
   /** 옛 소켓을 버리고 새로 잇는다: 재입장 토큰이 있으면 그것으로, 없으면 입장권을 받아서. */
   private connect(): void {
@@ -299,7 +326,7 @@ export class RoomClient {
     socket.addEventListener('message', (e) => { if (socket === this.socket) this.hear(e.data); });
     socket.addEventListener('close', (e) => { if (socket === this.socket) this.closed(e.code); });
     socket.addEventListener('error', () => {}); // 뒤이어 close가 온다. ws는 듣는 쪽이 없으면 던진다
-    this.stopStep = this.deps.later(() => this.lose(), OPEN_MS);
+    this.stopStep = this.deps.later(() => this.lose(), this.pace.openMs);
   }
 
   /** 지금 소켓이 닫혔다. 4000번대는 방이 까닭을 말한 것이고, 나머지는 인터넷이 끊겼거나 방 서버가 다시 시작한 것이다. */
@@ -314,20 +341,22 @@ export class RoomClient {
     this.end(why);
   }
 
-  /** 끊겼다: 기다렸다가 다시 잇는다. 열 번 했으면 그친다. */
+  /** 끊겼다: 기다렸다가 다시 잇는다. 할 만큼 했으면 그친다. */
   private lose(): void {
     const now = this.deps.now();
-    if (this.welcomedAt !== null && now - this.welcomedAt >= STEADY_MS) this.tries = 0;
+    const { hurry, pace } = this;
+    // 박자가 바뀌어도 처음부터 센다: 레이스 중에 40번 해 보고 이은 사람이 대기실에서 한 번 끊겼다고 그치지 않게
+    if (pace !== this.paced || (this.welcomedAt !== null && now - this.welcomedAt >= STEADY_MS)) this.tries = 0;
+    this.paced = pace;
     this.drop();
-    const { hurry } = this;
     this.hurry = false;
     if (hurry) {
-      this.tries = Math.min(this.tries + 1, RETRY_MAX);
+      this.tries = Math.min(this.tries + 1, pace.max);
       return this.connect();
     }
-    if (this.tries >= RETRY_MAX) return this.end('offline');
+    if (this.tries >= pace.max) return this.end('offline');
     const shake = 1 - RETRY_SHAKE + 2 * RETRY_SHAKE * this.deps.random();
-    const wait = Math.min(RETRY_TOP_MS, RETRY_MS * 2 ** this.tries) * shake;
+    const wait = Math.min(pace.topMs, RETRY_MS * 2 ** this.tries) * shake;
     this.tries++;
     this.stopStep = this.deps.later(() => this.connect(), wait);
     this.update({ link: { at: 'again', tries: this.tries, nextAt: now + wait } });
@@ -384,7 +413,7 @@ export class RoomClient {
     this.stopStep?.();
     this.alive();
     this.socket!.send(PING); // 방은 핑이 온 시각으로 죽은 연결을 안다. 첫 핑 전에 꺼진 노트북은 영영 이어진 사람으로 남는다
-    this.beatIn(PING_MS);
+    this.beatIn(this.pace.pingMs);
     this.stopAsk = this.deps.later(() => this.ask(ASKS), ASK_MS); // 방금 다시 알린 것들과 한꺼번에 몰리지 않게
     this.update({ link: { at: 'on' }, you, room });
     if (missedGo && room.race) tell(this.hearers, { t: 'go', race: room.race, now });
@@ -446,7 +475,7 @@ export class RoomClient {
 
   private alive(): void {
     this.heardAt = this.deps.now();
-    this.deadAt = this.heardAt + SILENT_MS;
+    this.deadAt = this.heardAt + this.pace.silentMs;
     this.checking = false;
   }
 
@@ -463,7 +492,7 @@ export class RoomClient {
       this.deadAt = now + ANSWER_MS;
     } else if (now >= this.deadAt) return this.lose();
     this.ping();
-    this.beatIn(Math.min(PING_MS, this.deadAt - now));
+    this.beatIn(Math.min(this.pace.pingMs, this.deadAt - now));
   }
 
   // ── 서버 시각 ──

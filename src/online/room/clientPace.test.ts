@@ -1,86 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { RoomClient } from './client';
-import { HostWire } from './clientTestKit';
-import { readHello } from './hello';
-import type { RoomView } from './protocol';
-import { BUDGET, RoomHost } from './roomHost';
-import { CONFIG, SEC, T0 } from './roomTestKit';
-import type { RoomCore } from './state';
+import type { RoomClient } from './client';
+import { roomWorld } from './clientWorld';
+import { CONFIG, SEC } from './roomTestKit';
 
 /** 방 클라이언트를 진짜 방 운전기에 붙여, 사람이 빠르게 눌러도 방의 한도에 걸리지 않고 마지막 값으로 맞춰지는지 본다. */
 
-const CODE = '482913';
 const HOST = 1, GUEST = 2;
-const PICK = { carId: 'car-a', paint: null, carClass: 'S' };
 const carAt = (k: number) => ({ t: 'car', carId: `car-${k}`, paint: null, carClass: 'S' }) as const;
-
-/** 진짜 방 하나와 거기 들어온 클라이언트들. 모두 한 시계로 돈다. */
-function world() {
-  let now = 0, serial = 0, order = 0, core: RoomCore | null = null;
-  /** 이 시각까지는 아무것도 방에 닿지 않는다(망이 멎었다). */
-  let stuckUntil = 0;
-  /** 방에 닿은 글자 메시지의 시각(핑은 빼고). */
-  const landed: number[] = [];
-  const jobs = new Set<{ at: number; n: number; fn: () => void }>();
-  const later = (fn: () => void, ms: number): (() => void) => {
-    const job = { at: now + ms, n: order++, fn };
-    jobs.add(job);
-    return () => void jobs.delete(job);
-  };
-  const wires: HostWire[] = [];
-  const host = new RoomHost({
-    load: () => core, save: (c) => { core = c; }, wipe: () => { core = null; }, wake: () => {},
-    sockets: () => wires.filter((w) => w.code === null).map((w) => w.host),
-    now: () => T0 + now, seed: () => 7, budget: () => BUDGET.open,
-  });
-
-  async function enter(id: number): Promise<{ client: RoomClient; wire: HostWire; room: () => RoomView }> {
-    const use = id === HOST ? 'create' : 'join';
-    const client = new RoomClient({
-      want: { create: true }, build: '3.1', car: PICK, config: CONFIG,
-      enter: async () => ({ ok: true, value: { code: CODE, url: 'wss://room.test', ticket: 'x' } }),
-      open: (url) => {
-        const n = ++serial;
-        const wire: HostWire = new HostWire((data) => void later(() => {
-          if (data !== 'p') landed.push(now);
-          host.message(wire.host, data);
-        }, Math.max(20, stuckUntil - now)), (fn) => void later(fn, 20));
-        wires.push(wire);
-        later(() => host.enter(wire.host, {
-          pass: { v: 1, aud: 'room', id, nick: `p${id}`, code: CODE, use, iat: T0 + n, exp: T0 + 60_000 },
-          hello: readHello(new URL(url).searchParams.get('hello')!), resume: { token: `token-${n}`, hash: `hash-${n}` },
-        }), 20);
-        return wire;
-      },
-      now: () => now, later, random: () => 0.5,
-    });
-    await pass(100);
-    expect(client.state().link).toEqual({ at: 'on' });
-    return { client, wire: wires.at(-1)!, room: () => client.state().room! };
-  }
-
-  async function pass(ms: number): Promise<void> {
-    const end = now + ms;
-    for (;;) {
-      for (let k = 0; k < 8; k++) await null;
-      const [next] = [...jobs].filter((j) => j.at <= end).sort((a, b) => a.at - b.at || a.n - b.n);
-      if (!next) break;
-      now = Math.max(now, next.at);
-      jobs.delete(next);
-      next.fn();
-    }
-    now = end;
-  }
-  return {
-    enter, pass, codes: () => wires.map((w) => w.code), landed,
-    /** ms 동안 망이 멎는다. 풀리는 시각을 준다. */
-    stick: (ms: number): number => (stuckUntil = now + ms),
-  };
-}
 
 describe('빠르게 눌러도', () => {
   it('차고에서 차 30대를 6초에 넘기고 나와 준비하면, 방에는 마지막 차와 준비가 남는다', async () => {
-    const w = world();
+    const w = roomWorld();
     await w.enter(HOST);
     const guest = await w.enter(GUEST);
     guest.client.send({ t: 'away', what: 'garage' });
@@ -96,7 +26,7 @@ describe('빠르게 눌러도', () => {
   });
 
   it('방장이 설정을 초당 30번씩 10초 동안 바꿔도 쫓겨나지 않고 마지막 설정이 남는다', async () => {
-    const w = world();
+    const w = roomWorld();
     const host = await w.enter(HOST);
     const guest = await w.enter(GUEST);
     for (let k = 0; k < 300; k++) {
@@ -110,7 +40,7 @@ describe('빠르게 눌러도', () => {
   });
 
   it('트랙을 받으며 퍼센트를 초마다 보내는 방장도 설정 · AI · 채팅 · 출발이 첫 번에 되고, 다 받으면 자리에 있다', async () => {
-    const w = world();
+    const w = roomWorld();
     const host = await w.enter(HOST);
     const guest = await w.enter(GUEST);
     const press: Parameters<RoomClient['send']>[0][] = [
@@ -131,7 +61,7 @@ describe('빠르게 눌러도', () => {
   });
 
   it('망이 10초 멎었다가 한꺼번에 닿아도 방이 받아 주는 20개를 넘지 않는다', async () => {
-    const w = world();
+    const w = roomWorld();
     await w.enter(HOST);
     const guest = await w.enter(GUEST);
     await w.pass(15 * SEC); // 이어진 직후의 시각 묻기가 끝나고 통이 다시 찬다
