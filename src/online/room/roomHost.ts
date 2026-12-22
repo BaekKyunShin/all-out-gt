@@ -27,7 +27,7 @@ export interface HostSocket {
    * 자동 응답 핑이 마지막으로 온 시각(ms). 모르면 null. message로 온 핑은 운전기가 스스로 안다.
    * 자동 응답을 쓰는 쪽(배포)은 꼭 채운다: 비워 두면 핑만 하는 조용한 사람이 2분마다 끊긴다.
    */
-  readonly pingedAt?: number | null;
+  readonly pingedAt: number | null;
   /** 휴면에서 살아남는 값(처음에는 null). 배포로 꼴이 바뀌었을 수 있어 읽을 때는 낯선 값이다. */
   get attachment(): unknown;
   set attachment(conn: Conn | null);

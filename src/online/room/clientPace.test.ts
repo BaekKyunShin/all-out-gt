@@ -35,6 +35,7 @@ class Wire implements RoomSocket {
         this.readyState = 3;
         this.fire('close', { code });
       }),
+      pingedAt: null,
       get attachment(): unknown { return held; },
       set attachment(conn: Conn | null) { held = conn; },
     };
