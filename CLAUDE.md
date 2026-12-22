@@ -21,7 +21,7 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 
 성능 측정(배포 빌드엔 안 들어감): `npx vite build --mode perf --outDir dist-perf` → 주소에 `lab=1`(또는 `off=shadow,probe,…`)이면 성능 실험실(`src/app/perfLab`, `window.__apexLab`)이 붙는다. `scripts/perf/{profile,shots,compareBuilds,reveal}.mjs` — 각 파일 첫 주석에 실행법. 이 맥에서는 GPU 타이머 대신 직렬 일(프레임마다 GPU 기다림)·상한 없는 간격으로 잰다.
 
-개발용 페이지(배포 빌드엔 안 들어감): `lab/{car,city,crowd,facade,ghost,hud,leaderboard,props,thumbs,track,trees,water}.html` — dev 서버에서 `/lab/car.html` 식으로 연다. `water.html`은 바다 확인용(고정 시점·시간대·날씨·시간 정지·품질, `?track=`, 스크린샷 스크립트는 `window.__water`). `ghost.html`은 보통 차와 반투명한 차를 나란히(`?car=`·`tod`·`weather`·`view`, 스크립트는 `window.__ghost`, 자유 시점 `__ghost.look()`), `hud.html?challenge=ahead|behind|first`는 기록 도전 HUD(`&rival=<닉네임>`이면 상대와 겨루는 판). `leaderboard.html`은 온라인 기록판·계정 기록·상대 겨루기 시안(`?state=` — 없으면 상태 목록, `focus`·`tod`·`from`·`arrive`·`fail`, 배경은 `lab/plates/`의 실제 게임 사진).
+개발용 페이지(배포 빌드엔 안 들어감): `lab/{car,city,crowd,facade,ghost,hud,leaderboard,props,room,thumbs,track,trees,water}.html` — dev 서버에서 `/lab/car.html` 식으로 연다. `room.html`은 친구 초대 방 대기실 시안(`?state=host|alone|guest|full`·`focus`·`tod`, 배경은 `lab/plates/room-*.jpg` — 찍는 법은 `scripts/docs/room-plates.mjs`, 설계 `docs/plans/2026-12-22-friend-rooms-design.md` 2-2절). `water.html`은 바다 확인용(고정 시점·시간대·날씨·시간 정지·품질, `?track=`, 스크린샷 스크립트는 `window.__water`). `ghost.html`은 보통 차와 반투명한 차를 나란히(`?car=`·`tod`·`weather`·`view`, 스크립트는 `window.__ghost`, 자유 시점 `__ghost.look()`), `hud.html?challenge=ahead|behind|first`는 기록 도전 HUD(`&rival=<닉네임>`이면 상대와 겨루는 판). `leaderboard.html`은 온라인 기록판·계정 기록·상대 겨루기 시안(`?state=` — 없으면 상태 목록, `focus`·`tod`·`from`·`arrive`·`fail`, 배경은 `lab/plates/`의 실제 게임 사진).
 
 ## URL 파라미터 (`src/app/launchParams.ts`)
 

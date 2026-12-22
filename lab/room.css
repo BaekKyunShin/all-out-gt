@@ -1,0 +1,343 @@
+/*
+ * 친구 방 대기실 시안 전용(배포 안 함). 토큰·부품은 src/ui/kit, 배치만 여기.
+ * 확정하면 src/ui/menu/screens/room.css로 옮긴다(설계 2-2절).
+ * 그릇: 가림막 위 맨 글자 + 헤어라인(메뉴 공통). 내 줄 = 옅은 판 + 굵은 글자, 흰 판 = 포커스 하나, 빨간 띠 = 주 행동 하나.
+ * 구도: 본문은 화면 폭 37% 안에서 끝나고(정렬선 96u + 600u), 차는 44%부터 선다(배경판 · 실제 구도 모두).
+ */
+.mn[data-screen='room'] {
+  --col-w: max(440px, min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
+  /* 자리 줄이 여덟까지 늘어 본문이 길다 — 가림막을 기준 세기로. */
+  --scrim-k: 1;
+}
+
+/* 레이스 설정 한 줄: 제목 바로 아래, 모두 같은 글(방장만 「레이스 설정」 버튼으로 바꾼다). 기본값은 적지 않는다. */
+.rm-setup {
+  position: absolute;
+  left: var(--safe-x);
+  top: calc(var(--safe-y) + 60 * var(--u));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-12);
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.88);
+}
+.rm-setup__dot {
+  color: var(--faint);
+}
+
+.rm-body {
+  position: absolute;
+  left: var(--safe-x);
+  top: calc(180 * var(--u));
+  width: var(--col-w);
+}
+
+/* ── 자리 줄: [닉네임 · 우승] [차 · 등급 칩] [상태] ─────────────────────── */
+.rm-seats {
+  /* 54u: 여덟 줄 + 버튼 + 채팅 두 줄이 1280×720(세로 960u)에 들어가는 높이. */
+  --row-h: calc(54 * var(--u));
+  --row-pad: calc(18 * var(--u));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto max(92px, calc(110 * var(--u)));
+  column-gap: calc(14 * var(--u));
+}
+.rm-seat {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  height: var(--row-h);
+  padding: 0 var(--row-pad);
+  border-radius: var(--r-plate);
+}
+.rm-seat + .rm-seat {
+  box-shadow: inset 0 1px 0 var(--hair);
+}
+/* 내 줄: 옅은 판 + 굵은 글자(흰 판은 포커스 전용). 판과 맞닿은 헤어라인은 지운다. */
+.rm-seat.is-me {
+  background: rgba(var(--paper-rgb), 0.12);
+  box-shadow: none;
+}
+.rm-seat.is-me + .rm-seat {
+  box-shadow: none;
+}
+.rm-seat__who {
+  display: flex;
+  align-items: baseline;
+  gap: calc(12 * var(--u));
+  min-width: 0;
+}
+.rm-seat__nick {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(240 * var(--u));
+  overflow: hidden;
+  font-size: max(15px, calc(20 * var(--u)));
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--paper);
+  transition: opacity var(--t-plate) var(--ease);
+}
+.rm-seat.is-me .rm-seat__nick {
+  font-weight: 700;
+}
+/* 우승: 닉네임에 딸린 조용한 말(0이면 없다). */
+.rm-seat__wins {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: calc(5 * var(--u));
+  font-size: var(--fs-16);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--mute);
+}
+.rm-seat__wins .k-num {
+  font-weight: 600;
+}
+.rm-seat__ride {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+/* 차 옆모습(차고 썸네일 — 같은 축척이라 차 크기 차이가 그대로 보인다). */
+.rm-seat__car {
+  display: block;
+  flex: none;
+  width: calc(114 * var(--u));
+  height: calc(38 * var(--u));
+  object-fit: contain;
+  object-position: center;
+  transition: opacity var(--t-plate) var(--ease);
+}
+/* 등급 칩: 차고의 등급 표시와 같은 꼴(.mn-garage__class). 방 안의 등급이 섞였을 때만 붙는다. */
+.rm-cls {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: max(20px, calc(24 * var(--u)));
+  height: max(20px, calc(24 * var(--u)));
+  padding: 0 max(5px, calc(6 * var(--u)));
+  border-radius: var(--r-plate);
+  box-shadow: inset 0 0 0 1px var(--faint);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--mute);
+}
+/* 준비 = 줄이 켜진다: 준비 전인 사람은 닉네임 · 차가 흐리다(방장 · 준비한 사람은 온 밝기). */
+.rm-seat.is-dim .rm-seat__nick,
+.rm-seat.is-dim .rm-seat__car {
+  opacity: 0.55;
+}
+.rm-seat__state {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: var(--s-8);
+  font-size: var(--fs-16);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--mute);
+}
+.rm-seat__state.is-host {
+  font-weight: 600;
+  color: rgba(var(--paper-rgb), 0.88);
+}
+.rm-seat__state.is-ready {
+  font-weight: 700;
+  color: var(--paper);
+}
+.rm-seat__state.is-lost {
+  color: var(--caution);
+}
+.rm-check {
+  flex: none;
+  width: max(13px, calc(16 * var(--u)));
+  height: max(13px, calc(16 * var(--u)));
+}
+
+/* ── 초대 줄 ───────────────────────────────────────────────────────────── */
+.rm-invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(60 * var(--u));
+  padding: 0 calc(18 * var(--u)) 0 calc(4 * var(--u));
+  box-shadow: inset 0 1px 0 var(--hair);
+}
+.rm-invite__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-height: max(32px, calc(44 * var(--u)));
+  padding: 0 calc(16 * var(--u)) 0 calc(14 * var(--u));
+  border-radius: var(--r-plate);
+  font-size: var(--fs-20);
+  font-weight: 600;
+  color: rgba(var(--paper-rgb), 0.9);
+}
+.rm-invite__plus {
+  font-family: var(--font-num);
+  font-size: calc(28 * var(--u));
+  font-weight: 500;
+  line-height: 1;
+  translate: 0 -0.04em;
+}
+/* 코드: 사람이 있을 때는 조용하게(이미 들어와 있다). 혼자일 때만 크다. */
+.rm-code {
+  display: inline-flex;
+  align-items: baseline;
+  gap: calc(10 * var(--u));
+  white-space: nowrap;
+}
+.rm-code__k {
+  font-size: var(--fs-14);
+  font-weight: 500;
+  color: var(--faint);
+}
+.rm-code__v {
+  font-size: var(--fs-20);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--mute);
+}
+.rm-invite--big {
+  justify-content: flex-start;
+  height: auto;
+  padding: calc(26 * var(--u)) calc(18 * var(--u)) 0;
+  box-shadow: none;
+}
+.rm-code--big {
+  gap: calc(18 * var(--u));
+}
+.rm-code--big .rm-code__k {
+  font-size: var(--fs-16);
+  color: var(--mute);
+}
+.rm-code--big .rm-code__v {
+  font-size: var(--fs-64);
+  line-height: 1;
+  color: var(--paper);
+}
+
+/* ── 내 행동: 주 행동은 세 상태 모두 같은 자리 · 같은 크기 ───────────────── */
+.rm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-12);
+  margin-top: calc(24 * var(--u));
+}
+.rm-go {
+  gap: calc(12 * var(--u));
+  width: max(176px, calc(240 * var(--u)));
+  padding: 0 calc(16 * var(--u));
+}
+.rm-go__sub {
+  font-size: var(--fs-14);
+  font-weight: 500;
+  color: var(--mute);
+}
+.rm-go.is-focus .rm-go__sub {
+  color: rgba(var(--ink-rgb), 0.62);
+}
+/* 아직 다 준비하지 않음: 빨간 띠가 꺼져 있다(모두 준비되면 켜진다). 흰 포커스 판 위에서도 꺼진 띠가 보인다. */
+.rm-go.is-wait::before {
+  background: rgba(var(--paper-rgb), 0.28);
+}
+.rm-go.is-wait.is-focus::before {
+  background: rgba(var(--ink-rgb), 0.25);
+}
+
+/* ── 채팅: 왼쪽 열 아래(조작 안내 줄 바로 위), 상자 없이 맨 글자. 새 말이 아래에 붙고 위로 쌓인다 ── */
+.rm-chat {
+  position: absolute;
+  left: var(--safe-x);
+  bottom: calc(var(--safe-y) + var(--key-h) + 22 * var(--u));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: calc(8 * var(--u));
+  width: var(--col-w);
+}
+.rm-chat__log {
+  display: grid;
+  gap: calc(6 * var(--u));
+  padding: 0 calc(18 * var(--u));
+}
+.rm-chat__log p {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-16);
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rm-chat__line {
+  color: rgba(var(--paper-rgb), 0.9);
+}
+.rm-chat__nick {
+  margin-right: calc(10 * var(--u));
+  font-weight: 700;
+  color: var(--paper);
+}
+.rm-chat__input {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  width: 100%;
+  min-height: max(34px, calc(44 * var(--u)));
+  padding: 0 calc(18 * var(--u));
+  border-radius: var(--r-plate);
+  box-shadow: inset 0 1px 0 var(--hair);
+  font-size: var(--fs-16);
+  font-weight: 500;
+  color: var(--mute);
+}
+.rm-chat__input.is-focus {
+  box-shadow: none;
+}
+/* 글 쓰는 중: 흰 판 + 캐럿. */
+.rm-caret {
+  width: 2px;
+  height: 1.25em;
+  background: var(--ink);
+  animation: rm-blink 1.06s steps(1) infinite;
+}
+@keyframes rm-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ── 차 위 이름표: 판 없이 「닉네임 ✓」만(시안은 배경판마다 박아 둔 좌표, 실제는 차를 따라간다) ── */
+.rm-tags {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.rm-tag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  translate: -50% -100%;
+  font-size: var(--fs-16);
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--paper);
+  text-shadow:
+    0 1px 2px rgba(var(--ink-rgb), 0.9),
+    0 0 12px rgba(var(--ink-rgb), 0.7);
+}
+.rm-tag .rm-check {
+  filter: drop-shadow(0 1px 2px rgba(var(--ink-rgb), 0.9));
+}
+.rm-tag.is-dim {
+  font-weight: 600;
+  color: rgba(var(--paper-rgb), 0.62);
+}
