@@ -6,4 +6,5 @@ import type { SeatView } from '../../online/room/protocol';
  */
 export const SEAT_TEXT_COLORS = ['#f79a48', '#74b1ff', '#ff8fc8', '#cdea58', '#4cc3cf', '#d9ccff', '#e0c39a', '#f0907f'] as const;
 
+/** 그 사람의 색: 목록의 차례가 아니라 방이 준 자리 번호로 고른다(누가 나가도 남은 사람의 색은 그대로다). */
 export const colorOf = ({ slot }: Pick<SeatView, 'slot'>): string => SEAT_TEXT_COLORS[slot]!;

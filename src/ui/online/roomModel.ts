@@ -345,8 +345,6 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
   return [...people, ...racers];
 }
 
-/** 그 사람의 색: 목록의 차례가 아니라 방이 준 자리 번호로 고른다(누가 나가도 남은 사람의 색은 그대로다). */
-
 // ── 버튼과 그 위의 한 줄 ──
 
 export function goOf(l: LobbyRoom, ui: LobbyUi, now: number): GoButton {
