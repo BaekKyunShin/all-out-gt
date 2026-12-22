@@ -2,7 +2,7 @@ import { maskChat } from './chatFilter';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { Away, RoomConfig, ServerMsg } from './protocol';
 import { endRace, endResults, onFinish, onLap, onStart, onStop, stopRunner } from './race';
-import { expiresAt, nextWake, roomClosesAt, seatOf, viewOf } from './state';
+import { expiresAt, nextWake, roomClosesAt, seatOf, vanished, viewOf } from './state';
 import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Seat } from './state';
 import { canSetUp, patch, say, setConn, setRunner, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
 import type { Turn, Who } from './turn';
@@ -194,11 +194,11 @@ function onFlood(t: Turn, { conn, seat }: Who): void {
 }
 
 /**
- * 이어진 소켓이 없는데 끊긴 줄 모르는 자리를 끊긴 것으로 적는다. 방 객체가 다시 시작하면 소켓이 끊김 사건 없이 사라질 수 있다
- * — 적어 두지 않으면 그 자리는 치워지지 않고, 남은 사람의 채팅이 유휴를 미루는 동안 사라진 방장이 방을 붙든다.
+ * 소켓이 끊김 사건 없이 사라진 자리를 끊긴 것으로 적는다. 적어 두지 않으면 그 자리는 치워지지 않고,
+ * 남은 사람의 채팅이 유휴를 미루는 동안 사라진 방장이 방을 붙든다.
  */
 function markLost(t: Turn): void {
-  const gone = t.core.seats.filter((s) => s.lostAt === null && !t.conns.some((c) => c.id === s.id));
+  const gone = vanished(t);
   for (const { id } of gone) setSeat(t, id, { lostAt: t.now });
   if (gone.length > 0) restIfEmpty(t);
 }

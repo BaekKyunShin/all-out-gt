@@ -262,6 +262,20 @@ describe('주고받기', () => {
     host.ws.send(PING);
     await until(() => host.got.includes(PONG));
   });
+
+  it('핑만 하는 조용한 사람은 남고, 2분 넘게 소식이 없는 사람은 다음 사건 때 다시 잇게 닫힌다', async () => {
+    freeze();
+    const s = await serve();
+    const host = await s.enter(1, 'create'), quiet = await s.enter(2), dead = await s.enter(3);
+    for (let k = 0; k < 3; k++) {
+      vi.advanceTimersByTime(MIN);
+      await quiet.settle();
+    }
+    host.say({ t: 'chat', text: '다들 있어?' });
+    expect(await dead.gone()).toBe(CLOSE.retry);
+    expect((await quiet.hear('chat')).text).toBe('다들 있어?');
+    expect(quiet.all('room').at(-1)!.room.seats.map((x) => x.lost)).toEqual([false, false, true]);
+  });
 });
 
 describe('ROOM_LAG — 지연 흉내', () => {

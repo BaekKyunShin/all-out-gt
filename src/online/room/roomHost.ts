@@ -4,7 +4,7 @@ import { parseClient } from './parse';
 import { isPoseBatch, relayFrame } from './poseCodec';
 import { CLOSE, PING, PONG } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
-import { newRoom } from './state';
+import { newRoom, seatOf, vanished } from './state';
 import type { Conn, Resume, Room, RoomCore, RoomEvent } from './state';
 import { step } from './step';
 import type { Ticket } from './ticket';
@@ -23,6 +23,11 @@ export type Budget = (typeof BUDGET)[keyof typeof BUDGET];
 export interface HostSocket {
   send(data: string | Uint8Array<ArrayBuffer>): void;
   close(code: number): void;
+  /**
+   * 자동 응답 핑이 마지막으로 온 시각(ms). 모르면 null. message로 온 핑은 운전기가 스스로 안다.
+   * 자동 응답을 쓰는 쪽(배포)은 꼭 채운다: 비워 두면 핑만 하는 조용한 사람이 2분마다 끊긴다.
+   */
+  readonly pingedAt?: number | null;
   /** 휴면에서 살아남는 값(처음에는 null). 배포로 꼴이 바뀌었을 수 있어 읽을 때는 낯선 값이다. */
   get attachment(): unknown;
   set attachment(conn: Conn | null);
@@ -35,7 +40,7 @@ export interface RoomPort {
   wipe(): void;
   /** 하나뿐인 알람을 이 시각으로 바꾼다(null = 끈다). */
   wake(at: number | null): void;
-  /** 열린 소켓 모두(방금 받은 것까지). */
+  /** 이 방의 소켓 모두. 처음 만들 때만 읽는다 — 닫히는 중인 것이나 아직 앉히지 않은 것이 섞여 있어도 된다. */
   sockets(): readonly HostSocket[];
   now(): number;
   /** 한 판의 무작위 시드(정수). */
@@ -56,8 +61,13 @@ export interface Arrival {
   resume: Resume;
 }
 
-/** 방 하나의 소켓 상한(닫히는 중인 것까지). */
-const SOCKETS_MAX = 12;
+/**
+ * 이만큼 핑도 말도 없으면 죽은 연결이다: 노트북이 꺼지거나 망이 사라지면 끊긴 소식이 오지 않는다. 브라우저는 10초마다 핑하지만
+ * 가린 탭에서는 1분에 한 번으로 뜸해질 수 있어, 그 두 배를 기다린다.
+ */
+const DEAD_MS = 2 * 60_000;
+/** 이만큼 쓰지 않은 통은 모두 다시 차 새것과 같다(가장 늦게 차는 spill이 40초). */
+const FULL_MS = 60_000;
 const NO_CHAT = JSON.stringify({ t: 'no', why: 'chat' } satisfies ServerMsg);
 
 /** 통: size개까지 몰아 쓸 수 있고 초당 perSec개씩 찬다. */
@@ -85,27 +95,36 @@ class Bucket {
 }
 
 /**
- * 이어진 소켓 하나와 그 한도. 계수는 메모리에만 둔다: 첨부에 두면 자세마다 첨부를 쓰게 되고,
- * 휴면은 방 전체가 10초 넘게 조용해야 오므로 그때 통을 새로 채워도 도배에는 도움이 되지 않는다.
+ * 한 사람의 한도. 소켓마다 두면 다시 이을 때마다 새 통이라, 한 사람이 몇 분 만에 모든 방의 하루 저장 한도를 태울 수 있다.
+ * 메모리에만 둔다: 첨부에 두면 자세마다 첨부를 쓰게 되고, 휴면은 방 전체가 10초 넘게 조용해야 오므로 그때 통을 새로 채워도
+ * 도배에는 도움이 되지 않는다.
  */
+class Meter {
+  /** 제어 메시지(글자 모두와 자세 묶음이 아닌 바이트). 다시 잇기도 하나로 친다. */
+  readonly talk = new Bucket(20, 1);
+  readonly chat = new Bucket(5, 0.5);
+  /** 와이파이가 멎었다 풀리면 밀린 자세가 한꺼번에 닿는다: 클라이언트가 끊긴 것으로 치기까지 25초 × 10Hz. */
+  readonly poses = new Bucket(250, 12);
+  /** 넘쳐서 버린 것. 이 통까지 비면 도배다. 다시 차므로 긴 방에서 가끔 넘친 것은 쌓이지 않는다. */
+  readonly spill = new Bucket(40, 1);
+  usedAt = 0;
+}
+
+/** 이어진 소켓 하나. */
 interface Line {
   readonly sock: HostSocket;
   readonly cid: string;
-  /** 제어 메시지(글자 모두와, 넘기지 않는 자세). */
-  readonly talk: Bucket;
-  readonly chat: Bucket;
-  readonly poses: Bucket;
-  /** 넘쳐서 버린 것. 이 통까지 비면 도배다. 다시 차므로 긴 방에서 가끔 넘친 것은 쌓이지 않는다. */
-  readonly spill: Bucket;
+  /** 마지막으로 소식(말 · 자세 · 핑)이 온 것을 안 시각. */
+  heardAt: number;
 }
-const lineOf = (sock: HostSocket, cid: string): Line =>
-  ({ sock, cid, talk: new Bucket(20, 1), chat: new Bucket(5, 0.5), poses: new Bucket(12, 12), spill: new Bucket(40, 1) });
 
 export class RoomHost {
   private readonly port: RoomPort;
   /** 지금 방(없으면 null). 이어진 연결은 언제나 lines와 짝이 맞는다. */
   private room: Room | null;
   private readonly lines = new Map<HostSocket, Line>();
+  /** 선수 번호 → 한도. */
+  private readonly meters = new Map<number, Meter>();
 
   /** 저장소와 소켓 첨부만으로 방을 이어받는다(처음이든 휴면 뒤든). */
   constructor(port: RoomPort) {
@@ -119,10 +138,15 @@ export class RoomHost {
       const conn = core && readConn(held);
       if (conn) {
         conns.push(conn);
-        this.lines.set(sock, lineOf(sock, conn.cid));
+        this.lines.set(sock, { sock, cid: conn.cid, heardAt: sock.pingedAt ?? port.now() });
       } else this.hangUp(sock, CLOSE.retry); // 두면 핑에는 답이 와서, 방이 모르는 채로 이어진 줄 안다
     }
     this.room = core && { core, conns };
+  }
+
+  /** 방이 실제로 있는가. 저장된 것이 있어도 꼴이 다르면(배포로 바뀜) 없는 방이다. */
+  get open(): boolean {
+    return this.room !== null;
   }
 
   // ── 사건 ──
@@ -134,19 +158,31 @@ export class RoomHost {
     const refused = this.refusal(pass);
     if (refused !== null) return this.hangUp(sock, refused);
     const { build, car, config, win, again } = hello;
+    const now = this.port.now();
+    this.sweep(now);
+    for (const [id, { usedAt }] of this.meters) if (now - usedAt >= FULL_MS) this.meters.delete(id); // 떠난 사람의 통이 쌓이지 않게
     const cid = this.newCid();
-    this.lines.set(sock, lineOf(sock, cid));
-    if ('hash' in pass) return this.run({ e: 'resume', cid, hash: pass.hash, build, resume });
-    const { id, nick, code, use, iat } = pass;
-    this.run({ e: 'join', cid, id, nick, iat, build, create: use === 'create', car, win, again, resume }, this.room ?? newRoom(code, config, this.port.now()));
+    const line: Line = { sock, cid, heardAt: now };
+    this.lines.set(sock, line);
+    if ('hash' in pass) this.run({ e: 'resume', cid, hash: pass.hash, build, resume });
+    else {
+      const { id, nick, code, use, iat } = pass;
+      this.run({ e: 'join', cid, id, nick, iat, build, create: use === 'create', car, win, again, resume }, this.room ?? newRoom(code, config, now));
+    }
+    if (!this.lines.has(sock)) return; // 규칙이 거절했다
+    // 이을 때마다 저장한다 → 다시 잇기만 되풀이하는 것도 도배로 센다
+    const id = this.idOf(line);
+    if (!this.meterOf(id, now).talk.take(now)) this.overflow(line, id, now);
   }
 
   /** 소켓이 보낸 것(글자 또는 바이트). */
   message(sock: HostSocket, data: string | Uint8Array): void {
     const line = this.lines.get(sock);
     if (!line) return; // 우리가 닫은 소켓에서 이미 날아오던 것
-    if (typeof data === 'string') this.hear(line, data);
-    else this.relay(line, data);
+    const now = this.port.now();
+    line.heardAt = now;
+    if (typeof data === 'string') this.hear(line, data, now);
+    else this.relay(line, data, now);
   }
 
   /**
@@ -154,29 +190,44 @@ export class RoomHost {
    * 누구였는지 모를 수 있다 → 짝 없는 자리가 있으면 규칙이 돌아보게 한다(그냥 두면 남은 사람은 다음 알람까지, 길면 30분을 모른다).
    */
   closed(sock: HostSocket): void {
-    const { room } = this;
     const line = this.lines.get(sock);
     this.forget(sock);
     if (line) this.run({ e: 'drop', cid: line.cid });
-    else if (room?.core.seats.some((s) => s.lostAt === null && !room.conns.some((c) => c.id === s.id))) this.run({ e: 'wake' });
+    else if (this.room && vanished(this.room).length > 0) this.run({ e: 'wake' });
+    this.sweep(this.port.now());
   }
 
   alarm(): void {
+    this.sweep(this.port.now());
     this.run({ e: 'wake' });
+  }
+
+  /**
+   * 죽은 연결을 끊긴 것으로 친다(설계 4-3). 이것 때문에 방을 깨우지는 않고, 사건이 있을 때 함께 본다. 자세 길에서는 부르지 않는다(초당 80번).
+   * 살아 있던 소켓이었다면 다시 잇도록 닫는다.
+   */
+  private sweep(now: number): void {
+    for (const line of [...this.lines.values()]) {
+      if (now - line.heardAt <= DEAD_MS) continue;
+      line.heardAt = Math.max(line.heardAt, line.sock.pingedAt ?? 0);
+      if (now - line.heardAt <= DEAD_MS) continue;
+      this.hangUp(line.sock, CLOSE.retry);
+      this.run({ e: 'drop', cid: line.cid });
+    }
   }
 
   // ── 들어오기 ──
 
   /** 규칙에 넘기기 전에 거절할 까닭(닫는 코드). 정원 · 쓴 입장권 · 내보낸 사람은 규칙이 본다. */
   private refusal(pass: Ticket | Rejoin): number | null {
-    if (this.port.sockets().length > SOCKETS_MAX) return CLOSE.full;
     const { room } = this;
     if ('hash' in pass) return room ? null : CLOSE.missing;
     if (pass.use === 'peek' || (room && pass.code !== room.core.code)) return CLOSE.auth;
     const budget = this.port.budget();
+    const seated = room !== null && seatOf(room.core, pass.id) !== undefined; // 새로 고친 사람은 언제나 돌아온다
     // 만들 수 없는 손님에게는 예산이 아니라 없는 방이다(규칙이 그렇게 닫는다)
-    const making = !room && pass.use === 'create';
-    return budget >= BUDGET.noEntry || (making && budget >= BUDGET.noRooms) ? CLOSE.budget : null;
+    const making = !this.open && pass.use === 'create';
+    return (budget >= BUDGET.noEntry && !seated) || (making && budget >= BUDGET.noRooms) ? CLOSE.budget : null;
   }
 
   /** 지금 이어진 소켓끼리만 다르면 된다: 닫은 소켓의 사건은 규칙에 닿지 않는다. */
@@ -189,45 +240,63 @@ export class RoomHost {
 
   // ── 받기 ──
 
-  private hear(line: Line, text: string): void {
-    const { sock, cid } = line;
-    if (text === PING) return post(sock, PONG); // 배포에서는 자동 응답이 답해 여기까지 오지 않는다
+  private hear(line: Line, text: string, now: number): void {
+    if (text === PING) return post(line.sock, PONG); // 배포에서는 자동 응답이 답해 여기까지 오지 않는다
     const msg = parseClient(text);
-    const now = this.port.now();
-    const chat = msg?.t === 'chat';
-    if (!line.talk.take(now) || (chat && !line.chat.take(now))) {
-      if (chat) post(sock, NO_CHAT);
-      this.overflow(line, now);
-      // 판 보고는 넘쳐도 받는다: 채팅이나 자세 때문에 버리면 완주한 사람이 「완주 못 함」이 된다(되풀이하면 도배로 닫힌다)
-      if (!isReport(msg)) return;
-    }
-    if (!msg) return;
-    if (msg.t !== 'start') return this.run({ e: 'msg', cid, msg });
-    this.run({ e: 'start', cid, without: msg.without, seed: this.port.seed(), barred: this.port.budget() >= BUDGET.noRaces });
+    const id = this.idOf(line);
+    const { talk, chat } = this.meterOf(id, now);
+    const over = !talk.take(now) || (msg?.t === 'chat' && !chat.take(now));
+    if (over && msg?.t === 'chat') post(line.sock, NO_CHAT);
+    if (msg && (!over || mustHear(msg))) this.tell(line.cid, msg, now);
+    if (over) this.overflow(line, id, now); // 다룬 뒤에 센다: 이것으로 도배가 되어 닫히더라도 방금 온 결승은 남는다
+  }
+
+  /** 규칙에 말을 넘긴다. 출발에는 난수와 예산을 붙인다. */
+  private tell(cid: string, msg: ClientMsg, now: number): void {
+    // 판 보고만은 먼저 세고 치운다: 끊김도 밀린 단계를 넘기므로, 알람이 늦으면 방금 닿은 결승보다 먼저 판이 닫힌다
+    const report = isReport(msg);
+    if (!report) this.sweep(now);
+    if (msg.t === 'start') this.run({ e: 'start', cid, without: msg.without, seed: this.port.seed(), barred: this.port.budget() >= BUDGET.noRaces });
+    else this.run({ e: 'msg', cid, msg });
+    if (report) this.sweep(now);
   }
 
   /** 자세는 규칙도 저장도 거치지 않고 바로 나머지에게. 초당 수십 번 불리니 받는 사람마다 하는 일은 보내기뿐이다. */
-  private relay(line: Line, bytes: Uint8Array): void {
-    const runner = this.runnerOf(line);
-    const good = runner >= 0 && isPoseBatch(bytes);
-    const now = this.port.now();
-    if (!(good ? line.poses : line.talk).take(now)) return this.overflow(line, now);
-    if (!good) return;
+  private relay(line: Line, bytes: Uint8Array, now: number): void {
+    const id = this.idOf(line);
+    const { poses, talk } = this.meterOf(id, now);
+    // 넘기지 않을 자세도 자세의 통에서 뺀다: 멎은 사이에 판이 끝났으면 밀린 자세가 결과 화면에 한꺼번에 닿는다
+    const good = isPoseBatch(bytes);
+    if (!(good ? poses : talk).take(now)) return this.overflow(line, id, now);
+    const runner = good ? this.runnerOf(id) : -1;
+    if (runner < 0) return;
     const frame = relayFrame(runner, bytes);
     for (const { sock } of this.lines.values()) if (sock !== line.sock) post(sock, frame);
   }
 
   /** 달리는 판에서의 순번(달리지 않거나 멈췄으면 -1). 결승한 사람은 아직 판에 있다 — 차가 결승선에서 사라지지 않게. */
-  private runnerOf({ cid }: Line): number {
-    const { core, conns } = this.room!;
-    if (core.phase !== 'race') return -1;
-    const id = conns.find((c) => c.cid === cid)?.id;
-    return core.race!.runners.findIndex((r) => r.id === id && !r.out);
+  private runnerOf(id: number): number {
+    const { core } = this.room!;
+    return core.phase === 'race' ? core.race!.runners.findIndex((r) => r.id === id && !r.out) : -1;
+  }
+
+  /** 이어진 소켓이 누구의 것인가. 규칙이 받아들인 연결에서 읽는다. */
+  private idOf({ cid }: Line): number {
+    return this.room!.conns.find((c) => c.cid === cid)!.id;
+  }
+
+  private meterOf(id: number, now: number): Meter {
+    let meter = this.meters.get(id);
+    if (!meter) this.meters.set(id, (meter = new Meter()));
+    meter.usedAt = now;
+    return meter;
   }
 
   /** 하나를 버렸다. 너무 많이 버렸으면 규칙에 알린다(닫기와 차단은 규칙이 한다). */
-  private overflow({ spill, cid }: Line, now: number): void {
-    if (!spill.take(now)) this.run({ e: 'flood', cid });
+  private overflow({ cid }: Line, id: number, now: number): void {
+    if (this.meterOf(id, now).spill.take(now)) return;
+    this.meters.delete(id); // 빈 통으로 돌아오면 첫마디에 또 도배가 된다. 되풀이하는 사람은 규칙이 횟수로 막는다
+    this.run({ e: 'flood', cid });
   }
 
   // ── 규칙 부르기 ──
@@ -292,7 +361,9 @@ function attempt(fn: () => void): void {
   }
 }
 
-const isReport = (msg: ClientMsg | undefined): boolean => msg?.t === 'lap' || msg?.t === 'finish' || msg?.t === 'stop';
+const isReport = ({ t }: ClientMsg): boolean => t === 'lap' || t === 'finish' || t === 'stop';
+/** 넘쳐도 받는 말: 버리면 완주한 사람이 「완주 못 함」이 되고, 나간 사람이 30초 동안 「연결 끊김」으로 남는다(되풀이하면 도배로 닫힌다). */
+const mustHear = (msg: ClientMsg): boolean => isReport(msg) || msg.t === 'leave';
 
 /** 첨부에서 되살린 연결. 꼴이 틀리면 undefined. */
 function readConn(v: unknown): Conn | undefined {

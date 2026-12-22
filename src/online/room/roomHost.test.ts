@@ -37,10 +37,13 @@ class FakeSocket implements HostSocket {
   dead = false;
   writes = 0;
   held = 'null';
+  /** 자동 응답 핑이 마지막으로 온 시각(모르면 null). */
+  ping: () => number | null = () => null;
 
   constructor(attachment: Conn | null = null) {
     this.held = JSON.stringify(attachment);
   }
+  get pingedAt(): number | null { return this.ping(); }
   get attachment(): unknown { return JSON.parse(this.held); }
   set attachment(conn: Conn | null) {
     this.writes++;
@@ -90,11 +93,14 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
   const log: string[] = [];
   const open = new Set<FakeSocket>();
   const people = new Map<number, FakeSocket>();
-  for (const c of room?.conns ?? []) {
-    const sock = new FakeSocket(c);
-    open.add(sock);
-    people.set(c.id, sock);
-  }
+  /** 소켓 하나. 따로 정하지 않으면 핑이 끊이지 않는다. */
+  const plug = (attachment: Conn | null): FakeSocket => {
+    const s = new FakeSocket(attachment);
+    s.ping = () => now;
+    open.add(s);
+    return s;
+  };
+  for (const c of room?.conns ?? []) people.set(c.id, plug(c));
   const port: RoomPort = {
     load: () => (box.stored === null ? null : (JSON.parse(box.stored) as RoomCore)),
     save(core) {
@@ -123,8 +129,7 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
   const on = (): RoomHost => (evict ? (host = new RoomHost(port)) : host);
   const sock = (id: number): FakeSocket => people.get(id)!;
   const come = (id: number, arrival: Partial<Arrival>): FakeSocket => {
-    const n = ++serial, s = new FakeSocket();
-    open.add(s);
+    const n = ++serial, s = plug(null);
     on().enter(s, { pass: undefined, hello: HELLO, resume: { token: `token-${n}`, hash: `hash:token-${n}` }, ...arrival });
     if (s.code === null) people.set(id, s);
     return s;
@@ -134,6 +139,14 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
 
   return {
     box, count, log, sock, come, ticket,
+    open: () => on().open,
+    /** 메모리에 남은 통의 수(밖에서는 보이지 않는다). */
+    meters: () => (Reflect.get(host, 'meters') as Map<number, unknown>).size,
+    /** 노트북이 꺼졌다: 이 순간부터 핑이 오지 않는데 끊긴 소식도 없다. */
+    hush(id: number): void {
+      const at = now;
+      sock(id).ping = () => at;
+    },
     /** 운전기를 버리고 같은 포트로 새로 만든다. */
     evict(): void { host = new RoomHost(port); },
     /** 입장권으로 들어온다. */
@@ -173,6 +186,8 @@ type Rig = ReturnType<typeof rig>;
 /** 저장소 · 알람에 아무것도 남지 않았다. */
 const untouched = (r: Rig): void => expect([r.box.stored, r.box.alarm, r.log]).toStrictEqual([null, null, []]);
 const times = <T>(n: number, v: T): T[] => Array.from({ length: n }, () => v);
+/** 1부터 n까지의 틱. */
+const ticks = (n: number): number[] => Array.from({ length: n }, (_, k) => k + 1);
 
 describe('들어오기', () => {
   it('방이 없으면 첫 입장권이 첫인사의 설정으로 짓고, 다음 사람은 그 방에 앉는다', () => {
@@ -250,11 +265,25 @@ describe('들어오기', () => {
     expect(r.core).toMatchObject({ v: 1, hostId: 3 });
   });
 
-  it('소켓은 방금 온 것까지 12개. 넘으면 그것만 닫는다', () => {
-    const r = rig({ room: roomOf([1, 2]), linger: true });
-    for (let k = 0; k < 10; k++) expect(r.resume(1).code).toBeNull();
-    expect(r.resume(1).code).toBe(CLOSE.full);
-    expect(r.sock(1).code).toBeNull();
+  it('여덟이 한꺼번에 다시 이어도 「꽉 참」을 받지 않는다(닫히는 중인 옛 소켓은 1분 넘게 목록에 남는다)', () => {
+    const ids = [1, 2, 3, 4, 5, 6, 7, 8];
+    const r = rig({ room: roomOf(ids), linger: true });
+    for (let k = 0; k < 2; k++) expect(ids.map((id) => r.resume(id).code)).toEqual(times(8, null));
+  });
+
+  it('방이 실제로 있는지 답한다(open): 만들지 못한 방 · 꼴이 다른 방 · 끝난 방은 없는 방이다', () => {
+    const r = rig();
+    r.enter(1);
+    expect(r.open()).toBe(false);
+    r.enter(1, { use: 'create' });
+    expect(r.open()).toBe(true);
+    r.evict();
+    expect(r.open()).toBe(true);
+    r.drop(1);
+    r.pass(EMPTY_MS);
+    expect(r.open()).toBe(false);
+    const old = { ...roomOf([1]).core, v: 0 as 1 };
+    expect(rig({ room: { core: old, conns: [] } }).open()).toBe(false);
   });
 });
 
@@ -286,6 +315,16 @@ describe('하루 예산', () => {
   it('「새 방 금지」여도 방이 있으면 만든 사람의 입장권(언제나 create)으로 들어온다. 없는 방에 온 손님에게는 없는 방이다', () => {
     expect(by(BUDGET.noRooms, { room: roomOf([1, 2]) }).enter(3, { use: 'create' }).code).toBeNull();
     expect(by(BUDGET.noRooms).enter(3).code).toBe(CLOSE.missing);
+    // 꼴이 달라진 방은 없는 방이라, 그 코드로 새로 짓는 것도 새 방이다
+    const old = { ...roomOf([1]).core, v: 0 as 1 };
+    expect(by(BUDGET.noRooms, { room: { core: old, conns: [] } }).enter(3, { use: 'create' }).code).toBe(CLOSE.budget);
+  });
+
+  it('「입장 금지」여도 자리가 있는 사람은 새 입장권으로 돌아온다(새로 고친 사람)', () => {
+    const r = by(BUDGET.noEntry, { room: roomOf([1, 2]) });
+    r.drop(2);
+    expect(r.enter(2).kinds).toEqual(['welcome']);
+    expect(r.enter(3).code).toBe(CLOSE.budget);
   });
 });
 
@@ -406,21 +445,38 @@ describe('한도', () => {
     expect(r.sock(1).kinds).toEqual(['time', 'time']);
   });
 
-  it('읽을 수 없는 글과 넘기지 않는 자세도 통에서 뺀다', () => {
+  it('읽을 수 없는 글과 자세 묶음이 아닌 바이트도 통에서 뺀다', () => {
     const r = rig({ room: roomOf([1, 2]) });
     r.say(1, ...times(10, GARBAGE));
-    r.poses(1, ...times(9, 8));
+    for (let k = 0; k < 9; k++) r.bytes(1, new Uint8Array(3));
     r.say(1, TIME, TIME);
     expect(r.sock(1).kinds).toEqual(['time']);
   });
 
-  it('자세는 초당 12개', () => {
+  it('자세는 250개까지 몰아 보낼 수 있고 초당 12개씩 찬다', () => {
     const r = rig({ room: racing([1, 2], [1, 2]) });
-    r.poses(1, ...Array.from({ length: 15 }, (_, k) => k + 1));
-    expect(r.sock(2).poses).toHaveLength(12);
+    r.poses(1, ...ticks(255));
+    expect(r.sock(2).poses).toHaveLength(250);
     r.pass(500);
-    r.poses(1, ...Array.from({ length: 15 }, (_, k) => k + 21));
-    expect([r.sock(2).poses.length, r.sock(1).code]).toStrictEqual([18, null]);
+    r.poses(1, ...ticks(15));
+    expect([r.sock(2).poses.length, r.sock(1).code]).toStrictEqual([256, null]);
+  });
+
+  it('와이파이가 25초 멎었다 풀려 밀린 자세와 결승이 한꺼번에 닿아도, 모두 넘기고 기록이 남는다', () => {
+    const r = rig({ room: racing([1, 2, 3], [1, 2, 3]) });
+    r.pass(120_000);
+    r.poses(1, ...ticks(250));
+    r.say(1, finish(120_000));
+    expect(r.sock(2).poses).toEqual(ticks(250).map((tick) => [0, tick]));
+    expect([r.core.race!.runners[0]!.ms, r.sock(1).code]).toStrictEqual([120_000, null]);
+  });
+
+  it('멎은 사이에 판이 끝났어도, 뒤늦게 닿은 자세 때문에 닫히지 않는다', () => {
+    const r = rig({ room: showing([1, 2]) });
+    r.poses(1, ...ticks(250));
+    r.say(1, ON, TIME, CHAT);
+    expect(r.sock(1).kinds).toEqual(['time', 'chat']);
+    expect([r.sock(2).poses, r.sock(1).code]).toStrictEqual([[], null]);
   });
 
   it('채팅은 10초에 5개. 넘으면 보낸 사람에게만 알린다', () => {
@@ -428,9 +484,13 @@ describe('한도', () => {
     r.say(2, ...times(6, CHAT));
     expect(r.sock(2).kinds).toEqual([...times(5, 'chat'), 'no chat']);
     expect(r.sock(1).kinds).toEqual(times(5, 'chat'));
+    // 2초에 하나씩 찬다
+    r.pass(4 * SEC);
+    r.say(2, ...times(4, CHAT));
+    expect(r.sock(1).kinds).toEqual(times(7, 'chat'));
     r.pass(10 * SEC);
     r.say(2, ...times(6, CHAT));
-    expect(r.sock(1).kinds).toEqual(times(10, 'chat'));
+    expect(r.sock(1).kinds).toEqual(times(12, 'chat'));
     // 제어 메시지의 통이 비어 버린 채팅도 말없이 사라지지 않는다
     r.pass(MIN);
     r.say(2, ...times(20, TIME), CHAT);
@@ -442,11 +502,76 @@ describe('한도', () => {
     r.pass(120_000);
     r.say(1, ...times(25, CHAT));
     for (let k = 0; k < 10; k++) r.bytes(1, new Uint8Array(3));
-    r.poses(1, ...Array.from({ length: 15 }, (_, k) => k + 1));
+    r.poses(1, ...ticks(255));
     r.say(1, TIME, LAP, finish(120_000));
     expect(r.sock(1).kinds).not.toContain('time');
     expect(r.core.race!.runners[0]).toMatchObject({ laps: 2, ms: 120_000 });
     expect(r.sock(1).code).toBeNull();
+  });
+
+  it('도배로 닫히는 바로 그 순간의 결승도 먼저 세고 닫는다', () => {
+    const r = rig({ room: racing([1, 2], [1, 2]) });
+    r.pass(120_000);
+    r.say(1, ...times(60, TIME), finish(120_000));
+    expect(r.core.race!.runners[0]!.ms).toBe(120_000);
+    expect(r.sock(1).code).toBe(CLOSE.flood);
+  });
+
+  it('나가기는 통이 비어도 받는다(버리면 나간 사람이 30초 동안 「연결 끊김」으로 남는다)', () => {
+    for (const before of [25, 60]) { // 넘치는 중 · 도배로 닫히기 바로 앞
+      const r = rig({ room: roomOf([1, 2]) });
+      r.say(2, ...times(before, TIME), { t: 'leave' });
+      expect(r.core.seats.map((s) => s.id)).toEqual([1]);
+      expect(r.sock(1).kinds).toEqual(['room', 'left 2']);
+    }
+  });
+
+  it('통은 소켓이 아니라 사람의 것이다: 다시 잇기와 차 바꾸기를 되풀이해 하루 저장 한도를 태우지 못한다', () => {
+    const r = rig({ room: roomOf([1, 2]) });
+    for (let round = 0; round < 100 && r.core.banned.length === 0; round++) {
+      r.resume(1);
+      for (let k = 0; k < 20; k++) r.say(1, { ...CAR, paint: round * 20 + k });
+      r.pass(100);
+    }
+    expect(r.core.banned).toEqual([1]);
+    expect(r.count.saves).toBeLessThan(100);
+  });
+
+  it('다시 잇기만 되풀이해도 도배다(이을 때마다 저장한다)', () => {
+    const r = rig({ room: roomOf([1, 2]) });
+    for (let k = 0; k < 60; k++) expect(r.resume(1).code).toBeNull();
+    expect(r.resume(1).code).toBe(CLOSE.flood);
+  });
+
+  it('와이파이가 흔들려 15초에 세 번 이은 사람도 막히지 않는다: 이을 때마다 다시 보내는 다섯 개 · 시각 묻기 다섯 개', () => {
+    const r = rig({ room: roomOf([1, 2]) });
+    for (let k = 0; k < 3; k++) {
+      const s = r.resume(1);
+      r.say(1, { ...CAR, paint: k }, { t: 'away', what: 'loading', pct: k }, { t: 'visible', on: false }, ON, LAP);
+      for (let n = 0; n < 5; n++) {
+        r.say(1, TIME);
+        r.pass(SEC);
+      }
+      expect(s.kinds.filter((kind) => kind === 'time')).toHaveLength(5);
+      expect(r.core.seats[0]!.paint).toBe(k);
+    }
+  });
+
+  it('통은 다 찬 뒤에만 치운다: 떠난 사람의 것이 쌓이지 않고, 치우는 틈에 새 통을 얻지도 못한다', () => {
+    const r = rig({ room: roomOf([1]) });
+    for (let id = 10; id < 40; id++) {
+      r.enter(id);
+      r.say(id, { t: 'leave' });
+      r.pass(10 * SEC);
+    }
+    expect(r.meters()).toBeLessThan(10);
+    r.say(1, ...times(60, TIME));
+    r.pass(30 * SEC);
+    r.enter(2);
+    const before = r.sock(1).kinds.filter((k) => k === 'time').length;
+    r.say(1, ...times(20, TIME), ...times(31, GARBAGE)); // 버린 것도 30초치만 잊었다
+    expect(r.sock(1).kinds.filter((k) => k === 'time').length - before).toBe(20);
+    expect(r.sock(1).code).toBe(CLOSE.flood);
   });
 
   it('판이 끝나는 순간 날아오던 자세 몇 묶음은 아무도 닫지 않고, 다음 말도 막지 않는다', () => {
@@ -468,7 +593,7 @@ describe('한도', () => {
   it('버린 것이 40개를 넘기면 도배로 닫히고, 세 번째에는 그 방에서 차단된다', () => {
     const r = rig({ room: roomOf([1, 2]) });
     for (const round of [1, 2, 3]) {
-      r.say(2, ...times(60, GARBAGE));
+      r.say(2, ...times(round === 1 ? 60 : 59, GARBAGE)); // 다시 이은 것도 하나로 친다. 닫힌 뒤에는 새 통이다
       expect(r.sock(2).code).toBeNull();
       r.say(2, GARBAGE);
       expect(r.sock(2).code).toBe(CLOSE.flood);
@@ -484,7 +609,7 @@ describe('한도', () => {
   it('버린 것도 초당 1개씩 잊는다: 긴 방에서 가끔 넘친 것이 쌓여 닫히지 않게', () => {
     const r = rig({ room: racing([1, 2], [1, 2]) });
     for (let k = 0; k < 10; k++) {
-      r.poses(1, ...Array.from({ length: 30 }, (_, i) => i + 1)); // 밀렸던 자세가 한꺼번에 닿는다
+      r.say(1, ...times(30, TIME));
       r.pass(20 * SEC);
     }
     expect(r.sock(1).code).toBeNull();
@@ -557,8 +682,132 @@ describe('끊김과 알람', () => {
   });
 });
 
+describe('죽은 연결', () => {
+  const dead = [CLOSE.retry, true], alive = [null, false];
+  /** 닫힌 코드와, 다른 사람에게 끊긴 줄로 보이는지. */
+  const fate = (r: Rig, id: number) => [r.sock(id).code, r.core.seats.find((s) => s.id === id)!.lostAt !== null];
+
+  it('2분 넘게 핑도 말도 없으면, 다음 사건을 다루기 전에 끊긴 것으로 치고 닫는다', () => {
+    const r = rig({ room: roomOf([1, 2, 3]) });
+    r.hush(2);
+    r.pass(2 * MIN);
+    r.say(1, CHAT);
+    expect(fate(r, 2)).toEqual(alive);
+    r.pass(1);
+    r.say(1, CHAT);
+    expect([fate(r, 2), fate(r, 3)]).toEqual([dead, alive]);
+    expect(r.sock(1).kinds).toEqual(['chat', 'room', 'chat']);
+    expect(r.sock(2).kinds).toEqual(['chat']);
+    // 살아 있었다면 다시 잇는다
+    expect(r.resume(2).last('welcome').you).toBe(2);
+  });
+
+  it('노트북이 꺼진 방장이 방을 붙들지 않는다: 알아챈 지 30초 뒤에 자리를 넘긴다', () => {
+    const r = rig({ room: roomOf([1, 2, 3]) });
+    r.hush(1);
+    r.pass(3 * MIN);
+    r.say(2, TIME); // 시각 묻기도 사건이다(달리는 동안 가장 자주 오는 말)
+    r.pass(30 * SEC);
+    expect(r.core).toMatchObject({ hostId: 2, seats: [{ id: 2 }, { id: 3 }] });
+  });
+
+  it('죽은 사람은 출발 명단에 들지 않는다', () => {
+    const r = rig({ room: roomOf([1, 2, 3], {}, [conn(1), conn(2, { ready: true }), conn(3, { ready: true })]) });
+    r.hush(3);
+    r.pass(3 * MIN);
+    r.say(1, start());
+    expect(r.core.race!.runners.map((v) => v.id).sort()).toEqual([1, 2]);
+  });
+
+  it.each<[string, (r: Rig) => void]>([
+    ['누가 들어옴', (r) => void r.enter(9)],
+    ['누가 끊김', (r) => r.drop(3)],
+    ['알람', (r) => r.alarm()],
+  ])('메시지가 아닌 사건에도 본다: %s', (_, happen) => {
+    const r = rig({ room: roomOf([1, 2, 3]) });
+    r.hush(2);
+    r.pass(3 * MIN);
+    happen(r);
+    expect([fate(r, 2), fate(r, 1)]).toEqual([dead, alive]);
+  });
+
+  it('1분에 한 번만 핑하는 조용한 사람(가린 탭)은 30분 동안 끊기지 않는다', () => {
+    for (const evict of [false, true]) {
+      const r = rig({ room: roomOf([1, 2]), evict });
+      let last = T0;
+      r.sock(2).ping = () => last;
+      for (let at = 0; at < 30 * MIN; at += SEC) {
+        if (at % (61 * SEC) === 0) last = T0 + at; // 가린 탭의 타이머는 조금씩 늦는다
+        if (at % (20 * SEC) === 0) r.say(1, CHAT);
+        r.pass(SEC);
+      }
+      expect(fate(r, 2)).toEqual(alive);
+    }
+  });
+
+  it('핑이 없어도 말이나 자세가 오면 산 것이다', () => {
+    const r = rig({ room: racing([1, 2, 3], [1, 2, 3]) });
+    for (const id of [1, 2]) r.sock(id).ping = () => null;
+    for (let k = 1; k <= 5; k++) {
+      r.pass(MIN);
+      r.poses(1, k);
+      r.say(2, TIME);
+    }
+    expect([fate(r, 1), fate(r, 2)]).toEqual([alive, alive]);
+  });
+
+  it('막 들어와 아직 핑이 없는 소켓은 들어온 때부터 센다', () => {
+    const r = rig({ room: roomOf([1]) });
+    r.enter(2).ping = () => null;
+    r.pass(2 * MIN);
+    r.say(1, CHAT);
+    expect(fate(r, 2)).toEqual(alive);
+    r.pass(1);
+    r.say(1, CHAT);
+    expect(fate(r, 2)).toEqual(dead);
+  });
+
+  it('쉬던 방이 깨면 마지막 핑으로 알아본다. 핑을 모르는 소켓은 깬 때부터 센다', () => {
+    const r = rig({ room: roomOf([1, 2, 3]) });
+    r.hush(2);
+    r.sock(3).ping = () => null;
+    r.pass(5 * MIN);
+    r.evict();
+    r.say(1, CHAT);
+    expect([fate(r, 2), fate(r, 3)]).toEqual([dead, alive]);
+    r.pass(3 * MIN);
+    r.say(1, CHAT);
+    expect(fate(r, 3)).toEqual(dead);
+  });
+
+  it('자세 길에서는 보지 않는다', () => {
+    const r = rig({ room: racing([1, 2, 3], [1, 2, 3]) });
+    const asked = vi.fn(() => T0);
+    r.sock(3).ping = asked;
+    r.pass(3 * MIN);
+    r.poses(1, 8);
+    expect(asked).not.toHaveBeenCalled();
+    r.say(1, TIME);
+    expect(fate(r, 3)).toEqual(dead);
+  });
+
+  it('판 보고는 죽은 연결을 치우기 전에 센다: 알람이 늦은 판이 방금 닿은 결승보다 먼저 닫히지 않게', () => {
+    const r = rig({ room: racing([1, 2, 3], [1, 2, 3]) });
+    r.hush(3);
+    r.drop(2);
+    r.resume(2); // 끊겼다 이은 사람의 이른 기록은 믿는다
+    r.pass(119_000);
+    r.say(1, finish(119_000));
+    r.box.alarm = null; // 마감의 알람이 늦는다
+    r.pass(40_000);
+    r.say(2, finish(140_000));
+    expect(r.core).toMatchObject({ phase: 'results', results: [{ id: 1, ms: 119_000 }, { id: 2, ms: 140_000 }, { id: 3, ms: null }] });
+    expect(r.sock(3).code).toBe(CLOSE.retry);
+  });
+});
+
 describe('휴면', () => {
-  it('첨부는 가장 길어도 2KB 안이다(Cloudflare 한도)', () => {
+  it('첨부는 가장 길어도 넉넉히 작다(Cloudflare 한도는 16,384바이트)', () => {
     const r = rig();
     const s = r.enter(Number.MAX_SAFE_INTEGER, { use: 'create' }, { ...HELLO, build: '가'.repeat(24) });
     r.say(Number.MAX_SAFE_INTEGER, { t: 'away', what: 'loading', pct: 100 });

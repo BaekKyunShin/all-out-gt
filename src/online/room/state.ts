@@ -139,6 +139,9 @@ export function newRoom(code: string, config: RoomConfig, now: number): Room {
 
 export const seatOf = (core: RoomCore, id: number): Seat | undefined => core.seats.find((s) => s.id === id);
 
+/** 이어진 소켓이 없는데 끊긴 줄 모르는 자리(방 객체가 다시 시작하면 소켓이 끊김 사건 없이 사라질 수 있다). */
+export const vanished = ({ core, conns }: Room): Seat[] => core.seats.filter((s) => s.lostAt === null && !conns.some((c) => c.id === s.id));
+
 /** 다음 판의 출발 자리 차례: 지난 판에 없던 사람이 맨 앞(들어온 순서), 그 뒤로 지난 판 순위의 역순. 첫 판은 모두 들어온 순서다. */
 export function gridOrder(core: RoomCore): number[] {
   const fresh = core.seats.map((s) => s.id).filter((id) => !core.lastOrder.includes(id));

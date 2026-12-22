@@ -78,6 +78,7 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
     const inward = laneOf(delay, timers), outward = laneOf(delay, timers);
     const sock: HostSocket = {
       attachment: null,
+      pingedAt: null, // 자동 응답이 없다: 핑도 글자로 넘겨 운전기가 답한다
       send: (data) => outward(() => ws.send(data)),
       close: (why) => outward(() => ws.close(why)),
     };
@@ -101,7 +102,7 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
       secret,
       async peek(raw) {
         const ticket = await openTicket(raw, [secret], Date.now());
-        return ticket && rooms.has(ticket.code);
+        return ticket && (rooms.get(ticket.code)?.host.open ?? false);
       },
     },
     async upgrade(req, socket, head) {
