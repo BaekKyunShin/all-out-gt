@@ -135,7 +135,7 @@ interface View {
   what: string;
   seats: readonly Seat[];
   plate: PlateName;
-  /** 이름표를 다는 차(자리 번호). 네 명까지는 모두, 다섯부터는 내 차와 방금 바뀐 차만. */
+  /** 이름표를 다는 차(자리 번호). 사람은 네 명까지 모두, 다섯부터는 내 차와 방금 바뀐 차만. AI는 모두(흐리게). */
   tags?: readonly number[];
   tod?: 'day' | 'sunset' | 'night';
   weather?: 'clear' | 'rain';
@@ -252,7 +252,6 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
           ai('Owen Fairlight', 'mercedes-amg-gt-black-series'),
         ],
         plate: 'ai',
-        tags: [0, 1],
         go: START,
         chat: TALK.slice(0, 1),
       },
@@ -414,14 +413,46 @@ function addRow(parent: Element, label: string, onClick: () => void): { row: HTM
  * 차에 붙는 이름표: 판 없이 닉네임과 표시 하나(준비 완료는 초록 ✓와 전조등, 방장은 금색 왕관)만. 지붕 위가 자리지만, 뒤에 다른 차가 서 있으면(under) 뒤차의 이름처럼 보인다 →
  * 앞 범퍼 아래 노면에 놓는다.
  */
-function nameTag(parent: Element, s: Seat, box: readonly number[], under: boolean, alone: boolean): void {
-  const tag = h('div', `rm-tag${under ? ' is-under' : ''}`, parent);
+function nameTag(parent: Element, s: Seat, box: readonly number[], under: boolean, alone: boolean): HTMLElement {
+  const tag = h('div', `rm-tag${under ? ' is-under' : ''}${s.state === 'ai' ? ' is-ai' : ''}`, parent);
   tag.style.left = `${box[0]}%`;
   tag.style.top = `${under ? box[2]! + 0.9 : box[1]! - 1.1}%`;
+  if (s.state === 'ai') h('span', 'rm-ai', tag, 'AI');
   h('span', '', tag, s.nick);
   if (s.state === 'ready') check(tag);
   if (s.state === 'host' && !alone) crown(tag);
+  return tag;
 }
+
+/**
+ * AI 이름표는 지붕 위에 두고, 앞차의 이름표와 겹치면 겹치지 않을 때까지 위로 올린다(앞줄부터 — 자리 순서가 곧 앞뒤 순서).
+ * 왼쪽 열(edge)에 조금 걸리면 오른쪽으로 비키고, 많이 걸리면(좁은 창에서 차가 목록 뒤에 있다) 달지 않는다.
+ */
+function liftTags(all: readonly HTMLElement[], edge: number): void {
+  const placed: DOMRect[] = [];
+  for (const tag of all) {
+    tag.style.margin = '';
+    tag.hidden = false;
+    let r = tag.getBoundingClientRect();
+    if (tag.classList.contains('is-ai')) {
+      const shift = Math.max(0, edge + r.height - r.left);
+      if (shift > r.width / 4) {
+        tag.hidden = true;
+        continue;
+      }
+      tag.style.marginLeft = `${shift}px`;
+      r = tag.getBoundingClientRect();
+      let up = 0;
+      for (let hit = placed.find((o) => clash(r, o)); hit && up < 400; hit = placed.find((o) => clash(r, o))) {
+        up += r.bottom - hit.top + 4;
+        tag.style.marginTop = `${-up}px`;
+        r = tag.getBoundingClientRect();
+      }
+    }
+    placed.push(r);
+  }
+}
+const clash = (a: DOMRect, b: DOMRect): boolean => a.left < b.right + 8 && b.left < a.right + 8 && a.top < b.bottom + 2 && b.top < a.bottom + 2;
 
 let stop: AbortController | null = null;
 
@@ -465,9 +496,10 @@ function show(name: string, opts: ShowOptions = {}): void {
   const tags = h('div', 'rm-tags', view);
   tags.setAttribute('aria-hidden', 'true');
   const boxes: readonly (readonly number[])[] = TAGS[st.plate];
-  (st.tags ?? seats.map((_, i) => i)).forEach((seat) => {
+  const shown = (st.tags ?? seats.map((_, i) => i)).flatMap((seat) => {
     const box = st.plate === 'wait' ? boxes[0] : boxes[seat];
-    if (box) nameTag(tags, seats[seat]!, box, seats.length > 4, seats.length === 1);
+    const s = seats[seat]!;
+    return box ? [nameTag(tags, s, box, s.state !== 'ai' && seats.length > 4, seats.length === 1)] : [];
   });
 
   h('h1', 'k-title mn-head k-enter', view, '친구와 레이스');
@@ -562,6 +594,10 @@ function show(name: string, opts: ShowOptions = {}): void {
     codeTag(invite, 'rm-code--alone');
     if (st.waiting) h('p', 'rm-waiting', invite, '친구를 기다리는 중');
   }
+
+  const lift = (): void => liftTags(shown, col.getBoundingClientRect().right);
+  lift();
+  void document.fonts.ready.then(lift);
 
   const typing = st.typing !== undefined;
   if (st.chat && !st.offline) {

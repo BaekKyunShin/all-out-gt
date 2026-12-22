@@ -583,8 +583,20 @@
     0 1px 2px rgba(var(--ink-rgb), 0.9),
     0 0 14px rgba(var(--ink-rgb), 0.85);
 }
+.rm-tag[hidden] {
+  display: none;
+}
 .rm-tag.is-under {
   translate: -50% 0;
+}
+/* AI: 「AI」 칩 + 이름, 사람 이름표보다 작고 흐리게(사용자 2026-12-22). */
+.rm-tag.is-ai {
+  font-size: var(--fs-14);
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.74);
+}
+.rm-tag .rm-ai {
+  background: rgba(var(--ink-rgb), 0.45);
 }
 .rm-tag .rm-check {
   color: var(--gain);
