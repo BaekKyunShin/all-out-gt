@@ -70,6 +70,8 @@ interface Garage {
 
 interface Racing extends RoomRival {
   readonly log: RivalRunner['log'];
+  /** 벽 안에 세울 때의 크기. */
+  readonly half: { halfLength: number; halfWidth: number };
   /** 앞 프레임의 트랙 index(holdInWalls). */
   hint: number;
   ready: boolean;
@@ -130,8 +132,10 @@ export class RoomRivals {
       if (i === me) return;
       const kept = this.garage.get(r.id), ready = kept?.ready === true && kept.carId === r.carId;
       const paint = friendPaint(r);
-      const body = ready ? kept.body : this.build(paint, async (spec) => buildCar(spec));
-      const car: Racing = { runner: i, spec: specOf(r.carId), paint, body, log: r.log, pose: createGhostPose(), hint: -1, fade: 0, distance: Infinity, ready };
+      const body = ready ? kept.body : this.build(paint, async (s) => buildCar(s));
+      const spec = specOf(r.carId), { length, width } = spec.dims;
+      const half = { halfLength: length / 2, halfWidth: width / 2 };
+      const car: Racing = { runner: i, spec, paint, body, log: r.log, pose: createGhostPose(), half, hint: -1, fade: 0, distance: Infinity, ready };
       this.racing.push(car);
       if (ready) {
         this.dress(body, paint);
@@ -146,9 +150,9 @@ export class RoomRivals {
   /** 매 프레임. tick = 그릴 틱(RoomSession.drawTick), me = 화면의 내 차, dt = 바퀴를 굴릴 시간(초). */
   update(tick: number, me: { x: number; z: number; yaw: number }, camera: Vector3, dt: number): void {
     for (const car of this.racing) {
-      const { pose, spec: { dims }, log } = car;
+      const { pose, log } = car;
       log.poseAt(tick, pose);
-      car.hint = holdInWalls(this.track, pose, { halfLength: dims.length / 2, halfWidth: dims.width / 2 }, car.hint);
+      car.hint = holdInWalls(this.track, pose, car.half, car.hint);
       car.fade = log.fadeAt(tick);
       car.distance = Math.hypot(pose.x - camera.x, pose.y - camera.y, pose.z - camera.z);
       if (car.ready) car.body.update(pose, camera, dt, car.fade * this.sight(car, me));
@@ -177,6 +181,7 @@ export class RoomRivals {
 
   dispose(): void {
     this.clear();
+    this.later = undefined;
     for (const { body } of this.garage.values()) body.dispose();
     this.garage.clear();
   }

@@ -49,7 +49,9 @@ class FakeBody implements RivalBody {
       this.root = root;
       this.root.visible = false;
     });
-    loading.catch(() => (this.loading = undefined));
+    loading.catch(() => {
+      if (this.loading === loading) this.loading = undefined;
+    });
     return (this.loading = loading);
   }
 
@@ -141,6 +143,15 @@ function beside(me: Vehicle, along: number, side: number): PoseSample {
 
 const FAR = new Vector3(0, 500, 0);
 
+/** 아무것도 받지 않은 대기실. */
+const lobby = () => {
+  const bodies: FakeBody[] = [];
+  const io = loader();
+  const compile = vi.fn(async () => {});
+  const rivals = new RoomRivals(new Scene(), { load: io.load, compile, body: (scene, o) => bodies[bodies.push(new FakeBody(scene, o)) - 1]! });
+  return { rivals, bodies, io, compile };
+};
+
 afterEach(() => vi.restoreAllMocks());
 
 describe('RoomRivals — 판 세우기', () => {
@@ -156,6 +167,18 @@ describe('RoomRivals — 판 세우기', () => {
       expect(bodyOf(runner).look).toMatchObject({ body, rim, light });
       expect(bodyOf(runner).root!.visible).toBe(true);
     }
+  });
+
+  it('내가 몇 번째 자리든 나만 빼고 세운다', async () => {
+    const { rivals, bodies, io } = lobby();
+    const runners = field(4);
+    void rivals.prepare(runners.filter((_, i) => i !== 2));
+    for (const { carId } of runners) await io.arrive(carId);
+    rivals.start(runners, 2, track);
+    await settle();
+    rivals.update(0, runners[2]!.car, FAR, 1 / 60);
+    expect(rivals.cars.map((c) => c.runner)).toEqual([0, 1, 3]);
+    expect(bodies.map((b) => [b.spec!.id, b.root!.name, b.root!.visible])).toEqual([0, 1, 3].map((i) => [CARS[i], 'original', true]));
   });
 
   it('판마다 새로: 다시 시작하면 새 버퍼의 출발 자리에서, 다른 트랙이어도 벽 안에 선다', async () => {
@@ -257,14 +280,6 @@ describe('RoomRivals — 매 프레임', () => {
 });
 
 describe('RoomRivals — 차 받아 두기', () => {
-  const lobby = () => {
-    const bodies: FakeBody[] = [];
-    const io = loader();
-    const compile = vi.fn(async () => {});
-    const rivals = new RoomRivals(new Scene(), { load: io.load, compile, body: (scene, o) => bodies[bodies.push(new FakeBody(scene, o)) - 1]! });
-    return { rivals, bodies, io, compile };
-  };
-
   it('못 받은 차는 그 판 동안 직접 만든 차체로 달린다(달리는 중에 도착해도 그대로), 다음 판부터 원본', async () => {
     const { rivals, io } = lobby();
     const runners = field(3);
@@ -349,10 +364,99 @@ describe('RoomRivals — 차 받아 두기', () => {
     expect(io.asked).toEqual([CARS[1], CARS[1]]);
   });
 
-  it('치우면 모든 차를 버린다', async () => {
-    const { rivals, bodies } = await racing(3);
+  it('받아 둔 뒤 색을 바꾸고 바로 출발해도 새 색으로 달린다', async () => {
+    const { rivals, bodies, io } = lobby();
+    const runners = field(2);
+    void rivals.prepare(runners.slice(1));
+    await io.arrive(CARS[1]!);
+    rivals.start([runners[0]!, { ...runners[1]!, paint: 0xf2c000 }], 0, track);
+    expect(rivals.cars[0]!.body).toBe(bodies[0]);
+    expect(bodies[0]!.look.body).toBe(friendPaint({ carId: CARS[1]!, paint: 0xf2c000 }).body);
+  });
+
+  describe('차를 바꾸고 바로 출발하면 새 차의 직접 만든 차체로 달린다', () => {
+    const swap = async () => {
+      const at = lobby();
+      const runners = field(2);
+      void at.rivals.prepare(runners.slice(1));
+      await settle();
+      const swapped = [runners[0]!, { ...runners[1]!, carId: CARS[5]! }];
+      const race = async (): Promise<string> => {
+        at.rivals.start(swapped, 0, track);
+        await settle();
+        const { name } = at.rivals.cars[0]!.body.root!;
+        at.rivals.stop();
+        return name;
+      };
+      return { ...at, swapped, race };
+    };
+
+    it('새 차를 받는 중이면', async () => {
+      const { rivals, io, swapped, race } = await swap();
+      await io.arrive(CARS[1]!);
+      void rivals.prepare(swapped.slice(1));
+      expect(await race()).toBe(`car:${CARS[5]}`);
+      await io.arrive(CARS[5]!);
+      expect(await race()).toBe('original');
+    });
+
+    it('바뀐 것을 아직 받으러 가지도 못했으면', async () => {
+      const { io, race } = await swap();
+      await io.arrive(CARS[1]!);
+      expect(await race()).toBe(`car:${CARS[5]}`);
+    });
+
+    it('바꾸기 전 차가 뒤늦게 도착해도 새 차를 받은 것으로 치지 않는다', async () => {
+      const { rivals, io, swapped, race } = await swap();
+      void rivals.prepare(swapped.slice(1));
+      await io.arrive(CARS[1]!);
+      expect(await race()).toBe(`car:${CARS[5]}`);
+    });
+
+    it('바꾸기 전 차를 뒤늦게 못 받아도 새 차는 그대로 받는다', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { rivals, io, swapped, race } = await swap();
+      void rivals.prepare(swapped.slice(1));
+      await io.fail(CARS[1]!);
+      void rivals.prepare(swapped.slice(1));
+      await io.arrive(CARS[5]!);
+      expect(io.asked).toEqual([CARS[1], CARS[5]]);
+      expect(warn).not.toHaveBeenCalled();
+      expect(await race()).toBe('original');
+    });
+  });
+
+  it('밀린 것은 한 번만 한다', async () => {
+    const { rivals, runners, bodies, io } = await racing(3);
+    void rivals.prepare([friend(2)]);
+    rivals.stop();
+    void rivals.prepare(runners.slice(1));
+    await io.arrive(CARS[1]!);
+    rivals.start(runners, 0, track);
+    rivals.stop();
+    expect(bodies.map((b) => b.disposed)).toEqual([true, false, false]);
+  });
+
+  it('끝내면 그 판에만 쓴 차체를 버린다', async () => {
+    const { rivals, bodies, io } = lobby();
+    const runners = field(3);
+    void rivals.prepare(runners.slice(1));
+    await io.arrive(CARS[1]!);
+    rivals.start(runners, 0, track);
+    expect(bodies).toHaveLength(3);
+    rivals.stop();
+    expect(bodies.map((b) => b.disposed)).toEqual([false, false, true]);
+  });
+
+  it('치우면 모든 차를 버리고, 밀린 것도 하지 않는다', async () => {
+    const { rivals, bodies, io } = await racing(3);
+    void rivals.prepare([friend(2), friend(6)]);
     rivals.dispose();
     expect(bodies.every((b) => b.disposed)).toBe(true);
     expect(rivals.cars).toHaveLength(0);
+    rivals.stop();
+    await settle();
+    expect(bodies).toHaveLength(2);
+    expect(io.asked).not.toContain(CARS[6]);
   });
 });
