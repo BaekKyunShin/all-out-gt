@@ -102,10 +102,11 @@ function blocking(room: RoomView): number[] {
   return new Set(going.map((s) => s.build)).size > 1 ? going.filter((s) => isOutdated(room, s.id)).map((s) => s.id) : [];
 }
 
-/** 두 번 누르기: 처음이면 묻고, 묻는 중에 한 번 더 누르면 한다. */
+/** 두 번 누르기: 처음이면 묻고, 묻는 중에 한 번 더 누르면 한다. 연타는 한 번으로 친다: 마지막 누름부터 0.5초가 지나야 다음 것을 듣는다(묻는 3초는 그대로). */
 function twice(ui: LobbyUi, next: LobbyUi, key: NonNullable<LobbyUi['armed']>['key'], now: number, act: LobbyAct): Pressed {
   if (armedKey(ui, now) !== key) return only({ ...next, armed: { key, at: now } });
-  return now < ui.armed!.at + DEAF_MS ? only(ui) : { ui: next, act };
+  const armed = ui.armed!;
+  return now < (armed.last ?? armed.at) + DEAF_MS ? only({ ...ui, armed: { ...armed, last: now } }) : { ui: next, act };
 }
 
 /** Esc: 채팅 칸이면 칸 밖으로, 아니면 방 나가기(두 번). 연타는 한 번으로 친다: 마지막 누름부터 0.5초가 지나야 다음 것을 듣는다(묻는 3초는 그대로). */

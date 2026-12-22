@@ -3,7 +3,7 @@ import { roomAi } from '../../app/room/roomAi';
 import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol';
 import { classCapOf, classesUpTo } from './classLimit';
 import type { ChatLine } from './roomChat';
-import { LOBBY_START, lobbyView, type Lobby, type LobbyFocus, type LobbyUi } from './roomModel';
+import { armedKey, LOBBY_START, lobbyView, type Lobby, type LobbyFocus, type LobbyUi } from './roomModel';
 import { arrived, canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
 
 /** 대기실에서 누르는 일: 두 번 누르기 · 잘못 누르기 막기 · 사람을 따라가는 포커스. */
@@ -69,13 +69,6 @@ describe('출발', () => {
     expect(d.go).toBe('민수_02 빼고 출발');
     expect(d.wait(500).enter()).toEqual(send({ t: 'start', without: [13] }));
     expect(d.go).toBe('출발');
-  });
-
-  it('첫 누름 뒤 0.5초 안의 둘째 누름은 듣지 않는다. 연타해도 그 시간이 늘지 않는다', () => {
-    const d = new Desk(roomOf([HOST, TURTLE, MINSU]));
-    d.enter();
-    for (let i = 0; i < 4; i++) expect(d.wait(120).enter()).toBeNull();
-    expect(d.wait(20).enter()).toEqual(send({ t: 'start', without: [13] }));
   });
 
   it('3초가 지나면 풀려, 다시 누르면 처음부터다', () => {
@@ -255,9 +248,22 @@ describe('내보내기 · AI', () => {
     const d = new Desk(room).focus('seat:13');
     expect(d.enter()).toBeNull();
     expect(d.view.rows.map((r) => r.armed)).toEqual([false, false, true]);
-    expect(d.wait(499).enter()).toBeNull();
-    expect(d.wait(1).enter()).toEqual(send({ t: 'kick', id: 13 }));
+    expect(d.wait(500).enter()).toEqual(send({ t: 'kick', id: 13 }));
     expect(d.view.rows.some((r) => r.armed)).toBe(false);
+  });
+
+  it.each([['내보내기', 'seat:13', { t: 'kick', id: 13 }], ['빼고 출발', 'go', { t: 'start', without: [13] }]] as const)('「%s」: 연달아 눌러도 하지 않는다. 마지막 누름부터 0.5초가 지나야 다음 것을 듣고, 묻는 3초는 늘지 않는다', (_what, key, msg) => {
+    const asking = (l: Desk): boolean => armedKey(l.ui, l.now) === key;
+    const d = new Desk(room).focus(key);
+    for (let k = 0; k < 20; k++) expect(d.wait(k && 300).enter(), `${k}번째`).toBeNull();
+    expect(asking(d)).toBe(true);
+    expect(d.wait(499).enter()).toBeNull();
+    expect(d.wait(500).enter()).toEqual(send(msg));
+
+    const slow = new Desk(room).focus(key);
+    slow.enter();
+    for (let k = 0; k < 9; k++) slow.wait(300).enter();
+    expect([asking(slow), asking(slow.wait(300))]).toEqual([true, false]);
   });
 
   it('다른 줄로 옮기거나 · 3초가 지나거나 · 그 사람의 상태가 바뀌면 풀린다. 남의 상태가 바뀐 것으로는 풀리지 않는다', () => {

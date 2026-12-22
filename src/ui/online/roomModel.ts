@@ -72,8 +72,8 @@ export interface LobbyUi {
   readonly focus: LobbyFocus;
   /** 연결이 끊겨 밀려나기 전에 포커스가 있던 데. 이어지면 돌아간다 — 채팅을 치던 손이 주 버튼(출발 · 준비 취소)을 누르지 않게. */
   readonly cutFrom: LobbyFocus | null;
-  /** 한 번 눌러 확인을 기다리는 것: go = 빼고 출발 · 사람 줄 = 내보내기 · leave = 방 나가기. */
-  readonly armed: { readonly key: 'go' | SeatKey | 'leave'; readonly at: number } | null;
+  /** 한 번 눌러 확인을 기다리는 것: go = 빼고 출발 · 사람 줄 = 내보내기 · leave = 방 나가기. last = 연달아 눌렀으면 그 마지막 때. */
+  readonly armed: { readonly key: 'go' | SeatKey | 'leave'; readonly at: number; readonly last?: number } | null;
   /** 이 시각까지 Enter를 듣지 않는다(누르려던 것이 방금 다른 것으로 바뀌었다). */
   readonly deafUntil: number;
   /** 이 시각까지 Esc를 듣지 않는다(대기실 화면에 막 왔거나 방금 Esc를 눌렀다). */
