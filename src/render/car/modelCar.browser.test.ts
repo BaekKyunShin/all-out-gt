@@ -310,3 +310,24 @@ describe('createAiCar의 색', () => {
     blue.dispose();
   });
 });
+
+describe('프레임이 느린 PC에서 받기', () => {
+  it('화면이 메인 스레드를 거의 다 써도 몇 프레임 안에 손질을 끝낸다: 조각마다 · 텍스처마다 · 버퍼마다 한 프레임씩 기다리지 않는다', { timeout: 120_000 }, async () => {
+    const id = 'mazda-rx7';
+    await (await fetch(CAR_MODEL_FITS[id]!.url)).arrayBuffer();
+    let frames = 0, live = true;
+    requestAnimationFrame(function busy() {
+      const from = performance.now();
+      while (performance.now() - from < 60);
+      frames++;
+      if (live) requestAnimationFrame(busy);
+    });
+    try {
+      await loadModelCar(specOf(id), CAR_MODEL_FITS[id]!, 0xff0000);
+    } finally {
+      live = false;
+    }
+    expect(frames).toBeGreaterThan(0);
+    expect(frames, '한 줄로 기다리면 수백 프레임이 걸린다').toBeLessThan(40);
+  });
+});

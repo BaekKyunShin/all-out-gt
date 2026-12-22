@@ -20,11 +20,11 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Conditions } from '../../../data/conditions';
 import propMeta from '../../../data/propMeta.json';
 import { patchMaterial } from '../../core/materialPatch';
-import { meshDecoder } from '../../core/meshDecoder';
 import { loadTextureArray } from '../../core/textureArray';
 import { GLOW, binGeometry, bollardGeometry, signGeometry, soilGeometry, trafficLightGeometry, type PropLayers } from './propGeometry';
 import type { PropKind, PropSpot } from './propsPlan';
@@ -200,7 +200,7 @@ reflectedLight.directSpecular *= 1.0 - propLit;
   });
 }
 
-const loader = new GLTFLoader().setMeshoptDecoder(meshDecoder);
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 /** 압축(양자화) 속성을 실수 배열로 바꾼다(위치를 구워 넣으면 범위를 넘어 잘리므로). */
 function toFloat(g: BufferGeometry): BufferGeometry {

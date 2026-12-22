@@ -16,12 +16,12 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Breather } from '../../core/breather';
 import { STOCK_PAINTS } from '../../data/stockPaints';
 import type { CarSpec } from '../../sim/vehicle/types';
-import { meshDecoder } from '../core/meshDecoder';
 import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
 import { bodyFrame, type WheelPlacement } from './bodyGeometry';
@@ -66,13 +66,17 @@ export interface ModelFit {
 /** 차 한 대를 손보는 일은 0.1초가 넘는다: 이만큼(ms) 일할 때마다 화면에 차례를 넘긴다(대기실에 친구가 들어오거나 차고에서 차를 넘길 때 멈칫하지 않게). */
 const SLICE_MS = 6;
 
-/** 메시를 하나씩, 화면에 차례를 넘기며 만든다: 911은 메시가 수백 개라 GLTFLoader가 한꺼번에 만들면 그것만으로 50ms다. */
-const loader = new GLTFLoader().setMeshoptDecoder(meshDecoder).register((parser) => {
+/**
+ * 메시를 하나씩, 화면에 차례를 넘기며 만든다: 911은 메시가 수백 개라 GLTFLoader가 한꺼번에 만들면 그것만으로 50ms다.
+ * 재질과 텍스처는 처음에 한꺼번에 받는다 — 메시마다 차례로 기다리면 프레임이 느린 PC에서 텍스처 수만큼 늦어진다.
+ */
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => {
   const breather = new Breather(SLICE_MS);
-  let last: Promise<unknown> = Promise.resolve();
+  let last: Promise<unknown> | undefined;
   return {
     name: 'one-mesh-at-a-time',
     loadMesh(index) {
+      last ??= parser.getDependencies('material');
       const mesh = last.then(() => breather.rest()).then(() => parser.loadMesh(index));
       last = mesh.catch(() => undefined);
       return mesh;
@@ -395,7 +399,6 @@ interface Rig {
 }
 
 async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) => void): Promise<Rig> {
-  meshDecoder.warm();
   const gltf = await loader.loadAsync(fit.url, (e) => {
     if (e.lengthComputable) onProgress?.(e.loaded / e.total);
   });
