@@ -1,6 +1,7 @@
 import { isIn, isNum, isRecord, parseJson } from '../json';
 import { ROOM_MAX } from './protocol';
 import type { Away, ClientMsg, RoomConfig } from './protocol';
+import type { CarPick } from './state';
 
 /**
  * 방이 받는 글자 메시지 검사(방 서버 · 개발용 서버가 규칙에 넘기기 전에 본다).
@@ -27,7 +28,7 @@ const MS_MAX = 3_600_000;
 const AWAYS: readonly Away[] = ['garage', 'loading', null];
 
 /** UTF-8로 MSG_MAX_BYTES 안인가. 넘는 순간 그만 센다(긴 글을 끝까지 훑지 않게). */
-function fits(text: string): boolean {
+export function fits(text: string): boolean {
   let bytes = 0;
   for (const c of text) {
     const code = c.codePointAt(0)!;
@@ -38,7 +39,7 @@ function fits(text: string): boolean {
 }
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
-const isId = (v: unknown): v is string => isText(v, ID_MAX);
+export const isId = (v: unknown): v is string => isText(v, ID_MAX);
 const isCarId = (v: unknown): v is string => isText(v, CAR_ID_MAX);
 const isClass = (v: unknown): v is string | null => v === null || isId(v);
 /** min 이상 max 이하의 유한한 수. */
@@ -78,7 +79,14 @@ function cleanChat(raw: string): string {
   return [...text].slice(0, CHAT_MAX).join('').replace(/\u200D$/, '').trimEnd();
 }
 
-function parseConfig(v: unknown): RoomConfig | undefined {
+/** 아는 칸만 담은 차. 칸이 하나라도 틀리면 undefined(차 바꾸기와 소켓을 열 때의 첫인사가 같이 쓴다). */
+export function parseCar(v: unknown): CarPick | undefined {
+  if (!isRecord(v)) return undefined;
+  const { carId, paint, carClass } = v;
+  return isCarId(carId) && isPaint(paint) && isId(carClass) ? { carId, paint, carClass } : undefined;
+}
+
+export function parseConfig(v: unknown): RoomConfig | undefined {
   if (!isRecord(v)) return undefined;
   const { trackId, laps, timeOfDay, weather, carClass } = v;
   if (!isId(trackId) || !isLaps(laps) || !isId(timeOfDay) || !isId(weather) || !isClass(carClass)) return undefined;
@@ -95,8 +103,8 @@ export function parseClient(text: string): ClientMsg | undefined {
   if (!isRecord(m)) return undefined;
   switch (m.t) {
     case 'car': {
-      const { carId, paint, carClass } = m;
-      return isCarId(carId) && isPaint(paint) && isId(carClass) ? { t: 'car', carId, paint, carClass } : undefined;
+      const car = parseCar(m);
+      return car && { t: 'car', ...car };
     }
     case 'ready':
       return typeof m.on === 'boolean' ? { t: 'ready', on: m.on } : undefined;

@@ -1,0 +1,1011 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiResult } from '../api';
+import type { RoomEntryAnswer, RoomRequest } from '../types';
+import { RoomClient } from './client';
+import type { RoomNews, RoomSocket, RoomState } from './client';
+import { readHello } from './hello';
+import { encodePoses, relayFrame } from './poseCodec';
+import type { PoseSample } from './poseCodec';
+import { CLOSE } from './protocol';
+import type { ClientMsg, RaceView, RoomConfig, RoomView, RunnerView, SeatView, ServerMsg } from './protocol';
+
+/** 방 클라이언트: 가짜 소켓 · 가짜 시계로 끊김과 다시 잇기를 본다(진짜 시간은 기다리지 않는다). */
+
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null };
+const CAR = { carId: 'car-a', paint: null, carClass: 'S' };
+const CAR_B = { carId: 'car-b', paint: 0x2366c4, carClass: 'A' };
+const ME = 7, HOST = 3;
+/** 서버 시각의 시작. 내 시계는 1000에서 시작한다. */
+const S0 = 1_800_000_000_000;
+
+const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
+  ({ id, nick: `p${id}`, ...CAR, wins: 0, ready: false, away: null, pct: null, lost: false, build: '3.1', ...more });
+const runner = (id: number, more: Partial<RunnerView> = {}): RunnerView =>
+  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, ...more });
+/** 방(방장과 나). mine은 내 줄에서 다른 칸. */
+const lobby = (more: Partial<RoomView> = {}, mine: Partial<SeatView> = {}): RoomView =>
+  ({ code: '048291', hostId: HOST, phase: 'lobby', config: CONFIG, seats: [seat(HOST), seat(ME, mine)], grid: [HOST, ME], ai: [], race: null, results: null, ...more });
+const GO = S0 + 7000;
+const raceOf = (mine: Partial<RunnerView> | null = {}, goAt = GO): RaceView =>
+  ({ goAt, seed: 9, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null, runners: [runner(HOST), ...(mine ? [runner(ME, mine)] : [])] });
+const racing = (mine: Partial<RunnerView> | null = {}, goAt = GO): RoomView => lobby({ phase: 'race', race: raceOf(mine, goAt) });
+
+const sampleAt = (tick: number): PoseSample => ({
+  tick, distance: tick / 4, flags: 0,
+  frame: { x: 1, y: 0, z: 2, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: 30, brake: false, reverse: false },
+});
+
+class FakeSocket implements RoomSocket {
+  readonly url: URL;
+  binaryType = 'blob';
+  bufferedAmount = 0;
+  readyState = 0;
+  readonly sent: (string | Uint8Array)[] = [];
+  closed = false;
+  private readonly listeners: Record<string, ((e: never) => void)[]> = {};
+
+  constructor(url: string) {
+    this.url = new URL(url);
+  }
+  addEventListener(type: string, fn: (e: never) => void): void {
+    (this.listeners[type] ??= []).push(fn);
+  }
+  send(data: string | Uint8Array): void {
+    this.sent.push(data);
+  }
+  close(): void {
+    this.closed = true;
+    this.readyState = 2;
+  }
+
+  // ── 방 쪽에서 하는 일 ──
+  private fire(type: string, e: object): void {
+    for (const fn of this.listeners[type] ?? []) fn(e as never);
+  }
+  text(data: string): void {
+    this.fire('message', { data });
+  }
+  say(msg: ServerMsg): void {
+    this.text(JSON.stringify(msg));
+  }
+  bytes(data: Uint8Array): void {
+    this.fire('message', { data: data.slice().buffer });
+  }
+  /** 닫힌다(코드 없음 = 인터넷이 끊김). */
+  shut(code = 1006): void {
+    this.readyState = 3;
+    this.fire('error', {});
+    this.fire('close', { code });
+  }
+  /** 받은 글자 메시지 가운데 핑과 시각 묻기를 뺀 것. */
+  get said(): ClientMsg[] {
+    return this.all.filter((m) => m.t !== 'time');
+  }
+  get all(): ClientMsg[] {
+    return this.sent.filter((s) => typeof s === 'string' && s !== 'p').map((s) => JSON.parse(s as string) as ClientMsg);
+  }
+  get pings(): number {
+    return this.sent.filter((s) => s === 'p').length;
+  }
+}
+
+/** 약속(입장권 받기)이 풀릴 틈. */
+const settle = async (): Promise<void> => {
+  for (let k = 0; k < 8; k++) await null;
+};
+
+type Enter = ApiResult<RoomEntryAnswer>;
+const OFFLINE: Enter = { ok: false, error: 'offline' };
+
+/** answers = 다음 입장권 답들(비면 새 입장권). 첫 답은 만들자마자 가져간다. */
+function bench({ want = { create: true } as RoomRequest, random = 0.5, answers = [] as (Enter | (() => never))[] } = {}) {
+  let now = 1000, tickets = 0, tokens = 0;
+  const timers = new Set<{ at: number; fn: () => void }>();
+  const sockets: FakeSocket[] = [];
+  const asked: RoomRequest[] = [];
+  const rig = { openThrows: false };
+  const client = new RoomClient({
+    want, build: '3.1', car: CAR, config: CONFIG,
+    enter: async (w) => {
+      asked.push(w);
+      const next = answers.shift();
+      if (typeof next === 'function') return next();
+      return next ?? { ok: true, value: { code: '048291', url: 'wss://room.test', ticket: `ticket-${++tickets}` } };
+    },
+    open: (url) => {
+      if (rig.openThrows) throw new Error(`열 수 없는 주소 ${url}`);
+      const s = new FakeSocket(url);
+      sockets.push(s);
+      return s;
+    },
+    now: () => now,
+    later: (fn, ms) => {
+      const t = { at: now + ms, fn };
+      timers.add(t);
+      return () => void timers.delete(t);
+    },
+    random: () => random,
+  });
+  const states: RoomState[] = [];
+  const news: RoomNews[] = [];
+  client.subscribe((s) => states.push(s));
+  client.on((n) => news.push(n));
+
+  const b = {
+    client, sockets, asked, states, news, rig,
+    get socket(): FakeSocket { return sockets.at(-1)!; },
+    get link() { return client.state().link; },
+    get timers() { return timers.size; },
+    get now() { return now; },
+    /** 지금 서버 시각. */
+    get server() { return S0 + now - 1000; },
+    /** 시간을 민다(그사이 타이머는 제때 돈다). */
+    async pass(ms: number): Promise<void> {
+      const end = now + ms;
+      for (;;) {
+        const next = [...timers].filter((t) => t.at <= end).sort((a, c) => a.at - c.at)[0];
+        if (!next) break;
+        now = Math.max(now, next.at);
+        timers.delete(next);
+        next.fn();
+        await settle();
+      }
+      now = end;
+    },
+    /** 시간은 가는데 타이머가 돌지 않는다(가린 탭 · 잠든 노트북). */
+    stall(ms: number): void { now += ms; },
+    /** 방이 받아 준다. */
+    welcome(room: RoomView = lobby()): void {
+      b.socket.readyState = 1;
+      b.socket.say({ t: 'welcome', you: ME, resume: `token-${++tokens}`, now: b.server, room });
+    },
+    /** 들어가서 방에 선다. */
+    async enter(room?: RoomView): Promise<void> {
+      await settle();
+      b.welcome(room);
+    },
+    /** 인터넷이 끊겼다가 다음 다시 잇기에서 소켓이 열린다(아직 방의 답은 없다). 끊긴 동안 할 일은 meanwhile. */
+    async cut(meanwhile: () => void = () => {}): Promise<void> {
+      b.socket.shut();
+      meanwhile();
+      const { link } = b;
+      if (link.at === 'again') await b.pass(link.nextAt! - now);
+    },
+  };
+  return b;
+}
+
+const params = (s: FakeSocket): Record<string, string> => Object.fromEntries([...s.url.searchParams].filter(([k]) => k !== 'hello'));
+const helloOf = (s: FakeSocket) => readHello(s.url.searchParams.get('hello')!);
+
+let errors: ReturnType<typeof vi.spyOn>;
+beforeEach(() => { errors = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+afterEach(() => {
+  // 입장권과 토큰은 어떤 길로도 찍히지 않는다
+  expect(JSON.stringify(errors.mock.calls.map((c: unknown[]) => c.map(String)))).not.toMatch(/ticket|token/);
+  errors.mockRestore();
+});
+
+describe('들어가기', () => {
+  it('입장권을 받아 소켓을 열고, 방의 환영을 받으면 이어진 것이다', async () => {
+    const b = bench();
+    expect(b.client.state()).toStrictEqual({ link: { at: 'entering' }, you: null, room: null });
+    await settle();
+    expect(b.asked).toEqual([{ create: true }]);
+    expect(b.sockets).toHaveLength(1);
+    expect(`${b.socket.url.host}${b.socket.url.pathname}`).toBe('room.test/ws');
+    expect(params(b.socket)).toEqual({ ticket: 'ticket-1' });
+    expect(helloOf(b.socket)).toStrictEqual({ v: 1, build: '3.1', car: CAR, config: CONFIG });
+    expect(b.socket.binaryType).toBe('arraybuffer');
+    expect(b.states).toHaveLength(0);
+
+    b.welcome();
+    expect(b.client.state()).toStrictEqual({ link: { at: 'on' }, you: ME, room: lobby() });
+    expect(b.states).toEqual([b.client.state()]);
+    expect(b.socket.said).toEqual([]);
+  });
+
+  it.each([
+    ['방 없음', { ok: true, value: {} }, { at: 'off', why: 'missing' }],
+    ['로그인 풀림', { ok: false, error: 'auth' }, { at: 'off', why: 'login' }],
+    ['다른 탭이 다른 계정으로 로그인', { ok: false, error: 'account' }, { at: 'off', why: 'account' }],
+    ['한도', { ok: false, error: 'limited', retryAfterSec: 40 }, { at: 'off', why: 'limited', retryAfterSec: 40 }],
+    ['방 서버를 꺼 둠', { ok: false, error: 'server', detail: 'room' }, { at: 'off', why: 'server' }],
+    ['서버 오류', { ok: false, error: 'server', detail: 'http 500' }, { at: 'off', why: 'server' }],
+  ] satisfies [string, Enter, object][])('입장권을 받지 못하면 까닭을 남기고 그친다: %s', async (_, answer, link) => {
+    const b = bench({ answers: [answer] });
+    await settle();
+    expect(b.link).toStrictEqual(link);
+    expect(b.states).toHaveLength(1);
+    await b.pass(600_000);
+    expect([b.asked.length, b.sockets.length, b.timers]).toEqual([1, 0, 0]);
+  });
+
+  it('인터넷이 끊겨 입장권을 못 받으면 다시 해 본다', async () => {
+    const b = bench({ answers: [OFFLINE] });
+    await settle();
+    expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: 2000 });
+    await b.pass(1000);
+    expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: null });
+    await b.enter();
+    expect(b.link).toStrictEqual({ at: 'on' });
+  });
+
+  it('방을 만든 뒤에 소켓이 끊기면 새 방이 아니라 그 코드로 다시 들어간다', async () => {
+    const b = bench();
+    await settle();
+    await b.cut();
+    expect(b.asked).toEqual([{ create: true }, { code: '048291' }]);
+    expect(params(b.socket)).toEqual({ ticket: 'ticket-2' });
+  });
+
+  it('입장권 받기가 던지거나 주소를 열 수 없어도 멈춰 서지 않는다', async () => {
+    const b = bench({ answers: [() => { throw new Error('버그'); }] });
+    await settle();
+    expect(b.link).toMatchObject({ at: 'again', tries: 1 });
+    expect(errors).toHaveBeenCalledTimes(1);
+    b.rig.openThrows = true;
+    await b.pass(1000);
+    expect(b.link).toMatchObject({ at: 'again', tries: 2 });
+    b.rig.openThrows = false;
+    await b.pass(2000);
+    await b.enter();
+    expect(b.link).toStrictEqual({ at: 'on' });
+  });
+});
+
+describe('방이 닫음', () => {
+  const FINAL = Object.entries(CLOSE).filter(([why]) => why !== 'retry');
+
+  it.each(FINAL)('%s: 까닭을 남기고 다시 잇지 않는다', async (why, code) => {
+    for (const inside of [false, true]) {
+      const b = bench();
+      await settle();
+      if (inside) b.welcome();
+      b.socket.shut(code);
+      expect(b.link).toStrictEqual({ at: 'off', why });
+      await b.pass(600_000);
+      b.client.retryNow();
+      await settle();
+      expect([b.sockets.length, b.timers]).toEqual([1, 0]);
+    }
+  });
+
+  it('모르는 4000번대(새 방 서버)도 다시 잇지 않는다', async () => {
+    const b = bench();
+    await b.enter();
+    b.socket.shut(4099);
+    expect(b.link).toStrictEqual({ at: 'off', why: 'server' });
+  });
+
+  it.each([1000, 1001, 1006, 1011, 3000, CLOSE.retry])('%i이면 다시 잇는다', async (code) => {
+    const b = bench();
+    await b.enter();
+    b.socket.shut(code);
+    expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: 2000 });
+    expect(b.client.state().room).toStrictEqual(lobby()); // 보던 방은 그대로 보인다
+  });
+
+  it('끊긴 소켓이 코드를 주지 않아도 다시 잇는다', async () => {
+    const b = bench();
+    await b.enter();
+    b.socket.shut(undefined);
+    expect(b.link).toMatchObject({ at: 'again' });
+  });
+});
+
+describe('다시 잇기', () => {
+  /** 잇는 족족 끊긴다. 기다린 시간들. */
+  async function waits(random: number) {
+    const b = bench({ random });
+    await b.enter();
+    b.socket.shut();
+    const got: number[] = [];
+    while (b.link.at === 'again') {
+      expect(b.link.tries).toBe(got.length + 1);
+      const wait = b.link.nextAt! - b.now;
+      got.push(wait / 1000);
+      await b.pass(wait);
+      b.socket.shut();
+    }
+    return { b, got };
+  }
+
+  it('1 · 2 · 4 … 30초로 늘려 열 번 해 보고 그친다', async () => {
+    const { b, got } = await waits(0.5);
+    expect(got).toEqual([1, 2, 4, 8, 16, 30, 30, 30, 30, 30]);
+    expect(b.link).toStrictEqual({ at: 'off', why: 'offline' });
+    expect(b.timers).toBe(0);
+    expect(b.asked).toHaveLength(1); // 재입장 토큰이 거절된 적이 없으니 입장권은 쓰지 않았다
+  });
+
+  it('여럿이 한꺼번에 끊겨도 겹쳐 두드리지 않게 20%까지 흔든다', async () => {
+    expect((await waits(0)).got[2]).toBeCloseTo(3.2);
+    expect((await waits(1)).got[2]).toBeCloseTo(4.8);
+  });
+
+  it('그친 뒤에도 사람이 부르면 처음부터 다시 센다', async () => {
+    const { b } = await waits(0.5);
+    b.client.retryNow();
+    expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: null });
+    b.socket.shut();
+    expect(b.link).toMatchObject({ at: 'again', tries: 2 });
+    b.client.retryNow();
+    await b.enter();
+    expect(b.link).toStrictEqual({ at: 'on' });
+  });
+
+  it('재입장 토큰으로 잇고, 토큰은 환영을 받을 때마다 새것으로 바뀐다', async () => {
+    const b = bench();
+    await b.enter();
+    b.socket.say({ t: 'room', room: lobby({ config: { ...CONFIG, laps: 5 } }) });
+    await b.cut();
+    expect(params(b.socket)).toEqual({ code: '048291', resume: 'token-1' });
+    expect(helloOf(b.socket)).toMatchObject({ config: { laps: 5 } }); // 그사이 방이 사라졌으면 마지막으로 본 설정으로 다시 짓는다
+    b.welcome();
+    await b.pass(10_000);
+    await b.cut();
+    expect(params(b.socket)).toEqual({ code: '048291', resume: 'token-2' });
+    expect(b.asked).toHaveLength(1);
+  });
+
+  it.each([['auth', CLOSE.auth], ['missing', CLOSE.missing]])('토큰이 거절되면(%s) 기다리지 않고 새 입장권으로 한 번 더 해 본다', async (why, code) => {
+    const b = bench();
+    await b.enter();
+    await b.cut();
+    b.socket.shut(code);
+    await settle();
+    expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: null });
+    expect(b.asked).toEqual([{ create: true }, { code: '048291' }]);
+    expect(params(b.socket)).toEqual({ ticket: 'ticket-2' });
+    b.socket.shut(code);
+    expect(b.link).toStrictEqual({ at: 'off', why });
+  });
+
+  it('토큰 자리에서 받은 다른 까닭은 그대로 끝이다', async () => {
+    const b = bench();
+    await b.enter();
+    await b.cut();
+    b.socket.shut(CLOSE.kicked);
+    expect(b.link).toStrictEqual({ at: 'off', why: 'kicked' });
+  });
+
+  it('이어지자마자 끊기기를 되풀이하면 계속 늘리고, 10초를 버틴 뒤의 끊김은 처음부터 센다', async () => {
+    const b = bench();
+    await b.enter();
+    for (const tries of [1, 2, 3]) {
+      b.socket.shut();
+      expect(b.link).toMatchObject({ at: 'again', tries });
+      await b.pass(10_000);
+      b.welcome();
+      await b.pass(tries < 3 ? 9000 : 10_000);
+    }
+    b.socket.shut();
+    expect(b.link).toMatchObject({ at: 'again', tries: 1 });
+  });
+
+  it('retryNow는 기다리는 중일 때만 바로 잇는다', async () => {
+    const b = bench();
+    b.client.retryNow();
+    await settle();
+    b.client.retryNow();
+    b.welcome();
+    b.client.retryNow();
+    await settle();
+    expect([b.asked.length, b.sockets.length]).toEqual([1, 1]);
+    b.socket.shut();
+    b.client.retryNow();
+    expect(b.sockets).toHaveLength(2);
+    b.client.retryNow();
+    await b.pass(5000); // 기다리던 타이머가 남아 또 여는 일도 없다
+    expect(b.sockets).toHaveLength(2);
+  });
+
+  it('10초 안에 방의 환영이 없으면(열리지 않거나, 열렸는데 말이 없으면) 버리고 다시 한다', async () => {
+    const b = bench();
+    await settle();
+    await b.pass(9999);
+    expect(b.link).toStrictEqual({ at: 'entering' });
+    await b.pass(1);
+    expect(b.sockets[0]!.closed).toBe(true);
+    expect(b.link).toMatchObject({ at: 'again', tries: 1 });
+    await b.pass(1000);
+    b.socket.readyState = 1;
+    b.socket.text('q'); // 핑의 자동 응답은 방이 깨어 있다는 뜻이 아니다
+    await b.pass(10_000);
+    expect(b.sockets[1]!.closed).toBe(true);
+    expect(b.link).toMatchObject({ at: 'again', tries: 2 });
+  });
+
+  it('버린 소켓에서 늦게 온 일은 모두 무시한다', async () => {
+    const b = bench();
+    await settle();
+    await b.pass(11_000);
+    const [old, fresh] = b.sockets as [FakeSocket, FakeSocket];
+    old.say({ t: 'welcome', you: ME, resume: 'token-old', now: b.server, room: lobby() });
+    expect(b.client.state().room).toBeNull();
+    b.welcome();
+    const { states, news } = b;
+    const seen = states.length;
+    old.say({ t: 'room', room: racing() });
+    old.say({ t: 'chat', id: HOST, nick: 'p3', text: '늦은 말' });
+    old.bytes(relayFrame(0, encodePoses([sampleAt(1)])));
+    old.shut(CLOSE.replaced); // 새 소켓이 옛 소켓을 밀어냈다
+    expect([states.length, news.length]).toEqual([seen, 0]);
+    expect(b.link).toStrictEqual({ at: 'on' });
+    expect(fresh.closed).toBe(false);
+  });
+
+  it('입장권을 기다리는 사이 그만두면 늦게 온 입장권으로 소켓을 열지 않는다', async () => {
+    const b = bench();
+    b.client.leave();
+    await settle();
+    expect(b.sockets).toHaveLength(0);
+  });
+});
+
+describe('살아 있는지 보기', () => {
+  it('10초마다 핑을 보내고, 25초 동안 아무것도 오지 않으면 끊긴 것이다', async () => {
+    const b = bench();
+    await b.enter();
+    await b.pass(24_999);
+    expect(b.socket.pings).toBe(2);
+    expect(b.link).toStrictEqual({ at: 'on' });
+    await b.pass(1);
+    expect(b.link).toMatchObject({ at: 'again', tries: 1 });
+    expect(b.sockets[0]!.closed).toBe(true);
+  });
+
+  it('무엇이든 오면 살아 있다', async () => {
+    const b = bench();
+    await b.enter();
+    for (let k = 0; k < 12; k++) {
+      await b.pass(20_000);
+      if (k % 3 === 0) b.socket.text('q');
+      else if (k % 3 === 1) b.socket.text('모르는 말');
+      else b.socket.bytes(new Uint8Array([9]));
+    }
+    expect(b.link).toStrictEqual({ at: 'on' });
+    expect(b.sockets).toHaveLength(1);
+  });
+
+  it('타이머가 늦게 돈 것이면(잠든 노트북) 바로 끊지 않고 핑의 답을 기다려 본다', async () => {
+    const b = bench();
+    await b.enter();
+    await b.pass(5000);
+    b.stall(3_600_000);
+    const before = b.socket.pings;
+    await b.pass(1);
+    expect(b.socket.pings).toBe(before + 1);
+    expect(b.link).toStrictEqual({ at: 'on' });
+    b.socket.text('q');
+    await b.pass(20_000);
+    expect(b.link).toStrictEqual({ at: 'on' });
+  });
+
+  it('그 핑에도 답이 없으면 5초 뒤 끊긴 것으로 친다', async () => {
+    const b = bench();
+    await b.enter();
+    b.stall(3_600_000);
+    await b.pass(4999);
+    expect(b.link).toStrictEqual({ at: 'on' });
+    await b.pass(1);
+    expect(b.link).toMatchObject({ at: 'again', tries: 1 });
+  });
+
+  it('오래 가린 탭(타이머가 1분에 한 번): 답이 오는 동안은 이어져 있고, 끊긴 것도 두 번째에는 안다', async () => {
+    const b = bench();
+    await b.enter();
+    for (let k = 0; k < 5; k++) {
+      b.stall(60_000);
+      await b.pass(0);
+      b.socket.text('q');
+      expect(b.link).toStrictEqual({ at: 'on' });
+    }
+    b.stall(60_000);
+    await b.pass(0);
+    b.stall(60_000);
+    await b.pass(0);
+    expect(b.link).toMatchObject({ at: 'again' });
+  });
+});
+
+describe('화면이 읽는 것', () => {
+  it('방이 바뀔 때만 새 객체다', async () => {
+    const b = bench();
+    await b.enter();
+    const first = b.client.state();
+    b.socket.text('q');
+    b.socket.say({ t: 'time', c: b.now, s: b.server });
+    b.socket.say({ t: 'chat', id: HOST, nick: 'p3', text: 'ㄱ?' });
+    expect(b.client.state()).toBe(first);
+    expect(b.states).toHaveLength(1);
+    const next = lobby({ ai: [0] });
+    b.socket.say({ t: 'room', room: next });
+    expect(b.client.state()).not.toBe(first);
+    expect(b.client.state()).toStrictEqual({ ...first, room: next });
+    expect(b.states).toHaveLength(2);
+  });
+
+  it('한 번 일어나는 일은 받은 그대로 따로 알린다', async () => {
+    const b = bench();
+    await b.enter();
+    const all: RoomNews[] = [
+      { t: 'chat', id: HOST, nick: 'p3', text: 'ㄱ?' },
+      { t: 'notice', what: 'joined', id: 9, nick: 'p9' },
+      { t: 'no', why: 'class' },
+      { t: 'go', race: raceOf(), now: b.server },
+      { t: 'finish', id: HOST, ms: 151_234.5, deadlineMs: 181_234.5 },
+    ];
+    for (const n of all) b.socket.say(n);
+    expect(b.news).toStrictEqual(all);
+  });
+
+  it('해지하면 그만 듣고, 듣는 쪽이 던져도 다른 쪽과 연결은 멀쩡하다', async () => {
+    const b = bench();
+    const heard: string[] = [];
+    const offs = [
+      b.client.subscribe(() => { throw new Error('화면 버그'); }),
+      b.client.subscribe((s) => heard.push(s.link.at)),
+      b.client.on(() => { throw new Error('화면 버그'); }),
+      b.client.on((n) => heard.push(n.t)),
+      b.client.onPoses(() => { throw new Error('화면 버그'); }),
+      b.client.onPoses((p) => heard.push(`poses-${p.runner}`)),
+    ];
+    await b.enter(racing());
+    b.socket.say({ t: 'no', why: 'alone' });
+    b.socket.bytes(relayFrame(0, encodePoses([sampleAt(1)])));
+    expect(heard).toEqual(['on', 'no', 'poses-0']);
+    expect(errors).toHaveBeenCalledTimes(3);
+    for (const off of offs) off();
+    b.socket.say({ t: 'room', room: lobby() });
+    b.socket.say({ t: 'no', why: 'alone' });
+    expect(heard).toHaveLength(3);
+    expect(b.link).toStrictEqual({ at: 'on' });
+  });
+
+  it('모르는 말과 깨진 말은 무시한다(새 방 서버와 옛 탭)', async () => {
+    const b = bench();
+    await b.enter();
+    const before = b.client.state();
+    for (const text of ['', '{', 'null', '[]', '42', '{}', '{"t":"party"}', '{"t":"constructor"}', '{"t":"go"}', '{"t":"go","race":{}}', '{"t":"time"}']) b.socket.text(text);
+    expect(b.client.state()).toBe(before);
+    expect(b.news).toEqual([]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('환영보다 먼저 온 말은 듣지 않는다', async () => {
+    const b = bench();
+    await settle();
+    b.socket.say({ t: 'room', room: racing() });
+    b.socket.say({ t: 'go', race: raceOf(), now: b.server });
+    expect(b.client.state()).toStrictEqual({ link: { at: 'entering' }, you: null, room: null });
+    expect(b.news).toEqual([]);
+  });
+
+  it('화면이 걸어 들어가는 칸이 빠진 방은 받지 않고 보던 방을 둔다', async () => {
+    const b = bench();
+    await b.enter();
+    const before = b.client.state();
+    const whole = racing();
+    for (const key of ['config', 'seats', 'grid', 'ai', 'race', 'results'] as const) b.socket.text(JSON.stringify({ t: 'room', room: { ...whole, [key]: undefined } }));
+    b.socket.text(JSON.stringify({ t: 'room', room: { ...whole, seats: [null] } }));
+    b.socket.text(JSON.stringify({ t: 'room', room: { ...whole, race: { ...whole.race, runners: undefined } } }));
+    expect(b.client.state()).toBe(before);
+    // 모르는 칸이 더 있는 것은 괜찮다
+    b.socket.text(JSON.stringify({ t: 'room', room: { ...whole, mood: 'party' } }));
+    expect(b.client.state().room).toMatchObject({ phase: 'race', mood: 'party' });
+  });
+});
+
+describe('보내기', () => {
+  it('이어져 있을 때만 보내고, 보냈는지 답한다', async () => {
+    const b = bench();
+    expect(b.client.send({ t: 'chat', text: '아직' })).toBe(false);
+    await b.enter();
+    expect(b.client.send({ t: 'chat', text: '안녕' })).toBe(true);
+    b.socket.readyState = 2; // 닫히는 중이면 브라우저는 말없이 버린다
+    expect(b.client.send({ t: 'chat', text: '사라질 말' })).toBe(false);
+    b.socket.shut();
+    expect(b.client.send({ t: 'chat', text: '끊긴 뒤' })).toBe(false);
+    await b.pass(1000);
+    b.welcome();
+    expect(b.sockets.map((s) => s.said)).toEqual([[{ t: 'chat', text: '안녕' }], []]);
+  });
+
+  it('자세는 달리는 동안, 밀리지 않았을 때만 보낸다', async () => {
+    const b = bench();
+    const bytes = encodePoses([sampleAt(1)]);
+    expect(b.client.sendPoses(bytes)).toBe(false);
+    await b.enter();
+    expect(b.client.sendPoses(bytes)).toBe(false); // 대기실: 방이 경고하고 닫는다
+    b.socket.say({ t: 'room', room: racing() });
+    expect(b.client.sendPoses(bytes)).toBe(true);
+    expect(b.socket.sent.at(-1)).toBe(bytes);
+    b.socket.bufferedAmount = 512;
+    expect(b.client.sendPoses(bytes)).toBe(true);
+    b.socket.bufferedAmount = 513;
+    expect(b.client.sendPoses(bytes)).toBe(false);
+    expect(b.client.send({ t: 'lap', laps: 1, distance: 3300 })).toBe(true); // 보고는 밀려도 보낸다
+    b.socket.bufferedAmount = 0;
+    b.socket.say({ t: 'room', room: lobby({ phase: 'results', race: raceOf(), results: [] }) });
+    expect(b.client.sendPoses(bytes)).toBe(false);
+  });
+
+  it('받은 자세는 누구의 것인지와 함께 풀어 알리고, 깨졌거나 이 판에 없는 순번이면 버린다', async () => {
+    const b = bench();
+    const got: [number, number[]][] = [];
+    b.client.onPoses(({ runner: r, samples }) => got.push([r, samples.map((s) => s.tick)]));
+    await b.enter(racing());
+    b.socket.bytes(relayFrame(0, encodePoses([sampleAt(8), sampleAt(16)])));
+    b.socket.bytes(relayFrame(1, encodePoses([sampleAt(24)])));
+    b.socket.bytes(relayFrame(2, encodePoses([sampleAt(24)])));
+    b.socket.bytes(new Uint8Array([0, 1, 1, 5]));
+    b.socket.bytes(new Uint8Array());
+    expect(got).toEqual([[0, [8, 16]], [1, [24]]]);
+    b.socket.say({ t: 'room', room: lobby() });
+    b.socket.bytes(relayFrame(0, encodePoses([sampleAt(32)])));
+    expect(got).toHaveLength(2);
+  });
+});
+
+describe('다시 이은 뒤: 바란 것', () => {
+  it('방의 값과 다른 것만 다시 보낸다', async () => {
+    const b = bench();
+    await b.enter();
+    await b.cut();
+    b.welcome();
+    expect(b.socket.said).toEqual([]);
+
+    b.client.send({ t: 'car', ...CAR_B });
+    b.client.send({ t: 'away', what: 'loading', pct: 40 });
+    b.client.send({ t: 'visible', on: false });
+    await b.cut();
+    b.welcome(lobby({}, CAR_B)); // 차는 끊기기 전에 닿았다
+    expect(b.socket.said).toEqual([{ t: 'away', what: 'loading', pct: 40 }, { t: 'visible', on: false }]);
+  });
+
+  it('끊긴 동안 바꾼 것도 기억했다가 보낸다', async () => {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'visible', on: false });
+    b.socket.shut();
+    expect(b.client.send({ t: 'car', ...CAR_B })).toBe(false);
+    expect(b.client.send({ t: 'away', what: 'garage' })).toBe(false);
+    b.client.send({ t: 'visible', on: true });
+    await b.pass(1000);
+    expect(helloOf(b.socket)).toMatchObject({ car: CAR_B });
+    b.welcome();
+    expect(b.socket.said).toEqual([{ t: 'car', ...CAR_B }, { t: 'away', what: 'garage' }]);
+  });
+
+  it('들어가는 동안 정한 것도 환영을 받으면 보낸다', async () => {
+    const b = bench();
+    b.client.send({ t: 'away', what: 'loading', pct: 0 });
+    await b.enter();
+    expect(b.socket.said).toEqual([{ t: 'away', what: 'loading', pct: 0 }]);
+  });
+
+  /** 준비한 채로 끊겼다가 이 방으로 다시 들어온다. */
+  async function readyThen(room: RoomView, before: (b: ReturnType<typeof bench>) => void = () => {}) {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'ready', on: true });
+    b.socket.say({ t: 'room', room: lobby({}, { ready: true }) });
+    before(b);
+    await b.cut();
+    b.welcome(room);
+    return b;
+  }
+  const READY = { t: 'ready', on: true };
+
+  it('준비는 설정과 단계가 끊기기 전 그대로일 때만 다시 보낸다', async () => {
+    expect((await readyThen(lobby())).socket.said).toEqual([READY]);
+    expect((await readyThen(lobby({ ai: [0], seats: [seat(HOST), seat(ME), seat(9)] }))).socket.said).toEqual([READY]);
+    expect((await readyThen(lobby({ config: { ...CONFIG, trackId: 'city' } }))).socket.said).toEqual([]);
+    expect((await readyThen(racing(null))).socket.said).toEqual([]);
+    expect((await readyThen(lobby({ hostId: ME }))).socket.said).toEqual([]); // 방장에게는 준비가 없다
+  });
+
+  it('방에 닿기 전에 끊긴 준비도 다시 보낸다', async () => {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'ready', on: true });
+    b.socket.say({ t: 'room', room: lobby({ ai: [0] }) }); // 준비보다 먼저 떠난 소식
+    await b.cut();
+    b.welcome();
+    expect(b.socket.said).toEqual([READY]);
+  });
+
+  it('준비가 닿기 전에 설정이 바뀌었으면 되살리지 않는다(옛 설정을 보고 누른 것이다)', async () => {
+    const b = bench();
+    const changed = lobby({ config: { ...CONFIG, trackId: 'city' } });
+    await b.enter();
+    b.client.send({ t: 'ready', on: true });
+    b.socket.say({ t: 'room', room: changed });
+    await b.cut();
+    b.welcome(changed);
+    expect(b.socket.said).toEqual([]);
+  });
+
+  it('풀린 준비는 되살리지 않는다: 스스로 풂 · 방이 풂 · 차를 바꿈 · 차고 · 등급이 달라 거절됨', async () => {
+    const undo: ((b: ReturnType<typeof bench>) => void)[] = [
+      (b) => b.client.send({ t: 'ready', on: false }),
+      (b) => b.socket.say({ t: 'room', room: lobby({ config: { ...CONFIG, laps: 3 } }) }),
+      (b) => b.socket.say({ t: 'room', room: lobby() }),
+      (b) => { b.client.send({ t: 'car', ...CAR_B }); b.client.send({ t: 'car', ...CAR }); },
+      (b) => { b.client.send({ t: 'away', what: 'garage' }); b.client.send({ t: 'away', what: null }); },
+      (b) => b.socket.say({ t: 'no', why: 'class' }),
+    ];
+    for (const [k, how] of undo.entries()) {
+      const b = await readyThen(lobby(k === 1 ? { config: { ...CONFIG, laps: 3 } } : {}), how);
+      expect(b.socket.said, String(k)).toEqual([]);
+    }
+  });
+
+  it('한 번 되살리지 않은 준비는 다음 끊김에서도 되살아나지 않는다', async () => {
+    const changed = lobby({ config: { ...CONFIG, trackId: 'city' } });
+    const b = await readyThen(changed);
+    await b.cut();
+    b.welcome(changed);
+    expect(b.socket.said).toEqual([]);
+  });
+});
+
+describe('다시 이은 뒤: 달리던 판', () => {
+  const FINISH: ClientMsg = { t: 'finish', ms: 151_234.5, bestLapMs: 74_799.5 };
+  const STOP: ClientMsg = { t: 'stop', distance: 5120 };
+  const lap = (laps: number) => ({ t: 'lap', laps, distance: laps * 3300 }) as const;
+
+  /** 대기실에서 출발해 달리는 중. */
+  async function running() {
+    const b = bench();
+    await b.enter();
+    b.socket.say({ t: 'room', room: racing() });
+    b.socket.say({ t: 'go', race: raceOf(), now: b.server });
+    return b;
+  }
+
+  it.each([['결승', FINISH], ['멈춤', STOP]] as const)('끊긴 동안의 %s 보고는 이은 뒤에 보낸다', async (_, msg) => {
+    const b = await running();
+    b.socket.shut();
+    expect(b.client.send(msg as never)).toBe(false);
+    await b.pass(1000);
+    b.welcome(racing());
+    expect(b.socket.said).toEqual([msg]);
+  });
+
+  it('보냈더라도 방에 결과가 없으면 다시 보내고, 있으면 보내지 않는다', async () => {
+    const b = await running();
+    b.client.send(FINISH as never);
+    expect(b.socket.said).toEqual([FINISH]);
+    await b.cut();
+    b.welcome(racing());
+    expect(b.socket.said).toEqual([FINISH]);
+    await b.cut();
+    b.welcome(racing({ ms: 151_234.5, bestLapMs: 74_799.5, laps: 2 }));
+    expect(b.socket.said).toEqual([]);
+    await b.cut();
+    b.welcome(racing({ out: true }));
+    expect(b.socket.said).toEqual([]);
+  });
+
+  it('판이 끝났거나 다른 판이면 버린다', async () => {
+    for (const room of [lobby(), lobby({ phase: 'results', race: raceOf(), results: [] }), racing(null), racing({}, GO + 300_000)]) {
+      const b = await running();
+      b.socket.shut();
+      b.client.send(FINISH as never);
+      await b.pass(1000);
+      b.welcome(room);
+      expect(b.socket.said).toEqual([]);
+    }
+  });
+
+  it('랩은 가장 새것 하나만, 방이 모를 때만 다시 보낸다', async () => {
+    const b = await running();
+    b.client.send(lap(1));
+    b.socket.shut();
+    b.client.send(lap(2));
+    b.client.send(lap(3));
+    await b.pass(1000);
+    b.welcome(racing({ laps: 1 }));
+    expect(b.socket.said).toEqual([lap(3)]);
+    await b.cut();
+    b.welcome(racing({ laps: 3 }));
+    expect(b.socket.said).toEqual([]);
+    b.client.send(FINISH as never);
+    await b.cut();
+    b.welcome(racing({ laps: 1 }));
+    expect(b.socket.said).toEqual([FINISH]); // 결승이 모든 랩을 알린다
+  });
+
+  it('먼저 한 보고가 그 판의 결과다', async () => {
+    const b = await running();
+    b.socket.shut();
+    b.client.send(STOP as never);
+    b.client.send(FINISH as never);
+    await b.pass(1000);
+    b.welcome(racing());
+    expect(b.socket.said).toEqual([STOP]);
+  });
+
+  it('달리던 창을 새로 고쳤으면 이어 달릴 수 없으니 멈췄다고 알린다(닿을 때까지)', async () => {
+    const b = bench({ want: { code: '048291' } });
+    await b.enter(racing());
+    const stop = { t: 'stop', distance: 0 };
+    expect(b.socket.said).toEqual([stop]);
+    await b.cut();
+    b.welcome(racing());
+    expect(b.socket.said).toEqual([stop]);
+    expect(b.news).toEqual([]);
+  });
+
+  it('레이스 중에 들어왔어도 내가 달리는 판이 아니거나 이미 끝난 사람이면 알릴 것이 없다', async () => {
+    for (const room of [racing(null), racing({ out: true }), racing({ ms: 1, laps: 2 }), lobby({ phase: 'results', race: raceOf(), results: [] })]) {
+      const b = bench();
+      await b.enter(room);
+      expect(b.socket.said).toEqual([]);
+    }
+  });
+
+  it('끊긴 사이에 내가 달리는 판이 시작됐으면 놓친 출발을 알린다(한 번만) — 모르고 대기실에 있으면 모두가 나를 기다린다', async () => {
+    const b = bench();
+    await b.enter();
+    await b.cut();
+    b.welcome(racing());
+    expect(b.news).toStrictEqual([{ t: 'go', race: raceOf(), now: b.server }]);
+    expect(b.socket.said).toEqual([]);
+    await b.cut();
+    b.welcome(racing());
+    expect(b.news).toHaveLength(1);
+    // 이미 들은 출발이면 알리지 않는다
+    const a = await running();
+    await a.cut();
+    a.welcome(racing());
+    expect(a.news).toHaveLength(1);
+    // 남의 판이면 알리지 않는다
+    const c = bench();
+    await c.enter();
+    await c.cut();
+    c.welcome(racing(null));
+    expect(c.news).toEqual([]);
+  });
+});
+
+describe('나가기', () => {
+  it('나간다고 알리고 닫는다. 그 뒤로는 아무 일도 나가지 않는다', async () => {
+    const b = bench();
+    await b.enter();
+    const { socket } = b;
+    const seen = b.states.length;
+    b.client.leave();
+    expect(socket.said).toEqual([{ t: 'leave' }]);
+    expect(socket.closed).toBe(true);
+    expect(b.timers).toBe(0);
+    expect(b.link).toStrictEqual({ at: 'off', why: 'left' });
+    socket.say({ t: 'room', room: racing() });
+    socket.say({ t: 'chat', id: HOST, nick: 'p3', text: '늦은 말' });
+    socket.shut(1000);
+    b.client.retryNow();
+    b.client.leave();
+    await b.pass(600_000);
+    expect(b.client.send({ t: 'ready', on: true })).toBe(false);
+    expect([b.states.length, b.news.length, b.sockets.length]).toEqual([seen, 0, 1]);
+  });
+
+  it('다시 이으려고 기다리는 중 · 잇는 중에도 깨끗이 그친다', async () => {
+    const waiting = bench();
+    await waiting.enter();
+    waiting.socket.shut();
+    waiting.client.leave();
+    await waiting.pass(600_000);
+    expect([waiting.sockets.length, waiting.timers]).toEqual([1, 0]);
+
+    const joining = bench();
+    await settle();
+    joining.client.leave();
+    expect(joining.socket.closed).toBe(true);
+    await joining.pass(600_000);
+    expect([joining.sockets.length, joining.timers]).toEqual([1, 0]);
+  });
+
+  it('소식을 듣는 도중에 나가면 뒤에 듣는 쪽에도 알리지 않고, 다시 잇던 일도 멈춘다', async () => {
+    const b = bench();
+    const late: string[] = [];
+    await b.enter();
+    b.client.subscribe((s) => { if (s.link.at === 'again') b.client.leave(); });
+    b.client.subscribe((s) => late.push(s.link.at));
+    b.socket.shut();
+    expect(late).toEqual([]);
+    expect(b.timers).toBe(0);
+
+    const c = bench();
+    await c.enter();
+    c.socket.shut();
+    c.client.subscribe((s) => { if (s.link.at === 'again' && s.link.nextAt === null) c.client.leave(); });
+    await c.pass(5000);
+    expect([c.sockets.length, c.timers]).toEqual([1, 0]);
+  });
+});
+
+describe('서버 시각', () => {
+  const asks = (s: FakeSocket): number => s.all.filter((m) => m.t === 'time').length;
+  /** ms 동안 1초마다 물은 횟수의 늘어남. */
+  async function asked(b: ReturnType<typeof bench>, seconds: number): Promise<number> {
+    const before = asks(b.socket);
+    for (let k = 0; k < seconds; k++) { await b.pass(1000); b.socket.text('q'); }
+    return asks(b.socket) - before;
+  }
+
+  it('이어지면 1초 간격으로 다섯 번 묻고, 대기실에서는 더 묻지 않는다(물을 때마다 쉬는 방이 깬다)', async () => {
+    const b = bench();
+    await b.enter();
+    expect(asks(b.socket)).toBe(0); // 다시 보내는 것과 한꺼번에 몰리지 않게
+    expect(await asked(b, 5)).toBe(5);
+    expect(await asked(b, 600)).toBe(0);
+  });
+
+  it('출발하면 바로 다섯 번, 달리는 동안 30초마다 묻는다', async () => {
+    const b = bench();
+    await b.enter();
+    await asked(b, 60);
+    b.socket.say({ t: 'room', room: racing() });
+    b.socket.say({ t: 'go', race: raceOf(), now: b.server });
+    expect(await asked(b, 4)).toBe(4); // 첫 번째는 출발 소식을 들은 바로 그때
+    expect(await asked(b, 60)).toBe(2);
+    b.socket.say({ t: 'room', room: lobby() });
+    expect(await asked(b, 120)).toBe(0);
+  });
+
+  it('레이스 중에 다시 이으면 다섯 번 묻고 30초마다 이어 묻는다', async () => {
+    const b = bench();
+    await b.enter();
+    await b.cut();
+    b.welcome(racing());
+    expect(await asked(b, 5)).toBe(5);
+    expect(await asked(b, 60)).toBe(2);
+  });
+
+  it('환영부터 서버 시각을 알고, 답으로 다듬는다', async () => {
+    const b = bench();
+    expect(b.client.time.now()).toBe(-Infinity);
+    await settle();
+    await b.pass(80);
+    b.welcome();
+    expect(b.client.time.now()).toBe(b.server + 40); // 여는 데 80ms: 가운데로 친다
+    await b.pass(1000);
+    const c = b.socket.all.find((m) => m.t === 'time')!.c;
+    await b.pass(20);
+    b.socket.say({ t: 'time', c, s: b.server - 10 });
+    await b.pass(100);
+    expect(b.client.time.now()).toBe(b.server);
+  });
+
+  it('달리다 끊겨 소켓이 한참 만에 열려도 시각이 튀지 않는다(여는 데 9초면 환영의 시각은 4초 넘게 틀린다)', async () => {
+    const b = bench();
+    await b.enter();
+    b.socket.say({ t: 'room', room: racing() });
+    b.socket.say({ t: 'go', race: raceOf(), now: b.server });
+    await b.pass(20_000);
+    expect(b.client.time.now()).toBe(b.server);
+    await b.cut();
+    await b.pass(9000);
+    b.welcome(racing());
+    expect(b.client.time.now()).toBe(b.server);
+    await b.pass(1000);
+    expect(b.client.time.now()).toBe(b.server);
+  });
+
+  it('달리는 판의 출발 신호를 알려 둔다(그 뒤로는 천천히 맞춘다)', async () => {
+    const b = bench();
+    await b.enter();
+    expect(b.client.time.goAt).toBeNull();
+    b.socket.say({ t: 'room', room: racing() });
+    expect(b.client.time.goAt).toBe(GO);
+    b.socket.say({ t: 'room', room: lobby() });
+    expect(b.client.time.goAt).toBeNull();
+    await b.cut();
+    b.welcome(racing());
+    expect(b.client.time.goAt).toBe(GO);
+  });
+});

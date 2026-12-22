@@ -1,0 +1,445 @@
+import type { ApiFailure, ApiResult } from '../api';
+import { isNum, isRecord, parseJson } from '../json';
+import type { RoomEntry, RoomEntryAnswer, RoomRequest } from '../types';
+import { CarryOver } from './carryOver';
+import type { RoomSay } from './carryOver';
+import { joinUrl, resumeUrl } from './hello';
+import type { Hello } from './hello';
+import { openRelay } from './poseCodec';
+import type { PoseSample } from './poseCodec';
+import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
+import type { ClientMsg, RoomConfig, RoomView, ServerMsg } from './protocol';
+import { ServerTime } from './serverTime';
+import type { CarPick } from './state';
+
+export type { RoomSay } from './carryOver';
+
+/**
+ * 방과의 연결 하나: 들어가기 · 끊기면 다시 잇기 · 살아 있는지 보기 · 서버 시각. 방을 나갈 때까지 하나를 쥔다.
+ * DOM을 모른다(화면 없는 봇도 쓴다) — 소켓 · 입장권 · 시계 · 타이머 · 난수를 받아 쓴다. 던지지 않는다.
+ * 입장권과 재입장 토큰은 이 안에만 둔다: 저장하지 않고(새로 고치면 새 입장권으로 들어온다) 찍지 않는다.
+ */
+
+/** WebSocket에서 쓰는 만큼. 브라우저의 것과 Node의 ws가 모두 맞는다. */
+export interface RoomSocket {
+  binaryType: string;
+  readonly readyState: number;
+  /** 아직 내보내지 못하고 쌓인 바이트. */
+  readonly bufferedAmount: number;
+  send(data: string | Uint8Array<ArrayBuffer>): void;
+  close(): void;
+  addEventListener(type: 'message', fn: (e: { data: unknown }) => void): void;
+  addEventListener(type: 'close', fn: (e: { code: number }) => void): void;
+  addEventListener(type: 'error', fn: () => void): void;
+}
+
+export interface RoomClientDeps {
+  /** 새 방, 또는 들어갈 방의 코드. */
+  want: RoomRequest;
+  /** 게임 버전(Hello.build). */
+  build: string;
+  car: CarPick;
+  /** 새로 지을 방의 설정. */
+  config: RoomConfig;
+  /** 입장권 받기(Api.enterRoom). */
+  enter(want: RoomRequest): Promise<ApiResult<RoomEntryAnswer>>;
+  open(url: string): RoomSocket;
+  /** 내 시계(ms). performance.now를 넣는다 — 까닭은 ServerTime. */
+  now(): number;
+  /** ms 뒤에 한 번 부른다. 돌려주는 함수를 부르면 그만둔다. */
+  later(fn: () => void, ms: number): () => void;
+  /** 0 이상 1 미만의 난수(Math.random). */
+  random(): number;
+}
+
+/**
+ * 끝난 까닭(화면이 문구를 고른다).
+ * - 방이 닫음: replaced · version · kicked · ended · budget · flood · full · missing · auth(CLOSE의 이름 그대로)
+ * - 입장권을 받지 못함: missing(없는 방) · login(로그인이 풀림) · account(다른 탭이 다른 계정으로 로그인) · limited(한도 — retryAfterSec) · server(친구 방을 꺼 두었거나 서버 오류, 모르는 까닭)
+ * - offline: 열 번 이어도 닿지 않음(retryNow로 다시) · left: leave를 불렀다
+ */
+export type RoomEnd = Exclude<keyof typeof CLOSE, 'retry'> | 'login' | 'account' | 'limited' | 'server' | 'offline' | 'left';
+
+export type RoomLink =
+  /** 처음 들어가는 중. */
+  | { at: 'entering' }
+  | { at: 'on' }
+  /** 끊겨서 다시 잇는 중: tries번째(1~10). nextAt = 다음에 해 볼 때(내 시계), 지금 해 보는 중이면 null. 한 번도 못 들어갔으면 room이 null이다. */
+  | { at: 'again'; tries: number; nextAt: number | null }
+  | { at: 'off'; why: RoomEnd; retryAfterSec?: number };
+
+/** 화면이 그리는 것. 바뀔 때마다 새 객체이고, 끊긴 동안에는 마지막으로 본 방이 남는다. */
+export interface RoomState {
+  link: RoomLink;
+  /** 내 선수 번호. */
+  you: number | null;
+  room: RoomView | null;
+}
+
+/** 한 번 일어나는 일. go는 끊겨서 놓쳤으면 다시 이은 뒤에 온다. */
+export type RoomNews = Extract<ServerMsg, { t: 'go' | 'chat' | 'notice' | 'finish' | 'no' }>;
+
+/** 달리는 사람 하나의 자세 묶음(runner = race.runners의 순번). */
+export interface RoomPoses { runner: number; samples: PoseSample[] }
+
+/** 다시 잇기: 1초에서 두 배씩 30초까지, 열 번. 방이 다시 시작하면 모두가 한꺼번에 끊기므로 20%까지 흔들어 겹치지 않게 한다. */
+const RETRY_MS = 1000, RETRY_TOP_MS = 30_000, RETRY_MAX = 10, RETRY_SHAKE = 0.2;
+/** 이만큼 이어져 있었으면 다음 끊김은 처음부터 센다. 환영만 받고 바로 끊기는 일이 되풀이될 때 1초마다 두드리지 않게. */
+const STEADY_MS = 10_000;
+/** 소켓을 열고 환영을 받을 때까지. 열리기만 하고 방이 말이 없는 것도 여기서 걸린다(핑은 방이 자고 있어도 답이 온다). */
+const OPEN_MS = 10_000;
+const PING_MS = 10_000;
+/** 이만큼 아무것도 오지 않으면 끊긴 것이다. */
+const SILENT_MS = 25_000;
+/** 타이머가 이보다 늦게 돌았으면 끊긴 것이 아니라 이쪽이 멈춰 있던 것이다. 가린 탭의 1초 늦음은 봐준다(그래도 핑 사이가 25초를 넘지 않는다). */
+const LATE_MS = 5000;
+/** 멈춰 있다 깬 뒤 핑의 답을 기다리는 시간. */
+const ANSWER_MS = 5000;
+/** 시각을 묻는 횟수와 간격(이어진 직후 · 출발할 때), 달리는 동안의 간격. 1초면 방의 제어 한도(초당 5)를 다른 말과 나눠 쓴다. */
+const ASKS = 5, ASK_MS = 1000, ASK_RACE_MS = 30_000;
+/**
+ * 쌓인 바이트가 이보다 많으면 자세를 버린다: 가장 큰 묶음 둘 · 보통 묶음 넷(반 초에서 1초치)이 못 나가고 있다는 뜻이다.
+ * 늦은 자세는 쓸모없고, 줄을 서면 뒤따르는 결승 보고까지 늦어진다.
+ */
+const POSE_BACKLOG = 512;
+/** WebSocket.OPEN. */
+const OPEN = 1;
+
+const WHY_OF_CODE = new Map<number, RoomEnd | 'retry'>(Object.entries(CLOSE).map(([why, code]) => [code, why as keyof typeof CLOSE]));
+/** 입장권 받기의 실패 가운데 화면이 가를 것. 나머지는 모두 server. */
+const WHY_OF_API: Partial<Record<ApiFailure, RoomEnd>> = { auth: 'login', account: 'account', limited: 'limited' };
+
+export class RoomClient {
+  /** 서버 시각(화면과 주행이 now()로 읽는다). */
+  readonly time: ServerTime;
+  private readonly deps: RoomClientDeps;
+  private readonly carry: CarryOver;
+  private current: RoomState = { link: { at: 'entering' }, you: null, room: null };
+  private readonly watchers = new Set<(state: RoomState) => void>();
+  private readonly hearers = new Set<(news: RoomNews) => void>();
+  private readonly poseHearers = new Set<(poses: RoomPoses) => void>();
+
+  private want: RoomRequest;
+  /** 마지막 입장권의 방과, 마지막 환영의 재입장 토큰. */
+  private entry: Pick<RoomEntry, 'url' | 'code'> | null = null;
+  private resume: string | null = null;
+  private socket: RoomSocket | null = null;
+  private openedAt = 0;
+  private welcomedAt: number | null = null;
+  private tries = 0;
+  /** 잇기를 새로 하거나 그칠 때마다 오른다: 그사이 늦게 온 입장권을 가린다. */
+  private round = 0;
+  /** 타이머는 둘뿐이다: 잇기의 지금 단계(다시 해 볼 때 → 환영의 기한 → 핑)와 시각 묻기. */
+  private stopStep: (() => void) | undefined;
+  private stopAsk: (() => void) | undefined;
+  /** 다음 핑을 보낼 때 · 끊긴 것으로 칠 때 · 멈춰 있다 깨서 답을 기다리는 중인지. */
+  private beatAt = 0;
+  private deadAt = 0;
+  private checking = false;
+
+  /** 만들면 바로 들어가기 시작한다. */
+  constructor(deps: RoomClientDeps) {
+    this.deps = deps;
+    this.want = deps.want;
+    this.carry = new CarryOver(deps.car);
+    this.time = new ServerTime(() => deps.now());
+    this.connect();
+  }
+
+  // ── 읽기 ──
+
+  /** 지금 상태. 바뀌지 않았으면 같은 객체다. */
+  state(): RoomState {
+    return this.current;
+  }
+
+  /** 상태가 바뀔 때마다 부른다(지금 상태로 먼저 부르지는 않는다). 돌려준 함수를 부르면 끊는다. */
+  subscribe(fn: (state: RoomState) => void): () => void {
+    return listen(this.watchers, fn);
+  }
+
+  on(fn: (news: RoomNews) => void): () => void {
+    return listen(this.hearers, fn);
+  }
+
+  onPoses(fn: (poses: RoomPoses) => void): () => void {
+    return listen(this.poseHearers, fn);
+  }
+
+  // ── 보내기 ──
+
+  /**
+   * 보낸다. 이어져 있지 않으면 false(친 채팅을 입력칸에 남겨 둘 수 있게).
+   * 차 · 자리 비움 · 보고 있음 · 준비와 달리던 판의 보고(lap · finish · stop)는 false여도 다시 부르지 않는다: 기억해 두었다가 다시 이으면 보낸다.
+   */
+  send(msg: RoomSay): boolean {
+    this.carry.note(msg, this.current.room);
+    return this.current.link.at === 'on' && this.post(msg);
+  }
+
+  /** 자세 묶음을 보낸다. 끊겼거나 밀렸거나 달리는 판이 아니면(방이 경고하고 닫는다) 버리고 false. */
+  sendPoses(bytes: Uint8Array<ArrayBuffer>): boolean {
+    const { socket, current } = this;
+    if (current.link.at !== 'on' || current.room?.phase !== 'race') return false;
+    if (socket?.readyState !== OPEN || socket.bufferedAmount > POSE_BACKLOG) return false;
+    socket.send(bytes);
+    return true;
+  }
+
+  /** 다시 이으려고 기다리는 중이면 바로 잇는다(인터넷이 돌아옴 · 화면으로 돌아옴). 열 번 뒤에 그친 것도 처음부터 다시 한다(「다시 연결」). */
+  retryNow(): void {
+    const { link } = this.current;
+    if (link.at === 'off' && link.why === 'offline') this.tries = 1;
+    else if (link.at !== 'again' || link.nextAt === null) return;
+    this.connect();
+  }
+
+  /** 방에서 나간다. 그 뒤로는 아무 일도 알리지 않는다. */
+  leave(): void {
+    this.post({ t: 'leave' });
+    this.watchers.clear();
+    this.hearers.clear();
+    this.poseHearers.clear();
+    this.end('left');
+  }
+
+  // ── 잇기 ──
+
+  /** 옛 소켓을 버리고 새로 잇는다: 재입장 토큰이 있으면 그것으로, 없으면 입장권을 받아서. */
+  private connect(): void {
+    this.drop();
+    const { round, entry, resume, tries } = this;
+    if (tries > 0) this.update({ link: { at: 'again', tries, nextAt: null } });
+    if (round !== this.round) return; // 듣는 쪽이 그사이 나갔다
+    if (entry && resume !== null) this.dial(resumeUrl(entry.url, entry.code, resume, this.hello()));
+    else void this.enter(round);
+  }
+
+  private async enter(round: number): Promise<void> {
+    let got: ApiResult<RoomEntryAnswer>;
+    try {
+      got = await this.deps.enter(this.want);
+    } catch (e) {
+      console.error(e); // enter는 던지지 않는다 — 우리 쪽 버그라도 들어가는 중에 멈춰 있지 않게
+      got = { ok: false, error: 'offline' };
+    }
+    if (round !== this.round) return;
+    if (!got.ok) return got.error === 'offline' ? this.lose() : this.end(WHY_OF_API[got.error] ?? 'server', got.retryAfterSec);
+    const { value } = got;
+    if (value.ticket === undefined) return this.end('missing');
+    this.entry = { url: value.url, code: value.code };
+    this.want = { code: value.code }; // 다시 받을 때 방을 또 만들지 않게
+    this.dial(joinUrl(value.url, value.ticket, this.hello()));
+  }
+
+  private hello(): Hello {
+    const { build, config } = this.deps;
+    return { v: ROOM_PROTOCOL, build, car: this.carry.car, config: this.current.room?.config ?? config };
+  }
+
+  private dial(url: string): void {
+    let socket: RoomSocket;
+    this.openedAt = this.deps.now();
+    try {
+      socket = this.deps.open(url);
+    } catch {
+      return this.lose(); // 오류 글에 주소(입장권)가 들어 있을 수 있어 찍지 않는다
+    }
+    this.socket = socket;
+    socket.binaryType = 'arraybuffer';
+    // 버린 소켓에서 늦게 온 일은 무시한다
+    socket.addEventListener('message', (e) => { if (socket === this.socket) this.hear(e.data); });
+    socket.addEventListener('close', (e) => { if (socket === this.socket) this.closed(e.code); });
+    socket.addEventListener('error', () => {}); // 뒤이어 close가 온다. ws는 듣는 쪽이 없으면 던진다
+    this.stopStep = this.deps.later(() => this.lose(), OPEN_MS);
+  }
+
+  /** 지금 소켓이 닫혔다. 4000번대는 방이 까닭을 말한 것이고, 나머지는 인터넷이 끊겼거나 방 서버가 다시 시작한 것이다. */
+  private closed(code: number): void {
+    const why = code >= 4000 && code < 5000 ? (WHY_OF_CODE.get(code) ?? 'server') : 'retry';
+    if (why === 'retry') return this.lose();
+    if (this.resume !== null && this.current.link.at !== 'on' && (why === 'auth' || why === 'missing')) {
+      // 토큰이 낡았거나(환영을 받기 전에 끊겨 새 토큰을 놓쳤다) 자리가 치워졌다 → 새 입장권으로 한 번 더
+      this.resume = null;
+      return this.connect();
+    }
+    this.end(why);
+  }
+
+  /** 끊겼다: 기다렸다가 다시 잇는다. 열 번 했으면 그친다. */
+  private lose(): void {
+    const now = this.deps.now();
+    if (this.welcomedAt !== null && now - this.welcomedAt >= STEADY_MS) this.tries = 0;
+    this.drop();
+    if (this.tries >= RETRY_MAX) return this.end('offline');
+    const shake = 1 - RETRY_SHAKE + 2 * RETRY_SHAKE * this.deps.random();
+    const wait = Math.min(RETRY_TOP_MS, RETRY_MS * 2 ** this.tries) * shake;
+    this.tries++;
+    this.stopStep = this.deps.later(() => this.connect(), wait);
+    this.update({ link: { at: 'again', tries: this.tries, nextAt: now + wait } });
+  }
+
+  private end(why: RoomEnd, retryAfterSec?: number): void {
+    this.drop();
+    this.update({ link: { at: 'off', why, ...(retryAfterSec === undefined ? {} : { retryAfterSec }) } });
+  }
+
+  /** 소켓과 타이머를 모두 거둔다. */
+  private drop(): void {
+    this.round++;
+    this.stopStep?.();
+    this.stopAsk?.();
+    this.welcomedAt = null;
+    const { socket } = this;
+    this.socket = null;
+    socket?.close();
+  }
+
+  // ── 받기 ──
+
+  private hear(data: unknown): void {
+    this.alive();
+    if (data instanceof ArrayBuffer) return this.relay(new Uint8Array(data));
+    if (typeof data !== 'string' || data === PONG) return;
+    const msg = readServer(data);
+    if (msg?.t === 'welcome') return this.welcome(msg);
+    if (!msg || this.current.link.at !== 'on') return;
+    switch (msg.t) {
+      case 'time': return this.time.take(msg.c, msg.s);
+      case 'room': return this.see(msg.room);
+      case 'go':
+        this.carry.started(msg.race.goAt);
+        this.ask(ASKS); // GO까지 7초 동안 새로 잰다
+        break;
+      case 'no':
+        if (msg.why === 'class') this.carry.refused();
+    }
+    tell(this.hearers, msg);
+  }
+
+  private welcome({ you, resume, now, room }: Extract<ServerMsg, { t: 'welcome' }>): void {
+    this.resume = resume;
+    this.welcomedAt = this.deps.now();
+    this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다
+    this.time.goAt = room.race?.goAt ?? null;
+    const { say, missedGo } = this.carry.welcome(this.current.room, room, you);
+    for (const msg of say) this.post(msg);
+    this.stopStep?.();
+    this.alive();
+    this.beatIn(PING_MS);
+    this.stopAsk = this.deps.later(() => this.ask(ASKS), ASK_MS); // 방금 다시 알린 것들과 한꺼번에 몰리지 않게
+    this.update({ link: { at: 'on' }, you, room });
+    if (missedGo && room.race) tell(this.hearers, { t: 'go', race: room.race, now });
+  }
+
+  private see(room: RoomView): void {
+    const { room: before, you } = this.current;
+    if (before && you !== null) this.carry.follow(before, room, you);
+    this.time.goAt = room.race?.goAt ?? null;
+    this.update({ room });
+  }
+
+  private relay(bytes: Uint8Array): void {
+    const poses = openRelay(bytes);
+    if (poses && poses.runner < (this.current.room?.race?.runners.length ?? 0)) tell(this.poseHearers, poses);
+  }
+
+  private update(change: Partial<RoomState>): void {
+    this.current = { ...this.current, ...change };
+    for (const fn of this.watchers) call(fn, this.current); // 듣는 쪽이 또 바꿨으면 뒤쪽은 새 상태로 부른다
+  }
+
+  /** 열려 있으면 보낸다. 닫히는 중인 소켓은 말없이 버리므로 먼저 본다. */
+  private post(msg: ClientMsg): boolean {
+    if (this.socket?.readyState !== OPEN) return false;
+    this.socket.send(JSON.stringify(msg));
+    return true;
+  }
+
+  // ── 살아 있는지 보기 ──
+
+  private alive(): void {
+    this.deadAt = this.deps.now() + SILENT_MS;
+    this.checking = false;
+  }
+
+  private beatIn(ms: number): void {
+    this.beatAt = this.deps.now() + ms;
+    this.stopStep = this.deps.later(() => this.beat(), ms);
+  }
+
+  private beat(): void {
+    const now = this.deps.now();
+    if (now > this.beatAt + LATE_MS && !this.checking) {
+      // 이쪽이 멈춰 있었다(잠든 노트북 · 오래 가린 탭): 그동안 조용했던 것은 끊긴 증거가 아니니 한 번 물어본다
+      this.checking = true;
+      this.deadAt = now + ANSWER_MS;
+    } else if (now >= this.deadAt) return this.lose();
+    if (this.socket?.readyState === OPEN) this.socket.send(PING);
+    this.beatIn(Math.min(PING_MS, this.deadAt - now));
+  }
+
+  // ── 서버 시각 ──
+
+  /**
+   * 시각을 묻는다: left번은 1초 간격으로, 그 뒤로는 달리는 동안만 30초마다. 대기실에서는 묻지 않는다
+   * — 물을 때마다 쉬는 방이 깨어 하루 한도를 쓰는데(핑은 깨우지 않는다), 출발 소식을 듣고 새로 재도 GO까지 넉넉하다.
+   */
+  private ask(left: number): void {
+    this.stopAsk?.();
+    if (left <= 0 && !this.current.room?.race) return;
+    this.post({ t: 'time', c: this.deps.now() });
+    this.stopAsk = this.deps.later(() => this.ask(left - 1), left > 1 ? ASK_MS : ASK_RACE_MS);
+  }
+}
+
+// ── 듣는 쪽 ──
+
+function listen<T>(set: Set<(v: T) => void>, fn: (v: T) => void): () => void {
+  set.add(fn);
+  return () => {
+    set.delete(fn);
+  };
+}
+
+/** 듣는 쪽이 던져도 다른 쪽과 연결은 이어 간다. */
+function call<T>(fn: (v: T) => void, v: T): void {
+  try {
+    fn(v);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function tell<T>(set: Set<(v: T) => void>, v: T): void {
+  for (const fn of set) call(fn, v);
+}
+
+// ── 방이 보낸 글 읽기 ──
+
+/**
+ * 방이 보낸 글 → 메시지. 모르는 종류(새 방 서버와 옛 탭) · 깨진 글이면 undefined.
+ * 우리 서버의 말이라 값은 믿고, 화면이 걸어 들어가는 그릇(줄 목록 · 설정 · 판)이 있는지만 본다: 그릇이 없으면 화면이 던지지만,
+ * 이름이나 숫자 하나가 빠진 것은 그 칸만 비어 보인다. 꼴이 정말 바뀌면 전송 규칙의 버전이 올라 들어오지도 못한다.
+ */
+function readServer(text: string): ServerMsg | undefined {
+  const m = parseJson(text);
+  return isRecord(m) && isWhole(m) ? (m as unknown as ServerMsg) : undefined;
+}
+
+function isWhole(m: Record<string, unknown>): boolean {
+  switch (m.t) {
+    case 'welcome': return isNum(m.you) && isNum(m.now) && typeof m.resume === 'string' && isRoom(m.room);
+    case 'room': return isRoom(m.room);
+    case 'go': return isRace(m.race);
+    case 'time': return isNum(m.c) && isNum(m.s);
+    case 'chat': case 'notice': case 'finish': case 'no': return true;
+    default: return false;
+  }
+}
+
+const isRows = (v: unknown): boolean => Array.isArray(v) && v.every(isRecord);
+const isRace = (v: unknown): boolean => isRecord(v) && isRows(v.runners) && Array.isArray(v.ai);
+const isRoom = (v: unknown): boolean =>
+  isRecord(v) && isRecord(v.config) && isRows(v.seats) && Array.isArray(v.grid) && Array.isArray(v.ai) &&
+  (v.race === null || isRace(v.race)) && (v.results === null || isRows(v.results));
