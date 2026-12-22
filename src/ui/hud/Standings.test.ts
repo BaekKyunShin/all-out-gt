@@ -62,6 +62,13 @@ describe('친구 방 순위표 줄', () => {
     expect(roomRow({ ...friend, gapMs: 0 }, true, false)).toMatchObject({ gap: '', stripe: '', isPlayer: true });
   });
 
+  it('내가 완주하지 못하면 순위만 비운다. 내 줄은 흐리게 하지 않는다(흰 판 위에서 글자가 사라진다)', () => {
+    expect(roomRow({ ...friend, state: 'left' }, true, false)).toMatchObject({ position: undefined, name: '달리는거북이', gap: '', away: false });
+    // 끊긴 줄로 알려진 것은 돌아올 수 있다: 순위는 그대로다
+    expect(roomRow({ ...friend, state: 'lost' }, true, false)).toMatchObject({ position: 2, away: false });
+    expect(roomRow({ ...friend, state: 'done' }, true, false)).toMatchObject({ position: 2, gap: '', away: false });
+  });
+
   it('차이를 모르거나 내 인터넷이 끊겼으면 비운다', () => {
     expect(roomRow({ ...friend, gapMs: undefined }, false, false).gap).toBe('');
     expect(roomRow(friend, false, true).gap).toBe('');

@@ -39,7 +39,8 @@ export function gapLabel(position: number, gapMs: number | undefined): string {
 
 /** 줄 하나에 쓰는 것. */
 interface RowCells {
-  position: number;
+  /** 없으면 비운다. */
+  position: number | undefined;
   name: string;
   /** 이름이 드라이버 약칭이다. */
   tagged: boolean;
@@ -49,7 +50,7 @@ interface RowCells {
   /** 격차 칸이 숫자가 아니라 말이다. */
   word: boolean;
   isPlayer: boolean;
-  /** 이 레이스에 없는 사람(흐리게). */
+  /** 이 레이스에 없는 사람(흐리게). 내 줄은 흰 판이라 흐리게 하면 글자가 사라진다. */
   away: boolean;
 }
 
@@ -62,12 +63,16 @@ const STATE_WORD = { done: '완주', lost: '끊김', left: '나감' } as const;
 
 /**
  * 친구 방의 줄: 닉네임과 고른 색, 격차 칸은 나와의 차. 앞뒤는 줄의 위아래가 말하므로 부호를 붙이지 않는다.
+ * 내가 완주하지 못했으면 결과표처럼 내 순위를 비운다.
  * offline = 내 인터넷이 끊겨 차이가 낡았다.
  */
 export function roomRow(r: Pick<RoomRacer, 'name' | 'color' | 'rank' | 'gapMs' | 'state'>, mine: boolean, offline: boolean): RowCells {
   const word = r.state && STATE_WORD[r.state];
   const gap = mine ? '' : (word ?? (offline || r.gapMs === undefined ? '' : (r.gapMs / 1000).toFixed(1)));
-  return { position: r.rank, name: r.name, tagged: false, stripe: mine ? '' : r.color, gap, word: !mine && !!word, isPlayer: mine, away: r.state === 'lost' || r.state === 'left' };
+  return {
+    position: mine && r.state === 'left' ? undefined : r.rank, name: r.name, tagged: false, stripe: mine ? '' : r.color, gap,
+    word: !mine && !!word, isPlayer: mine, away: !mine && (r.state === 'lost' || r.state === 'left'),
+  };
 }
 
 interface RowView {
@@ -158,7 +163,7 @@ export class Standings {
   private fill(ids: readonly string[], rows: readonly RowCells[], quiet = false): void {
     rows.forEach((r, i) => {
       const v = this.view(ids[i]!);
-      v.pos.set(String(r.position));
+      v.pos.set(String(r.position ?? ''));
       v.name.set(r.name);
       v.tagged.set(r.tagged);
       v.teamHidden.set(r.stripe === '');

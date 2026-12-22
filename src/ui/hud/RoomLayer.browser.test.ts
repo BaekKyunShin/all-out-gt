@@ -94,6 +94,67 @@ describe('순위표', () => {
   });
 });
 
+describe('내 판이 끝나면', () => {
+  const clock = (): string => text(q('.hud-lap__time'));
+  /** 랩 시계가 그 값인 한 프레임. 결승선을 지나면 시계는 0으로 돌아가고 방금 랩은 lastLapMs로 간다. */
+  const tick = (lapTimeMs: number, lastLapMs?: number): void => hud.update(state({ lapTimeMs, ...(lastLapMs === undefined ? {} : { lastLapMs }) }), markers, DT, room);
+  const mine = (st: RoomRacer['state']): void => void (room.racers[0]!.state = st);
+
+  it('결승하면 큰 시계가 마지막 랩에 멈춘다', () => {
+    tick(74_640, 76_000);
+    expect(clock()).toBe('1:14.640');
+    mine('done');
+    tick(2, 74_655);
+    expect(clock()).toBe('1:14.655');
+    tick(500, 74_655);
+    expect(clock()).toBe('1:14.655');
+  });
+
+  it('완주하지 못하면 그 자리에 멈춘다', () => {
+    tick(25_772, 76_000);
+    mine('left');
+    tick(25_780, 76_000);
+    tick(26_772, 76_000);
+    expect(clock()).toBe('0:25.780');
+  });
+
+  it('들어왔는데 방이 받지 않아도 마지막 랩에서 움직이지 않는다', () => {
+    mine('done');
+    tick(2, 74_655);
+    mine('left');
+    tick(2, 74_655);
+    expect(clock()).toBe('1:14.655');
+  });
+
+  it('끊긴 줄로 알려져도 달리는 동안은 계속 간다. 다음 판은 다시 센다', () => {
+    mine('lost');
+    tick(1000);
+    tick(2000);
+    expect(clock()).toBe('0:02.000');
+    mine('left');
+    tick(2500);
+    tick(3000);
+    room = { ...room, racers: racers(['나', '새벽질주']), order: [0, 1] };
+    tick(100);
+    expect(clock()).toBe('0:00.100');
+    mine('left');
+    tick(700);
+    tick(900);
+    expect(clock()).toBe('0:00.700');
+  });
+
+  it('완주하지 못한 내 줄은 순위만 비고, 닉네임은 흰 판 위에 먹색으로 보인다', () => {
+    draw();
+    const ink = getComputedStyle(myRow()).color;
+    mine('left');
+    room.order = [1, 2, 3, 0];
+    draw();
+    expect(tower()[3]).toBe('나');
+    expect(getComputedStyle(myRow().querySelector('.hud-stand__name')!).color).toBe(ink);
+    expect(ink).not.toBe(getComputedStyle(all('.hud-stand__row')[0]!).color);
+  });
+});
+
 describe('내 순위가 바뀌면', () => {
   it('앞지르면 배지와 내 줄이 번쩍인다', () => {
     draw();
