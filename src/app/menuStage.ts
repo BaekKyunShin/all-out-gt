@@ -1,6 +1,6 @@
 import { DEG, TAU, angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import type { CamPose, CarPose } from '../render/camera/cinematic';
-import { newEye, partyFar, solveParty, type Eye, type PartyCar } from './room/roomShot';
+import { newEye, partyFar, rowsBehind, solveParty, type Eye, type PartyCar } from './room/roomShot';
 
 /**
  * 메뉴 뒤 배경 장면의 카메라 구도(순수 계산). 화면마다 "차가 화면 어디에 얼마나 크게 놓이는지"(구도 영역)와
@@ -114,8 +114,11 @@ export const STAGE = {
    * range(m) 더 가면 완전히 흐리다. 차 전체는 늘 또렷하고, 그 너머 벽·간판·관중은 글자로 읽히지 않을 만큼 부드러워진다.
    */
   focus: { margin: 0.5, range: 14 },
-  /** 대기실의 배경 흐림: 여러 대라 카메라가 멀어, 같은 부드러움이면 더 길게 풀린다. follow = 사람이 늘 때 초점이 따라가는 빠르기(1/초). */
-  roomFocus: { range: 46, strength: 0.5, follow: 3 },
+  /**
+   * 대기실의 배경 흐림: 여러 대라 카메라가 멀어, 같은 부드러움이면 더 길게 풀린다. 뒤에 줄이 있으면 높은 데서 보므로 덜 흐린다(rows — 많이 흐리면
+   * 장난감처럼 보인다). follow = 사람이 늘 때 초점이 따라가는 빠르기(1/초).
+   */
+  roomFocus: { range: 46, strength: 0.5, rows: 0.3, follow: 3 },
 } as const;
 
 /** 구도 계산에 쓰는 차 치수(m). centerAhead = 차 원점(무게중심)에서 차체 가운데까지 앞쪽 거리. */
@@ -470,8 +473,8 @@ function mixPose(a: StagePose, b: StagePose, e: number, out: StagePose): StagePo
   return out;
 }
 
-/** 앞줄 기준의 카메라(roomShot.ts)를 내 차 기준 자세로. me = 내 차 원점의 자리. */
-function poseFromEye(eye: Eye, me: { ahead: number; left: number }, car: StageCar, out: StagePose): StagePose {
+/** 앞줄 기준의 카메라(roomShot.ts)를 내 차 기준 자세로. me = 내 차 원점의 자리, blur = 배경 흐림의 세기. */
+function poseFromEye(eye: Eye, me: { ahead: number; left: number }, car: StageCar, blur: number, out: StagePose): StagePose {
   const ea = eye.ahead - me.ahead - car.centerAhead;
   const el = eye.left - me.left;
   out.azimuth = Math.atan2(el, ea);
@@ -480,7 +483,7 @@ function poseFromEye(eye: Eye, me: { ahead: number; left: number }, car: StageCa
   out.pan = angleDelta(Math.atan2(-el, -ea), eye.yaw);
   out.tilt = eye.pitch - Math.atan2(car.height / 2 - eye.up, out.radius);
   out.fov = eye.fov;
-  out.blur = STAGE.roomFocus.strength;
+  out.blur = blur;
   return out;
 }
 
@@ -691,7 +694,8 @@ export class MenuStage {
     c.centerAhead = damp(c.centerAhead, g.centerAhead, STAGE.carEase, dt);
     const together = this.current === 'room' && this.party.length > 0;
     if (together) {
-      poseFromEye(solveParty(this.party, this.viewW, this.viewH, this.clock, this.eye), this.seat, c, this.goal);
+      const { strength, rows } = STAGE.roomFocus;
+      poseFromEye(solveParty(this.party, this.viewW, this.viewH, this.clock, this.eye), this.seat, c, rowsBehind(this.party) ? rows : strength, this.goal);
       const far = partyFar(this.eye, this.party);
       this.far = this.far === 0 ? far : damp(this.far, far, STAGE.roomFocus.follow, dt);
     } else solveShot(shotFor(this.current === 'room' ? 'main' : this.current, this.viewW, this.viewH), c, aspect, this.room, this.clock, this.goal);

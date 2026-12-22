@@ -7,6 +7,7 @@ import { headlampOf } from '../../render/car/headlamps';
 import type { AiCarModel } from '../../render/car/modelCar';
 import { CarLamps } from '../../render/fx/carLamps';
 import { UnderShade } from '../../render/fx/underShade';
+import { calmLamps, paintGridBoxes } from '../../render/track/roadStage';
 import { ROOM_MAX } from '../../online/room/protocol';
 import type { GridSlot } from '../../sim/race/roomGrid';
 import { createTrackQuery, type Track } from '../../sim/track/track';
@@ -15,7 +16,7 @@ import { stageCar } from '../menuStage';
 import { Cut } from './cut';
 import { Parking } from './parkMotion';
 import type { PartyCar } from './roomShot';
-import { approach, spotsOf, type Spot } from './roomSpots';
+import { approach, boxesOf, spotsOf, type Spot } from './roomSpots';
 
 /** 장면에 세우는 차. 받은 모델은 다시 칠할 수 있다(직접 만든 차체는 못 한다). */
 export type SceneCar = CarModel & Partial<Pick<AiCarModel, 'setPaint'>>;
@@ -49,6 +50,8 @@ const SPARE_AFTER = 2;
 const OPEN_WAIT = 1.2;
 /** 두 대가 잇따라 들어올 때의 사이(초). */
 const ENTER_GAP = 0.7;
+/** 굴러오는 차는 자리까지 이만큼(m) 남으면 다 온 것으로 친다: 서기 1초 전. */
+const ALMOST = 2.8;
 
 /** 자리의 노면 틀. */
 interface Base { x: number; z: number; fx: number; fz: number; hint: number }
@@ -68,13 +71,18 @@ class Stand {
   light = 0;
   tries = 0;
   retryAt = 0;
-  /** 마지막으로 들어오거나 바뀐 시각(clock). 이름표가 잠깐 나온다. */
+  /** 마지막으로 다 들어오거나 바뀐 시각(clock). 이름표가 잠깐 나온다. */
   changedAt = -Infinity;
 
   constructor(spot: Spot) {
     this.spot = spot;
     this.parking = new Parking(spot.spec.dims);
     this.light = spot.lit ? 1 : 0;
+  }
+
+  /** 자리에 있거나 거의 다 왔다. */
+  get arrived(): boolean {
+    return this.parking.back <= ALMOST;
   }
 
   get wants(): boolean {
@@ -102,6 +110,8 @@ export class RoomCars {
   private room: RoomView | null = null;
   private me = 0;
   private opened = false;
+  /** 노면의 출발 칸이 방의 자리에 있다: 대기실을 처음 연 때부터 방을 나갈 때까지(차고 · 레이스에서도). */
+  private marked = false;
   private loading = false;
   private still = false;
   private clock = 0;
@@ -139,7 +149,7 @@ export class RoomCars {
   }
 
   /** 자리에 있는 차들(이름표 · 반사 프로브가 읽는다). 내 차는 model이 없다. */
-  get cars(): readonly Readonly<Pick<Stand, 'spot' | 'model' | 'shown' | 'changedAt'>>[] {
+  get cars(): readonly Readonly<Pick<Stand, 'spot' | 'model' | 'shown' | 'arrived' | 'changedAt'>>[] {
     return this.order;
   }
 
@@ -183,7 +193,7 @@ export class RoomCars {
   /** 대기실이 보인다: 어두워진 사이에 장면을 바꾼다(then = 구도도 그때). 친구들의 차를 조금 기다렸다 밝아진다. */
   open(then?: () => void): void {
     this.cut.run(() => {
-      this.opened = this.root.visible = true;
+      this.reveal(true);
       this.commit();
       for (const s of this.order) s.expected = true;
       this.recast();
@@ -194,18 +204,15 @@ export class RoomCars {
   /** 다른 화면으로 간다(차고 · 메인). 어두워진 사이에 친구들의 차를 치운다. 받는 일은 이어 간다. */
   close(then?: () => void): void {
     this.cut.run(() => {
-      this.opened = this.root.visible = false;
-      for (const s of this.order) this.settle(s);
+      this.reveal(false);
       then?.();
     });
   }
 
   /** 레이스가 시작됐다: 기다리지 않고 바로 치운다. */
   closeNow(): void {
-    this.cut.now(() => {
-      this.opened = this.root.visible = false;
-      for (const s of this.order) this.settle(s);
-    });
+    this.cut.now(() => this.reveal(false));
+    this.mark();
   }
 
   apply(conditions: Conditions): void {
@@ -234,7 +241,10 @@ export class RoomCars {
 
   dispose(): void {
     this.setRoom(null, 0);
-    this.cut.now(() => this.commit());
+    this.cut.now(() => {
+      this.reveal(false);
+      this.commit();
+    });
     this.lamps.dispose();
     this.under.dispose();
     this.root.removeFromParent();
@@ -247,6 +257,20 @@ export class RoomCars {
   private spots(): Spot[] {
     const { room, place } = this;
     return room && place ? spotsOf(room, this.me, place.startS, place.track.length) : [];
+  }
+
+  private reveal(on: boolean): void {
+    this.opened = this.root.visible = on;
+    calmLamps(on);
+    if (on) this.marked = true;
+    else for (const s of this.order) this.settle(s);
+  }
+
+  /** 노면의 출발 칸을 방의 사람 수에 맞춘다. 방이 없으면 혼자 하는 레이스의 칸으로. */
+  private mark(): void {
+    const { room } = this;
+    this.marked = room !== null;
+    paintGridBoxes(room && boxesOf(room.seats.length));
   }
 
   /** 지금의 방대로 자리를 맞춘다. 옮겨 앉는 차가 있으면 어두운 때에만 부른다. */
@@ -265,6 +289,7 @@ export class RoomCars {
       return s;
     });
     for (let i = this.order.length; i < ROOM_MAX; i++) this.empty(i);
+    if (this.marked) this.mark();
     this.recast();
   }
 
@@ -394,6 +419,7 @@ export class RoomCars {
     }
     if (!s.shown || !model) return this.empty(i);
     parking.update(dt);
+    if (!s.arrived) s.changedAt = this.clock;
     const x = base.x - base.fx * parking.back + base.fz * parking.aside, z = base.z - base.fz * parking.back - base.fx * parking.aside;
     const { track } = this.place!, ground = track.query(x, track.py[base.hint]!, z, query, base.hint);
     const { root } = model, cos = Math.cos(parking.yaw), sin = Math.sin(parking.yaw);

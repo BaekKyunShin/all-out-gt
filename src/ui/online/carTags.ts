@@ -3,7 +3,7 @@ import './carTags.css';
 import { clamp } from '../../core/math';
 import { h } from '../kit/dom';
 import { check, crown } from '../menu/screens/roomSeats';
-import { layoutTags, tagged, type TagSlot } from './carTagLayout';
+import { layoutTags, tagged, type TagRoom, type TagSlot } from './carTagLayout';
 
 /** 이름표를 달 차. 화면 자리는 0~1(왼쪽 위가 0). */
 export interface TagCar {
@@ -15,19 +15,17 @@ export interface TagCar {
   readonly ready: boolean;
   readonly ahead: number;
   readonly shown: boolean;
+  readonly arrived: boolean;
   readonly changedAt: number;
   readonly x: number;
+  readonly half: number;
   readonly roof: number;
   readonly floor: number;
   readonly depth: number;
 }
 
-export interface TagFrame {
+export interface TagFrame extends TagRoom {
   readonly cars: readonly TagCar[];
-  /** 방의 사람 수. */
-  readonly humans: number;
-  /** changedAt과 같은 시계(초). */
-  readonly now: number;
   /** 창(CSS px)과 목록이 끝나는 곳(px). */
   readonly width: number;
   readonly height: number;
@@ -40,7 +38,12 @@ interface TagEl extends TagSlot {
   el: HTMLElement;
   said: string;
   at: string;
+  /** 뗀 시각(달려 있으면 Infinity). */
+  offAt: number;
 }
+
+/** 서서히 나오고 사라지는 시간(초, carTags.css의 transition). */
+const FADE = 0.2;
 
 /** 대기실의 차 위에 뜨는 이름표들. 매 프레임 update — 바뀐 값만 DOM에 쓴다. 목록에 같은 내용이 있어 화면 읽기에서는 뺀다. */
 export class CarTags {
@@ -67,7 +70,8 @@ export class CarTags {
     if (this.root.hidden === on) this.root.hidden = !on;
   }
 
-  update({ cars, humans, now, width, height, left, shade }: TagFrame): void {
+  update({ cars, width, height, left, shade, ...room }: TagFrame): void {
+    const { humans, now } = room;
     for (const [key, t] of this.tags)
       if (!cars.some((c) => c.key === key)) {
         this.sizes.unobserve(t.el);
@@ -76,18 +80,23 @@ export class CarTags {
       }
     const slots: TagEl[] = [];
     for (const c of cars) {
-      const t = this.tagOf(c, humans), { on, under } = tagged(c, humans, now);
+      const t = this.tagOf(c, humans), { on, under } = tagged(c, room);
       t.x = c.x * width;
+      t.half = c.half * width;
       t.roof = c.roof * height;
       t.floor = c.floor * height;
       t.depth = c.depth;
-      t.under = under;
+      // 지붕 위와 범퍼 아래를 오갈 때는 뗐다가 다시 단다: 이름이 차를 가로질러 건너뛰지 않게
+      if (shade === 1 || now - t.offAt >= FADE) t.under = under;
       t.on = false;
-      if (on) slots.push(t);
+      if (on && t.under === under) slots.push(t);
     }
     layoutTags(slots, { left, right: width, unit: clamp(Math.min(0.000521 * width, 0.000926 * height), 0.75, 2) });
     for (const t of this.tags.values()) {
-      t.el.classList.contains('is-on') !== t.on && t.el.classList.toggle('is-on', t.on);
+      if ((t.offAt === Infinity) !== t.on) {
+        t.el.classList.toggle('is-on', t.on);
+        t.offAt = t.on ? Infinity : now;
+      }
       if (!t.on) continue;
       const at = `translate(${t.left.toFixed(1)}px, ${t.top.toFixed(1)}px)`;
       if (at !== t.at) t.el.style.transform = t.at = at;
@@ -105,7 +114,7 @@ export class CarTags {
     let t = this.tags.get(c.key);
     if (!t) {
       const el = h('div', 'car-tag', this.root);
-      t = { el, said: '', at: '', x: 0, roof: 0, floor: 0, depth: 0, under: false, w: 0, h: 0, left: 0, top: 0, on: false };
+      t = { el, said: '', at: '', x: 0, half: 0, roof: 0, floor: 0, depth: 0, under: false, w: 0, h: 0, left: 0, top: 0, on: false, offAt: -Infinity };
       this.tags.set(c.key, t);
       this.sizes.observe(el);
     }

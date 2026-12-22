@@ -79,22 +79,32 @@ describe('대기실의 무대', () => {
     s.update(0, ASPECT);
     const got = s.focus();
     expect(got.start).toBeCloseTo(partyFar(solveParty(cars, W, H, 0, newEye()), cars), 3);
-    expect(got.strength).toBeGreaterThan(0.3);
     s.setScreen('garage', true);
     const pose = s.update(0, ASPECT);
     expect(s.focus()).toEqual(stageFocus(pose, s.stageCar));
   });
 
+  it('뒤에 줄이 있으면 덜 흐린다(높은 데서 보는데 많이 흐리면 장난감처럼 보인다)', () => {
+    const strength = (h: number, a: number): number => {
+      const s = stage(party(h, a), 0);
+      s.update(0, ASPECT);
+      return s.focus().strength;
+    };
+    expect(strength(4, 0)).toBe(0.5);
+    for (const [h, a] of [[1, 1], [2, 5], [5, 0], [8, 0]] as const) expect(strength(h, a), `사람 ${h} · AI ${a}`).toBe(0.3);
+  });
+
   it('초점은 구도가 바뀌는 동안 뚝 바뀌지 않는다', () => {
     const cars = party(5, 2), s = stage(party(1), 0);
     s.update(0, ASPECT);
-    let last = s.focus().start;
+    let last = s.focus();
     s.setParty(cars, cars[0]!);
     for (let i = 0; i < 200; i++) {
       s.update(1 / 60, ASPECT);
-      const { start } = s.focus();
-      expect(Math.abs(start - last)).toBeLessThan(1.2);
-      last = start;
+      const next = s.focus();
+      expect(Math.abs(next.start - last.start)).toBeLessThan(1.2);
+      expect(Math.abs(next.strength - last.strength)).toBeLessThan(0.01);
+      last = next;
     }
   });
 

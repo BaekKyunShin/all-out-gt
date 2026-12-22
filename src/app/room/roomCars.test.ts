@@ -8,6 +8,8 @@ import { buildTrack } from '../../sim/track/track';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { ROLL_TIME } from './parkMotion';
 import { RoomCars, type SceneCar } from './roomCars';
+import { ROAD_STAGE_UNIFORMS, paintGridBoxes } from '../../render/track/roadStage';
+import { boxesOf } from './roomSpots';
 
 const def = TRACKS.find((t) => t.id === 'coast')!, track = buildTrack(def.layout), place = { track, startS: def.startS };
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
@@ -122,13 +124,20 @@ describe('대기실에 선 친구들의 차', () => {
     const car = s.find('audi-r8-v10'), slot = slotOf(2, 1);
     expect(distance(car, slot)).toBeGreaterThan(50);
     expect(s.cars.party).toHaveLength(2);
-    let braked = 0, last = Infinity;
+    let braked = 0, last = Infinity, signed = Infinity;
     expect(s.made[0]!.lights.headlights, '불빛은 서서히 떠오른다').toBeLessThan(0.5);
     await s.run(ROLL_TIME + 0.2, () => {
       braked = Math.max(braked, s.made[0]!.lights.brake);
       expect(distance(car, slot)).toBeLessThanOrEqual(last + 1e-6);
       last = distance(car, slot);
+      const { arrived, changedAt } = s.cars.cars[1]!;
+      if (arrived && signed === Infinity) {
+        signed = last;
+        expect(s.cars.now - changedAt, '이름이 나오는 때부터 센다').toBeLessThan(0.05);
+      }
     });
+    expect(signed, '서기 1초 전부터 이름을 단다').toBeGreaterThan(2.2);
+    expect(signed).toBeLessThan(3.2);
     expect(last).toBeLessThan(0.05);
     expect(braked).toBe(1);
     expect(s.cars.shade, '굴러오는 동안 장면은 어두워지지 않는다').toBe(0);
@@ -324,5 +333,60 @@ describe('대기실에 선 친구들의 차', () => {
     });
     expect(shade).toBe(1);
     expect(s.names()).toEqual(['audi-r8-v10']);
+  });
+});
+
+describe('방의 노면', () => {
+  beforeEach(() => paintGridBoxes(null));
+  const boxes = () => ROAD_STAGE_UNIFORMS.uGridBox.value.map((v) => [v.x, v.y]).filter(([back]) => back! > 0);
+  const streak = () => ROAD_STAGE_UNIFORMS.uLampStreak.value;
+  const SOLO = boxes(), of = (h: number) => boxesOf(h).map((b) => [b.back, b.lateral]);
+
+  it('출발 칸은 방에 들어서는 어두운 사이에 방의 자리로 옮기고, 판이 시작돼도 그대로 두었다가 방을 나가면 되돌린다', async () => {
+    const s = stage();
+    s.setRoom(room(people(2)));
+    await s.run(0.1);
+    expect(boxes(), '아직 메인이 보인다').toEqual(SOLO);
+    s.cars.open();
+    let seen = SOLO;
+    await s.run(1.5, () => {
+      const now = boxes();
+      if (now[0]![0] !== seen[0]![0]) expect(s.cars.shade).toBe(1);
+      seen = now;
+    });
+    expect(boxes()).toEqual(of(2));
+    s.cars.closeNow();
+    expect(boxes(), '레이스').toEqual(of(2));
+    s.setRoom(null);
+    expect(boxes()).toEqual(SOLO);
+  });
+
+  it('대기실을 거치지 않고 시작한 판에도 방의 칸을 그린다', () => {
+    const s = stage();
+    s.setRoom(room(people(5)));
+    s.cars.closeNow();
+    expect(boxes()).toEqual(of(5));
+    s.setRoom(null);
+  });
+
+  it('가로등 빛줄기는 대기실이 보이는 동안만 약하다: 차고 · 레이스 · 방 밖에서는 1배다', async () => {
+    const s = stage();
+    s.setRoom(room(people(2)));
+    expect(streak()).toBe(1);
+    s.cars.open();
+    await serve(s, 1.5);
+    expect(streak()).toBe(0.2);
+    s.cars.close();
+    await s.run(1);
+    expect(streak()).toBe(1);
+    s.cars.open();
+    await s.run(1.5);
+    s.cars.closeNow();
+    expect(streak()).toBe(1);
+    s.cars.open();
+    await s.run(1.5);
+    s.cars.dispose();
+    expect(streak()).toBe(1);
+    expect(boxes()).toEqual(SOLO);
   });
 });

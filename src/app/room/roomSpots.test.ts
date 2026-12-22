@@ -4,7 +4,9 @@ import { bench, joinOf, ON, roomOf, conn, seat as sit, setTo } from '../../onlin
 import type { RoomView, SeatView } from '../../online/room/protocol';
 import { roomGrid } from '../../sim/race/roomGrid';
 import { roomAi } from './roomAi';
-import { approach, spotsOf } from './roomSpots';
+import { stageCar } from '../menuStage';
+import { BOXES_MAX } from '../../render/track/roadStage';
+import { approach, boxesOf, spotsOf } from './roomSpots';
 
 const START = 400, LENGTH = 3000;
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
@@ -105,5 +107,29 @@ describe('들어오는 길', () => {
     const eight = at(8, 0);
     expect(approach(eight[0]!, eight.slice(1))).toBeNull();
     expect(approach(eight[5]!, eight.filter((_, i) => i !== 5))).toBe(0);
+  });
+});
+
+describe('노면의 출발 칸', () => {
+  const slots = (h: number, ai: number) => { const g = roomGrid(h, ai, START, LENGTH); return [...g.humans, ...g.ai]; };
+  const PARTIES = Array.from({ length: 8 }, (_, i) => i + 1).flatMap((h) => Array.from({ length: 9 - h }, (_, a) => [h, a] as const));
+
+  it('사람과 AI가 몇이든 모두 제 칸 안에 선다: 앞 선은 어느 차의 코에도 밟히지 않고 바로 앞에 있다', () => {
+    const noses = CARS.map((c) => { const s = stageCar(c); return s.centerAhead + s.length / 2; }), wide = Math.max(...CARS.map((c) => c.dims.width));
+    for (const [h, a] of PARTIES) for (const { s, lateral } of slots(h, a)) {
+      const box = boxesOf(h).find((b) => b.lateral === lateral && Math.abs(START - s - b.back) < 4);
+      expect(box, `사람 ${h} · AI ${a}: ${START - s}m 뒤`).toBeDefined();
+      const ahead = START - s - box!.back;
+      expect(ahead).toBeGreaterThan(Math.max(...noses) + 0.09);
+      expect(ahead).toBeLessThan(Math.min(...noses) + 0.8);
+    }
+    expect(wide / 2, '옆 선 안쪽').toBeLessThan(1.2 - 0.07);
+  });
+
+  it('줄이 늘 때만 바뀐다: 한 명씩 들어오고 AI를 더해도 그려진 칸은 그대로다', () => {
+    for (const h of [2, 3, 4]) expect(boxesOf(h)).toEqual(boxesOf(1));
+    for (const h of [6, 7, 8]) expect(boxesOf(h)).toEqual(boxesOf(5));
+    expect(boxesOf(5)).not.toEqual(boxesOf(4));
+    for (const h of [1, 5]) expect(boxesOf(h).length).toBeLessThanOrEqual(BOXES_MAX);
   });
 });

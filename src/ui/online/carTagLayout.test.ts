@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGED_FOR, layoutTags, tagged, type TagSlot } from './carTagLayout';
 
-const slot = (more: Partial<TagSlot> = {}): TagSlot => ({ x: 1000, roof: 500, floor: 640, depth: 12, under: false, w: 100, h: 20, left: 0, top: 0, on: false, ...more });
+const slot = (more: Partial<TagSlot> = {}): TagSlot => ({ x: 1000, half: 60, roof: 500, floor: 640, depth: 12, under: false, w: 100, h: 20, left: 0, top: 0, on: false, ...more });
 const VIEW = { left: 700, right: 1920, unit: 1 };
 const hits = (a: TagSlot, b: TagSlot): boolean => a.left < b.left + b.w && b.left < a.left + a.w && a.top < b.top + b.h && b.top < a.top + a.h;
 
 describe('이름표를 다는 차', () => {
-  const car = (more: object = {}) => ({ human: true, mine: false, ahead: 0, shown: true, changedAt: -Infinity, ...more });
+  const car = (more: object = {}) => ({ human: true, mine: false, ahead: 0, shown: true, arrived: true, changedAt: -Infinity, ...more });
 
   it('사람이 넷까지면 모두 단다(AI도). 자리에 없는 차에는 달지 않는다', () => {
     const cars = [car({ mine: true, shown: false }), car(), car({ human: false }), car({ shown: false })];
-    expect(cars.map((c) => tagged(c, 4, 100).on)).toEqual([true, true, true, false]);
+    expect(cars.map((c) => tagged(c, { humans: 4, rows: true, now: 100 }).on)).toEqual([true, true, true, false]);
   });
 
   it('다섯부터는 내 차와 방금 들어오거나 바뀐 차에만, 잠깐 단다', () => {
-    const on = (more: object, now: number) => tagged(car(more), 5, now).on;
+    const on = (more: object, now: number) => tagged(car(more), { humans: 5, rows: true, now }).on;
     expect(on({ mine: true, shown: false }, 100)).toBe(true);
     expect(on({}, 100)).toBe(false);
     expect(on({ changedAt: 100 }, 100.5)).toBe(true);
@@ -22,10 +22,21 @@ describe('이름표를 다는 차', () => {
     expect(on({ changedAt: 100, human: false }, 100.5)).toBe(true);
   });
 
-  it('뒤에 사람의 차가 서면 앞줄의 이름은 앞 범퍼 아래로 내린다(뒤차의 이름으로 읽히지 않게)', () => {
-    expect(tagged(car(), 4, 0).under).toBe(false);
-    expect(tagged(car(), 5, 0).under).toBe(true);
-    expect(tagged(car({ ahead: -8 }), 5, 0).under).toBe(false);
+  it('굴러오는 동안에는 달지 않는다: 거의 다 왔을 때 뜬다. 내 이름은 늘 있다', () => {
+    const on = (more: object, humans: number) => tagged(car({ arrived: false, ...more }), { humans, rows: false, now: 100 }).on;
+    expect(on({}, 2)).toBe(false);
+    expect(on({ human: false }, 2)).toBe(false);
+    expect(on({ changedAt: 100 }, 6)).toBe(false);
+    expect(on({ mine: true }, 2)).toBe(true);
+  });
+
+  it('뒤에 줄이 있으면(사람이든 AI든) 앞줄의 이름은 앞 범퍼 아래로 내린다(뒤차의 이름으로 읽히지 않게)', () => {
+    const under = (more: object, humans: number, rows: boolean) => tagged(car(more), { humans, rows, now: 0 }).under;
+    expect(under({}, 4, false)).toBe(false);
+    expect(under({}, 1, true)).toBe(true);
+    expect(under({}, 5, true)).toBe(true);
+    expect(under({ ahead: -8 }, 5, true)).toBe(false);
+    expect(under({ ahead: -8, human: false }, 2, true)).toBe(false);
   });
 });
 
@@ -41,13 +52,30 @@ describe('이름표 자리', () => {
     expect(b.top).toBeLessThan(660);
   });
 
-  it('겹치면 먼 차의 이름을 위로 올린다', () => {
-    const near = slot({ depth: 10 }), far = slot({ depth: 20, x: 1040, roof: 495 }), further = slot({ depth: 30, x: 1020, roof: 490 });
-    layoutTags([further, far, near], VIEW);
-    expect(near.top + near.h).toBeGreaterThan(480);
-    expect(far.top).toBeLessThan(near.top);
-    expect(further.top).toBeLessThan(far.top);
-    for (const [a, b] of [[near, far], [near, further], [far, further]] as const) expect(hits(a, b)).toBe(false);
+  it('겹치면 먼 차의 이름이 비킨다: 조금 옆으로 옮겨 풀리면 옆으로(제 차 위를 벗어나지 않게), 아니면 위로', () => {
+    const near = slot({ depth: 10 }), beside = slot({ depth: 11, x: 1080, roof: 495 }), left = slot({ depth: 12, x: 915, roof: 492 }), over = slot({ depth: 13, x: 1005, roof: 490 });
+    const all = [over, left, beside, near];
+    layoutTags(all, VIEW);
+    expect(near.left + near.w / 2).toBe(1000);
+    for (const [s, side] of [[beside, 1], [left, -1]] as const) {
+      expect(s.top + s.h, '높이는 제 지붕 위 그대로').toBeCloseTo(s.roof - 7, 6);
+      expect((s.left + s.w / 2 - s.x) * side).toBeGreaterThan(0);
+      expect(s.left).toBeLessThanOrEqual(s.x);
+      expect(s.left + s.w).toBeGreaterThanOrEqual(s.x);
+    }
+    expect(over.top + over.h).toBeLessThan(near.top);
+    for (const a of all) for (const b of all) if (a !== b) expect(hits(a, b)).toBe(false);
+  });
+
+  it('뒤의 줄에 선 차를 덮지 않게 옆으로 비킨다. 비킬 데가 없으면 그대로 둔다', () => {
+    const near = slot({ depth: 12 }), behind = slot({ depth: 20, x: 1090, half: 50, roof: 465, floor: 500 });
+    layoutTags([near, behind], VIEW);
+    expect(near.left + near.w).toBeLessThanOrEqual(1040);
+    expect(near.left + near.w).toBeGreaterThanOrEqual(1000);
+    expect(near.top + near.h).toBeCloseTo(493, 6);
+    const wide = slot({ depth: 12 }), wall = slot({ depth: 20, half: 300, roof: 465, floor: 500 }), next = slot({ depth: 13, x: 1130, half: 60, roof: 470 });
+    layoutTags([wide, wall, next], VIEW);
+    expect(wide.left + wide.w / 2, '옆자리의 차(같은 줄)는 피하지 않는다').toBe(1000);
   });
 
   it('목록에 조금 걸리면 오른쪽으로 비키고, 많이 걸리면 달지 않는다. 오른쪽 끝은 넘지 않는다', () => {

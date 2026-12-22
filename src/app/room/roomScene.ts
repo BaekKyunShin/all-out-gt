@@ -5,7 +5,8 @@ import type { GridSlot } from '../../sim/race/roomGrid';
 import type { CarTags, TagCar } from '../../ui/online/carTags';
 import { stageFor, type MenuStage } from '../menuStage';
 import { RoomCars, type MyCar, type RoomCarsDeps } from './roomCars';
-import { listEdge } from './roomShot';
+import { BOX_FRONT, BOX_WIDTH } from './roomSpots';
+import { listEdge, rowsBehind } from './roomShot';
 
 export interface RoomSceneDeps extends RoomCarsDeps {
   readonly stage: MenuStage;
@@ -122,23 +123,25 @@ export class RoomScene {
     tags.setVisible(on);
     if (!on) return;
     const cars: TagCar[] = [];
-    for (const { spot, model, shown, changedAt } of this.cars.cars) {
+    for (const { spot, model, shown, arrived, changedAt } of this.cars.cars) {
       const root = (spot.mine ? mine?.model : model)?.root;
       if (!root || spot.away) continue;
       const { length, width: w, height: h, wheelbase } = spot.spec.dims, mid = (0.5 - spot.spec.weightFront) * wheelbase;
+      const see = (x: number, y: number, z: number): Vector3 => corner.set(x, y, z).applyMatrix4(root.matrixWorld).project(camera);
       let x0 = Infinity, x1 = -Infinity, roof = Infinity, floor = -Infinity;
       for (let k = 0; k < 8; k++) {
-        corner.set(k & 1 ? w / 2 : -w / 2, k & 2 ? h : 0, mid + (k & 4 ? length / 2 : -length / 2)).applyMatrix4(root.matrixWorld).project(camera);
+        see(k & 1 ? w / 2 : -w / 2, k & 2 ? h : 0, mid + (k & 4 ? length / 2 : -length / 2));
         x0 = Math.min(x0, corner.x);
         x1 = Math.max(x1, corner.x);
         roof = Math.min(roof, -corner.y);
-        floor = Math.max(floor, -corner.y);
       }
+      // 앞 범퍼 아래의 이름은 노면에 그려진 칸의 앞 선보다 더 아래에 선다
+      for (const side of [-1, 1]) floor = Math.max(floor, -see((side * BOX_WIDTH) / 2, 0, BOX_FRONT).y);
       const depth = -corner.set(0, 0, 0).applyMatrix4(root.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
       const { key, human, name, host, ready, ahead } = spot;
-      cars.push({ key, human, name, mine: spot.mine, host, ready, ahead, shown, changedAt, x: (x0 + x1 + 2) / 4, roof: (roof + 1) / 2, floor: (floor + 1) / 2, depth });
+      cars.push({ key, human, name, mine: spot.mine, host, ready, ahead, shown, arrived, changedAt, x: (x0 + x1 + 2) / 4, half: (x1 - x0) / 4, roof: (roof + 1) / 2, floor: (floor + 1) / 2, depth });
     }
-    tags.update({ cars, humans: this.humans, now: this.cars.now, width, height, left: listEdge(width, height) * width, shade: this.shade });
+    tags.update({ cars, humans: this.humans, rows: rowsBehind(this.cars.party), now: this.cars.now, width, height, left: listEdge(width, height) * width, shade: this.shade });
   }
 
   /** 내 차가 자리를 벗어났다(차를 바꾸면 Game이 혼자 하는 그리드에 다시 세운다): 다음 프레임에 다시 앉힌다. */

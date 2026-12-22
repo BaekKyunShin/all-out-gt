@@ -2,14 +2,14 @@ import '../kit/tokens.css';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CarTags, type TagCar } from './carTags';
 
-const car = (more: Partial<TagCar> = {}): TagCar => ({ key: 'p1', human: true, name: '달리는거북이', mine: false, host: false, ready: false, ahead: 0, shown: true, changedAt: -Infinity, x: 0.6, roof: 0.5, floor: 0.62, depth: 12, ...more });
+const car = (more: Partial<TagCar> = {}): TagCar => ({ key: 'p1', human: true, name: '달리는거북이', mine: false, host: false, ready: false, ahead: 0, shown: true, arrived: true, changedAt: -Infinity, x: 0.6, half: 0.04, roof: 0.5, floor: 0.62, depth: 12, ...more });
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 let tags: CarTags | undefined;
 /** 크기를 잰 다음 프레임까지 그린다. */
 async function draw(cars: TagCar[], more: Partial<Parameters<CarTags['update']>[0]> = {}): Promise<HTMLElement[]> {
   tags ??= new CarTags(document.body);
   for (let i = 0; i < 3; i++) {
-    tags.update({ cars, humans: cars.filter((c) => c.human).length, now: 0, width: innerWidth, height: innerHeight, left: 0, shade: 0, ...more });
+    tags.update({ cars, humans: cars.filter((c) => c.human).length, rows: false, now: 0, width: innerWidth, height: innerHeight, left: 0, shade: 0, ...more });
     await frame();
   }
   return [...document.querySelectorAll<HTMLElement>('.car-tag')];
@@ -65,6 +65,25 @@ describe('대기실 차 위 이름표', () => {
     expect(next).toHaveLength(1);
     expect(next[0]).toBe(first[0]);
     expect(next[0]!.querySelector('.rm-check')).not.toBeNull();
+  });
+
+  it('뒤에 줄이 생기면 지붕 위의 이름을 뗐다가 범퍼 아래에 다시 단다: 보이는 채로 건너뛰지 않는다', async () => {
+    const top = (el: HTMLElement): number => el.getBoundingClientRect().top;
+    const [el] = await draw([car()]);
+    const roof = top(el!);
+    await draw([car()], { rows: true, now: 1 });
+    expect(el!.classList.contains('is-on')).toBe(false);
+    expect(top(el!)).toBe(roof);
+    await draw([car()], { rows: true, now: 1.3 });
+    expect(el!.classList.contains('is-on')).toBe(true);
+    expect(top(el!)).toBeGreaterThan(0.62 * innerHeight);
+  });
+
+  it('장면이 어두운 사이에는 바로 옮긴다', async () => {
+    const [el] = await draw([car()]);
+    await draw([car()], { rows: true, now: 1, shade: 1 });
+    expect(el!.classList.contains('is-on')).toBe(true);
+    expect(el!.getBoundingClientRect().top).toBeGreaterThan(0.62 * innerHeight);
   });
 
   it('장면이 어두워지면 같이 흐려지고, 떼어 낸 이름표는 서서히 사라진다', async () => {

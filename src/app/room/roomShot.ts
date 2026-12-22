@@ -35,27 +35,30 @@ interface Shot {
   lens: number;
 }
 
-/** 앞줄에 선 사람 수(1~4)마다, 뒤에 아무도 없을 때: 차 높이의 낮은 시점. 넷이면 덜 비켜서야 옆 차가 뒤 차를 덜 가린다. */
+/** 앞줄에 선 사람 수(1~4)마다, 뒤에 아무도 없을 때: 차 높이의 낮은 시점. */
 const ROW: readonly Shot[] = [
   { azimuth: 36, height: 1.25, lens: 36 },
   { azimuth: 25, height: 1.25, lens: 42 },
   { azimuth: 22, height: 1.25, lens: 42 },
-  { azimuth: 17, height: 1.25, lens: 42 },
+  { azimuth: 20, height: 1.25, lens: 42 },
 ];
 /**
- * 뒤에 AI가 서면 앞줄 지붕 너머로 보이게 올라간다: 앞줄 사람 수마다 비켜선 각 · AI 한 대일 때 높이 · 한 대 더 설 때마다 더 올라가는 만큼.
- * 차마다 70% 넘게 보이는 가장 낮은 높이를 차 열두 종으로 훑어 찾은 값이다(roomShot.test.ts가 지킨다).
+ * 뒤에 줄이 있으면 앞줄 지붕 너머로 보이게 올라간다: 비켜선 각 · 뒤에 선 AI가 가장 적을 때의 높이 · AI 한 대마다 더 올라가는 만큼.
+ * 차마다 70% 넘게 보이는 낮은 높이를 차 열두 종으로 훑어 찾은 값이다(roomShot.test.ts가 지킨다). 앞줄 사람 수(1~4)마다.
  */
 const WITH_AI = [
-  { azimuth: 14, height: 2.7, rise: 0.15 },
-  { azimuth: 12, height: 2.75, rise: 0.2 },
-  { azimuth: 10, height: 4.4, rise: 0.36 },
-  { azimuth: 10, height: 4.05, rise: 0.46 },
+  { azimuth: 16, height: 2.7, rise: 0.15 },
+  { azimuth: 16, height: 2.75, rise: 0.2 },
+  { azimuth: 14, height: 4.4, rise: 0.36 },
+  { azimuth: 14, height: 4.05, rise: 0.46 },
 ] as const;
-/** 사람이 둘째 줄까지 선다: 꽉 찬 앞줄 너머로. 둘째 줄이 셋부터는 앞줄 틈으로 볼 자리가 없어 더 높다. */
-const TWO_ROWS = { azimuth: 16, height: 5.95, rise: 0.1 } as const;
-const FULL = { azimuth: 18, height: 7.2, rise: 0.15 } as const;
-const ROWS_LENS = 48;
+/** 사람이 둘째 줄까지 선다. 둘째 줄이 셋부터는 앞줄 틈으로 볼 자리가 없어 더 높다. */
+const TWO_ROWS = { azimuth: 20, height: 5.4, rise: 0.15 } as const;
+const FULL = { azimuth: 22, height: 6, rise: 0.15 } as const;
+/** 뒤에 줄이 있을 때의 렌즈. 좁은 렌즈로 멀리서 내려다보면 장난감처럼 보인다: 넓은 렌즈로 앞줄에 다가선다. */
+const ROWS_LENS = 66;
+/** 좁은 창에서는 차가 모인 폭이 작아 앞줄이 뒷줄을 더 가린다: 이만큼(m) 더 오른다. */
+const NARROW = { below: 1.5, lift: 1 } as const;
 
 const FRAME = {
   /** 맨 왼쪽 차가 시작하는 곳과 맨 오른쪽 차가 끝나는 곳(화면 폭 비율). */
@@ -123,13 +126,17 @@ function frameOf(eye: Eye, aspect: number, cars: readonly PartyCar[]): typeof bo
   return box;
 }
 
-function shotOf(cars: readonly PartyCar[]): Shot {
+/** 앞줄 뒤에 누가 서 있나(둘째 줄의 사람 · AI). */
+export const rowsBehind = (cars: readonly PartyCar[]): boolean => cars.some((c) => c.ahead < 0);
+
+function shotOf(cars: readonly PartyCar[], aspect: number): Shot {
   let humans = 0;
   for (const c of cars) if (!c.ai) humans++;
   const front = Math.max(1, Math.min(4, humans)), ai = cars.length - humans;
   if (humans <= 4 && ai === 0) return ROW[front - 1]!;
   const { azimuth, height, rise } = humans > 6 ? FULL : humans > 4 ? TWO_ROWS : WITH_AI[front - 1]!;
-  return { azimuth, height: height + rise * (humans > 4 ? ai : ai - 1), lens: ROWS_LENS };
+  const lift = aspect < NARROW.below ? NARROW.lift : 0;
+  return { azimuth, height: height + rise * (humans > 4 ? ai : ai - 1) + lift, lens: ROWS_LENS };
 }
 
 /**
@@ -137,7 +144,7 @@ function shotOf(cars: readonly PartyCar[]): Shot {
  * 비켜선 각과 높이는 인원이 정하고(shotOf), 거리와 시선만 푼다.
  */
 export function solveParty(cars: readonly PartyCar[], width: number, height: number, time: number, out: Eye): Eye {
-  const shot = shotOf(cars), aspect = width / height;
+  const aspect = width / height, shot = shotOf(cars, aspect);
   const x0 = Math.max(FRAME.x0, listEdge(width, height) + FRAME.gap), { x1 } = FRAME;
   const fill = 1 - BREATH.dolly * (0.5 - 0.5 * Math.cos((TAU * time) / (BREATH.period * 1.37)));
   // 물러나도 왼쪽 끝은 그대로: 목록과의 사이가 늘 같다

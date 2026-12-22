@@ -21,7 +21,7 @@
     0 1px 2px rgba(var(--ink-rgb), 0.9),
     0 0 14px rgba(var(--ink-rgb), 0.85);
   opacity: 0;
-  transition: opacity 0.3s ease-out;
+  transition: opacity 0.2s ease-out;
 }
 .car-tag.is-on {
   opacity: 1;

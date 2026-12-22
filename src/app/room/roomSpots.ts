@@ -1,5 +1,6 @@
 import { CARS, carById } from '../../data/cars';
-import type { RoomView } from '../../online/room/protocol';
+import { ROOM_MAX, type RoomView } from '../../online/room/protocol';
+import type { GridBox } from '../../render/track/roadStage';
 import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { lobbyAi } from './lobbyAi';
@@ -48,6 +49,21 @@ export function spotsOf(room: RoomView, me: number, startS: number, length: numb
     return { key: `ai${id}`, human: false, id, name: driver.name, spec, paint, slot, ahead: aheadOf(slot), mine: false, host: false, ready: false, lit: true, away: false };
   });
   return [...humans, ...ais];
+}
+
+/** 한 줄에 나란히 서는 사람 수(roomGrid). */
+const ABREAST = 4;
+/** 칸의 앞 선은 차 원점에서 이만큼(m) 앞(코가 가장 긴 차도 밟지 않는다) · 앞 선의 길이(m, trackMaterials.ts). */
+export const BOX_FRONT = 2.8, BOX_WIDTH = 2.5;
+
+/**
+ * 노면에 그릴 출발 칸. 빈자리까지 모두 그린다(사람 줄 끝까지 + 그 뒤로 AI가 가장 많을 때의 자리) — 한 명 들어오거나 AI를 더할 때마다
+ * 칸이 생기지 않고, 사람의 줄이 늘 때만 바뀐다.
+ */
+export function boxesOf(humans: number): GridBox[] {
+  const rows = Math.max(1, Math.ceil(humans / ABREAST)), start = 1000;
+  const grid = roomGrid(rows * ABREAST, ROOM_MAX - (rows - 1) * ABREAST - 1, start, 2 * start);
+  return [...grid.humans, ...grid.ai].map(({ s, lateral }) => ({ back: start - s - BOX_FRONT, lateral }));
 }
 
 /** 차 두 대가 스치지 않는 가로 간격(m). */

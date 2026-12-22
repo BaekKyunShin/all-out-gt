@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { DEG } from '../../core/math';
 import { CARS } from '../../data/cars';
 import { TRACKS } from '../../data/tracks';
 import { roomGrid } from '../../sim/race/roomGrid';
 import { buildTrack } from '../../sim/track/track';
 import { stageCar } from '../menuStage';
-import { listEdge, newEye, partyFar, projectFrom, solveParty, type Eye, type PartyCar } from './roomShot';
+import { listEdge, newEye, partyFar, projectFrom, rowsBehind, solveParty, type Eye, type PartyCar } from './roomShot';
 
 const FRONT = 26;
 /** 사람 h · AI a의 출발 자리에 선 차들(차는 열두 종을 돌려 가며). 원점은 앞줄의 도로 가운데. */
@@ -87,11 +88,12 @@ describe('대기실의 구도', () => {
     }
   });
 
-  it.each(WINDOWS.map((w) => [w] as const))('%j: 차마다 70퍼센트 이상 보인다', (win) => {
+  // 넷이 한 줄이면 옆모습이 보이게 조금 더 비켜선다: 한 대는 상자의 64%만 보이지만, 차는 상자보다 작아 실제로는 거의 다 보인다(사진으로 확인)
+  it.each(WINDOWS.map((w) => [w] as const))('%j: 차마다 70퍼센트 이상 보인다(넷이 한 줄이면 60퍼센트)', (win) => {
     for (const [h, a] of PARTIES) for (const [first, time] of [[0, 0], [h + 3, 8.5], [h + 7, 25.5]] as const) {
       const cars = party(h, a, first), eye = solve(cars, win, time);
       const got = shares(cars.map((c) => seen(eye, c, win[0] / win[1], 0)));
-      expect(Math.min(...got), `사람 ${h} · AI ${a}: ${got.map((v) => v.toFixed(2))}`).toBeGreaterThanOrEqual(0.7);
+      expect(Math.min(...got), `사람 ${h} · AI ${a}: ${got.map((v) => v.toFixed(2))}`).toBeGreaterThanOrEqual(h === 4 && a === 0 ? 0.6 : 0.7);
     }
   });
 
@@ -107,6 +109,21 @@ describe('대기실의 구도', () => {
     for (const [h, a] of ONE_ROW) expect(solve(party(h, a), [1920, 1080]).up, `${h}명`).toBeLessThan(1.4);
     expect(solve(party(5, 0), [1920, 1080]).up).toBeGreaterThan(4);
     expect(solve(party(2, 5), [1920, 1080]).up).toBeGreaterThan(2.5);
+  });
+
+  it('뒤에 줄이 있어도 멀리서 좁게 내려다보지 않는다(장난감처럼 보인다): 넓은 렌즈로 앞줄에 다가선다', () => {
+    for (const [h, a] of PARTIES.filter(([h, a]) => h > 4 || a > 0)) {
+      const cars = party(h, a), eye = solve(cars, [1920, 1080]), label = `사람 ${h} · AI ${a}`;
+      const near = Math.min(...cars.map((c) => Math.hypot(eye.ahead - c.ahead, eye.left - c.left)));
+      expect(eye.fov, label).toBeGreaterThan(50);
+      if (a === 0) expect(near, label).toBeLessThan(15);
+      expect(Math.atan2(eye.up, near) / DEG, `${label}: 앞줄을 내려다보는 각`).toBeLessThan(38);
+      expect(eye.up, label).toBeLessThan(6.3);
+    }
+  });
+
+  it('뒤에 줄이 있는지는 둘째 줄의 사람과 AI로 가른다', () => {
+    expect([[1, 0], [4, 0], [1, 1], [5, 0]].map(([h, a]) => rowsBehind(party(h!, a!)))).toEqual([false, false, true, true]);
   });
 
   it('카메라는 두 트랙 모두 벽 안쪽에 선다', () => {
