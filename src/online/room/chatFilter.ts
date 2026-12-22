@@ -19,22 +19,22 @@ const TOKENS = CURSE_TOKENS.filter((w) => !PLAIN_WORDS.has(w)).flatMap((w) => (/
 
 /** 욕설과 글자가 겹치는 보통 말. 욕설이 이 안에 통째로 들어 있으면 봐준다. */
 const PLAIN_CONTEXT: readonly RegExp[] = [
-  // 보다 · 자다: 앞말이 붙은 꼴(해보지 · 혼자지) · 뒷말(보지 말고 · 보지도 않고 · 자지 왜) · 앞 낱말(안 보지 · 민수 자지?).
-  // 앞 낱말이 「내 · 니」이거나 뒤에 「가 · 에」가 붙으면 욕설이다(내 보지 · 저 보지가)
-  /[가-힣][보자]지/g,
-  /[보자]지(?:[는도를]? ?[마말않못]| ?[그뭐왜]|요|만)/g,
-  /(?![내니네의큰])[가-힣] [보자]지(?![가에의])/g,
-  // 「-시」 「씨」 뒤에 붙여 쓴 말, 시각(8시발 기차 · 7시8분)
-  /시발[점역]|[게도동역임잠즉택표혹]시발|다시발[견동사]|[0-9]시발/g,
-  /[시씨]빨[리라랐간강]|씨벌써/g,
+  // 보다 · 자다: 앞말이 붙은 꼴(해보지 · 혼자지) · 뒷말(보지 말고 · 보지도 않고 · 자지 왜) · 「자, 지금」 · 앞 낱말(안 보지 · F1 보지?).
+  // 앞 낱말이 홀로 선 「내 · 니 · 네」이거나(언니 · 너네는 아니다) 뒤에 「가 · 에 · 년」이 붙으면 욕설이다(내 보지 · 저 보지가)
+  /[가-힣A-Za-z0-9][보자]지(?!년)/g,
+  /[보자]지(?:[는도를]? ?[마말않못]| ?[그뭐왜]|요|만)|자+지금/g,
+  /(?!(?<![가-힣])[내니네]|[의큰])[가-힣A-Za-z0-9] [보자]지(?![가에의년])/g,
+  // 「-시」 「씨」 뒤에 붙여 쓴 말, 시각(8시발 기차 · 7시8분). 「나도 · 어이없게 · 게임」 뒤의 시발은 욕설이다
+  /시발[점역]|[동두몇역잠즉출택표혹0-9]시발|(?<!게)임시발|도시발전|다시발[견급동사표]/g,
+  /[시씨]빨[리라랐간강]|씨벌써|솜씨발휘/g,
   /[시씨]8[시분초명번랩등기대바개월일위]/g,
-  // 18년식 · 18년 전(욕은 부르는 말 「18년아」만)
-  /18년(?!아)/g,
+  // 18년식 · 18년 전 · 18년아니고(욕은 부르는 말 「18년아」만)
+  /18년(?!아(?!니))/g,
   // 개수(두개색 · 2개시키자)와 색 이름(안개색 · 번개색)
   /[한두세네섯곱덟홉열몇러번안조0-9]개(?:색|시키)|개색[깔상]|개시키[자고면]/g,
   // 씹다
-  /씹[는어었네냐지고을으던히힌힘혀혔]/g,
-  /[전감]염병|[왼른]쪽발이|한강간/g,
+  /씹[는어었네냐지고을으던히힌힘혀혔다음은기]|읽씹/g,
+  /[전감]염병|[왼른]쪽발이|한강간|강간다/g,
   /sexy/gi,
 ];
 
@@ -43,9 +43,8 @@ interface Span { from: number; to: number }
 /** 욕설을 찾으려고 읽은 꼴. 글자마다 원래 글의 어느 토막인지 안다(가릴 자리는 원래 글에 있다). */
 interface Reading { text: string; spans: Span[] }
 
-const KOREAN: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(SINO));
-/** 숫자를 글자로 읽는 법: 닮은 영문자(1은 i나 l) · 한국어(1은 일이나 십 — 18놈). 표에 없는 숫자는 건너뛴다. */
-const DIGITS: readonly Readonly<Record<string, string>>[] = [{ ...LEET, 1: 'i' }, { ...LEET, 1: 'l' }, KOREAN, { ...KOREAN, 1: '십' }];
+/** 숫자를 글자로 읽는 법: 닮은 영문자(1은 i나 l) · 한국어(1은 십 — 18놈). 표에 없는 숫자는 건너뛴다. */
+const DIGITS: readonly Readonly<Record<string, string>>[] = [{ ...LEET, 1: 'i' }, { ...LEET, 1: 'l' }, { ...Object.fromEntries(Object.entries(SINO)), 1: '십' }];
 
 const isDigit = (c: string | undefined): boolean => c !== undefined && c >= '0' && c <= '9';
 const hasHangul = (s: string): boolean => /[가-힣]/.test(s);
@@ -94,22 +93,14 @@ function isNumber(text: string, { from, to }: Span): boolean {
   return !hasHangul(found) && found.replace(/[^0-9]/g, '').length > found.replace(/[^a-z]/gi, '').length;
 }
 
-/** 식이 맞는 자리 모두(서로 걸친 것도). */
-function spansOf(re: RegExp, text: string): Span[] {
-  const spans: Span[] = [];
-  re.lastIndex = 0;
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    spans.push({ from: m.index, to: m.index + m[0].length });
-    re.lastIndex = m.index + 1;
-  }
-  return spans;
-}
-
 /** 욕설의 자리(원래 글 기준, 겹칠 수 있다). */
 function findCurses(text: string): Span[] {
   const found: Span[] = [];
   let plain: Span[] | undefined; // 욕설 같은 것이 나와야 찾는다(거의 모든 글에는 없다)
-  const isPlain = (s: Span): boolean => (plain ??= PLAIN_CONTEXT.flatMap((re) => spansOf(re, text))).some((p) => p.from <= s.from && s.to <= p.to);
+  const isPlain = (s: Span): boolean => {
+    plain ??= PLAIN_CONTEXT.flatMap((re) => [...text.matchAll(re)].map((m) => ({ from: m.index, to: m.index + m[0].length })));
+    return plain.some((p) => p.from <= s.from && s.to <= p.to);
+  };
   for (const { text: form, spans } of readingsOf(text)) {
     const look = (words: readonly string[], alone: boolean): void => {
       for (const w of words) {
@@ -138,6 +129,6 @@ export function maskChat(text: string): string {
   }
   if (seen === text) return text;
   const shown = seen.replace(/\0+/g, '***');
-  // 한 글자 욕설이 많아 60자를 넘으면 별을 욕설 길이만큼만 쓴다(뒤를 자르면 하던 말이 사라진다)
-  return [...shown].length <= CHAT_MAX ? shown : seen.replace(/\0+/g, (run) => '*'.repeat(Math.min(run.length, 3)));
+  // 한 글자 욕설이 많아 60자를 넘으면 별을 욕설 길이만큼 쓴다(뒤를 자르면 하던 말이 사라진다)
+  return [...shown].length <= CHAT_MAX ? shown : seen.replaceAll(HIDDEN, '*');
 }
