@@ -5,6 +5,7 @@ import { TRACKS } from '../../data/tracks';
 import type { RoomView } from '../../online/room/protocol';
 import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
 import { buildTrack } from '../../sim/track/track';
+import type { CarTags } from '../../ui/online/carTags';
 import { MenuStage, openSide, stageCar } from '../menuStage';
 import type { SceneCar } from './roomCars';
 import { RoomScene, viewOf } from './roomScene';
@@ -22,11 +23,11 @@ const fake = (): SceneCar => {
 };
 
 function bench() {
-  const stage = new MenuStage('main'), sat: GridSlot[] = [], draws = vi.fn();
+  const stage = new MenuStage('main'), sat: GridSlot[] = [], draws = vi.fn(), tagged = vi.fn<CarTags['update']>();
   stage.setRoom(openSide(0, 16, 16));
   stage.setCar(stageCar(CARS[0]!), true);
   stage.update(0, 16 / 9);
-  const scene = new RoomScene({ stage, load: () => Promise.resolve(fake()), spare: fake, sit: (slot) => void sat.push(slot), tags: { setVisible: draws, update: () => undefined } });
+  const scene = new RoomScene({ stage, load: () => Promise.resolve(fake()), spare: fake, sit: (slot) => void sat.push(slot), tags: { setVisible: draws, update: tagged } });
   scene.cars.setPlace({ track, startS: def.startS });
   const mine = { model: fake(), spec: CARS[0]! };
   const run = async (seconds: number, each: () => void = () => undefined): Promise<void> => {
@@ -37,7 +38,7 @@ function bench() {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     }
   };
-  return { stage, scene, sat, run, draws };
+  return { stage, scene, sat, run, draws, tagged };
 }
 const slot = (n: number, i: number): GridSlot => roomGrid(n, 0, def.startS, track.length).humans[i]!;
 
@@ -136,6 +137,99 @@ describe('방의 장면', () => {
     expect(stage.screen).toBe('main');
     expect(scene.cars.party).toEqual([]);
     expect(scene.show('main')).toBe(false);
+  });
+
+  it('나간 직후 어두워지는 사이에 다시 들어가면 새 방을 그대로 둔다', async () => {
+    const { scene, stage, run } = bench();
+    scene.setRoom(room(2), 1);
+    scene.show('room');
+    await run(1.5);
+    let left = 0;
+    scene.setRoom(null, 0, () => left++);
+    scene.show('friends');
+    await run(0.05);
+    scene.setRoom(room(3), 1);
+    scene.show('room');
+    await run(1.5);
+    expect(scene.cars.party).toHaveLength(3);
+    expect(scene.cars.root.visible).toBe(true);
+    expect(stage.screen).toBe('room');
+    expect(left, '혼자 하는 그리드로 되돌리지 않는다').toBe(0);
+  });
+
+  it('어두워지는 사이에 화면이 또 바뀌면 마지막 화면의 구도가 된다(방을 나가며 · 방 안에서)', async () => {
+    const { scene, stage, run } = bench();
+    scene.setRoom(room(2), 1);
+    scene.show('room');
+    await run(1.5);
+    scene.show('main');
+    await run(0.05);
+    expect(scene.show('garage')).toBe(true);
+    expect(stage.screen, '밝은 동안에는 그대로다').toBe('room');
+    await run(1);
+    expect(stage.screen).toBe('garage');
+    scene.show('room');
+    await run(1.5);
+    scene.setRoom(null, 0);
+    scene.show('friends');
+    await run(0.05);
+    expect(scene.active, '아직 친구들의 차가 서 있다').toBe(true);
+    expect(scene.show('garage')).toBe(true);
+    expect(stage.screen).toBe('room');
+    await run(1);
+    expect(stage.screen).toBe('garage');
+    expect(scene.active).toBe(false);
+    expect(scene.show('main')).toBe(false);
+  });
+
+  it('active: 방의 장면을 맡은 동안만 참이다', async () => {
+    const { scene, run } = bench();
+    expect(scene.active).toBe(false);
+    scene.setRoom(room(2), 1);
+    expect(scene.active, '아직 방의 화면이 아니다').toBe(false);
+    scene.show('room');
+    expect(scene.active).toBe(true);
+    await run(1.5);
+    scene.show('garage');
+    await run(1);
+    expect(scene.active, '차고에서도 혼자 하는 메뉴의 상대 차를 세우지 않는다').toBe(true);
+  });
+
+  it('leaveNow: 판이 시작되면 어둡게 하지 않고 그 자리에서 치운다. 돌아오면 내 차를 다시 앉힌다', async () => {
+    const { scene, stage, sat, run, draws } = bench();
+    scene.setRoom(room(3), 2);
+    scene.show('room');
+    await run(1.5);
+    scene.leaveNow();
+    expect(scene.shade).toBe(0);
+    expect(scene.active).toBe(false);
+    expect(scene.cars.root.visible).toBe(false);
+    expect(draws).toHaveBeenLastCalledWith(false);
+    const before = sat.length;
+    expect(scene.show('room')).toBe(true);
+    await run(1.5);
+    expect(sat.slice(before)).toEqual([slot(3, 1)]);
+    expect(stage.screen).toBe('room');
+    expect(scene.cars.root.visible).toBe(true);
+    // 어두워지는 도중에 시작돼도 남는 일이 없다
+    scene.show('garage');
+    await run(0.05);
+    scene.leaveNow();
+    await run(0.5, () => expect(scene.shade).toBe(0));
+    expect(scene.cars.root.visible).toBe(false);
+  });
+
+  it('달리는 중이라 비어 있는 자리에는 이름표를 달지 않는다', async () => {
+    const { scene, run, tagged } = bench(), camera = new PerspectiveCamera();
+    const names = (): string[] => { scene.label(camera, 1920, 1080, mine); return tagged.mock.lastCall![0].cars.map((c) => c.name); }, mine = { model: fake(), spec: CARS[0]! };
+    scene.setRoom(room(3), 1);
+    scene.show('room');
+    await run(1.5);
+    expect(names()).toEqual(['p1', 'p2', 'p3']);
+    const runners = [{ id: 2, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }];
+    scene.setRoom(room(3, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
+    await run(1);
+    expect(names()).toEqual(['p1', 'p3']);
   });
 
   it('이름표는 대기실이 보일 때만 둔다', async () => {

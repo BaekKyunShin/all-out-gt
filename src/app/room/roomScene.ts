@@ -3,7 +3,7 @@ import type { Conditions } from '../../data/conditions';
 import type { RoomView } from '../../online/room/protocol';
 import type { GridSlot } from '../../sim/race/roomGrid';
 import type { CarTags, TagCar } from '../../ui/online/carTags';
-import { stageFor, type MenuStage } from '../menuStage';
+import { stageFor, type MenuStage, type StageView } from '../menuStage';
 import { RoomCars, type MyCar, type RoomCarsDeps } from './roomCars';
 import { BOX_FRONT, BOX_WIDTH } from './roomSpots';
 import { listEdge, rowsBehind } from './roomShot';
@@ -33,6 +33,9 @@ export class RoomScene {
   private view: 'together' | 'alone' | null = null;
   private screen = '';
   private inRoom = false;
+  /** 방의 장면을 치우러 어두워지는 중이다. 가장 어두운 순간에 lands의 구도가 된다(그사이 화면이 또 바뀌면 마지막 화면). */
+  private closing = false;
+  private lands: StageView = 'main';
   private left: (() => void) | undefined;
   private seat: GridSlot | null = null;
   private party: RoomCars['party'] = [];
@@ -49,7 +52,7 @@ export class RoomScene {
 
   /** 방의 장면을 보이거나 치우는 중이다: 혼자 하는 메뉴의 상대 차는 세우지 않는다. */
   get active(): boolean {
-    return this.view !== null;
+    return this.view !== null || this.closing;
   }
 
   /** 방이 바뀌었다. null = 방을 나갔다(left = 장면을 다 치운 가장 어두운 순간에 할 일: 혼자 하는 그리드로 되돌리기). */
@@ -59,7 +62,7 @@ export class RoomScene {
     if (room) {
       this.left = undefined;
       this.cars.setRoom(room, me);
-    } else if (this.view) this.left = left ?? (() => undefined);
+    } else if (this.active) this.left = left ?? (() => undefined);
     else {
       this.cars.setRoom(null, me);
       left?.();
@@ -69,32 +72,34 @@ export class RoomScene {
   /** 메뉴 화면이 바뀌었다. 방의 장면이 맡았으면 true — 아니면 부른 쪽이 하던 대로 구도를 바꾼다. */
   show(screen: string): boolean {
     this.screen = screen;
-    const { stage } = this.deps;
-    if (!this.inRoom) {
-      if (!this.view) return false;
-      const to = stageFor(screen);
-      if (!to) return true;
-      this.view = null;
-      this.cars.close(() => {
+    if (!this.inRoom && !this.active) return false;
+    const { stage } = this.deps, was = this.view, to = stageFor(screen);
+    if (this.inRoom && viewOf(screen) === 'together') {
+      this.view = 'together';
+      if (was !== 'together') this.cars.open(() => stage.setScreen('room', true));
+      return true;
+    }
+    if (!to) return true;
+    this.view = this.inRoom ? 'alone' : null;
+    this.lands = to;
+    if (this.inRoom && was === 'alone' && !this.closing) stage.setScreen(to);
+    else if (was !== this.view) this.clear();
+    return true;
+  }
+
+  /** 어두워진 사이에 친구들의 차를 치운다. 방을 나갔으면 방의 자리도. */
+  private clear(): void {
+    this.closing = true;
+    this.cars.close(() => {
+      this.closing = false;
+      // 그사이 다시 들어갔으면 새 방을 지우지 않는다
+      if (!this.inRoom) {
         this.cars.setRoom(null, 0);
         this.seat = null;
         this.left?.();
-        stage.setScreen(to, true);
-      });
-      return true;
-    }
-    const next = viewOf(screen);
-    if (!next) return true;
-    const was = this.view;
-    this.view = next;
-    if (next === 'together') {
-      if (was !== 'together') this.cars.open(() => stage.setScreen('room', true));
-    } else {
-      const to = stageFor(screen)!;
-      if (was === 'alone') stage.setScreen(to);
-      else this.cars.close(() => stage.setScreen(to, true));
-    }
-    return true;
+      }
+      this.deps.stage.setScreen(this.lands, true);
+    });
   }
 
   apply(conditions: Conditions): void {
@@ -123,10 +128,11 @@ export class RoomScene {
     tags.setVisible(on);
     if (!on) return;
     const cars: TagCar[] = [];
-    for (const { spot, model, shown, arrived, changedAt } of this.cars.cars) {
+    for (const { spot, model, wears, shown, arrived, changedAt } of this.cars.cars) {
       const root = (spot.mine ? mine?.model : model)?.root;
       if (!root || spot.away) continue;
-      const { length, width: w, height: h, wheelbase } = spot.spec.dims, mid = (0.5 - spot.spec.weightFront) * wheelbase;
+      const { dims, weightFront } = (spot.mine ? mine?.spec : wears) ?? spot.spec;
+      const { length, width: w, height: h, wheelbase } = dims, mid = (0.5 - weightFront) * wheelbase;
       const see = (x: number, y: number, z: number): Vector3 => corner.set(x, y, z).applyMatrix4(root.matrixWorld).project(camera);
       let x0 = Infinity, x1 = -Infinity, roof = Infinity, floor = -Infinity;
       for (let k = 0; k < 8; k++) {

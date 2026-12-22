@@ -1,8 +1,11 @@
-import { Group } from 'three';
+import { Group, Texture } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { carById } from '../../data/cars';
 import { TRACKS } from '../../data/tracks';
 import type { RoomView, SeatView } from '../../online/room/protocol';
 import type { CarModel } from '../../render/car/buildCar';
+import { headlampOf } from '../../render/car/headlamps';
+import { CarLamps } from '../../render/fx/carLamps';
 import { roomGrid } from '../../sim/race/roomGrid';
 import { buildTrack } from '../../sim/track/track';
 import type { CarSpec } from '../../sim/vehicle/types';
@@ -21,14 +24,14 @@ const room = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
 const CARS_OF = ['mclaren-720s', 'audi-r8-v10', 'bmw-m4-csl', 'mazda-rx7', 'porsche-911-gt3-rs', 'nissan-gtr-nismo', 'ford-mustang-gt500', 'ferrari-812-competizione'];
 const people = (n: number, more: Partial<SeatView> = {}): SeatView[] => Array.from({ length: n }, (_, i) => seat(i + 1, { carId: CARS_OF[i]!, ...more }));
 
-interface Fake extends SceneCar { lights: { headlights: number; brake: number; drl: number }; disposed: boolean; painted: number | null }
+interface Fake extends SceneCar { lights: { headlights: number; brake: number; drl: number }; disposed: boolean; painted: number | null; env: [unknown, number] }
 function fakeCar(id: string, paint: number | null): Fake {
   const root = new Group(), body = new Group();
   root.name = id;
   root.add(body);
   const car: Fake = {
-    root, body, spec: {} as CarModel['spec'], wheels: [], exhausts: [], painted: paint, disposed: false, lights: { headlights: 0, brake: 0, drl: 0 },
-    updateWheels: () => undefined, setLights: (l) => void (car.lights = l), setEnvironment: () => undefined, dispose: () => void (car.disposed = true), setPaint: (p) => void (car.painted = p),
+    root, body, spec: {} as CarModel['spec'], wheels: [], exhausts: [], painted: paint, disposed: false, env: [null, 0], lights: { headlights: 0, brake: 0, drl: 0 },
+    updateWheels: () => undefined, setLights: (l) => void (car.lights = l), setEnvironment: (map, level) => void (car.env = [map, level]), dispose: () => void (car.disposed = true), setPaint: (p) => void (car.painted = p),
   };
   return car;
 }
@@ -333,6 +336,238 @@ describe('대기실에 선 친구들의 차', () => {
     });
     expect(shade).toBe(1);
     expect(s.names()).toEqual(['audi-r8-v10']);
+  });
+
+  it('바꾼 차를 두 번 못 받으면 옛 차를 치우고 그 차의 직접 만든 차체를 세운다', async () => {
+    const s = stage();
+    s.setRoom(room(people(2)));
+    s.cars.open();
+    await serve(s, 1.5);
+    s.setRoom(room([people(1)[0]!, { ...people(2)[1]!, carId: 'nissan-gtr-nismo' }]));
+    await s.run(0.1);
+    await s.asked[1]!.fail();
+    await s.run(2.1);
+    expect(s.names(), '한 번은 기다려 본다').toEqual(['audi-r8-v10']);
+    await s.asked[2]!.fail();
+    await s.run(4.1);
+    expect(s.names()).toEqual(['spare:nissan-gtr-nismo']);
+    await s.asked[3]!.fail();
+    s.setRoom(room(people(2)));
+    await s.run(0.1);
+    expect(s.asked.at(-1)!.id, '옛 차로 되돌리면 그 차를 다시 받는다').toBe('audi-r8-v10');
+    await s.asked.at(-1)!.ok();
+    await s.run(0.1);
+    expect(s.names()).toEqual(['audi-r8-v10']);
+  });
+
+  it('직접 만든 차체는 못 받을 때마다 다시 짓지 않고, 받으면 바꾼다', async () => {
+    const s = stage();
+    s.setRoom(room(people(2)));
+    s.cars.open();
+    await serve(s, 1.5);
+    s.setRoom(room([people(1)[0]!, { ...people(2)[1]!, carId: 'nissan-gtr-nismo' }]));
+    for (const wait of [2.1, 4.1, 8.1]) {
+      await s.run(0.1);
+      await s.asked.at(-1)!.fail();
+      await s.run(wait);
+    }
+    expect(s.made.map((c) => c.root.name), '못 받을 때마다 다시 짓지 않는다').toEqual(['audi-r8-v10', 'spare:nissan-gtr-nismo']);
+    await s.asked[4]!.ok();
+    await s.run(0.1);
+    expect(s.names()).toEqual(['nissan-gtr-nismo']);
+    expect(s.made.map((c) => c.disposed)).toEqual([true, true, false]);
+  });
+
+  it('바꾼 차를 받는 동안 옛 차는 제 색과 제 불빛 그대로 서 있다. 그 차로 되돌리면 그때의 색을 칠한다', async () => {
+    const lit = vi.spyOn(CarLamps.prototype, 'set');
+    const s = stage(), [me, friend] = people(2, { paint: 0x111111 }) as [SeatView, SeatView];
+    s.setRoom(room([me, friend]));
+    s.cars.open();
+    await serve(s, 1.5);
+    const lampOf = () => lit.mock.calls.filter(([i]) => i === 1).at(-1)![2];
+    expect(lampOf()).toEqual(headlampOf(carById('audi-r8-v10')!));
+    s.setRoom(room([me, { ...friend, carId: 'nissan-gtr-nismo', paint: 0xff0000 }]));
+    await s.run(0.2);
+    expect(s.made[0]!.painted).toBe(0x111111);
+    expect(lampOf()).toEqual(headlampOf(carById('audi-r8-v10')!));
+    s.setRoom(room([me, { ...friend, paint: 0xff0000 }]));
+    await s.run(0.1);
+    expect(s.made[0]!.painted).toBe(0xff0000);
+    s.setRoom(room([me, { ...friend, carId: 'nissan-gtr-nismo', paint: 0xff0000 }]));
+    await s.asked[1]!.ok();
+    await serve(s, 0.3);
+    expect(s.names()).toEqual(['nissan-gtr-nismo']);
+    expect(lampOf()).toEqual(headlampOf(carById('nissan-gtr-nismo')!));
+  });
+
+  it('받는 사이에 바뀐 색은 받은 차에 칠한다. 직접 만든 차체는 그 색으로 다시 짓는다', async () => {
+    const s = stage(), paint = (p: number) => s.setRoom(room([people(1)[0]!, { ...people(2)[1]!, paint: p }]));
+    paint(0x111111);
+    s.cars.open();
+    await s.run(0.1);
+    paint(0x222222);
+    await s.asked[0]!.fail();
+    await s.run(2.1);
+    await s.asked[1]!.fail();
+    await s.run(0.1);
+    expect(s.made.map((c) => c.painted)).toEqual([0x222222]);
+    delete s.made[0]!.setPaint;
+    paint(0x333333);
+    await s.run(ROLL_TIME);
+    expect(s.names()).toEqual(['spare:audi-r8-v10']);
+    expect(s.made.map((c) => [c.painted, c.disposed])).toEqual([[0x222222, true], [0x333333, false]]);
+    expect(s.asked, '두 번째 다시 받기').toHaveLength(3);
+    paint(0x444444);
+    await s.asked[2]!.ok();
+    await s.run(0.1);
+    expect(s.made.at(-1)!.painted).toBe(0x444444);
+    expect(s.names()).toEqual(['audi-r8-v10']);
+  });
+
+  it('차를 바꾸면 기다리던 다시 받기를 처음부터 센다: 새 차는 바로 받는다', async () => {
+    const s = stage();
+    s.setRoom(room(people(2)));
+    s.cars.open();
+    await s.run(0.1);
+    await s.asked[0]!.fail();
+    await s.run(0.5);
+    expect(s.asked).toHaveLength(1);
+    s.setRoom(room([people(1)[0]!, { ...people(2)[1]!, carId: 'nissan-gtr-nismo' }]));
+    await s.run(0.1);
+    expect(s.asked.map((a) => a.id)).toEqual(['audi-r8-v10', 'nissan-gtr-nismo']);
+    await s.asked[1]!.fail();
+    await s.run(0.1);
+    expect(s.names(), '이 차는 이제 한 번 못 받았다').toEqual([]);
+  });
+
+  it('굴러오는 길 앞으로 다른 차가 옮겨 앉으면, 어두운 사이에 굴러오던 차도 자리에 세운다', async () => {
+    const s = stage(), four = people(4), five = people(5);
+    s.setRoom(room(four.slice(0, 3), { ai: [0] }));
+    s.cars.open();
+    await serve(s, 1.5);
+    s.setRoom(room(four, { ai: [0] }));
+    await serve(s, 0.8);
+    const rolling = s.find(CARS_OF[3]!), slot = slotOf(4, 3, 1);
+    expect(distance(rolling, slot)).toBeGreaterThan(20);
+    s.setRoom(room(five, { ai: [0] })); // 사람의 줄이 늘어 AI가 뒤로 물러난다
+    let shade = 0;
+    await s.run(1, () => {
+      if (shade === 1) expect(distance(rolling, slot)).toBeLessThan(0.05);
+      shade = Math.max(shade, s.cars.shade);
+    });
+    expect(shade).toBe(1);
+  });
+
+  it('길이 막힌 차를 어두운 사이에 세울 때도 굴러오던 차를 자리에 세운다', async () => {
+    const s = stage(), six = people(6);
+    const racing = (...ids: number[]) => room(six, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners: ids.map((id) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false })), ai: [], aiClass: 'S', deadlineMs: null } });
+    s.setRoom(racing(2, 4));
+    s.cars.open();
+    await serve(s, 1.5);
+    s.setRoom(racing(2));
+    await s.run(1);
+    const rolling = s.find(CARS_OF[3]!), slot = slotOf(6, 3);
+    expect(distance(rolling, slot)).toBeGreaterThan(20);
+    s.setRoom(room(six)); // 뒤에 여섯째가 서 있어 둘째는 굴러올 길이 없다
+    let shade = 0;
+    await s.run(1, () => {
+      if (shade === 1) for (const i of [1, 3]) expect(distance(s.find(CARS_OF[i]!), slotOf(6, i))).toBeLessThan(0.05);
+      shade = Math.max(shade, s.cars.shade);
+    });
+    expect(shade).toBe(1);
+  });
+
+  it('더 뒤에 설 차가 굴러오는 중이면 그 차가 선 뒤에 들어온다: 같은 길에서 뚫고 앞지르지 않는다', async () => {
+    const s = stage();
+    s.setRoom(room(people(1), { ai: [0] }));
+    s.cars.open();
+    await serve(s, 1.5);
+    s.setRoom(room(people(1), { ai: [0, 1] }));
+    await serve(s, 1);
+    const ai = () => s.cars.cars.at(-1)!, friend = () => s.cars.cars.find((c) => c.spot.key === 'p2')!;
+    expect(ai().shown && !ai().arrived).toBe(true);
+    s.setRoom(room(people(2), { ai: [0, 1] }));
+    let done = s.asked.length;
+    const until = async (ok: () => boolean): Promise<void> => { for (let i = 0; i < 400 && !ok(); i++) { await s.run(0.01); while (done < s.asked.length) await s.asked[done++]!.ok(); } };
+    await until(() => friend().shown);
+    expect(ai().arrived).toBe(true);
+    expect(s.cars.shade, '길이 막힌 것은 아니다').toBe(0);
+    await s.run(ROLL_TIME + 0.1);
+    expect(friend().arrived).toBe(true);
+  });
+
+  it('나간 자리와 달리는 중인 자리의 불빛은 끈다', async () => {
+    const lit = vi.spyOn(CarLamps.prototype, 'set'), off = vi.spyOn(CarLamps.prototype, 'clear');
+    const s = stage(), ready = people(3, { ready: true });
+    s.setRoom(room(ready));
+    s.cars.open();
+    await serve(s, 1.5);
+    const frame = async (): Promise<{ on: number[]; off: number[] }> => {
+      lit.mockClear();
+      off.mockClear();
+      await s.run(0.01);
+      return { on: lit.mock.calls.map(([i]) => i).sort(), off: [...new Set(off.mock.calls.map(([i]) => i))].sort() };
+    };
+    expect((await frame()).on).toEqual([0, 1, 2]);
+    off.mockClear();
+    s.setRoom(room(ready.slice(0, 2)));
+    await s.run(1);
+    expect(off.mock.calls.map(([i]) => i)).toContain(2);
+    expect((await frame()).on).toEqual([0, 1]);
+    const runners = [{ id: 2, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }];
+    s.setRoom(room([ready[0]!, { ...ready[1]!, ready: false }], { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }));
+    await s.run(1);
+    expect(await frame()).toEqual({ on: [0], off: [1] });
+  });
+
+  it('반사맵이 바뀌면 서 있는 차에 바로, 나중에 서는 차에는 설 때 입힌다', async () => {
+    const s = stage(), [a, b] = [new Texture(), new Texture()];
+    s.cars.setEnvironment(a, 0.5);
+    s.setRoom(room(people(2)));
+    s.cars.open();
+    await serve(s, 1.5);
+    expect(s.made[0]!.env).toEqual([a, 0.5]);
+    s.cars.close();
+    await s.run(1);
+    s.cars.setEnvironment(b, 0.8);
+    s.cars.open();
+    await s.run(1);
+    expect(s.made[0]!.env).toEqual([b, 0.8]);
+    s.setRoom(room(people(3)));
+    await serve(s, 0.2);
+    expect(s.made.at(-1)!.env).toEqual([b, 0.8]);
+  });
+
+  it('busy: 받거나 어두워지거나 굴러오는 동안 참이고, 모두 서면 거짓이다', async () => {
+    const s = stage();
+    expect(s.cars.busy).toBe(false);
+    s.setRoom(room(people(2)));
+    s.cars.open();
+    expect(s.cars.busy).toBe(true);
+    await s.run(2.5);
+    expect(s.cars.shade).toBe(0);
+    expect(s.cars.busy, '아직 받는 중').toBe(true);
+    await s.asked[0]!.ok();
+    await s.run(1);
+    expect(s.cars.busy, '굴러오는 중').toBe(true);
+    await s.run(ROLL_TIME + 2);
+    expect(s.cars.busy).toBe(false);
+    s.cars.close();
+    expect(s.cars.busy).toBe(true);
+    await s.run(1);
+    expect(s.cars.busy).toBe(false);
+  });
+
+  it('열자마자 닫으면 친구들의 차를 기다리지 않고 바로 밝아진다', async () => {
+    const s = stage();
+    s.setRoom(room(people(2)));
+    s.cars.open();
+    await s.run(0.3); // 어두운 채로 기다리는 중
+    expect(s.cars.shade).toBe(1);
+    s.cars.close();
+    await s.run(0.6);
+    expect(s.cars.shade).toBe(0);
+    expect(s.cars.root.visible).toBe(false);
   });
 });
 

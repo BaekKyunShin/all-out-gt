@@ -9,6 +9,8 @@
  */
 const SPEED = 20, BRAKE = 5.6, COAST = 1.5;
 const BRAKE_TIME = SPEED / BRAKE;
+/** 굴러오기 시작하는 곳: 자리에서 뒤로(m). */
+export const ROLL_FROM = SPEED * COAST + (BRAKE * BRAKE_TIME * BRAKE_TIME) / 2;
 /** 자리에 설 때까지(초). */
 export const ROLL_TIME = COAST + BRAKE_TIME;
 /** 비켜 오던 차는 자리까지 SHIFT_TO(m) 남은 데서 옮기기를 마친다. 1m 옮기는 데 앞으로 SHIFT_RUN(m)을 쓴다 — 1.6m면 8m 뒤 AI의 코를 꽁무니가 지날 때 가장 많이 꺾는다. */

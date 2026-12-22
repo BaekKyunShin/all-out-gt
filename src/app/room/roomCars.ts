@@ -61,8 +61,10 @@ class Stand {
   readonly parking: Parking;
   readonly base: Base = { x: 0, z: 0, fx: 0, fz: 1, hint: -1 };
   model: SceneCar | undefined;
-  /** 받아 둔 모델의 차 id(직접 만든 차체면 빈 글). 자리의 차와 다르면 받아야 한다. */
-  have = '';
+  /** 그 모델의 차 · 칠한 색 · 받은 모델인지(직접 만든 차체면 거짓). 차를 바꾸면 새 차를 받을 때까지 자리(spot)의 차와 다르다. */
+  wears: CarSpec | undefined;
+  paint: number | null = null;
+  real = false;
   /** 장면에 있다. */
   shown = false;
   /** 아직 없어도 구도에 넣는다: 방에 들어설 때 이미 앉아 있던 사람. */
@@ -86,7 +88,7 @@ class Stand {
   }
 
   get wants(): boolean {
-    return !this.spot.mine && this.have !== this.spot.spec.id;
+    return !this.spot.mine && !(this.real && this.wears === this.spot.spec);
   }
 }
 
@@ -149,7 +151,7 @@ export class RoomCars {
   }
 
   /** 자리에 있는 차들(이름표 · 반사 프로브가 읽는다). 내 차는 model이 없다. */
-  get cars(): readonly Readonly<Pick<Stand, 'spot' | 'model' | 'shown' | 'arrived' | 'changedAt'>>[] {
+  get cars(): readonly Readonly<Pick<Stand, 'spot' | 'model' | 'wears' | 'shown' | 'arrived' | 'changedAt'>>[] {
     return this.order;
   }
 
@@ -171,7 +173,7 @@ export class RoomCars {
   /** 움직임 줄이기: 굴러오지 않고 어두운 사이에 서 있다. */
   setReducedMotion(on: boolean): void {
     this.still = on;
-    if (on) for (const s of this.order) s.parking.place();
+    if (on) this.park();
   }
 
   /** 방이 바뀌었다(null = 방을 나갔다). me = 내 선수 번호. */
@@ -201,12 +203,12 @@ export class RoomCars {
     }, { until: () => this.order.every((s) => s.spot.mine || s.spot.away || s.shown || s.tries > 0), atMost: OPEN_WAIT });
   }
 
-  /** 다른 화면으로 간다(차고 · 메인). 어두워진 사이에 친구들의 차를 치운다. 받는 일은 이어 간다. */
+  /** 다른 화면으로 간다(차고 · 메인). 어두워진 사이에 친구들의 차를 치우고 바로 밝아진다(여는 중이었으면 그 기다림도 그친다). 받는 일은 이어 간다. */
   close(then?: () => void): void {
     this.cut.run(() => {
       this.reveal(false);
       then?.();
-    });
+    }, { until: () => true, atMost: 0 });
   }
 
   /** 레이스가 시작됐다: 기다리지 않고 바로 치운다. */
@@ -299,9 +301,12 @@ export class RoomCars {
     if (was.ahead !== spot.ahead || was.slot.lateral !== spot.slot.lateral) s.parking.place();
     if (was.ready !== spot.ready) s.changedAt = this.clock;
     if (was.spec !== spot.spec) s.tries = s.retryAt = 0;
-    if (was.paint !== spot.paint && s.model) {
-      if (s.model.setPaint) s.model.setPaint(spot.paint);
-      else this.fit(s, this.deps.spare(spot.spec, spot.paint));
+    // 바꾼 차를 받는 동안 서 있는 옛 차에는 새 차의 색을 칠하지 않는다
+    if (s.model && s.wears === spot.spec && s.paint !== spot.paint) {
+      if (s.model.setPaint) {
+        s.model.setPaint(spot.paint);
+        s.paint = spot.paint;
+      } else this.fit(s, this.deps.spare(spot.spec, spot.paint), false);
     }
     if (spot.away) this.hide(s);
     const { track } = this.place!, { base } = s, i = Math.round(spot.slot.s / track.spacing) % track.count;
@@ -336,24 +341,26 @@ export class RoomCars {
         (model) => {
           if (!current()) return model.dispose();
           if (next.spot.paint !== paint) model.setPaint?.(next.spot.paint);
-          next.have = spec.id;
           next.tries = 0;
-          this.fit(next, model);
+          this.fit(next, model, true);
         },
         (e: unknown) => {
           if (!current()) return;
           if (next.tries === 0) console.warn(`친구 방의 차를 받지 못해 다시 받습니다: ${spec.id}`, e);
           next.retryAt = this.clock + RETRY[Math.min(next.tries, RETRY.length - 1)]!;
-          if (++next.tries >= SPARE_AFTER && !next.model) this.fit(next, this.deps.spare(spec, next.spot.paint));
+          if (++next.tries === SPARE_AFTER) this.fit(next, this.deps.spare(spec, next.spot.paint), false);
         },
       )
       .finally(() => (this.loading = false));
   }
 
-  /** 새 모델을 끼운다. 서 있으면(굴러오는 중이어도) 그 자리에서 바뀐다. */
-  private fit(s: Stand, model: SceneCar): void {
+  /** 지금 자리의 차와 색으로 만든 새 모델을 끼운다(real = 받은 모델). 서 있으면(굴러오는 중이어도) 그 자리에서 바뀐다. */
+  private fit(s: Stand, model: SceneCar, real: boolean): void {
     const old = s.model;
     s.model = model;
+    s.wears = s.spot.spec;
+    s.paint = s.spot.paint;
+    s.real = real;
     if (!s.shown) return old?.dispose();
     this.root.add(model.root);
     model.setEnvironment(this.envMap, this.envLevel);
@@ -369,6 +376,7 @@ export class RoomCars {
   private letIn(): void {
     const dark = this.cut.level === 1;
     if (this.cut.pending && !dark) return;
+    if (dark) this.park();
     for (const s of this.order) {
       if (s.shown || s.spot.mine || s.spot.away || !s.model) continue;
       if (dark) {
@@ -376,6 +384,8 @@ export class RoomCars {
         continue;
       }
       if (this.clock - this.enteredAt < ENTER_GAP) return;
+      // 더 뒤에 설 차가 굴러오는 중이면 먼저 서게 둔다: 같은 길 위에 나타나 뚫고 앞지른다
+      if (this.order.some((o) => o.parking.speed > 0 && o.spot.ahead < s.spot.ahead - 1)) return;
       const others = this.order.filter((o) => o !== s && (o.shown || o.spot.mine) && !o.spot.away);
       const via = this.still ? null : approach({ ahead: s.spot.ahead, lateral: s.spot.slot.lateral }, others.map((o) => ({ ahead: o.spot.ahead, lateral: o.spot.slot.lateral })));
       if (via === null) return this.cut.run(() => undefined);
@@ -401,6 +411,11 @@ export class RoomCars {
     if (s.model) this.root.remove(s.model.root);
   }
 
+  /** 굴러오던 차를 모두 자리에 세운다: 어두운 사이에 다른 차가 그 길 위에 설 수 있다. */
+  private park(): void {
+    for (const s of this.order) s.parking.place();
+  }
+
   /** 보이지 않는 동안에는 받은 차가 모두 이미 서 있는 것으로 친다. */
   private settle(s: Stand): void {
     s.parking.place();
@@ -410,14 +425,14 @@ export class RoomCars {
   // ── 그리기 ──
 
   private draw(s: Stand, i: number, dt: number, mine: MyCar | undefined): void {
-    const power = smoothstep(0, 1, s.light), { model, parking, base } = s;
+    const power = smoothstep(0, 1, s.light), { model, wears, parking, base } = s;
     if (s.spot.mine) {
       if (!mine) return this.empty(i);
       mine.model.root.updateWorldMatrix(true, false);
       this.under.set(i, mine.model.root, mine.spec);
       return this.lamps.set(i, mine.model.root, headlampOf(mine.spec), power);
     }
-    if (!s.shown || !model) return this.empty(i);
+    if (!s.shown || !model || !wears) return this.empty(i);
     parking.update(dt);
     if (!s.arrived) s.changedAt = this.clock;
     const x = base.x - base.fx * parking.back + base.fz * parking.aside, z = base.z - base.fz * parking.back - base.fx * parking.aside;
@@ -432,11 +447,11 @@ export class RoomCars {
     model.body.rotation.set(parking.dive, 0, 0);
     spin.fill(parking.spin);
     steer[0] = steer[1] = parking.steer;
-    rate.fill(parking.speed / s.spot.spec.dims.wheelRadius);
+    rate.fill(parking.speed / wears.dims.wheelRadius);
     model.updateWheels(spin, steer, drop, rate);
     model.setLights({ headlights: power, brake: parking.brake, reverse: 0, drl: power });
-    this.under.set(i, root, s.spot.spec);
-    this.lamps.set(i, root, headlampOf(s.spot.spec), power);
+    this.under.set(i, root, wears);
+    this.lamps.set(i, root, headlampOf(wears), power);
   }
 
   private empty(i: number): void {

@@ -4,6 +4,7 @@ import type { GridBox } from '../../render/track/roadStage';
 import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { lobbyAi } from './lobbyAi';
+import { ROLL_FROM } from './parkMotion';
 
 /** 대기실의 출발 자리에 선(설) 차 하나. */
 export interface Spot {
@@ -68,8 +69,8 @@ export function boxesOf(humans: number): GridBox[] {
 
 /** 차 두 대가 스치지 않는 가로 간격(m). */
 const CLEAR = 2;
-/** 이만큼(m) 뒤까지 본다: 굴러오기 시작하는 곳보다 조금 더. */
-const LOOK_BACK = 36;
+/** 이만큼(m) 뒤까지 본다: 굴러오기 시작하는 곳에 선 차까지(차 한 대 길이 더). */
+const LOOK_BACK = ROLL_FROM + 5;
 /** 가운데(두 AI 줄 사이) 말고 바깥으로 돌아오는 길(도로 가운데에서 m). */
 const OUTSIDE = 5.7;
 

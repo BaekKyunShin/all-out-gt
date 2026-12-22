@@ -6,6 +6,7 @@ import { roomGrid } from '../../sim/race/roomGrid';
 import { roomAi } from './roomAi';
 import { stageCar } from '../menuStage';
 import { BOXES_MAX } from '../../render/track/roadStage';
+import { ROLL_FROM } from './parkMotion';
 import { approach, boxesOf, spotsOf } from './roomSpots';
 
 const START = 400, LENGTH = 3000;
@@ -101,6 +102,12 @@ describe('들어오는 길', () => {
     const four = at(4, 4), outer = four[2]!;
     expect(Math.abs(outer.lateral + approach(outer, four.slice(4))!)).toBeGreaterThan(5.3);
     for (const slot of four.slice(4)) expect(approach(slot, four.filter((o) => o !== slot)), 'AI끼리도 지나갈 길이 있다').not.toBeNull();
+  });
+
+  it('굴러오기 시작하는 곳까지 뒤를 모두 본다', () => {
+    const to = { ahead: 0, lateral: 1.6 };
+    expect(approach(to, [{ ahead: -(ROLL_FROM - 1), lateral: 1.6 }])).not.toBe(0);
+    expect(approach(to, [{ ahead: -(ROLL_FROM + 10), lateral: 1.6 }])).toBe(0);
   });
 
   it('뒤가 다른 사람들로 막혔으면 길이 없다', () => {
