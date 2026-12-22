@@ -34,6 +34,14 @@ describe('roomUrl — 주소의 방 코드', () => {
     expect(roomUrl(`${HOME}?room=${CODE}`, off('kicked'))).toBe(HOME);
   });
 
+  it('레이스 주소로 연 페이지에서 방에 들어가면 레이스 키를 지운다: 남으면 새로 고침이 방이 아니라 그 레이스를 연다', () => {
+    expect(roomUrl(`${HOME}?track=city&quality=low&mode=challenge&autostart`, view({ at: 'on' }))).toBe(`${HOME}?quality=low&room=${CODE}`);
+    expect(roomUrl(`${HOME}?mode=challenge&room=${CODE}`, view({ at: 'on' }))).toBe(`${HOME}?room=${CODE}`);
+    // 방에 들어가지 않았으면 그대로다
+    expect(roomUrl(`${HOME}?track=city`, null)).toBe(`${HOME}?track=city`);
+    expect(roomUrl(`${HOME}?track=city`, view({ at: 'entering' }, null))).toBe(`${HOME}?track=city`);
+  });
+
   it('고칠 것이 없으면 주소를 글자 하나 바꾸지 않는다', () => {
     for (const href of [`${HOME}?fullscreen&room=${CODE}`, `${HOME}?room=482-913`]) expect(roomUrl(href, view({ at: 'on' })), href).toBe(href);
     expect(roomUrl(`${HOME}?fullscreen`, null)).toBe(`${HOME}?fullscreen`);

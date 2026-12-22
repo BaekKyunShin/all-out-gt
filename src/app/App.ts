@@ -13,7 +13,7 @@ import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
-import type { LaunchParams } from './launchParams';
+import { RACE_KEYS, type LaunchParams } from './launchParams';
 import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
@@ -36,7 +36,7 @@ export function skipsMenu(params: LaunchParams, search: string, loggedIn: boolea
   if (params.mode === 'challenge' && !loggedIn) return false;
   if (params.autostart) return true;
   const q = new URLSearchParams(search);
-  return ['car', 'paint', 'tod', 'weather', 'laps', 'ai', 'track', 'timescale', 'devmodel', 'mode'].some((k) => q.has(k));
+  return RACE_KEYS.some((k) => q.has(k));
 }
 
 export type FirstScreen = 'title' | 'main' | 'account' | 'challenge' | 'room';

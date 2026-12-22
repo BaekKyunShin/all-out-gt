@@ -1,5 +1,6 @@
 import { readInvite } from '../../online/room/invite';
 import type { RoomEnd } from '../../online/room/client';
+import { RACE_KEYS } from '../launchParams';
 import type { RoomLink, RoomLinkView } from './roomLink';
 
 /** 다시 들어갈 수 없는 끝. */
@@ -10,12 +11,20 @@ export function roomToReturn(view: RoomLinkView | null): string | null {
   return view === null || (view.link.at === 'off' && GONE.includes(view.link.why)) ? null : view.code;
 }
 
-/** 방 코드를 지금 방에 맞춘 주소: 새로 고치면 그 방으로 돌아온다(재입장 토큰은 저장하지 않으므로 주소가 유일한 길이다). */
+/** 방보다 먼저 그 레이스를 여는 키(skipsMenu). */
+const RACE = [...RACE_KEYS, 'autostart', 'autopilot'];
+
+/**
+ * 방 코드를 지금 방에 맞춘 주소: 새로 고치면 그 방으로 돌아온다(재입장 토큰은 저장하지 않으므로 주소가 유일한 길이다).
+ * 레이스 주소로 연 페이지에서 방에 들어갔으면 레이스 키는 지운다.
+ */
 export function roomUrl(href: string, view: RoomLinkView | null): string {
   const url = new URL(href);
   const old = url.searchParams.get('room');
   const code = roomToReturn(view);
-  if (code === null ? old === null : readInvite(old ?? '') === code) return href;
+  const race = code === null ? [] : RACE.filter((key) => url.searchParams.has(key));
+  if (race.length === 0 && (code === null ? old === null : readInvite(old ?? '') === code)) return href;
+  for (const key of race) url.searchParams.delete(key);
   if (code === null) url.searchParams.delete('room');
   else url.searchParams.set('room', code);
   return url.href;

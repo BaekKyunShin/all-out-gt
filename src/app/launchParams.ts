@@ -12,6 +12,9 @@ export type RaceMode = 'race' | 'challenge';
 /** 주소로 처음 열 수 있는 메뉴 화면. */
 export type StartScreen = 'account';
 
+/** 하나라도 있으면 메뉴를 건너뛰고 그 레이스를 여는 키(skipsMenu). autostart · autopilot은 플래그라 따로 본다. */
+export const RACE_KEYS = ['car', 'paint', 'tod', 'weather', 'laps', 'ai', 'track', 'timescale', 'devmodel', 'mode'] as const;
+
 const TIMES: readonly TimeOfDay[] = ['day', 'sunset', 'night'];
 const START_SCREENS: readonly StartScreen[] = ['account'];
 const WEATHERS: readonly Weather[] = ['clear', 'rain', 'fog', 'snow'];
