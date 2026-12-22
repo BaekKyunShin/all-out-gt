@@ -376,6 +376,23 @@ describe('예산', () => {
     setClock(Date.UTC(2027, 0, 16)); // 시험의 시계는 1월 15일에서 시작한다
     await Guest.enter(2, code);
   });
+
+  it('내보낸 사람이 문을 두드리고 게임 서버가 /peek을 되풀이해도 방의 몫은 줄지 않는다 — 하루 전체에만 센다', async () => {
+    const host = await Guest.enter(1, code, 'create'), bad = await Guest.enter(2, code);
+    host.say({ t: 'kick', id: 2 });
+    await bad.gone();
+    const tally = () => runInDurableObject(roomAt(code), (room) => structuredClone(room.tally.state));
+    await runInDurableObject(roomAt(code), (room) => { room.tally.state.requests = 14_995; });
+    const { unsaid } = await tally(), again = await ticket(2, code);
+    for (let k = 0; k < 10; k++) {
+      expect(await (await Guest.dial({ ticket: again })).gone()).toBe(CLOSE.kicked);
+      expect(await peek()).toBe(200);
+    }
+    const after = await tally();
+    expect([after.requests, after.unsaid.requests - unsaid.requests]).toEqual([14_995, 20]);
+    await Guest.enter(3, code);
+    expect((await tally()).requests).toBe(14_996); // 앉은 사람은 방의 몫이다
+  });
 });
 
 describe('예산에 알리는 때', () => {

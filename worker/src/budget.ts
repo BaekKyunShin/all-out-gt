@@ -72,7 +72,7 @@ export class Budget extends DurableObject<Env> {
 export interface TallyState {
   /** 아래 두 값의 날짜. */
   day: number;
-  /** 이 방이 그날 쓴 요청. */
+  /** 이 방이 그날 쓴 요청. 앉히지 않은 손님은 빠진다. */
   requests: number;
   /** 그날 예산에게 들은 단계와 그 시각. 아직 듣지 못했으면 null. */
   heard: { stage: Stage; at: number } | null;
@@ -89,10 +89,22 @@ export class Tally {
     this.state = state ?? { day: dayOf(Date.now()), requests: 0, heard: null, unsaid: { requests: 0, rows: 0 } };
   }
 
+  /** 방이 쓴 것: 하루 전체와 방의 몫에 센다. */
   spend(requests: number, rows: number): void {
     this.turn();
     this.state.requests += requests;
     this.hold({ requests, rows });
+  }
+
+  /** 문을 두드린 것(들어오려는 손님 · /peek): 하루 전체에만 센다. 방의 몫에도 세면 내보낸 사람이 문만 두드려 그 방을 하루 내내 막는다. */
+  knock(): void {
+    this.hold({ requests: 1, rows: 0 });
+  }
+
+  /** 두드린 손님이 앉았다: 이제 방의 몫에도 센다. */
+  seat(): void {
+    this.turn();
+    this.state.requests++;
   }
 
   /** 알릴 것을 꺼낸다. */

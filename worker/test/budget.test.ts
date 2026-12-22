@@ -119,6 +119,17 @@ describe('방 하나의 셈', () => {
     expect(tally.budget()).toBe(BUDGET.open);
   });
 
+  it('문만 두드린 것은 하루 전체에 알리되 방의 몫에서는 빼고, 앉으면 방의 몫에도 센다', () => {
+    const tally = new Tally();
+    tally.spend(ROOM_LIMIT - 1, 0);
+    tally.take();
+    for (let k = 0; k < 100; k++) tally.knock();
+    expect([tally.budget(), tally.take().requests]).toEqual([BUDGET.open, 100]);
+    tally.knock();
+    tally.seat();
+    expect([tally.budget(), tally.take().requests]).toEqual([BUDGET.noEntry, 1]);
+  });
+
   it('저장했다 되살려도 이어지고, 알리지 못한 몫은 날이 바뀌어도 남는다', () => {
     const before = new Tally();
     before.spend(10, 2);

@@ -62,7 +62,7 @@ export class Room extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
     const to = await readAddress(new URL(request.url).searchParams, secretsOf(this.env)!, Date.now());
     if (!to) return new Response(null, { status: 400 });
-    this.tally.spend(1, 0);
+    this.tally.knock();
     const { pass } = to.arrival;
     // 없는 방을 만들 수도 없는 손님은 예산과 상관없이 「없는 방」이다 → 묻지 않는다
     const seatable = this.host.open || (pass !== undefined && 'use' in pass && pass.use === 'create');
@@ -75,12 +75,13 @@ export class Room extends DurableObject<Env> {
     this.socks.set(server, sock);
     this.guard([server], () => this.host.enter(sock, to.arrival));
     if (sock.refused !== null) return new Response(null, { status: 403, headers: { [REFUSED]: `${sock.refused}` } });
+    this.tally.seat();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   /** 이 방이 아직 있나(앞단의 /peek). 없는 방에 물어도 저장소에 아무것도 쓰지 않는다. */
   alive(): boolean {
-    this.tally.spend(1, 0);
+    this.tally.knock();
     return this.host.open;
   }
 
