@@ -97,6 +97,12 @@ describe('서버 경계', () => {
     expect(bad).toEqual([]);
   });
 
+  it('방의 게임 버전은 물리 버전 하나만 가져온다 — 방 규칙은 Cloudflare 방 서버의 묶음에도 들어가므로 게임 코드가 딸려 오지 않게', () => {
+    const { files, packages } = reach([join(ROOT, 'src', 'online', 'room', 'version.ts')]);
+    expect([...files].map((f) => relative(ROOT, f)).sort()).toEqual([join('src', 'online', 'room', 'version.ts'), join('src', 'sim', 'version.ts')]);
+    expect([...packages]).toEqual([]);
+  });
+
   it('브라우저 코드(src·lab·site)는 ws를 가져오지 않는다', () => {
     const { packages } = reach(['src', 'lab', 'site'].flatMap((dir) => sources(join(ROOT, dir))));
     expect(packages.has('three')).toBe(true);

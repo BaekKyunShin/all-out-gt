@@ -8,6 +8,7 @@ import { RoomClient, type RoomSocket } from '../src/online/room/client';
 import { encodePoses, POSE_MAX, type PoseSample } from '../src/online/room/poseCodec';
 import type { RaceView, RoomConfig, RoomView, SeatView } from '../src/online/room/protocol';
 import { raceCapMs, type CarPick } from '../src/online/room/state';
+import { ROOM_BUILD } from '../src/online/room/version';
 import type { RoomRequest } from '../src/online/types';
 import { AiDriver } from '../src/sim/ai/driver';
 import { buildRacingLine, type RacingLine } from '../src/sim/ai/racingLine';
@@ -82,8 +83,6 @@ export interface BotOptions {
   /** 게임 페이지의 출처(http://localhost:<포트>). 방 서버는 다른 출처의 소켓을 받지 않는다. */
   page: string;
   car: CarPick;
-  /** 게임 버전. 달리는 사람끼리 다르면 출발이 막힌다. */
-  build: string;
   /** 새로 지을 방의 설정. */
   config: RoomConfig;
   /** 출발 소식을 들으면 이 판을 어떻게 달릴지 정한다(slot = 내 출발 자리, 맨 앞이 0). 달리지 않으려면 null — 포기를 알린다. */
@@ -103,11 +102,11 @@ export class RoomBot {
 
   /** 만들면 바로 들어가기 시작한다. */
   constructor(options: BotOptions) {
-    const { account, want, page, car, build, config, open = (url) => new WebSocket(url, { origin: page }) } = options;
+    const { account, want, page, car, config, open = (url) => new WebSocket(url, { origin: page }) } = options;
     this.options = options;
     this.account = account;
     this.client = new RoomClient({
-      want, car, build, config,
+      want, car, build: ROOM_BUILD, config,
       enter: (to) => account.api.enterRoom(to, account.id),
       open: (url) => {
         if (this.down) throw new Error('인터넷이 없다');

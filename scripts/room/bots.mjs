@@ -52,32 +52,20 @@ const seated = (bot) =>
     bot.client.subscribe(look);
     look();
   });
-const sit = (account, want, k, build) =>
+const sit = (account, want, k) =>
   seated(new RoomBot({
-    account, want, page, build, config, car: carOf(k, null),
+    account, want, page, config, car: carOf(k, null),
     drive: (race, slot, room) => aiRun(room, race.runners[slot].carId, slot, 0.84 + Math.random() * 0.1),
   }));
-const hostOf = ({ room }) => room.seats.find((s) => s.id === room.hostId);
 
 let want = { code };
 if (code === undefined) {
-  const boss = await sit(await signIn(page, HOST), { create: true }, 0, 'bots');
+  const boss = await sit(await signIn(page, HOST), { create: true }, 0);
   bots.push(boss);
   want = { code: boss.room.code };
   console.log(`방을 만들었다: ${want.code}`);
 }
-let build = 'bots';
-for (let k = 0; k < n; k++) {
-  const account = await signIn(page, NICKS[k]);
-  let bot = await sit(account, want, k + 1, build);
-  if (hostOf(bot).build !== build) {
-    // 방장과 게임 버전이 다르면 출발이 막힌다. 방장의 버전은 앉아 봐야 보인다
-    build = hostOf(bot).build;
-    bot.leave();
-    bot = await sit(account, want, k + 1, build);
-  }
-  bots.push(bot);
-}
+for (let k = 0; k < n; k++) bots.push(await sit(await signIn(page, NICKS[k]), want, k + 1));
 console.log(`앉았다: ${bots.map((b) => b.account.nick).join(' · ')}`);
 
 for (const bot of bots) {

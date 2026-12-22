@@ -7,6 +7,7 @@ import { decodePoses, encodePoses } from '../src/online/room/poseCodec';
 import type { RaceView, ResultRow, RoomConfig } from '../src/online/room/protocol';
 import type { RoomPort } from '../src/online/room/roomHost';
 import { CONFIG, SEC } from '../src/online/room/roomTestKit';
+import { ROOM_BUILD } from '../src/online/room/version';
 import type { RoomRequest } from '../src/online/types';
 import { memoryDb, type MemoryDb } from './db/memory';
 import { apiMiddleware, DEV_ONLY_ROOM_SECRET, DEV_ONLY_SALT, roomUpgrade } from './devApi';
@@ -229,7 +230,7 @@ class Player {
     this.id = account.id;
     this.bot = new RoomBot({
       account: { ...account, api: { ...account.api, enterRoom: (...a) => this.enter(() => account.api.enterRoom(...a)) } },
-      want, page, build: '3.1',
+      want, page,
       car: { carId: 'car-a', paint: null, carClass: 'S' },
       config: { ...CONFIG, ...config },
       drive: () => flat(this.goal),
@@ -354,6 +355,7 @@ describe('두 판을 끝까지', () => {
   for (const n of [2, 5, 8]) {
     it(`${n}명 — 같은 순위와 기록을 보고, 둘째 판은 지난 판의 역순으로 서고, 우승 횟수가 맞는다`, async () => {
       const all = await gather(n);
+      expect(all[0]!.room.seats.map((s) => s.build)).toEqual(all.map(() => ROOM_BUILD));
       const wins = new Map(ids(all).map((id) => [id, 0]));
       let grid = ids(all); // 첫 판은 들어온 순서
       // 첫 판은 늦게 온 사람일수록 빠르고, 둘째 판은 둘째로 온 사람이 이긴다
