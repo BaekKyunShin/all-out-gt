@@ -1,7 +1,7 @@
 import type { RoomSay } from '../../online/room/client';
 import { sameConfig } from '../../online/room/protocol';
 import type { RoomConfig, RoomView } from '../../online/room/protocol';
-import { aboutOf, armedKey, CONFIRM_MS, goOf, isHost, isLimited, isOutdated, seatKey, seatOf, targetsOf, waitingFor } from './roomModel';
+import { aboutOf, armedKey, CONFIRM_MS, goOf, isHost, isLimited, isOutdated, LOBBY_START, seatKey, seatOf, targetsOf, waitingFor } from './roomModel';
 import type { ChatLine } from './roomChat';
 import type { GoAct, LobbyFocus, LobbyRoom, LobbyUi } from './roomModel';
 
@@ -46,6 +46,9 @@ const GO_ACTS: Readonly<Record<Exclude<GoAct, 'start'>, LobbyAct>> = {
   ready: send({ t: 'ready', on: true }),
   unready: send({ t: 'ready', on: false }),
 };
+
+/** 방에 막 섰다. 들어가기 화면에서 저절로 옮겨 온 것이라 잠깐 듣지 않는다: 거기서 누르던 Enter가 「준비」를 누르지 않게. */
+export const stood = (now: number): LobbyUi => ({ ...LOBBY_START, deafUntil: now + DEAF_MS });
 
 /** 포커스한 것을 누른다(클릭이면 focusOn 다음에). */
 export function pressEnter(l: LobbyRoom, ui: LobbyUi, now: number): Pressed {

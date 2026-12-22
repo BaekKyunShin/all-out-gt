@@ -17,12 +17,13 @@ import { RACE_KEYS, type LaunchParams } from './launchParams';
 import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
+import { lobbyAi } from './room/lobbyAi';
 import { RoomLink } from './room/roomLink';
 import { roomToReturn, watchRoom } from './room/roomPage';
 import { linkSettings } from './settingsLink';
 
 /**
- * 「친구와 레이스」를 여는 자리: 대기실 화면이 다 설 때(Task 2.7)까지 배포 빌드에는 메인 항목도, 초대 주소(room=)도 없다.
+ * 「친구와 레이스」를 여는 자리: 방 레이스까지 다 붙을 때(Task 3.10)까지 배포 빌드에는 메인 항목도, 초대 주소(room=)도 없다.
  * 그때 이 상수와 쓰는 두 곳(launchRoute에 넘기는 주소 · 메뉴에 넘기는 online.room)만 지우면 된다.
  */
 const ROOMS_OPEN = import.meta.env.DEV;
@@ -394,6 +395,7 @@ export class App {
         onUploaded: (fn) => uploadedCourses(this.uploader, fn),
         rival: this.game.rival,
         room: ROOMS_OPEN ? this.room : undefined,
+        roomAi: lobbyAi,
       },
     });
     // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 하고, 아직이면 「내 기록」 맞추기를 잇는다(다시 열린 바로 출발).

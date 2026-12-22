@@ -1,0 +1,620 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { CLOSE } from '../../../online/room/protocol';
+import type { RoomView, SeatView } from '../../../online/room/protocol';
+import { CODE, ME, mountRoom, roomOf, seat, type RoomBench } from './roomScreenKit';
+import { press, repeatKey } from './screenTestKit';
+
+/** 대기실 화면: 뷰모델이 정한 것을 제대로 그리고, 누른 것을 제대로 넘기나. 무엇을 보일지의 규칙은 roomModel · roomPress 시험의 일이다. */
+
+let b: RoomBench;
+let m: RoomBench['m'];
+beforeEach(async () => {
+  await page.viewport(1280, 720);
+  b = mountRoom();
+  m = b.m;
+  b.account.set(ME);
+});
+afterEach(() => {
+  m.dispose();
+  vi.restoreAllMocks();
+});
+
+const me = (more: Partial<SeatView> = {}): SeatView => seat(ME.id, ME.nickname, more);
+const TURTLE = seat(3, '달리는거북이', { ready: true });
+const MINSU = seat(4, '민수_02', { away: 'garage' });
+/** 내가 방장인 방 · 손님인 방. */
+const mine = (seats: SeatView[] = [me(), TURTLE, MINSU], more: Partial<RoomView> = {}): RoomView => roomOf(seats, { hostId: ME.id, ...more });
+const theirs = (my: Partial<SeatView> = {}, more: Partial<RoomView> = {}): RoomView => roomOf([TURTLE, me(my), MINSU], more);
+
+/** 방에 서서 대기실을 연다(막 선 방이 듣지 않는 0.5초는 지난 것으로 친다). */
+const enter = async (room: RoomView): Promise<void> => {
+  b.room.enter(CODE);
+  m.menu.show('room');
+  await b.stand(room);
+  expect(m.screen()).toBe('room');
+  b.later();
+};
+const say = (room: RoomView): void => b.socket.say({ t: 'room', room });
+const talk = (text: string, from = TURTLE): void => b.socket.say({ t: 'chat', id: from.id, nick: from.nick, text });
+/** 방에 보낸 것(방에 서며 방 연결이 저장된 차를 알리는 것은 빼고). */
+const said = (): unknown[] => b.socket.said.filter((s) => (s as { t: string }).t !== 'car');
+
+const rows = (): string[] => m.$$('.rm-seat').map((el) => [...el.querySelectorAll('.rm-seat__who, .rm-seat__state')].map((e) => e.textContent).filter(Boolean).join(' | '));
+const row = (nick: string): HTMLElement => m.$$('.rm-seat').find((el) => el.querySelector('.rm-seat__nick')!.textContent === nick)!;
+const visible = (el: Element): boolean => el.getClientRects().length > 0;
+const btn = (name: string): HTMLElement => m.$$('.k-f').find((el) => visible(el) && el.textContent!.includes(name))!;
+const seen = (selector: string): HTMLElement | null => m.$$(selector).find(visible) ?? null;
+const go = (): HTMLElement => m.$('.rm-go')!;
+const field = (): HTMLInputElement => m.$('.rm-chat__field')!;
+const lines = (): string[] => m.$$('.rm-chat__log p').map((p) => p.textContent!).reverse();
+/** 흰 판이 포커스한 것에서 벗어난 만큼. */
+const plateOff = (): number => {
+  for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+  const a = m.$('.k-plate.is-on')!.getBoundingClientRect(), f = m.focused()!.getBoundingClientRect();
+  return Math.max(Math.abs(a.left - f.left), Math.abs(a.top - f.top), Math.abs(a.width - f.width), Math.abs(a.height - f.height));
+};
+
+describe('그리기', () => {
+  it('제목 · 설정 한 줄 · 사람 · 더하는 줄 · 버튼 · 채팅', async () => {
+    await enter(mine([me({ wins: 2 }), TURTLE, MINSU], { ai: [0] }));
+    talk('눈길 ㄱ?');
+    expect(m.texts('h1')).toEqual(['친구와 레이스']);
+    expect(m.$('.rm-setup')!.textContent).toBe('크레센트 베이 서킷·2랩·노을·맑음');
+    expect(rows().slice(0, 3)).toEqual(['Kyun우승2번 | 방장', '달리는거북이 | 준비 완료', '민수_02 | 차 고르는 중']);
+    expect(rows()[3]).toMatch(/^AI\S/);
+    expect(m.texts('.rm-add__btn')).toEqual(['초대 링크 복사', 'AI 차 추가']);
+    expect(seen('.rm-code')!.textContent).toBe('초대 코드482 913');
+    expect(m.texts('.rm-actions .k-f')).toEqual(['출발1명 기다리는 중', '차 바꾸기', '레이스 설정']);
+    expect(lines()).toEqual(['달리는거북이:눈길 ㄱ?']);
+    expect(m.focused()).toBe(go());
+  });
+
+  it('줄의 모습: 내 줄 · 흐린 줄 · 왕관과 ✓ · 채팅과 같은 자리 색 · 차 그림', async () => {
+    await enter(mine());
+    const cls = (nick: string): string[] => [...row(nick).classList].filter((c) => c.startsWith('is-'));
+    expect([cls('Kyun'), cls('달리는거북이'), cls('민수_02')]).toEqual([['is-me'], [], ['is-dim']]);
+    expect(row('Kyun').querySelector('.rm-crown')).not.toBeNull();
+    expect(row('달리는거북이').querySelector('.rm-check')).not.toBeNull();
+    expect(row('민수_02').querySelector('.rm-check, .rm-crown')).toBeNull();
+    talk('ㅎㅎ');
+    expect(getComputedStyle(row('달리는거북이').querySelector('.rm-seat__who')!, '::before').backgroundColor).toBe(getComputedStyle(m.$('.rm-chat__nick')!).color);
+    expect(row('민수_02').querySelector('img')!.alt).toBe('GT-R');
+  });
+
+  it('혼자면 초대가 주 행동이고 코드가 그 아래에 있다. 둘째 사람이 오면 채팅과 더하는 줄이 생긴다', async () => {
+    await enter(mine([me()]));
+    expect(go().textContent).toBe('초대 링크 복사');
+    expect(seen('.rm-invite')!.textContent).toContain('초대 코드482 913');
+    expect([seen('.rm-chat'), seen('.rm-add'), seen('.rm-waiting')]).toEqual([null, null, null]);
+    expect(m.$('.rm-seats')!.classList).toContain('is-alone');
+    say(mine([me(), TURTLE]));
+    expect(go().textContent).toBe('출발');
+    expect(seen('.rm-invite')).toBeNull();
+    expect(seen('.rm-chat')).not.toBeNull();
+    expect(plateOff()).toBeLessThan(1.5);
+  });
+
+  it('불러오는 중이면 버튼 바닥의 막대가 그만큼 찬다', async () => {
+    await enter(theirs({ away: 'loading', pct: 62 }));
+    expect(go().textContent).toBe('불러오는 중 62%');
+    expect(plateOff()).toBeLessThan(1.5); // 떠오르기를 마친 자리에서 잰다
+    expect(m.$('.rm-go__fill')!.getBoundingClientRect().width / go().getBoundingClientRect().width).toBeCloseTo(0.62, 2);
+  });
+
+  it('방장이 바꾼 낱말만 밝다', async () => {
+    const room = theirs({ ready: true });
+    await enter(room);
+    expect(m.$('.rm-setup__new')).toBeNull();
+    say({ ...room, config: { ...room.config, laps: 3 } });
+    expect(m.texts('.rm-setup__new')).toEqual(['3랩']);
+  });
+});
+
+describe('바뀐 곳만 고친다', () => {
+  it('그대로인 줄 · 버튼 · 지난 말은 같은 요소로 남는다', async () => {
+    await enter(mine());
+    talk('하나');
+    const kept = (): unknown[] => [row('Kyun'), row('달리는거북이'), row('민수_02').querySelector('img'), go(), field(), m.$$('.rm-chat__log p').at(-1)];
+    const was = kept();
+    const names = (): string[] => rows().map((r) => r.split(' | ')[0]!.replace(/^AI.*/, 'AI'));
+    say(mine([me(), TURTLE, { ...MINSU, away: null, ready: true }, seat(5, '새벽질주')], { ai: [1] }));
+    talk('둘');
+    kept().forEach((el, i) => expect(el).toBe(was[i]));
+    expect(names()).toEqual(['Kyun', '달리는거북이', '민수_02', '새벽질주', 'AI']);
+    expect(lines()).toEqual(['달리는거북이:하나', '달리는거북이:둘']);
+    say(mine([me(), { ...MINSU, away: null, ready: true }], { ai: [1] }));
+    expect(names()).toEqual(['Kyun', '민수_02', 'AI']);
+  });
+
+  it('들어올 때의 떠오르기는 나중에 생긴 것에 되풀이되지 않는다', async () => {
+    await enter(mine([me()]));
+    expect(row('Kyun').closest('.k-enter')).not.toBeNull();
+    say(mine([me(), TURTLE]));
+    for (const el of [row('달리는거북이'), seen('.rm-chat')!, seen('.rm-add')!]) expect(el.closest('.k-enter'), el.className).toBeNull();
+  });
+
+  it('위에 줄이 끼어들면 흰 판도 따라온다', async () => {
+    const room = theirs({ ready: true });
+    await enter(room);
+    expect(plateOff()).toBeLessThan(1.5);
+    const was = go().getBoundingClientRect().top;
+    say({ ...room, seats: [...room.seats.map((s) => ({ ...s, ready: false })), seat(5, '새벽질주')], config: { ...room.config, laps: 3 } });
+    expect(seen('.rm-note')!.textContent).toBe('방장이 설정을 바꿨습니다. 다시 준비해 주세요.');
+    expect(go().getBoundingClientRect().top).toBeGreaterThan(was + 20);
+    expect(plateOff()).toBeLessThan(1.5);
+  });
+
+  it('고른 사람이 나가면 바로 윗줄로, 방장이 아니게 되면 주 버튼으로 간다', async () => {
+    await enter(mine());
+    await press('{ArrowUp}{ArrowUp}{ArrowUp}');
+    expect(m.focused()).toBe(row('민수_02'));
+    say(mine([me(), TURTLE]));
+    expect(m.focused()).toBe(row('달리는거북이'));
+    expect(document.activeElement).toBe(row('달리는거북이'));
+    say(roomOf([me(), TURTLE], { hostId: TURTLE.id }));
+    expect(m.focused()).toBe(go());
+    expect(document.activeElement).toBe(go());
+  });
+});
+
+describe('누르기', () => {
+  it('막 선 방은 앞 화면에서 누르던 Enter를 듣지 않는다', async () => {
+    b.room.enter(CODE);
+    m.menu.show('room');
+    await b.stand(theirs());
+    await press('{Enter}');
+    expect(said()).toEqual([]);
+    b.later();
+    await press('{Enter}');
+    expect(said()).toEqual([{ t: 'ready', on: true }]);
+  });
+
+  it('준비는 방이 받아야 바뀐다. 바뀐 직후의 연타는 준비를 풀지 않는다', async () => {
+    await enter(theirs());
+    await press('{Enter}');
+    expect(said()).toEqual([{ t: 'ready', on: true }]);
+    expect(go().textContent).toBe('준비');
+    say(theirs({ ready: true }));
+    expect(go().textContent).toBe('준비 취소');
+    expect(go().classList).toContain('is-quiet');
+    await press('{Enter}');
+    expect(said()).toHaveLength(1);
+    b.later();
+    await press('{Enter}');
+    expect(said().at(-1)).toEqual({ t: 'ready', on: false });
+  });
+
+  it('누른 채로 되풀이되는 키는 듣지 않는다', async () => {
+    await enter(theirs());
+    repeatKey('Enter');
+    repeatKey('Escape');
+    b.later();
+    repeatKey('Escape');
+    expect(said()).toEqual([]);
+    expect(m.prompts()).toContain('나가기');
+    expect(m.screen()).toBe('room');
+  });
+
+  it('내보내기: 줄을 고르면 할 일이 뜨고, 두 번 눌러야 한다. 다른 데로 옮기면 풀린다', async () => {
+    await enter(mine());
+    await press('{ArrowUp}{ArrowUp}{ArrowUp}');
+    const chip = (): string => m.focused()!.querySelector('.rm-seat__act')!.textContent!;
+    expect(chip()).toBe('Enter내보내기');
+    expect(m.focused()!.getAttribute('aria-label')).toBe('민수_02 내보내기');
+    await press('{Enter}');
+    expect(chip()).toBe('다시 못 들어옵니다.한 번 더 누르면 내보냅니다.');
+    await press('{ArrowUp}{ArrowDown}');
+    expect(chip()).toBe('Enter내보내기');
+    await press('{Enter}');
+    b.later();
+    await press('{Enter}');
+    expect(said()).toEqual([{ t: 'kick', id: MINSU.id }]);
+  });
+
+  it('한 번 누른 확인은 3초 뒤에 저절로 풀린다', async () => {
+    await enter(mine());
+    await press('{Enter}');
+    expect(go().textContent).toBe('민수_02빼고 출발');
+    await expect.poll(() => go().textContent, { timeout: 4000 }).toBe('출발1명 기다리는 중');
+  });
+
+  it('마우스로도 같다: 누른 것이 포커스를 받고 그 일을 한다', async () => {
+    await enter(mine());
+    await userEvent.click(btn('AI 차 추가'));
+    expect(said()).toEqual([{ t: 'ai', add: true }]);
+    expect(m.focused()).toBe(btn('AI 차 추가'));
+    await expect.poll(() => getComputedStyle(m.$('.rm-add__hint')!).opacity).toBe('1');
+    expect(m.texts('.rm-add__hint span')).toEqual(['컴퓨터가 운전하는 차입니다.', '친구 차는 통과하지만 AI 차는 부딪힙니다.']);
+  });
+
+  it('둘뿐인데 상대가 준비 전이면 그 줄이 잠깐 밝아졌다 돌아온다', async () => {
+    await enter(mine([me(), MINSU]));
+    await press('{Enter}');
+    expect(said()).toEqual([]);
+    expect(row('민수_02').classList).toContain('is-called');
+    await expect.poll(() => row('민수_02').classList.contains('is-called'), { timeout: 3000 }).toBe(false);
+  });
+
+  it('「차 바꾸기」와 「레이스 설정」은 그 화면을 연다. 돌아오면 누른 자리에 있고, 다녀온 사이 바뀐 방이 보인다', async () => {
+    await enter(mine());
+    await userEvent.click(btn('레이스 설정'));
+    expect(m.screen()).toBe('setup');
+    await press('{Escape}');
+    expect(m.focused()!.textContent).toBe('레이스 설정');
+    await userEvent.click(btn('차 바꾸기'));
+    expect(m.screen()).toBe('garage');
+    say(mine([me(), TURTLE]));
+    await press('{Escape}');
+    expect(rows()).toHaveLength(2);
+    expect(m.focused()!.textContent).toBe('차 바꾸기');
+  });
+});
+
+describe('화면을 떠난 뒤', () => {
+  it('늦은 타이머가 다음 화면의 포커스와 안내 줄을 건드리지 않는다', async () => {
+    await enter(mine([me(), MINSU]));
+    await press('{Enter}'); // 민수_02 줄이 0.9초 동안 밝다
+    m.menu.go('garage');
+    const was = [m.focused(), m.prompts()];
+    await new Promise((r) => setTimeout(r, 1100));
+    expect([m.focused(), m.prompts()]).toEqual(was);
+  });
+});
+
+describe('나가기와 끊김', () => {
+  it('Esc는 두 번 눌러야 나간다. 안내 줄이 묻고, 안내 줄을 눌러도 같다. ⌫는 아무 일도 없다', async () => {
+    await enter(mine());
+    await press('{Backspace}{Backspace}');
+    expect(m.prompts()).toBe('↑↓항목←→이동Enter선택Esc나가기');
+    const weight = (): string => getComputedStyle(m.$('.mn-bar .k-prompt')!).fontWeight;
+    const calm = weight();
+    await press('{Escape}');
+    expect(m.prompts()).toBe('Esc한 번 더 누르면 방에서 나갑니다');
+    expect(weight()).not.toBe(calm);
+    await press('{ArrowRight}');
+    expect(m.prompts()).toContain('나가기');
+    expect(weight()).toBe(calm);
+    await userEvent.click(m.$('.mn-bar button')!);
+    b.later();
+    await userEvent.click(m.$('.mn-bar button')!);
+    expect(m.screen()).toBe('friends');
+    expect(b.room.view()).toBeNull();
+    expect(b.socket.closed).toBe(true);
+  });
+
+  it('차고에 다녀온 뒤 나가도 차고가 아니라 들어가기 화면이고, 거기서 Esc면 메인이다', async () => {
+    m.menu.show('main');
+    m.menu.go('friends');
+    await press(CODE);
+    await b.stand(mine());
+    b.later();
+    await userEvent.click(btn('차 바꾸기'));
+    await press('{Escape}{Escape}');
+    b.later();
+    await press('{Escape}');
+    expect(m.screen()).toBe('friends');
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('끊기면 채팅과 바꾸는 일이 걷히고, 그치면 「다시 연결」로 다시 잇는다', async () => {
+    await enter(theirs());
+    b.socket.shut();
+    expect(m.$('.mn-screen')!.classList).toContain('is-offline');
+    expect([go().textContent, go().classList.contains('is-busy'), go().getAttribute('aria-busy')]).toEqual(['다시 연결하는 중', true, 'true']);
+    expect(seen('.rm-note')!.textContent).toBe('연결이 끊겼습니다.');
+    expect([seen('.rm-chat'), seen('.rm-add'), btn('차 바꾸기')]).toEqual([null, null, undefined]);
+    expect(m.prompts()).toBe('Esc나가기');
+    while (b.why() === 'again') {
+      await b.clock.pass(30_000);
+      if (b.socket.readyState === 0) b.socket.shut();
+    }
+    expect([go().textContent, go().classList.contains('is-busy')]).toEqual(['다시 연결', false]);
+    b.later();
+    await press('{Enter}');
+    expect(b.why()).toBe('again');
+  });
+});
+
+describe('초대 링크', () => {
+  const LINK = `${location.origin}/?room=${CODE}`;
+
+  it('복사했으면 그 자리에서 알린다', async () => {
+    const wrote = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await enter(mine([me()]));
+    await press('{Enter}');
+    expect(wrote).toHaveBeenCalledWith(LINK);
+    await expect.poll(() => go().textContent).toBe('복사했습니다');
+    expect(go().querySelector('.rm-check')).not.toBeNull();
+    expect(seen('.rm-waiting')!.textContent).toBe('친구를 기다리는 중');
+  });
+
+  it('목록 끝의 초대 줄에서 복사해도 그 줄이 알린다', async () => {
+    vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await enter(mine());
+    await userEvent.click(btn('초대 링크 복사'));
+    await expect.poll(() => m.$('.rm-add__btn')!.textContent).toBe('복사했습니다');
+    expect(m.focused()).toBe(m.$('.rm-add__btn'));
+  });
+
+  it('복사가 막히면 링크를 보이고 선택해 둔다. 다시 해도 또 선택하고, 되면 걷는다', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('막힘'));
+    await enter(mine([me()]));
+    for (let k = 0; k < 2; k++) {
+      await press('{Enter}');
+      await expect.poll(() => getSelection()!.toString()).toBe(LINK);
+      expect(seen('.rm-link')!.textContent).toBe(LINK);
+      expect(m.focused()).toBe(go());
+      getSelection()!.removeAllRanges();
+    }
+    write.mockResolvedValue();
+    await press('{Enter}');
+    await expect.poll(() => go().textContent).toBe('복사했습니다');
+    expect(seen('.rm-link')).toBeNull();
+  });
+});
+
+describe('채팅', () => {
+  it('T로 들어가면 그 글자는 칸에 남지 않는다. 꾹 눌러도 그렇고, T를 떼기 전에 이어 친 글자는 남는다', async () => {
+    await enter(theirs());
+    await press('t');
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe('');
+    expect(m.prompts()).toBe('Enter보내기Esc닫기');
+    await press('{Escape}{t>5/}');
+    expect(field().value).toBe('');
+    await press('at');
+    expect(field().value).toBe('at');
+    await press('{Escape}{t>}');
+    expect(field().readOnly).toBe(true);
+    await press('h{/t}i');
+    expect(field().value).toContain('hi');
+  });
+
+  it('Enter로 보내면 칸이 비고 계속 칠 수 있다. 빈 말은 보내지 않는다. 글자 키는 메뉴의 일이 아니다', async () => {
+    await enter(theirs());
+    await press('t');
+    await press('wasd f');
+    expect(document.activeElement).toBe(field());
+    await press('{Enter}');
+    expect(said()).toEqual([{ t: 'chat', text: 'wasd f' }]);
+    expect([field().value, document.activeElement]).toEqual(['', field()]);
+    await press('{Enter} {Enter}');
+    expect(said()).toHaveLength(1);
+  });
+
+  it('끊긴 순간이라 보내지 못했으면 글을 남긴다', async () => {
+    await enter(theirs());
+    await press('t');
+    await press('hi');
+    vi.spyOn(b.room, 'send').mockReturnValue(false);
+    await press('{Enter}');
+    expect(field().value).toBe('hi');
+  });
+
+  it('누른 채로 되풀이되는 Enter는 치던 글을 보내지 않는다', async () => {
+    await enter(theirs());
+    await press('t');
+    await press('hi');
+    repeatKey('Enter');
+    expect([said(), field().value]).toEqual([[], 'hi']);
+  });
+
+  it('한글을 조합하는 중의 Enter는 보내지 않고 Esc는 칸을 닫지 않는다', async () => {
+    await enter(theirs());
+    await press('t');
+    await userEvent.fill(field(), '설정 바꿨어');
+    for (const code of ['Enter', 'Escape', 'ArrowUp']) {
+      const e = new KeyboardEvent('keydown', { code, isComposing: true, bubbles: true, cancelable: true });
+      field().dispatchEvent(e);
+      expect(e.defaultPrevented, code).toBe(false);
+    }
+    expect(said()).toEqual([]);
+    expect(m.focused()).toBe(field());
+    await press('{Enter}');
+    expect(said()).toEqual([{ t: 'chat', text: '설정 바꿨어' }]);
+  });
+
+  it('Esc는 칸만 닫고 ↑는 언제나 주 버튼으로 간다. 치다 만 글은 남아 보인다', async () => {
+    await enter(mine());
+    await press('t');
+    await press('gg');
+    await press('{Escape}');
+    expect(m.focused()).toBe(go());
+    expect(m.prompts()).toContain('나가기');
+    expect(seen('.rm-chat__draft')!.textContent).toBe('gg');
+    await press('{ArrowRight}{ArrowDown}');
+    expect([m.focused(), field().value]).toEqual([field(), 'gg']);
+    await press('{ArrowUp}');
+    expect(m.focused()).toBe(go());
+  });
+
+  it('60자까지만 친다', async () => {
+    await enter(theirs());
+    await press('t');
+    await press('a'.repeat(70));
+    expect(field().value).toHaveLength(60);
+  });
+
+  it('마우스는 지나가는 것만으로 칸에 들어가지 않고, 누르면 들어간다', async () => {
+    await enter(theirs());
+    await userEvent.hover(m.$('.rm-chat__input')!);
+    expect(m.focused()).toBe(go());
+    await userEvent.click(m.$('.rm-chat__input')!);
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('치는 동안 방이 바뀌고 말이 와도 칸과 글이 그대로다. 끊겼다 이어지면 치던 글과 함께 돌아온다', async () => {
+    const room = theirs();
+    await enter(room);
+    await press('t');
+    await press('hello');
+    field().setSelectionRange(2, 2);
+    say(theirs({}, { config: { ...room.config, laps: 5 } }));
+    talk('ㄱㄱ');
+    await press('X');
+    expect(field().value).toBe('heXllo');
+    b.socket.shut();
+    expect(m.focused()).toBe(go());
+    await b.clock.pass(1200);
+    await b.stand(room);
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe('heXllo');
+  });
+
+  it('차고에 다녀와도 지난 말과 치던 글이 있다', async () => {
+    await enter(theirs());
+    talk('하나');
+    await press('t');
+    await press('hi');
+    m.menu.go('garage');
+    talk('둘');
+    await press('{Escape}');
+    expect(lines()).toEqual(['달리는거북이:하나', '달리는거북이:둘']);
+    expect(field().value).toBe('hi');
+  });
+
+  it('새 말은 화면 읽기 도구가 조용히 읽는다', async () => {
+    await enter(theirs());
+    const log = m.$('.rm-chat__log')!;
+    expect([log.getAttribute('role'), log.getAttribute('aria-live')]).toEqual(['log', 'polite']);
+    expect(field().getAttribute('aria-label')).toBe('채팅');
+  });
+
+  describe('지난 말 올려 보기', () => {
+    const log = (): HTMLElement => m.$('.rm-chat__log')!;
+    const top = (text: string): number => m.$$('.rm-chat__log p').find((p) => p.textContent!.endsWith(text))!.getBoundingClientRect().top;
+    const fresh = (): HTMLElement | null => seen('.rm-chat__new');
+    const fill = async (): Promise<void> => {
+      await enter(theirs());
+      for (let k = 0; k < 30; k++) talk(`말 ${k}.`);
+      expect(log().scrollTop).toBe(0);
+      expect(plateOff()).toBeLessThan(1.5);
+    };
+    const scroll = async (to: number): Promise<void> => {
+      log().scrollTop = to;
+      await expect.poll(() => log().classList.contains('has-newer')).toBe(to < 0);
+    };
+
+    it('바닥에서는 새 말이 늘 보이고, 올려 둔 동안에는 보던 자리를 지키며 「새 메시지」가 뜬다. 누르면 바닥으로', async () => {
+      await fill();
+      expect(log().classList).toContain('has-older');
+      expect(fresh()).toBeNull();
+      await scroll(-100);
+      const was = top('말 20.');
+      expect(fresh()).toBeNull();
+      talk('긴 말 '.repeat(20));
+      talk('새 말.');
+      expect(Math.abs(top('말 20.') - was)).toBeLessThan(1.5);
+      expect(fresh()!.textContent).toBe('새 메시지 ↓');
+      await userEvent.click(fresh()!);
+      await expect.poll(() => log().scrollTop).toBe(0);
+      await expect.poll(fresh).toBeNull();
+      expect(m.focused()).toBe(go());
+    });
+
+    it('남겨 두는 말이 다 차서 맨 위 말이 빠져도 보던 자리를 지킨다', async () => {
+      await enter(theirs());
+      for (let k = 0; k < 100; k++) talk(`말 ${k}.`);
+      expect(plateOff()).toBeLessThan(1.5);
+      await scroll(-100);
+      const was = top('말 90.');
+      talk('새 말.');
+      expect(m.$$('.rm-chat__log p')).toHaveLength(100);
+      expect(Math.abs(top('말 90.') - was)).toBeLessThan(1.5);
+    });
+
+    it('내가 말을 보내면 바닥으로 온다', async () => {
+      await fill();
+      await scroll(-100);
+      await press('t');
+      await press('hi{Enter}');
+      await expect.poll(() => log().scrollTop).toBe(0);
+    });
+
+    it('PageUp · PageDown으로도 넘긴다(치는 중에도)', async () => {
+      await fill();
+      await press('{PageUp}');
+      await expect.poll(() => log().scrollTop).toBeLessThan(-20);
+      await press('t');
+      await press('{PageDown}{PageDown}');
+      await expect.poll(() => log().scrollTop).toBe(0);
+    });
+
+    it('올려 두고 차고에 다녀오면 바닥에서 시작한다', async () => {
+      await fill();
+      await scroll(-100);
+      m.menu.go('garage');
+      talk('새 말.');
+      await press('{Escape}');
+      expect(log().scrollTop).toBe(0);
+      expect(fresh()).toBeNull();
+    });
+  });
+});
+
+describe('낮은 창에 여덟 명', () => {
+  it.each([[1280, 720, 4], [1280, 640, 2], [1024, 768, 4]])('%i×%i: 본문과 채팅이 조작 안내 줄 위에서 끝나고 채팅이 %i줄은 보인다', async (w, height, least) => {
+    await page.viewport(w, height);
+    const eight = Array.from({ length: 8 }, (_, k) => (k === 0 ? me({ carClass: 'S' }) : seat(10 + k, '한밤중고속도로드리프트왕', { ready: true, wins: 9 })));
+    await enter(mine(eight, { config: { ...mine().config, classes: ['A', 'B'] } }));
+    for (let k = 0; k < 12; k++) talk('저번 판은 마지막 코너에서 벽만 안 박았어도 이기는 거였는데 너무 아깝네요 이번엔 진짜 천천히 돌겠습니다', eight[1]!);
+    await document.fonts.ready;
+    expect(plateOff()).toBeLessThan(1.5);
+    const bar = m.$('.mn-bar')!.getBoundingClientRect(), box = m.$('.rm-chat__input')!.getBoundingClientRect(), log = m.$('.rm-chat__log')!;
+    expect(seen('.rm-note')).not.toBeNull();
+    expect(box.bottom).toBeLessThanOrEqual(bar.top);
+    expect(log.clientHeight / parseFloat(getComputedStyle(log.querySelector('p')!).lineHeight)).toBeGreaterThanOrEqual(least);
+    expect(go().getBoundingClientRect().bottom).toBeLessThan(log.getBoundingClientRect().top);
+    for (const el of m.$$('.rm-seat')) expect(el.scrollWidth, el.textContent!).toBeLessThanOrEqual(el.clientWidth);
+  });
+});
+
+describe('방이 끝나거나 품질을 권할 때', () => {
+  it('방이 끝나면 까닭 화면으로 간다. 다시 들어온 방에는 지난 방의 것이 없다', async () => {
+    await enter(theirs());
+    await press('t');
+    await press('hi');
+    b.socket.shut(CLOSE.replaced);
+    expect(m.screen()).toBe('friends');
+    b.later();
+    await press('{Enter}');
+    await b.stand(theirs());
+    expect(m.screen()).toBe('room');
+    expect([field().value, m.focused()]).toEqual(['', go()]);
+  });
+
+  it('느린 PC면 방에 처음 섰을 때 한 번 묻고, 답하지 않고 돌아와도 이 방에서는 다시 묻지 않는다', async () => {
+    m.advice = { current: 'high', advice: 'low' };
+    await enterSlow(theirs());
+    await expect.poll(() => m.screen()).toBe('quality');
+    expect(m.texts('.mn-quality .k-btn')).toEqual(['낮음으로 바꾸기', '그대로 두기']);
+    expect(m.prompts()).toBe('←→이동Enter선택Esc뒤로');
+    await press('{Escape}');
+    expect(m.screen()).toBe('room');
+    say(theirs({ ready: true }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(m.screen()).toBe('room');
+    expect(b.why()).toBe('on');
+  });
+
+  it('「그대로 두기」는 답한 것으로 적고 대기실로 돌아온다. 「낮음으로 바꾸기」는 게임에 맡긴다. 출발하지 않는다', async () => {
+    m.advice = { current: 'high', advice: 'low' };
+    await enterSlow(theirs());
+    await expect.poll(() => m.screen()).toBe('quality');
+    await press('{Enter}');
+    expect(m.calls.applyQuality).toEqual(['low']);
+    await press('{ArrowRight}{Enter}');
+    expect(m.screen()).toBe('room');
+    expect(m.save.data.settings.qualityCheck).toBe('answered');
+    expect([m.calls.start, m.calls.startChallenge]).toEqual([0, 0]);
+  });
+
+  /** 대기실이 곧바로 품질 안내로 넘어가는 길. */
+  async function enterSlow(room: RoomView): Promise<void> {
+    b.room.enter(CODE);
+    m.menu.show('room');
+    await b.stand(room);
+  }
+});

@@ -1,4 +1,5 @@
 import { expect, vi } from 'vitest';
+import { lobbyAi } from '../../../app/room/lobbyAi';
 import { RoomLink } from '../../../app/room/roomLink';
 import { ACCOUNT_KEY, AccountState } from '../../../online/account';
 import type { ApiResult } from '../../../online/api';
@@ -71,7 +72,7 @@ export function mountRoom(): RoomBench {
   const never = (): Promise<never> => new Promise(() => {});
   m.online = {
     api: { nickname: never, signup: never, login: () => new Promise((done) => logins.push(done)), deleteAccount: never, logout: never, board: never },
-    account, room,
+    account, room, roomAi: lobbyAi,
     loggedIn: () => {}, accountDeleted: () => {}, resultShown: () => false, onResult: () => () => {}, challengeCourse: () => undefined, onUploaded: () => () => {},
     rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
   };

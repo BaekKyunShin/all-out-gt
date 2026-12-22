@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '../../online/room/clientTestKit';
 import { CLOSE } from '../../online/room/protocol';
-import { button } from '../kit/parts';
 import { LOGIN_REASON } from '../online/accountModel';
 import { CODE, GONE, HERE, ME, mountRoom, type RoomBench } from './screens/roomScreenKit';
 import { press } from './screens/screenTestKit';
@@ -171,10 +170,8 @@ describe('방이 끝났을 때와 나갈 때(로그인한 사람)', () => {
   it('대기실로 돌아가려다 들어가기 화면이 열리면 대기실에서 떠난 자리가 아니라 그 화면의 첫 항목에 포커스를 둔다', async () => {
     openLink();
     await b.stand();
-    // 대기실에 항목 둘이 있고 둘째에서 차고로 갔다(임시 대기실에는 고를 것이 없어 시험이 놓는다)
-    const second = ['하나', '둘'].map((label) => button(m.$('.mn-body')!, label, () => {}))[1]!;
-    second.focus();
-    m.menu.go('garage');
+    m.$$('.rm-actions .k-f').find((el) => el.textContent === '차 바꾸기')!.click();
+    expect(m.screen()).toBe('garage');
     room.leave();
     await press('{Escape}');
     expect(m.screen()).toBe('friends');
@@ -184,7 +181,7 @@ describe('방이 끝났을 때와 나갈 때(로그인한 사람)', () => {
   it('다시 잇기를 그쳐도 대기실에 남는다', async () => {
     openLink();
     await b.stand();
-    const line = m.$('.mn-body p');
+    const go = m.$('.rm-go');
     b.socket.shut();
     expect(b.why()).toBe('again');
     while (b.why() === 'again') {
@@ -193,12 +190,14 @@ describe('방이 끝났을 때와 나갈 때(로그인한 사람)', () => {
     }
     expect(b.why()).toBe('offline');
     expect(m.screen()).toBe('room');
-    expect(m.$('.mn-body p'), '화면을 다시 짓지 않았다').toBe(line);
+    expect(m.$('.rm-go'), '화면을 다시 짓지 않았다').toBe(go);
   });
 
   it('대기실에서 물러나면 방에서 나온다: 들어가기 화면을 거쳐 왔으면 그 화면, 링크로 왔어도 그렇다', async () => {
     openLink();
     await b.stand();
+    await press('{Escape}');
+    b.later();
     await press('{Escape}');
     expect(m.screen()).toBe('friends');
     expect(room.view()).toBeNull();

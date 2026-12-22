@@ -26,7 +26,7 @@ import { pause } from './screens/pause';
 import { quality } from './screens/quality';
 import { records } from './screens/records';
 import { results } from './screens/results';
-import { room } from './screens/roomDraft';
+import { room } from './screens/room';
 import { settings } from './screens/settings';
 import { challenge, setup } from './screens/setup';
 import { title } from './screens/title';

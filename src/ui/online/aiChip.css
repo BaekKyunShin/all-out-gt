@@ -1,0 +1,17 @@
+/*
+ * 이름 앞 「AI」 칩: 대기실 목록 · 차 위 이름표 · 결과표가 같이 쓴다 — 같은 뜻에 모양은 하나.
+ * 등급 칩과 같은 꼴, 더 낮게. 폭이 고정이라 칩이 세로로 한 줄이다.
+ */
+.rm-ai {
+  box-sizing: border-box;
+  align-self: center;
+  flex: none;
+  width: var(--lead, max(20px, calc(26 * var(--u))));
+  text-align: center;
+  border-radius: var(--r-plate);
+  box-shadow: inset 0 0 0 1px var(--faint);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: max(16px, calc(19 * var(--u)));
+  color: var(--mute);
+}
