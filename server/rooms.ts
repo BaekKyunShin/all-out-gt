@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { isRecord } from '../src/online/json';
-import { signTicket, type Ticket } from '../src/online/room/ticket';
+import { isRoomCode, signTicket, TICKET_LIFE_MS, type Ticket } from '../src/online/room/ticket';
 import type { RoomAnswer, RoomEntry, RoomEntryAnswer } from '../src/online/types';
 import type { Player } from './accounts';
 import type { Db } from './db/db';
@@ -17,23 +17,21 @@ import { limited, type Outcome } from './outcome';
 export interface RoomServer {
   /** 브라우저가 소켓을 열 주소(ws(s)://…, 끝에 / 없음). */
   url: string;
-  /** 입장권 비밀값(ROOM_SECRET_MIN자 이상 — 방 서버와 같은 값). */
+  /** 입장권 비밀값(ticket.ts의 ROOM_SECRET_MIN자 이상 — 방 서버와 같은 값). */
   secret: string;
   /** 이 peek 입장권의 방이 아직 살아 있나. 알 수 없으면 undefined(오래 걸리거나 던지지 않는다). */
   peek(ticket: string): Promise<boolean | undefined>;
 }
 
-/** 비밀값의 최소 길이 — 짧으면 서명(ticket.ts)이 던진다. */
-export const ROOM_SECRET_MIN = 32;
 /** 방 서버의 답을 기다리는 시간. 넘으면 표만 보고 답한다. */
 const PEEK_TIMEOUT_MS = 1500;
-const TICKET_LIFE_MS = 60_000;
 /** 여섯 자리 코드의 수(000000~999999). */
 const CODES = 1_000_000;
 /** 코드가 겹칠 때 뽑아 보는 횟수. 방 만 개가 있어도 모두 겹칠 확률은 1경 분의 1이다. */
 const DRAWS = 8;
 
-const isCode = (v: unknown): v is string => typeof v === 'string' && /^[0-9]{6}$/.test(v);
+/** 아직 들어갈 수 있는 코드(SQL 조건): 방의 수명과 같은 6시간. */
+const OPEN = `rooms.created_at > now() - interval '6 hours'`;
 
 /**
  * 방 찾기(GET /api/room?code= — 로그인 없이. 계정을 만들기 전에 끝난 방인지 알게): 코드 꼴 → 한도 → 표 → 방 서버.
@@ -41,7 +39,7 @@ const isCode = (v: unknown): v is string => typeof v === 'string' && /^[0-9]{6}$
  * (서버끼리만 오가고, peek으로는 방에 들어가지 못한다).
  */
 export async function findRoom(db: Db, server: RoomServer, code: string, ip: string, now: () => number = Date.now): Promise<Outcome<RoomAnswer>> {
-  if (!isCode(code)) return { ok: true, value: {} };
+  if (!isRoomCode(code)) return { ok: true, value: {} };
   if (await hit(db, 'roomFind', ip)) return limited('roomFind');
   const host = await hostOf(db, code);
   const alive = host && (await server.peek(await ticketFor(server, host, code, 'peek', now())));
@@ -78,9 +76,9 @@ export async function enterRoom(
     value: { code: to, url: server.url, ticket: await ticketFor(server, player, to, use, now()) },
   });
   if (code === null) return pass(await addRoom(db, player.playerId, pick), 'create');
-  const host = await hostOf(db, code);
-  if (!host) return { ok: true, value: {} };
-  return pass(code, host.playerId === player.playerId ? 'create' : 'join');
+  const hostId = await openRoom(db, code, player.playerId);
+  if (hostId === undefined) return { ok: true, value: {} };
+  return pass(code, hostId === player.playerId ? 'create' : 'join');
 }
 
 /** 몸통이 바라는 방: `{ code }`면 그 코드, `{ create: true }`면 null(새 방), 그 밖은 undefined. */
@@ -88,7 +86,7 @@ function wantedCode(body: unknown): string | null | undefined {
   if (!isRecord(body)) return undefined;
   const { create, code } = body;
   if (create === true && code === undefined) return null;
-  return create === undefined && isCode(code) ? code : undefined;
+  return create === undefined && isRoomCode(code) ? code : undefined;
 }
 
 /** 새 코드를 뽑아 적는다. 48시간 안에 쓴 코드는 다시 쓰지 않는다(옛 초대 링크가 남의 방으로 이어지지 않게). */
@@ -106,32 +104,47 @@ async function addRoom(db: Db, hostId: number, pick: () => number): Promise<stri
   throw new Error(`방 코드를 뽑지 못했다(${DRAWS}번 모두 겹침)`);
 }
 
-/** 그 코드의 방을 만든 사람. 방의 수명(6시간)이 지난 코드는 없는 방이다. */
+/** 그 코드의 방을 만든 사람. 없거나 끝난 코드면 undefined. */
 async function hostOf(db: Db, code: string): Promise<Player | undefined> {
   const [row] = await db.query<{ id: number; nickname: string }>(
-    `SELECT p.id, p.nickname FROM rooms r JOIN players p ON p.id = r.host_id
-     WHERE r.code = $1 AND r.created_at > now() - interval '6 hours'`,
+    `SELECT p.id, p.nickname FROM rooms JOIN players p ON p.id = rooms.host_id WHERE rooms.code = $1 AND ${OPEN}`,
     [code],
   );
   return row && { playerId: row.id, nickname: row.nickname };
+}
+
+/**
+ * 들어갈 방을 만든 사람의 번호(없거나 끝난 코드면 undefined). 만든 사람이 온 것이면 6시간을 지금부터 다시 센다 — 닫힌 방이 이때 새로 열리면
+ * 그 방의 수명도 지금부터라, 그대로 두면 방장이 앉아 있는데 초대 코드가 먼저 끝난다. 같은 문장의 SELECT는 고치기 전 줄을 본다.
+ */
+async function openRoom(db: Db, code: string, playerId: number): Promise<number | undefined> {
+  const [row] = await db.query<{ host_id: number }>(
+    `WITH mine AS (UPDATE rooms SET created_at = now() WHERE code = $1 AND host_id = $2 AND ${OPEN})
+     SELECT host_id FROM rooms WHERE code = $1 AND ${OPEN}`,
+    [code, playerId],
+  );
+  return row?.host_id;
 }
 
 const ticketFor = ({ secret }: RoomServer, who: Player, code: string, use: Ticket['use'], now: number): Promise<string> =>
   signTicket({ v: 1, aud: 'room', id: who.playerId, nick: who.nickname, code, use, iat: now, exp: now + TICKET_LIFE_MS }, secret);
 
 /**
- * 진짜 방 서버에 묻는 RoomServer.peek: 소켓 주소를 http(s)로 바꿔 GET /peek. 200이면 있음, 404면 없음, 그 밖(오류 · 끊김 · 제한 시간)은 모름.
- * 오류 문장에 입장권이 든 주소가 실릴 수 있어 로그에 남기지 않는다.
+ * 진짜 방 서버에 묻는 RoomServer.peek: 소켓 주소를 http(s)로 바꿔 GET /peek. 200이면 있음, 410이면 없음, 그 밖은 모름 — 404는 문(Pages)만 있고
+ * 방 서버가 이어지지 않았을 때도 와서 「없음」으로 읽지 않는다. 모르면 상태나 오류 이름을 로그에 한 줄 남긴다: 두 서버의 비밀값이 어긋나도(401)
+ * 답은 정상과 같아 로그로만 알 수 있다. 오류 문장은 남기지 않는다(입장권이 든 주소가 실릴 수 있다).
  */
 export function peekRoom(url: string, fetchFn: typeof fetch = (...a) => fetch(...a), timeoutMs = PEEK_TIMEOUT_MS): RoomServer['peek'] {
   const base = url.replace(/^ws/, 'http');
+  const unknown = (why: number | string): undefined => void console.error(`[api/room] 방 서버 확인 실패: ${why}`);
   return async (ticket) => {
     try {
-      const res = await fetchFn(`${base}/peek?ticket=${ticket}`, { signal: AbortSignal.timeout(timeoutMs) });
+      // 다른 주소로 넘기는 답은 따라가지 않는다(입장권을 싣고 가지 않게)
+      const res = await fetchFn(`${base}/peek?ticket=${ticket}`, { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
       await res.body?.cancel(); // 상태만 본다
-      return res.status === 200 ? true : res.status === 404 ? false : undefined;
-    } catch {
-      return undefined;
+      return res.status === 200 ? true : res.status === 410 ? false : unknown(res.status);
+    } catch (e) {
+      return unknown(e instanceof Error ? e.name : typeof e);
     }
   };
 }

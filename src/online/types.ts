@@ -159,7 +159,7 @@ export interface RoomEntry {
   ticket: string;
 }
 
-/** POST /api/room의 답 — 없거나 만든 지 6시간이 넘은 방이면 빈 답. 그보다 먼저 닫힌 방은 소켓을 열 때 방 서버가 알린다. */
+/** POST /api/room의 답 — 없거나 끝난 코드(만든 사람이 마지막으로 들어온 지 6시간)면 빈 답. 그보다 먼저 닫힌 방은 소켓을 열 때 방 서버가 알린다. */
 export type RoomEntryAnswer = RoomEntry | { ticket?: undefined };
 
 /** 로그아웃(POST /api/logout) · 계정 지우기(DELETE /api/me)의 답. */

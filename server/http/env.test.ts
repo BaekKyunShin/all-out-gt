@@ -68,7 +68,19 @@ describe('방 서버 설정(ROOM_URL · ROOM_SECRET · ROOM_OFF)', () => {
   it('주소와 32자 이상의 비밀값이 있으면 방 서버 — 주소 끝의 /는 뗀다', () => {
     expect(of({ ROOM_URL, ROOM_SECRET }).room).toEqual({ url: ROOM_URL, secret: ROOM_SECRET, peek: expect.any(Function) });
     expect(of({ ROOM_URL: `${ROOM_URL}/`, ROOM_SECRET }).room?.url).toBe(ROOM_URL);
-    expect(of({ ROOM_URL: 'ws://localhost:8787/room-ws/', ROOM_SECRET }).room?.url).toBe('ws://localhost:8787/room-ws');
+    // 암호화하지 않는 주소는 이 컴퓨터만
+    for (const url of ['ws://localhost:8787/room-ws', 'ws://127.0.0.1:8787']) expect(of({ ROOM_URL: `${url}/`, ROOM_SECRET }).room?.url).toBe(url);
+  });
+
+  it('방이 살아 있는지는 ROOM_URL의 방 서버에 묻는다', async () => {
+    const f = vi.fn(async (_url: unknown) => new Response(null, { status: 410 }));
+    vi.stubGlobal('fetch', f);
+    try {
+      expect(await of({ ROOM_URL, ROOM_SECRET }).room!.peek('a.b')).toBe(false);
+      expect(f.mock.calls.map(([url]) => String(url))).toEqual(['https://all-out-gt-room.pages.dev/peek?ticket=a.b']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('ROOM_OFF=1이면 방 서버 없음(일부러 끈 것이라 까닭도 없다), 비었거나 0이면 켜짐', () => {
@@ -84,7 +96,11 @@ describe('방 서버 설정(ROOM_URL · ROOM_SECRET · ROOM_OFF)', () => {
     ['ROOM_URL이 소켓 주소가 아님', { ROOM_URL: 'https://all-out-gt-room.pages.dev', ROOM_SECRET }, 'ROOM_URL'],
     ['ROOM_URL이 주소가 아님', { ROOM_URL: 'all-out-gt-room.pages.dev', ROOM_SECRET }, 'ROOM_URL'],
     ['ROOM_URL에 물음표 뒤가 있음', { ROOM_URL: `${ROOM_URL}/?a=1`, ROOM_SECRET }, 'ROOM_URL'],
+    ['ROOM_URL이 암호화하지 않는 바깥 주소', { ROOM_URL: 'ws://all-out-gt-room.pages.dev', ROOM_SECRET }, 'ROOM_URL'],
+    ['ROOM_URL이 localhost로 시작하는 바깥 주소', { ROOM_URL: 'ws://localhost.example', ROOM_SECRET }, 'ROOM_URL'],
     ['ROOM_SECRET 없음', { ROOM_URL }, 'ROOM_SECRET'],
+    ['ROOM_SECRET 끝에 줄바꿈(붙여 넣다 딸려 온 것 — 방 서버의 값과 어긋난다)', { ROOM_URL, ROOM_SECRET: `${ROOM_SECRET}\n` }, 'ROOM_SECRET'],
+    ['ROOM_SECRET 앞에 빈칸', { ROOM_URL, ROOM_SECRET: ` ${ROOM_SECRET}` }, 'ROOM_SECRET'],
     ['ROOM_SECRET이 31자', { ROOM_URL, ROOM_SECRET: ROOM_SECRET.slice(1) }, 'ROOM_SECRET'],
     ['ROOM_OFF가 모르는 값(끄려던 것일 수 있다)', { ROOM_URL, ROOM_SECRET, ROOM_OFF: 'true' }, 'ROOM_OFF'],
   ])('%s → 방 서버만 없음 + 까닭(비밀값은 싣지 않는다), 나머지 준비물은 그대로', (_, env, name) => {

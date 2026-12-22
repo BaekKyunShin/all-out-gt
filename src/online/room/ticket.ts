@@ -22,11 +22,12 @@ export interface Ticket {
   exp: number;
 }
 
-/** 입장권의 수명 상한(ms). */
-const LIFE_MAX = 60_000;
+/** 입장권의 수명(ms) — 발급하는 쪽이 쓰는 값이자 받는 쪽의 상한. */
+export const TICKET_LIFE_MS = 60_000;
 /** 발급한 서버의 시계가 앞서 있어도 봐주는 만큼(ms). */
 const SKEW = 5000;
-const SECRET_MIN = 32;
+/** 비밀값의 최소 길이(글자). */
+export const ROOM_SECRET_MIN = 32;
 /** 입장권 글의 상한(글자). 칸이 모두 가장 길어도 312자다. */
 const RAW_MAX = 512;
 const USES: readonly Ticket['use'][] = ['create', 'join', 'peek'];
@@ -54,7 +55,7 @@ const LEN_32 = 43;
 const read32 = (text: string): Uint8Array<ArrayBuffer> | undefined => (text.length === LEN_32 ? fromBase64Url(text) : undefined);
 
 /** 쓸 수 있는 비밀값인가. 환경 변수가 빠져 undefined나 빈 글로 와도 「통과」가 되지 않게 확인하는 쪽도 본다. */
-const isSecret = (secret: string | undefined): secret is string => typeof secret === 'string' && secret.length >= SECRET_MIN;
+const isSecret = (secret: string | undefined): secret is string => typeof secret === 'string' && secret.length >= ROOM_SECRET_MIN;
 
 const hmacKey = (secret: string, use: 'sign' | 'verify') =>
   crypto.subtle.importKey('raw', utf8.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [use]);
@@ -62,19 +63,20 @@ const hmacKey = (secret: string, use: 'sign' | 'verify') =>
 const isInt = (v: unknown, min: number): v is number => Number.isSafeInteger(v) && (v as number) >= min;
 /** 가입한 이름이라 길이만 본다: 규칙(욕설 목록 등)이 나중에 바뀌어도 이미 있는 선수가 막히지 않게. */
 const isNick = (v: unknown): v is string => typeof v === 'string' && v !== '' && [...v].length <= NICK_MAX;
-const isCode = (v: unknown): v is string => typeof v === 'string' && /^[0-9]{6}$/.test(v);
+/** 방 코드의 꼴: 숫자 여섯 자리 글자(앞의 0을 살린다). */
+export const isRoomCode = (v: unknown): v is string => typeof v === 'string' && /^[0-9]{6}$/.test(v);
 
 /** 아는 칸만 담은 새 입장권. 칸이나 수명이 틀리면 undefined. 발급과 확인이 같은 눈으로 본다. */
 function readTicket(v: unknown): Ticket | undefined {
   if (!isRecord(v) || v.v !== 1 || v.aud !== 'room') return undefined;
   const { id, nick, code, use, iat, exp } = v;
-  if (!isInt(id, 1) || !isNick(nick) || !isCode(code) || !isIn(USES, use) || !isInt(iat, 0) || !isInt(exp, 0)) return undefined;
-  return exp > iat && exp - iat <= LIFE_MAX ? { v: 1, aud: 'room', id, nick, code, use, iat, exp } : undefined;
+  if (!isInt(id, 1) || !isNick(nick) || !isRoomCode(code) || !isIn(USES, use) || !isInt(iat, 0) || !isInt(exp, 0)) return undefined;
+  return exp > iat && exp - iat <= TICKET_LIFE_MS ? { v: 1, aud: 'room', id, nick, code, use, iat, exp } : undefined;
 }
 
 /** 입장권에 서명한다: base64url(JSON) + '.' + base64url(그 글의 HMAC-SHA256). 비밀값이 짧거나 방이 거절할 입장권이면 던진다. */
 export async function signTicket(t: Ticket, secret: string): Promise<string> {
-  if (!isSecret(secret)) throw new Error(`방 비밀값은 ${SECRET_MIN}자 이상이어야 한다`);
+  if (!isSecret(secret)) throw new Error(`방 비밀값은 ${ROOM_SECRET_MIN}자 이상이어야 한다`);
   const ticket = readTicket(t);
   if (!ticket) throw new Error('발급할 수 없는 입장권(칸이나 수명이 틀림)');
   const body = toBase64Url(utf8.encode(JSON.stringify(ticket)));
