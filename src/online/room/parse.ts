@@ -5,7 +5,7 @@ import type { CarPick } from './state';
 
 /**
  * 방이 받는 글자 메시지 검사(방 서버 · 개발용 서버가 규칙에 넘기기 전에 본다).
- * 방은 게임을 모른다: 트랙 · 차 · 날씨 id가 실제로 있는지는 보지 않고 길이만 본다(게임을 배포해도 방 서버를 건드리지 않게 — 설계 4-1).
+ * 방은 게임을 모른다: 트랙 · 차 · 날씨 id가 실제로 있는지는 보지 않고 글자와 길이만 본다(게임을 배포해도 방 서버를 건드리지 않게 — 설계 4-1).
  */
 
 /** 메시지 하나의 상한(UTF-8 바이트, 설계 4-5). */
@@ -15,7 +15,9 @@ export const LAPS_MAX = 5;
 /** 채팅 한 줄의 상한(글자 = 코드 포인트). */
 export const CHAT_MAX = 60;
 
-/** 트랙 · 시간대 · 날씨 · 등급 id의 상한(글자). */
+/** id에 쓰는 글자. 방은 id를 그대로 모두에게 보낸다 → 태그나 차례를 뒤집는 글자가 남의 화면까지 가지 않게. */
+const ID = /^[A-Za-z0-9._-]+$/;
+/** 트랙 · 시간대 · 날씨 · 등급 id(와 게임 버전 · 창 번호)의 상한(글자). */
 const ID_MAX = 24;
 /** 차 id는 더 길다(지금 가장 긴 것이 mercedes-amg-gt-black-series, 28자). */
 const CAR_ID_MAX = 32;
@@ -39,8 +41,10 @@ export function fits(text: string): boolean {
 }
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
-export const isId = (v: unknown): v is string => isText(v, ID_MAX);
-const isCarId = (v: unknown): v is string => isText(v, CAR_ID_MAX);
+/** 게임 버전 · 창 번호: 같은지만 견주는 값이라 글자는 가리지 않는다. */
+export const isShort = (v: unknown): v is string => isText(v, ID_MAX);
+const isId = (v: unknown): v is string => isShort(v) && ID.test(v);
+const isCarId = (v: unknown): v is string => isText(v, CAR_ID_MAX) && ID.test(v);
 const isClass = (v: unknown): v is string | null => v === null || isId(v);
 /** min 이상 max 이하의 유한한 수. */
 const isWithin = (v: unknown, min: number, max: number): v is number => isNum(v) && v >= min && v <= max;

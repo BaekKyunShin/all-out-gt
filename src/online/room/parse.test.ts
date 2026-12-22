@@ -179,8 +179,16 @@ describe('칸마다의 범위', () => {
     }
   });
 
-  it('게임의 차 · 트랙 · 시간대 · 날씨 id는 모두 길이 안이다(넘는 id가 생기면 방에서만 조용히 막힌다)', () => {
-    for (const { id } of CARS) expect(parse({ ...GOOD.car, carId: id }), id).toBeDefined();
+  it.each(['<img src=x onerror=1>', 'car a', 'car/../a', '차', 'a\u202eb', 'a\n', '"', ''])('id에는 영문 · 숫자 · . _ - 만 받는다: %j', (id) => {
+    for (const key of ['carId', 'carClass']) expect(parse({ ...GOOD.car, [key]: id }), key).toBeUndefined();
+    for (const key of ['trackId', 'timeOfDay', 'weather', 'carClass']) expect(parse({ t: 'config', config: { ...CONFIG, [key]: id } }), key).toBeUndefined();
+  });
+
+  it('게임의 차 · 트랙 · 시간대 · 날씨 · 등급 id는 모두 지난다(막히는 id가 생기면 방에서만 조용히 안 된다)', () => {
+    for (const { id, carClass } of CARS) {
+      expect(parse({ ...GOOD.car, carId: id, carClass }), id).toBeDefined();
+      expect(parse({ t: 'config', config: { ...CONFIG, carClass } }), carClass).toBeDefined();
+    }
     for (const { id } of TRACKS) expect(parse({ t: 'config', config: { ...CONFIG, trackId: id } }), id).toBeDefined();
     for (const timeOfDay of TIMES_OF_DAY) expect(parse({ t: 'config', config: { ...CONFIG, timeOfDay } }), timeOfDay).toBeDefined();
     for (const weather of WEATHERS) expect(parse({ t: 'config', config: { ...CONFIG, weather } }), weather).toBeDefined();

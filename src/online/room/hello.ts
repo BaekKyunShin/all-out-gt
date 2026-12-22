@@ -1,5 +1,5 @@
 import { isNum, isRecord, parseJson } from '../json';
-import { fits, isId, parseCar, parseConfig } from './parse';
+import { fits, isShort, parseCar, parseConfig } from './parse';
 import { ROOM_PROTOCOL } from './protocol';
 import type { RoomConfig } from './protocol';
 import type { CarPick } from './state';
@@ -36,7 +36,7 @@ export function readHello(text: string): Hello | 'version' | undefined {
   const car = parseCar(h.car);
   const config = parseConfig(h.config);
   const { v, build, win, again } = h;
-  return isId(build) && car && config && isId(win) && typeof again === 'boolean' ? { v, build, car, config, win, again } : undefined;
+  return isShort(build) && car && config && isShort(win) && typeof again === 'boolean' ? { v, build, car, config, win, again } : undefined;
 }
 
 /** 입장권으로 들어가는 소켓 주소. url은 입장권 답의 것(끝에 / 없음). */
