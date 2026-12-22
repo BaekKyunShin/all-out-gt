@@ -527,31 +527,40 @@ describe('내 차', () => {
 });
 
 describe('자리 비움', () => {
-  it('불러오기의 시작과 끝은 바로, 퍼센트는 2초에 한 번만 알린다', async () => {
+  it('불러오기의 시작 · 퍼센트 · 끝을 알리고, 그대로면 다시 알리지 않는다', async () => {
     const b = bench();
     await b.stand();
-    b.link.setLoading(true, 0);
-    for (let k = 1; k <= 45; k++) {
-      await b.clock.pass(100);
-      b.link.setLoading(true, k * 1.5);
-    }
+    for (const pct of [undefined, undefined, 10, 10.4, 62]) b.link.setLoading(true, pct);
+    b.link.setLoading(true);
     b.link.setLoading(false);
     b.link.setLoading(false);
     expect(b.socket.said).toEqual([
-      { t: 'away', what: 'loading', pct: 0 }, { t: 'away', what: 'loading', pct: 30 }, { t: 'away', what: 'loading', pct: 60 }, { t: 'away', what: null },
+      { t: 'away', what: 'loading' }, { t: 'away', what: 'loading', pct: 10 }, { t: 'away', what: 'loading', pct: 62 }, { t: 'away', what: 'loading' }, { t: 'away', what: null },
     ]);
   });
 
-  it('숫자가 그대로면 다시 알리지 않고, 다 받기 전에는 100이라 하지 않는다', async () => {
+  it('매 프레임 불러도 다른 말이 나갈 자리를 남기고, 더 부르지 않아도 마지막 퍼센트가 간다', async () => {
     const b = bench();
     await b.stand();
-    b.link.setLoading(true);
-    b.link.setLoading(true);
-    await b.clock.pass(3000);
-    b.link.setLoading(true, 99.6);
-    await b.clock.pass(3000);
-    b.link.setLoading(true, 99.9);
-    expect(b.socket.said).toEqual([{ t: 'away', what: 'loading' }, { t: 'away', what: 'loading', pct: 99 }]);
+    for (let k = 0; k <= 580; k++) {
+      b.link.setLoading(true, k / 10);
+      await b.clock.pass(1000 / 60);
+    }
+    const told = b.socket.said;
+    expect(told.length).toBeLessThan(20);
+    expect(told.at(-1)).not.toMatchObject({ pct: 58 }); // 마지막 값은 아직 자리를 기다린다
+    expect(b.link.send({ t: 'chat', text: 'ㄱㄱ' })).toBe(true);
+    await b.clock.pass(5000);
+    expect(b.socket.said.slice(told.length)).toEqual([{ t: 'chat', text: 'ㄱㄱ' }, { t: 'away', what: 'loading', pct: 58 }]);
+  });
+
+  it('퍼센트는 방이 받는 0~99의 정수로 고친다: 다 받기 전에는 100이 아니고, 셈할 수 없으면 모르는 것이다', async () => {
+    for (const [pct, sent] of [[99.6, 99], [100, 99], [101, 99], [-0.5, 0], [0, 0], [NaN, undefined], [Infinity, undefined]] as const) {
+      const b = bench();
+      await b.stand();
+      b.link.setLoading(true, pct);
+      expect(b.socket.said, `${pct}`).toStrictEqual([{ t: 'away', what: 'loading', ...(sent === undefined ? {} : { pct: sent }) }]);
+    }
   });
 
   it('차고에 있는 동안은 불러오는 중이어도 차고이고, 나오면 불러오는 중이 보인다', async () => {

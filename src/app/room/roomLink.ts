@@ -1,9 +1,10 @@
+import { clamp } from '../../core/math';
 import { carById, CARS } from '../../data/cars';
 import { trackById, TRACKS } from '../../data/tracks';
 import type { AccountState } from '../../online/account';
 import type { Api } from '../../online/api';
 import { RoomClient } from '../../online/room/client';
-import type { RoomClientDeps, RoomNews, RoomSay, RoomState } from '../../online/room/client';
+import type { LinkState, RoomClientDeps, RoomEnd, RoomNews, RoomSay, RoomState } from '../../online/room/client';
 import { call, listen, tell } from '../../online/room/listeners';
 import type { Away, RoomConfig } from '../../online/room/protocol';
 import type { CarPick } from '../../online/room/state';
@@ -13,6 +14,8 @@ import type { SaveData, SaveStore } from '../../save/store';
 
 /** 화면이 보는 방 연결. link가 off면 끝난 것이고 why가 까닭이다(문구는 화면이 고른다). 끝날 때 보던 방은 room에 남는다. */
 export interface RoomLinkView extends RoomState {
+  /** 나가면 모습이 null이 되므로 까닭에 left는 없다. */
+  link: Exclude<LinkState, { at: 'off' }> | { at: 'off'; why: Exclude<RoomEnd, 'left'>; retryAfterSec?: number };
   /** 방의 코드. 새 방이면 들어가고 나서 안다(그 전에는 null). */
   code: string | null;
 }
@@ -32,8 +35,6 @@ const BROWSER: RoomIo = {
 
 /** 새 방의 랩 수. */
 const LAPS = 2;
-/** 불러오는 퍼센트를 알리는 간격. 더 자주 보내면 출발과 채팅이 나갈 자리를 먹는다. */
-const PCT_MS = 2000;
 
 /**
  * 게임이 쥐는 방 연결 하나(App에 산다 — 화면이 바뀌어도 끊기지 않는다). 방에 들어갈 때마다 RoomClient를 새로 만들고, 로그인 · 저장된 차 · 자리 비움을
@@ -56,9 +57,9 @@ export class RoomLink {
   private loading = false;
   private pct: number | undefined;
   private visible = true;
-  /** 지금 방에 마지막으로 알린 차와 자리 비움(at = 알린 때). */
+  /** 지금 방에 마지막으로 알린 차와 자리 비움. */
   private car: CarPick | null = null;
-  private told: { what: Away; pct?: number | undefined; at: number } = { what: null, at: 0 };
+  private told: { what: Away; pct?: number | undefined } = { what: null };
 
   constructor(api: RoomLink['api'], account: RoomLink['account'], save: RoomLink['save'], io: RoomIo = BROWSER) {
     this.api = api;
@@ -108,10 +109,10 @@ export class RoomLink {
     const { last } = this.save.data;
     this.id = id;
     this.car = carOf(last);
-    this.told = { what: null, at: 0 };
+    this.told = { what: null };
     const room = new RoomClient({ ...this.io, want, build: ROOM_BUILD, car: this.car, config: configOf(last), enter: (to) => this.ticket(to, id) });
     this.room = room;
-    room.subscribe((state) => this.show({ ...state, code: state.room?.code ?? code }));
+    room.subscribe((state) => this.show({ ...state, code: state.room?.code ?? code } as RoomLinkView)); // left는 오지 않는다: leave 뒤로는 알리지 않는다
     room.on((news) => tell(this.hearers, news));
     this.tellAway();
     if (!this.visible) room.send({ t: 'visible', on: false });
@@ -127,7 +128,7 @@ export class RoomLink {
 
   /** 로그아웃했거나 계정이 바뀌었다(다른 탭 포함). 그쳤어도 끊김이면 옛 계정의 자리로 다시 이을 수 있으므로 끝낸다. */
   private accountChanged(id: number | undefined): void {
-    if (!this.room || !this.current || id === this.id) return;
+    if (!this.current || id === this.id) return;
     const { link } = this.current;
     if (link.at === 'off' && link.why !== 'offline') return;
     this.drop();
@@ -184,10 +185,11 @@ export class RoomLink {
     this.tellAway();
   }
 
-  /** 트랙이나 차를 받는 중인가. 퍼센트(모르면 비운다)는 바뀔 때마다 불러도 된다. */
+  /** 트랙이나 차를 받는 중인가. 퍼센트(모르면 비운다)는 매 프레임 불러도 된다: 정수가 바뀔 때만 맡기고, 보내는 속도는 RoomClient가 맞춘다. */
   setLoading(on: boolean, pct?: number): void {
     this.loading = on;
-    this.pct = pct === undefined ? undefined : Math.floor(pct); // 다 받기 전에는 100%가 아니다
+    // 방은 0~100의 정수가 아니면 메시지를 통째로 버린다. 다 받기 전에는 100%가 아니다
+    this.pct = pct === undefined || !Number.isFinite(pct) ? undefined : clamp(Math.floor(pct), 0, 99);
     this.tellAway();
   }
 
@@ -209,9 +211,8 @@ export class RoomLink {
     const { told } = this;
     const what = this.garage ? 'garage' : this.loading ? 'loading' : null;
     const pct = what === 'loading' ? this.pct : undefined;
-    const at = this.io.now();
-    if (what === told.what && (pct === undefined || pct === told.pct || at - told.at < PCT_MS)) return;
-    this.told = { what, pct, at };
+    if (what === told.what && pct === told.pct) return;
+    this.told = { what, pct };
     this.room.send({ t: 'away', what, pct });
   }
 }

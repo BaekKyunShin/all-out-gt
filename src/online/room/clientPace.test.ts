@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { RoomClient } from './client';
-import type { RoomSocket } from './client';
+import { HostWire } from './clientTestKit';
 import { readHello } from './hello';
 import type { RoomView } from './protocol';
 import { BUDGET, RoomHost } from './roomHost';
-import type { HostSocket } from './roomHost';
 import { CONFIG, SEC, T0 } from './roomTestKit';
-import type { Conn, RoomCore } from './state';
+import type { RoomCore } from './state';
 
 /** 방 클라이언트를 진짜 방 운전기에 붙여, 사람이 빠르게 눌러도 방의 한도에 걸리지 않고 마지막 값으로 맞춰지는지 본다. */
 
@@ -14,46 +13,6 @@ const CODE = '482913';
 const HOST = 1, GUEST = 2;
 const PICK = { carId: 'car-a', paint: null, carClass: 'S' };
 const carAt = (k: number) => ({ t: 'car', carId: `car-${k}`, paint: null, carClass: 'S' }) as const;
-
-/** 두 끝을 잇는 줄. 가는 데 `lag()`ms가 걸리고, 보낸 차례대로 닿는다. */
-class Wire implements RoomSocket {
-  binaryType = 'blob';
-  bufferedAmount = 0;
-  readyState = 0;
-  code: number | null = null;
-  readonly host: HostSocket;
-  private readonly listeners: Record<string, ((e: never) => void)[]> = {};
-  private readonly up: (data: string) => void;
-
-  constructor(up: (data: string) => void, down: (fn: () => void) => void) {
-    this.up = up;
-    let held: Conn | null = null;
-    this.host = {
-      send: (data) => down(() => this.fire('message', { data })),
-      close: (code) => down(() => {
-        this.code = code;
-        this.readyState = 3;
-        this.fire('close', { code });
-      }),
-      pingedAt: null,
-      get attachment(): unknown { return held; },
-      set attachment(conn: Conn | null) { held = conn; },
-    };
-  }
-  addEventListener(type: string, fn: (e: never) => void): void {
-    (this.listeners[type] ??= []).push(fn);
-  }
-  send(data: string | Uint8Array): void {
-    if (typeof data === 'string') this.up(data);
-  }
-  close(): void {
-    this.readyState = 2;
-  }
-  private fire(type: string, e: object): void {
-    if (type === 'message') this.readyState = 1;
-    for (const fn of this.listeners[type] ?? []) fn(e as never);
-  }
-}
 
 /** 진짜 방 하나와 거기 들어온 클라이언트들. 모두 한 시계로 돈다. */
 function world() {
@@ -68,21 +27,21 @@ function world() {
     jobs.add(job);
     return () => void jobs.delete(job);
   };
-  const wires: Wire[] = [];
+  const wires: HostWire[] = [];
   const host = new RoomHost({
     load: () => core, save: (c) => { core = c; }, wipe: () => { core = null; }, wake: () => {},
     sockets: () => wires.filter((w) => w.code === null).map((w) => w.host),
     now: () => T0 + now, seed: () => 7, budget: () => BUDGET.open,
   });
 
-  async function enter(id: number): Promise<{ client: RoomClient; wire: Wire; room: () => RoomView }> {
+  async function enter(id: number): Promise<{ client: RoomClient; wire: HostWire; room: () => RoomView }> {
     const use = id === HOST ? 'create' : 'join';
     const client = new RoomClient({
       want: { create: true }, build: '3.1', car: PICK, config: CONFIG,
       enter: async () => ({ ok: true, value: { code: CODE, url: 'wss://room.test', ticket: 'x' } }),
       open: (url) => {
         const n = ++serial;
-        const wire: Wire = new Wire((data) => void later(() => {
+        const wire: HostWire = new HostWire((data) => void later(() => {
           if (data !== 'p') landed.push(now);
           host.message(wire.host, data);
         }, Math.max(20, stuckUntil - now)), (fn) => void later(fn, 20));

@@ -1,7 +1,9 @@
 import type { RoomSocket } from './client';
 import type { ClientMsg, ServerMsg } from './protocol';
+import type { HostSocket } from './roomHost';
+import type { Conn } from './state';
 
-/** 방 클라이언트와 그것을 쥐는 쪽(RoomLink)의 시험 도구(시험에서만 가져온다): 가짜 소켓과 손으로 미는 시계. 진짜 시간은 기다리지 않는다. */
+/** 방 클라이언트와 그것을 쥐는 쪽(RoomLink)의 시험 도구(시험에서만 가져온다): 가짜 소켓, 진짜 방에 잇는 줄, 손으로 미는 시계. 진짜 시간은 기다리지 않는다. */
 
 export class FakeSocket implements RoomSocket {
   readonly url: URL;
@@ -54,6 +56,60 @@ export class FakeSocket implements RoomSocket {
   }
   get pings(): number {
     return this.sent.filter((s) => s === 'p').length;
+  }
+}
+
+/** 진짜 방 운전기(RoomHost)에 잇는 줄. 가는 말(up) · 오는 말(down) · 이쪽에서 닫힘(gone)이 언제 닿을지는 시험이 정한다. */
+export class HostWire implements RoomSocket {
+  binaryType = 'blob';
+  bufferedAmount = 0;
+  readyState = 0;
+  code: number | null = null;
+  readonly host: HostSocket;
+  private readonly listeners: Record<string, ((e: never) => void)[]> = {};
+  private readonly up: (data: string) => void;
+  private readonly gone: () => void;
+
+  constructor(up: (data: string) => void, down: (fn: () => void) => void, gone: () => void = () => {}) {
+    this.up = up;
+    this.gone = gone;
+    let held: Conn | null = null;
+    this.host = {
+      send: (data) => down(() => this.fire('message', { data })),
+      close: (code) => down(() => this.shut(code)),
+      pingedAt: null,
+      get attachment(): unknown { return held; },
+      set attachment(conn: Conn | null) { held = conn; },
+    };
+  }
+  addEventListener(type: string, fn: (e: never) => void): void {
+    (this.listeners[type] ??= []).push(fn);
+  }
+  send(data: string | Uint8Array): void {
+    if (typeof data === 'string' && this.readyState < 3) this.up(data);
+  }
+  close(): void {
+    if (this.readyState >= 2) return;
+    this.readyState = 2;
+    this.gone();
+  }
+  /** 인터넷이 끊긴다. */
+  cut(): void {
+    if (this.readyState === 3) return;
+    this.shut(1006);
+    this.gone();
+  }
+  private shut(code: number): void {
+    this.code = code;
+    this.readyState = 3;
+    this.fire('close', { code });
+  }
+  private fire(type: string, e: object): void {
+    if (type === 'message') {
+      if (this.readyState === 3) return;
+      if (this.readyState === 0) this.readyState = 1;
+    }
+    for (const fn of this.listeners[type] ?? []) fn(e as never);
   }
 }
 
