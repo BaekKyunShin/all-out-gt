@@ -119,6 +119,19 @@ async function readyRival(fetch = manualFetch()): Promise<RivalGhost> {
   return r;
 }
 
+/** 그 닉네임의 고정본 줄을 고른다: 기억에 없어 새로 묻게 되면 답하고 되살린다(준비까지 확인). 새로 물었는지 돌려준다. */
+async function pick(r: RivalGhost, f: ReturnType<typeof manualFetch>, nickname: string): Promise<boolean> {
+  const asked = f.fetch.mock.calls.length;
+  r.choose(choice({ nickname }));
+  const fetched = f.fetch.mock.calls.length > asked;
+  if (fetched) {
+    await f.calls.at(-1)!.reply(answer({ nickname }));
+    settle(r);
+  }
+  expect(r.view(), nickname).toMatchObject({ state: 'ready', choice: { nickname } });
+  return fetched;
+}
+
 afterEach(() => vi.restoreAllMocks());
 
 describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 되살린다', () => {
@@ -347,6 +360,44 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     expect(r.ready(course)!.entry).toBe(first);
     expect(r.frame(MENU_BUDGET_MS)).toBe(false);
     expect(advance).toHaveBeenCalledTimes(runs);
+  });
+
+  it('되살린 기록은 최근에 쓴 4개만 기억한다 — 다섯째를 되살리면 가장 오래 쓰지 않은 것을 버리고(지금 상대는 남는다), 버린 기록을 다시 고르면 다시 받아 되살린다', async () => {
+    const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    for (const n of ['r0', 'r1', 'r2', 'r3']) expect(await pick(r, f, n), n).toBe(true);
+    // r0을 다시 쓰면 가장 최근에 쓴 기록이 된다 — 다섯째 r4를 되살리면 가장 오래 쓰지 않은 r1을 버린다
+    expect(await pick(r, f, 'r0')).toBe(false);
+    expect(await pick(r, f, 'r4')).toBe(true);
+    const r4 = r.ready(course)!.entry;
+    for (const n of ['r0', 'r2', 'r3', 'r4']) expect(await pick(r, f, n), n).toBe(false);
+    expect(r.ready(course)!.entry).toBe(r4);
+    const runs = advance.mock.calls.length;
+
+    expect(await pick(r, f, 'r1')).toBe(true);
+    expect(advance.mock.calls.length).toBeGreaterThan(runs);
+    // r1이 들어오며 이번엔 가장 오래 쓰지 않은 r0을 버렸다
+    expect(await pick(r, f, 'r0')).toBe(true);
+    expect(f.fetch).toHaveBeenCalledTimes(7);
+  });
+
+  it('되살릴 수 없음 표시는 되살린 기록이 넘쳐도 남는다 — 그 기록은 다시 묻지도 달리지도 않는다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    const off = fixture.lapMs + 1;
+    const broken = choice({ nickname: 'broken', lapMs: off });
+    r.choose(broken);
+    await f.calls[0]!.reply(answer({ nickname: 'broken', lapMs: off }));
+    settle(r);
+    expect(r.view()!.state).toBe('failed');
+    for (const n of ['r0', 'r1', 'r2', 'r3', 'r4']) expect(await pick(r, f, n), n).toBe(true);
+
+    r.choose(broken);
+    expect(r.view()!.state).toBe('failed');
+    expect(f.fetch).toHaveBeenCalledTimes(6);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('지금 상대를 받는 중에 다시 고르면 그대로 — 다시 묻지 않는다', () => {

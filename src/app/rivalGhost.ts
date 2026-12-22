@@ -37,11 +37,17 @@ const QUIET: readonly ApiFailure[] = ['offline', 'limited', 'auth'];
 const keyOf = (c: BoardCourse & { nickname: string }, lapMs: number): string => `${slotKey(c.trackId, c.surface)}|${nickKey(c.nickname)}|${lapMs}`;
 
 /**
+ * 되살린 기록(조작 기록 + 움직임 + 표지)을 몇 개까지 기억하나 — 페이지를 닫을 때까지 고른 사람마다 쌓이지 않게, 넘으면 가장 오래 쓰지 않은 것부터
+ * 버린다(버린 기록을 다시 고르면 다시 받아 되살린다). 되살릴 수 없음 표시는 작아서 모두 둔다(같은 기록을 다시 하지 않게).
+ */
+const KEEP = 4;
+
+/**
  * 고른 상대(남의 랭킹 줄) 하나의 기록을 받아 반투명한 차로 되살린다(설계 4-1, three 없음): 고르는 즉시 받기 시작하고(FetchRival — 마지막 선택의 답만
  * 쓰고 늦게 온 옛 답은 버린다), 받은 줄을 메모리 기록으로 바꿔 지금 트랙이 그 코스 트랙일 때만 frame이 예산만큼 다시 달린다(GhostRebuild — 트랙이 바뀌면
  * 놓고 돌아오면 처음부터, RebuildQueue와 같다).
- * 기록은 페이지 메모리에만 둔다(계정 사본에 쓰지 않는다): 받은 기록(열쇠 = 코스 · 닉네임 키 · 받은 랩)을 되살린 것과 되살릴 수 없는 것을 기억해,
- * 같은 상대·같은 랩을 다시 고르면 묻지도 달리지도 않는다. 랭킹 줄이 낡았으면(그사이 더 빨라짐) 서버가 준 새 기록이 그 선택의 상대이고 —
+ * 기록은 페이지 메모리에만 둔다(계정 사본에 쓰지 않는다): 받은 기록(열쇠 = 코스 · 닉네임 키 · 받은 랩)을 되살린 것(최근에 쓴 KEEP개)과 되살릴 수 없는
+ * 것을 기억해, 같은 상대·같은 랩을 다시 고르면 묻지도 달리지도 않는다. 랭킹 줄이 낡았으면(그사이 더 빨라짐) 서버가 준 새 기록이 그 선택의 상대이고 —
  * 열쇠는 받은 랩이라 그 낡은 줄을 다시 고르면 다시 묻되(어느 탭의 최고인지는 서버가 안다), 같은 기록이 오면 다시 달리지 않는다.
  * 못 받으면(끊김 · 서버 오류 · 한도 · 계정 다름 · 범위 밖 빈 답 · 로그인 전) 그 선택 동안 다시 묻지 않고, 다시 고르면 다시 묻는다. 콘솔 경고는 고칠 일
  * (서버 오류 · 계정 다름 등)만 한 줄 — 끊김 · 한도 · 로그인 풀림 · 빈 답은 흔한 일이라 화면만 알린다.
@@ -52,7 +58,7 @@ export class RivalGhost {
   private sel: Selection | undefined;
   private trackId = '';
   private track: Track | undefined;
-  /** 받은 기록(열쇠 keyOf — 받은 랩): 되살린 기록, 또는 되살릴 수 없는 기록('broken'). */
+  /** 받은 기록(열쇠 keyOf — 받은 랩): 되살린 기록, 또는 되살릴 수 없는 기록('broken'). 차례 = 쓴 차례(recall · remember가 맨 뒤로). */
   private readonly known = new Map<string, GhostEntry | 'broken'>();
   private readonly listeners = new Set<() => void>();
   private readonly fetchRival: FetchRival;
@@ -80,7 +86,7 @@ export class RivalGhost {
     }
     const sel: Selection = { choice: c, state: 'loading' };
     this.sel = sel;
-    const got = this.known.get(keyOf(c, c.lapMs));
+    const got = this.recall(keyOf(c, c.lapMs));
     if (got) settle(sel, got);
     else this.ask(sel);
     this.notify();
@@ -114,7 +120,7 @@ export class RivalGhost {
       done = 'broken';
     }
     sel.rebuild = undefined;
-    this.known.set(keyOf(sel.choice, entry.lapMs), done);
+    this.remember(keyOf(sel.choice, entry.lapMs), done);
     settle(sel, done);
     this.notify();
     return true;
@@ -158,6 +164,27 @@ export class RivalGhost {
     }
   }
 
+  /** 기억한 결과(없으면 undefined). 되살린 기록이면 가장 최근에 쓴 것으로 옮긴다. */
+  private recall(key: string): GhostEntry | 'broken' | undefined {
+    const got = this.known.get(key);
+    if (got && got !== 'broken') {
+      this.known.delete(key);
+      this.known.set(key, got);
+    }
+    return got;
+  }
+
+  /**
+   * 되살리기 결과를 맨 뒤에 기억한다. 되살린 기록이 KEEP개를 넘으면 가장 오래 쓰지 않은 것부터 버린다 — 넣는 것은 늘 지금 상대의 되살리기라
+   * 지금 상대는 맨 뒤에 있어 버리지 않는다.
+   */
+  private remember(key: string, done: GhostEntry | 'broken'): void {
+    this.known.delete(key);
+    this.known.set(key, done);
+    const rebuilt = [...this.known].filter(([, v]) => v !== 'broken');
+    for (const [k] of rebuilt.slice(0, -KEEP)) this.known.delete(k);
+  }
+
   /** 받기를 시작한다(알림은 부르는 쪽 — 받을 수 없으면 바로 못 받음). */
   private ask(sel: Selection): void {
     let asked: Promise<ApiResult<RivalAnswer>> | undefined;
@@ -190,7 +217,7 @@ export class RivalGhost {
     const entry = row && entryOf(sel.choice, row);
     if (!entry) sel.state = 'failed';
     else {
-      const got = this.known.get(keyOf(sel.choice, entry.lapMs));
+      const got = this.recall(keyOf(sel.choice, entry.lapMs));
       if (got) settle(sel, got);
       else sel.entry = entry;
     }
