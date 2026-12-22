@@ -1,3 +1,5 @@
+import type { HoldNoteKind } from '../ui/copy';
+
 /**
  * 기록 도전 출발 전 「내 기록」 받기 — 이어서 그 칸의 코스 최고(조작 기록) 받기까지 합쳐(Game.holdStart) — 를 기다리는 가장 긴 시간(ms).
  * 받기 한 번의 요청 제한(REQUEST_TIMEOUT_MS 15초)보다 짧게 — 끊긴 망·멈춘 서버에서 신호등이 15초씩 서 있지 않게 — 그러나 느린 망에서도 받을 만큼:
@@ -51,10 +53,15 @@ export class RecordsWait {
   }
 }
 
-/** 신호등을 이만큼(ms) 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 한 줄 — 빠른 답(대개 1초 안)에는 아무것도 보이지 않게. */
+/** 신호등을 이만큼(ms) 넘게 붙잡으면 신호등 자리에 한 줄(HOLD_NOTE) — 빠른 답(대개 1초 안)에는 아무것도 보이지 않게. */
 export const HOLD_NOTE_MS = 1000;
 
-/** 붙잡기 안내 한 줄을 띄울지: 목표를 기다리는 붙잡기가 시작된 시각(since — 붙잡지 않으면 undefined)에서 HOLD_NOTE_MS가 지났나. */
-export function showsHoldNote(since: number | undefined, now: number): boolean {
-  return since !== undefined && now - since >= HOLD_NOTE_MS;
+/**
+ * 붙잡기 안내 한 줄에 띄울 글자(없으면 undefined): 목표를 기다리는 붙잡기가 시작된 시각(since — 붙잡지 않으면 undefined)에서 HOLD_NOTE_MS가 지났으면
+ * 지금 기다리는 것(waitingFor). 이미 뜬 글자(shown — 앞 프레임의 답)는 기다리는 것이 바뀌어도 풀릴 때까지 그대로 둔다 — 상대를 포기하고 내 기록을 마저
+ * 되살리는 짧은 사이에 글자가 바뀌었다 사라지지 않게(붙잡기 한 번에 한 문장).
+ */
+export function holdNoteFor(shown: HoldNoteKind | undefined, waitingFor: HoldNoteKind, since: number | undefined, now: number): HoldNoteKind | undefined {
+  if (since === undefined || now - since < HOLD_NOTE_MS) return undefined;
+  return shown ?? waitingFor;
 }

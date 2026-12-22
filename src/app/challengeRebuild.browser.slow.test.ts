@@ -443,21 +443,23 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
   const OTHER_CAR = `car=mazda-rx7&${COND}&cine=0`;
   const COURSE = { trackId: CHOICE.trackId, surface: CHOICE.surface };
 
-  /** 상대 받기(GET /api/board?rival=)는 release까지 붙잡는다. 코스 최고 받기(내 칸 최고의 조작 기록)는 hangCourse면 답하지 않는다. */
-  function heldRival(hangCourse = false): { release: () => void; asks: () => number } {
+  /** 상대 받기(GET /api/board?rival=)는 release까지, 코스 최고 받기(내 칸 최고의 조작 기록)는 hangCourse면 releaseCourse까지 붙잡는다. */
+  function heldRival(hangCourse = false): { release: () => void; releaseCourse: () => void; asks: () => number } {
     let release!: () => void;
     const answered = new Promise<void>((done) => (release = done));
+    let releaseCourse!: () => void;
+    const courseAnswered = new Promise<void>((done) => (releaseCourse = done));
     let asks = 0;
     const base = vi.mocked(window.fetch).getMockImplementation()!;
     vi.mocked(window.fetch).mockImplementation(async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-      if (hangCourse && url.pathname === '/api/records' && url.searchParams.has('track')) return new Promise<Response>(() => {});
+      if (hangCourse && url.pathname === '/api/records' && url.searchParams.has('track')) await courseAnswered;
       if (url.pathname !== '/api/board' || !url.searchParams.has('rival')) return base(input, init);
       asks++;
       await answered;
       return new Response(JSON.stringify(ANSWER), { status: 200, headers: { 'content-type': 'application/json' } });
     });
-    return { release, asks: () => asks };
+    return { release, releaseCourse, asks: () => asks };
   }
   const ghostLabel = (ui: HTMLElement): string => ui.querySelector('.hud-ghost')?.textContent ?? '';
   const targetLabel = (ui: HTMLElement): string => ui.querySelector('.hud-lap__split.is-best .hud-k')?.textContent ?? '';
@@ -577,6 +579,33 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     expect(g.challenge?.opponentName).toBe('rivalA');
     expect(g.introHold).toBe(false);
     expect(r.asks(), '같은 선택이라 다시 묻지 않았다').toBe(1);
+  });
+
+  it('상대를 포기한 뒤 내 칸 최고를 마저 되살리는 동안에도 안내는 「상대 기록을 불러오는 중」 그대로다가 출발한다(글자가 잠깐 바뀌지 않게)', { timeout: 300_000 }, async () => {
+    // 내 칸 최고의 조작 기록이 상한 직전에 온다 → 상대를 포기한 때 내 되살리기가 아직이라 조금 더 붙잡는다.
+    seedFull();
+    expect(new GhostStore(localStorage, KEY, new DeferredWriter(() => false)).applyServer([BARE_ROW])).toBe(true);
+    const r = heldRival(true);
+    const { a, g, ui } = open(`?mode=challenge&${OTHER_CAR}`);
+    g.rival.choose(CHOICE);
+    a.game.beginRace({ ...a.game.setup, kind: 'challenge' });
+    const notes: string[] = [];
+    // 붙잡은 시간(가짜 시계 — 첫 프레임이 0ms)
+    let waited = -100;
+    let afterGiveUp = 0;
+    const n = await frames(g, () => !g.targetHold, RECORDS_WAIT_MS / 100 + 100, () => {
+      waited += 100;
+      if (waited === RECORDS_WAIT_MS - 200) r.releaseCourse();
+      if (!g.targetHold) return;
+      if (waited >= RECORDS_WAIT_MS) afterGiveUp++;
+      if (!holdNote(ui).hidden && notes.at(-1) !== holdNote(ui).textContent) notes.push(holdNote(ui).textContent ?? '');
+    }, 5);
+    expect(g.targetHold, `프레임 ${n}개 뒤 풀었다`).toBe(false);
+    expect(afterGiveUp, '상대를 포기한 뒤에도 내 되살리기로 더 붙잡았다').toBeGreaterThan(0);
+    expect(notes).toEqual([HOLD_NOTE.rival]);
+    expect(holdNote(ui).hidden, '풀리면 한 줄이 사라진다').toBe(true);
+    expect(g.challenge?.opponentName, '상대 없이').toBeUndefined();
+    expect(g.challenge?.opponentEntry, '내 최고 기록과').toBe(a.records.current!.ghosts.slot('coast', 'dry')!.best);
   });
 
   it('메뉴: 고른 상대는 쉬는 프레임마다 메뉴 예산으로 되살리고 그 프레임엔 내 되살리기를 쉰다 — 되살리는 동안 성능 표본을 재지 않는다', { timeout: 300_000 }, async () => {
