@@ -145,7 +145,7 @@ describe('일시정지 — 지금 레이스 한 줄', () => {
     expect(race.getAttribute('role')).toBe('group');
     expect(race.getAttribute('aria-label')).toBe('지금 레이스');
     expect(m.texts('.mn-pause__race .k-cell__k')).toEqual(['순위', '랩', '최고 랩']);
-    expect(m.texts('.mn-pause__race .k-cell__v')).toEqual(['P3 / 8', '1 / 3', '1:27.276']);
+    expect(m.texts('.mn-pause__race .k-cell__v')).toEqual(['3위 / 8', '1 / 3', '1:27.276']);
     for (const v of m.$$('.mn-pause__race .k-cell__v')) {
       expect(getComputedStyle(v).fontFamily).toContain('Barlow Semi Condensed');
       expect(getComputedStyle(v).fontVariantNumeric).toContain('tabular-nums');

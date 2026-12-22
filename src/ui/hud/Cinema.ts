@@ -159,7 +159,7 @@ export class CinemaOverlay {
     this.caption.className = `cine-cap ${podium ? PLACE_CLASS[position - 1] : ''}`;
     this.caption.innerHTML =
       `<div class="cine-cap__kicker">FINISH</div>` +
-      `<div class="cine-cap__place"><span class="cine-cap__p">P</span>${position}<span class="cine-cap__of">/${total}</span>` +
+      `<div class="cine-cap__place">${position}<span class="cine-cap__unit">위</span><span class="cine-cap__of">/${total}</span>` +
       (podium ? `<span class="cine-cap__word">${PLACE_WORD[position - 1]}</span>` : '') +
       `</div>` +
       `<div class="cine-cap__time"><b>${timeText}</b>${bestText ? `<span>최고 랩 ${num(bestText)}</span>` : ''}</div>`;

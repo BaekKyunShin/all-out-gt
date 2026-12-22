@@ -2,7 +2,7 @@ import { HiddenSlot, TextSlot, h } from './dom';
 import type { HudState } from './types';
 
 /**
- * 오른쪽 위 순위 "P1 /8". 순위가 없으면(타임 트라이얼 등) 숨긴다.
+ * 오른쪽 위 순위 「1위 /8」. 순위가 없으면(타임 트라이얼 등) 숨긴다.
  * 순위가 바뀌면 숫자가 굴러 바뀌고 판이 번쩍인다(오르면 초록, 내리면 빨강).
  */
 export class PositionBadge {
@@ -21,9 +21,9 @@ export class PositionBadge {
     root.hidden = true;
     this.hidden = new HiddenSlot(root);
     this.flash = h('i', 'hud-pos__flash', root);
-    h('span', 'hud-pos__p hud-wide', root, 'P');
     this.valueEl = h('span', 'hud-pos__value hud-wide', root);
     this.value = new TextSlot(this.valueEl);
+    h('span', 'hud-pos__unit', root, '위');
     this.total = new TextSlot(h('span', 'hud-pos__total hud-num', root));
   }
 

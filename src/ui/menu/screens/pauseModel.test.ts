@@ -70,9 +70,9 @@ describe('withRetry — 기록 도전의 조작 안내에 「다시 시작」 �
 });
 
 describe('raceCells — 지금 레이스 한 줄(순위 · 랩 · 최고 랩)', () => {
-  it('순위는 P3 / 8, 랩은 1 / 3, 최고 랩은 랩 시간 표기', () => {
+  it('순위는 3위 / 8, 랩은 1 / 3, 최고 랩은 랩 시간 표기', () => {
     expect(raceCells({ position: 3, total: 8, lap: 1, laps: 3, bestLapMs: 87276 })).toEqual([
-      { k: '순위', v: 'P3 / 8' },
+      { k: '순위', v: '3위 / 8' },
       { k: '랩', v: '1 / 3' },
       { k: '최고 랩', v: '1:27.276' },
     ]);

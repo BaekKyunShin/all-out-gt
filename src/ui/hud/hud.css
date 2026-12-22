@@ -49,7 +49,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 넓은 라틴 글자: 순위(P3)·알림 낱말. */
+/* 넓은 라틴 글자: 순위 숫자·알림 낱말. */
 .hud-wide {
   font-family: var(--font-wide);
   font-weight: 700;
@@ -314,24 +314,36 @@
   padding: calc(12 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u));
 }
 
-.hud-pos__p,
-.hud-pos__value {
-  font-size: calc(58 * var(--u));
-  line-height: 0.9;
-}
-
-.hud-pos__p {
-  color: var(--faint);
-}
-
 /*
- * 순위 숫자 칸: 폭을 가장 넓은 숫자(0·4, 0.76em)에 맞춰 고정하고 가운데에 놓는다 —
+ * 순위 숫자 칸: 폭을 가장 넓은 숫자(0·4, 0.76em)에 맞춰 고정한다 —
  * 넓은 글꼴은 1(0.49em)과 4(0.76em)의 폭이 달라 순위가 바뀔 때마다 배지가 출렁였다.
  * 글꼴의 폭 고정 숫자(tnum)는 1에 받침이 붙은 다른 글자라 쓰지 않는다.
+ * 숫자는 칸의 오른쪽에 붙인다(가운데면 좁은 1이 「1 위」로 벌어진다).
  */
 .hud-pos__value {
   min-width: 0.76em;
-  text-align: center;
+  font-size: calc(58 * var(--u));
+  line-height: 0.9;
+  text-align: right;
+}
+
+/*
+ * 순위의 「위」(배지 · 결과표 머리 — 결승 자막은 cinema.css의 .cine-cap__unit이 같은 꼴): 숫자보다 작게 같은 바닥선에, 숫자와 같은 색.
+ * 넓은 글꼴에는 한글이 없어 --font-ui로 쓴다. 한글은 바닥선보다 조금 내려앉아 있어 숫자의 밑변까지 올린다.
+ */
+.hud-pos__unit,
+.hud-results__unit {
+  margin-left: 0.09em;
+  font-family: var(--font-ui);
+  font-size: 0.44em;
+  font-weight: 700;
+  transform: translateY(-0.07em);
+}
+
+/* 배지는 글자 크기가 줄이 아니라 숫자 칸에 있다(58u × 0.44). */
+.hud-pos__unit {
+  font-size: max(15px, calc(26 * var(--u)));
+  line-height: 0.9;
 }
 
 .hud-pos__total {
@@ -931,10 +943,6 @@
   font-size: calc(104 * var(--u));
   line-height: 0.8;
   color: var(--place);
-}
-
-.hud-results__p {
-  color: var(--faint);
 }
 
 .hud-results__of {

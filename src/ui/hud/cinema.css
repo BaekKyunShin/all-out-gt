@@ -323,10 +323,13 @@
   color: var(--place);
 }
 
-/* P와 숫자 사이를 살짝 띄운다(좁은 1의 깃이 반투명한 P에 겹쳐 보이지 않게). */
-.cine-cap__p {
-  margin-right: 0.05em;
-  color: rgba(var(--paper-rgb), 0.46);
+/* 순위의 「위」: 배지 · 결과표 머리와 같은 꼴(까닭은 hud.css의 .hud-pos__unit). 색은 순위 색 그대로다. */
+.cine-cap__unit {
+  margin-left: 0.09em;
+  font-family: var(--font-ui);
+  font-size: 0.44em;
+  letter-spacing: 0;
+  transform: translateY(-0.07em);
 }
 
 .cine-cap__of {

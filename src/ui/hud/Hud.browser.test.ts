@@ -93,6 +93,8 @@ describe('Hud readouts', () => {
     expect(q('.hud-pos').hidden).toBe(false);
     expect(text('.hud-pos__value')).toBe('1');
     expect(text('.hud-pos__total')).toBe('/8');
+    // 「P1」이 아니라 「1위」 — 처음 보는 사람도 바로 읽는다(사용자 결정 2026-12-23).
+    expect(text('.hud-pos')).toBe('1위/8');
   });
 
   it('colours the live delta by sign and hides it without a delta', () => {
@@ -186,7 +188,7 @@ describe('Hud 글자 규칙(정보 라벨은 한글, 관례 기호는 영어)', 
 describe('Hud 순위 배지', () => {
   it('순위 숫자가 바뀌어도 칸 폭과 자리가 그대로다', async () => {
     // 글꼴 파일을 못 읽는 환경(작업 트리의 node_modules 링크)에서는 대체 글꼴로 같은 성질을 잰다.
-    await document.fonts.load('700 40px "Zalando Sans SemiExpanded Variable"', 'P12345678').catch(() => undefined);
+    await document.fonts.load('700 40px "Zalando Sans SemiExpanded Variable"', '12345678').catch(() => undefined);
     const widths = new Set<number>();
     const lefts = new Set<number>();
     for (let p = 1; p <= 8; p++) {
@@ -199,6 +201,30 @@ describe('Hud 순위 배지', () => {
     }
     expect([...widths]).toHaveLength(1);
     expect([...lefts]).toHaveLength(1);
+  });
+
+  it('「위」는 좁은 1 뒤에도 다른 숫자와 같은 사이로 붙고, 한 줄에 선다', async () => {
+    await document.fonts.load('700 40px "Zalando Sans SemiExpanded Variable"', '12345678').catch(() => undefined);
+    const gaps = new Set<number>();
+    for (let p = 1; p <= 8; p++) {
+      hud.update(state({ position: p, totalCars: 8 }), [], DT);
+      for (const a of q('.hud-pos').getAnimations({ subtree: true })) a.finish();
+      const digit = document.createRange();
+      digit.selectNodeContents(q('.hud-pos__value'));
+      const unit = q('.hud-pos__unit').getBoundingClientRect();
+      gaps.add(Math.round(unit.left - digit.getBoundingClientRect().right));
+      expect(unit.right).toBeLessThanOrEqual(q('.hud-pos__total').getBoundingClientRect().left);
+    }
+    expect([...gaps]).toHaveLength(1);
+  });
+
+  it('「위」는 숫자보다 작고 숫자와 같은 색이다(흐린 것은 전체 대수뿐)', () => {
+    hud.update(state({ position: 3, totalCars: 8 }), [], DT);
+    const unit = getComputedStyle(q('.hud-pos__unit'));
+    const value = getComputedStyle(q('.hud-pos__value'));
+    expect(parseFloat(unit.fontSize)).toBeLessThan(parseFloat(value.fontSize) * 0.6);
+    expect(unit.color).toBe(value.color);
+    expect(getComputedStyle(q('.hud-pos__total')).color).not.toBe(value.color);
   });
 });
 
