@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSE } from './protocol';
 import type { RaceView } from './protocol';
-import { bench, CAR, conn, CONFIG, heard, ignored, joinOf, LEAVE, MIN, ON, raceOf, racing, roomOf, seat, sends, showing, T0, wakes } from './roomTestKit';
+import { bench, CAR, conn, CONFIG, heard, ignored, joinOf, LEAVE, MIN, ON, raceOf, racing, roomOf, seat, sends, setTo, showing, T0, wakes } from './roomTestKit';
 import { EMPTY_MS, GONE_MS, IDLE_MS, LIFE_MS, LOST_MS, newRoom, nextWake, raceCapMs, RESULTS_MS } from './state';
-import type { Conn, Effect, Room, RoomCore, RoomEvent, Runner } from './state';
+import type { Conn, Effect, Room, RoomCore, RoomEvent, RoomMsg, Runner } from './state';
 
 /** 친구 방 규칙: 출발 · 달리는 중 · 결승 · 결과 · 다시 대기실로. */
 
@@ -186,6 +186,17 @@ describe('랩', () => {
     ignored(b, 2, LAP);
   });
 
+  it('랩 수가 늘 때만 적는다: 거리만 조금씩 늘려 보내도 저장하지 않는다', () => {
+    const b = bench(racing([1, 2], [1, 2]));
+    to(b, 60_000);
+    ignored(b, 2, { t: 'lap', laps: 0, distance: 1000 });
+    b.say(2, LAP);
+    for (let i = 1; i <= 3; i++) ignored(b, 2, { ...LAP, distance: 3300 + i });
+    b.say(2, { t: 'lap', laps: 2, distance: 6600 });
+    ignored(b, 2, { t: 'lap', laps: 5, distance: 9000 }); // 방 설정의 랩 수까지다
+    expect(runner(b, 2)).toMatchObject({ laps: 2, distance: 6600 });
+  });
+
   it('랩과 거리는 줄지 않고, 랩은 방 설정의 랩 수를 넘지 않는다', () => {
     const b = bench(racing([1, 2], [1, 2]));
     to(b, 60_000);
@@ -204,7 +215,7 @@ describe('랩', () => {
     for (const id of [2, 3, 5]) ignored(b, id, LAP);
     ignored(bench(roomOf([1, 2])), 1, LAP);
     const shown = bench(showing([1, 2]));
-    to(shown, 60_000);
+    to(shown, 5000);
     ignored(shown, 1, LAP);
   });
 });
@@ -269,8 +280,8 @@ describe('결승', () => {
     ignored(b, 1, finish(121_000));
     ignored(bench(roomOf([1, 2])), 1, finish(121_000));
     const shown = bench(showing([1, 2]));
-    to(shown, 121_000);
-    ignored(shown, 1, finish(121_000));
+    to(shown, 5000);
+    ignored(shown, 1, finish(5000, 5000));
   });
 
   /** at에 닿은 ms가 적히는 기록. */
@@ -553,6 +564,24 @@ describe('다시 대기실', () => {
     expect(wakes(fx)).toEqual([T0 + 120_000 + LOST_MS]);
   });
 
+  it('1등이 결승하고 끊긴 채 30초가 넘어 판이 끝나도 자리와 우승은 남고, 결과를 보는 동안 돌아오면 이어진다', () => {
+    const b = bench(racing([1, 2], [1, 2]));
+    to(b, 121_000);
+    b.say(2, finish(121_000));
+    b.drop(2);
+    to(b, 121_000 + LOST_MS);
+    b.wake();
+    expect(ids(b)).toEqual([1, 2]);
+    to(b, 152_000);
+    b.say(1, finish(150_900));
+    expect(b.view()).toMatchObject({ phase: 'results', results: [{ id: 2, rank: 1 }, { id: 1, rank: 2 }], seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: true }] });
+    b.pass(RESULTS_MS - 1);
+    b.fire({ e: 'resume', cid: 'c2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } });
+    b.pass(1);
+    b.wake();
+    expect(b.view()).toMatchObject({ phase: 'lobby', seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: false }] });
+  });
+
   it('레이스 중에 나간 방장의 자리는 돌아온 순간 넘긴다', () => {
     const b = bench(racing([1, 2, 3], [1, 2, 3]));
     to(b, 60_000);
@@ -616,6 +645,96 @@ describe('늦게 울린 알람', () => {
     const fx = b.fire(joinOf(4));
     expect(sends(fx)[0]![1]).toMatchObject({ t: 'welcome', room: { phase: 'lobby', hostId: 2, seats: [{ id: 2, wins: 1 }, { id: 4 }] } });
     expect(heard(fx)).toEqual(expect.arrayContaining(['all:notice-left-3', 'all:notice-host-2']));
+  });
+});
+
+describe('알람 없이도 지나간 시각을 본다', () => {
+  /** 결과를 보일 시각이 지났는데 알람이 아직 울리지 않은 방. 손님은 모두 미리 준비했다. */
+  const stale = (more: Partial<RoomCore> = {}, conns: Conn[] = [1, 2, 3].map((id) => conn(id, { ready: id > 1 }))) => {
+    const b = bench(showing([1, 2, 3], more, conns));
+    to(b, RESULTS_MS);
+    return b;
+  };
+
+  it('시각 재기나 채팅, 이미 닫힌 소켓의 사건으로도 결과 화면이 넘어간다', () => {
+    const comes: ((b: Bench) => Effect[])[] = [(b) => b.say(2, { t: 'time', c: 1 }), (b) => b.say(2, { t: 'chat', text: 'gg' }), (b) => b.drop(9)];
+    for (const come of comes) {
+      const b = stale();
+      const fx = come(b);
+      expect(b.view()).toMatchObject({ phase: 'lobby', race: null, results: null });
+      expect(heard(fx)[0]).toBe('all:room');
+      expect(wakes(fx)).toEqual([b.now + IDLE_MS]);
+    }
+  });
+
+  it('판도 그렇다: 마감 + 5초가 지났으면 시각 재기에 닫힌다', () => {
+    const b = bench(racing([1, 2], [1, 2]));
+    to(b, 121_000);
+    b.say(1, finish(121_000));
+    to(b, 155_999);
+    b.say(1, { t: 'time', c: 1 });
+    expect(b.view().phase).toBe('race');
+    b.pass(1);
+    b.say(1, { t: 'time', c: 2 });
+    expect(b.view()).toMatchObject({ phase: 'results', results: [{ id: 1 }, { id: 2, ms: null }] });
+  });
+
+  it('방장이 한 번 눌러 출발하고, 설정과 AI도 바로 먹는다', () => {
+    const go = stale();
+    expect(heard(go.start(1))).toEqual(['all:room', 'all:go']);
+    expect(go.view().race!.runners.map((r) => r.id)).toEqual([1, 2, 3]);
+    const set = stale();
+    set.say(1, setTo({ laps: 3 }));
+    expect(set.view()).toMatchObject({ phase: 'lobby', config: { laps: 3 } });
+    const add = stale();
+    add.say(1, { t: 'ai', add: true });
+    expect(add.view()).toMatchObject({ phase: 'lobby', ai: [0] });
+    // 아직 결과를 보이는 중이면 무시한다
+    const early = bench(showing([1, 2]));
+    to(early, RESULTS_MS - 1);
+    expect(early.start(1, [2])).toStrictEqual([]);
+  });
+
+  it('그사이 방장이 나갔으면 새 방장은 한 번만 정한다: 지금 나가는 사람에게 넘기지 않고, 넘겨받은 사람의 준비는 풀린다', () => {
+    expect(heard(stale({ hostId: 9 }).say(1, LEAVE))).toEqual(['all:room', 'all:notice-left-1', 'all:notice-host-2']);
+    const msgs: RoomMsg[] = [ON, { t: 'away', what: 'loading', pct: 40 }];
+    for (const msg of msgs) {
+      const b = stale({ hostId: 9, seats: [seat(2), seat(3)] }, [conn(2, { ready: true }), conn(3)]);
+      b.say(2, msg);
+      expect(b.view()).toMatchObject({ hostId: 2, seats: [{ id: 2, ready: false }, { id: 3 }] });
+    }
+  });
+
+  it('준비는 넘어가기 직전에 눌러도 남는다', () => {
+    const b = stale({}, [1, 2, 3].map((id) => conn(id)));
+    b.say(2, ON);
+    expect(b.view()).toMatchObject({ phase: 'lobby', seats: [{ ready: false }, { ready: true }, { ready: false }] });
+  });
+
+  it('오래 끊겼던 본인이 돌아온 순간이면 자리와 우승을 지킨다', () => {
+    const comes: RoomEvent[] = [joinOf(2, { cid: 'new2' }), { e: 'resume', cid: 'new2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    for (const ev of comes) {
+      const b = stale({ hostId: 2, seats: [seat(1), seat(2, { wins: 2, lostAt: T0 - MIN }), seat(3, { lostAt: T0 - MIN })] }, [conn(1)]);
+      b.fire(ev);
+      expect(b.view()).toMatchObject({ phase: 'lobby', hostId: 2, seats: [{ id: 1 }, { id: 2, wins: 2, lost: false }] });
+      expect(ids(b)).toEqual([1, 2]);
+    }
+  });
+
+  it('닫힐 때가 지난 판에 먼저 닿은 보고는 받고 나서 닫는다', () => {
+    const late = (dropped: boolean) => {
+      const race = raceOf([1, 2, 3], { deadlineMs: 151_000 });
+      Object.assign(race.runners[0]!, { ms: 121_000, bestLapMs: 60_000, laps: 2 });
+      Object.assign(race.runners[1]!, { dropped, distance: 3300, laps: 1 });
+      Object.assign(race.runners[2]!, { out: true, distance: 6000, laps: 1 });
+      const b = bench(racing([1, 2, 3], [], { race }));
+      to(b, 156_100);
+      b.say(2, finish(150_000));
+      return b.view().results!.map((r) => [r.id, r.ms]);
+    };
+    // 끊겼다 이은 사람은 제 기록으로, 아니면 온 시각이 마감을 넘겼으니 「완주 못 함」의 맨 앞으로
+    expect(late(true)).toEqual([[1, 121_000], [2, 150_000], [3, null]]);
+    expect(late(false)).toEqual([[1, 121_000], [2, null], [3, null]]);
   });
 });
 

@@ -37,9 +37,10 @@ export function onStart(t: Turn, who: Who, ev: Start): void {
     const { nick, carId, paint } = seatOf(core, id)!;
     return { id, nick, carId, paint, laps: 0, ms: null, bestLapMs: null, out: false, distance: 0, dropped: false };
   });
+  // 등급을 정한 방이면 방장 차도 그 등급이다(아니면 위에서 거절했다)
   const race: Race = {
     goAt: t.now + GO_MS, seed: ev.seed, poseHz: poseHz(runners.length), runners,
-    ai: core.ai, aiClass: core.config.carClass ?? who.seat.carClass, deadlineMs: null,
+    ai: core.ai, aiClass: who.seat.carClass, deadlineMs: null,
   };
   t.core = { ...core, phase: 'race', raceNo: core.raceNo + 1, race };
   // 이제부터 누르는 준비는 다음 판의 「미리 준비」다
@@ -51,7 +52,7 @@ export function onStart(t: Turn, who: Who, ev: Start): void {
 function startRefusal({ core, conns }: Turn, going: Conn[], { without, barred }: Start): No | null {
   // 방장이 본 적 없는 사람을 빼고 출발하지 않게, 그사이 누가 들어오거나 준비를 풀었으면 다시 묻는다
   const waiting = conns.filter((c) => !going.includes(c));
-  if (new Set(without).size !== waiting.length || !waiting.every((c) => without.includes(c.id))) return 'unready';
+  if (without.length !== waiting.length || !waiting.every((c) => without.includes(c.id))) return 'unready';
   if (going.length < 2) return 'alone';
   const { carClass } = core.config;
   if (carClass !== null && going.some((c) => seatOf(core, c.id)!.carClass !== carClass)) return 'class';
@@ -68,11 +69,12 @@ function racing({ core }: Turn, id: number): { race: Race; r: Runner } | undefin
   return phase === 'race' && race && r ? { race, r } : undefined;
 }
 
+/** 랩을 마쳤다. 랩 수가 늘 때만 적는다 — 거리만 조금씩 늘려 보내면 메시지마다 저장이 되어 하루 한도를 태운다. */
 export function onLap(t: Turn, { seat }: Who, msg: Msg<'lap'>): void {
   const on = racing(t, seat.id);
-  if (!on || t.now <= on.race.goAt) return;
   const laps = Math.min(msg.laps, t.core.config.laps);
-  setRunner(t, seat.id, { laps: Math.max(on.r.laps, laps), distance: Math.max(on.r.distance, msg.distance) });
+  if (!on || t.now <= on.race.goAt || laps <= on.r.laps) return;
+  setRunner(t, seat.id, { laps, distance: Math.max(on.r.distance, msg.distance) });
 }
 
 /** 마감 · 포기 · 너무 밀림 · 새로 고침. 새로 연 창은 달린 거리를 모른다 — 이미 아는 거리보다 줄이지 않는다. */
@@ -110,11 +112,17 @@ const recordOf = (ms: number, at: number, dropped: boolean): number =>
 
 // ── 끝 ──
 
-/** 판을 지금 시각까지 넘긴다: 달리는 중 → 결과 → 대기실. 대기실로 돌아왔으면 true(자리와 방장은 부르는 쪽이 정리한다). */
-export function passRace(t: Turn): boolean {
-  const due = (): boolean => t.now >= (phaseEnd(t.core) ?? Infinity);
-  if (t.core.phase === 'race' && t.core.race && due()) closeRace(t, t.core.race);
-  if (t.core.phase !== 'results' || !due()) return false;
+/** 지금 단계가 스스로 끝날 시각이 됐나. */
+const due = ({ core, now }: Turn): boolean => now >= (phaseEnd(core) ?? Infinity);
+
+/** 끝날 때가 된 판을 닫는다. */
+export function endRace(t: Turn): void {
+  if (t.core.phase === 'race' && t.core.race && due(t)) closeRace(t, t.core.race);
+}
+
+/** 결과를 보일 만큼 보였으면 대기실로 돌아간다. 돌아갔으면 true(자리와 방장은 부르는 쪽이 정리한다). */
+export function endResults(t: Turn): boolean {
+  if (t.core.phase !== 'results' || !due(t)) return false;
   // 빈 방이면 idleSince는 비게 된 시각이다 — 새로 적으면 빈 방 10분이 늘어난다
   const idleSince = t.conns.length > 0 ? t.now : t.core.idleSince;
   t.core = { ...t.core, phase: 'lobby', race: null, results: null, resultsUntil: null, idleSince };

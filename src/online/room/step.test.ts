@@ -807,9 +807,10 @@ describe('방 닫기', () => {
   });
 
   it('레이스와 결과 중의 메시지는 유휴 시각을 적지 않는다(저장이 늘지 않게)', () => {
-    for (const room of [racing([1, 2], [1, 2]), showing([1, 2])]) {
+    const quiet = { idleSince: T0 - 5 * MIN };
+    for (const room of [racing([1, 2], [1, 2], quiet), showing([1, 2], quiet)]) {
       const b = bench(room);
-      b.pass(5 * MIN);
+      b.pass(5 * SEC);
       b.say(2, { t: 'chat', text: 'ㅋ' });
       expect(b.core).toBe(room.core);
     }

@@ -4,7 +4,7 @@ import type { Rng } from '../../core/rng';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { Away, RoomConfig, RoomView, ServerMsg } from './protocol';
 import { CONFIG, MIN, SEC, T0 } from './roomTestKit';
-import { EMPTY_MS, expiresAt, GONE_MS, IDLE_MS, LIFE_MS, newRoom, nextWake, raceCapMs, viewOf } from './state';
+import { EMPTY_MS, expiresAt, GONE_MS, IDLE_MS, LIFE_MS, newRoom, nextWake, raceCapMs, REPORT_MS, viewOf } from './state';
 import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Runner } from './state';
 import { step } from './step';
 
@@ -93,9 +93,22 @@ function checkRoom({ core, conns }: Room): void {
   must(results.every((v, i) => i === 0 || (results[i - 1]!.ms ?? Infinity) <= (v.ms ?? Infinity)), '결과가 기록 순이 아니다');
 }
 
+/**
+ * 단계 끝 시각이 지난 뒤의 어느 사건이든 단계를 넘긴다(알람이 늦어도 갇히지 않게). 끝 시각을 셈하는 함수(phaseEnd)가 틀려도 걸리게 여기서 따로 셈한다.
+ */
+function checkPhase({ phase, race, seats, config, resultsUntil }: RoomCore, now: number): void {
+  if (phase === 'results') return must(now < resultsUntil!, '결과를 다 보였는데 대기실로 돌아가지 않았다');
+  if (phase !== 'race') return;
+  const { goAt, deadlineMs, runners } = race!;
+  must(now < goAt + (deadlineMs === null ? raceCapMs(config.laps) : deadlineMs + REPORT_MS), '마감이나 상한이 지난 판이 끝나지 않았다');
+  const waited = (r: Runner): boolean => running(r) && now < (seats.find((s) => s.id === r.id)?.lostAt ?? Infinity) + GONE_MS;
+  must(runners.some(waited), '기다릴 사람이 없는 판이 끝나지 않았다');
+}
+
 /** 저장한 값이 앞으로만 가는지(한 번 정해진 것이 바뀌거나, 는 것이 줄지 않는지). */
 function checkForward(old: RoomCore, core: RoomCore): void {
-  must(core.raceNo === old.raceNo || (core.raceNo === old.raceNo + 1 && old.phase === 'lobby' && core.phase === 'race'), '판의 번호가 틀렸다');
+  // 결과를 다 보인 뒤라면 한 번 눌러 대기실을 지나 바로 출발한다
+  must(core.raceNo === old.raceNo || (core.raceNo === old.raceNo + 1 && old.phase !== 'race' && core.phase === 'race'), '판의 번호가 틀렸다');
   must(core.joins >= old.joins, '입장의 횟수가 줄었다');
   must(old.phase === 'lobby' || core.phase === 'lobby' || (core.config === old.config && core.hostId === old.hostId), '달리는 중에 방 설정이나 방장이 바뀌었다');
   for (const s of core.seats) {
@@ -239,6 +252,8 @@ class World {
     this.checkRevived(got, step(back, ev, now));
     const { room, effects } = got;
     this.over = effects.some((x) => x.x === 'end');
+    if (!this.over) checkPhase(room.core, now);
+    this.checkAnswered(ev, old, effects);
     if (!this.over && room !== old) {
       must(room.core === old.core || !same(room.core, old.core), '바뀐 것이 없는데 core가 새 객체다');
       // conns는 한 사건에 두 번 바뀌어 제자리로 올 수 있다(준비를 누른 순간 방장이 된 사람) → core가 그대로일 때만 본다
@@ -249,13 +264,21 @@ class World {
     this.room = room;
     this.deliver(ev, old, effects);
     if (this.over) return this.checkEnd(old, effects);
-    // 모르는 소켓의 사건과 시각 재기는 방을 돌아보지 않는다
+    // 모르는 소켓의 사건과 시각 재기는 단계만 넘기고, 사라진 소켓은 돌아보지 않는다
     const deaf = 'cid' in ev && ev.e !== 'join' && ev.e !== 'resume' && (!hasConn(old, ev.cid) || (ev.e === 'msg' && ev.msg.t === 'time'));
     const { unaware } = this;
     must(deaf || !unaware, '소켓이 사라진 자리를 알아채지 못했다');
     this.checkAlarm(ev, unaware);
     if (!unaware) this.checkScreens();
     this.remember(ev, old);
+  }
+
+  /** 대기실이거나 결과를 다 보인 뒤라면, 방장이 누른 출발은 언제나 답을 받는다(출발하거나 까닭을 듣거나). */
+  private checkAnswered(ev: RoomEvent, { core, conns }: Room, effects: Effect[]): void {
+    if (ev.e !== 'start' || !conns.some((c) => c.cid === ev.cid && c.id === core.hostId)) return;
+    const open = core.phase === 'lobby' || (core.phase === 'results' && this.now >= core.resultsUntil!);
+    const answered = effects.some((x) => x.x === 'send' && (x.msg.t === 'go' || (x.msg.t === 'no' && x.to === ev.cid)));
+    must(answered === open, open ? '방장이 누른 출발이 답 없이 버려졌다' : '대기실이 아닌데 출발을 받았다');
   }
 
   /** 휴면 내성: 저장소와 소켓 첨부만으로 되살린 방도 똑같이 움직인다. */
@@ -327,9 +350,6 @@ class World {
     must(room.core.seats.every((s) => alarm <= Math.max(now, expiresAt(room.core, s) ?? Infinity)), '끊긴 자리를 제때 치우지 않는다');
     if (ev.e !== 'wake') return;
     must(alarm > now, '깨어나서 할 일을 남겼다(알람이 끝없이 되풀이된다)');
-    const { phase, race, seats } = room.core;
-    const waited = (r: Runner): boolean => running(r) && now < (seats.find((s) => s.id === r.id)?.lostAt ?? Infinity) + GONE_MS;
-    must(phase !== 'race' || race!.runners.some(waited), '기다릴 사람이 없는 판이 끝나지 않았다');
   }
 
   /** 모두의 화면이 지금 방과 같다. */
@@ -572,5 +592,5 @@ describe('무작위 순서', () => {
     expect(tally.finished).toBeGreaterThan(900);
     expect(tally.again).toBeGreaterThan(700);
     expect([...tally.seen].sort()).toEqual(EVERYTHING);
-  }, 30_000); // 혼자 돌면 2초쯤이지만, 전체 시험과 같이 돌거나 CI면 몇 배 걸린다
+  }, process.env.ROOM_FUZZ === undefined ? 30_000 : 600_000); // 혼자 돌면 2초쯤이지만, 전체 시험과 같이 돌거나 CI면 몇 배 걸린다(시드 5,000개는 1분쯤)
 });

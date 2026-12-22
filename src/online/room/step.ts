@@ -1,7 +1,7 @@
 import { maskChat } from './chatFilter';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { Away, RoomConfig, ServerMsg } from './protocol';
-import { onFinish, onLap, onStart, onStop, passRace, stopRunner } from './race';
+import { endRace, endResults, onFinish, onLap, onStart, onStop, stopRunner } from './race';
 import { expiresAt, nextWake, roomClosesAt, seatOf, viewOf } from './state';
 import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Seat } from './state';
 import { canSetUp, patch, say, setConn, setRunner, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
@@ -27,8 +27,7 @@ export function step(room: Room, ev: RoomEvent, now: number): { room: Room; effe
   const t: Turn = { core: room.core, conns: room.conns, now, closes: [], says: [], greet: null, over: false };
   handle(t, ev);
   if (t.over) return endRoom(room);
-  // 판의 끝은 저장하는 값과 시각으로만 정해진다: 값이 바뀌었으면 여기서 보고, 시각이 되는 것은 알람이 본다
-  if (t.core !== room.core) keepTime(t);
+  keepTime(t);
   // 울린 알람은 이미 없어졌다
   return settle(room, t, ev.e === 'wake' ? null : nextWake(room, now));
 }
@@ -39,6 +38,7 @@ function handle(t: Turn, ev: RoomEvent): void {
     case 'resume': return onResume(t, ev);
     case 'wake': return onWake(t);
   }
+  if (forLobby(ev)) leaveResults(t);
   const who = whoOf(t, ev.cid);
   if (!who) return; // 이미 밀려나거나 닫은 소켓의 뒤늦은 사건
   switch (ev.e) {
@@ -51,6 +51,9 @@ function handle(t: Turn, ev: RoomEvent): void {
     case 'flood': return onFlood(t, who);
   }
 }
+
+/** 대기실에서만 되는 방장의 일. 결과를 보일 시각이 지났으면 먼저 대기실로 돌아온다 — 알람이 늦었다고 누른 것이 답 없이 버려지지 않게. */
+const forLobby = (ev: RoomEvent): boolean => ev.e === 'start' || (ev.e === 'msg' && (ev.msg.t === 'config' || ev.msg.t === 'ai'));
 
 /** 자격이 없거나 지금 단계에 맞지 않는 메시지는 조용히 무시한다(화면이 막는 일이라 답할 말이 없다). */
 function onMsg(t: Turn, who: Who, msg: RoomMsg): void {
@@ -228,9 +231,19 @@ function standUp(t: Turn, seat: Seat, what: 'left' | 'kicked', code: number): vo
   say(t, 'all', { t: 'notice', what, id: seat.id, nick: seat.nick });
 }
 
-/** 판을 지금 시각까지 넘긴다. 대기실로 돌아온 순간에는 판 때문에 미뤄 둔 자리와 방장을 정리한다. */
+/**
+ * 단계를 지금 시각까지 넘긴다: 달리는 중 → 결과 → 대기실. 알람이 늦어도 갇히지 않게 어떤 사건이든 다룬 뒤에 본다.
+ * 다루기 전에 넘기지 않는 까닭: 이미 닿은 결승 · 멈춤 보고는 세고 닫아야 하고, 오래 끊겼다 지금 돌아온 본인의 자리를 치우면 안 되고,
+ * 지금 나가는 사람을 방장으로 뽑으면 안 된다.
+ */
 function keepTime(t: Turn): void {
-  if (!passRace(t)) return;
+  endRace(t);
+  leaveResults(t);
+}
+
+/** 결과를 다 보였으면 대기실로 돌아와, 판 때문에 미뤄 둔 자리와 방장을 정리한다. */
+function leaveResults(t: Turn): void {
+  if (!endResults(t)) return;
   clearLost(t);
   settleHost(t);
 }
