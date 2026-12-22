@@ -116,6 +116,15 @@ const TALK: readonly ChatLine[] = [
   { nick: '달리는거북이', text: '눈길 ㄱ?' },
   { nick: '민수_02', text: '차 좀 고르고ㅋㅋ' },
 ];
+/** 한 사람이 보낼 수 있는 가장 긴 말(60자)만 모은 대화. */
+const LONG_TALK: readonly ChatLine[] = [
+  { nick: '새벽질주', text: '저번 판은 마지막 코너에서 벽만 안 박았어도 이기는 거였는데 너무 아깝네요 이번엔 진짜 천천히 돌겠습니다' },
+  { nick: '달리는거북이', text: '이번 판은 눈길로 해 봐요 저번에 비 오는 밤도 재밌었는데 눈길이 훨씬 미끄러워서 다 같이 난리 날 것 같아요' },
+  { nick: 'NightOwl', text: '저는 이 차 처음 타 보는데 브레이크를 얼마나 일찍 밟아야 하는지 모르겠어요 혹시 아시는 분 있으면 좀 알려 주세요' },
+  { nick: '민수_02', text: '차 고르는 중인데 911이랑 GT-R 중에 뭐가 나을까요 저번에 911 탔다가 코너마다 뒤가 날아가서 고민입니다' },
+  { nick: LONG, text: '다들 세팅 끝났어요? 저는 레이싱 라인 켜고 달릴게요 이번 판은 진짜 이깁니다 두고 보세요 지면 다음 판은 뒤에서 출발' },
+];
+
 
 /** 주 행동 버튼. band = 빨간 띠가 켜져 있다(지금 누르면 되는 일). */
 interface Go {
@@ -240,6 +249,16 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         go: { label: '출발', sub: '2명 기다리는 중' },
         chat: [...TALK, { nick: LONG, text: '다들 세팅 끝났어요? 저는 레이싱 라인 켜고 달릴게요 이번 판은 진짜 이깁니다 두고 보세요' }],
       },
+      chatFull: {
+        what: '모두 60자까지 꽉 채워 말했다 — 몇 줄이 보이는지, 노면 위에서 읽히는지',
+        seats: EIGHT,
+        plate: 'full',
+        tags: [0, 3],
+        go: { label: '출발', sub: '2명 기다리는 중' },
+        chat: LONG_TALK,
+      },
+      chatFullTrio: { what: '같은 말 · 세 명(차가 크게 선 구도)', seats: HOST_READY, plate: 'trio-all', go: START, chat: LONG_TALK },
+      chatFullRain: { what: '같은 말 · 낮 · 비(노면이 가장 밝다)', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: LONG_TALK },
       ai: {
         what: '사람 둘 + AI 다섯',
         seats: [

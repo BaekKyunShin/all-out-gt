@@ -489,7 +489,8 @@
 /* 거꾸로 쌓고 넘치면 다음 열로 넘긴다(그 열은 보이지 않는다) — 자리가 모자랄 때 글이 반쯤 잘리지 않고 오래된 말부터 통째로 빠진다. */
 .rm-chat__log {
   display: flex;
-  flex: 0 1 calc(150 * var(--u));
+  /* 여섯 줄까지(긴 말 셋). 자리가 모자라면 줄고, 차가 선 높이까지는 올라가지 않는다. */
+  flex: 0 1 calc(206 * var(--u));
   flex-flow: column-reverse wrap;
   min-height: 0;
   margin-bottom: calc(4 * var(--u));
@@ -508,7 +509,12 @@
   display: flex;
   gap: calc(18 * var(--u));
   color: var(--paper);
-  text-shadow: 0 0 calc(10 * var(--u)) rgba(var(--ink-rgb), 0.9);
+  /* 밝은 노면 · 흰 선 · 물웅덩이 반사 위에서도 읽히게 글자 둘레만 어둡게. */
+  text-shadow:
+    0 0 2px rgba(var(--ink-rgb), 0.9),
+    0 0 calc(8 * var(--u)) rgba(var(--ink-rgb), 0.95),
+    0 0 calc(18 * var(--u)) rgba(var(--ink-rgb), 0.95),
+    0 0 calc(30 * var(--u)) rgba(var(--ink-rgb), 0.8);
 }
 .rm-chat__text {
   min-width: 0;
