@@ -129,8 +129,10 @@ export interface LobbyRow {
   carName: string | null;
   /** 등급 칩. 방 안의 등급이 섞였을 때만. */
   carClass: string | null;
-  /** 왕관과 ✓를 가르는 상태. AI이거나 혼자면 null(칸이 빈다). */
+  /** 상태(글자색과 ✓). AI이거나 혼자면 null(칸이 빈다). */
   state: SeatState | null;
+  /** 왕관: 방장(혼자면 없다). 옆의 말이 「방장」이 아닐 때도 있다 — 왜 출발하지 않는지 손님이 안다. */
+  host: boolean;
   text: string;
   /** 달리는 중이면 「2/2」(화면이 뒤에 「랩」을 붙인다). */
   lap: string | null;
@@ -175,7 +177,7 @@ export interface LobbyView {
   code: string;
   invite: { label: string; check: boolean } | null;
   addAi: boolean;
-  /** 버튼 위 한 줄(warn = 주의 색). */
+  /** 버튼 위의 까닭(warn = 주의 색). 줄바꿈이 있으면 두 줄이다. */
   note: { text: string; tone: 'warn' | 'plain' } | null;
   /** 복사하지 못했다: 선택해 둘 초대 링크. */
   link: string | null;
@@ -254,13 +256,14 @@ export function isOutdated(room: RoomView, id: number): boolean {
 }
 
 /**
- * 내 게임이 옛 버전이라 준비하거나 출발을 눌러도 달릴 수 없나(방의 startRefusal과 같은 잣대): 손님이면 방장과, 방장이면 준비한 사람과 버전이 다르다.
- * 옛 버전끼리는 새로 온 사람을 빼고 달릴 수 있다.
+ * 내 게임이 옛 버전이라 준비하거나 출발을 눌러도 달릴 수 없나(방의 startRefusal과 같은 잣대): 손님이면 방장과, 방장이면 준비한 사람이나 손님 모두와 버전이 다르다.
+ * 옛 버전끼리는 새로 온 사람을 빼고 달릴 수 있다. 끊긴 자리는 버전을 모르니 세지 않는다.
  */
 function mustReload(l: LobbyRoom): boolean {
-  const { room, me } = l, mine = seatOf(l);
-  const others = room.seats.filter((s) => s.id !== me && (isHost(l) ? s.ready : s.id === room.hostId));
-  return isOutdated(room, me) && others.some((s) => s.build !== mine?.build);
+  const { room, me } = l;
+  if (!isOutdated(room, me)) return false;
+  const others = room.seats.filter((s) => s.id !== me && !s.lost), differs = (s: SeatView): boolean => s.build !== seatOf(l)?.build;
+  return isHost(l) ? others.every(differs) || others.some((s) => s.ready && differs(s)) : others.some((s) => s.id === room.hostId && differs(s));
 }
 
 /** 달리는 사람의 지금 랩(「2/2」). 포기한 사람과, 결승하고 돌아와 다음 판을 미리 준비한 사람은 대기실의 상태로 보인다. */
@@ -273,10 +276,11 @@ function stateOf(room: RoomView, s: SeatView): SeatState {
   if (s.lost) return 'lost';
   if (lapOf(room, s) !== null) return 'racing';
   if (isOutdated(room, s.id)) return 'build';
-  if (s.id === room.hostId) return 'host';
+  const over = !canDrive(room.config.classes, s.carClass);
+  if (s.id === room.hostId) return over ? 'over' : 'host';
   if (s.ready) return 'ready';
   if (s.away === 'garage') return 'garage';
-  if (!canDrive(room.config.classes, s.carClass)) return 'over';
+  if (over) return 'over';
   return s.away === 'loading' ? 'loading' : 'idle';
 }
 
@@ -336,6 +340,7 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
     return {
       key, ai: false, me: s.id === me, nick: s.nick, wins: s.wins || null, ...car(s.carId, s.carClass),
       state: solo ? null : state,
+      host: !solo && s.id === room.hostId,
       text: solo ? '' : STATE_TEXT[state],
       lap: lapOf(room, s),
       lit: state === 'host' || state === 'ready' || state === 'racing' || solo,
@@ -347,7 +352,7 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
   });
   const racers = ai.map(({ driver, spec }, i): LobbyRow => ({
     key: `ai:${room.ai[i]!}`, ai: true, me: false, nick: driver.name, wins: null, ...car(spec.id, spec.carClass),
-    state: null, text: '', lap: null, lit: false, color: null, act: canSetUp ? '빼기' : null, armed: false, called: false,
+    state: null, host: false, text: '', lap: null, lit: false, color: null, act: canSetUp ? '빼기' : null, armed: false, called: false,
   }));
   return [...people, ...racers];
 }
@@ -390,12 +395,12 @@ export const isLimited = (ui: LobbyUi, now: number): boolean => ui.limitedAt !==
 /** 「오늘/내일 오전 9시」: 자정부터 8시 59분까지는 오늘이다. */
 export const openDay = (now: number): '오늘' | '내일' => (now % DAY >= KST_MIDNIGHT ? '오늘' : '내일');
 
-/** 한 줄뿐이라 겹치면 앞의 것이다: 지금 풀어야 하는 것부터(옛 버전이면 차를 바꿔도, 못 타는 차면 다시 준비해도 달릴 수 없다). */
+/** 까닭은 하나뿐이라 겹치면 앞의 것이다: 지금 풀어야 하는 것부터(옛 버전이면 차를 바꿔도, 못 타는 차면 다시 준비해도 달릴 수 없다). */
 function noteOf(l: Lobby, ui: LobbyUi, now: number): LobbyView['note'] {
   const { online, overClass } = factsOf(l);
   if (!online) return { tone: 'warn', text: l.link.at === 'off' ? '다시 연결하지 못했습니다.' : '연결이 끊겼습니다.' };
   if (ui.copyFailed) return { tone: 'warn', text: `복사하지 못했습니다. ${l.mac ? '⌘C' : 'Ctrl+C'}를 눌러 주세요.` };
-  if (isOutdated(l.room, l.me)) return { tone: 'plain', text: '게임이 새 버전으로 바뀌었습니다.' };
+  if (isOutdated(l.room, l.me)) return { tone: 'plain', text: '게임이 새 버전으로 바뀌었습니다.\n새로 고침하면 이 방으로 바로 돌아옵니다.' };
   if (overClass) return { tone: 'plain', text: overText(l.cap!).say };
   if (isLimited(ui, now)) return { tone: 'plain', text: `이용이 많아 ${openDay(now)} 오전 9시부터 출발할 수 있습니다.` };
   if (l.room.phase === 'race') return { tone: 'plain', text: '지금 레이스 중입니다. 다음 판부터 함께 달립니다.' };

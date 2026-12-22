@@ -69,7 +69,7 @@ describe('다녀오기', () => {
     expect(told().at(-1)).toBe('자리 비움 garage');
     await press('{ArrowLeft}{Enter}{ArrowLeft}{Enter}');
     expect(told()).toHaveLength(before);
-    expect(m.prompts()).toContain('Enter대기실로');
+    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
     await press('{Enter}');
     expect(m.screen()).toBe('room');
     expect(new Set(told().slice(before))).toEqual(new Set([`차 ${m.save.data.last.carId}`, '왔음']));
@@ -97,6 +97,15 @@ describe('다녀오기', () => {
     expect(m.screen()).toBe('friends');
     await press('{Escape}');
     expect(m.screen()).toBe('main');
+  });
+
+  it('대기실로 돌아온 뒤 방장이 등급을 바꿔도 떠난 차고가 안내 줄을 고치지 않는다', async () => {
+    await open(SVJ);
+    await press('{Escape}');
+    expect(m.screen()).toBe('room');
+    say(['A', 'B']);
+    expect(m.prompts()).toMatch(/Esc나가기$/);
+    expect(m.prompts()).not.toContain('등급');
   });
 
   it('차고에 있는 동안 방이 끝나면 까닭 화면으로 가고, 자리 비움은 다음 방에 남지 않는다', async () => {
@@ -127,7 +136,7 @@ describe('다녀오기', () => {
   it('방 밖에서 연 차고는 그대로 레이스 설정으로 간다', async () => {
     m.menu.show('main');
     m.menu.go('garage');
-    expect(m.prompts()).toContain('Enter레이스 설정');
+    expect(m.prompts()).toBe('←→차↑↓색상QE등급Enter레이스 설정Esc뒤로');
     expect(tags()).toEqual(['등급', '등급', '등급']);
     await press('{Enter}');
     expect(m.screen()).toBe('setup');
@@ -154,7 +163,7 @@ describe('방장이 정한 등급', () => {
     expect(viewed()).toMatch(/S 등급, 고를 수 없음$/);
     expect(state()).toBe('이 방에서는 A 등급 이하 차만 고를 수 있습니다.');
     expect(button()).toBeNull();
-    expect(m.prompts()).toBe('←→차QE등급Esc뒤로');
+    expect(m.prompts()).toBe('←→차QE등급Esc대기실로');
     expect(m.$('.mn-garage__paint')!.textContent).toBe('');
     expect(m.$$('.mn-garage__swatches [role="radio"]').every((el) => (el as HTMLButtonElement).disabled)).toBe(true);
     const at = m.focused();
@@ -166,7 +175,7 @@ describe('방장이 정한 등급', () => {
     expect(m.focused()).toBe(at);
     await press('{ArrowLeft}');
     expect(state()).toBe('지금 타는 차');
-    expect(m.prompts()).toContain('Enter대기실로');
+    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
   });
 
   it('Q/E는 고를 수 없는 등급도 지나간다', async () => {
@@ -188,17 +197,38 @@ describe('방장이 정한 등급', () => {
     expect(viewed()).toMatch(/지금 타는 차, 고를 수 없음$/);
     expect(state()).toBe('이 방에서는 A 등급 이하 차만 고를 수 있습니다.');
     expect(m.focused()).toBe(m.$('.mn-strip__car.is-selected')); // 꺼진 색상 줄에 남지 않는다
-    expect(m.prompts()).toBe('←→차QE등급Esc뒤로');
+    expect(m.prompts()).toBe('←→차QE등급Esc대기실로');
     expect(m.calls.cars).toEqual([]); // 보던 차가 저절로 바뀌지 않는다
     say(null);
     expect(state()).toBe('지금 타는 차');
-    expect(m.prompts()).toContain('Enter대기실로');
+    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
     expect(m.save.data.last.carId).toBe(SVJ);
   });
 });
 
 describe('배치', () => {
-  it.each([[1920, 1080], [1280, 720], [1280, 640], [1024, 768]])('%i×%i: 까닭 한 줄이 화면 안에 한 줄로 들고, 「고를 수 없음」이 이름표 안에 든다', async (w, h) => {
+  const SIZES = [[1920, 1080], [1280, 720], [1280, 640], [1024, 768]] as const;
+
+  it.each(SIZES)('%i×%i: 보는 동안 방장이 등급을 걸거나 풀어도 띠의 차들과 흰 판이 제자리다', async (w, h) => {
+    await page.viewport(w, h);
+    await open(SVJ);
+    await document.fonts.ready;
+    const left = (el: Element): number => Math.round(el.getBoundingClientRect().left);
+    /** 띠와 흰 판이 미끄러지기를 마친 뒤의 자리: 차마다, 그리고 흰 판이 보고 있는 차에서 벗어난 만큼. */
+    const spots = (): { cars: number[]; off: number } => {
+      for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+      return { cars: m.$$('.mn-strip__car').map(left), off: Math.abs(left(m.$('.k-plate.is-on')!) - left(m.$('.mn-strip__car.is-selected')!)) };
+    };
+    const was = spots();
+    expect(was.off).toBeLessThanOrEqual(1);
+    for (const classes of [['A', 'B'], ['B'], null] satisfies RoomConfig['classes'][]) {
+      say(classes);
+      expect(tags().filter((t) => t.startsWith('x'))).toHaveLength(classes === null ? 0 : 3 - classes.length);
+      expect(spots()).toEqual(was);
+    }
+  });
+
+  it.each(SIZES)('%i×%i: 까닭 한 줄이 화면 안에 한 줄로 들고, 「고를 수 없음」이 이름표 안에 든다', async (w, h) => {
     await page.viewport(w, h);
     await open(lastOf('B'), roomWith(['A', 'B']));
     await press('ee');

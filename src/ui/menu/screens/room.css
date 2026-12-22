@@ -59,6 +59,8 @@
 .rm-seats {
   --row-h: calc(54 * var(--u));
   --row-pad: calc(18 * var(--u));
+  /* 상태 칸은 가장 긴 말(「새로 고침 필요」)이 들어가는 폭. */
+  --state-w: max(90px, calc(104 * var(--u)));
 }
 /* 낮은 창(1280×720)에 여섯 명부터: 줄을 AI 줄 높이로 낮춰 채팅에 자리를 내준다(여덟 명이어도 다섯 줄). */
 @media (max-height: 800px) {
@@ -66,7 +68,7 @@
     --row-h: calc(44 * var(--u));
   }
 }
-/* 더 낮은 창(노트북 브라우저의 1366×650쯤): 버튼 위에 까닭 줄이 붙어도 채팅이 두 줄은 남는다. */
+/* 더 낮은 창(노트북 브라우저의 1366×650쯤): 버튼 위에 까닭이 붙어도 채팅이 두 줄은 남는다(까닭이 두 줄이면 한 줄). */
 @media (max-height: 680px) {
   .rm-seats.is-many {
     --row-h: calc(38 * var(--u));
@@ -75,10 +77,13 @@
     height: calc(38 * var(--u));
   }
 }
+/* 가장 긴 말 옆에 왕관까지 온다(방장이 옛 버전): 차들이 한 줄로 서게 목록의 상태 칸을 같이 넓힌다. */
+.rm-seats:has(.is-build > .rm-crown) {
+  --state-w: calc(max(90px, 104 * var(--u)) + max(15px, 19 * var(--u)) + var(--s-8));
+}
 .rm-seat {
   display: grid;
-  /* 상태 칸은 가장 긴 말(「새로 고침 필요」)이 들어가는 폭. */
-  grid-template-columns: minmax(0, 1fr) auto max(90px, calc(104 * var(--u)));
+  grid-template-columns: minmax(0, 1fr) auto var(--state-w);
   column-gap: calc(12 * var(--u));
   align-items: center;
   width: 100%;
@@ -231,8 +236,6 @@
   color: var(--gain);
 }
 .rm-seat__state.is-racing {
-  align-items: baseline;
-  gap: 0;
   font-weight: 600;
   color: rgba(var(--paper-rgb), 0.88);
 }
@@ -326,7 +329,7 @@
 .rm-crown {
   flex: none;
   width: max(15px, calc(19 * var(--u)));
-  height: max(15px, calc(19 * var(--u)));
+  aspect-ratio: 1;
   color: var(--medal-gold);
 }
 
@@ -426,12 +429,13 @@
   color: var(--paper);
 }
 
-/* 버튼 위 한 줄: 끊김 · 복사 실패. 바로 아래 버튼이 할 일이다. */
+/* 버튼 위의 까닭: 끊김 · 복사 실패 등. 바로 아래 버튼이 할 일이다. 글의 줄바꿈은 그대로 줄바꿈이다. */
 .rm-note {
   margin: calc(24 * var(--u)) 0 calc(-10 * var(--u));
   padding: 0 calc(18 * var(--u));
   font-size: var(--fs-20);
   font-weight: 600;
+  white-space: pre-line;
   color: var(--caution);
 }
 .rm-note.is-plain {

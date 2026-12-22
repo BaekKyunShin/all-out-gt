@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CLOSE } from '../../../online/room/protocol';
+import '../../styles/fonts';
 import { CODE, GONE, HERE, ME, mountRoom, NO_ROOM, type RoomBench } from './roomScreenKit';
 import { press, repeatKey } from './screenTestKit';
 
@@ -463,5 +464,21 @@ describe('배치', () => {
     expect(box('.mn-friends__note').bottom).toBeLessThan(box('.mn-bar').top);
     expect(box('.mn-head').bottom).toBeLessThan(box('.mn-friends').top);
     for (const el of m.$$('.mn-friends *')) expect(el.getBoundingClientRect().right, el.className).toBeLessThanOrEqual(box('.mn-friends').right + 0.5);
+  });
+
+  it('좁은 창에서는 까닭의 설명이 문장마다 한 줄이다: 한 줄로 이으면 배경의 관중 위로 나간다', async () => {
+    /** 설명이 놓인 줄 수. */
+    const lines = (): number => new Set(m.$$('.mn-friends__more span').map((el) => Math.round(el.getBoundingClientRect().top))).size;
+    await page.viewport(1024, 768);
+    enter();
+    await press('482913');
+    await entered[0]!.answer({ ok: false, error: 'offline' });
+    await b.clock.pass(1500);
+    await entered[1]!.answer({ ok: false, error: 'offline' });
+    await document.fonts.ready;
+    expect(told()).toEqual(['서버에 연결할 수 없습니다', '잠시 뒤 다시 시도해 주세요.', '혼자 하는 레이스는 지금도 할 수 있습니다.']);
+    expect(lines()).toBe(2);
+    await page.viewport(1280, 720);
+    expect(lines()).toBe(1);
   });
 });

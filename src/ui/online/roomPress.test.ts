@@ -540,4 +540,10 @@ describe('canAskNow — 방의 일을 끊고 딴것을 물어도 되는 때', ()
     expect(asks({ ...l, link: { at: 'again' } })).toBe(false);
     expect(asks(lobby(roomOf([HOST, MINSU], RACING)))).toBe(false);
   });
+
+  it('복사가 막혀 초대 링크를 선택해 둔 동안에는 묻지 않는다: 화면이 바뀌면 「⌘C를 눌러 주세요」대로 눌러도 복사되지 않는다', () => {
+    const l = lobby(roomOf([HOST]));
+    expect(asks(l, copied(LOBBY_START, false, T0))).toBe(false);
+    expect(asks(l, copied(LOBBY_START, true, T0))).toBe(true);
+  });
 });

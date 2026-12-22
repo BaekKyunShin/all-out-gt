@@ -50,7 +50,7 @@ const race = (runners: Partial<RunnerView>[]): Pick<RoomView, 'phase' | 'race'> 
 });
 const at = (ui: Partial<LobbyUi>): LobbyUi => ({ ...LOBBY_START, ...ui });
 
-/** 화면을 위에서부터 한 줄씩 글로: ● 온 밝기 · ○ 흐린 줄 · ┃ 빨간 띠가 켜진 버튼 · « » 방금 바뀐 낱말 · ! 주의 색. */
+/** 화면을 위에서부터 한 줄씩 글로: ● 온 밝기 · ○ 흐린 줄 · ♛ 왕관 · ┃ 빨간 띠가 켜진 버튼 · « » 방금 바뀐 낱말 · ! 주의 색. */
 function draw(v: LobbyView): string[] {
   const go = [v.go.check && '✓', v.go.nick, v.go.label, v.go.sub && `(${v.go.sub})`, v.go.busy && '…', v.go.progress !== undefined && `▮${v.go.progress}`];
   return [
@@ -59,7 +59,7 @@ function draw(v: LobbyView): string[] {
       [
         `${r.lit ? '●' : '○'} ${r.me ? '나 ' : ''}${r.ai ? 'AI ' : ''}${r.nick}${r.wins === null ? '' : ` 우승 ${r.wins}번`}`,
         `${r.carName}${r.carClass === null ? '' : ` [${r.carClass}]`}`,
-        r.lap === null ? r.text : `${r.lap}랩`,
+        `${r.host ? '♛ ' : ''}${r.lap === null ? r.text : `${r.lap}랩`}`,
         ...(r.act === null ? [] : [`${r.act}${r.armed ? '!' : ''}`]),
       ].join(' | '),
     ),
@@ -78,7 +78,7 @@ const screen = (l: Lobby, ui: Partial<LobbyUi> = {}, now = NOON): string[] => dr
 const SETUP = '크레센트 베이 서킷 · 2랩 · 노을 · 맑음';
 const INVITE = '+ 초대 링크 복사 482 913';
 const KEYS = '↑↓ 항목 · ←→ 이동 · Enter 선택 · Esc 나가기';
-const HOST_KYUN = '● 나 Kyun 우승 2번 | Aventador [S] | 방장';
+const HOST_KYUN = '● 나 Kyun 우승 2번 | Aventador [S] | ♛ 방장';
 const HOST_ROWS = [HOST_KYUN, '● 달리는거북이 | 911 GT3 RS [A] | 준비 완료 | 내보내기', '○ 민수_02 우승 1번 | GT-R [A] | 차 고르는 중 | 내보내기'];
 
 describe('시안: 방장', () => {
@@ -123,6 +123,11 @@ describe('시안: 방장', () => {
     }
   });
 
+  it('방장이 옛 버전이어도 왕관은 남는다: 왜 출발하지 않는지 손님이 안다', () => {
+    const lines = screen(lobby(roomOf([{ ...KYUN, build: '2.9' }, { ...TURTLE, build: '2.10' }]), 12));
+    expect(lines[1]).toBe('○ Kyun 우승 2번 | Aventador [S] | ♛ 새로 고침 필요');
+  });
+
   it('내 게임이 옛 버전인지 안다(끊긴 사람의 빈 버전과는 견주지 않는다)', () => {
     const room = roomOf([{ ...KYUN, build: '2.10' }, { ...TURTLE, build: '2.9' }, { ...MINSU, lost: true, build: '' }]);
     expect([11, 12, 13].map((id) => isOutdated(room, id))).toEqual([false, true, false]);
@@ -134,7 +139,7 @@ describe('시안: 방장', () => {
       const { note, go } = lobbyView(lobby(roomOf(seats), me), LOBBY_START, NOON);
       return [note?.text, go.label];
     };
-    const why = '게임이 새 버전으로 바뀌었습니다.';
+    const why = '게임이 새 버전으로 바뀌었습니다.\n새로 고침하면 이 방으로 바로 돌아옵니다.';
 
     it('손님: 방장이 새 버전이면 준비했든 아니든', () => {
       for (const ready of [false, true]) expect(view([{ ...KYUN, ...NEW }, { ...TURTLE, ready, ...OLD }], 12)).toEqual([why, '새로 고침']);
@@ -142,9 +147,13 @@ describe('시안: 방장', () => {
       expect(view([{ ...KYUN, ...NEW }, { ...TURTLE, ...OLD }], 11)).toEqual([undefined, '출발']);
     });
 
-    it('방장: 준비한 사람이 새 버전이면', () => {
-      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, ...NEW }], 11)).toEqual([why, '새로 고침']);
-      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, ...NEW }], 12)).toEqual([undefined, '준비 취소']);
+    it('방장: 손님이 모두 새 버전이면 준비를 기다리지 않고, 섞여 있으면 새 버전인 사람이 준비했을 때', () => {
+      const old = { ...KYUN, ...OLD };
+      expect(view([old, { ...TURTLE, ...NEW }], 11)).toEqual([why, '새로 고침']);
+      expect(view([old, { ...TURTLE, ...NEW, ...IDLE }, { ...MINSU, ...NEW }], 11)).toEqual([why, '새로 고침']);
+      expect(view([old, { ...TURTLE, ...OLD }, { ...MINSU, ...NEW, ...READY }], 11)).toEqual([why, '새로 고침']);
+      // 새 버전인 손님의 화면은 그대로다
+      expect(view([old, { ...TURTLE, ...NEW }], 12)).toEqual([undefined, '준비 취소']);
     });
 
     it('옛 버전끼리는 새로 온 사람을 빼고 달릴 수 있으니 버튼은 그대로다', () => {
@@ -154,7 +163,11 @@ describe('시안: 방장', () => {
     });
 
     it('끊긴 사람의 버전은 보지 않고, 연결이 끊겼으면 그 말이 먼저다', () => {
-      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, lost: true, build: '' }], 11)).toEqual([undefined, '출발']);
+      const gone = { lost: true, build: '' };
+      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, ...gone }], 11)).toEqual([undefined, '출발']);
+      // 같은 옛 버전이던 방장이나 준비한 손님이 잠깐 끊겨도 버튼이 바뀌지 않는다: 바뀌면 누르던 Enter가 준비를 푼다
+      expect(view([{ ...KYUN, ...gone }, { ...TURTLE, ...OLD }, { ...MINSU, ...NEW }], 12)).toEqual([why, '준비 취소']);
+      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, ...gone }, { ...MINSU, ...OLD, ...READY }, { ...EIGHT[3]!, ...NEW, ...IDLE }], 11)).toEqual([why, '출발']);
       const cut = lobby(roomOf([{ ...KYUN, ...NEW }, { ...TURTLE, ...OLD }]), 12, { link: { at: 'off' } });
       const { note, go } = lobbyView(cut, LOBBY_START, NOON);
       expect([note?.text, go.label]).toEqual(['다시 연결하지 못했습니다.', '다시 연결']);
@@ -204,7 +217,7 @@ describe('시안: 방장', () => {
 });
 
 describe('시안: 손님', () => {
-  const HOST = '● Kyun 우승 2번 | Aventador [S] | 방장';
+  const HOST = '● Kyun 우승 2번 | Aventador [S] | ♛ 방장';
   const MINSU_READY = { ...MINSU, ...READY };
   const guest = (more: Partial<SeatView>): Lobby => lobby(roomOf([KYUN, { ...TURTLE, ...more }, MINSU_READY]), 12);
 
@@ -234,7 +247,7 @@ describe('시안: 손님', () => {
     const seats = [KYUN, { ...TURTLE, ...IDLE }, { ...MINSU, ...IDLE, wins: 0 }];
     expect(screen(lobby(roomOf(seats, RACING), 13))).toEqual([
       SETUP,
-      '● Kyun 우승 2번 | Aventador [S] | 2/2랩',
+      '● Kyun 우승 2번 | Aventador [S] | ♛ 2/2랩',
       '● 달리는거북이 | 911 GT3 RS [A] | 1/2랩',
       '○ 나 민수_02 | GT-R [A] | 준비 전',
       INVITE,
@@ -281,7 +294,7 @@ describe('시안: 손님', () => {
     const seats = [{ ...KYUN, carId: 'audi-r8-v10', carClass: 'A' }, { ...TURTLE, ...IDLE, carId: 'mclaren-720s', carClass: 'S' }, { ...MINSU_READY, carId: 'bmw-m4-csl', carClass: 'B' }];
     const l = lobby(roomOf(seats, UP_TO_A), 12);
     const lines = [
-      `${SETUP} · A 등급 이하`, '● Kyun 우승 2번 | R8 [A] | 방장', '○ 나 달리는거북이 | 720S [S] | 등급 초과', '● 민수_02 우승 1번 | M4 CSL [B] | 준비 완료', INVITE,
+      `${SETUP} · A 등급 이하`, '● Kyun 우승 2번 | R8 [A] | ♛ 방장', '○ 나 달리는거북이 | 720S [S] | 등급 초과', '● 민수_02 우승 1번 | M4 CSL [B] | 준비 완료', INVITE,
       '- 이 방에서는 S 등급 차를 탈 수 없습니다.', '┃A 등급 이하 차 고르기', '채팅', '↑↓ 항목 · Enter 선택 · Esc 나가기',
     ];
     expect(screen(l)).toEqual(lines);
@@ -395,9 +408,9 @@ describe('시안: 여럿 · AI · 등급', () => {
     expect(line({})).toBe(SETUP);
   });
 
-  it('hostClass — 방장도 못 타는 차면 주 버튼이 차고로 간다. 방장 줄은 「방장」 그대로다', () => {
+  it('hostClass — 방장도 못 타는 차면 주 버튼이 차고로 가고, 왕관 옆의 말이 「등급 초과」로 바뀐다', () => {
     expect(screen(lobby(roomOf([KYUN, { ...TURTLE, ...IDLE }, { ...MINSU, ...IDLE }], UP_TO_A)))).toEqual([
-      `${SETUP} · A 등급 이하`, HOST_KYUN, '○ 달리는거북이 | 911 GT3 RS [A] | 준비 전 | 내보내기', '○ 민수_02 우승 1번 | GT-R [A] | 준비 전 | 내보내기', INVITE, '+ AI 차 추가',
+      `${SETUP} · A 등급 이하`, '○ 나 Kyun 우승 2번 | Aventador [S] | ♛ 등급 초과', '○ 달리는거북이 | 911 GT3 RS [A] | 준비 전 | 내보내기', '○ 민수_02 우승 1번 | GT-R [A] | 준비 전 | 내보내기', INVITE, '+ AI 차 추가',
       '- 이 방에서는 S 등급 차를 탈 수 없습니다.', '┃A 등급 이하 차 고르기 [레이스 설정]', '채팅', KEYS,
     ]);
   });
@@ -409,7 +422,7 @@ describe('시안: 여럿 · AI · 등급', () => {
 
   it('hostClassB — 「B 등급만」이면 A 등급 차를 탄 사람도 「등급 초과」', () => {
     const v = lobbyView(lobby(roomOf([KYUN, { ...TURTLE, ...IDLE }, { ...MINSU, ...IDLE }], ONLY_B)), LOBBY_START, NOON);
-    expect(v.rows.map((r) => r.text)).toEqual(['방장', '등급 초과', '등급 초과']);
+    expect(v.rows.map((r) => [r.host, r.text])).toEqual([[true, '등급 초과'], [false, '등급 초과'], [false, '등급 초과']]);
     expect([v.note, v.go.label]).toEqual([{ tone: 'plain', text: '이 방에서는 B 등급 차만 탈 수 있습니다.' }, 'B 등급 차 고르기']);
   });
 
@@ -436,7 +449,7 @@ describe('시안: 채팅 · 나가기 · 끊김', () => {
   const LOST = { ...KYUN, lost: true, build: '' };
   it('lost — 방장이 끊겨 내가 방장이 되었다: 끊긴 줄은 흐리고 내보낼 수 없지만, 기다리는 사람으로는 센다', () => {
     expect(screen(lobby(roomOf([LOST, TURTLE, { ...MINSU, ...IDLE }], { hostId: 13 }), 13))).toEqual([
-      SETUP, '○ Kyun 우승 2번 | Aventador [S] | 연결 끊김', '● 달리는거북이 | 911 GT3 RS [A] | 준비 완료 | 내보내기', '● 나 민수_02 우승 1번 | GT-R [A] | 방장', INVITE, '+ AI 차 추가',
+      SETUP, '○ Kyun 우승 2번 | Aventador [S] | 연결 끊김', '● 달리는거북이 | 911 GT3 RS [A] | 준비 완료 | 내보내기', '● 나 민수_02 우승 1번 | GT-R [A] | ♛ 방장', INVITE, '+ AI 차 추가',
       ' 출발 (1명 기다리는 중) [차 바꾸기] [레이스 설정]', '채팅', KEYS,
     ]);
     expect(lobbyView(lobby(roomOf([KYUN, { ...TURTLE, lost: true }, MINSU])), LOBBY_START, NOON).targets).toEqual(['seat:13', 'invite', 'addAi', 'go', 'car', 'setup', 'chat']);
@@ -444,9 +457,9 @@ describe('시안: 채팅 · 나가기 · 끊김', () => {
 
   it('lostGuest — 다른 사람의 화면. 방장이 막 끊긴 동안에는 방장도 「연결 끊김」이다', () => {
     const lines = screen(lobby(roomOf([LOST, TURTLE, { ...MINSU, ...IDLE }], { hostId: 13 }), 12));
-    expect(lines[3]).toBe('● 민수_02 우승 1번 | GT-R [A] | 방장');
+    expect(lines[3]).toBe('● 민수_02 우승 1번 | GT-R [A] | ♛ 방장');
     expect(lines).toContain(' 준비 취소 [차 바꾸기]');
-    expect(lobbyView(lobby(roomOf([LOST, TURTLE]), 12), LOBBY_START, NOON).rows[0]!.text).toBe('연결 끊김');
+    expect(screen(lobby(roomOf([LOST, TURTLE]), 12))[1]).toBe('○ Kyun 우승 2번 | Aventador [S] | ♛ 연결 끊김');
   });
 
   it('offline — 내 연결이 끊겼다: 방을 바꾸는 일과 채팅은 걷히고 다시 잇는 중', () => {

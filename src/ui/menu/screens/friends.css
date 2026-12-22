@@ -121,6 +121,12 @@
 .mn-friends__more span {
   display: inline-block;
 }
+/* 단의 바닥 폭(440px)이 화면의 42%를 넘는 창: 두 문장을 한 줄로 이으면 가림막을 벗어나 배경의 관중 위로 나간다. */
+@media (max-width: 1219px) {
+  .mn-friends__more span {
+    display: block;
+  }
+}
 .mn-friends__more + .mn-friends__go {
   margin-top: calc(28 * var(--u));
 }

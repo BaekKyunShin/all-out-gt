@@ -20,9 +20,9 @@ export function check(parent: Element): SVGElement {
   return mark;
 }
 
-/** 방장 표시: 금색 왕관. */
-export function crown(parent: Element): void {
-  const mark = svg('svg', { viewBox: '0 0 16 16', class: 'rm-crown', 'aria-hidden': 'true' }, parent);
+/** 방장 표시: 금색 왕관. alone = 옆에 「방장」이라는 말이 없다(화면 읽기 도구에는 왕관이 말한다). */
+export function crown(parent: Element, alone = false): void {
+  const mark = svg('svg', { viewBox: '0 0 16 16', class: 'rm-crown', ...(alone ? { role: 'img', 'aria-label': '방장' } : { 'aria-hidden': 'true' }) }, parent);
   svg('path', { d: 'M2.6 13h10.8M2.9 10.9h10.2l1.2-6.1-3.5 2.3L8 3 5.2 7.1 1.7 4.8z', fill: 'currentColor', stroke: 'currentColor', 'stroke-width': 1.1, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, mark);
 }
 
@@ -68,12 +68,12 @@ function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
     }
     if (carClass !== null) h('span', 'rm-cls', ride, carClass);
   });
-  const drawState = painter(({ state: now, text, lap }: Pick<LobbyRow, 'state' | 'text' | 'lap'>) => {
+  const drawState = painter(({ state: now, host, text, lap }: Pick<LobbyRow, 'state' | 'host' | 'text' | 'lap'>) => {
     state.replaceChildren();
     state.className = `rm-seat__state${now === null ? '' : ` is-${now}`}`;
-    if (lap !== null) return mixedNum(state, '', lap, '랩');
+    if (host) crown(state, now !== 'host');
+    if (lap !== null) return mixedNum(h('span', '', state), '', lap, '랩');
     if (now === 'ready') check(state);
-    if (now === 'host') crown(state);
     if (text) h('span', '', state, text);
   });
   const drawAct = painter(({ label, act, armed }: Pick<LobbyRow, 'act' | 'armed'> & { label: string }) => {
@@ -92,7 +92,7 @@ function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
       for (const [cls, on] of Object.entries({ 'is-me': r.me, 'is-ai': r.ai, 'is-dim': !r.lit, 'is-armed': r.armed, 'is-called': r.called })) el.classList.toggle(cls, on);
       drawWho({ ai: r.ai, nick: r.nick, wins: r.wins, color: r.color });
       drawRide({ carId: r.carId, carName: r.carName, carClass: r.carClass });
-      drawState({ state: r.state, text: r.text, lap: r.lap });
+      drawState({ state: r.state, host: r.host, text: r.text, lap: r.lap });
       drawAct({ label: rowLabel(r), act: r.act, armed: r.armed });
     },
   };

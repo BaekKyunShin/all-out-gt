@@ -129,7 +129,7 @@ describe('끝난 까닭의 문구와 할 일(설계 2-6)', () => {
   it('방이 닫힌 까닭을 가른다: 오래 쉬었거나, 6시간이 다 됐다(방금까지 달리던 방에 레이스가 없었다고 하지 않는다)', () => {
     const more = '새 방을 만들면 친구를 다시 초대할 수 있습니다.';
     expect(say(off('idle', { room: ROOM }))).toBe(`오랫동안 레이스가 없어 방이 닫혔습니다 / ${more}`);
-    expect(say(off('expired', { room: ROOM }))).toBe(`방이 열린 지 6시간이 지나 닫혔습니다 / ${more}`);
+    expect(say(off('expired', { room: ROOM }))).toBe(`만든 지 6시간이 지나 방이 닫혔습니다 / ${more}`);
     for (const why of ['idle', 'expired'] as const) expect(end(off(why, { room: ROOM })).act).toBe('create');
   });
 

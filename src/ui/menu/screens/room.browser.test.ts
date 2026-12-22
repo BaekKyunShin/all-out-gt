@@ -82,6 +82,17 @@ describe('그리기', () => {
     expect(row('민수_02').querySelector('img')!.alt).toBe('GT-R');
   });
 
+  it('왕관은 옆의 말이 「방장」이 아니어도 있고, 그때는 화면 읽기 도구에 방장이라고 말한다', async () => {
+    const crown = (): (string | null)[] => ['aria-hidden', 'aria-label'].map((k) => row('달리는거북이').querySelector('.rm-crown')!.getAttribute(k));
+    const host = (more: Partial<SeatView>): RoomView => roomOf([{ ...TURTLE, ...more }, me(), MINSU]);
+    await enter(host({}));
+    expect([rows()[0], crown()]).toEqual(['달리는거북이 | 방장', ['true', null]]);
+    say(host({ build: '2.0' }));
+    expect([rows()[0], crown()]).toEqual(['달리는거북이 | 새로 고침 필요', [null, '방장']]);
+    say(host({ lost: true, build: '' }));
+    expect([rows()[0], crown()]).toEqual(['달리는거북이 | 연결 끊김', [null, '방장']]);
+  });
+
   it('혼자면 초대가 주 행동이고 코드가 그 아래에 있다. 둘째 사람이 오면 채팅과 더하는 줄이 생긴다', async () => {
     await enter(mine([me()]));
     expect(go().textContent).toBe('초대 링크 복사');
@@ -666,6 +677,25 @@ describe('낮은 창에 여덟 명', () => {
     expect(go().getBoundingClientRect().bottom).toBeLessThan(log.getBoundingClientRect().top);
     for (const el of m.$$('.rm-seat')) expect(el.scrollWidth, el.textContent!).toBeLessThanOrEqual(el.clientWidth);
   });
+
+  it.each([[1920, 1080], [1280, 720], [1280, 640], [1024, 768]])('%i×%i: 옛 버전인 방장의 왕관과 말이 차를 덮지 않고, 까닭이 두 줄이어도 채팅 칸이 조작 안내 줄 위에서 끝난다', async (w, height) => {
+    await page.viewport(w, height);
+    const OLD = { build: '2.0', wins: 9 }, long = (id: number, more: Partial<SeatView>): SeatView => seat(id, '한밤중고속도로드리프트왕', more);
+    await enter(roomOf([long(10, OLD), me(OLD), ...[11, 12, 13, 14, 15, 16].map((id) => long(id, { ready: true, wins: 9 }))]));
+    talk('안녕', long(11, {}));
+    await document.fonts.ready;
+    expect(plateOff()).toBeLessThan(1.5);
+    const note = seen('.rm-note')!;
+    const side = (el: Element, part: string): DOMRect => el.querySelector(part)!.getBoundingClientRect();
+    expect(note.innerText.split('\n')).toEqual(['게임이 새 버전으로 바뀌었습니다.', '새로 고침하면 이 방으로 바로 돌아옵니다.']);
+    expect(note.getBoundingClientRect().height).toBeLessThan(parseFloat(getComputedStyle(note).fontSize) * 3.2);
+    for (const el of m.$$('.rm-seat')) {
+      expect(side(el, '.rm-seat__state').left - side(el, '.rm-seat__ride').right, el.textContent!).toBeGreaterThan(8);
+      expect(side(el, '.rm-seat__ride').right, el.textContent!).toBeCloseTo(side(m.$('.rm-seat')!, '.rm-seat__ride').right, 0);
+    }
+    expect(m.$('.rm-chat__input')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(m.$('.mn-bar')!.getBoundingClientRect().top);
+    expect(m.$('.rm-chat__log')!.clientHeight).toBeGreaterThanOrEqual(parseFloat(getComputedStyle(m.$('.rm-chat__log p')!).lineHeight));
+  });
 });
 
 describe('방이 끝나거나 품질을 권할 때', () => {
@@ -687,7 +717,7 @@ describe('방이 끝나거나 품질을 권할 때', () => {
     await enterSlow(theirs());
     await expect.poll(() => m.screen()).toBe('quality');
     expect(m.texts('.mn-quality .k-btn')).toEqual(['낮음으로 바꾸기', '그대로 두기']);
-    expect(m.prompts()).toBe('←→이동Enter선택Esc대기실'); // 「뒤로」면 방에서 나가는 키로 보인다
+    expect(m.prompts()).toBe('←→이동Enter선택Esc대기실로'); // 「뒤로」면 방에서 나가는 키로 보인다
     await press('{Escape}');
     expect(m.screen()).toBe('room');
     say(theirs({ ready: true }));
@@ -732,6 +762,15 @@ describe('방이 끝나거나 품질을 권할 때', () => {
     expect([m.screen(), document.activeElement === field()]).toEqual(['room', true]);
     await press('{Escape}');
     await expect.poll(() => m.screen(), { timeout: 2000 }).toBe('quality');
+  });
+
+  it('대기실을 떠나면 느린지 보던 타이머도 멈춘다', async () => {
+    const set = vi.spyOn(window, 'setInterval'), clear = vi.spyOn(window, 'clearInterval');
+    await enter(theirs());
+    m.menu.go('garage');
+    const ids = set.mock.results.map((r) => r.value as unknown);
+    expect(ids).not.toEqual([]);
+    expect(clear.mock.calls.map(([id]) => id as unknown)).toEqual(expect.arrayContaining(ids));
   });
 
   it('차고에 있는 동안 드러났으면 대기실로 돌아왔을 때 묻는다', async () => {

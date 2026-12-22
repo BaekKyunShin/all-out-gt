@@ -74,7 +74,7 @@ function endText({ code, room }: RoomLinkView, { why, retryAfterSec }: Extract<R
     case 'idle':
       return closed('오랫동안 레이스가 없어 방이 닫혔습니다');
     case 'expired':
-      return closed(`방이 열린 지 ${LIFE_MS / 3_600_000}시간이 지나 닫혔습니다`);
+      return closed(`만든 지 ${LIFE_MS / 3_600_000}시간이 지나 방이 닫혔습니다`);
     case 'missing':
       return { title: '방을 찾을 수 없습니다', more: ['이미 닫힌 방일 수 있습니다.', '친구에게 새 초대 링크를 받거나 방을 직접 만들어 보세요.'], ...MAKE };
     case 'full':

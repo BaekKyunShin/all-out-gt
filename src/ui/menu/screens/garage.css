@@ -362,6 +362,13 @@
   font-weight: 500;
   line-height: 1;
 }
+/* 가장 긴 말의 폭을 보이지 않게 잡아 둔다(garageStrip의 limits). */
+.mn-strip__sub[data-longest]::after {
+  content: attr(data-longest);
+  display: block;
+  height: 0;
+  visibility: hidden;
+}
 .mn-strip__tag:hover,
 .mn-strip__group.is-current .mn-strip__tag {
   color: var(--paper);

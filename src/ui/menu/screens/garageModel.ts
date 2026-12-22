@@ -58,8 +58,10 @@ export interface CarStatus {
   compare: string;
 }
 
+/** 방에서 온 차고가 돌아가는 곳(타는 차의 Enter · Esc). */
+export const TO_LOBBY = '대기실로';
 /** 타는 차에서 Enter로 갈 곳: 준비하던 것의 설정 화면, 방에서 왔으면 대기실. */
-const NEXT = { race: '레이스 설정', challenge: '기록 도전', room: '대기실로' } as const;
+const NEXT = { race: '레이스 설정', challenge: '기록 도전', room: TO_LOBBY } as const;
 
 /** 방의 등급 제한에 걸리는 차를 가리키는 말(띠의 등급 이름표 · 읽어 주는 이름). */
 export const OFF_LIMITS = '고를 수 없음';

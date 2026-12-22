@@ -25,6 +25,7 @@ import {
   previewDelay,
   primaryAction,
   specCells,
+  TO_LOBBY,
 } from './garageModel';
 import { carStrip } from './garageStrip';
 
@@ -61,7 +62,7 @@ function swapIn(el: HTMLElement): void {
  *   ("이 차 보기"). 포인터가 떠나면 포커스는 보고 있는 차로 돌아온다.
  * - 색상은 지금 타는 차에만 칠한다(고르는 즉시 저장). 둘러보는 동안에는 견본이 꺼져 있고, 그 차로 바꾸면 켜진다
  *   — 차를 정한 뒤 색을 고르는 한 방향 흐름이라, 둘러보다 고른 색이 타는 차에 몰래 칠해지는 일이 없다.
- * 친구 방에서 왔으면(대기실의 「차 바꾸기」) 타는 차의 Enter는 대기실로 돌아간다. 방장이 등급을 정한 방이면 고를 수 없는 차도 띠에 흐리게 남고
+ * 친구 방에서 왔으면(대기실의 「차 바꾸기」) 타는 차의 Enter와 Esc는 대기실로 돌아간다. 방장이 등급을 정한 방이면 고를 수 없는 차도 띠에 흐리게 남고
  * 둘러볼 수 있다 — 바꾸기 자리에 까닭 한 줄이 오고 색상과 Enter가 쉰다. 차고에 있는 동안 방장이 등급을 바꾸면 그 자리에서 따라간다.
  * 차·색을 바꿔도 화면을 다시 그리지 않고 바뀐 곳만 고친다. 배경 차 바꾸기는 무거워서, 키를 누른 채 훑을 때는
  * 화면(띠·이름·스탯)만 바로 따라가고 배경 차는 멈춘 뒤에 한 번만 바꾼다.
@@ -173,6 +174,7 @@ export const garage: ScreenRender = (ctx, root) => {
   // ── 썸네일 띠 ──
   const strip = carStrip(root, {
     cars: CARS,
+    limits: room !== undefined,
     // 누르는 것은 둘러보기뿐이다: 보고 있는 차를 거듭 눌러도 아무 일도 없다(결정은 Enter 안내로).
     onPick: (index) => view(index),
     onClass: (c) => viewAndFocus(classes.indexOf(c)),
@@ -211,13 +213,16 @@ export const garage: ScreenRender = (ctx, root) => {
   const enterNow = (): EnterLabels => enterLabels(statusNow(), hovered());
 
   const prompts = (enterText: string | null): Prompt[] => {
-    const enter: Prompt[] = enterText === null ? [] : [{ keys: ['Enter'], label: enterText, action: pressEnter }];
+    const back = backPrompt(ctx, room ? TO_LOBBY : undefined);
+    // 방에서 온 차고: 타는 차에서는 Enter도 Esc도 대기실로 간다 → 레이스 설정처럼 한 칸으로
+    const leave: Prompt[] =
+      enterText === null ? [back] : enterText === back.label ? [{ ...back, keys: ['Enter', 'Esc'] }] : [{ keys: ['Enter'], label: enterText, action: pressEnter }, back];
     const jump: Prompt = { keys: ['Q', 'E'], label: '등급' };
     // 포커스가 있는 줄에 따라 ←→ · ↑↓가 하는 일이 다르다.
-    if (swatches.contains(ctx.focus.current)) return [{ keys: ['←', '→'], label: '색상' }, { keys: ['↑', '↓'], label: '차' }, jump, ...enter, backPrompt(ctx)];
+    if (swatches.contains(ctx.focus.current)) return [{ keys: ['←', '→'], label: '색상' }, { keys: ['↑', '↓'], label: '차' }, jump, ...leave];
     // 둘러보는 동안과 고를 수 없는 차에서는 색상 줄에 갈 수 없다.
     const toPaint: Prompt[] = paintLocked() ? [] : [{ keys: ['↑', '↓'], label: '색상' }];
-    return [{ keys: ['←', '→'], label: '차' }, ...toPaint, jump, ...enter, backPrompt(ctx)];
+    return [{ keys: ['←', '→'], label: '차' }, ...toPaint, jump, ...leave];
   };
   /**
    * Enter 안내 두 곳을 지금 상태(포커스한 줄·둘러보기·올려 둔 것)에 맞춘다. 두 글자를 한 번에 받아 같이 찍는다.

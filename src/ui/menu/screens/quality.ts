@@ -48,5 +48,5 @@ export const quality: ScreenRender = (ctx, root) => {
     else if (challenge) ctx.startChallenge();
     else ctx.startRace();
   });
-  return { prompts: [MOVE_H, SELECT, backPrompt(ctx, inRoom ? '대기실' : challenge ? '기록 도전' : '레이스 설정')], focus: lower };
+  return { prompts: [MOVE_H, SELECT, backPrompt(ctx, inRoom ? '대기실로' : challenge ? '기록 도전' : '레이스 설정')], focus: lower };
 };

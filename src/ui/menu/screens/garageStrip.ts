@@ -3,7 +3,7 @@ import type { CarClass, CarSpec } from '../../../sim/vehicle/types';
 import { h } from '../../kit/dom';
 import { focusable } from '../../kit/parts';
 import { carGroups } from '../model';
-import { isOverCap } from '../../online/classLimit';
+import { isLowest, isOverCap } from '../../online/classLimit';
 import { type StripView, OFF_LIMITS, carLabel, clampStripOffset, stripEdges, stripOffset } from './garageModel';
 
 /**
@@ -22,6 +22,8 @@ import { type StripView, OFF_LIMITS, carLabel, clampStripOffset, stripEdges, str
  */
 export interface CarStripOptions {
   cars: readonly CarSpec[];
+  /** 보는 동안 고를 수 있는 등급이 바뀔 수 있다(친구 방): 이름표가 「고를 수 없음」이 되어도 차들이 밀리지 않게 그 폭을 미리 비워 둔다. */
+  limits: boolean;
   /** 차 이름표가 눌렸을 때(마우스 클릭, 방향키로 옮김, 올려 둔 차에서 Enter): 그 차를 본다. */
   onPick(index: number): void;
   /** 등급 이름표를 눌렀을 때. */
@@ -68,7 +70,9 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
     tag.tabIndex = -1;
     tag.setAttribute('aria-hidden', 'true');
     h('span', 'mn-strip__letter k-wide', tag, g.carClass);
-    subs.set(g.carClass, { el: h('span', 'mn-strip__sub', tag), text: g.label.slice(g.carClass.length) });
+    const sub = h('span', 'mn-strip__sub', tag);
+    if (opts.limits && !isLowest(g.carClass)) sub.dataset.longest = OFF_LIMITS;
+    subs.set(g.carClass, { el: sub, text: g.label.slice(g.carClass.length) });
     tag.addEventListener('click', () => opts.onClass(g.carClass));
     const row = h('div', 'mn-strip__cars', group);
     for (const { index, car } of g.cars) {
