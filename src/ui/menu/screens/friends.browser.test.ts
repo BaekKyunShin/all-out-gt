@@ -275,6 +275,12 @@ describe('초대 링크로 들어가는 중', () => {
     expect(m.screen()).toBe('room');
   });
 
+  it('흰 판은 지금 일하는 코드 칸에(코드를 직접 쳤을 때와 같다)', async () => {
+    openLink();
+    expect(m.focused()).toBe(field());
+    plateFits();
+  });
+
   it('닫힌 방이면 치지도 않은 코드가 틀렸다고 하지 않고 까닭을 보인다', async () => {
     openLink();
     await entered[0]!.answer(NO_ROOM);

@@ -146,7 +146,7 @@ function joining(ctx: MenuContext, body: HTMLElement): ScreenHandle {
   if (waiting()) showBusy(true); // 들어가는 중에 열렸다(초대 링크 · 로그인한 뒤): 번쩍일 앞 모습이 없으니 바로 보인다
   return {
     prompts: prompts(),
-    focus: make,
+    focus: code.digits ? field : make, // 코드가 채워져 열리면(초대 링크 · 로그인한 뒤) 지금 일하는 곳은 코드 칸이다
     onKey(e) {
       const digit = digitOf(e);
       const erase = e.code === 'Backspace';
