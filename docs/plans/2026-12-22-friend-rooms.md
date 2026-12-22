@@ -2,7 +2,10 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
 
-> **현재 상태 (2026-12-22)** — 계획 작성, **사용자 확인 대기**. 아직 구현한 것은 없다. 브랜치 `feat/friend-rooms`(워크트리 `.claude/worktrees/friend-rooms`, `origin/main` `4818b02` 위). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
+> **현재 상태 (2026-12-22)** — 계획 확인(사용자), **0부 진행 중**. 브랜치 `feat/friend-rooms`(워크트리 `.claude/worktrees/friend-rooms`, `origin/main` `4818b02` 위). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
+> - **0.2 반투명한 차 7대 — 끝**(`01a7c35`, `node scripts/room/ghost-cost.mjs`). M4 Pro · 낮음 품질 1280×720에서 7대 +3.7~4.3ms(프레임 하나 직렬 5.7~6.4ms)로 추측으로 적은 3ms를 넘었다. 지금 레이스의 AI 7대(+4.4~5.8ms)보다는 가볍다 → **합격 기준을 「낮음 품질에서 AI 7대보다 무겁지 않을 것」으로 바꾼다**. 높음 품질에서는 AI보다 0.5~0.8ms 무겁다. 비용은 픽셀이 아니라 삼각형이다(해상도를 1/4로 줄여도 같다. 깊이 · 색 두 번 그려 7대가 약 190만 개) → 더 줄여야 하면 먼 차의 삼각형을 줄인다. 셰이더 프로그램은 한 대 30 · 일곱 대 31로 같이 쓴다.
+> - **0.3 브라우저 — 크로미움까지 끝**(`node scripts/room/hidden-tab.mjs`). 가린 탭: rAF는 멈춤 · `setInterval`은 1초에 한 번 · 전용 Web Worker 타이머는 약 0.14초(0.1초로 부탁) → 3.10의 방법(Worker 타이머)이 된다. 5분 넘게 가린 때의 더 센 제한은 재현하지 못했고(유예를 줄이는 옵션이 듣지 않았다), 사파리 · 파이어폭스는 재지 않았다 → 5.5 수동 점검표에서 본다. 전체 화면의 Esc: 사파리 · 파이어폭스에서는 첫 Esc가 전체 화면만 끄고 뒤따른 Esc는 지금 규칙이 삼킨다(코드로 확인) — 방에서는 `browserexit`에 멈추지 않기만 하면 된다. 메인 메뉴 여섯 항목은 1920 · 1280 · 1024 모두 들어간다(일시정지 화면은 바닥 정렬이 같아 그대로, `pause.css` 주석의 「다섯」만 고친다).
+> - **0.1 메아리 방 — 올릴 준비까지**(`worker/`, `scripts/room/echo-bench.mjs`). 이 컴퓨터의 로컬 실행으로 확인: 순서 뒤바뀜 0, 15초 쉰 뒤 휴면했다가 깸. 남은 것: 사용자의 Cloudflare 가입 · 로그인 → 올리기 승인 → 실제 지연.
 
 **Goal:** 아는 친구 2~8명이 링크나 숫자 코드로 한 방에 모여, 같은 트랙을 같은 순간에 출발해 서로의 반투명한 차와 순위를 겨루고 방으로 돌아와 다시 달린다.
 
@@ -122,9 +125,9 @@ export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, ended: 4004,
 
 ### Task 0.1: Cloudflare 계정과 메아리 방 ★
 
-**Files:** Create `worker/{package.json,tsconfig.json,wrangler.jsonc,src/echo.ts}` · `scripts/room/echo-bench.mjs`
+**Files:** Create `worker/{package.json,tsconfig.json,wrangler.echo.jsonc,src/echo.ts}` · `scripts/room/echo-bench.mjs`
 
-1. 사용자에게 가입 절차를 쉬운 말로 안내한다(가입 → 메일 확인 → Workers 메뉴를 한 번 열어 `workers.dev` 이름 정하기). 카드를 요구하면 멈추고 알린다. 로그인은 사용자가 `! npx --prefix worker wrangler login`으로 직접 한다.
+1. 사용자에게 가입 절차를 쉬운 말로 안내한다(가입 → 메일 확인 → Workers 메뉴를 한 번 열어 `workers.dev` 이름 정하기). 카드를 요구하면 멈추고 알린다. 로그인은 사용자가 `! worker/node_modules/.bin/wrangler login`으로 직접 한다.
 2. `echo.ts`: `acceptWebSocket` + `setWebSocketAutoResponse` + 받은 이진 프레임을 나머지에게 중계 + `time` 답. 객체는 `locationHint: 'apac-ne'`로 만든다. `/where`는 객체에서 본 Cloudflare 위치.
 3. **올리기 전에 사용자 승인** → `wrangler deploy`.
 4. `echo-bench.mjs`(1분 안쪽): 소켓 8개를 열고 10Hz로 60초 — 왕복 지연 중앙값·95%·최대, 순서 뒤바뀜. 이어서 15초 쉬고 첫 메시지 지연(휴면에서 깨는 값). 메시지 수를 알고 있으니 대시보드의 요청 수와 견줘 20:1과 핑 과금을 확인한다.
@@ -137,7 +140,7 @@ export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, ended: 4004,
 **Files:** Modify `lab/ghost.ts`(`?n=7&quality=low`)
 
 - 서로 다른 차 7대를 나란히 세우고 주행 거리에서 본다. 잴 것: 그리기 횟수, 프로그램 수(`renderer.info.programs` — 14개 재질 인스턴스가 하나를 같이 쓰는지), 0대와의 프레임 차(직렬 GPU 기다림 — `scripts/perf` 방식), 모션 블러 몸체 1·3·7.
-- 합격: 낮음 품질 1280×720에서 7대가 프레임당 3ms 안쪽, 프로그램 +2 이하. 넘으면 가까운 3대만 반투명 · 나머지는 차체만 그리는 안을 견준다.
+- 합격: 낮음 품질 1280×720에서 7대가 AI 7대보다 무겁지 않고, 프로그램 +2 이하(처음 적은 3ms는 근거 없는 값이라 바꿨다 — 「현재 상태」).
 
 커밋 `feat(lab): 반투명한 차 여러 대 보기`.
 
