@@ -57,6 +57,7 @@ export interface Race extends Omit<RaceView, 'runners'> { runners: Runner[] }
 
 /** 저장소에 두는 값. 바뀔 때만 쓴다(무료 저장 한도). */
 export interface RoomCore {
+  /** 이 꼴을 바꾸면 올린다(운전기의 생성자도). 배포할 때 달리던 방이 옛 꼴로 되살아나 어긋나지 않게 — 버전이 다르면 없는 방으로 친다. */
   v: 1;
   code: string;
   createdAt: number;

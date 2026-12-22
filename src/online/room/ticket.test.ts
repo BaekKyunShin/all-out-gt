@@ -2,7 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../core/rng';
 import { NICK_MAX } from '../nickname';
-import { hashResumeToken, newResumeToken, openTicket, signTicket } from './ticket';
+import { hashResumeToken, isResumeToken, newResumeToken, openTicket, signTicket } from './ticket';
 import type { Ticket } from './ticket';
 
 /** 입장권: 게임 서버가 서명하고 방 서버가 서명만 보고 믿는다(방 서버는 DB를 보지 않는다). */
@@ -181,13 +181,24 @@ describe('입장권', () => {
 });
 
 describe('재입장 토큰', () => {
+  const CODE = '048291';
+  const make = (secret = SECRET): Promise<{ token: string; hash: string }> => newResumeToken(CODE, secret);
+
   it('매번 다르고, 해시로 이어진다(방에는 해시만 둔다)', async () => {
-    const made = await Promise.all(Array.from({ length: 50 }, () => newResumeToken()));
+    const made = await Promise.all(Array.from({ length: 50 }, () => make()));
     expect(new Set(made.map((m) => m.token)).size).toBe(50);
     for (const { token, hash } of made) {
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(await hashResumeToken(token)).toBe(hash);
+      expect(await isResumeToken(token, CODE, [SECRET])).toBe(true);
     }
+  });
+
+  it('알려진 값: 앞 16바이트는 무작위, 뒤 16바이트는 용도 · 방 코드 · 앞쪽에 건 HMAC이다', async () => {
+    const bytes = Buffer.from((await make()).token, 'base64url');
+    const nonce = bytes.subarray(0, 16);
+    const mark = createHmac('sha256', SECRET).update(`resume:${CODE}:${nonce.toString('base64url')}`).digest();
+    expect(bytes.subarray(16)).toEqual(mark.subarray(0, 16));
   });
 
   it('알려진 값: 해시는 32바이트의 SHA-256이다', async () => {
@@ -195,9 +206,38 @@ describe('재입장 토큰', () => {
     expect(await hashResumeToken(bytes.toString('base64url'))).toBe(createHash('sha256').update(bytes).digest('base64url'));
   });
 
-  it('틀린 꼴이면 undefined(던지지 않는다)', async () => {
-    const { token } = await newResumeToken();
+  it('지어낸 토큰 · 다른 방의 토큰 · 다른 비밀값의 토큰은 이 방의 것이 아니다', async () => {
+    const { token } = await make();
+    expect(await isResumeToken(token, '048292', [SECRET])).toBe(false);
+    expect(await isResumeToken((await make(OLD)).token, CODE, [SECRET])).toBe(false);
+    expect(await isResumeToken('A'.repeat(43), CODE, [SECRET])).toBe(false);
+    const bytes = Buffer.from(token, 'base64url');
+    for (let i = 0; i < 32; i++) {
+      const bad = Buffer.from(bytes);
+      bad[i]! ^= 1;
+      expect(await isResumeToken(bad.toString('base64url'), CODE, [SECRET]), `${i}번째 바이트`).toBe(false);
+    }
+  });
+
+  it('비밀값을 바꾸는 동안에는 이전 비밀값의 토큰도 받는다', async () => {
+    expect(await isResumeToken((await make(OLD)).token, CODE, [SECRET, OLD])).toBe(true);
+  });
+
+  it('비밀값이 없거나 짧으면 만들지도 통과시키지도 않는다', async () => {
+    const { token } = await make();
+    for (const secret of ['', SECRET.slice(1), undefined as unknown as string]) {
+      await expect(newResumeToken(CODE, secret)).rejects.toThrow();
+      expect(await isResumeToken(token, CODE, [secret])).toBe(false);
+    }
+    expect(await isResumeToken(token, CODE, [])).toBe(false);
+  });
+
+  it('틀린 꼴이 와도 던지지 않는다', async () => {
+    const { token } = await make();
     const cases = ['', '한글', '.', '%'.repeat(43), '가'.repeat(43), token.slice(1), `${token}A`, `${token}=`, ` ${token}`, `${token}\n`, sameBytes(token), 'A'.repeat(1_000_000)];
-    for (const bad of cases) expect(await hashResumeToken(bad), JSON.stringify(bad.slice(0, 50))).toBeUndefined();
+    for (const bad of cases) {
+      expect(await hashResumeToken(bad), JSON.stringify(bad.slice(0, 50))).toBeUndefined();
+      expect(await isResumeToken(bad, CODE, [SECRET]), JSON.stringify(bad.slice(0, 50))).toBe(false);
+    }
   });
 });

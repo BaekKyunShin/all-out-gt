@@ -218,13 +218,14 @@ describe('거절', () => {
     expect(await s.dial({ ticket: await s.ticket(1, { use: 'create' }), hello: '{}' }).gone()).toBe(CLOSE.auth);
     expect(await s.dial({ ticket: await s.ticket(1, { use: 'peek' }) }).gone()).toBe(CLOSE.auth);
     expect(await s.dial({ ticket: await s.ticket(1) }).gone()).toBe(CLOSE.missing);
-    expect(await s.dial({ code: CODE, resume: (await newResumeToken()).token }).gone()).toBe(CLOSE.missing);
+    expect(await s.dial({ code: CODE, resume: (await newResumeToken(CODE, DEV_ONLY_ROOM_SECRET)).token }).gone()).toBe(CLOSE.missing);
+    expect(await s.dial({ code: CODE, resume: 'A'.repeat(43) }).gone()).toBe(CLOSE.auth); // 지어낸 토큰은 방까지 가지 않는다
     expect(await s.rooms.server.peek(await s.ticket(1, { use: 'peek' }))).toBe(false); // 거절한 소켓은 방을 남기지 않는다
   });
 
   it('꼴이 아닌 요청은 업그레이드 전에 400', async () => {
     const s = await serve();
-    expect(await s.status({ code: CODE, resume: (await newResumeToken()).token, hello })).toBe(101);
+    expect(await s.status({ code: CODE, resume: 'A'.repeat(43), hello })).toBe(101);
     expect(await s.status({ code: CODE, resume: 'x', hello })).toBe(400);
     expect(await s.status({ hello })).toBe(400);
   });

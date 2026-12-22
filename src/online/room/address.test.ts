@@ -4,7 +4,7 @@ import { joinUrl, resumeUrl, type Hello } from './hello';
 import { CLOSE, ROOM_PROTOCOL } from './protocol';
 import { BUDGET, RoomHost, type Arrival, type HostSocket, type RoomPort } from './roomHost';
 import { CONFIG, SEC, T0 } from './roomTestKit';
-import { hashResumeToken, newResumeToken, ROOM_SECRET_MIN, signTicket, TICKET_LIFE_MS, type Ticket } from './ticket';
+import { newResumeToken, ROOM_SECRET_MIN, signTicket, TICKET_LIFE_MS, type Ticket } from './ticket';
 
 /** 방 서버가 소켓 주소를 읽는 눈. 브라우저가 쓰는 joinUrl · resumeUrl과 짝이다. 입장권과 첫인사의 자세한 꼴은 ticket · hello 시험의 일이다. */
 
@@ -23,22 +23,24 @@ describe('브라우저가 쓴 주소를 그대로 읽는다', () => {
   });
 
   it('재입장 토큰으로 다시 잇는 주소 — 토큰은 해시로 바꾼다', async () => {
-    const { token, hash } = await newResumeToken();
+    const { token, hash } = await newResumeToken('048291', SECRET);
     const got = await read(resumeUrl(URL_DEV, '048291', token, HELLO));
     expect([got?.code, got?.arrival.pass, got?.arrival.hello]).toStrictEqual(['048291', { hash }, HELLO]);
   });
 
-  it('비밀값을 바꾸는 동안에는 이전 비밀값의 입장권도 연다', async () => {
-    const url = joinUrl(URL_DEV, await signTicket(TICKET, OLD), HELLO);
-    expect((await read(url))?.arrival.pass).toStrictEqual(TICKET);
-    expect((await read(url, T0 + SEC, [SECRET]))?.arrival.pass).toBeUndefined();
+  it('비밀값을 바꾸는 동안에는 이전 비밀값의 입장권과 토큰도 받는다', async () => {
+    const { token, hash } = await newResumeToken('048291', OLD);
+    for (const [url, pass] of [[joinUrl(URL_DEV, await signTicket(TICKET, OLD), HELLO), TICKET], [resumeUrl(URL_DEV, '048291', token, HELLO), { hash }]] as const) {
+      expect((await read(url))?.arrival.pass).toStrictEqual(pass);
+      expect((await read(url, T0 + SEC, [SECRET]))?.arrival.pass).toBeUndefined();
+    }
   });
 
-  it('읽을 때마다 새 재입장 토큰을 만든다', async () => {
+  it('읽을 때마다 새 재입장 토큰을 만들고, 그 토큰은 그 방에서 다시 읽힌다', async () => {
     const url = joinUrl(URL_DEV, await signTicket(TICKET, SECRET), HELLO);
     const [a, b] = [(await read(url))!.arrival.resume, (await read(url))!.arrival.resume];
     expect(a.token).not.toBe(b.token);
-    expect(await hashResumeToken(a.token)).toBe(a.hash);
+    expect((await read(resumeUrl(URL_DEV, '048291', a.token, HELLO), T0 + SEC, [SECRET]))?.arrival.pass).toStrictEqual({ hash: a.hash });
   });
 });
 
@@ -63,10 +65,10 @@ describe('꼴이 아닌 주소는 undefined다(부르는 쪽이 400)', () => {
 });
 
 /**
- * 믿을 수 없는 입장권은 꼴이 틀린 것이 아니다. 어느 방인지 알 수 없어 코드가 비고, 부르는 쪽은 저장소 없는 RoomHost에 앉힌다:
- * 거기서는 저장도 알람도 없이 까닭(닫는 코드)만 말한다.
+ * 믿을 수 없는 입장권과 토큰은 꼴이 틀린 것이 아니다. 어느 방에도 닿지 않게 코드가 비고, 개발용 서버는 저장소 없는 RoomHost에 앉힌다:
+ * 거기서는 저장도 알람도 없이 까닭(닫는 코드)만 말한다. auth는 방이 「모르는 토큰」에 하는 답과 같다 → 브라우저는 새 입장권으로 돌아온다.
  */
-describe('열리지 않는 입장권은 빈 코드로 돌아온다', () => {
+describe('믿을 수 없는 입장권과 토큰은 빈 코드로 돌아온다', () => {
   /** 저장소도 알람도 없는 방. 닿으면 던진다. */
   const nowhere = (): RoomHost => {
     const never = (): never => { throw new Error('빈 코드의 방이 저장소에 닿았다'); };
@@ -81,13 +83,19 @@ describe('열리지 않는 입장권은 빈 코드로 돌아온다', () => {
     return codes;
   };
 
+  const X = 'x'.repeat(ROOM_SECRET_MIN);
+  const byTicket = (ticket: string | Promise<string>) => async (hello: Hello) => joinUrl(URL_DEV, await ticket, hello);
+  const byToken = (code: string, secret: string) => async (hello: Hello) => resumeUrl(URL_DEV, '048291', (await newResumeToken(code, secret)).token, hello);
   it.each([
-    ['서명이 틀림', async () => signTicket(TICKET, 'x'.repeat(ROOM_SECRET_MIN)), T0 + SEC],
-    ['때가 지남', async () => signTicket(TICKET, SECRET), T0 + TICKET_LIFE_MS],
-    ['아무 글', async () => '아무 글', T0 + SEC],
-    ['빈 글', async () => '', T0 + SEC],
-  ])('%s: 버전이 다르면 version, 아니면 auth로 닫힌다', async (_, ticket, now) => {
-    const at = async (hello: Hello) => (await read(joinUrl(URL_DEV, await ticket(), hello), now))!;
+    ['입장권의 서명이 틀림', byTicket(signTicket(TICKET, X)), T0 + SEC],
+    ['입장권의 때가 지남', byTicket(signTicket(TICKET, SECRET)), T0 + TICKET_LIFE_MS],
+    ['입장권이 아무 글', byTicket('아무 글'), T0 + SEC],
+    ['입장권이 빈 글', byTicket(''), T0 + SEC],
+    ['지어낸 토큰', async (hello: Hello) => resumeUrl(URL_DEV, '048291', 'A'.repeat(43), hello), T0 + SEC],
+    ['토큰의 비밀값이 다름', byToken('048291', X), T0 + SEC],
+    ['다른 방의 토큰', byToken('048292', SECRET), T0 + SEC],
+  ])('%s: 버전이 다르면 version, 아니면 auth로 닫힌다', async (_, url, now) => {
+    const at = async (hello: Hello) => (await read(await url(hello), now))!;
     const same = await at(HELLO), newer = await at({ ...HELLO, v: ROOM_PROTOCOL + 1 });
     expect([same.code, same.arrival.pass, same.arrival.hello]).toStrictEqual(['', undefined, HELLO]);
     expect([newer.code, newer.arrival.pass, newer.arrival.hello]).toStrictEqual(['', undefined, 'version']);

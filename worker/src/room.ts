@@ -33,8 +33,6 @@ export class Room extends DurableObject<Env> {
   private phase: RoomCore['phase'] | null = null;
   /** 저장이 던졌다: 다시 될 때까지 새로 들이지 않고, 있던 판만 메모리로 끝낸다. */
   private stuck = false;
-  /** 맞추지 못한 알람의 시각. 지난 뒤 처음 오는 메시지가 대신 울린다. */
-  private missedAlarm: number | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -62,12 +60,15 @@ export class Room extends DurableObject<Env> {
 
   /** 앞단(index.ts)이 거른 손님 하나를 앉힌다. */
   override async fetch(request: Request): Promise<Response> {
-    const to = await readAddress(new URL(request.url).searchParams, secretsOf(this.env) ?? [], Date.now());
+    const to = await readAddress(new URL(request.url).searchParams, secretsOf(this.env)!, Date.now());
     if (!to) return new Response(null, { status: 400 });
     this.tally.spend(1, 0);
-    if (!this.tally.fresh) {
+    const { pass } = to.arrival;
+    // 없는 방을 만들 수도 없는 손님은 예산과 상관없이 「없는 방」이다 → 묻지 않는다
+    const seatable = this.host.open || (pass !== undefined && 'use' in pass && pass.use === 'create');
+    if (this.tally.due || (seatable && !this.tally.fresh)) {
       const told = this.report();
-      if (!this.tally.heard) await within(told, ASK_MS);
+      if (seatable && !this.tally.heard) await within(told, ASK_MS);
     }
     const { 0: client, 1: server } = new WebSocketPair();
     const sock = new Sock(server, this.ctx, false);
@@ -85,7 +86,6 @@ export class Room extends DurableObject<Env> {
 
   override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): void {
     this.tally.spend(MESSAGE, 0);
-    if (this.missedAlarm !== null && Date.now() >= this.missedAlarm) this.ring();
     this.guard([ws], () => this.host.message(this.sock(ws), typeof data === 'string' ? data : new Uint8Array(data)));
     if (this.tally.due) void this.report();
   }
@@ -103,11 +103,6 @@ export class Room extends DurableObject<Env> {
 
   override alarm(): void {
     this.tally.spend(1, 0);
-    this.ring();
-  }
-
-  private ring(): void {
-    this.missedAlarm = null;
     // 알람에는 끊을 소켓이 따로 없다: 방이 어긋난 것이니 모두 다시 잇게 한다. 밖으로 던지면 런타임이 여섯 번까지 다시 울린다
     this.guard(this.ctx.getWebSockets(), () => this.host.alarm());
   }
@@ -130,12 +125,11 @@ export class Room extends DurableObject<Env> {
   }
 
   private async wake(at: number | null): Promise<void> {
-    this.missedAlarm = null;
     const { storage } = this.ctx;
     try {
       await (at === null ? storage.deleteAlarm() : storage.setAlarm(at));
     } catch {
-      this.missedAlarm = at; // 저장 한도가 찼다. 까닭은 save가 찍었다
+      // 저장 한도가 찼다(까닭은 save가 찍었다). 밀린 판은 다음에 온 말이 넘긴다 — 판이 있는 동안 클라이언트가 30초마다 시각을 묻는다
     }
   }
 

@@ -57,6 +57,8 @@ const read32 = (text: string): Uint8Array<ArrayBuffer> | undefined => (text.leng
 /** 쓸 수 있는 비밀값인가. 환경 변수가 빠져 undefined나 빈 글로 와도 「통과」가 되지 않게 확인하는 쪽도 본다. */
 const isSecret = (secret: string | undefined): secret is string => typeof secret === 'string' && secret.length >= ROOM_SECRET_MIN;
 
+const shortSecret = (): Error => new Error(`방 비밀값은 ${ROOM_SECRET_MIN}자 이상이어야 한다`);
+
 const hmacKey = (secret: string, use: 'sign' | 'verify') =>
   crypto.subtle.importKey('raw', utf8.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [use]);
 
@@ -76,7 +78,7 @@ function readTicket(v: unknown): Ticket | undefined {
 
 /** 입장권에 서명한다: base64url(JSON) + '.' + base64url(그 글의 HMAC-SHA256). 비밀값이 짧거나 방이 거절할 입장권이면 던진다. */
 export async function signTicket(t: Ticket, secret: string): Promise<string> {
-  if (!isSecret(secret)) throw new Error(`방 비밀값은 ${ROOM_SECRET_MIN}자 이상이어야 한다`);
+  if (!isSecret(secret)) throw shortSecret();
   const ticket = readTicket(t);
   if (!ticket) throw new Error('발급할 수 없는 입장권(칸이나 수명이 틀림)');
   const body = toBase64Url(utf8.encode(JSON.stringify(ticket)));
@@ -111,10 +113,37 @@ async function isSigned(body: string, mark: Uint8Array<ArrayBuffer>, secrets: re
 
 const hash32 = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
 
-/** 재입장 토큰(무작위 32바이트)과 그 해시. 토큰은 선수에게만 주고 방에는 해시만 둔다. */
-export async function newResumeToken(): Promise<{ token: string; hash: string }> {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
+/** 재입장 토큰의 절반: 앞은 무작위, 뒤는 서명. */
+const HALF = 16;
+
+/** 앞쪽 절반에 건 서명. 어느 방의 것인지도 넣는다. 용도를 앞에 적어(입장권의 몸통에는 없는 글자 `:`) 입장권의 서명과 서로 통하지 않는다. */
+async function resumeMark(code: string, nonce: Uint8Array, secret: string): Promise<Uint8Array> {
+  const mark = await crypto.subtle.sign('HMAC', await hmacKey(secret, 'sign'), utf8.encode(`resume:${code}:${toBase64Url(nonce)}`));
+  return new Uint8Array(mark, 0, HALF);
+}
+
+/**
+ * 그 방의 새 재입장 토큰(32바이트)과 그 해시. 토큰은 선수에게만 주고 방에는 해시만 둔다. 비밀값이 짧으면 던진다.
+ * 뒤 절반이 서명이라, 로그인 없이 지어낸 토큰은 앞단이 방을 깨우지 않고 거른다(isResumeToken) — 깨우는 것마다 하루 요청 한도를 쓴다.
+ */
+export async function newResumeToken(code: string, secret: string): Promise<{ token: string; hash: string }> {
+  if (!isSecret(secret)) throw shortSecret();
+  const bytes = crypto.getRandomValues(new Uint8Array(2 * HALF));
+  bytes.set(await resumeMark(code, bytes.subarray(0, HALF), secret), HALF);
   return { token: toBase64Url(bytes), hash: await hash32(bytes) };
+}
+
+/** 우리가 그 방에 만들어 준 토큰인가(지금도 쓰는 것인지는 방이 해시로 안다). 던지지 않는다. secrets는 현재 · 이전 비밀값. */
+export async function isResumeToken(token: string, code: string, secrets: readonly string[]): Promise<boolean> {
+  const bytes = read32(token);
+  if (!bytes) return false;
+  for (const secret of secrets) {
+    if (!isSecret(secret)) continue;
+    const mark = await resumeMark(code, bytes.subarray(0, HALF), secret);
+    // 몇 바이트나 맞았는지 걸린 시간으로 새지 않게 끝까지 견준다
+    if (mark.reduce((diff, b, i) => diff | (b ^ bytes[HALF + i]!), 0) === 0) return true;
+  }
+  return false;
 }
 
 /** 선수가 내민 토큰의 해시(방에 둔 것과 견준다). 꼴이 틀리면 undefined. */
