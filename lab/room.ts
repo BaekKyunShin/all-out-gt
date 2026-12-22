@@ -27,6 +27,7 @@ import { FocusScope } from '../src/ui/kit/focus';
 import { dirFromCode } from '../src/ui/kit/focusNav';
 import { button, focusable, stagger } from '../src/ui/kit/parts';
 import { PromptBar, keycap, type Prompt } from '../src/ui/kit/promptBar';
+import { SEAT_TEXT_COLORS } from './roomRacers';
 
 /*
  * 친구 방 대기실 시안 3차(설계 docs/plans/2026-12-22-friend-rooms-design.md 2-2절): 모든 상태를 가짜 데이터로.
@@ -127,7 +128,8 @@ const LONG_TALK: readonly ChatLine[] = [
   { nick: '민수_02', text: '차 고르는 중인데 911이랑 GT-R 중에 뭐가 나을까요 저번에 911 탔다가 코너마다 뒤가 날아가서 고민입니다' },
   { nick: LONG, text: '다들 세팅 끝났어요? 저는 레이싱 라인 켜고 달릴게요 이번 판은 진짜 이깁니다 두고 보세요 지면 다음 판은 뒤에서 출발' },
 ];
-
+/** 같은 말을 세 명이 나눠 한 것(이름 색은 방에 있는 사람의 것). */
+const LONG_TALK_TRIO: readonly ChatLine[] = LONG_TALK.map((line, i) => ({ ...line, nick: HOST_READY[(i + 1) % 3]!.nick }));
 
 /** 주 행동 버튼. band = 빨간 띠가 켜져 있다(지금 누르면 되는 일). */
 interface Go {
@@ -277,8 +279,8 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         scrolled: 1,
         fresh: true,
       },
-      chatFullTrio: { what: '같은 말 · 세 명(차가 크게 선 구도)', seats: HOST_READY, plate: 'trio-all', go: START, chat: LONG_TALK },
-      chatFullRain: { what: '같은 말 · 낮 · 비(노면이 가장 밝다)', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: LONG_TALK },
+      chatFullTrio: { what: '같은 말 · 세 명(차가 크게 선 구도)', seats: HOST_READY, plate: 'trio-all', go: START, chat: LONG_TALK_TRIO },
+      chatFullRain: { what: '같은 말 · 낮 · 비(노면이 가장 밝다)', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: LONG_TALK_TRIO },
       ai: {
         what: '사람 둘 + AI 다섯',
         seats: [
@@ -401,9 +403,10 @@ function mixedNum(parent: Element, before: string, num: string, after: string): 
 
 /**
  * 자리 한 줄: [닉네임 · 우승 n번] [차 · 등급 칩] [상태]. 등급 칩은 방 안의 등급이 섞였을 때만(mixed).
+ * color = 그 사람의 자리 색(닉네임 앞 띠 — 채팅의 이름 색과 같다). 혼자이거나 AI면 없다.
  * act = 방장이 이 줄에 할 수 있는 일(남은 사람 「내보내기」 · AI 「빼기」). 있으면 줄이 포커스를 받고, 그때 상태 자리에 칩이 나온다.
  */
-function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolean; act?: string; armed?: boolean; onAct?: () => void }): HTMLElement {
+function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolean; color?: string; act?: string; armed?: boolean; onAct?: () => void }): HTMLElement {
   const car = CAR.get(s.carId)!;
   const cls = `rm-seat${s.me ? ' is-me' : ''}${s.state === 'ai' ? ' is-ai' : ''}${lit(s.state) ? '' : ' is-dim'}${opts.armed ? ' is-armed' : ''}`;
   const item = h('div', 'rm-seats__item', parent);
@@ -411,7 +414,8 @@ function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolea
   const row = opts.act ? focusable(item, cls, '', opts.onAct ?? (() => {})) : h('div', cls, item);
   if (opts.act) row.setAttribute('aria-label', `${s.nick} ${opts.act}`);
 
-  const who = h('span', 'rm-seat__who', row);
+  const who = h('span', `rm-seat__who${opts.color ? ' has-color' : ''}`, row);
+  if (opts.color) who.style.setProperty('--seat', opts.color);
   if (s.state === 'ai') h('span', 'rm-ai', who, 'AI');
   h('span', 'rm-seat__nick', who, s.nick);
   if (s.wins) mixedNum(h('span', 'rm-seat__wins', who), '우승', String(s.wins), '번');
@@ -579,9 +583,11 @@ function show(name: string, opts: ShowOptions = {}): void {
   const list = h('div', `rm-seats${alone ? ' is-alone' : ''}${seats.length > 5 ? ' is-many' : ''}`, body);
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', '방에 있는 사람');
+  // 자리 색: 들어온 순서대로. 시안은 목록의 순서가 곧 자리다(실제로는 방이 준 자리 번호 — 누가 나가도 남은 사람의 색은 그대로).
+  const colors = new Map(seats.filter((s) => s.state !== 'ai').map((s, i) => [s.nick, SEAT_TEXT_COLORS[i]!]));
   seats.forEach((s, i) => {
     const can = host && !s.me && s.state !== 'lost' ? (s.state === 'ai' ? '빼기' : '내보내기') : undefined;
-    const item = seatRow(list, s, { mixed, alone, act: can, armed: armed === i, onAct: act(`seat${i}`) });
+    const item = seatRow(list, s, { mixed, alone, color: alone ? undefined : colors.get(s.nick), act: can, armed: armed === i, onAct: act(`seat${i}`) });
     item.classList.add('k-enter');
     if (can) targets[`seat${i}`] = item.querySelector<HTMLElement>('.k-f')!;
   });
@@ -664,7 +670,7 @@ function show(name: string, opts: ShowOptions = {}): void {
     const log = h('div', 'rm-chat__log', chat);
     for (const { nick, text } of [...st.chat].reverse()) {
       const p = h('p', nick ? 'rm-chat__line' : 'rm-chat__line is-room', log);
-      if (nick) h('span', 'rm-chat__nick', p, nick);
+      if (nick) h('span', 'rm-chat__nick', p, `${nick}:`).style.color = colors.get(nick) ?? '';
       h('span', '', p, text);
     }
     // 휠로 지난 말을 올려 본다. 끝이 더 있는 쪽만 옅게.

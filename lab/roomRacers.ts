@@ -21,6 +21,12 @@ export type ColorPlan = 'one' | 'paint' | 'seat';
  */
 export const SEAT_COLORS = ['#f58a2c', '#5aa2ff', '#ff7fc0', '#cdea58', '#159a84', '#d9ccff', '#e3c08a', '#d8504a'] as const;
 
+/**
+ * 같은 자리의 글자용 색(대기실의 채팅 이름 · 자리 줄의 띠). 주행용과 따로 두는 까닭: 어두운 바탕의 작은 글자로 읽히게 더 밝고,
+ * 대기실의 「준비 완료」 초록 · 경고 빨강과 떨어져 있어야 한다.
+ */
+export const SEAT_TEXT_COLORS = ['#f79a48', '#74b1ff', '#ff8fc8', '#cdea58', '#4cc3cf', '#d9ccff', '#e0c39a', '#f0907f'] as const;
+
 /** 지금 반투명한 차의 흰빛(src/render/car/ghostCar.ts의 uColor · uRim). */
 const ONE = { body: '#dfe9ff', rim: '#c4e8ff' };
 
