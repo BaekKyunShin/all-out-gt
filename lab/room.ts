@@ -197,8 +197,8 @@ const COPY: Go = { label: '초대 링크 복사', band: true };
 /** 등급을 정한 방: 설정 줄 끝의 말. 그 등급을 넘는 차를 탄 사람에게는 까닭 한 줄과 차고로 가는 주 버튼. */
 const SETUP_A = [...SETUP_DRY, 'A 등급 이하'];
 const SETUP_B = [...SETUP_DRY, 'B 등급만'];
-const OVER_A = { say: '이 방에서는 S 등급 차를 탈 수 없습니다', go: { label: 'A 등급 이하 차 고르기', band: true }, mustSwap: true } as const;
-const OVER_B = { say: '이 방에서는 B 등급 차만 탈 수 있습니다', go: { label: 'B 등급 차 고르기', band: true }, mustSwap: true } as const;
+const OVER_A = { say: '이 방에서는 S 등급 차를 탈 수 없습니다.', go: { label: 'A 등급 이하 차 고르기', band: true }, mustSwap: true } as const;
+const OVER_B = { say: '이 방에서는 B 등급 차만 탈 수 있습니다.', go: { label: 'B 등급 차 고르기', band: true }, mustSwap: true } as const;
 
 const ai = (nick: string, carId: string): Seat => ({ nick, carId, state: 'ai' });
 
@@ -215,6 +215,14 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
       hostReady: { what: '모두 준비 완료', seats: HOST_READY, plate: 'trio-all', go: START, chat: [...TALK, { nick: '민수_02', text: 'ㄱㄱ' }] },
       hostNight: { what: '같은 화면 · 밤', seats: HOST_WAIT, plate: 'trio-night', tod: 'night', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '밤', '맑음'], go: START_WAIT, chat: TALK },
       hostRain: { what: '같은 화면 · 낮 · 비', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: TALK },
+      hostLimit: {
+        what: '모두 준비했는데 이용이 많아 출발이 막혔다(하루 몫의 85%) — 「출발」을 누른 뒤에 뜬다. 오늘/내일은 시계로 고른다(roomEntry.html?state=limit)',
+        seats: HOST_READY,
+        plate: 'trio-all',
+        go: { label: '출발' },
+        say: '이용이 많아 내일 오전 9시부터 출발할 수 있습니다.',
+        chat: TALK,
+      },
       kick: { what: '남의 줄에 포커스', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK, focus: 'seat2' },
       kickAgain: { what: '한 번 눌렀다 — 한 번 더 누르면 내보낸다', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK, focus: 'seat2', armed: 2 },
     },
@@ -235,7 +243,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         plate: 'wait',
         tags: [2],
         go: READY,
-        say: '지금 레이스 중입니다. 다음 판부터 함께 달립니다',
+        say: '지금 레이스 중입니다. 다음 판부터 함께 달립니다.',
         chat: [],
       },
       guestReset: {
@@ -244,7 +252,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         plate: 'trio-class-host',
         changed: 1,
         go: READY,
-        say: '방장이 설정을 바꿨습니다. 다시 준비해 주세요',
+        say: '방장이 설정을 바꿨습니다. 다시 준비해 주세요.',
         chat: TALK.slice(1),
       },
       guestClass: {
@@ -262,7 +270,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
     states: {
       alone: { what: '방을 막 만들었다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: COPY },
       aloneCopied: { what: '초대 링크를 복사했다 — 그 뒤로 「친구를 기다리는 중」', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: { label: '복사했습니다', band: true, check: true }, waiting: true },
-      aloneCopyFail: { what: '복사 실패 — 링크를 선택해 둔다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: COPY, note: '복사하지 못했습니다. Ctrl+C를 눌러 주세요', link: true },
+      aloneCopyFail: { what: '복사 실패 — 링크를 선택해 둔다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: COPY, note: '복사하지 못했습니다. Ctrl+C를 눌러 주세요.', link: true },
     },
   },
   {
@@ -389,8 +397,8 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         go: { label: '준비 취소' },
         chat: [...TALK, { text: '민수_02 님이 방장이 되었습니다' }],
       },
-      offline: { what: '내 연결이 끊겼다 — 다시 잇는 중', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결하는 중', busy: true }, note: '연결이 끊겼습니다', offline: true, chat: [] },
-      offlineFail: { what: '다시 잇지 못했다', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결', band: true }, note: '다시 연결하지 못했습니다', offline: true, chat: [] },
+      offline: { what: '내 연결이 끊겼다 — 다시 잇는 중', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결하는 중', busy: true }, note: '연결이 끊겼습니다.', offline: true, chat: [] },
+      offlineFail: { what: '다시 잇지 못했다', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결', band: true }, note: '다시 연결하지 못했습니다.', offline: true, chat: [] },
     },
   },
 ];
