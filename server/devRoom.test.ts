@@ -10,6 +10,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { writeHello, type Hello } from '../src/online/room/hello';
 import { encodePoses, openRelay } from '../src/online/room/poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL, type ClientMsg, type ServerMsg } from '../src/online/room/protocol';
+import { RoomHost } from '../src/online/room/roomHost';
 import { CONFIG, MIN } from '../src/online/room/roomTestKit';
 import { newResumeToken, ROOM_SECRET_MIN, signTicket, TICKET_LIFE_MS, type Ticket } from '../src/online/room/ticket';
 import type { RoomEntry } from '../src/online/types';
@@ -359,6 +360,92 @@ describe('끝난 방', () => {
     const s = await serve();
     expect(await s.rooms.server.peek('아무 글')).toBeUndefined();
   });
+});
+
+describe('방이 던질 때', () => {
+  /** 방의 이 일이 던지게 한다(처음 times번, 없으면 늘). 찍힌 오류를 모아 준다. */
+  const breaks = (job: 'enter' | 'message' | 'closed' | 'alarm', times = Infinity) => {
+    const real = RoomHost.prototype[job] as (...args: unknown[]) => void;
+    let left = times;
+    vi.spyOn(RoomHost.prototype, job).mockImplementation(function (this: RoomHost, ...args: unknown[]) {
+      if (left-- > 0) throw new Error(`${job}가 던졌다`);
+      real.apply(this, args);
+    });
+  };
+  /** 찍힌 오류의 말. 스택이 있는 오류 그대로 찍혀야 한다. */
+  const logged = () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    return () => log.mock.calls.map((args) => (args.find((a) => a instanceof Error) as Error | undefined)?.message);
+  };
+
+  for (const lag of [undefined, '6,6']) {
+    describe(`지연 ${lag ?? '없음'}`, () => {
+      it('메시지에서 던지면 그 사람만 끊기고, 방은 끊긴 것을 안다', async () => {
+        const said = logged();
+        const s = await serve(lag);
+        const host = await s.enter(1, 'create'), guest = await s.enter(2);
+        const { resume } = await guest.hear('welcome');
+        breaks('message', 1);
+        guest.say({ t: 'chat', text: '안녕' });
+        expect(await guest.gone()).toBe(1006); // 클라이언트는 끊긴 줄 알고 다시 잇는다
+        await host.hear('room', ({ room }) => room.seats.some((x) => x.lost));
+        expect(said()).toEqual(['message가 던졌다']);
+        const back = await s.dial({ code: CODE, resume }).hear('welcome');
+        expect(back.room.seats.map((x) => x.lost)).toEqual([false, false]);
+        await host.settle();
+      });
+
+      it('들어오기에서 던지면 그 사람만 끊긴다', async () => {
+        const said = logged();
+        const s = await serve(lag);
+        const host = await s.enter(1, 'create');
+        breaks('enter', 1);
+        expect(await s.dial({ ticket: await s.ticket(2) }).gone()).toBe(1006);
+        expect(said()).toEqual(['enter가 던졌다']);
+        await s.enter(2);
+        await host.settle();
+      });
+
+      it('닫힘에서 던져도 서버가 산다', async () => {
+        const said = logged();
+        const s = await serve(lag);
+        const host = await s.enter(1, 'create'), guest = await s.enter(2);
+        breaks('closed', 1);
+        guest.ws.close();
+        await until(() => said().length > 0);
+        expect(said()).toEqual(['closed가 던졌다']);
+        await host.settle();
+      });
+
+      it('알람에서 던지면 그 방의 모두가 끊긴다 — 닫힘까지 던져도 되풀이하지 않고, 다른 방은 그대로다', async () => {
+        const said = logged();
+        const s = await serve(lag);
+        const other = await s.enter(9, 'create', '000007');
+        freeze();
+        const pass = async (): Promise<void> => {
+          for (let k = 0; k < 20; k++) {
+            vi.advanceTimersByTime(20);
+            await new Promise((next) => setImmediate(next));
+          }
+        };
+        const guests = [s.dial({ ticket: await s.ticket(1, { use: 'create' }) }), s.dial({ ticket: await s.ticket(2, { use: 'create' }) })];
+        await until(() => guests.every(({ ws }) => ws.readyState === WebSocket.OPEN));
+        await pass();
+        for (const g of guests) expect(g.all('welcome')).toHaveLength(1);
+        breaks('alarm');
+        breaks('closed');
+        // 이 방에 걸린 하나뿐인 타이머가 알람이다(다른 방의 것은 시계를 멈추기 전에 걸려 여기 없다)
+        expect(vi.getTimerCount()).toBe(1);
+        vi.runOnlyPendingTimers();
+        await pass();
+        expect(await Promise.all(guests.map((g) => g.gone()))).toEqual([1006, 1006]);
+        expect(said()).toEqual(['alarm가 던졌다', 'closed가 던졌다', 'closed가 던졌다']);
+        expect(vi.getTimerCount()).toBe(0);
+        vi.useRealTimers();
+        await other.settle();
+      });
+    });
+  }
 });
 
 describe('서버 닫기', () => {

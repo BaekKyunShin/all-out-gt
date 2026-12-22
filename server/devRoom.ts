@@ -31,7 +31,7 @@ export interface DevRooms {
   close(): void;
 }
 
-interface DevRoom { host: RoomHost; socks: Set<HostSocket> }
+interface DevRoom { host: RoomHost; socks: Map<HostSocket, WebSocket> }
 
 /** 페이지를 여는 이 컴퓨터의 이름. 127.0.0.1로 연 페이지도 소켓은 localhost로 연다(RoomServer.url). */
 const HOSTS = ['localhost', '127.0.0.1'];
@@ -45,9 +45,13 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
   const rooms = new Map<string, DevRoom>();
 
   const newRoom = (code: string): DevRoom => {
-    const socks = new Set<HostSocket>();
+    const socks: DevRoom['socks'] = new Map();
     let core: RoomCore | null = null;
     let stopAlarm = (): void => {};
+    // 알람에는 끊을 소켓이 따로 없다: 방이 어긋난 것이니 모두 끊어 다시 잇게 한다
+    const ring = (): void => guard(() => host.alarm(), () => {
+      for (const ws of socks.values()) ws.terminate();
+    });
     const host = new RoomHost({
       load: () => core,
       save(next) {
@@ -61,9 +65,9 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
       },
       wake(at) {
         stopAlarm();
-        if (at !== null) stopAlarm = timers.later(() => host.alarm(), at - Date.now());
+        if (at !== null) stopAlarm = timers.later(ring, at - Date.now());
       },
-      sockets: () => [...socks],
+      sockets: () => [...socks.keys()],
       now: () => Date.now(),
       seed: () => randomInt(2 ** 32),
       budget: () => BUDGET.open,
@@ -75,7 +79,11 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
   /** 받은 소켓을 그 방에 앉힌다. 같은 틱에 듣기 시작해야 뒤따라온 첫 메시지를 잃지 않는다. */
   const seat = (ws: WebSocket, code: string, arrival: Arrival): void => {
     let room: DevRoom;
-    const inward = laneOf(delay, timers), outward = laneOf(delay, timers);
+    const lane = (): Lane => {
+      const go = laneOf(delay, timers);
+      return (job) => go(() => guard(job, () => ws.terminate())); // 끊으면 close가 와서 방도 안다
+    };
+    const inward = lane(), outward = lane();
     const sock: HostSocket = {
       attachment: null,
       pingedAt: null, // 자동 응답이 없다: 핑도 글자로 넘겨 운전기가 답한다
@@ -85,7 +93,7 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
     // 들어오는 것도 받는 길의 첫 일이다: 이것만 빠르면 클라이언트가 첫 표본에서 서버 시각을 지연의 절반만큼 틀리게 안다
     inward(() => {
       room = rooms.get(code) ?? newRoom(code);
-      room.socks.add(sock);
+      room.socks.set(sock, ws);
       room.host.enter(sock, arrival);
     });
     ws.on('message', (data, isBinary) => inward(() => room.host.message(sock, isBinary ? (data as Buffer) : String(data))));
@@ -141,6 +149,20 @@ function refuse(socket: Duplex, status: 400 | 403): void {
   socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
 }
 
+/**
+ * 방의 일을 하다 던져도 서버(페이지 · /api · 다른 방)는 산다: 스택째 알리고 giveUp으로 소켓을 끊는다. 소켓이 듣는 일 밖으로 새면
+ * ws가 그 소켓의 close를 내지 않아 방이 끊긴 것을 모르고, 타이머 밖으로 새면 줄의 뒷일이 멈춘다. 끊긴 소켓의 close에서 또 던지면
+ * 더 끊을 것이 없어 한 번 알리고 끝난다.
+ */
+function guard(job: () => void, giveUp: () => void): void {
+  try {
+    job();
+  } catch (e) {
+    console.error('[dev-room] 방이 던졌다:', e);
+    giveUp();
+  }
+}
+
 /** 이 서버가 건 타이머 모두. 닫은 뒤에는 걸지 않는다 — 끊긴 소켓의 뒷일이 알람을 다시 맞춰도 옛 서버가 매달리지 않게. */
 class Timers {
   private readonly live = new Set<NodeJS.Timeout>();
@@ -176,10 +198,13 @@ function readLag(text = ''): Lag | undefined {
   return { mean: Number(mean), jitter: Number(jitter) };
 }
 
+type Lane = (job: () => void) => void;
+
 /**
  * 소켓 한 방향의 길: 맡긴 일을 저마다 늦춰 하되 맡긴 차례를 지킨다(웹소켓에서는 뒤의 것이 앞지르지 못한다). 흉내 내지 않으면 바로 한다.
+ * 맡긴 일은 던지지 않아야 한다(guard).
  */
-function laneOf(lag: Lag | undefined, timers: Timers): (job: () => void) => void {
+function laneOf(lag: Lag | undefined, timers: Timers): Lane {
   if (!lag) return (job) => job();
   const queue: { at: number; job: () => void }[] = [];
   const run = (): void => {
