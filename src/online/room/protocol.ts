@@ -42,7 +42,7 @@ export type ServerMsg =
   | { t: 'notice'; what: Notice; id: number; nick: string }
   | { t: 'finish'; id: number; ms: number; deadlineMs: number }
   | { t: 'time'; c: number; s: number }
-  | { t: 'no'; why: 'unready' | 'build' | 'class' | 'budget' | 'alone' };
+  | { t: 'no'; why: 'unready' | 'build' | 'class' | 'budget' | 'alone' | 'chat' }; // chat = 너무 자주 친 채팅을 버렸다
 
 /** 닫는 까닭(WebSocket close code). 4000번대는 다시 잇지 않는다(4010만 잇는다). */
 export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, ended: 4004, budget: 4005, flood: 4006, full: 4007, missing: 4008, auth: 4009, retry: 4010 } as const;
