@@ -1,9 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import type { Duplex } from 'node:stream';
 import type { TLSSocket } from 'node:tls';
-import { runnerImport, type Connect, type Plugin } from 'vite';
+import { runnerImport, type Connect, type HttpServer, type Plugin } from 'vite';
 // 이 파일은 vite.config.ts가 가져온다 — Vite는 설정 파일 쪽의 확장자 없는 import를 경고하므로(configLoader 'native' 대비) 확장자를 붙인다.
 import type { ApiError } from '../src/online/types.ts';
+import type { DevRooms } from './devRoom.ts';
 import type { Deps, Route } from './http/handlers.ts';
 
 /**
@@ -11,7 +14,8 @@ import type { Deps, Route } from './http/handlers.ts';
  * DB는 PGlite — 개발은 저장소의 .pglite/에 남기고(다시 켜도 계정·기록이 남는다), 미리보기(E2E)는 메모리(켤 때마다 빈 DB).
  * PGlite는 프로세스 사이 잠금이 없다: 같은 .pglite/를 개발 서버 둘이 동시에 열면 DB가 깨질 수 있다(한 체크아웃에 개발 서버 하나 — 워크트리는
  * 각자 .pglite/를 쓴다).
- * 처리기와 DB는 첫 /api 요청 때 Vite 모듈 실행기(runnerImport)로 server/devEntry.ts를 불러 만든다:
+ * 친구 방의 소켓(/room-ws/ws)도 같은 서버가 받는다(server/devRoom.ts). 방은 메모리에만 있어 서버를 다시 켜면 사라진다.
+ * 처리기와 DB와 방은 첫 /api 요청이나 방 소켓 때 Vite 모듈 실행기(runnerImport)로 server/devEntry.ts를 불러 만든다:
  * - API를 부르지 않는 페이지·시험은 PGlite를 띄우지 않는다.
  * - 이 파일은 서버 코드를 타입으로만 가져온다 — 값으로 가져오면 설정 파일(vite.config.ts)의 의존 파일이 되어 src/sim을 고칠 때마다 개발 서버가
  *   통째로 다시 켜진다. 대신 서버 코드(server/·src의 공용 규칙)를 고치면 개발 서버를 다시 켜야 /api에 반영된다.
@@ -20,6 +24,8 @@ import type { Deps, Route } from './http/handlers.ts';
 
 /** 개발·미리보기 전용 접속 주소 변환 소금(16자 이상). 배포는 환경 변수 LIMIT_SALT(server/http/env.ts)를 쓰고 이 값은 쓰지 않는다. */
 export const DEV_ONLY_SALT = 'all-out-gt:dev-only-salt:never-in-production';
+/** 개발·미리보기 전용 입장권 비밀값(32자 이상). 배포는 환경 변수 ROOM_SECRET을 쓰고 이 값은 쓰지 않는다. */
+export const DEV_ONLY_ROOM_SECRET = 'all-out-gt:dev-only-room-secret:never-in-production';
 
 /** 처리기 경로(Record라 Route가 늘면 타입 검사가 여기도 고치라고 알린다). 모르는 경로는 DB를 띄우지 않고 404. */
 const ROUTES: Readonly<Record<Route, true>> = { signup: true, login: true, logout: true, me: true, nickname: true, records: true, race: true, board: true, room: true };
@@ -35,17 +41,19 @@ export interface ApiRuntime {
   maxBody: number;
   deps: Deps;
 }
-/** 준비한 것 + 서버가 닫힐 때 DB를 닫기. */
-export interface LoadedRuntime extends ApiRuntime {
+/** 준비한 것 + 방 소켓 받기 + 서버가 닫힐 때 방과 DB를 닫기. */
+export interface LoadedRuntime extends ApiRuntime, Pick<DevRooms, 'upgrade'> {
   close(): Promise<void>;
 }
 
 export function devApi(): Plugin {
   let root = process.cwd();
-  const attach = (server: { middlewares: Connect.Server; httpServer: { once(event: 'close', fn: () => void): unknown } | null }, dataDir?: string) => {
-    const runtime = lazyRuntime(() => loadDevEntry(root, dataDir));
-    server.httpServer?.once('close', () => void runtime.close());
-    server.middlewares.use(apiMiddleware(runtime.get));
+  const attach = ({ middlewares, httpServer }: { middlewares: Connect.Server; httpServer: HttpServer | null }, dataDir?: string) => {
+    // 포트는 서버가 듣기 시작해야 정해진다 → 준비할 때(첫 요청) 읽는다
+    const runtime = lazyRuntime(() => loadDevEntry(root, dataDir, (httpServer?.address() as AddressInfo | null | undefined)?.port ?? 0));
+    httpServer?.once('close', () => void runtime.close());
+    httpServer?.on('upgrade', roomUpgrade(runtime.get));
+    middlewares.use(apiMiddleware(runtime.get));
   };
   return {
     name: 'dev-api',
@@ -65,9 +73,9 @@ export function devApi(): Plugin {
  * 처리기·DB를 처음 쓸 때 한 번 준비한다: 동시에 와도 한 번, 실패하면 잊고 다음 호출에서 다시. close는 준비한 것(DB)을 닫고 잊는다 —
  * 개발 서버가 다시 켜질 때 같은 .pglite/를 두 번 열지 않게(준비 중이면 끝난 뒤 닫는다).
  */
-export function lazyRuntime(load: () => Promise<LoadedRuntime>): { get: () => Promise<ApiRuntime>; close: () => Promise<void> } {
+export function lazyRuntime(load: () => Promise<LoadedRuntime>): { get: () => Promise<LoadedRuntime>; close: () => Promise<void> } {
   let ready: Promise<LoadedRuntime> | undefined;
-  const get = (): Promise<ApiRuntime> =>
+  const get = (): Promise<LoadedRuntime> =>
     (ready ??= load().catch((e: unknown) => {
       ready = undefined;
       throw e;
@@ -81,10 +89,38 @@ export function lazyRuntime(load: () => Promise<LoadedRuntime>): { get: () => Pr
   return { get, close };
 }
 
-async function loadDevEntry(root: string, dataDir: string | undefined): Promise<LoadedRuntime> {
+async function loadDevEntry(root: string, dataDir: string | undefined, port: number): Promise<LoadedRuntime> {
   const { module } = await runnerImport<typeof import('./devEntry')>(join(root, 'server/devEntry.ts'), { root, logLevel: 'warn' });
+  const rooms = module.openDevRooms({ port, secret: DEV_ONLY_ROOM_SECRET, lag: process.env.ROOM_LAG });
   const db = await module.memoryDb(dataDir);
-  return { handle: module.handle, maxBody: module.MAX_BODY, deps: { db, ipSalt: DEV_ONLY_SALT }, close: () => db.close() };
+  return {
+    handle: module.handle,
+    maxBody: module.MAX_BODY,
+    deps: { db, ipSalt: DEV_ONLY_SALT, room: rooms.server },
+    upgrade: rooms.upgrade,
+    close() {
+      rooms.close();
+      return db.close();
+    },
+  };
+}
+
+/** 방 소켓의 주소. 앞쪽은 RoomServer.url, 끝의 /ws는 클라이언트가 붙인다(배포의 방 서버와 같은 경로). */
+const ROOM_SOCKET = '/room-ws/ws';
+
+/** 방 소켓의 업그레이드만 방으로 넘긴다. 나머지는 듣는 쪽이 따로 있다(Vite의 HMR 등). */
+export function roomUpgrade(load: () => Promise<Pick<DevRooms, 'upgrade'>>) {
+  return (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
+    // 업그레이드를 듣는 쪽이 생기면 Node는 그 소켓의 오류를 더 보지 않는다: 준비를 기다리는 동안이나 아무도 받지 않은 채로 끊기면 서버가 죽는다
+    socket.on('error', () => {});
+    if (req.url?.split('?')[0] !== ROOM_SOCKET) return;
+    load()
+      .then((rooms) => rooms.upgrade(req, socket, head))
+      .catch((e: unknown) => {
+        console.error(`[dev-api] 방 소켓: ${e instanceof Error ? e.message : String(e)}`);
+        socket.destroy();
+      });
+  };
 }
 
 /** /api/<경로> 미들웨어. 다른 주소는 다음 미들웨어로 넘긴다. */

@@ -40,7 +40,7 @@ export interface Deps {
    * (개발·미리보기의 http://localhost에서는 빼야 브라우저가 받는다).
    */
   secureCookies?: boolean;
-  /** 친구 방 서버. 없으면(설정이 빠졌거나 껐거나 개발 서버) 방 길만 503 room. */
+  /** 친구 방 서버. 없으면(설정이 빠졌거나 껐으면) 방 길만 503 room. */
   room?: RoomServer;
   /** 방 서버 설정이 틀린 까닭 — 방 길이 불릴 때마다 로그 한 줄(일부러 껐으면 없다). */
   roomProblem?: string;

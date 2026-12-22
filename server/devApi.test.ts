@@ -119,7 +119,7 @@ describe('devApi 미들웨어', () => {
     expect(await res.json()).toEqual({ top: [], total: 0 });
   });
 
-  it('방 서버가 붙기 전에는 방 길만 503 room', async () => {
+  it('방 서버가 없으면 방 길만 503 room', async () => {
     const res = await fetch(`${base}/api/room?code=482913`);
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: 'room' });
@@ -249,6 +249,7 @@ describe('lazyRuntime — 첫 요청 때 한 번 준비', () => {
     handle: async () => new Response(),
     maxBody: 1,
     deps: { db: { query: async () => [] }, ipSalt: DEV_ONLY_SALT },
+    upgrade: async () => {},
     close,
   });
 
