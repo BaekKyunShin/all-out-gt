@@ -9,6 +9,7 @@ import type { LobbyAct } from '../../online/roomPress';
 import type { ScreenRender } from '../types';
 import { painter } from './common';
 import { chatBox } from './roomChatBox';
+import { askQuality } from './roomQuality';
 import { check, seatList, show } from './roomSeats';
 
 /**
@@ -77,6 +78,13 @@ export const room: ScreenRender = (ctx, root) => {
     if (b.sub) h('span', 'rm-go__sub', go, b.sub);
     if (b.progress !== undefined) h('span', 'rm-go__fill', go).style.setProperty('--p', String(b.progress));
   });
+  const drawCode = painter((code: string) => (inviteCode.textContent = aloneCode.textContent = code));
+  const drawNote = painter((n: LobbyView['note']) => {
+    note.textContent = n?.text ?? '';
+    note.classList.toggle('is-plain', n?.tone === 'plain');
+  });
+  // 같은 글이라도 다시 쓰면 골라 둔 것이 풀린다
+  const drawLink = painter((text: string | null) => (url.textContent = text));
   const promptsOf = (v: LobbyView): Prompt[] => v.prompts.map((p) => (p.keys[0] === 'Esc' ? { ...p, action: esc } : p));
 
   let barKey = '';
@@ -91,13 +99,12 @@ export const room: ScreenRender = (ctx, root) => {
     seats.draw(v.rows, v.solo);
     show(invite.row, v.invite !== null);
     if (v.invite) invite.set(v.invite.label, v.invite.check);
-    inviteCode.textContent = aloneCode.textContent = v.code;
+    drawCode(v.code);
     show(addAi.row, v.addAi);
     show(note, v.note !== null);
-    note.textContent = v.note?.text ?? '';
-    note.classList.toggle('is-plain', v.note?.tone === 'plain');
+    drawNote(v.note);
     show(url, v.link !== null);
-    url.textContent = v.link ?? '';
+    drawLink(v.link);
     drawGo(v.go);
     show(car, v.car);
     show(setupGo, v.setupButton);
@@ -169,11 +176,7 @@ export const room: ScreenRender = (ctx, root) => {
     if (key) desk.focus(key);
   });
 
-  // 느린 PC면 처음 들어왔을 때 한 번 품질을 묻는다: 아직 아무도 기다리지 않고, 출발할 때 물으면 그 판을 놓친다
-  if (!desk.advised) {
-    desk.advised = true;
-    if (ctx.on.qualityAdvice?.()) queueMicrotask(() => root.isConnected && ctx.go('quality'));
-  }
+  const stopAsking = askQuality(ctx, root, desk);
 
   return {
     prompts: first ? promptsOf(first) : [],
@@ -206,6 +209,7 @@ export const room: ScreenRender = (ctx, root) => {
     },
     dispose() {
       clearTimeout(timer);
+      stopAsking();
       stop();
       chat.dispose();
     },

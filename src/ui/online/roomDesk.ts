@@ -4,7 +4,7 @@ import { isMac } from '../kit/platform';
 import { classCapOf } from './classLimit';
 import type { MenuRoom } from './menuRoom';
 import { lobbyView, type AiRacer, type Lobby, type LobbyFocus, type LobbyUi, type LobbyView } from './roomModel';
-import { chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, stood, type LobbyAct, type Pressed } from './roomPress';
+import { canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, stood, type LobbyAct, type Pressed } from './roomPress';
 
 /** 방의 AI들을 뽑는다(MenuOnline.roomAi). */
 type AiOf = (room: RoomView) => readonly AiRacer[];
@@ -18,7 +18,7 @@ export class RoomDesk {
   ui: LobbyUi;
   /** 치던 채팅 글. */
   draft = '';
-  /** 이 방에 들어와 그래픽 품질을 권할지 한 번 보았다. */
+  /** 이 방에 들어와 그래픽 품질을 한 번 물었다(roomQuality). */
   advised = false;
   private readonly link: MenuRoom;
   private readonly aiOf: AiOf;
@@ -69,6 +69,11 @@ export class RoomDesk {
 
   copied(ok: boolean): void {
     this.set(copied(this.ui, ok, Date.now()));
+  }
+
+  /** 지금 대기실을 끊고 딴것을 물어도 되나. */
+  canAsk(): boolean {
+    return this.lobby !== null && canAskNow(this.lobby, this.ui, Date.now());
   }
 
   /** 채팅의 지난 말을 올려 보거나 바닥으로 왔다. */

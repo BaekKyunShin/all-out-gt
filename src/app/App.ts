@@ -516,9 +516,9 @@ export class App {
 
   /**
    * 품질을 낮추고 다시 연다(품질은 시작할 때 고정 — 셰이더 재컴파일 방지). 다시 열리면 메뉴 없이 바로 출발(kind 그대로) —
-   * 친구 방에 있었으면 출발하지 않고 그 방으로 돌아온다.
+   * 친구 방에서 물은 것이면(room) 출발하지 않고 그 방으로 돌아온다. 그사이 방이 없어졌으면 메뉴로 열 뿐 혼자 하는 레이스를 시작하지 않는다.
    */
-  private applyQuality(level: QualityLevel, kind: QuickStart): void {
+  private applyQuality(level: QualityLevel, kind: QuickStart | 'room'): void {
     if (this.save.persistent) {
       this.save.update((d) => {
         d.settings.quality = level;
@@ -535,12 +535,13 @@ export class App {
         d.settings.quality = plan.quality;
         d.settings.qualityCheck = 'answered';
       });
-      if (room !== null) return this.menu.show('room');
+      if (kind === 'room') return this.menu.show('room');
       this.menu.hide();
       this.beginSaved(kind);
       return;
     }
-    markQuickStart(sessionStore(), room === null ? kind : { room });
+    if (kind !== 'room') markQuickStart(sessionStore(), kind);
+    else if (room !== null) markQuickStart(sessionStore(), { room });
     this.reopen();
   }
 

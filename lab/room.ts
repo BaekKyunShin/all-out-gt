@@ -761,7 +761,7 @@ function show(name: string, opts: ShowOptions = {}): void {
         { keys: ['Esc'], label: '닫기' },
       ]
     : st.leaving
-      ? [{ keys: ['Esc'], label: '한 번 더 누르면 방에서 나갑니다' }]
+      ? [{ keys: ['Esc'], label: '한 번 더 누르면 방에서 나갑니다.' }]
       : [
           ...(rows ? [{ keys: ['↑', '↓'], label: '항목' }] : []),
           ...(targets.car || targets.setup ? [{ keys: ['←', '→'], label: '이동' }] : []),

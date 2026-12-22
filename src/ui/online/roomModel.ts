@@ -342,6 +342,13 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
   return [...people, ...racers];
 }
 
+/** 누를 수 있는 줄의 이름표(화면 읽기 도구): 보이는 것 모두와 할 일. 이름표가 줄 안의 글을 대신하므로 빠뜨리면 읽히지 않는다. */
+export function rowLabel(r: LobbyRow): string {
+  if (r.armed) return `${r.nick} ${LOBBY_TEXT.kick.join(' ')}`;
+  const wins = r.wins === null ? null : `우승 ${r.wins}번`, carClass = r.carClass === null ? null : `${r.carClass} 등급`;
+  return [r.ai ? `AI ${r.nick}` : r.nick, wins, r.carName, carClass, r.lap === null ? r.text : `${r.lap}랩`, r.act].filter(Boolean).join(', ');
+}
+
 // ── 버튼과 그 위의 한 줄 ──
 
 export function goOf(l: LobbyRoom, ui: LobbyUi, now: number): GoButton {
@@ -405,7 +412,7 @@ export function targetsOf(l: LobbyRoom): LobbyFocus[] {
 /** 지금 듣는 키만. 채팅 칸에서는 Enter와 Esc가 칸의 것이다. 「T 채팅」은 칸의 키캡이 말한다. */
 function promptsOf(targets: readonly LobbyFocus[], typing: boolean, asking: boolean, busy: boolean): Prompt[] {
   if (typing) return [{ keys: ['Enter'], label: '보내기' }, { keys: ['Esc'], label: '닫기' }];
-  if (asking) return [{ keys: ['Esc'], label: '한 번 더 누르면 방에서 나갑니다' }];
+  if (asking) return [{ keys: ['Esc'], label: '한 번 더 누르면 방에서 나갑니다.' }];
   const beside = targets.filter((k) => k === 'car' || k === 'setup').length;
   return [
     ...(targets.length > 1 + beside ? [{ keys: ['↑', '↓'], label: '항목' }] : []),

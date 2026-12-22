@@ -57,9 +57,9 @@ describe('canStay — 대기실에서 다녀오는 화면에 더 있어도 되�
   const lobby = (more: Partial<RoomView> = {}): RoomView => ({ code: CODE, hostId: 1, phase: 'lobby', ...more }) as RoomView;
   const again: Link = { at: 'again', tries: 1, nextAt: null };
 
-  it('차고: 방이 있는 동안. 끊겨 있어도, 판이 도는 동안에도(다음 판의 차를 고른다)', () => {
-    for (const v of [view({ at: 'on' }, lobby({ hostId: 2 })), view(again, lobby()), off('offline', lobby()), view({ at: 'on' }, lobby({ phase: 'race' }))]) expect(canStay('garage', v)).toBe(true);
-    for (const v of [null, off('ended', lobby()), off('kicked', lobby()), off('login', lobby())]) expect(canStay('garage', v)).toBe(false);
+  it('차고 · 품질 안내: 방이 있는 동안. 끊겨 있어도, 판이 도는 동안에도(다음 판의 차를 고른다)', () => {
+    for (const v of [view({ at: 'on' }, lobby({ hostId: 2 })), view(again, lobby()), off('offline', lobby()), view({ at: 'on' }, lobby({ phase: 'race' }))]) for (const at of ['garage', 'quality'] as const) expect(canStay(at, v), at).toBe(true);
+    for (const v of [null, off('ended', lobby()), off('kicked', lobby()), off('login', lobby())]) for (const at of ['garage', 'quality'] as const) expect(canStay(at, v), at).toBe(false);
   });
 
   it('레이스 설정: 방장이고 대기실인 동안. 잠깐 끊긴 것은 기다리고, 다시 잇기를 그쳤으면 할 일(다시 연결)이 있는 대기실로', () => {

@@ -1,7 +1,6 @@
-import { CHAT_MAX } from '../../../online/room/parse';
 import { h } from '../../kit/dom';
 import { keycap } from '../../kit/promptBar';
-import type { ChatLine } from '../../online/roomChat';
+import { cutChat, type ChatLine } from '../../online/roomChat';
 import { LOBBY_TEXT } from '../../online/roomModel';
 import { painter } from './common';
 import { show } from './roomSeats';
@@ -40,7 +39,6 @@ export function chatBox(parent: Element, on: ChatBoxHooks): ChatBox {
   const row = h('div', 'rm-chat__input', box);
   const field = h('input', 'k-f rm-chat__field');
   field.type = 'text';
-  field.maxLength = CHAT_MAX;
   field.autocomplete = 'off';
   field.spellcheck = false;
   field.enterKeyHint = 'send';
@@ -111,7 +109,17 @@ export function chatBox(parent: Element, on: ChatBoxHooks): ChatBox {
   });
   row.append(field);
   row.addEventListener('click', () => on.open(field));
-  field.addEventListener('input', () => on.typed(field.value));
+  const cut = (): void => {
+    const { text, caret } = cutChat(field.value, field.selectionStart ?? field.value.length);
+    if (text !== field.value) {
+      field.value = text;
+      field.setSelectionRange(caret, caret);
+    }
+    on.typed(text);
+  };
+  // 한글을 조합하는 동안 칸을 고치면 조합이 깨진다: 그 글자가 끝난 뒤에 자른다
+  field.addEventListener('input', (e) => ((e as InputEvent).isComposing ? on.typed(field.value) : cut()));
+  field.addEventListener('compositionend', cut);
 
   /**
    * T로 열면 그 T를 뗄 때까지 읽기 전용이다: 꾹 누르고 있으면 되풀이되는 글자(한글 자판이면 「ㅅㅅㅅ」)가 칸에 들어간다.

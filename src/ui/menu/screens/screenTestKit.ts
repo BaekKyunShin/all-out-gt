@@ -28,7 +28,7 @@ export interface Calls {
   resume: number;
   /** 품질 안내에서 '낮추고 출발'로 고른 단계들과, 그때 출발하려던 종류. */
   applyQuality: QualityLevel[];
-  applyKind: RaceKind[];
+  applyKind: (RaceKind | 'room')[];
   /** 전체 화면 켜고 끄기를 부른 횟수. */
   fullscreen: number;
   /** 페이지를 다시 열어 달라고 한 횟수. */

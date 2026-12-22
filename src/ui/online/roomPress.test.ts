@@ -4,7 +4,7 @@ import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol'
 import { classCapOf, classesUpTo } from './classLimit';
 import type { ChatLine } from './roomChat';
 import { LOBBY_START, lobbyView, type Lobby, type LobbyFocus, type LobbyUi } from './roomModel';
-import { chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
+import { canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
 
 /** 대기실에서 누르는 일: 두 번 누르기 · 잘못 누르기 막기 · 사람을 따라가는 포커스. */
 
@@ -515,5 +515,26 @@ describe('다음에 다시 그릴 때', () => {
     expect(nextChange(ui, T0)).toBe(T0 + 12 * HOUR);
     expect(nextChange(ui, T0 + 12 * HOUR)).toBe(T0 + 21 * HOUR);
     expect(nextChange(ui, T0 + 21 * HOUR)).toBeNull();
+  });
+});
+
+describe('canAskNow — 방의 일을 끊고 딴것을 물어도 되는 때', () => {
+  const asks = (l: Lobby, ui: LobbyUi = LOBBY_START, now = T0): boolean => canAskNow(l, ui, now);
+
+  it('아직 아무도 기다리지 않을 때: 준비하지 않은 손님, 준비한 손님이 없는 방장', () => {
+    expect(asks(lobby(roomOf([HOST])))).toBe(true);
+    expect(asks(lobby(roomOf([HOST, MINSU])))).toBe(true);
+    expect(asks(lobby(roomOf([HOST, TURTLE, MINSU]), MINSU.id))).toBe(true);
+    expect(asks(lobby(roomOf([HOST, TURTLE, MINSU])))).toBe(false);
+    expect(asks(lobby(roomOf([HOST, TURTLE, MINSU]), TURTLE.id))).toBe(false);
+  });
+
+  it('채팅을 치거나 두 번 누르기의 사이, 끊긴 동안, 판이 도는 동안에는 묻지 않는다', () => {
+    const l = lobby(roomOf([HOST, MINSU]));
+    expect(asks(l, focusOn(LOBBY_START, 'chat'))).toBe(false);
+    const { ui } = pressEsc(LOBBY_START, T0);
+    expect([asks(l, ui, T0 + 1000), asks(l, ui, T0 + 3000)]).toEqual([false, true]);
+    expect(asks({ ...l, link: { at: 'again' } })).toBe(false);
+    expect(asks(lobby(roomOf([HOST, MINSU], RACING)))).toBe(false);
   });
 });

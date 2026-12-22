@@ -85,8 +85,8 @@ export interface MenuHandlers {
   onRecordsLoad?(fn: () => void): () => void;
   /** 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발. */
   qualityAdvice?(): QualityAdvice | undefined;
-  /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). */
-  applyQuality?(level: QualityLevel, kind: RaceKind): void;
+  /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). 친구 방에서 물은 것이면 room: 출발하지 않고 그 방으로 돌아온다. */
+  applyQuality?(level: QualityLevel, kind: RaceKind | 'room'): void;
   /** 페이지를 다시 연다(게임이 새 버전으로 바뀌어 친구 방에서 나왔을 때의 「새로 고침」). 돌아갈 방이 있으면 다시 열린 뒤 그 방으로 간다. */
   reload?(): void;
   /** 이 브라우저가 전체 화면을 지원하는가(아니면 조작 안내 줄의 F를 숨긴다). */

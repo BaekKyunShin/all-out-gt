@@ -127,6 +127,35 @@ describe('바뀐 곳만 고친다', () => {
     expect(names()).toEqual(['Kyun', '민수_02', 'AI']);
   });
 
+  it('새로 온 사람은 AI 위에 선다', async () => {
+    await enter(mine([me(), TURTLE], { ai: [0, 1] }));
+    say(mine([me(), TURTLE, MINSU], { ai: [0, 1] }));
+    expect(m.$$('.rm-seat').map((el) => (el.querySelector('.rm-ai') ? 'AI' : el.querySelector('.rm-seat__nick')!.textContent))).toEqual(['Kyun', '달리는거북이', '민수_02', 'AI', 'AI']);
+  });
+
+  it('내가 방장이 되면 남의 줄을 누를 수 있고, 아니게 되면 못 누른다', async () => {
+    await enter(theirs());
+    expect(row('민수_02').tagName).toBe('DIV');
+    say(mine());
+    await press('{ArrowUp}{ArrowUp}{ArrowUp}');
+    expect(m.focused()).toBe(row('민수_02'));
+    say(theirs());
+    expect(row('민수_02').tagName).toBe('DIV');
+  });
+
+  it('등급 칩은 섞였을 때만. 달리는 사람은 랩이 보이고, 모르는 차는 그림이 없다', async () => {
+    const chips = (): string[] => m.texts('.rm-seat .rm-cls');
+    await enter(theirs());
+    expect(chips()).toEqual([]);
+    const seats = [me({ carClass: 'S' }), TURTLE, { ...MINSU, away: null, carId: 'future-car' }];
+    say(theirs({}, { seats }));
+    expect(chips()).toEqual(['S', 'A', 'A']);
+    expect([row('민수_02').querySelector('img'), row('Kyun').querySelector('img') === null]).toEqual([null, false]);
+    const runner = { id: MINSU.id, laps: 1, out: false };
+    say(theirs({}, { seats, phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners: [runner], ai: [], aiClass: 'S', deadlineMs: null } as unknown as RoomView['race'] }));
+    expect(row('민수_02').querySelector('.rm-seat__state')!.textContent).toBe('2/2랩');
+  });
+
   it('들어올 때의 떠오르기는 나중에 생긴 것에 되풀이되지 않는다', async () => {
     await enter(mine([me()]));
     expect(row('Kyun').closest('.k-enter')).not.toBeNull();
@@ -201,9 +230,10 @@ describe('누르기', () => {
     await press('{ArrowUp}{ArrowUp}{ArrowUp}');
     const chip = (): string => m.focused()!.querySelector('.rm-seat__act')!.textContent!;
     expect(chip()).toBe('Enter내보내기');
-    expect(m.focused()!.getAttribute('aria-label')).toBe('민수_02 내보내기');
+    expect(m.focused()!.getAttribute('aria-label')).toBe('민수_02, GT-R, 차 고르는 중, 내보내기');
     await press('{Enter}');
     expect(chip()).toBe('다시 못 들어옵니다.한 번 더 누르면 내보냅니다.');
+    expect(m.focused()!.getAttribute('aria-label')).toBe('민수_02 다시 못 들어옵니다. 한 번 더 누르면 내보냅니다.');
     await press('{ArrowUp}{ArrowDown}');
     expect(chip()).toBe('Enter내보내기');
     await press('{Enter}');
@@ -270,7 +300,7 @@ describe('나가기와 끊김', () => {
     const weight = (): string => getComputedStyle(m.$('.mn-bar .k-prompt')!).fontWeight;
     const calm = weight();
     await press('{Escape}');
-    expect(m.prompts()).toBe('Esc한 번 더 누르면 방에서 나갑니다');
+    expect(m.prompts()).toBe('Esc한 번 더 누르면 방에서 나갑니다.');
     expect(weight()).not.toBe(calm);
     await press('{ArrowRight}');
     expect(m.prompts()).toContain('나가기');
@@ -346,12 +376,30 @@ describe('초대 링크', () => {
       await expect.poll(() => getSelection()!.toString()).toBe(LINK);
       expect(seen('.rm-link')!.textContent).toBe(LINK);
       expect(m.focused()).toBe(go());
+      // 그사이 방에 일이 있어도 골라 둔 것이 풀리지 않는다(바로 이어 「⌘C」를 누른다)
+      say(mine([me({ wins: k + 1 })], { config: { ...mine().config, laps: 3 + k } }));
+      expect(rows()).toEqual([`Kyun우승${k + 1}번`]);
+      expect(getSelection()!.toString()).toBe(LINK);
       getSelection()!.removeAllRanges();
     }
     write.mockResolvedValue();
     await press('{Enter}');
     await expect.poll(() => go().textContent).toBe('복사했습니다');
     expect(seen('.rm-link')).toBeNull();
+  });
+});
+
+describe('복사하는 사이', () => {
+  it('화면을 떠났으면 막혔어도 돌아온 대기실에 링크를 띄우지 않는다', async () => {
+    let fail = (): void => {};
+    vi.spyOn(navigator.clipboard, 'writeText').mockReturnValue(new Promise((_, no) => (fail = () => no(new Error('막힘')))));
+    await enter(mine([me()]));
+    await press('{Enter}');
+    m.menu.go('garage');
+    fail();
+    await new Promise((r) => setTimeout(r, 20));
+    await press('{Escape}');
+    expect([m.screen(), seen('.rm-link')]).toEqual(['room', null]);
   });
 });
 
@@ -372,6 +420,25 @@ describe('채팅', () => {
     expect(field().value).toContain('hi');
   });
 
+  it('혼자면 T는 아무 일도 없고, 누른 채로 되풀이되는 T도 칸을 열지 않는다', async () => {
+    await enter(mine([me()]));
+    await press('t');
+    expect(m.focused()).toBe(go());
+    say(mine());
+    repeatKey('KeyT');
+    expect(m.focused()).toBe(go());
+  });
+
+  it('T를 누른 채 칸을 떠났다가 와도 바로 칠 수 있다', async () => {
+    await enter(theirs());
+    await press('{t>}');
+    go().focus();
+    await press('{/t}');
+    await userEvent.click(m.$('.rm-chat__input')!);
+    await press('tt');
+    expect(field().value).toBe('tt');
+  });
+
   it('Enter로 보내면 칸이 비고 계속 칠 수 있다. 빈 말은 보내지 않는다. 글자 키는 메뉴의 일이 아니다', async () => {
     await enter(theirs());
     await press('t');
@@ -380,6 +447,8 @@ describe('채팅', () => {
     await press('{Enter}');
     expect(said()).toEqual([{ t: 'chat', text: 'wasd f' }]);
     expect([field().value, document.activeElement]).toEqual(['', field()]);
+    talk('ㅇㅇ'); // 다시 그려도 보낸 글이 칸에 돌아오지 않는다
+    expect(field().value).toBe('');
     await press('{Enter} {Enter}');
     expect(said()).toHaveLength(1);
   });
@@ -434,6 +503,25 @@ describe('채팅', () => {
     await enter(theirs());
     await press('t');
     await press('a'.repeat(70));
+    expect(field().value).toHaveLength(60);
+    await userEvent.fill(field(), '🔥'.repeat(70)); // 방이 세는 것과 같은 글자 수
+    expect(field().value).toBe('🔥'.repeat(60));
+    // 가운데에 더 치면 넘친 새 글자만 들어가지 않는다
+    field().setSelectionRange(2, 2);
+    await press('X');
+    expect([field().value, field().selectionStart]).toEqual(['🔥'.repeat(60), 2]);
+  });
+
+  it('한글을 조합하는 동안에는 자르지 않고, 그 글자가 끝나면 자른다', async () => {
+    await enter(theirs());
+    await press('t');
+    field().value = '가'.repeat(61);
+    field().dispatchEvent(new InputEvent('input', { isComposing: true }));
+    talk('ㅇㅇ');
+    expect(field().value).toHaveLength(61);
+    field().dispatchEvent(new CompositionEvent('compositionend'));
+    expect(field().value).toHaveLength(60);
+    talk('ㅇㅇ');
     expect(field().value).toHaveLength(60);
   });
 
@@ -590,7 +678,7 @@ describe('방이 끝나거나 품질을 권할 때', () => {
     await enterSlow(theirs());
     await expect.poll(() => m.screen()).toBe('quality');
     expect(m.texts('.mn-quality .k-btn')).toEqual(['낮음으로 바꾸기', '그대로 두기']);
-    expect(m.prompts()).toBe('←→이동Enter선택Esc뒤로');
+    expect(m.prompts()).toBe('←→이동Enter선택Esc대기실'); // 「뒤로」면 방에서 나가는 키로 보인다
     await press('{Escape}');
     expect(m.screen()).toBe('room');
     say(theirs({ ready: true }));
@@ -603,14 +691,61 @@ describe('방이 끝나거나 품질을 권할 때', () => {
     m.advice = { current: 'high', advice: 'low' };
     await enterSlow(theirs());
     await expect.poll(() => m.screen()).toBe('quality');
+    b.later();
     await press('{Enter}');
-    expect(m.calls.applyQuality).toEqual(['low']);
+    expect([m.calls.applyQuality, m.calls.applyKind]).toEqual([['low'], ['room']]);
     await press('{ArrowRight}{Enter}');
     expect(m.screen()).toBe('room');
     expect(m.save.data.settings.qualityCheck).toBe('answered');
     expect([m.calls.start, m.calls.startChallenge]).toEqual([0, 0]);
   });
 
+  it('저절로 뜬 안내라 앞 화면에서 누르던 Enter와 클릭은 듣지 않는다', async () => {
+    m.advice = { current: 'high', advice: 'low' };
+    await enterSlow(theirs());
+    await expect.poll(() => m.screen()).toBe('quality');
+    await press('{Enter}');
+    m.$$('.mn-quality .k-btn').forEach((el) => el.click());
+    expect([m.calls.applyQuality, m.screen(), m.save.data.settings.qualityCheck]).toEqual([[], 'quality', 'pending']);
+    b.later();
+    await press('{Enter}');
+    expect(m.calls.applyQuality).toEqual(['low']);
+  });
+
+  it('느린지가 늦게 드러나도 묻는다: 준비했거나 채팅을 치는 동안은 기다린다', async () => {
+    await enter(theirs({ ready: true }));
+    m.advice = { current: 'high', advice: 'low' };
+    await pause(1300);
+    expect(m.screen()).toBe('room');
+    await press('t');
+    say(theirs());
+    await pause(1300);
+    expect([m.screen(), document.activeElement === field()]).toEqual(['room', true]);
+    await press('{Escape}');
+    await expect.poll(() => m.screen(), { timeout: 2000 }).toBe('quality');
+  });
+
+  it('차고에 있는 동안 드러났으면 대기실로 돌아왔을 때 묻는다', async () => {
+    await enter(theirs());
+    await userEvent.click(btn('차 바꾸기'));
+    m.advice = { current: 'high', advice: 'low' };
+    await pause(1300);
+    expect(m.screen()).toBe('garage');
+    await press('{Escape}');
+    await expect.poll(() => m.screen(), { timeout: 500 }).toBe('quality');
+  });
+
+  it('다른 방에 들어가면 다시 묻는다(답하지 않았을 때)', async () => {
+    m.advice = { current: 'high', advice: 'low' };
+    await enterSlow(theirs());
+    await expect.poll(() => m.screen()).toBe('quality');
+    await press('{Escape}');
+    b.room.leave();
+    await enterSlow(theirs());
+    await expect.poll(() => m.screen()).toBe('quality');
+  });
+
+  const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
   /** 대기실이 곧바로 품질 안내로 넘어가는 길. */
   async function enterSlow(room: RoomView): Promise<void> {
     b.room.enter(CODE);

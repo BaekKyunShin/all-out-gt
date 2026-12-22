@@ -156,28 +156,20 @@ describe('방이 끝났을 때와 나갈 때(로그인한 사람)', () => {
     expect(room.view()).toBeNull();
   });
 
-  it('품질 안내를 보는 동안 끝났으면 그 화면은 그대로 두고, 대기실로 돌아갈 때 까닭을 보인다', async () => {
-    openLink();
-    await b.stand();
-    m.advice = { current: 'high', advice: 'medium' };
-    m.menu.go('quality');
-    b.socket.shut(CLOSE.kicked);
-    expect(m.screen()).toBe('quality');
-    await press('{Escape}');
-    expect(m.screen()).toBe('friends');
-    expect(b.why()).toBe('kicked');
-  });
-
-  it('대기실로 돌아가려다 들어가기 화면이 열리면 대기실에서 떠난 자리가 아니라 그 화면의 첫 항목에 포커스를 둔다', async () => {
+  it('품질 안내를 보는 동안 끝나도 바로 까닭 화면으로 간다: 남아 있으면 「낮음으로 바꾸기」가 혼자 하는 레이스를 연다', async () => {
+    m.menu.show('main');
+    m.menu.go('friends');
     openLink();
     await b.stand();
     m.$$('.rm-actions .k-f').find((el) => el.textContent === '차 바꾸기')!.focus();
     m.advice = { current: 'high', advice: 'medium' };
     m.menu.go('quality');
-    room.leave();
+    b.socket.shut(CLOSE.kicked);
+    expect([m.screen(), b.why()]).toEqual(['friends', 'kicked']);
+    expect(m.$('.mn-quality')).toBeNull();
+    b.later();
     await press('{Escape}');
-    expect(m.screen()).toBe('friends');
-    expect(m.focused()?.textContent).toBe('만들기');
+    expect(m.screen()).toBe('main');
   });
 
   it('다시 잇기를 그쳐도 대기실에 남는다', async () => {

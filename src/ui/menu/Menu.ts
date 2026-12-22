@@ -14,7 +14,7 @@ import { isLoginGate, type LoginGate } from '../online/accountModel';
 import { sceneOf, setupDeskOf, type Scene } from '../online/setupDesk';
 import { ScreenHistory } from './history';
 import { PAINTS } from './model';
-import { canStay, roomPlace, type RoomPlace } from './roomPlace';
+import { canStay, roomPlace, type LobbyScreen, type RoomPlace } from './roomPlace';
 import { account } from './screens/account';
 import { isGuest } from './screens/common';
 import { credits } from './screens/credits';
@@ -318,7 +318,7 @@ export class Menu {
     const act = HOME.has(screen) ? 'leave' : place && 'act' in place ? place.act : undefined;
     if (act && !was) this.on.online?.room?.[act]();
     // 화면보다 먼저 듣는다: 끝난 방을 대기실이 그리기 전에 옮긴다.
-    if (screen === 'room' || (this.ctx.preparing === 'room' && (screen === 'garage' || screen === 'setup'))) {
+    if (screen === 'room' || (this.ctx.preparing === 'room' && (screen === 'garage' || screen === 'setup' || screen === 'quality'))) {
       this.unwatchRoom = setupDeskOf(this.on.online!.room!).watch(() => this.roomChanged(screen));
     }
     // 새 화면은 포커스 없이 그린다: 앞 화면(조용히 다시 그리면 같은 화면의 옛 줄)의 포커스가 새 화면이 처음 거는 안내 줄을 정하지 않게.
@@ -363,7 +363,7 @@ export class Menu {
   }
 
   /** 대기실이나 거기서 다녀오는 화면을 보는 동안 방이 바뀌었다: 더 있을 수 없게 됐으면 대기실로, 방이 끝났으면 들어가기 화면으로 옮긴다. */
-  private roomChanged(screen: 'room' | 'garage' | 'setup'): void {
+  private roomChanged(screen: LobbyScreen): void {
     if (canStay(screen, this.on.online!.room!.view())) return this.showScene();
     this.history.forget('room'); // 옮긴 화면의 뒤로가 이력의 대기실로 가지 않게
     this.open('room');

@@ -102,20 +102,26 @@ describe('App — 친구 방 연결', () => {
     page.quality = 'high';
     const reopened: (string | null)[] = [];
     page.reopen = () => reopened.push(sessionStorage.getItem(QUICK_START_KEY));
-    page.applyQuality('low', 'race');
+    page.applyQuality('low', 'room');
     expect(reopened).toEqual(['room:482913']);
     expect(app.save.data.settings).toMatchObject({ quality: 'low', qualityCheck: 'answered' });
     expect(app.game.racing).toBe(false);
+    // 그사이 방이 없어졌어도 혼자 하는 레이스로 다시 열지 않는다
+    sessionStorage.clear();
+    vi.mocked(RoomLink.prototype.view).mockReturnValue({ code: '482913', link: { at: 'off', why: 'kicked' }, you: 7, room: ROOM });
+    page.applyQuality('low', 'room');
+    expect(reopened).toEqual(['room:482913', null]);
   });
 
   it('방에서 품질을 낮추는데 저장할 수 없으면 출발하지 않고 방에 남는다', { timeout: 120_000 }, () => {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: 'Kyun' }));
     serve({});
-    vi.spyOn(RoomLink.prototype, 'view').mockReturnValue({ code: '482913', link: { at: 'on' }, you: 7, room: ROOM });
+    vi.spyOn(RoomLink.prototype, 'view').mockReturnValue({ code: '482913', link: { at: 'on' }, you: 7, room: { ...ROOM, ai: [0, 1] } });
     const app = open('?room=482913');
     app.save.persistent = false;
-    (app as unknown as { applyQuality(level: string, kind: string): void }).applyQuality('low', 'race');
+    (app as unknown as { applyQuality(level: string, kind: string): void }).applyQuality('low', 'room');
     expect(menuOf().dataset.screen).toBe('room');
+    expect(menuOf().querySelectorAll('.rm-seat .rm-ai'), '방의 AI를 뽑는 것도 이어져 있다').toHaveLength(2);
     expect(app.menu.visible).toBe(true);
     expect(app.game.racing).toBe(false);
   });

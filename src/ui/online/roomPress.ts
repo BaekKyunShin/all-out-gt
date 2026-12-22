@@ -173,6 +173,12 @@ function resetOf(ui: LobbyUi, before: LobbyRoom, after: LobbyRoom): boolean {
   return ui.reset || (seatOf(before)?.ready === true && !sameConfig(before.room.config, after.room.config));
 }
 
+/** 방의 일을 끊고 딴것(그래픽 품질)을 물어도 되나: 아무도 나를 기다리지 않고, 하던 일(채팅 · 두 번 누르기)이 없을 때. */
+export function canAskNow(l: LobbyRoom, ui: LobbyUi, now: number): boolean {
+  if (l.link.at !== 'on' || l.room.phase !== 'lobby' || ui.focus === 'chat' || armedKey(ui, now) !== null) return false;
+  return isHost(l) ? !l.room.seats.some((s) => s.id !== l.me && s.ready) : seatOf(l)?.ready === false;
+}
+
 const HOUR = 3_600_000;
 /** 방이 그대로여도 화면이 저절로 바뀌는 다음 때(없으면 null). */
 export function nextChange(ui: LobbyUi, now: number): number | null {

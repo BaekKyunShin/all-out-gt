@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { roomAi } from '../../app/room/roomAi';
 import { carById } from '../../data/cars';
+import { CHAT_MAX } from '../../online/room/parse';
 import type { RoomConfig, RoomView, RunnerView, SeatView } from '../../online/room/protocol';
 import { aiClassOf, classCapOf, classesUpTo } from './classLimit';
-import { CHAT_KEEP, hearChat, type ChatLine } from './roomChat';
-import { isOutdated, LOBBY_START, LOBBY_TEXT, lobbyView, type Lobby, type LobbyUi, type LobbyView } from './roomModel';
+import { CHAT_KEEP, cutChat, hearChat, type ChatLine } from './roomChat';
+import { isOutdated, LOBBY_START, LOBBY_TEXT, lobbyView, rowLabel, type Lobby, type LobbyUi, type LobbyView } from './roomModel';
 import { SEAT_TEXT_COLORS } from './seatColors';
 
 /** 대기실 뷰모델: 시안(lab/room.html)의 상태마다 화면을 글로 그려 견준다. 누르는 일은 roomPress.test.ts. */
@@ -388,7 +389,7 @@ describe('시안: 채팅 · 나가기 · 끊김', () => {
 
   it('leave — Esc를 한 번 눌렀다: 안내 줄이 묻는다. 3초가 지나면 돌아온다', () => {
     const ui = { armed: { key: 'leave', at: NOON } } as const;
-    expect(screen(lobby(roomOf(WAIT)), ui).at(-1)).toBe('? Esc 한 번 더 누르면 방에서 나갑니다');
+    expect(screen(lobby(roomOf(WAIT)), ui).at(-1)).toBe('? Esc 한 번 더 누르면 방에서 나갑니다.');
     expect(screen(lobby(roomOf(WAIT)), ui, NOON + 2999).at(-1)).toMatch(/^\?/);
     expect(screen(lobby(roomOf(WAIT)), ui, NOON + 3000).at(-1)).toBe(KEYS);
   });
@@ -442,6 +443,24 @@ describe('자리 색', () => {
   });
 });
 
+describe('rowLabel — 누를 수 있는 줄의 이름표', () => {
+  const labels = (room: RoomView, ui: LobbyUi = LOBBY_START): string[] => lobbyView(lobby(room), ui, NOON).rows.filter((r) => r.act).map(rowLabel);
+
+  it('줄에 보이는 것(우승 · 차 · 등급 · 상태나 랩)과 할 일을 모두 읽는다', () => {
+    const garage = '민수_02, 우승 1번, GT-R, A 등급, 차 고르는 중, 내보내기';
+    expect(labels(roomOf(WAIT))).toEqual(['달리는거북이, 911 GT3 RS, A 등급, 준비 완료, 내보내기', garage]);
+    expect(labels(roomOf([KYUN, { ...TURTLE, ready: false, carId: 'future-car', carClass: KYUN.carClass }], race([{ id: 12, laps: 1 }])))).toEqual(['달리는거북이, 2/2랩, 내보내기']);
+  });
+
+  it('되묻는 중이면 되묻는 말만', () => {
+    expect(labels(roomOf(WAIT), { ...LOBBY_START, armed: { key: 'seat:13', at: NOON } })).toContain('민수_02 다시 못 들어옵니다. 한 번 더 누르면 내보냅니다.');
+  });
+
+  it('AI는 AI라고 읽는다', () => {
+    expect(labels(roomOf(WAIT, { ai: [0] })).at(-1)).toMatch(/^AI .+, 빼기$/);
+  });
+});
+
 describe('채팅', () => {
   const said = (id: number, text: string) => ({ t: 'chat', id, nick: WAIT.find((s) => s.id === id)!.nick, text }) as const;
 
@@ -466,6 +485,16 @@ describe('채팅', () => {
     expect(hearChat([], { t: 'no', why: 'chat' }, roomOf(WAIT), 12)).toMatchObject([{ nick: null, text: '채팅을 너무 빨리 보냈습니다. 잠시 뒤 다시 보내 주세요.' }]);
     const log: ChatLine[] = [];
     expect(hearChat(log, { t: 'no', why: 'budget' }, roomOf(WAIT), 12)).toBe(log);
+  });
+
+  it('cutChat — 방이 세는 글자로 60자. 넘친 만큼 방금 넣은 글에서 뺀다', () => {
+    const full = '가'.repeat(CHAT_MAX), fire = '🔥'.repeat(CHAT_MAX);
+    expect(cutChat(full, 3)).toEqual({ text: full, caret: 3 });
+    expect(cutChat(fire, 4)).toEqual({ text: fire, caret: 4 });
+    expect(cutChat(`${full}나다`, 62)).toEqual({ text: full, caret: 60 });
+    expect(cutChat(`가가🔥나${'가'.repeat(CHAT_MAX - 2)}`, 5)).toEqual({ text: full, caret: 2 });
+    // 앞에서 뺄 것이 모자라면(끌어다 놓기) 뒤를 자른다
+    expect(cutChat(`${full}나`, 0)).toEqual({ text: full, caret: 0 });
   });
 
   it('최근 100개만 남기고, 남은 줄은 같은 객체다(화면이 새 줄만 그린다)', () => {

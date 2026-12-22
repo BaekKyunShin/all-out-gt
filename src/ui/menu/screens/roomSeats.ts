@@ -3,7 +3,7 @@ import { carThumbUrl } from '../../../data/carThumbs';
 import { h, svg } from '../../kit/dom';
 import { focusable } from '../../kit/parts';
 import { keycap } from '../../kit/promptBar';
-import { LOBBY_TEXT, type LobbyFocus, type LobbyRow } from '../../online/roomModel';
+import { LOBBY_TEXT, rowLabel, type LobbyFocus, type LobbyRow } from '../../online/roomModel';
 import { painter } from './common';
 
 /** 대기실 목록의 줄: [닉네임 · 우승 n번] [차 · 등급 칩] [상태]. 무엇을 쓸지는 LobbyRow가 다 정한다. */
@@ -76,9 +76,9 @@ function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
     if (now === 'host') crown(state);
     if (text) h('span', '', state, text);
   });
-  const drawAct = painter(({ nick, act, armed }: Pick<LobbyRow, 'nick' | 'act' | 'armed'>) => {
+  const drawAct = painter(({ label, act, armed }: Pick<LobbyRow, 'act' | 'armed'> & { label: string }) => {
     if (!chip || act === null) return;
-    el.setAttribute('aria-label', armed ? `${nick} ${LOBBY_TEXT.kick.join(' ')}` : `${nick} ${act}`);
+    el.setAttribute('aria-label', label);
     chip.replaceChildren();
     if (armed) LOBBY_TEXT.kick.forEach((line, i) => h('span', i === 0 ? 'rm-seat__warn' : '', chip, line));
     else {
@@ -93,7 +93,7 @@ function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
       drawWho({ ai: r.ai, nick: r.nick, wins: r.wins, color: r.color });
       drawRide({ carId: r.carId, carName: r.carName, carClass: r.carClass });
       drawState({ state: r.state, text: r.text, lap: r.lap });
-      drawAct({ nick: r.nick, act: r.act, armed: r.armed });
+      drawAct({ label: rowLabel(r), act: r.act, armed: r.armed });
     },
   };
 }
