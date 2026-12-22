@@ -267,6 +267,13 @@ describe('규약을 어긴 소켓', () => {
     expect(await guest.gone()).toBe(CLOSE.flood);
   });
 
+  it('아주 큰 글은 한 번에 도배로 닫는다', async () => {
+    const host = await Guest.enter(1, code, 'create'), guest = await Guest.enter(2, code);
+    guest.ws.send('x'.repeat(1024 * 1024));
+    expect(await guest.gone()).toBe(CLOSE.flood);
+    await host.hear('room', ({ room }) => room.seats[1]!.lost);
+  });
+
   it('방이 던져도 그 사람만 다시 잇게 닫힌다', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const host = await Guest.enter(1, code, 'create'), guest = await Guest.enter(2, code);

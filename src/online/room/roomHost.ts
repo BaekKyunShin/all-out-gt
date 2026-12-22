@@ -66,6 +66,11 @@ export interface Arrival {
  * 가린 탭에서는 1분에 한 번으로 뜸해질 수 있어, 그 두 배를 기다린다.
  */
 const DEAD_MS = 2 * 60_000;
+/**
+ * 이보다 큰 것은 하나만 와도 도배다(글자는 UTF-16 단위로 센다). 우리 클라이언트의 말은 1KB 안이고 자세 묶음도 그보다 작은데, 런타임은 수십 MB짜리도
+ * 받아 준다 — 하나씩 버리기만 하면 60개가 쌓일 때까지 방의 메모리와 시간을 쓴다.
+ */
+const HUGE = 64 * 1024;
 const NO_CHAT = JSON.stringify({ t: 'no', why: 'chat' } satisfies ServerMsg);
 
 /** 통: size개까지 몰아 쓸 수 있고 초당 perSec개씩 찬다. */
@@ -177,7 +182,8 @@ export class RoomHost {
     if (!line) return; // 우리가 닫은 소켓에서 이미 날아오던 것
     const now = this.port.now();
     line.heardAt = now;
-    if (typeof data === 'string') this.hear(line, data, now);
+    if (data.length > HUGE) this.run({ e: 'flood', cid: line.cid });
+    else if (typeof data === 'string') this.hear(line, data, now);
     else this.relay(line, data, now);
   }
 

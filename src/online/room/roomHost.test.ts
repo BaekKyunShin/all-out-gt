@@ -597,6 +597,23 @@ describe('한도', () => {
     expect(r.sock(1).kinds).not.toContain('chat');
   });
 
+  it.each([['글', (n: number) => 'x'.repeat(n)], ['바이트', (n: number) => new Uint8Array(n)]] as const)('64KB를 넘으면 한 번에 도배다: %s', (_, big) => {
+    const r = rig({ room: roomOf([1, 2]) });
+    const send = (n: number) => {
+      const data = big(n);
+      if (typeof data === 'string') r.say(2, data);
+      else r.bytes(2, data);
+      return r.sock(2).code;
+    };
+    expect(send(64 * 1024)).toBeNull();
+    for (const round of [1, 2, 3]) {
+      expect(send(64 * 1024 + 1)).toBe(CLOSE.flood);
+      if (round < 3) expect(r.resume(2).code).toBeNull();
+    }
+    expect(r.core.banned).toEqual([2]);
+    expect(r.sock(1).code).toBeNull();
+  });
+
   it('버린 것도 초당 1개씩 잊는다: 긴 방에서 가끔 넘친 것이 쌓여 닫히지 않게', () => {
     const r = rig({ room: racing([1, 2], [1, 2]) });
     for (let k = 0; k < 10; k++) {

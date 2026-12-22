@@ -381,6 +381,14 @@ describe('규약을 어긴 소켓', () => {
     await host.hear('room', ({ room }) => room.seats.some((x) => x.lost));
     await host.settle();
   });
+
+  it('아주 큰 글은 한 번에 도배로 닫는다', async () => {
+    const s = await serve();
+    await s.enter(1, 'create');
+    const guest = await s.enter(2);
+    guest.ws.send('x'.repeat(1024 * 1024));
+    expect(await guest.gone()).toBe(CLOSE.flood);
+  });
 });
 
 describe('방이 던질 때', () => {
