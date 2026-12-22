@@ -1,0 +1,126 @@
+import './aiChip.css';
+import './carTags.css';
+import { clamp } from '../../core/math';
+import { h } from '../kit/dom';
+import { check, crown } from '../menu/screens/roomSeats';
+import { layoutTags, tagged, type TagSlot } from './carTagLayout';
+
+/** 이름표를 달 차. 화면 자리는 0~1(왼쪽 위가 0). */
+export interface TagCar {
+  readonly key: string;
+  readonly human: boolean;
+  readonly name: string;
+  readonly mine: boolean;
+  readonly host: boolean;
+  readonly ready: boolean;
+  readonly ahead: number;
+  readonly shown: boolean;
+  readonly changedAt: number;
+  readonly x: number;
+  readonly roof: number;
+  readonly floor: number;
+  readonly depth: number;
+}
+
+export interface TagFrame {
+  readonly cars: readonly TagCar[];
+  /** 방의 사람 수. */
+  readonly humans: number;
+  /** changedAt과 같은 시계(초). */
+  readonly now: number;
+  /** 창(CSS px)과 목록이 끝나는 곳(px). */
+  readonly width: number;
+  readonly height: number;
+  readonly left: number;
+  /** 장면을 가린 정도(0~1). */
+  readonly shade: number;
+}
+
+interface TagEl extends TagSlot {
+  el: HTMLElement;
+  said: string;
+  at: string;
+}
+
+/** 대기실의 차 위에 뜨는 이름표들. 매 프레임 update — 바뀐 값만 DOM에 쓴다. 목록에 같은 내용이 있어 화면 읽기에서는 뺀다. */
+export class CarTags {
+  private readonly root: HTMLElement;
+  private readonly tags = new Map<string, TagEl>();
+  private readonly sizes: ResizeObserver;
+  private opacity = '';
+
+  constructor(parent: HTMLElement) {
+    this.root = h('div', 'car-tags', parent);
+    this.root.setAttribute('aria-hidden', 'true');
+    // 크기는 레이아웃이 끝난 뒤에 받는다: 프레임마다 재면 그때마다 레이아웃을 다시 하게 된다
+    this.sizes = new ResizeObserver((entries) => {
+      for (const e of entries)
+        for (const t of this.tags.values())
+          if (t.el === e.target) {
+            t.w = e.borderBoxSize[0]!.inlineSize;
+            t.h = e.borderBoxSize[0]!.blockSize;
+          }
+    });
+  }
+
+  setVisible(on: boolean): void {
+    if (this.root.hidden === on) this.root.hidden = !on;
+  }
+
+  update({ cars, humans, now, width, height, left, shade }: TagFrame): void {
+    for (const [key, t] of this.tags)
+      if (!cars.some((c) => c.key === key)) {
+        this.sizes.unobserve(t.el);
+        t.el.remove();
+        this.tags.delete(key);
+      }
+    const slots: TagEl[] = [];
+    for (const c of cars) {
+      const t = this.tagOf(c, humans), { on, under } = tagged(c, humans, now);
+      t.x = c.x * width;
+      t.roof = c.roof * height;
+      t.floor = c.floor * height;
+      t.depth = c.depth;
+      t.under = under;
+      t.on = false;
+      if (on) slots.push(t);
+    }
+    layoutTags(slots, { left, right: width, unit: clamp(Math.min(0.000521 * width, 0.000926 * height), 0.75, 2) });
+    for (const t of this.tags.values()) {
+      t.el.classList.contains('is-on') !== t.on && t.el.classList.toggle('is-on', t.on);
+      if (!t.on) continue;
+      const at = `translate(${t.left.toFixed(1)}px, ${t.top.toFixed(1)}px)`;
+      if (at !== t.at) t.el.style.transform = t.at = at;
+    }
+    const opacity = String(Math.round((1 - shade) * 100) / 100);
+    if (opacity !== this.opacity) this.root.style.opacity = this.opacity = opacity;
+  }
+
+  dispose(): void {
+    this.sizes.disconnect();
+    this.root.remove();
+  }
+
+  private tagOf(c: TagCar, humans: number): TagEl {
+    let t = this.tags.get(c.key);
+    if (!t) {
+      const el = h('div', 'car-tag', this.root);
+      t = { el, said: '', at: '', x: 0, roof: 0, floor: 0, depth: 0, under: false, w: 0, h: 0, left: 0, top: 0, on: false };
+      this.tags.set(c.key, t);
+      this.sizes.observe(el);
+    }
+    // 혼자 있는 방에서 왕관은 알릴 것이 없다
+    const mark = c.host ? (humans > 1 ? 'crown' : '') : c.ready ? 'check' : '';
+    const said = `${mark}|${c.name}`;
+    if (said !== t.said) {
+      t.said = said;
+      t.el.classList.toggle('is-ai', !c.human);
+      t.el.replaceChildren();
+      if (!c.human) h('span', 'rm-ai', t.el, 'AI');
+      h('span', '', t.el, c.name);
+      if (mark === 'crown') crown(t.el);
+      if (mark === 'check') check(t.el);
+    }
+    return t;
+  }
+}

@@ -1,0 +1,420 @@
+import { Group, Matrix4, Vector3, type Texture } from 'three';
+import { smoothstep } from '../../core/math';
+import type { Conditions } from '../../data/conditions';
+import type { RoomView } from '../../online/room/protocol';
+import type { CarModel } from '../../render/car/buildCar';
+import { headlampOf } from '../../render/car/headlamps';
+import type { AiCarModel } from '../../render/car/modelCar';
+import { CarLamps } from '../../render/fx/carLamps';
+import { UnderShade } from '../../render/fx/underShade';
+import { ROOM_MAX } from '../../online/room/protocol';
+import type { GridSlot } from '../../sim/race/roomGrid';
+import { createTrackQuery, type Track } from '../../sim/track/track';
+import type { CarSpec } from '../../sim/vehicle/types';
+import { stageCar } from '../menuStage';
+import { Cut } from './cut';
+import { Parking } from './parkMotion';
+import type { PartyCar } from './roomShot';
+import { approach, spotsOf, type Spot } from './roomSpots';
+
+/** 장면에 세우는 차. 받은 모델은 다시 칠할 수 있다(직접 만든 차체는 못 한다). */
+export type SceneCar = CarModel & Partial<Pick<AiCarModel, 'setPaint'>>;
+
+export interface RoomCarsDeps {
+  /** 차 한 대를 받아 바로 그릴 수 있게 해 준다(셰이더 · 텍스처까지). 못 받으면 거부해야 한다: 다른 차체로 대신하면 받은 줄 알고 다시 받지 않는다. */
+  load(spec: CarSpec, paint: number | null): Promise<SceneCar>;
+  /** 끝내 못 받은 차 대신 세울 차체. */
+  spare(spec: CarSpec, paint: number | null): SceneCar;
+}
+
+/** 출발 자리가 있는 곳. */
+export interface Place {
+  readonly track: Track;
+  readonly startS: number;
+}
+
+/** 내 차(Game이 그린다). 여기서는 자리와 빛만 정한다. */
+export interface MyCar {
+  readonly model: Pick<CarModel, 'root'>;
+  readonly spec: CarSpec;
+}
+
+/** 전조등이 켜지고 꺼지는 시간(초). */
+const LIGHT_UP = 0.35, LIGHT_DOWN = 0.25;
+/** 다시 받기까지 기다리는 시간(초). 마지막 값을 되풀이한다. */
+const RETRY = [2, 4, 8, 15] as const;
+/** 이만큼 못 받으면 직접 만든 차체를 세운다. */
+const SPARE_AFTER = 2;
+/** 방에 들어설 때 어두운 채로 친구들의 차를 기다리는 시간(초). 넘으면 먼저 보여 주고, 늦은 차는 굴러 들어온다. */
+const OPEN_WAIT = 1.2;
+/** 두 대가 잇따라 들어올 때의 사이(초). */
+const ENTER_GAP = 0.7;
+
+/** 자리의 노면 틀. */
+interface Base { x: number; z: number; fx: number; fz: number; hint: number }
+
+class Stand {
+  spot: Spot;
+  readonly parking: Parking;
+  readonly base: Base = { x: 0, z: 0, fx: 0, fz: 1, hint: -1 };
+  model: SceneCar | undefined;
+  /** 받아 둔 모델의 차 id(직접 만든 차체면 빈 글). 자리의 차와 다르면 받아야 한다. */
+  have = '';
+  /** 장면에 있다. */
+  shown = false;
+  /** 아직 없어도 구도에 넣는다: 방에 들어설 때 이미 앉아 있던 사람. */
+  expected = false;
+  /** 전조등(0~1, 시간에 고르게). */
+  light = 0;
+  tries = 0;
+  retryAt = 0;
+  /** 마지막으로 들어오거나 바뀐 시각(clock). 이름표가 잠깐 나온다. */
+  changedAt = -Infinity;
+
+  constructor(spot: Spot) {
+    this.spot = spot;
+    this.parking = new Parking(spot.spec.dims);
+    this.light = spot.lit ? 1 : 0;
+  }
+
+  get wants(): boolean {
+    return !this.spot.mine && this.have !== this.spot.spec.id;
+  }
+}
+
+const up = new Vector3(), fwd = new Vector3(), left = new Vector3(), basis = new Matrix4(), query = createTrackQuery();
+const spin = [0, 0, 0, 0], steer = [0, 0, 0, 0], drop = [0, 0, 0, 0], rate = [0, 0, 0, 0];
+
+/**
+ * 대기실의 출발 자리에 선 친구들과 AI의 차(불투명 — 달릴 때의 반투명한 차는 roomRivals.ts). 방에 있는 동안 하나를 두고, 방이 바뀔 때마다 setRoom,
+ * 대기실이 보이면 open, 매 프레임 update. 새로 온 차는 뒤에서 굴러와 서고, 서 있던 차가 옮겨 앉거나 나가면 장면을 잠깐 어둡게 한 사이에 바꾼다(shade).
+ */
+export class RoomCars {
+  readonly root = new Group();
+  private readonly deps: RoomCarsDeps;
+  private readonly lamps = new CarLamps(ROOM_MAX);
+  private readonly under = new UnderShade(ROOM_MAX);
+  private readonly cut = new Cut();
+  private readonly stands = new Map<string, Stand>();
+  /** 자리 차례(사람, AI). */
+  private order: Stand[] = [];
+  private place: Place | undefined;
+  private room: RoomView | null = null;
+  private me = 0;
+  private opened = false;
+  private loading = false;
+  private still = false;
+  private clock = 0;
+  private enteredAt = -Infinity;
+  private cast: readonly PartyCar[] = [];
+  private envMap: Texture | null = null;
+  private envLevel = 1;
+
+  constructor(deps: RoomCarsDeps) {
+    this.deps = deps;
+    this.root.name = 'room-cars';
+    this.root.visible = false;
+    this.lamps.root.name = this.under.root.name = 'lamps';
+    this.root.add(this.under.root, this.lamps.root);
+  }
+
+  /** 장면을 가리는 정도(0 = 그대로 · 1 = 다 어두움). */
+  get shade(): number {
+    return this.cut.level;
+  }
+
+  /** 구도에 담을 차들(자리 차례). 바뀔 때만 새 배열이다. */
+  get party(): readonly PartyCar[] {
+    return this.cast;
+  }
+
+  /** 내 차가 설 자리. 바뀌면 그 프레임에 내 차를 옮긴다(가장 어두운 순간에만 바뀐다). */
+  get seat(): GridSlot | null {
+    return this.mine?.spot.slot ?? null;
+  }
+
+  /** 내 차의 전조등(0~1). */
+  get myLight(): number {
+    return this.mine ? smoothstep(0, 1, this.mine.light) : 0;
+  }
+
+  /** 자리에 있는 차들(이름표 · 반사 프로브가 읽는다). 내 차는 model이 없다. */
+  get cars(): readonly Readonly<Pick<Stand, 'spot' | 'model' | 'shown' | 'changedAt'>>[] {
+    return this.order;
+  }
+
+  /** 처음부터 흐른 시간(초). changedAt과 견준다. */
+  get now(): number {
+    return this.clock;
+  }
+
+  /** 아직 받는 차가 있거나 움직이는 차가 있다(성능 표본에서 뺀다). */
+  get busy(): boolean {
+    return this.loading || this.cut.busy || this.order.some((s) => s.parking.moving);
+  }
+
+  setPlace(place: Place): void {
+    this.place = place;
+    this.commit();
+  }
+
+  /** 움직임 줄이기: 굴러오지 않고 어두운 사이에 서 있다. */
+  setReducedMotion(on: boolean): void {
+    this.still = on;
+    if (on) for (const s of this.order) s.parking.place();
+  }
+
+  /** 방이 바뀌었다(null = 방을 나갔다). me = 내 선수 번호. */
+  setRoom(room: RoomView | null, me: number): void {
+    this.room = room;
+    this.me = me;
+    if (!this.opened) return this.commit();
+    const next = new Map(this.spots().map((s) => [s.key, s]));
+    const jumps = this.order.some((s) => {
+      if (!s.shown && !s.spot.mine) return false;
+      const to = next.get(s.spot.key);
+      return !to || to.away || to.ahead !== s.spot.ahead || to.slot.lateral !== s.spot.slot.lateral;
+    });
+    // 어두워지는 사이에 방이 또 바뀔 수 있다: 그때의 방으로 맞춘다
+    if (jumps) this.cut.run(() => this.commit());
+    else this.commit();
+  }
+
+  /** 대기실이 보인다: 어두워진 사이에 장면을 바꾼다(then = 구도도 그때). 친구들의 차를 조금 기다렸다 밝아진다. */
+  open(then?: () => void): void {
+    this.cut.run(() => {
+      this.opened = this.root.visible = true;
+      this.commit();
+      for (const s of this.order) s.expected = true;
+      this.recast();
+      then?.();
+    }, { until: () => this.order.every((s) => s.spot.mine || s.spot.away || s.shown || s.tries > 0), atMost: OPEN_WAIT });
+  }
+
+  /** 다른 화면으로 간다(차고 · 메인). 어두워진 사이에 친구들의 차를 치운다. 받는 일은 이어 간다. */
+  close(then?: () => void): void {
+    this.cut.run(() => {
+      this.opened = this.root.visible = false;
+      for (const s of this.order) this.settle(s);
+      then?.();
+    });
+  }
+
+  /** 레이스가 시작됐다: 기다리지 않고 바로 치운다. */
+  closeNow(): void {
+    this.cut.now(() => {
+      this.opened = this.root.visible = false;
+      for (const s of this.order) this.settle(s);
+    });
+  }
+
+  apply(conditions: Conditions): void {
+    this.lamps.apply(conditions);
+  }
+
+  setEnvironment(map: Texture | null, level: number): void {
+    this.envMap = map;
+    this.envLevel = level;
+    for (const s of this.order) if (s.shown) s.model?.setEnvironment(map, level);
+  }
+
+  update(dt: number, mine?: MyCar): void {
+    this.clock += dt;
+    this.cut.update(dt);
+    this.pump();
+    if (this.opened) this.letIn();
+    this.order.forEach((s, i) => {
+      s.light = Math.min(1, Math.max(0, s.light + (s.spot.lit ? dt / LIGHT_UP : -dt / LIGHT_DOWN)));
+      if (this.opened) this.draw(s, i, dt, mine);
+    });
+    if (!this.opened) return;
+    this.lamps.update();
+    this.under.update();
+  }
+
+  dispose(): void {
+    this.setRoom(null, 0);
+    this.cut.now(() => this.commit());
+    this.lamps.dispose();
+    this.under.dispose();
+    this.root.removeFromParent();
+  }
+
+  private get mine(): Stand | undefined {
+    return this.order.find((s) => s.spot.mine);
+  }
+
+  private spots(): Spot[] {
+    const { room, place } = this;
+    return room && place ? spotsOf(room, this.me, place.startS, place.track.length) : [];
+  }
+
+  /** 지금의 방대로 자리를 맞춘다. 옮겨 앉는 차가 있으면 어두운 때에만 부른다. */
+  private commit(): void {
+    const spots = this.spots(), keep = new Set(spots.map((s) => s.key));
+    for (const [key, s] of this.stands)
+      if (!keep.has(key)) {
+        this.stands.delete(key);
+        this.hide(s);
+        s.model?.dispose();
+      }
+    this.order = spots.map((spot) => {
+      let s = this.stands.get(spot.key);
+      if (!s) this.stands.set(spot.key, (s = new Stand(spot)));
+      this.reseat(s, spot);
+      return s;
+    });
+    for (let i = this.order.length; i < ROOM_MAX; i++) this.empty(i);
+    this.recast();
+  }
+
+  private reseat(s: Stand, spot: Spot): void {
+    const was = s.spot;
+    s.spot = spot;
+    if (was.ahead !== spot.ahead || was.slot.lateral !== spot.slot.lateral) s.parking.place();
+    if (was.ready !== spot.ready) s.changedAt = this.clock;
+    if (was.spec !== spot.spec) s.tries = s.retryAt = 0;
+    if (was.paint !== spot.paint && s.model) {
+      if (s.model.setPaint) s.model.setPaint(spot.paint);
+      else this.fit(s, this.deps.spare(spot.spec, spot.paint));
+    }
+    if (spot.away) this.hide(s);
+    const { track } = this.place!, { base } = s, i = Math.round(spot.slot.s / track.spacing) % track.count;
+    const tx = track.tx[i]!, tz = track.tz[i]!, h = Math.hypot(tx, tz) || 1;
+    base.fx = tx / h;
+    base.fz = tz / h;
+    base.x = track.px[i]! + base.fz * spot.slot.lateral;
+    base.z = track.pz[i]! - base.fx * spot.slot.lateral;
+    base.hint = i;
+  }
+
+  private recast(): void {
+    const cast = this.order.filter((s) => !s.spot.away && (s.spot.mine || s.shown || s.expected));
+    const next = cast.map(({ spot }): PartyCar => ({ ...stageCar(spot.spec), ahead: spot.ahead, left: spot.slot.lateral, ai: !spot.human }));
+    const same = next.length === this.cast.length && next.every((c, i) => Object.entries(c).every(([k, v]) => this.cast[i]![k as keyof PartyCar] === v));
+    if (!same) this.cast = next;
+  }
+
+  // ── 받기 ──
+
+  /** 필요한 차를 차례대로 하나씩 받는다(사람, AI). 못 받은 차는 사이를 두고 다시 받고, 그동안 다음 차를 받는다. */
+  private pump(): void {
+    if (this.loading) return;
+    const next = this.order.find((s) => s.wants && this.clock >= s.retryAt);
+    if (!next) return;
+    this.loading = true;
+    const { spec, paint } = next.spot;
+    const current = (): boolean => this.stands.get(next.spot.key) === next && next.spot.spec === spec;
+    void this.deps
+      .load(spec, paint)
+      .then(
+        (model) => {
+          if (!current()) return model.dispose();
+          if (next.spot.paint !== paint) model.setPaint?.(next.spot.paint);
+          next.have = spec.id;
+          next.tries = 0;
+          this.fit(next, model);
+        },
+        (e: unknown) => {
+          if (!current()) return;
+          if (next.tries === 0) console.warn(`친구 방의 차를 받지 못해 다시 받습니다: ${spec.id}`, e);
+          next.retryAt = this.clock + RETRY[Math.min(next.tries, RETRY.length - 1)]!;
+          if (++next.tries >= SPARE_AFTER && !next.model) this.fit(next, this.deps.spare(spec, next.spot.paint));
+        },
+      )
+      .finally(() => (this.loading = false));
+  }
+
+  /** 새 모델을 끼운다. 서 있으면(굴러오는 중이어도) 그 자리에서 바뀐다. */
+  private fit(s: Stand, model: SceneCar): void {
+    const old = s.model;
+    s.model = model;
+    if (!s.shown) return old?.dispose();
+    this.root.add(model.root);
+    model.setEnvironment(this.envMap, this.envLevel);
+    if (!old) return;
+    this.root.remove(old.root);
+    old.dispose();
+    s.changedAt = this.clock;
+  }
+
+  // ── 들이고 치우기 ──
+
+  /** 준비된 차를 들인다: 어두우면 바로 세우고, 밝으면 뒤에서 굴러온다. 길이 막혔으면 잠깐 어둡게 한다. */
+  private letIn(): void {
+    const dark = this.cut.level === 1;
+    if (this.cut.pending && !dark) return;
+    for (const s of this.order) {
+      if (s.shown || s.spot.mine || s.spot.away || !s.model) continue;
+      if (dark) {
+        this.show(s);
+        continue;
+      }
+      if (this.clock - this.enteredAt < ENTER_GAP) return;
+      const others = this.order.filter((o) => o !== s && (o.shown || o.spot.mine) && !o.spot.away);
+      const via = this.still ? null : approach({ ahead: s.spot.ahead, lateral: s.spot.slot.lateral }, others.map((o) => ({ ahead: o.spot.ahead, lateral: o.spot.slot.lateral })));
+      if (via === null) return this.cut.run(() => undefined);
+      this.show(s);
+      s.parking.rollIn(via);
+      s.light = 0; // 멀리서 나타나는 순간이 튀지 않게 불빛부터 떠오른다
+      this.enteredAt = this.clock;
+    }
+  }
+
+  private show(s: Stand): void {
+    s.shown = true;
+    s.light = s.spot.lit ? 1 : 0;
+    s.changedAt = this.clock;
+    this.root.add(s.model!.root);
+    s.model!.setEnvironment(this.envMap, this.envLevel);
+    this.recast();
+  }
+
+  private hide(s: Stand): void {
+    s.shown = s.expected = false;
+    s.parking.place();
+    if (s.model) this.root.remove(s.model.root);
+  }
+
+  /** 보이지 않는 동안에는 받은 차가 모두 이미 서 있는 것으로 친다. */
+  private settle(s: Stand): void {
+    s.parking.place();
+    s.light = s.spot.lit ? 1 : 0;
+  }
+
+  // ── 그리기 ──
+
+  private draw(s: Stand, i: number, dt: number, mine: MyCar | undefined): void {
+    const power = smoothstep(0, 1, s.light), { model, parking, base } = s;
+    if (s.spot.mine) {
+      if (!mine) return this.empty(i);
+      mine.model.root.updateWorldMatrix(true, false);
+      this.under.set(i, mine.model.root, mine.spec);
+      return this.lamps.set(i, mine.model.root, headlampOf(mine.spec), power);
+    }
+    if (!s.shown || !model) return this.empty(i);
+    parking.update(dt);
+    const x = base.x - base.fx * parking.back + base.fz * parking.aside, z = base.z - base.fz * parking.back - base.fx * parking.aside;
+    const { track } = this.place!, ground = track.query(x, track.py[base.hint]!, z, query, base.hint);
+    const { root } = model, cos = Math.cos(parking.yaw), sin = Math.sin(parking.yaw);
+    root.position.set(x, ground.height, z);
+    up.set(ground.nx, ground.ny, ground.nz).normalize();
+    fwd.set(base.fx * cos + base.fz * sin, 0, base.fz * cos - base.fx * sin);
+    fwd.addScaledVector(up, -fwd.dot(up)).normalize();
+    root.quaternion.setFromRotationMatrix(basis.makeBasis(left.crossVectors(up, fwd), up, fwd));
+    root.updateWorldMatrix(true, false);
+    model.body.rotation.set(parking.dive, 0, 0);
+    spin.fill(parking.spin);
+    steer[0] = steer[1] = parking.steer;
+    rate.fill(parking.speed / s.spot.spec.dims.wheelRadius);
+    model.updateWheels(spin, steer, drop, rate);
+    model.setLights({ headlights: power, brake: parking.brake, reverse: 0, drl: power });
+    this.under.set(i, root, s.spot.spec);
+    this.lamps.set(i, root, headlampOf(s.spot.spec), power);
+  }
+
+  private empty(i: number): void {
+    this.lamps.clear(i);
+    this.under.clear(i);
+  }
+}

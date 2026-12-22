@@ -1,5 +1,6 @@
 import { DEG, TAU, angleDelta, clamp, damp, lerp, smoothstep } from '../core/math';
 import type { CamPose, CarPose } from '../render/camera/cinematic';
+import { newEye, partyFar, solveParty, type Eye, type PartyCar } from './room/roomShot';
 
 /**
  * 메뉴 뒤 배경 장면의 카메라 구도(순수 계산). 화면마다 "차가 화면 어디에 얼마나 크게 놓이는지"(구도 영역)와
@@ -18,11 +19,16 @@ export function isStageScreen(screen: string): screen is StageScreen {
   return (STAGE_SCREENS as readonly string[]).includes(screen);
 }
 
-/** 다른 화면의 구도를 빌려 쓰는 화면: 기록 도전 설정은 레이스 설정과 같은 틀(왼쪽 단·시간대·날씨 실시간 배경)이다. 친구 방은 출발 자리 장면(Task 2.10)이 생길 때까지 메인. */
-const BORROWED: Readonly<Record<string, StageScreen>> = { challenge: 'setup', friends: 'main', room: 'main' };
+/**
+ * 배경 구도. 'room'(친구 방 대기실)은 혼자 쓰는 화면들과 달리 내 차 하나가 아니라 출발 자리에 선 모두를 담는다(room/roomShot.ts).
+ */
+export type StageView = StageScreen | 'room';
+
+/** 다른 화면의 구도를 빌려 쓰는 화면: 기록 도전 설정은 레이스 설정과 같은 틀(왼쪽 단·시간대·날씨 실시간 배경)이다. 친구 방에 들어가기 전(초대 코드)은 메인. */
+const BORROWED: Readonly<Record<string, StageView>> = { challenge: 'setup', friends: 'main', room: 'room' };
 
 /** 그 메뉴 화면의 배경 구도. 구도가 없는 화면(일시정지·결과·품질 안내)이면 null — 카메라는 그대로 둔다. */
-export function stageFor(screen: string): StageScreen | null {
+export function stageFor(screen: string): StageView | null {
   if (isStageScreen(screen)) return screen;
   return BORROWED[screen] ?? null;
 }
@@ -46,6 +52,8 @@ export function stageRivalsAfter(screen: string, shown: boolean): boolean {
 export const STAGE = {
   /** 화면 전환 시간(초). */
   move: 0.9,
+  /** 대기실: 차가 들고 나 구도가 넓어지거나 좁아지는 시간(초). 굴러오는 차(5초)보다 먼저 자리를 잡는다. */
+  regroup: 1.8,
   /**
    * 첫 등장(장면이 처음 밝아질 때, firstReveal.ts): 그 화면 구도보다 radius배 물러나고 azimuth도 앞쪽으로 비켜난 데서,
    * 조금 높은(rise m) 데서 출발해 duration초 동안 천천히 다가가며 옆으로 돈다. 밝아지는 동안 대부분 움직이고 길게 감속한다.
@@ -106,6 +114,8 @@ export const STAGE = {
    * range(m) 더 가면 완전히 흐리다. 차 전체는 늘 또렷하고, 그 너머 벽·간판·관중은 글자로 읽히지 않을 만큼 부드러워진다.
    */
   focus: { margin: 0.5, range: 14 },
+  /** 대기실의 배경 흐림: 여러 대라 카메라가 멀어, 같은 부드러움이면 더 길게 풀린다. follow = 사람이 늘 때 초점이 따라가는 빠르기(1/초). */
+  roomFocus: { range: 46, strength: 0.5, follow: 3 },
 } as const;
 
 /** 구도 계산에 쓰는 차 치수(m). centerAhead = 차 원점(무게중심)에서 차체 가운데까지 앞쪽 거리. */
@@ -460,6 +470,20 @@ function mixPose(a: StagePose, b: StagePose, e: number, out: StagePose): StagePo
   return out;
 }
 
+/** 앞줄 기준의 카메라(roomShot.ts)를 내 차 기준 자세로. me = 내 차 원점의 자리. */
+function poseFromEye(eye: Eye, me: { ahead: number; left: number }, car: StageCar, out: StagePose): StagePose {
+  const ea = eye.ahead - me.ahead - car.centerAhead;
+  const el = eye.left - me.left;
+  out.azimuth = Math.atan2(el, ea);
+  out.radius = Math.hypot(ea, el);
+  out.height = eye.up;
+  out.pan = angleDelta(Math.atan2(-el, -ea), eye.yaw);
+  out.tilt = eye.pitch - Math.atan2(car.height / 2 - eye.up, out.radius);
+  out.fov = eye.fov;
+  out.blur = STAGE.roomFocus.strength;
+  return out;
+}
+
 /** 차 기준 자세 → 월드 카메라(위치·바라보는 점·화각). at = 차 원점의 노면 위치와 방향. */
 export function stageToWorld(pose: StagePose, car: StageCar, at: CarPose, out: CamPose): CamPose {
   const fx = Math.sin(at.yaw);
@@ -528,7 +552,7 @@ const DEFAULT_CAR: StageCar = { length: 4.6, width: 1.9, height: 1.3, centerAhea
  * 돌려주는 자세는 같은 객체를 고쳐 쓴다.
  */
 export class MenuStage {
-  private current: StageScreen;
+  private current: StageView;
   private readonly car: StageCar = { ...DEFAULT_CAR };
   private readonly carGoal: StageCar = { ...DEFAULT_CAR };
   private room: StageRoom = { side: 1, reach: STAGE.maxRadius };
@@ -550,12 +574,20 @@ export class MenuStage {
   /** 창 크기(CSS px): 랭킹 구도가 판을 비켜 둔다(shotFor). */
   private viewW = 1920;
   private viewH = 1080;
+  /** 대기실: 출발 자리에 선 차들(앞줄 기준)과 그 가운데 내 차의 자리. */
+  private party: readonly PartyCar[] = [];
+  private readonly seat = { ahead: 0, left: 0 };
+  private readonly eye = newEye();
+  /** 초점이 대기실의 것인 정도(0 = 내 차까지 · 1 = 모두)와 그 거리(m). */
+  private share = 0;
+  private shareFrom = 0;
+  private far = 0;
 
   constructor(screen: StageScreen = 'title') {
     this.current = screen;
   }
 
-  get screen(): StageScreen {
+  get screen(): StageView {
     return this.current;
   }
 
@@ -574,7 +606,7 @@ export class MenuStage {
   }
 
   /** 화면이 바뀌었다: 지금 자세에서 새 구도로 옮겨 간다. snap이면(또는 아직 그린 적이 없거나 움직임 줄이기면) 곧바로 새 구도. */
-  setScreen(screen: StageScreen, snap = false): void {
+  setScreen(screen: StageView, snap = false): void {
     if (snap || !this.drawn || this.still) {
       this.current = screen;
       this.snap();
@@ -586,9 +618,30 @@ export class MenuStage {
     // 첫 등장을 기다리는 중(arrive 뒤 첫 프레임 전)이면 새 구도로 그대로 다가온다 — 호 이동으로 바꾸지 않는다
     // (품질을 바꿔 다시 연 바로 출발이 로그인 문에 걸려 밝아지는 순간 메인이 뜰 때).
     if (this.arriving) return;
+    this.depart(STAGE.move);
+  }
+
+  /** 지금 자세에서 span초 동안 새 구도로 옮겨 가기 시작한다. */
+  private depart(span: number): void {
     copyPose(this.from, this.pose);
-    this.span = STAGE.move;
+    this.shareFrom = this.share;
+    this.span = span;
     this.t = 0;
+  }
+
+  /**
+   * 대기실에 선 차들이 바뀌었다(앞줄 기준 자리). me = 내 차의 자리. 대기실이 보이면 지금 자세에서 새 구도로 천천히 옮겨 간다 —
+   * 내 차까지 옮겨 앉았으면 자세의 기준이 바뀐 것이라 snap으로 부른다(장면을 어둡게 한 사이에).
+   */
+  setParty(cars: readonly PartyCar[], me: { ahead: number; left: number }, snap = false): void {
+    const keys = Object.keys(cars[0] ?? {}) as (keyof PartyCar)[];
+    const same = cars.length === this.party.length && cars.every((c, i) => keys.every((k) => c[k] === this.party[i]![k]));
+    this.party = cars;
+    this.seat.ahead = me.ahead;
+    this.seat.left = me.left;
+    if (this.current !== 'room' || (same && !snap)) return;
+    if (snap || !this.drawn || this.still) this.snap();
+    else this.depart(STAGE.regroup);
   }
 
   /**
@@ -622,6 +675,7 @@ export class MenuStage {
     this.span = STAGE.move;
     this.t = this.span;
     this.clock = 0;
+    this.far = 0;
     Object.assign(this.car, this.carGoal);
   }
 
@@ -635,7 +689,13 @@ export class MenuStage {
     c.width = damp(c.width, g.width, STAGE.carEase, dt);
     c.height = damp(c.height, g.height, STAGE.carEase, dt);
     c.centerAhead = damp(c.centerAhead, g.centerAhead, STAGE.carEase, dt);
-    solveShot(shotFor(this.current, this.viewW, this.viewH), c, aspect, this.room, this.clock, this.goal);
+    const together = this.current === 'room' && this.party.length > 0;
+    if (together) {
+      poseFromEye(solveParty(this.party, this.viewW, this.viewH, this.clock, this.eye), this.seat, c, this.goal);
+      const far = partyFar(this.eye, this.party);
+      this.far = this.far === 0 ? far : damp(this.far, far, STAGE.roomFocus.follow, dt);
+    } else solveShot(shotFor(this.current === 'room' ? 'main' : this.current, this.viewW, this.viewH), c, aspect, this.room, this.clock, this.goal);
+    const share = together ? 1 : 0;
     if (this.arriving) {
       this.arriving = false;
       arrivalStart(this.goal, this.room, this.from);
@@ -644,10 +704,25 @@ export class MenuStage {
     }
     if (this.t < this.span) {
       this.t = Math.min(this.span, this.t + dt);
-      mixPose(this.from, this.goal, stageEase(this.t / this.span), this.pose);
-    } else copyPose(this.pose, this.goal);
+      const e = stageEase(this.t / this.span);
+      mixPose(this.from, this.goal, e, this.pose);
+      this.share = lerp(this.shareFrom, share, e);
+    } else {
+      copyPose(this.pose, this.goal);
+      this.share = share;
+    }
     this.drawn = true;
     return this.pose;
+  }
+
+  /** 지금 자세의 초점(배경 흐림): 내 차까지, 대기실이면 모든 사람의 차까지 또렷하다. */
+  focus(out: StageFocus = { start: 0, range: 0, strength: 0 }): StageFocus {
+    stageFocus(this.pose, this.car, out);
+    if (this.share > 0) {
+      out.start = lerp(out.start, this.far, this.share);
+      out.range = lerp(out.range, STAGE.roomFocus.range, this.share);
+    }
+    return out;
   }
 
   /** 구도 계산에 쓰는 지금 차 치수(바꾼 직후에는 새 차 쪽으로 따라가는 중). */

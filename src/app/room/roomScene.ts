@@ -1,0 +1,162 @@
+import { Vector3, type Camera, type Texture } from 'three';
+import type { Conditions } from '../../data/conditions';
+import type { RoomView } from '../../online/room/protocol';
+import type { GridSlot } from '../../sim/race/roomGrid';
+import type { CarTags, TagCar } from '../../ui/online/carTags';
+import { stageFor, type MenuStage } from '../menuStage';
+import { RoomCars, type MyCar, type RoomCarsDeps } from './roomCars';
+import { listEdge } from './roomShot';
+
+export interface RoomSceneDeps extends RoomCarsDeps {
+  readonly stage: MenuStage;
+  /** 내 차를 이 자리로 옮긴다(가장 어두운 순간에만 부른다). */
+  readonly sit: (slot: GridSlot) => void;
+  readonly tags: Pick<CarTags, 'setVisible' | 'update'>;
+}
+
+/** 방에 있는 동안 그 메뉴 화면의 배경: 출발 자리에 모두 함께(대기실 · 방의 레이스 설정) · 내 차만(차고) · null이면 지금 그대로(구도가 없는 화면). */
+export function viewOf(screen: string): 'together' | 'alone' | null {
+  if (screen === 'room' || screen === 'setup') return 'together';
+  return stageFor(screen) ? 'alone' : null;
+}
+
+const corner = new Vector3();
+
+/**
+ * 친구 방의 메뉴 배경: 출발 자리의 차(RoomCars) · 카메라 구도(MenuStage) · 이름표를 한데 맞춘다. 방이 바뀌면 setRoom, 메뉴 화면이 바뀌면 show,
+ * 메뉴 프레임마다 frame(내 차를 놓은 뒤, 구도를 풀기 전)과 label(카메라를 놓은 뒤). 장면을 shade만큼 어둡게 그린다.
+ */
+export class RoomScene {
+  readonly cars: RoomCars;
+  private readonly deps: RoomSceneDeps;
+  private view: 'together' | 'alone' | null = null;
+  private screen = '';
+  private inRoom = false;
+  private left: (() => void) | undefined;
+  private seat: GridSlot | null = null;
+  private party: RoomCars['party'] = [];
+  private humans = 0;
+
+  constructor(deps: RoomSceneDeps) {
+    this.deps = deps;
+    this.cars = new RoomCars(deps);
+  }
+
+  get shade(): number {
+    return this.cars.shade;
+  }
+
+  /** 방의 장면을 보이거나 치우는 중이다: 혼자 하는 메뉴의 상대 차는 세우지 않는다. */
+  get active(): boolean {
+    return this.view !== null;
+  }
+
+  /** 방이 바뀌었다. null = 방을 나갔다(left = 장면을 다 치운 가장 어두운 순간에 할 일: 혼자 하는 그리드로 되돌리기). */
+  setRoom(room: RoomView | null, me: number, left?: () => void): void {
+    this.inRoom = room !== null;
+    this.humans = room?.seats.length ?? this.humans;
+    if (room) {
+      this.left = undefined;
+      this.cars.setRoom(room, me);
+    } else if (this.view) this.left = left ?? (() => undefined);
+    else {
+      this.cars.setRoom(null, me);
+      left?.();
+    }
+  }
+
+  /** 메뉴 화면이 바뀌었다. 방의 장면이 맡았으면 true — 아니면 부른 쪽이 하던 대로 구도를 바꾼다. */
+  show(screen: string): boolean {
+    this.screen = screen;
+    const { stage } = this.deps;
+    if (!this.inRoom) {
+      if (!this.view) return false;
+      const to = stageFor(screen);
+      if (!to) return true;
+      this.view = null;
+      this.cars.close(() => {
+        this.cars.setRoom(null, 0);
+        this.seat = null;
+        this.left?.();
+        stage.setScreen(to, true);
+      });
+      return true;
+    }
+    const next = viewOf(screen);
+    if (!next) return true;
+    const was = this.view;
+    this.view = next;
+    if (next === 'together') {
+      if (was !== 'together') this.cars.open(() => stage.setScreen('room', true));
+    } else {
+      const to = stageFor(screen)!;
+      if (was === 'alone') stage.setScreen(to);
+      else this.cars.close(() => stage.setScreen(to, true));
+    }
+    return true;
+  }
+
+  apply(conditions: Conditions): void {
+    this.cars.apply(conditions);
+  }
+
+  setEnvironment(map: Texture | null, level: number): void {
+    this.cars.setEnvironment(map, level);
+  }
+
+  /** 메뉴 프레임: 내 차를 놓은 뒤, 구도를 풀기 전에. */
+  frame(dt: number, mine: MyCar): void {
+    this.cars.update(dt, mine);
+    const { seat, party } = this.cars;
+    const moved = seat !== null && (seat.s !== this.seat?.s || seat.lateral !== this.seat.lateral);
+    if (moved) this.deps.sit((this.seat = seat));
+    if (!seat || (!moved && party === this.party)) return;
+    this.party = party;
+    const { ahead } = this.cars.cars.find((c) => c.spot.mine)!.spot;
+    this.deps.stage.setParty(party, { ahead, left: seat.lateral }, moved || this.shade === 1);
+  }
+
+  /** 이름표: 카메라를 놓은 뒤에. width · height = 창(CSS px). */
+  label(camera: Camera, width: number, height: number, mine?: MyCar): void {
+    const { tags } = this.deps, on = this.view === 'together' && this.screen !== 'setup' && this.cars.root.visible;
+    tags.setVisible(on);
+    if (!on) return;
+    const cars: TagCar[] = [];
+    for (const { spot, model, shown, changedAt } of this.cars.cars) {
+      const root = (spot.mine ? mine?.model : model)?.root;
+      if (!root || spot.away) continue;
+      const { length, width: w, height: h, wheelbase } = spot.spec.dims, mid = (0.5 - spot.spec.weightFront) * wheelbase;
+      let x0 = Infinity, x1 = -Infinity, roof = Infinity, floor = -Infinity;
+      for (let k = 0; k < 8; k++) {
+        corner.set(k & 1 ? w / 2 : -w / 2, k & 2 ? h : 0, mid + (k & 4 ? length / 2 : -length / 2)).applyMatrix4(root.matrixWorld).project(camera);
+        x0 = Math.min(x0, corner.x);
+        x1 = Math.max(x1, corner.x);
+        roof = Math.min(roof, -corner.y);
+        floor = Math.max(floor, -corner.y);
+      }
+      const depth = -corner.set(0, 0, 0).applyMatrix4(root.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
+      const { key, human, name, host, ready, ahead } = spot;
+      cars.push({ key, human, name, mine: spot.mine, host, ready, ahead, shown, changedAt, x: (x0 + x1 + 2) / 4, roof: (roof + 1) / 2, floor: (floor + 1) / 2, depth });
+    }
+    tags.update({ cars, humans: this.humans, now: this.cars.now, width, height, left: listEdge(width, height) * width, shade: this.shade });
+  }
+
+  /** 내 차가 자리를 벗어났다(차를 바꾸면 Game이 혼자 하는 그리드에 다시 세운다): 다음 프레임에 다시 앉힌다. */
+  resit(): void {
+    this.seat = null;
+  }
+
+  /** 판이 시작됐다: 기다리지 않고 바로 치운다. */
+  leaveNow(): void {
+    this.view = null;
+    this.seat = null;
+    this.party = [];
+    this.cars.closeNow();
+    this.deps.tags.setVisible(false);
+  }
+
+  dispose(): void {
+    this.leaveNow();
+    this.cars.dispose();
+  }
+}
