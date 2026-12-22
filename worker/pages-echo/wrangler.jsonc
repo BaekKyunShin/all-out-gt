@@ -1,0 +1,9 @@
+// 착수 전 실험용 문: 무료 workers.dev 주소는 한국 KT 회선에서 미국(LAX)으로 돌아가고 pages.dev 주소는 서울(ICN)로 들어간다.
+// 이 Pages 프로젝트는 받은 요청을 메아리 방 Worker에 그대로 넘기기만 한다. 실험이 끝나면 지운다.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "all-out-gt-echo",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "ROOM", "service": "all-out-gt-echo" }]
+}

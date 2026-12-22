@@ -5,7 +5,7 @@
 > **현재 상태 (2026-12-22)** — 계획 확인(사용자), **0부 진행 중**. 브랜치 `feat/friend-rooms`(워크트리 `.claude/worktrees/friend-rooms`, `origin/main` `4818b02` 위). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
 > - **0.2 반투명한 차 7대 — 끝**(`01a7c35`, `node scripts/room/ghost-cost.mjs`). M4 Pro · 낮음 품질 1280×720에서 7대 +3.7~4.3ms(프레임 하나 직렬 5.7~6.4ms)로 추측으로 적은 3ms를 넘었다. 지금 레이스의 AI 7대(+4.4~5.8ms)보다는 가볍다 → **합격 기준을 「낮음 품질에서 AI 7대보다 무겁지 않을 것」으로 바꾼다**. 높음 품질에서는 AI보다 0.5~0.8ms 무겁다. 비용은 픽셀이 아니라 삼각형이다(해상도를 1/4로 줄여도 같다. 깊이 · 색 두 번 그려 7대가 약 190만 개) → 더 줄여야 하면 먼 차의 삼각형을 줄인다. 셰이더 프로그램은 한 대 30 · 일곱 대 31로 같이 쓴다.
 > - **0.3 브라우저 — 크로미움까지 끝**(`node scripts/room/hidden-tab.mjs`). 가린 탭: rAF는 멈춤 · `setInterval`은 1초에 한 번 · 전용 Web Worker 타이머는 약 0.14초(0.1초로 부탁) → 3.10의 방법(Worker 타이머)이 된다. 5분 넘게 가린 때의 더 센 제한은 재현하지 못했고(유예를 줄이는 옵션이 듣지 않았다), 사파리 · 파이어폭스는 재지 않았다 → 5.5 수동 점검표에서 본다. 전체 화면의 Esc: 사파리 · 파이어폭스에서는 첫 Esc가 전체 화면만 끄고 뒤따른 Esc는 지금 규칙이 삼킨다(코드로 확인) — 방에서는 `browserexit`에 멈추지 않기만 하면 된다. 메인 메뉴 여섯 항목은 1920 · 1280 · 1024 모두 들어간다(일시정지 화면은 바닥 정렬이 같아 그대로, `pause.css` 주석의 「다섯」만 고친다).
-> - **0.1 메아리 방 — 올릴 준비까지**(`worker/`, `scripts/room/echo-bench.mjs`). 이 컴퓨터의 로컬 실행으로 확인: 순서 뒤바뀜 0, 15초 쉰 뒤 휴면했다가 깸. 남은 것: 사용자의 Cloudflare 가입 · 로그인 → 올리기 승인 → 실제 지연.
+> - **0.1 메아리 방 — 끝**(`scripts/room/echo-bench.mjs`, 사용자 집 KT 회선, 소켓 8개 · 10Hz). **무료 `workers.dev` 주소는 한국에서 미국(LAX)으로 돌아간다**: 보낸 자세가 친구에게 닿기까지 중앙값 259ms · 95% 332ms. 같은 Worker 앞에 **Pages 문**(`worker/pages-echo/` — 받은 요청을 서비스 바인딩으로 넘기기만)을 두고 `pages.dev` 주소로 들어가면 서울(ICN)로 닿는다: **중앙값 11ms · 95% 79ms · 99% 96ms · 최대 122ms**. 두 길 모두 빠진 묶음 0 · 순서 뒤바뀜 0 · 15~20초 쉰 뒤 휴면했다가 깸(깨는 값 14ms). → **방 주소는 Pages 문으로 한다**(1.12 · 5.7에 반영). 방 객체는 첫 연결이 서울이면 여섯 번 모두 서울에 생겼다(LAX로 들어오면 서울 · 도쿄 · 오사카가 섞였다). 재지 않은 것: SKB · LG U+ · 휴대폰 회선 · PC방 → 친구와 달려 볼 때 본다. 가입에 카드는 필요 없었다.
 
 **Goal:** 아는 친구 2~8명이 링크나 숫자 코드로 한 방에 모여, 같은 트랙을 같은 순간에 출발해 서로의 반투명한 차와 순위를 겨루고 방으로 돌아와 다시 달린다.
 
@@ -55,7 +55,7 @@
 | 방이 아는 것 | 트랙·차·날씨·등급은 24자 이하 글자, 자세는 256B 이하 바이트. 뜻은 모른다 | 게임을 배포해도 Worker를 건드리지 않는다 |
 | 버전 | 소켓을 열 때 `v`(전송 규칙 `ROOM_PROTOCOL`)와 `build`(`SIM_VERSION`.`ROOM_RULES`). `v`가 다르면 닫고(새로 고침 안내), `build`가 섞이면 출발만 막는다 | 설계 2-6 |
 | 입장권 전달 | 소켓 주소 `?ticket=`. Worker가 서명·Origin을 먼저 보고 틀리면 방 객체를 깨우지 않는다 | 60초짜리이고 방은 자리마다 더 새 `iat`만 받는다. 무작정 두드리는 요청이 방의 몫을 덜 쓴다 |
-| 방 주소 | 입장권 답에 `url`을 싣는다(Vercel 환경 변수 `ROOM_URL`, 개발은 같은 서버의 `/room-ws`) | 주소를 바꾸거나 끌 때 게임을 다시 빌드하지 않는다. `ROOM_OFF=1`이면 입장권을 주지 않는다 |
+| 방 주소 | 입장권 답에 `url`을 싣는다(Vercel 환경 변수 `ROOM_URL` = Pages 문의 `wss://….pages.dev`, 개발은 같은 서버의 `/room-ws`) | 주소를 바꾸거나 끌 때 게임을 다시 빌드하지 않는다. `ROOM_OFF=1`이면 입장권을 주지 않는다 |
 | 끝난 방 확인 | `GET /api/room?code=`는 표에서 찾은 뒤 Worker의 `/peek`(서명, 1.5초 안)로 살아 있는지 묻는다. 답이 없으면 표만으로 답한다 | 표만 보면 유휴로 닫힌 방도 6시간 동안 「있음」이라, 계정을 만든 뒤에야 끝난 방인 것을 안다 |
 | AI 목록 | 방은 AI 번호 목록 `ai: number[]`만 갖고(더하기 = 가장 작은 빈 번호), 드라이버·차는 브라우저가 `roomAi(code, 번호, 등급)`로 똑같이 뽑는다. 등급은 방 설정, 자유면 방장 차의 등급 | 방이 게임을 모른 채 모든 화면이 같다. 가운데 줄을 빼도 나머지 줄이 바뀌지 않는다 |
 | 순위 | 사람끼리 **모두의 기록이 있는 가장 늦은 같은 틱**에서 달린 거리로 줄을 세우고, 간격은 뒤차가 그 거리를 지난 틱 − 앞차가 같은 거리를 지난 틱 | 설계 3-5의 뜻(그림이 아니라 같은 시각의 기록끼리)을 지키면서, 표지를 쌍마다 견줄 때 생기는 「A>B>C>A」가 없다 |
@@ -117,7 +117,8 @@ export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, ended: 4004,
 - 자세: 표본 36B(틱 4 + 움직임 27 + 거리 4 + 표시 1), 10Hz면 묶음 1~2개, 5Hz면 3개 → 110B. 8명 2랩(약 3분) ≈ 메시지 7,200개 = **360요청** → 시험 상한 450.
 - 한 틱 비용 약 1.4µs(차 한 대, 1-c 계획) — 30초 밀린 것(3,600틱 × 8대)을 한 번에 따라잡아도 수십 ms다. 충돌 고리까지의 실제 값은 3.6에서 잰다.
 - 출발 직선 폭: 해안 16m · 도심 14m → 네 대를 3.2m 간격(±1.6 · ±4.8m)으로 나란히 세울 수 있다.
-- 0부에서 채울 것: 한국 왕복 지연(중앙값 · 95%) · 방 객체 위치 · 반투명한 차 7대의 프레임 비용(낮음 품질).
+- 0부에서 잰 값(지연 · 방 객체 위치 · 반투명한 차 7대의 프레임 비용)은 맨 위 「현재 상태」.
+- 같은 때 KT 회선에서 Cloudflare까지 연결하는 시간: `workers.dev`(104.21 · 172.67 대역) 약 140ms · `pages.dev`(172.66.44~47 대역) 약 8ms. 대역마다 길이 다른 것이라 언제든 바뀔 수 있다 → 배포 뒤 `/cdn-cgi/trace`의 `colo`로 확인한다. Pages 함수 요청은 Workers와 같은 하루 10만 몫이고, 서비스 바인딩은 요청을 더 세지 않는다(문서) — 연결마다 1번뿐이다.
 
 ---
 
@@ -127,7 +128,7 @@ export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, ended: 4004,
 
 **Files:** Create `worker/{package.json,tsconfig.json,wrangler.echo.jsonc,src/echo.ts}` · `scripts/room/echo-bench.mjs`
 
-1. 사용자에게 가입 절차를 쉬운 말로 안내한다(가입 → 메일 확인 → Workers 메뉴를 한 번 열어 `workers.dev` 이름 정하기). 카드를 요구하면 멈추고 알린다. 로그인은 사용자가 `! worker/node_modules/.bin/wrangler login`으로 직접 한다.
+1. 사용자에게 가입 절차를 쉬운 말로 안내한다(가입 → 메일 확인 → Workers 메뉴를 한 번 열어 `workers.dev` 이름 정하기). 카드를 요구하면 멈추고 알린다. 로그인은 `wrangler login --device --browser=false --scopes …`를 띄우고 나온 코드를 사용자가 휴대폰에서 허용한다(5분 안, 2026-12-22 확인 — 휴대폰 앱에서는 `!` 명령이 돌지 않는다).
 2. `echo.ts`: `acceptWebSocket` + `setWebSocketAutoResponse` + 받은 이진 프레임을 나머지에게 중계 + `time` 답. 객체는 `locationHint: 'apac-ne'`로 만든다. `/where`는 객체에서 본 Cloudflare 위치.
 3. **올리기 전에 사용자 승인** → `wrangler deploy`.
 4. `echo-bench.mjs`(1분 안쪽): 소켓 8개를 열고 10Hz로 60초 — 왕복 지연 중앙값·95%·최대, 순서 뒤바뀜. 이어서 15초 쉬고 첫 메시지 지연(휴면에서 깨는 값). 메시지 수를 알고 있으니 대시보드의 요청 수와 견줘 20:1과 핑 과금을 확인한다.
@@ -298,10 +299,11 @@ export function openTicket(raw: string, secrets: readonly string[], now: number)
 
 ### Task 1.12: Worker
 
-**Files:** Create `worker/src/{index.ts,room.ts,budget.ts}` · `worker/{vitest.config.ts,test/room.test.ts,test/budget.test.ts}`; Modify `worker/wrangler.jsonc`; Delete `worker/src/echo.ts`
+**Files:** Create `worker/src/{index.ts,room.ts,budget.ts}` · `worker/{vitest.config.ts,test/room.test.ts,test/budget.test.ts}` · `worker/wrangler.jsonc` · `worker/front/`(Pages 문); Delete `worker/src/echo.ts` · `worker/wrangler.echo.jsonc` · `worker/pages-echo/`
 
 - 짓기 전에 Context7 · 공식 문서로 확인: `acceptWebSocket` · `serializeAttachment` · `setWebSocketAutoResponse` · `code_update_strategy` · `ratelimits` 바인딩(무료 요금제에서 되는지는 문서에 없다 — 안 되면 뺀다) · `cloudflareTest({ wrangler: { configPath } })`.
 - `index.ts`: `GET /ws?ticket=`(Origin 허용 목록 → 서명 → 방 객체), `GET /ws?resume=`, `GET /peek?ticket=`, `GET /status`(예산 단계만), 그 밖 404. 비밀값 `ROOM_SECRET` · `ROOM_SECRET_OLD`는 `wrangler secret`으로만 둔다.
+- `front/`: `functions/[[path]].ts` 한 줄(`env.ROOM.fetch(request)`)과 서비스 바인딩뿐인 Pages 프로젝트. 한국 회선이 서울로 바로 닿게 하는 문이라 규칙을 두지 않는다. Worker는 `workers_dev: false`로 바깥 주소를 닫는다. 로컬 `wrangler pages dev`는 설정 파일의 `services`를 읽지 않으니 `--service ROOM=<Worker 이름>`을 붙인다(4.176.2에서 확인).
 - `room.ts`: `RoomHost`에 저장소 · 알람 · 소켓을 끼운다. `setTimeout` 없음.
 - 시험(실제 런타임): 두 소켓 입장과 중계 · `evictDurableObject` 뒤 같은 자리와 단계 · 알람으로 마감 · 바뀐 서명 401 · 다른 Origin 403 · **8명 2랩 흉내의 요청 수 ≤ 450, 줄 쓰기 ≤ 40**.
 - 커밋 `feat(방): Cloudflare 방 서버`.
@@ -601,7 +603,7 @@ export function clockStep(serverNow: number, goAt: number, done: number): ClockS
 
 ### Task 5.7: 올리고 친구와 달리기 ★
 
-승인 뒤 차례대로: ① 비밀값 만들기(출력하지 않고 두 곳에 넣는다) → Worker 배포 → `/status` 확인 → ② 스키마 적용(`rooms`) → ③ Vercel 환경 변수 `ROOM_SECRET` · `ROOM_URL` → ④ 게임 배포. **먼저 친구만 써 볼지(메뉴에 숨기고 초대 링크로만) 바로 공개할지는 그때 묻는다.** 되돌리기는 `ROOM_OFF=1` 하나다.
+승인 뒤 차례대로: ① 비밀값 만들기(출력하지 않고 두 곳에 넣는다) → Worker 배포 → Pages 문 배포(로그인에 `pages:write` 권한 필요) → `/status`와 `/cdn-cgi/trace`의 `colo=ICN` 확인 → ② 스키마 적용(`rooms`) → ③ Vercel 환경 변수 `ROOM_SECRET` · `ROOM_URL` → ④ 게임 배포. **먼저 친구만 써 볼지(메뉴에 숨기고 초대 링크로만) 바로 공개할지는 그때 묻는다.** 되돌리기는 `ROOM_OFF=1` 하나다.
 사용자가 친구와 달려 본 느낌과 실제 지연을 설계 3-6절에 적고, 2-b 계획은 그다음에 쓴다.
 
 ---
