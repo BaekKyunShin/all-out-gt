@@ -3,7 +3,7 @@ import { POSE_RECOVERED, type PoseSample } from '../../online/room/poseCodec';
 import { createGhostPose, GhostPlayback } from '../../sim/race/ghostPlayback';
 import { MOTION_EVERY } from '../../sim/race/ghostTypes';
 import { LivePoseBuffer } from './livePoseBuffer';
-import { errors, fixtureLap, jolts, MS, quantile, truthAt, watch, type Net } from './livePoseTestKit';
+import { deliver, errors, fixtureLap, jolts, MS, quantile, truthAt, watch, type Net } from './livePoseTestKit';
 
 const lap = fixtureLap();
 /** 출발 20~26초: 시속 190km에서 줄여 굽이를 도는 곳. */
@@ -63,15 +63,14 @@ describe('받은 자세 잇기', () => {
   it('묶음이 뒤바뀌거나 두 번 와도 차례대로 온 것과 같다', () => {
     const samples = lap.samples.slice(300, 340);
     const inOrder = filled(samples), mixed = new LivePoseBuffer();
-    mixed.push(samples.slice(0, 5), 1e4);
-    for (let i = 5; i < samples.length; i += 5) {
+    for (let i = 0; i < samples.length; i += 5) {
       mixed.push(samples.slice(i + 3, i + 5), 1e4);
-      mixed.push(samples.slice(i - 2, i + 3), 1e4);
+      mixed.push(samples.slice(Math.max(0, i - 2), i + 3), 1e4);
     }
     expect(mixed.lastTick).toBe(inOrder.lastTick);
     for (let tick = samples[0]!.tick; tick < inOrder.lastTick; tick += 3) {
       expect(mixed.poseAt(tick, createGhostPose())).toEqual(inOrder.poseAt(tick, createGhostPose()));
-      const distance = inOrder.distanceAt(tick);
+      const distance = inOrder.distanceAt(tick)!;
       expect(mixed.distanceAt(tick)).toBe(distance);
       expect(mixed.tickAt(distance)).toBe(inOrder.tickAt(distance));
     }
@@ -87,7 +86,7 @@ describe('받은 자세 잇기', () => {
 
   it('첫 표본 앞에서는 첫 자세로 서 있고, 받은 것이 없으면 보이지 않는다', () => {
     const buffer = new LivePoseBuffer();
-    expect([buffer.fadeAt(0), buffer.lastTick, buffer.distanceAt(0), buffer.tickAt(0)]).toEqual([0, -Infinity, NaN, undefined]);
+    expect([buffer.fadeAt(0), buffer.lastTick, buffer.distanceAt(0), buffer.tickAt(0)]).toEqual([0, -Infinity, undefined, undefined]);
     const grid = filled([straight(0, -6)]);
     expect([xAt(grid, -40), grid.fadeAt(-40), grid.distanceAt(-40)]).toEqual([-6, 1, -6]);
   });
@@ -281,12 +280,23 @@ describe('달린 거리와 지난 틱', () => {
     expect(buffer.tickAt(25)).toBeCloseTo(60, 9);
   });
 
-  it('20초보다 오래전에 지난 거리도 10m마다 남긴 틱으로 안다', () => {
-    const buffer = new LivePoseBuffer();
-    for (const s of lap.samples) buffer.push([s], s.tick);
-    for (let tick = 600; tick < lap.frames.length - 1; tick += 97) {
-      const distance = lap.distance[tick]!;
-      expect(Math.abs(buffer.tickAt(distance)! - tick)).toBeLessThan(3);
-    }
+  it('오래전에 지난 거리도 판이 끝날 때까지 안다', () => {
+    const buffer = filled(lap.samples);
+    for (let tick = 600; tick < lap.frames.length - 1; tick += 97) expect(Math.abs(buffer.tickAt(lap.distance[tick]!)! - tick)).toBeLessThan(0.5);
+  });
+
+  it('두 브라우저의 인터넷이 따로 멎어도, 아무리 벌어진 간격이든 똑같이 낸다', () => {
+    /** 60fps로 그 장면까지 온 것을 모두 넣고, 새로 견줄 수 있는 틱마다 뒤차가 17~30초 뒤에 지날 때의 답을 적는다(RoomOrder처럼). */
+    const answers = (net: Net, seed: number): (number | undefined)[] => {
+      const buffer = new LivePoseBuffer(), mail = deliver(lap, net, seed), out: (number | undefined)[] = [];
+      for (let t = 0, k = 0, tick = 0; k < mail.length; t += 1000 / 60) {
+        for (; k < mail.length && mail[k]!.at <= t; k++) buffer.push(mail[k]!.samples, mail[k]!.at * MS);
+        for (; tick <= buffer.lastTick; tick += 8) for (const behind of [2050, 2390, 3000, 3600]) if (tick > behind) out.push(buffer.tickAt(lap.distance[tick - behind]!));
+      }
+      return out;
+    };
+    const calm = answers({ hz: 10, lag: 11, jitter: 10 }, 1);
+    expect(answers({ hz: 10, lag: 80, jitter: 30, stalls: [[25_000, 28_000], [45_000, 48_000]] }, 2)).toEqual(calm);
+    expect(calm).not.toContain(undefined);
   });
 });

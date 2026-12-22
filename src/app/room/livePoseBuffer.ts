@@ -1,7 +1,7 @@
 import { angleDelta } from '../../core/math';
 import { POSE_RECOVERED, type PoseSample } from '../../online/room/poseCodec';
 import { createGhostPose, motionLerp, type GhostPose } from '../../sim/race/motionLerp';
-import { MARK_M, SIM_STEP } from '../../sim/step';
+import { SIM_STEP } from '../../sim/step';
 
 /**
  * 친구 차 한 대의 받은 자세: 표본(초당 15개)을 모아 어느 틱의 자세든 이어 낸다. 틱은 방 시계의 틱(출발 신호 = 0)이고 소수여도 된다.
@@ -19,8 +19,6 @@ const TURN = 36;
 const CRASH = 0.03;
 /** 어긋난 자리를 메우는 시간(틱 — 0.5초면 열에 아홉을 메운다). 이보다 크게 어긋나면 미끄러져 보이므로 건너뛴다(m · rad). */
 const SETTLE = 15, SLIDE_M = 3, SLIDE_RAD = 0.6;
-/** 표본을 남기는 틱(20초). 그보다 앞은 10m마다 지난 틱만 남는다. */
-const KEEP = 20 / SIM_STEP;
 /** 방 시계보다 이만큼(2초) 넘게 앞선 틱은 깨졌거나 지어낸 값이다. 두 PC의 시각 어긋남은 봐준다. */
 const AHEAD = 2 / SIM_STEP;
 
@@ -46,11 +44,8 @@ const crossing = (a: Knot, b: Knot, distance: number): number => a.tick + ((b.ti
 const clamp01 = (v: number): number => (v > 0 ? Math.min(1, v) : 0);
 
 export class LivePoseBuffer {
-  /** 틱 오름차순. */
+  /** 틱 오름차순. 판이 끝날 때까지 버리지 않는다(20분이면 일곱 대에 50MB): 버리는 때는 화면마다 달라, 크게 벌어진 간격을 두 화면이 다르게 낸다. */
   private readonly knots: Knot[] = [];
-  /** marks[k] = (firstMark + k) × 10m를 처음 지난 틱. */
-  private readonly marks: number[] = [];
-  private firstMark = 0;
   /** 마지막으로 그린 틱. 그 순간의 모습이 새 표본 앞뒤로 이어지게 한다. */
   private drawn: number | null = null;
   /**
@@ -82,7 +77,6 @@ export class LivePoseBuffer {
       Object.assign(from, this.fresh);
     }
     for (const s of samples) if (s.tick <= now + AHEAD) this.insert(s);
-    this.trim();
     if (at !== null) this.join(at, fade);
   }
 
@@ -98,11 +92,11 @@ export class LivePoseBuffer {
     return this.fadeOf(tick);
   }
 
-  /** 그 틱에 달린 거리. 표본이 있는 틱에서는 받은 값 그대로이고, 첫 표본 앞과 마지막 표본 뒤에서는 그 거리에 머문다. 받은 것이 없으면 NaN. */
-  distanceAt(tick: number): number {
+  /** 그 틱에 달린 거리. 표본이 있는 틱에서는 받은 값 그대로이고, 첫 표본 앞과 마지막 표본 뒤에서는 그 거리에 머문다. 받은 것이 없으면 undefined. */
+  distanceAt(tick: number): number | undefined {
     const j = this.below('tick', tick);
     const a = this.knots[j - 1], b = this.knots[j];
-    if (!b) return a?.distance ?? NaN;
+    if (!b) return a?.distance;
     if (!a || b.tick === tick) return b.distance;
     return a.distance + (b.distance - a.distance) * ((tick - a.tick) / (b.tick - a.tick));
   }
@@ -113,14 +107,7 @@ export class LivePoseBuffer {
     const a = this.knots[j - 1], b = this.knots[j];
     if (!b) return undefined;
     if (a) return crossing(a, b, distance);
-    if (distance === b.top) return b.tick;
-    // 표본을 버린 구간: 10m 표지 사이를 곧게 잇는다
-    const m = Math.floor(distance / MARK_M);
-    const from = this.marks[m - this.firstMark];
-    if (from === undefined) return undefined;
-    const end = Math.min(b.top, (m + 1) * MARK_M);
-    const to = end === b.top ? b.tick : this.marks[m + 1 - this.firstMark]!;
-    return from + ((to - from) * (distance - m * MARK_M)) / (end - m * MARK_M);
+    return distance === b.top ? b.tick : undefined;
   }
 
   // ── 표본 담기 ──
@@ -128,7 +115,7 @@ export class LivePoseBuffer {
   private insert({ tick, frame, distance, flags }: PoseSample): void {
     const { knots } = this;
     const j = this.below('tick', tick);
-    if (knots[j]?.tick === tick || (j === 0 && knots.length > 0)) return;
+    if (knots[j]?.tick === tick) return;
     knots.splice(j, 0, { tick, frame, distance, flags, cut: false, top: distance });
     for (let i = j; i < knots.length; i++) this.link(i);
   }
@@ -136,22 +123,9 @@ export class LivePoseBuffer {
   /** 앞 표본과의 사이를 다시 본다. */
   private link(i: number): void {
     const a = this.knots[i - 1], b = this.knots[i]!;
-    if (!a) {
-      this.firstMark = Math.ceil(b.top / MARK_M);
-      if (this.firstMark * MARK_M === b.top) this.marks[0] = b.tick;
-      return;
-    }
+    if (!a) return;
     b.cut = (b.flags & POSE_RECOVERED) !== 0 || b.tick - a.tick > HOLD + FADE;
     b.top = Math.max(a.top, b.distance);
-    for (let m = Math.floor(a.top / MARK_M) + 1; m * MARK_M <= b.top; m++) this.marks[m - this.firstMark] = crossing(a, b, m * MARK_M);
-  }
-
-  /** 20초보다 오래된 것을 버린다. 바로 앞 하나는 남긴다: 오래 끊겼다 돌아온 표본이 첫 표본처럼 보이지 않게. */
-  private trim(): void {
-    const { knots } = this;
-    let old = 0;
-    while (knots.length > old + 1 && knots[old + 1]!.tick < this.lastTick - KEEP) old++;
-    if (old > 0) knots.splice(0, old);
   }
 
   /** key가 v보다 작은 표본의 수. */
