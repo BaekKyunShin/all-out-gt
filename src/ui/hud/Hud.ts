@@ -20,6 +20,8 @@ import { OvertakePop } from './OvertakePop';
 import { PositionBadge } from './PositionBadge';
 import { Results, type ResultInfo, type ResultRow } from './Results';
 import { RoomLayer } from './RoomLayer';
+import { RoomResults } from './RoomResults';
+import type { ResultBoard } from './roomResultsModel';
 import { SkillChainMeter } from './SkillChainMeter';
 import { SlipstreamTag } from './SlipstreamTag';
 import { StartLights } from './StartLights';
@@ -83,6 +85,7 @@ export class Hud {
   private readonly holdNote: HoldNote;
   private readonly finishClock: FinishClock;
   private readonly results: Results;
+  private roomResults: RoomResults | undefined;
   private readonly standings: Standings;
   private readonly ghostTag: GhostTag;
   private readonly room: RoomLayer;
@@ -239,6 +242,12 @@ export class Hud {
     this.results.setNote(note);
   }
 
+  /** 친구 방의 결과표(`resultBoard`의 결과를 그대로, 매 프레임 — 들어오는 대로 줄이 채워진다). 없으면 걷는다. hideResults()도 걷는다. */
+  setRoomResults(board: ResultBoard | undefined): void {
+    if (board) this.roomResults ??= new RoomResults(this.root);
+    this.roomResults?.update(board);
+  }
+
   /** 연출 중(결승 슬로모션·결과표): 주행 HUD를 걷고 결과표만 남긴다. */
   setCinema(on: boolean): void {
     this.root.classList.toggle('is-cinema', on);
@@ -246,6 +255,7 @@ export class Hud {
 
   hideResults(): void {
     this.results.hide();
+    this.roomResults?.update(undefined);
     this.challengeResult.hide();
     this.resultShown.set(false);
   }

@@ -1,16 +1,18 @@
 import '../src/ui/kit/tokens.css';
+import './hudRoom.css';
 import { roomAi } from '../src/app/room/roomAi';
 import { shortName } from '../src/data/drivers';
 import { TRACKS } from '../src/data/tracks';
 import { buildTrack } from '../src/sim/track/track';
 import { h } from '../src/ui/hud/dom';
 import { ControlsHint } from '../src/ui/hud/ControlsHint';
-import type { HudState, MinimapMarker, RoomFinisher, RoomFinishState, RoomHudState, RoomRacer } from '../src/ui/hud/Hud';
+import { CinemaOverlay } from '../src/ui/hud/Cinema';
+import { Hud, type HudState, type MinimapMarker, type RoomAiFinisher, type RoomFinisher, type RoomFinishState, type RoomHudState, type RoomRacer } from '../src/ui/hud/Hud';
 import { finishCard } from '../src/ui/hud/roomFinishModel';
+import { resultBoard } from '../src/ui/hud/roomResultsModel';
 import { SHOW } from '../src/app/showtime';
 import plateTags from './plates/race-tags.json';
 import { CORNER, DAWN, EVERYONE, KYUN, LONG, MINSU, OWL, SEA, TURTLE, TWINS, paintOf, type Racer } from './roomRacers';
-import { RoomHud, type ResultLine } from './roomHud';
 
 /**
  * 친구 방 주행 · 결승 · 결과 시안(lab/hud.html?room=<상태> — 상태 없이 ?room이면 목록). 배경은 실제 게임 사진(lab/plates/race-*.jpg,
@@ -56,7 +58,9 @@ interface Scene {
   hud?: Partial<HudState>;
   /** 트랙 위 내 자리(진행거리 m). */
   s?: number;
-  board?: Board;
+  /** 결과표: t초 뒤의 판. then = 이때 줄이 바뀐다(멈춘 화면에서는 &after). */
+  board?: (t: number) => RoomFinishState;
+  then?: number;
   /** 출발 뒤 10초의 조작 안내(Esc가 방에서는 「레이스 포기」). */
   hint?: boolean;
 }
@@ -69,22 +73,6 @@ interface Step {
   overtake?: string;
   /** 움직이는 화면에서만. */
   live?: boolean;
-}
-
-interface Table {
-  title: string;
-  sub?: string;
-  /** 정해진 내 순위. */
-  place?: number;
-  rows: readonly ResultLine[];
-}
-
-interface Board extends Table {
-  total: number;
-  /** 채워지는 동안: 몇 초 뒤 이 표로 바뀐다. */
-  then?: Table & { at: number };
-  /** 채워지는 동안의 종료 시계. 없으면 다 찬 표(8초 뒤 대기실). */
-  clock?: number;
 }
 
 const me = (state?: RoomRacer['state']): Runner => ({ who: KYUN, at: 0, ...(state ? { state } : {}) });
@@ -106,42 +94,30 @@ const WITH_AI: readonly Runner[] = [{ who: 3, at: 50 }, { who: 2, at: 36 }, { wh
 const SAME: readonly Runner[] = [{ who: TWINS[3]!, at: 27 }, { who: TWINS[2]!, at: 15 }, { who: TWINS[1]!, at: 7.5 }, me()];
 
 const T = (min: number, sec: number): number => Math.round((min * 60 + sec) * 1000);
-const line = (r: Racer, o: Partial<ResultLine>): ResultLine => ({ id: r.nick, name: r.nick, car: r.car, color: paintOf(r).mark, ...(r === KYUN ? { me: true } : {}), ...o });
-const bot = (i: number, timeMs?: number, bestMs?: number): ResultLine => {
-  const a = roomAi(CODE, i, null);
-  return { id: `ai${i}`, name: shortName(a.driver), car: a.spec.model, color: a.color, ai: true, ...(timeMs ? { timeMs, bestMs } : { out: true }) };
-};
-/** 실제 규칙(같은 기록은 같은 순위)을 흉내 낸 순위 붙이기. AI와 달리는 줄 · 완주 못 한 줄은 순위가 없다. */
-const ranked = (rows: readonly ResultLine[]): ResultLine[] => {
-  let n = 0;
-  let last: ResultLine | undefined;
-  return rows.map((r) => {
-    if (r.timeMs === undefined || r.ai) return r;
-    n++;
-    const tie = last?.timeMs !== undefined && last.timeMs === r.timeMs;
-    const out = { ...r, rank: tie ? last!.rank! : n };
-    last = out;
-    return out;
-  });
-};
-const TURTLE_IN = line(TURTLE, { timeMs: T(2, 31.124), bestMs: T(1, 14.702) });
-const ME_IN = line(KYUN, { timeMs: T(2, 31.204), bestMs: T(1, 14.655) });
-const DAWN_IN = line(DAWN, { timeMs: T(2, 33.918), bestMs: T(1, 15.94) });
-const MINSU_IN = line(MINSU, { timeMs: T(2, 40.377), bestMs: T(1, 18.21) });
-const run = (r: Racer, leftM: number, best: number): ResultLine => line(r, { leftM, bestMs: best });
-/** 사람 둘 + AI 다섯의 결과. */
-const BOTS_IN = [bot(3, T(2, 29.88), T(1, 13.9)), bot(1, T(2, 31.18), T(1, 14.88)), bot(2, T(2, 32.75), T(1, 15.33)), bot(0, T(2, 34.09), T(1, 15.81)), bot(4, T(2, 39.4), T(1, 17.2))];
-
 /** 결승과 결과의 한 사람. 주지 않은 값이면 아직 멀리서 달리고 있고, 방금까지 소식이 있었다. */
 const racer = (r: Racer, o: Partial<RoomFinisher> = {}): RoomFinisher => ({
   id: EVERYONE.indexOf(r), name: r.nick, car: r.car, color: paintOf(r).mark, ms: null, bestLapMs: null, laps: 1, leftM: 1480, heardMs: Infinity, state: undefined, ...o,
 });
 const came = (r: Racer, ms: number, bestLapMs: number): RoomFinisher => racer(r, { ms, bestLapMs, laps: 2, leftM: 0 });
+const run = (r: Racer, leftM: number, bestLapMs: number): RoomFinisher => racer(r, { leftM: Math.max(0, leftM), bestLapMs });
 const ME = came(KYUN, T(2, 31.204), T(1, 14.655));
 const FIRST = came(TURTLE, T(2, 31.124), T(1, 14.702));
-const race2 = (racers: readonly RoomFinisher[], o: Partial<RoomFinishState> = {}): RoomFinishState => ({
-  racers, me: EVERYONE.indexOf(KYUN), laps: 2, nowMs: T(2, 31.3), deadlineMs: T(3, 1.124), course: SUB, ...o,
+const DAWN_IN = came(DAWN, T(2, 33.918), T(1, 15.94));
+const MINSU_IN = came(MINSU, T(2, 40.377), T(1, 18.21));
+/** 이 판의 AI 다섯(번호 0~4)의 기록. */
+const BOTS = [T(2, 34.09), T(2, 31.18), T(2, 32.75), T(2, 29.88), T(2, 39.4)].map((ms, i): RoomAiFinisher => {
+  const a = roomAi(CODE, i, null);
+  return { id: i, name: shortName(a.driver), car: a.spec.model, color: a.color, ms, leftM: 0 };
 });
+
+const DEADLINE = T(3, 1.124);
+const race2 = (racers: readonly RoomFinisher[], o: Partial<RoomFinishState> = {}): RoomFinishState => ({
+  racers, me: EVERYONE.indexOf(KYUN), laps: 2, nowMs: T(2, 31.3), deadlineMs: DEADLINE, course: SUB, ...o,
+});
+/** 채워지는 중: 종료까지 left초. */
+const filling = (left: number, racers: readonly RoomFinisher[]): RoomFinishState => race2(racers, { nowMs: DEADLINE - left * 1000 });
+/** 다 찬 뒤: 8초를 되풀이해 센다. */
+const closed = (racers: readonly RoomFinisher[], ai?: readonly RoomAiFinisher[]) => (t: number): RoomFinishState => race2(racers, { backMs: 8000 - (t % 8) * 1000, ...(ai ? { ai } : {}) });
 
 const LAST_LAP: Partial<HudState> = { lap: 2, lapTimeMs: 57_310, bestLapMs: T(1, 14.655), lastLapMs: T(1, 14.655) };
 
@@ -234,8 +210,8 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
       'won-close': { what: '1위, 바로 뒤 사람과 1초 안쪽', plate: 'won', runners: [], finish: () => race2([ME, came(TURTLE, ME.ms! + 80, T(1, 14.702)), racer(DAWN), racer(MINSU)]) },
       close: { what: '0.08초 차이로 2위', plate: 'beaten', runners: [], finish: () => race2([FIRST, ME, racer(DAWN), racer(MINSU)]) },
       third: { what: '3위', plate: 'beaten', runners: [], finish: () => race2([FIRST, came(DAWN, T(2, 33.1), T(1, 15.94)), came(KYUN, T(2, 34.51), T(1, 14.655)), racer(MINSU)]) },
-      fourth: { what: '4위 아래 — 지금 레이스처럼 순위와 기록만', plate: 'beaten', runners: [], finish: () => race2([FIRST, came(DAWN, T(2, 33.918), T(1, 15.94)), came(MINSU, T(2, 38.2), T(1, 18.21)), came(KYUN, T(2, 40.377), T(1, 14.655))]) },
-      timeup: { what: '시간이 다 됨', plate: 'late', runners: [], finish: () => race2([FIRST, came(DAWN, T(2, 33.918), T(1, 15.94)), came(MINSU, T(2, 38.2), T(1, 18.21)), racer(KYUN, { state: 'out' })]) },
+      fourth: { what: '4위 아래 — 지금 레이스처럼 순위와 기록만', plate: 'beaten', runners: [], finish: () => race2([FIRST, DAWN_IN, came(MINSU, T(2, 38.2), T(1, 18.21)), came(KYUN, T(2, 40.377), T(1, 14.655))]) },
+      timeup: { what: '시간이 다 됨', plate: 'late', runners: [], finish: () => race2([FIRST, DAWN_IN, came(MINSU, T(2, 38.2), T(1, 18.21)), racer(KYUN, { state: 'out' })]) },
     },
   },
   {
@@ -245,101 +221,49 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
         what: '채워지는 중 — 달리는 줄은 남은 거리. 내 순위와 우승자가 정해졌으면 머리에 바로',
         plate: 'done',
         runners: [],
-        board: {
-          title: '달리는거북이 우승',
-          place: 2,
-          total: 4,
-          rows: ranked([TURTLE_IN, ME_IN, run(DAWN, 200, T(1, 15.94)), run(MINSU, 1480, T(1, 18.21))]),
-          then: { at: 3, title: '달리는거북이 우승', place: 2, rows: ranked([TURTLE_IN, ME_IN, DAWN_IN, run(MINSU, 1480, T(1, 18.21))]) },
-          clock: 27,
-        },
+        board: (t) => filling(27 - t, [FIRST, ME, t < 3 ? run(DAWN, 200 - t * V, T(1, 15.94)) : DAWN_IN, run(MINSU, 1480 - t * V, T(1, 18.21))]),
+        then: 3,
       },
       'res-late': {
         what: '끊긴 친구가 있어 순위를 모름 → 그 기록이 닿아 줄이 미끄러지고 3위로 정해진다',
         plate: 'done',
         runners: [],
-        board: {
-          title: 'FINISH',
-          sub: '새벽질주의 기록을 기다리는 중',
-          total: 4,
-          // 정해진 순위만 숫자로 쓴다: 그 기록이 앞에 끼어들 수 있어 둘 다 비운다.
-          rows: [TURTLE_IN, ME_IN, line(DAWN, { lost: true, bestMs: T(1, 14.61) }), run(MINSU, 620, T(1, 18.21))],
-          then: {
-            at: 2.5,
-            title: '달리는거북이 우승',
-            place: 3,
-            rows: ranked([TURTLE_IN, line(DAWN, { timeMs: T(2, 31.166), bestMs: T(1, 14.61) }), ME_IN, run(MINSU, 620, T(1, 18.21))]),
-          },
-          clock: 26,
-        },
+        board: (t) =>
+          filling(26 - t, [FIRST, ME, t < 2.5 ? racer(DAWN, { state: 'lost', heardMs: T(1, 50), leftM: 900, bestLapMs: T(1, 14.61) }) : came(DAWN, T(2, 31.166), T(1, 14.61)), run(MINSU, 620 - t * V, T(1, 18.21))]),
+        then: 2.5,
       },
-      'res-done': {
-        what: '다 참 — 8초 뒤 대기실, Enter로 먼저',
-        plate: 'done',
-        runners: [],
-        board: { title: '달리는거북이 우승', place: 2, total: 4, rows: ranked([TURTLE_IN, ME_IN, DAWN_IN, MINSU_IN]) },
-      },
-      'res-win': {
-        what: '내가 우승',
-        plate: 'done',
-        runners: [],
-        board: { title: 'VICTORY', place: 1, total: 4, rows: ranked([{ ...ME_IN, timeMs: T(2, 30.98) }, TURTLE_IN, DAWN_IN, MINSU_IN]) },
-      },
+      'res-done': { what: '다 참 — 8초 뒤 대기실, Enter로 먼저', plate: 'done', runners: [], board: closed([FIRST, ME, DAWN_IN, MINSU_IN]) },
+      'res-win': { what: '내가 우승', plate: 'done', runners: [], board: closed([{ ...ME, ms: T(2, 30.98) }, FIRST, DAWN_IN, MINSU_IN]) },
       'res-out': {
         what: '내가 완주 못 함(민수_02도) — 달린 거리 순으로 아래에, 순위는 비운다',
         plate: 'done',
         runners: [],
-        board: { title: '달리는거북이 우승', total: 4, rows: ranked([TURTLE_IN, DAWN_IN, line(KYUN, { out: true, bestMs: T(1, 21.302) }), line(MINSU, { out: true })]) },
+        board: closed([FIRST, DAWN_IN, racer(KYUN, { state: 'out', bestLapMs: T(1, 21.302) }), racer(MINSU, { state: 'out' })]),
       },
-      'res-tie': {
-        what: '내가 공동 우승 — 같은 기록은 같은 순위',
-        plate: 'done',
-        runners: [],
-        board: { title: '공동 우승', place: 1, total: 4, rows: ranked([TURTLE_IN, { ...ME_IN, timeMs: TURTLE_IN.timeMs! }, DAWN_IN, MINSU_IN]) },
-      },
+      'res-tie': { what: '내가 공동 우승 — 같은 기록은 같은 순위', plate: 'done', runners: [], board: closed([FIRST, { ...ME, ms: FIRST.ms }, DAWN_IN, MINSU_IN]) },
       'res-tie-lost': {
         what: '다른 두 사람의 공동 우승 — 이름 둘은 길어 표에 맡기고 수만',
         plate: 'done',
         runners: [],
-        board: { title: '2명 공동 우승', place: 3, total: 4, rows: ranked([TURTLE_IN, line(DAWN, { timeMs: TURTLE_IN.timeMs!, bestMs: T(1, 14.61) }), ME_IN, MINSU_IN]) },
+        board: closed([FIRST, came(DAWN, FIRST.ms!, T(1, 14.61)), ME, MINSU_IN]),
       },
-      'res-ai': {
-        what: '사람 둘 + AI 다섯 — AI는 기록 순으로 사이에, 순위 칸은 비우고 이름 앞에 AI 칩',
-        plate: 'done',
-        runners: [],
-        board: { title: '달리는거북이 우승', place: 2, total: 2, rows: ranked([BOTS_IN[0]!, TURTLE_IN, BOTS_IN[1]!, ME_IN, ...BOTS_IN.slice(2)]) },
-      },
-      'res-ai-full': {
-        what: '사람 넷 + AI 넷 — 여덟 줄이 다 찬 표',
-        plate: 'done',
-        runners: [],
-        board: { title: '달리는거북이 우승', place: 2, total: 4, rows: ranked([BOTS_IN[0]!, TURTLE_IN, BOTS_IN[1]!, ME_IN, BOTS_IN[2]!, DAWN_IN, BOTS_IN[3]!, MINSU_IN]) },
-      },
+      'res-ai': { what: '사람 둘 + AI 다섯 — AI는 기록 순으로 사이에, 순위 칸은 비우고 이름 앞에 AI 칩', plate: 'done', runners: [], board: closed([FIRST, ME], BOTS) },
+      'res-ai-full': { what: '사람 넷 + AI 넷 — 여덟 줄이 다 찬 표', plate: 'done', runners: [], board: closed([FIRST, ME, DAWN_IN, MINSU_IN], BOTS.slice(0, 4)) },
+      'res-duo': { what: '두 명(위 「사람 둘 + AI 다섯」에서 AI 줄을 빼면 이 모습)', plate: 'done', runners: [], board: closed([FIRST, ME]) },
       'res-full': {
         what: '여덟 명(12자 닉네임 · 완주 못 함 한 명)',
         plate: 'done',
         runners: [],
-        board: {
-          title: `${LONG.nick} 우승`,
-          place: 4,
-          total: 8,
-          rows: ranked([
-            line(LONG, { timeMs: T(2, 29.402), bestMs: T(1, 13.871) }),
-            line(CORNER, { timeMs: T(2, 30.018), bestMs: T(1, 14.09) }),
-            TURTLE_IN,
-            ME_IN,
-            DAWN_IN,
-            line(OWL, { timeMs: T(2, 36.6), bestMs: T(1, 16.75) }),
-            MINSU_IN,
-            line(SEA, { out: true, bestMs: T(1, 24.118) }),
-          ]),
-        },
-      },
-      'res-duo': {
-        what: '두 명',
-        plate: 'done',
-        runners: [],
-        board: { title: '달리는거북이 우승', place: 2, total: 2, rows: ranked([TURTLE_IN, ME_IN]) },
+        board: closed([
+          came(LONG, T(2, 29.402), T(1, 13.871)),
+          came(CORNER, T(2, 30.018), T(1, 14.09)),
+          FIRST,
+          ME,
+          DAWN_IN,
+          came(OWL, T(2, 36.6), T(1, 16.75)),
+          MINSU_IN,
+          racer(SEA, { state: 'out', bestLapMs: T(1, 24.118) }),
+        ]),
       },
     },
   },
@@ -365,8 +289,8 @@ async function show(name: string, st: Scene): Promise<void> {
   const img = h('img', 'hr-plate');
   img.src = PLATES[`./plates/race-${st.plate}.jpg`]!;
   uiRoot.before(img);
-  const room = new RoomHud(uiRoot);
-  (window as unknown as { room: RoomHud }).room = room;
+  const room = { hud: new Hud(uiRoot), cinema: new CinemaOverlay(uiRoot) };
+  (window as unknown as { room: typeof room }).room = room;
   if (st.hint) {
     const hint = new ControlsHint(uiRoot);
     hint.setVisible(true);
@@ -445,23 +369,13 @@ async function show(name: string, st: Scene): Promise<void> {
     room.hud.update(state(), markers(), dt, race);
   };
   const board = (t: number): void => {
-    const b = st.board!;
-    const now: Table = b.then && (paused ? params.has('after') : t >= b.then.at) ? b.then : b;
-    // 달리는 사람의 남은 거리는 줄어든다.
-    const rows = now.rows.map((r) => (r.leftM === undefined || paused ? r : { ...r, leftM: Math.max(0, r.leftM - t * V) }));
-    const done = rows.filter((r) => !r.ai && r.timeMs !== undefined).length;
-    room.setBoard({
-      title: now.title,
-      sub: now.sub ?? (b.clock === undefined ? SUB : `${b.total}명 중 ${done}명 완주`),
-      ...(now.place ? { place: now.place } : {}),
-      total: b.total,
-      rows,
-      ...(b.clock === undefined ? { back: 8 - (paused ? 0 : t % 8) } : { clock: b.clock - (paused ? 0 : t) }),
-    });
+    if (!st.board) return;
+    room.hud.setCinema(true);
+    room.hud.setRoomResults(resultBoard(st.board(t)));
   };
 
   /** 종료 시계: 1등은 달리는거북이. */
-  const clock = (left: number): void => room.hud.setFinishClock(race2([FIRST, racer(KYUN), racer(DAWN), racer(MINSU)], { nowMs: T(3, 1.124) - left * 1000 }));
+  const clock = (left: number): void => room.hud.setFinishClock(race2([FIRST, racer(KYUN), racer(DAWN), racer(MINSU)], { nowMs: DEADLINE - left * 1000 }));
   const finish = (t: number): void => {
     const card = st.finish && finishCard(st.finish(t));
     if (!card) return;
@@ -472,7 +386,7 @@ async function show(name: string, st: Scene): Promise<void> {
   if (st.clock !== undefined && !st.fresh) clock(st.clock + 5);
   finish(0);
   draw(1);
-  if (st.board) board(0);
+  board(paused && params.has('after') ? st.then! : 0);
   /** 잠깐 떴다 사라지는 것을 가장 잘 보이는 때에 세운다. */
   const freeze = (root: Element, ms: number): void => {
     for (const a of root.getAnimations({ subtree: true })) {
@@ -496,7 +410,7 @@ async function show(name: string, st: Scene): Promise<void> {
     if (st.banner) room.hud.notify(st.banner);
     if (st.clock !== undefined) clock(st.clock);
     if (st.quit) room.hud.setQuitNote(0.72);
-    freeze(room.root, st.board ? 2000 : steps.length ? 260 : 700);
+    freeze(uiRoot.querySelector('.hud')!, st.board ? 2000 : steps.length ? 260 : 700);
     // 결승 자막은 다음 프레임에 켜진다. 색종이는 한창 떨어지는 때에.
     await nextFrame();
     await nextFrame();
@@ -527,7 +441,7 @@ async function show(name: string, st: Scene): Promise<void> {
     finish(t % 6);
     if (st.clock !== undefined) clock(st.clock - (t % st.clock));
     if (st.quit) room.hud.setQuitNote(t % 6 < 3 ? 1 - (t % 6) / 3 : undefined);
-    if (st.board) board(t % 24);
+    board(t % 24);
     draw(dt);
     requestAnimationFrame(frame);
   };

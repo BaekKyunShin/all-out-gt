@@ -79,7 +79,7 @@ describe('결승 순간의 카드', () => {
   it('차이는 결과표의 숫자처럼 버린다(소수 계산의 끝자리에는 흔들리지 않는다)', () => {
     const line = (mine: number, first: number): string | undefined => finishCard(race([IN(mine), IN(first), IN(190_000), IN(190_000)]))!.line;
     expect(line(151_089.9, 151_000)).toBe('새벽질주보다 0.08초 늦었습니다.');
-    expect(line(151_204.3, 151_124.3)).toBe('새벽질주보다 0.08초 늦었습니다.');
+    expect(line(131_407.8, 131_067.8)).toBe('새벽질주보다 0.34초 늦었습니다.'); // 뺄셈은 339.9999…
     expect(line(151_000.7, 151_000)).toBe('새벽질주보다 0.001초 늦었습니다.');
   });
 

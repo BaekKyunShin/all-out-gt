@@ -128,8 +128,8 @@ describe('결승 순간', () => {
     expect(pieces()).toBe(0);
   });
 
-  it('정해지면 그 자리에서 순위로 바뀐다. 기록은 움직이지 않는다', async () => {
-    c.showRoomFinish(finishCard(waiting)!);
+  it('정해지면 그 자리에서 순위로 바뀐다. 문장이 새로 생겨도 기록은 움직이지 않는다', async () => {
+    c.showRoomFinish({ ...finishCard(waiting)!, line: undefined });
     await nextFrame();
     const time = q('.cine-cap__time b'), top = time.getBoundingClientRect().top;
     c.showRoomFinish(finishCard(sure)!);
@@ -150,6 +150,10 @@ describe('결승 순간', () => {
     expect(pieces()).toBe(n);
     expect(q('.cine-cap__place')).toBe(place);
     expect(q('.cine-cap__line').textContent).toBe('새벽질주보다 0.21초 빨랐습니다.');
+    // 방이 내 기록을 고쳐 줬다
+    c.showRoomFinish({ ...finishCard(sure)!, ms: 151_300 });
+    expect(q('.cine-cap__time b').textContent).toBe('2:31.300');
+    expect(pieces()).toBe(n);
   });
 
   it('들어오지 못하면 TIME UP과 한 문장. 기록 자리는 비지 않고 사라진다', async () => {
@@ -185,7 +189,6 @@ describe('결승 순간', () => {
     await nextFrame();
     expect(on()).toBe(true);
     expect(pieces()).toBeGreaterThan(0);
-    c.clear();
     c.showFinish(1, 8, '4:32.118');
     expect(q('.cine-cap').className).not.toContain('is-room');
     expect(q('.cine-cap').textContent).toBe('FINISH1위/8WINNER4:32.118');

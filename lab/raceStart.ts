@@ -1,9 +1,8 @@
 import { hashString } from '../src/core/rng';
-import type { Hud, HudState, MinimapMarker, RoomHudState, RoomRacer } from '../src/ui/hud/Hud';
+import { Hud, type HudState, type MinimapMarker, type RoomHudState, type RoomRacer } from '../src/ui/hud/Hud';
 import { OVERTAKE } from '../src/sim/race/overtake';
 import { RaceStage } from './raceStage';
 import { DAWN, CORNER, EVERYONE, KYUN, LONG, MINSU, TURTLE, paintOf, type Racer } from './roomRacers';
-import { RoomHud } from './roomHud';
 
 /**
  * 출발 영상(scripts/docs/race-start-video.mjs): 개발 서버의 실제 게임을 방의 출발 자리(roomGrid)에 세우고 한 프레임씩 돌린다.
@@ -68,9 +67,9 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
   const layer = document.createElement('div');
   layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
   document.querySelector('#app')!.append(layer);
-  const room = new RoomHud(layer);
+  const hud = new Hud(layer);
   const track = (g as unknown as { track: { px: Float64Array; pz: Float64Array; count: number; spacing: number; length: number } }).track;
-  room.hud.setTrack({ xs: track.px.subarray(0, track.count), zs: track.pz.subarray(0, track.count) }, Math.round(g.def.startS / track.spacing) % track.count);
+  hud.setTrack({ xs: track.px.subarray(0, track.count), zs: track.pz.subarray(0, track.count) }, Math.round(g.def.startS / track.spacing) % track.count);
 
   const update = g.hud.update.bind(g.hud);
   const L = track.length;
@@ -89,7 +88,7 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
     for (let k = 1; racing && k < order.length; k++) {
       for (let j = k; j > 0 && cars[order[j]!]!.d - cars[order[j - 1]!]!.d > LEAD; j--) {
         const { racer, ai } = cars[order[j - 1]!]!;
-        if (order[j] === cast.me) room.hud.overtake(racer?.nick ?? ai!.driver.tag, false);
+        if (order[j] === cast.me) hud.overtake(racer?.nick ?? ai!.driver.tag, false);
         order.splice(j - 1, 2, order[j]!, order[j - 1]!);
       }
     }
@@ -109,12 +108,12 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
     });
     const bots = cars.filter((c) => !c.racer).map((c): MinimapMarker => ({ x: c.v.x, z: c.v.z, yaw: c.v.yaw, kind: 'rival' }));
     // 차를 출발 자리로 옮기며 생긴 헛 점수(니어미스)는 그리지 않는다.
-    room.hud.update({ ...state, chain: undefined, position: race.racers[cast.me]!.rank, totalCars: race.racers.length }, [...bots, ...markers.filter((m) => m.kind === 'player')], dt, race);
+    hud.update({ ...state, chain: undefined, position: race.racers[cast.me]!.rank, totalCars: race.racers.length }, [...bots, ...markers.filter((m) => m.kind === 'player')], dt, race);
   };
   const start = g.hud.setStart.bind(g.hud);
   g.hud.setStart = (lights, counting, dt, gantry) => {
     start(lights, counting, dt, gantry);
-    room.hud.setStart(lights, counting, dt, gantry);
+    hud.setStart(lights, counting, dt, gantry);
   };
 
   g.renderer.setAnimationLoop(null);

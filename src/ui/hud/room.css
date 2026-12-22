@@ -247,3 +247,85 @@
   background: var(--paper);
   transform-origin: 0 50%;
 }
+
+/* ── 결과표(RoomResults): 지금 결과표(.hud-results)의 칸 그대로. 줄의 상태와 맨 아래 한 줄만 더한다 ── */
+.hud-results.is-room {
+  min-width: calc(800 * var(--u));
+}
+
+/* 큰 순위가 없는 동안에도 머리 높이가 같다(표가 위아래로 움직이지 않게). */
+.hud-results.is-room .hud-results__head {
+  box-sizing: border-box;
+  height: calc(112 * var(--u));
+}
+
+.hud-results.is-room .hud-results__row {
+  position: relative;
+}
+
+.hud-results.is-room .hud-results__team {
+  width: max(3px, calc(4 * var(--u)));
+}
+
+/* 기록 자리의 말(남은 거리 · 끊김 · 완주 못 함)은 숫자보다 한 단계 작게 */
+.hud-results__time.is-word {
+  font-family: var(--font-ui);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.hud-results__row.is-running,
+.hud-results__row.is-out:not(.is-player) {
+  color: var(--mute);
+}
+
+.hud-results__row.is-player .hud-results__time.is-word {
+  color: var(--ink);
+}
+
+.hud-results__row.is-running .hud-results__time.is-word {
+  color: var(--paper);
+}
+
+/* AI: 띠 → 칩 → 이름. 칩이 사람 닉네임의 왼쪽 선에 서고 이름은 그만큼 들어간다. */
+.hud-results__row.is-ai .hud-results__driver {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8 * var(--u));
+}
+
+.hud-results__row.is-ai :is(.hud-results__car, .hud-results__time, .hud-results__driver) {
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.5);
+}
+
+.hud-results__row.is-ai .hud-results__team {
+  opacity: 0.45;
+}
+
+.hud-results__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--key-h);
+  margin-top: calc(14 * var(--u));
+  padding: calc(16 * var(--u)) calc(12 * var(--u)) 0;
+  border-top: 1px solid var(--hair);
+  font-size: var(--fs-16);
+}
+
+.hud-results__foot b {
+  font-size: max(16px, calc(22 * var(--u)));
+  font-weight: 600;
+}
+
+.hud-results__foot .is-late b {
+  color: var(--caution);
+}
+
+.hud-results__go {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+}
