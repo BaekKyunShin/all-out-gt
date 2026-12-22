@@ -59,7 +59,8 @@ export const HOLD_NOTE_MS = 1000;
 /**
  * 붙잡기 안내 한 줄에 띄울 글자(없으면 undefined): 목표를 기다리는 붙잡기가 시작된 시각(since — 붙잡지 않으면 undefined)에서 HOLD_NOTE_MS가 지났으면
  * 지금 기다리는 것(waitingFor). 이미 뜬 글자(shown — 앞 프레임의 답)는 기다리는 것이 바뀌어도 풀릴 때까지 그대로 둔다 — 상대를 포기하고 내 기록을 마저
- * 되살리는 짧은 사이에 글자가 바뀌었다 사라지지 않게(붙잡기 한 번에 한 문장).
+ * 되살리는 짧은 사이에 글자가 바뀌었다 사라지지 않게(붙잡기 한 번에 한 문장). 드물게 글자가 뜬 뒤 상대가 먼저 끝나고 내 기록 받기가 더 걸려도 처음
+ * 글자 그대로다 — 플레이어가 달리 할 일이 없고, 누구와 겨루는지는 출발하면 이름표가 말한다.
  */
 export function holdNoteFor(shown: HoldNoteKind | undefined, waitingFor: HoldNoteKind, since: number | undefined, now: number): HoldNoteKind | undefined {
   if (since === undefined || now - since < HOLD_NOTE_MS) return undefined;

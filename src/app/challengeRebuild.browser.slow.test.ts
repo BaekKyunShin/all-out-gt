@@ -581,6 +581,18 @@ describe('기록 도전 — 랭킹에서 고른 상대(남의 기록)와 겨룬�
     expect(r.asks(), '같은 선택이라 다시 묻지 않았다').toBe(1);
   });
 
+  it('받는 중에 계정이 바뀌면 앞 계정으로 보낸 요청을 이어받지 않는다 — 같은 상대를 다시 고르면 새로 묻는다', { timeout: 300_000 }, () => {
+    const r = heldRival();
+    const { a, g } = open(`?mode=challenge&${OTHER_CAR}`);
+    g.rival.choose(CHOICE);
+    expect(r.asks()).toBe(1);
+    a.account.clear();
+    expect(g.rival.view()).toBeUndefined();
+    a.account.set(ME);
+    g.rival.choose(CHOICE);
+    expect(r.asks()).toBe(2);
+  });
+
   it('상대를 포기한 뒤 내 칸 최고를 마저 되살리는 동안에도 안내는 「상대 기록을 불러오는 중」 그대로다가 출발한다(글자가 잠깐 바뀌지 않게)', { timeout: 300_000 }, async () => {
     // 내 칸 최고의 조작 기록이 상한 직전에 온다 → 상대를 포기한 때 내 되살리기가 아직이라 조금 더 붙잡는다.
     seedFull();

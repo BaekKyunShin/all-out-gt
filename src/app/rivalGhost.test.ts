@@ -456,7 +456,7 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     expect(r.view()!.state).toBe('ready');
   });
 
-  it('늦게 온 옛 답은 버린다 — 다른 상대를 고른 뒤에 온 답은 그 상대에 쓰지 않고 기억하지도 않는다', async () => {
+  it('늦게 온 옛 답은 지금 상대에 쓰지 않는다 — 옛 상대를 다시 고르면 그 답으로 이어 가 다시 묻지 않는다', async () => {
     const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
     const f = manualFetch();
     const r = coastRival(f.fetch);
@@ -473,9 +473,11 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
 
     await f.calls[1]!.reply({ ok: true, value: {} });
     expect(r.view()!.state).toBe('failed');
-    // 버린 답은 기억하지 않았다 — 다시 고르면 다시 묻는다.
     r.choose(choice());
-    expect(f.fetch).toHaveBeenCalledTimes(3);
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+    await flush();
+    settle(r);
+    expect(r.view()).toMatchObject({ choice: choice(), state: 'ready' });
   });
 
   it('상대를 지운 뒤에 온 답도 버린다', async () => {
@@ -506,6 +508,51 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     settle(r);
     expect(r.view()).toMatchObject({ choice: choice({ carClass: 'A' }), state: 'ready' });
     expect(f.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('답이 온 뒤 되살리는 중에 지웠다가 다시 골라도 다시 묻지 않는다 — 받은 답으로 처음부터 되살린다', async () => {
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    r.choose(choice());
+    await f.calls[0]!.reply(answer());
+    r.frame(MENU_BUDGET_MS);
+    expect(r.busy).toBe(true);
+    r.choose(undefined);
+    r.choose(choice());
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    await flush();
+    settle(r);
+    expect(r.view()!.state).toBe('ready');
+  });
+
+  it('지운 사이 못 받은 답(끊김 · 빈 답)은 이어받지 않는다 — 다시 고르면 다시 묻는다', async () => {
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    const fails: ApiResult<RivalAnswer>[] = [{ ok: false, error: 'offline' }, { ok: true, value: {} }];
+    for (const [k, fail] of fails.entries()) {
+      r.choose(choice());
+      expect(f.fetch).toHaveBeenCalledTimes(k + 1);
+      r.choose(undefined);
+      await f.calls[k]!.reply(fail);
+    }
+    r.choose(choice());
+    expect(f.fetch).toHaveBeenCalledTimes(3);
+    expect(r.view()!.state).toBe('loading');
+  });
+
+  it('되살리지 않은 답은 최근 4개만 둔다 — 넘으면 가장 오래된 것부터 놓아 다시 묻는다', async () => {
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    const names = ['rivalA', 'rivalB', 'rivalC', 'rivalD', 'rivalE'];
+    for (const [k, nickname] of names.entries()) {
+      r.choose(choice({ nickname }));
+      r.choose(undefined);
+      await f.calls[k]!.reply(answer({ nickname }));
+    }
+    r.choose(choice({ nickname: 'rivalB' }));
+    expect(f.fetch).toHaveBeenCalledTimes(5);
+    r.choose(choice({ nickname: 'rivalA' }));
+    expect(f.fetch).toHaveBeenCalledTimes(6);
   });
 
   it('다른 상대를 거쳐 돌아와도 이어받는다 — 사이에 고른 상대의 늦은 답은 버린다', async () => {
