@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CARS } from '../../data/cars';
 import { resolveConditions } from '../../data/conditions';
 import { trackById } from '../../data/tracks';
-import { loadGhostModel } from '../../render/car/ghostCar';
+import { fetchGhostModel } from '../../render/car/ghostCar';
 import { createGhostPose, type GhostPose } from '../../sim/race/motionLerp';
 import { buildTrack } from '../../sim/track/track';
 import { RoomRivals, type RivalRunner } from './roomRivals';
@@ -50,7 +50,7 @@ const runners: RivalRunner[] = CARS.slice(0, 8).map(({ id }, i) => ({
 }));
 
 const rivals = new RoomRivals(scene, {
-  load: (spec, dev) => (spec.id === MISSING ? new Promise(() => {}) : loadGhostModel(spec, dev)),
+  load: (spec, dev) => (spec.id === MISSING ? new Promise(() => {}) : fetchGhostModel(spec, dev)),
   // 게임의 precompile처럼 그릴 버퍼를 묶고 짓는다(버퍼의 색 공간도 프로그램을 가른다).
   compile: async (root: Object3D) => {
     r.setRenderTarget(target);
@@ -118,3 +118,34 @@ describe('친구 차 일곱 대', () => {
     expect(r.info.programs!.length).toBeLessThanOrEqual(before);
   });
 });
+
+it('인터넷이 끊겨 못 받은 차는 다음에 다시 받는다', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const real = window.fetch;
+  const cut = vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    return url.includes('.glb') ? Promise.reject(new TypeError('Failed to fetch')) : real(input, init);
+  });
+  // 다른 시험이 받아 둔 적 없는 차
+  const pair = [runners[0]!, { ...runners[1]!, carId: CARS[9]!.id }];
+  const own = new RoomRivals(scene);
+  const race = async (): Promise<boolean> => {
+    own.start(pair, 0, track);
+    await vi.waitFor(() => expect(own.cars[0]!.body.root).toBeDefined());
+    const handmade = own.cars[0]!.body.root!.name === `car:${CARS[9]!.id}`;
+    own.stop();
+    return handmade;
+  };
+  try {
+    await own.prepare(pair.slice(1));
+    expect(cut).toHaveBeenCalled();
+    expect(await race()).toBe(true);
+    cut.mockRestore();
+    await own.prepare(pair.slice(1));
+    expect(await race()).toBe(false);
+  } finally {
+    cut.mockRestore();
+    warn.mockRestore();
+    own.dispose();
+  }
+}, 60_000);

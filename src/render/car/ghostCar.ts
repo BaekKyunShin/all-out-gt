@@ -573,18 +573,21 @@ export class GhostCar {
   }
 }
 
+/** 가벼운 실사 모델(AI 차와 같은 원본)을 받는다. 실사 모델이 없는 차면 직접 만든 차. 받지 못하면 거부한다 — 다시 받을지는 부르는 쪽이 정한다(친구 방). */
+export async function fetchGhostModel(spec: CarSpec, devModel: boolean): Promise<CarModel> {
+  const fit = modelFitFor(spec, devModel);
+  return fit ? createAiCar(await loadCarTemplate(spec, fit), spec, 0xffffff) : buildCar(spec);
+}
+
 /**
- * 반투명한 차의 기본 모델 받기: 가벼운 실사 모델(AI 차와 같은 원본), 실사 모델이 없거나 못 받으면 직접 만든 차.
+ * 반투명한 차의 기본 모델 받기: fetchGhostModel과 같되, 못 받으면 직접 만든 차로 대신한다.
  * Game은 받는 순서(플레이어 차 먼저)를 지키려고 이것을 상대 차 받기 문(LoadGate)에 넣어 쓴다.
  */
 export async function loadGhostModel(spec: CarSpec, devModel: boolean): Promise<CarModel> {
-  const fit = modelFitFor(spec, devModel);
-  if (fit) {
-    try {
-      return createAiCar(await loadCarTemplate(spec, fit), spec, 0xffffff);
-    } catch (e) {
-      console.warn(`반투명한 차 모델을 받지 못해 직접 만든 차로 보인다(${spec.id})`, e);
-    }
+  try {
+    return await fetchGhostModel(spec, devModel);
+  } catch (e) {
+    console.warn(`반투명한 차 모델을 받지 못해 직접 만든 차로 보인다(${spec.id})`, e);
+    return buildCar(spec);
   }
-  return buildCar(spec);
 }

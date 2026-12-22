@@ -4,7 +4,7 @@ import { CARS, carById } from '../../data/cars';
 import type { Conditions } from '../../data/conditions';
 import type { RunnerView } from '../../online/room/protocol';
 import { buildCar } from '../../render/car/buildCar';
-import { GhostCar, loadGhostModel, type GhostCarOptions } from '../../render/car/ghostCar';
+import { GhostCar, fetchGhostModel, type GhostCarOptions } from '../../render/car/ghostCar';
 import { createGhostPose, type GhostPose } from '../../sim/race/motionLerp';
 import type { Track } from '../../sim/track/track';
 import type { CarSpec } from '../../sim/vehicle/types';
@@ -51,7 +51,7 @@ export interface RoomRival {
 }
 
 export interface RoomRivalsDeps {
-  /** 차 원본 받기. 받는 차례는 부르는 쪽의 문(LoadGate)이 정한다. */
+  /** 차 원본 받기(기본 fetchGhostModel). 받는 차례는 부르는 쪽의 문(LoadGate)이 정한다. 못 받으면 거부해야 한다: 다른 차체로 대신하면 받은 것으로 알고 다시 받지 않는다. */
   load?: GhostCarOptions['load'];
   /** 처음 보일 때 멈칫하지 않게 셰이더를 미리 짓는다. */
   compile?: (root: Object3D) => Promise<void>;
@@ -199,7 +199,7 @@ export class RoomRivals {
   private fetch(friend: FriendCar): Promise<void> {
     const { id, carId } = friend, paint = friendPaint(friend);
     let kept = this.garage.get(id);
-    if (!kept) this.garage.set(id, (kept = { body: this.build(paint, this.deps.load ?? loadGhostModel), carId, loading: undefined, ready: false }));
+    if (!kept) this.garage.set(id, (kept = { body: this.build(paint, this.deps.load ?? fetchGhostModel), carId, loading: undefined, ready: false }));
     else this.dress(kept.body, paint);
     if (kept.loading && kept.carId === carId) return kept.loading;
     const loading = this.bring(kept.body, specOf(carId)).then(
