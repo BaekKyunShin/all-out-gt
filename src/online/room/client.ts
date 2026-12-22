@@ -1,7 +1,7 @@
 import type { ApiFailure, ApiResult } from '../api';
 import { isNum, isRecord, parseJson } from '../json';
 import type { RoomEntry, RoomEntryAnswer, RoomRequest } from '../types';
-import { CarryOver } from './carryOver';
+import { CarryOver, isLatest } from './carryOver';
 import type { RoomSay } from './carryOver';
 import { joinUrl, resumeUrl } from './hello';
 import type { Hello } from './hello';
@@ -97,13 +97,16 @@ const LATE_MS = 5000;
 /** 멈춰 있다 깬 뒤 핑의 답을 기다리는 시간. */
 const ANSWER_MS = 5000;
 /**
- * 시각을 묻는 횟수와 간격(이어진 직후 · 출발할 때), 달리는 동안의 간격.
- * 방의 제어 한도(20개까지 몰아 보낼 수 있고 초당 1개씩 찬다)를 다른 말과 나눠 쓰니 1초보다 잦게 묻지 않는다.
+ * 글자 메시지를 보내는 속도: 열 개까지 몰아 보내고, 1초에 하나씩 자리가 난다. 방은 20개 · 초당 1개까지 받고 넘친 것은 말없이 버리며 되풀이하면 도배로 닫는다.
+ * 방보다 작은 까닭: 망이 10초쯤 멎으면 그동안 보낸 것이 한꺼번에 닿는다.
  */
+const TALK_MAX = 10, TALK_MS = 1000;
+/** 시각을 묻는 횟수와 간격(이어진 직후 · 출발할 때), 달리는 동안의 간격. */
 const ASKS = 5, ASK_MS = 1000, ASK_RACE_MS = 30_000;
 /**
  * 쌓인 바이트가 이보다 많으면 자세를 버린다: 가장 큰 묶음 둘 · 보통 묶음 넷(반 초에서 1초치)이 못 나가고 있다는 뜻이다.
- * 늦은 자세는 쓸모없고, 줄을 서면 뒤따르는 결승 보고까지 늦어진다.
+ * 늦은 자세는 쓸모없고, 줄을 서면 뒤따르는 결승 보고까지 늦어진다. 다만 망이 멎은 것을 다 알지는 못한다: 운영체제 버퍼가 받아 주는 동안
+ * bufferedAmount는 0에 머물고(크로미움에서 확인) 밀린 자세는 한꺼번에 닿는다 → 그 몫은 방이 넉넉히 받는다.
  */
 const POSE_BACKLOG = 512;
 /** WebSocket.OPEN. */
@@ -137,9 +140,12 @@ export class RoomClient {
   private hurry = false;
   /** 잇기를 새로 하거나 그칠 때마다 오른다: 그사이 늦게 온 입장권을 가린다. */
   private round = 0;
-  /** 타이머는 둘뿐이다: 잇기의 지금 단계(다시 해 볼 때 → 환영의 기한 → 핑)와 시각 묻기. */
+  /** 타이머는 셋뿐이다: 잇기의 지금 단계(다시 해 볼 때 → 환영의 기한 → 핑) · 시각 묻기 · 밀린 것 보내기. */
   private stopStep: (() => void) | undefined;
   private stopAsk: (() => void) | undefined;
+  private stopFlush: (() => void) | undefined;
+  /** 더 보내지 않으면 보낼 자리가 다시 가득 차는 때. 다시 이어도 이어서 센다(방도 사람마다 하나로 센다). */
+  private fullAt = 0;
   /** 다음 핑을 보낼 때 · 끊긴 것으로 칠 때 · 멈춰 있다 깨서 답을 기다리는 중인지. */
   private beatAt = 0;
   private deadAt = 0;
@@ -178,12 +184,19 @@ export class RoomClient {
   // ── 보내기 ──
 
   /**
-   * 보낸다. 이어져 있지 않으면 false(친 채팅을 입력칸에 남겨 둘 수 있게).
+   * 보낸다. 못 보냈으면 false: 끊겼거나, 한꺼번에 너무 많이 보냈다(친 채팅을 입력칸에 남겨 둘 수 있게).
    * 차 · 자리 비움 · 보고 있음 · 준비와 달리던 판의 보고(lap · finish · stop)는 false여도 다시 부르지 않는다: 기억해 두었다가 다시 이으면 보낸다.
+   * 이어져 있는 동안 그 넷과 설정은 늘 true다: 바로 못 나가면 마지막 값만 자리가 날 때 간다.
    */
   send(msg: RoomSay): boolean {
-    this.carry.note(msg, this.current.room);
-    return this.current.link.at === 'on' && this.post(msg);
+    const { link, room } = this.current;
+    const on = link.at === 'on';
+    if (on || msg.t !== 'config') this.carry.note(msg, room); // 끊긴 채 고른 설정은 없던 일이다(그사이 방장이 바뀔 수 있다)
+    if (!on) return false;
+    if (msg.t === 'lap' || msg.t === 'finish' || msg.t === 'stop') return this.post(msg); // 기다리면 기록이 늦고, 방도 넘쳐도 받는다
+    if (!isLatest(msg)) return this.postIfRoom(msg);
+    this.flush();
+    return true;
   }
 
   /**
@@ -315,6 +328,7 @@ export class RoomClient {
     this.round++;
     this.stopStep?.();
     this.stopAsk?.();
+    this.stopFlush?.();
     this.welcomedAt = null;
     const { socket } = this;
     this.socket = null;
@@ -349,8 +363,9 @@ export class RoomClient {
     this.hurry = false;
     this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다
     this.time.goAt = room.race?.goAt ?? null;
-    const { say, missedGo } = this.carry.welcome(this.current.room, room, you);
-    for (const msg of say) this.post(msg);
+    const { report, missedGo } = this.carry.welcome(this.current.room, room, you);
+    if (report) this.post(report);
+    this.flush();
     this.stopStep?.();
     this.alive();
     this.beatIn(PING_MS);
@@ -376,11 +391,39 @@ export class RoomClient {
     for (const fn of this.watchers) call(fn, this.current); // 듣는 쪽이 또 바꿨으면 뒤쪽은 새 상태로 부른다
   }
 
-  /** 열려 있으면 보낸다. 닫히는 중인 소켓은 말없이 버리므로 먼저 본다. */
+  // ── 보내는 속도 ──
+
+  /** 열려 있으면 바로 보낸다. 닫히는 중인 소켓은 말없이 버리므로 먼저 본다. */
   private post(msg: ClientMsg): boolean {
     if (this.socket?.readyState !== OPEN) return false;
     this.socket.send(JSON.stringify(msg));
+    this.fullAt = Math.max(this.fullAt, this.deps.now()) + TALK_MS;
     return true;
+  }
+
+  /** 보낼 자리가 날 때까지(ms). 있으면 0 이하. */
+  private waitMs(): number {
+    return this.fullAt - this.deps.now() - (TALK_MAX - 1) * TALK_MS;
+  }
+
+  /** 밀린 것부터 보내고, 그러고도 자리가 있을 때만 보낸다. */
+  private postIfRoom(msg: ClientMsg): boolean {
+    this.flush();
+    return this.waitMs() <= 0 && this.post(msg);
+  }
+
+  /** 못 알린 것을 자리가 있는 만큼 보내고, 남으면 자리가 날 때 잇는다. 소켓이 닫히는 중이면 그대로 둔다(다시 이은 뒤에 간다). */
+  private flush(): void {
+    this.stopFlush?.();
+    for (let msg = this.carry.next(); msg; msg = this.carry.next()) {
+      const wait = this.waitMs();
+      if (wait > 0) {
+        this.stopFlush = this.deps.later(() => this.flush(), Math.ceil(wait));
+        return;
+      }
+      if (!this.post(msg)) return;
+      this.carry.told(msg);
+    }
   }
 
   // ── 살아 있는지 보기 ──
@@ -411,11 +454,12 @@ export class RoomClient {
   /**
    * 시각을 묻는다: left번은 1초 간격으로, 그 뒤로는 달리는 동안만 30초마다. 대기실에서는 묻지 않는다
    * — 물을 때마다 쉬는 방이 깨어 하루 한도를 쓰는데(핑은 깨우지 않는다), 출발 소식을 듣고 새로 재도 GO까지 넉넉하다.
+   * 보낼 자리가 없으면 이번 것은 건너뛴다.
    */
   private ask(left: number): void {
     this.stopAsk?.();
     if (left <= 0 && !this.current.room?.race) return;
-    this.post({ t: 'time', c: this.deps.now() });
+    this.postIfRoom({ t: 'time', c: this.deps.now() });
     this.stopAsk = this.deps.later(() => this.ask(left - 1), left > 1 ? ASK_MS : ASK_RACE_MS);
   }
 }

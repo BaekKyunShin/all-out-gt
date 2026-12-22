@@ -737,6 +737,202 @@ describe('보내기', () => {
   });
 });
 
+describe('보내는 속도(방의 통은 20개 · 초당 1개이고 넘치면 말없이 버린다)', () => {
+  const LAPS = [1, 2, 3, 4, 5];
+  const setTo = (laps: number) => ({ t: 'config', config: { ...CONFIG, laps } }) as const;
+  /** 이어진 직후의 시각 묻기가 끝나고 통이 다시 찬 뒤, 채팅 열 번으로 비운다. 그 뒤로 보낸 것만 본다. */
+  async function spent(room?: RoomView) {
+    const b = bench();
+    await b.enter(room);
+    await b.pass(10_000);
+    const from = b.socket.said.length + 10;
+    for (let k = 0; k < 10; k++) expect(b.client.send({ t: 'chat', text: `${k}` })).toBe(true);
+    return { b, sent: () => b.socket.said.slice(from) };
+  }
+
+  it('열 개까지 바로 보내고, 그 뒤로는 초당 하나씩 마지막 값만 보낸다', async () => {
+    const { b, sent } = await spent();
+    for (const laps of LAPS) expect(b.client.send(setTo(laps))).toBe(true); // 맡았다: 다시 부르지 않아도 간다
+    expect(sent()).toEqual([]);
+    await b.pass(999);
+    expect(sent()).toEqual([]);
+    await b.pass(1);
+    expect(sent()).toEqual([setTo(5)]);
+    await b.pass(5000);
+    expect(sent()).toEqual([setTo(5)]);
+  });
+
+  it('밀린 것끼리의 차례는 방의 규칙을 따른다: 차 → 자리 비움 → 준비(차를 바꾸면 준비가 풀리고, 차고에서는 준비가 안 된다)', async () => {
+    const { b, sent } = await spent();
+    b.client.send({ t: 'away', what: 'garage' });
+    b.client.send({ t: 'visible', on: false });
+    b.client.send({ t: 'car', ...CAR_B });
+    b.client.send({ t: 'away', what: null });
+    b.client.send({ t: 'ready', on: true });
+    b.client.send({ t: 'visible', on: true });
+    await b.pass(10_000);
+    expect(sent()).toEqual([{ t: 'car', ...CAR_B }, { t: 'away', what: null }, { t: 'visible', on: true }, { t: 'ready', on: true }]);
+  });
+
+  it('차고에 다녀온 것이 밀려 방이 모르면, 풀린 준비를 따로 알린다', async () => {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'ready', on: true });
+    for (let k = 0; k < 9; k++) b.client.send({ t: 'chat', text: `${k}` });
+    b.client.send({ t: 'away', what: 'garage' });
+    b.client.send({ t: 'away', what: null });
+    await b.pass(10_000);
+    expect(b.socket.said.slice(10)).toEqual([{ t: 'away', what: null }, { t: 'ready', on: false }]);
+  });
+
+  it('차고로 간 것이 닿으면 방이 준비를 풀므로 따로 알리지 않는다', async () => {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'ready', on: true });
+    b.client.send({ t: 'away', what: 'garage' });
+    await b.pass(5000);
+    expect(b.socket.said).toEqual([{ t: 'ready', on: true }, { t: 'away', what: 'garage' }]);
+  });
+
+  it('차를 바꿨다가 되돌린 것이 밀려도 방의 준비는 풀린다(방에는 같은 차라 스스로 풀지 않는다)', async () => {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'ready', on: true });
+    for (let k = 0; k < 9; k++) b.client.send({ t: 'chat', text: `${k}` });
+    b.client.send({ t: 'car', ...CAR_B });
+    b.client.send({ t: 'car', ...CAR });
+    await b.pass(10_000);
+    expect(b.socket.said.slice(10)).toEqual([{ t: 'car', ...CAR }, { t: 'ready', on: false }]);
+  });
+
+  it('준비하지 않은 채 차를 바꾸거나 차고에 다녀오면 준비를 덧붙여 알리지 않는다', async () => {
+    const b = bench();
+    await b.enter();
+    const said: ClientMsg[] = [{ t: 'car', ...CAR_B }, { t: 'away', what: 'garage' }, { t: 'away', what: null }];
+    for (const m of said) b.client.send(m as Parameters<RoomClient['send']>[0]);
+    expect(b.socket.said).toEqual(said);
+  });
+
+  it('밀린 준비는 누를 때 보던 설정의 것이다: 그사이 방장이 설정을 바꾸면 켜지 않는다', async () => {
+    const { b, sent } = await spent();
+    b.client.send({ t: 'ready', on: true });
+    b.socket.say({ t: 'room', room: lobby({ config: { ...CONFIG, laps: 4 } }) });
+    await b.pass(5000);
+    expect(sent()).toEqual([{ t: 'ready', on: false }]);
+  });
+
+  it('밀린 준비보다 먼저 있었던 일(방이 준비를 풂 · 등급 거절)로는 풀리지 않는다', async () => {
+    const { b, sent } = await spent();
+    b.socket.say({ t: 'room', room: lobby({}, { ready: true }) });
+    b.client.send({ t: 'ready', on: true });
+    b.socket.say({ t: 'room', room: lobby() });
+    b.socket.say({ t: 'no', why: 'class' });
+    await b.pass(5000);
+    expect(sent()).toEqual([{ t: 'ready', on: true }]);
+  });
+
+  it('채팅 · AI · 내보내기 · 출발은 통이 비었으면 보내지 않고 false(화면이 안다). 밀린 설정을 앞지르지도 않는다', async () => {
+    const { b, sent } = await spent(lobby({ hostId: ME }));
+    const once: ClientMsg[] = [{ t: 'chat', text: '안녕' }, { t: 'ai', add: true }, { t: 'kick', id: HOST }, { t: 'start', without: [] }];
+    for (const m of once) expect(b.client.send(m as Parameters<RoomClient['send']>[0])).toBe(false);
+    b.client.send(setTo(5));
+    await b.pass(1000);
+    expect(b.client.send({ t: 'start', without: [] })).toBe(false);
+    await b.pass(1000);
+    expect(b.client.send({ t: 'start', without: [] })).toBe(true);
+    expect(sent()).toEqual([setTo(5), { t: 'start', without: [] }]);
+  });
+
+  it('판 보고와 나가기는 통이 비어도 바로 보낸다(보고도 통에서 뺀다)', async () => {
+    const { b, sent } = await spent(racing());
+    await b.pass(1000);
+    const reports: ClientMsg[] = [{ t: 'lap', laps: 1, distance: 3300 }, { t: 'stop', distance: 4000 }];
+    for (const m of reports) expect(b.client.send(m as Parameters<RoomClient['send']>[0])).toBe(true);
+    expect(b.client.send({ t: 'chat', text: '아깝다' })).toBe(false);
+    b.client.leave();
+    expect(sent()).toEqual([...reports, { t: 'leave' }]);
+  });
+
+  it('시각 묻기도 통에서 빼고, 비었으면 이번 것은 건너뛴다. 밀린 것이 먼저다', async () => {
+    const asks = (b: ReturnType<typeof bench>) => b.socket.all.filter((m) => m.t === 'time').length;
+    const b = bench();
+    await b.enter();
+    await b.pass(1000);
+    expect(asks(b)).toBe(1);
+    for (let k = 0; k < 9; k++) expect(b.client.send({ t: 'chat', text: `${k}` })).toBe(true);
+    expect(b.client.send({ t: 'chat', text: '열째' })).toBe(false); // 시각 묻기가 하나를 썼다
+    b.client.send(setTo(5));
+    await b.pass(1000);
+    expect([asks(b), b.socket.said.at(-1)]).toEqual([1, setTo(5)]);
+    await b.pass(1000);
+    expect(asks(b)).toBe(2);
+  });
+
+  it('끊기면 타이머를 거두고, 밀린 것은 다시 이은 뒤 방의 값과 다른 것만 보낸다', async () => {
+    const { b } = await spent();
+    b.client.send({ t: 'car', ...CAR_B });
+    b.client.send({ t: 'away', what: 'garage' });
+    b.client.send({ t: 'away', what: null });
+    b.socket.shut();
+    expect(b.timers).toBe(1); // 다시 해 볼 때 하나뿐
+    await b.pass(1000);
+    b.welcome();
+    await b.pass(10_000);
+    expect(b.socket.said).toEqual([{ t: 'car', ...CAR_B }]);
+    b.client.send(setTo(1));
+    b.client.leave();
+    expect(b.timers).toBe(0);
+  });
+
+  it('다시 이어도 통은 새로 차지 않는다(방도 사람마다 하나로 센다)', async () => {
+    const { b } = await spent();
+    b.client.send({ t: 'visible', on: false });
+    b.client.send({ t: 'away', what: 'loading', pct: 10 });
+    await b.cut();
+    b.welcome();
+    expect(b.socket.said).toEqual([{ t: 'away', what: 'loading', pct: 10 }]); // 끊긴 1초 동안 찬 하나
+    await b.pass(1000);
+    expect(b.socket.said).toHaveLength(2);
+  });
+
+  it('밀린 설정은 다시 이은 뒤에도 내가 방장이고 방의 설정과 다를 때만 보낸다', async () => {
+    for (const [room, said] of [
+      [lobby({ hostId: ME }), [setTo(5)]],
+      [lobby({ hostId: ME, config: setTo(5).config }), []],
+      [lobby(), []],
+    ] as const) {
+      const { b } = await spent(lobby({ hostId: ME }));
+      b.client.send(setTo(5));
+      await b.cut();
+      b.welcome(room);
+      await b.pass(5000);
+      expect(b.socket.said).toEqual(said);
+    }
+    // 끊긴 채 고른 설정은 맡지 않는다(false)
+    const { b: late } = await spent(lobby({ hostId: ME }));
+    await late.cut(() => expect(late.client.send(setTo(5))).toBe(false));
+    late.welcome(lobby({ hostId: ME }));
+    expect(late.socket.said).toEqual([]);
+    // 이미 보낸 설정은 되풀이하지 않는다: 그 뒤로 방장이 바뀌어 다른 설정이 됐을 수 있다
+    const b = bench();
+    await b.enter(lobby({ hostId: ME }));
+    b.client.send(setTo(5));
+    await b.cut();
+    b.welcome(lobby({ hostId: ME }));
+    expect(b.socket.said).toEqual([]);
+  });
+
+  it('닫히는 중인 소켓에는 밀린 것을 흘리지 않는다', async () => {
+    const { b } = await spent(lobby({ hostId: ME }));
+    b.client.send(setTo(5));
+    b.socket.readyState = 2;
+    await b.pass(2000);
+    await b.cut();
+    b.welcome(lobby({ hostId: ME }));
+    expect(b.socket.said).toEqual([setTo(5)]);
+  });
+});
+
 describe('다시 이은 뒤: 바란 것', () => {
   it('방의 값과 다른 것만 다시 보낸다', async () => {
     const b = bench();
