@@ -172,7 +172,7 @@ export class RoomHud {
 
   update(state: HudState, markers: readonly MinimapMarker[], colors: readonly (string | undefined)[], dt: number, quiet = false): void {
     this.hud.update(state, markers, dt);
-    markPlace(this.root.querySelector<HTMLElement>('.hud-pos')!, state.totalCars ?? 0);
+    markPlace(this.root.querySelector<HTMLElement>('.hud-pos')!);
     // 친구가 나가서 오른 순위는 내가 해낸 것이 아니다 → 번쩍이지 않는다.
     if (quiet) for (const a of this.root.querySelector('.hud-pos__flash')!.getAnimations()) a.cancel();
     // 미니맵 점: 사람은 타워 띠와 같은 색, AI는 지금의 검은 구슬을 조금 작게.
@@ -355,7 +355,7 @@ export class RoomHud {
       requestAnimationFrame(() => cap.classList.add('is-on'));
     } else {
       this.cinema.showFinish(card.place, card.total, time, card.bestMs === undefined ? undefined : formatLapTime(card.bestMs));
-      markPlace(cap.querySelector<HTMLElement>('.cine-cap__place')!, card.total);
+      markPlace(cap.querySelector<HTMLElement>('.cine-cap__place')!);
       if (card.place <= 3) this.cinema.celebrate(card.place);
     }
     // 문장이 없어도 한 줄을 비워 둔다: 낱말에서 순위로 바뀔 때 기록이 위아래로 움직이지 않게.
@@ -385,7 +385,7 @@ export class RoomHud {
       h('span', 'hud-results__p', place, 'P');
       place.append(String(b.place));
       h('span', 'hud-results__of hud-num', place, `/${b.total}`);
-      markPlace(place, b.total);
+      markPlace(place);
     }
     const titles = h('div', 'hud-results__titles', head);
     h('div', 'hud-results__title hud-wide', titles, b.title);

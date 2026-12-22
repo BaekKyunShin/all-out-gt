@@ -1,4 +1,4 @@
-/* 순위 표시 세 안(lab/placeMark.ts). 숫자는 손대지 않고 P가 있던 자리와 「위」 · 「n명 중」만. */
+/* 순위 표시 「2위 /4」(lab/placeMark.ts). 숫자는 손대지 않고 「위」만 더한다. */
 
 /* 「위」: 순위 줄(src/ui/online/rankLine.css)처럼 숫자보다 작게 바닥선에. 숫자의 일부라 색은 숫자와 같다(1위 금색). */
 .pm-unit {
@@ -17,40 +17,11 @@
   font-size: max(15px, calc(26 * var(--u)));
 }
 
-/* 「4명 중」: 말하는 차례 그대로 숫자 앞에. */
-.pm-among {
-  margin-right: calc(10 * var(--u));
-  font-family: var(--font-ui);
-  font-size: max(13px, calc(19 * var(--u)));
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0;
-  white-space: nowrap;
-  color: var(--mute);
-}
-
-.pm-among > b {
-  margin-right: 0.04em;
-  font-size: 1.2em;
-  font-weight: 600;
-}
-
-.cine-cap__place > .pm-among {
-  margin-right: calc(16 * var(--u));
-  margin-left: calc(6 * var(--u));
-  font-size: calc(32 * var(--u));
-}
-
-.hud-results__place > .pm-among {
-  margin-right: calc(12 * var(--u));
-  font-size: max(14px, calc(24 * var(--u)));
-}
-
 /* 배지의 숫자 칸은 폭이 고정이라(1이 좁다) 오른쪽에 붙여 「1 위」로 벌어지지 않게 한다. */
 .hud-pos[data-mark] > .hud-pos__value {
   text-align: right;
 }
 
-.hud.is-offline .hud-pos > :is(.pm-unit, .pm-among) {
+.hud.is-offline .hud-pos > .pm-unit {
   opacity: 0.55;
 }
