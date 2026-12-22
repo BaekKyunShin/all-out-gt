@@ -334,6 +334,12 @@ function check(parent: Element): void {
   svg('path', { d: 'M3 8.5 6.5 12 13 4.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, mark);
 }
 
+/** 방장 표시: 금색 왕관(목록의 「방장」 앞 · 차 위 이름표). */
+function crown(parent: Element): void {
+  const mark = svg('svg', { viewBox: '0 0 16 16', class: 'rm-crown', 'aria-hidden': 'true' }, parent);
+  svg('path', { d: 'M2.6 13h10.8M2.9 10.9h10.2l1.2-6.1-3.5 2.3L8 3 5.2 7.1 1.7 4.8z', fill: 'currentColor', stroke: 'currentColor', 'stroke-width': 1.1, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, mark);
+}
+
 /** 숫자와 말이 섞인 짧은 글: 숫자만 숫자 글꼴로(「우승 2번」 · 「2/2랩」). */
 function mixedNum(parent: Element, before: string, num: string, after: string): void {
   if (before) h('span', '', parent, before);
@@ -369,6 +375,7 @@ function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolea
   else if (!opts.alone) {
     // 혼자면 「방장」도 뺀다(나밖에 없다).
     if (s.state === 'ready') check(st);
+    if (s.state === 'host') crown(st);
     h('span', '', st, STATE_TEXT[s.state]);
   }
   if (opts.act) {
@@ -404,15 +411,16 @@ function addRow(parent: Element, label: string, onClick: () => void): { row: HTM
 }
 
 /**
- * 차에 붙는 이름표: 판 없이 「닉네임 ✓」만, 모두 흰색(준비는 ✓와 전조등이 말한다). 지붕 위가 자리지만, 뒤에 다른 차가 서 있으면(under) 뒤차의 이름처럼 보인다 →
+ * 차에 붙는 이름표: 판 없이 닉네임과 표시 하나(준비 완료는 초록 ✓와 전조등, 방장은 금색 왕관)만. 지붕 위가 자리지만, 뒤에 다른 차가 서 있으면(under) 뒤차의 이름처럼 보인다 →
  * 앞 범퍼 아래 노면에 놓는다.
  */
-function nameTag(parent: Element, s: Seat, box: readonly number[], under: boolean): void {
+function nameTag(parent: Element, s: Seat, box: readonly number[], under: boolean, alone: boolean): void {
   const tag = h('div', `rm-tag${under ? ' is-under' : ''}`, parent);
   tag.style.left = `${box[0]}%`;
   tag.style.top = `${under ? box[2]! + 0.9 : box[1]! - 1.1}%`;
   h('span', '', tag, s.nick);
   if (s.state === 'ready') check(tag);
+  if (s.state === 'host' && !alone) crown(tag);
 }
 
 let stop: AbortController | null = null;
@@ -459,7 +467,7 @@ function show(name: string, opts: ShowOptions = {}): void {
   const boxes: readonly (readonly number[])[] = TAGS[st.plate];
   (st.tags ?? seats.map((_, i) => i)).forEach((seat) => {
     const box = st.plate === 'wait' ? boxes[0] : boxes[seat];
-    if (box) nameTag(tags, seats[seat]!, box, seats.length > 4);
+    if (box) nameTag(tags, seats[seat]!, box, seats.length > 4, seats.length === 1);
   });
 
   h('h1', 'k-title mn-head k-enter', view, '친구와 레이스');

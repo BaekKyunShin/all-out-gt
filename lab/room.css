@@ -184,8 +184,8 @@
   color: var(--mute);
 }
 .rm-seat__state.is-host {
-  font-weight: 600;
-  color: rgba(var(--paper-rgb), 0.88);
+  font-weight: 700;
+  color: var(--paper);
 }
 /* 이 화면의 강조색은 「준비 완료」 초록 하나다(사용자 2026-12-22) — 몇 명이 준비했는지 색만 훑어도 안다. */
 .rm-seat__state.is-ready {
@@ -297,6 +297,12 @@
   flex: none;
   width: max(13px, calc(16 * var(--u)));
   height: max(13px, calc(16 * var(--u)));
+}
+.rm-crown {
+  flex: none;
+  width: max(15px, calc(19 * var(--u)));
+  height: max(15px, calc(19 * var(--u)));
+  color: var(--medal-gold);
 }
 
 /* ── 목록 끝에 더하는 줄: 초대 링크 복사(오른쪽에 코드) · AI 차 추가(방장, 오른쪽에 포커스했을 때의 설명) ── */
@@ -576,6 +582,8 @@
 }
 .rm-tag .rm-check {
   color: var(--gain);
+}
+.rm-tag :is(.rm-check, .rm-crown) {
   filter: drop-shadow(0 1px 2px rgba(var(--ink-rgb), 0.9));
 }
 
