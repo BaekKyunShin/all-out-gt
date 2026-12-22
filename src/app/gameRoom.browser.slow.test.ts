@@ -40,6 +40,7 @@ interface Inside {
   env: { releaseSkies(): void };
   trackScene: unknown;
   rivals: Rivals;
+  carView: { model: { root: { position: Vector3 } } };
   vehicle: { x: number; z: number; yaw: number; speed: number; nitro: number; wheels: { skid: number }[] };
   camera: { position: Vector3 };
   shake: number;
@@ -91,10 +92,12 @@ let game: Game, inside: Inside;
 /** 화면의 시계(rAF). 방의 시계와 따로 간다. */
 let clock = 1000;
 
-/** 방 시계로 그 틱에 화면 한 장을 그린다. */
-function draw(room: Room, tick: number, ms = 16): void {
-  room.now = room.race.goAt + tick * TICK + 0.01;
-  inside.frame((clock += ms));
+/** 방 시계로 그 틱에 화면 한 장을 그린다. late = 그 화면의 일을 이만큼(ms) 늦게 시작했다. */
+function draw(room: Room, tick: number, ms = 16, late = 0): void {
+  room.now = room.race.goAt + tick * TICK + 0.01 + late;
+  clock += ms;
+  vi.spyOn(performance, 'now').mockReturnValueOnce(clock + late);
+  inside.frame(clock);
 }
 /** 실제로 그린다. 이 묶음의 렌더러는 CPU라 한 장에 0.1초가 넘어, 그림을 보지 않는 시험은 그리지 않는다. */
 function paint(room: Room, tick: number): void {
@@ -135,8 +138,8 @@ afterEach(() => {
 });
 afterAll(() => {
   inside.renderer.dispose();
-  inside.renderer.forceContextLoss();
-});
+  inside.renderer.forceContextLoss(); // 밀린 그리기 명령을 CPU로 다 치른 뒤에 돌아온다(20초가 넘기도 한다)
+}, 120_000);
 
 describe('Game.startRoom — 방 시계로 달린다', () => {
   it('신호등은 방 시계가 끄고, 화면이 빠르든 느리든 배속 주소든 방 시계의 틱만큼만 간다', () => {
@@ -156,6 +159,20 @@ describe('Game.startRoom — 방 시계로 달린다', () => {
     play(room, 22, 480);
     expect(game.room!.race.timeMs).toBeCloseTo(480 * TICK, 3);
     expect(inside.vehicle.speed).toBeGreaterThan(20);
+  });
+
+  it('화면마다 일을 시작하는 때가 들쭉날쭉해도 차는 고르게 나아간다: 방 시계를 그 화면의 시각으로 읽는다', () => {
+    const room = begin({ ai: [] }), { position } = inside.carView.model.root;
+    play(room, 0, 900);
+    const went: number[] = [];
+    for (let k = 1; k <= 60; k++) {
+      const { x, z } = position;
+      draw(room, 900 + k * 2, 16, [1, 9, 3, 14][k % 4]);
+      went.push(Math.hypot(position.x - x, position.z - z));
+    }
+    expect(Math.min(...went)).toBeGreaterThan(0.4);
+    const uneven = went.slice(1).map((d, i) => Math.abs(d - went[i]!));
+    expect(Math.max(...uneven)).toBeLessThan(0.02);
   });
 
   it('멈출 수 없다', () => {
@@ -355,6 +372,143 @@ describe('Game.startRoom — 키', () => {
     expect(inside.vehicle).toBe(car);
     expect(game.setup.weather).toBe('clear');
   });
+
+  it('Esc는 되묻고, 한 번 더 누르면 그만두겠다고 알린다. 묻는 동안에도 달린다', () => {
+    const room = begin(), quit = vi.fn(), note = vi.spyOn(inside.hud, 'setQuitNote');
+    game.onRoomQuit = quit;
+    play(room, -10, 60);
+    expect(note).toHaveBeenLastCalledWith(undefined);
+    press('Escape');
+    draw(room, 62);
+    expect(note).toHaveBeenLastCalledWith(1);
+    draw(room, 122, 1500);
+    expect(note).toHaveBeenLastCalledWith(0.5);
+    expect([game.room!.ticks, game.racing, quit.mock.calls.length]).toEqual([122, true, 0]);
+    press('Escape');
+    draw(room, 124);
+    expect(quit).toHaveBeenCalledTimes(1);
+    game.onRoomQuit = undefined;
+  });
+
+  it('신호등 앞에서도 포기할 수 있다. 달리는 사람이 아니게 되면 묻던 것을 걷고 Esc를 듣지 않는다', () => {
+    const quit = vi.fn(), note = vi.spyOn(inside.hud, 'setQuitNote');
+    game.onRoomQuit = quit;
+    const lights = begin();
+    press('Escape');
+    draw(lights, -200);
+    press('Escape');
+    draw(lights, -100, 1000);
+    expect(quit).toHaveBeenCalledTimes(1);
+
+    const room = begin();
+    draw(room, -200);
+    expect(note, '앞 판에서 묻던 것이 새 판으로 넘어오지 않는다').toHaveBeenLastCalledWith(undefined);
+    press('Escape');
+    draw(room, 2);
+    expect(note).toHaveBeenLastCalledWith(1);
+    game.room!.stop();
+    draw(room, 4);
+    expect(note).toHaveBeenLastCalledWith(undefined);
+    press('Escape');
+    draw(room, 6, 600);
+    expect(note).toHaveBeenLastCalledWith(undefined);
+    expect(quit).toHaveBeenCalledTimes(1);
+    game.onRoomQuit = undefined;
+  });
+
+  it('조작 안내는 처음부터 아래 자리고 Esc는 레이스 포기다. 혼자 하는 레이스는 전과 같다', () => {
+    const hint = document.querySelector('.ctl-hint')!, big = (): boolean[] => [hint.classList.contains('is-on'), hint.classList.contains('is-big')];
+    draw(begin(), -200);
+    expect(big()).toEqual([true, false]);
+    expect(hint.textContent).toContain('레이스 포기');
+    game.showMenu();
+    Object.assign(inside, { raceShow: { intro: false, finish: false } });
+    game.beginRace({ ...game.setup, opponents: 0 });
+    inside.frame((clock += 16));
+    expect(big()).toEqual([true, true]);
+    expect(hint.textContent).not.toContain('레이스 포기');
+    Object.assign(inside, { raceShow: { intro: true, finish: true } });
+  });
+});
+
+describe('Game.startRoom — 창을 떠난 동안', () => {
+  const beats = (ticks: number): Promise<void> => vi.waitFor(() => expect(game.room!.ticks).toBe(ticks), { timeout: 5000, interval: 20 });
+
+  it('가리면 그리지 않고 판만 이어 간다. 돌아온 첫 화면은 새 자리에 바로 서고, 그사이의 일을 말하지 않는다', async () => {
+    const room = begin({ ai: [] });
+    play(room, -10, 240);
+    inside.chain.add('drift', 100);
+    const from = { x: inside.vehicle.x, z: inside.vehicle.z };
+    const drawn = vi.spyOn(inside.pipeline, 'render'), snap = vi.spyOn(ChaseCamera.prototype, 'snap');
+    const link = vi.spyOn(inside.hud, 'chainLink'), lap = vi.spyOn(inside.hud, 'notify');
+    drawn.mockClear();
+    game.setPresence('hidden');
+    for (let tick = 268; tick <= 800; tick += 28) {
+      room.now = room.race.goAt + tick * TICK + 0.01;
+      await beats(tick);
+    }
+    expect(Math.hypot(inside.vehicle.x - from.x, inside.vehicle.z - from.z)).toBeGreaterThan(50);
+    expect([drawn.mock.calls.length, snap.mock.calls.length]).toEqual([0, 0]);
+
+    game.setPresence('here');
+    draw(room, 802);
+    expect(snap).toHaveBeenCalled();
+    expect(inside.chain.active, '이어 가던 보너스의 여유도 흘렀다').toBe(false);
+    expect([link.mock.calls.length, lap.mock.calls.length]).toEqual([0, 0]);
+    snap.mockClear();
+    draw(room, 804);
+    expect(snap, '돌아온 첫 화면만').not.toHaveBeenCalled();
+    room.now = room.race.goAt + 900 * TICK;
+    await new Promise((ok) => setTimeout(ok, 400));
+    expect(game.room!.ticks, '돌아오면 박자가 멎는다').toBe(804);
+  });
+
+  it('가린 채 판이 시작돼도 이어 가고, 판이 끝나면 멎는다', async () => {
+    game.setPresence('hidden');
+    const room = begin({ ai: [] }), session = game.room!;
+    room.now = room.race.goAt + 40 * TICK + 0.01;
+    await beats(40);
+    game.showMenu();
+    room.now += 40 * TICK;
+    await new Promise((ok) => setTimeout(ok, 400));
+    expect(session.ticks).toBe(40);
+    game.setPresence('here');
+  });
+
+  it('소리는 방의 판에서만 끈다: 떠나면 끄고 돌아오면 켠다. 설정에서 바꾼 크기도 돌아온 뒤에 들린다', () => {
+    const setVolume = vi.fn();
+    Object.assign(inside, { audio: { setVolume } });
+    const heard = (): number => setVolume.mock.lastCall![0] as number;
+    try {
+      game.setVolume(0.8);
+      game.setPresence('away');
+      expect(heard(), '혼자 하는 레이스는 일시정지가 끈다').toBe(0.8);
+      begin();
+      expect(heard()).toBe(0);
+      game.setVolume(0.5);
+      expect(heard()).toBe(0);
+      game.setPresence('here');
+      expect(heard()).toBe(0.5);
+      game.setPresence('hidden');
+      expect(heard()).toBe(0);
+      game.showMenu();
+      expect(heard()).toBe(0.5);
+    } finally {
+      Object.assign(inside, { audio: undefined });
+      game.setPresence('here');
+    }
+  });
+
+  it('떠나면 묻던 포기를 걷는다', () => {
+    const room = begin(), note = vi.spyOn(inside.hud, 'setQuitNote');
+    press('Escape');
+    draw(room, 2);
+    expect(note).toHaveBeenLastCalledWith(1);
+    game.setPresence('away');
+    game.setPresence('here');
+    draw(room, 4);
+    expect(note).toHaveBeenLastCalledWith(undefined);
+  });
 });
 
 describe('Game.startRoom — 창을 떠나 있다 돌아온 프레임', () => {
@@ -431,6 +585,29 @@ describe('Game.startRoom — 창을 떠나 있다 돌아온 프레임', () => {
     expect(game.room!.status).toBe('stopped');
     expect([game.racing, game.underway, shown('.hud-lights'), shown('.hud-lights__go')]).toEqual([false, false, false, false]);
     expect(document.documentElement.dataset.phase).toBe('results');
+  });
+
+  it('30초 넘게 지난 것은 그만둔 것과 같다. 가린 채로 깨어나도, 결승한 뒤면 아니다', async () => {
+    const quit = vi.fn();
+    game.onRoomQuit = quit;
+    const room = begin();
+    draw(room, 2);
+    draw(room, 5000);
+    expect(quit).toHaveBeenCalledTimes(1);
+
+    const other = begin();
+    draw(other, 2);
+    game.setPresence('hidden');
+    other.now = other.race.goAt + 5000 * TICK;
+    await vi.waitFor(() => expect(quit).toHaveBeenCalledTimes(2));
+    game.setPresence('here');
+
+    const done = begin();
+    draw(done, 2);
+    game.room!.runners[game.room!.me]!.ms = 16;
+    draw(done, 5000);
+    expect(quit).toHaveBeenCalledTimes(2);
+    game.onRoomQuit = undefined;
   });
 });
 

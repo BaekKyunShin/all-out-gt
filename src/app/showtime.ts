@@ -102,16 +102,19 @@ export interface HintState {
   manual?: boolean | null;
   /** 조용한 판(기록 도전에서 그 페이지 첫 판 뒤): 저절로는 띄우지 않는다. */
   quiet?: boolean;
+  /** 친구 방: 카운트다운에도 아래 자리에 둔다. */
+  room?: boolean;
 }
 
 /**
  * 조작 안내: 매 레이스의 카운트다운 동안은 가운데에 크게, 출발하면 아래로 내려가 몇 초 더(SHOW.hintAfterGo).
+ * 친구 방은 처음부터 아래다 — 가운데의 큰 판은 옆에 선 친구들의 이름표를 가린다.
  * 조용한 판은 저절로 띄우지 않는다. H로 직접 켜고 끈 값이 우선(켜 두면 카운트다운에는 크게, 달리는 중에는 아래).
  */
 export function hintLayout(s: HintState): HintLayout {
   const on = s.manual ?? (!s.quiet && (s.phase === 'grid' || (s.phase === 'race' && s.sinceGo < SHOW.hintAfterGo)));
   if (!on) return 'off';
-  return s.phase === 'grid' ? 'big' : 'normal';
+  return s.phase === 'grid' && !s.room ? 'big' : 'normal';
 }
 
 export class Showtime {

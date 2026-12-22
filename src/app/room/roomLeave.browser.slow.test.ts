@@ -1,0 +1,173 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { CLOSE } from '../../online/room/protocol';
+import type { RoomClient } from '../../online/room/client';
+import type { KeyboardInput } from '../../input/keyboard';
+import type { App } from '../App';
+import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass, raceInGame, type RoomServer } from './roomAppTestKit';
+
+/**
+ * 멈출 수 없는 친구 방의 판을 떠나는 길: 포기 · 방이 끝남 · 다시 잇지 못함 · 판이 끝남. 어느 길로든 방 화면으로 가고, 방은 내가 그만둔 것을 안다.
+ * 로그인한 진짜 App을 진짜 방 규칙에 잇는다(roomAppTestKit).
+ */
+
+let app: App, server: RoomServer, friend: RoomClient;
+
+beforeAll(async () => {
+  await page.viewport(320, 180);
+  app = await openGame([]);
+}, 120_000);
+beforeEach(() => {
+  vi.spyOn(inside(app).pipeline, 'render').mockImplementation(() => {});
+});
+afterEach(() => {
+  friend.leave();
+  app.room.leave();
+  app.menu.show('main');
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+afterAll(() => {
+  closeGame(app);
+  vi.restoreAllMocks();
+  localStorage.clear();
+}, 120_000);
+
+const screen = (): string | undefined => (app.menu.visible ? document.querySelector<HTMLElement>('.mn')!.dataset.screen : undefined);
+const room = () => app.room.view()!.room!;
+const mine = () => room().race?.runners.find((r) => r.id === ME.id);
+
+/** 화면을 그리며 ms를 보낸다. */
+async function play(ms: number): Promise<void> {
+  for (let t = 0; t < ms; t += FRAME) {
+    await pass(FRAME);
+    inside(app).frame(performance.now());
+  }
+}
+/** 친구와 출발해 1초를 달렸다. */
+async function race(): Promise<void> {
+  ({ server, friend } = await meet(app));
+  app.room.on((news) => { if (news.t === 'go') raceInGame(app, news.race); });
+  app.room.send({ t: 'start', without: [] });
+  await play(1000);
+  const { goAt } = room().race!;
+  await play(goAt - app.room.client!.time.now() + 1000);
+  expect(app.game.underway).toBe(true);
+}
+/** 시각도 시험의 시계를 따른다. 진짜 키처럼 문서 안에서 올라온다(창에 바로 쏘면 창의 캡처 단계가 먼저 돌지 않는다). */
+function esc(): void {
+  for (const type of ['keydown', 'keyup']) {
+    const e = new KeyboardEvent(type, { code: 'Escape', bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'timeStamp', { value: performance.now() });
+    document.body.dispatchEvent(e);
+  }
+}
+const asksToLeave = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+describe('달리는 동안', { timeout: 120_000 }, () => {
+  it('Esc 두 번이면 포기하고 대기실에서 기다린다. 친구는 계속 달리고, 내 줄은 달리는 사람이 아니다', async () => {
+    await race();
+    esc();
+    await play(1000);
+    expect([app.menu.visible, app.game.racing]).toEqual([false, true]);
+    esc();
+    await play(500);
+    expect([screen(), app.game.inMenu]).toEqual(['room', true]);
+    expect([mine()!.out, room().phase]).toEqual([true, 'race']);
+    expect(asksToLeave()).toBe(false);
+    await play(2000);
+    expect(screen()).toBe('room');
+    friend.send({ t: 'stop', distance: 100 });
+    await play(12_000);
+    expect([room().phase, screen()]).toEqual(['lobby', 'room']);
+  });
+
+  it('판이 끝나 방이 대기실로 돌아가면 함께 돌아간다', async () => {
+    await race();
+    app.game.room!.stop();
+    friend.send({ t: 'stop', distance: 100 });
+    await play(1000);
+    expect([room().phase, app.menu.visible]).toEqual(['results', false]);
+    await play(10_000);
+    expect([room().phase, screen()]).toEqual(['lobby', 'room']);
+  });
+
+  // 전체 화면이 꺼진 시각이 남아, 시계가 처음으로 돌아가는 다음 시험의 Esc까지 삼킨다: Esc를 쓰는 시험 가운데 마지막이어야 한다
+  it('Esc도, 창을 떠나는 것도, 브라우저가 전체 화면을 끄는 것도 일시정지가 아니다. 전체 화면을 끈 Esc는 포기로 세지 않는다', async () => {
+    await race();
+    const keys = (app.game as unknown as { keyboard: KeyboardInput }).keyboard;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' }));
+    window.dispatchEvent(new Event('blur'));
+    expect(keys.isDown('throttle'), '누르던 키가 풀린다').toBe(false);
+    window.dispatchEvent(new Event('focus'));
+    app.fullscreen.dispatchEvent(new Event('browserexit'));
+    expect([app.menu.visible, asksToLeave()]).toEqual([false, true]);
+
+    // 사파리 · 파이어폭스: Esc가 전체 화면을 끈다. 그 Esc는 오지 않거나, 먼저 오거나, 뒤따라 온다
+    const asking = (): number | undefined => app.game.quitAsk.left(performance.now());
+    let full: Element | null = null;
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => full });
+    const fullscreen = (on: boolean): void => {
+      full = on ? document.documentElement : null;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    };
+    fullscreen(true);
+    esc();
+    await play(FRAME);
+    expect(asking()).toBeGreaterThan(0.9);
+    fullscreen(false);
+    expect(asking(), '먼저 온 Esc').toBeUndefined();
+    esc();
+    await play(1000);
+    expect(asking(), '뒤따라 온 Esc').toBeUndefined();
+    delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+    esc();
+    await play(FRAME);
+    expect(asking()).toBeGreaterThan(0.9);
+    await play(4000);
+    expect([app.menu.visible, app.game.racing, mine()!.out]).toEqual([false, true, false]);
+  });
+});
+
+describe('방이 끝나거나 끊긴다', { timeout: 120_000 }, () => {
+  it.each([['kicked', '내보냈습니다'], ['idle', '닫혔습니다'], ['replaced', '같은 계정으로 들어왔습니다']] as const)('%s: 달리던 판을 접고 까닭을 보인다', async (why, words) => {
+    await race();
+    server.close(ME.id, CLOSE[why]);
+    await play(500);
+    expect([screen(), app.game.racing, app.game.inMenu]).toEqual(['friends', false, true]);
+    expect(document.querySelector('.mn')!.textContent!.replaceAll('\u00a0', ' ')).toContain(words);
+  });
+
+  it('로그아웃: 판을 접고 까닭을 보인다', async () => {
+    const { nickname, id } = ME;
+    await race();
+    app.account.clear();
+    await play(100);
+    expect([screen(), app.game.racing]).toEqual(['friends', false]);
+    expect(document.querySelector('.mn')!.textContent).toContain('로그아웃');
+    app.account.set({ nickname, id });
+  });
+
+  it('끊겨도 계속 달린다. 다시 이어지면 그대로 이 판이고, 끝내 잇지 못하면 대기실에서 「다시 연결」이며 그만둔 것은 이어진 뒤에 닿는다', { timeout: 240_000 }, async () => {
+    await race();
+    const session = app.game.room!;
+    server.net(ME.id, false);
+    await play(4000);
+    expect([app.room.view()!.link.at, app.game.racing]).toEqual(['again', true]);
+    server.net(ME.id, true);
+    await play(9000);
+    expect([app.room.view()!.link.at, app.game.room === session]).toEqual(['on', true]);
+    expect(room().seats.find((s) => s.id === ME.id)!.lost).toBe(false);
+
+    server.net(ME.id, false);
+    for (let k = 0; k < 400 && app.game.racing; k++) await play(1000);
+    expect([screen(), app.room.view()!.link]).toEqual(['room', { at: 'off', why: 'offline' }]);
+    expect(document.querySelector('.mn')!.textContent).toContain('다시 연결');
+    expect(room().race!.runners.find((r) => r.id === FRIEND.id)!.out).toBe(false);
+    server.net(ME.id, true);
+    app.room.retry();
+    await play(2000);
+    expect([app.room.view()!.link.at, mine()?.out ?? '판이 끝났다']).toEqual(['on', true]);
+    expect(screen()).toBe('room');
+  });
+});

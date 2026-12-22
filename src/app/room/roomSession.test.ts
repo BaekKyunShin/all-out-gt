@@ -274,6 +274,21 @@ describe('RoomSession — 틱', () => {
     expect(pc.session.drawTick).toBeCloseTo(599.5, 3);
   });
 
+  it('화면 한 장의 일을 늦게 시작해도 그 화면의 시각에 있을 자리를 낸다. 신호등도 그 시각에 꺼진다', () => {
+    const steady = new Pc(), jerky = new Pc();
+    for (let k = -30; k < 300; k++) {
+      const late = [0, 9, 3, 14][k & 3]!;
+      steady.now = at(k * 2 + 0.5);
+      jerky.now = steady.now + late;
+      const a = { ...steady.session.update(gas) }, b = { ...jerky.session.update(gas, undefined, late) };
+      expect(b.steps).toBe(a.steps);
+      expect(b.alpha).toBeCloseTo(a.alpha, 5);
+      expect(jerky.session.drawTick).toBeCloseTo(steady.session.drawTick, 5);
+      expect(jerky.session.race.lightsOn).toBe(steady.session.race.lightsOn);
+    }
+    expect(bits(jerky.car)).toEqual(bits(steady.car));
+  });
+
   it('트랙 복귀는 다음 틱에 하고 그 뒤의 표본에 표시한다. 출발 전에 누른 것은 듣지 않는다', () => {
     const pc = new Pc();
     const grid = pc.car.q.lateral;

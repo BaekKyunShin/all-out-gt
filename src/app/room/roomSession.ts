@@ -71,6 +71,8 @@ export interface RoomFrame {
   alpha: number;
   /** 크게 따라잡았다(창을 떠나 있었다). */
   idle: boolean;
+  /** 30초 넘게 밀려 방금 그만두었다. */
+  lost: boolean;
   /** 트랙 복귀를 했다. idle과 함께, 카메라를 새 자리에 바로 붙일 때다. */
   recovered: boolean;
   /** 확정된 드리프트 점수(부스트는 이미 채웠다). */
@@ -91,6 +93,8 @@ export interface RoomRunner extends OrderRunner, Pick<RunnerView, 'id' | 'nick' 
  * 화면 · 소리 · 저장은 모른다. 판마다 새로 만들고 끝나면 dispose한다.
  */
 export class RoomSession {
+  /** 이 판의 출발 신호(서버 시각). 방의 어느 판인지는 이것으로 가른다. */
+  readonly goAt: number;
   readonly race: RaceSession;
   readonly pack = new CarPack();
   readonly drift = new DriftScore();
@@ -105,13 +109,12 @@ export class RoomSession {
   ticks = 0;
   private readonly deps: RoomSessionDeps;
   private readonly env: VehicleEnv;
-  private readonly goAt: number;
   /** 신호등이 켜지기 시작해 꺼질 때까지(초). */
   private readonly countdown: number;
   private readonly sender: PoseSender;
   private readonly entrant: Entrant;
   private readonly input = emptyInput();
-  private readonly frame: RoomFrame = { steps: 0, alpha: 0, idle: false, recovered: false, banked: 0 };
+  private readonly frame: RoomFrame = { steps: 0, alpha: 0, idle: false, lost: false, recovered: false, banked: 0 };
   private readonly unhear: () => void;
   /** 이번 프레임의 방 시계(tickAt). */
   private now = -Infinity;
@@ -163,12 +166,15 @@ export class RoomSession {
     });
   }
 
-  /** 매 프레임. input = 지금 누르고 있는 조작. */
-  update(input: DriverInput, on?: RoomEvents): RoomFrame {
+  /**
+   * 매 프레임. input = 지금 누르고 있는 조작.
+   * late = 이 화면의 일을 늦게 시작한 만큼(ms): 바쁜 PC에서는 화면마다 달라, 시작한 순간의 시계로 그리면 차가 고르게 나아가지 못하고 떨린다.
+   */
+  update(input: DriverInput, on?: RoomEvents, late = 0): RoomFrame {
     const { deps: { client, ai }, frame, pack, race } = this;
-    const serverNow = client.time.now();
+    const serverNow = client.time.now() - late;
     const { steps, alpha, idle, lost } = clockStep(serverNow, this.goAt, this.ticks);
-    Object.assign(frame, { steps, alpha, idle, recovered: false, banked: 0 });
+    Object.assign(frame, { steps, alpha, idle, lost: lost && this.status === 'driving', recovered: false, banked: 0 });
     this.now = this.tickAt(serverNow);
     if (this.ticks === 0) race.lightsOn = this.lightsAt(-this.now * SIM_STEP);
     if (lost) this.stop();

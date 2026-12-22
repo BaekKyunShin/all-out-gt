@@ -18,6 +18,7 @@ import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
 import { lobbyAi } from './room/lobbyAi';
+import { raceGone } from './room/raceGone';
 import { RoomLink } from './room/roomLink';
 import { roomToReturn, watchRoom } from './room/roomPage';
 import { linkSettings } from './settingsLink';
@@ -359,7 +360,7 @@ export class App {
         this.startSync();
       },
       resume: () => this.game.setPaused(false),
-      canPause: () => this.game.racing,
+      canPause: () => this.game.racing && !this.game.room,
       pause: () => this.game.setPaused(true),
       stage: (screen) => this.game.setMenuStage(screen),
       previewConditions: (timeOfDay, weather) => this.game.previewConditions(timeOfDay, weather),
@@ -446,15 +447,34 @@ export class App {
     // 출발 전 품질 안내: 물어볼 수 있는 실행이면 메뉴 배경에서 성능을 잰다(화면 주기는 첫 화면 가림막 아래에서).
     if (this.params.perfCheck === 'auto' && mayAsk(this.adviceGate())) this.game.measurePerformance();
     // 탭을 떠나거나 창이 포커스를 잃거나 브라우저가 전체 화면을 끄면(사파리·파이어폭스의 Esc) 자동 일시정지,
-    // 달리는 중에 페이지를 떠나려 하면 확인(자동 주행·배속 시험은 제외).
+    // 달리는 중에 페이지를 떠나려 하면 확인(자동 주행·배속 시험은 제외). 친구 방의 판은 멈추지 않고 이어진다.
     const automated = params.autopilot || params.timeScale > 1;
     watchPage(document, window, {
-      state: () => ({ racing: this.game.racing, underway: this.game.underway, menuOpen: this.menu.visible, automated }),
+      state: () => ({ racing: this.game.racing, underway: this.game.underway, menuOpen: this.menu.visible, automated, room: this.game.room !== undefined }),
       pause: () => {
         this.game.setPaused(true);
         this.menu.show('pause');
       },
+      presence: (at) => this.game.setPresence(at),
     }, this.fullscreen);
+    // 전체 화면을 끈 Esc는 레이스 포기의 첫 번째가 아니다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다).
+    this.fullscreen.addEventListener('browserexit', () => this.game.quitAsk.cancel());
+    this.game.onRoomQuit = () => this.leaveRoomRace();
+    this.room.subscribe((view) => {
+      const race = this.game.room;
+      if (race && raceGone(view, race.goAt)) this.leaveRoomRace();
+    });
+  }
+
+  /**
+   * 친구 방의 판을 떠나 방 화면으로 간다: 방이 있으면 대기실, 끝났으면 그 까닭(메뉴가 고른다).
+   * 아직 달리는 중이었으면 그만둔 것으로 방에 알린다 — 끊겨 있으면 다시 이어질 때 닿는다.
+   */
+  private leaveRoomRace(): void {
+    this.game.room?.stop();
+    this.game.showMenu();
+    this.writer.flush();
+    this.menu.show('room');
   }
 
   /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */

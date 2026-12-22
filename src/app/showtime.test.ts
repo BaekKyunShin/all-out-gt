@@ -301,6 +301,15 @@ describe('조작 안내', () => {
     expect(hintLayout({ ...base, manual: true })).toBe('big');
   });
 
+  it('친구 방: 신호등 앞에서도 아래 자리에 둔다 — 가운데는 옆에 선 친구들의 이름표 자리다', () => {
+    const room = { ...base, room: true };
+    expect(hintLayout(room)).toBe('normal');
+    expect(hintLayout({ ...room, manual: true })).toBe('normal');
+    expect(hintLayout({ ...room, manual: false })).toBe('off');
+    expect(hintLayout({ ...room, phase: 'race', sinceGo: 9.9 })).toBe('normal');
+    expect(hintLayout({ ...room, phase: 'race', sinceGo: 10.05 })).toBe('off');
+  });
+
   it('조용한 판(기록 도전 다시 시작): 큰 안내 없이 끔, H로 켠 값은 따른다', () => {
     expect(hintLayout({ phase: 'grid', sinceGo: 0, quiet: true })).toBe('off');
     expect(hintLayout({ phase: 'race', sinceGo: 1, quiet: true })).toBe('off');
