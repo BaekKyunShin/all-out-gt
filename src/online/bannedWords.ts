@@ -55,8 +55,8 @@ export const CURSE_TOKENS: readonly string[] = [
   '시바', '씨바', '니거', '메갈', '짱개', '짱깨', '니미', '나치',
 ];
 
-/** 예약어: 낱말 전체일 때만. */
-const RESERVED_TOKENS: readonly string[] = ['gm', 'allout'];
+/** 예약어: 낱말 전체일 때만. 「방장」은 친구 방의 명단과 채팅에서 방장 표시로 읽힌다(주방장은 된다). */
+const RESERVED_TOKENS: readonly string[] = ['gm', 'allout', '방장'];
 
 /** 이름에서 낱말 전체일 때만 막는다. */
 export const BANNED_TOKENS: readonly string[] = [...CURSE_TOKENS, ...RESERVED_TOKENS];
