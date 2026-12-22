@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** 개발·시험에서만 쓰는 서버 파일(개발 전용 소금 · 비밀값도 여기 있다). */
-const DEV_ONLY = ['db/memory.ts', 'devApi.ts', 'devEntry.ts', 'devRoom.ts'].map((f) => join('server', ...f.split('/')));
+const DEV_ONLY = ['db/memory.ts', 'devApi.ts', 'devEntry.ts', 'devRoom.ts', 'roomBots.ts'].map((f) => join('server', ...f.split('/')));
 
 /** dir 아래(하위 폴더까지) 소스 파일 전부 — 시험 파일 포함. */
 const sources = (dir: string): string[] =>
