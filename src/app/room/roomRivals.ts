@@ -19,8 +19,13 @@ const OPACITY = 1.6;
 const DAY_TAIL = 0.35;
 /** 내 차와 겹쳐도 이만큼은 남긴다. 다 숨기면 소식이 끊긴 것과 같아 보인다. */
 const OVERLAP_FLOOR = 0.3;
-/** 추적 카메라가 내 차 뒤로 떨어진 만큼(m). 그 사이에 든 차는 내 차 위에 그려지므로 겹친 것과 같이 다룬다. */
-const BEHIND = 4;
+/**
+ * 내 차와 카메라 사이로 넘어온 차는 내 차 위에 그려져, 그 미등이 내 차의 미등이나 경고로 읽힌다. 꽁무니가 내 차 꽁무니에 TAIL_NEAR(m) 앞까지 오면
+ * 미등이 꺼지기 시작해 나란해지면 꺼져 있고, 거기서 뒤로 BETWEEN_FULL(m)까지 몸도 BETWEEN_SIGHT만 남는다. 먼 추적 카메라(9.5m 뒤)를 지나면 원래대로 돌아온다.
+ */
+const TAIL_NEAR = 1.5, BETWEEN_FULL = 2, BETWEEN_SIGHT = 0.15, BETWEEN_END = 9, BETWEEN_GONE = 12;
+/** 옆으로 맞닿는 거리의 이 배수를 벗어나면 옆 차로의 차다. */
+const BESIDE = 1.6;
 /** 카메라에서 NEAR(m)까지는 NEAR_FADE로 옅고 FAR부터 다 보인다: 출발할 때 옆에 선 차가 화면을 덮지 않게. */
 const NEAR = 7, FAR = 17, NEAR_FADE = 0.5;
 
@@ -75,6 +80,13 @@ interface Racing extends RoomRival {
   /** 앞 프레임의 트랙 index(holdInWalls). */
   hint: number;
   ready: boolean;
+}
+
+/** 놓인 자리와 방향. */
+interface Placed {
+  x: number;
+  z: number;
+  yaw: number;
 }
 
 const specOf = (carId: string): CarSpec => carById(carId) ?? CARS[0]!;
@@ -148,14 +160,17 @@ export class RoomRivals {
   }
 
   /** 매 프레임. tick = 그릴 틱(RoomSession.drawTick), me = 화면의 내 차, dt = 바퀴를 굴릴 시간(초). */
-  update(tick: number, me: { x: number; z: number; yaw: number }, camera: Vector3, dt: number): void {
+  update(tick: number, me: Placed, camera: Vector3, dt: number): void {
     for (const car of this.racing) {
       const { pose, log } = car;
       log.poseAt(tick, pose);
       car.hint = holdInWalls(this.track, pose, car.half, car.hint);
       car.fade = log.fadeAt(tick);
       car.distance = Math.hypot(pose.x - camera.x, pose.y - camera.y, pose.z - camera.z);
-      if (car.ready) car.body.update(pose, camera, dt, car.fade * this.sight(car, me));
+      if (!car.ready) continue;
+      const over = this.over(car, me), behind = -this.lead(car, me);
+      const sight = this.sight(car, me, over * smoothstep(0, BETWEEN_FULL, behind));
+      car.body.update(pose, camera, dt, car.fade * sight, 1 - over * (1 - smoothstep(0, TAIL_NEAR, -behind)));
     }
   }
 
@@ -193,12 +208,23 @@ export class RoomRivals {
     this.spares = [];
   }
 
-  /** 내 차를 가리는 만큼 옅게(0~1). */
-  private sight({ pose, spec: { dims }, distance }: RoomRival, me: { x: number; z: number; yaw: number }): number {
-    const dx = pose.x - me.x, dz = pose.z - me.z;
-    const behind = dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw) < 0;
-    const apart = overlapFade(dx, dz, me.yaw, (this.mine.length + dims.length) / 2 + (behind ? BEHIND : 0), (this.mine.width + dims.width) / 2);
-    return (OVERLAP_FLOOR + (1 - OVERLAP_FLOOR) * apart) * (NEAR_FADE + (1 - NEAR_FADE) * smoothstep(NEAR, FAR, distance));
+  /** 꽁무니가 내 차 꽁무니보다 앞선 거리(m, 뒤면 음수). */
+  private lead({ pose, spec: { dims } }: RoomRival, me: Placed): number {
+    return (pose.x - me.x) * Math.sin(me.yaw) + (pose.z - me.z) * Math.cos(me.yaw) + (this.mine.length - dims.length) / 2;
+  }
+
+  /** 내 차와 같은 줄에 있나(0~1). 옆 차로로 벗어나거나 카메라보다 뒤로 가면 0. */
+  private over(car: RoomRival, me: Placed): number {
+    const { pose, spec: { dims } } = car;
+    const beside = Math.abs((pose.x - me.x) * Math.cos(me.yaw) - (pose.z - me.z) * Math.sin(me.yaw)) / ((this.mine.width + dims.width) / 2);
+    return (1 - smoothstep(1, BESIDE, beside)) * (1 - smoothstep(BETWEEN_END, BETWEEN_GONE, -this.lead(car, me)));
+  }
+
+  /** 내 차를 가리는 만큼 옅게(0~1). between = 내 차와 카메라 사이로 넘어온 정도. */
+  private sight({ pose, spec: { dims }, distance }: RoomRival, me: Placed, between: number): number {
+    const apart = overlapFade(pose.x - me.x, pose.z - me.z, me.yaw, (this.mine.length + dims.length) / 2, (this.mine.width + dims.width) / 2);
+    const own = OVERLAP_FLOOR + (1 - OVERLAP_FLOOR) * apart;
+    return (own + (BETWEEN_SIGHT - own) * between) * (NEAR_FADE + (1 - NEAR_FADE) * smoothstep(NEAR, FAR, distance));
   }
 
   private fetch(friend: FriendCar): Promise<void> {

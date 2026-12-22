@@ -515,9 +515,9 @@ export class GhostCar {
 
   /**
    * 기록의 자세로 놓는다. camera: 카메라 위치(가까우면 흐려진다), dt: 바퀴를 굴릴 시간(s),
-   * fade: 기록이 끝나거나 소식이 끊긴 만큼의 배수(`GhostPlayback.fadeAt` 등, 0이면 숨는다).
+   * fade: 기록이 끝나거나 소식이 끊긴 만큼의 배수(`GhostPlayback.fadeAt` 등, 0이면 숨는다), tail: 뒤 램프(미등 · 브레이크등) 빛의 배수.
    */
-  update(pose: GhostPose, camera: Vector3, dt: number, fade = 1): void {
+  update(pose: GhostPose, camera: Vector3, dt: number, fade = 1, tail = 1): void {
     const model = this.model;
     if (!model) return;
     const root = model.root;
@@ -543,7 +543,7 @@ export class GhostCar {
     const lv = lampLevels({ headlights: this.headlights, brake: pose.brake ? 1 : 0, drl: 1 });
     const u = this.color.uniforms;
     u['uLampHead']!.value = lv.head;
-    u['uLampTail']!.value = lv.tail;
+    u['uLampTail']!.value = lv.tail * tail;
     const f = fade > 0 ? Math.min(1, fade) : 0;
     const opacity = GHOST_OPACITY * this.dress.opacity * ghostFade(camera.distanceTo(root.position)) * f;
     u['uOpacity']!.value = opacity;
@@ -581,7 +581,7 @@ export async function fetchGhostModel(spec: CarSpec, devModel: boolean): Promise
 
 /**
  * 반투명한 차의 기본 모델 받기: fetchGhostModel과 같되, 못 받으면 직접 만든 차로 대신한다.
- * Game은 받는 순서(플레이어 차 먼저)를 지키려고 이것을 상대 차 받기 문(LoadGate)에 넣어 쓴다.
+ * 기록 도전의 차가 쓴다(친구 방은 못 받은 것을 알아야 다시 받으므로 fetchGhostModel). Game은 받는 순서(플레이어 차 먼저)를 지키려고 상대 차 받기 문(LoadGate)에 넣어 쓴다.
  */
 export async function loadGhostModel(spec: CarSpec, devModel: boolean): Promise<CarModel> {
   try {

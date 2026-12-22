@@ -407,6 +407,9 @@ describe('GhostCar(반투명한 차)', () => {
     ghost.update(pose, cam, 1 / 60);
     expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 0, brake: 1, drl: 1 }).tail, 6);
     expect(u['uLampTail']!.value).toBeGreaterThan(8);
+    ghost.update(pose, cam, 1 / 60, 1, 0);
+    expect(u['uLampTail']!.value, '미등을 끄라고 하면 브레이크등까지').toBe(0);
+    expect(u['uOpacity']!.value, '몸은 그대로').toBeCloseTo(GHOST_OPACITY, 6);
     pose.brake = false;
     ghost.headlights = 1;
     ghost.update(pose, cam, 1 / 60);

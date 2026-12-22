@@ -26,7 +26,7 @@ const DAY: Conditions = { time: 'day', weather: 'clear', headlights: false } as 
 class FakeBody implements RivalBody {
   root: Object3D | undefined;
   look: GhostLook;
-  drawn: { pose: GhostPose; fade: number } | undefined;
+  drawn: { pose: GhostPose; fade: number; tail: number } | undefined;
   spec: CarSpec | undefined;
   conditions: unknown;
   disposed = false;
@@ -59,9 +59,9 @@ class FakeBody implements RivalBody {
     this.conditions = c;
   }
 
-  update(pose: GhostPose, _camera: Vector3, _dt: number, fade = 1): void {
+  update(pose: GhostPose, _camera: Vector3, _dt: number, fade = 1, tail = 1): void {
     if (!this.root) return;
-    this.drawn = { pose: { ...pose }, fade };
+    this.drawn = { pose: { ...pose }, fade, tail };
     this.root.visible = this.shown && fade > 0;
   }
 
@@ -240,7 +240,45 @@ describe('RoomRivals — 매 프레임', () => {
     expect(await at(5, 0)).toBeCloseTo(1, 2);
     // 바로 뒤 5m는 내 차와 카메라 사이다 — 내 차 위에 그려진다.
     expect(await at(-5, 0)).toBeLessThan(0.7);
-    expect(await at(-9.5, 0)).toBeCloseTo(1, 2);
+    // 먼 추적 카메라(9.5m 뒤)보다도 뒤면 가리는 것이 없다.
+    expect(await at(-12.5, 0)).toBeCloseTo(1, 2);
+  });
+
+  it('내 차와 카메라 사이로 넘어온 차는 더 옅고 미등이 꺼진다. 앞에서 겹치거나 옆 차로에 있으면 그대로다', async () => {
+    const at = async (spot: [along: number, side: number]): Promise<{ fade: number; tail: number }> => {
+      const { me, draw, bodyOf } = await racing(2, spot);
+      draw(8, me, FAR);
+      return bodyOf(1).drawn!;
+    };
+    for (const spot of [[4, 0], [2, 0], [0, 3.6], [-4, 3.6], [-4, -3.6]] as [number, number][]) expect((await at(spot)).tail, `${spot}`).toBeCloseTo(1, 6);
+    expect((await at([1, 0])).fade).toBeCloseTo(0.3, 2);
+    // 두 차의 꽁무니가 나란해지면 그 미등이 내 차 위에 그려진다: 몸이 옅어지기 전에 미등부터 꺼져 있다.
+    expect((await at([-0.2, 0.3])).tail).toBe(0);
+    for (const spot of [[-3, 0], [-4.5, 0.5], [-6, -0.5]] as [number, number][]) {
+      const { fade, tail } = await at(spot);
+      expect(tail, `${spot}`).toBe(0);
+      expect(fade, `${spot}`).toBeLessThan(0.2);
+    }
+  });
+
+  it('다시 앞으로 나가는 동안 미등과 몸이 끊기지 않고 돌아온다', async () => {
+    const { rivals, me: { yaw }, draw, bodyOf } = await racing(2);
+    draw(0);
+    const { x, z } = rivals.cars[0]!.pose;
+    /** 친구 차를 내 차보다 along만큼 앞에 둔다(나를 옮긴다). */
+    const at = (along: number): { fade: number; tail: number } => {
+      draw(0, { x: x - Math.sin(yaw) * along, z: z - Math.cos(yaw) * along, yaw }, FAR);
+      return bodyOf(1).drawn!;
+    };
+    let last = at(-7);
+    expect(last.tail).toBe(0);
+    for (let along = -6.9; along < 3; along += 0.1) {
+      const now = at(along);
+      expect(Math.abs(now.tail - last.tail), `${along.toFixed(1)}m`).toBeLessThan(0.12);
+      expect(Math.abs(now.fade - last.fade), `${along.toFixed(1)}m`).toBeLessThan(0.06);
+      last = now;
+    }
+    expect(last.tail).toBe(1);
   });
 
   it('카메라에 가까운 차는 옅다: 7m까지 절반, 17m부터 다 보인다', async () => {
