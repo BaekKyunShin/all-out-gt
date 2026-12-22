@@ -4,7 +4,7 @@ import { isMac } from '../kit/platform';
 import { classCapOf } from './classLimit';
 import type { MenuRoom } from './menuRoom';
 import { lobbyView, type AiRacer, type Lobby, type LobbyFocus, type LobbyUi, type LobbyView } from './roomModel';
-import { canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, stood, type LobbyAct, type Pressed } from './roomPress';
+import { arrived, canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, stood, type LobbyAct, type Pressed } from './roomPress';
 
 /** 방의 AI들을 뽑는다(MenuOnline.roomAi). */
 type AiOf = (room: RoomView) => readonly AiRacer[];
@@ -52,6 +52,11 @@ export class RoomDesk {
   nextChange(): number | null {
     const now = Date.now(), at = nextChange(this.ui, now);
     return at === null ? null : at - now;
+  }
+
+  /** 대기실 화면이 섰다(그리기 전에 부른다). */
+  arrived(): void {
+    this.ui = arrived(this.ui, Date.now());
   }
 
   focus(key: LobbyFocus): void {

@@ -4,7 +4,7 @@ import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol'
 import { classCapOf, classesUpTo } from './classLimit';
 import type { ChatLine } from './roomChat';
 import { LOBBY_START, lobbyView, type Lobby, type LobbyFocus, type LobbyUi } from './roomModel';
-import { canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
+import { arrived, canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
 
 /** 대기실에서 누르는 일: 두 번 누르기 · 잘못 누르기 막기 · 사람을 따라가는 포커스. */
 
@@ -369,15 +369,40 @@ describe('초대', () => {
 describe('나가기 · 채팅 · 다른 화면', () => {
   const room = roomOf([HOST, TURTLE, MINSU]);
 
-  it('Esc 두 번이면 나간다(첫 번 뒤 0.5초 안은 무시, 3초가 지나면 처음부터)', () => {
+  it('Esc 두 번이면 나간다(3초가 지나면 처음부터)', () => {
     const d = new Desk(room);
     expect(d.esc()).toBeNull();
     expect(d.view.asking).toBe(true);
-    expect(d.wait(499).esc()).toBeNull();
-    expect(d.wait(1).esc()).toEqual({ t: 'leave' });
+    expect(d.wait(500).esc()).toEqual({ t: 'leave' });
     d.wait(1000).esc();
     expect(d.wait(3000).esc()).toBeNull();
     expect(d.view.asking).toBe(true);
+  });
+
+  it('Esc를 연달아 눌러도 나가지 않는다: 마지막 누름부터 0.5초가 지나야 다음 것을 듣고, 묻는 3초는 늘지 않는다', () => {
+    const d = new Desk(room);
+    for (let k = 0; k < 8; k++) expect(d.wait(k && 300).esc(), `${k}번째`).toBeNull();
+    expect(d.view.asking).toBe(true);
+    expect(d.wait(500).esc()).toEqual({ t: 'leave' });
+
+    const slow = new Desk(room);
+    slow.esc();
+    for (let k = 0; k < 9; k++) slow.wait(300).esc();
+    expect([slow.view.asking, slow.wait(300).view.asking]).toEqual([true, false]);
+  });
+
+  it('대기실 화면에 막 왔으면 0.5초는 Esc를 듣지 않는다: 레이스를 포기하던 연타가 방 나가기로 이어지지 않게. Enter는 듣는다', () => {
+    const d = new Desk(room);
+    d.ui = arrived(d.ui, d.now);
+    expect(d.wait(499).esc()).toBeNull();
+    expect(d.view.asking).toBe(false);
+    expect(d.wait(499).esc()).toBeNull();
+    expect(d.view.asking, '이어지는 연타').toBe(false);
+    d.wait(500).esc();
+    expect(d.view.asking).toBe(true);
+    const enter = new Desk(room);
+    enter.ui = arrived(enter.focus('car').ui, enter.now);
+    expect(enter.enter()).toEqual({ t: 'garage' });
   });
 
   it('나가기를 묻는 중에 다른 것을 누르거나 옮기면 풀린다. 확인은 하나뿐이다', () => {
@@ -388,6 +413,7 @@ describe('나가기 · 채팅 · 다른 화면', () => {
     d.focus('car');
     expect(d.view.asking).toBe(false);
     d.esc();
+    expect(d.view.asking, '옮긴 뒤의 Esc는 연타가 아니다').toBe(true);
     expect(d.enter()).toEqual({ t: 'garage' });
     expect(d.view.asking).toBe(false);
   });

@@ -169,6 +169,7 @@ export const room: ScreenRender = (ctx, root) => {
   };
   const esc = (): void => does(desk.esc());
 
+  desk.arrived();
   desk.scrolled(true); // 새로 그린 목록은 바닥에 있다
   const first = draw();
   barKey = promptsKey(first?.prompts ?? []);

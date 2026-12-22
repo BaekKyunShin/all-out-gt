@@ -37,7 +37,7 @@ const only = (ui: LobbyUi): Pressed => ({ ui, act: null });
 const send = (msg: RoomSay): LobbyAct => ({ t: 'send', msg });
 
 export function focusOn(ui: LobbyUi, focus: LobbyFocus): LobbyUi {
-  return focus === ui.focus ? ui : { ...ui, focus, armed: null, deafUntil: 0 };
+  return focus === ui.focus ? ui : { ...ui, focus, armed: null, deafUntil: 0, escUntil: 0 };
 }
 
 /** 주 버튼을 누르면 할 일(출발만은 방을 보고 정한다). */
@@ -52,6 +52,9 @@ const GO_ACTS: Readonly<Record<Exclude<GoAct, 'start'>, LobbyAct>> = {
 
 /** 방에 막 섰다. 들어가기 화면에서 저절로 옮겨 온 것이라 잠깐 듣지 않는다: 거기서 누르던 Enter가 「준비」를 누르지 않게. */
 export const stood = (now: number): LobbyUi => ({ ...LOBBY_START, deafUntil: now + DEAF_MS });
+
+/** 대기실 화면이 섰다: 앞 화면(레이스 · 차고)에서 누르던 Esc가 방 나가기로 이어지지 않게. */
+export const arrived = (ui: LobbyUi, now: number): LobbyUi => ({ ...ui, escUntil: now + DEAF_MS });
 
 /** 포커스한 것을 누른다(클릭이면 focusOn 다음에). */
 export function pressEnter(l: LobbyRoom, ui: LobbyUi, now: number): Pressed {
@@ -105,10 +108,11 @@ function twice(ui: LobbyUi, next: LobbyUi, key: NonNullable<LobbyUi['armed']>['k
   return now < ui.armed!.at + DEAF_MS ? only(ui) : { ui: next, act };
 }
 
-/** Esc: 채팅 칸이면 칸 밖으로, 아니면 방 나가기(두 번). */
+/** Esc: 채팅 칸이면 칸 밖으로, 아니면 방 나가기(두 번). 연타는 한 번으로 친다: 마지막 누름부터 0.5초가 지나야 다음 것을 듣는다(묻는 3초는 그대로). */
 export function pressEsc(ui: LobbyUi, now: number): Pressed {
   if (ui.focus === 'chat') return only(focusOn(ui, 'go'));
-  return twice(ui, { ...ui, armed: null }, 'leave', now, { t: 'leave' });
+  const next = { ...ui, escUntil: now + DEAF_MS };
+  return now < ui.escUntil ? only(next) : twice(ui, { ...next, armed: null }, 'leave', now, { t: 'leave' });
 }
 
 /** 복사한 결과. */

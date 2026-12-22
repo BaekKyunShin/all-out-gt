@@ -19,12 +19,20 @@ describe('QuitAsk — 레이스 포기를 되묻는다', () => {
     expect(ask.left(4000)).toBe(1);
   });
 
-  it('연타는 두 번째로 세지 않고, 물은 시간도 늘리지 않는다', () => {
+  it('연타는 두 번째로 세지 않고, 물은 시간도 늘리지 않는다: 마지막 누름부터 0.5초가 지나야 듣는다', () => {
     const ask = new QuitAsk();
     ask.press(1000);
     expect(ask.press(1499)).toBe(false);
     expect(ask.left(1750)).toBe(0.75);
-    expect(ask.press(1500)).toBe(true);
+    expect(ask.press(1998)).toBe(false);
+    expect(ask.press(2498)).toBe(true);
+  });
+
+  it('0.3초마다 끝없이 눌러도 포기가 아니다. 3초마다 새로 물을 뿐이고, 손을 떼었다 누르면 포기다', () => {
+    const ask = new QuitAsk();
+    for (let now = 1000; now <= 11_000; now += 300) expect(ask.press(now), `${now}`).toBe(false);
+    expect(ask.left(11_000)).toBeDefined();
+    expect(ask.press(11_400)).toBe(true);
   });
 
   it('거두면 처음부터 묻는다', () => {

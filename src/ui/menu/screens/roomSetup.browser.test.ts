@@ -131,6 +131,7 @@ describe('방장의 레이스 설정', () => {
     const was = structuredClone(m.save.data.last);
     await press('{ArrowRight}{ArrowDown}{ArrowRight}{ArrowDown}{ArrowRight}{ArrowDown}{ArrowRight}{ArrowDown}{ArrowRight}{Enter}');
     expect(m.save.data.last).toEqual(was);
+    b.later();
     await press('{Escape}');
     b.later();
     await press('{Escape}{Escape}');

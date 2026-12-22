@@ -76,6 +76,8 @@ export interface LobbyUi {
   readonly armed: { readonly key: 'go' | SeatKey | 'leave'; readonly at: number } | null;
   /** 이 시각까지 Enter를 듣지 않는다(누르려던 것이 방금 다른 것으로 바뀌었다). */
   readonly deafUntil: number;
+  /** 이 시각까지 Esc를 듣지 않는다(대기실 화면에 막 왔거나 방금 Esc를 눌렀다). */
+  readonly escUntil: number;
   /** 방금 바뀐 설정. */
   readonly changed: { readonly keys: readonly (keyof RoomConfig)[]; readonly until: number } | null;
   /** 준비했는데 방장이 설정을 바꿔 풀렸다. */
@@ -94,7 +96,7 @@ export interface LobbyUi {
 
 /** 처음 상태. 방에 새로 들어갈 때마다(다른 방이든 나갔다 온 방이든) 이것으로 되돌린다 — 지난 방의 까닭과 묻던 것이 남지 않게. 끊겼다 이은 것은 같은 방이라 두고 seeRoom에 맡긴다. */
 export const LOBBY_START: LobbyUi = {
-  focus: 'go', cutFrom: null, armed: null, deafUntil: 0, changed: null, reset: false, called: null, copiedUntil: 0, invited: false, copyFailed: false, limitedAt: null, readTo: null,
+  focus: 'go', cutFrom: null, armed: null, deafUntil: 0, escUntil: 0, changed: null, reset: false, called: null, copiedUntil: 0, invited: false, copyFailed: false, limitedAt: null, readTo: null,
 };
 
 /** 한 번 누른 확인이 저절로 풀리는 시간. */

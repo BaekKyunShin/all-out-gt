@@ -82,6 +82,26 @@ describe('달리는 동안', { timeout: 120_000 }, () => {
     expect([room().phase, screen()]).toEqual(['lobby', 'room']);
   });
 
+  it('Esc를 연달아 눌러도 레이스를 포기하지 않고, 포기하고 온 대기실에서도 방에서 나가지 않는다', async () => {
+    await race();
+    const mash = async (seconds: number): Promise<void> => {
+      for (let t = 0; t < seconds * 1000; t += 300) {
+        esc();
+        await play(300);
+      }
+    };
+    await mash(5);
+    expect([app.menu.visible, app.game.racing, mine()!.out]).toEqual([false, true, false]);
+    await play(3000);
+    esc();
+    await play(600);
+    esc();
+    await play(200);
+    expect([screen(), document.querySelector('.is-asking')]).toEqual(['room', null]);
+    await mash(5);
+    expect([screen(), app.room.view()?.link.at, mine()!.out]).toEqual(['room', 'on', true]);
+  });
+
   it('판이 끝나 방이 대기실로 돌아가면 함께 돌아간다', async () => {
     await race();
     app.game.room!.stop();

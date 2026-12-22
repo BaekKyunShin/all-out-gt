@@ -341,8 +341,11 @@ describe('나가기와 끊김', () => {
     b.later();
     await userEvent.click(btn('차 바꾸기'));
     await press('{Escape}{Escape}');
-    b.later();
-    await press('{Escape}');
+    expect(m.prompts(), '차고를 닫던 연타는 나가기를 묻지 않는다').toContain('나가기');
+    for (let k = 0; k < 2; k++) {
+      b.later();
+      await press('{Escape}');
+    }
     expect(m.screen()).toBe('friends');
     await press('{Escape}');
     expect(m.screen()).toBe('main');

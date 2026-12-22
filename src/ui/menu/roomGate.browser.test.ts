@@ -190,6 +190,7 @@ describe('방이 끝났을 때와 나갈 때(로그인한 사람)', () => {
   it('대기실에서 물러나면 방에서 나온다: 들어가기 화면을 거쳐 왔으면 그 화면, 링크로 왔어도 그렇다', async () => {
     openLink();
     await b.stand();
+    b.later();
     await press('{Escape}');
     b.later();
     await press('{Escape}');
@@ -328,6 +329,7 @@ describe('방 서버가 멈췄거나 느려도 다른 메뉴는 그대로다', (
     await b.stand();
     b.socket.shut();
     expect(b.why()).toBe('again');
+    b.later();
     await press('{Escape}');
     b.later();
     await press('{Escape}');
