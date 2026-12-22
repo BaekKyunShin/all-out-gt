@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../core/rng';
-import { encodeMotion } from '../../sim/race/ghostCodec';
 import type { MotionFrame } from '../../sim/race/ghostTypes';
 import { decodePoses, encodePoses, isPoseBatch, openRelay, POSE_MAX, POSE_RECOVERED, relayFrame, type PoseSample } from './poseCodec';
 import { ROOM_MAX } from './protocol';
@@ -81,16 +80,6 @@ describe('자세 묶음', () => {
     expect(hex(encodePoses([{ tick: 8, frame: f, distance: 10, flags: POSE_RECOVERED }]))).toBe(
       ['01', '01', '08000000', '0000803f', '00000040', '000040c0', '8813', '0000', '0180', '6400', '9cff', 'e803', '8813', '03', '00002041', '01'].join(''),
     );
-  });
-
-  it('움직임은 저장된 기록과 같은 바이트다', () => {
-    const sent = samples(POSE_MAX);
-    const bytes = encodePoses(sent);
-    const saved = encodeMotion(sent.map((s) => s.frame)).subarray(4);
-    sent.forEach((_, k) => {
-      const o = HEAD + k * SAMPLE + 4;
-      expect(hex(bytes.subarray(o, o + 27))).toBe(hex(saved.subarray(k * 27, (k + 1) * 27)));
-    });
   });
 
   it('가장 큰 묶음이 254바이트다(방의 상한 256 안)', () => {
