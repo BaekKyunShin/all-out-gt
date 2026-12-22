@@ -514,6 +514,43 @@ describe('살아 있는지 보기', () => {
     await b.pass(0);
     expect(b.link).toMatchObject({ at: 'again' });
   });
+
+  it('heardAt은 무엇이든 마지막으로 들은 때다: 이쪽이 멈춰 있던 것은 들은 것이 아니다', async () => {
+    const b = bench();
+    await b.enter();
+    expect(b.client.heardAt).toBe(b.now);
+    for (const hear of [() => b.socket.text('q'), () => b.socket.bytes(new Uint8Array([9]))]) {
+      await b.pass(3000);
+      expect(b.client.heardAt).toBe(b.now - 3000);
+      hear();
+      expect(b.client.heardAt).toBe(b.now);
+    }
+    const last = b.now;
+    b.stall(3_600_000);
+    await b.pass(1);
+    expect(b.client.heardAt).toBe(last);
+  });
+
+  it('ping()은 바로 물어보되 박자는 그대로다. 열려 있지 않으면 아무 일도 없다', async () => {
+    const b = bench();
+    b.client.ping();
+    await settle();
+    b.client.ping();
+    expect(b.socket.pings).toBe(0);
+    b.welcome();
+    await b.pass(9000);
+    b.client.ping();
+    expect(b.socket.pings).toBe(2);
+    await b.pass(999);
+    expect(b.socket.pings).toBe(2);
+    await b.pass(1);
+    expect(b.socket.pings).toBe(3);
+    await b.pass(14_999);
+    expect(b.link).toStrictEqual({ at: 'on' });
+    await b.pass(1);
+    expect(b.link).toMatchObject({ at: 'again' }); // 물어본 것이 끊긴 것으로 칠 때를 미루지도 않는다
+    b.client.ping();
+  });
 });
 
 describe('화면이 읽는 것', () => {

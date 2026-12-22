@@ -122,6 +122,8 @@ const WHY_OF_API: Partial<Record<ApiFailure, RoomEnd>> = { auth: 'login', accoun
 export class RoomClient {
   /** 서버 시각(화면과 주행이 now()로 읽는다). */
   readonly time: ServerTime;
+  /** 서버에서 무엇이든(핑의 답 · 자세까지) 마지막으로 들은 때(내 시계). 주행이 친구가 조용한 것과 내가 끊긴 것을 가린다. 밖에서는 읽기만 한다. */
+  heardAt = 0;
   private readonly deps: RoomClientDeps;
   private readonly carry: CarryOver;
   private current: RoomState = { link: { at: 'entering' }, you: null, room: null };
@@ -232,6 +234,11 @@ export class RoomClient {
       return;
     }
     this.connect();
+  }
+
+  /** 이어져 있는지 지금 물어본다(답이 오면 heardAt이 바뀐다). 핑의 박자와 끊긴 것으로 칠 때는 그대로다. */
+  ping(): void {
+    if (this.socket?.readyState === OPEN) this.socket.send(PING);
   }
 
   /** 방에서 나간다. 그 뒤로는 아무 일도 알리지 않는다. */
@@ -438,7 +445,8 @@ export class RoomClient {
   // ── 살아 있는지 보기 ──
 
   private alive(): void {
-    this.deadAt = this.deps.now() + SILENT_MS;
+    this.heardAt = this.deps.now();
+    this.deadAt = this.heardAt + SILENT_MS;
     this.checking = false;
   }
 
@@ -454,7 +462,7 @@ export class RoomClient {
       this.checking = true;
       this.deadAt = now + ANSWER_MS;
     } else if (now >= this.deadAt) return this.lose();
-    if (this.socket?.readyState === OPEN) this.socket.send(PING);
+    this.ping();
     this.beatIn(Math.min(PING_MS, this.deadAt - now));
   }
 
