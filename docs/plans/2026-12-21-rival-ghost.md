@@ -2,7 +2,7 @@
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
 
-> **현재 상태 (2026-12-22)** — **5.4까지 끝, 다음 5.5 PR·병합 → 5.6 배포**(사용자가 PR·병합·main CI 확인·`git pull`·배포까지 승인 — 2026-12-22). 작업마다 구현 서브에이전트 + 검토 서브에이전트로 진행한다. 브랜치 `feat/rival-ghost`(워크트리 `.claude/worktrees/rival-ghost`). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
+> **현재 상태 (2026-12-22)** — **모두 끝** — 5.5 PR #27(CI 통과)로 병합(`3d7fafa`)하고 2026-12-22 공개 주소에 배포했다(5.6, 사용자 승인 — main CI 통과 · 메인 체크아웃 `git pull` · 공개 주소 랜딩·게임·API 확인). 작업마다 구현 서브에이전트 + 검토 서브에이전트로 진행한다. 브랜치 `feat/rival-ghost`(워크트리 `.claude/worktrees/rival-ghost`). 끝난 작업과 계획에서 달라진 점은 이 메모에 차례로 적는다 — **이 메모가 본문보다 우선**.
 >
 > **1부 서버 끝(2026-12-21)** — 1.1 `cb08308` · 1.2 `4dc5c1a` · 1.3 `0d1d2f3`+`6b5d457` · 1.4 `8cf36a4`. 서버 단위 시험 337개 통과. 계획과 달라진 점:
 > - 1.1: `RivalRow = Omit<BoardRow,'me'> & { inputs }`(`inputs`는 코스 최고 답과 같은 base64 글자). `board`·`rival` 쿼리는 `boardQuery()` 하나로.
