@@ -17,7 +17,8 @@ export type { RoomSay } from './carryOver';
 /**
  * 방과의 연결 하나: 들어가기 · 끊기면 다시 잇기 · 살아 있는지 보기 · 서버 시각. 방을 나갈 때까지 하나를 쥔다.
  * DOM을 모른다(화면 없는 봇도 쓴다) — 소켓 · 입장권 · 시계 · 타이머 · 난수를 받아 쓴다. 던지지 않는다.
- * 입장권과 재입장 토큰은 이 안에만 둔다: 저장하지 않고(새로 고치면 새 입장권으로 들어온다) 찍지 않는다.
+ * 입장권과 재입장 토큰은 이 안에만 둔다: 저장하지 않고(새로 고치면 새 입장권으로 들어온다) 우리 코드로는 찍지 않는다.
+ * 소켓 연결이 실패하면 크로미움이 주소째 그 사람의 콘솔에 찍는데, 이것은 막을 수 없다.
  */
 
 /** WebSocket에서 쓰는 만큼. 브라우저의 것과 Node의 ws가 모두 맞는다. */
@@ -95,7 +96,10 @@ const SILENT_MS = 25_000;
 const LATE_MS = 5000;
 /** 멈춰 있다 깬 뒤 핑의 답을 기다리는 시간. */
 const ANSWER_MS = 5000;
-/** 시각을 묻는 횟수와 간격(이어진 직후 · 출발할 때), 달리는 동안의 간격. 1초면 방의 제어 한도(초당 5)를 다른 말과 나눠 쓴다. */
+/**
+ * 시각을 묻는 횟수와 간격(이어진 직후 · 출발할 때), 달리는 동안의 간격.
+ * 방의 제어 한도(20개까지 몰아 보낼 수 있고 초당 1개씩 찬다)를 다른 말과 나눠 쓰니 1초보다 잦게 묻지 않는다.
+ */
 const ASKS = 5, ASK_MS = 1000, ASK_RACE_MS = 30_000;
 /**
  * 쌓인 바이트가 이보다 많으면 자세를 버린다: 가장 큰 묶음 둘 · 보통 묶음 넷(반 초에서 1초치)이 못 나가고 있다는 뜻이다.
@@ -120,13 +124,15 @@ export class RoomClient {
   private readonly poseHearers = new Set<(poses: RoomPoses) => void>();
 
   private want: RoomRequest;
-  /** 마지막 입장권의 방과, 마지막 환영의 재입장 토큰. */
+  /** 마지막 입장권의 방과, 마지막 환영의 선수 번호 · 재입장 토큰. */
   private entry: Pick<RoomEntry, 'url' | 'code'> | null = null;
-  private resume: string | null = null;
+  private resume: { id: number; token: string } | null = null;
   private socket: RoomSocket | null = null;
   private openedAt = 0;
   private welcomedAt: number | null = null;
   private tries = 0;
+  /** 잇는 중에 retryNow가 불렸다: 이번 시도가 실패하면 기다리지 않고 바로 한 번 더 한다. */
+  private hurry = false;
   /** 잇기를 새로 하거나 그칠 때마다 오른다: 그사이 늦게 온 입장권을 가린다. */
   private round = 0;
   /** 타이머는 둘뿐이다: 잇기의 지금 단계(다시 해 볼 때 → 환영의 기한 → 핑)와 시각 묻기. */
@@ -136,6 +142,8 @@ export class RoomClient {
   private beatAt = 0;
   private deadAt = 0;
   private checking = false;
+  /** 방에서 마지막으로 무언가 들은 때(서버 시각 — 잠든 동안 내 시계는 서 있을 수 있다). */
+  private heardAt = -Infinity;
 
   /** 만들면 바로 들어가기 시작한다. */
   constructor(deps: RoomClientDeps) {
@@ -177,20 +185,30 @@ export class RoomClient {
     return this.current.link.at === 'on' && this.post(msg);
   }
 
-  /** 자세 묶음을 보낸다. 끊겼거나 밀렸거나 달리는 판이 아니면(방이 경고하고 닫는다) 버리고 false. */
+  /**
+   * 자세 묶음을 보낸다. 끊겼거나 밀렸거나 내가 달리는 판이 아니면 버리고 false. 결승한 뒤에는 보내고, 포기한 뒤에는 보내지 않는다:
+   * 방은 달리지 않는 사람의 자세를 조용히 버리면서 도배로 세어, 이어 보내면 몇 초 만에 닫는다.
+   */
   sendPoses(bytes: Uint8Array<ArrayBuffer>): boolean {
-    const { socket, current } = this;
-    if (current.link.at !== 'on' || current.room?.phase !== 'race') return false;
+    const { socket, current: { link, room, you } } = this;
+    if (link.at !== 'on' || room?.phase !== 'race' || !room.race?.runners.some((r) => r.id === you && !r.out)) return false;
     if (socket?.readyState !== OPEN || socket.bufferedAmount > POSE_BACKLOG) return false;
     socket.send(bytes);
     return true;
   }
 
-  /** 다시 이으려고 기다리는 중이면 바로 잇는다(인터넷이 돌아옴 · 화면으로 돌아옴). 열 번 뒤에 그친 것도 처음부터 다시 한다(「다시 연결」). */
+  /**
+   * 다시 이으려고 기다리는 중이면 바로 잇는다(인터넷이 돌아옴 · 화면으로 돌아옴). 이미 잇는 중이면 그것이 실패했을 때 바로 한 번 더 한다
+   * — 인터넷이 돌아오기 직전에 나선 소켓은 대개 실패한다. 열 번 뒤에 그친 것도 처음부터 다시 한다(「다시 연결」).
+   */
   retryNow(): void {
     const { link } = this.current;
     if (link.at === 'off' && link.why === 'offline') this.tries = 1;
-    else if (link.at !== 'again' || link.nextAt === null) return;
+    else if (link.at !== 'again') return;
+    else if (link.nextAt === null) {
+      this.hurry = true;
+      return;
+    }
     this.connect();
   }
 
@@ -211,7 +229,7 @@ export class RoomClient {
     const { round, entry, resume, tries } = this;
     if (tries > 0) this.update({ link: { at: 'again', tries, nextAt: null } });
     if (round !== this.round) return; // 듣는 쪽이 그사이 나갔다
-    if (entry && resume !== null) this.dial(resumeUrl(entry.url, entry.code, resume, this.hello()));
+    if (entry && resume) this.dial(resumeUrl(entry.url, entry.code, resume.id, resume.token, this.hello()));
     else void this.enter(round);
   }
 
@@ -258,8 +276,8 @@ export class RoomClient {
   private closed(code: number): void {
     const why = code >= 4000 && code < 5000 ? (WHY_OF_CODE.get(code) ?? 'server') : 'retry';
     if (why === 'retry') return this.lose();
-    if (this.resume !== null && this.current.link.at !== 'on' && (why === 'auth' || why === 'missing')) {
-      // 토큰이 낡았거나(환영을 받기 전에 끊겨 새 토큰을 놓쳤다) 자리가 치워졌다 → 새 입장권으로 한 번 더
+    if (this.resume && this.current.link.at !== 'on' && (why === 'auth' || why === 'missing')) {
+      // 오래 끊겨 자리가 치워졌다 → 새 입장권으로 한 번 더. 다른 창이 이어받았으면 replaced로 닫히므로 여기 오지 않는다
       this.resume = null;
       return this.connect();
     }
@@ -271,6 +289,12 @@ export class RoomClient {
     const now = this.deps.now();
     if (this.welcomedAt !== null && now - this.welcomedAt >= STEADY_MS) this.tries = 0;
     this.drop();
+    const { hurry } = this;
+    this.hurry = false;
+    if (hurry) {
+      this.tries = Math.min(this.tries + 1, RETRY_MAX);
+      return this.connect();
+    }
     if (this.tries >= RETRY_MAX) return this.end('offline');
     const shake = 1 - RETRY_SHAKE + 2 * RETRY_SHAKE * this.deps.random();
     const wait = Math.min(RETRY_TOP_MS, RETRY_MS * 2 ** this.tries) * shake;
@@ -298,7 +322,7 @@ export class RoomClient {
   // ── 받기 ──
 
   private hear(data: unknown): void {
-    this.alive();
+    if (this.current.link.at === 'on') this.alive();
     if (data instanceof ArrayBuffer) return this.relay(new Uint8Array(data));
     if (typeof data !== 'string' || data === PONG) return;
     const msg = readServer(data);
@@ -318,11 +342,12 @@ export class RoomClient {
   }
 
   private welcome({ you, resume, now, room }: Extract<ServerMsg, { t: 'welcome' }>): void {
-    this.resume = resume;
+    this.resume = { id: you, token: resume };
     this.welcomedAt = this.deps.now();
+    this.hurry = false;
     this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다
     this.time.goAt = room.race?.goAt ?? null;
-    const { say, missedGo } = this.carry.welcome(this.current.room, room, you);
+    const { say, missedGo } = this.carry.welcome(this.current.room, room, you, now - this.heardAt);
     for (const msg of say) this.post(msg);
     this.stopStep?.();
     this.alive();
@@ -360,6 +385,7 @@ export class RoomClient {
 
   private alive(): void {
     this.deadAt = this.deps.now() + SILENT_MS;
+    this.heardAt = this.time.now();
     this.checking = false;
   }
 

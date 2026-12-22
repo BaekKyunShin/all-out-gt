@@ -60,17 +60,17 @@ describe('첫인사 읽기', () => {
 describe('소켓 주소', () => {
   const URL_DEV = 'ws://localhost:5173/room-ws';
 
-  it('첫 입장은 입장권, 다시 잇기는 방 코드와 재입장 토큰을 싣는다', () => {
+  it('첫 입장은 입장권, 다시 잇기는 방 코드 · 선수 번호 · 재입장 토큰을 싣는다', () => {
     const join = new URL(joinUrl(URL_DEV, 'aGk.c2ln-_', HELLO));
     expect(`${join.origin}${join.pathname}`).toBe('ws://localhost:5173/room-ws/ws');
     expect([...join.searchParams.keys()]).toEqual(['ticket', 'hello']);
     expect(join.searchParams.get('ticket')).toBe('aGk.c2ln-_');
     expect(readHello(join.searchParams.get('hello')!)).toStrictEqual(HELLO);
 
-    const resume = new URL(resumeUrl('wss://room.example.dev', '048291', 'tok-_en', HELLO));
+    const resume = new URL(resumeUrl('wss://room.example.dev', '048291', 7, 'tok-_en', HELLO));
     expect(`${resume.protocol}//${resume.host}${resume.pathname}`).toBe('wss://room.example.dev/ws');
-    expect([...resume.searchParams.keys()]).toEqual(['code', 'resume', 'hello']);
-    expect([resume.searchParams.get('code'), resume.searchParams.get('resume')]).toEqual(['048291', 'tok-_en']);
+    expect([...resume.searchParams.keys()]).toEqual(['code', 'id', 'resume', 'hello']);
+    expect(['code', 'id', 'resume'].map((k) => resume.searchParams.get(k))).toEqual(['048291', '7', 'tok-_en']);
     expect(readHello(resume.searchParams.get('hello')!)).toStrictEqual(HELLO);
   });
 

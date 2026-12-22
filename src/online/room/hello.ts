@@ -37,7 +37,8 @@ export function readHello(text: string): Hello | 'version' | undefined {
 /** 입장권으로 들어가는 소켓 주소. url은 입장권 답의 것(끝에 / 없음). */
 export const joinUrl = (url: string, ticket: string, hello: Hello): string => address(url, { ticket, hello: writeHello(hello) });
 
-/** 재입장 토큰으로 다시 잇는 소켓 주소. 토큰만으로는 어느 방인지 몰라 코드도 싣는다. */
-export const resumeUrl = (url: string, code: string, resume: string, hello: Hello): string => address(url, { code, resume, hello: writeHello(hello) });
+/** 재입장 토큰으로 다시 잇는 소켓 주소. 토큰만으로는 어느 방인지 몰라 코드를, 토큰이 낡았을 때 다른 창이 이어받았는지 가리게 선수 번호(id)를 싣는다. */
+export const resumeUrl = (url: string, code: string, id: number, resume: string, hello: Hello): string =>
+  address(url, { code, id: `${id}`, resume, hello: writeHello(hello) });
 
 const address = (url: string, query: Record<string, string>): string => `${url}/ws?${new URLSearchParams(query)}`;

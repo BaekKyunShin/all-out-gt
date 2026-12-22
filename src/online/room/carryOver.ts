@@ -1,4 +1,5 @@
 import type { ClientMsg, RoomView, RunnerView, SeatView } from './protocol';
+import { LOST_MS } from './state';
 import type { CarPick } from './state';
 
 /**
@@ -24,7 +25,7 @@ export class CarryOver {
     this.car = car;
   }
 
-  /** 보내려는 것을 적는다(보냈든 끊겨서 못 보냈든). room = 지금 보는 방. 차를 바꾸거나 차고로 가면 준비가 풀리는 것은 방 규칙과 같다. */
+  /** 보내려는 것을 적는다(보냈든 끊겨서 못 보냈든). room = 지금 보는 방. 준비가 언제 풀리고 막히는지(차 바꾸기 · 차고)는 방 규칙과 같다. */
   note(msg: RoomSay, room: RoomView | null): void {
     switch (msg.t) {
       case 'car':
@@ -39,7 +40,7 @@ export class CarryOver {
         this.visible = msg.on;
         return;
       case 'ready':
-        this.ready = msg.on;
+        this.ready = msg.on && this.away.what !== 'garage';
         return;
       case 'lap':
       case 'finish':
@@ -72,17 +73,18 @@ export class CarryOver {
   }
 
   /**
-   * 환영을 받았다: 다시 알릴 것과, 놓친 출발이 있는지. before = 끊기기 전에 보던 방(처음 들어왔으면 null).
+   * 환영을 받았다: 다시 알릴 것과, 놓친 출발이 있는지. before = 끊기기 전에 보던 방(처음 들어왔으면 null), silentMs = 방에서 소식이 끊겼던 시간.
    * 놓친 출발: 끊긴 사이에 내가 달리는 판이 시작됐다. 모르고 대기실에 있으면 방은 나를 달리는 사람으로 알고 모두가 기다린다.
    */
-  welcome(before: RoomView | null, room: RoomView, you: number): { say: RoomSay[]; missedGo: boolean } {
+  welcome(before: RoomView | null, room: RoomView, you: number, silentMs: number): { say: RoomSay[]; missedGo: boolean } {
     const say: RoomSay[] = [];
     const mine = seatOf(room, you);
     if (mine && !sameCar(mine, this.car)) say.push({ t: 'car', ...this.car });
     if (mine && mine.away !== this.away.what) say.push(this.away);
     if (!this.visible) say.push({ t: 'visible', on: false });
-    // 끊긴 동안 방장이 트랙을 바꿨는데 본 적 없는 채로 준비되지 않게. 방장에게는 준비가 없다
-    this.ready &&= before !== null && sameSetup(before, room) && room.hostId !== you;
+    // 누를 때 보던 것과 달라졌으면 되살리지 않는다(방장이 트랙을 바꿨거나 다음 판이 시작됐다). 대기실에서 대기실로 돌아오면 그사이 한 판이
+    // 지나갔는지 보이지 않으므로, 방이 자리를 치울 만큼 오래 끊겼어도 그만둔다. 방장에게는 준비가 없다
+    this.ready &&= silentMs < LOST_MS && before !== null && sameSetup(before, room) && room.hostId !== you;
     if (this.ready && mine?.ready === false) say.push({ t: 'ready', on: true });
 
     const runner = runnerOf(room, you);
@@ -109,5 +111,6 @@ const seatOf = (room: RoomView, id: number): SeatView | undefined => room.seats.
 const runnerOf = (room: RoomView, id: number): RunnerView | undefined =>
   (room.phase === 'race' ? room.race?.runners.find((r) => r.id === id && r.ms === null && !r.out) : undefined);
 const sameCar = (a: CarPick, b: CarPick): boolean => a.carId === b.carId && a.paint === b.paint && a.carClass === b.carClass;
-/** 설정과 단계가 그대로인가. */
-const sameSetup = (a: RoomView, b: RoomView): boolean => a.phase === b.phase && JSON.stringify(a.config) === JSON.stringify(b.config);
+/** 설정 · 단계 · 달리는 판이 그대로인가. */
+const sameSetup = (a: RoomView, b: RoomView): boolean =>
+  a.phase === b.phase && a.race?.goAt === b.race?.goAt && JSON.stringify(a.config) === JSON.stringify(b.config);

@@ -104,6 +104,7 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
   const sockets: FakeSocket[] = [];
   const asked: RoomRequest[] = [];
   const rig = { openThrows: false };
+  let slept = 0;
   const client = new RoomClient({
     want, build: '3.1', car: CAR, config: CONFIG,
     enter: async (w) => {
@@ -138,7 +139,7 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
     get timers() { return timers.size; },
     get now() { return now; },
     /** 지금 서버 시각. */
-    get server() { return S0 + now - 1000; },
+    get server() { return S0 + now - 1000 + slept; },
     /** 시간을 민다(그사이 타이머는 제때 돈다). */
     async pass(ms: number): Promise<void> {
       const end = now + ms;
@@ -154,6 +155,8 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
     },
     /** 시간은 가는데 타이머가 돌지 않는다(가린 탭 · 잠든 노트북). */
     stall(ms: number): void { now += ms; },
+    /** 내 시계까지 서 있는 잠(잠든 동안 performance.now가 멈추는 브라우저). */
+    sleep(ms: number): void { slept += ms; },
     /** 방이 받아 준다. */
     welcome(room: RoomView = lobby()): void {
       b.socket.readyState = 1;
@@ -340,12 +343,12 @@ describe('다시 잇기', () => {
     await b.enter();
     b.socket.say({ t: 'room', room: lobby({ config: { ...CONFIG, laps: 5 } }) });
     await b.cut();
-    expect(params(b.socket)).toEqual({ code: '048291', resume: 'token-1' });
+    expect(params(b.socket)).toEqual({ code: '048291', id: '7', resume: 'token-1' });
     expect(helloOf(b.socket)).toMatchObject({ config: { laps: 5 } }); // 그사이 방이 사라졌으면 마지막으로 본 설정으로 다시 짓는다
     b.welcome();
     await b.pass(10_000);
     await b.cut();
-    expect(params(b.socket)).toEqual({ code: '048291', resume: 'token-2' });
+    expect(params(b.socket)).toEqual({ code: '048291', id: '7', resume: 'token-2' });
     expect(b.asked).toHaveLength(1);
   });
 
@@ -362,12 +365,14 @@ describe('다시 잇기', () => {
     expect(b.link).toStrictEqual({ at: 'off', why });
   });
 
-  it('토큰 자리에서 받은 다른 까닭은 그대로 끝이다', async () => {
+  it.each([['다른 창이 이어받음', 'replaced'], ['내보내짐', 'kicked']] as const)('토큰 자리에서 받은 다른 까닭(%s)은 그대로 끝이다: 새 입장권으로 밀고 들어가지 않는다', async (_, why) => {
     const b = bench();
     await b.enter();
     await b.cut();
-    b.socket.shut(CLOSE.kicked);
-    expect(b.link).toStrictEqual({ at: 'off', why: 'kicked' });
+    b.socket.shut(CLOSE[why]);
+    await b.pass(60_000);
+    expect(b.link).toStrictEqual({ at: 'off', why });
+    expect([b.asked.length, b.sockets.length]).toEqual([1, 2]);
   });
 
   it('이어지자마자 끊기기를 되풀이하면 계속 늘리고, 10초를 버틴 뒤의 끊김은 처음부터 센다', async () => {
@@ -384,7 +389,7 @@ describe('다시 잇기', () => {
     expect(b.link).toMatchObject({ at: 'again', tries: 1 });
   });
 
-  it('retryNow는 기다리는 중일 때만 바로 잇는다', async () => {
+  it('retryNow는 기다리는 중이면 바로 잇고, 이미 잇는 중이면 겹쳐 열지 않는다', async () => {
     const b = bench();
     b.client.retryNow();
     await settle();
@@ -399,6 +404,65 @@ describe('다시 잇기', () => {
     b.client.retryNow();
     await b.pass(5000); // 기다리던 타이머가 남아 또 여는 일도 없다
     expect(b.sockets).toHaveLength(2);
+  });
+
+  describe('잇는 중에 부른 retryNow(인터넷이 돌아온 바로 그때)는 그 시도가 실패하면 쓴다', () => {
+    it('기다리지 않고 바로 한 번 더. 그것도 실패하면 다시 기다린다', async () => {
+      const b = bench();
+      await b.enter();
+      await b.cut();
+      b.client.retryNow();
+      b.client.retryNow();
+      expect(b.sockets).toHaveLength(2);
+      b.socket.shut();
+      expect(b.sockets).toHaveLength(3);
+      expect(b.link).toStrictEqual({ at: 'again', tries: 2, nextAt: null });
+      b.socket.shut();
+      expect(b.link).toStrictEqual({ at: 'again', tries: 3, nextAt: b.now + 4000 });
+    });
+
+    it('열째여도 그치지 않고 한 번 더 한다', async () => {
+      const b = bench();
+      await b.enter();
+      for (let k = 0; k < 10; k++) await b.cut();
+      expect(b.link).toStrictEqual({ at: 'again', tries: 10, nextAt: null });
+      b.client.retryNow();
+      b.socket.shut();
+      expect(b.link).toStrictEqual({ at: 'again', tries: 10, nextAt: null });
+      b.socket.shut();
+      expect(b.link).toStrictEqual({ at: 'off', why: 'offline' });
+    });
+
+    it('토큰이 거절되어 입장권을 받는 데까지가 한 시도다', async () => {
+      const answers: Enter[] = [];
+      const b = bench({ answers });
+      await b.enter();
+      await b.cut();
+      b.client.retryNow();
+      answers.push(OFFLINE);
+      b.socket.shut(CLOSE.auth);
+      await settle();
+      expect(b.asked).toHaveLength(3);
+      expect(params(b.socket)).toEqual({ ticket: 'ticket-2' });
+      expect(b.link).toStrictEqual({ at: 'again', tries: 2, nextAt: null });
+    });
+
+    it('이어졌거나 끝났으면 잊는다', async () => {
+      const b = bench();
+      await b.enter();
+      await b.cut();
+      b.client.retryNow();
+      b.welcome();
+      await b.pass(10_000);
+      b.socket.shut();
+      expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: b.now + 1000 });
+
+      await b.pass(1000);
+      b.client.retryNow();
+      b.socket.shut(CLOSE.kicked);
+      b.client.retryNow();
+      expect([b.link, b.sockets.length]).toEqual([{ at: 'off', why: 'kicked' }, 3]);
+    });
   });
 
   it('10초 안에 방의 환영이 없으면(열리지 않거나, 열렸는데 말이 없으면) 버리고 다시 한다', async () => {
@@ -534,6 +598,7 @@ describe('화면이 읽는 것', () => {
       { t: 'chat', id: HOST, nick: 'p3', text: 'ㄱ?' },
       { t: 'notice', what: 'joined', id: 9, nick: 'p9' },
       { t: 'no', why: 'class' },
+      { t: 'no', why: 'chat' },
       { t: 'go', race: raceOf(), now: b.server },
       { t: 'finish', id: HOST, ms: 151_234.5, deadlineMs: 181_234.5 },
     ];
@@ -613,12 +678,12 @@ describe('보내기', () => {
     expect(b.sockets.map((s) => s.said)).toEqual([[{ t: 'chat', text: '안녕' }], []]);
   });
 
-  it('자세는 달리는 동안, 밀리지 않았을 때만 보낸다', async () => {
+  it('자세는 내가 달리는 판이고 밀리지 않았을 때만 보낸다(결승한 뒤에도 — 차가 결승선에서 사라지지 않게)', async () => {
     const b = bench();
     const bytes = encodePoses([sampleAt(1)]);
     expect(b.client.sendPoses(bytes)).toBe(false);
     await b.enter();
-    expect(b.client.sendPoses(bytes)).toBe(false); // 대기실: 방이 경고하고 닫는다
+    expect(b.client.sendPoses(bytes)).toBe(false); // 대기실
     b.socket.say({ t: 'room', room: racing() });
     expect(b.client.sendPoses(bytes)).toBe(true);
     expect(b.socket.sent.at(-1)).toBe(bytes);
@@ -628,8 +693,16 @@ describe('보내기', () => {
     expect(b.client.sendPoses(bytes)).toBe(false);
     expect(b.client.send({ t: 'lap', laps: 1, distance: 3300 })).toBe(true); // 보고는 밀려도 보낸다
     b.socket.bufferedAmount = 0;
-    b.socket.say({ t: 'room', room: lobby({ phase: 'results', race: raceOf(), results: [] }) });
-    expect(b.client.sendPoses(bytes)).toBe(false);
+    for (const [room, goes] of [
+      [racing({ ms: 151_234.5 }), true],
+      [racing({ out: true }), false], // 포기한 사람의 자세를 방은 도배로 센다
+      [racing(null), false], // 대기실에 남은 사람
+      [racing(), true],
+      [lobby({ phase: 'results', race: raceOf(), results: [] }), false],
+    ] as const) {
+      b.socket.say({ t: 'room', room });
+      expect(b.client.sendPoses(bytes)).toBe(goes);
+    }
   });
 
   it('받은 자세는 누구의 것인지와 함께 풀어 알리고, 깨졌거나 이 판에 없는 순번이면 버린다', async () => {
@@ -707,6 +780,42 @@ describe('다시 이은 뒤: 바란 것', () => {
     expect((await readyThen(lobby({ hostId: ME }))).socket.said).toEqual([]); // 방장에게는 준비가 없다
   });
 
+  it('달리는 판을 보며 미리 누른 준비는 그 판이 이어지고 있을 때만 다시 보낸다(다음 판이 시작됐으면 이미 쓴 준비다)', async () => {
+    for (const [room, said] of [[racing(null), [READY]], [racing(null, GO + 20_000), []], [racing({}, GO + 20_000), []]] as const) {
+      const b = bench();
+      await b.enter(racing(null));
+      b.client.send({ t: 'ready', on: true });
+      await b.cut();
+      b.welcome(room);
+      expect(b.socket.said).toEqual(said);
+    }
+  });
+
+  it('방에서 30초 넘게 소식이 끊겼으면 되살리지 않는다: 그사이 한 판이 지나갔을 수 있고, 화면 앞에 없을 수도 있다', async () => {
+    // cut()이 1초를 더 쓴다
+    expect((await readyThen(lobby(), (b) => b.stall(28_999))).socket.said).toEqual([READY]);
+    expect((await readyThen(lobby(), (b) => b.stall(29_000))).socket.said).toEqual([]);
+    // 잠든 동안 내 시계는 서 있어도 방의 시계로 안다
+    expect((await readyThen(lobby(), (b) => b.sleep(29_000))).socket.said).toEqual([]);
+  });
+
+  it('소식이 끊긴 때부터 센다: 핑의 답도 소식이고, 다시 잇느라 오간 말은 아니다', async () => {
+    const heard = await readyThen(lobby(), (b) => { b.stall(20_000); b.socket.text('q'); b.stall(20_000); });
+    expect(heard.socket.said).toEqual([READY]);
+
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'ready', on: true });
+    b.socket.say({ t: 'room', room: lobby({}, { ready: true }) });
+    await b.cut();
+    b.socket.readyState = 1;
+    b.stall(20_000);
+    b.socket.text('q');
+    b.stall(20_000);
+    b.welcome();
+    expect(b.socket.said).toEqual([]);
+  });
+
   it('방에 닿기 전에 끊긴 준비도 다시 보낸다', async () => {
     const b = bench();
     await b.enter();
@@ -728,13 +837,14 @@ describe('다시 이은 뒤: 바란 것', () => {
     expect(b.socket.said).toEqual([]);
   });
 
-  it('풀린 준비는 되살리지 않는다: 스스로 풂 · 방이 풂 · 차를 바꿈 · 차고 · 등급이 달라 거절됨', async () => {
+  it('풀린 준비는 되살리지 않는다: 스스로 풂 · 방이 풂 · 차를 바꿈 · 차고(거기서 누른 것도) · 등급이 달라 거절됨', async () => {
     const undo: ((b: ReturnType<typeof bench>) => void)[] = [
       (b) => b.client.send({ t: 'ready', on: false }),
       (b) => b.socket.say({ t: 'room', room: lobby({ config: { ...CONFIG, laps: 3 } }) }),
       (b) => b.socket.say({ t: 'room', room: lobby() }),
       (b) => { b.client.send({ t: 'car', ...CAR_B }); b.client.send({ t: 'car', ...CAR }); },
       (b) => { b.client.send({ t: 'away', what: 'garage' }); b.client.send({ t: 'away', what: null }); },
+      (b) => { b.client.send({ t: 'away', what: 'garage' }); b.client.send({ t: 'ready', on: true }); b.client.send({ t: 'away', what: null }); },
       (b) => b.socket.say({ t: 'no', why: 'class' }),
     ];
     for (const [k, how] of undo.entries()) {
