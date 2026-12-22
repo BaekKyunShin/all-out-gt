@@ -89,11 +89,15 @@ function wantedCode(body: unknown): string | null | undefined {
   return create === undefined && isRoomCode(code) ? code : undefined;
 }
 
-/** 새 코드를 뽑아 적는다. 48시간 안에 쓴 코드는 다시 쓰지 않는다(옛 초대 링크가 남의 방으로 이어지지 않게). */
+/**
+ * 새 코드를 뽑아 적는다. 48시간 안에 쓴 코드는 다시 쓰지 않는다(옛 초대 링크가 남의 방으로 이어지지 않게). 48시간이 지난 줄은 같은 문장에서 지운다 —
+ * 누가 언제 방을 열었는지가 끝없이 남지 않게. 뽑은 코드의 줄은 빼고 지운다: 한 문장이 같은 줄을 지우고 고치면 어느 쪽이 될지 정해져 있지 않다.
+ */
 async function addRoom(db: Db, hostId: number, pick: () => number): Promise<string> {
   for (let i = 0; i < DRAWS; i++) {
     const [row] = await db.query<{ code: string }>(
-      `INSERT INTO rooms (code, host_id) VALUES ($1, $2)
+      `WITH gone AS (DELETE FROM rooms WHERE created_at < now() - interval '48 hours' AND code <> $1)
+       INSERT INTO rooms (code, host_id) VALUES ($1, $2)
        ON CONFLICT (code) DO UPDATE SET host_id = EXCLUDED.host_id, created_at = EXCLUDED.created_at
        WHERE rooms.created_at < now() - interval '48 hours'
        RETURNING code`,

@@ -88,6 +88,18 @@ describe('방 만들기', () => {
     expect(await db.query(`SELECT host_id, created_at > now() - interval '1 minute' AS fresh FROM rooms WHERE code = '000001'`)).toEqual([{ host_id: lee.playerId, fresh: true }]);
   });
 
+  it('만들 때 48시간이 지난 줄을 같은 문장에서 함께 지운다(누가 언제 방을 열었는지 끝없이 남지 않게)', async () => {
+    const [kim, lee] = [await player('kim'), await player('lee')];
+    for (const code of [1, 2, 3]) await make(kim, code);
+    await age('000001', '48 hours 1 minute');
+    await age('000002', '47 hours 59 minutes');
+    const query = vi.spyOn(db, 'query');
+    await make(lee, 4);
+    expect(query.mock.calls.filter(([sql]) => sql.includes('rooms'))).toHaveLength(1);
+    query.mockRestore();
+    expect(await db.query(`SELECT code FROM rooms ORDER BY code`)).toEqual([{ code: '000002' }, { code: '000003' }, { code: '000004' }]);
+  });
+
   it('여덟 번 모두 겹치면 오류(남의 방에 들어가는 입장권을 주지 않는다)', async () => {
     const [kim, lee] = [await player('kim'), await player('lee')];
     await make(kim, 1);

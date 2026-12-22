@@ -11,7 +11,7 @@
  *   finished_at은 서버 시각(브라우저 시각은 믿지 않는다). 트랙별 최고·통산은 따로 합계 표 없이 이 표에서 센다.
  *   CHECK 값은 몸통 검사(src/online/raceResult.ts)와 같다 — schema.test.ts가 묶는다(이 파일은 값 import 없이 둔다: apply-schema.mjs가 Node로 바로 읽는다).
  * - rooms: 친구 방 코드(숫자 여섯 자리 — 앞의 0을 살린 글자)와 만든 사람. created_at은 만든 사람이 마지막으로 연 시각이다(다시 들어오면 고친다).
- *   방 자체는 방 서버에 있다. 줄은 지우지 않고 48시간이 지나면 같은 코드를 다시 쓴다(server/rooms.ts) — 많아야 백만 줄.
+ *   방 자체는 방 서버에 있다. 48시간이 지난 줄은 방을 만들 때마다 지우고, 그 코드를 다시 쓴다(server/rooms.ts).
  * - limits: 횟수 제한 기록(종류 · 대상의 변환 값 · 시각) — 한 시간 지난 줄은 server/limits.ts가 요청마다 지운다(시각 인덱스로 — 표 전체를 훑지 않게).
  */
 export const SCHEMA = `
