@@ -379,11 +379,51 @@
   color: var(--paper);
 }
 
+/*
+ * ── 친구 방의 결승 자막 ──
+ * 순위가 정해지기 전의 큰 낱말과 한 문장만 더한다. 색종이는 이 글자 뒤로 떨어진다(검은 화면은 글자까지 덮는다).
+ */
+.cine-cap.is-room {
+  z-index: 1;
+}
+
+.cine__fade {
+  z-index: 2;
+}
+
+.cine-cap__cry {
+  margin-left: calc(-4 * var(--u));
+  font-family: var(--font-wide);
+  font-size: calc(96 * var(--u));
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+}
+
+.cine-cap__time:empty {
+  display: none;
+}
+
+/* 순위 · 기록 다음에 읽는 말이라 그보다 작고 옅게. 줄 높이는 고정이라 문장이 없어도 위 글자들이 움직이지 않는다. */
+.cine-cap__line {
+  margin-top: calc(16 * var(--u));
+  height: max(23px, calc(34 * var(--u)));
+  font-size: max(16px, calc(23 * var(--u)));
+  line-height: max(23px, calc(34 * var(--u)));
+  white-space: nowrap;
+  color: rgba(var(--paper-rgb), 0.8);
+}
+
 /* ── 색종이 ── */
 .cine-confetti {
   position: absolute;
   inset: 0;
   perspective: 600px;
+}
+
+.cine-confetti.is-out {
+  opacity: 0;
+  transition: opacity 0.4s;
 }
 
 .cine-confetti__piece {

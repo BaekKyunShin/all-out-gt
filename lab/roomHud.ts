@@ -6,36 +6,11 @@ import { formatLapTime } from '../src/ui/hud/format';
 import { Hud } from '../src/ui/hud/Hud';
 import { formatGap } from '../src/ui/hud/Results';
 import { stripeColor } from '../src/ui/hud/teamColor';
-import { SHOW } from '../src/app/showtime';
 import { keycap } from '../src/ui/kit/promptBar';
 
 /**
- * 친구 방 HUD 시안: 달리는 동안의 순위표 · 이름표 · 추월은 진짜 부품(Hud.update의 room)이 그리고, 여기서는 아직 부품이 없는 것만 얹는다 —
- * 위 가운데 한 줄(종료 시계 · 끊김 · 포기) · 결승 자막의 한 문장 · 채워지는 결과표. 상태 화면(lab/hudRoom.ts)과 출발 영상(scripts/docs/race-start-video.mjs)이 같이 쓴다.
+ * 친구 방 HUD 시안: 주행과 결승은 진짜 부품이 그리고, 여기서는 아직 부품이 없는 채워지는 결과표만 얹는다. 상태 화면(lab/hudRoom.ts)과 출발 영상(scripts/docs/race-start-video.mjs)이 같이 쓴다.
  */
-
-/** 위 가운데: 종료 시계 · 알림 한 줄. */
-export interface TopLine {
-  /** 남은 초(올림). 없으면 시계가 없다. */
-  clock?: number;
-  /** 시계가 왜 떴는지(처음 몇 초만): 먼저 들어온 사람. */
-  first?: { name: string; color: string };
-  /** 내 인터넷이 끊겼다. */
-  offline?: boolean;
-  /** Esc를 한 번 눌렀다. 남은 몫(1 → 0). */
-  quit?: number;
-}
-
-/** 결승 순간. place가 있으면(내 순위가 정해졌다) 지금 레이스의 결승 자막, 없으면 낱말만. */
-export interface FinishCard {
-  word: 'FINISH' | 'TIME UP';
-  place?: number;
-  total: number;
-  timeMs?: number;
-  bestMs?: number;
-  /** 한 문장: 가까운 사람과의 공식 차이 · 누구의 기록을 기다리는지 · 완주하지 못함. */
-  line?: string;
-}
 
 export interface ResultLine {
   id: string;
@@ -92,85 +67,24 @@ function reorder(list: HTMLElement, els: readonly HTMLElement[]): void {
 export class RoomHud {
   readonly hud: Hud;
   readonly root: HTMLElement;
-  private readonly top: HTMLElement;
-  private readonly cinema: CinemaOverlay;
-  private readonly cine: HTMLElement;
+  readonly cinema: CinemaOverlay;
   private readonly board: HTMLElement;
   private readonly boardRows = new Map<string, HTMLElement>();
   private table: HTMLElement | undefined;
-  private topKey = '';
-  private finishKey = '';
   private boardKey = '';
 
   constructor(parent: HTMLElement) {
     this.hud = new Hud(parent);
     this.root = parent.querySelector<HTMLElement>('.hud')!;
-    this.top = h('div', 'hr-top', this.root);
     this.board = h('div', 'hud-results hud-panel hud-frost hr-res', this.root);
     this.board.hidden = true;
     this.cinema = new CinemaOverlay(parent);
-    this.cine = parent.querySelector<HTMLElement>('.cine')!;
-  }
-
-  /** 시계는 늘 가운데 한자리에 서고, 누가 들어왔는지 · 알림은 그 아래 줄에 붙는다(시계의 숫자가 튀지 않게). */
-  setTop(t: TopLine): void {
-    const key = JSON.stringify([t.clock === undefined ? null : clockText(t.clock), t.first, t.offline, t.quit !== undefined]);
-    if (key !== this.topKey) {
-      this.topKey = key;
-      this.top.replaceChildren();
-      if (t.clock !== undefined) {
-        const el = h('div', `hr-clock hud-panel${t.clock <= 10 ? ' is-late' : ''}`, this.top);
-        h('span', 'hr-clock__k', el, '종료까지');
-        h('span', 'hr-clock__n hud-num', el, clockText(t.clock));
-      }
-      if (t.first) {
-        const who = h('div', 'hr-who hud-panel', this.top);
-        h('i', 'hr-band', who).style.background = stripeColor(t.first.color);
-        h('span', '', who, `${t.first.name} 완주`);
-      }
-      if (t.offline) {
-        const el = h('div', 'hr-note hud-panel is-offline', this.top);
-        h('b', '', el, '계속 달리세요');
-        h('span', '', el, '다시 연결하는 중입니다.');
-      }
-      if (t.quit !== undefined) {
-        const el = h('div', 'hr-note hud-panel is-quit', this.top);
-        keycap(el, 'Esc');
-        h('b', '', el, '한 번 더 누르면 포기하고 대기실로 갑니다.');
-        h('i', 'hr-note__left', el);
-      }
-    }
-    if (t.quit !== undefined) this.top.querySelector<HTMLElement>('.hr-note__left')!.style.transform = `scaleX(${t.quit.toFixed(3)})`;
-  }
-
-  /** 결승 순간: 주행 HUD를 모두 걷고(지금 레이스와 같다) 왼쪽 아래 자막만. 순위가 정해지면 1 · 2 · 3위는 색종이도. */
-  setFinish(card: FinishCard | undefined): void {
-    const key = JSON.stringify(card) ?? '';
-    if (key === this.finishKey) return;
-    this.finishKey = key;
-    this.hud.setCinema(!!card);
-    if (!card) return this.cinema.clear();
-    this.cinema.update({ letterbox: SHOW.finishBars, title: 0, fade: 0, skippable: false });
-    const cap = this.cine.querySelector<HTMLElement>('.cine-cap')!;
-    const time = card.timeMs === undefined ? '' : formatLapTime(card.timeMs);
-    if (card.place === undefined) {
-      cap.className = 'cine-cap';
-      cap.replaceChildren();
-      h('div', 'hr-cap__word', cap, card.word);
-      if (time) h('b', '', h('div', 'cine-cap__time', cap), time);
-      requestAnimationFrame(() => cap.classList.add('is-on'));
-    } else {
-      this.cinema.showFinish(card.place, card.total, time, card.bestMs === undefined ? undefined : formatLapTime(card.bestMs));
-      if (card.place <= 3) this.cinema.celebrate(card.place);
-    }
-    // 문장이 없어도 한 줄을 비워 둔다: 낱말에서 순위로 바뀔 때 기록이 위아래로 움직이지 않게.
-    h('div', 'hr-cap__line', cap, card.line ?? '');
   }
 
   setBoard(b: ResultBoard | undefined): void {
     this.board.hidden = !b;
     if (b) {
-      this.setFinish(undefined);
+      this.cinema.clear();
       this.hud.setCinema(true);
     }
     if (!b) {

@@ -148,6 +148,52 @@ export interface RoomHudState {
   offline: boolean;
 }
 
+/** 친구 방의 결승과 결과표에 서는 사람 한 명. 시각은 모두 출발 신호부터 센 ms다. */
+export interface RoomFinisher {
+  readonly id: number;
+  readonly name: string;
+  /** 차 이름. */
+  readonly car: string;
+  /** 띠의 색(사람은 RoomRacer.color와 같은 값, AI는 팀 색). */
+  readonly color: string;
+  /** 결승 기록(아직이거나 들어오지 못했으면 null). */
+  ms: number | null;
+  bestLapMs: number | null;
+  /** 마친 랩 수. */
+  laps: number;
+  /** 결승선까지 남은 거리(m). 모르면 undefined. */
+  leftM: number | undefined;
+  /** 이때까지는 결승선을 지나지 않았다: 마지막 소식의 때(그 소식에 이미 결승선을 넘었으면 넘은 때). 이보다 이른 기록은 오지 않는다. */
+  heardMs: number;
+  /** out = 완주하지 못하고 멈췄다(마감 · 포기 · 나감), lost = 끊겼다(돌아올 수 있다). */
+  state: 'out' | 'lost' | undefined;
+}
+
+/** 결과표에만 서는 AI 한 대. */
+export interface RoomAiFinisher extends Pick<RoomFinisher, 'id' | 'name' | 'car' | 'color' | 'leftM'> {
+  /** 결승 기록(아직이면 null). */
+  ms: number | null;
+}
+
+/** 친구 방의 결승과 결과. */
+export interface RoomFinishState {
+  /** 사람들. 아직 달리는 사람끼리, 완주 못 한 사람끼리는 이 차례로 선다. */
+  racers: readonly RoomFinisher[];
+  /** 내 id. */
+  me: number;
+  laps: number;
+  /** 지금(출발 신호부터 ms). */
+  nowMs: number;
+  /** 결승 마감. 1등이 들어오기 전이면 null. */
+  deadlineMs: number | null;
+  /** 결과표에 사이사이 세울 AI. 주지 않으면 사람만 선다. */
+  ai?: readonly RoomAiFinisher[];
+  /** 방이 판을 닫았다: 대기실로 돌아가기까지 남은 시간(ms). 닫히기 전이면 없다. */
+  backMs?: number;
+  /** 트랙 · 랩 · 시간대 · 날씨 한 줄. */
+  course: string;
+}
+
 /** 반투명한 차 이름표 자리: HUD 안 화면 좌표(px, 이름표 꼬리 끝)와 크기 배수. */
 export interface GhostTagPlacement {
   x: number;

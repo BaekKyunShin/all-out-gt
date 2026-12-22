@@ -10,6 +10,7 @@ import { ChallengeResult } from './ChallengeResult';
 import { ClassSlot, h } from './dom';
 import { DriftMeter } from './DriftMeter';
 import { EdgeFlash } from './EdgeFlash';
+import { FinishClock } from './FinishClock';
 import { GhostTag } from './GhostTag';
 import { HoldNote } from './HoldNote';
 import { LapPanel } from './LapPanel';
@@ -35,6 +36,7 @@ import type {
   MinimapTrack,
   NotifyKind,
   RankState,
+  RoomFinishState,
   RoomHudState,
 } from './types';
 
@@ -52,6 +54,9 @@ export type {
   MinimapTrack,
   NotifyKind,
   RankState,
+  RoomAiFinisher,
+  RoomFinisher,
+  RoomFinishState,
   RoomHudState,
   RoomRacer,
   ScreenBox,
@@ -76,6 +81,7 @@ export class Hud {
   private readonly lights: StartLights;
   /** 기록 도전 출발 전 신호등을 오래 붙잡을 때 그 자리의 한 줄(「내 기록을 불러오는 중」 · 「상대 기록을 불러오는 중」). */
   private readonly holdNote: HoldNote;
+  private readonly finishClock: FinishClock;
   private readonly results: Results;
   private readonly standings: Standings;
   private readonly ghostTag: GhostTag;
@@ -110,6 +116,7 @@ export class Hud {
     this.slipTag = new SlipstreamTag(this.root);
     this.lights = new StartLights(this.root);
     this.holdNote = new HoldNote(this.root);
+    this.finishClock = new FinishClock(this.root);
     this.results = new Results(this.root);
     this.challengeResult = new ChallengeResult(this.root);
     this.challengeIntro = new ChallengeIntro(this.root);
@@ -254,6 +261,7 @@ export class Hud {
    */
   update(state: HudState, markers: readonly MinimapMarker[], dt: number, room?: RoomHudState): void {
     const quiet = this.room.update(room, dt);
+    this.finishClock.setOffline(!!room?.offline && !room.grid);
     this.lap.update(state);
     this.position.update(state, quiet);
     this.cluster.update(state, dt);
@@ -261,6 +269,16 @@ export class Hud {
     this.driftMeter.update(state.drift, state.driftAngleDeg, dt);
     this.chainMeter.update(state.chain, dt);
     this.slipTag.update(state.slipstream, dt);
+  }
+
+  /** 친구 방: 종료 시계(매 프레임 — 마감이 정해지면 뜬다). 결승 연출(setCinema)이 걷는다. */
+  setFinishClock(s: RoomFinishState | undefined): void {
+    this.finishClock.update(s);
+  }
+
+  /** 친구 방에서 Esc를 한 번 눌렀다: 포기를 되묻는 한 줄. left = 남은 시간의 몫(1 → 0), 없으면 걷는다. */
+  setQuitNote(left: number | undefined): void {
+    this.finishClock.setQuit(left);
   }
 
   /** 드리프트가 끝난 순간: 확정이면 +점수가 니트로 게이지로 날아가고, 실패면 빨간 DRIFT FAILED. */
