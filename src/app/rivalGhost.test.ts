@@ -491,6 +491,66 @@ describe('RivalGhost — 고른 상대의 기록을 받아 반투명한 차로 �
     expect(r.frame(MENU_BUDGET_MS)).toBe(false);
   });
 
+  it('받는 도중 지웠다가 같은 기록을 다시 고르면 날아가는 요청을 이어받는다 — 탭이 달라도 다시 묻지 않고, 그 답으로 준비된다', async () => {
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    r.choose(choice());
+    r.choose(undefined);
+    r.choose(choice({ carClass: 'A' }));
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+    expect(r.view()!.state).toBe('loading');
+    const heard = vi.fn();
+    r.subscribe(heard);
+    await f.calls[0]!.reply(answer());
+    expect(heard, '옛 선택과 새 선택 둘이 아니라 지금 선택만 알린다').toHaveBeenCalledTimes(1);
+    settle(r);
+    expect(r.view()).toMatchObject({ choice: choice({ carClass: 'A' }), state: 'ready' });
+    expect(f.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('다른 상대를 거쳐 돌아와도 이어받는다 — 사이에 고른 상대의 늦은 답은 버린다', async () => {
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    r.choose(choice());
+    r.choose(choice({ nickname: 'rivalB', lapMs: 80_000 }));
+    r.choose(choice());
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+    await f.calls[1]!.reply({ ok: true, value: {} });
+    expect(r.view()).toMatchObject({ choice: choice(), state: 'loading' });
+    await f.calls[0]!.reply(answer());
+    settle(r);
+    expect(r.view()!.state).toBe('ready');
+  });
+
+  it('이어받은 요청이 거절되면 못 받음 — 경고는 한 번, 끝난 요청은 이어받지 않아 다시 고르면 다시 묻는다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    r.choose(choice());
+    r.choose(undefined);
+    r.choose(choice());
+    await f.calls[0]!.reject(new Error('시험'));
+    expect(r.view()!.state).toBe('failed');
+    expect(warn).toHaveBeenCalledTimes(1);
+    r.choose(choice());
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reset(계정이 바뀜)은 상대를 지우고, 앞 계정으로 보낸 요청은 이어받지 않는다 — 그 요청이 늦게 끝나도 새 요청은 그대로 이어받을 수 있다', async () => {
+    const f = manualFetch();
+    const r = coastRival(f.fetch);
+    r.choose(choice());
+    r.reset();
+    expect(r.view()).toBeUndefined();
+    r.choose(choice());
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+    await f.calls[0]!.reply({ ok: false, error: 'account' });
+    expect(r.view()!.state, '앞 계정의 답은 버린다').toBe('loading');
+    r.choose(undefined);
+    r.choose(choice());
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('그 코스의 트랙이 지금 트랙이 아니면 되살리지 않고 기다린다 — 트랙이 바뀌면 하던 되살리기를 놓고, 돌아오면 처음부터', async () => {
     const advance = vi.spyOn(GhostRebuild.prototype, 'advance');
     const f = manualFetch();

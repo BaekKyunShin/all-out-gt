@@ -44,7 +44,7 @@ const KEEP = 4;
 
 /**
  * 고른 상대(남의 랭킹 줄) 하나의 기록을 받아 반투명한 차로 되살린다(설계 4-1, three 없음): 고르는 즉시 받기 시작하고(FetchRival — 마지막 선택의 답만
- * 쓰고 늦게 온 옛 답은 버린다), 받은 줄을 메모리 기록으로 바꿔 지금 트랙이 그 코스 트랙일 때만 frame이 예산만큼 다시 달린다(GhostRebuild — 트랙이 바뀌면
+ * 쓰고 늦게 온 옛 답은 버린다. 받는 도중 지우거나 다른 상대를 거쳐 같은 기록을 다시 고르면 날아가는 요청을 이어받는다), 받은 줄을 메모리 기록으로 바꿔 지금 트랙이 그 코스 트랙일 때만 frame이 예산만큼 다시 달린다(GhostRebuild — 트랙이 바뀌면
  * 놓고 돌아오면 처음부터, RebuildQueue와 같다).
  * 기록은 페이지 메모리에만 둔다(계정 사본에 쓰지 않는다): 받은 기록(열쇠 = 코스 · 닉네임 키 · 받은 랩)을 되살린 것(최근에 쓴 KEEP개)과 되살릴 수 없는
  * 것을 기억해, 같은 상대·같은 랩을 다시 고르면 묻지도 달리지도 않는다. 랭킹 줄이 낡았으면(그사이 더 빨라짐) 서버가 준 새 기록이 그 선택의 상대이고 —
@@ -60,6 +60,8 @@ export class RivalGhost {
   private track: Track | undefined;
   /** 받은 기록(열쇠 keyOf — 받은 랩): 되살린 기록, 또는 되살릴 수 없는 기록('broken'). 차례 = 쓴 차례(recall · remember가 맨 뒤로). */
   private readonly known = new Map<string, GhostEntry | 'broken'>();
+  /** 날아가는 요청(열쇠 keyOf — 고른 줄의 랩): 답이 오기 전에 같은 기록을 다시 고르면 새 선택이 이어받는다(한도를 한 번 더 쓰지 않게). */
+  private readonly asking = new Map<string, Promise<ApiResult<RivalAnswer>>>();
   private readonly listeners = new Set<() => void>();
   private readonly fetchRival: FetchRival;
   private readonly now: () => number;
@@ -90,6 +92,12 @@ export class RivalGhost {
     if (got) settle(sel, got);
     else this.ask(sel);
     this.notify();
+  }
+
+  /** 계정이 바뀌었다(App): 상대를 지우고, 앞 계정으로 보낸 요청은 다음 선택이 이어받지 않게 놓는다. */
+  reset(): void {
+    this.asking.clear();
+    this.choose(undefined);
   }
 
   /** 지금 트랙(Game.loadTrack): 그 코스 트랙일 때만 되살린다. 트랙이 바뀌면 하던 되살리기를 놓는다(돌아와도 처음부터). */
@@ -185,25 +193,35 @@ export class RivalGhost {
     for (const [k] of rebuilt.slice(0, -KEEP)) this.known.delete(k);
   }
 
-  /** 받기를 시작한다(알림은 부르는 쪽 — 받을 수 없으면 바로 못 받음). */
+  /** 받기를 시작한다 — 같은 기록의 요청이 날아가는 중이면 그 답을 이어받는다(알림은 부르는 쪽 — 받을 수 없으면 바로 못 받음). */
   private ask(sel: Selection): void {
-    let asked: Promise<ApiResult<RivalAnswer>> | undefined;
+    const asked = this.asking.get(keyOf(sel.choice, sel.choice.lapMs)) ?? this.request(sel.choice);
+    if (asked) void asked.then((res) => this.received(sel, res));
+    else sel.state = 'failed';
+  }
+
+  /** 새 요청 하나(답이 올 때까지 asking에 둔다). 던지거나 거절되면 경고 한 번 — 끊김으로 친다. 받을 수 없으면 undefined. */
+  private request(c: RivalChoice): Promise<ApiResult<RivalAnswer>> | undefined {
+    const stopped = (e: unknown): void => console.warn('상대 기록: 받다가 멈췄다', e);
+    let sent: Promise<ApiResult<RivalAnswer>> | undefined;
     try {
-      asked = this.fetchRival(sel.choice);
+      sent = this.fetchRival(c);
     } catch (e) {
-      console.warn('상대 기록: 받다가 멈췄다', e);
+      stopped(e);
     }
-    if (!asked) {
-      sel.state = 'failed';
-      return;
-    }
-    asked.then(
-      (res) => this.received(sel, res),
-      (e: unknown) => {
-        console.warn('상대 기록: 받다가 멈췄다', e);
-        this.received(sel, { ok: false, error: 'offline' });
-      },
-    );
+    if (!sent) return undefined;
+    const key = keyOf(c, c.lapMs);
+    const asked = sent
+      .catch((e: unknown): ApiResult<RivalAnswer> => {
+        stopped(e);
+        return { ok: false, error: 'offline' };
+      })
+      .finally(() => {
+        // reset 뒤 같은 열쇠로 새로 보낸 요청은 건드리지 않는다.
+        if (this.asking.get(key) === asked) this.asking.delete(key);
+      });
+    this.asking.set(key, asked);
+    return asked;
   }
 
   /** 받은 답: 그사이 다른 상대를 골랐거나 지웠으면 버린다. 기억한 기록이면 그것으로, 아니면 되살릴 기록으로 둔다(frame). */
