@@ -1,54 +1,60 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../core/rng';
 import { bench, racing, T0 } from '../../online/room/roomTestKit';
+import type { MotionFrame } from '../../sim/race/ghostTypes';
+import { LivePoseBuffer } from './livePoseBuffer';
+import { POSE_TICKS } from './playoutDelay';
 import { RoomOrder, type OrderRunner } from './roomOrder';
 
-/** 사람끼리의 순위 · 간격 · 추월. 달린 거리를 틱의 함수로 적은 가짜 기록으로 달린다. */
+/** 사람끼리의 순위 · 간격 · 추월. 달린 거리는 틱의 함수로 적고, 기록은 실제로 받은 자세를 담는 상자(LivePoseBuffer)에 표본으로 넣는다. */
 
 /** 틱 → 출발선부터 달린 거리(m). */
 type Course = (tick: number) => number;
 const SEC = 120;
 const toMs = (tick: number): number => (tick * 1000) / SEC;
 
-/** 가짜 기록 하나: last까지만 닿았다. 친구의 것(sent)은 전송된 값(f32)이다. */
-class Fake implements OrderRunner {
+const FRAME: MotionFrame = { x: 0, y: 0, z: 0, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: 0, brake: false, reverse: false };
+
+/** 정한 대로 달리는 사람. 친구의 거리는 전송된 값(f32)이고, 내 것(mine)은 재던 그대로다. */
+class Runner implements OrderRunner {
+  readonly log = new LivePoseBuffer();
   ms: number | null = null;
   away = false;
-  last = 0;
+  /** 소식이 끊겼다(run이 표본을 더 넣지 않는다). */
+  silent = false;
   readonly course: Course;
-  readonly log: OrderRunner['log'];
+  private readonly mine: boolean;
+  private next = 0;
 
-  constructor(course: Course, sent = true) {
+  constructor(course: Course, mine = false) {
     this.course = course;
-    const at = (tick: number): number => (sent ? Math.fround(course(tick)) : course(tick));
-    const lastTick = (): number => this.last;
-    this.log = {
-      get lastTick() { return lastTick(); },
-      distanceAt: (tick) => at(Math.min(tick, this.last)),
-      tickAt: (distance) => {
-        for (let t = 8; distance >= 0 && t <= this.last; t += 8) {
-          const [a, b] = [at(t - 8), at(t)];
-          if (b >= distance) return a >= distance ? t - 8 : t - 8 + (8 * (distance - a)) / (b - a);
-        }
-        return undefined;
-      },
-    };
+    this.mine = mine;
+    this.reach(0);
+  }
+
+  /** 그 틱까지의 표본이 닿았다. */
+  reach(tick: number): void {
+    for (; this.next <= tick; this.next += POSE_TICKS) this.log.push([{ tick: this.next, frame: FRAME, distance: this.at(this.next), flags: 0 }], this.next);
+  }
+
+  at(tick: number): number {
+    return this.mine ? this.course(tick) : Math.fround(this.course(tick));
   }
 }
 
 /** 모두의 기록이 늦지 않게 닿는 판을 to틱까지 한 틱씩 민다. each는 틱마다 부른다. */
 function run(courses: readonly Course[], me = 0) {
-  const fakes = courses.map((c) => new Fake(c));
-  const order = new RoomOrder(fakes, me);
+  const people = courses.map((c) => new Runner(c));
+  const order = new RoomOrder(people, me);
   let now = 0;
   const passed: number[] = [];
   return {
-    fakes, order, passed,
-    get ranks() { return fakes.map((_, i) => order.rankOf(i)); },
+    people, order, passed,
+    get ranks() { return people.map((_, i) => order.rankOf(i)); },
     to(tick: number, each?: (tick: number) => void) {
       for (; now < tick; ) {
         now++;
-        for (const f of fakes) if (!f.away && f.ms === null) f.last = now;
+        for (const p of people) if (!p.away && !p.silent && p.ms === null) p.reach(now);
         order.update(now);
         passed.push(...order.passed);
         each?.(now);
@@ -70,14 +76,12 @@ const via = (...points: [sec: number, m: number][]): Course => (tick) => {
 };
 
 describe('순위', () => {
-  it('출발 자리 차례로 시작해, 앞선 거리가 0.3초 이어지면 바뀐다', () => {
-    // 둘째가 1초에 10m 앞으로 나선다
-    const r = run([cruise(0, 50), via([0, -5], [1, 45], [1.01, 60], [9, 460])]);
-    r.to(SEC + 2);
+  it('출발 자리 차례로 시작해, 1m 넘게 앞서면 바뀐다', () => {
+    // 뒤에서 1초에 2m씩 다가와 2초에 딱 1m 앞선다
+    const r = run([cruise(0, 50), cruise(-3, 52)]);
+    r.to(2 * SEC);
     expect(r.ranks).toEqual([1, 2]);
-    r.to(SEC + 30);
-    expect(r.ranks).toEqual([1, 2]);
-    r.to(SEC + 48);
+    r.to(2 * SEC + 8);
     expect(r.ranks).toEqual([2, 1]);
     expect(r.order.order).toEqual([1, 0]);
   });
@@ -87,9 +91,7 @@ describe('순위', () => {
     const grid = [-6.02, -5.98, -6.01, -5.97, -14.01, -13.96];
     const go = [9, 1.6, 9, 9, 0.2, 9];
     const r = run(grid.map((d, i) => (t) => d + 6 * Math.max(0, t / SEC - go[i]!) ** 2));
-    r.to(SEC, () => {
-      if (r.order.tick < 1.1 * SEC) expect(r.ranks.slice(0, 4)).toEqual([1, 2, 3, 4]);
-    });
+    r.to(1.4 * SEC, () => expect(r.ranks).toEqual([1, 2, 3, 4, 5, 6]));
     r.to(1.9 * SEC);
     expect(r.ranks).toEqual([2, 3, 4, 5, 1, 6]);
     r.to(3 * SEC);
@@ -105,10 +107,25 @@ describe('순위', () => {
     }
   });
 
-  it('크게 엎치락뒤치락해도 0.3초를 못 채운 앞섬은 세지 않는다', () => {
-    // 0.25초마다 3m씩 앞뒤가 바뀐다
-    const r = run([cruise(0, 60), (t) => cruise(0, 60)(t) + (Math.floor(t / 30) % 2 ? 3 : -3)]);
-    r.to(30 * SEC, () => expect(r.ranks).toEqual([1, 2]));
+  it.each(Array.from({ length: 12 }, (_, i) => i + 1))('사람처럼 흔들리며 나란히 달려도, 바뀐 숫자가 1초 안에 되돌아오지 않는다(시드 %i)', (seed) => {
+    // 앞뒤로 0.5m 오가고, 이어지는 굽이에서 좌우로 0.5m 흔들려 달린 거리가 조금씩 벌어진다
+    const rng = createRng(seed);
+    const weave = (): Course => {
+      const [a, b, side] = [rng.range(2, 6), rng.range(1, 3), rng.range(2, 5)], [p, q, u] = [rng.range(0, 6), rng.range(0, 6), rng.range(0, 6)];
+      const ran = [0];
+      for (let t = 1; t <= 60 * SEC; t++) {
+        const sec = t / SEC, bend = Math.sin(sec / 1.5) / 60;
+        ran.push(ran[t - 1]! + (60 / SEC) * (1 + bend * 0.5 * Math.sin((6.28 * sec) / side + u)));
+      }
+      return (t) => ran[t]! + 0.3 * Math.sin((6.28 * t) / SEC / a + p) + 0.2 * Math.sin((6.28 * t) / SEC / b + q);
+    };
+    const r = run([weave(), weave()]);
+    let rank = 1, since = -Infinity;
+    r.to(60 * SEC, (now) => {
+      if (r.ranks[0] === rank) return;
+      expect(now - since).toBeGreaterThan(SEC);
+      [rank, since] = [r.ranks[0]!, now];
+    });
   });
 
   it('역주행이나 트랙 복귀로 거리가 줄면 그만큼 내려가고, 다시 지나면 올라온다', () => {
@@ -121,22 +138,10 @@ describe('순위', () => {
     expect(r.ranks).toEqual([1, 2]);
   });
 
-  it('셋이 물고 물려도 순위는 한 줄이고, 그 순간 실제로 앞선 사람만 올라선다', () => {
-    // 셋째가 첫째를 앞선 채 이어 가는 동안, 둘째는 0.2초마다 둘의 앞과 뒤를 오간다
-    const base = cruise(0, 60);
-    const r = run([base, (t) => base(t) + (Math.floor(t / 24) % 2 ? 8 : -8), (t) => base(t) + (t < SEC ? -4 : 4)]);
-    r.to(SEC);
-    expect([...r.order.order]).toEqual([0, 1, 2]);
-    let before = [...r.order.order];
-    r.to(10 * SEC, () => {
-      const { order, tick } = r.order;
-      expect([...order].sort()).toEqual([0, 1, 2]);
-      order.forEach((a, i) => order.slice(i + 1).forEach((b) => {
-        if (before.indexOf(a) > before.indexOf(b)) expect(r.fakes[a]!.course(tick)).toBeGreaterThan(r.fakes[b]!.course(tick));
-      }));
-      before = [...order];
-      if (tick >= 1.4 * SEC) expect(order.indexOf(2)).toBeLessThan(order.indexOf(0));
-    });
+  it('셋이 물고 물려도 순위는 한 줄이다', () => {
+    // 셋째는 첫째를 1.2m 앞섰지만, 둘째는 누구와도 1m 안이다
+    const r = run([cruise(0, 60), cruise(0.6, 60), cruise(1.2, 60)]);
+    r.to(10 * SEC, (now) => { if (now >= 8) expect(r.ranks).toEqual([2, 3, 1]); });
   });
 });
 
@@ -154,30 +159,21 @@ function pack(seed: number, n: number): Course[] {
 }
 
 describe('무작위로 엎치락뒤치락하는 여덟 명', () => {
-  it.each([1, 2, 3, 4, 5])('시드 %i: 한 줄 · 실제로 앞설 때만 · 이어진 앞섬은 꼭 반영 · 같은 둘이 0.3초 안에 되바뀌지 않는다', (seed) => {
+  it.each([1, 2, 3, 4, 5])('시드 %i: 한 줄이고, 1m 넘게 앞선 사람은 꼭 위에 있고, 실제로 앞선 사람만 올라선다', (seed) => {
     const r = run(pack(seed, 8));
-    const { fakes, order } = r;
+    const { people, order } = r;
     let before = [...order.order], tick = 0, swaps = 0;
-    const swapped = new Map<string, number>(), since = new Map<string, number>();
     r.to(90 * SEC, () => {
       if (order.tick === tick) return;
       tick = order.tick;
       expect([...order.order].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
       for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
         if (a === b) continue;
-        const lead = fakes[a]!.log.distanceAt(tick)! - fakes[b]!.log.distanceAt(tick)!, key = `${Math.min(a, b)}-${Math.max(a, b)}`;
-        const above = order.order.indexOf(a) < order.order.indexOf(b);
-        if (above && before.indexOf(a) > before.indexOf(b)) {
-          expect(lead).toBeGreaterThan(0);
-          // 셋이 한꺼번에 물려 비켜 주는 경우는 예외인데, 3,000판(순위 바뀜 106만 번)에서 한 번이었다
-          expect(tick - (swapped.get(key) ?? -Infinity)).toBeGreaterThanOrEqual(36);
-          swapped.set(key, tick);
-          swaps++;
-        }
-        const from = `${a}>${b}`;
-        if (lead <= 1) since.delete(from);
-        else if (!since.has(from)) since.set(from, tick);
-        else if (tick - since.get(from)! >= 40) expect(above, `${tick}틱: ${a}가 ${b}를 0.3초 넘게 앞섰다`).toBe(true);
+        const lead = people[a]!.at(tick) - people[b]!.at(tick), above = order.order.indexOf(a) < order.order.indexOf(b);
+        if (lead > 1) expect(above, `${tick}틱: ${a}가 ${b}를 ${lead}m 앞섰다`).toBe(true);
+        if (!above || before.indexOf(a) < before.indexOf(b)) continue;
+        expect(lead).toBeGreaterThan(0);
+        swaps++;
       }
       before = [...order.order];
     });
@@ -216,8 +212,8 @@ function post(ends: readonly (number | null)[], seconds: number, seed: number, s
 /** 한 사람의 화면: 내 차는 바로 알고, 나머지는 방에서 lag(ms) 뒤에 온다. 견준 틱마다의 순위를 적는다. */
 function screen(courses: readonly Course[], ends: readonly (number | null)[], mail: readonly Mail[], me: number, { fps, lag, seconds, seed }: { fps: number; lag: number; seconds: number; seed: number }) {
   const rng = createRng(seed);
-  const fakes = courses.map((c, i) => new Fake(c, i !== me));
-  const order = new RoomOrder(fakes, me);
+  const people = courses.map((c, i) => new Runner(c, i === me));
+  const order = new RoomOrder(people, me);
   const seen = new Map<number, string>(), ranks: number[] = [], passed: string[] = [];
   let k = 0, due = 0;
   for (let t = 0; t < seconds * 1000; t += 1000 / fps) {
@@ -226,12 +222,12 @@ function screen(courses: readonly Course[], ends: readonly (number | null)[], ma
       due = Math.max(due, m.at + lag);
       if (due > t) break;
       if (m.from === me) continue;
-      if (m.tick !== undefined) fakes[m.from]!.last = Math.max(fakes[m.from]!.last, m.tick);
-      if (m.ms !== undefined) fakes[m.from]!.ms = m.ms;
+      if (m.tick !== undefined) people[m.from]!.reach(m.tick);
+      if (m.ms !== undefined) people[m.from]!.ms = m.ms;
       due += rng.range(0, 3);
     }
-    const now = Math.floor((t * SEC) / 1000), mine = fakes[me]!, end = ends[me]!;
-    mine.last = now;
+    const now = Math.floor((t * SEC) / 1000), mine = people[me]!, end = ends[me]!;
+    mine.reach(now);
     if (end !== null && t >= end) mine.ms = end;
     order.update(now);
     seen.set(order.tick, order.order.join(''));
@@ -299,8 +295,8 @@ describe('결승', () => {
     const r = run([cruise(0, 60), cruise(0.5, 60), cruise(-90, 60)], 1);
     r.to(20 * SEC);
     expect(r.ranks).toEqual([1, 2, 3]);
-    r.fakes[1]!.ms = toMs(20 * SEC - 1);
-    r.fakes[0]!.ms = toMs(20 * SEC);
+    r.people[1]!.ms = toMs(20 * SEC - 1);
+    r.people[0]!.ms = toMs(20 * SEC);
     r.to(20 * SEC + 8);
     expect(r.ranks).toEqual([2, 1, 3]);
     expect(r.passed).toEqual([]);
@@ -309,14 +305,14 @@ describe('결승', () => {
   it('늦게 닿은 기록은 제자리로 끼어든다', () => {
     const r = run([cruise(0, 60), cruise(-30, 60), cruise(-60, 60), cruise(-900, 60)]);
     r.to(10 * SEC);
-    r.fakes[1]!.away = true;
+    r.people[1]!.silent = true;
     r.to(20 * SEC);
-    r.fakes[0]!.ms = 158_000;
-    r.fakes[2]!.ms = 160_000;
+    r.people[0]!.ms = 158_000;
+    r.people[2]!.ms = 160_000;
     r.to(170 * SEC);
-    // 끊긴 사람은 마지막 거리에 서 있다 — 뒤에 오던 사람도 지나갔다
+    // 오래 소식이 없던 사람은 뒤에 오던 사람도 지나갔다
     expect(r.ranks).toEqual([1, 4, 2, 3]);
-    r.fakes[1]!.ms = 159_000;
+    r.people[1]!.ms = 159_000;
     r.to(170 * SEC + 8);
     expect(r.ranks).toEqual([1, 2, 3, 4]);
   });
@@ -324,11 +320,11 @@ describe('결승', () => {
   it('방이 고쳐 준 기록이 오면 그 기록의 자리로 다시 선다', () => {
     const r = run([cruise(0, 60), cruise(-30, 60)]);
     r.to(20 * SEC);
-    r.fakes[0]!.ms = 19_000;
-    r.fakes[1]!.ms = 19_500;
+    r.people[0]!.ms = 19_000;
+    r.people[1]!.ms = 19_500;
     r.to(20 * SEC + 8);
     expect(r.ranks).toEqual([1, 2]);
-    r.fakes[0]!.ms = 19_900;
+    r.people[0]!.ms = 19_900;
     r.to(20 * SEC + 16);
     expect(r.ranks).toEqual([2, 1]);
   });
@@ -336,7 +332,7 @@ describe('결승', () => {
   it('0.5ms 안은 같은 순위이고 간격도 같은 글자다', () => {
     const r = run([cruise(0, 60), cruise(-1.5, 60), cruise(-3, 60), cruise(-9, 60)], 2);
     r.to(20 * SEC);
-    [15_000, 15_100, 15_100.4, 15_101].forEach((ms, i) => { r.fakes[i]!.ms = ms; });
+    [15_000, 15_100, 15_100.4, 15_101].forEach((ms, i) => { r.people[i]!.ms = ms; });
     r.to(20 * SEC + 8);
     expect(r.ranks).toEqual([1, 2, 2, 4]);
     expect([0, 1, 2, 3].map((i) => r.order.gapMs(i))).toEqual([0, 100, 100, 101]);
@@ -351,36 +347,37 @@ describe('결승', () => {
     const ends = Array.from({ length: n }, () => (rng.next() < 0.7 ? 60_000 + 0.3 * Math.floor(rng.range(0, 6)) : null));
     const goal = 3600;
     const courses = ends.map((end, i): Course => (end === null ? via([0, -6], [20 + i, 800 + 137 * i]) : (t) => Math.min(goal, (goal * toMs(t)) / end)));
-    const fakes = courses.map((c) => new Fake(c)), order = new RoomOrder(fakes, 0);
+    const people = courses.map((c) => new Runner(c)), order = new RoomOrder(people, 0);
     const b = bench(racing([1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]));
     b.pass(60_500);
     const late = ends.map((_, i) => ({ i, at: 60_500 + Math.floor(rng.range(0, 4000)) })).sort((p, q) => p.at - q.at);
     let k = 0;
     for (let now = 0; now < 70 * SEC; now++) {
-      fakes.forEach((f, i) => { f.last = Math.min(now, ends[i] === null ? (20 + i) * SEC : 60 * SEC); });
+      people.forEach((p, i) => p.reach(Math.min(now, ends[i] === null ? (20 + i) * SEC : 60 * SEC)));
       for (; late[k] && late[k]!.at <= toMs(now); k++) {
         const { i, at } = late[k]!, ms = ends[i]!;
         b.pass(T0 + at - b.now);
         if (ms === null) {
-          fakes[i]!.away = true;
+          people[i]!.away = true;
           b.say(i + 1, { t: 'stop', distance: courses[i]!(Infinity) });
         } else {
-          fakes[i]!.ms = ms;
+          people[i]!.ms = ms;
           b.say(i + 1, { t: 'finish', ms, bestLapMs: 30_000 });
         }
       }
       order.update(now);
     }
     expect(b.view().phase).toBe('results');
-    expect(order.order.map((i) => [i + 1, order.rankOf(i)])).toEqual(b.view().results!.map((row) => [row.id, row.rank]));
+    // 똑같은 기록끼리는 줄의 차례가 다를 수 있어 순위 숫자를 견준다
+    expect(new Map(people.map((_, i) => [i + 1, order.rankOf(i)]))).toEqual(new Map(b.view().results!.map((row) => [row.id, row.rank])));
   });
 });
 
 describe('기록이 오지 않는 사람', () => {
-  it('끊긴 사람을 기다리지 않는다. 마지막 거리에 서 있고, 지나가도 추월로 알리지 않는다', () => {
+  it('멈춘 사람은 기다리지 않는다. 마지막 거리에 서 있고, 지나가도 추월로 알리지 않는다', () => {
     const r = run([cruise(-60, 60), cruise(0, 60), cruise(-300, 60)]);
     r.to(10 * SEC);
-    r.fakes[1]!.away = true;
+    r.people[1]!.away = true;
     r.to(10.9 * SEC);
     expect(r.ranks).toEqual([2, 1, 3]);
     r.to(12 * SEC);
@@ -389,20 +386,43 @@ describe('기록이 오지 않는 사람', () => {
     r.to(16 * SEC);
     expect(r.ranks).toEqual([1, 3, 2]);
     expect(r.passed).toEqual([]);
-    // 다시 이어 달리던 자리에 나타나면 제 순위로 돌아온다
-    r.fakes[1]!.away = false;
-    r.to(16.5 * SEC);
-    expect(r.ranks).toEqual([2, 1, 3]);
+  });
+
+  it('소식이 끊긴 친구는 제 PC에서 계속 달린다: 10초까지 그 사람과의 앞뒤만 그대로 두고, 나머지끼리는 계속 바뀐다', () => {
+    // 셋째는 13.2초에 나를 앞지른다. 첫째 친구의 소식은 10초에 끊긴다
+    const r = run([cruise(-60, 60), cruise(0, 60), cruise(-125, 65), cruise(-300, 60)]);
+    r.to(10 * SEC);
+    r.people[1]!.silent = true;
+    r.to(13 * SEC, () => expect(r.ranks).toEqual([2, 1, 3, 4]));
+    r.to(20 * SEC, (now) => { if (now >= 13.4 * SEC) expect(r.ranks).toEqual([3, 1, 2, 4]); });
+    expect(r.order.gapMs(0)).toBeUndefined();
+    // 더 오래 소식이 없으면 마지막 거리에 서 있는 것으로 친다
+    r.to(20.2 * SEC);
+    expect(r.ranks).toEqual([2, 4, 1, 3]);
+    r.people[1]!.silent = false;
+    r.to(20.4 * SEC);
+    expect(r.ranks).toEqual([3, 1, 2, 4]);
+    expect(r.passed).toEqual([]);
+  });
+
+  it('뒤에서 소식이 끊긴 친구의 간격은 모른다', () => {
+    const r = run([cruise(0, 60), cruise(-60, 60), cruise(-120, 60)]);
+    r.to(10 * SEC);
+    r.people[1]!.silent = true;
+    r.to(13 * SEC);
+    expect(r.ranks).toEqual([1, 2, 3]);
+    expect([r.order.gapMs(1), r.order.aheadGapMs(1)]).toEqual([undefined, undefined]);
+    expect(r.order.gapMs(2)).toBeCloseTo(2000, 0);
   });
 
   /** 친구들의 기록이 닿은 틱을 손으로 정하고 now까지 민다. */
   const late = (courses: Course[], lasts: (number | undefined)[]) => {
-    const fakes = courses.map((c) => new Fake(c)), order = new RoomOrder(fakes, 0);
+    const people = courses.map((c) => new Runner(c)), order = new RoomOrder(people, 0);
     return {
       order,
-      ranks: () => fakes.map((_, i) => order.rankOf(i)),
+      ranks: () => people.map((_, i) => order.rankOf(i)),
       at: (now: number) => {
-        fakes.forEach((f, i) => { f.last = Math.min(now, lasts[i] ?? now); });
+        people.forEach((p, i) => p.reach(Math.min(now, lasts[i] ?? now)));
         order.update(now);
         return order.tick;
       },
@@ -410,25 +430,21 @@ describe('기록이 오지 않는 사람', () => {
     };
   };
 
-  it('한 번도 소식이 없는 사람은 기다리지 않고, 뒤에 둔다', () => {
-    const r = run([cruise(-6, 60), cruise(-6, 60)], 1);
-    r.fakes[0]!.away = true;
-    r.fakes[0]!.log.distanceAt = () => undefined;
-    r.fakes[0]!.last = -Infinity;
-    r.to(SEC);
-    expect(r.ranks).toEqual([2, 1]);
-    expect([r.order.gapMs(0), r.order.gapMs(1)]).toEqual([undefined, 0]);
-    expect(r.passed).toEqual([]);
+  it.each([true, false])('한 번도 소식이 없는 사람은 기다리지 않고, 뒤에 둔다(불러오는 중이라고 알렸나: %s)', (away) => {
+    const me = new Runner(cruise(-6, 60)), order = new RoomOrder([{ log: new LivePoseBuffer(), ms: null, away }, me], 1);
+    me.reach(SEC);
+    order.update(SEC);
+    expect(order.tick).toBe(SEC);
+    expect([order.rankOf(0), order.rankOf(1)]).toEqual([2, 1]);
+    expect([order.gapMs(0), order.gapMs(1)]).toEqual([undefined, 0]);
+    expect(order.passed).toEqual([]);
   });
 
-  it('끊겼다는 소식이 없어도, 다른 친구보다 2초 넘게 뒤지면 기다리지 않는다', () => {
+  it('한 친구가 늦으면 2초까지는 모두의 순위를 세워 두고 기다린다', () => {
     const r = late([cruise(-60, 60), cruise(0, 60), cruise(-300, 60)], [undefined, 1200, undefined]);
     for (let now = 0; now <= 1440; now++) r.at(now);
     expect(r.order.tick).toBe(1200);
-    expect(r.ranks()).toEqual([2, 1, 3]);
     expect(r.at(1448)).toBe(1448);
-    for (let now = 1449; now < 1500; now++) r.at(now);
-    expect(r.ranks()).toEqual([1, 2, 3]);
   });
 
   it('친구 모두가 함께 멎었으면(내 인터넷일 수 있다) 앞질렀다고 하지 않고 10초까지 기다린다', () => {
@@ -457,14 +473,14 @@ describe('기록이 오지 않는 사람', () => {
     expect(r.order.tick).toBe(1800);
   });
 
-  it('오래 가린 창에서 돌아오면 기록이 남아 있는 마지막 10초부터 견준다', () => {
+  it('오래 가린 창에서 돌아오면 마지막 10초만 견준다', () => {
     const asked: number[] = [];
-    const fakes = [cruise(0, 60), cruise(-30, 60)].map((c) => new Fake(c)), order = new RoomOrder(fakes, 0);
-    for (const f of fakes) {
-      const { distanceAt } = f.log;
-      f.log.distanceAt = (tick) => { asked.push(tick); return distanceAt(tick); };
-      f.last = 6000;
+    const people = [cruise(0, 60), cruise(-30, 60)].map((c) => new Runner(c)), order = new RoomOrder(people, 0);
+    for (const { log } of people) {
+      const read = log.distanceAt.bind(log);
+      log.distanceAt = (tick) => { asked.push(tick); return read(tick); };
     }
+    for (const p of people) p.reach(6000);
     order.update(6000);
     expect(order.tick).toBe(6000);
     expect(Math.min(...asked)).toBeGreaterThanOrEqual(4800);
@@ -488,6 +504,22 @@ describe('추월 알림', () => {
     expect(r.passed).toEqual([1, 1]);
   });
 
+  it('1초 넘게 지난 추월은 알리지 않는다(순위만 바뀐다)', () => {
+    // 256틱에 앞지르는데, 친구의 기록은 멎었다가 한꺼번에 닿는다
+    for (const [until, told] of [[376, [1]], [377, []]] as const) {
+      const people = [cruise(-20, 70), cruise(0, 60)].map((c) => new Runner(c)), order = new RoomOrder(people, 0);
+      for (let now = 0; now < until; now++) {
+        people[0]!.reach(now);
+        order.update(now);
+      }
+      expect(order.rankOf(0)).toBe(1);
+      for (const p of people) p.reach(until);
+      order.update(until);
+      expect(order.rankOf(0)).toBe(1);
+      expect(order.passed, `${until}틱`).toEqual(told);
+    }
+  });
+
   it('알림은 그 판정이 난 부름에만 있다', () => {
     const r = run([cruise(-20, 70), cruise(0, 60)]);
     let calls = 0;
@@ -509,11 +541,11 @@ describe('간격', () => {
     expect(r.order.aheadGapMs(0)).toBeUndefined();
   });
 
-  it('출발선을 지나기 전에는 모르고, 앞뒤가 막 바뀐 0.3초 동안은 0이다', () => {
-    const r = run([cruise(0, 60), via([0, -30], [1, -5], [2, 118], [3, 200])]);
+  it('출발선을 지나기 전에는 모르고, 앞섰어도 1m 안이라 순위가 그대로인 동안은 0이다', () => {
+    const r = run([cruise(0, 60), via([0, -30], [1, -5], [2, 120.5], [3, 180.5])]);
     r.to(SEC);
     expect(r.order.gapMs(1)).toBeUndefined();
-    r.to(2.15 * SEC);
+    r.to(2.5 * SEC);
     expect(r.ranks).toEqual([1, 2]);
     expect(r.order.gapMs(1)).toBe(0);
   });
@@ -521,11 +553,11 @@ describe('간격', () => {
   it('선두가 들어온 뒤에도 달리는 사람의 간격은 이어지고, 들어오면 기록의 차다', () => {
     const r = run([cruise(0, 60), cruise(-60, 60)], 1);
     r.to(20 * SEC);
-    r.fakes[0]!.ms = 20_000;
+    r.people[0]!.ms = 20_000;
     r.to(20.5 * SEC);
     expect(r.order.gapMs(1)).toBeCloseTo(1000, 0);
     r.to(21 * SEC);
-    r.fakes[1]!.ms = 21_002.5;
+    r.people[1]!.ms = 21_002.5;
     r.to(21.1 * SEC);
     expect(r.order.gapMs(1)).toBe(1002.5);
   });

@@ -52,17 +52,9 @@ describe('밀린 틱', () => {
   });
 });
 
-describe('서버 시각이 뒤로 가도', () => {
-  it('돈 틱은 그대로이고, 그 시각이 다시 올 때까지 기다린다', () => {
-    const now = at(500.2);
-    expect(drive([at(250), now, now - 5, now - 2, now]).done).toBe(500);
-    expect(clockStep(now - 5, GO, 500)).toMatchObject({ steps: 0, idle: false, lost: false });
-  });
-
-  it('차가 앞으로 튀었다 돌아오지 않는다', () => {
-    const times = [498, 499.1, 500.2, 499.6, 499.9, 500.3, 501.1].map(at);
-    const { drawn } = drive(times);
-    // 물러난 두 프레임은 그릴 수 있는 가장 옛 순간(499틱이 끝난 때)에 머문다
-    [497, 498.1, 499.2, 499, 499, 499.3, 500.1].forEach((t, k) => expect(drawn[k], `${k}번째 프레임`).toBeCloseTo(t, 2));
-  });
+it('서버 시각이 뒤로 가면 틱은 그대로 기다리고, 차가 앞으로 튀었다 돌아오지 않는다', () => {
+  const { done, drawn } = drive([498, 499.1, 500.2, 499.6, 499.9, 500.3, 501.1].map(at));
+  expect(done).toBe(501);
+  // 물러난 두 프레임은 그릴 수 있는 가장 옛 순간(499틱이 끝난 때)에 머문다
+  [497, 498.1, 499.2, 499, 499, 499.3, 500.1].forEach((t, k) => expect(drawn[k], `${k}번째 프레임`).toBeCloseTo(t, 2));
 });

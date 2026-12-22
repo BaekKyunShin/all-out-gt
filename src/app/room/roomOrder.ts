@@ -5,22 +5,24 @@ import { POSE_TICKS } from './playoutDelay';
 
 /**
  * 사람끼리의 순위 · 간격 · 추월(설계 3-5). 화면에 그려진 친구는 0.2~0.4초 전의 모습이라, 그림으로 견주면 나란히 달리는 둘이 서로 자기가 앞이라고 본다.
- * 그래서 모두의 기록이 닿은 가장 늦은 틱에서 달린 거리를 견준다. 어느 화면이나 보낸 표본의 틱(POSE_TICKS의 배수)을 하나도 거르지 않고 견주고
- * 0.3초도 그 틱으로 세므로, 기록이 언제 어떻게 묶여 닿았든 모두의 화면에서 같은 순위가 같은 차례로 바뀐다.
+ * 그래서 모두의 기록이 닿은 가장 늦은 틱에서 달린 거리를 견준다. 어느 화면이나 보낸 표본의 틱(POSE_TICKS의 배수)을 하나도 거르지 않고 견주므로,
+ * 기록이 언제 어떻게 묶여 닿았든 모두의 화면에서 같은 순위가 같은 차례로 바뀐다.
  */
 
 const ticks = (seconds: number): number => Math.round(seconds / SIM_STEP);
 const TICK_MS = SIM_STEP * 1000;
 
-/** 앞선 거리가 이만큼 이어져야 순위가 바뀐다. */
-const SETTLE = ticks(0.3);
+/** 이만큼(m) 넘게 앞서야 순위가 바뀐다(나란히 달릴 때 깜빡이지 않게). 지금 레이스의 추월과 같다. */
+const LEAD = OVERTAKE.hysteresis;
 /** 가장 새로운 친구보다 이만큼 넘게 뒤진 사람은 기다리지 않는다(한 사람의 인터넷이 모두의 순위를 세우지 않게). */
 const QUIET = ticks(2);
 /**
- * 친구가 모두 함께 멎었으면 끊긴 것은 내 쪽일 수 있어, 「앞질렀다」고 하지 않고 이만큼 기다린다.
- * 오래 가린 창에서 돌아왔을 때 거슬러 올라가 견주는 한계이기도 하다(받은 기록은 20초만 남아 있다).
+ * 소식이 끊긴 친구도 제 PC에서는 계속 달린다 → 이만큼은 서 있는 차로 치지 않는다. 그 사람과의 앞뒤를 그대로 두고, 친구가 모두 함께 멎었으면
+ * (끊긴 것은 내 쪽일 수 있다) 견주기를 멈춘다. 오래 가린 창에서 돌아왔을 때 거슬러 올라가 견주는 한계이기도 하다.
  */
 const SILENT = ticks(10);
+/** 이보다 오래된 추월은 알리지 않는다(밀린 기록이 한꺼번에 닿았다). */
+const LATE = ticks(1);
 /** 같은 사람을 다시 앞질러 알리기까지. */
 const COOLDOWN = ticks(OVERTAKE.cooldown);
 
@@ -39,7 +41,7 @@ export interface OrderRunner {
   readonly log: RunLog;
   /** 결승 기록(아직이면 null). */
   ms: number | null;
-  /** 기록을 기다리지 않을 사람(끊김 · 멈춤 · 아직 불러오는 중). 마지막 거리에 서 있는 것으로 친다. */
+  /** 달리지 않는 사람(멈춤 `out` · 아직 불러오는 중). 마지막 거리에 서 있다. 방이 알리는 끊김(`lost`)은 넣지 않는다 — 그 사람은 계속 달린다. */
   away: boolean;
 }
 
@@ -50,15 +52,14 @@ export class RoomOrder {
   readonly passed: number[] = [];
   /** 순위를 견준 틱. */
   tick = 0;
+  private now = 0;
   private readonly runners: readonly OrderRunner[];
   private readonly me: number;
   private readonly ranks: number[];
   /** order의 앞쪽 몇 명이 결승했나. */
   private finished = 0;
-  /** tick에서 달린 거리. 친구의 거리는 f32로 오므로 내 것도 f32로 견준다(문턱에서 두 화면이 갈리지 않게). */
+  /** tick에서 달린 거리(소식이 끊겨 모르면 NaN). 친구의 거리는 f32로 오므로 내 것도 f32로 견준다(문턱에서 두 화면이 갈리지 않게). */
   private readonly distance: Float32Array;
-  /** [a × 사람 수 + b] = a가 b를 여유 있게 앞서기 시작한 틱(앞서지 않으면 Infinity). */
-  private readonly since: Float64Array;
   /** 그 사람을 앞질렀다고 마지막으로 알린 틱. */
   private readonly toldAt: Float64Array;
 
@@ -70,13 +71,13 @@ export class RoomOrder {
     this.order = runners.map((_, i) => i);
     this.ranks = runners.map((_, i) => i + 1);
     this.distance = new Float32Array(n).fill(-Infinity);
-    this.since = new Float64Array(n * n).fill(Infinity);
     this.toldAt = new Float64Array(n).fill(-Infinity);
   }
 
   /** 매 프레임. now = 방 시계로 지금까지 돈 틱. */
   update(now: number): void {
     this.passed.length = 0;
+    this.now = now;
     const until = this.known(now);
     const from = Math.max(this.tick, now - SILENT);
     for (let t = (Math.floor(from / POSE_TICKS) + 1) * POSE_TICKS; t <= until; t += POSE_TICKS) this.compare(t);
@@ -87,7 +88,7 @@ export class RoomOrder {
     return this.ranks[i]!;
   }
 
-  /** 선두와의 시간 차(ms, 선두는 0). 출발선을 지나기 전에는 모른다. */
+  /** 선두와의 시간 차(ms, 선두는 0). 출발선을 지나기 전이나 어느 한쪽의 소식이 끊긴 동안은 모를 수 있다. */
   gapMs(i: number): number | undefined {
     const top = this.order[this.ranks[i]! - 1]!;
     return this.ranks[i] === 1 ? 0 : this.gap(this.order[0]!, top);
@@ -123,18 +124,15 @@ export class RoomOrder {
   }
 
   private compare(t: number): void {
-    const { runners, distance, since } = this;
-    const n = runners.length;
+    const { runners, distance, now } = this;
     this.tick = t;
-    for (let i = 0; i < n; i++) distance[i] = runners[i]!.log.distanceAt(t) ?? -Infinity;
-    for (let a = 0; a < n; a++) {
-      for (let b = 0; b < n; b++) {
-        const k = a * n + b;
-        since[k] = distance[a]! - distance[b]! > OVERTAKE.hysteresis ? Math.min(since[k]!, t) : Infinity;
-      }
+    for (let i = 0; i < runners.length; i++) {
+      const { log } = runners[i]!;
+      const unknown = this.awaited(i) && log.lastTick < t && log.lastTick >= now - SILENT;
+      distance[i] = unknown ? NaN : (log.distanceAt(t) ?? -Infinity);
     }
     this.placeFinished(t);
-    this.settle(t);
+    this.settle();
     this.rank();
   }
 
@@ -150,51 +148,35 @@ export class RoomOrder {
       if (ms === null || ms > t * TICK_MS) continue;
       let at = this.finished++;
       for (let j = k; j > at; j--) order[j] = order[j - 1]!;
-      // 똑같은 기록은 방의 결과표처럼 출발 자리 차례
-      for (; at > 0; at--) {
-        const j = order[at - 1]!, other = runners[j]!.ms!;
-        if (other < ms || (other === ms && j < i)) break;
-        order[at] = j;
-      }
+      for (; at > 0 && runners[order[at - 1]!]!.ms! > ms; at--) order[at] = order[at - 1]!;
       order[at] = i;
     }
   }
 
   /**
-   * 0.3초 넘게 앞선 사람을 위로. 둘씩 따로 기억하면 셋이 물고 물릴 때 「A > B > C > A」가 되므로, 한 줄을 두고 자리만 바꾼다.
-   * 가까운 둘부터 본다. 사이에 낀 사람은 둘 모두와 엎치락뒤치락하는 중이라 0.3초를 채우지 못했어도 비켜야 한다 — 지금 거리를 보고 둘의 위나 아래로.
+   * 넉넉히 앞선 사람을 위로. 둘씩 따로 기억하면 셋이 물고 물릴 때 「A > B > C > A」가 되므로, 한 줄을 두고 자리만 바꾼다.
+   * 위에서부터 한 사람씩, 처음으로 1m 넘게 앞선 사람의 위로 올린다. 사이에 낀 사람은 그 아래 사람을 1m 넘게 앞서지 못했으니 함께 지나친다.
    */
-  private settle(t: number): void {
-    const { order, since, distance, finished } = this;
-    const n = order.length;
-    for (let span = 1; span < n - finished; span++) {
-      for (let i = finished; i + span < n; i++) {
-        const low = order[i]!;
-        if (t - since[order[i + span]! * n + low]! < SETTLE) continue;
-        let at = i;
-        for (let k = i + 1; k < i + span; k++) if (distance[order[k]!]! > distance[low]!) this.lift(k, at++, t);
-        this.lift(i + span, at, t);
-        span = 0;
-        break;
+  private settle(): void {
+    const { order, distance, finished } = this;
+    for (let k = finished + 1; k < order.length; k++) {
+      const i = order[k]!;
+      let at = finished;
+      // 모르는 거리(NaN)와는 어느 쪽도 앞서지 않는다
+      while (at < k && !(distance[i]! - distance[order[at]!]! > LEAD)) at++;
+      for (let j = k; j > at; j--) {
+        order[j] = order[j - 1]!;
+        if (i === this.me) this.tell(order[j]!);
       }
+      order[at] = i;
     }
   }
 
-  /** from번째 사람을 to번째로 올린다. */
-  private lift(from: number, to: number, t: number): void {
-    const { order } = this;
-    const i = order[from]!;
-    for (let k = from; k > to; k--) {
-      order[k] = order[k - 1]!;
-      if (i === this.me) this.tell(order[k]!, t);
-    }
-    order[to] = i;
-  }
-
-  /** 앞질렀다고 알린다. 멎어 서 있는 사람을 지나간 것은 알리지 않는다(화면에 없는 차다). */
-  private tell(i: number, t: number): void {
-    if (this.runners[i]!.log.lastTick < t || t - this.toldAt[i]! < COOLDOWN) return;
-    this.toldAt[i] = t;
+  /** 앞질렀다고 알린다. 서 있거나 소식이 끊긴 사람을 지나간 것은 알리지 않는다(화면에 없는 차다). */
+  private tell(i: number): void {
+    const { tick, toldAt } = this;
+    if (this.runners[i]!.log.lastTick < tick || this.now - tick > LATE || tick - toldAt[i]! < COOLDOWN) return;
+    toldAt[i] = tick;
     this.passed.push(i);
   }
 
@@ -211,10 +193,10 @@ export class RoomOrder {
   private gap(front: number, rear: number): number | undefined {
     if (this.order.indexOf(rear) < this.finished) return this.runners[rear]!.ms! - this.runners[front]!.ms!;
     const d = this.distance[rear]!;
-    if (d < 0) return undefined;
-    // 앞뒤가 막 바뀌어 순위가 따라오기 전이다
+    if (!(d >= 0)) return undefined;
+    // 앞섰어도 1m 안이라 순위는 그대로다
     if (this.distance[front]! <= d) return 0;
     const passed = this.runners[front]!.log.tickAt(d);
-    return passed === undefined ? undefined : Math.max(0, (this.tick - passed) * TICK_MS);
+    return passed === undefined ? undefined : (this.tick - passed) * TICK_MS;
   }
 }
