@@ -18,7 +18,7 @@ import type { Track } from '../src/sim/track/track';
 import { calibrate } from '../src/sim/vehicle/calibrate';
 import { FULL_ASSISTS, emptyInput, type CarSpec, type DriverInput } from '../src/sim/vehicle/types';
 import { Vehicle } from '../src/sim/vehicle/vehicle';
-import { friendColor, type ColorPlan, type Racer } from './roomRacers';
+import { paintOf, type Racer } from './roomRacers';
 
 /**
  * 친구 방 주행 시안의 무대: 개발 서버에 떠 있는 실제 게임(window.__apexGame) 위에 친구들의 반투명한 차를 얹는다.
@@ -217,13 +217,13 @@ export class RaceStage {
     };
   }
 
-  /** 친구 차의 색: (a) 한 색 · (b) 고른 차 색 · (c) 자리별 색. 유니폼만 바꾼다(셰이더 그대로). */
-  paint(plan: ColorPlan): void {
+  /** 친구 차의 색: 저마다 차고에서 고른 색. 유니폼만 바꾼다(셰이더 그대로). */
+  paint(): void {
     for (const [i, ghost] of this.ghosts) {
-      const { body, rim, floor } = friendColor(plan, this.racers[i]!);
+      const { body, rim, light } = paintOf(this.racers[i]!);
       ghost.apply({ ...this.g.conditions, headlights: true });
       ghost.headlights = this.g.conditions.headlights ? 1 : DAY_TAIL;
-      uniforms(ghost)['uLight']!.value = Math.max(floor, uniforms(ghost)['uLight']!.value as number);
+      uniforms(ghost)['uLight']!.value = Math.max(light, uniforms(ghost)['uLight']!.value as number);
       (uniforms(ghost)['uColor']!.value as Color).set(body);
       (uniforms(ghost)['uRim']!.value as Color).set(rim);
     }

@@ -7,7 +7,7 @@ import { h } from '../src/ui/hud/dom';
 import { ControlsHint } from '../src/ui/hud/ControlsHint';
 import type { HudState, MinimapMarker } from '../src/ui/hud/Hud';
 import plateTags from './plates/race-tags.json';
-import { CORNER, DAWN, KYUN, LONG, MINSU, OWL, SEA, TURTLE, markColor, type ColorPlan, type Racer } from './roomRacers';
+import { CORNER, DAWN, KYUN, LONG, MINSU, OWL, SEA, TURTLE, TWINS, paintOf, type Racer } from './roomRacers';
 import { RoomHud, type Box, type FinishCard, type ResultLine, type Tag, type TopLine, type TowerRow } from './roomHud';
 
 /**
@@ -37,7 +37,6 @@ interface Runner {
 interface Scene {
   what: string;
   plate: PlateName;
-  plan?: ColorPlan;
   runners: readonly Runner[];
   /** 바뀌는 순간들(6초마다 되풀이). 멈춘 화면은 마지막 것(live는 뺀다) 직후다. */
   steps?: readonly Step[];
@@ -99,11 +98,11 @@ const EIGHT: readonly Runner[] = [
 ];
 /** AI는 타워에 없고 트랙과 미니맵에만 있다. */
 const WITH_AI: readonly Runner[] = [{ who: 3, at: 50 }, { who: 2, at: 36 }, { who: 1, at: 26 }, { who: TURTLE, at: 17 }, { who: 0, at: 9 }, me(), { who: 4, at: -160 }];
-/** 색 세 안: 셋 모두 앞에 */
-const THREE: readonly Runner[] = [{ who: DAWN, at: 27 }, { who: MINSU, at: 15 }, { who: TURTLE, at: 7.5 }, me()];
+/** 같은 파랑 둘과 검정 하나가 모두 앞에. */
+const SAME: readonly Runner[] = [{ who: TWINS[3]!, at: 27 }, { who: TWINS[2]!, at: 15 }, { who: TWINS[1]!, at: 7.5 }, me()];
 
 const T = (min: number, sec: number): number => Math.round((min * 60 + sec) * 1000);
-const line = (r: Racer, o: Partial<ResultLine>): ResultLine => ({ id: r.nick, name: r.nick, car: r.car, color: markColor('seat', r), ...(r === KYUN ? { me: true } : {}), ...o });
+const line = (r: Racer, o: Partial<ResultLine>): ResultLine => ({ id: r.nick, name: r.nick, car: r.car, color: paintOf(r).mark, ...(r === KYUN ? { me: true } : {}), ...o });
 const bot = (i: number, timeMs?: number, bestMs?: number): ResultLine => {
   const a = roomAi(CODE, i, null);
   return { id: `ai${i}`, name: shortName(a.driver), car: a.spec.model, color: a.color, ai: true, ...(timeMs ? { timeMs, bestMs } : { out: true }) };
@@ -131,7 +130,7 @@ const BOTS_IN = [bot(3, T(2, 29.88), T(1, 13.9)), bot(1, T(2, 31.18), T(1, 14.88
 
 /** 결승 자막: 내 기록과 (정해졌으면) 순위. */
 const fin = (o: Partial<FinishCard>): FinishCard => ({ word: 'FINISH', total: 4, timeMs: ME_IN.timeMs!, bestMs: ME_IN.bestMs!, ...o });
-const CLOSE_LATE = '달리는거북이보다 0.08초 늦었습니다';
+const CLOSE_LATE = '달리는거북이보다 0.08초 늦었습니다.';
 
 
 const LAST_LAP: Partial<HudState> = { lap: 2, lapTimeMs: 57_310, bestLapMs: T(1, 14.655), lastLapMs: T(1, 14.655) };
@@ -175,6 +174,8 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
       },
       offline: { what: '내 인터넷이 끊김 — 친구 차가 사라지고, 계속 달린다', plate: 'alone', runners: FOUR, top: { offline: true } },
       quit: { what: 'Esc 한 번 — 3초 안에 한 번 더 누르면 포기', plate: 'trio', runners: FOUR, top: { quit: 1 } },
+      same: { what: '같은 색 둘 + 검정 하나(낮) — 색이 같으면 이름표와 타워의 닉네임이 가른다', plate: 'same-day', runners: SAME },
+      'same-night': { what: '같은 장면 · 밤 비 — 어두운 색도 보이는지', plate: 'same-night', runners: SAME },
       snow: { what: '눈길 — 흰 길에서도 친구 차와 이름표가 보인다', plate: 'snow', runners: FOUR },
       city: { what: '네오 시티의 밤', plate: 'city', track: 'city', runners: FOUR, s: 640 },
       hint: { what: '출발 뒤 10초 — 조작 안내의 Esc는 「일시정지」가 아니라 「레이스 포기」', plate: 'lap', runners: FOUR, hint: true, s: 406, hud: { lapTimeMs: 7_140 } },
@@ -188,7 +189,7 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
         what: '1등이 들어옴 — 시계는 늘 한자리, 누가 들어왔는지는 그 아래 4초만',
         plate: 'last',
         runners: [{ who: TURTLE, at: 990, state: 'done' }, { who: DAWN, at: 31 }, me(), { who: MINSU, at: -210 }],
-        top: { clock: 30, first: { name: TURTLE.nick, color: markColor('seat', TURTLE) } },
+        top: { clock: 30, first: { name: TURTLE.nick, color: paintOf(TURTLE).mark } },
         hud: LAST_LAP,
       },
       'clock-quit': {
@@ -219,11 +220,11 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
         finish: fin({ line: '민수_02의 기록을 기다리는 중' }),
       },
       won: { what: '1위 — 지금 레이스와 같은 WINNER와 색종이', plate: 'won', runners: [], finish: fin({ place: 1 }) },
-      'won-close': { what: '1위, 바로 뒤 사람과 1초 안쪽', plate: 'won', runners: [], finish: fin({ place: 1, line: '달리는거북이보다 0.08초 빨랐습니다' }) },
+      'won-close': { what: '1위, 바로 뒤 사람과 1초 안쪽', plate: 'won', runners: [], finish: fin({ place: 1, line: '달리는거북이보다 0.08초 빨랐습니다.' }) },
       close: { what: '0.08초 차이로 2위', plate: 'beaten', runners: [], finish: fin({ place: 2, line: CLOSE_LATE }) },
       third: { what: '3위', plate: 'beaten', runners: [], finish: fin({ place: 3, timeMs: T(2, 34.51) }) },
       fourth: { what: '4위 아래 — 지금 레이스처럼 순위와 기록만', plate: 'beaten', runners: [], finish: fin({ place: 4, timeMs: T(2, 40.377) }) },
-      timeup: { what: '시간이 다 됨', plate: 'late', runners: [], finish: { word: 'TIME UP', total: 4, line: '완주하지 못했습니다' } },
+      timeup: { what: '시간이 다 됨', plate: 'late', runners: [], finish: { word: 'TIME UP', total: 4, line: '완주하지 못했습니다.' } },
     },
   },
   {
@@ -331,36 +332,20 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
       },
     },
   },
-  {
-    title: '친구 차의 색 세 안',
-    scenes: Object.fromEntries(
-      (['one', 'paint', 'seat'] as const).flatMap((plan) =>
-        (['day', 'night'] as const).map((tod): [string, Scene] => [
-          `color-${plan}-${tod}`,
-          {
-            what: `${{ one: '(a) 모두 한 색 + 이름표', paint: '(b) 각자 고른 차 색', seat: '(c) 자리마다 정해진 색' }[plan]} — ${tod === 'day' ? '낮 맑음' : '밤 비'}`,
-            plate: `${plan}-${tod}`,
-            plan,
-            runners: THREE,
-          },
-        ]),
-      ),
-    ),
-  },
 ];
 const SCENES = new Map(SECTIONS.flatMap((s) => Object.entries(s.scenes)));
 
 const isAi = (r: Runner): r is Runner & { who: number } => typeof r.who === 'number';
 const idOf = (r: Runner): string => (isAi(r) ? `ai${r.who}` : (r.who as Racer).nick);
-const colorOf = (plan: ColorPlan, r: Runner): string => (isAi(r) ? roomAi(CODE, r.who, null).color : markColor(plan, r.who as Racer));
+const colorOf = (r: Runner): string => (isAi(r) ? roomAi(CODE, r.who, null).color : paintOf(r.who as Racer).mark);
 
-function towerRows(plan: ColorPlan, runners: readonly Runner[], offline: boolean): TowerRow[] {
+function towerRows(runners: readonly Runner[], offline: boolean): TowerRow[] {
   const people = runners.filter((r): r is Runner & { who: Racer } => !isAi(r));
   const mine = people.find((r) => r.who === KYUN);
   return people.map((r, i) => ({
     id: idOf(r),
     name: r.who.nick,
-    color: colorOf(plan, r),
+    color: colorOf(r),
     rank: i + 1,
     ...(offline || r.state || r === mine || !mine ? {} : { gapMs: (Math.abs(r.at - mine.at) / V) * 1000 }),
     ...(r.state ? { state: r.state } : {}),
@@ -372,7 +357,6 @@ function show(name: string, st: Scene): void {
   document.title = `${name} — 친구 방 주행 시안`;
   const uiRoot = document.querySelector<HTMLElement>('#ui-root')!;
   document.querySelector('canvas')?.remove();
-  const plan = st.plan ?? 'seat';
   const img = h('img', 'hr-plate');
   img.src = PLATES[`./plates/race-${st.plate}.jpg`]!;
   uiRoot.before(img);
@@ -407,7 +391,7 @@ function show(name: string, st: Scene): void {
         {
           id: t.nick,
           name: t.nick,
-          color: colorOf(plan, r),
+          color: colorOf(r),
           x: px(t.x),
           y: py(t.y),
           d: t.d,
@@ -453,7 +437,7 @@ function show(name: string, st: Scene): void {
     for (const r of [...runners].sort((a, b) => Number(isAi(b)) - Number(isAi(a)))) {
       if (r.who === KYUN || r.state === 'lost' || r.state === 'left' || st.top?.offline) continue;
       put(r.at, 'rival');
-      colors.push(isAi(r) ? undefined : colorOf(plan, r));
+      colors.push(isAi(r) ? undefined : colorOf(r));
     }
     put(0, 'player');
     return { list, colors };
@@ -462,7 +446,7 @@ function show(name: string, st: Scene): void {
   const draw = (dt: number, fresh = false, quiet = false): void => {
     const m = markers();
     if (fresh) {
-      room.setTower(towerRows(plan, runners, !!st.top?.offline), quiet);
+      room.setTower(towerRows(runners, !!st.top?.offline), quiet);
       room.setTags(tags(), mine());
     }
     room.update(state(), m.list, m.colors, dt, quiet);

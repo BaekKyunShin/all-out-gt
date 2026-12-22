@@ -324,13 +324,13 @@ export class RoomHud {
       }
       if (t.offline) {
         const el = h('div', 'hr-note hud-panel is-offline', this.top);
-        h('b', '', el, '계속 달리세요.');
-        h('span', '', el, '다시 연결하는 중입니다');
+        h('b', '', el, '계속 달리세요');
+        h('span', '', el, '다시 연결하는 중입니다.');
       }
       if (t.quit !== undefined) {
         const el = h('div', 'hr-note hud-panel is-quit', this.top);
         keycap(el, 'Esc');
-        h('b', '', el, '한 번 더 누르면 포기하고 대기실로 갑니다');
+        h('b', '', el, '한 번 더 누르면 포기하고 대기실로 갑니다.');
         h('i', 'hr-note__left', el);
       }
     }
@@ -433,7 +433,7 @@ export class RoomHud {
     } else if (b.back !== undefined) {
       const c = h('span', 'hr-foot__when', foot);
       h('b', 'hud-num', c, String(Math.ceil(b.back)));
-      c.append('초 뒤 대기실로 돌아갑니다');
+      c.append('초 뒤 대기실로 돌아갑니다.');
       const go = h('span', 'hr-foot__go', foot);
       keycap(go, 'Enter');
       go.append('지금 돌아가기');

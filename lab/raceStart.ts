@@ -2,7 +2,7 @@ import { hashString } from '../src/core/rng';
 import type { Hud, HudState, MinimapMarker } from '../src/ui/hud/Hud';
 import { OVERTAKE } from '../src/sim/race/overtake';
 import { RaceStage } from './raceStage';
-import { DAWN, CORNER, EVERYONE, KYUN, LONG, MINSU, TURTLE, markColor, type Racer } from './roomRacers';
+import { DAWN, CORNER, EVERYONE, KYUN, LONG, MINSU, TURTLE, paintOf, type Racer } from './roomRacers';
 import { RoomHud, type TowerRow } from './roomHud';
 
 /**
@@ -37,7 +37,7 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
   const g = (window as unknown as { __apexGame: Loop }).__apexGame;
   const stage = new RaceStage(cast.who, cast.me, cast.ai, '482913');
   await stage.load();
-  stage.paint('seat');
+  stage.paint();
   stage.grid(cast.react, PACE);
   const layer = document.createElement('div');
   layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
@@ -81,7 +81,7 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
       people.map((c, k): TowerRow => ({
         id: String(c.i),
         name: c.racer!.nick,
-        color: markColor('seat', c.racer!),
+        color: paintOf(c.racer!).mark,
         rank: k + 1,
         ...(gaps.has(c.i) ? { gapMs: gaps.get(c.i)! } : {}),
         ...(c === mine ? { me: true } : {}),
@@ -93,7 +93,7 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
       stage.tags.map((t) => {
         const r = cast.who[t.i]!;
         const aheadMs = ahead?.i === t.i ? gaps.get(t.i) : undefined;
-        return { id: r.nick, name: r.nick, color: markColor('seat', r), x: t.x * innerWidth, y: t.y * innerHeight, d: t.d, ...(aheadMs === undefined ? {} : { aheadMs }) };
+        return { id: r.nick, name: r.nick, color: paintOf(r).mark, x: t.x * innerWidth, y: t.y * innerHeight, d: t.d, ...(aheadMs === undefined ? {} : { aheadMs }) };
       }),
       { l: box.l * innerWidth, r: box.r * innerWidth, t: box.t * innerHeight, b: box.b * innerHeight },
       !racing,
@@ -105,7 +105,7 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
       // 차를 출발 자리로 옮기며 생긴 헛 점수(니어미스)는 그리지 않는다.
       { ...state, chain: undefined, position: at + 1, totalCars: people.length },
       [...dots.map((c): MinimapMarker => ({ x: c.v.x, z: c.v.z, yaw: c.v.yaw, kind: 'rival' })), ...markers.filter((m) => m.kind === 'player')],
-      dots.map((c) => (c.racer ? markColor('seat', c.racer) : undefined)),
+      dots.map((c) => (c.racer ? paintOf(c.racer).mark : undefined)),
       dt,
     );
   };

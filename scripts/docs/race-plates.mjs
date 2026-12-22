@@ -1,7 +1,7 @@
 // 친구 방 주행 시안의 배경판(lab/plates/race-*.jpg): 개발 서버의 실제 게임을 달리게 하고 친구들의 반투명한 차를 얹어 그 프레임을 찍는다.
 // 실행: 개발 서버를 띄운 뒤(npx vite --config vite.agent.config.ts --port 5187 --strictPort)
 //   node scripts/docs/race-plates.mjs [--url http://localhost:5187] [--only trio,full] [--out <폴더>]
-//   자리 색 확인판(여덟 명이 다 보이는 낮 · 밤비 · 눈길 · 노을)은 --only seats-day,seats-night,seats-snow,seats-sunset --out <저장소 밖 폴더>
+//   색 확인판(여덟 명이 다 보이는 낮 · 밤비 · 눈길 · 노을, 어두운 기본 색 셋)은 --only all-day,all-night,all-snow,all-sunset,dark-day,dark-night --out <저장소 밖 폴더>
 // 개발 서버여야 한다 — window.__apexGame(개발 전용)에 lab/raceStage.ts가 끼어든다. 맥에서는 헤드리스 크로미움을 GPU(Metal)로 돌린다.
 // 화면의 카메라 · 속도 번짐 · 모션 블러는 게임 그대로다(내 차는 자동 주행). 판은 16:9 — 1024×768은 가운데를 잘라 쓴다
 // (게임도 세로 화각이 고정이라 4:3에서 양옆이 잘린다. 같은 그림이다).
@@ -25,14 +25,14 @@ const OUT = arg('out', join(dirname(fileURLToPath(import.meta.url)), '../../lab/
 const SEA = 3000;
 const LINE = 316;
 const DONE = 448;
-/** 가까운 셋이 모두 앞에(색 세 안 · 이름표 세 개). */
+/** 가까운 셋이 모두 앞에(이름표 세 개). */
 const THREE = [null, [7.5, -2.9], [15, -7.2], [27, 1.2]];
-/** 자리 색 확인: 친구 일곱이 모두 앞에. */
+/** 색 확인: 친구 일곱이 모두 앞에. */
 const ALL = [null, [8, -3.4], [15, -7], [20, 0.8], [25, -3.6], [32, -7.4], [38, 0.6], [46, -4]];
 
 /**
  * 판 하나: who = 사람(lab/roomRacers.ts의 이름 — 첫째가 나), spots = 사람마다 내 차에서 [앞, 왼쪽(, 옅기)] m(null이면 화면에 없음),
- * bots = AI의 자리, plan = 색 세 안, finish = 결승 t초 뒤의 회전 카메라(지금 레이스의 결승 연출).
+ * bots = AI의 자리, finish = 결승 t초 뒤의 회전 카메라(지금 레이스의 결승 연출).
  */
 const PLATES = {
   // 평소: 나는 4명 중 3위. 둘이 앞, 하나는 뒤.
@@ -60,19 +60,18 @@ const PLATES = {
   late: { s: 60, finish: 1.1, spots: [null, null, null, null] },
   // 결과표가 뜬 뒤(4초): 차는 화면 왼쪽, 뒤따라 들어오는 친구
   done: { s: DONE, finish: 4, spots: [null, [16, -3.4], null, [34, -5.5]] },
+  // 같은 파랑 둘 사이에 검정 하나: 낮 · 밤 비
+  'same-day': { s: SEA, who: 'TWINS', spots: THREE },
+  'same-night': { s: SEA, who: 'TWINS', spots: THREE, tod: 'night', weather: 'rain' },
   // 다른 길에서도: 눈길 · 네오 시티의 밤
   snow: { s: SEA, weather: 'snow', spots: [null, [13, -4.6], null, [31, 0.8]] },
   city: { s: 640, track: 'city', tod: 'night', spots: [null, [13, -3.6], null, [31, 0.8]] },
-  'seats-day': { check: true, s: SEA, who: 'EVERYONE', spots: ALL },
-  'seats-night': { check: true, s: SEA, who: 'EVERYONE', spots: ALL, tod: 'night', weather: 'rain' },
-  'seats-snow': { check: true, s: SEA, who: 'EVERYONE', spots: ALL, weather: 'snow' },
-  'seats-sunset': { check: true, s: SEA, who: 'EVERYONE', spots: ALL, tod: 'sunset' },
-  ...Object.fromEntries(
-    ['one', 'paint', 'seat'].flatMap((plan) => [
-      [`${plan}-day`, { s: SEA, plan, spots: THREE }],
-      [`${plan}-night`, { s: SEA, plan, spots: THREE, tod: 'night', weather: 'rain' }],
-    ]),
-  ),
+  'all-day': { check: true, s: SEA, who: 'EVERYONE', spots: ALL },
+  'all-night': { check: true, s: SEA, who: 'EVERYONE', spots: ALL, tod: 'night', weather: 'rain' },
+  'all-snow': { check: true, s: SEA, who: 'EVERYONE', spots: ALL, weather: 'snow' },
+  'all-sunset': { check: true, s: SEA, who: 'EVERYONE', spots: ALL, tod: 'sunset' },
+  'dark-day': { check: true, s: SEA, who: 'DARKS', spots: THREE },
+  'dark-night': { check: true, s: SEA, who: 'DARKS', spots: THREE, tod: 'night', weather: 'rain' },
 };
 
 const tagFile = join(OUT, 'race-tags.json');
@@ -98,10 +97,10 @@ for (const [name, p] of Object.entries(PLATES)) {
         const { RaceStage } = await import('/lab/raceStage.ts');
         const R = await import('/lab/roomRacers.ts');
         const g = window.__apexGame;
-        const who = o.who === 'EVERYONE' ? R.EVERYONE : o.who === 'DUO' ? [R.KYUN, R.TURTLE] : [R.KYUN, R.TURTLE, R.MINSU, R.DAWN];
+        const who = o.who === 'EVERYONE' || o.who === 'TWINS' || o.who === 'DARKS' ? R[o.who] : o.who === 'DUO' ? [R.KYUN, R.TURTLE] : [R.KYUN, R.TURTLE, R.MINSU, R.DAWN];
         const stage = new RaceStage(who, 0, o.ai ?? 0, '482913');
         await stage.load();
-        stage.paint(o.plan ?? 'seat');
+        stage.paint();
         // 상대 차 실사 모델이 올 때까지(카운트다운은 그동안 흐른다)
         await new Promise((r) => setTimeout(r, o.ai ? 9000 : 3500));
         await stage.follow(o.s, 46, o.spots, o.bots ?? []);
