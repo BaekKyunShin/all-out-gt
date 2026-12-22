@@ -6,9 +6,11 @@ import '../src/ui/menu/menu.css';
 import './leaderboard.css';
 import './room.css';
 import plateAi from './plates/room-ai.jpg';
+import plateDuo from './plates/room-duo.jpg';
 import plateFull from './plates/room-full.jpg';
 import plateSolo from './plates/room-solo.jpg';
 import plateTrioAll from './plates/room-trio-all.jpg';
+import plateTrioClassGuest from './plates/room-trio-class-guest.jpg';
 import plateTrioClass from './plates/room-trio-class.jpg';
 import plateTrioGuest from './plates/room-trio-guest.jpg';
 import plateTrioLost from './plates/room-trio-lost.jpg';
@@ -34,10 +36,10 @@ import { PromptBar, keycap, type Prompt } from '../src/ui/kit/promptBar';
  * 주소: /lab/room.html                   상태 목록
  *       ?state=<이름>                    상태 하나(이름은 목록에)
  *       &focus=go|car|setup|invite|ai|chat|seat1…|none   포커스(흰 판) 자리
- * 화면 안에서도 조금 움직인다: Enter로 고르면 이어지는 상태로 넘어간다(NEXT).
+ * 화면 안에서도 조금 움직인다: Enter로 고르면 이어지는 상태로 넘어가고(NEXT), 한 번 눌러 둔 확인(빼고 출발 · 내보내기 · 나가기)은 포커스를 옮기면 풀린다.
  */
 
-type SeatState = 'host' | 'ready' | 'idle' | 'garage' | 'loading' | 'lost' | 'racing' | 'ai';
+type SeatState = 'host' | 'ready' | 'idle' | 'garage' | 'loading' | 'build' | 'lost' | 'racing' | 'ai';
 
 interface Seat {
   nick: string;
@@ -49,18 +51,19 @@ interface Seat {
   lap?: number;
 }
 
-/** 줄 끝 상태 칸. idle = 대기실에 있고 아직 준비하지 않음(말 없음 — 준비하면 줄이 켜진다). */
+/** 줄 끝 상태 칸. idle = 대기실에 있고 아직 준비하지 않음, build = 옛 버전의 게임을 띄워 둔 사람. AI는 이름 앞 칩이 말한다. */
 const STATE_TEXT: Record<SeatState, string> = {
   host: '방장',
   ready: '준비 완료',
-  idle: '',
+  idle: '준비 전',
   garage: '차 고르는 중',
   loading: '불러오는 중',
+  build: '새로 고침 필요',
   lost: '연결 끊김',
   racing: '',
-  ai: 'AI',
+  ai: '',
 };
-/** 켜진 줄(온 밝기): 방장 · 준비한 사람 · 달리는 사람. 나머지는 닉네임 · 차가 흐리다. */
+/** 켜진 줄(온 밝기): 방장 · 준비한 사람 · 달리는 사람. 나머지는 닉네임 · 차가 흐리다(내 닉네임만은 늘 온 밝기). */
 const lit = (s: SeatState): boolean => s === 'host' || s === 'ready' || s === 'racing';
 
 const LAPS = 2;
@@ -74,6 +77,18 @@ const ME_HOST: Seat = { ...KYUN, me: true };
 /** 방장 화면의 기본: 한 사람이 아직 차를 고르는 중. */
 const HOST_WAIT: readonly Seat[] = [ME_HOST, TURTLE, MINSU];
 const HOST_READY: readonly Seat[] = [ME_HOST, TURTLE, { ...MINSU, state: 'ready' }];
+/** 가장 긴 닉네임(12자). */
+const LONG = '한밤중고속도로드리프트왕';
+const EIGHT: readonly Seat[] = [
+  ME_HOST,
+  TURTLE,
+  { ...MINSU, state: 'ready' },
+  { nick: '새벽질주', carId: 'mclaren-720s', wins: 3, state: 'ready' },
+  { nick: LONG, carId: 'audi-r8-v10', wins: 1, state: 'ready' },
+  { nick: '코너킹', carId: 'bmw-m4-csl', state: 'loading' },
+  { nick: 'NightOwl', carId: 'porsche-taycan-turbo-gt', wins: 1, state: 'ready' },
+  { nick: '바다바람', carId: 'mazda-rx7', state: 'garage' },
+];
 
 const PLATES = {
   trio: plateTrio,
@@ -83,6 +98,8 @@ const PLATES = {
   'trio-rain': plateTrioRain,
   'trio-lost': plateTrioLost,
   'trio-class': plateTrioClass,
+  'trio-class-guest': plateTrioClassGuest,
+  duo: plateDuo,
   solo: plateSolo,
   wait: plateWait,
   full: plateFull,
@@ -103,6 +120,8 @@ const TALK: readonly ChatLine[] = [
 /** 주 행동 버튼. band = 빨간 띠가 켜져 있다(지금 누르면 되는 일). */
 interface Go {
   label: string;
+  /** 말 앞의 닉네임(「민수_02 빼고 출발」): 자리가 모자라면 닉네임만 줄고 할 일은 언제나 남는다. */
+  nick?: string;
   /** 버튼 안의 조용한 작은 글(「1명 기다리는 중」). */
   sub?: string;
   band?: boolean;
@@ -130,8 +149,16 @@ interface View {
   armed?: number;
   /** Esc를 한 번 눌렀다. */
   leaving?: boolean;
-  /** 버튼 위 한 줄(끊김 · 복사 실패). */
+  /** 확인(빼고 출발)이 풀렸을 때의 주 버튼. */
+  rest?: Go;
+  /** 버튼 위 한 줄(끊김 · 복사 실패) — 주의 색. */
   note?: string;
+  /** 버튼 위 한 줄(지금 일어나는 일) — 흰 글자. */
+  say?: string;
+  /** 혼자 · 링크를 한 번이라도 복사한 뒤: 내 줄 아래 흐린 한 줄. */
+  waiting?: boolean;
+  /** 주 버튼이 차고로 간다(등급이 다른 차) — 「차 바꾸기」를 따로 두지 않는다. */
+  mustSwap?: boolean;
   /** 내 연결이 끊겼다: 목록은 흐려지고 방을 바꾸는 행동은 걷힌다. */
   offline?: boolean;
   /** 복사 실패: 링크를 선택해 둔다. */
@@ -141,6 +168,7 @@ interface View {
 const SETUP_DRY = ['크레센트 베이 서킷', `${LAPS}랩`, '노을', '맑음'];
 const START_WAIT: Go = { label: '출발', sub: '1명 기다리는 중' };
 const START: Go = { label: '출발', band: true };
+const skip = (nick: string): Go => ({ nick, label: '빼고 출발', band: true });
 const READY: Go = { label: '준비', band: true };
 const COPY: Go = { label: '초대 링크 복사', band: true };
 
@@ -151,7 +179,11 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
     title: '방장',
     states: {
       host: { what: '세 명 · 한 사람이 차를 고르는 중(기본)', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK },
-      hostSkip: { what: '「출발」을 한 번 눌렀다 — 한 번 더 누르면 빼고 출발', seats: HOST_WAIT, plate: 'trio', go: { label: '민수_02 빼고 출발', band: true }, chat: TALK },
+      hostSkip: { what: '「출발」을 한 번 눌렀다 — 한 번 더 누르면 빼고 출발', seats: HOST_WAIT, plate: 'trio', go: skip('민수_02'), rest: START_WAIT, chat: TALK },
+      hostSkipLong: { what: '같은 순간 · 12자 닉네임 — 닉네임만 줄어든다', seats: [ME_HOST, TURTLE, { ...MINSU, nick: LONG }], plate: 'trio', go: skip(LONG), rest: START_WAIT, chat: TALK.slice(0, 1) },
+      hostSkipMany: { what: '같은 순간 · 둘 이상이 준비 전', seats: EIGHT, plate: 'full', tags: [0, 3], go: { label: '2명 빼고 출발', band: true }, rest: { label: '출발', sub: '2명 기다리는 중' }, chat: TALK },
+      hostTwo: { what: '둘뿐인데 상대가 준비 전 — 혼자는 출발할 수 없다. 누르면 그 사람 줄이 잠깐 밝아진다', seats: [ME_HOST, { ...TURTLE, state: 'idle' }], plate: 'duo', go: START_WAIT, chat: TALK.slice(0, 1) },
+      hostBuild: { what: '한 사람이 옛 버전 — 그 사람은 「새 버전이 나왔습니다」(roomEntry.html?state=update)를 본다', seats: [ME_HOST, TURTLE, { ...MINSU, state: 'build' }], plate: 'trio', go: START_WAIT, chat: TALK },
       hostReady: { what: '모두 준비 완료', seats: HOST_READY, plate: 'trio-all', go: START, chat: [...TALK, { nick: '민수_02', text: 'ㄱㄱ' }] },
       hostNight: { what: '같은 화면 · 밤', seats: HOST_WAIT, plate: 'trio-night', tod: 'night', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '밤', '맑음'], go: START_WAIT, chat: TALK },
       hostRain: { what: '같은 화면 · 낮 · 비', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: TALK },
@@ -174,8 +206,18 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         ],
         plate: 'wait',
         tags: [2],
-        go: { ...READY, sub: '다음 판부터' },
+        go: READY,
+        say: '지금 레이스 중입니다. 다음 판부터 함께 달립니다',
         chat: [],
+      },
+      guestClass: {
+        what: '방장이 S 등급으로 정했는데 내 차는 A 등급 — 차를 골라야 준비할 수 있다',
+        seats: [KYUN, { ...TURTLE, me: true, state: 'idle' }, { ...MINSU, carId: 'mercedes-amg-gt-black-series', state: 'ready' }],
+        plate: 'trio-class-guest',
+        setup: [...SETUP_DRY, 'S 등급 차만'],
+        go: { label: 'S 등급 차 고르기', band: true },
+        mustSwap: true,
+        chat: TALK.slice(1),
       },
     },
   },
@@ -183,7 +225,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
     title: '혼자',
     states: {
       alone: { what: '방을 막 만들었다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: COPY },
-      aloneCopied: { what: '초대 링크를 복사했다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: { label: '복사했습니다', band: true, check: true } },
+      aloneCopied: { what: '초대 링크를 복사했다 — 그 뒤로 「친구를 기다리는 중」', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: { label: '복사했습니다', band: true, check: true }, waiting: true },
       aloneCopyFail: { what: '복사 실패 — 링크를 선택해 둔다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: COPY, note: '복사하지 못했습니다. Ctrl+C를 눌러 주세요', link: true },
     },
   },
@@ -192,20 +234,11 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
     states: {
       full: {
         what: '여덟 명 — 12자 닉네임 · 등급 섞임',
-        seats: [
-          ME_HOST,
-          TURTLE,
-          { ...MINSU, state: 'ready' },
-          { nick: '새벽질주', carId: 'mclaren-720s', wins: 3, state: 'ready' },
-          { nick: '한밤중고속도로드리프트왕', carId: 'audi-r8-v10', wins: 1, state: 'ready' },
-          { nick: '코너킹', carId: 'bmw-m4-csl', state: 'loading' },
-          { nick: 'NightOwl', carId: 'porsche-taycan-turbo-gt', wins: 1, state: 'ready' },
-          { nick: '바다바람', carId: 'mazda-rx7', state: 'garage' },
-        ],
+        seats: EIGHT,
         plate: 'full',
         tags: [0, 3],
         go: { label: '출발', sub: '2명 기다리는 중' },
-        chat: [...TALK, { nick: '한밤중고속도로드리프트왕', text: '다들 세팅 끝났어요? 저는 레이싱 라인 켜고 달릴게요 이번 판은 진짜 이깁니다 두고 보세요' }],
+        chat: [...TALK, { nick: LONG, text: '다들 세팅 끝났어요? 저는 레이싱 라인 켜고 달릴게요 이번 판은 진짜 이깁니다 두고 보세요' }],
       },
       ai: {
         what: '사람 둘 + AI 다섯',
@@ -248,7 +281,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
       },
       leave: { what: 'Esc를 한 번 눌렀다', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK, leaving: true },
       lost: {
-        what: '방장이 끊겼다 — 줄에 「연결 끊김」, 다음 사람이 방장',
+        what: '방장이 끊겨 내가 방장이 되었다',
         seats: [
           { ...KYUN, state: 'lost' },
           TURTLE,
@@ -256,6 +289,17 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         ],
         plate: 'trio-lost',
         go: START_WAIT,
+        chat: [...TALK, { text: '방장이 되었습니다' }],
+      },
+      lostGuest: {
+        what: '같은 순간 · 다른 사람의 화면',
+        seats: [
+          { ...KYUN, state: 'lost' },
+          { ...TURTLE, me: true },
+          { ...MINSU, state: 'host' },
+        ],
+        plate: 'trio-lost',
+        go: { label: '준비 취소' },
         chat: [...TALK, { text: '민수_02 님이 방장이 되었습니다' }],
       },
       offline: { what: '내 연결이 끊겼다 — 다시 잇는 중', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결하는 중', busy: true }, note: '연결이 끊겼습니다', offline: true, chat: [] },
@@ -270,6 +314,8 @@ const NEXT: Record<string, string> = {
   'host.go': 'hostSkip',
   'host.seat2': 'kickAgain',
   'kick.seat2': 'kickAgain',
+  'full.go': 'hostSkipMany',
+  'hostBuild.go': 'hostSkip',
   'guest.go': 'guestReady',
   'guestReady.go': 'guest',
   'alone.go': 'aloneCopied',
@@ -308,6 +354,7 @@ function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolea
   if (opts.act) row.setAttribute('aria-label', `${s.nick} ${opts.act}`);
 
   const who = h('span', 'rm-seat__who', row);
+  if (s.state === 'ai') h('span', 'rm-ai', who, 'AI');
   h('span', 'rm-seat__nick', who, s.nick);
   if (s.wins) mixedNum(h('span', 'rm-seat__wins', who), '우승', String(s.wins), '번');
 
@@ -327,8 +374,10 @@ function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolea
   if (opts.act) {
     const chip = h('span', 'rm-seat__act', row);
     chip.setAttribute('aria-hidden', 'true');
-    if (opts.armed) h('span', '', chip, '한 번 더 누르면 내보냅니다');
-    else {
+    if (opts.armed) {
+      h('span', 'rm-seat__warn', chip, '다시 못 들어옵니다.');
+      h('span', '', chip, '한 번 더 누르면 내보냅니다');
+    } else {
       keycap(chip, 'Enter');
       h('span', '', chip, opts.act);
     }
@@ -337,9 +386,9 @@ function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolea
 }
 
 /** 방 코드: 이름표 + 숫자(숫자 글꼴, 세 자리씩). */
-function codeTag(parent: Element, label = '코드', cls = ''): HTMLElement {
+function codeTag(parent: Element, cls = ''): HTMLElement {
   const el = h('span', `rm-code ${cls}`.trim(), parent);
-  h('span', 'rm-code__k', el, label);
+  h('span', 'rm-code__k', el, '초대 코드');
   h('span', 'rm-code__v k-num', el, CODE);
   return el;
 }
@@ -348,18 +397,18 @@ function codeTag(parent: Element, label = '코드', cls = ''): HTMLElement {
 function addRow(parent: Element, label: string, onClick: () => void): { row: HTMLElement; btn: HTMLButtonElement } {
   const row = h('div', 'rm-add', parent);
   const btn = focusable(row, 'rm-add__btn', '', onClick);
-  const plus = svg('svg', { viewBox: '0 0 16 16', class: 'rm-plus', 'aria-hidden': 'true' }, btn);
-  svg('path', { d: 'M8 2.5v11M2.5 8h11', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, plus);
+  const plus = svg('svg', { viewBox: '2 2 12 12', class: 'rm-plus', preserveAspectRatio: 'xMinYMid', 'aria-hidden': 'true' }, btn);
+  svg('path', { d: 'M8 2.5v11M2.5 8h11', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linecap': 'round' }, plus);
   h('span', '', btn, label);
   return { row, btn };
 }
 
 /**
- * 차에 붙는 이름표: 판 없이 「닉네임 ✓」만. 준비 전이면 흐리다. 지붕 위가 자리지만, 뒤에 다른 차가 서 있으면(under) 뒤차의 이름처럼 보인다 →
+ * 차에 붙는 이름표: 판 없이 「닉네임 ✓」만, 모두 흰색(준비는 ✓와 전조등이 말한다). 지붕 위가 자리지만, 뒤에 다른 차가 서 있으면(under) 뒤차의 이름처럼 보인다 →
  * 앞 범퍼 아래 노면에 놓는다.
  */
 function nameTag(parent: Element, s: Seat, box: readonly number[], under: boolean): void {
-  const tag = h('div', `rm-tag${lit(s.state) ? '' : ' is-dim'}${under ? ' is-under' : ''}`, parent);
+  const tag = h('div', `rm-tag${under ? ' is-under' : ''}`, parent);
   tag.style.left = `${box[0]}%`;
   tag.style.top = `${under ? box[2]! + 0.9 : box[1]! - 1.1}%`;
   h('span', '', tag, s.nick);
@@ -368,8 +417,20 @@ function nameTag(parent: Element, s: Seat, box: readonly number[], under: boolea
 
 let stop: AbortController | null = null;
 
-function show(name: string): void {
-  const st = STATES.get(name)!;
+interface ShowOptions {
+  /** 처음 포커스(targets의 이름). */
+  focus?: string;
+  /** 한 번 눌러 둔 확인이 풀렸다. */
+  rested?: boolean;
+  /** Esc를 한 번 눌렀다. */
+  leaving?: boolean;
+  /** 화면 안에서 바뀐 것이라 진입 연출이 없다. */
+  quiet?: boolean;
+}
+
+function show(name: string, opts: ShowOptions = {}): void {
+  const base = STATES.get(name)!;
+  const st: View = opts.rested ? { ...base, go: base.rest ?? base.go, armed: undefined, leaving: false } : opts.leaving ? { ...base, leaving: true } : base;
   stop?.abort();
   stop = new AbortController();
   uiRoot.replaceChildren();
@@ -389,7 +450,7 @@ function show(name: string): void {
     if (!next) return;
     history.replaceState(null, '', `?state=${next}`);
     params.delete('focus');
-    show(next);
+    show(next, { quiet: true });
   };
 
   // 배경판과 같은 덮기(4:3 판을 화면 폭에 맞추고 위아래를 자른다) 위의 좌표.
@@ -413,6 +474,8 @@ function show(name: string): void {
   const alone = seats.length === 1;
   const mixed = new Set(seats.map((s) => CAR.get(s.carId)!.carClass)).size > 1;
   const targets: Record<string, HTMLElement | undefined> = {};
+  // ?state=full&focus=seat4&armed=1: 아무 줄이나 눌러 둔 모습(긴 닉네임 확인용).
+  const armed = st.armed ?? (params.has('armed') && !opts.rested ? Number(params.get('focus')?.slice(4)) : undefined);
 
   const col = h('div', 'rm-col', view);
   const body = h('div', 'rm-body', col);
@@ -421,7 +484,7 @@ function show(name: string): void {
   list.setAttribute('aria-label', '방에 있는 사람');
   seats.forEach((s, i) => {
     const can = host && !s.me && s.state !== 'lost' ? (s.state === 'ai' ? '빼기' : '내보내기') : undefined;
-    const item = seatRow(list, s, { mixed, alone, act: can, armed: st.armed === i, onAct: act(`seat${i}`) });
+    const item = seatRow(list, s, { mixed, alone, act: can, armed: armed === i, onAct: act(`seat${i}`) });
     item.classList.add('k-enter');
     if (can) targets[`seat${i}`] = item.querySelector<HTMLElement>('.k-f')!;
   });
@@ -429,7 +492,9 @@ function show(name: string): void {
   const people = seats.filter((s) => s.state !== 'ai').length;
   if (alone) {
     // 혼자: 코드가 가장 크다(말로 불러 줄 것). 초대 링크 복사는 아래 주 행동 버튼.
-    codeTag(h('div', 'rm-invite k-enter', body), '초대 코드', 'rm-code--big');
+    const invite = h('div', 'rm-invite k-enter', body);
+    if (st.waiting) h('p', 'rm-waiting', invite, '친구를 기다리는 중');
+    codeTag(invite, 'rm-code--big');
   } else if (!st.offline) {
     if (people < 8) {
       const { row, btn } = addRow(body, '초대 링크 복사', act('invite'));
@@ -441,12 +506,14 @@ function show(name: string): void {
       const { row, btn } = addRow(body, 'AI 차 추가', act('ai'));
       row.classList.add('k-enter');
       targets.ai = btn;
-      h('span', 'rm-add__hint', row, '컴퓨터가 운전하는 차입니다. 친구 차와 달리 부딪힙니다');
+      const hint = h('span', 'rm-add__hint', row);
+      h('span', '', hint, '컴퓨터가 운전하는 차입니다.');
+      h('span', '', hint, '친구 차는 통과하지만 AI 차는 부딪힙니다');
     }
   }
 
-  if (st.note) {
-    const note = h('p', 'rm-note k-enter', body, st.note);
+  if (st.note || st.say) {
+    const note = h('p', `rm-note${st.note ? '' : ' is-plain'} k-enter`, body, st.note ?? st.say);
     note.setAttribute('role', 'status');
     if (st.link) {
       const url = h('span', 'rm-link', body, LINK);
@@ -456,17 +523,34 @@ function show(name: string): void {
 
   // 주 행동: 세 상태 모두 같은 자리 · 같은 크기(혼자 = 초대 링크 복사 · 방장 = 출발 · 손님 = 준비).
   const actions = h('div', 'rm-actions k-enter', body);
-  const go = button(actions, '', act('go'), 'go');
+  const press = act('go');
+  const go = button(
+    actions,
+    '',
+    () => {
+      press();
+      if (name === 'hostTwo') call();
+    },
+    'go',
+  );
+  /** 둘뿐이라 출발할 수 없다: 기다리는 사람의 줄이 잠깐 밝아진다(누구를 기다리는지). */
+  const call = (): void => {
+    const row = list.querySelector('.rm-seat.is-dim:not(.is-me)');
+    row?.classList.add('is-called');
+    setTimeout(() => row?.classList.remove('is-called'), 900);
+  };
   go.classList.add('rm-go');
   go.classList.toggle('is-quiet', !st.go.band);
   go.classList.toggle('is-busy', !!st.go.busy);
   if (st.go.check) check(go);
-  h('span', 'rm-go__label', go, st.go.label);
+  const label = h('span', 'rm-go__label', go);
+  if (st.go.nick) h('span', 'rm-go__nick', label, st.go.nick);
+  h('span', '', label, st.go.label);
   if (st.go.sub) h('span', 'rm-go__sub', go, st.go.sub);
   if (st.go.progress !== undefined) h('span', 'rm-go__fill', go).style.setProperty('--p', String(st.go.progress));
   targets.go = go;
   if (!st.offline) {
-    targets.car = button(actions, '차 바꾸기', act('car'));
+    if (!st.mustSwap) targets.car = button(actions, '차 바꾸기', act('car'));
     if (host) targets.setup = button(actions, '레이스 설정', act('setup'));
   }
 
@@ -481,7 +565,7 @@ function show(name: string): void {
       if (nick) h('span', 'rm-chat__nick', p, nick);
       h('span', '', p, text);
     }
-    const input = focusable(chat, `rm-chat__input${typing ? ' is-typing' : ''}`, '', act('chat'));
+    const input = focusable(chat, `rm-chat__input${typing ? ' is-typing' : ''}${st.chat.length ? '' : ' is-empty'}`, '', act('chat'));
     input.setAttribute('aria-label', '채팅');
     if (typing) {
       h('span', '', input, st.typing);
@@ -493,7 +577,9 @@ function show(name: string): void {
     targets.chat = input;
   }
 
-  // 채팅 칸에서는 Enter · Esc가 칸의 것(보내기 · 닫기). 평소 줄에는 「T 채팅」을 적지 않는다 — 칸에 키캡이 있다.
+  // 조작 안내 줄은 지금 듣는 키만: ↑↓는 줄이 여럿일 때, ←→는 버튼이 나란할 때. 채팅 칸에서는 Enter · Esc가 칸의 것(보내기 · 닫기).
+  // 평소 줄에는 「T 채팅」을 적지 않는다 — 칸에 키캡이 있다.
+  const rows = Object.keys(targets).some((k) => k !== 'go' && k !== 'car' && k !== 'setup');
   const prompts: Prompt[] = typing
     ? [
         { keys: ['Enter'], label: '보내기' },
@@ -502,21 +588,45 @@ function show(name: string): void {
     : st.leaving
       ? [{ keys: ['Esc'], label: '한 번 더 누르면 방에서 나갑니다' }]
       : [
-          { keys: ['↑', '↓'], label: '항목' },
-          { keys: ['Enter'], label: '선택' },
+          ...(rows ? [{ keys: ['↑', '↓'], label: '항목' }] : []),
+          ...(targets.car || targets.setup ? [{ keys: ['←', '→'], label: '이동' }] : []),
+          ...(st.go.busy ? [] : [{ keys: ['Enter'], label: '선택' }]),
           { keys: ['Esc'], label: '나가기' },
         ];
   bar.set(prompts);
   bar.el.classList.toggle('is-asking', !!st.leaving);
+  if (opts.quiet) view.querySelectorAll('.k-enter').forEach((el) => el.classList.remove('k-enter'));
   stagger(view);
 
-  const key = params.get('focus') ?? st.focus;
-  focus.reset(view, key === 'none' ? false : ((key ? targets[key] : undefined) ?? targets.go!));
+  const key = opts.focus ?? params.get('focus') ?? st.focus;
+  focus.reset(view, key === 'none' ? false : ((key ? targets[key] : undefined) ?? targets.go!), null, !opts.quiet);
 
-  // 시안 키(대충): 방향키 포커스 · Enter 선택 · T 채팅 칸 · Esc 나가기 한 번.
+  // 한 번 눌러 둔 확인(빼고 출발 · 내보내기 · 나가기)은 포커스를 옮기면 풀린다.
+  if (!opts.rested && (st.rest || armed !== undefined || st.leaving)) {
+    const at = focus.current;
+    root.addEventListener(
+      'focusin',
+      () => {
+        if (focus.current === at) return;
+        const to = Object.keys(targets).find((k) => targets[k] === focus.current);
+        queueMicrotask(() => show(name, { focus: to, rested: true, quiet: true }));
+      },
+      { signal: stop.signal },
+    );
+  }
+
+  // 시안 키: 방향키 포커스 · Enter 선택 · T 채팅 칸 · Esc 나가기(두 번).
   addEventListener(
     'keydown',
     (e) => {
+      if (typing) {
+        // 치는 중: 글자는 칸의 것. Enter · Esc는 칸을 닫고, ↑는 주 버튼으로.
+        if (e.code !== 'Enter' && e.code !== 'Escape' && e.code !== 'ArrowUp') return;
+        e.preventDefault();
+        history.replaceState(null, '', '?state=host');
+        show('host', { quiet: true, focus: e.code === 'ArrowUp' ? 'go' : 'chat' });
+        return;
+      }
       const dir = dirFromCode(e.code);
       if (e.code === 'Tab') {
         e.preventDefault();
@@ -524,9 +634,14 @@ function show(name: string): void {
       } else if (e.code === 'KeyT' && targets.chat && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         focus.focus(targets.chat);
-      } else if (e.code === 'Escape' && name === 'host') {
-        history.replaceState(null, '', '?state=leave');
-        show('leave');
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        if (st.leaving) location.assign('./roomEntry.html?state=menu');
+        else show(name, { leaving: true, quiet: true, focus: Object.keys(targets).find((k) => targets[k] === focus.current) });
+      } else if (dir === 'up' && focus.current === targets.chat) {
+        // 채팅 칸은 폭이 넓어 가까운 버튼이 가운데 것이다 — 언제나 주 버튼으로.
+        e.preventDefault();
+        focus.focus(targets.go!);
       } else if (dir) {
         e.preventDefault();
         focus.move(dir);

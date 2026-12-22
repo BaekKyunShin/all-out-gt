@@ -8,6 +8,8 @@
   --col-w: max(440px, min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
   /* 자리 줄이 여덟까지 늘어 본문이 길다 — 가림막을 기준 세기로. */
   --scrim-k: 1;
+  /* 이름 앞에 무엇이 붙는 줄(AI 칩 · ＋)의 앞 칸 폭. */
+  --lead: max(20px, calc(26 * var(--u)));
 }
 
 /* 배경판은 4:3이다: 화면 폭에 맞추고 위아래를 자른다(1024×768은 통째로). 창이 더 좁아지면 차가 있는 오른쪽을 남긴다. */
@@ -54,7 +56,8 @@
 }
 .rm-seat {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto max(80px, calc(102 * var(--u)));
+  /* 상태 칸은 가장 긴 말(「새로 고침 필요」)이 들어가는 폭. */
+  grid-template-columns: minmax(0, 1fr) auto max(90px, calc(104 * var(--u)));
   column-gap: calc(12 * var(--u));
   align-items: center;
   width: 100%;
@@ -78,16 +81,22 @@
 .rm-seats__item:has(> .is-me) + .rm-seats__item {
   box-shadow: none;
 }
+/* 자리가 모자라면 「우승 n번」이 둘째 줄로 넘어가 가려진다 — 닉네임은 그래도 모자랄 때만 줄어든다. */
 .rm-seat__who {
+  --lh: max(23px, calc(30 * var(--u)));
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: calc(12 * var(--u));
+  gap: 0 calc(12 * var(--u));
   min-width: 0;
+  height: var(--lh);
+  line-height: var(--lh);
+  overflow: hidden;
 }
 .rm-seat__nick {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: calc(240 * var(--u));
+  max-width: 100%;
   overflow: hidden;
   font-size: max(15px, calc(20 * var(--u)));
   font-weight: 600;
@@ -144,10 +153,25 @@
   line-height: 1;
   color: var(--mute);
 }
-/* 준비 = 줄이 켜진다: 준비 전인 사람은 닉네임 · 차가 흐리다(방장 · 준비한 사람은 온 밝기). */
-.rm-seat.is-dim .rm-seat__nick,
-.rm-seat.is-dim .rm-seat__car {
+/* 준비 = 줄이 켜진다: 준비 전인 사람은 닉네임 · 우승 · 차가 흐리다(방장 · 준비한 사람은 온 밝기). 내 닉네임은 늘 온 밝기. */
+.rm-seat.is-dim:not(.is-me, .is-focus, .is-called) .rm-seat__nick,
+.rm-seat.is-dim:not(.is-focus, .is-called) .rm-seat__car {
   opacity: 0.55;
+}
+.rm-seat.is-dim:not(.is-me, .is-focus, .is-called) .rm-seat__wins {
+  opacity: 0.8;
+}
+/* 부르기: 둘뿐인데 상대가 준비 전일 때 「출발」을 누르면 그 줄이 잠깐 밝아진다(흰 판은 포커스 전용이라 옅은 판). */
+.rm-seat {
+  transition:
+    color var(--t-plate) var(--ease),
+    background-color 240ms linear;
+}
+.rm-seat.is-called {
+  background: rgba(var(--paper-rgb), 0.24);
+}
+.rm-seat.is-called .rm-seat__state {
+  color: var(--paper);
 }
 .rm-seat__state {
   display: inline-flex;
@@ -176,7 +200,8 @@
 .rm-seat__state.is-racing .k-num {
   font-size: 1.12em;
 }
-.rm-seat__state.is-lost {
+.rm-seat__state.is-lost,
+.rm-seat__state.is-build {
   color: var(--caution);
 }
 
@@ -193,8 +218,26 @@
   height: calc(32 * var(--u));
   filter: grayscale(1);
 }
-.rm-seat.is-ai.is-dim .rm-seat__nick {
+.rm-seat.is-ai.is-dim:not(.is-focus) .rm-seat__nick {
   opacity: 1;
+}
+/* 이름 앞 「AI」 칩: 등급 칩과 같은 꼴, 더 낮게. 칩이 세로로 한 줄이고, 이름은 아래 「＋」 줄의 글자와 왼쪽 선이 같다(--lead). */
+.rm-ai {
+  box-sizing: border-box;
+  align-self: center;
+  flex: none;
+  width: var(--lead);
+  text-align: center;
+  border-radius: var(--r-plate);
+  box-shadow: inset 0 0 0 1px var(--faint);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: max(16px, calc(19 * var(--u)));
+  color: var(--mute);
+}
+.rm-seat.is-focus .rm-ai {
+  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.3);
+  color: rgba(var(--ink-rgb), 0.7);
 }
 
 /* 방장이 남의 줄에 포커스: 흰 판이 깔리고, 상태 자리에 그 줄에 할 수 있는 일이 나온다. */
@@ -214,16 +257,32 @@
   display: inline-flex;
 }
 .rm-seat.is-focus .rm-seat__state,
-.rm-seat.is-focus .rm-cls,
-.rm-seat.is-focus.is-armed .rm-seat__car {
+.rm-seat.is-focus .rm-cls {
   visibility: hidden;
 }
-.rm-seat.is-focus .rm-seat__nick {
-  opacity: 1;
-  color: var(--ink);
+/* 한 번 눌렀다: 닉네임과 되묻는 말만. 긴 닉네임이면 말이 두 줄로 감긴다(누구를 내보내는지는 줄이지 않는다). */
+.rm-seat.is-armed {
+  grid-template-columns: auto minmax(0, 1fr);
 }
-.rm-seat.is-focus .rm-seat__car {
-  opacity: 1;
+.rm-seat.is-armed .rm-seat__wins,
+.rm-seat.is-armed .rm-seat__ride,
+.rm-seat.is-armed .rm-seat__state {
+  display: none;
+}
+.rm-seat.is-armed .rm-seat__act {
+  position: static;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 0.35em;
+  translate: none;
+  line-height: 1.2;
+}
+.rm-seat__warn {
+  font-weight: 500;
+  color: rgba(var(--ink-rgb), 0.72);
+}
+.rm-seat.is-focus .rm-seat__nick {
+  color: var(--ink);
 }
 .rm-seat.is-focus .rm-seat__wins {
   color: rgba(var(--ink-rgb), 0.62);
@@ -267,10 +326,15 @@
 }
 .rm-plus {
   flex: none;
-  width: max(12px, calc(16 * var(--u)));
+  width: var(--lead);
   height: max(12px, calc(16 * var(--u)));
 }
+/* 설명은 단추 바로 옆(메인 메뉴의 힌트처럼), 한 문장에 한 줄. */
+.rm-add__btn:has(+ .rm-add__hint) {
+  margin-right: auto;
+}
 .rm-add__hint {
+  flex: 1;
   font-size: var(--fs-14);
   font-weight: 500;
   line-height: 1.3;
@@ -280,6 +344,9 @@
 }
 .rm-add__btn.is-focus + .rm-add__hint {
   opacity: 1;
+}
+.rm-add__hint span {
+  display: block;
 }
 /* 코드: 사람이 있을 때는 조용하게(이미 들어와 있다). 혼자일 때만 크다. */
 .rm-code {
@@ -291,7 +358,7 @@
 .rm-code__k {
   font-size: var(--fs-14);
   font-weight: 500;
-  color: var(--faint);
+  color: var(--mute);
 }
 .rm-code__v {
   font-size: var(--fs-20);
@@ -300,14 +367,24 @@
   color: var(--mute);
 }
 .rm-invite {
-  padding: calc(28 * var(--u)) calc(18 * var(--u)) calc(4 * var(--u));
+  position: relative;
+  padding: calc(44 * var(--u)) calc(18 * var(--u)) calc(4 * var(--u));
+}
+/* 자리를 미리 비워 두어, 나타나도 코드와 버튼이 움직이지 않는다. */
+.rm-waiting {
+  position: absolute;
+  top: calc(12 * var(--u));
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--mute);
 }
 .rm-code--big {
   gap: calc(18 * var(--u));
 }
 .rm-code--big .rm-code__k {
   font-size: var(--fs-16);
-  color: var(--mute);
 }
 .rm-code--big .rm-code__v {
   font-size: var(--fs-64);
@@ -323,6 +400,9 @@
   font-weight: 600;
   color: var(--caution);
 }
+.rm-note.is-plain {
+  color: var(--paper);
+}
 .rm-link {
   display: inline-block;
   margin: calc(20 * var(--u)) calc(18 * var(--u)) 0;
@@ -333,8 +413,7 @@
   background: var(--paper);
   color: var(--ink);
 }
-.is-offline .rm-seats,
-.is-offline .rm-tags {
+.is-offline .rm-seats {
   opacity: 0.4;
 }
 
@@ -358,8 +437,17 @@
 .rm-go.is-focus .rm-go__sub {
   color: rgba(var(--ink-rgb), 0.62);
 }
-/* 긴 닉네임이 들어간 「… 빼고 출발」: 닉네임이 줄고 말은 남는다. */
+/* 「〈닉네임〉 빼고 출발」: 자리가 모자라면 닉네임만 줄고 할 일은 남는다. */
 .rm-go__label {
+  display: flex;
+  gap: 0.3em;
+  min-width: 0;
+}
+.rm-go__label > :last-child {
+  flex: none;
+}
+.rm-go__nick {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -389,7 +477,7 @@
   flex-direction: column;
   justify-content: flex-end;
   min-height: 0;
-  margin-top: calc(10 * var(--u));
+  margin-top: calc(24 * var(--u));
 }
 /* 거꾸로 쌓고 넘치면 다음 열로 넘긴다(그 열은 보이지 않는다) — 자리가 모자랄 때 글이 반쯤 잘리지 않고 오래된 말부터 통째로 빠진다. */
 .rm-chat__log {
@@ -435,6 +523,8 @@
   white-space: nowrap;
   color: var(--mute);
 }
+/* 위에 아무 말이 없으면 선도 없다. */
+.rm-chat__input.is-empty,
 .rm-chat__input.is-focus {
   box-shadow: none;
 }
@@ -484,11 +574,6 @@
 }
 .rm-tag .rm-check {
   filter: drop-shadow(0 1px 2px rgba(var(--ink-rgb), 0.9));
-}
-/* 준비 전: 한 단계 어둡게. 뒤가 흰 차고 문이어도 읽히게 투명하게 하지 않고 회색으로. */
-.rm-tag.is-dim {
-  font-weight: 600;
-  color: #b9bbbc;
 }
 
 /* Esc를 한 번 눌렀다: 조작 안내 줄이 되묻는다. */

@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="../site/site.css" />
     <!--
       초대 링크를 휴대폰에서 연 화면 시안(설계 2-1 · 2-6, 계획 5.1). 랜딩(site/)의 글꼴 · 색 · 버튼 그대로 — 확정하면 site/로 옮긴다.
-      주소: /lab/roomPhone.html(기본) · ?state=copied(복사한 뒤) · ?state=failed(복사 실패)
+      주소: /lab/roomPhone.html(기본) · ?state=copied(복사한 뒤) · ?state=failed(복사 실패) · ?state=long(12자 닉네임) · ?state=ended(끝난 방)
     -->
     <style>
       .invite {
@@ -51,24 +51,52 @@
         text-align: center;
       }
       .invite__lead {
-        font-size: 20px;
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.35;
+        letter-spacing: -0.01em;
+        text-wrap: balance;
+      }
+      /* 할 일: 주소만 밝게(PC에 옮겨 칠 것 — 줄 가운데서 끊기지 않는다). */
+      .invite__how {
+        margin-top: 8px;
+        color: var(--text-2);
+        font-size: 16px;
+        line-height: 1.5;
+      }
+      .invite__site {
+        color: var(--text-1);
         font-weight: 600;
-        line-height: 1.4;
+        white-space: nowrap;
       }
       .invite__code {
-        margin: 4px 0 22px;
+        margin: 10px 0 18px;
         /* 게임의 코드 칸 · 대기실 코드와 같은 숫자 글꼴: 휴대폰에서 본 모양 그대로 PC에 옮겨 친다. */
         font-family: 'Barlow Semi Condensed', var(--font);
-        font-size: clamp(64px, 21vw, 92px);
+        font-size: clamp(72px, 24vw, 104px);
         font-weight: 600;
-        line-height: 1.15;
+        line-height: 1.1;
         letter-spacing: 0.02em;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
         user-select: all;
       }
+      .invite__who {
+        white-space: nowrap;
+      }
       .invite__copy {
+        gap: 8px;
         width: 100%;
+      }
+      .invite__check {
+        width: 18px;
+        height: 18px;
+      }
+      .invite__body--ended {
+        padding-bottom: clamp(64px, 14svh, 132px);
+      }
+      [hidden] {
+        display: none !important;
       }
       .invite__fail {
         margin-top: 16px;
@@ -90,14 +118,22 @@
     <main class="invite">
       <img class="invite__photo" src="./plates/room-solo.jpg" alt="" />
       <img class="invite__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" />
-      <div class="invite__body">
-        <h1 class="invite__lead">PC에서 이 코드로 들어오세요</h1>
+      <div class="invite__body" data-invite>
+        <h1 class="invite__lead"><span class="invite__who">Kyun 님이</span> 레이스에 초대했습니다</h1>
+        <p class="invite__how">PC에서 <span class="invite__site">all-out-gt.vercel.app</span>에 접속해<br />초대 코드를 입력하세요</p>
         <p class="invite__code">482 913</p>
-        <button class="btn btn--go cta invite__copy" type="button" aria-live="polite">링크 복사</button>
+        <button class="btn btn--go cta invite__copy" type="button" aria-live="polite">
+          <svg class="invite__check" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span class="invite__copylabel">링크 복사</span>
+        </button>
         <div class="invite__fail" role="status" hidden>
           <p>복사하지 못했습니다. 링크를 길게 눌러 복사해 주세요</p>
           <p class="invite__link">https://all-out-gt.vercel.app/?room=482913</p>
         </div>
+      </div>
+      <div class="invite__body invite__body--ended" data-ended hidden>
+        <h1 class="invite__lead">방을 찾을 수 없습니다</h1>
+        <p class="invite__how">친구에게 초대 링크를 다시 받아 주세요</p>
       </div>
     </main>
     <script type="module">
@@ -107,7 +143,11 @@
       const link = document.querySelector('.invite__link');
       const fail = document.querySelector('.invite__fail');
       const show = (state) => {
-        copy.textContent = state === 'copied' ? '복사했습니다' : '링크 복사';
+        document.querySelector('[data-invite]').hidden = state === 'ended';
+        document.querySelector('[data-ended]').hidden = state !== 'ended';
+        if (state === 'long') document.querySelector('.invite__who').textContent = '한밤중고속도로드리프트왕 님이';
+        document.querySelector('.invite__check').toggleAttribute('hidden', state !== 'copied');
+        document.querySelector('.invite__copylabel').textContent = state === 'copied' ? '복사했습니다' : '링크 복사';
         fail.hidden = state !== 'failed';
       };
       show(new URLSearchParams(location.search).get('state'));

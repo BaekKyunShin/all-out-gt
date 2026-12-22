@@ -68,6 +68,10 @@ const PLATES = {
   'trio-lost': { file: 'room-trio-lost', tod: 'sunset', cars: TRIO, on: [0, 1, 1], ...SHOT.trio },
   // 방장이 S 등급으로 정한 방
   'trio-class': { file: 'room-trio-class', tod: 'sunset', cars: row(['svj', 'm720', 'amg']), on: [1, 1, 1], ...SHOT.trio },
+  // 그 방에 A 등급 차(가운데)로 들어온 손님: 차를 바꿔야 준비할 수 있다.
+  'trio-class-guest': { file: 'room-trio-class-guest', tod: 'sunset', cars: row(['svj', 'rs', 'amg']), on: [1, 0, 1], ...SHOT.trio },
+  // 둘뿐이고 상대가 준비 전: 옆자리가 비어 있다.
+  duo: { file: 'room-duo', tod: 'sunset', cars: row(['svj', 'rs']), on: [1, 0], ...SHOT.trio },
   // 레이스 중에 들어온 사람: 나머지는 달리는 중이라 내 차만 서 있다(아직 준비 전).
   wait: { file: 'room-wait', tod: 'sunset', cars: [{ car: 'gtr', at: [ROW, -3] }], on: [0], ...SHOT.solo },
   full: { file: 'room-full', tod: 'sunset', cars: EIGHT, on: [1, 1, 1, 1, 1, 0, 1, 0], ...SHOT.full },
