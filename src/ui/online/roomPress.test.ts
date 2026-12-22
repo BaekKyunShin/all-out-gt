@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { classCapOf, classesUpTo } from '../../app/room/classLimit';
 import { roomAi } from '../../app/room/roomAi';
 import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol';
+import { classCapOf, classesUpTo } from './classLimit';
 import type { ChatLine } from './roomChat';
 import { LOBBY_START, lobbyView, type Lobby, type LobbyFocus, type LobbyUi } from './roomModel';
 import { chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';

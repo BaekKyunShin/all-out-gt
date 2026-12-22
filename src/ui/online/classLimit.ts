@@ -1,7 +1,7 @@
 import { canDrive } from '../../online/room/protocol';
 import type { RoomConfig } from '../../online/room/protocol';
 import type { CarClass } from '../../sim/vehicle/types';
-import { CLASS_ORDER } from '../../ui/menu/model';
+import { CLASS_ORDER } from '../menu/model';
 
 /**
  * 방의 차 등급 제한. 방장은 상한(「A 이하」)을 고르고, 등급의 순서를 모르는 방은 고를 수 있는 등급의 목록만 안다(RoomConfig.classes).

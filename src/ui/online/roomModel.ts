@@ -50,7 +50,7 @@ export interface LobbyRoom {
   cap: CarClass | null;
 }
 
-/** 그릴 때 더 드는 것까지. AI와 등급 상한의 규칙은 src/app/room에 있고 ui는 app을 가져오지 않으므로 App이 넘긴다. */
+/** 그릴 때 더 드는 것까지. AI를 뽑는 규칙은 src/app/room에 있고 ui는 app을 가져오지 않으므로 App이 넘긴다. */
 export interface Lobby extends LobbyRoom {
   /** room.ai의 차례대로(roomAi). */
   ai: readonly AiRacer[];

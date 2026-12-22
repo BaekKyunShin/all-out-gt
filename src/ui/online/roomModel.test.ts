@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { aiClassOf, classCapOf, classesUpTo } from '../../app/room/classLimit';
 import { roomAi } from '../../app/room/roomAi';
 import { carById } from '../../data/cars';
 import type { RoomConfig, RoomView, RunnerView, SeatView } from '../../online/room/protocol';
+import { aiClassOf, classCapOf, classesUpTo } from './classLimit';
 import { CHAT_KEEP, hearChat, type ChatLine } from './roomChat';
 import { isOutdated, LOBBY_START, LOBBY_TEXT, lobbyView, type Lobby, type LobbyUi, type LobbyView } from './roomModel';
 import { SEAT_TEXT_COLORS } from './seatColors';

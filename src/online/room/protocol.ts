@@ -12,7 +12,7 @@ export interface RoomConfig {
   laps: number;
   timeOfDay: string;
   weather: string;
-  /** 고를 수 있는 차 등급(null = 제한 없음). 「A 이하」를 상한 하나로 적지 않는 까닭: 방은 등급의 순서를 모른다(게임이 푼다 — src/app/room/classLimit.ts). */
+  /** 고를 수 있는 차 등급(null = 제한 없음). 「A 이하」를 상한 하나로 적지 않는 까닭: 방은 등급의 순서를 모른다(게임이 푼다 — src/ui/online/classLimit.ts). */
   classes: readonly string[] | null;
 }
 
