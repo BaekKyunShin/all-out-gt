@@ -1,0 +1,10 @@
+// 방 서버의 바깥 문(Cloudflare Pages): 받은 요청을 서비스 바인딩으로 Worker에 넘기기만 한다.
+// 무료 요금제의 workers.dev는 한국에서 미국 서부로 돌아가지만(259ms) pages.dev는 서울에서 받는다(11ms). 바인딩으로 부르는 것은 요청으로 또 세지 않는다.
+// 로컬의 `wrangler pages dev`는 아래 services를 읽지 않는다 → --service ROOM=all-out-gt-room을 붙인다.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "all-out-gt-room",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "ROOM", "service": "all-out-gt-room" }]
+}

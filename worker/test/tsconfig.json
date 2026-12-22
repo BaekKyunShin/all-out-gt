@@ -1,0 +1,9 @@
+// 시험은 게임의 RoomClient를 가져와 그것이 가리키는 게임 타입까지 딸려 온다 → 그 파일들이 맞춘 루트의 잣대로 본다
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "noUncheckedIndexedAccess": false
+  },
+  "include": [".", "../vitest.config.ts"]
+}

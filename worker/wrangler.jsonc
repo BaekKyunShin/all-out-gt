@@ -1,0 +1,28 @@
+// 친구 초대 방의 서버(Cloudflare Workers + Durable Objects). 바깥 주소는 없다: front/(Pages 문)의 서비스 바인딩으로만 들어온다.
+// 비밀값 ROOM_SECRET(과 바꾸는 동안의 ROOM_SECRET_OLD)은 여기 적지 않는다 — `wrangler secret put`, 로컬은 .dev.vars.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "all-out-gt-room",
+  "main": "src/index.ts",
+  // 2026-02-24부터 deleteAll이 알람까지 지운다(끝난 방이 알람에 깨지 않는다)
+  "compatibility_date": "2026-12-01",
+  // workers.dev 주소는 한국에서 미국으로 돌아간다. 미리보기 주소도 같은 방 객체로 통하는 옆문이라 닫는다
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "ALLOWED_ORIGINS": "https://all-out-gt.vercel.app" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "BUDGET", "class_name": "Budget" }
+    ],
+    // 배포해도 달리던 방은 옛 코드로 마저 돈다(쉬는 순간 새 코드로 바뀌고 소켓은 이어진다). 초 단위 — 비우면 5분 만에 끊긴다
+    "code_update_strategy": { "mode": "deferred", "max_delay": 3600 }
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Budget"] }],
+  // 소켓 주소의 입장권과 재입장 토큰이 로그에 남지 않게: 요청마다의 기록을 끄고, 오류에 딸려 오는 주소에서도 ? 뒤를 지운다
+  "observability": {
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

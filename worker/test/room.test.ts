@@ -1,0 +1,347 @@
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeHello } from '../../src/online/room/hello';
+import { CLOSE, PING, PONG, ROOM_PROTOCOL } from '../../src/online/room/protocol';
+import { BUDGET } from '../../src/online/room/roomHost';
+import { CONFIG, MIN, SEC } from '../../src/online/room/roomTestKit';
+import { newResumeToken } from '../../src/online/room/ticket';
+import { ask, Guest, HELLO, hello, knock, newCode, pass, Player, posesAt, roomAt, setClock, startClock, startRace, ticket, until } from './kit';
+
+/**
+ * 배포용 방 서버: 앞단과 방 객체를 배포와 같은 런타임에서, 게임의 클라이언트를 그대로 붙여 본다. 방의 규칙은 step · race 시험의 일이고
+ * 여기서는 런타임과 맞닿은 곳(휴면 · 알람 · 저장 · 닫기 · 예산)을 본다.
+ */
+
+let code: string;
+beforeEach(async () => {
+  await startClock();
+  code = newCode();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** 방 객체 안을 들여다본다. */
+const inRoom = <T>(look: (state: DurableObjectState) => T | Promise<T>): Promise<T> => runInDurableObject(roomAt(code), (_, state) => look(state));
+const alarmAt = () => inRoom((state) => state.storage.getAlarm());
+/** 알람의 시각까지 시계를 밀고 울린다. */
+async function ring(): Promise<void> {
+  await pass((await alarmAt())! - Date.now());
+  expect(await runDurableObjectAlarm(roomAt(code))).toBe(true);
+}
+const sleep = () => evictDurableObject(roomAt(code));
+const peek = async () => (await ask('/peek', { ticket: await ticket(1, code, 'peek') })).status;
+/** 저장이 모두 던지게 한다(하루 줄 한도를 다 쓴 것처럼). 부르면 되돌린다. */
+const breakStorage = () => inRoom((state) => {
+  const full = () => { throw new Error('Exceeded allowed rows written in Durable Objects free tier.'); };
+  const spies = [vi.spyOn(state.storage.kv, 'put').mockImplementation(full), vi.spyOn(state.storage, 'setAlarm').mockImplementation(async () => full())];
+  return () => spies.forEach((s) => s.mockRestore());
+});
+
+describe('들어오기와 중계', () => {
+  it('두 사람이 들어와 서로를 보고, 말과 자세가 오간다', async () => {
+    const [host, guest] = (await startRace(code)) as [Player, Player];
+    expect([host.room.code, host.room.hostId, host.room.config]).toEqual([code, 1, CONFIG]);
+    expect(guest.room.seats.map((s) => s.nick)).toEqual(['p1', 'p2']);
+    guest.client.send({ t: 'chat', text: '안녕' });
+    await until(() => host.news.some((n) => n.t === 'chat' && n.text === '안녕'));
+    expect(host.client.sendPoses(posesAt(120))).toBe(true);
+    await until(() => guest.poses.length > 0);
+    expect([guest.room.race!.runners[guest.poses[0]!.runner]!.id, guest.poses[0]!.samples[0]!.tick]).toEqual([1, 120]);
+    expect(host.poses).toEqual([]);
+  });
+
+  it('끊긴 사람은 재입장 토큰으로 제자리에 돌아온다', async () => {
+    const host = await Player.sit(1, code, 'create'), guest = await Player.sit(2, code);
+    guest.vanish();
+    await host.see((r) => r.seats[1]!.lost);
+    expect(guest.link).toBe('again');
+    await pass(2 * SEC);
+    await host.see((r) => !r.seats[1]!.lost);
+    await until(() => guest.link === 'on');
+    expect(guest.room.seats.map((s) => s.id)).toEqual([1, 2]);
+  });
+
+  it('같은 사람이 다른 창에서 들어오면 먼저 창은 까닭을 듣고 닫힌다', async () => {
+    const old = await Player.sit(1, code, 'create');
+    await Guest.enter(1, code, 'join', { win: 'other' });
+    await until(() => old.link === 'replaced');
+  });
+
+  it('핑의 답은 방을 깨우지 않고 온다', async () => {
+    const guest = await Guest.enter(1, code, 'create');
+    await sleep();
+    guest.ws.send(PING);
+    await until(() => guest.got.includes(PONG));
+    await expect(sleep()).rejects.toThrow(); // 아직 자고 있다
+  });
+
+  it('핑만 하는 조용한 사람은 남고, 2분 넘게 소식이 없는 사람은 다시 잇게 닫힌다', async () => {
+    const host = await Guest.enter(1, code, 'create'), quiet = await Guest.enter(2, code), dead = await Guest.enter(3, code);
+    await pass(3 * MIN);
+    quiet.ws.send(PING);
+    await until(() => quiet.got.includes(PONG));
+    host.say({ t: 'chat', text: '다들 있어?' });
+    expect(await dead.gone()).toBe(CLOSE.retry);
+    expect((await quiet.hear('chat')).text).toBe('다들 있어?');
+  });
+});
+
+describe('휴면', () => {
+  it('자고 일어나도 같은 자리와 단계다', async () => {
+    const [host, guest] = (await startRace(code)) as [Player, Player];
+    const before = host.room.race;
+    await sleep();
+    expect(host.client.sendPoses(posesAt(60))).toBe(true);
+    await until(() => guest.poses.length > 0);
+    guest.client.send({ t: 'chat', text: '아직 달린다' });
+    await until(() => host.news.some((n) => n.t === 'chat'));
+    expect(host.room).toMatchObject({ phase: 'race', raceNo: 1, race: before });
+    expect([host.link, guest.link]).toEqual(['on', 'on']);
+  });
+
+  it('준비한 것도 남는다', async () => {
+    const host = await Player.sit(1, code, 'create'), guest = await Player.sit(2, code);
+    guest.client.send({ t: 'ready', on: true });
+    await host.see((r) => r.seats[1]!.ready);
+    await sleep();
+    host.client.send({ t: 'ai', add: true });
+    await host.see((r) => r.ai.length === 1);
+    expect(host.room.seats.map((s) => [s.id, s.ready, s.lost])).toEqual([[1, false, false], [2, true, false]]);
+  });
+
+  it('쉬는 중에 한 명이 닫히면 남은 사람이 바로 안다', async () => {
+    const host = await Player.sit(1, code, 'create'), guest = await Player.sit(2, code);
+    await sleep();
+    guest.vanish();
+    await host.see((r) => r.seats[1]!.lost);
+    await sleep(); // 닫힌 소켓이 목록에 남아 되살아나지 않는다
+    host.client.send({ t: 'ai', add: true });
+    await host.see((r) => r.ai.length === 1);
+    expect(host.room.seats.map((s) => s.lost)).toEqual([false, true]);
+  });
+
+  it('손님이 닫으면 닫는 악수가 끝난다', async () => {
+    const guest = await Guest.enter(1, code, 'create');
+    await sleep();
+    guest.ws.close();
+    expect(await guest.gone()).toBe(1005);
+  });
+
+  it('소켓이 오류로 죽어도 끊긴 것을 안다', async () => {
+    const host = await Player.sit(1, code, 'create');
+    await Player.sit(2, code);
+    await runInDurableObject(roomAt(code), (room, state) => {
+      const second = state.getWebSockets().find((ws) => (ws.deserializeAttachment() as { id: number }).id === 2)!;
+      room.webSocketError(second, new Error('망이 사라졌다'));
+    });
+    await host.see((r) => r.seats[1]!.lost);
+  });
+});
+
+describe('알람', () => {
+  it('마감이 지나면 판을 닫고, 결과를 보인 뒤 대기실로 돌아온다', async () => {
+    const [host, guest] = (await startRace(code)) as [Player, Player];
+    await pass(80 * SEC);
+    host.client.send({ t: 'finish', ms: 80_000, bestLapMs: 39_000 });
+    await until(() => guest.room.race!.deadlineMs !== null);
+    await sleep(); // 알람이 방을 깨운다
+    await ring();
+    await guest.see((r) => r.phase === 'results');
+    expect(guest.room.results!.map((r) => [r.id, r.rank, r.ms])).toEqual([[1, 1, 80_000], [2, 2, null]]);
+    await ring();
+    await until(() => host.phase === 'lobby' && guest.phase === 'lobby');
+    expect(host.room.seats.map((s) => s.wins)).toEqual([1, 0]);
+  });
+
+  it('알람에서 던지면 모두 다시 잇게 닫고, 되풀이해 울리지 않는다', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const guest = await Guest.enter(1, code, 'create');
+    await runInDurableObject(roomAt(code), (room) => {
+      vi.spyOn(room.host, 'alarm').mockImplementationOnce(() => { throw new Error('버그'); });
+    });
+    await ring();
+    expect(await guest.gone()).toBe(CLOSE.retry);
+    expect(log).toHaveBeenCalledOnce();
+  });
+});
+
+describe('끝난 방', () => {
+  it('/peek은 방이 실제로 있는지 답하고, 묻는 것으로 방이 생기지 않는다', async () => {
+    expect(await peek()).toBe(410);
+    expect(await inRoom((state) => [...state.storage.kv.list()])).toEqual([]);
+    const host = await Guest.enter(1, code, 'create');
+    expect(await peek()).toBe(200);
+    host.say({ t: 'leave' });
+    await pass(11 * MIN);
+    if (await alarmAt()) await ring();
+    expect(await peek()).toBe(410);
+    expect(await inRoom((state) => [...state.storage.kv.list()])).toEqual([]);
+    expect(await alarmAt()).toBeNull();
+    await sleep();
+    expect(await peek()).toBe(410);
+    expect(await (await Guest.dial({ ticket: await ticket(2, code) })).gone()).toBe(CLOSE.missing);
+    expect(await peek()).toBe(410);
+  });
+});
+
+describe('거절', () => {
+  it('까닭을 알려야 하는 것은 소켓을 받은 뒤 코드로 닫는다', async () => {
+    const why = async (query: Record<string, string>) => (await Guest.dial(query)).gone();
+    const forged = await ticket(1, code, 'create', {}, 'x'.repeat(32));
+    const old = writeHello({ ...HELLO, v: ROOM_PROTOCOL + 1 });
+    const now = Date.now();
+    expect(await why({ ticket: forged })).toBe(CLOSE.auth);
+    expect(await why({ ticket: forged, hello: old })).toBe(CLOSE.version);
+    expect(await why({ ticket: await ticket(1, code, 'create', { iat: now - 2 * MIN, exp: now - MIN }) })).toBe(CLOSE.auth);
+    expect(await why({ ticket: await ticket(1, code, 'create'), hello: old })).toBe(CLOSE.version);
+    expect(await why({ ticket: await ticket(1, code, 'create'), hello: '{}' })).toBe(CLOSE.auth);
+    expect(await why({ ticket: await ticket(1, code, 'peek') })).toBe(CLOSE.auth);
+    await expect(sleep()).rejects.toThrow(); // 여기까지는 방 객체를 깨우지 않았다
+    expect(await why({ ticket: await ticket(1, code) })).toBe(CLOSE.missing);
+    expect(await why({ code, resume: (await newResumeToken()).token })).toBe(CLOSE.missing);
+    expect(await peek()).toBe(410);
+  });
+
+  it('꼴이 아닌 주소는 업그레이드 전에 400', async () => {
+    expect((await knock({ code, resume: 'x', hello })).status).toBe(400);
+    expect((await knock({ hello })).status).toBe(400);
+    expect((await ask('/ws', { hello }, { Origin: 'https://game.example' })).status).toBe(426);
+  });
+
+  it('허용한 출처만 받는다 — 다른 출처와 출처 없음은 403', async () => {
+    const query = { ticket: await ticket(1, code, 'create'), hello };
+    for (const origin of ['https://evil.example', 'http://game.example', 'https://game.example:444', 'https://game.example.evil.example', 'null', '', null]) {
+      expect((await knock(query, origin)).status, String(origin)).toBe(403);
+    }
+    const res = await knock(query, 'http://localhost:5173');
+    expect(res.status).toBe(101);
+    res.webSocket!.accept();
+  });
+
+  it('/peek은 peek 입장권만 받는다(출처는 보지 않는다 — 게임 서버가 부른다)', async () => {
+    for (const bad of ['', 'x', await ticket(1, code, 'peek', {}, 'x'.repeat(32)), await ticket(1, code), await ticket(1, code, 'create')]) {
+      expect((await ask('/peek', { ticket: bad })).status, bad).toBe(401);
+    }
+    expect((await ask('/peek')).status).toBe(401);
+    expect(await peek()).toBe(410);
+  });
+
+  it('그 밖의 길은 404', async () => {
+    for (const path of ['/', '/ws/', '/where', '/robots.txt']) expect((await ask(path)).status, path).toBe(404);
+  });
+});
+
+describe('규약을 어긴 소켓', () => {
+  it('못 읽는 글과 바이트는 버리고, 되풀이하면 도배로 닫는다', async () => {
+    const host = await Guest.enter(1, code, 'create'), guest = await Guest.enter(2, code);
+    for (const junk of ['', '{', 'null', '{"t":"모름"}', 'x'.repeat(5000)]) guest.ws.send(junk);
+    guest.ws.send(new Uint8Array([9, 9, 9]));
+    guest.say({ t: 'chat', text: '그래도 있다' });
+    expect((await host.hear('chat')).text).toBe('그래도 있다');
+    for (let k = 0; k < 80; k++) guest.ws.send('{');
+    expect(await guest.gone()).toBe(CLOSE.flood);
+  });
+
+  it('방이 던져도 그 사람만 다시 잇게 닫힌다', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = await Guest.enter(1, code, 'create'), guest = await Guest.enter(2, code);
+    await runInDurableObject(roomAt(code), (room) => {
+      vi.spyOn(room.host, 'message').mockImplementationOnce(() => { throw new Error('버그'); });
+    });
+    guest.say({ t: 'chat', text: '?' });
+    expect(await guest.gone()).toBe(CLOSE.retry);
+    await host.hear('room', ({ room }) => room.seats[1]!.lost);
+    expect(log).toHaveBeenCalledOnce();
+  });
+});
+
+describe('저장이 던질 때', () => {
+  it('달리던 판은 메모리로 끝까지 가고, 새로 들어오지는 못한다', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const [host, guest] = (await startRace(code)) as [Player, Player];
+    const mend = await breakStorage();
+    await pass(80 * SEC);
+    host.client.send({ t: 'finish', ms: 80_000, bestLapMs: 39_000 });
+    await until(() => guest.news.some((n) => n.t === 'finish'));
+    expect(await (await Guest.dial({ ticket: await ticket(3, code) })).gone()).toBe(CLOSE.budget);
+    // 알람도 맞추지 못한다 → 마감이 지난 뒤 처음 온 것이 판을 닫는다(자세도 된다)
+    await pass(36 * SEC);
+    guest.client.sendPoses(posesAt(9000));
+    await until(() => host.phase === 'results');
+    expect(host.room.results!.map((r) => [r.id, r.ms])).toEqual([[1, 80_000], [2, null]]);
+    await pass(31 * SEC); // 클라이언트가 달리는 동안 30초마다 묻는 시각이 대기실로 넘긴다
+    await until(() => host.phase === 'lobby');
+    expect([host.link, guest.link]).toEqual(['on', 'on']);
+    expect(log).toHaveBeenCalledOnce();
+    mend(); // 한도가 풀렸다 → 다시 저장되고 다시 들어온다
+    host.client.send({ t: 'ai', add: true });
+    await host.see((r) => r.ai.length === 1);
+    await Player.sit(3, code);
+  });
+});
+
+describe('예산', () => {
+  const setStage = (stage: number) => vi.spyOn(env.BUDGET, 'getByName').mockReturnValue({ report: async () => stage, stage: async () => stage } as never);
+
+  it('새 방 금지: 없는 방은 만들지 못하고, 있는 방에는 들어간다', async () => {
+    const host = await Player.sit(1, code, 'create');
+    setStage(BUDGET.noRooms);
+    await Player.sit(2, code);
+    const open = code;
+    code = newCode();
+    expect(await (await Guest.dial({ ticket: await ticket(3, code, 'create') })).gone()).toBe(CLOSE.budget);
+    expect(await peek()).toBe(410);
+    code = open;
+    await host.see((r) => r.seats.length === 2);
+  });
+
+  it('새 레이스 금지: 들어올 수는 있어도 출발하지 못한다', async () => {
+    const host = await Player.sit(1, code, 'create');
+    setStage(BUDGET.noRaces);
+    await pass(MIN); // 들은 지 1분이 지나야 다음 입장 때 다시 묻는다
+    const guest = await Player.sit(2, code);
+    guest.client.send({ t: 'ready', on: true });
+    await host.see((r) => r.seats[1]!.ready);
+    host.client.send({ t: 'start', without: [] });
+    await until(() => host.news.some((n) => n.t === 'no' && n.why === 'budget'));
+    expect(host.phase).toBe('lobby');
+  });
+
+  it('입장 금지: 새 사람은 못 들어오고, 있던 사람은 새로 고쳐도 돌아온다', async () => {
+    const host = await Player.sit(1, code, 'create');
+    setStage(BUDGET.noEntry);
+    await pass(MIN);
+    await Player.sit(2, code); // 단계를 아는 방은 기다리지 않는다 — 이 사람의 입장을 알리고 들은 답이 다음 사람부터 듣는다
+    expect(await (await Guest.dial({ ticket: await ticket(3, code) })).gone()).toBe(CLOSE.budget);
+    await Guest.enter(1, code, 'join', { win: 'reloaded' });
+    await until(() => host.link === 'replaced');
+  });
+
+  it('예산이 답하지 않아도 방은 돈다', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const never = new Promise<never>(() => {});
+    vi.spyOn(env.BUDGET, 'getByName').mockReturnValue({ report: () => never } as never);
+    await Player.sit(1, code, 'create'); // 조금 기다려 보고 앉힌다
+    code = newCode();
+    vi.spyOn(env.BUDGET, 'getByName').mockReturnValue({ report: async () => { throw new Error('예산이 죽었다'); } } as never);
+    const [host] = (await startRace(code)) as [Player];
+    expect(host.phase).toBe('race');
+    expect(log).toHaveBeenCalled();
+  });
+
+  it('방 하나가 하루치를 다 쓰면 그 방만 새 레이스와 입장을 막고, 자정이 지나면 풀린다', async () => {
+    const host = await Player.sit(1, code, 'create');
+    await runInDurableObject(roomAt(code), (room) => room.tally.spend(15_000, 0));
+    host.client.send({ t: 'ai', add: true });
+    await host.see((r) => r.ai.length === 1);
+    await sleep(); // 센 것은 방과 함께 저장돼 휴면을 넘긴다
+    expect(await (await Guest.dial({ ticket: await ticket(2, code) })).gone()).toBe(CLOSE.budget);
+    const other = newCode();
+    await Player.sit(3, other, 'create');
+    setClock(Date.UTC(2027, 0, 16)); // 시험의 시계는 1월 15일에서 시작한다
+    await Guest.enter(2, code);
+  });
+});
