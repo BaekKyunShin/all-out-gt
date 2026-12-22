@@ -1,0 +1,119 @@
+// 친구 방 주행 시안의 배경판(lab/plates/race-*.jpg): 개발 서버의 실제 게임을 달리게 하고 친구들의 반투명한 차를 얹어 그 프레임을 찍는다.
+// 실행: 개발 서버를 띄운 뒤(npx vite --config vite.agent.config.ts --port 5187 --strictPort)
+//   node scripts/docs/race-plates.mjs [--url http://localhost:5187] [--only trio,full] [--out <폴더>]
+// 개발 서버여야 한다 — window.__apexGame(개발 전용)에 lab/raceStage.ts가 끼어든다. 맥에서는 헤드리스 크로미움을 GPU(Metal)로 돌린다.
+// 화면의 카메라 · 속도 번짐 · 모션 블러는 게임 그대로다(내 차는 자동 주행). 판은 16:9 — 1024×768은 가운데를 잘라 쓴다
+// (게임도 세로 화각이 고정이라 4:3에서 양옆이 잘린다. 같은 그림이다).
+// 찍을 때 친구마다 이름표 자리(화면의 %와 카메라에서의 거리)를 lab/plates/race-tags.json으로 내놓는다 — lab/hudRoom.ts가 쓴다.
+import { chromium } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+
+const argv = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? argv[i + 1] : fallback;
+};
+const url = arg('url', 'http://localhost:5187');
+const only = arg('only', '').split(',').filter(Boolean);
+const OUT = arg('out', join(dirname(fileURLToPath(import.meta.url)), '../../lab/plates'));
+
+/** 코스 위 자리(진행거리 m): 바다 옆 완만한 왼쪽 코너 · 결승선 앞 · 결승선 뒤. */
+const SEA = 3000;
+const LINE = 316;
+const DONE = 448;
+/** 가까운 셋이 모두 앞에(색 세 안 · 이름표 세 개). */
+const THREE = [null, [7.5, -2.9], [15, -7.2], [27, 1.2]];
+/** 결승 뒤 카메라(내 차 기준 [앞, 왼쪽, 위] m): 차는 화면 왼쪽, 뒤로 결승선 — 오른쪽은 결과표 자리. */
+const BACK = { cam: [7.8, 1.5, 1.35], look: [-4, 3.9, 1.05], fov: 46 };
+
+/**
+ * 판 하나: who = 사람(lab/roomRacers.ts의 이름 — 첫째가 나), spots = 사람마다 내 차에서 [앞, 왼쪽(, 옅기)] m(null이면 화면에 없음),
+ * bots = AI의 자리, plan = 색 세 안.
+ */
+const PLATES = {
+  // 평소: 나는 4명 중 3위. 둘이 앞, 하나는 뒤.
+  trio: { s: SEA, spots: [null, [13, -4.6], null, [31, 0.8]] },
+  // 여덟 명: 넷이 앞에. 두 번째로 가까운 사람이 12자 닉네임.
+  full: { s: SEA, who: 'EVERYONE', spots: [null, [9, -3], null, [30, 0.6], [18, -7], [46, -4], null, null] },
+  // 사람 둘 + AI 다섯(단단한 차)
+  ai: { s: SEA, who: 'DUO', spots: [null, [17, -2.8]], ai: 5, bots: [[9, -6.2], [26, -7], [36, 0.6], [50, -3]] },
+  // 겹쳐 달림: 거의 같은 자리
+  over: { s: SEA, spots: [null, [1.9, -0.9], null, [27, 0.6]] },
+  // 방금 나를 추월한 차
+  passed: { s: SEA, spots: [null, [4.6, -2.7], null, [27, 0.6]] },
+  // 앞에 있던 친구가 끊겨 옅어지는 중
+  lost: { s: SEA, spots: [null, [13, -4.6, 0.42], null, [31, 0.8]] },
+  // 내 인터넷이 끊겼다: 친구 차가 모두 사라졌다
+  alone: { s: SEA, spots: [null, null, null, null] },
+  // 마지막 랩에 막 들어섰다
+  lap: { s: LINE + 90, spots: [null, [13, -4.6], null, [31, 0.8]] },
+  // 1등이 들어왔고, 내 앞에는 한 사람만
+  last: { s: SEA, spots: [null, null, null, [31, 0.8]] },
+  // 결승선을 막 지났다: 내가 맨 먼저 · 0.08초(약 5m) 차이로 졌다 · 그만큼 이겼다
+  won: { s: LINE + 76, spots: [null, null, null, null] },
+  beaten: { s: LINE + 76, spots: [null, [5.2, -3.1], null, null] },
+  // 시간이 다 됐다(결승선까지 남았다)
+  late: { s: 60, spots: [null, null, null, null] },
+  // 내가 들어온 뒤: 뒤따라 들어오는 친구
+  done: { s: DONE, lens: BACK, spots: [null, [-17, -3.4], [-52, 1], [-34, -5.5]] },
+  ...Object.fromEntries(
+    ['one', 'paint', 'seat'].flatMap((plan) => [
+      [`${plan}-day`, { s: SEA, plan, spots: THREE }],
+      [`${plan}-night`, { s: SEA, plan, spots: THREE, tod: 'night', weather: 'rain' }],
+    ]),
+  ),
+};
+
+const tagFile = join(OUT, 'race-tags.json');
+let tags = {};
+try {
+  tags = JSON.parse(readFileSync(tagFile, 'utf8'));
+} catch {
+  // 처음 찍는 폴더
+}
+
+const browser = await chromium.launch({ args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
+for (const [name, p] of Object.entries(PLATES)) {
+  if (only.length && !only.includes(name)) continue;
+  // 개발 서버는 다른 파일이 바뀌면 페이지를 다시 연다 → 그 판만 다시 찍는다.
+  for (let tries = 1; ; tries++) {
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => console.warn('페이지 오류:', e.message));
+    try {
+      await page.goto(`${url}/?track=coast&tod=${p.tod ?? 'day'}&weather=${p.weather ?? 'clear'}&ai=0&laps=3&cine=0&hud=0&quality=high&drs=0&perfcheck=0&autopilot=1&car=lamborghini-aventador-svj&seed=7`);
+      await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && !!window.__apexGame, undefined, { timeout: 60_000 });
+      const shot = await page.evaluate(async (o) => {
+        const { RaceStage } = await import('/lab/raceStage.ts');
+        const R = await import('/lab/roomRacers.ts');
+        const g = window.__apexGame;
+        const who = o.who === 'EVERYONE' ? R.EVERYONE : o.who === 'DUO' ? [R.KYUN, R.TURTLE] : [R.KYUN, R.TURTLE, R.MINSU, R.DAWN];
+        const stage = new RaceStage(who, 0, o.ai ?? 0, '482913');
+        await stage.load();
+        stage.paint(o.plan ?? 'seat');
+        // 상대 차 실사 모델이 올 때까지(카운트다운은 그동안 흐른다)
+        await new Promise((r) => setTimeout(r, o.ai ? 9000 : 3500));
+        await stage.follow(o.s, 46, o.spots, o.bots ?? []);
+        stage.aim(o.lens);
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+        const png = await stage.capture();
+        const pct = (n) => Math.round(n * 1000) / 10;
+        return { png, kmh: Math.round(g.vehicle.speed * 3.6), tags: stage.tags.map((t) => ({ nick: who[t.i].nick, x: pct(t.x), y: pct(t.y), d: Math.round(t.d), ...(t.over ? { over: true } : {}) })) };
+      }, p);
+      await sharp(Buffer.from(shot.png.split(',')[1], 'base64')).resize(1920, 1080).jpeg({ quality: 78, progressive: true, mozjpeg: true }).toFile(join(OUT, `race-${name}.jpg`));
+      tags[name] = { kmh: shot.kmh, tags: shot.tags };
+      console.log('저장', name, JSON.stringify(tags[name]));
+      break;
+    } catch (e) {
+      if (tries === 4) throw e;
+      console.warn('다시', name, String(e.message).split('\n')[0]);
+    } finally {
+      await context.close();
+    }
+  }
+}
+await browser.close();
+writeFileSync(tagFile, `{\n${Object.entries(tags).map(([k, v]) => ` ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
