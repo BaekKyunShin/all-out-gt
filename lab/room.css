@@ -321,7 +321,7 @@
   padding: 0 calc(18 * var(--u));
   font-size: var(--fs-20);
   font-weight: 600;
-  color: var(--paper);
+  color: var(--caution);
 }
 .rm-link {
   display: inline-block;

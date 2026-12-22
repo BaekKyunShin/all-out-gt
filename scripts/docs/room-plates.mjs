@@ -78,6 +78,20 @@ const PLATES = {
 const gpuArgs = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [];
 const browser = await chromium.launch({ args: gpuArgs });
 
+/** 들어가기 시안의 메인 메뉴 · 계정 카드 뒤(room-menu.jpg): 실제 게임의 메인 메뉴에서 UI만 걷은 16:9 장면. */
+if (!only.length || only.includes('menu')) {
+  const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage();
+  await page.goto(`${url}/?perfcheck=0`);
+  await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 90_000 });
+  await page.waitForTimeout(9000);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(3500);
+  await page.addStyleTag({ content: '#ui-root { visibility: hidden !important; }' });
+  await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 80, progressive: true, mozjpeg: true }).toFile(join(OUT, 'room-menu.jpg'));
+  console.log('저장 room-menu');
+  await page.context().close();
+}
+
 const tagFile = join(OUT, 'room-tags.json');
 let tags = {};
 try {

@@ -1,0 +1,108 @@
+/*
+ * 친구 방 들어가기 · 오류 시안 전용(배포 안 함). 토큰 · 부품은 src/ui/kit, 배치만 여기.
+ * 확정하면 src/ui/menu/screens/friends.css로 옮긴다. 자리는 대기실(room.css)과 같은 선이다: 제목 → 176u부터 할 일.
+ */
+.mn[data-screen='friends'] {
+  --col-w: max(440px, min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
+  --scrim-k: 1;
+}
+.re-body {
+  position: absolute;
+  left: var(--safe-x);
+  top: calc(176 * var(--u));
+  width: var(--col-w);
+}
+/* 주 행동: 대기실의 「출발」 · 「준비」와 같은 크기. */
+.re-go {
+  width: max(176px, calc(240 * var(--u)));
+}
+
+/* ── 초대 코드: 이름표 + 여섯 칸(세 자리씩). 칸은 밑줄만 — 대기실의 큰 코드(.rm-code--big)와 같은 글자다 ── */
+.re-code {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(24 * var(--u));
+  margin-top: calc(20 * var(--u));
+  padding: calc(12 * var(--u)) calc(24 * var(--u)) calc(20 * var(--u)) calc(18 * var(--u));
+  border-radius: var(--r-plate);
+  overflow: hidden;
+}
+.re-code__k {
+  /* 숫자와 같은 바닥선. */
+  padding-bottom: calc(13 * var(--u));
+  line-height: 1;
+  font-size: var(--fs-20);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.re-code__cells {
+  display: flex;
+  gap: calc(8 * var(--u));
+}
+.re-code__cell {
+  display: grid;
+  place-items: center;
+  width: calc(42 * var(--u));
+  height: calc(68 * var(--u));
+  border-bottom: max(2px, calc(2 * var(--u))) solid rgba(var(--paper-rgb), 0.34);
+  font-size: calc(56 * var(--u));
+  line-height: 1;
+}
+.re-code__cell:nth-child(4) {
+  margin-left: calc(16 * var(--u));
+}
+/* 다음 숫자가 들어갈 칸. */
+.re-code__cell.is-next {
+  border-color: currentColor;
+}
+.re-code.is-focus .re-code__cell:not(.is-next) {
+  border-color: rgba(var(--ink-rgb), 0.28);
+}
+.re-code.is-focus .re-code__cell.is-next {
+  border-color: var(--ink);
+}
+/* 확인 중: 킷 버튼의 진행 막대(.k-btn.is-busy)와 같은 막대가 칸 바닥을 오간다. */
+.re-code.is-busy::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 32%;
+  height: max(2px, calc(3 * var(--u)));
+  background: currentColor;
+  opacity: 0.7;
+  animation: k-busy 1.1s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-code.is-busy::after {
+    left: 34%;
+    animation: none;
+  }
+}
+/* 없는 방 · 가득 찬 방: 칸 바로 아래 한 줄. */
+.re-code__note {
+  margin: calc(12 * var(--u)) 0 0;
+  padding: 0 calc(18 * var(--u));
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--caution);
+}
+
+/* ── 방에서 나온 까닭: 한 문장(+ 한 문장) → 할 일 하나 ── */
+.re-why {
+  margin: 0;
+  font-size: var(--fs-28);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.re-why__more {
+  margin: calc(8 * var(--u)) 0 0;
+  font-size: var(--fs-20);
+  font-weight: 500;
+  color: var(--mute);
+}
+.re-body > .re-why ~ .re-go {
+  margin-top: calc(28 * var(--u));
+}

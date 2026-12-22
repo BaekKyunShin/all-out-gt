@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko" data-font="g">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Room Phone Lab</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site/site.css" />
+    <!--
+      초대 링크를 휴대폰에서 연 화면 시안(설계 2-1 · 2-6, 계획 5.1). 랜딩(site/)의 글꼴 · 색 · 버튼 그대로 — 확정하면 site/로 옮긴다.
+      주소: /lab/roomPhone.html(기본) · ?state=copied(복사한 뒤) · ?state=failed(복사 실패)
+    -->
+    <style>
+      .invite {
+        display: flex;
+        flex-direction: column;
+        min-height: 100svh;
+        padding: calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 28px);
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+      }
+      /* 내 차가 출발 자리에 선 실제 게임 장면: 차가 폭에 꽉 차게, 아래는 바탕색으로 스며든다. */
+      .invite__photo {
+        position: absolute;
+        z-index: -1;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: min(66svh, 154vw);
+        object-fit: cover;
+        object-position: 88% 50%;
+        -webkit-mask-image: linear-gradient(#000 62%, transparent);
+        mask-image: linear-gradient(#000 62%, transparent);
+      }
+      /* 밝은 하늘 위에서도 로고가 읽히게 위쪽만 살짝 어둡게. */
+      .invite::after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 0 0 auto;
+        height: 150px;
+        background: linear-gradient(rgb(13 15 18 / 0.72), transparent);
+      }
+      .invite__logo {
+        width: 116px;
+        height: auto;
+      }
+      .invite__body {
+        margin-top: auto;
+        text-align: center;
+      }
+      .invite__lead {
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .invite__code {
+        margin: 4px 0 22px;
+        /* 게임의 코드 칸 · 대기실 코드와 같은 숫자 글꼴: 휴대폰에서 본 모양 그대로 PC에 옮겨 친다. */
+        font-family: 'Barlow Semi Condensed', var(--font);
+        font-size: clamp(64px, 21vw, 92px);
+        font-weight: 600;
+        line-height: 1.15;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        user-select: all;
+      }
+      .invite__copy {
+        width: 100%;
+      }
+      .invite__fail {
+        margin-top: 16px;
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 1.5;
+      }
+      .invite__link {
+        margin-top: 6px;
+        color: var(--text-2);
+        font-weight: 400;
+        user-select: all;
+        -webkit-user-select: all;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="invite">
+      <img class="invite__photo" src="./plates/room-solo.jpg" alt="" />
+      <img class="invite__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" />
+      <div class="invite__body">
+        <h1 class="invite__lead">PC에서 이 코드로 들어오세요</h1>
+        <p class="invite__code">482 913</p>
+        <button class="btn btn--go cta invite__copy" type="button" aria-live="polite">링크 복사</button>
+        <div class="invite__fail" role="status" hidden>
+          <p>복사하지 못했습니다. 링크를 길게 눌러 복사해 주세요</p>
+          <p class="invite__link">https://all-out-gt.vercel.app/?room=482913</p>
+        </div>
+      </div>
+    </main>
+    <script type="module">
+      import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+      import '../src/ui/styles/fonts';
+      const copy = document.querySelector('.invite__copy');
+      const link = document.querySelector('.invite__link');
+      const fail = document.querySelector('.invite__fail');
+      const show = (state) => {
+        copy.textContent = state === 'copied' ? '복사했습니다' : '링크 복사';
+        fail.hidden = state !== 'failed';
+      };
+      show(new URLSearchParams(location.search).get('state'));
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(link.textContent);
+          show('copied');
+        } catch {
+          show('failed');
+        }
+      });
+    </script>
+  </body>
+</html>
