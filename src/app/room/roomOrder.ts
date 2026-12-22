@@ -14,7 +14,10 @@ const TICK_MS = SIM_STEP * 1000;
 
 /** 이만큼(m) 넘게 앞서야 순위가 바뀐다(나란히 달릴 때 깜빡이지 않게). 지금 레이스의 추월과 같다. */
 const LEAD = OVERTAKE.hysteresis;
-/** 가장 새로운 친구보다 이만큼 넘게 뒤진 사람은 기다리지 않는다(한 사람의 인터넷이 모두의 순위를 세우지 않게). */
+/**
+ * 가장 새로운 친구보다 이만큼 넘게 뒤진 사람은 기다리지 않는다(한 사람의 인터넷이 모두의 순위를 세우지 않게).
+ * 한계: 소식이 늘 이만큼(1.9초쯤부터) 늦는 친구와의 앞뒤는 결승까지 바뀌지 않는다. 드물고, 그쯤이면 차도 계속 옅어져 있어 그대로 둔다.
+ */
 const QUIET = ticks(2);
 /**
  * 소식이 끊긴 친구도 제 PC에서는 계속 달린다 → 이만큼은 서 있는 차로 치지 않는다. 그 사람과의 앞뒤를 그대로 두고, 친구가 모두 함께 멎었으면
@@ -60,6 +63,8 @@ export class RoomOrder {
   private finished = 0;
   /** tick에서 달린 거리(소식이 끊겨 모르면 NaN). 친구의 거리는 f32로 오므로 내 것도 f32로 견준다(문턱에서 두 화면이 갈리지 않게). */
   private readonly distance: Float32Array;
+  /** 소식이 끊겼다가 이번 틱에 다시 견줘지는 사람. */
+  private readonly back: boolean[];
   /** 그 사람을 앞질렀다고 마지막으로 알린 틱. */
   private readonly toldAt: Float64Array;
 
@@ -71,6 +76,7 @@ export class RoomOrder {
     this.order = runners.map((_, i) => i);
     this.ranks = runners.map((_, i) => i + 1);
     this.distance = new Float32Array(n).fill(-Infinity);
+    this.back = runners.map(() => false);
     this.toldAt = new Float64Array(n).fill(-Infinity);
   }
 
@@ -129,6 +135,7 @@ export class RoomOrder {
     for (let i = 0; i < runners.length; i++) {
       const { log } = runners[i]!;
       const unknown = this.awaited(i) && log.lastTick < t && log.lastTick >= now - SILENT;
+      this.back[i] = !unknown && Number.isNaN(distance[i]);
       distance[i] = unknown ? NaN : (log.distanceAt(t) ?? -Infinity);
     }
     this.placeFinished(t);
@@ -172,10 +179,10 @@ export class RoomOrder {
     }
   }
 
-  /** 앞질렀다고 알린다. 서 있거나 소식이 끊긴 사람을 지나간 것은 알리지 않는다(화면에 없는 차다). */
+  /** 앞질렀다고 알린다. 서 있거나 소식이 끊긴 사람을 지나간 것(화면에 없는 차다)과, 돌아와 보니 그사이 앞질러 있던 것은 알리지 않는다. */
   private tell(i: number): void {
     const { tick, toldAt } = this;
-    if (this.runners[i]!.log.lastTick < tick || this.now - tick > LATE || tick - toldAt[i]! < COOLDOWN) return;
+    if (this.back[i] || this.runners[i]!.log.lastTick < tick || this.now - tick > LATE || tick - toldAt[i]! < COOLDOWN) return;
     toldAt[i] = tick;
     this.passed.push(i);
   }

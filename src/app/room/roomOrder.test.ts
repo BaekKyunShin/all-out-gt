@@ -520,6 +520,35 @@ describe('추월 알림', () => {
     }
   });
 
+  it.each([3, 6])('%i초 멎었다 돌아온 사람을 그사이 앞지른 것은 알리지 않고, 돌아온 뒤 다시 앞지르면 알린다', (stall) => {
+    // 멎자마자 앞지르고, 돌아온 뒤 한 번 내주었다가(1.5초) 되찾는다(2.5초)
+    const back = 10 + stall, me = cruise(0, 60);
+    const lead = via([0, 12], [10, 12], [12, -12], [back + 0.5, -12], [back + 1.5, 5], [back + 2.5, -5]);
+    const r = run([me, (t) => me(t) + lead(t), cruise(-300, 60)]);
+    r.to(10 * SEC);
+    r.people[1]!.silent = true;
+    r.to(back * SEC);
+    expect(r.ranks).toEqual([2, 1, 3]);
+    r.people[1]!.silent = false;
+    r.to((back + 0.4) * SEC);
+    expect([r.ranks, r.passed]).toEqual([[1, 2, 3], []]);
+    r.to((back + 1.5) * SEC);
+    expect([r.ranks, r.passed]).toEqual([[2, 1, 3], []]);
+    r.to((back + 2.5) * SEC);
+    expect([r.ranks, r.passed]).toEqual([[1, 2, 3], [1]]);
+  });
+
+  it('멎었다 돌아왔을 때 아직 앞에 있던 사람은, 그 뒤에 앞지르면 알린다', () => {
+    const me = cruise(0, 60), lead = via([0, 12], [13.5, 12], [14, -12]);
+    const r = run([me, (t) => me(t) + lead(t), cruise(-300, 60)]);
+    r.to(10 * SEC);
+    r.people[1]!.silent = true;
+    r.to(13 * SEC);
+    r.people[1]!.silent = false;
+    r.to(14 * SEC);
+    expect([r.ranks, r.passed]).toEqual([[1, 2, 3], [1]]);
+  });
+
   it('알림은 그 판정이 난 부름에만 있다', () => {
     const r = run([cruise(-20, 70), cruise(0, 60)]);
     let calls = 0;
