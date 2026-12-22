@@ -9,15 +9,16 @@ import type { ClientMsg, RoomConfig } from './protocol';
 
 const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null };
 
-/** 종류마다 정상 하나. */
+/** 종류마다 정상 하나(꼴이 둘이면 배열). 메시지 종류를 더하면 여기가 타입 검사에 걸리고, 채우면 아래 시험이 검사를 빠뜨린 것을 알린다. */
+type Samples = { [T in ClientMsg['t']]: Extract<ClientMsg, { t: T }> | Extract<ClientMsg, { t: T }>[] };
 const GOOD = {
   car: { t: 'car', carId: 'porsche-911-gt3-rs', paint: 0x2366c4, carClass: 'S' },
   ready: { t: 'ready', on: true },
   away: { t: 'away', what: 'loading', pct: 62 },
+  visible: { t: 'visible', on: false },
   chat: { t: 'chat', text: '차 좀 고르고ㅋㅋ' },
   config: { t: 'config', config: CONFIG },
-  aiAdd: { t: 'ai', add: true },
-  aiRemove: { t: 'ai', remove: 3 },
+  ai: [{ t: 'ai', add: true }, { t: 'ai', remove: 3 }],
   kick: { t: 'kick', id: 12_345 },
   start: { t: 'start', without: [7, 12_345] },
   lap: { t: 'lap', laps: 1, distance: 3301.25 },
@@ -25,18 +26,19 @@ const GOOD = {
   stop: { t: 'stop', distance: 5120.5 },
   time: { t: 'time', c: 98_765.4 },
   leave: { t: 'leave' },
-} satisfies Record<string, ClientMsg>;
+} satisfies Samples;
+const ALL: ClientMsg[] = Object.values(GOOD).flat();
+const NAMED = ALL.map((msg) => [JSON.stringify(msg), msg] as const);
 
 const parse = (v: unknown): ClientMsg | undefined => parseClient(JSON.stringify(v));
 
 describe('방 메시지 검사', () => {
-  it.each(Object.entries(GOOD))('%s: 맞는 메시지는 그대로 읽는다', (_, msg) => {
+  it.each(NAMED)('맞는 메시지는 그대로 읽는다: %s', (_, msg) => {
     expect(parse(msg)).toStrictEqual(msg);
   });
 
-  it.each(Object.entries(GOOD))('%s: 모르는 칸은 버린다', (_, msg) => {
+  it.each(NAMED)('모르는 칸은 버린다: %s', (text, msg) => {
     expect(parse({ ...msg, id2: 1, admin: true, constructor: { t: 'leave' } })).toStrictEqual(msg);
-    const text = JSON.stringify(msg);
     const got = parseClient(`{"__proto__":{"admin":true},${text.slice(1)}`);
     expect(got).toStrictEqual(msg);
     expect(Object.getPrototypeOf(got)).toBe(Object.prototype);
@@ -55,8 +57,7 @@ describe('방 메시지 검사', () => {
 
   it('값이 무엇이든 던지지 않는다: 칸마다 엉뚱한 값 · 빠진 칸 · 잘린 글', () => {
     const junk = ['null', 'true', '-1', '1.5', '1e999', '""', '"x"', '"\\ud800"', '[]', '[[]]', '{}', '{"length":1}'];
-    for (const msg of Object.values(GOOD)) {
-      const text = JSON.stringify(msg);
+    for (const [text, msg] of NAMED) {
       for (let n = 0; n < text.length; n++) expect(parseClient(text.slice(0, n)), text.slice(0, n)).toBeUndefined();
       const fields = Object.entries(msg);
       for (const [key] of fields) {
@@ -94,6 +95,8 @@ describe('칸마다의 범위', () => {
     ['차고', { t: 'away', what: 'garage' }],
     ['0%', { t: 'away', what: 'loading', pct: 0 }],
     ['100%', { t: 'away', what: 'loading', pct: 100 }],
+    ['퍼센트를 모르는 불러오는 중', { t: 'away', what: 'loading' }],
+    ['방을 보고 있음', { t: 'visible', on: true }],
     ['1랩', { t: 'config', config: { ...CONFIG, laps: 1 } }],
     ['5랩 · 등급 정함 · 24자 트랙', { t: 'config', config: { ...CONFIG, laps: LAPS_MAX, carClass: 'S', trackId: 'x'.repeat(24) } }],
     ['AI 0번', { t: 'ai', remove: 0 }],
@@ -101,7 +104,10 @@ describe('칸마다의 범위', () => {
     ['모두 준비', { t: 'start', without: [] }],
     ['여덟 명 빼기', { t: 'start', without: [1, 2, 3, 4, 5, 6, 7, 8] }],
     ['마지막 랩', { t: 'lap', laps: 5, distance: 17_000 }],
-    ['출발하자마자 포기', { t: 'stop', distance: 0 }],
+    ['출발선 뒤에서 포기', { t: 'stop', distance: -1000 }],
+    ['출발선 뒤로 돌아가 있는 랩', { ...GOOD.lap, distance: -0.1 }],
+    ['1랩 판(최고 랩 = 기록, 더하기 오차 1ms까지)', { t: 'finish', ms: 74_800, bestLapMs: 74_801 }],
+    ['한 시간 기록', { t: 'finish', ms: 3_600_000, bestLapMs: 0.5 }],
     ['벽시계로 잰 시각', { t: 'time', c: 1_797_897_600_000 }],
   ])('받는다: %s', (_, msg) => {
     expect(parse(msg)).toStrictEqual(msg);
@@ -117,6 +123,7 @@ describe('칸마다의 범위', () => {
     ['정수가 아닌 색', { ...GOOD.car, paint: 1.5 }],
     ['글자 색', { ...GOOD.car, paint: '2366c4' }],
     ['준비 1', { t: 'ready', on: 1 }],
+    ['보고 있음 글자', { t: 'visible', on: 'true' }],
     ['모르는 자리 비움', { t: 'away', what: 'lunch' }],
     ['−1%', { ...GOOD.away, pct: -1 }],
     ['101%', { ...GOOD.away, pct: 101 }],
@@ -146,11 +153,13 @@ describe('칸마다의 범위', () => {
     ['배열이 아닌 빼기', { t: 'start', without: { length: 0 } }],
     ['0랩 마침', { ...GOOD.lap, laps: 0 }],
     ['6랩 마침', { ...GOOD.lap, laps: 6 }],
-    ['음수 거리', { ...GOOD.lap, distance: -0.1 }],
+    ['1km 넘게 뒤에서 마친 랩', { ...GOOD.lap, distance: -1000.1 }],
+    ['1km 넘게 뒤에서 포기', { t: 'stop', distance: -1000.1 }],
     ['너무 먼 거리', { t: 'stop', distance: 100_001 }],
-    ['음수 기록', { ...GOOD.finish, ms: -1 }],
+    ['기록 0', { t: 'finish', ms: 0, bestLapMs: 0.5 }],
     ['한 시간 넘는 기록', { ...GOOD.finish, ms: 3_600_001 }],
-    ['음수 최고 랩', { ...GOOD.finish, bestLapMs: -1 }],
+    ['최고 랩 0', { ...GOOD.finish, bestLapMs: 0 }],
+    ['기록보다 긴 최고 랩', { t: 'finish', ms: 74_800, bestLapMs: 74_801.1 }],
     ['음수 시각', { t: 'time', c: -1 }],
   ])('받지 않는다: %s', (_, msg) => {
     expect(parse(msg)).toBeUndefined();
@@ -162,6 +171,13 @@ describe('칸마다의 범위', () => {
       expect(parseClient(text)).toBeUndefined();
     },
   );
+
+  it('퍼센트는 불러오는 중에만 싣고 정수로 반올림한다(다른 때 온 것은 무엇이든 버리고 메시지는 받는다)', () => {
+    expect(parse({ t: 'away', what: 'loading', pct: 61.5 })).toStrictEqual({ t: 'away', what: 'loading', pct: 62 });
+    for (const what of ['garage', null]) {
+      for (const pct of [40, 101, null, 'x']) expect(parse({ t: 'away', what, pct })).toStrictEqual({ t: 'away', what });
+    }
+  });
 
   it('게임의 차 · 트랙 · 시간대 · 날씨 id는 모두 길이 안이다(넘는 id가 생기면 방에서만 조용히 막힌다)', () => {
     for (const { id } of CARS) expect(parse({ ...GOOD.car, carId: id }), id).toBeDefined();
@@ -190,6 +206,7 @@ describe('채팅 글 다듬기', () => {
     ['방향 뒤집기(RLO)', 0x202e], ['방향 끼움(LRE)', 0x202a], ['방향 가둠(LRI)', 0x2066], ['방향 가둠 끝(PDI)', 0x2069], ['방향 표시(RLM)', 0x200f],
     ['폭 없는 공백', 0x200b], ['폭 없는 떼기', 0x200c], ['글자 사이의 이모지 이음', ZWJ], ['단어 이음', 0x2060], ['BOM', 0xfeff],
     ['보이지 않는 하이픈', 0xad], ['한글 채움', 0x3164], ['글자에 붙은 이모지 꼴 표시', VS16], ['꼬리표 글자', 0xe0041], ['짝 없는 대리 문자', 0xd800],
+    ['빈 점자', 0x2800], ['물건 자리', 0xfffc],
   ])('%s은(는) 지운다', (_, code) => {
     expect(chat(`출${cp(code)}발`)).toBe('출발');
     expect(chat(cp(code, code))).toBeUndefined();
@@ -217,6 +234,24 @@ describe('채팅 글 다듬기', () => {
     expect(chat(cp(0x1f3c1, ZWJ, ZWJ, 0x1f525))).toBe(cp(0x1f3c1, 0x1f525));
   });
 
+  it('한 글자에 쌓은 결합 문자는 셋까지만 둔다(60자를 다 쌓으면 위의 채팅 줄들을 덮는다)', () => {
+    const marks = (n: number): string => cp(0x0336).repeat(n);
+    expect(chat(`ㄱ${marks(3)}`)).toBe(`ㄱ${marks(3)}`);
+    expect(chat(`ㄱ${marks(4)}ㄴ${marks(100)}!`)).toBe(`ㄱ${marks(3)}ㄴ${marks(3)}!`);
+    // 폭 없는 글자로 끊어 쌓아도 같다
+    expect(chat(`ㄱ${(marks(3) + cp(0x200b)).repeat(5)}`)).toBe(`ㄱ${marks(3)}`);
+    // 줄인 뒤에 60자를 센다
+    expect(chat(`ㄱ${marks(70)}${'가'.repeat(56)}`)).toBe(`ㄱ${marks(3)}${'가'.repeat(56)}`);
+  });
+
+  it.each<[string, string, string]>([
+    ['숫자 단추', cp(0x31, VS16, 0x20e3), cp(0x31, VS16, 0x20e3)],
+    ['태국어', cp(0x0e17, 0x0e35, 0x0e48), cp(0x0e17, 0x0e35, 0x0e48)],
+    ['풀어 쓴 베트남어', cp(0x65, 0x0302, 0x0301), cp(0x1ebf)],
+  ])('제 몫을 하는 결합 문자는 그대로다: %s', (_, raw, want) => {
+    expect(chat(raw.repeat(3))).toBe(want.repeat(3));
+  });
+
   it('빈 글은 받지 않는다', () => {
     for (const text of ['', '   ', '\n\t', cp(0x3000, 0xa0)]) expect(chat(text), JSON.stringify(text)).toBeUndefined();
   });
@@ -236,8 +271,8 @@ describe('채팅 글 다듬기', () => {
     expect(chat(`${'가'.repeat(58)}${cp(0x1f468, ZWJ, 0x1f469)}`)).toBe(`${'가'.repeat(58)}${cp(0x1f468)}`);
   });
 
-  it('다듬은 글을 다시 다듬어도 그대로다', () => {
-    for (const raw of [` a${cp(ZWJ)}b `, `${'가'.repeat(58)}${cp(0x1f468, ZWJ, 0x1f469)}`, cp(0x0958), cp(0x1100, 0x3164, 0x1161)]) {
+  it('잘리지 않는 글은 다시 다듬어도 그대로다', () => {
+    for (const raw of [` a${cp(ZWJ)}b `, cp(0x1f468, ZWJ, 0x1f469), cp(0x0958), cp(0x1100, 0x3164, 0x1161), `ㄱ${cp(0x0301, 0x0336).repeat(9)}`]) {
       const once = chat(raw)!;
       expect(chat(once)).toBe(once);
     }

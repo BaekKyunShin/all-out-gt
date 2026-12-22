@@ -18,7 +18,8 @@ export const CHAT_MAX = 60;
 const ID_MAX = 24;
 /** 차 id는 더 길다(지금 가장 긴 것이 mercedes-amg-gt-black-series, 28자). */
 const CAR_ID_MAX = 32;
-/** 한 판에 달린 거리의 상한(m). 가장 긴 판이 5랩 약 17km다. */
+/** 한 판에 달린 거리(출발선 기준 m)의 범위. 출발선 뒤에서는 음수이고, 가장 긴 판이 5랩 약 17km다. */
+const DISTANCE_MIN = -1000;
 const DISTANCE_MAX = 100_000;
 /** 기록의 상한(ms, 한 시간). 판 상한 20분보다 넉넉하다 — 늦은 기록을 가리는 것은 방 규칙이 한다. */
 const MS_MAX = 3_600_000;
@@ -47,18 +48,21 @@ const isPaint = (v: unknown): v is number | null => v === null || isIntWithin(v,
 /** 선수 번호(서버 players.id — 1부터 오르는 정수). */
 const isPlayerId = (v: unknown): v is number => isIntWithin(v, 1, Number.MAX_SAFE_INTEGER);
 const isLaps = (v: unknown): v is number => isIntWithin(v, 1, LAPS_MAX);
-const isDistance = (v: unknown): v is number => isWithin(v, 0, DISTANCE_MAX);
-const isMs = (v: unknown): v is number => isWithin(v, 0, MS_MAX);
+const isDistance = (v: unknown): v is number => isWithin(v, DISTANCE_MIN, DISTANCE_MAX);
+const isMs = (v: unknown): v is number => isWithin(v, 0, MS_MAX) && v > 0;
 /** 서로 다른 선수 번호 목록(방 인원까지). */
 const isPlayerList = (v: unknown): v is number[] => Array.isArray(v) && v.length <= ROOM_MAX && v.every(isPlayerId) && new Set(v).size === v.length;
 
 /**
- * 보이지 않는 글자: 제어(줄바꿈 포함) · 서식(방향 뒤집기 · 폭 없는 글자 · 꼬리표) · 짝 없는 대리 문자 · 줄과 문단 나눔 · 한글 채움 같은 빈 글자.
+ * 보이지 않는 글자: 제어(줄바꿈 포함) · 서식(방향 뒤집기 · 폭 없는 글자 · 꼬리표) · 짝 없는 대리 문자 · 줄과 문단 나눔 · 한글 채움과 빈 점자 같은 빈 글자.
  * 글의 차례를 뒤집어 보이거나, 욕설 사이에 끼워 가리기를 피하거나, 빈 줄을 보낼 수 있다.
  * 앞쪽 묶음은 그 글자들이 제 몫을 하는 이모지(가족 · 직업의 이음 U+200D, 빨간 하트 · 숫자 단추의 꼴 표시 U+FE0F)라 통째로 남긴다.
  */
 const EMOJI_OR_HIDDEN =
-  /((?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}]?\uFE0F?)(?:\u200D\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}]?\uFE0F?)*|[0-9#*]\uFE0F\u20E3)|[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+  /((?:\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}]?\uFE0F?)(?:\u200D\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}]?\uFE0F?)*|[0-9#*]\uFE0F\u20E3)|[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\uFFFC]/gu;
+
+/** 한 글자에 넷 이상 쌓은 결합 문자. 60자를 다 쌓으면 위의 채팅 줄들을 덮는다. 말에 쓰는 것은 셋이면 넉넉하다(태국어 둘 · 숫자 단추 둘). */
+const PILED_MARKS = /(\p{M}{3})\p{M}+/gu;
 
 /**
  * 채팅 글을 보일 꼴로 다듬는다(남는 것이 없으면 빈 글). 60자를 넘으면 거절하지 않고 자른다 — 채팅은 막지 않는다(설계 2-2).
@@ -68,8 +72,9 @@ function cleanChat(raw: string): string {
   const text = raw
     .replace(EMOJI_OR_HIDDEN, (_, emoji: string | undefined) => emoji ?? '')
     .normalize('NFC')
+    .replace(PILED_MARKS, '$1')
     .trim();
-  // 이모지 가운데에서 잘리면 이음만 매달린다
+  // 이모지 가운데에서 잘리면 매달린 이음은 뗀다(국기 · 숫자 단추는 반쪽이 남지만 화면이 깨지지는 않는다)
   return [...text].slice(0, CHAT_MAX).join('').replace(/\u200D$/, '').trimEnd();
 }
 
@@ -98,9 +103,12 @@ export function parseClient(text: string): ClientMsg | undefined {
     case 'away': {
       const { what, pct } = m;
       if (!isIn(AWAYS, what)) return undefined;
-      if (pct === undefined) return { t: 'away', what };
-      return isWithin(pct, 0, 100) ? { t: 'away', what, pct } : undefined;
+      // 퍼센트는 불러오는 중에만 뜻이 있다
+      if (what !== 'loading' || pct === undefined) return { t: 'away', what };
+      return isWithin(pct, 0, 100) ? { t: 'away', what, pct: Math.round(pct) } : undefined;
     }
+    case 'visible':
+      return typeof m.on === 'boolean' ? { t: 'visible', on: m.on } : undefined;
     case 'chat': {
       const said = typeof m.text === 'string' ? cleanChat(m.text) : '';
       return said !== '' ? { t: 'chat', text: said } : undefined;
@@ -124,7 +132,8 @@ export function parseClient(text: string): ClientMsg | undefined {
     }
     case 'finish': {
       const { ms, bestLapMs } = m;
-      return isMs(ms) && isMs(bestLapMs) ? { t: 'finish', ms, bestLapMs } : undefined;
+      // 최고 랩은 기록보다 길 수 없다(1랩 판은 같다 — 랩을 더한 오차로 1ms까지는 봐준다)
+      return isMs(ms) && isMs(bestLapMs) && bestLapMs <= ms + 1 ? { t: 'finish', ms, bestLapMs } : undefined;
     }
     case 'stop':
       return isDistance(m.distance) ? { t: 'stop', distance: m.distance } : undefined;

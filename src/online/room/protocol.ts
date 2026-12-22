@@ -15,6 +15,7 @@ export type ClientMsg =
   | { t: 'car'; carId: string; paint: number | null; carClass: string }
   | { t: 'ready'; on: boolean }
   | { t: 'away'; what: Away; pct?: number }
+  | { t: 'visible'; on: boolean }                  // 방을 보고 있는지(방장 승계에 쓴다)
   | { t: 'chat'; text: string }
   | { t: 'config'; config: RoomConfig }            // 방장
   | { t: 'ai'; add: true } | { t: 'ai'; remove: number } // 방장
@@ -26,12 +27,19 @@ export type ClientMsg =
   | { t: 'time'; c: number }
   | { t: 'leave' };
 
+/**
+ * 방이 알리는 일(들어옴 · 나감 · 내보내짐 · 방장이 됨). 함께 오는 id · nick은 그 일이 일어난 사람이다.
+ * 문장이 아니라 종류만 보낸다: 화면 문구를 고칠 때 방 서버를 다시 올리지 않게.
+ */
+export type Notice = 'joined' | 'left' | 'kicked' | 'host';
+
 /** 방 → 브라우저. */
 export type ServerMsg =
   | { t: 'welcome'; you: number; resume: string; now: number; room: RoomView }
-  | { t: 'room'; room: RoomView }                  // 바뀔 때마다 통째로(8명 1KB 안팎)
+  | { t: 'room'; room: RoomView }                  // 바뀔 때마다 통째로(8명 2~3KB, 나가는 것은 무료)
   | { t: 'go'; race: RaceView; now: number }
-  | { t: 'chat'; id: number | null; nick: string; text: string }
+  | { t: 'chat'; id: number; nick: string; text: string }
+  | { t: 'notice'; what: Notice; id: number; nick: string }
   | { t: 'finish'; id: number; ms: number; deadlineMs: number }
   | { t: 'time'; c: number; s: number }
   | { t: 'resume'; token: string }
@@ -51,6 +59,8 @@ export interface RoomView {
   config: RoomConfig;
   /** 들어온 순서. */
   seats: SeatView[];
+  /** 다음 판의 출발 자리 차례(선수 번호, 맨 앞부터). 대기실 장면이 곧 출발 자리라 모두의 화면이 같아야 한다. */
+  grid: number[];
   /** AI 번호. 드라이버 · 차는 브라우저가 방 코드와 번호로 똑같이 뽑는다. */
   ai: number[];
   /** 달리는 판(대기실이면 null). 레이스 중에 들어온 사람은 여기서 「2/2랩」을 읽는다. */
@@ -75,9 +85,11 @@ export interface SeatView {
   pct: number | null;
   /** 연결 끊김(줄은 남아 있다). */
   lost: boolean;
+  /** 이 사람의 게임 버전. 섞이면 출발이 막히므로 누가 옛 버전인지 화면이 짚는다(설계 2-6). */
+  build: string;
 }
 
-/** 굳힌 한 판: 브라우저는 이것과 방 설정으로 출발 자리를 짓는다. */
+/** 굳힌 한 판: 브라우저는 이것과 방 설정의 트랙 · 랩 · 시간대 · 날씨로 판을 짓는다(설정은 대기실에서만 바뀐다). */
 export interface RaceView {
   /** 출발 신호(서버 시각 ms). */
   goAt: number;
@@ -89,6 +101,8 @@ export interface RaceView {
   runners: RunnerView[];
   /** 이 판의 AI 번호. 달리는 중에 사람이 들어오면 방의 목록은 줄 수 있어 따로 굳힌다. */
   ai: number[];
+  /** 이 판의 AI 등급(방 설정의 등급, 자유면 방장 차의 등급). 방장이 달리는 중에 차를 바꿔도 AI가 달라지지 않게 굳힌다. */
+  aiClass: string;
   /** 결승 마감(출발부터 ms — 1등이 들어오면 정해진다). */
   deadlineMs: number | null;
 }
