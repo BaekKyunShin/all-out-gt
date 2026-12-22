@@ -1,0 +1,172 @@
+import type { RoomSay } from '../../online/room/client';
+import { sameConfig } from '../../online/room/protocol';
+import type { RoomConfig, RoomView } from '../../online/room/protocol';
+import { aboutOf, armedKey, CONFIRM_MS, goOf, isHost, isLimited, isOutdated, seatKey, seatOf, targetsOf, waitingFor } from './roomModel';
+import type { ChatLine, GoAct, Lobby, LobbyFocus, LobbyUi } from './roomModel';
+
+/**
+ * 친구 방 대기실에서 누르는 일의 순수 상태 기계(설계 2-2): 화면 안의 상태(LobbyUi)를 고치고, 할 일이 있으면 돌려준다.
+ * 화면이 부르는 것: 키 · 클릭은 focusOn · pressEnter · pressEsc(누르고 있어 되풀이되는 키는 걸러서), 방이 바뀔 때마다 seeRoom(차고에 가 있는 동안에도),
+ * 다시 그린 뒤에는 nextChange의 때에 타이머 하나. now는 roomModel과 같은 벽시계다.
+ */
+
+/** 화면이 할 일. */
+export type LobbyAct =
+  /** 초대 링크를 복사하고 copied로 알린다. */
+  | { t: 'copy' }
+  /** 다시 연결. */
+  | { t: 'retry' }
+  | { t: 'garage' }
+  | { t: 'setup' }
+  /** 채팅 칸의 글을 보낸다. */
+  | { t: 'chat' }
+  | { t: 'leave' }
+  | { t: 'send'; msg: RoomSay };
+
+export interface Pressed { ui: LobbyUi; act: LobbyAct | null }
+
+/** 누르려던 것이 방금 바뀌었거나 방금 처음 눌렀을 때 Enter를 듣지 않는 시간: 연타가 다음 뜻으로 이어지지 않게. */
+const DEAF_MS = 500;
+const COPIED_MS = 2000, CALLED_MS = 900, CHANGED_MS = 2400;
+
+const only = (ui: LobbyUi): Pressed => ({ ui, act: null });
+const send = (msg: RoomSay): LobbyAct => ({ t: 'send', msg });
+
+export function focusOn(ui: LobbyUi, focus: LobbyFocus): LobbyUi {
+  return focus === ui.focus ? ui : { ...ui, focus, armed: null, deafUntil: 0 };
+}
+
+/** 주 버튼을 누르면 할 일(출발만은 방을 보고 정한다). */
+const GO_ACTS: Readonly<Record<Exclude<GoAct, 'start'>, LobbyAct>> = {
+  copy: { t: 'copy' },
+  retry: { t: 'retry' },
+  garage: { t: 'garage' },
+  ready: send({ t: 'ready', on: true }),
+  unready: send({ t: 'ready', on: false }),
+};
+
+/** 포커스한 것을 누른다(클릭이면 focusOn 다음에). */
+export function pressEnter(l: Lobby, ui: LobbyUi, now: number): Pressed {
+  const key = ui.focus;
+  if (key === 'chat') return { ui, act: { t: 'chat' } };
+  if (now < ui.deafUntil) return only(ui);
+  // 다른 것을 누르면 묻던 것과 복사 실패의 안내는 걷는다
+  const next: LobbyUi = { ...ui, armed: null, copyFailed: false };
+  const does = (act: LobbyAct): Pressed => ({ ui: next, act });
+  switch (key) {
+    case 'go': {
+      const { act } = goOf(l, ui, now);
+      if (act === null) return only(ui);
+      return act === 'start' ? pressStart(l.room, ui, next, now) : does(GO_ACTS[act]);
+    }
+    case 'car':
+      return does({ t: 'garage' });
+    case 'setup':
+      return does({ t: 'setup' });
+    case 'invite':
+      return does({ t: 'copy' });
+    case 'addAi':
+      return does(send({ t: 'ai', add: true }));
+  }
+  const n = Number(key.slice(key.indexOf(':') + 1));
+  return key.startsWith('ai:') ? does(send({ t: 'ai', remove: n })) : twice(ui, next, seatKey(n), now, send({ t: 'kick', id: n }));
+}
+
+function pressStart(room: RoomView, ui: LobbyUi, next: LobbyUi, now: number): Pressed {
+  const stuck = blocking(room);
+  if (stuck.length > 0) return only({ ...next, called: { ids: stuck, until: now + CALLED_MS } });
+  const waiting = waitingFor(room);
+  // 방은 이어져 있는 사람만 센다: 끊긴 사람은 이름을 대지 않아도 빠진다
+  const start = send({ t: 'start', without: waiting.filter((s) => !s.lost).map((s) => s.id) });
+  return waiting.length === 0 ? { ui: next, act: start } : twice(ui, next, 'go', now, start);
+}
+
+/** 빼고도 출발할 수 없게 하는 사람들: 달릴 사람 가운데 옛 버전(방이 버전이 섞인 판을 막는다), 아니면 — 준비한 손님이 하나도 없을 때 — 기다리는 사람 모두. */
+function blocking(room: RoomView): number[] {
+  const waiting = waitingFor(room);
+  const old = room.seats.filter((s) => (s.id === room.hostId || s.ready) && isOutdated(room, s.id));
+  if (old.length > 0) return old.map((s) => s.id);
+  return waiting.length === room.seats.length - 1 ? waiting.map((s) => s.id) : [];
+}
+
+/** 두 번 누르기: 처음이면 묻고, 묻는 중에 한 번 더 누르면 한다. */
+function twice(ui: LobbyUi, next: LobbyUi, key: NonNullable<LobbyUi['armed']>['key'], now: number, act: LobbyAct): Pressed {
+  if (armedKey(ui, now) !== key) return only({ ...next, armed: { key, at: now } });
+  return now < ui.armed!.at + DEAF_MS ? only(ui) : { ui: next, act };
+}
+
+/** Esc: 채팅 칸이면 칸 밖으로, 아니면 방 나가기(두 번). */
+export function pressEsc(ui: LobbyUi, now: number): Pressed {
+  if (ui.focus === 'chat') return only(focusOn(ui, 'go'));
+  return twice(ui, { ...ui, armed: null }, 'leave', now, { t: 'leave' });
+}
+
+/** 복사한 결과. */
+export function copied(ui: LobbyUi, ok: boolean, now: number): LobbyUi {
+  return ok ? { ...ui, invited: true, copyFailed: false, copiedUntil: now + COPIED_MS } : { ...ui, copyFailed: true, copiedUntil: 0 };
+}
+
+/** 방이 출발을 `budget`으로 거절했다. */
+export const limited = (ui: LobbyUi, now: number): LobbyUi => ({ ...ui, limitedAt: now });
+
+/** 채팅의 지난 말을 올려 보거나 바닥으로 왔다. */
+export function chatScrolled(ui: LobbyUi, lines: readonly ChatLine[], atBottom: boolean): LobbyUi {
+  return { ...ui, readTo: atBottom ? null : (ui.readTo ?? lines.at(-1) ?? null) };
+}
+
+/** 방(또는 연결)이 바뀌었다: 풀릴 확인을 풀고, 사라진 것에서 포커스를 옮기고, 까닭과 바뀐 낱말을 적는다. */
+export function seeRoom(ui: LobbyUi, before: Lobby, after: Lobby, now: number): LobbyUi {
+  const targets = targetsOf(after);
+  const focus = targets.includes(ui.focus) ? ui.focus : nextTo(ui.focus, targetsOf(before), targets);
+  const was = goOf(before, ui, now).act, is = goOf(after, ui, now).act;
+  // 눌러도 아무 일이 없던 버튼(불러오는 중)이 열린 것은 바로 듣는다. 다시 이어지며 열린 것은 「다시 연결」을 누르던 손이다
+  const turned = was !== is && (was !== null || before.link.at !== 'on');
+  const { armed } = ui;
+  const keep =
+    armed === null || armed.key === 'leave' ||
+    (targets.includes(armed.key) && !(armed.key === 'go' && was !== is) && aboutOf(before.room, armed.key) === aboutOf(after.room, armed.key));
+  const joined = after.room.seats.length > before.room.seats.length;
+  return {
+    ...ui,
+    focus,
+    armed: keep ? armed : null,
+    deafUntil: focus !== ui.focus || (focus === 'go' && turned) ? now + DEAF_MS : ui.deafUntil,
+    changed: changedOf(ui, before.room.config, after.room.config, now),
+    reset: resetOf(ui, before, after),
+    copyFailed: ui.copyFailed && !joined,
+    limitedAt: isHost(after) && after.room.raceNo === before.room.raceNo ? ui.limitedAt : null,
+  };
+}
+
+/** 사라진 것 대신 포커스할 것: 목록의 줄이면 바로 윗줄(없으면 아랫줄), 그 밖에는 주 버튼. */
+function nextTo(gone: LobbyFocus, before: readonly LobbyFocus[], after: readonly LobbyFocus[]): LobbyFocus {
+  const isRow = (key: LobbyFocus): boolean => key.includes(':');
+  if (!isRow(gone)) return 'go';
+  const at = before.indexOf(gone);
+  const near = [...before.slice(0, at).reverse(), ...before.slice(at + 1)];
+  return near.find((key) => isRow(key) && after.includes(key)) ?? 'go';
+}
+
+function changedOf(ui: LobbyUi, before: RoomConfig, after: RoomConfig, now: number): LobbyUi['changed'] {
+  const keys = (Object.keys(after) as (keyof RoomConfig)[]).filter((k) => !sameConfig(before, { ...before, [k]: after[k] }));
+  if (keys.length === 0) return ui.changed;
+  const still = ui.changed && now < ui.changed.until ? ui.changed.keys : [];
+  return { keys: [...new Set([...still, ...keys])], until: now + CHANGED_MS };
+}
+
+/** 준비해 둔 손님의 준비를 방장의 설정 바꾸기가 풀었나. 다시 준비하거나 방장이 되거나 판이 시작되면 지난 일이다. */
+function resetOf(ui: LobbyUi, before: Lobby, after: Lobby): boolean {
+  const mine = seatOf(after);
+  if (!mine || mine.ready || isHost(after) || after.room.phase === 'race') return false;
+  return ui.reset || (seatOf(before)?.ready === true && !sameConfig(before.room.config, after.room.config));
+}
+
+const HOUR = 3_600_000;
+/** 방이 그대로여도 화면이 저절로 바뀌는 다음 때(없으면 null). */
+export function nextChange(ui: LobbyUi, now: number): number | null {
+  const times = [ui.armed && ui.armed.at + CONFIRM_MS, ui.changed?.until, ui.called?.until, ui.copiedUntil];
+  // 「내일」 → 「오늘」 → 풀림(한국 시각 자정과 오전 9시 = UTC 15시와 24시)
+  if (isLimited(ui, now)) times.push(...[15, 24].map((h) => now - (now % (24 * HOUR)) + h * HOUR));
+  const ahead = times.filter((t): t is number => typeof t === 'number' && t > now);
+  return ahead.length > 0 ? Math.min(...ahead) : null;
+}

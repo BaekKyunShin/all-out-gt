@@ -1,0 +1,437 @@
+import { describe, expect, it } from 'vitest';
+import { classCapOf, classesUpTo } from '../../app/room/classLimit';
+import { roomAi } from '../../app/room/roomAi';
+import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol';
+import { LOBBY_START, lobbyView, type ChatLine, type Lobby, type LobbyFocus, type LobbyUi } from './roomModel';
+import { chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
+
+/** 대기실에서 누르는 일: 두 번 누르기 · 잘못 누르기 막기 · 사람을 따라가는 포커스. */
+
+const T0 = Date.UTC(2026, 11, 22, 3); // 한국 시각 정오
+const seat = (id: number, nick: string, more: Partial<SeatView> = {}): SeatView =>
+  ({ id, nick, carId: 'nissan-gtr-nismo', paint: null, carClass: 'A', wins: 0, ready: true, away: null, pct: null, lost: false, build: '2.1', ...more });
+const HOST = seat(11, 'Kyun', { ready: false });
+const TURTLE = seat(12, '달리는거북이');
+const MINSU = seat(13, '민수_02', { ready: false });
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+const roomOf = (seats: readonly SeatView[], more: Partial<RoomView> = {}): RoomView =>
+  ({ code: '482913', hostId: 11, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [...seats], grid: seats.map((s) => s.id), ai: [], race: null, results: null, ...more });
+const lobby = (room: RoomView, me = 11, more: Partial<Lobby> = {}): Lobby =>
+  ({ room, me, link: { at: 'on' }, ai: room.ai.map((n) => roomAi(room.code, n, 'A')), cap: classCapOf(room.config.classes), chat: [], origin: '', mac: false, ...more });
+const RACING: Pick<RoomView, 'phase' | 'race'> = { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners: [], ai: [], aiClass: 'S', deadlineMs: null } };
+
+/** 화면 하나를 손으로 몰아 본다: 시각을 밀고, 누르고, 방을 바꾼다. */
+class Desk {
+  l: Lobby;
+  ui: LobbyUi = LOBBY_START;
+  now = T0;
+  constructor(room: RoomView, me = 11) {
+    this.l = lobby(room, me);
+  }
+  wait(ms: number): this {
+    this.now += ms;
+    return this;
+  }
+  focus(key: LobbyFocus): this {
+    this.ui = focusOn(this.ui, key);
+    return this;
+  }
+  enter(): LobbyAct | null {
+    const { ui, act } = pressEnter(this.l, this.ui, this.now);
+    this.ui = ui;
+    return act;
+  }
+  esc(): LobbyAct | null {
+    const { ui, act } = pressEsc(this.ui, this.now);
+    this.ui = ui;
+    return act;
+  }
+  room(room: RoomView, more: Partial<Lobby> = {}): this {
+    const next = lobby(room, this.l.me, more);
+    this.ui = seeRoom(this.ui, this.l, next, this.now);
+    this.l = next;
+    return this;
+  }
+  get view() { return lobbyView(this.l, this.ui, this.now); }
+  get go(): string { return [this.view.go.nick, this.view.go.label].filter(Boolean).join(' '); }
+}
+const send = (msg: object): object => ({ t: 'send', msg });
+
+describe('출발', () => {
+  it('모두 준비했으면 한 번에 출발한다', () => {
+    expect(new Desk(roomOf([HOST, TURTLE])).enter()).toEqual(send({ t: 'start', without: [] }));
+  });
+
+  it('덜 됐으면 「민수_02 빼고 출발」로 바뀌고, 한 번 더 누르면 그 사람을 빼고 출발한다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE, MINSU]));
+    expect(d.enter()).toBeNull();
+    expect(d.go).toBe('민수_02 빼고 출발');
+    expect(d.wait(500).enter()).toEqual(send({ t: 'start', without: [13] }));
+    expect(d.go).toBe('출발');
+  });
+
+  it('첫 누름 뒤 0.5초 안의 둘째 누름은 듣지 않는다. 연타해도 그 시간이 늘지 않는다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE, MINSU]));
+    d.enter();
+    for (let i = 0; i < 4; i++) expect(d.wait(120).enter()).toBeNull();
+    expect(d.wait(20).enter()).toEqual(send({ t: 'start', without: [13] }));
+  });
+
+  it('3초가 지나면 풀려, 다시 누르면 처음부터다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE, MINSU]));
+    d.enter();
+    expect(d.wait(3000).go).toBe('출발');
+    expect(d.enter()).toBeNull();
+    expect(d.go).toBe('민수_02 빼고 출발');
+  });
+
+  it('포커스를 옮기면 풀린다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE, MINSU]));
+    d.enter();
+    expect(d.focus('car').focus('go').wait(600).go).toBe('출발');
+    expect(d.enter()).toBeNull();
+  });
+
+  it('기다리던 사람이 달라지면 풀린다 — 새로 온 사람을 모르고 두고 가지 않는다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE, MINSU]));
+    d.enter();
+    d.wait(600).room(roomOf([HOST, TURTLE, MINSU, seat(14, '새벽질주', { ready: false })]));
+    expect(d.go).toBe('출발');
+    expect(d.enter()).toBeNull();
+    expect(d.go).toBe('2명 빼고 출발');
+    expect(d.wait(500).enter()).toEqual(send({ t: 'start', without: [13, 14] }));
+  });
+
+  it('받는 중인 퍼센트가 오르는 것만으로는 풀리지 않는다', () => {
+    const loading = (pct: number): RoomView => roomOf([HOST, TURTLE, { ...MINSU, away: 'loading', pct }]);
+    const d = new Desk(loading(10));
+    d.enter();
+    expect(d.wait(200).room(loading(60)).go).toBe('민수_02 빼고 출발');
+  });
+
+  it('둘뿐인데 상대가 준비 전이면 확인으로 바뀌지 않고 그 사람의 줄이 잠깐 밝아진다', () => {
+    const d = new Desk(roomOf([HOST, MINSU]));
+    expect(d.enter()).toBeNull();
+    expect(d.go).toBe('출발');
+    expect(d.view.rows.map((r) => r.called)).toEqual([false, true]);
+    expect(d.wait(900).view.rows.some((r) => r.called)).toBe(false);
+    expect(d.enter()).toBeNull();
+  });
+
+  it('여럿이어도 준비한 사람이 하나도 없으면 같다', () => {
+    const d = new Desk(roomOf([HOST, MINSU, { ...TURTLE, ready: false }], { ai: [0] }));
+    d.enter();
+    expect(d.view.rows.map((r) => r.called)).toEqual([false, true, true, false]);
+  });
+
+  it('끊긴 사람: 말로는 묻지만, 방에 보내는 명단에는 넣지 않는다(방은 이어진 사람만 센다)', () => {
+    const d = new Desk(roomOf([HOST, TURTLE, { ...MINSU, lost: true, build: '' }]));
+    d.enter();
+    expect(d.go).toBe('민수_02 빼고 출발');
+    expect(d.wait(500).enter()).toEqual(send({ t: 'start', without: [] }));
+  });
+
+  it('준비한 사람의 게임이 옛 버전이면 뺄 수 없다: 그 줄을 밝힌다. 준비 전이면 빼고 출발한다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE, { ...MINSU, ready: true, build: '1.1' }]));
+    expect(d.enter()).toBeNull();
+    expect(d.view.rows.map((r) => r.called)).toEqual([false, false, true]);
+    d.room(roomOf([HOST, TURTLE, { ...MINSU, build: '1.1' }])).enter();
+    expect(d.wait(500).enter()).toEqual(send({ t: 'start', without: [13] }));
+  });
+
+  it('내(방장) 게임이 옛 버전이면 내 줄을 밝힌다', () => {
+    const d = new Desk(roomOf([{ ...HOST, build: '1.1' }, TURTLE]));
+    expect(d.enter()).toBeNull();
+    expect(d.view.rows.map((r) => r.called)).toEqual([true, false]);
+  });
+
+  it('레이스 중에 먼저 돌아온 방장의 「출발」은 아무 일도 하지 않는다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE], RACING));
+    expect(d.enter()).toBeNull();
+    expect(d.ui).toEqual(LOBBY_START);
+  });
+
+  it('이용이 많아 막히면 까닭이 뜨고, 다음 판이 열리면(또는 방장이 아니게 되면) 지운다', () => {
+    const room = roomOf([HOST, TURTLE]);
+    const d = new Desk(room);
+    d.ui = limited(d.ui, d.now);
+    expect(d.view.note?.text).toBe('이용이 많아 내일 오전 9시부터 출발할 수 있습니다.');
+    expect(d.room({ ...room, hostId: 12 }).ui.limitedAt).toBeNull();
+    d.ui = limited(d.ui, d.now);
+    expect(d.room({ ...room, ...RACING, raceNo: 1 }).ui.limitedAt).toBeNull();
+  });
+});
+
+describe('손님의 버튼', () => {
+  const guest = (more: Partial<SeatView>, room: Partial<RoomView> = {}): RoomView => roomOf([HOST, { ...TURTLE, ...more }], room);
+
+  it('준비 → 준비 취소. 바뀐 직후 0.5초의 Enter는 듣지 않아 연타로 풀리지 않는다', () => {
+    const d = new Desk(guest({ ready: false }), 12);
+    expect(d.enter()).toEqual(send({ t: 'ready', on: true }));
+    d.wait(60).room(guest({ ready: true }));
+    expect(d.go).toBe('준비 취소');
+    expect(d.wait(499).enter()).toBeNull();
+    expect(d.wait(1).enter()).toEqual(send({ t: 'ready', on: false }));
+  });
+
+  it('불러오는 중에는 눌러도 아무 일이 없고, 다 받자마자의 「준비」는 바로 듣는다(잘못 누를 것이 없었다)', () => {
+    const d = new Desk(guest({ ready: false, away: 'loading', pct: 99 }), 12);
+    expect(d.enter()).toBeNull();
+    d.room(guest({ ready: false }));
+    expect(d.enter()).toEqual(send({ t: 'ready', on: true }));
+  });
+
+  it('등급에 걸리면 차고로 간다', () => {
+    const d = new Desk(guest({ ready: false, carClass: 'S' }, { config: { ...CONFIG, classes: classesUpTo('A') } }), 12);
+    expect(d.enter()).toEqual({ t: 'garage' });
+  });
+
+  it('준비했는데 방장이 설정을 바꿔 풀렸다: 까닭 한 줄과 바뀐 낱말. 다시 준비하면 지운다', () => {
+    const d = new Desk(guest({ ready: true }), 12);
+    const changed = { config: { ...CONFIG, laps: 3 } };
+    d.room(guest({ ready: false }, changed));
+    expect(d.view.note?.text).toBe('방장이 설정을 바꿨습니다. 다시 준비해 주세요.');
+    expect(d.view.setup.filter((w) => w.fresh).map((w) => w.text)).toEqual(['3랩']);
+    // 잇달아 바꾸면 방금 바뀐 것들이 함께 밝다
+    d.wait(1000).room(guest({ ready: false }, { config: { ...changed.config, weather: 'snow' } }));
+    expect(d.view.setup.filter((w) => w.fresh).map((w) => w.text)).toEqual(['3랩', '눈']);
+    expect(d.view.note).not.toBeNull();
+    d.wait(3000).room(guest({ ready: true }, { config: { ...changed.config, weather: 'snow' } }));
+    expect(d.view.note).toBeNull();
+    expect(d.view.setup.some((w) => w.fresh)).toBe(false);
+  });
+
+  it('준비하지 않았던 사람 · 내가 스스로 푼 준비에는 그 까닭을 붙이지 않는다', () => {
+    const notReady = new Desk(guest({ ready: false }), 12).room(guest({ ready: false }, { config: { ...CONFIG, laps: 3 } }));
+    expect(notReady.view.note).toBeNull();
+    expect(notReady.view.setup.some((w) => w.fresh)).toBe(true);
+    expect(new Desk(guest({ ready: true }), 12).room(guest({ ready: false })).view.note).toBeNull();
+  });
+
+  it('그 까닭은 내가 방장이 되거나 판이 시작되면 지난 일이다', () => {
+    const reset = (): Desk => new Desk(guest({ ready: true }), 12).room(guest({ ready: false }, { config: { ...CONFIG, laps: 3 } }));
+    const laps3 = { config: { ...CONFIG, laps: 3 } };
+    expect(reset().ui.reset).toBe(true);
+    expect(reset().room(guest({ ready: false }, { ...laps3, hostId: 12 })).ui.reset).toBe(false);
+    expect(reset().room(guest({ ready: false }, { ...laps3, ...RACING, raceNo: 1 })).ui.reset).toBe(false);
+  });
+
+  it('등급 제한이 바뀌면 그 낱말이 밝다', () => {
+    const d = new Desk(guest({ ready: false }), 12).room(guest({ ready: false }, { config: { ...CONFIG, classes: classesUpTo('B') } }));
+    expect(d.view.setup.at(-1)).toEqual({ key: 'classes', text: 'B 등급만', fresh: true });
+  });
+});
+
+describe('내보내기 · AI', () => {
+  const room = roomOf([HOST, TURTLE, MINSU]);
+
+  it('내보내기는 두 번 누른다', () => {
+    const d = new Desk(room).focus('seat:13');
+    expect(d.enter()).toBeNull();
+    expect(d.view.rows.map((r) => r.armed)).toEqual([false, false, true]);
+    expect(d.wait(499).enter()).toBeNull();
+    expect(d.wait(1).enter()).toEqual(send({ t: 'kick', id: 13 }));
+    expect(d.view.rows.some((r) => r.armed)).toBe(false);
+  });
+
+  it('다른 줄로 옮기거나 · 3초가 지나거나 · 그 사람의 상태가 바뀌면 풀린다. 남의 상태가 바뀐 것으로는 풀리지 않는다', () => {
+    const armed = (): Desk => {
+      const d = new Desk(room).focus('seat:13');
+      d.enter();
+      return d.wait(600);
+    };
+    expect(armed().focus('seat:12').enter()).toBeNull();
+    expect(armed().wait(2400).enter()).toBeNull();
+    expect(armed().room(roomOf([HOST, TURTLE, { ...MINSU, ready: true }])).enter()).toBeNull();
+    expect(armed().room(roomOf([HOST, { ...TURTLE, ready: false }, MINSU])).enter()).toEqual(send({ t: 'kick', id: 13 }));
+  });
+
+  it('윗사람이 나가 줄이 당겨져도 포커스와 확인은 그 사람을 따라간다(엉뚱한 사람을 내보내지 않는다)', () => {
+    const d = new Desk(room).focus('seat:13');
+    d.enter();
+    d.wait(600).room(roomOf([HOST, MINSU]));
+    expect(d.ui.focus).toBe('seat:13');
+    expect(d.enter()).toEqual(send({ t: 'kick', id: 13 }));
+  });
+
+  it('고른 사람이 나가면 바로 윗줄로 가고, 그 직후의 Enter는 듣지 않는다', () => {
+    const d = new Desk(room).focus('seat:13');
+    d.enter();
+    d.wait(600).room(roomOf([HOST, TURTLE]));
+    expect(d.ui.focus).toBe('seat:12');
+    expect(d.wait(499).enter()).toBeNull();
+    expect(d.view.rows.some((r) => r.armed)).toBe(false);
+  });
+
+  it('위에 고를 줄이 없으면 아랫줄, 그것도 없으면 주 버튼', () => {
+    expect(new Desk(room).focus('seat:12').room(roomOf([HOST, MINSU])).ui.focus).toBe('seat:13');
+    expect(new Desk(roomOf([HOST, TURTLE])).focus('seat:12').room(roomOf([HOST])).ui.focus).toBe('go');
+  });
+
+  it('AI는 한 번에 넣고 뺀다. 자리가 차서 「AI 차 추가」가 사라지면 주 버튼으로 가되 연타가 출발로 이어지지 않는다', () => {
+    const withAi = (n: number): RoomView => roomOf([HOST, TURTLE], { ai: Array.from({ length: n }, (_, i) => i) });
+    const d = new Desk(withAi(5)).focus('addAi');
+    expect(d.enter()).toEqual(send({ t: 'ai', add: true }));
+    d.room(withAi(6));
+    expect(d.ui.focus).toBe('go');
+    expect(d.wait(200).enter()).toBeNull();
+    expect(d.focus('ai:5').enter()).toEqual(send({ t: 'ai', remove: 5 }));
+    expect(d.room(withAi(5)).ui.focus).toBe('ai:4');
+  });
+
+  it('방장이 아니게 되면 남의 줄을 놓는다', () => {
+    const d = new Desk(room).focus('seat:13');
+    d.enter();
+    d.room({ ...room, hostId: 12 });
+    expect(d.ui).toMatchObject({ focus: 'go', armed: null });
+  });
+});
+
+describe('초대', () => {
+  const alone = roomOf([HOST]);
+
+  it('누르면 복사하고, 됐으면 그 자리에서 2초 동안 「복사했습니다」', () => {
+    const d = new Desk(alone);
+    expect(d.enter()).toEqual({ t: 'copy' });
+    d.ui = copied(d.ui, true, d.now);
+    expect([d.go, d.view.waiting]).toEqual(['복사했습니다', true]);
+    expect(d.wait(1999).go).toBe('복사했습니다');
+    expect([d.wait(1).go, d.view.waiting]).toEqual(['초대 링크 복사', true]);
+  });
+
+  it('복사하지 못하면 링크를 보인다. 다시 눌러 되거나, 다른 일을 하거나, 친구가 들어오면 지운다', () => {
+    const failed = (): Desk => {
+      const d = new Desk(alone);
+      d.ui = copied(d.ui, false, d.now);
+      return d;
+    };
+    expect(failed().view.link).toBe('/?room=482913');
+    const again = failed();
+    again.enter();
+    again.ui = copied(again.ui, true, again.now);
+    expect(again.view.link).toBeNull();
+    const elsewhere = failed().focus('car');
+    expect(elsewhere.view.link).not.toBeNull();
+    elsewhere.enter();
+    expect(elsewhere.view.link).toBeNull();
+    expect(failed().room(roomOf([HOST, TURTLE])).view.link).toBeNull();
+  });
+
+  it('둘째 사람이 들어와 「초대 링크 복사」가 「출발」로 바뀐 직후의 Enter는 듣지 않는다', () => {
+    const d = new Desk(alone).room(roomOf([HOST, TURTLE]));
+    expect(d.go).toBe('출발');
+    expect(d.wait(499).enter()).toBeNull();
+    expect(d.wait(1).enter()).toEqual(send({ t: 'start', without: [] }));
+  });
+
+  it('목록의 초대 줄도 같은 일을 한다', () => {
+    expect(new Desk(roomOf([HOST, TURTLE])).focus('invite').enter()).toEqual({ t: 'copy' });
+  });
+});
+
+describe('나가기 · 채팅 · 다른 화면', () => {
+  const room = roomOf([HOST, TURTLE, MINSU]);
+
+  it('Esc 두 번이면 나간다(첫 번 뒤 0.5초 안은 무시, 3초가 지나면 처음부터)', () => {
+    const d = new Desk(room);
+    expect(d.esc()).toBeNull();
+    expect(d.view.asking).toBe(true);
+    expect(d.wait(499).esc()).toBeNull();
+    expect(d.wait(1).esc()).toEqual({ t: 'leave' });
+    d.wait(1000).esc();
+    expect(d.wait(3000).esc()).toBeNull();
+    expect(d.view.asking).toBe(true);
+  });
+
+  it('나가기를 묻는 중에 다른 것을 누르거나 옮기면 풀린다. 확인은 하나뿐이다', () => {
+    const d = new Desk(room);
+    d.enter();
+    d.esc();
+    expect([d.view.asking, d.go]).toEqual([true, '출발']);
+    d.focus('car');
+    expect(d.view.asking).toBe(false);
+    d.esc();
+    expect(d.enter()).toEqual({ t: 'garage' });
+    expect(d.view.asking).toBe(false);
+  });
+
+  it('나가기를 묻는 중에 방이 바뀌어도 풀리지 않는다. 연결이 끊겼을 때도 나갈 수 있다', () => {
+    const d = new Desk(room);
+    d.esc();
+    d.wait(600).room(roomOf([HOST, TURTLE]), { link: { at: 'again' } });
+    expect(d.esc()).toEqual({ t: 'leave' });
+  });
+
+  it('채팅 칸에서 Enter는 보내기, Esc는 칸 밖으로 — 방 나가기가 아니다', () => {
+    const d = new Desk(room).focus('chat');
+    expect(d.enter()).toEqual({ t: 'chat' });
+    expect(d.enter()).toEqual({ t: 'chat' });
+    expect(d.esc()).toBeNull();
+    expect([d.ui.focus, d.view.asking]).toEqual(['go', false]);
+  });
+
+  it('치는 동안 방이 바뀌어도 칸에 머물고 Enter는 여전히 보내기다', () => {
+    const d = new Desk(roomOf([HOST, TURTLE]), 12).focus('chat').room({ ...roomOf([HOST, { ...TURTLE, ready: false }]), hostId: 12 });
+    expect([d.ui.focus, d.enter()]).toEqual(['chat', { t: 'chat' }]);
+    // 혼자 남으면 채팅이 사라진다
+    expect(d.room({ ...roomOf([TURTLE]), hostId: 12 }).ui.focus).toBe('go');
+  });
+
+  it('차 바꾸기 · 레이스 설정', () => {
+    expect(new Desk(room).focus('car').enter()).toEqual({ t: 'garage' });
+    expect(new Desk(room).focus('setup').enter()).toEqual({ t: 'setup' });
+  });
+
+  it('연결이 끊기면 확인이 풀리고 포커스가 주 버튼으로 온다. 못 이었으면 Enter로 다시 잇고, 이어진 직후의 Enter는 듣지 않는다', () => {
+    const ready = roomOf([HOST, TURTLE]);
+    const d = new Desk(ready).focus('seat:12');
+    d.enter();
+    d.wait(600).room(ready, { link: { at: 'again' } });
+    expect(d.ui).toMatchObject({ focus: 'go', armed: null });
+    expect(d.wait(600).enter()).toBeNull();
+    expect(d.room(ready, { link: { at: 'off' } }).wait(500).enter()).toEqual({ t: 'retry' });
+    d.room(ready, { link: { at: 'entering' } }).wait(600).room(ready);
+    expect(d.go).toBe('출발');
+    expect(d.wait(100).enter()).toBeNull();
+    expect(d.wait(400).enter()).toEqual(send({ t: 'start', without: [] }));
+  });
+
+  it('「빼고 출발」을 묻는 중에 잠깐 끊겼다 이어지면 처음부터 묻는다', () => {
+    const d = new Desk(room);
+    d.enter();
+    d.wait(100).room(room, { link: { at: 'again' } }).wait(600).room(room);
+    expect(d.go).toBe('출발');
+  });
+
+  it('지난 말을 올려 보기 시작한 때부터 온 말만 「새 메시지」다. 바닥으로 오면 지운다', () => {
+    const line = (text: string): ChatLine => ({ nick: 'Kyun', color: null, text });
+    const chat = [line('1'), line('2')];
+    let ui = chatScrolled(LOBBY_START, chat, false);
+    const fresh = (lines: ChatLine[]): boolean => lobbyView(lobby(room, 11, { chat: lines }), ui, T0).chat!.fresh;
+    expect(fresh(chat)).toBe(false);
+    const more = [...chat, line('3')];
+    expect(fresh(more)).toBe(true);
+    ui = chatScrolled(ui, more, false); // 더 올려 본다: 못 본 말은 그대로다
+    expect(fresh(more)).toBe(true);
+    ui = chatScrolled(ui, more, true);
+    expect(fresh(more)).toBe(false);
+  });
+});
+
+describe('다음에 다시 그릴 때', () => {
+  it('저절로 바뀌는 것이 없으면 null, 있으면 가장 이른 때', () => {
+    expect(nextChange(LOBBY_START, T0)).toBeNull();
+    const ui: LobbyUi = { ...LOBBY_START, armed: { key: 'leave', at: T0 }, copiedUntil: T0 + 2000, called: { ids: [1], until: T0 + 900 }, changed: { keys: ['laps'], until: T0 + 2400 } };
+    const seen: number[] = [];
+    for (let at = nextChange(ui, T0); at !== null; at = nextChange(ui, at)) seen.push(at - T0);
+    expect(seen).toEqual([900, 2000, 2400, 3000]);
+  });
+
+  it('이용이 많아 막힌 줄은 한국 시각 자정에 「오늘」이 되고 오전 9시에 풀린다', () => {
+    const HOUR = 3_600_000;
+    const ui = limited(LOBBY_START, T0);
+    expect(nextChange(ui, T0)).toBe(T0 + 12 * HOUR);
+    expect(nextChange(ui, T0 + 12 * HOUR)).toBe(T0 + 21 * HOUR);
+    expect(nextChange(ui, T0 + 21 * HOUR)).toBeNull();
+  });
+});
