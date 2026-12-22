@@ -32,6 +32,8 @@ const HOLD_S = [0.3, 1] as const;
 const QUIET = 2 / SIM_STEP;
 /** 다시 이어진 뒤 모두의 소식을 기다리는 가장 긴 시간(틱). */
 const REJOIN = 1 / SIM_STEP;
+/** 서버가 이만큼(틱) 답이 없으면 끊겼다고 보인다. 그 전에는 답이 오가는 동안 화면이 깜빡인다. */
+const ANSWER = 1 / SIM_STEP;
 
 /** 이 PC의 AI 차들(Rivals). */
 export interface RoomAiCars extends PackRivals {
@@ -42,7 +44,7 @@ export interface RoomAiCars extends PackRivals {
 
 export interface RoomSessionDeps {
   /** 이 방의 연결(RoomLink.client). */
-  client: Pick<RoomClient, 'time' | 'state' | 'send' | 'sendPoses' | 'onPoses'>;
+  client: Pick<RoomClient, 'time' | 'state' | 'send' | 'sendPoses' | 'onPoses' | 'heardAt' | 'ping'>;
   track: Track;
   startS: number;
   gripScale: number;
@@ -107,6 +109,8 @@ export class RoomSession {
   readonly prev = { x: 0, y: 0, z: 0, yaw: 0 };
   /** 출발 신호부터 돈 틱. */
   ticks = 0;
+  /** 내 인터넷이 끊겨 있다: 친구들의 값이 낡았다. */
+  offline = false;
   private readonly deps: RoomSessionDeps;
   private readonly env: VehicleEnv;
   /** 신호등이 켜지기 시작해 꺼질 때까지(초). */
@@ -119,6 +123,8 @@ export class RoomSession {
   /** 이번 프레임의 방 시계(tickAt). */
   private now = -Infinity;
   private recoverNext = false;
+  /** 달리는 친구가 모두 조용해진 때(틱)와, 그때까지 서버에서 마지막으로 들은 때. */
+  private hush: { at: number; heardAt: number } | undefined;
   /** 내 인터넷이 끊겼던 순위를 이때(틱)까지는 세워 둔다. */
   private holdUntil = -Infinity;
   /** 알린 랩 수와, 그 랩을 마칠 때까지의 기록(ms). */
@@ -303,11 +309,12 @@ export class RoomSession {
   }
 
   /**
-   * 끊긴 것이 내 쪽인가: 연결이 끊겼거나, 달리는 친구가 모두 함께 조용하다(소켓이 말없이 죽으면 연결은 25초 뒤에야 안다).
+   * 끊긴 것이 내 쪽인가: 연결이 끊겼거나, 달리는 친구가 모두 조용한데 서버도 답이 없다(소켓이 말없이 죽으면 연결은 25초 뒤에야 안다).
+   * 서버가 답하면 조용한 것은 친구들이다 — 둘이 하는 판에서는 친구 하나만 끊겨도 모두 조용하다.
    * 다시 이어진 뒤에도 모두의 소식이 닿기까지는 그대로 친다 — 하나씩 닿는 동안 순위가 튀지 않게.
    */
   private cutOff(): boolean {
-    const { runners, me, now } = this;
+    const { runners, me, now, deps: { client } } = this;
     let live = 0, heard = 0;
     for (let i = 0; i < runners.length; i++) {
       const { ms, away, gone, log } = runners[i]!;
@@ -315,7 +322,14 @@ export class RoomSession {
       live++;
       if (now - log.lastTick < QUIET) heard++;
     }
-    const cut = this.deps.client.state().link.at !== 'on' || (live > 0 && heard === 0);
+    if (live === 0 || heard > 0) this.hush = undefined;
+    else if (!this.hush) {
+      this.hush = { at: now, heardAt: client.heardAt };
+      client.ping();
+    }
+    const { hush } = this, off = client.state().link.at !== 'on', deaf = hush?.heardAt === client.heardAt;
+    this.offline = off || (deaf && now - hush!.at >= ANSWER);
+    const cut = off || deaf;
     if (cut) this.holdUntil = now + REJOIN;
     return cut || (heard < live && now < this.holdUntil);
   }

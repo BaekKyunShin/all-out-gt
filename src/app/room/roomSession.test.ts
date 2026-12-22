@@ -42,6 +42,10 @@ class Pc {
   /** 보낸 차례 그대로(자세는 마지막 틱). */
   readonly wire: string[] = [];
   open = true;
+  /** 서버가 핑에 답한다. 아니면 내 소켓이 말없이 죽었다. */
+  answers = true;
+  pings = 0;
+  heardAt = 0;
   state: RoomState;
   readonly race: RaceView;
   readonly car: Vehicle;
@@ -58,10 +62,18 @@ class Pc {
     this.car = new Vehicle(calibrate(carById(PLAYERS[you]!)!));
     this.car.nitro = 0.3; // 앞 판에서 쓰던 차
     const driver = new AiDriver(track, line, this.car, { pace, seed: 99, gripScale: 1 });
+    const pc = this;
     this.session = new RoomSession(this.race, {
       client: {
         time: { now: () => this.now } as never,
         state: () => this.state,
+        get heardAt() {
+          return pc.heardAt;
+        },
+        ping: () => {
+          this.pings++;
+          if (this.answers) this.heardAt = this.now;
+        },
         send: (msg) => {
           this.sent.push({ tick: this.session.ticks, msg });
           this.wire.push(msg.t);
@@ -100,6 +112,7 @@ class Pc {
   }
   /** 친구의 자세가 닿는다. */
   receive(runner: number, samples: PoseSample[]): void {
+    this.heardAt = this.now;
     this.hear({ runner, samples });
   }
   get samples(): PoseSample[] {
@@ -476,6 +489,68 @@ describe('RoomSession — 친구들', () => {
     return { pc, session, go, friends, passed };
   }
   const cut: RoomState['link'] = { at: 'again', tries: 1, nextAt: null };
+  /** 둘이 하는 판에서 40m 앞서던 친구의 소식이 끊긴 채 seconds초를 더 달린 PC. */
+  function alone(answers: boolean, seconds: number) {
+    const pc = new Pc({ auto: true }), { session } = pc;
+    const go = (s: number, news: boolean): void => {
+      for (const end = session.ticks + s * 120; session.ticks < end; ) {
+        pc.drive(session.ticks + 8, 8);
+        if (news) pc.receive(1, [sample(session.ticks, pc.car, session.race.entrants[0]!.progress.distance + 40)]);
+      }
+    };
+    go(20, true);
+    pc.answers = answers;
+    expect([session.order.rankOf(0), session.offline, pc.pings]).toEqual([2, false, 0]);
+    go(seconds, false);
+    return { pc, session, go };
+  }
+
+  it('둘이 하는 판에서 친구만 조용해졌으면(내 연결은 산 채) 앞지른 것이 순위에 나온다', () => {
+    const { pc, session } = alone(true, 12); // 10초까지는 친구도 제 PC에서 계속 달린다고 본다(RoomOrder)
+    expect(session.order.rankOf(0)).toBe(1);
+    expect(session.offline).toBe(false);
+    expect(pc.pings).toBe(1); // 조용해질 때마다 한 번만 묻는다
+  });
+
+  it('물어도 답이 없으면 내 쪽이 끊긴 것이다: 순위를 세워 두고, 1초 뒤부터 끊겼다고 보인다', () => {
+    const { pc, session, go } = alone(false, 2.5);
+    expect([session.order.rankOf(0), session.offline]).toEqual([2, false]); // 답을 기다리는 동안 깜빡이지 않는다
+    go(8, false);
+    expect([session.order.rankOf(0), session.offline, pc.pings]).toEqual([2, true, 1]);
+    // 무엇이든 오면 풀린다
+    pc.heardAt = pc.now;
+    go(2, false);
+    expect([session.order.rankOf(0), session.offline]).toEqual([1, false]);
+    // 친구가 돌아왔다 다시 조용해지면 새로 묻는다
+    go(1, true);
+    go(3, false);
+    expect(pc.pings).toBe(2);
+  });
+
+  it('연결이 끊긴 것을 알면 친구의 소식과 상관없이 바로 끊긴 것이다', () => {
+    const { pc, session, go } = alone(true, 0);
+    pc.state = { ...pc.state, link: cut };
+    go(0.2, true);
+    expect(session.offline).toBe(true);
+    pc.state = { ...pc.state, link: { at: 'on' } };
+    go(0.2, true);
+    expect(session.offline).toBe(false);
+  });
+
+  it('기다릴 친구가 없으면(완주 · 멈춤 · 끊김 · 나감) 조용해도 내 쪽을 의심하지 않는다', () => {
+    const quiet: ((pc: Pc) => void)[] = [
+      (pc) => pc.room({}, [1, { ms: 19_000 }]),
+      (pc) => pc.room({}, [1, { out: true }]),
+      (pc) => pc.room({ seats: pc.state.room!.seats.map((s, i) => ({ ...s, away: i === 1 ? 'loading' as const : null })) }),
+      (pc) => pc.room({ seats: pc.state.room!.seats.map((s, i) => ({ ...s, lost: i === 1 })) }),
+    ];
+    for (const change of quiet) {
+      const { pc, session, go } = alone(false, 0);
+      change(pc);
+      go(5, false);
+      expect([session.offline, pc.pings]).toEqual([false, 0]);
+    }
+  });
 
   it('내 인터넷이 끊기면 순위와 시간 차가 끊기기 직전에 멈춘다: 서 버린 친구들을 앞질러 1위가 되지 않는다', () => {
     // 끊김을 바로 알았을 때와, 소켓이 말없이 죽어 아직 모를 때
@@ -483,6 +558,7 @@ describe('RoomSession — 친구들', () => {
       const { pc, session, go, passed } = third();
       const gaps = [0, 1].map((i) => session.order.apartMs(i));
       pc.state = { ...pc.state, link };
+      pc.answers = false;
       go(15, null, null);
       expect(session.order.order).toEqual([1, 0, 2]);
       expect(session.order.rankOf(2)).toBe(3);

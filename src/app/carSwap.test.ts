@@ -324,6 +324,23 @@ describe('한 대씩 받는 줄(친구 방)', () => {
     expect(asked).toEqual([0, 1]);
   });
 
+  it('차례가 왔을 때 더 쓰지 않는 것은 받지 않고 바로 다음으로 넘어간다', async () => {
+    const line = new LoadLine(60_000), first = gate<number>(), asked: number[] = [];
+    let want = 1;
+    void line.run(() => first.promise);
+    const done = [1, 2, 3].map((i) => line.run(() => {
+      asked.push(i);
+      return Promise.resolve(i);
+    }, () => want === i));
+    const skipped = Promise.allSettled(done.slice(0, 2));
+    await settle();
+    want = 3; // 앞의 것을 받는 동안 마음을 바꿨다
+    first.open(0);
+    expect(await done[2]).toBe(3);
+    expect(asked).toEqual([3]);
+    expect((await skipped).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+  });
+
   it('하나가 끝없이 걸려도 줄이 막히지 않는다', async () => {
     vi.useFakeTimers();
     try {

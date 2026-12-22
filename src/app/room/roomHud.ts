@@ -1,5 +1,4 @@
 import { Vector3, type Object3D, type PerspectiveCamera } from 'three';
-import type { RoomClient } from '../../online/room/client';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { tagRise } from '../../ui/hud/tagLayout';
 import type { RoomHudState, RoomRacer, ScreenBox } from '../../ui/hud/types';
@@ -24,15 +23,13 @@ export interface RoomScene {
 export class RoomHud {
   readonly state: RoomHudState;
   private readonly session: RoomSession;
-  private readonly client: Pick<RoomClient, 'state'>;
   private readonly racers: readonly RoomRacer[];
   private readonly box: ScreenBox = { l: 0, r: 0, t: 0, b: 0 };
   private readonly p = new Vector3();
   private readonly look = new Vector3();
 
-  constructor(session: RoomSession, client: Pick<RoomClient, 'state'>) {
+  constructor(session: RoomSession) {
     this.session = session;
-    this.client = client;
     this.racers = session.runners.map((r): RoomRacer => ({
       id: r.id, name: r.nick, color: friendPaint(r).mark, rank: 0, gapMs: undefined, state: undefined,
       x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity, forward: 0,
@@ -42,7 +39,7 @@ export class RoomHud {
 
   /** 판(RoomSession.update)과 친구 차(RoomRivals.update)를 놓고 카메라까지 정한 뒤에 부른다. */
   update({ cars, camera, view, me, shown }: RoomScene): RoomHudState {
-    const { state, racers, look, p, session: { runners, order, race, status } } = this;
+    const { state, racers, look, p, session } = this, { runners, order, race, status } = session;
     for (let i = 0; i < racers.length; i++) {
       const r = racers[i]!, { ms, gone } = runners[i]!;
       r.rank = order.rankOf(i);
@@ -69,7 +66,7 @@ export class RoomHud {
     state.order = order.order;
     state.car = shown ? this.boxOf(me, camera, view) : undefined;
     state.grid = race.phase === 'countdown' && status === 'driving';
-    state.offline = this.client.state().link.at !== 'on';
+    state.offline = session.offline;
     return state;
   }
 

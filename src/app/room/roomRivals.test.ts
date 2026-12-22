@@ -357,6 +357,30 @@ describe('RoomRivals — 차 받아 두기', () => {
     expect(bodies.map((b) => b.disposed)).toEqual([false, true]);
   });
 
+  it('받을 차례를 기다리는 동안 차를 바꾸거나 나갔으면 그 차는 더 쓰지 않는다고 알린다. 받지 않아도 조용하다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const turns: { id: string; wanted: () => boolean; no(e: Error): void }[] = [];
+    const rivals = new RoomRivals(new Scene(), {
+      load: ({ id }, _dev, wanted) => new Promise((_, no) => void turns.push({ id, wanted, no })),
+      body: (scene, o) => new FakeBody(scene, o),
+    });
+    for (const k of [1, 5, 1]) void rivals.prepare([{ ...friend(1), carId: CARS[k]! }, friend(2)]);
+    const wanted = (): [string, boolean][] => turns.map((t) => [t.id, t.wanted()]);
+    // 처음 차로 돌아와도 앞의 부탁은 버려졌다(GhostCar가 새로 받는다)
+    expect(wanted()).toEqual([[CARS[1], false], [CARS[2], true], [CARS[5], false], [CARS[1], true]]);
+    void rivals.prepare([{ ...friend(1), carId: CARS[1]! }]);
+    expect(wanted()[1]).toEqual([CARS[2], false]);
+    for (const t of turns) if (!t.wanted()) t.no(new Error('쓰지 않는다'));
+    await settle();
+    expect(warn).not.toHaveBeenCalled();
+    rivals.dispose();
+    expect(wanted().some(([, on]) => on)).toBe(false);
+    turns[3]!.no(new Error('쓰지 않는다'));
+    await settle();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('달리는 동안에는 받지도 버리지도 않고, 판이 끝나면 밀린 것을 한다', async () => {
     const { rivals, bodies, io } = lobby();
     const runners = field(3);

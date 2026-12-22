@@ -3,7 +3,7 @@ import { smoothstep } from '../../core/math';
 import { CARS, carById } from '../../data/cars';
 import type { Conditions } from '../../data/conditions';
 import type { RunnerView } from '../../online/room/protocol';
-import { buildCar } from '../../render/car/buildCar';
+import { buildCar, type CarModel } from '../../render/car/buildCar';
 import { GhostCar, fetchGhostModel, type GhostCarOptions } from '../../render/car/ghostCar';
 import { createGhostPose, type GhostPose } from '../../sim/race/motionLerp';
 import type { Track } from '../../sim/track/track';
@@ -56,8 +56,11 @@ export interface RoomRival {
 }
 
 export interface RoomRivalsDeps {
-  /** 차 원본 받기(기본 fetchGhostModel). 받는 차례는 부르는 쪽의 문(LoadGate)이 정한다. 못 받으면 거부해야 한다: 다른 차체로 대신하면 받은 것으로 알고 다시 받지 않는다. */
-  load?: GhostCarOptions['load'];
+  /**
+   * 차 원본 받기(기본 fetchGhostModel). 받는 차례는 부르는 쪽의 줄(LoadLine)이 정한다. 못 받으면 거부해야 한다: 다른 차체로 대신하면 받은 것으로 알고 다시 받지 않는다.
+   * wanted = 아직 쓸 차인가. 기다리는 동안 그 친구가 차를 바꿨거나 나갔으면 받지 않고 거부하면 된다.
+   */
+  load?: (spec: CarSpec, devModel: boolean, wanted: () => boolean) => Promise<CarModel>;
   /** 처음 보일 때 멈칫하지 않게 셰이더를 미리 짓는다. */
   compile?: (root: Object3D) => Promise<void>;
   devModel?: boolean;
@@ -230,7 +233,7 @@ export class RoomRivals {
   private fetch(friend: FriendCar): Promise<void> {
     const { id, carId } = friend, paint = friendPaint(friend);
     let kept = this.garage.get(id);
-    if (!kept) this.garage.set(id, (kept = { body: this.build(paint, this.deps.load ?? fetchGhostModel), carId, loading: undefined, ready: false }));
+    if (!kept) this.garage.set(id, (kept = { body: this.keep(id, paint), carId, loading: undefined, ready: false }));
     else this.dress(kept.body, paint);
     if (kept.loading && kept.carId === carId) return kept.loading;
     const loading = this.bring(kept.body, specOf(carId)).then(
@@ -238,12 +241,23 @@ export class RoomRivals {
         if (kept.loading === loading) kept.ready = true;
       },
       (e: unknown) => {
-        if (kept.loading !== loading) return;
+        if (kept.loading !== loading || this.garage.get(id) !== kept) return;
         kept.loading = undefined;
         console.warn(`친구 차를 받지 못했다(${carId})`, e);
       },
     );
     return Object.assign(kept, { carId, loading, ready: false }).loading;
+  }
+
+  /** 원본을 받아 둘 몸. 그 사람이 마지막으로 고른 차만 쓸 차다. */
+  private keep(id: number, paint: FriendPaint): RivalBody {
+    const { load = fetchGhostModel } = this.deps;
+    let last = 0;
+    const body: RivalBody = this.build(paint, (spec, dev) => {
+      const turn = ++last;
+      return load(spec, dev, () => turn === last && this.garage.get(id)?.body === body);
+    });
+    return body;
   }
 
   /** 차를 끼우고 셰이더까지 짓는다. */

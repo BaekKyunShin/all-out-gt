@@ -1,6 +1,5 @@
 import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { RoomState } from '../../online/room/client';
 import { createGhostPose } from '../../sim/race/motionLerp';
 import { tagRise } from '../../ui/hud/tagLayout';
 import { friendPaint } from './friendPaint';
@@ -17,8 +16,7 @@ function start() {
     id: 11 + i, nick, carId: 'porsche-911-gt3-rs', paint, ms: null, away: false, gone: undefined,
   })) as unknown as (RoomRunner & { gone: RoomRunner['gone'] })[];
   const order = { order: [0, 1, 2], rankOf: (i: number) => order.order.indexOf(i) + 1, apartMs: (i: number) => (i === 1 ? undefined : 400 + i) };
-  const session = { runners, me: 1, order, race: { phase: 'racing' }, status: 'driving' };
-  const link = { link: { at: 'on' } } as unknown as RoomState;
+  const session = { runners, me: 1, order, race: { phase: 'racing' }, status: 'driving', offline: false };
   const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 2000);
   camera.position.set(0, 2, -6);
   camera.lookAt(0, 1, 20);
@@ -30,8 +28,8 @@ function start() {
   });
   const cars = [rival(0, -2, 20), rival(2, 3, 40)];
   const scene: RoomScene = { cars, camera, view: VIEW, me: { root, yaw: 0.1, dims: DIMS }, shown: true };
-  const hud = new RoomHud(session as unknown as RoomSession, { state: () => link });
-  return { hud, session, runners, order, link, camera, root, cars, scene, update: () => hud.update(scene) };
+  const hud = new RoomHud(session as unknown as RoomSession);
+  return { hud, session, runners, order, camera, root, cars, scene, update: () => hud.update(scene) };
 }
 
 describe('RoomHud: 방 판 → 주행 화면의 값', () => {
@@ -142,12 +140,12 @@ describe('RoomHud: 방 판 → 주행 화면의 값', () => {
   });
 
   it('출발 전 · 내 인터넷이 끊겨 다시 잇는 중', () => {
-    const { hud, session, link, update } = start();
+    const { hud, session, update } = start();
     session.race.phase = 'countdown';
     update();
     expect([hud.state.grid, hud.state.offline]).toEqual([true, false]);
     session.status = 'stopped'; // 신호등을 보지 못하고 멈춘 사람
-    link.link = { at: 'again', tries: 1, nextAt: null };
+    session.offline = true;
     update();
     expect([hud.state.grid, hud.state.offline]).toEqual([false, true]);
   });

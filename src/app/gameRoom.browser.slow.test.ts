@@ -80,6 +80,8 @@ class Room {
         return true;
       },
       sendPoses: () => true,
+      heardAt: 0,
+      ping: () => {},
       onPoses: (fn) => {
         this.hearers.add(fn);
         return () => this.hearers.delete(fn);
@@ -175,12 +177,36 @@ describe('Game.startRoom — 방 시계로 달린다', () => {
     expect(Math.max(...uneven)).toBeLessThan(0.02);
   });
 
-  it('멈출 수 없다', () => {
-    const room = begin();
+  it('멈출 수도, 다시 시작할 수도 없다', () => {
+    const room = begin(), session = game.room;
     play(room, -10, 60);
     game.setPaused(true);
     play(room, 62, 120);
     expect(game.room!.ticks).toBe(120);
+    game.restartRace();
+    play(room, 122, 180);
+    expect(game.room).toBe(session);
+    expect([game.room!.ticks, document.documentElement.dataset.phase]).toEqual([180, 'race']);
+  });
+
+  it('한 바퀴를 돌면 랩을 알리고 구간마다 색을 칠한다. 모아 둔 드리프트는 보너스로 잇는다', () => {
+    const room = begin({ ai: [], laps: 3 });
+    const notify = vi.spyOn(inside.hud, 'notify'), link = vi.spyOn(inside.hud, 'chainLink');
+    const painted = (): number => document.querySelectorAll('.hud-stand__sector[class*=" is-"]').length;
+    const { progress } = game.room!.race.entrants[0]!;
+    const until = (done: () => boolean): void => {
+      for (let k = 0; k < 900 && !done(); k++) draw(room, game.room!.ticks + 20);
+    };
+    draw(room, 2);
+    expect(painted()).toBe(0);
+    vi.spyOn(game.room!.drift, 'update').mockReturnValueOnce(400);
+    draw(room, 4);
+    expect(link.mock.calls).toEqual([[{ label: expect.any(String), points: 400 }]]);
+    until(() => progress.bestSectorsMs[0] !== undefined);
+    expect(painted()).toBe(1);
+    expect(notify).not.toHaveBeenCalled();
+    until(() => progress.lapsDone > 0);
+    expect(notify.mock.calls).toEqual([[expect.stringMatching(/^LAP 1  \d:\d\d\.\d{3}$/), 'info']]);
   });
 
   it('내가 달리는 판이 아니면 아무것도 바꾸지 않고 거절한다', () => {
@@ -233,6 +259,63 @@ describe('Game.startRoom — 친구 차', () => {
     expect(friend.distance).toBeCloseTo(root!.position.distanceTo(inside.camera.position), 1);
     game.showMenu();
     expect([game.roomRivals.cars.length, root!.visible]).toEqual([0, false]);
+  });
+
+  it('친구가 앞서면 큰 순위 숫자도 사람끼리의 순위다', () => {
+    const room = begin({ ai: [] });
+    for (let tick = 0; tick <= 240; tick += 8) {
+      draw(room, tick);
+      beside(room, 3, 20);
+    }
+    draw(room, 242);
+    expect(inside.hudState.position).toBe(2);
+  });
+
+  it('화면이 틱 사이에 그려져도 친구 차는 내 차와 같은 순간의 자리에 선다', async () => {
+    await game.roomRivals.prepare([{ id: FRIEND, carId: CARS[7]!.id, paint: null }]);
+    const room = begin({ ai: [] });
+    for (let tick = 0; tick <= 720; tick += 2) {
+      draw(room, tick);
+      beside(room, 3);
+    }
+    const { pose } = game.roomRivals.cars[0]!, { position } = inside.carView.model.root, car = inside.vehicle;
+    expect(car.speed).toBeGreaterThan(30);
+    // 나란히 달리니 앞뒤로는 어긋나지 않는다. 한 틱만 달라도 0.25m가 넘는다
+    for (const part of [0.1, 0.4, 0.7, 0.95]) {
+      draw(room, 722 + part);
+      const ahead = (pose.x - position.x) * Math.sin(car.yaw) + (pose.z - position.z) * Math.cos(car.yaw);
+      expect(Math.abs(ahead), `틱 사이 ${part}`).toBeLessThan(0.1);
+      beside(room, 3);
+    }
+  });
+
+  it('차례를 기다리는 동안 차를 여러 번 바꾸면 마지막 것만 받는다', async () => {
+    const real = vi.mocked(fetchGhostModel).getMockImplementation()!;
+    const asked: string[] = [];
+    let open = (): void => {};
+    vi.mocked(fetchGhostModel).mockImplementation((spec) => {
+      asked.push(spec.id);
+      return new Promise((ok) => (open = () => ok(buildCar(spec))));
+    });
+    const settle = (): Promise<void> => new Promise((ok) => setTimeout(ok, 30));
+    try {
+      const picks = [0, 1, 2, 4, 5].map((k) => CARS[k]!.id);
+      const pick = (carId: string): Promise<void> => game.roomRivals.prepare([{ id: 30, carId, paint: null }]);
+      const all = [pick(picks[0]!)];
+      await settle(); // 첫 차를 받기 시작했다
+      for (const carId of picks.slice(1)) all.push(pick(carId));
+      await settle();
+      expect(asked).toEqual([picks[0]]);
+      open();
+      await settle();
+      expect(asked).toEqual([picks[0], picks[4]]);
+      open();
+      await Promise.all(all);
+      expect(game.roomRivals.cars).toEqual([]);
+    } finally {
+      vi.mocked(fetchGhostModel).mockImplementation(real);
+      await game.roomRivals.prepare([]);
+    }
   });
 
   it('차는 한 대씩, 판이 돌지 않을 때만 받는다: 원본을 푸는 동안 화면이 멈춘다', async () => {
@@ -332,7 +415,7 @@ describe('Game.startRoom — 친구 차', () => {
     }
     draw(room, 482);
     expect(told()!.racers).toBe(racers);
-    expect([first.grid, racers[0]!.rank, racers[1]!.rank]).toEqual([false, 1, 2]);
+    expect([first.grid, racers[0]!.rank, racers[1]!.rank, inside.hudState.position]).toEqual([false, 1, 2, 1]);
     expect(racers[1]!.gapMs).toBeGreaterThan(0);
     expect(Math.hypot(racers[1]!.x - inside.vehicle.x, racers[1]!.z - inside.vehicle.z)).toBeLessThan(4);
     expect(Math.abs(racers[1]!.forward)).toBeLessThan(3);

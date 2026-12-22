@@ -130,11 +130,15 @@ export class LoadLine {
     this.held = undefined;
   }
 
-  run<T>(load: () => Promise<T>): Promise<T> {
+  /** wanted = 차례가 왔을 때 아직 쓸 것인가. 아니면 받지 않고 거부하며 다음으로 넘어간다(기다리는 동안 차를 여러 번 바꾸면 마지막 것만 받게). */
+  run<T>(load: () => Promise<T>, wanted: () => boolean = () => true): Promise<T> {
     const turn = this.last.then(async () => {
       while (this.held) await this.held.promise; // 놓자마자 다시 붙잡았을 수 있다
     });
-    const loading = turn.then(load);
+    const loading = turn.then(() => {
+      if (!wanted()) throw new Error('기다리는 동안 쓰지 않게 되어 받지 않았다');
+      return load();
+    });
     const settled = loading.then(
       () => undefined,
       () => undefined,

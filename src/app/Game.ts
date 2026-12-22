@@ -514,7 +514,7 @@ export class Game {
     this.keepInputs = keepsChallengeInputs(params, import.meta.env.DEV);
     this.devModel = params.devModel;
     this.roomRivals = new RoomRivals(this.scene, {
-      load: (spec, dev) => this.roomLoads.run(() => this.rivals.loads.run(() => fetchGhostModel(spec, dev))),
+      load: (spec, dev, wanted) => this.roomLoads.run(() => this.rivals.loads.run(() => fetchGhostModel(spec, dev)), wanted),
       compile: (root) => this.precompile(root),
       devModel: this.devModel,
     });
@@ -858,7 +858,7 @@ export class Game {
       drive: this.autopilot ? (cars, input) => this.autoDriver!.update(STEP, cars, input) : undefined,
     });
     this.session = this.roomRun.race;
-    this.roomHud = new RoomHud(this.roomRun, client);
+    this.roomHud = new RoomHud(this.roomRun);
     this.roomLoads.hold();
     this.roomRivals.start(this.roomRun.runners, this.roomRun.me, this.track);
     this.gridReady();
@@ -1879,8 +1879,9 @@ export class Game {
     this.beginShow(!challenge);
   }
 
-  /** 같은 설정으로 다시 시작(결과 화면·일시정지에서): 시네마틱 없이 바로 카운트다운. 기록 도전은 ⌫와 같은 길. */
+  /** 같은 설정으로 다시 시작(결과 화면·일시정지에서): 시네마틱 없이 바로 카운트다운. 기록 도전은 ⌫와 같은 길. 친구 방의 판은 방이 연다. */
   restartRace(): void {
+    if (this.kind === 'room') return;
     this.leaveMenu();
     if (this.kind === 'challenge') {
       this.retryChallenge();
