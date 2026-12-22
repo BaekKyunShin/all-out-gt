@@ -2,7 +2,7 @@ import { HiddenSlot, TextSlot, h } from './dom';
 import type { HudState } from './types';
 
 /**
- * 오른쪽 위 순위 「1위 /8」. 순위가 없으면(타임 트라이얼 등) 숨긴다.
+ * 오른쪽 위 순위 「1위 /8」. 순위가 없으면(기록 도전, 친구 방에서 완주하지 못함) 숨긴다 — 안에 붙은 추월 팝업도 함께 걷힌다.
  * 순위가 바뀌면 숫자가 굴러 바뀌고 판이 번쩍인다(오르면 초록, 내리면 빨강).
  */
 export class PositionBadge {
@@ -27,9 +27,9 @@ export class PositionBadge {
     this.total = new TextSlot(h('span', 'hud-pos__total hud-num', root));
   }
 
-  /** quiet = 내가 해낸 것이 아닌 바뀜(친구가 나갔다): 숫자만 굴리고 번쩍이지 않는다. */
-  update(s: HudState, quiet = false): void {
-    const p = s.position;
+  /** quiet = 내가 해낸 것이 아닌 바뀜(친구가 나갔다): 숫자만 굴리고 번쩍이지 않는다. out = 친구 방에서 내가 완주하지 못했다. */
+  update(s: HudState, quiet = false, out = false): void {
+    const p = out ? undefined : s.position;
     this.hidden.set(p === undefined);
     if (p === undefined) {
       this.last = undefined;

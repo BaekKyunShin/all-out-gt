@@ -155,6 +155,40 @@ describe('내 판이 끝나면', () => {
   });
 });
 
+describe('순위 배지', () => {
+  const seen = (sel: string): boolean => q(sel).getClientRects().length > 0;
+
+  it('내가 완주하지 못하면 감춘다. 떠 있던 추월 알림도 함께 걷힌다', () => {
+    draw();
+    hud.overtake('민수_02', false);
+    expect([seen('.hud-pos'), seen('.hud-ot')]).toEqual([true, true]);
+    room.racers[0]!.state = 'left';
+    draw();
+    expect([seen('.hud-pos'), seen('.hud-ot')]).toEqual([false, false]);
+  });
+
+  it('완주했거나 끊긴 줄로 알려진 동안에는 그대로다. 다음 판에는 다시 보인다', () => {
+    for (const st of ['done', 'lost'] as const) {
+      room.racers[0]!.state = st;
+      draw();
+      expect(text(q('.hud-pos__value'))).toBe('2');
+      expect(seen('.hud-pos')).toBe(true);
+    }
+    room.racers[0]!.state = 'left';
+    draw();
+    room = { ...room, racers: racers(['나', '새벽질주']), order: [0, 1] };
+    draw();
+    expect(seen('.hud-pos')).toBe(true);
+    expect(q('.hud-pos__value').getAnimations()).toHaveLength(0);
+  });
+
+  it('친구가 나가도 내 배지는 남는다', () => {
+    room.racers[1]!.state = 'left';
+    draw();
+    expect(seen('.hud-pos')).toBe(true);
+  });
+});
+
 describe('내 순위가 바뀌면', () => {
   it('앞지르면 배지와 내 줄이 번쩍인다', () => {
     draw();

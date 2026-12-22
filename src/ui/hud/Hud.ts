@@ -272,8 +272,9 @@ export class Hud {
   update(state: HudState, markers: readonly MinimapMarker[], dt: number, room?: RoomHudState): void {
     const quiet = this.room.update(room, dt);
     this.finishClock.setOffline(!!room?.offline && !room.grid);
-    this.lap.update(state, room?.racers[room.me]?.state);
-    this.position.update(state, quiet);
+    const mine = room?.racers[room.me]?.state;
+    this.lap.update(state, mine);
+    this.position.update(state, quiet, mine === 'left');
     this.cluster.update(state, dt);
     this.minimap.update(markers, room);
     this.driftMeter.update(state.drift, state.driftAngleDeg, dt);
