@@ -1,0 +1,113 @@
+// 떠 있는 개발 서버의 친구 방에 봇을 앉힌다 — 대기실과 주행 화면을 친구 없이 볼 때 쓴다. Ctrl+C로 모두 나간다.
+// 실행: node scripts/room/bots.mjs --code 482913 [--n 3] [--url http://localhost:5173]
+//   봇은 준비하고, 방장이 출발시키면 트랙을 돌고(AI가 미리 달려 둔 자세), 판이 끝나면 다시 준비한다.
+//   --lobby       대기실에 앉아만 있는다. --mix를 더하면 준비 · 차고 · 불러오는 중 · 끊김을 저마다 돌아가며 보인다.
+//   --code를 빼면 봇이 방장이 되어 방을 만들고 코드를 찍는다. 모두 준비하면 출발시킨다. 이때만 --laps(기본 1) · --track(기본 coast)을 쓴다.
+import { resolve } from 'node:path';
+import { runnerImport } from 'vite';
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : fallback;
+};
+const has = (name) => process.argv.includes(`--${name}`);
+const fail = (why) => {
+  console.error(why);
+  process.exit(1);
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 부를 때마다 같은 계정을 쓴다(개발 DB에 계정이 쌓이지 않게)
+const HOST = '봇방장';
+const NICKS = ['봇하나', '봇둘', '봇셋', '봇넷', '봇다섯', '봇여섯', '봇일곱'];
+
+const code = arg('code');
+const n = Number(arg('n', '3'));
+const url = new URL(arg('url', 'http://localhost:5173'));
+if (!['localhost', '127.0.0.1'].includes(url.hostname)) fail(`이 컴퓨터의 개발 서버에만 쓴다: ${url.origin}`); // 배포 DB에 봇 계정을 만들지 않게
+if (code !== undefined && !/^\d{6}$/.test(code)) fail('방 코드는 숫자 여섯 자리다');
+if (!Number.isInteger(n) || n < (code ? 1 : 0) || n > NICKS.length) fail(`--n은 ${NICKS.length}까지다`);
+const page = url.origin;
+
+const root = resolve(import.meta.dirname, '../..');
+const { module } = await runnerImport(resolve(root, 'server/roomBots.ts'), { root, logLevel: 'warn' });
+const { aiRun, carOf, keepRacing, RoomBot, signIn } = module;
+
+const config = { trackId: arg('track', 'coast'), laps: Number(arg('laps', '1')), timeOfDay: 'day', weather: 'clear', carClass: null };
+const bots = [];
+process.on('SIGINT', async () => {
+  for (const bot of bots) bot.leave();
+  await wait(300); // 나간다는 말이 닿을 틈
+  process.exit(0);
+});
+
+/** 방에 앉을 때까지 기다린다. 들어가지 못하면 그 까닭을 찍고 끝낸다. */
+const seated = (bot) =>
+  new Promise((done) => {
+    const look = () => {
+      const { link } = bot.client.state();
+      if (link.at === 'on') done(bot);
+      if (link.at === 'off') fail(`${bot.account.nick}: 들어가지 못했다(${link.why})`);
+    };
+    bot.client.subscribe(look);
+    look();
+  });
+const sit = (account, want, k, build) =>
+  seated(new RoomBot({
+    account, want, page, build, config, car: carOf(k, null),
+    drive: (race, slot, room) => aiRun(room, race.runners[slot].carId, slot, 0.84 + Math.random() * 0.1),
+  }));
+const hostOf = ({ room }) => room.seats.find((s) => s.id === room.hostId);
+
+let want = { code };
+if (code === undefined) {
+  const boss = await sit(await signIn(page, HOST), { create: true }, 0, 'bots');
+  bots.push(boss);
+  want = { code: boss.room.code };
+  console.log(`방을 만들었다: ${want.code}`);
+}
+let build = 'bots';
+for (let k = 0; k < n; k++) {
+  const account = await signIn(page, NICKS[k]);
+  let bot = await sit(account, want, k + 1, build);
+  if (hostOf(bot).build !== build) {
+    // 방장과 게임 버전이 다르면 출발이 막힌다. 방장의 버전은 앉아 봐야 보인다
+    build = hostOf(bot).build;
+    bot.leave();
+    bot = await sit(account, want, k + 1, build);
+  }
+  bots.push(bot);
+}
+console.log(`앉았다: ${bots.map((b) => b.account.nick).join(' · ')}`);
+
+for (const bot of bots) {
+  let was = 'on';
+  bot.client.subscribe(() => {
+    const { at, why } = bot.client.state().link;
+    if (at === 'off' && was !== 'off') console.log(`${bot.account.nick}: 방에서 나왔다(${why})`);
+    was = at;
+    if (bots.every((b) => b.client.state().link.at === 'off')) process.exit(0);
+  });
+}
+bots[0].client.on((news) => {
+  if (news.t === 'go') console.log(`출발: ${news.race.runners.map((r) => r.nick).join(' · ')}`);
+  if (news.t === 'finish') console.log(`결승: ${bots[0].room.race?.runners.find((r) => r.id === news.id)?.nick} ${(news.ms / 1000).toFixed(3)}초`);
+});
+
+if (!has('lobby')) bots.forEach((bot, k) => keepRacing(bot, k, code === undefined && k === 0));
+else if (has('mix')) {
+  const looks = [
+    (bot) => bot.ready(),
+    (bot) => bot.client.send({ t: 'away', what: 'garage' }),
+    (bot) => bot.client.send({ t: 'away', what: 'loading', pct: 60 }),
+    (bot) => bot.offline(),
+  ];
+  for (let turn = 0; ; turn++) {
+    for (const [k, bot] of bots.entries()) {
+      bot.online();
+      bot.client.send({ t: 'away', what: null });
+      looks[(turn + k) % looks.length](bot);
+    }
+    await wait(8000);
+  }
+}
