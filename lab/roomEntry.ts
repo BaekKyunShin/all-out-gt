@@ -37,13 +37,21 @@ interface Entry {
   busy?: boolean;
   note?: string;
   focus: 'make' | 'code';
+  /** 배치(사용자 2026-12-22: 「방 만들기와 초대 코드가 같아 보인다」): a 두 구역 위아래 · c 같은 판 둘, 둘째를 고르면 아래로 늘어나며 코드 칸이 나온다. 없으면 옛 모습. */
+  layout?: 'a' | 'c';
 }
+const WRONG = '방을 찾을 수 없습니다. 코드가 틀렸거나 이미 끝난 방입니다';
 /** 들어가기(「친구와 레이스」를 고르면): 방 만들기 + 초대 코드. */
 const ENTRY: Record<string, Entry> = {
   entry: { what: '처음 — 포커스는 「방 만들기」, 숫자를 치면 바로 코드 칸으로', focus: 'make' },
   entryTyping: { what: '코드를 치는 중', code: '4829', focus: 'code' },
   entryChecking: { what: '여섯째 숫자 — 확인 중', code: '482913', busy: true, focus: 'code' },
   entryNotFound: { what: '없는 코드 — 친 숫자를 남겨 견주어 보게 하고, 다음 숫자를 치면 비운다', code: '482931', note: '방을 찾을 수 없습니다. 코드를 확인해 주세요', focus: 'code' },
+  ...Object.fromEntries((['a', 'c'] as const).flatMap((layout) => [
+    [layout, { what: `배치 ${layout.toUpperCase()} — 처음`, focus: 'make', layout }],
+    [`${layout}Typing`, { what: `배치 ${layout.toUpperCase()} — 치는 중`, code: '4829', focus: 'code', layout }],
+    [`${layout}Wrong`, { what: `배치 ${layout.toUpperCase()} — 없는 코드`, code: '482931', note: WRONG, focus: 'code', layout }],
+  ])),
 };
 
 interface Why {
@@ -162,19 +170,44 @@ function showMenu(): void {
 function showEntry(st: Entry): void {
   const f = frame('friends', plateSolo);
   h('h1', 'k-title mn-head k-enter', f.view, '친구와 레이스');
-  const body = h('div', 're-body', f.view);
-  const make = button(body, '방 만들기', () => location.assign('./room.html?state=alone'), 'go');
-  make.classList.add('re-go', 'k-enter');
-
-  const field = focusable(body, 're-code k-enter', '', () => {});
+  const body = h('div', `re-body${st.layout ? ` is-${st.layout}` : ''}`, f.view);
+  const create = (): void => location.assign('./room.html?state=alone');
+  /** 덜 친 채 Enter · 클릭: 조용히 무시하지 않고 남은 일을 말한다(하나도 안 쳤으면 설명 줄이 이미 말한다). */
+  const short = (): void => {
+    if (!code || code.length === 6) return;
+    note.textContent = '여섯 자리를 모두 입력해 주세요';
+    note.hidden = false;
+  };
+  let make: HTMLElement;
+  let field: HTMLElement;
+  if (st.layout === 'c') {
+    make = focusable(body, 're-way k-btn--go k-enter', '', create);
+    h('span', 're-way__t', make, '방 만들기');
+    h('span', 're-way__d', make, '새 방을 열고 친구를 초대합니다');
+    field = focusable(body, 're-way is-join k-enter', '', short);
+    h('span', 're-way__t', field, '친구 방에 들어가기');
+    h('span', 're-way__d', field, '친구에게 받은 초대 코드를 입력하세요');
+  } else {
+    const top = st.layout ? h('div', 're-make', body) : body;
+    make = button(top, '방 만들기', create, 'go');
+    make.classList.add('re-go', 'k-enter');
+    if (st.layout) h('span', 're-side k-enter', top, '새 방을 열고 친구를 초대합니다');
+    const join = st.layout ? h('section', 're-join k-enter', body) : body;
+    if (st.layout) {
+      h('h2', 're-join__t', join, '친구 방에 들어가기');
+      h('p', 're-join__d', join, '친구에게 받은 초대 코드를 입력하세요');
+    }
+    field = focusable(join, 're-code k-enter', '', short);
+    h('span', 're-code__k', field, '초대 코드');
+  }
   field.classList.toggle('is-busy', !!st.busy);
   field.setAttribute('aria-label', '초대 코드');
-  h('span', 're-code__k', field, '초대 코드');
   const cells = h('span', 're-code__cells', field);
   let code = st.code ?? '';
   /** 틀린 코드가 그대로 남아 있다: 다음 숫자는 새 코드의 첫 숫자다(지우기는 끝 숫자부터). */
   let wrong = !!st.note;
   const paint = (): void => {
+    field.classList.toggle('has-code', !!code);
     cells.replaceChildren();
     for (let i = 0; i < 6; i++) h('span', `re-code__cell k-num${i === code.length ? ' is-next' : ''}`, cells, code[i] ?? '');
   };
@@ -190,6 +223,8 @@ function showEntry(st: Entry): void {
     f.bar.set([...(field.classList.contains('is-busy') ? [] : [MOVE, ...(onCode ? [] : [SELECT]), digits]), { keys: ['Esc'], label: '뒤로' }]);
   };
   f.view.addEventListener('focusin', prompts);
+  // 「방 만들기」로 옮겨 가면 코드 이야기는 거둔다.
+  make.addEventListener('focus', () => (note.hidden = true));
   stagger(f.view);
   f.focus.reset(f.view, st.focus === 'code' ? field : make);
   prompts();

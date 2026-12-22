@@ -69,7 +69,8 @@
   border-color: var(--ink);
 }
 /* 확인 중: 킷 버튼의 진행 막대(.k-btn.is-busy)와 같은 막대가 칸 바닥을 오간다. */
-.re-code.is-busy::after {
+.re-code.is-busy::after,
+.re-way.is-busy::after {
   content: '';
   position: absolute;
   left: 0;
@@ -81,7 +82,8 @@
   animation: k-busy 1.1s cubic-bezier(0.6, 0, 0.4, 1) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .re-code.is-busy::after {
+  .re-code.is-busy::after,
+  .re-way.is-busy::after {
     left: 34%;
     animation: none;
   }
@@ -112,4 +114,97 @@
 }
 .re-body > .re-why ~ .re-go {
   margin-top: calc(28 * var(--u));
+}
+
+/* ── 들어가기 배치 A: 두 구역 위아래. 첫 줄은 버튼 + 그 결과, 그 아래 「친구 방」 구역에만 코드가 있다 ── */
+.re-make {
+  display: flex;
+  align-items: center;
+  gap: calc(24 * var(--u));
+}
+.re-side,
+.re-join__d {
+  font-size: var(--fs-20);
+  font-weight: 500;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.re-join {
+  width: max-content;
+  min-width: calc(540 * var(--u));
+  margin-top: calc(40 * var(--u));
+  padding-top: calc(40 * var(--u));
+  border-top: 1px solid var(--hair);
+}
+.re-join__t {
+  margin: 0;
+  font-size: var(--fs-28);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.re-join__d {
+  margin: calc(6 * var(--u)) 0 0;
+}
+.re-join .re-code {
+  margin-top: calc(20 * var(--u));
+  padding-left: calc(24 * var(--u));
+}
+.re-join .re-code__k {
+  display: none;
+}
+/* 고르지 않은 코드 칸은 다음 칸을 밝히지 않는다: 「지금 여기도 채우라」로 읽혔다. */
+:is(.re-join .re-code, .re-way):not(.is-focus) .re-code__cell.is-next {
+  border-color: rgba(var(--paper-rgb), 0.34);
+}
+
+/* ── 배치 C: 같은 판 둘(제목 + 한 줄). 둘째는 고르거나 숫자를 치면 아래로 늘어나며 여섯 칸이 나온다 ── */
+.re-way {
+  display: grid;
+  justify-items: start;
+  width: max(340px, calc(440 * var(--u)));
+  padding: calc(18 * var(--u)) calc(24 * var(--u)) calc(20 * var(--u)) calc(28 * var(--u));
+  border-radius: var(--r-plate);
+  text-align: left;
+}
+.re-way.is-join {
+  margin-top: calc(16 * var(--u));
+  box-shadow: inset 0 0 0 1px var(--faint);
+}
+.re-way.is-join.is-focus {
+  box-shadow: none;
+}
+.re-way__t {
+  font-size: var(--fs-28);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.re-way__d {
+  margin-top: calc(2 * var(--u));
+  font-size: var(--fs-20);
+  font-weight: 500;
+  opacity: 0.66;
+}
+.re-way .re-code__cells {
+  display: none;
+  margin-top: calc(6 * var(--u));
+}
+.re-way:is(.is-focus, .has-code) .re-code__cells {
+  display: flex;
+}
+/* 치다 말고 「방 만들기」로 가면 숫자는 남기되 흐리게: 「이 번호로 방이 만들어지나」로 읽히지 않게. */
+.re-way:not(.is-focus) .re-code__cell {
+  color: var(--mute);
+}
+.re-way {
+  overflow: hidden;
+}
+.re-way.is-focus .re-code__cell:not(.is-next) {
+  border-color: rgba(var(--ink-rgb), 0.28);
+}
+.re-way.is-focus .re-code__cell.is-next {
+  border-color: var(--ink);
+}
+.re-body > .re-way ~ .re-code__note,
+.re-join > .re-code ~ .re-code__note {
+  padding: 0;
 }
