@@ -96,7 +96,9 @@ function endRoom({ core, conns }: Room): { room: Room; effects: Effect[] } {
 function roomNews(before: Room, room: Room, { greet, now }: Turn): Effect[] {
   if (room === before) return [];
   const view = viewOf(room);
-  const changed = JSON.stringify(view) !== JSON.stringify(viewOf(before));
+  // 소켓이 끊김 사건 없이 사라졌으면 넘겨받은 방에는 이미 없어 앞뒤가 같아 보인다 → 이번에 끊긴 것으로 적은 자리가 있으면 알린다
+  const lost = room.core.seats.some((s) => s.lostAt !== null && seatOf(before.core, s.id)?.lostAt === null);
+  const changed = lost || JSON.stringify(view) !== JSON.stringify(viewOf(before));
   const news: ServerMsg = { t: 'room', room: view };
   if (!greet) return changed && room.conns.length > 0 ? [{ x: 'send', to: 'all', msg: news }] : [];
   const others = changed ? room.conns.filter((c) => c.cid !== greet.cid) : [];

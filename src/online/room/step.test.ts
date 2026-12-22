@@ -502,6 +502,18 @@ describe('끊김 사건 없이 사라진 소켓', () => {
     expect(b.view()).toMatchObject({ hostId: 2, seats: [{ id: 2 }] });
   });
 
+  it('알아챈 순간 남은 사람에게 끊긴 줄을 알린다(화면은 아직 이어진 줄 안다)', () => {
+    for (const ev of [{ e: 'msg', cid: 'c1', msg: { t: 'chat', text: '가자' } }, { e: 'wake' }] satisfies RoomEvent[]) {
+      const b = bench(roomOf([1, 2], {}, [conn(1)]));
+      const room = sends(b.fire(ev)).find(([to, m]) => to === 'all' && m.t === 'room')?.[1];
+      expect(room).toMatchObject({ room: { seats: [{ lost: false }, { lost: true }] } });
+      expect(heard(b.say(1, { t: 'chat', text: '어디 갔어?' }))).toEqual(['all:chat']); // 한 번만
+    }
+    // 방장의 화면이 옛 줄에 머물면, 출발을 눌러도 없는 사람을 넣거나 빼며 계속 거절당한다
+    const b = bench(roomOf([1, 2, 3], {}, [conn(1), conn(3, { ready: true })]));
+    expect(heard(b.start(1, [2]))).toEqual(['all:room', 'c1:no']);
+  });
+
   it('모두 사라진 방에서 알람이 울리면 닫지 않고 그때부터 끊긴 것으로 센다', () => {
     const b = bench(roomOf([1, 2], {}, []), T0 + IDLE_MS);
     expect(b.wake()).toStrictEqual([{ x: 'wake', at: b.now + LOST_MS }]);
