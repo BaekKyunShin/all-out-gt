@@ -44,7 +44,7 @@ async function settle(): Promise<void> {
 function racers(names: readonly string[]): RoomRacer[] {
   return names.map((name, i) => ({
     id: 100 + i, name, color: COLORS[i]!, rank: i + 1, gapMs: i === 0 ? undefined : 1000 * i, state: undefined,
-    x: 10 * i, z: 0, yaw: 0, tagX: 200 + 250 * i, tagY: 300, distance: 10 * i + 5,
+    x: 10 * i, z: 0, yaw: 0, tagX: 200 + 250 * i, tagY: 300, distance: 10 * i + 5, forward: 10 * i,
   }));
 }
 
@@ -175,6 +175,12 @@ describe('이름표', () => {
     await settle();
     const [near, far] = ['새벽질주', '민수_02'].map((n) => tagOf(n).querySelector('.hud-tag__plate')!.getBoundingClientRect());
     expect(far!.bottom).toBeLessThan(near!.top);
+  });
+
+  it('제쳐서 내 뒤로 간 사람의 이름표는 뗀다', async () => {
+    room.racers[1]!.forward = -5;
+    await settle();
+    expect(tagsOn()).toEqual(['민수_02', '달리는거북이']);
   });
 
   it('카운트다운에는 모두에게', async () => {

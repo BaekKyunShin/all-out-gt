@@ -128,6 +128,8 @@ export interface RoomRacer {
   tagX: number;
   tagY: number;
   distance: number;
+  /** 카메라가 보는 쪽으로 내 차보다 앞선 거리(m, 뒤면 음수): (차 − 내 차) · 카메라가 보는 방향. 내 뒤로 간 차의 이름표를 뗀다. */
+  forward: number;
 }
 
 /** 친구 방 레이스에서만 더 그리는 것(순위 배지는 HudState.position · totalCars에 사람만 센 값을 준다). 매 프레임 같은 객체를 고쳐 쓴다. */

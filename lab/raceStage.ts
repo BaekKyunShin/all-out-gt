@@ -51,6 +51,8 @@ export interface StageTag {
   x: number;
   y: number;
   d: number;
+  /** 카메라가 보는 쪽으로 내 차보다 앞선 거리(m, 뒤면 음수). */
+  f: number;
 }
 
 /** 화면에서 내 차가 차지하는 네모(0~1). 이름표가 여기에 닿으면 뗀다. */
@@ -143,6 +145,7 @@ export class RaceStage {
   private place: () => void = () => {};
   private lens: Shot | undefined;
   private readonly p = new Vector3();
+  private readonly look = new Vector3();
 
   constructor(racers: readonly Racer[], me: number, ai: number, code: string) {
     this.racers = racers;
@@ -302,12 +305,14 @@ export class RaceStage {
     this.rivals.update(0, { x: car.position.x, z: car.position.z, yaw: g.vehicle.yaw }, g.camera.position, dt);
     this.rivals.blurInto(g.blurBodies);
     this.tags = [];
+    const look = g.camera.getWorldDirection(this.look);
     for (const { runner, pose, body, spec: { dims }, distance } of this.rivals.cars) {
       if (!body.root?.visible) continue;
       const h = dims.height + 0.3;
       const p = this.p.set(pose.x + pose.nx * h, pose.y + pose.ny * h, pose.z + pose.nz * h);
       p.project(g.camera);
-      if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) this.tags.push({ i: runner, x: (p.x + 1) / 2, y: (1 - p.y) / 2, d: distance });
+      const f = (pose.x - car.position.x) * look.x + (pose.z - car.position.z) * look.z;
+      if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) this.tags.push({ i: runner, x: (p.x + 1) / 2, y: (1 - p.y) / 2, d: distance, f });
     }
     g.pipeline.motionBlur?.setBodies(g.blurBodies);
   }

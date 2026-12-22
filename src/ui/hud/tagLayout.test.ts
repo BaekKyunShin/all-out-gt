@@ -3,7 +3,7 @@ import type { ScreenBox } from './types';
 import { TAG_BACK, TAG_GAP, TAG_STEM, TagLayout, type Tag } from './tagLayout';
 
 /** 폭 100 · 높이 28px 이름표. 자리는 화면 한가운데에서 dx만큼 옆. */
-const tag = (distance: number, dx = 0, y = 400): Tag => ({ x: 900 + dx, y, distance, w: 100, h: 28, layer: 0, stem: 0, z: 0 });
+const tag = (distance: number, dx = 0, y = 400): Tag => ({ x: 900 + dx, y, distance, forward: distance, w: 100, h: 28, layer: 0, stem: 0, z: 0 });
 const layers = (tags: readonly Tag[]): number[] => tags.map((t) => t.layer);
 const box = (t: Tag): ScreenBox => ({ l: t.x - t.w / 2, r: t.x + t.w / 2, t: t.y - t.stem - t.h, b: t.y - t.stem });
 const apart = (a: ScreenBox, b: ScreenBox): number => Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b);
@@ -47,6 +47,36 @@ describe('어느 셋에 붙이나', () => {
     const tags = [{ ...tag(10), w: 0 }];
     place(tags);
     expect(layers(tags)).toEqual([0]);
+  });
+});
+
+describe('내 차보다 카메라 쪽으로 온 차', () => {
+  /** 내 차에서 본 앞뒤 거리(m, 뒤면 음수)를 차례로 지나며 붙어 있는지. */
+  const along = (path: readonly number[], all = false): number[] => {
+    const t = tag(5), layout = new TagLayout([t]);
+    return path.map((forward) => {
+      t.forward = forward;
+      layout.place(1, undefined, all);
+      return t.layer;
+    });
+  };
+
+  it('제쳐서 뒤로 보내면 떼고, 나란한 동안은 둔다', () => {
+    expect(along([4, 0, -1.9, -2.1, -20])).toEqual([1, 1, 1, 0, 0]);
+  });
+
+  it('추월당하면 옆에 오는 순간 다시 붙는다. 경계에서 깜빡이지 않게 1m 더 나와야 한다', () => {
+    expect(along([-8, -1.9, -1.1, -0.9, -1.9, 3])).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  it('카운트다운에도 같다', () => {
+    expect(along([0, -8], true)).toEqual([1, 0]);
+  });
+
+  it('세 자리를 차지하지 않는다: 그만큼 앞의 차에 붙인다', () => {
+    const behind = { ...tag(3), forward: -4 }, tags = [behind, tag(10, -300), tag(20, -100), tag(30, 100), tag(40, 300)];
+    place(tags);
+    expect(layers(tags)).toEqual([0, 1, 1, 1, 0]);
   });
 });
 

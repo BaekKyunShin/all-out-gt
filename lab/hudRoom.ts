@@ -340,7 +340,7 @@ const peopleOf = (runners: readonly Runner[]): Person[] => runners.filter((r): r
 
 /** 이 판의 사람들(HUD가 판 내내 읽는 객체). 자리와 차이는 pose가 채운다. */
 const racersOf = (runners: readonly Runner[]): RoomRacer[] =>
-  peopleOf(runners).map((r, i) => ({ id: i, name: r.who.nick, color: colorOf(r), rank: 0, gapMs: undefined, state: undefined, x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity }));
+  peopleOf(runners).map((r, i) => ({ id: i, name: r.who.nick, color: colorOf(r), rank: 0, gapMs: undefined, state: undefined, x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity, forward: 0 }));
 
 const nextFrame = (): Promise<number> => new Promise(requestAnimationFrame);
 
@@ -395,6 +395,7 @@ async function show(name: string, st: Scene): Promise<void> {
         gapMs: r.who === KYUN ? undefined : (Math.abs(r.at) / V) * 1000,
         state: r.state,
         ...spot(r.at),
+        forward: r.at,
         ...(t ? { tagX: px(t.x), tagY: py(t.y), distance: t.d } : { distance: Infinity }),
       });
     });

@@ -68,6 +68,7 @@ export class NameTags {
       const t = tags[i]!, r = racers[i]!;
       t.x = r.tagX;
       t.y = r.tagY;
+      t.forward = r.forward;
       // 나간 사람은 이 레이스에 없고, 내 인터넷이 끊기면 친구 차가 모두 사라진다
       t.distance = i === me || offline || r.state === 'left' ? Infinity : r.distance;
     }
@@ -118,7 +119,7 @@ export class NameTags {
       this.sizes.observe(plate);
       return {
         plate, note, color: r.color, ahead: new ClassSlot(el, 'is-ahead'), lost: new ClassSlot(el, 'is-lost'), on: new ClassSlot(el, 'is-on'), style: new AttrSlot(el, 'style'),
-        x: 0, y: 0, distance: Infinity, w: 0, h: 0, layer: 0, stem: 0, z: 0,
+        x: 0, y: 0, distance: Infinity, forward: 0, w: 0, h: 0, layer: 0, stem: 0, z: 0,
       };
     });
     this.layout = new TagLayout(this.tags);

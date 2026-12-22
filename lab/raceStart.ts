@@ -51,7 +51,7 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
   const dist = (s: number): number => ((((s - g.def.startS + L / 2) % L) + L) % L) - L / 2;
   let order: number[] = [];
   const race: RoomHudState & { racers: RoomRacer[] } = {
-    racers: cast.who.map((r, i) => ({ id: i, name: r.nick, color: paintOf(r).mark, rank: 0, gapMs: undefined, state: undefined, x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity })),
+    racers: cast.who.map((r, i) => ({ id: i, name: r.nick, color: paintOf(r).mark, rank: 0, gapMs: undefined, state: undefined, x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity, forward: 0 })),
     me: cast.me, order: [], car: undefined, grid: true, offline: false,
   };
   g.hud.update = (state: HudState, markers: readonly MinimapMarker[], dt: number) => {
@@ -77,7 +77,7 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
         rank: race.order.indexOf(i) + 1,
         gapMs: i === cast.me || !racing || c.d <= 0 || mine.d <= 0 ? undefined : (Math.abs(c.d - mine.d) / Math.max(8, behind.v.speed)) * 1000,
         x: c.v.x, z: c.v.z, yaw: c.v.yaw,
-        ...(tag ? { tagX: tag.x * innerWidth, tagY: tag.y * innerHeight, distance: tag.d } : { distance: Infinity }),
+        ...(tag ? { tagX: tag.x * innerWidth, tagY: tag.y * innerHeight, distance: tag.d, forward: tag.f } : { distance: Infinity }),
       });
     });
     const bots = cars.filter((c) => !c.racer).map((c): MinimapMarker => ({ x: c.v.x, z: c.v.z, yaw: c.v.yaw, kind: 'rival' }));

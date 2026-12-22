@@ -4,6 +4,13 @@ import type { ScreenBox } from './types';
 const TAGS = 3;
 /** 이보다(m) 멀면 떼어 점처럼 작은 차에 글자만 떠 있지 않게 한다. 가까운 쪽 한계는 없다: 바로 앞 차가 누군지가 가장 궁금하다. */
 const TAG_FAR = 120;
+/**
+ * 내 차보다 이만큼(m) 넘게 카메라 쪽으로 온 차는 뗀다. 지붕이 카메라 높이라 이름표가 내 차 너머 먼 배경에 떠, 앞에 있는 차처럼 읽힌다.
+ * 차 반 대쯤 뒤처진 데까지는 나란한 것으로 본다.
+ */
+const TAG_BEHIND = 2;
+/** 뗀 뒤에는 이만큼(m) 더 앞으로 나와야 다시 붙인다. 그래도 아직 나란한 자리라, 추월당하면 앞에 서기 전에 붙는다. */
+const BEHIND_HOLD = 1;
 /** 겹친 이름표는 이만큼까지만 쌓는다. */
 const TAG_LAYERS = 2;
 /** 이만큼(m) 넘게 가까워져야 더 가까운 차로 친다(나란히 달리는 두 차의 이름표가 번갈아 깜빡이지 않게). */
@@ -23,6 +30,8 @@ export interface Tag {
   x: number;
   y: number;
   distance: number;
+  /** 카메라가 보는 쪽으로 내 차보다 앞선 거리(m, 뒤면 음수). */
+  forward: number;
   /** 판의 크기(px). 아직 재지 못했으면 0이고, 그동안은 붙이지 않는다. */
   w: number;
   h: number;
@@ -48,16 +57,17 @@ export class TagLayout {
     this.near = tags.map((_, i) => i);
   }
 
-  /** u = 1u의 px, mine = 내 차 그림. all = 모두에게 붙이고 층도 내 차도 막지 않는다(서 있는 동안은 읽을 틈이 있다). */
+  /** u = 1u의 px, mine = 내 차 그림. all = 셋을 넘겨 모두에게 붙이고 층도 내 차도 막지 않는다(서 있는 동안은 읽을 틈이 있다). */
   place(u: number, mine: ScreenBox | undefined, all: boolean): void {
     const { tags, near, placed } = this;
     this.sort();
     placed.length = 0;
+    let seen = 0;
     for (let k = 0; k < near.length; k++) {
       const tag = tags[near[k]!]!;
       tag.z = near.length - k;
-      const seen = tag.distance <= TAG_FAR && tag.w > 0 && (all || k < TAGS);
-      if (seen && this.fit(tag, u, mine, all)) placed.push(tag);
+      const shown = tag.distance <= TAG_FAR && tag.w > 0 && tag.forward >= (tag.layer > 0 ? -TAG_BEHIND : BEHIND_HOLD - TAG_BEHIND);
+      if (shown && (seen++ < TAGS || all) && this.fit(tag, u, mine, all)) placed.push(tag);
       else tag.layer = 0;
     }
   }
