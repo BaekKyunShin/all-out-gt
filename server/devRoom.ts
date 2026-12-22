@@ -2,10 +2,10 @@ import { randomInt } from 'node:crypto';
 import { STATUS_CODES, type IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { readHello } from '../src/online/room/hello';
+import { readAddress } from '../src/online/room/address';
 import { BUDGET, RoomHost, type Arrival, type HostSocket } from '../src/online/room/roomHost';
 import type { RoomCore } from '../src/online/room/state';
-import { hashResumeToken, isRoomCode, newResumeToken, openTicket } from '../src/online/room/ticket';
+import { openTicket } from '../src/online/room/ticket';
 import type { RoomServer } from './rooms';
 
 /**
@@ -76,7 +76,7 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
     return room;
   };
 
-  /** 받은 소켓을 그 방에 앉힌다. 같은 틱에 듣기 시작해야 뒤따라온 첫 메시지를 잃지 않는다. */
+  /** 받은 소켓을 그 방에 앉힌다(코드가 비었으면 아무것도 저장하지 않을 방 — readAddress). 같은 틱에 듣기 시작해야 뒤따라온 첫 메시지를 잃지 않는다. */
   const seat = (ws: WebSocket, code: string, arrival: Arrival): void => {
     let room: DevRoom;
     const lane = (): Lane => {
@@ -115,12 +115,10 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
     },
     async upgrade(req, socket, head) {
       if (!origins.includes(req.headers.origin ?? '')) return refuse(socket, 403);
-      const query = new URLSearchParams(req.url!.split('?')[1]);
-      const claim = await claimOf(query, secret);
-      if (!claim) return refuse(socket, 400);
-      const resume = await newResumeToken();
+      const to = await readAddress(new URLSearchParams(req.url!.split('?')[1]), [secret], Date.now());
+      if (!to) return refuse(socket, 400);
       // 그사이 서버가 닫혔으면 ws가 503으로 끊는다
-      wss.handleUpgrade(req, socket, head, (ws) => seat(ws, claim.code, { pass: claim.pass, hello: readHello(query.get('hello') ?? ''), resume }));
+      wss.handleUpgrade(req, socket, head, (ws) => seat(ws, to.code, to.arrival));
     },
     close() {
       wss.close();
@@ -128,21 +126,6 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
       timers.close();
     },
   };
-}
-
-/**
- * 주소가 내민 것과 그 방의 코드. 꼴이 아니면 undefined. 열리지 않는 입장권은 꼴이 틀린 것이 아니다: 여기서 거절하면 브라우저는
- * 인터넷이 끊긴 줄 알고 되풀이하므로, 어느 방도 아닌 곳(빈 코드)에 앉혀 운전기가 까닭을 말하고 닫게 한다.
- */
-async function claimOf(query: URLSearchParams, secret: string): Promise<{ code: string; pass: Arrival['pass'] } | undefined> {
-  const raw = query.get('ticket');
-  if (raw !== null) {
-    const pass = await openTicket(raw, [secret], Date.now());
-    return { code: pass?.code ?? '', pass };
-  }
-  const code = query.get('code');
-  const hash = await hashResumeToken(query.get('resume') ?? '');
-  return isRoomCode(code) && hash !== undefined ? { code, pass: { hash } } : undefined;
 }
 
 function refuse(socket: Duplex, status: 400 | 403): void {

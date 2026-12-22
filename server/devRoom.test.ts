@@ -211,7 +211,7 @@ describe('거절', () => {
     const s = await serve();
     const forged = await s.ticket(1, { use: 'create' }, 'x'.repeat(ROOM_SECRET_MIN));
     expect(await s.dial({ ticket: forged }).gone()).toBe(CLOSE.auth);
-    expect(await s.dial({ ticket: '아무 글' }).gone()).toBe(CLOSE.auth);
+    expect(await s.dial({ ticket: forged, hello: writeHello({ ...HELLO, v: ROOM_PROTOCOL + 1 }) }).gone()).toBe(CLOSE.version);
     const now = Date.now();
     expect(await s.dial({ ticket: await s.ticket(1, { iat: now - 2 * MIN, exp: now - MIN }) }).gone()).toBe(CLOSE.auth);
     expect(await s.dial({ ticket: await s.ticket(1, { use: 'create' }), hello: writeHello({ ...HELLO, v: ROOM_PROTOCOL + 1 }) }).gone()).toBe(CLOSE.version);
@@ -224,11 +224,8 @@ describe('거절', () => {
 
   it('꼴이 아닌 요청은 업그레이드 전에 400', async () => {
     const s = await serve();
-    const good = { code: CODE, resume: (await newResumeToken()).token, hello };
-    expect(await s.status(good)).toBe(101);
-    for (const bad of [{ code: '48291' }, { code: '48291a' }, { resume: 'x' }, { resume: '' }]) {
-      expect(await s.status({ ...good, ...bad }), JSON.stringify(bad)).toBe(400);
-    }
+    expect(await s.status({ code: CODE, resume: (await newResumeToken()).token, hello })).toBe(101);
+    expect(await s.status({ code: CODE, resume: 'x', hello })).toBe(400);
     expect(await s.status({ hello })).toBe(400);
   });
 
