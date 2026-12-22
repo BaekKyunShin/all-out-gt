@@ -23,21 +23,30 @@ export const LINEUP = {
   minPaintDistance: 160,
 } as const;
 
-/**
- * 상대 차종: 플레이어와 같은 등급의 다른 차들. 안 겹치게 먼저 뽑고 모자랄 때만 반복한다(차종별 대수 차이는 한 대 이하).
- * 등급마다 차가 3~5종이라 상대가 많으면 같은 차종이 여러 대 나온다 — 구별은 드라이버·팀 색이 맡는다(rivalLineup).
- */
-export function rivalSpecs(player: CarSpec, count: number, seed: number): CarSpec[] {
+/** 차종을 시드로 뽑는다: 안 겹치게 먼저 뽑고 모자랄 때만 반복한다(차종별 대수 차이는 한 대 이하). */
+function drawSpecs(pool: readonly CarSpec[], count: number, seed: number): CarSpec[] {
   const rng = createRng(seed);
-  const pool = CARS.filter((c) => c.carClass === player.carClass && c.id !== player.id);
-  const list = pool.length ? pool : CARS.filter((c) => c.id !== player.id);
   const out: CarSpec[] = [];
-  const bag = [...list];
+  const bag = [...pool];
   for (let i = 0; i < count; i++) {
-    if (bag.length === 0) bag.push(...list);
+    if (bag.length === 0) bag.push(...pool);
     out.push(bag.splice(Math.floor(rng.next() * bag.length), 1)[0]!);
   }
   return out;
+}
+
+/**
+ * 상대로 나올 수 있는 차종: 플레이어와 같은 등급의 다른 차들.
+ * 등급마다 차가 3~5종이라 상대가 많으면 같은 차종이 여러 대 나온다 — 구별은 드라이버·팀 색이 맡는다(lineupFrom).
+ */
+function rivalPool(player: CarSpec): CarSpec[] {
+  const pool = CARS.filter((c) => c.carClass === player.carClass && c.id !== player.id);
+  return pool.length ? pool : CARS.filter((c) => c.id !== player.id);
+}
+
+/** 상대 차종(rivalPool에서 drawSpecs로). */
+export function rivalSpecs(player: CarSpec, count: number, seed: number): CarSpec[] {
+  return drawSpecs(rivalPool(player), count, seed);
 }
 
 /** 두 색(0xRRGGBB)이 눈에 얼마나 달라 보이는지(가중 RGB 거리, 0 = 같은 색 ~ 약 765 = 검정–흰색). */
@@ -64,12 +73,17 @@ function seatOf(driver: Driver): Seat {
   return { driver, team, color, paint: parseInt(color.slice(1), 16) };
 }
 
-/**
- * 상대 그리드: 차종(rivalSpecs 그대로)에 드라이버를 시드로 결정론적으로 붙인다. 드라이버·팀은 서로 겹치지 않고,
- * 같은 차종이 여러 대면 팀 색이 뚜렷이 다른 드라이버를 앉힌다. 같은 시드·같은 플레이어 차면 늘 같은 그리드다.
- */
+/** 상대 그리드: 플레이어 차에 맞춘 차종(rivalSpecs 그대로)에 드라이버를 붙인다. 같은 시드·같은 플레이어 차면 늘 같은 그리드다. */
 export function rivalLineup(player: CarSpec, count: number, seed: number): RivalEntry[] {
-  const specs = rivalSpecs(player, count, seed);
+  return lineupFrom(rivalPool(player), count, seed);
+}
+
+/**
+ * 차종 목록에서 뽑은 차에 드라이버를 시드로 결정론적으로 붙인다. 드라이버·팀은 서로 겹치지 않고,
+ * 같은 차종이 여러 대면 팀 색이 뚜렷이 다른 드라이버를 앉힌다. 앞에서부터 정하므로 대수를 바꿔도 앞 자리는 그대로다.
+ */
+export function lineupFrom(pool: readonly CarSpec[], count: number, seed: number): RivalEntry[] {
+  const specs = drawSpecs(pool, count, seed);
   // 차 고르기와 다른 난수열(차 고르는 순서를 건드리지 않는다).
   const rng = createRng(seed + 101);
   const order = DRIVERS.map(seatOf);
