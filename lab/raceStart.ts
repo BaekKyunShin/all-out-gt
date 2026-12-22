@@ -32,6 +32,33 @@ const LEAD = OVERTAKE.hysteresis;
 const PACE = [0.97, 0.99, 0.95, 1, 0.98, 0.93];
 const FRAME_MS = 1000 / 60;
 
+/**
+ * 화면의 시계도 손으로 민다: 한 장 찍는 데 실제로는 수백 ms가 걸려, 그대로 두면 1.7초짜리 알림이 영상에서 0.4초 만에 사라진다.
+ * CSS · WAAPI 움직임을 세워 두고 프레임마다 그만큼만 돌리며, performance.now()도 영상의 시각을 답한다. draw = 게임의 한 프레임.
+ */
+function handClock(draw: () => void): () => void {
+  let now = performance.now();
+  performance.now = () => now;
+  const held = new Set<Animation>();
+  return () => {
+    now += FRAME_MS;
+    for (const a of held) {
+      const at = Number(a.currentTime) + FRAME_MS;
+      if (a.playState !== 'paused') held.delete(a); // 화면이 스스로 껐다
+      else if (at < Number(a.effect!.getComputedTiming().endTime)) a.currentTime = at;
+      else a.finish();
+    }
+    draw();
+    for (const a of document.getAnimations()) {
+      if (held.has(a) || a.playState !== 'running') continue;
+      const at = a.currentTime ?? 0;
+      a.pause();
+      a.currentTime = at;
+      held.add(a);
+    }
+  };
+}
+
 export async function raceStart(name: string): Promise<{ step(): { phase: string; lights: number } }> {
   const cast = CASTS[name]!;
   const g = (window as unknown as { __apexGame: Loop }).__apexGame;
@@ -92,10 +119,10 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
 
   g.renderer.setAnimationLoop(null);
   let t = performance.now() + (hashString(name) % 7);
+  const step = handClock(() => g.frame((t += FRAME_MS)));
   return {
     step: () => {
-      t += FRAME_MS;
-      g.frame(t);
+      step();
       return { phase: g.session.phase, lights: g.session.lightsOn };
     },
   };
