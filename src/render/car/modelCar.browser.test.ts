@@ -1,11 +1,12 @@
 import { Box3, Vector3, type Material, type Mesh, type MeshPhysicalMaterial, type MeshStandardMaterial, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
+import { STOCK_PAINTS } from '../../data/stockPaints';
 import type { CarModel } from './buildCar';
 import { lensSide } from './carMaterials';
 import { LAMP_OFF } from './lampSide';
 import { CAR_MODEL_FITS } from './carModels';
-import { createAiCar, loadCarTemplate, loadModelCar } from './modelCar';
+import { createAiCar, loadCarTemplate, loadModelCar, type AiCarModel } from './modelCar';
 import { PATTERN } from './partsMaterial';
 import { isCaliper, preciseBox } from './wheelFit';
 
@@ -289,4 +290,23 @@ describe('뒤 램프(실린 차 모델 12종)', () => {
     },
     60_000,
   );
+});
+
+describe('createAiCar의 색', () => {
+  const car = specOf('ford-mustang-gt500');
+  const paintOf = (m: AiCarModel): string => m.paint.getHexString();
+
+  it('색을 고르지 않은 차는 그 차의 기본 색이고, 서 있는 채로 다시 칠할 수 있다', async () => {
+    const t = await loadCarTemplate(car, CAR_MODEL_FITS[car.id]!);
+    const stock = createAiCar(t, car), blue = createAiCar(t, car, 0x2366c4);
+    expect(paintOf(stock)).toBe(STOCK_PAINTS[car.id]!.toString(16).padStart(6, '0'));
+    expect(paintOf(blue)).toBe('2366c4');
+    blue.setPaint(0xff0000);
+    expect(paintOf(blue)).toBe('ff0000');
+    blue.setPaint(null);
+    expect(paintOf(blue)).toBe(paintOf(stock));
+    expect(paintOf(stock), '같은 원본을 쓰는 다른 차는 그대로다').toBe('004aa7');
+    stock.dispose();
+    blue.dispose();
+  });
 });

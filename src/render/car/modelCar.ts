@@ -19,6 +19,8 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Breather } from '../../core/breather';
+import { STOCK_PAINTS } from '../../data/stockPaints';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
@@ -61,7 +63,22 @@ export interface ModelFit {
   reflector?: string;
 }
 
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+/** 차 한 대를 손보는 일은 0.1초가 넘는다: 이만큼(ms) 일할 때마다 화면에 차례를 넘긴다(대기실에 친구가 들어오거나 차고에서 차를 넘길 때 멈칫하지 않게). */
+const SLICE_MS = 6;
+
+/** 메시를 하나씩, 화면에 차례를 넘기며 만든다: 911은 메시가 수백 개라 GLTFLoader가 한꺼번에 만들면 그것만으로 50ms다. */
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => {
+  const breather = new Breather(SLICE_MS);
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    name: 'one-mesh-at-a-time',
+    loadMesh(index) {
+      const mesh = last.then(() => breather.rest()).then(() => parser.loadMesh(index));
+      last = mesh.catch(() => undefined);
+      return mesh;
+    },
+  };
+});
 
 function forEachMaterial(root: Object3D, fn: (m: Material, mesh: Mesh) => void): void {
   root.traverse((o) => {
@@ -377,10 +394,22 @@ interface Rig {
   scale: number;
 }
 
+let decodesAside = false;
+/** 압축(meshopt)을 푸는 일을 일꾼 스레드로 넘긴다: 한 대에 30~70ms라 화면이 멈칫한다. 첫 차를 받을 때 한 번 켠다. */
+function decodeAside(): void {
+  if (decodesAside) return;
+  decodesAside = true;
+  MeshoptDecoder.useWorkers(1);
+}
+
 async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) => void): Promise<Rig> {
+  decodeAside();
   const gltf = await loader.loadAsync(fit.url, (e) => {
     if (e.lengthComputable) onProgress?.(e.loaded / e.total);
   });
+  // 모델을 푸는 일(GLTFLoader)이 이미 길었다
+  const breather = new Breather(SLICE_MS);
+  await breather.yield();
   const scene = gltf.scene;
   dropInvisible(scene);
   const root = new Group();
@@ -392,15 +421,19 @@ async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) 
   holder.updateMatrixWorld(true);
   // 바퀴 찾기: 이름이 주어지면 그 노드, 아니면 타이어 재질 메시 4개와 그 원통 안의 부품(림·디스크·캘리퍼)
   const rig = fit.wheels ? namedWheels(scene, fit.wheels, car.id) : autoWheels(holder, scene, fit.tire ? new RegExp(fit.tire, 'i') : /tire|tyre/i, car.id);
+  await breather.rest();
   const forward = fit.forward ?? rig.forward ?? frontFromWheels(rig.wheels);
   holder.rotation.y = forwardYaw(forward);
   holder.updateMatrixWorld(true);
   // 회전 뒤 좌표로 앞왼쪽·앞오른쪽·뒤왼쪽·뒤오른쪽 순서를 다시 정한다(+Z 앞, +X 왼쪽).
   const ordered = orderWheels(holder, rig.wheels);
 
+  await breather.rest();
   // 회전 뒤 경계상자(정점으로 잰 것: 바닥 = 타이어가 실제로 닿는 높이)와 축 위치로 크기·위치 맞추기
   const box = preciseBox([holder]);
+  await breather.rest();
   const wheelCenters = ordered.map((w) => groupCenter(holder, w.spin));
+  await breather.rest();
   const front = (wheelCenters[0]!.z + wheelCenters[1]!.z) / 2;
   const rear = (wheelCenters[2]!.z + wheelCenters[3]!.z) / 2;
   const f = bodyFrame(car, bodySpecFor(car));
@@ -805,7 +838,7 @@ function liteGeometry(mesh: Mesh, toGroup: Matrix4, ctx: BakeCtx): BufferGeometr
 }
 
 /** group 아래(skip 묶음 제외) 메시를 가벼운/가까운/공통 지오메트리로 나눠 굽는다. */
-function buildPartSet(group: Object3D, ctx: BakeCtx, skip: readonly Object3D[], unitsPerMeter: number): PartSet {
+async function buildPartSet(group: Object3D, ctx: BakeCtx, skip: readonly Object3D[], unitsPerMeter: number, breather: Breather): Promise<PartSet> {
   group.updateMatrixWorld(true);
   const toGroup = new Matrix4().copy(group.matrixWorld).invert();
   const meshes: Mesh[] = [];
@@ -821,6 +854,7 @@ function buildPartSet(group: Object3D, ctx: BakeCtx, skip: readonly Object3D[], 
   const full = new Map<string, { material: Material; kind: MaterialKind; geos: BufferGeometry[] }>();
   const kept = new Map<string, { material: Material; kind: MaterialKind; geos: BufferGeometry[] }>();
   for (const mesh of meshes) {
+    await breather.rest();
     const mat = mesh.material as Material;
     const kind = ctx.kinds.get(mat) ?? 'other';
     if (mat.transparent) {
@@ -834,6 +868,7 @@ function buildPartSet(group: Object3D, ctx: BakeCtx, skip: readonly Object3D[], 
     const lite = liteGeometry(mesh, toGroup, ctx);
     if (keepsTexture(mat, kind)) {
       textured.push(lite);
+      await breather.rest();
       const g = bakeMesh(mesh, toGroup);
       if (kind === 'lamp') {
         const v = new Vector3();
@@ -850,23 +885,24 @@ function buildPartSet(group: Object3D, ctx: BakeCtx, skip: readonly Object3D[], 
       full.set(key, b);
     } else untextured.push(lite);
   }
-  const merge = (geos: BufferGeometry[]): BufferGeometry | undefined => {
+  const merge = async (geos: BufferGeometry[]): Promise<BufferGeometry | undefined> => {
     if (geos.length === 0) return undefined;
+    await breather.rest();
     const m = geos.length === 1 ? geos[0]! : mergeGeometries(geos, false);
     if (m && geos.length > 1) for (const g of geos) g.dispose();
     m?.computeBoundingSphere();
     return m ?? undefined;
   };
-  const parts = (map: Map<string, { material: Material; kind: MaterialKind; geos: BufferGeometry[] }>): PartGeo[] => {
+  const parts = async (map: Map<string, { material: Material; kind: MaterialKind; geos: BufferGeometry[] }>): Promise<PartGeo[]> => {
     const out: PartGeo[] = [];
     for (const { material, kind, geos } of map.values()) {
-      const geometry = merge(geos);
+      const geometry = await merge(geos);
       if (geometry) out.push({ geometry, material, kind, castShadow: castsShadow(geometry, material, 1 / unitsPerMeter) });
     }
     return out;
   };
   const countU = untextured.reduce((s, g) => s + g.getAttribute('position').count, 0);
-  const lite = merge([...untextured, ...textured]);
+  const lite = await merge([...untextured, ...textured]);
   let liteU: BufferGeometry | undefined;
   if (lite && textured.length > 0 && countU > 0) {
     // 정점 버퍼는 lite와 같이 쓰고 앞부분(텍스처 없는 재질)만 그린다.
@@ -875,7 +911,7 @@ function buildPartSet(group: Object3D, ctx: BakeCtx, skip: readonly Object3D[], 
     liteU.setDrawRange(0, countU);
     liteU.boundingSphere = lite.boundingSphere;
   }
-  return { lite, liteU: textured.length > 0 ? liteU : lite, full: parts(full), kept: parts(kept), liteCastsShadow: true };
+  return { lite, liteU: textured.length > 0 ? liteU : lite, full: await parts(full), kept: await parts(kept), liteCastsShadow: true };
 }
 
 const templates = new Map<string, Promise<CarTemplate>>();
@@ -897,20 +933,23 @@ export function loadCarTemplate(car: CarSpec, fit: ModelFit): Promise<CarTemplat
 
 async function buildTemplate(car: CarSpec, fit: ModelFit): Promise<CarTemplate> {
   const rig = await loadRig(car, fit);
+  const breather = new Breather(SLICE_MS);
   const { root, body, pivots, spinners, placements } = rig;
   // 도장색은 차마다 유니폼(uPaint)으로 준다: 원본에는 흰색 표시만.
   const { kinds } = tuneModel(root, fit, rig, new Color(1, 1, 1));
+  await breather.rest();
   root.updateMatrixWorld(true);
   const lampSide = lampSideOf(root, kinds, rig);
   const toRoot = (g: Object3D) => new Matrix4().copy(root.matrixWorld).invert().multiply(g.matrixWorld);
-  const bodySet = buildPartSet(body, { kinds, toRoot: toRoot(body), lampSide }, pivots, 1);
-  const wheels = pivots.map((steer, i) => {
+  const bodySet = await buildPartSet(body, { kinds, toRoot: toRoot(body), lampSide }, pivots, 1, breather);
+  const wheels: CarTemplate['wheels'][number][] = [];
+  for (const [i, steer] of pivots.entries()) {
     const spin = spinners[i]!;
-    const spinSet = buildPartSet(spin, { kinds, toRoot: toRoot(spin), lampSide, wheelRadius: placements[i]!.radius }, [], 1);
-    const fixedSet = buildPartSet(steer, { kinds, toRoot: toRoot(steer), lampSide }, [spin], 1);
+    const spinSet = await buildPartSet(spin, { kinds, toRoot: toRoot(spin), lampSide, wheelRadius: placements[i]!.radius }, [], 1, breather);
+    const fixedSet = await buildPartSet(steer, { kinds, toRoot: toRoot(steer), lampSide }, [spin], 1, breather);
     fixedSet.liteCastsShadow = false;
-    return { position: steer.position.clone(), spin: spinSet, fixed: fixedSet };
-  });
+    wheels.push({ position: steer.position.clone(), spin: spinSet, fixed: fixedSet });
+  }
   // 원본 노드의 지오메트리는 다 구웠으니 버린다(재질·텍스처는 가까운 버전이 쓴다).
   root.traverse((o) => (o as Mesh).geometry?.dispose());
   return { id: car.id, body: bodySet, wheels, placements, zFront: rig.zFront, zRear: rig.zRear };
@@ -921,16 +960,22 @@ export interface AiCarModel extends CarModel {
   /** 가까운 버전(텍스처 재질)으로 그리는 중인가. */
   readonly near: boolean;
   setNear(near: boolean): void;
+  /** 지금 도장색. */
+  readonly paint: Color;
+  /** 다시 칠한다(null = 그 차의 기본 색). */
+  setPaint(paint: number | null): void;
 }
 
-/** 원본을 같이 쓰는 차 한 대: 도장색·불빛·램프 재질만 차마다 따로. */
-export function createAiCar(t: CarTemplate, car: CarSpec, paint: number): AiCarModel {
+/** 원본을 같이 쓰는 차 한 대: 도장색·불빛·램프 재질만 차마다 따로. 색을 주지 않으면 그 차의 기본 색이다. */
+export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null = null): AiCarModel {
   const root = new Group();
   root.name = `car:${car.id}:model`;
   const body = new Group();
   root.add(body);
   const lamp = createLampUniforms();
-  const parts = createPartsMaterial({ paint: { value: new Color(paint) }, lampHead: lamp.uLampHead, lampTail: lamp.uLampTail });
+  const stock = STOCK_PAINTS[car.id] ?? 0xffffff;
+  const color = new Color(paint ?? stock);
+  const parts = createPartsMaterial({ paint: { value: color }, lampHead: lamp.uLampHead, lampTail: lamp.uLampTail });
   const own: Material[] = [parts];
   const shared = new Set<Material>();
   const tail: MeshStandardMaterial[] = [];
@@ -1000,6 +1045,10 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number): AiCarM
       near = v;
       for (const o of nearOnly) o.visible = v;
       for (const o of liteOnly) o.visible = !v;
+    },
+    paint: color,
+    setPaint(next) {
+      color.set(next ?? stock);
     },
     updateWheels(spin, steer, drop) {
       for (let i = 0; i < 4; i++) {
