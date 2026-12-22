@@ -46,6 +46,12 @@ describe('재생 지연', () => {
     expect(600 - delay.playAt(600)).toBeCloseTo(32, 9);
   });
 
+  it('서버 시각을 모르는 동안(-Infinity) 물었어도, 알고 나면 제대로 낸다', () => {
+    const delay = new PlayoutDelay(10), fresh = new PlayoutDelay(10).playAt(500);
+    for (const now of [-Infinity, -Infinity, NaN]) delay.playAt(now);
+    expect(delay.playAt(500)).toBe(fresh);
+  });
+
   it('다시 물어도 같은 때를 낸다', () => {
     const delay = new PlayoutDelay(10);
     expect(delay.playAt(500)).toBe(delay.playAt(500));

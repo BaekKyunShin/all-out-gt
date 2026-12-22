@@ -91,10 +91,12 @@ describe('받은 자세 잇기', () => {
     expect([xAt(grid, -40), grid.fadeAt(-40), grid.distanceAt(-40)]).toEqual([-6, 1, -6]);
   });
 
-  it('틱이 아닌 값(NaN)을 한 번 물어도 다음 표본부터 제대로 보인다', () => {
-    const buffer = filled(line(0, 80));
-    buffer.poseAt(NaN, createGhostPose());
-    buffer.push(line(88, 160), 160);
+  it.each([NaN, -Infinity])('아직 시각을 몰라 %d틱을 물었어도 다음 표본부터 제대로 보인다', (unknown) => {
+    const buffer = new LivePoseBuffer();
+    for (const part of [line(0, 40), line(48, 80), line(88, 160)]) {
+      buffer.poseAt(unknown, createGhostPose());
+      buffer.push(part, 160);
+    }
     expect([xAt(buffer, 120), buffer.fadeAt(120)]).toEqual([60, 1]);
   });
 

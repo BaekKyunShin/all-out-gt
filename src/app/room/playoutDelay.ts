@@ -46,7 +46,7 @@ export class PlayoutDelay {
 
   /** 지금 그릴 틱. 프레임마다 부른다. */
   playAt(now: number): number {
-    const dt = Math.max(0, now - (this.asked ?? now));
+    const asked = this.asked ?? now, dt = now > asked ? now - asked : 0; // 시각을 모르는 동안(-Infinity)의 뺄셈은 NaN이다
     this.asked = now;
     this.delay += clamp((this.want - this.delay) * Math.min(1, dt / EASE), -SLEW * dt, SLEW * dt);
     return now - this.delay;
