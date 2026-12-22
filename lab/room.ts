@@ -572,7 +572,7 @@ function show(name: string, opts: ShowOptions = {}): void {
     for (const { nick, text } of [...st.chat].reverse()) {
       const p = h('p', nick ? 'rm-chat__line' : 'rm-chat__line is-room', log);
       if (nick) h('span', 'rm-chat__nick', p, nick);
-      h('span', '', p, text);
+      h('span', 'rm-chat__text', p, text);
     }
     const input = focusable(chat, `rm-chat__input${typing ? ' is-typing' : ''}${st.chat.length ? '' : ' is-empty'}`, '', act('chat'));
     input.setAttribute('aria-label', '채팅');

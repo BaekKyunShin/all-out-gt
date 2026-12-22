@@ -481,6 +481,8 @@
   flex: 1 1 0;
   flex-direction: column;
   justify-content: flex-end;
+  /* 본문 열보다 넓게(차 아래 빈 노면까지): 12자 닉네임도 말이 대개 한 줄에 든다(사용자 2026-12-22). */
+  width: max(620px, calc(860 * var(--u)));
   min-height: 0;
   margin-top: calc(24 * var(--u));
 }
@@ -501,12 +503,18 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-/* 이름은 흐리게, 말은 밝게 — 말이 시작하는 자리가 줄마다 달라도 말만 눈에 들어온다(사용자 2026-12-22). */
+/* 이름은 흐리게, 말은 밝게 — 말이 시작하는 자리가 줄마다 달라도 말만 눈에 들어온다(사용자 2026-12-22). 긴 말의 둘째 줄은 첫 줄의 말 아래에서 시작한다. */
 .rm-chat__line {
+  display: flex;
+  gap: calc(18 * var(--u));
   color: var(--paper);
+  text-shadow: 0 0 calc(10 * var(--u)) rgba(var(--ink-rgb), 0.9);
+}
+.rm-chat__text {
+  min-width: 0;
 }
 .rm-chat__nick {
-  margin-right: calc(18 * var(--u));
+  flex: none;
   font-weight: 600;
   color: var(--mute);
 }
