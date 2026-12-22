@@ -466,6 +466,55 @@ describe('상대 받기(getRival — 설계 3-1)', () => {
   });
 });
 
+describe('보이는 줄 = 받을 수 있는 줄(getBoard · getRival이 같은 SHOWN — 설계 3-1)', () => {
+  /**
+   * 그 선수 자리에서 랭킹 답의 닉네임(top ∪ above ∪ me)과 상대로 받을 수 있는 닉네임(모든 선수의 이름을 하나씩 물어 본다)이 같은 집합인가.
+   * 두 질의가 따로 고르면(예: 바로 위 규칙이 한쪽에만) 보이는데 못 받거나, 보이지 않는 줄을 받는다.
+   */
+  async function sameRows(names: readonly string[], playerId: number, label: string, carClass?: CarClass): Promise<void> {
+    const board = await getBoard(db, { ...CELL, carClass, playerId });
+    const shown = [...board.top, board.above, board.me].flatMap((r) => (r ? [r.nickname] : []));
+    const given: string[] = [];
+    for (const nickname of names) if (await getRival(db, { ...CELL, carClass, playerId, nickname })) given.push(nickname);
+    expect(new Set(given), label).toEqual(new Set(shown));
+  }
+  const names = (n: number, extra: readonly string[] = []) => [...Array.from({ length: n }, (_, i) => `선수${i}`), ...extra];
+  /** 묻는 자리(순위 = i+1) — 1위 · 10위 안 · 10위 · 11위 · 12위 · 13위 · 맨 아래. */
+  const SEATS = [0, 4, 9, 10, 11, 12, 14];
+
+  it('선수 15명 — 1위 · 10위 안 · 11위 · 12위 · 13위 이상 · 기록 없음', async () => {
+    const ids = await field(15);
+    const none = await player('기록없음');
+    for (const i of SEATS) await sameRows(names(15, ['기록없음']), ids[i]!, `${i + 1}위`);
+    await sameRows(names(15, ['기록없음']), none, '기록 없음');
+  });
+
+  it('등급 탭 — 그 탭 순위의 자리마다(다른 등급의 더 빠른 줄이 전체 순위를 밀어도)', async () => {
+    const ids = await field(15);
+    const fast = ['에스0', '에스1', '에스2'];
+    for (const [i, nickname] of fast.entries()) await put(await player(nickname), { lapMs: 69000 + i * 100, carId: 'mclaren-720s', carClass: 'S' });
+    const none = await player('기록없음');
+    const all = names(15, [...fast, '기록없음']);
+    for (const i of SEATS) {
+      await sameRows(all, ids[i]!, `A 탭 ${i + 1}위`, 'A');
+      await sameRows(all, ids[i]!, `S 탭(내 줄 없음) · A ${i + 1}위`, 'S');
+      await sameRows(all, ids[i]!, `전체 ${i + 4}위`);
+    }
+    await sameRows(all, none, '기록 없음 · A 탭', 'A');
+  });
+
+  it('내 줄과 바로 위 줄의 랩이 같으면 먼저 올린 사람이 위 — 그 줄은 받고, 같은 랩의 바로 아래 줄은 받지 않는다', async () => {
+    const ids = await field(13);
+    // 선수12(나중에 올림)를 선수11과 같은 랩으로: 선수11 12위 · 선수12 13위
+    await db.query(`UPDATE records SET lap_ms = 71100 WHERE player_id = $1`, [ids[12]]);
+    const board = await getBoard(db, { ...CELL, playerId: ids[12] });
+    expect(board.above).toMatchObject({ rank: 12, nickname: '선수11', lapMs: 71100 });
+    expect(board.me).toMatchObject({ rank: 13, nickname: '선수12', lapMs: 71100 });
+    await sameRows(names(13), ids[12]!, '같은 랩 · 나중에 올린 나(13위)');
+    await sameRows(names(13), ids[11]!, '같은 랩 · 먼저 올린 나(12위)');
+  });
+});
+
 describe('상대 받기 한도(readRival — 설계 3-3)', () => {
   const Q = { ...CELL, nickname: '가' };
 
