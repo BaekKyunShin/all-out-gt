@@ -5,10 +5,18 @@ import '../src/ui/kit/kit.css';
 import '../src/ui/menu/menu.css';
 import './leaderboard.css';
 import './room.css';
-import plateDay from './plates/room-day.jpg';
-import plateFull from './plates/room-sunset-full.jpg';
-import plateSolo from './plates/room-sunset-solo.jpg';
-import plateSunset from './plates/room-sunset.jpg';
+import plateAi from './plates/room-ai.jpg';
+import plateFull from './plates/room-full.jpg';
+import plateSolo from './plates/room-solo.jpg';
+import plateTrioAll from './plates/room-trio-all.jpg';
+import plateTrioClass from './plates/room-trio-class.jpg';
+import plateTrioGuest from './plates/room-trio-guest.jpg';
+import plateTrioLost from './plates/room-trio-lost.jpg';
+import plateTrioNight from './plates/room-trio-night.jpg';
+import plateTrioRain from './plates/room-trio-rain.jpg';
+import plateTrio from './plates/room-trio.jpg';
+import plateWait from './plates/room-wait.jpg';
+import TAGS from './plates/room-tags.json';
 import { CARS } from '../src/data/cars';
 import { carThumbUrl } from '../src/data/carThumbs';
 import { h, svg } from '../src/ui/kit/dom';
@@ -18,74 +26,257 @@ import { button, focusable, stagger } from '../src/ui/kit/parts';
 import { PromptBar, keycap, type Prompt } from '../src/ui/kit/promptBar';
 
 /*
- * 친구 방 대기실 시안 2차(설계 docs/plans/2026-12-22-friend-rooms-design.md 2-2절): 모든 상태를 가짜 데이터로.
+ * 친구 방 대기실 시안 3차(설계 docs/plans/2026-12-22-friend-rooms-design.md 2-2절): 모든 상태를 가짜 데이터로.
  * 화면 모양은 아직 이 폴더(room.css)에 있다 — 확정하면 src/ui/menu/screens/room.* 로 옮긴다.
- * 배경판(lab/plates/room-*.jpg): 실제 게임(높은 품질, 크레센트 베이 출발 직선)에서 UI를 걷고 차를 세워 찍은 장면. 방 사람들의 차가
- * 출발 줄에 나란히 선 모습을 흉내 낸다(scripts/docs/room-plates.mjs — 개발 서버에서 Game.startRace에 차 묶음을 넘기고, 멈춘 뒤 카메라와
- * 메뉴의 얕은 심도를 직접 놓는다). 차 위 이름표 자리는 그 스크립트가 찍어 준 화면 좌표를 배경판마다 박아 둔 것이다(TAGS).
+ * 배경판(lab/plates/room-*.jpg): 실제 게임에서 UI를 걷고 방 사람들의 차를 출발 자리에 세워 찍은 장면
+ * (scripts/docs/room-plates.mjs — 준비한 차만 전조등이 켜져 있다). 차 위 이름표 자리도 그 스크립트가 함께 내놓는다(room-tags.json).
  *
- * 주소: /lab/room.html                 방장 · 세 명(기본)
- *       ?state=host|alone|guest|full   방장 세 명 · 혼자 · 손님 · 여덟 명
- *       &tod=day|sunset                배경판(낮은 세 명 판만)
- *       &focus=start|car|setup|invite|chat|none   포커스(흰 판) 자리
+ * 주소: /lab/room.html                   상태 목록
+ *       ?state=<이름>                    상태 하나(이름은 목록에)
+ *       &focus=go|car|setup|invite|ai|chat|seat1…|none   포커스(흰 판) 자리
+ * 화면 안에서도 조금 움직인다: Enter로 고르면 이어지는 상태로 넘어간다(NEXT).
  */
 
-type SeatState = 'host' | 'ready' | 'idle' | 'garage' | 'loading' | 'lost';
+type SeatState = 'host' | 'ready' | 'idle' | 'garage' | 'loading' | 'lost' | 'racing' | 'ai';
 
 interface Seat {
   nick: string;
   carId: string;
-  wins: number;
   state: SeatState;
+  wins?: number;
   me?: boolean;
+  /** 달리는 중: 지금 랩(「2/2랩」). */
+  lap?: number;
 }
 
 /** 줄 끝 상태 칸. idle = 대기실에 있고 아직 준비하지 않음(말 없음 — 준비하면 줄이 켜진다). */
-const STATE_TEXT: Record<SeatState, string> = { host: '방장', ready: '준비', idle: '', garage: '차 고르는 중', loading: '불러오는 중', lost: '연결 끊김' };
-/** 켜진 줄(온 밝기): 방장 · 준비한 사람. 나머지는 닉네임 · 차가 흐리다. */
-const lit = (s: SeatState): boolean => s === 'host' || s === 'ready';
-/** 설정 한 줄: 기본값(등급 자유 · AI 없음)은 적지 않는다 — 정했을 때만 붙는다. */
-const SETUP = ['크레센트 베이 서킷', '2랩', '노을', '맑음'];
+const STATE_TEXT: Record<SeatState, string> = {
+  host: '방장',
+  ready: '준비 완료',
+  idle: '',
+  garage: '차 고르는 중',
+  loading: '불러오는 중',
+  lost: '연결 끊김',
+  racing: '',
+  ai: 'AI',
+};
+/** 켜진 줄(온 밝기): 방장 · 준비한 사람 · 달리는 사람. 나머지는 닉네임 · 차가 흐리다. */
+const lit = (s: SeatState): boolean => s === 'host' || s === 'ready' || s === 'racing';
+
+const LAPS = 2;
 const CODE = '482 913';
+const LINK = 'https://all-out-gt.vercel.app/?room=482913';
 
 const KYUN: Seat = { nick: 'Kyun', carId: 'lamborghini-aventador-svj', wins: 2, state: 'host' };
-const TURTLE: Seat = { nick: '달리는거북이', carId: 'porsche-911-gt3-rs', wins: 0, state: 'ready' };
+const TURTLE: Seat = { nick: '달리는거북이', carId: 'porsche-911-gt3-rs', state: 'ready' };
 const MINSU: Seat = { nick: '민수_02', carId: 'nissan-gtr-nismo', wins: 1, state: 'garage' };
+const ME_HOST: Seat = { ...KYUN, me: true };
+/** 방장 화면의 기본: 한 사람이 아직 차를 고르는 중. */
+const HOST_WAIT: readonly Seat[] = [ME_HOST, TURTLE, MINSU];
+const HOST_READY: readonly Seat[] = [ME_HOST, TURTLE, { ...MINSU, state: 'ready' }];
 
-type PlateName = 'trio' | 'solo' | 'full';
+const PLATES = {
+  trio: plateTrio,
+  'trio-all': plateTrioAll,
+  'trio-guest': plateTrioGuest,
+  'trio-night': plateTrioNight,
+  'trio-rain': plateTrioRain,
+  'trio-lost': plateTrioLost,
+  'trio-class': plateTrioClass,
+  solo: plateSolo,
+  wait: plateWait,
+  full: plateFull,
+  ai: plateAi,
+} as const;
+type PlateName = keyof typeof PLATES;
 
-/**
- * 차 위 이름표 자리(화면 %, [가로, 세로] — 차 지붕 조금 위). 배경판의 차 순서 = 자리 순서(내 차 · 911 · GT-R · …).
- * scripts/docs/room-plates.mjs가 배경판을 찍을 때 같이 내놓는 값이다(배경판을 다시 찍으면 여기도 바꾼다).
- */
-const TAGS: Record<PlateName, readonly (readonly [number, number])[]> = {
-  trio: [[54.5, 57.1], [70.6, 55.5], [85.2, 55.1]],
-  solo: [[66.5, 29.6]],
-  full: [[52.2, 59.8], [64.1, 58], [75.7, 57.3], [86.8, 57.8], [48.3, 52.5], [57.6, 52.2], [66.7, 51.5], [75.5, 51.4]],
-};
+interface ChatLine {
+  /** 없으면 방이 하는 말(「민수_02 님이 방장이 되었습니다」). */
+  nick?: string;
+  text: string;
+}
+const TALK: readonly ChatLine[] = [
+  { nick: '달리는거북이', text: '눈길 ㄱ?' },
+  { nick: '민수_02', text: '차 좀 고르고ㅋㅋ' },
+];
 
-const STATES = {
-  host: { seats: [{ ...KYUN, me: true }, TURTLE, MINSU], plate: 'trio', tags: [0, 1, 2] },
-  guest: { seats: [KYUN, { ...TURTLE, me: true, state: 'idle' }, { ...MINSU, state: 'ready' }], plate: 'trio', tags: [0, 1, 2] },
-  alone: { seats: [{ ...KYUN, me: true, wins: 0 }], plate: 'solo', tags: [0] },
-  full: {
-    seats: [
-      { ...KYUN, me: true },
-      TURTLE,
-      { ...MINSU, state: 'ready' },
-      { nick: '새벽질주', carId: 'mclaren-720s', wins: 3, state: 'ready' },
-      { nick: '한밤중고속도로드리프트왕', carId: 'ferrari-812-competizione', wins: 0, state: 'ready' },
-      { nick: '코너킹', carId: 'bmw-m4-csl', wins: 0, state: 'loading' },
-      { nick: 'NightOwl', carId: 'mercedes-amg-gt-black-series', wins: 1, state: 'ready' },
-      { nick: '바다바람', carId: 'mazda-rx7', wins: 0, state: 'garage' },
-    ],
-    plate: 'full',
-    // 여덟 명: 이름표는 내 차와 다른 두 대만(화면이 글자로 덮이지 않게).
-    tags: [0, 1, 2],
+/** 주 행동 버튼. band = 빨간 띠가 켜져 있다(지금 누르면 되는 일). */
+interface Go {
+  label: string;
+  /** 버튼 안의 조용한 작은 글(「1명 기다리는 중」). */
+  sub?: string;
+  band?: boolean;
+  check?: boolean;
+  busy?: boolean;
+  /** 받는 중(0~1): 버튼 바닥에 막대가 찬다. */
+  progress?: number;
+}
+
+interface View {
+  what: string;
+  seats: readonly Seat[];
+  plate: PlateName;
+  /** 이름표를 다는 차(자리 번호). 네 명까지는 모두, 다섯부터는 내 차와 방금 바뀐 차만. */
+  tags?: readonly number[];
+  tod?: 'day' | 'sunset' | 'night';
+  weather?: 'clear' | 'rain';
+  setup?: readonly string[];
+  go: Go;
+  chat?: readonly ChatLine[];
+  /** 채팅 칸에 치고 있는 글. */
+  typing?: string;
+  focus?: string;
+  /** 한 번 눌러 둔 줄(자리 번호) — 한 번 더 누르면 내보낸다. */
+  armed?: number;
+  /** Esc를 한 번 눌렀다. */
+  leaving?: boolean;
+  /** 버튼 위 한 줄(끊김 · 복사 실패). */
+  note?: string;
+  /** 내 연결이 끊겼다: 목록은 흐려지고 방을 바꾸는 행동은 걷힌다. */
+  offline?: boolean;
+  /** 복사 실패: 링크를 선택해 둔다. */
+  link?: boolean;
+}
+
+const SETUP_DRY = ['크레센트 베이 서킷', `${LAPS}랩`, '노을', '맑음'];
+const START_WAIT: Go = { label: '출발', sub: '1명 기다리는 중' };
+const START: Go = { label: '출발', band: true };
+const READY: Go = { label: '준비', band: true };
+const COPY: Go = { label: '초대 링크 복사', band: true };
+
+const ai = (nick: string, carId: string): Seat => ({ nick, carId, state: 'ai' });
+
+const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
+  {
+    title: '방장',
+    states: {
+      host: { what: '세 명 · 한 사람이 차를 고르는 중(기본)', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK },
+      hostSkip: { what: '「출발」을 한 번 눌렀다 — 한 번 더 누르면 빼고 출발', seats: HOST_WAIT, plate: 'trio', go: { label: '민수_02 빼고 출발', band: true }, chat: TALK },
+      hostReady: { what: '모두 준비 완료', seats: HOST_READY, plate: 'trio-all', go: START, chat: [...TALK, { nick: '민수_02', text: 'ㄱㄱ' }] },
+      hostNight: { what: '같은 화면 · 밤', seats: HOST_WAIT, plate: 'trio-night', tod: 'night', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '밤', '맑음'], go: START_WAIT, chat: TALK },
+      hostRain: { what: '같은 화면 · 낮 · 비', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: TALK },
+      kick: { what: '남의 줄에 포커스', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK, focus: 'seat2' },
+      kickAgain: { what: '한 번 눌렀다 — 한 번 더 누르면 내보낸다', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK, focus: 'seat2', armed: 2 },
+    },
   },
-} as const satisfies Record<string, { seats: readonly Seat[]; plate: PlateName; tags: readonly number[] }>;
+  {
+    title: '손님',
+    states: {
+      guest: { what: '들어왔다 — 준비 전', seats: [KYUN, { ...TURTLE, me: true, state: 'idle' }, { ...MINSU, state: 'ready' }], plate: 'trio-guest', go: READY, chat: TALK.slice(1) },
+      guestReady: { what: '준비 완료 — 버튼은 「준비 취소」', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '준비 취소' }, chat: TALK.slice(1) },
+      loading: { what: '트랙과 차를 받는 중', seats: [KYUN, { ...TURTLE, me: true, state: 'loading' }, { ...MINSU, state: 'ready' }], plate: 'trio-guest', go: { label: '불러오는 중 62%', progress: 0.62 }, chat: TALK.slice(1) },
+      racing: {
+        what: '레이스 중에 들어왔다 — 준비를 미리 눌러 둘 수 있다',
+        seats: [
+          { ...KYUN, state: 'racing', lap: 2 },
+          { ...TURTLE, state: 'racing', lap: 1 },
+          { ...MINSU, me: true, wins: 0, state: 'idle' },
+        ],
+        plate: 'wait',
+        tags: [2],
+        go: { ...READY, sub: '다음 판부터' },
+        chat: [],
+      },
+    },
+  },
+  {
+    title: '혼자',
+    states: {
+      alone: { what: '방을 막 만들었다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: COPY },
+      aloneCopied: { what: '초대 링크를 복사했다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: { label: '복사했습니다', band: true, check: true } },
+      aloneCopyFail: { what: '복사 실패 — 링크를 선택해 둔다', seats: [{ ...ME_HOST, wins: 0 }], plate: 'solo', go: COPY, note: '복사하지 못했습니다. Ctrl+C를 눌러 주세요', link: true },
+    },
+  },
+  {
+    title: '여럿 · AI · 등급',
+    states: {
+      full: {
+        what: '여덟 명 — 12자 닉네임 · 등급 섞임',
+        seats: [
+          ME_HOST,
+          TURTLE,
+          { ...MINSU, state: 'ready' },
+          { nick: '새벽질주', carId: 'mclaren-720s', wins: 3, state: 'ready' },
+          { nick: '한밤중고속도로드리프트왕', carId: 'audi-r8-v10', wins: 1, state: 'ready' },
+          { nick: '코너킹', carId: 'bmw-m4-csl', state: 'loading' },
+          { nick: 'NightOwl', carId: 'porsche-taycan-turbo-gt', wins: 1, state: 'ready' },
+          { nick: '바다바람', carId: 'mazda-rx7', state: 'garage' },
+        ],
+        plate: 'full',
+        tags: [0, 3],
+        go: { label: '출발', sub: '2명 기다리는 중' },
+        chat: [...TALK, { nick: '한밤중고속도로드리프트왕', text: '다들 세팅 끝났어요? 저는 레이싱 라인 켜고 달릴게요 이번 판은 진짜 이깁니다 두고 보세요' }],
+      },
+      ai: {
+        what: '사람 둘 + AI 다섯',
+        seats: [
+          ME_HOST,
+          TURTLE,
+          ai('Elias Halden', 'mclaren-720s'),
+          ai('Camille Wren', 'mercedes-amg-gt-black-series'),
+          ai('Ines Quevara', 'bugatti-chiron-super-sport'),
+          ai('Mina Tarsik', 'ferrari-812-competizione'),
+          ai('Owen Fairlight', 'mercedes-amg-gt-black-series'),
+        ],
+        plate: 'ai',
+        tags: [0, 1],
+        go: START,
+        chat: TALK.slice(0, 1),
+      },
+      aiAdd: { what: '「AI 차 추가」에 포커스 — 설명이 옆에 뜬다', seats: HOST_READY, plate: 'trio-all', go: START, chat: TALK, focus: 'ai' },
+      class: {
+        what: '방장이 등급을 정했다 — 설정 줄에 「S 등급 차만」, 등급 칩은 없다',
+        seats: [ME_HOST, { ...TURTLE, carId: 'mclaren-720s' }, { ...MINSU, carId: 'mercedes-amg-gt-black-series', state: 'ready' }],
+        plate: 'trio-class',
+        setup: [...SETUP_DRY, 'S 등급 차만'],
+        go: START,
+        chat: TALK,
+      },
+    },
+  },
+  {
+    title: '채팅 · 나가기 · 끊김',
+    states: {
+      chat: {
+        what: '채팅 치는 중',
+        seats: HOST_WAIT,
+        plate: 'trio',
+        go: START_WAIT,
+        chat: [...TALK, { nick: 'Kyun', text: '비 오는 밤으로 갈까' }, { nick: '달리는거북이', text: '오 좋지' }],
+        typing: '설정 바꿨어 확인해 봐',
+        focus: 'chat',
+      },
+      leave: { what: 'Esc를 한 번 눌렀다', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK, leaving: true },
+      lost: {
+        what: '방장이 끊겼다 — 줄에 「연결 끊김」, 다음 사람이 방장',
+        seats: [
+          { ...KYUN, state: 'lost' },
+          TURTLE,
+          { ...MINSU, me: true, state: 'host' },
+        ],
+        plate: 'trio-lost',
+        go: START_WAIT,
+        chat: [...TALK, { text: '민수_02 님이 방장이 되었습니다' }],
+      },
+      offline: { what: '내 연결이 끊겼다 — 다시 잇는 중', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결하는 중', busy: true }, note: '연결이 끊겼습니다', offline: true, chat: [] },
+      offlineFail: { what: '다시 잇지 못했다', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결', band: true }, note: '다시 연결하지 못했습니다', offline: true, chat: [] },
+    },
+  },
+];
+const STATES = new Map(SECTIONS.flatMap((s) => Object.entries(s.states)));
 
-type StateName = keyof typeof STATES;
+/** Enter로 이어지는 상태: 〈상태〉.〈누른 것〉 → 상태. */
+const NEXT: Record<string, string> = {
+  'host.go': 'hostSkip',
+  'host.seat2': 'kickAgain',
+  'kick.seat2': 'kickAgain',
+  'guest.go': 'guestReady',
+  'guestReady.go': 'guest',
+  'alone.go': 'aloneCopied',
+  'offlineFail.go': 'offline',
+  'hostReady.ai': 'ai',
+  'aiAdd.ai': 'ai',
+};
 
 const params = new URLSearchParams(location.search);
 const uiRoot = document.querySelector<HTMLElement>('#ui-root')!;
@@ -97,74 +288,122 @@ function check(parent: Element): void {
   svg('path', { d: 'M3 8.5 6.5 12 13 4.5', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, mark);
 }
 
-/** 자리 한 줄: [닉네임 · 우승] [차 · 등급 칩] [상태]. 등급 칩은 방 안의 등급이 섞였을 때만(mixed). */
-function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolean }): HTMLElement {
+/** 숫자와 말이 섞인 짧은 글: 숫자만 숫자 글꼴로(「우승 2번」 · 「2/2랩」). */
+function mixedNum(parent: Element, before: string, num: string, after: string): void {
+  if (before) h('span', '', parent, before);
+  h('span', 'k-num', parent, num);
+  h('span', '', parent, after);
+}
+
+/**
+ * 자리 한 줄: [닉네임 · 우승 n번] [차 · 등급 칩] [상태]. 등급 칩은 방 안의 등급이 섞였을 때만(mixed).
+ * act = 방장이 이 줄에 할 수 있는 일(남은 사람 「내보내기」 · AI 「빼기」). 있으면 줄이 포커스를 받고, 그때 상태 자리에 칩이 나온다.
+ */
+function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolean; act?: string; armed?: boolean; onAct?: () => void }): HTMLElement {
   const car = CAR.get(s.carId)!;
-  const row = h('div', `rm-seat${s.me ? ' is-me' : ''}${lit(s.state) ? '' : ' is-dim'}`, parent);
-  row.setAttribute('role', 'listitem');
+  const cls = `rm-seat${s.me ? ' is-me' : ''}${s.state === 'ai' ? ' is-ai' : ''}${lit(s.state) ? '' : ' is-dim'}${opts.armed ? ' is-armed' : ''}`;
+  const item = h('div', 'rm-seats__item', parent);
+  item.setAttribute('role', 'listitem');
+  const row = opts.act ? focusable(item, cls, '', opts.onAct ?? (() => {})) : h('div', cls, item);
+  if (opts.act) row.setAttribute('aria-label', `${s.nick} ${opts.act}`);
+
   const who = h('span', 'rm-seat__who', row);
   h('span', 'rm-seat__nick', who, s.nick);
-  if (s.wins > 0) {
-    const wins = h('span', 'rm-seat__wins', who);
-    h('span', '', wins, '우승');
-    h('span', 'k-num', wins, String(s.wins));
-  }
+  if (s.wins) mixedNum(h('span', 'rm-seat__wins', who), '우승', String(s.wins), '번');
+
   const ride = h('span', 'rm-seat__ride', row);
   const thumb = h('img', 'rm-seat__car', ride);
   thumb.src = carThumbUrl(s.carId);
   thumb.alt = car.shortName;
   if (opts.mixed) h('span', 'rm-cls', ride, car.carClass);
-  // 혼자면 「방장」도 뺀다(나밖에 없다).
+
   const st = h('span', `rm-seat__state is-${s.state}`, row);
-  if (!opts.alone) {
+  if (s.lap) mixedNum(st, '', `${s.lap}/${LAPS}`, '랩');
+  else if (!opts.alone) {
+    // 혼자면 「방장」도 뺀다(나밖에 없다).
     if (s.state === 'ready') check(st);
     h('span', '', st, STATE_TEXT[s.state]);
   }
-  return row;
+  if (opts.act) {
+    const chip = h('span', 'rm-seat__act', row);
+    chip.setAttribute('aria-hidden', 'true');
+    if (opts.armed) h('span', '', chip, '한 번 더 누르면 내보냅니다');
+    else {
+      keycap(chip, 'Enter');
+      h('span', '', chip, opts.act);
+    }
+  }
+  return item;
 }
 
 /** 방 코드: 이름표 + 숫자(숫자 글꼴, 세 자리씩). */
-function codeTag(parent: Element, cls = ''): HTMLElement {
+function codeTag(parent: Element, label = '코드', cls = ''): HTMLElement {
   const el = h('span', `rm-code ${cls}`.trim(), parent);
-  h('span', 'rm-code__k', el, '코드');
+  h('span', 'rm-code__k', el, label);
   h('span', 'rm-code__v k-num', el, CODE);
   return el;
 }
 
-/** 차 위 이름표: 판 없이 「닉네임 ✓」만. 준비 전이면 흐리다. */
-function nameTag(parent: Element, s: Seat, at: readonly [number, number]): void {
-  const tag = h('div', `rm-tag${lit(s.state) ? '' : ' is-dim'}${s.me ? ' is-me' : ''}`, parent);
-  tag.style.left = `${at[0]}%`;
-  tag.style.top = `${at[1]}%`;
+/** 목록 끝에 더하는 줄(「＋ 초대 링크 복사」 · 「＋ AI 차 추가」). */
+function addRow(parent: Element, label: string, onClick: () => void): { row: HTMLElement; btn: HTMLButtonElement } {
+  const row = h('div', 'rm-add', parent);
+  const btn = focusable(row, 'rm-add__btn', '', onClick);
+  const plus = svg('svg', { viewBox: '0 0 16 16', class: 'rm-plus', 'aria-hidden': 'true' }, btn);
+  svg('path', { d: 'M8 2.5v11M2.5 8h11', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, plus);
+  h('span', '', btn, label);
+  return { row, btn };
+}
+
+/**
+ * 차에 붙는 이름표: 판 없이 「닉네임 ✓」만. 준비 전이면 흐리다. 지붕 위가 자리지만, 뒤에 다른 차가 서 있으면(under) 뒤차의 이름처럼 보인다 →
+ * 앞 범퍼 아래 노면에 놓는다.
+ */
+function nameTag(parent: Element, s: Seat, box: readonly number[], under: boolean): void {
+  const tag = h('div', `rm-tag${lit(s.state) ? '' : ' is-dim'}${under ? ' is-under' : ''}`, parent);
+  tag.style.left = `${box[0]}%`;
+  tag.style.top = `${under ? box[2]! + 0.9 : box[1]! - 1.1}%`;
   h('span', '', tag, s.nick);
   if (s.state === 'ready') check(tag);
 }
 
-function show(name: StateName): void {
-  const tod = params.get('tod') === 'day' ? 'day' : 'sunset';
-  const st = STATES[name];
-  const seats: readonly Seat[] = st.seats;
-  plate.src = st.plate === 'solo' ? plateSolo : st.plate === 'full' ? plateFull : tod === 'day' ? plateDay : plateSunset;
+let stop: AbortController | null = null;
+
+function show(name: string): void {
+  const st = STATES.get(name)!;
+  stop?.abort();
+  stop = new AbortController();
+  uiRoot.replaceChildren();
+  document.title = `${name} — Room Lab`;
+  plate.src = PLATES[st.plate];
+  const seats = st.seats;
 
   const root = h('div', 'mn k-root', uiRoot);
   root.dataset.screen = 'room';
-  root.dataset.tod = tod;
-  root.dataset.weather = 'clear';
-  const view = h('section', 'mn-screen mn-screen--room', root);
+  root.dataset.tod = st.tod ?? 'sunset';
+  root.dataset.weather = st.weather ?? 'clear';
+  const view = h('section', `mn-screen mn-screen--room${st.offline ? ' is-offline' : ''}`, root);
   const bar = new PromptBar(root, 'mn-bar');
   const focus = new FocusScope(root);
+  const act = (what: string) => (): void => {
+    const next = NEXT[`${name}.${what}`];
+    if (!next) return;
+    history.replaceState(null, '', `?state=${next}`);
+    params.delete('focus');
+    show(next);
+  };
 
+  // 배경판과 같은 덮기(4:3 판을 화면 폭에 맞추고 위아래를 자른다) 위의 좌표.
   const tags = h('div', 'rm-tags', view);
   tags.setAttribute('aria-hidden', 'true');
-  for (const i of st.tags) {
-    const at = TAGS[st.plate][i];
-    const seat = seats[i];
-    if (at && seat) nameTag(tags, seat, at);
-  }
+  const boxes: readonly (readonly number[])[] = TAGS[st.plate];
+  (st.tags ?? seats.map((_, i) => i)).forEach((seat) => {
+    const box = st.plate === 'wait' ? boxes[0] : boxes[seat];
+    if (box) nameTag(tags, seats[seat]!, box, seats.length > 4);
+  });
 
   h('h1', 'k-title mn-head k-enter', view, '친구와 레이스');
   const setup = h('p', 'rm-setup k-enter', view);
-  SETUP.forEach((t, i) => {
+  (st.setup ?? SETUP_DRY).forEach((t, i) => {
     if (i > 0) h('span', 'rm-setup__dot', setup, '·');
     h('span', '', setup, t);
   });
@@ -172,70 +411,82 @@ function show(name: StateName): void {
   const me = seats.find((s) => s.me)!;
   const host = me.state === 'host';
   const alone = seats.length === 1;
-  const others = seats.filter((s) => !s.me);
-  const waiting = others.filter((s) => s.state !== 'ready').length;
   const mixed = new Set(seats.map((s) => CAR.get(s.carId)!.carClass)).size > 1;
   const targets: Record<string, HTMLElement | undefined> = {};
 
-  const body = h('div', 'rm-body', view);
-  const list = h('div', 'rm-seats', body);
+  const col = h('div', 'rm-col', view);
+  const body = h('div', 'rm-body', col);
+  const list = h('div', `rm-seats${alone ? ' is-alone' : ''}`, body);
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', '방에 있는 사람');
-  for (const s of seats) seatRow(list, s, { mixed, alone }).classList.add('k-enter');
+  seats.forEach((s, i) => {
+    const can = host && !s.me && s.state !== 'lost' ? (s.state === 'ai' ? '빼기' : '내보내기') : undefined;
+    const item = seatRow(list, s, { mixed, alone, act: can, armed: st.armed === i, onAct: act(`seat${i}`) });
+    item.classList.add('k-enter');
+    if (can) targets[`seat${i}`] = item.querySelector<HTMLElement>('.k-f')!;
+  });
 
+  const people = seats.filter((s) => s.state !== 'ai').length;
   if (alone) {
     // 혼자: 코드가 가장 크다(말로 불러 줄 것). 초대 링크 복사는 아래 주 행동 버튼.
-    const invite = h('div', 'rm-invite rm-invite--big k-enter', body);
-    codeTag(invite, 'rm-code--big');
-  } else if (seats.length < 8) {
-    const invite = h('div', 'rm-invite k-enter', body);
-    const b = focusable(invite, 'rm-invite__copy', '', () => {});
-    h('span', 'rm-invite__plus', b, '+');
-    h('span', '', b, '초대 링크 복사');
-    targets.invite = b;
-    codeTag(invite);
+    codeTag(h('div', 'rm-invite k-enter', body), '초대 코드', 'rm-code--big');
+  } else if (!st.offline) {
+    if (people < 8) {
+      const { row, btn } = addRow(body, '초대 링크 복사', act('invite'));
+      row.classList.add('k-enter');
+      targets.invite = btn;
+      codeTag(row);
+    }
+    if (host && seats.length < 8) {
+      const { row, btn } = addRow(body, 'AI 차 추가', act('ai'));
+      row.classList.add('k-enter');
+      targets.ai = btn;
+      h('span', 'rm-add__hint', row, '컴퓨터가 운전하는 차입니다. 친구 차와 달리 부딪힙니다');
+    }
+  }
+
+  if (st.note) {
+    const note = h('p', 'rm-note k-enter', body, st.note);
+    note.setAttribute('role', 'status');
+    if (st.link) {
+      const url = h('span', 'rm-link', body, LINK);
+      getSelection()?.selectAllChildren(url);
+    }
   }
 
   // 주 행동: 세 상태 모두 같은 자리 · 같은 크기(혼자 = 초대 링크 복사 · 방장 = 출발 · 손님 = 준비).
   const actions = h('div', 'rm-actions k-enter', body);
-  const go = button(actions, '', () => {}, 'go');
+  const go = button(actions, '', act('go'), 'go');
   go.classList.add('rm-go');
-  if (alone) {
-    h('span', '', go, '초대 링크 복사');
-    targets.invite = go;
-  } else if (host) {
-    h('span', '', go, '출발');
-    if (waiting > 0) {
-      // 아직 다 준비하지 않음: 빨간 띠가 꺼져 있고, 몇 명을 기다리는지 조용히 적는다.
-      go.classList.add('is-wait');
-      h('span', 'rm-go__sub', go, `${waiting}명 기다리는 중`);
-    }
-  } else {
-    h('span', '', go, '준비');
+  go.classList.toggle('is-quiet', !st.go.band);
+  go.classList.toggle('is-busy', !!st.go.busy);
+  if (st.go.check) check(go);
+  h('span', 'rm-go__label', go, st.go.label);
+  if (st.go.sub) h('span', 'rm-go__sub', go, st.go.sub);
+  if (st.go.progress !== undefined) h('span', 'rm-go__fill', go).style.setProperty('--p', String(st.go.progress));
+  targets.go = go;
+  if (!st.offline) {
+    targets.car = button(actions, '차 바꾸기', act('car'));
+    if (host) targets.setup = button(actions, '레이스 설정', act('setup'));
   }
-  targets.start = go;
-  targets.car = button(actions, '차 바꾸기', () => {});
-  if (host) targets.setup = button(actions, '레이스 설정', () => {});
 
-  const key = params.get('focus');
-  const typing = key === 'chat' && !alone;
-
-  if (!alone) {
-    // 채팅: 왼쪽 열 아래(조작 안내 줄 바로 위), 상자 없이 맨 글자. 새 말이 아래에 붙고 위로 쌓인다.
-    const chat = h('aside', 'rm-chat k-enter', view);
+  const typing = st.typing !== undefined;
+  if (st.chat && !st.offline) {
+    // 채팅: 왼쪽 열 아래(조작 안내 줄 바로 위), 상자 없이 맨 글자. 새 말이 아래에 붙고, 자리가 모자라면 오래된 말부터 통째로 빠진다.
+    const chat = h('aside', 'rm-chat k-enter', col);
     chat.setAttribute('aria-label', '채팅');
     const log = h('div', 'rm-chat__log', chat);
-    const line = (nick: string, text: string): void => {
-      const p = h('p', 'rm-chat__line', log);
-      h('span', 'rm-chat__nick', p, nick);
+    for (const { nick, text } of [...st.chat].reverse()) {
+      const p = h('p', nick ? 'rm-chat__line' : 'rm-chat__line is-room', log);
+      if (nick) h('span', 'rm-chat__nick', p, nick);
       h('span', '', p, text);
-    };
-    line('달리는거북이', '눈길 ㄱ?');
-    line('민수_02', '차 좀 고르고ㅋㅋ');
-    const input = focusable(chat, 'rm-chat__input', '', () => {});
+    }
+    const input = focusable(chat, `rm-chat__input${typing ? ' is-typing' : ''}`, '', act('chat'));
     input.setAttribute('aria-label', '채팅');
-    if (typing) h('span', 'rm-caret', input);
-    else {
+    if (typing) {
+      h('span', '', input, st.typing);
+      h('span', 'rm-caret', input);
+    } else {
       keycap(input, 'T');
       h('span', '', input, '채팅');
     }
@@ -248,35 +499,63 @@ function show(name: StateName): void {
         { keys: ['Enter'], label: '보내기' },
         { keys: ['Esc'], label: '닫기' },
       ]
-    : [
-        { keys: ['↑', '↓'], label: '항목' },
-        { keys: ['Enter'], label: '선택' },
-        { keys: ['Esc'], label: '나가기' },
-      ];
+    : st.leaving
+      ? [{ keys: ['Esc'], label: '한 번 더 누르면 방에서 나갑니다' }]
+      : [
+          { keys: ['↑', '↓'], label: '항목' },
+          { keys: ['Enter'], label: '선택' },
+          { keys: ['Esc'], label: '나가기' },
+        ];
   bar.set(prompts);
+  bar.el.classList.toggle('is-asking', !!st.leaving);
   stagger(view);
 
-  const first = key === 'none' ? false : ((key ? targets[key] : undefined) ?? targets.start ?? false);
-  focus.reset(view, first);
+  const key = params.get('focus') ?? st.focus;
+  focus.reset(view, key === 'none' ? false : ((key ? targets[key] : undefined) ?? targets.go!));
 
-  // 시안 키(대충): 방향키 포커스 · Enter 선택 · T 채팅 칸.
-  addEventListener('keydown', (e) => {
-    const dir = dirFromCode(e.code);
-    if (e.code === 'Tab') {
-      e.preventDefault();
-      focus.tab(e.shiftKey);
-    } else if (e.code === 'KeyT' && targets.chat) {
-      e.preventDefault();
-      focus.focus(targets.chat);
-    } else if (dir) {
-      e.preventDefault();
-      focus.move(dir);
-    } else if (e.code === 'Enter' && !e.repeat) {
-      e.preventDefault();
-      focus.current?.click();
-    }
-  });
+  // 시안 키(대충): 방향키 포커스 · Enter 선택 · T 채팅 칸 · Esc 나가기 한 번.
+  addEventListener(
+    'keydown',
+    (e) => {
+      const dir = dirFromCode(e.code);
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        focus.tab(e.shiftKey);
+      } else if (e.code === 'KeyT' && targets.chat && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        focus.focus(targets.chat);
+      } else if (e.code === 'Escape' && name === 'host') {
+        history.replaceState(null, '', '?state=leave');
+        show('leave');
+      } else if (dir) {
+        e.preventDefault();
+        focus.move(dir);
+      } else if (e.code === 'Enter' && !e.repeat) {
+        e.preventDefault();
+        focus.current?.click();
+      }
+    },
+    { signal: stop.signal },
+  );
 }
 
-const want = params.get('state') ?? 'host';
-show(want in STATES ? (want as StateName) : 'host');
+function index(): void {
+  plate.src = plateTrio;
+  const page = h('div', 'lab-index k-root', uiRoot);
+  h('h1', 'k-title', page, '친구 방 대기실 시안');
+  h('p', 'lab-index__lead', page, '상태를 고르세요. 주소 뒤에 &focus=go · car · setup · invite · ai · chat · seat1 · none');
+  for (const s of SECTIONS) {
+    const sec = h('section', 'lab-index__sec', page);
+    h('h2', 'lab-index__h', sec, s.title);
+    const ul = h('ul', 'lab-index__list', sec);
+    for (const [name, st] of Object.entries(s.states)) {
+      const li = h('li', '', ul);
+      h('a', 'lab-index__a', li, name).href = `?state=${name}`;
+      h('span', 'lab-index__what', li, st.what);
+    }
+  }
+}
+
+const want = params.get('state');
+if (want && STATES.has(want)) show(want);
+else index();
