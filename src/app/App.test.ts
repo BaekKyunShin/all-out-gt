@@ -134,6 +134,13 @@ describe('launchRoute — 이번 실행을 여는 길', () => {
     expect(s.map.has(QUICK_START_KEY)).toBe(false);
     expect(route('?mode=challenge', true, s)).toEqual({ direct: true, quick: null });
   });
+
+  it('방으로 돌아갈 표시도 주소보다 먼저 꺼내 지운다(방 화면이 붙기 전에는 타이틀)', () => {
+    const s = new MemStorage();
+    markQuickStart(s, { room: '482913' });
+    expect(route('?track=city', true, s)).toEqual({ direct: false, quick: null });
+    expect(s.map.has(QUICK_START_KEY)).toBe(false);
+  });
 });
 
 describe('launchFor', () => {

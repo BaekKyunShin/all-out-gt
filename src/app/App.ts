@@ -83,8 +83,9 @@ export function bootEnd(route: { hud: boolean; direct: boolean; quick: boolean; 
  * 다시 열리면 주소가 메뉴를 건너뛴다(그대로 두면 고른 설정 대신 주소 설정으로 달리고, 남은 표시가 이 탭의 다음 메뉴 출발을 가로챈다).
  */
 export function launchRoute(params: LaunchParams, search: string, loggedIn: boolean, session: StorageLike | null): { direct: boolean; quick: QuickStart | null } {
-  const quick = takeQuickStart(session);
-  return { direct: !quick && skipsMenu(params, search, loggedIn), quick };
+  const mark = takeQuickStart(session);
+  const quick = typeof mark === 'string' ? mark : null; // 돌아갈 방({ room })이면 지금은 타이틀로 연다. 방 화면이 생기면 여기서 이어받는다(Task 2.4)
+  return { direct: !mark && skipsMenu(params, search, loggedIn), quick };
 }
 
 /**
