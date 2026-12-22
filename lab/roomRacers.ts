@@ -17,9 +17,9 @@ export type ColorPlan = 'one' | 'paint' | 'seat';
 
 /**
  * (c) 자리별 색 여덟. HUD가 뜻으로 쓰는 색(빨강 경고 · 노랑 주의 · 초록 추월 · 하늘 부스트 · 보라 최고 기록)과 겹치지 않게
- * 그 사이의 색상만 골랐다.
+ * 그 사이의 색상만 골랐다. 색약에서도 갈리게 밝기를 번갈아 둔다(청록 · 산호는 어둡게, 보라는 밝게).
  */
-export const SEAT_COLORS = ['#ff9a4d', '#5aa2ff', '#ff7fc0', '#b9dc4a', '#38c9b0', '#a79bff', '#e3c08a', '#ff7d6b'] as const;
+export const SEAT_COLORS = ['#f58a2c', '#5aa2ff', '#ff7fc0', '#cdea58', '#159a84', '#d9ccff', '#e3c08a', '#d8504a'] as const;
 
 /** 지금 반투명한 차의 흰빛(src/render/car/ghostCar.ts의 uColor · uRim). */
 const ONE = { body: '#dfe9ff', rim: '#c4e8ff' };
@@ -36,6 +36,9 @@ export function markColor(plan: ColorPlan, r: Racer): string {
   return plan === 'seat' ? SEAT_COLORS[r.seat % SEAT_COLORS.length]! : (r.paint ?? r.base);
 }
 
+/** 몸체에 자리 색을 섞는 몫. 다 섞으면(0.78) 낮에 유리차가 아니라 색 덩어리로 보인다. */
+const TINT = 0.55;
+
 /**
  * 반투명한 차에 입힐 색(몸체 · 테두리)과 몸체 밝기의 바닥. 테두리는 옅게 남겨 윤곽이 선다. 밤 · 비에는 지금의 규칙대로면
  * 몸체가 거의 꺼져(흰빛 0.14) 색이 보이지 않아, 색을 입힌 차만 바닥을 둔다.
@@ -43,7 +46,7 @@ export function markColor(plan: ColorPlan, r: Racer): string {
 export function friendColor(plan: ColorPlan, r: Racer): { body: string; rim: string; floor: number } {
   if (plan === 'one') return { ...ONE, floor: 0 };
   const c = markColor(plan, r);
-  return { body: mix(ONE.body, c, 0.78), rim: mix(ONE.rim, c, 0.5), floor: 0.3 };
+  return { body: mix(ONE.body, c, TINT), rim: mix(ONE.rim, c, 0.45), floor: 0.3 };
 }
 
 export const KYUN: Racer = { nick: 'Kyun', carId: 'lamborghini-aventador-svj', car: 'Aventador SVJ', seat: 0, base: '#c9a227' };

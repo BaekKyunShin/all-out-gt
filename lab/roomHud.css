@@ -18,27 +18,6 @@
   height: 62%;
 }
 
-/* AI: 순위 숫자 자리에 「AI」 — 왜 숫자가 없는지 스스로 말한다. 띠도 글자도 흐리게. */
-.hr-list .is-ai {
-  color: var(--mute);
-}
-
-.hr-list .is-ai .hud-stand__pos {
-  font-family: var(--font-ui);
-  font-size: var(--fs-12);
-  color: rgba(var(--paper-rgb), 0.5);
-}
-
-.hr-list .is-ai .hud-stand__name {
-  font-weight: 500;
-  letter-spacing: 0.04em;
-}
-
-.hr-list .is-ai .hud-stand__team {
-  width: max(2px, calc(3 * var(--u)));
-  opacity: 0.5;
-}
-
 /* 끊김 · 나감: 줄은 남고 흐려진다. */
 .hr-list .is-away {
   color: rgba(var(--paper-rgb), 0.5);
@@ -55,7 +34,7 @@
 /* 내 인터넷이 끊긴 동안: 친구 줄과 순위는 마지막으로 안 것이라 흐리게. */
 .hud.is-offline .hr-list .hud-stand__row:not(.is-player),
 .hud.is-offline .hud-pos > :is(.hud-pos__p, .hud-pos__value, .hud-pos__total) {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 /* ── 이름표: 지금 기록 도전 이름표(.hud-ghost)와 같은 딱지 + 왼쪽 색 띠, 꼬리도 그 색 ── */
@@ -91,6 +70,13 @@
   white-space: nowrap;
   color: var(--paper);
   transform: translateX(-50%);
+  animation: hr-tag-in 0.16s ease-out;
+}
+
+@keyframes hr-tag-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .hr-tag__band {
@@ -104,7 +90,20 @@
   font-family: var(--font-num);
   font-size: max(14px, calc(17 * var(--u)));
   font-variant-numeric: tabular-nums;
-  color: var(--paper);
+}
+
+/* 바로 앞사람: 지금 겨루는 사람이라 한 단계 크게 */
+.hr-tag.is-ahead {
+  z-index: 9;
+}
+
+.hr-tag.is-ahead .hr-tag__plate {
+  height: max(25px, calc(32 * var(--u)));
+  font-size: max(14px, calc(16 * var(--u)));
+}
+
+.hr-tag.is-ahead .hr-tag__gap {
+  font-size: max(16px, calc(20 * var(--u)));
 }
 
 .hr-tag__stem {
@@ -139,7 +138,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(10 * var(--u));
+  gap: calc(8 * var(--u));
   transform: translateX(-50%);
   white-space: nowrap;
 }
@@ -159,18 +158,15 @@
   padding: 0 calc(22 * var(--u));
 }
 
-.hr-clock__who {
+/* 누가 들어와 시계가 도는지(처음 4초만): 시계 아래 줄 */
+.hr-who {
   display: flex;
   align-items: center;
-  gap: 0.35em;
-  padding-right: calc(16 * var(--u));
-  margin-right: calc(4 * var(--u));
-  border-right: 1px solid var(--faint);
+  gap: calc(9 * var(--u));
+  height: max(30px, calc(40 * var(--u)));
+  padding: 0 calc(16 * var(--u));
   font-size: var(--fs-20);
-}
-
-.hr-clock__who .hr-band {
-  margin-right: calc(4 * var(--u));
+  font-weight: 600;
 }
 
 .hr-clock__k {
@@ -226,42 +222,22 @@
   transform-origin: 0 50%;
 }
 
-/* ── 결승 판: 알림 판(.hud-banner)의 흰 낱말 + 내 기록 + 한 문장 ── */
-.hr-fin {
-  position: absolute;
-  top: 19%;
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transform: translateX(-50%);
+/* ── 결승 순간: 지금 레이스의 연출 자막(.cine-cap)에 순위가 정해지기 전의 낱말과 한 문장만 더한다 ── */
+.hr-cap__word {
+  margin-left: calc(-4 * var(--u));
+  font-family: var(--font-wide);
+  font-size: calc(96 * var(--u));
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+}
+
+.hr-cap__line {
+  margin-top: calc(16 * var(--u));
+  min-height: 1.3em;
+  font-size: max(18px, calc(26 * var(--u)));
+  line-height: 1.3;
   white-space: nowrap;
-}
-
-.hr-fin__word {
-  padding: calc(13 * var(--u)) calc(34 * var(--u)) calc(14 * var(--u));
-  border-radius: var(--r-plate);
-  background: var(--paper);
-  font-size: calc(38 * var(--u));
-  color: var(--ink);
-}
-
-.hr-fin__body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(8 * var(--u));
-  margin-top: calc(8 * var(--u));
-  padding: calc(12 * var(--u)) calc(26 * var(--u)) calc(14 * var(--u));
-}
-
-.hr-fin__time {
-  font-size: calc(64 * var(--u));
-  line-height: 0.96;
-}
-
-.hr-fin__line {
-  font-size: var(--fs-20);
 }
 
 /* 추월 알림: 방에서는 누구를 앞질렀는지가 주인공이라 닉네임을 한 단계 키운다(지금은 12px 차 이름). */
@@ -269,10 +245,15 @@
   font-size: var(--fs-16);
 }
 
-/* ── 결과표: 지금 결과표(.hud-results)에 「1등과 차이」 칸과 맨 아래 한 줄을 더한다 ── */
+/* 잇달아 앞지르면 ×2, ×3 */
+.hr-ot__n {
+  display: inline-block;
+  font-weight: inherit;
+}
+
+/* ── 결과표: 지금 결과표(.hud-results)의 칸 그대로. 맨 아래 한 줄만 더한다 ── */
 .hr-res {
-  --col-gap: calc(104 * var(--u));
-  min-width: calc(860 * var(--u));
+  min-width: calc(800 * var(--u));
 }
 
 .hud.is-cinema > .hr-res {
@@ -285,32 +266,12 @@
   height: calc(112 * var(--u));
 }
 
-.hr-res .hud-results__cols {
-  grid-template-columns: calc(44 * var(--u)) minmax(0, 1fr) calc(138 * var(--u)) var(--col-gap) calc(128 * var(--u));
-}
-
-.hr-res .hud-results__table {
-  grid-template-columns:
-    calc(44 * var(--u) + var(--row-pad)) auto minmax(max-content, 1fr) calc(138 * var(--u)) var(--col-gap)
-    calc(128 * var(--u) + var(--row-pad));
-}
-
 .hr-res .hud-results__row {
   position: relative;
 }
 
 .hr-res .hud-results__team {
   width: max(3px, calc(4 * var(--u)));
-}
-
-.hr-res .hud-results__gap {
-  font-size: max(14px, calc(20 * var(--u)));
-  text-align: right;
-  color: var(--mute);
-}
-
-.hr-res .hud-results__row.is-player .hud-results__gap {
-  color: rgba(var(--ink-rgb), 0.74);
 }
 
 /* 달리는 줄 · 완주 못 함: 기록 자리에 말. 숫자 칸보다 한 단계 작게 */
@@ -352,6 +313,19 @@
 
 .hr-res .is-ai .hud-results__team {
   opacity: 0.45;
+}
+
+/* 사람 아래로 모은 AI: 가는 줄 하나로 가른다 */
+.hr-res .is-ai-first {
+  margin-top: calc(17 * var(--u));
+}
+
+.hr-res .is-ai-first::before {
+  content: '';
+  position: absolute;
+  inset: calc(-9 * var(--u)) calc(12 * var(--u)) auto;
+  height: 1px;
+  background: var(--hair);
 }
 
 .hr-foot {

@@ -5,6 +5,7 @@ import type { RivalEntry } from '../src/app/lineup';
 import { CARS } from '../src/data/cars';
 import type { Conditions } from '../src/data/conditions';
 import { GhostCar } from '../src/render/car/ghostCar';
+import { finishPose, newPose } from '../src/render/camera/cinematic';
 import { AiDriver } from '../src/sim/ai/driver';
 import type { RacingLine } from '../src/sim/ai/racingLine';
 import { createContact, resolveWalls } from '../src/sim/collision/collision';
@@ -51,23 +52,33 @@ export interface StageTag {
   x: number;
   y: number;
   d: number;
-  /** 내 차와 겹쳤다(이름표를 뗀다). */
-  over: boolean;
+}
+
+/** 화면에서 내 차가 차지하는 네모(0~1). 이름표가 여기에 닿으면 뗀다. */
+export interface ScreenBox {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
 }
 
 /** 내 차에서 앞(+) · 왼쪽(+) 몇 m에 둘지, 얼마나 옅게(끊겨 사라지는 중 — 없으면 1). */
 export type Spot = readonly [along: number, side: number, fade?: number];
 
+/** 결승 뒤 t초의 회전 카메라(지금 레이스의 결승 연출 그대로). */
 interface Shot {
-  /** 내 차 기준 [앞, 왼쪽, 위] m. */
-  cam: readonly [number, number, number];
-  look: readonly [number, number, number];
-  fov: number;
+  finish: number;
 }
 
 const STEP = 1 / 120;
 /** 겹쳐도 이만큼은 남긴다(완전히 숨기면 끊긴 것과 같아 보인다). */
 const GHOST_OPACITY_FLOOR = 0.3;
+/** 가까운 차일수록 옅게: 카메라에서 이 거리(m)까지 NEAR_FADE, FAR부터 다 보인다(출발 때 옆 차가 화면을 덮지 않게). */
+const NEAR = 7;
+const FAR = 17;
+const NEAR_FADE = 0.5;
+/** 낮에도 켜 두는 미등(전조등 세기 0~1로) — 유리차에 뒤가 어딘지 알려 준다. */
+const DAY_TAIL = 0.35;
 /** 카메라가 내 차 뒤에 떨어진 만큼(m) — 그 사이에 든 차는 내 차 위에 그려진다. */
 const BEHIND = 4;
 const spec = (id: string): CarSpec => CARS.find((c) => c.id === id)!;
@@ -126,12 +137,38 @@ function at(t: Trail, d: number, out: GhostPose): GhostPose {
 /** 반투명한 차 재질의 유니폼(비공개 — 게임에 붙일 때는 GhostCar의 옵션이 된다, 계획 3.7). */
 const uniforms = (g: GhostCar): Record<string, { value: unknown }> => (g as unknown as { color: { uniforms: Record<string, { value: unknown }> } }).color.uniforms;
 
+/**
+ * 창과 타이어는 어둡게 남긴다(색 덩어리가 아니라 차로 보이게): 유리(정점 무늬가 없다 — aPbr 0)와 어두운 부품(타이어 · 검은 장식)만 몸체 색을 끈다.
+ * 게임에 붙일 때는 GhostCar 셰이더의 유니폼 하나가 된다.
+ */
+function shadeParts(ghost: GhostCar): void {
+  const { color, depth } = ghost as unknown as Record<'color' | 'depth', { fragmentShader: string }>;
+  const from = 'vec3 color = mix(uColor * uLight, uRim * uRimLight, rim);';
+  if (!color.fragmentShader.includes(from)) throw new Error('GhostCar 셰이더가 바뀌었다 — lab/raceStage.ts의 shadeParts를 맞춘다');
+  for (const m of [color, depth]) {
+    m.fragmentShader = m.fragmentShader.replace(
+      from,
+      `float glass = 1.0 - step(0.001, vGhostPbr.x + vGhostPbr.w);
+  float part = 1.0 - step(0.5, vGhostPbr.w);
+  float dark = max(glass, part * (1.0 - smoothstep(0.03, 0.22, dot(vGhostColor, vec3(0.299, 0.587, 0.114)))));
+  vec3 color = mix(uColor * uLight * (1.0 - 0.9 * dark), uRim * uRimLight * (1.0 - 0.45 * dark), rim);
+  alpha *= 1.0 + 0.5 * dark;`,
+    );
+  }
+}
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
 const game = (): GameLike => (window as unknown as { __apexGame: GameLike }).__apexGame;
 
 export class RaceStage {
   readonly g = game();
   readonly racers: readonly Racer[];
   tags: StageTag[] = [];
+  mine: ScreenBox = { l: 0, t: 0, r: 0, b: 0 };
   private readonly me: number;
   private readonly ghosts = new Map<number, GhostCar>();
   private readonly poses = new Map<number, GhostPose>();
@@ -162,6 +199,7 @@ export class RaceStage {
       this.racers.map(async (r, i) => {
         if (i === this.me) return;
         const ghost = new GhostCar(g.scene);
+        shadeParts(ghost);
         await ghost.show(spec(r.carId), false);
         ghost.apply(g.conditions);
         this.ghosts.set(i, ghost);
@@ -183,7 +221,8 @@ export class RaceStage {
   paint(plan: ColorPlan): void {
     for (const [i, ghost] of this.ghosts) {
       const { body, rim, floor } = friendColor(plan, this.racers[i]!);
-      ghost.apply(this.g.conditions);
+      ghost.apply({ ...this.g.conditions, headlights: true });
+      ghost.headlights = this.g.conditions.headlights ? 1 : DAY_TAIL;
       uniforms(ghost)['uLight']!.value = Math.max(floor, uniforms(ghost)['uLight']!.value as number);
       (uniforms(ghost)['uColor']!.value as Color).set(body);
       (uniforms(ghost)['uRim']!.value as Color).set(rim);
@@ -301,19 +340,19 @@ export class RaceStage {
     this.place();
     const car = g.carView.model.root;
     if (this.lens) {
-      const { cam, look, fov } = this.lens;
-      const yaw = g.vehicle.yaw;
-      const w = (v: readonly [number, number, number]): Vector3 =>
-        new Vector3(car.position.x + Math.sin(yaw) * v[0] + Math.cos(yaw) * v[1], car.position.y + v[2], car.position.z + Math.cos(yaw) * v[0] - Math.sin(yaw) * v[1]);
-      g.camera.position.copy(w(cam));
-      g.camera.fov = fov;
-      g.camera.lookAt(w(look));
+      const { x, y, z } = car.position;
+      const shot = finishPose(this.lens.finish, { x, y, z, yaw: g.vehicle.yaw }, newPose());
+      g.camera.position.set(shot.position.x, shot.position.y, shot.position.z);
+      g.camera.up.set(0, 1, 0);
+      g.camera.fov = shot.fov;
+      g.camera.lookAt(shot.look.x, shot.look.y, shot.look.z);
       g.camera.updateProjectionMatrix();
       g.camera.updateMatrixWorld(true);
       // 추적 카메라용 속도 효과(방사형 번짐 · 속도선)는 끈다(게임의 연출 카메라와 같다).
       if (g.pipeline.speed) Object.assign(g.pipeline.speed, { strength: 0, aberration: 0, lines: 0 });
     }
     const mine = CARS.find((c) => c.id === this.racers[this.me]!.carId)!.dims;
+    this.mine = this.boxOf(car, mine);
     this.tags = [];
     for (const [i, ghost] of this.ghosts) {
       const pose = this.poses.get(i)!;
@@ -326,15 +365,29 @@ export class RaceStage {
       const f = this.fades.get(i)! * (GHOST_OPACITY_FLOOR + (1 - GHOST_OPACITY_FLOOR) * near);
       ghost.update(pose, g.camera.position, dt, f);
       if (!ghost.root?.visible) continue;
-      uniforms(ghost)['uOpacity']!.value = (uniforms(ghost)['uOpacity']!.value as number) * this.opacity;
+      const d = g.camera.position.distanceTo(ghost.root.position);
+      uniforms(ghost)['uOpacity']!.value = (uniforms(ghost)['uOpacity']!.value as number) * this.opacity * (NEAR_FADE + (1 - NEAR_FADE) * smooth(NEAR, FAR, d));
       g.blurBodies.push(ghost.root);
       const h = dims.height + 0.3;
       const p = this.p.set(pose.x + pose.nx * h, pose.y + pose.ny * h, pose.z + pose.nz * h);
-      const d = g.camera.position.distanceTo(ghost.root.position);
       p.project(g.camera);
-      if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) this.tags.push({ i, x: (p.x + 1) / 2, y: (1 - p.y) / 2, d, over: near < 0.5 });
+      if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) this.tags.push({ i, x: (p.x + 1) / 2, y: (1 - p.y) / 2, d });
     }
     g.pipeline.motionBlur?.setBodies(g.blurBodies);
+  }
+
+  /** 차의 상자(길이 · 너비 · 높이) 여덟 꼭짓점이 화면에서 차지하는 네모. */
+  private boxOf(root: Object3D, d: CarSpec['dims']): ScreenBox {
+    root.updateMatrixWorld();
+    const out = { l: 1, t: 1, r: 0, b: 0 };
+    for (let k = 0; k < 8; k++) {
+      const p = this.p.set((k & 1 ? 0.5 : -0.5) * d.width, k & 2 ? d.height : 0, (k & 4 ? 0.5 : -0.5) * d.length).applyMatrix4(root.matrixWorld).project(this.g.camera);
+      out.l = Math.min(out.l, (p.x + 1) / 2);
+      out.r = Math.max(out.r, (p.x + 1) / 2);
+      out.t = Math.min(out.t, (1 - p.y) / 2);
+      out.b = Math.max(out.b, (1 - p.y) / 2);
+    }
+    return out;
   }
 }
 
