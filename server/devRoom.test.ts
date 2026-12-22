@@ -322,6 +322,15 @@ describe('ROOM_LAG — 지연 흉내', () => {
     expect(host.all('chat').map((m) => m.text)).toEqual(['먼저 갈게']);
   });
 
+  it('내보내기 전에 한 말은 내보내진 사람에게도 닿는다', async () => {
+    const s = await serve('6,0');
+    const host = await s.enter(1, 'create'), guest = await s.enter(2);
+    host.say({ t: 'chat', text: '미안, 자리가 모자라' });
+    host.say({ t: 'kick', id: 2 });
+    expect(await guest.gone()).toBe(CLOSE.kicked);
+    expect(guest.all('chat').map((m) => m.text)).toEqual(['미안, 자리가 모자라']);
+  });
+
   it('틀린 값은 조용히 넘기지 않는다', () => {
     for (const lag of ['80', '80,', 'a,b', '-1,0', '80,30,1', ' ']) expect(() => openDevRooms({ port: 1, secret: DEV_ONLY_ROOM_SECRET, lag }), lag).toThrow('ROOM_LAG');
     expect(() => openDevRooms({ port: 1, secret: DEV_ONLY_ROOM_SECRET, lag: '' })).not.toThrow();
@@ -356,6 +365,25 @@ describe('끝난 방', () => {
   it('모르는 입장권으로 물으면 모른다고 답한다', async () => {
     const s = await serve();
     expect(await s.rooms.server.peek('아무 글')).toBeUndefined();
+  });
+});
+
+describe('규약을 어긴 소켓', () => {
+  it('가리지 않은 프레임을 보내면 그 사람만 끊긴다', async () => {
+    const s = await serve();
+    const host = await s.enter(1, 'create');
+    const socket = connect(s.port, 'localhost');
+    undo.push(() => socket.destroy());
+    let got = Buffer.alloc(0), ended = false;
+    socket.on('data', (chunk) => (got = Buffer.concat([got, chunk]))).on('close', () => (ended = true));
+    socket.write(shake(s.port, `/room-ws/ws?${new URLSearchParams({ ticket: await s.ticket(2), hello })}`, `Origin: http://localhost:${s.port}\r\n`));
+    await host.hear('room', ({ room }) => room.seats.length === 2);
+    socket.write(Buffer.from([0x81, 0x01, PING.charCodeAt(0)])); // 브라우저는 늘 가려서 보낸다
+    await until(() => got.includes(Buffer.from([0x88, 0x02, 1002 >> 8, 1002 & 0xff]))); // 규약 위반(1002)으로 닫는다
+    socket.end();
+    await until(() => ended);
+    await host.hear('room', ({ room }) => room.seats.some((x) => x.lost));
+    await host.settle();
   });
 });
 
@@ -461,6 +489,18 @@ describe('서버 닫기', () => {
     });
   }
 
+  it('끊긴 소식이 닫은 뒤에 와서 방이 알람을 다시 맞춰도 타이머가 남지 않는다', async () => {
+    freeze();
+    const s = await serve();
+    await s.enter(1, 'create');
+    await s.enter(2);
+    const closed = vi.spyOn(RoomHost.prototype, 'closed');
+    s.rooms.close();
+    expect(closed).not.toHaveBeenCalled();
+    await until(() => closed.mock.results.length === 2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('준비를 기다리던 업그레이드는 받지 않는다', async () => {
     const s = await serve();
     let ready!: () => void;
@@ -470,6 +510,18 @@ describe('서버 닫기', () => {
     s.rooms.close();
     ready();
     expect(await answer).toBe(503);
+  });
+});
+
+describe('준비', () => {
+  it('첫 준비가 실패하면 그 소켓만 끊기고, 다음 소켓이 다시 준비해 들어온다', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = await serve();
+    s.load.mockRejectedValueOnce(new Error('DB를 열지 못했다'));
+    await expect(s.status({ ticket: await s.ticket(1, { use: 'create' }), hello })).rejects.toThrow('socket hang up');
+    expect(log.mock.calls).toEqual([['[dev-api] 방 소켓: DB를 열지 못했다']]);
+    await s.enter(1, 'create');
+    expect(s.load).toHaveBeenCalledTimes(2);
   });
 });
 
