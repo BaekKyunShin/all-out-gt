@@ -124,8 +124,8 @@ function still(view: HTMLElement, was: Still): void {
  *   다시 시작(결과·일시정지의 ⌫)도 그사이 다른 탭에서 로그아웃했으면 문을 지난다(기록 도전 설정을 열려 한 것과 같다 — 자동 주행만 문 없이).
  *
  * ── 친구 방 (`roomPlace.ts`) ─────────────────────────────────────────────
- *   들어가기(friends)와 대기실(room)은 어느 쪽을 열려 하든 방 연결(online.room)의 모습이 정한다: 방이 끝났으면 들어가기 화면이 까닭을 보이고
- *   (손님에게도), 로그인을 기다리던 방이면 로그인한 뒤 이어서 들어간다. 대기실을 보는 동안 방이 끝나면 메뉴가 옮긴다.
+ *   들어가기(friends)와 대기실(room)은 어느 쪽을 열려 하든 방 연결(online.room)의 모습이 정한다: 방에 서기 전과 끝난 뒤에는 들어가기 화면이
+ *   기다림과 까닭을 보이고(손님에게도), 로그인을 기다리던 방이면 로그인한 뒤 이어서 들어간다. 대기실을 보는 동안 방이 끝나면 메뉴가 옮긴다.
  *   대기실에서 들어가기 화면이나 메인·타이틀로 물러나면 방에서 나온다. 차고처럼 다녀오는 화면에서는 남는다.
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
@@ -297,7 +297,7 @@ export class Menu {
     this.dropView();
     // 앞 화면(설정)을 치운 뒤에 — 사라질 목표 줄을 다시 그리지 않게.
     if (OUTSIDE_CHALLENGE.has(screen)) this.on.online?.rival.choose(undefined);
-    const act = HOME.has(screen) ? 'leave' : place && 'open' in place ? place.act : undefined;
+    const act = HOME.has(screen) ? 'leave' : place && 'act' in place ? place.act : undefined;
     if (act && !was) this.on.online?.room?.[act]();
     // 화면보다 먼저 듣는다: 끝난 방을 대기실이 그리기 전에 옮긴다.
     if (screen === 'room') this.unwatchRoom = this.on.online?.room?.subscribe(() => this.roomChanged());
@@ -345,7 +345,7 @@ export class Menu {
   /** 대기실을 보는 동안 방이 바뀌었다: 대기실에 있을 수 없게 됐으면 맞는 화면으로 옮긴다. */
   private roomChanged(): void {
     const place = this.placeOf('room')!;
-    if (!('open' in place) || place.open !== 'room' || place.act) this.open('room');
+    if (!('open' in place) || place.open !== 'room') this.open('room');
   }
 
   /**
@@ -444,8 +444,10 @@ export class Menu {
    * 품질 안내 화면은 preparing(지금 준비 중인 종류)으로 출발한다.
    * 기록 도전은 로그인 문을 지난다(그사이 다른 탭에서 로그아웃했으면 기록 도전 설정을 열려 한 것처럼 계정 화면 — 로그인하면 설정).
    * 메뉴가 숨어 있으면(App의 다시 열린 바로 출발) 메인 위에 연다(배경은 메인 구도, Esc로 메인).
+   * 친구 방에 있으면 혼자 출발하지 않고 대기실로 돌아간다: 방에 남은 채 달리면 친구들이 오지 않을 사람을 기다린다.
    */
   start(kind: RaceKind): void {
+    if (this.on.online?.room?.view()) return this.open('room');
     if (kind === 'challenge' && this.loginGate('challenge')) {
       if (!this.visible) this.show('main');
       this.open('challenge');

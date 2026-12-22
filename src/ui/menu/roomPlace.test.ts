@@ -18,17 +18,17 @@ describe('roomPlace — 들어가기 화면이나 대기실을 열려 할 때 �
     }
   });
 
-  it('방에 있으면(들어가는 중 · 끊김 포함) 대기실, 들어가기 화면으로 물러나면 방에서 나온다', () => {
+  it('방에 섰으면(끊겼거나 다시 잇기를 그쳤어도) 대기실, 들어가기 화면으로 물러나면 방에서 나온다', () => {
     const again: Link = { at: 'again', tries: 1, nextAt: null };
-    for (const v of [view({ at: 'entering' }), view({ at: 'on' }, ROOM), view(again, ROOM), off('offline', ROOM)]) {
+    for (const v of [view({ at: 'on' }, ROOM), view(again, ROOM), off('offline', ROOM)]) {
       expect(roomPlace('room', v, false), v.link.at).toEqual({ open: 'room' });
       expect(roomPlace('friends', v, false), v.link.at).toEqual({ open: 'friends', act: 'leave' });
     }
   });
 
-  it('손님도 초대받은 방을 확인하는 동안은 대기실 자리에서 기다린다. 물러나면 들어가기 화면이 아니라 계정 카드 자리다', () => {
-    expect(roomPlace('room', view({ at: 'entering' }), true)).toEqual({ open: 'room' });
-    expect(roomPlace('friends', view({ at: 'entering' }), true)).toEqual({ gate: 'friends' });
+  it('방에 서기 전에는 어느 길로 왔든 들어가기 화면이 맡는다. 초대받은 방을 확인하는 손님도 로그인 문에 걸리지 않는다', () => {
+    for (const v of [view({ at: 'entering' }), view({ at: 'again', tries: 2, nextAt: 5 }), view({ at: 'entering' }, null, { code: null })])
+      for (const want of WANTS) for (const guest of [false, true]) expect(roomPlace(want, v, guest), `${v.link.at} ${want}`).toEqual({ open: 'friends' });
   });
 
   it('끝난 까닭은 들어가기 화면에서 보인다. 손님이어도 그렇다(없는 방을 알리려고 로그인시키지 않는다)', () => {
@@ -49,6 +49,6 @@ describe('roomPlace — 들어가기 화면이나 대기실을 열려 할 때 �
   });
 
   it('로그인했으면 기다리던 방으로 이어 간다', () => {
-    for (const want of WANTS) for (const v of [off('login'), off('login', ROOM), off('login', null, { code: null })]) expect(roomPlace(want, v, false), want).toEqual({ open: 'room', act: 'retry' });
+    for (const want of WANTS) for (const v of [off('login'), off('login', ROOM), off('login', null, { code: null })]) expect(roomPlace(want, v, false), want).toEqual({ open: 'friends', act: 'retry' });
   });
 });

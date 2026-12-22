@@ -5,13 +5,14 @@ import { dirFromCode, isSelectCode } from '../../kit/focusNav';
 import { button, focusable } from '../../kit/parts';
 import { retryKeyLabel as backspaceLabel } from '../../kit/platform';
 import type { Prompt } from '../../kit/promptBar';
+import { DEAF_MS } from '../../online/roomPress';
 import type { MenuContext, ScreenHandle, ScreenRender } from '../types';
 import { MOVE_V, SELECT, backPrompt, isGuest } from './common';
 import { CODE_LEN, digitOf, EMPTY, entryOf, eraseDigit, typeDigit, type CodeField, type EndText, type Entry } from './friendsModel';
 
 /**
  * 「친구와 레이스」 들어가기(설계 2-1 · 2-6, 모습과 문구는 사용자가 확정한 시안 lab/roomEntry.html): 방 만들기 · 초대 코드, 또는 방이 끝난 까닭.
- * 무엇을 보일지는 방 연결(MenuRoom)의 모습이 정한다(entryOf). 들어가는 동안 이 화면에 있다가 방에 서면 대기실로 간다.
+ * 무엇을 보일지는 방 연결(MenuRoom)의 모습이 정한다(entryOf). 들어가는 동안(초대 링크 · 로그인한 뒤에도) 이 화면에 있다가 방에 서면 대기실로 간다.
  */
 export const friends: ScreenRender = (ctx, root) => {
   h('h1', 'k-title mn-head k-enter', root, '친구와 레이스');
@@ -59,6 +60,8 @@ function joining(ctx: MenuContext, body: HTMLElement): ScreenHandle {
     note.hidden = !text;
   };
 
+  /** 코드를 이 화면에서 쳤다: 없는 방이면 친 숫자를 고치게 한다. 초대 링크로 왔으면 고칠 것이 없으니 까닭 화면이다. */
+  let typed = false;
   let code: CodeField = { digits: room?.view()?.code ?? '', wrong: false };
   let busy = false;
   let timer = 0;
@@ -100,12 +103,14 @@ function joining(ctx: MenuContext, body: HTMLElement): ScreenHandle {
   };
   const fill = (next: CodeField): void => {
     edit(next);
-    if (next.digits.length === CODE_LEN) room?.enter(next.digits);
+    if (next.digits.length < CODE_LEN) return;
+    typed = true;
+    room?.enter(next.digits);
   };
 
   const changed = (): void => {
     const view = room?.view();
-    if (view?.code && view.link.at === 'off' && view.link.why === 'missing') {
+    if (typed && view?.code && view.link.at === 'off' && view.link.why === 'missing') {
       code = { digits: view.code, wrong: true };
       room!.leave(); // 끝난 방을 남기지 않는다: 이 화면의 말로 다 알렸다
       paint();
@@ -138,7 +143,7 @@ function joining(ctx: MenuContext, body: HTMLElement): ScreenHandle {
 
   paint();
   say('');
-  if (waiting()) changed();
+  if (waiting()) showBusy(true); // 들어가는 중에 열렸다(초대 링크 · 로그인한 뒤): 번쩍일 앞 모습이 없으니 바로 보인다
   return {
     prompts: prompts(),
     focus: make,
@@ -173,6 +178,7 @@ function ending(ctx: MenuContext, body: HTMLElement, end: EndText): ScreenHandle
   const go = button(body, end.label, () => press(), 'go');
   go.classList.add('mn-friends__go', 'k-enter');
 
+  const shown = performance.now();
   let busyFrom: number | null = null;
   let timer = 0;
   const prompts = (): Prompt[] => [...(busyFrom === null ? [SELECT] : []), backPrompt(ctx, '메뉴로')];
@@ -184,7 +190,8 @@ function ending(ctx: MenuContext, body: HTMLElement, end: EndText): ScreenHandle
   };
 
   const press = (): void => {
-    if (busyFrom !== null) return;
+    // 저절로 바뀐 화면이다: 앞 화면에서 누르던 Enter · Space가 새 방을 만들거나 다른 창의 방을 도로 빼앗지 않게
+    if (busyFrom !== null || performance.now() < shown + DEAF_MS) return;
     if (end.act === 'menu') return ctx.back();
     if (end.act === 'reload') return ctx.on.reload?.();
     if (end.act === 'login') return isGuest(ctx.on) ? ctx.openAccount({ kind: 'login', then: 'room' }) : ctx.go('room');

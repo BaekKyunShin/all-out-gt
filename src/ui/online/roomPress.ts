@@ -28,7 +28,7 @@ export type LobbyAct =
 export interface Pressed { ui: LobbyUi; act: LobbyAct | null }
 
 /** 누르려던 것이 방금 바뀌었거나 방금 처음 눌렀을 때 Enter를 듣지 않는 시간: 연타가 다음 뜻으로 이어지지 않게. */
-const DEAF_MS = 500;
+export const DEAF_MS = 500;
 const COPIED_MS = 2000, CALLED_MS = 900, CHANGED_MS = 2400;
 
 const only = (ui: LobbyUi): Pressed => ({ ui, act: null });

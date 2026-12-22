@@ -2,6 +2,7 @@ import { ROOM_MAX } from '../../../online/room/protocol';
 import { waitText } from '../../online/accountModel';
 import type { RoomLinkView } from '../../online/menuRoom';
 import { openDay } from '../../online/roomModel';
+import { inLobby } from '../roomPlace';
 
 /** 「친구와 레이스」 들어가기 화면의 순수 뷰모델: 초대 코드 칸의 입력, 방 연결의 모습 → 보일 것과 끝난 까닭의 말. DOM을 모른다. */
 
@@ -47,8 +48,8 @@ const TELL_AFTER = 2;
 
 export function entryOf(view: RoomLinkView | null, now: number): Entry {
   if (!view) return { at: 'form' };
+  if (inLobby(view)) return { at: 'room' };
   const { link, room } = view;
-  if (link.at === 'on') return { at: 'room' };
   if (link.at === 'again' && link.tries >= TELL_AFTER && link.nextAt !== null) return { at: 'end', end: DOWN };
   if (link.at !== 'off') return { at: 'wait' };
   // 로그인을 기다리는 초대: 대기실을 열려 하면 메뉴의 로그인 문이 계정 카드를 연다(이미 로그인했으면 이어서 들어간다)
@@ -87,7 +88,7 @@ function endText({ code, room }: RoomLinkView, { why, retryAfterSec }: Extract<R
     case 'login':
       return { title: '로그아웃되어 방에서 나왔습니다', more: ['다시 로그인하면 이 방으로 돌아옵니다.'], label: '로그인', act: 'login' };
     case 'account':
-      return { title: '계정이 바뀌어 방에서 나왔습니다', more: ['지금 계정으로 다시 들어갈 수 있습니다.'], label: '다시 들어가기', act: 'retry' };
+      return { title: room ? '계정이 바뀌어 방에서 나왔습니다' : '계정이 바뀌었습니다', more: ['지금 계정으로 다시 들어갈 수 있습니다.'], label: '다시 들어가기', act: 'retry' };
     case 'ended':
       // 30분 쉬어 닫힌 것과 6시간이 다 된 것이 같은 까닭으로 온다: 까닭을 가르기(4.4) 전에는 「오랫동안 레이스가 없어」라고 하지 않는다
       return { title: '방이 닫혔습니다', more: ['새 방을 만들면 친구를 다시 초대할 수 있습니다.'], ...MAKE };

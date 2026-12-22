@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '../../online/room/clientTestKit';
 import { CLOSE } from '../../online/room/protocol';
 import { button } from '../kit/parts';
@@ -18,7 +18,10 @@ beforeEach(() => {
   b = mountRoom();
   ({ m, account, room, looked, entered } = b);
 });
-afterEach(() => m.dispose());
+afterEach(() => {
+  m.dispose();
+  vi.restoreAllMocks();
+});
 
 /** 초대 링크로 연다(App: 방에 들어가기 시작한 뒤 이 화면을 바로 띄운다). */
 const openLink = (): void => {
@@ -31,14 +34,17 @@ describe('초대 링크로 온 손님', () => {
 
   it('방이 있는지부터 확인하고, 있으면 누구의 방인지 말하는 계정 카드 → 로그인하면 곧장 그 방', async () => {
     openLink();
-    expect(m.screen()).toBe('room');
+    expect(m.screen(), '확인하는 동안은 들어가기 화면').toBe('friends');
+    (m.menu as unknown as { redraw(): void }).redraw();
+    expect(m.screen(), '다시 그려도 로그인 문에 걸리지 않는다').toBe('friends');
     looked[0]!(HERE);
     await settle();
     expect(m.screen()).toBe('account');
     expect(b.reason()).toBe('민수_02 님의 방은 로그인하면 들어갈 수 있습니다');
     await b.logIn();
-    expect(m.screen()).toBe('room');
     expect(entered.map((e) => e.want)).toEqual([{ code: CODE }]);
+    await b.stand();
+    expect(m.screen()).toBe('room');
   });
 
   it('없는 방이면 로그인시키지 않고 들어가기 화면에서 알린다. Esc는 메인', async () => {
@@ -87,7 +93,7 @@ describe('초대 링크로 온 손님', () => {
   it('확인하는 중이나 카드가 열린 채 다른 탭에서 로그인해도 곧장 그 방', async () => {
     openLink();
     b.otherTab(ME);
-    expect(m.screen()).toBe('room');
+    expect([m.screen(), b.why()]).toEqual(['friends', 'entering']);
     expect(entered).toHaveLength(1);
     account.clear();
     m.menu.show('main');
@@ -97,8 +103,10 @@ describe('초대 링크로 온 손님', () => {
     expect(m.screen()).toBe('account');
     b.otherTab(null);
     b.otherTab(ME);
-    expect(m.screen()).toBe('room');
+    expect([m.screen(), b.why()]).toEqual(['friends', 'entering']);
     expect(entered).toHaveLength(2);
+    await b.stand();
+    expect(m.screen()).toBe('room');
   });
 });
 
@@ -125,8 +133,9 @@ describe('메인 메뉴로 온 손님', () => {
     expect(m.screen()).toBe('account');
     expect(b.reason()).toBe(LOGIN_REASON.friends);
     await b.logIn();
-    expect(m.screen()).toBe('room');
     expect(entered.map((e) => e.want)).toEqual([{ create: true }]);
+    await b.stand();
+    expect(m.screen()).toBe('room');
   });
 });
 
@@ -220,9 +229,25 @@ describe('방이 끝났을 때와 나갈 때(로그인한 사람)', () => {
     expect(b.why()).toBe('login');
     m.menu.openAccount({ kind: 'login', then: 'room' });
     await b.logIn();
-    expect(m.screen()).toBe('room');
     expect(b.why()).toBe('entering');
     expect(entered).toHaveLength(2);
+    await b.stand();
+    expect(m.screen()).toBe('room');
+  });
+
+  it('방에 있으면 혼자 하는 레이스 · 기록 도전은 시작되지 않는다: 어느 길로 출발했든 대기실로 돌아온다', async () => {
+    openLink();
+    await b.stand();
+    for (const kind of ['race', 'challenge'] as const) {
+      m.menu.go('garage');
+      m.menu.start(kind);
+      expect([m.screen(), b.why(), m.menu.visible], kind).toEqual(['room', 'on', true]);
+    }
+    expect([m.calls.start, m.calls.startChallenge]).toEqual([0, 0]);
+    // 나왔으면 달릴 수 있다
+    m.menu.show('main');
+    m.menu.start('race');
+    expect(m.calls.start).toBe(1);
   });
 
   it('조용히 다시 그려도(redraw) 방에서 나오지 않는다: 들어가기 화면에서 코드를 확인하는 중', async () => {

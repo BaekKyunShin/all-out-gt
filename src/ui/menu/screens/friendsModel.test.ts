@@ -69,6 +69,9 @@ describe('들어가기 화면이 보일 것', () => {
     expect(entryOf(null, NOON).at).toBe('form');
     expect(entryOf(link({ at: 'entering' }), NOON).at).toBe('wait');
     expect(entryOf(link({ at: 'on' }, { room: ROOM }), NOON).at).toBe('room');
+    // 방에 선 뒤의 끊김은 대기실이 알린다
+    expect(entryOf(link({ at: 'again', tries: 2, nextAt: 5000 }, { room: ROOM }), NOON).at).toBe('room');
+    expect(entryOf(off('offline', { room: ROOM }), NOON).at).toBe('room');
   });
 
   it('로그인을 기다리는 초대는 대기실 쪽으로 보낸다(로그인 문이 계정 카드를 연다). 있던 방에서 로그아웃된 것은 까닭이 먼저다', () => {
@@ -105,6 +108,11 @@ describe('끝난 까닭의 문구와 할 일(설계 2-6)', () => {
     expect(end(off('kicked')).act).toBe('create');
   });
 
+  it('들어가다가 계정이 바뀐 것을 알았으면 방에서 나온 것이 아니다', () => {
+    expect(say(off('account'))).toBe('계정이 바뀌었습니다 / 지금 계정으로 다시 들어갈 수 있습니다.');
+    expect([end(off('account')).label, end(off('account')).act]).toEqual(['다시 들어가기', 'retry']);
+  });
+
   it('오늘 몫이 다 찼으면 새 방과 들어가기를 갈라 말하고, 풀리는 날은 시계로 고른다', () => {
     const solo = '혼자 하는 레이스는 지금도 할 수 있습니다.';
     expect(say(off('budget', { code: null }))).toBe(`이용이 많아 지금은 새 방을 만들 수 없습니다 / 내일 오전 9시부터 다시 만들 수 있습니다. / ${solo}`);
@@ -138,7 +146,7 @@ describe('끝난 까닭의 문구와 할 일(설계 2-6)', () => {
   it('모든 까닭에 제목과 할 일이 있고, 온점은 설명에만 있다. 쓰지 않기로 한 말이 없다', () => {
     const whys: Exclude<RoomEnd, 'left'>[] = ['replaced', 'version', 'kicked', 'ended', 'budget', 'flood', 'full', 'missing', 'auth', 'account', 'limited', 'server', 'offline'];
     const views = whys.flatMap((why) => [off(why), off(why, { room: ROOM }), off(why, { code: null })]);
-    for (const view of [...views, off('login', { room: ROOM })]) {
+    for (const view of [...views, off('login', { room: ROOM })].filter((v) => entryOf(v, NOON).at === 'end')) {
       const { title, more, label } = end(view);
       expect(title).toMatch(/[가-힣]$/);
       expect(label).toMatch(/[가-힣]$/);

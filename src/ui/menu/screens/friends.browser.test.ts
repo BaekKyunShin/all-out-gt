@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CLOSE } from '../../../online/room/protocol';
 import { CODE, GONE, HERE, ME, mountRoom, NO_ROOM, type RoomBench } from './roomScreenKit';
@@ -14,7 +14,10 @@ beforeEach(() => {
   b = mountRoom();
   ({ m, room, entered } = b);
 });
-afterEach(() => m.dispose());
+afterEach(() => {
+  m.dispose();
+  vi.restoreAllMocks();
+});
 
 const make = (): HTMLButtonElement => m.$<HTMLButtonElement>('.mn-friends .k-btn')!;
 const field = (): HTMLElement => m.$('.mn-friends__code')!;
@@ -52,6 +55,7 @@ const closed = async (code: number): Promise<void> => {
   await b.stand();
   b.socket.shut(code);
   expect(m.screen()).toBe('friends');
+  b.later();
 };
 
 describe('들어가기 — 방 만들기', () => {
@@ -69,6 +73,14 @@ describe('들어가기 — 방 만들기', () => {
     expect(m.screen(), '방에 설 때까지 이 화면').toBe('friends');
     await b.stand();
     expect(m.screen()).toBe('room');
+  });
+
+  it('조작 안내 줄은 포커스를 따라간다: 코드 칸에서는 Enter가 할 일이 없다', async () => {
+    await press('{ArrowDown}');
+    expect(m.focused()).toBe(field());
+    await expect.poll(() => m.prompts()).toBe('↑↓항목0–9초대 코드Esc뒤로');
+    await press('{ArrowUp}');
+    await expect.poll(() => m.prompts()).toBe('↑↓항목Enter선택0–9초대 코드Esc뒤로');
   });
 
   it('만드는 동안에는 다시 누르거나 숫자를 쳐도 방은 하나다', async () => {
@@ -228,12 +240,72 @@ describe('들어가기 — 초대 코드', () => {
     await expect.poll(() => m.screen()).toBe('account');
     expect(b.reason()).toBe('민수_02 님의 방은 로그인하면 들어갈 수 있습니다');
     await b.logIn();
-    expect(m.screen()).toBe('room');
+    expect(m.screen(), '방에 설 때까지 이 화면').toBe('friends');
+    expect(digits()).toBe(CODE);
     expect(wants()).toEqual([{ code: CODE }]);
+    await b.stand();
+    expect(m.screen()).toBe('room');
+  });
+
+  it('방에 선 뒤 차고에 가 있는 동안 끊겼다 이어져도 차고에 있다: 떠난 이 화면은 더 듣지 않는다', async () => {
+    await press('482913');
+    await b.stand();
+    m.menu.go('garage');
+    b.socket.shut();
+    await b.clock.pass(1500);
+    await b.stand();
+    expect(m.screen()).toBe('garage');
+  });
+});
+
+describe('초대 링크로 들어가는 중', () => {
+  const openLink = (): void => {
+    b.account.set(ME);
+    room.enter(CODE);
+    m.menu.show('room');
+  };
+
+  it('코드 칸에 그 코드가 있고 막대가 오간다. 방에 서면 대기실로', async () => {
+    openLink();
+    expect(m.screen()).toBe('friends');
+    expect(digits()).toBe(CODE);
+    expect(m.prompts()).toBe('Esc뒤로');
+    expect(field().classList.contains('is-busy')).toBe(true);
+    await b.stand();
+    expect(m.screen()).toBe('room');
+  });
+
+  it('닫힌 방이면 치지도 않은 코드가 틀렸다고 하지 않고 까닭을 보인다', async () => {
+    openLink();
+    await entered[0]!.answer(NO_ROOM);
+    expect(told()[0]).toBe('방을 찾을 수 없습니다');
+    expect(m.$('.mn-friends__code')).toBeNull();
+    expect(m.focused()!.textContent).toBe('방 만들기');
+  });
+
+  it('서버에 닿지 않으면 두 번 만에 알린다', async () => {
+    openLink();
+    await entered[0]!.answer({ ok: false, error: 'offline' });
+    await b.clock.pass(1500);
+    await entered[1]!.answer({ ok: false, error: 'offline' });
+    expect(told()[0]).toBe('서버에 연결할 수 없습니다');
   });
 });
 
 describe('끝난 까닭', () => {
+  it.each([['내보내진 직후 새 방을 만들지', CLOSE.kicked], ['다른 창에 내준 방을 도로 빼앗지', CLOSE.replaced]])('방금 저절로 바뀐 화면은 누르던 키를 듣지 않는다: %s 않게', async (_, code) => {
+    enter();
+    await press('482913');
+    await b.stand();
+    b.socket.shut(code);
+    await press(' {Enter}');
+    m.focused()!.click();
+    expect(entered).toHaveLength(1);
+    b.later();
+    await press(' ');
+    expect(entered).toHaveLength(2);
+  });
+
   it('내보내졌으면 까닭과 「방 만들기」. 누르면 만드는 동안 이 화면에 있다가 새 방으로', async () => {
     await closed(CLOSE.kicked);
     expect(told()).toEqual(['방장이 나를 방에서 내보냈습니다', '이 방에는 다시 들어갈 수 없습니다.']);
@@ -254,6 +326,7 @@ describe('끝난 까닭', () => {
     b.looked[0]!(GONE);
     await expect.poll(() => told()[0]).toBe('방을 찾을 수 없습니다');
     expect(m.$('.mn-friends__code')).toBeNull();
+    b.later();
     await press('{Enter}');
     expect(m.screen()).toBe('account');
   });
@@ -304,14 +377,17 @@ describe('끝난 까닭', () => {
     await b.stand();
     b.otherTab(null);
     expect(told()).toEqual(['로그아웃되어 방에서 나왔습니다', '다시 로그인하면 이 방으로 돌아옵니다.']);
+    b.later();
     await press('{Enter}');
     expect(m.screen()).toBe('account');
     await press('{Escape}');
     expect(told()[0]).toBe('로그아웃되어 방에서 나왔습니다');
     b.otherTab(ME);
+    b.later();
     await press('{Enter}');
-    expect(m.screen()).toBe('room');
     expect(b.why()).toBe('entering');
+    await b.stand();
+    expect(m.screen()).toBe('room');
   });
 
   it('계정이 바뀌어 나왔으면 「다시 들어가기」가 바뀐 계정으로 그 방에 다시 들어간다', async () => {
@@ -321,6 +397,7 @@ describe('끝난 까닭', () => {
     b.otherTab({ id: 8, nickname: '민수_02' });
     expect(b.why()).toBe('account');
     expect(m.focused()!.textContent).toBe('다시 들어가기');
+    b.later();
     await press('{Enter}');
     expect(entered).toHaveLength(2);
     await b.stand();
@@ -340,6 +417,25 @@ describe('끝난 까닭', () => {
     expect(m.screen()).toBe('main');
     expect(room.view()).toBeNull();
   });
+});
+
+it.each<[string, () => Promise<void>]>([
+  ['코드를 확인하는 중에', async () => (enter(), press('482913'))],
+  ['「다시 시도」의 답을 보이기 전에', async () => {
+    await closed(CLOSE.full);
+    await press('{Enter}');
+    await entered.at(-1)!.answer({ ok: true, value: { code: CODE, url: 'wss://room.test', ticket: 't' } });
+    b.socket.shut(CLOSE.full);
+  }],
+])('%s 떠났으면 늦은 타이머가 다음 화면을 건드리지 않는다', async (_, until) => {
+  await until();
+  await press('{Escape}');
+  expect(m.screen()).toBe('main');
+  const now = (): unknown[] => [m.$('.mn-screen'), m.prompts()];
+  const was = now();
+  await new Promise((r) => setTimeout(r, 700));
+  expect(now()).toEqual(was);
+  expect(m.$('.mn-screen')).toBe(was[0]);
 });
 
 describe('배치', () => {

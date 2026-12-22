@@ -2,6 +2,7 @@ import type { WebGLRenderer } from 'three';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { ACCOUNT_KEY } from '../online/account';
+import { ROOM } from '../ui/menu/screens/roomScreenKit';
 import { App } from './App';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY } from './quickStart';
@@ -92,10 +93,25 @@ describe('App — 친구 방 연결', () => {
     expect(location.search).toBe('');
   });
 
+  it('방에서 품질을 낮추면 그 방으로 돌아올 표시를 남기고 다시 연다(출발하지 않는다)', { timeout: 120_000 }, () => {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: 'Kyun' }));
+    serve({});
+    vi.spyOn(RoomLink.prototype, 'view').mockReturnValue({ code: '482913', link: { at: 'on' }, you: 7, room: ROOM });
+    const app = open('?room=482913');
+    const page = app as unknown as { quality: string; reopen(): void; applyQuality(level: string, kind: string): void };
+    page.quality = 'high';
+    const reopened: (string | null)[] = [];
+    page.reopen = () => reopened.push(sessionStorage.getItem(QUICK_START_KEY));
+    page.applyQuality('low', 'race');
+    expect(reopened).toEqual(['room:482913']);
+    expect(app.save.data.settings).toMatchObject({ quality: 'low', qualityCheck: 'answered' });
+    expect(app.game.racing).toBe(false);
+  });
+
   it('방에서 품질을 낮추는데 저장할 수 없으면 출발하지 않고 방에 남는다', { timeout: 120_000 }, () => {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: 'Kyun' }));
     serve({});
-    vi.spyOn(RoomLink.prototype, 'view').mockReturnValue({ code: '482913', link: { at: 'on' }, you: 7, room: null });
+    vi.spyOn(RoomLink.prototype, 'view').mockReturnValue({ code: '482913', link: { at: 'on' }, you: 7, room: ROOM });
     const app = open('?room=482913');
     app.save.persistent = false;
     (app as unknown as { applyQuality(level: string, kind: string): void }).applyQuality('low', 'race');
