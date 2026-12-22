@@ -163,8 +163,11 @@ export class Showtime {
     return true;
   }
 
-  /** 매 프레임(dt = 실제 초, race = 세션 단계). 이번 프레임에 일어난 일을 돌려준다(돌려준 배열은 다음 호출 때 다시 쓴다). */
-  update(dt: number, race: RacePhase): readonly ShowEvent[] {
+  /**
+   * 매 프레임(dt = 실제 초, race = 세션 단계). 이번 프레임에 일어난 일을 돌려준다(돌려준 배열은 다음 호출 때 다시 쓴다).
+   * sinceGo = 출발 신호부터 흐른 초(친구 방): 창을 떠나 있어도 레이스는 가므로, 돌아온 사람에게 지나간 GO 연출을 하지 않는다.
+   */
+  update(dt: number, race: RacePhase, sinceGo?: number): readonly ShowEvent[] {
     const ev = this.events;
     ev.length = 0;
     this.t += dt;
@@ -199,6 +202,7 @@ export class Showtime {
         this.finishT += dt;
         break;
     }
+    if (sinceGo !== undefined && this.phase === 'race') this.t = sinceGo;
     return ev;
   }
 

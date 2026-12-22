@@ -2,7 +2,7 @@ import { Group, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { CarModel } from '../render/car/buildCar';
 import { CarView } from '../render/car/carView';
-import { LoadGate, ModelCache, ModelSwap, reusePlan } from './carSwap';
+import { LoadGate, LoadLine, ModelCache, ModelSwap, reusePlan } from './carSwap';
 
 /** 시험용 차 모델: 뿌리 노드와 dispose 기록만 있다. */
 function fake(name: string): CarModel & { disposed: boolean } {
@@ -273,6 +273,65 @@ describe('받기 순서 문(플레이어 차를 먼저 받고 상대 차는 그 
       expect(called).toBe(0);
       await vi.advanceTimersByTimeAsync(2);
       expect(await done).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('한 대씩 받는 줄(친구 방)', () => {
+  const settle = async (): Promise<void> => {
+    for (let k = 0; k < 20; k++) await Promise.resolve();
+  };
+  /** 줄에 셋을 세운다. asked = 받기 시작한 차례. */
+  function three(line: LoadLine): { asked: number[]; loads: ReturnType<typeof gate<number>>[]; done: Promise<number>[] } {
+    const asked: number[] = [], loads = [0, 1, 2].map(() => gate<number>());
+    const done = loads.map((load, i) => line.run(() => {
+      asked.push(i);
+      return load.promise;
+    }));
+    return { asked, loads, done };
+  }
+
+  it('앞의 것이 끝나야 다음을 시작한다(실패해도 이어 가고, 실패는 부른 쪽에 알린다)', async () => {
+    const { asked, loads, done } = three(new LoadLine(60_000));
+    await settle();
+    expect(asked).toEqual([0]);
+    loads[0]!.fail(new Error('404'));
+    await expect(done[0]).rejects.toThrow('404');
+    await settle();
+    expect(asked).toEqual([0, 1]);
+    loads[1]!.open(7);
+    expect(await done[1]).toBe(7);
+    await settle();
+    expect(asked).toEqual([0, 1, 2]);
+  });
+
+  it('붙잡아 두면 받던 것만 마저 받고, 놓아야 다음을 시작한다. 놓자마자 다시 붙잡으면 그대로 멈춰 있다', async () => {
+    const line = new LoadLine(60_000), { asked, loads, done } = three(line);
+    await settle();
+    line.hold();
+    loads[0]!.open(1);
+    expect(await done[0]).toBe(1);
+    await settle();
+    expect(asked).toEqual([0]);
+    line.release();
+    line.hold(); // 판에서 곧바로 다음 판으로
+    await settle();
+    expect(asked).toEqual([0]);
+    line.release();
+    await settle();
+    expect(asked).toEqual([0, 1]);
+  });
+
+  it('하나가 끝없이 걸려도 줄이 막히지 않는다', async () => {
+    vi.useFakeTimers();
+    try {
+      const { asked } = three(new LoadLine(8000));
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(asked).toEqual([0]);
+      await vi.advanceTimersByTimeAsync(2);
+      expect(asked).toEqual([0, 1]);
     } finally {
       vi.useRealTimers();
     }

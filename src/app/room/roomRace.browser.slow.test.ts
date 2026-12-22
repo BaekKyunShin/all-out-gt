@@ -117,6 +117,8 @@ afterEach(() => {
   app = undefined;
 });
 
+const inside = (a: App) => a.game as unknown as { pipeline: { render(): void }; reveal?: unknown; frame(time: number): void };
+
 /** 로그인하고 「내 기록」까지 받아 둔 게임. 부른 /api를 asked에 적는다. */
 async function open(asked: string[]): Promise<App> {
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
@@ -133,6 +135,14 @@ async function open(asked: string[]): Promise<App> {
   document.body.append(canvas, ui);
   const search = '?quality=low&devmodel=1&perfcheck=0';
   app = new App(canvas, ui, parseLaunchParams(search), '');
+  // start를 부르지 않아 게임의 그리기 고리는 돌지 않는다: 프레임은 시험이 민다. 그림은 보지 않는다(이 묶음의 렌더러는 CPU라 한 장에 0.1초가 넘는다)
+  const game = inside(app);
+  vi.spyOn(game.pipeline, 'render').mockImplementation(() => {});
+  // 첫 화면이 밝아질 때 앱이 「내 기록」을 한 번 맞춘다: 방에 들어가기 전의 일이라 먼저 끝낸다
+  await vi.waitFor(() => {
+    game.frame(performance.now());
+    expect(game.reveal).toBeUndefined();
+  }, { timeout: 60_000, interval: 50 });
   await app.sync.sync();
   return app;
 }
@@ -154,6 +164,8 @@ async function playRace(mine: (app: App, race: RaceView) => Driving) {
   const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
 
   app.room.create();
+  // 입장권의 본문을 읽는 데는 진짜 시간이 든다: 정한 만큼이 아니라 방에 설 때까지 기다린다
+  for (let k = 0; k < 200 && !app.room.view()?.room; k++) await pass(FRAME);
   await pass(3000);
   const config = { ...app.room.view()!.room!.config, trackId: 'coast', laps: 1, weather: 'clear' };
   const car = CARS.find((c) => c.carClass === 'S')!;
@@ -198,6 +210,13 @@ async function playRace(mine: (app: App, race: RaceView) => Driving) {
   await run(() => phase() === 'results');
   const { results } = app.room.view()!.room!;
   await run(() => phase() === 'lobby');
+  expect(me!.ms(), '내 차가 결승까지 달렸다').not.toBeNull();
+  // 달리는 동안 미뤄 둔 쓰기(DeferredWriter)가 있었다면 여기서 나간다
+  app.menu.go('main');
+  app.game.showMenu();
+  document.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('pagehide'));
+  await pass(2000);
   friend.leave();
   return { asked, writes, kept: JSON.stringify({ ...localStorage }) === before, results: results!, me: me!, other: other! };
 }
@@ -225,11 +244,25 @@ describe('친구 방의 판은 아무것도 남기지 않는다', () => {
     expect([ids(session!), ids(got.other.session)]).toEqual([[ME.id, FRIEND.id], [ME.id, FRIEND.id]]);
   });
 
-  /**
-   * Task 3.6이 켠다: Game에 종류 room이 생기면 내 차를 RoomSession이 아니라 게임이 달린다.
-   *   playRace(({ game }) => ({ update: () => game.frame(performance.now()), ms: () => <게임의 방 판>.ms }))
-   * 볼 것은 위와 같다(writes · asked · kept). 지금의 레이스 길(onRaceFinished → sync.raceFinished · store.submit)을 타면 여기서 걸린다.
-   * 메뉴 화면이 결과 · 대기실로 넘어가는 동안도 재므로, 마지막으로 고른 차 · 트랙을 저장하는 것도 걸린다.
-   */
-  it.todo('게임(종류 room)으로 끝까지 달려도 저장도 요청도 없다 — Task 3.6');
+  it('게임(Game.startRoom)으로 끝까지 달려도 저장도 요청도 없고, 화면의 순위가 공식 결과와 같다', { timeout: 300_000 }, async () => {
+    const finished = vi.fn();
+    const got = await playRace((app, race) => {
+      const { game, room } = app;
+      const { onRaceFinished } = game;
+      game.onRaceFinished = (r) => {
+        finished();
+        onRaceFinished?.(r);
+      };
+      Object.assign(game, { autopilot: true }); // 주소의 autopilot은 메뉴를 건너뛰어 방에 들어갈 수 없다
+      game.startRoom(race, room.client!);
+      const { room: mine } = game;
+      return { update: () => inside(app).frame(performance.now()), ms: () => mine!.ms };
+    });
+    expect({ writes: got.writes, asked: got.asked, kept: got.kept }).toEqual({ writes: [], asked: [], kept: true });
+    expect(finished).not.toHaveBeenCalled();
+    expect(got.results.map(({ id, rank, ms }) => ({ id, rank, ms }))).toEqual([
+      { id: ME.id, rank: 1, ms: got.me.ms() },
+      { id: FRIEND.id, rank: 2, ms: got.other.ms() },
+    ]);
+  });
 });

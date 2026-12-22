@@ -159,6 +159,27 @@ describe('출발(GO) 순간', () => {
   });
 });
 
+describe('방 시계를 따르는 출발(친구 방)', () => {
+  const go = (sinceGo: number): Showtime => {
+    const s = new Showtime(FAST);
+    s.begin(false);
+    expect([...s.update(0.016, 'racing', sinceGo)]).toEqual(['go']);
+    return s;
+  };
+
+  it('제때 출발하면 레이스와 같은 번쩍임 · 카메라 밀림이 있다', () => {
+    expect(go(0.008).punch().flash).toBeGreaterThan(0.15);
+  });
+
+  it('창을 떠나 있다 돌아오면 그사이 흐른 만큼 지나 있다: 늦은 GO 연출이 없고, 조작 안내도 그만큼 일찍 사라진다', () => {
+    const late = go(6);
+    expect(late.punch()).toEqual({ flash: 0, push: 0, fov: 0, shake: 0 });
+    expect(late.t).toBe(6);
+    late.update(0.1, 'racing', 20);
+    expect(late.t).toBe(20);
+  });
+});
+
 describe('결승', () => {
   function racing(opts = FULL): Showtime {
     const s = new Showtime(opts);

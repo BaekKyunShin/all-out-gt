@@ -128,7 +128,11 @@ describe('CarPack — 내 차와 AI의 한 틱(레이스와 방 판이 같이 �
   });
 
   it('새 판은 앞 판의 슬립스트림 · 스침을 잊는다', () => {
-    run(car(START, 0, 50), [car(START + 12, params.halfWidth * 2 + 0.7, 38)], 2);
+    // 같은 차를 다시 세기까지 쉬는 시간도 잊는다: 앞 판에서 스친 차를 새 판에서 스쳐도 센다
+    for (let k = 0; k < 2; k++) {
+      run(car(START, 0, 50), [car(START + 12, params.halfWidth * 2 + 0.7, 38)], 2);
+      expect(pack.nearMisses.length).toBe(1);
+    }
     run(car(START, 0, 50), [car(START + 10, 0, 50)], 0.1);
     expect(pack.lead).toBe(0);
     pack.reset(car(START, 0, 0), []);

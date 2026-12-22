@@ -169,6 +169,11 @@ export class CarFx {
     }
   }
 
+  /** 플레이어 차가 건너뛰었다(친구 방에서 창을 떠나 있다 돌아옴): 타이어 자국을 옛 자리와 잇지 않는다. update 앞에 부른다. */
+  jumped(): void {
+    this.skids.cut();
+  }
+
   /**
    * contact: 이번 프레임 가장 센 충돌, 없으면 닿은 채 긁는 접점(impulse 0, slide > 0).
    * pops: 이번 프레임 오버런 팝 세기(exhaustVoice의 ExhaustEvents, 소리와 같은 값).
