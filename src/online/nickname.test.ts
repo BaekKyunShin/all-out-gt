@@ -133,7 +133,7 @@ describe('욕설·예약어 거르기(설계 3-6)', () => {
     'admin', 'ADMIN', 'xadminx', 'sysadmin', 'moderator', 'official', 'allout', 'all-out', 'allout99', 'alloutgt', 'allout_gt',
     'gm', 'GM', 'gm-kim', '운영자', '관리자', '운영진', '공식', '시스템', '공식계정', '관리자1',
     '어드민', '운영팀', '개발자', '개발팀', '올아웃', '올아웃GT',
-    '방장', '방장1', '방-장', 'the방장', '방장_김',
+    '방장', '방장님', '방장1', '방-장', 'the방장', '방장_김',
   ])('예약어(운영자 · 방장 사칭) %s는 막는다', (nick) => {
     expect(checkNick(nick)).toBe('banned');
   });
