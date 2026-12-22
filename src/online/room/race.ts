@@ -17,8 +17,8 @@ const GRACE_MIN_MS = 10_000;
 /** 결승 기록이 보고가 온 시각보다 이만큼까지는 뒤여도 그대로 믿는다(시계 차이). */
 const AFTER_MS = 2000;
 
-/** 이 안의 차이는 같은 기록이다. */
-const TIE_MS = 0.5;
+/** 이 안의 차이는 같은 기록이다(달리는 화면의 순위도 이 값을 쓴다). */
+export const TIE_MS = 0.5;
 
 type Msg<T extends RoomMsg['t']> = Extract<RoomMsg, { t: T }>;
 type Start = Extract<RoomEvent, { e: 'start' }>;
