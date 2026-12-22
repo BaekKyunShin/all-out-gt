@@ -16,7 +16,7 @@ import { buildRacingLine, type RacingLine } from '../src/sim/ai/racingLine';
 import { createContact, resolveWalls } from '../src/sim/collision/collision';
 import { frameOf } from '../src/sim/race/ghostRecorder';
 import { RaceProgress } from '../src/sim/race/progress';
-import { gridSlots } from '../src/sim/race/session';
+import { roomGrid } from '../src/sim/race/roomGrid';
 import { SIM_STEP } from '../src/sim/step';
 import { buildTrack, type Track } from '../src/sim/track/track';
 import { calibrate } from '../src/sim/vehicle/calibrate';
@@ -260,13 +260,13 @@ const COAST_TICKS = 5 / SIM_STEP;
 
 /**
  * 이 판을 AI가 미리 달려 둔다: 게임의 AI 차와 같은 물리와 운전자이고, 남의 차는 보지 않는다(친구 차와는 부딪히지 않는다).
- * pace = 실력(1이 한계).
+ * slot = 내 출발 자리의 차례(맨 앞이 0). 사람의 자리는 차례만으로 정해져 모두 몇 명인지는 몰라도 된다. pace = 실력(1이 한계).
  */
 export function aiRun({ trackId, weather, laps }: RoomConfig, carId: string, slot: number, pace: number): BotRun {
   const { track, line, startS } = courseOf(trackId);
   const gripScale = SURFACE_GRIP[surfaceOf(weather as Weather)];
   const car = new Vehicle(calibrate(carById(carId)!));
-  const grid = gridSlots(slot + 1, startS, track.length)[slot]!;
+  const grid = roomGrid(slot + 1, 0, startS, track.length).humans[slot]!;
   car.placeAt(track, grid.s, grid.lateral);
   const ai = new AiDriver(track, line, car, { pace, seed: slot, gripScale });
   const progress = new RaceProgress(track.length, startS);

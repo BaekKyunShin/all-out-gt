@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
 import { trackById } from '../../data/tracks';
-import { gridSlots } from '../../sim/race/session';
-import { buildTrack, createTrackQuery } from '../../sim/track/track';
-import { calibrate } from '../../sim/vehicle/calibrate';
-import { Vehicle } from '../../sim/vehicle/vehicle';
+import { buildTrack, createTrackQuery } from '../track/track';
+import { calibrate } from '../vehicle/calibrate';
+import { Vehicle } from '../vehicle/vehicle';
 import { roomGrid } from './roomGrid';
+import { gridSlots } from './session';
 
 const START = 100;
 const LEN = 1000;
@@ -13,14 +13,14 @@ const lanes = (humans: number): number[] => roomGrid(humans, 0, START, LEN).huma
 const behind = (slots: readonly { s: number }[]): number[] => slots.map((g) => START - g.s);
 
 describe('사람의 출발 자리', () => {
-  it('네 명까지 출발선 6m 뒤 한 줄에 3.2m 간격으로 나란히, 차례대로 오른쪽(레이싱 라인 쪽)부터', () => {
-    expect(lanes(4)).toEqual([-4.8, -1.6, 1.6, 4.8]);
-    expect(behind(roomGrid(4, 0, START, LEN).humans)).toEqual([6, 6, 6, 6]);
+  it('네 명까지 출발선 26m 뒤 한 줄에 3.2m 간격으로 나란히, 차례대로 가운데 둘부터', () => {
+    expect(lanes(4)).toEqual([-1.6, 1.6, -4.8, 4.8]);
+    expect(behind(roomGrid(4, 0, START, LEN).humans)).toEqual([26, 26, 26, 26]);
   });
 
   it('다섯째부터는 8m 뒤 둘째 줄의 같은 자리', () => {
-    expect(lanes(8)).toEqual([-4.8, -1.6, 1.6, 4.8, -4.8, -1.6, 1.6, 4.8]);
-    expect(behind(roomGrid(8, 0, START, LEN).humans)).toEqual([6, 6, 6, 6, 14, 14, 14, 14]);
+    expect(lanes(8)).toEqual([...lanes(4), ...lanes(4)]);
+    expect(behind(roomGrid(8, 0, START, LEN).humans)).toEqual([26, 26, 26, 26, 34, 34, 34, 34]);
   });
 
   it('맨 뒤에 한 명이 더 와도 서 있던 사람은 움직이지 않는다', () => {
@@ -33,8 +33,8 @@ describe('AI의 출발 자리', () => {
   it('마지막 사람 줄 8m 뒤부터 레이스의 엇갈린 줄 그대로', () => {
     for (const [humans, rows] of [[1, 1], [2, 1], [4, 1], [5, 2], [7, 2]] as const) {
       const { ai } = roomGrid(humans, 8 - humans, START, LEN);
-      expect(ai, `사람 ${humans}`).toEqual(gridSlots(8 - humans, START - rows * 8, LEN));
-      expect(START - ai[0]!.s, `사람 ${humans}`).toBe(6 + rows * 8);
+      expect(ai, `사람 ${humans}`).toEqual(gridSlots(8 - humans, START - 20 - rows * 8, LEN));
+      expect(START - ai[0]!.s, `사람 ${humans}`).toBe(26 + rows * 8);
     }
   });
 
@@ -45,7 +45,7 @@ describe('AI의 출발 자리', () => {
 });
 
 it('출발선이 트랙 처음 가까이면 뒤쪽 자리는 트랙 끝으로 감긴다', () => {
-  const { humans, ai } = roomGrid(5, 1, 10, LEN);
+  const { humans, ai } = roomGrid(5, 1, 30, LEN);
   expect(humans.map((h) => h.s)).toEqual([4, 4, 4, 4, LEN - 4]);
   expect(ai.map((a) => a.s)).toEqual([LEN - 12]);
 });
@@ -82,7 +82,7 @@ describe.each(['coast', 'city'])('실제 트랙에 세우기: %s', (id) => {
     for (const c of cars.flatMap(corners)) {
       // 가장자리 실선(도로 끝에서 0.65m까지)도 밟지 않는다
       expect(c.halfWidth - Math.abs(c.lateral)).toBeGreaterThan(1);
-      expect(c.toLine).toBeGreaterThan(3);
+      expect(c.toLine).toBeGreaterThan(23);
     }
   });
 
@@ -95,11 +95,12 @@ describe.each(['coast', 'city'])('실제 트랙에 세우기: %s', (id) => {
     }));
   });
 
-  it('같은 입력이면 비트까지 같은 자리', () => {
-    const bits = ([humans, ai]: readonly [number, number]) => {
-      const grid = roomGrid(humans, ai, def.startS, track.length);
-      return new BigUint64Array(Float64Array.from([...grid.humans, ...grid.ai].flatMap((g) => [g.s, g.lateral])).buffer);
-    };
-    for (const roster of ROSTERS) expect(bits(roster)).toEqual(bits(roster));
+  it('맨 뒤 차(사람 1 · AI 7) 뒤까지 길이 곧고 폭이 그대로다', () => {
+    const last = roomGrid(1, 7, def.startS, track.length).ai.at(-1)!;
+    const at = (s: number) => Math.round(s / track.spacing);
+    for (let i = at(last.s - LONG); i <= at(def.startS); i++) {
+      expect(Math.abs(track.curvature[i]!), `출발선 ${at(def.startS) - i}m 뒤`).toBeLessThan(1e-4);
+      expect(track.halfWidth[i], `출발선 ${at(def.startS) - i}m 뒤`).toBe(track.halfWidth[at(def.startS)]);
+    }
   });
 });

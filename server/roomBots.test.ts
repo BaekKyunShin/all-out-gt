@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
+import { trackById } from '../src/data/tracks';
 import type { RoomEnd, RoomNews } from '../src/online/room/client';
 import { decodePoses, encodePoses } from '../src/online/room/poseCodec';
 import type { RaceView, ResultRow, RoomConfig } from '../src/online/room/protocol';
@@ -9,6 +10,8 @@ import type { RoomPort } from '../src/online/room/roomHost';
 import { CONFIG, SEC } from '../src/online/room/roomTestKit';
 import { ROOM_BUILD } from '../src/online/room/version';
 import type { RoomRequest } from '../src/online/types';
+import { roomGrid } from '../src/sim/race/roomGrid';
+import { buildTrack, createTrackQuery } from '../src/sim/track/track';
 import { memoryDb, type MemoryDb } from './db/memory';
 import { apiMiddleware, DEV_ONLY_ROOM_SECRET, DEV_ONLY_SALT, roomUpgrade } from './devApi';
 import { openDevRooms, type DevRooms } from './devRoom';
@@ -616,13 +619,25 @@ describe('봇', () => {
   it('AI가 미리 달린 판은 출발 자리에서 떠나 코스를 다 돌고, 결승 뒤 멈춰 간다', () => {
     const { samples, lapsAt, lapM } = aiRun({ ...CONFIG, laps: 2 }, carOf(0, 'S').carId, 3, 0.9);
     expect(samples.map((s) => s.tick)).toEqual(samples.map((_, k) => k * SAMPLE_TICKS));
-    expect(samples[0]!.distance).toBeCloseTo(-30, 0); // 넷째 칸: 출발선 6m 뒤에서 8m씩
     expect(lapsAt).toHaveLength(2);
     expect(lapsAt[0]).toBeGreaterThan(50 * SEC); // 가장 빠른 등급이다
     const atFinish = samples.findLast((s) => s.tick * TICK_MS <= lapsAt[1]!)!;
     expect(Math.abs(atFinish.distance - 2 * lapM)).toBeLessThan(10);
     expect(samples.at(-1)!.frame.speed).toBeLessThan(atFinish.frame.speed / 2);
     expect(samples.every(({ frame }) => decodePoses(encodePoses([{ tick: 0, frame, distance: 0, flags: 0 }])) !== undefined)).toBe(true);
+  });
+
+  it('게임이 그 차례의 사람을 세우는 자리에서 떠난다', () => {
+    const { layout, startS } = trackById(CONFIG.trackId)!;
+    const track = buildTrack(layout);
+    const { humans } = roomGrid(8, 0, startS, track.length);
+    for (const slot of [0, 3, 6]) {
+      const { frame, distance } = aiRun({ ...CONFIG, laps: 1 }, carOf(0, 'S').carId, slot, 0.9).samples[0]!;
+      const at = track.query(frame.x, frame.y, frame.z, createTrackQuery());
+      expect(at.s, `${slot}번`).toBeCloseTo(humans[slot]!.s, 0);
+      expect(at.lateral, `${slot}번`).toBeCloseTo(humans[slot]!.lateral, 3);
+      expect(distance, `${slot}번`).toBeCloseTo(humans[slot]!.s - startS, 0);
+    }
   });
 
   it('내버려 두면 스스로 준비하고 출발해 판을 되풀이한다 — 등급이 바뀌면 차도 바꾼다', async () => {
