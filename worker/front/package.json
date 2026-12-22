@@ -2,6 +2,7 @@
   "name": "all-out-gt-room-front",
   "private": true,
   "scripts": {
-    "dev": "wrangler pages dev --port 8788 --service ROOM=all-out-gt-room-local"
+    "dev": "wrangler pages dev --port 8788",
+    "deploy": "wrangler pages deploy --branch main"
   }
 }

@@ -1,12 +1,14 @@
 {
-  "name": "all-out-gt-room",
+  "name": "all-out-gt-room-server",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
-    "dev": "wrangler dev --port 8787 --name all-out-gt-room-local",
+    "dev": "wrangler dev --port 8787",
     "dev:front": "npm --prefix front run dev",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy": "wrangler deploy",
+    "deploy:front": "npm --prefix front run deploy"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.13.2",
