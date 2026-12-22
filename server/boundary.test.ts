@@ -17,6 +17,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** 개발·시험에서만 쓰는 서버 파일(개발 전용 소금 · 비밀값도 여기 있다). */
 const DEV_ONLY = ['db/memory.ts', 'devApi.ts', 'devEntry.ts', 'devRoom.ts', 'roomBots.ts'].map((f) => join('server', ...f.split('/')));
 
+/** 방 규칙(src/online/room)이 기대는 그 밖의 파일: 글자 · 바이트 · 셈뿐이다. 여기 없는 것이 끼면 게임 코드가 방 서버에 딸려 간다. */
+const ROOM_HELPERS = ['core/base64.ts', 'core/math.ts', 'online/bannedWords.ts', 'online/json.ts', 'online/nickname.ts', 'sim/math/detMath.ts', 'sim/race/ghostCodec.ts']
+  .map((f) => join('src', ...f.split('/')));
+
 /** 소켓 패키지 ws(ws/wrapper.mjs 같은 하위 경로 포함). */
 const isWs = (name: string): boolean => name === 'ws' || name.startsWith('ws/');
 
@@ -33,8 +37,13 @@ function resolveLocal(from: string, spec: string): string | undefined {
   return undefined;
 }
 
-/** 진입 파일들에서 상대 import를 따라가 닿는 모든 파일과 가져오는 패키지(동적 import 포함). */
-function reach(entries: readonly string[]): { files: Set<string>; packages: Set<string>; unresolved: string[] } {
+const asIs = (file: string): string => readFileSync(file, 'utf8');
+/** 타입과 주석을 뺀 소스 = 묶음에 들어가는 것. */
+const withoutTypes = (file: string): string =>
+  ts.transpileModule(asIs(file), { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true, removeComments: true } }).outputText;
+
+/** 진입 파일들에서 상대 import를 따라가 닿는 모든 파일과 가져오는 패키지(동적 import 포함). 타입만 가져온 것도 센다 — 빼려면 read에 withoutTypes. */
+function reach(entries: readonly string[], read = asIs): { files: Set<string>; packages: Set<string>; unresolved: string[] } {
   const files = new Set<string>();
   const packages = new Set<string>();
   const unresolved: string[] = [];
@@ -43,7 +52,7 @@ function reach(entries: readonly string[]): { files: Set<string>; packages: Set<
     if (files.has(file)) continue;
     files.add(file);
     if (!/\.(ts|tsx|js|mjs)$/.test(file)) continue; // JSON 등은 따라가지 않는다
-    for (const { fileName } of ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles) {
+    for (const { fileName } of ts.preProcessFile(read(file), true, true).importedFiles) {
       if (!fileName.startsWith('.')) {
         packages.add(fileName);
         continue;
@@ -101,6 +110,17 @@ describe('서버 경계', () => {
     const { files, packages } = reach([join(ROOT, 'src', 'online', 'room', 'version.ts')]);
     expect([...files].map((f) => relative(ROOT, f)).sort()).toEqual([join('src', 'online', 'room', 'version.ts'), join('src', 'sim', 'version.ts')]);
     expect([...packages]).toEqual([]);
+  });
+
+  it('Cloudflare 방 서버(worker/src)의 묶음에는 방 규칙과 그것이 기대는 순수 파일만 들어간다 — 게임을 배포해도 방 서버를 다시 올리지 않게', () => {
+    const { files, packages, unresolved } = reach(sources(join(ROOT, 'worker', 'src')), withoutTypes);
+    expect(unresolved).toEqual([]);
+    expect([...packages]).toEqual(['cloudflare:workers']);
+    const homes = [join('worker', 'src'), join('src', 'online', 'room')];
+    const outside = [...files].map((f) => relative(ROOT, f)).filter((f) => !homes.includes(dirname(f)));
+    expect(outside.sort()).toEqual(ROOM_HELPERS);
+    // 브라우저에만 있는 것(worker의 타입 검사에도 걸리지만, 그것은 worker/에서 따로 돌린다)
+    for (const f of files) expect(withoutTypes(f), relative(ROOT, f)).not.toMatch(/\b(window|document|navigator|localStorage|sessionStorage)\b/);
   });
 
   it('브라우저 코드(src·lab·site)는 ws를 가져오지 않는다', () => {
