@@ -85,9 +85,9 @@ function endText({ code, room }: RoomLinkView, { why, retryAfterSec }: Extract<R
     case 'version':
       return { title: '게임이 새 버전으로 바뀌었습니다', more: making ? [] : ['새로 고침하면 이 방으로 바로 돌아옵니다.'], label: '새로 고침', act: 'reload' };
     case 'login':
+      return { title: '로그아웃되어 방에서 나왔습니다', more: ['다시 로그인하면 이 방으로 돌아옵니다.'], label: '로그인', act: 'login' };
     case 'account':
-      // 계정이 바뀐 것(account)은 끝난 방에 새 계정으로 다시 들어가면 된다
-      return { title: '로그아웃되어 방에서 나왔습니다', more: ['다시 로그인하면 이 방으로 돌아옵니다.'], label: '로그인', act: why === 'login' ? 'login' : 'retry' };
+      return { title: '계정이 바뀌어 방에서 나왔습니다', more: ['지금 계정으로 다시 들어갈 수 있습니다.'], label: '다시 들어가기', act: 'retry' };
     case 'ended':
       // 30분 쉬어 닫힌 것과 6시간이 다 된 것이 같은 까닭으로 온다: 까닭을 가르기(4.4) 전에는 「오랫동안 레이스가 없어」라고 하지 않는다
       return { title: '방이 닫혔습니다', more: ['새 방을 만들면 친구를 다시 초대할 수 있습니다.'], ...MAKE };

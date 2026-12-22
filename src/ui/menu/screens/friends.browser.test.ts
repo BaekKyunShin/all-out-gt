@@ -314,12 +314,13 @@ describe('끝난 까닭', () => {
     expect(b.why()).toBe('entering');
   });
 
-  it('계정이 바뀌어 나왔으면 「로그인」이 바뀐 계정으로 그 방에 다시 들어간다', async () => {
+  it('계정이 바뀌어 나왔으면 「다시 들어가기」가 바뀐 계정으로 그 방에 다시 들어간다', async () => {
     enter();
     await press('482913');
     await b.stand();
     b.otherTab({ id: 8, nickname: '민수_02' });
     expect(b.why()).toBe('account');
+    expect(m.focused()!.textContent).toBe('다시 들어가기');
     await press('{Enter}');
     expect(entered).toHaveLength(2);
     await b.stand();

@@ -94,6 +94,8 @@ describe('끝난 까닭의 문구와 할 일(설계 2-6)', () => {
       [off('replaced', { room: ROOM }), '다른 창이나 PC에서 같은 계정으로 들어왔습니다 / 같은 계정으로는 한 곳에서만 달릴 수 있습니다. / 이 창에서 이어서 하려면 아래 버튼을 눌러 주세요.', '여기서 계속', 'retry'],
       [off('version', { room: ROOM }), '게임이 새 버전으로 바뀌었습니다 / 새로 고침하면 이 방으로 바로 돌아옵니다.', '새로 고침', 'reload'],
       [off('login', { room: ROOM }), '로그아웃되어 방에서 나왔습니다 / 다시 로그인하면 이 방으로 돌아옵니다.', '로그인', 'login'],
+      // 이미 바뀐 계정으로 로그인되어 있다: 로그아웃됐다거나 다시 로그인하라고 하지 않는다
+      [off('account', { room: ROOM }), '계정이 바뀌어 방에서 나왔습니다 / 지금 계정으로 다시 들어갈 수 있습니다.', '다시 들어가기', 'retry'],
     ];
     for (const [view, text, label, act] of rows) expect([say(view), end(view).label, end(view).act]).toEqual([text, label, act]);
   });
@@ -131,10 +133,6 @@ describe('끝난 까닭의 문구와 할 일(설계 2-6)', () => {
     expect(say(off('limited', { retryAfterSec: 600 }))).toBe('지금은 방에 들어갈 수 없습니다 / 10분 뒤 다시 시도해 주세요.');
     expect(say(off('limited', { code: null, retryAfterSec: 3600 }))).toBe('지금은 새 방을 만들 수 없습니다 / 1시간 뒤 다시 시도해 주세요.');
     expect(say(off('limited'))).toContain('잠시 뒤 다시 시도해 주세요.');
-  });
-
-  it('바뀐 계정의 「로그인」은 그 방에 다시 들어가는 일이다: 방 연결이 로그인 문까지 알아서 한다', () => {
-    expect(end(off('account', { room: ROOM }))).toEqual({ ...end(off('login', { room: ROOM })), act: 'retry' });
   });
 
   it('모든 까닭에 제목과 할 일이 있고, 온점은 설명에만 있다. 쓰지 않기로 한 말이 없다', () => {
