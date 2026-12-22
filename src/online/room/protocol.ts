@@ -42,7 +42,6 @@ export type ServerMsg =
   | { t: 'notice'; what: Notice; id: number; nick: string }
   | { t: 'finish'; id: number; ms: number; deadlineMs: number }
   | { t: 'time'; c: number; s: number }
-  | { t: 'resume'; token: string }
   | { t: 'no'; why: 'unready' | 'build' | 'class' | 'budget' | 'alone' };
 
 /** 닫는 까닭(WebSocket close code). 4000번대는 다시 잇지 않는다(4010만 잇는다). */

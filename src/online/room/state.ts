@@ -30,6 +30,8 @@ export interface Seat extends CarPick {
   lastIat: number;
   /** 재입장 토큰의 해시. 토큰 자체는 저장하지 않는다. */
   resumeHash: string | null;
+  /** 이 자리에서 도배로 닫힌 횟수. 나갔다 들어오면 다시 센다. */
+  floods: number;
 }
 
 /** 자리가 없어진 사람의 마지막 입장권(at = 없어진 시각). 나간 뒤 옛 입장권으로 다시 앉지 못하게 잠깐 기억한다. */
@@ -89,6 +91,8 @@ export type RoomEvent =
   | { e: 'resume'; cid: string; hash: string; build: string; resume: Resume }
   | { e: 'msg'; cid: string; msg: ClientMsg }
   | { e: 'drop'; cid: string }
+  /** 너무 많이 보냈다(재는 것은 부르는 쪽, 닫기와 차단은 규칙이 한다). */
+  | { e: 'flood'; cid: string }
   | { e: 'wake' };
 
 export type Effect =
@@ -119,10 +123,10 @@ export function gridOrder(core: RoomCore): number[] {
   return [...fresh, ...core.lastOrder.filter((id) => seatOf(core, id)).reverse()];
 }
 
-/** 끊긴 자리를 치울 시각(null = 이어져 있거나, 달리던 사람이라 판이 끝날 때까지 남긴다). */
+/** 끊긴 자리를 치울 시각(null = 이어져 있거나, 달리던 사람이라 판이 끝날 때까지 남긴다). 포기한 사람은 더 달리지 않으니 30초다. */
 export function expiresAt(core: RoomCore, seat: Seat): number | null {
   if (seat.lostAt === null) return null;
-  const running = core.phase === 'race' && core.race?.runners.some((r) => r.id === seat.id);
+  const running = core.phase === 'race' && core.race?.runners.some((r) => r.id === seat.id && !r.out);
   return running ? null : seat.lostAt + LOST_MS;
 }
 

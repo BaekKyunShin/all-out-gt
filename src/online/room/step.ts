@@ -1,3 +1,4 @@
+import { maskChat } from './chatFilter';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { Away, ClientMsg, RoomConfig, ServerMsg } from './protocol';
 import { endsAt, expiresAt, nextWake, pickHost, seatOf, viewOf } from './state';
@@ -18,6 +19,8 @@ const CLOSE_LEFT = 1000;
 const IDLE_STEP_MS = 60_000;
 /** 떠난 사람의 입장권을 기억하는 시간: 입장권 수명 60초 + 발급 서버와의 시계 차이 여유. 그 뒤로는 서명 확인이 만료로 막는다. */
 const LEFT_MS = 120_000;
+/** 도배로 이만큼 닫히면 그 방에서 차단한다(설계 4-5). */
+const FLOOD_MAX = 3;
 
 type Join = Extract<RoomEvent, { e: 'join' }>;
 type Rejoin = Extract<RoomEvent, { e: 'resume' }>;
@@ -43,27 +46,34 @@ export function step(room: Room, ev: RoomEvent, now: number): { room: Room; effe
 }
 
 function handle(t: Turn, ev: RoomEvent): void {
-  if (ev.e !== 'msg' && ev.e !== 'drop') markLost(t);
   switch (ev.e) {
     case 'join': return onJoin(t, ev);
     case 'resume': return onResume(t, ev);
-    case 'msg': {
-      const conn = t.conns.find((c) => c.cid === ev.cid);
-      const seat = conn && seatOf(t.core, conn.id);
-      return seat && onMsg(t, { conn, seat }, ev.msg);
-    }
-    case 'drop': return onDrop(t, ev.cid);
     case 'wake': return onWake(t);
+  }
+  const who = whoOf(t, ev.cid);
+  if (!who) return; // 이미 밀려나거나 닫은 소켓의 뒤늦은 사건
+  switch (ev.e) {
+    case 'msg': return onMsg(t, who, ev.msg);
+    case 'drop': return onDrop(t, who);
+    case 'flood': return onFlood(t, who);
   }
 }
 
 /** 메시지를 보낸 사람(이어진 소켓과 그 자리). */
 interface Who { conn: Conn; seat: Seat }
 
+function whoOf(t: Turn, cid: string): Who | undefined {
+  const conn = t.conns.find((c) => c.cid === cid);
+  const seat = conn && seatOf(t.core, conn.id);
+  return seat && { conn, seat };
+}
+
 /** 자격이 없거나 지금 단계에 맞지 않는 메시지는 조용히 무시한다(화면이 막는 일이라 답할 말이 없다). */
 function onMsg(t: Turn, who: Who, msg: ClientMsg): void {
+  if (msg.t === 'time') return say(t, who.conn.cid, { t: 'time', c: msg.c, s: t.now });
+  markLost(t);
   switch (msg.t) {
-    case 'time': return say(t, who.conn.cid, { t: 'time', c: msg.c, s: t.now });
     // 달리는 판의 규칙(Task 1.4)
     case 'start': case 'lap': case 'finish': case 'stop': return;
   }
@@ -73,7 +83,7 @@ function onMsg(t: Turn, who: Who, msg: ClientMsg): void {
     case 'ready': return onReady(t, who, msg.on);
     case 'away': return onAway(t, who, msg.what, msg.pct);
     case 'visible': return setConn(t, who.conn, { visible: msg.on });
-    case 'chat': return say(t, 'all', { t: 'chat', id: who.seat.id, nick: who.seat.nick, text: msg.text });
+    case 'chat': return say(t, 'all', { t: 'chat', id: who.seat.id, nick: who.seat.nick, text: maskChat(msg.text) });
     case 'config': return onConfig(t, who, msg.config);
     case 'ai': return 'add' in msg ? addAi(t, who) : removeAi(t, who, msg.remove);
     case 'kick': return onKick(t, who, msg.id);
@@ -143,8 +153,15 @@ const carOf = ({ carId, paint, carClass }: CarPick): CarPick => ({ carId, paint:
 // ── 들어오기 ──
 
 function onJoin(t: Turn, ev: Join): void {
+  markLost(t);
+  clearLost(t, ev.id);
   const refused = refusal(t.core, ev);
-  if (refused !== null) return shut(t, ev.cid, refused);
+  if (refused === null) enter(t, ev);
+  else shut(t, ev.cid, refused);
+  settleHost(t);
+}
+
+function enter(t: Turn, ev: Join): void {
   const seat = seatOf(t.core, ev.id);
   // 이미 앉은 사람이면 자리는 두고, 지금 들어온 창이 고른 차로 바꾼다
   if (seat) setSeat(t, seat, { nick: ev.nick, lastIat: ev.iat, ...carOf(ev.car) });
@@ -166,7 +183,7 @@ function refusal(core: RoomCore, ev: Join): number | null {
 function sitDown(t: Turn, ev: Join): void {
   const { core } = t;
   const joined = core.joins + 1;
-  const seat: Seat = { id: ev.id, nick: ev.nick, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null };
+  const seat: Seat = { id: ev.id, nick: ev.nick, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null, floods: 0 };
   const seats = [...core.seats, seat];
   const ai = seats.length + core.ai.length > ROOM_MAX ? core.ai.slice(0, ROOM_MAX - seats.length) : core.ai;
   t.core = { ...core, joins: joined, hostId: core.joins === 0 ? ev.id : core.hostId, seats, ai };
@@ -174,9 +191,11 @@ function sitDown(t: Turn, ev: Join): void {
 }
 
 function onResume(t: Turn, ev: Rejoin): void {
+  markLost(t);
   const seat = t.core.seats.find((s) => s.resumeHash === ev.hash);
   if (!seat) return shut(t, ev.cid, CLOSE.auth);
   plugIn(t, seat.id, ev);
+  settleHost(t);
 }
 
 /** 앉은 사람에게 새 소켓을 잇는다. 그 사람의 옛 소켓은 나중 것에 밀려 닫힌다. 준비처럼 연결마다의 값은 처음부터다. */
@@ -187,21 +206,31 @@ function plugIn(t: Turn, id: number, { cid, build, resume }: { cid: string; buil
   setSeat(t, seatOf(t.core, id)!, { lostAt: null, resumeHash: resume.hash });
   t.greet = { cid, id, token: resume.token };
   touch(t);
-  settleHost(t);
 }
 
 // ── 끊김 · 나가기 · 깨우기 ──
 
-/** 끊긴 소켓. 이미 밀려나거나 닫은 소켓의 뒤늦은 끊김이면 아무 일도 없다. */
-function onDrop(t: Turn, cid: string): void {
-  if (!t.conns.some((c) => c.cid === cid)) return;
-  unplug(t, (c) => c.cid === cid);
+function onDrop(t: Turn, { seat }: Who): void {
+  unplug(t, seat.id);
+  markLost(t);
+}
+
+/** 도배. 두 번까지는 닫기만 하고(자리는 끊긴 줄로 남아 다시 이을 수 있다) 세 번째면 내보낸다. 방장이라도 같다. */
+function onFlood(t: Turn, { conn, seat }: Who): void {
+  const floods = seat.floods + 1;
+  if (floods >= FLOOD_MAX) {
+    ban(t, seat, CLOSE.flood);
+    return settleHost(t);
+  }
+  shut(t, conn.cid, CLOSE.flood);
+  setSeat(t, seat, { floods });
+  unplug(t, seat.id);
   markLost(t);
 }
 
 /**
- * 이어진 소켓이 없는데 끊긴 줄 모르는 자리를 끊긴 것으로 적는다. 방 객체가 옮겨지거나 다시 시작하면
- * 소켓이 끊김 사건 없이 사라진 채 되살아난다 — 적어 두지 않으면 그 자리는 영영 치워지지 않는다.
+ * 이어진 소켓이 없는데 끊긴 줄 모르는 자리를 끊긴 것으로 적는다. 방 객체가 다시 시작하면 소켓이 끊김 사건 없이 사라질 수 있다
+ * — 적어 두지 않으면 그 자리는 치워지지 않고, 남은 사람의 채팅이 유휴를 미루는 동안 사라진 방장이 방을 붙든다.
  */
 function markLost(t: Turn): void {
   const gone = t.core.seats.filter((s) => s.lostAt === null && !t.conns.some((c) => c.id === s.id));
@@ -209,10 +238,10 @@ function markLost(t: Turn): void {
   if (gone.length > 0) restIfEmpty(t);
 }
 
-/** 소켓을 방에서 뗀다. 마지막 소켓이었으면 이때부터 빈 방이다. */
-function unplug(t: Turn, which: (c: Conn) => boolean): void {
-  if (!t.conns.some(which)) return;
-  t.conns = t.conns.filter((c) => !which(c));
+/** 그 사람의 소켓을 방에서 뗀다. 마지막 소켓이었으면 이때부터 빈 방이다. */
+function unplug(t: Turn, id: number): void {
+  if (!t.conns.some((c) => c.id === id)) return;
+  t.conns = t.conns.filter((c) => c.id !== id);
   restIfEmpty(t);
 }
 
@@ -235,7 +264,7 @@ function standUp(t: Turn, seat: Seat, what: 'left' | 'kicked', code: number): vo
     ...core, race: core.race && stopRunner(core.race, seat.id),
     seats: core.seats.filter((s) => s.id !== seat.id), left: [...left, { id: seat.id, iat: seat.lastIat, at: t.now }],
   };
-  unplug(t, (c) => c.id === seat.id);
+  unplug(t, seat.id);
   say(t, 'all', { t: 'notice', what, id: seat.id, nick: seat.nick });
 }
 
@@ -245,16 +274,25 @@ const stopRunner = (race: Race, id: number): Race =>
 
 /** 알람. 할 일마다 제 시각이 됐는지 다시 본다(일찍 울리거나 겹쳐 울려도 되게). */
 function onWake(t: Turn): void {
+  markLost(t);
   const end = endsAt(t);
   if (end !== null && t.now >= end) {
     t.over = true;
     return;
   }
+  clearLost(t);
+  settleHost(t);
+}
+
+/**
+ * 시각이 지난 끊긴 자리를 치운다. 누가 들어올 때도 부른다(알람이 늦으면 지난 자리 때문에 새 사람이 못 들어온다)
+ * — 그때 들어오는 본인(but)의 자리는 둔다(우승 횟수가 이어지게).
+ */
+function clearLost(t: Turn, but?: number): void {
   for (const seat of t.core.seats) {
     const at = expiresAt(t.core, seat);
-    if (at !== null && t.now >= at) standUp(t, seat, 'left', CLOSE_LEFT);
+    if (at !== null && t.now >= at && seat.id !== but) standUp(t, seat, 'left', CLOSE_LEFT);
   }
-  settleHost(t);
 }
 
 /**
@@ -323,6 +361,10 @@ function removeAi(t: Turn, who: Who, n: number): void {
 function onKick(t: Turn, { seat }: Who, id: number): void {
   const target = seatOf(t.core, id);
   if (seat.id !== t.core.hostId || !target || id === seat.id) return;
-  t.core = { ...t.core, banned: [...t.core.banned, id] };
-  standUp(t, target, 'kicked', CLOSE.kicked);
+  ban(t, target, CLOSE.kicked);
+}
+
+function ban(t: Turn, seat: Seat, code: number): void {
+  t.core = { ...t.core, banned: [...t.core.banned, seat.id] };
+  standUp(t, seat, 'kicked', code);
 }

@@ -13,7 +13,7 @@ const SEC = 1000, MIN = 60 * SEC;
 
 /** 자리에 앉은 사람 id(소켓은 `c<id>`). 들어온 순서는 번호 순. */
 const seat = (id: number, more: Partial<Seat> = {}): Seat =>
-  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 100, resumeHash: `hash-${id}`, ...more });
+  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 100, resumeHash: `hash-${id}`, floods: 0, ...more });
 const conn = (id: number, more: Partial<Conn> = {}): Conn =>
   ({ cid: `c${id}`, id, build: '3.1', ready: false, away: null, pct: null, visible: true, ...more });
 /** 손으로 지은 방: 첫 사람이 방장이고 모두 이어져 있다. */
@@ -60,6 +60,7 @@ function bench(start: Room, at = T0) {
     fire,
     say: (id: number, msg: ClientMsg) => fire({ e: 'msg', cid: `c${id}`, msg }),
     drop: (id: number) => fire({ e: 'drop', cid: `c${id}` }),
+    flood: (id: number, cid = `c${id}`) => fire({ e: 'flood', cid }),
     wake: () => fire({ e: 'wake' }),
     /** 시각을 민다(그사이 알람은 울리지 않는다). */
     pass(ms: number) { now += ms; },
@@ -103,7 +104,7 @@ describe('모두에게 보이는 방', () => {
       seats: [seat(1, { lastIat: 777_001 }), seat(2, { lastIat: 777_002 })], banned: [888_001], left: [{ id: 888_002, iat: 777_003, at: T0 }],
     });
     const text = JSON.stringify(viewOf(room));
-    for (const secret of ['hash-', '777', '888', 'banned', 'left', 'iat', 'Iat', 'cid']) expect(text).not.toContain(secret);
+    for (const secret of ['hash-', '777', '888', 'banned', 'left', 'iat', 'Iat', 'cid', 'floods']) expect(text).not.toContain(secret);
   });
 
   it('달리는 판과 결과를 싣는다', () => {
@@ -149,6 +150,12 @@ describe('깨울 시각', () => {
     const lost = (id: number): Room => racing([1, 2, 3], [1, 2], { seats: [1, 2, 3].map((n) => seat(n, { lostAt: n === id ? T0 : null })) }, [1, 2, 3].filter((n) => n !== id).map((n) => conn(n)));
     expect(nextWake(lost(2), T0)).toBeNull();
     expect(nextWake(lost(3), T0)).toBe(T0 + LOST_MS);
+  });
+
+  it('달리다 포기한 사람은 끊기면 30초', () => {
+    const race = raceOf([1, 2]);
+    race.runners[1]!.out = true;
+    expect(nextWake(racing([1, 2], [1, 2], { race, seats: [seat(1), seat(2, { lostAt: T0 })] }, [conn(1)]), T0)).toBe(T0 + LOST_MS);
   });
 
   it('이미 지난 시각이면 지금', () => {
@@ -208,6 +215,29 @@ describe('입장', () => {
     expect(closes(b.fire(joinOf(8)))).toEqual([]);
   });
 
+  it('30초 지난 자리는 알람이 늦어도 새 사람을 막지 않는다', () => {
+    const ids = [1, 2, 3, 4, 5, 6, 7, 8];
+    const b = bench(roomOf(ids));
+    b.drop(8);
+    b.pass(LOST_MS);
+    expect(heard(b.fire(joinOf(9))).slice(0, 2)).toEqual(['c9:welcome', 'c1:room']);
+    expect(b.view().seats.map((s) => s.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 9]);
+  });
+
+  it('늦게 돌아온 본인의 자리는 치우지 않는다(우승 횟수가 남게)', () => {
+    const b = bench(roomOf([1, 2, 3], { seats: [seat(1), seat(2, { wins: 2, lostAt: T0 }), seat(3, { lostAt: T0 })] }, [conn(1)]), T0 + LOST_MS + SEC);
+    b.fire(joinOf(2));
+    expect(b.view().seats.map((s) => [s.id, s.wins, s.lost])).toEqual([[1, 0, false], [2, 2, false]]);
+  });
+
+  it('거절된 입장이 지난 방장 자리를 치웠으면 새 방장을 정한다', () => {
+    const b = bench(roomOf([1, 2], { banned: [3] }));
+    b.drop(1);
+    b.pass(LOST_MS);
+    expect(closes(b.fire(joinOf(3)))).toEqual([['c3', CLOSE.kicked]]);
+    expect(b.view()).toMatchObject({ hostId: 2, seats: [{ id: 2 }] });
+  });
+
   it('내보낸 사람은 kicked', () => {
     const b = bench(roomOf([1], { banned: [2] }));
     expect(b.fire(joinOf(2))).toStrictEqual([{ x: 'close', cid: 'c2', code: CLOSE.kicked }]);
@@ -246,6 +276,12 @@ describe('같은 선수가 또 들어옴', () => {
     expect(b.view().seats.map((s) => s.id)).toEqual([1, 2, 3]);
     expect(b.seat(2)).toMatchObject({ wins: 2, ready: false, lost: false, build: '3.2', carId: 'car-b', paint: 5, carClass: 'A' });
     expect(b.core.seats[1]).toMatchObject({ joined: 2, lastIat: 101 });
+  });
+
+  it('닉네임은 새 입장권의 것으로 바꾼다', () => {
+    const b = won();
+    b.fire(joinOf(2, { cid: 'new2', nick: '새이름' }));
+    expect(b.seat(2)!.nick).toBe('새이름');
   });
 
   it('옛 소켓의 뒤늦은 끊김은 아무것도 바꾸지 않는다', () => {
@@ -289,6 +325,13 @@ describe('재입장 토큰', () => {
     const b = bench(roomOf([1, 2]));
     expect(closes(b.fire(back('hash-2')))).toEqual([['c2', CLOSE.replaced]]);
     expect(b.room.conns.map((c) => c.cid)).toEqual(['c1', 'new2']);
+  });
+
+  it('보고 있음은 처음 값(true)부터다', () => {
+    const b = bench(roomOf([1, 2]));
+    b.say(2, { t: 'visible', on: false });
+    b.fire(back('hash-2'));
+    expect(b.room.conns[1]).toStrictEqual(conn(2, { cid: 'new2' }));
   });
 
   it('맞는 자리가 없으면 auth', () => {
@@ -448,6 +491,11 @@ describe('채팅과 시각', () => {
     }
   });
 
+  it('채팅의 욕설은 가려서 보낸다', () => {
+    const [[, said]] = sends(bench(roomOf([1, 2])).say(2, { t: 'chat', text: '야 시발' })) as [[string, ServerMsg]];
+    expect(said).toStrictEqual({ t: 'chat', id: 2, nick: 'p2', text: '야 ***' });
+  });
+
   it('time은 그 소켓에만 답하고 방은 그대로다', () => {
     const b = bench(roomOf([1, 2])), { room } = b;
     b.pass(5 * MIN);
@@ -522,14 +570,93 @@ describe('끊김', () => {
     expect(b.core.race!.runners.map((r) => r.out)).toEqual([false, false]); // 다시 이어 달릴 수 있다
   });
 
-  it('소켓이 모두 사라진 채 되살아난 방: 끊긴 줄 모르던 자리도 그때부터 30초를 센다', () => {
-    const b = bench(roomOf([1, 2, 3], {}, []), T0 + 5 * MIN);
-    const fx = b.fire(joinOf(3, { cid: 'new3' }));
-    expect(b.core.seats.map((s) => s.lostAt)).toEqual([b.now, b.now, null]);
-    expect(wakes(fx)).toEqual([b.now + LOST_MS]);
+  it('레이스 중이라도 포기한 사람은 30초 뒤에 빠진다. 그 판의 줄은 그대로다', () => {
+    const race = raceOf([1, 2]);
+    race.runners[1]!.out = true;
+    const b = bench(racing([1, 2], [1, 2], { race }));
+    b.drop(2);
     b.pass(LOST_MS);
     b.wake();
-    expect(b.view()).toMatchObject({ hostId: 3, seats: [{ id: 3 }] });
+    expect(b.seat(2)).toBeUndefined();
+    expect(b.view().race).toStrictEqual(race);
+  });
+
+  it('소켓이 모두 사라진 채 되살아난 방: 끊긴 줄 모르던 자리도 누가 돌아온 때부터 30초를 센다', () => {
+    const comes: RoomEvent[] = [joinOf(3, { cid: 'new3' }), { e: 'resume', cid: 'new3', hash: 'hash-3', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    for (const ev of comes) {
+      const b = bench(roomOf([1, 2, 3], {}, []), T0 + 5 * MIN);
+      const fx = b.fire(ev);
+      expect(b.core.seats.map((s) => s.lostAt)).toEqual([b.now, b.now, null]);
+      expect(wakes(fx)).toEqual([b.now + LOST_MS]);
+      b.pass(LOST_MS);
+      b.wake();
+      expect(b.view()).toMatchObject({ hostId: 3, seats: [{ id: 3 }] });
+    }
+  });
+});
+
+describe('끊김 사건 없이 사라진 소켓', () => {
+  it('하나만 사라져도 다른 사람의 메시지에 알아채, 채팅이 이어져도 30초 뒤에 치우고 방장을 넘긴다', () => {
+    const b = bench(roomOf([1, 2], {}, [conn(2)]));
+    b.say(2, { t: 'time', c: 1 });
+    expect(b.core.seats[0]!.lostAt).toBeNull(); // 시각 재기는 아무것도 바꾸지 않는다
+    expect(wakes(b.say(2, { t: 'chat', text: '어디 갔어?' }))).toEqual([T0 + LOST_MS]);
+    b.pass(LOST_MS);
+    b.wake();
+    expect(b.view()).toMatchObject({ hostId: 2, seats: [{ id: 2 }] });
+  });
+
+  it('모두 사라진 방에서 알람이 울리면 닫지 않고 그때부터 끊긴 것으로 센다', () => {
+    const b = bench(roomOf([1, 2], {}, []), T0 + IDLE_MS);
+    expect(b.wake()).toStrictEqual([{ x: 'wake', at: b.now + LOST_MS }]);
+    expect(b.core.seats.map((s) => s.lostAt)).toEqual([b.now, b.now]);
+    expect(b.core.idleSince).toBe(b.now);
+  });
+});
+
+describe('도배', () => {
+  it('두 번까지는 닫기만 한다: 자리는 끊긴 줄로 남고 다시 이을 수 있다', () => {
+    const b = bench(roomOf([1, 2]));
+    b.say(2, ON);
+    for (const n of [1, 2]) {
+      const fx = b.flood(2);
+      expect(closes(fx)).toEqual([['c2', CLOSE.flood]]);
+      expect(heard(fx)).toEqual(['all:room']);
+      expect(b.seat(2)).toMatchObject({ lost: true, ready: false });
+      expect(b.core.seats[1]).toMatchObject({ floods: n, lostAt: T0 });
+      expect(closes(b.fire(joinOf(2, { iat: 1000 + n })))).toEqual([]);
+      expect(b.core.seats[1]!.floods).toBe(n);
+    }
+  });
+
+  it('세 번째면 자리를 없애고 다시 들어오지 못한다', () => {
+    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { floods: 2 })] }));
+    const fx = b.flood(2);
+    expect(closes(fx)).toEqual([['c2', CLOSE.flood]]);
+    expect(heard(fx)).toEqual(['all:room', 'all:notice-kicked-2']);
+    expect(closes(b.fire(joinOf(2)))).toEqual([['c2', CLOSE.kicked]]);
+  });
+
+  it('방장도 같다: 대기실이면 바로 넘기고, 레이스 중이면 멈춘 사람으로 남는다', () => {
+    const seats = [seat(1, { floods: 2 }), seat(2)];
+    const b = bench(roomOf([1, 2], { seats }));
+    expect(heard(b.flood(1))).toEqual(['all:room', 'all:notice-kicked-1', 'all:notice-host-2']);
+    const r = bench(racing([1, 2], [1, 2], { seats }));
+    r.flood(1);
+    expect(r.view()).toMatchObject({ hostId: 1, seats: [{ id: 2 }], race: { runners: [{ id: 1, out: true }, { id: 2, out: false }] } });
+  });
+
+  it('나갔다 들어오면 다시 센다', () => {
+    const b = bench(roomOf([1, 2], { seats: [seat(1), seat(2, { floods: 2 })] }));
+    b.say(2, LEAVE);
+    b.fire(joinOf(2));
+    expect(b.core.seats[1]!.floods).toBe(0);
+  });
+
+  it('모르는 소켓이면 아무 일도 없다', () => {
+    const b = bench(roomOf([1, 2], {}, [conn(1)])), { room } = b;
+    expect(b.flood(9)).toStrictEqual([]);
+    expect(b.room).toBe(room);
   });
 });
 
@@ -563,6 +690,17 @@ describe('나가기', () => {
     b.pass(30 * SEC);
     for (const iat of [499, 500]) expect(b.fire(joinOf(2, { iat }))).toStrictEqual([{ x: 'close', cid: 'c2', code: CLOSE.auth }]);
     expect(heard(b.fire(joinOf(2, { iat: 501 })))).toContain('c1:notice-joined-2');
+  });
+
+  it('그사이 다른 사람이 나가도 옛 입장권은 막힌다', () => {
+    const b = bench(roomOf([1]));
+    b.fire(joinOf(2, { iat: 500 }));
+    b.fire(joinOf(3));
+    b.say(2, LEAVE);
+    b.pass(10 * SEC);
+    b.say(3, LEAVE);
+    b.pass(40 * SEC);
+    expect(closes(b.fire(joinOf(2, { iat: 500 })))).toEqual([['c2', CLOSE.auth]]);
   });
 
   it('떠난 사람의 기억은 쌓이지 않는다(입장권은 60초짜리다)', () => {
@@ -639,6 +777,19 @@ describe('방장 승계', () => {
     expect(b.view().hostId).toBe(2);
   });
 
+  it('30초가 되는 순간 알람보다 먼저 누가 들어오거나 다시 이어도 넘긴다', () => {
+    const comes: RoomEvent[] = [joinOf(3, { cid: 'new3' }), { e: 'resume', cid: 'new3', hash: 'hash-3', build: '3.1', resume: { token: 't', hash: 'h' } }];
+    for (const ev of comes) {
+      const b = bench(roomOf([1, 2, 3]));
+      b.drop(1);
+      b.pass(20 * SEC);
+      b.drop(3);
+      b.pass(10 * SEC);
+      expect(heard(b.fire(ev))).toContain('all:notice-host-2');
+      expect(b.view().hostId).toBe(2);
+    }
+  });
+
   it('끊긴 사람에게는 넘기지 않는다', () => {
     const b = bench(roomOf([1, 2, 3], { seats: [seat(1), seat(2, { lostAt: T0 }), seat(3)] }, [conn(1), conn(3)]));
     b.say(1, LEAVE);
@@ -699,6 +850,15 @@ describe('방 닫기', () => {
     }
   });
 
+  it('레이스나 결과 중에 비어도 10분 뒤에 지운다', () => {
+    for (const room of [racing([1], [1]), showing([1])]) {
+      const b = bench(room);
+      b.pass(MIN);
+      b.drop(1);
+      expect(sleepOut(b)).toStrictEqual({ ms: EMPTY_MS, fx: ended([]) });
+    }
+  });
+
   it('빈 방에 누가 돌아오면 다시 센다', () => {
     const b = bench(roomOf([1]));
     b.drop(1);
@@ -726,6 +886,15 @@ describe('방 닫기', () => {
     const { ms } = sleepOut(b);
     expect(ms).toBeGreaterThan(IDLE_MS - MIN - 2 * SEC);
     expect(ms).toBeLessThanOrEqual(IDLE_MS);
+  });
+
+  it('레이스와 결과 중의 메시지는 유휴 시각을 적지 않는다(저장이 늘지 않게)', () => {
+    for (const room of [racing([1, 2], [1, 2]), showing([1, 2])]) {
+      const b = bench(room);
+      b.pass(5 * MIN);
+      b.say(2, { t: 'chat', text: 'ㅋ' });
+      expect(b.core).toBe(room.core);
+    }
   });
 
   it('시각 재기(time)는 유휴를 미루지 않는다(열어 두기만 한 탭도 30초마다 보낸다)', () => {
