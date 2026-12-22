@@ -23,20 +23,14 @@ export function mountInvite({ api = httpApi(), copy = copyText, origin = locatio
   if (code === undefined || !page) return false;
   const $ = <T extends Element = HTMLElement>(sel: string): T => page.querySelector<T>(sel)!;
   const show = (): void => void (root.dataset.inviteShown = '');
-  const gone = (): void => {
-    $('[data-invite-open]').hidden = true;
-    $('[data-invite-gone]').hidden = false;
-  };
 
-  if (code === '') {
-    gone();
-    show();
-    return true;
-  }
+  if (code === '') return true; // 코드 꼴이 아니다: 틀을 깔 때 이미 닫힌 방 안내로 세웠다
   void api.room(code).then(async (r) => {
     // 묻지 못했으면(끊김 · 서버 오류) 방이 있는 것으로 본다: 코드는 PC에서 다시 확인한다
-    if (r.ok && r.value.room) $('.invite__who').textContent = `${r.value.room.host} 님이`;
-    else if (r.ok) gone();
+    if (r.ok && !r.value.room) {
+      $('[data-invite-open]').hidden = true;
+      $('[data-invite-gone]').hidden = false;
+    } else if (r.ok && r.value.room?.host) $('.invite__who').textContent = `${r.value.room.host} 님이`;
     // 글꼴이 늦으면 큰 숫자가 다른 글꼴로 섰다가 바뀐다
     await document.fonts?.ready;
     show();
@@ -81,7 +75,7 @@ function copyByHand(text: string): boolean {
   field.value = text;
   field.readOnly = true; // 화면 자판이 올라오지 않게
   field.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; // 16px보다 작으면 아이폰이 화면을 키운다
-  document.body.append(field);
+  document.querySelector('.invite')!.append(field); // 안내 밖은 화면에서 숨겨(site.css) 거기 두면 고르지도 복사하지도 못한다
   field.focus({ preventScroll: true });
   field.setSelectionRange(0, text.length);
   try {

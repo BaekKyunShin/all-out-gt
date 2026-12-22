@@ -656,6 +656,11 @@
         if (code === undefined) return;
         document.body.replaceChildren(document.querySelector('[data-invite-page]').content);
         document.querySelector('.invite__code').textContent = code.slice(0, 3) + ' ' + code.slice(3);
+        if (code) return;
+        // 코드 꼴이 아닌 링크: 물을 것이 없으니 스크립트를 기다리지 않고 닫힌 방과 같은 안내를 세운다
+        document.querySelector('[data-invite-open]').hidden = true;
+        document.querySelector('[data-invite-gone]').hidden = false;
+        document.documentElement.dataset.inviteShown = '';
       })();
     </script>
     <script type="module" src="./main.ts"></script>

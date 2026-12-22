@@ -2950,6 +2950,7 @@ html[data-invite-shown] .invite__body {
   margin: 10px 0 18px;
   font-family: 'Barlow Semi Condensed', var(--font);
   font-size: clamp(72px, 24vw, 104px);
+  font-size-adjust: ch-width 0.509; /* 이 글꼴의 0 폭: 늦거나 오지 않아 넓은 글꼴로 서도 같은 폭이라 끝자리가 잘리지 않는다 */
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: 0.02em;

@@ -119,19 +119,24 @@ describe('게임 주소(/play/?room=)로 온 초대: PC 주소창을 그대로 �
   });
 });
 
-/** 랜딩 몸통 자리에 안내를 깔고(본문 끝의 인라인 스크립트) 스크립트를 붙인다. */
-function open(code: string, answer: ApiResult<RoomAnswer> | Promise<ApiResult<RoomAnswer>> = { ok: true, value: { room: { host: 'Kyun' } } }, copied: boolean | Promise<boolean> = true) {
+/** 랜딩 몸통 자리에 안내를 깐다(본문 끝의 인라인 스크립트). 보이는 글을 읽는 함수를 준다. */
+function lay(code: string): () => string {
   document.documentElement.dataset.invite = code;
   document.body.innerHTML = `<header class="gnb"></header><main id="main"></main>${template}`;
   runInNewContext(scripts.at(-1)!, { document });
-  const api = { room: vi.fn(async () => answer) };
-  const copy = vi.fn(async (_text: string) => copied);
-  const mounted = mountInvite({ api, copy, origin: 'https://all-out-gt.vercel.app' });
-  const text = (): string => {
+  return () => {
     const page = document.querySelector('.invite')!.cloneNode(true) as HTMLElement;
     for (const el of page.querySelectorAll('[hidden]')) el.remove();
     return page.textContent!.replace(/\s+/g, ' ').trim();
   };
+}
+
+/** 안내를 깔고 스크립트를 붙인다. */
+function open(code: string, answer: ApiResult<RoomAnswer> | Promise<ApiResult<RoomAnswer>> = { ok: true, value: { room: { host: 'Kyun' } } }, copied: boolean | Promise<boolean> = true) {
+  const text = lay(code);
+  const api = { room: vi.fn(async () => answer) };
+  const copy = vi.fn(async (_text: string) => copied);
+  const mounted = mountInvite({ api, copy, origin: 'https://all-out-gt.vercel.app' });
   return { mounted, api, copy, text, button: document.querySelector<HTMLButtonElement>('.invite__copy')! };
 }
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -146,9 +151,7 @@ describe('초대 안내', () => {
   });
 
   it('랜딩 몸통을 걷고 안내 한 장만 둔다. 코드는 스크립트를 기다리지 않는다', () => {
-    document.documentElement.dataset.invite = '004201';
-    document.body.innerHTML = `<header class="gnb"></header><main id="main"></main>${template}`;
-    runInNewContext(scripts.at(-1)!, { document });
+    lay('004201');
     expect([...document.body.children].map((el) => el.className)).toEqual(['invite']);
     expect(document.querySelector('.invite__code')!.textContent).toBe('004 201');
   });
@@ -172,12 +175,20 @@ describe('초대 안내', () => {
     );
   });
 
-  it('이름을 받지 못하면 「친구가」로 두고 코드는 그대로 보인다', async () => {
-    const { text } = open('482913', { ok: false, error: 'offline' });
+  it('이름을 받지 못하면(답에 이름이 없어도) 「친구가」로 두고 코드는 그대로 보인다', async () => {
+    for (const answer of [{ ok: false, error: 'offline' }, { ok: true, value: { room: {} as { host: string } } }] as const) {
+      const { text } = open('482913', answer);
+      await settle();
+      expect(shown()).toBe(true);
+      expect(text()).toContain('친구가 레이스에 초대했습니다');
+      expect(text()).toContain('482 913');
+    }
+  });
+
+  it('방장 이름은 글자 그대로 넣는다(태그로 읽지 않는다)', async () => {
+    const { text } = open('482913', { ok: true, value: { room: { host: '<b>Kyun</b>' } } });
     await settle();
-    expect(shown()).toBe(true);
-    expect(text()).toContain('친구가 레이스에 초대했습니다');
-    expect(text()).toContain('482 913');
+    expect(text()).toContain('<b>Kyun</b> 님이 레이스에');
   });
 
   it('닫힌 방이면 코드와 버튼 없이 새 링크를 받으라고 한다', async () => {
@@ -187,12 +198,13 @@ describe('초대 안내', () => {
     expect(text()).toBe('방을 찾을 수 없습니다 이미 닫힌 방일 수 있습니다.친구에게 새 초대 링크를 받아 주세요.');
   });
 
-  it('코드 꼴이 아니면 묻지 않고 바로 같은 안내를 보인다', () => {
-    const { api, text } = open('');
-    expect(api.room).not.toHaveBeenCalled();
+  it('코드 꼴이 아니면 스크립트를 기다리지 않고 바로 같은 안내를 보인다. 서버에 묻지도 않는다', () => {
+    const text = lay('');
     expect(shown()).toBe(true);
-    expect(text()).toContain('방을 찾을 수 없습니다');
-    expect(text()).not.toContain('초대했습니다');
+    expect(text()).toBe('방을 찾을 수 없습니다 이미 닫힌 방일 수 있습니다.친구에게 새 초대 링크를 받아 주세요.');
+    const { mounted, api } = open('');
+    expect(mounted).toBe(true);
+    expect(api.room).not.toHaveBeenCalled();
   });
 
   it('초대 링크를 복사하면 2초 동안 「복사했습니다」', async () => {
@@ -246,7 +258,7 @@ describe('copyText', () => {
   });
 
   it('앱 안 브라우저처럼 클립보드가 없거나 막혔으면 옛 방식으로 복사하고 흔적을 남기지 않는다', async () => {
-    document.body.innerHTML = '<button>복사</button>';
+    document.body.innerHTML = '<main class="invite"><button>복사</button></main>';
     const button = document.querySelector('button')!;
     button.focus();
     for (const write of [undefined, async () => Promise.reject(new Error('NotAllowedError'))]) {
@@ -254,12 +266,13 @@ describe('copyText', () => {
       const old = legacy(true);
       expect(await copyText('https://a.test/?room=482913')).toBe(true);
       expect(old).toEqual(['https://a.test/?room=482913']);
-      expect(document.body.children.length).toBe(1);
+      expect(document.querySelectorAll('textarea').length).toBe(0);
       expect(document.activeElement).toBe(button);
     }
   });
 
   it('둘 다 안 되면 거짓', async () => {
+    document.body.innerHTML = '<main class="invite"></main>';
     clipboard(undefined);
     legacy(false);
     expect(await copyText('a')).toBe(false);

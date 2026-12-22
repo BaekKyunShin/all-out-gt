@@ -303,9 +303,15 @@ test('친구 방 초대 링크를 휴대폰에서 열면 게임으로 넘기지 
   // 방은 누가 들어와 있어야 살아 있다 → 답은 지어 준다(진짜 서버의 답은 아래 닫힌 방 시험)
   await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
   await page.addInitScript(() => {
-    const w = window as unknown as { landing: boolean; copied: string[] };
+    const w = window as unknown as { landing: boolean; copied: string[]; scrolls: number };
     w.landing = false;
     w.copied = [];
+    w.scrolls = 0;
+    const listen = document.addEventListener;
+    document.addEventListener = function (this: Document, ...a: Parameters<typeof listen>) {
+      if (a[0] === 'scroll') w.scrolls++;
+      listen.apply(this, a);
+    } as typeof listen;
     // 프레임마다 랜딩이 보였는지 적는다
     const look = (): void => {
       if (document.querySelector<HTMLElement>('.gnb, .cover')?.offsetHeight) w.landing = true;
@@ -329,6 +335,8 @@ test('친구 방 초대 링크를 휴대폰에서 열면 게임으로 넘기지 
   expect(page.url()).toBe(`${ORIGIN}/?room=482913`);
   expect(asked.filter((p) => p.startsWith('/play'))).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { landing: boolean }).landing)).toBe(false);
+  // 랜딩의 움직임(스크롤을 듣는다 — site/motion.ts)도 켜지 않았다
+  expect(await page.evaluate(() => (window as unknown as { scrolls: number }).scrolls)).toBe(0);
   expect(api).toEqual(['/api/room?code=482913']);
   expect(errors).toEqual([]);
   await ctx.close();
@@ -357,6 +365,50 @@ test('휴대폰에서 연 초대 링크의 방이 닫혔거나 코드가 틀렸�
   await expect(page.getByRole('status')).toContainText(/복사하지 못했습니다\.\s*링크를 길게 눌러 복사해 주세요\./);
   await expect(page.locator('.invite__link')).toHaveText(`${ORIGIN}/?room=482913`);
   await expect(page.getByRole('button')).toHaveCount(0);
+  await ctx.close();
+});
+
+// @smoke를 붙이지 않는다: WebKit은 이 컴퓨터의 진짜 클립보드를 덮어쓴다(크로미움 헤드리스는 제 것을 따로 둔다).
+test('클립보드가 막힌 앱 안 브라우저에서도 초대 링크가 정말로 복사된다(옛 방식)', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  await ctx.grantPermissions(['clipboard-read'], { origin: ORIGIN });
+  const page = await ctx.newPage();
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+  });
+  await page.goto('/?room=482913');
+  await page.getByRole('button', { name: '초대 링크 복사' }).tap();
+  await expect(page.getByRole('button', { name: '복사했습니다' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}/?room=482913`);
+  await ctx.close();
+});
+
+test('느린 회선의 초대 안내: 문서를 다 받기 전에는 랜딩이 비치지 않고, 숫자 글꼴이 오지 않아도 코드가 화면 안에 든다 @smoke', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  await page.route(/barlow-semi-condensed.*\.woff/, (r) => r.abort());
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/?room=482913');
+    await expect(page.locator('.invite__who')).toHaveText('Kyun 님이');
+    const right = await page.evaluate(() => {
+      const text = document.createRange();
+      text.selectNodeContents(document.querySelector('.invite__code')!);
+      return text.getBoundingClientRect().right;
+    });
+    expect(right, `${width}px`).toBeLessThanOrEqual(width - 20);
+  }
+  // 랜딩 몸통까지만 온 문서
+  await page.route(/\/\?room=/, async (r) => {
+    const response = await r.fetch();
+    const html = await response.text();
+    await r.fulfill({ response, body: html.slice(0, html.indexOf('<template data-invite-page>')) });
+  });
+  await page.goto('/?room=482913');
+  await expect(page.locator('#main')).toBeAttached();
+  await expect(page.locator('body > :visible')).toHaveCount(0);
   await ctx.close();
 });
 
