@@ -24,6 +24,13 @@ export const REPORT_MS = 5000;
 export const RESULTS_MS = 8000;
 /** 아무도 들어오지 못하는 판의 상한(GO부터). */
 export const raceCapMs = (laps: number): number => Math.min(20 * 60_000, laps * 4 * 60_000);
+/**
+ * 판이 아무리 늦어도 끝나는 때(서버 시각): 마감 + 5초, 1등이 없으면 판의 상한. 마감이 정해지면 상한은 보지 않는다
+ * — 상한 바로 앞에서 1등이 들어와도 화면에 알린 30초를 지킨다(그래도 상한에서 40초를 넘지 않는다).
+ */
+export const raceEndsBy = ({ goAt, deadlineMs }: Pick<RaceView, 'goAt' | 'deadlineMs'>, laps: number): number =>
+  // 기록에는 소수가 있지만 알람은 정수 ms로만 맞춘다. 내림하면 제 시각보다 먼저 울려 헛되이 다시 맞추게 된다
+  goAt + (deadlineMs === null ? raceCapMs(laps) : Math.ceil(deadlineMs) + REPORT_MS);
 
 export interface CarPick { carId: string; paint: number | null; carClass: string }
 
@@ -169,16 +176,11 @@ function waitsFor(core: RoomCore, { id, ms, out }: Runner): number {
   return lostAt === null ? Infinity : lostAt + GONE_MS;
 }
 
-/**
- * 지금 단계가 스스로 끝날 시각(대기실이면 null). 달리는 판은 모두 끝났으면 바로, 아니면 마감 + 5초, 1등이 없으면 판의 상한이다.
- * 마감이 정해지면 상한은 보지 않는다 — 상한 바로 앞에서 1등이 들어와도 화면에 알린 30초를 지킨다(그래도 상한에서 40초를 넘지 않는다).
- */
+/** 지금 단계가 스스로 끝날 시각(대기실이면 null). 달리는 판은 모두 끝났으면 바로, 아니면 raceEndsBy다. */
 export function phaseEnd(core: RoomCore): number | null {
   const { phase, race } = core;
   if (phase !== 'race' || !race) return core.resultsUntil;
-  // 기록에는 소수가 있지만 알람은 정수 ms로만 맞춘다. 내림하면 제 시각보다 먼저 울려 헛되이 다시 맞추게 된다
-  const last = race.goAt + (race.deadlineMs === null ? raceCapMs(core.config.laps) : Math.ceil(race.deadlineMs) + REPORT_MS);
-  return Math.min(last, Math.max(...race.runners.map((r) => waitsFor(core, r))));
+  return Math.min(raceEndsBy(race, core.config.laps), Math.max(...race.runners.map((r) => waitsFor(core, r))));
 }
 
 /**

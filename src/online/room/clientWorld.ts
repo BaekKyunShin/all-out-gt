@@ -15,6 +15,8 @@ export interface Person {
   client: RoomClient;
   room(): RoomView;
   net(to: Net): void;
+  /** 회선이 느려진다: 왕복이 이만큼(ms) 늘고, 새 연결은 환영까지 세 번 오간다. */
+  slow(rttMs: number): void;
   /** 방까지 닿은 소켓의 수(들어온 것과 다시 이은 것). */
   knocks(): number;
 }
@@ -48,18 +50,18 @@ export function roomWorld(random: () => number = () => 0.5) {
   /** 처음 들어온 사람이 방을 만든다. */
   async function enter(id: number): Promise<Person> {
     const use = wires.length === 0 ? 'create' : 'join';
-    let net: Net = 'ok', knocks = 0;
+    let net: Net = 'ok', knocks = 0, rtt = 0;
     const mine: HostWire[] = [];
     /** 아무것도 오가지 않는 소켓. */
     const dead = new Set<HostWire>();
     const open = (url: string): HostWire => {
       const n = ++serial;
       const query = new URL(url).searchParams;
-      const reach = (fn: () => void, ms = LAG): void => void later(() => { if (!dead.has(wire)) fn(); }, ms);
+      const reach = (fn: () => void, ms = LAG + rtt / 2): void => void later(() => { if (!dead.has(wire)) fn(); }, ms);
       const wire: HostWire = new HostWire((data) => reach(() => {
         if (data !== 'p') landed.push(now);
         host.message(wire.host, data);
-      }, Math.max(LAG, stuckUntil - now)), reach, () => reach(() => host.closed(wire.host)));
+      }, Math.max(LAG + rtt / 2, stuckUntil - now)), reach, () => reach(() => host.closed(wire.host)));
       wires.push(wire);
       mine.push(wire);
       if (net !== 'ok') dead.add(wire);
@@ -71,7 +73,7 @@ export function roomWorld(random: () => number = () => 0.5) {
           pass: token === null ? { v: 1, aud: 'room', id, nick: `p${id}`, code, use, iat: T0 + n, exp: T0 + 60_000 } : { hash: token.replace('token', 'hash') },
           hello: readHello(query.get('hello')!), resume: { token: `token-${n}`, hash: `hash-${n}` },
         });
-      });
+      }, LAG + rtt * 2.5);
       return wire;
     };
     const client = new RoomClient({
@@ -82,6 +84,7 @@ export function roomWorld(random: () => number = () => 0.5) {
     await pass(100);
     return {
       client, room: () => client.state().room!, knocks: () => knocks,
+      slow(rttMs) { rtt = rttMs; },
       net(to) {
         net = to;
         if (to === 'down') for (const wire of mine) wire.cut();

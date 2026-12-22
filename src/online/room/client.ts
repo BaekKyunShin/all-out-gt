@@ -11,6 +11,7 @@ import type { PoseSample } from './poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, RoomConfig, RoomView, ServerMsg } from './protocol';
 import { ServerTime } from './serverTime';
+import { raceEndsBy } from './state';
 import type { CarPick } from './state';
 
 export type { RoomSay } from './carryOver';
@@ -92,7 +93,7 @@ interface Pace {
   /** 다시 이을 때까지 기다리는 시간의 윗값과, 그치기까지의 횟수. */
   readonly topMs: number;
   readonly max: number;
-  /** 소켓을 열고 환영을 받을 때까지. 열리기만 하고 방이 말이 없는 것도 여기서 걸린다(핑은 방이 자고 있어도 답이 온다). */
+  /** 새 소켓을 열고 환영을 받을 때까지. 열리기만 하고 방이 말이 없는 것도 여기서 걸린다(핑은 방이 자고 있어도 답이 온다). */
   readonly openMs: number;
   readonly pingMs: number;
   /** 이만큼 아무것도 오지 않으면 끊긴 것이다. 달리는 동안의 값도 10초보다 넉넉하다: 대기실에서 맞춰 둔 핑이 출발한 뒤에 나간다. */
@@ -100,11 +101,17 @@ interface Pace {
 }
 const CALM: Pace = { topMs: 30_000, max: 10, openMs: 10_000, pingMs: 10_000, silentMs: 25_000 };
 /**
- * 내가 달리는 동안. 판은 기다려 주지 않으므로, 인터넷이 돌아온 뒤 길어야 7.4초(잇다가 멎은 시도 5초 + 흔든 2초)에 다시 나선다.
- * 기다리는 시간의 합은 대기실과 같은 181초다. 인터넷이 끊긴 동안의 시도는 방에 닿지 않아 하루 한도를 쓰지 않고, 방 서버가 고장 나 모두 헛걸음해도
- * 한 사람에 91번 · 여덟이면 728번이다(하루 10만 번의 0.7%).
+ * 내가 달리는 동안. 판은 기다려 주지 않으므로, 인터넷이 돌아온 뒤 다시 나서기까지 길어야 2.4초(흔든 2초), 회선만 멎어 시도가 붙들려 있었으면 거기에
+ * 그 시도의 기한 5초(셋째마다 10초)를 더한 만큼이다. 브라우저가 스스로 늦추는 몫은 뺀 값이다: 크로미움은 연결 실패가 쌓이면 다음 연결을 1~5초 늦춘다.
+ * 91번은 기다리는 시간의 합이 대기실과 같은 181초가 되는 수다 — 바로바로 거절될 때 3분이고, 시도마다 기한까지 붙들리면 13분쯤이다.
+ * 인터넷이 끊긴 동안의 시도는 방에 닿지 않아 하루 한도를 쓰지 않고, 방 서버가 고장 나 모두 헛걸음해도 한 사람에 91번 · 여덟이면 728번이다(하루 10만 번의 0.7%).
  */
 const RACING: Pace = { topMs: 2000, max: 91, openMs: 5000, pingMs: 4000, silentMs: 12_000 };
+/**
+ * 달리는 동안에도 이만큼에 한 번은 환영을 대기실만큼 기다린다. 새 연결은 환영까지 세 번쯤 오가서, 왕복이 1.7초를 넘는 느린 회선은 5초 안에 이어지지 않는다.
+ * 기한을 연달아 넘긴 뒤에만 늘리지 않는 까닭: 끊긴 동안 바로 실패한 시도는 세어지지 않아, 인터넷이 돌아온 뒤에 짧은 시도부터 다시 헛되이 한다.
+ */
+const PATIENT_EVERY = 3;
 /** 이만큼 이어져 있었으면 다음 끊김은 처음부터 센다. 환영만 받고 바로 끊기는 일이 되풀이될 때 1초마다 두드리지 않게. */
 const STEADY_MS = 10_000;
 /** 타이머가 이보다 늦게 돌았으면 끊긴 것이 아니라 이쪽이 멈춰 있던 것이다. 가린 탭의 1초 늦음은 봐준다. */
@@ -159,6 +166,8 @@ export class RoomClient {
   private paced = CALM;
   /** 잇는 중에 retryNow가 불렸다: 이번 시도가 실패하면 기다리지 않고 바로 한 번 더 한다. */
   private hurry = false;
+  /** 이번 시도는 retryNow로 나섰다: 될 만해서 부른 것이니 환영을 넉넉히 기다린다. */
+  private called = false;
   /** 잇기를 새로 하거나 그칠 때마다 오른다: 그사이 늦게 온 입장권을 가린다. */
   private round = 0;
   /** 타이머는 셋뿐이다: 잇기의 지금 단계(다시 해 볼 때 → 환영의 기한 → 핑) · 시각 묻기 · 밀린 것 보내기. */
@@ -249,6 +258,7 @@ export class RoomClient {
       this.hurry = true;
       return;
     }
+    this.called = true;
     this.connect();
   }
 
@@ -274,9 +284,14 @@ export class RoomClient {
     return room?.phase === 'race' && (room.race?.runners.some((r) => r.id === you && !r.out) ?? false);
   }
 
-  /** 재입장 토큰이 없으면 시도마다 입장권을 받아야 하는데, 한 사람에 10분 30장이라 자주 두드리면 한도에 걸려 끝난다 → 대기실의 박자로. */
+  /**
+   * 재입장 토큰이 없으면 시도마다 입장권을 받아야 하는데, 한 사람에 10분 30장이라 자주 두드리면 한도에 걸려 끝난다 → 대기실의 박자로.
+   * 끊긴 동안에는 방이 바뀌지 않아 끝난 판도 도는 것으로 보인다 → 아무리 늦어도 끝났을 때가 지나면 대기실의 박자로.
+   */
   private get pace(): Pace {
-    return this.racing && this.resume !== null ? RACING : CALM;
+    const { room } = this.current;
+    if (!this.racing || !room?.race || this.resume === null) return CALM;
+    return this.time.now() < raceEndsBy(room.race, room.config.laps) ? RACING : CALM;
   }
 
   /** 옛 소켓을 버리고 새로 잇는다: 재입장 토큰이 있으면 그것으로, 없으면 입장권을 받아서. */
@@ -326,7 +341,8 @@ export class RoomClient {
     socket.addEventListener('message', (e) => { if (socket === this.socket) this.hear(e.data); });
     socket.addEventListener('close', (e) => { if (socket === this.socket) this.closed(e.code); });
     socket.addEventListener('error', () => {}); // 뒤이어 close가 온다. ws는 듣는 쪽이 없으면 던진다
-    this.stopStep = this.deps.later(() => this.lose(), this.pace.openMs);
+    const { openMs } = this.called || this.tries % PATIENT_EVERY === 0 ? CALM : this.pace;
+    this.stopStep = this.deps.later(() => this.lose(), openMs);
   }
 
   /** 지금 소켓이 닫혔다. 4000번대는 방이 까닭을 말한 것이고, 나머지는 인터넷이 끊겼거나 방 서버가 다시 시작한 것이다. */
@@ -350,6 +366,7 @@ export class RoomClient {
     this.paced = pace;
     this.drop();
     this.hurry = false;
+    this.called = hurry;
     if (hurry) {
       this.tries = Math.min(this.tries + 1, pace.max);
       return this.connect();

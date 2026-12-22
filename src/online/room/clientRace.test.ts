@@ -29,10 +29,11 @@ async function race(random = 0.5) {
       await at(sec);
       p.client.send({ t: 'finish', ms: sec * SEC, bestLapMs: 27_000 });
     },
-    /** 내가 새 소켓으로 이어질 때까지 민다. 그 시각을 준다. 끊긴 동안의 시도는 방에 닿지 않으니, 방을 두드린 것은 들어올 때와 이때뿐이다. */
+    /** 이제 풀린다. 내가 새 소켓으로 이어질 때까지 민다(길어야 90초). 그 시각을 준다. */
     async again(): Promise<number> {
-      while (me.knocks() < 2 || me.client.state().link.at !== 'on') await w.pass(10);
-      expect(me.knocks()).toBe(2);
+      me.net('ok');
+      const healed = w.now(), { heardAt } = me.client;
+      while (w.now() < healed + 90 * SEC && (me.client.heardAt === heardAt || me.client.state().link.at !== 'on')) await w.pass(10);
       return (w.now() - goAt) / SEC;
     },
   };
@@ -83,9 +84,10 @@ describe('57초에 인터넷이 돌아온 뒤 다시 이어지는 때(끊긴 때
         await r.at(cut);
         r.me.net(how);
         await r.at(57);
-        r.me.net('ok');
+        const again = r.again();
         back(r);
-        look(await r.again(), cut);
+        look(await again, cut);
+        expect(r.me.knocks()).toBe(2); // 끊긴 동안의 시도는 방에 닿지 않는다: 두드린 것은 들어올 때와 이때뿐이다
       }
     }
   }
@@ -95,11 +97,40 @@ describe('57초에 인터넷이 돌아온 뒤 다시 이어지는 때(끊긴 때
   });
 
   it('회선만 멎었으면 7.4초 안. 멎은 지 얼마 안 되어 풀렸으면 옛 소켓이 죽은 것을 아는 데 12초, 첫 시도까지 1.2초', async () => {
-    await each('stuck', (at, cut) => expect(at).toBeLessThan(Math.max(57 + 7.4, cut + 12 + 1.2) + 0.1));
+    await each('stuck', (at, cut) => {
+      const long = 57 - cut > 21; // 오래 멎었으면 넉넉히 기다리는 셋째 시도에 걸릴 수 있다
+      expect(at).toBeLessThan(Math.max(57 + (long ? 12.4 : 7.4), cut + 12 + 1.2) + 0.1);
+    });
   });
 
   it('돌아온 것을 누가 알려 주면(online 이벤트 → retryNow) 바로', async () => {
     await each('down', (at) => expect(at).toBeLessThan(57.1), (r) => r.me.client.retryNow());
+  });
+});
+
+describe('느리지만 산 회선(새 연결은 환영까지 세 번 오간다)', () => {
+  /** 돌아온 뒤 이어지기까지(초). 끊긴 때와 흔들기를 바꿔 가며 가장 오래 걸린 것. */
+  async function worst(rtt: number, how: 'down' | 'stuck'): Promise<number> {
+    let most = 0;
+    for (const random of [0, 0.5, 0.999]) {
+      for (let cut = 20; cut < 57; cut += 2.3) {
+        const r = await race(random);
+        await r.at(10);
+        r.me.slow(rtt);
+        await r.at(cut);
+        r.me.net(how);
+        await r.at(57);
+        most = Math.max(most, (await r.again()) - 57);
+        expect(r.link(), `${rtt}ms ${how} ${cut}초 ${random}`).toEqual({ at: 'on' });
+      }
+    }
+    return most;
+  }
+
+  // 왕복이 1.7초를 넘으면 넉넉히 기다리는 셋째 시도에서 이어진다. 그 앞의 시도가 방에 닿기만 하고 그쳤으면 토큰이 이미 바뀌어 한 번 더 오간다
+  it.each([[500, 5, 14], [1600, 8, 18], [2000, 30, 39], [3000, 36, 45]])('왕복 %ims: 끊겼다 돌아오면 %i초, 회선만 멎었으면 %i초 안에 이어진다', async (rtt, down, stuck) => {
+    expect(await worst(rtt, 'down')).toBeLessThan(down);
+    expect(await worst(rtt, 'stuck')).toBeLessThan(stuck);
   });
 });
 

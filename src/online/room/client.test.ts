@@ -319,14 +319,63 @@ describe('다시 잇기', () => {
       expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: b.now + 1000 });
     });
 
-    it('5초 안에 환영이 없으면 다시 한다(대기실은 10초)', async () => {
+    /** 지금 나선 시도가 환영을 기다리다 그칠 때까지(ms). */
+    async function patience(b: ReturnType<typeof bench>): Promise<number> {
+      const { socket, now } = b;
+      while (!socket.closed) await b.pass(100);
+      return b.now - now;
+    }
+
+    it('환영은 5초만 기다리되, 셋째마다 대기실만큼 10초를 기다린다(새 연결에 5초가 넘게 드는 느린 회선도 이어지게)', async () => {
+      const b = bench();
+      await b.enter(racing());
+      b.socket.shut();
+      const got: number[] = [];
+      for (let k = 0; k < 7; k++) {
+        if (b.link.at === 'again') await b.pass(b.link.nextAt! - b.now);
+        got.push(await patience(b));
+      }
+      expect(got).toEqual([5000, 5000, 10_000, 5000, 5000, 10_000, 5000]);
+    });
+
+    it('retryNow로 나선 시도는 늘 10초를 기다린다: 잇는 중에 부른 것 · 기다리다 부른 것 · 그친 뒤에 부른 것', async () => {
       const b = bench();
       await b.enter(racing());
       await b.cut();
-      await b.pass(4999);
-      expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: null });
-      await b.pass(1);
-      expect(b.link).toStrictEqual({ at: 'again', tries: 2, nextAt: b.now + 2000 });
+      b.client.retryNow();
+      expect(await patience(b)).toBe(5000); // 이미 나선 것은 그대로 두고
+      expect(await patience(b)).toBe(10_000); // 둘째를 바로
+      await b.pass(2000);
+      expect(await patience(b)).toBe(10_000);
+      b.client.retryNow();
+      expect(await patience(b)).toBe(10_000); // 넷째
+      await b.pass(2000);
+      expect(await patience(b)).toBe(5000); // 그다음부터는 원래대로
+      const { b: off } = await waits(0.5, racing());
+      off.client.retryNow();
+      expect(await patience(off)).toBe(10_000);
+    });
+
+    it.each([
+      ['1등이 들어와 정해진 마감 + 5초', 40_000, 45_000], ['1등이 없으면 판의 최대 길이(2랩이면 8분)', null, 480_000],
+    ])('끊긴 채로 판이 끝났을 때가 지나면(%s) 대기실의 간격으로 처음부터 센다', async (_, deadlineMs, overAt) => {
+      const b = bench();
+      await b.enter(racing());
+      b.socket.say({ t: 'room', room: { ...racing(), race: { ...raceOf(), deadlineMs } } });
+      while (b.server < GO + overAt - 30_000) { // 끝나기 30초 전까지는 이어져 있다
+        await b.pass(1000);
+        b.socket.text('q');
+      }
+      b.socket.shut();
+      const got: number[] = [];
+      while (b.link.at === 'again') {
+        const wait = b.link.nextAt! - b.now;
+        if (b.server >= GO + overAt) got.push(wait / 1000);
+        else expect(wait).toBeLessThanOrEqual(2000);
+        await b.pass(wait);
+        b.socket.shut();
+      }
+      expect(got).toEqual([1, 2, 4, 8, 16, 30, 30, 30, 30, 30]);
     });
 
     it('retryNow(인터넷이 돌아옴)는 기다리는 중이면 바로, 잇는 중이면 그것이 실패하자마자 한 번 더 한다', async () => {
@@ -337,7 +386,7 @@ describe('다시 잇기', () => {
       b.client.retryNow();
       expect([b.sockets.length, b.link]).toEqual([22, { at: 'again', tries: 21, nextAt: null }]);
       b.client.retryNow();
-      await b.pass(5000);
+      await b.pass(10_000);
       expect([b.sockets.length, b.link]).toEqual([23, { at: 'again', tries: 22, nextAt: null }]);
       b.welcome(racing());
       expect(b.link).toStrictEqual({ at: 'on' });
