@@ -116,44 +116,43 @@
   margin-top: calc(28 * var(--u));
 }
 
-/* ── 들어가기 배치 A: 두 구역 위아래. 첫 줄은 버튼 + 그 결과, 그 아래 「친구 방」 구역에만 코드가 있다 ── */
-.re-make {
-  display: flex;
-  align-items: center;
-  gap: calc(24 * var(--u));
-}
-.re-side,
-.re-join__d {
-  font-size: var(--fs-20);
-  font-weight: 500;
-  color: var(--mute);
-  white-space: nowrap;
-}
-.re-join {
-  width: max-content;
-  min-width: calc(540 * var(--u));
-  margin-top: calc(40 * var(--u));
-  padding-top: calc(40 * var(--u));
+/* ── 들어가기 배치 A: 「제목 → 한 줄 → 할 것」 두 번, 사이에 선 하나. 초대 코드는 「친구 방」 아래에만 있다 ── */
+.re-part + .re-part {
+  margin-top: calc(48 * var(--u));
+  padding-top: calc(48 * var(--u));
   border-top: 1px solid var(--hair);
 }
-.re-join__t {
+/* 대기실의 자리 줄(54u) + 사이(24u)와 같은 높이: 버튼이 어느 창에서나 대기실의 버튼 자리에 온다. */
+.re-part__head {
+  height: calc(78 * var(--u));
+}
+.re-part__t {
   margin: 0;
   font-size: var(--fs-28);
   font-weight: 700;
   line-height: 1.3;
 }
-.re-join__d {
-  margin: calc(6 * var(--u)) 0 0;
+.re-part__d {
+  margin: calc(4 * var(--u)) 0 0;
+  font-size: var(--fs-16);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--mute);
 }
-.re-join .re-code {
-  margin-top: calc(20 * var(--u));
-  padding-left: calc(24 * var(--u));
+.re-part .re-code {
+  margin: 0;
+  padding: calc(8 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u));
 }
-.re-join .re-code__k {
+.re-part .re-code__k {
   display: none;
 }
+.re-part .re-code__cell {
+  width: calc(36 * var(--u));
+  height: calc(48 * var(--u));
+  font-size: var(--fs-40);
+}
 /* 고르지 않은 코드 칸은 다음 칸을 밝히지 않는다: 「지금 여기도 채우라」로 읽혔다. */
-:is(.re-join .re-code, .re-way):not(.is-focus) .re-code__cell.is-next {
+:is(.re-part .re-code, .re-way):not(.is-focus) .re-code__cell.is-next {
   border-color: rgba(var(--paper-rgb), 0.34);
 }
 
@@ -204,7 +203,6 @@
 .re-way.is-focus .re-code__cell.is-next {
   border-color: var(--ink);
 }
-.re-body > .re-way ~ .re-code__note,
-.re-join > .re-code ~ .re-code__note {
+.re-body > :is(.re-way, .re-part) ~ .re-code__note {
   padding: 0;
 }

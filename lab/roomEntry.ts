@@ -175,7 +175,7 @@ function showEntry(st: Entry): void {
   /** 덜 친 채 Enter · 클릭: 조용히 무시하지 않고 남은 일을 말한다(하나도 안 쳤으면 설명 줄이 이미 말한다). */
   const short = (): void => {
     if (!code || code.length === 6) return;
-    note.textContent = '여섯 자리를 모두 입력해 주세요';
+    note.textContent = '6자리를 모두 입력해 주세요';
     note.hidden = false;
   };
   let make: HTMLElement;
@@ -188,15 +188,19 @@ function showEntry(st: Entry): void {
     h('span', 're-way__t', field, '친구 방에 들어가기');
     h('span', 're-way__d', field, '친구에게 받은 초대 코드를 입력하세요');
   } else {
-    const top = st.layout ? h('div', 're-make', body) : body;
-    make = button(top, '방 만들기', create, 'go');
+    // 배치 A: 「제목 → 한 줄 → 할 것」을 두 번. 버튼은 대기실의 「초대 링크 복사」와 같은 자리 · 크기라 Enter를 누르면 글자만 바뀐다.
+    const part = (title: string, say: string): HTMLElement => {
+      if (!st.layout) return body;
+      const el = h('section', 're-part k-enter', body);
+      const head = h('div', 're-part__head', el);
+      h('h2', 're-part__t', head, title);
+      h('p', 're-part__d', head, say);
+      return el;
+    };
+    make = button(part('방 만들기', '새 방을 열고 친구를 초대합니다'), st.layout ? '만들기' : '방 만들기', create, 'go');
     make.classList.add('re-go', 'k-enter');
-    if (st.layout) h('span', 're-side k-enter', top, '새 방을 열고 친구를 초대합니다');
-    const join = st.layout ? h('section', 're-join k-enter', body) : body;
-    if (st.layout) {
-      h('h2', 're-join__t', join, '친구 방에 들어가기');
-      h('p', 're-join__d', join, '친구에게 받은 초대 코드를 입력하세요');
-    }
+    if (st.layout) make.setAttribute('aria-label', '방 만들기');
+    const join = part('친구 방에 들어가기', '친구에게 받은 초대 코드 6자리를 입력하세요');
     field = focusable(join, 're-code k-enter', '', short);
     h('span', 're-code__k', field, '초대 코드');
   }
@@ -219,8 +223,8 @@ function showEntry(st: Entry): void {
   // 조작 안내 줄은 지금 듣는 키만: 코드 칸에서는 Enter가 할 일이 없고(여섯째 숫자에 바로 들어간다), 숫자를 친 뒤에는 지우기만 알리면 된다.
   const prompts = (): void => {
     const onCode = f.focus.current === field;
-    const digits: Prompt = onCode && code ? { keys: ['⌫'], label: '지우기' } : { keys: ['0–9'], label: '초대 코드' };
-    f.bar.set([...(field.classList.contains('is-busy') ? [] : [MOVE, ...(onCode ? [] : [SELECT]), digits]), { keys: ['Esc'], label: '뒤로' }]);
+    const digits: Prompt[] = !onCode || !code ? [{ keys: ['0–9'], label: '초대 코드' }] : [...(wrong ? [{ keys: ['0–9'], label: '다시 입력' }] : []), { keys: ['⌫'], label: '지우기' }];
+    f.bar.set([...(field.classList.contains('is-busy') ? [] : [MOVE, ...(onCode ? [] : [SELECT]), ...digits]), { keys: ['Esc'], label: '뒤로' }]);
   };
   f.view.addEventListener('focusin', prompts);
   // 「방 만들기」로 옮겨 가면 코드 이야기는 거둔다.
@@ -237,6 +241,7 @@ function showEntry(st: Entry): void {
     const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1];
     if (field.classList.contains('is-busy')) return true;
     if (digit === undefined && e.code !== 'Backspace') return false;
+    if (digit === undefined && !code) return true;
     code = digit === undefined ? code.slice(0, -1) : ((wrong ? '' : code) + digit).slice(0, 6);
     wrong = false;
     note.hidden = true;
@@ -244,7 +249,7 @@ function showEntry(st: Entry): void {
     f.focus.focus(field);
     if (code.length === 6 && digit !== undefined) {
       field.classList.add('is-busy');
-      setTimeout(() => (code === '482913' ? location.assign('./room.html?state=guest') : showEntry({ ...ENTRY.entryNotFound!, code })), 900);
+      setTimeout(() => (code === '482913' ? location.assign('./room.html?state=guest') : showEntry({ ...st, focus: 'code', busy: false, note: WRONG, code })), 900);
     }
     prompts();
     return true;
