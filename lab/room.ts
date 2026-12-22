@@ -151,6 +151,10 @@ interface View {
   setup?: readonly string[];
   go: Go;
   chat?: readonly ChatLine[];
+  /** 지난 말을 이만큼(칸 높이의 배수) 올려 둔 모습. */
+  scrolled?: number;
+  /** 올려 보는 동안 새 말이 왔다. */
+  fresh?: boolean;
   /** 채팅 칸에 치고 있는 글. */
   typing?: string;
   focus?: string;
@@ -256,6 +260,16 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         tags: [0, 3],
         go: { label: '출발', sub: '2명 기다리는 중' },
         chat: LONG_TALK,
+      },
+      chatScroll: {
+        what: '휠로 지난 말을 올려 보는 중 — 그사이 새 말이 왔다',
+        seats: EIGHT,
+        plate: 'full',
+        tags: [0, 3],
+        go: { label: '출발', sub: '2명 기다리는 중' },
+        chat: [...TALK, ...LONG_TALK, ...TALK, { nick: 'Kyun', text: '비 오는 밤으로 갈까' }, { nick: '달리는거북이', text: '오 좋지' }, { nick: '민수_02', text: 'ㄱㄱ' }],
+        scrolled: 1,
+        fresh: true,
       },
       chatFullTrio: { what: '같은 말 · 세 명(차가 크게 선 구도)', seats: HOST_READY, plate: 'trio-all', go: START, chat: LONG_TALK },
       chatFullRain: { what: '같은 말 · 낮 · 비(노면이 가장 밝다)', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: LONG_TALK },
@@ -538,7 +552,7 @@ function show(name: string, opts: ShowOptions = {}): void {
 
   const col = h('div', 'rm-col', view);
   const body = h('div', 'rm-body', col);
-  const list = h('div', `rm-seats${alone ? ' is-alone' : ''}`, body);
+  const list = h('div', `rm-seats${alone ? ' is-alone' : ''}${seats.length > 5 ? ' is-many' : ''}`, body);
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', '방에 있는 사람');
   seats.forEach((s, i) => {
@@ -627,8 +641,18 @@ function show(name: string, opts: ShowOptions = {}): void {
     for (const { nick, text } of [...st.chat].reverse()) {
       const p = h('p', nick ? 'rm-chat__line' : 'rm-chat__line is-room', log);
       if (nick) h('span', 'rm-chat__nick', p, nick);
-      h('span', 'rm-chat__text', p, text);
+      h('span', '', p, text);
     }
+    // 휠로 지난 말을 올려 본다. 끝이 더 있는 쪽만 옅게.
+    const edges = (): void => {
+      const more = log.scrollHeight - log.clientHeight + log.scrollTop;
+      log.classList.toggle('has-older', more > 1);
+      log.classList.toggle('has-newer', log.scrollTop < -1);
+    };
+    log.addEventListener('scroll', edges, { passive: true });
+    if (st.scrolled) log.scrollTop = -st.scrolled * log.clientHeight;
+    edges();
+    void document.fonts.ready.then(edges);
     const input = focusable(chat, `rm-chat__input${typing ? ' is-typing' : ''}${st.chat.length ? '' : ' is-empty'}`, '', act('chat'));
     input.setAttribute('aria-label', '채팅');
     if (typing) {
@@ -637,6 +661,11 @@ function show(name: string, opts: ShowOptions = {}): void {
     } else {
       keycap(input, 'T');
       h('span', '', input, '채팅');
+      if (st.fresh) {
+        const fresh = h('span', 'rm-chat__new', input, '새 메시지 ↓');
+        log.addEventListener('scroll', () => { if (log.scrollTop > -2) fresh.remove(); }, { passive: true });
+        fresh.addEventListener('click', (e) => { e.stopPropagation(); log.scrollTo({ top: 0, behavior: 'smooth' }); });
+      }
     }
     targets.chat = input;
   }
