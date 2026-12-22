@@ -342,9 +342,9 @@ CREATE TABLE IF NOT EXISTS rooms (
 
 ### Task 1.14: CI와 점검
 
-**Files:** Modify `.github/workflows/ci.yml`; Create `.github/workflows/room-status.yml`
+**Files:** Modify `.github/workflows/ci.yml`(끝). `.github/workflows/room-status.yml`은 주소가 생기는 5.7에서
 
-- CI에 `worker` 일 하나(`npm --prefix worker ci` → 타입 검사 → 시험). `room-status.yml`은 30분마다 `/status`를 본다(공개 전까지는 손으로만 돌게 둔다).
+- CI에 `worker` 일 하나(`npm --prefix worker ci` → 타입 검사 → 시험). `room-status.yml`은 30분마다 `/status`를 본다.
 - 커밋 `ci: 방 서버 시험 추가`.
 
 **1부 끝**: 1부 전체를 보안 관점의 검토 서브에이전트가 한 번 더 본다(서명 · 코드 추측 · 도배 · 남의 자리 넘겨받기).
@@ -627,9 +627,9 @@ export function clockStep(serverNow: number, goAt: number, done: number): ClockS
 3. 비밀값을 줄바꿈 없이 만들어 커밋되지 않는 임시 파일에 둔다(출력하지 않는다): `openssl rand -base64 48 | tr -d '\n' > <임시 파일>` → `npx wrangler secret put ROOM_SECRET < <임시 파일>`.
 4. **반드시 `cd worker/front`에서**(다른 폴더에서 치면 같은 이름의 방 Worker를 덮어쓸 수 있다): `../node_modules/.bin/wrangler pages project create all-out-gt-room --production-branch main` → `../node_modules/.bin/wrangler pages deploy --branch main`.
 5. `https://<받은 주소>.pages.dev/status`가 `{"stage":"open"}`, 한국 회선에서 `/cdn-cgi/trace`가 `colo=ICN` → `room-bench.mjs`로 지연 재기. 실시간 로그 보기는 공유하지 않는다.
-6. Vercel에 `ROOM_URL`(`wss://…`, 끝에 `/` 없음)과 같은 `ROOM_SECRET` → 게임 배포 → 방 하나를 끝까지 열어 보고 임시 파일을 지운다.
+6. Vercel에 `ROOM_URL`(`wss://…`, 끝에 `/` 없음)과 같은 `ROOM_SECRET` → 게임 배포 → 방 하나를 끝까지 열어 보고 임시 파일을 지운다 → `room-status.yml`(1.14).
 
- **먼저 친구만 써 볼지(메뉴에 숨기고 초대 링크로만) 바로 공개할지는 그때 묻는다.** 되돌리기는 `ROOM_OFF=1` 하나다.
+**먼저 친구만 써 볼지(메뉴에 숨기고 초대 링크로만) 바로 공개할지는 그때 묻는다.** 되돌리기는 `ROOM_OFF=1` 하나다.
 사용자가 친구와 달려 본 느낌과 실제 지연을 설계 3-6절에 적고, 2-b 계획은 그다음에 쓴다.
 
 ---

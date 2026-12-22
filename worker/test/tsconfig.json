@@ -3,7 +3,9 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
-    "noUncheckedIndexedAccess": false
+    "noUncheckedIndexedAccess": false,
+    // 루트를 깔지 않은 곳(CI)에서도 src의 시험 도구가 vitest를 찾게
+    "paths": { "vitest": ["../node_modules/vitest"] }
   },
   "include": [".", "../vitest.config.ts"]
 }

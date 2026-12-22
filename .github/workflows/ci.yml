@@ -2,6 +2,7 @@
 # - 타입 검사·단위 시험: 기준값 시험(soloGolden·simFingerprint·determinism)이 맥에서 만든 값과 리눅스 Node에서 비트까지 같은지도 여기서 본다.
 # - 엔진 간 결정론: 같은 기준을 크로미움·WebKit·파이어폭스에서(npm run test:engines).
 # - 랜딩·빌드 E2E: 랜딩(site/)을 바꾸고 시험을 고치지 않으면 여기서 걸린다.
+# - 방 서버: worker/는 제 잠금 파일로 따로 깔고 실제 workerd에서 시험한다.
 # GPU가 필요한 시험(npm run test:browser, 레이스 E2E)은 돌리지 않는다 — 로컬 맥에서.
 name: CI
 
@@ -31,6 +32,21 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  room:
+    name: 방 서버
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - run: npm --prefix worker ci
+      - run: npm --prefix worker run typecheck
+      - run: npm --prefix worker test
 
   browsers:
     name: 엔진 간 결정론 · 랜딩 E2E
