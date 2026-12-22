@@ -384,7 +384,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         ],
         plate: 'trio-lost',
         go: START_WAIT,
-        chat: [...TALK, { text: '방장이 되었습니다' }],
+        chat: [...TALK, { text: '방장이 되었습니다.' }],
       },
       lostGuest: {
         what: '같은 순간 · 다른 사람의 화면',
@@ -395,7 +395,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         ],
         plate: 'trio-lost',
         go: { label: '준비 취소' },
-        chat: [...TALK, { text: '민수_02 님이 방장이 되었습니다' }],
+        chat: [...TALK, { text: '민수_02 님이 방장이 되었습니다.' }],
       },
       offline: { what: '내 연결이 끊겼다 — 다시 잇는 중', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결하는 중', busy: true }, note: '연결이 끊겼습니다.', offline: true, chat: [] },
       offlineFail: { what: '다시 잇지 못했다', seats: [KYUN, { ...TURTLE, me: true }, { ...MINSU, state: 'ready' }], plate: 'trio-all', go: { label: '다시 연결', band: true }, note: '다시 연결하지 못했습니다.', offline: true, chat: [] },
@@ -490,7 +490,7 @@ function seatRow(parent: Element, s: Seat, opts: { mixed: boolean; alone: boolea
     chip.setAttribute('aria-hidden', 'true');
     if (opts.armed) {
       h('span', 'rm-seat__warn', chip, '다시 못 들어옵니다.');
-      h('span', '', chip, '한 번 더 누르면 내보냅니다');
+      h('span', '', chip, '한 번 더 누르면 내보냅니다.');
     } else {
       keycap(chip, 'Enter');
       h('span', '', chip, opts.act);
@@ -657,7 +657,7 @@ function show(name: string, opts: ShowOptions = {}): void {
       targets.ai = btn;
       const hint = h('span', 'rm-add__hint', row);
       h('span', '', hint, '컴퓨터가 운전하는 차입니다.');
-      h('span', '', hint, '친구 차는 통과하지만 AI 차는 부딪힙니다');
+      h('span', '', hint, '친구 차는 통과하지만 AI 차는 부딪힙니다.');
     }
   }
 
