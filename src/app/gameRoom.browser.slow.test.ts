@@ -118,6 +118,12 @@ function begin(options?: ConstructorParameters<typeof Room>[1]): Room {
   game.startRoom(room.race, room.client);
   return room;
 }
+/** 카메라 번짐의 자리에 끼우는 가짜(이 묶음의 화질에는 번짐이 없다). afterEach가 뺀다. */
+function fakeBlur() {
+  const blur = { strength: 0, bodies: [] as unknown[], resetHistory: vi.fn(), setBodies: (bodies: readonly unknown[]) => void (blur.bodies = [...bodies]) };
+  Object.assign(inside.pipeline, { motionBlur: blur });
+  return blur;
+}
 const press = (code: string): void => {
   for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
 };
@@ -136,6 +142,7 @@ beforeAll(async () => {
 beforeEach(noPaint);
 afterEach(() => {
   vi.restoreAllMocks();
+  Object.assign(inside.pipeline, { motionBlur: undefined });
   game.showMenu();
 });
 afterAll(() => {
@@ -259,6 +266,19 @@ describe('Game.startRoom — 친구 차', () => {
     expect(friend.distance).toBeCloseTo(root!.position.distanceTo(inside.camera.position), 1);
     game.showMenu();
     expect([game.roomRivals.cars.length, root!.visible]).toEqual([0, false]);
+  });
+
+  it('방의 시간대 · 날씨를 입고, 카메라 번짐에서 따로 움직이는 차로 친다', async () => {
+    await game.roomRivals.prepare([{ id: FRIEND, carId: CARS[7]!.id, paint: null }]);
+    const dressed = vi.spyOn(game.roomRivals, 'apply'), blur = fakeBlur();
+    const room = begin({ ai: [], timeOfDay: 'night', weather: 'rain' });
+    expect(dressed.mock.lastCall![0]).toMatchObject({ time: 'night', weather: 'rain' });
+    for (let tick = 0; tick <= 240; tick += 8) {
+      draw(room, tick);
+      beside(room, 3);
+    }
+    draw(room, 242);
+    expect(blur.bodies).toContain(game.roomRivals.cars[0]!.body.root);
   });
 
   it('친구가 앞서면 큰 순위 숫자도 사람끼리의 순위다', () => {
@@ -595,6 +615,16 @@ describe('Game.startRoom — 창을 떠난 동안', () => {
 });
 
 describe('Game.startRoom — 창을 떠나 있다 돌아온 프레임', () => {
+  it('앞 화면과의 거리만큼 번지지 않는다: 카메라 번짐이 앞 자리를 잊는다', () => {
+    const blur = fakeBlur(), room = begin();
+    play(room, -10, 240);
+    blur.resetHistory.mockClear();
+    draw(room, 242);
+    expect(blur.resetHistory).not.toHaveBeenCalled();
+    draw(room, 242 + 600);
+    expect(blur.resetHistory).toHaveBeenCalledTimes(1);
+  });
+
   it('카메라가 새 자리에 바로 붙고, 그사이의 흔들림 · 충돌음 · 불꽃 · 타이어 자국을 내지 않는다', () => {
     const room = begin();
     play(room, -10, 240);
