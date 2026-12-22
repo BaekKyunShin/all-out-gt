@@ -116,11 +116,11 @@ export function errors(drive: Drive, shots: readonly Shot[]): { off: number[]; s
   return out;
 }
 
-/** 보이는 동안 한 장면의 걸음이 앞 장면의 걸음과 달라진 만큼(m): 툭 튀거나 꺾이면 크다. 참값은 99%가 0.011, 벽에 부딪히면 0.28이다. */
+/** 보이는 동안 한 장면의 걸음이 앞 장면의 걸음과 달라진 만큼(m, 높이까지): 툭 튀거나 꺾이면 크다. 참값은 99%가 0.011, 벽에 부딪히면 0.28이다. */
 export function jolts(shots: readonly Shot[]): number[] {
   return shots.slice(2).flatMap((c, i) => {
     const a = shots[i]!, b = shots[i + 1]!;
-    return Math.min(a.fade, b.fade, c.fade) < SEEN ? [] : [Math.hypot(c.pose.x - 2 * b.pose.x + a.pose.x, c.pose.z - 2 * b.pose.z + a.pose.z)];
+    return Math.min(a.fade, b.fade, c.fade) < SEEN ? [] : [Math.hypot(...(['x', 'y', 'z'] as const).map((key) => c.pose[key] - 2 * b.pose[key] + a.pose[key]))];
   });
 }
 

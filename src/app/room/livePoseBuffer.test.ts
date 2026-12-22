@@ -150,15 +150,16 @@ describe('표본이 늦을 때', () => {
     expect(xAt(buffer, 1e6)).toBeCloseTo(100, 6);
   });
 
-  it('돌던 차는 돌면서 이어 간다', () => {
+  it('언덕을 오르며 돌던 차는 오르고 돌면서 이어 간다', () => {
     const w = 1 / 120, r = 60; // 1초에 1rad, 반지름 60m
     const samples = Array.from({ length: 11 }, (_, k) => {
       const yaw = k * 8 * w;
-      return { tick: k * 8, frame: { ...still, x: -r * Math.cos(yaw), z: r * Math.sin(yaw), yaw, speed: r }, distance: 0, flags: 0 };
+      return { tick: k * 8, frame: { ...still, x: -r * Math.cos(yaw), y: k * 0.1, z: r * Math.sin(yaw), yaw, speed: r }, distance: 0, flags: 0 };
     });
     const p = filled(samples).poseAt(80 + 24, createGhostPose());
     expect(Math.hypot(p.x + r * Math.cos(104 * w), p.z - r * Math.sin(104 * w))).toBeLessThan(0.3); // 곧게 이으면 1.2m
     expect(Math.abs(p.yaw - 104 * w)).toBeLessThan(0.06); // 멈추면 0.2
+    expect(p.y).toBeCloseTo(1.3, 6);
   });
 
   it('벽에 부딪힌 순간 표본이 끊겨도, 줄던 기세대로 뒤로 날아가지 않는다', () => {
@@ -194,6 +195,22 @@ describe('표본이 늦을 때', () => {
       expect(Math.max(...jolts(shots))).toBeLessThan(0.12);
       expect(Math.max(...slip)).toBeLessThan(0.2);
       expect(Math.max(...spin)).toBeLessThan(0.09); // 벽에 부딪혀 도는 순간. 끊기지 않아도 0.08이다
+      const step = (key: 'bodyRoll' | 'bodyPitch' | 'steer'): number => Math.max(...shots.slice(1).map((s, i) => Math.abs(s.pose[key] - shots[i]!.pose[key])));
+      expect(step('bodyRoll')).toBeLessThan(0.02); // 메우지 않으면 0.11
+      expect(step('bodyPitch')).toBeLessThan(0.006); // 메우지 않으면 0.026
+      expect(step('steer')).toBeLessThan(0.15);
+    }
+  });
+
+  it('되살아날 때 기울기와 앞바퀴도 한 장면에 바뀌지 않고 서서히 옮겨 간다', () => {
+    const buffer = filled(line(0, 80));
+    const lean = { nx: 0.1, nz: -0.1, bodyPitch: 0.05, bodyRoll: -0.1, steer: 0.5 };
+    buffer.poseAt(110, createGhostPose());
+    buffer.push(line(88, 160).map((s) => ({ ...s, frame: { ...s.frame, ...lean } })), 160);
+    const soon = buffer.poseAt(112, createGhostPose()), later = buffer.poseAt(270, createGhostPose());
+    for (const key of ['nx', 'nz', 'bodyPitch', 'bodyRoll', 'steer'] as const) {
+      expect(Math.abs(soon[key] / lean[key])).toBeLessThan(0.05);
+      expect(later[key]).toBeCloseTo(lean[key], 6);
     }
   });
 
