@@ -1,8 +1,10 @@
 import { maskChat } from './chatFilter';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { Away, ClientMsg, RoomConfig, ServerMsg } from './protocol';
-import { endsAt, expiresAt, nextWake, pickHost, seatOf, viewOf } from './state';
+import { endsAt, expiresAt, nextWake, seatOf, viewOf } from './state';
 import type { CarPick, Conn, Effect, Race, Resume, Room, RoomCore, RoomEvent, Seat } from './state';
+import { patch, say, setConn, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
+import type { Turn, Who } from './turn';
 
 /**
  * 친구 방의 규칙(설계 2-2 · 2-6 · 4-3): 사건 하나 → 다음 방 + 할 일. 저장 · 타이머 · 소켓 · 난수 · 시계를 모르는 순수 함수라
@@ -12,11 +14,6 @@ import type { CarPick, Conn, Effect, Race, Resume, Room, RoomCore, RoomEvent, Se
 
 /** 스스로 나간 소켓을 닫는 코드(WebSocket의 정상 닫기). */
 const CLOSE_LEFT = 1000;
-/**
- * 유휴 시각을 적는 간격. 메시지마다 적으면 채팅 한 줄이 저장 한 번이 된다. 1분에 한 번이면 저장과 알람 두 줄이라
- * 하루 내내(깨어 있을 수 있는 28.9시간) 떠들어도 약 3,500줄 — 무료 한도 10만 줄의 4%다. 대신 유휴 30분이 1분까지 이르게 찰 수 있다.
- */
-const IDLE_STEP_MS = 60_000;
 /** 떠난 사람의 입장권을 기억하는 시간: 입장권 수명 60초 + 발급 서버와의 시계 차이 여유. 그 뒤로는 서명 확인이 만료로 막는다. */
 const LEFT_MS = 120_000;
 /** 도배로 이만큼 닫히면 그 방에서 차단한다(설계 4-5). */
@@ -24,18 +21,6 @@ const FLOOD_MAX = 3;
 
 type Join = Extract<RoomEvent, { e: 'join' }>;
 type Rejoin = Extract<RoomEvent, { e: 'resume' }>;
-
-/** 사건 하나를 다루는 동안의 작업대. core · conns는 고치지 않고 새 것으로 바꿔 끼운다. */
-export interface Turn extends Room {
-  readonly now: number;
-  closes: Effect[];
-  /** 바뀐 방을 알린 다음에 보낼 것(알림 · 채팅 · 답). */
-  says: Effect[];
-  /** 방금 들어온 소켓: 바뀐 방 대신 welcome을 받는다. */
-  greet: { cid: string; id: number; token: string } | null;
-  /** 방을 닫는다. */
-  over: boolean;
-}
 
 export function step(room: Room, ev: RoomEvent, now: number): { room: Room; effects: Effect[] } {
   const t: Turn = { core: room.core, conns: room.conns, now, closes: [], says: [], greet: null, over: false };
@@ -60,15 +45,6 @@ function handle(t: Turn, ev: RoomEvent): void {
   }
 }
 
-/** 메시지를 보낸 사람(이어진 소켓과 그 자리). */
-interface Who { conn: Conn; seat: Seat }
-
-function whoOf(t: Turn, cid: string): Who | undefined {
-  const conn = t.conns.find((c) => c.cid === cid);
-  const seat = conn && seatOf(t.core, conn.id);
-  return seat && { conn, seat };
-}
-
 /** 자격이 없거나 지금 단계에 맞지 않는 메시지는 조용히 무시한다(화면이 막는 일이라 답할 말이 없다). */
 function onMsg(t: Turn, who: Who, msg: ClientMsg): void {
   if (msg.t === 'time') return say(t, who.conn.cid, { t: 'time', c: msg.c, s: t.now });
@@ -82,7 +58,7 @@ function onMsg(t: Turn, who: Who, msg: ClientMsg): void {
     case 'car': return onCar(t, who, msg);
     case 'ready': return onReady(t, who, msg.on);
     case 'away': return onAway(t, who, msg.what, msg.pct);
-    case 'visible': return setConn(t, who.conn, { visible: msg.on });
+    case 'visible': return setConn(t, who.conn.cid, { visible: msg.on });
     case 'chat': return say(t, 'all', { t: 'chat', id: who.seat.id, nick: who.seat.nick, text: maskChat(msg.text) });
     case 'config': return onConfig(t, who, msg.config);
     case 'ai': return 'add' in msg ? addAi(t, who) : removeAi(t, who, msg.remove);
@@ -122,35 +98,10 @@ function roomNews(before: Room, room: Room, { greet, now }: Turn): Effect[] {
   ];
 }
 
-// ── 작업대 도구 ──
-
-/** 바뀐 칸이 있을 때만 새 객체(같은 값으로 고치면 그대로 — 저장도 알림도 없게). */
-function patch<T extends object>(old: T, change: Partial<T>): T {
-  return (Object.keys(change) as (keyof T)[]).some((k) => !Object.is(old[k], change[k])) ? { ...old, ...change } : old;
-}
-
-const swap = <T>(list: T[], old: T, next: T): T[] => (next === old ? list : list.map((v) => (v === old ? next : v)));
-
-function setSeat(t: Turn, seat: Seat, change: Partial<Seat>): void {
-  t.core = patch(t.core, { seats: swap(t.core.seats, seat, patch(seat, change)) });
-}
-
-function setConn(t: Turn, conn: Conn, change: Partial<Conn>): void {
-  t.conns = swap(t.conns, conn, patch(conn, change));
-}
-
-/** 대기실에서 누가 무언가 했다(유휴를 다시 센다). */
-function touch(t: Turn): void {
-  if (t.core.phase === 'lobby' && t.now - t.core.idleSince >= IDLE_STEP_MS) t.core = { ...t.core, idleSince: t.now };
-}
-
-const say = (t: Turn, to: 'all' | string, msg: ServerMsg): void => void t.says.push({ x: 'send', to, msg });
-const shut = (t: Turn, cid: string, code: number): void => void t.closes.push({ x: 'close', cid, code });
+// ── 들어오기 ──
 
 /** 아는 칸만. -0은 JSON으로 왕복하면 0이 되므로 0으로 둔다. */
 const carOf = ({ carId, paint, carClass }: CarPick): CarPick => ({ carId, paint: paint === null ? null : paint + 0, carClass });
-
-// ── 들어오기 ──
 
 function onJoin(t: Turn, ev: Join): void {
   markLost(t);
@@ -162,9 +113,8 @@ function onJoin(t: Turn, ev: Join): void {
 }
 
 function enter(t: Turn, ev: Join): void {
-  const seat = seatOf(t.core, ev.id);
   // 이미 앉은 사람이면 자리는 두고, 지금 들어온 창이 고른 차로 바꾼다
-  if (seat) setSeat(t, seat, { nick: ev.nick, lastIat: ev.iat, ...carOf(ev.car) });
+  if (seatOf(t.core, ev.id)) setSeat(t, ev.id, { nick: ev.nick, lastIat: ev.iat, ...carOf(ev.car) });
   else sitDown(t, ev);
   plugIn(t, ev.id, ev);
 }
@@ -203,7 +153,7 @@ function plugIn(t: Turn, id: number, { cid, build, resume }: { cid: string; buil
   for (const c of t.conns) if (c.id === id) shut(t, c.cid, CLOSE.replaced);
   const conn: Conn = { cid, id, build, ready: false, away: null, pct: null, visible: true };
   t.conns = [...t.conns.filter((c) => c.id !== id), conn];
-  setSeat(t, seatOf(t.core, id)!, { lostAt: null, resumeHash: resume.hash });
+  setSeat(t, id, { lostAt: null, resumeHash: resume.hash });
   t.greet = { cid, id, token: resume.token };
   touch(t);
 }
@@ -223,7 +173,7 @@ function onFlood(t: Turn, { conn, seat }: Who): void {
     return settleHost(t);
   }
   shut(t, conn.cid, CLOSE.flood);
-  setSeat(t, seat, { floods });
+  setSeat(t, seat.id, { floods });
   unplug(t, seat.id);
   markLost(t);
 }
@@ -234,7 +184,7 @@ function onFlood(t: Turn, { conn, seat }: Who): void {
  */
 function markLost(t: Turn): void {
   const gone = t.core.seats.filter((s) => s.lostAt === null && !t.conns.some((c) => c.id === s.id));
-  for (const seat of gone) setSeat(t, seat, { lostAt: t.now });
+  for (const { id } of gone) setSeat(t, id, { lostAt: t.now });
   if (gone.length > 0) restIfEmpty(t);
 }
 
@@ -295,26 +245,13 @@ function clearLost(t: Turn, but?: number): void {
   }
 }
 
-/**
- * 방장 자리를 정한다(누가 방장이어야 하는지는 pickHost). 대기실에서만 바뀐다 — 레이스 · 결과는 방이 스스로 넘기므로 방장이 필요 없다.
- * 대기실로 돌아오는 순간(Task 1.4)에도 부른다.
- */
-export function settleHost(t: Turn): void {
-  if (t.core.phase !== 'lobby') return;
-  const hostId = pickHost(t, t.now);
-  if (hostId === t.core.hostId) return;
-  t.core = { ...t.core, hostId };
-  setConn(t, t.conns.find((c) => c.id === hostId)!, { ready: false });
-  say(t, 'all', { t: 'notice', what: 'host', id: hostId, nick: seatOf(t.core, hostId)!.nick });
-}
-
 // ── 준비 ──
 
 /** 차를 바꾼다(레이스 중에도 — 달리는 판은 출발 때 굳힌 차로 끝까지 간다). */
 function onCar(t: Turn, { conn, seat }: Who, car: CarPick): void {
   const { core } = t;
-  setSeat(t, seat, carOf(car));
-  if (t.core !== core) setConn(t, conn, { ready: false });
+  setSeat(t, seat.id, carOf(car));
+  if (t.core !== core) setConn(t, conn.cid, { ready: false });
 }
 
 /** 준비는 손님의 일이다. 불러오는 중에도 받는다: 늦게 불러온 사람은 기다리지 않고 늦게 출발하므로(설계 2-3) 막을 까닭이 없다. */
@@ -323,12 +260,12 @@ function onReady(t: Turn, { conn, seat }: Who, on: boolean): void {
   if (on && conn.away === 'garage') return;
   const { carClass } = t.core.config;
   if (on && carClass !== null && seat.carClass !== carClass) return say(t, conn.cid, { t: 'no', why: 'class' });
-  setConn(t, conn, { ready: on });
+  setConn(t, conn.cid, { ready: on });
 }
 
 /** 차고로 가면 준비가 풀린다. 불러오기는 준비한 뒤에도 시작된다(새로 온 친구의 차 받기 등) — 풀지 않는다. */
 function onAway(t: Turn, { conn }: Who, what: Away, pct: number | undefined): void {
-  setConn(t, conn, { away: what, pct: pct === undefined ? null : pct + 0, ready: conn.ready && what !== 'garage' });
+  setConn(t, conn.cid, { away: what, pct: pct === undefined ? null : pct + 0, ready: conn.ready && what !== 'garage' });
 }
 
 // ── 방장의 일 ──
@@ -340,7 +277,7 @@ function onConfig(t: Turn, who: Who, config: RoomConfig): void {
   const next = patch(t.core.config, config);
   if (!canSetUp(t, who) || next === t.core.config) return;
   t.core = { ...t.core, config: next };
-  if (t.conns.some((c) => c.ready)) t.conns = t.conns.map((c) => patch(c, { ready: false }));
+  unreadyAll(t);
 }
 
 /** 가장 작은 빈 번호로 하나 더한다(빠진 번호를 메워도 나머지 AI의 드라이버 · 차는 그대로다). */
