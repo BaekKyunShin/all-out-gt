@@ -376,17 +376,23 @@
   text-overflow: ellipsis;
 }
 
-/* 상위 줄과 아래 줄(바로 위 · 내 줄) 사이: 건너뛴 순위들 */
+/*
+ * 상위 줄과 아래 줄(바로 위 · 내 줄) 사이: 건너뛴 순위들. 점이 작아 순위 숫자(21u · --mute)보다 크고 밝아야 빈칸으로 보이지 않는다.
+ * 글줄(0.6)은 줄 높이 안에 들게 — 줄 높이(판 높이)는 그대로다. 아래 여백 4u는 점을 2u 올린다: 처음 연 모습은 바로 아래 줄이 포커스 흰 판이라
+ * 가운데에 두면 판에 붙어 보인다(UI/UX 검토. 더 올리면 포커스가 다른 줄일 때 10위 쪽으로 치우친다).
+ */
 .ol-lb__more {
   height: var(--more-h);
-  font-size: var(--fs-16);
-  line-height: 1;
-  color: var(--faint);
+  padding-bottom: calc(4 * var(--u));
+  font-size: calc(24 * var(--u));
+  font-weight: 700;
+  line-height: 0.6;
+  color: rgba(var(--paper-rgb), 0.86);
 }
 
 .ol-lb__dots {
   grid-column: 1;
-  /* 순위 숫자와 같은 오른쪽 끝에. */
+  /* 순위 숫자와 같은 오른쪽 끝에(글자 폭이 있어 점은 두 자리 숫자의 가운데쯤에 선다). */
   text-align: right;
 }
 

@@ -89,7 +89,7 @@ import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFocus
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
 import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS, type FetchCourseBest } from './rebuildQueue';
-import { RECORDS_WAIT_MS, RecordsWait, showsHoldNote } from './recordsWait';
+import { RECORDS_WAIT_MS, RecordsWait, holdNoteFor } from './recordsWait';
 import { RivalGhost, type FetchRival } from './rivalGhost';
 import { Rivals } from './Rivals';
 import { ShiftKick } from './shiftKick';
@@ -419,6 +419,8 @@ export class Game {
   );
   /** 목표를 기다리는 붙잡기(targetHold)가 시작된 프레임 시각 — 1초 넘게 붙잡으면 신호등 자리에 한 줄(Hud.setHoldNote). 붙잡지 않으면 undefined. */
   private holdSince: number | undefined;
+  /** 신호등 자리에 띄운 붙잡기 안내(없으면 undefined) — 뜬 글자는 풀릴 때까지 바꾸지 않는다(holdNoteFor). */
+  private holdNote: HoldNoteKind | undefined;
   /**
    * 고른 상대를 기다리는 붙잡기로 판을 세웠다(meetOpponent가 정한다 — 풀 때 다시): 판 묶음은 그사이 내 최고 기록과 겨루는 상태지만, 받기가 끝나면
    * 상대로 바뀔 목표라 화면에는 세우지 않는다 — 반투명한 차(모델도 받지 않는다) · 타워 아래 줄 · 일시정지 줄 목표가 비어 있다(shownOpponent).
@@ -906,7 +908,8 @@ export class Game {
    * 없이 — 칸 최고 랩은 알므로 결과 판정(신기록 · 느림)은 그대로다(「내 기록」을 못 받은 targetUnknown과 다르다). 판 묶음의 사본에 채운다(달리는 사이
    * 계정이 바뀌어도 그 기록이 온 사본). 시간을 넘긴 받기는 그대로 이어져 답이 오면 사본에 남는다(다음 판부터 목표).
    * 첫 틱 전까지 프레임마다 이 판이 목표를 모르고 출발하는지(이 판 사본이 아직 답을 받지 못했다 — c.targetUnknown)도 정한다.
-   * 돌려주는 것은 붙잡기가 이 프레임에 무엇을 기다리는지(신호등 자리 한 줄의 글자): 고른 상대를 받는 중이면 'rival', 그 밖(내 기록)은 'mine'.
+   * 돌려주는 것은 붙잡기가 이 프레임에 무엇을 기다리는지(신호등 자리 한 줄이 처음 뜰 때의 글자 — holdNoteFor): 고른 상대를 받는 중이면 'rival',
+   * 그 밖(내 기록)은 'mine'.
    */
   private holdStart(c: ChallengeSession): HoldNoteKind {
     if (c.run.ticks === 0) c.targetUnknown = this.recordsLoadOf(c) !== undefined;
@@ -2233,10 +2236,12 @@ export class Game {
     // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기 · 상대 받기)은 신호등 카운트다운을 시작하지 않는다.
     const holdFor = c ? this.holdStart(c) : 'mine';
     const held = this.introHold || this.targetHold;
-    // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 · 상대를 받는 중이면 「상대 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
+    // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 · 상대를 받는 중이면 「상대 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 뜬 글자는
+    // 풀릴 때까지 그대로다가 사라진다).
     if (this.targetHold) this.holdSince ??= this.frameAt;
     else this.holdSince = undefined;
-    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt), holdFor);
+    this.holdNote = this.show.phase === 'grid' ? holdNoteFor(this.holdNote, holdFor, this.holdSince, this.frameAt) : undefined;
+    this.hud.setHoldNote(this.holdNote !== undefined, this.holdNote);
     if (this.show.clockRunning && !held) session.update(dt);
     const pp = session.entrants[0]!.progress;
     if (!c) {

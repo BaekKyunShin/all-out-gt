@@ -311,7 +311,7 @@ export class App {
     this.game.courseBest = (store, course) => courseBestFor(this.api, this.records.current, store, course);
     // 랭킹에서 고른 상대의 기록을 받는다(지금 계정으로). 계정이 바뀌면(로그인 · 로그아웃 · 다른 탭) 고른 상대를 지운다 — 그 계정으로 고른 상대다.
     this.game.fetchRival = (q) => rivalFor(this.api, this.records.current, q);
-    this.records.onChange(() => this.game.rival.choose(undefined));
+    this.records.onChange(() => this.game.rival.reset());
     this.uploader = new Uploader(this.api, () => this.records.current?.ghosts, this.account);
     this.sync = new RecordSync(this.api, this.account, this.records, this.uploader);
     this.startSync = recordSyncStarter(this.sync, this.records);

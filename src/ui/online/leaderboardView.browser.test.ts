@@ -61,6 +61,26 @@ describe('랭킹 판 — 읽는 표(onPick 없음)는 지금 모습 그대로', 
   });
 });
 
+describe('랭킹 판 — 건너뛴 순위 「⋮」', () => {
+  /** 색의 불투명도(rgb면 1). */
+  const alphaOf = (el: Element): number => Number(/rgba\(.*, ([\d.]+)\)/.exec(getComputedStyle(el).color)?.[1] ?? 1);
+
+  for (const [w, h, rowH] of [[1920, 1080, 22], [1280, 720, 16.5]] as const) {
+    it(`${w}: 빈칸으로 보이지 않게 위아래 순위 숫자보다 크고 밝다 — 줄 높이는 22u 그대로이고 글자가 줄을 넘지 않는다`, async () => {
+      await page.viewport(w, h);
+      const v = mount(true);
+      const more = v.el.querySelector('.ol-lb__more')!;
+      const dots = more.querySelector('.ol-lb__dots')!;
+      const rank = v.rows[9]!.querySelector('.ol-lb__rank')!;
+      expect(parseFloat(getComputedStyle(dots).fontSize)).toBeGreaterThan(parseFloat(getComputedStyle(rank).fontSize));
+      expect(alphaOf(dots)).toBeGreaterThan(alphaOf(rank));
+      expect(box(more).height).toBeCloseTo(rowH, 0);
+      expect(box(dots).top).toBeGreaterThanOrEqual(box(more).top);
+      expect(box(dots).bottom).toBeLessThanOrEqual(box(more).bottom);
+    });
+  }
+});
+
 describe('랭킹 판 — 줄을 고르는 판(A2: 판 폭 그대로 열 다시 나누기 + 끝 칩 칸)', () => {
   it('1920: 차 104 · 기록 88 · 차이 72 + 칩 칸 96(닉네임 칸은 그대로 246), 칩 앞 간격 32px, 판 폭은 읽는 표와 같다', async () => {
     await page.viewport(1920, 1080);
