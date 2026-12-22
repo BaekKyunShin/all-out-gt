@@ -3,7 +3,8 @@ import type { RoomFinisher, RoomFinishState } from './types';
 
 /**
  * 친구 방의 결승 순간(순수): 순위가 정해졌는지 · 앞뒤 사람과의 차이 · 종료 시계의 글자.
- * 기록은 사람마다 제 PC에서 재어 늦게 닿기도 한다. 나보다 빠른 기록이 아직 올 수 있으면 순위를 말하지 않는다 — 1등이라고 했다가 물리지 않게.
+ * 기록은 사람마다 제 PC에서 재어 늦게 닿기도 한다. 나보다 빠른 기록이 아직 올 수 있거나, 끊긴 채 들어와 내 기록이 방에 닿지 않았으면
+ * 순위를 말하지 않는다 — 1등이라고 했다가 물리지 않게.
  */
 
 /** 이보다 빠른 차는 없다(m/s). 가장 빠른 차가 114m/s이고, 내리막 · 부스트 · 코스 안쪽으로 질러가는 몫을 더 잡았다. */
@@ -23,7 +24,7 @@ export interface FinishCard {
   total: number;
   ms?: number | undefined;
   bestLapMs?: number | undefined;
-  /** 한 문장: 앞뒤 사람과의 차이 · 누구의 기록을 기다리는지 · 완주하지 못함. */
+  /** 한 문장: 앞뒤 사람과의 차이 · 누구의 기록(내가 끊겼으면 연결)을 기다리는지 · 완주하지 못함. */
   line?: string | undefined;
 }
 
@@ -51,8 +52,14 @@ export const isOut = (s: RoomFinishState, r: RoomFinisher): boolean => r.ms === 
 const rivals = (s: RoomFinishState, ms: number): RoomFinisher[] =>
   s.racers.filter((r) => r.ms === null && !isOut(s, r) && r.heardMs + ((r.leftM ?? 0) / FASTEST) * 1000 < ms);
 
-/** 그 기록의 순위가 정해졌나(더 빠른 기록이 나올 수 없나). */
-export const settled = (s: RoomFinishState, ms: number): boolean => rivals(s, ms).length === 0;
+/** 내 기록이 없던 것이 되면 그 기록의 순위도 바뀌나. 끊긴 채 들어왔는데 판이 먼저 닫히면 나는 완주하지 못한 사람이 된다. */
+function hangsOnMine(s: RoomFinishState, ms: number): boolean {
+  const mine = s.racers.find((r) => r.id === s.me)?.ms ?? Infinity;
+  return !!s.offline && !s.received && mine <= ms;
+}
+
+/** 그 기록의 순위가 정해졌나(더 빠른 기록이 나올 수도, 앞의 내 기록이 사라질 수도 없나). */
+export const settled = (s: RoomFinishState, ms: number): boolean => rivals(s, ms).length === 0 && !hangsOnMine(s, ms);
 
 /** 정해진 내 순위. */
 export function placeOf(s: RoomFinishState): number | undefined {
@@ -60,8 +67,9 @@ export function placeOf(s: RoomFinishState): number | undefined {
   return mine && settled(s, mine.ms) ? mine.rank : undefined;
 }
 
-/** 누구의 기록을 기다리는지. 곧 올 것이면 쓰지 않는다. */
+/** 순위가 왜 아직인지: 내가 끊겼으면 내 연결을, 아니면 누구의 기록을 기다리는지. 곧 올 것이면 쓰지 않는다. */
 export function waitingLine(s: RoomFinishState, ms: number): string | undefined {
+  if (s.offline && !settled(s, ms)) return '다시 연결하는 중입니다.';
   const late = rivals(s, ms).filter((r) => r.state === 'lost' || s.nowMs - r.heardMs >= QUIET_MS);
   if (late.length === 0) return undefined;
   return `${late.length === 1 ? late[0]!.name : `${late.length}명`}의 기록을 기다리는 중`;

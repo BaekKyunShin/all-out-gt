@@ -96,6 +96,37 @@ describe('결승 순간의 카드', () => {
   });
 });
 
+describe('끊긴 채 들어왔다', () => {
+  // 방이 내 기록을 받기 전에 판이 닫히면 그 기록은 없던 것이 되고 나는 완주하지 못한 사람이 된다
+  const four = [IN(151_204), IN(151_124), IN(151_300), {}];
+
+  it('방이 내 기록을 받기 전이면 순위도 차이도 말하지 않고, 다시 연결하는 중이라고 한다. 내 기록은 그대로 보인다', () => {
+    const card = finishCard(race(four, { offline: true, received: false }))!;
+    expect(card).toEqual({ word: 'FINISH', place: undefined, total: 4, ms: 151_204, bestLapMs: 75_000, line: '다시 연결하는 중입니다.' });
+    expect(finishCard(race([IN(150_000), IN(151_000)], { offline: true }))!.place).toBeUndefined();
+  });
+
+  it('연결이 멀쩡하면 받기 전에도, 받았으면 끊겨도 바로 순위를 말한다', () => {
+    const want = { place: 2, line: '새벽질주보다 0.08초 늦었습니다.' };
+    expect(finishCard(race(four, { offline: false, received: false }))).toMatchObject(want);
+    expect(finishCard(race(four, { offline: true, received: true }))).toMatchObject(want);
+  });
+
+  it('내 기록이 없던 것이 되면 바뀌는 순위만 정해지지 않았다', () => {
+    const s = race(four, { offline: true, received: false });
+    expect([151_124, 151_204, 151_300].map((ms) => settled(s, ms))).toEqual([true, false, false]);
+  });
+
+  it('받았어도 끊긴 동안 남의 기록을 모르면, 그 사람이 아니라 내 연결을 기다린다', () => {
+    const quiet = { heardMs: 140_000, leftM: 0 };
+    expect(finishCard(race([IN(151_000), quiet, quiet], { offline: true, received: true }))).toMatchObject({ place: undefined, line: '다시 연결하는 중입니다.' });
+  });
+
+  it('들어오지 못했으면 끊겨 있어도 TIME UP', () => {
+    expect(finishCard(race([{ state: 'out' }, IN(120_000)], { offline: true, received: false }))!.line).toBe('완주하지 못했습니다.');
+  });
+});
+
 describe('종료 시계', () => {
   it('남은 초를 올려 적는다', () => {
     expect([30_000, 29_999, 9_001, 9_000, 1, 0, -500, 61_000].map(clockText)).toEqual(['0:30', '0:30', '0:10', '0:09', '0:01', '0:00', '0:00', '1:01']);

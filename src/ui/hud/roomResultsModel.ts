@@ -1,3 +1,4 @@
+import { TIE_MS } from '../../online/room/race';
 import { formatLapTime } from './format';
 import { formatGap } from './Results';
 import { clockText, gapOf, isLate, isOut, placed, placeOf, settled, waitingLine } from './roomFinishModel';
@@ -13,7 +14,7 @@ export interface ResultLine {
   color: string;
   me: boolean;
   ai: boolean;
-  /** 사람끼리의 순위. 없으면 빈칸: AI · 달리는 중 · 완주 못 함 · 더 빠른 기록이 늦게 올 수 있음. */
+  /** 사람끼리의 순위. 없으면 빈칸: AI · 달리는 중 · 완주 못 함 · 아직 바뀔 수 있음(settled). */
   rank: number | undefined;
   state: 'in' | 'running' | 'out';
   /** 기록 칸. word면 숫자가 아니라 말이다. */
@@ -49,11 +50,11 @@ function runText({ state, leftM, laps }: RoomFinisher, total: number): string {
   return leftM === undefined ? `${Math.min(laps + 1, total)}/${total}랩` : leftText(leftM);
 }
 
-/** 우승자를 말한다. 1등이 아직 바뀔 수 있으면 누구라고 하지 않는다. */
+/** 우승자를 말한다. 1등이 아직 바뀌거나 늘 수 있으면(같은 기록은 공동 우승) 누구라고 하지 않는다. */
 function titleOf(s: RoomFinishState): string {
   const winners = placed(s.racers).filter((r) => r.rank === 1);
   if (winners.length === 0) return '레이스 결과';
-  if (!settled(s, winners.at(-1)!.ms)) return 'FINISH';
+  if (!settled(s, winners.at(-1)!.ms + TIE_MS)) return 'FINISH';
   const mine = winners.some(({ racer }) => racer.id === s.me);
   if (winners.length === 1) return mine ? 'VICTORY' : `${winners[0]!.racer.name} 우승`;
   return mine ? '공동 우승' : `${winners.length}명 공동 우승`;
@@ -91,8 +92,8 @@ export function resultBoard(s: RoomFinishState): ResultBoard {
     else if (r.ms === null) running.push(person(r, 'running', runText(r, s.laps)));
   }
   for (const r of s.ai ?? []) {
-    if (r.ms !== null && r.ms <= (s.deadlineMs ?? Infinity)) came.push({ ms: r.ms, line: bot(r, 'in', timeText(r.ms, top)) });
-    else if (r.ms !== null || s.backMs !== undefined) botsOut.push(bot(r, 'out', OUT));
+    if (r.ms !== null) came.push({ ms: r.ms, line: bot(r, 'in', timeText(r.ms, top)) });
+    else if (s.backMs !== undefined) botsOut.push(bot(r, 'out', OUT));
     else botsRunning.push(bot(r, 'running', r.leftM === undefined ? '' : leftText(r.leftM)));
   }
   came.sort((a, b) => a.ms - b.ms);

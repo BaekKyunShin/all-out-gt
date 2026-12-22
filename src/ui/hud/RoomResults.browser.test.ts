@@ -81,6 +81,18 @@ describe('결과표', () => {
     expect(moves(rowOf('나'), 'backgroundColor')).toHaveLength(0);
   });
 
+  it('가장 빠른 랩만 보라색이고, 더 빠른 랩이 나오면 옮겨 간다', () => {
+    const probe = host.appendChild(document.createElement('i'));
+    const bests = ['--best', '--best-ink'].map((token) => ((probe.style.color = `var(${token})`), getComputedStyle(probe).color));
+    const purple = (): string[] => rows().filter((r) => bests.includes(getComputedStyle(r.querySelector('.hud-results__best')!).color)).map((r) => text(r.querySelector('.hud-results__driver')));
+    show([{ ...inAt(151_204), bestLapMs: 74_900 }, { ...inAt(151_124), bestLapMs: 74_800 }, { bestLapMs: 75_000 }]);
+    expect(purple()).toEqual(['새벽질주']);
+    show([{ ...inAt(151_204), bestLapMs: 74_900 }, { ...inAt(151_124), bestLapMs: 74_800 }, { bestLapMs: 74_700 }]);
+    expect(purple()).toEqual(['민수_02']);
+    show([{ ...inAt(151_204), bestLapMs: 74_600 }, { ...inAt(151_124), bestLapMs: 74_800 }, { bestLapMs: 74_700 }]);
+    expect(purple()).toEqual(['나']);
+  });
+
   it('완주 못 한 줄은 밝아지지 않는다', () => {
     show([inAt(151_204), {}]);
     show([inAt(151_204), { state: 'out' }]);

@@ -55,6 +55,13 @@ describe('순위 칸', () => {
     expect(s(151_150)).toEqual(['1', '-', '-', '-']);
     expect(s(151_204)).toEqual(['1', '2', '-', '-']);
   });
+
+  it('내가 끊긴 채 들어와 방이 아직 모르면 내 줄부터 비운다', () => {
+    const s = (over: Partial<RoomFinishState>): string[] => rows(race([inAt(151_204), inAt(151_124), inAt(152_000), {}], over)).map((r) => r[0]!);
+    expect(s({ offline: true, received: false })).toEqual(['1', '-', '-', '-']);
+    expect(s({ offline: true, received: true })).toEqual(['1', '2', '3', '-']);
+    expect(s({ offline: false, received: false })).toEqual(['1', '2', '3', '-']);
+  });
 });
 
 describe('머리', () => {
@@ -77,6 +84,22 @@ describe('머리', () => {
 
   it('1등이 정해지지 않았으면 FINISH와 기다리는 사람. 내 순위도 비운다', () => {
     expect(head(race([inAt(151_204), lost, {}, inAt(151_124)]))).toEqual(['FINISH', '새벽질주의 기록을 기다리는 중', undefined, 4]);
+  });
+
+  it('공동 우승이 될 기록이 아직 올 수 있으면 우승자를 말하지 않는다', () => {
+    const at = (heardMs: number, ...ms: number[]): unknown => head(race([...ms.map(inAt), { heardMs, leftM: 0 }]))[0];
+    expect(at(150_000.3, 150_000)).toBe('FINISH');
+    expect(at(150_000.6, 150_000)).toBe('VICTORY');
+    // 이미 함께 이긴 사람이 있으면 그 가운데 늦은 기록부터 센다
+    expect(at(150_000.7, 150_000, 150_000.4)).toBe('FINISH');
+    expect(at(151_000, 150_000, 150_000.4)).toBe('공동 우승');
+  });
+
+  it('내가 끊긴 채 들어와 방이 아직 모르면: 이긴 것이 나면 우승자도 비우고, 남이 먼저면 그 사람은 말한다', () => {
+    const cut = { offline: true, received: false };
+    expect(head(race([inAt(150_000), inAt(151_000), {}], cut))).toEqual(['FINISH', '다시 연결하는 중입니다.', undefined, 3]);
+    expect(head(race([inAt(151_000), inAt(150_000), {}], cut))).toEqual(['새벽질주 우승', '다시 연결하는 중입니다.', undefined, 3]);
+    expect(head(race([inAt(150_000), inAt(151_000), {}], { ...cut, received: true }))).toEqual(['VICTORY', '3명 중 2명 완주', 1, 3]);
   });
 
   it('1등은 정해졌고 내 순위만 모르면 우승자를 말하고 기다리는 사람을 쓴다', () => {
@@ -118,11 +141,11 @@ describe('AI 줄', () => {
     expect(resultBoard(s).rows.map((r) => r.ai)).toEqual([true, false, true, false, true]);
   });
 
-  it('아직 달리는 AI는 달리는 사람 아래, 판이 닫혔거나 마감을 넘긴 AI는 맨 아래', () => {
+  it('아직 달리는 AI는 달리는 사람 아래, 판이 닫혔는데 기록이 없는 AI는 맨 아래. 마감 뒤로 어림한 기록도 기록이다', () => {
     const ai = [bot(1, null, 400), bot(2, null), bot(3, 190_000)];
     const s = (over: Partial<RoomFinishState>): string[] => rows(race([inAt(151_000), {}, { state: 'out' }], { ai, deadlineMs: 181_000, ...over }));
-    expect(s({})).toEqual(['1 나 2:31.000', '- 새벽질주 1,000m 남음', '- AI 1 400m 남음', '- AI 2 ', '- 민수_02 완주 못 함', '- AI 3 완주 못 함']);
-    expect(s({ backMs: 8000 }).slice(1)).toEqual(['- 새벽질주 완주 못 함', '- 민수_02 완주 못 함', '- AI 1 완주 못 함', '- AI 2 완주 못 함', '- AI 3 완주 못 함']);
+    expect(s({})).toEqual(['1 나 2:31.000', '- AI 3 +39.000', '- 새벽질주 1,000m 남음', '- AI 1 400m 남음', '- AI 2 ', '- 민수_02 완주 못 함']);
+    expect(s({ backMs: 8000 }).slice(1)).toEqual(['- AI 3 +39.000', '- 새벽질주 완주 못 함', '- 민수_02 완주 못 함', '- AI 1 완주 못 함', '- AI 2 완주 못 함']);
   });
 
   it('사람과 번호가 같아도 줄의 열쇠는 다르다', () => {

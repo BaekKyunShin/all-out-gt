@@ -171,7 +171,7 @@ export interface RoomFinisher {
 
 /** 결과표에만 서는 AI 한 대. */
 export interface RoomAiFinisher extends Pick<RoomFinisher, 'id' | 'name' | 'car' | 'color' | 'leftM'> {
-  /** 결승 기록(아직이면 null). */
+  /** 결승 기록(아직이면 null). 판이 닫힐 때 달리고 있었으면 남은 거리로 어림한 것이라 마감보다 늦을 수 있다. */
   ms: number | null;
 }
 
@@ -181,6 +181,10 @@ export interface RoomFinishState {
   racers: readonly RoomFinisher[];
   /** 내 id. */
   me: number;
+  /** 방이 내 결승 기록을 받았다: 내 PC가 잰 것이 아니라 방의 내 줄에 기록이 있다. */
+  received?: boolean;
+  /** 지금 내 연결이 끊겨 있다(RoomHudState.offline과 같은 값). received가 아닌데 끊겼으면 내 순위를 비운다 — 다시 잇기 전에 판이 닫히면 내 기록은 없던 것이 된다. */
+  offline?: boolean;
   laps: number;
   /** 지금(출발 신호부터 ms). */
   nowMs: number;
