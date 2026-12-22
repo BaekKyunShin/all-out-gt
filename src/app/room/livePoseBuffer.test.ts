@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { trackById } from '../../data/tracks';
 import { POSE_RECOVERED, type PoseSample } from '../../online/room/poseCodec';
 import { createGhostPose, GhostPlayback } from '../../sim/race/ghostPlayback';
 import { MOTION_EVERY } from '../../sim/race/ghostTypes';
+import { buildTrack, createTrackQuery } from '../../sim/track/track';
 import { LivePoseBuffer } from './livePoseBuffer';
-import { deliver, errors, fixtureLap, jolts, MS, quantile, truthAt, watch, type Net } from './livePoseTestKit';
+import { deliver, errors, fixtureLap, jolts, MS, quantile, truthAt, twists, watch, type Net } from './livePoseTestKit';
 
 const lap = fixtureLap();
+/** 보이는 채로 한 장면의 걸음이 이만큼(m) 달라지면 튄 것으로 본다: 실제로 벽에 부딪히는 순간(0.28)의 절반. */
+const JOLT = 0.14;
 /** 출발 20~26초: 시속 190km에서 줄여 굽이를 도는 곳. */
 const BEND = 20_000;
 
@@ -106,11 +110,11 @@ describe('받은 자세 잇기', () => {
     const { x, z } = lap.frames[0]!;
     for (let now = -600, k = 0; now < 150; now += 2) {
       for (; lap.samples[k]!.tick <= now - 20; k++) buffer.push([lap.samples[k]!], now);
-      const p = buffer.poseAt(now - 30, createGhostPose());
-      expect(buffer.fadeAt(now - 30)).toBe(1);
-      if (now < 30) expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(0.001);
+      const p = buffer.poseAt(now, createGhostPose());
+      expect(buffer.fadeAt(now)).toBe(1);
+      if (now < 20) expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(0.001);
     }
-    expect([60, 90, 120].map((tick) => silent.fadeAt(tick))).toEqual([1, 0.5, 0]);
+    expect([84, 102, 120].map((tick) => silent.fadeAt(tick))).toEqual([1, 0.5, 0]);
   });
 });
 
@@ -159,18 +163,26 @@ describe('트랙 복귀', () => {
     }
   });
 
-  it('실제 주행에서도 복귀하는 차가 보이는 채로 튀지 않는다', () => {
+  it('실제 주행에서도 복귀하는 차가 보이는 채로 튀지 않고, 소식이 닿으면 0.4초 안에 새 자리에 다 나타난다', () => {
     const drive = fixtureLap([2400, 5000]);
-    for (const net of [{ hz: 10, lag: 80, jitter: 30 }, { hz: 5, lag: 200, jitter: 80 }]) expect(Math.max(...jolts(watch(drive, net)))).toBeLessThan(0.12);
+    for (const net of [{ hz: 10, lag: 80, jitter: 30 }, { hz: 5, lag: 200, jitter: 80 }]) {
+      const shots = watch(drive, net), late = (1000 / net.hz + net.lag + net.jitter) * MS + 8;
+      expect(Math.max(...jolts(shots))).toBeLessThan(JOLT);
+      for (const at of [2400, 5000]) {
+        const there = shots.filter((s) => s.tick > at + late + 48 && s.tick < at + 240);
+        expect(Math.min(...there.map((s) => s.fade))).toBe(1);
+        expect(Math.max(...errors(drive, there).off)).toBeLessThan(1.9); // 차 한 대 폭
+      }
+    }
   });
 });
 
 describe('표본이 늦을 때', () => {
-  it('마지막 표본 뒤로 0.5초는 이어 가고, 다음 0.5초에 걸쳐 옅어진다', () => {
+  it('마지막 표본 뒤로 0.7초는 이어 가고, 다음 0.3초에 걸쳐 옅어진다', () => {
     const buffer = filled(line(0, 80));
-    expect(xAt(buffer, 140)).toBeCloseTo(70, 6);
-    expect(buffer.fadeAt(140)).toBe(1);
-    expect(buffer.fadeAt(170)).toBeCloseTo(0.5, 9);
+    expect(xAt(buffer, 164)).toBeCloseTo(82, 6);
+    expect(buffer.fadeAt(164)).toBe(1);
+    expect(buffer.fadeAt(182)).toBeCloseTo(0.5, 9);
     expect(buffer.fadeAt(200)).toBe(0);
     expect(xAt(buffer, 1e6)).toBeCloseTo(100, 6);
   });
@@ -187,12 +199,66 @@ describe('표본이 늦을 때', () => {
     expect(p.y).toBeCloseTo(1.3, 6);
   });
 
+  /** +x를 보고 틱마다 g(m/틱)씩 빨라지는 차의 표본 셋과, 그 끝에서 t틱 뒤의 참값. 끝의 빠르기가 v. */
+  const speeding = (v: number, g: number): { samples: PoseSample[]; after(t: number): number } => {
+    const x = (t: number): number => v * t + (g * t * t) / 2;
+    return { samples: [-16, -8, 0].map((t) => straight(16 + t, 0, { x: x(t), v: v + g * t })), after: x };
+  };
+
+  it('빨라지거나 줄던 차는 그 기세까지 이어 간다', () => {
+    for (const [v, g] of [[0.5, -0.0014], [0.1, 0.0007], [-0.05, -0.0003]] as const) { // 제동 20m/s², 출발 10m/s², 후진 4m/s²
+      const { samples, after } = speeding(v, g);
+      expect(Math.abs(xAt(filled(samples), 16 + 28) - after(28))).toBeLessThan(0.2); // 기세를 버리면 제동에서 0.55m
+    }
+  });
+
+  it('줄던 차는 거기 서고, 지나쳐 거꾸로 가지 않는다(후진하던 차도)', () => {
+    for (const v of [0.03, 0.02, 0.01, 0, -0.01, -0.02]) {
+      const way = Math.sign(v) || 1, { samples } = speeding(Math.abs(v), -0.0014);
+      const buffer = filled(samples.map((s) => ({ ...s, frame: { ...s.frame, x: s.frame.x * way, speed: s.frame.speed * way } })));
+      let x = 0;
+      for (let tick = 17; tick < 140; tick++) {
+        const step = (xAt(buffer, tick) - x) * way;
+        expect(step).toBeGreaterThan(-1e-9);
+        x += step * way;
+      }
+      expect(Math.abs(x)).toBeLessThan(v ** 2 / 0.0014 / 2 + 0.2); // 실제로 서는 데서 20cm 안
+    }
+  });
+
+  it('선 차는 서 있고, 막 떠난 차는 앞으로만 간다', () => {
+    const at = (...xs: number[]): LivePoseBuffer => filled(xs.map((x, k) => straight(k * 8, 0, { x, v: 0 })));
+    expect(xAt(at(3, 3, 3), 100)).toBe(3);
+    expect(Math.abs(xAt(at(0, 0.115, 0.143), 100) - 0.143)).toBeLessThan(0.01); // 두 표본 사이에서 섰다
+    for (const buffer of [at(0, 0, 0.02), at(0, 0.02, 0.09)]) for (let tick = 17, x = xAt(buffer, 16); tick < 130; tick++) {
+      const now = xAt(buffer, tick);
+      expect(now).toBeGreaterThan(x);
+      x = now;
+    }
+  });
+
+  it('미끄러지며 도는 차는 차가 도는 만큼 길이 휘지 않는다', () => {
+    const w = 0.017; // 1초에 117도
+    const buffer = filled([0, 8, 16].map((tick) => { const s = straight(tick, 0, { x: tick * 0.4 }); return { ...s, frame: { ...s.frame, yaw: s.frame.yaw + tick * w } }; }));
+    const p = buffer.poseAt(16 + 28, createGhostPose());
+    expect(Math.hypot(p.x - 44 * 0.4, p.z)).toBeLessThan(1); // 차가 도는 대로 휘면 2.4m
+    expect(p.yaw - Math.PI / 2).toBeGreaterThan(30 * w); // 차는 계속 돈다
+  });
+
   it('벽에 부딪힌 순간 표본이 끊겨도, 줄던 기세대로 뒤로 날아가지 않는다', () => {
     const buffer = filled([...line(0, 80), straight(88, 41)]); // 시속 216km로 달리다 8틱에 1m
     for (let tick = 88; tick < 208; tick += 4) {
       expect(xAt(buffer, tick)).toBeGreaterThanOrEqual(41);
       expect(xAt(buffer, tick)).toBeLessThan(57);
     }
+  });
+
+  it('벽에 튕긴 순간 표본이 끊기면, 꺾이던 기세대로 돌지 않고 튕긴 쪽으로 곧게 간다', () => {
+    const step = 3.2, turned = 0.35, way = { x: Math.cos(turned), z: Math.sin(turned) }; // 8틱에 20도
+    const at = (tick: number, x: number, z: number): PoseSample => { const s = straight(tick, 0, { x, v: 0.4 }); return { ...s, frame: { ...s.frame, z } }; };
+    const p = filled([at(0, 0, 0), at(8, step, 0), at(16, step + step * way.x, step * way.z)]).poseAt(16 + 28, createGhostPose());
+    const far = step + 0.4 * 28;
+    expect(Math.hypot(p.x - step - far * way.x, p.z - far * way.z)).toBeLessThan(1); // 더 꺾으면 3m
   });
 
   it('1초 넘게 빈 두 표본 사이는 잇지 않는다(코스를 가로지르지 않게)', () => {
@@ -212,14 +278,12 @@ describe('표본이 늦을 때', () => {
 
   const net: Net = { hz: 10, lag: 80, jitter: 30 };
 
-  it('0.3초 끊김: 굽이든 직선이든 옅어지지 않고, 되살아날 때 튀지 않는다', () => {
+  it('0.3초 끊김: 굽이든 직선이든 벽에 부딪히는 중이든 옅어지지 않고, 되살아날 때 튀지 않는다', () => {
     for (let from = 2000; from < 70_000; from += 1700) {
       const shots = watch(lap, { ...net, stalls: [[from, from + 300]] }, { from: from - 500, to: from + 2000 });
-      const { slip, spin } = errors(lap, shots);
       expect(Math.min(...shots.map((s) => s.fade))).toBe(1);
-      expect(Math.max(...jolts(shots))).toBeLessThan(0.12);
-      expect(Math.max(...slip)).toBeLessThan(0.2);
-      expect(Math.max(...spin)).toBeLessThan(0.09); // 벽에 부딪혀 도는 순간. 끊기지 않아도 0.08이다
+      expect(Math.max(...jolts(shots))).toBeLessThan(JOLT);
+      expect(Math.max(...twists(shots))).toBeLessThan(0.03); // 1.7도
       const step = (key: 'bodyRoll' | 'bodyPitch' | 'steer'): number => Math.max(...shots.slice(1).map((s, i) => Math.abs(s.pose[key] - shots[i]!.pose[key])));
       expect(step('bodyRoll')).toBeLessThan(0.02); // 메우지 않으면 0.11
       expect(step('bodyPitch')).toBeLessThan(0.006); // 메우지 않으면 0.026
@@ -264,41 +328,69 @@ describe('표본이 늦을 때', () => {
     const shots = watch(lap, { ...net, stalls: [[BEND, BEND + 3000]] }, { from: BEND, to: BEND + 6000 });
     const back = shots.findLastIndex((s) => s.fade === 0) + 1;
     expect(shots.slice(0, back).some((s) => s.fade === 0)).toBe(true);
-    const { off, slip } = errors(lap, shots.slice(back));
-    expect(Math.max(...off)).toBeLessThan(0.05);
-    expect(Math.max(...slip)).toBeLessThan(0.05);
+    expect(Math.max(...errors(lap, shots.slice(back)).off)).toBeLessThan(1); // 끊기지 않은 때와 같다
+    expect(Math.max(...jolts(shots))).toBeLessThan(JOLT);
     shots.slice(1).forEach((s, i) => expect(Math.abs(s.fade - shots[i]!.fade)).toBeLessThan(0.3));
     expect(shots.at(-1)!.fade).toBe(1);
   });
 
-  it('결승 뒤 표본이 끊기면 가던 길로 옅어지고 돌아오지 않는다', () => {
-    const shots = watch(lap, net, { from: 73_000, to: 78_000 });
-    const gone = shots.findIndex((s) => s.fade === 0);
-    expect(gone).toBeGreaterThan(0);
-    expect(shots.slice(gone).every((s) => s.fade === 0)).toBe(true);
-    shots.slice(1, gone).forEach((s, i) => expect(s.pose.speed > 5 && s.pose.x === shots[i]!.pose.x && s.pose.z === shots[i]!.pose.z).toBe(false));
+  it('결승 뒤 표본이 끊기면 코스를 따라 가던 길로 옅어지고 돌아오지 않는다', () => {
+    const track = buildTrack(trackById('coast')!.layout), q = createTrackQuery(), end = lap.samples.at(-1)!.tick;
+    for (const net of [{ hz: 10, lag: 80, jitter: 30 }, { hz: 5, lag: 200, jitter: 80 }]) {
+      const shots = watch(lap, net, { from: 73_000, to: 78_000 }), last = shots.filter((s) => s.tick > end && s.tick < end + 120);
+      expect(Math.max(...jolts(shots))).toBeLessThan(JOLT);
+      last.forEach((s, i) => {
+        track.query(s.pose.x, s.pose.y, s.pose.z, q);
+        expect(Math.abs(q.lateral)).toBeLessThan(q.halfWidth);
+        if (i > 0) expect(s.fade).toBeLessThanOrEqual(last[i - 1]!.fade);
+        const before = last[i - 1]?.pose ?? s.pose;
+        expect((s.pose.x - before.x) * q.tx + (s.pose.z - before.z) * q.tz).toBeGreaterThanOrEqual(0);
+      });
+      expect(shots.filter((s) => s.tick >= end + 120).every((s) => s.fade === 0)).toBe(true);
+    }
   });
 });
 
-describe('들쭉날쭉한 지연', () => {
-  it.each([{ lag: 11, jitter: 10 }, { lag: 80, jitter: 30 }, { lag: 200, jitter: 80 }])('$lag ± $jitter ms: 다음 표본이 아직 없는 장면이 40에 하나를 넘지 않고, 있어도 티가 나지 않는다', ({ lag, jitter }) => {
+describe('들쭉날쭉한 지연에서 지금 틱을 그리면', () => {
+  /** 앞뒤가 차 길이(4.5m)의 넷에 하나 안이면 나란한 차가 나란히 보인다. 옆은 굽이에 들 때 가장 크고, 차 한 대 폭(1.9m) · 먼 나라면 두 대 폭 안이면 차선을 바꾼 것으로 보이지 않는다. */
+  it.each([{ lag: 11, jitter: 10, wide: 1.9 }, { lag: 80, jitter: 30, wide: 1.9 }, { lag: 200, jitter: 80, wide: 3.8 }])('$lag ± $jitter ms: 제자리에서 튀지 않고, 옅어지지 않는다', ({ lag, jitter, wide }) => {
     for (const hz of [10, 5]) {
-      const shots = watch(lap, { hz, lag, jitter }, { from: 5000 });
-      expect(shots.filter((s) => s.late).length / shots.length).toBeLessThan(0.025);
-      expect(Math.min(...shots.map((s) => s.fade))).toBe(1);
-      expect(quantile(errors(lap, shots).off, 0.99)).toBeLessThan(0.02);
-      expect(quantile(jolts(shots), 0.99)).toBeLessThan(0.015); // 참값은 0.011. 지연을 켰다 껐다 하며 맞추면 0.02를 넘는다
+      const shots = watch(lap, { hz, lag, jitter }, { from: 5000, to: 74_000 }), { off, lead } = errors(lap, shots);
+      expect(quantile(lead.map(Math.abs), 0.99)).toBeLessThan(1.1);
+      expect(quantile(off, 0.99)).toBeLessThan(wide);
+      expect(quantile(jolts(shots), 0.99)).toBeLessThan(0.05); // 시속 200km에서 한 장면 걸음(93cm)의 5%
+      expect(Math.max(...jolts(shots))).toBeLessThan(JOLT);
+      expect(quantile(twists(shots), 0.99)).toBeLessThan(0.005); // 0.3도
+      expect(shots.filter((s) => s.fade < 1).length / shots.length).toBeLessThan(0.01); // 벽에 세게 부딪힌 순간 한 번
     }
   });
 
-  it('지연의 한계(0.45초)로 모자란 인터넷에서도 옅어지거나 튀지 않는다', () => {
-    for (const hz of [10, 5]) {
-      const shots = watch(lap, { hz, lag: 400, jitter: 160 }, { from: 5000 });
-      expect(shots.filter((s) => s.late).length / shots.length).toBeGreaterThan(0.5);
-      expect(Math.min(...shots.map((s) => s.fade))).toBe(1);
-      expect(quantile(jolts(shots), 0.99)).toBeLessThan(0.05);
-      expect(Math.max(...jolts(shots))).toBeLessThan(0.15);
+  it('두 화면이 모두 「내가 앞」이라고 보는 때가 드물다', () => {
+    for (const [lag, jitter, most] of [[80, 30, 0.01], [200, 80, 0.02]] as const) for (const hz of [10, 5]) {
+      const [a, b] = [1, 2].map((seed) => watch(lap, { hz, lag, jitter }, { from: 5000, to: 74_000, seed }).map((s) => errors(lap, [{ ...s, fade: 1 }]).lead[0]!));
+      // 나란한 두 차를 서로의 화면이 이만큼씩 뒤에 그리면, 앞뒤 간격이 그 합보다 작은 동안 둘 다 자기가 앞이다. 간격 20m 안의 접전에서의 몫
+      const both = a!.map((lead, i) => Math.max(0, -(lead + b![i]!)) / 40);
+      expect(both.reduce((x, y) => x + y) / both.length).toBeLessThan(most); // 재생 지연을 두면 0.5
     }
+  });
+
+  it('출발 직후: 막 떠나는 친구가 뒤로 밀리거나 튀지 않는다', () => {
+    for (const net of [{ hz: 10, lag: 80, jitter: 30 }, { hz: 5, lag: 200, jitter: 80 }]) {
+      const shots = watch(lap, net, { to: 4000 });
+      expect(Math.max(...errors(lap, shots).off)).toBeLessThan(1.1);
+      expect(Math.max(...jolts(shots))).toBeLessThan(0.05);
+      shots.slice(1).forEach(({ pose }, i) => {
+        const before = shots[i]!.pose;
+        expect((pose.x - before.x) * Math.sin(pose.yaw) + (pose.z - before.z) * Math.cos(pose.yaw)).toBeGreaterThan(-0.001);
+      });
+    }
+  });
+
+  it('아주 나쁜 인터넷(0.2~0.4초에 묶음은 0.2초마다)에서도 깜빡이거나 튀지 않는다', () => {
+    const shots = watch(lap, { hz: 5, lag: 300, jitter: 100 }, { from: 5000, to: 74_000 });
+    expect(shots.filter((s) => s.fade < 1).length / shots.length).toBeLessThan(0.01);
+    expect(quantile(jolts(shots), 0.99)).toBeLessThan(0.08);
+    expect(Math.max(...jolts(shots))).toBeLessThan(JOLT);
   });
 });
 

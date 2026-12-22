@@ -5,20 +5,24 @@ import { SIM_STEP } from '../../sim/step';
 
 /**
  * 친구 차 한 대의 받은 자세: 표본(초당 15개)을 모아 어느 틱의 자세든 이어 낸다. 틱은 방 시계의 틱(출발 신호 = 0)이고 소수여도 된다.
- * 그릴 때는 지금보다 조금 지난 틱(PlayoutDelay)을 묻고, 순위와 간격은 distanceAt · tickAt으로 견준다.
+ * 그릴 때는 지금 틱을 묻는다: 표본은 0.1~0.4초 늦게 오므로 화면의 친구 차는 거의 늘 마지막 표본에서 이어 간 자리다. 늦춰 그리면 나란히 달리는 친구가 10m 뒤에 보이고,
+ * 두 화면이 모두 「내가 앞」이 된다. 순위와 간격은 distanceAt · tickAt으로 견준다.
  * 새 표본이 와서 그리던 자리가 달라져도 화면의 차는 튀지 않는다: 조금이면 서서히 옮기고, 크면 옅어졌다가 제자리에서 나타난다.
  */
 
-/** 마지막 표본 뒤로 그대로 이어 가는 틱(0.5초)과, 그 뒤 옅어지는 틱(0.5초). 더 비면 다음 표본과 잇지 않는다. */
-const HOLD = 60, FADE = 60;
+/**
+ * 마지막 표본 뒤로 그대로 이어 가는 틱(0.7초)과, 그 뒤 옅어지는 틱(0.3초). 더 비면 다음 표본과 잇지 않는다.
+ * 먼 나라 친구의 표본은 0.6초까지 늦는다: 그 전에 옅어지기 시작하면 묶음마다 깜빡이고, 더 오래 이으면 엉뚱한 데를 달린다.
+ */
+const HOLD = 84, FADE = 36;
 /** 자리를 건너뛸 때: 떠나며 옅어지는 틱과 나타나는 틱. */
 const LEAVE = 8, APPEAR = 30;
-/** 이어 가는 동안 돌던 몫이 잦아드는 시간(틱). 굽이는 곧 끝나므로 돌던 대로 두면 제자리에서 돈다. */
+/** 이어 가는 동안 돌던 몫과 빨라지던 몫이 잦아드는 시간(틱). 굽이는 곧 끝나므로 돌던 대로 두면 제자리에서 돈다. */
 const TURN = 36;
 /** 이웃한 두 구간의 빠르기가 이만큼(틱마다 m · rad — 제동과 조향으로 낼 수 있는 것의 곱절) 넘게 다르면 부딪힌 것이라, 달라지던 기세를 잇지 않는다. */
 const CRASH = 0.03;
-/** 어긋난 자리를 메우는 시간(틱 — 0.5초면 열에 아홉을 메운다). 이보다 크게 어긋나면 미끄러져 보이므로 건너뛴다(m). */
-const SETTLE = 15, SLIDE_M = 3;
+/** 어긋난 자리를 메우는 시간(틱 — 0.5초면 열에 아홉을 메운다). 이보다 크게 어긋나면 미끄러져 보이므로 건너뛴다(m — 벽에 세게 부딪힌 차가 여기까지 어긋난다). */
+const SETTLE = 15, SLIDE_M = 5;
 /** 방 시계보다 이만큼(2초) 넘게 앞선 틱은 깨졌거나 지어낸 값이다. 두 PC의 시각 어긋남은 봐준다. */
 const AHEAD = 2 / SIM_STEP;
 
@@ -41,6 +45,8 @@ const gap = (a: Pick<GhostPose, Soft>, b: Pick<GhostPose, Soft>, key: Soft): num
 const rate = (a: Knot, b: Knot, key: Curved): number => gap(a.frame, b.frame, key) / (b.tick - a.tick);
 /** 두 표본 사이에서 그 거리를 지난 틱(b에서 처음 닿는 거리일 때만). */
 const crossing = (a: Knot, b: Knot, distance: number): number => a.tick + ((b.tick - a.tick) * (distance - a.distance)) / (b.distance - a.distance);
+/** 1이던 빠르기가 잦아드는 동안 t틱에 간 만큼. */
+const eased = (t: number): number => TURN * (1 - Math.exp(-t / TURN));
 const clamp01 = (v: number): number => (v > 0 ? Math.min(1, v) : 0);
 
 export class LivePoseBuffer {
@@ -194,21 +200,36 @@ export class LivePoseBuffer {
     return out;
   }
 
-  /** i번째 표본에서 끊긴 뒤: 가던 빠르기로, 돌던 몫만 잦아들며 이어 간다. */
+  /** i번째 표본에서 끊긴 뒤: 가던 빠르기로, 휘던 몫과 빨라지거나 줄던 몫은 잦아들며 이어 간다. */
   private coast(i: number, tick: number, out: GhostPose): GhostPose {
     const a = this.knots[i]!;
-    const t = Math.min(tick - a.tick, HOLD + FADE);
-    const vx = this.slope(i, 'x'), vz = this.slope(i, 'z'), all = this.slope(i, 'yaw') * TURN;
-    const turned = all * (1 - Math.exp(-t / TURN));
-    // 지나온 길의 평균 방향. 0.5초 뒤의 자리가 곧게 이으면 5m, 이렇게 이으면 3m 안이다(실제 주행의 95%)
-    const mean = all - (turned * TURN) / t;
+    const t = Math.min(tick - a.tick, HOLD + FADE), left = eased(t);
+    const vx = this.slope(i, 'x'), vz = this.slope(i, 'z'), v = Math.hypot(vx, vz), spin = this.slope(i, 'yaw');
+    const { bend, gain } = this.trend(i, spin);
+    const mean = bend * TURN * (1 - left / t); // 그동안 지나온 길의 평균 방향
     const cos = Math.cos(mean), sin = Math.sin(mean);
+    // 줄다가 서면 거기 선다: 그대로 줄이면 거꾸로 간다
+    const go = gain * TURN < -v ? Math.min(t, -TURN * Math.log(1 + v / (gain * TURN))) : t;
+    const far = v > 0 ? go + (gain * TURN * (go - eased(go))) / v : 0;
     motionLerp(a.frame, a.frame, 0, out);
-    out.x += (vx * cos + vz * sin) * t;
-    out.z += (vz * cos - vx * sin) * t;
-    out.y += this.slope(i, 'y') * t;
-    out.yaw += turned;
+    out.x += (vx * cos + vz * sin) * far;
+    out.z += (vz * cos - vx * sin) * far;
+    out.y += this.slope(i, 'y') * far;
+    out.yaw += spin * left;
     return out;
+  }
+
+  /**
+   * i번째 표본에서 길이 휘던 빠르기(bend)와 빨라지던 몫(gain — 둘 다 틱마다). 부딪힌 것이면 0. 빠르기는 차의 앞이 아니라 지나온 길로 잰다: 미끄러지며 도는 차는 속력이 그대로여도 앞쪽 빠르기가 준다.
+   * 미끄러지는 차는 도는 만큼 길이 휘지 않고 굽이에 드는 차는 길보다 먼저 도니, 휘는 몫은 길 둘에 차(spin) 하나로 섞는다.
+   */
+  private trend(i: number, spin: number): { bend: number; gain: number } {
+    const { knots } = this;
+    const a = knots[i]!, p = a.cut ? undefined : knots[i - 1], q = p?.cut ? undefined : knots[i - 2];
+    if (!p || !q) return { bend: spin, gain: 0 };
+    const ux = rate(p, a, 'x'), uz = rate(p, a, 'z'), wx = rate(q, p, 'x'), wz = rate(q, p, 'z'), span = (a.tick - q.tick) / 2;
+    const path = Math.atan2(ux * wz - uz * wx, ux * wx + uz * wz) / span, more = Math.hypot(ux, uz) - Math.hypot(wx, wz);
+    return { bend: Math.abs(path) < CRASH ? (2 * path + spin) / 3 : 0, gain: Math.abs(more) < CRASH ? more / span : 0 };
   }
 
   /** i번째 표본을 지나는 순간의 변화(틱마다). */
