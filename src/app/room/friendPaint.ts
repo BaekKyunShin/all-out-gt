@@ -1,16 +1,18 @@
-import { luminance, parseColor, type Rgb } from '../src/ui/hud/teamColor';
+import { STOCK_PAINTS } from '../../data/stockPaints';
+import type { RunnerView } from '../../online/room/protocol';
+import { luminance, type Rgb } from '../../ui/hud/teamColor';
 
 /**
  * 친구가 차고에서 고른 색 → 레이스에서 그 사람을 나타내는 색(사용자 결정 2026-12-22: 각자 고른 색). DOM · three를 모르는 순수 계산이다.
- * 게임에 붙일 때 이 값을 그대로 가져간다(계획 3.7 차 · 3.8 이름표와 타워). 둘이 같은 색이면 같은 색 그대로다 — 이름이 가른다.
+ * 둘이 같은 색이면 같은 색 그대로다 — 이름이 가른다.
  */
 export interface FriendPaint {
   /** 이름표 · 타워 · 결과표의 띠, 미니맵 점. */
   mark: string;
-  /** 반투명한 차의 몸체 · 테두리(GhostCar의 uColor · uRim). */
-  body: string;
-  rim: string;
-  /** 몸체 밝기(uLight)의 바닥: 밤 · 비에 꺼지지 않게. 어두운 색일수록 높다. */
+  /** 반투명한 차의 몸체 · 테두리(0xRRGGBB). */
+  body: number;
+  rim: number;
+  /** 몸체 밝기의 바닥(낮 = 1): 밤 · 비에 꺼지지 않게. 어두운 색일수록 높다. */
   light: number;
 }
 
@@ -18,14 +20,15 @@ export interface FriendPaint {
 const MARK_FLOOR = 0.18;
 /** 차에 섞기 전의 바닥: 검정 · 짙은 보라가 노면에 묻히지 않을 만큼만(띠보다 어둡게 둬 검정은 검정답게 남는다). */
 const BODY_FLOOR = 0.05;
-/** 지금 반투명한 차의 흰빛(src/render/car/ghostCar.ts)에 고른 색을 섞는 몫. 다 섞으면 유리차가 아니라 색 덩어리로 보인다. */
+/** 기록 도전의 반투명한 차의 흰빛(src/render/car/ghostCar.ts)에 고른 색을 섞는 몫. 다 섞으면 유리차가 아니라 색 덩어리로 보인다. */
 const GLASS: { body: Rgb; rim: Rgb } = { body: [223, 233, 255], rim: [196, 232, 255] };
 const TINT = { body: 0.6, rim: 0.4 };
 /** 밤 · 비에 몸체가 내는 휘도(몸체 휘도 × light)의 목표와 light의 범위. */
 const NIGHT_GLOW = 0.17;
 const LIGHT = { min: 0.3, max: 0.62 };
 
-const hex = (rgb: readonly number[]): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+const unpack = (hex: number): Rgb => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+const pack = ([r, g, b]: Rgb): number => (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -63,10 +66,11 @@ function lift(rgb: Rgb, floor: number): Rgb {
   return at(hi);
 }
 
-export function friendPaint(picked: string): FriendPaint {
-  const rgb = parseColor(picked)!;
+/** paint = 고른 색(null이면 그 차의 기본 색). */
+export function friendPaint({ carId, paint }: Pick<RunnerView, 'carId' | 'paint'>): FriendPaint {
+  const rgb = unpack(paint ?? STOCK_PAINTS[carId] ?? 0xffffff);
   const mark = lift(rgb, MARK_FLOOR);
   const body = mix(GLASS.body, lift(rgb, BODY_FLOOR), TINT.body);
   const light = Math.min(LIGHT.max, Math.max(LIGHT.min, NIGHT_GLOW / luminance(body)));
-  return { mark: hex(mark), body: hex(body), rim: hex(mix(GLASS.rim, mark, TINT.rim)), light };
+  return { mark: `#${pack(mark).toString(16).padStart(6, '0')}`, body: pack(body), rim: pack(mix(GLASS.rim, mark, TINT.rim)), light };
 }
