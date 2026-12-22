@@ -100,6 +100,13 @@ export class RoomOrder {
     return this.ranks[i] === 1 ? 0 : this.gap(this.order[0]!, top);
   }
 
+  /** 나와의 시간 차(ms, 앞뒤를 가리지 않는다). 내 자리이거나 모르면 없음. 순위표와 이름표에 쓴다. */
+  apartMs(i: number): number | undefined {
+    const { me, order } = this;
+    if (i === me) return undefined;
+    return order.indexOf(i) < order.indexOf(me) ? this.gap(i, me) : this.gap(me, i);
+  }
+
   /** 바로 앞사람과의 시간 차(ms). 앞사람이 없으면(선두) 없음, 같은 기록이면 0. */
   aheadGapMs(i: number): number | undefined {
     const at = this.order.indexOf(i);

@@ -570,6 +570,20 @@ describe('간격', () => {
     expect(r.order.aheadGapMs(0)).toBeUndefined();
   });
 
+  it('나와의 차이: 앞이든 뒤든 뒤선 쪽이 앞선 쪽을 따라잡는 데 걸리는 시간이고, 내 것은 없다', () => {
+    // 셋째는 뒤늦게 빨라진다: 선두를 기준으로 한 두 간격의 뺄셈으로는 나오지 않는다.
+    const r = run([cruise(0, 60), cruise(-60, 60), via([0, -300], [8, 60], [10, 300])], 1);
+    r.to(10 * SEC);
+    expect(r.ranks).toEqual([1, 2, 3]);
+    expect(r.order.apartMs(0)).toBeCloseTo(1000, 0);
+    expect(r.order.apartMs(1)).toBeUndefined();
+    expect(r.order.apartMs(2)).toBeCloseTo(4000, 0);
+    r.people[2]!.silent = true;
+    r.to(14 * SEC);
+    expect(r.order.apartMs(2)).toBeUndefined();
+    expect(r.order.apartMs(0)).toBeCloseTo(1000, 0);
+  });
+
   it('출발선을 지나기 전에는 모르고, 앞섰어도 1m 안이라 순위가 그대로인 동안은 0이다', () => {
     const r = run([cruise(0, 60), via([0, -30], [1, -5], [2, 120.5], [3, 180.5])]);
     r.to(SEC);
