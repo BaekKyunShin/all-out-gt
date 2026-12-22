@@ -446,18 +446,19 @@ describe('끊김과 다시 잇기', () => {
     expectRelayed(fresh, boss, 12_000);
   });
 
-  it('망이 6초 멎었다 풀려 밀린 것이 한꺼번에 닿아도 쫓겨나지 않고 결승 기록이 남는다', async () => {
+  // 14.5초에 멎으면 풀렸을 때 상대는 이미 들어왔다 → 밀린 결승 보고에 판이 끝나, 그 뒤의 자세는 넘길 곳이 없다
+  it.each([[12_000, 20_000], [14_500, 15_000]])('%i ms에 망이 6초 멎었다 풀려 밀린 것이 한꺼번에 닿아도 쫓겨나지 않고 결승 기록이 남는다', async (from, relayed) => {
     const all = await gather(2);
     const [boss, slow] = all as [Player, Player];
     await go(all, [20_000, 15_000]);
-    await pass(12 * SEC);
+    await pass(from);
     slow.stall();
     await pass(6 * SEC);
-    expect(boss.room.race!.runners.map((r) => r.ms)).toEqual([null, null]);
+    expect(boss.room.race!.runners.find((r) => r.id === slow.id)!.ms).toBeNull();
     await slow.flow();
     expect(board(await finish(all))).toEqual([[slow.id, 1, 15_000], [boss.id, 2, 20_000]]);
     expect([slow.link, host.upgrades]).toEqual(['on', 2]); // 끊긴 적도 없다
-    expectRelayed(slow, boss, 20_000);
+    expectRelayed(slow, boss, relayed);
   });
 });
 

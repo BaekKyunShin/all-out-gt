@@ -294,15 +294,15 @@ describe('결승', () => {
     return [runner(b, 2).ms, runner(b, 2).bestLapMs];
   };
 
-  it('온 시각보다 2초 넘게 뒤이거나 5초 넘게 앞이면 온 시각을 쓴다', () => {
+  it('온 시각보다 2초 넘게 뒤이거나 30초 넘게 앞이면 온 시각을 쓴다', () => {
     expect(recorded(121_000, 123_000, 60_000)).toEqual([123_000, 60_000]);
     expect(recorded(121_000, 123_000.1, 60_000)).toEqual([121_000, 60_000]);
-    expect(recorded(121_000, 116_000, 58_000)).toEqual([116_000, 58_000]);
-    expect(recorded(121_000, 115_999.9, 58_000)).toEqual([121_000, 58_000]);
+    expect(recorded(121_000, 91_000, 45_000)).toEqual([91_000, 45_000]);
+    expect(recorded(121_000, 90_999.9, 45_000)).toEqual([121_000, 45_000]);
   });
 
   it('끊겼다 이은 사람의 늦은 보고는 믿지만, 아직 오지 않은 시각은 믿지 않는다', () => {
-    expect(recorded(135_000, 115_000, 57_000, true)).toEqual([115_000, 57_000]);
+    expect(recorded(155_000, 115_000, 57_000, true)).toEqual([115_000, 57_000]);
     expect(recorded(121_000, 200_000, 60_000, true)).toEqual([121_000, 60_000]);
   });
 
@@ -722,19 +722,19 @@ describe('알람 없이도 지나간 시각을 본다', () => {
   });
 
   it('닫힐 때가 지난 판에 먼저 닿은 보고는 받고 나서 닫는다', () => {
-    const late = (dropped: boolean) => {
+    const late = (ms: number) => {
       const race = raceOf([1, 2, 3], { deadlineMs: 151_000 });
       Object.assign(race.runners[0]!, { ms: 121_000, bestLapMs: 60_000, laps: 2 });
-      Object.assign(race.runners[1]!, { dropped, distance: 3300, laps: 1 });
+      Object.assign(race.runners[1]!, { distance: 3300, laps: 1 });
       Object.assign(race.runners[2]!, { out: true, distance: 6000, laps: 1 });
       const b = bench(racing([1, 2, 3], [], { race }));
       to(b, 156_100);
-      b.say(2, finish(150_000));
+      b.say(2, finish(ms));
       return b.view().results!.map((r) => [r.id, r.ms]);
     };
-    // 끊겼다 이은 사람은 제 기록으로, 아니면 온 시각이 마감을 넘겼으니 「완주 못 함」의 맨 앞으로
-    expect(late(true)).toEqual([[1, 121_000], [2, 150_000], [3, null]]);
-    expect(late(false)).toEqual([[1, 121_000], [2, null], [3, null]]);
+    expect(late(150_000)).toEqual([[1, 121_000], [2, 150_000], [3, null]]);
+    // 마감을 넘긴 기록이면 「완주 못 함」의 맨 앞으로
+    expect(late(152_000)).toEqual([[1, 121_000], [2, null], [3, null]]);
   });
 });
 
