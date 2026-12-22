@@ -119,6 +119,12 @@ describe('devApi 미들웨어', () => {
     expect(await res.json()).toEqual({ top: [], total: 0 });
   });
 
+  it('방 서버가 붙기 전에는 방 길만 503 room', async () => {
+    const res = await fetch(`${base}/api/room?code=482913`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'room' });
+  });
+
   it('진짜 처리기: 가입 → 쿠키 → 내 기록(같은 출처 = Host 머리글의 http 출처), 다른 출처는 403', async () => {
     const signup = await fetch(`${base}/api/signup`, {
       method: 'POST',

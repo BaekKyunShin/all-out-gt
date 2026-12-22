@@ -1,13 +1,17 @@
 import { neonDb } from '../db/db';
 import { validDbUrl } from '../db/url';
 import { MIN_SALT } from '../limits';
+import { peekRoom, ROOM_SECRET_MIN, type RoomServer } from '../rooms';
 import type { Deps } from './handlers';
 
 /**
  * 배포(Vercel 함수)의 처리기 준비물을 환경 변수로 만든다: DATABASE_URL(Neon 접속 문자열) · LIMIT_SALT(접속 주소 변환 소금, 16자 이상의
  * 무작위 비밀값) · ALLOWED_ORIGINS(선택 — 공개 출처 말고도 받을 Origin, 쉼표로 나눔. 예: https://all-out-gt.vercel.app).
+ * 친구 방(server/rooms.ts)은 셋을 더 본다: ROOM_URL(방 서버의 소켓 주소 wss://호스트 — 입장권과 함께 브라우저에 준다) · ROOM_SECRET(입장권 비밀값,
+ * 32자 이상 무작위 — 방 서버에 둔 값과 같아야 한다) · ROOM_OFF(선택 — 1이면 방을 끈다: 입장권을 주지 않는다). 이 셋이 빠지거나 틀려도
+ * 방 길만 503 room이고 나머지 경로는 그대로 돈다.
  * 가져올 때는 아무것도 하지 않는다(설정이 모자라도 함수가 뜨고, 처리기가 500으로 답한다 — handlers.ts).
- * 로그에 접속 문자열·소금 값은 남기지 않는다(설계 6절). 접속 문자열은 드라이버와 같은 규칙으로 먼저 거른다(server/db/url.ts —
+ * 로그에 접속 문자열·소금·방 비밀값은 남기지 않는다(설계 6절). 접속 문자열은 드라이버와 같은 규칙으로 먼저 거른다(server/db/url.ts —
  * 틀린 값은 드라이버가 오류 문장에 비밀번호째 싣는다).
  */
 
@@ -22,7 +26,34 @@ export function depsFromEnv(env: Readonly<Record<string, string | undefined>>): 
   // 공개 주소는 https뿐 — 쿠키의 Secure를 앞단 머리글(x-forwarded-proto)로 가늠하지 않고 늘 붙인다
   const deps: Deps = { db: neonDb(url), ipSalt: salt, secureCookies: true };
   if (allowed.length) deps.allowedOrigins = allowed;
+  const room = roomFromEnv(env);
+  if (typeof room === 'string') deps.roomProblem = room;
+  else if (room) deps.room = room;
   return { deps };
+}
+
+/** 방 서버 설정. 일부러 껐으면(ROOM_OFF=1) undefined, 빠지거나 틀리면 까닭(글자). */
+function roomFromEnv(env: Readonly<Record<string, string | undefined>>): RoomServer | string | undefined {
+  const off = env.ROOM_OFF ?? '';
+  if (off === '1') return undefined;
+  // 급히 끄려고 true처럼 적은 값을 켜짐으로 읽지 않는다
+  if (off !== '' && off !== '0') return 'ROOM_OFF는 1이거나 비워 둔다';
+  const url = roomUrl(env.ROOM_URL ?? '');
+  const secret = env.ROOM_SECRET;
+  if (!url) return 'ROOM_URL이 없거나 소켓 주소(wss://호스트)가 아니다';
+  if (!secret || secret.length < ROOM_SECRET_MIN) return `ROOM_SECRET이 없거나 ${ROOM_SECRET_MIN}자보다 짧다`;
+  return { url, secret, peek: peekRoom(url) };
+}
+
+/** 소켓 주소(끝의 /는 뗀다 — 뒤에 /ws · /peek이 붙는다). 소켓 주소가 아니거나 ? · # 뒤가 있으면 undefined. */
+function roomUrl(raw: string): string | undefined {
+  try {
+    const { protocol, origin, pathname, search, hash } = new URL(raw);
+    if ((protocol !== 'wss:' && protocol !== 'ws:') || search || hash) return undefined;
+    return origin + pathname.replace(/\/+$/, '');
+  } catch {
+    return undefined;
+  }
 }
 
 /** 쉼표로 나눈 출처 목록 → 출처 꼴(소문자·기본 포트 정리). 빈 칸은 건너뛰고, 주소가 아닌 값이 있으면 null. */

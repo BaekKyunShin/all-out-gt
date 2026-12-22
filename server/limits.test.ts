@@ -44,6 +44,10 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
       myInputs: { max: 60, windowSec: 3600 },
       rival: { max: 60, windowSec: 3600 },
       inputsIp: { max: 600, windowSec: 3600 },
+      roomFind: { max: 120, windowSec: 3600 },
+      roomIp: { max: 120, windowSec: 3600 },
+      room: { max: 30, windowSec: 600 },
+      roomCreate: { max: 10, windowSec: 3600 },
     });
   });
 

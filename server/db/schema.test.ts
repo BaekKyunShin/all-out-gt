@@ -39,7 +39,7 @@ async function addRace(
 }
 
 describe('DB 표(설계 3-4)', () => {
-  it('다섯 표에 넣고 읽는다 — 정수·배정밀도는 number, 시각은 Date로 온다', async () => {
+  it('여섯 표에 넣고 읽는다 — 정수·배정밀도는 number, 시각은 Date로 온다', async () => {
     const id = await addPlayer('표넷');
     expect(typeof id).toBe('number');
     await db.query(`INSERT INTO sessions (token_hash, player_id) VALUES ($1, $2)`, ['열쇠-표넷', id]);
@@ -64,6 +64,9 @@ describe('DB 표(설계 3-4)', () => {
     expect(race!.finished_at).toBeInstanceOf(Date);
     const [unfinished] = await db.query(`SELECT best_lap_ms FROM race_results WHERE id = $1`, [await addRace(id, { bestLapMs: null })]);
     expect(unfinished).toEqual({ best_lap_ms: null });
+    await db.query(`INSERT INTO rooms (code, host_id) VALUES ('048291', $1)`, [id]);
+    const [room] = await db.query(`SELECT * FROM rooms WHERE host_id = $1`, [id]);
+    expect(room).toEqual({ code: '048291', host_id: id, created_at: expect.any(Date) });
   });
 
   it('nickname_key가 같으면 넣지 못한다(고유 키 위반 23505)', async () => {
@@ -74,7 +77,7 @@ describe('DB 표(설계 3-4)', () => {
     expect(isUniqueViolation(await db.query('SELECT * FROM 없는표').catch((e: unknown) => e))).toBe(false);
   });
 
-  it('선수를 지우면 로그인 열쇠·기록·레이스 판도 지워진다', async () => {
+  it('선수를 지우면 로그인 열쇠·기록·레이스 판·만든 방도 지워진다', async () => {
     const id = await addPlayer('지울선수');
     await db.query(`INSERT INTO sessions (token_hash, player_id) VALUES ($1, $2)`, ['열쇠-지울선수', id]);
     await db.query(
@@ -83,11 +86,13 @@ describe('DB 표(설계 3-4)', () => {
       [id],
     );
     await addRace(id);
+    await db.query(`INSERT INTO rooms (code, host_id) VALUES ('000001', $1)`, [id]);
     await db.query(`DELETE FROM players WHERE id = $1`, [id]);
     const count = async (table: string) => (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE player_id = $1`, [id]))[0]!.n;
     expect(await count('sessions')).toBe(0);
     expect(await count('records')).toBe(0);
     expect(await count('race_results')).toBe(0);
+    expect(await db.query(`SELECT 1 FROM rooms WHERE host_id = $1`, [id])).toEqual([]);
   });
 
   it('같은 (선수·물리 버전·트랙·노면·차)의 기록은 한 줄뿐이다', async () => {
@@ -145,6 +150,15 @@ describe('DB 표(설계 3-4)', () => {
     for (const timeOfDay of TIMES_OF_DAY) for (const weather of WEATHERS) await addRace(id, { timeOfDay, weather });
     await addRace(id, { bestLapMs: MAX_RACE_LAP_MS, distanceKm: MAX_RACE_KM });
     await addRace(id, { bestLapMs: null, distanceKm: 0 });
+  });
+
+  it('방 코드는 숫자 여섯 자리만(23514), 같은 코드는 한 줄뿐(23505)', async () => {
+    const id = await addPlayer('방검사');
+    const put = (code: string) => db.query(`INSERT INTO rooms (code, host_id) VALUES ($1, $2)`, [code, id]);
+    for (const bad of ['', '12345', '1234567', '12345a', '123456\n']) await expect(put(bad), JSON.stringify(bad)).rejects.toMatchObject({ code: '23514' });
+    await put('000000');
+    await put('999999');
+    await expect(put('000000')).rejects.toMatchObject({ code: '23505' });
   });
 
   it('레이스 판 CHECK의 값은 브라우저·서버 검사(src/online/raceResult.ts)와 같다', () => {

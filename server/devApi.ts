@@ -22,7 +22,7 @@ import type { Deps, Route } from './http/handlers.ts';
 export const DEV_ONLY_SALT = 'all-out-gt:dev-only-salt:never-in-production';
 
 /** 처리기 경로(Record라 Route가 늘면 타입 검사가 여기도 고치라고 알린다). 모르는 경로는 DB를 띄우지 않고 404. */
-const ROUTES: Readonly<Record<Route, true>> = { signup: true, login: true, logout: true, me: true, nickname: true, records: true, race: true, board: true };
+const ROUTES: Readonly<Record<Route, true>> = { signup: true, login: true, logout: true, me: true, nickname: true, records: true, race: true, board: true, room: true };
 const isRoute = (name: string): name is Route => Object.hasOwn(ROUTES, name);
 
 /** Web Request가 받지 않는 방법(new Request가 예외) — 처리기까지 가지 않고 405. */

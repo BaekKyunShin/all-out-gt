@@ -10,7 +10,8 @@ import type { AssistLevel } from '../sim/vehicle/assistLevels';
  */
 
 /**
- * 판을 올리는 요청(POST /api/records · /api/race)과 조작 기록 받기(코스 최고 GET /api/records?track=&surface= · 상대 GET /api/board?rival=)에
+ * 판을 올리는 요청(POST /api/records · /api/race)과 조작 기록 받기(코스 최고 GET /api/records?track=&surface= · 상대 GET /api/board?rival=),
+ * 방 입장권 받기(POST /api/room)에
  * 브라우저가 싣는 머리글: 그 판·사본의 계정 번호. 서버는 쿠키의 로그인과 다르면 409 account로 답하지 않는다 — 같은 브라우저 프로필의 다른 탭이
  * 방금 다른 계정으로 로그인해 쿠키가 바뀌었는데 이 탭이 아직 모르는 사이(보통 몇 ms), 이 탭의 판이 그 계정으로 가거나 그 계정의 조작 기록이
  * 이 사본에 섞이지 않게. 없으면 서버는 보지 않는다(게임은 늘 싣는다).
@@ -139,6 +140,28 @@ export interface NickAnswer {
   problem?: NickProblem | 'taken';
 }
 
+/**
+ * GET /api/room?code= — 그 코드의 방(로그인 없이 — 계정을 만들기 전에 끝난 방인지 안다). host는 방을 만든 사람의 닉네임. 없거나 끝난 방이면 room 없음.
+ */
+export interface RoomAnswer {
+  room?: { host: string };
+}
+
+/** POST /api/room 몸통: 새 방, 또는 코드(숫자 여섯 자리 — 앞의 0을 살린 글자)로 들어가기. */
+export type RoomRequest = { create: true } | { code: string };
+
+/** 방에 들어갈 준비물. 소켓은 `${url}/ws?ticket=${ticket}`로 연다. */
+export interface RoomEntry {
+  code: string;
+  /** 방 서버의 소켓 주소(ws(s)://…, 끝에 / 없음). */
+  url: string;
+  /** 60초 안에 한 번 쓰는 입장권. */
+  ticket: string;
+}
+
+/** POST /api/room의 답 — 없거나 만든 지 6시간이 넘은 방이면 빈 답. 그보다 먼저 닫힌 방은 소켓을 열 때 방 서버가 알린다. */
+export type RoomEntryAnswer = RoomEntry | { ticket?: undefined };
+
 /** 로그아웃(POST /api/logout) · 계정 지우기(DELETE /api/me)의 답. */
 export interface OkAnswer {
   ok: true;
@@ -150,7 +173,8 @@ export interface OkAnswer {
  *   cell · decode · LogProblem(조작 기록 검사 — 확인되지 않은 기록, 설계 2-5)
  * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken(가입) · 409 version(새 버전) ·
  *   409 account(판의 계정 번호 ACCOUNT_HEADER가 쿠키의 로그인과 다름)
- * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남 · 'overrun' — 결승 뒤로 기록이 이어짐) · 429 limited(Retry-After 초) · 500 server
+ * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남 · 'overrun' — 결승 뒤로 기록이 이어짐) · 429 limited(Retry-After 초) · 500 server ·
+ *   503 room(지금은 친구 방을 쓸 수 없음 — 껐거나 설정이 틀림)
  */
 export type ApiErrorCode =
   | 'body'
@@ -170,7 +194,8 @@ export type ApiErrorCode =
   | 'type'
   | 'rejected'
   | 'limited'
-  | 'server';
+  | 'server'
+  | 'room';
 
 export interface ApiError {
   error: ApiErrorCode;
