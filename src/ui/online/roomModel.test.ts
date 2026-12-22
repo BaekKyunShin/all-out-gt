@@ -3,7 +3,8 @@ import { aiClassOf, classCapOf, classesUpTo } from '../../app/room/classLimit';
 import { roomAi } from '../../app/room/roomAi';
 import { carById } from '../../data/cars';
 import type { RoomConfig, RoomView, RunnerView, SeatView } from '../../online/room/protocol';
-import { CHAT_KEEP, hearChat, isOutdated, LOBBY_START, LOBBY_TEXT, lobbyView, type ChatLine, type Lobby, type LobbyUi, type LobbyView } from './roomModel';
+import { CHAT_KEEP, hearChat, type ChatLine } from './roomChat';
+import { isOutdated, LOBBY_START, LOBBY_TEXT, lobbyView, type Lobby, type LobbyUi, type LobbyView } from './roomModel';
 import { SEAT_TEXT_COLORS } from './seatColors';
 
 /** 대기실 뷰모델: 시안(lab/room.html)의 상태마다 화면을 글로 그려 견준다. 누르는 일은 roomPress.test.ts. */
@@ -342,6 +343,9 @@ describe('시안: 여럿 · AI · 등급', () => {
     expect(chips(roomOf(same))).toEqual([null, null]);
     expect(chips(roomOf(same, { ai: [0] }))).toEqual([null, null, null]);
     expect(chips(roomOf(WAIT))).toEqual(['S', 'A', 'A']);
+    // 사람은 모두 A인데 AI만 다르다
+    const s = lobbyView(lobby(roomOf(same, { ai: [0] }), 11, { ai: [roomAi('482913', 0, 'S')] }), LOBBY_START, NOON);
+    expect(s.rows.map((r) => r.carClass)).toEqual(['A', 'A', 'S']);
   });
 
   it('class — 정한 등급은 설정 줄 끝에 한마디. 제한 없음은 쓰지 않는다', () => {
@@ -356,6 +360,11 @@ describe('시안: 여럿 · AI · 등급', () => {
       `${SETUP} · A 등급 이하`, HOST_KYUN, '○ 달리는거북이 | 911 GT3 RS [A] | 준비 전 | 내보내기', '○ 민수_02 우승 1번 | GT-R [A] | 준비 전 | 내보내기', INVITE, '+ AI 차 추가',
       '- 이 방에서는 S 등급 차를 탈 수 없습니다.', '┃A 등급 이하 차 고르기 [레이스 설정]', '채팅', KEYS,
     ]);
+  });
+
+  it('등급에 걸린 차를 탄 방장에게는 「이용이 많아」보다 등급의 까닭이 먼저다(버튼이 차고로 가므로)', () => {
+    const v = lobbyView(lobby(roomOf(ALL_READY, UP_TO_A)), at({ limitedAt: NOON }), NOON);
+    expect([v.note?.text, v.go.label]).toEqual(['이 방에서는 S 등급 차를 탈 수 없습니다.', 'A 등급 이하 차 고르기']);
   });
 
   it('hostClassB — 「B 등급만」이면 A 등급 차를 탄 사람도 「등급 초과」', () => {

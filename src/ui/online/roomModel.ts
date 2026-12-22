@@ -1,12 +1,13 @@
 import { carById } from '../../data/cars';
 import { trackById } from '../../data/tracks';
-import type { LinkState, RoomNews } from '../../online/room/client';
+import type { LinkState } from '../../online/room/client';
 import { canDrive, ROOM_MAX } from '../../online/room/protocol';
 import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol';
 import type { CarClass, CarSpec } from '../../sim/vehicle/types';
 import type { Prompt } from '../kit/promptBar';
 import { CLASS_LABEL, CLASS_ORDER, TIME_LABEL, WEATHER_LABEL } from '../menu/model';
-import { SEAT_TEXT_COLORS } from './seatColors';
+import type { ChatLine } from './roomChat';
+import { colorOf } from './seatColors';
 
 /**
  * 친구 방 대기실의 순수 뷰모델(설계 2-2, 모습과 문구는 사용자가 확정한 시안 lab/room.html): 방 + 화면 안의 상태 → 그릴 것. DOM을 모른다.
@@ -39,16 +40,20 @@ export interface AiRacer {
   readonly spec: Pick<CarSpec, 'id' | 'carClass'>;
 }
 
-/** 방과, 게임이 풀어 준 것. AI와 등급 상한의 규칙은 src/app/room에 있고 ui는 app을 가져오지 않으므로 App이 넘긴다. */
-export interface Lobby {
+/** 무엇을 누를 수 있는지를 정하는 것(누르는 일은 이것만 본다 — roomPress.ts). */
+export interface LobbyRoom {
   room: RoomView;
   /** 내 선수 번호. */
   me: number;
   link: Pick<LinkState, 'at'>;
-  /** room.ai의 차례대로(roomAi). */
-  ai: readonly AiRacer[];
   /** 방장이 정한 등급 상한(classCapOf). null = 제한 없음. */
   cap: CarClass | null;
+}
+
+/** 그릴 때 더 드는 것까지. AI와 등급 상한의 규칙은 src/app/room에 있고 ui는 app을 가져오지 않으므로 App이 넘긴다. */
+export interface Lobby extends LobbyRoom {
+  /** room.ai의 차례대로(roomAi). */
+  ai: readonly AiRacer[];
   chat: readonly ChatLine[];
   /** 초대 링크의 앞부분(location.origin). */
   origin: string;
@@ -86,6 +91,7 @@ export interface LobbyUi {
   readonly readTo: ChatLine | null;
 }
 
+/** 처음 상태. 방에 새로 들어갈 때마다(다른 방이든 나갔다 온 방이든) 이것으로 되돌린다 — 지난 방의 까닭과 묻던 것이 남지 않게. 끊겼다 이은 것은 같은 방이라 두고 seeRoom에 맡긴다. */
 export const LOBBY_START: LobbyUi = {
   focus: 'go', cutFrom: null, armed: null, deafUntil: 0, changed: null, reset: false, called: null, copiedUntil: 0, invited: false, copyFailed: false, limitedAt: null, readTo: null,
 };
@@ -219,11 +225,11 @@ export const inviteLink = (origin: string, code: string): string => `${origin}/?
 
 // ── 방에서 읽는 것 ──
 
-export const seatOf = ({ room, me }: Lobby): SeatView | undefined => room.seats.find((s) => s.id === me);
-export const isHost = ({ room, me }: Lobby): boolean => room.hostId === me;
+export const seatOf = ({ room, me }: LobbyRoom): SeatView | undefined => room.seats.find((s) => s.id === me);
+export const isHost = ({ room, me }: LobbyRoom): boolean => room.hostId === me;
 
 /** 여러 곳이 같이 보는 사실. */
-function factsOf(l: Lobby): { solo: boolean; online: boolean; canSetUp: boolean; overClass: boolean } {
+function factsOf(l: LobbyRoom): { solo: boolean; online: boolean; canSetUp: boolean; overClass: boolean } {
   const { room, cap } = l;
   const mine = seatOf(l);
   const online = l.link.at === 'on';
@@ -263,8 +269,13 @@ function stateOf(room: RoomView, s: SeatView): SeatState {
   return s.away === 'loading' ? 'loading' : 'idle';
 }
 
-/** 방장이 기다리는 사람들. 끊긴 사람도 든다 — 돌아올 수 있으니 말없이 두고 가지 않는다. */
-export const waitingFor = (room: RoomView): SeatView[] => room.seats.filter((s) => s.id !== room.hostId && stateOf(room, s) !== 'ready');
+/**
+ * 방장이 기다리는 사람들: 준비 전인 손님과, 준비했어도 방장보다 옛 버전이라 함께 달릴 수 없는 손님. 끊긴 사람도 든다 — 돌아올 수 있으니 말없이 두고 가지 않는다.
+ */
+export function waitingFor(room: RoomView): SeatView[] {
+  const build = room.seats.find((s) => s.id === room.hostId)?.build;
+  return room.seats.filter((s) => s.id !== room.hostId && (!s.ready || (s.build !== build && isOutdated(room, s.id))));
+}
 
 /** 그 줄(go = 기다리는 사람 모두)의 사람과 상태. 한 번 누른 뒤에 달라지면 확인을 푼다. */
 export const aboutOf = (room: RoomView, key: 'go' | SeatKey | 'leave'): string =>
@@ -292,7 +303,7 @@ function overText(cap: CarClass): { say: string; go: string } {
 }
 
 /** 정하지 않은 등급은 쓰지 않는다 — 처음 보는 사람은 「제한 없음」이 무엇의 제한인지 모른다. */
-function setupOf({ room: { config }, cap }: Lobby, ui: LobbyUi, now: number): LobbyView['setup'] {
+function setupOf({ room: { config }, cap }: LobbyRoom, ui: LobbyUi, now: number): LobbyView['setup'] {
   const words: [keyof RoomConfig, string][] = [
     ['trackId', trackById(config.trackId)?.name.ko ?? config.trackId],
     ['laps', `${config.laps}랩`],
@@ -335,11 +346,10 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
 }
 
 /** 그 사람의 색: 목록의 차례가 아니라 방이 준 자리 번호로 고른다(누가 나가도 남은 사람의 색은 그대로다). */
-const colorOf = ({ slot }: SeatView): string => SEAT_TEXT_COLORS[slot]!;
 
 // ── 버튼과 그 위의 한 줄 ──
 
-export function goOf(l: Lobby, ui: LobbyUi, now: number): GoButton {
+export function goOf(l: LobbyRoom, ui: LobbyUi, now: number): GoButton {
   const { solo, online, overClass } = factsOf(l);
   if (!online) return l.link.at === 'off' ? { act: 'retry', label: '다시 연결', band: true } : { act: null, label: '다시 연결하는 중', busy: true, band: false };
   if (solo) return now < ui.copiedUntil ? { act: 'copy', label: LOBBY_TEXT.copied, check: true, band: true } : { act: 'copy', label: LOBBY_TEXT.invite, band: true };
@@ -380,7 +390,7 @@ function noteOf(l: Lobby, ui: LobbyUi, now: number): LobbyView['note'] {
 
 // ── 포커스와 조작 안내 ──
 
-export function targetsOf(l: Lobby): LobbyFocus[] {
+export function targetsOf(l: LobbyRoom): LobbyFocus[] {
   const { room } = l;
   const { solo, online, canSetUp, overClass } = factsOf(l);
   if (!online) return ['go'];
@@ -408,37 +418,4 @@ function promptsOf(targets: readonly LobbyFocus[], typing: boolean, asking: bool
     ...(busy ? [] : [{ keys: ['Enter'], label: '선택' }]),
     { keys: ['Esc'], label: '나가기' },
   ];
-}
-
-// ── 채팅 ──
-
-/** 채팅의 한 줄. 색은 말할 때의 자리 색이다: 그 사람이 나가고 자리를 다른 사람이 받아도 지난 말은 그대로다. */
-export interface ChatLine {
-  /** null이면 방이 하는 말. */
-  readonly nick: string | null;
-  readonly color: string | null;
-  readonly text: string;
-}
-
-/** 남겨 두는 지난 말. 방은 채팅을 저장하지 않아, 이 방에 들어온 뒤에 받은 것뿐이다. */
-export const CHAT_KEEP = 100;
-
-/**
- * 방의 소식을 채팅에 잇는다(채팅에 쓸 것이 없으면 받은 목록 그대로). 화면이 아니라 방을 쥔 쪽이 부른다 — 차고나 레이스에 가 있는 동안의 말도 남게.
- * room = 지금 보이는 방, 방마다 빈 목록에서 시작한다.
- */
-export function hearChat(log: readonly ChatLine[], news: RoomNews, room: RoomView, me: number): readonly ChatLine[] {
-  const line = lineOf(news, room, me);
-  return line ? [...log, line].slice(-CHAT_KEEP) : log;
-}
-
-function lineOf(news: RoomNews, { seats }: RoomView, me: number): ChatLine | undefined {
-  const fromRoom = (text: string): ChatLine => ({ nick: null, color: null, text });
-  if (news.t === 'chat') {
-    const from = seats.find((s) => s.id === news.id);
-    return { nick: news.nick, color: from ? colorOf(from) : null, text: news.text };
-  }
-  if (news.t === 'notice' && news.what === 'host') return fromRoom(news.id === me ? '방장이 되었습니다.' : `${news.nick} 님이 방장이 되었습니다.`);
-  if (news.t === 'no' && news.why === 'chat') return fromRoom('채팅을 너무 빨리 보냈습니다. 잠시 뒤 다시 보내 주세요.');
-  return undefined;
 }

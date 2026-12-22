@@ -2,7 +2,8 @@ import type { RoomSay } from '../../online/room/client';
 import { sameConfig } from '../../online/room/protocol';
 import type { RoomConfig, RoomView } from '../../online/room/protocol';
 import { aboutOf, armedKey, CONFIRM_MS, goOf, isHost, isLimited, isOutdated, seatKey, seatOf, targetsOf, waitingFor } from './roomModel';
-import type { ChatLine, GoAct, Lobby, LobbyFocus, LobbyUi } from './roomModel';
+import type { ChatLine } from './roomChat';
+import type { GoAct, LobbyFocus, LobbyRoom, LobbyUi } from './roomModel';
 
 /**
  * 친구 방 대기실에서 누르는 일의 순수 상태 기계(설계 2-2): 화면 안의 상태(LobbyUi)를 고치고, 할 일이 있으면 돌려준다.
@@ -47,7 +48,7 @@ const GO_ACTS: Readonly<Record<Exclude<GoAct, 'start'>, LobbyAct>> = {
 };
 
 /** 포커스한 것을 누른다(클릭이면 focusOn 다음에). */
-export function pressEnter(l: Lobby, ui: LobbyUi, now: number): Pressed {
+export function pressEnter(l: LobbyRoom, ui: LobbyUi, now: number): Pressed {
   const key = ui.focus;
   if (key === 'chat') return { ui, act: { t: 'chat' } };
   if (now < ui.deafUntil) return only(ui);
@@ -82,12 +83,14 @@ function pressStart(room: RoomView, ui: LobbyUi, next: LobbyUi, now: number): Pr
   return waiting.length === 0 ? { ui: next, act: start } : twice(ui, next, 'go', now, start);
 }
 
-/** 빼고도 출발할 수 없게 하는 사람들: 달릴 사람 가운데 옛 버전(방이 버전이 섞인 판을 막는다), 아니면 — 준비한 손님이 하나도 없을 때 — 기다리는 사람 모두. */
+/**
+ * 빼고도 출발할 수 없게 하는 사람들(방의 startRefusal과 같은 잣대 — 화면만 막는 출발이 없게): 함께 달릴 사람이 없으면 기다리는 사람 모두,
+ * 달릴 사람끼리 버전이 섞였으면 그 가운데 옛 버전인 사람.
+ */
 function blocking(room: RoomView): number[] {
-  const waiting = waitingFor(room);
-  const old = room.seats.filter((s) => (s.id === room.hostId || s.ready) && isOutdated(room, s.id));
-  if (old.length > 0) return old.map((s) => s.id);
-  return waiting.length === room.seats.length - 1 ? waiting.map((s) => s.id) : [];
+  const going = room.seats.filter((s) => s.id === room.hostId || s.ready);
+  if (going.length < 2) return waitingFor(room).map((s) => s.id);
+  return new Set(going.map((s) => s.build)).size > 1 ? going.filter((s) => isOutdated(room, s.id)).map((s) => s.id) : [];
 }
 
 /** 두 번 누르기: 처음이면 묻고, 묻는 중에 한 번 더 누르면 한다. */
@@ -110,20 +113,22 @@ export function copied(ui: LobbyUi, ok: boolean, now: number): LobbyUi {
 /** 방이 출발을 `budget`으로 거절했다. */
 export const limited = (ui: LobbyUi, now: number): LobbyUi => ({ ...ui, limitedAt: now });
 
-/** 채팅의 지난 말을 올려 보거나 바닥으로 왔다. */
+/** 채팅의 지난 말을 올려 보거나 바닥으로 왔다(바뀐 것이 없으면 같은 객체). */
 export function chatScrolled(ui: LobbyUi, lines: readonly ChatLine[], atBottom: boolean): LobbyUi {
-  return { ...ui, readTo: atBottom ? null : (ui.readTo ?? lines.at(-1) ?? null) };
+  const readTo = atBottom ? null : (ui.readTo ?? lines.at(-1) ?? null);
+  return readTo === ui.readTo ? ui : { ...ui, readTo };
 }
 
 /** 방(또는 연결)이 바뀌었다: 풀릴 확인을 풀고, 사라진 것에서 포커스를 옮기고(끊긴 것이면 이어질 때 되돌린다), 까닭과 바뀐 낱말을 적는다. */
-export function seeRoom(ui: LobbyUi, before: Lobby, after: Lobby, now: number): LobbyUi {
+export function seeRoom(ui: LobbyUi, before: LobbyRoom, after: LobbyRoom, now: number): LobbyUi {
   const targets = targetsOf(after);
   const online = after.link.at === 'on';
   const wanted = (online ? ui.cutFrom : null) ?? ui.focus;
   const focus = targets.includes(wanted) ? wanted : nextTo(wanted, targetsOf(before), targets);
   const was = goOf(before, ui, now).act, is = goOf(after, ui, now).act;
-  // 눌러도 아무 일이 없던 버튼(불러오는 중)이 열린 것은 바로 듣는다. 다시 이어지며 열린 것은 「다시 연결」을 누르던 손이다
-  const turned = was !== is && (was !== null || before.link.at !== 'on');
+  // 불러오던 손님의 「준비」가 열린 것만은 바로 듣는다: 기다리던 그 버튼이다
+  const opened = was === null && is === 'ready' && before.link.at === 'on';
+  const turned = was !== is && !opened;
   const { armed } = ui;
   const keep =
     armed === null || armed.key === 'leave' ||
@@ -159,7 +164,7 @@ function changedOf(ui: LobbyUi, before: RoomConfig, after: RoomConfig, now: numb
 }
 
 /** 준비해 둔 손님의 준비를 방장의 설정 바꾸기가 풀었나. 다시 준비하거나 방장이 되거나 판이 시작되면 지난 일이다. */
-function resetOf(ui: LobbyUi, before: Lobby, after: Lobby): boolean {
+function resetOf(ui: LobbyUi, before: LobbyRoom, after: LobbyRoom): boolean {
   const mine = seatOf(after);
   if (!mine || mine.ready || isHost(after) || after.room.phase === 'race') return false;
   return ui.reset || (seatOf(before)?.ready === true && !sameConfig(before.room.config, after.room.config));
