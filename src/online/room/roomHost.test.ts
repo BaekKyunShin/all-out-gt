@@ -6,7 +6,7 @@ import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { BUDGET, RoomHost } from './roomHost';
 import type { Arrival, Budget, HostSocket, RoomPort } from './roomHost';
-import { CAR, conn, CONFIG, MIN, ON, racing, roomOf, SEC, showing, T0 } from './roomTestKit';
+import { CAR, conn, CONFIG, MIN, ON, racing, roomOf, seat, SEC, showing, T0 } from './roomTestKit';
 import { EMPTY_MS, IDLE_MS, nextWake } from './state';
 import type { Conn, Room, RoomCore } from './state';
 import type { Ticket } from './ticket';
@@ -222,6 +222,12 @@ describe('들어오기', () => {
     expect(r.come(9, { pass: { id: 9, hash: 'hash:none' } }).code).toBe(CLOSE.auth);
     expect(r.enter(2, { iat: 100 }).code).toBe(CLOSE.auth);
     expect(r.count.saves).toBe(0);
+  });
+
+  it('틀린 토큰은 그 번호의 사람이 이어져 있으면 replaced(다른 창이 이어받음), 아니면 auth다', () => {
+    const r = rig({ room: roomOf([1, 2], { seats: [seat(1), seat(2, { lostAt: T0 })] }, [conn(1)]) });
+    expect([1, 2].map((id) => r.come(9, { pass: { id, hash: 'hash:none' } }).code)).toEqual([CLOSE.replaced, CLOSE.auth]);
+    expect([r.sock(1).code, r.count.saves]).toEqual([null, 0]);
   });
 
   it('없는 방에 들어오려 하면 닫고, 저장도 알람도 남기지 않는다', () => {

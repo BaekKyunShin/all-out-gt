@@ -9,7 +9,7 @@ import type { Turn } from './turn';
 
 const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null };
 const seat = (id: number): Seat =>
-  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 1, resumeHash: null, floods: 0 });
+  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 1, resumeHash: null, usedHash: null, floods: 0 });
 const conn = (id: number): Conn => ({ cid: `c${id}`, id, build: '3.1', ready: false, away: null, pct: null, visible: true });
 function turnOf(ids: number[]): Turn {
   const { core } = newRoom('482913', CONFIG, 0);

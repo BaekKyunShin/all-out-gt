@@ -129,7 +129,7 @@ function enter(t: Turn, ev: Join): void {
   // 이미 앉은 사람이면 자리는 두고, 지금 들어온 창이 고른 차로 바꾼다
   if (seatOf(t.core, ev.id)) setSeat(t, ev.id, { nick: ev.nick, lastIat: ev.iat, ...carOf(ev.car) });
   else sitDown(t, ev);
-  plugIn(t, ev.id, ev);
+  plugIn(t, ev.id, ev, null);
 }
 
 /** 입장권으로 들어올 수 없는 까닭(닫는 코드). 들어올 수 있으면 null. */
@@ -146,27 +146,31 @@ function joinRefusal(core: RoomCore, ev: Join): number | null {
 function sitDown(t: Turn, ev: Join): void {
   const { core } = t;
   const joined = core.joins + 1;
-  const seat: Seat = { id: ev.id, nick: ev.nick, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null, floods: 0 };
+  const seat: Seat = { id: ev.id, nick: ev.nick, ...carOf(ev.car), wins: 0, joined, lostAt: null, lastIat: ev.iat, resumeHash: null, usedHash: null, floods: 0 };
   const seats = [...core.seats, seat];
   const ai = seats.length + core.ai.length > ROOM_MAX ? core.ai.slice(0, ROOM_MAX - seats.length) : core.ai;
   t.core = { ...core, joins: joined, hostId: core.joins === 0 ? ev.id : core.hostId, seats, ai };
   for (const c of t.conns) say(t, c.cid, { t: 'notice', what: 'joined', id: ev.id, nick: ev.nick });
 }
 
+/**
+ * 토큰이 맞는 자리에 다시 잇는다. 거절할 때 그 사람이 이미 이어져 있으면 다른 창이 이어받은 것이라 replaced로 닫는다
+ * — auth면 옛 창이 스스로 새 입장권을 받아 와, 지금 달리는 새 창을 밀어낸다.
+ */
 function onResume(t: Turn, ev: Rejoin): void {
   markLost(t);
-  const seat = t.core.seats.find((s) => s.resumeHash === ev.hash);
-  if (!seat) return shut(t, ev.cid, CLOSE.auth);
-  plugIn(t, seat.id, ev);
+  const seat = t.core.seats.find((s) => s.resumeHash === ev.hash || s.usedHash === ev.hash);
+  if (!seat) return shut(t, ev.cid, t.conns.some((c) => c.id === ev.id) ? CLOSE.replaced : CLOSE.auth);
+  plugIn(t, seat.id, ev, ev.hash);
   settleHost(t);
 }
 
 /** 앉은 사람에게 새 소켓을 잇는다. 그 사람의 옛 소켓은 나중 것에 밀려 닫힌다. 준비처럼 연결마다의 값은 처음부터다. */
-function plugIn(t: Turn, id: number, { cid, build, resume }: { cid: string; build: string; resume: Resume }): void {
+function plugIn(t: Turn, id: number, { cid, build, resume }: { cid: string; build: string; resume: Resume }, usedHash: string | null): void {
   for (const c of t.conns) if (c.id === id) shut(t, c.cid, CLOSE.replaced);
   const conn: Conn = { cid, id, build, ready: false, away: null, pct: null, visible: true };
   t.conns = [...t.conns.filter((c) => c.id !== id), conn];
-  setSeat(t, id, { lostAt: null, resumeHash: resume.hash });
+  setSeat(t, id, { lostAt: null, resumeHash: resume.hash, usedHash });
   setRunner(t, id, { dropped: true });
   t.greet = { cid, id, token: resume.token };
   touch(t);
