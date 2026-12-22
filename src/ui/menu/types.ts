@@ -260,9 +260,10 @@ export interface MenuContext {
   startChallenge(): void;
   /**
    * 지금 준비 중인 종류: 마지막으로 연 설정 화면이 레이스 설정이면 'race', 기록 도전이면 'challenge'(메인·타이틀에 닿으면 'race').
-   * 차고의 Enter(타는 차)가 그 설정 화면으로 돌아가고, 품질 안내가 그 종류로 출발한다.
+   * 차고의 Enter(타는 차)가 그 설정 화면으로 돌아가고, 품질 안내가 그 종류로 출발한다. 친구 방에 있으면 'room' — 차고도 레이스 설정도 그 방의 것이고
+   * 대기실로 돌아간다.
    */
-  readonly preparing: RaceKind;
+  readonly preparing: RaceKind | 'room';
   /** 다시 시작(결과·일시정지). */
   restart(): void;
   /** 메뉴(메인 화면)로. */

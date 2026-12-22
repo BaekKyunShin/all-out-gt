@@ -1,4 +1,5 @@
 import type { RoomLinkView } from '../online/menuRoom';
+import { canSetUp } from '../online/setupDesk';
 
 /** 친구 방의 두 화면: 들어가기(방 만들기 · 코드 · 끝난 까닭)와 대기실. */
 export type RoomScreen = 'friends' | 'room';
@@ -25,3 +26,9 @@ export function roomPlace(want: RoomScreen, view: RoomLinkView | null, guest: bo
   if (!guest) return { open: 'friends', act: 'retry' };
   return code === null ? { gate: 'friends' } : { gate: 'room', ...(host !== undefined && { host }) };
 }
+
+/**
+ * 대기실이나 거기서 다녀오는 화면에 더 있어도 되나(안 되면 메뉴가 대기실로, 방이 끝났으면 들어가기 화면으로 옮긴다).
+ * 차고는 방이 있는 동안, 레이스 설정은 고른 것이 뜻이 있는 동안이다: 그사이 방장이 넘어갔거나 판이 시작됐으면 골라도 아무 데도 가지 않는다.
+ */
+export const canStay = (screen: 'room' | 'garage' | 'setup', view: RoomLinkView | null): boolean => (screen === 'setup' ? canSetUp(view) : view !== null && inLobby(view));

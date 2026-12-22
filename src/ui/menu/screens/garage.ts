@@ -1,19 +1,23 @@
 import './garage.css';
 import { CARS } from '../../../data/cars';
+import type { CarClass } from '../../../sim/vehicle/types';
 import { h } from '../../kit/dom';
 import { cells, statBar, swatch } from '../../kit/parts';
 import { keycap, promptsKey, type Prompt } from '../../kit/promptBar';
+import { classCapOf } from '../../online/classLimit';
+import { setupDeskOf } from '../../online/setupDesk';
 import { CLASS_LABEL, PAINTS, paintCss, statRows } from '../model';
 import type { ScreenRender } from '../types';
 import { backPrompt, frame, isSelectKey } from './common';
 import {
+  type CarStatus,
   type EnterLabels,
-  type GarageFlow,
   type Hovered,
   type NameFit,
   browse,
   carStatus,
   decide,
+  enterGarage,
   enterLabels,
   fitName,
   isBrowsing,
@@ -57,13 +61,27 @@ function swapIn(el: HTMLElement): void {
  *   ("이 차 보기"). 포인터가 떠나면 포커스는 보고 있는 차로 돌아온다.
  * - 색상은 지금 타는 차에만 칠한다(고르는 즉시 저장). 둘러보는 동안에는 견본이 꺼져 있고, 그 차로 바꾸면 켜진다
  *   — 차를 정한 뒤 색을 고르는 한 방향 흐름이라, 둘러보다 고른 색이 타는 차에 몰래 칠해지는 일이 없다.
+ * 친구 방에서 왔으면(대기실의 「차 바꾸기」) 타는 차의 Enter는 대기실로 돌아간다. 방장이 등급을 정한 방이면 고를 수 없는 차도 띠에 흐리게 남고
+ * 둘러볼 수 있다 — 바꾸기 자리에 까닭 한 줄이 오고 색상과 Enter가 쉰다. 차고에 있는 동안 방장이 등급을 바꾸면 그 자리에서 따라간다.
  * 차·색을 바꿔도 화면을 다시 그리지 않고 바뀐 곳만 고친다. 배경 차 바꾸기는 무거워서, 키를 누른 채 훑을 때는
  * 화면(띠·이름·스탯)만 바로 따라가고 배경 차는 멈춘 뒤에 한 번만 바꾼다.
  */
 export const garage: ScreenRender = (ctx, root) => {
-  let flow: GarageFlow = { owned: ctx.carIndex, viewing: ctx.carIndex };
+  const room = ctx.preparing === 'room' ? ctx.on.online!.room! : undefined;
+  const desk = room && setupDeskOf(room);
+  room?.setGarage(true);
+  /** 고를 수 있는 가장 높은 등급(null = 제한 없음). */
+  const capNow = (): CarClass | null => classCapOf(desk?.config?.classes ?? null);
+  let cap = capNow();
+  let flow = enterGarage(ctx.carIndex, CARS, cap);
   const classes = CARS.map((c) => c.carClass);
   const paintOf = (): number | undefined => PAINTS[ctx.paintIndex]!.color;
+
+  const statusNow = (): CarStatus => carStatus(flow, CARS, ctx.preparing, cap);
+  /** 보고 있는 차를 이 방에서 고를 수 없다. */
+  const offLimits = (): boolean => statusNow().action === null;
+  /** 색을 고를 수 없다: 색은 지금 타는 차에만, 그 차를 이 방에서 탈 수 있을 때만 칠한다. */
+  const paintLocked = (): boolean => isBrowsing(flow) || offLimits();
 
   // ── 배경 차: 쉬다가 옮기면 바로, 잇달아 옮기면 멈춘 뒤에 띄운다(garageModel.previewDelay) ──
   /** 지금 배경에 떠 있는 차. */
@@ -146,10 +164,10 @@ export const garage: ScreenRender = (ctx, root) => {
     });
     showPaintName();
   };
-  /** 색 이름: 견본에 포커스가 있으면 그 색, 아니면 고른 색. 둘러보는 동안에는 색을 고르는 방법. */
+  /** 색 이름: 견본에 포커스가 있으면 그 색, 아니면 고른 색. 둘러보는 동안에는 색을 고르는 방법, 고를 수 없는 차면 비운다. */
   const showPaintName = (): void => {
     const i = paintButtons.indexOf(document.activeElement as HTMLButtonElement);
-    paintName.textContent = isBrowsing(flow) ? PAINT_LOCKED : PAINTS[i >= 0 ? i : ctx.paintIndex]!.name;
+    paintName.textContent = offLimits() ? '' : isBrowsing(flow) ? PAINT_LOCKED : PAINTS[i >= 0 ? i : ctx.paintIndex]!.name;
   };
 
   // ── 썸네일 띠 ──
@@ -190,16 +208,16 @@ export const garage: ScreenRender = (ctx, root) => {
     return swatches.contains(cur) ? 'paint' : strip.el.contains(cur) ? 'car' : null;
   };
   /** Enter 안내 두 곳(이름 아래 버튼 · 조작 안내 줄)의 말. 띠의 표시(`strip.mark`)가 지금 상태로 고쳐진 뒤에 불러야 한다. */
-  const enterNow = (): EnterLabels => enterLabels(carStatus(flow, CARS, ctx.preparing), hovered());
+  const enterNow = (): EnterLabels => enterLabels(statusNow(), hovered());
 
-  const prompts = (enterText: string): Prompt[] => {
-    const enter: Prompt = { keys: ['Enter'], label: enterText, action: pressEnter };
+  const prompts = (enterText: string | null): Prompt[] => {
+    const enter: Prompt[] = enterText === null ? [] : [{ keys: ['Enter'], label: enterText, action: pressEnter }];
     const jump: Prompt = { keys: ['Q', 'E'], label: '등급' };
     // 포커스가 있는 줄에 따라 ←→ · ↑↓가 하는 일이 다르다.
-    if (swatches.contains(ctx.focus.current)) return [{ keys: ['←', '→'], label: '색상' }, { keys: ['↑', '↓'], label: '차' }, jump, enter, backPrompt(ctx)];
-    // 둘러보는 동안에는 색상 줄에 갈 수 없다.
-    const toPaint: Prompt[] = isBrowsing(flow) ? [] : [{ keys: ['↑', '↓'], label: '색상' }];
-    return [{ keys: ['←', '→'], label: '차' }, ...toPaint, jump, enter, backPrompt(ctx)];
+    if (swatches.contains(ctx.focus.current)) return [{ keys: ['←', '→'], label: '색상' }, { keys: ['↑', '↓'], label: '차' }, jump, ...enter, backPrompt(ctx)];
+    // 둘러보는 동안과 고를 수 없는 차에서는 색상 줄에 갈 수 없다.
+    const toPaint: Prompt[] = paintLocked() ? [] : [{ keys: ['↑', '↓'], label: '색상' }];
+    return [{ keys: ['←', '→'], label: '차' }, ...toPaint, jump, ...enter, backPrompt(ctx)];
   };
   /**
    * Enter 안내 두 곳을 지금 상태(포커스한 줄·둘러보기·올려 둔 것)에 맞춘다. 두 글자를 한 번에 받아 같이 찍는다.
@@ -222,21 +240,27 @@ export const garage: ScreenRender = (ctx, root) => {
   /** 보고 있는 차·상태에 맞춰 바뀐 곳만 고친다. */
   const draw = (): void => {
     const car = CARS[flow.viewing]!;
-    const st = carStatus(flow, CARS, ctx.preparing);
+    const st = statusNow();
     brand.textContent = car.brand;
     carClass.textContent = CLASS_LABEL[car.carClass];
     fitModel();
     root.classList.toggle('is-browsing', st.browsing);
+    root.classList.toggle('is-off-limits', st.action === null);
     state.textContent = st.state;
     spec.set(specCells(car));
     compare.textContent = st.compare;
     statRows(car, st.browsing ? CARS[flow.owned] : undefined).forEach((row, i) => bars[i]!.set(row));
-    paintBox.classList.toggle('is-locked', st.browsing);
-    for (const b of paintButtons) b.disabled = st.browsing;
+    paintBox.classList.toggle('is-locked', paintLocked());
+    for (const b of paintButtons) b.disabled = paintLocked();
     showPaintName();
-    strip.mark(flow.viewing, flow.owned);
+    strip.mark(flow.viewing, flow.owned, cap);
     // Enter 안내는 맨 끝에: 띠의 표시가 고쳐진 뒤라야 '올려 두기만 한 차'를 바르게 가린다.
     syncPrompts();
+  };
+
+  /** 색상 줄에 있는데 견본이 꺼지면(마우스로 띠를 눌러 둘러보기 시작 · 방장이 등급을 바꿈) 포커스를 띠로 옮긴다. */
+  const leavePaints = (): void => {
+    if (paintLocked() && swatches.contains(ctx.focus.current)) ctx.focus.focus(strip.buttons[flow.viewing] ?? null);
   };
 
   /** 둘러보기: 그 차를 배경에 띄우고 정보를 바꾼다(저장하지 않는다). */
@@ -247,8 +271,7 @@ export const garage: ScreenRender = (ctx, root) => {
     requestStage();
     draw();
     swapIn(lead);
-    // 색상 줄에 있다가(마우스로 띠를 눌러) 둘러보기 시작하면 견본이 꺼지므로 포커스를 띠로 옮긴다.
-    if (swatches.contains(ctx.focus.current)) ctx.focus.focus(strip.buttons[flow.viewing] ?? null);
+    leavePaints();
     syncPrompts();
   };
 
@@ -257,9 +280,11 @@ export const garage: ScreenRender = (ctx, root) => {
     ctx.focus.focus(strip.buttons[flow.viewing] ?? null);
   };
 
-  /** Enter: 둘러보는 차면 그 차로 바꾸고(저장), 이미 타는 차면 설정 화면(레이스 설정, 기록 도전에서 왔으면 기록 도전)으로. */
+  /** Enter: 둘러보는 차면 그 차로 바꾸고(저장), 이미 타는 차면 설정 화면(레이스 설정, 기록 도전에서 왔으면 기록 도전)이나 온 대기실로. */
   function primary(): void {
+    if (offLimits()) return;
     if (primaryAction(flow) === 'setup') {
+      if (room) return ctx.back();
       ctx.go(ctx.preparing === 'challenge' ? 'challenge' : 'setup');
       return;
     }
@@ -299,6 +324,20 @@ export const garage: ScreenRender = (ctx, root) => {
   watch?.observe(model);
   document.fonts?.addEventListener?.('loadingdone', fitModel);
 
+  // 방장이 등급을 바꾸면 보던 차 그대로 표시와 까닭만 고친다.
+  const unwatch = desk?.watch(() => {
+    const next = capNow();
+    if (next === cap) return;
+    const was = offLimits();
+    cap = next;
+    draw();
+    if (offLimits() !== was) swapIn(status);
+    leavePaints();
+    syncPrompts();
+  });
+
+  // 고를 수 없는 차를 타고 왔으면 다른 차를 보며 시작한다.
+  if (flow.viewing !== staged) stage();
   draw();
   markPaint();
   const firstPrompts = syncPrompts();
@@ -321,9 +360,11 @@ export const garage: ScreenRender = (ctx, root) => {
       window.clearTimeout(stageTimer);
       watch?.disconnect();
       strip.dispose();
+      unwatch?.();
       document.fonts?.removeEventListener?.('loadingdone', fitModel);
       // 결정하지 않고 나가면 배경을 타는 차로 되돌린다.
       if (staged !== flow.owned) ctx.on.preview(CARS[flow.owned]!.id, paintOf());
+      room?.setGarage(false);
     },
   };
 };

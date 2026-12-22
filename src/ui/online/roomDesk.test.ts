@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoomNews } from '../../online/room/client';
+import { tell } from '../../online/room/listeners';
 import type { RoomView, SeatView } from '../../online/room/protocol';
-import { listen, tell } from '../../online/room/listeners';
-import type { MenuRoom, RoomLinkView } from './menuRoom';
+import type { MenuRoom } from './menuRoom';
+import { FakeRoom } from './menuRoomTestKit';
 import { deskOf as realDeskOf, type RoomDesk } from './roomDesk';
-import type { ChatLine } from './roomChat';
 
 /** 대기실 화면보다 오래 사는 상태: 차고에 가 있는 동안 · 끊긴 동안에도 남을 것과, 새로 들어간 방에 남지 않을 것. */
 
@@ -15,28 +14,6 @@ const roomOf = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
   code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
   seats, grid: [], ai: [], race: null, results: null, ...more,
 });
-
-/** 손으로 바꾸는 방 연결. */
-class FakeRoom implements MenuRoom {
-  now: RoomLinkView | null = null;
-  lines: readonly ChatLine[] = [];
-  readonly watchers = new Set<(view: RoomLinkView | null) => void>();
-  readonly hearers = new Set<(news: RoomNews) => void>();
-  readonly view = (): RoomLinkView | null => this.now;
-  readonly chat = (): readonly ChatLine[] => this.lines;
-  readonly subscribe = (fn: (view: RoomLinkView | null) => void): (() => void) => listen(this.watchers, fn);
-  readonly on = (fn: (news: RoomNews) => void): (() => void) => listen(this.hearers, fn);
-  create(): void {}
-  enter(): void {}
-  retry(): void {}
-  leave(): void {}
-  send(): boolean { return true; }
-  setGarage(): void {}
-  show(view: Partial<RoomLinkView> | null): void {
-    this.now = view && { code: '482913', you: 1, room: null, link: { at: 'on' }, ...view };
-    tell(this.watchers, this.now);
-  }
-}
 
 const deskOf = (link: MenuRoom): RoomDesk => realDeskOf(link, () => []);
 

@@ -6,6 +6,7 @@ import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol'
 import type { CarClass, CarSpec } from '../../sim/vehicle/types';
 import type { Prompt } from '../kit/promptBar';
 import { CLASS_LABEL, CLASS_ORDER, TIME_LABEL, WEATHER_LABEL } from '../menu/model';
+import { capLabel, isLowest } from './classLimit';
 import type { ChatLine } from './roomChat';
 import { colorOf } from './seatColors';
 
@@ -290,10 +291,6 @@ export const armedKey = (ui: LobbyUi, now: number): 'go' | SeatKey | 'leave' | n
 
 /** 이름을 모르는 값(더 새 버전의 게임이 보낸 것)은 그 글자 그대로. */
 const nameOf = (names: Readonly<Record<string, string>>, id: string): string => (Object.hasOwn(names, id) ? names[id]! : id);
-
-/** 정한 등급의 이름: 「A 등급 이하」 · 가장 낮은 등급이면 「B 등급만」. */
-export const capLabel = (cap: CarClass): string => `${CLASS_LABEL[cap]}${isLowest(cap) ? '만' : ' 이하'}`;
-const isLowest = (cap: CarClass): boolean => cap === CLASS_ORDER[0];
 
 /** 못 타는 차를 타고 있는 사람에게: 까닭 한 줄과 차고로 가는 버튼의 말. */
 function overText(cap: CarClass): { say: string; go: string } {

@@ -3,7 +3,8 @@ import type { CarClass, CarSpec } from '../../../sim/vehicle/types';
 import { h } from '../../kit/dom';
 import { focusable } from '../../kit/parts';
 import { carGroups } from '../model';
-import { type StripView, carLabel, clampStripOffset, stripEdges, stripOffset } from './garageModel';
+import { isOverCap } from '../../online/classLimit';
+import { type StripView, OFF_LIMITS, carLabel, clampStripOffset, stripEdges, stripOffset } from './garageModel';
 
 /**
  * 차고 아래의 썸네일 띠: 차 옆모습이 등급(B → A → S) 순서로 한 줄에 선다.
@@ -12,7 +13,8 @@ import { type StripView, carLabel, clampStripOffset, stripEdges, stripOffset } f
  * 포커스 대상(`.k-f`)은 차 이름표다. 그림은 이름표 위로 솟아 있어(이름표의 자식) 그림에 올려도 포커스가 가고,
  * 흰 판은 이름표 밑에만 깔린다(흰 차가 흰 판에 묻히지 않는다). 판은 띠와 함께 밀리도록 띠 안에 둔다.
  *
- * 표시: `.is-selected` 보고 있는 차(또렷하게) · `.is-owned` 지금 타는 차(점) · 묶음의 `.is-current` 보고 있는 차의 등급.
+ * 표시: `.is-selected` 보고 있는 차(또렷하게) · `.is-owned` 지금 타는 차(점) · 묶음의 `.is-current` 보고 있는 차의 등급 ·
+ * `.is-off` 친구 방에서 고를 수 없는 등급(흐리게 — 숨기지 않는다: 지금 타는 차가 그 안에 있으면 통째로 사라져 고장으로 보인다).
  *
  * 접근성: 띠 전체가 radiogroup, 차 이름표가 radio(aria-checked = 보고 있는 차) — 레이스 설정·설정의 세그먼트와 같다.
  * 등급 틀은 역할이 없고(radio가 radiogroup 바로 밑에 온다) 등급은 차 이름에 넣어 읽어 준다. 등급 이름표(마우스로 누르는
@@ -30,8 +32,8 @@ export interface CarStrip {
   el: HTMLElement;
   /** 차 번호 순서의 이름표 버튼. */
   buttons: readonly HTMLButtonElement[];
-  /** 보고 있는 차·타는 차 표시를 고치고, 보고 있는 차가 보이게 띠를 민다. */
-  mark(viewing: number, owned: number): void;
+  /** 보고 있는 차·타는 차 표시와 고를 수 없는 등급(cap = 방의 등급 상한, null = 제한 없음)을 고치고, 보고 있는 차가 보이게 띠를 민다. */
+  mark(viewing: number, owned: number, cap: CarClass | null): void;
   dispose(): void;
 }
 
@@ -53,6 +55,8 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
 
   const buttons: HTMLButtonElement[] = [];
   const groups = new Map<CarClass, HTMLElement>();
+  /** 등급 이름표의 아랫줄(「등급」, 고를 수 없으면 「고를 수 없음」). */
+  const subs = new Map<CarClass, { el: HTMLElement; text: string }>();
   for (const g of carGroups(opts.cars)) {
     if (g.cars.length === 0) continue;
     const group = h('div', 'mn-strip__group', track);
@@ -64,7 +68,7 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
     tag.tabIndex = -1;
     tag.setAttribute('aria-hidden', 'true');
     h('span', 'mn-strip__letter k-wide', tag, g.carClass);
-    h('span', 'mn-strip__sub', tag, g.label.slice(g.carClass.length));
+    subs.set(g.carClass, { el: h('span', 'mn-strip__sub', tag), text: g.label.slice(g.carClass.length) });
     tag.addEventListener('click', () => opts.onClass(g.carClass));
     const row = h('div', 'mn-strip__cars', group);
     for (const { index, car } of g.cars) {
@@ -133,7 +137,7 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
   return {
     el,
     buttons,
-    mark(nextViewing, owned) {
+    mark(nextViewing, owned, cap) {
       const first = viewing < 0;
       viewing = nextViewing;
       buttons.forEach((b, i) => {
@@ -142,10 +146,15 @@ export function carStrip(parent: Element, opts: CarStripOptions): CarStrip {
         b.classList.toggle('is-selected', on);
         b.classList.toggle('is-owned', i === owned);
         b.setAttribute('aria-checked', String(on));
-        b.setAttribute('aria-label', carLabel(car, i === owned));
+        b.setAttribute('aria-label', carLabel(car, i === owned, cap));
       });
       const current = opts.cars[viewing]?.carClass;
-      for (const [carClass, group] of groups) group.classList.toggle('is-current', carClass === current);
+      for (const [carClass, group] of groups) {
+        const off = isOverCap(cap, carClass), sub = subs.get(carClass)!;
+        group.classList.toggle('is-current', carClass === current);
+        group.classList.toggle('is-off', off);
+        sub.el.textContent = off ? OFF_LIMITS : sub.text;
+      }
       reveal(first);
     },
     dispose() {

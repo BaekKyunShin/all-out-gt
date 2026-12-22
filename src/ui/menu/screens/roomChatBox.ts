@@ -3,7 +3,8 @@ import { h } from '../../kit/dom';
 import { keycap } from '../../kit/promptBar';
 import type { ChatLine } from '../../online/roomChat';
 import { LOBBY_TEXT } from '../../online/roomModel';
-import { painter, show } from './roomSeats';
+import { painter } from './common';
+import { show } from './roomSeats';
 
 export interface ChatBoxHooks {
   /** 치던 글(화면보다 오래 산다). */

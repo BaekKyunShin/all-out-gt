@@ -159,6 +159,15 @@
   stroke-linejoin: round;
 }
 
+/* 친구 방의 랩 1~5: 다섯 칸이 위아래 줄의 네 칸과 같은 폭을 나눠 쓴다(양 끝이 맞는다). */
+.mn-setup .mn-setup__laps5 {
+  grid-auto-columns: calc((4 * var(--cell-w) - var(--cell-gap)) / 5);
+}
+/* 친구 방의 차 등급: 글자 칸이라 시간대 · 날씨와 같은 글자 크기(「제한 없음」이 칸 안에 여유 있게 든다). */
+.mn-setup__class .k-seg__opt {
+  font-size: var(--fs-16);
+}
+
 /* 줄 오른쪽 끝: 그 값에서 나오는 수치(총 거리·출전 대수). */
 .mn-setup__aside {
   grid-column: 3;

@@ -1,4 +1,5 @@
 import type { CarClass, CarSpec } from '../../../sim/vehicle/types';
+import { capLabel, isLowest, isOverCap } from '../../online/classLimit';
 import { CLASS_LABEL, CLASS_ORDER, carSpecCells, type Cell } from '../model';
 
 /**
@@ -27,6 +28,15 @@ export function primaryAction(flow: GarageFlow): GarageAction {
   return isBrowsing(flow) ? 'switch' : 'setup';
 }
 
+/**
+ * 차고에 들어오면 보고 있는 차: 지금 타는 차. cap = 방의 등급 상한 — 타는 차가 걸리면 고를 수 있는 가장 높은 등급의 마지막 차를 둘러본다
+ * (못 고르는 등급 바로 앞이다). 그 차가 좋으면 Enter 한 번이면 된다.
+ */
+export function enterGarage(owned: number, cars: readonly CarSpec[], cap: CarClass | null = null): GarageFlow {
+  const over = isOverCap(cap, cars[owned]!.carClass);
+  return { owned, viewing: over ? cars.findLastIndex((c) => c.carClass === cap) : owned };
+}
+
 /** 다른 차를 본다(타는 차는 그대로). 없는 번호면 그대로 돌려준다. */
 export function browse(flow: GarageFlow, index: number, count: number): GarageFlow {
   if (!Number.isInteger(index) || index < 0 || index >= count) return flow;
@@ -40,18 +50,29 @@ export function decide(flow: GarageFlow): GarageFlow {
 
 export interface CarStatus {
   browsing: boolean;
-  /** 보고 있는 차의 상태("지금 타는 차" / "둘러보는 중"). */
+  /** 보고 있는 차의 상태("지금 타는 차" / "둘러보는 중"), 방에서 고를 수 없는 차면 그 까닭. */
   state: string;
-  /** Enter가 하는 일. */
-  action: string;
+  /** Enter가 하는 일. 고를 수 없는 차면 없다(null). */
+  action: string | null;
   /** 스탯 차이(부호 숫자)의 기준. 둘러보는 중이 아니면 빈 글자. 모델명 뒤에 조사를 붙이지 않는다(라틴 글자라 와/과를 고를 수 없다). */
   compare: string;
 }
 
-/** next = 타는 차에서 Enter로 갈 설정 화면의 종류(기록 도전 설정에서 왔으면 그리로 돌아간다). */
-export function carStatus(flow: GarageFlow, cars: readonly CarSpec[], next: 'race' | 'challenge' = 'race'): CarStatus {
-  if (!isBrowsing(flow)) return { browsing: false, state: '지금 타는 차', action: next === 'challenge' ? '기록 도전' : '레이스 설정', compare: '' };
-  return { browsing: true, state: '둘러보는 중', action: '이 차로 바꾸기', compare: `지금 타는 ${cars[flow.owned]?.model ?? '차'} 대비` };
+/** 타는 차에서 Enter로 갈 곳: 준비하던 것의 설정 화면, 방에서 왔으면 대기실. */
+const NEXT = { race: '레이스 설정', challenge: '기록 도전', room: '대기실로' } as const;
+
+/** 방의 등급 제한에 걸리는 차를 가리키는 말(띠의 등급 이름표 · 읽어 주는 이름). */
+export const OFF_LIMITS = '고를 수 없음';
+
+/** next = 준비하던 것(MenuContext.preparing) · cap = 방의 등급 상한. */
+export function carStatus(flow: GarageFlow, cars: readonly CarSpec[], next: keyof typeof NEXT = 'race', cap: CarClass | null = null): CarStatus {
+  const browsing = isBrowsing(flow);
+  const status = browsing
+    ? { browsing, state: '둘러보는 중', action: '이 차로 바꾸기', compare: `지금 타는 ${cars[flow.owned]?.model ?? '차'} 대비` }
+    : { browsing, state: '지금 타는 차', action: NEXT[next], compare: '' };
+  if (cap === null || !isOverCap(cap, cars[flow.viewing]!.carClass)) return status;
+  // 「이 방에서는」이 없으면 잠긴(사야 하는) 차로 읽힌다
+  return { ...status, state: `이 방에서는 ${isLowest(cap) ? CLASS_LABEL[cap] : capLabel(cap)} 차만 고를 수 있습니다.`, action: null };
 }
 
 /**
@@ -64,18 +85,18 @@ export type Hovered = 'car' | 'paint' | null;
 export interface EnterLabels {
   /** 이름 아래 버튼: 언제나 위에 적힌 차(보고 있는 차)에 하는 일. 포인터가 어디에 올라가 있든 바뀌지 않는다. */
   button: string;
-  /** 조작 안내 줄의 Enter 칸: 지금 Enter 키가 하는 일. 올려 두기만 한 차·색이 있으면 그것을 먼저 고른다. */
-  bar: string;
+  /** 조작 안내 줄의 Enter 칸: 지금 Enter 키가 하는 일(없으면 null). 올려 두기만 한 차·색이 있으면 그것을 먼저 고른다. */
+  bar: string | null;
 }
 
 export function enterLabels(status: CarStatus, hovered: Hovered): EnterLabels {
   const bar = hovered === 'car' ? '이 차 보기' : hovered === 'paint' ? '이 색 고르기' : status.action;
-  return { button: status.action, bar };
+  return { button: status.action ?? '', bar };
 }
 
-/** 띠의 차 이름표를 읽어 주는 이름: 브랜드 모델, 등급(, 지금 타는 차). */
-export function carLabel(car: CarSpec, owned: boolean): string {
-  return `${car.brand} ${car.model}, ${CLASS_LABEL[car.carClass]}${owned ? ', 지금 타는 차' : ''}`;
+/** 띠의 차 이름표를 읽어 주는 이름: 브랜드 모델, 등급(, 지금 타는 차)(, 고를 수 없음). */
+export function carLabel(car: CarSpec, owned: boolean, cap: CarClass | null = null): string {
+  return [`${car.brand} ${car.model}`, CLASS_LABEL[car.carClass], ...(owned ? ['지금 타는 차'] : []), ...(isOverCap(cap, car.carClass) ? [OFF_LIMITS] : [])].join(', ');
 }
 
 // ── 배경 차 미리보기 ───────────────────────────────────────────────────────

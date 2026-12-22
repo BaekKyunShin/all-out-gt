@@ -11,9 +11,10 @@ import { dirFromCode, isBackCode, isFieldKey, isSelectCode, isTyping } from '../
 import { settleTrackMaps, stagger, trackMapNames } from '../kit/parts';
 import { PromptBar } from '../kit/promptBar';
 import { isLoginGate, type LoginGate } from '../online/accountModel';
+import { sceneOf, setupDeskOf, type Scene } from '../online/setupDesk';
 import { ScreenHistory } from './history';
 import { PAINTS } from './model';
-import { roomPlace, type RoomPlace } from './roomPlace';
+import { canStay, roomPlace, type RoomPlace } from './roomPlace';
 import { account } from './screens/account';
 import { isGuest } from './screens/common';
 import { credits } from './screens/credits';
@@ -102,7 +103,7 @@ function still(view: HTMLElement, was: Still): void {
  *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로 읽고 할 일을 마치면 `closeAccount`, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽고
  *   줄을 고르면 `openChallenge(코스)`로 그 코스의 기록 도전 설정),
  *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toChallengeSetup`·`resume`·`on.previewConditions`),
- *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것), 포커스 범위(`focus`), `setPrompts`.
+ *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것, 친구 방에 있으면 방), 포커스 범위(`focus`), `setPrompts`.
  * - 돌려주는 ScreenHandle: `prompts`(조작 안내 줄), `focus?`(처음 포커스할 항목), `onKey?`(공통 처리보다 먼저, true면 끝),
  *   `dispose?`(정리).
  * - 값 하나를 바꿀 때 화면을 다시 그리지 않는다(`ctx.go(같은 화면)` 금지): 바뀐 글자·클래스만 고친다.
@@ -126,7 +127,8 @@ function still(view: HTMLElement, was: Still): void {
  * ── 친구 방 (`roomPlace.ts`) ─────────────────────────────────────────────
  *   들어가기(friends)와 대기실(room)은 어느 쪽을 열려 하든 방 연결(online.room)의 모습이 정한다: 방에 서기 전과 끝난 뒤에는 들어가기 화면이
  *   기다림과 까닭을 보이고(손님에게도), 로그인을 기다리던 방이면 로그인한 뒤 이어서 들어간다. 대기실을 보는 동안 방이 끝나면 메뉴가 옮긴다.
- *   대기실에서 들어가기 화면이나 메인·타이틀로 물러나면 방에서 나온다. 차고처럼 다녀오는 화면에서는 남는다.
+ *   대기실에서 들어가기 화면이나 메인·타이틀로 물러나면 방에서 나온다. 차고 · 레이스 설정은 다녀오는 화면이라 남는다: Enter도 Esc도 대기실로
+ *   돌아오고, 그동안 방이 끝나거나 방장이 바뀌면 메뉴가 옮긴다(canStay). 방에 있는 동안 배경은 방의 설정을 따른다(showScene).
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
  *   ↑↓←→ / WASD 포커스 이동(위아래는 끝에서 돌고, 좌우는 끝에서 멈춘다) · Tab/Shift+Tab 다음·이전 정거장 ·
@@ -157,8 +159,10 @@ export class Menu {
   private boardCourse: BoardCourse | undefined;
   /** 랭킹 화면을 연 화면(마지막 openLeaderboard) — 줄을 고른 뒤 기록 도전 설정으로 가는 길이 이것으로 갈린다(openChallenge). */
   private boardFrom: MenuScreen = 'main';
-  /** 대기실을 보는 동안 방 연결을 듣는 것을 끊는다. */
+  /** 대기실과 거기서 다녀오는 화면에 있는 동안 방을 듣는 것을 끊는다. */
   private unwatchRoom: (() => void) | undefined;
+  /** 배경에 걸어 둔 친구 방의 트랙과 조건. 방에 있지 않으면 null이다(그때 배경은 저장된 마지막 것 — 레이스 설정 화면이 직접 바꾼다). */
+  private scene: Scene | null = null;
 
   constructor(parent: HTMLElement, save: SaveStore, handlers: MenuHandlers) {
     this.root = h('div', 'mn k-root', parent);
@@ -260,13 +264,27 @@ export class Menu {
   }
 
   /**
-   * 뒤에 깔린 장면의 조건(시간대·날씨)을 뿌리에 적어 둔다 — 메뉴 배경은 마지막으로 고른 조건으로 떠 있다.
+   * 뒤에 깔린 장면의 조건(시간대·날씨)을 뿌리에 적어 둔다 — 메뉴 배경은 마지막으로 고른 조건으로, 친구 방에 있으면 방의 조건으로 떠 있다.
    * 가림막 세기가 이것을 따른다(menu.css: 낮 눈·안개는 짙게, 노을·밤은 옅게).
    */
   private markConditions(): void {
-    const last = this.save.data.last;
-    this.root.dataset.tod = last.timeOfDay;
-    this.root.dataset.weather = last.weather;
+    const { timeOfDay, weather } = this.scene ?? this.save.data.last;
+    this.root.dataset.tod = timeOfDay;
+    this.root.dataset.weather = weather;
+  }
+
+  /** 배경을 친구 방의 설정에 맞추고(방장이 고르는 중이면 고른 것), 방에서 나왔으면 저장된 마지막 것으로 되돌린다. */
+  private showScene(): void {
+    const room = this.on.online?.room;
+    const config = room && setupDeskOf(room).config;
+    const scene = config ? sceneOf(config) : null;
+    if (JSON.stringify(scene) !== JSON.stringify(this.scene)) {
+      this.scene = scene;
+      const { trackId, timeOfDay, weather } = scene ?? this.save.data.last;
+      this.on.previewTrack(trackId);
+      this.on.previewConditions(timeOfDay, weather);
+    }
+    this.markConditions();
   }
 
   /**
@@ -300,14 +318,16 @@ export class Menu {
     const act = HOME.has(screen) ? 'leave' : place && 'act' in place ? place.act : undefined;
     if (act && !was) this.on.online?.room?.[act]();
     // 화면보다 먼저 듣는다: 끝난 방을 대기실이 그리기 전에 옮긴다.
-    if (screen === 'room') this.unwatchRoom = this.on.online?.room?.subscribe(() => this.roomChanged());
+    if (screen === 'room' || (this.ctx.preparing === 'room' && (screen === 'garage' || screen === 'setup'))) {
+      this.unwatchRoom = setupDeskOf(this.on.online!.room!).watch(() => this.roomChanged(screen));
+    }
     // 새 화면은 포커스 없이 그린다: 앞 화면(조용히 다시 그리면 같은 화면의 옛 줄)의 포커스가 새 화면이 처음 거는 안내 줄을 정하지 않게.
     // 포커스는 그린 뒤 reset이 두고(focusin), 화면은 그것을 따라 안내 줄을 고친다 — 포커스를 두지 않으면 안내 줄도 포커스 없는 꼴 그대로다.
     this.focus.clear();
     this.screen = screen;
     this.root.hidden = false;
     this.root.dataset.screen = screen;
-    this.markConditions();
+    this.showScene();
     this.on.stage(screen);
     const view = h('section', `mn-screen mn-screen--${screen}`);
     this.root.insertBefore(view, this.bar.el);
@@ -342,10 +362,11 @@ export class Menu {
     return roomPlace(screen, this.on.online?.room?.view() ?? null, isGuest(this.on));
   }
 
-  /** 대기실을 보는 동안 방이 바뀌었다: 대기실에 있을 수 없게 됐으면 맞는 화면으로 옮긴다. */
-  private roomChanged(): void {
-    const place = this.placeOf('room')!;
-    if (!('open' in place) || place.open !== 'room') this.open('room');
+  /** 대기실이나 거기서 다녀오는 화면을 보는 동안 방이 바뀌었다: 더 있을 수 없게 됐으면 대기실로, 방이 끝났으면 들어가기 화면으로 옮긴다. */
+  private roomChanged(screen: 'room' | 'garage' | 'setup'): void {
+    if (canStay(screen, this.on.online!.room!.view())) return this.showScene();
+    this.history.forget('room'); // 옮긴 화면의 뒤로가 이력의 대기실로 가지 않게
+    this.open('room');
   }
 
   /**
@@ -388,7 +409,7 @@ export class Menu {
         return menu.paintIndex;
       },
       get preparing() {
-        return menu.preparing;
+        return menu.on.online?.room?.view() ? 'room' : menu.preparing;
       },
       get accountIntent() {
         return menu.accountIntent;

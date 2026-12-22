@@ -4,19 +4,9 @@ import { h, svg } from '../../kit/dom';
 import { focusable } from '../../kit/parts';
 import { keycap } from '../../kit/promptBar';
 import { LOBBY_TEXT, type LobbyFocus, type LobbyRow } from '../../online/roomModel';
+import { painter } from './common';
 
 /** 대기실 목록의 줄: [닉네임 · 우승 n번] [차 · 등급 칩] [상태]. 무엇을 쓸지는 LobbyRow가 다 정한다. */
-
-/** 값이 달라졌을 때만 그리는 함수로 만든다: 방의 소식마다 화면을 통째로 다시 그리지 않아 포커스 · 전환 · 읽던 자리가 남는다. */
-export function painter<T>(draw: (value: T) => void): (value: T) => void {
-  let was: string | undefined;
-  return (value) => {
-    const now = JSON.stringify(value);
-    if (now === was) return;
-    was = now;
-    draw(value);
-  };
-}
 
 /** 보이거나 감춘다. 감춘 적이 있으면 다시 나올 때 화면 진입 연출을 되풀이하지 않는다. */
 export function show(el: HTMLElement, on: boolean): void {

@@ -4,7 +4,7 @@ import { TRACKS } from '../../../data/tracks';
 import { CITY_CIRCUIT } from '../../../data/tracks/city';
 import { PROVING_GROUND } from '../../../data/tracks/proving';
 import type { RaceBests } from '../model';
-import { bestLap, distanceCell, findCorners, gridCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, trackMap, weatherEffect } from './setupModel';
+import { bestLap, CAP_CHOICES, capSays, distanceCell, findCorners, gridCell, ROOM_LAP_CHOICES, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, trackMap, weatherEffect } from './setupModel';
 
 const DEG = Math.PI / 180;
 
@@ -255,6 +255,17 @@ describe('distanceCell · gridCell — 랩·상대에서 나오는 값', () => {
     expect(gridCell(7)).toEqual({ k: '출전', v: '8대' });
     expect(gridCell(3)).toEqual({ k: '출전', v: '4대' });
     expect(gridCell(0)).toEqual({ k: '연습 주행', v: '' });
+  });
+});
+
+describe('친구 방의 설정', () => {
+  it('랩은 1에서 5까지, 차 등급은 제한 없음부터', () => {
+    expect(ROOM_LAP_CHOICES.map((c) => c.label)).toEqual(['1랩', '2랩', '3랩', '4랩', '5랩']);
+    expect(CAP_CHOICES.map((c) => c.label)).toEqual(['제한 없음', 'A 이하', 'B만']);
+  });
+
+  it('고른 등급의 결과 한 문장', () => {
+    expect(CAP_CHOICES.map((c) => capSays(c.value))).toEqual(['차는 S, A, B 순으로 빠릅니다.', '가장 빠른 S 등급 차는 고를 수 없습니다.', '모두 B 등급 차로 달립니다.']);
   });
 });
 
