@@ -2,9 +2,10 @@ import { WebSocket } from 'ws';
 import { SURFACE_GRIP, surfaceOf } from '../src/data/challenge';
 import { carById, CARS } from '../src/data/cars';
 import type { Weather } from '../src/data/conditions';
-import { trackById } from '../src/data/tracks';
+import { trackById, TRACKS } from '../src/data/tracks';
 import { httpApi, type Api } from '../src/online/api';
 import { RoomClient, type RoomSocket } from '../src/online/room/client';
+import { LAPS_MAX } from '../src/online/room/parse';
 import { encodePoses, POSE_MAX, type PoseSample } from '../src/online/room/poseCodec';
 import type { RaceView, RoomConfig, RoomView, SeatView } from '../src/online/room/protocol';
 import { raceCapMs, type CarPick } from '../src/online/room/state';
@@ -42,9 +43,13 @@ export async function signIn(page: string, nick: string): Promise<BotAccount> {
   const api = httpApi(`${page}/api`, asBrowser(page));
   let got = await api.login(nick, PASSWORD);
   if (!got.ok && got.error === 'auth') got = await api.signup(nick, PASSWORD);
-  if (!got.ok) throw new Error(`${nick} 로그인 실패: ${[got.error, got.detail, got.retryAfterSec && `${got.retryAfterSec}초 뒤에 다시`].filter(Boolean).join(' · ')}`);
+  if (!got.ok) throw new Error(`${nick}: ${troubleOf(got.error, got.retryAfterSec)}`);
   return { id: got.value.id, nick: got.value.nickname, api };
 }
+
+/** 로그인하거나 방에 들어가지 못한 까닭을 한 줄로. */
+export const troubleOf = (why: string, retryAfterSec = 0): string =>
+  (why === 'limited' ? `횟수 한도에 걸렸다. ${Math.ceil(retryAfterSec / 60)}분 뒤에 다시 해 본다` : `서버가 받지 않았다(${why})`);
 
 /** 브라우저가 스스로 붙이는 것(출처 · 쿠키)을 붙이는 fetch. 사람마다 하나씩 만든다. */
 function asBrowser(page: string): typeof fetch {
@@ -284,7 +289,14 @@ export function aiRun({ trackId, weather, laps }: RoomConfig, carId: string, slo
   return { samples, lapsAt, lapM: track.length };
 }
 
-// ── 스스로 되풀이하기 ──
+// ── 손 도구가 쓰는 것 ──
+
+/** 봇이 지을 방의 설정. 방은 트랙을 모르고 받아 주므로(게임이 고른 값만 온다고 믿는다) 여기서 거른다. */
+export function roomConfig(trackId: string, laps: number): RoomConfig {
+  if (!trackById(trackId)) throw new Error(`없는 트랙이다: ${trackId}(${TRACKS.map((t) => t.id).join(' · ')} 가운데 하나)`);
+  if (!Number.isInteger(laps) || laps < 1 || laps > LAPS_MAX) throw new Error(`랩 수는 1~${LAPS_MAX}다`);
+  return { trackId, laps, timeOfDay: 'day', weather: 'clear', carClass: null };
+}
 
 /** k번째 봇의 차. 방이 등급을 정했으면 그 등급에서 고른다. */
 export function carOf(k: number, carClass: string | null): CarPick {

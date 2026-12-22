@@ -3,6 +3,7 @@
 //   봇은 준비하고, 방장이 출발시키면 트랙을 돌고(AI가 미리 달려 둔 자세), 판이 끝나면 다시 준비한다.
 //   --lobby       대기실에 앉아만 있는다. --mix를 더하면 준비 · 차고 · 불러오는 중 · 끊김을 저마다 돌아가며 보인다.
 //   --code를 빼면 봇이 방장이 되어 방을 만들고 코드를 찍는다. 모두 준비하면 출발시킨다. 이때만 --laps(기본 1) · --track(기본 coast)을 쓴다.
+//   너무 자주 부르면 한도에 걸린다(같은 봇의 로그인 15분에 10번 · 방 만들기 한 시간에 10번). 그만큼 기다리면 풀린다.
 import { resolve } from 'node:path';
 import { runnerImport } from 'vite';
 
@@ -27,13 +28,21 @@ const url = new URL(arg('url', 'http://localhost:5173'));
 if (!['localhost', '127.0.0.1'].includes(url.hostname)) fail(`이 컴퓨터의 개발 서버에만 쓴다: ${url.origin}`); // 배포 DB에 봇 계정을 만들지 않게
 if (code !== undefined && !/^\d{6}$/.test(code)) fail('방 코드는 숫자 여섯 자리다');
 if (!Number.isInteger(n) || n < (code ? 1 : 0) || n > NICKS.length) fail(`--n은 ${NICKS.length}까지다`);
+if (has('mix') && !has('lobby')) fail('--mix는 --lobby와 같이 쓴다');
+if (code !== undefined && (has('laps') || has('track'))) fail('--laps와 --track은 봇이 방을 만들 때만 쓴다. 들어간 방의 설정은 방장이 정한다');
 const page = url.origin;
 
 const root = resolve(import.meta.dirname, '../..');
 const { module } = await runnerImport(resolve(root, 'server/roomBots.ts'), { root, logLevel: 'warn' });
-const { aiRun, carOf, keepRacing, RoomBot, signIn } = module;
+const { aiRun, carOf, keepRacing, RoomBot, roomConfig, signIn, troubleOf } = module;
 
-const config = { trackId: arg('track', 'coast'), laps: Number(arg('laps', '1')), timeOfDay: 'day', weather: 'clear', carClass: null };
+let config;
+try {
+  config = roomConfig(arg('track', 'coast'), Number(arg('laps', '1')));
+} catch (e) {
+  fail(e.message);
+}
+const login = (nick) => signIn(page, nick).catch((e) => fail(e.message));
 const bots = [];
 process.on('SIGINT', async () => {
   for (const bot of bots) bot.leave();
@@ -47,7 +56,7 @@ const seated = (bot) =>
     const look = () => {
       const { link } = bot.client.state();
       if (link.at === 'on') done(bot);
-      if (link.at === 'off') fail(`${bot.account.nick}: 들어가지 못했다(${link.why})`);
+      if (link.at === 'off') fail(`${bot.account.nick}: ${link.why === 'missing' ? '없는 방이다' : troubleOf(link.why, link.retryAfterSec)}`);
     };
     bot.client.subscribe(look);
     look();
@@ -60,15 +69,26 @@ const sit = (account, want, k) =>
 
 let want = { code };
 if (code === undefined) {
-  const boss = await sit(await signIn(page, HOST), { create: true }, 0);
+  const boss = await sit(await login(HOST), { create: true }, 0);
   bots.push(boss);
   want = { code: boss.room.code };
   console.log(`방을 만들었다: ${want.code}`);
 }
-for (let k = 0; k < n; k++) bots.push(await sit(await signIn(page, NICKS[k]), want, k + 1));
+for (let k = 0; k < n; k++) bots.push(await sit(await login(NICKS[k]), want, k + 1));
 console.log(`앉았다: ${bots.map((b) => b.account.nick).join(' · ')}`);
 
+/** 방이 거절한 까닭(protocol.ts의 no). */
+const NO = {
+  unready: '준비하지 않은 사람이 있다',
+  build: '게임 버전이 다른 사람이 있다(모두 새로 고친다)',
+  class: '차가 방의 등급과 다르다',
+  budget: '방 서버의 오늘 한도가 다 찼다',
+  alone: '같이 달릴 사람이 없다',
+};
 for (const bot of bots) {
+  bot.client.on((news) => {
+    if (news.t === 'no') console.log(`${bot.account.nick}: 방이 받지 않았다 — ${NO[news.why] ?? news.why}`);
+  });
   let was = 'on';
   bot.client.subscribe(() => {
     const { at, why } = bot.client.state().link;

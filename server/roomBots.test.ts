@@ -13,7 +13,8 @@ import { memoryDb, type MemoryDb } from './db/memory';
 import { apiMiddleware, DEV_ONLY_ROOM_SECRET, DEV_ONLY_SALT, roomUpgrade } from './devApi';
 import { openDevRooms, type DevRooms } from './devRoom';
 import { handle, MAX_BODY } from './http/handlers';
-import { aiRun, carOf, keepRacing, RoomBot, SAMPLE_TICKS, signIn, type BotAccount, type BotRun, type BotSocket } from './roomBots';
+import { LIMITS } from './limits';
+import { aiRun, carOf, keepRacing, RoomBot, roomConfig, SAMPLE_TICKS, signIn, type BotAccount, type BotRun, type BotSocket } from './roomBots';
 
 /**
  * 봇으로 처음부터 끝까지: 진짜 HTTP 서버 · 처리기 · 소켓 · 방 운전기에 게임이 쓰는 RoomClient를 물려 판을 돌린다. 규칙 하나하나는
@@ -30,6 +31,8 @@ const host = vi.hoisted(() => ({ saves: 0, upgrades: 0, open: 0, heard: 0, pings
 
 vi.mock('../src/online/room/roomHost', async (original) => {
   const real = await original<typeof import('../src/online/room/roomHost')>();
+  /** 열린 소켓을 하나 덜 센다(소켓마다 한 번). 닫기를 부른 때 바로 세야, 닫힌다는 말이 클라이언트로 가는 동안을 조용한 때로 잘못 알지 않는다. */
+  const downs = new WeakMap<object, () => void>();
   class CountedHost extends real.RoomHost {
     constructor(port: RoomPort) {
       super({
@@ -43,10 +46,20 @@ vi.mock('../src/online/room/roomHost', async (original) => {
     override enter(...[sock, arrival]: Parameters<InstanceType<typeof real.RoomHost>['enter']>): void {
       host.upgrades++;
       host.open++;
-      const { send } = sock;
+      let up = true;
+      const down = (): void => {
+        if (up) host.open--;
+        up = false;
+      };
+      downs.set(sock, down);
+      const { send, close } = sock;
       sock.send = (data) => {
         host.said++;
         send(data);
+      };
+      sock.close = (code) => {
+        down();
+        close(code);
       };
       super.enter(sock, arrival);
     }
@@ -56,7 +69,7 @@ vi.mock('../src/online/room/roomHost', async (original) => {
       super.message(sock, data);
     }
     override closed(...[sock]: Parameters<InstanceType<typeof real.RoomHost>['closed']>): void {
-      host.open--;
+      downs.get(sock)!();
       super.closed(sock);
     }
   }
@@ -158,31 +171,33 @@ let page: string;
 /** 시험마다 새로 여는 방 서버. */
 let rooms: DevRooms;
 let accounts: BotAccount[];
-/** 이 시험의 첫 사람. 시험마다 한 칸씩 돌려, 방 만들기 한도(한 시간 10번)를 한 계정이 다 쓰지 않는다. */
-let first = 0;
-const accountOf = (who: number): BotAccount => accounts[(first + who) % accounts.length]!;
 /** 시험이 끝나면 내보낼 봇. */
 const bots: RoomBot[] = [];
 
 beforeAll(async () => {
-  db = await memoryDb();
   const api = apiMiddleware(async () => ({ handle, maxBody: MAX_BODY, deps: { db, ipSalt: DEV_ONLY_SALT, room: rooms.server } }));
   server = createServer((req, res) => api(req, res, () => void res.writeHead(404).end()));
   server.on('upgrade', roomUpgrade(async () => rooms));
   await new Promise<void>((done) => server.listen(0, 'localhost', done));
   openRooms();
   page = `http://localhost:${(server.address() as AddressInfo).port}`;
-  accounts = await Promise.all(['봇하나', '봇둘', '봇셋', '봇넷', '봇다섯', '봇여섯', '봇일곱', '봇여덟'].map((nick) => signIn(page, nick)));
-}, 60_000);
+});
 afterAll(async () => {
-  rooms?.close();
-  server?.closeAllConnections();
+  rooms.close();
+  server.closeAllConnections();
   await new Promise((done) => server.close(done));
-  await db.close();
 });
 
+/** 이 describe만의 새 DB와 봇 여덟. 횟수 한도(한 주소의 입장권은 한 시간 120장, 방 만들기는 한 사람 10번)를 서로 나눠 쓰지 않는다. */
+function freshDb(): void {
+  beforeAll(async () => {
+    db = await memoryDb();
+    accounts = await Promise.all(['봇하나', '봇둘', '봇셋', '봇넷', '봇다섯', '봇여섯', '봇일곱', '봇여덟'].map((nick) => signIn(page, nick)));
+  }, 60_000);
+  afterAll(() => db.close());
+}
+
 beforeEach(() => {
-  first++;
   Object.assign(host, { saves: 0, upgrades: 0, open: 0, heard: 0, pings: 0, said: 0 });
   Object.assign(wire, { sent: 0, got: 0, entering: 0 });
   wires.clear();
@@ -226,7 +241,7 @@ class Player {
   readonly got = new Map<number, number[]>();
 
   constructor(who: number, want: RoomRequest, config: Partial<RoomConfig> = {}) {
-    const account = accountOf(who);
+    const account = accounts[who]!;
     this.id = account.id;
     this.bot = new RoomBot({
       account: { ...account, api: { ...account.api, enterRoom: (...a) => this.enter(() => account.api.enterRoom(...a)) } },
@@ -352,6 +367,8 @@ function expectRelayed(from: Player, to: Player, ms: number): void {
 }
 
 describe('두 판을 끝까지', () => {
+  freshDb();
+
   for (const n of [2, 5, 8]) {
     it(`${n}명 — 같은 순위와 기록을 보고, 둘째 판은 지난 판의 역순으로 서고, 우승 횟수가 맞는다`, async () => {
       const all = await gather(n);
@@ -391,6 +408,8 @@ describe('두 판을 끝까지', () => {
 });
 
 describe('끊김과 다시 잇기', () => {
+  freshDb();
+
   it('달리다 끊겨도 제자리로 돌아오고, 끊긴 사이에 들어온 결승도 남는다', async () => {
     const all = await gather(3);
     const [, shaky, other] = all as [Player, Player, Player];
@@ -432,6 +451,21 @@ describe('끊김과 다시 잇기', () => {
     await away.back();
     await pass(3 * SEC);
     expect([away.link, readyOf(), away.bot.seat!.ready]).toEqual(['on', false, false]);
+  });
+
+  it('방장이 출발을 누르는 순간 끊겨 있던 손님도 돌아와 이어 달린다', async () => {
+    const all = await gather(2);
+    const [boss, guest] = all as [Player, Player];
+    [boss.goal, guest.goal] = [40_000, 35_000];
+    guest.bot.ready();
+    await settle();
+    guest.stall(); // 방은 아직 모른다: 준비한 사람으로 치고 출발시킨다
+    boss.bot.start();
+    await pass(26 * SEC); // 25초 조용하면 스스로 끊긴 것으로 친다
+    expect([guest.link, guest.news.some((n) => n.t === 'go')]).toEqual(['again', false]);
+    await guest.flow();
+    expect([guest.link, guest.race.goAt]).toEqual(['on', boss.race.goAt]);
+    expect(board(await finish(all))).toEqual([[guest.id, 1, 35_000], [boss.id, 2, 40_000]]);
   });
 
   it('새 창으로 들어가 달리는데 옛 창이 뒤늦게 이어져도 새 창이 그대로 달린다', async () => {
@@ -477,6 +511,8 @@ describe('끊김과 다시 잇기', () => {
 });
 
 describe('판을 마치지 못한 사람', () => {
+  freshDb();
+
   it('1등이 들어오고 30초가 지나면 아직 달리는 사람은 「완주 못 함」이다', async () => {
     const all = await gather(3);
     await go(all, [12_000, 100_000, 40_000]);
@@ -500,6 +536,8 @@ describe('판을 마치지 못한 사람', () => {
 });
 
 describe('드나들기', () => {
+  freshDb();
+
   it('달리다 방장이 나가면 대기실에서 다음 사람이 방장이 되어 새 판을 연다', async () => {
     const all = await gather(3);
     const [boss, ...rest] = all as [Player, Player, Player];
@@ -529,7 +567,7 @@ describe('드나들기', () => {
   });
 
   it('없는 코드와, 만들고 아무도 들어가지 않은 방의 코드는 「없는 방」이다', async () => {
-    const made = await accountOf(0).api.enterRoom({ create: true }, accountOf(0).id);
+    const made = await accounts[0]!.api.enterRoom({ create: true }, accounts[0]!.id);
     const { code } = (made as { value: { code: string } }).value;
     const lost = [new Player(1, { code }), new Player(2, { code: String((Number(code) + 1) % 1_000_000).padStart(6, '0') })];
     await settle();
@@ -538,6 +576,8 @@ describe('드나들기', () => {
 });
 
 describe('무료 한도', () => {
+  freshDb();
+
   it('8명이 2랩을 3분 달리는 판은 저장 30번 미만, 요청 450개 이하다', async () => {
     const all = await gather(8);
     const seated = host.saves;
@@ -553,10 +593,24 @@ describe('무료 한도', () => {
 });
 
 describe('봇', () => {
+  freshDb();
+
   it('같은 이름이면 있던 계정을 다시 쓴다', async () => {
     const { id, nick } = accounts[0]!;
     expect(await signIn(page, nick)).toMatchObject({ id, nick });
     expect(await db.query('SELECT 1 FROM players')).toHaveLength(accounts.length);
+  });
+
+  it('로그인 한도에 걸리면 언제 다시 되는지 말한다', async () => {
+    const { nick } = accounts[1]!; // 만들 때 한 번 썼다
+    await Promise.all(Array.from({ length: LIMITS.login.max - 1 }, () => signIn(page, nick)));
+    await expect(signIn(page, nick)).rejects.toThrow(`${nick}: 횟수 한도에 걸렸다. 15분 뒤에 다시 해 본다`);
+  });
+
+  it('방 설정은 게임에 있는 트랙과 랩 수만 받는다', () => {
+    expect(roomConfig('city', 5)).toMatchObject({ trackId: 'city', laps: 5 });
+    expect(() => roomConfig('monaco', 1)).toThrow('없는 트랙이다: monaco(coast · city · proving 가운데 하나)');
+    for (const laps of [0, 6, 1.5, NaN]) expect(() => roomConfig('coast', laps)).toThrow('랩 수는 1~5다');
   });
 
   it('AI가 미리 달린 판은 출발 자리에서 떠나 코스를 다 돌고, 결승 뒤 멈춰 간다', () => {
