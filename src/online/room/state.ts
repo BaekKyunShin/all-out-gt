@@ -78,7 +78,7 @@ export interface RoomCore {
   race: Race | null;
   results: ResultRow[] | null;
   /** 결과를 그만 보일 시각(결과 단계에서만). 판이 끝날 시각은 적지 않고 셈한다(phaseEnd). */
-  phaseEndsAt: number | null;
+  resultsUntil: number | null;
   /** 대기실에서 마지막으로 무언가 한 시각(1분 단위로만 적는다). 빈 방이면 비게 된 시각. */
   idleSince: number;
 }
@@ -129,7 +129,7 @@ export function newRoom(code: string, config: RoomConfig, now: number): Room {
   return {
     core: {
       v: 1, code, createdAt: now, hostId: 0, joins: 0, seats: [], banned: [], left: [], config, ai: [],
-      phase: 'lobby', raceNo: 0, lastOrder: [], race: null, results: null, phaseEndsAt: null, idleSince: now,
+      phase: 'lobby', raceNo: 0, lastOrder: [], race: null, results: null, resultsUntil: null, idleSince: now,
     },
     conns: [],
   };
@@ -166,7 +166,7 @@ function waitsFor(core: RoomCore, { id, ms, out }: Runner): number {
  */
 export function phaseEnd(core: RoomCore): number | null {
   const { phase, race } = core;
-  if (phase !== 'race' || !race) return core.phaseEndsAt;
+  if (phase !== 'race' || !race) return core.resultsUntil;
   // 기록에는 소수가 있지만 알람은 정수 ms로만 맞춘다. 내림하면 제 시각보다 먼저 울려 헛되이 다시 맞추게 된다
   const last = race.goAt + (race.deadlineMs === null ? raceCapMs(core.config.laps) : Math.ceil(race.deadlineMs) + REPORT_MS);
   return Math.min(last, Math.max(...race.runners.map((r) => waitsFor(core, r))));
@@ -184,7 +184,7 @@ export function pickHost({ core, conns }: Room, now: number): number {
 }
 
 /** 방을 닫을 시각(null = 지금 단계에서는 닫지 않는다). 유휴와 수명은 대기실에서만 본다 — 달리는 판과 결과는 끝까지 보인다. */
-export function endsAt({ core, conns }: Room): number | null {
+export function roomClosesAt({ core, conns }: Room): number | null {
   const times: number[] = [];
   if (conns.length === 0) times.push(core.idleSince + EMPTY_MS);
   if (core.phase === 'lobby') times.push(core.idleSince + IDLE_MS, core.createdAt + LIFE_MS);
@@ -194,7 +194,7 @@ export function endsAt({ core, conns }: Room): number | null {
 /** 다음에 방을 깨울 시각(알람은 하나뿐이다). 이미 지났으면 지금, 기다릴 일이 없으면 null. */
 export function nextWake(room: Room, now: number): number | null {
   if (room.core.joins === 0) return null;
-  const times = [endsAt(room), phaseEnd(room.core), ...room.core.seats.map((s) => expiresAt(room.core, s))].filter((at) => at !== null);
+  const times = [roomClosesAt(room), phaseEnd(room.core), ...room.core.seats.map((s) => expiresAt(room.core, s))].filter((at) => at !== null);
   return times.length > 0 ? Math.max(now, Math.min(...times)) : null;
 }
 

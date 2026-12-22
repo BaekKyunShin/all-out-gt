@@ -2,7 +2,7 @@ import { maskChat } from './chatFilter';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { Away, RoomConfig, ServerMsg } from './protocol';
 import { onFinish, onLap, onStart, onStop, passRace, stopRunner } from './race';
-import { endsAt, expiresAt, nextWake, seatOf, viewOf } from './state';
+import { expiresAt, nextWake, roomClosesAt, seatOf, viewOf } from './state';
 import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Seat } from './state';
 import { canSetUp, patch, say, setConn, setRunner, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
 import type { Turn, Who } from './turn';
@@ -116,7 +116,7 @@ const carOf = ({ carId, paint, carClass }: CarPick): CarPick => ({ carId, paint:
 function onJoin(t: Turn, ev: Join): void {
   markLost(t);
   clearLost(t, ev.id);
-  const refused = refusal(t.core, ev);
+  const refused = joinRefusal(t.core, ev);
   if (refused === null) enter(t, ev);
   else shut(t, ev.cid, refused);
   settleHost(t);
@@ -130,7 +130,7 @@ function enter(t: Turn, ev: Join): void {
 }
 
 /** 입장권으로 들어올 수 없는 까닭(닫는 코드). 들어올 수 있으면 null. */
-function refusal(core: RoomCore, ev: Join): number | null {
+function joinRefusal(core: RoomCore, ev: Join): number | null {
   if (core.joins === 0) return ev.create ? null : CLOSE.missing;
   if (core.banned.includes(ev.id)) return CLOSE.kicked;
   const seat = seatOf(core, ev.id);
@@ -239,7 +239,7 @@ function keepTime(t: Turn): void {
 function onWake(t: Turn): void {
   markLost(t);
   keepTime(t);
-  const end = endsAt(t);
+  const end = roomClosesAt(t);
   if (end !== null && t.now >= end) {
     t.over = true;
     return;

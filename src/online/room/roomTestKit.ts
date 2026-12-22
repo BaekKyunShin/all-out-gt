@@ -86,8 +86,8 @@ export const wakes = (fx: Effect[]) => fx.filter((x) => x.x === 'wake').map((x) 
 
 export const LEAVE: RoomMsg = { t: 'leave' };
 /** 결과 단계의 방(T0부터 8초). */
-export const showing = (ids: number[], core: Partial<RoomCore> = {}, conns?: Conn[]): Room => 
-  roomOf(ids, { phase: 'results', raceNo: 1, race: raceOf(ids), results: [], phaseEndsAt: T0 + RESULTS_MS, ...core }, conns);
+export const showing = (ids: number[], core: Partial<RoomCore> = {}, conns?: Conn[]): Room =>
+  roomOf(ids, { phase: 'results', raceNo: 1, race: raceOf(ids), results: [], resultsUntil: T0 + RESULTS_MS, ...core }, conns);
 export const ON: RoomMsg = { t: 'ready', on: true };
 export const CAR: Extract<RoomMsg, { t: 'car' }> = { t: 'car', carId: 'car-b', paint: 0x2366c4, carClass: 'A' };
 export const setTo = (more: Partial<RoomConfig>): RoomMsg => ({ t: 'config', config: { ...CONFIG, ...more } });

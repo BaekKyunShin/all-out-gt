@@ -30,7 +30,7 @@ type No = Extract<ServerMsg, { t: 'no' }>['why'];
 export function onStart(t: Turn, who: Who, ev: Start): void {
   if (!canSetUp(t, who)) return;
   const going = t.conns.filter((c) => c.ready || c.id === who.seat.id);
-  const why = refusal(t, going, ev);
+  const why = startRefusal(t, going, ev);
   if (why !== null) return say(t, who.conn.cid, { t: 'no', why });
   const { core } = t;
   const runners = gridOrder(core).filter((id) => going.some((c) => c.id === id)).map((id): Runner => {
@@ -48,7 +48,7 @@ export function onStart(t: Turn, who: Who, ev: Start): void {
 }
 
 /** 출발할 수 없는 까닭. 방장이 바로 풀 수 있는 것부터 본다. */
-function refusal({ core, conns }: Turn, going: Conn[], { without, barred }: Start): No | null {
+function startRefusal({ core, conns }: Turn, going: Conn[], { without, barred }: Start): No | null {
   // 방장이 본 적 없는 사람을 빼고 출발하지 않게, 그사이 누가 들어오거나 준비를 풀었으면 다시 묻는다
   const waiting = conns.filter((c) => !going.includes(c));
   if (new Set(without).size !== waiting.length || !waiting.every((c) => without.includes(c.id))) return 'unready';
@@ -117,7 +117,7 @@ export function passRace(t: Turn): boolean {
   if (t.core.phase !== 'results' || !due()) return false;
   // 빈 방이면 idleSince는 비게 된 시각이다 — 새로 적으면 빈 방 10분이 늘어난다
   const idleSince = t.conns.length > 0 ? t.now : t.core.idleSince;
-  t.core = { ...t.core, phase: 'lobby', race: null, results: null, phaseEndsAt: null, idleSince };
+  t.core = { ...t.core, phase: 'lobby', race: null, results: null, resultsUntil: null, idleSince };
   return true;
 }
 
@@ -134,7 +134,7 @@ function closeRace(t: Turn, race: Race): void {
   const runners = race.runners.map((r) => (r.ms === null ? { ...r, out: true } : r));
   t.core = {
     ...t.core, phase: 'results', race: { ...race, runners }, results, lastOrder: results.map((r) => r.id),
-    phaseEndsAt: t.now + (t.conns.length > 0 ? RESULTS_MS : 0),
+    resultsUntil: t.now + (t.conns.length > 0 ? RESULTS_MS : 0),
   };
 }
 

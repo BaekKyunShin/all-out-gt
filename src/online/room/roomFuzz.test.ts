@@ -75,19 +75,19 @@ function checkRoom({ core, conns }: Room): void {
     must(!c.ready || (c.id !== core.hostId && c.away !== 'garage' && (config.carClass ?? seat.carClass) === seat.carClass), '준비할 수 없는 사람이 준비했다');
   }
   if (phase === 'lobby') {
-    must(race === null && results === null && core.phaseEndsAt === null, '대기실에 지난 판이 남았다');
+    must(race === null && results === null && core.resultsUntil === null, '대기실에 지난 판이 남았다');
     must(conns.length === 0 || ids.includes(core.hostId), '대기실의 방장이 자리에 없다');
     return;
   }
   must(race !== null && !twice(race.runners.map((r) => r.id)), '달리는 명단이 없거나 겹친다');
   must(race.runners.every((r) => r.laps <= config.laps && !(r.out && r.ms !== null)), '랩이 넘치거나, 결승한 사람이 멈췄다');
   if (phase === 'race') {
-    must(results === null && core.phaseEndsAt === null, '달리는 중인데 결과가 있다');
+    must(results === null && core.resultsUntil === null, '달리는 중인데 결과가 있다');
     must(race.runners.some(running), '모두 끝난 판이 끝나지 않았다');
     must(race.runners.every((r) => !running(r) || ids.includes(r.id)), '자리에 없는 사람이 달리고 있다');
     return;
   }
-  must(results !== null && core.phaseEndsAt !== null, '결과 단계에 결과가 없다');
+  must(results !== null && core.resultsUntil !== null, '결과 단계에 결과가 없다');
   must(!race.runners.some(running), '결과가 나왔는데 달리는 사람이 있다');
   must(results.length === race.runners.length && race.runners.every((r) => results.some((v) => v.id === r.id && v.ms === r.ms)), '결과가 달린 명단과 다르다');
   must(results.every((v, i) => i === 0 || (results[i - 1]!.ms ?? Infinity) <= (v.ms ?? Infinity)), '결과가 기록 순이 아니다');
