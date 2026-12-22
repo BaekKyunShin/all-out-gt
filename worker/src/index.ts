@@ -1,7 +1,9 @@
 import { type Address, readAddress } from '../../src/online/room/address';
+import { CLOSE } from '../../src/online/room/protocol';
 import { BUDGET, type HostSocket, RoomHost } from '../../src/online/room/roomHost';
 import { openTicket } from '../../src/online/room/ticket';
 import { budgetOf, type Env, secretsOf } from './env';
+import { REFUSED } from './room';
 
 export { Budget } from './budget';
 export { Room } from './room';
@@ -30,10 +32,14 @@ const ROUTES: Readonly<Record<string, (call: Call) => Promise<Response>>> = {
   /** 소켓을 연다(joinUrl · resumeUrl). */
   async '/ws'({ request, query, env, secrets }) {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return reply(426);
-    if (!env.ALLOWED_ORIGINS.split(',').includes(request.headers.get('Origin') ?? '')) return reply(403);
+    const origin = request.headers.get('Origin');
+    if (!origin || !env.ALLOWED_ORIGINS.split(',').some((o) => o.trim() === origin)) return reply(403);
     const to = await readAddress(query, secrets, Date.now());
     if (!to) return reply(400);
-    return isHopeless(to) ? turnAway(to) : env.ROOM.getByName(to.code).fetch(request);
+    if (isHopeless(to)) return shut(whyNot(to));
+    const res = await env.ROOM.getByName(to.code).fetch(request);
+    const refused = res.headers.get(REFUSED);
+    return refused === null ? res : shut(Number(refused));
   },
 
   /** 방이 아직 있나. 게임 서버가 peek 입장권으로 묻는다(Origin 머리글은 없다). */
@@ -56,16 +62,20 @@ const reply = (status: number): Response => new Response(null, { status });
 const isHopeless = ({ code, arrival: { pass, hello } }: Address): boolean =>
   code === '' || typeof hello !== 'object' || (pass !== undefined && 'use' in pass && pass.use === 'peek');
 
-/**
- * 소켓을 받은 뒤 까닭을 말하며 닫는다: 업그레이드 전에 끊으면 브라우저는 인터넷이 끊긴 줄 알고 되풀이한다. 무슨 까닭인지는 방과 같은 운전기가
- * 고른다 — 저장소 없는 방에 앉힌다.
- */
-function turnAway({ arrival }: Address): Response {
-  const { 0: client, 1: server } = new WebSocketPair();
-  server.accept();
-  const sock: HostSocket = { attachment: null, pingedAt: null, send: () => {}, close: (code) => server.close(code) };
+/** 까닭(닫는 코드)은 방과 같은 운전기가 고른다: 저장소 없는 방에 앉혀 본다. */
+function whyNot({ arrival }: Address): number {
+  let why: number = CLOSE.auth;
+  const sock: HostSocket = { attachment: null, pingedAt: null, send() {}, close: (code) => void (why = code) };
   new RoomHost({
     load: () => null, save() {}, wipe() {}, wake() {}, sockets: () => [], now: () => Date.now(), seed: () => 0, budget: () => BUDGET.open,
   }).enter(sock, arrival);
+  return why;
+}
+
+/** 소켓을 받은 뒤 까닭을 말하며 닫는다: 업그레이드 전에 끊으면 브라우저는 인터넷이 끊긴 줄 알고 되풀이한다. */
+function shut(code: number): Response {
+  const { 0: client, 1: server } = new WebSocketPair();
+  server.accept();
+  server.close(code);
   return new Response(null, { status: 101, webSocket: client });
 }

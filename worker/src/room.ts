@@ -2,9 +2,12 @@ import { DurableObject } from 'cloudflare:workers';
 import { readAddress } from '../../src/online/room/address';
 import { CLOSE, PING, PONG } from '../../src/online/room/protocol';
 import { BUDGET, type HostSocket, RoomHost } from '../../src/online/room/roomHost';
-import type { RoomCore } from '../../src/online/room/state';
+import type { Conn, RoomCore } from '../../src/online/room/state';
 import { Tally, type TallyState } from './budget';
 import { budgetOf, type Env, secretsOf } from './env';
+
+/** 앉히지 못한 손님에게 말할 닫는 코드를 앞단에 돌려주는 머리글. */
+export const REFUSED = 'X-Room-Refused';
 
 /** 저장소의 단 한 칸. 셈을 방과 함께 적어 저장 줄을 더 쓰지 않는다. */
 interface Kept { core: RoomCore; tally: TallyState }
@@ -26,7 +29,7 @@ export class Room extends DurableObject<Env> {
   readonly tally: Tally;
   readonly host: RoomHost;
   /** 운전기는 누구의 말인지 객체로 찾는다 → 같은 소켓에는 늘 같은 것을 준다. */
-  private readonly socks = new WeakMap<WebSocket, HostSocket>();
+  private readonly socks = new WeakMap<WebSocket, Sock>();
   private phase: RoomCore['phase'] | null = null;
   /** 저장이 던졌다: 다시 될 때까지 새로 들이지 않고, 있던 판만 메모리로 끝낸다. */
   private stuck = false;
@@ -57,7 +60,7 @@ export class Room extends DurableObject<Env> {
     });
   }
 
-  /** 앞단(index.ts)이 거른 소켓 하나를 받아 앉힌다. */
+  /** 앞단(index.ts)이 거른 손님 하나를 앉힌다. */
   override async fetch(request: Request): Promise<Response> {
     const to = await readAddress(new URL(request.url).searchParams, secretsOf(this.env) ?? [], Date.now());
     if (!to) return new Response(null, { status: 400 });
@@ -67,8 +70,10 @@ export class Room extends DurableObject<Env> {
       if (!this.tally.heard) await within(told, ASK_MS);
     }
     const { 0: client, 1: server } = new WebSocketPair();
-    this.ctx.acceptWebSocket(server);
-    this.guard([server], () => this.host.enter(this.sock(server), to.arrival));
+    const sock = new Sock(server, this.ctx, false);
+    this.socks.set(server, sock);
+    this.guard([server], () => this.host.enter(sock, to.arrival));
+    if (sock.refused !== null) return new Response(null, { status: 403, headers: { [REFUSED]: `${sock.refused}` } });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -108,11 +113,11 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
-   * 던지면 바뀐 방이 통째로 버려지므로 여기서 붙잡는다. 단계가 바뀔 때 예산에 알린다 — 적기 전에 꺼내야, 자고 일어나 같은 것을 또 알리지 않는다.
+   * 던지면 바뀐 방이 통째로 버려지므로 여기서 붙잡는다. 출발할 때와 판이 끝날 때 예산에 알린다 — 적기 전에 꺼내야, 자고 일어나 같은 것을 또 알리지 않는다.
    */
   private save(core: RoomCore): void {
     this.tally.spend(0, SAVE_ROWS);
-    const turned = this.phase === 'race' || core.phase === 'race' ? this.phase !== core.phase : false;
+    const turned = (this.phase === 'race') !== (core.phase === 'race');
     this.phase = core.phase;
     if (turned || this.tally.due) void this.report();
     try {
@@ -145,9 +150,9 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  private sock(ws: WebSocket): HostSocket {
+  private sock(ws: WebSocket): Sock {
     let sock = this.socks.get(ws);
-    if (!sock) this.socks.set(ws, (sock = adapt(ws, this.ctx)));
+    if (!sock) this.socks.set(ws, (sock = new Sock(ws, this.ctx, true)));
     return sock;
   }
 
@@ -157,24 +162,49 @@ export class Room extends DurableObject<Env> {
       job();
     } catch (e) {
       complain(e);
-      for (const ws of blamed) ws.close(CLOSE.retry);
+      for (const ws of blamed) this.sock(ws).close(CLOSE.retry);
     }
   }
 }
 
-const adapt = (ws: WebSocket, ctx: DurableObjectState): HostSocket => ({
-  send: (data) => ws.send(data),
-  close: (code) => ws.close(code),
-  get pingedAt() {
-    return ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? null;
-  },
+/**
+ * 운전기에 끼우는 소켓. 새 손님의 것은 앉을 때(첨부를 받을 때) 비로소 받는다: 방에 한마디도 하지 않은 휴면 소켓은 닫아도 방이 쉴 때까지
+ * (10초, 바쁜 방이면 더 오래) 끊기지 않아 브라우저가 까닭을 늦게 안다. 그래서 거절은 코드만 적어 두고 앞단이 닫는다.
+ */
+class Sock implements HostSocket {
+  refused: number | null = null;
+  private readonly ws: WebSocket;
+  private readonly ctx: DurableObjectState;
+  private taken: boolean;
+
+  constructor(ws: WebSocket, ctx: DurableObjectState, taken: boolean) {
+    this.ws = ws;
+    this.ctx = ctx;
+    this.taken = taken;
+  }
+
+  send(data: string | Uint8Array<ArrayBuffer>): void {
+    this.ws.send(data);
+  }
+  close(code: number): void {
+    if (this.taken) this.ws.close(code);
+    else this.refused = code;
+  }
+  get pingedAt(): number | null {
+    return this.ctx.getWebSocketAutoResponseTimestamp(this.ws)?.getTime() ?? null;
+  }
   get attachment(): unknown {
-    return ws.deserializeAttachment();
-  },
-  set attachment(conn) {
-    ws.serializeAttachment(conn);
-  },
-});
+    return this.taken ? this.ws.deserializeAttachment() : null;
+  }
+  set attachment(conn: Conn | null) {
+    if (!this.taken) {
+      if (conn === null) return;
+      this.ctx.acceptWebSocket(this.ws);
+      this.taken = true;
+    }
+    this.ws.serializeAttachment(conn);
+  }
+}
 
 const complain = (e: unknown): void => console.error('[room]', e);
 

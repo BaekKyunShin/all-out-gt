@@ -205,6 +205,23 @@ describe('거절', () => {
     expect(await peek()).toBe(410);
   });
 
+  it('방이 거절한 소켓은 방 객체가 받지 않고 앞단이 닫는다(받자마자 닫은 휴면 소켓은 10초 뒤에야 끊긴다)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const taken = await inRoom((state) => vi.spyOn(Object.getPrototypeOf(state) as DurableObjectState, 'acceptWebSocket'));
+    const why = async (query: Record<string, string>) => (await Guest.dial(query)).gone();
+    expect(await why({ ticket: await ticket(1, code) })).toBe(CLOSE.missing);
+    expect(taken).not.toHaveBeenCalled();
+    for (let id = 1; id <= 8; id++) await Guest.enter(id, code, id === 1 ? 'create' : 'join');
+    expect(taken).toHaveBeenCalledTimes(8);
+    expect(await why({ ticket: await ticket(9, code) })).toBe(CLOSE.full);
+    await runInDurableObject(roomAt(code), (room) => {
+      vi.spyOn(room.host, 'enter').mockImplementationOnce(() => { throw new Error('버그'); });
+    });
+    expect(await why({ ticket: await ticket(8, code) })).toBe(CLOSE.retry);
+    expect(taken).toHaveBeenCalledTimes(8);
+    expect(log).toHaveBeenCalledOnce();
+  });
+
   it('꼴이 아닌 주소는 업그레이드 전에 400', async () => {
     expect((await knock({ code, resume: 'x', hello })).status).toBe(400);
     expect((await knock({ hello })).status).toBe(400);

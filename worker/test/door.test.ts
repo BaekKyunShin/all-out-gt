@@ -15,8 +15,8 @@ afterEach(() => {
 });
 
 const OLD = 'test-only-old-room-secret-0123456789abc';
-const call = (path: string, query: Record<string, string>, more: Partial<Env> = {}): Promise<Response> =>
-  door.fetch(new Request(`https://room.example${path}?${new URLSearchParams(query)}`, { headers: { Upgrade: 'websocket', Origin: PAGE } }) as never, { ...env, ...more });
+const call = (path: string, query: Record<string, string>, more: Partial<Env> = {}, headers: Record<string, string> = { Origin: PAGE }): Promise<Response> =>
+  door.fetch(new Request(`https://room.example${path}?${new URLSearchParams(query)}`, { headers: { Upgrade: 'websocket', ...headers } }) as never, { ...env, ...more });
 
 it('비밀값이 없거나 짧거나 빈칸이 딸려 왔으면 열지 않는다(값은 찍지 않는다)', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -27,6 +27,17 @@ it('비밀값이 없거나 짧거나 빈칸이 딸려 왔으면 열지 않는다
     expect((await call('/status', {}, more)).status).toBe(503);
   }
   expect(JSON.stringify(log.mock.calls)).not.toContain(SECRET);
+});
+
+it('허용 출처가 비었거나 쉼표 · 빈칸이 남아 있어도 출처 없는 요청은 받지 않는다', async () => {
+  const query = { ticket: await ticket(1, newCode(), 'create'), hello };
+  for (const ALLOWED_ORIGINS of ['', ',', `${PAGE},`]) {
+    expect((await call('/ws', query, { ALLOWED_ORIGINS }, {})).status, ALLOWED_ORIGINS).toBe(403);
+    expect((await call('/ws', query, { ALLOWED_ORIGINS }, { Origin: '' })).status, ALLOWED_ORIGINS).toBe(403);
+  }
+  const res = await call('/ws', query, { ALLOWED_ORIGINS: `https://other.example, ${PAGE} ` });
+  expect(res.status).toBe(101);
+  res.webSocket!.accept();
 });
 
 it('비밀값을 바꾸는 동안은 옛 값으로 서명한 것도 받는다', async () => {
