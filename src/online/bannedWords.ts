@@ -1,16 +1,18 @@
 /**
  * 닉네임 금칙어(설계 3-6): 직접 고른 목록이다 — 외부 목록을 가져오지 않아 라이선스·출처 표기 걱정이 없다.
- * 비교는 nickname.ts가 한다: 소문자 NFC로 바꾸고, `-` `_`를 뺀 꼴·숫자를 글자로 읽은 꼴(5 → s, 1 → i·l …)·숫자를 뺀 꼴·
+ * 친구 방의 채팅 가리기(room/chatFilter.ts)도 예약어를 뺀 욕설(CURSE_*)을 같이 쓴다.
+ * 닉네임의 비교는 nickname.ts가 한다: 소문자 NFC로 바꾸고, `-` `_`를 뺀 꼴·숫자를 글자로 읽은 꼴(5 → s, 1 → i·l …)·숫자를 뺀 꼴·
  * 한글에 붙은 숫자를 한국어로 읽은 꼴(시8 → 시팔)·같은 글자를 셋 이상 늘여 쓴 것을 줄인 꼴로도 본다.
  * 항목은 모두 소문자 한글·영문만 쓴다(nickname.test.ts가 지킨다).
  *
- * 어느 목록에 둘지: 보통 막으려면 BANNED_LONG(부분 일치)에 두고, 그 낱말을 품은 보통 낱말을 ALLOWED_PARTS·ALLOWED_TAILS에 더한다.
- * 보통 낱말·이름 속에 너무 흔해 하나하나 봐줄 수 없으면 BANNED_TOKENS(낱말 전체일 때만 — ass·tit·anal 등)에 둔다.
+ * 어느 목록에 둘지: 보통 막으려면 CURSE_LONG(부분 일치)에 두고, 그 낱말을 품은 보통 낱말을 ALLOWED_PARTS·ALLOWED_TAILS에 더한다.
+ * 보통 낱말·이름 속에 너무 흔해 하나하나 봐줄 수 없으면 CURSE_TOKENS(낱말 전체일 때만 — ass·tit·anal 등)에 둔다.
+ * 욕설이 아니라 운영자·게임 사칭을 막는 말은 RESERVED_LONG·RESERVED_TOKENS에 둔다(채팅에서는 보통 말이다 — 「공식 기록」「시스템」).
  * 낱말마다의 판단은 nickname.test.ts에 예로 남긴다.
  */
 
-/** 이름 어디에 들어 있어도 막는다(부분 일치). */
-export const BANNED_LONG: readonly string[] = [
+/** 어디에 들어 있어도 욕설이다(부분 일치). */
+export const CURSE_LONG: readonly string[] = [
   // ── 한국어 욕설
   '시발', '씨발', '씨빨', '시빨', '씨팔', '시팔', '쓰발', '쉬발', '쒸발', '씨이발', '시이발', '씨벌', '씨부랄', '시부랄', '시부럴',
   '씹', '좆', '좃', '조옷', '존나', '십팔놈', '십팔년',
@@ -31,22 +33,33 @@ export const BANNED_LONG: readonly string[] = [
   // 겹친 낱말: 짧은 금칙어(ass·cum)를 품었거나, 봐주는 낱말에 덧붙여 비켜 가지 못하게(peacock + cocksuck)
   'asshole', 'asshat', 'asswipe', 'jackass', 'cumshot', 'cumdump', 'bullshit', 'shithead', 'shitface', 'dickhead', 'dickface',
   'dicksuck', 'cocksuck', 'bigdick', 'bigcock',
-  // ── 예약어(운영자·게임 사칭)
+];
+
+/** 예약어(운영자·게임 사칭): 부분 일치. */
+const RESERVED_LONG: readonly string[] = [
   'admin', 'moderator', 'official', 'alloutgt', '운영자', '관리자', '운영진', '운영팀', '개발자', '개발팀', '어드민', '공식', '시스템', '올아웃',
 ];
 
+/** 이름 어디에 들어 있어도 막는다(부분 일치). */
+export const BANNED_LONG: readonly string[] = [...CURSE_LONG, ...RESERVED_LONG];
+
 /**
- * 낱말 전체일 때만 막는다: 이름 전체(기호·숫자를 뺀 꼴 포함)나 조각 하나가 이것과 같을 때. 조각은 `-` `_` · 숫자 · 한글↔영문 ·
+ * 낱말 전체일 때만 욕설이다: 이름 전체(기호·숫자를 뺀 꼴 포함)나 조각 하나가 이것과 같을 때. 조각은 `-` `_` · 숫자 · 한글↔영문 ·
  * 소문자→대문자(BigAss) 경계에서 나눈다. 보통 낱말 속에 너무 흔한 것들 — ass(classic·assassin·bass)·tit(title)·anal(analog)·
  * cum(document)·twat(hotwater)·rapist(therapist)·allout(fallout)·fuk(fukushima)·시바(시바견)·씨바(아저씨바보)·니거(니거야)·
  * 메갈(메갈로돈)·짱개(짱개구리)·나치(하나치킨).
  */
-export const BANNED_TOKENS: readonly string[] = [
+export const CURSE_TOKENS: readonly string[] = [
   'ass', 'fag', 'fck', 'fuk', 'fuq', 'cum', 'tit', 'tits', 'boob', 'boobs', 'anal', 'anus', 'rapist', 'twat', 'wank', 'milf', 'xxx',
   'kys', 'stfu', 'coon', 'spic', 'jap', 'nig', 'kike', 'gook', 'chink',
-  'gm', 'allout',
   '시바', '씨바', '니거', '메갈', '짱개', '짱깨', '니미', '나치',
 ];
+
+/** 예약어: 낱말 전체일 때만. */
+const RESERVED_TOKENS: readonly string[] = ['gm', 'allout'];
+
+/** 이름에서 낱말 전체일 때만 막는다. */
+export const BANNED_TOKENS: readonly string[] = [...CURSE_TOKENS, ...RESERVED_TOKENS];
 
 /**
  * 부분 일치 금칙어를 품은 보통 낱말: 금칙어가 이 낱말 안에 통째로 들어 있을 때만 봐준다(같은 이름의 다른 자리에 있거나 걸쳐 있는
