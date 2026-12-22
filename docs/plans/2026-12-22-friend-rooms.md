@@ -6,6 +6,7 @@
 > - **0.2 반투명한 차 7대 — 끝**(`01a7c35`, `node scripts/room/ghost-cost.mjs`). M4 Pro · 낮음 품질 1280×720에서 7대 +3.7~4.3ms(프레임 하나 직렬 5.7~6.4ms)로 추측으로 적은 3ms를 넘었다. 지금 레이스의 AI 7대(+4.4~5.8ms)보다는 가볍다 → **합격 기준을 「낮음 품질에서 AI 7대보다 무겁지 않을 것」으로 바꾼다**. 높음 품질에서는 AI보다 0.5~0.8ms 무겁다. 비용은 픽셀이 아니라 삼각형이다(해상도를 1/4로 줄여도 같다. 깊이 · 색 두 번 그려 7대가 약 190만 개) → 더 줄여야 하면 먼 차의 삼각형을 줄인다. 셰이더 프로그램은 한 대 30 · 일곱 대 31로 같이 쓴다.
 > - **0.3 브라우저 — 크로미움까지 끝**(`node scripts/room/hidden-tab.mjs`). 가린 탭: rAF는 멈춤 · `setInterval`은 1초에 한 번 · 전용 Web Worker 타이머는 약 0.14초(0.1초로 부탁) → 3.10의 방법(Worker 타이머)이 된다. 5분 넘게 가린 때의 더 센 제한은 재현하지 못했고(유예를 줄이는 옵션이 듣지 않았다), 사파리 · 파이어폭스는 재지 않았다 → 5.5 수동 점검표에서 본다. 전체 화면의 Esc: 사파리 · 파이어폭스에서는 첫 Esc가 전체 화면만 끄고 뒤따른 Esc는 지금 규칙이 삼킨다(코드로 확인) — 방에서는 `browserexit`에 멈추지 않기만 하면 된다. 메인 메뉴 여섯 항목은 1920 · 1280 · 1024 모두 들어간다(일시정지 화면은 바닥 정렬이 같아 그대로, `pause.css` 주석의 「다섯」만 고친다).
 > - **0.1 메아리 방 — 끝**(`scripts/room/echo-bench.mjs`, 사용자 집 KT 회선, 소켓 8개 · 10Hz). **무료 `workers.dev` 주소는 한국에서 미국(LAX)으로 돌아간다**: 보낸 자세가 친구에게 닿기까지 중앙값 259ms · 95% 332ms. 같은 Worker 앞에 **Pages 문**(`worker/pages-echo/` — 받은 요청을 서비스 바인딩으로 넘기기만)을 두고 `pages.dev` 주소로 들어가면 서울(ICN)로 닿는다: **중앙값 11ms · 95% 79ms · 99% 96ms · 최대 122ms**. 두 길 모두 빠진 묶음 0 · 순서 뒤바뀜 0 · 15~20초 쉰 뒤 휴면했다가 깸(깨는 값 14ms). → **방 주소는 Pages 문으로 한다**(1.12 · 5.7에 반영). 방 객체는 첫 연결이 서울이면 여섯 번 모두 서울에 생겼다(LAX로 들어오면 서울 · 도쿄 · 오사카가 섞였다). 재지 않은 것: SKB · LG U+ · 휴대폰 회선 · PC방 → 친구와 달려 볼 때 본다. 가입에 카드는 필요 없었다.
+> - **1.1 뒤에 정한 것**(본문보다 우선): ① `RoomView`에 다음 판의 출발 자리 차례 `grid: number[]`를 싣는다 — 대기실 장면이 곧 출발 자리라 모두의 화면이 같아야 한다. ② 자세를 중계할 때 앞에 붙이는 한 바이트는 선수 번호가 아니라 **`race.runners`의 순번**이다(선수 번호는 255를 넘는다). ③ 달린 거리는 출발선 뒤에서 음수라 `lap` · `stop`은 −1,000m부터 받는다. ④ `config`는 대기실 단계에서만 받는다(`RaceView`에 설정이 없다). ⑤ 개발용 서버(1.9)는 `'p'`를 규칙에 넘기지 않고 바로 `'q'`로 답한다(배포에서는 자동 응답이 한다). ⑥ 채팅은 60자를 넘으면 자른다(막지 않는다 — 설계 2-2).
 
 **Goal:** 아는 친구 2~8명이 링크나 숫자 코드로 한 방에 모여, 같은 트랙을 같은 순간에 출발해 서로의 반투명한 차와 순위를 겨루고 방으로 돌아와 다시 달린다.
 
@@ -52,7 +53,7 @@
 | 루트의 새 의존성 | `ws` 8.22.0 · `@types/ws` 8.18.2(devDependencies) | 이미 vitest·happy-dom이 끌어와 깔려 있는 바로 그 버전이다. `npm install --package-lock-only --ignore-scripts`로 잠금 파일만 고친다 |
 | Worker 시험 도구 | `@cloudflare/vitest-plugin`(1.13 — vitest 4.1·5 지원). `vitest-pool-workers`는 vitest 4 전용이라 쓰지 않는다 | npm peerDependencies 확인(2026-12-22). 휴면 시험은 `evictDurableObject(stub)` |
 | 방 규칙의 꼴 | `step(room, event, now) → { room, effects }`. `room = { core(저장), conns(소켓 첨부) }`, 효과는 `send`·`close`·`wake(시각)` 셋 | 설계 4-3. 저장·타이머·소켓을 규칙이 모른다 |
-| 방이 아는 것 | 트랙·차·날씨·등급은 24자 이하 글자, 자세는 256B 이하 바이트. 뜻은 모른다 | 게임을 배포해도 Worker를 건드리지 않는다 |
+| 방이 아는 것 | 트랙·날씨·등급은 24자, 차는 32자 이하 글자(가장 긴 차 id가 28자다), 자세는 256B 이하 바이트. 뜻은 모른다 | 게임을 배포해도 Worker를 건드리지 않는다 |
 | 버전 | 소켓을 열 때 `v`(전송 규칙 `ROOM_PROTOCOL`)와 `build`(`SIM_VERSION`.`ROOM_RULES`). `v`가 다르면 닫고(새로 고침 안내), `build`가 섞이면 출발만 막는다 | 설계 2-6 |
 | 입장권 전달 | 소켓 주소 `?ticket=`. Worker가 서명·Origin을 먼저 보고 틀리면 방 객체를 깨우지 않는다 | 60초짜리이고 방은 자리마다 더 새 `iat`만 받는다. 무작정 두드리는 요청이 방의 몫을 덜 쓴다 |
 | 방 주소 | 입장권 답에 `url`을 싣는다(Vercel 환경 변수 `ROOM_URL` = Pages 문의 `wss://….pages.dev`, 개발은 같은 서버의 `/room-ws`) | 주소를 바꾸거나 끌 때 게임을 다시 빌드하지 않는다. `ROOM_OFF=1`이면 입장권을 주지 않는다 |
@@ -83,6 +84,7 @@ export type ClientMsg =
   | { t: 'car'; carId: string; paint: number | null; carClass: string }
   | { t: 'ready'; on: boolean }
   | { t: 'away'; what: Away; pct?: number }
+  | { t: 'visible'; on: boolean }                  // 방을 보고 있는지(방장 승계에 쓴다)
   | { t: 'chat'; text: string }
   | { t: 'config'; config: RoomConfig }            // 방장
   | { t: 'ai'; add: true } | { t: 'ai'; remove: number } // 방장
@@ -97,7 +99,7 @@ export type ClientMsg =
 /** 방 → 브라우저. */
 export type ServerMsg =
   | { t: 'welcome'; you: number; resume: string; now: number; room: RoomView }
-  | { t: 'room'; room: RoomView }                  // 바뀔 때마다 통째로(8명 1KB 안팎)
+  | { t: 'room'; room: RoomView }                  // 바뀔 때마다 통째로(8명 2~3KB, 나가는 것은 무료)
   | { t: 'go'; race: RaceView; now: number }
   | { t: 'chat'; id: number | null; nick: string; text: string }
   | { t: 'finish'; id: number; ms: number; deadlineMs: number }
