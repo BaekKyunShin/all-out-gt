@@ -354,9 +354,55 @@ test('휴대폰에서 연 초대 링크의 방이 닫혔거나 코드가 틀렸�
   await page.goto('/?room=482913');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('친구가 레이스에 초대했습니다');
   await page.getByRole('button', { name: '초대 링크 복사' }).tap();
-  await expect(page.getByRole('status')).toContainText('복사하지 못했습니다. 링크를 길게 눌러 주세요.');
+  await expect(page.getByRole('status')).toContainText(/복사하지 못했습니다\.\s*링크를 길게 눌러 복사해 주세요\./);
   await expect(page.locator('.invite__link')).toHaveText(`${ORIGIN}/?room=482913`);
   await expect(page.getByRole('button')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('게임 주소의 초대(PC 주소창의 /play/?room=)도 휴대폰에서는 게임을 그리지 않고 같은 안내로 간다. 초대가 아니면 그대로 게임이다 @smoke', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  const errors = watchErrors(page);
+  const api = apiCalls(page);
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  await page.addInitScript(() => {
+    // 프레임마다 게임 로딩 화면이 보였는지 적는다(페이지가 바뀌어도 남게 저장소에)
+    const look = (): void => {
+      const boot = document.querySelector('#boot');
+      if (boot && getComputedStyle(boot).visibility === 'visible') sessionStorage.setItem('boot', '1');
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto('/play/?fullscreen=1&room=482913');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kyun 님이 레이스에 초대했습니다');
+  expect(page.url()).toBe(`${ORIGIN}/?fullscreen=1&room=482913`);
+  expect(await page.evaluate(() => sessionStorage.getItem('boot'))).toBeNull();
+  expect(api).toEqual(['/api/room?code=482913']);
+  expect(errors).toEqual([]);
+  await page.goto('/play/?quality=low&perfcheck=0', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#boot')).toBeAttached();
+  await expect(page.locator('#game-canvas')).toBeVisible();
+  expect(page.url()).toBe(`${ORIGIN}/play/?quality=low&perfcheck=0`);
+  await ctx.close();
+});
+
+test('초대 안내는 작은 폰 · 가로로 든 폰에서도 스크롤 없이 한 화면이고, 320px 폭에서도 제목이 한 줄이다', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  for (const [width, height] of [[320, 568], [844, 390], [667, 331]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?room=482913');
+    await expect(page.locator('.invite__who')).toHaveText('Kyun 님이');
+    const r = await page.evaluate(() => ({
+      over: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
+      lines: document.querySelector<HTMLElement>('.invite__lead')!.offsetHeight / parseFloat(getComputedStyle(document.querySelector('.invite__lead')!).lineHeight),
+    }));
+    expect(r.over, `${width}×${height}`).toEqual([0, 0]);
+    expect(Math.round(r.lines), `${width}×${height}`).toBe(1);
+  }
   await ctx.close();
 });
 

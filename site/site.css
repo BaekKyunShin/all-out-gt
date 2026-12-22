@@ -2982,16 +2982,16 @@ html[data-invite-shown] .invite__body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* 복사 실패: 안 되는 버튼 자리에 링크를 그대로 보인다 */
+/* 복사 실패: 안 되는 버튼 자리에 링크를 그대로 보인다(누를 것은 링크라 안내보다 밝게) */
 .invite__fail {
+  color: var(--text-2);
   font-size: 15px;
   font-weight: 500;
   line-height: 1.5;
 }
 .invite__link {
   margin-top: 6px;
-  color: var(--text-2);
-  font-weight: 400;
+  color: var(--text-1);
   overflow-wrap: anywhere;
   -webkit-user-select: all;
   user-select: all;
@@ -3010,5 +3010,32 @@ html[data-invite-shown] .invite__body {
 @media (max-height: 480px) {
   .invite__photo {
     opacity: 0.35;
+  }
+}
+/* 가장 좁은 폰(320px): 제목과 설명이 한 줄씩 더 접혀 차를 덮지 않게 */
+@media (max-width: 340px) {
+  .invite {
+    padding-inline: 20px;
+  }
+  .invite__lead {
+    font-size: 20px;
+  }
+  .invite__how,
+  .invite__or {
+    font-size: 14px;
+  }
+}
+/* 가로로 든 폰: 로고를 글 위에 띄우고 코드를 줄여 한 화면에 */
+@media (max-height: 480px) and (orientation: landscape) {
+  .invite {
+    padding-block: 16px;
+  }
+  .invite__logo {
+    position: absolute;
+    width: 88px; /* 낮은 화면에서 긴 닉네임의 제목이 로고 바로 밑까지 온다 */
+  }
+  .invite__code {
+    margin: 4px 0 8px;
+    font-size: 72px;
   }
 }

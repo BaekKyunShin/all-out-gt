@@ -8,7 +8,7 @@
       1) 게임 주소 호환 — 예전처럼 첫 화면 주소에 게임 옵션(?track=city 등)을 붙여 오면 게임(/play/)으로 그대로 넘긴다.
          게임이 읽는 키(site/params.ts, 빌드가 채운다)가 하나라도 있을 때만. 광고·검색 추적값만 있으면 랜딩에 남는다.
       2) 친구 방 초대(?room=)를 휴대폰·터치 전용 기기에서 열면 넘기지 않고 이 문서에 안내 한 장을 그린다(맨 아래 data-invite-page, site/invite.ts).
-         html[data-invite]에 초대 코드를 적는다(코드 꼴이 아니면 빈 값).
+         html[data-invite]에 초대 코드를 적는다(코드 꼴이 아니면 빈 값). 게임(index.html)도 같은 기기 판정으로 /play/?room=을 이리로 보낸다.
       3) 기기와 로그인 기억 표시 — 그린 뒤에 버튼·내 기록 카드가 바뀌어 화면이 밀리지 않게 html에 먼저 적는다(기기는 site/device.ts, 로그인 기억은 site/auth.ts와 같은 판정).
     -->
     <script>
@@ -75,7 +75,7 @@
       imagesrcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" imagesizes="(min-width: 768px) 100vw, 134vw" />
 
     <!-- 링크 미리보기(카카오톡·슬랙 등). 게임 페이지(/play/)와 같은 값이다(e2e/build.spec.ts).
-         og:url은 여기 두지 않는다: 카카오톡은 이 값이 공유한 주소와 다르면 그 주소를 대신 읽어, 초대 링크(/?room=482913)의 카드에서 방 코드가 빠질 수 있다.
+         og:url은 두 장 모두 두지 않는다: 카카오톡은 이 값이 공유한 주소와 다르면 그 주소를 대신 읽어, 초대 링크(/?room=482913)의 카드에서 방 코드가 빠질 수 있다.
          대표 주소는 위의 canonical이 알린다. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ALL OUT GT" />
@@ -137,7 +137,7 @@
               { "@type": "Question", "name": "어떤 PC가 필요한가요?", "acceptedAnswer": { "@type": "Answer", "text": "크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요." } },
               { "@type": "Question", "name": "기록은 어디에 남나요?", "acceptedAnswer": { "@type": "Answer", "text": "로그인하면 계정에 남아요. 다른 PC에서 로그인해도 그대로 보여요. 로그인하지 않고 달린 레이스는 기록이 남지 않아요." } },
               { "@type": "Question", "name": "랭킹은 어떻게 올라가나요?", "acceptedAnswer": { "@type": "Answer", "text": "로그인 후 기록 도전을 하면 랭킹에 바로 올라가요." } },
-              { "@type": "Question", "name": "친구와 함께 달릴 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "네. 게임 메뉴의 ‘친구와 레이스’에서 방을 만들고 친구에게 초대 링크를 보내면 돼요. 한 방에 8명까지 들어올 수 있고, 모두 로그인해야 해요. 채팅은 저장하지 않아요." } },
+              { "@type": "Question", "name": "친구와 함께 달릴 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "네. 게임 메뉴의 ‘친구와 레이스’에서 방을 만들고 친구에게 초대 링크를 보내면 돼요. 한 방에 8명까지 들어올 수 있고, 모두 로그인해야 해요. 대기실에서 나눈 채팅은 저장하지 않아요." } },
               { "@type": "Question", "name": "다른 사람과 겨룰 수 있나요?", "acceptedAnswer": { "@type": "Answer", "text": "네. 랭킹에서 겨루고 싶은 사람을 고르면, 그 사람이 달렸던 그대로 함께 달리며 기록을 겨룰 수 있어요. 랭킹마다 1~10위와 내 바로 위 사람을 고를 수 있고, 로그인이 필요해요." } }
             ]
           }
@@ -448,7 +448,7 @@
           <details id="faq-pc"><summary>어떤 PC가 필요한가요?</summary><p>크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 돼요. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.</p></details>
           <details><summary>기록은 어디에 남나요?</summary><p>로그인하면 계정에 남아요. 다른 PC에서 로그인해도 그대로 보여요. 로그인하지 않고 달린 레이스는 기록이 남지 않아요.</p></details>
           <details><summary>랭킹은 어떻게 올라가나요?</summary><p>로그인 후 기록 도전을 하면 랭킹에 바로 올라가요.</p></details>
-          <details><summary>친구와 함께 달릴 수 있나요?</summary><p>네. 게임 메뉴의 ‘친구와 레이스’에서 방을 만들고 친구에게 초대 링크를 보내면 돼요. 한 방에 8명까지 들어올 수 있고, 모두 로그인해야 해요. 채팅은 저장하지 않아요.</p></details>
+          <details><summary>친구와 함께 달릴 수 있나요?</summary><p>네. 게임 메뉴의 ‘친구와 레이스’에서 방을 만들고 친구에게 초대 링크를 보내면 돼요. 한 방에 8명까지 들어올 수 있고, 모두 로그인해야 해요. 대기실에서 나눈 채팅은 저장하지 않아요.</p></details>
           <details><summary>다른 사람과 겨룰 수 있나요?</summary><p>네. 랭킹에서 겨루고 싶은 사람을 고르면, 그 사람이 달렸던 그대로 함께 달리며 기록을 겨룰 수 있어요. 랭킹마다 1~10위와 내 바로 위 사람을 고를 수 있고, 로그인이 필요해요.</p></details>
         </div>
       </section>
@@ -639,7 +639,7 @@
           </button>
           <div role="status">
             <div class="invite__fail" hidden>
-              <p>복사하지 못했습니다. 링크를 길게 눌러 주세요.</p>
+              <p>복사하지 못했습니다.<br />링크를 길게 눌러 복사해 주세요.</p>
               <p class="invite__link"></p>
             </div>
           </div>

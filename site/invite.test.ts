@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../src/online/api';
 import { readInvite } from '../src/online/room/invite';
 import type { RoomAnswer } from '../src/online/types';
+import { classifyDevice } from './device';
 import { copyText, mountInvite } from './invite';
 import { fillHeadScript } from './params';
 
@@ -13,19 +14,21 @@ import { fillHeadScript } from './params';
  */
 const html = fillHeadScript(readFileSync('site/index.html', 'utf8'));
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+/** 게임(index.html)의 첫 인라인 스크립트. */
+const gameScript = /<script>([\s\S]*?)<\/script>/.exec(readFileSync('index.html', 'utf8'))![1]!;
 const template = /<template data-invite-page>[\s\S]*?<\/template>/.exec(html)![0];
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const KAKAO = `${IPHONE} KAKAOTALK 11.0.0`;
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
 
-/** 랜딩 머리의 그리기 전 스크립트를 이 주소 · 기기로 돌린다. */
-function head(path: string, { ua = IPHONE, coarse = true, fine = false } = {}) {
+/** 랜딩 머리의 그리기 전 스크립트를(script로 게임 것을) 이 주소 · 기기로 돌린다. */
+function head(path: string, { ua = IPHONE, coarse = true, fine = false } = {}, script = scripts[0]!) {
   const url = new URL(path, 'https://all-out-gt.vercel.app');
   const root = { dataset: {} as Record<string, string>, style: {} as Record<string, string>, classList: { add: vi.fn(), remove: vi.fn() } };
   const replace = vi.fn<(to: string) => void>();
   const timers: [() => void, number][] = [];
-  runInNewContext(scripts[0]!, {
+  runInNewContext(script, {
     document: { documentElement: root },
     location: { pathname: url.pathname, search: url.search, hash: url.hash, replace },
     navigator: { userAgent: ua },
@@ -77,6 +80,42 @@ describe('그리기 전에 가르기', () => {
     expect(root.dataset.inviteShown).toBeUndefined();
     timers[0]![0]();
     expect(root.dataset.inviteShown).toBe('');
+  });
+});
+
+describe('게임 주소(/play/?room=)로 온 초대: PC 주소창을 그대로 복사해 보낸 링크', () => {
+  const game = (path: string, device = {}) => head(path, device, gameScript);
+
+  it('휴대폰이면 그리기 전에 랜딩의 안내로 보낸다. 뒤로 가기로 게임에 돌아오지 않는다(replace)', () => {
+    for (const ua of [IPHONE, KAKAO]) {
+      const { root, replace } = game('/play/?fullscreen=1&room=482913#x', { ua });
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/?fullscreen=1&room=482913#x');
+      expect(root.style.visibility).toBe('hidden');
+    }
+  });
+
+  it('PC, 초대가 아닌 주소는 그대로 게임이다', () => {
+    for (const { root, replace } of [game('/play/?room=482913', { ua: MAC, coarse: false, fine: true }), game('/play/'), game('/play/?track=city')]) {
+      expect(replace).not.toHaveBeenCalled();
+      expect(root.style).toEqual({});
+    }
+  });
+
+  it('개발 서버는 /가 게임이라 거기서는 보내지 않는다(끝없이 되돈다)', () => {
+    expect(game('/?room=482913').replace).not.toHaveBeenCalled();
+  });
+
+  it('기기 판정이 랜딩 · site/device.ts와 같다: 어긋나면 두 장이 서로 넘긴다', () => {
+    const rule = (script: string) => /var mq = [\s\S]*?var mobileUa = .*/.exec(script)![0].replace(/\s+/g, ' ');
+    expect(rule(gameScript)).toBe(rule(scripts[0]!));
+    for (const ua of [IPHONE, MAC, 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/130.0 Mobile Safari/537.36', 'Mozilla/5.0 (Linux; Android 14; SM-X710) Chrome/130.0 Safari/537.36'])
+      for (const coarse of [true, false])
+        for (const fine of [true, false]) {
+          const touch = !classifyDevice({ coarse, anyFine: fine, userAgent: ua }).canPlay;
+          const device = { ua, coarse, fine };
+          expect(game('/play/?room=482913', device).replace.mock.calls, JSON.stringify(device)).toEqual(touch ? [['/?room=482913']] : []);
+          expect(head('/?room=482913', device).replace.mock.calls, JSON.stringify(device)).toEqual(touch ? [] : [['/play/?room=482913']]);
+        }
   });
 });
 
@@ -179,7 +218,7 @@ describe('초대 안내', () => {
     await settle();
     button.click();
     await settle();
-    expect(text()).toMatch(/482 913 복사하지 못했습니다\. 링크를 길게 눌러 주세요\. https:\/\/all-out-gt\.vercel\.app\/\?room=482913$/);
+    expect(text()).toMatch(/482 913 복사하지 못했습니다\.링크를 길게 눌러 복사해 주세요\. https:\/\/all-out-gt\.vercel\.app\/\?room=482913$/);
   });
 });
 
