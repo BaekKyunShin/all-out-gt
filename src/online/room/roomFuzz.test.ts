@@ -196,7 +196,7 @@ interface Person {
 interface Tally { started: number; finished: number; again: number; seen: Set<string> }
 /** 방이 할 수 있는 일 모두(버전 · 예산 · 다시 잇기로 닫는 것은 규칙 밖의 일이다). */
 const EVERYTHING = [
-  ...[1000, CLOSE.replaced, CLOSE.kicked, CLOSE.ended, CLOSE.flood, CLOSE.full, CLOSE.missing, CLOSE.auth].map((code) => `close ${code}`),
+  ...[1000, CLOSE.replaced, CLOSE.kicked, CLOSE.idle, CLOSE.expired, CLOSE.flood, CLOSE.full, CLOSE.missing, CLOSE.auth].map((code) => `close ${code}`),
   ...['unready', 'build', 'class', 'budget', 'alone'].map((why) => `no ${why}`),
   ...['joined', 'left', 'kicked', 'host'].map((what) => `notice ${what}`),
   'welcome', 'room', 'go', 'chat', 'finish', 'time', '옛 창을 막음',
@@ -234,9 +234,10 @@ class World {
     this.open();
   }
 
-  /** 새 방(앞의 방이 끝났으면 다른 코드로 다시 만든 셈이다). */
+  /** 새 방(앞의 방이 끝났으면 다른 코드로 다시 만든 셈이다). 사건 300개로는 6시간이 거의 지나지 않아, 몇은 연 지 다섯 시간이 넘은 방이다. */
   open(): void {
-    this.room = newRoom('482913', CONFIG, this.now);
+    const { core, conns } = newRoom('482913', CONFIG, this.now);
+    this.room = { core: { ...core, createdAt: this.now - (this.rng.chance(0.15) ? this.rng.int(300, 355) * MIN : 0) }, conns };
     seal(this.room);
     this.back = revive(this.room);
     this.alarm = null;
@@ -398,7 +399,11 @@ class World {
   private checkEnd(old: Room, effects: Effect[]): void {
     const { now, room } = this;
     must(room.core === old.core && room.conns.length === 0, '끝난 방에 저장할 것이 남았다');
-    must(effects.every((x) => x.x === 'end' || (x.x === 'close' && x.code === CLOSE.ended)) && effects.at(-1)!.x === 'end', '방을 지우면서 다른 일을 했다');
+    must(effects.every((x) => x.x === 'end' || (x.x === 'close' && (x.code === CLOSE.idle || x.code === CLOSE.expired))) && effects.at(-1)!.x === 'end', '방을 지우면서 다른 일을 했다');
+    // 1분에 한 번만 적으므로(IDLE_STEP_MS) 그만큼 이를 수 있다
+    const saidIdle = effects.some((x) => x.x === 'close' && x.code === CLOSE.idle), saidOld = effects.some((x) => x.x === 'close' && x.code === CLOSE.expired);
+    must(!saidIdle || now >= this.actedAt + IDLE_MS - MIN, '방금까지 쓰던 방을 오래 쉬었다고 한다');
+    must(!saidOld || now >= old.core.createdAt + LIFE_MS, '6시간이 되기 전에 다 됐다고 한다');
     must(old.core.phase === 'lobby' || old.conns.length === 0 || now >= old.core.createdAt + LIFE_MS, '달리는 방을 닫았다');
     must(now >= Math.min(this.actedAt + EMPTY_MS, old.core.createdAt + LIFE_MS), '쓰고 있는 방을 닫았다');
   }

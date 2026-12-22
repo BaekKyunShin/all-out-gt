@@ -2,7 +2,7 @@ import { maskChat } from './chatFilter';
 import { canDrive, CLOSE, ROOM_MAX, sameConfig } from './protocol';
 import type { Away, RoomConfig, ServerMsg } from './protocol';
 import { endRace, endResults, onFinish, onLap, onStart, onStop, stopRunner } from './race';
-import { expiresAt, nextWake, roomClosesAt, seatOf, vanished, viewOf } from './state';
+import { expiresAt, nextWake, roomClosing, seatOf, vanished, viewOf } from './state';
 import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Seat } from './state';
 import { canSetUp, patch, say, setConn, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
 import type { Turn, Who } from './turn';
@@ -28,7 +28,8 @@ export function step(room: Room, ev: RoomEvent, now: number): { room: Room; effe
   handle(t, ev);
   catchUp(t);
   // 방을 닫는 것만은 알람이 한다(늦은 사이 누가 왔으면 이어 쓴다). 단계를 넘긴 뒤에 본다 — 달리는 판에는 유휴와 수명이 없다
-  if (ev.e === 'wake' && now >= (roomClosesAt(t) ?? Infinity)) return endRoom(room);
+  const closing = ev.e === 'wake' ? roomClosing(t) : null;
+  if (closing && now >= closing.at) return endRoom(room, closing.code);
   // 울린 알람은 이미 없어졌다
   return settle(room, t, ev.e === 'wake' ? null : nextWake(room, now));
 }
@@ -91,8 +92,8 @@ function settle(before: Room, t: Turn, armed: number | null): { room: Room; effe
 }
 
 /** 모두 닫고 방을 지운다. core는 넘겨받은 그대로 돌려준다 — 지운 뒤에 저장해 방이 되살아나는 일이 없게. */
-function endRoom({ core, conns }: Room): { room: Room; effects: Effect[] } {
-  const closes = conns.map((c): Effect => ({ x: 'close', cid: c.cid, code: CLOSE.ended }));
+function endRoom({ core, conns }: Room, code: number): { room: Room; effects: Effect[] } {
+  const closes = conns.map((c): Effect => ({ x: 'close', cid: c.cid, code }));
   return { room: { core, conns: [] }, effects: [...closes, { x: 'end' }] };
 }
 

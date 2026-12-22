@@ -128,6 +128,45 @@ describe('시안: 방장', () => {
     expect([11, 12, 13].map((id) => isOutdated(room, id))).toEqual([false, true, false]);
   });
 
+  describe('내 게임이 옛 버전이면 까닭을 말하고, 눌러도 함께 달릴 수 없는 버튼은 「새로 고침」이 된다', () => {
+    const OLD = { build: '2.9' }, NEW = { build: '2.10' };
+    const view = (seats: SeatView[], me: number): (string | undefined)[] => {
+      const { note, go } = lobbyView(lobby(roomOf(seats), me), LOBBY_START, NOON);
+      return [note?.text, go.label];
+    };
+    const why = '게임이 새 버전으로 바뀌었습니다.';
+
+    it('손님: 방장이 새 버전이면 준비했든 아니든', () => {
+      for (const ready of [false, true]) expect(view([{ ...KYUN, ...NEW }, { ...TURTLE, ready, ...OLD }], 12)).toEqual([why, '새로 고침']);
+      // 새 버전인 방장의 화면은 그대로다
+      expect(view([{ ...KYUN, ...NEW }, { ...TURTLE, ...OLD }], 11)).toEqual([undefined, '출발']);
+    });
+
+    it('방장: 준비한 사람이 새 버전이면', () => {
+      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, ...NEW }], 11)).toEqual([why, '새로 고침']);
+      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, ...NEW }], 12)).toEqual([undefined, '준비 취소']);
+    });
+
+    it('옛 버전끼리는 새로 온 사람을 빼고 달릴 수 있으니 버튼은 그대로다', () => {
+      const seats = [{ ...KYUN, ...OLD }, { ...TURTLE, ...OLD }, { ...MINSU, ...NEW }];
+      expect(view(seats, 11)).toEqual([why, '출발']);
+      expect(view(seats, 12)).toEqual([why, '준비 취소']);
+    });
+
+    it('끊긴 사람의 버전은 보지 않고, 연결이 끊겼으면 그 말이 먼저다', () => {
+      expect(view([{ ...KYUN, ...OLD }, { ...TURTLE, lost: true, build: '' }], 11)).toEqual([undefined, '출발']);
+      const cut = lobby(roomOf([{ ...KYUN, ...NEW }, { ...TURTLE, ...OLD }]), 12, { link: { at: 'off' } });
+      const { note, go } = lobbyView(cut, LOBBY_START, NOON);
+      expect([note?.text, go.label]).toEqual(['다시 연결하지 못했습니다.', '다시 연결']);
+    });
+
+    it('못 타는 차보다 먼저다: 차를 바꿔도 달릴 수 없다', () => {
+      const l = lobby(roomOf([{ ...KYUN, ...NEW }, { ...TURTLE, ...OLD }], ONLY_B), 12);
+      const { note, go } = lobbyView(l, LOBBY_START, NOON);
+      expect([note?.text, go.label]).toEqual([why, '새로 고침']);
+    });
+  });
+
   it('hostReady — 모두 준비 완료: 「출발」만 남고 빨간 띠가 켜진다', () => {
     const v = lobbyView(lobby(roomOf(ALL_READY)), LOBBY_START, NOON);
     expect(v.go).toEqual({ act: 'start', label: '출발', band: true });

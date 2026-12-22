@@ -126,8 +126,11 @@ describe('끝난 까닭의 문구와 할 일(설계 2-6)', () => {
     expect(end(off('version', { code: null })).act).toBe('reload');
   });
 
-  it('닫힌 까닭이 30분 쉼인지 6시간 수명인지 모르므로 까닭을 지어 말하지 않는다', () => {
-    expect(say(off('ended', { room: ROOM }))).toBe('방이 닫혔습니다 / 새 방을 만들면 친구를 다시 초대할 수 있습니다.');
+  it('방이 닫힌 까닭을 가른다: 오래 쉬었거나, 6시간이 다 됐다(방금까지 달리던 방에 레이스가 없었다고 하지 않는다)', () => {
+    const more = '새 방을 만들면 친구를 다시 초대할 수 있습니다.';
+    expect(say(off('idle', { room: ROOM }))).toBe(`오랫동안 레이스가 없어 방이 닫혔습니다 / ${more}`);
+    expect(say(off('expired', { room: ROOM }))).toBe(`방이 열린 지 6시간이 지나 닫혔습니다 / ${more}`);
+    for (const why of ['idle', 'expired'] as const) expect(end(off(why, { room: ROOM })).act).toBe('create');
   });
 
   it('서버 쪽 까닭은 모두 한 문구이고 다시 해 볼 수 있다', () => {
@@ -144,7 +147,7 @@ describe('끝난 까닭의 문구와 할 일(설계 2-6)', () => {
   });
 
   it('모든 까닭에 제목과 할 일이 있고, 온점은 설명에만 있다. 쓰지 않기로 한 말이 없다', () => {
-    const whys: Exclude<RoomEnd, 'left'>[] = ['replaced', 'version', 'kicked', 'ended', 'budget', 'flood', 'full', 'missing', 'auth', 'account', 'limited', 'server', 'offline'];
+    const whys: Exclude<RoomEnd, 'left'>[] = ['replaced', 'version', 'kicked', 'idle', 'expired', 'budget', 'flood', 'full', 'missing', 'auth', 'account', 'limited', 'server', 'offline'];
     const views = whys.flatMap((why) => [off(why), off(why, { room: ROOM }), off(why, { code: null })]);
     for (const view of [...views, off('login', { room: ROOM })].filter((v) => entryOf(v, NOON).at === 'end')) {
       const { title, more, label } = end(view);

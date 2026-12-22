@@ -18,6 +18,8 @@ export type LobbyAct =
   | { t: 'copy' }
   /** 다시 연결. */
   | { t: 'retry' }
+  /** 페이지를 다시 연다(그 방으로 돌아온다). */
+  | { t: 'reload' }
   | { t: 'garage' }
   | { t: 'setup' }
   /** 채팅 칸의 글을 보낸다. */
@@ -42,6 +44,7 @@ export function focusOn(ui: LobbyUi, focus: LobbyFocus): LobbyUi {
 const GO_ACTS: Readonly<Record<Exclude<GoAct, 'start'>, LobbyAct>> = {
   copy: { t: 'copy' },
   retry: { t: 'retry' },
+  reload: { t: 'reload' },
   garage: { t: 'garage' },
   ready: send({ t: 'ready', on: true }),
   unready: send({ t: 'ready', on: false }),

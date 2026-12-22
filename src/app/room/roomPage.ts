@@ -4,7 +4,7 @@ import { RACE_KEYS } from '../launchParams';
 import type { RoomLink, RoomLinkView } from './roomLink';
 
 /** 다시 들어갈 수 없는 끝. */
-const GONE: readonly RoomEnd[] = ['kicked', 'ended', 'missing'];
+const GONE: readonly RoomEnd[] = ['kicked', 'idle', 'expired', 'missing'];
 
 /** 페이지를 다시 열면 돌아갈 방의 코드. 없으면 null. */
 export function roomToReturn(view: RoomLinkView | null): string | null {

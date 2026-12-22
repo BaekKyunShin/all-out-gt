@@ -32,7 +32,7 @@ describe('roomPlace — 들어가기 화면이나 대기실을 열려 할 때 �
   });
 
   it('끝난 까닭은 들어가기 화면에서 보인다. 손님이어도 그렇다(없는 방을 알리려고 로그인시키지 않는다)', () => {
-    for (const v of [off('missing'), off('kicked', ROOM), off('kicked'), off('replaced', ROOM), off('version', ROOM), off('ended', ROOM), off('full'), off('budget'), off('offline'), off('account', ROOM)])
+    for (const v of [off('missing'), off('kicked', ROOM), off('kicked'), off('replaced', ROOM), off('version', ROOM), off('idle', ROOM), off('full'), off('budget'), off('offline'), off('account', ROOM)])
       for (const want of WANTS) for (const guest of [false, true]) expect(roomPlace(want, v, guest), `${JSON.stringify(v.link)} ${want}`).toEqual({ open: 'friends' });
   });
 
@@ -59,11 +59,11 @@ describe('canStay — 대기실에서 다녀오는 화면에 더 있어도 되�
 
   it('차고 · 품질 안내: 방이 있는 동안. 끊겨 있어도, 판이 도는 동안에도(다음 판의 차를 고른다)', () => {
     for (const v of [view({ at: 'on' }, lobby({ hostId: 2 })), view(again, lobby()), off('offline', lobby()), view({ at: 'on' }, lobby({ phase: 'race' }))]) for (const at of ['garage', 'quality'] as const) expect(canStay(at, v), at).toBe(true);
-    for (const v of [null, off('ended', lobby()), off('kicked', lobby()), off('login', lobby())]) for (const at of ['garage', 'quality'] as const) expect(canStay(at, v), at).toBe(false);
+    for (const v of [null, off('idle', lobby()), off('kicked', lobby()), off('login', lobby())]) for (const at of ['garage', 'quality'] as const) expect(canStay(at, v), at).toBe(false);
   });
 
   it('레이스 설정: 방장이고 대기실인 동안. 잠깐 끊긴 것은 기다리고, 다시 잇기를 그쳤으면 할 일(다시 연결)이 있는 대기실로', () => {
     for (const v of [view({ at: 'on' }, lobby()), view(again, lobby())]) expect(canStay('setup', v)).toBe(true);
-    for (const v of [null, view({ at: 'on' }, lobby({ hostId: 2 })), view({ at: 'on' }, lobby({ phase: 'race' })), off('offline', lobby()), off('ended', lobby())]) expect(canStay('setup', v)).toBe(false);
+    for (const v of [null, view({ at: 'on' }, lobby({ hostId: 2 })), view({ at: 'on' }, lobby({ phase: 'race' })), off('offline', lobby()), off('idle', lobby())]) expect(canStay('setup', v)).toBe(false);
   });
 });

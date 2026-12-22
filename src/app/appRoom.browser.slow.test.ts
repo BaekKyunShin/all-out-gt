@@ -14,15 +14,17 @@ const home = location.href;
 /** 부른 주소 차례(「POST /api/room」). */
 let asked: string[] = [];
 
-/** 서버(/api) 답: 길마다 [상태, 몸통]. 없는 길은 500. 그 밖(에셋)은 그대로 받는다. */
-function serve(answers: Record<string, [status: number, body: unknown]>): void {
+/** 서버(/api) 답: 길마다 [상태, 몸통]. null이면 답이 오지 않는다. 없는 길은 500. 그 밖(에셋)은 그대로 받는다. */
+function serve(answers: Record<string, [status: number, body: unknown] | null>): void {
   asked = [];
   const real = window.fetch.bind(window);
   vi.spyOn(window, 'fetch').mockImplementation((url, init) => {
     if (typeof url !== 'string' || !url.startsWith('/api/')) return real(url, init);
     const what = `${init?.method ?? 'GET'} ${url}`;
     asked.push(what);
-    const [status, body] = answers[what] ?? [500, { error: 'server' }];
+    const answer = answers[what];
+    if (answer === null) return new Promise(() => {});
+    const [status, body] = answer ?? [500, { error: 'server' }];
     return Promise.resolve(new Response(JSON.stringify(body), { status }));
   });
 }
@@ -91,6 +93,22 @@ describe('App — 친구 방 연결', () => {
     expect(menu.dataset.screen).toBe('main');
     expect(app.room.view()).toBeNull();
     expect(location.search).toBe('');
+  });
+
+  it('초대 주소로 왔는데 방 서버가 답하지 않는다: 나와서 혼자 하는 레이스를 그대로 달린다', { timeout: 120_000 }, async () => {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: 'Kyun' }));
+    serve({ 'POST /api/room': null });
+    const app = open('?room=482913');
+    const menu = menuOf();
+    expect(menu.dataset.screen).toBe('friends');
+    expect(asked).toContain('POST /api/room');
+    const key = (code: string): boolean => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+    key('Escape');
+    expect(menu.dataset.screen).toBe('main');
+    app.menu.go('setup');
+    key('Enter');
+    await vi.waitFor(() => expect(app.game.racing).toBe(true), { timeout: 30_000 });
+    expect(app.menu.visible).toBe(false);
   });
 
   it('방에서 품질을 낮추면 그 방으로 돌아올 표시를 남기고 다시 연다(출발하지 않는다)', { timeout: 120_000 }, () => {

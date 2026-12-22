@@ -140,11 +140,14 @@ describe('출발', () => {
     expect(d.wait(500).enter()).toEqual(send({ t: 'start', without: [13] }));
   });
 
-  it('내(방장) 게임이 옛 버전이면 내 줄을 밝힌다', () => {
-    const d = new Desk(roomOf([{ ...HOST, build: '1.1' }, TURTLE]));
+  it('내 게임이 옛 버전이면 방에 보내지 않고 새로 고친다. 막 바뀐 버튼은 누르던 Enter를 듣지 않는다', () => {
+    const d = new Desk(roomOf([{ ...HOST, build: '1.1' }, { ...TURTLE, build: '1.1' }]));
+    expect(d.go).toBe('출발');
+    d.room(roomOf([{ ...HOST, build: '1.1' }, TURTLE]));
+    expect(d.go).toBe('새로 고침');
     expect(d.enter()).toBeNull();
-    expect(d.view.rows.map((r) => r.called)).toEqual([true, false]);
-    expect(d.view.go.sub).toBeUndefined(); // 기다릴 사람은 손님이 아니다
+    expect(d.wait(500).enter()).toEqual({ t: 'reload' });
+    expect(new Desk(roomOf([HOST, { ...TURTLE, build: '1.1' }]), 12).enter()).toEqual({ t: 'reload' });
   });
 
   it('달릴 사람끼리 버전이 같으면 막지 않는다: 준비 전인 사람이 더 새 버전이면 그 사람을 빼고 출발한다', () => {

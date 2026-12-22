@@ -17,7 +17,7 @@ describe('roomToReturn — 페이지를 다시 열면 돌아갈 방', () => {
   });
 
   it('다시 들어갈 수 없는 방(내보내짐 · 닫힘 · 없음)이거나, 방이 없거나, 새 방의 코드를 아직 모르면 없다', () => {
-    for (const why of ['kicked', 'ended', 'missing'] as const) expect(roomToReturn(off(why)), why).toBeNull();
+    for (const why of ['kicked', 'idle', 'expired', 'missing'] as const) expect(roomToReturn(off(why)), why).toBeNull();
     expect(roomToReturn(null)).toBeNull();
     expect(roomToReturn(view({ at: 'entering' }, null))).toBeNull();
   });
@@ -88,7 +88,7 @@ describe('watchRoom — 방 연결을 이 페이지에 잇는다', () => {
     b.hear(view({ at: 'entering' }));
     b.hear(view({ at: 'on' }));
     expect(b.urls).toEqual([]);
-    b.hear(off('ended'));
+    b.hear(off('idle'));
     b.hear(null);
     expect(b.urls).toEqual([HOME]);
   });

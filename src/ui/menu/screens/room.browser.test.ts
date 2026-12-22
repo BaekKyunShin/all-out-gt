@@ -266,6 +266,15 @@ describe('누르기', () => {
     await expect.poll(() => row('민수_02').classList.contains('is-called'), { timeout: 3000 }).toBe(false);
   });
 
+  it('내 게임이 옛 버전이면 「새로 고침」이 페이지를 다시 열어 달라고 한다(방에서 나오지 않는다)', async () => {
+    await enter(theirs());
+    say(roomOf([{ ...TURTLE, build: '2.2' }, me(), MINSU]));
+    expect(go().textContent).toBe('새로 고침');
+    b.later();
+    await press('{Enter}');
+    expect([m.calls.reload, b.why()]).toEqual([1, 'on']);
+  });
+
   it('「차 바꾸기」와 「레이스 설정」은 그 화면을 연다. 돌아오면 누른 자리에 있고, 다녀온 사이 바뀐 방이 보인다', async () => {
     await enter(mine());
     await userEvent.click(btn('레이스 설정'));

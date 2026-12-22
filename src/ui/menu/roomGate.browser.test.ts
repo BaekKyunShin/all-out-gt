@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '../../online/room/clientTestKit';
 import { CLOSE } from '../../online/room/protocol';
 import { LOGIN_REASON } from '../online/accountModel';
-import { CODE, GONE, HERE, ME, mountRoom, type RoomBench } from './screens/roomScreenKit';
+import { CODE, GONE, HERE, ME, mountRoom, ROOM, type RoomBench } from './screens/roomScreenKit';
 import { press } from './screens/screenTestKit';
 
 /** 메뉴와 친구 방 연결의 이음: 로그인 문 · 초대 링크 · 방이 끝났을 때 · 방에서 나오는 때. */
@@ -249,5 +249,92 @@ describe('방이 끝났을 때와 나갈 때(로그인한 사람)', () => {
     room.enter(CODE);
     (m.menu as unknown as { redraw(): void }).redraw();
     expect(b.why()).toBe('entering');
+  });
+});
+
+describe('방 서버가 멈췄거나 느려도 다른 메뉴는 그대로다', () => {
+  const ticket = { ok: true, value: { code: CODE, url: 'wss://room.test', ticket: 't' } } as const;
+  /** 메인의 항목을 골라 그 화면으로 간다. */
+  const pick = async (label: string, to: string): Promise<void> => {
+    m.$$('.mn-main__nav button').find((el) => el.firstChild!.textContent === label)!.focus();
+    await press('{Enter}');
+    expect(m.screen(), label).toBe(to);
+  };
+  /** 「친구와 레이스」를 골라 코드를 치거나 방을 만든다. */
+  const ask = async (keys: string): Promise<void> => {
+    m.menu.show('main');
+    await pick('친구와 레이스', 'friends');
+    await press(keys);
+    expect(entered).toHaveLength(1);
+  };
+  const back = async (): Promise<void> => {
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  };
+  /** 다른 메뉴를 하나씩 다녀온다. 혼자 하는 레이스와 기록 도전은 출발까지 한다. */
+  const tour = async (): Promise<void> => {
+    for (const [label, to] of [['차고', 'garage'], ['기록', 'records'], ['설정', 'settings']] as const) {
+      await pick(label, to);
+      await back();
+    }
+    await pick('기록 도전', 'challenge');
+    await press('l');
+    expect(m.screen()).toBe('leaderboard');
+    await press('{Escape}');
+    expect(m.screen()).toBe('challenge');
+    await press('{Enter}');
+    expect([m.calls.startChallenge, m.menu.visible]).toEqual([1, false]);
+    m.menu.show('main');
+    await pick('레이스 시작', 'setup');
+    await press('{Enter}');
+    expect([m.calls.start, m.menu.visible]).toEqual([1, false]);
+    m.menu.show('main');
+  };
+
+  beforeEach(() => account.set(ME));
+
+  it.each<[string, stuck: () => Promise<void>, late: () => Promise<void> | void]>([
+    ['입장권의 답이 오지 않는다', () => ask(CODE), () => entered[0]!.answer(ticket)],
+    ['새 방을 만드는 답이 오지 않는다', () => ask('{Enter}'), () => entered[0]!.answer(ticket)],
+    ['입장권은 받았는데 방이 문을 열지 않는다', async () => {
+      await ask(CODE);
+      await entered[0]!.answer(ticket);
+    }, () => {
+      b.socket.readyState = 1;
+      b.socket.say({ t: 'welcome', you: ME.id, resume: 'r', now: 0, room: ROOM });
+    }],
+    ['닿지 않는다고 알린 뒤 뒤에서 다시 잇고 있다', async () => {
+      await ask(CODE);
+      await entered[0]!.answer({ ok: false, error: 'offline' });
+      await b.clock.pass(1500);
+      await entered[1]!.answer({ ok: false, error: 'offline' });
+      expect(m.texts('.mn-friends__why')).toEqual(['서버에 연결할 수 없습니다']);
+      b.later();
+    }, () => b.clock.pass(60_000)],
+  ])('%s', async (_, stuck, late) => {
+    await stuck();
+    const asked = entered.length;
+    await back();
+    expect(room.view()).toBeNull();
+    await tour();
+    // 늦게 온 답이 보던 화면을 빼앗거나 떠난 방에 다시 앉히지 않는다
+    await pick('설정', 'settings');
+    await late();
+    expect([m.screen(), room.view(), entered.length]).toEqual(['settings', null, asked]);
+  });
+
+  it('대기실에 있는 동안 멈췄어도 나갈 수 있고, 나온 뒤로는 다시 잇지 않는다', async () => {
+    openLink();
+    await b.stand();
+    b.socket.shut();
+    expect(b.why()).toBe('again');
+    await press('{Escape}');
+    b.later();
+    await press('{Escape}');
+    expect([m.screen(), room.view()]).toEqual(['friends', null]);
+    await back();
+    await tour();
+    await b.clock.pass(60_000);
+    expect(entered).toHaveLength(1);
   });
 });

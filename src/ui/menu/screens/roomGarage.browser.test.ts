@@ -101,7 +101,7 @@ describe('다녀오기', () => {
 
   it('차고에 있는 동안 방이 끝나면 까닭 화면으로 가고, 자리 비움은 다음 방에 남지 않는다', async () => {
     await open(SVJ);
-    b.socket.shut(CLOSE.ended);
+    b.socket.shut(CLOSE.idle);
     expect(m.screen()).toBe('friends');
     b.room.enter(CODE);
     await b.stand(roomWith());

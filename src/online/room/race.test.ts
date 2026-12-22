@@ -622,7 +622,15 @@ describe('다시 대기실', () => {
     b.say(2, stop(6000));
     expect(b.view().phase).toBe('results');
     b.pass(RESULTS_MS);
-    expect(b.wake()).toStrictEqual([{ x: 'close', cid: 'c1', code: CLOSE.ended }, { x: 'close', cid: 'c2', code: CLOSE.ended }, { x: 'end' }]);
+    expect(b.wake()).toStrictEqual([{ x: 'close', cid: 'c1', code: CLOSE.expired }, { x: 'close', cid: 'c2', code: CLOSE.expired }, { x: 'end' }]);
+  });
+
+  it('수명이 다한 뒤 달리던 모두가 한꺼번에 끊겨도(방 서버를 새로 올렸다) 다시 이을 때까지 판이 남는다', () => {
+    const b = bench(racing([1, 2], [1, 2], { createdAt: T0 - LIFE_MS }));
+    b.drop(1);
+    b.drop(2);
+    b.pass(3000);
+    expect(b.wake()).not.toContainEqual({ x: 'end' });
   });
 });
 

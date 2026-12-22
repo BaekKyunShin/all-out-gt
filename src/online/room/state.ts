@@ -1,3 +1,4 @@
+import { CLOSE } from './protocol';
 import type { Away, ClientMsg, RaceView, ResultRow, RoomConfig, RoomView, RunnerView, SeatView, ServerMsg } from './protocol';
 
 /**
@@ -190,18 +191,18 @@ export function pickHost({ core, conns }: Room): number {
   return (here.find((c) => c.ready || c.visible) ?? here[0])?.id ?? core.hostId;
 }
 
-/** 방을 닫을 시각(null = 지금 단계에서는 닫지 않는다). 유휴와 수명은 대기실에서만 본다 — 달리는 판과 결과는 끝까지 보인다. */
-export function roomClosesAt({ core, conns }: Room): number | null {
-  const times: number[] = [];
-  if (conns.length === 0) times.push(core.idleSince + EMPTY_MS);
-  if (core.phase === 'lobby') times.push(core.idleSince + IDLE_MS, core.createdAt + LIFE_MS);
-  return times.length > 0 ? Math.min(...times) : null;
+/** 방을 닫을 시각과 닫는 코드(null = 지금 단계에서는 닫지 않는다). 유휴와 수명은 대기실에서만 본다 — 달리는 판과 결과는 끝까지 보인다. */
+export function roomClosing({ core, conns }: Room): { at: number; code: number } | null {
+  const empty = conns.length === 0;
+  if (core.phase !== 'lobby' && !empty) return null;
+  const quiet = core.idleSince + (empty ? EMPTY_MS : IDLE_MS), old = core.createdAt + LIFE_MS;
+  return core.phase === 'lobby' && old < quiet ? { at: old, code: CLOSE.expired } : { at: quiet, code: CLOSE.idle };
 }
 
 /** 다음에 방을 깨울 시각(알람은 하나뿐이다). 이미 지났으면 지금, 기다릴 일이 없으면 null. */
 export function nextWake(room: Room, now: number): number | null {
   if (room.core.joins === 0) return null;
-  const times = [roomClosesAt(room), phaseEnd(room.core), ...room.core.seats.map((s) => expiresAt(room.core, s))].filter((at) => at !== null);
+  const times = [roomClosing(room)?.at ?? null, phaseEnd(room.core), ...room.core.seats.map((s) => expiresAt(room.core, s))].filter((at) => at !== null);
   return times.length > 0 ? Math.max(now, Math.min(...times)) : null;
 }
 

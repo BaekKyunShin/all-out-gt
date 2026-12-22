@@ -154,6 +154,8 @@ export const room: ScreenRender = (ctx, root) => {
         return void copy();
       case 'retry':
         return link.retry();
+      case 'reload':
+        return ctx.on.reload?.();
       case 'garage':
       case 'setup':
         return ctx.go(act.t);

@@ -156,7 +156,7 @@ describe('설정하는 동안 방이 달라지면', () => {
 
   it('방이 끝나면 까닭 화면으로. 뒤로는 메인이다', async () => {
     await open();
-    b.socket.shut(CLOSE.ended);
+    b.socket.shut(CLOSE.idle);
     expect(m.screen()).toBe('friends');
     b.later();
     await press('{Escape}');

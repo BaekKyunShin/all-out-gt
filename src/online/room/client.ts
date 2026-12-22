@@ -56,7 +56,7 @@ export interface RoomClientDeps {
 
 /**
  * 끝난 까닭(화면이 문구를 고른다).
- * - 방이 닫음: replaced · version · kicked · ended · budget · flood · full · missing · auth(CLOSE의 이름 그대로)
+ * - 방이 닫음: replaced · version · kicked · idle · expired · budget · flood · full · missing · auth(CLOSE의 이름 그대로)
  * - 입장권을 받지 못함: missing(없는 방) · login(로그인이 풀림) · account(다른 탭이 다른 계정으로 로그인) · limited(한도 — retryAfterSec) · server(친구 방을 꺼 두었거나 서버 오류, 모르는 까닭)
  * - offline: 열 번 이어도 닿지 않음(retryNow로 다시) · left: leave를 불렀다
  */

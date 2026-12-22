@@ -59,8 +59,11 @@ export type ServerMsg =
   | { t: 'time'; c: number; s: number }
   | { t: 'no'; why: 'unready' | 'build' | 'class' | 'budget' | 'alone' | 'chat' }; // chat = 너무 자주 친 채팅을 버렸다
 
-/** 닫는 까닭(WebSocket close code). 4000번대는 다시 잇지 않는다(4010만 잇는다). */
-export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, ended: 4004, budget: 4005, flood: 4006, full: 4007, missing: 4008, auth: 4009, retry: 4010 } as const;
+/**
+ * 닫는 까닭(WebSocket close code). 4000번대는 다시 잇지 않는다(4010만 잇는다).
+ * 방이 닫힌 까닭은 둘이다: idle = 대기실에서 오래 아무 일도 없었다 · expired = 방의 수명이 다 됐다(방금까지 달렸을 수 있다).
+ */
+export const CLOSE = { replaced: 4001, version: 4002, kicked: 4003, idle: 4004, budget: 4005, flood: 4006, full: 4007, missing: 4008, auth: 4009, retry: 4010, expired: 4011 } as const;
 
 /**
  * 모두에게 보이는 방(대기실이 그리는 것). 방 안의 비밀(재입장 토큰의 해시 · 입장권 시각 · 내보낸 명단)은 싣지 않는다.

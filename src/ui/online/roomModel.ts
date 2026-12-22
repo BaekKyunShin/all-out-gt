@@ -146,7 +146,7 @@ export interface LobbyRow {
 }
 
 /** 주 버튼을 누르면 하는 일. */
-export type GoAct = 'copy' | 'start' | 'ready' | 'unready' | 'garage' | 'retry';
+export type GoAct = 'copy' | 'start' | 'ready' | 'unready' | 'garage' | 'retry' | 'reload';
 export interface GoButton {
   /** null이면 지금은 눌러도 아무 일이 없다. */
   act: GoAct | null;
@@ -247,10 +247,20 @@ function factsOf(l: LobbyRoom): { solo: boolean; online: boolean; canSetUp: bool
 /** 이어져 있는 사람들의 게임 가운데 가장 새 버전(「2.10」이 「2.9」보다 새것이다). 끊긴 자리는 빈 글이라 늘 진다. */
 const newestBuild = ({ seats }: RoomView): string => seats.map((s) => s.build).reduce((a, b) => (a.localeCompare(b, 'en', { numeric: true }) < 0 ? b : a), '');
 
-/** 이 사람이 옛 버전의 게임을 띄워 두었나. 섞이면 출발이 막히므로 그 사람의 화면은 새로 고침을 권한다(설계 2-6). */
+/** 이 사람이 옛 버전의 게임을 띄워 두었나. */
 export function isOutdated(room: RoomView, id: number): boolean {
   const s = room.seats.find((v) => v.id === id);
   return s !== undefined && !s.lost && s.build !== newestBuild(room);
+}
+
+/**
+ * 내 게임이 옛 버전이라 준비하거나 출발을 눌러도 달릴 수 없나(방의 startRefusal과 같은 잣대): 손님이면 방장과, 방장이면 준비한 사람과 버전이 다르다.
+ * 옛 버전끼리는 새로 온 사람을 빼고 달릴 수 있다.
+ */
+function mustReload(l: LobbyRoom): boolean {
+  const { room, me } = l, mine = seatOf(l);
+  const others = room.seats.filter((s) => s.id !== me && (isHost(l) ? s.ready : s.id === room.hostId));
+  return isOutdated(room, me) && others.some((s) => s.build !== mine?.build);
 }
 
 /** 달리는 사람의 지금 랩(「2/2」). 포기한 사람과, 결승하고 돌아와 다음 판을 미리 준비한 사람은 대기실의 상태로 보인다. */
@@ -355,6 +365,7 @@ export function goOf(l: LobbyRoom, ui: LobbyUi, now: number): GoButton {
   const { solo, online, overClass } = factsOf(l);
   if (!online) return l.link.at === 'off' ? { act: 'retry', label: '다시 연결', band: true } : { act: null, label: '다시 연결하는 중', busy: true, band: false };
   if (solo) return now < ui.copiedUntil ? { act: 'copy', label: LOBBY_TEXT.copied, check: true, band: true } : { act: 'copy', label: LOBBY_TEXT.invite, band: true };
+  if (mustReload(l)) return { act: 'reload', label: '새로 고침', band: true };
   if (overClass) return { act: 'garage', label: overText(l.cap!).go, band: true };
   if (isHost(l)) return startOf(l.room, ui, now);
   const mine = seatOf(l);
@@ -379,11 +390,12 @@ export const isLimited = (ui: LobbyUi, now: number): boolean => ui.limitedAt !==
 /** 「오늘/내일 오전 9시」: 자정부터 8시 59분까지는 오늘이다. */
 export const openDay = (now: number): '오늘' | '내일' => (now % DAY >= KST_MIDNIGHT ? '오늘' : '내일');
 
-/** 한 줄뿐이라 겹치면 앞의 것이다: 지금 풀어야 하는 것부터(못 타는 차를 바꾸기 전에는 다시 준비할 수도 없다). */
+/** 한 줄뿐이라 겹치면 앞의 것이다: 지금 풀어야 하는 것부터(옛 버전이면 차를 바꿔도, 못 타는 차면 다시 준비해도 달릴 수 없다). */
 function noteOf(l: Lobby, ui: LobbyUi, now: number): LobbyView['note'] {
   const { online, overClass } = factsOf(l);
   if (!online) return { tone: 'warn', text: l.link.at === 'off' ? '다시 연결하지 못했습니다.' : '연결이 끊겼습니다.' };
   if (ui.copyFailed) return { tone: 'warn', text: `복사하지 못했습니다. ${l.mac ? '⌘C' : 'Ctrl+C'}를 눌러 주세요.` };
+  if (isOutdated(l.room, l.me)) return { tone: 'plain', text: '게임이 새 버전으로 바뀌었습니다.' };
   if (overClass) return { tone: 'plain', text: overText(l.cap!).say };
   if (isLimited(ui, now)) return { tone: 'plain', text: `이용이 많아 ${openDay(now)} 오전 9시부터 출발할 수 있습니다.` };
   if (l.room.phase === 'race') return { tone: 'plain', text: '지금 레이스 중입니다. 다음 판부터 함께 달립니다.' };

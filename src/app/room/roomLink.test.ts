@@ -237,7 +237,7 @@ describe('겹치는 부름', () => {
     expect(old.closed).toBe(true);
     expect(b.link.view()).toStrictEqual({ code: CODE_B, link: { at: 'entering' }, you: null, room: null });
     old.say({ t: 'room', room: roomOf(CODE, { ready: true }) });
-    old.shut(CLOSE.ended);
+    old.shut(CLOSE.idle);
     await b.ticket(CODE_B);
     b.welcome(CODE_B);
     expect(b.link.view()).toMatchObject({ code: CODE_B, link: { at: 'on' }, room: { code: CODE_B } });
@@ -370,7 +370,7 @@ describe('끝난 까닭', () => {
   it('끝난 방의 코드로 다시 들어가도 되고, 새로 만들어도 된다', async () => {
     const b = bench();
     await b.stand();
-    b.socket.shut(CLOSE.ended);
+    b.socket.shut(CLOSE.idle);
     b.link.enter(CODE);
     expect(b.asked.at(-1)!.want).toEqual({ code: CODE });
     b.link.create();

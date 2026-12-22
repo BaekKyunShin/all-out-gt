@@ -657,7 +657,7 @@ describe('할 일', () => {
   it('방이 끝나면 모두 닫고 지운다. 그 뒤로 저장하지 않고, 같은 객체에 새 입장이 오면 새 방이다', () => {
     const r = rig({ room: roomOf([1, 2]) });
     r.pass(30 * MIN);
-    expect([r.sock(1).code, r.sock(2).code]).toEqual([CLOSE.ended, CLOSE.ended]);
+    expect([r.sock(1).code, r.sock(2).code]).toEqual([CLOSE.idle, CLOSE.idle]);
     expect([r.count.saves, r.count.wipes, r.box.stored, r.box.alarm]).toStrictEqual([0, 1, null, null]);
     r.say(1, CHAT, start());
     r.poses(2, 8);
@@ -904,7 +904,7 @@ describe('휴면', () => {
     const plain = story({});
     // 이야기가 헛돌지 않았는지
     for (const kind of ['go', 'finish', 'poses', 'time', 'chat', 'no unready', 'kicked 4', 'left 1', 'host 3']) expect(plain.kinds).toContain(kind);
-    expect(plain.heard.map(([code]) => code)).toEqual([1000, CLOSE.replaced, null, CLOSE.kicked, CLOSE.ended, null, null]);
+    expect(plain.heard.map(([code]) => code)).toEqual([1000, CLOSE.replaced, null, CLOSE.kicked, CLOSE.idle, null, null]);
     expect(plain.log.filter((l) => l === 'wipe')).toHaveLength(1);
     expect(story({ evict: true })).toStrictEqual(plain);
     expect(story({ evict: true, linger: true })).toStrictEqual(plain);

@@ -936,7 +936,7 @@ describe('방장 승계', () => {
 });
 
 describe('방 닫기', () => {
-  const ended = (cids: string[]): Effect[] => [...cids.map((cid): Effect => ({ x: 'close', cid, code: CLOSE.ended })), { x: 'end' }];
+  const ended = (cids: string[], code: number = CLOSE.idle): Effect[] => [...cids.map((cid): Effect => ({ x: 'close', cid, code })), { x: 'end' }];
   /** 다음에 깨울 시각까지 밀고 깨우기를 방이 끝날 때까지(몇 번 · 걸린 시간 · 마지막 할 일). */
   function sleepOut(b: ReturnType<typeof bench>): { ms: number; fx: Effect[] } {
     const from = b.now;
@@ -1030,11 +1030,16 @@ describe('방 닫기', () => {
     }
   });
 
-  it('수명 6시간이 다하면 떠들고 있어도 닫는다', () => {
+  it('수명 6시간이 다하면 떠들고 있어도 닫고, 오래 쉰 것과 다른 까닭을 댄다', () => {
     const b = bench(roomOf([1], { idleSince: T0 + LIFE_MS - MIN }), T0 + LIFE_MS - 1);
     expect(b.wake()).toStrictEqual([{ x: 'wake', at: T0 + LIFE_MS }]);
     b.pass(1);
-    expect(b.wake()).toStrictEqual(ended(['c1']));
+    expect(b.wake()).toStrictEqual(ended(['c1'], CLOSE.expired));
+  });
+
+  it('알람이 늦어 둘 다 지났으면 먼저 온 때의 까닭이다', () => {
+    for (const [idleSince, code] of [[T0 + LIFE_MS - IDLE_MS - 1, CLOSE.idle], [T0 + LIFE_MS - IDLE_MS + 1, CLOSE.expired]] as const)
+      expect(bench(roomOf([1], { idleSince }), T0 + LIFE_MS + MIN).wake()).toStrictEqual(ended(['c1'], code));
   });
 });
 
