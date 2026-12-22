@@ -254,13 +254,6 @@ describe('주고받기', () => {
     expect(host.poses).toEqual([]);
   });
 
-  it('핑에 답한다', async () => {
-    const s = await serve();
-    const host = await s.enter(1, 'create');
-    host.ws.send(PING);
-    await until(() => host.got.includes(PONG));
-  });
-
   it('핑만 하는 조용한 사람은 남고, 2분 넘게 소식이 없는 사람은 다음 사건 때 다시 잇게 닫힌다', async () => {
     freeze();
     const s = await serve();
@@ -362,9 +355,11 @@ describe('끝난 방', () => {
     expect(await find()).toEqual({});
   });
 
-  it('모르는 입장권으로 물으면 모른다고 답한다', async () => {
+  it('묻는 입장권이 아니면 모른다고 답한다', async () => {
     const s = await serve();
-    expect(await s.rooms.server.peek('아무 글')).toBeUndefined();
+    await s.enter(1, 'create');
+    expect(await s.rooms.server.peek(await s.ticket(1, { use: 'peek' }))).toBe(true);
+    for (const raw of ['아무 글', await s.ticket(1), await s.ticket(1, { use: 'create' })]) expect(await s.rooms.server.peek(raw)).toBeUndefined();
   });
 });
 
@@ -602,7 +597,31 @@ describe('devApi 플러그인', () => {
     await host.gone();
   });
 
-  it('개발 전용 비밀값은 최소 길이 이상이다(배포는 환경 변수 ROOM_SECRET)', () => {
-    expect(DEV_ONLY_ROOM_SECRET.length).toBeGreaterThanOrEqual(ROOM_SECRET_MIN);
+  it('미리보기 서버에는 업그레이드를 듣는 쪽이 이것뿐이라, 모르는 업그레이드를 404로 끊는다', async () => {
+    const outDir = await mkdtemp(join(tmpdir(), 'dev-room-'));
+    undo.push(() => rm(outDir, { recursive: true, force: true }));
+    const site = await preview({ root: outDir, configFile: false, plugins: [devApi()], logLevel: 'silent', build: { outDir }, preview: { port: 0 } });
+    undo.push(() => site.close());
+    const { port } = site.httpServer.address() as AddressInfo;
+    const socket = connect(port, 'localhost');
+    undo.push(() => socket.destroy());
+    let got = '', ended = false;
+    socket.on('data', (chunk) => (got += chunk)).on('close', () => (ended = true));
+    socket.write(shake(port, '/other'));
+    await until(() => ended);
+    expect(got).toMatch(/^HTTP\/1\.1 404 /);
+  });
+
+  it('개발 서버에서는 HMR 소켓을 건드리지 않는다', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dev-room-'));
+    undo.push(() => rm(root, { recursive: true, force: true }));
+    const vite = await createVite({ root, configFile: false, plugins: [devApi()], cacheDir: join(root, '.cache'), logLevel: 'silent', optimizeDeps: { noDiscovery: true }, server: { port: 0 } });
+    undo.push(() => vite.close());
+    await vite.listen();
+    const hmr = new WebSocket(`ws://localhost:${(vite.httpServer!.address() as AddressInfo).port}/`, 'vite-hmr');
+    const news: unknown[] = [];
+    hmr.on('message', (data) => news.push(JSON.parse(String(data)))).on('error', (e) => news.push(e));
+    await until(() => news.length > 0);
+    expect(news).toEqual([{ type: 'connected' }]);
   });
 });

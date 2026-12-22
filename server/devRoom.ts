@@ -10,7 +10,12 @@ import type { RoomServer } from './rooms';
 
 /**
  * 개발·미리보기 서버의 친구 방(설계 4-3): 배포의 Cloudflare 방 서버 대신 같은 운전기(RoomHost)를 이 프로세스에서 돌린다.
- * 바깥에서 보이는 행동이 배포와 같아야 하므로 규칙이나 한도를 여기에 두지 않는다. 다른 것은 하나 — 저장소가 메모리라 서버를 다시 켜면 방이 사라진다.
+ * 바깥에서 보이는 행동이 배포와 같아야 하므로 규칙이나 한도를 여기에 두지 않는다. 배포와 다른 것:
+ * - 방이 메모리에만 있다. 서버를 다시 켜면 사라지고, 휴면도 없다.
+ * - 하루 예산이 없다(늘 열려 있다).
+ * - 이 컴퓨터에서 연 페이지만 받는다(HOSTS).
+ * - 핑에 자동 응답이 아니라 운전기가 답한다.
+ * - 지연을 흉내 낼 수 있다(ROOM_LAG).
  * server/devApi.ts가 devEntry.ts를 거쳐 늦게 불러온다. 배포 함수와 브라우저 코드는 가져오지 않는다(ws — server/boundary.test.ts).
  */
 
@@ -110,7 +115,7 @@ export function openDevRooms({ port, secret, lag }: Options): DevRooms {
       secret,
       async peek(raw) {
         const ticket = await openTicket(raw, [secret], Date.now());
-        return ticket && (rooms.get(ticket.code)?.host.open ?? false);
+        return ticket?.use === 'peek' ? (rooms.get(ticket.code)?.host.open ?? false) : undefined;
       },
     },
     async upgrade(req, socket, head) {

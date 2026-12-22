@@ -48,11 +48,11 @@ export interface LoadedRuntime extends ApiRuntime, Pick<DevRooms, 'upgrade'> {
 
 export function devApi(): Plugin {
   let root = process.cwd();
-  const attach = ({ middlewares, httpServer }: { middlewares: Connect.Server; httpServer: HttpServer | null }, dataDir?: string) => {
+  const attach = ({ middlewares, httpServer }: { middlewares: Connect.Server; httpServer: HttpServer | null }, { dataDir, alone }: { dataDir?: string; alone?: boolean }) => {
     // 포트는 서버가 듣기 시작해야 정해진다 → 준비할 때(첫 요청) 읽는다
     const runtime = lazyRuntime(() => loadDevEntry(root, dataDir, (httpServer?.address() as AddressInfo | null | undefined)?.port ?? 0));
     httpServer?.once('close', () => void runtime.close());
-    httpServer?.on('upgrade', roomUpgrade(runtime.get));
+    httpServer?.on('upgrade', roomUpgrade(runtime.get, { alone }));
     middlewares.use(apiMiddleware(runtime.get));
   };
   return {
@@ -61,10 +61,10 @@ export function devApi(): Plugin {
       root = config.root;
     },
     configureServer(server) {
-      attach(server, join(root, '.pglite'));
+      attach(server, { dataDir: join(root, '.pglite') });
     },
     configurePreviewServer(server) {
-      attach(server);
+      attach(server, { alone: true });
     },
   };
 }
@@ -108,12 +108,18 @@ async function loadDevEntry(root: string, dataDir: string | undefined, port: num
 /** 방 소켓의 주소. 앞쪽은 RoomServer.url, 끝의 /ws는 클라이언트가 붙인다(배포의 방 서버와 같은 경로). */
 const ROOM_SOCKET = '/room-ws/ws';
 
-/** 방 소켓의 업그레이드만 방으로 넘긴다. 나머지는 듣는 쪽이 따로 있다(Vite의 HMR 등). */
-export function roomUpgrade(load: () => Promise<Pick<DevRooms, 'upgrade'>>) {
+/**
+ * 방 소켓의 업그레이드만 방으로 넘긴다. 나머지는 듣는 쪽이 따로 있으니 손대지 않는다(개발 서버에는 Vite의 HMR). 듣는 쪽이 이것뿐이면(alone —
+ * 미리보기 서버) 답할 사람이 없어 열린 채 남으므로 404로 끊는다.
+ */
+export function roomUpgrade(load: () => Promise<Pick<DevRooms, 'upgrade'>>, { alone = false }: { alone?: boolean | undefined } = {}) {
   return (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     // 업그레이드를 듣는 쪽이 생기면 Node는 그 소켓의 오류를 더 보지 않는다: 준비를 기다리는 동안이나 아무도 받지 않은 채로 끊기면 서버가 죽는다
     socket.on('error', () => {});
-    if (req.url?.split('?')[0] !== ROOM_SOCKET) return;
+    if (req.url?.split('?')[0] !== ROOM_SOCKET) {
+      if (alone) socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n', () => socket.destroy());
+      return;
+    }
     load()
       .then((rooms) => rooms.upgrade(req, socket, head))
       .catch((e: unknown) => {
