@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * 서버 코드(server/ · api/)는 브라우저 번들에 들어가면 안 된다: 서버 전용 모듈(node:crypto · DB 드라이버)과 비밀을 다룬다.
- * 브라우저 쪽(src · lab)의 타입 검사는 node 타입 없이 돌아(tsconfig.json) 서버 코드를 가져와도 잡히지 않을 수 있으니 import 경로로 막는다.
+ * 브라우저 쪽(src · lab · site)의 타입 검사는 node 타입 없이 돌아(tsconfig.json) 서버 코드를 가져와도 잡히지 않을 수 있으니 import 경로로 막는다.
  * 거꾸로 서버는 src의 공용 규칙(닉네임·조작 기록 검사·시뮬레이션)을 가져다 쓴다.
  * 배포 함수(api/)는 Neon 드라이버로만 DB에 닿는다 — 개발·시험용 PGlite(server/db/memory.ts)는 묶음(scripts/build/functions.mjs)에 끼면 안 된다.
  * 개발용 방 서버(server/devRoom.ts)와 그 소켓 패키지 ws도 마찬가지다: 배포에서는 Cloudflare 방 서버가 하고, 브라우저에는 WebSocket이 있다.
@@ -16,6 +16,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** 개발·시험에서만 쓰는 서버 파일(개발 전용 소금 · 비밀값도 여기 있다). */
 const DEV_ONLY = ['db/memory.ts', 'devApi.ts', 'devEntry.ts', 'devRoom.ts', 'roomBots.ts'].map((f) => join('server', ...f.split('/')));
+
+/** 소켓 패키지 ws(ws/wrapper.mjs 같은 하위 경로 포함). */
+const isWs = (name: string): boolean => name === 'ws' || name.startsWith('ws/');
 
 /** dir 아래(하위 폴더까지) 소스 파일 전부 — 시험 파일 포함. */
 const sources = (dir: string): string[] =>
@@ -61,7 +64,7 @@ describe('서버 경계', () => {
     expect(unresolved).toEqual([]);
     for (const f of DEV_ONLY) expect(existsSync(join(ROOT, f)), f).toBe(true); // 이름을 바꾸면 여기도 고친다
     expect([...files].map((f) => relative(ROOT, f)).filter((f) => DEV_ONLY.includes(f))).toEqual([]);
-    expect([...packages].filter((p) => p.startsWith('@electric-sql/') || p === 'ws')).toEqual([]);
+    expect([...packages].filter((p) => p.startsWith('@electric-sql/') || isWs(p))).toEqual([]);
     // 함수가 쓰는 패키지는 Neon 드라이버와 Node 기본 모듈뿐이다(그 밖의 것이 끼면 묶음이 커지거나 브라우저 전용 코드를 부른다)
     expect([...packages].filter((p) => p !== '@neondatabase/serverless' && !p.startsWith('node:')).sort()).toEqual([]);
   });
@@ -82,9 +85,9 @@ describe('서버 경계', () => {
     expect(bad).toEqual([]);
   });
 
-  it('src·lab은 server/·api/를 가져오지 않는다(동적 import 포함)', () => {
+  it('브라우저 코드(src·lab·site)는 server/·api/를 가져오지 않는다(동적 import 포함)', () => {
     const bad: string[] = [];
-    for (const dir of ['src', 'lab'])
+    for (const dir of ['src', 'lab', 'site'])
       for (const file of sources(join(ROOT, dir)))
         for (const { fileName } of ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles) {
           if (!fileName.startsWith('.')) continue;
@@ -97,6 +100,6 @@ describe('서버 경계', () => {
   it('브라우저 코드(src·lab·site)는 ws를 가져오지 않는다', () => {
     const { packages } = reach(['src', 'lab', 'site'].flatMap((dir) => sources(join(ROOT, dir))));
     expect(packages.has('three')).toBe(true);
-    expect(packages.has('ws')).toBe(false);
+    expect([...packages].filter(isWs)).toEqual([]);
   });
 });
