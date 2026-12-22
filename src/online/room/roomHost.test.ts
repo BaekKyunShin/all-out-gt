@@ -140,8 +140,6 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
   return {
     box, count, log, sock, come, ticket,
     open: () => on().open,
-    /** 메모리에 남은 통의 수(밖에서는 보이지 않는다). */
-    meters: () => (Reflect.get(host, 'meters') as Map<number, unknown>).size,
     /** 노트북이 꺼졌다: 이 순간부터 핑이 오지 않는데 끊긴 소식도 없다. */
     hush(id: number): void {
       const at = now;
@@ -557,17 +555,10 @@ describe('한도', () => {
     }
   });
 
-  it('통은 다 찬 뒤에만 치운다: 떠난 사람의 것이 쌓이지 않고, 치우는 틈에 새 통을 얻지도 못한다', () => {
+  it('버린 것도 초당 하나씩만 잊는다: 30초 쉬었다고 새 통이 되지 않는다', () => {
     const r = rig({ room: roomOf([1]) });
-    for (let id = 10; id < 40; id++) {
-      r.enter(id);
-      r.say(id, { t: 'leave' });
-      r.pass(10 * SEC);
-    }
-    expect(r.meters()).toBeLessThan(10);
     r.say(1, ...times(60, TIME));
     r.pass(30 * SEC);
-    r.enter(2);
     const before = r.sock(1).kinds.filter((k) => k === 'time').length;
     r.say(1, ...times(20, TIME), ...times(31, GARBAGE)); // 버린 것도 30초치만 잊었다
     expect(r.sock(1).kinds.filter((k) => k === 'time').length - before).toBe(20);

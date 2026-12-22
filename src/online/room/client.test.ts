@@ -524,11 +524,12 @@ describe('다시 잇기', () => {
 });
 
 describe('살아 있는지 보기', () => {
-  it('10초마다 핑을 보내고, 25초 동안 아무것도 오지 않으면 끊긴 것이다', async () => {
+  it('들어오자마자, 그 뒤로 10초마다 핑을 보내고, 25초 동안 아무것도 오지 않으면 끊긴 것이다', async () => {
     const b = bench();
     await b.enter();
+    expect(b.socket.pings).toBe(1);
     await b.pass(24_999);
-    expect(b.socket.pings).toBe(2);
+    expect(b.socket.pings).toBe(3);
     expect(b.link).toStrictEqual({ at: 'on' });
     await b.pass(1);
     expect(b.link).toMatchObject({ at: 'again', tries: 1 });

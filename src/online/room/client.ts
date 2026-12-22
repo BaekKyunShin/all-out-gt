@@ -375,6 +375,7 @@ export class RoomClient {
     this.flush();
     this.stopStep?.();
     this.alive();
+    this.socket!.send(PING); // 방은 핑이 온 시각으로 죽은 연결을 안다. 첫 핑 전에 꺼진 노트북은 영영 이어진 사람으로 남는다
     this.beatIn(PING_MS);
     this.stopAsk = this.deps.later(() => this.ask(ASKS), ASK_MS); // 방금 다시 알린 것들과 한꺼번에 몰리지 않게
     this.update({ link: { at: 'on' }, you, room });

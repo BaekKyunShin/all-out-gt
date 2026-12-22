@@ -66,8 +66,6 @@ export interface Arrival {
  * 가린 탭에서는 1분에 한 번으로 뜸해질 수 있어, 그 두 배를 기다린다.
  */
 const DEAD_MS = 2 * 60_000;
-/** 이만큼 쓰지 않은 통은 모두 다시 차 새것과 같다(가장 늦게 차는 spill이 40초). */
-const FULL_MS = 60_000;
 const NO_CHAT = JSON.stringify({ t: 'no', why: 'chat' } satisfies ServerMsg);
 
 /** 통: size개까지 몰아 쓸 수 있고 초당 perSec개씩 찬다. */
@@ -107,7 +105,6 @@ class Meter {
   readonly poses = new Bucket(250, 12);
   /** 넘쳐서 버린 것. 이 통까지 비면 도배다. 다시 차므로 긴 방에서 가끔 넘친 것은 쌓이지 않는다. */
   readonly spill = new Bucket(40, 1);
-  usedAt = 0;
 }
 
 /** 이어진 소켓 하나. */
@@ -160,7 +157,6 @@ export class RoomHost {
     const { build, car, config, win, again } = hello;
     const now = this.port.now();
     this.sweep(now);
-    for (const [id, { usedAt }] of this.meters) if (now - usedAt >= FULL_MS) this.meters.delete(id); // 떠난 사람의 통이 쌓이지 않게
     const cid = this.newCid();
     const line: Line = { sock, cid, heardAt: now };
     this.lines.set(sock, line);
@@ -172,7 +168,7 @@ export class RoomHost {
     if (!this.lines.has(sock)) return; // 규칙이 거절했다
     // 이을 때마다 저장한다 → 다시 잇기만 되풀이하는 것도 도배로 센다
     const id = this.idOf(line);
-    if (!this.meterOf(id, now).talk.take(now)) this.overflow(line, id, now);
+    if (!this.meterOf(id).talk.take(now)) this.overflow(line, id, now);
   }
 
   /** 소켓이 보낸 것(글자 또는 바이트). */
@@ -209,7 +205,7 @@ export class RoomHost {
   private sweep(now: number): void {
     for (const line of [...this.lines.values()]) {
       if (now - line.heardAt <= DEAD_MS) continue;
-      line.heardAt = Math.max(line.heardAt, line.sock.pingedAt ?? 0);
+      line.heardAt = line.sock.pingedAt ?? 0;
       if (now - line.heardAt <= DEAD_MS) continue;
       this.hangUp(line.sock, CLOSE.retry);
       this.run({ e: 'drop', cid: line.cid });
@@ -244,7 +240,7 @@ export class RoomHost {
     if (text === PING) return post(line.sock, PONG); // 배포에서는 자동 응답이 답해 여기까지 오지 않는다
     const msg = parseClient(text);
     const id = this.idOf(line);
-    const { talk, chat } = this.meterOf(id, now);
+    const { talk, chat } = this.meterOf(id);
     const over = !talk.take(now) || (msg?.t === 'chat' && !chat.take(now));
     if (over && msg?.t === 'chat') post(line.sock, NO_CHAT);
     if (msg && (!over || mustHear(msg))) this.tell(line.cid, msg, now);
@@ -264,7 +260,7 @@ export class RoomHost {
   /** 자세는 규칙도 저장도 거치지 않고 바로 나머지에게. 초당 수십 번 불리니 받는 사람마다 하는 일은 보내기뿐이다. */
   private relay(line: Line, bytes: Uint8Array, now: number): void {
     const id = this.idOf(line);
-    const { poses, talk } = this.meterOf(id, now);
+    const { poses, talk } = this.meterOf(id);
     // 넘기지 않을 자세도 자세의 통에서 뺀다: 멎은 사이에 판이 끝났으면 밀린 자세가 결과 화면에 한꺼번에 닿는다
     const good = isPoseBatch(bytes);
     if (!(good ? poses : talk).take(now)) return this.overflow(line, id, now);
@@ -285,16 +281,15 @@ export class RoomHost {
     return this.room!.conns.find((c) => c.cid === cid)!.id;
   }
 
-  private meterOf(id: number, now: number): Meter {
+  private meterOf(id: number): Meter {
     let meter = this.meters.get(id);
     if (!meter) this.meters.set(id, (meter = new Meter()));
-    meter.usedAt = now;
     return meter;
   }
 
   /** 하나를 버렸다. 너무 많이 버렸으면 규칙에 알린다(닫기와 차단은 규칙이 한다). */
   private overflow({ cid }: Line, id: number, now: number): void {
-    if (this.meterOf(id, now).spill.take(now)) return;
+    if (this.meterOf(id).spill.take(now)) return;
     this.meters.delete(id); // 빈 통으로 돌아오면 첫마디에 또 도배가 된다. 되풀이하는 사람은 규칙이 횟수로 막는다
     this.run({ e: 'flood', cid });
   }
