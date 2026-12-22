@@ -85,6 +85,8 @@ export interface MenuHandlers {
   qualityAdvice?(): QualityAdvice | undefined;
   /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). */
   applyQuality?(level: QualityLevel, kind: RaceKind): void;
+  /** 페이지를 다시 연다(게임이 새 버전으로 바뀌어 친구 방에서 나왔을 때의 「새로 고침」). 돌아갈 방이 있으면 다시 열린 뒤 그 방으로 간다. */
+  reload?(): void;
   /** 이 브라우저가 전체 화면을 지원하는가(아니면 조작 안내 줄의 F를 숨긴다). */
   canFullscreen?(): boolean;
   /** 전체 화면 켜고 끄기(F 키와 같은 일). */
@@ -174,7 +176,7 @@ export interface MenuOnline {
     view(): RivalView | undefined;
     subscribe(fn: () => void): () => void;
   };
-  /** 친구 방 연결(화면이 바뀌어도 이어져 있다). 없으면(시험) 방으로 가는 길이 없다. */
+  /** 친구 방 연결(화면이 바뀌어도 이어져 있다). 없으면(시험 · 아직 방을 열지 않은 배포 빌드) 방으로 가는 길이 없다: 메인에 「친구와 레이스」가 없다. */
   readonly room?: MenuRoom;
 }
 

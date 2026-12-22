@@ -4,6 +4,7 @@ import { page } from 'vitest/browser';
 import { ACCOUNT_KEY } from '../online/account';
 import { App } from './App';
 import { parseLaunchParams } from './launchParams';
+import { QUICK_START_KEY } from './quickStart';
 import { RoomLink } from './room/roomLink';
 
 /** 게임이 쥐는 친구 방 연결이 App에 이어져 있나: 서버(fetch)만 가짜다. */
@@ -101,5 +102,20 @@ describe('App — 친구 방 연결', () => {
     expect(menuOf().dataset.screen).toBe('room');
     expect(app.menu.visible).toBe(true);
     expect(app.game.racing).toBe(false);
+  });
+
+  it('새 버전이라 방에서 나왔을 때의 「새로 고침」: 레이스 주소로 연 페이지라도 그 방으로 돌아올 표시를 남기고 다시 연다. 만들던 방이면 돌아갈 곳이 없다', { timeout: 120_000 }, () => {
+    serve({});
+    const view = vi.spyOn(RoomLink.prototype, 'view').mockReturnValue({ code: '482913', link: { at: 'off', why: 'version' }, you: 7, room: null });
+    const app = open('?laps=1');
+    const reopened: (string | null)[] = [];
+    // 진짜로 다시 열면 시험이 끝난다
+    const page = app as unknown as { reopen(): void; menu: { on: { reload(): void } } };
+    page.reopen = () => reopened.push(sessionStorage.getItem(QUICK_START_KEY));
+    page.menu.on.reload();
+    view.mockReturnValue({ code: null, link: { at: 'off', why: 'version' }, you: null, room: null });
+    sessionStorage.clear();
+    page.menu.on.reload();
+    expect(reopened).toEqual(['room:482913', null]);
   });
 });

@@ -31,6 +31,8 @@ export interface Calls {
   applyKind: RaceKind[];
   /** 전체 화면 켜고 끄기를 부른 횟수. */
   fullscreen: number;
+  /** 페이지를 다시 열어 달라고 한 횟수. */
+  reload: number;
   /** 타이틀에서 시작했다고 알린 횟수. */
   titleStart: number;
   /** 배경 장면에 미리 보인 시간대·날씨(previewConditions) 차례. */
@@ -102,7 +104,7 @@ export function mount(): Mounted {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
-  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, titleStart: 0, conditions: [] };
+  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, titleStart: 0, conditions: [] };
   const loadListeners = new Set<() => void>();
   const handlers: MenuHandlers = {
     preview: () => {},
@@ -131,6 +133,7 @@ export function mount(): Mounted {
     },
     canFullscreen: () => mounted.fullscreen,
     toggleFullscreen: () => calls.fullscreen++,
+    reload: () => calls.reload++,
     titleStart: () => calls.titleStart++,
     get online() {
       return mounted.online;

@@ -22,6 +22,12 @@ import { roomToReturn, watchRoom } from './room/roomPage';
 import { linkSettings } from './settingsLink';
 
 /**
+ * 「친구와 레이스」를 여는 자리: 대기실 화면이 다 설 때(Task 2.7)까지 배포 빌드에는 메인 항목도, 초대 주소(room=)도 없다.
+ * 그때 이 상수와 쓰는 두 곳(launchRoute에 넘기는 주소 · 메뉴에 넘기는 online.room)만 지우면 된다.
+ */
+const ROOMS_OPEN = import.meta.env.DEV;
+
+/**
  * URL에 레이스 옵션이 있으면(시험·개발) 메뉴를 건너뛰고 바로 달린다. 단 로그인 전에 사람이 여는 기록 도전(mode=challenge, 자동 주행 아님)은
  * 메뉴부터 — 기록 도전은 로그인해야 한다(계정 기록 설계 4절, 메뉴의 로그인 문이 계정 화면을 연다). 자동 주행이면 저장하지 않는 메모리 사본으로 바로.
  */
@@ -298,8 +304,7 @@ export class App {
     this.account.listen(window);
     const loggedIn = this.account.nickname !== undefined;
     // 품질을 낮추고 다시 열린 실행(quick): 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로 — 주소보다 먼저).
-    // 친구 방 화면이 다 서기 전(Task 2.6 · 2.7)까지 배포 빌드는 초대 주소를 모른 척한다.
-    const { direct, quick, room } = launchRoute(import.meta.env.DEV ? params : { ...params, room: undefined }, search, loggedIn, sessionStore());
+    const { direct, quick, room } = launchRoute(ROOMS_OPEN ? params : { ...params, room: undefined }, search, loggedIn, sessionStore());
     this.direct = direct;
     this.menuStart = !direct && !quick;
     const first = firstScreen(params, loggedIn, room);
@@ -368,6 +373,11 @@ export class App {
         return advice ? { current: this.quality, advice } : undefined;
       },
       applyQuality: (level, kind) => this.applyQuality(level, kind),
+      reload: () => {
+        const code = roomToReturn(this.room.view());
+        if (code !== null) markQuickStart(sessionStore(), { room: code });
+        this.reopen();
+      },
       canFullscreen: () => this.fullscreen.supported,
       toggleFullscreen: () => this.toggleFullscreen(),
       titleStart: () => this.startFullscreen.onStart(),
@@ -383,7 +393,7 @@ export class App {
         challengeCourse: () => this.game.challengeCourse(),
         onUploaded: (fn) => uploadedCourses(this.uploader, fn),
         rival: this.game.rival,
-        room: this.room,
+        room: ROOMS_OPEN ? this.room : undefined,
       },
     });
     // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 하고, 아직이면 「내 기록」 맞추기를 잇는다(다시 열린 바로 출발).
@@ -529,9 +539,13 @@ export class App {
       return;
     }
     markQuickStart(sessionStore(), room === null ? kind : { room });
+    this.reopen();
+  }
+
+  /** 페이지를 다시 연다. 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세워, 다시 여는 동안 화면이 바뀌지 않는다. */
+  private reopen(): void {
     this.menu.hide();
     this.game.coverScene();
-    // 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세운다 — 다시 여는 동안 화면이 바뀌지 않는다.
     bootScreen()?.show();
     location.reload();
   }

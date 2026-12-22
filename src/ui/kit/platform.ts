@@ -10,7 +10,7 @@ export function isMac(nav: NavigatorLike = navigator as NavigatorLike): boolean 
   return /^mac/i.test(p);
 }
 
-/** 기록 도전 「다시 시작」 키캡. */
+/** ⌫ 키캡(기록 도전의 「다시 시작」 · 초대 코드의 「지우기」). */
 export function retryKeyLabel(mac = isMac()): string {
   return mac ? 'delete' : 'Backspace';
 }

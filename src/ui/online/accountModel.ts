@@ -272,7 +272,7 @@ export function enterLabel(f: CardForm, current?: CardField | 'seg' | 'submit'):
 }
 
 /** 기다릴 시간(서버가 알려 준 초 — 위쪽 어림)을 「15분」 「1시간」으로. 모르면 「잠시」. */
-function waitText(sec: number | undefined): string {
+export function waitText(sec: number | undefined): string {
   if (sec === undefined || !(sec > 0)) return '잠시';
   const min = Math.ceil(sec / 60);
   return min < 60 ? `${min}분` : `${Math.ceil(min / 60)}시간`;
