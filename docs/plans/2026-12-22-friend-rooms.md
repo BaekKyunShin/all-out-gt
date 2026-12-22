@@ -403,7 +403,7 @@ CREATE TABLE IF NOT EXISTS rooms (
 
 ### Task 2.6: 들어가기 화면
 
-**Files:** Create `src/ui/menu/screens/friends.ts` · `friends.css` · `friends.browser.test.ts`; Modify `main.ts`(셋째 항목 「친구와 레이스」 — 힌트 「방 만들기 · 초대 코드로 들어가기」) · `Menu.ts`
+**Files:** Create `src/ui/menu/screens/friends.ts` · `friends.css` · `friends.browser.test.ts`; Modify `main.ts`(셋째 항목 「친구와 레이스」 — 힌트 「방 만들기 · 친구 방에 들어가기」) · `Menu.ts`
 
 - 포커스 없이도 숫자를 받고 여섯째 숫자에 바로 들어간다. 붙여 넣은 링크 · 「482 913」도 받는다. 틀리면 칸을 비우고 까닭 한 줄.
 - 메인 여섯 항목이 「다음 레이스」 카드 · 일시정지 정렬과 맞는지 스크린샷(1024 포함).
