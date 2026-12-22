@@ -64,6 +64,8 @@ export type LobbyFocus = SeatKey | AiKey | 'invite' | 'addAi' | 'go' | 'car' | '
 export interface LobbyUi {
   /** chat이면 채팅 칸에서 치는 중이다. */
   readonly focus: LobbyFocus;
+  /** 연결이 끊겨 밀려나기 전에 포커스가 있던 데. 이어지면 돌아간다 — 채팅을 치던 손이 주 버튼(출발 · 준비 취소)을 누르지 않게. */
+  readonly cutFrom: LobbyFocus | null;
   /** 한 번 눌러 확인을 기다리는 것: go = 빼고 출발 · 사람 줄 = 내보내기 · leave = 방 나가기. */
   readonly armed: { readonly key: 'go' | SeatKey | 'leave'; readonly at: number } | null;
   /** 이 시각까지 Enter를 듣지 않는다(누르려던 것이 방금 다른 것으로 바뀌었다). */
@@ -85,7 +87,7 @@ export interface LobbyUi {
 }
 
 export const LOBBY_START: LobbyUi = {
-  focus: 'go', armed: null, deafUntil: 0, changed: null, reset: false, called: null, copiedUntil: 0, invited: false, copyFailed: false, limitedAt: null, readTo: null,
+  focus: 'go', cutFrom: null, armed: null, deafUntil: 0, changed: null, reset: false, called: null, copiedUntil: 0, invited: false, copyFailed: false, limitedAt: null, readTo: null,
 };
 
 /** 한 번 누른 확인이 저절로 풀리는 시간. */

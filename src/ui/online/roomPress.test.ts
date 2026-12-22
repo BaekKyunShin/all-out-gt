@@ -382,18 +382,57 @@ describe('나가기 · 채팅 · 다른 화면', () => {
     expect(new Desk(room).focus('setup').enter()).toEqual({ t: 'setup' });
   });
 
+  const AGAIN = { link: { at: 'again' } } as const, OFF = { link: { at: 'off' } } as const;
+
   it('연결이 끊기면 확인이 풀리고 포커스가 주 버튼으로 온다. 못 이었으면 Enter로 다시 잇고, 이어진 직후의 Enter는 듣지 않는다', () => {
     const ready = roomOf([HOST, TURTLE]);
-    const d = new Desk(ready).focus('seat:12');
+    const d = new Desk(roomOf([HOST, TURTLE, MINSU]));
     d.enter();
-    d.wait(600).room(ready, { link: { at: 'again' } });
+    d.wait(600).room(ready, AGAIN);
     expect(d.ui).toMatchObject({ focus: 'go', armed: null });
     expect(d.wait(600).enter()).toBeNull();
-    expect(d.room(ready, { link: { at: 'off' } }).wait(500).enter()).toEqual({ t: 'retry' });
+    expect(d.room(ready, OFF).wait(500).enter()).toEqual({ t: 'retry' });
     d.room(ready, { link: { at: 'entering' } }).wait(600).room(ready);
     expect(d.go).toBe('출발');
     expect(d.wait(100).enter()).toBeNull();
     expect(d.wait(400).enter()).toEqual(send({ t: 'start', without: [] }));
+  });
+
+  it('채팅을 치다 끊겼다 이어지면 채팅 칸으로 돌아간다: 이어서 친 Space · Enter가 출발시키거나 준비를 풀지 않게', () => {
+    for (const me of [11, 12]) {
+      const ready = roomOf([HOST, TURTLE]);
+      const d = new Desk(ready, me).focus('chat').room(ready, AGAIN);
+      expect(d.ui.focus).toBe('go');
+      expect(d.wait(700).enter()).toBeNull();
+      d.wait(500).room(ready);
+      expect(d.ui.focus).toBe('chat');
+      expect(d.wait(501).enter()).toEqual({ t: 'chat' });
+    }
+  });
+
+  it('「다시 연결」을 눌러 이은 뒤에도 있던 데로 돌아간다. 한 번 돌아가고 나면 지난 일이다', () => {
+    const d = new Desk(room).focus('chat').room(room, AGAIN).wait(9000).room(room, OFF).wait(600);
+    expect(d.enter()).toEqual({ t: 'retry' });
+    expect(d.room(room, { link: { at: 'entering' } }).wait(300).room(room).ui.focus).toBe('chat');
+    d.focus('go').room(room, AGAIN).wait(1000).room(room);
+    expect(d.ui.focus).toBe('go');
+  });
+
+  it('다른 버튼이나 줄에 있었어도 돌아가되, 묻던 것은 처음부터이고 그 직후의 Enter는 듣지 않는다', () => {
+    const d = new Desk(room).focus('seat:13');
+    d.enter();
+    d.wait(600).room(room, AGAIN).wait(600).room(room);
+    expect(d.ui).toMatchObject({ focus: 'seat:13', armed: null });
+    expect(d.wait(499).enter()).toBeNull();
+    expect(d.ui.armed).toBeNull();
+    expect(new Desk(room).focus('car').room(room, AGAIN).wait(1200).room(room).wait(500).enter()).toEqual({ t: 'garage' });
+  });
+
+  it('끊긴 사이에 있던 것이 사라졌으면(혼자 남아 채팅이 없다 · 그 사람이 나갔다) 주 버튼에 남고, 나중에 생겨도 끌려가지 않는다', () => {
+    const d = new Desk(room).focus('chat').room(room, AGAIN).wait(1200).room(roomOf([HOST]));
+    expect(d.ui.focus).toBe('go');
+    expect(d.wait(5000).room(room).ui.focus).toBe('go');
+    expect(new Desk(room).focus('seat:13').room(room, AGAIN).wait(1200).room(roomOf([HOST, TURTLE])).ui.focus).toBe('go');
   });
 
   it('「빼고 출발」을 묻는 중에 잠깐 끊겼다 이어지면 처음부터 묻는다', () => {

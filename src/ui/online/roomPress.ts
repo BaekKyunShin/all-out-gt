@@ -8,6 +8,7 @@ import type { ChatLine, GoAct, Lobby, LobbyFocus, LobbyUi } from './roomModel';
  * 친구 방 대기실에서 누르는 일의 순수 상태 기계(설계 2-2): 화면 안의 상태(LobbyUi)를 고치고, 할 일이 있으면 돌려준다.
  * 화면이 부르는 것: 키 · 클릭은 focusOn · pressEnter · pressEsc(누르고 있어 되풀이되는 키는 걸러서), 방이 바뀔 때마다 seeRoom(차고에 가 있는 동안에도),
  * 다시 그린 뒤에는 nextChange의 때에 타이머 하나. now는 roomModel과 같은 벽시계다.
+ * 치던 채팅 글은 화면이 쥔다: 끊겨서 칸이 사라져도(LobbyView.chat이 null) 버리지 말고, 이어져 포커스가 chat으로 돌아오면 그 글과 함께 칸을 연다.
  */
 
 /** 화면이 할 일. */
@@ -114,10 +115,12 @@ export function chatScrolled(ui: LobbyUi, lines: readonly ChatLine[], atBottom: 
   return { ...ui, readTo: atBottom ? null : (ui.readTo ?? lines.at(-1) ?? null) };
 }
 
-/** 방(또는 연결)이 바뀌었다: 풀릴 확인을 풀고, 사라진 것에서 포커스를 옮기고, 까닭과 바뀐 낱말을 적는다. */
+/** 방(또는 연결)이 바뀌었다: 풀릴 확인을 풀고, 사라진 것에서 포커스를 옮기고(끊긴 것이면 이어질 때 되돌린다), 까닭과 바뀐 낱말을 적는다. */
 export function seeRoom(ui: LobbyUi, before: Lobby, after: Lobby, now: number): LobbyUi {
   const targets = targetsOf(after);
-  const focus = targets.includes(ui.focus) ? ui.focus : nextTo(ui.focus, targetsOf(before), targets);
+  const online = after.link.at === 'on';
+  const wanted = (online ? ui.cutFrom : null) ?? ui.focus;
+  const focus = targets.includes(wanted) ? wanted : nextTo(wanted, targetsOf(before), targets);
   const was = goOf(before, ui, now).act, is = goOf(after, ui, now).act;
   // 눌러도 아무 일이 없던 버튼(불러오는 중)이 열린 것은 바로 듣는다. 다시 이어지며 열린 것은 「다시 연결」을 누르던 손이다
   const turned = was !== is && (was !== null || before.link.at !== 'on');
@@ -129,6 +132,7 @@ export function seeRoom(ui: LobbyUi, before: Lobby, after: Lobby, now: number): 
   return {
     ...ui,
     focus,
+    cutFrom: online ? null : (ui.cutFrom ?? (focus === ui.focus ? null : ui.focus)),
     armed: keep ? armed : null,
     deafUntil: focus !== ui.focus || (focus === 'go' && turned) ? now + DEAF_MS : ui.deafUntil,
     changed: changedOf(ui, before.room.config, after.room.config, now),
