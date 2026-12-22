@@ -1,10 +1,9 @@
-import { Vector3, type Color, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import { roomAi } from '../src/app/room/roomAi';
-import { overlapFade } from '../src/app/challengeMode';
+import { RoomRivals } from '../src/app/room/roomRivals';
 import type { RivalEntry } from '../src/app/lineup';
 import { CARS } from '../src/data/cars';
 import type { Conditions } from '../src/data/conditions';
-import { GhostCar } from '../src/render/car/ghostCar';
 import { finishPose, newPose } from '../src/render/camera/cinematic';
 import { AiDriver } from '../src/sim/ai/driver';
 import type { RacingLine } from '../src/sim/ai/racingLine';
@@ -18,10 +17,10 @@ import type { Track } from '../src/sim/track/track';
 import { calibrate } from '../src/sim/vehicle/calibrate';
 import { FULL_ASSISTS, emptyInput, type CarSpec, type DriverInput } from '../src/sim/vehicle/types';
 import { Vehicle } from '../src/sim/vehicle/vehicle';
-import { paintOf, type Racer } from './roomRacers';
+import type { Racer } from './roomRacers';
 
 /**
- * 친구 방 주행 시안의 무대: 개발 서버에 떠 있는 실제 게임(window.__apexGame) 위에 친구들의 반투명한 차를 얹는다.
+ * 친구 방 주행 시안의 무대: 개발 서버에 떠 있는 실제 게임(window.__apexGame) 위에 친구들의 반투명한 차(RoomRivals)를 얹는다.
  * 게임 코드는 고치지 않는다 — 그리기 직전(pipeline.render)과 물리 틱(rivals.step)에 끼어들 뿐이다.
  * 쓰는 곳: scripts/docs/race-plates.mjs(사진) · scripts/docs/race-start-video.mjs(출발 영상).
  */
@@ -71,16 +70,6 @@ interface Shot {
 }
 
 const STEP = 1 / 120;
-/** 겹쳐도 이만큼은 남긴다(완전히 숨기면 끊긴 것과 같아 보인다). */
-const GHOST_OPACITY_FLOOR = 0.3;
-/** 가까운 차일수록 옅게: 카메라에서 이 거리(m)까지 NEAR_FADE, FAR부터 다 보인다(출발 때 옆 차가 화면을 덮지 않게). */
-const NEAR = 7;
-const FAR = 17;
-const NEAR_FADE = 0.5;
-/** 낮에도 켜 두는 미등(전조등 세기 0~1로) — 유리차에 뒤가 어딘지 알려 준다. */
-const DAY_TAIL = 0.35;
-/** 카메라가 내 차 뒤에 떨어진 만큼(m) — 그 사이에 든 차는 내 차 위에 그려진다. */
-const BEHIND = 4;
 const spec = (id: string): CarSpec => CARS.find((c) => c.id === id)!;
 
 /** 한 대가 혼자 달린 자취: 출발점부터의 거리마다 자세. */
@@ -134,34 +123,6 @@ function at(t: Trail, d: number, out: GhostPose): GhostPose {
   return motionLerp(t.frames[lo]!, t.frames[hi]!, span > 0 ? Math.min(1, Math.max(0, (d - t.d[lo]!) / span)) : 0, out);
 }
 
-/** 반투명한 차 재질의 유니폼(비공개 — 게임에 붙일 때는 GhostCar의 옵션이 된다, 계획 3.7). */
-const uniforms = (g: GhostCar): Record<string, { value: unknown }> => (g as unknown as { color: { uniforms: Record<string, { value: unknown }> } }).color.uniforms;
-
-/**
- * 창과 타이어는 어둡게 남긴다(색 덩어리가 아니라 차로 보이게): 유리(정점 무늬가 없다 — aPbr 0)와 어두운 부품(타이어 · 검은 장식)만 몸체 색을 끈다.
- * 게임에 붙일 때는 GhostCar 셰이더의 유니폼 하나가 된다.
- */
-function shadeParts(ghost: GhostCar): void {
-  const { color, depth } = ghost as unknown as Record<'color' | 'depth', { fragmentShader: string }>;
-  const from = 'vec3 color = mix(uColor * uLight, uRim * uRimLight, rim);';
-  if (!color.fragmentShader.includes(from)) throw new Error('GhostCar 셰이더가 바뀌었다 — lab/raceStage.ts의 shadeParts를 맞춘다');
-  for (const m of [color, depth]) {
-    m.fragmentShader = m.fragmentShader.replace(
-      from,
-      `float glass = 1.0 - step(0.001, vGhostPbr.x + vGhostPbr.w);
-  float part = 1.0 - step(0.5, vGhostPbr.w);
-  float dark = max(glass, part * (1.0 - smoothstep(0.03, 0.22, dot(vGhostColor, vec3(0.299, 0.587, 0.114)))));
-  vec3 color = mix(uColor * uLight * (1.0 - 0.9 * dark), uRim * uRimLight * (1.0 - 0.45 * dark), rim);
-  alpha *= 1.0 + 0.5 * dark;`,
-    );
-  }
-}
-
-const smooth = (a: number, b: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 const game = (): GameLike => (window as unknown as { __apexGame: GameLike }).__apexGame;
 
 export class RaceStage {
@@ -170,18 +131,16 @@ export class RaceStage {
   tags: StageTag[] = [];
   mine: ScreenBox = { l: 0, t: 0, r: 0, b: 0 };
   private readonly me: number;
-  private readonly ghosts = new Map<number, GhostCar>();
-  private readonly poses = new Map<number, GhostPose>();
-  /** 친구마다의 겹침 배수(0~1). */
-  private readonly fades = new Map<number, number>();
+  private readonly rivals: RoomRivals;
+  /** 사람마다 이 프레임의 자세와 옅기(끊겨 사라지는 중). 받은 자세(LivePoseBuffer) 자리에 넣는다. */
+  private readonly poses: GhostPose[];
+  private readonly fades: number[];
   private readonly bots: RivalEntry[];
   /** 사진 찍기 요청: 다음 그리기 바로 뒤에 그 프레임을 넘긴다. */
   private shot: ((png: string) => void) | undefined;
   /** grid로 달리는 동안의 모든 차(사람 → AI 차례). 출발 영상의 타워 · 미니맵이 읽는다. */
   field: { racer?: Racer; ai?: RivalEntry; v: Vehicle }[] = [];
   private place: () => void = () => {};
-  /** 친구 차의 불투명도 배수(1 = 기록 도전의 반투명한 차와 같은 0.32). 겨루는 상대라 더 또렷하게 — 약 0.5. */
-  opacity = 1.6;
   private lens: Shot | undefined;
   private readonly p = new Vector3();
 
@@ -189,24 +148,24 @@ export class RaceStage {
     this.racers = racers;
     this.me = me;
     this.bots = Array.from({ length: ai }, (_, i) => roomAi(code, i, null));
+    this.rivals = new RoomRivals(this.g.scene);
+    this.poses = racers.map(() => createGhostPose());
+    this.fades = racers.map(() => 1);
   }
 
   /** 친구 차를 받고, 그리기 직전에 끼어든다. AI 차는 게임이 쓰는 단단한 차 그대로(roomAi). */
   async load(): Promise<void> {
     const { g } = this;
     g.startRace(this.bots.length, this.bots);
-    await Promise.all(
-      this.racers.map(async (r, i) => {
-        if (i === this.me) return;
-        const ghost = new GhostCar(g.scene);
-        shadeParts(ghost);
-        await ghost.show(spec(r.carId), false);
-        ghost.apply(g.conditions);
-        this.ghosts.set(i, ghost);
-        this.poses.set(i, createGhostPose());
-        this.fades.set(i, 1);
-      }),
-    );
+    const runners = this.racers.map(({ carId, paint }, i) => ({
+      id: i,
+      carId,
+      paint: paint ?? null,
+      log: { poseAt: (_tick: number, out: GhostPose) => Object.assign(out, this.poses[i]), fadeAt: () => this.fades[i]! },
+    }));
+    this.rivals.apply(g.conditions);
+    await this.rivals.prepare(runners.filter((_, i) => i !== this.me));
+    this.rivals.start(runners, this.me, g.track);
     const render = g.pipeline.render.bind(g.pipeline);
     g.pipeline.render = (dt) => {
       this.beforeRender(dt);
@@ -215,18 +174,6 @@ export class RaceStage {
       this.shot = undefined;
       done?.(document.querySelector('canvas')!.toDataURL('image/png'));
     };
-  }
-
-  /** 친구 차의 색: 저마다 차고에서 고른 색. 유니폼만 바꾼다(셰이더 그대로). */
-  paint(): void {
-    for (const [i, ghost] of this.ghosts) {
-      const { body, rim, light } = paintOf(this.racers[i]!);
-      ghost.apply({ ...this.g.conditions, headlights: true });
-      ghost.headlights = this.g.conditions.headlights ? 1 : DAY_TAIL;
-      uniforms(ghost)['uLight']!.value = Math.max(light, uniforms(ghost)['uLight']!.value as number);
-      (uniforms(ghost)['uColor']!.value as Color).set(body);
-      (uniforms(ghost)['uRim']!.value as Color).set(rim);
-    }
   }
 
   /**
@@ -254,8 +201,8 @@ export class RaceStage {
       if (d < -g.track.length / 2) d += g.track.length;
       for (const [i, t] of trails) {
         const at0 = spots[i];
-        const out = this.poses.get(i)!;
-        this.fades.set(i, at0 ? (at0[2] ?? 1) : 0);
+        const out = this.poses[i]!;
+        this.fades[i] = at0 ? (at0[2] ?? 1) : 0;
         if (!at0) continue;
         at(t, d + at0[0], out);
         shift(out, at0[1]);
@@ -329,7 +276,7 @@ export class RaceStage {
       cars.forEach((c, i) => {
         if (i === this.me) return;
         const f = frameOf(c.v);
-        motionLerp(f, f, 0, this.poses.get(i)!);
+        motionLerp(f, f, 0, this.poses[i]!);
       });
     };
   }
@@ -351,27 +298,16 @@ export class RaceStage {
       // 추적 카메라용 속도 효과(방사형 번짐 · 속도선)는 끈다(게임의 연출 카메라와 같다).
       if (g.pipeline.speed) Object.assign(g.pipeline.speed, { strength: 0, aberration: 0, lines: 0 });
     }
-    const mine = CARS.find((c) => c.id === this.racers[this.me]!.carId)!.dims;
-    this.mine = this.boxOf(car, mine);
+    this.mine = this.boxOf(car, spec(this.racers[this.me]!.carId).dims);
+    this.rivals.update(0, { x: car.position.x, z: car.position.z, yaw: g.vehicle.yaw }, g.camera.position, dt);
+    this.rivals.blurInto(g.blurBodies);
     this.tags = [];
-    for (const [i, ghost] of this.ghosts) {
-      const pose = this.poses.get(i)!;
-      const dims = spec(this.racers[i]!.carId).dims;
-      const dx = pose.x - car.position.x;
-      const dz = pose.z - car.position.z;
-      // 내 바로 뒤(내 차와 카메라 사이)에 들어온 차도 내 차를 덮는다 → 겹친 것과 같이 옅게.
-      const along = dx * Math.sin(g.vehicle.yaw) + dz * Math.cos(g.vehicle.yaw);
-      const near = overlapFade(dx, dz, g.vehicle.yaw, (mine.length + dims.length) / 2 + (along < 0 ? BEHIND : 0), (mine.width + dims.width) / 2);
-      const f = this.fades.get(i)! * (GHOST_OPACITY_FLOOR + (1 - GHOST_OPACITY_FLOOR) * near);
-      ghost.update(pose, g.camera.position, dt, f);
-      if (!ghost.root?.visible) continue;
-      const d = g.camera.position.distanceTo(ghost.root.position);
-      uniforms(ghost)['uOpacity']!.value = (uniforms(ghost)['uOpacity']!.value as number) * this.opacity * (NEAR_FADE + (1 - NEAR_FADE) * smooth(NEAR, FAR, d));
-      g.blurBodies.push(ghost.root);
+    for (const { runner, pose, body, spec: { dims }, distance } of this.rivals.cars) {
+      if (!body.root?.visible) continue;
       const h = dims.height + 0.3;
       const p = this.p.set(pose.x + pose.nx * h, pose.y + pose.ny * h, pose.z + pose.nz * h);
       p.project(g.camera);
-      if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) this.tags.push({ i, x: (p.x + 1) / 2, y: (1 - p.y) / 2, d });
+      if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) this.tags.push({ i: runner, x: (p.x + 1) / 2, y: (1 - p.y) / 2, d: distance });
     }
     g.pipeline.motionBlur?.setBodies(g.blurBodies);
   }

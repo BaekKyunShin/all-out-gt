@@ -1,4 +1,6 @@
 import type { Scene, Vector3, WebGLRenderer } from 'three';
+import { friendPaint } from '../src/app/room/friendPaint';
+import { lookOf } from '../src/app/room/roomRivals';
 import { CARS } from '../src/data/cars';
 import type { Conditions } from '../src/data/conditions';
 import { createGhostPose, type GhostPose } from '../src/sim/race/ghostPlayback';
@@ -41,7 +43,8 @@ export class GhostFleet {
     await Promise.all(
       Array.from({ length: count }, async (_, i) => {
         const car = CARS[i % CARS.length]!;
-        const ghost = new GhostCar(scene);
+        // 친구 차의 모습 그대로 잰다(고르지 않은 색).
+        const ghost = new GhostCar(scene, { look: lookOf(friendPaint({ carId: car.id, paint: null })) });
         this.ghosts[i] = ghost;
         this.poses[i] = Object.assign(createGhostPose(), { speed: 40 });
         await ghost.show(car, false);

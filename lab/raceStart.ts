@@ -37,7 +37,6 @@ export async function raceStart(name: string): Promise<{ step(): { phase: string
   const g = (window as unknown as { __apexGame: Loop }).__apexGame;
   const stage = new RaceStage(cast.who, cast.me, cast.ai, '482913');
   await stage.load();
-  stage.paint();
   stage.grid(cast.react, PACE);
   const layer = document.createElement('div');
   layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';

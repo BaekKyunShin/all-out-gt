@@ -9,7 +9,9 @@ import {
   MeshBasicMaterial,
   PerspectiveCamera,
   PlaneGeometry,
+  Raycaster,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderTarget,
   WebGLRenderer,
@@ -24,7 +26,7 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import { buildCar } from './buildCar';
 import { lampLevels, lensSide } from './carMaterials';
 import { CAR_MODEL_FITS } from './carModels';
-import { GHOST_OPACITY, GhostCar, type GhostCarOptions } from './ghostCar';
+import { GHOST_OPACITY, GhostCar, type GhostCarOptions, type GhostLook } from './ghostCar';
 import { LAMP_OFF } from './lampSide';
 import { PATTERN } from './partsMaterial';
 import { createAiCar, loadCarTemplate } from './modelCar';
@@ -710,5 +712,158 @@ describe('GhostCar(반투명한 차)', () => {
     expect(errors).toEqual([]);
     ghost.dispose();
     r.dispose();
+  }, 60_000);
+});
+
+/** 친구 방의 파란 차. */
+const FRIEND: GhostLook = { body: 0x6e9adc, rim: 0x8abaee, light: 0.54, opacity: 1.6, shade: 1, dayTail: 0.35 };
+const CLEAR_DAY: GhostConditions = { time: 'day', weather: 'clear', headlights: false };
+const RAINY_NIGHT: GhostConditions = { time: 'night', weather: 'rain', headlights: true };
+const uniformsOf = (ghost: GhostCar) => (colorMeshes(ghost.root!)[0]!.material as ShaderMaterial).uniforms;
+
+/** 옆에서 본 차를 HDR 버퍼에 그려, 화면의 점마다 맨 앞 면이 무엇인지(창 · 타이어 · 도장)와 그 픽셀의 밝기를 낸다. */
+function sidePixels(ghost: GhostCar, scene: Scene): { errors: string[]; read(): Record<'glass' | 'tire' | 'paint', number[]> } {
+  const [W, H] = [480, 240];
+  const { r, errors } = renderer(W, H);
+  const target = new WebGLRenderTarget(W, H, { type: HalfFloatType });
+  const cam = sideCamera();
+  scene.updateMatrixWorld();
+  const ray = new Raycaster();
+  const meshes = colorMeshes(ghost.root!).filter((m) => m.visible);
+  const kindAt = (x: number, y: number): 'glass' | 'tire' | 'paint' | undefined => {
+    ray.setFromCamera(new Vector2(((x + 0.5) / W) * 2 - 1, ((y + 0.5) / H) * 2 - 1), cam);
+    const hit = ray.intersectObjects(meshes, false)[0];
+    if (!hit) return undefined;
+    const { geometry } = hit.object as Mesh;
+    const pbr = geometry.getAttribute('aPbr');
+    if (!pbr) return 'glass';
+    const i = hit.face!.a;
+    if (pbr.getW(i) === PATTERN.paint) return 'paint';
+    const c = geometry.getAttribute('color');
+    return pbr.getW(i) === PATTERN.none && c.getX(i) + c.getY(i) + c.getZ(i) < 0.06 ? 'tire' : undefined;
+  };
+  const spots: Record<'glass' | 'tire' | 'paint', number[]> = { glass: [], tire: [], paint: [] };
+  for (let y = 30; y < H - 30; y += 8) {
+    for (let x = 60; x < W - 60; x += 8) {
+      const kind = kindAt(x, y);
+      // 이웃 픽셀까지 같은 부품인 곳만(가장자리는 섞인다)
+      if (kind && kindAt(x + 1, y) === kind && kindAt(x - 1, y) === kind && kindAt(x, y + 1) === kind && kindAt(x, y - 1) === kind) spots[kind].push(y * W + x);
+    }
+  }
+  const px = new Uint16Array(W * H * 4);
+  return {
+    errors,
+    read() {
+      r.setRenderTarget(target);
+      r.render(scene, cam);
+      r.readRenderTargetPixels(target, 0, 0, W, H, px);
+      const sum = (i: number): number => [0, 1, 2].reduce((n, k) => n + DataUtils.fromHalfFloat(px[i * 4 + k]!), 0);
+      return { glass: spots.glass.map(sum), tire: spots.tire.map(sum), paint: spots.paint.map(sum) };
+    },
+  };
+}
+
+describe('GhostCar의 모습(look — 친구 방의 차)', () => {
+  it('모습을 주지 않으면 기록 도전의 차 그대로: 배수 1 · 창과 타이어도 같은 흰빛 · 낮에는 미등 렌즈 없음', async () => {
+    const ghost = new GhostCar(new Scene());
+    await ghost.show(MAZDA, false);
+    ghost.apply(CLEAR_DAY);
+    ghost.update(createGhostPose(), new Vector3(0, 1, -10), 1 / 60);
+    const u = uniformsOf(ghost);
+    expect(u['uShade']!.value).toBe(0);
+    expect(u['uTailFloor']!.value).toBe(0);
+    expect(u['uOpacity']!.value).toBe(GHOST_OPACITY);
+    ghost.apply(RAINY_NIGHT);
+    expect(u['uLight']!.value).toBeCloseTo(0.32 * 0.45, 9);
+    ghost.dispose();
+  }, 60_000);
+
+  it('색 · 불투명도 배수 · 밤과 비의 밝기 바닥 · 낮 미등을 준 대로 쓴다', async () => {
+    const ghost = new GhostCar(new Scene(), { look: FRIEND });
+    await ghost.show(MAZDA, false);
+    const u = uniformsOf(ghost);
+    const far = new Vector3(0, 1, -10);
+    ghost.apply(CLEAR_DAY);
+    ghost.update(createGhostPose(), far, 1 / 60);
+    expect((u['uColor']!.value as Color).getHex()).toBe(FRIEND.body);
+    expect((u['uRim']!.value as Color).getHex()).toBe(FRIEND.rim);
+    expect(u['uOpacity']!.value).toBeCloseTo(GHOST_OPACITY * 1.6, 9);
+    expect(u['uLight']!.value, '낮에는 바닥이 상관없다').toBe(1);
+    expect(u['uTailFloor']!.value).toBe(1);
+    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 0.35, brake: 0, drl: 1 }).tail, 9);
+    expect(colorMeshes(ghost.root!).every((m) => m.visible), '미등 렌즈').toBe(true);
+
+    ghost.apply(RAINY_NIGHT);
+    ghost.update(createGhostPose(), far, 1 / 60);
+    expect(u['uLight']!.value).toBe(FRIEND.light);
+    expect(u['uLampTail']!.value).toBeCloseTo(lampLevels({ headlights: 1, brake: 0, drl: 1 }).tail, 9);
+    ghost.dispose();
+  }, 60_000);
+
+  it('모습은 유니폼으로만 바뀐다: 같은 재질 · 같은 날씨 그대로, 셰이더를 다시 짓지 않는다', async () => {
+    const { r, errors } = renderer();
+    const cam = sideCamera();
+    const scene = new Scene();
+    const plain = new GhostCar(scene);
+    const friend = new GhostCar(scene, { look: FRIEND });
+    await Promise.all([plain.show(MAZDA, false), friend.show(MAZDA, false)]);
+    for (const g of [plain, friend]) {
+      g.apply(RAINY_NIGHT);
+      g.update(createGhostPose(), cam.position, 1 / 60);
+    }
+    r.render(scene, cam);
+    const programs = r.info.programs!.length;
+    const mat = colorMeshes(friend.root!)[0]!.material as ShaderMaterial;
+    const version = mat.version;
+    friend.look = { ...FRIEND, body: 0xead066, light: 0.3 };
+    expect((mat.uniforms['uColor']!.value as Color).getHex()).toBe(0xead066);
+    expect(mat.uniforms['uLight']!.value, '알고 있는 날씨로 다시 맞춘다').toBe(0.3);
+    expect(mat.uniforms['uTailFloor']!.value).toBe(1);
+    r.render(scene, cam);
+    expect(mat.version).toBe(version);
+    expect(r.info.programs!.length, '두 모습이 셰이더를 같이 쓴다').toBe(programs);
+    expect(programs).toBe(1);
+    expect(errors).toEqual([]);
+    plain.dispose();
+    friend.dispose();
+    r.dispose();
+  }, 60_000);
+
+  it('창과 타이어를 어둡게 해도 도장은 그대로다', async () => {
+    const scene = new Scene();
+    scene.background = new Color(0);
+    const ghost = new GhostCar(scene, { look: { ...FRIEND, shade: 0, dayTail: 0 } });
+    await ghost.show(MAZDA, false);
+    ghost.apply(CLEAR_DAY);
+    ghost.update(createGhostPose(), sideCamera().position, 1 / 60);
+    const { read, errors } = sidePixels(ghost, scene);
+    const flat = read();
+    ghost.look = { ...FRIEND, dayTail: 0 };
+    const shaded = read();
+    expect(errors).toEqual([]);
+    for (const kind of ['glass', 'tire', 'paint'] as const) expect(flat[kind].length, kind).toBeGreaterThan(4);
+    expect(shaded.paint).toEqual(flat.paint);
+    for (const kind of ['glass', 'tire'] as const) {
+      const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+      expect(mean(shaded[kind]), kind).toBeLessThan(mean(flat[kind]) * 0.6);
+    }
+    ghost.dispose();
+  }, 60_000);
+
+  it('직접 만든 차체는 창으로 보지 않는다(정점 무늬가 없어도 도장이다)', async () => {
+    const scene = new Scene();
+    scene.background = new Color(0);
+    const spec = { ...MAZDA, id: 'ghost-test-procedural' };
+    const ghost = new GhostCar(scene, { load: async () => buildCar(spec), look: { ...FRIEND, shade: 0 } });
+    await ghost.show(spec, false);
+    ghost.update(createGhostPose(), sideCamera().position, 1 / 60);
+    const { read } = sidePixels(ghost, scene);
+    const flat = read();
+    ghost.look = FRIEND;
+    const shaded = read();
+    expect(flat.glass).toHaveLength(0);
+    expect(flat.paint.length).toBeGreaterThan(50);
+    expect(shaded.paint).toEqual(flat.paint);
+    ghost.dispose();
   }, 60_000);
 });

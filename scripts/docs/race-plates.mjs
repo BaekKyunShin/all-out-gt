@@ -1,7 +1,7 @@
 // 친구 방 주행 시안의 배경판(lab/plates/race-*.jpg): 개발 서버의 실제 게임을 달리게 하고 친구들의 반투명한 차를 얹어 그 프레임을 찍는다.
 // 실행: 개발 서버를 띄운 뒤(npx vite --config vite.agent.config.ts --port 5187 --strictPort)
 //   node scripts/docs/race-plates.mjs [--url http://localhost:5187] [--only trio,full] [--out <폴더>]
-//   색 확인판(여덟 명이 다 보이는 낮 · 밤비 · 눈길 · 노을, 어두운 기본 색 셋)은 --only all-day,all-night,all-snow,all-sunset,dark-day,dark-night --out <저장소 밖 폴더>
+//   색 확인판(여덟 명이 다 보이는 낮 · 밤비 · 눈길 · 노을, 어두운 기본 색 셋, 검정과 흰 차)은 --only all-day,all-night,all-snow,all-sunset,dark-day,dark-night,mono-day,mono-night,mono-snow --out <저장소 밖 폴더>
 // 개발 서버여야 한다 — window.__apexGame(개발 전용)에 lab/raceStage.ts가 끼어든다. 맥에서는 헤드리스 크로미움을 GPU(Metal)로 돌린다.
 // 화면의 카메라 · 속도 번짐 · 모션 블러는 게임 그대로다(내 차는 자동 주행). 판은 16:9 — 1024×768은 가운데를 잘라 쓴다
 // (게임도 세로 화각이 고정이라 4:3에서 양옆이 잘린다. 같은 그림이다).
@@ -72,6 +72,9 @@ const PLATES = {
   'all-sunset': { check: true, s: SEA, who: 'EVERYONE', spots: ALL, tod: 'sunset' },
   'dark-day': { check: true, s: SEA, who: 'DARKS', spots: THREE },
   'dark-night': { check: true, s: SEA, who: 'DARKS', spots: THREE, tod: 'night', weather: 'rain' },
+  'mono-day': { check: true, s: SEA, who: 'MONO', spots: THREE },
+  'mono-night': { check: true, s: SEA, who: 'MONO', spots: THREE, tod: 'night', weather: 'rain' },
+  'mono-snow': { check: true, s: SEA, who: 'MONO', spots: THREE, weather: 'snow' },
 };
 
 const tagFile = join(OUT, 'race-tags.json');
@@ -97,10 +100,9 @@ for (const [name, p] of Object.entries(PLATES)) {
         const { RaceStage } = await import('/lab/raceStage.ts');
         const R = await import('/lab/roomRacers.ts');
         const g = window.__apexGame;
-        const who = o.who === 'EVERYONE' || o.who === 'TWINS' || o.who === 'DARKS' ? R[o.who] : o.who === 'DUO' ? [R.KYUN, R.TURTLE] : [R.KYUN, R.TURTLE, R.MINSU, R.DAWN];
+        const who = o.who === 'DUO' ? [R.KYUN, R.TURTLE] : o.who ? R[o.who] : [R.KYUN, R.TURTLE, R.MINSU, R.DAWN];
         const stage = new RaceStage(who, 0, o.ai ?? 0, '482913');
         await stage.load();
-        stage.paint();
         // 상대 차 실사 모델이 올 때까지(카운트다운은 그동안 흐른다)
         await new Promise((r) => setTimeout(r, o.ai ? 9000 : 3500));
         await stage.follow(o.s, 46, o.spots, o.bots ?? []);

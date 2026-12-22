@@ -23,6 +23,7 @@ import { buildCar, contactShadowTexture, type CarModel } from './buildCar';
 import { isCarGlass, lampLevels, lensSide } from './carMaterials';
 import { modelFitFor } from './carModels';
 import { createAiCar, loadCarTemplate } from './modelCar';
+import { PATTERN } from './partsMaterial';
 import { tailCoverMask } from './ghostTail';
 
 /** 반투명한 차의 기본 불투명도(카메라가 가까이 오거나 기록이 끝나면 여기서 줄어든다). */
@@ -60,6 +61,27 @@ const WEATHER_LOOK: Record<Conditions['weather'], { light: number; rim: number }
   rain: { light: 0.45, rim: 1.4 },
   snow: { light: 1, rim: 1 },
 };
+
+/** 반투명한 차의 모습. 모두 유니폼이라 언제 바꿔도 셰이더를 다시 짓지 않는다. */
+export interface GhostLook {
+  /** 몸체 · 테두리의 색(0xRRGGBB). */
+  body: number;
+  rim: number;
+  /** 몸체 밝기의 바닥(낮 = 1): 어두운 때에도 이만큼은 밝다. */
+  light: number;
+  /** 불투명도 배수(1 = GHOST_OPACITY). */
+  opacity: number;
+  /** 창과 타이어를 어둡고 짙게(0 = 온몸이 한 색, 1 = 다). 색을 입힌 차가 색 덩어리가 아니라 차로 보이게 한다. */
+  shade: number;
+  /** 전조등을 켜지 않는 때에도 켜 두는 미등(전조등 세기 0~1). 0이면 낮에는 끈다. */
+  dayTail: number;
+}
+
+/**
+ * 기록 도전의 모습: 한 가지 차가운 흰빛. 테두리만 아주 옅은 얼음빛 파랑(#9ad7ff보다 옅게 — 사용자 「아주 옅은」)이라,
+ * 흰 차 곁에서도 반투명한 차의 윤곽이 칠한 흰색과 갈린다.
+ */
+const PLAIN: GhostLook = { body: 0xdfe9ff, rim: 0xc4e8ff, light: 0, opacity: 1, shade: 0, dayTail: 0 };
 
 /** 카메라 거리 → 불투명도 배수: 2m 안 0 → 6m 이상 1(smoothstep). NaN이면 0. */
 export function ghostFade(distance: number): number {
@@ -110,7 +132,8 @@ void main() {
  * 미등 덮개(aGhostTail — 미등 렌즈는 1, 렌즈가 유리에 섞인 차는 뒤 램프 속에 붙은 유리만, ghostTail.ts)는 uTailFloor만큼 미등 빛으로
  * 빛난다(전조등을 켜는 조건에서 1): 미등 속이 어두운 색인 차(911·R8)도, 렌즈가 따로 없는 차(812·720S·AMG)도 미등 모양이 매끈한 한 면으로 보인다.
  * 램프 속 전체를 칠하면 덮개 사이로 비치는 면·작은 부품이 붉은 점으로 흩어졌다.
- * 직접 만든 차(실사 모델을 못 받았을 때)는 차체에 정점 무늬(aPbr)가 없어 램프가 빛나지 않는다.
+ * 직접 만든 차(실사 모델을 못 받았을 때)는 램프에 무늬가 없어 빛나지 않는다.
+ * uShade면 창(투명 재질이라 정점 무늬 aPbr이 없다)과 어두운 부품(타이어 · 검은 장식 — 무늬 0에 어두운 정점 색)을 어둡고 짙게 남긴다.
  *
  * 깊이(gl_FragDepth): 표준 깊이(가까울수록 작다)면 uDepthBias만큼 빼고, 뒤집힌 깊이(가까울수록 크다 — three가 Less를
  * Greater로 바꾼다)면 더한다. 로그 깊이는 three와 같은 식으로 쓴 뒤 뺀다. 게임은 표준 깊이(시험은 세 방식 모두).
@@ -122,6 +145,7 @@ uniform vec3 uRim;
 uniform float uOpacity;
 uniform float uLight;
 uniform float uRimLight;
+uniform float uShade;
 uniform float uTailFloor;
 uniform float uLampHead;
 uniform float uLampTail;
@@ -140,8 +164,11 @@ void main() {
   float facing = nLen > 1e-5 ? clamp(abs(dot(vGhostNormal / nLen, normalize(vGhostView))), 0.0, 1.0) : 1.0;
   float rim = pow(1.0 - facing, 2.0);
   float cover = 0.45 + 0.55 * rim;
-  float alpha = uOpacity * cover;
-  vec3 color = mix(uColor * uLight, uRim * uRimLight, rim);
+  float glass = 1.0 - step(0.001, vGhostPbr.x + vGhostPbr.w);
+  float black = (1.0 - step(0.5, vGhostPbr.w)) * (1.0 - smoothstep(0.03, 0.22, dot(vGhostColor, vec3(0.299, 0.587, 0.114))));
+  float dark = uShade * max(glass, black);
+  float alpha = uOpacity * cover * (1.0 + 0.5 * dark);
+  vec3 color = mix(uColor * uLight * (1.0 - 0.9 * dark), uRim * uRimLight * (1.0 - 0.45 * dark), rim);
   const vec3 TAIL = vec3(1.0, 0.012, 0.008);
   vec3 lamp = vGhostTail * uTailFloor * TAIL * uLampTail;
   if (floor(vGhostPbr.w + 0.5) == 7.0) {
@@ -181,13 +208,12 @@ const DEPTH_BIAS = 2 ** -22;
 function createGhostMaterials(): { color: ShaderMaterial; depth: ShaderMaterial } {
   const uniforms = {
     ...UniformsUtils.clone(UniformsLib.fog),
-    uColor: { value: new Color(0xdfe9ff) },
-    // 테두리만 아주 옅은 얼음빛 파랑(#9ad7ff보다 옅게 — 사용자 「아주 옅은」): 흰 차 곁에서도 반투명한 차의 윤곽이 칠한 흰색과 갈린다
-    // (몸체는 차가운 흰빛 그대로).
-    uRim: { value: new Color(0xc4e8ff) },
+    uColor: { value: new Color() },
+    uRim: { value: new Color() },
     uOpacity: { value: GHOST_OPACITY },
     uLight: { value: 1 },
     uRimLight: { value: 1 },
+    uShade: { value: 0 },
     uTailFloor: { value: 0 },
     uLampHead: { value: 0 },
     uLampTail: { value: 0 },
@@ -291,6 +317,14 @@ function bakeTailCover(g: BufferGeometry, lamps: RearLampPoints | undefined, who
   g.userData['ghostTailKey'] = COVER_KEY;
 }
 
+/** 지오메트리 전체를 도장으로 표시한다. */
+function markPaint(g: BufferGeometry): void {
+  const { count } = g.getAttribute('position');
+  const pbr = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) pbr[i * 4 + 3] = PATTERN.paint;
+  g.setAttribute('aPbr', new Float32BufferAttribute(pbr, 4));
+}
+
 /**
  * 차 모델을 반투명한 차 모습으로 한 번 바꾼다. 그리지 않는 부품(가까운 버전 전용)·접지 그림자·전조등 렌즈·뒤 투명 덮개 렌즈(RX-7)는 떼어 내고,
  * 나머지 메시는 고스트 색 재질로 바꿔 끼우고(공용 재질은 건드리지 않는다) 같은 지오메트리로 깊이만 쓰는 짝을 자식으로 붙인다.
@@ -319,6 +353,8 @@ function applyGhostLook(model: CarModel, color: ShaderMaterial, depth: ShaderMat
       bakeTailCover(mesh.geometry, undefined, true);
       tailLenses.push(mesh);
     } else if (isCarGlass(mat) && mesh.parent) bakeTailCover(mesh.geometry, lamps.get(mesh.parent), false);
+    // 직접 만든 차체에는 정점 무늬가 없다 — 그대로 두면 창으로 보인다(uShade).
+    if (!mat.transparent && !mesh.geometry.getAttribute('aPbr')) markPaint(mesh.geometry);
     mesh.material = color;
     const inst = mesh as InstancedMesh;
     let pre: Mesh;
@@ -343,21 +379,25 @@ function applyGhostLook(model: CarModel, color: ShaderMaterial, depth: ShaderMat
   return tailLenses;
 }
 
+type GhostConditions = Pick<Conditions, 'time' | 'weather' | 'headlights'>;
+
 const up = new Vector3();
 const fwd = new Vector3();
 const left = new Vector3();
 const basis = new Matrix4();
 const ZERO = [0, 0, 0, 0] as const;
 
-/**
- * 기록의 반투명한 차: 기록을 낸 차의 가벼운 모델을 한 가지 차가운 흰빛으로, 앞면만 보이게 그린다.
- * 그림자·충돌 없음, 카메라가 가까이 오면 흐려지고, 기록이 끝나면(fade) 사라진다.
- */
 export interface GhostCarOptions {
   /** 모델 받기. 기본은 AI 차와 같은 가벼운 실사 모델, 없거나 못 받으면 직접 만든 차(시험은 실패하는 받기를 넣는다). */
   load?: (spec: CarSpec, devModel: boolean) => Promise<CarModel>;
+  /** 모습. 기본은 기록 도전의 차가운 흰빛. */
+  look?: GhostLook;
 }
 
+/**
+ * 반투명한 차(기록 도전의 최고 기록 · 친구 방의 친구): 그 차의 가벼운 모델을 한 가지 빛깔로, 앞면만 보이게 그린다.
+ * 그림자·충돌 없음, 카메라가 가까이 오면 흐려지고, 기록이 끝나거나 소식이 끊기면(fade) 사라진다.
+ */
 export class GhostCar {
   /** 0~1: 전조등(밤·악천후). 미등도 같이 밝아진다. */
   headlights = 0;
@@ -365,6 +405,8 @@ export class GhostCar {
   private readonly load: (spec: CarSpec, devModel: boolean) => Promise<CarModel>;
   private readonly color: ShaderMaterial;
   private readonly depth: ShaderMaterial;
+  private dress!: GhostLook;
+  private conditions: GhostConditions | undefined;
   private model: CarModel | undefined;
   /** 지금 보이려는 차(`id|dev`). */
   private key: string | undefined;
@@ -384,6 +426,17 @@ export class GhostCar {
     const m = createGhostMaterials();
     this.color = m.color;
     this.depth = m.depth;
+    this.look = opts.look ?? PLAIN;
+  }
+
+  /** 모습을 바꾼다. */
+  set look(look: GhostLook) {
+    this.dress = look;
+    const u = this.color.uniforms;
+    (u['uColor']!.value as Color).set(look.body);
+    (u['uRim']!.value as Color).set(look.rim);
+    u['uShade']!.value = look.shade;
+    if (this.conditions) this.apply(this.conditions);
   }
 
   /** 지금 장면에 있는 반투명한 차의 루트(모델을 받기 전이면 undefined). */
@@ -433,15 +486,18 @@ export class GhostCar {
 
   /**
    * 시간대·날씨: 흰빛·테두리 세기(비는 몸체를 낮추고 테두리를 올린다)와 전조등, 전조등을 켜는 조건(밤·노을·악천후)이면
-   * 미등 덮개(렌즈·덮개 유리) 전체를 밝힌다(셰이더는 그대로, 유니폼과 미등 렌즈 메시를 보이고 숨기기만). 낮 맑음 모습은 바뀌지 않는다.
+   * 미등 덮개(렌즈·덮개 유리) 전체를 밝힌다(셰이더는 그대로, 유니폼과 미등 렌즈 메시를 보이고 숨기기만).
+   * 낮 맑음에는 모습에 낮 미등(dayTail)이 있을 때만 켠다.
    */
-  apply(c: Pick<Conditions, 'time' | 'weather' | 'headlights'>): void {
+  apply(c: GhostConditions): void {
+    this.conditions = c;
     const u = this.color.uniforms;
-    const look = WEATHER_LOOK[c.weather];
-    u['uLight']!.value = LIGHT[c.time] * look.light;
-    u['uRimLight']!.value = Math.max(LIGHT[c.time], RIM_FLOOR) * look.rim;
-    u['uTailFloor']!.value = c.headlights ? 1 : 0;
-    this.headlights = c.headlights ? 1 : 0;
+    const { light, dayTail } = this.dress;
+    const air = WEATHER_LOOK[c.weather];
+    u['uLight']!.value = Math.max(light, LIGHT[c.time] * air.light);
+    u['uRimLight']!.value = Math.max(LIGHT[c.time], RIM_FLOOR) * air.rim;
+    this.headlights = c.headlights ? 1 : dayTail;
+    u['uTailFloor']!.value = this.headlights > 0 ? 1 : 0;
     this.showTailLenses();
   }
 
@@ -459,7 +515,7 @@ export class GhostCar {
 
   /**
    * 기록의 자세로 놓는다. camera: 카메라 위치(가까우면 흐려진다), dt: 바퀴를 굴릴 시간(s),
-   * fade: 기록 끝 배수(`GhostPlayback.fadeAt`, 0이면 숨는다).
+   * fade: 기록이 끝나거나 소식이 끊긴 만큼의 배수(`GhostPlayback.fadeAt` 등, 0이면 숨는다).
    */
   update(pose: GhostPose, camera: Vector3, dt: number, fade = 1): void {
     const model = this.model;
@@ -489,7 +545,7 @@ export class GhostCar {
     u['uLampHead']!.value = lv.head;
     u['uLampTail']!.value = lv.tail;
     const f = fade > 0 ? Math.min(1, fade) : 0;
-    const opacity = GHOST_OPACITY * ghostFade(camera.distanceTo(root.position)) * f;
+    const opacity = GHOST_OPACITY * this.dress.opacity * ghostFade(camera.distanceTo(root.position)) * f;
     u['uOpacity']!.value = opacity;
     root.visible = this.shown && opacity > 0;
   }
