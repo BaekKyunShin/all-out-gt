@@ -4,7 +4,7 @@ import type { Rng } from '../../core/rng';
 import { CLOSE, ROOM_MAX } from './protocol';
 import type { Away, RoomConfig, RoomView, ServerMsg } from './protocol';
 import { CONFIG, MIN, SEC, T0 } from './roomTestKit';
-import { EMPTY_MS, expiresAt, GONE_MS, IDLE_MS, LIFE_MS, newRoom, nextWake, raceCapMs, REPORT_MS, viewOf } from './state';
+import { EMPTY_MS, expiresAt, GONE_MS, IDLE_MS, LIFE_MS, LOST_MS, newRoom, nextWake, raceCapMs, REPORT_MS, viewOf } from './state';
 import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Runner } from './state';
 import { step } from './step';
 
@@ -94,15 +94,32 @@ function checkRoom({ core, conns }: Room): void {
 }
 
 /**
- * 단계 끝 시각이 지난 뒤의 어느 사건이든 단계를 넘긴다(알람이 늦어도 갇히지 않게). 끝 시각을 셈하는 함수(phaseEnd)가 틀려도 걸리게 여기서 따로 셈한다.
+ * 시각이 지난 뒤의 어느 사건이든 단계를 넘기고 끊긴 줄을 치운다(알람이 늦어도 갇히지 않게). 시각을 셈하는 함수(phaseEnd · expiresAt)가 틀려도
+ * 걸리게 여기서 따로 셈한다.
  */
-function checkPhase({ phase, race, seats, config, resultsUntil }: RoomCore, now: number): void {
+function checkOnTime({ core, conns }: Room, now: number): void {
+  const { phase, race, seats, config, resultsUntil } = core;
+  if (phase === 'lobby') return must(conns.length === 0 || seats.every((s) => s.lostAt === null || now < s.lostAt + LOST_MS), '끊긴 지 30초가 지난 줄이 대기실에 남았다');
   if (phase === 'results') return must(now < resultsUntil!, '결과를 다 보였는데 대기실로 돌아가지 않았다');
   if (phase !== 'race') return;
   const { goAt, deadlineMs, runners } = race!;
   must(now < goAt + (deadlineMs === null ? raceCapMs(config.laps) : deadlineMs + REPORT_MS), '마감이나 상한이 지난 판이 끝나지 않았다');
   const waited = (r: Runner): boolean => running(r) && now < (seats.find((s) => s.id === r.id)?.lostAt ?? Infinity) + GONE_MS;
   must(runners.some(waited), '기다릴 사람이 없는 판이 끝나지 않았다');
+}
+
+/** 방을 바꾸지 않는 말들(준비 · 자리 비움 · 보고 있음은 저장하지 않는 연결의 값이다). */
+const LIGHT: ReadonlySet<RoomMsg['t']> = new Set(['time', 'chat', 'visible', 'ready', 'away']);
+
+/** 저장 횟수: core가 바뀔 때마다 저장 한 번이다. 자주 오는 메시지는 까닭이 있을 때만 바꾼다(까닭 없이 바꾸면 되풀이해 보내 하루 한도를 태울 수 있다). */
+function checkSaved(msg: RoomMsg, old: RoomCore, core: RoomCore, now: number): void {
+  if (core === old || !(LIGHT.has(msg.t) || msg.t === 'lap')) return;
+  const why = core.phase !== old.phase
+    || core.hostId !== old.hostId || core.seats.length < old.seats.length
+    || core.seats.some((s) => s.lostAt !== null && old.seats.some((v) => v.id === s.id && v.lostAt === null))
+    || (old.phase === 'lobby' && !QUIET.has(msg.t) && now - old.idleSince >= MIN)
+    || (msg.t === 'lap' && core.race!.runners.some((r, i) => r.laps > old.race!.runners[i]!.laps));
+  must(why, `까닭 없이 저장한다: ${msg.t}`);
 }
 
 /** 저장한 값이 앞으로만 가는지(한 번 정해진 것이 바뀌거나, 는 것이 줄지 않는지). */
@@ -253,7 +270,8 @@ class World {
     this.checkRevived(got, step(back, ev, now));
     const { room, effects } = got;
     this.over = effects.some((x) => x.x === 'end');
-    if (!this.over) checkPhase(room.core, now);
+    if (!this.over) checkOnTime(room, now);
+    if (!this.over && ev.e === 'msg') checkSaved(ev.msg, old.core, room.core, now);
     this.checkAnswered(ev, old, effects);
     if (!this.over && room !== old) {
       must(room.core === old.core || !same(room.core, old.core), '바뀐 것이 없는데 core가 새 객체다');
@@ -603,10 +621,24 @@ function play(seed: number, tally: Tally): void {
   }
 }
 
+/** `ROOM_FUZZ`(시드 하나나 `처음-끝`). 잘못 적으면 한 판도 돌지 않고 통과해 버리므로 여기서 던진다. */
+function seedsOf(text: string): [from: number, to: number] {
+  const [, a, b = a] = /^(\d+)(?:-(\d+))?$/.exec(text) ?? [];
+  const from = Number(a), to = Number(b);
+  must(from >= 1 && from <= to && Number.isSafeInteger(to), `ROOM_FUZZ는 시드 하나나 <처음>-<끝>으로 적는다(1부터): "${text}"`);
+  return [from, to];
+}
+
 describe('무작위 순서', () => {
+  it('시드를 잘못 적으면 한 판도 안 돌고 통과하는 대신 실패한다', () => {
+    expect(seedsOf('7')).toEqual([7, 7]);
+    expect(seedsOf('1-5000')).toEqual([1, 5000]);
+    for (const bad of ['', 'abc', '5000-1', '1–5000', '0-5', '-3', '1-', '1.5', '1-2-3', '9'.repeat(20)]) expect(() => seedsOf(bad), bad).toThrow('ROOM_FUZZ');
+  });
+
   it(`시드 ${SEEDS}개 × 사건 ${EVENTS}개`, () => {
     const tally: Tally = { started: 0, finished: 0, again: 0, seen: new Set() };
-    const [from = 1, to = from] = (process.env.ROOM_FUZZ ?? `1-${SEEDS}`).split('-').map(Number);
+    const [from, to] = seedsOf(process.env.ROOM_FUZZ ?? `1-${SEEDS}`);
     for (let seed = from; seed <= to; seed++) play(seed, tally);
     if (process.env.ROOM_FUZZ !== undefined) return;
     // 아무것도 안 하는 무작위 시험이 되지 않게(지금은 1,700 · 1,600 · 1,300판쯤이다)
