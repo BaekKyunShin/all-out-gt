@@ -565,7 +565,7 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect(await read(await call('records', { cookie, query: BOARD, headers: { [ACCOUNT_HEADER]: String(id + 1) } }))).toEqual({ status: 409, body: { error: 'account' } });
     expect((await call('records', { cookie, query: BOARD, headers: { [ACCOUNT_HEADER]: String(id) } })).status).toBe(200);
     // 틀린 요청 · 다른 계정은 한도를 쓰지 않는다
-    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'myInputs%'`)).toBe(2);
+    expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind IN ('inputsIp', 'myInputs')`)).toBe(2);
   });
 
   it('「내 기록」 한도 429 + Retry-After — 선수 한도 · 접속 주소 한도', async () => {
@@ -593,10 +593,10 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect(mine.headers.get('retry-after')).toBe(String(LIMITS.myInputs.windowSec));
     expect((await call('records', { cookie })).status).toBe(200);
     const lee = await join('lee');
-    await fill('myInputsIp', myIp(), LIMITS.myInputsIp.max);
+    await fill('inputsIp', myIp(), LIMITS.inputsIp.max);
     const ip = await call('records', { cookie: lee, query: BOARD });
     expect(await read(ip.clone())).toEqual({ status: 429, body: { error: 'limited' } });
-    expect(ip.headers.get('retry-after')).toBe(String(LIMITS.myInputsIp.windowSec));
+    expect(ip.headers.get('retry-after')).toBe(String(LIMITS.inputsIp.windowSec));
     expect((await call('records', { cookie: lee, query: BOARD, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
   });
 
@@ -690,7 +690,8 @@ describe('순위표(GET /api/board?track=&surface=&class=)', () => {
 });
 
 describe('상대 받기(GET /api/board?track=&surface=&class=&rival=<닉네임> — 1-c 설계 3-1)', () => {
-  const rivalRows = () => count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'rival%'`);
+  /** 상대 받기가 쓰는 한도 줄(주소 몫은 코스 최고 받기와 같이 쓰는 inputsIp — 이 묶음의 시험은 코스 최고를 받지 않는다). */
+  const rivalRows = () => count(`SELECT count(*)::int AS n FROM limits WHERE kind IN ('inputsIp', 'rival')`);
   const ask = (nickname: string, c: Call = {}, tab = '') => call('board', { query: `${BOARD}${tab}&rival=${encodeURIComponent(nickname)}`, ...c });
 
   /** 가입·검증 없이 선수 한 명과 그 코스 줄 하나를 넣는다(순위 자리 채우기 — 가입 한도·다시 달리기를 돌지 않게). */
@@ -760,7 +761,7 @@ describe('상대 받기(GET /api/board?track=&surface=&class=&rival=<닉네임> 
     expect(await read(await ask('lee', { cookie }))).toEqual({ status: 200, body: {} });
   });
 
-  it('한도 429 + Retry-After — 선수 한도 · 접속 주소 한도(코스 최고 받기 · 랭킹과 따로)', async () => {
+  it('한도 429 + Retry-After — 선수 한도(코스 최고 받기 · 랭킹과 따로) · 접속 주소 한도(코스 최고 받기와 한 몫)', async () => {
     const cookie = await join();
     await fill('rival', String(await playerId('kim')), LIMITS.rival.max);
     const mine = await ask('lee', { cookie });
@@ -769,10 +770,14 @@ describe('상대 받기(GET /api/board?track=&surface=&class=&rival=<닉네임> 
     expect((await call('records', { cookie, query: BOARD })).status).toBe(200);
     expect((await call('board', { query: BOARD, cookie })).status).toBe(200);
     const lee = await join('lee');
-    await fill('rivalIp', myIp(), LIMITS.rivalIp.max);
+    await fill('inputsIp', myIp(), LIMITS.inputsIp.max);
     const ip = await ask('kim', { cookie: lee });
     expect(await read(ip.clone())).toEqual({ status: 429, body: { error: 'limited' } });
-    expect(ip.headers.get('retry-after')).toBe(String(LIMITS.rivalIp.windowSec));
+    expect(ip.headers.get('retry-after')).toBe(String(LIMITS.inputsIp.windowSec));
+    // 같은 주소의 코스 최고 받기도 같은 몫이라 막힌다(조작 기록을 내주는 두 길이 주소마다 한 몫)
+    const course = await call('records', { cookie: lee, query: BOARD });
+    expect(await read(course.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(course.headers.get('retry-after')).toBe(String(LIMITS.inputsIp.windowSec));
     expect((await ask('kim', { cookie: lee, headers: { 'x-forwarded-for': '198.51.100.9' } })).status).toBe(200);
   });
 

@@ -10,6 +10,7 @@ import type { CarClass } from '../src/sim/vehicle/types';
 import { SIM_VERSION } from '../src/sim/version';
 import type { Db } from './db/db';
 import { LIMITS } from './limits';
+import { readCourseBest } from './myRecords';
 import { getBoard, getRival, readRival, submitRecord } from './records';
 import { fixtureSubmission, useMemoryDb } from './testKit';
 import { verifySubmission } from './verify';
@@ -488,19 +489,32 @@ describe('상대 받기 한도(readRival — 설계 3-3)', () => {
 
   it('접속 주소당 한 시간 600번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(다른 주소는 따로)', async () => {
     const [a, b] = [await player('가'), await player('나')];
-    await fill('rivalIp', IP_A, LIMITS.rivalIp.max - 1);
+    await fill('inputsIp', IP_A, LIMITS.inputsIp.max - 1);
     expect(await readRival(db, a, IP_A, Q)).toMatchObject({ ok: true });
-    expect(await readRival(db, b, IP_A, Q)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.rivalIp.windowSec });
+    expect(await readRival(db, b, IP_A, Q)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.inputsIp.windowSec });
     expect(await readRival(db, b, IP_B, Q)).toMatchObject({ ok: true });
   });
 
-  it('주소 → 선수 순으로 센다(주소에서 막힌 요청은 선수 몫을 쓰지 않는다) · 코스 최고 받기 몫과 따로다', async () => {
+  it('주소 몫은 코스 최고 받기와 하나다(조작 기록을 내주는 두 길 — 한 주소가 두 몫을 따로 쓰지 못하게) · 선수 몫은 따로다', async () => {
+    const [a, b] = [await player('가'), await player('나')];
+    const COURSE = { trackId: CELL.trackId, surface: CELL.surface };
+    // 코스 최고 받기가 주소 몫의 마지막 한 번을 쓰면 상대 받기도 막힌다
+    await fill('inputsIp', IP_A, LIMITS.inputsIp.max - 1);
+    expect(await readCourseBest(db, a, IP_A, COURSE)).toMatchObject({ ok: true });
+    expect(await readRival(db, b, IP_A, Q)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.inputsIp.windowSec });
+    // 거꾸로도
+    await fill('inputsIp', IP_B, LIMITS.inputsIp.max - 1);
+    expect(await readRival(db, a, IP_B, Q)).toMatchObject({ ok: true });
+    expect(await readCourseBest(db, b, IP_B, COURSE)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.inputsIp.windowSec });
+    // 선수 몫은 따로: 코스 최고 받기 몫을 다 써도 상대는 받는다
+    await fill('myInputs', String(b), LIMITS.myInputs.max);
+    expect(await readRival(db, b, 'ip-다', Q)).toMatchObject({ ok: true });
+  });
+
+  it('주소 → 선수 순으로 센다(주소에서 막힌 요청은 선수 몫을 쓰지 않는다)', async () => {
     const a = await player('가');
-    await fill('rivalIp', IP_A, LIMITS.rivalIp.max);
+    await fill('inputsIp', IP_A, LIMITS.inputsIp.max);
     for (let i = 0; i < 3; i++) expect(await readRival(db, a, IP_A, Q)).toMatchObject({ ok: false, error: 'limited' });
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'rival'`)).toBe(0);
-    await fill('myInputs', String(a), LIMITS.myInputs.max);
-    await fill('myInputsIp', IP_B, LIMITS.myInputsIp.max);
-    expect(await readRival(db, a, IP_B, Q)).toMatchObject({ ok: true });
   });
 });

@@ -42,9 +42,8 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
       myRecords: { max: 60, windowSec: 3600 },
       myRecordsIp: { max: 600, windowSec: 3600 },
       myInputs: { max: 60, windowSec: 3600 },
-      myInputsIp: { max: 600, windowSec: 3600 },
       rival: { max: 60, windowSec: 3600 },
-      rivalIp: { max: 600, windowSec: 3600 },
+      inputsIp: { max: 600, windowSec: 3600 },
     });
   });
 

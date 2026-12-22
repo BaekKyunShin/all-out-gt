@@ -106,12 +106,13 @@ export async function getRival(db: Db, q: BoardQuery & { nickname: string; playe
 }
 
 /**
- * 상대 기록 받기(GET /api/board?…&rival= — 랭킹에서 남의 줄을 상대로 고를 때): 한도(접속 주소당 600번 → 선수당 60번, 한 시간 — 코스 최고 받기와
- * 따로, 앞에서 막히면 뒤는 세지 않는다) → getRival. 고를 수 없으면 빈 답. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
+ * 상대 기록 받기(GET /api/board?…&rival= — 랭킹에서 남의 줄을 상대로 고를 때): 한도(접속 주소당 600번 — 코스 최고 받기와 한 몫 inputsIp →
+ * 선수당 60번 — 이것은 코스 최고 받기와 따로, 한 시간 — 앞에서 막히면 뒤는 세지 않는다) → getRival. 고를 수 없으면 빈 답. `ip`는 접속 주소 변환 값
+ * (limits.ts의 ipSubject).
  */
 export async function readRival(db: Db, playerId: number, ip: string, q: Omit<BoardQuery, 'playerId'> & { nickname: string }): Promise<Outcome<RivalAnswer>> {
   const blocked = await firstBlocked(db, [
-    ['rivalIp', ip],
+    ['inputsIp', ip],
     ['rival', String(playerId)],
   ]);
   if (blocked) return limited(blocked);

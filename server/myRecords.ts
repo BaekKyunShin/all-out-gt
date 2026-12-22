@@ -102,12 +102,12 @@ export async function getCourseBest(db: Db, playerId: number, course: Course): P
 }
 
 /**
- * 코스 최고 받기(GET /api/records?track=&surface= — 게임의 반투명한 차 되살리기): 한도(접속 주소당 600번 → 선수당 60번, 한 시간 — 「내 기록」과
- * 따로, 앞에서 막히면 뒤는 세지 않는다) → getCourseBest. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
+ * 코스 최고 받기(GET /api/records?track=&surface= — 게임의 반투명한 차 되살리기): 한도(접속 주소당 600번 — 상대 받기와 한 몫 inputsIp →
+ * 선수당 60번, 한 시간 — 「내 기록」과 따로, 앞에서 막히면 뒤는 세지 않는다) → getCourseBest. `ip`는 접속 주소 변환 값(limits.ts의 ipSubject).
  */
 export async function readCourseBest(db: Db, playerId: number, ip: string, course: Course): Promise<Outcome<CourseBestAnswer>> {
   const blocked = await firstBlocked(db, [
-    ['myInputsIp', ip],
+    ['inputsIp', ip],
     ['myInputs', String(playerId)],
   ]);
   if (blocked) return limited(blocked);
