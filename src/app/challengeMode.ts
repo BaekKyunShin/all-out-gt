@@ -90,6 +90,11 @@ export function ghostTimeMs(ticks: number, alpha: number): number {
   return Math.max(0, (ticks - 1 + alpha) * SIM_STEP * 1000);
 }
 
+/** 결과 판과 함께 신기록 효과음을 낼 판인가: 내 신기록, 상대를 이긴 판, 상대에게 졌어도 내 신기록을 낸 판(mine). */
+export function chimesRecord(view: Pick<OutcomeView, 'kind' | 'mine'>): boolean {
+  return view.kind === 'best' || view.kind === 'rivalWin' || view.mine === 'best';
+}
+
 /**
  * 결승한 판의 결과를 낸다(finish = ChallengeSession.finish). 내다가 예상 못 한 예외가 나도 console.error로 남기고
  * 이번 시각 + 저장하지 못했다는 안내('unsaved' — 저장 못 한 판과 같은 말·같은 모양)를 돌려준다. finish는 저장 전이나 저장 중에

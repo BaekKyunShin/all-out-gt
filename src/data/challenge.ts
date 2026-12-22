@@ -19,9 +19,21 @@ export function surfaceOf(weather: Weather): Surface {
   return weather === 'rain' ? 'wet' : weather === 'snow' ? 'snow' : 'dry';
 }
 
+/**
+ * 노면마다 대표 날씨 하나(surfaceOf를 거꾸로 — 마름은 맑음): 날씨를 모르는 서버 줄로 지은 기록의 날씨, 랭킹에서 고른 코스에 맞춘 설정의 날씨.
+ */
+export const SURFACE_WEATHER: Readonly<Record<Surface, Weather>> = { dry: 'clear', wet: 'rain', snow: 'snow' };
+
 /** 저장 칸 이름: `<트랙 id>:<노면>`. */
 export function slotKey(trackId: string, surface: Surface): string {
   return `${trackId}:${surface}`;
+}
+
+type CourseOf = { readonly trackId: string; readonly surface: Surface };
+
+/** 같은 기록 도전 코스(트랙 × 노면 — 저장 칸 · 순위표 하나)인가. */
+export function sameCourse(a: CourseOf, b: CourseOf): boolean {
+  return a.trackId === b.trackId && a.surface === b.surface;
 }
 
 /** 설정 화면·기록 화면에서 어느 기록과 겨루는지 보여 주는 이름. */

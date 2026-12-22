@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { STOCK_PAINT } from '../save/ghostStore';
 import { SIM_STEP } from '../sim/step';
-import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
+import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, chimesRecord, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
 
 const STEP_MS = SIM_STEP * 1000;
 
@@ -109,6 +109,20 @@ describe('내 차와 겹치면 흐려진다(내 차 기준 앞뒤·옆 겹침)',
 
   it('값을 모르면(NaN) 숨긴다', () => {
     expect(overlapFade(Number.NaN, 0, 0, REACH_ALONG, REACH_LAT)).toBe(0);
+  });
+});
+
+describe('신기록 효과음을 낼 결과', () => {
+  it('내 신기록(best) · 상대를 이김(rivalWin) · 상대에게 졌어도 내 신기록(mine best) — 첫 기록·못 깸·같음·모름은 아니다', () => {
+    expect(chimesRecord({ kind: 'best' })).toBe(true);
+    expect(chimesRecord({ kind: 'rivalWin' })).toBe(true);
+    expect(chimesRecord({ kind: 'rivalWin', mine: 'first' })).toBe(true);
+    for (const kind of ['rivalLose', 'rivalClose', 'rivalTie'] as const) expect(chimesRecord({ kind, mine: 'best' }), kind).toBe(true);
+    for (const kind of ['first', 'carBest', 'close', 'slower', 'tie', 'unknown', 'unsaved', 'rivalLose', 'rivalClose', 'rivalTie'] as const) {
+      expect(chimesRecord({ kind }), kind).toBe(false);
+    }
+    expect(chimesRecord({ kind: 'rivalLose', mine: 'first' })).toBe(false);
+    expect(chimesRecord({ kind: 'rivalTie', mine: 'unknown' })).toBe(false);
   });
 });
 

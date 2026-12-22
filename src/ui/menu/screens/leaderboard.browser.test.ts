@@ -6,6 +6,8 @@ import { AccountState } from '../../../online/account';
 import type { ApiResult, BoardCourse, BoardQuery } from '../../../online/api';
 import type { Board, BoardRow } from '../../../online/types';
 import { MemStorage } from '../../../save/storageTestKit';
+import type { RivalChoice, RivalView } from '../types';
+import { PICK_NOTE } from '../../copy';
 import { ChallengeResult } from '../../hud/ChallengeResult';
 import '../../styles/fonts';
 // 게임(main.ts)과 같은 전역 규칙(box-sizing: border-box 등) — 판 높이 공식이 게임과 같은 상자 모델에서 맞는지 본다.
@@ -15,6 +17,7 @@ import { mount, press, type Mounted } from './screenTestKit';
 /**
  * 랭킹 화면(메뉴 화면 `leaderboard` — 계획 Task 5.6, 설계 2-3, 확정 시안 lab/leaderboard.html): 코스(트랙 × 노면) 하나의 순위.
  * 여는 길은 openLeaderboard(코스) — 온 화면이 이력에 남아 Esc로 돌아간다. 등급 탭 ←→·Q/E, 늦게 온 옛 답은 버린다.
+ * 줄을 골라(↑↓ · Enter · 클릭) 그 사람과 겨룬다(1-c 설계 2-1 — 그 코스의 기록 도전 설정으로).
  */
 
 /** 한 번 부른 순위표 요청과, 그 답을 손으로 정하는 함수(날아가는 동안을 흉내 낸다). */
@@ -46,14 +49,23 @@ const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 const NICKS = ['Kairo', '새벽질주', 'apex_hunter', '레드라인', 'NightOwl', '코너킹', '바다바람', 'Hayabusa', '드리프트장인', 'slipstream'];
 const row = (rank: number, nickname: string, lapMs: number, me = false): BoardRow => ({ rank, nickname, lapMs, carId: 'porsche-911-gt3-rs', assists: 1, me });
-/** 10명 + 내 기록(37위 — 10위 밖). */
-const TEN_AND_ME: Board = { top: NICKS.map((n, i) => row(i + 1, n, 91_482 + i * 250)), me: row(37, '달리는거북이', 95_402, true), total: 1284 };
+/** 10명 + 내 바로 위(36위) + 내 기록(37위 — 10위 밖). 가장 긴 순위표다. */
+const TEN_AND_ME: Board = {
+  top: NICKS.map((n, i) => row(i + 1, n, 91_482 + i * 250)),
+  above: row(36, '해안도로', 95_189),
+  me: row(37, '달리는거북이', 95_402, true),
+  total: 1284,
+};
 const TEN: Board = { top: TEN_AND_ME.top, total: 1284 };
+/** 나 혼자(1위). */
+const SOLO: Board = { top: [row(1, '달리는거북이', 91_482, true)], me: row(1, '달리는거북이', 91_482, true), total: 1 };
 const ok = (value: Board): ApiResult<Board> => ({ ok: true, value });
 
 let m: Mounted;
 let api: FakeApi;
 let account: AccountState;
+/** 랭킹에서 고른 상대(online.rival.choose의 인자 차례 — undefined = 지움, 내 최고 기록과 겨룸). */
+let chosen: (RivalChoice | undefined)[];
 /** 올리기 답(순위로 끝난 판의 코스)을 듣는 쪽 — 게임에서는 App이 uploader.onRank를 잇는다. */
 const uploaded = new Set<(course: BoardCourse) => void>();
 /** 그 코스의 판이 순위로 올라갔다고 알린다. */
@@ -64,6 +76,7 @@ const COAST_DRY: BoardCourse = { trackId: 'coast', surface: 'dry' };
 
 beforeEach(() => {
   uploaded.clear();
+  chosen = [];
   m = mount();
   api = new FakeApi();
   // 랭킹은 로그인해야 열린다(로그인 문 — 손님 길은 계정 화면 시험이 지킨다). 보는 동안의 로그아웃은 다른 탭처럼 account.clear로.
@@ -81,13 +94,26 @@ beforeEach(() => {
       uploaded.add(fn);
       return () => uploaded.delete(fn);
     },
+    // 게임처럼 고르면 곧 받는 중인 상대가 된다(기록 도전 설정의 목표 줄이 읽는다).
+    rival: {
+      choose: (c) => void chosen.push(c),
+      view: (): RivalView | undefined => {
+        const c = chosen.at(-1);
+        return c && { choice: c, state: 'loading' };
+      },
+      subscribe: () => () => {},
+    },
   };
 });
 afterEach(() => m.dispose());
 
+/** 여기부터 고른 것만 센다: 메인 · 기록 화면에 닿으며 지운 것(기록 도전 밖 — Menu 시험이 지킨다)은 빼고 랭킹이 고른 것만. */
+const countFromHere = (): void => void (chosen.length = 0);
+
 /** 메인에서 그 코스의 랭킹 화면을 연다(온 화면 = 메인). */
 function openFromMain(course: BoardCourse = COAST_DRY): void {
   m.menu.show('main');
+  countFromHere();
   m.menu.openLeaderboard(course);
 }
 
@@ -139,16 +165,31 @@ describe('랭킹 — 여는 길', () => {
 });
 
 describe('랭킹 — 순위표', () => {
-  it('답이 오면 10명 + 10위 밖 내 줄(「⋮」 뒤), 노면 옆에 인원', async () => {
+  it('답이 오면 10명 + 「⋮」 + 내 바로 위 + 10위 밖 내 줄, 노면 옆에 인원', async () => {
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
     expect(skeleton()).toBe(0);
-    expect(lines()).toEqual([...NICKS, '달리는거북이']);
+    expect(lines()).toEqual([...NICKS, '해안도로', '달리는거북이']);
     expect(m.$('.ol-lb__row.is-me .ol-lb__rank')?.textContent).toBe('37');
     expect(m.$('.ol-lb__more')).not.toBeNull();
     expect(sub()).toBe('마른 노면 · 1,284명');
-    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
+  });
+
+  it('내가 1위면 내 줄(옅은 판 + 굵은 글자)의 시각도 전체 최고 보라(--best), 다른 줄 시각은 흰색', async () => {
+    openFromMain();
+    const top = NICKS.map((n, i) => row(i + 1, i === 0 ? '달리는거북이' : n, 91_482 + i * 250, i === 0));
+    api.last.answer(ok({ top, me: top[0], total: 1284 }));
+    await settle();
+    const time = (sel: string): string => getComputedStyle(m.$(sel)!).color;
+    // 처음 포커스는 내 줄 — 흰 판 위에서는 짙은 보라(--best-ink)
+    expect(m.focused()).toBe(m.$('.ol-lb__row.is-me'));
+    expect(time('.ol-lb__row.is-me .ol-lb__time')).toBe('rgb(122, 31, 208)');
+    await press('{ArrowDown}');
+    expect(time('.ol-lb__row.is-me .ol-lb__time')).toBe('rgb(180, 92, 255)');
+    expect(getComputedStyle(m.$('.ol-lb__row.is-me .ol-lb__time')!).fontWeight).toBe('700');
+    expect(time('.ol-lb__row:not(.is-me):not(.is-focus) .ol-lb__time')).toBe('rgb(244, 245, 241)');
   });
 
   it('아무도 없으면 「아직 기록이 없습니다」', async () => {
@@ -172,7 +213,7 @@ describe('랭킹 — 판 높이', () => {
     [1920, 1080],
     [1280, 720],
     [1024, 768],
-  ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 보는 동안 로그아웃해 내 줄이 없어도 같다)', async (w, hgt) => {
+  ] as const)('%i×%i: 줄 수와 상관없이 늘 「10줄 + ⋮ + 바로 위 + 내 줄」 높이 — 탭을 바꿔도 판이 출렁이지 않는다(빈 막대 · 빈 순위표 · 못 불러옴 · 보는 동안 로그아웃해 내 줄이 없어도 같다)', async (w, hgt) => {
     await page.viewport(w, hgt);
     try {
       openFromMain();
@@ -188,21 +229,37 @@ describe('랭킹 — 판 높이', () => {
       await press('{ArrowRight}');
       api.last.answer({ ok: false, error: 'offline' });
       const failed = await height();
+      // 나 혼자: 표 아래 안내 줄이 없어도 그 자리는 남는다
+      await press('{Enter}');
+      api.last.answer(ok(SOLO));
+      const solo = await height();
+      expect(m.$('.ol-lb__note')).toBeNull();
       account.clear();
       api.last.answer(ok(TEN));
       const outTen = await height();
       await press('{ArrowLeft}');
       api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
       const outOne = await height();
-      expect({ loading, two, empty, failed, outTen, outOne }).toEqual({ loading: full, two: full, empty: full, failed: full, outTen: full, outOne: full });
-      // 고정 높이는 가장 긴 표(10줄 + ⋮ + 내 줄)와 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
+      expect({ loading, two, empty, failed, solo, outTen, outOne }).toEqual({
+        loading: full,
+        two: full,
+        empty: full,
+        failed: full,
+        solo: full,
+        outTen: full,
+        outOne: full,
+      });
+      // 고정 높이는 가장 긴 표(10줄 + ⋮ + 바로 위 + 내 줄) + 표 아래 안내 줄과 같다 — 더 크면 가장 긴 표 아래에도 빈 자리가 남는다.
       account.set({ id: 1, nickname: '달리는거북이' });
       api.last.answer(ok(TEN_AND_ME));
       await height();
-      expect(m.$('.ol-lb__body')!.getBoundingClientRect().height).toBeCloseTo(m.$('.ol-lb__table')!.getBoundingClientRect().height, 0);
+      const filled = m.$('.ol-lb__table')!.getBoundingClientRect().height + m.$('.ol-lb__note')!.getBoundingClientRect().height;
+      expect(m.$('.ol-lb__body')!.getBoundingClientRect().height).toBeCloseTo(filled, 0);
       // 줄이 적으면 아래는 판 바탕만: 표는 위에 붙는다(머리 바로 아래).
       const head = m.$('.ol-lb__head')!.getBoundingClientRect();
       expect(m.$('.ol-lb__table')!.getBoundingClientRect().top - head.bottom).toBeLessThan(2);
+      // 가장 긴 표여도 판은 조작 안내 줄 위에서 끝난다(1280×720이 가장 빠듯하다).
+      expect(m.$('.mn-bar')!.getBoundingClientRect().top - m.$('.ol-lb')!.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(8);
     } finally {
       await page.viewport(1280, 720);
     }
@@ -298,6 +355,9 @@ describe('랭킹 — 못 불러옴', () => {
     api.last.answer(ok(TEN));
     await settle();
     expect(lines()).toEqual(NICKS);
+    // 다시 불러오기는 상대를 고르지 않는다
+    expect(chosen).toEqual([]);
+    expect(m.screen()).toBe('leaderboard');
   });
 
   it('성공 답인데 모양이 틀리면(예: 빈 객체) 빈 막대에 갇히지 않고 못 불러옴으로', async () => {
@@ -331,7 +391,7 @@ describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거�
     api.last.answer(ok(TEN));
     await settle();
     expect(lines()).toEqual(NICKS);
-    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
     await press('l');
     expect(m.screen()).toBe('leaderboard');
   });
@@ -351,7 +411,7 @@ describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거�
     api.last.answer(ok({ ...TEN, me: row(37, '달리는거북이', 95_402, true) }));
     await settle();
     expect(m.$('.ol-lb__row.is-me .ol-lb__nick')?.textContent).toBe('달리는거북이');
-    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
   });
 
   it('보는 동안 로그인 상태가 바뀌면(다른 탭) 받아 둔 것을 버리고 지금 탭을 다시 묻는다', async () => {
@@ -449,6 +509,299 @@ describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거�
     m.menu.openLeaderboard(COAST_DRY);
     expect(tab()).toBe('전체');
     expect(api.last.q).toEqual({ trackId: 'coast', surface: 'dry' });
+  });
+});
+
+describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', () => {
+  const focusedNick = (): string | undefined => m.focused()?.querySelector('.ol-lb__nick')?.textContent ?? undefined;
+  /** 기록 도전 설정의 목표 줄이 상대를 그리는 중인지(설정이 열릴 때 이미 골라져 있다). */
+  const goalIsRival = (): boolean => m.$('.mn-setup__goal-body')?.classList.contains('is-rival') === true;
+  const weather = (): string => m.$('[role="radiogroup"][aria-label="날씨"] [aria-checked="true"]')?.textContent ?? '';
+  /** 메인 → 기록 도전 설정 → L → 랭킹(해안 코스 · 맑음 = 마른 노면). */
+  async function openFromSetup(): Promise<void> {
+    m.menu.show('main');
+    countFromHere();
+    m.menu.go('challenge');
+    await press('l');
+    expect(m.screen()).toBe('leaderboard');
+  }
+
+  it('답이 오면 처음 포커스는 내 바로 위 사람(10위 밖이면 바로 위 줄 — 처음 보는 사람도 남과 겨룰 수 있음을 바로 안다) · 조작 안내 줄 「↑↓ 상대 · ←→ 등급 · Esc 뒤로」 — Enter는 줄 끝 칩이 알리고(같은 뜻이 두 번이라 안내 줄에서는 뺀다) 키는 그대로 고른다', async () => {
+    openFromMain();
+    expect(m.focused()).toBeNull();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    expect(focusedNick()).toBe('해안도로');
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
+    await press('{Enter}');
+    expect(chosen).toEqual([{ trackId: 'coast', surface: 'dry', nickname: '해안도로', lapMs: 95_189 }]);
+    expect(m.screen()).toBe('challenge');
+  });
+
+  it('내가 10위 안이면 내 위 순위, 내가 1위면 내 줄, 그 탭에 내 줄이 없으면 1위', async () => {
+    const third = NICKS.map((n, i) => row(i + 1, i === 2 ? '달리는거북이' : n, 91_482 + i * 250, i === 2));
+    const first = NICKS.map((n, i) => row(i + 1, i === 0 ? '달리는거북이' : n, 91_482 + i * 250, i === 0));
+    openFromMain();
+    api.last.answer(ok({ top: third, me: third[2], total: 1284 }));
+    await settle();
+    expect(focusedNick()).toBe('새벽질주');
+    await press('{ArrowRight}');
+    api.last.answer(ok({ top: first, me: first[0], total: 1284 }));
+    await settle();
+    expect(m.focused()).toBe(m.$('.ol-lb__row.is-me'));
+    await press('{ArrowRight}');
+    api.last.answer(ok(TEN));
+    await settle();
+    expect(focusedNick()).toBe('Kairo');
+  });
+
+  it('↑↓로 줄을 옮긴다: 바로 위 ↓ 내 줄 ↓ 1위로 돈다(메뉴 목록 규칙), 바로 위 ↑ 10위(「⋮」는 줄이 아니다)', async () => {
+    openFromMain();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    await press('{ArrowDown}');
+    expect(focusedNick()).toBe('달리는거북이');
+    await press('{ArrowDown}');
+    expect(focusedNick()).toBe('Kairo');
+    await press('{ArrowUp}');
+    await press('{ArrowUp}');
+    expect(focusedNick()).toBe('해안도로');
+    await press('{ArrowUp}');
+    expect(focusedNick()).toBe('slipstream');
+  });
+
+  it('포커스한 줄에만 끝 칸 「Enter 도전」(키 칩 + 말) — 내 줄에 와도 같은 말, 포커스가 떠난 줄에서는 숨는다', async () => {
+    openFromMain();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    /** 보이는 칩 → [그 줄의 닉네임, 칩 글자]. */
+    const shown = (): [string, string][] =>
+      m
+        .$$('.ol-lb__chip')
+        .filter((c) => getComputedStyle(c).visibility === 'visible')
+        .map((c) => [c.closest('.ol-lb__row')?.querySelector('.ol-lb__nick')?.textContent ?? '', c.textContent ?? '']);
+    expect(shown()).toEqual([['해안도로', 'Enter도전']]);
+    await press('{ArrowDown}');
+    expect(shown()).toEqual([['달리는거북이', 'Enter도전']]);
+    // 흰 판 위의 키 칩: 킷 키캡 모양을 먹색으로 뒤집는다(글자가 흰 판에서 읽힌다)
+    const key = m.$('.ol-lb__row.is-focus .ol-lb__chip .k-key')!;
+    expect(getComputedStyle(key).color).toBe('rgb(11, 13, 17)');
+  });
+
+  it('표 아래 고정 안내 한 줄(포커스를 따라 바뀌지 않는다) — 나 말고 아무도 없거나 빈 순위표·받는 중·못 불러옴이면 없다', async () => {
+    const note = (): string | undefined => m.$('.ol-lb__note')?.textContent ?? undefined;
+    openFromMain();
+    expect(note()).toBeUndefined();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    expect(note()).toBe(PICK_NOTE);
+    await press('{ArrowDown}');
+    expect(note()).toBe(PICK_NOTE);
+    await press('{ArrowRight}');
+    expect(note()).toBeUndefined();
+    api.last.answer(ok(SOLO));
+    await settle();
+    expect(note()).toBeUndefined();
+    await press('{ArrowRight}');
+    api.last.answer(ok({ top: [], total: 0 }));
+    await settle();
+    expect(note()).toBeUndefined();
+    await press('{ArrowRight}');
+    api.last.answer({ ok: false, error: 'offline' });
+    await settle();
+    expect(note()).toBeUndefined();
+  });
+
+  it('탭을 바꾸면 포커스를 놓고(빈 막대 — 조작 안내 줄에 ↑↓ 없음) 새 탭 답이 그려지면 다시 처음 포커스(바로 위, 내 줄이 없으면 1위) — 받아 둔 탭으로 돌아가도 같다', async () => {
+    openFromMain();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    await press('{ArrowUp}');
+    await press('{ArrowRight}');
+    expect(m.focused()).toBeNull();
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    api.last.answer(ok({ top: [row(1, 'S만', 90_000), row(2, '둘째', 91_000)], total: 2 }));
+    await settle();
+    expect(focusedNick()).toBe('S만');
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
+    await press('{ArrowLeft}');
+    expect(focusedNick()).toBe('해안도로');
+  });
+
+  it('고를 줄이 하나뿐이면(나 혼자 · 남 하나) ↑↓로 옮길 곳이 없어 조작 안내 줄에 ↑↓ 없음 — 여러 명인 탭으로 가면 다시 나오고, 한 줄도 Enter로 고른다', async () => {
+    openFromMain();
+    api.last.answer(ok(SOLO));
+    await settle();
+    expect(m.focused()).toBe(m.$('.ol-lb__row.is-me'));
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    await press('{ArrowRight}');
+    api.last.answer(ok(TEN));
+    await settle();
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
+    await press('{ArrowRight}');
+    api.last.answer(ok({ top: [row(1, 'A만', 92_000)], total: 1 }));
+    await settle();
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    // 받아 둔 탭으로 돌아가도 같은 규칙
+    await press('{ArrowLeft}');
+    expect(m.prompts()).toBe('↑↓상대←→등급Esc뒤로');
+    await press('{ArrowLeft}');
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    await press('{Enter}');
+    expect(chosen).toEqual([undefined]);
+    expect(m.screen()).toBe('challenge');
+  });
+
+  it('빈 순위표면 고를 줄이 없다: 포커스 없음 · 조작 안내 줄에 ↑↓ 없음 · Enter는 아무 일도 없다', async () => {
+    openFromMain();
+    api.last.answer(ok({ top: [], total: 0 }));
+    await settle();
+    expect(m.focused()).toBeNull();
+    expect(m.prompts()).toBe('←→등급Esc뒤로');
+    await press('{Enter}');
+    expect(chosen).toEqual([]);
+    expect(m.screen()).toBe('leaderboard');
+  });
+
+  it('보던 판을 조용히 다시 그려도(올리기 답 — 내 줄이 새로 생김) 포커스는 보던 사람 그대로', async () => {
+    openFromMain();
+    api.last.answer(ok(TEN));
+    await settle();
+    await press('{ArrowDown}');
+    expect(focusedNick()).toBe('새벽질주');
+    upload(COAST_DRY);
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    expect(m.$('.ol-lb__row.is-me')).not.toBeNull();
+    expect(focusedNick()).toBe('새벽질주');
+  });
+
+  it('남의 줄에서 Enter → 그 사람이 상대(지금 탭의 요청 + 닉네임 + 그 줄의 서버 랩) → 기록 도전 설정(목표 줄이 상대 · 포커스는 출발) — 설정에서 연 랭킹이면 그 설정으로 돌아간 꼴(Esc는 메인)', async () => {
+    await openFromSetup();
+    api.last.answer(ok(TEN));
+    await settle();
+    await press('{ArrowRight}');
+    api.last.answer(ok({ top: [row(1, 'S만', 90_000), row(2, '둘째', 91_000.7)], total: 2 }));
+    await settle();
+    await press('{ArrowDown}');
+    expect(focusedNick()).toBe('둘째');
+    await press('{Enter}');
+    expect(chosen).toEqual([{ trackId: 'coast', surface: 'dry', carClass: 'S', nickname: '둘째', lapMs: 91_000.7 }]);
+    expect(m.screen()).toBe('challenge');
+    expect(m.focused()?.textContent).toBe('출발');
+    expect(goalIsRival()).toBe(true);
+    // 같은 코스라 트랙·날씨(배경도) 그대로, 게임은 이미 메뉴 배경이다
+    expect(m.save.data.last).toMatchObject({ trackId: 'coast', weather: 'clear' });
+    expect(m.calls.conditions).toEqual([]);
+    expect(m.calls.backToMenu).toBe(0);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('내 줄에서 Enter → 상대를 지우고(내 최고 기록과 겨룸) 같은 설정', async () => {
+    await openFromSetup();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    await press('{ArrowDown}');
+    expect(focusedNick()).toBe('달리는거북이');
+    await press('{Enter}');
+    expect(chosen).toEqual([undefined]);
+    expect(m.screen()).toBe('challenge');
+    expect(m.focused()?.textContent).toBe('출발');
+    expect(goalIsRival()).toBe(false);
+  });
+
+  it('줄을 눌러도(클릭) · 포커스한 줄 끝 칩 「Enter 도전」을 눌러도 그 줄을 고른다', async () => {
+    openFromMain();
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    await userEvent.click(m.$$('.ol-lb__row')[2]!);
+    expect(chosen).toEqual([{ trackId: 'coast', surface: 'dry', nickname: 'apex_hunter', lapMs: 91_982 }]);
+    expect(m.screen()).toBe('challenge');
+    m.menu.openLeaderboard(COAST_DRY);
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    await userEvent.click(m.$('.ol-lb__row.is-focus .ol-lb__chip')!);
+    expect(chosen).toHaveLength(2);
+    expect(chosen.at(-1)).toEqual({ trackId: 'coast', surface: 'dry', nickname: '해안도로', lapMs: 95_189 });
+    expect(m.screen()).toBe('challenge');
+  });
+
+  it('기록 화면에서 연 다른 트랙·노면의 랭킹: 고르면 그 트랙 · 그 노면의 날씨로 설정을 열고(배경 날씨도 — 시간대는 그대로), Esc는 기록 화면', async () => {
+    m.save.update((d) => {
+      d.last.trackId = 'coast';
+      d.last.weather = 'clear';
+      d.last.timeOfDay = 'night';
+    });
+    m.menu.show('main');
+    m.menu.go('records');
+    countFromHere();
+    // 기록 화면의 기록 도전 줄에서 L(그 줄의 트랙에서 내 기록이 있는 노면 — 기록 화면 시험이 지킨다)
+    m.menu.openLeaderboard({ trackId: 'city', surface: 'snow' });
+    api.last.answer(ok(TEN));
+    await settle();
+    await press('{Enter}');
+    expect(chosen).toEqual([{ trackId: 'city', surface: 'snow', nickname: 'Kairo', lapMs: 91_482 }]);
+    expect(m.screen()).toBe('challenge');
+    expect(m.save.data.last).toMatchObject({ trackId: 'city', weather: 'snow', timeOfDay: 'night' });
+    expect(m.$('.mn-setup__track .k-track__name')?.textContent).toBe('네오 시티 서킷');
+    expect(weather()).toBe('눈');
+    expect(m.calls.conditions).toEqual([{ timeOfDay: 'night', weather: 'snow' }]);
+    expect(goalIsRival()).toBe(true);
+    expect(m.focused()?.textContent).toBe('출발');
+    await press('{Escape}');
+    expect(m.screen()).toBe('records');
+  });
+
+  it('결과 화면에서 연 랭킹: 고르면 「M 트랙·차 바꾸기」와 같은 길 — 게임을 메뉴 배경으로 돌려(결과 판을 떠난다) 기록 도전 설정, Esc는 메인', async () => {
+    m.kind = 'challenge';
+    m.online = { ...m.online!, resultShown: () => true, challengeCourse: () => COAST_DRY };
+    m.menu.show('results');
+    await press('l');
+    expect(m.screen()).toBe('leaderboard');
+    api.last.answer(ok(TEN_AND_ME));
+    await settle();
+    await press('{Enter}');
+    expect(chosen).toEqual([{ trackId: 'coast', surface: 'dry', nickname: '해안도로', lapMs: 95_189 }]);
+    expect(m.calls.backToMenu).toBe(1);
+    expect(m.screen()).toBe('challenge');
+    expect(m.focused()?.textContent).toBe('출발');
+    expect(goalIsRival()).toBe(true);
+    await press('{Escape}');
+    expect(m.screen()).toBe('main');
+  });
+
+  it('결과 화면에서 연 다른 노면의 랭킹(저장 날씨 맑음 · 젖은 코스): 고르면 날씨를 비로 — 배경 날씨는 게임을 메뉴 배경으로 돌린 뒤에 바꾼다(돌릴 때 기다리던 미리보기를 버린다)', async () => {
+    const COAST_WET: BoardCourse = { trackId: 'coast', surface: 'wet' };
+    m.save.update((d) => {
+      d.last.trackId = 'coast';
+      d.last.weather = 'clear';
+      d.last.timeOfDay = 'sunset';
+    });
+    m.kind = 'challenge';
+    m.online = { ...m.online!, resultShown: () => true, challengeCourse: () => COAST_WET };
+    m.menu.show('results');
+    await press('l');
+    api.last.answer(ok(TEN));
+    await settle();
+    // 배경 날씨를 미리 보인 때마다 그때까지 게임을 메뉴 배경으로 돌린 횟수(배열 값 견주기에 끼지 않게 숨은 칸으로 갈아 끼운다)
+    const backsAtPreview: number[] = [];
+    const conditions = m.calls.conditions;
+    Object.defineProperty(conditions, 'push', {
+      value: (...c: typeof conditions): number => {
+        backsAtPreview.push(m.calls.backToMenu);
+        return Array.prototype.push.apply(conditions, c);
+      },
+    });
+    await press('{Enter}');
+    expect(chosen).toEqual([{ trackId: 'coast', surface: 'wet', nickname: 'Kairo', lapMs: 91_482 }]);
+    expect(m.screen()).toBe('challenge');
+    expect(m.save.data.last).toMatchObject({ trackId: 'coast', weather: 'rain', timeOfDay: 'sunset' });
+    expect(weather()).toBe('비');
+    expect(m.calls.backToMenu).toBe(1);
+    expect(conditions).toEqual([{ timeOfDay: 'sunset', weather: 'rain' }]);
+    expect(backsAtPreview).toEqual([1]);
+    expect(goalIsRival()).toBe(true);
   });
 });
 

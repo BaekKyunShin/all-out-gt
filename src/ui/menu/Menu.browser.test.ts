@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import { FullscreenControl, listenFullscreenKeys } from '../../app/fullscreen';
 import type { TimeOfDay, Weather } from '../../data/conditions';
 import { AccountState } from '../../online/account';
+import type { BoardCourse } from '../../online/api';
 import { testGhosts } from '../../save/ghostTestKit';
 import type { RaceStore } from '../../save/raceStore';
 import { SaveStore } from '../../save/store';
@@ -10,7 +11,8 @@ import { MemStorage } from '../../save/storageTestKit';
 import '../hud/hud.css';
 import { Menu, PAINTS, type MenuHandlers, type MenuOnline, type MenuScreen, type RaceKind } from './Menu';
 import { nextRaceCard } from './screens/main';
-import { mount, raceAt, testRace } from './screens/screenTestKit';
+import { memberAccount, mount, raceAt, testRace, testRival, type Mounted, type TestRival } from './screens/screenTestKit';
+import type { RivalView } from './types';
 
 interface Calls {
   stage: MenuScreen[];
@@ -286,6 +288,7 @@ describe('메인 — 방향키 포커스', () => {
         onResult: () => () => {},
         challengeCourse: () => undefined,
         onUploaded: () => () => {},
+        rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
       };
       t.guest = true;
       t.menu.show('main');
@@ -987,6 +990,130 @@ describe('레이스 중(메뉴 숨김) · 일시정지 · 결과', () => {
     menu.show('results');
     await userEvent.click(button('다시 시작'));
     expect(calls.restart).toBe(2);
+  });
+});
+
+describe('기록 도전의 상대 — 기록 도전 밖(메인 · 타이틀 · 기록 화면)에 닿으면 지우고, 도전 안에서는 남는다(1-c 설계 2-2)', () => {
+  const COAST_DRY: BoardCourse = { trackId: 'coast', surface: 'dry' };
+  /** 랭킹에서 고른 상대(해안 마른 노면 — 지금 설정과 같은 코스). */
+  const READY: RivalView = { choice: { ...COAST_DRY, nickname: '해안도로', lapMs: 95_189 }, state: 'ready', lapMs: 95_189, carId: 'mclaren-720s' };
+  const never = <T,>(): Promise<T> => new Promise<T>(() => {});
+  let t: Mounted;
+  let live: TestRival;
+  const isRival = (): boolean => t.$('.mn-setup__goal-body')?.classList.contains('is-rival') === true;
+
+  beforeEach(() => {
+    t = mount();
+    live = testRival();
+    t.online = {
+      api: { nickname: never, signup: never, login: never, logout: never, deleteAccount: never, board: never },
+      account: memberAccount(),
+      loggedIn: () => {},
+      accountDeleted: () => {},
+      resultShown: () => true,
+      onResult: () => () => {},
+      challengeCourse: () => COAST_DRY,
+      onUploaded: () => () => {},
+      rival: live.rival,
+    };
+    t.save.update((d) => {
+      d.last.trackId = 'coast';
+      d.last.weather = 'clear';
+    });
+  });
+  afterEach(() => t.dispose());
+
+  /** 메인 → 기록 도전 설정, 그 코스의 상대를 고른 꼴(랭킹에서 골라 온 것과 같다). */
+  function challengeWithRival(): void {
+    t.menu.show('main');
+    t.menu.go('challenge');
+    live.set(READY);
+    expect(isRival()).toBe(true);
+  }
+
+  /** 기록 도전 중(일시정지 · 결과 화면이 기록 도전 꼴) — 상대와 겨루던 판. */
+  function racing(): void {
+    t.kind = 'challenge';
+    t.raceInfo = { position: 1, total: 1, lap: 1, laps: 1, kind: 'challenge' };
+    t.menu.hide();
+    live.set(READY);
+  }
+
+  it('설정에서 Esc로 메인에 나가면 지운다', async () => {
+    challengeWithRival();
+    await press('{Escape}');
+    expect(t.screen()).toBe('main');
+    expect(live.rival.view()).toBeUndefined();
+    expect(live.chosen.at(-1)).toBeUndefined();
+  });
+
+  it('기록 화면 길: 기록 화면에서 연 설정의 Esc(기록 화면으로)도 지운다', async () => {
+    t.menu.show('main');
+    t.menu.go('records');
+    t.menu.go('challenge');
+    live.set(READY);
+    await press('{Escape}');
+    expect(t.screen()).toBe('records');
+    expect(live.rival.view()).toBeUndefined();
+  });
+
+  it('일시정지 「메뉴로」(메인)도 지운다 · 타이틀에 닿아도', async () => {
+    racing();
+    t.menu.show('pause');
+    await press('{ArrowUp}');
+    expect(t.focused()?.textContent).toContain('메뉴로');
+    await press('{Enter}');
+    expect(t.calls.backToMenu).toBe(1);
+    expect(t.screen()).toBe('main');
+    expect(live.rival.view()).toBeUndefined();
+    live.set(READY);
+    t.menu.show('title');
+    expect(live.rival.view()).toBeUndefined();
+  });
+
+  it('차고에 가서 차를 바꿔도 · 랭킹을 보고 와도 남는다', async () => {
+    challengeWithRival();
+    const car = t.save.data.last.carId;
+    await press('{ArrowRight}');
+    expect(t.focused()?.textContent).toBe('차 바꾸기');
+    await press('{Enter}');
+    expect(t.screen()).toBe('garage');
+    await press('{ArrowLeft}');
+    await press('{Enter}');
+    expect(t.save.data.last.carId).not.toBe(car);
+    await press('{Escape}');
+    expect(t.screen()).toBe('challenge');
+    expect(isRival()).toBe(true);
+    await press('l');
+    expect(t.screen()).toBe('leaderboard');
+    await press('{Escape}');
+    expect(t.screen()).toBe('challenge');
+    expect(isRival()).toBe(true);
+    expect(live.rival.view()).toBe(READY);
+  });
+
+  it('결과 화면의 M(트랙·차 바꾸기) · ⌫ 다시 시작, 일시정지의 트랙·차 바꾸기 · ⌫ 다시 시작에서도 남는다', async () => {
+    racing();
+    t.menu.show('results');
+    await press('m');
+    expect(t.screen()).toBe('challenge');
+    expect(isRival()).toBe(true);
+    racing();
+    t.menu.show('results');
+    await press('{Backspace}');
+    expect(t.calls.restart).toBe(1);
+    t.menu.show('pause');
+    await press('{ArrowDown}');
+    await press('{ArrowDown}');
+    expect(t.focused()?.textContent).toContain('트랙·차 바꾸기');
+    await press('{Enter}');
+    expect(t.screen()).toBe('challenge');
+    racing();
+    t.menu.show('pause');
+    await press('{Backspace}');
+    expect(t.calls.restart).toBe(2);
+    expect(live.chosen).toEqual([]);
+    expect(live.rival.view()).toBe(READY);
   });
 });
 

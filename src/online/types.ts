@@ -10,10 +10,10 @@ import type { AssistLevel } from '../sim/vehicle/assistLevels';
  */
 
 /**
- * 판을 올리는 요청(POST /api/records · /api/race)과 코스 최고 받기(GET /api/records?track=&surface=)에 브라우저가 싣는 머리글: 그 판·사본의
- * 계정 번호. 서버는 쿠키의 로그인과 다르면 409 account로 답하지 않는다 — 같은 브라우저 프로필의 다른 탭이 방금 다른 계정으로 로그인해 쿠키가
- * 바뀌었는데 이 탭이 아직 모르는 사이(보통 몇 ms), 이 탭의 판이 그 계정으로 가거나 그 계정의 조작 기록이 이 사본에 섞이지 않게.
- * 없으면 서버는 보지 않는다(게임은 늘 싣는다).
+ * 판을 올리는 요청(POST /api/records · /api/race)과 조작 기록 받기(코스 최고 GET /api/records?track=&surface= · 상대 GET /api/board?rival=)에
+ * 브라우저가 싣는 머리글: 그 판·사본의 계정 번호. 서버는 쿠키의 로그인과 다르면 409 account로 답하지 않는다 — 같은 브라우저 프로필의 다른 탭이
+ * 방금 다른 계정으로 로그인해 쿠키가 바뀌었는데 이 탭이 아직 모르는 사이(보통 몇 ms), 이 탭의 판이 그 계정으로 가거나 그 계정의 조작 기록이
+ * 이 사본에 섞이지 않게. 없으면 서버는 보지 않는다(게임은 늘 싣는다).
  */
 export const ACCOUNT_HEADER = 'x-aog-account';
 
@@ -29,12 +29,27 @@ export interface BoardRow {
   me: boolean;
 }
 
-/** GET /api/board — 상위 10명 + 내 줄 + 전체 인원(등급 탭이면 그 등급 안에서). */
+/** GET /api/board — 상위 10명 + 내 줄(+ 내 바로 위) + 전체 인원(등급 탭이면 그 등급 안에서). */
 export interface Board {
   top: BoardRow[];
   /** 로그인했고 기록이 있으면 늘 둔다(10위 안이면 top의 같은 줄과 같다). */
   me?: BoardRow;
+  /** 내 바로 위 줄(상대로 고를 수 있다) — 내 순위가 12 이상일 때만(11위면 바로 위가 top 안이다). */
+  above?: BoardRow;
   total: number;
+}
+
+/** 상대 한 줄: 순위표 줄(그 탭의 순위)과 그 기록의 조작 기록(base64 — 브라우저가 다시 달려 반투명한 차를 되살린다). */
+export interface RivalRow extends Omit<BoardRow, 'me'> {
+  inputs: string;
+}
+
+/**
+ * GET /api/board?track=&surface=&class=&rival=<닉네임> — 로그인해야 한다. 그 탭 순위에서 10위 안이거나 내 바로 위인 그 닉네임의 줄(지금 물리 버전).
+ * 범위 밖이거나 그 탭에 그 닉네임의 줄이 없으면 rival 없음.
+ */
+export interface RivalAnswer {
+  rival?: RivalRow;
 }
 
 /** POST /api/records — 올린 뒤 그 코스의 랭킹(등급 무관)에서 내 순위. */

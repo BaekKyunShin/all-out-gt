@@ -3,10 +3,10 @@
 import '../styles/fonts';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import { outcomeView } from '../../app/challengeOutcome';
+import { outcomeView, rivalOutcomeView } from '../../app/challengeOutcome';
 import type { SubmitResult } from '../../save/ghostStore';
+import { HOLD_NOTE, MY_BEST_LABEL } from '../copy';
 import { ControlsHint } from './ControlsHint';
-import { HOLD_NOTE_TEXT } from './HoldNote';
 import { Hud } from './Hud';
 import { RANK_LATE_ROLL_MS } from '../online/rankLine';
 import { RANK_TEXT } from '../online/rankLineModel';
@@ -144,6 +144,26 @@ describe('기록 도전 타워(setSolo)', () => {
     expect(shown('.hud-lap__splits')).toBe(false);
   });
 
+  it('상대 판: 아래 줄 이름표 「목표」 자리에 닉네임(setOpponentName), undefined면 「목표」 — setSolo(true)를 다시 불러도 그대로, 레이스 타워는 「최고」', () => {
+    const label = (): string => text('.hud-lap__split.is-best .hud-k');
+    hud.setSolo(true);
+    hud.update(state({ bestLapMs: 92410 }), [], DT);
+    expect(label()).toBe('목표');
+    hud.setOpponentName('달리는거북이');
+    expect(label()).toBe('달리는거북이');
+    expect(text('.hud-lap__split.is-best')).toBe('달리는거북이1:32.410');
+    hud.setSolo(true);
+    expect(label()).toBe('달리는거북이');
+    hud.setSolo(false);
+    expect(label()).toBe('최고');
+    hud.setOpponentName('rivalB');
+    expect(label(), '레이스 타워에서는 「최고」 그대로').toBe('최고');
+    hud.setSolo(true);
+    expect(label()).toBe('rivalB');
+    hud.setOpponentName(undefined);
+    expect(label()).toBe('목표');
+  });
+
   it('setSolo(false)는 기록 도전에서만 쓰는 것(메모·이름표·안내 카드·결과 판)을 모두 걷는다', () => {
     hud.setSolo(true);
     hud.setLapNote('첫 기록');
@@ -167,6 +187,10 @@ describe('기록 도전 타워(setSolo)', () => {
       ['setLapNote(undefined)', () => hud.setLapNote(undefined)],
       ['setGhostTag(자리)', () => hud.setGhostTag({ x: 10, y: 20, scale: 0.8 })],
       ['setGhostTag(null)', () => hud.setGhostTag(null)],
+      ['setOpponentName(닉네임)', () => hud.setOpponentName('달리는거북이')],
+      ['setOpponentName(undefined)', () => hud.setOpponentName(undefined)],
+      ['setHoldNote(true, rival)', () => hud.setHoldNote(true, 'rival')],
+      ['setHoldNote(false)', () => hud.setHoldNote(false)],
       ['hideChallengeIntro()', () => hud.hideChallengeIntro()],
       ['hideResults()', () => hud.hideResults()],
       ['setSolo(false)', () => hud.setSolo(false)],
@@ -239,6 +263,33 @@ describe('기록 도전 타워: 차이는 랩 시간 오른쪽에 크게(시안 
     });
   }
 
+  for (const [w, h] of [
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const) {
+    it(`${w}×${h}: 상대 판 아래 줄 — 12자 닉네임(가장 긴 닉네임)도 줄이지 않고 타워 폭은 「목표」일 때와 같다. 규칙 밖의 긴 글은 말줄임으로 줄여 타워가 넓어지지 않는다`, async () => {
+      await page.viewport(w, h);
+      host.style.cssText = 'position:fixed;inset:0';
+      hud.setSolo(true);
+      hud.update(state({ lapTimeMs: 92410, bestLapMs: 92410, deltaMs: -420 }), [], DT);
+      await document.fonts.ready;
+      const label = (): HTMLElement => q('.hud-lap__split.is-best .hud-k');
+      const width = box('.hud-tower').width;
+      for (const name of ['번개', '오늘도한계를넘는드라이버', 'WWWWWWWWWWWW', '레드라인브레이커King']) {
+        hud.setOpponentName(name);
+        expect(label().scrollWidth, name).toBeLessThanOrEqual(label().clientWidth);
+        expect(box('.hud-tower').width, name).toBeCloseTo(width, 0);
+        // 이름과 목표 시각이 겹치지 않는다(같은 줄)
+        expect(label().getBoundingClientRect().right, name).toBeLessThanOrEqual(box('.hud-lap__best').left);
+      }
+      hud.setOpponentName('가나다라마바사아자차카타파하가나다라마바사아자차카타');
+      expect(label().scrollWidth).toBeGreaterThan(label().clientWidth);
+      expect(getComputedStyle(label()).textOverflow).toBe('ellipsis');
+      expect(box('.hud-tower').right).toBeLessThanOrEqual(box('.hud-tower').left + width * 1.25);
+    });
+  }
+
   it('레이스 타워는 그대로: 딱지는 머리 줄(랩 1/3) 오른쪽 끝에 작게 떠 있다', async () => {
     await page.viewport(1280, 720);
     host.style.cssText = 'position:fixed;inset:0';
@@ -273,6 +324,21 @@ describe('반투명한 차 이름표(setGhostTag)', () => {
     expect(Math.abs(small.bottom - box.top - 300)).toBeLessThan(1.5);
     hud.setGhostTag(null);
     expect(shown('.hud-ghost')).toBe(false);
+  });
+});
+
+describe('반투명한 차 이름표 글자(setOpponentName)', () => {
+  it('처음은 「내 최고 기록」, 상대 판이면 닉네임으로 바꾸고 undefined면 다시 「내 최고 기록」으로 — 꼬리 끝 자리는 글자가 바뀌어도 그 좌표', () => {
+    hud.setGhostTag({ x: 640, y: 300, scale: 1 });
+    expect(text('.hud-ghost')).toBe(MY_BEST_LABEL);
+    hud.setOpponentName('달리는거북이');
+    expect(text('.hud-ghost')).toBe('달리는거북이');
+    const box = host.getBoundingClientRect();
+    const r = q('.hud-ghost').getBoundingClientRect();
+    expect(Math.abs((r.left + r.right) / 2 - box.left - 640)).toBeLessThan(1.5);
+    expect(Math.abs(r.bottom - box.top - 300)).toBeLessThan(1.5);
+    hud.setOpponentName(undefined);
+    expect(text('.hud-ghost')).toBe('내 최고 기록');
   });
 });
 
@@ -317,11 +383,15 @@ describe('처음 안내 카드(showChallengeIntro)', () => {
     expect(shown('.hud-ci')).toBe(true);
     const lines = [...host.querySelectorAll('.hud-ci__line')].map((e) => e.textContent);
     expect(lines).toEqual([
-      '반투명한 차 = 내 최고 기록',
+      '앞에 보이는 반투명한 차는 내가 가장 빨랐던 주행 그대로 달립니다',
       '이 차보다 먼저 들어오면 새 기록이 됩니다',
       '왼쪽 위 숫자−0.42앞서는 중+0.31뒤지는 중',
       'delete언제든 다시 시작',
     ]);
+    // 첫 줄은 뜻 단위로 「…차는 / 내가 가장 빨랐던 주행 그대로 달립니다」에서 꺾는다(어느 폭에서든 「주행 / 그대로」로 갈리지 않게).
+    const lead = host.querySelector('.hud-ci__lead')!;
+    expect(lead.querySelectorAll('br')).toHaveLength(1);
+    expect(lead.firstChild?.textContent).toBe('앞에 보이는 반투명한 차는 ');
     expect(text('.hud-ci__line:nth-child(4) kbd')).toBe('delete');
     expect(text('.hud-ci__line:nth-child(4) .hud-ci__label')).toBe('언제든 다시 시작');
     expect(text('.hud-ci__foot kbd')).toBe('Enter');
@@ -449,7 +519,7 @@ describe('결과 판(showChallengeResult)', () => {
     hud.showChallengeResult(outcomeView(submit({ newBest: true, carBest: true }), 92410));
     expect(text('.hud-cr__title')).toBe('첫 기록');
     expect(host.querySelectorAll('.hud-cr__row')).toHaveLength(1);
-    expect(text('.hud-cr__note')).toBe('다음 판부터 반투명한 차가 이번 주행 그대로 달립니다');
+    expect(text('.hud-cr__note')).toBe('다음 판부터는 방금 달린 그대로 함께 달리는 차와 겨룹니다');
   });
 
   it('연출 중(is-cinema)에도 결과 판은 남는다', () => {
@@ -461,6 +531,115 @@ describe('결과 판(showChallengeResult)', () => {
     expect(getComputedStyle(q('.hud-cr')).opacity).toBe('1');
     expect(getComputedStyle(q('.hud-tower')).opacity).toBe('0');
   });
+});
+
+describe('결과 판 — 상대와 견준 판(1-c 설계 2-5)', () => {
+  const RIVAL = { name: '달리는거북이', lapMs: 92410 };
+  const pops = (el: Element): boolean => el.getAnimations().some((a) => (a as CSSAnimation).animationName === 'hud-cr-pop');
+  const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rows = (): string[][] =>
+    [...host.querySelectorAll('.hud-cr__row')].map((r) => [r.querySelector('.hud-cr__k')!.textContent ?? '', r.querySelector('.hud-cr__v')!.textContent ?? '']);
+
+  it('이김: 한글 제목은 판 없이(보라 판은 내 신기록 NEW BEST만), 차이는 초록이고 신기록처럼 1.5초 크게 떴다가 돌아온다', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000, prevCarBestMs: 90000 }), 91990, RIVAL));
+    expect(q('.hud-cr').dataset.kind).toBe('rivalWin');
+    expect(text('.hud-cr__title')).toBe('상대를 이겼습니다');
+    expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(rows()).toEqual([
+      ['이번', '1:31.990'],
+      ['달리는거북이', '1:32.410'],
+      ['차이', '−0.420'],
+    ]);
+    const [now, , diff] = [...host.querySelectorAll('.hud-cr__v')];
+    expect(getComputedStyle(now!).color).toBe('rgb(244, 245, 241)'); // 내 신기록이 아니면 흰 글자
+    expect(getComputedStyle(diff!).color).toBe('rgb(47, 224, 122)'); // --gain
+    if (!reduced()) {
+      expect(pops(diff!)).toBe(true);
+      expect(pops(now!)).toBe(false);
+    }
+  });
+
+  it('이김 + 내 신기록: 이번 시각은 보라, 안내 한 줄 「내 최고 기록을 …초 줄였습니다」 — 제목은 그대로 판 없이', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 92790 }), 91990, RIVAL));
+    expect(getComputedStyle(host.querySelector('.hud-cr__v')!).color).toBe('rgb(180, 92, 255)'); // --best
+    expect(text('.hud-cr__note')).toBe('내 최고 기록을 0.800초 줄였습니다');
+    expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  });
+
+  it('졌지만 내 신기록: 제목 「내 최고 기록 경신」은 내 신기록 판과 같은 보라 판 + 먹색 글자, 안내 줄은 줄인 양만 — 이번 시각은 보라, 노란 차이는 크게 뜨지 않는다', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 94534 }), 93734, RIVAL));
+    expect(q('.hud-cr').dataset.kind).toBe('rivalLose');
+    expect(text('.hud-cr__title')).toBe('내 최고 기록 경신');
+    const title = getComputedStyle(q('.hud-cr__title'));
+    expect(title.backgroundColor).toBe('rgb(180, 92, 255)'); // --best
+    expect(title.color).toBe('rgb(11, 13, 17)'); // --ink
+    expect(text('.hud-cr__note')).toBe('0.800초 줄였습니다');
+    expect(getComputedStyle(host.querySelector('.hud-cr__v')!).color).toBe('rgb(180, 92, 255)');
+    expect(pops(host.querySelectorAll('.hud-cr__v')[2]!)).toBe(false);
+    // 보라 판은 짐 판의 내 신기록만: 거의 + 내 신기록은 판 없는 제목 그대로, 다음 판에 남지 않는다.
+    hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 93390 }), 92590, RIVAL));
+    expect(text('.hud-cr__title')).toBe('거의 따라잡았습니다');
+    expect(getComputedStyle(q('.hud-cr__title')).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 95000, RIVAL));
+    expect(q('.hud-cr').dataset.mine).toBeUndefined();
+  });
+
+  it('짐 + 이 코스 첫 기록: 제목 「첫 기록」은 판 없는 흰 글자(내 기록 판의 첫 기록과 같은 말), 안내 줄 없음 — 이번 시각은 흰색', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ newBest: true, carBest: true }), 93734, RIVAL));
+    expect([q('.hud-cr').dataset.kind, q('.hud-cr').dataset.mine]).toEqual(['rivalLose', 'first']);
+    expect(text('.hud-cr__title')).toBe('첫 기록');
+    const title = getComputedStyle(q('.hud-cr__title'));
+    expect(title.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(title.color).toBe('rgb(244, 245, 241)');
+    expect(host.querySelector('.hud-cr__note')).toBeNull();
+    expect(getComputedStyle(host.querySelector('.hud-cr__v')!).color).toBe('rgb(244, 245, 241)');
+  });
+
+  it('같음(색 없는 ±) · 거의(노랑, 제목) · 짐(노랑, 제목 없음): 차이는 크게 뜨지 않는다', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 92410, RIVAL));
+    expect(text('.hud-cr__title')).toBe('상대와 같은 기록입니다');
+    expect(getComputedStyle(host.querySelectorAll('.hud-cr__v')[2]!).color).toBe('rgb(244, 245, 241)');
+    hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 92590, RIVAL));
+    expect(text('.hud-cr__title')).toBe('거의 따라잡았습니다');
+    expect(host.querySelectorAll('.hud-cr__v')[2]!.classList.contains('is-behind')).toBe(true);
+    expect(pops(host.querySelectorAll('.hud-cr__v')[2]!)).toBe(false);
+    hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 95000, RIVAL));
+    expect(host.querySelector('.hud-cr__title')).toBeNull();
+    expect(pops(host.querySelectorAll('.hud-cr__v')[2]!)).toBe(false);
+  });
+
+  it('닉네임 줄은 사람 이름 꼴(흰 글자 600 — 랭킹 줄의 닉네임과 같다): 닉네임이 「차이」·「이번」이어도 이름표와 갈린다', () => {
+    hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 95000, { name: '차이', lapMs: 92410 }));
+    const [k0, k1, k2] = [...host.querySelectorAll<HTMLElement>('.hud-cr__k')];
+    expect([...host.querySelectorAll('.hud-cr__row')].map((r) => r.classList.contains('is-name'))).toEqual([false, true, false]);
+    expect(k0!.textContent).toBe('이번');
+    expect(getComputedStyle(k1!).color).toBe('rgb(244, 245, 241)'); // --paper
+    expect(getComputedStyle(k1!).fontWeight).toBe('600');
+    expect(getComputedStyle(k2!).fontWeight).toBe('500');
+  });
+
+  for (const [w, h] of [
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const) {
+    it(`${w}×${h}: 한글 12자 닉네임(닉네임 최대)도 줄이지 않고 한 줄 — 더 넓은 이름(라틴 W 12자)은 말줄임, 어느 쪽도 시각과 겹치지 않는다`, async () => {
+      await page.viewport(w, h);
+      host.style.cssText = 'position:fixed;inset:0';
+      await document.fonts.ready;
+      for (const name of ['오늘도한계를넘는드라이버', '레드라인브레이커King', 'apex_hunter7', 'WWWWWWWWWWWW']) {
+        hud.showChallengeResult(rivalOutcomeView(submit({ prevBestMs: 90000 }), 95000, { name, lapMs: 92410 }));
+        for (const a of q('.hud-cr').getAnimations({ subtree: true })) a.finish();
+        const k = q('.hud-cr__row.is-name .hud-cr__k');
+        const v = host.querySelectorAll<HTMLElement>('.hud-cr__v')[1]!;
+        if (name !== 'WWWWWWWWWWWW') expect(k.scrollWidth, name).toBeLessThanOrEqual(k.clientWidth);
+        expect(k.getBoundingClientRect().right, name).toBeLessThanOrEqual(v.getBoundingClientRect().left);
+        expect(v.scrollWidth, name).toBeLessThanOrEqual(v.clientWidth + 1);
+        expect(k.getBoundingClientRect().height, name).toBeLessThan(parseFloat(getComputedStyle(k).fontSize) * 2);
+      }
+    });
+  }
+  afterAll(() => page.viewport(1280, 720));
 });
 
 describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아래, 첫 기록·신기록만)', () => {
@@ -485,6 +664,17 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     expect(q('.hud-cr__rows').nextElementSibling).toBe(line());
     expect(line().nextElementSibling).toBe(q('.hud-cr__note'));
     expect(line().parentElement).toBe(panel);
+  });
+
+  it('안내 한 줄 · 숫자 없는 순위 줄은 이름표(「랭킹」)와 같은 밝기(종이색 .8)이고 안내 줄은 순위 줄 글자와 같은 크기(fs-16) — 작고 흐려 안 보였다(3.5 사용자 지적)', () => {
+    hud.showChallengeResult({ ...FIRST, online: { kind: 'failed' } });
+    const note = getComputedStyle(q('.hud-cr__note'));
+    const rank = getComputedStyle(q('.ol-rank__text'));
+    expect(note.color).toBe('rgba(244, 245, 241, 0.8)');
+    expect(rank.color).toBe('rgba(244, 245, 241, 0.8)');
+    expect(note.fontSize).toBe(rank.fontSize);
+    hud.showChallengeResult({ ...BEST, online: { kind: 'pending' } });
+    expect(getComputedStyle(q('.ol-rank__label')).color, '이름표와 같은 값').toBe('rgba(244, 245, 241, 0.8)');
   });
 
   it('확인 중: 「랭킹」 + 숫자 자리의 빈 막대(숫자 없음)', () => {
@@ -563,6 +753,32 @@ describe('결과 판 순위 줄(온라인 기록판 — 시각 줄들 바로 아
     hud.setChallengeRank({ kind: 'rank', rank: 12, prevRank: 12, total: 1284, lapMs: 95200 });
     expect(shown('.ol-rank')).toBe(false);
     hud.showChallengeResult({ ...outcomeView(submit({ prevBestMs: 90000 }), 95000), online: { kind: 'failed' } });
+    expect(shown('.ol-rank')).toBe(false);
+  });
+
+  it('상대와 견준 판: 내 첫 기록·신기록·첫 기록인지 모름이면 순위 줄이 선다(올리기는 상대와 상관없다), 내 최고를 못 깼으면 없다', () => {
+    const RIVAL = { name: '달리는거북이', lapMs: 92410 };
+    // 상대에게 졌지만 내 신기록
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 96000 }), 95000, RIVAL), online: { kind: 'pending' } });
+    expect(q('.hud-cr').dataset.kind).toBe('rivalLose');
+    expect(shown('.ol-rank')).toBe(true);
+    hud.setChallengeRank(UP);
+    expect(part('.ol-rank__now')).toBe('12위');
+    hud.setChallengeRank({ kind: 'failed' });
+    expect(line().textContent).toBe(RANK_TEXT.failed);
+    hud.setSignedIn(false);
+    expect(line().textContent).toBe(RANK_TEXT.signedOut);
+    hud.setSignedIn(true);
+    // 이 코스 첫 기록 · 첫 기록인지 모름
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ newBest: true, carBest: true }), 91990, RIVAL), online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(true);
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ newBest: true, carBest: true }), 91990, RIVAL, true, undefined, true), online: { kind: 'pending' } });
+    expect(shown('.ol-rank')).toBe(true);
+    // 상대는 이겼지만 내 최고는 못 깸(이 차로만 빠름 — 올리기는 뒤에서 그대로)
+    hud.showChallengeResult({ ...rivalOutcomeView(submit({ carBest: true, prevBestMs: 90000, prevCarBestMs: 99000 }), 91990, RIVAL), online: { kind: 'pending' } });
+    expect(q('.hud-cr').dataset.kind).toBe('rivalWin');
+    expect(shown('.ol-rank')).toBe(false);
+    hud.setChallengeRank(UP);
     expect(shown('.ol-rank')).toBe(false);
   });
 
@@ -901,8 +1117,9 @@ describe('신호등을 붙잡는 동안의 한 줄(setHoldNote)', () => {
   it('「내 기록을 불러오는 중」 글자만 옅게 숨쉰다(불투명도 0.6 ↔ 0.9, 약 1.6초 — 길게 붙잡아도 멈춘 것처럼 보이지 않게). 판은 그대로', () => {
     hud.setHoldNote(true);
     const words = q('.hud-hold__text');
-    expect(words.textContent).toBe(HOLD_NOTE_TEXT);
-    expect(q('.hud-hold').textContent).toBe(HOLD_NOTE_TEXT);
+    expect(words.textContent).toBe(HOLD_NOTE.mine);
+    expect(q('.hud-hold').textContent).toBe(HOLD_NOTE.mine);
+    expect(HOLD_NOTE.mine).toBe('내 기록을 불러오는 중');
     const [breathe] = words.getAnimations() as CSSAnimation[];
     expect(breathe?.animationName).toBe('hud-hold-breathe');
     const timing = breathe!.effect!.getComputedTiming();
@@ -912,6 +1129,16 @@ describe('신호등을 붙잡는 동안의 한 줄(setHoldNote)', () => {
     expect(Math.min(...opacities)).toBeCloseTo(0.6, 2);
     expect(Math.max(...opacities)).toBeCloseTo(0.9, 2);
     expect(q('.hud-hold').getAnimations()).toEqual([]);
+  });
+
+  it('무엇을 기다리는지 고른다: 내 기록(기본) · 상대 기록(1-c) — 숨겼다 다시 켜도 그때 고른 글자', () => {
+    hud.setHoldNote(true, 'rival');
+    expect(text('.hud-hold')).toBe(HOLD_NOTE.rival);
+    expect(HOLD_NOTE.rival).toBe('상대 기록을 불러오는 중');
+    hud.setHoldNote(false);
+    expect(shown('.hud-hold')).toBe(false);
+    hud.setHoldNote(true);
+    expect(text('.hud-hold')).toBe(HOLD_NOTE.mine);
   });
 
   it('움직임 줄이기 설정이면 숨쉬지 않는다', async () => {

@@ -213,7 +213,8 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toContain('<table class="laps">');
   expect(html).toContain('data-acct-menu hidden');
   // 계정·랭킹은 게임에 있다(온라인 기록판): 로그인·랭킹이 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(랭킹 — 사용자 결정 2026-12-14)을 쓴다.
-  expect(html).toContain('기록 도전에는 랭킹이 있어요');
+  // FAQ 「랭킹은 어떻게 올라가나요?」(1-c 4.1 — 「다른 사람과 겨룰 수 있나요?」와 나눔).
+  expect(html).toContain('로그인 후 기록 도전을 하면 랭킹에 바로 올라가요');
   expect(html).not.toMatch(/전체 순위|순위표|로그인 준비 중/);
   // 기록은 계정에 남는다(계정 기록 — 2026-12-14): 브라우저에 저장된다는 옛 말 · 「게임 설정에서 로그인」 안내 · 옛 주소 안내가 없다.
   expect(html).not.toMatch(/브라우저에 저장|게임 설정에서 로그인|apex-overdrive-five/);

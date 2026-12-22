@@ -8,7 +8,7 @@ import { DeferredWriter } from '../save/deferredWriter';
 import { MemStorage } from '../save/storageTestKit';
 import { defaultSave, type StorageEventSource } from '../save/store';
 import { AccountRecords } from './accountRecords';
-import { afterLogin, bootEnd, courseBestFor, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, skipsMenu, syncAtReveal, uploadedCourses } from './App';
+import { afterLogin, bootEnd, courseBestFor, dropSharedGhosts, firstScreen, launchFor, launchRoute, openFirst, openLoginIfSignedOut, recordSyncStarter, recordsLoadFor, recordsLoadOf, rivalFor, skipsMenu, syncAtReveal, uploadedCourses } from './App';
 import { parseLaunchParams } from './launchParams';
 import { QUICK_START_KEY, markQuickStart } from './quickStart';
 
@@ -453,6 +453,21 @@ describe('recordsLoadOf(기록 화면의 「내 기록」 받기 — 이 PC에 �
     o.account.clear();
     expect(courseBestFor(api, o.records.current, mine, course)).toBeUndefined();
     expect(api.courseBest).toHaveBeenCalledTimes(1);
+  });
+
+  it('rivalFor(랭킹에서 고른 상대 받기): 로그인했으면 지금 계정 번호를 실어 묻고, 로그인 전이면 묻지 않는다', async () => {
+    const api = { rival: vi.fn(() => Promise.resolve({ ok: true, value: {} } as const)) };
+    const o = online();
+    const q = { trackId: 'coast', surface: 'dry', nickname: 'rivalA' } as const;
+    expect(await rivalFor(api, o.records.current, q)).toEqual({ ok: true, value: {} });
+    expect(api.rival).toHaveBeenCalledWith(q, 7);
+    o.account.set({ id: 8, nickname: '두번째' });
+    await vi.waitFor(() => expect(o.records.current?.id).toBe(8));
+    await rivalFor(api, o.records.current, q);
+    expect(api.rival).toHaveBeenLastCalledWith(q, 8);
+    o.account.clear();
+    expect(rivalFor(api, o.records.current, q)).toBeUndefined();
+    expect(api.rival).toHaveBeenCalledTimes(2);
   });
 
   it('recordsLoadFor: 아직 받지 않은 사본의 받기가 아직 시작되지 않았으면(idle — 주소로 바로 연 판은 첫 프레임 뒤에 잇는다) 받는 중으로 본다 — 받은 사본이면 없음', async () => {

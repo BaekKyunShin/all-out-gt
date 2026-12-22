@@ -1,5 +1,5 @@
 import { CARS } from '../../../data/cars';
-import { SURFACES, SURFACE_RECORD_LABEL, surfaceOf } from '../../../data/challenge';
+import { SURFACES, SURFACE_RECORD_LABEL, sameCourse, surfaceOf, type Surface } from '../../../data/challenge';
 import type { Weather } from '../../../data/conditions';
 import type { ChallengeSlot, GhostStore } from '../../../save/ghostStore';
 import { SIM_VERSION } from '../../../sim/version';
@@ -8,6 +8,7 @@ import type { CarSpec } from '../../../sim/vehicle/types';
 import { SURFACE_NAME } from '../../copy';
 import { formatLapTime } from '../../hud/format';
 import { ASSIST_CHOICES } from '../model';
+import type { RivalView } from '../types';
 
 /**
  * 기록 도전 화면의 순수 뷰모델: 설정 화면의 목표 줄·노면 줄, 기록 화면의 「기록 도전」 줄. DOM을 모른다.
@@ -33,13 +34,21 @@ export interface TargetNote {
   car?: { name: string; sep?: string; rest: string };
   /** 플레이에 영향이 없는 맥락(「업데이트 전 기록」) — 작게. */
   minor?: true;
+  /** 상대 줄(1-c): 닉네임(화면은 흰 글자로 도드라지게) + 그 기록의 차 짧은 이름(받은 뒤에 안다 — 다른 맥락처럼 흐리게). text = 「닉네임 · 차」. */
+  who?: { name: string; car?: string };
+  /** 경고 한 줄(상대 기록을 못 받음 — 주의 글자, 칸보다 길면 줄을 바꾼다). */
+  warn?: true;
 }
 
 export interface ChallengeTarget {
-  /** 「목표 1:32.410」, 기록이 없으면 첫 기록이 된다는 한 줄. */
-  goal: string;
+  /** 「목표 1:32.410」, 기록이 없으면 첫 기록이 된다는 한 줄. 받는 중(pending)이면 없다(시각 자리는 빈 막대). */
+  goal?: string;
   /** 목표 시각만(「1:32.410」 — 화면이 숫자 글꼴로 따로 찍는다). 기록이 없으면 없음. */
   time?: string;
+  /** 목표 시각을 받는 중(화면은 시각 자리에 빈 막대). */
+  pending?: true;
+  /** 남의 기록(상대) — 화면은 목표 시각을 흰색으로 쓴다(보라는 내 최고 기록 · 신기록 전용). */
+  theirs?: true;
   /** 그 기록의 맥락(차·보조 한 줄 → 업데이트 순서). 지금 고른 것과 같으면 빈 배열. */
   notes: TargetNote[];
 }
@@ -123,6 +132,42 @@ export function challengeTarget(slot: ChallengeSlot | undefined, sel: ChallengeS
   } else if (assist) notes.push({ text: assist });
   if (best.sim !== SIM_VERSION) notes.push({ text: '업데이트 전 기록', minor: true });
   return { goal: `목표 ${time}`, time, notes };
+}
+
+/** 상대 기록을 못 받았을 때 목표 줄 아래 한 줄: 겨룰 내 최고 기록이 있을 때 · 없을 때(첫 기록이거나 아직 모른다). */
+export const RIVAL_FAILED = {
+  mine: '상대 기록을 불러오지 못해 내 최고 기록과 겨룹니다',
+  none: '상대 기록을 불러오지 못했습니다',
+} as const;
+
+/** 이 설정의 코스(트랙 × 노면)를 고른 상대만 — 다른 코스를 고른 상대는 이 설정의 목표가 아니다. */
+export function rivalOn(view: RivalView | undefined, trackId: string, surface: Surface): RivalView | undefined {
+  return view && sameCourse(view.choice, { trackId, surface }) ? view : undefined;
+}
+
+/**
+ * 상대(랭킹에서 고른 남의 기록 — 1-c 설계 2-3)와 겨루는 목표 줄. 맥락 한 줄은 「닉네임 · 차의 짧은 이름」(랭킹 줄과 같은 이름 — 차는 받은 뒤에 안다).
+ * 받는 중(되살리는 중 포함)에는 시각 자리를 빈 막대로 둔다(pending — 고른 랭킹 줄의 시각을 알아도 그사이 더 빨라졌을 수 있다). 준비되면 받은 기록의 시각
+ * (theirs — 흰색). 못 받았으면 undefined: 내 최고 기록과 겨룬다(rivalFailedTarget).
+ */
+export function rivalTarget(view: RivalView, cars: readonly CarSpec[] = CARS): ChallengeTarget | undefined {
+  if (view.state === 'failed') return undefined;
+  const name = view.choice.nickname;
+  const car = view.carId === undefined ? undefined : carShortName(view.carId, cars);
+  const who: TargetNote = car === undefined ? { text: name, who: { name } } : { text: `${name} · ${car}`, who: { name, car } };
+  if (view.state === 'loading' || view.lapMs === undefined) return { pending: true, notes: [who] };
+  const time = formatLapTime(view.lapMs);
+  return { goal: `목표 ${time}`, time, theirs: true, notes: [who] };
+}
+
+/**
+ * 상대 기록을 못 받은 목표 줄: 대신 겨룰 내 목표(mine — 시각 또는 첫 기록 한 줄)는 그대로 두고, 맥락 줄 자리를 경고 한 줄로 바꾼다
+ * (내 기록의 맥락은 뺀다 — 줄이 늘어 위 줄들이 튀지 않게, UI/UX 검토). 겨룰 내 최고 기록이 있으면 그것과 겨룬다고, 없으면 못 불러왔다는 것만.
+ * mine이 없으면(「내 기록」을 받는 중이거나 모른다) 시각 자리는 빈 막대.
+ */
+export function rivalFailedTarget(mine: ChallengeTarget | undefined): ChallengeTarget {
+  const warn: TargetNote = { text: mine?.time === undefined ? RIVAL_FAILED.none : RIVAL_FAILED.mine, warn: true };
+  return mine ? { ...mine, notes: [warn] } : { pending: true, notes: [warn] };
 }
 
 /** 날씨 줄 옆 한 문장: 어느 노면 기록에 도전하는지. 안개는 맑은 날과 같은 칸(마른 노면)이라 그것까지 한 문장에. */

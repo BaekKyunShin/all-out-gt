@@ -1,12 +1,13 @@
-import { SURFACES, surfaceOf } from '../../../data/challenge';
+import { SURFACES, SURFACE_WEATHER, surfaceOf, type Surface } from '../../../data/challenge';
 import type { Weather } from '../../../data/conditions';
 import { isChallengeTrack, trackById } from '../../../data/tracks';
 import type { BoardCourse, BoardQuery } from '../../../online/api';
 import type { GhostStore } from '../../../save/ghostStore';
+import type { Prompt } from '../../kit/promptBar';
 import { CLASS_TABS, type ClassTab } from '../../online/boardModel';
 
 /**
- * 랭킹 화면(메뉴 화면 `leaderboard`)의 순수 규칙: 코스·탭 → 요청, 등급 탭 옮기기, 들어가는 곳의 코스. DOM을 모른다.
+ * 랭킹 화면(메뉴 화면 `leaderboard`)의 순수 규칙: 코스·탭 → 요청, 등급 탭 옮기기, 들어가는 곳의 코스, 고른 코스의 날씨. DOM을 모른다.
  * 판의 줄은 src/ui/online/boardModel(서버 답 → 화면 줄), 판 그리기는 leaderboardView.
  */
 
@@ -15,6 +16,20 @@ export function boardQuery(course: BoardCourse, tab: ClassTab): BoardQuery {
   const q: BoardQuery = { trackId: course.trackId, surface: course.surface };
   if (tab !== 'all') q.carClass = tab;
   return q;
+}
+
+/**
+ * 줄을 골라 겨루기(1-c 설계 2-1, 시안 lab/leaderboard.html 「상대 겨루기」 — UI/UX 검토 문구): 조작 안내 줄의 칸 「↑↓ 상대」.
+ * Enter(남의 줄은 그 사람과, 내 줄은 내 최고 기록과)는 포커스한 줄 끝 칩 「[Enter] 도전」이 알린다(사용자 결정 3.6 — 안내 줄에는 두지 않는다).
+ */
+export const PICK_MOVE: Prompt = { keys: ['↑', '↓'], label: '상대' };
+
+/**
+ * 랭킹에서 줄을 고른 코스의 날씨(1-c 설계 2-1): 그 코스의 기록 도전 설정을 열 때 날씨를 노면에 맞춘다(기록 화면에서 다른 노면의 랭킹을 연 경우 등).
+ * 지금 날씨가 그 노면이면 그대로(마름이면 맑음·안개 둘 다), 아니면 그 노면의 날씨 — 마름 = 맑음 · 젖음 = 비 · 눈 = 눈.
+ */
+export function weatherFor(surface: Surface, now: Weather): Weather {
+  return surfaceOf(now) === surface ? now : SURFACE_WEATHER[surface];
 }
 
 /** 등급 탭 ←→(Q/E): 전체 · S · A · B 차례로 옮기고 끝에서 멈춘다(메뉴의 좌우는 돌지 않는다). 끝이면 undefined. */

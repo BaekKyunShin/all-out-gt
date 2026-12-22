@@ -35,12 +35,13 @@ import { TRACK_MAP_H, stagger } from '../src/ui/kit/parts';
 import { retryKeyLabel } from '../src/ui/kit/platform';
 import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
 import { MOVE_V } from '../src/ui/menu/screens/common';
-import { stepTab } from '../src/ui/menu/screens/leaderboardModel';
+import { PICK_MOVE, stepTab } from '../src/ui/menu/screens/leaderboardModel';
 import { main } from '../src/ui/menu/screens/main';
 import { records } from '../src/ui/menu/screens/records';
 import { settings } from '../src/ui/menu/screens/settings';
+import { challenge } from '../src/ui/menu/screens/setup';
 import { trackHeadData } from '../src/ui/menu/screens/setupModel';
-import type { MenuContext, MenuOnline, MenuRecords, RecordsLoad, ScreenRender } from '../src/ui/menu/types';
+import type { MenuContext, MenuOnline, MenuRecords, RecordsLoad, RivalView, ScreenRender } from '../src/ui/menu/types';
 import { AccountCard, type AccountCardView } from '../src/ui/online/accountCard';
 import {
   ACCOUNT_TEXT,
@@ -58,7 +59,7 @@ import {
   type CardForm,
   type NickCheck,
 } from '../src/ui/online/accountModel';
-import { boardView, type ClassTab } from '../src/ui/online/boardModel';
+import { boardView, firstPick, type BoardLine, type ClassTab } from '../src/ui/online/boardModel';
 import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardView';
 
 /*
@@ -69,13 +70,15 @@ import { LeaderboardView, type BoardState } from '../src/ui/online/leaderboardVi
  * 주소: /lab/leaderboard.html                      상태 목록
  *       ?state=<이름>                               그 상태(목록의 이름)
  *       &focus=<칸>                                 포커스(흰 판) 자리 — 카드: seg·nick·password·again·submit / 설정: login·logout·remove·quality /
- *                                                   순위: retry / none(판 없이)
+ *                                                   순위: retry / row:<n>(n번째 줄, 0부터 — 줄을 고르는 상태) / none(판 없이)
  *       &tod=day|sunset                            배경판(기본: 결과 = 낮, 메뉴 = 노을)
  *       &from=results|settings|board               계정 카드를 연 곳(기본 결과 화면, 계정 지우기는 설정)
  *       &arrive=1|<초>                             순위 줄: 빈자리로 시작해 0.9초(또는 그 초) 뒤 숫자가 들어온다(실제 흐름)
  *       &fail=server|auth|limited|offline          계정 카드에서 보내면 나올 실패(기본: 계정 만들기 server, 로그인·지우기 auth)
  * 계정 기록(로그인 필수 · 서버 원본 — 계정 기록 계획 Task 3.1)의 새 상태는 「계정 기록 —」 묶음들. 랜딩(site/)의 내 기록 카드는 이 페이지에 없다 —
  * 실제 서버 「내 기록」으로 그린다(site/auth.ts, 개발·미리보기 서버의 /api로 가입해 보거나 e2e/site.spec.ts).
+ * 상대 겨루기(1-c — 랭킹 줄 고르기 · 기록 도전 설정 목표 줄)는 「상대 겨루기 —」 묶음들. 줄을 고르는 상태에서 Enter(또는 클릭)를 누르면 그 줄로
+ * 기록 도전 설정(goal-flow — 받는 중 1.2초 → 준비, 내 줄이면 상대 없이)을 연다(키 처리 · 실제 연결은 Task 3.3·3.4 — 여기서는 화면만).
  * 키(대충 — 실제 입력 규칙은 메뉴가 맡는다): ↑↓ 항목 · ←→ 등급 탭/값(랭킹 화면은 Q/E도) · Enter 다음 칸/보내기 · Tab 다음 칸.
  */
 
@@ -172,14 +175,19 @@ function fakeBoard(tab: ClassTab, opts: { me?: { rank: number; lapMs: number; ca
   const top = all.slice(0, 10).map((e, i) => row(e, i + 1));
   const board: Board = { top, total: TOTAL[tab] };
   if (me) board.me = opts.me!.rank <= 10 ? top[opts.me!.rank - 1] : row(me, opts.me!.rank);
+  // 내가 12위 밖이면 서버가 내 바로 위 줄도 준다(1-c — Board.above): 나보다 조금 빠른 A 등급 차(「전체」·A 탭 어디서나 그 탭의 줄).
+  if (me && opts.me!.rank >= 12) board.above = row({ nickname: ABOVE_NICK, carId: 'nissan-gtr-nismo', assists: 1, lapMs: me.lapMs - 213.4 }, opts.me!.rank - 1);
   return board;
 }
 
-/** 내 기록: 911 GT3 RS(A) 1:35.402 — 전체 37위, A 14위. */
+/** 내 바로 위 줄의 닉네임(가짜 명단 POOL에 없는 사람). */
+const ABOVE_NICK = '파도타기';
+
+/** 내 기록: 911 GT3 RS(A) 1:37.118 — 전체 37위, A 14위(두 탭 모두 10위보다 느리다 — A 10위 1:36.354). */
 const ME_OUT: Record<ClassTab, { rank: number; lapMs: number; carId: string } | null> = {
-  all: { rank: 37, lapMs: 95_402.6, carId: 'porsche-911-gt3-rs' },
+  all: { rank: 37, lapMs: 97_118.6, carId: 'porsche-911-gt3-rs' },
   S: null,
-  A: { rank: 14, lapMs: 95_402.6, carId: 'porsche-911-gt3-rs' },
+  A: { rank: 14, lapMs: 97_118.6, carId: 'porsche-911-gt3-rs' },
   B: null,
 };
 
@@ -375,15 +383,34 @@ function showCard(setup: CardSetup): void {
 interface BoardSetup {
   tab?: ClassTab;
   state: 'board' | 'loading' | 'error' | 'empty';
-  me?: 'out' | 'top' | 'in' | 'none';
+  /**
+   * 내 줄: out = 10위 밖(전체 37위 · A 14위 — 바로 위 줄과 함께), r11·r12 = 11위·12위(10위와 순위가 이어진다), top = 1위, in = 3위, none = 없음,
+   * solo·few = 몇 명뿐인 순위표(지금 실제 게임처럼 — 나 혼자 1위 · 셋 중 3위).
+   */
+  me?: 'out' | 'top' | 'in' | 'none' | 'r11' | 'r12' | 'solo' | 'few';
   long?: boolean;
   tie?: boolean;
+  /**
+   * 줄을 고르는 화면(1-c): 처음 포커스할 줄 — first = 처음 연 모습(내 바로 위 사람, 내가 1위면 내 줄, 내 줄이 없으면 1위 — firstPick, 사용자 결정 3.6),
+   * me = 내 줄, other = 10위 안 남의 줄(4위), above = 내 바로 위. 탭을 바꾸면 다시 처음 포커스 규칙. 없으면 읽는 표(칩·안내 줄 없음).
+   */
+  pick?: 'first' | 'me' | 'other' | 'above';
+}
+
+/** 몇 명뿐인 순위표(지금 실제 게임처럼, 해안 마름 911): solo = 나 혼자(1위), few = 셋(내가 3위). */
+function smallBoard(kind: 'solo' | 'few'): Board {
+  const row = (rank: number, nickname: string, lapMs: number, me = false): BoardRow => ({ rank, nickname, lapMs, carId: 'porsche-911-gt3-rs', assists: 1, me });
+  const top = kind === 'solo' ? [row(1, MY_NICK, 74_799.2, true)] : [row(1, 'Kairo', 74_799.2), row(2, '새벽질주', 75_412.6), row(3, MY_NICK, 76_020.4, true)];
+  return { top, total: top.length, me: top.at(-1)! };
 }
 
 function boardFor(tab: ClassTab, s: BoardSetup): BoardState {
   if (s.state === 'loading') return { kind: 'loading' };
   if (s.state === 'error') return { kind: 'error' };
   if (s.state === 'empty') return { kind: 'board', view: boardView({ top: [], total: 0 }, tab) };
+  if (s.me === 'solo' || s.me === 'few') return { kind: 'board', view: boardView(smallBoard(s.me), tab) };
+  // 11위·12위: 10위 바로 뒤의 시각으로.
+  const tenth = (): number => fakeBoard(tab, { me: null }).top[9]!.lapMs;
   const me =
     s.me === 'none'
       ? null
@@ -391,8 +418,12 @@ function boardFor(tab: ClassTab, s: BoardSetup): BoardState {
         ? { rank: 1, lapMs: CLASS_BASE.S - 278.4, carId: 'porsche-911-gt3-rs' }
         : s.me === 'in'
           ? { rank: 3, lapMs: 0, carId: 'porsche-911-gt3-rs' }
-          : ME_OUT[tab];
+          : s.me === 'r11' || s.me === 'r12'
+            ? { rank: s.me === 'r11' ? 11 : 12, lapMs: tenth() + (s.me === 'r11' ? 96.2 : 241.7), carId: 'porsche-911-gt3-rs' }
+            : ME_OUT[tab];
   const board = fakeBoard(tab, { me, long: s.long, tie: s.tie });
+  // 12위: 바로 위(11위)는 10위와 나 사이 시각.
+  if (s.me === 'r12' && board.above) board.above.lapMs = tenth() + 133.9;
   // 10위 안의 내 줄: 앞뒤 사람 사이 시각으로.
   if (s.me === 'in' && board.top[2]) {
     const r = board.top[2];
@@ -408,7 +439,10 @@ function showBoard(s: BoardSetup): void {
   h('h1', 'k-title mn-head k-enter', f.view, BOARD_LABEL);
   const place = h('div', 'ol-lb-place k-enter', f.view);
   let tab: ClassTab = s.tab ?? 'all';
+  // 줄을 고르는 화면(1-c): ↑↓ 상대 · ←→ 등급 · Esc 뒤로(Enter는 포커스한 줄 끝 칩이 알린다 — 같은 뜻이 두 번이라 뺀다, 사용자 결정 3.6).
   const prompts = (): Prompt[] => [
+    // ↑↓는 옮길 줄이 있을 때만(고를 줄 둘 이상 — 나 혼자면 뺀다, 메뉴와 같은 규칙).
+    ...(s.pick && view.rows.length > 1 ? [PICK_MOVE] : []),
     { keys: ['←', '→'], label: '등급' },
     ...(s.state === 'error' ? [{ keys: ['Enter'], label: RELOAD_LABEL }] : []),
     { keys: ['Esc'], label: '뒤로' },
@@ -416,19 +450,38 @@ function showBoard(s: BoardSetup): void {
   const draw = (state: BoardState): void => {
     view.set({ track: TRACK_HEAD, surface: '마른 노면', tab, state });
     f.bar.set(prompts());
+    f.focus.refresh();
   };
-  // 탭을 바꾸면 잠깐 빈 막대(실제 요청처럼) → 그 등급의 순위표.
+  /** 처음 포커스할 줄(firstPick — 내 바로 위 사람, 내가 1위면 내 줄, 내 줄이 없으면 1위). */
+  const first = (state: BoardState): HTMLElement | undefined => (state.kind === 'board' ? view.rows[firstPick(state.view)] : undefined);
+  // 탭을 바꾸면 잠깐 빈 막대(실제 요청처럼) → 그 등급의 순위표(줄을 고르는 화면이면 다시 처음 포커스 규칙).
   const go = (next: ClassTab): void => {
     if (next === tab) return;
     tab = next;
     draw({ kind: 'loading' });
-    setTimeout(() => draw(boardFor(tab, s)), 450);
+    setTimeout(() => {
+      const state = boardFor(tab, s);
+      draw(state);
+      if (s.pick) f.focus.focus(first(state) ?? null, { instant: true });
+    }, 450);
   };
-  const view = new LeaderboardView(place, { onTab: go, onRetry: () => draw({ kind: 'loading' }) });
-  draw(boardFor(tab, s));
+  const view = new LeaderboardView(place, { onTab: go, onRetry: () => draw({ kind: 'loading' }), ...(s.pick ? { onPick: pickLine } : {}) });
+  const opened = boardFor(tab, s);
+  draw(opened);
   stagger(f.view);
   const key = params.get('focus');
-  f.focus.reset(f.view, key === 'retry' || (s.state === 'error' && key !== 'none') ? view.retry : false);
+  const rowAt = key?.startsWith('row:') ? view.rows[Number(key.slice(4))] : undefined;
+  const picked =
+    s.pick === 'other'
+      ? view.rows[3]
+      : s.pick === 'above'
+        ? view.rows.at(-2)
+        : s.pick === 'me'
+          ? view.rows.find((r) => r.classList.contains('is-me'))
+          : s.pick === 'first'
+            ? first(opened)
+            : undefined;
+  f.focus.reset(f.view, key === 'retry' || (s.state === 'error' && key !== 'none') ? view.retry : key === 'none' ? false : (rowAt ?? picked ?? false));
   // 등급 탭: ←→(안내 줄) — 차고처럼 Q/E도 같다(L6).
   addEventListener('keydown', (e) => {
     const dir = e.code === 'KeyQ' ? 'left' : e.code === 'KeyE' ? 'right' : dirFromCode(e.code);
@@ -437,6 +490,90 @@ function showBoard(s: BoardSetup): void {
     if (t) go(t);
   });
   labKeys(f, { horizontal: false });
+}
+
+/** 줄을 골랐다(시안): 남의 줄이면 그 사람과 겨루는 기록 도전 설정(받는 중 → 준비), 내 줄이면 상대 없이(내 최고 기록과). */
+function pickLine(l: BoardLine): void {
+  const car = CARS.find((c) => c.shortName === l.car)?.id ?? 'porsche-911-gt3-rs';
+  const q = l.me ? 'state=goal-mine' : `state=goal-flow&nick=${encodeURIComponent(l.nickname)}&lap=${l.lapMs}&car=${car}`;
+  location.search = `?${q}`;
+}
+
+// ── 기록 도전 설정 목표 줄(1-c 설계 2-3 — 랭킹에서 고른 상대) ────────────────
+
+/** 시안의 상대: 랭킹 「전체」 탭 2위(가짜 순위표 그대로 — 주소 &nick·&lap·&car로 바꾼다). */
+function fakeRival(state: RivalView['state']): RivalView {
+  const second = fakeBoard('all', { me: null }).top[1]!;
+  const nickname = params.get('nick') ?? second.nickname;
+  const lapMs = Number(params.get('lap') ?? second.lapMs);
+  const carId = params.get('car') ?? second.carId;
+  return {
+    choice: { trackId: 'coast', surface: 'dry', nickname, lapMs },
+    state,
+    ...(state === 'loading' ? {} : state === 'ready' ? { lapMs, carId } : {}),
+  };
+}
+
+/**
+ * 기록 도전 설정(게임과 같은 화면 모듈 screens/setup의 challenge — 가짜 MenuContext): 해안 · 맑음 · 911 GT3 RS, 고른 상대는 rival(없으면 상대 없이).
+ * copy = 내 계정 사본(없으면 이 코스 기록이 없는 사본). 목표 줄은 상대 상태가 바뀌어도 스스로 다시 그리지 않는다(구독은 Task 3.4) — 흐름은 이 시안이 다시 그린다.
+ */
+function showChallengeSetup(rival: RivalView | undefined, copy: MenuRecords = emptyRecords()): void {
+  uiRoot.replaceChildren();
+  const tod = params.get('tod') ?? 'sunset';
+  setPlate('menu', tod);
+  const f = menuFrame('challenge', tod);
+  const save = new SaveStore(new MemStorage());
+  save.update((d) => {
+    d.last.trackId = 'coast';
+    d.last.weather = 'clear';
+    d.last.timeOfDay = tod === 'day' ? 'day' : 'sunset';
+    d.last.carId = 'porsche-911-gt3-rs';
+  });
+  const account = new AccountState(new MemStorage());
+  account.set({ id: 1, nickname: MY_NICK });
+  const never = <T>(): Promise<T> => new Promise<T>(() => {});
+  const online: MenuOnline = {
+    api: { nickname: never, signup: never, login: never, logout: never, deleteAccount: never, board: never },
+    account,
+    loggedIn: () => {},
+    accountDeleted: () => {},
+    resultShown: () => false,
+    onResult: () => () => {},
+    challengeCourse: () => undefined,
+    onUploaded: () => () => {},
+    rival: { choose: () => {}, view: () => rival, subscribe: () => () => {} },
+  };
+  const ctx = {
+    save,
+    car: CARS.find((c) => c.id === 'porsche-911-gt3-rs')!,
+    carIndex: 0,
+    paintIndex: 0,
+    on: { records: () => copy, previewTrack: () => {}, previewConditions: () => {}, online },
+    focus: f.focus,
+    back: () => {},
+    go: () => {},
+    openLeaderboard: () => {},
+    startChallenge: () => {},
+    setPrompts: (p: readonly Prompt[]) => f.bar.set(p),
+  } as unknown as MenuContext;
+  const handle = challenge(ctx, f.view);
+  f.bar.set(handle.prompts);
+  stagger(f.view);
+  f.focus.reset(f.view, handle.focus);
+  labKeys(f);
+}
+
+/** 이 코스(해안 마름) 기록이 없는 계정 사본. */
+function emptyRecords(): MenuRecords {
+  const writer = new DeferredWriter(() => false);
+  return { ghosts: new GhostStore(new MemStorage(), accountKey(1, 'ghosts'), writer), race: new RaceStore(new MemStorage(), accountKey(1, 'race'), writer) };
+}
+
+/** 실제 흐름(줄을 고른 직후): 받는 중으로 열고 1.2초 뒤 준비(되살리기까지 — 실제로는 약 1초 안). */
+function showGoalFlow(): void {
+  showChallengeSetup(fakeRival('loading'), fakeRecords());
+  setTimeout(() => showChallengeSetup(fakeRival('ready'), fakeRecords()), 1200);
 }
 
 // ── 설정 화면 「계정」 줄 ─────────────────────────────────────────────────
@@ -462,6 +599,7 @@ function showSettings(account: AccountRowView, defaultFocus: string): void {
     onResult: () => () => {},
     challengeCourse: () => undefined,
     onUploaded: () => () => {},
+    rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
   };
   const ctx = {
     save,
@@ -709,6 +847,42 @@ const SECTIONS: { title: string; states: State[] }[] = [
       board('board-b', '등급 탭 B', { state: 'board', tab: 'B', me: 'none' }),
       board('board-long', '긴 닉네임(12자, 한글·영문·넓은 라틴)', { state: 'board', me: 'out', long: true }),
       board('board-tie', '같은 시각(2·3위)', { state: 'board', me: 'out', tie: true }),
+    ],
+  },
+  {
+    title: '상대 겨루기(1-c) — 랭킹 줄 고르기(↑↓ · Enter — 포커스한 줄 끝 「Enter 도전」 · 표 아래 안내 한 줄, 사용자 결정 3.6)',
+    states: [
+      board('pick-above', '처음 연 모습: 내 바로 위(36위)에 포커스 — 37위 나(「⋮」 + 36위 바로 위 + 37위), 줄 끝 「Enter 도전」 · 표 아래 안내 줄', { state: 'board', me: 'out', pick: 'first' }),
+      board('pick-me', '내 줄(37위)에 포커스(옅은 판 대신 흰 판) — 칩도 같은 「Enter 도전」(내 최고 기록과 겨룬다)', { state: 'board', me: 'out', pick: 'me' }),
+      board('pick-other', '10위 안 남의 줄(4위)에 포커스 — 내 줄은 옅은 판 + 굵은 글자', { state: 'board', me: 'out', pick: 'other' }),
+      board('pick-no-me', '처음 연 모습 — 그 탭에 내 줄이 없으면 1위에 포커스(등급 탭 S)', { state: 'board', tab: 'S', me: 'none', pick: 'first' }),
+      board('pick-me-in', '내가 10위 안(3위)이고 내 줄에 포커스(흰 판 위의 동메달 — 처음 연 모습은 2위)', { state: 'board', me: 'in', pick: 'me' }),
+      board('pick-me-top', '내가 1위: 포커스가 없는 내 줄도 시각은 전체 최고 보라(포커스는 4위)', { state: 'board', me: 'top', pick: 'other' }),
+      board('pick-r11', '내가 11위: 10위와 이어져 「⋮」·바로 위 줄 없음 — 처음 연 모습은 10위', { state: 'board', me: 'r11', pick: 'first' }),
+      board('pick-r12', '내가 12위: 바로 위는 11위라 「⋮」 없이 10명 → 11위 → 12위', { state: 'board', me: 'r12', pick: 'above' }),
+      board('pick-a', '등급 탭 A(내 줄 14위 + 13위 바로 위)', { state: 'board', tab: 'A', me: 'out', pick: 'above' }),
+      board('pick-long', '긴 닉네임(12자) 줄에 포커스', { state: 'board', me: 'out', long: true, pick: 'other' }),
+      board('pick-solo', '나 혼자(1명 — 지금 실제 게임처럼): 처음 포커스는 내 줄(1위), 겨룰 사람이 없어 표 아래 안내 줄 없음(자리는 그대로) · 옮길 줄이 없어 조작 안내 줄에 ↑↓ 없음', { state: 'board', me: 'solo', pick: 'first' }),
+      board('pick-few', '셋뿐(내가 3위) — 처음 연 모습: 바로 위 2위에 포커스', { state: 'board', me: 'few', pick: 'first' }),
+    ],
+  },
+  {
+    title: '상대 겨루기(1-c) — 기록 도전 설정 목표 줄(&nick=·&lap=·&car=로 상대를 바꾼다)',
+    states: [
+      { name: 'goal-loading', what: '받는 중: 목표 시각 자리 빈 막대 + 닉네임', show: () => showChallengeSetup(fakeRival('loading'), fakeRecords()) },
+      { name: 'goal-ready', what: '준비: 상대 시각 + 「닉네임 · 차」(랭킹 2위 — 가짜 순위표)', show: () => showChallengeSetup(fakeRival('ready'), fakeRecords()) },
+      {
+        name: 'goal-ready-long',
+        what: '준비 — 긴 닉네임(12자)·긴 차 이름',
+        show: () => {
+          const r = fakeRival('ready');
+          showChallengeSetup({ ...r, choice: { ...r.choice, nickname: '오늘도한계를넘는드라이버' }, carId: 'mercedes-amg-gt-black-series' }, fakeRecords());
+        },
+      },
+      { name: 'goal-failed', what: '못 받음 — 내 최고 기록(1:32.410)과 겨룬다는 한 줄', show: () => showChallengeSetup(fakeRival('failed'), fakeRecords()) },
+      { name: 'goal-failed-first', what: '못 받음 — 이 코스 내 기록도 없을 때', show: () => showChallengeSetup(fakeRival('failed')) },
+      { name: 'goal-mine', what: '상대 없음(랭킹에서 내 줄을 골랐다 — 지금 모습)', show: () => showChallengeSetup(undefined, fakeRecords()) },
+      { name: 'goal-flow', what: '흐름: 받는 중 1.2초 → 준비(랭킹 줄 고르기의 Enter가 여는 곳)', show: () => showGoalFlow() },
     ],
   },
   {

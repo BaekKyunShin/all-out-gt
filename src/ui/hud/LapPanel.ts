@@ -14,6 +14,7 @@ const LABELS = {
  * 기록 도전(setChallenge)에서는 머리 줄이 「기록 도전」(랩 수 없음), 아래 줄은 「목표」 하나(「직전」 칸은 뺀다 — 겨루는 것은 목표뿐),
  * 차이가 이 모드의 주인공이라 랩 시간 오른쪽에 크게 선다(타워가 그 자리만큼 늘 넓다). 첫 판처럼 견줄 기록이 없으면
  * 머리 줄 오른쪽에 메모(setNote)를 쓰고 목표 줄은 숨긴다(빈 「목표 --:--.---」는 메모와 같은 말을 한 번 더 한다).
+ * 상대(남의 기록)와 겨루는 판이면 「목표」 자리에 그 닉네임(setTargetName).
  * 레이스 타워는 첫 랩 전에도 빈 최고·직전 줄을 그대로 둔다.
  */
 export class LapPanel {
@@ -39,6 +40,8 @@ export class LapPanel {
   private readonly splitsHidden: HiddenSlot;
   private noted = false;
   private challengeOn = false;
+  /** 기록 도전 아래 줄 이름표: 「목표」, 상대 판이면 닉네임. */
+  private targetLabel: string = LABELS.challenge.best;
 
   constructor(parent: HTMLElement) {
     const root = h('div', 'hud-lap', parent);
@@ -91,10 +94,16 @@ export class LapPanel {
     this.challenge.set(on);
     if (!on) this.splitsHidden.set(false);
     this.headLabel.set(l.head);
-    this.bestLabel.set(l.best);
+    this.bestLabel.set(on ? this.targetLabel : l.best);
     this.countHidden.set(on);
     this.totalHidden.set(on);
     this.lastHidden.set(on);
+  }
+
+  /** 기록 도전 아래 줄 이름표: 상대 닉네임, undefined면 「목표」(레이스 타워는 「최고」 그대로 — 기록 도전으로 돌아오면 이 이름). */
+  setTargetName(name: string | undefined): void {
+    this.targetLabel = name ?? LABELS.challenge.best;
+    if (this.challengeOn) this.bestLabel.set(this.targetLabel);
   }
 
   /**

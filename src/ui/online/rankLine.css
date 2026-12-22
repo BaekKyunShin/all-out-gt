@@ -122,7 +122,7 @@
   font-weight: 500;
   line-height: 1.4;
   white-space: pre-line;
-  color: var(--mute);
+  color: rgba(var(--paper-rgb), 0.8);
 }
 
 /* ── 순위가 들어오는 연출: 이전 순위 → 새 순위가 아래에서 올라옴 → 오른 폭 딱지가 톡 ── */

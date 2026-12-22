@@ -1,8 +1,8 @@
 import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
-import { ACCOUNT_HEADER, type AccountAnswer, type ApiError, type ApiErrorCode, type CourseBestAnswer, type MyRecordsAnswer, type NickAnswer, type OkAnswer } from '../../src/online/types';
+import { ACCOUNT_HEADER, type AccountAnswer, type ApiError, type ApiErrorCode, type CourseBestAnswer, type MyRecordsAnswer, type NickAnswer, type OkAnswer, type RivalAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
-import { deleteAccount, login, logout, me, nickAvailable, signup, type Player, type SignedIn } from '../accounts';
+import { deleteAccount, login, logout, me, neverSignedUp, nickAvailable, signup, type Player, type SignedIn } from '../accounts';
 import { clearSessionCookie, deviceCookie, isHttps, newDevice, readDevice, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
 import type { Db } from '../db/db';
 import { redactDbUrl } from '../db/url';
@@ -10,11 +10,11 @@ import { deviceSubject, ipSubject } from '../limits';
 import { addRaceResult, readCourseBest, readMyRecords, type Course } from '../myRecords';
 import type { Failure, Outcome, OutcomeError } from '../outcome';
 import { publicOrigin } from '../origin';
-import { getBoard, submitRecord, type SubmitResult } from '../records';
+import { getBoard, readRival, submitRecord, type SubmitResult } from '../records';
 
 /**
  * HTTP 처리기(설계 3-2 · 6절): Vercel 함수(api/*.ts)와 개발·미리보기 서버가 같은 처리기를 부른다. Web Request → Response.
- * 답의 모양은 src/online/types.ts(AccountAnswer · NickAnswer · OkAnswer · SubmitAnswer · Board · MyRecordsAnswer · ApiError).
+ * 답의 모양은 src/online/types.ts(AccountAnswer · NickAnswer · OkAnswer · SubmitAnswer · Board · RivalAnswer · MyRecordsAnswer · CourseBestAnswer · ApiError).
  * 공통 규칙(경로 처리 전에, 이 순서로):
  * - 경로마다 받는 방법만 — 아니면 405 + Allow.
  * - GET이 아닌 요청은 Origin이 공개 출처(publicOrigin — 앞단이 붙인 x-forwarded-proto·host, 없으면 요청 주소)와 같거나 허용 목록
@@ -163,14 +163,27 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     });
   },
 
+  // 랭킹(로그인 없이도) · ?rival=<닉네임>이면(값이 비어도) 그 탭에서 고른 상대의 줄 + 조작 기록(1-c 설계 3-1 — 로그인 401, 계정 번호 머리글이
+  // 로그인과 다르면 409, 가입할 수 없는 모양(짧음 · 김 · 허용하지 않는 글자 — neverSignedUp)이면 한도를 쓰지 않고 빈 답, 한도 429).
+  // 모양이 맞으면 없는 닉네임도 한도를 쓰고 DB에 묻는다 — 한도를 쓰는지로 그 닉네임이 가입돼 있는지 가려내지 못하게.
   async board(req, deps) {
     const q = new URL(req.url).searchParams;
     const course = courseQuery(q);
     const cls = q.get('class') || undefined;
     if (!course) return fail(400, 'query');
     if (cls !== undefined && !CLASSES.includes(cls as CarClass)) return fail(400, 'query');
+    const carClass = cls as CarClass | undefined;
+    const nickname = q.get('rival');
+    if (nickname !== null) {
+      return asPlayer(req, deps, async ({ playerId }) => {
+        if (otherAccount(req, playerId)) return fail(409, 'account');
+        if (neverSignedUp(nickname)) return json(200, {} satisfies RivalAnswer);
+        const r = await readRival(deps.db, playerId, ipSubject(req, deps.ipSalt), { ...course, carClass, nickname });
+        return r.ok ? json(200, r.value satisfies RivalAnswer) : outcomeFailure(r);
+      });
+    }
     const who = await whoAmI(req, deps);
-    const board = await getBoard(deps.db, { ...course, carClass: cls as CarClass | undefined, playerId: who.player?.playerId });
+    const board = await getBoard(deps.db, { ...course, carClass, playerId: who.player?.playerId });
     return who.finish(json(200, board));
   },
 };
@@ -188,9 +201,9 @@ function courseQuery(q: URLSearchParams): Course | null | undefined {
 }
 
 /**
- * 판을 올리는 요청(기록 · 레이스 판)이 실은 계정 번호(ACCOUNT_HEADER)가 쿠키로 로그인한 선수와 다른가 — 다르면 409 account로 받지 않는다
- * (다른 탭이 방금 다른 계정으로 로그인해 이 탭의 판이 그 계정으로 가려는 것 — src/online/types.ts). 머리글이 없으면 보지 않는다.
- * 한도·몸통 읽기보다 먼저 본다(받지 않을 판이 한도를 쓰지 않게).
+ * 판을 올리는 요청(기록 · 레이스 판)과 조작 기록 받기(코스 최고 · 상대)가 실은 계정 번호(ACCOUNT_HEADER)가 쿠키로 로그인한 선수와 다른가 —
+ * 다르면 409 account로 답하지 않는다(다른 탭이 방금 다른 계정으로 로그인해 이 탭의 판이 그 계정으로 가거나 그 계정의 답이 이 탭에 섞이려는 것 —
+ * src/online/types.ts). 머리글이 없으면 보지 않는다. 한도·몸통 읽기보다 먼저 본다(받지 않을 요청이 한도를 쓰지 않게).
  */
 function otherAccount(req: Request, playerId: number): boolean {
   const claim = req.headers.get(ACCOUNT_HEADER);

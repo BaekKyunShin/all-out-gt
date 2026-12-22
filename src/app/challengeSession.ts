@@ -1,5 +1,5 @@
 import { toBase64 } from '../core/base64';
-import { surfaceOf, type Surface } from '../data/challenge';
+import { sameCourse, surfaceOf, type Surface } from '../data/challenge';
 import type { TimeOfDay, Weather } from '../data/conditions';
 import { carShownMs, needsRebuild, playbackOf, type GhostEntry, type GhostStore, type SubmitResult } from '../save/ghostStore';
 import { encodeInputs, encodeMarks, encodeMotion } from '../sim/race/ghostCodec';
@@ -12,7 +12,8 @@ import type { AssistLevel } from '../sim/vehicle/assistLevels';
 import type { DriverInput } from '../sim/vehicle/types';
 import type { Vehicle } from '../sim/vehicle/vehicle';
 import { SIM_VERSION } from '../sim/version';
-import { outcomeView, tooLongView, type OutcomeView } from './challengeOutcome';
+import { outcomeView, rivalOutcomeView, tooLongView, type OutcomeView, type RivalLap } from './challengeOutcome';
+import type { ReadyRival } from './rivalGhost';
 
 /** 기록 도전 한 판의 조건(기록에 그대로 남는다). 물리의 그립·보조도 이것(날씨·보조 단계)에서 정한다. */
 export interface ChallengeSetup {
@@ -44,12 +45,14 @@ export interface ChallengeFinish {
 /**
  * 기록 도전 한 판 묶음: SoloRun(이번 판) · 기록기 · 목표 재생 · 저장을 묶는다. Game이 부르는 접착부(three 없음).
  * 다시 시작은 장면을 다시 짓지 않고 reset으로 차와 판만 새로 한다.
+ * 판의 상대는 고른 상대(남의 기록 — setRival)가 있으면 그것, 없으면 내 칸 최고(target). 내 판은 상대와 상관없이 내 사본에 낸다.
  */
 export class ChallengeSession {
   /** 이번 판(다시 시작마다 새로). */
   run: SoloRun;
   /**
-   * 다음 판의 목표(지금까지의 최고 기록, 없으면 첫 판). 신기록을 내면 finish가 바로 이번 주행으로 바꾼다.
+   * 내 칸 최고(지금까지의 최고 기록, 없으면 첫 판) — 고른 상대가 없을 때 다음 판의 상대. 신기록을 내면 finish가 바로 이번 주행으로 바꾼다
+   * (상대가 있어도 — 상대는 그대로다).
    * 이번 판(달리는 중·결승 뒤 감속 주행)의 반투명한 차·타워 「목표」·일시정지 줄은 opponent를 읽는다.
    */
   target: GhostPlayback | undefined;
@@ -78,9 +81,13 @@ export class ChallengeSession {
   private readonly vehicle: Vehicle;
   private readonly keepInputs: boolean;
   private readonly recorder = new GhostRecorder();
-  /** 이번 판이 겨루는 기록(판을 준비할 때의 target). finish가 target을 바꿔도 끝난 판은 이것과 견준다. */
+  /** 이번 판이 겨루는 기록(판을 준비할 때의 상대 — faceOpponent). finish가 target을 바꿔도 끝난 판은 이것과 견준다. */
   private against: GhostPlayback | undefined;
   private againstEntry: GhostEntry | undefined;
+  /** 이번 판 상대가 고른 상대면 그 닉네임 · 랩(opponentName — 결과도 상대 판 규칙). */
+  private againstRival: RivalLap | undefined;
+  /** 고른 상대(setRival). playback이 없으면 풀 수 없는 기록이라 내 칸 최고와 겨룬다(같은 기록을 다시 받아도 다시 풀지 않게 기억만). */
+  private rival: (ReadyRival & { playback: GhostPlayback | undefined }) | undefined;
   /** 이번 판을 낸 결과(같은 판에 두 번 내지 않는다). */
   private outcome: ChallengeFinish | undefined;
 
@@ -104,15 +111,46 @@ export class ChallengeSession {
 
   /**
    * 칸 최고를 다시 읽어 이번 판 목표로 삼는다: 움직임 없는 기록을 Game이 되살린 뒤, 신호등을 붙잡아 둔 출발 전에만 부른다.
-   * 되살리지 못했으면(아직 움직임 없음) 그대로. 이미 출발한 판이면 상대는 그대로 두고 다음 판부터 — 시간 차·반투명한 차가 판 도중 바뀌지 않게
+   * 되살리지 못했으면(아직 움직임 없음) 그대로. 고른 상대가 있으면 상대는 그대로다(내 칸 최고 target · firstRun만 다시 읽는다). 이미 출발한 판이면 상대는 그대로 두고 다음 판부터 — 시간 차·반투명한 차가 판 도중 바뀌지 않게
    * (던지지 않는다: Game 프레임 안에서 부르므로 그 프레임의 나머지를 건너뛰게 된다).
    */
   retarget(): void {
     this.loadTarget();
     if (this.run.ticks !== 0) return;
-    this.against = this.target;
-    this.againstEntry = this.targetEntry;
+    this.faceOpponent();
     this.firstRun = this.courseEmpty();
+  }
+
+  /**
+   * 고른 상대(남의 기록 — RivalGhost.ready, undefined = 지움 · 내 최고 기록과 겨룸): 다음 판부터, 아직 첫 틱 전이면 이번 판부터의 상대(retarget과 같은 규칙 —
+   * 출발한 판은 결과까지 겨루던 상대 그대로). 신기록을 내도 바뀌지 않는다. firstRun · targetUnknown · 내 판 저장은 상대와 상관없다(내 사본 칸 최고 기준).
+   * 같은 기록 · 같은 이름이면 아무 일도 하지 않는다(Game이 프레임마다 불러도 다시 풀지 않는다). 풀 수 없는 기록이면 경고 한 번 남기고 내 최고 기록과
+   * 겨룬다(던지지 않는다 — Game 프레임 안에서 부른다). 이 묶음과 다른 코스(트랙 · 노면)의 기록이면 경고 한 줄 남기고 무시한다(대비용 — RivalGhost.ready가 코스로 거른다).
+   */
+  setRival(r: ReadyRival | undefined): void {
+    const now = this.rival;
+    if (r?.entry === now?.entry && r?.name === now?.name) return;
+    const { trackId, surface } = this.course;
+    if (r && !sameCourse(r.entry, this.course)) {
+      console.warn('다른 코스의 상대 기록이라 겨루지 않는다', { trackId, surface, got: { trackId: r.entry.trackId, surface: r.entry.surface }, name: r.name });
+      return;
+    }
+    this.rival = r && { entry: r.entry, name: r.name, playback: rivalPlayback(r.entry) };
+    if (this.run.ticks === 0) this.faceOpponent();
+  }
+
+  /** 판을 준비할 때(첫 틱 전)의 상대를 세운다: 풀린 고른 상대가 있으면 그것, 없으면 내 칸 최고. */
+  private faceOpponent(): void {
+    const r = this.rival;
+    if (r?.playback) {
+      this.against = r.playback;
+      this.againstEntry = r.entry;
+      this.againstRival = { name: r.name, lapMs: r.entry.lapMs };
+    } else {
+      this.against = this.target;
+      this.againstEntry = this.targetEntry;
+      this.againstRival = undefined;
+    }
   }
 
   /** 지금 사본의 이 코스에 칸 최고가 없는가(움직임 없는 기록이어도 있다). */
@@ -149,11 +187,16 @@ export class ChallengeSession {
     return this.againstEntry;
   }
 
+  /** 이번 판 상대의 이름(이름표 · 타워 · 일시정지 줄): 고른 상대면 닉네임, 내 최고 기록이면 undefined(「내 최고 기록」). */
+  get opponentName(): string | undefined {
+    return this.againstRival?.name;
+  }
+
   /**
    * 다시 시작: 차를 출발 자리에 세우고 새 판을 준비한다. 부스트 게이지까지 새 차와 같게 되돌린다.
    * 결승선을 지났는데 아직 결과를 내지 않은 판이면 먼저 낸다(바로 다시 시작해도 기록을 잃지 않게).
    * 칸 최고를 다시 읽어 새 판의 목표로 삼는다: Game이 같은 설정으로 묶음을 다시 쓰는 사이(메뉴에 다녀옴) 사본에 서버 답이 합쳐져 되살아난 기록 ·
-   * 다른 탭의 더 빠른 기록과 겨루게.
+   * 다른 탭의 더 빠른 기록과 겨루게. 고른 상대가 있으면 새 판도 그 상대와 겨룬다.
    */
   reset(): void {
     if (this.run.finished && !this.outcome) this.finish();
@@ -164,8 +207,7 @@ export class ChallengeSession {
   private prepare(): SoloRun {
     const run = startSoloRun(this.start, this.vehicle);
     this.recorder.begin(run);
-    this.against = this.target;
-    this.againstEntry = this.targetEntry;
+    this.faceOpponent();
     this.firstRun = this.courseEmpty();
     this.outcome = undefined;
     this.targetUnknown = false;
@@ -205,6 +247,7 @@ export class ChallengeSession {
 
   /**
    * 결승선을 지난 직후 한 번: 기록을 저장하고 결과를 돌려준다. 신기록이면 target을 이번 주행으로 바꾼다.
+   * 결과는 이번 판 상대와 견준다: 고른 상대와 겨룬 판이면 상대 판 규칙(rivalOutcomeView), 아니면 내 칸 최고(outcomeView).
    * 저장소가 받지 않는 기록(모양이 틀림)이어도 예외 없이 결과 판은 돌려준다(saved = false). 같은 판에 다시 부르면 처음 결과.
    */
   finish(): ChallengeFinish {
@@ -214,11 +257,12 @@ export class ChallengeSession {
     if (lapMs === undefined) throw new Error('결승선을 지나기 전에는 기록을 낼 수 없다');
     const s = this.setup;
     const surface = surfaceOf(s.weather);
+    const rival = this.againstRival;
     if (this.recorder.overLimit) {
       // 10분이 넘은 판(자리를 비운 판 등): 기록이 잘렸으니 내지 않는다. 지금 칸과 견준 시각만 보이고,
       // 「직전보다 …초 빨라졌습니다」의 견줄 판(previousMs)으로도 삼지 않는다.
       const result = this.unsavedResult();
-      this.outcome = { result, view: tooLongView(result, lapMs), entry: undefined, saved: false };
+      this.outcome = { result, view: tooLongView(result, lapMs, rival), entry: undefined, saved: false };
       return this.outcome;
     }
     const entry: GhostEntry = {
@@ -246,7 +290,9 @@ export class ChallengeSession {
       saved = false;
       result = this.unsavedResult();
     }
-    const view = outcomeView(result, lapMs, saved, this.previousMs, this.targetUnknown);
+    const view = rival
+      ? rivalOutcomeView(result, lapMs, rival, saved, this.previousMs, this.targetUnknown)
+      : outcomeView(result, lapMs, saved, this.previousMs, this.targetUnknown);
     if (result.newBest) {
       this.target = new GhostPlayback(this.recorder.motion.slice(), run.marks.slice(), lapMs);
       this.targetEntry = entry;
@@ -262,5 +308,15 @@ export class ChallengeSession {
     const slot = this.store.slot(trackId, surface);
     const car = slot?.cars[this.setup.carId];
     return { newBest: false, carBest: false, prevBestMs: slot?.best?.lapMs, prevCarBestMs: car && carShownMs(car) };
+  }
+}
+
+/** 고른 상대 기록의 재생기. 풀리지 않으면(대비용 — RivalGhost가 되살린 기록이라 풀린다) 경고하고 undefined. */
+function rivalPlayback(e: GhostEntry): GhostPlayback | undefined {
+  try {
+    return playbackOf(e);
+  } catch (err) {
+    console.warn('상대 기록을 풀지 못해 내 최고 기록과 겨룬다', err);
+    return undefined;
   }
 }

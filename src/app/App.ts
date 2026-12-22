@@ -1,5 +1,5 @@
 import { AccountState } from '../online/account';
-import { httpApi, type Api, type BoardCourse } from '../online/api';
+import { httpApi, type Api, type BoardCourse, type RivalQuery } from '../online/api';
 import { RecordSync } from '../online/recordSync';
 import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
@@ -196,6 +196,14 @@ export function courseBestFor(
 }
 
 /**
+ * 상대 기록 받기(Game.fetchRival — 랭킹에서 고른 남의 기록의 조작 기록): 로그인했을 때만 지금 계정 번호를 실어 묻는다(courseBestFor와 같은 까닭 —
+ * 쿠키가 다른 계정이면 서버가 account로 답해 쓰지 않는다). 로그인 전이면 undefined — 묻지 않는다(그 상대는 못 받음).
+ */
+export function rivalFor(api: Pick<Api, 'rival'>, copy: { readonly id: number } | undefined, q: RivalQuery): ReturnType<Api['rival']> | undefined {
+  return copy === undefined ? undefined : api.rival(q, copy.id);
+}
+
+/**
  * 계정 화면에서 로그인·계정 만들기에 성공한 뒤(account.set 다음 — 메뉴의 online.loggedIn): 못 올린 기록을 올린다 — 결과 판의 판이 아직
  * 올라가지 않았으면(달리는 사이 로그아웃·로그인 풀림으로 못 올린 판 — 결과 화면의 L 랭킹이 로그인 문에 걸려 다시 로그인했다) 그 판부터.
  * 계정 사본이 바뀌어 동기화(recordSyncStarter → RecordSync.sync)도 올리지만 「내 기록」 받기가 끝난 뒤라 결과 판의 판이 늦게 오른다.
@@ -301,6 +309,9 @@ export class App {
     this.game.recordsLoad = (store) => recordsLoadFor(store, this.records.current, this.sync);
     // 다른 PC에서 받은 칸 최고(랩만)를 되살리기 전에 그 코스의 조작 기록을 받는다(지금 계정 사본일 때만).
     this.game.courseBest = (store, course) => courseBestFor(this.api, this.records.current, store, course);
+    // 랭킹에서 고른 상대의 기록을 받는다(지금 계정으로). 계정이 바뀌면(로그인 · 로그아웃 · 다른 탭) 고른 상대를 지운다 — 그 계정으로 고른 상대다.
+    this.game.fetchRival = (q) => rivalFor(this.api, this.records.current, q);
+    this.records.onChange(() => this.game.rival.choose(undefined));
     this.uploader = new Uploader(this.api, () => this.records.current?.ghosts, this.account);
     this.sync = new RecordSync(this.api, this.account, this.records, this.uploader);
     this.startSync = recordSyncStarter(this.sync, this.records);
@@ -355,6 +366,7 @@ export class App {
         onResult: (fn) => this.game.onOnlineResult(fn),
         challengeCourse: () => this.game.challengeCourse(),
         onUploaded: (fn) => uploadedCourses(this.uploader, fn),
+        rival: this.game.rival,
       },
     });
     // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 하고, 아직이면 「내 기록」 맞추기를 잇는다(다시 열린 바로 출발).

@@ -1,5 +1,5 @@
 import { fromBase64 } from '../core/base64';
-import { SURFACES, slotKey, type Surface } from '../data/challenge';
+import { SURFACES, SURFACE_WEATHER, slotKey, type Surface } from '../data/challenge';
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../data/conditions';
 import { isIn, isIso, isNum, isRecord } from '../online/json';
 import { decodeMarks, decodeMotion } from '../sim/race/ghostCodec';
@@ -375,12 +375,9 @@ export function mergeSlots(a: Readonly<Record<string, ChallengeSlot>>, b: Readon
   return out;
 }
 
-/** 서버 줄로 지은 기록의 날씨(서버에 날씨가 없다): 노면마다 하나 — 마름은 맑음. */
-const SURFACE_WEATHER: Readonly<Record<Surface, Weather>> = { dry: 'clear', wet: 'rain', snow: 'snow' };
-
 /**
- * 서버 줄 하나 → 움직임 없는 기록(꼴은 부르는 쪽이 isEntry로 본다). 서버에 없는 색·시간대·날씨는 기본 색·낮·노면의 날씨, 날짜는 올린 시각.
- * 조작 기록은 코스 최고(applyCourseBest)에서만 넣는다 — 「내 기록」 줄에는 없다(실려 와도 쓰지 않는다).
+ * 서버 줄 하나 → 움직임 없는 기록(꼴은 부르는 쪽이 isEntry로 본다). 서버에 없는 색·시간대·날씨는 기본 색·낮·노면의 날씨(SURFACE_WEATHER), 날짜는 올린 시각.
+ * 조작 기록은 코스 최고·상대 기록(serverEntry)에서만 넣는다 — 「내 기록」 줄에는 없다(실려 와도 쓰지 않는다).
  */
 const rowEntry = (r: Record<string, unknown>, inputs = ''): unknown => ({
   format: 1,
@@ -398,6 +395,15 @@ const rowEntry = (r: Record<string, unknown>, inputs = ''): unknown => ({
   inputs,
   marks: '',
 });
+
+/**
+ * 서버 줄 하나 + 조작 기록 → 움직임 없는 기록(rowEntry 규칙). 꼴이 틀리면 undefined. 코스 최고(applyCourseBest)와 상대 기록
+ * (src/app/rivalGhost.ts — 사본에 넣지 않는다)이 쓴다.
+ */
+export function serverEntry(r: Record<string, unknown>, inputs: string): GhostEntry | undefined {
+  const e = rowEntry(r, inputs);
+  return isEntry(e) ? e : undefined;
+}
 
 /** 서버 「내 기록」의 기록 도전 줄 → 움직임 없는 기록들. 하나라도 꼴이 틀리면 undefined(우리 서버가 지키지만 틀린 줄을 사본에 들이지 않는다). */
 function serverEntries(rows: unknown): GhostEntry[] | undefined {
@@ -574,8 +580,8 @@ export class GhostStore {
    * 된다(조작 기록이 있어 바로 되살릴 수 있다). 이 PC의 더 빠른 판은 그대로. 꼴이 틀리면(없음 · 옛 물리 · 빈 조작 기록 포함) 받지 않는다(false · 경고).
    */
   applyCourseBest(best: unknown): boolean {
-    const e = isRecord(best) && best.sim === SIM_VERSION && typeof best.inputs === 'string' && best.inputs !== '' ? rowEntry(best, best.inputs) : undefined;
-    if (!isEntry(e)) {
+    const e = isRecord(best) && best.sim === SIM_VERSION && typeof best.inputs === 'string' && best.inputs !== '' ? serverEntry(best, best.inputs) : undefined;
+    if (!e) {
       console.warn('서버 코스 최고의 꼴이 틀려 받지 않는다', best);
       return false;
     }

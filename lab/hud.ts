@@ -7,7 +7,7 @@ import { SKILL_LABEL, SkillChain, type SkillKind } from '../src/sim/race/skillCh
 import { CinemaOverlay } from '../src/ui/hud/Cinema';
 import { ControlsHint } from '../src/ui/hud/ControlsHint';
 import { Hud, type HudState, type MinimapMarker, type NotifyKind, type ResultRow, type SectorColor, type StandingRow } from '../src/ui/hud/Hud';
-import { outcomeView } from '../src/app/challengeOutcome';
+import { outcomeView, rivalOutcomeView } from '../src/app/challengeOutcome';
 import { FIRST_RUN_NOTE } from '../src/app/challengeMode';
 import type { SubmitResult } from '../src/save/ghostStore';
 import { retryKeyLabel } from '../src/ui/kit/platform';
@@ -20,13 +20,20 @@ import { PromptBar } from '../src/ui/kit/promptBar';
 //            &bars=0.55(레터박스 두께를 그 값으로 — 결승 연출 뒤 결과표가 뜬 상태 확인: show=results&bars=0.55)
 //            &challenge=ahead|behind|first(기록 도전 HUD: 타워·차이 딱지/첫 판 메모·반투명한 차 이름표와 미니맵 고리·조작 안내의 다시 시작 키)
 //              + &show=intro(처음 안내 카드) | cr-first | cr-best | cr-close | cr-slower | cr-tie | cr-carbest | cr-carfirst | cr-unsaved | cr-better | cr-unknown(결과 판)
+//                | cr-first-rank(첫 기록 + 숫자 없는 순위 줄 두 줄 + 안내 — 가장 긴 내 기록 판)
 //                | hint-big(카운트다운 큰 조작 안내)
 //              + &tag=0.8(이름표 크기, 0이면 숨김) &retry=Backspace(다시 시작 키캡 글자, 기본은 이 컴퓨터 기준) &gd=40(미니맵 고리: 몇 m 앞)
+//              + &show=hold | hold-rival(출발 붙잡기 1초 넘음 — 「내 기록을 불러오는 중」 / 「상대 기록을 불러오는 중」)
+//              + &rival=<닉네임>(상대와 겨루는 판 — 1-c: 이름표·타워 아래 줄 「목표」 자리에 그 닉네임, 결과 판은 상대와 견줌. 값 없이 쓰면 「새벽질주」)
+//                + &show=cr-rival-win(이김 + 내 신기록 + 순위 줄) | cr-rival-tie | cr-rival-close | cr-rival-lose
+//                  | cr-rival-close-best(거의 + 내 신기록 — 제목 + 안내) | cr-rival-lose-best(짐 + 내 신기록 — 보라 판 「내 최고 기록 경신」 + 줄인 양)
+//                  | cr-rival-lose-first(짐 + 이 코스 첫 기록 — 제목 「첫 기록」, 안내 줄 없음 + 순위 줄)
+//                예: ?challenge=ahead&rival=번개(2자) · &rival=오늘도한계를넘는드라이버(12자) · &rival=차이&show=cr-rival-lose(줄 이름과 같은 닉네임)
 // 키: Space 멈춤, 1 정보 알림, 2 신기록, 3 경고, 4 드리프트 중 벽 충돌, E 전기차 전환
 //     5 니어미스, 6 추월, 7 슬립스트림 추월, 8 체인 끊김(충돌), 9 슬립스트림 켜기/끄기
 //     0 결과표(4위 → 우승 → 끔), L 출발 신호등, T 타이틀 카드, F 결승 자막, H 조작 안내
 //     (challenge) I 안내 카드 켜고 끄기, B 결과 판(첫 기록 → 신기록 → 아깝게 → 못 깸 → 같은 시각 → 이 차로 가장 빠름 → 그 차로 첫 판(제목 없음) → 저장 못 함 → 직전보다 빨라짐
-//                 → 첫 기록인지 모름(목표를 모르고 출발 — 제목 없이 이번 시각 + 순위 줄) → 끔)
+//                 → 첫 기록인지 모름(목표를 모르고 출발 — 제목 없이 이번 시각 + 순위 줄) → 상대 판 여섯(이김·같음·거의·짐·거의+신기록·짐+신기록) → 끔)
 // 콘솔: lab.override = { limiter: true, rpm: 8000 } 처럼 상태를 덮어쓸 수 있다. lab.rows·lab.sectors로 순위표·섹터 색도.
 
 const params = new URLSearchParams(location.search);
@@ -564,9 +571,12 @@ async function main(): Promise<void> {
   const challenge = params.get('challenge');
   const retryKey = params.get('retry') ?? retryKeyLabel();
   const tagScale = Number(params.get('tag') ?? 1);
+  /** 상대와 겨루는 판(1-c): 그 닉네임. 겨루는 기록은 아래 target(1:32.410) 그대로. */
+  const rivalName = params.has('rival') ? params.get('rival') || '새벽질주' : undefined;
   if (challenge) {
     hud.setSolo(true);
     hint.setRetryKey(retryKey);
+    hud.setOpponentName(rivalName);
     const target = { bestLapMs: 92410, lastLapMs: 93105 };
     if (challenge === 'first') hud.setLapNote(FIRST_RUN_NOTE);
     lab.override =
@@ -575,6 +585,8 @@ async function main(): Promise<void> {
         : { ...target, deltaMs: challenge === 'behind' ? 310 : -420 };
   }
   const submit = (o: Partial<SubmitResult>): SubmitResult => ({ newBest: false, carBest: false, prevBestMs: undefined, prevCarBestMs: undefined, ...o });
+  /** 결과 판의 상대(상대 판이 아니어도 cr-rival-…로 열면 이 이름). */
+  const RIVAL = { name: rivalName ?? '새벽질주', lapMs: 92410 };
   const OUTCOMES = [
     outcomeView(submit({ newBest: true, carBest: true }), 92410),
     outcomeView(submit({ newBest: true, carBest: true, prevBestMs: 92410, prevCarBestMs: 92410 }), 91990),
@@ -587,6 +599,27 @@ async function main(): Promise<void> {
     outcomeView(submit({ prevBestMs: 92410, prevCarBestMs: 92410 }), 93734, true, 94084),
     // 목표를 모르고 출발한 판(이 PC 사본이 서버 「내 기록」을 못 받음): 서버에 더 빠른 기록이 있어 순위 그대로 — 숫자만
     { ...outcomeView(submit({ newBest: true, carBest: true }), 92410, true, undefined, true), online: { kind: 'rank' as const, rank: 12, prevRank: 12, total: 1284, lapMs: 92410 } },
+    // 상대(1:32.410)와 견준 판(1-c 설계 2-5): 이김 + 내 신기록(내 이전 최고 1:32.790 → 순위 줄) · 같음 · 거의(+0.180) · 짐(+1.324)
+    {
+      ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 92790, prevCarBestMs: 92790 }), 91990, RIVAL),
+      online: { kind: 'rank' as const, rank: 12, prevRank: 37, total: 1284, lapMs: 91990 },
+    },
+    rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 92410, RIVAL),
+    rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 92590, RIVAL),
+    rivalOutcomeView(submit({ prevBestMs: 91200, prevCarBestMs: 91200 }), 93734, RIVAL),
+    // 거의 · 짐 + 내 신기록(내 이전 최고보다 0.800 빠름): 거의는 제목 + 안내, 제목 없는 짐은 보라 판 「내 최고 기록 경신」 + 줄인 양(사용자 결정 2026-12-21)
+    {
+      ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 93390, prevCarBestMs: 93390 }), 92590, RIVAL),
+      online: { kind: 'rank' as const, rank: 14, prevRank: 37, total: 1284, lapMs: 92590 },
+    },
+    {
+      ...rivalOutcomeView(submit({ newBest: true, carBest: true, prevBestMs: 94534, prevCarBestMs: 94534 }), 93734, RIVAL),
+      online: { kind: 'rank' as const, rank: 30, prevRank: 37, total: 1284, lapMs: 93734 },
+    },
+    // 짐 + 이 코스 첫 기록: 제목 「첫 기록」(판 없는 흰 글자), 안내 줄 없음 + 순위 줄(처음 진입)
+    { ...rivalOutcomeView(submit({ newBest: true, carBest: true }), 93734, RIVAL), online: { kind: 'rank' as const, rank: 30, total: 1284, lapMs: 93734 } },
+    // 가장 긴 내 기록 판: 첫 기록 + 숫자 없는 순위 줄 두 줄(못 올림) + 안내 「다음 판부터 …」
+    { ...outcomeView(submit({ newBest: true, carBest: true }), 92410), online: { kind: 'failed' as const } },
   ];
   /** show=cr-… 이름 → OUTCOMES 차례. */
   const OUTCOME_SHOW: Record<string, number> = {
@@ -600,6 +633,14 @@ async function main(): Promise<void> {
     'cr-unsaved': 7,
     'cr-better': 8,
     'cr-unknown': 9,
+    'cr-rival-win': 10,
+    'cr-rival-tie': 11,
+    'cr-rival-close': 12,
+    'cr-rival-lose': 13,
+    'cr-rival-close-best': 14,
+    'cr-rival-lose-best': 15,
+    'cr-rival-lose-first': 16,
+    'cr-first-rank': 17,
   };
   let introOn = false;
   const intro = (on: boolean): void => {
@@ -649,6 +690,10 @@ async function main(): Promise<void> {
       break;
     case 'intro':
       intro(true);
+      break;
+    case 'hold':
+    case 'hold-rival':
+      hud.setHoldNote(true, params.get('show') === 'hold-rival' ? 'rival' : 'mine');
       break;
     default: {
       const step = OUTCOME_SHOW[params.get('show') ?? ''];

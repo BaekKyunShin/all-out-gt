@@ -5,12 +5,15 @@
  */
 .ol-lb {
   --row-pad: calc(16 * var(--u));
-  --row-h: max(28px, calc(44 * var(--u)));
+  /* 42u: 가장 긴 순위표(10줄 + ⋮ + 바로 위 + 내 줄 — 1-c)가 1280×720에서도 조작 안내 줄 위에서 끝나게(44u면 2px 겹친다). */
+  --row-h: max(28px, calc(42 * var(--u)));
   /* 열 이름 줄의 높이(아래 여백·헤어라인 포함 — 전역 box-sizing: border-box. 표 자리 높이를 정해 두려고 — 아래 .ol-lb__body)와 그 안의 아래 여백. */
   --cols-h: max(26px, calc(32 * var(--u)));
   --cols-pad: calc(10 * var(--u));
-  /* 10위 밖 내 줄 앞의 「⋮」 줄 높이. */
+  /* 건너뛴 순위(10위와 바로 위 줄 사이)의 「⋮」 줄 높이. */
   --more-h: max(14px, calc(22 * var(--u)));
+  /* 순위 열: 메달(약 25u 폭) + 틈 + 한 자리 숫자, 또는 「12,345」가 들어가는 폭(표 밖의 안내 줄도 이 폭으로 닉네임 칸에 맞춘다). */
+  --c-rank: max(48px, calc(66 * var(--u)));
   position: relative;
   box-sizing: border-box;
   /* 주행 보조 열을 뺀 만큼(사용자 결정 2026-12-13) 좁혀 메뉴 차를 덜 가린다(940u → 840u). */
@@ -26,13 +29,13 @@
 }
 
 /*
- * 표 자리: 늘 「열 이름 + 10줄 + ⋮ + 내 줄」 높이(가장 긴 순위표)로 고정 — 줄이 적으면 아래는 판 바탕만(표는 위에 붙는다).
- * 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴이어도 판이 출렁이지 않는다(5.8 검토).
+ * 표 자리: 늘 「열 이름 + 10줄 + ⋮ + 바로 위 + 내 줄」 높이(가장 긴 순위표 — 37위면 36위 줄이 내 줄 앞에 선다, 1-c. 줄을 고르는 판은 + 안내 줄 — 아래 data-pick)로 고정 —
+ * 줄이 적으면 아래는 판 바탕만(표는 위에 붙는다). 등급 탭을 바꿔 줄 수가 달라져도·빈 막대·빈 순위표·못 불러옴이어도 판이 출렁이지 않는다(5.8 검토).
  */
 .ol-lb__body {
   display: flex;
   flex-direction: column;
-  min-height: calc(var(--cols-h) + 11 * var(--row-h) + var(--more-h));
+  min-height: calc(var(--cols-h) + 12 * var(--row-h) + var(--more-h));
 }
 
 /* ── 머리: 트랙(지도 · 이름 · 노면 · 인원) │ 등급 탭 ─────────────────────── */
@@ -83,12 +86,10 @@
 
 /*
  * ── 표: 순위 │ 닉네임 │ 차 │ 기록 │ 차이 ──
- * 줄은 표의 열을 물려받는다(subgrid — 레이스 결과표와 같은 방법). 줄의 좌우 여백(내 줄 흰 판의 안쪽 여백)은 물려받은 양끝 칸에서
+ * 줄은 표의 열을 물려받는다(subgrid — 레이스 결과표와 같은 방법). 줄의 좌우 여백(내 줄 옅은 판 · 포커스 흰 판의 안쪽 여백)은 물려받은 양끝 칸에서
  * 빠지므로 양끝 칸에 그만큼 더해 둔다. 숫자 열(기록·차이)은 오른쪽 끝을 맞춘다.
  */
 .ol-lb__table {
-  /* 메달(약 25u 폭) + 틈 + 한 자리 숫자, 또는 「12,345」가 들어가는 폭. */
-  --c-rank: max(48px, calc(66 * var(--u)));
   --c-car: max(124px, calc(164 * var(--u)));
   --c-time: max(76px, calc(116 * var(--u)));
   --c-gap: max(64px, calc(96 * var(--u)));
@@ -116,6 +117,10 @@
   .ol-lb__more {
     grid-template-columns: var(--c-rank) minmax(0, 1fr) var(--c-car) var(--c-time) var(--c-gap);
     column-gap: var(--s-16);
+  }
+
+  .ol-lb[data-pick] :is(.ol-lb__cols, .ol-lb__row, .ol-lb__more) {
+    grid-template-columns: var(--c-rank) minmax(0, 1fr) var(--c-car) var(--c-time) var(--c-gap) var(--c-chip);
   }
 }
 
@@ -246,11 +251,13 @@
   color: var(--mute);
 }
 
-/* ── 내 줄: 흰 판(레이스 결과표의 내 줄과 같다). 보라는 흰 바탕에서도 읽히게 짙게 ── */
+/*
+ * ── 내 줄: 옅은 판 + 굵은 글자. 흰 판은 포커스 하나뿐이라(줄을 고르는 화면 — 1-c) 내 줄은 흰 판이 아니다 ──
+ * 순위·닉네임·시각을 굵게(700), 판은 흰빛 12%(흐린 유리 판 위에서 한 줄이 떠 보이는 만큼). 위아래 헤어라인은 판이 대신한다.
+ */
 .ol-lb__row.is-me {
-  background: var(--paper);
+  background: rgba(var(--paper-rgb), 0.12);
   box-shadow: none;
-  color: var(--ink);
 }
 
 .ol-lb__row.is-me + .ol-lb__row {
@@ -259,22 +266,117 @@
 
 .ol-lb__row.is-me :is(.ol-lb__rank, .ol-lb__nick, .ol-lb__time) {
   font-weight: 700;
+}
+
+/* 순위 숫자만 밝힌다(4위부터는 흐린 숫자) — 닉네임·시각은 원래 흰색이고, 내가 1위면 시각은 전체 최고 보라 그대로(.is-leader). */
+.ol-lb__row.is-me .ol-lb__rank {
+  color: var(--paper);
+}
+
+/*
+ * ── 포커스한 줄: 흰 판(킷 FocusScope가 밑에 깐다) 위 먹색 글자. 보라는 흰 바탕에서도 읽히게 짙게 ──
+ * 내 줄의 옅은 판·줄 사이 헤어라인은 걷는다(흰 판이 그 자리다).
+ */
+.ol-lb__row.is-focus {
+  background: none;
+  box-shadow: none;
+}
+
+.ol-lb__row.is-focus + .ol-lb__row {
+  box-shadow: none;
+}
+
+.ol-lb__row.is-focus :is(.ol-lb__rank, .ol-lb__nick, .ol-lb__time) {
   color: var(--ink);
 }
 
-.ol-lb__row.is-me :is(.ol-lb__carname, .ol-lb__gap) {
+.ol-lb__row.is-focus :is(.ol-lb__carname, .ol-lb__gap, .ol-cls) {
   color: rgba(var(--ink-rgb), 0.74);
 }
 
-.ol-lb__row.is-me .ol-cls {
-  color: rgba(var(--ink-rgb), 0.74);
-}
-
-.ol-lb__row.is-me .ol-lb__time.is-leader {
+.ol-lb__row.is-focus .ol-lb__time.is-leader {
   color: var(--best-ink);
 }
 
-/* 10위 밖의 내 줄 앞: 건너뛴 줄들 */
+/*
+ * ── 줄을 고르는 판(data-pick — 메뉴 랭킹, 사용자 결정 3.6): Enter가 하는 일을 그 자리에 ──
+ * 판 폭은 그대로 두고 열을 실제 글자 폭에 맞춰 다시 나눠(1920에서 잰 가장 긴 것 — 차 「A 911 GT3 RS」 98px · 기록 79px · 차이 「+1:02.410」 64px,
+ * 차 이름이 더 길면 지금처럼 말줄임) 끝에 칩 칸을 낸다. 닉네임 칸은 1920에서 그대로 246px(1024는 264 → 233px — 12자 191px).
+ * 표 아래 고정 안내 한 줄 자리를 표 자리 높이에 넣고, 판 높이가 그대로이게 줄 높이 42u → 38u, 메달 29u → 26u(줄 구분선에 닿지 않게).
+ */
+.ol-lb[data-pick] {
+  --row-h: max(26px, calc(38 * var(--u)));
+  /* 안내 줄 = 위 여백(마지막 줄과 글자 사이 — 1920 약 20px) + 글줄(키캡 높이와 같다). */
+  --note-pad: calc(var(--s-8) + var(--s-12));
+  --note-h: calc(var(--note-pad) + var(--key-h));
+}
+
+.ol-lb[data-pick] .ol-lb__body {
+  min-height: calc(var(--cols-h) + 12 * var(--row-h) + var(--more-h) + var(--note-h));
+}
+
+.ol-lb[data-pick] .ol-lb__table {
+  --c-car: max(92px, calc(104 * var(--u)));
+  --c-time: max(64px, calc(88 * var(--u)));
+  --c-gap: max(60px, calc(72 * var(--u)));
+  /* 칩(1920 약 80px) + 앞 여백 16u. */
+  --c-chip: max(88px, calc(96 * var(--u)));
+  grid-template-columns:
+    calc(var(--c-rank) + var(--row-pad)) minmax(0, 1fr) var(--c-car) var(--c-time) var(--c-gap)
+    calc(var(--c-chip) + var(--row-pad));
+}
+
+.ol-lb[data-pick] .ol-medal {
+  height: max(20px, calc(26 * var(--u)));
+}
+
+/*
+ * 끝 칸 「[Enter] 도전」: 포커스한 줄에만 보인다(칸 자리는 늘 있다). 앞 여백 16u — 열 사이 16u와 더해 칩이 차이 숫자의 일부로 읽히지 않게 띄운다
+ * (UI/UX 검토). 키 칩은 조작 안내 줄의 킷 키캡(.k-key)을 흰 판 위에서 먹색으로 뒤집은 것.
+ */
+.ol-lb__chip {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding-left: var(--s-16);
+  visibility: hidden;
+}
+
+.ol-lb__row.is-focus .ol-lb__chip {
+  visibility: visible;
+}
+
+.ol-lb__chip .k-key {
+  background: rgba(var(--ink-rgb), 0.06);
+  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.34);
+  color: var(--ink);
+}
+
+.ol-lb__chiplabel {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/*
+ * 표 아래 고정 안내 한 줄(PICK_NOTE): 마지막 줄을 따라오고, 글자는 닉네임 칸 시작(줄 여백 + 순위 열 + 열 사이)에. 결과 판 안내 줄과 같은 크기(16),
+ * 밝기는 차 이름 열보다 한 단계 앞(흰빛 88% — UI/UX 검토). 위 구분선은 두지 않는다(순위 없는 줄로 읽힌다). 넘치면 말줄임(세 창 크기 모두 한 줄에 들어간다).
+ */
+.ol-lb__note {
+  flex: none;
+  height: var(--note-h);
+  margin: 0;
+  padding: var(--note-pad) var(--row-pad) 0 calc(var(--row-pad) + var(--c-rank) + var(--s-16));
+  overflow: hidden;
+  font-size: var(--fs-16);
+  font-weight: 500;
+  line-height: var(--key-h);
+  color: rgba(var(--paper-rgb), 0.88);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 상위 줄과 아래 줄(바로 위 · 내 줄) 사이: 건너뛴 순위들 */
 .ol-lb__more {
   height: var(--more-h);
   font-size: var(--fs-16);

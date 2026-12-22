@@ -454,6 +454,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
       onResult: () => () => {},
       challengeCourse: () => undefined,
       onUploaded: () => () => {},
+      rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
     };
     m.race.add(raceAt('coast', 83184, lap));
     m.race.add(raceAt('city', 64512, lap));

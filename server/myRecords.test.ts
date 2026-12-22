@@ -226,17 +226,17 @@ describe('코스 최고 받기 한도(readCourseBest)', () => {
     expect(await readCourseBest(db, a, IP_B, COAST_DRY)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myInputs.windowSec });
   });
 
-  it('접속 주소당 한 시간 600번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(다른 주소는 따로)', async () => {
+  it('접속 주소당 한 시간 600번(상대 받기와 같은 몫) — 같은 주소의 다른 선수도 같은 몫을 쓴다(다른 주소는 따로)', async () => {
     const [a, b] = [await player('가'), await player('나')];
-    await fill('myInputsIp', IP_A, LIMITS.myInputsIp.max - 1);
+    await fill('inputsIp', IP_A, LIMITS.inputsIp.max - 1);
     expect(await readCourseBest(db, a, IP_A, COAST_DRY)).toMatchObject({ ok: true });
-    expect(await readCourseBest(db, b, IP_A, COAST_DRY)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.myInputsIp.windowSec });
+    expect(await readCourseBest(db, b, IP_A, COAST_DRY)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.inputsIp.windowSec });
     expect(await readCourseBest(db, b, IP_B, COAST_DRY)).toMatchObject({ ok: true });
   });
 
   it('주소 → 선수 순으로 센다(주소에서 막힌 요청은 선수 몫을 쓰지 않는다) · 「내 기록」 몫과 따로다', async () => {
     const a = await player('가');
-    await fill('myInputsIp', IP_A, LIMITS.myInputsIp.max);
+    await fill('inputsIp', IP_A, LIMITS.inputsIp.max);
     for (let i = 0; i < 3; i++) expect(await readCourseBest(db, a, IP_A, COAST_DRY)).toMatchObject({ ok: false, error: 'limited' });
     expect(await count(`SELECT count(*)::int AS n FROM limits WHERE kind = 'myInputs'`)).toBe(0);
     expect(await readMyRecords(db, a, IP_A)).toMatchObject({ ok: true });

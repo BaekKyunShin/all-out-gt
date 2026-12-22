@@ -26,6 +26,8 @@ export interface BoardLine {
   /** 닉네임(화면은 textContent로만 넣는다 — 설계 6절). */
   nickname: string;
   time: string;
+  /** 서버 랩(ms, 배정밀도 그대로 — 화면 글자 time은 내린 시각). 이 줄을 상대로 고르면 선택에 싣는다(RivalChoice.lapMs). */
+  lapMs: number;
   /** 1위와의 차이(「+1.234」). 1위 줄은 없다. */
   gap?: string;
   /** 짧은 차 이름(기록 화면과 같다). 지금은 없는 차면 id. */
@@ -41,8 +43,12 @@ export interface BoardLine {
 
 export interface BoardView {
   lines: BoardLine[];
-  /** 내 기록이 10위 밖일 때 맨 아래 한 줄(앞에 「…」 줄). 10위 안이면 lines의 그 줄에 me가 선다. */
+  /** 내 바로 위 줄(상대로 고를 수 있다 — 1-c 설계 2-1): 내가 12위 밖일 때만(서버 Board.above), 상위 줄과 내 줄 사이. */
+  above?: BoardLine;
+  /** 내 기록이 10위 밖일 때 맨 아래 한 줄. 10위 안이면 lines의 그 줄에 me가 선다. */
   meBelow?: BoardLine;
+  /** 상위 줄과 아래 줄(바로 위 · 내 줄) 사이에 건너뛴 순위가 있다 — 그 자리에 「⋮」 줄(11위·12위는 이어지므로 없다). */
+  skipped: boolean;
   /** 이 순위표(탭)의 인원(「1,284명」). */
   total: string;
   empty: boolean;
@@ -71,6 +77,7 @@ function line(r: BoardRow, leaderMs: number, isLeader: boolean, cars: readonly C
     rank: countText(r.rank),
     nickname: r.nickname,
     time: formatLapTime(r.lapMs),
+    lapMs: r.lapMs,
     ...(isLeader ? {} : { gap: gapText(r.lapMs, leaderMs) }),
     car: car?.shortName ?? r.carId,
     ...(withClass && car ? { carClass: car.carClass } : {}),
@@ -80,12 +87,42 @@ function line(r: BoardRow, leaderMs: number, isLeader: boolean, cars: readonly C
   };
 }
 
-/** 서버 답 → 화면 줄. 1위와의 차이는 이 순위표(지금 탭)의 1위와 잰다. 등급 표시는 「전체」 탭에서만. */
+/**
+ * 서버 답 → 화면 줄. 1위와의 차이는 이 순위표(지금 탭)의 1위와 잰다. 등급 표시는 「전체」 탭에서만.
+ * 내 줄이 10위 밖이면 맨 아래에, 서버가 내 바로 위 줄을 주면(내가 12위 밖) 그 앞에 — 상위 줄 다음 순위부터 이어지지 않으면 그 사이에 「⋮」.
+ * 바로 위 줄은 내 줄이 10위 밖에 설 때만 쓴다(상위 줄 안이면 이미 보인다).
+ */
 export function boardView(board: Board, tab: ClassTab = 'all', cars: readonly CarSpec[] = CARS): BoardView {
   const leaderMs = board.top[0]?.lapMs ?? 0;
   const withClass = tab === 'all';
   const lines = board.top.map((r, i) => line(r, leaderMs, i === 0, cars, withClass));
   const inTop = board.top.some((r) => r.me);
-  const me = board.me && !inTop ? line(board.me, leaderMs, false, cars, withClass) : undefined;
-  return { lines, ...(me ? { meBelow: me } : {}), total: `${countText(board.total)}명`, empty: board.top.length === 0 };
+  const below = board.me && !inTop ? board.me : undefined;
+  const lastTop = board.top.at(-1)?.rank ?? 0;
+  const above = below && board.above && board.above.rank > lastTop ? board.above : undefined;
+  const next = above ?? below;
+  return {
+    lines,
+    ...(above ? { above: line(above, leaderMs, false, cars, withClass) } : {}),
+    ...(below ? { meBelow: line(below, leaderMs, false, cars, withClass) } : {}),
+    skipped: next !== undefined && next.rank > lastTop + 1,
+    total: `${countText(board.total)}명`,
+    empty: board.top.length === 0,
+  };
+}
+
+/** ↑↓로 고를 수 있는 줄(화면 위에서 아래로 — 랭킹 판이 그린 줄과 같은 차례): 상위 줄 · 내 바로 위 · 10위 밖 내 줄. 「⋮」는 줄이 아니다. */
+export function pickLines(v: BoardView): BoardLine[] {
+  return [...v.lines, ...(v.above ? [v.above] : []), ...(v.meBelow ? [v.meBelow] : [])];
+}
+
+/**
+ * 처음 포커스할 줄(pickLines의 차례 — 사용자 결정 3.6: 처음 보는 사람이 남과 겨룰 수 있음을 바로 알게): 내 바로 위 사람
+ * (10위 안이면 내 위 순위, 10위 밖이면 바로 위 줄 — 11위면 10위), 내가 1위면 내 줄, 그 탭에 내 줄이 없으면 1위.
+ * 탭을 바꿔 다시 그려도 같은 규칙. 고를 줄이 없으면 -1. 내 줄은 ↓ 한 번이다.
+ */
+export function firstPick(v: BoardView): number {
+  const lines = pickLines(v);
+  if (lines.length === 0) return -1;
+  return Math.max(0, lines.findIndex((l) => l.me) - 1);
 }

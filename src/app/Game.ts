@@ -49,7 +49,7 @@ import { createContact, resolveCarPair, resolveWalls, type Contact } from '../si
 import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, NearMissDetector, nearMissNitro, nearMissPoints, type NearMissEvent } from '../sim/race/nearMiss';
 import { OvertakeTracker, overtakeNitro, overtakePoints, type OvertakeEvent } from '../sim/race/overtake';
-import { createGhostPose } from '../sim/race/ghostPlayback';
+import { createGhostPose, type GhostPlayback } from '../sim/race/ghostPlayback';
 import { RaceSession, gridSlots } from '../sim/race/session';
 import { SKILL_LABEL, SkillChain, chainNitro, type SkillKind } from '../sim/race/skillChain';
 import { slipstreamFactor, slipstreamFrom } from '../sim/race/slipstream';
@@ -66,14 +66,15 @@ import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
 import { formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
+import type { HoldNoteKind } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
-import type { GhostStore } from '../save/ghostStore';
+import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { SceneVeil } from '../ui/sceneVeil';
 import { settleWithin } from './settleWithin';
 import { ModelCache, ModelSwap } from './carSwap';
 import type { OutcomeView } from './challengeOutcome';
-import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
+import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, chimesRecord, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
 import { ChallengeRank, type ChallengeUpload } from './challengeRank';
 import { ChallengeSession, type ChallengeSetup } from './challengeSession';
 import { DebugOverlay, type ResolutionInfo } from './DebugOverlay';
@@ -87,8 +88,9 @@ import { rivalLineup, type RivalEntry } from './lineup';
 import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFocus, stageFor, stageRivalsAfter, stageToWorld, type StageFocus, type StageRoom } from './menuStage';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
-import { RebuildQueue, type FetchCourseBest } from './rebuildQueue';
+import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS, type FetchCourseBest } from './rebuildQueue';
 import { RECORDS_WAIT_MS, RecordsWait, showsHoldNote } from './recordsWait';
+import { RivalGhost, type FetchRival } from './rivalGhost';
 import { Rivals } from './Rivals';
 import { ShiftKick } from './shiftKick';
 import { TrackPreview } from './trackPreview';
@@ -400,8 +402,14 @@ export class Game {
    */
   private readonly rebuilds = new RebuildQueue((store, course) => this.courseBest?.(store, course));
   /**
-   * 이번 판 목표를 기다리느라 신호등을 붙잡고 있다(holdStart — 끝나면 칸 최고가 목표): 「내 기록」을 받는 중이거나(recordsWait) 칸 최고가 아직
-   * 움직임 없는 기록이라 조작 기록을 받거나 되살리는 중(rebuilds).
+   * 랭킹에서 고른 상대(남의 기록 — AI 차 rivals와 다르다, 설계 docs/plans/2026-12-21-rival-ghost-design.md 4-3): 고르면 받기 시작하고(fetchRival),
+   * 메뉴가 쉬는 프레임 · 출발 붙잡기에서 되살려 준비되면 그 코스 기록 도전 판의 상대(ChallengeSession.setRival). 메뉴가 고르고 지운다(App이
+   * MenuOnline.rival로 그대로 넘긴다 — 계정이 바뀌면 App이 지운다). 기록은 페이지 메모리에만 둔다(사본에 쓰지 않는다).
+   */
+  readonly rival = new RivalGhost((q) => this.fetchRival?.(q));
+  /**
+   * 이번 판 목표를 기다리느라 신호등을 붙잡고 있다(holdStart — 끝나면 고른 상대, 없으면 칸 최고가 목표): 「내 기록」을 받는 중이거나(recordsWait)
+   * 고른 상대를 받거나 되살리는 중이거나(rival) 상대 없이 겨룰 칸 최고가 아직 움직임 없는 기록이라 조작 기록을 받거나 되살리는 중(rebuilds).
    */
   private targetHold = false;
   /** 기록 도전 출발 전 「내 기록」 받기 기다리기(판마다 한 번 — 이 판 사본을 받는 중이면, 길어야 RECORDS_WAIT_MS). 시계는 프레임 시각. */
@@ -411,6 +419,11 @@ export class Game {
   );
   /** 목표를 기다리는 붙잡기(targetHold)가 시작된 프레임 시각 — 1초 넘게 붙잡으면 신호등 자리에 한 줄(Hud.setHoldNote). 붙잡지 않으면 undefined. */
   private holdSince: number | undefined;
+  /**
+   * 고른 상대를 기다리는 붙잡기로 판을 세웠다(meetOpponent가 정한다 — 풀 때 다시): 판 묶음은 그사이 내 최고 기록과 겨루는 상태지만, 받기가 끝나면
+   * 상대로 바뀔 목표라 화면에는 세우지 않는다 — 반투명한 차(모델도 받지 않는다) · 타워 아래 줄 · 일시정지 줄 목표가 비어 있다(shownOpponent).
+   */
+  private rivalPending = false;
   /** 이번 프레임 시각(ms — frame의 time): 출발 전 붙잡기의 시계(내 기록 받기 기다림 · 붙잡기 안내 한 줄). */
   private frameAt = 0;
   /** 기록 도전 처음 안내 카드를 봤는지(App이 저장 값 seen.challengeIntro로 정하고, 카드를 닫으면 참). */
@@ -436,6 +449,11 @@ export class Game {
    * 되살리기 전에 그 코스의 조작 기록을 받는다(RebuildQueue). 넣지 않으면 받지 않는다(그 칸은 그 페이지 동안 반투명한 차 없이).
    */
   courseBest?: FetchCourseBest;
+  /**
+   * 상대 기록 받기(App: 로그인했으면 지금 계정으로 Api.rival, 아니면 undefined) — 랭킹에서 고른 남의 기록의 조작 기록(rival).
+   * 넣지 않으면 받지 않는다(고른 상대는 못 받음 — 내 최고 기록과 겨룬다).
+   */
+  fetchRival?: FetchRival;
   /** 기록 도전 결과 판의 온라인 순위 상태: 결승한 판을 올리기 시작하고, 늦게 온 순위를 결과 판에 잇는다(connectUploader). */
   private readonly onlineRank: ChallengeRank;
   /** 기록 도전 한 판이 끝나 결과 판을 띄운 뒤 한 번(App: 메뉴 결과 화면). */
@@ -537,6 +555,7 @@ export class Game {
     this.def = def;
     this.track = buildTrack(def.layout);
     this.rebuilds.setTrack(def.id, this.track);
+    this.rival.setTrack(def.id, this.track);
     this.line = buildRacingLine(this.track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
     this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line);
     this.scene.add(this.trackScene.group);
@@ -804,8 +823,9 @@ export class Game {
   /**
    * 기록 도전 판 준비(startRace 안): 차는 묶음이 기록 조건으로 낸 시작 자리(soloStart — 레이스 그리드 첫 칸과 같은 자리)에 다시 세운다.
    * 같은 조건·같은 차 객체(차를 바꾸면 새 Vehicle)·같은 트랙·같은 사본(계정이 바뀌면 새 사본)이면 묶음을 다시 써 reset(목표·바로 전 판 시각이 이어진다),
-   * 아니면 새 묶음(사본에서 칸의 최고 기록을 목표로 푼다).
-   * 반투명한 차를 이번 판 상대 기록의 차로 준비하고, 상대가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다.
+   * 아니면 새 묶음(사본에서 칸의 최고 기록을 목표로 푼다). 고른 상대가 그 코스에 준비돼 있으면 이번 판 상대로 둔다(아니면 지운다 — 앞 판 상대가 남지 않게).
+   * 반투명한 차를 이번 판 상대 기록의 차로 준비하고(고른 상대를 기다리는 동안은 반투명한 차를 미룬다 — 풀 때 meetOpponent), 상대가 처음 생긴 판이면
+   * (안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다.
    */
   private prepareChallenge(): ChallengeSession {
     const setup = challengeSetupOf({
@@ -839,23 +859,35 @@ export class Game {
       this.challenge = c;
       this.challengeKey = { setup, vehicle: this.vehicle, track: this.track, store };
     }
+    // 다시 쓴 묶음은 reset 직후 앞 판의 상대가 서 있다 — 반투명한 차를 세우기 전에 지금 고른 상대로 바꾼다.
+    const course = c.course;
+    const ready = this.rival.ready(course);
+    c.setRival(ready);
     this.challengeQuiet = this.challengeHintShown;
     this.challengeHintShown = true;
-    // 칸 최고가 아직 움직임 없는 기록이면 신호등을 붙잡는다. 「내 기록」을 받는 중이면 첫 프레임부터(holdStart — 끝나면 칸 최고를 목표로 삼는다).
-    // 붙잡기 시각도 이 판부터 잰다(받기 시간 상한 · 안내 한 줄).
+    // 고른 상대를 받거나 되살리는 중이거나, 상대 없이 겨룰 칸 최고가 아직 움직임 없는 기록이면 신호등을 붙잡는다. 「내 기록」을 받는 중이면 첫 프레임부터
+    // (holdStart — 끝나면 상대 또는 칸 최고를 목표로 삼는다). 붙잡기 시각도 이 판부터 잰다(받기 시간 상한 · 안내 한 줄).
     this.recordsWait.arm();
     this.holdSince = undefined;
-    this.targetHold = this.rebuilds.waiting(store, c.course.surface);
+    this.targetHold = this.rival.waiting(course) || (!ready && this.rebuilds.waiting(store, course.surface));
     this.meetOpponent(c);
     return c;
   }
 
-  /** 이번 판 상대를 세운다(판 준비 · 되살리기를 마친 출발 전): 반투명한 차를 준비하고, 상대가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다. */
+  /**
+   * 이번 판 상대를 세운다(판 준비 · 붙잡기를 마친 출발 전): 반투명한 차 · 이름표 · 타워 아래 줄 이름(상대 판이면 닉네임)을 준비하고, 내 최고 기록의
+   * 반투명한 차가 처음 생긴 판이면(안내를 본 적 없을 때) 안내 카드로 신호등을 붙잡는다. 안내 카드는 「내 최고 기록」을 가르치므로 상대 판에는 띄우지 않고
+   * 본 것으로 적지도 않는다. 고른 상대를 기다리는 붙잡기 동안에는 반투명한 차 · 카드 모두 미룬다(rivalPending — 풀 때 다시 부른다: 상대가 오면 내 최고 기록의
+   * 차를 받았다 버리거나 카드가 떴다 사라지지 않게).
+   */
   private meetOpponent(c: ChallengeSession): void {
-    this.showGhost(c);
+    this.rivalPending = this.targetHold && this.rival.waiting(c.course);
+    this.showGhost(this.rivalPending ? undefined : c.opponentEntry);
+    const name = c.opponentName;
+    this.hud.setOpponentName(name);
     this.hud.hideChallengeIntro();
     this.introHold = false;
-    if (c.opponent && !this.introSeen) {
+    if (this.shownOpponent(c) && name === undefined && !this.introSeen) {
       this.introHold = true;
       this.hud.showChallengeIntro(retryKeyLabel(), this.closeIntro);
     }
@@ -863,28 +895,41 @@ export class Game {
 
   /**
    * 출발 전 한 프레임 — 이번 판 목표를 기다리는 붙잡기(targetHold). 「내 기록」을 받는 중이면 답이 올 때까지(recordsWait — 판을 준비한 뒤 받기가
-   * 늦게 시작된 판도 첫 틱 전 카운트다운이면 그때부터, 길어야 RECORDS_WAIT_MS), 이어서 칸 최고가 움직임 없는 기록이면 조작 기록이 없을 때 그 코스
-   * 최고를 받고(망 — 붙잡기를 시작한 때부터 「내 기록」 받기와 합쳐 길어야 RECORDS_WAIT_MS) 마저 되살린다(예산 8ms — 장면을 막 바꿔 어차피 바쁜 때).
-   * 끝나면 풀고 칸 최고를 목표로(첫 틱 전 retarget). 못 받았거나 시간을 넘겼거나 되살리지 못했으면(mismatch) 반투명한 차 없이 — 칸 최고 랩은
-   * 알므로 결과 판정(신기록 · 느림)은 그대로다(「내 기록」을 못 받은 targetUnknown과 다르다). 판 묶음의 사본에 채운다(달리는 사이 계정이 바뀌어도
-   * 그 기록이 온 사본). 시간을 넘긴 받기는 그대로 이어져 답이 오면 사본에 남는다(다음 판부터 목표).
+   * 늦게 시작된 판도 첫 틱 전 카운트다운이면 그때부터, 길어야 RECORDS_WAIT_MS).
+   * 고른 상대를 받거나 되살리는 중이면(rival.waiting) 그동안 붙잡고 프레임마다 되살리기 한 걸음(예산 8ms — 「내 기록」을 기다리는 동안에도). 붙잡기를
+   * 시작한 때부터 합쳐 RECORDS_WAIT_MS를 넘기면 이 판은 상대 없이(아래 내 칸 최고 규칙) — 받기 · 되살리기는 이어 가 다음 판부터 상대다.
+   * 상대가 준비되면 내 칸 최고 되살리기는 기다리지 않는다(상대 판에는 내 최고 기록의 반투명한 차가 없어 결과 판정에 쓸 랩만 있으면 된다).
+   * 상대가 없거나 못 받았거나 시간을 넘겼으면: 칸 최고가 움직임 없는 기록이면 조작 기록이 없을 때 그 코스 최고를 받고(망 — 붙잡기를 시작한 때부터
+   * 합쳐 길어야 RECORDS_WAIT_MS) 마저 되살린다(예산 8ms — 장면을 막 바꿔 어차피 바쁜 때). 무거운 일은 한 프레임에 하나다(상대가 먼저 — 상대가 일한
+   * 프레임엔 내 것을 쉰다, 상대를 받는 동안에는 내 것도 한 걸음씩).
+   * 끝나면 풀고 상대(준비됐으면) 또는 칸 최고를 목표로(첫 틱 전 setRival · retarget). 못 받았거나 시간을 넘겼거나 되살리지 못했으면(mismatch) 반투명한 차
+   * 없이 — 칸 최고 랩은 알므로 결과 판정(신기록 · 느림)은 그대로다(「내 기록」을 못 받은 targetUnknown과 다르다). 판 묶음의 사본에 채운다(달리는 사이
+   * 계정이 바뀌어도 그 기록이 온 사본). 시간을 넘긴 받기는 그대로 이어져 답이 오면 사본에 남는다(다음 판부터 목표).
    * 첫 틱 전까지 프레임마다 이 판이 목표를 모르고 출발하는지(이 판 사본이 아직 답을 받지 못했다 — c.targetUnknown)도 정한다.
+   * 돌려주는 것은 붙잡기가 이 프레임에 무엇을 기다리는지(신호등 자리 한 줄의 글자): 고른 상대를 받는 중이면 'rival', 그 밖(내 기록)은 'mine'.
    */
-  private holdStart(c: ChallengeSession): void {
+  private holdStart(c: ChallengeSession): HoldNoteKind {
     if (c.run.ticks === 0) c.targetUnknown = this.recordsLoadOf(c) !== undefined;
     if (!this.targetHold) {
-      if (c.run.ticks !== 0 || this.session.phase !== 'countdown' || !this.recordsWait.holds()) return;
+      if (c.run.ticks !== 0 || this.session.phase !== 'countdown' || !this.recordsWait.holds()) return 'mine';
       this.targetHold = true;
     }
-    if (this.recordsWait.holds()) return;
-    const surface = c.course.surface;
-    if (this.rebuilds.hold(c.store, surface)) {
-      const waited = this.frameAt - (this.holdSince ?? this.frameAt);
-      if (!this.rebuilds.awaitsInputs(c.store, surface) || waited < RECORDS_WAIT_MS) return;
-    }
+    const course = c.course;
+    const waited = this.frameAt - (this.holdSince ?? this.frameAt);
+    const records = this.recordsWait.holds();
+    const rivalDue = this.rival.waiting(course) && waited < RECORDS_WAIT_MS;
+    const holdFor: HoldNoteKind = rivalDue ? 'rival' : 'mine';
+    const worked = rivalDue && this.rival.frame(START_BUDGET_MS);
+    if (records) return holdFor;
+    const ready = this.rival.ready(course);
+    const mine = !worked && !ready && this.rebuilds.hold(c.store, course.surface);
+    if (rivalDue) return holdFor;
+    if (mine && (!this.rebuilds.awaitsInputs(c.store, course.surface) || waited < RECORDS_WAIT_MS)) return holdFor;
     this.targetHold = false;
+    c.setRival(ready);
     c.retarget();
     this.meetOpponent(c);
+    return holdFor;
   }
 
   /** 이 판 사본의 「내 기록」 받기 상태(App의 recordsLoad — 판이 없으면 undefined). */
@@ -902,12 +947,12 @@ export class Game {
   };
 
   /**
-   * 반투명한 차를 이번 판 상대(opponentEntry)의 차로 준비한다(판을 준비할 때만 — 신기록 직후 바뀌는 target이 아니다).
+   * 반투명한 차를 이번 판 상대 기록(opponentEntry)의 차로 준비한다(판을 세울 때만 — 신기록 직후 바뀌는 target이 아니다).
    * 받는 순서는 상대 차 받기 문(플레이어 차 먼저)을 따르고, 받은 뒤 셰이더를 미리 컴파일해 처음 보일 때 멈칫하지 않게 한다.
-   * 상대가 없거나(첫 판) 모르는 차면 숨긴다. 받기·모습 바꾸기에 실패하면 반투명한 차 없이 달린다.
+   * 상대가 없거나(첫 판 · 고른 상대를 기다리는 중) 모르는 차면 숨긴다. 받기·모습 바꾸기에 실패하면 반투명한 차 없이 달린다.
    */
-  private showGhost(c: ChallengeSession): void {
-    const id = c.opponentEntry?.carId;
+  private showGhost(entry: GhostEntry | undefined): void {
+    const id = entry?.carId;
     const spec = id === undefined ? undefined : CARS.find((s) => s.id === id);
     const token = ++this.ghostToken;
     if (!spec) {
@@ -941,7 +986,7 @@ export class Game {
    */
   private updateGhost(c: ChallengeSession, alpha: number, dt: number): boolean {
     const ghost = this.ghost;
-    const target = c.opponent;
+    const target = this.shownOpponent(c);
     if (!ghost || !target || !this.ghostReady) {
       this.hud.setGhostTag(null);
       return false;
@@ -967,6 +1012,11 @@ export class Game {
     m.z = pose.z;
     m.yaw = pose.yaw;
     return fade > 0;
+  }
+
+  /** 화면(반투명한 차 · 타워 「목표」 · 일시정지 줄)에 세운 이번 판 상대: 고른 상대를 기다리는 붙잡기 동안(rivalPending)은 없다. */
+  private shownOpponent(c: ChallengeSession): GhostPlayback | undefined {
+    return this.rivalPending ? undefined : c.opponent;
   }
 
   private createGhost(): GhostCar {
@@ -1113,7 +1163,7 @@ export class Game {
       const board = this.onlineRank.finish(() => c.finish(), finished.lapMs ?? 0, c.store);
       if (this.challenge !== c || this.kind !== 'challenge' || this.mode !== 'race') return;
       this.onlineRank.show(board);
-      if (board.view.kind === 'best') this.rewardVoice?.record();
+      if (chimesRecord(board.view)) this.rewardVoice?.record();
       this.onChallengeFinished?.(board.view);
     }, 0);
   }
@@ -1192,6 +1242,7 @@ export class Game {
     this.onlineRank.close();
     this.introHold = false;
     this.targetHold = false;
+    this.rivalPending = false;
     this.recordsWait.cancel();
     this.holdSince = undefined;
     this.ghostToken++;
@@ -1549,7 +1600,7 @@ export class Game {
   /** 진행 중인 레이스 요약(일시정지 화면용): 순위·랩·이번 레이스 최고 랩, 기록 도전이면 목표·지금 차이. 레이스 중이 아니면 없음. */
   raceSnapshot(): RaceInfo | undefined {
     const c = this.kind === 'challenge' ? this.challenge : undefined;
-    return raceInfo({ mode: this.mode, session: this.session, challenge: c && { targetMs: c.opponent?.lapMs, gapMs: c.gapMs() } });
+    return raceInfo({ mode: this.mode, session: this.session, challenge: c && { targetMs: this.shownOpponent(c)?.lapMs, gapMs: c.gapMs() } });
   }
 
   /** 메뉴가 지금 보여 주는 화면. */
@@ -1788,9 +1839,12 @@ export class Game {
     const idle = !this.stage.moving && !this.preview.pending;
     const uploaded = this.env.warmSkies(dt, idle);
     // 반투명한 차 되살리기도 쉬는 프레임에만, 첫 화면이 다 열린 뒤에(그 전에는 플레이어 차·하늘을 받고 화면 주기를 잰다). 보이는 날씨의 노면부터.
-    // 하늘 띠를 올린 프레임·조건 미리보기를 적용한 프레임(반사맵 굽기)엔 쉰다(무거운 일은 한 프레임에 하나).
+    // 하늘 띠를 올린 프레임·조건 미리보기를 적용한 프레임(반사맵 굽기)엔 쉰다(무거운 일은 한 프레임에 하나). 고른 상대가 먼저 — 상대를 되살린
+    // 프레임엔 내 칸 최고를 쉰다.
+    const quiet = idle && !uploaded && next === undefined && !this.reveal;
+    const worked = quiet && this.rival.frame(MENU_BUDGET_MS);
     const ghosts = this.ghosts?.();
-    if (ghosts) this.rebuilds.menuFrame(idle && !uploaded && next === undefined && !this.reveal, ghosts, surfaceOf(this.weather));
+    if (ghosts) this.rebuilds.menuFrame(quiet && !worked, ghosts, surfaceOf(this.weather));
     cam.position.set(p.position.x, p.position.y, p.position.z);
     cam.lookAt(p.look.x, p.look.y, p.look.z);
     cam.fov = p.fov;
@@ -1838,7 +1892,7 @@ export class Game {
   }
 
   /**
-   * 재도 되는 메뉴 프레임: 첫 화면 열기·차 바꾸기·화면 전환·조건·트랙·그리드 미리보기·하늘 사진 미리 받기·상대 차 원본 받기·반투명한 차 되살리기 중이
+   * 재도 되는 메뉴 프레임: 첫 화면 열기·차 바꾸기·화면 전환·조건·트랙·그리드 미리보기·하늘 사진 미리 받기·상대 차 원본 받기·반투명한 차(내 것 · 고른 상대) 되살리기 중이
    * 아니고, 하늘이 자리 잡았고, 해상도 자동 조절이 올려 보는 중이 아니고, 탭이 보인다(단계를 바꾼 직후는 표본기가 warmup으로 거른다).
    */
   private perfQuiet(): boolean {
@@ -1846,6 +1900,7 @@ export class Game {
       !this.drs.testing &&
       !this.env.warmingSkies &&
       !this.rebuilds.busy &&
+      !this.rival.busy &&
       this.env.skySettled &&
       this.rivals.loadingTemplates === 0 &&
       !this.reveal &&
@@ -2175,13 +2230,13 @@ export class Game {
     const session = this.session;
     // 기록 도전: 결승선은 SoloRun이 틱 단위로 잰다 → 그 랩 시각으로 세션을 끝낸다(세션 랩 수는 Infinity라 스스로 끝나지 않는다).
     if (c?.run.lapMs !== undefined && session.phase !== 'finished') session.finishPlayer(c.run.lapMs);
-    // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기)은 신호등 카운트다운을 시작하지 않는다.
-    if (c) this.holdStart(c);
+    // 시네마틱 동안·기록 도전 안내 카드가 떠 있거나 목표를 기다리는 동안(내 기록 받기 · 되살리기 · 상대 받기)은 신호등 카운트다운을 시작하지 않는다.
+    const holdFor = c ? this.holdStart(c) : 'mine';
     const held = this.introHold || this.targetHold;
-    // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
+    // 1초 넘게 붙잡으면 신호등 자리에 「내 기록을 불러오는 중」 · 상대를 받는 중이면 「상대 기록을 불러오는 중」(빠른 답에는 아무것도 없다 · 풀리면 사라진다).
     if (this.targetHold) this.holdSince ??= this.frameAt;
     else this.holdSince = undefined;
-    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt));
+    this.hud.setHoldNote(this.show.phase === 'grid' && showsHoldNote(this.holdSince, this.frameAt), holdFor);
     if (this.show.clockRunning && !held) session.update(dt);
     const pp = session.entrants[0]!.progress;
     if (!c) {
@@ -2264,7 +2319,7 @@ export class Game {
       st.lap = 1;
       st.lapTimeMs = run.lapMs ?? run.timeMs;
       st.deltaMs = c.gapMs();
-      st.bestLapMs = c.opponent?.lapMs;
+      st.bestLapMs = this.shownOpponent(c)?.lapMs;
       st.lastLapMs = undefined;
       st.position = undefined;
       st.totalCars = 1;
