@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="../site/site.css" />
     <!--
       초대 링크를 휴대폰에서 연 화면 시안(설계 2-1 · 2-6, 계획 5.1). 랜딩(site/)의 글꼴 · 색 · 버튼 그대로 — 확정하면 site/로 옮긴다.
-      주소: /lab/roomPhone.html(기본) · ?state=copied(복사한 뒤) · ?state=failed(복사 실패) · ?state=long(12자 닉네임) · ?state=ended(끝난 방)
+      주소: /lab/roomPhone.html(기본) · ?state=copied(복사한 뒤) · ?state=failed(복사 실패) · ?state=long(12자 닉네임) · ?state=ended(닫힌 방)
     -->
     <style>
       .invite {
@@ -57,7 +57,7 @@
         letter-spacing: -0.01em;
         text-wrap: balance;
       }
-      /* 할 일: 주소만 밝게(PC에 옮겨 칠 것 — 줄 가운데서 끊기지 않는다). */
+      /* 할 일: 「PC에서 + 주소」와 메뉴 이름만 밝게(줄 가운데서 끊기지 않는다). */
       .invite__how {
         margin-top: 8px;
         color: var(--text-2);
@@ -84,9 +84,16 @@
       .invite__who {
         white-space: nowrap;
       }
+      /* 둘째 길(링크를 PC로 보내기): 버튼을 왜 누르는지 한 줄 + 테두리 버튼. 기운 빨간 블록은 「게임 시작」에만 쓴다(site.css). */
+      .invite__or {
+        color: var(--text-2);
+        font-size: 15px;
+      }
       .invite__copy {
+        --h: 48px;
         gap: 8px;
         width: 100%;
+        margin-top: 10px;
       }
       .invite__check {
         width: 18px;
@@ -95,11 +102,16 @@
       .invite__body--ended {
         padding-bottom: clamp(64px, 14svh, 132px);
       }
+      @media (max-width: 374px) {
+        .invite__how {
+          font-size: 15px;
+        }
+      }
       [hidden] {
         display: none !important;
       }
+      /* 복사 실패: 안 되는 버튼 자리에 링크를 그대로 보인다. */
       .invite__fail {
-        margin-top: 16px;
         font-size: 15px;
         font-weight: 500;
         line-height: 1.5;
@@ -120,20 +132,21 @@
       <img class="invite__logo" src="/assets/brand/logo.svg" alt="ALL OUT GT" width="799" height="260" />
       <div class="invite__body" data-invite>
         <h1 class="invite__lead"><span class="invite__who">Kyun 님이</span> 레이스에 초대했습니다</h1>
-        <p class="invite__how">PC에서 <span class="invite__site">all-out-gt.vercel.app</span>에 접속해<br />초대 코드를 입력하세요</p>
+        <p class="invite__how"><span class="invite__site">PC에서 all-out-gt.vercel.app</span>에 접속한 뒤<br /><span class="invite__site">‘친구와 레이스’</span> 메뉴에서 초대 코드를 입력하세요.</p>
         <p class="invite__code">482 913</p>
-        <button class="btn btn--go cta invite__copy" type="button" aria-live="polite">
+        <p class="invite__or" data-copy>PC에서 링크를 열면 코드 없이 바로 들어갑니다.</p>
+        <button class="btn btn--line invite__copy" data-copy type="button" aria-live="polite">
           <svg class="invite__check" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          <span class="invite__copylabel">링크 복사</span>
+          <span class="invite__copylabel">초대 링크 복사</span>
         </button>
         <div class="invite__fail" role="status" hidden>
-          <p>복사하지 못했습니다. 링크를 길게 눌러 복사해 주세요</p>
+          <p>복사하지 못했습니다. 링크를 길게 눌러 주세요.</p>
           <p class="invite__link">https://all-out-gt.vercel.app/?room=482913</p>
         </div>
       </div>
       <div class="invite__body invite__body--ended" data-ended hidden>
         <h1 class="invite__lead">방을 찾을 수 없습니다</h1>
-        <p class="invite__how">친구에게 초대 링크를 다시 받아 주세요</p>
+        <p class="invite__how">이미 닫힌 방일 수 있습니다.<br />친구에게 새 초대 링크를 받아 주세요.</p>
       </div>
     </main>
     <script type="module">
@@ -147,8 +160,9 @@
         document.querySelector('[data-ended]').hidden = state !== 'ended';
         if (state === 'long') document.querySelector('.invite__who').textContent = '한밤중고속도로드리프트왕 님이';
         document.querySelector('.invite__check').toggleAttribute('hidden', state !== 'copied');
-        document.querySelector('.invite__copylabel').textContent = state === 'copied' ? '복사했습니다' : '링크 복사';
+        document.querySelector('.invite__copylabel').textContent = state === 'copied' ? '복사했습니다' : '초대 링크 복사';
         fail.hidden = state !== 'failed';
+        for (const el of document.querySelectorAll('[data-copy]')) el.hidden = state === 'failed';
       };
       show(new URLSearchParams(location.search).get('state'));
       copy.addEventListener('click', async () => {
