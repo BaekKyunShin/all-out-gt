@@ -33,6 +33,19 @@
 .rm-setup__dot {
   color: var(--faint);
 }
+/* 방장이 방금 바꾼 낱말: 옅은 판이 잠깐 깔렸다 걷힌다(사람을 부를 때의 줄과 같은 판). 글자 자리는 움직이지 않는다. */
+.rm-setup__new {
+  border-radius: var(--r-plate);
+  animation: rm-changed 2.4s linear both;
+}
+@keyframes rm-changed {
+  0%,
+  80% {
+    background: rgba(var(--paper-rgb), 0.24);
+    box-shadow: 0 0 0 calc(5 * var(--u)) rgba(var(--paper-rgb), 0.24);
+    color: var(--paper);
+  }
+}
 
 /* 왼쪽 열: 위 = 자리 · 내 행동, 아래 = 채팅. 조작 안내 줄 위에서 끝난다. */
 .rm-col {
@@ -57,6 +70,15 @@
 @media (max-height: 800px) {
   .rm-seats.is-many {
     --row-h: calc(44 * var(--u));
+  }
+}
+/* 더 낮은 창(노트북 브라우저의 1366×650쯤): 버튼 위에 까닭 줄이 붙어도 채팅이 두 줄은 남는다. */
+@media (max-height: 680px) {
+  .rm-seats.is-many {
+    --row-h: calc(38 * var(--u));
+  }
+  .mn-screen--room .rm-seats.is-many ~ .rm-add {
+    height: calc(38 * var(--u));
   }
 }
 .rm-seat {
@@ -230,7 +252,7 @@
 
 /* AI 줄: 사람 줄 아래, 더 낮고 조용하다(차 그림은 흑백 — 팀 색 도색은 장면이 보여 준다). */
 .rm-seat.is-ai {
-  height: calc(44 * var(--u));
+  height: min(calc(44 * var(--u)), var(--row-h));
 }
 .rm-seat.is-ai .rm-seat__nick {
   font-size: var(--fs-16);
@@ -546,7 +568,7 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-/* 이름은 사람마다 다른 자리 색 + 쌍점, 말은 흰색(사용자 2026-12-22). 긴 말의 둘째 줄은 다른 게임처럼 맨 앞에서 시작한다(사용자 2026-12-22). */
+/* 이름은 사람마다 다른 자리 색 + 쌍점, 말은 흰색(사용자 2026-12-22). 나간 사람의 지난 말도 말할 때의 색 그대로다. 긴 말의 둘째 줄은 다른 게임처럼 맨 앞에서 시작한다(사용자 2026-12-22). */
 .rm-chat__line {
   color: var(--paper);
   /* 밝은 노면 · 흰 선 · 물웅덩이 반사 위에서도 읽히게 글자 둘레만 어둡게. */
@@ -559,8 +581,6 @@
 .rm-chat__nick {
   margin-right: calc(10 * var(--u));
   font-weight: 700;
-  /* 방에 없는 사람(나간 사람)의 말. 있는 사람은 자리 색을 받는다. */
-  color: var(--mute);
 }
 .rm-chat__line.is-room {
   font-weight: 500;

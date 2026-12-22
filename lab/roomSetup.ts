@@ -38,9 +38,9 @@ const LIMITS: readonly Choice<Limit>[] = [
   { value: 'a', label: 'A 이하' },
   { value: 'b', label: 'B만' },
 ];
-/** 고른 것의 결과 한 문장. S가 가장 빠른 등급이라는 것도 여기서 안다. */
+/** 고른 것의 결과 한 문장. 등급이 무엇인지(빠르기 순서)도 여기서 안다. */
 const LIMIT_SAYS: Readonly<Record<Limit, string>> = {
-  none: '어떤 차든 고를 수 있습니다',
+  none: '차는 S, A, B 순으로 빠릅니다',
   a: '가장 빠른 S 등급 차는 고를 수 없습니다',
   b: '모두 B 등급 차로 달립니다',
 };
@@ -131,7 +131,8 @@ says.setAttribute('aria-live', 'polite');
 
 h('div', 'mn-setup__rule k-enter', body);
 const actions = h('div', 'mn-setup__actions k-enter', h('div', 'mn-setup__foot', body));
-const leave = (): void => location.assign(limit === 'none' ? './room.html?state=host' : './room.html?state=hostClass');
+const LOBBY: Readonly<Record<Limit, string>> = { none: 'host', a: 'hostClass', b: 'hostClassB' };
+const leave = (): void => location.assign(`./room.html?state=${LOBBY[limit]}`);
 const go = button(actions, '대기실로', leave, 'go');
 
 /** 뒤 장면: 고르는 대로 바뀐다(찍어 둔 것만). 등급을 바꾼 뒤에는 준비가 풀려 방장 차만 켜져 있다. */
@@ -164,8 +165,7 @@ function prompts(): void {
   bar.set([
     MOVE_V,
     ...(onRow ? [{ keys: ['←', '→'], label: '값 바꾸기' }] : []),
-    { keys: ['Enter'], label: '대기실로' },
-    { keys: ['Esc'], label: '뒤로' },
+    { keys: ['Enter', 'Esc'], label: '대기실로' },
   ]);
 }
 

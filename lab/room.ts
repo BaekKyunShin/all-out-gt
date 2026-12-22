@@ -42,7 +42,7 @@ import { SEAT_TEXT_COLORS } from './roomRacers';
  * 화면 안에서도 조금 움직인다: Enter로 고르면 이어지는 상태로 넘어가고(NEXT), 한 번 눌러 둔 확인(빼고 출발 · 내보내기 · 나가기)은 포커스를 옮기면 풀린다.
  */
 
-type SeatState = 'host' | 'ready' | 'idle' | 'garage' | 'loading' | 'build' | 'lost' | 'racing' | 'ai';
+type SeatState = 'host' | 'ready' | 'idle' | 'over' | 'garage' | 'loading' | 'build' | 'lost' | 'racing' | 'ai';
 
 interface Seat {
   nick: string;
@@ -54,11 +54,12 @@ interface Seat {
   lap?: number;
 }
 
-/** 줄 끝 상태 칸. idle = 대기실에 있고 아직 준비하지 않음, build = 옛 버전의 게임을 띄워 둔 사람. AI는 이름 앞 칩이 말한다. */
+/** 줄 끝 상태 칸. idle = 대기실에 있고 아직 준비하지 않음, over = 방의 등급 제한을 넘는 차를 타고 있어 준비할 수 없음, build = 옛 버전의 게임을 띄워 둔 사람. AI는 이름 앞 칩이 말한다. */
 const STATE_TEXT: Record<SeatState, string> = {
   host: '방장',
   ready: '준비 완료',
   idle: '준비 전',
+  over: '등급 초과',
   garage: '차 고르는 중',
   loading: '불러오는 중',
   build: '새로 고침 필요',
@@ -114,6 +115,8 @@ type PlateName = keyof typeof PLATES;
 interface ChatLine {
   /** 없으면 방이 하는 말(「민수_02 님이 방장이 되었습니다」). */
   nick?: string;
+  /** 그새 나간 사람: 말할 때의 자리(이름 색은 그대로 남는다). */
+  seat?: number;
   text: string;
 }
 const TALK: readonly ChatLine[] = [
@@ -154,6 +157,8 @@ interface View {
   tod?: 'day' | 'sunset' | 'night';
   weather?: 'clear' | 'rain';
   setup?: readonly string[];
+  /** 방금 바뀐 설정(낱말 번호) — 잠깐 밝다. */
+  changed?: number;
   go: Go;
   chat?: readonly ChatLine[];
   /** 지난 말을 이만큼(칸 높이의 배수) 올려 둔 모습. */
@@ -171,7 +176,7 @@ interface View {
   rest?: Go;
   /** 버튼 위 한 줄(끊김 · 복사 실패) — 주의 색. */
   note?: string;
-  /** 버튼 위 한 줄(지금 일어나는 일) — 흰 글자. */
+  /** 버튼 위 한 줄(지금 일어나는 일 · 버튼이 평소와 다른 까닭) — 흰 글자. 둘이 겹치면(등급에 걸림 + 설정이 바뀜) 등급이 먼저다. */
   say?: string;
   /** 혼자 · 링크를 한 번이라도 복사한 뒤: 내 줄 아래 흐린 한 줄. */
   waiting?: boolean;
@@ -189,9 +194,11 @@ const START: Go = { label: '출발', band: true };
 const skip = (nick: string): Go => ({ nick, label: '빼고 출발', band: true });
 const READY: Go = { label: '준비', band: true };
 const COPY: Go = { label: '초대 링크 복사', band: true };
-/** 「A 등급 이하」로 정한 방: 설정 줄 끝의 말, 그 등급을 넘는 차를 탄 사람의 주 버튼(「B만」이면 「B 등급만」 · 「B 등급 차 고르기」). */
+/** 등급을 정한 방: 설정 줄 끝의 말. 그 등급을 넘는 차를 탄 사람에게는 까닭 한 줄과 차고로 가는 주 버튼. */
 const SETUP_A = [...SETUP_DRY, 'A 등급 이하'];
-const PICK_A: Go = { label: 'A 등급 이하 차 고르기', band: true };
+const SETUP_B = [...SETUP_DRY, 'B 등급만'];
+const OVER_A = { say: '이 방에서는 S 등급 차를 탈 수 없습니다', go: { label: 'A 등급 이하 차 고르기', band: true }, mustSwap: true } as const;
+const OVER_B = { say: '이 방에서는 B 등급 차만 탈 수 있습니다', go: { label: 'B 등급 차 고르기', band: true }, mustSwap: true } as const;
 
 const ai = (nick: string, carId: string): Seat => ({ nick, carId, state: 'ai' });
 
@@ -231,13 +238,21 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         say: '지금 레이스 중입니다. 다음 판부터 함께 달립니다',
         chat: [],
       },
+      guestReset: {
+        what: '준비했는데 방장이 랩 수를 바꿨다 — 모두의 준비가 풀리고, 바뀐 낱말이 잠깐 밝다',
+        seats: [KYUN, { ...TURTLE, me: true, state: 'idle' }, { ...MINSU, state: 'idle' }],
+        plate: 'trio-class-host',
+        changed: 1,
+        go: READY,
+        say: '방장이 설정을 바꿨습니다. 다시 준비해 주세요',
+        chat: TALK.slice(1),
+      },
       guestClass: {
         what: '방은 「A 등급 이하」인데 내 차는 S 등급 — 차를 골라야 준비할 수 있다',
-        seats: [{ ...KYUN, carId: 'audi-r8-v10' }, { ...TURTLE, carId: 'mclaren-720s', me: true, state: 'idle' }, { ...MINSU, carId: 'bmw-m4-csl', state: 'ready' }],
+        seats: [{ ...KYUN, carId: 'audi-r8-v10' }, { ...TURTLE, carId: 'mclaren-720s', me: true, state: 'over' }, { ...MINSU, carId: 'bmw-m4-csl', state: 'ready' }],
         plate: 'trio-class-guest',
         setup: SETUP_A,
-        go: PICK_A,
-        mustSwap: true,
+        ...OVER_A,
         chat: TALK.slice(1),
       },
     },
@@ -310,9 +325,25 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         seats: [ME_HOST, { ...TURTLE, state: 'idle' }, { ...MINSU, state: 'idle' }],
         plate: 'trio-class-host',
         setup: SETUP_A,
-        go: PICK_A,
-        mustSwap: true,
+        ...OVER_A,
         chat: TALK,
+      },
+      hostClassB: {
+        what: '같은 순간 · 「B만」 — A 등급 차를 탄 두 사람도 「등급 초과」',
+        seats: [ME_HOST, { ...TURTLE, state: 'over' }, { ...MINSU, state: 'over' }],
+        plate: 'trio-class-host',
+        setup: SETUP_B,
+        ...OVER_B,
+        chat: TALK,
+      },
+      fullClass: {
+        what: '여덟 명 · 까닭 줄이 붙어 채팅 자리가 가장 좁다(배경은 full과 같은 사진 — 새벽질주의 전조등은 실제로는 꺼진다)',
+        seats: EIGHT.map((s) => (s.carId === 'mclaren-720s' ? { ...s, state: 'over' } : s)),
+        plate: 'full',
+        tags: [0, 3],
+        setup: SETUP_A,
+        ...OVER_A,
+        chat: LONG_TALK,
       },
     },
   },
@@ -327,6 +358,13 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         chat: [...TALK, { nick: 'Kyun', text: '비 오는 밤으로 갈까' }, { nick: '달리는거북이', text: '오 좋지' }],
         typing: '설정 바꿨어 확인해 봐',
         focus: 'chat',
+      },
+      chatLeft: {
+        what: '민수_02가 나간 뒤 — 지난 말의 이름은 말할 때의 색 그대로',
+        seats: [ME_HOST, { ...TURTLE, state: 'idle' }],
+        plate: 'duo',
+        go: START_WAIT,
+        chat: [TALK[0]!, { ...TALK[1]!, seat: 2 }, { nick: '달리는거북이', text: '민수 금방 다시 온대' }],
       },
       leave: { what: 'Esc를 한 번 눌렀다', seats: HOST_WAIT, plate: 'trio', go: START_WAIT, chat: TALK, leaving: true },
       lost: {
@@ -374,7 +412,12 @@ const NEXT: Record<string, string> = {
   'host.setup': './roomSetup.html',
   'class.setup': './roomSetup.html?class=a',
   'hostClass.setup': './roomSetup.html?class=a',
+  'guestReset.go': 'guestReady',
+  'fullClass.setup': './roomSetup.html?class=a',
+  'hostClassB.setup': './roomSetup.html?class=b',
   'guestClass.go': './roomGarage.html',
+  'fullClass.go': './roomGarage.html',
+  'hostClassB.go': './roomGarage.html?class=b',
   'hostClass.go': './roomGarage.html',
 };
 
@@ -567,7 +610,7 @@ function show(name: string, opts: ShowOptions = {}): void {
   const setup = h('p', 'rm-setup k-enter', view);
   (st.setup ?? SETUP_DRY).forEach((t, i) => {
     if (i > 0) h('span', 'rm-setup__dot', setup, '·');
-    h('span', '', setup, t);
+    h('span', i === st.changed ? 'rm-setup__new' : '', setup, t);
   });
 
   const me = seats.find((s) => s.me)!;
@@ -668,9 +711,9 @@ function show(name: string, opts: ShowOptions = {}): void {
     const chat = h('aside', 'rm-chat k-enter', col);
     chat.setAttribute('aria-label', '채팅');
     const log = h('div', 'rm-chat__log', chat);
-    for (const { nick, text } of [...st.chat].reverse()) {
+    for (const { nick, seat, text } of [...st.chat].reverse()) {
       const p = h('p', nick ? 'rm-chat__line' : 'rm-chat__line is-room', log);
-      if (nick) h('span', 'rm-chat__nick', p, `${nick}:`).style.color = colors.get(nick) ?? '';
+      if (nick) h('span', 'rm-chat__nick', p, `${nick}:`).style.color = colors.get(nick) ?? SEAT_TEXT_COLORS[seat!]!;
       h('span', '', p, text);
     }
     // 휠로 지난 말을 올려 본다. 끝이 더 있는 쪽만 옅게.

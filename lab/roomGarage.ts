@@ -24,7 +24,7 @@ import './roomGarage.css';
 
 const params = new URLSearchParams(location.search);
 const top: CarClass = params.get('class') === 'b' ? 'B' : 'A';
-const WHY = top === 'B' ? '이 방에서는 B 등급 차만 고를 수 있습니다' : '이 방에서는 A 등급 이하만 고를 수 있습니다';
+const WHY = top === 'B' ? '이 방에서는 B 등급 차만 고를 수 있습니다' : '이 방에서는 A 등급 이하 차만 고를 수 있습니다';
 const OFF = '고를 수 없음';
 const BACK = '대기실로';
 const PLATES: Readonly<Record<string, string>> = { 'porsche-911-gt3-rs': plateRs, 'lamborghini-aventador-svj': plateSvj };
@@ -67,28 +67,32 @@ function dress(): void {
   const off = barred(car.carClass);
   screen.classList.toggle('is-off-car', off);
   if (off) write(screen.querySelector('.mn-garage__state'), WHY);
-  // 「이 차로 바꾸면 고를 수 있음」(색상)은 바꿀 수 없는 차에는 맞지 않는 말이다.
-  if (off && screen.classList.contains('is-browsing')) write(screen.querySelector('.mn-garage__paint'), '');
+  // 색상은 타고 갈 차에만 칠한다: 고를 수 없는 차면 타던 차여도 흐리게. 「이 차로 바꾸면 고를 수 있음」도 맞지 않는 말이라 비운다.
+  if (off) {
+    screen.querySelector('.mn-garage__paints')?.classList.toggle('is-locked', true); // add()는 이미 있어도 변경으로 알려 아래 관찰이 끝없이 돈다
+    write(screen.querySelector('.mn-garage__paint'), '');
+  }
   for (const prompt of uiRoot.querySelectorAll<HTMLElement>('.mn-bar .k-prompt')) {
     const label = prompt.querySelector('.k-prompt__label');
     if (label?.textContent === '레이스 설정') write(label, BACK);
-    prompt.hidden = off && prompt.querySelector('.k-prompt__keys')?.textContent === 'Enter';
+    prompt.hidden = off && ['Enter', '↑↓'].includes(prompt.querySelector('.k-prompt__keys')?.textContent ?? '');
     prompt.style.display = prompt.hidden ? 'none' : '';
   }
   const src = PLATES[car.id];
   if (src && plate.getAttribute('src') !== src) plate.src = src;
 }
 
-// 고를 수 없는 차에서 Enter · Space는 아무 일도 하지 않고, Esc는 대기실로. 타는 차에서 Enter도 대기실로.
+// 고를 수 없는 차에서 Enter · Space · ↑↓(색상)는 아무 일도 하지 않고, Esc는 대기실로. 타는 차에서 Enter도 대기실로.
 addEventListener(
   'keydown',
   (e) => {
     const select = e.code === 'Enter' || e.code === 'Space';
+    const paint = ['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code);
     const owned = uiRoot.querySelector('.mn-strip__car.is-selected.is-owned');
-    if (e.code !== 'Escape' && !(select && (barred(viewing().carClass) || owned))) return;
+    if (e.code !== 'Escape' && !((select || paint) && barred(viewing().carClass)) && !(select && owned)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.code === 'Escape' || !barred(viewing().carClass)) location.assign('./room.html?state=guestClass');
+    if (e.code === 'Escape' || !barred(viewing().carClass)) location.assign(`./room.html?state=${top === 'B' ? 'hostClassB' : 'guestClass'}`);
   },
   true,
 );

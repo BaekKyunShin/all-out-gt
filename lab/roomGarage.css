@@ -12,10 +12,14 @@
   filter: grayscale(1);
 }
 .mn-strip__group.is-off .mn-strip__car:not(.is-focus) {
-  color: var(--faint);
+  color: rgba(var(--paper-rgb), 0.5);
 }
 .mn-strip__group.is-off .mn-strip__car.is-selected .mn-strip__img {
   opacity: 0.5;
+}
+/* 색상 견본은 마우스로도 누르지 못한다. */
+.is-off-car .mn-garage__swatches {
+  pointer-events: none;
 }
 /* 그 차를 둘러보는 중: 상태 글자와 「이 차로 바꾸기」 자리에 까닭 한 줄. */
 .is-off-car .mn-garage__action.k-btn,
