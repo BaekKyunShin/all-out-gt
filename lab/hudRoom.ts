@@ -293,16 +293,16 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
         board: { title: '2명 공동 우승', place: 3, total: 4, rows: ranked([TURTLE_IN, line(DAWN, { timeMs: TURTLE_IN.timeMs!, bestMs: T(1, 14.61) }), ME_IN, MINSU_IN]) },
       },
       'res-ai': {
-        what: '사람 둘 + AI 다섯 (1안) — AI를 기록 순으로 사이에',
+        what: '사람 둘 + AI 다섯 — AI는 기록 순으로 사이에, 순위 칸은 비우고 이름 앞에 AI 칩',
         plate: 'done',
         runners: [],
         board: { title: '달리는거북이 우승', place: 2, total: 2, rows: ranked([BOTS_IN[0]!, TURTLE_IN, BOTS_IN[1]!, ME_IN, ...BOTS_IN.slice(2)]) },
       },
-      'res-ai-below': {
-        what: '사람 둘 + AI 다섯 (2안) — 사람을 위에 모으고 가는 줄 아래에 AI',
+      'res-ai-full': {
+        what: '사람 넷 + AI 넷 — 여덟 줄이 다 찬 표',
         plate: 'done',
         runners: [],
-        board: { title: '달리는거북이 우승', place: 2, total: 2, rows: ranked([TURTLE_IN, ME_IN, ...BOTS_IN.map((b, i) => ({ ...b, aiBelow: true, ...(i === 0 ? { aiFirst: true } : {}) }))]) },
+        board: { title: '달리는거북이 우승', place: 2, total: 4, rows: ranked([BOTS_IN[0]!, TURTLE_IN, BOTS_IN[1]!, ME_IN, BOTS_IN[2]!, DAWN_IN, BOTS_IN[3]!, MINSU_IN]) },
       },
       'res-full': {
         what: '여덟 명(12자 닉네임 · 완주 못 함 한 명)',

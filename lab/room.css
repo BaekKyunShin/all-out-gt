@@ -266,20 +266,7 @@
 .rm-seat.is-ai.is-dim:not(.is-focus) .rm-seat__nick {
   opacity: 1;
 }
-/* 이름 앞 「AI」 칩: 등급 칩과 같은 꼴, 더 낮게. 칩이 세로로 한 줄이고, 이름은 아래 「＋」 줄의 글자와 왼쪽 선이 같다(--lead). */
-.rm-ai {
-  box-sizing: border-box;
-  align-self: center;
-  flex: none;
-  width: var(--lead);
-  text-align: center;
-  border-radius: var(--r-plate);
-  box-shadow: inset 0 0 0 1px var(--faint);
-  font-size: var(--fs-12);
-  font-weight: 600;
-  line-height: max(16px, calc(19 * var(--u)));
-  color: var(--mute);
-}
+/* 이름 앞 「AI」 칩의 꼴은 aiChip.css(결과표와 같이 쓴다). 이름은 아래 「＋」 줄의 글자와 왼쪽 선이 같다(--lead). */
 .rm-seat.is-focus .rm-ai {
   box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.3);
   color: rgba(var(--ink-rgb), 0.7);

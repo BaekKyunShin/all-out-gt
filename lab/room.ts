@@ -4,6 +4,7 @@ import '../src/ui/kit/tokens.css';
 import '../src/ui/kit/kit.css';
 import '../src/ui/menu/menu.css';
 import './leaderboard.css';
+import './aiChip.css';
 import './room.css';
 import plateAi from './plates/room-ai.jpg';
 import plateDuo from './plates/room-duo.jpg';

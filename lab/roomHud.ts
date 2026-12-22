@@ -1,3 +1,4 @@
+import './aiChip.css';
 import './roomHud.css';
 import { CinemaOverlay } from '../src/ui/hud/Cinema';
 import { h } from '../src/ui/hud/dom';
@@ -80,9 +81,6 @@ export interface ResultLine {
   /** 사람끼리의 정해진 순위. 없으면 AI이거나 아직 달리는 중 · 완주 못 함 · 더 빠른 기록이 올 수 있음. */
   rank?: number;
   ai?: boolean;
-  /** AI를 사람 아래로 모은 표의 AI 줄, 그 가운데 첫 줄(위에 가는 줄). */
-  aiBelow?: boolean;
-  aiFirst?: boolean;
   me?: boolean;
   timeMs?: number;
   bestMs?: number;
@@ -413,16 +411,19 @@ export class RoomHud {
       const landed = el.dataset.open === '1' && !open;
       el.dataset.key = key;
       el.dataset.open = open ? '1' : '0';
-      el.className = `hud-results__row${r.me ? ' is-player' : ''}${r.ai ? ' is-ai' : ''}${r.aiFirst ? ' is-ai-first' : ''}${open ? ' is-running' : ''}${r.out ? ' is-out' : ''}`;
+      el.className = `hud-results__row${r.me ? ' is-player' : ''}${r.ai ? ' is-ai' : ''}${open ? ' is-running' : ''}${r.out ? ' is-out' : ''}`;
       el.replaceChildren();
-      h('span', 'hud-results__pos hud-num', el, r.ai ? 'AI' : r.rank === undefined ? '' : String(r.rank));
+      // 순위는 사람끼리만: AI는 순위 칸을 비우고 이름 앞에 칩을 단다(사용자 2026-12-23).
+      h('span', 'hud-results__pos hud-num', el, r.rank === undefined ? '' : String(r.rank));
       const name = h('span', 'hud-results__name is-driver', el);
       const band = h('i', 'hud-results__team', name);
       if (!r.me) band.style.background = stripeColor(r.color);
-      h('span', 'hud-results__driver', name, r.name);
+      const driver = h('span', 'hud-results__driver', name);
+      if (r.ai) h('span', 'rm-ai', driver, 'AI');
+      driver.append(r.name);
       h('span', 'hud-results__car', name, r.car);
-      // 1등(사람)과 그보다 빠른 AI는 기록, 나머지는 1등과의 차이 — 지금 레이스의 결과표와 같다. 아래로 모은 AI는 저희끼리 견줄 기준이 없어 기록.
-      const time = word || (r.timeMs === undefined ? '' : top === undefined || r.timeMs <= top || r.aiBelow ? formatLapTime(r.timeMs) : formatGap(r.timeMs - top));
+      // 1등(사람)과 그보다 빠른 AI는 기록, 나머지는 1등과의 차이 — 지금 레이스의 결과표와 같다.
+      const time = word || (r.timeMs === undefined ? '' : top === undefined || r.timeMs <= top ? formatLapTime(r.timeMs) : formatGap(r.timeMs - top));
       h('span', `hud-results__time hud-num${word ? ' is-word' : ''}`, el, time);
       const best = r.ai || r.bestMs === undefined ? '' : formatLapTime(r.bestMs);
       h('span', `hud-results__best hud-num${best && r.bestMs === fastest ? ' is-fastest' : ''}`, el, best);

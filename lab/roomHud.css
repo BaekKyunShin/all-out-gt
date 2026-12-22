@@ -232,12 +232,14 @@
   letter-spacing: -0.02em;
 }
 
+/* 순위 · 기록 다음에 읽는 말이라 그보다 작고 옅게(사용자 2026-12-23). 줄 높이는 고정이라 문장이 없어도 위 글자들이 움직이지 않는다. */
 .hr-cap__line {
   margin-top: calc(16 * var(--u));
-  min-height: 1.3em;
-  font-size: max(18px, calc(26 * var(--u)));
-  line-height: 1.3;
+  height: max(23px, calc(34 * var(--u)));
+  font-size: max(16px, calc(23 * var(--u)));
+  line-height: max(23px, calc(34 * var(--u)));
   white-space: nowrap;
+  color: rgba(var(--paper-rgb), 0.8);
 }
 
 /* 추월 알림: 방에서는 누구를 앞질렀는지가 주인공이라 닉네임을 한 단계 키운다(지금은 12px 차 이름). */
@@ -299,11 +301,11 @@
   color: var(--faint);
 }
 
-.hr-res .is-ai .hud-results__pos {
-  font-family: var(--font-ui);
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: rgba(var(--paper-rgb), 0.5);
+/* 띠 → 칩 → 이름. 칩이 사람 닉네임의 왼쪽 선에 서고 AI 이름은 그만큼 들어간다. */
+.hr-res .is-ai .hud-results__driver {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8 * var(--u));
 }
 
 .hr-res .is-ai :is(.hud-results__car, .hud-results__best, .hud-results__time, .hud-results__driver) {
@@ -313,19 +315,6 @@
 
 .hr-res .is-ai .hud-results__team {
   opacity: 0.45;
-}
-
-/* 사람 아래로 모은 AI: 가는 줄 하나로 가른다 */
-.hr-res .is-ai-first {
-  margin-top: calc(17 * var(--u));
-}
-
-.hr-res .is-ai-first::before {
-  content: '';
-  position: absolute;
-  inset: calc(-9 * var(--u)) calc(12 * var(--u)) auto;
-  height: 1px;
-  background: var(--hair);
 }
 
 .hr-foot {
