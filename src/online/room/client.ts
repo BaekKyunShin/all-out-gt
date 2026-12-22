@@ -5,6 +5,7 @@ import { CarryOver, isLatest } from './carryOver';
 import type { RoomSay } from './carryOver';
 import { joinUrl, resumeUrl } from './hello';
 import type { Hello } from './hello';
+import { call, listen, tell } from './listeners';
 import { openRelay } from './poseCodec';
 import type { PoseSample } from './poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
@@ -61,7 +62,7 @@ export interface RoomClientDeps {
  */
 export type RoomEnd = Exclude<keyof typeof CLOSE, 'retry'> | 'login' | 'account' | 'limited' | 'server' | 'offline' | 'left';
 
-export type RoomLink =
+export type LinkState =
   /** 처음 들어가는 중. */
   | { at: 'entering' }
   | { at: 'on' }
@@ -71,7 +72,7 @@ export type RoomLink =
 
 /** 화면이 그리는 것. 바뀔 때마다 새 객체이고, 끊긴 동안에는 마지막으로 본 방이 남는다. */
 export interface RoomState {
-  link: RoomLink;
+  link: LinkState;
   /** 내 선수 번호. */
   you: number | null;
   room: RoomView | null;
@@ -473,28 +474,6 @@ export class RoomClient {
 }
 
 const isReport = (msg: RoomSay): boolean => msg.t === 'lap' || msg.t === 'finish' || msg.t === 'stop';
-
-// ── 듣는 쪽 ──
-
-function listen<T>(set: Set<(v: T) => void>, fn: (v: T) => void): () => void {
-  set.add(fn);
-  return () => {
-    set.delete(fn);
-  };
-}
-
-/** 듣는 쪽이 던져도 다른 쪽과 연결은 이어 간다. */
-function call<T>(fn: (v: T) => void, v: T): void {
-  try {
-    fn(v);
-  } catch (e) {
-    console.error(e);
-  }
-}
-
-function tell<T>(set: Set<(v: T) => void>, v: T): void {
-  for (const fn of set) call(fn, v);
-}
 
 // ── 방이 보낸 글 읽기 ──
 
