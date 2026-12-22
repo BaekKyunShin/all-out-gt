@@ -9,8 +9,11 @@ export const POSE_TICKS = 8;
 const MS = 1 / (SIM_STEP * 1000);
 /** 지연의 한계. 짧으면 표본이 비어 떨리고, 길면 친구 차가 실제보다 멀리 보인다(시속 200km에서 0.45초는 25m). */
 const MIN = 200 * MS, MAX = 450 * MS;
-/** 1초에 30ms까지만 움직인다: 친구 차가 3% 빨라지거나 느려질 뿐이라 눈에 띄지 않는다. */
-const SLEW = 0.03;
+/**
+ * 남은 차이에 비례해 1초에 걸쳐 다가가되, 1초에 30ms까지만 움직인다: 친구 차가 3% 빨라지거나 느려질 뿐이라 눈에 띄지 않는다.
+ * 늘 같은 빠르기로 맞추면 1ms만 어긋나도 3%를 켰다 껐다 해, 회선이 좋아도 친구 차가 1분에 100번씩 툭툭 밀린다.
+ */
+const SLEW = 0.03, EASE = 1 / SIM_STEP;
 /** 늦은 정도를 재는 최근 표본 수(약 8.5초)와, 그 가운데 제때 그릴 몫. */
 const RECENT = 128, IN_TIME = 0.95;
 /** 첫 표본이 오기 전에 어림하는 인터넷의 지연. */
@@ -43,9 +46,9 @@ export class PlayoutDelay {
 
   /** 지금 그릴 틱. 프레임마다 부른다. */
   playAt(now: number): number {
-    const step = SLEW * Math.max(0, now - (this.asked ?? now));
+    const dt = Math.max(0, now - (this.asked ?? now));
     this.asked = now;
-    this.delay += clamp(this.want - this.delay, -step, step);
+    this.delay += clamp((this.want - this.delay) * Math.min(1, dt / EASE), -SLEW * dt, SLEW * dt);
     return now - this.delay;
   }
 

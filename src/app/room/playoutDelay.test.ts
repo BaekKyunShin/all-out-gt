@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PoseSample } from '../../online/room/poseCodec';
 import { deliver, fixtureLap, MS, type Net } from './livePoseTestKit';
 import { PlayoutDelay } from './playoutDelay';
 
@@ -36,6 +37,13 @@ describe('재생 지연', () => {
     list.slice(1).forEach((d, i) => expect(Math.abs(d - list[i]!)).toBeLessThanOrEqual(0.5 + 1e-6));
     expect(Math.max(...list)).toBeGreaterThan(400); // 3초 멎은 동안의 표본은 모두 늦다
     expect(list.at(-1)!).toBeLessThan(290); // 풀린 뒤에는 되돌아온다
+  });
+
+  it('가린 창에서 돌아와 몇 초를 건너뛰어도 맞출 지연을 지나치지 않는다', () => {
+    const delay = new PlayoutDelay(10);
+    delay.playAt(0);
+    for (let k = 0; k < 128; k++) delay.take([{ tick: 0 } as PoseSample], 24); // 24틱 늦음 + 표본 하나
+    expect(600 - delay.playAt(600)).toBeCloseTo(32, 9);
   });
 
   it('다시 물어도 같은 때를 낸다', () => {

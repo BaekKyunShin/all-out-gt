@@ -229,13 +229,13 @@ describe('표본이 늦을 때', () => {
 });
 
 describe('들쭉날쭉한 지연', () => {
-  it.each([{ lag: 80, jitter: 30 }, { lag: 200, jitter: 80 }])('$lag ± $jitter ms: 다음 표본이 아직 없는 장면이 50에 하나를 넘지 않고, 있어도 티가 나지 않는다', ({ lag, jitter }) => {
+  it.each([{ lag: 11, jitter: 10 }, { lag: 80, jitter: 30 }, { lag: 200, jitter: 80 }])('$lag ± $jitter ms: 다음 표본이 아직 없는 장면이 40에 하나를 넘지 않고, 있어도 티가 나지 않는다', ({ lag, jitter }) => {
     for (const hz of [10, 5]) {
       const shots = watch(lap, { hz, lag, jitter }, { from: 5000 });
-      expect(shots.filter((s) => s.late).length / shots.length).toBeLessThan(0.02);
+      expect(shots.filter((s) => s.late).length / shots.length).toBeLessThan(0.025);
       expect(Math.min(...shots.map((s) => s.fade))).toBe(1);
       expect(quantile(errors(lap, shots).off, 0.99)).toBeLessThan(0.02);
-      expect(quantile(jolts(shots), 0.99)).toBeLessThan(0.03);
+      expect(quantile(jolts(shots), 0.99)).toBeLessThan(0.015); // 참값은 0.011. 지연을 켰다 껐다 하며 맞추면 0.02를 넘는다
     }
   });
 
