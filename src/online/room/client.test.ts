@@ -679,7 +679,7 @@ describe('화면이 읽는 것', () => {
 });
 
 describe('보내기', () => {
-  it('이어져 있을 때만 보내고, 보냈는지 답한다', async () => {
+  it('채팅은 이어져 있을 때만 보내고, 보냈는지 답한다', async () => {
     const b = bench();
     expect(b.client.send({ t: 'chat', text: '아직' })).toBe(false);
     await b.enter();
@@ -691,6 +691,55 @@ describe('보내기', () => {
     await b.pass(1000);
     b.welcome();
     expect(b.sockets.map((s) => s.said)).toEqual([[{ t: 'chat', text: '안녕' }], []]);
+  });
+
+  type Say = Parameters<RoomClient['send']>[0];
+  const answers = (b: ReturnType<typeof bench>, msgs: Say[]): boolean[] => msgs.map((m) => b.client.send(m));
+  const CHOICES: Say[] = [{ t: 'car', ...CAR_B }, { t: 'away', what: 'loading', pct: 40 }, { t: 'visible', on: false }, { t: 'ready', on: true }];
+  const ONCE: Say[] = [{ t: 'config', config: { ...CONFIG, laps: 5 } }, { t: 'chat', text: '안녕' }, { t: 'ai', add: true }, { t: 'kick', id: HOST }, { t: 'start', without: [] }];
+  const REPORTS: Say[] = [{ t: 'lap', laps: 1, distance: 3300 }, { t: 'finish', ms: 151_234.5, bestLapMs: 74_799.5 }];
+
+  it('답의 뜻은 하나다: 맡았으면 true(끊겨 있으면 이은 뒤에 간다), 아무 데도 가지 않으면 false', async () => {
+    const b = bench();
+    // 아직 방을 못 봤다: 준비할 설정도, 보고할 판도 없다
+    expect(answers(b, CHOICES)).toEqual([true, true, true, false]);
+    expect(answers(b, [...ONCE, ...REPORTS])).toEqual(Array(7).fill(false));
+
+    await b.enter(racing(null));
+    b.socket.say({ t: 'room', room: racing() });
+    b.socket.readyState = 2; // 닫히는 중
+    expect(answers(b, [...CHOICES, ...REPORTS])).toEqual(Array(6).fill(true));
+    b.socket.shut();
+    expect(answers(b, [...CHOICES, ...REPORTS])).toEqual(Array(6).fill(true));
+    expect(answers(b, ONCE)).toEqual(Array(5).fill(false));
+  });
+
+  it('차고에서 누른 준비는 맡지 않는다(방도 받지 않는다)', async () => {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'away', what: 'garage' });
+    expect(b.client.send({ t: 'ready', on: true })).toBe(false);
+    expect(b.client.send({ t: 'ready', on: false })).toBe(true);
+    b.client.send({ t: 'away', what: null });
+    expect(b.client.send({ t: 'ready', on: true })).toBe(true);
+    expect(b.socket.said.filter((m) => m.t === 'ready')).toEqual([{ t: 'ready', on: false }, { t: 'ready', on: true }]);
+  });
+
+  it('그친 뒤에는 언제나 false다. 누른 것은 없던 일이 되지만, 자리 비움 · 보고 있음 · 판 보고는 일어난 일이라 「다시 연결」 뒤에 방이 알게 된다', async () => {
+    const b = bench();
+    await b.enter();
+    b.client.send({ t: 'away', what: 'loading', pct: 40 });
+    b.socket.say({ t: 'room', room: racing({}, GO) });
+    b.socket.say({ t: 'go', race: raceOf(), now: b.server });
+    while (b.link.at !== 'off') {
+      b.socket.shut();
+      await b.pass(40_000);
+    }
+    expect(b.link).toEqual({ at: 'off', why: 'offline' });
+    expect(answers(b, [{ t: 'away', what: null }, { t: 'visible', on: false }, { t: 'car', ...CAR_B }, { t: 'ready', on: true }, ...ONCE, ...REPORTS])).toEqual(Array(11).fill(false));
+    b.client.retryNow();
+    b.welcome(racing());
+    expect(b.socket.said).toEqual([REPORTS[1], { t: 'visible', on: false }]);
   });
 
   it('자세는 내가 달리는 판이고 밀리지 않았을 때만 보낸다(결승한 뒤에도 — 차가 결승선에서 사라지지 않게)', async () => {
@@ -785,13 +834,34 @@ describe('보내는 속도(방의 통은 20개 · 초당 1개이고 넘치면 �
     expect(b.socket.said.slice(10)).toEqual([{ t: 'away', what: null }, { t: 'ready', on: false }]);
   });
 
-  it('차고로 간 것이 닿으면 방이 준비를 풀므로 따로 알리지 않는다', async () => {
+  it('불러오는 퍼센트는 빈자리가 다섯 이상일 때만 보낸다: 나머지 자리는 사람이 누르는 것의 몫이다', async () => {
+    const at = (pct: number) => ({ t: 'away', what: 'loading', pct }) as const;
     const b = bench();
     await b.enter();
-    b.client.send({ t: 'ready', on: true });
-    b.client.send({ t: 'away', what: 'garage' });
-    await b.pass(5000);
-    expect(b.socket.said).toEqual([{ t: 'ready', on: true }, { t: 'away', what: 'garage' }]);
+    await b.pass(10_000);
+    for (let pct = 0; pct <= 9; pct++) expect(b.client.send(at(pct))).toBe(true);
+    expect(b.socket.said).toEqual([0, 1, 2, 3, 4, 5].map(at)); // 첫 것은 불러오기의 시작이다
+    for (let k = 0; k < 4; k++) expect(b.client.send({ t: 'chat', text: `${k}` })).toBe(true);
+    expect(b.client.send({ t: 'chat', text: '다섯째' })).toBe(false);
+    b.client.send(at(10));
+    await b.pass(4999);
+    expect(b.socket.said).toHaveLength(10);
+    await b.pass(1);
+    expect(b.socket.said.slice(10)).toEqual([at(10)]);
+  });
+
+  it('불러오기의 시작과 끝은 퍼센트와 달리 첫 자리에 간다. 못 보낸 퍼센트는 끝과 함께 버린다', async () => {
+    const { b, sent } = await spent();
+    b.client.send({ t: 'away', what: 'loading', pct: 0 });
+    b.client.send({ t: 'away', what: 'loading', pct: 30 });
+    await b.pass(1000);
+    expect(sent()).toEqual([{ t: 'away', what: 'loading', pct: 30 }]);
+    b.client.send({ t: 'away', what: 'loading', pct: 60 });
+    await b.pass(1000);
+    expect(sent()).toHaveLength(1);
+    b.client.send({ t: 'away', what: null });
+    await b.pass(10_000);
+    expect(sent()).toEqual([{ t: 'away', what: 'loading', pct: 30 }, { t: 'away', what: null }]);
   });
 
   it('차를 바꿨다가 되돌린 것이 밀려도 방의 준비는 풀린다(방에는 같은 차라 스스로 풀지 않는다)', async () => {
@@ -884,6 +954,17 @@ describe('보내는 속도(방의 통은 20개 · 초당 1개이고 넘치면 �
     expect(b.timers).toBe(0);
   });
 
+  it('못 보낸 퍼센트는 끊긴 사이에 다 불러왔으면 다시 이은 뒤에도 보내지 않는다', async () => {
+    const { b } = await spent();
+    b.client.send({ t: 'away', what: 'loading', pct: 10 });
+    await b.pass(1000);
+    b.client.send({ t: 'away', what: 'loading', pct: 20 });
+    await b.cut(() => b.client.send({ t: 'away', what: null }));
+    b.welcome();
+    await b.pass(10_000);
+    expect(b.socket.said).toEqual([]);
+  });
+
   it('다시 이어도 통은 새로 차지 않는다(방도 사람마다 하나로 센다)', async () => {
     const { b } = await spent();
     b.client.send({ t: 'visible', on: false });
@@ -954,8 +1035,8 @@ describe('다시 이은 뒤: 바란 것', () => {
     await b.enter();
     b.client.send({ t: 'visible', on: false });
     b.socket.shut();
-    expect(b.client.send({ t: 'car', ...CAR_B })).toBe(false);
-    expect(b.client.send({ t: 'away', what: 'garage' })).toBe(false);
+    expect(b.client.send({ t: 'car', ...CAR_B })).toBe(true);
+    expect(b.client.send({ t: 'away', what: 'garage' })).toBe(true);
     b.client.send({ t: 'visible', on: true });
     await b.pass(1000);
     expect(helloOf(b.socket)).toMatchObject({ car: CAR_B });
@@ -1077,7 +1158,7 @@ describe('다시 이은 뒤: 달리던 판', () => {
   it.each([['결승', FINISH], ['멈춤', STOP]] as const)('끊긴 동안의 %s 보고는 이은 뒤에 보낸다', async (_, msg) => {
     const b = await running();
     b.socket.shut();
-    expect(b.client.send(msg as never)).toBe(false);
+    expect(b.client.send(msg as never)).toBe(true);
     await b.pass(1000);
     b.welcome(racing());
     expect(b.socket.said).toEqual([msg]);

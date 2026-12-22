@@ -101,6 +101,8 @@ const ANSWER_MS = 5000;
  * 방보다 작은 까닭: 망이 10초쯤 멎으면 그동안 보낸 것이 한꺼번에 닿는다.
  */
 const TALK_MAX = 10, TALK_MS = 1000;
+/** 불러오는 퍼센트는 빈자리가 이만큼일 때만 보낸다: 불러오는 내내 초마다 바뀌어, 두면 출발도 채팅도 나갈 자리가 없다. */
+const PCT_FREE = 5;
 /** 시각을 묻는 횟수와 간격(이어진 직후 · 출발할 때), 달리는 동안의 간격. */
 const ASKS = 5, ASK_MS = 1000, ASK_RACE_MS = 30_000;
 /**
@@ -184,19 +186,24 @@ export class RoomClient {
   // ── 보내기 ──
 
   /**
-   * 보낸다. 못 보냈으면 false: 끊겼거나, 한꺼번에 너무 많이 보냈다(친 채팅을 입력칸에 남겨 둘 수 있게).
-   * 차 · 자리 비움 · 보고 있음 · 준비와 달리던 판의 보고(lap · finish · stop)는 false여도 다시 부르지 않는다: 기억해 두었다가 다시 이으면 보낸다.
-   * 이어져 있는 동안 그 넷과 설정은 늘 true다: 바로 못 나가면 마지막 값만 자리가 날 때 간다.
+   * 보낸다. 맡았으면 true, 아무 데도 가지 않으면 false(다시 눌러야 한다 — 친 채팅은 입력칸에 남겨 둔다).
+   * 차 · 자리 비움 · 보고 있음 · 준비와 달리던 판의 보고(lap · finish · stop)는 끊겨 있어도 맡는다: 다시 이으면 마지막 값이 간다.
+   * 설정은 이어져 있을 때만 맡고(끊긴 사이 방장이 바뀔 수 있다), 나머지는 지금 나갈 자리가 있을 때만 보낸다. 그친 뒤에는 아무것도 맡지 않는다.
    */
   send(msg: RoomSay): boolean {
     const { link, room } = this.current;
+    if (link.at === 'off') {
+      // 누른 것이 아니라 일어난 일은 적어 둔다: 「다시 연결」로 이었을 때 방이 모르면, 다 불러온 사람이 계속 불러오는 중으로 보이고 완주가 사라진다
+      if (msg.t === 'away' || msg.t === 'visible' || isReport(msg)) this.carry.note(msg, room);
+      return false;
+    }
     const on = link.at === 'on';
-    if (on || msg.t !== 'config') this.carry.note(msg, room); // 끊긴 채 고른 설정은 없던 일이다(그사이 방장이 바뀔 수 있다)
-    if (!on) return false;
-    if (msg.t === 'lap' || msg.t === 'finish' || msg.t === 'stop') return this.post(msg); // 기다리면 기록이 늦고, 방도 넘쳐도 받는다
+    const kept = (on || msg.t !== 'config') && this.carry.note(msg, room);
+    if (!on) return kept;
+    if (isReport(msg)) return this.post(msg) || kept; // 기다리면 기록이 늦고, 방도 넘쳐도 받는다
     if (!isLatest(msg)) return this.postIfRoom(msg);
     this.flush();
-    return true;
+    return kept;
   }
 
   /**
@@ -401,9 +408,9 @@ export class RoomClient {
     return true;
   }
 
-  /** 보낼 자리가 날 때까지(ms). 있으면 0 이하. */
-  private waitMs(): number {
-    return this.fullAt - this.deps.now() - (TALK_MAX - 1) * TALK_MS;
+  /** 빈자리가 free개가 될 때까지(ms). 이미 있으면 0 이하. */
+  private waitMs(free = 1): number {
+    return this.fullAt - this.deps.now() - (TALK_MAX - free) * TALK_MS;
   }
 
   /** 밀린 것부터 보내고, 그러고도 자리가 있을 때만 보낸다. */
@@ -416,7 +423,7 @@ export class RoomClient {
   private flush(): void {
     this.stopFlush?.();
     for (let msg = this.carry.next(); msg; msg = this.carry.next()) {
-      const wait = this.waitMs();
+      const wait = this.waitMs(this.carry.canWait ? PCT_FREE : 1);
       if (wait > 0) {
         this.stopFlush = this.deps.later(() => this.flush(), Math.ceil(wait));
         return;
@@ -463,6 +470,8 @@ export class RoomClient {
     this.stopAsk = this.deps.later(() => this.ask(left - 1), left > 1 ? ASK_MS : ASK_RACE_MS);
   }
 }
+
+const isReport = (msg: RoomSay): boolean => msg.t === 'lap' || msg.t === 'finish' || msg.t === 'stop';
 
 // ── 듣는 쪽 ──
 

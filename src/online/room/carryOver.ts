@@ -27,6 +27,8 @@ export class CarryOver {
   private config: Say<'config'> | null = null;
   /** 방에 아직 못 알린 것. */
   private owed = new Set<Latest>();
+  /** 불러오는 퍼센트만 달라졌다. 초마다 바뀌어 다른 것의 자리를 다 먹으므로 따로 센다. */
+  private pctOwed = false;
   /** 이 브라우저가 아는 마지막 판과 그 보고. */
   private run: { goAt: number; lap?: Say<'lap'>; end?: Say<'finish' | 'stop'> } | null = null;
 
@@ -34,36 +36,48 @@ export class CarryOver {
     this.car = car;
   }
 
-  /** 보내려는 것을 적는다(지금 보낼 수 있든 없든). room = 지금 보는 방. 준비가 언제 풀리고 막히는지(차 바꾸기 · 차고)는 방 규칙과 같다. */
-  note(msg: RoomSay, room: RoomView | null): void {
-    if (isLatest(msg)) this.owed.add(msg.t);
+  /**
+   * 보내려는 것을 적는다(지금 보낼 수 있든 없든). room = 지금 보는 방. 맡았으면 true: 언젠가 간다. 준비가 언제 풀리고 막히는지(차 바꾸기 · 차고)는
+   * 방 규칙과 같다. 방을 아직 못 봤으면 준비는 맡지 않는다 — 무엇에 준비하는지 모르고 누른 것이다.
+   */
+  note(msg: RoomSay, room: RoomView | null): boolean {
     switch (msg.t) {
       case 'config':
         this.config = msg;
-        return;
+        break;
       case 'car':
         if (!sameCar(this.car, msg)) this.unready();
         this.car = { carId: msg.carId, paint: msg.paint, carClass: msg.carClass };
-        return;
-      case 'away':
+        break;
+      case 'away': {
         if (msg.what === 'garage') this.unready();
+        const still = msg.what === this.away.what;
         this.away = msg;
-        return;
+        if (!still) break;
+        this.pctOwed = true;
+        return true;
+      }
       case 'visible':
         this.visible = msg.on;
-        return;
+        break;
       case 'ready':
-        this.ready = msg.on && this.away.what !== 'garage';
-        return;
+        if (msg.on && (room === null || this.away.what === 'garage')) return false;
+        this.ready = msg.on;
+        break;
       case 'lap':
       case 'finish':
       case 'stop': {
-        if (!room?.race) return;
+        if (!room?.race) return false;
         const run = this.runAt(room.race.goAt);
         if (msg.t === 'lap') run.lap = msg;
         else run.end ??= msg; // 방도 먼저 온 것만 받는다
+        return true;
       }
+      default:
+        return false;
     }
+    this.owed.add(msg.t);
+    return true;
   }
 
   /** 다음에 보낼 것(없으면 undefined). 보냈으면 told를 부른다. */
@@ -74,16 +88,21 @@ export class CarryOver {
       case 'away': return this.away;
       case 'visible': return { t: 'visible', on: this.visible };
       case 'ready': return { t: 'ready', on: this.ready };
-      case undefined: return undefined;
+      case undefined: return this.pctOwed ? this.away : undefined;
     }
+  }
+
+  /** 다음에 보낼 것이 퍼센트뿐인가: 자리가 넉넉할 때까지 미뤄도 된다. */
+  get canWait(): boolean {
+    return this.owed.size === 0;
   }
 
   told(msg: Say<Latest>): void {
     this.owed.delete(msg.t);
-    if (msg.t === 'away' && msg.what === 'garage') this.owed.delete('ready'); // 방이 스스로 푼다
+    if (msg.t === 'away') this.pctOwed = false;
   }
 
-  /** 방이 모르는 사이에 준비가 풀렸다: 차를 바꿨다 되돌리거나 차고에 다녀온 것이 마지막 값에 묻히면 방은 풀 까닭을 모른다. */
+  /** 준비가 풀렸다. 방도 스스로 풀지만 따로 알린다: 차를 바꿨다 되돌리거나 차고에 다녀온 것이 마지막 값에 묻히면 방은 풀 까닭을 모른다. */
   private unready(): void {
     if (this.ready) this.owed.add('ready');
     this.ready = false;
@@ -126,6 +145,7 @@ export class CarryOver {
       ready: this.ready && mine?.ready === false,
     };
     this.owed = new Set(LATEST.filter((t) => unknown[t]));
+    this.pctOwed = false; // 다시 이은 자리는 불러오는 중이 아니므로 away로 간다
 
     const runner = runnerOf(room, you);
     const race = room.race;

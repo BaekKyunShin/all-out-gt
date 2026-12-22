@@ -150,6 +150,27 @@ describe('빠르게 눌러도', () => {
     expect(w.codes()).toEqual([null, null]);
   });
 
+  it('트랙을 받으며 퍼센트를 초마다 보내는 방장도 설정 · AI · 채팅 · 출발이 첫 번에 되고, 다 받으면 자리에 있다', async () => {
+    const w = world();
+    const host = await w.enter(HOST);
+    const guest = await w.enter(GUEST);
+    const press: Parameters<RoomClient['send']>[0][] = [
+      ...[1, 2, 3, 4, 5, 1, 2, 3].map((laps) => ({ t: 'config', config: { ...CONFIG, laps } }) as const),
+      ...Array.from({ length: 4 }, () => ({ t: 'ai', add: true }) as const), { t: 'chat', text: '간다' }, { t: 'start', without: [] },
+    ];
+    for (const [k, msg] of press.entries()) {
+      if (msg.t === 'chat') guest.client.send({ t: 'ready', on: true });
+      expect(host.client.send({ t: 'away', what: 'loading', pct: k })).toBe(true);
+      expect(host.client.send(msg), msg.t).toBe(true);
+      await w.pass(1000);
+    }
+    expect(guest.room()).toMatchObject({ phase: 'race', ai: [0, 1, 2, 3], config: { laps: 3 } });
+    host.client.send({ t: 'away', what: null });
+    await w.pass(1000);
+    expect(guest.room().seats.find((s) => s.id === HOST)).toMatchObject({ away: null, pct: null });
+    expect(w.codes()).toEqual([null, null]);
+  });
+
   it('망이 10초 멎었다가 한꺼번에 닿아도 방이 받아 주는 20개를 넘지 않는다', async () => {
     const w = world();
     await w.enter(HOST);
