@@ -46,6 +46,14 @@ function bottom(model: CarModel): number {
   return preciseBox(model.root.children.filter((o) => !(o as Mesh).isMesh)).min.y;
 }
 
+it('받는 동안 얼마나 받았는지(0~1)를 알리고, 다 받으면 1이다', async () => {
+  const seen: number[] = [];
+  await loadModelCar(specOf('mazda-rx7'), CAR_MODEL_FITS['mazda-rx7']!, undefined, (done) => seen.push(done));
+  expect(seen.at(-1)).toBe(1);
+  expect(seen).toEqual([...seen].sort((a, b) => a - b));
+  expect(seen[0]).toBeGreaterThan(0);
+});
+
 describe('loadModelCar(실린 차 모델 12종)', () => {
   it.each(ids)(
     '%s: 타이어가 땅에 닿고, 바퀴가 똑바로 서 있고, 치수가 실제 크기다',

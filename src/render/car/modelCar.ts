@@ -377,8 +377,10 @@ interface Rig {
   scale: number;
 }
 
-async function loadRig(car: CarSpec, fit: ModelFit): Promise<Rig> {
-  const gltf = await loader.loadAsync(fit.url);
+async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) => void): Promise<Rig> {
+  const gltf = await loader.loadAsync(fit.url, (e) => {
+    if (e.lengthComputable) onProgress?.(e.loaded / e.total);
+  });
   const scene = gltf.scene;
   dropInvisible(scene);
   const root = new Group();
@@ -617,9 +619,10 @@ function lensLists(kinds: Map<Material, MaterialKind>, materials: Iterable<Mater
 /**
  * 실사 glTF 차 → CarModel(직접 만든 차와 같은 인터페이스). 앞을 +Z로 돌리고, 길이를 스펙에 맞추고,
  * 바퀴는 회전·조향축(피벗)에 다시 매달고, 재질을 종류별로 손본 뒤(도장·유리·램프·고무 등) 같은 재질끼리 합친다.
+ * onProgress는 받는 동안 받은 몫(0~1)으로 부른다. 서버가 파일 크기를 알려 주지 않으면 부르지 않는다.
  */
-export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number): Promise<CarModel> {
-  const rig = await loadRig(car, fit);
+export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number, onProgress?: (done: number) => void): Promise<CarModel> {
+  const rig = await loadRig(car, fit, onProgress);
   const { root, body, holder, pivots, spinners, placements, baseY } = rig;
   const { kinds, lamp } = tuneModel(root, fit, rig, paint !== undefined ? new Color(paint) : undefined);
   // 차체(바퀴 뺀 나머지)와 바퀴마다(구르는 묶음·캘리퍼 묶음 따로) 같은 재질끼리 합쳐 그리기 횟수를 줄인다.

@@ -287,6 +287,8 @@ export class Game {
   private period?: PeriodSampler;
   /** 마지막으로 요청한 플레이어 차 실사 모델 받기(끝나면 끼웠는지). */
   private carLoad: Promise<boolean> = Promise.resolve(false);
+  /** 그 차를 받은 퍼센트(모르면 없음). */
+  private carPct: number | undefined;
   private paint?: number;
   /** 플레이어가 완주했을 때(결과표가 뜬 뒤) 한 번 부른다. */
   onRaceFinished?: (r: RaceSummary) => void;
@@ -462,6 +464,11 @@ export class Game {
   onChallengeFinished?: (view: OutcomeView) => void;
   /** 처음 안내 카드를 닫았을 때 한 번(App: seen.challengeIntro 저장). */
   onIntroSeen?: () => void;
+  /**
+   * 화면에 세울 차나 트랙을 받는 중인지(App: 친구 방에 「불러오는 중」). 프레임마다, 그리고 탭이 가려져 프레임이 멈춰도 알 수 있게 차를 받을 때마다 부른다.
+   * pct는 차를 받은 퍼센트(모르면 없음).
+   */
+  onLoading?: (on: boolean, pct?: number) => void;
   /** 첫 프레임을 그린 뒤 풀린다(start가 장면을 미리 컴파일한 다음 그리기 고리를 돌린다 — 바로 달리면 App이 이 뒤에 로딩 화면을 걷는다). */
   readonly firstFrame: Promise<void>;
   private firstFrameDone!: () => void;
@@ -718,7 +725,11 @@ export class Game {
     let loaded = key;
     const request = this.carSwap.request(this.carView, this.scene, {
       load: () =>
-        loadModelCar(spec, fit, paint).catch((e: unknown) => {
+        loadModelCar(spec, fit, paint, (done) => {
+          if (this.carLoad !== request) return; // 그사이 다른 차를 골랐다
+          this.carPct = done * 100;
+          this.tellLoading();
+        }).catch((e: unknown) => {
           console.warn(`실사 모델을 못 불러와 기본 차로 달립니다: ${spec.id}`, e);
           if (!held) throw e;
           loaded = undefined;
@@ -731,11 +742,18 @@ export class Game {
       },
     });
     this.carLoad = request;
+    this.carPct = undefined;
     void request.then((swapped) => {
+      this.tellLoading();
       // 메뉴에서 기다렸다 바꾼 차: 구도를 새 차 치수에 맞춘다.
       if (swapped && held && this.mode === 'menu') this.setStage(false);
     });
     return held;
+  }
+
+  private tellLoading(): void {
+    const car = this.carSwap.busy;
+    this.onLoading?.(car || this.trackPreview.busy, car ? this.carPct : undefined);
   }
 
   /** 플레이어 차의 화면 모델을 지금 바로 바꾼다(같은 자리·같은 방향). key = 실사 모델의 보관 열쇠(직접 만든 차면 없음). */
@@ -1723,6 +1741,7 @@ export class Game {
       else this.setTrack(tp.swap);
     }
     this.curtain.set(tp.opacity);
+    this.tellLoading();
   }
 
   /**

@@ -17,6 +17,8 @@ import type { LaunchParams } from './launchParams';
 import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
+import { RoomLink } from './room/roomLink';
+import { watchRoom } from './room/roomPage';
 import { linkSettings } from './settingsLink';
 
 /**
@@ -270,6 +272,8 @@ export class App {
   readonly uploader: Uploader;
   /** 지금 계정 사본을 서버(원본)와 맞춘다(첫 화면 뒤 · 계정이 바뀔 때 · 레이스 결승). */
   readonly sync: RecordSync;
+  /** 친구 방 연결(한 탭에 하나 — 화면이 바뀌어도 이어져 있다). */
+  readonly room: RoomLink;
   /** 「내 기록」 맞추기를 잇는다(처음 부를 때 한 번 — recordSyncStarter). */
   private readonly startSync: () => Promise<void>;
 
@@ -288,6 +292,8 @@ export class App {
     this.account = new AccountState(storage);
     this.account.listen(window);
     const loggedIn = this.account.nickname !== undefined;
+    this.room = new RoomLink(this.api, this.account, this.save);
+    watchRoom(this.room, window, () => void this.sync.sync());
     // 품질을 낮추고 다시 열린 실행(quick): 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로 — 주소보다 먼저).
     const { direct, quick } = launchRoute(params, search, loggedIn, sessionStore());
     this.direct = direct;
@@ -301,6 +307,7 @@ export class App {
     // 그래야 한 번의 keydown이 키 기록 → 메뉴 처리(출발·계속하기·다시 시작) → Game.leaveMenu·setPaused(false)의 눌림 지우기 순서로 돈다.
     // 순서가 바뀌면 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 기록 도전 안내 카드 닫기·다시 시작으로 샌다(App.browser.slow.test.ts).
     this.game = new Game(canvas, uiRoot, launch);
+    this.game.onLoading = (on, pct) => this.room.setLoading(on, pct);
     this.writer = new DeferredWriter(() => this.game.racing);
     this.writer.listen(document, window);
     this.records = new AccountRecords(storage, this.account, this.writer, window);
@@ -368,6 +375,7 @@ export class App {
         challengeCourse: () => this.game.challengeCourse(),
         onUploaded: (fn) => uploadedCourses(this.uploader, fn),
         rival: this.game.rival,
+        room: this.room,
       },
     });
     // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 하고, 아직이면 「내 기록」 맞추기를 잇는다(다시 열린 바로 출발).

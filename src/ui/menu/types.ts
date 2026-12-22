@@ -1,3 +1,4 @@
+import type { RoomLink } from '../../app/room/roomLink';
 import type { TimeOfDay, Weather } from '../../data/conditions';
 import type { AccountState } from '../../online/account';
 import type { Api, BoardCourse, RivalQuery } from '../../online/api';
@@ -171,6 +172,11 @@ export interface MenuOnline {
     view(): RivalView | undefined;
     subscribe(fn: () => void): () => void;
   };
+  /**
+   * 친구 방 연결(App: RoomLink 그대로 — 화면이 바뀌어도 이어져 있다). 화면은 view를 그리고 subscribe · on(채팅 · 출발 등의 소식)으로 듣는다.
+   * 창이 보이는지 · 차와 트랙을 받는 중인지 · 저장된 차가 바뀐 것은 App과 RoomLink가 알아서 알린다. 없으면(시험) 방으로 가는 길이 없다.
+   */
+  readonly room?: Pick<RoomLink, 'create' | 'enter' | 'retry' | 'leave' | 'view' | 'subscribe' | 'on' | 'send' | 'setGarage'>;
 }
 
 /** 진행 중인 레이스 요약. */
