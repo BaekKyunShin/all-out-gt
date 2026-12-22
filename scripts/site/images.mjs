@@ -31,6 +31,8 @@ const JOBS = [
   { name: 'crowd-straight', src: 'docs/screenshots/landing/grid-sunset-city-crowd.jpg', widths: [960, 1600] },
   { name: 'sunset-lambo-rear', src: 'docs/screenshots/landing/sunset-city-lambo-rear-low.jpg', widths: [960, 1600] },
   { name: 'day-lambo-chase', src: 'docs/screenshots/landing/set-city-lambo-day.jpg', widths: [960, 1600] },
+  // 친구 방 초대 안내(휴대폰, site/invite.ts)의 바탕: 대기실에 혼자 선 내 차. 확정한 시안의 사진 그대로.
+  { name: 'invite', src: 'lab/plates/room-solo.jpg', widths: [1280, 1920] },
 ];
 const only = new Set(process.argv.slice(2));
 

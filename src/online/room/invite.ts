@@ -3,7 +3,8 @@
  * 앞뒤에 숫자나 하이픈이 이어지면 전화번호나 날짜의 한 토막이다.
  */
 const CODE = '(\\d{3})(?:[\\s+-]|%20)?(\\d{3})(?!-?\\d)';
-const LINK = new RegExp(`[?&]room=\\s*${CODE}`);
+/** 주소에 든 초대 코드. 랜딩이 그리기 전에도 이것으로 읽는다(site/plugin.ts가 site/index.html에 넣는다). */
+export const INVITE_LINK = new RegExp(`[?&]room=\\s*${CODE}`);
 const ANYWHERE = new RegExp(`(?<![\\d-])${CODE}`, 'g');
 
 /**
@@ -11,7 +12,7 @@ const ANYWHERE = new RegExp(`(?<![\\d-])${CODE}`, 'g');
  * 메신저가 붙인 글(「482913로 들어와」)이 앞뒤에 있어도 된다. 초대 링크가 있으면 그 코드이고, 없으면 글에 코드가 하나뿐일 때만 읽는다(어느 것인지 모르면 고르지 않는다).
  */
 export function readInvite(text: string): string | undefined {
-  const link = LINK.exec(text);
+  const link = INVITE_LINK.exec(text);
   const codes = new Set((link ? [link] : [...text.matchAll(ANYWHERE)]).map(([, a, b]) => `${a}${b}`));
   return codes.size === 1 ? [...codes][0] : undefined;
 }

@@ -4,7 +4,7 @@ import type { Connect, Plugin } from 'vite';
 import credits from '../public/assets/credits.json';
 import { type Credit, renderCredits } from './credits';
 import { latestNews, newsDate, pruneNewsTabs, renderLog, renderNews } from './news';
-import { GAME_PARAMS } from './params';
+import { fillHeadScript } from './params';
 import { trackKm } from './tracklen';
 
 /**
@@ -22,6 +22,7 @@ import { trackKm } from './tracklen';
  * - `<!--@km:트랙-->`: 트랙 카드의 길이(site/tracklen.ts, 게임 트랙 데이터로 잰다)
  * - `%BUILD_DATE%`·`%BUILD_DATE_KO%`: 마지막 커밋 날짜(구조화 데이터 · 업데이트 표시). 표시는 소식과 같은 12.12(토) 꼴
  * - `%GAME_PARAMS%`: 게임이 읽는 주소 키 목록(site/params.ts). 첫 화면 주소에 이 키가 붙어 오면 게임으로 넘긴다.
+ * - `%INVITE_LINK%`: 친구 방 초대 코드를 읽는 정규식(src/online/room/invite.ts). 휴대폰이면 게임으로 넘기지 않고 안내를 그린다(site/invite.ts)
  * - `#game-assets`: 게임 첫 화면이 받는 JS·CSS 목록(시작 버튼에 손이 가면 미리 받는다, site/prefetch.ts)
  */
 export function landingSite(): Plugin {
@@ -40,13 +41,12 @@ export function landingSite(): Plugin {
       order: 'pre',
       handler(html, ctx) {
         if (!ctx.path.startsWith('/site/')) return html;
-        return pruneNewsTabs(html)
+        return pruneNewsTabs(fillHeadScript(html))
           .replace('<!--@news-->', () => renderNews(undefined, date))
           .replace('<!--@latest-->', () => latestNews())
           .replace('<!--@log-->', () => renderLog())
           .replace('<!--@credits-->', () => renderCredits(credits as Credit[]))
           .replace(/<!--@km:([a-z]+)-->/g, (_m, id: string) => trackKm(id))
-          .replaceAll('%GAME_PARAMS%', JSON.stringify(GAME_PARAMS))
           .replaceAll('%BUILD_DATE_KO%', newsDate(date))
           .replaceAll('%BUILD_DATE%', date);
       },

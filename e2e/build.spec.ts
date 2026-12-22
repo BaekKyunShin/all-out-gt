@@ -83,7 +83,8 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   expect(share).toBe('설치 없이 PC로 즐기는 실사 레이싱');
   expect(meta('name', 'description')).toContain('PC 브라우저');
   expect(meta('property', 'og:type')).toBe('website');
-  expect(meta('property', 'og:url')).toBe('https://all-out-gt.vercel.app/');
+  // 랜딩에는 og:url이 없다: 카카오톡은 이 값이 공유한 주소와 다르면 그쪽을 읽는다. 초대 링크(/?room=482913)의 방 코드가 사라지지 않게 한다.
+  expect(meta('property', 'og:url')).toBe(file === GAME_HTML ? 'https://all-out-gt.vercel.app/' : undefined);
   expect(meta('name', 'twitter:card')).toBe('summary_large_image');
   const image = meta('property', 'og:image');
   expect(image).toMatch(/^https:\/\/all-out-gt\.vercel\.app\/.+\.jpg$/);
@@ -107,7 +108,11 @@ test(`탭·홈 화면 아이콘과 로고(${page}): HTML이 가리키는 파일�
 
 test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 받을 파일 목록·소식 목록·검색용 데이터가 HTML에 들어 있다', () => {
   expect(existsSync('dist/site/index.html')).toBe(false);
-  const html = readFileSync(LANDING_HTML, 'utf8');
+  const whole = readFileSync(LANDING_HTML, 'utf8');
+  // 친구 방 초대 안내(휴대폰 — site/invite.ts)는 틀(template)에만 있다: 랜딩에는 그리지 않고 검색 엔진도 본문으로 읽지 않는다. 아래는 랜딩만 본다.
+  const invite = /<template data-invite-page>[\s\S]*?<\/template>/.exec(whole)![0];
+  for (const u of invite.matchAll(/\/site\/invite-\d+\.webp/g)) expect(existsSync(`dist${u[0]}`), u[0]).toBe(true);
+  const html = whole.replace(invite, '');
   // 첫 화면의 주 버튼
   expect(html).toMatch(/<a class="btn btn--go[^"]*" href="\/play\/\?fullscreen=1"[^>]*data-hero-cta/);
   // 시작 버튼에 손이 가면 미리 받는 게임 파일(site/prefetch.ts). 모두 빌드에 있다.
@@ -270,6 +275,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 빌드 날짜 자리표시가 다 채워졌다.
   expect(html).not.toContain('%BUILD_DATE');
   expect(html).not.toContain('%GAME_PARAMS%');
+  expect(html).not.toContain('%INVITE_LINK%');
   expect(html).toContain('var game = ["track",');
   expect(html).not.toContain('<!--@cars-->');
   // 구조화 데이터: 올바른 JSON이고, FAQ 질문은 화면의 FAQ와 같다.
@@ -280,6 +286,9 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const shown = [...html.matchAll(/<summary>([^<]+)<\/summary><p>([^<]+)<\/p>/g)].map((m) => [m[1]!.trim(), m[2]!.trim()]);
   expect(shown.length).toBeGreaterThan(0);
   expect(faq.mainEntity!.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(shown);
+  // 친구 방: 실시간 대전이 「준비 중」이라는 옛 문구가 없고, 채팅을 저장하지 않는다고 알린다.
+  expect(shown.find(([q]) => q!.includes('친구'))?.[1]).toContain('채팅은 저장하지 않아요.');
+  expect(html).not.toMatch(/대전[^<\n]*준비 중/);
   const game = ld['@graph'].find((n) => n['@type'] === 'VideoGame') as { screenshot?: string[] } | undefined;
   expect(game).toBeTruthy();
   // 게임 화면 사진(D5안): 공개 주소의 절대 경로이고, 빌드에 그 파일이 있다.
@@ -304,6 +313,8 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   // 랜딩 FAQ와 같은 사실(계정 기록 — 2026-12-14): 기록 도전 랭킹은 열려 있고, 기록은 로그인한 계정에 남는다.
   expect(llms).toContain('기록 도전에는 랭킹이 있어요');
   expect(llms).not.toMatch(/랭킹[^\n]*준비 중/);
+  expect(llms).toMatch(/친구와 레이스[^\n]*채팅은 저장하지 않아요/);
+  expect(llms).not.toMatch(/대전[^\n]*준비 중/);
 });
 
 test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그대로 새 주소로 영구 이동한다(vercel.json)', () => {

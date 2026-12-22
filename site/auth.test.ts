@@ -18,6 +18,7 @@ import {
   sessionFromAnswer,
   signOut,
 } from './auth';
+import { fillHeadScript } from './params';
 
 /** 시험용 저장소(localStorage 꼴). */
 function memory(items: Record<string, unknown> = {}) {
@@ -248,8 +249,8 @@ describe('initAuth: html[data-auth]와 화면 세션', () => {
 describe('그리기 전 인라인 스크립트(site/index.html)도 같은 판정', () => {
   /** 머리의 인라인 스크립트를 브라우저 흉내 속에서 돌린다(html 흉내와 스크립트가 건 시계). */
   function runInline(items: Record<string, unknown>, userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)') {
-    const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-    const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!.replace('%GAME_PARAMS%', '[]');
+    const html = fillHeadScript(readFileSync(new URL('./index.html', import.meta.url), 'utf8'));
+    const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
     const root = { classList: { add() {}, remove() {} }, dataset: {} as DOMStringMap, style: {} };
     const timers: [fn: () => void, ms: number][] = [];
     runInNewContext(code, {
