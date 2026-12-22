@@ -1,9 +1,9 @@
 import type { ServerMsg } from './protocol';
 import { pickHost, seatOf } from './state';
-import type { Conn, Effect, Room, Seat } from './state';
+import type { Conn, Effect, Room, Runner, Seat } from './state';
 
 /**
- * 방 규칙의 작업대: 사건 하나를 다루는 동안 모아 두는 것과, 그것을 고치는 도구. 규칙 파일(step.ts · 1.4의 race.ts)이 같이 쓴다.
+ * 방 규칙의 작업대: 사건 하나를 다루는 동안 모아 두는 것과, 그것을 고치는 도구. 규칙 파일(step.ts · race.ts)이 같이 쓴다.
  * 가져오는 길은 step → race → turn → state 한 방향이다(여기서 규칙 파일을 가져오지 않는다).
  */
 
@@ -50,6 +50,12 @@ export function setSeat(t: Turn, id: number, change: Partial<Seat>): void {
   t.core = patch(t.core, { seats: edit(t.core.seats, (s) => s.id === id, change) });
 }
 
+/** 달리는 판의 사람을 고친다(그 판에 없으면 그대로). */
+export function setRunner(t: Turn, id: number, change: Partial<Runner>): void {
+  const { race } = t.core;
+  if (race) t.core = patch(t.core, { race: patch(race, { runners: edit(race.runners, (r) => r.id === id, change) }) });
+}
+
 export function setConn(t: Turn, cid: string, change: Partial<Conn>): void {
   t.conns = edit(t.conns, (c) => c.cid === cid, change);
 }
@@ -64,6 +70,9 @@ export function touch(t: Turn): void {
   if (t.core.phase === 'lobby' && t.now - t.core.idleSince >= IDLE_STEP_MS) t.core = { ...t.core, idleSince: t.now };
 }
 
+/** 레이스 설정 · AI · 출발은 방장이 대기실에서만 한다(달리는 판은 방 설정으로 짓는다 — RaceView). */
+export const canSetUp = ({ core }: Turn, { seat }: Who): boolean => seat.id === core.hostId && core.phase === 'lobby';
+
 /** 바뀐 방을 알린 다음에 보낸다('all' = 사건이 끝났을 때 이어진 모두). */
 export const say = (t: Turn, to: 'all' | string, msg: ServerMsg): void => void t.says.push({ x: 'send', to, msg });
 /** 소켓을 닫는다. conns에서 빼는 것은 부르는 쪽이 한다. */
@@ -71,7 +80,7 @@ export const shut = (t: Turn, cid: string, code: number): void => void t.closes.
 
 /**
  * 방장 자리를 정한다(누가 방장이어야 하는지는 pickHost). 대기실에서만 바뀐다 — 레이스 · 결과는 방이 스스로 넘기므로 방장이 필요 없다.
- * 대기실로 돌아오는 순간(Task 1.4)에도 부른다.
+ * 대기실로 돌아오는 순간에도 부른다.
  */
 export function settleHost(t: Turn): void {
   if (t.core.phase !== 'lobby') return;

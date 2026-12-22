@@ -15,6 +15,15 @@ export const IDLE_MS = 30 * 60_000;
 /** 방의 수명. */
 export const LIFE_MS = 6 * 3_600_000;
 
+/** 달리다 끊긴 사람을 기다려 주는 시간. 지나면 「끝난 사람」으로 쳐서, 나머지가 모두 끝났으면 판을 닫는다. */
+export const GONE_MS = 15_000;
+/** 마감 뒤에 늦게 닿는 보고를 기다리는 시간. */
+export const REPORT_MS = 5000;
+/** 결과를 보이는 시간. */
+export const RESULTS_MS = 8000;
+/** 아무도 들어오지 못하는 판의 상한(GO부터). */
+export const raceCapMs = (laps: number): number => Math.min(20 * 60_000, laps * 4 * 60_000);
+
 export interface CarPick { carId: string; paint: number | null; carClass: string }
 
 /** 방에 앉은 사람. 연결마다의 값(준비 · 버전)은 Conn에 있다. */
@@ -37,8 +46,13 @@ export interface Seat extends CarPick {
 /** 자리가 없어진 사람의 마지막 입장권(at = 없어진 시각). 나간 뒤 옛 입장권으로 다시 앉지 못하게 잠깐 기억한다. */
 export interface Left { id: number; iat: number; at: number }
 
-/** 달리는 판. 지금은 보이는 것과 같다 — 보이지 않을 칸이 생기면(1.4) 여기에 더한다(viewOf가 칸을 골라 싣는다). */
-export type Runner = RunnerView;
+/** 달리는 사람. 보이는 것에 셈에만 쓰는 칸을 더했다(raceView가 칸을 골라 싣는다). */
+export interface Runner extends RunnerView {
+  /** 알고 있는 달린 거리(출발선 기준 m). 「완주 못 함」끼리의 차례를 정한다. */
+  distance: number;
+  /** 이 판에서 한 번이라도 끊겼다가 다시 이었다(늦게 온 기록을 믿는다). */
+  dropped: boolean;
+}
 export interface Race extends Omit<RaceView, 'runners'> { runners: Runner[] }
 
 /** 저장소에 두는 값. 바뀔 때만 쓴다(무료 저장 한도). */
@@ -63,6 +77,7 @@ export interface RoomCore {
   lastOrder: number[];
   race: Race | null;
   results: ResultRow[] | null;
+  /** 결과를 그만 보일 시각(결과 단계에서만). 판이 끝날 시각은 적지 않고 셈한다(phaseEnd). */
   phaseEndsAt: number | null;
   /** 대기실에서 마지막으로 무언가 한 시각(1분 단위로만 적는다). 빈 방이면 비게 된 시각. */
   idleSince: number;
@@ -84,12 +99,17 @@ export interface Room { core: RoomCore; conns: Conn[] }
 /** 새 재입장 토큰. 규칙은 hash만 저장하고 token은 welcome에 실어 보내기만 한다. */
 export interface Resume { token: string; hash: string }
 
+/** 규칙이 그대로 받는 메시지. 출발만은 부르는 쪽이 난수와 예산을 붙여 start 사건으로 바꾼다. */
+export type RoomMsg = Exclude<ClientMsg, { t: 'start' }>;
+
 export type RoomEvent =
   /** 입장권으로 들어옴(서명은 부르는 쪽이 확인했다). */
   | { e: 'join'; cid: string; id: number; nick: string; iat: number; build: string; create: boolean; car: CarPick; resume: Resume }
   /** 재입장 토큰으로 다시 이음(hash = 받은 토큰의 해시). */
   | { e: 'resume'; cid: string; hash: string; build: string; resume: Resume }
-  | { e: 'msg'; cid: string; msg: ClientMsg }
+  | { e: 'msg'; cid: string; msg: RoomMsg }
+  /** 출발(seed = 이 판의 무작위 시드, barred = 하루 예산이 다해 새 레이스를 막는다). */
+  | { e: 'start'; cid: string; without: number[]; seed: number; barred: boolean }
   | { e: 'drop'; cid: string }
   /** 너무 많이 보냈다(재는 것은 부르는 쪽, 닫기와 차단은 규칙이 한다). */
   | { e: 'flood'; cid: string }
@@ -123,11 +143,33 @@ export function gridOrder(core: RoomCore): number[] {
   return [...fresh, ...core.lastOrder.filter((id) => seatOf(core, id)).reverse()];
 }
 
-/** 끊긴 자리를 치울 시각(null = 이어져 있거나, 달리던 사람이라 판이 끝날 때까지 남긴다). 포기한 사람은 더 달리지 않으니 30초다. */
+/**
+ * 끊긴 자리를 치울 시각(null = 이어져 있거나, 달리던 사람이라 판이 끝날 때까지 남긴다). 포기한 사람은 더 달리지 않으니 30초다.
+ * 결과를 보이는 8초 동안은 아무도 치우지 않는다 — 판이 끝날 때까지 기다려 준 사람이 돌아와 결과를 볼 틈을 주고, 대기실로 갈 때 함께 치운다.
+ */
 export function expiresAt(core: RoomCore, seat: Seat): number | null {
-  if (seat.lostAt === null) return null;
+  if (seat.lostAt === null || core.phase === 'results') return null;
   const running = core.phase === 'race' && core.race?.runners.some((r) => r.id === seat.id && !r.out);
   return running ? null : seat.lostAt + LOST_MS;
+}
+
+/** 그 사람 때문에 더 기다릴 시각: 끝났으면 없음(-Infinity), 달리는 중이면 끝없이(Infinity), 끊겼으면 끊긴 지 15초까지. */
+function waitsFor(core: RoomCore, { id, ms, out }: Runner): number {
+  if (ms !== null || out) return -Infinity;
+  const lostAt = seatOf(core, id)?.lostAt ?? null;
+  return lostAt === null ? Infinity : lostAt + GONE_MS;
+}
+
+/**
+ * 지금 단계가 스스로 끝날 시각(대기실이면 null). 달리는 판은 모두 끝났으면 바로, 아니면 마감 + 5초, 1등이 없으면 판의 상한이다.
+ * 마감이 정해지면 상한은 보지 않는다 — 상한 바로 앞에서 1등이 들어와도 화면에 알린 30초를 지킨다(그래도 상한에서 40초를 넘지 않는다).
+ */
+export function phaseEnd(core: RoomCore): number | null {
+  const { phase, race } = core;
+  if (phase !== 'race' || !race) return core.phaseEndsAt;
+  // 기록에는 소수가 있지만 알람은 정수 ms로만 맞춘다. 내림하면 제 시각보다 먼저 울려 헛되이 다시 맞추게 된다
+  const last = race.goAt + (race.deadlineMs === null ? raceCapMs(core.config.laps) : Math.ceil(race.deadlineMs) + REPORT_MS);
+  return Math.min(last, Math.max(...race.runners.map((r) => waitsFor(core, r))));
 }
 
 /**
@@ -152,7 +194,7 @@ export function endsAt({ core, conns }: Room): number | null {
 /** 다음에 방을 깨울 시각(알람은 하나뿐이다). 이미 지났으면 지금, 기다릴 일이 없으면 null. */
 export function nextWake(room: Room, now: number): number | null {
   if (room.core.joins === 0) return null;
-  const times = [endsAt(room), ...room.core.seats.map((s) => expiresAt(room.core, s))].filter((at) => at !== null);
+  const times = [endsAt(room), phaseEnd(room.core), ...room.core.seats.map((s) => expiresAt(room.core, s))].filter((at) => at !== null);
   return times.length > 0 ? Math.max(now, Math.min(...times)) : null;
 }
 
@@ -167,8 +209,8 @@ function seatView(s: Seat, conn: Conn | undefined): SeatView {
   return { id: s.id, nick: s.nick, carId: s.carId, paint: s.paint, carClass: s.carClass, wins: s.wins, ready, away, pct, lost: !conn, build };
 }
 
-/** 칸을 골라 싣는다(판에 비밀이나 셈에만 쓰는 칸이 생겨도 새지 않게). */
-function raceView({ goAt, seed, poseHz, runners, ai, aiClass, deadlineMs }: Race): RaceView {
+/** 모두에게 보이는 판. 셈에만 쓰는 칸은 싣지 않는다. */
+export function raceView({ goAt, seed, poseHz, runners, ai, aiClass, deadlineMs }: Race): RaceView {
   return {
     goAt, seed, poseHz, ai, aiClass, deadlineMs,
     runners: runners.map(({ id, nick, carId, paint, laps, ms, bestLapMs, out }) => ({ id, nick, carId, paint, laps, ms, bestLapMs, out })),

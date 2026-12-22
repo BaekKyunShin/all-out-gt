@@ -21,9 +21,9 @@ export type ClientMsg =
   | { t: 'ai'; add: true } | { t: 'ai'; remove: number } // 방장
   | { t: 'kick'; id: number }                      // 방장
   | { t: 'start'; without: number[] }              // 방장. 준비 안 한 사람 = without과 같아야 출발
-  | { t: 'lap'; laps: number; distance: number }
+  | { t: 'lap'; laps: number; distance: number }   // 랩을 마칠 때(마지막 랩은 finish가 알린다)
   | { t: 'finish'; ms: number; bestLapMs: number }
-  | { t: 'stop'; distance: number }                // 마감 · 포기 · 30초 넘게 밀림
+  | { t: 'stop'; distance: number }                // 마감 · 포기 · 30초 넘게 밀림 · 주행 중 새로 고침
   | { t: 'time'; c: number }
   | { t: 'leave' };
 
@@ -62,7 +62,7 @@ export interface RoomView {
   grid: number[];
   /** AI 번호. 드라이버 · 차는 브라우저가 방 코드와 번호로 똑같이 뽑는다. */
   ai: number[];
-  /** 달리는 판(대기실이면 null). 레이스 중에 들어온 사람은 여기서 「2/2랩」을 읽는다. */
+  /** 달리는 판. 결과를 보이는 동안에도 남고 대기실이면 null이다. 레이스 중에 들어온 사람은 여기서 「2/2랩」을 읽는다. */
   race: RaceView | null;
   /** 끝난 판의 결과(순위 차례, 결과 단계가 아니면 null). */
   results: ResultRow[] | null;
@@ -112,7 +112,7 @@ export interface RunnerView {
   nick: string;
   carId: string;
   paint: number | null;
-  /** 마친 랩 수(화면의 「2/2랩」은 여기에 1을 더한 것). */
+  /** 마친 랩 수(화면의 「2/2랩」은 여기에 1을 더한 것). 결승했으면 방 설정의 랩 수다. */
   laps: number;
   /** 결승 기록(아직이면 null). */
   ms: number | null;
@@ -126,7 +126,7 @@ export interface ResultRow {
   id: number;
   nick: string;
   carId: string;
-  /** 같은 기록은 같은 순위. */
+  /** 같은 기록(0.5ms 안)은 같은 순위이고 그만큼 다음 숫자를 건너뛴다(1 · 1 · 3). 「완주 못 함」에는 달린 거리 차례로 이어 매긴다. */
   rank: number;
   /** null이면 「완주 못 함」. */
   ms: number | null;

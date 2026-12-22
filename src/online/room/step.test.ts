@@ -1,86 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSE, ROOM_MAX } from './protocol';
-import type { ClientMsg, RoomConfig, RoomView, ServerMsg } from './protocol';
-import { EMPTY_MS, gridOrder, IDLE_MS, LIFE_MS, LOST_MS, newRoom, nextWake, viewOf } from './state';
-import type { Conn, Effect, Race, Room, RoomCore, RoomEvent, Seat } from './state';
-import { step } from './step';
+import type { RoomView, ServerMsg } from './protocol';
+import { bench, CAR, closes, CONFIG, conn, heard, ignored, joinOf, LEAVE, MIN, ON, raceOf, racing, roomOf, SEC, seat, sends, setTo, showing, T0, wakes } from './roomTestKit';
+import { EMPTY_MS, gridOrder, IDLE_MS, LIFE_MS, LOST_MS, newRoom, nextWake, raceCapMs, viewOf } from './state';
+import type { Conn, Effect, Room, RoomEvent } from './state';
 
-/** 친구 방 규칙: 입장 · 자리 · 준비 · 방장(출발부터 결과까지는 Task 1.4). */
-
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', carClass: null };
-const T0 = 1_800_000_000_000;
-const SEC = 1000, MIN = 60 * SEC;
-
-/** 자리에 앉은 사람 id(소켓은 `c<id>`). 들어온 순서는 번호 순. */
-const seat = (id: number, more: Partial<Seat> = {}): Seat =>
-  ({ id, nick: `p${id}`, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 100, resumeHash: `hash-${id}`, floods: 0, ...more });
-const conn = (id: number, more: Partial<Conn> = {}): Conn =>
-  ({ cid: `c${id}`, id, build: '3.1', ready: false, away: null, pct: null, visible: true, ...more });
-/** 손으로 지은 방: 첫 사람이 방장이고 모두 이어져 있다. */
-function roomOf(ids: number[], core: Partial<RoomCore> = {}, conns: Conn[] = ids.map((id) => conn(id))): Room {
-  const base = newRoom('482913', CONFIG, T0).core;
-  return { core: { ...base, hostId: ids[0] ?? 1, joins: Math.max(1, ...ids), seats: ids.map((id) => seat(id)), ...core }, conns };
-}
-/** 달리는 판(출발 자리는 넘긴 차례). */
-const raceOf = (ids: number[], more: Partial<Race> = {}): Race => ({
-  goAt: T0, seed: 9, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null,
-  runners: ids.map((id) => ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false })), ...more,
-});
-const racing = (ids: number[], runners: number[], core: Partial<RoomCore> = {}, conns?: Conn[]): Room =>
-  roomOf(ids, { phase: 'race', raceNo: 1, race: raceOf(runners), ...core }, conns);
-
-const revive = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-function freeze<T>(v: T): T {
-  if (typeof v === 'object' && v !== null) { Object.freeze(v); Object.values(v).forEach(freeze); }
-  return v;
-}
-
-/**
- * 방 하나에 사건을 차례로 넣어 보는 시험대. 사건마다 함께 본다: 입력을 바꾸지 않는다(얼려 둔다) ·
- * 결과가 JSON으로 왕복해도 같다 · 저장소에서 되살린 방으로 해도 효과까지 같다 · 이어진 소켓에만 보낸다 · room은 한 번만 ·
- * 맞춰 둔 알람이 늘 다음에 깨울 시각이다.
- */
-function bench(start: Room, at = T0) {
-  let room = freeze(start), now = at, alarm = nextWake(start, at);
-  const fire = (ev: RoomEvent): Effect[] => {
-    const got = step(room, freeze(ev), now);
-    expect(revive(got.room)).toStrictEqual(got.room);
-    expect(step(revive(room), ev, now)).toStrictEqual(got);
-    const open = got.room.conns.map((c) => c.cid);
-    const sent = got.effects.filter((x) => x.x === 'send');
-    for (const { to } of sent) expect(to === 'all' ? open.length > 0 : open.includes(to)).toBe(true);
-    expect(sent.filter((x) => x.to === 'all' && x.msg.t === 'room').length).toBeLessThanOrEqual(1);
-    if (ev.e === 'wake') alarm = null;
-    for (const x of got.effects) if (x.x === 'wake') alarm = x.at;
-    if (!got.effects.some((x) => x.x === 'end')) expect(alarm && Math.max(alarm, now)).toBe(nextWake(got.room, now));
-    room = freeze(got.room);
-    return got.effects;
-  };
-  return {
-    fire,
-    say: (id: number, msg: ClientMsg) => fire({ e: 'msg', cid: `c${id}`, msg }),
-    drop: (id: number) => fire({ e: 'drop', cid: `c${id}` }),
-    flood: (id: number, cid = `c${id}`) => fire({ e: 'flood', cid }),
-    wake: () => fire({ e: 'wake' }),
-    /** 시각을 민다(그사이 알람은 울리지 않는다). */
-    pass(ms: number) { now += ms; },
-    get room() { return room; },
-    get core() { return room.core; },
-    get now() { return now; },
-    view: () => viewOf(room),
-    seat: (id: number) => viewOf(room).seats.find((s) => s.id === id),
-  };
-}
-
-const joinOf = (id: number, more: Partial<Extract<RoomEvent, { e: 'join' }>> = {}): RoomEvent => ({
-  e: 'join', cid: `c${id}`, id, nick: `p${id}`, iat: 1000, build: '3.1', create: false,
-  car: { carId: 'car-a', paint: null, carClass: 'S' }, resume: { token: `token-${id}`, hash: `hash-${id}` }, ...more,
-});
-const closes = (fx: Effect[]) => fx.filter((x) => x.x === 'close').map((x) => [x.cid, x.code]);
-const sends = (fx: Effect[]) => fx.filter((x) => x.x === 'send').map((x) => [x.to, x.msg] as [string, ServerMsg]);
-/** 보낸 것을 `받는 곳:종류`로(알림은 종류까지). */
-const heard = (fx: Effect[]) => sends(fx).map(([to, m]) => `${to}:${m.t}${m.t === 'notice' ? `-${m.what}-${m.id}` : ''}`);
-const wakes = (fx: Effect[]) => fx.filter((x) => x.x === 'wake').map((x) => x.at);
+/** 친구 방 규칙: 입장 · 자리 · 준비 · 방장(출발부터 결과까지는 race.test.ts). */
 
 describe('모두에게 보이는 방', () => {
   it('자리마다 연결의 값(준비 · 자리 비움 · 버전)을 붙인다', () => {
@@ -107,10 +32,11 @@ describe('모두에게 보이는 방', () => {
     for (const secret of ['hash-', '777', '888', 'banned', 'left', 'iat', 'Iat', 'cid', 'floods']) expect(text).not.toContain(secret);
   });
 
-  it('달리는 판과 결과를 싣는다', () => {
+  it('달리는 판과 결과를 싣는다(셈에만 쓰는 거리 · 끊긴 적은 빼고)', () => {
     const race = raceOf([2, 1], { deadlineMs: 151_000 });
     const results = [{ id: 2, nick: 'p2', carId: 'car-a', rank: 1, ms: 121_000, bestLapMs: 60_000 }];
-    expect(viewOf(roomOf([1, 2], { phase: 'race', race })).race).toStrictEqual(race);
+    const runner = (id: number) => ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false });
+    expect(viewOf(roomOf([1, 2], { phase: 'race', race })).race).toStrictEqual({ ...race, runners: [runner(2), runner(1)] });
     expect(viewOf(roomOf([1, 2], { phase: 'results', race, results })).results).toStrictEqual(results);
   });
 });
@@ -146,9 +72,9 @@ describe('깨울 시각', () => {
     expect(nextWake(roomOf([], {}, []), T0)).toBe(T0 + EMPTY_MS);
   });
 
-  it('달리던 사람의 줄은 판이 끝날 때까지 시각이 없고, 기다리던 사람은 30초', () => {
+  it('달리던 사람의 줄은 판이 끝날 때까지 남기고(판의 상한에 깬다), 기다리던 사람은 30초', () => {
     const lost = (id: number): Room => racing([1, 2, 3], [1, 2], { seats: [1, 2, 3].map((n) => seat(n, { lostAt: n === id ? T0 : null })) }, [1, 2, 3].filter((n) => n !== id).map((n) => conn(n)));
-    expect(nextWake(lost(2), T0)).toBeNull();
+    expect(nextWake(lost(2), T0)).toBe(T0 + raceCapMs(CONFIG.laps));
     expect(nextWake(lost(3), T0)).toBe(T0 + LOST_MS);
   });
 
@@ -342,16 +268,6 @@ describe('재입장 토큰', () => {
   });
 });
 
-const ON: ClientMsg = { t: 'ready', on: true };
-const CAR: ClientMsg = { t: 'car', carId: 'car-b', paint: 0x2366c4, carClass: 'A' };
-const setTo = (more: Partial<RoomConfig>): ClientMsg => ({ t: 'config', config: { ...CONFIG, ...more } });
-/** 아무 일도 없어야 하는 메시지. */
-function ignored(b: ReturnType<typeof bench>, id: number, msg: ClientMsg): void {
-  const { room } = b;
-  expect(b.say(id, msg)).toStrictEqual([]);
-  expect(b.room).toBe(room);
-}
-
 describe('준비', () => {
   it('손님이 준비하고 취소한다: 바뀐 때마다 방을 한 번, 저장은 없다', () => {
     const b = bench(roomOf([1, 2])), { core } = b;
@@ -512,19 +428,7 @@ describe('채팅과 시각', () => {
       expect(b.room).toBe(room);
     }
   });
-
-  it('출발 · 랩 · 결승 · 멈춤은 아직 아무 일도 하지 않는다(1.4)', () => {
-    const b = bench(racing([1, 2], [1, 2]));
-    ignored(bench(roomOf([1, 2])), 1, { t: 'start', without: [2] });
-    ignored(b, 1, { t: 'lap', laps: 1, distance: 3300 });
-    ignored(b, 1, { t: 'finish', ms: 121_000, bestLapMs: 60_000 });
-    ignored(b, 2, { t: 'stop', distance: 5000 });
-  });
 });
-
-const LEAVE: ClientMsg = { t: 'leave' };
-/** 결과 단계의 방. */
-const showing = (ids: number[], core: Partial<RoomCore> = {}, conns?: Conn[]): Room => roomOf(ids, { phase: 'results', raceNo: 1, race: raceOf(ids), results: [], ...core }, conns);
 
 describe('끊김', () => {
   it('줄은 끊긴 채 남고 준비는 풀린다, 30초 뒤에 빠진다', () => {
@@ -552,14 +456,6 @@ describe('끊김', () => {
     expect(b.seat(2)).toMatchObject({ lost: false, ready: false });
   });
 
-  it('결과 화면에서도 30초', () => {
-    const b = bench(showing([1, 2]));
-    b.drop(2);
-    b.pass(LOST_MS);
-    b.wake();
-    expect(b.seat(2)).toBeUndefined();
-  });
-
   it('레이스 중에 달리던 사람은 판이 끝날 때까지 남고, 기다리던 사람은 30초 뒤에 빠진다', () => {
     const b = bench(racing([1, 2, 3], [1, 2]));
     b.drop(2);
@@ -578,7 +474,7 @@ describe('끊김', () => {
     b.pass(LOST_MS);
     b.wake();
     expect(b.seat(2)).toBeUndefined();
-    expect(b.view().race).toStrictEqual(race);
+    expect(b.core.race).toStrictEqual(race);
   });
 
   it('소켓이 모두 사라진 채 되살아난 방: 끊긴 줄 모르던 자리도 누가 돌아온 때부터 30초를 센다', () => {
@@ -906,10 +802,11 @@ describe('방 닫기', () => {
   });
 
   it('레이스와 결과 중에는 유휴도 수명도 보지 않는다', () => {
-    for (const room of [racing([1, 2], [1, 2]), showing([1, 2])]) {
+    const old = { createdAt: T0 - LIFE_MS, idleSince: T0 - IDLE_MS };
+    for (const room of [racing([1, 2], [1, 2], old), showing([1, 2], old)]) {
       const b = bench(room);
-      b.pass(LIFE_MS);
-      expect(b.wake()).toStrictEqual([]);
+      b.wake();
+      expect(b.room).toBe(room);
     }
   });
 

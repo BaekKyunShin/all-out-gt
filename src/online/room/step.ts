@@ -1,9 +1,10 @@
 import { maskChat } from './chatFilter';
 import { CLOSE, ROOM_MAX } from './protocol';
-import type { Away, ClientMsg, RoomConfig, ServerMsg } from './protocol';
+import type { Away, RoomConfig, ServerMsg } from './protocol';
+import { onFinish, onLap, onStart, onStop, passRace, stopRunner } from './race';
 import { endsAt, expiresAt, nextWake, seatOf, viewOf } from './state';
-import type { CarPick, Conn, Effect, Race, Resume, Room, RoomCore, RoomEvent, Seat } from './state';
-import { patch, say, setConn, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
+import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Seat } from './state';
+import { canSetUp, patch, say, setConn, setRunner, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
 import type { Turn, Who } from './turn';
 
 /**
@@ -26,6 +27,8 @@ export function step(room: Room, ev: RoomEvent, now: number): { room: Room; effe
   const t: Turn = { core: room.core, conns: room.conns, now, closes: [], says: [], greet: null, over: false };
   handle(t, ev);
   if (t.over) return endRoom(room);
+  // 판의 끝은 저장하는 값과 시각으로만 정해진다: 값이 바뀌었으면 여기서 보고, 시각이 되는 것은 알람이 본다
+  if (t.core !== room.core) keepTime(t);
   // 울린 알람은 이미 없어졌다
   return settle(room, t, ev.e === 'wake' ? null : nextWake(room, now));
 }
@@ -40,18 +43,23 @@ function handle(t: Turn, ev: RoomEvent): void {
   if (!who) return; // 이미 밀려나거나 닫은 소켓의 뒤늦은 사건
   switch (ev.e) {
     case 'msg': return onMsg(t, who, ev.msg);
+    case 'start':
+      markLost(t);
+      touch(t);
+      return onStart(t, who, ev);
     case 'drop': return onDrop(t, who);
     case 'flood': return onFlood(t, who);
   }
 }
 
 /** 자격이 없거나 지금 단계에 맞지 않는 메시지는 조용히 무시한다(화면이 막는 일이라 답할 말이 없다). */
-function onMsg(t: Turn, who: Who, msg: ClientMsg): void {
+function onMsg(t: Turn, who: Who, msg: RoomMsg): void {
   if (msg.t === 'time') return say(t, who.conn.cid, { t: 'time', c: msg.c, s: t.now });
   markLost(t);
   switch (msg.t) {
-    // 달리는 판의 규칙(Task 1.4)
-    case 'start': case 'lap': case 'finish': case 'stop': return;
+    case 'lap': return onLap(t, who, msg);
+    case 'finish': return onFinish(t, who, msg);
+    case 'stop': return onStop(t, who, msg);
   }
   touch(t);
   switch (msg.t) {
@@ -154,6 +162,7 @@ function plugIn(t: Turn, id: number, { cid, build, resume }: { cid: string; buil
   const conn: Conn = { cid, id, build, ready: false, away: null, pct: null, visible: true };
   t.conns = [...t.conns.filter((c) => c.id !== id), conn];
   setSeat(t, id, { lostAt: null, resumeHash: resume.hash });
+  setRunner(t, id, { dropped: true });
   t.greet = { cid, id, token: resume.token };
   touch(t);
 }
@@ -207,24 +216,26 @@ function onLeave(t: Turn, { seat }: Who): void {
 
 /** 자리를 없앤다. 달리던 사람이면 그 판에는 멈춘 사람으로 남는다. */
 function standUp(t: Turn, seat: Seat, what: 'left' | 'kicked', code: number): void {
-  const { core } = t;
   for (const c of t.conns) if (c.id === seat.id) shut(t, c.cid, code);
+  stopRunner(t, seat.id);
+  const { core } = t;
   const left = core.left.filter((l) => l.id !== seat.id && t.now - l.at < LEFT_MS);
-  t.core = {
-    ...core, race: core.race && stopRunner(core.race, seat.id),
-    seats: core.seats.filter((s) => s.id !== seat.id), left: [...left, { id: seat.id, iat: seat.lastIat, at: t.now }],
-  };
+  t.core = { ...core, seats: core.seats.filter((s) => s.id !== seat.id), left: [...left, { id: seat.id, iat: seat.lastIat, at: t.now }] };
   unplug(t, seat.id);
   say(t, 'all', { t: 'notice', what, id: seat.id, nick: seat.nick });
 }
 
-/** 결승하지 못한 채 나간 사람은 「완주 못 함」이다. */
-const stopRunner = (race: Race, id: number): Race =>
-  ({ ...race, runners: race.runners.map((r) => (r.id === id && r.ms === null ? { ...r, out: true } : r)) });
+/** 판을 지금 시각까지 넘긴다. 대기실로 돌아온 순간에는 판 때문에 미뤄 둔 자리와 방장을 정리한다. */
+function keepTime(t: Turn): void {
+  if (!passRace(t)) return;
+  clearLost(t);
+  settleHost(t);
+}
 
-/** 알람. 할 일마다 제 시각이 됐는지 다시 본다(일찍 울리거나 겹쳐 울려도 되게). */
+/** 알람. 할 일마다 제 시각이 됐는지 다시 본다(일찍 울리거나 겹쳐 울려도 되게). 방을 닫을지는 판을 넘긴 뒤에 본다(달리는 판에는 유휴와 수명이 없다). */
 function onWake(t: Turn): void {
   markLost(t);
+  keepTime(t);
   const end = endsAt(t);
   if (end !== null && t.now >= end) {
     t.over = true;
@@ -269,9 +280,6 @@ function onAway(t: Turn, { conn }: Who, what: Away, pct: number | undefined): vo
 }
 
 // ── 방장의 일 ──
-
-/** 레이스 설정과 AI는 방장이 대기실에서만 바꾼다(달리는 판은 방 설정으로 짓는다 — RaceView). */
-const canSetUp = ({ core }: Turn, { seat }: Who): boolean => seat.id === core.hostId && core.phase === 'lobby';
 
 function onConfig(t: Turn, who: Who, config: RoomConfig): void {
   const next = patch(t.core.config, config);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RoomConfig } from './protocol';
 import { newRoom } from './state';
 import type { Conn, Seat } from './state';
-import { setConn, setSeat, unreadyAll } from './turn';
+import { setConn, setRunner, setSeat, unreadyAll } from './turn';
 import type { Turn } from './turn';
 
 /** 방 규칙의 작업대 도구. 규칙은 step.test.ts. */
@@ -31,6 +31,7 @@ describe('작업대', () => {
     const t = turnOf([1, 2]), { core, conns } = t;
     setSeat(t, 2, { wins: 0, nick: 'p2' });
     setSeat(t, 9, { wins: 3 });
+    setRunner(t, 2, { out: true }); // 달리는 판이 없다
     setConn(t, 'c2', { ready: false });
     setConn(t, 'c9', { ready: true });
     unreadyAll(t);
