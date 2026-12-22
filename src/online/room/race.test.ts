@@ -285,25 +285,20 @@ describe('결승', () => {
   });
 
   /** at에 닿은 ms가 적히는 기록. */
-  const recorded = (at: number, ms: number, best: number, dropped = false) => {
-    const race = raceOf([1, 2, 3]);
-    race.runners[1]!.dropped = dropped;
-    const b = bench(racing([1, 2, 3], [], { race }));
+  const recorded = (at: number, ms: number, best: number) => {
+    const b = three();
     to(b, at);
     b.say(2, finish(ms, best));
     return [runner(b, 2).ms, runner(b, 2).bestLapMs];
   };
 
-  it('온 시각보다 2초 넘게 뒤이거나 30초 넘게 앞이면 온 시각을 쓴다', () => {
+  it('아직 오지 않은 시각(온 시각보다 2초 넘게 뒤)이면 온 시각을 쓴다', () => {
     expect(recorded(121_000, 123_000, 60_000)).toEqual([123_000, 60_000]);
     expect(recorded(121_000, 123_000.1, 60_000)).toEqual([121_000, 60_000]);
-    expect(recorded(121_000, 91_000, 45_000)).toEqual([91_000, 45_000]);
-    expect(recorded(121_000, 90_999.9, 45_000)).toEqual([121_000, 45_000]);
   });
 
-  it('끊겼다 이은 사람의 늦은 보고는 믿지만, 아직 오지 않은 시각은 믿지 않는다', () => {
-    expect(recorded(155_000, 115_000, 57_000, true)).toEqual([115_000, 57_000]);
-    expect(recorded(121_000, 200_000, 60_000, true)).toEqual([121_000, 60_000]);
+  it('보고가 아무리 늦게 닿아도 제 기록이다', () => {
+    expect(recorded(155_000, 115_000, 57_000)).toEqual([115_000, 57_000]);
   });
 
   it('최고 랩은 기록보다 길 수 없다', () => {
@@ -312,9 +307,7 @@ describe('결승', () => {
   });
 
   it('늦게 닿은 첫 결승이면 마감은 닿은 때부터 적어도 10초 뒤다', () => {
-    const race = raceOf([1, 2, 3]);
-    race.runners[1]!.dropped = true;
-    const b = bench(racing([1, 2, 3], [], { race }));
+    const b = three();
     to(b, 160_000);
     b.say(2, finish(121_000));
     expect(b.view().race).toMatchObject({ deadlineMs: 170_000, runners: [{}, { ms: 121_000 }, {}] });
@@ -334,16 +327,15 @@ describe('결승', () => {
 });
 
 describe('판 도중에 끊기거나 나감', () => {
-  it('다시 이으면(토큰이든 새 창이든) 끊긴 적이 있는 사람이 되고 이어 달린다', () => {
+  it('다시 이으면(토큰이든 새 창이든) 이어 달린다', () => {
     const comes: RoomEvent[] = [joinOf(2, { cid: 'c2' }), { e: 'resume', cid: 'c2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } }];
     for (const ev of comes) {
       const b = bench(racing([1, 2], [1, 2]));
       to(b, 60_000);
       b.drop(2);
-      expect(runner(b, 2)).toMatchObject({ dropped: false, out: false });
+      expect(runner(b, 2).out).toBe(false);
       b.pass(3000);
       b.fire(ev);
-      expect([runner(b, 1).dropped, runner(b, 2).dropped]).toEqual([false, true]);
       expect(heard(b.say(2, LAP))).toEqual(['all:room']);
     }
   });

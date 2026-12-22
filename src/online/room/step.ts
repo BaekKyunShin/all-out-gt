@@ -4,7 +4,7 @@ import type { Away, RoomConfig, ServerMsg } from './protocol';
 import { endRace, endResults, onFinish, onLap, onStart, onStop, stopRunner } from './race';
 import { expiresAt, nextWake, roomClosesAt, seatOf, vanished, viewOf } from './state';
 import type { CarPick, Conn, Effect, Resume, Room, RoomCore, RoomEvent, RoomMsg, Seat } from './state';
-import { canSetUp, patch, say, setConn, setRunner, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
+import { canSetUp, patch, say, setConn, setSeat, settleHost, shut, touch, unreadyAll, whoOf } from './turn';
 import type { Turn, Who } from './turn';
 
 /**
@@ -169,7 +169,6 @@ function plugIn(t: Turn, id: number, { cid, build, resume }: { cid: string; buil
   const conn: Conn = { cid, id, build, ready: false, away: null, pct: null, visible: true };
   t.conns = [...t.conns.filter((c) => c.id !== id), conn];
   setSeat(t, id, { lostAt: null, resumeHash: resume.hash });
-  setRunner(t, id, { dropped: true });
   t.greet = { cid, id, token: resume.token };
   touch(t);
 }

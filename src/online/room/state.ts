@@ -52,8 +52,6 @@ export interface Left { id: number; iat: number; at: number }
 export interface Runner extends RunnerView {
   /** 알고 있는 달린 거리(출발선 기준 m). 「완주 못 함」끼리의 차례를 정한다. */
   distance: number;
-  /** 이 판에서 한 번이라도 끊겼다가 다시 이었다(늦게 온 기록을 믿는다). */
-  dropped: boolean;
 }
 export interface Race extends Omit<RaceView, 'runners'> { runners: Runner[] }
 

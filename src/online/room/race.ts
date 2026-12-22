@@ -14,11 +14,8 @@ const poseHz = (runners: number): number => (runners <= 4 ? 10 : 5);
 const GRACE_MS = 30_000;
 /** 1등의 보고가 늦게 닿아도(끊겼다 이은 1등) 달리던 사람들이 바로 끝나지 않게, 닿은 때부터 이만큼은 준다. */
 const GRACE_MIN_MS = 10_000;
-/**
- * 결승 기록이 보고가 온 시각보다 이만큼까지는 뒤이거나(시계 차이) 앞이어도(전송 지연) 그대로 믿는다.
- * 앞이 긴 까닭: 결승선 앞에서 와이파이가 멎었다 풀리면 보고가 그만큼 늦게 닿는데, 브라우저는 25초까지 끊긴 것으로 치지 않는다.
- */
-const AFTER_MS = 2000, BEFORE_MS = 30_000;
+/** 결승 기록이 보고가 온 시각보다 이만큼까지는 뒤여도 그대로 믿는다(시계 차이). */
+const AFTER_MS = 2000;
 
 /** 이 안의 차이는 같은 기록이다. */
 const TIE_MS = 0.5;
@@ -38,7 +35,7 @@ export function onStart(t: Turn, who: Who, ev: Start): void {
   const { core } = t;
   const runners = gridOrder(core).filter((id) => going.some((c) => c.id === id)).map((id): Runner => {
     const { nick, carId, paint } = seatOf(core, id)!;
-    return { id, nick, carId, paint, laps: 0, ms: null, bestLapMs: null, out: false, distance: 0, dropped: false };
+    return { id, nick, carId, paint, laps: 0, ms: null, bestLapMs: null, out: false, distance: 0 };
   });
   // 등급을 정한 방이면 방장 차도 그 등급이다(아니면 위에서 거절했다)
   const race: Race = {
@@ -98,7 +95,7 @@ export function onFinish(t: Turn, { seat }: Who, msg: Msg<'finish'>): void {
   const { race, r } = on;
   const { laps } = t.core.config;
   const at = t.now - race.goAt;
-  const ms = recordOf(msg.ms, at, r.dropped);
+  const ms = recordOf(msg.ms, at);
   const deadlineMs = race.deadlineMs ?? Math.max(ms + GRACE_MS, at + GRACE_MIN_MS);
   if (ms > deadlineMs) return setRunner(t, r.id, { laps, out: true });
   t.core = patch(t.core, { race: patch(race, { deadlineMs }) });
@@ -107,11 +104,10 @@ export function onFinish(t: Turn, { seat }: Who, msg: Msg<'finish'>): void {
 }
 
 /**
- * 결승 기록은 각자의 PC가 잰 것을 믿되, 보고가 온 시각(at)과 크게 다르면 온 시각을 쓴다(설계 3-4).
- * 아직 오지 않은 시각은 누구의 것도 믿지 않는다. 너무 이른 시각은 끊겼다 이은 사람의 것만 믿는다 — 이은 뒤에야 알릴 수 있었다.
+ * 결승 기록은 각자의 PC가 잰 것을 믿되, 아직 오지 않은 시각이면 보고가 온 시각(at)을 쓴다(설계 3-4).
+ * 늦은 보고는 얼마나 늦었는지 보지 않는다: 결승선 앞에서 망이 멎으면 그만큼 늦게 닿고, 너무 늦은 것은 판이 닫혀 받지 않는다.
  */
-const recordOf = (ms: number, at: number, dropped: boolean): number =>
-  (ms > at + AFTER_MS || (!dropped && ms < at - BEFORE_MS) ? at : ms);
+const recordOf = (ms: number, at: number): number => (ms > at + AFTER_MS ? at : ms);
 
 // ── 끝 ──
 

@@ -23,7 +23,7 @@ export function roomOf(ids: number[], core: Partial<RoomCore> = {}, conns: Conn[
 /** 달리는 판(출발 자리는 넘긴 차례). */
 export const raceOf = (ids: number[], more: Partial<Race> = {}): Race => ({
   goAt: T0, seed: 9, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null,
-  runners: ids.map((id) => ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, distance: 0, dropped: false })), ...more,
+  runners: ids.map((id) => ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, distance: 0 })), ...more,
 });
 export const racing = (ids: number[], runners: number[], core: Partial<RoomCore> = {}, conns?: Conn[]): Room =>
   roomOf(ids, { phase: 'race', raceNo: 1, race: raceOf(runners), ...core }, conns);

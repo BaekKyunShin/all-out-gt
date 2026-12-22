@@ -99,7 +99,7 @@ class Wire implements BotSocket {
     });
   }
   close(): void {
-    this.ws.close();
+    this.pass(() => this.ws.close());
   }
   terminate(): void {
     this.ws.terminate();
@@ -218,6 +218,7 @@ class Player {
   /** 다음 판에서 결승할 시각(ms). */
   goal = 20 * SEC;
   private line: Wire | undefined;
+  private stalled = false;
   readonly news: RoomNews[] = [];
   /** 보낸 자세의 틱, 그리고 판의 순번마다 받은 자세의 틱(판이 시작될 때 비운다). */
   sent: number[] = [];
@@ -257,6 +258,7 @@ class Player {
     }
   }
   private open(url: string): BotSocket {
+    if (this.stalled) throw new Error('망이 멎었다');
     const line = (this.line = new Wire(url, page));
     const { send } = line;
     line.send = (data) => {
@@ -287,12 +289,17 @@ class Player {
     this.bot.online();
     await settle();
   }
+  /** 망이 멎는다: 보내고 받는 것이 밀리고 새로 잇지도 못한다. */
   stall(): void {
+    this.stalled = true;
     this.line!.stall();
   }
+  /** 망이 풀린다: 밀린 것이 먼저 닿고, 끊긴 것으로 쳤으면 그다음에 잇는다. */
   async flow(): Promise<void> {
+    this.stalled = false;
     this.line!.flow();
     await settle();
+    await this.back();
   }
 }
 
@@ -446,18 +453,23 @@ describe('끊김과 다시 잇기', () => {
     expectRelayed(fresh, boss, 12_000);
   });
 
+  // 32초면 브라우저가 스스로 끊긴 것으로 치지만, 밀린 것은 다시 잇기보다 먼저 닿는다.
   // 14.5초에 멎으면 풀렸을 때 상대는 이미 들어왔다 → 밀린 결승 보고에 판이 끝나, 그 뒤의 자세는 넘길 곳이 없다
-  it.each([[12_000, 20_000], [14_500, 15_000]])('%i ms에 망이 6초 멎었다 풀려 밀린 것이 한꺼번에 닿아도 쫓겨나지 않고 결승 기록이 남는다', async (from, relayed) => {
+  it.each([
+    [12, 6, 20_000, 2],
+    [14.5, 6, 15_000, 2],
+    [14.5, 32, 15_000, 3],
+  ])('%s초에 망이 %s초 멎었다 풀려 밀린 것이 한꺼번에 닿아도 쫓겨나지 않고 결승 기록이 남는다', async (from, stall, relayed, upgrades) => {
     const all = await gather(2);
     const [boss, slow] = all as [Player, Player];
     await go(all, [20_000, 15_000]);
-    await pass(from);
+    await pass(from * SEC);
     slow.stall();
-    await pass(6 * SEC);
+    await pass(stall * SEC);
     expect(boss.room.race!.runners.find((r) => r.id === slow.id)!.ms).toBeNull();
     await slow.flow();
     expect(board(await finish(all))).toEqual([[slow.id, 1, 15_000], [boss.id, 2, 20_000]]);
-    expect([slow.link, host.upgrades]).toEqual(['on', 2]); // 끊긴 적도 없다
+    expect([slow.link, host.upgrades]).toEqual(['on', upgrades]);
     expectRelayed(slow, boss, relayed);
   });
 });
