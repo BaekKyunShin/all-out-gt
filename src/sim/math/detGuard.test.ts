@@ -174,6 +174,17 @@ describe('시뮬레이션 결정론 지킴', () => {
   });
 });
 
+/**
+ * 시뮬레이션 밖이지만 저마다의 PC가 똑같이 내야 하는 것: 친구 방의 AI(드라이버 · 차 · 색).
+ * 화면 코드(간판의 팀 목록 → three)를 가져오므로 import는 따라가지 않고 그 파일만 본다.
+ */
+const SAME_EVERYWHERE = ['src/app/room/roomAi.ts', 'src/app/lineup.ts', 'src/data/drivers.ts'];
+
+it.each(SAME_EVERYWHERE)('모든 PC에서 같아야 하는 %s에도 엔진마다 다른 수학이 없다', (file) => {
+  const bad = forbiddenIn(readFileSync(join(ROOT, file), 'utf8'), file);
+  expect(bad, `DMath(src/sim/math/detMath.ts)로 바꾼다:\n${bad.join('\n')}`).toEqual([]);
+});
+
 describe('지킴 자체 점검', () => {
   const caught = [
     'const y = Math.sin(x);',

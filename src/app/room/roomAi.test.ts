@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { hashString } from '../../core/rng';
 import { CARS } from '../../data/cars';
 import { ROOM_RULES } from '../../online/room/version';
@@ -72,30 +72,20 @@ describe('방의 AI가 타는 차', () => {
   });
 });
 
-describe('모두의 화면에서 같게', () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it('Math의 난수와 초월 함수를 쓰지 않는다', () => {
-    const banned = (['random', 'sin', 'cos', 'tan', 'atan', 'atan2', 'pow', 'exp', 'log', 'hypot'] as const).map((name) => vi.spyOn(Math, name));
-    for (const carClass of CLASSES) crew('482913', carClass);
-    for (const spy of banned) expect(spy).not.toHaveBeenCalled();
-  });
-
-  // 배정이 바뀐 게임과 옛 게임이 한 방에서 달리면 서로 다른 AI를 본다 → 버전이 섞이면 출발을 막는 ROOM_RULES가 같이 올라가야 한다
-  it('배정이 바뀌면 ROOM_RULES를 올리고 이 값을 고친다', () => {
-    const all = hashString(CODES.flatMap((code) => CLASSES.flatMap((c) => crew(code, c).map(brief))).join());
-    expect({ rules: ROOM_RULES, all, sample: crew('482913', 'S').map(brief) }).toEqual({
-      rules: 1,
-      all: 361733968,
-      sample: [
-        'FAI bugatti-chiron-super-sport #1f7a3a',
-        'WRE ferrari-812-competizione #2aa8e0',
-        'LAS mclaren-720s #5b2a86',
-        'HAL lamborghini-aventador-svj #0b3d91',
-        'DUN mercedes-amg-gt-black-series #ff8a00',
-        'QUE lamborghini-aventador-svj #ffcc00',
-        'GRA mercedes-amg-gt-black-series #c9ced6',
-      ],
-    });
+// 배정이 바뀐 게임과 옛 게임이 한 방에서 달리면 서로 다른 AI를 본다 → 버전이 섞이면 출발을 막는 ROOM_RULES가 같이 올라가야 한다
+it('배정이 바뀌면 ROOM_RULES를 올리고 이 값을 고친다', () => {
+  const all = hashString(CODES.flatMap((code) => CLASSES.flatMap((c) => crew(code, c).map(brief))).join());
+  expect({ rules: ROOM_RULES, all, sample: crew('482913', 'S').map(brief) }).toEqual({
+    rules: 1,
+    all: 361733968,
+    sample: [
+      'FAI bugatti-chiron-super-sport #1f7a3a',
+      'WRE ferrari-812-competizione #2aa8e0',
+      'LAS mclaren-720s #5b2a86',
+      'HAL lamborghini-aventador-svj #0b3d91',
+      'DUN mercedes-amg-gt-black-series #ff8a00',
+      'QUE lamborghini-aventador-svj #ffcc00',
+      'GRA mercedes-amg-gt-black-series #c9ced6',
+    ],
   });
 });
