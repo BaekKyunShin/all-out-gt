@@ -1,14 +1,16 @@
 import { AttrSlot, ClassSlot, TextSlot, h, n1 } from './dom';
 import { TagLayout, type Tag } from './tagLayout';
-import type { RoomHudState, RoomRacer } from './types';
+import type { RoomHudState, RoomRacer, ScreenBox } from './types';
 
 /** 앞지른 사람의 이름표를 번쩍일 수 있는 동안(초). 막 앞지른 순간에는 내 차 그림에 닿아 떼어져 있기 쉬워, 붙을 때까지 기다린다. */
 const FLASH_WAIT = 1;
 
-/** 이름표에 덧붙이는 말: 바로 앞사람이면 그 사람과의 시간 차, 끊긴 사람이면 「끊김」. */
+/** 이름표에 덧붙이는 말: 바로 앞사람이면 그 사람과의 시간 차(0.0초로 보일 만큼 붙었으면 쓰지 않는다), 끊긴 사람이면 「끊김」. */
 export function tagNote(r: Pick<RoomRacer, 'gapMs' | 'state'>, ahead: boolean): string {
   if (r.state === 'lost') return '끊김';
-  return ahead && !r.state && r.gapMs !== undefined ? `${(r.gapMs / 1000).toFixed(1)}초` : '';
+  if (!ahead || r.state || r.gapMs === undefined) return '';
+  const gap = (r.gapMs / 1000).toFixed(1);
+  return gap === '0.0' ? '' : `${gap}초`;
 }
 
 interface TagView extends Tag {
@@ -27,6 +29,10 @@ interface TagView extends Tag {
  */
 export class NameTags {
   private readonly root: HTMLElement;
+  /** 폭이 100u인 빈 자: 1u가 몇 px인지 잰다. 글자 크기로 재면 브라우저의 「최소 글꼴 크기」 설정에 커진다. */
+  private readonly ruler: HTMLElement;
+  /** 순위표가 차지한 자리(px). */
+  private readonly tower: ScreenBox = { l: 0, r: 0, t: 0, b: 0 };
   private readonly sizes: ResizeObserver;
   private racers: readonly RoomRacer[] | undefined;
   private tags: TagView[] = [];
@@ -36,17 +42,22 @@ export class NameTags {
   private flashing: TagView | undefined;
   private flashLeft = 0;
 
-  constructor(parent: HTMLElement) {
+  /** tower = 이름표가 덮지 않을 판(타이밍 타워). parent 안에서의 자리를 읽는다. */
+  constructor(parent: HTMLElement, tower: HTMLElement) {
     this.root = h('div', 'hud-tags', parent);
     this.root.setAttribute('aria-hidden', 'true');
+    this.ruler = h('i', 'hud-tags__ruler', this.root);
     this.sizes = new ResizeObserver((entries) => {
       for (const { target, borderBoxSize } of entries) {
-        if (target === this.root) this.u = parseFloat(getComputedStyle(target).fontSize);
-        const tag = this.tags.find((t) => t.plate === target), [size] = borderBoxSize;
+        const [size] = borderBoxSize, tag = this.tags.find((t) => t.plate === target);
         if (tag && size) Object.assign(tag, { w: size.inlineSize, h: size.blockSize });
+        if (target === this.ruler && size) this.u = size.inlineSize / 100;
       }
+      const { offsetLeft: l, offsetTop: t, offsetWidth, offsetHeight } = tower;
+      Object.assign(this.tower, { l, t, r: l + offsetWidth, b: t + offsetHeight });
     });
-    this.sizes.observe(this.root);
+    this.sizes.observe(this.ruler);
+    this.sizes.observe(tower);
   }
 
   /** 글자(시간 차 · 끊김)를 고친다. 숫자가 읽히도록 매 프레임이 아니라 순위표와 같은 때에 부른다. */
@@ -57,7 +68,7 @@ export class NameTags {
       const r = racers[i]!, note = tagNote(r, i === ahead);
       t.note.set(note);
       t.lost.set(r.state === 'lost');
-      t.ahead.set(i === ahead && note !== '' && !r.state);
+      t.ahead.set(i === ahead && r.gapMs !== undefined && !r.state);
     });
   }
 
@@ -72,11 +83,11 @@ export class NameTags {
       // 나간 사람은 이 레이스에 없고, 내 인터넷이 끊기면 친구 차가 모두 사라진다
       t.distance = i === me || offline || r.state === 'left' ? Infinity : r.distance;
     }
-    this.layout.place(this.u, car, grid);
+    this.layout.place(this.u, car, grid, this.tower);
     for (const t of tags) {
-      const { layer, x, y, stem, z } = t;
+      const { layer, x, y, stem, shift, z } = t;
       t.on.set(layer > 0);
-      if (layer > 0) t.style.set(`--c:${t.color};--stem:${n1(stem)};z-index:${z};transform:translate(${n1(x)}px,${n1(y)}px)`);
+      if (layer > 0) t.style.set(`--c:${t.color};--stem:${n1(stem)};--shift:${n1(shift)};z-index:${z};transform:translate(${n1(x)}px,${n1(y)}px)`);
     }
     this.flashLeft -= dt;
     if (this.flashing && (this.flashing.layer > 0 || this.flashLeft <= 0)) this.flash();
@@ -108,7 +119,7 @@ export class NameTags {
     this.racers = racers;
     this.flashing = undefined;
     for (const { plate } of this.tags) this.sizes.unobserve(plate);
-    this.root.replaceChildren();
+    this.root.replaceChildren(this.ruler);
     this.tags = racers.map((r) => {
       const el = h('div', 'hud-tag', this.root);
       const plate = h('span', 'hud-tag__plate', el);
@@ -119,7 +130,7 @@ export class NameTags {
       this.sizes.observe(plate);
       return {
         plate, note, color: r.color, ahead: new ClassSlot(el, 'is-ahead'), lost: new ClassSlot(el, 'is-lost'), on: new ClassSlot(el, 'is-on'), style: new AttrSlot(el, 'style'),
-        x: 0, y: 0, distance: Infinity, forward: 0, w: 0, h: 0, layer: 0, stem: 0, z: 0,
+        x: 0, y: 0, distance: Infinity, forward: 0, w: 0, h: 0, layer: 0, stem: 0, shift: 0, z: 0,
       };
     });
     this.layout = new TagLayout(this.tags);

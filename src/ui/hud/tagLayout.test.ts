@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenBox } from './types';
-import { TAG_BACK, TAG_GAP, TAG_STEM, TagLayout, type Tag } from './tagLayout';
+import { TAG_BACK, TAG_GAP, TAG_STEM, TagLayout, tagRise, type Tag } from './tagLayout';
 
 /** 폭 100 · 높이 28px 이름표. 자리는 화면 한가운데에서 dx만큼 옆. */
-const tag = (distance: number, dx = 0, y = 400): Tag => ({ x: 900 + dx, y, distance, forward: distance, w: 100, h: 28, layer: 0, stem: 0, z: 0 });
+const tag = (distance: number, dx = 0, y = 400): Tag => ({ x: 900 + dx, y, distance, forward: distance, w: 100, h: 28, layer: 0, stem: 0, shift: 0, z: 0 });
 const layers = (tags: readonly Tag[]): number[] => tags.map((t) => t.layer);
-const box = (t: Tag): ScreenBox => ({ l: t.x - t.w / 2, r: t.x + t.w / 2, t: t.y - t.stem - t.h, b: t.y - t.stem });
+const box = (t: Tag): ScreenBox => ({ l: t.x + t.shift - t.w / 2, r: t.x + t.shift + t.w / 2, t: t.y - t.stem - t.h, b: t.y - t.stem });
 const apart = (a: ScreenBox, b: ScreenBox): number => Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b);
-const place = (tags: readonly Tag[], mine?: ScreenBox, all = false): TagLayout => {
+const place = (tags: readonly Tag[], mine?: ScreenBox, all = false, tower?: ScreenBox): TagLayout => {
   const layout = new TagLayout(tags);
-  layout.place(1, mine, all);
+  layout.place(1, mine, all, tower);
   return layout;
 };
 
@@ -24,6 +24,12 @@ describe('어느 셋에 붙이나', () => {
     const tags = [tag(121, -300), tag(Infinity), tag(NaN), tag(119, 300)];
     place(tags);
     expect(layers(tags)).toEqual([0, 0, 0, 1]);
+  });
+
+  it('붙은 것은 125m까지 둔다(120m 언저리를 오가는 차의 이름표가 깜빡이지 않게)', () => {
+    const t = tag(119), layout = place([t]);
+    const at = (d: number): number => ((t.distance = d), layout.place(1, undefined, false), t.layer);
+    expect([121, 124, 126, 121, 119].map(at)).toEqual([1, 1, 0, 0, 1]);
   });
 
   it('아주 가까워도 붙인다(기록 도전의 15m 한계가 없다)', () => {
@@ -132,6 +138,22 @@ describe('겹치면', () => {
     expect(layers(tags)).toEqual([1, 2, 2]);
   });
 
+  it('둘째 층 이름표도 경계에서 1px 흔들린다고 떼었다 붙였다 하지 않는다', () => {
+    const tags = [tag(10), tag(20, -10), tag(30, 0)], layout = place(tags);
+    // 첫째 위의 둘째 층에 서되, 둘째와는 옆으로 막 닿을 듯한 자리
+    tags[2]!.x = tags[1]!.x + 100 + TAG_GAP + TAG_BACK + 1;
+    layout.place(1, undefined, false);
+    expect(layers(tags)).toEqual([1, 2, 2]);
+    let flips = 0;
+    for (const base of [TAG_BACK, 0]) for (let n = 0, last = tags[2]!.layer; n < 120; n++) {
+      tags[2]!.x = tags[1]!.x + 100 + TAG_GAP + base + (n % 2 ? 1 : -1);
+      layout.place(1, undefined, false);
+      if (tags[2]!.layer !== last) flips++;
+      last = tags[2]!.layer;
+    }
+    expect(flips).toBeLessThanOrEqual(1);
+  });
+
   it('올라간 이름표는 8u 더 떨어져야 내려온다(경계에서 오르내리지 않게)', () => {
     const near = tag(10), far = tag(30, 100 + TAG_GAP - 1);
     const layout = place([near, far]);
@@ -186,6 +208,74 @@ describe('내 차 그림', () => {
     layout.place(2, mine, false);
     expect(t.layer).toBe(1);
     expect(t.stem).toBe(2 * TAG_STEM);
+  });
+});
+
+describe('순위표', () => {
+  /** 왼쪽 위의 판. */
+  const tower: ScreenBox = { l: 40, r: 300, t: 30, b: 400 };
+  /** 꼬리 끝이 (x, y)인 이름표 하나. */
+  const at = (x: number, y: number, all = false): Tag => {
+    const t = { ...tag(8), x, y };
+    place([t], undefined, all, tower);
+    return t;
+  };
+
+  it.each([['달릴 때', false], ['카운트다운에', true]])('%s 판이 순위표에 닿으면 옆으로 비킨다. 꼬리 끝은 차에 그대로 둔다', (_, all) => {
+    const t = at(325, 300, all);
+    expect(t.layer).toBe(1);
+    expect(box(t).l).toBeCloseTo(300 + TAG_GAP);
+    expect(t.x).toBe(325);
+  });
+
+  it.each([['달릴 때', false], ['카운트다운에', true]])('%s 꼬리가 판 밖으로 나갈 만큼 비켜야 하면 뗀다', (_, all) => {
+    expect(at(250, 300, all).layer).toBe(0);
+    expect(at(250, 430, all).layer).toBe(0); // 차는 순위표 아래여도 판이 덮는다
+  });
+
+  it('닿지 않으면 제자리다', () => {
+    expect(at(360, 300)).toMatchObject({ layer: 1, shift: 0 });
+    expect(at(250, 460)).toMatchObject({ layer: 1, shift: 0 });
+  });
+
+  it.each([['먼 것이 비켜 와도', 440, 325], ['가까운 것이 비켜 있어도', 325, 450]])('%s 서로 겹치지 않는다', (_, x, x2) => {
+    const near = { ...tag(8), x, y: 300 }, far = { ...tag(20), x: x2, y: 300 };
+    place([near, far], undefined, false, tower);
+    expect([near.layer, far.layer]).toEqual([1, 2]);
+    expect(apart(box(near), box(far))).toBeGreaterThan(TAG_GAP - 0.1);
+    for (const t of [near, far]) expect(apart(box(t), tower)).toBeGreaterThan(TAG_GAP - 0.1);
+  });
+
+  it('경계에서 깜빡이지 않는다: 뗀 뒤에는 8u, 비킨 뒤에는 위아래로 8u 더 떨어져야 돌아온다', () => {
+    const t = { ...tag(8), x: 325, y: 300 }, layout = place([t], undefined, false, tower);
+    const move = (x: number, y = 300): number => ((t.x = x), (t.y = y), layout.place(1, undefined, false, tower), t.layer);
+    // 꼬리는 판의 끝에서 8u 안쪽까지: 비킬 수 있는 것은 폭의 절반에서 8u 뺀 만큼이다
+    const edge = 300 + TAG_GAP + TAG_BACK;
+    expect([t.layer, move(edge + 1), move(edge - 1), move(edge + 1), move(edge + TAG_BACK - 1), move(edge + TAG_BACK + 1)]).toEqual([1, 1, 0, 0, 0, 1]);
+    // 순위표 바로 아래로 내려가는 차: 판이 막 벗어나도 비킨 채로 두고, 8u 더 가면 제자리로 온다
+    const free = 400 + TAG_GAP + 28 + TAG_STEM, shifted = (y: number): boolean => (move(330, y), t.shift > 0);
+    expect([free - 1, free + 1, free + TAG_BACK - 1, free + TAG_BACK + 1, free + 1, free - 1].map(shifted)).toEqual([true, true, true, false, false, true]);
+  });
+});
+
+describe('꼬리 끝의 높이', () => {
+  /** 1080p에서 지붕과 꼬리 끝 사이가 대략 몇 px로 보이나. */
+  const px = (d: number): number => (tagRise(d) / d) * 940;
+
+  it('옆에 선 차는 꼬리 끝이 지붕 안쪽까지 내려온다: 그 뒤에 있는 다른 차의 이름표로 보이지 않게', () => {
+    for (const d of [4, 5, 6.5]) expect(px(d), `${d}m`).toBeLessThan(-15);
+  });
+
+  it('바로 앞의 차부터는 지붕 위로 조금만 뜬다', () => {
+    for (let d = 11; d < 120; d++) {
+      expect(px(d), `${d}m`).toBeGreaterThanOrEqual(0);
+      expect(px(d), `${d}m`).toBeLessThan(16);
+    }
+  });
+
+  it('멀면 지붕 위 30cm다', () => {
+    expect(tagRise(25)).toBeCloseTo(0.3);
+    expect(tagRise(100)).toBeCloseTo(0.3);
   });
 });
 

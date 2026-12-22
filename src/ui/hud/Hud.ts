@@ -94,9 +94,10 @@ export class Hud {
     this.edges = new EdgeFlash(this.root);
     // 이름표도 장면 위 글자라 다른 판들보다 아래에 깐다(타워·알림·결과가 덮는다).
     this.ghostTag = new GhostTag(this.root);
-    const tags = new NameTags(this.root);
     // 왼쪽 위 타이밍 타워: 내 랩(위)과 섹터·순위표(아래)가 판 하나에 담긴다.
-    const tower = h('div', 'hud-tower hud-panel hud-frost', this.root);
+    const tower = h('div', 'hud-tower hud-panel hud-frost');
+    const tags = new NameTags(this.root, tower);
+    this.root.append(tower);
     this.lap = new LapPanel(tower);
     this.position = new PositionBadge(this.root);
     this.minimap = new Minimap(this.root);

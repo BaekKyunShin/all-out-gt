@@ -104,6 +104,50 @@ describe('내 순위가 바뀌면', () => {
     expect(flashes(myRow())).toHaveLength(1);
   });
 
+  it('순위 차례를 같은 배열에서 고쳐 써도 알아본다(RoomOrder가 그렇게 한다)', () => {
+    draw();
+    room.order.splice(0, 2, 0, 1);
+    draw();
+    expect(flashes(q('.hud-pos__flash'))).toHaveLength(1);
+    expect(tower().slice(0, 2)).toEqual(['1 나', '2 새벽질주 1.0']);
+  });
+
+  it('내 인터넷이 끊긴 동안과, 다시 이어져 밀린 순위가 한꺼번에 닿을 때는 번쩍이지 않는다', () => {
+    draw();
+    room.offline = true;
+    room.order = [0, 1, 2, 3];
+    draw();
+    draw();
+    expect(flashes(q('.hud-pos__flash'))).toHaveLength(0);
+    room.offline = false;
+    draw();
+    room.order = [1, 2, 0, 3];
+    draw();
+    expect(text(q('.hud-pos__value'))).toBe('3');
+    expect(flashes(q('.hud-pos__flash'))).toHaveLength(0);
+    expect(flashes(myRow())).toHaveLength(0);
+    // 따라잡은 뒤의 추월은 다시 알린다
+    for (let i = 0; i < 200; i++) draw();
+    room.order = [1, 0, 2, 3];
+    draw();
+    expect(flashes(q('.hud-pos__flash'))).toHaveLength(1);
+  });
+
+  it('끊겼던 친구가 앞에서 돌아오면 숫자만 바뀐다: 이름표도 배지도 번쩍이지 않는다', async () => {
+    room.order = [0, 1, 2, 3];
+    room.racers[1]!.state = 'lost';
+    await settle();
+    hud.overtake('민수_02', false);
+    room.racers[1]!.state = undefined;
+    draw();
+    room.order = [1, 0, 2, 3];
+    draw();
+    expect(text(q('.hud-pos__value'))).toBe('2');
+    expect(q('.hud-ot').hidden).toBe(false);
+    expect(flashes(q('.hud-pos__flash'))).toHaveLength(0);
+    expect(flashes(tagOf('새벽질주').querySelector<HTMLElement>('.hud-tag__plate')!).filter((a) => !(a instanceof CSSAnimation))).toHaveLength(0);
+  });
+
   it('친구가 나가서 올랐으면 숫자만 바뀌고 번쩍이지 않는다', () => {
     draw();
     room.racers[1]!.state = 'left';
@@ -170,11 +214,66 @@ describe('이름표', () => {
     expect(stem.height).toBeGreaterThan(8);
   });
 
+  it('꼬리 길이는 화면 크기(--u)를 따르고, 크기가 바뀌면 다시 잰다', async () => {
+    const stem = (): number => tagOf('달리는거북이').querySelector('.hud-tag__stem')!.getBoundingClientRect().height;
+    for (const u of [2, 0.75]) {
+      host.style.setProperty('--u', `${u}px`);
+      await settle();
+      expect(stem(), `${u}px`).toBeCloseTo(14 * u, 0);
+    }
+  });
+
+  it('새 판이면 지난 판의 이름표를, 버리면 모두를 그만 잰다', async () => {
+    const drop = vi.spyOn(ResizeObserver.prototype, 'unobserve'), stop = vi.spyOn(ResizeObserver.prototype, 'disconnect');
+    await settle();
+    const plates = all('.hud-tag__plate');
+    room = { ...room, racers: racers(['나', '새벽질주']), order: [1, 0] };
+    draw();
+    expect(drop.mock.calls.map(([el]) => el)).toEqual(plates);
+    const before = stop.mock.calls.length;
+    hud.dispose();
+    expect(stop.mock.calls.length).toBeGreaterThan(before);
+    drop.mockRestore();
+    stop.mockRestore();
+    hud = new Hud(host);
+  });
+
   it('겹친 이름표는 실제 크기로 재어 위로 쌓는다', async () => {
     Object.assign(room.racers[2]!, { tagX: 470, tagY: 295 });
     await settle();
     const [near, far] = ['새벽질주', '민수_02'].map((n) => tagOf(n).querySelector('.hud-tag__plate')!.getBoundingClientRect());
     expect(far!.bottom).toBeLessThan(near!.top);
+  });
+
+  it('바로 앞사람과 0.0초면 이름만. 크기는 그대로라 0.1초를 오갈 때 커졌다 작아졌다 하지 않는다', async () => {
+    room.racers[1]!.gapMs = 20;
+    await settle();
+    const tag = tagOf('새벽질주'), name = tag.querySelector('.hud-tag__name')!.getBoundingClientRect(), plate = tag.querySelector('.hud-tag__plate')!.getBoundingClientRect();
+    expect(text(tag.querySelector('.hud-tag__gap'))).toBe('');
+    expect(tag.classList.contains('is-ahead')).toBe(true);
+    expect(plate.right - name.right).toBeLessThan(name.left - plate.left + 1); // 빈 칸이 자리를 차지하지 않는다
+    expect(tower()[0]).toBe('1 새벽질주 0.0');
+  });
+
+  it('순위표를 덮지 않는다: 닿으면 옆으로 비키고, 순위표 자리의 차에는 붙이지 않는다', async () => {
+    const box = q('.hud-tower');
+    draw();
+    const { right, bottom } = box.getBoundingClientRect(), { left, top } = host.getBoundingClientRect();
+    Object.assign(room.racers[1]!, { tagX: right - left + 24, tagY: bottom - top - 20 });
+    Object.assign(room.racers[2]!, { tagX: right - left - 100, tagY: bottom - top - 20 });
+    await settle();
+    expect(tagsOn()).toEqual(['새벽질주', '달리는거북이']);
+    const tag = tagOf('새벽질주'), plate = tag.querySelector('.hud-tag__plate')!.getBoundingClientRect(), stem = tag.querySelector('.hud-tag__stem')!.getBoundingClientRect();
+    expect(plate.left).toBeGreaterThan(right);
+    expect((stem.left + stem.right) / 2).toBeCloseTo(right + 24, 0);
+    expect(plate.left).toBeLessThan(stem.left);
+    // 줄이 늘어 판이 길어지면 다시 잰다
+    Object.assign(room.racers[1]!, { tagX: 100, tagY: bottom - top + 100 });
+    draw();
+    expect(tagsOn()).toContain('새벽질주');
+    box.style.height = `${bottom - top + 120}px`;
+    await settle();
+    expect(tagsOn()).toEqual(['달리는거북이']);
   });
 
   it('제쳐서 내 뒤로 간 사람의 이름표는 뗀다', async () => {
@@ -218,6 +317,16 @@ describe('잇단 추월', () => {
     expect(q('.hud-ot').classList.contains('is-slip')).toBe(false);
     // 다시 미끄러져 들어오지 않는다
     expect(getComputedStyle(q('.hud-ot')).opacity).toBe('1');
+  });
+
+  it('추월당하면 다시 1부터 센다', () => {
+    room.order = [0, 1, 2, 3];
+    draw();
+    hud.overtake('민수_02', false);
+    room.order = [1, 0, 2, 3];
+    draw();
+    hud.overtake('새벽질주', false);
+    expect(text(q('.hud-ot__tag'))).toBe('OVERTAKE');
   });
 
   it('혼자 하는 레이스에서는 모으지 않는다', () => {

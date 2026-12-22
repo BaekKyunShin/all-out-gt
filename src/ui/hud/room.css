@@ -33,8 +33,11 @@
 .hud-tags {
   position: absolute;
   inset: 0;
-  /* 1em = 1u(NameTags가 이 값을 읽는다) */
-  font-size: calc(1 * var(--u));
+}
+
+.hud-tags__ruler {
+  position: absolute;
+  width: calc(100 * var(--u));
 }
 
 /* 떼어 둔 이름표도 크기는 재어 둔다(display로 숨기지 않는다). */
@@ -68,7 +71,7 @@
   line-height: 1;
   white-space: nowrap;
   color: var(--paper);
-  transform: translate(-50%, calc(var(--stem, 0) * -1px));
+  transform: translate(calc(-50% + var(--shift, 0) * 1px), calc(var(--stem, 0) * -1px));
 }
 
 .hud-tag.is-on > * {
@@ -94,7 +97,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hud-tag:not(.is-ahead, .is-lost) .hud-tag__gap {
+.hud-tag:not(.is-ahead, .is-lost) .hud-tag__gap,
+.hud-tag__gap:empty {
   display: none;
 }
 

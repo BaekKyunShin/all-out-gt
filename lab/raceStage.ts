@@ -17,6 +17,7 @@ import type { Track } from '../src/sim/track/track';
 import { calibrate } from '../src/sim/vehicle/calibrate';
 import { FULL_ASSISTS, emptyInput, type CarSpec, type DriverInput } from '../src/sim/vehicle/types';
 import { Vehicle } from '../src/sim/vehicle/vehicle';
+import { tagRise } from '../src/ui/hud/tagLayout';
 import type { Racer } from './roomRacers';
 
 /**
@@ -308,7 +309,7 @@ export class RaceStage {
     const look = g.camera.getWorldDirection(this.look);
     for (const { runner, pose, body, spec: { dims }, distance } of this.rivals.cars) {
       if (!body.root?.visible) continue;
-      const h = dims.height + 0.3;
+      const h = dims.height + tagRise(distance);
       const p = this.p.set(pose.x + pose.nx * h, pose.y + pose.ny * h, pose.z + pose.nz * h);
       p.project(g.camera);
       const f = (pose.x - car.position.x) * look.x + (pose.z - car.position.z) * look.z;
