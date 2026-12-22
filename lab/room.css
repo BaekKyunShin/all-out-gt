@@ -187,9 +187,10 @@
   font-weight: 600;
   color: rgba(var(--paper-rgb), 0.88);
 }
+/* 이 화면의 강조색은 「준비 완료」 초록 하나다(사용자 2026-12-22) — 몇 명이 준비했는지 색만 훑어도 안다. */
 .rm-seat__state.is-ready {
   font-weight: 700;
-  color: var(--paper);
+  color: var(--gain);
 }
 .rm-seat__state.is-racing {
   align-items: baseline;
@@ -500,7 +501,7 @@
   color: rgba(var(--paper-rgb), 0.9);
 }
 .rm-chat__nick {
-  margin-right: calc(10 * var(--u));
+  margin-right: calc(18 * var(--u));
   font-weight: 700;
   color: var(--paper);
 }
@@ -573,6 +574,7 @@
   translate: -50% 0;
 }
 .rm-tag .rm-check {
+  color: var(--gain);
   filter: drop-shadow(0 1px 2px rgba(var(--ink-rgb), 0.9));
 }
 
