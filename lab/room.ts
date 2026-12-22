@@ -498,12 +498,7 @@ function show(name: string, opts: ShowOptions = {}): void {
   });
 
   const people = seats.filter((s) => s.state !== 'ai').length;
-  if (alone) {
-    // 혼자: 코드가 가장 크다(말로 불러 줄 것). 초대 링크 복사는 아래 주 행동 버튼.
-    const invite = h('div', 'rm-invite k-enter', body);
-    if (st.waiting) h('p', 'rm-waiting', invite, '친구를 기다리는 중');
-    codeTag(invite, 'rm-code--big');
-  } else if (!st.offline) {
+  if (!alone && !st.offline) {
     if (people < 8) {
       const { row, btn } = addRow(body, '초대 링크 복사', act('invite'));
       row.classList.add('k-enter');
@@ -560,6 +555,12 @@ function show(name: string, opts: ShowOptions = {}): void {
   if (!st.offline) {
     if (!st.mustSwap) targets.car = button(actions, '차 바꾸기', act('car'));
     if (host) targets.setup = button(actions, '레이스 설정', act('setup'));
+  }
+  if (alone) {
+    // 혼자: 주 행동이 「초대 링크 복사」이고, 말로 불러 줄 코드는 그 아래 한 줄(사용자 2026-12-22 — 코드가 가장 크면 무엇을 누를지 망설인다).
+    const invite = h('div', 'rm-invite k-enter', body);
+    codeTag(invite, 'rm-code--alone');
+    if (st.waiting) h('p', 'rm-waiting', invite, '친구를 기다리는 중');
   }
 
   const typing = st.typing !== undefined;

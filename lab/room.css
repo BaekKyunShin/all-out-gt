@@ -355,7 +355,7 @@
 .rm-add__hint span {
   display: block;
 }
-/* 코드: 사람이 있을 때는 조용하게(이미 들어와 있다). 혼자일 때만 크다. */
+/* 코드: 사람이 있을 때는 조용하게(이미 들어와 있다). 혼자일 때는 불러 주기 좋게 조금 크다. */
 .rm-code {
   display: inline-flex;
   align-items: baseline;
@@ -374,28 +374,26 @@
   color: var(--mute);
 }
 .rm-invite {
-  position: relative;
-  padding: calc(44 * var(--u)) calc(18 * var(--u)) calc(4 * var(--u));
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: calc(20 * var(--u)) calc(18 * var(--u)) 0;
 }
-/* 자리를 미리 비워 두어, 나타나도 코드와 버튼이 움직이지 않는다. */
 .rm-waiting {
-  position: absolute;
-  top: calc(12 * var(--u));
   margin: 0;
   font-size: var(--fs-16);
   font-weight: 500;
-  line-height: 1.4;
   color: var(--mute);
 }
-.rm-code--big {
-  gap: calc(18 * var(--u));
+.rm-code--alone {
+  gap: calc(14 * var(--u));
 }
-.rm-code--big .rm-code__k {
+.rm-code--alone .rm-code__k {
   font-size: var(--fs-16);
 }
-.rm-code--big .rm-code__v {
-  font-size: var(--fs-64);
-  line-height: 1;
+.rm-code--alone .rm-code__v {
+  font-size: var(--fs-40);
+  line-height: 1.2;
   color: var(--paper);
 }
 

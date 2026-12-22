@@ -17,7 +17,7 @@
   width: max(176px, calc(240 * var(--u)));
 }
 
-/* ── 초대 코드: 이름표 + 여섯 칸(세 자리씩). 칸은 밑줄만 — 대기실의 큰 코드(.rm-code--big)와 같은 글자다 ── */
+/* ── 초대 코드: 이름표 + 여섯 칸(세 자리씩). 칸은 밑줄만 — 대기실의 코드(.rm-code)와 같은 글자다 ── */
 .re-code {
   display: flex;
   align-items: flex-end;
