@@ -945,6 +945,10 @@ describe('메뉴 배경 좌표·보조', () => {
     expect(stageRivalsAfter('account', false)).toBe(false);
   });
 
+  it('친구 방의 두 화면은 메인의 구도를 빌린다(대기실의 출발 자리 장면은 따로 만든다)', () => {
+    for (const s of ['friends', 'room']) expect(stageFor(s), s).toBe('main');
+  });
+
   it('기록 도전 설정·랭킹 배경에는 상대 차를 세우지 않는다(혼자 달리는 모드 — 상대와 겨루는 줄로 읽히지 않게)', () => {
     expect(stageShowsRivals('challenge')).toBe(false);
     expect(stageShowsRivals('leaderboard')).toBe(false);

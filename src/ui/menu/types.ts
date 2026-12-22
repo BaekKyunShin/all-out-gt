@@ -1,4 +1,3 @@
-import type { RoomLink } from '../../app/room/roomLink';
 import type { TimeOfDay, Weather } from '../../data/conditions';
 import type { AccountState } from '../../online/account';
 import type { Api, BoardCourse, RivalQuery } from '../../online/api';
@@ -10,6 +9,7 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import type { FocusScope } from '../kit/focus';
 import type { Prompt } from '../kit/promptBar';
 import type { AccountIntent } from '../online/accountModel';
+import type { MenuRoom } from '../online/menuRoom';
 
 export type { AccountIntent } from '../online/accountModel';
 
@@ -26,7 +26,9 @@ export type MenuScreen =
   | 'results'
   | 'quality'
   | 'account'
-  | 'leaderboard';
+  | 'leaderboard'
+  | 'friends'
+  | 'room';
 
 /** 달리는 종류: 레이스, 또는 기록 도전(혼자 한 바퀴 — 내 최고 기록과 대결). */
 export type RaceKind = 'race' | 'challenge';
@@ -172,11 +174,8 @@ export interface MenuOnline {
     view(): RivalView | undefined;
     subscribe(fn: () => void): () => void;
   };
-  /**
-   * 친구 방 연결(App: RoomLink 그대로 — 화면이 바뀌어도 이어져 있다). 화면은 view를 그리고 subscribe · on(채팅 · 출발 등의 소식)으로 듣는다.
-   * 창이 보이는지 · 차와 트랙을 받는 중인지 · 저장된 차가 바뀐 것은 App과 RoomLink가 알아서 알린다. 없으면(시험) 방으로 가는 길이 없다.
-   */
-  readonly room?: Pick<RoomLink, 'create' | 'enter' | 'retry' | 'leave' | 'view' | 'subscribe' | 'on' | 'send' | 'setGarage'>;
+  /** 친구 방 연결(화면이 바뀌어도 이어져 있다). 없으면(시험) 방으로 가는 길이 없다. */
+  readonly room?: MenuRoom;
 }
 
 /** 진행 중인 레이스 요약. */
@@ -214,7 +213,7 @@ export interface MenuContext {
    * 계정 화면을 연다(go와 같이 이력에 남아 닫으면 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
    * login = 로그인(이 기기에서 로그인한 적이 없으면 계정 만들기 탭), delete = 계정 지우기(로그인했을 때만).
    * 온라인 기록판이 없으면(on.online 없음) 또는 로그인 전의 delete면 아무 일도 하지 않는다.
-   * 로그인 문(손님이 기록 도전·기록·랭킹을 열려 함)은 메뉴가 스스로 연다 — then이 있는 의도.
+   * 로그인 문(손님이 기록 도전·기록·랭킹·친구 방을 열려 함)은 메뉴가 스스로 연다 — then이 있는 의도.
    */
   openAccount(intent: AccountIntent): void;
   /** 계정 화면이 열린 까닭(마지막 openAccount · 로그인 문). 계정 화면만 읽는다. */

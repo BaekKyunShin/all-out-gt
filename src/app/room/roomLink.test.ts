@@ -7,7 +7,7 @@ import { readHello } from '../../online/room/hello';
 import { CLOSE } from '../../online/room/protocol';
 import type { RoomView, SeatView } from '../../online/room/protocol';
 import { ROOM_BUILD } from '../../online/room/version';
-import type { RoomEntryAnswer, RoomRequest } from '../../online/types';
+import type { RoomAnswer, RoomEntryAnswer, RoomRequest } from '../../online/types';
 import { FakeWindow, MemStorage } from '../../save/storageTestKit';
 import { SaveStore } from '../../save/store';
 import { RoomLink, type RoomLinkView } from './roomLink';
@@ -20,7 +20,7 @@ const RX7 = { carId: 'mazda-rx7', paint: null, carClass: 'B' };
 const CODE = '482913', CODE_B = '000123';
 
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
-  ({ id, nick: `p${id}`, ...SVJ, wins: 0, ready: false, away: null, pct: null, lost: false, build: ROOM_BUILD, ...more });
+  ({ id, slot: id - 1, nick: `p${id}`, ...SVJ, wins: 0, ready: false, away: null, pct: null, lost: false, build: ROOM_BUILD, ...more });
 const roomOf = (code: string, mine: Partial<SeatView> = {}): RoomView => ({
   code, hostId: 3, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
   seats: [seat(3), seat(ME.id, mine)], grid: [3, ME.id], ai: [], race: null, results: null,
@@ -34,9 +34,14 @@ function bench({ loggedIn = true } = {}) {
   if (loggedIn) account.set(ME);
   const save = new SaveStore(null);
   const asked: { want: RoomRequest; id: number; answer(got: ApiResult<RoomEntryAnswer>): Promise<void> }[] = [];
+  const looked: { code: string; answer(got: ApiResult<RoomAnswer>): Promise<void> }[] = [];
   const sockets: FakeSocket[] = [];
   const link = new RoomLink(
     {
+      room: (code) =>
+        new Promise((done) => {
+          looked.push({ code, answer: (got) => (done(got), settle()) });
+        }),
       enterRoom: (want, id) =>
         new Promise((done) => {
           asked.push({ want, id, answer: (got) => (done(got), settle()) });
@@ -55,7 +60,7 @@ function bench({ loggedIn = true } = {}) {
   link.subscribe((view) => seen.push(view));
 
   const b = {
-    link, account, save, clock, asked, sockets, seen,
+    link, account, save, clock, asked, looked, sockets, seen,
     get socket(): FakeSocket { return sockets.at(-1)!; },
     /** 이어져 있으면 'on', 끝났으면 그 까닭, 방이 없으면 null. */
     get at() {
@@ -373,18 +378,107 @@ describe('끝난 까닭', () => {
   });
 });
 
-describe('로그인', () => {
-  it('로그인 전이면 서버에 묻지 않고 까닭을 남긴다. 로그인한 뒤 다시 하면 그 방으로 간다', () => {
+describe('채팅', () => {
+  const say = (b: ReturnType<typeof bench>, text: string): void => b.socket.say({ t: 'chat', id: 3, nick: 'p3', text });
+  const texts = (b: ReturnType<typeof bench>): string[] => b.link.chat().map((line) => line.text);
+
+  it('듣는 화면이 없어도 쌓이고, 화면이 소식을 들을 때는 이미 들어 있다', async () => {
+    const b = bench();
+    await b.stand();
+    say(b, 'ㄱㄱ');
+    expect(b.link.chat()).toMatchObject([{ nick: 'p3', text: 'ㄱㄱ' }]);
+    const heard: string[][] = [];
+    b.link.on(() => heard.push(texts(b)));
+    say(b, '준비!');
+    expect(heard).toEqual([['ㄱㄱ', '준비!']]);
+  });
+
+  it('같은 방에 다시 들어가면(여기서 계속) 이어지고, 나갔거나 다른 방이면 빈 목록부터', async () => {
+    const b = bench();
+    await b.stand();
+    say(b, 'ㄱㄱ');
+    b.socket.shut(CLOSE.replaced);
+    expect(texts(b)).toEqual(['ㄱㄱ']);
+    b.link.retry();
+    await b.ticket();
+    b.welcome();
+    say(b, '왔다');
+    expect(texts(b)).toEqual(['ㄱㄱ', '왔다']);
+    b.link.enter(CODE_B);
+    expect(texts(b)).toEqual([]);
+    await b.ticket(CODE_B);
+    b.welcome(CODE_B);
+    say(b, '안녕');
+    b.link.leave();
+    expect(texts(b)).toEqual([]);
+  });
+});
+
+describe('로그인 전 — 초대받은 방이 있는지만 먼저 확인한다', () => {
+  const FOUND = { ok: true, value: { room: { host: '민수_02' } } } as const, NONE = { ok: true, value: {} } as const;
+
+  it('있으면 방 주인의 닉네임과 함께 로그인을 기다린다. 로그인한 뒤 다시 하면 그 방으로 간다', async () => {
     const b = bench({ loggedIn: false });
     b.link.enter(CODE);
-    expect(b.link.view()).toStrictEqual({ code: CODE, link: { at: 'off', why: 'login' }, you: null, room: null });
-    expect(b.asked).toHaveLength(0);
+    expect(b.at).toBe('entering');
+    expect(b.looked.map((l) => l.code)).toEqual([CODE]);
+    await b.looked[0]!.answer(FOUND);
+    expect(b.link.view()).toStrictEqual({ code: CODE, link: { at: 'off', why: 'login' }, you: null, room: null, host: '민수_02' });
     b.account.set(ME);
     expect(b.at).toBe('login');
     b.link.retry();
+    expect(b.link.view()).toStrictEqual({ code: CODE, link: { at: 'entering' }, you: null, room: null });
     expect(b.asked).toMatchObject([{ want: { code: CODE }, id: ME.id }]);
   });
 
+  it('없으면 로그인하기 전에 없는 방이라고 알린다', async () => {
+    const b = bench({ loggedIn: false });
+    b.link.enter(CODE);
+    await b.looked[0]!.answer(NONE);
+    expect(b.link.view()).toStrictEqual({ code: CODE, link: { at: 'off', why: 'missing' }, you: null, room: null });
+  });
+
+  it('물어보지 못했으면 있는 것으로 치고 로그인부터 한다', async () => {
+    const b = bench({ loggedIn: false });
+    b.link.enter(CODE);
+    await b.looked[0]!.answer({ ok: false, error: 'offline' });
+    expect(b.link.view()).toStrictEqual({ code: CODE, link: { at: 'off', why: 'login' }, you: null, room: null });
+  });
+
+  it('새 방은 물을 것이 없다', () => {
+    const b = bench({ loggedIn: false });
+    b.link.create();
+    expect(b.at).toBe('login');
+    expect(b.looked).toHaveLength(0);
+  });
+
+  it('묻는 사이에 로그인하면(다른 탭) 바로 들어갈 수 있고, 늦게 온 답은 버린다', async () => {
+    const b = bench({ loggedIn: false });
+    b.link.enter(CODE);
+    b.otherTab(ME);
+    expect(b.at).toBe('login');
+    b.link.retry();
+    await b.looked[0]!.answer(NONE);
+    expect(b.at).toBe('entering');
+    await b.ticket();
+    b.welcome();
+    expect(b.at).toBe('on');
+  });
+
+  it('묻는 사이에 나갔거나 다른 코드를 물었으면 늦게 온 답은 버린다', async () => {
+    const b = bench({ loggedIn: false });
+    b.link.enter(CODE);
+    b.link.leave();
+    await b.looked[0]!.answer(NONE);
+    expect(b.link.view()).toBeNull();
+    b.link.enter(CODE);
+    b.link.enter(CODE_B);
+    await b.looked[1]!.answer(NONE);
+    expect(b.link.view()).toMatchObject({ code: CODE_B, link: { at: 'entering' } });
+  });
+});
+
+describe('로그인', () => {
   it.each([
     ['이 창에서 로그아웃', (b: ReturnType<typeof bench>) => b.account.clear(), 'login'],
     ['다른 탭에서 로그아웃', (b: ReturnType<typeof bench>) => b.otherTab(null), 'login'],

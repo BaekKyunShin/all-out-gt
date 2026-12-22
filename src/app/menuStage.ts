@@ -18,8 +18,8 @@ export function isStageScreen(screen: string): screen is StageScreen {
   return (STAGE_SCREENS as readonly string[]).includes(screen);
 }
 
-/** 다른 화면의 구도를 빌려 쓰는 화면: 기록 도전 설정은 레이스 설정과 같은 틀(왼쪽 단·시간대·날씨 실시간 배경)이다. */
-const BORROWED: Readonly<Record<string, StageScreen>> = { challenge: 'setup' };
+/** 다른 화면의 구도를 빌려 쓰는 화면: 기록 도전 설정은 레이스 설정과 같은 틀(왼쪽 단·시간대·날씨 실시간 배경)이다. 친구 방은 출발 자리 장면(Task 2.10)이 생길 때까지 메인. */
+const BORROWED: Readonly<Record<string, StageScreen>> = { challenge: 'setup', friends: 'main', room: 'main' };
 
 /** 그 메뉴 화면의 배경 구도. 구도가 없는 화면(일시정지·결과·품질 안내)이면 null — 카메라는 그대로 둔다. */
 export function stageFor(screen: string): StageScreen | null {

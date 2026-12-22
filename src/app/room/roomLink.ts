@@ -4,21 +4,17 @@ import { trackById, TRACKS } from '../../data/tracks';
 import type { AccountState } from '../../online/account';
 import type { Api } from '../../online/api';
 import { RoomClient } from '../../online/room/client';
-import type { LinkState, RoomClientDeps, RoomEnd, RoomNews, RoomSay, RoomState } from '../../online/room/client';
+import type { RoomClientDeps, RoomNews, RoomSay } from '../../online/room/client';
 import { call, listen, tell } from '../../online/room/listeners';
 import type { Away, RoomConfig } from '../../online/room/protocol';
 import type { CarPick } from '../../online/room/state';
 import { ROOM_BUILD } from '../../online/room/version';
 import type { RoomRequest } from '../../online/types';
 import type { SaveData, SaveStore } from '../../save/store';
+import type { MenuRoom, RoomLinkView } from '../../ui/online/menuRoom';
+import { hearChat, type ChatLine } from '../../ui/online/roomChat';
 
-/** 화면이 보는 방 연결. link가 off면 끝난 것이고 why가 까닭이다(문구는 화면이 고른다). 끝날 때 보던 방은 room에 남는다. */
-export interface RoomLinkView extends RoomState {
-  /** 나가면 모습이 null이 되므로 까닭에 left는 없다. */
-  link: Exclude<LinkState, { at: 'off' }> | { at: 'off'; why: Exclude<RoomEnd, 'left'>; retryAfterSec?: number };
-  /** 방의 코드. 새 방이면 들어가고 나서 안다(그 전에는 null). */
-  code: string | null;
-}
+export type { RoomLinkView } from '../../ui/online/menuRoom';
 
 /** 브라우저에서 받아 쓰는 것(시험은 가짜로 바꾼다). */
 export type RoomIo = Pick<RoomClientDeps, 'open' | 'now' | 'later' | 'random'>;
@@ -39,10 +35,10 @@ const LAPS = 2;
 /**
  * 게임이 쥐는 방 연결 하나(App에 산다 — 화면이 바뀌어도 끊기지 않는다). 방에 들어갈 때마다 RoomClient를 새로 만들고, 로그인 · 저장된 차 · 자리 비움을
  * 지금 방에 잇는다. 끊김과 다시 잇기는 RoomClient의 일이다.
- * 앞의 방은 언제나 leave로 버리므로(그 뒤로 아무것도 알리지 않는다) 늦게 온 답이 뒤의 방을 덮지 않는다.
+ * 화면이 쓰는 것의 설명은 MenuRoom에 있다. 앞의 방은 언제나 leave로 버리므로(그 뒤로 아무것도 알리지 않는다) 늦게 온 답이 뒤의 방을 덮지 않는다.
  */
-export class RoomLink {
-  private readonly api: Pick<Api, 'enterRoom'>;
+export class RoomLink implements MenuRoom {
+  private readonly api: Pick<Api, 'enterRoom' | 'room'>;
   private readonly account: Pick<AccountState, 'id' | 'stamp' | 'clearIf' | 'subscribe'>;
   private readonly save: Pick<SaveStore, 'data' | 'subscribe'>;
   private readonly io: RoomIo;
@@ -50,6 +46,7 @@ export class RoomLink {
   private room: RoomClient | null = null;
   /** 지금 방에 들어간 계정. */
   private id: number | undefined;
+  private lines: readonly ChatLine[] = [];
   private readonly watchers = new Set<(view: RoomLinkView | null) => void>();
   private readonly hearers = new Set<(news: RoomNews) => void>();
 
@@ -72,19 +69,16 @@ export class RoomLink {
 
   // ── 들어가기 · 나가기 ──
 
-  /** 방을 만들어 들어간다. 만드는 중에 다시 눌러도 방은 하나다. */
   create(): void {
     if (this.current?.code === null) this.retry();
     else this.start({ create: true });
   }
 
-  /** 그 코드의 방에 들어간다(다른 방에 있었으면 나온다). 이미 그 방이면 그대로 있고, 끊겼거나 끝났으면 다시 해 본다. */
   enter(code: string): void {
     if (this.current?.code === code) this.retry();
     else this.start({ code });
   }
 
-  /** 다시 해 본다: 끊겼으면 바로 잇고(다시 연결), 끝났으면 그 방에 새로 들어간다(여기서 계속 · 다시 들어가기). 이어져 있거나 들어가는 중이면 그대로다. */
   retry(): void {
     if (!this.current) return;
     const { link, code } = this.current;
@@ -94,9 +88,9 @@ export class RoomLink {
     } else if (link.at === 'off') this.start(code === null ? { create: true } : { code });
   }
 
-  /** 나간다. 끝난 까닭도 비운다. */
   leave(): void {
     this.drop();
+    this.lines = [];
     this.show(null);
   }
 
@@ -104,19 +98,36 @@ export class RoomLink {
     this.drop();
     const { id } = this.account;
     const code = 'code' in want ? want.code : null;
+    if (code !== this.current?.code) this.lines = [];
     const view: RoomLinkView = { code, link: { at: 'entering' }, you: null, room: null };
-    if (id === undefined) return this.show({ ...view, link: { at: 'off', why: 'login' } });
-    const { last } = this.save.data;
     this.id = id;
+    if (id === undefined) return void this.look(view);
+    const { last } = this.save.data;
     this.car = carOf(last);
     this.told = { what: null };
     const room = new RoomClient({ ...this.io, want, build: ROOM_BUILD, car: this.car, config: configOf(last), enter: (to) => this.ticket(to, id) });
     this.room = room;
     room.subscribe((state) => this.show({ ...state, code: state.room?.code ?? code } as RoomLinkView)); // left는 오지 않는다: leave 뒤로는 알리지 않는다
-    room.on((news) => tell(this.hearers, news));
+    room.on((news) => {
+      const now = this.current;
+      if (now?.room && now.you !== null) this.lines = hearChat(this.lines, news, now.room, now.you);
+      tell(this.hearers, news);
+    });
     this.tellAway();
     if (!this.visible) room.send({ t: 'visible', on: false });
     this.show(view);
+  }
+
+  /** 로그인 전: 그 방이 있는지만 먼저 확인한다 — 계정을 다 만든 뒤에야 닫힌 방인 줄 알게 되지 않게. 물어보지 못했으면 있는 것으로 치고 로그인부터 한다. */
+  private async look(view: RoomLinkView): Promise<void> {
+    const wait: RoomLinkView = { ...view, link: { at: 'off', why: 'login' } };
+    if (view.code === null) return this.show(wait);
+    this.show(view);
+    const got = await this.api.room(view.code);
+    if (this.current !== view) return; // 그사이 나갔거나, 로그인했거나, 다른 방을 물었다
+    if (!got.ok) this.show(wait);
+    else if (got.value.room) this.show({ ...wait, host: got.value.room.host });
+    else this.show({ ...view, link: { at: 'off', why: 'missing' } });
   }
 
   private async ticket(want: RoomRequest, id: number): ReturnType<Api['enterRoom']> {
@@ -132,7 +143,8 @@ export class RoomLink {
     const { link } = this.current;
     if (link.at === 'off' && link.why !== 'offline') return;
     this.drop();
-    this.show({ ...this.current, link: { at: 'off', why: id === undefined ? 'login' : 'account' } });
+    // 로그인 전에 방을 확인하던 중이면 계정이 바뀐 것이 아니라 기다리던 로그인이다
+    this.show({ ...this.current, link: { at: 'off', why: id === undefined || this.id === undefined ? 'login' : 'account' } });
   }
 
   private drop(): void {
@@ -142,19 +154,20 @@ export class RoomLink {
 
   // ── 읽기 ──
 
-  /** 지금 모습. 방에 없으면 null. 바뀌지 않았으면 같은 객체다. */
   view(): RoomLinkView | null {
     return this.current;
   }
 
-  /** 모습이 바뀔 때마다 부른다(지금 모습으로 먼저 부르지는 않는다). 돌려준 함수를 부르면 끊는다. */
   subscribe(fn: (view: RoomLinkView | null) => void): () => void {
     return listen(this.watchers, fn);
   }
 
-  /** 방의 소식(출발 · 채팅 · 들어옴 등). 방이 바뀌어도 걸어 둔 채로 있다. */
   on(fn: (news: RoomNews) => void): () => void {
     return listen(this.hearers, fn);
+  }
+
+  chat(): readonly ChatLine[] {
+    return this.lines;
   }
 
   /** 지금 방의 연결(주행이 자세와 서버 시각에 쓴다). 방에 들어갈 때마다 새것이다. */
@@ -173,12 +186,10 @@ export class RoomLink {
 
   // ── 방에 알리기 ──
 
-  /** 지금 방으로 보낸다. false면 아무 데도 가지 않은 것이다(RoomClient.send). */
   send(msg: RoomSay): boolean {
     return this.room?.send(msg) ?? false;
   }
 
-  /** 차고에 들어가고 나온다. 차고에서 넘겨 보는 차는 알리지 않고 나올 때 고른 차만 알린다: 지나친 차까지 친구들 PC가 받지 않게. */
   setGarage(on: boolean): void {
     this.garage = on;
     this.tellCar();

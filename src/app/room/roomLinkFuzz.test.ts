@@ -7,7 +7,7 @@ import { readHello } from '../../online/room/hello';
 import { BUDGET, RoomHost } from '../../online/room/roomHost';
 import { T0 } from '../../online/room/roomTestKit';
 import type { Conn, RoomCore } from '../../online/room/state';
-import type { RoomEntryAnswer, RoomRequest } from '../../online/types';
+import type { RoomAnswer, RoomEntryAnswer, RoomRequest } from '../../online/types';
 import { SaveStore } from '../../save/store';
 import { RoomLink } from './roomLink';
 
@@ -62,7 +62,11 @@ function world(lag: number) {
       }, apiLag);
     });
 
-    const link = new RoomLink({ enterRoom }, account, save, {
+    const room = (code: string): Promise<ApiResult<RoomAnswer>> => new Promise((done) => {
+      clock.later(() => done(offline ? { ok: false, error: 'offline' } : { ok: true, value: rooms.has(code) ? { room: { host: `p${made.get(code)}` } } : {} }), apiLag);
+    });
+
+    const link = new RoomLink({ enterRoom, room }, account, save, {
       now: clock.now, random: () => 0.5,
       later(fn, ms) {
         let on = true;

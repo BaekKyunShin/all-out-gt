@@ -18,7 +18,7 @@ import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
 import { RoomLink } from './room/roomLink';
-import { watchRoom } from './room/roomPage';
+import { roomToReturn, watchRoom } from './room/roomPage';
 import { linkSettings } from './settingsLink';
 
 /**
@@ -33,14 +33,15 @@ export function skipsMenu(params: LaunchParams, search: string, loggedIn: boolea
   return ['car', 'paint', 'tod', 'weather', 'laps', 'ai', 'track', 'timescale', 'devmodel', 'mode'].some((k) => q.has(k));
 }
 
-export type FirstScreen = 'title' | 'main' | 'account' | 'challenge';
+export type FirstScreen = 'title' | 'main' | 'account' | 'challenge' | 'room';
 
 /**
  * 메뉴로 시작할 때 처음 여는 화면: 보통은 타이틀. 주소로 연 기록 도전이 메뉴로 왔으면(로그인 전 — skipsMenu) 메인 위 기록 도전 —
  * 로그인했는지는 메뉴의 로그인 문이 그때 본다(손님이면 계정 화면, 로그인했으면 설정 그대로). screen=account(랜딩의 로그인 단추)면
- * 메인 위에 계정 화면, 이미 로그인했으면 메인.
+ * 메인 위에 계정 화면, 이미 로그인했으면 메인. 들어갈 친구 방(launchRoute의 room)이 있으면 그 방 — 방이 없거나 손님이면 메뉴가 까닭이나 계정 화면으로 바꾼다.
  */
-export function firstScreen(params: LaunchParams, loggedIn: boolean): FirstScreen {
+export function firstScreen(params: LaunchParams, loggedIn: boolean, room: string | null): FirstScreen {
+  if (room !== null) return 'room';
   if (params.mode === 'challenge') return 'challenge';
   if (params.screen === 'account') return loggedIn ? 'main' : 'account';
   return 'title';
@@ -49,9 +50,10 @@ export function firstScreen(params: LaunchParams, loggedIn: boolean): FirstScree
 /**
  * 처음 화면을 연다(firstScreen). 계정 화면·기록 도전은 메인 위에(배경 구도는 메인, Esc로 메인): 계정 화면은 로그인 탭으로
  * (랜딩의 로그인 단추는 다른 PC에서 온 사람이 누른다), 기록 도전은 메인에서 앞으로 가 메뉴의 로그인 문이 정한다.
+ * 친구 방은 메인을 거치지 않고 바로 연다(메인에 닿으면 메뉴가 방에서 나온다).
  */
 export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, screen: FirstScreen): void {
-  if (screen === 'title' || screen === 'main') {
+  if (screen === 'title' || screen === 'main' || screen === 'room') {
     menu.show(screen);
     return;
   }
@@ -66,7 +68,7 @@ export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, scree
  * - frame: 첫 프레임을 그린 뒤 사진과 함께 서서히(주소로 바로 달리기 — 무거운 첫 프레임 동안 로딩 화면이 선다).
  * - reveal: 장면이 밝아지기 시작할 때(타이틀 — 로고는 그 전에 타이틀이 같은 자리에서 넘겨받는다 · 품질을 바꿔 다시 연 바로 출발 — 메뉴 없이
  *   가림막만이라 앞 페이지의 마지막 화면과 같은 로딩 화면이 이어진다).
- * - menu: 메뉴가 서자마자 서서히(타이틀이 아닌 첫 화면 — 메인·계정 화면·기록 도전 설정은 로고·막대 자리에 다른 것이 선다).
+ * - menu: 메뉴가 서자마자 서서히(타이틀이 아닌 첫 화면 — 메인·계정 화면·기록 도전 설정·친구 방은 로고·막대 자리에 다른 것이 선다).
  * 타이틀을 떠나면(밝아지기 전에 Enter) 그때 걷는다(title.ts). 메뉴로 시작하면(reveal·menu) 사진(#boot-art)은 따로, 장면이 밝아지기
  * 시작할 때 빠진다 — 그 전에 로딩 화면을 걷어도 메뉴 뒤의 가림막으로 남는다.
  */
@@ -83,11 +85,14 @@ export function bootEnd(route: { hud: boolean; direct: boolean; quick: boolean; 
  * 이번 실행을 여는 길: 품질을 바꿔 다시 열린 실행이면(바로 출발 표시 — 꺼내면서 지운다) 주소와 상관없이 메뉴 배경에서 마지막 설정으로
  * 바로 출발(quick), 아니면 주소가 메뉴를 건너뛰는지(direct). 표시는 늘 먼저 꺼낸다 — 주소로 연 손님 기록 도전이 로그인 뒤 품질을 낮춰
  * 다시 열리면 주소가 메뉴를 건너뛴다(그대로 두면 고른 설정 대신 주소 설정으로 달리고, 남은 표시가 이 탭의 다음 메뉴 출발을 가로챈다).
+ * room = 들어갈 친구 방: 표시에 남긴 방(방에서 품질을 바꿨다)이 먼저, 없으면 메뉴로 여는 실행에서 주소의 초대 코드.
  */
-export function launchRoute(params: LaunchParams, search: string, loggedIn: boolean, session: StorageLike | null): { direct: boolean; quick: QuickStart | null } {
+export function launchRoute(params: LaunchParams, search: string, loggedIn: boolean, session: StorageLike | null): { direct: boolean; quick: QuickStart | null; room: string | null } {
   const mark = takeQuickStart(session);
-  const quick = typeof mark === 'string' ? mark : null; // 돌아갈 방({ room })이면 지금은 타이틀로 연다. 방 화면이 생기면 여기서 이어받는다(Task 2.4)
-  return { direct: !mark && skipsMenu(params, search, loggedIn), quick };
+  if (typeof mark === 'string') return { direct: false, quick: mark, room: null };
+  if (mark) return { direct: false, quick: null, room: mark.room };
+  const direct = skipsMenu(params, search, loggedIn);
+  return { direct, quick: null, room: direct ? null : (params.room ?? null) };
 }
 
 /**
@@ -292,15 +297,18 @@ export class App {
     this.account = new AccountState(storage);
     this.account.listen(window);
     const loggedIn = this.account.nickname !== undefined;
-    this.room = new RoomLink(this.api, this.account, this.save);
-    watchRoom(this.room, window, () => void this.sync.sync());
     // 품질을 낮추고 다시 열린 실행(quick): 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로 — 주소보다 먼저).
-    const { direct, quick } = launchRoute(params, search, loggedIn, sessionStore());
+    // 친구 방 화면이 다 서기 전(Task 2.6 · 2.7)까지 배포 빌드는 초대 주소를 모른 척한다.
+    const { direct, quick, room } = launchRoute(import.meta.env.DEV ? params : { ...params, room: undefined }, search, loggedIn, sessionStore());
     this.direct = direct;
     this.menuStart = !direct && !quick;
-    const first = firstScreen(params, loggedIn);
+    const first = firstScreen(params, loggedIn, room);
     this.bootEnd = bootEnd({ hud: params.hud, direct, quick: quick !== null, first });
     if (this.bootEnd === 'now') bootScreen()?.drop();
+    // 방에는 게임을 짓기 전에 들어가기 시작한다: 짓는 동안(1~3초) 주 스레드가 멈춰 있어도 서버의 답은 온다.
+    this.room = new RoomLink(this.api, this.account, this.save);
+    watchRoom(this.room, window, () => void this.sync.sync());
+    if (room !== null) this.room.enter(room);
     const launch = launchFor(params, direct, this.save.data);
     this.quality = launch.quality ?? 'high';
     // 키 리스너 순서: Game이 만드는 KeyboardInput(window keydown)이 아래 Menu 것보다 먼저 등록돼야 한다.
@@ -494,7 +502,10 @@ export class App {
     };
   }
 
-  /** 품질을 낮추고 다시 연다(품질은 시작할 때 고정 — 셰이더 재컴파일 방지). 다시 열리면 메뉴 없이 바로 출발(kind 그대로). */
+  /**
+   * 품질을 낮추고 다시 연다(품질은 시작할 때 고정 — 셰이더 재컴파일 방지). 다시 열리면 메뉴 없이 바로 출발(kind 그대로) —
+   * 친구 방에 있었으면 출발하지 않고 그 방으로 돌아온다.
+   */
   private applyQuality(level: QualityLevel, kind: QuickStart): void {
     if (this.save.persistent) {
       this.save.update((d) => {
@@ -504,6 +515,7 @@ export class App {
     }
     // persistent는 쓴 뒤에 다시 본다: 쓰기 자체가 실패하면(용량 초과·도중에 막힘) update 안에서 거짓으로 바뀐다.
     // (처음부터 저장소를 못 쓰면 adviceGate의 canApply가 거짓이라 묻지도 않는다 — 여기는 쓰다가 실패한 경우를 지킨다.)
+    const room = roomToReturn(this.room.view());
     const plan = planQualityApply(level, this.quality, this.save.persistent);
     if (!plan.reload) {
       // 다시 열어도 품질이 남지 않는다: 이번 실행에서 답한 것으로만 치고 지금 품질로 출발한다.
@@ -511,11 +523,12 @@ export class App {
         d.settings.quality = plan.quality;
         d.settings.qualityCheck = 'answered';
       });
+      if (room !== null) return this.menu.show('room');
       this.menu.hide();
       this.beginSaved(kind);
       return;
     }
-    markQuickStart(sessionStore(), kind);
+    markQuickStart(sessionStore(), room === null ? kind : { room });
     this.menu.hide();
     this.game.coverScene();
     // 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세운다 — 다시 여는 동안 화면이 바뀌지 않는다.

@@ -36,6 +36,9 @@ function open(search: string): App {
   return app;
 }
 
+/** 방금 지은 게임의 메뉴(앞 시험의 것은 문서에 남아 있다). */
+const menuOf = (): HTMLElement => [...document.querySelectorAll<HTMLElement>('.mn')].at(-1)!;
+
 beforeAll(async () => {
   await page.viewport(320, 180);
 });
@@ -71,5 +74,32 @@ describe('App — 친구 방 연결', () => {
     expect(app.room.view()?.link).toEqual({ at: 'off', why: 'account' });
     app.room.leave();
     expect(new URL(location.href).searchParams.has('room')).toBe(false);
+  });
+
+  it('초대 주소로 온 손님: 방부터 확인하고 누구의 방인지 말하는 계정 카드. 닫으면 메인이고 주소의 코드도 지워진다', { timeout: 120_000 }, async () => {
+    serve({ 'GET /api/room?code=482913': [200, { room: { host: '민수_02' } }] });
+    history.replaceState(null, '', `${location.pathname}?room=482913`);
+    const app = open('?room=482913');
+    const menu = menuOf();
+    await vi.waitFor(() => expect(menu.dataset.screen).toBe('account'));
+    expect(menu.querySelector('.ol-card__reason')?.textContent?.replaceAll('\u00a0', ' ')).toBe('민수_02 님의 방은 로그인하면 들어갈 수 있습니다');
+    expect(asked).toEqual(['GET /api/room?code=482913']);
+    expect(location.search).toBe('?room=482913');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true, cancelable: true }));
+    expect(menu.dataset.screen).toBe('main');
+    expect(app.room.view()).toBeNull();
+    expect(location.search).toBe('');
+  });
+
+  it('방에서 품질을 낮추는데 저장할 수 없으면 출발하지 않고 방에 남는다', { timeout: 120_000 }, () => {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ id: 7, nickname: 'Kyun' }));
+    serve({});
+    vi.spyOn(RoomLink.prototype, 'view').mockReturnValue({ code: '482913', link: { at: 'on' }, you: 7, room: null });
+    const app = open('?room=482913');
+    app.save.persistent = false;
+    (app as unknown as { applyQuality(level: string, kind: string): void }).applyQuality('low', 'race');
+    expect(menuOf().dataset.screen).toBe('room');
+    expect(app.menu.visible).toBe(true);
+    expect(app.game.racing).toBe(false);
   });
 });
