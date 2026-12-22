@@ -6,7 +6,7 @@ import { trackById, TRACKS } from '../src/data/tracks';
 import { httpApi, type Api } from '../src/online/api';
 import { RoomClient, type RoomSocket } from '../src/online/room/client';
 import { LAPS_MAX } from '../src/online/room/parse';
-import { encodePoses, POSE_MAX, type PoseSample } from '../src/online/room/poseCodec';
+import { encodePoses, POSE_MAX, POSE_TICKS, type PoseSample } from '../src/online/room/poseCodec';
 import type { RaceView, RoomConfig, RoomView, SeatView } from '../src/online/room/protocol';
 import { raceCapMs, type CarPick } from '../src/online/room/state';
 import { ROOM_BUILD } from '../src/online/room/version';
@@ -30,8 +30,6 @@ import { Vehicle } from '../src/sim/vehicle/vehicle';
 
 /** 개발 DB에만 만드는 계정이라 비밀번호를 숨기지 않는다. */
 const PASSWORD = 'dev-only-room-bot';
-/** 자세 표본의 간격(틱) — 초당 15개라 묶음 하나에 10Hz면 한두 개, 5Hz면 세 개가 실린다. */
-export const SAMPLE_TICKS = 8;
 const TICK_MS = SIM_STEP * 1000;
 
 // ── 계정 ──
@@ -71,7 +69,7 @@ function asBrowser(page: string): typeof fetch {
 
 /** 미리 달려 둔 한 판. 봇은 이것을 방 시계에 맞춰 흘려보내기만 한다. */
 export interface BotRun {
-  /** SAMPLE_TICKS마다 하나(틱 오름차순). */
+  /** POSE_TICKS마다 하나(틱 오름차순). */
   samples: PoseSample[];
   /** 랩을 마친 시각(출발부터 ms). 마지막이 결승 기록이다. */
   lapsAt: number[];
@@ -275,7 +273,7 @@ export function aiRun({ trackId, weather, laps }: RoomConfig, carId: string, slo
   const samples: PoseSample[] = [], lapsAt: number[] = [];
   let end = raceCapMs(laps) / TICK_MS;
   for (let tick = 0; tick <= end; tick++) {
-    if (tick % SAMPLE_TICKS === 0) samples.push({ tick, frame: frameOf(car), distance: progress.distance, flags: 0 });
+    if (tick % POSE_TICKS === 0) samples.push({ tick, frame: frameOf(car), distance: progress.distance, flags: 0 });
     ai.update(SIM_STEP, [], input);
     if (lapsAt.length === laps) Object.assign(input, { throttle: 0, brake: car.speed > 8 ? 0.4 : 0, nitro: false });
     car.step(SIM_STEP, input, { track, gripScale, assists: FULL_ASSISTS });

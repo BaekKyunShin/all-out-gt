@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../core/rng';
+import { POSE_TICKS } from '../../online/room/poseCodec';
 import { bench, racing, T0 } from '../../online/room/roomTestKit';
 import type { MotionFrame } from '../../sim/race/ghostTypes';
 import { LivePoseBuffer } from './livePoseBuffer';
-import { POSE_TICKS } from './playoutDelay';
 import { RoomOrder, type OrderRunner } from './roomOrder';
 
 /** 사람끼리의 순위 · 간격 · 추월. 달린 거리는 틱의 함수로 적고, 기록은 실제로 받은 자세를 담는 상자(LivePoseBuffer)에 표본으로 넣는다. */

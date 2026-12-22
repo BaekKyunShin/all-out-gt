@@ -1,6 +1,6 @@
 import { fromBase64 } from '../../core/base64';
 import { createRng } from '../../core/rng';
-import { decodePoses, encodePoses, POSE_RECOVERED, type PoseSample } from '../../online/room/poseCodec';
+import { decodePoses, encodePoses, POSE_RECOVERED, POSE_TICKS, type PoseSample } from '../../online/room/poseCodec';
 import { decodeInputs } from '../../sim/race/ghostCodec';
 import { createGhostPose, type GhostPose } from '../../sim/race/ghostPlayback';
 import { frameOf } from '../../sim/race/ghostRecorder';
@@ -10,7 +10,7 @@ import { LogPlayer } from '../../sim/race/soloReplay';
 import { soloStart, startSoloRun, type SoloKey } from '../../sim/race/soloStart';
 import { SIM_STEP } from '../../sim/step';
 import { LivePoseBuffer } from './livePoseBuffer';
-import { PlayoutDelay, POSE_TICKS } from './playoutDelay';
+import { PlayoutDelay } from './playoutDelay';
 
 /** 받은 자세의 재생을 재는 도구: 실제로 달린 한 바퀴를 흉내 낸 인터넷에 흘려 60fps로 그려 보고, 그 틱의 참값과 견준다. */
 

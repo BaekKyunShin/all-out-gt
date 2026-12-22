@@ -1,9 +1,6 @@
 import { clamp } from '../../core/math';
-import type { PoseSample } from '../../online/room/poseCodec';
+import { POSE_TICKS, type PoseSample } from '../../online/room/poseCodec';
 import { SIM_STEP } from '../../sim/step';
-
-/** 표본 사이의 틱(초당 15개). 보내는 쪽(PoseSender)과 같이 쓴다. */
-export const POSE_TICKS = 8;
 
 /** 1ms의 틱. */
 const MS = 1 / (SIM_STEP * 1000);

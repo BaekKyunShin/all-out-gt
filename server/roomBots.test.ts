@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { WebSocket } from 'ws';
 import { trackById } from '../src/data/tracks';
 import type { RoomEnd, RoomNews } from '../src/online/room/client';
-import { decodePoses, encodePoses } from '../src/online/room/poseCodec';
+import { decodePoses, encodePoses, POSE_TICKS } from '../src/online/room/poseCodec';
 import type { RaceView, ResultRow, RoomConfig } from '../src/online/room/protocol';
 import type { RoomPort } from '../src/online/room/roomHost';
 import { CONFIG, SEC } from '../src/online/room/roomTestKit';
@@ -17,7 +17,7 @@ import { apiMiddleware, DEV_ONLY_ROOM_SECRET, DEV_ONLY_SALT, roomUpgrade } from 
 import { openDevRooms, type DevRooms } from './devRoom';
 import { handle, MAX_BODY } from './http/handlers';
 import { LIMITS } from './limits';
-import { aiRun, carOf, keepRacing, RoomBot, roomConfig, SAMPLE_TICKS, signIn, type BotAccount, type BotRun, type BotSocket } from './roomBots';
+import { aiRun, carOf, keepRacing, RoomBot, roomConfig, signIn, type BotAccount, type BotRun, type BotSocket } from './roomBots';
 
 /**
  * 봇으로 처음부터 끝까지: 진짜 HTTP 서버 · 처리기 · 소켓 · 방 운전기에 게임이 쓰는 RoomClient를 물려 판을 돌린다. 규칙 하나하나는
@@ -223,8 +223,8 @@ const LAP_M = 3000;
 const TICK_MS = 1000 / 120;
 function flat(ms: number): BotRun {
   const speed = (2 * LAP_M) / ms;
-  const samples = Array.from({ length: Math.ceil((ms + 45 * SEC) / TICK_MS / SAMPLE_TICKS) }, (_, k) => {
-    const tick = k * SAMPLE_TICKS, distance = tick * TICK_MS * speed;
+  const samples = Array.from({ length: Math.ceil((ms + 45 * SEC) / TICK_MS / POSE_TICKS) }, (_, k) => {
+    const tick = k * POSE_TICKS, distance = tick * TICK_MS * speed;
     return { tick, distance, flags: 0, frame: { x: distance, y: 0, z: 0, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: speed * 1000, brake: false, reverse: false } };
   });
   return { samples, lapsAt: [ms / 2, ms], lapM: LAP_M };
@@ -618,7 +618,7 @@ describe('봇', () => {
 
   it('AI가 미리 달린 판은 출발 자리에서 떠나 코스를 다 돌고, 결승 뒤 멈춰 간다', () => {
     const { samples, lapsAt, lapM } = aiRun({ ...CONFIG, laps: 2 }, carOf(0, 'S').carId, 3, 0.9);
-    expect(samples.map((s) => s.tick)).toEqual(samples.map((_, k) => k * SAMPLE_TICKS));
+    expect(samples.map((s) => s.tick)).toEqual(samples.map((_, k) => k * POSE_TICKS));
     expect(lapsAt).toHaveLength(2);
     expect(lapsAt[0]).toBeGreaterThan(50 * SEC); // 가장 빠른 등급이다
     const atFinish = samples.findLast((s) => s.tick * TICK_MS <= lapsAt[1]!)!;

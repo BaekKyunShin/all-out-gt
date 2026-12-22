@@ -1,10 +1,10 @@
+import { POSE_TICKS } from '../../online/room/poseCodec';
 import { TIE_MS } from '../../online/room/race';
 import { OVERTAKE } from '../../sim/race/overtake';
 import { SIM_STEP } from '../../sim/step';
-import { POSE_TICKS } from './playoutDelay';
 
 /**
- * 사람끼리의 순위 · 간격 · 추월(설계 3-5). 화면에 그려진 친구는 0.2~0.4초 전의 모습이라, 그림으로 견주면 나란히 달리는 둘이 서로 자기가 앞이라고 본다.
+ * 사람끼리의 순위 · 간격 · 추월(설계 3-5). 화면에 그려진 친구는 마지막 소식에서 이어 간 어림이라(LivePoseBuffer), 그림으로 견주면 나란히 달리는 둘이 서로 자기가 앞이라고 볼 때가 있다.
  * 그래서 모두의 기록이 닿은 가장 늦은 틱에서 달린 거리를 견준다. 어느 화면이나 보낸 표본의 틱(POSE_TICKS의 배수)을 하나도 거르지 않고 견주므로,
  * 기록이 언제 어떻게 묶여 닿았든 모두의 화면에서 같은 순위가 같은 차례로 바뀐다.
  */
