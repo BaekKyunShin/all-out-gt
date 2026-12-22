@@ -38,7 +38,7 @@ interface Entry {
   note?: string;
   focus: 'make' | 'code';
 }
-const WRONG = '방을 찾을 수 없습니다. 코드가 틀렸거나 이미 끝난 방입니다';
+const WRONG = '방을 찾을 수 없습니다. 코드가 틀렸거나 이미 닫힌 방입니다';
 /** 들어가기(「친구와 레이스」를 고르면): 방 만들기 + 초대 코드. */
 const ENTRY: Record<string, Entry> = {
   entry: { what: '처음 — 포커스는 「방 만들기」, 숫자를 치면 바로 코드 칸으로', focus: 'make' },
@@ -50,22 +50,24 @@ const ENTRY: Record<string, Entry> = {
 interface Why {
   what: string;
   text: string;
-  more?: string;
-  /** 없으면 지금 할 수 있는 일이 없다(Esc만). */
-  action?: string;
+  /** 까닭이나 할 일. 문장마다 하나 — 줄은 문장 사이에서만 바뀐다. */
+  more: readonly string[];
+  action: string;
 }
 /** 방에서 나왔거나 들어가지 못한 까닭(설계 2-6): 같은 틀에 문장과 할 일만 다르다. */
 const WHY: Record<string, Why> = {
-  linkNotFound: { what: '끝난 방의 초대 링크로 왔다', text: '방을 찾을 수 없습니다', more: '끝난 방일 수 있습니다. 친구에게 링크를 다시 받아 주세요', action: '방 만들기' },
-  full: { what: '여덟 명이 찼다', text: '방이 가득 찼습니다', action: '다시 시도' },
-  kicked: { what: '방장이 내보냈다', text: '방장이 방에서 내보냈습니다', action: '방 만들기' },
-  kickedAgain: { what: '내보내진 방에 다시 들어가려 했다', text: '방장이 내보낸 방에는 다시 들어갈 수 없습니다', action: '방 만들기' },
-  otherTab: { what: '같은 계정이 다른 곳에서 들어왔다', text: '다른 창이나 PC에서 이 방에 들어왔습니다', action: '여기서 계속' },
-  update: { what: '게임이 업데이트됐다', text: '새 버전이 나왔습니다', more: '새로 고침하면 같은 방으로 돌아옵니다', action: '새로 고침' },
-  loggedOut: { what: '다른 창에서 로그아웃했다', text: '로그아웃되어 방에서 나왔습니다', action: '로그인' },
-  closed: { what: '오래 쉬어 방이 닫혔다', text: '오랫동안 레이스가 없어 방을 닫았습니다', action: '방 만들기' },
-  down: { what: '방 서버를 쓸 수 없다', text: '지금은 친구와 레이스를 할 수 없습니다', more: '잠시 뒤 다시 해 주세요', action: '다시 시도' },
-  limit: { what: '오늘 쓸 수 있는 몫이 끝났다 — 할 일이 없어 버튼도 없다', text: '지금은 친구와 레이스를 할 수 없습니다', more: '오전 9시에 다시 열립니다' },
+  linkNotFound: { what: '닫힌 방의 초대 링크로 왔다', text: '방을 찾을 수 없습니다', more: ['이미 닫힌 방일 수 있습니다.', '친구에게 새 초대 링크를 받거나 방을 직접 만들어 보세요'], action: '방 만들기' },
+  full: { what: '여덟 명이 찼다', text: '방이 가득 찼습니다', more: ['한 방에는 8명까지 들어갈 수 있습니다.', '자리가 나면 다시 시도해 주세요'], action: '다시 시도' },
+  kicked: { what: '방장이 내보냈다', text: '방장이 나를 방에서 내보냈습니다', more: ['이 방에는 다시 들어갈 수 없습니다'], action: '방 만들기' },
+  kickedAgain: { what: '내보내진 방에 다시 들어가려 했다', text: '이 방에는 다시 들어갈 수 없습니다', more: ['방장이 내보낸 적이 있는 방입니다'], action: '방 만들기' },
+  otherTab: { what: '같은 계정이 다른 곳에서 들어왔다', text: '다른 창이나 PC에서 같은 계정으로 들어왔습니다', more: ['한 계정은 한 곳에서만 달릴 수 있어 이 창은 방에서 나왔습니다'], action: '여기서 계속' },
+  update: { what: '게임이 업데이트됐다', text: '게임이 새 버전으로 바뀌었습니다', more: ['새로 고침하면 이 방으로 바로 돌아옵니다'], action: '새로 고침' },
+  loggedOut: { what: '다른 창에서 로그아웃했다', text: '로그아웃되어 방에서 나왔습니다', more: ['다시 로그인하면 이 방으로 돌아옵니다'], action: '로그인' },
+  closed: { what: '오래 쉬어 방이 닫혔다', text: '오랫동안 레이스가 없어 방이 닫혔습니다', more: ['새 방을 만들면 친구를 다시 초대할 수 있습니다'], action: '방 만들기' },
+  down: { what: '방 서버를 쓸 수 없다', text: '서버에 연결할 수 없습니다', more: ['잠시 뒤 다시 시도해 주세요.', '혼자 하는 레이스는 지금도 할 수 있습니다'], action: '다시 시도' },
+  // 하루 몫(한국 시각 오전 9시에 풀린다)은 새 방부터 막히고 들어가기는 더 뒤에 막힌다 — 그래서 문장이 둘이다. 「오늘/내일」은 시계로 고른다(0시~8시 59분이면 오늘).
+  limit: { what: '이용이 많아 새 방을 막았다(하루 몫의 70%)', text: '이용이 많아 지금은 새 방을 만들 수 없습니다', more: ['내일 오전 9시부터 다시 만들 수 있습니다.', '혼자 하는 레이스는 지금도 할 수 있습니다'], action: '메뉴로' },
+  limitJoin: { what: '이용이 많아 들어가기도 막았다(95%)', text: '이용이 많아 지금은 방에 들어갈 수 없습니다', more: ['내일 오전 9시부터 다시 들어갈 수 있습니다.', '혼자 하는 레이스는 지금도 할 수 있습니다'], action: '메뉴로' },
 };
 
 /** 까닭 줄: 한 줄에 다 들어가지 않으면 「〈닉네임〉 님의 방은」 뒤에서만 끊긴다(나머지 띄어쓰기는 끊기지 않는 빈칸). */
@@ -241,12 +243,16 @@ function showWhy(st: Why): void {
   h('h1', 'k-title mn-head k-enter', f.view, '친구와 레이스');
   const body = h('div', 're-body', f.view);
   h('p', 're-why k-enter', body, st.text).setAttribute('role', 'status');
-  if (st.more) h('p', 're-why__more k-enter', body, st.more);
-  const go = st.action ? button(body, st.action, () => {}, 'go') : null;
-  go?.classList.add('re-go', 'k-enter');
-  f.bar.set([...(go ? [SELECT] : []), { keys: ['Esc'], label: '메뉴로' }]);
+  const more = h('p', 're-why__more k-enter', body);
+  for (const line of st.more) {
+    h('span', '', more, line);
+    more.append(' ');
+  }
+  const go = button(body, st.action, () => {}, 'go');
+  go.classList.add('re-go', 'k-enter');
+  f.bar.set([SELECT, { keys: ['Esc'], label: '메뉴로' }]);
   stagger(f.view);
-  f.focus.reset(f.view, go ?? false);
+  f.focus.reset(f.view, go);
   listen(f.focus, (e) => {
     if (e.code !== 'Escape') return false;
     open('menu');
