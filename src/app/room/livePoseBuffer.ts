@@ -68,11 +68,11 @@ export class LivePoseBuffer {
    * 판을 지을 때 출발 자리의 표본을 0틱으로 하나 넣어 두면(now도 0), 친구의 첫 표본이 올 때까지 거기 서 있고 끝내 오지 않으면 옅어진다.
    */
   push(samples: readonly PoseSample[], now: number): void {
-    const at = this.drawn;
+    const at = Number.isNaN(this.drawn) ? null : this.drawn; // NaN을 이으면 판이 끝날 때까지 NaN이다
     const fade = at === null ? 0 : this.fadeOf(at);
     if (at !== null && fade > 0) {
       const { from, to } = this.seam;
-      this.show(at, this.fresh); // show가 옛 from을 읽으므로 to까지 낸 뒤에 옮긴다
+      this.show(at, this.fresh); // show가 옛 from을 읽으므로 to까지 낸 뒤에 옮긴다(motionLerp는 읽는 객체에 그대로 써도 된다)
       this.show(at + 1, to);
       Object.assign(from, this.fresh);
     }

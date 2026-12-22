@@ -91,6 +91,13 @@ describe('받은 자세 잇기', () => {
     expect([xAt(grid, -40), grid.fadeAt(-40), grid.distanceAt(-40)]).toEqual([-6, 1, -6]);
   });
 
+  it('틱이 아닌 값(NaN)을 한 번 물어도 다음 표본부터 제대로 보인다', () => {
+    const buffer = filled(line(0, 80));
+    buffer.poseAt(NaN, createGhostPose());
+    buffer.push(line(88, 160), 160);
+    expect([xAt(buffer, 120), buffer.fadeAt(120)]).toEqual([60, 1]);
+  });
+
   it('출발 자리를 미리 넣어 두면 신호등부터 첫 표본까지 끊김 없이 서 있고, 끝내 오지 않으면 옅어진다', () => {
     const grid = (): LivePoseBuffer => filled([{ ...lap.samples[0]!, flags: 0 }]);
     const [buffer, silent] = [grid(), grid()];
@@ -132,6 +139,22 @@ describe('트랙 복귀', () => {
       expect(Math.abs(fade - seen[i]!.fade)).toBeLessThan(0.3);
     });
     expect(seen.at(-1)).toEqual({ x: 70, fade: 1 });
+  });
+
+  it('복귀하기 바로 앞을 그리던 중에 소식이 와도 한 장면에 사라지지 않는다', () => {
+    for (let from = 81; from < 88; from++) {
+      const buffer = filled(back.slice(0, 11));
+      let x = xAt(buffer, from), fade = buffer.fadeAt(from);
+      expect(fade).toBe(1);
+      buffer.push(back.slice(11), 125);
+      for (let tick = from + 2; tick < 140; tick += 2) {
+        const now = { x: xAt(buffer, tick), fade: buffer.fadeAt(tick) };
+        expect(Math.abs(now.fade - fade)).toBeLessThan(0.3);
+        if (Math.abs(now.x - x) > 2) expect(Math.max(now.fade, fade)).toBeLessThan(0.3);
+        ({ x, fade } = now);
+      }
+      expect([x, fade]).toEqual([70, 1]);
+    }
   });
 
   it('실제 주행에서도 복귀하는 차가 보이는 채로 튀지 않는다', () => {
