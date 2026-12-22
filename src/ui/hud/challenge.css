@@ -52,11 +52,12 @@
 }
 
 /*
- * 아래 줄 이름표: 「목표」, 상대 판이면 그 닉네임(LapPanel.setTargetName). 닉네임 최대 12자(NICK_MAX)가 다 드는 폭(12.5em)까지만 —
- * 그보다 긴 글(규칙 밖)은 말줄임으로 줄여 타워가 넓어지지 않는다. 12자는 타워 최소 폭 안에 들어 「목표」일 때와 폭이 같다.
+ * 아래 줄 이름표: 「목표」, 상대 판이면 그 닉네임(LapPanel.setTargetName). 닉네임 최대 12자(NICK_MAX)가 다 드는 폭까지만 —
+ * 12.8em(가장 넓은 W 12자가 12.69em, 한글 12자는 10.37em). 그보다 긴 글(규칙 밖)은 말줄임으로 줄여 타워가 넓어지지 않는다.
+ * 12자는 타워 최소 폭 안에 들어 「목표」일 때와 폭이 같다.
  */
 .hud-lap.is-challenge .hud-lap__split.is-best .hud-k {
-  max-width: 12.5em;
+  max-width: 12.8em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
