@@ -1,6 +1,6 @@
 // 친구 방 시안의 배경판(lab/plates/room-*.jpg): 개발 서버의 실제 게임에서 차를 출발 자리에 세우고 메뉴와 같은 얕은 심도로 찍는다.
 // 실행: 개발 서버를 띄운 뒤(npx vite --config vite.agent.config.ts --port 5187 --strictPort)
-//   node scripts/docs/room-plates.mjs [--url http://localhost:5187] [--only trio,full] [--out <폴더>]
+//   node scripts/docs/room-plates.mjs [--url http://localhost:5187] [--only trio,full,menu,garage-rs] [--out <폴더>]
 // 개발 서버여야 한다 — window.__apexGame(개발 전용)으로 Game.startRace에 차 묶음을 넘기고, 멈춘 뒤 카메라 · 초점 · 램프를 직접 놓는다.
 // 맥에서는 헤드리스 크로미움을 GPU(Metal)로 돌린다(playwright.config.ts와 같은 플래그).
 //
@@ -66,10 +66,12 @@ const PLATES = {
   solo: { file: 'room-solo', tod: 'sunset', cars: [{ car: 'svj', at: [ROW, -3] }], on: [1], ...SHOT.solo },
   // 처음 방장(첫 차)이 끊겼다: 그 차만 꺼져 있다.
   'trio-lost': { file: 'room-trio-lost', tod: 'sunset', cars: TRIO, on: [0, 1, 1], ...SHOT.trio },
-  // 방장이 S 등급으로 정한 방
-  'trio-class': { file: 'room-trio-class', tod: 'sunset', cars: row(['svj', 'm720', 'amg']), on: [1, 1, 1], ...SHOT.trio },
-  // 그 방에 A 등급 차(가운데)로 들어온 손님: 차를 바꿔야 준비할 수 있다.
-  'trio-class-guest': { file: 'room-trio-class-guest', tod: 'sunset', cars: row(['svj', 'rs', 'amg']), on: [1, 0, 1], ...SHOT.trio },
+  // 방장이 「A 등급 이하」로 정한 방: A · A · B.
+  'trio-class': { file: 'room-trio-class', tod: 'sunset', cars: row(['r8', 'rs', 'm4']), on: [1, 1, 1], ...SHOT.trio },
+  // 그 방에 S 등급 차(가운데)로 들어온 손님: 차를 바꿔야 준비할 수 있다.
+  'trio-class-guest': { file: 'room-trio-class-guest', tod: 'sunset', cars: row(['r8', 'm720', 'm4']), on: [1, 0, 1], ...SHOT.trio },
+  // 방장이 막 설정을 바꿨다: 모두의 준비가 풀려 방장 차만 켜져 있다.
+  'trio-class-host': { file: 'room-trio-class-host', tod: 'sunset', cars: TRIO, on: [1, 0, 0], ...SHOT.trio },
   // 둘뿐이고 상대가 준비 전: 옆자리가 비어 있다.
   duo: { file: 'room-duo', tod: 'sunset', cars: row(['svj', 'rs']), on: [1, 0], ...SHOT.trio },
   // 레이스 중에 들어온 사람: 나머지는 달리는 중이라 내 차만 서 있다(아직 준비 전).
@@ -93,6 +95,25 @@ if (!only.length || only.includes('menu')) {
   await page.addStyleTag({ content: '#ui-root { visibility: hidden !important; }' });
   await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 80, progressive: true, mozjpeg: true }).toFile(join(OUT, 'room-menu.jpg'));
   console.log('저장 room-menu');
+  await page.context().close();
+}
+
+/** 차고 시안의 뒤(room-garage-<차>.jpg): 처음 온 사람의 저장(타는 차 = SVJ)으로 연 실제 게임의 차고에서 그 차를 둘러보고 UI만 걷은 16:9 장면. */
+const GARAGE = { 'garage-rs': 'rs', 'garage-svj': 'svj' };
+for (const [name, car] of Object.entries(GARAGE)) {
+  if (only.length && !only.includes(name)) continue;
+  // 차고의 카메라는 천천히 돈다 → 판마다 새로 열어 같은 때에 찍는다.
+  const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage();
+  await page.goto(`${url}/?perfcheck=0`);
+  await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 90_000 });
+  await page.waitForTimeout(9000);
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '차고' }).click();
+  await page.addStyleTag({ content: '#ui-root { opacity: 0 !important; }' });
+  await page.locator(`.mn-strip__car[data-car="${CAR[car][0]}"]`).evaluate((b) => b.click());
+  await page.waitForTimeout(6000);
+  await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 80, progressive: true, mozjpeg: true }).toFile(join(OUT, `room-${name}.jpg`));
+  console.log('저장', `room-${name}`);
   await page.context().close();
 }
 

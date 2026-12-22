@@ -11,6 +11,7 @@ import plateFull from './plates/room-full.jpg';
 import plateSolo from './plates/room-solo.jpg';
 import plateTrioAll from './plates/room-trio-all.jpg';
 import plateTrioClassGuest from './plates/room-trio-class-guest.jpg';
+import plateTrioClassHost from './plates/room-trio-class-host.jpg';
 import plateTrioClass from './plates/room-trio-class.jpg';
 import plateTrioGuest from './plates/room-trio-guest.jpg';
 import plateTrioLost from './plates/room-trio-lost.jpg';
@@ -30,6 +31,7 @@ import { PromptBar, keycap, type Prompt } from '../src/ui/kit/promptBar';
 /*
  * 친구 방 대기실 시안 3차(설계 docs/plans/2026-12-22-friend-rooms-design.md 2-2절): 모든 상태를 가짜 데이터로.
  * 화면 모양은 아직 이 폴더(room.css)에 있다 — 확정하면 src/ui/menu/screens/room.* 로 옮긴다.
+ * 방장의 「레이스 설정」은 roomSetup.html, 등급이 정해진 방의 차고는 roomGarage.html.
  * 배경판(lab/plates/room-*.jpg): 실제 게임에서 UI를 걷고 방 사람들의 차를 출발 자리에 세워 찍은 장면
  * (scripts/docs/room-plates.mjs — 준비한 차만 전조등이 켜져 있다). 차 위 이름표 자리도 그 스크립트가 함께 내놓는다(room-tags.json).
  *
@@ -99,6 +101,7 @@ const PLATES = {
   'trio-lost': plateTrioLost,
   'trio-class': plateTrioClass,
   'trio-class-guest': plateTrioClassGuest,
+  'trio-class-host': plateTrioClassHost,
   duo: plateDuo,
   solo: plateSolo,
   wait: plateWait,
@@ -170,7 +173,7 @@ interface View {
   say?: string;
   /** 혼자 · 링크를 한 번이라도 복사한 뒤: 내 줄 아래 흐린 한 줄. */
   waiting?: boolean;
-  /** 주 버튼이 차고로 간다(등급이 다른 차) — 「차 바꾸기」를 따로 두지 않는다. */
+  /** 주 버튼이 차고로 간다(방에서 못 타는 등급의 차) — 「차 바꾸기」를 따로 두지 않는다. */
   mustSwap?: boolean;
   /** 내 연결이 끊겼다: 목록은 흐려지고 방을 바꾸는 행동은 걷힌다. */
   offline?: boolean;
@@ -184,6 +187,9 @@ const START: Go = { label: '출발', band: true };
 const skip = (nick: string): Go => ({ nick, label: '빼고 출발', band: true });
 const READY: Go = { label: '준비', band: true };
 const COPY: Go = { label: '초대 링크 복사', band: true };
+/** 「A 등급 이하」로 정한 방: 설정 줄 끝의 말, 그 등급을 넘는 차를 탄 사람의 주 버튼(「B만」이면 「B 등급만」 · 「B 등급 차 고르기」). */
+const SETUP_A = [...SETUP_DRY, 'A 등급 이하'];
+const PICK_A: Go = { label: 'A 등급 이하 차 고르기', band: true };
 
 const ai = (nick: string, carId: string): Seat => ({ nick, carId, state: 'ai' });
 
@@ -224,11 +230,11 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
         chat: [],
       },
       guestClass: {
-        what: '방장이 S 등급으로 정했는데 내 차는 A 등급 — 차를 골라야 준비할 수 있다',
-        seats: [KYUN, { ...TURTLE, me: true, state: 'idle' }, { ...MINSU, carId: 'mercedes-amg-gt-black-series', state: 'ready' }],
+        what: '방은 「A 등급 이하」인데 내 차는 S 등급 — 차를 골라야 준비할 수 있다',
+        seats: [{ ...KYUN, carId: 'audi-r8-v10' }, { ...TURTLE, carId: 'mclaren-720s', me: true, state: 'idle' }, { ...MINSU, carId: 'bmw-m4-csl', state: 'ready' }],
         plate: 'trio-class-guest',
-        setup: [...SETUP_DRY, 'S 등급 차만'],
-        go: { label: 'S 등급 차 고르기', band: true },
+        setup: SETUP_A,
+        go: PICK_A,
         mustSwap: true,
         chat: TALK.slice(1),
       },
@@ -290,11 +296,20 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
       },
       aiAdd: { what: '「AI 차 추가」에 포커스 — 설명이 옆에 뜬다', seats: HOST_READY, plate: 'trio-all', go: START, chat: TALK, focus: 'ai' },
       class: {
-        what: '방장이 등급을 정했다 — 설정 줄에 「S 등급 차만」, 등급 칩은 없다',
-        seats: [ME_HOST, { ...TURTLE, carId: 'mclaren-720s' }, { ...MINSU, carId: 'mercedes-amg-gt-black-series', state: 'ready' }],
+        what: '방장이 「A 등급 이하」로 정했다 — 설정 줄 끝에 한마디, 모두 A나 B',
+        seats: [{ ...ME_HOST, carId: 'audi-r8-v10' }, TURTLE, { ...MINSU, carId: 'bmw-m4-csl', state: 'ready' }],
         plate: 'trio-class',
-        setup: [...SETUP_DRY, 'S 등급 차만'],
+        setup: SETUP_A,
         go: START,
+        chat: TALK,
+      },
+      hostClass: {
+        what: '방장이 S 등급 차를 탄 채 막 그렇게 정했다 — 모두의 준비가 풀렸고, 방장도 차를 골라야 출발할 수 있다',
+        seats: [ME_HOST, { ...TURTLE, state: 'idle' }, { ...MINSU, state: 'idle' }],
+        plate: 'trio-class-host',
+        setup: SETUP_A,
+        go: PICK_A,
+        mustSwap: true,
         chat: TALK,
       },
     },
@@ -341,7 +356,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
 ];
 const STATES = new Map(SECTIONS.flatMap((s) => Object.entries(s.states)));
 
-/** Enter로 이어지는 상태: 〈상태〉.〈누른 것〉 → 상태. */
+/** Enter로 이어지는 상태: 〈상태〉.〈누른 것〉 → 상태, 또는 다른 시안 페이지(./로 시작). */
 const NEXT: Record<string, string> = {
   'host.go': 'hostSkip',
   'host.seat2': 'kickAgain',
@@ -354,6 +369,11 @@ const NEXT: Record<string, string> = {
   'offlineFail.go': 'offline',
   'hostReady.ai': 'ai',
   'aiAdd.ai': 'ai',
+  'host.setup': './roomSetup.html',
+  'class.setup': './roomSetup.html?class=a',
+  'hostClass.setup': './roomSetup.html?class=a',
+  'guestClass.go': './roomGarage.html',
+  'hostClass.go': './roomGarage.html',
 };
 
 const params = new URLSearchParams(location.search);
@@ -520,6 +540,10 @@ function show(name: string, opts: ShowOptions = {}): void {
   const act = (what: string) => (): void => {
     const next = NEXT[`${name}.${what}`];
     if (!next) return;
+    if (next.startsWith('./')) {
+      location.assign(next);
+      return;
+    }
     history.replaceState(null, '', `?state=${next}`);
     params.delete('focus');
     show(next, { quiet: true });
