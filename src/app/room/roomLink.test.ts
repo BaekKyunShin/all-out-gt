@@ -414,6 +414,18 @@ describe('채팅', () => {
   });
 });
 
+describe('채팅과 계정', () => {
+  it('같은 방이라도 다른 계정으로 다시 들어가면 앞 계정이 보던 말은 남지 않는다', async () => {
+    const b = bench();
+    await b.stand();
+    b.socket.say({ t: 'chat', id: 3, nick: 'p3', text: 'ㄱㄱ' });
+    b.account.set({ id: 8, nickname: '민수_02' });
+    expect(b.at).toBe('account');
+    b.link.retry();
+    expect(b.link.chat()).toEqual([]);
+  });
+});
+
 describe('로그인 전 — 초대받은 방이 있는지만 먼저 확인한다', () => {
   const FOUND = { ok: true, value: { room: { host: '민수_02' } } } as const, NONE = { ok: true, value: {} } as const;
 

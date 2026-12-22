@@ -98,7 +98,7 @@ export class RoomLink implements MenuRoom {
     this.drop();
     const { id } = this.account;
     const code = 'code' in want ? want.code : null;
-    if (code !== this.current?.code) this.lines = [];
+    if (code !== this.current?.code || id !== this.id) this.lines = [];
     const view: RoomLinkView = { code, link: { at: 'entering' }, you: null, room: null };
     this.id = id;
     if (id === undefined) return void this.look(view);
