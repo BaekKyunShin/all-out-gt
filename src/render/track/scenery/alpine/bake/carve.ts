@@ -47,7 +47,13 @@ export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
   const hiAway = new Float32Array(n);
   const away = mk(REACH);
   const A = away.data;
-  for (const p of road) {
+  for (let q = 0; q < road.length; q++) {
+    const p = road[q]!;
+    // 달리는 방향의 오르막: 앞뒤 점에서 잰다(왼쪽이 lx·lz면 앞은 −lz·lx).
+    const a = road[Math.max(0, q - 1)]!;
+    const b = road[Math.min(road.length - 1, q + 1)]!;
+    const run = (b.x - a.x) * -p.lz + (b.z - a.z) * p.lx;
+    const grade = run !== 0 ? (b.y - a.y) / run : 0;
     const r = Math.max(p.left, p.right) + WALL + REACH;
     const i0 = Math.max(0, Math.ceil((p.x - r - h.x0) / h.step));
     const i1 = Math.min(h.w - 1, Math.floor((p.x + r - h.x0) / h.step));
@@ -58,12 +64,15 @@ export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
       for (let i = i0; i <= i1; i++) {
         const dx = h.x0 + i * h.step - p.x;
         const lat = dx * p.lx + dz * p.lz;
-        const wall = lat >= 0 ? p.left : p.right;
-        const d = Math.sqrt(dx * dx + dz * dz) - wall - WALL;
+        const along = dz * p.lx - dx * p.lz;
+        const side = Math.abs(lat);
+        // 이 점에서 직각으로 내다본 띠만 맡는다(앞뒤 점의 높이가 섞이면 오르막에서 땅이 노면을 뚫는다). 굽은 길 바깥은 띠가 벌어지므로 멀수록 넓게.
+        if (Math.abs(along) > 0.6 + side * 0.06) continue;
+        const d = side - (lat >= 0 ? p.left : p.right) - WALL;
         if (d > REACH) continue;
         const o = d > 0 ? d : 0;
         const k = j * h.w + i;
-        const y = p.y + Math.max(-p.half, Math.min(p.half, lat)) * p.slope - GAP;
+        const y = p.y + along * grade + Math.max(-p.half, Math.min(p.half, lat)) * p.slope - GAP;
         if (o < A[k]!) A[k] = o;
         if (y - o * FILL > lo[k]!) {
           lo[k] = y - o * FILL;

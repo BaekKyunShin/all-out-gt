@@ -26,6 +26,21 @@ describe('carve(도로에 맞춰 땅을 깎고 돋우기)', () => {
     expect(sample(banked, 11, 100)).toBeCloseTo(10 + 9 * 0.05 - 0.12, 2);
   });
 
+  it('오르막에서도 벽 안은 노면을 그대로 따르고(위로도 아래로도 0.2m 안), 벽 바로 밖은 단이 지지 않는다', () => {
+    const climb = road((s) => [0, 10 + s * 0.12, s], 201);
+    for (const land of [60, -30]) {
+      const { height } = carve(field(() => land), climb);
+      for (let z = 20; z <= 180; z += 7) {
+        for (const x of [-11, -4, 0, 6, 12]) {
+          const gap = 10 + z * 0.12 - sample(height, x, z);
+          expect(gap).toBeGreaterThan(0.05);
+          expect(gap).toBeLessThan(0.2);
+        }
+        expect(Math.abs(sample(height, 14, z) - (10 + z * 0.12))).toBeLessThan(1.1);
+      }
+    }
+  });
+
   it('높은 땅은 벽에서 5m까지 완만하게(0.55), 그 뒤 가파르게(1.7) 깎는다', () => {
     const { height, cut } = carve(field(() => 60), straight);
     const at = (d: number): number => sample(height, 12.6 + d, 100) - (10 - 0.12);
