@@ -356,6 +356,39 @@ describe('방의 장면', () => {
     expect(scene.cars.root.visible).toBe(false);
   });
 
+  it('판에서 한 번 돌아온 뒤에는 차고를 다녀와도 처음부터 어둡지 않다: 서서히 어두워진다', async () => {
+    const { scene, run } = bench();
+    scene.setRoom(room(3), 1);
+    scene.show('room');
+    await run(1.5);
+    scene.leaveNow();
+    scene.show('room');
+    await run(1.5);
+    scene.show('garage');
+    await run(1);
+    scene.show('room');
+    await run(1 / 60, () => expect(scene.shade).toBeLessThan(0.1));
+  });
+
+  it('판이 시작되면 내 차의 자리를 놓는다: 대기실이 다시 어두워질 때까지 앉히지도 구도를 바꾸지도 않는다', async () => {
+    const { scene, stage, sat, run } = bench(), framed = vi.spyOn(stage, 'setParty');
+    scene.setRoom(room(3), 3);
+    scene.show('room');
+    await run(1.5);
+    scene.leaveNow();
+    const before = sat.length;
+    framed.mockClear();
+    // 판이 도는 사이 한 사람이 나가 내 자리가 바뀌었다. 포기하고 온 곳이 차고다(대기실을 거치지 않는다)
+    scene.setRoom(without(room(3), 1), 3);
+    scene.show('garage');
+    await run(1);
+    expect(sat.slice(before)).toEqual([]);
+    expect(framed).not.toHaveBeenCalled();
+    scene.show('room');
+    await run(1.5);
+    expect(sat.slice(before)).toEqual([slot(2, 1)]);
+  });
+
   it('장면이 아직 가려져 있으면(초대 링크로 막 온 첫 화면) 처음부터 어둡다: 혼자 하는 배경이 비쳤다가 다시 어두워지지 않는다', async () => {
     const { scene, stage, run } = bench();
     scene.setRoom(room(2), 2);
