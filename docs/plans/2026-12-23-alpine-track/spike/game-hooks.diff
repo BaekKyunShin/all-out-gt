@@ -1,0 +1,131 @@
+--- a/src/data/tracks/index.ts
++++ b/src/data/tracks/index.ts
+@@ -2,9 +2,12 @@
+ import { COAST_CIRCUIT } from './coast';
+ import { PROVING_GROUND } from './proving';
+ import type { TrackDef } from './types';
++import course from './alpineCourse.json';
++const Q0 = new URLSearchParams(location.search);
++const ALPINE = { id: 'alpine', name: { ko: '알프스 밸리 서킷', en: 'Alps Valley Circuit' }, theme: 'alpine', laps: 3, startS: Number(Q0.get('ps') ?? 330), layout: { points: course.points, defaultWidth: 14, defaultRunoff: 6, defaultRunoffSurface: 'grass' } } as unknown as TrackDef;
+ 
+ /** 트랙 목록(메뉴·기록 화면 순서). 맨 앞이 기본 트랙: 1번 해안 코스, 2번 도심 서킷. */
+-export const TRACKS: readonly TrackDef[] = [COAST_CIRCUIT, CITY_CIRCUIT, PROVING_GROUND];
++export const TRACKS: readonly TrackDef[] = [COAST_CIRCUIT, CITY_CIRCUIT, ALPINE, PROVING_GROUND];
+ 
+ export function trackById(id: string): TrackDef | undefined {
+   return TRACKS.find((t) => t.id === id);
+--- a/src/data/conditions.ts
++++ b/src/data/conditions.ts
+@@ -143,7 +143,7 @@
+     // 하늘 사진은 해에 비해 밝게 저장돼 있어 낮춰 쓴다(수평면 햇빛:하늘빛 ≈ 4:1).
+     clearSky: { sky: 'day', intensity: 0.55, tint: [1, 1, 1] },
+     sunElevationDeg: 48,
+-    sunAzimuthDeg: 150,
++    sunAzimuthDeg: typeof location !== 'undefined' && location.search.includes('track=alpine') ? 238 : 150,
+     sunColor: lin(0xfff1df),
+     sunIntensity: 4.6,
+     skyZenith: lin(0x2c6bd0),
+--- a/src/render/track/trackScene.ts
++++ b/src/render/track/trackScene.ts
+@@ -6,6 +6,7 @@
+ import type { QualitySettings } from '../core/quality';
+ import { buildCurbGeometry, buildEmbankmentGeometry, buildFenceGeometry, buildRailGeometry, buildRetainingGeometry, buildRoadGeometry, buildRunoffGeometry, buildWallGeometry } from './roadMesh';
+ import { buildCityScenery } from './scenery/city';
++import { buildAlps } from './alpineProto';
+ import { LAMP_OFFSET, LAMP_SPACING, type LampSpot } from './scenery/cityPlan';
+ import { createCurbMaterial, createFenceMaterial, createGlassMaterial, createRailMaterial, createRoadMaterial, createRunoffMaterial, createWallMaterial, type LampLayout } from './trackMaterials';
+ 
+@@ -52,15 +53,17 @@
+     return m;
+   };
+ 
++  const alps = (def.theme as string) === 'alpine' ? buildAlps(track, quality) : undefined;
++  if (alps) group.add(alps.group);
+   const city = def.scenery ? buildCityScenery(track, def, quality, seed) : undefined;
+   const lamps = city?.lamps ?? [];
+   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;
+-  add(buildRoadGeometry(track), createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine), false);
+-  add(buildRunoffGeometry(track), createRunoffMaterial(), false);
++  add(buildRoadGeometry(track), createRoadMaterial(alps ? 330 : def.startS, city ? lampLayout(track, lamps) : undefined, roadLine), false);
++  if (!alps) add(buildRunoffGeometry(track), createRunoffMaterial(), false);
+   add(buildCurbGeometry(track), createCurbMaterial(), false);
+   // 해안 도로(바다 쪽 구간): 낮은 방호벽(광고판 없음) + 그 위 유리 난간, 철망 펜스는 거기서 끝난다.
+   const low = city?.plan.seaside;
+-  add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
++  if (!alps) add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
+   if (city) {
+     add(buildFenceGeometry(track, 0.95, 2.6, low), createFenceMaterial(), false, false);
+     // 노면과 낮춘 바다 쪽 산책로 사이 옹벽(방호벽 바깥면이 산책로까지 내려간다).
+@@ -75,7 +78,7 @@
+       glass.renderOrder = 1;
+     }
+     group.add(city.group);
+-  } else {
++  } else if (!alps) {
+     let minY = Infinity;
+     for (let i = 0; i < track.count; i++) minY = Math.min(minY, track.py[i]!);
+     const groundY = minY - 0.6;
+@@ -86,7 +89,7 @@
+ 
+   return {
+     group,
+-    bakeProps: city?.bakeProps,
++    bakeProps: alps?.bake ?? city?.bakeProps,
+     lamps,
+     applyConditions(c) {
+       city?.applyConditions(c);
+--- a/src/render/env/environment.ts
++++ b/src/render/env/environment.ts
+@@ -368,7 +368,13 @@
+     SKY_REFLECTION.texture = skyTarget.texture;
+     SKY_REFLECTION.intensity = c.envIntensity;
+     const swapped: [Mesh, Material | Material[]][] = [];
+-    if (props) {
++    const keep = props?.userData['keep'];
++    const eye = keep ? new Vector3(...(props!.userData['eye'] as [number, number, number])) : BAKE_EYE;
++    if (keep) {
++      skyClone.position.copy(eye);
++      envScene.fog = this.fog;
++      envScene.add(props!);
++    } else if (props) {
+       rgb(c.facadeAlbedo, this.bakeFacade.color);
+       this.bakeFacade.emissive.copy(WINDOW_GLOW).multiplyScalar(c.windowLights * 0.09);
+       rgb(c.groundAlbedo, this.bakeGround.color);
+@@ -383,7 +389,7 @@
+       });
+       envScene.add(props);
+     }
+-    const target = pmrem.fromScene(envScene, 0, 0.5, 3000, { size: 512, position: BAKE_EYE });
++    const target = pmrem.fromScene(envScene, 0, 0.5, keep ? 12000 : 3000, { size: 512, position: eye });
+     pmrem.dispose();
+     // 하늘 복제본의 구는 굽기마다 새로 만든다: 버리지 않으면 조건·트랙을 바꿀 때마다 GPU에 쌓인다(재질은 본 하늘 것).
+     skyClone.geometry.dispose();
+--- a/src/render/env/reflectionProbe.ts
++++ b/src/render/env/reflectionProbe.ts
+@@ -269,7 +269,7 @@
+       magFilter: LinearFilter,
+     });
+     this.cube.texture.name = 'ReflectionProbe.cube';
+-    this.camera = new CubeCamera(0.1, 1500, this.cube);
++    this.camera = new CubeCamera(0.1, location.search.includes('track=alpine') ? 9000 : 1500, this.cube);
+     this.camera.coordinateSystem = renderer.coordinateSystem;
+     this.camera.updateCoordinateSystem();
+     // 여섯 면 카메라는 CubeCamera의 layers 객체를 같이 쓴다.
+--- a/src/app/Game.ts
++++ b/src/app/Game.ts
+@@ -38,6 +38,7 @@
+ import { AirStreaks } from '../render/fx/airStreaks';
+ import { CarFx } from '../render/fx/carFx';
+ import { SlipstreamFx, type SlipLead } from '../render/fx/slipstreamFx';
++import { alpsUpdate } from '../render/track/alpineProto';
+ import { buildTrackScene, type TrackScene } from '../render/track/trackScene';
+ import { CROWD_HYPE, crowdHypeTarget, stepCrowdHype } from '../render/track/scenery/crowd';
+ import { buildGantryLights, panelOnScreen, type GantryLights } from '../render/track/scenery/gantryLights';
+@@ -2196,6 +2197,7 @@
+     if (aerial) this.focus.set(this.camPose.look.x, this.camPose.look.y, this.camPose.look.z);
+     else this.focus.copy(root.position);
+     this.env.update(dt, this.focus, this.camera);
++    alpsUpdate?.(this.camera);
+     this.lampLights.update(this.focus.x, this.focus.z, this.conditions.streetLights);
+     this.precipitation.update(dt, this.camera, this.focus.y, this.focus.x, this.focus.z);
+     this.headRig.position.copy(root.position);

@@ -1,0 +1,8 @@
+import { chromium } from '@playwright/test';import { clockScript } from '<저장소>/scripts/perf/frameClock.mjs';
+const b=await chromium.launch({args:['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist']});const L={alps:'track=alpine&tod=day&weather=clear&ps=560'},P={};
+await Promise.all(Object.entries(L).map(async([k,q])=>{const pg=P[k]=await b.newPage({viewport:{width:1920,height:1080}});await pg.addInitScript(clockScript);await pg.goto(`http://localhost:5231/?${q}&quality=high&drs=0&autopilot=1&ai=0&laps=3&seed=7&perfcheck=0&cine=0&hud=0&car=porsche-911-gt3-rs`);await pg.waitForFunction(()=>document.documentElement.dataset.ready==='1',undefined,{timeout:25000,polling:200});await pg.waitForTimeout(5000);await pg.evaluate(()=>window.__shots.run(330))}));
+
+const R=await P.alps.evaluate(()=>{const g=window.__apexGame,gl=g.renderer.getContext(),px=new Uint8Array(4),now=window.__shots.realNow,A=g.scene.getObjectByName('alps').children;const one=()=>{g.pipeline.render(1/60);g.updateProbe();g.renderer.setRenderTarget(null);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)};
+const key=o=>o.material.customProgramCacheKey?.();const S={all:()=>false,noTrees:o=>/tree/.test(key(o)),noTufts:o=>/tuft/.test(key(o)),noNear:o=>key(o)==='proto-near',noFar:o=>key(o)==='proto-far',noProbeLand:o=>key(o)==='proto-far-all',noRail:o=>/rail/.test(key(o))};
+const out={};for(let r=0;r<4;r++)for(const k in S){const was=A.map(o=>o.visible);A.forEach(o=>{if(S[k](o))o.visible=false});for(let i=0;i<6;i++)one();const a=[];for(let i=0;i<40;i++){const t=now();one();a.push(now()-t)}a.sort((x,y)=>x-y);(out[k]??=[]).push(a[20]);A.forEach((o,i)=>o.visible=was[i])}return out});
+for(const k in R)console.log(k.padEnd(12),R[k].map(x=>x.toFixed(1)).join(' '));await b.close();
