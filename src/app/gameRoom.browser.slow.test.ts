@@ -926,6 +926,33 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     expect((game as unknown as { pack: { cars: unknown[] } }).pack.cars.length).toBe(4);
   });
 
+  it('방에서 달리고 나온 뒤의 혼자 하는 레이스는 방에 간 적이 없는 레이스와 기록까지 같다', { timeout: 240_000 }, () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5); // 신호등이 꺼지는 때
+    const finished = vi.fn<NonNullable<Game['onRaceFinished']>>(), before = game.onRaceFinished;
+    const setup = { ...game.setup, laps: 1, opponents: 7 };
+    game.onRaceFinished = finished;
+    /** 자동 주행으로 한 바퀴. */
+    const solo = (): unknown => {
+      finished.mockClear();
+      game.beginRace(setup);
+      for (let k = 0; k < 400 && finished.mock.calls.length === 0; k++) inside.frame((clock += 100));
+      const { x, z, yaw, speed, nitro } = inside.vehicle;
+      return { summary: finished.mock.calls[0], mine: [x, z, yaw, speed, nitro], ais: inside.rivals.list.map(({ vehicle: v }) => [v.x, v.z, v.yaw, v.speed]) };
+    };
+    const fresh = solo();
+    expect(finished).toHaveBeenCalledOnce();
+    game.showMenu();
+    const room = begin({ ai: [0, 1, 2], weather: 'snow', carId: CARS[5]!.id });
+    play(room, -10, 600);
+    room.friendIn(600, 1300);
+    draw(room, 602);
+    cross();
+    play(room, 604, 700);
+    game.showMenu();
+    expect(solo()).toEqual(fresh);
+    game.onRaceFinished = before;
+  });
+
   it('여섯 판을 되풀이해도 장면을 다시 짓지 않고, 화면 자원 · 듣는 곳이 늘지 않는다', { timeout: 300_000 }, async () => {
     const { info } = inside.renderer, scene = inside.trackScene;
     const count = (): object => ({ geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs!.length, kids: inside.scene.children.length });
