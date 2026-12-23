@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
 import { RaceDoor, TURN_LEAD_MS, turnsIn, type Lobby } from './raceStart';
 import type { RoomLinkView } from './roomLink';
@@ -9,7 +9,7 @@ const race = (mine: Partial<RunnerView> = {}, goAt = GO): RaceView => ({ goAt, s
 const view = (r: RaceView | null, phase: RoomView['phase'] = 'race', you: number | null = ME): RoomLinkView =>
   ({ code: '482913', link: { at: 'on' }, you, room: { phase, race: r } as unknown as RoomView }) as RoomLinkView;
 
-const at = (now: number): { time: { now: () => number } } => ({ time: { now: () => now } });
+const at = (now: number) => ({ time: { now: () => now }, send: vi.fn(() => true) });
 
 describe('RaceDoor — 지금 달리러 나가야 할 판', () => {
   /** 대기실에 있던 사람이 now에 view를 본다. */
@@ -49,9 +49,27 @@ describe('RaceDoor — 지금 달리러 나가야 할 판', () => {
     expect(seen(view(race({ ms: 80_000 })), GO + 90_000)).toBeNull();
   });
 
-  it('30초 넘게 지난 판은 들어가도 바로 그만두게 된다: 대기실에 둔다', () => {
+  it('30초 넘게 지난 판에는 들어가지 않고 멈춘 것을 한 번 알린다: 알리지 않으면 방은 내가 달리는 줄 알고 모두가 끝까지 기다린다', () => {
     expect(seen(view(race()), GO + 30_000)).not.toBeNull();
-    expect(seen(view(race()), GO + 30_100)).toBeNull();
+    const door = new RaceDoor(), client = at(GO + 30_100);
+    door.next(view(null, 'lobby'), client);
+    expect(door.next(view(race()), client)).toBeNull();
+    expect(client.send.mock.calls).toEqual([[{ t: 'stop', distance: 0 }]]);
+    expect(door.next(view(race()), client)).toBeNull();
+    expect(client.send, '방이 답하기 전에 다른 소식이 와도').toHaveBeenCalledOnce();
+  });
+
+  it('내가 달리는 사람이 아니거나 이미 멈춘 판이면 늦었어도 알리지 않는다. 제때 들어간 판도', () => {
+    const quiet = (v: RoomLinkView, now: number): void => {
+      const door = new RaceDoor(), client = at(now);
+      door.next(view(null, 'lobby'), client);
+      door.next(v, client);
+      expect(client.send).not.toHaveBeenCalled();
+    };
+    quiet(view({ ...race(), runners: [runner(8)] }), GO + 60_000);
+    quiet(view(race({ out: true })), GO + 60_000);
+    quiet(view(race({ ms: 50_000 })), GO + 60_000);
+    quiet(view(race()), GO + 5000);
   });
 
   it('새로 고쳤거나 다른 창에서 이어 연 사람: 처음 본 방에서 이미 돌던 판은 이어 달릴 수 없다(완주 못 함). 끊겼다 이은 사람은 들어간다', () => {

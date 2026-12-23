@@ -1,3 +1,4 @@
+import type { RoomSay } from '../../online/room/client';
 import type { RaceView } from '../../online/room/protocol';
 import type { RoomLinkView } from '../../ui/online/menuRoom';
 import { LATE_MS } from './roomClock';
@@ -13,16 +14,19 @@ export class RaceDoor {
   /** 마지막으로 나갔거나 나가지 않기로 한 판(goAt). */
   private done: number | undefined;
 
-  next(view: RoomLinkView | null, client: { readonly time: { now(): number } } | null): RaceView | null {
+  next(view: RoomLinkView | null, client: { readonly time: { now(): number }; send(msg: RoomSay): boolean } | null): RaceView | null {
     const room = view?.room;
     if (!room || !client) return null;
     const race = room.phase === 'race' ? room.race : null, first = client !== this.client;
     this.client = client;
     if (!race || race.goAt === this.done) return null;
     const mine = race.runners.find((r) => r.id === view.you);
-    if (!first && (!mine || mine.out || mine.ms !== null || client.time.now() - race.goAt > LATE_MS)) return null;
+    if (!first && (!mine || mine.out || mine.ms !== null)) return null;
     this.done = race.goAt;
-    return first ? null : race;
+    if (first) return null;
+    if (client.time.now() - race.goAt <= LATE_MS) return race;
+    client.send({ t: 'stop', distance: 0 }); // 알리지 않으면 방은 내가 달리는 줄 알고 모두가 판의 상한까지 기다린다
+    return null;
   }
 }
 

@@ -164,6 +164,31 @@ describe('방이 끝나거나 끊긴다', { timeout: 120_000 }, () => {
     expect(document.querySelector('.mn')!.textContent!.replaceAll('\u00a0', ' ')).toContain(words);
   });
 
+  it.each(['방장', '준비한 손님'])('출발하는 순간 끊긴 %s이 30초 넘어 돌아오면 그 판에 들어가지 않고, 나를 기다리지 않게 바로 알린다', async (who) => {
+    ({ server, friend } = await meet(app));
+    if (who !== '방장') {
+      server.net(ME.id, false); // 방장이 끊기면 남은 사람이 방장이다
+      for (let t = 0; t < 60_000 && friend.state().room!.hostId === ME.id; t += 500) await play(500);
+      server.net(ME.id, true);
+      for (let t = 0; t < 60_000 && app.room.view()!.link.at !== 'on'; t += 500) await play(500);
+      app.room.send({ t: 'ready', on: true });
+      await play(1000);
+      expect([friend.state().room!.hostId, room().seats.find((s) => s.id === ME.id)!.ready]).toEqual([FRIEND.id, true]);
+    }
+    (who === '방장' ? app.room : friend).send({ t: 'start', without: [] });
+    await pass(50); // 출발은 방에 닿았고 소식은 아직 나에게 오지 않았다
+    server.net(ME.id, false);
+    await play(38_000);
+    expect(friend.state().room!.race!.runners.map((r) => [r.id, r.out]), '방은 아직 내가 달리는 줄 안다').toContainEqual([ME.id, false]);
+    server.net(ME.id, true);
+    for (let t = 0; t < 60_000 && app.room.view()!.link.at !== 'on'; t += 500) await play(500);
+    await play(500);
+    expect([app.game.inMenu, mine()!.out]).toEqual([true, true]);
+    friend.send({ t: 'stop', distance: 100 });
+    await play(1000);
+    expect(room().phase, '친구까지 그만두면 판이 바로 닫힌다').not.toBe('race');
+  });
+
   it('출발하느라 어두워지는 사이에 내보내져도 사라진 방의 판에 남지 않는다', async () => {
     ({ server, friend } = await meet(app));
     await play(1500); // 앞 시험이 떠나며 어두워진 것이 다 걷힌다
