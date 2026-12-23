@@ -272,7 +272,6 @@
         <section class="card news" id="news" aria-labelledby="news-title">
           <header class="card__head">
             <h2 id="news-title">소식</h2>
-            <a class="more" href="#info-log" data-info-open="log">업데이트 기록</a>
           </header>
           <div class="tabs" role="tablist" aria-label="소식 분류" data-news-tabs>
             <button type="button" role="tab" id="news-tab-all" aria-selected="true" aria-controls="news-panel" data-tab="전체">전체</button>
@@ -286,6 +285,7 @@
             </ul>
             <p class="empty" data-news-empty hidden>아직 올라온 소식이 없어요</p>
           </div>
+          <a class="btn btn--line news__all" href="#info-log" data-info-open="log">지난 소식 모두 보기</a>
         </section>
 
         <section class="card records hide-touch" id="records" aria-labelledby="records-title">
@@ -461,7 +461,7 @@
         <!-- 바깥(저장소)으로 나가지 않는다: 셋 다 사이트 안 창이 열린다(site/info.ts). 스크립트가 없으면 같은 창이 #주소로 펼쳐진다. -->
         <nav class="foot__links" aria-label="사이트 안내">
           <a href="#info-bug" data-info-open="bug">버그 제보</a>
-          <a href="#info-log" data-info-open="log">업데이트 기록</a>
+          <a href="#info-log" data-info-open="log">지난 소식</a>
           <a href="#info-credits" data-info-open="credits">에셋 출처·라이선스</a>
         </nav>
         <p class="foot__legal">코드와 직접 만든 콘텐츠는 CC BY-NC-SA 4.0을 따릅니다. 게임에 나오는 자동차 브랜드와 모델명은 각 소유자의 상표이며, 이 게임은 제조사와 관계가 없습니다.</p>
@@ -528,7 +528,7 @@
         <button type="button" class="sheet__close" data-info-close aria-label="닫기">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
-        <h2 id="info-log-title">업데이트 기록</h2>
+        <h2 id="info-log-title">소식</h2>
         <ul class="log">
           <!--@log-->
         </ul>

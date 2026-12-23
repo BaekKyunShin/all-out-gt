@@ -643,19 +643,6 @@ html[data-platform='touch'] .gnb__login {
   color: var(--text-2);
   font-size: 15px;
 }
-.more {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--text-3);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-  transition: color 0.2s var(--ease-out);
-}
-.more:hover {
-  color: var(--text-1);
-}
 .empty {
   color: var(--text-2);
   font-size: 15px;
@@ -1182,6 +1169,10 @@ html[data-platform='touch'] .news {
   background: none;
   box-shadow: inset 0 -2px 0 var(--text-1);
   color: var(--text-1);
+}
+.news__all {
+  width: 100%;
+  margin-top: 20px;
 }
 .news__row {
   border-top: 1px solid var(--line);
@@ -2092,7 +2083,7 @@ kbd {
   }
 }
 
-/* ───────── 사이트 안 안내 창: 업데이트 기록 · 에셋 출처·라이선스 · 버그 제보(site/info.ts) ─────────
+/* ───────── 사이트 안 안내 창: 소식(지난 소식 모두 보기) · 에셋 출처·라이선스 · 버그 제보(site/info.ts) ─────────
  * 저장소로 내보내지 않고 같은 시트 모양으로 연다. 길면 창 안에서만 스크롤한다. */
 .sheet--info {
   width: min(600px, calc(100vw - 32px));
@@ -2103,12 +2094,21 @@ kbd {
 .sheet--info .sheet__in {
   padding: 32px 28px 28px;
 }
-/* 닫기 단추는 제목 줄의 세로 가운데(위 여백 32px · 제목 한 줄). */
+/* 글이 길어 창 안에서 내려가도 제목과 닫기 단추는 위에 남는다. 닫기 단추는 제목 줄의 세로 가운데(위 여백 32px · 제목 한 줄). */
 .sheet--info .sheet__close {
+  position: sticky;
+  z-index: 2;
   top: 24px;
+  float: right;
+  margin: -8px -18px 0 0;
 }
 .sheet--info h2 {
-  margin-bottom: 20px;
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: -32px -28px 8px;
+  padding: 32px 60px 12px 28px;
+  background: var(--card);
 }
 .sheet--info .sheet__body a,
 .credits a {
@@ -2139,6 +2139,9 @@ html:not(.js) .sheet--info:target {
 html:not(.js) .sheet--info:target .sheet__close {
   display: none;
 }
+html:not(.js) .sheet--info:target h2 {
+  position: static;
+}
 
 .log {
   display: grid;
@@ -2159,6 +2162,20 @@ html:not(.js) .sheet--info:target .sheet__close {
   color: var(--text-3);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+/* 두 해에 걸친 소식의 해 머리줄 */
+.log .log__year {
+  display: block;
+  padding: 24px 0 8px;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+.log .log__year:first-child {
+  padding-top: 0;
+}
+.log .log__year + li {
+  border-top: 0;
 }
 .log__title {
   font-size: 15px;

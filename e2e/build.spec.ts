@@ -119,7 +119,8 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const assets = JSON.parse(/<script type="application\/json" id="game-assets">([^<]*)<\/script>/.exec(html)![1]!) as string[];
   expect(assets.some((a) => /^\/assets\/game-.*\.js$/.test(a))).toBe(true);
   for (const a of assets) expect(existsSync(`dist${a}`), a).toBe(true);
-  // 소식: site/news.ts의 맨 위 NEWS_MAX개가 정적 HTML로(검색 엔진이 읽는다 — 나머지는 아래 「업데이트 기록」 창에), 각 줄은 사이트 안 「업데이트 기록」 창을 연다.
+  // 소식: site/news.ts의 맨 위 NEWS_MAX개가 정적 HTML로(검색 엔진이 읽는다 — 나머지는 「지난 소식 모두 보기」로 여는 소식 창에), 각 줄은 사이트 안 소식 창을 연다.
+  // 분류 탭에만 드는 줄(data-older)은 숨겨 둔다.
   const rows = [...html.matchAll(/<li class="news__row" data-tag="[^"]+">\s*<a href="#info-log" data-info-open="log"/g)];
   expect(rows.length).toBe(Math.min(NEWS.length, NEWS_MAX));
   expect(html).not.toContain('<!--@news-->');

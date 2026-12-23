@@ -27,7 +27,7 @@ export const NEWS: NewsItem[] = [
   { date: '2026-12-01', tag: '업데이트', title: '새 트랙 크레센트 베이 서킷 추가', source: 'f932394' },
 ];
 
-/** 첫 화면에 보이는 줄 수. 포털 소식 목록처럼 짧게 두고 나머지는 「업데이트 기록」 창으로. */
+/** 첫 화면에 보이는 줄 수(탭마다). 포털 소식 목록처럼 짧게 두고 나머지는 「지난 소식 모두 보기」로 여는 소식 창으로. */
 export const NEWS_MAX = 5;
 /** 빌드 날짜에서 이 날수 안에 올라온 소식에는 N 표시를 단다. */
 export const NEW_DAYS = 3;
@@ -54,18 +54,28 @@ function daysBetween(a: string, b: string): number {
   return Math.round((t(b) - t(a)) / 86_400_000);
 }
 
+/** 첫 화면에 그리는 소식: 「전체」의 맨 위 NEWS_MAX줄과, 분류 탭을 골랐을 때 채울 그 분류의 맨 위 NEWS_MAX줄. */
+function frontNews(items: NewsItem[]): { item: NewsItem; older: boolean }[] {
+  const seen = new Map<NewsTag, number>();
+  return items.flatMap((item, i) => {
+    const nth = seen.get(item.tag) ?? 0;
+    seen.set(item.tag, nth + 1);
+    return nth < NEWS_MAX ? [{ item, older: i >= NEWS_MAX }] : [];
+  });
+}
+
 /**
- * 목록 줄(정적 HTML). 탭은 data-tag로 거른다(site/main.ts). 제목은 줄임표 없이 두 줄까지 접힌다(site.css).
- * 줄을 누르면 사이트 안 「업데이트 기록」 창이 열린다(site/info.ts). 스크립트가 없으면 같은 창이 #info-log로 펼쳐진다.
+ * 목록 줄(정적 HTML). 탭은 data-tag로 거르고, 「전체」에서는 data-older 줄(분류 탭에만 드는 줄)을 숨긴다(site/main.ts).
+ * 제목은 줄임표 없이 두 줄까지 접힌다(site.css).
+ * 줄을 누르면 사이트 안 소식 창이 열린다(site/info.ts). 스크립트가 없으면 같은 창이 #info-log로 펼쳐진다.
  * today(빌드 날짜)가 있으면 최근 소식에 N 표시를 붙인다.
  */
 export function renderNews(items: NewsItem[] = NEWS, today?: string): string {
-  return items
-    .slice(0, NEWS_MAX)
-    .map((n) => {
+  return frontNews(items)
+    .map(({ item: n, older }) => {
       const age = today ? daysBetween(n.date, today) : Infinity;
       const isNew = age >= 0 && age < NEW_DAYS;
-      return `<li class="news__row" data-tag="${esc(n.tag)}">
+      return `<li class="news__row" data-tag="${esc(n.tag)}"${older ? ' data-older hidden' : ''}>
                 <a href="#info-log" data-info-open="log">
                   <span class="news__tag" data-t="${esc(n.tag)}">${esc(n.tag)}</span>
                   <span class="news__title">${esc(n.title)}${isNew ? '<span class="news__new"><span aria-hidden="true">N</span><span class="sr-only">새 소식</span></span>' : ''}</span>
@@ -77,11 +87,11 @@ export function renderNews(items: NewsItem[] = NEWS, today?: string): string {
 }
 
 /**
- * 소식 탭 중 보이는 목록(맨 위 NEWS_MAX개)에 한 줄도 없는 분류의 탭은 빌드에서 뺀다(5인 검토, 2026-12-13).
+ * 소식이 한 줄도 없는 분류의 탭은 빌드에서 뺀다(5인 검토, 2026-12-13).
  * 빈 탭을 누르면 「아직 올라온 소식이 없어요」가 떠서 운영이 멈춘 사이트처럼 보인다. 「전체」는 늘 둔다.
  */
 export function pruneNewsTabs(html: string, items: NewsItem[] = NEWS): string {
-  const shown = new Set<string>(items.slice(0, NEWS_MAX).map((n) => n.tag));
+  const shown = new Set<string>(items.map((n) => n.tag));
   return html.replace(/[ \t]*<button type="button" role="tab"[^>]*\sdata-tab="([^"]+)"[^>]*>[^<]*<\/button>\n?/g, (m, tag: string) =>
     tag === '전체' || shown.has(tag) ? m : '',
   );
@@ -95,13 +105,16 @@ export function latestNews(items: NewsItem[] = NEWS): string {
 }
 
 /**
- * 「업데이트 기록」 창의 전체 목록(정적 HTML). 빌드가 `<!--@log-->` 자리에 넣는다. 첫 화면 소식과 같은 항목을 모두, 최신순으로.
+ * 소식 창(「지난 소식 모두 보기」)의 전체 목록(정적 HTML). 빌드가 `<!--@log-->` 자리에 넣는다. 첫 화면 소식과 같은 항목을 모두, 최신순으로.
+ * 날짜에는 해가 없으니 두 해에 걸치면 해마다 머리줄을 넣는다.
  * 바깥(저장소) 링크는 달지 않는다.
  */
 export function renderLog(items: NewsItem[] = NEWS): string {
+  const year = (n: NewsItem): string => n.date.slice(0, 4);
+  const years = new Set(items.map(year)).size > 1;
   return items
     .map(
-      (n) => `<li><time datetime="${esc(n.date)}">${newsDate(n.date)}</time><span class="news__tag" data-t="${esc(n.tag)}">${esc(n.tag)}</span><span class="log__title">${esc(n.title)}</span></li>`,
+      (n, i) => `${years && (i === 0 || year(items[i - 1]!) !== year(n)) ? `<li class="log__year">${year(n)}</li>\n` : ''}<li><time datetime="${esc(n.date)}">${newsDate(n.date)}</time><span class="news__tag" data-t="${esc(n.tag)}">${esc(n.tag)}</span><span class="log__title">${esc(n.title)}</span></li>`,
     )
     .join('\n');
 }

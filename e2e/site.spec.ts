@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { NEWS, NEWS_MAX } from '../site/news';
 import { ACCOUNT_KEY } from '../src/online/account';
 import type { MyRecordsAnswer, RaceResult } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
@@ -179,25 +180,46 @@ test('「게임 시작」 덮개: 띠가 화면 밖이면(머리띠 버튼) 펼�
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
-test('소식 탭: 고른 분류만 보이고, 줄은 사이트 안 업데이트 기록 창을 연다', async ({ page }) => {
+test('소식 탭: 분류마다 최근 줄만 보이고, 줄과 「지난 소식 모두 보기」는 사이트 안 소식 창을 연다', async ({ page }) => {
   await page.goto('/');
-  const rows = page.locator('[data-news] .news__row');
-  const all = await rows.count();
-  expect(all).toBeGreaterThan(0);
-  await page.getByRole('tab', { name: '공지' }).click();
-  await expect(page.getByRole('tab', { name: '공지' })).toHaveAttribute('aria-selected', 'true');
   const shown = page.locator('[data-news] .news__row:visible');
-  expect(await shown.count()).toBeLessThan(all);
-  for (const tag of await shown.locator('.news__tag').allTextContents()) expect(tag).toBe('공지');
-  // 소식 줄은 사이트 안 「업데이트 기록」 창을 연다. Esc로 닫으면 누른 줄로 초점이 돌아온다.
+  await expect(shown).toHaveCount(Math.min(NEWS.length, NEWS_MAX));
+  for (const tag of ['업데이트', '공지'] as const) {
+    await page.getByRole('tab', { name: tag }).click();
+    await expect(page.getByRole('tab', { name: tag })).toHaveAttribute('aria-selected', 'true');
+    // 「전체」 다섯 줄에서 거르지 않고 그 분류의 최근 줄로 채운다
+    expect(await shown.locator('.news__tag').allTextContents()).toEqual(NEWS.filter((n) => n.tag === tag).slice(0, NEWS_MAX).map(() => tag));
+  }
+  // 소식 줄은 사이트 안 소식 창을 연다. Esc로 닫으면 누른 줄로 초점이 돌아온다.
   const first = shown.first().locator('a');
   await expect(first).toHaveAttribute('href', '#info-log');
   await first.click();
-  const log = page.getByRole('dialog', { name: '업데이트 기록' });
+  const log = page.getByRole('dialog', { name: '소식' });
   await expect(log).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(log).toBeHidden();
   await expect(first).toBeFocused();
+  await page.getByRole('link', { name: '지난 소식 모두 보기' }).click();
+  await expect(log).toBeVisible();
+  await expect(log.locator('.log li:not(.log__year)')).toHaveCount(NEWS.length);
+});
+
+test('안내 창의 글이 길면 휠로 창 안이 내려가고 제목과 닫기 단추는 남는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto('/');
+  // 부드러운 스크롤이 켜진 뒤에(이것이 휠을 가져가면 창 안이 내려가지 않는다)
+  await expect(page.locator('html.lenis')).toHaveCount(1);
+  await page.getByRole('link', { name: '지난 소식 모두 보기' }).click();
+  const log = page.getByRole('dialog', { name: '소식' });
+  await expect(log).toBeVisible();
+  const at = await page.evaluate(() => scrollY);
+  await page.mouse.move(640, 300);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => log.evaluate((d) => d.scrollTop)).toBeGreaterThan(50);
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+  await expect(log.getByRole('heading', { name: '소식' })).toBeInViewport({ ratio: 1 });
+  await log.getByRole('button', { name: '닫기' }).click();
+  await expect(log).toBeHidden();
 });
 
 test('바닥 안내: 에셋 출처 창과 버그 제보 폼(접수 주소로 보내고, 실패하면 다시 누르라고 한다)', async ({ page }) => {
