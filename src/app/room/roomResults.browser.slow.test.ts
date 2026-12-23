@@ -60,9 +60,14 @@ async function play(ms: number, until: () => boolean = () => false): Promise<voi
     inside(app).frame(performance.now());
   }
 }
+/** 친구들과 대기실에 섰다(대기실의 상태는 화면이 처음 설 때부터 이어진다). */
+async function gather(who: readonly (typeof ME)[], ai = false): Promise<void> {
+  ({ server, friends } = await meet(app, { who, ai }));
+  app.menu.show('room');
+}
 /** 친구들과 출발해 2초를 달렸다. */
 async function race(who = [FRIEND], ai = false): Promise<void> {
-  ({ server, friends } = await meet(app, { who, ai }));
+  await gather(who, ai);
   await start();
 }
 async function start(): Promise<void> {
@@ -80,6 +85,14 @@ const arrive = (friend: RoomClient): void => {
 const press = (code: string): void => {
   for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
 };
+/** 결과표에서 대기실로: Enter를 누르고 wait(ms) 뒤이거나, 저절로 돌아와 대기실이 선 지 wait 뒤다. */
+async function comeBack(how: string, wait: number): Promise<void> {
+  expect([app.menu.visible, board() !== null]).toEqual([false, true]);
+  if (how.startsWith('Enter')) press('Enter');
+  else await play(RESULTS_MS + 2000, () => app.menu.visible);
+  await play(wait);
+  expect(screen()).toBe('room');
+}
 
 describe('끝까지 달린다', { timeout: 120_000 }, () => {
   it.each([2, 4, 8])('%i명: 들어오는 대로 채워지고, 다 들어오면 8초 뒤 모두 함께 대기실이다. 우승한 사람의 숫자가 오른다', async (n) => {
@@ -194,6 +207,47 @@ describe('먼저 나간다', { timeout: 120_000 }, () => {
     expect([room().phase, app.menu.visible, app.game.room?.goAt === goAt]).toEqual(['race', false, false]);
     await play(room().race!.goAt - app.room.client!.time.now() + 1000);
     expect([app.game.underway, board(), document.querySelector('.hud.is-cinema')]).toEqual([true, null, null]);
+  });
+
+  it.each([['Enter로 나오며 한 번 더', 300], ['저절로 돌아온 직후에', 100]])('결과표에서 누르던 Enter는 대기실의 버튼을 누르지 않는다(%s): 방장의 「출발」', async (how, wait) => {
+    await race();
+    const { goAt } = room().race!;
+    cross(app.game.room!);
+    arrive(friends[0]!);
+    await play(SHOW.results * 1000 + 500);
+    friends[0]!.send({ t: 'ready', on: true }); // 손님은 먼저 나가 다음 판을 준비했다
+    await play(1000); // 「출발」이 방금 열려 듣지 않는 것이 아니다
+    await comeBack(how, wait);
+    press('Enter');
+    await play(700);
+    expect([screen(), room().race === null || room().race!.goAt === goAt], '아직 출발하지 않았다').toEqual(['room', true]);
+    press('Enter');
+    await play(1500);
+    expect([room().phase, app.menu.visible], '0.5초 뒤에는 듣는다').toEqual(['race', false]);
+  });
+
+  it.each([['Enter로 나오며 한 번 더', 300], ['저절로 돌아온 직후에', 100]])('결과표에서 누르던 Enter는 대기실의 버튼을 누르지 않는다(%s): 손님의 「준비」', async (how, wait) => {
+    await gather([FRIEND, CROWD[1]!]);
+    const ready = (): boolean => room().seats.find((s) => s.id === ME.id)!.ready;
+    server.net(ME.id, false); // 끊긴 사이에 방장이 친구에게 넘어간다
+    for (let t = 0; t < 60_000 && friends[0]!.state().room!.hostId === ME.id; t += 500) await play(500);
+    server.net(ME.id, true);
+    for (let t = 0; t < 60_000 && app.room.view()!.link.at !== 'on'; t += 500) await play(500);
+    app.room.send({ t: 'ready', on: true });
+    await play(1500);
+    friends.find((f) => f.state().you === room().hostId)!.send({ t: 'start', without: [] });
+    await play(1000);
+    await play(room().race!.goAt - app.room.client!.time.now() + 2000);
+    cross(app.game.room!);
+    for (const f of friends) arrive(f);
+    await play(SHOW.results * 1000 + 800);
+    await comeBack(how, wait);
+    press('Enter');
+    await play(700);
+    expect([screen(), ready()]).toEqual(['room', false]);
+    press('Enter');
+    await play(500);
+    expect(ready(), '0.5초 뒤에는 듣는다').toBe(true);
   });
 
   it('대기실로 돌아가느라 어두워지는 사이에 새 판이 출발하면 메뉴 없이 그 판으로 간다', async () => {

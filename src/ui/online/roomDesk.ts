@@ -25,6 +25,8 @@ export class RoomDesk {
   private lobby: Lobby | null;
   /** 대기실에 마지막으로 보인 사람마다의 우승 횟수. */
   private wins = new Map<LobbyFocus, number>();
+  /** 대기실 화면이 마지막으로 섰을 때의 판 번호. */
+  private raceNo: number | undefined;
   private readonly watchers = new Set<(v: void) => void>();
 
   constructor(link: MenuRoom, aiOf: AiOf) {
@@ -56,9 +58,11 @@ export class RoomDesk {
     return at === null ? null : at - now;
   }
 
-  /** 대기실 화면이 섰다(그리기 전에 부른다). */
+  /** 대기실 화면이 섰다(그리기 전에 부른다). 지난번에 선 뒤로 새 판이 열렸으면 그 판에서 돌아온 것이다. */
   arrived(): void {
-    this.ui = arrived(this.ui, Date.now());
+    const raceNo = this.lobby?.room.raceNo;
+    this.ui = arrived(this.ui, Date.now(), raceNo !== this.raceNo);
+    this.raceNo = raceNo;
   }
 
   /** 이 줄들을 그린다. 마지막으로 보인 뒤로 우승이 늘어난 줄과 그때의 횟수를 돌려준다(처음 보는 사람은 늘어난 것이 아니다). */

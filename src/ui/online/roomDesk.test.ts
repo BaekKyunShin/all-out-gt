@@ -132,6 +132,28 @@ describe('대기실의 상태를 쥔 것', () => {
     expect(deskOf(late).enter()).not.toBeNull();
   });
 
+  it('판을 다녀온 대기실은 0.5초 동안 Enter를 듣지 않고, 차고에서 돌아온 대기실은 바로 듣는다', () => {
+    const desk = deskOf(room), garage = { t: 'garage' };
+    room.show({ room: roomOf([HOST, TURTLE]) });
+    desk.arrived();
+    desk.focus('car');
+    vi.advanceTimersByTime(500);
+    expect(desk.enter()).toEqual(garage);
+    desk.arrived();
+    expect(desk.enter()).toEqual(garage);
+    for (const raceNo of [1, 2]) {
+      room.show({ room: roomOf([HOST, TURTLE], { phase: 'race', raceNo }) });
+      vi.advanceTimersByTime(60_000);
+      room.show({ room: roomOf([HOST, TURTLE], { phase: 'results', raceNo }) });
+      desk.arrived();
+      expect(desk.enter()).toBeNull();
+      vi.advanceTimersByTime(500);
+      expect(desk.enter()).toEqual(garage);
+      desk.arrived();
+      expect(desk.enter()).toEqual(garage);
+    }
+  });
+
   it('다음에 저절로 바뀔 때를 안다', () => {
     const desk = deskOf(room);
     room.show({ room: roomOf([HOST, TURTLE]) });

@@ -397,18 +397,33 @@ describe('나가기 · 채팅 · 다른 화면', () => {
     expect([slow.view.asking, slow.wait(300).view.asking]).toEqual([true, false]);
   });
 
-  it('대기실 화면에 막 왔으면 0.5초는 Esc를 듣지 않는다: 레이스를 포기하던 연타가 방 나가기로 이어지지 않게. Enter는 듣는다', () => {
+  it('대기실 화면에 막 왔으면 0.5초는 Esc를 듣지 않는다: 레이스를 포기하던 연타가 방 나가기로 이어지지 않게', () => {
     const d = new Desk(room);
-    d.ui = arrived(d.ui, d.now);
+    d.ui = arrived(d.ui, d.now, false);
     expect(d.wait(499).esc()).toBeNull();
     expect(d.view.asking).toBe(false);
     expect(d.wait(499).esc()).toBeNull();
     expect(d.view.asking, '이어지는 연타').toBe(false);
     d.wait(500).esc();
     expect(d.view.asking).toBe(true);
-    const enter = new Desk(room);
-    enter.ui = arrived(enter.focus('car').ui, enter.now);
-    expect(enter.enter()).toEqual({ t: 'garage' });
+  });
+
+  it('판에서 돌아왔으면 0.5초는 Enter도 듣지 않는다: 결과표에서 누르던 Enter가 출발 · 준비 · 치다 만 채팅으로 이어지지 않게. 차고처럼 스스로 다녀온 화면에서는 바로 듣는다', () => {
+    const ready = roomOf([HOST, TURTLE]), idle = roomOf([HOST, { ...TURTLE, ready: false }]);
+    const back = (r: RoomView, me: number, key: LobbyFocus, raced: boolean): Desk => {
+      const d = new Desk(r, me).focus(key);
+      d.ui = arrived(d.ui, d.now, raced);
+      return d;
+    };
+    for (const [r, me, key, act] of [
+      [ready, 11, 'go', send({ t: 'start', without: [] })],
+      [idle, 12, 'go', send({ t: 'ready', on: true })],
+      [ready, 11, 'chat', { t: 'chat' }],
+    ] as const) {
+      const d = back(r, me, key, true);
+      expect([d.enter(), d.wait(499).enter(), d.wait(1).enter()]).toEqual([null, null, act]);
+      expect(back(r, me, key, false).enter()).toEqual(act);
+    }
   });
 
   it('나가기를 묻는 중에 다른 것을 누르거나 옮기면 풀린다. 확인은 하나뿐이다', () => {

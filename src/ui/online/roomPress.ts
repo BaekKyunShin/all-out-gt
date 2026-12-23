@@ -53,14 +53,17 @@ const GO_ACTS: Readonly<Record<Exclude<GoAct, 'start'>, LobbyAct>> = {
 /** 방에 막 섰다. 들어가기 화면에서 저절로 옮겨 온 것이라 잠깐 듣지 않는다: 거기서 누르던 Enter가 「준비」를 누르지 않게. */
 export const stood = (now: number): LobbyUi => ({ ...LOBBY_START, deafUntil: now + DEAF_MS });
 
-/** 대기실 화면이 섰다: 앞 화면(레이스 · 차고)에서 누르던 Esc가 방 나가기로 이어지지 않게. */
-export const arrived = (ui: LobbyUi, now: number): LobbyUi => ({ ...ui, escUntil: now + DEAF_MS });
+/**
+ * 대기실 화면이 섰다: 앞 화면(레이스 · 차고)에서 누르던 Esc가 방 나가기로 이어지지 않게.
+ * raced = 판에서 돌아왔다. 결과표의 Enter로 나오거나 저절로 돌아온 것이라 Enter도 잠깐 듣지 않는다(차고처럼 스스로 다녀온 화면에서는 바로 듣는다).
+ */
+export const arrived = (ui: LobbyUi, now: number, raced: boolean): LobbyUi => ({ ...ui, escUntil: now + DEAF_MS, deafUntil: raced ? now + DEAF_MS : ui.deafUntil });
 
 /** 포커스한 것을 누른다(클릭이면 focusOn 다음에). */
 export function pressEnter(l: LobbyRoom, ui: LobbyUi, now: number): Pressed {
   const key = ui.focus;
-  if (key === 'chat') return { ui, act: { t: 'chat' } };
   if (now < ui.deafUntil) return only(ui);
+  if (key === 'chat') return { ui, act: { t: 'chat' } };
   // 다른 것을 누르면 묻던 것과 복사 실패의 안내는 걷는다
   const next: LobbyUi = { ...ui, armed: null, copyFailed: false };
   const does = (act: LobbyAct): Pressed => ({ ui: next, act });
