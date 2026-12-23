@@ -70,7 +70,7 @@ function challengeCells(info: RaceInfo): RaceCell[] {
 }
 
 /**
- * 멈춘 순간의 레이스 맥락: 순위(P3 / 8) · 랩(1 / 3) · 이번 레이스의 내 최고 랩. 기록 도전이면 목표 · 차이(첫 판은 빈 배열 — 줄 없음).
+ * 멈춘 순간의 레이스 맥락: 순위(3위 / 8) · 랩(1 / 3) · 이번 레이스의 내 최고 랩. 기록 도전이면 목표 · 차이(첫 판은 빈 배열 — 줄 없음).
  * 랩은 1 ~ 전체 랩 안으로 맞춘다(출발 전이나 결승선을 넘은 직후에도 어색한 숫자가 나오지 않게).
  */
 export function raceCells(info: RaceInfo): RaceCell[] {
@@ -78,7 +78,7 @@ export function raceCells(info: RaceInfo): RaceCell[] {
   const lap = Math.min(Math.max(1, info.lap), Math.max(1, info.laps));
   const best: RaceCell = { k: '최고 랩', v: formatLapTime(info.bestLapMs) };
   if (info.bestLapMs === undefined) best.empty = true;
-  return [{ k: '순위', v: `P${info.position} / ${info.total}` }, { k: '랩', v: `${lap} / ${info.laps}` }, best];
+  return [{ k: '순위', v: `${info.position}위 / ${info.total}` }, { k: '랩', v: `${lap} / ${info.laps}` }, best];
 }
 
 /** setup = 트랙·차 바꾸기(기록 도전 설정으로 — 기록 도전에서만). */

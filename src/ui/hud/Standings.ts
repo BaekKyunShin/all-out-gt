@@ -1,5 +1,6 @@
 import { AttrSlot, ClassSlot, HiddenSlot, TextSlot, h } from './dom';
 import { stripeColor } from './teamColor';
+import type { RoomHudState, RoomRacer } from './types';
 
 export type SectorColor = 'purple' | 'green' | 'yellow' | null;
 
@@ -36,6 +37,44 @@ export function gapLabel(position: number, gapMs: number | undefined): string {
   return gapMs === undefined ? '' : `+${(gapMs / 1000).toFixed(1)}`;
 }
 
+/** 줄 하나에 쓰는 것. */
+interface RowCells {
+  /** 없으면 비운다. */
+  position: number | undefined;
+  name: string;
+  /** 이름이 드라이버 약칭이다. */
+  tagged: boolean;
+  /** 줄 앞 띠의 색(없으면 빈 문자열). */
+  stripe: string;
+  gap: string;
+  /** 격차 칸이 숫자가 아니라 말이다. */
+  word: boolean;
+  isPlayer: boolean;
+  /** 이 레이스에 없는 사람(흐리게). 내 줄은 흰 판이라 흐리게 하면 글자가 사라진다. */
+  away: boolean;
+}
+
+function raceRow(r: StandingRow): RowCells {
+  const { text, tagged } = rowLabel(r);
+  return { position: r.position, name: text, tagged, stripe: rowStripe(r), gap: gapLabel(r.position, r.gapMs), word: r.position === 1, isPlayer: r.isPlayer, away: false };
+}
+
+const STATE_WORD = { done: '완주', lost: '끊김', left: '나감' } as const;
+
+/**
+ * 친구 방의 줄: 닉네임과 고른 색, 격차 칸은 나와의 차. 앞뒤는 줄의 위아래가 말하므로 부호를 붙이지 않는다.
+ * 내가 완주하지 못했으면 결과표처럼 내 순위를 비운다.
+ * offline = 내 인터넷이 끊겨 차이가 낡았다.
+ */
+export function roomRow(r: Pick<RoomRacer, 'name' | 'color' | 'rank' | 'gapMs' | 'state'>, mine: boolean, offline: boolean): RowCells {
+  const word = r.state && STATE_WORD[r.state];
+  const gap = mine ? '' : (word ?? (offline || r.gapMs === undefined ? '' : (r.gapMs / 1000).toFixed(1)));
+  return {
+    position: mine && r.state === 'left' ? undefined : r.rank, name: r.name, tagged: false, stripe: mine ? '' : r.color, gap,
+    word: !mine && !!word, isPlayer: mine, away: !mine && (r.state === 'lost' || r.state === 'left'),
+  };
+}
+
 interface RowView {
   el: HTMLDivElement;
   team: AttrSlot;
@@ -45,7 +84,8 @@ interface RowView {
   gap: TextSlot;
   player: ClassSlot;
   tagged: ClassSlot;
-  leader: ClassSlot;
+  word: ClassSlot;
+  away: ClassSlot;
 }
 
 /** 줄이 미끄러지는 시간(ms). */
@@ -57,7 +97,7 @@ const PLATE = '#f4f5f1';
 
 /**
  * 타이밍 타워 아랫부분: 이번 랩 섹터(지나기 전에는 밑줄만, 지나면 보라 = 전체 최고·초록 = 내 최고·노랑 = 느림) + 순위표(선두와의 시간 차).
- * 상대 줄은 팀 색 띠 + 드라이버 약칭(값이 오면, 없으면 차 이름), 내 줄은 흰 판 + 차 이름.
+ * 상대 줄은 팀 색 띠 + 드라이버 약칭(값이 오면, 없으면 차 이름), 내 줄은 흰 판 + 차 이름. 친구 방에서는 사람만 닉네임으로(updateRoom).
  * 순위가 바뀌면 줄 요소를 그대로 옮기며 미끄러지게 하고(FLIP), 내 줄이 오르면 초록·내리면 빨강으로 번쩍였다가 흰 판으로 돌아온다.
  */
 export class Standings {
@@ -93,7 +133,8 @@ export class Standings {
         gap: new TextSlot(gap),
         player: new ClassSlot(el, 'is-player'),
         tagged: new ClassSlot(el, 'is-tag'),
-        leader: new ClassSlot(gap, 'is-leader'),
+        word: new ClassSlot(gap, 'is-leader'),
+        away: new ClassSlot(el, 'is-away'),
       };
       this.views.set(id, v);
     }
@@ -101,31 +142,41 @@ export class Standings {
   }
 
   update(rows: readonly StandingRow[], sectors: readonly SectorColor[]): void {
-    const ids = rows.map((r, i) => r.id ?? `${r.name}#${i}`);
-    rows.forEach((r, i) => {
-      const v = this.view(ids[i]!);
-      const label = rowLabel(r);
-      const stripe = rowStripe(r);
-      v.pos.set(String(r.position));
-      v.name.set(label.text);
-      v.tagged.set(label.tagged);
-      v.teamHidden.set(stripe === '');
-      if (stripe !== '') v.team.set(`background:${stripe}`);
-      v.gap.set(gapLabel(r.position, r.gapMs));
-      v.leader.set(r.position === 1);
-      v.player.set(r.isPlayer);
-    });
-    if (ids.length !== this.order.length || ids.some((id, i) => id !== this.order[i])) this.reorder(ids, rows);
-    const sk = sectors.join(',');
-    if (sk !== this.shownSectors) {
-      this.shownSectors = sk;
-      this.sectors.forEach((el, i) => {
-        el.className = `hud-stand__sector${sectors[i] ? ` is-${sectors[i]}` : ''}`;
-      });
-    }
+    this.fill(rows.map((r, i) => r.id ?? `${r.name}#${i}`), rows.map(raceRow));
+    this.setSectors(sectors);
   }
 
-  private reorder(ids: readonly string[], rows: readonly StandingRow[]): void {
+  /** 친구 방: 사람만, 나와의 시간 차로. quiet = 친구가 나가서 바뀐 내 순위(내 줄을 번쩍이지 않는다). */
+  updateRoom({ racers, order, me, offline }: RoomHudState, quiet = false): void {
+    this.fill(order.map((i) => `room${racers[i]!.id}`), order.map((i) => roomRow(racers[i]!, i === me, offline)), quiet);
+  }
+
+  setSectors(sectors: readonly SectorColor[]): void {
+    const sk = sectors.join(',');
+    if (sk === this.shownSectors) return;
+    this.shownSectors = sk;
+    this.sectors.forEach((el, i) => {
+      el.className = `hud-stand__sector${sectors[i] ? ` is-${sectors[i]}` : ''}`;
+    });
+  }
+
+  private fill(ids: readonly string[], rows: readonly RowCells[], quiet = false): void {
+    rows.forEach((r, i) => {
+      const v = this.view(ids[i]!);
+      v.pos.set(String(r.position ?? ''));
+      v.name.set(r.name);
+      v.tagged.set(r.tagged);
+      v.teamHidden.set(r.stripe === '');
+      if (r.stripe !== '') v.team.set(`background:${r.stripe}`);
+      v.gap.set(r.gap);
+      v.word.set(r.word);
+      v.player.set(r.isPlayer);
+      v.away.set(r.away);
+    });
+    if (ids.length !== this.order.length || ids.some((id, i) => id !== this.order[i])) this.reorder(ids, rows, quiet);
+  }
+
+  private reorder(ids: readonly string[], rows: readonly RowCells[], quiet: boolean): void {
     const before = new Map(this.order.map((id, i) => [id, i]));
     const keep = new Set(ids);
     for (const [id, v] of this.views) {
@@ -152,7 +203,7 @@ export class Standings {
         duration: SLIDE_MS,
         easing: 'cubic-bezier(.2,.9,.25,1)',
       });
-      if (rows[i]!.isPlayer) {
+      if (rows[i]!.isPlayer && !quiet) {
         el.animate([{ backgroundColor: trend === 'up' ? FLASH_UP : FLASH_DOWN }, { backgroundColor: PLATE }], { duration: 900, easing: 'ease-out' });
       }
     });

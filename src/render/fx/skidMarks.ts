@@ -75,6 +75,11 @@ export class SkidMarks {
     l.set([lx, y, lz, rx, y, rz], o);
   }
 
+  /** 띠를 끊는다: 차가 건너뛴 두 자리를 한 줄로 잇지 않게. */
+  cut(): void {
+    for (let wheel = 0; wheel < this.last.length / 6; wheel++) this.trails.push(wheel, false);
+  }
+
   /** 프레임마다 한 번: 새로 쓴 칸만 GPU로. */
   flush(now: number): void {
     this.uniforms.uNow.value = now;

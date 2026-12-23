@@ -4,37 +4,18 @@ import { surfaceOf } from '../../../data/challenge';
 import type { TrackDef } from '../../../data/tracks/types';
 import type { BoardCourse } from '../../../online/api';
 import { STORAGE_WARNING } from '../../copy';
-import { h, svg } from '../../kit/dom';
-import { TRACK_MAP_H, button, cells, segmented, skelText, trackHead, type Choice, type PickHandle } from '../../kit/parts';
-import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, TIME_CHOICES, WEATHER_CHOICES, paintCss } from '../model';
+import { h } from '../../kit/dom';
+import { button, skelText } from '../../kit/parts';
+import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, paintCss } from '../model';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
 import { challengeTarget, rivalFailedTarget, rivalOn, rivalTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
-import { MOVE_V, backPrompt, boardKey, boardPrompt, frame, isSelectKey, recordCell, watchAccount, watchRecordsLoad } from './common';
+import { MOVE_V, backPrompt, boardKey, boardPrompt, isSelectKey, recordCell, watchAccount, watchRecordsLoad } from './common';
 import { boardCourse } from './leaderboardModel';
+import { roomSetup } from './roomSetup';
 import { setupKeys, type SetupSpot } from './setupFocus';
-import { icon, type IconName } from './setupIcons';
-import { bestLap, distanceCell, gridCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, trackMap, weatherEffect } from './setupModel';
-
-/** 가로세로 비가 이보다 큰(옆으로 긴) 트랙의 지도는 격자 두 칸 폭을 쓴다. */
-const WIDE_TRACK = 0.95;
-/** 트랙 고르기 칸의 작은 지도. */
-const TILE_W = 60;
-const TILE_H = 42;
-
-/** 세그먼트 칸마다 글자 앞에 아이콘을 붙인다(이름은 글자가 그대로 준다). */
-function withIcons<T extends IconName>(pick: PickHandle<T>, choices: readonly Choice<T>[]): void {
-  pick.options.forEach((opt, i) => opt.prepend(icon(choices[i]!.value)));
-}
-
-/** 숫자만 크게 보이는 칸: 단위는 화면에서 숨기고 이름(읽어 주는 글자)에만 남긴다 — "3" + "랩". */
-function asNumerals(pick: PickHandle<number>, choices: readonly Choice<number>[], unit: string): void {
-  pick.options.forEach((opt, i) => {
-    opt.textContent = '';
-    h('span', 'mn-setup__n', opt, String(choices[i]!.value));
-    h('span', 'mn-setup__sr', opt, unit);
-  });
-}
+import { bestLap, distanceCell, gridCell, selectableTracks, trackFacts } from './setupModel';
+import { asideCell, effectLine, numberPick, setupFrame, timePick, trackPick, weatherPick } from './setupParts';
 
 /** 깨진 기록을 버렸다는 알림(설계 문서 2-6). 저장 불가 경고는 기록 화면과 같은 문장(STORAGE_WARNING). */
 const DROPPED_NOTE = '저장된 기록을 읽지 못해 지웠습니다';
@@ -113,52 +94,17 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const last = save.data.last;
     let track = tracks.find((t) => t.id === last.trackId) ?? tracks[0];
 
-    const body = frame(root, challenge ? '기록 도전' : '레이스 설정');
-    body.classList.add('mn-setup');
+    const { body, rows, addRow, addRule, drawTrack } = setupFrame(root, challenge ? '기록 도전' : '레이스 설정');
     if (challenge) body.classList.add('mn-setup--challenge');
 
-    // ── 트랙 카드: 트랙 머리(큰 지도 + 이름, 킷 공용) + 수치 ───────────
-    // 지도 칸의 폭은 아래 격자의 칸 수로 잡는다(setup.css) — 이름·수치의 왼쪽 끝이 격자의 칸 줄과 맞는다.
-    const card = trackHead(body, { size: 'lg', cls: 'mn-setup__track k-enter' });
-    const facts = cells(card.info, [], 'mn-setup__facts');
-
-    h('div', 'mn-setup__rule k-enter', body);
-
-    // ── 설정 줄: 이름표 · 조작부 · (오른쪽) 거기서 나오는 값 ───────────
-    const rows = h('div', 'mn-setup__rows', body);
-    const addRow = (label: string): HTMLElement => {
-      const el = h('div', 'mn-setup__row k-enter', rows);
-      // 이름은 조작부(radiogroup)의 aria-label이 준다. 보이는 이름표는 읽어 주지 않는다.
-      h('span', 'mn-setup__k', el, label).setAttribute('aria-hidden', 'true');
-      return el;
-    };
-    const addAside = (row: HTMLElement): { k: HTMLElement; v: HTMLElement } => {
-      const el = h('div', 'mn-setup__aside', row);
-      return { k: h('span', 'mn-setup__aside-k', el), v: h('span', 'mn-setup__aside-v k-num', el) };
-    };
-
     if (tracks.length > 1 && track) {
-      const pick = segmented(addRow('트랙'), {
-        label: '트랙',
-        cls: 'mn-setup__tracks',
-        choices: tracks.map((t) => ({ value: t.id, label: t.name.ko })),
-        value: track.id,
-        onChange: (id) => {
-          track = tracks.find((t) => t.id === id) ?? track;
-          save.update((d) => (d.last.trackId = id));
-          dropRival();
-          ctx.on.previewTrack(id);
-          drawTrack();
-          redraw.forEach((draw) => draw());
-        },
-      });
-      pick.options.forEach((opt, i) => {
-        const t = tracks[i]!;
-        opt.textContent = '';
-        opt.setAttribute('aria-label', t.name.ko);
-        opt.title = t.name.ko;
-        const art = svg('svg', { class: 'mn-setup__tilemap', viewBox: `0 0 ${TILE_W} ${TILE_H}`, 'aria-hidden': 'true' }, opt);
-        svg('path', { d: trackMap(t, TILE_W, TILE_H, 6).d }, art);
+      trackPick(addRow('트랙'), tracks, track.id, (id) => {
+        track = tracks.find((t) => t.id === id) ?? track;
+        save.update((d) => (d.last.trackId = id));
+        dropRival();
+        ctx.on.previewTrack(id);
+        drawTrack(track!);
+        redraw.forEach((draw) => draw());
       });
     }
 
@@ -180,102 +126,54 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const goalOf = (copy: MenuRecords | undefined): ChallengeTarget =>
       challengeTarget(track && copy?.ghosts.slot(track.id, surfaceOf(last.weather)), { carId: ctx.car.id, assists: save.data.settings.assists });
 
-    const timeRow = addRow('시간대');
-    withIcons(
-      segmented(timeRow, {
-        label: '시간대',
-        cls: 'mn-setup__cond',
-        choices: TIME_CHOICES,
-        value: last.timeOfDay,
-        onChange: (v) => {
-          save.update((d) => (d.last.timeOfDay = v));
-          preview();
-        },
-      }),
-      TIME_CHOICES,
-    );
+    timePick(addRow('시간대'), last.timeOfDay, (v) => {
+      save.update((d) => (d.last.timeOfDay = v));
+      preview();
+    });
 
     const weatherRow = addRow('날씨');
-    withIcons(
-      segmented(weatherRow, {
-        label: '날씨',
-        cls: 'mn-setup__cond',
-        choices: WEATHER_CHOICES,
-        value: last.weather,
-        onChange: (v) => {
-          const was = surfaceOf(last.weather);
-          save.update((d) => (d.last.weather = v));
-          if (surfaceOf(v) !== was) dropRival();
-          preview();
-          redraw.forEach((draw) => draw());
-        },
-      }),
-      WEATHER_CHOICES,
-    );
+    weatherPick(weatherRow, last.weather, (v) => {
+      const was = surfaceOf(last.weather);
+      save.update((d) => (d.last.weather = v));
+      if (surfaceOf(v) !== was) dropRival();
+      preview();
+      redraw.forEach((draw) => draw());
+    });
     if (challenge) addChallengeRows();
     else addRaceRows();
 
     function addRaceRows(): void {
-      // 날씨가 주행에 주는 영향 한 줄: 노면 · "접지력" + 그 막대 + 값(막대는 제 이름 뒤에 온다).
-      const effect = h('div', 'mn-setup__effect', weatherRow);
-      effect.setAttribute('aria-live', 'polite');
-      const effectText = h('span', 'mn-setup__effect-t', effect);
-      const gripBar = h('span', 'mn-setup__grip', effect);
-      gripBar.setAttribute('aria-hidden', 'true');
-      const gripFill = h('span', 'mn-setup__gripfill', gripBar);
-      const effectValue = h('span', 'mn-setup__effect-v', effect);
+      const effect = effectLine(weatherRow);
 
       const lapRow = addRow('랩 수');
-      asNumerals(
-        segmented(lapRow, {
-          label: '랩 수',
-          cls: 'mn-setup__nums',
-          choices: LAP_CHOICES,
-          value: last.laps,
-          onChange: (v) => {
-            save.update((d) => (d.last.laps = v));
-            drawDistance();
-          },
-        }),
-        LAP_CHOICES,
-        '랩',
-      );
-      const distance = addAside(lapRow);
+      numberPick(lapRow, {
+        label: '랩 수',
+        unit: '랩',
+        choices: LAP_CHOICES,
+        value: last.laps,
+        onChange: (v) => {
+          save.update((d) => (d.last.laps = v));
+          drawDistance();
+        },
+      });
+      const distance = asideCell(lapRow);
 
       const rivalRow = addRow('상대 차');
-      asNumerals(
-        segmented(rivalRow, {
-          label: '상대 차',
-          cls: 'mn-setup__nums',
-          choices: OPPONENT_CHOICES,
-          value: last.opponents,
-          onChange: (v) => {
-            save.update((d) => (d.last.opponents = v));
-            drawGrid();
-          },
-        }),
-        OPPONENT_CHOICES,
-        '대',
-      );
-      const grid = addAside(rivalRow);
+      numberPick(rivalRow, {
+        label: '상대 차',
+        unit: '대',
+        choices: OPPONENT_CHOICES,
+        value: last.opponents,
+        onChange: (v) => {
+          save.update((d) => (d.last.opponents = v));
+          drawGrid();
+        },
+      });
+      const grid = asideCell(rivalRow);
 
-      function drawEffect(): void {
-        const e = weatherEffect(last.weather, last.timeOfDay);
-        gripFill.style.setProperty('--v', String(e.grip));
-        effectText.textContent = `${e.surface} · 접지력 `;
-        effectValue.textContent = e.gripValue;
-        effectValue.className = `mn-setup__effect-v${e.reduced ? ' k-num is-reduced' : ''}`;
-      }
-      function drawDistance(): void {
-        const c = distanceCell(last.laps, track ? trackFacts(track).lengthKm : 0);
-        distance.k.textContent = c.k;
-        distance.v.textContent = c.v;
-      }
-      function drawGrid(): void {
-        const c = gridCell(last.opponents);
-        grid.k.textContent = c.k;
-        grid.v.textContent = c.v;
-      }
+      const drawEffect = (): void => effect(last.weather, last.timeOfDay);
+      const drawDistance = (): void => distance(distanceCell(last.laps, track ? trackFacts(track).lengthKm : 0));
+      const drawGrid = (): void => grid(gridCell(last.opponents));
       redraw.push(drawEffect, drawDistance);
       drawEffect();
       drawDistance();
@@ -334,7 +232,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
       offRival = ctx.on.online?.rival.subscribe(drawGoal);
     }
 
-    h('div', 'mn-setup__rule k-enter', body);
+    addRule();
 
     // ── 차 + 출발 ──────────────────────────────────────────────────────
     const foot = h('div', 'mn-setup__foot', body);
@@ -405,15 +303,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     // 로그인 상태가 바뀌면(다른 탭) 그 칸만 다시 그린다 — 로그아웃 뒤 앞 계정의 최고 랩·목표가 남지 않게.
     const offAccount = watchAccount(ctx, drawRecords);
 
-    // ── 바뀐 곳만 다시 그린다 ──────────────────────────────────────────
-    function drawTrack(): void {
-      if (!track) return;
-      // 길이는 바로 아래 수치 칸에 있으니 영문 줄에는 이름만 둔다.
-      card.set({ ...trackHeadData(track, TRACK_MAP_H.lg), sub: track.name.en });
-      card.el.style.setProperty('--cols', trackAspect(track) > WIDE_TRACK ? '2' : '1');
-      facts.set(trackFactCells(track));
-    }
-    drawTrack();
+    if (track) drawTrack(track);
 
     // ── Enter와 조작 안내 줄: 포커스가 놓인 자리에 따라 ←→ · Enter가 하는 일이 다르다(setupFocus.ts) ──
     const spot = (): SetupSpot => {
@@ -467,7 +357,10 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
   };
 }
 
-export const setup: ScreenRender = createSetup(selectableTracks());
+const raceSetup = createSetup(selectableTracks());
+
+/** 레이스 설정. 친구 방에 있으면 방장이 고르는 그 방의 설정이다. */
+export const setup: ScreenRender = (ctx, root) => (ctx.preparing === 'room' ? roomSetup : raceSetup)(ctx, root);
 
 /** 기록 도전 설정(메인의 「기록 도전」, 일시정지·결과의 「트랙·차 바꾸기」, 기록 화면의 기록 도전 줄). */
 export const challenge: ScreenRender = createSetup(selectableTracks(), 'challenge');

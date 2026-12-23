@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { shouldAutoPause, shouldConfirmLeave, watchPage, type GuardState } from './pageGuard';
+import { shouldAutoPause, shouldConfirmLeave, watchPage, type GuardState, type Presence } from './pageGuard';
 
-const RACING: GuardState = { racing: true, underway: true, menuOpen: false, automated: false };
+const RACING: GuardState = { racing: true, underway: true, menuOpen: false, automated: false, room: false };
 
 describe('자동 일시정지·떠나기 확인 규칙', () => {
   it('레이스 중에 자리를 뜨면 멈춘다(시네마틱·카운트다운 포함)', () => {
@@ -27,6 +27,14 @@ describe('자동 일시정지·떠나기 확인 규칙', () => {
     expect(shouldConfirmLeave({ ...RACING, menuOpen: true })).toBe(true);
     expect(shouldConfirmLeave({ ...RACING, underway: false })).toBe(false);
     expect(shouldConfirmLeave({ ...RACING, racing: false, underway: false })).toBe(false);
+  });
+
+  it('친구 방의 판은 멈추지 않는다. 떠나기는 신호등 앞에서도 묻는다 — 떠나면 그 판은 완주하지 못한 것이 된다', () => {
+    const room = { ...RACING, room: true };
+    expect(shouldAutoPause(room)).toBe(false);
+    expect(shouldConfirmLeave(room)).toBe(true);
+    expect(shouldConfirmLeave({ ...room, underway: false })).toBe(true);
+    expect(shouldConfirmLeave({ ...room, racing: false, underway: false }), '결승했거나 포기했다').toBe(false);
   });
 });
 
@@ -106,15 +114,37 @@ describe('탭·창 이벤트 연결', () => {
     expect(pauses).toBe(1);
   });
 
+  it('창 앞에 있는지를 바뀔 때마다 알린다: 다른 창으로 감(보임) · 가림 · 돌아옴. 처음 모습도 알린다', () => {
+    const { doc, win } = page();
+    const seen: Presence[] = [];
+    watchPage(doc, win, { state: () => ({ ...RACING, room: true }), pause: () => undefined, presence: (p) => seen.push(p) });
+    const show = (visibilityState: string): void => {
+      doc.visibilityState = visibilityState;
+      doc.dispatchEvent(new Event('visibilitychange'));
+    };
+    // 다른 탭으로 갔다 온다: 포커스를 먼저 잃고 나중에 얻는다
+    win.dispatchEvent(new Event('blur'));
+    show('hidden');
+    show('visible');
+    win.dispatchEvent(new Event('focus'));
+    // 포커스 소식 없이 가려졌다 돌아온다
+    show('hidden');
+    show('visible');
+    expect(seen).toEqual(['here', 'away', 'hidden', 'away', 'here', 'hidden', 'here']);
+  });
+
   it('연결을 끊으면 더 듣지 않는다', () => {
     const { doc, win } = page();
     const fullscreen = new EventTarget();
     let pauses = 0;
-    const off = watchPage(doc, win, { state: () => RACING, pause: () => pauses++ }, fullscreen);
+    const seen: Presence[] = [];
+    const off = watchPage(doc, win, { state: () => RACING, pause: () => pauses++, presence: (p) => seen.push(p) }, fullscreen);
     off();
     win.dispatchEvent(new Event('blur'));
+    win.dispatchEvent(new Event('focus'));
     fullscreen.dispatchEvent(new Event('browserexit'));
     expect(pauses).toBe(0);
+    expect(seen).toEqual(['here']);
     expect(leave(win).asked).toBe(false);
   });
 });

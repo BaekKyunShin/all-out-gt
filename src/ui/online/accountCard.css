@@ -127,7 +127,6 @@
   caret-color: var(--paper);
   user-select: text;
   transition:
-    color var(--t-plate) var(--ease),
     background-color var(--t-plate) var(--ease),
     box-shadow var(--t-plate) var(--ease);
 }

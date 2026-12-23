@@ -44,6 +44,18 @@ describe('TrackPreview — 레이스 설정의 트랙 미리보기', () => {
     expect(p.busy).toBe(false);
   });
 
+  it('waiting: 고른 때부터 새 트랙의 첫 화면이 매끄러워질 때까지. 걷는 동안은 이미 그 트랙이다', () => {
+    const p = new TrackPreview(0.15);
+    expect(p.waiting).toBe(false);
+    p.push('b', 'a');
+    expect(p.waiting).toBe(true);
+    while (p.update(DT).swap === undefined) expect(p.waiting).toBe(true);
+    p.update(0.3);
+    expect(p.waiting, '새 장면을 올리느라 멈칫하는 동안').toBe(true);
+    while (p.update(DT).opacity === 1);
+    expect([p.waiting, p.busy]).toEqual([false, true]);
+  });
+
   it('바꾸기 전에 지금 트랙으로 되돌리면 바꾸지 않고 가림막을 걷는다', () => {
     const p = new TrackPreview(0.15);
     const s = { current: 'a', swaps: [] as string[], opacity: [] as number[] };

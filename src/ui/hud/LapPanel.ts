@@ -1,6 +1,6 @@
 import { ClassSlot, HiddenSlot, TextSlot, h } from './dom';
 import { deltaSign, formatDelta, formatLapTime } from './format';
-import type { HudState } from './types';
+import type { HudState, RoomRacer } from './types';
 
 /** 머리 줄·기록 칸 이름표: 레이스 / 기록 도전(목표 = 겨루는 최고 기록). */
 const LABELS = {
@@ -42,6 +42,8 @@ export class LapPanel {
   private challengeOn = false;
   /** 기록 도전 아래 줄 이름표: 「목표」, 상대 판이면 닉네임. */
   private targetLabel: string = LABELS.challenge.best;
+  /** 친구 방에서 내 판이 끝나 세워 둔 시계(ms). */
+  private stoppedMs: number | undefined;
 
   constructor(parent: HTMLElement) {
     const root = h('div', 'hud-lap', parent);
@@ -117,10 +119,11 @@ export class LapPanel {
     if (this.noted) this.deltaHidden.set(true);
   }
 
-  update(s: HudState): void {
+  /** mine = 친구 방에서 나의 상태. 방에서는 내가 끝난 뒤에도 타워가 남으므로 시계를 세운다(혼자 하는 레이스는 결승 순간 타워를 걷는다). */
+  update(s: HudState, mine?: RoomRacer['state']): void {
     this.count.set(String(s.lap));
     this.total.set(`/${s.totalLaps}`);
-    this.time.set(formatLapTime(s.lapTimeMs));
+    this.time.set(formatLapTime(this.clockOf(s, mine)));
     this.best.set(formatLapTime(s.bestLapMs));
     this.bestEmpty.set(s.bestLapMs === undefined);
     // 기록 도전에서 견줄 목표가 없으면(첫 판) 목표 줄째 숨긴다.
@@ -135,5 +138,12 @@ export class LapPanel {
     this.delta.set(formatDelta(d));
     this.ahead.set(sign < 0);
     this.behind.set(sign > 0);
+  }
+  /** 결승하면 마지막 랩(그 순간 랩 시계는 0으로 돌아간다), 완주하지 못하면 그 자리. */
+  private clockOf({ lapTimeMs, lastLapMs }: HudState, mine: RoomRacer['state']): number {
+    if (mine === 'done') this.stoppedMs = lastLapMs;
+    else if (mine === 'left') this.stoppedMs ??= lapTimeMs;
+    else this.stoppedMs = undefined;
+    return this.stoppedMs ?? lapTimeMs;
   }
 }

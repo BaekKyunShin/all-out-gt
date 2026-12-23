@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { NEWS, NEWS_MAX } from '../site/news';
 import { ACCOUNT_KEY } from '../src/online/account';
 import type { MyRecordsAnswer, RaceResult } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
@@ -179,25 +180,46 @@ test('「게임 시작」 덮개: 띠가 화면 밖이면(머리띠 버튼) 펼�
   expect(new URL(page.url()).pathname).toBe('/');
 });
 
-test('소식 탭: 고른 분류만 보이고, 줄은 사이트 안 업데이트 기록 창을 연다', async ({ page }) => {
+test('소식 탭: 분류마다 최근 줄만 보이고, 줄과 「지난 소식 모두 보기」는 사이트 안 소식 창을 연다', async ({ page }) => {
   await page.goto('/');
-  const rows = page.locator('[data-news] .news__row');
-  const all = await rows.count();
-  expect(all).toBeGreaterThan(0);
-  await page.getByRole('tab', { name: '공지' }).click();
-  await expect(page.getByRole('tab', { name: '공지' })).toHaveAttribute('aria-selected', 'true');
   const shown = page.locator('[data-news] .news__row:visible');
-  expect(await shown.count()).toBeLessThan(all);
-  for (const tag of await shown.locator('.news__tag').allTextContents()) expect(tag).toBe('공지');
-  // 소식 줄은 사이트 안 「업데이트 기록」 창을 연다. Esc로 닫으면 누른 줄로 초점이 돌아온다.
+  await expect(shown).toHaveCount(Math.min(NEWS.length, NEWS_MAX));
+  for (const tag of ['업데이트', '공지'] as const) {
+    await page.getByRole('tab', { name: tag }).click();
+    await expect(page.getByRole('tab', { name: tag })).toHaveAttribute('aria-selected', 'true');
+    // 「전체」 다섯 줄에서 거르지 않고 그 분류의 최근 줄로 채운다
+    expect(await shown.locator('.news__tag').allTextContents()).toEqual(NEWS.filter((n) => n.tag === tag).slice(0, NEWS_MAX).map(() => tag));
+  }
+  // 소식 줄은 사이트 안 소식 창을 연다. Esc로 닫으면 누른 줄로 초점이 돌아온다.
   const first = shown.first().locator('a');
   await expect(first).toHaveAttribute('href', '#info-log');
   await first.click();
-  const log = page.getByRole('dialog', { name: '업데이트 기록' });
+  const log = page.getByRole('dialog', { name: '소식' });
   await expect(log).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(log).toBeHidden();
   await expect(first).toBeFocused();
+  await page.getByRole('link', { name: '지난 소식 모두 보기' }).click();
+  await expect(log).toBeVisible();
+  await expect(log.locator('.log li:not(.log__year)')).toHaveCount(NEWS.length);
+});
+
+test('안내 창의 글이 길면 휠로 창 안이 내려가고 제목과 닫기 단추는 남는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto('/');
+  // 부드러운 스크롤이 켜진 뒤에(이것이 휠을 가져가면 창 안이 내려가지 않는다)
+  await expect(page.locator('html.lenis')).toHaveCount(1);
+  await page.getByRole('link', { name: '지난 소식 모두 보기' }).click();
+  const log = page.getByRole('dialog', { name: '소식' });
+  await expect(log).toBeVisible();
+  const at = await page.evaluate(() => scrollY);
+  await page.mouse.move(640, 300);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => log.evaluate((d) => d.scrollTop)).toBeGreaterThan(50);
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+  await expect(log.getByRole('heading', { name: '소식' })).toBeInViewport({ ratio: 1 });
+  await log.getByRole('button', { name: '닫기' }).click();
+  await expect(log).toBeHidden();
 });
 
 test('바닥 안내: 에셋 출처 창과 버그 제보 폼(접수 주소로 보내고, 실패하면 다시 누르라고 한다)', async ({ page }) => {
@@ -278,13 +300,194 @@ test('움직임을 줄인 넓은 화면에서도 본문이 화면 폭 안에 있
 test('예전처럼 `/?게임 옵션`으로 들어오면 같은 옵션 그대로 게임으로 옮긴다(광고·추적 파라미터만이면 랜딩에 남는다)', async ({ page }) => {
   await page.goto('/?quality=low&perfcheck=0');
   await page.waitForURL('**/play/?quality=low&perfcheck=0');
+  // 친구 방 초대 링크도 PC에서는 게임이 받는다(휴대폰은 아래 안내)
+  await page.goto('/?room=482913&quality=low&perfcheck=0');
+  await page.waitForURL('**/play/?room=482913&quality=low&perfcheck=0');
   await page.goto('/?utm_source=google&gclid=abc');
   await expect(page).toHaveURL(/\/\?utm_source=google&gclid=abc$/);
   await expect(page.locator('[data-hero-cta]')).toBeVisible();
 });
 
+const IPHONE = {
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+};
+
+test('친구 방 초대 링크를 휴대폰에서 열면 게임으로 넘기지 않고 안내 한 장: 방장 이름 · 초대 코드 · 링크 복사 @smoke', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  const errors = watchErrors(page);
+  const api = apiCalls(page);
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  // 방은 누가 들어와 있어야 살아 있다 → 답은 지어 준다(진짜 서버의 답은 아래 닫힌 방 시험)
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  await page.addInitScript(() => {
+    const w = window as unknown as { landing: boolean; copied: string[]; scrolls: number };
+    w.landing = false;
+    w.copied = [];
+    w.scrolls = 0;
+    const listen = document.addEventListener;
+    document.addEventListener = function (this: Document, ...a: Parameters<typeof listen>) {
+      if (a[0] === 'scroll') w.scrolls++;
+      listen.apply(this, a);
+    } as typeof listen;
+    // 프레임마다 랜딩이 보였는지 적는다
+    const look = (): void => {
+      if (document.querySelector<HTMLElement>('.gnb, .cover')?.offsetHeight) w.landing = true;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void w.copied.push(t) } });
+  });
+  await page.goto('/?room=482913');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kyun 님이 레이스에 초대했습니다');
+  await expect(page.locator('.invite__code')).toHaveText('482 913');
+  await expect(page.locator('.invite__body:visible')).toHaveCSS('opacity', '1');
+  // 한 화면에 다 들어오고(스크롤 없음) 옆으로 넘치지 않는다
+  expect(await page.evaluate(() => [document.documentElement.scrollHeight <= innerHeight, document.documentElement.scrollWidth <= innerWidth])).toEqual([true, true]);
+  const copy = page.getByRole('button', { name: '초대 링크 복사' });
+  await copy.tap();
+  await expect(page.getByRole('button', { name: '복사했습니다' })).toBeVisible();
+  await expect(copy).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([`${ORIGIN}/?room=482913`]);
+  // 게임도 랜딩도 띄우지 않았다
+  expect(page.url()).toBe(`${ORIGIN}/?room=482913`);
+  expect(asked.filter((p) => p.startsWith('/play'))).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { landing: boolean }).landing)).toBe(false);
+  // 랜딩의 움직임(스크롤을 듣는다 — site/motion.ts)도 켜지 않았다
+  expect(await page.evaluate(() => (window as unknown as { scrolls: number }).scrolls)).toBe(0);
+  expect(api).toEqual(['/api/room?code=482913']);
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
+
+test('휴대폰에서 연 초대 링크의 방이 닫혔거나 코드가 틀렸으면 새 링크를 받으라고 한다. 복사가 막혔으면 링크를 그대로 보인다', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  const api = apiCalls(page);
+  for (const room of ['482913', '4829']) {
+    await page.goto(`/?room=${room}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('방을 찾을 수 없습니다');
+    await expect(page.locator('.invite__code')).toBeHidden();
+    await expect(page.getByRole('button')).toHaveCount(0);
+  }
+  expect(api).toEqual(['/api/room?code=482913']);
+  // 방 서버가 답하지 못해도 코드는 보인다
+  await page.route('**/api/room?*', (r) => r.fulfill({ status: 503, json: { error: 'room' } }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+    document.execCommand = () => false;
+  });
+  await page.goto('/?room=482913');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('친구가 레이스에 초대했습니다');
+  await page.getByRole('button', { name: '초대 링크 복사' }).tap();
+  await expect(page.getByRole('status')).toContainText(/복사하지 못했습니다\.\s*링크를 길게 눌러 복사해 주세요\./);
+  await expect(page.locator('.invite__link')).toHaveText(`${ORIGIN}/?room=482913`);
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await ctx.close();
+});
+
+// @smoke를 붙이지 않는다: WebKit은 이 컴퓨터의 진짜 클립보드를 덮어쓴다(크로미움 헤드리스는 제 것을 따로 둔다).
+test('클립보드가 막힌 앱 안 브라우저에서도 초대 링크가 정말로 복사된다(옛 방식)', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  await ctx.grantPermissions(['clipboard-read'], { origin: ORIGIN });
+  const page = await ctx.newPage();
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+  });
+  await page.goto('/?room=482913');
+  await page.getByRole('button', { name: '초대 링크 복사' }).tap();
+  await expect(page.getByRole('button', { name: '복사했습니다' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}/?room=482913`);
+  await ctx.close();
+});
+
+test('느린 회선의 초대 안내: 문서를 다 받기 전에는 랜딩이 비치지 않고, 숫자 글꼴이 오지 않아도 코드가 화면 안에 든다 @smoke', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  await page.route(/barlow-semi-condensed.*\.woff/, (r) => r.abort());
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/?room=482913');
+    await expect(page.locator('.invite__who')).toHaveText('Kyun 님이');
+    const right = await page.evaluate(() => {
+      const text = document.createRange();
+      text.selectNodeContents(document.querySelector('.invite__code')!);
+      return text.getBoundingClientRect().right;
+    });
+    expect(right, `${width}px`).toBeLessThanOrEqual(width - 20);
+  }
+  // 랜딩 몸통까지만 온 문서
+  await page.route(/\/\?room=/, async (r) => {
+    const response = await r.fetch();
+    const html = await response.text();
+    await r.fulfill({ response, body: html.slice(0, html.indexOf('<template data-invite-page>')) });
+  });
+  await page.goto('/?room=482913');
+  await expect(page.locator('#main')).toBeAttached();
+  await expect(page.locator('body > :visible')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('게임 주소의 초대(PC 주소창의 /play/?room=)도 휴대폰에서는 게임을 그리지 않고 같은 안내로 간다. 초대가 아니면 그대로 게임이다 @smoke', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  const errors = watchErrors(page);
+  const api = apiCalls(page);
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  await page.addInitScript(() => {
+    // 프레임마다 게임 로딩 화면이 보였는지 적는다(페이지가 바뀌어도 남게 저장소에)
+    const look = (): void => {
+      const boot = document.querySelector('#boot');
+      if (boot && getComputedStyle(boot).visibility === 'visible') sessionStorage.setItem('boot', '1');
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto('/play/?fullscreen=1&room=482913');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kyun 님이 레이스에 초대했습니다');
+  expect(page.url()).toBe(`${ORIGIN}/?fullscreen=1&room=482913`);
+  expect(await page.evaluate(() => sessionStorage.getItem('boot'))).toBeNull();
+  expect(api).toEqual(['/api/room?code=482913']);
+  expect(errors).toEqual([]);
+  await page.goto('/play/?quality=low&perfcheck=0', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#boot')).toBeAttached();
+  await expect(page.locator('#game-canvas')).toBeVisible();
+  expect(page.url()).toBe(`${ORIGIN}/play/?quality=low&perfcheck=0`);
+  await ctx.close();
+});
+
+test('초대 안내는 작은 폰 · 가로로 든 폰에서도 스크롤 없이 한 화면이고, 320px 폭에서도 제목이 한 줄이다', async ({ browser }) => {
+  const ctx = await browser.newContext(IPHONE);
+  const page = await ctx.newPage();
+  await page.route('**/api/room?*', (r) => r.fulfill({ json: { room: { host: 'Kyun' } } }));
+  for (const [width, height] of [[320, 568], [844, 390], [667, 331]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?room=482913');
+    await expect(page.locator('.invite__who')).toHaveText('Kyun 님이');
+    const r = await page.evaluate(() => ({
+      over: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
+      lines: document.querySelector<HTMLElement>('.invite__lead')!.offsetHeight / parseFloat(getComputedStyle(document.querySelector('.invite__lead')!).lineHeight),
+    }));
+    expect(r.over, `${width}×${height}`).toEqual([0, 0]);
+    expect(Math.round(r.lines), `${width}×${height}`).toBe(1);
+  }
+  await ctx.close();
+});
+
+test('초대 링크의 미리보기는 랜딩과 같다(메신저는 스크립트를 돌리지 않고 이 HTML만 읽는다)', async ({ request }) => {
+  const [invite, landing] = await Promise.all(['/?room=482913', '/'].map(async (path) => (await request.get(path)).text()));
+  expect(invite).toBe(landing);
+  expect(invite).toContain('<meta property="og:title"');
+});
+
 test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색해 보세요」 한 줄', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  const ctx = await browser.newContext(IPHONE);
   const page = await ctx.newPage();
   // 게임을 할 수 없는 기기는 로그인 기억이 있어도 「내 기록」을 묻지 않는다(내 기록·로그인을 보이지 않는다).
   await rememberAccount(page, { nickname: '폰', id: 1 });

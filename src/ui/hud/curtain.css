@@ -10,3 +10,16 @@
 .curtain {
   pointer-events: none;
 }
+
+/* 레이스 화면(자막 10까지)을 덮고 메뉴(20) 아래에 선다. */
+.curtain.is-over {
+  z-index: 15;
+}
+
+/* 그 아래에서 치운 것은 서서히 옅어지지 않는다: 막이 걷힐 때 비쳐 보인다. */
+.curtain.is-over ~ .hud.is-hidden,
+.curtain.is-over ~ .ctl-hint:not(.is-on),
+.curtain.is-over ~ .cine .cine-cap:not(.is-on)::before,
+.curtain.is-over ~ .cine .cine-cap:not(.is-on) > * {
+  transition: none;
+}

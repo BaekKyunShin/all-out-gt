@@ -3,6 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      친구 방 초대를 휴대폰·터치 전용 기기에서 열면 그리기 전에 랜딩의 안내로 보낸다(PC 주소창의 /play/?room=을 그대로 복사해 보낸 링크).
+      기기 판정은 랜딩 머리와 같은 글자다 — 어긋나면 두 장이 서로 넘긴다(site/invite.test.ts). 개발 서버는 /가 게임이라 /play/에서만 보낸다.
+    -->
+    <script>
+      (function () {
+        var mq = function (s) { return matchMedia(s).matches; };
+        var touchOnly = mq('(pointer: coarse)') && !mq('(any-pointer: fine)');
+        var mobileUa = /Android.+Mobile|iPhone|iPod|Windows Phone|Mobi/i.test(navigator.userAgent);
+        if (!(touchOnly || mobileUa) || location.pathname !== '/play/' || !new URLSearchParams(location.search).has('room')) return;
+        document.documentElement.style.visibility = 'hidden';
+        location.replace('/' + location.search + location.hash);
+      })();
+    </script>
     <meta name="theme-color" content="#05070b" />
     <title>ALL OUT GT</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -242,12 +256,11 @@
       );
     </script>
     <!-- 링크 미리보기(카카오톡·슬랙 등): 페이지를 실행하지 않고 이 태그만 읽는다. 이미지는 디자인 완성본 파일(public/).
-         이미지를 바꾸면 파일 이름도 바꾼다(카카오톡이 옛 미리보기를 오래 기억한다). -->
+         이미지를 바꾸면 파일 이름도 바꾼다(카카오톡이 옛 미리보기를 오래 기억한다). og:url은 두지 않는다(까닭은 site/index.html). -->
     <meta name="description" content="설치 없이 PC 브라우저에서 바로. 실사 슈퍼카 12종으로 해안·도심 서킷을 달리는 3D 레이싱." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="ALL OUT GT" />
     <meta property="og:locale" content="ko_KR" />
-    <meta property="og:url" content="https://all-out-gt.vercel.app/" />
     <meta property="og:title" content="ALL OUT GT" />
     <meta property="og:description" content="설치 없이 PC로 즐기는 실사 레이싱" />
     <meta property="og:image" content="https://all-out-gt.vercel.app/og-all-out-gt.jpg" />

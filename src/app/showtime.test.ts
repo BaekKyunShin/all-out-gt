@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AERIAL, INTRO, INTRO_DURATION } from '../render/camera/cinematic';
 import type { RacePhase } from '../sim/race/session';
-import { SHOW, Showtime, cooldownPedals, goPunch, hintLayout, showOptionsFor, slowMotion, type ShowEvent } from './showtime';
+import { SHOW, Showtime, cooldownPedals, goPunch, hintLayout, showOptionsFor, slowMotion, type ShowEvent, type ShowOptions } from './showtime';
 
 const FULL = { intro: true, finish: true };
 const FAST = { intro: false, finish: false };
@@ -159,8 +159,29 @@ describe('출발(GO) 순간', () => {
   });
 });
 
+describe('방 시계를 따르는 출발(친구 방)', () => {
+  const go = (sinceGo: number): Showtime => {
+    const s = new Showtime(FAST);
+    s.begin(false);
+    expect([...s.update(0.016, 'racing', sinceGo)]).toEqual(['go']);
+    return s;
+  };
+
+  it('제때 출발하면 레이스와 같은 번쩍임 · 카메라 밀림이 있다', () => {
+    expect(go(0.008).punch().flash).toBeGreaterThan(0.15);
+  });
+
+  it('창을 떠나 있다 돌아오면 그사이 흐른 만큼 지나 있다: 늦은 GO 연출이 없고, 조작 안내도 그만큼 일찍 사라진다', () => {
+    const late = go(6);
+    expect(late.punch()).toEqual({ flash: 0, push: 0, fov: 0, shake: 0 });
+    expect(late.t).toBe(6);
+    late.update(0.1, 'racing', 20);
+    expect(late.t).toBe(20);
+  });
+});
+
 describe('결승', () => {
-  function racing(opts = FULL): Showtime {
+  function racing(opts: ShowOptions = FULL): Showtime {
     const s = new Showtime(opts);
     s.begin();
     run(s, INTRO_DURATION + 0.1);
@@ -210,6 +231,36 @@ describe('결승', () => {
     expect(s.phase).toBe('results');
     expect(s.simScale).toBe(1);
     expect(s.camera).toBeNull();
+  });
+
+  describe('친구 방: 달리는 사람이 남아 있어 느려지지 않는다', () => {
+    const LIVE = { intro: false, finish: 'live' } as const;
+
+    it('회전 카메라 · 레터박스 · 결과의 차례는 같고 시간은 그대로 간다', () => {
+      const s = racing(LIVE);
+      expect(s.update(1 / 60, 'finished')).toEqual(['finish']);
+      expect([s.phase, s.camera]).toEqual(['finish', 'finish']);
+      for (let t = 0; t < SHOW.results + 1; t += 1 / 60) {
+        s.update(1 / 60, 'finished');
+        expect(s.simScale).toBe(1);
+      }
+      expect([s.phase, s.camera]).toEqual(['results', 'finish']);
+      expect(s.letterbox).toBeCloseTo(SHOW.finishBars, 5);
+    });
+
+    it('연출의 시계는 방 시계로 내 판이 끝난 때부터다: 창을 떠난 사이에 끝났으면 돌아온 화면은 이미 결과표의 구도다', () => {
+      const s = racing(LIVE);
+      s.update(1 / 60, 'finished', 95, 0.004);
+      expect(s.finishT).toBe(0.004);
+      s.update(1 / 60, 'finished', 96, 1.004);
+      expect(s.finishT).toBe(1.004);
+
+      const late = racing(LIVE);
+      expect([...late.update(1 / 60, 'finished', 120, 20)]).toEqual(['finish']);
+      expect(late.finishT).toBe(20);
+      expect(late.letterbox).toBeCloseTo(SHOW.finishBars, 5);
+      expect([...late.update(1 / 60, 'finished', 120, 20.02)]).toEqual(['results']);
+    });
   });
 
   it('결승 연출 중에는 레터박스가 얇게 들어온다', () => {
@@ -278,6 +329,19 @@ describe('조작 안내', () => {
     expect(hintLayout({ ...base, manual: false })).toBe('off');
     expect(hintLayout({ ...base, phase: 'race', sinceGo: 30, manual: true })).toBe('normal');
     expect(hintLayout({ ...base, manual: true })).toBe('big');
+  });
+
+  it('친구 방: 신호등 앞에서도 아래 자리에 둔다 — 가운데는 옆에 선 친구들의 이름표 자리다', () => {
+    const room = { ...base, room: true };
+    expect(hintLayout(room)).toBe('normal');
+    expect(hintLayout({ ...room, manual: true })).toBe('normal');
+    expect(hintLayout({ ...room, manual: false })).toBe('off');
+    expect(hintLayout({ ...room, phase: 'race', sinceGo: 9.9 })).toBe('normal');
+    expect(hintLayout({ ...room, phase: 'race', sinceGo: 10.05 })).toBe('off');
+  });
+
+  it('친구 방: 켜 두었어도 내 판이 끝나면 걷는다. 결과표가 메뉴가 아니라 레이스 화면에 뜬다', () => {
+    for (const phase of ['finish', 'results'] as const) expect(hintLayout({ ...base, room: true, phase, manual: true })).toBe('off');
   });
 
   it('조용한 판(기록 도전 다시 시작): 큰 안내 없이 끔, H로 켠 값은 따른다', () => {

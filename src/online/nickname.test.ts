@@ -78,7 +78,7 @@ describe('욕설·예약어 거르기(설계 3-6)', () => {
     'analog', 'canal', 'spicy', 'title', 'titan', 'raccoon', 'tycoon', 'document', 'swanky', 'hotwater', 'fukuoka', 'fukushima',
     'peninsula', 'cucumber', 'piston',
     // 예약어 allout은 낱말 전체만(다른 게임 fallout은 통과), admin은 badminton 속에서만 봐준다
-    'fallout', 'callout', 'badminton',
+    'fallout', 'callout', 'badminton', '주방장', '주방장김씨',
     // 대소문자를 섞어 써도(낱말 경계로만 나눈다)
     'McLaren', 'ClassicCar', 'AnalogKid', 'TitanFall',
     // 한국어: 보통 낱말 속의 금칙어
@@ -133,7 +133,8 @@ describe('욕설·예약어 거르기(설계 3-6)', () => {
     'admin', 'ADMIN', 'xadminx', 'sysadmin', 'moderator', 'official', 'allout', 'all-out', 'allout99', 'alloutgt', 'allout_gt',
     'gm', 'GM', 'gm-kim', '운영자', '관리자', '운영진', '공식', '시스템', '공식계정', '관리자1',
     '어드민', '운영팀', '개발자', '개발팀', '올아웃', '올아웃GT',
-  ])('예약어(운영자 사칭) %s는 막는다', (nick) => {
+    '방장', '방장님', '방장1', '방-장', 'the방장', '방장_김',
+  ])('예약어(운영자 · 방장 사칭) %s는 막는다', (nick) => {
     expect(checkNick(nick)).toBe('banned');
   });
 

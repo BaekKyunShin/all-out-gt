@@ -3,10 +3,11 @@ import { resolveConditions, type TimeOfDay, type Weather } from '../../../data/c
 import { TRACKS, isChallengeTrack } from '../../../data/tracks';
 import type { TrackDef } from '../../../data/tracks/types';
 import { buildTrack, type Track } from '../../../sim/track/track';
-import type { CarSpec } from '../../../sim/vehicle/types';
+import type { CarClass, CarSpec } from '../../../sim/vehicle/types';
 import { formatLapTime } from '../../hud/format';
-import type { TrackHeadData } from '../../kit/parts';
-import { TIME_LABEL, WEATHER_LABEL, formatKm, outlinePath, roundKm, withUnit, type Cell, type RaceBests } from '../model';
+import type { Choice, TrackHeadData } from '../../kit/parts';
+import { CLASS_CAPS, isLowest } from '../../online/classLimit';
+import { CLASS_LABEL, CLASS_ORDER, TIME_LABEL, WEATHER_LABEL, formatKm, outlinePath, roundKm, withUnit, type Cell, type RaceBests } from '../model';
 
 /**
  * 레이스 설정 화면의 순수 뷰모델: 트랙 수치(길이·코너 수·고저차)와 지도, 날씨가 주행에 주는 영향,
@@ -291,6 +292,25 @@ export function distanceCell(laps: number, lengthKm: number): Cell {
 /** 출발선에 서는 차 수(상대 + 나 — 출발 전 정보 카드 Cinema.ts와 같은 「출전」). 상대가 없으면 혼자 달리는 연습 주행이라 수치가 없다. */
 export function gridCell(opponents: number): Cell {
   return opponents <= 0 ? { k: '연습 주행', v: '' } : { k: '출전', v: withUnit(opponents + 1, '대') };
+}
+
+// ── 친구 방의 설정 ───────────────────────────────────────────────────────
+
+/** 방의 랩 수. */
+export const ROOM_LAP_CHOICES: readonly Choice<number>[] = [1, 2, 3, 4, 5].map((value) => ({ value, label: `${value}랩` }));
+
+/** 차 등급: 방장이 고르는 상한(null = 제한 없음). */
+export const CAP_CHOICES: readonly Choice<CarClass | null>[] = CLASS_CAPS.map((value) => ({
+  value,
+  label: value === null ? '제한 없음' : isLowest(value) ? `${value}만` : `${value} 이하`,
+}));
+
+/** 고른 등급의 결과 한 문장. 등급이 무엇인지(빠르기 순서)도 여기서 안다. */
+export function capSays(cap: CarClass | null): string {
+  const fastest = [...CLASS_ORDER].reverse();
+  if (cap === null) return `차는 ${fastest.join(', ')} 순으로 빠릅니다.`;
+  if (isLowest(cap)) return `모두 ${CLASS_LABEL[cap]} 차로 달립니다.`;
+  return `가장 빠른 ${fastest.slice(0, fastest.indexOf(cap)).join(', ')} 등급 차는 고를 수 없습니다.`;
 }
 
 // ── 최고 랩 ──────────────────────────────────────────────────────────────

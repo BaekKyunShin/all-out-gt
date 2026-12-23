@@ -11,11 +11,14 @@ import { dirFromCode, isBackCode, isFieldKey, isSelectCode, isTyping } from '../
 import { settleTrackMaps, stagger, trackMapNames } from '../kit/parts';
 import { PromptBar } from '../kit/promptBar';
 import { isLoginGate, type LoginGate } from '../online/accountModel';
+import { sceneOf, setupDeskOf, type Scene } from '../online/setupDesk';
 import { ScreenHistory } from './history';
 import { PAINTS } from './model';
+import { canStay, roomPlace, type LobbyScreen, type RoomPlace } from './roomPlace';
 import { account } from './screens/account';
 import { isGuest } from './screens/common';
 import { credits } from './screens/credits';
+import { friends } from './screens/friends';
 import { garage } from './screens/garage';
 import { leaderboard } from './screens/leaderboard';
 import { weatherFor } from './screens/leaderboardModel';
@@ -24,6 +27,7 @@ import { pause } from './screens/pause';
 import { quality } from './screens/quality';
 import { records } from './screens/records';
 import { results } from './screens/results';
+import { room } from './screens/room';
 import { settings } from './screens/settings';
 import { challenge, setup } from './screens/setup';
 import { title } from './screens/title';
@@ -32,12 +36,12 @@ import type { AccountIntent, MenuContext, MenuHandlers, MenuScreen, RaceKind, Sc
 export { PAINTS } from './model';
 export type { AccountIntent, MenuContext, MenuHandlers, MenuOnline, MenuScreen, RaceKind, ScreenHandle, ScreenRender } from './types';
 
-const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garage, setup, challenge, records, settings, credits, pause, results, quality, account, leaderboard };
+const SCREENS: Readonly<Record<MenuScreen, ScreenRender>> = { title, main, garage, setup, challenge, records, settings, credits, pause, results, quality, account, leaderboard, friends, room };
 
 /**
  * 이력이 비었을 때 뒤로(Esc/Backspace) 가는 곳: 그 화면의 윗단계. 평소에는 온 화면(이력)으로 돌아간다.
  * 일시정지는 레이스로 돌아가고, 타이틀·결과는 뒤가 없다. 랭킹 화면은 openLeaderboard(go)로만 열려 늘 온 화면이 이력에 있다.
- * 계정 화면은 이력 없이 열리는 때가 로그인 문뿐이다(일시정지·결과의 트랙·차 바꾸기 — 가려던 기록 도전의 윗단계로).
+ * 계정 화면은 이력 없이 열리는 때가 로그인 문뿐이다(일시정지·결과의 트랙·차 바꾸기 — 가려던 기록 도전의 윗단계로, 초대 링크 — 메인으로).
  */
 const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
   main: 'title',
@@ -49,9 +53,11 @@ const PARENT: Readonly<Partial<Record<MenuScreen, MenuScreen>>> = {
   credits: 'main',
   quality: 'setup',
   account: 'main',
+  friends: 'main',
+  room: 'friends',
 };
 
-/** 이 화면에 닿으면 이력을 비운다(메뉴의 출발점). */
+/** 이 화면에 닿으면 이력을 비우고 친구 방에서도 나온다(메뉴의 출발점 — 화면 없이 방에 남아 있지 않게). */
 const HOME: ReadonlySet<MenuScreen> = new Set<MenuScreen>(['title', 'main']);
 
 /**
@@ -97,7 +103,7 @@ function still(view: HTMLElement, was: Still): void {
  *   계정 화면은 `openAccount(의도)` — 화면은 `accountIntent`로 읽고 할 일을 마치면 `closeAccount`, 랭킹 화면은 `openLeaderboard(코스)` — 화면은 `boardCourse`로 읽고
  *   줄을 고르면 `openChallenge(코스)`로 그 코스의 기록 도전 설정),
  *   게임 동작(`startRace`·`startChallenge`·`restart`·`toMenu`·`toChallengeSetup`·`resume`·`on.previewConditions`),
- *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것), 포커스 범위(`focus`), `setPrompts`.
+ *   지금 준비 중인 종류(`preparing` — 레이스 설정·기록 도전 중 마지막으로 연 것, 친구 방에 있으면 방), 포커스 범위(`focus`), `setPrompts`.
  * - 돌려주는 ScreenHandle: `prompts`(조작 안내 줄), `focus?`(처음 포커스할 항목), `onKey?`(공통 처리보다 먼저, true면 끝),
  *   `dispose?`(정리).
  * - 값 하나를 바꿀 때 화면을 다시 그리지 않는다(`ctx.go(같은 화면)` 금지): 바뀐 글자·클래스만 고친다.
@@ -113,10 +119,16 @@ function still(view: HTMLElement, was: Still): void {
  *   그 화면의 윗단계(PARENT)로 간다.
  *
  * ── 로그인 문 (계정 기록 설계 4절) ───────────────────────────────────────
- *   손님(온라인 기록판이 있고 로그인 전)이 기록 도전·기록·랭킹을 열려 하면 `open`이 계정 화면을 대신 연다(까닭 한 줄 — 화면마다 검사하지 않는다).
+ *   손님(온라인 기록판이 있고 로그인 전)이 기록 도전·기록·랭킹·친구 방을 열려 하면 `open`이 계정 화면을 대신 연다(까닭 한 줄 — 화면마다 검사하지 않는다).
  *   로그인하면 가려던 화면으로(`closeAccount`), Esc는 계정 화면을 연 화면으로(출발이 문에 걸렸으면 그 앞 화면 — 문에 걸린 화면은 이력에서 뺀다). 뒤로는 로그인 문에 닿지 않는다(그사이 로그아웃했으면
  *   이력의 로그인해야 열리는 화면을 건너뛴다). 기록 도전 출발(`start` — 설정의 출발 · 품질 안내 · App의 다시 열린 바로 출발)과
  *   다시 시작(결과·일시정지의 ⌫)도 그사이 다른 탭에서 로그아웃했으면 문을 지난다(기록 도전 설정을 열려 한 것과 같다 — 자동 주행만 문 없이).
+ *
+ * ── 친구 방 (`roomPlace.ts`) ─────────────────────────────────────────────
+ *   들어가기(friends)와 대기실(room)은 어느 쪽을 열려 하든 방 연결(online.room)의 모습이 정한다: 방에 서기 전과 끝난 뒤에는 들어가기 화면이
+ *   기다림과 까닭을 보이고(손님에게도), 로그인을 기다리던 방이면 로그인한 뒤 이어서 들어간다. 대기실을 보는 동안 방이 끝나면 메뉴가 옮긴다.
+ *   대기실에서 들어가기 화면이나 메인·타이틀로 물러나면 방에서 나온다. 차고 · 레이스 설정은 다녀오는 화면이라 남는다: Enter도 Esc도 대기실로
+ *   돌아오고, 그동안 방이 끝나거나 방장이 바뀌면 메뉴가 옮긴다(canStay). 방에 있는 동안 배경은 방의 설정을 따른다(showScene).
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
  *   ↑↓←→ / WASD 포커스 이동(위아래는 끝에서 돌고, 좌우는 끝에서 멈춘다) · Tab/Shift+Tab 다음·이전 정거장 ·
@@ -147,6 +159,10 @@ export class Menu {
   private boardCourse: BoardCourse | undefined;
   /** 랭킹 화면을 연 화면(마지막 openLeaderboard) — 줄을 고른 뒤 기록 도전 설정으로 가는 길이 이것으로 갈린다(openChallenge). */
   private boardFrom: MenuScreen = 'main';
+  /** 대기실과 거기서 다녀오는 화면에 있는 동안 방을 듣는 것을 끊는다. */
+  private unwatchRoom: (() => void) | undefined;
+  /** 배경에 걸어 둔 친구 방의 트랙과 조건. 방에 있지 않으면 null이다(그때 배경은 저장된 마지막 것 — 레이스 설정 화면이 직접 바꾼다). */
+  private scene: Scene | null = null;
 
   constructor(parent: HTMLElement, save: SaveStore, handlers: MenuHandlers) {
     this.root = h('div', 'mn k-root', parent);
@@ -187,7 +203,9 @@ export class Menu {
     this.open(screen);
   }
 
-  hide(): void {
+  /** 숨긴다. fade = 바로 닫되 지금 모습만 서서히 옅어진다(대기실에서 장면이 끊기지 않고 레이스로 이어질 때). */
+  hide({ fade = false } = {}): void {
+    if (fade && this.visible) this.fadeOut();
     this.history.clear();
     this.dropView();
     this.focus.clear();
@@ -248,29 +266,50 @@ export class Menu {
   }
 
   /**
-   * 뒤에 깔린 장면의 조건(시간대·날씨)을 뿌리에 적어 둔다 — 메뉴 배경은 마지막으로 고른 조건으로 떠 있다.
+   * 뒤에 깔린 장면의 조건(시간대·날씨)을 뿌리에 적어 둔다 — 메뉴 배경은 마지막으로 고른 조건으로, 친구 방에 있으면 방의 조건으로 떠 있다.
    * 가림막 세기가 이것을 따른다(menu.css: 낮 눈·안개는 짙게, 노을·밤은 옅게).
    */
   private markConditions(): void {
-    const last = this.save.data.last;
-    this.root.dataset.tod = last.timeOfDay;
-    this.root.dataset.weather = last.weather;
+    const { timeOfDay, weather } = this.scene ?? this.save.data.last;
+    this.root.dataset.tod = timeOfDay;
+    this.root.dataset.weather = weather;
+  }
+
+  /** 배경을 친구 방의 설정에 맞추고(방장이 고르는 중이면 고른 것), 방에서 나왔으면 저장된 마지막 것으로 되돌린다. */
+  private showScene(): void {
+    const room = this.on.online?.room;
+    const config = room && setupDeskOf(room).config;
+    const scene = config ? sceneOf(config) : null;
+    if (JSON.stringify(scene) !== JSON.stringify(this.scene)) {
+      this.scene = scene;
+      const { trackId, timeOfDay, weather } = scene ?? this.save.data.last;
+      this.on.previewTrack(trackId);
+      this.on.previewConditions(timeOfDay, weather);
+    }
+    this.markConditions();
   }
 
   /**
    * 화면을 그린다. mark = 돌아온 화면에서 포커스를 둘 자리(떠날 때 적어 둔 것).
-   * 로그인 문: 손님이 기록 도전·기록·랭킹을 열려 하면(어느 길로 오든 — 메인·기록 화면 줄·트랙·차 바꾸기·L·뒤로) 계정 화면을 대신 연다.
+   * 로그인 문: 손님이 기록 도전·기록·랭킹·친구 방을 열려 하면(어느 길로 오든 — 메인·기록 화면 줄·트랙·차 바꾸기·L·뒤로) 계정 화면을 대신 연다.
    * 로그인하면 계정 화면이 closeAccount로 가려던 화면을 연다. 문에 걸린 화면은 이력에서 뺀다 — 이력을 거치지 않고 연 길(품질 안내의 출발이
    * 그 앞 기록 도전 설정을 다시 여는 것)에서 남아 있으면 로그인 뒤 그 화면의 뒤로가 같은 화면으로 간다.
+   * 친구 방의 두 화면은 방 연결이 정한 쪽을 연다(roomPlace).
    * was가 있으면 같은 화면을 조용히 다시 그린다(redraw — still): 진입 연출 없이, 스크롤 영역(.k-scroll)은 차례대로 그 자리 그대로(개수가 같을 때).
    */
   private open(screen: MenuScreen, mark: FocusMark | null = null, was?: Still): void {
     const gate = this.loginGate(screen);
     if (gate) {
-      this.history.forget(gate);
-      this.accountIntent = { kind: 'login', then: gate };
+      this.history.forget(gate.then);
+      this.accountIntent = { kind: 'login', ...gate };
       this.open('account');
       return;
+    }
+    const place = this.placeOf(screen);
+    if (place && 'open' in place && place.open !== screen) {
+      this.history.forget(place.open);
+      screen = place.open;
+      mark = null;
     }
     if (HOME.has(screen)) this.history.clear();
     if (HOME.has(screen) || screen === 'setup') this.preparing = 'race';
@@ -278,13 +317,19 @@ export class Menu {
     this.dropView();
     // 앞 화면(설정)을 치운 뒤에 — 사라질 목표 줄을 다시 그리지 않게.
     if (OUTSIDE_CHALLENGE.has(screen)) this.on.online?.rival.choose(undefined);
+    const act = HOME.has(screen) ? 'leave' : place && 'act' in place ? place.act : undefined;
+    if (act && !was) this.on.online?.room?.[act]();
+    // 화면보다 먼저 듣는다: 끝난 방을 대기실이 그리기 전에 옮긴다.
+    if (screen === 'room' || (this.ctx.preparing === 'room' && (screen === 'garage' || screen === 'setup' || screen === 'quality'))) {
+      this.unwatchRoom = setupDeskOf(this.on.online!.room!).watch(() => this.roomChanged(screen));
+    }
     // 새 화면은 포커스 없이 그린다: 앞 화면(조용히 다시 그리면 같은 화면의 옛 줄)의 포커스가 새 화면이 처음 거는 안내 줄을 정하지 않게.
     // 포커스는 그린 뒤 reset이 두고(focusin), 화면은 그것을 따라 안내 줄을 고친다 — 포커스를 두지 않으면 안내 줄도 포커스 없는 꼴 그대로다.
     this.focus.clear();
     this.screen = screen;
     this.root.hidden = false;
     this.root.dataset.screen = screen;
-    this.markConditions();
+    this.showScene();
     this.on.stage(screen);
     const view = h('section', `mn-screen mn-screen--${screen}`);
     this.root.insertBefore(view, this.bar.el);
@@ -307,8 +352,23 @@ export class Menu {
   }
 
   /** 손님이 열려 하는 로그인해야 열리는 화면(아니면 undefined). 온라인 기록판이 없으면(시험·옛 경로) 로그인할 길이 없어 문도 없다. */
-  private loginGate(screen: MenuScreen): LoginGate | undefined {
-    return isGuest(this.on) && isLoginGate(screen) ? screen : undefined;
+  private loginGate(screen: MenuScreen): { then: LoginGate; host?: string } | undefined {
+    const place = this.placeOf(screen);
+    if (place) return 'gate' in place ? { then: place.gate, host: place.host } : undefined;
+    return isGuest(this.on) && isLoginGate(screen) ? { then: screen } : undefined;
+  }
+
+  /** 친구 방의 화면이면 실제로 열 것(roomPlace), 다른 화면이면 undefined. */
+  private placeOf(screen: MenuScreen): RoomPlace | undefined {
+    if (screen !== 'friends' && screen !== 'room') return undefined;
+    return roomPlace(screen, this.on.online?.room?.view() ?? null, isGuest(this.on));
+  }
+
+  /** 대기실이나 거기서 다녀오는 화면을 보는 동안 방이 바뀌었다: 더 있을 수 없게 됐으면 대기실로, 방이 끝났으면 들어가기 화면으로 옮긴다. */
+  private roomChanged(screen: LobbyScreen): void {
+    if (canStay(screen, this.on.online!.room!.view())) return this.showScene();
+    this.history.forget('room'); // 옮긴 화면의 뒤로가 이력의 대기실로 가지 않게
+    this.open('room');
   }
 
   /**
@@ -321,7 +381,25 @@ export class Menu {
     else this.back();
   }
 
+  /** 지금 모습을 베껴 그 위에서 옅어지게 한다. 베끼면 친 글과 스크롤한 자리가 빠진다. */
+  private fadeOut(): void {
+    const gone = this.root.cloneNode(true) as HTMLElement;
+    gone.classList.add('mn-gone');
+    gone.inert = true;
+    gone.setAttribute('aria-hidden', 'true');
+    this.root.after(gone);
+    const copies = gone.querySelectorAll<HTMLElement>('*');
+    this.root.querySelectorAll<HTMLElement>('*').forEach((el, i) => {
+      const copy = copies[i]!;
+      if (el.scrollTop > 0) copy.scrollTop = el.scrollTop;
+      if (el instanceof HTMLInputElement) (copy as HTMLInputElement).value = el.value;
+    });
+    gone.addEventListener('animationend', (e) => e.target === gone && gone.remove());
+  }
+
   private dropView(): void {
+    this.unwatchRoom?.();
+    this.unwatchRoom = undefined;
     this.handle?.dispose?.();
     this.handle = null;
     this.view?.remove();
@@ -349,7 +427,7 @@ export class Menu {
         return menu.paintIndex;
       },
       get preparing() {
-        return menu.preparing;
+        return menu.on.online?.room?.view() ? 'room' : menu.preparing;
       },
       get accountIntent() {
         return menu.accountIntent;
@@ -405,8 +483,10 @@ export class Menu {
    * 품질 안내 화면은 preparing(지금 준비 중인 종류)으로 출발한다.
    * 기록 도전은 로그인 문을 지난다(그사이 다른 탭에서 로그아웃했으면 기록 도전 설정을 열려 한 것처럼 계정 화면 — 로그인하면 설정).
    * 메뉴가 숨어 있으면(App의 다시 열린 바로 출발) 메인 위에 연다(배경은 메인 구도, Esc로 메인).
+   * 친구 방에 있으면 혼자 출발하지 않고 대기실로 돌아간다: 방에 남은 채 달리면 친구들이 오지 않을 사람을 기다린다.
    */
   start(kind: RaceKind): void {
+    if (this.on.online?.room?.view()) return this.open('room');
     if (kind === 'challenge' && this.loginGate('challenge')) {
       if (!this.visible) this.show('main');
       this.open('challenge');
@@ -434,7 +514,8 @@ export class Menu {
       this.open(prev.screen, prev.memo);
       return;
     }
-    const to = PARENT[this.screen];
+    let to = PARENT[this.screen];
+    while (to && this.loginGate(to)) to = PARENT[to];
     if (to) this.open(to);
   }
 

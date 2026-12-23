@@ -77,6 +77,14 @@ export const LIMITS = {
    * DB 송신(Neon 무료 한 달 5GB)을 빨리 쓴다. 주소를 같이 쓰는 사람들을 위해 선수 한도의 열 배(「내 기록」과 같은 까닭).
    */
   inputsIp: { max: 600, windowSec: 3600 },
+  /** 방 찾기(GET /api/room?code= — 로그인 없이) — 접속 주소 변환 값당. 코드를 차례로 넣어 열린 방을 찾아내지 못하게. 입장권 몫과 따로 센다. */
+  roomFind: { max: 120, windowSec: 3600 },
+  /** 방 입장권 받기(만들기 · 들어가기) — 접속 주소 변환 값당(선수 무관). 선수 한도보다 먼저 센다(여기서 막힌 요청은 선수 몫을 쓰지 않는다). */
+  roomIp: { max: 120, windowSec: 3600 },
+  /** 방 입장권 받기 — 선수 번호당. 끊겼다 다시 잇는 것은 방이 준 토큰으로 해서(설계 4-2) 여기를 거치지 않는다. */
+  room: { max: 30, windowSec: 10 * 60 },
+  /** 방 만들기 — 선수 번호당. 위 둘을 지난 만들기만 센다 — 여기서 막혀도 남의 방에는 들어간다. */
+  roomCreate: { max: 10, windowSec: 3600 },
 } as const;
 export type LimitKind = keyof typeof LIMITS;
 

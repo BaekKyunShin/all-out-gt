@@ -32,6 +32,17 @@ export function fullscreenPrompt(ctx: MenuContext): Prompt[] {
   return [{ keys: ['F'], label: '전체 화면', action: () => toggle() }];
 }
 
+/** 값이 달라졌을 때만 그리는 함수로 만든다: 방의 소식마다 화면을 통째로 다시 그리지 않아 포커스 · 전환 · 읽던 자리가 남는다. */
+export function painter<T>(draw: (value: T) => void): (value: T) => void {
+  let was: string | undefined;
+  return (value) => {
+    const now = JSON.stringify(value);
+    if (now === was) return;
+    was = now;
+    draw(value);
+  };
+}
+
 /** 선택 키(Enter·숫자판 Enter·Space). */
 export function isSelectKey(e: KeyboardEvent): boolean {
   return isSelectCode(e.code);

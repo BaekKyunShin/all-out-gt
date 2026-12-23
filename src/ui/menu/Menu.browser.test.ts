@@ -103,6 +103,27 @@ describe('Menu 보이기', () => {
     expect(root().querySelector('.mn-screen')).toBeNull();
   });
 
+  it('서서히 숨기기(대기실에서 출발): 메뉴는 바로 닫히고, 그 자리의 모습만 옅어지다 사라진다. 치던 글과 스크롤도 그대로 보인다', async () => {
+    const { menu } = make();
+    menu.show('records');
+    const view = root().querySelector<HTMLElement>('.mn-screen')!, input = view.appendChild(document.createElement('input')), log = view.appendChild(document.createElement('div'));
+    log.style.cssText = 'height:40px;overflow:auto';
+    log.innerHTML = '<p style="height:400px">글</p>';
+    input.value = '치던 글';
+    log.scrollTop = 120;
+    menu.hide({ fade: true });
+    expect(menu.visible).toBe(false);
+    const gone = host.querySelector<HTMLElement>('.mn-gone')!;
+    expect(gone.inert).toBe(true);
+    expect(gone.getAttribute('aria-hidden')).toBe('true');
+    expect(gone.querySelector('input')!.value).toBe('치던 글');
+    expect(gone.querySelector('.mn-screen > div:last-child')!.scrollTop).toBe(120);
+    await expect.poll(() => host.querySelector('.mn-gone')).toBeNull();
+    // 숨은 메뉴를 또 숨겨도 아무것도 비치지 않는다
+    menu.hide({ fade: true });
+    expect(host.querySelector('.mn-gone')).toBeNull();
+  });
+
   it('화면이 바뀔 때마다 stage로 알린다', async () => {
     const { menu, calls } = make();
     menu.show('title');

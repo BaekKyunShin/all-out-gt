@@ -1,7 +1,9 @@
 import '../kit/tokens.css';
 import './cinema.css';
 import { apexCurve, apexPathD } from '../kit/apexLine';
-import { h } from './dom';
+import { h, TextSlot } from './dom';
+import { formatLapTime } from './format';
+import type { FinishCard } from './roomFinishModel';
 
 export type TimeOfDayLabel = 'day' | 'sunset' | 'night';
 export type WeatherLabel = 'clear' | 'rain' | 'fog' | 'snow';
@@ -79,9 +81,33 @@ const CONFETTI: Record<number, string[]> = {
   3: ['#e09a5a', '#ffd3a8', '#ffffff', '#ff2a3c'],
 };
 
+/** 결승 자막의 순위: 작은 FINISH → 큰 순위와 순위 낱말. */
+function placeHtml(position: number, total: number): string {
+  const word = PLACE_WORD[position - 1];
+  return (
+    `<div class="cine-cap__kicker">FINISH</div>` +
+    `<div class="cine-cap__place">${position}<span class="cine-cap__unit">위</span><span class="cine-cap__of">/${total}</span>` +
+    (word ? `<span class="cine-cap__word">${word}</span>` : '') +
+    `</div>`
+  );
+}
+
+function timeHtml(time: string, best?: string): string {
+  return `<b>${time}</b>${best ? `<span>최고 랩 ${num(best)}</span>` : ''}`;
+}
+
+/** 친구 방의 결승 자막. 순위가 늦게 정해져도 그 자리에서 고쳐 쓴다. */
+interface RoomCaption {
+  head: HTMLElement;
+  time: HTMLElement;
+  line: TextSlot;
+  /** 지금 그려 둔 낱말 · 순위 · 기록. */
+  key: string;
+}
+
 /**
  * 연출 화면 층: 위아래 레터박스, 트랙 타이틀 카드, 건너뛰기 안내, 검은 화면 전환, 결승 자막, 색종이.
- * HUD와 따로 #ui-root에 붙어 HUD를 숨겨도 보인다(메뉴보다는 아래).
+ * HUD와 따로 #ui-root에 붙어 HUD를 숨겨도 보인다(메뉴보다는 아래). 색종이만 HUD보다 아래 층이다: 자막과 결과표 뒤로 떨어져, 결과표가 떠도 글자를 가리지 않고 이어진다.
  */
 export class CinemaOverlay {
   private readonly root: HTMLDivElement;
@@ -97,6 +123,7 @@ export class CinemaOverlay {
   private titleOn = false;
   private skipOn = false;
   private anims: Animation[] = [];
+  private room: RoomCaption | undefined;
 
   constructor(parent: HTMLElement) {
     this.root = h('div', 'cine', parent);
@@ -106,7 +133,8 @@ export class CinemaOverlay {
     this.skip = h('div', 'cine-skip', this.root);
     this.skip.innerHTML = '<kbd>아무 키</kbd><span>건너뛰기</span>';
     this.caption = h('div', 'cine-cap', this.root);
-    this.confetti = h('div', 'cine-confetti', this.root);
+    this.confetti = h('div', 'cine-confetti');
+    parent.prepend(this.confetti);
     this.fade = h('div', 'cine__fade', this.root);
     this.update({ letterbox: 0, title: 0, fade: 0, skippable: false });
   }
@@ -155,27 +183,54 @@ export class CinemaOverlay {
 
   /** 결승 자막: 순위(상위 3위는 금·은·동)와 기록. FINISH·WINNER는 순간 알림 낱말이라 영어, 기록 라벨은 한글. */
   showFinish(position: number, total: number, timeText: string, bestText?: string): void {
-    const podium = position >= 1 && position <= 3;
-    this.caption.className = `cine-cap ${podium ? PLACE_CLASS[position - 1] : ''}`;
-    this.caption.innerHTML =
-      `<div class="cine-cap__kicker">FINISH</div>` +
-      `<div class="cine-cap__place"><span class="cine-cap__p">P</span>${position}<span class="cine-cap__of">/${total}</span>` +
-      (podium ? `<span class="cine-cap__word">${PLACE_WORD[position - 1]}</span>` : '') +
-      `</div>` +
-      `<div class="cine-cap__time"><b>${timeText}</b>${bestText ? `<span>최고 랩 ${num(bestText)}</span>` : ''}</div>`;
+    this.room = undefined;
+    this.caption.className = `cine-cap ${PLACE_CLASS[position - 1] ?? ''}`;
+    this.caption.innerHTML = `${placeHtml(position, total)}<div class="cine-cap__time">${timeHtml(timeText, bestText)}</div>`;
     // 다음 프레임에 켜야 들어오는 전환이 보인다.
     requestAnimationFrame(() => this.caption.classList.add('is-on'));
   }
 
-  hideFinish(): void {
-    this.caption.classList.remove('is-on');
+  /**
+   * 친구 방의 결승 자막(`finishCard`의 결과를 그대로, 매 프레임 불러도 된다). 순위가 정해지기 전에는 큰 낱말만 쓰고, 정해지면 그 자리에서 순위로 바꾸며 상위 3위는 축하한다.
+   */
+  showRoomFinish(card: FinishCard): void {
+    const { place, ms, bestLapMs } = card;
+    const room = (this.room ??= this.roomCaption());
+    room.line.set(card.line ?? '');
+    const key = [card.word, place, ms].join();
+    if (key === room.key) return;
+    room.head.innerHTML = place === undefined ? `<div class="cine-cap__cry">${card.word}</div>` : placeHtml(place, card.total);
+    // 낱말 자체에 건다: 자막이 아직 떠오르기 전이면 그 전환에 곱해져 먼저 비치지 않는다
+    if (room.key) for (const el of room.head.children) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280 });
+    room.key = key;
+    room.time.innerHTML = ms === undefined ? '' : timeHtml(formatLapTime(ms), place === undefined || bestLapMs === undefined ? undefined : formatLapTime(bestLapMs));
+    PLACE_CLASS.forEach((c, i) => this.caption.classList.toggle(c, i + 1 === place));
+    if (place !== undefined && this.anims.length === 0) this.celebrate(place);
   }
 
-  /** 상위 3위 축하: 위에서 떨어지는 색종이(금·은·동 색). */
+  private roomCaption(): RoomCaption {
+    this.caption.className = 'cine-cap is-room';
+    this.caption.replaceChildren();
+    const room: RoomCaption = {
+      head: h('div', '', this.caption),
+      time: h('div', 'cine-cap__time', this.caption),
+      line: new TextSlot(h('div', 'cine-cap__line', this.caption)),
+      key: '',
+    };
+    requestAnimationFrame(() => this.room === room && this.caption.classList.add('is-on'));
+    return room;
+  }
+
+  hideFinish(): void {
+    this.caption.classList.remove('is-on');
+    this.room = undefined;
+  }
+
+  /** 상위 3위 축하: 위에서 떨어지는 색종이(금·은·동 색). 처음에 쏟아진 뒤 차츰 뜸해지며 결과표가 뜰 때(SHOW.results)까지 위에서 이어지고, 마지막 조각은 길어야 7.6초에 바닥에 닿는다. */
   celebrate(position: number): void {
     const colors = CONFETTI[position];
     if (!colors || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const n = position === 1 ? 90 : 60;
+    const n = position === 1 ? 200 : 120;
     for (let i = 0; i < n; i++) {
       const piece = h('i', 'cine-confetti__piece', this.confetti);
       const w = 6 + Math.random() * 7;
@@ -189,7 +244,7 @@ export class CinemaOverlay {
           { transform: `translate3d(${sway * 0.6}px,45vh,0) rotate(${tilt + spin * 0.5}deg) rotateX(540deg)`, opacity: 1, offset: 0.5 },
           { transform: `translate3d(${sway}px,108vh,0) rotate(${tilt + spin}deg) rotateX(1080deg)`, opacity: 0.85 },
         ],
-        { duration: 2800 + Math.random() * 2200, delay: Math.random() * 700, easing: 'cubic-bezier(.25,.6,.45,1)', fill: 'both' },
+        { duration: 2800 + Math.random() * 2200, delay: Math.random() ** 1.6 * 2600, easing: 'cubic-bezier(.25,.6,.45,1)', fill: 'both' },
       );
       a.onfinish = () => {
         piece.remove();
@@ -207,6 +262,7 @@ export class CinemaOverlay {
     }
     this.anims = [];
     this.confetti.replaceChildren();
+    this.room = undefined;
     this.caption.classList.remove('is-on');
     this.update({ letterbox: 0, title: 0, fade: 0, skippable: false });
   }

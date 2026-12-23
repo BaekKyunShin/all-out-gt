@@ -18,3 +18,12 @@ describe('qualityPromptText', () => {
     expect(t.lower).toBe('낮음으로 바꾸고 출발');
   });
 });
+
+describe('친구 방에서', () => {
+  it('출발하는 것이 아니므로 버튼이 출발을 말하지 않는다. 나머지는 같다', () => {
+    const { lower, keep, ...rest } = qualityPromptText('high', 'low', true);
+    expect([lower, keep]).toEqual(['낮음으로 바꾸기', '그대로 두기']);
+    const { lower: _, keep: __, ...solo } = qualityPromptText('high', 'low');
+    expect(rest).toEqual(solo);
+  });
+});

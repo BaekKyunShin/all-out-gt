@@ -28,11 +28,20 @@ describe('quickStart', () => {
     expect(takeQuickStart(s)).toBe('challenge');
     expect(takeQuickStart(s)).toBeNull();
   });
-  it('모르는 값은 무시한다(메뉴로 연다)', () => {
+  it('방에서 품질을 낮췄으면 다시 열린 뒤 한 번만 그 방으로 돌아간다', () => {
     const s = new MemStorage();
-    s.setItem(QUICK_START_KEY, 'x');
+    markQuickStart(s, { room: '482913' });
+    expect(s.map.get(QUICK_START_KEY)).toBe('room:482913');
+    expect(takeQuickStart(s)).toEqual({ room: '482913' });
     expect(takeQuickStart(s)).toBeNull();
-    expect(s.map.has(QUICK_START_KEY)).toBe(false);
+  });
+  it('모르는 값은 지우고 무시한다(메뉴로 연다)', () => {
+    const s = new MemStorage();
+    for (const v of ['x', 'room:', 'room:48291', 'room:482913x']) {
+      s.setItem(QUICK_START_KEY, v);
+      expect(takeQuickStart(s), v).toBeNull();
+      expect(s.map.has(QUICK_START_KEY), v).toBe(false);
+    }
   });
   it('저장소가 없거나 막혀 있으면 조용히 null(그냥 메뉴로 연다)', () => {
     markQuickStart(null);

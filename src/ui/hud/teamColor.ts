@@ -28,14 +28,14 @@ export function parseColor(css: string): Rgb | null {
   return rgb.every((v) => v <= 255) ? rgb : null;
 }
 
-/** 상대 휘도(WCAG): 0 = 검정, 1 = 흰색. */
-export function luminance([r, g, b]: Rgb): number {
-  const lin = (v: number): number => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+/** sRGB 한 칸(0~255) → 빛의 세기(0~1). */
+export function toLinear(v: number): number {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
+
+/** 상대 휘도(WCAG): 0 = 검정, 1 = 흰색. */
+export const luminance = ([r, g, b]: Rgb): number => 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 
 /** [색상(도), 채도 0~1, 밝기 0~1]. */
 function toHsl([r, g, b]: Rgb): [number, number, number] {

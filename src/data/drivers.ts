@@ -1,3 +1,5 @@
+import { DMath } from '../sim/math/detMath';
+
 /**
  * 가상 드라이버 명단(상대 차의 정체성). 모두 지어낸 이름이다 — 실존 인물을 쓰지 않는다.
  * 팀은 세계에 이미 있는 가상 팀(피트 차고 간판·대형 화면 순위표, `src/render/track/scenery/venueSigns.ts`의 TEAMS)이고
@@ -39,7 +41,7 @@ function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
   const lin = (v: number): number => {
     const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    return c <= 0.04045 ? c / 12.92 : DMath.pow((c + 0.055) / 1.055, 2.4);
   };
   return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
 }

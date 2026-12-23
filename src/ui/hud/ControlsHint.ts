@@ -20,11 +20,14 @@ export const DRIVE_HINTS: readonly KeyHint[] = [
   { keys: ['Shift'], label: '부스트' },
 ];
 
+/** Esc가 하는 일: 혼자면 일시정지, 친구 방은 멈출 수 없어 포기뿐이다. */
+const PAUSE_LABEL = '일시정지', QUIT_LABEL = '레이스 포기';
+
 /** 주행 안내 아래 줄: 나머지 키(작게). */
 export const OTHER_HINTS: readonly KeyHint[] = [
   { keys: ['C'], label: '시점 바꾸기' },
   { keys: ['R'], label: '트랙으로 복귀' },
-  { keys: ['Esc'], label: '일시정지' },
+  { keys: ['Esc'], label: PAUSE_LABEL },
   { keys: ['H'], label: '안내 숨기기' },
 ];
 
@@ -64,6 +67,7 @@ export class ControlsHint {
   private readonly sub: HTMLElement;
   private retry: HTMLElement | null = null;
   private retryKey: string | undefined;
+  private readonly esc: Element;
   private shown = false;
 
   /** fullscreen: 이 브라우저가 전체 화면을 지원하는가(아니면 F 안내를 넣지 않는다). */
@@ -72,6 +76,12 @@ export class ControlsHint {
     this.root.setAttribute('aria-label', '조작 안내');
     keycaps(this.root, DRIVE_HINTS, 'keys--main');
     this.sub = keycaps(this.root, opts.fullscreen ? [...OTHER_HINTS, FULLSCREEN_HINT] : OTHER_HINTS, 'keys--sub');
+    this.esc = this.sub.children[OTHER_HINTS.findIndex((k) => k.keys[0] === 'Esc')]!.querySelector('.keys__label')!;
+  }
+
+  /** 친구 방의 판인가. */
+  setRoom(on: boolean): void {
+    this.esc.textContent = on ? QUIT_LABEL : PAUSE_LABEL;
   }
 
   /**

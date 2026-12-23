@@ -123,6 +123,12 @@ describe('로그인(login)', () => {
     expect(await login(db, '', PW, IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
   });
 
+  it('가입한 뒤에 금칙어가 된 이름(방장)도 그대로 들어온다', async () => {
+    await db.query(`INSERT INTO players (nickname, nickname_key, pass_hash) VALUES ('방장', $1, $2)`, [nickKey('방장'), await hashPassword(PW)]);
+    expect(await login(db, '방장', PW, IP_A, SALT)).toMatchObject({ ok: true, value: { nickname: '방장' } });
+    expect(await signup(db, '방장1', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'nick', detail: 'banned' });
+  });
+
   it('글자 종류·길이 규칙상 있을 수 없는 이름(NUL · 홑자모 · 공백 · 13자)은 DB에 묻지 않고 auth — 한도 기록도 남기지 않는다', async () => {
     for (const nick of ['kim\u0000', 'ㅋㅋ', 'kim lee', 'x'.repeat(13), '', ' ']) {
       expect(await login(db, nick, PW, IP_A, SALT), JSON.stringify(nick)).toEqual({ ok: false, error: 'auth' });

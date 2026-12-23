@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { httpApi, isPermanent, REQUEST_TIMEOUT_MS, type Api, type ApiResult } from './api';
 import type { Submission } from './submission';
-import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer, type RaceResult, type RivalAnswer, type SubmitAnswer } from './types';
+import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer, type RaceResult, type RivalAnswer, type RoomAnswer, type RoomEntryAnswer, type SubmitAnswer } from './types';
 
 /** 가짜 fetch: 부른 인자를 남기고, 정한 답을 돌려준다(답 함수가 던지면 fetch가 던진 것과 같다). */
 interface Call {
@@ -41,7 +41,7 @@ const RACE: RaceResult = {
   distanceKm: 14.2,
 };
 
-/** 열한 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
+/** 열세 메서드를 한 번씩 부르는 법(모든 메서드에 같은 규칙이 걸리는지 볼 때). */
 const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>][] = [
   ['nickname', (a) => a.nickname('김GT')],
   ['signup', (a) => a.signup('김GT', 'password1')],
@@ -54,6 +54,8 @@ const EVERY_METHOD: readonly [string, (api: Api) => Promise<ApiResult<unknown>>]
   ['courseBest', (a) => a.courseBest({ trackId: 'coast', surface: 'dry' }, 7)],
   ['rival', (a) => a.rival({ trackId: 'coast', surface: 'dry', nickname: '김GT' }, 7)],
   ['race', (a) => a.race(RACE, 7)],
+  ['room', (a) => a.room('048291')],
+  ['enterRoom', (a) => a.enterRoom({ code: '048291' }, 7)],
 ];
 
 afterEach(() => {
@@ -81,6 +83,9 @@ describe('요청 모양', () => {
       undefined,
     ],
     ['race', (a: Api) => a.race(RACE, 7), 'POST', '/api/race', RACE],
+    ['room', (a: Api) => a.room('048291'), 'GET', '/api/room?code=048291', undefined],
+    ['enterRoom(만들기)', (a: Api) => a.enterRoom({ create: true }, 7), 'POST', '/api/room', { create: true }],
+    ['enterRoom(코드)', (a: Api) => a.enterRoom({ code: '048291' }, 7), 'POST', '/api/room', { code: '048291' }],
   ] as const)('%s → %s %s', async (_, call, method, url, body) => {
     const f = fakeFetch(() => json(200, {}));
     await call(httpApi('/api', f.fn));
@@ -100,8 +105,8 @@ describe('요청 모양', () => {
     }
     // GET은 브라우저 캐시를 쓰지 않는다(서버도 no-store를 주지만 휴리스틱 캐시를 피한다)
     expect(init.cache).toBe(method === 'GET' ? 'no-store' : undefined);
-    // 판을 올리는 요청(기록 · 레이스 판)과 조작 기록 받기(코스 최고 · 상대)만 그 판·사본의 계정 번호를 싣는다
-    const carries = (url === '/api/records' && method === 'POST') || url === '/api/race' || url.startsWith('/api/records?track=') || url.includes('&rival=');
+    // 판을 올리는 요청(기록 · 레이스 판)과 조작 기록 받기(코스 최고 · 상대) · 입장권 받기만 계정 번호를 싣는다
+    const carries = (url === '/api/records' && method === 'POST') || url === '/api/race' || url === '/api/room' || url.startsWith('/api/records?track=') || url.includes('&rival=');
     expect(new Headers(init.headers).get(ACCOUNT_HEADER)).toBe(carries ? '7' : null);
   });
 
@@ -189,6 +194,15 @@ describe('성공 답', () => {
     expect(await httpApi('/api', fakeFetch(() => json(200, {})).fn).rival(q, 7)).toEqual({ ok: true, value: {} });
   });
 
+  it('room → 방장 닉네임, enterRoom → 코드 · 방 주소 · 입장권(없는 방이면 둘 다 빈 답 그대로)', async () => {
+    const found: RoomAnswer = { room: { host: '김GT' } };
+    const entry: RoomEntryAnswer = { code: '048291', url: 'wss://room.example', ticket: 'a.b' };
+    expect(await httpApi('/api', fakeFetch(() => json(200, found)).fn).room('048291')).toEqual({ ok: true, value: found });
+    expect(await httpApi('/api', fakeFetch(() => json(200, {})).fn).room('048291')).toEqual({ ok: true, value: {} });
+    expect(await httpApi('/api', fakeFetch(() => json(200, entry)).fn).enterRoom({ create: true }, 7)).toEqual({ ok: true, value: entry });
+    expect(await httpApi('/api', fakeFetch(() => json(200, {})).fn).enterRoom({ code: '048291' }, 7)).toEqual({ ok: true, value: {} });
+  });
+
   it('board → 순위표', async () => {
     const board: Board = {
       top: [{ rank: 1, nickname: '김GT', lapMs: 80000, carId: 'porsche-911-gt3-rs', assists: 0, me: true }],
@@ -229,6 +243,7 @@ describe('실패 답 → 오류 종류(상태 · 서버 오류 코드)', () => {
     ['500 server', json(500, { error: 'server' }), { error: 'server', detail: 'server' }],
     ['502 HTML(게이트웨이)', html(502), { error: 'server', detail: 'http 502' }],
     ['504 빈 몸통', new Response('', { status: 504 }), { error: 'server', detail: 'http 504' }],
+    ['503 room(친구 방을 쓸 수 없음)', json(503, { error: 'room' }), { error: 'server', detail: 'room' }],
     ['503 + 다른 코드도 server', json(503, { error: 'auth' }), { error: 'server', detail: 'auth' }],
     // 우리 쪽 버그·배포 문제 — 사람이 고칠 수 없으니 server(detail로 디버깅)
     ['400 body', json(400, { error: 'body' }), { error: 'server', detail: 'body' }],

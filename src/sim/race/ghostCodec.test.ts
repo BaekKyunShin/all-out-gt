@@ -42,6 +42,15 @@ describe('ghostCodec', () => {
     expect(Math.abs(back[1]!.yaw - (-10 + 4 * Math.PI))).toBeLessThan(1e-4);
   });
 
+  it('움직임: 저장된 바이트의 자리와 배율(바꾸면 이미 저장된 기록을 읽지 못한다)', () => {
+    const f: MotionFrame = { x: 1, y: 2, z: -3, yaw: 0.5, nx: 0, nz: -1, bodyPitch: 0.01, bodyRoll: -0.01, steer: 0.1, speed: 50, brake: true, reverse: true };
+    const bytes = encodeMotion([f]);
+    expect(Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')).toBe(
+      ['01000000', '0000803f', '00000040', '000040c0', '8813', '0000', '0180', '6400', '9cff', 'e803', '8813', '03'].join(''),
+    );
+    expect(decodeMotion(bytes)[0]!.nz).toBe(-1);
+  });
+
   it('조작: 값이 비트 단위로 같다', () => {
     const log: InputLog = {
       changes: [

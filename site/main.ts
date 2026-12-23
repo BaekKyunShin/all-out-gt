@@ -9,6 +9,7 @@ import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
 import { refreshMotion, scrollToSection, startMotion } from './motion';
 import { mountInfo } from './info';
+import { mountInvite } from './invite';
 import { mountLogin } from './loginDialog';
 import { prefetchGame, warmGame } from './prefetch';
 import { readLastCar } from './returning';
@@ -184,7 +185,7 @@ function setPlayHref(a: HTMLAnchorElement, carId: string | undefined): void {
   if (a.getAttribute('href') !== rel) a.setAttribute('href', rel);
 }
 
-// ── 소식 탭: 고른 분류만 보인다(화살표·Home·End로 옮긴다) ──
+// ── 소식 탭: 고른 분류의 최근 줄만 보인다(「전체」는 분류 탭에만 드는 data-older 줄을 뺀다 — site/news.ts. 화살표·Home·End로 옮긴다) ──
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-news-tabs] [role="tab"]')];
 const rows = [...document.querySelectorAll<HTMLElement>('[data-news] [data-tag]')];
 const newsEmpty = document.querySelector<HTMLElement>('[data-news-empty]');
@@ -199,7 +200,7 @@ function pickTab(tab: HTMLButtonElement, focus: boolean): void {
   const tag = tab.dataset.tab;
   let shown = 0;
   for (const r of rows) {
-    const on = tag === '전체' || r.dataset.tag === tag;
+    const on = tag === '전체' ? r.dataset.older === undefined : r.dataset.tag === tag;
     r.hidden = !on;
     if (on) shown++;
   }
@@ -347,11 +348,14 @@ if (heroCta) {
   ).observe(heroCta);
 } else markReady();
 
-banner = mountBanner();
-mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).
-startMotion();
-motionOn = true;
-mountInfo(); // 업데이트 기록 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
+// 친구 방 초대 안내(휴대폰에서 연 초대 링크)면 랜딩 몸통이 없다
+if (!mountInvite()) {
+  banner = mountBanner();
+  mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).
+  startMotion();
+  motionOn = true;
+  mountInfo(); // 소식 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
+}
 
 function localStorageOrNull(): Storage | null {
   try {

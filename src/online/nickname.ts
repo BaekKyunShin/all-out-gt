@@ -29,14 +29,14 @@ const ALLOWED = /^[가-힣A-Za-z0-9_-]+$/;
 const isHangul = (c: string | undefined): boolean => c !== undefined && c >= '가' && c <= '힣';
 
 /** 숫자를 비슷하게 생긴 영문자로 읽는다(s1bal → sibal, a55 → ass). 1은 i와 l 둘 다로 읽어 본다. 표에 없는 숫자는 뺀다. */
-const LEET: Readonly<Record<string, string>> = { '0': 'o', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '9': 'g' };
+export const LEET: Readonly<Record<string, string>> = { '0': 'o', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '9': 'g' };
 const readDigits = (s: string, one: 'i' | 'l'): string => s.replace(/[0-9]/g, (d) => (d === '1' ? one : (LEET[d] ?? '')));
 
 /**
  * 한글에 붙은 숫자를 한국어로 읽는다(시8 → 시팔, 딸딸2 → 딸딸이). byNumber면 두 자리를 수로(18 → 십팔), 아니면 한 자리씩(일팔).
  * 한글에 닿지 않은 숫자는 그대로 둔다(kim18).
  */
-const SINO = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'] as const;
+export const SINO = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'] as const;
 function readKorean(s: string, byNumber: boolean): string {
   return s.replace(/[0-9]+/g, (run, at: number) => {
     if (!isHangul(s[at - 1]) && !isHangul(s[at + run.length])) return run;
@@ -55,7 +55,7 @@ const TOKENS = new Set(BANNED_TOKENS);
 const LONG_SINGLE = BANNED_LONG.filter((w) => !/(.)\1/u.test(w));
 
 /** form[at, at + len)가 봐주는 낱말 하나 안에 통째로 들어 있는가. 끝말(ALLOWED_TAILS)은 바로 앞이 한글일 때만. */
-function excused(form: string, at: number, len: number): boolean {
+export function excused(form: string, at: number, len: number): boolean {
   const covers = (a: string, tail: boolean): boolean => {
     for (let i = form.indexOf(a); i >= 0; i = form.indexOf(a, i + 1)) {
       if (i <= at && at + len <= i + a.length && (!tail || isHangul(form[i - 1]))) return true;

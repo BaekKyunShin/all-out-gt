@@ -124,16 +124,17 @@
 .cine-cap.is-on > * {
   opacity: 1;
   transform: none;
+  transition-delay: var(--late, 0s);
 }
 
 .cine-title.is-on > :nth-child(2),
 .cine-cap.is-on > :nth-child(2) {
-  transition-delay: 0.06s;
+  transition-delay: calc(var(--late, 0s) + 0.06s);
 }
 
 .cine-title.is-on > :nth-child(3),
 .cine-cap.is-on > :nth-child(3) {
-  transition-delay: 0.12s;
+  transition-delay: calc(var(--late, 0s) + 0.12s);
 }
 
 .cine-title.is-on > :nth-child(4) {
@@ -323,10 +324,13 @@
   color: var(--place);
 }
 
-/* P와 숫자 사이를 살짝 띄운다(좁은 1의 깃이 반투명한 P에 겹쳐 보이지 않게). */
-.cine-cap__p {
-  margin-right: 0.05em;
-  color: rgba(var(--paper-rgb), 0.46);
+/* 순위의 「위」: 배지 · 결과표 머리와 같은 꼴(까닭은 hud.css의 .hud-pos__unit). 색은 순위 색 그대로다. */
+.cine-cap__unit {
+  margin-left: 0.09em;
+  font-family: var(--font-ui);
+  font-size: 0.44em;
+  letter-spacing: 0;
+  transform: translateY(-0.07em);
 }
 
 .cine-cap__of {
@@ -376,11 +380,49 @@
   color: var(--paper);
 }
 
+/*
+ * ── 친구 방의 결승 자막 ──
+ * 순위가 정해지기 전의 큰 낱말과 한 문장만 더한다. 색종이는 이 글자 뒤로 떨어진다(검은 화면은 글자까지 덮는다).
+ */
+.cine-cap.is-room {
+  --late: 0.2s; /* 주행 화면이 다 옅어진 뒤에 떠오른다(is-cinema 0.25초): 미니맵과 큰 순위가 겹친다 */
+  z-index: 1;
+}
+
+.cine__fade {
+  z-index: 2;
+}
+
+.cine-cap__cry {
+  margin-left: calc(-4 * var(--u));
+  font-family: var(--font-wide);
+  font-size: calc(96 * var(--u));
+  font-weight: 700;
+  line-height: 0.86;
+  letter-spacing: -0.02em;
+}
+
+.cine-cap__time:empty {
+  display: none;
+}
+
+/* 순위 · 기록 다음에 읽는 말이라 그보다 작고 옅게. 줄 높이는 고정이라 문장이 없어도 위 글자들이 움직이지 않는다. */
+.cine-cap__line {
+  margin-top: calc(16 * var(--u));
+  height: max(23px, calc(34 * var(--u)));
+  font-size: max(16px, calc(23 * var(--u)));
+  line-height: max(23px, calc(34 * var(--u)));
+  white-space: nowrap;
+  color: rgba(var(--paper-rgb), 0.8);
+}
+
 /* ── 색종이 ── */
 .cine-confetti {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   perspective: 600px;
+  pointer-events: none !important; /* global.css의 `#ui-root > *`보다 우선한다(.cine과 같다) */
 }
 
 .cine-confetti__piece {

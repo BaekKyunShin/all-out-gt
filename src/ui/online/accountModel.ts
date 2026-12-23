@@ -20,23 +20,29 @@ import { GUEST_RACE_NOTE } from '../copy';
 export type CardMode = 'signup' | 'login' | 'delete';
 export type CardField = 'nick' | 'password' | 'again';
 
-/** 로그인해야 열리는 화면(계정 기록 설계 4절): 손님이 열려 하면 메뉴가 계정 화면을 대신 연다(로그인 문). */
-export type LoginGate = 'challenge' | 'records' | 'leaderboard';
+/** 로그인해야 열리는 화면(계정 기록 설계 4절 · 친구 방 설계 2-1): 손님이 열려 하면 메뉴가 계정 화면을 대신 연다(로그인 문). */
+export type LoginGate = 'challenge' | 'records' | 'leaderboard' | 'friends' | 'room';
 
 /**
  * 계정 화면을 여는 까닭: 로그인(처음이면 계정 만들기 탭) · 계정 지우기(설정 화면에서).
  * then = 로그인 문으로 열었을 때 가려던 화면 — 카드 맨 위에 그 까닭 한 줄, 로그인하면 그 화면으로 이어 간다.
+ * host = then이 room일 때 그 방 주인의 닉네임(알면) — 까닭 줄이 누구의 방인지 말한다.
  * tab = 처음 이 기기여도 로그인 탭으로(주소 screen=account — 랜딩의 로그인 단추는 다른 PC에서 온 사람이 누른다).
  * from = 손님 레이스 결과의 「L 로그인」 — 카드가 결과표를 가리므로 결과표 아래 한 줄(GUEST_RACE_NOTE)이 카드 맨 위 까닭 줄로 온다.
  */
-export type AccountIntent = { kind: 'login'; then?: LoginGate; tab?: 'login'; from?: 'raceResult' } | { kind: 'delete' };
+export type AccountIntent = { kind: 'login'; then?: LoginGate; host?: string; tab?: 'login'; from?: 'raceResult' } | { kind: 'delete' };
 
-/** 로그인 문으로 연 계정 카드 맨 위의 까닭 한 줄(AccountCardView.reason). 셋 다 같은 꼴 — 무엇을 하려다 왔는지 + 로그인하면 된다. */
+/** 로그인 문으로 연 계정 카드 맨 위의 까닭 한 줄(AccountCardView.reason). 모두 같은 꼴 — 무엇을 하려다 왔는지 + 로그인하면 된다. */
 export const LOGIN_REASON: Readonly<Record<LoginGate, string>> = {
   challenge: '기록 도전은 로그인하면 할 수 있습니다',
   records: '내 기록은 로그인하면 볼 수 있습니다',
   leaderboard: '랭킹은 로그인하면 볼 수 있습니다',
+  friends: '친구와 레이스는 로그인하면 할 수 있습니다',
+  room: '이 방은 로그인하면 들어갈 수 있습니다',
 };
+
+/** 방 주인을 아는 초대의 까닭 줄. 닉네임이 길어 한 줄에 다 들어가지 않으면 「〈닉네임〉 님의 방은」 뒤에서만 끊긴다(나머지는 끊기지 않는 빈칸). */
+const roomReason = (host: string): string => [`${host} 님의 방은`, '로그인하면 들어갈 수 있습니다'].map((s) => s.replaceAll(' ', '\u00a0')).join(' ');
 
 /** 로그인해야 열리는 화면인가. */
 export const isLoginGate = (screen: string): screen is LoginGate => Object.hasOwn(LOGIN_REASON, screen);
@@ -161,7 +167,7 @@ export function nickFromFailure(mode: CardMode, failure: ApiFailure, detail?: st
 export function openCard(intent: AccountIntent, last?: string): { mode: CardMode; nick: string; reason?: string } {
   if (intent.kind === 'delete') return { mode: 'delete', nick: '' };
   const start = last || intent.tab === 'login' ? { mode: 'login' as const, nick: last ?? '' } : { mode: 'signup' as const, nick: '' };
-  const reason = intent.then ? LOGIN_REASON[intent.then] : intent.from === 'raceResult' ? GUEST_RACE_NOTE : undefined;
+  const reason = intent.then === 'room' && intent.host ? roomReason(intent.host) : intent.then ? LOGIN_REASON[intent.then] : intent.from === 'raceResult' ? GUEST_RACE_NOTE : undefined;
   return reason ? { ...start, reason } : start;
 }
 
@@ -266,7 +272,7 @@ export function enterLabel(f: CardForm, current?: CardField | 'seg' | 'submit'):
 }
 
 /** 기다릴 시간(서버가 알려 준 초 — 위쪽 어림)을 「15분」 「1시간」으로. 모르면 「잠시」. */
-function waitText(sec: number | undefined): string {
+export function waitText(sec: number | undefined): string {
   if (sec === undefined || !(sec > 0)) return '잠시';
   const min = Math.ceil(sec / 60);
   return min < 60 ? `${min}분` : `${Math.ceil(min / 60)}시간`;

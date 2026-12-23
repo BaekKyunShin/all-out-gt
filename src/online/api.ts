@@ -12,6 +12,9 @@ import {
   type NickAnswer,
   type RaceResult,
   type RivalAnswer,
+  type RoomAnswer,
+  type RoomEntryAnswer,
+  type RoomRequest,
   type SubmitAnswer,
 } from './types';
 
@@ -83,6 +86,10 @@ export interface Api {
   rival(q: RivalQuery, account: number): Promise<ApiResult<RivalAnswer>>;
   /** 레이스 판 하나 — 같은 판 번호를 다시 보내도 성공(서버가 한 번만 센다). account는 submit과 같다. */
   race(r: RaceResult, account: number): Promise<ApiResult<null>>;
+  /** 그 코드의 방(로그인 없이) — 없거나 끝난 방이면 room 없음. */
+  room(code: string): Promise<ApiResult<RoomAnswer>>;
+  /** 방 만들기 · 코드로 들어가기의 입장권(없는 방이면 ticket 없음 — 로그인 전·만료면 auth). account는 submit과 같다(다른 탭의 계정으로 방에 서지 않게). */
+  enterRoom(want: RoomRequest, account: number): Promise<ApiResult<RoomEntryAnswer>>;
 }
 
 /** 한 요청의 제한 시간(몸통을 다 읽을 때까지). 매달린 요청이 결과 판을 '확인 중'에 묶어 두지 않게 — 넘기면 끊고 offline. */
@@ -120,6 +127,7 @@ const FAILURE_OF: Readonly<Record<ApiErrorCode, ApiFailure>> = {
   size: 'server',
   origin: 'server',
   server: 'server',
+  room: 'server', // 503 — 친구 방을 꺼 두었거나 설정이 틀림
 };
 
 const isCode = (code: string | undefined): code is ApiErrorCode => code !== undefined && Object.hasOwn(FAILURE_OF, code);
@@ -183,6 +191,8 @@ export function httpApi(base = '/api', fetchFn: typeof fetch = (...a) => fetch(.
     courseBest: ({ trackId, surface }, account) => request('GET', 'records', { query: { track: trackId, surface }, account }),
     rival: ({ nickname, ...q }, account) => request('GET', 'board', { query: { ...boardQuery(q), rival: nickname }, account }),
     race: (r, account) => nothing(request('POST', 'race', { body: r, account })),
+    room: (code) => request('GET', 'room', { query: { code } }),
+    enterRoom: (want, account) => request('POST', 'room', { body: want, account }),
   };
 }
 

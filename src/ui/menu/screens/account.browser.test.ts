@@ -6,6 +6,7 @@ import type { AccountAnswer, Board, NickAnswer } from '../../../online/types';
 import type { StorageChange, StorageEventSource } from '../../../save/store';
 import { MemStorage } from '../../../save/storageTestKit';
 import '../../styles/fonts';
+import { worstContrast } from '../../kit/plateTestKit';
 import { ACCOUNT_TEXT, LOGIN_REASON, NICK_CHECK_DELAY_MS, NICK_TEXT } from '../../online/accountModel';
 import { mount, press, type Mounted } from './screenTestKit';
 
@@ -141,6 +142,14 @@ describe('계정 화면 — 여는 길', () => {
 });
 
 describe('계정 화면 — 처음 모습', () => {
+  it('칸에서 칸으로 옮길 때 쳐 둔 글자의 색이 흰 판과 같은 프레임에 바뀐다', async () => {
+    openFromMain();
+    input('nick').value = '달리는거북이';
+    input('password').value = 'abcd1234';
+    input('nick').focus();
+    expect(await worstContrast(input('nick'), input('password'), () => input('password').focus())).toBeGreaterThan(7);
+  });
+
   it('이 기기에서 처음이면 계정 만들기 탭 · 닉네임 칸에 포커스 · 조작 안내 줄은 ↑↓ 항목 · Enter 다음 · Esc 닫기', () => {
     openFromMain();
     expect(m.$('.ol-card')!.dataset.mode).toBe('signup');

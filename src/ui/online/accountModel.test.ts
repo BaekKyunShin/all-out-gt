@@ -339,16 +339,24 @@ describe('탭을 바꿀 때의 닉네임', () => {
 });
 
 describe('로그인 문 — 계정 카드를 연 까닭 한 줄', () => {
-  it('기록 도전 · 기록 · 랭킹마다 한 줄(같은 꼴 「…은 로그인하면 …할 수 있습니다」, 카드의 다른 한 줄들처럼 마침표 없이)', () => {
+  it('로그인해야 열리는 화면마다 한 줄(같은 꼴 「…은 로그인하면 …할 수 있습니다」, 카드의 다른 한 줄들처럼 마침표 없이)', () => {
     expect(LOGIN_REASON).toEqual({
       challenge: '기록 도전은 로그인하면 할 수 있습니다',
       records: '내 기록은 로그인하면 볼 수 있습니다',
       leaderboard: '랭킹은 로그인하면 볼 수 있습니다',
+      friends: '친구와 레이스는 로그인하면 할 수 있습니다',
+      room: '이 방은 로그인하면 들어갈 수 있습니다',
     });
   });
 
-  it('로그인해야 열리는 화면은 기록 도전 · 기록 · 랭킹 셋뿐', () => {
-    for (const s of ['challenge', 'records', 'leaderboard']) expect(isLoginGate(s), s).toBe(true);
+  it('초대받은 방은 방 주인의 닉네임을 말하고, 한 줄에 다 들어가지 않으면 「〈닉네임〉 님의 방은」 뒤에서만 끊긴다', () => {
+    const { reason } = openCard({ kind: 'login', then: 'room', host: '한밤중고속도로드리프트왕' });
+    expect(reason?.split(' ')).toEqual(['한밤중고속도로드리프트왕\u00a0님의\u00a0방은', '로그인하면\u00a0들어갈\u00a0수\u00a0있습니다']);
+    expect(openCard({ kind: 'login', then: 'room' }).reason).toBe(LOGIN_REASON.room);
+  });
+
+  it('로그인해야 열리는 화면은 기록 도전 · 기록 · 랭킹 · 친구 방 둘뿐', () => {
+    for (const s of ['challenge', 'records', 'leaderboard', 'friends', 'room']) expect(isLoginGate(s), s).toBe(true);
     for (const s of ['title', 'main', 'garage', 'setup', 'settings', 'credits', 'pause', 'results', 'quality', 'account', 'toString']) expect(isLoginGate(s), s).toBe(false);
   });
 });

@@ -5,7 +5,8 @@ import { SURFACES } from '../../src/data/challenge';
 import { isChallengeTrack, TRACKS } from '../../src/data/tracks';
 import { checkNick, nickKey } from '../../src/online/nickname';
 import type { Submission } from '../../src/online/submission';
-import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer } from '../../src/online/types';
+import { openTicket } from '../../src/online/room/ticket';
+import { ACCOUNT_HEADER, type Board, type CourseBestAnswer, type MyRecordsAnswer, type RoomEntry } from '../../src/online/types';
 import { decodeInputs, encodeInputs } from '../../src/sim/race/ghostCodec';
 import { checkInputLog, MAX_CHANGES, MAX_RECOVERS } from '../../src/sim/race/inputLogCheck';
 import fixture from '../../src/sim/race/lapFixture.json';
@@ -14,6 +15,7 @@ import { SIM_VERSION } from '../../src/sim/version';
 import { DEVICE_COOKIE, newDevice, SESSION_COOKIE } from '../auth/token';
 import type { Db } from '../db/db';
 import { deviceSubject, ipSubject, LIMITS, nickSubject, type LimitKind } from '../limits';
+import type { RoomServer } from '../rooms';
 import { fixtureSubmission, raceBody, useMemoryDb } from '../testKit';
 import { handle, MAX_BODY, type Deps, type Route } from './handlers';
 
@@ -795,5 +797,90 @@ describe('상대 받기(GET /api/board?track=&surface=&class=&rival=<닉네임> 
     const mine = { ...kim, me: true };
     expect(await read(await call('board', { query: BOARD, cookie, headers: { [ACCOUNT_HEADER]: '999' } }))).toEqual({ status: 200, body: { top: [mine], me: mine, total: 1 } });
     expect(await rivalRows()).toBe(0);
+  });
+});
+
+describe('친구 방(GET · POST /api/room)', () => {
+  const SECRET = 'room-secret-for-tests-0123456789';
+  const peek = vi.fn<RoomServer['peek']>(async () => undefined);
+  const ready: Deps = { ...deps, room: { url: 'wss://room.example', secret: SECRET, peek } };
+  const room = (c: Call = {}, d: Deps = ready) => handle('room', request('room', c), d);
+  const enter = (body: unknown, c: Call = {}, d: Deps = ready) => room({ method: 'POST', body, ...c }, d);
+  const roomLimits = () => count(`SELECT count(*)::int AS n FROM limits WHERE kind LIKE 'room%'`);
+
+  it('방을 만들면 로그인 없이 찾을 수 있고, 다른 사람이 그 코드로 입장권을 받는다', async () => {
+    const [kim, lee] = [await join('김선수'), await join('lee')];
+    const made = await read<RoomEntry>(await enter({ create: true }, { cookie: kim }));
+    expect(made).toEqual({ status: 200, body: { code: expect.stringMatching(/^[0-9]{6}$/), url: 'wss://room.example', ticket: expect.any(String) } });
+    const { code, ticket } = made.body;
+    expect(await openTicket(ticket, [SECRET], Date.now())).toMatchObject({ id: await playerId('김선수'), nick: '김선수', code, use: 'create' });
+
+    const found = await room({ query: `?code=${code}` });
+    expect(found.headers.get('cache-control')).toBe('no-store');
+    expect(await read(found)).toEqual({ status: 200, body: { room: { host: '김선수' } } });
+    const entry = await read<RoomEntry>(await enter({ code }, { cookie: lee }));
+    expect(entry).toMatchObject({ status: 200, body: { code, url: 'wss://room.example' } });
+    expect(await openTicket(entry.body.ticket, [SECRET], Date.now())).toMatchObject({ id: await playerId('lee'), nick: 'lee', code, use: 'join' });
+  });
+
+  it('없는 방은 200 {} — 찾기도 들어가기도. 코드 꼴이 틀린 찾기도 같고, code가 없으면 400 query · 몸통이 틀리면 400 body', async () => {
+    const cookie = await join();
+    for (const code of ['000000', '12', 'abcdef', '']) expect(await read(await room({ query: `?code=${code}` })), code).toEqual({ status: 200, body: {} });
+    expect(await read(await enter({ code: '000000' }, { cookie }))).toEqual({ status: 200, body: {} });
+    expect(await read(await room())).toEqual({ status: 400, body: { error: 'query' } });
+    expect(await read(await enter({ code: 'abcdef' }, { cookie }))).toEqual({ status: 400, body: { error: 'body' } });
+    expect(await read(await enter(undefined, { cookie, raw: '{' }))).toEqual({ status: 400, body: { error: 'body' } });
+    expect((await enter(undefined, { cookie, raw: '{"create":true}', type: 'text/plain' })).status).toBe(415);
+  });
+
+  it(`입장권은 로그인(401) · 같은 출처(403) · 같은 계정(${ACCOUNT_HEADER}, 409)이어야 한다 — 걸리면 한도도 방도 쓰지 않는다`, async () => {
+    const cookie = await join();
+    const id = await playerId('kim');
+    const unknown = await enter({ create: true }, { cookie: `${SESSION_COOKIE}=unknown-token` });
+    expect(await read(unknown.clone())).toEqual({ status: 401, body: { error: 'auth' } });
+    expect(sessionSetCookie(unknown)).toMatch(/Max-Age=0/);
+    expect(await read(await enter({ create: true }))).toEqual({ status: 401, body: { error: 'auth' } });
+    for (const origin of ['https://evil.example', null]) expect(await read(await enter({ create: true }, { cookie, origin }))).toEqual({ status: 403, body: { error: 'origin' } });
+    expect(await read(await enter({ create: true }, { cookie, headers: { [ACCOUNT_HEADER]: String(id + 1) } }))).toEqual({ status: 409, body: { error: 'account' } });
+    expect(await roomLimits()).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM rooms`)).toBe(0);
+    expect((await enter({ create: true }, { cookie, headers: { [ACCOUNT_HEADER]: String(id) } })).status).toBe(200);
+  });
+
+  it('받는 방법은 GET · POST', async () => {
+    expect((await room({ method: 'DELETE' })).headers.get('allow')).toBe('GET, POST');
+  });
+
+  it('한도 429 + Retry-After — 찾기(주소) · 입장권(선수)', async () => {
+    const cookie = await join();
+    await fill('roomFind', myIp(), LIMITS.roomFind.max);
+    const find = await room({ query: '?code=000000' });
+    expect(await read(find.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(find.headers.get('retry-after')).toBe(String(LIMITS.roomFind.windowSec));
+    await fill('room', String(await playerId('kim')), LIMITS.room.max);
+    const ticket = await enter({ create: true }, { cookie });
+    expect(await read(ticket.clone())).toEqual({ status: 429, body: { error: 'limited' } });
+    expect(ticket.headers.get('retry-after')).toBe(String(LIMITS.room.windowSec));
+  });
+
+  it('방 서버 설정이 없으면 방 길만 503 room — 까닭이 있으면 로그 한 줄, 다른 길은 그대로', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cookie = await join();
+    for (const res of [await room({ query: '?code=000000' }, deps), await room({}, deps), await enter({ create: true }, { cookie }, deps)]) {
+      expect(await read(res)).toEqual({ status: 503, body: { error: 'room' } });
+    }
+    expect(error).not.toHaveBeenCalled(); // 일부러 껐거나 개발 서버
+    const broken: Deps = { ...deps, roomProblem: 'ROOM_URL이 없다' };
+    expect((await room({ query: '?code=000000' }, broken)).status).toBe(503);
+    expect(error.mock.calls).toEqual([['[api/room] ROOM_URL이 없다']]);
+    expect((await handle('board', request('board', { query: BOARD }), broken)).status).toBe(200);
+    expect((await handle('records', request('records', { cookie }), broken)).status).toBe(200);
+  });
+
+  it('계정을 지우면 만든 방도 사라진다', async () => {
+    const cookie = await join();
+    const { code } = (await read<RoomEntry>(await enter({ create: true }, { cookie }))).body;
+    expect((await call('me', { method: 'DELETE', body: { password: PW }, cookie })).status).toBe(200);
+    expect(await read(await room({ query: `?code=${code}` }))).toEqual({ status: 200, body: {} });
   });
 });

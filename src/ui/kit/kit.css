@@ -68,7 +68,7 @@
   cursor: pointer;
   outline: none;
   -webkit-tap-highlight-color: transparent;
-  transition: color var(--t-plate) var(--ease);
+  /* 글자색에는 전환을 주지 않는다(부품에서도): 판은 옮긴 그 프레임에 서므로, 색이 늦으면 흰 판 위의 흰 글자가 된다. */
 }
 .k-f:disabled {
   cursor: default;
@@ -96,15 +96,14 @@
   transition:
     translate var(--t-plate) var(--ease),
     width var(--t-plate) var(--ease),
-    height var(--t-plate) var(--ease),
-    opacity 120ms linear;
+    height var(--t-plate) var(--ease);
 }
 .k-plate.is-on {
   opacity: 1;
 }
-/* 처음 놓일 때·다른 판으로 옮겨 탈 때는 미끄러지지 않고 그 자리에 나타난다. */
+/* 처음 놓일 때·다른 판으로 옮겨 탈 때는 미끄러지지 않고 그 자리에 바로 선다(서서히 밝아지면 그동안 글자가 안 읽힌다). */
 .k-plate.is-jump {
-  transition: opacity 120ms linear;
+  transition: none;
 }
 .k-plate[data-shape='ring'] {
   border-radius: 999px;
@@ -188,7 +187,6 @@
   font-weight: 700;
   white-space: nowrap;
   transition:
-    color var(--t-plate) var(--ease),
     background-color var(--t-plate) var(--ease),
     box-shadow var(--t-plate) var(--ease);
 }
@@ -699,9 +697,6 @@ button.k-prompt:focus-visible {
     animation-name: k-fade;
   }
   .k-plate,
-  .k-plate.is-jump {
-    transition: opacity 120ms linear;
-  }
   .k-stat__fill,
   .k-seg__opt::after,
   .k-tab::after {
