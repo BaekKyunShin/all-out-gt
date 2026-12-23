@@ -78,8 +78,8 @@ describe('RoomRewind: 모두가 같은 레이스', () => {
     b.hear(first);
     expect(a.settle(() => false)).toBe(false);
     expect(a.confirmed).toBe(-1);
-    let frames = 1;
-    for (; !a.settle(() => false); frames++) go(a, 2);
+    let frames = 1, asked = 0;
+    for (; !a.settle(() => asked++ % 2 === 0); frames++) go(a, 2); // 한 프레임에 여덟 틱
     expect(frames).toBeGreaterThan(10);
     go(b, a.world.tick - 200);
     tell([a, b], send(a, 0, 260), send(b, 1, 260));

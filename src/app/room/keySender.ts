@@ -28,11 +28,13 @@ export class KeySender {
     this.mark = mark ?? this.mark;
     if (cov === Infinity || tick <= cov) return;
     if (!now && since < (mine.length > this.sent ? GAP : close ? this.near : FAR)) return;
-    let k = mine.length;
+    let end = mine.length;
+    while (end > 0 && mine[end - 1]!.tick >= tick) end--; // 틱을 다 돌고 적은 「끝」은 다음 틱의 것이다
+    let k = end;
     while (k > 0 && mine[k - 1]!.tick >= cov) k--;
-    if (!this.send({ from: cov, cov: tick, assists, mark: this.mark, lines: mine.slice(k) })) return;
+    if (!this.send({ from: cov, cov: tick, assists, mark: this.mark, lines: mine.slice(k, end) })) return;
     this.sentAt = tick;
-    this.sent = mine.length;
+    this.sent = end;
     this.mark = null;
   }
 }

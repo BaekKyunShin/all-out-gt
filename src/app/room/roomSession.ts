@@ -48,6 +48,8 @@ const ANSWER = SIM_HZ;
 
 /** 멈춘 것은 확정되지 않아도 이만큼(틱, 0.5초)만 기다렸다 알린다: 남은 친구가 모두 조용하면 끝내 확정되지 않는다. 그래도 방이 닫기 전이다(CAP_LEAD_MS). */
 const LAST_WORD = 0.5 * SIM_HZ;
+/** 결승도 이만큼(틱, 2.5초)까지만 확정을 기다린다: 되감기를 따라잡지 못하는 느린 PC라도, 방이 마감 뒤 판을 닫기 전에(REPORT_MS) 닿아야 한다. */
+const LAST_LINE = 2.5 * SIM_HZ;
 
 /** 끊긴 사이에 판이 닫혔으면 다시 이은 방이 주는 장부를 이만큼(틱, 1초)까지 기다린다: 받기 전에 닫으면 AI의 기록이 남들과 갈린다. */
 const LAST_BOOK = SIM_HZ;
@@ -55,7 +57,9 @@ const LAST_BOOK = SIM_HZ;
 /** 소식이 묵는 시간을 어림하는 값(틱): 흔들림의 몫과 윗값. */
 const SHAKE = 4, DOWN_MAX = 0.5 * SIM_HZ;
 /** 한 프레임에 되감아 다시 도는 데 쓰는 시간(ms). 남은 것은 다음 프레임에 잇는다. */
-const REDO_MS = 3;
+const REDO_MS = 2;
+/** 이만큼(틱, 0.1초) 넘게 따라잡지 못했으면 몫을 늘린다: 느린 PC는 다시 도는 사이에 온 소식이 자꾸 앞으로 끌어내려, 몇 초씩 고쳐지지 않은 판을 달린다. */
+const BEHIND = 0.1 * SIM_HZ, HURRY_MS = 8;
 /** 내가 30초 넘게 자리를 비웠을 때 따라잡는 빠르기(한 프레임에 도는 틱). */
 const CATCH_UP = 2 * SIM_HZ;
 /** 남이 이 안(m)에 있으면 내 조작을 자주 보낸다. */
@@ -167,6 +171,8 @@ export class RoomSession {
   private down = 0;
   /** 끊겨 있던 마지막 때(틱). 다시 이어 장부를 받으면 잊는다. */
   private cutAt = -Infinity;
+  /** 소식을 모두 넣은 판을 마지막으로 본 때(틱). */
+  private freshAt = -Infinity;
   /** 30초 넘게 밀려 그만두었다. 그 뒤로는 나눠서 따라잡는다. */
   private frozen = false;
   /** 마지막으로 적은 키와, 다음 틱에 더할 부스트(0~1). */
@@ -309,16 +315,15 @@ export class RoomSession {
     this.on = frame.idle ? undefined : on;
 
     bodies.jumped.clear(); // 그리는 쪽이 이 프레임 내내 읽는다
-    this.meet();
+    const mended = this.meet();
     Object.assign(this.input, frame.idle ? emptyInput() : input);
     for (let i = 1; i <= frame.steps; i++) {
       if (i === frame.steps) {
-        bodies.place(this.world);
-        bodies.keep();
+        bodies.keep(this.world);
       }
       this.tick();
     }
-    if (frame.steps > 0) bodies.place(this.world);
+    if (frame.steps > 0 || mended) bodies.place(this.world);
     frame.recovered = bodies.jumped.has(this.me);
     if (frame.idle) near.nearMisses.length = 0;
 
@@ -478,11 +483,14 @@ export class RoomSession {
     this.charge -= boost / 255;
   }
 
-  /** 달라진 소식을 판에 넣는다. */
-  private meet(): void {
-    const { rewind, bodies } = this, before = rewind.world, until = performance.now() + REDO_MS;
+  /** 달라진 소식을 판에 넣는다. 판이 바뀌었으면 true. */
+  private meet(): boolean {
+    const { rewind, bodies } = this, before = rewind.world, until = performance.now() + (this.now - this.freshAt > BEHIND ? HURRY_MS : REDO_MS);
     rewind.guess(LATE + this.down + SHAKE);
-    if (rewind.settle(() => performance.now() < until, this.again)) bodies.shift(before, rewind.world);
+    const mended = rewind.settle(() => performance.now() < until, this.again);
+    if (!rewind.behind) this.freshAt = this.now;
+    if (mended) bodies.shift(before, rewind.world);
+    return mended;
   }
 
   /** 드리프트 점수와 부스트 충전. 프레임이 아니라 틱마다 재어 느린 PC도 같은 만큼 받는다. */
@@ -536,10 +544,11 @@ export class RoomSession {
    * now = 기다리지 않는다(방을 나간다).
    */
   private tell(now = false): void {
-    const { world, me } = this, p = world.progress[me]!, sure = now ? Infinity : this.rewind.known(me), ms = world.ms[me]!;
+    const { world, me, lapTick } = this, p = world.progress[me]!, sure = now ? Infinity : this.rewind.known(me), ms = world.ms[me]!;
+    const settled = lapTick <= sure || this.ticks >= Math.max(lapTick, this.cutAt) + LAST_LINE;
     if (this.told) return;
     // 멈춘 뒤 천천히 서는 차가 선을 넘은 것은 랩이 아니다
-    if (p.lapsDone > this.laps && this.lapTick <= Math.min(sure, this.stoppedAt ?? Infinity)) {
+    if (p.lapsDone > this.laps && settled && lapTick <= (this.stoppedAt ?? Infinity)) {
       this.laps = p.lapsDone;
       if (ms === null) this.report({ t: 'lap', laps: this.laps, distance: p.distance });
       else if (ms <= this.deadlineMs) {

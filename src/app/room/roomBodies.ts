@@ -52,17 +52,16 @@ export class RoomBodies {
     this.off = cars.map(() => ({ x: new Ease(), y: new Ease(), z: new Ease(), yaw: new Ease() }));
     this.prev = cars.map(() => ({ x: 0, y: 0, z: 0, yaw: 0 }));
     this.place(world);
-    this.keep();
+    this.keep(world);
   }
 
-  /** 판을 바꿔 끼웠다(같은 틱): 보이던 자리에서 이어 간다. */
+  /** 판을 바꿔 끼웠다(같은 틱): 보이던 자리에서 이어 간다. 이어서 place를 부른다. */
   shift(before: RoomWorld, after: RoomWorld): void {
     this.off.forEach((off, i) => {
       const a = before.cars[i]!, b = after.cars[i]!;
       if (Math.hypot(off.x.x + a.x - b.x, off.z.x + a.z - b.z) > FAR) this.jump(i);
       else for (const k of AXES) if (a[k] !== b[k]) off[k].add(k === 'yaw' ? Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw)) : a[k] - b[k]);
     });
-    this.place(after);
   }
 
   /** 그 차를 이어 온 것 없이 판의 자리에 둔다(트랙 복귀). */
@@ -82,16 +81,15 @@ export class RoomBodies {
       copyState(world.cars[i]!, body);
       for (const k of AXES) body[k] += this.off[i]![k].x;
     });
-    for (const i of this.jumped) this.keepOne(i);
+    for (const i of this.jumped) this.keepOne(i, world);
   }
 
-  /** 지금 자리를 앞 틱의 자리로 삼는다(마지막 틱을 돌기 전에). */
-  keep(): void {
-    this.cars.forEach((_, i) => this.keepOne(i));
+  /** 판의 지금 자리를 앞 틱의 자리로 삼는다(마지막 틱을 돌기 전에). 여기서는 그리지 않으므로 자리만 옮긴다. */
+  keep(world: RoomWorld): void {
+    for (let i = 0; i < this.cars.length; i++) this.keepOne(i, world);
   }
 
-  private keepOne(i: number): void {
-    const { x, y, z, yaw } = this.cars[i]!;
-    Object.assign(this.prev[i]!, { x, y, z, yaw });
+  private keepOne(i: number, world: RoomWorld): void {
+    for (const k of AXES) this.prev[i]![k] = world.cars[i]![k] + this.off[i]![k].x;
   }
 }

@@ -49,6 +49,13 @@ describe('KeySender: 다시 싣기', () => {
     expect(sent.find((s) => s.tick > 26)).toMatchObject({ tick: 82, batch: { from: 0, lines: [keys(30)] } });
   });
 
+  it('아직 돌지 않은 틱의 줄은 다음에 싣는다: 방은 묶음의 구간을 벗어난 줄이 하나라도 있으면 통째로 버린다', () => {
+    const out: Batch[] = [], sender = new KeySender((b) => out.push(b) > 0, 2), mine = [keys(3), { tick: 30, kind: LINE.end, value: 0 } as Line];
+    sender.flush(30, mine, emptySheet(), null, false);
+    sender.flush(36, mine, emptySheet(), null, false);
+    expect(out.map(({ cov, lines }) => [cov, lines])).toEqual([[30, [mine[0]]], [36, mine]]);
+  });
+
   it('끝난 것을 방이 받으면 더 보내지 않는다', () => {
     expect(drive(200, { sheet: { ...emptySheet(), cov: Infinity } })).toEqual([]);
   });

@@ -525,12 +525,12 @@ describe('RoomSession — 고쳐지는 판', () => {
     expect(gates(true).gates).toEqual(['섹터0', '섹터1', '랩1', '섹터0', '섹터1', '랩2']);
   }, 60_000);
 
-  it('되감는 데 프레임당 3ms 남짓만 쓴다: 다 못 돌면 다음 프레임에 잇고, 그동안은 고치기 전의 판을 보인다', () => {
+  it('되감는 데 프레임당 2ms 남짓만 쓴다: 다 못 돌면 다음 프레임에 잇고, 그동안은 고치기 전의 판을 보인다', () => {
     const pc = new Pc();
     pc.drive(600, 2, gas);
     const { x } = pc.mine;
     let ms = 0;
-    vi.mocked(performance.now).mockImplementation(() => (ms += 1));
+    vi.mocked(performance.now).mockImplementation(() => (ms += 0.5));
     pc.amend((w) => void (w.cars[0]!.x += 1.5), 60);
     pc.drive(602, 2, gas);
     expect(Math.abs(pc.mine.x - x)).toBeLessThan(1); // 아직 앞의 판이다
@@ -538,6 +538,21 @@ describe('RoomSession — 고쳐지는 판', () => {
     for (; frames < 40 && off(pc) < 0.5; frames++) pc.drive(pc.session.ticks + 2, 2, gas);
     expect(frames).toBeGreaterThan(2);
     expect(frames).toBeLessThan(10);
+  });
+
+  it('느린 PC가 0.1초 넘게 못 따라잡으면 몫을 늘린다: 되감는 사이 새 소식이 자꾸 앞으로 끌어내려도 밀린 채 달리지 않는다', () => {
+    const pc = new Pc();
+    pc.drive(600, 4, gas);
+    let ms = 0, behind = 0, most = 0;
+    vi.mocked(performance.now).mockImplementation(() => (ms += 0.5)); // 2ms에 열여섯 틱
+    for (let k = 0; k < 90; k++) {
+      pc.amend(() => {}, 40);
+      pc.drive(pc.session.ticks + 4, 4, gas);
+      behind = pc.rewind.behind ? behind + 1 : 0;
+      most = Math.max(most, behind);
+    }
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThan(6);
   });
 
   it('처음 오는 장부가 나보다 모르면(방이 다시 시작했다) 내 장부를 보낸다', () => {
@@ -659,6 +674,17 @@ describe('RoomSession — 랩과 결승', () => {
     expect(session.ms).toBeGreaterThan(ticks * TICK);
   });
 
+  it('끝내 확정하지 못하는 느린 PC도 2.5초 뒤에는 아는 기록을 알린다: 방은 마감 뒤 5초만 기다린다', () => {
+    const pc = near(), { session } = pc;
+    crossed(pc);
+    const { ticks, ms } = session;
+    vi.spyOn(pc.rewind, 'known').mockReturnValue(-1);
+    pc.drive(ticks + 290);
+    expect(pc.sent).toEqual([]);
+    pc.drive(ticks + 310);
+    expect(pc.sent.map(({ msg }) => msg)).toEqual([{ t: 'finish', ms, bestLapMs: ms }]);
+  });
+
   it('알리기 전에 방을 나가면 짐작한 기록을 바로 알린다', () => {
     const pc = near({ lag: 100 });
     crossed(pc);
@@ -700,6 +726,18 @@ describe('RoomSession — 랩과 결승', () => {
       expect(pc.sent.map(({ msg }) => msg)).toEqual([{ t: 'stop', distance: expect.any(Number) }]);
       expect(pc.sent[0]!.tick - end).toBeLessThan(30);
       expect(pc.sheets.sheets[0]!.lines.at(-1)).toEqual({ tick: end, kind: LINE.end, value: 0 });
+    });
+
+    it('랩을 마친 지 오래여도 멈춤은 확정될 때까지 기다린다', () => {
+      const pc = new Pc({ auto: 0.9, laps: 2, lag: 100 }), { session } = pc;
+      while (pc.reports('lap').length === 0) pc.drive(session.ticks + 4, 4);
+      pc.drive(session.ticks + 400, 4);
+      until(pc, (session.ticks + 10) * TICK);
+      while (session.status === 'driving') pc.drive(session.ticks + 1, 1);
+      const { ticks } = session;
+      pc.drive(ticks + 60, 1);
+      expect(pc.reports('stop')).toHaveLength(1);
+      expect(pc.reports('stop')[0]!.tick - ticks).toBeGreaterThanOrEqual(12);
     });
 
     it('남은 친구의 소식이 끊겨 확정될 길이 없으면 0.5초만 기다렸다 알린다: 방의 시각은 누가 소식을 보내야 나아가는데 나도 끝을 보냈다', () => {
@@ -801,7 +839,7 @@ describe('RoomSession — 닫힌 판의 AI', () => {
     expect(early.every((ms) => ms !== null && ms > 40_000)).toBe(true);
   });
 
-  it('기록은 프레임마다 조금씩 채워지고, 다 채워질 때까지는 없다. 프레임당 3ms 남짓만 쓴다', () => {
+  it('기록은 프레임마다 조금씩 채워지고, 다 채워질 때까지는 없다. 프레임당 2ms 남짓만 쓴다', () => {
     const pc = new Pc({ ai: [0, 1] });
     pc.drive(3600, 6);
     pc.room({ phase: 'results' });
@@ -811,7 +849,7 @@ describe('RoomSession — 닫힌 판의 AI', () => {
     for (let k = 0; k < 200 && seen.at(-1) == null; k++) {
       calls = 0;
       pc.drive(pc.session.ticks + 2);
-      expect(calls).toBeLessThan(330);
+      expect(calls).toBeLessThan(230);
       seen.push(pc.session.aiMs(0));
     }
     expect(seen.length).toBeGreaterThan(5);

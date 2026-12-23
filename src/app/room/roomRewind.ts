@@ -79,7 +79,7 @@ export class RoomRewind {
   }
 
   /**
-   * 틀린 데부터 다시 돈다(프레임마다 한 번). left = 더 돌아도 되는가(8틱마다 묻는다).
+   * 틀린 데부터 다시 돈다(프레임마다 한 번). left = 더 돌아도 되는가(4틱마다 묻는다).
    * 다 따라잡아 판을 바꿔 끼웠으면 true — 차들의 자리가 달라졌을 수 있다.
    */
   settle(left: () => boolean, on?: WorldEvents): boolean {
@@ -87,13 +87,18 @@ export class RoomRewind {
     const { redo } = this;
     if (!redo) return false;
     for (let n = 0; redo.tick < this.world.tick; n++) {
-      if (n % 8 === 0 && n > 0 && !left()) return false;
+      if (n % 4 === 0 && n > 0 && !left()) return false;
       this.go(redo, true, true, on);
     }
     this.spare.push(this.world);
     this.world = redo;
     this.redo = undefined;
     return true;
+  }
+
+  /** 다시 돌던 것이 남아 있다. */
+  get behind(): boolean {
+    return this.redo !== undefined;
   }
 
   // ── 소식 ──
