@@ -256,7 +256,7 @@ export class ReflectionProbe {
   private readonly proxyGlow = { value: 0 };
   private readonly fogDir = new Vector3();
 
-  constructor(renderer: WebGLRenderer, scene: Scene, settings: ProbeSettings) {
+  constructor(renderer: WebGLRenderer, scene: Scene, settings: ProbeSettings, far = 1500) {
     this.renderer = renderer;
     this.scene = scene;
     this.settings = settings;
@@ -269,7 +269,7 @@ export class ReflectionProbe {
       magFilter: LinearFilter,
     });
     this.cube.texture.name = 'ReflectionProbe.cube';
-    this.camera = new CubeCamera(0.1, 1500, this.cube);
+    this.camera = new CubeCamera(0.1, far, this.cube);
     this.camera.coordinateSystem = renderer.coordinateSystem;
     this.camera.updateCoordinateSystem();
     // 여섯 면 카메라는 CubeCamera의 layers 객체를 같이 쓴다.

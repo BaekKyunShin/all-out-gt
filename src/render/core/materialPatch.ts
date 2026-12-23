@@ -78,6 +78,8 @@ export interface PatchOptions {
   /** [찾을 조각, 바꿀 코드] — 찾을 조각 바로 뒤에 넣는다. */
   fragmentAfter?: [string, string][];
   vertexAfter?: [string, string][];
+  /** [찾을 조각, 대신할 코드] — 조각을 통째로 바꾼다(미리 구운 빛을 쓰는 재질이 조명 계산을 건너뛸 때). */
+  fragmentReplace?: [string, string][];
   /** 셰이더 캐시 구분용 이름(같은 이름은 같은 프로그램 공유). */
   key: string;
 }
@@ -102,6 +104,10 @@ export function patchMaterial<M extends Material>(material: M, opts: PatchOption
     for (const [find, code] of opts.fragmentAfter ?? []) {
       if (!shader.fragmentShader.includes(find)) throw new Error(`patchMaterial(${opts.key}): fragment에 ${find} 없음`);
       shader.fragmentShader = shader.fragmentShader.replace(find, `${find}\n${code}`);
+    }
+    for (const [find, code] of opts.fragmentReplace ?? []) {
+      if (!shader.fragmentShader.includes(find)) throw new Error(`patchMaterial(${opts.key}): fragment에 ${find} 없음`);
+      shader.fragmentShader = shader.fragmentShader.replace(find, code);
     }
   };
   material.customProgramCacheKey = () => opts.key;

@@ -1,0 +1,131 @@
+import { Group, type BufferGeometry, type Mesh, type WebGLRenderer } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { Conditions } from '../../../../data/conditions';
+import type { Track } from '../../../../sim/track/track';
+import { PROBE_LAYER } from '../../../env/reflectionProbe';
+import { buildRunoffGeometry } from '../../roadMesh';
+import { Ground, groundGeometries } from './ground';
+import { ALPS_META, alpsUrl, type AlpsMesh } from './meta';
+import { farGeometries, Mountains, placed, type FarLight } from './mountains';
+
+export interface AlpineScenery {
+  group: Group;
+  /** 반사맵에 넣는 성긴 땅·산. */
+  bakeProps: Group;
+  /** 땅과 산이 다 와서 붙었다(못 받아도 끝난다). */
+  ready: Promise<void>;
+  /** 늦게 바뀐 것(땅·산 도착, 시간대 빛 교체)을 알린다: 반사맵을 다시 굽는다. */
+  onChange?: () => void;
+  applyConditions(c: Conditions): void;
+  dispose(): void;
+}
+
+/** 이 조건에서 먼 산이 쓸 빛: 눈 오는 날은 눈 덮임이 해를 대신한다. */
+export function farLightOf(c: Pick<Conditions, 'time' | 'weather'>): FarLight {
+  return c.weather === 'snow' ? 'snow' : c.time;
+}
+
+async function fetchMeshes(file: string, metas: readonly AlpsMesh[]): Promise<{ bytes: Uint8Array; index: Uint32Array }[]> {
+  const res = await fetch(alpsUrl(file));
+  if (!res.ok) throw new Error(`${file}: ${res.status}`);
+  const [src] = await Promise.all([res.arrayBuffer().then((b) => new Uint8Array(b)), MeshoptDecoder.ready]);
+  let at = 0;
+  return metas.map((m) => {
+    const bytes = new Uint8Array(m.vertexCount * 16);
+    MeshoptDecoder.decodeVertexBuffer(bytes, m.vertexCount, 16, src.subarray(at, at + m.vertexBytes));
+    at += m.vertexBytes;
+    const index = new Uint32Array(m.indexCount);
+    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(index.buffer), m.indexCount, 4, src.subarray(at, at + m.indexBytes));
+    at += m.indexBytes;
+    return { bytes, index };
+  });
+}
+
+/** 알프스 배경: 실제 지형으로 구운 가까운 땅과 먼 산. 자료는 늦게 오므로 붙을 때까지 ready를 기다린다. */
+export function buildAlpineScenery(track: Track, renderer: WebGLRenderer): AlpineScenery {
+  const group = new Group();
+  group.name = 'alpine';
+  const bakeProps = new Group();
+  // 반사맵 굽기가 재질을 도시 평균으로 바꾸지 않고 이 땅·산을 그대로 쓴다. 굽는 눈은 출발선 위.
+  bakeProps.userData['keep'] = true;
+  bakeProps.userData['eye'] = [track.px[0]!, track.py[0]! + 2, track.pz[0]!];
+  const mountains = new Mountains(renderer);
+  const ground = new Ground(renderer);
+  const geometries: BufferGeometry[] = [];
+  let dead = false;
+  let conditions: Conditions | undefined;
+  let attached = false;
+
+  const show = (mesh: Mesh, shadow: boolean): void => {
+    mesh.receiveShadow = shadow;
+    mesh.castShadow = false;
+    mesh.userData['probeWorthy'] = false;
+    group.add(mesh);
+  };
+
+  // 노면 옆 풀도 같은 땅 재질로: 갓길과 풀밭 사이에 색 경계가 생기지 않는다.
+  const attach = (far: { bytes: Uint8Array; index: Uint32Array }[], near: { bytes: Uint8Array; index: Uint32Array }[]): void => {
+    const F = ALPS_META.far.meshes;
+    const G = ALPS_META.ground.meshes;
+    const [farGeo, farLow, nearGeo, nearLow] = [
+      farGeometries(far[0]!.bytes, far[0]!.index, F[0]!),
+      farGeometries(far[1]!.bytes, far[1]!.index, F[1]!),
+      groundGeometries(near[0]!.bytes, near[0]!.index, G[0]!),
+      groundGeometries(near[1]!.bytes, near[1]!.index, G[1]!),
+    ];
+    const verge = buildRunoffGeometry(track);
+    geometries.push(...farGeo, ...farLow, ...nearGeo, ...nearLow, verge);
+    for (const g of farGeo) show(placed(g, mountains.material, F[0]!), false);
+    for (const g of nearGeo) if (g.drawRange.count > 0) show(placed(g, ground.material, G[0]!), true);
+    show(placed(verge, ground.material, { ...G[0]!, origin: [0, 0, 0], scale: [1, 1, 1] }), true);
+    for (const [list, mat, meta] of [[farLow, mountains.material, F[1]!], [nearLow, ground.material, G[1]!]] as const) {
+      for (const g of list) {
+        bakeProps.add(placed(g, mat, meta));
+        // 달리는 차에 비치는 풍경: 프로브 카메라만 보는 층.
+        const m = placed(g, mat, meta);
+        m.layers.set(PROBE_LAYER);
+        m.userData['probeWorthy'] = true;
+        group.add(m);
+      }
+    }
+    attached = true;
+  };
+
+  const scenery: AlpineScenery = {
+    group,
+    bakeProps,
+    ready: Promise.resolve(),
+    applyConditions(c) {
+      conditions = c;
+      if (!attached) return;
+      ground.relight(c.time);
+      void mountains.relight(farLightOf(c)).then((changed) => {
+        if (changed && !dead) scenery.onChange?.();
+      }, (e: unknown) => console.warn('[알프스] 산의 빛을 받지 못했다', e));
+    },
+    dispose() {
+      dead = true;
+      for (const g of geometries) g.dispose();
+      mountains.dispose();
+      ground.dispose();
+    },
+  };
+  // 조건은 장면을 지은 바로 뒤에 온다(Game.loadTrack → applyConditions) → 한 박자 뒤에 받기 시작한다.
+  scenery.ready = Promise.resolve().then(async () => {
+    const first = conditions ? farLightOf(conditions) : 'day';
+    const [far, near] = await Promise.all([
+      fetchMeshes('far.bin', ALPS_META.far.meshes),
+      fetchMeshes('ground.bin', ALPS_META.ground.meshes),
+      mountains.load(first),
+      ground.load(() => conditions?.time ?? 'day'),
+    ]);
+    if (dead) return;
+    attach(far, near);
+    // 받는 사이 시간대가 바뀌었으면 그 빛으로.
+    if (conditions) scenery.applyConditions(conditions);
+    scenery.onChange?.();
+  }).catch((e: unknown) => {
+    if (!dead) console.warn('[알프스] 땅과 산을 받지 못했다', e);
+  });
+  return scenery;
+}

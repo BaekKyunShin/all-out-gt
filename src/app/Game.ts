@@ -194,6 +194,8 @@ export class Game {
   private def!: TrackDef;
   private track!: Track;
   private trackScene!: TrackScene;
+  /** 지금 트랙의 배경이 다 붙었다(알프스의 땅·산은 늦게 온다). */
+  private sceneReady: Promise<void> = Promise.resolve();
   private lampLights!: LampLights;
   private readonly precipitation: Precipitation;
   private readonly fx: CarFx;
@@ -559,14 +561,23 @@ export class Game {
     this.rebuilds.setTrack(def.id, this.track);
     this.rival.setTrack(def.id, this.track);
     this.line = buildRacingLine(this.track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
-    this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line);
+    this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer);
+    const built = this.trackScene;
+    // 늦게 온 땅·산(알프스): 아직 이 장면이면 반사맵과 프로브를 새 풍경으로 다시 굽는다.
+    built.onChange = () => {
+      if (this.trackScene !== built) return;
+      this.env.rebake();
+      this.probe.invalidate();
+      this.drs.reset();
+    };
+    this.sceneReady = built.ready;
     this.scene.add(this.trackScene.group);
     const lamps = this.trackScene.lamps;
     this.passBy = new PassBySounds({ xs: lamps.map((l) => l.x), zs: lamps.map((l) => l.z) }, wallJoints(this.track));
     this.lampLights = new LampLights(this.scene, lamps, this.quality.level === 'high' ? 4 : this.quality.level === 'medium' ? 3 : 2);
 
     // 반사 프로브: 하늘 + 트랙 띠(차 앞뒤 구간만) + 크거나 빛나는 장식(건물·가로등·나무·구조물).
-    this.probe = new ReflectionProbe(this.renderer, this.scene, probeSettings(this.quality.level));
+    this.probe = new ReflectionProbe(this.renderer, this.scene, probeSettings(this.quality.level), def.scenery?.kind === 'alpine' ? 12000 : undefined);
     this.probe.addStatic(this.env.sky.mesh);
     const trackKids = this.trackScene.group.children;
     this.probe.addStrips(trackKids.filter((c): c is Mesh => (c as Mesh).isMesh === true), this.track);
@@ -1635,7 +1646,9 @@ export class Game {
    * 보이지 않게, 둘 다 자리 잡을 때까지 장면을 가려 두고(로고는 그 위에 먼저 선다) 카메라가 다가오며 서서히 밝힌다(firstReveal.ts).
    */
   revealFirst(): void {
-    this.reveal = new FirstReveal(['car', 'sky']);
+    this.reveal = new FirstReveal(['car', 'sky', 'scene']);
+    const reveal = this.reveal;
+    void this.sceneReady.then(() => reveal.mark('scene'));
     this.veil = new SceneVeil(this.renderer.domElement);
   }
 
