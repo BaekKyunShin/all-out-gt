@@ -152,7 +152,7 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
   const first: Who = { row: { ms: 95_000, bestLapMs: 47_000, laps: 2 } };
 
   it('아무도 들어오지 않았으면 아무것도 없다', () => {
-    const none = { clock: undefined, card: undefined, board: undefined, bars: 0, canLeave: false, over: false };
+    const none = { clock: undefined, card: undefined, board: undefined, canLeave: false, over: false };
     expect(roomFinish(runOf())).toStrictEqual(none);
     expect(roomFinish(runOf({ people: [{}, { gone: 'lost' }], run: { offline: true } }))).toStrictEqual(none);
   });
@@ -164,7 +164,7 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
   it('마감이 정해지면 종료 시계. 달리는 사람에게는 카드도 결과표도 없다', () => {
     const f = roomFinish(runOf({ people: [{}, first], race: { deadlineMs: 125_000 } }))!;
     expect(f.clock).toMatchObject({ deadlineMs: 125_000, nowMs: 100_000 });
-    expect([f.card, f.board, f.bars]).toEqual([undefined, undefined, 0]);
+    expect([f.card, f.board]).toEqual([undefined, undefined]);
   });
 
   it('1등으로 들어왔는데 방이 아직 받지 못했으면 카드는 뜨고 시계는 없다', () => {
@@ -176,9 +176,6 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
     expect(at(0).card).toMatchObject({ word: 'FINISH', ms: 95_000, total: 2 });
     expect(at(CARD - 1)).toMatchObject({ card: { place: 1 }, board: undefined });
     expect(at(CARD)).toMatchObject({ card: undefined, board: { place: 1, foot: { until: '0:28' } }, canLeave: false });
-    // 위아래 검은 띠는 혼자 하는 레이스의 결승처럼 0.6초에 걸쳐 든다
-    expect([at(0).bars, at(600).bars, at(5000).bars]).toEqual([0, SHOW.finishBars, SHOW.finishBars]);
-    expect(at(300).bars).toBeCloseTo(SHOW.finishBars / 2, 6);
   });
 
   it('마감에 멈췄으면 TIME UP, 이어서 결과표', () => {

@@ -1,4 +1,3 @@
-import { smoothstep } from '../../core/math';
 import { carById } from '../../data/cars';
 import { shortName } from '../../data/drivers';
 import { trackById } from '../../data/tracks';
@@ -36,8 +35,6 @@ export interface RoomFinish {
   /** 내가 들어왔거나 들어오지 못하게 된 순간의 카드. 결과표가 뜨면 없다. */
   card: FinishCard | undefined;
   board: ResultBoard | undefined;
-  /** 위아래 검은 띠의 두께(Showtime.letterbox와 같은 자). */
-  bars: number;
   /** Enter로 먼저 나갈 수 있다: 결과표에 그렇게 쓰여 있거나, 끊긴 채 내 판이 끝났다(카드가 뜬 동안에도 — 결승 보고는 다시 이어지면 간다). */
   canLeave: boolean;
   /** 결과까지 끝났는데 방이 데려가지 않는다(끊겼다): 스스로 돌아간다. */
@@ -56,7 +53,6 @@ export function roomFinish(run: FinishRun): RoomFinish | undefined {
     clock: deadlineMs === null ? undefined : s,
     card: s && since >= 0 && !board ? finishCard(s) : undefined,
     board,
-    bars: SHOW.finishBars * smoothstep(0, 0.6, since / 1000),
     canLeave: board?.leave ?? (since >= 0 && !!s?.offline),
     // 자다 깨어 다시 재지 못하면 시각이 서 있어 그때가 오지 않는다. 결과는 이미 보았다
     over: run.goAt + nowMs >= until + (run.offline ? 0 : RETURN_MS) || (room.phase === 'results' && run.offline && run.held),
