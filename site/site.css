@@ -1533,6 +1533,61 @@ kbd {
   object-fit: cover;
 }
 
+/*
+ * ───────── 플레이: 제목 4칸 · 목록 8칸(자주 묻는 질문과 같은 틀) ─────────
+ * 게임 메인 메뉴처럼 큰 이름 + 한 줄. 판·아이콘·칩 없이 줄 사이 선으로만 나눈다(2차 검토: 판을 깐 칸은 템플릿 카드처럼 보였다).
+ * 줄은 누르는 것이 아니라 마우스를 올려도 바뀌지 않는다(Pit Wall의 흰 판은 누르는 것에만).
+ */
+.play {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+.play .block__head {
+  grid-column: span 4;
+}
+.play__body {
+  grid-column: span 8;
+}
+.play__row {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  align-items: baseline;
+  gap: 6px 24px;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+.play__row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.play__name {
+  font-family: var(--font-display);
+  font-synthesis: var(--display-synth);
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: var(--display-w2);
+  line-height: var(--display-lh);
+  letter-spacing: var(--display-ls-md);
+}
+.play__text {
+  max-width: 34em;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.play__note {
+  margin-top: 16px;
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 1.6;
+}
+@media (max-width: 767px) {
+  /* 휴대폰: 이름 아래에 설명(게임은 못 해도 PC에서 해 볼지 정하는 데 쓰인다). */
+  .play__row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px 0;
+  }
+}
+
 /* ───────── 자주 묻는 질문: 제목 4칸 · 목록 8칸 ───────── */
 .faq {
   display: grid;
@@ -2659,7 +2714,9 @@ main {
     border-left: 0;
   }
   .faq .block__head,
-  .faq__list {
+  .faq__list,
+  .play .block__head,
+  .play__body {
     grid-column: 1 / -1;
   }
 }
