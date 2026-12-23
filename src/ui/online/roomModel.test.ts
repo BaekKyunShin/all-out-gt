@@ -265,6 +265,14 @@ describe('시안: 손님', () => {
     expect(rows.map((r) => r.lap ?? r.text)).toEqual(['2/2', '준비 전', '준비 완료']);
   });
 
+  it('결승했어도 먼저 나와 대기실을 보는 나는 달리는 사람이 아니다: 기록이 아직 방에 닿지 않았어도 내 줄은 대기실의 상태다', () => {
+    const on = race([{ id: 11, laps: 0 }, { id: 12, laps: 1 }]), seats = [KYUN, { ...TURTLE, ...IDLE }];
+    const own = (me: number) => lobbyView(lobby(roomOf(seats, on), me), LOBBY_START, NOON).rows.map((r) => [r.lap ?? r.text, r.lit]);
+    expect(own(12)).toEqual([['1/2', true], ['준비 전', false]]);
+    expect(own(11)).toEqual([['방장', true], ['2/2', true]]);
+    expect(lobbyView(lobby(roomOf(seats, on), 12), LOBBY_START, NOON).note?.text).toBe('지금 레이스 중입니다. 다음 판부터 함께 달립니다.');
+  });
+
   it('레이스를 포기하고 먼저 돌아온 방장: 출발 · 설정 · AI는 대기실에서만 된다. 내보내기는 언제나', () => {
     const on = race([{ id: 11, out: true }, { id: 12 }]);
     const lines = screen(lobby(roomOf([KYUN, { ...TURTLE, ...IDLE }], { ...on, ai: [0] })));

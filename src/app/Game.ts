@@ -2002,6 +2002,7 @@ export class Game {
       this.turnInto(setup, { race, client });
       return entered?.();
     }
+    this.lobby?.leaveSoon();
     this.dipTo(() => {
       this.startRoom(race, client);
       entered?.();

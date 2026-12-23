@@ -22,12 +22,12 @@ const fake = (): SceneCar => {
   return { root, body, spec: {} as SceneCar['spec'], wheels: [], exhausts: [], updateWheels: () => undefined, setLights: () => undefined, setEnvironment: () => undefined, dispose: () => undefined };
 };
 
-function bench(ready?: () => boolean) {
+function bench(ready?: () => boolean, load: () => Promise<SceneCar> = () => Promise.resolve(fake())) {
   const stage = new MenuStage('main'), sat: GridSlot[] = [], draws = vi.fn(), tagged = vi.fn<CarTags['update']>();
   stage.setRoom(openSide(0, 16, 16));
   stage.setCar(stageCar(CARS[0]!), true);
   stage.update(0, 16 / 9);
-  const scene = new RoomScene({ stage, load: () => Promise.resolve(fake()), spare: fake, sit: (slot) => void sat.push(slot), tags: { setVisible: draws, update: tagged }, ...(ready && { ready }) });
+  const scene = new RoomScene({ stage, load, spare: fake, sit: (slot) => void sat.push(slot), tags: { setVisible: draws, update: tagged }, ...(ready && { ready }) });
   scene.cars.setPlace({ track, startS: def.startS });
   const mine = { model: fake(), spec: CARS[0]! };
   const run = async (seconds: number, each: () => void = () => undefined): Promise<void> => {
@@ -389,6 +389,25 @@ describe('방의 장면', () => {
     expect(sat.slice(before)).toEqual([slot(2, 1)]);
   });
 
+  it('카메라가 돌지 않고 짧게 어두워지며 떠날 때(친구 차를 아직 받는 중): 다 어두워지기 전에는 구도를 바꾸지 않는다', async () => {
+    const { scene, stage, run } = bench(undefined, () => new Promise(() => undefined));
+    const runners = [1, 2].map((id) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
+    scene.setRoom(room(2), 1);
+    scene.show('room');
+    await run(6);
+    expect([scene.shade, scene.cars.party.length]).toEqual([0, 2]);
+    const framed = vi.spyOn(stage, 'setParty');
+    scene.leaveSoon();
+    scene.setRoom(room(2, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
+    await run(0.15);
+    expect(framed).not.toHaveBeenCalled();
+    scene.leaveNow();
+    scene.setRoom(room(2), 1);
+    scene.show('room');
+    await run(6);
+    expect(framed.mock.lastCall![0], '돌아오면 다시 맞춘다').toHaveLength(2);
+  });
+
   it('장면이 아직 가려져 있으면(초대 링크로 막 온 첫 화면) 처음부터 어둡다: 혼자 하는 배경이 비쳤다가 다시 어두워지지 않는다', async () => {
     const { scene, stage, run } = bench();
     scene.setRoom(room(2), 2);
@@ -409,6 +428,17 @@ describe('방의 장면', () => {
     scene.setRoom(room(3, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
     await run(1);
     expect(names()).toEqual(['p1', 'p3']);
+  });
+
+  it('판에 이름이 남은 채 먼저 대기실로 나온 나: 내 차 한 대의 구도로 서고 이름표가 붙는다', async () => {
+    const { scene, stage, run, tagged } = bench(), camera = new PerspectiveCamera(), framed = vi.spyOn(stage, 'setParty');
+    const runners = [1, 2].map((id) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
+    scene.setRoom(room(2, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
+    scene.show('room');
+    await run(1.5);
+    scene.label(camera, 1920, 1080, { model: fake(), spec: CARS[0]! });
+    expect(tagged.mock.lastCall![0].cars.map((c) => c.name)).toEqual(['p1']);
+    expect(framed.mock.lastCall![0]).toHaveLength(1);
   });
 
   it('첫 화면의 가림막이 장면을 가린 만큼 이름표도 옅다', async () => {

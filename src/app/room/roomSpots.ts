@@ -3,6 +3,7 @@ import { ROOM_MAX, type RoomView } from '../../online/room/protocol';
 import type { GridBox } from '../../render/track/roadStage';
 import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
 import type { CarSpec } from '../../sim/vehicle/types';
+import { racingOf } from '../../ui/online/roomModel';
 import { lobbyAi } from './lobbyAi';
 import { ROLL_FROM } from './parkMotion';
 
@@ -26,7 +27,7 @@ export interface Spot {
   readonly ready: boolean;
   /** 전조등을 켠다: 방장이거나 준비했다. */
   readonly lit: boolean;
-  /** 지금 트랙을 달리는 중이라 자리가 비어 있다(목록의 「2/2」와 같은 잣대 — ui/online/roomModel.ts). */
+  /** 지금 트랙을 달리는 중이라 자리가 비어 있다(목록의 「2/2」와 같은 잣대 racingOf). */
   readonly away: boolean;
 }
 
@@ -37,12 +38,11 @@ export function spotsOf(room: RoomView, me: number, startS: number, length: numb
   const front = roomGrid(1, 0, startS, length).humans[0]!.s;
   // 이음매를 넘어가면 진행거리가 처음부터 다시 센다
   const aheadOf = ({ s }: GridSlot): number => (s > front ? s - length : s) - front;
-  const running = room.phase === 'race' ? (room.race?.runners ?? []).filter((r) => !r.out) : [];
   const humans = seated.map((s, i): Spot => {
     const slot = grid.humans[i]!, host = s.id === room.hostId;
     return {
       key: `p${s.id}`, human: true, id: s.id, name: s.nick, spec: carById(s.carId) ?? CARS[0]!, paint: s.paint, slot, ahead: aheadOf(slot),
-      mine: s.id === me, host, ready: s.ready, lit: (host || s.ready) && !s.lost, away: !s.ready && running.some((r) => r.id === s.id),
+      mine: s.id === me, host, ready: s.ready, lit: (host || s.ready) && !s.lost, away: racingOf(room, me, s) !== undefined,
     };
   });
   const ais = lobbyAi(room).map(({ spec, paint, driver }, i): Spot => {

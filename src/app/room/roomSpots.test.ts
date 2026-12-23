@@ -48,6 +48,12 @@ describe('대기실의 출발 자리', () => {
     expect(spots(r, 4)[3]!.slot).toEqual(roomGrid(4, 0, START, LENGTH).humans[3]);
   });
 
+  it('대기실을 보고 있는 나는 판에 이름이 남아 있어도 자리에 서 있다', () => {
+    const race = { goAt: 0, seed: 1, poseHz: 10, runners: [runner(1), runner(2)], ai: [], aiClass: 'S', deadlineMs: null };
+    const r = room([seat(1), seat(2)], { phase: 'race', race });
+    expect([1, 2].map((me) => spots(r, me).map((s) => s.away))).toEqual([[false, true], [true, false]]);
+  });
+
   it('모르는 차는 아는 차로 세우되 다시 받으려 들지 않게 그 차의 id를 준다', () => {
     const [a, b] = spots(room([seat(1, { carId: 'constructor' }), seat(2, { paint: 0x2366c4 })]));
     expect(a!.spec).toBe(CARS[0]);

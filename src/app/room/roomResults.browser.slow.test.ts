@@ -225,6 +225,10 @@ describe('인터넷이 끊긴 채 들어왔다', { timeout: 120_000 }, () => {
     press('Enter');
     await play(600);
     expect([screen(), app.game.inMenu]).toEqual(['room', true]);
+    await play(2000);
+    expect([mine()!.ms, mine()!.out], '방은 아직 내가 달리는 줄 안다').toEqual([null, false]);
+    expect([...document.querySelectorAll('.rm-seat')].map((s) => /\d\/\d랩/.test(text(s))), '랩이 보이는 줄: 나 · 달리는 친구').toEqual([false, true]);
+    expect([...document.querySelectorAll('.car-tags:not([hidden]) .car-tag')].map(text), '내 차만 이름표를 달고 서 있다').toEqual([expect.stringContaining('Kyun')]);
     server.net(ME.id, true);
     await play(9000, () => mine()?.ms != null);
     expect(mine()!.ms).toBeCloseTo(ms!, 3);

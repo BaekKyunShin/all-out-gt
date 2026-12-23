@@ -51,6 +51,8 @@ export class RoomScene {
   private held = false;
   /** 자리를 벗어났다(resit): 앉은 자리에 다시 앉힌다. */
   private up = false;
+  /** 짧게 어두워지며 판으로 떠나는 중이다(leaveSoon): 달리러 나간 차를 뺀 구도로 바꾸지 않는다. */
+  private parting = false;
   private party: RoomCars['party'] = [];
   private humans = 0;
 
@@ -81,7 +83,7 @@ export class RoomScene {
   /** 방이 바뀌었다. null = 방을 나갔다(left = 장면을 다 치운 가장 어두운 순간에 할 일: 혼자 하는 그리드로 되돌리기). */
   setRoom(room: RoomView | null, me: number, left?: () => void): void {
     this.inRoom = room !== null;
-    if (!room) this.away = false; // 판 도중에 빠졌으면 다음 방은 메뉴에서 들어간다
+    if (!room) this.away = this.parting = false; // 판 도중에 빠졌으면 다음 방은 메뉴에서 들어간다
     this.humans = room?.seats.length ?? this.humans;
     if (room) {
       this.left = undefined;
@@ -155,7 +157,7 @@ export class RoomScene {
   /** 메뉴 프레임: 내 차를 놓은 뒤, 구도를 풀기 전에. */
   frame(dt: number, mine: MyCar): void {
     this.cars.update(dt, mine);
-    if (!this.seated) return;
+    if (!this.seated || this.parting) return;
     const { party } = this.cars, was = this.seat, seat = (this.held && was) || this.cars.seat;
     const moved = seat !== null && (this.up || seat.s !== was?.s || seat.lateral !== was.lateral);
     if (moved) {
@@ -220,13 +222,18 @@ export class RoomScene {
     this.cars.departFrame(dt, mine, gone, covered);
   }
 
+  /** 카메라를 돌리지 않고 짧게 어두워진 사이에 떠난다: 그때(leaveNow)까지 지금 구도로 둔다. */
+  leaveSoon(): void {
+    this.parting = true;
+  }
+
   /** 판이 시작됐다: 기다리지 않고 바로 치운다. */
   leaveNow(): void {
     this.away = this.inRoom;
     this.leaving = false;
     this.view = null;
     this.seat = null;
-    this.held = this.up = false;
+    this.held = this.up = this.parting = false;
     this.party = [];
     this.cars.closeNow();
     this.seated = false;

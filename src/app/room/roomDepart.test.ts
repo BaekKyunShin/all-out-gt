@@ -127,7 +127,7 @@ describe('떠나는 동안', () => {
     expect(standing()).toEqual([]);
     scene.leaveNow();
     expect(scene.cars.root.visible).toBe(false);
-    expect(scene.cars.cars.slice(0, 3).every((c) => c.spot.away)).toBe(true);
+    expect(scene.cars.cars.slice(0, 3).map((c) => c.spot.away), '달리러 나간 친구들의 자리').toEqual([false, true, true]);
   });
 
   it('아직 오지 않은 친구의 차는 넘길 것이 없고, 그동안 받지도 들이지도 않는다', async () => {

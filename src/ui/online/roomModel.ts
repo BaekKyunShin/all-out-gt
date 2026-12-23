@@ -2,7 +2,7 @@ import { carById } from '../../data/cars';
 import { trackById } from '../../data/tracks';
 import type { LinkState } from '../../online/room/client';
 import { canDrive, ROOM_MAX } from '../../online/room/protocol';
-import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol';
+import type { RoomConfig, RoomView, RunnerView, SeatView } from '../../online/room/protocol';
 import type { CarClass, CarSpec } from '../../sim/vehicle/types';
 import type { Prompt } from '../kit/promptBar';
 import { CLASS_LABEL, CLASS_ORDER, TIME_LABEL, WEATHER_LABEL } from '../menu/model';
@@ -268,15 +268,22 @@ function mustReload(l: LobbyRoom): boolean {
   return isHost(l) ? others.every(differs) || others.some((s) => s.ready && differs(s)) : others.some((s) => s.id === room.hostId && differs(s));
 }
 
-/** 달리는 사람의 지금 랩(「2/2」). 포기한 사람과, 결승하고 돌아와 다음 판을 미리 준비한 사람은 대기실의 상태로 보인다. */
-function lapOf({ phase, race, config }: RoomView, s: SeatView): string | null {
-  const runner = phase === 'race' && !s.ready ? race?.runners.find((r) => r.id === s.id && !r.out) : undefined;
-  return runner ? `${Math.min(runner.laps + 1, config.laps)}/${config.laps}` : null;
+/**
+ * 대기실에서 볼 때 지금 트랙을 달리는 사람(목록의 랩과 장면의 빈 출발 칸이 같이 본다). 포기한 사람과, 결승하고 돌아와 다음 판을 미리 준비한 사람은 아니다.
+ * 대기실을 보고 있는 나도 아니다: 끊긴 채 결승하고 나왔으면 방은 이어질 때까지 내가 달리는 줄 안다.
+ */
+export const racingOf = ({ phase, race }: RoomView, me: number, s: Pick<SeatView, 'id' | 'ready'>): RunnerView | undefined =>
+  phase === 'race' && s.id !== me && !s.ready ? race?.runners.find((r) => r.id === s.id && !r.out) : undefined;
+
+/** 달리는 사람의 지금 랩(「2/2」). */
+function lapOf({ room, me }: Pick<LobbyRoom, 'room' | 'me'>, s: SeatView): string | null {
+  const runner = racingOf(room, me, s), { laps } = room.config;
+  return runner ? `${Math.min(runner.laps + 1, laps)}/${laps}` : null;
 }
 
-function stateOf(room: RoomView, s: SeatView): SeatState {
+function stateOf({ room, me }: Pick<LobbyRoom, 'room' | 'me'>, s: SeatView): SeatState {
   if (s.lost) return 'lost';
-  if (lapOf(room, s) !== null) return 'racing';
+  if (racingOf(room, me, s)) return 'racing';
   if (isOutdated(room, s.id)) return 'build';
   const over = !canDrive(room.config.classes, s.carClass);
   if (s.id === room.hostId) return over ? 'over' : 'host';
@@ -295,8 +302,8 @@ export function waitingFor(room: RoomView): SeatView[] {
 }
 
 /** 그 줄(go = 기다리는 사람 모두)의 사람과 상태. 한 번 누른 뒤에 달라지면 확인을 푼다. */
-export const aboutOf = (room: RoomView, key: 'go' | SeatKey | 'leave'): string =>
-  key === 'leave' ? '' : (key === 'go' ? waitingFor(room) : room.seats.filter((s) => seatKey(s.id) === key)).map((s) => `${s.id}:${stateOf(room, s)}`).join();
+export const aboutOf = (l: LobbyRoom, key: 'go' | SeatKey | 'leave'): string =>
+  key === 'leave' ? '' : (key === 'go' ? waitingFor(l.room) : l.room.seats.filter((s) => seatKey(s.id) === key)).map((s) => `${s.id}:${stateOf(l, s)}`).join();
 
 export const seatKey = (id: number): SeatKey => `seat:${id}`;
 
@@ -338,13 +345,13 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
   const mixed = new Set([...room.seats.map((s) => s.carClass), ...ai.map((a) => a.spec.carClass)]).size > 1;
   const car = (carId: string, carClass: string) => ({ carId, carName: carById(carId)?.shortName ?? null, carClass: mixed ? carClass : null });
   const people = room.seats.map((s): LobbyRow => {
-    const state = stateOf(room, s), key = seatKey(s.id);
+    const state = stateOf(l, s), key = seatKey(s.id);
     return {
       key, ai: false, me: s.id === me, nick: s.nick, wins: s.wins || null, ...car(s.carId, s.carClass),
       state: solo ? null : state,
       host: !solo && s.id === room.hostId,
       text: solo ? '' : STATE_TEXT[state],
-      lap: lapOf(room, s),
+      lap: lapOf(l, s),
       lit: state === 'host' || state === 'ready' || state === 'racing' || solo,
       color: solo ? null : colorOf(s),
       act: online && isHost(l) && s.id !== me && !s.lost ? '내보내기' : null,

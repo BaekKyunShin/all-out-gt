@@ -143,7 +143,7 @@ export function seeRoom(ui: LobbyUi, before: LobbyRoom, after: LobbyRoom, now: n
   const { armed } = ui;
   const keep =
     armed === null || armed.key === 'leave' ||
-    (targets.includes(armed.key) && !(armed.key === 'go' && was !== is) && aboutOf(before.room, armed.key) === aboutOf(after.room, armed.key));
+    (targets.includes(armed.key) && !(armed.key === 'go' && was !== is) && aboutOf(before, armed.key) === aboutOf(after, armed.key));
   const joined = after.room.seats.length > before.room.seats.length;
   return {
     ...ui,
