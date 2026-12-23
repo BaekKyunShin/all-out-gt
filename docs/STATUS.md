@@ -400,7 +400,7 @@
 
 0-2. **2단계 친구 초대 방**(1-c 다음): 대기실(방 만들기·초대 → 방에서 차 고르기 → 모두 준비 → 방장이 출발, 방 안 채팅). 요구 사항 메모 [`plans/2026-12-12-friend-rooms-requirements.md`](plans/2026-12-12-friend-rooms-requirements.md) — 1-c를 마친 뒤 이것으로 설계를 시작한다
 
-0-3. **세 번째 서킷 — 알프스 산악 코스**(2026-12-23, 브랜치 `feat/alpine-track`, 워크트리 `.claude/worktrees/alpine-track`): 설계 초안을 쓰고 사용자 확인을 기다린다. 설계 [`plans/2026-12-23-alpine-track-design.md`](plans/2026-12-23-alpine-track-design.md) — 실제 그린델발트 지형(swisstopo 높이·항공사진·나무 자리) 위의 3.7km 코스, 난이도는 두 코스의 중간. 구현은 새 세션에서, 첫 단계는 `writing-plans`. 사용자 기준: 사실성이 가장 중요하고, 지금 두 코스보다 느려지면 안 된다(설계 6절 합격 기준).
+0-3. **세 번째 서킷 — 「알프스 밸리 서킷」**(2026-12-23, 브랜치 `feat/alpine-track`, 워크트리 `.claude/worktrees/alpine-track`): 설계 초안을 쓰고 사용자 확인을 기다린다. 설계 [`plans/2026-12-23-alpine-track-design.md`](plans/2026-12-23-alpine-track-design.md) — 실제 그린델발트 지형(swisstopo 높이·항공사진·나무 자리) 위의 3.7km 코스, 난이도는 두 코스의 중간. 구현은 새 세션에서, 첫 단계는 `writing-plans`. 사용자 기준: 사실성이 가장 중요하고, 지금 두 코스보다 느려지면 안 된다(설계 6절 합격 기준).
 
 1. 저사양 남은 후보(3-9절, 사용자가 고르지 않음 — 필요하면 다시 재고 고른다): 그림자 정적 캐시(최대 0.4~0.7ms − 복사 비용), 반사 프로브 경량화, 출발 직후 한 번 13~14ms 튐. 윈도우 저사양 PC가 생기면 `depthsort`·구역 나누기 효과를 그 GPU에서 다시 잰다
 2. 해안 코스 남은 아쉬움(3-7절 끝) — 사용자 확인 후 우선순위
