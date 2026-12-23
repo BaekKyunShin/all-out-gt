@@ -547,7 +547,7 @@ describe('RoomRivals — 차 받아 두기', () => {
     const drawing = (): unknown[] => {
       const out: Mesh[] = [];
       scene.traverseVisible((o) => void ((o as Mesh).isMesh && out.push(o as Mesh)));
-      for (const m of out) m.onAfterRender(...([] as unknown as Parameters<Mesh['onAfterRender']>));
+      for (const m of out) m.onAfterRender(...([{ properties: { get: () => ({}) } }] as unknown as Parameters<Mesh['onAfterRender']>));
       return out.map((m) => m.geometry);
     };
     const rivals = new RoomRivals(scene, { load: async () => ({ root }) as CarModel, compile: async () => void steps.push(`셰이더 ${drawing().length}`), body: (s, o) => new FakeBody(s, o) });

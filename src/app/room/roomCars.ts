@@ -269,8 +269,12 @@ export class RoomCars {
     return order.every(({ spot, shown }, i) => (spot.mine || shown) && (!spot.human || spot.id === runners[i]!.id) && spot.slot.s === slots[i]!.s && spot.slot.lateral === slots[i]!.lateral);
   }
 
-  /** 어두워지거나 움직이는 차가 없다. */
+  /** 어두워지거나 움직이는 차가 없고, 떠나며 처음 그릴 것도 다 그려 뒀다. */
   get settled(): boolean {
+    return this.quiet && !this.rehearsal.busy;
+  }
+
+  private get quiet(): boolean {
     return !this.cut.busy && !this.order.some((s) => s.parking.moving);
   }
 
@@ -323,7 +327,7 @@ export class RoomCars {
     if (!this.opened) return;
     this.lamps.update();
     this.under.update();
-    if (this.settled) this.rehearse();
+    if (this.quiet || this.shade === 1) this.rehearse();
   }
 
   dispose(): void {
@@ -481,12 +485,12 @@ export class RoomCars {
     }
   }
 
-  /** 서 있는 친구들의 차를 지울 때의 모습을 미리 그려 둔다. 그리는 프레임이 멈칫할 수 있어 아무것도 움직이지 않을 때만. */
+  /** 서 있는 친구들의 차를 지울 때의 모습을 미리 그려 둔다. 그리는 프레임이 멈칫할 수 있어 아무것도 움직이지 않거나 다 어두울 때만. */
   private rehearse(): void {
     for (const s of this.order) {
       if (!s.shown || !s.spot.human || s.rehearsed === s.model) continue;
       s.rehearsed = s.model;
-      this.rehearsal.add(s.model?.dots?.() ?? []);
+      this.rehearsal.add(s.model?.dots?.() ?? [], true);
     }
   }
 

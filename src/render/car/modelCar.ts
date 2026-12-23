@@ -986,7 +986,7 @@ export interface AiCarModel extends CarModel {
   setPaint(paint: number | null): void;
   /** 화면의 점무늬로 서서히 지운다(0 = 온전하다, 1 = 하나도 없다). 처음 지울 때 셰이더를 짓는다: 멈칫하면 안 되면 미리 한 번 지운 채로 컴파일해 둔다. */
   melt(k: number): void;
-  /** 지우는 동안 그리는 것들(지금 보이는 부품만, 재질 · 정점 구성 · 그림자가 같으면 한 번). 미리 한 번 그려 둘 때 쓴다. */
+  /** 지우는 동안 그리는 것들(지금 보이는 부품만). 미리 한 번 그려 둘 때 쓴다. */
   dots(): Pick<Mesh, 'geometry' | 'material' | 'castShadow' | 'customDepthMaterial'>[];
 }
 
@@ -1136,12 +1136,7 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
       }
     },
     dots() {
-      const out = new Map<string, ReturnType<AiCarModel['dots']>[number]>();
-      for (const { mesh: { geometry, castShadow, visible }, dotted, shade } of (twins ??= pairUp())) {
-        const key = `${dotted.uuid}|${Object.keys(geometry.attributes).join()}|${castShadow}`;
-        if (visible && !out.has(key)) out.set(key, { geometry, material: dotted, castShadow, customDepthMaterial: shade });
-      }
-      return [...out.values()];
+      return (twins ??= pairUp()).flatMap(({ mesh: { geometry, castShadow, visible }, dotted, shade }) => (visible ? { geometry, material: dotted, castShadow, customDepthMaterial: shade } : []));
     },
     updateWheels(spin, steer, drop) {
       for (let i = 0; i < 4; i++) {

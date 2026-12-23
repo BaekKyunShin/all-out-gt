@@ -507,19 +507,17 @@ describe('서서히 지우기(melt — 대기실의 차가 달릴 때의 반투�
     model.dispose();
   }, 60_000);
 
-  it.each(ids)('%s: 미리 그려 둘 것(dots)에 지우는 동안의 재질이 한 번씩 모두 들어 있고, 그 때문에 서 있는 차가 바뀌지 않는다', async (id) => {
+  it.each(ids)('%s: 미리 그려 둘 것(dots)은 지우는 동안 그리는 것 그대로이고, 그 때문에 서 있는 차가 바뀌지 않는다', async (id) => {
     const car = specOf(id), model = createAiCar(await loadCarTemplate(car, CAR_MODEL_FITS[id]!), car);
     model.setNear(true);
-    /** 그래픽 카드가 따로 짓는 단위: 재질 × 정점 구성 × 그림자. */
     const kind = ({ geometry, material, castShadow, customDepthMaterial: d }: Pick<Mesh, 'geometry' | 'material' | 'castShadow' | 'customDepthMaterial'>): string =>
-      `${(material as Material).uuid} ${Object.keys(geometry.attributes).join()} ${castShadow && d!.uuid}`;
+      [geometry.uuid, (material as Material).uuid, castShadow, d!.uuid].join(' ');
     const whole = materialsOf(model), dots = model.dots().map(kind);
     expect(materialsOf(model)).toEqual(whole);
     model.melt(0.5);
-    const seen = new Set<string>();
-    model.root.traverseVisible((o) => void ((o as Mesh).isMesh && o !== groundShade(model) && seen.add(kind(o as Mesh))));
-    expect(new Set(dots)).toEqual(seen);
-    expect(dots).toHaveLength(seen.size);
+    const seen: string[] = [];
+    model.root.traverseVisible((o) => void ((o as Mesh).isMesh && o !== groundShade(model) && seen.push(kind(o as Mesh))));
+    expect(dots.sort()).toEqual(seen.sort());
     model.dispose();
   }, 60_000);
 

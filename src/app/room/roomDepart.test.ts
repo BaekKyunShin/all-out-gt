@@ -1,4 +1,4 @@
-import { BoxGeometry, Frustum, Group, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, PerspectiveCamera, type Object3D } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, PerspectiveCamera, type Object3D } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CARS } from '../../data/cars';
 import { TRACKS } from '../../data/tracks';
@@ -30,8 +30,19 @@ const running = (r: RoomView): RoomView => ({ ...r, phase: 'race', race: raceOf(
 const drawn = (root: Object3D): string[] => {
   const seen: Mesh[] = [];
   root.traverseVisible((o) => void (((o as Mesh).material as MeshBasicMaterial | undefined)?.name && seen.push(o as Mesh)));
-  return seen.map((m) => (m.onAfterRender(...([] as unknown as Parameters<Mesh['onAfterRender']>)), (m.material as MeshBasicMaterial).name));
+  return seen.map((m) => (m.onAfterRender(...([renderer] as unknown as Parameters<Mesh['onAfterRender']>)), (m.material as MeshBasicMaterial).name));
 };
+/** 재질마다 지어 둔 셰이더(없으면 아직 짓지 않았다). */
+const programs = new Map<unknown, { id: number }>();
+const renderer = { properties: { get: (m: unknown) => ({ currentProgram: programs.get(m) }) } };
+/** 셰이더(id)를 지어 둔 것. */
+const built = (name: string, id: number, to: (m: Mesh) => void = () => undefined): Mesh => {
+  const m = part(name);
+  programs.set(m.material, { id });
+  to(m);
+  return m;
+};
+const listening = (m: Mesh): number => (m.geometry as unknown as { _listeners?: Record<string, unknown[]> })._listeners?.['dispose']?.length ?? 0;
 const part = (name: string): Mesh => new Mesh(new BoxGeometry(), Object.assign(new MeshBasicMaterial(), { name }));
 
 /** 차마다 마지막으로 지운 만큼(0 = 온전하다). */
@@ -44,7 +55,7 @@ const fake = (name = 'mine'): SceneCar => {
 };
 
 /** 내가 1번인 대기실이 다 밝아진 때. */
-async function lobby(r: RoomView, { load = (id: string) => Promise.resolve(fake(id)), ready = (): boolean => true } = {}) {
+async function lobby(r: RoomView, { load = (id: string) => Promise.resolve(fake(id)), ready = (): boolean => true, after = 2, draw = true } = {}) {
   const stage = new MenuStage('main'), tagged = vi.fn<CarTags['update']>(), visible = vi.fn();
   stage.setRoom(openSide(0, 16, 16));
   stage.setCar(stageCar(CARS[0]!), true);
@@ -58,12 +69,13 @@ async function lobby(r: RoomView, { load = (id: string) => Promise.resolve(fake(
   const run = async (seconds: number): Promise<void> => {
     for (let t = 0; t < seconds; t += 1 / 60) {
       scene.frame(1 / 60, mine);
+      if (draw) drawn(scene.cars.root);
       for (let i = 0; i < 6; i++) await Promise.resolve();
     }
   };
   scene.setRoom(r, 1);
   scene.show('room');
-  await run(2);
+  await run(after);
   const standing = (): string[] => scene.cars.root.children.filter((c) => !c.name.startsWith('lamps')).map((c) => c.name);
   /** 떠나는 프레임. rising = 반투명한 차가 떠오르기 시작한 사람들. */
   const away = (k: number, rising: readonly number[] = []): void => scene.departFrame(1 / 60, mine, k, (id) => rising.includes(id));
@@ -84,6 +96,13 @@ describe('대기실에서 카메라가 돌며 떠날 수 있나', () => {
     scene.setRoom(r, 1);
     await run(3);
     expect(scene.departure(raceOf(r))).toEqual({ shown: true, settled: true, seated: false });
+  });
+
+  it('떠나며 처음 그릴 것을 다 그려 두기 전이면 아니다: 도는 첫머리가 멈칫한다. 마지막 차가 선 순간 출발하면 짧은 어둠이 가린다', async () => {
+    const r = room(3), { scene } = await lobby(r, { draw: false }), settled = (): boolean => scene.departure(raceOf(r)).settled;
+    const seen: boolean[] = [settled()];
+    for (let i = 0; i < 4; i++) (drawn(scene.cars.root), seen.push(settled()));
+    expect(seen).toEqual([false, false, false, false, true]);
   });
 
   it('카메라가 비켜 갈 차들: 내 차에서 본 다른 모두의 자리', async () => {
@@ -147,7 +166,27 @@ describe('떠나며 처음 그릴 것을 미리 그려 두기', () => {
     const heard = vi.spyOn(r.root, 'add');
     for (const m of [a, b, c, d]) (m.geometry.dispose(), (m.material as MeshBasicMaterial).dispose());
     expect(heard).not.toHaveBeenCalled();
-    expect([a, b, c, d].map((m) => (m.geometry as unknown as { _listeners?: Record<string, unknown[]> })._listeners?.['dispose']?.length ?? 0)).toEqual([0, 0, 0, 0]);
+    expect([a, b, c, d].map(listening)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('모양이 이미 나와 있으면 그래픽 카드가 따로 짓는 것(셰이더 × 정점 구성 × 섞는 법 × 그림자)마다 한 번만: 여덟 명 방에서 줄이 절반으로 준다', () => {
+    const r = new Rehearsal(), all = (): string[] => Array.from({ length: 9 }, () => drawn(r.root)).flat();
+    const same = built('같다', 1);
+    r.add([
+      built('a', 1), same, built('다른 셰이더', 2), built('그림자', 1, (m) => (m.castShadow = true)),
+      built('섞는 법', 1, (m) => ((m.material as MeshBasicMaterial).blending = AdditiveBlending)),
+      built('정점 칸 수', 1, (m) => m.geometry.setAttribute('uv', new BufferAttribute(new Float32Array(72), 3))),
+      built('정점 숫자', 1, (m) => m.geometry.setAttribute('uv', new BufferAttribute(new Int16Array(48), 2, true))),
+      part('짓지 않은 것'), part('이것도'),
+    ], true);
+    expect(all()).toEqual(['a', '다른 셰이더', '그림자', '섞는 법', '정점 칸 수', '정점 숫자', '짓지 않은 것', '이것도']);
+    expect(listening(same)).toBe(0);
+    // 나중에 온 차도. 처음 나오는 모양은 올려야 하니 거르지 않는다
+    r.add([built('뒤에 온 같은 것', 2), built('뒤에 온 새것', 3)], true);
+    expect(all()).toEqual(['뒤에 온 새것']);
+    const fresh = built('처음 나오는 모양', 1);
+    r.add([fresh, built('그 모양을 다른 재질로', 1, (m) => (m.geometry = fresh.geometry)), built('셰이더도 다르다', 4, (m) => (m.geometry = fresh.geometry))]);
+    expect(all()).toEqual(['처음 나오는 모양', '셰이더도 다르다']);
   });
 
   it('카메라가 어디를 보든 화면에 나오지 않지만 걸러지지는 않는다', () => {
@@ -168,7 +207,7 @@ describe('떠나며 처음 그릴 것을 미리 그려 두기', () => {
   });
 
   it('대기실에 선 친구의 차마다 한 번씩(지우지 않는 AI의 차는 빼고). 굴러오는 차가 있는 동안은 기다린다', async () => {
-    const { scene, run } = await lobby(room(2, { ai: [0] })), root = scene.cars.root, two = CARS[1]!.id, three = CARS[2]!.id;
+    const { scene, run } = await lobby(room(2, { ai: [0] }), { draw: false }), root = scene.cars.root, two = CARS[1]!.id, three = CARS[2]!.id;
     const all = (): string[] => Array.from({ length: 8 }, () => drawn(root)).flat();
     expect(all()).toEqual([`${two}:a`, `${two}:b`]);
     scene.setRoom(room(3), 1);
@@ -178,6 +217,22 @@ describe('떠나며 처음 그릴 것을 미리 그려 두기', () => {
     expect(all()).toEqual([`${three}:a`, `${three}:b`]);
     await run(1);
     expect(all()).toEqual([]);
+  });
+
+  it('서 있는 차의 모양은 이미 나와 있다: 앞 친구의 차와 셰이더가 같으면 다시 그리지 않는다', async () => {
+    const load = (id: string): Promise<SceneCar> => Promise.resolve({ ...fake(id), dots: () => [built(`${id}:도장`, 91), built(`${id}:바퀴`, id === CARS[1]!.id ? 92 : 93)] });
+    const { scene } = await lobby(room(3), { load, draw: false }), all = Array.from({ length: 5 }, () => drawn(scene.cars.root)).flat();
+    expect(all).toEqual([`${CARS[1]!.id}:도장`, `${CARS[1]!.id}:바퀴`, `${CARS[2]!.id}:바퀴`]);
+  });
+
+  it('방에 들어와 아직 어두울 때부터: 밝아지자마자 출발해도 남은 것이 없다', async () => {
+    let lit = false;
+    const { scene, run } = await lobby(room(3), { ready: () => lit, after: 0.4, draw: false }), names: string[] = [];
+    for (let i = 0; i < 6; i++) (await run(1 / 60), names.push(...drawn(scene.cars.root)));
+    expect([scene.shade, names]).toEqual([1, [CARS[1]!.id, CARS[2]!.id].flatMap((id) => [`${id}:a`, `${id}:b`])]);
+    lit = true;
+    await run(2);
+    expect([scene.shade, drawn(scene.cars.root)]).toEqual([0, []]);
   });
 });
 

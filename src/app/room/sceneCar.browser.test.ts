@@ -80,12 +80,16 @@ describe('대기실에 세울 차 받기', () => {
     const car = await sceneCar(r, async (model) => void (await r.compileAsync(model.root, camera, scene)))(spec, 0x2366c4), rehearsal = new Rehearsal();
     scene.add(sun, car.root, rehearsal.root);
     const still = picture(), dots = car.dots!();
-    rehearsal.add(dots);
-    for (const _ of dots) {
-      expect(rehearsal.root.children).toHaveLength(1);
-      expect(picture()).toEqual(still);
-    }
+    rehearsal.add(dots, true);
+    let frames = 0;
+    for (; rehearsal.root.children.length > 0; frames++) expect(picture()).toEqual(still);
+    expect(frames, '부품마다가 아니라 셰이더마다').toBeGreaterThan(3);
+    expect(frames).toBeLessThan(dots.length / 2);
+    // 같은 차가 또 와도 새로 그릴 것이 없다
+    const twin = await sceneCar(r, async (model) => void (await r.compileAsync(model.root, camera, scene)))(spec, null);
+    rehearsal.add(twin.dots!(), true);
     expect(rehearsal.root.children).toHaveLength(0);
+    twin.dispose();
     const built = r.info.programs!.length;
     car.melt!(0.5);
     expect(picture()).not.toEqual(still);
