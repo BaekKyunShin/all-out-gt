@@ -34,10 +34,10 @@ const STAGES = {
   'write-meshes': writeMeshes,
   'write-ground': writeGround,
   detail,
+  houses,
   trees,
   grass,
   boulders,
-  houses,
 };
 
 const wanted = process.argv.slice(2);

@@ -264,9 +264,9 @@ const SHADE = /* glsl */ `
   float s = vTreeSun.y;
   vec3 tint = vec3(0.80 + 0.34 * fract(s * 7.31), 0.90 + 0.16 * fract(s * 3.17), 0.78 + 0.34 * fract(s * 5.13));
   // 원본 잎은 여름 잎의 밝은 초록 → 가문비나무의 짙고 푸른 초록으로.
-  vec3 deep = vTreeAt.z > ${(FOREST_KINDS.length - 1.5).toFixed(1)} ? vec3(0.95, 0.9, 0.8) : uTreeDeep;
+  vec3 deep = vTreeAt.z > ${(FOREST_KINDS.length - 1.5).toFixed(1)} ? vec3(0.74, 0.92, 0.8) : uTreeDeep;
   // 눈 오는 날의 넓은 잎은 마른 갈색이다.
-  if (vTreeAt.z > ${(FOREST_KINDS.length - 1.5).toFixed(1)}) deep = mix(deep, vec3(1.5, 0.62, 0.7), uSnow);
+  if (vTreeAt.z > ${(FOREST_KINDS.length - 1.5).toFixed(1)}) deep = mix(deep, vec3(1.12, 0.68, 0.72), uSnow);
   diffuseColor.rgb = tC.rgb * mix(vec3(1.0), tint * deep, tLeaf) * (1.0 - uWetness * 0.25);
   // 눈은 위를 보는 겉가지에만: 가지 속과 처진 잎은 짙은 채로 남아 나무가 하늘에 묻히지 않는다.
   float white = uSnow * smoothstep(-0.05, 0.45, tNW.y) * smoothstep(0.1, 0.6, open) * (1.0 - 0.75 * smoothstep(0.55, 0.95, vTreeSun.z));

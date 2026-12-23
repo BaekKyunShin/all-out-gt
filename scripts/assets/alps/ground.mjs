@@ -22,7 +22,7 @@ const ME = import.meta.url;
 const ROOT = process.cwd();
 
 /** 게임 코드의 import에는 확장자가 없어 Node가 바로 못 읽는다 → Vite로 부른다. */
-const game = async (f) => (await runnerImport(join(ROOT, f), { root: ROOT, configFile: false, logLevel: 'error' })).module;
+export const game = async (f) => (await runnerImport(join(ROOT, f), { root: ROOT, configFile: false, logLevel: 'error' })).module;
 
 export const alpineDef = async () => (await game('src/data/tracks/alpine.ts')).ALPINE_CIRCUIT;
 

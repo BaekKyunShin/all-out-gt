@@ -240,6 +240,14 @@ function rim(h: Pick<RealHouse, 'x' | 'z' | 'yaw' | 'length' | 'width'>): [numbe
   return out;
 }
 
+/** 집 벽에서 바깥으로 떨어진 거리(m, 집 안이면 0). */
+export function roomTo(h: Pick<RealHouse, 'x' | 'z' | 'yaw' | 'length' | 'width'>, x: number, z: number): number {
+  const s = Math.sin(h.yaw);
+  const c = Math.cos(h.yaw);
+  const [dx, dz] = [x - h.x, z - h.z];
+  return Math.hypot(Math.max(0, Math.abs(dx * s + dz * c) - h.length / 2), Math.max(0, Math.abs(dx * c - dz * s) - h.width / 2));
+}
+
 /** 벽을 맞댄 집은 네모끼리 이만큼(m)까지 파고들어도 둘 다 세운다(처마를 뺀 어림이라 조금씩 겹친다). */
 const JOINED = 1.5;
 

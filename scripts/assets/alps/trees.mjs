@@ -1,12 +1,13 @@
-// 나무 자리: 표면 높이(라이다)의 꼭대기마다 한 그루 → public/assets/alps/trees.bin + src/data/alpsTreeSpots.json. 실제 숲의 자리와 키 그대로다.
-import { writeFileSync } from 'node:fs';
+// 나무 자리(houses 단계 다음 — 집에 파고드는 나무를 뺀다): 표면 높이(라이다)의 꼭대기마다 한 그루 → public/assets/alps/trees.bin + src/data/alpsTreeSpots.json. 실제 숲의 자리와 키 그대로다.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { roomTo } from '../../../src/render/track/scenery/alpine/bake/houses.ts';
 import { sample, slopeAt } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
 import { findTreetops, packTrees, placeTrees } from '../../../src/render/track/scenery/alpine/bake/treetops.ts';
 import { viewshed } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
 import { OUT, ROOT } from '../lib.mjs';
 import { LIN } from './color.mjs';
-import { course } from './ground.mjs';
+import { course, game } from './ground.mjs';
 import { NEAR, PIXEL } from './plan.mjs';
 import { loadRaster, sharedRaster } from './store.mjs';
 import { parallel } from './workers.mjs';
@@ -63,11 +64,16 @@ export async function trees() {
   };
   // 지붕을 거른 뒤에도 남는 것(전봇대·바위): 푸르지 않으면 나무가 아니다.
   const green = (x, z) => LIN[Math.round(sample(colour, x, z, 1))] > LIN[Math.round(sample(colour, x, z, 0))] * 1.02;
+  const { unpackHouses } = await game('src/render/track/scenery/alpine/houses.ts');
+  const { spots } = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'alpsHouses.json'), 'utf8'));
+  const homes = unpackHouses(readFileSync(join(OUT, 'alps', 'houses.bin')), spots);
+  const room = (x, z) => homes.reduce((d, h) => (Math.abs(h.x - x) < 40 && Math.abs(h.z - z) < 40 ? Math.min(d, roomTo(h, x, z)) : d), Infinity);
   const tops = findTreetops(canopy);
   const list = placeTrees(tops.filter((t) => green(t.x, t.z)), {
     ground: (x, z) => sample(inNear(x, z) ? near : g4, x, z),
     steep: (x, z) => Math.hypot(...slopeAt(inNear(x, z) ? near : g4, x, z, 4)),
     away: wall,
+    room,
     seen: seenAt,
     leaf,
     lit: suns.map((r) => (x, z) => sample(r, x, z) / 255),

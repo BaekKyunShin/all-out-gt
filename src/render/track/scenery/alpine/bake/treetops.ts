@@ -73,6 +73,8 @@ export interface Site {
   steep(x: number, z: number): number;
   /** 길 벽까지 거리(m, 벽 안이면 0 이하). */
   away(x: number, z: number): number;
+  /** 가장 가까운 집 벽까지 거리(m, 집 안이면 0). */
+  room(x: number, z: number): number;
   /** 코스에서 이 나무가 보이는가. */
   seen(x: number, z: number): boolean;
   /** 넓은 잎인 정도(0 침엽 ~ 1 활엽). */
@@ -84,12 +86,17 @@ export interface Site {
 /** 추적 카메라가 벽을 넘지 않지만, 벽 바로 뒤 나무는 화면을 덮는다. */
 export const CLEAR = 3;
 
+/** 수관 반지름 ÷ 키(넓은 잎, 침엽): 이 안에 집 벽이 있으면 잎이 벽을 뚫는다. */
+const CROWN = [0.28, 0.14] as const;
+
 export function placeTrees(tops: readonly Treetop[], s: Site): AlpsTree[] {
   const out: AlpsTree[] = [];
   for (const { x, z, h } of tops) {
     const away = s.away(x, z);
     if (away < CLEAR || s.steep(x, z) > 1 || !s.seen(x, z)) continue;
-    out.push({ x, z, h, y: s.ground(x, z), leaf: s.leaf(x, z) > 0.5, away, lit: s.lit.map((f) => f(x, z)) });
+    const leaf = s.leaf(x, z) > 0.5;
+    if (s.room(x, z) < h * CROWN[leaf ? 0 : 1]) continue;
+    out.push({ x, z, h, y: s.ground(x, z), leaf, away, lit: s.lit.map((f) => f(x, z)) });
   }
   return out.sort((a, b) => a.away - b.away);
 }

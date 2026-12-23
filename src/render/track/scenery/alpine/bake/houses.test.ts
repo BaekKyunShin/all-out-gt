@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { houseOf, minRect, packHouses, parseBuildings, placeHouses, sees, type Building, type HouseSite, type RealHouse } from './houses';
+import { houseOf, minRect, packHouses, parseBuildings, placeHouses, roomTo, sees, type Building, type HouseSite, type RealHouse } from './houses';
 import { makeRaster, ORIGIN } from './raster';
 import { HOUSE_BYTES, standOn, unpackHouses } from '../houses';
 
@@ -148,6 +148,16 @@ describe('placeHouses(세울 집 고르기)', () => {
     const list = placeHouses([real({ x: 60, length: 7, width: 6, ridge: -8 }), real({ x: 120, length: 18, width: 13, ridge: -14 })], site);
     expect(list[0]!.kind).toBe('barn');
     expect(list[1]!.kind).not.toBe('barn');
+  });
+});
+
+describe('roomTo(집 벽까지 거리)', () => {
+  it('돌린 네모의 바깥은 가장 가까운 벽까지, 안은 0', () => {
+    const h = { x: 10, z: 20, yaw: Math.PI / 2, length: 12, width: 6 };
+    expect(roomTo(h, 10, 20)).toBe(0);
+    expect(roomTo(h, 20, 20)).toBeCloseTo(4, 6);
+    expect(roomTo(h, 10, 28)).toBeCloseTo(5, 6);
+    expect(roomTo(h, 19, 27)).toBeCloseTo(5, 6);
   });
 });
 

@@ -33,7 +33,7 @@ describe('findTreetops(표면 높이에서 나무 꼭대기 찾기)', () => {
 });
 
 describe('placeTrees(설 수 있는 나무만)', () => {
-  const at = { ground: (x: number) => x * 0.1, steep: () => 0.2, away: () => 500, seen: () => true, leaf: () => 0, lit: [() => 1, () => 0] };
+  const at = { room: () => Infinity, ground: (x: number) => x * 0.1, steep: () => 0.2, away: () => 500, seen: () => true, leaf: () => 0, lit: [() => 1, () => 0] };
   const tops = [{ x: 10, z: 10, h: 20 }, { x: 50, z: 10, h: 12 }];
 
   it('가파른 바위(45° 넘음) · 벽 3m 안 · 안 보이는 자리에는 두지 않는다', () => {
@@ -41,6 +41,12 @@ describe('placeTrees(설 수 있는 나무만)', () => {
     expect(placeTrees(tops, { ...at, steep: (x) => (x < 20 ? 1.1 : 0) })).toHaveLength(1);
     expect(placeTrees(tops, { ...at, away: (x) => (x < 20 ? 2.9 : 3.1) })).toHaveLength(1);
     expect(placeTrees(tops, { ...at, seen: (x) => x < 20 })).toHaveLength(1);
+  });
+
+  it('집에 파고드는 나무는 두지 않는다: 수관이 벽에 닿지 않게, 넓은 잎은 더 멀리', () => {
+    const near = { ...at, room: (x: number) => (x < 20 ? 2 : 2.1) };
+    expect(placeTrees(tops, near).map((t) => t.x)).toEqual([50]);
+    expect(placeTrees(tops, { ...near, leaf: () => 1 })).toHaveLength(0);
   });
 
   it('밑동은 땅에 붙고, 잎이 넓은 나무는 넓은 잎으로 갈린다', () => {

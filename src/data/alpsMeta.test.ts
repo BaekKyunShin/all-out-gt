@@ -6,7 +6,7 @@ import { ALPINE_SITE } from '../render/track/scenery/alpine/site';
 import { resolveConditions, TIMES_OF_DAY } from './conditions';
 import { ALPINE_CIRCUIT } from './tracks/alpine';
 
-const REBAKE = '코스 모양·출발 직선 부지(site.ts)·해 자리를 바꿨으면 땅·산을 다시 굽는다: node scripts/assets/alps.mjs carve lit far-mesh far-paint near-mesh near-paint write trees boulders houses';
+const REBAKE = '코스 모양·출발 직선 부지(site.ts)·해 자리를 바꿨으면 땅·산을 다시 굽는다: node scripts/assets/alps.mjs carve lit far-mesh far-paint near-mesh near-paint write houses trees boulders';
 
 describe('구운 알프스 땅·산(scripts/assets/alps.mjs)', () => {
   it('지금 코스 모양과 부지, 해 자리로 구운 것이다', () => {
