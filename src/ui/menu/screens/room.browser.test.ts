@@ -48,6 +48,19 @@ const seen = (selector: string): HTMLElement | null => m.$$(selector).find(visib
 const go = (): HTMLElement => m.$('.rm-go')!;
 const field = (): HTMLInputElement => m.$('.rm-chat__field')!;
 const lines = (): string[] => m.$$('.rm-chat__log p').map((p) => p.textContent!).reverse();
+const log = (): HTMLElement => m.$('.rm-chat__log')!;
+/** 두 줄로 바뀌는 말. */
+const LONG = '다들 세팅 끝났어요? 저는 레이싱 라인 켜고 달릴게요 이번 판은 진짜 이깁니다 두고 보세요 여러분 화이팅';
+/** 채팅 목록의 위아래 끝에 걸쳐 잘린 글줄의 수. */
+const cut = (): number => {
+  const box = log().getBoundingClientRect(), range = document.createRange();
+  const across = (r: DOMRect, y: number): boolean => r.top < y - 0.5 && r.bottom > y + 0.5;
+  return m.$$('.rm-chat__log p').flatMap((p) => (range.selectNodeContents(p), [...range.getClientRects()])).filter((r) => across(r, box.top) || across(r, box.bottom)).length;
+};
+/** 휠이 다 굴러 목록이 설 때까지. */
+const still = async (): Promise<void> => {
+  for (let was = NaN; was !== log().scrollTop; await new Promise((r) => setTimeout(r, 250))) was = log().scrollTop;
+};
 /** 흰 판이 포커스한 것에서 벗어난 만큼. */
 const plateOff = (): number => {
   for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
@@ -298,6 +311,27 @@ describe('누르기', () => {
     await press('{Escape}');
     expect(rows()).toHaveLength(2);
     expect(m.focused()!.textContent).toBe('차 바꾸기');
+  });
+});
+
+describe('방향키', () => {
+  const eight = (): SeatView[] => [me(), TURTLE, ...Array.from({ length: 6 }, (_, k) => seat(20 + k, `손님${k}`, { ready: true }))];
+
+  it.each([
+    ['여덟 명이 다 찬 내 방', () => mine(eight())],
+    ['AI로 다 채운 내 방', () => mine([me(), TURTLE, MINSU], { ai: [0, 1, 2, 3, 4] })],
+    ['AI가 있고 자리가 남은 내 방', () => mine([me(), TURTLE], { ai: [0, 1] })],
+    ['자리가 남은 친구 방', () => theirs()],
+    ['여덟 명이 다 찬 친구 방', () => roomOf(eight(), { hostId: TURTLE.id })],
+  ])('%s: 어느 버튼에서 올라갔든 버튼 줄로 돌아오면 언제나 주 버튼이다', async (_, room) => {
+    await enter(room());
+    for (const from of [go(), btn('차 바꾸기')]) {
+      from.focus();
+      await press('{ArrowUp}');
+      expect(m.focused()!.closest('.rm-actions')).toBeNull();
+      await press('{ArrowDown}');
+      expect(m.focused()).toBe(go());
+    }
   });
 });
 
@@ -588,13 +622,11 @@ describe('채팅', () => {
 
   it('새 말은 화면 읽기 도구가 조용히 읽는다', async () => {
     await enter(theirs());
-    const log = m.$('.rm-chat__log')!;
-    expect([log.getAttribute('role'), log.getAttribute('aria-live')]).toEqual(['log', 'polite']);
+    expect(['role', 'aria-live'].map((k) => log().getAttribute(k))).toEqual(['log', 'polite']);
     expect(field().getAttribute('aria-label')).toBe('채팅');
   });
 
   describe('지난 말 올려 보기', () => {
-    const log = (): HTMLElement => m.$('.rm-chat__log')!;
     const top = (text: string): number => m.$$('.rm-chat__log p').find((p) => p.textContent!.endsWith(text))!.getBoundingClientRect().top;
     const fresh = (): HTMLElement | null => seen('.rm-chat__new');
     const fill = async (): Promise<void> => {
@@ -623,6 +655,20 @@ describe('채팅', () => {
       await expect.poll(() => log().scrollTop).toBe(0);
       await expect.poll(fresh).toBeNull();
       expect(m.focused()).toBe(go());
+    });
+
+    it('휠을 얼마나 굴리든 글줄이 끝에 걸친 채로 서지 않는다', async () => {
+      await enter(theirs());
+      for (let k = 0; k < 30; k++) talk(k % 3 === 1 ? LONG : `말 ${k}.`);
+      expect(plateOff()).toBeLessThan(1.5);
+      for (const y of [-40, -70, -100, -130, 50, -10]) {
+        await userEvent.wheel(log(), { delta: { y } });
+        await still();
+        expect([cut(), log().scrollTop < 0], `휠 ${y}`).toEqual([0, true]);
+      }
+      talk(LONG); // 올려 보는 동안 새 말이 와도
+      await still();
+      expect(cut()).toBe(0);
     });
 
     it('남겨 두는 말이 다 차서 맨 위 말이 빠져도 보던 자리를 지킨다', async () => {
@@ -665,6 +711,41 @@ describe('채팅', () => {
   });
 });
 
+describe('채팅의 자리', () => {
+  const people = (n: number): SeatView[] => Array.from({ length: n }, (_, k) => (k === 0 ? me() : seat(10 + k, `손님${k}`, { ready: true })));
+  const fill = async (n: number): Promise<void> => {
+    await enter(mine(people(n)));
+    for (let k = 0; k < 6; k++) for (const text of [LONG, 'ㅋㅋ']) talk(text, seat(11, '손님1'));
+    await document.fonts.ready;
+    expect(plateOff()).toBeLessThan(1.5);
+  };
+
+  it.each([[1920, 1080, 2, 6], [1920, 1080, 8, 6], [1536, 730, 8, 5], [1366, 650, 8, 4], [1280, 720, 4, 6], [1280, 720, 8, 5], [1280, 640, 8, 3], [1024, 768, 8, 6]])(
+    '%i×%i에 %i명: 온전한 줄만 %i줄 보인다', async (w, height, n, lines) => {
+      await page.viewport(w, height);
+      await fill(n);
+      expect(log().clientHeight / parseFloat(getComputedStyle(log().querySelector('p')!).lineHeight)).toBe(lines);
+      // 맨 위에 긴 말의 첫 줄 · 둘째 줄 · 짧은 말이 차례로 걸린다
+      for (let k = 0; k < 3; k++) {
+        expect(cut()).toBe(0);
+        talk('ㅇㅇ', seat(11, '손님1'));
+      }
+    });
+
+  // 맨 왼쪽 차는 사람이 몇이든, AI가 있든 화면 폭의 45.6~46.2%에서 시작한다(실제 장면에서 잰 값)
+  it.each([[1440, 789], [1366, 768], [1366, 650], [1280, 720], [1280, 640]])('낮은 창(%i×%i)에서는 맨 왼쪽 차 앞에서 끝난다', async (w, height) => {
+    await page.viewport(w, height);
+    await fill(4);
+    expect(m.$('.rm-chat')!.getBoundingClientRect().right / w).toBeLessThanOrEqual(0.4401);
+  });
+
+  it('1920×1080에서는 차 아래 빈 노면까지 넓다', async () => {
+    await page.viewport(1920, 1080);
+    await fill(4);
+    expect(m.$('.rm-chat')!.getBoundingClientRect().right).toBeCloseTo(956, 0);
+  });
+});
+
 describe('낮은 창에 여덟 명', () => {
   it.each([[1280, 720, 4], [1280, 640, 2], [1024, 768, 4]])('%i×%i: 본문과 채팅이 조작 안내 줄 위에서 끝나고 채팅이 %i줄은 보인다', async (w, height, least) => {
     await page.viewport(w, height);
@@ -673,11 +754,11 @@ describe('낮은 창에 여덟 명', () => {
     for (let k = 0; k < 12; k++) talk('저번 판은 마지막 코너에서 벽만 안 박았어도 이기는 거였는데 너무 아깝네요 이번엔 진짜 천천히 돌겠습니다', eight[1]!);
     await document.fonts.ready;
     expect(plateOff()).toBeLessThan(1.5);
-    const bar = m.$('.mn-bar')!.getBoundingClientRect(), box = m.$('.rm-chat__input')!.getBoundingClientRect(), log = m.$('.rm-chat__log')!;
+    const bar = m.$('.mn-bar')!.getBoundingClientRect(), box = m.$('.rm-chat__input')!.getBoundingClientRect();
     expect(seen('.rm-note')).not.toBeNull();
     expect(box.bottom).toBeLessThanOrEqual(bar.top);
-    expect(log.clientHeight / parseFloat(getComputedStyle(log.querySelector('p')!).lineHeight)).toBeGreaterThanOrEqual(least);
-    expect(go().getBoundingClientRect().bottom).toBeLessThan(log.getBoundingClientRect().top);
+    expect(log().clientHeight / parseFloat(getComputedStyle(log().querySelector('p')!).lineHeight)).toBeGreaterThanOrEqual(least);
+    expect(go().getBoundingClientRect().bottom).toBeLessThan(log().getBoundingClientRect().top);
     for (const el of m.$$('.rm-seat')) expect(el.scrollWidth, el.textContent!).toBeLessThanOrEqual(el.clientWidth);
   });
 

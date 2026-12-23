@@ -514,23 +514,38 @@
   flex: 1 1 0;
   flex-direction: column;
   justify-content: flex-end;
+  /* 글 한 줄: 목록의 높이도, 말 하나의 높이도, 올려 본 자리도 이것의 배수라 글줄이 끝에 걸쳐 잘리지 않는다. */
+  --chat-line: round(calc(33 * var(--u)), 1px);
+  --field-h: max(34px, calc(44 * var(--u)));
+  --field-gap: calc(4 * var(--u));
+  --reach: 50vw;
   /* 본문 열보다 넓게(차 아래 빈 노면까지): 12자 닉네임도 말이 대개 한 줄에 든다(사용자 2026-12-22). */
-  width: max(var(--col-w), min(calc(860 * var(--u)), calc(50vw - var(--safe-x))));
+  width: max(var(--col-w), min(calc(860 * var(--u)), calc(var(--reach) - var(--safe-x))));
   min-height: 0;
   margin-top: calc(24 * var(--u));
 }
+/* 낮은 창에서는 채팅이 차 옆까지 올라온다: 맨 왼쪽 차(화면 폭의 45.6%부터) 앞에서 끝낸다. 줄(이 높이에서 u는 늘 0.75px이라 24px)과 위 여백도 조금 좁혀 한 줄이라도 더 보인다. */
+@media (max-height: 800px) {
+  .rm-chat {
+    --chat-line: calc(32 * var(--u));
+    --reach: 44vw;
+    margin-top: calc(16 * var(--u));
+  }
+}
 /*
  * 거꾸로 쌓아 늘 새 말이 바닥에 있고, 휠로 지난 말을 올려 본다(scrollTop 0 = 바닥, 위로 갈수록 음수). 위로 올려 둔 동안에는 새 말이 와도 자리를 지킨다.
- * 여섯 줄까지(긴 말 셋). 자리가 모자라면 줄고, 차가 선 높이까지는 올라가지 않는다.
+ * 여섯 줄까지(긴 말 셋). 자리가 모자라면 한 줄씩 줄고, 차가 선 높이까지는 올라가지 않는다.
  */
 .rm-chat__log {
-  --fade: calc(26 * var(--u));
+  --older: #000;
+  --newer: #000;
   display: flex;
-  flex: 0 1 calc(206 * var(--u));
+  flex: none;
   flex-direction: column-reverse;
-  min-height: 0;
-  margin-bottom: calc(4 * var(--u));
+  height: min(6 * var(--chat-line), round(down, 100% - var(--field-h) - var(--field-gap), var(--chat-line)));
+  margin-bottom: var(--field-gap);
   overflow: hidden auto;
+  scroll-snap-type: y mandatory;
   overflow-anchor: none; /* 올려 보는 동안의 자리는 화면이 지킨다(roomChatBox) */
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -540,23 +555,30 @@
 .rm-chat__log:is(:hover, .has-newer) {
   scrollbar-color: rgba(var(--paper-rgb), 0.3) transparent;
 }
-/* 위아래로 말이 더 있으면 그쪽 끝이 옅어진다 — 반쯤 잘린 글자 대신 「더 있다」로 보인다. */
+/* 위아래로 말이 더 있으면 그쪽 끝의 한 줄이 통째로 흐리다(글자를 가로질러 옅어지면 잘린 것처럼 보인다). 한 줄뿐이면 흐리지 않는다. */
+.rm-chat__log:is(.has-older, .has-newer) {
+  mask-image: linear-gradient(var(--older) min(var(--chat-line), 100% - var(--chat-line)), #000 0 max(var(--chat-line), 100% - var(--chat-line)), var(--newer) 0);
+}
 .rm-chat__log.has-older {
-  mask-image: linear-gradient(transparent, #000 var(--fade));
+  --older: rgb(0 0 0 / 0.5);
 }
 .rm-chat__log.has-newer {
-  mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
+  --newer: rgb(0 0 0 / 0.5);
 }
-.rm-chat__log.has-older.has-newer {
-  mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
-}
+/* 올려 본 자리는 말의 첫 줄이 맨 위에 오게 멈춘다. 바닥에는 멈출 곳을 따로 둔다: 바닥에 있으면 새 말을 따라간다. */
 .rm-chat__log p {
   flex: none;
   margin: 0;
-  padding: calc(3 * var(--u)) calc(18 * var(--u));
+  padding: 0 calc(18 * var(--u));
   font-size: var(--fs-20);
-  line-height: 1.35;
+  line-height: var(--chat-line);
   overflow-wrap: anywhere;
+  scroll-snap-align: start;
+}
+.rm-chat__log::before {
+  content: '';
+  flex: none;
+  scroll-snap-align: end;
 }
 /* 이름은 사람마다 다른 자리 색 + 쌍점, 말은 흰색(사용자 2026-12-22). 나간 사람의 지난 말도 말할 때의 색 그대로다. 긴 말의 둘째 줄은 다른 게임처럼 맨 앞에서 시작한다(사용자 2026-12-22). */
 .rm-chat__line {
@@ -583,7 +605,7 @@
   align-items: center;
   gap: calc(10 * var(--u));
   width: 100%;
-  min-height: max(34px, calc(44 * var(--u)));
+  min-height: var(--field-h);
   padding: 0 calc(18 * var(--u));
   border-radius: var(--r-plate);
   box-shadow: inset 0 1px 0 var(--hair);

@@ -43,6 +43,8 @@ export const room: ScreenRender = (ctx, root) => {
   const actions = h('div', 'rm-actions k-enter', body);
   const go = button(actions, '', () => press('go'), 'go');
   go.classList.add('rm-go');
+  // 자리 줄도 채팅 칸도 넓어 가까운 버튼이 가운데 것이다: 위아래에서 버튼 줄로 오면 언제나 주 버튼으로
+  actions.dataset.navGroup = go.dataset.navEntry = '';
   const car = button(actions, LOBBY_TEXT.car, () => press('car')), setupGo = button(actions, LOBBY_TEXT.setup, () => press('setup'));
   const alone = h('div', 'rm-invite k-enter', body);
   const aloneCode = codeTag(alone, 'rm-code--alone');
@@ -189,11 +191,6 @@ export const room: ScreenRender = (ctx, root) => {
       const typing = desk.ui.focus === 'chat';
       if (e.code === 'Escape') {
         if (!e.repeat) esc();
-        return true;
-      }
-      if (typing && e.code === 'ArrowUp') {
-        // 칸이 넓어 가까운 버튼이 가운데 것이다: 언제나 주 버튼으로
-        ctx.focus.focus(go);
         return true;
       }
       if (typing && isSelectCode(e.code)) {
