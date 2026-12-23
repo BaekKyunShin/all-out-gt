@@ -102,6 +102,58 @@ function piece(track: Track, every: number, from: number, to: number): Guardrail
   return { rail, beam, posts: posts.length };
 }
 
+/** 반사 표지: 기둥 두 개마다 레일 위에 세운 작은 판. 달려오는 차를 마주 본다. */
+export function buildReflectors(track: Track): { geometry: BufferGeometry; count: number } {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const gap = Math.round((RAIL.postGap * 2) / track.spacing);
+  const [w, h] = [0.06, 0.15];
+  let count = 0;
+  for (let i = 0; i + gap / 2 < track.count; i += gap) {
+    const l = Math.hypot(track.lx[i]!, track.lz[i]!);
+    const [lx, lz] = [track.lx[i]! / l, track.lz[i]! / l];
+    for (const side of [1, -1]) {
+      const d = side * ((side > 0 ? track.wallLeft[i]! : track.wallRight[i]!) + 0.1);
+      const y = track.py[i]! + (side * track.halfWidth[i]! * track.ly[i]!) / l + RAIL.top - 0.02;
+      const base = pos.length / 3;
+      // 뒤에서 오는 차가 볼 때 왼쪽이 도로의 왼쪽이다.
+      for (const [a, b] of [[1, 0], [-1, 0], [-1, 1], [1, 1]] as const) {
+        pos.push(track.px[i]! + lx * (d + a * w), y + b * h, track.pz[i]! + lz * (d + a * w));
+        // 앞 = 왼쪽을 위로 돌린 것(−lz, lx) → 마주 보는 쪽은 그 반대.
+        nor.push(lz, 0, -lx);
+        uv.push((a + 1) / 2, b);
+      }
+      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      count++;
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+  return { geometry, count };
+}
+
+/** 검은 판 가운데의 흰 반사 유리. 밤에는 전조등이 닿는 만큼(앞쪽 · 거리) 카메라로 되돌아온다. */
+function reflectorMaterial(): MeshStandardMaterial {
+  return patchMaterial(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, side: DoubleSide }), {
+    key: 'alps-reflector',
+    vertexHeader: 'varying vec2 vPlate;',
+    vertexAfter: [['#include <begin_vertex>', 'vPlate = uv;']],
+    fragmentHeader: 'varying vec2 vPlate;',
+    fragmentAfter: [
+      ['#include <color_fragment>', 'float glass = step(0.2, vPlate.x) * step(vPlate.x, 0.8) * step(0.35, vPlate.y) * step(vPlate.y, 0.92);\ndiffuseColor.rgb = mix(vec3(0.03), vec3(0.72, 0.74, 0.76), glass);'],
+      ['#include <emissivemap_fragment>', `
+float beam = smoothstep(0.8, 0.98, normalize(vViewPosition).z) * exp(-length(vViewPosition) / 110.0);
+totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * glass * beam * uStreetLights * 2.6 * step(0.0, dot(normal, normalize(vViewPosition)));`],
+    ],
+  });
+}
+
 /** 가드레일 메시. 반환한 dispose로 자원을 버린다. */
 export function guardrailGroup(track: Track): { group: Group; dispose(): void } {
   const metal = patchMaterial(new MeshStandardMaterial({ color: 0x9ea4a6, metalness: 0.7, roughness: 0.52, side: DoubleSide }), {
@@ -118,9 +170,15 @@ export function guardrailGroup(track: Track): { group: Group; dispose(): void } 
     mesh.userData['probeWorthy'] = true;
     group.add(mesh);
   }
+  const plates = new Mesh(buildReflectors(track).geometry, reflectorMaterial());
+  plates.name = 'reflectors';
+  plates.userData['probeWorthy'] = false;
+  group.add(plates);
   return {
     group,
     dispose() {
+      plates.geometry.dispose();
+      plates.material.dispose();
       for (const p of pieces) p.rail.dispose();
       metal.dispose();
     },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { buildTrack, type TrackQuery } from '../../../../sim/track/track';
-import { buildGuardrail, RAIL } from './rail';
+import { buildGuardrail, buildReflectors, RAIL } from './rail';
 
 const track = buildTrack(ALPINE_CIRCUIT.layout);
 const pieces = buildGuardrail(track);
@@ -37,6 +37,33 @@ describe('buildGuardrail(W형 가드레일)', () => {
       const q = pieces[(k + 1) % pieces.length]!.rail.getAttribute('position');
       const last = beam / 2 - 14;
       expect(Math.hypot(p.getX(last) - q.getX(0), p.getY(last) - q.getY(0), p.getZ(last) - q.getZ(0))).toBeLessThan(0.01);
+    }
+  });
+});
+
+describe('buildReflectors(가드레일 위 반사 표지)', () => {
+  const { geometry, count } = buildReflectors(track);
+  const p = geometry.getAttribute('position');
+  const n = geometry.getAttribute('normal');
+
+  it('기둥 두 개마다 하나씩, 레일 바로 위에 선다', () => {
+    expect(count / 2).toBeCloseTo(track.length / (RAIL.postGap * 2), -1);
+    const at = {} as TrackQuery;
+    for (let k = 0; k < count; k += 13) {
+      const q = track.query(p.getX(k * 4), p.getY(k * 4), p.getZ(k * 4), at);
+      const i = Math.round(q.s / track.spacing) % track.count;
+      expect(Math.abs(q.lateral)).toBeGreaterThan(q.lateral > 0 ? track.wallLeft[i]! : track.wallRight[i]!);
+      expect(p.getY(k * 4) - track.py[i]!).toBeGreaterThan(RAIL.top - 0.1);
+      expect(p.getY(k * 4) - track.py[i]!).toBeLessThan(RAIL.top + 0.3);
+    }
+  });
+
+  it('달려오는 차를 마주 본다', () => {
+    const at = {} as TrackQuery;
+    for (let k = 0; k < count; k += 13) {
+      const q = track.query(p.getX(k * 4), p.getY(k * 4), p.getZ(k * 4), at);
+      const i = Math.round(q.s / track.spacing) % track.count;
+      expect(n.getX(k * 4) * track.tx[i]! + n.getZ(k * 4) * track.tz[i]!).toBeLessThan(-0.95);
     }
   });
 });
