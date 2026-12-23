@@ -139,7 +139,10 @@ test('방장이 새로 고쳐도 같은 방 · 같은 자리의 방장이고, �
   await expectSeats(page, both);
 
   // 새로 고침: 주소의 방으로 바로 돌아온다. 나갔다 온 것이면 친구가 방장이고 내 줄은 맨 아래다.
+  const before = errors.length;
   await page.reload();
+  // WebKit은 버려지는 페이지가 읽다 만 차 그림(blob)을 오류로 적는다: 모델을 읽는 0.2초 사이에 새로 고치면 수십 줄이 쌓인다.
+  errors.push(...errors.splice(before).filter((e) => !/access control checks|Couldn't load texture blob:/.test(e)));
   await expect(screen(page, 'room')).toBeVisible();
   await expectSeats(page, both);
   expect(friend.room).toMatchObject({ code, hostId: a.id, seats: [{ id: a.id, slot: 0, lost: false }, { id: friend.account.id }] });
