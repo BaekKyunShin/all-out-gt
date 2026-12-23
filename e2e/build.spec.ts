@@ -24,18 +24,6 @@ test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
   for (const f of js) expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain('__apexLab');
 });
 
-// 레이스(3부)까지 붙어 App의 ROOMS_OPEN을 지울 때(3.10 뒤) 이 시험도 같이 지운다.
-test('배포 빌드에는 아직 친구 방으로 들어가는 길이 없다: 메인에 「친구와 레이스」가 없고 초대 주소도 듣지 않는다', async ({ page }) => {
-  const asked: string[] = [];
-  page.on('request', (r) => new URL(r.url()).pathname.startsWith('/api/room') && asked.push(r.url()));
-  await page.goto('/play/?quality=low&perfcheck=0&screen=account&room=482913');
-  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'account');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: '기록 도전' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '친구와 레이스' })).toHaveCount(0);
-  expect(asked).toEqual([]);
-});
-
 test('배포 빌드에는 버그 제보를 받을 주소(Formspree 폼)가 들어 있다', () => {
   // VITE_BUG_FORM_ENDPOINT는 빌드할 때 박힌다(.env.production). 빠지면 랜딩 폼이 「곧 열려요」로 닫힌 채 나간다.
   const js = readdirSync('dist/assets').filter((f) => f.endsWith('.js'));

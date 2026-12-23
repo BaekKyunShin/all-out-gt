@@ -178,7 +178,7 @@ export interface MenuOnline {
     view(): RivalView | undefined;
     subscribe(fn: () => void): () => void;
   };
-  /** 친구 방 연결(화면이 바뀌어도 이어져 있다). 없으면(시험 · 아직 방을 열지 않은 배포 빌드) 방으로 가는 길이 없다: 메인에 「친구와 레이스」가 없다. */
+  /** 친구 방 연결(화면이 바뀌어도 이어져 있다). 없으면(시험) 방으로 가는 길이 없다: 메인에 「친구와 레이스」가 없다. */
   readonly room?: MenuRoom;
   /** 방의 AI들을 뽑는다(room.ai의 차례대로, App: lobbyAi). 방은 번호만 알고, 드라이버와 차는 저마다의 PC가 똑같이 뽑는다. room이 있으면 있다. */
   readonly roomAi?: (room: RoomView) => readonly AiRacer[];

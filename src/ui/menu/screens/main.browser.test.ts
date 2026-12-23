@@ -353,7 +353,7 @@ describe('메인 — 친구와 레이스', () => {
   afterAll(() => page.viewport(innerWidth, innerHeight));
   const names = (): (string | null | undefined)[] => m.$$('.mn-main__nav button').map((el) => el.firstChild?.textContent);
 
-  it('방 연결이 있을 때만 셋째 항목이다(배포 빌드는 방 연결을 넘기지 않는다)', async () => {
+  it('방 연결이 있을 때만 셋째 항목이다', async () => {
     m.menu.show('main');
     expect(names()).not.toContain('친구와 레이스');
     m.dispose();
