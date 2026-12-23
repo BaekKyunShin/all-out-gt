@@ -73,11 +73,14 @@ const reply = (status: number): Response => new Response(null, { status });
 const isHopeless = ({ code, arrival: { pass, hello } }: Address): boolean =>
   code === '' || typeof hello !== 'object' || (pass !== undefined && 'use' in pass && pass.use === 'peek');
 
-/** 방 객체를 부르다 던졌을 때 말할 코드. 잠깐의 일(방이 옮겨 가거나 붐빔)이면 다시 잇게 하고, 아니면 하루 한도를 넘긴 것으로 본다. */
+/**
+ * 방 객체를 부르다 던졌을 때 말할 코드. 잠깐의 일(방이 옮겨 가거나, 붐비거나, 배포로 다시 시작함)이면 다시 잇게 하고, 아니면 하루 한도를 넘긴 것으로 본다.
+ * durableObjectReset은 공식 문서에 없고 로컬 workerd에서 본 것이다.
+ */
 function whyThrown(e: unknown): number {
   console.error('[room] 방 객체를 부르지 못했다:', e);
-  const { retryable, overloaded } = e as { retryable?: boolean; overloaded?: boolean };
-  return retryable || overloaded ? CLOSE.retry : CLOSE.budget;
+  const { retryable, overloaded, durableObjectReset } = e as { retryable?: boolean; overloaded?: boolean; durableObjectReset?: boolean };
+  return retryable || overloaded || durableObjectReset ? CLOSE.retry : CLOSE.budget;
 }
 
 /** 소켓을 받은 뒤 까닭을 말하며 닫는다: 업그레이드 전에 끊으면 브라우저는 인터넷이 끊긴 줄 알고 되풀이한다. */

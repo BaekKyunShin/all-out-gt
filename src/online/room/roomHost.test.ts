@@ -7,10 +7,10 @@ import { encodePoses, openRelay, relayFrame } from './poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { BUDGET, RoomHost } from './roomHost';
-import type { Arrival, Budget, HostSocket, RoomPort } from './roomHost';
+import type { Arrival, Budget, Held, HostSocket, RoomPort } from './roomHost';
 import { CAR, conn, CONFIG, MIN, ON, raceOf, racing, roomOf, SEC, showing, T0 } from './roomTestKit';
 import { EMPTY_MS, IDLE_MS, nextWake } from './state';
-import type { Conn, Room, RoomCore } from './state';
+import type { Room, RoomCore } from './state';
 import type { Ticket } from './ticket';
 
 /** 방 운전기: 가짜 소켓 · 저장소 · 알람으로 본다. 방 규칙 자체는 step · race 시험의 일이다. */
@@ -42,14 +42,14 @@ class FakeSocket implements HostSocket {
   /** 자동 응답 핑이 마지막으로 온 시각(모르면 null). */
   ping: () => number | null = () => null;
 
-  constructor(attachment: Conn | null = null) {
+  constructor(attachment: Held | null = null) {
     this.held = JSON.stringify(attachment);
   }
   get pingedAt(): number | null { return this.ping(); }
   get attachment(): unknown { return JSON.parse(this.held); }
-  set attachment(conn: Conn | null) {
+  set attachment(held: Held | null) {
     this.writes++;
-    this.held = JSON.stringify(conn);
+    this.held = JSON.stringify(held);
   }
   send(data: string | Uint8Array): void {
     if (this.dead) throw new Error('이미 죽은 소켓');
@@ -98,13 +98,13 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
   const open = new Set<FakeSocket>();
   const people = new Map<number, FakeSocket>();
   /** 소켓 하나. 따로 정하지 않으면 핑이 끊이지 않는다. */
-  const plug = (attachment: Conn | null): FakeSocket => {
+  const plug = (attachment: Held | null): FakeSocket => {
     const s = new FakeSocket(attachment);
     s.ping = () => now;
     open.add(s);
     return s;
   };
-  for (const c of room?.conns ?? []) people.set(c.id, plug(c));
+  for (const c of room?.conns ?? []) people.set(c.id, plug({ v: ROOM_PROTOCOL, ...c }));
   const port: RoomPort = {
     load: () => (box.stored === null ? null : (JSON.parse(box.stored) as RoomCore)),
     save(core) {
@@ -805,7 +805,7 @@ describe('할 일', () => {
     const r = rig({ room: roomOf([1, 2, 3]) });
     r.say(2, ON);
     expect([r.count.saves, ...[1, 2, 3].map((id) => r.sock(id).writes)]).toEqual([0, 0, 1, 0]);
-    expect(r.sock(2).attachment).toStrictEqual(conn(2, { ready: true }));
+    expect(r.sock(2).attachment).toStrictEqual({ v: ROOM_PROTOCOL, ...conn(2, { ready: true }) });
     r.say(2, CAR);
     expect([r.count.saves, ...[1, 2, 3].map((id) => r.sock(id).writes)]).toEqual([1, 0, 2, 0]);
     r.say(2, CAR, TIME, CHAT);
@@ -1020,10 +1020,14 @@ describe('휴면', () => {
     expect(r.sock(2).kinds).toEqual(['welcome', 'chat']);
   });
 
-  it('꼴이 틀린 첨부(배포로 바뀜)는 없는 것으로 보고, 그 소켓은 다시 잇게 닫는다', () => {
+  it.each([
+    ['꼴이 틀린 첨부', { away: '낚시' }],
+    ['전송 규칙의 버전이 다른 첨부', { v: ROOM_PROTOCOL - 1 }],
+    ['버전이 없는 첨부', { v: undefined }],
+  ])('배포를 넘겨 살아남은 소켓도 옛 꼴이면 없는 것으로 보고, 다시 잇게 닫는다(그때 새로 고침을 안내한다): %s', (_, old_) => {
     const r = rig({ room: roomOf([1, 2]) });
     const old = r.sock(2);
-    old.held = JSON.stringify({ ...conn(2), away: '낚시' });
+    old.held = JSON.stringify({ v: ROOM_PROTOCOL, ...conn(2), ...old_ });
     r.evict();
     expect(old.code).toBe(CLOSE.retry);
     r.say(1, CHAT);

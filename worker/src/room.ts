@@ -1,8 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { readAddress } from '../../src/online/room/address';
 import { CLOSE, PING, PONG } from '../../src/online/room/protocol';
-import { BUDGET, type HostSocket, RoomHost } from '../../src/online/room/roomHost';
-import type { Conn, RoomCore } from '../../src/online/room/state';
+import { BUDGET, type Held, type HostSocket, RoomHost } from '../../src/online/room/roomHost';
+import type { RoomCore } from '../../src/online/room/state';
 import { Tally, type TallyState } from './budget';
 import { budgetOf, type Env, secretsOf } from './env';
 
@@ -201,13 +201,13 @@ class Sock implements HostSocket {
   get attachment(): unknown {
     return this.taken ? this.ws.deserializeAttachment() : null;
   }
-  set attachment(conn: Conn | null) {
+  set attachment(held: Held | null) {
     if (!this.taken) {
-      if (conn === null) return;
+      if (held === null) return;
       this.ctx.acceptWebSocket(this.ws);
       this.taken = true;
     }
-    this.ws.serializeAttachment(conn);
+    this.ws.serializeAttachment(held);
   }
 }
 

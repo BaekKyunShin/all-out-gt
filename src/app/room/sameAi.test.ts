@@ -5,10 +5,9 @@ import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import type { RoomPoses, RoomSay } from '../../online/room/client';
 import { emptyLog, follow, openLedger, type AiLog } from '../../online/room/ledger';
 import { openRelay } from '../../online/room/poseCodec';
-import type { RoomView, ServerMsg } from '../../online/room/protocol';
-import { BUDGET, RoomHost, type HostSocket } from '../../online/room/roomHost';
+import { ROOM_PROTOCOL, type RoomView, type ServerMsg } from '../../online/room/protocol';
+import { BUDGET, RoomHost, type Held, type HostSocket } from '../../online/room/roomHost';
 import { conn, raceOf, racing, T0 } from '../../online/room/roomTestKit';
-import type { Conn } from '../../online/room/state';
 import { createRng } from '../../core/rng';
 import { AiDriver } from '../../sim/ai/driver';
 import { purePursuitSteer } from '../../sim/ai/purePursuit';
@@ -53,7 +52,7 @@ class World {
     room.core.config.laps = laps;
     this.core = JSON.stringify(room.core);
     let wake: (() => void) | undefined;
-    const socks = ids.map((id) => new Sock(conn(id)));
+    const socks = ids.map((id) => new Sock({ v: ROOM_PROTOCOL, ...conn(id) }));
     this.host = new RoomHost({
       load: () => JSON.parse(this.core), save: (c) => void (this.core = JSON.stringify(c)), wipe: () => {}, sockets: () => socks, now: () => this.now, seed: () => 5, budget: () => BUDGET.open,
       wake: (at) => {
@@ -90,9 +89,9 @@ class World {
 
 class Sock implements HostSocket {
   readonly pingedAt = null;
-  attachment: Conn | null;
+  attachment: Held | null;
   deliver: (data: string | Uint8Array) => void = () => {};
-  constructor(attachment: Conn | null = null) {
+  constructor(attachment: Held | null = null) {
     this.attachment = attachment;
   }
   send(data: string | Uint8Array): void {

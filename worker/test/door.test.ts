@@ -70,11 +70,11 @@ it('틀린 입장권과 지어낸 재입장 토큰은 방 객체도 예산 객�
 it('방 객체가 던지면 까닭을 말하며 닫는다: 잠깐의 일이면 다시 잇게, 아니면(하루 한도) 예산으로', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const code = newCode(), pass = await ticket(1, code, 'create');
-  for (const [more, reason] of [[{}, CLOSE.budget], [{ retryable: true }, CLOSE.retry], [{ overloaded: true }, CLOSE.retry]] as const) {
+  for (const [more, reason] of [[{}, CLOSE.budget], [{ retryable: true }, CLOSE.retry], [{ overloaded: true }, CLOSE.retry], [{ durableObjectReset: true }, CLOSE.retry]] as const) {
     vi.spyOn(env.ROOM, 'getByName').mockReturnValue({ fetch: async () => { throw Object.assign(new Error('Exceeded allowed volume'), more); } } as never);
     expect(await why({ ticket: pass })).toBe(reason);
   }
-  expect(log).toHaveBeenCalledTimes(3);
+  expect(log).toHaveBeenCalledTimes(4);
   expect(JSON.stringify(log.mock.calls.map((c) => c.map(String)))).not.toContain(pass);
 });
 

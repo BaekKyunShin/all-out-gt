@@ -3,7 +3,7 @@ import type { Hello } from './hello';
 import { parseClient } from './parse';
 import { Ledger } from './ledger';
 import { relayFrame, splitBatch } from './poseCodec';
-import { CLOSE, PING, PONG } from './protocol';
+import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { newRoom, seatOf, vanished } from './state';
 import type { Conn, Resume, Room, RoomCore, RoomEvent } from './state';
@@ -20,6 +20,9 @@ import type { Ticket } from './ticket';
 export const BUDGET = { open: 0, noRooms: 1, noRaces: 2, noEntry: 3 } as const;
 export type Budget = (typeof BUDGET)[keyof typeof BUDGET];
 
+/** 소켓에 붙여 두는 값. v = 그 소켓이 들어올 때의 전송 규칙(ROOM_PROTOCOL). */
+export type Held = Conn & { v: number };
+
 /** 소켓 하나. 같은 소켓에는 늘 같은 객체를 넘긴다(누구의 말인지 객체로 찾는다). */
 export interface HostSocket {
   send(data: string | Uint8Array<ArrayBuffer>): void;
@@ -31,7 +34,7 @@ export interface HostSocket {
   readonly pingedAt: number | null;
   /** 휴면에서 살아남는 값(처음에는 null). 배포로 꼴이 바뀌었을 수 있어 읽을 때는 낯선 값이다. */
   get attachment(): unknown;
-  set attachment(conn: Conn | null);
+  set attachment(held: Held | null);
 }
 
 export interface RoomPort {
@@ -395,7 +398,7 @@ export class RoomHost {
 }
 
 const post = (sock: HostSocket, data: string | Uint8Array<ArrayBuffer>): void => attempt(() => sock.send(data));
-const keep = (sock: HostSocket, conn: Conn | null): void => attempt(() => void (sock.attachment = conn));
+const keep = (sock: HostSocket, conn: Conn | null): void => attempt(() => void (sock.attachment = conn && { v: ROOM_PROTOCOL, ...conn }));
 
 /** 이미 죽은 소켓은 던진다. 나머지의 일은 이어 간다(끊긴 소식은 따로 온다). */
 function attempt(fn: () => void): void {
@@ -410,9 +413,9 @@ const isReport = ({ t }: ClientMsg): boolean => t === 'lap' || t === 'finish' ||
 /** 넘쳐도 받는 말: 버리면 완주한 사람이 「완주 못 함」이 되고, 나간 사람이 30초 동안 「연결 끊김」으로 남는다(되풀이하면 도배로 닫힌다). */
 const mustHear = (msg: ClientMsg): boolean => isReport(msg) || msg.t === 'leave';
 
-/** 첨부에서 되살린 연결. 꼴이 틀리면 undefined. */
+/** 첨부에서 되살린 연결. 꼴이 틀리거나 전송 규칙의 버전이 다르면 undefined: 소켓은 배포를 넘겨 살아남으므로, 두면 옛 탭과 새 탭이 서로 다른 꼴로 말한다. */
 function readConn(v: unknown): Conn | undefined {
-  if (!isRecord(v)) return undefined;
+  if (!isRecord(v) || v.v !== ROOM_PROTOCOL) return undefined;
   const { cid, id, build, ready, away, pct, visible } = v;
   if (typeof cid !== 'string' || !isNum(id) || typeof build !== 'string' || typeof ready !== 'boolean' || typeof visible !== 'boolean') return undefined;
   if ((away !== null && away !== 'garage' && away !== 'loading') || (pct !== null && !isNum(pct))) return undefined;
