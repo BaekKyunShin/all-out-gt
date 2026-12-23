@@ -236,12 +236,13 @@ export class Player {
 }
 
 /** 여럿이 들어와 모두 준비하고 출발한다(첫 사람이 방장). GO까지 시계를 민다. */
-export async function startRace(code: string, n = 2): Promise<Player[]> {
+export async function startRace(code: string, n = 2, ai = 0): Promise<Player[]> {
   const all: Player[] = [];
   for (let id = 1; id <= n; id++) all.push(await Player.sit(id, code, id === 1 ? 'create' : 'join'));
   for (const p of all.slice(1)) p.client.send({ t: 'ready', on: true });
   const [host] = all as [Player];
-  await host.see((r) => r.seats.filter((s) => s.ready).length === n - 1);
+  for (let k = 0; k < ai; k++) host.client.send({ t: 'ai', add: true });
+  await host.see((r) => r.seats.filter((s) => s.ready).length === n - 1 && r.ai.length === ai);
   host.client.send({ t: 'start', without: [] });
   await until(() => all.every((p) => p.phase === 'race'));
   await pass(host.room.race!.goAt - Date.now());

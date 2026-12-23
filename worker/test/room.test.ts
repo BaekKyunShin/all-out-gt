@@ -1,7 +1,9 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { roundEntry } from '../../src/online/room/aiEntry';
 import { writeHello } from '../../src/online/room/hello';
+import { encodePoses } from '../../src/online/room/poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL } from '../../src/online/room/protocol';
 import { BUDGET } from '../../src/online/room/roomHost';
 import { CONFIG, MIN, SEC } from '../../src/online/room/roomTestKit';
@@ -52,6 +54,22 @@ describe('들어오기와 중계', () => {
     await until(() => guest.poses.length > 0);
     expect([guest.room.race!.runners[guest.poses[0]!.runner]!.id, guest.poses[0]!.samples[0]!.tick]).toEqual([1, 120]);
     expect(host.poses).toEqual([]);
+  });
+
+  it('AI에게 끼어든 줄은 적은 사람까지 모두의 장부에 오르고, 다시 이은 사람은 처음부터 받는다', async () => {
+    const [host, guest] = (await startRace(code, 2, 2)) as [Player, Player];
+    const hit = roundEntry({ tick: 12, ai: 1, x: 0.1, z: -0.2, yaw: 0.01, vx: 4, vz: -1, yawRate: 0.3 });
+    await pass(200);
+    host.client.sendPoses(encodePoses([], [hit]));
+    const runner = host.room.race!.runners.findIndex((r) => r.id === 1), line = { ...hit, runner };
+    await until(() => [host, guest].every((p) => p.client.aiLog.lines.length > 0));
+    expect([host.client.aiLog.lines, guest.client.aiLog.lines]).toEqual([[line], [line]]);
+    const { turn } = guest.client.aiLog;
+    guest.vanish();
+    await host.see((r) => r.seats[1]!.lost);
+    await pass(2 * SEC);
+    await until(() => guest.client.aiLog.turn > turn);
+    expect(guest.client.aiLog.lines).toEqual([line]);
   });
 
   it('끊긴 사람은 재입장 토큰으로 제자리에 돌아온다', async () => {

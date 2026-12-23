@@ -1,7 +1,8 @@
 import { isNum, isRecord } from '../json';
 import type { Hello } from './hello';
 import { parseClient } from './parse';
-import { isPoseBatch, relayFrame } from './poseCodec';
+import { Ledger } from './ledger';
+import { relayFrame, splitBatch } from './poseCodec';
 import { CLOSE, PING, PONG } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { newRoom, seatOf, vanished } from './state';
@@ -111,6 +112,8 @@ class Meter {
    * 남의 자세는 계속 와서 끊긴 줄 모른다.
    */
   readonly poses = new Bucket(250, 12);
+  /** AI의 장부에 적는 줄: 두 대에 닿은 채 문지르면 초당 45줄이다. 넘친 줄은 적지 않을 뿐 도배로 세지 않는다(메시지 수는 위에서 센다). */
+  readonly lines = new Bucket(150, 60);
   /** 넘쳐서 버린 것. 이 통까지 비면 도배다. 다시 차므로 긴 방에서 가끔 넘친 것은 쌓이지 않는다. */
   readonly spill = new Bucket(40, 1);
 }
@@ -130,6 +133,8 @@ export class RoomHost {
   private readonly lines = new Map<HostSocket, Line>();
   /** 선수 번호 → 한도. */
   private readonly meters = new Map<number, Meter>();
+  /** 달리는 판의 AI 장부. */
+  private ledger: Ledger | undefined;
 
   /** 저장소와 소켓 첨부만으로 방을 이어받는다(처음이든 휴면 뒤든). */
   constructor(port: RoomPort) {
@@ -174,6 +179,7 @@ export class RoomHost {
       this.run({ e: 'join', cid, id, nick, iat, build, create: use === 'create', car, win, again, resume }, this.room ?? newRoom(code, config, now));
     }
     if (!this.lines.has(sock)) return; // 규칙이 거절했다
+    for (const frame of this.book()?.all() ?? []) post(sock, frame);
     // 이을 때마다 저장한다 → 다시 잇기만 되풀이하는 것도 도배로 센다
     const id = this.idOf(line);
     if (!this.meterOf(id).talk.take(now)) this.overflow(line, id, now);
@@ -271,12 +277,23 @@ export class RoomHost {
     const id = this.idOf(line);
     const { poses, talk } = this.meterOf(id);
     // 넘기지 않을 자세도 자세의 통에서 뺀다: 멎은 사이에 판이 끝났으면 밀린 자세가 결과 화면에 한꺼번에 닿는다
-    const good = isPoseBatch(bytes);
-    if (!(good ? poses : talk).take(now)) return this.overflow(line, id, now);
-    const runner = good ? this.runnerOf(id) : -1;
-    if (runner < 0) return;
-    const frame = relayFrame(runner, bytes);
-    for (const { sock } of this.lines.values()) if (sock !== line.sock) post(sock, frame);
+    const batch = splitBatch(bytes);
+    if (!(batch ? poses : talk).take(now)) return this.overflow(line, id, now);
+    const runner = batch ? this.runnerOf(id) : -1;
+    if (!batch || runner < 0) return;
+    const frame = batch.poses && relayFrame(runner, batch.poses);
+    if (frame) for (const { sock } of this.lines.values()) if (sock !== line.sock) post(sock, frame);
+    if (batch.entries.length === 0) return;
+    const { lines } = this.meterOf(id), news = this.book()?.take(runner, batch.entries.filter(() => lines.take(now)), now);
+    if (news) for (const { sock } of this.lines.values()) post(sock, news); // 적은 사람도 장부에 오른 것을 알아야 한다
+  }
+
+  /** 지금 판의 장부(대기실이거나 AI가 없으면 undefined). 판이 닫힌 뒤에 잃었으면 새로 만들지 않는다 — 빈 장부를 받은 사람만 AI의 기록이 달라진다. */
+  private book(): Ledger | undefined {
+    const { phase, race } = this.room!.core;
+    if (!race || phase === 'lobby' || race.ai.length === 0) return undefined;
+    if (this.ledger?.goAt !== race.goAt) this.ledger = phase === 'race' ? new Ledger(race) : undefined;
+    return this.ledger;
   }
 
   /** 달리는 판에서의 순번(달리지 않거나 멈췄으면 -1). 결승한 사람은 아직 판에 있다 — 차가 결승선에서 사라지지 않게. */

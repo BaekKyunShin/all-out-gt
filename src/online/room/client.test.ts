@@ -5,6 +5,7 @@ import { RoomClient } from './client';
 import type { RoomNews, RoomState } from './client';
 import { FakeClock, FakeSocket, settle } from './clientTestKit';
 import { readHello } from './hello';
+import { encodeLedger, type LedgerLine } from './ledger';
 import { encodePoses, relayFrame } from './poseCodec';
 import type { PoseSample } from './poseCodec';
 import { CLOSE } from './protocol';
@@ -904,6 +905,37 @@ describe('보내기', () => {
     b.socket.say({ t: 'room', room: lobby() });
     b.socket.bytes(relayFrame(0, encodePoses([sampleAt(32)])));
     expect(got).toHaveLength(2);
+  });
+});
+
+describe('AI의 장부', () => {
+  const line = (tick: number, r = 0): LedgerLine => ({ tick, runner: r, ai: 0, x: 0.5, z: 0, yaw: 0, vx: 3, vz: 0, yawRate: 0 });
+
+  it('방이 알린 줄을 이 판이 끝날 때까지 들고 있다. 다시 이으면 처음부터 받은 것으로 바꾼다', async () => {
+    const b = bench();
+    await b.enter(racing());
+    b.socket.bytes(encodeLedger(0, []));
+    const { turn } = b.client.aiLog;
+    b.socket.bytes(encodeLedger(0, [line(5)]));
+    b.socket.bytes(encodeLedger(1, [line(9), line(7, 1)]));
+    expect(b.client.aiLog).toEqual({ turn: turn + 1, lines: [line(5), line(9), line(7, 1)] });
+    b.socket.bytes(encodeLedger(5, [line(20)])); // 앞을 놓쳤다
+    expect(b.client.aiLog.lines).toHaveLength(3);
+    await b.cut();
+    b.welcome(racing());
+    b.socket.bytes(encodeLedger(0, [line(5), line(9), line(7, 1), line(12)]));
+    expect(b.client.aiLog).toEqual({ turn: turn + 2, lines: [line(5), line(9), line(7, 1), line(12)] });
+  });
+
+  it('새 판은 빈 장부로 시작한다', async () => {
+    const b = bench();
+    await b.enter(racing());
+    b.socket.bytes(encodeLedger(0, [line(5)]));
+    const { turn } = b.client.aiLog;
+    b.socket.say({ t: 'room', room: lobby() });
+    b.socket.say({ t: 'go', race: raceOf({}, GO + 100_000), now: b.server });
+    expect(b.client.aiLog.lines).toEqual([]);
+    expect(b.client.aiLog.turn).toBeGreaterThan(turn);
   });
 });
 
