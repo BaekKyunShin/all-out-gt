@@ -10,7 +10,7 @@ import { SHOW } from '../showtime';
 import { friendPaint } from './friendPaint';
 import { LivePoseBuffer } from './livePoseBuffer';
 import { roomAi } from './roomAi';
-import { finishState, roomFinish, type FinishRun } from './roomFinish';
+import { finishState, roomFinish, type FinishRun, type RoomFinish } from './roomFinish';
 import type { RoomRunner } from './roomSession';
 
 const GO = 1_800_000_000_000, TICK = SIM_STEP * 1000;
@@ -169,6 +169,15 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
 
   it('1등으로 들어왔는데 방이 아직 받지 못했으면 카드는 뜨고 시계는 없다', () => {
     expect(roomFinish(runOf({ now: 95_010, people: [{ ms: 95_000 }, {}], run: { endedMs: 95_000 } }))).toMatchObject({ clock: undefined, card: { word: 'FINISH' } });
+  });
+
+  it('나란히 달리는 사람과 AI의 줄은 바로 앞에 그린 결과표의 차례를 지킨다', () => {
+    const people: Who[] = [{ ...first, heard: [[0, -10]] }, { heard: [[11_500, 5000]] }];
+    const at = (leftM: number, before?: RoomFinish) =>
+      roomFinish(runOf({ now: 99_000, people, race: { deadlineMs: 125_000, ai: [2] }, run: { endedMs: 95_000, aiLeftM: () => leftM } }), before)!;
+    const keys = (f: RoomFinish) => f.board!.rows.map((r) => r.key);
+    expect(keys(at(995))).toEqual(['p11', 'ai2', 'p12']);
+    expect(keys(at(995, at(1010)))).toEqual(['p11', 'p12', 'ai2']);
   });
 
   it('들어오면 카드를 보이고, 그만큼 지나면 결과표로 바꾼다. 둘이 함께 뜨지 않는다', () => {

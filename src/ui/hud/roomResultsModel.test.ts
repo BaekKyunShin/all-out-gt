@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { finishRace as race, inAt } from './finishTestKit';
-import { resultBoard } from './roomResultsModel';
+import { resultBoard, type ResultLine } from './roomResultsModel';
 import type { RoomAiFinisher, RoomFinisher, RoomFinishState } from './types';
 
 const names = (s: RoomFinishState): string[] => resultBoard(s).rows.map((r) => r.name);
@@ -41,6 +41,15 @@ describe('기록 칸', () => {
   it('최고 랩은 사람 가운데 가장 빠른 것을 알린다. 아직 없으면 빈칸', () => {
     const board = resultBoard(race([{ ...inAt(151_000), bestLapMs: 75_100 }, { bestLapMs: 74_900 }, { bestLapMs: null }], { ai: [bot(1, 140_000)] }));
     expect(board.rows.map(({ name, best, fastest }) => [name, best, fastest])).toEqual([['AI 1', '', false], ['나', '1:15.100', false], ['새벽질주', '1:14.900', true], ['민수_02', '', false]]);
+  });
+
+  it('내가 끊겨 순위를 비워 둔 동안에는 가장 빠른 랩도 아직 말하지 않는다. 순위가 다 정해지면 말한다', () => {
+    const quick = (over: Partial<RoomFinishState>): boolean[] => resultBoard(race([inAt(151_204), inAt(151_124)], over)).rows.map((r) => r.fastest);
+    expect(quick({ offline: true, received: false })).toEqual([false, false]);
+    expect(quick({ offline: true, received: true })).toEqual([false, true]);
+    expect(quick({})).toEqual([false, true]);
+    // 이어져 있으면 남의 늦은 기록 때문에 순위가 비어 있어도 그대로 둔다
+    expect(resultBoard(race([inAt(151_204), { state: 'lost', heardMs: 90_000 }])).rows.map((r) => r.fastest)).toEqual([true, false]);
   });
 });
 
@@ -149,11 +158,34 @@ describe('AI 줄', () => {
     expect(resultBoard(s).rows.map((r) => r.ai)).toEqual([true, false, true, false, true]);
   });
 
-  it('아직 달리는 AI는 달리는 사람 아래, 판이 닫혔는데 기록이 없는 AI는 맨 아래. 마감 뒤의 기록도 기록이다', () => {
+  it('아직 달리는 사람과 AI는 남은 거리 순으로 섞인다. 거리를 모르면 아래. 판이 닫혔는데 기록이 없는 AI는 맨 아래. 마감 뒤의 기록도 기록이다', () => {
     const ai = [bot(1, null, 400), bot(2, null), bot(3, 190_000)];
     const s = (over: Partial<RoomFinishState>): string[] => rows(race([inAt(151_000), {}, { state: 'out' }], { ai, deadlineMs: 181_000, ...over }));
-    expect(s({})).toEqual(['1 나 2:31.000', '- AI 3 +39.000', '- 새벽질주 1,000m 남음', '- AI 1 400m 남음', '- AI 2 ', '- 민수_02 완주 못 함']);
+    expect(s({})).toEqual(['1 나 2:31.000', '- AI 3 +39.000', '- AI 1 400m 남음', '- 새벽질주 1,000m 남음', '- AI 2 ', '- 민수_02 완주 못 함']);
     expect(s({ backMs: 8000 }).slice(1)).toEqual(['- AI 3 +39.000', '- 새벽질주 완주 못 함', '- 민수_02 완주 못 함', '- AI 1 완주 못 함', '- AI 2 완주 못 함']);
+  });
+
+  it('사람끼리의 앞뒤는 순위표가 정한 그대로 두고 AI만 사이에 낀다. 앞선 사람이 하나라도 있으면 그 아래다', () => {
+    const ai = [bot(1, null, 900), bot(2, null, 120)];
+    expect(names(race([inAt(149_000), { leftM: 300 }, { leftM: 299 }, { leftM: 1500 }], { ai }))).toEqual(['나', 'AI 2', '새벽질주', '민수_02', 'AI 1', '달리는거북이']);
+    // 끊긴 사람은 마지막으로 들은 자리에 있다. 순위표가 아직 그 아래에 둔 사람이 AI보다 앞서 있으면 AI는 그 사람 아래다
+    expect(names(race([inAt(149_000), { state: 'lost', leftM: 2000 }, { leftM: 500 }], { ai: [bot(1, null, 1000)] }))).toEqual(['나', '새벽질주', '민수_02', 'AI 1']);
+    expect(names(race([inAt(149_000), { leftM: undefined }], { ai: [bot(1, null, 2900)] }))).toEqual(['나', 'AI 1', '새벽질주']);
+  });
+
+  it('나란히 달리는 사람과 AI의 줄은 오르내리지 않는다: 친구의 자리는 소식이 닿을 때마다 뛴다. 넉넉히 앞서면 바꾼다', () => {
+    const at = (human: number, ai: number, before?: ResultLine[]) => resultBoard(race([inAt(149_000), { leftM: human }], { ai: [bot(1, null, ai)] }), before).rows;
+    let rows = at(500, 510);
+    const seen: string[] = [];
+    for (let k = 0; k < 40; k++) {
+      rows = at(500 - 8 * (k - (k % 6)), 505 - 8 * k, rows); // 사람의 소식은 여섯 번에 한 번 닿는다
+      seen.push(rows.map((r) => r.name).join());
+    }
+    expect(new Set(seen).size).toBeLessThanOrEqual(2);
+    expect(seen.filter((v, i) => i > 0 && v !== seen[i - 1]).length, '한 번보다 많이 바뀌지 않는다').toBeLessThanOrEqual(1);
+    rows = at(300, 400, rows);
+    expect(rows.map((r) => r.name)).toEqual(['나', '새벽질주', 'AI 1']);
+    expect(at(300, 200, rows).map((r) => r.name)).toEqual(['나', 'AI 1', '새벽질주']);
   });
 
   it('사람과 번호가 같아도 줄의 열쇠는 다르다', () => {

@@ -284,7 +284,7 @@
   color: var(--ink);
 }
 
-.hud-results__row.is-running .hud-results__time.is-word {
+.hud-results__row.is-running:not(.is-ai) .hud-results__time.is-word {
   color: var(--paper);
 }
 

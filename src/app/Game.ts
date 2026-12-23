@@ -2543,7 +2543,7 @@ export class Game {
       return this.roomRun !== room;
     };
     if (run?.lost && quit()) return;
-    const end = room && (this.roomEnd = (this.quitting ? undefined : roomFinish(room)) ?? this.roomEnd);
+    const end = room && (this.roomEnd = (this.quitting ? undefined : roomFinish(room, this.roomEnd)) ?? this.roomEnd);
     if ((end?.over || (end?.canLeave && this.keyboard.wasPressed('confirm'))) && quit()) return;
     // 창을 떠나 있다 돌아온 첫 화면인가: 그사이를 방금 한꺼번에 따라잡았거나, 가린 동안 이미 이어 왔다.
     const { unseen } = this;

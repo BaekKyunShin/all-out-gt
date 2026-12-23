@@ -198,6 +198,14 @@ describe('결과표', () => {
     expect(band(mine!)).toBe('');
   });
 
+  it('아직 달리는 AI의 남은 거리도 AI 줄답게 흐리다. 사람의 것은 밝다', () => {
+    show([inAt(151_204), {}], { ai: [{ id: 1, name: '김 실바', car: '720S', color: '#0b3d91', ms: null, leftM: 280 }] });
+    expect(cells().slice(1)).toEqual(['|AI김 실바|280m 남음', '|새벽질주|1,000m 남음']);
+    const [, bot, human] = rows(), color = (r: HTMLElement, k: string): string => getComputedStyle(r.querySelector(`.hud-results__${k}`)!).color;
+    expect(color(bot!, 'time')).toBe(color(bot!, 'driver'));
+    expect(color(human!, 'time')).not.toBe(color(bot!, 'time'));
+  });
+
   it('닉네임은 글자로만 넣는다', () => {
     show([inAt(151_204), { name: '<b>x</b>', ...inAt(151_124) }]);
     expect(board().querySelector('b:not(.hud-num)')).toBeNull();

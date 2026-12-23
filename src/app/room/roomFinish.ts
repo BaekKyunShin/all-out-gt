@@ -41,14 +41,14 @@ export interface RoomFinish {
   over: boolean;
 }
 
-/** 지금 띄울 것(매 프레임). 방이 다른 판으로 넘어갔으면 없다. */
-export function roomFinish(run: FinishRun): RoomFinish | undefined {
+/** 지금 띄울 것(매 프레임). 방이 다른 판으로 넘어갔으면 없다. before = 바로 앞 프레임의 것. */
+export function roomFinish(run: FinishRun, before?: RoomFinish): RoomFinish | undefined {
   const { current: room, nowMs, endedMs } = run;
   if (!room?.race) return undefined;
   const { deadlineMs } = room.race, until = room.resultsUntil ?? raceEndsBy(room.race, room.config.laps) + RESULTS_MS;
   const s = endedMs === undefined && deadlineMs === null ? undefined : finishState(run, room); // 아직 아무 일도 없다(달리는 동안 거의 늘)
   const since = endedMs === undefined ? -Infinity : Math.max(0, nowMs - endedMs);
-  const board = s && since >= CARD_MS ? resultBoard(s) : undefined;
+  const board = s && since >= CARD_MS ? resultBoard(s, before?.board?.rows) : undefined;
   return {
     clock: deadlineMs === null ? undefined : s,
     card: s && since >= 0 && !board ? finishCard(s) : undefined,
