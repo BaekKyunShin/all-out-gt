@@ -8,7 +8,7 @@ import { readHello } from '../../online/room/hello';
 import { BUDGET, RoomHost } from '../../online/room/roomHost';
 import type { RoomCore } from '../../online/room/state';
 import { ROOM_BUILD } from '../../online/room/version';
-import type { MyRecordsAnswer } from '../../online/types';
+import { ACCOUNT_HEADER, type MyRecordsAnswer } from '../../online/types';
 import { App } from '../App';
 import { parseLaunchParams } from '../launchParams';
 
@@ -19,7 +19,8 @@ const RECORDS: MyRecordsAnswer = {
   ...ME, challenge: [],
   race: [{ trackId: 'coast', best: { lapMs: 70_000, carId: 'mazda-rx7', timeOfDay: 'day', weather: 'clear', date: '2026-12-13T00:00:00.000Z' }, races: 1, wins: 1, distanceKm: 3.5 }],
 };
-const ROOM_URL = 'wss://room.test', CODE = '482913';
+const ROOM_URL = 'wss://room.test';
+export const CODE = '482913';
 /** 한쪽 길의 인터넷 지연과 화면 한 장의 시간(ms). */
 const LAG = 40;
 export const FRAME = 50;
@@ -92,22 +93,27 @@ function roomServer(): RoomServer {
 }
 
 const ticketOf = ({ id, nickname }: typeof ME, use: 'create' | 'join') => ({ code: CODE, url: ROOM_URL, ticket: JSON.stringify({ id, nick: nickname, use }) });
+/** 게임을 둘 열면 요청의 계정 번호로 가린다. */
+const ticketFor = (account: string | null) => (account === String(FRIEND.id) ? ticketOf(FRIEND, 'join') : ticketOf(ME, 'create'));
+
+/** 게임을 둘 열어도 서로의 가짜를 부르지 않게 처음 것을 쥔다. */
+const real = window.fetch.bind(window);
 
 export const inside = (a: App) => a.game as unknown as { pipeline: { render(): void }; reveal?: unknown; timer: { update(time: number): void }; frame(time: number): void };
 
 /**
  * 로그인하고 「내 기록」까지 받아 둔 게임. 부른 /api를 asked에 적는다.
  * 그리기 고리는 돌지 않고(프레임은 시험이 민다) 그림도 그리지 않는다 — 이 묶음의 렌더러는 CPU라 한 장에 0.1초가 넘는다.
+ * who = 이 게임에 로그인한 사람(둘을 열면 나중 것이 친구다).
  */
-export async function openGame(asked: string[]): Promise<App> {
-  localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
-  const real = window.fetch.bind(window);
+export async function openGame(asked: string[], who = ME): Promise<App> {
+  localStorage.setItem(ACCOUNT_KEY, JSON.stringify(who));
   vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (!url.pathname.startsWith('/api/')) return real(input, init);
     const what = `${init?.method ?? 'GET'} ${url.pathname}`;
     asked.push(what);
-    const body = what === 'GET /api/records' ? RECORDS : what === 'POST /api/room' ? ticketOf(ME, 'create') : { ok: true };
+    const body = what === 'GET /api/records' ? { ...RECORDS, ...who } : what === 'POST /api/room' ? ticketFor(new Headers(init?.headers).get(ACCOUNT_HEADER)) : { ok: true };
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
   });
   const canvas = document.createElement('canvas'), ui = document.createElement('div');
