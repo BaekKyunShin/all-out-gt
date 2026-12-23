@@ -3,12 +3,12 @@
 //   far-paint — 층마다 색(far_color) · 해 닿는 정도 낮·노을·밤(far_day …) · 하늘 보임(far_sky) · 눈 덮임(far_snow). 빛은 제곱근으로 담는다(어두운 쪽이 8비트에서 계단지지 않게)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gradeRock } from '../../../src/render/track/scenery/alpine/bake/albedo.ts';
+import { gradeAlp, gradeRock } from '../../../src/render/track/scenery/alpine/bake/albedo.ts';
 import { chartPoint, packCharts, planCharts } from '../../../src/render/track/scenery/alpine/bake/charts.ts';
 import { buildFarMesh } from '../../../src/render/track/scenery/alpine/bake/farMesh.ts';
 import { direction, skyShare, snowCover } from '../../../src/render/track/scenery/alpine/bake/light.ts';
 import { sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
-import { pickRock, rockDetail, steepness, wallGrain } from '../../../src/render/track/scenery/alpine/bake/rock.ts';
+import { cliffGrain, pickRock, rockDetail, steepness, stretched, wander } from '../../../src/render/track/scenery/alpine/bake/rock.ts';
 import { spread } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
 import { LIN, share, toSrgb } from './color.mjs';
 import { files } from './fetch.mjs';
@@ -157,25 +157,30 @@ export function paintJob({ k }, { charts, side, src, color, light, rock }) {
         let l = Math.sqrt(dx * dx + 1 + dz * dz);
         const steep = steepness(1 / l);
         let grain = 1;
+        const a0 = u * c.w * c.texel + k * 37;
+        const b0 = v * c.h * c.texel + k * 53;
+        const drift = stretched(1 / l) * wander(a0, b0);
+        const g0 = Math.sqrt(dx * dx + dz * dz) || 1;
+        // 색·빛을 읽는 자리: 벽에서는 등고선을 따라 비켜, 아래로 이어지는 띠를 끊는다.
+        const xs = x - (dz / g0) * drift;
+        const zs = z + (dx / g0) * drift;
         if (steep > 0) {
           // 높이 자료도 벽에서는 세로로 늘어진다 → 넓게 재고, 모자란 요철은 바위 결로.
           const w = e + 8 * steep;
-          dx = (height(x + w, z) - height(x - w, z)) / (2 * w);
-          dz = (height(x, z + w) - height(x, z - w)) / (2 * w);
+          dx = (height(xs + w, zs) - height(xs - w, zs)) / (2 * w);
+          dz = (height(xs, zs + w) - height(xs, zs - w)) / (2 * w);
           l = Math.sqrt(dx * dx + 1 + dz * dz);
-          const a = u * c.w * c.texel + k * 37;
-          const b = v * c.h * c.texel + k * 53;
-          grain = 1 + (wallGrain(rock, a, b) - 1) * steep;
+          grain = 1 + (cliffGrain(rock, x, y, z, dx, dz) - 1) * steep;
         }
         nm[0] -= dx / l;
         nm[1] += 1 / l;
         nm[2] -= dz / l;
         const g = Math.sqrt(dx * dx + dz * dz) || 1;
         for (let a = 0; a < 3; a++) {
-          let v0 = LIN[Math.round(albedo(x, z, a))];
+          let v0 = LIN[Math.round(albedo(xs, zs, a))];
           if (steep > 0) {
             let m = 0;
-            for (const d of ALONG) m += LIN[Math.round(albedo(x - (dz / g) * d, z + (dx / g) * d, a))];
+            for (const d of ALONG) m += LIN[Math.round(albedo(xs - (dz / g) * d, zs + (dx / g) * d, a))];
             v0 += ((m / ALONG.length) * grain - v0) * steep;
           }
           rgb[a] += v0;
@@ -183,10 +188,10 @@ export function paintJob({ k }, { charts, side, src, color, light, rock }) {
         for (let a = 0; a < 3; a++) {
           const d = src.suns[a].dir;
           const ndl = (-dx * d[0] + d[1] - dz * d[2]) / l;
-          if (ndl > 0) sun[a] += (ndl * grain * sample(src.suns[a].lit, x, z)) / 255;
+          if (ndl > 0) sun[a] += (ndl * grain * sample(src.suns[a].lit, xs, zs)) / 255;
         }
         snow += snowCover(1 / l, 1);
-        if (q === (SUB * SUB - 1) / 2) sky = [x, y, z];
+        if (q === (SUB * SUB - 1) / 2) sky = [xs, y, zs];
       }
       const nl = Math.hypot(nm[0], nm[1], nm[2]);
       const open = Math.min(1, skyShare(height, sky[0], sky[2], [nm[0] / nl, nm[1] / nl, nm[2] / nl], { dirs: 12, reach: 3000, first: Math.max(1.5, c.texel) }));
@@ -194,6 +199,7 @@ export function paintJob({ k }, { charts, side, src, color, light, rock }) {
       const m = SUB * SUB;
       for (let a = 0; a < 3; a++) rgb[a] /= m;
       gradeRock(rgb);
+      gradeAlp(rgb, nm[1] / nl);
       for (let a = 0; a < 3; a++) {
         color.data[o * 3 + a] = Math.round(255 * toSrgb(Math.min(1, rgb[a])));
         light[a].data[o] = Math.round(255 * Math.sqrt(Math.min(1, sun[a] / m)));

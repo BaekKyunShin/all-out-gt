@@ -339,6 +339,16 @@ export function gradeRock(c: number[]): void {
   }
 }
 
+/** 가파른 비탈의 풀은 성기고 마르다: 사이로 흙과 바위가 비쳐 어둡고 누르스름하다(제자리). up = 면 노멀의 위쪽 성분. */
+export function gradeAlp(c: number[], up: number): void {
+  const green = ramp(0.03, 0.2, (c[1]! - Math.max(c[0]!, c[2]! * 1.15)) / Math.max(c[1]!, 1e-4));
+  const w = green * (1 - ramp(0.68, 0.9, up));
+  if (w <= 0) return;
+  const l = luminance(c[0]!, c[1]!, c[2]!) * 0.62;
+  const olive = [l * 1.0, l * 1.05, l * 0.58];
+  for (let i = 0; i < 3; i++) c[i] = c[i]! + (c[i]! * 0.25 + olive[i]! * 0.75 - c[i]!) * w;
+}
+
 /** 침엽수 숲의 반사율(위에서 본 우듬지, 선형). */
 const FOREST: readonly [number, number, number] = [0.05, 0.075, 0.03];
 

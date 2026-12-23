@@ -18,6 +18,6 @@ export const ALPINE_CIRCUIT: TrackDef = {
   startS: 330,
   scenery: { kind: 'alpine' },
   // 해는 능선이 막지 않으면서 정면의 산(베터호른·메텐베르크)이 밝게 보이는 쪽. 고치면 땅의 빛을 다시 굽는다(scripts/assets/alps.mjs).
-  look: { sunAzimuthDeg: { day: 238, sunset: 285, night: 40 }, sunElevationDeg: { sunset: 7 }, moonIntensity: 0.6, exposureBias: 0.45, hazeM: 25000 },
+  look: { sunAzimuthDeg: { day: 300, sunset: 285, night: 40 }, sunElevationDeg: { sunset: 7 }, moonIntensity: 0.6, exposureBias: 0.45, hazeM: 25000 },
   layout: { points: course.points, defaultWidth: 14, defaultRunoff: 6, defaultRunoffSurface: 'grass' },
 };

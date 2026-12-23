@@ -113,17 +113,41 @@ function noise(x: number, y: number): number {
   return (hash(i, j) * (1 - f) + hash(i + 1, j) * f) * (1 - g) + (hash(i, j + 1) * (1 - f) + hash(i + 1, j + 1) * f) * g;
 }
 
-/** 벽의 결: 지층처럼 옆으로 길게 늘이고, 서로 다른 두 자리를 잡음으로 섞어 되풀이가 눈에 띄지 않게 한다. */
+/** 벽의 결: 서로 다른 두 자리를 잡음으로 섞어 되풀이가 눈에 띄지 않게 하고, 큰 결을 얹는다. 한쪽으로 늘이지 않는다(비스듬한 벽에서 붓 자국이 된다). */
 export function wallGrain(d: RockDetail, u: number, v: number): number {
-  const t = Math.min(1, Math.max(0, (noise(u / 47, v / 31) - 0.35) / 0.3));
-  const a = detailAt(d, u * 0.6, v);
-  const b = detailAt(d, u * 0.53 + 83, v * 1.17 + 57);
-  const wide = detailAt(d, u * 0.17 + 29, v * 0.31 + 101);
+  const t = Math.min(1, Math.max(0, (noise(u / 47, v / 41) - 0.35) / 0.3));
+  const a = detailAt(d, u, v);
+  const b = detailAt(d, u * 0.93 + 83, v * 1.07 + 57);
+  const wide = detailAt(d, u * 0.23 + 29, v * 0.27 + 101);
   return (a + (b - a) * t) * (0.55 + 0.45 * wide);
+}
+
+/** 세계 좌표로 벽에 입힌 결: 동서를 보는 벽은 (z, y), 남북을 보는 벽은 (x, y)로 읽어 벽이 보는 쪽(nx, nz)에 따라 섞는다. */
+export function cliffGrain(d: RockDetail, x: number, y: number, z: number, nx: number, nz: number): number {
+  const p = nx ** 4;
+  const q = nz ** 4;
+  const w = p + q > 0 ? p / (p + q) : 0.5;
+  const east = w > 0.02 ? wallGrain(d, z, y) : 1;
+  const south = w < 0.98 ? wallGrain(d, x + 211, y + 37) : 1;
+  return w > 0.98 ? east : w < 0.02 ? south : south + (east - south) * w;
 }
 
 /** 빌린 결을 쓰는 정도: ny = 면 방향의 위쪽 성분. */
 export function steepness(ny: number): number {
   const t = Math.min(1, Math.max(0, (0.46 - ny) / 0.26));
   return t * t * (3 - 2 * t);
+}
+
+/** 사진이 세로로 늘어지는 정도: 55°부터, 72°면 1. */
+export function stretched(ny: number): number {
+  const t = Math.min(1, Math.max(0, (0.57 - ny) / 0.26));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * 사진을 읽는 자리를 등고선 방향으로 비키는 거리(m). 벽을 따라 내려가면 사진 자리가 거의 그대로라 색 띠가 아래로 길게 이어진다 →
+ * 벽 위 자리(u 옆 · v 아래)마다 다르게 비켜 띠를 끊는다.
+ */
+export function wander(u: number, v: number): number {
+  return (noise(u / 31 + 7, v / 19 + 3) - 0.5) * 22 + (noise(u / 9 + 41, v / 6 + 17) - 0.5) * 8 + (noise(u / 3 + 5, v / 2.2 + 71) - 0.5) * 3;
 }

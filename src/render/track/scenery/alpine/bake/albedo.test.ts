@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTint, evalCurve, fitCurve, fitShade, gradeRock, hazeByHeight, luminance, mergeYears, paintForest, photoShade, shadeMask, sunScore, unlight, type ShadeFit } from './albedo';
+import { cleanTint, evalCurve, fitCurve, fitShade, gradeAlp, gradeRock, hazeByHeight, luminance, mergeYears, paintForest, photoShade, shadeMask, sunScore, unlight, type ShadeFit } from './albedo';
 import { shadowLine, sunlit } from './light';
 import { makeRaster, sample, type Raster } from './raster';
 
@@ -179,6 +179,21 @@ describe('gradeRock(바위를 실제 석회암 밝기로)', () => {
       expect(l).toBeGreaterThan(last);
       last = l;
     }
+  });
+});
+
+describe('gradeAlp(가파른 비탈의 풀)', () => {
+  it('평평한 풀밭은 그대로, 가파를수록 어둡고 누르스름해진다', () => {
+    const flat = [0.1, 0.16, 0.05];
+    gradeAlp(flat, 1);
+    expect(flat).toEqual([0.1, 0.16, 0.05]);
+    const wall = [0.1, 0.16, 0.05];
+    gradeAlp(wall, 0.5);
+    expect(luminance(wall[0]!, wall[1]!, wall[2]!)).toBeLessThan(0.1);
+    expect(wall[0]! / wall[1]!).toBeGreaterThan(0.75);
+    const stone = [0.2, 0.2, 0.19];
+    gradeAlp(stone, 0.5);
+    expect(stone).toEqual([0.2, 0.2, 0.19]);
   });
 });
 
