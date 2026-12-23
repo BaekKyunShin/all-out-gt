@@ -40,7 +40,12 @@ function bench(ready?: () => boolean) {
   };
   return { stage, scene, sat, run, draws, tagged };
 }
-const slot = (n: number, i: number): GridSlot => roomGrid(n, 0, def.startS, track.length).humans[i]!;
+const slot = (n: number, i: number, startS = def.startS): GridSlot => roomGrid(n, 0, startS, track.length).humans[i]!;
+/** 그 사람이 나간 방. */
+const without = (r: RoomView, id: number): RoomView => {
+  const seats = r.seats.filter((s) => s.id !== id);
+  return { ...r, seats, hostId: seats[0]!.id, grid: r.grid.filter((g) => g !== id) };
+};
 
 describe('화면마다 방의 장면', () => {
   it('대기실과 방의 레이스 설정은 모두 함께, 차고는 내 차만, 구도가 없는 화면은 그대로', () => {
@@ -148,6 +153,88 @@ describe('방의 장면', () => {
       seen = sat.length;
     });
     expect(sat.at(-1)).toEqual(slot(2, 1));
+  });
+
+  it('차고에 있는 동안 사람이 드나들어 내 자리가 바뀌어도 앉은 자리 그대로다. 대기실로 돌아오는 어두운 사이에 옮긴다', async () => {
+    const { scene, stage, sat, run } = bench();
+    scene.setRoom(room(5), 5);
+    scene.show('room');
+    await run(1.5);
+    scene.show('garage');
+    // 어두워지기 전에 바뀌어도, 다 바뀐 뒤에 바뀌어도
+    scene.setRoom(without(room(5), 4), 5);
+    await run(1);
+    const less = without(without(room(5), 4), 1);
+    scene.setRoom(less, 5);
+    await run(0.5);
+    expect(sat).toEqual([slot(5, 4)]);
+    // 차를 바꾸면 그 자리에 다시 앉는다
+    scene.resit();
+    await run(0.1);
+    expect(sat).toEqual([slot(5, 4), slot(5, 4)]);
+    expect([stage.screen, scene.shade]).toEqual(['garage', 0]);
+    scene.show('room');
+    let seen = sat.length;
+    await run(1.5, () => {
+      if (sat.length > seen) expect(scene.shade).toBe(1);
+      seen = sat.length;
+    });
+    expect(sat.slice(2)).toEqual([slot(3, 2)]);
+    expect(stage.screen).toBe('room');
+  });
+
+  it('차고에 있는 동안 트랙이 바뀌거나 판이 시작되면 옛 자리를 잊는다', async () => {
+    const { scene, sat, run } = bench();
+    scene.setRoom(room(3), 3);
+    scene.show('room');
+    await run(1.5);
+    scene.show('garage');
+    await run(1);
+    scene.setRoom(without(room(3), 1), 3);
+    scene.setPlace({ track, startS: def.startS + 100 });
+    await run(0.1);
+    expect(sat.at(-1), '새 트랙의 지금 자리').toEqual(slot(2, 1, def.startS + 100));
+    scene.leaveNow();
+    const before = sat.length;
+    scene.setRoom(room(3), 3);
+    scene.show('room');
+    await run(1.5);
+    expect(sat.slice(before)).toEqual([slot(3, 2, def.startS + 100)]);
+  });
+
+  it('차고에서 방을 나갔다가 다른 방의 차고에 가도 옛 자리로 끌려가지 않는다', async () => {
+    const { scene, sat, run } = bench();
+    scene.setRoom(room(5), 5);
+    scene.show('room');
+    await run(1.5);
+    scene.show('garage');
+    await run(1);
+    scene.setRoom(null, 0);
+    scene.show('main');
+    await run(1);
+    const before = sat.length;
+    scene.setRoom(room(2), 1);
+    scene.show('garage');
+    await run(1);
+    scene.resit();
+    await run(0.1);
+    expect(sat.slice(before), '대기실을 보기 전에는 혼자 하는 자리다').toEqual([]);
+    scene.show('room');
+    await run(1.5);
+    expect(sat.slice(before)).toEqual([slot(2, 0)]);
+  });
+
+  it('판 도중에 방에서 빠졌으면 다음 방의 대기실은 처음처럼 서서히 어두워진다', async () => {
+    const { scene, run } = bench();
+    scene.setRoom(room(3), 1);
+    scene.show('room');
+    await run(1.5);
+    scene.leaveNow();
+    scene.setRoom(null, 0);
+    scene.show('friends');
+    scene.setRoom(room(2), 1);
+    scene.show('room');
+    await run(1 / 60, () => expect(scene.shade).toBeLessThan(0.1));
   });
 
   it('resit: 차를 바꿔 자리를 벗어난 내 차를 어둡게 하지 않고 다시 앉힌다', async () => {

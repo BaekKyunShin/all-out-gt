@@ -619,7 +619,7 @@ export class Game {
     if (this.rivals) this.rivals.setTrack(this.track, this.line);
     else this.rivals = new Rivals(this.scene, this.track, this.line, lodPolicy(this.quality.level), (m) => this.warm(m));
     this.startLine = startLineOf(this.track, def.startS);
-    this.lobby?.cars.setPlace({ track: this.track, startS: def.startS });
+    this.lobby?.setPlace({ track: this.track, startS: def.startS });
     if (def.scenery) {
       this.gantryLights = buildGantryLights(gantryFrame(this.track, def.startS));
       this.scene.add(this.gantryLights.group);
@@ -1698,7 +1698,7 @@ export class Game {
     });
     this.lobbyVeil = new SceneVeil(this.renderer.domElement);
     this.lobbyVeil.set(0);
-    lobby.cars.setPlace({ track: this.track, startS: this.def.startS });
+    lobby.setPlace({ track: this.track, startS: this.def.startS });
     lobby.cars.setReducedMotion(this.still.matches);
     lobby.apply(this.conditions);
     this.scene.add(lobby.cars.root);

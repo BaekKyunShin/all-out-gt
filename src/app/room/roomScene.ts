@@ -43,7 +43,11 @@ export class RoomScene {
   private seated = false;
   /** 판이 시작돼 장면을 놓았다: 다시 보일 때는 달리던 장면에서 곧바로 오는 길이다. */
   private away = false;
+  /** 내 차가 앉은 자리. held = 대기실이 아닌 화면(차고)이라, 사람이 드나들어 방의 자리가 바뀌어도 여기를 지킨다. */
   private seat: GridSlot | null = null;
+  private held = false;
+  /** 자리를 벗어났다(resit): 앉은 자리에 다시 앉힌다. */
+  private up = false;
   private party: RoomCars['party'] = [];
   private humans = 0;
 
@@ -74,6 +78,7 @@ export class RoomScene {
   /** 방이 바뀌었다. null = 방을 나갔다(left = 장면을 다 치운 가장 어두운 순간에 할 일: 혼자 하는 그리드로 되돌리기). */
   setRoom(room: RoomView | null, me: number, left?: () => void): void {
     this.inRoom = room !== null;
+    if (!room) this.away = false; // 판 도중에 빠졌으면 다음 방은 메뉴에서 들어간다
     this.humans = room?.seats.length ?? this.humans;
     if (room) {
       this.left = undefined;
@@ -99,6 +104,7 @@ export class RoomScene {
       if (was === 'together') return true;
       this.cars.open(() => {
         this.seated = true;
+        this.held = false;
         stage.setScreen('room', true);
       }, this.deps.ready, this.away || covered);
       this.away = false;
@@ -117,6 +123,7 @@ export class RoomScene {
     this.closing = true;
     this.cars.close(() => {
       this.closing = false;
+      this.held = this.inRoom;
       // 그사이 다시 들어갔으면 새 방을 지우지 않는다
       if (!this.inRoom) {
         this.cars.setRoom(null, 0);
@@ -126,6 +133,12 @@ export class RoomScene {
       }
       this.deps.stage.setScreen(this.lands, true);
     });
+  }
+
+  /** 트랙이 바뀌었다: 옛 트랙의 자리를 잊는다. */
+  setPlace(place: Parameters<RoomCars['setPlace']>[0]): void {
+    this.seat = null;
+    this.cars.setPlace(place);
   }
 
   apply(conditions: Conditions): void {
@@ -140,9 +153,12 @@ export class RoomScene {
   frame(dt: number, mine: MyCar): void {
     this.cars.update(dt, mine);
     if (!this.seated) return;
-    const { seat, party } = this.cars;
-    const moved = seat !== null && (seat.s !== this.seat?.s || seat.lateral !== this.seat.lateral);
-    if (moved) this.deps.sit((this.seat = seat));
+    const { party } = this.cars, was = this.seat, seat = (this.held && was) || this.cars.seat;
+    const moved = seat !== null && (this.up || seat.s !== was?.s || seat.lateral !== was.lateral);
+    if (moved) {
+      this.up = false;
+      this.deps.sit((this.seat = seat));
+    }
     if (!seat || (!moved && party === this.party)) return;
     this.party = party;
     const { ahead } = this.cars.cars.find((c) => c.spot.mine)!.spot;
@@ -179,7 +195,7 @@ export class RoomScene {
 
   /** 내 차가 자리를 벗어났다(차를 바꾸면 Game이 혼자 하는 그리드에 다시 세운다): 다음 프레임에 다시 앉힌다. */
   resit(): void {
-    this.seat = null;
+    this.up = true;
   }
 
   /** 판이 시작됐다: 기다리지 않고 바로 치운다. */
@@ -187,6 +203,7 @@ export class RoomScene {
     this.away = this.inRoom;
     this.view = null;
     this.seat = null;
+    this.held = this.up = false;
     this.party = [];
     this.cars.closeNow();
     this.seated = false;

@@ -113,6 +113,27 @@ describe('대기실의 구도', () => {
     expect(width(3, 0)).toBeGreaterThan(0.15);
   });
 
+  it('사용자가 사진으로 고른 구도 그대로다: 비켜선 각 · 높이 · 렌즈(4:3의 세로 화각)', () => {
+    const shot = (h: number, a = 0): number[] => {
+      const cars = party(h, a), eye = solve(cars, [1920, 1080]), mid = (of: (c: PartyCar) => number): number => (Math.min(...cars.map(of)) + Math.max(...cars.map(of))) / 2;
+      const azimuth = -Math.atan2(eye.left - mid((c) => c.left), eye.ahead - mid((c) => c.ahead)) / DEG;
+      const lens = (2 * Math.atan((Math.tan((eye.fov * DEG) / 2) * (16 / 9)) / (4 / 3))) / DEG;
+      return [azimuth, eye.up, lens].map((v) => Number(v.toFixed(2)));
+    };
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((h) => shot(h))).toEqual([
+      [36, 1.25, 36], [25, 1.25, 42], [22, 1.25, 42],
+      [20, 1.25, 47.73], // 출발 갠트리에 닿아 42에서 넓힌 값
+      [16, 1.9, 50], [16, 2.6, 50], [20, 3.6, 50], [20, 3.6, 50],
+    ]);
+    const withAi: [humans: number, ai: number, shot: number[]][] = [
+      [1, 1, [23, 1.25, 50]], [1, 3, [17, 1.9, 50]], [1, 7, [12, 1.9, 50]],
+      [2, 1, [23, 1.25, 50]], [2, 2, [20, 2.2, 50]], [2, 6, [12, 2.2, 50]],
+      [3, 1, [12, 2.4, 50]], [3, 5, [12, 3, 50]], [4, 1, [12, 2.4, 50]], [4, 4, [12, 2.85, 50]],
+      [5, 1, [12, 2.7, 50]], [5, 3, [12, 2.7, 50]], [6, 1, [12, 2.7, 50]], [6, 2, [12, 2.7, 50]], [7, 1, [20, 3.6, 50]],
+    ];
+    for (const [h, a, want] of withAi) expect(shot(h, a), `사람 ${h} · AI ${a}`).toEqual(want);
+  });
+
   it('카메라는 되도록 낮게: 넷까지 차 높이, 다섯부터 사용자가 고른 높이(1.9 · 2.6 · 3.6m)', () => {
     const up = (h: number, a = 0): number => solve(party(h, a), [1920, 1080]).up;
     for (const [h] of ONE_ROW) expect(up(h), `${h}명`).toBeLessThan(1.4);
