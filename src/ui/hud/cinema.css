@@ -420,12 +420,9 @@
 .cine-confetti {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   perspective: 600px;
-}
-
-.cine-confetti.is-out {
-  opacity: 0;
-  transition: opacity 0.4s;
+  pointer-events: none !important; /* global.css의 `#ui-root > *`보다 우선한다(.cine과 같다) */
 }
 
 .cine-confetti__piece {

@@ -174,18 +174,18 @@
 .hud-clock {
   display: flex;
   align-items: center;
-  gap: calc(12 * var(--u));
-  height: calc(56 * var(--u));
-  padding: 0 calc(22 * var(--u));
+  gap: calc(14 * var(--u));
+  height: calc(70 * var(--u));
+  padding: 0 calc(26 * var(--u));
 }
 
 .hud-clock__k {
-  font-size: var(--fs-20);
+  font-size: max(18px, calc(24 * var(--u)));
   color: rgba(var(--paper-rgb), 0.8);
 }
 
 .hud-clock__n {
-  font-size: calc(38 * var(--u));
+  font-size: calc(48 * var(--u));
   /* 숫자의 눈높이를 한글에 맞춘다 */
   translate: 0 calc(-1 * var(--u));
 }

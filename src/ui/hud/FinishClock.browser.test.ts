@@ -194,16 +194,25 @@ describe('결승 순간', () => {
     expect(q('.cine-cap__line').children).toHaveLength(0);
   });
 
-  it('색종이는 글자 뒤로 떨어지고, 결과표가 뜰 때 걷힌다. 검은 화면은 글자까지 덮는다', async () => {
-    const z = (sel: string): number => Number(getComputedStyle(q(sel)).zIndex) || 0;
-    c.showRoomFinish(finishCard(sure)!);
-    expect(z('.cine-cap')).toBeGreaterThan(z('.cine-confetti'));
-    expect(z('.cine__fade')).toBeGreaterThan(z('.cine-cap'));
-    c.hideFinish();
-    expect(q('.cine-confetti').classList.contains('is-out')).toBe(true);
+  it('색종이는 자막과 결과표 뒤로 떨어져, 결과표가 떠도 끊기지 않는다. 검은 화면은 글자까지 덮는다', () => {
     c.clear();
-    expect(q('.cine-confetti').classList.contains('is-out')).toBe(false);
+    host.replaceChildren();
+    const hud = new Hud(host);
+    c = new CinemaOverlay(host);
+    c.showRoomFinish(finishCard(sure)!);
+    const n = pieces();
+    expect(n).toBeGreaterThan(0);
+    // 같은 자리의 층은 뒤에 붙은 것이 위다
+    expect([...host.children].map((el) => el.classList[0])).toEqual(['cine-confetti', 'hud', 'cine']);
+    expect(getComputedStyle(q('.cine-confetti')).zIndex).toBe('auto');
+    expect(getComputedStyle(q('.cine-confetti')).pointerEvents).toBe('none');
+    expect(Number(getComputedStyle(q('.cine__fade')).zIndex)).toBeGreaterThan(Number(getComputedStyle(q('.cine-cap')).zIndex));
+    c.hideFinish();
+    expect(pieces()).toBe(n);
+    expect(getComputedStyle(q('.cine-confetti')).opacity).toBe('1');
+    c.clear();
     expect(pieces()).toBe(0);
+    hud.dispose();
   });
 
   it('다음 판은 처음부터 다시 그리고, 혼자 하는 레이스의 자막에는 아무것도 남지 않는다', async () => {
@@ -218,7 +227,5 @@ describe('결승 순간', () => {
     c.showFinish(1, 8, '4:32.118');
     expect(q('.cine-cap').className).not.toContain('is-room');
     expect(q('.cine-cap').textContent).toBe('FINISH1위/8WINNER4:32.118');
-    c.hideFinish();
-    expect(q('.cine-confetti').classList.contains('is-out')).toBe(false);
   });
 });

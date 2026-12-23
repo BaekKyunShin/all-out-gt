@@ -67,6 +67,18 @@ describe('연출 층(레터박스·타이틀·검은 화면)', () => {
     expect(cap.classList.contains('is-on')).toBe(false);
   });
 
+  it.skipIf(matchMedia('(prefers-reduced-motion: reduce)').matches)('1위의 색종이는 처음에 쏟아진 뒤 결과표가 뜰 때(2.6초)까지 위에서 이어지고, 8초 안에 끝난다', () => {
+    const c = new CinemaOverlay(host);
+    c.celebrate(1);
+    const times = [...host.querySelectorAll('.cine-confetti__piece')].map((p) => p.getAnimations()[0]!.effect!.getComputedTiming());
+    const starts = times.map((t) => t.delay as number), ends = times.map((t) => t.endTime as number);
+    expect(starts.filter((ms) => ms < 700).length).toBeGreaterThan(60);
+    for (const from of [700, 1300, 1900]) expect(starts.filter((ms) => ms >= from && ms < from + 700).length).toBeGreaterThan(15);
+    expect(Math.max(...starts)).toBeLessThanOrEqual(2600);
+    expect(Math.max(...ends)).toBeLessThan(8000);
+    c.clear();
+  });
+
   it('결승 자막의 최고 랩 라벨은 한글, 순위 낱말은 영어 그대로', () => {
     const c = new CinemaOverlay(host);
     c.showFinish(2, 8, '4:32.118', '1:28.402');
