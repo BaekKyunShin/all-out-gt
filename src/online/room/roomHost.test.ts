@@ -269,7 +269,7 @@ describe('들어오기', () => {
   });
 
   it('저장된 방의 꼴이 다르면(배포로 바뀜) 없는 방이다', () => {
-    const r = rig({ room: { core: { ...roomOf([1]).core, v: 0 as 1 }, conns: [conn(1)] } });
+    const r = rig({ room: { core: { ...roomOf([1]).core, v: 1 as 2 }, conns: [conn(1)] } });
     expect(r.sock(1).code).toBe(CLOSE.retry);
     expect(r.enter(2).code).toBe(CLOSE.missing);
     r.enter(3, { use: 'create' });
@@ -293,7 +293,7 @@ describe('들어오기', () => {
     r.drop(1);
     r.pass(EMPTY_MS);
     expect(r.open()).toBe(false);
-    const old = { ...roomOf([1]).core, v: 0 as 1 };
+    const old = { ...roomOf([1]).core, v: 1 as 2 };
     expect(rig({ room: { core: old, conns: [] } }).open()).toBe(false);
   });
 });
@@ -327,7 +327,7 @@ describe('하루 예산', () => {
     expect(by(BUDGET.noRooms, { room: roomOf([1, 2]) }).enter(3, { use: 'create' }).code).toBeNull();
     expect(by(BUDGET.noRooms).enter(3).code).toBe(CLOSE.missing);
     // 꼴이 달라진 방은 없는 방이라, 그 코드로 새로 짓는 것도 새 방이다
-    const old = { ...roomOf([1]).core, v: 0 as 1 };
+    const old = { ...roomOf([1]).core, v: 1 as 2 };
     expect(by(BUDGET.noRooms, { room: { core: old, conns: [] } }).enter(3, { use: 'create' }).code).toBe(CLOSE.budget);
   });
 

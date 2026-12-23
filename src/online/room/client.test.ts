@@ -5,16 +5,16 @@ import { RoomClient } from './client';
 import type { RoomNews, RoomState } from './client';
 import { FakeClock, FakeSocket, settle } from './clientTestKit';
 import { readHello } from './hello';
-import { encodeLedger, type LedgerLine } from './ledger';
-import { encodePoses, relayFrame } from './poseCodec';
-import type { PoseSample } from './poseCodec';
-import { CLOSE } from './protocol';
+import { CLOSE, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, RaceView, RoomConfig, RoomView, RunnerView, SeatView } from './protocol';
+import { LINE } from './sheet';
+import type { Batch, Book, News } from './sheet';
+import { encodeBook, encodeNews, openBatch, openBook } from './sheetCodec';
 
 /** 방 클라이언트: 가짜 소켓 · 가짜 시계로 끊김과 다시 잇기를 본다(진짜 시간은 기다리지 않는다). */
 
 /** 등급 제한이 있는 방: 소식마다 새 목록이 오므로, 참조로 견주면 설정이 언제나 바뀐 것처럼 보인다. */
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: ['A', 'B'] };
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: ['A', 'B'], bump: true };
 const CAR = { carId: 'car-a', paint: null, carClass: 'S' };
 const CAR_B = { carId: 'car-b', paint: 0x2366c4, carClass: 'A' };
 const ME = 7, HOST = 3;
@@ -33,10 +33,11 @@ const raceOf = (mine: Partial<RunnerView> | null = {}, goAt = GO): RaceView =>
   ({ goAt, seed: 9, ai: [], aiClass: 'S', deadlineMs: null, runners: [runner(HOST), ...(mine ? [runner(ME, mine)] : [])] });
 const racing = (mine: Partial<RunnerView> | null = {}, goAt = GO): RoomView => lobby({ phase: 'race', raceNo: 1, race: raceOf(mine, goAt) });
 
-const sampleAt = (tick: number): PoseSample => ({
-  tick, distance: tick / 4, flags: 0,
-  frame: { x: 1, y: 0, z: 2, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: 30, brake: false, reverse: false },
-});
+/** 장부에 이어진 조각. cov로 서로 가린다. */
+const newsOf = (cov: number, r = 0): News => ({ runner: r, at: cov + 5, from: 0, cov, assists: 0, mark: null, late: false, lines: [{ tick: 0, kind: LINE.keys, value: 4 }] });
+const bookOf = (seq: number, gathering = false): Book =>
+  ({ seq, at: 50, gathering, sheets: [0, 1].map(() => ({ cov: 40, assists: 0, lines: [], spans: [] })) });
+const BATCH: Batch = { from: 0, cov: 12, assists: 2, mark: { tick: 12, hash: 0x1234abcd }, lines: [{ tick: 3, kind: LINE.keys, value: 4 }] };
 
 type Enter = ApiResult<RoomEntryAnswer>;
 const OFFLINE: Enter = { ok: false, error: 'offline' };
@@ -130,7 +131,7 @@ describe('들어가기', () => {
     expect(b.sockets).toHaveLength(1);
     expect(`${b.socket.url.host}${b.socket.url.pathname}`).toBe('room.test/ws');
     expect(params(b.socket)).toEqual({ ticket: 'ticket-1' });
-    expect(helloOf(b.socket)).toStrictEqual({ v: 1, build: '3.1', car: CAR, config: CONFIG, win: '0.5', again: false });
+    expect(helloOf(b.socket)).toStrictEqual({ v: ROOM_PROTOCOL, build: '3.1', car: CAR, config: CONFIG, win: '0.5', again: false });
     expect(b.socket.binaryType).toBe('arraybuffer');
     expect(b.states).toHaveLength(0);
 
@@ -572,12 +573,13 @@ describe('다시 잇기', () => {
     expect(b.client.state().room).toBeNull();
     b.welcome();
     const { states, news } = b;
-    const seen = states.length;
+    const seen = states.length, sheets: (News | Book)[] = [];
+    b.client.onSheets((v) => sheets.push(v));
     old.say({ t: 'room', room: racing() });
     old.say({ t: 'chat', id: HOST, nick: 'p3', text: '늦은 말' });
-    old.bytes(relayFrame(0, encodePoses([sampleAt(1)])));
+    old.bytes(encodeNews(newsOf(1)));
     old.shut(CLOSE.replaced); // 새 소켓이 옛 소켓을 밀어냈다
-    expect([states.length, news.length]).toEqual([seen, 0]);
+    expect([states.length, news.length, sheets.length]).toEqual([seen, 0, 0]);
     expect(b.link).toStrictEqual({ at: 'on' });
     expect(fresh.closed).toBe(false);
   });
@@ -771,18 +773,17 @@ describe('화면이 읽는 것', () => {
       b.client.subscribe((s) => heard.push(s.link.at)),
       b.client.on(() => { throw new Error('화면 버그'); }),
       b.client.on((n) => heard.push(n.t)),
-      b.client.onPoses(() => { throw new Error('화면 버그'); }),
-      b.client.onPoses((p) => heard.push(`poses-${p.runner}`)),
     ];
     await b.enter(racing());
+    offs.push(b.client.onSheets(() => { throw new Error('화면 버그'); }));
     b.socket.say({ t: 'no', why: 'alone' });
-    b.socket.bytes(relayFrame(0, encodePoses([sampleAt(1)])));
-    expect(heard).toEqual(['on', 'no', 'poses-0']);
+    b.socket.bytes(encodeNews(newsOf(12)));
+    expect(heard).toEqual(['on', 'no']);
     expect(errors).toHaveBeenCalledTimes(3);
     for (const off of offs) off();
     b.socket.say({ t: 'room', room: lobby() });
     b.socket.say({ t: 'no', why: 'alone' });
-    expect(heard).toHaveLength(3);
+    expect(heard).toHaveLength(2);
     expect(b.link).toStrictEqual({ at: 'on' });
   });
 
@@ -884,78 +885,126 @@ describe('보내기', () => {
     expect(b.socket.said).toEqual([REPORTS[1], { t: 'visible', on: false }]);
   });
 
-  it('자세는 내가 달리는 판이고 밀리지 않았을 때만 보낸다(결승한 뒤에도 — 차가 결승선에서 사라지지 않게)', async () => {
+  it('조작은 내가 달리는 판이고 밀리지 않았을 때만 보낸다(결승한 뒤에도 — 확정될 때까지는 아직 달리는 중일 수 있다)', async () => {
     const b = bench();
-    const bytes = encodePoses([sampleAt(1)]);
-    expect(b.client.sendPoses(bytes)).toBe(false);
+    expect(b.client.sendKeys(BATCH)).toBe(false);
     await b.enter();
-    expect(b.client.sendPoses(bytes)).toBe(false); // 대기실
+    expect(b.client.sendKeys(BATCH)).toBe(false); // 대기실
     b.socket.say({ t: 'room', room: racing() });
-    expect(b.client.sendPoses(bytes)).toBe(true);
-    expect(b.socket.sent.at(-1)).toBe(bytes);
+    expect(b.client.sendKeys(BATCH)).toBe(true);
+    expect(openBatch(b.socket.sent.at(-1) as Uint8Array)).toEqual(BATCH);
     b.socket.bufferedAmount = 512;
-    expect(b.client.sendPoses(bytes)).toBe(true);
+    expect(b.client.sendKeys(BATCH)).toBe(true);
     b.socket.bufferedAmount = 513;
-    expect(b.client.sendPoses(bytes)).toBe(false);
+    expect(b.client.sendKeys(BATCH)).toBe(false);
     expect(b.client.send({ t: 'lap', laps: 1, distance: 3300 })).toBe(true); // 보고는 밀려도 보낸다
+    b.client.sendBook(bookOf(7)); // 되찾기는 3초뿐이라 밀려도 보낸다
+    expect(openBook(b.socket.sent.at(-1) as Uint8Array)).toEqual(bookOf(7));
     b.socket.bufferedAmount = 0;
     for (const [room, goes] of [
       [racing({ ms: 151_234.5 }), true],
-      [racing({ out: true }), false], // 포기한 사람의 자세를 방은 도배로 센다
+      [racing({ out: true }), false], // 포기한 사람의 조작을 방은 도배로 센다
       [racing(null), false], // 대기실에 남은 사람
       [racing(), true],
       [lobby({ phase: 'results', race: raceOf(), results: [] }), false],
     ] as const) {
       b.socket.say({ t: 'room', room });
-      expect(b.client.sendPoses(bytes)).toBe(goes);
+      expect(b.client.sendKeys(BATCH)).toBe(goes);
     }
-  });
-
-  it('받은 자세는 누구의 것인지와 함께 풀어 알리고, 깨졌거나 이 판에 없는 순번이면 버린다', async () => {
-    const b = bench();
-    const got: [number, number[]][] = [];
-    b.client.onPoses(({ runner: r, samples }) => got.push([r, samples.map((s) => s.tick)]));
-    await b.enter(racing());
-    b.socket.bytes(relayFrame(0, encodePoses([sampleAt(8), sampleAt(16)])));
-    b.socket.bytes(relayFrame(1, encodePoses([sampleAt(24)])));
-    b.socket.bytes(relayFrame(2, encodePoses([sampleAt(24)])));
-    b.socket.bytes(new Uint8Array([0, 1, 1, 5]));
-    b.socket.bytes(new Uint8Array());
-    expect(got).toEqual([[0, [8, 16]], [1, [24]]]);
-    b.socket.say({ t: 'room', room: lobby() });
-    b.socket.bytes(relayFrame(0, encodePoses([sampleAt(32)])));
-    expect(got).toHaveLength(2);
+    b.socket.say({ t: 'room', room: racing() });
+    const { socket } = b, sent = socket.sent.length;
+    socket.shut();
+    expect(b.client.sendKeys(BATCH)).toBe(false);
+    b.client.sendBook(bookOf(7));
+    expect(socket.sent).toHaveLength(sent);
   });
 });
 
-describe('AI의 장부', () => {
-  const line = (tick: number, r = 0): LedgerLine => ({ tick, runner: r, ai: 0, x: 0.5, z: 0, yaw: 0, vx: 3, vz: 0, yawRate: 0 });
-
-  it('방이 알린 줄을 이 판이 끝날 때까지 들고 있다. 다시 이으면 처음부터 받은 것으로 바꾼다', async () => {
+describe('조작 장부', () => {
+  /** 출발 소식을 받은 자리. got은 처음 듣는 쪽이 받은 것. */
+  async function started(mine: Partial<RunnerView> | null = {}) {
     const b = bench();
-    await b.enter(racing());
-    b.socket.bytes(encodeLedger(0, []));
-    const { turn } = b.client.aiLog;
-    b.socket.bytes(encodeLedger(0, [line(5)]));
-    b.socket.bytes(encodeLedger(1, [line(9), line(7, 1)]));
-    expect(b.client.aiLog).toEqual({ turn: turn + 1, lines: [line(5), line(9), line(7, 1)], refused: [] });
-    b.socket.bytes(encodeLedger(5, [line(20)])); // 앞을 놓쳤다
-    expect(b.client.aiLog.lines).toHaveLength(3);
-    await b.cut();
-    b.welcome(racing());
-    b.socket.bytes(encodeLedger(0, [line(5), line(9), line(7, 1), line(12)]));
-    expect(b.client.aiLog).toEqual({ turn: turn + 2, lines: [line(5), line(9), line(7, 1), line(12)], refused: [] });
+    await b.enter();
+    b.socket.say({ t: 'room', room: racing(mine) });
+    b.socket.say({ t: 'go', race: raceOf(mine), now: b.server });
+    const got: (News | Book)[] = [];
+    return { b, got, hear: () => b.client.onSheets((v) => got.push(v)), news: (...covs: number[]) => covs.forEach((c) => b.socket.bytes(encodeNews(newsOf(c)))) };
+  }
+
+  it('장면을 짓는 동안 온 소식은 모였다가 듣는 순간 온 차례대로 오고, 그 뒤로는 바로 온다', async () => {
+    const { b, got, hear, news } = await started();
+    news(12, 24);
+    b.socket.bytes(encodeBook(bookOf(2)));
+    news(36);
+    hear();
+    expect(got).toEqual([newsOf(12), newsOf(24), bookOf(2), newsOf(36)]);
+    news(48);
+    expect(got.at(-1)).toEqual(newsOf(48));
   });
 
-  it('새 판은 빈 장부로 시작한다', async () => {
-    const b = bench();
-    await b.enter(racing());
-    b.socket.bytes(encodeLedger(0, [line(5)]));
-    const { turn } = b.client.aiLog;
+  it('다시 이으면 듣던 쪽이 장부를 통째로 받는다', async () => {
+    const { b, got, hear } = await started();
+    hear();
+    await b.cut();
+    b.welcome(racing());
+    b.socket.bytes(encodeBook(bookOf(5)));
+    expect(got).toEqual([bookOf(5)]);
+  });
+
+  it('새 판이 시작되면 앞 판을 듣던 쪽에는 아무것도 가지 않고, 새 판의 것은 처음부터 모인다', async () => {
+    const { b, got, hear, news } = await started();
+    const off = hear();
     b.socket.say({ t: 'room', room: lobby() });
     b.socket.say({ t: 'go', race: raceOf({}, GO + 100_000), now: b.server });
-    expect(b.client.aiLog.lines).toEqual([]);
-    expect(b.client.aiLog.turn).toBeGreaterThan(turn);
+    news(12);
+    expect(got).toEqual([]);
+    const next: (News | Book)[] = [];
+    b.client.onSheets((v) => next.push(v));
+    off(); // 앞 판이 뒤늦게 치워져도 새 판은 듣는다
+    news(24);
+    expect(next).toEqual([newsOf(12), newsOf(24)]);
+  });
+
+  it('끊긴 사이에 시작된 판도 그렇다(놓친 출발은 환영으로 안다)', async () => {
+    const { b, got, hear } = await started();
+    hear();
+    await b.cut();
+    b.welcome({ ...racing({}, GO + 100_000), raceNo: 2 });
+    b.socket.bytes(encodeBook(bookOf(3)));
+    expect(got).toEqual([]);
+    const next: (News | Book)[] = [];
+    b.client.onSheets((v) => next.push(v));
+    expect(next).toEqual([bookOf(3)]);
+  });
+
+  it('새로 고친 사람은 달리던 판을 이어 달리지 않으니 모으지 않는다', async () => {
+    const b = bench();
+    await b.enter(racing());
+    b.socket.bytes(encodeBook(bookOf(9)));
+    const got: (News | Book)[] = [];
+    b.client.onSheets((v) => got.push(v));
+    expect(got).toEqual([]);
+  });
+
+  it('내가 달리지 않는 판의 소식과, 듣는 쪽이 끊은 뒤의 소식은 모으지 않는다', async () => {
+    const out = await started(null);
+    out.news(12, 24);
+    out.hear();
+    expect(out.got).toEqual([]);
+    const { got, hear, news } = await started();
+    hear()();
+    news(12);
+    hear();
+    expect(got).toEqual([]);
+  });
+
+  it('깨진 바이트는 버린다', async () => {
+    const { b, got, hear } = await started();
+    hear();
+    const whole = [encodeNews(newsOf(12)), encodeBook(bookOf(5))];
+    for (const bytes of [new Uint8Array(), new Uint8Array([9]), ...whole.flatMap((w) => [w.slice(0, -1), new Uint8Array([...w, 0])])]) b.socket.bytes(bytes);
+    expect([got, b.link]).toEqual([[], { at: 'on' }]);
+    expect(errors).not.toHaveBeenCalled();
   });
 });
 
