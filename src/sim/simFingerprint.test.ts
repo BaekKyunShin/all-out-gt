@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { digest, physicsParts } from './fingerprint';
 import { SIM_VERSION } from './version';
-import { regenRefusal, staleBaseline } from './versionGuard';
+import { diffParts, regenRefusal, staleBaseline } from './versionGuard';
 
 /**
  * 물리 입력 지문: 저장된 조작 기록이 같은 주행을 내는 데 쓰는 데이터 전부를 해시해 simFingerprint.json에 SIM_VERSION과 함께 둔다.
@@ -32,20 +32,13 @@ function fingerprint(): Fingerprint {
   return { sim: SIM_VERSION, hash: digest(parts), parts };
 }
 
-/** 저장된 지문과 달라진 부분(새로 생기거나 없어진 것 포함). */
-function changedParts(saved: Fingerprint | undefined, now: Fingerprint): string[] {
-  if (!saved) return Object.keys(now.parts);
-  const names = new Set([...Object.keys(saved.parts), ...Object.keys(now.parts)]);
-  return [...names].filter((k) => saved.parts[k] !== now.parts[k]).sort();
-}
-
 const saved: Fingerprint | undefined = existsSync(FILE) ? (JSON.parse(readFileSync(FILE, 'utf8')) as Fingerprint) : undefined;
 
 describe('물리 입력 지문(차 12종 보정값 · 노면 접지 · 보조 묶음 · 트랙 표본·시작 자리 · 물리 상수)', () => {
   if (UPDATE) {
     it('simFingerprint.json을 다시 쓴다 — 물리 입력이 바뀌었는데 SIM_VERSION이 그대로면 거절한다', () => {
       const now = fingerprint();
-      const refusal = regenRefusal({ savedSim: saved?.sim, sim: SIM_VERSION, changed: saved && saved.hash === now.hash ? [] : changedParts(saved, now) });
+      const refusal = regenRefusal({ savedSim: saved?.sim, sim: SIM_VERSION, ...diffParts(saved?.parts, now.parts) });
       if (refusal) throw new Error(refusal);
       writeFileSync(FILE, `${JSON.stringify(now, null, 2)}\n`);
     });
@@ -55,8 +48,8 @@ describe('물리 입력 지문(차 12종 보정값 · 노면 접지 · 보조 �
   it('저장된 지문과 같고, 같은 SIM_VERSION으로 만든 것이다(물리 입력이 바뀌면 SIM_VERSION을 올리고 다시 만든다)', () => {
     expect(saved, `src/sim/simFingerprint.json이 없다 — 만든다: ${REGEN}`).toBeDefined();
     const now = fingerprint();
-    const changed = saved!.hash === now.hash ? [] : changedParts(saved, now);
-    const problem = staleBaseline({ savedSim: saved!.sim, sim: SIM_VERSION, changed });
+    const problem = staleBaseline({ savedSim: saved!.sim, sim: SIM_VERSION, ...diffParts(saved!.parts, now.parts) });
     if (problem) throw new Error(problem);
+    expect(saved!.hash).toBe(now.hash);
   });
 });
