@@ -84,7 +84,11 @@ const f = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '-');
 const FREE = flag('free');
 const results = [];
 /** 페이지 안 약속이 끝나지 않으면(GPU 멈춤 등) 실패로 친다. */
-const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`시간 초과: ${what}`)), ms))]);
+const within = (p, ms, what) => {
+  let timer;
+  // 남은 타이머가 다 잰 뒤에도 프로세스를 2분 붙잡지 않게 푼다.
+  return Promise.race([p, new Promise((_, no) => (timer = setTimeout(() => no(new Error(`시간 초과: ${what}`)), ms)))]).finally(() => clearTimeout(timer));
+};
 
 async function measure(sceneKey, quality) {
   const scene = SCENES[sceneKey];
