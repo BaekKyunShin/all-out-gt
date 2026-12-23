@@ -10,6 +10,7 @@ import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
 import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
 import { farGeometries, Mountains, placed, type FarLight } from './mountains';
+import { Rocks } from './rocks';
 
 export interface AlpineScenery {
   group: Group;
@@ -58,6 +59,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
   const mountains = new Mountains(renderer);
   const ground = new Ground(renderer);
   const forest = new Forest(renderer, quality.sceneryDensity);
+  const rocks = new Rocks(ground.uniforms);
   // 낮음은 풀을 세우지 않고(땅의 결만), 중간은 반.
   const grass = quality.level === 'low' ? undefined : new Grass(ground.uniforms, quality.level === 'medium' ? 0.5 : 1);
   const geometries: BufferGeometry[] = [];
@@ -101,6 +103,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       }
     }
     group.add(forest.group);
+    if (rocks.mesh) group.add(rocks.mesh);
     if (grass) {
       grass.plant(renderer, field, shoulder, track);
       group.add(grass.mesh);
@@ -127,6 +130,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       mountains.dispose();
       ground.dispose();
       forest.dispose();
+      rocks.dispose();
       grass?.dispose();
     },
   };
@@ -141,6 +145,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       mountains.load(first),
       ground.load(() => conditions?.time ?? 'day'),
       forest.load(),
+      rocks.load(),
       grass?.load(),
     ]);
     if (dead) return;

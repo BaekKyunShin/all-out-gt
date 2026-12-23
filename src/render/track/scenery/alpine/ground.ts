@@ -27,7 +27,7 @@ import { AtlasPool } from './atlasPool';
 import { ALPS_META, alpsUrl, type AlpsMesh } from './meta';
 
 /** 결 텍스처의 층(scripts/assets/alps/detail.mjs의 차례). */
-const DETAIL = { grass: 0, field: 1, forest: 2, rock: 3 } as const;
+export const DETAIL = { grass: 0, field: 1, forest: 2, rock: 3 } as const;
 const DETAIL_SIZE = 512;
 const SUN_CHANNEL: Record<TimeOfDay, number> = { day: 0, sunset: 1, night: 2 };
 

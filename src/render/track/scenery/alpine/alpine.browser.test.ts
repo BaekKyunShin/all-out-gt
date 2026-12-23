@@ -1,4 +1,4 @@
-import { AmbientLight, DirectionalLight, FogExp2, FloatType, Mesh, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, WebGLRenderer, WebGLRenderTarget, type Vector4 } from 'three';
+import { AmbientLight, Box3, DirectionalLight, FogExp2, FloatType, Matrix4, Mesh, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, WebGLRenderer, WebGLRenderTarget, type BatchedMesh, type Vector4 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveConditions, type TimeOfDay, type Weather } from '../../../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
@@ -101,6 +101,26 @@ describe('알프스 땅과 산', () => {
     let changed = 0;
     for (let k = 0; k < W * H; k++) if (Math.abs(shown[k * 4 + 1]! - hidden[k * 4 + 1]!) > 0.01) changed++;
     expect(changed).toBeGreaterThan(60);
+    expect(errors).toEqual([]);
+  });
+
+  it('바위: 한 묶음으로 서고, 어느 바위도 길과 벽에 닿지 않으며 절반쯤 땅에 묻힌다', () => {
+    const rocks = alps.group.getObjectByName('rocks') as BatchedMesh;
+    expect(rocks.instanceCount).toBeGreaterThan(300);
+    const m = new Matrix4();
+    const box = new Box3();
+    const q = createTrackQuery();
+    for (let id = 0; id < rocks.instanceCount; id++) {
+      rocks.getMatrixAt(id, m);
+      rocks.getBoundingBoxAt(rocks.getGeometryIdAt(id), box)!.applyMatrix4(m);
+      const [x, z] = [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2];
+      const reach = Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+      let near = Infinity;
+      for (let k = 0; k < track.count; k += 4) near = Math.min(near, (track.px[k]! - x) ** 2 + (track.pz[k]! - z) ** 2);
+      if (near > 60 ** 2) continue;
+      track.query(x, m.elements[13]!, z, q);
+      expect(Math.abs(q.lateral) - reach).toBeGreaterThan(track.halfWidth[q.index]! + 1);
+    }
     expect(errors).toEqual([]);
   });
 
