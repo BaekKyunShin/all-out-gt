@@ -17,11 +17,12 @@ import { hearChat, type ChatLine } from '../../ui/online/roomChat';
 export type { RoomLinkView } from '../../ui/online/menuRoom';
 
 /** 브라우저에서 받아 쓰는 것(시험은 가짜로 바꾼다). */
-export type RoomIo = Pick<RoomClientDeps, 'open' | 'now' | 'later' | 'random'>;
+export type RoomIo = Pick<RoomClientDeps, 'open' | 'now' | 'wall' | 'later' | 'random'>;
 
 const BROWSER: RoomIo = {
   open: (url) => new WebSocket(url),
   now: () => performance.now(),
+  wall: () => Date.now(),
   later(fn, ms) {
     const timer = setTimeout(fn, ms);
     return () => clearTimeout(timer);
@@ -80,12 +81,18 @@ export class RoomLink implements MenuRoom {
   }
 
   retry(): void {
-    if (!this.current) return;
+    if (!this.current || this.netBack()) return;
     const { link, code } = this.current;
-    if (this.room && (link.at === 'again' || (link.at === 'off' && link.why === 'offline'))) {
-      this.room.retryNow();
-      this.tellCar(); // 그친 뒤에 바꾼 차는 아직 맡기지 못했다
-    } else if (link.at === 'off') this.start(code === null ? { create: true } : { code });
+    if (link.at === 'off') this.start(code === null ? { create: true } : { code });
+  }
+
+  /** 인터넷이 돌아왔다: 끊겨 있으면 바로 잇고 true. 다른 까닭으로 끝난 방에는 사람이 눌러야 들어간다(retry). */
+  netBack(): boolean {
+    const link = this.current?.link;
+    if (!this.room || !link || !(link.at === 'again' || (link.at === 'off' && link.why === 'offline'))) return false;
+    this.room.retryNow();
+    this.tellCar(); // 그친 뒤에 바꾼 차는 아직 맡기지 못했다
+    return true;
   }
 
   leave(): void {

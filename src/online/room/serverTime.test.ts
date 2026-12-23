@@ -190,3 +190,92 @@ describe('바뀐 값을 따라가기', () => {
     expect(b.off).toBeCloseTo(0, 0);
   });
 });
+
+/** 벽시계(Date.now)도 있는 PC. */
+describe('잠들었다 깬 노트북', () => {
+  function laptop() {
+    let local = 5000, server = T0, wall = T0 - 3_600_000, wakes = 0;
+    const time = new ServerTime(() => local, () => wall, () => wakes++);
+    const pass = (ms: number): void => { local += ms; server += ms; wall += ms; };
+    const b = {
+      time, pass,
+      /** 묻는다. 답을 받을 때 돌려준 함수를 부른다. */
+      ask(there: number): (back?: number) => void {
+        const c = local;
+        pass(there);
+        const s = server;
+        return (back = there) => { pass(back); time.take(c, s); };
+      },
+      sleep(ms: number): void { server += ms; wall += ms; },
+      /** 벽시계만 바뀐다(OS가 시각을 맞춤 · 사람이 고침). */
+      set(ms: number): void { wall += ms; },
+      get off() { return time.now() - server; },
+      get wakes() { return wakes; },
+    };
+    b.ask(10)();
+    time.goAt = server + 100;
+    pass(200);
+    expect(b.off).toBe(0);
+    return b;
+  }
+
+  it('깬 뒤 다시 잴 때까지 시각이 서 있다: 옛 차이로 이어 가면 잔 만큼 이른 시각이다. 재고 나면 한 번에 맞는다', () => {
+    for (const slept of [600, 14_600, 3_600_000]) {
+      const b = laptop(), before = b.time.now();
+      b.sleep(slept);
+      expect(b.time.now()).toBe(before);
+      expect([b.time.held, b.wakes]).toEqual([true, 1]);
+      b.pass(3000);
+      expect(b.time.now()).toBe(before);
+      b.ask(150)();
+      expect(b.off).toBe(0);
+      expect([b.time.held, b.wakes]).toEqual([false, 1]);
+      b.pass(1000);
+      expect(b.off).toBe(0);
+    }
+  });
+
+  it('자기 전에 물은 답은 쓰지 않는다: 자는 동안이 왕복에서 빠져 정확한 줄 알게 된다', () => {
+    const b = laptop(), before = b.time.now(), answer = b.ask(10);
+    b.sleep(14_600);
+    answer(); // 시각을 읽기 전에 답부터 들린다
+    expect(b.time.now()).toBe(before + 0);
+    expect(b.time.held).toBe(true);
+    b.ask(10)();
+    expect(b.off).toBe(0);
+  });
+
+  it('OS가 벽시계를 고친 것이면 잔 것이 아니다: 앞으로 고쳤으면 다시 잴 때까지 잠깐 서고, 뒤로 고쳤으면 그대로다', () => {
+    const b = laptop();
+    b.set(5000);
+    void b.off;
+    b.pass(40);
+    expect(b.off).toBe(-40);
+    b.ask(10)();
+    expect(b.off).toBe(0);
+    b.set(-60_000);
+    expect(b.off).toBe(0);
+    expect(b.wakes).toBe(1);
+  });
+
+  it('벽시계가 조금씩 벌어지는 것은 잔 것이 아니다', () => {
+    const b = laptop();
+    for (let k = 0; k < 20; k++) {
+      b.set(400);
+      b.pass(1000);
+      expect(b.off).toBe(0);
+    }
+    expect(b.wakes).toBe(0);
+  });
+
+  it('시각을 아직 모를 때 잠들어도 -Infinity이고, 깬 뒤에 물은 답부터 쓴다', () => {
+    let local = 0, wall = 0;
+    const time = new ServerTime(() => local, () => wall);
+    expect(time.now()).toBe(-Infinity);
+    wall += 9000;
+    expect(time.now()).toBe(-Infinity);
+    local += 20;
+    time.take(0, T0);
+    expect(time.now()).toBe(T0 + 10);
+  });
+});

@@ -13,40 +13,66 @@ const SLEW = 0.005;
  * 천천히 따라가면 판이 끝날 때까지 틀린 시각으로 달리므로 달리는 중에도 바로 맞춘다.
  */
 const MOVED_MS = 1000;
+/** 벽시계가 내 시계보다 한 번에 이만큼 더 갔으면 잠들었다 깬 것으로 본다. 달리는 동안에는 프레임마다 읽으므로 두 시계의 빠르기가 달라 벌어진 몫은 여기에 닿지 않는다. */
+const SLEPT_MS = 500;
 
 export class ServerTime {
   /** 달리는 판의 출발 신호(서버 시각, 판이 없으면 null). 이때부터는 바뀐 값을 천천히만 따라간다 — 화면 속 차가 튀지 않게. */
   goAt: number | null = null;
   private readonly clock: () => number;
+  private readonly wall: () => number;
+  private readonly woke: () => void;
   /** 가장 믿는 표본: 방의 시각 − 내 시계, 그 값이 틀릴 수 있는 폭, 잰 때(내 시계). */
   private best = { shift: -Infinity, reach: Infinity, at: 0 };
   /** 지금 쓰는 차이(best.shift를 따라간다)와 마지막으로 옮긴 때(내 시계). */
   private shift = -Infinity;
   private movedAt = 0;
   private last = -Infinity;
+  /** 벽시계 − 내 시계(마지막으로 읽은 때). */
+  private apart = Infinity;
+  /** 잠들었다 깬 때(내 시계). 다시 재면 null. */
+  private wokeAt: number | null = null;
 
   /**
    * clock에는 Date.now가 아니라 performance.now를 넣는다: Date.now는 OS가 시각을 맞추거나 사람이 고치면 앞뒤로 튀고,
    * 그 순간 차도 튄다(앞으로 튄 시각을 한 번 읽으면 되돌릴 수도 없다). performance.now는 튀지 않고 1ms보다 잘게 잰다.
-   * 잠든 동안 서 있는 브라우저가 있는 것이 흠인데, 깬 뒤 첫 표본에서 맞춰진다.
+   * 잠든 동안 서 있는 브라우저가 있는 것이 흠이라, 벽시계(wall = Date.now)와 견줘 잔 것을 알아낸다: 잔 만큼 이른 시각으로 달리면 그만큼 빨리
+   * 들어온 것으로 적힌다. 벽시계로 셈하지는 않고(사람이 고친 것일 수도 있다) 다시 잴 때까지 시각을 세워 둔다. woke = 그때 부른다: 곧바로 재어 달라.
    */
-  constructor(clock: () => number) {
+  constructor(clock: () => number, wall: () => number = clock, woke: () => void = () => {}) {
     this.clock = clock;
+    this.wall = wall;
+    this.woke = woke;
   }
 
   /** 지금 서버 시각(ms). 거꾸로 가지 않는다. 아직 모르면 -Infinity(어떤 출발 신호도 지나지 않은 때). */
   now(): number {
-    const at = this.clock();
+    const at = this.read();
+    if (this.wokeAt !== null) return this.last;
     this.follow(at);
     this.last = Math.max(this.last, at + this.shift);
     return this.last;
   }
 
+  /** 잠들었다 깨어 아직 다시 재지 못했다(now()가 서 있다). */
+  get held(): boolean {
+    this.read();
+    return this.wokeAt !== null;
+  }
+
   /** 답을 받은 바로 그때 부른다. sent = 물은 때(내 시계), server = 방이 답한 시각. */
   take(sent: number, server: number): void {
-    const at = this.clock();
+    const at = this.read();
     const reach = (at - sent) / 2;
     if (!(reach >= 0) || !Number.isFinite(server)) return;
+    if (this.wokeAt !== null) {
+      if (sent < this.wokeAt) return; // 자기 전에 물었다: 잔 동안이 왕복에서 빠져, 틀렸는데도 정확해 보인다
+      this.wokeAt = null;
+      this.shift = server - (sent + at) / 2; // 천천히 따라가지 않는다
+      this.best = { shift: this.shift, reach, at };
+      this.movedAt = at;
+      return;
+    }
     this.follow(at); // 여태 지난 시간의 몫을 새 값에 쓰지 않게
     const { best } = this;
     const shift = server - (sent + at) / 2;
@@ -54,6 +80,17 @@ export class ServerTime {
     // 둘이 함께 맞을 수 없으면 그사이 어느 시계가 옮겨간 것이라 새것이 맞다(1은 방의 시계가 정수 ms인 몫)
     const moved = Math.abs(shift - best.shift) > reach + worn + 1;
     if (moved || reach <= worn) this.best = { shift, reach, at };
+  }
+
+  /** 내 시계를 읽으며, 그사이 잤는지 본다. */
+  private read(): number {
+    const at = this.clock(), apart = this.wall() - at, slept = apart - this.apart > SLEPT_MS;
+    this.apart = apart;
+    if (slept) {
+      this.wokeAt = at;
+      this.woke();
+    }
+    return at;
   }
 
   private follow(at: number): void {

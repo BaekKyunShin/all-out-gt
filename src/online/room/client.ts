@@ -51,6 +51,8 @@ export interface RoomClientDeps {
   open(url: string): RoomSocket;
   /** 내 시계(ms). performance.now를 넣는다 — 까닭은 ServerTime. */
   now(): number;
+  /** 벽시계(ms, Date.now). 잠든 동안에도 간다 — 없으면 잠들었다 깬 것을 모른다(잠들지 않는 봇). */
+  wall?(): number;
   /** ms 뒤에 한 번 부른다. 돌려주는 함수를 부르면 그만둔다. */
   later(fn: () => void, ms: number): () => void;
   /** 0 이상 1 미만의 난수(Math.random). */
@@ -191,7 +193,7 @@ export class RoomClient {
     this.want = deps.want;
     this.win = `${deps.random()}`;
     this.carry = new CarryOver(deps.car);
-    this.time = new ServerTime(() => deps.now());
+    this.time = new ServerTime(() => deps.now(), () => (deps.wall ?? deps.now)(), () => deps.later(() => this.woke(), 0)); // 시각을 읽는 도중이라 바로 하지 않는다
     this.connect();
   }
 
@@ -410,7 +412,9 @@ export class RoomClient {
     if (msg?.t === 'welcome') return this.welcome(msg);
     if (!msg || this.current.link.at !== 'on') return;
     switch (msg.t) {
-      case 'time': return this.time.take(msg.c, msg.s);
+      case 'time':
+        this.time.take(msg.c, msg.s);
+        return this.alive();
       case 'room': return this.see(msg.room);
       case 'go':
         this.carry.started(msg.race.goAt);
@@ -427,7 +431,8 @@ export class RoomClient {
     this.resume = resume;
     this.welcomedAt = this.deps.now();
     this.hurry = false;
-    this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다
+    const { held } = this.time;
+    if (!held) this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다(깬 뒤에는 쓰이므로 주지 않는다)
     this.time.goAt = room.race?.goAt ?? null;
     const { report, missedGo } = this.carry.welcome(this.current.room, room, you);
     if (report) this.post(report);
@@ -436,7 +441,7 @@ export class RoomClient {
     this.alive();
     this.socket!.send(PING); // 방은 핑이 온 시각으로 죽은 연결을 안다. 첫 핑 전에 꺼진 노트북은 영영 이어진 사람으로 남는다
     this.beatIn(this.pace.pingMs);
-    this.stopAsk = this.deps.later(() => this.ask(ASKS), ASK_MS); // 방금 다시 알린 것들과 한꺼번에 몰리지 않게
+    this.stopAsk = this.deps.later(() => this.ask(ASKS), held ? 0 : ASK_MS); // 방금 다시 알린 것들과 한꺼번에 몰리지 않게. 깬 뒤에는 시각이 서 있어 바로 묻는다
     this.update({ link: { at: 'on' }, you, room });
     if (missedGo && room.race) tell(this.hearers, { t: 'go', race: room.race, now });
   }
@@ -499,6 +504,7 @@ export class RoomClient {
 
   private alive(): void {
     this.heardAt = this.deps.now();
+    if (this.checking && this.time.held) return; // 자기 전에 받아 둔 것이 이제 들렸을 수 있다: 깬 뒤에 물은 시각의 답이 와야 산 것이다
     this.deadAt = this.heardAt + this.pace.silentMs;
     this.checking = false;
   }
@@ -512,11 +518,26 @@ export class RoomClient {
     const now = this.deps.now();
     if (now > this.beatAt + LATE_MS && !this.checking) {
       // 이쪽이 멈춰 있었다(잠든 노트북 · 오래 가린 탭): 그동안 조용했던 것은 끊긴 증거가 아니니 한 번 물어본다
-      this.checking = true;
-      this.deadAt = now + ANSWER_MS;
+      this.check();
     } else if (now >= this.deadAt) return this.lose();
     this.ping();
     this.beatIn(Math.min(this.pace.pingMs, this.deadAt - now));
+  }
+
+  private check(): void {
+    this.checking = true;
+    this.deadAt = this.deps.now() + ANSWER_MS;
+  }
+
+  /** 잠들었다 깼는데 내 시계는 그동안 서 있었다(ServerTime이 안다). 다시 잴 때까지 서버 시각이 서 있으므로 바로 묻고, 소켓은 대개 죽었으므로 짧게만 기다린다. */
+  private woke(): void {
+    const { at } = this.current.link;
+    if (at === 'again') return this.retryNow();
+    if (at !== 'on') return;
+    this.stopStep?.();
+    this.check();
+    this.beat();
+    this.ask(ASKS);
   }
 
   // ── 서버 시각 ──

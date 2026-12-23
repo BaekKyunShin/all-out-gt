@@ -53,7 +53,7 @@ function bench(href = HOME) {
   let hear: (v: RoomLinkView | null) => void = () => {};
   const seen: boolean[] = [], urls: string[] = [];
   const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
-  const page = {
+  const page = Object.assign(new EventTarget(), {
     document: doc,
     location: { href },
     history: {
@@ -64,10 +64,10 @@ function bench(href = HOME) {
         urls.push(url);
       },
     },
-  };
-  let fixes = 0;
-  const room = { subscribe: (fn: typeof hear) => ((hear = fn), () => {}), setVisible: (on: boolean) => void seen.push(on) };
-  return { doc, page, seen, urls, watch: () => watchRoom(room, page, () => fixes++), hear: (v: RoomLinkView | null) => hear(v), get fixes() { return fixes; } };
+  });
+  let fixes = 0, backs = 0;
+  const room = { subscribe: (fn: typeof hear) => ((hear = fn), () => {}), setVisible: (on: boolean) => void seen.push(on), netBack: () => ++backs > 0 };
+  return { doc, page, seen, urls, watch: () => watchRoom(room, page, () => fixes++), hear: (v: RoomLinkView | null) => hear(v), get fixes() { return fixes; }, get backs() { return backs; } };
 }
 
 describe('watchRoom — 방 연결을 이 페이지에 잇는다', () => {
@@ -79,6 +79,14 @@ describe('watchRoom — 방 연결을 이 페이지에 잇는다', () => {
     b.doc.visibilityState = 'visible';
     b.doc.dispatchEvent(new Event('visibilitychange'));
     expect(b.seen).toEqual([false, true]);
+  });
+
+  it('인터넷이 돌아온 것을 알린다', () => {
+    const b = bench();
+    b.watch();
+    expect(b.backs).toBe(0);
+    b.page.dispatchEvent(new Event('online'));
+    expect(b.backs).toBe(1);
   });
 
   it('주소는 방을 따라가고, 달라질 때만 고친다', () => {

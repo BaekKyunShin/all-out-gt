@@ -67,15 +67,18 @@ export class HostWire implements RoomSocket {
   code: number | null = null;
   readonly host: HostSocket;
   private readonly listeners: Record<string, ((e: never) => void)[]> = {};
-  private readonly up: (data: string) => void;
+  private readonly up: (data: string | Uint8Array) => void;
   private readonly gone: () => void;
 
-  constructor(up: (data: string) => void, down: (fn: () => void) => void, gone: () => void = () => {}) {
+  constructor(up: (data: string | Uint8Array) => void, down: (fn: () => void) => void, gone: () => void = () => {}) {
     this.up = up;
     this.gone = gone;
     let held: Conn | null = null;
     this.host = {
-      send: (data) => down(() => this.fire('message', { data })),
+      send: (data) => {
+        const got = data instanceof Uint8Array ? data.slice().buffer : data; // 브라우저처럼 ArrayBuffer로 준다
+        down(() => this.fire('message', { data: got }));
+      },
       close: (code) => down(() => this.shut(code)),
       pingedAt: null,
       get attachment(): unknown { return held; },
@@ -86,7 +89,7 @@ export class HostWire implements RoomSocket {
     (this.listeners[type] ??= []).push(fn);
   }
   send(data: string | Uint8Array): void {
-    if (typeof data === 'string' && this.readyState < 3) this.up(data);
+    if (this.readyState < 3) this.up(typeof data === 'string' ? data : data.slice());
   }
   close(): void {
     if (this.readyState >= 2) return;

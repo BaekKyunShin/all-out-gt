@@ -43,7 +43,7 @@ const OFFLINE: Enter = { ok: false, error: 'offline' };
 
 /** answers = 다음 입장권 답들(비면 새 입장권). 첫 답은 만들자마자 가져간다. */
 function bench({ want = { create: true } as RoomRequest, random = 0.5, answers = [] as (Enter | (() => never))[] } = {}) {
-  let tickets = 0, tokens = 0;
+  let tickets = 0, tokens = 0, slept = 0;
   const clock = new FakeClock();
   const sockets: FakeSocket[] = [];
   const asked: RoomRequest[] = [];
@@ -63,6 +63,7 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
       return s;
     },
     now: clock.now,
+    wall: () => S0 + slept + clock.now(),
     later: clock.later,
     random: () => random,
   });
@@ -78,9 +79,11 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
     get timers() { return clock.waiting; },
     get now() { return clock.now(); },
     /** 지금 서버 시각. */
-    get server() { return S0 + clock.now() - 1000; },
+    get server() { return S0 + slept + clock.now() - 1000; },
     pass: (ms: number): Promise<void> => clock.pass(ms),
     stall: (ms: number): void => clock.stall(ms),
+    /** 노트북이 잠든다: 내 시계와 타이머가 함께 서 있고 벽시계와 방의 시각만 간다. */
+    sleep(ms: number): void { slept += ms; },
     /** 방이 받아 준다. */
     welcome(room: RoomView = lobby()): void {
       b.socket.readyState = 1;
@@ -1549,5 +1552,75 @@ describe('서버 시각', () => {
     await b.cut();
     b.welcome(racing());
     expect(b.client.time.goAt).toBe(GO);
+  });
+
+  describe('잠들었다 깬 노트북', () => {
+    /** 달리다 잠들었다. 게임은 깨자마자 시각을 읽는다. */
+    async function woken() {
+      const b = bench();
+      await b.enter();
+      b.socket.say({ t: 'room', room: racing() });
+      b.socket.say({ t: 'go', race: raceOf(), now: b.server });
+      await asked(b, 20);
+      const before = b.client.time.now(), was = { asks: asks(b.socket), pings: b.socket.pings };
+      b.sleep(14_600);
+      expect(b.client.time.now()).toBe(before);
+      return { b, before, was };
+    }
+    const answer = (b: ReturnType<typeof bench>): void => b.socket.say({ t: 'time', c: b.socket.all.findLast((m) => m.t === 'time')!.c, s: b.server - 20 });
+
+    it('소켓이 살아 있으면 바로 다시 재고, 답이 올 때까지 시각이 서 있는다', async () => {
+      const { b, before, was } = await woken();
+      await b.pass(40);
+      expect([asks(b.socket), b.socket.pings]).toEqual([was.asks + 1, was.pings + 1]);
+      expect(b.client.time.now()).toBe(before);
+      answer(b);
+      expect(b.client.time.now()).toBe(b.server);
+      await b.pass(11_000); // 그 답으로 산 것을 알았으니 달리는 동안의 12초를 기다린다
+      expect(b.link).toStrictEqual({ at: 'on' });
+    });
+
+    it('소켓이 죽었으면 5초 만에 안다. 자기 전에 받아 둔 것이 이제 들린 것은 산 증거가 아니다', async () => {
+      const { b } = await woken();
+      await b.pass(10);
+      b.socket.text('q');
+      b.socket.bytes(new Uint8Array([9]));
+      await b.pass(4980);
+      expect(b.link).toStrictEqual({ at: 'on' });
+      await b.pass(20);
+      expect(b.link).toMatchObject({ at: 'again', tries: 1 });
+    });
+
+    it('다시 이으면 여는 데 걸린 시간이 든 환영의 시각은 쓰지 않고, 바로 물어 잰다', async () => {
+      const { b, before } = await woken();
+      await b.cut();
+      await b.pass(3000);
+      b.welcome(racing());
+      expect(b.client.time.now()).toBe(before);
+      await b.pass(40);
+      expect(b.client.time.now()).toBe(before);
+      answer(b);
+      expect(b.client.time.now()).toBe(b.server);
+    });
+
+    it('다시 이으려고 기다리던 중이었으면 바로 나선다', async () => {
+      const b = bench();
+      await b.enter(racing());
+      await b.pass(20_000);
+      b.socket.shut();
+      const { length } = b.sockets;
+      b.sleep(14_600);
+      void b.client.time.now();
+      await b.pass(0);
+      expect(b.sockets).toHaveLength(length + 1);
+    });
+
+    it('방을 나갔거나 끝난 뒤에 깨면 아무 일도 없다', async () => {
+      const { b } = await woken();
+      b.client.leave();
+      const { length } = b.sockets;
+      await b.pass(20_000);
+      expect([b.sockets.length, b.timers]).toEqual([length, 0]);
+    });
   });
 });

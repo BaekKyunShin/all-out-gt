@@ -31,20 +31,21 @@ export function roomUrl(href: string, view: RoomLinkView | null): string {
 }
 
 /** 브라우저에서 받아 쓰는 것. */
-export interface RoomPage {
+export interface RoomPage extends Pick<EventTarget, 'addEventListener'> {
   document: Pick<EventTarget, 'addEventListener'> & { readonly visibilityState: string };
   location: { readonly href: string };
   history: Pick<History, 'state' | 'replaceState'>;
 }
 
 /**
- * 방 연결을 이 페이지에 잇는다: 창이 보이는지를 방에 알리고, 주소가 지금 방을 따라가게 한다.
+ * 방 연결을 이 페이지에 잇는다: 창이 보이는지를 방에 알리고, 인터넷이 돌아오면 바로 다시 잇고, 주소가 지금 방을 따라가게 한다.
  * 이 브라우저가 기억한 계정이 로그인 쿠키와 달라 끝났으면(account) fixAccount로 바로잡는다. 그대로면 retry()가 같은 까닭으로 또 끝난다.
  */
-export function watchRoom(room: Pick<RoomLink, 'subscribe' | 'setVisible'>, page: RoomPage, fixAccount: () => void): void {
+export function watchRoom(room: Pick<RoomLink, 'subscribe' | 'setVisible' | 'netBack'>, page: RoomPage, fixAccount: () => void): void {
   const seen = (): void => room.setVisible(page.document.visibilityState === 'visible');
   seen();
   page.document.addEventListener('visibilitychange', seen);
+  page.addEventListener('online', () => room.netBack());
   room.subscribe((view) => {
     const url = roomUrl(page.location.href, view);
     if (url !== page.location.href) page.history.replaceState(page.history.state, '', url);

@@ -367,6 +367,47 @@ describe('끝난 까닭', () => {
     expect(b.at).toBe('on');
   });
 
+  describe('인터넷이 돌아왔다(브라우저의 online)', () => {
+    it('기다리는 중이면 바로 잇고, 끊겨서 그쳤어도 잇는다', async () => {
+      const b = bench();
+      await b.stand();
+      for (const lose of [async () => b.socket.shut(), () => b.giveUp()]) {
+        await lose();
+        const { length } = b.sockets;
+        b.link.netBack();
+        expect(b.sockets).toHaveLength(length + 1);
+        b.welcome();
+        expect(b.at).toBe('on');
+      }
+      expect(b.asked).toHaveLength(1);
+    });
+
+    it('다른 까닭으로 끝난 방에는 스스로 들어가지 않는다: 다른 창이 이어받은 방을 도로 빼앗게 된다', async () => {
+      for (const code of [CLOSE.replaced, CLOSE.idle, CLOSE.kicked, CLOSE.full, CLOSE.version]) {
+        const b = bench();
+        await b.stand();
+        b.socket.shut(code);
+        const before = b.link.view();
+        b.link.netBack();
+        expect(b.link.view(), `${code}`).toBe(before);
+        expect([b.asked.length, b.sockets.length]).toEqual([1, 1]);
+      }
+    });
+
+    it('방이 없거나, 이어져 있거나, 로그인을 기다리면 아무 일도 없다', async () => {
+      const b = bench();
+      b.link.netBack();
+      expect(b.link.view()).toBeNull();
+      await b.stand();
+      b.link.netBack();
+      expect([b.at, b.asked.length, b.sockets.length]).toEqual(['on', 1, 1]);
+      const guest = bench({ loggedIn: false });
+      guest.link.create();
+      guest.link.netBack();
+      expect([guest.at, guest.asked.length]).toEqual(['login', 0]);
+    });
+  });
+
   it('끝난 방의 코드로 다시 들어가도 되고, 새로 만들어도 된다', async () => {
     const b = bench();
     await b.stand();
