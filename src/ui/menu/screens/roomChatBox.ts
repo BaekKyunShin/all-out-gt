@@ -54,7 +54,12 @@ export function chatBox(parent: Element, on: ChatBoxHooks): ChatBox {
     log.classList.toggle('has-newer', log.scrollTop < -1);
   };
   const toBottom = (smooth = false): void => log.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'instant' });
-  const page = (dir: -1 | 1): void => log.scrollBy({ top: dir * log.clientHeight * 0.8, behavior: 'smooth' });
+  /** 보던 한 줄을 남기고 한 화면. 아직 굴러가는 중에 또 눌러도, 굴린 자리를 줄에 맞춰 주지 않는 사파리에서도 글줄이 끝에 걸치지 않게 줄의 배수로 간다. */
+  const page = (dir: -1 | 1): void => {
+    if (!log.firstElementChild) return;
+    const line = parseFloat(getComputedStyle(log.firstElementChild).lineHeight);
+    log.scrollTo({ top: Math.round(log.scrollTop / line) * line + dir * Math.max(line, log.clientHeight - line), behavior: 'smooth' });
+  };
   log.addEventListener('scroll', () => {
     edges();
     on.scrolled(atBottom());

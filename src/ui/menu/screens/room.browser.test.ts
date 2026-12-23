@@ -699,6 +699,25 @@ describe('채팅', () => {
       await expect.poll(() => log().scrollTop).toBe(0);
     });
 
+    it('PageUp을 천천히 눌러도 연달아 눌러도 줄에 맞춰 서고, 보던 한 줄은 남긴다', async () => {
+      await enter(theirs());
+      for (let k = 0; k < 40; k++) talk(k % 3 === 1 ? LONG : `말 ${k}.`);
+      expect(plateOff()).toBeLessThan(1.5);
+      log().style.scrollSnapType = 'none'; // 사파리는 코드로 굴린 자리를 줄에 맞춰 주지 않는다
+      const line = parseFloat(getComputedStyle(log().querySelector('p')!).lineHeight), pageBy = log().clientHeight - line;
+      for (const [keys, to] of [['{PageUp}', -pageBy], ['{PageUp}', -2 * pageBy], ['{PageDown}', -pageBy]] as const) {
+        await press(keys);
+        await still();
+        expect([log().scrollTop, cut()]).toEqual([to, 0]);
+      }
+      for (let k = 0; k < 3; k++) {
+        await press('{PageUp}');
+        await new Promise((r) => setTimeout(r, 60)); // 아직 굴러가는 중
+      }
+      await still();
+      expect([Math.abs(log().scrollTop % line), cut()]).toEqual([0, 0]);
+    });
+
     it('올려 두고 차고에 다녀오면 바닥에서 시작한다', async () => {
       await fill();
       await scroll(-100);
