@@ -2,7 +2,8 @@
 // 실행: node scripts/room/bots.mjs --code 482913 [--n 3] [--url http://localhost:5173]
 //   봇은 준비하고, 방장이 출발시키면 게임과 같은 판을 화면 없이 달리고(부딪히기도 한다), 판이 끝나면 다시 준비한다.
 //   --lobby       대기실에 앉아만 있는다. --mix를 더하면 준비 · 차고 · 불러오는 중 · 끊김을 저마다 돌아가며 보인다.
-//   --code를 빼면 봇이 방장이 되어 방을 만들고 코드를 찍는다. 모두 준비하면 출발시킨다. 이때만 --laps(기본 1) · --track(기본 coast)을 쓴다.
+//   --code를 빼면 봇이 방장이 되어 방을 만들고 코드를 찍는다. 모두 준비하면 출발시킨다. 이때만 방의 설정을 고른다:
+//     --laps(기본 1) · --track(기본 coast) · --tod(기본 day) · --weather(기본 clear) · --ai(AI 수, 기본 0) · --pass(친구 차가 부딪히지 않고 통과한다)
 //   너무 자주 부르면 한도에 걸린다(같은 봇의 로그인 15분에 10번 · 방 만들기 한 시간에 10번). 그만큼 기다리면 풀린다.
 import { resolve } from 'node:path';
 import { runnerImport } from 'vite';
@@ -29,7 +30,7 @@ if (!['localhost', '127.0.0.1'].includes(url.hostname)) fail(`이 컴퓨터의 �
 if (code !== undefined && !/^\d{6}$/.test(code)) fail('방 코드는 숫자 여섯 자리다');
 if (!Number.isInteger(n) || n < (code ? 1 : 0) || n > NICKS.length) fail(`--n은 ${NICKS.length}까지다`);
 if (has('mix') && !has('lobby')) fail('--mix는 --lobby와 같이 쓴다');
-if (code !== undefined && (has('laps') || has('track'))) fail('--laps와 --track은 봇이 방을 만들 때만 쓴다. 들어간 방의 설정은 방장이 정한다');
+if (code !== undefined && ['laps', 'track', 'tod', 'weather', 'ai', 'pass'].some(has)) fail('방의 설정(--laps 등)은 봇이 방을 만들 때만 고른다. 들어간 방의 설정은 방장이 정한다');
 const page = url.origin;
 
 const root = resolve(import.meta.dirname, '../..');
@@ -38,7 +39,7 @@ const { carOf, headless, keepRacing, RoomBot, roomConfig, signIn, troubleOf } = 
 
 let config;
 try {
-  config = roomConfig(arg('track', 'coast'), Number(arg('laps', '1')));
+  config = roomConfig(arg('track', 'coast'), Number(arg('laps', '1')), { timeOfDay: arg('tod'), weather: arg('weather'), bump: !has('pass') });
 } catch (e) {
   fail(e.message);
 }
@@ -72,6 +73,7 @@ if (code === undefined) {
   const boss = await sit(await login(HOST), { create: true }, 0);
   bots.push(boss);
   want = { code: boss.room.code };
+  for (let k = 0; k < Number(arg('ai', '0')); k++) boss.client.send({ t: 'ai', add: true });
   console.log(`방을 만들었다: ${want.code}`);
 }
 for (let k = 0; k < n; k++) bots.push(await sit(await login(NICKS[k]), want, k + 1));

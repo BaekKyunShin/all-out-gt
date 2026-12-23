@@ -664,7 +664,10 @@ describe('봇', () => {
   });
 
   it('방 설정은 게임에 있는 트랙과 랩 수만 받는다', () => {
-    expect(roomConfig('city', 5)).toMatchObject({ trackId: 'city', laps: 5 });
+    expect(roomConfig('city', 5)).toMatchObject({ trackId: 'city', laps: 5, timeOfDay: 'day', weather: 'clear', bump: true });
+    expect(roomConfig('city', 5, { timeOfDay: 'night', weather: undefined, bump: false })).toMatchObject({ timeOfDay: 'night', weather: 'clear', bump: false });
+    expect(() => roomConfig('coast', 1, { weather: 'hail' })).toThrow('없는 날씨다: hail');
+    expect(() => roomConfig('coast', 1, { timeOfDay: 'noon' })).toThrow('없는 시간대다: noon');
     expect(() => roomConfig('monaco', 1)).toThrow('없는 트랙이다: monaco(coast · city · proving 가운데 하나)');
     for (const laps of [0, 6, 1.5, NaN]) expect(() => roomConfig('coast', laps)).toThrow('랩 수는 1~5다');
   });

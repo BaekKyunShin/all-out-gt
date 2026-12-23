@@ -3,7 +3,7 @@ import type { Prev } from '../src/app/room/roomBodies';
 import { RoomSession } from '../src/app/room/roomSession';
 import { SURFACE_GRIP, surfaceOf } from '../src/data/challenge';
 import { carOrFirst, CARS } from '../src/data/cars';
-import type { Weather } from '../src/data/conditions';
+import { TIMES_OF_DAY, WEATHERS, type Weather } from '../src/data/conditions';
 import { trackById, TRACKS } from '../src/data/tracks';
 import { httpApi, type Api } from '../src/online/api';
 import { RoomClient, type RoomSocket } from '../src/online/room/client';
@@ -226,10 +226,13 @@ export function headless(race: RaceView, client: RoomClient, { trackId, weather 
 // ── 손 도구가 쓰는 것 ──
 
 /** 봇이 지을 방의 설정. 방은 트랙을 모르고 받아 주므로(게임이 고른 값만 온다고 믿는다) 여기서 거른다. */
-export function roomConfig(trackId: string, laps: number): RoomConfig {
+export function roomConfig(trackId: string, laps: number, look: { timeOfDay?: string | undefined; weather?: string | undefined; bump?: boolean } = {}): RoomConfig {
   if (!trackById(trackId)) throw new Error(`없는 트랙이다: ${trackId}(${TRACKS.map((t) => t.id).join(' · ')} 가운데 하나)`);
   if (!Number.isInteger(laps) || laps < 1 || laps > LAPS_MAX) throw new Error(`랩 수는 1~${LAPS_MAX}다`);
-  return { trackId, laps, timeOfDay: 'day', weather: 'clear', classes: null, bump: true };
+  const timeOfDay = TIMES_OF_DAY.find((t) => t === (look.timeOfDay ?? 'day')), weather = WEATHERS.find((w) => w === (look.weather ?? 'clear'));
+  if (!timeOfDay) throw new Error(`없는 시간대다: ${look.timeOfDay}`);
+  if (!weather) throw new Error(`없는 날씨다: ${look.weather}`);
+  return { trackId, laps, timeOfDay, weather, classes: null, bump: look.bump ?? true };
 }
 
 /** k번째 봇의 차. 방이 고를 수 있는 등급을 정했으면 거기서 고른다. */
