@@ -34,6 +34,17 @@ describe('AiBook', () => {
     expect(did).toEqual(['+0.8', '+2.12']);
   });
 
+  it('내 줄과 열쇠가 같고 값이 다른 줄이 장부에 오르면 장부의 것으로 바꾼다: 남들은 그것을 쓴다', () => {
+    book.wrote(hit(10));
+    const other = by(ME, { ...hit(10), vx: 3 } as AiEntry);
+    log.lines.push(other);
+    follow(20);
+    expect(did).toEqual(['-1.10', '+1.10']);
+    expect(play.add).toHaveBeenCalledWith(other);
+    follow(2000);
+    expect(did).toHaveLength(2);
+  });
+
   it('두 번 오른 줄은 첫 줄만 쓴다', () => {
     log.lines.push(by(0, hit(8)), by(0, { ...hit(8), x: 3 } as AiEntry));
     follow(20);

@@ -56,7 +56,10 @@ export class AiBook {
     const key = keyOf(line);
     if (this.known.has(key)) return; // 다시 보낸 것이 두 번 올랐다. 모두가 첫 줄을 쓴다
     this.known.set(key, line);
-    if (!this.mine.delete(key)) this.play.add(line);
+    const mine = this.mine.get(key);
+    if (mine && same(mine, line)) return void this.mine.delete(key);
+    this.drop(key);
+    this.play.add(line);
   }
 
   /** 장부에 오르지 못한 내 줄을 뺀다. 이미 오른 줄이면(다시 보냈던 것이다) 그대로 둔다. */
