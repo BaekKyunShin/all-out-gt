@@ -1,4 +1,4 @@
-import { BatchedMesh, BufferGeometry, Euler, Float32BufferAttribute, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type Mesh } from 'three';
+import { BatchedMesh, BufferGeometry, Euler, Float32BufferAttribute, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type Camera, type Group, type Material, type Mesh, type Scene, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { patchMaterial } from '../../../core/materialPatch';
@@ -67,9 +67,32 @@ export function boulderMatrix(b: Boulder, height: number, out = new Matrix4()): 
   return out.compose(new Vector3(b.x, b.y, b.z).addScaledVector(normal, height * b.size * OUT_OF_GROUND - 0.07), q, new Vector3(b.size, b.size, b.size));
 }
 
+/** 이 크기의 바위를 그리는 거리(m): 화면에서 네댓 화소보다 작아지면 끈다. */
+export const rockReach = (size: number): number => 60 + size * 130;
+
+/** 카메라가 4m 움직일 때마다 멀고 작은 바위를 끈다(그림자 패스는 본 카메라의 판정을 그대로 쓴다). */
+class RockBatch extends BatchedMesh {
+  private readonly spots: readonly Boulder[];
+  private readonly last = new Vector3(Infinity, 0, 0);
+
+  constructor(spots: readonly Boulder[], vertices: number, indices: number, material: Material) {
+    super(spots.length, vertices, indices, material);
+    this.spots = spots;
+  }
+
+  override onBeforeRender(renderer: WebGLRenderer, scene: Scene, camera: Camera, geometry: BufferGeometry, material: Material, group: Group): void {
+    const e = camera.matrixWorld.elements;
+    if ((camera as { isPerspectiveCamera?: boolean }).isPerspectiveCamera && (e[12]! - this.last.x) ** 2 + (e[14]! - this.last.z) ** 2 > 16) {
+      this.last.set(e[12]!, 0, e[14]!);
+      this.spots.forEach((b, id) => this.setVisibleAt(id, (b.x - e[12]!) ** 2 + (b.z - e[14]!) ** 2 < rockReach(b.size) ** 2));
+    }
+    super.onBeforeRender(renderer, scene, camera, geometry, material, group);
+  }
+}
+
 /** 길가 바위: 벽 밑에 굴러 떨어진 것과 풀밭의 것. 한 묶음으로 그린다. */
 export class Rocks {
-  mesh?: BatchedMesh;
+  mesh?: Mesh;
   private readonly material: MeshStandardMaterial;
   private dead = false;
 
@@ -91,7 +114,7 @@ export class Rocks {
       return;
     }
     const total = (f: (g: BufferGeometry) => number): number => models.reduce((a, g) => a + f(g), 0);
-    const mesh = new BatchedMesh(spots.length, total((g) => g.getAttribute('position').count), total((g) => g.getIndex()!.count), this.material);
+    const mesh = new RockBatch(spots, total((g) => g.getAttribute('position').count), total((g) => g.getIndex()!.count), this.material);
     mesh.name = 'rocks';
     const ids = models.map((g) => mesh.addGeometry(g));
     const tall = models.map((g) => g.boundingBox!.max.y - g.boundingBox!.min.y);
