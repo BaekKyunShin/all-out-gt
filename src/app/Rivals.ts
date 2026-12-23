@@ -8,12 +8,12 @@ import { modelFitFor } from '../render/car/carModels';
 import { CarView, type Pose } from '../render/car/carView';
 import { AiDriver, rivalPace } from '../sim/ai/driver';
 import type { RacingLine } from '../sim/ai/racingLine';
+import { stepAi } from '../sim/ai/stepAi';
 import { createContact } from '../sim/collision/collision';
 import type { Track } from '../sim/track/track';
 import { calibrate } from '../sim/vehicle/calibrate';
 import { emptyInput, type CarSpec, type DriverInput } from '../sim/vehicle/types';
 import { Vehicle } from '../sim/vehicle/vehicle';
-import { stepAi } from './carPack';
 import { LoadGate, ModelSwap, reusePlan } from './carSwap';
 import type { RivalEntry, Team } from './lineup';
 

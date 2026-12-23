@@ -1,19 +1,12 @@
 import type { AiHit } from '../../online/room/aiEntry';
 import type { AiDriver } from '../../sim/ai/driver';
+import { stepAi, type AiCar } from '../../sim/ai/stepAi';
 import { createContact, resolveCarPair } from '../../sim/collision/collision';
 import { RaceProgress } from '../../sim/race/progress';
 import { SIM_STEP } from '../../sim/step';
 import type { Track } from '../../sim/track/track';
-import { emptyInput, type DriverInput } from '../../sim/vehicle/types';
+import { emptyInput } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
-import { stepAi } from '../carPack';
-
-/** AI 한 대: 차와 운전자(Rivals가 세운 그대로). */
-export interface AiCar {
-  readonly vehicle: Vehicle;
-  readonly ai: AiDriver;
-  readonly input: DriverInput;
-}
 
 /**
  * AI의 판 하나. 자리에서 자리로 가는 것이 시드와 넣어 준 것(tick의 people · push)만으로 정해진다 → 같은 것을 같은 틱에 넣으면 모든 PC에서 비트까지 같다.
