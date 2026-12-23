@@ -19,7 +19,7 @@ const roomOf = (seats: readonly SeatView[], more: Partial<RoomView> = {}): RoomV
   ({ code: '482913', hostId: 11, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [...seats], grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more });
 const lobby = (room: RoomView, me = 11, more: Partial<Lobby> = {}): Lobby =>
   ({ room, me, link: { at: 'on' }, ai: room.ai.map((n) => roomAi(room.code, n, 'A')), cap: classCapOf(room.config.classes), chat: [], origin: '', mac: false, ...more });
-const RACING: Pick<RoomView, 'phase' | 'race'> = { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners: [], ai: [], aiClass: 'S', deadlineMs: null } };
+const RACING: Pick<RoomView, 'phase' | 'race'> = { phase: 'race', race: { goAt: 0, seed: 1, runners: [], ai: [], aiClass: 'S', deadlineMs: null } };
 
 /** 화면 하나를 손으로 몰아 본다: 시각을 밀고, 누르고, 방을 바꾼다. */
 class Desk {

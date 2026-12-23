@@ -177,7 +177,7 @@ describe('바뀐 곳만 고친다', () => {
     expect(chips()).toEqual(['S', 'A', 'A']);
     expect([row('민수_02').querySelector('img'), row('Kyun').querySelector('img') === null]).toEqual([null, false]);
     const runner = { id: MINSU.id, laps: 1, out: false };
-    say(theirs({}, { seats, phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners: [runner], ai: [], aiClass: 'S', deadlineMs: null } as unknown as RoomView['race'] }));
+    say(theirs({}, { seats, phase: 'race', race: { goAt: 0, seed: 1, runners: [runner], ai: [], aiClass: 'S', deadlineMs: null } as unknown as RoomView['race'] }));
     expect(row('민수_02').querySelector('.rm-seat__state')!.textContent).toBe('2/2랩');
   });
 

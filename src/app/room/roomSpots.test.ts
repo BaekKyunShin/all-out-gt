@@ -41,7 +41,7 @@ describe('대기실의 출발 자리', () => {
   });
 
   it('달리는 중인 사람의 자리는 비어 있고 다른 차는 그 자리로 당겨 서지 않는다. 결승하고 다음 판을 준비하면 돌아온다', () => {
-    const race = { goAt: 0, seed: 1, poseHz: 10, runners: [runner(1), runner(2), runner(3, true)], ai: [], aiClass: 'S', deadlineMs: null };
+    const race = { goAt: 0, seed: 1, runners: [runner(1), runner(2), runner(3, true)], ai: [], aiClass: 'S', deadlineMs: null };
     const r = room([seat(1), seat(2, { ready: true }), seat(3), seat(4)], { phase: 'race', race });
     expect(spots(r, 4).map((s) => [s.key, s.away])).toEqual([['p1', true], ['p2', false], ['p3', false], ['p4', false]]);
     expect(spots({ ...r, phase: 'results' }, 4).every((s) => !s.away)).toBe(true);
@@ -49,7 +49,7 @@ describe('대기실의 출발 자리', () => {
   });
 
   it('대기실을 보고 있는 나는 판에 이름이 남아 있어도 자리에 서 있다', () => {
-    const race = { goAt: 0, seed: 1, poseHz: 10, runners: [runner(1), runner(2)], ai: [], aiClass: 'S', deadlineMs: null };
+    const race = { goAt: 0, seed: 1, runners: [runner(1), runner(2)], ai: [], aiClass: 'S', deadlineMs: null };
     const r = room([seat(1), seat(2)], { phase: 'race', race });
     expect([1, 2].map((me) => spots(r, me).map((s) => s.away))).toEqual([[false, true], [true, false]]);
   });

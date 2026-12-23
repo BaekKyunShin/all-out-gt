@@ -40,7 +40,7 @@ const sample = ([tick, distance]: [number, number]): PoseSample => ({ tick, fram
 function runOf({ now = 100_000, people = [{}, {}], race = {}, room = {}, run = {}, order, mine = {} }: Setup = {}): FinishRun {
   const rows = people.map(({ row }, i): RunnerView => ({ id: 11 + i, nick: `p${i}`, carId: CARS[i]!, paint: i === 1 ? 0xd4af37 : null, laps: 1, ms: null, bestLapMs: null, out: false, ...row }));
   const ai = race.ai ?? [];
-  const view: RaceView = { goAt: GO, seed: 5, poseHz: 10, aiClass: 'S', deadlineMs: null, runners: rows, ai, ...race };
+  const view: RaceView = { goAt: GO, seed: 5, aiClass: 'S', deadlineMs: null, runners: rows, ai, ...race };
   const runners = people.map(({ heard = [[0, -10]], ms, gone }, i): RoomRunner => {
     const { id, nick, carId, paint, ms: known, out } = rows[i]!, log = new LivePoseBuffer();
     log.push(heard.map(sample), 1e9);

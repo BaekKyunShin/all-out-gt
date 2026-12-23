@@ -8,7 +8,7 @@ import { CLOSE, PING, PONG, ROOM_PROTOCOL } from '../../src/online/room/protocol
 import { BUDGET } from '../../src/online/room/roomHost';
 import { CONFIG, MIN, SEC } from '../../src/online/room/roomTestKit';
 import { newResumeToken } from '../../src/online/room/ticket';
-import { Budget } from '../src/budget';
+import { Budget, ROOM_LIMIT } from '../src/budget';
 import { ask, Guest, HELLO, hello, knock, newCode, pass, Player, posesAt, roomAt, SECRET, setClock, startClock, startRace, ticket, until } from './kit';
 
 /**
@@ -413,7 +413,7 @@ describe('예산', () => {
 
   it('방 하나가 하루치를 다 쓰면 그 방만 새 레이스와 입장을 막고, 자정이 지나면 풀린다', async () => {
     const host = await Player.sit(1, code, 'create');
-    await runInDurableObject(roomAt(code), (room) => room.tally.spend(15_000, 0));
+    await runInDurableObject(roomAt(code), (room) => room.tally.spend(ROOM_LIMIT, 0));
     host.client.send({ t: 'ai', add: true });
     await host.see((r) => r.ai.length === 1);
     await sleep(); // 센 것은 방과 함께 저장돼 휴면을 넘긴다

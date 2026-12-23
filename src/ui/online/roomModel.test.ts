@@ -46,7 +46,7 @@ const lobby = (room: RoomView, me = 11, more: Partial<Lobby> = {}): Lobby => ({
 });
 const race = (runners: Partial<RunnerView>[]): Pick<RoomView, 'phase' | 'race'> => ({
   phase: 'race',
-  race: { goAt: 0, seed: 1, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null, runners: runners.map((r) => ({ id: 0, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, ...r })) },
+  race: { goAt: 0, seed: 1, ai: [], aiClass: 'S', deadlineMs: null, runners: runners.map((r) => ({ id: 0, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, ...r })) },
 });
 const at = (ui: Partial<LobbyUi>): LobbyUi => ({ ...LOBBY_START, ...ui });
 

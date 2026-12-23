@@ -1,10 +1,10 @@
 import { isNum, isRecord } from '../json';
 import type { Hello } from './hello';
 import { parseClient } from './parse';
-import { Ledger } from './ledger';
-import { relayFrame, splitBatch } from './poseCodec';
 import { CLOSE, isReport, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
+import { SheetBook, type Book, type News } from './sheet';
+import { encodeBook, encodeNews, openBatch, openBook } from './sheetCodec';
 import { newRoom, seatOf, vanished } from './state';
 import type { Conn, Resume, Room, RoomCore, RoomEvent } from './state';
 import { step } from './step';
@@ -73,10 +73,11 @@ export interface Arrival {
  */
 const DEAD_MS = 2 * 60_000;
 /**
- * 이보다 큰 것은 하나만 와도 도배다(글자는 UTF-16 단위로 센다). 우리 클라이언트의 말은 1KB 안이고 자세 묶음도 그보다 작은데, 런타임은 수십 MB짜리도
+ * 이보다 큰 것은 하나만 와도 도배다(글자는 UTF-16 단위로 센다). 우리 클라이언트의 말은 1KB 안이고 조작 묶음도 그보다 작은데, 런타임은 수십 MB짜리도
  * 받아 준다 — 하나씩 버리기만 하면 60개가 쌓일 때까지 방의 메모리와 시간을 쓴다.
+ * 바이트가 더 넉넉한 까닭: 방이 다시 시작하면 달리던 PC가 장부를 통째로 준다(여덟 명 · 20분이 줄 상한까지 차면 385KB, 보통 판은 10KB 안).
  */
-const HUGE = 64 * 1024;
+const HUGE = 64 * 1024, HUGE_BYTES = 512 * 1024;
 const NO_CHAT = JSON.stringify({ t: 'no', why: 'chat' } satisfies ServerMsg);
 
 /** 통: size개까지 몰아 쓸 수 있고 초당 perSec개씩 찬다. */
@@ -105,20 +106,18 @@ class Bucket {
 
 /**
  * 한 사람의 한도. 소켓마다 두면 다시 이을 때마다 새 통이라, 한 사람이 몇 분 만에 모든 방의 하루 저장 한도를 태울 수 있다.
- * 메모리에만 둔다: 첨부에 두면 자세마다 첨부를 쓰게 되고, 휴면은 방 전체가 10초 넘게 조용해야 오므로 그때 통을 새로 채워도
+ * 메모리에만 둔다: 첨부에 두면 조작마다 첨부를 쓰게 되고, 휴면은 방 전체가 10초 넘게 조용해야 오므로 그때 통을 새로 채워도
  * 도배에는 도움이 되지 않는다.
  */
 class Meter {
-  /** 제어 메시지(글자 모두와 자세 묶음이 아닌 바이트). 다시 잇기도 하나로 친다. */
+  /** 제어 메시지(글자 모두와 조작 묶음이 아닌 바이트). 다시 잇기도 하나로 친다. */
   readonly talk = new Bucket(20, 1);
   readonly chat = new Bucket(5, 0.5);
   /**
-   * 와이파이가 멎었다 풀리면 밀린 자세가 한꺼번에 닿는다: 클라이언트가 끊긴 것으로 치기까지 12초 × 10Hz. 두 배를 두는 까닭: 보내는 쪽만 멎으면
-   * 남의 자세는 계속 와서 끊긴 줄 모른다.
+   * 키를 바꿀 때마다 곧바로 보내면 초당 20개다(KeySender의 GAP). 와이파이가 멎었다 풀리면 밀린 것이 한꺼번에 닿는다: 클라이언트가 끊긴 것으로 치기까지
+   * 12초 × 10개. 넉넉히 두는 까닭: 보내는 쪽만 멎으면 남의 소식은 계속 와서 끊긴 줄 모른다.
    */
-  readonly poses = new Bucket(250, 12);
-  /** AI의 장부에 적는 줄: 두 대에 닿은 채 문지르면 초당 45줄이다. 넘친 줄은 적지 않을 뿐 도배로 세지 않는다(메시지 수는 위에서 센다). */
-  readonly lines = new Bucket(150, 60);
+  readonly keys = new Bucket(400, 22);
   /** 넘쳐서 버린 것. 이 통까지 비면 도배다. 다시 차므로 긴 방에서 가끔 넘친 것은 쌓이지 않는다. */
   readonly spill = new Bucket(40, 1);
 }
@@ -127,7 +126,7 @@ class Meter {
 interface Line {
   readonly sock: HostSocket;
   readonly cid: string;
-  /** 마지막으로 소식(말 · 자세 · 핑)이 온 것을 안 시각. */
+  /** 마지막으로 소식(말 · 조작 · 핑)이 온 것을 안 시각. */
   heardAt: number;
 }
 
@@ -138,15 +137,15 @@ export class RoomHost {
   private readonly lines = new Map<HostSocket, Line>();
   /** 선수 번호 → 한도. */
   private readonly meters = new Map<number, Meter>();
-  /** 달리는 판의 AI 장부. */
-  private ledger: Ledger | undefined;
+  /** 달리는 판의 조작 장부. */
+  private sheets: SheetBook | undefined;
   private up = false;
 
   /** 저장소와 소켓 첨부만으로 방을 이어받는다(처음이든 휴면 뒤든). */
   constructor(port: RoomPort) {
     this.port = port;
     const saved = port.load();
-    const core = saved?.v === 1 && saved.joins > 0 ? saved : null;
+    const core = saved?.v === 2 && saved.joins > 0 ? saved : null;
     const conns: Conn[] = [];
     for (const sock of port.sockets()) {
       const held = sock.attachment;
@@ -158,6 +157,7 @@ export class RoomHost {
       } else this.hangUp(sock, CLOSE.retry); // 두면 핑에는 답이 와서, 방이 모르는 채로 이어진 줄 안다
     }
     this.room = core && { core, conns };
+    this.keepSheets();
     this.stayUp();
   }
 
@@ -186,7 +186,7 @@ export class RoomHost {
       this.run({ e: 'join', cid, id, nick, iat, build, create: use === 'create', car, win, again, resume }, this.room ?? newRoom(code, config, now));
     }
     if (!this.lines.has(sock)) return; // 규칙이 거절했다
-    for (const frame of this.book()?.all() ?? []) post(sock, frame);
+    if (this.sheets) post(sock, encodeBook(this.sheets));
     // 이을 때마다 저장한다 → 다시 잇기만 되풀이하는 것도 도배로 센다
     const id = this.idOf(line);
     if (!this.meterOf(id).talk.take(now)) this.overflow(line, id, now);
@@ -198,7 +198,7 @@ export class RoomHost {
     if (!line) return; // 우리가 닫은 소켓에서 이미 날아오던 것
     const now = this.port.now();
     line.heardAt = now;
-    if (data.length > HUGE) this.run({ e: 'flood', cid: line.cid });
+    if (data.length > (typeof data === 'string' ? HUGE : HUGE_BYTES)) this.run({ e: 'flood', cid: line.cid });
     else if (typeof data === 'string') this.hear(line, data, now);
     else this.relay(line, data, now);
   }
@@ -230,7 +230,7 @@ export class RoomHost {
   }
 
   /**
-   * 죽은 연결을 끊긴 것으로 친다(설계 4-3). 이것 때문에 방을 깨우지는 않고, 사건이 있을 때 함께 본다. 자세 길에서는 부르지 않는다(초당 80번).
+   * 죽은 연결을 끊긴 것으로 친다(설계 4-3). 이것 때문에 방을 깨우지는 않고, 사건이 있을 때 함께 본다. 조작 길에서는 부르지 않는다(초당 70번).
    * 살아 있던 소켓이었다면 다시 잇도록 닫는다.
    */
   private sweep(now: number): void {
@@ -288,37 +288,55 @@ export class RoomHost {
     if (report) this.sweep(now);
   }
 
-  /** 자세는 규칙도 저장도 거치지 않고 바로 나머지에게. 초당 수십 번 불리니 받는 사람마다 하는 일은 보내기뿐이다. */
+  /** 조작은 규칙도 저장도 거치지 않고 장부에 이어 바로 모두에게. 보낸 사람도 받는다: 어디까지 받았는지 알아야 그 뒤만 다시 싣는다. */
   private relay(line: Line, bytes: Uint8Array, now: number): void {
-    const id = this.idOf(line);
-    const { poses, talk } = this.meterOf(id);
-    // 넘기지 않을 자세도 자세의 통에서 뺀다: 멎은 사이에 판이 끝났으면 밀린 자세가 결과 화면에 한꺼번에 닿는다
-    const batch = splitBatch(bytes);
-    if (!(batch ? poses : talk).take(now)) return this.overflow(line, id, now);
-    const runner = batch ? this.runnerOf(id) : -1;
-    if (!batch || runner < 0) return;
-    const frame = batch.poses && relayFrame(runner, batch.poses);
-    if (frame) for (const { sock } of this.lines.values()) if (sock !== line.sock) post(sock, frame);
-    if (batch.entries.length === 0) return;
-    const { lines } = this.meterOf(id), { news, refused } = this.book()?.take(runner, batch.entries, now, () => lines.take(now)) ?? {};
-    if (news) for (const { sock } of this.lines.values()) post(sock, news); // 적은 사람도 장부에 오른 것을 알아야 한다
-    if (refused) post(line.sock, refused);
+    const id = this.idOf(line), { keys, talk } = this.meterOf(id);
+    // 넘기지 않을 조작도 조작의 통에서 뺀다: 멎은 사이에 판이 끝났으면 밀린 것이 결과 화면에 한꺼번에 닿는다
+    const batch = openBatch(bytes);
+    if (!(batch ? keys : talk).take(now)) return this.overflow(line, id, now);
+    const { sheets } = this, runner = this.runnerOf(id);
+    if (runner < 0 || !sheets) return;
+    if (batch) return this.share(sheets.take(runner, batch, now));
+    const theirs = openBook(bytes);
+    if (!theirs) return;
+    if (sheets.restore(theirs, now)) this.spread(sheets);
+    else if (!sheets.gathering) post(line.sock, encodeBook(sheets)); // 되찾기가 끝난 뒤에 왔다: 이제는 방의 것이 맞다
   }
 
-  /** 지금 판의 장부(대기실이거나 AI가 없으면 undefined). 판이 닫힌 뒤에 잃었으면 새로 만들지 않는다 — 빈 장부를 받은 사람만 AI의 기록이 달라진다. */
-  private book(): Ledger | undefined {
-    const { phase, race } = this.room!.core;
-    if (!race || phase === 'lobby' || race.ai.length === 0) return undefined;
-    if (this.ledger?.goAt !== race.goAt) this.ledger = phase === 'race' ? new Ledger(race) : undefined;
-    return this.ledger;
+  private share(news: News | undefined): void {
+    if (!news) return;
+    const frame = encodeNews(news);
+    for (const { sock } of this.lines.values()) post(sock, frame);
+  }
+
+  private spread(book: Book): void {
+    const frame = encodeBook(book);
+    for (const { sock } of this.lines.values()) post(sock, frame);
   }
 
   /**
-   * AI가 달리는 판 동안은 쉬지 않는다: 장부가 메모리에만 있어, 쉬었다 깨면 이어져 있던 사람과 그 뒤에 다시 이은 사람의 AI가 갈린다.
-   * 달리는 동안은 자세가 끊임없이 와 어차피 쉬지 못하므로, 더 쓰는 시간은 모두가 조용해진 동안뿐이다.
+   * 사건마다 장부를 방에 맞춘다: 판이 시작되면 새로 펴고(첫 조작이 온 뒤에 펴면 다시 시작한 방으로 안다), 방이 멈춘 것으로 친 사람(포기 · 나감)의 장을 끝내고,
+   * 대기실로 돌아오면 치운다. 출발 신호가 지난 판의 장부를 처음 편 것이면 방이 다시 시작한 것이라 이어져 있던 모두에게 묻는다 — 더 아는 PC가 제 장부를 준다.
+   * 판이 닫힌 뒤에 잃었으면 만들지 않는다: 저마다 아는 데까지로 끝낸다.
+   */
+  private keepSheets(): void {
+    const { phase, race } = this.room?.core ?? {}, now = this.port.now();
+    if (!race || phase === 'lobby') this.sheets = undefined;
+    if (!race || phase !== 'race') return;
+    if (this.sheets?.goAt !== race.goAt) {
+      this.sheets = new SheetBook(race.goAt, race.runners.length, now);
+      if (this.sheets.gathering) this.spread(this.sheets);
+    }
+    race.runners.forEach(({ out }, i) => {
+      if (out) this.share(this.sheets!.quit(i, now));
+    });
+  }
+
+  /**
+   * 달리는 판 동안은 쉬지 않는다: 장부가 메모리에만 있다. 조작이 끊임없이 와 어차피 쉬지 못하므로, 더 쓰는 시간은 모두가 조용해진 동안뿐이다.
    */
   private stayUp(): void {
-    const { room } = this, up = this.lines.size > 0 && room?.core.phase === 'race' && room.core.race!.ai.length > 0;
+    const { room } = this, up = this.lines.size > 0 && room?.core.phase === 'race';
     if (up !== this.up) this.port.stayUp?.((this.up = up));
   }
 
@@ -378,6 +396,7 @@ export class RoomHost {
           port.wipe();
       }
     }
+    this.keepSheets();
     this.stayUp();
   }
 

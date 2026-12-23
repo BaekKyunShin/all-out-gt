@@ -30,7 +30,7 @@ const lobby = (more: Partial<RoomView> = {}, mine: Partial<SeatView> = {}): Room
   ({ code: '048291', hostId: HOST, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [seat(HOST), seat(ME, mine)], grid: [HOST, ME], ai: [], race: null, results: null, resultsUntil: null, ...more });
 const GO = S0 + 7000;
 const raceOf = (mine: Partial<RunnerView> | null = {}, goAt = GO): RaceView =>
-  ({ goAt, seed: 9, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null, runners: [runner(HOST), ...(mine ? [runner(ME, mine)] : [])] });
+  ({ goAt, seed: 9, ai: [], aiClass: 'S', deadlineMs: null, runners: [runner(HOST), ...(mine ? [runner(ME, mine)] : [])] });
 const racing = (mine: Partial<RunnerView> | null = {}, goAt = GO): RoomView => lobby({ phase: 'race', raceNo: 1, race: raceOf(mine, goAt) });
 
 const sampleAt = (tick: number): PoseSample => ({

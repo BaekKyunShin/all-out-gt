@@ -84,7 +84,7 @@ class Room {
 
   constructor(goAt: number, { ai = [2, 5], seed = 5, laps = 1, carId = CARS[3]!.id, ...config }: { ai?: number[]; seed?: number; carId?: string } & Partial<RoomConfig> = {}) {
     const runners = [ME, FRIEND].map((id, i): RunnerView => ({ id, nick: `친구${i}`, carId: i ? CARS[7]!.id : carId, paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
-    this.race = { goAt, seed, poseHz: 10, runners, ai, aiClass: 'S', deadlineMs: null };
+    this.race = { goAt, seed, runners, ai, aiClass: 'S', deadlineMs: null };
     const seats = runners.map(({ id }) => ({ id, away: null, lost: false }));
     const room = {
       code: '482913', phase: 'race', seats, race: this.race, results: null, resultsUntil: null,
