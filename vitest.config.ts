@@ -80,6 +80,8 @@ export default defineConfig({
           name: 'browser-slow',
           include: ['src/**/*.browser.slow.test.ts'],
           testTimeout: 600_000,
+          // 파일마다 게임 전체를 짓는다. 열셋이 한꺼번에 돌면 서로 느려져 멀쩡한 시험이 시간 초과로 깨진다
+          fileParallelism: false,
           browser: {
             enabled: true,
             provider: playwright(),
