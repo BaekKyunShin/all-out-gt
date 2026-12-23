@@ -8,6 +8,7 @@ import { farMesh, farPaint } from './alps/far.mjs';
 import { nearMesh, nearPaint } from './alps/near.mjs';
 import { DIR, fetchBase, fetchDetail } from './alps/fetch.mjs';
 import { carve, heights, lit, viewTiles } from './alps/ground.mjs';
+import { trees } from './alps/trees.mjs';
 import { write, writeMeshes } from './alps/write.mjs';
 
 const STAGES = {
@@ -29,6 +30,7 @@ const STAGES = {
   write,
   'write-meshes': writeMeshes,
   detail,
+  trees,
 };
 
 const wanted = process.argv.slice(2);

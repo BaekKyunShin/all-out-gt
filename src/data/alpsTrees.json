@@ -1,0 +1,50 @@
+{
+  "width": 2560,
+  "height": 1536,
+  "species": [
+    {
+      "key": "spruce_a",
+      "views": 16,
+      "cols": 8,
+      "rows": 2,
+      "aspect": 0.417,
+      "size": 18.791,
+      "bottom": -0.282,
+      "height": 18.244,
+      "radius": 3.222
+    },
+    {
+      "key": "spruce_b",
+      "views": 16,
+      "cols": 8,
+      "rows": 2,
+      "aspect": 0.417,
+      "size": 10.813,
+      "bottom": -0.162,
+      "height": 10.389,
+      "radius": 2.187
+    },
+    {
+      "key": "spruce_c",
+      "views": 16,
+      "cols": 8,
+      "rows": 2,
+      "aspect": 0.417,
+      "size": 13.143,
+      "bottom": -0.197,
+      "height": 12.76,
+      "radius": 2.48
+    },
+    {
+      "key": "broadleaf",
+      "views": 24,
+      "cols": 8,
+      "rows": 3,
+      "aspect": 0.625,
+      "size": 11.309,
+      "bottom": -0.17,
+      "height": 8.586,
+      "radius": 3.431
+    }
+  ]
+}

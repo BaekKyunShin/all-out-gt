@@ -1,5 +1,5 @@
 /**
- * 그림을 GPU가 바로 읽는 블록 압축 꼴로 바꾼다(워커에서 돈다): 색 = BC1(칸당 반 바이트), 한 채널 둘 = BC5(칸당 1바이트).
+ * 그림을 GPU가 바로 읽는 블록 압축 꼴로 바꾼다(워커에서 돈다): 색 = BC1(칸당 반 바이트), 한 채널 둘 = BC5, 오려 낸 색 = BC3(칸당 1바이트).
  * 받는 파일은 작은 WebP로 두고 GPU 메모리와 읽는 양만 1/8~1/4로 줄인다. DOM·three에 기대지 않는 순수 계산이다.
  */
 
@@ -180,6 +180,69 @@ export function compressColor(px: Uint8Array | Uint8ClampedArray, side: number):
   for (let s = side; s >= 4; s >>= 1) {
     out.push(encodeBC1(a, s, s));
     if (s > 4) a = halveGamma(a, s, s, 4, 'srgb');
+  }
+  return out;
+}
+
+/** 오려 낸 그림(RGBA)을 가로세로 반으로: 색은 덮인 만큼만 섞는다(투명한 자리의 색이 가장자리로 번지지 않게). */
+function halveCutout(src: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const lin = TO_LINEAR.srgb;
+  const back = FROM_LINEAR.srgb;
+  const w2 = w >> 1;
+  const h2 = h >> 1;
+  const out = new Uint8Array(w2 * h2 * 4);
+  const at = [0, 4, w * 4, w * 4 + 4];
+  for (let j = 0; j < h2; j++) {
+    for (let i = 0; i < w2; i++) {
+      const k = (j * 2 * w + i * 2) * 4;
+      const o = (j * w2 + i) * 4;
+      let sum = 0;
+      for (const d of at) sum += src[k + d + 3]!;
+      for (let c = 0; c < 3; c++) {
+        let v = 0;
+        for (const d of at) v += lin[src[k + d + c]!]! * (sum > 0 ? src[k + d + 3]! / sum : 0.25);
+        out[o + c] = back[(v * STEPS + 0.5) | 0]!;
+      }
+      out[o + 3] = (sum + 2) >> 2;
+    }
+  }
+  return out;
+}
+
+/** 오려 낸 그림(RGBA, sRGB) → 밉 단계마다 BC3(칸당 1바이트: 알파 8 + 색 8). 짧은 변이 4칸이 될 때까지. */
+export function compressCutout(px: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  let a: Uint8Array | Uint8ClampedArray = px;
+  for (let [x, y] = [w, h]; Math.min(x, y) >= 4; x >>= 1, y >>= 1) {
+    const d = new Uint8Array(x * y);
+    const alpha = new Uint8Array(x * y);
+    for (let k = 0; k < alpha.length; k++) alpha[k] = a[k * 4 + 3]!;
+    encodeBC4(alpha, x, y, d, 16, 0);
+    const color = encodeBC1(fillClear(a, x, y), x, y);
+    for (let b = 0; b < color.length; b += 8) d.set(color.subarray(b, b + 8), b * 2 + 8);
+    out.push(d);
+    a = halveCutout(a, x, y);
+  }
+  return out;
+}
+
+/** 블록(4 × 4)마다 투명한 칸의 색을 덮인 칸의 평균으로 — 보이지 않는 색이 블록의 두 끝 색을 빼앗지 않게. */
+function fillClear(src: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array {
+  const out = Uint8Array.from(src);
+  for (let y = 0; y < h; y += 4) {
+    for (let x = 0; x < w; x += 4) {
+      const m = [0, 0, 0, 0];
+      for (let k = 0; k < 16; k++) {
+        const p = ((y + (k >> 2)) * w + x + (k & 3)) * 4;
+        for (let c = 0; c < 3; c++) m[c]! += src[p + c]! * src[p + 3]!;
+        m[3]! += src[p + 3]!;
+      }
+      if (m[3] === 0) continue;
+      for (let k = 0; k < 16; k++) {
+        const p = ((y + (k >> 2)) * w + x + (k & 3)) * 4;
+        if (src[p + 3]! < 16) for (let c = 0; c < 3; c++) out[p + c] = m[c]! / m[3]!;
+      }
+    }
   }
   return out;
 }

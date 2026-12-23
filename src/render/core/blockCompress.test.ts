@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compressColor, compressLight, encodeBC1, encodeBC4, halveGamma, mipCount } from './blockCompress';
+import { compressColor, compressCutout, compressLight, encodeBC1, encodeBC4, halveGamma, mipCount } from './blockCompress';
 
 const rgb565 = (v: number): [number, number, number] => [((v >> 11) * 255) / 31, (((v >> 5) & 63) * 255) / 63, ((v & 31) * 255) / 31];
 
@@ -87,5 +87,25 @@ describe('블록 압축(그림을 GPU가 바로 읽는 꼴로)', () => {
     expect(l.map((m) => m.length)).toEqual([4096, 1024, 256, 64, 16]);
     expect(decodeBC4(l[0]!, N, N, 16, 0)[5]).toBeCloseTo(200, 0);
     expect(decodeBC4(l[0]!, N, N, 16, 8)[5]).toBeCloseTo(100, 0);
+  });
+
+  it('compressCutout: 오려 낸 그림은 칸당 1바이트(BC3)이고, 밉에서 투명한 자리의 색이 번지지 않는다', () => {
+    const w = 32;
+    const h = 64;
+    const px = new Uint8ClampedArray(w * h * 4);
+    for (let k = 0; k < w * h; k++) px.set(k % w < 16 ? [40, 160, 30, 255] : [255, 0, 255, 0], k * 4);
+    const mips = compressCutout(px, w, h);
+    expect(mips.map((m) => m.length)).toEqual([2048, 512, 128, 32]);
+    for (const m of mips.slice(0, 3)) {
+      // 왼쪽 첫 블록: 알파 양끝 255, 색은 초록 그대로. 오른쪽 첫 블록: 알파 0.
+      expect(m[0]).toBe(255);
+      const c = m[8]! | (m[9]! << 8);
+      expect(((c >> 5) & 63) / 63).toBeCloseTo(160 / 255, 1);
+      expect((c >> 11) / 31).toBeCloseTo(40 / 255, 1);
+    }
+    // 넷째 밉(4 × 8, 한 블록이 반반): 알파는 0과 255, 색은 여전히 초록이다.
+    const c = mips[3]![8]! | (mips[3]![9]! << 8);
+    expect([mips[3]![0], mips[3]![1]]).toEqual([255, 0]);
+    expect(((c >> 5) & 63) / 63).toBeGreaterThan(0.5);
   });
 });

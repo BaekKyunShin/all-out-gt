@@ -262,6 +262,15 @@
     "license": "CC0"
   },
   {
+    "key": "model-broadleaf",
+    "title": "Realistic HD Northern red oak (17/138)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-northern-red-oak-17138-ee719728c1a745d5baa9f1a883dc5e29",
+    "license": "CC Attribution"
+  },
+  {
     "key": "model-jacaranda_tree",
     "title": "jacaranda_tree",
     "authors": [
@@ -270,6 +279,33 @@
     ],
     "source": "https://polyhaven.com/a/jacaranda_tree",
     "license": "CC0"
+  },
+  {
+    "key": "model-spruce_a",
+    "title": "Realistic HD Norway spruce (10/43)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1043-dcc2eae5908d44e39eecc1e90bc54f0c",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-spruce_b",
+    "title": "Realistic HD Norway spruce (8/43)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-843-8bb75d9faa3e46a184019ee639a08ef9",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-spruce_c",
+    "title": "Realistic HD Norway spruce (18/43)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1843-9391e9fda97f4efa98e075442291a17b",
+    "license": "CC Attribution"
   },
   {
     "key": "model-tree_small_02",

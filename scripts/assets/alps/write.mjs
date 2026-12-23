@@ -94,7 +94,7 @@ async function gutters(charts, side, layers) {
 
 export async function write() {
   mkdirSync(DIR, { recursive: true });
-  for (const f of readdirSync(DIR)) if (!f.startsWith('ground_detail')) rmSync(join(DIR, f));
+  for (const f of readdirSync(DIR)) if (/^(far|ground)_/.test(f) && !f.startsWith('ground_detail')) rmSync(join(DIR, f));
   const { side, layers, charts } = JSON.parse(readFileSync(join(WORK, 'far.json'), 'utf8'));
   await gutters(charts, side, layers);
   const jobs = [];
