@@ -6,7 +6,7 @@ const road = (f: (s: number) => [x: number, y: number, z: number], n: number, ba
   Array.from({ length: n }, (_, s) => {
     const [x, y, z] = f(s);
     // 남(+z)으로 달린다 → 왼쪽은 동(+x).
-    return { x, y, z, lx: 1, lz: 0, slope: bank, left: 12, right: 12 };
+    return { x, y, z, lx: 1, lz: 0, slope: bank, half: 9, left: 12, right: 12 };
   });
 const field = (f: (x: number, z: number) => number, w = 401): Raster => {
   const r = makeRaster(w, 201, 1, -200, 0);
@@ -22,6 +22,8 @@ describe('carve(도로에 맞춰 땅을 깎고 돋우기)', () => {
     const banked = carve(field(() => 40), road((s) => [0, 10, s], 201, 0.05)).height;
     expect(sample(banked, 8, 100)).toBeCloseTo(10 + 8 * 0.05 - 0.12, 2);
     expect(sample(banked, -8, 100)).toBeCloseTo(10 - 8 * 0.05 - 0.12, 2);
+    // 도로 폭 밖(길옆 풀)은 가장자리 높이로 평평하다.
+    expect(sample(banked, 11, 100)).toBeCloseTo(10 + 9 * 0.05 - 0.12, 2);
   });
 
   it('높은 땅은 벽에서 5m까지 완만하게(0.55), 그 뒤 가파르게(1.7) 깎는다', () => {

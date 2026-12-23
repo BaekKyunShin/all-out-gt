@@ -8,8 +8,9 @@ export interface RoadPoint {
   /** 왼쪽 방향(수평 단위 벡터). */
   lx: number;
   lz: number;
-  /** 왼쪽으로 1m 갈 때 노면이 오르는 높이(기울인 길). */
+  /** 왼쪽으로 1m 갈 때 노면이 오르는 높이(기울인 길). 도로 폭(half) 밖은 가장자리 높이로 평평하다(roadMesh의 surfaceY와 같다). */
   slope: number;
+  half: number;
   /** 중심선에서 왼쪽·오른쪽 벽까지(m). */
   left: number;
   right: number;
@@ -62,7 +63,7 @@ export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
         if (d > REACH) continue;
         const o = d > 0 ? d : 0;
         const k = j * h.w + i;
-        const y = p.y + Math.max(-p.right, Math.min(p.left, lat)) * p.slope - GAP;
+        const y = p.y + Math.max(-p.half, Math.min(p.half, lat)) * p.slope - GAP;
         if (o < A[k]!) A[k] = o;
         if (y - o * FILL > lo[k]!) {
           lo[k] = y - o * FILL;
