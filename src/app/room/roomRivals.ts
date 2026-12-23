@@ -135,6 +135,11 @@ export class RoomRivals {
     return this.racing;
   }
 
+  /** 받은 차 가운데 아직 한 번도 그리지 않은 것이 있다: 이때 떠나면 도는 첫머리가 멈칫할 수 있다. */
+  get rehearsing(): boolean {
+    return this.rehearsal.busy;
+  }
+
   /**
    * 대기실: 방 친구들(나를 뺀)의 차를 받아 숨긴 채 다 꾸며 둔다. 방이 바뀔 때마다 부르면 바뀐 것만 한다.
    * 모두 준비되면 끝난다(못 받은 차가 있어도 끝난다). 달리는 동안에는 적어 두기만 한다 — 차를 짓느라 화면이 멈칫한다.

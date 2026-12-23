@@ -37,7 +37,7 @@ export const TURN_LEAD_MS = 5000;
 export interface Lobby {
   /** 출발 자리에 선 모두가 보인다. */
   shown: boolean;
-  /** 어두워지거나 배경을 바꾸는 중이 아니다. */
+  /** 어두워지거나 배경을 바꾸는 중이 아니고, 떠나며 처음 그릴 것도 다 그려 뒀다(roomDepart.ts Rehearsal). */
   settled: boolean;
   /** 모두 이번 판의 출발 자리에 서 있다. */
   seated: boolean;

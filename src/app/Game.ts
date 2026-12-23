@@ -1749,6 +1749,7 @@ export class Game {
       sit: (slot) => this.sitInRoom(slot),
       tags: new CarTags(this.uiRoot),
       ready: () => !this.preview.pending && !this.trackPreview.waiting && this.raceShaders === 'built' && !this.firstUse.waiting(this.renderer.info.programs!),
+      rehearsed: () => !this.roomRivals.rehearsing,
       // 내 차가 먼저다. 달릴 때의 친구 차(roomRivals)와 같은 원본을 나눠 쓰되 그 줄에는 서지 않는다 — 그 차들을 다 받은 뒤에야 첫 친구가 보인다
       load: (spec, paint) => this.rivals.loads.run(() => load(spec, paint)),
       spare: (spec, paint) => buildCar(spec, paint ?? undefined),

@@ -16,6 +16,8 @@ export interface RoomSceneDeps extends RoomCarsDeps {
   readonly tags: Pick<CarTags, 'setVisible' | 'update'>;
   /** 배경이 방의 트랙 · 시간대 · 날씨로 다 바뀌었나. 바뀔 때까지 대기실은 (잠깐) 어두운 채로 기다린다. */
   readonly ready?: () => boolean;
+  /** 달릴 때의 반투명한 차도 다 그려 뒀나(RoomRivals.rehearsing). 떠날 때만 본다 — 대기실은 이것을 기다리지 않고 밝아진다. */
+  readonly rehearsed?: () => boolean;
 }
 
 /** 방에 있는 동안 그 메뉴 화면의 배경: 출발 자리에 모두 함께(대기실 · 방의 레이스 설정) · 내 차만(차고) · null이면 지금 그대로(구도가 없는 화면). */
@@ -207,7 +209,7 @@ export class RoomScene {
   departure(race: RaceView): Pick<Lobby, 'shown' | 'settled' | 'seated'> {
     return {
       shown: this.view === 'together' && this.seated && this.cars.root.visible,
-      settled: this.cars.settled && (this.deps.ready?.() ?? true),
+      settled: this.cars.settled && (this.deps.ready?.() ?? true) && (this.deps.rehearsed?.() ?? true),
       seated: this.cars.seatedFor(race),
     };
   }

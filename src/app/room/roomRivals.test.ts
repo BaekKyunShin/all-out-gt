@@ -553,7 +553,7 @@ describe('RoomRivals — 차 받아 두기', () => {
     const rivals = new RoomRivals(scene, { load: async () => ({ root }) as CarModel, compile: async () => void steps.push(`셰이더 ${drawing().length}`), body: (s, o) => new FakeBody(s, o) });
     await rivals.prepare([friend(1)]);
     expect(steps).toEqual(['셰이더 0']);
-    expect([drawing(), drawing(), drawing()]).toEqual([[parts[0]!.geometry], [parts[1]!.geometry], []]);
+    expect([rivals.rehearsing, drawing(), drawing(), drawing(), rivals.rehearsing]).toEqual([true, [parts[0]!.geometry], [parts[1]!.geometry], [], false]);
     expect(root.visible).toBe(false);
     // 받지 못해 판에서 바로 짓는 차체는 그 자리에서 보인다: 따로 그리지 않는다
     const runners = field(3);

@@ -55,13 +55,13 @@ const fake = (name = 'mine'): SceneCar => {
 };
 
 /** 내가 1번인 대기실이 다 밝아진 때. */
-async function lobby(r: RoomView, { load = (id: string) => Promise.resolve(fake(id)), ready = (): boolean => true, after = 2, draw = true } = {}) {
+async function lobby(r: RoomView, { load = (id: string) => Promise.resolve(fake(id)), ready = (): boolean => true, rehearsed = (): boolean => true, after = 2, draw = true } = {}) {
   const stage = new MenuStage('main'), tagged = vi.fn<CarTags['update']>(), visible = vi.fn();
   stage.setRoom(openSide(0, 16, 16));
   stage.setCar(stageCar(CARS[0]!), true);
   const asked: string[] = [];
   const scene = new RoomScene({
-    stage, spare: (s) => fake(`spare:${s.id}`), sit: () => undefined, ready, tags: { setVisible: visible, update: tagged },
+    stage, spare: (s) => fake(`spare:${s.id}`), sit: () => undefined, ready, rehearsed, tags: { setVisible: visible, update: tagged },
     load: (s) => (asked.push(s.id), load(s.id)),
   });
   scene.cars.setPlace({ track, startS: def.startS });
@@ -103,6 +103,15 @@ describe('대기실에서 카메라가 돌며 떠날 수 있나', () => {
     const seen: boolean[] = [settled()];
     for (let i = 0; i < 4; i++) (drawn(scene.cars.root), seen.push(settled()));
     expect(seen).toEqual([false, false, false, false, true]);
+  });
+
+  it('달릴 때의 반투명한 차를 다 그려 두기 전에도 아니다. 다만 대기실을 밝히는 것은 그것을 기다리지 않는다', async () => {
+    let rehearsed = false;
+    const r = room(3), { scene } = await lobby(r, { rehearsed: () => rehearsed });
+    expect(scene.departure(raceOf(r))).toEqual({ shown: true, settled: false, seated: true });
+    expect(scene.shade).toBe(0);
+    rehearsed = true;
+    expect(scene.departure(raceOf(r)).settled).toBe(true);
   });
 
   it('카메라가 비켜 갈 차들: 내 차에서 본 다른 모두의 자리', async () => {
