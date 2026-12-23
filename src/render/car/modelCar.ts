@@ -924,21 +924,27 @@ async function buildPartSet(group: Object3D, ctx: BakeCtx, skip: readonly Object
 }
 
 const templates = new Map<string, Promise<CarTemplate>>();
+/** 그 가운데 다 받은 것. */
+const arrived = new Map<string, CarTemplate>();
+const templateKey = (car: CarSpec, fit: ModelFit): string => `${car.id}|${fit.url}`;
 
 /**
  * 차종별 원본(한 번만 불러와 손보고 굽는다): 가벼운 버전(정점 굽기 한 덩어리)과 가까운 버전(텍스처 재질)을
  * 같이 들고 있어, 차들이 GPU 지오메트리·텍스처를 같이 쓰고 거리에 따라 그리는 쪽만 바꾼다.
  */
 export function loadCarTemplate(car: CarSpec, fit: ModelFit): Promise<CarTemplate> {
-  const key = `${car.id}|${fit.url}`;
+  const key = templateKey(car, fit);
   let p = templates.get(key);
   if (!p) {
     p = buildTemplate(car, fit);
     templates.set(key, p);
-    p.catch(() => templates.delete(key));
+    p.then((t) => arrived.set(key, t), () => templates.delete(key));
   }
   return p;
 }
+
+/** 이미 받아 둔 원본(누가 받았든). 아직이면 없다 — 기다릴 수 없는 출발 순간에 쓴다. */
+export const carTemplateNow = (car: CarSpec, fit: ModelFit): CarTemplate | undefined => arrived.get(templateKey(car, fit));
 
 async function buildTemplate(car: CarSpec, fit: ModelFit): Promise<CarTemplate> {
   const rig = await loadRig(car, fit);

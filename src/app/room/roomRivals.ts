@@ -3,8 +3,8 @@ import { smoothstep } from '../../core/math';
 import { CARS, carById } from '../../data/cars';
 import type { Conditions } from '../../data/conditions';
 import type { RunnerView } from '../../online/room/protocol';
-import { buildCar, type CarModel } from '../../render/car/buildCar';
-import { GhostCar, fetchGhostModel, type GhostCarOptions } from '../../render/car/ghostCar';
+import type { CarModel } from '../../render/car/buildCar';
+import { GhostCar, fetchGhostModel, ghostModelNow, type GhostCarOptions } from '../../render/car/ghostCar';
 import { createGhostPose, type GhostPose } from '../../sim/race/motionLerp';
 import type { Track } from '../../sim/track/track';
 import type { CarSpec } from '../../sim/vehicle/types';
@@ -28,6 +28,11 @@ const TAIL_NEAR = 1.5, BETWEEN_FULL = 2, BETWEEN_SIGHT = 0.15, BETWEEN_END = 9, 
 const BESIDE = 1.6;
 /** 카메라에서 NEAR(m)까지는 NEAR_FADE로 옅고 FAR부터 다 보인다: 출발할 때 옆에 선 차가 화면을 덮지 않게. */
 const NEAR = 7, FAR = 17, NEAR_FADE = 0.5;
+/**
+ * 대기실에 서 있던 불투명한 차를 이어받는 시간표(초): 처음 wait, 한 대마다 gap씩 늦게. cover 동안 그 위로 떠올라 다 덮고(그때 불투명한 차를 치운다),
+ * thin 동안 비쳐 보이게 옅어진다. 카메라가 도는 사이(startTurn.ts)에 끝난다.
+ */
+const MELT = { wait: 0.25, gap: 0.12, cover: 0.35, thin: 0.9 } as const;
 
 /** 방의 친구 한 사람의 차. */
 export type FriendCar = Pick<RunnerView, 'id' | 'carId' | 'paint'>;
@@ -38,7 +43,7 @@ export interface RivalRunner extends FriendCar {
 }
 
 /** 친구 차의 몸. 지금은 반투명한 차(GhostCar)뿐이고, 부딪히는 레이스(2-b)의 단단한 차가 이 자리에 온다. */
-export type RivalBody = Pick<GhostCar, 'root' | 'show' | 'apply' | 'update' | 'hide' | 'dispose'> & Required<Pick<GhostCarOptions, 'look'>>;
+export type RivalBody = Pick<GhostCar, 'root' | 'show' | 'apply' | 'update' | 'hide' | 'dispose'> & { solid: number } & Required<Pick<GhostCarOptions, 'look'>>;
 
 /** 달리는 친구 차 하나. 이름표와 미니맵도 여기서 읽는다. */
 export interface RoomRival {
@@ -77,12 +82,18 @@ interface Garage {
 }
 
 interface Racing extends RoomRival {
+  /** 선수 번호. */
+  readonly id: number;
   readonly log: RivalRunner['log'];
   /** 벽 안에 세울 때의 크기. */
   readonly half: { halfLength: number; halfWidth: number };
   /** 앞 프레임의 트랙 index(holdInWalls). */
   hint: number;
   ready: boolean;
+  /** 떠오르기 시작한 뒤로(초, 그 전이면 음수). 다 바뀐 차는 끝없음. */
+  since: number;
+  /** 그 자리에 불투명한 차가 서 있다. */
+  readonly standing: boolean;
 }
 
 /** 놓인 자리와 방향. */
@@ -105,6 +116,8 @@ export class RoomRivals {
   private racing: Racing[] = [];
   /** 차를 못 받은 친구가 이번 판에 쓰는, 직접 만든 차체. */
   private spares: RivalBody[] = [];
+  /** 아직 짓지 않은 것. 한 대가 수십 ms라 프레임마다 하나씩 짓는다. */
+  private toBuild: Racing[] = [];
   /** 달리는 동안 바뀐 방 사람들. 판이 끝나면 맞춘다. */
   private later: readonly FriendCar[] | undefined;
   private conditions: Conditions | undefined;
@@ -138,8 +151,11 @@ export class RoomRivals {
     await Promise.all(friends.map((f) => this.fetch(f)));
   }
 
-  /** 출발 자리에 세운다. 아직 못 받은 차는 이 판 동안 직접 만든 차체로 달린다: 달리는 중에 바꾸면 눈에 띈다. */
-  start(runners: readonly RivalRunner[], me: number, track: Track): void {
+  /**
+   * 출발 자리에 세운다. 아직 못 받은 차는 이 판 동안 직접 만든 차체로 달린다: 달리는 중에 바꾸면 눈에 띈다.
+   * standing = 대기실의 불투명한 차가 그 자리에 서 있는 사람들(선수 번호). 주면 한 대씩 이어받는다 — 없으면 처음부터 모두 서 있다.
+   */
+  start(runners: readonly RivalRunner[], me: number, track: Track, standing?: ReadonlySet<number>): void {
     this.clear();
     this.track = track;
     this.mine = specOf(runners[me]!.carId).dims;
@@ -147,10 +163,11 @@ export class RoomRivals {
       if (i === me) return;
       const kept = this.garage.get(r.id), ready = kept?.ready === true && kept.carId === r.carId;
       const paint = friendPaint(r);
-      const body = ready ? kept.body : this.build(paint, async (s) => buildCar(s));
+      const body = ready ? kept.body : this.build(paint, async (s, dev) => ghostModelNow(s, dev));
       const spec = specOf(r.carId), { length, width } = spec.dims;
       const half = { halfLength: length / 2, halfWidth: width / 2 };
-      const car: Racing = { runner: i, spec, paint, body, log: r.log, pose: createGhostPose(), half, hint: -1, fade: 0, distance: Infinity, ready };
+      const car: Racing = { id: r.id, runner: i, spec, paint, body, log: r.log, pose: createGhostPose(), half, hint: -1, fade: 0, distance: Infinity, ready,
+        since: standing ? -MELT.wait - MELT.gap * this.racing.length : Infinity, standing: standing?.has(r.id) === true };
       this.racing.push(car);
       if (ready) {
         this.dress(body, paint);
@@ -158,22 +175,38 @@ export class RoomRivals {
         return;
       }
       this.spares.push(body);
-      void this.bring(body, car.spec).then(() => (car.ready = true));
+      this.toBuild.push(car);
     });
+  }
+
+  /** 반투명한 차가 다 덮었다(또는 그 사람이 달리지 않는다): 그 자리의 불투명한 차를 치워도 된다. */
+  covered(id: number): boolean {
+    const car = this.racing.find((c) => c.id === id);
+    return !car || car.since >= MELT.cover;
+  }
+
+  /** 이어받기를 지금 끝낸다. */
+  settle(): void {
+    for (const car of this.racing) car.since = Infinity;
   }
 
   /** 매 프레임. tick = 그릴 틱(RoomSession.drawTick), me = 화면의 내 차, dt = 바퀴를 굴릴 시간(초). */
   update(tick: number, me: Placed, camera: Vector3, dt: number): void {
+    const next = this.toBuild.shift();
+    if (next) void this.bring(next.body, next.spec).then(() => (next.ready = true));
     for (const car of this.racing) {
       const { pose, log } = car;
       log.poseAt(tick, pose);
       car.hint = holdInWalls(this.track, pose, car.half, car.hint);
       car.fade = log.fadeAt(tick);
       car.distance = Math.hypot(pose.x - camera.x, pose.y - camera.y, pose.z - camera.z);
+      if (car.ready || car.since < 0) car.since += dt;
       if (!car.ready) continue;
       const over = this.over(car, me), behind = -this.lead(car, me);
       const sight = this.sight(car, me, over * smoothstep(0, BETWEEN_FULL, behind));
-      car.body.update(pose, camera, dt, car.fade * sight, 1 - over * (1 - smoothstep(0, TAIL_NEAR, -behind)));
+      const { since, standing } = car, risen = smoothstep(0, MELT.cover, since);
+      car.body.solid = standing ? risen - smoothstep(MELT.cover, MELT.cover + MELT.thin, since) : 0;
+      car.body.update(pose, camera, dt, car.fade * sight * risen, 1 - over * (1 - smoothstep(0, TAIL_NEAR, -behind)));
     }
   }
 
@@ -209,6 +242,7 @@ export class RoomRivals {
     for (const body of this.spares) body.dispose();
     this.racing = [];
     this.spares = [];
+    this.toBuild = [];
   }
 
   /** 꽁무니가 내 차 꽁무니보다 앞선 거리(m, 뒤면 음수). */

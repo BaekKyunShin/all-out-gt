@@ -1,4 +1,4 @@
-import { Scene } from 'three';
+import { Object3D, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { CARS } from '../data/cars';
 import { TRACKS } from '../data/tracks';
@@ -13,7 +13,11 @@ const pending: { resolve: (t: CarTemplate) => void; reject: (e: unknown) => void
 vi.mock('../render/car/modelCar', async (orig) => ({
   ...(await orig<typeof import('../render/car/modelCar')>()),
   loadCarTemplate: () => new Promise<CarTemplate>((resolve, reject) => pending.push({ resolve, reject })),
+  carTemplateNow: ({ id }: { id: string }) => arrived.get(id),
+  createAiCar: ({ id }: CarTemplate) => ({ root: Object.assign(new Object3D(), { name: `real:${id}` }), dispose: () => undefined }),
 }));
+/** 다른 쪽(대기실)이 이미 받은 원본. */
+const arrived = new Map<string, CarTemplate>();
 
 const entry = (i: number): RivalEntry => ({ spec: CARS[i]! }) as RivalEntry;
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -51,6 +55,17 @@ describe('Rivals.spawn — 차례를 기다리는 사이 치운 차', () => {
     await flush();
     expect([rivals.loadingTemplates, warn.mock.calls.length]).toEqual([0, 1]);
     warn.mockRestore();
+  });
+});
+
+describe('Rivals.spawn — 다른 쪽이 이미 받은 차종', () => {
+  it('바로 실사 모델로 세우고 다시 받지 않는다: 대기실에 서 있던 AI 차가 출발하는 순간 직접 만든 차로 바뀌지 않게', () => {
+    const track = buildTrack(TRACKS[0]!.layout), rivals = new Rivals(new Scene(), track, buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 }));
+    const { id } = CARS[3]!;
+    arrived.set(id, { id } as CarTemplate);
+    rivals.spawn([entry(3)], [{ s: 20, lateral: 0 }], 1, 1);
+    expect(rivals.list[0]!.view.model.root.name).toBe(`real:${id}`);
+    expect([rivals.loadingTemplates, pending.length]).toEqual([0, 0]);
   });
 });
 

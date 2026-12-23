@@ -3,7 +3,7 @@ import { createRng } from '../core/rng';
 import type { Driver } from '../data/drivers';
 import { buildCar, type CarModel } from '../render/car/buildCar';
 import { selectNear, type LodPolicy } from '../render/car/carLod';
-import { createAiCar, loadCarTemplate, type AiCarModel, type CarTemplate, type ModelFit } from '../render/car/modelCar';
+import { carTemplateNow, createAiCar, loadCarTemplate, type AiCarModel, type CarTemplate, type ModelFit } from '../render/car/modelCar';
 import { modelFitFor } from '../render/car/carModels';
 import { CarView, type Pose } from '../render/car/carView';
 import { AiDriver } from '../sim/ai/driver';
@@ -52,8 +52,6 @@ export class Rivals {
   private line: RacingLine;
   private readonly lod: LodPolicy;
   private readonly warm?: (model: CarModel) => Promise<void>;
-  /** 다 받은 차종 원본: 있으면 직접 만든 차를 거치지 않고 바로 실사 모델로 세운다. */
-  private readonly ready = new Map<string, CarTemplate>();
   private readonly dist: number[] = [];
   private readonly near: boolean[] = [];
   /** 차종 원본 받기 순서: 플레이어 차가 먼저 오도록 Game이 잠깐 막아 둘 수 있다. */
@@ -89,7 +87,7 @@ export class Rivals {
   }
 
   /**
-   * 차종 원본을 받아 둔다(같은 차종은 한 번만). 다 받으면 ready에 올라 그 뒤로는 바로 세울 수 있다.
+   * 차종 원본을 받아 둔다(같은 차종은 한 번만). 다 받으면 그 뒤로는 바로 세울 수 있다(carTemplateNow).
    * wanted = 차례가 왔을 때 아직 쓸 것인가. 아니면 받지 않고 거부한다.
    */
   private template(spec: CarSpec, fit: ModelFit, wanted: () => boolean = () => true): Promise<CarTemplate> {
@@ -98,10 +96,6 @@ export class Rivals {
       .run(async () => {
         if (!wanted()) throw new Error('기다리는 동안 치운 차라 받지 않았다');
         return loadCarTemplate(spec, fit);
-      })
-      .then((t) => {
-        this.ready.set(`${spec.id}|${fit.url}`, t);
-        return t;
       })
       .finally(() => this.inFlight--);
   }
@@ -114,7 +108,7 @@ export class Rivals {
   async prepare(entries: readonly RivalEntry[], devModel = false, between: () => Promise<boolean> = () => Promise.resolve(true)): Promise<boolean> {
     for (const spec of new Set(entries.map((e) => e.spec))) {
       const fit = modelFitFor(spec, devModel);
-      if (!fit || this.ready.has(`${spec.id}|${fit.url}`)) continue;
+      if (!fit || carTemplateNow(spec, fit)) continue;
       try {
         await this.template(spec, fit);
       } catch {
@@ -130,7 +124,7 @@ export class Rivals {
     const { spec, paint } = entry;
     const swap = new ModelSwap();
     const fit = modelFitFor(spec, devModel);
-    const template = fit && this.ready.get(`${spec.id}|${fit.url}`);
+    const template = fit && carTemplateNow(spec, fit);
     // AI 차는 차종별 원본을 같이 쓰고, 멀면 가벼운 버전(재질을 정점에 구워 합침)·가까우면 원본 텍스처로 그린다.
     if (template) {
       const model = createAiCar(template, spec, paint);

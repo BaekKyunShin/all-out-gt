@@ -15,6 +15,7 @@ import { Vehicle } from '../../sim/vehicle/vehicle';
 import { carById } from '../../data/cars';
 import { friendPaint } from './friendPaint';
 import { LivePoseBuffer } from './livePoseBuffer';
+import { TURN_S } from './startTurn';
 import { RoomRivals, type FriendCar, type RivalBody, type RivalRunner } from './roomRivals';
 
 const coast = trackById('coast')!;
@@ -26,6 +27,7 @@ const DAY: Conditions = { time: 'day', weather: 'clear', headlights: false } as 
 class FakeBody implements RivalBody {
   root: Object3D | undefined;
   look: GhostLook;
+  solid = 0;
   drawn: { pose: GhostPose; fade: number; tail: number } | undefined;
   spec: CarSpec | undefined;
   conditions: unknown;
@@ -205,6 +207,91 @@ describe('RoomRivals — 판 세우기', () => {
   });
 });
 
+describe('RoomRivals — 대기실에 서 있던 차를 이어받는다', () => {
+  /** 0번이 나인 판. standing = 불투명한 차가 서 있는 친구(차례). 한 프레임에 1/60초씩 밀며 모습을 모은다. */
+  const handed = async (count: number, standing: number[]) => {
+    const { rivals, io, bodies } = lobby();
+    const runners = field(count);
+    void rivals.prepare(runners.slice(1));
+    for (const r of runners) await io.arrive(r.carId);
+    rivals.start(runners, 0, track, new Set(standing.map((i) => runners[i]!.id)));
+    const look = (i: number) => {
+      const car = rivals.cars.find((c) => c.runner === i)!, body = car.body as FakeBody, { fade } = body.drawn!;
+      // 불투명도 = 비치는 차(0.5쯤)에서 짙기만큼 1로
+      return { alpha: 0.5 * fade + (1 - 0.5 * fade) * body.solid, solid: body.solid, visible: body.root!.visible, covered: rivals.covered(runners[i]!.id) };
+    };
+    const step = (): void => rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+    return { rivals, runners, bodies, look, step };
+  };
+
+  it('빈 데서 떠올라 다 덮은 뒤에야 불투명한 차를 치우라고 알리고, 끊기지 않고 비쳐 보이게 옅어진다', async () => {
+    const { look, step } = await handed(2, [1]);
+    step();
+    expect(look(1)).toMatchObject({ alpha: 0, covered: false });
+    let was = 0, full = -1;
+    for (let k = 0; k < 150; k++) {
+      step();
+      const now = look(1);
+      expect(Math.abs(now.alpha - was), `${k}`).toBeLessThan(0.12);
+      // 불투명한 차가 사라지는 순간에는 그 뒤가 하나도 비치지 않는다
+      if (now.covered && full < 0) expect(((full = k), now.solid)).toBeGreaterThan(0.99);
+      was = now.alpha;
+    }
+    expect(full).toBeGreaterThan(20);
+    expect(full).toBeLessThan(60);
+    expect(look(1)).toEqual({ alpha: 0.5, solid: 0, visible: true, covered: true });
+  });
+
+  it('한 대씩 사이를 두고 바뀐다: 처음 그리는 일이 한 프레임에 몰리지 않는다. 일곱 대도 카메라가 다 돌기 전에 끝난다', async () => {
+    const { look, step } = await handed(8, [1, 2, 3, 4, 5, 6, 7]);
+    const first = new Map<number, number>();
+    for (let k = 0; k < TURN_S * 60; k++) {
+      step();
+      for (let i = 1; i < 8; i++) if (look(i).alpha > 0 && !first.has(i)) first.set(i, k);
+    }
+    const starts = [...first.values()];
+    expect(new Set(starts).size).toBe(7);
+    for (let i = 1; i < 8; i++) expect(look(i), `${i}`).toMatchObject({ solid: 0, visible: true, covered: true });
+  });
+
+  it('대기실에 차가 서 있지 않던 친구는 불투명해지지 않고 떠오르기만 한다', async () => {
+    const { look, step } = await handed(3, [2]);
+    let most = 0;
+    for (let k = 0; k < 150; k++) {
+      step();
+      most = Math.max(most, look(1).solid);
+    }
+    expect([most, look(1).alpha]).toEqual([0, 0.5]);
+  });
+
+  it('못 받은 차는 지어질 때까지 불투명한 차가 서 있고, 한 프레임에 한 대씩만 짓는다', async () => {
+    const { rivals, bodies } = lobby(), runners = field(4);
+    rivals.start(runners, 0, track, new Set(runners.map((r) => r.id)));
+    const built = (): number => bodies.filter((b) => b.root).length;
+    const counts: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+      expect(rivals.covered(runners[3]!.id)).toBe(false);
+      await settle();
+      counts.push(built());
+    }
+    expect(counts).toEqual([1, 2, 3, 3]);
+  });
+
+  it('settle: 기다리지 않고 모두 달릴 때의 모습이 된다(창을 떠나 있다 돌아왔다). 다음 판은 처음부터', async () => {
+    const { rivals, runners, look, step } = await handed(3, [1, 2]);
+    step();
+    rivals.settle();
+    step();
+    expect(look(2)).toEqual({ alpha: 0.5, solid: 0, visible: true, covered: true });
+    rivals.stop();
+    rivals.start(field(3), 0, track);
+    step();
+    expect(look(1)).toMatchObject({ alpha: 0.5, solid: 0 });
+    expect(rivals.covered(runners[1]!.id)).toBe(true);
+  });
+});
+
 describe('RoomRivals — 매 프레임', () => {
   it('벽을 뚫고 나간 자리는 벽 안으로 옮겨 그린다', async () => {
     const { rivals, runners, me, draw } = await racing(2);
@@ -324,6 +411,7 @@ describe('RoomRivals — 차 받아 두기', () => {
     void rivals.prepare(runners.slice(1));
     await io.arrive(CARS[1]!);
     rivals.start(runners, 0, track);
+    rivals.update(0, runners[0]!.car, FAR, 1 / 60);
     await settle();
     const names = (): string[] => rivals.cars.map((c) => c.body.root!.name);
     expect(names()[0]).toBe('original');
@@ -418,6 +506,7 @@ describe('RoomRivals — 차 받아 두기', () => {
     await ready;
     expect(warn).toHaveBeenCalledOnce();
     rivals.start(runners, 0, track);
+    rivals.update(0, runners[0]!.car, FAR, 1 / 60);
     await settle();
     expect(rivals.cars[0]!.body.root!.name).toBe(`car:${CARS[1]}`);
     rivals.stop();
@@ -445,6 +534,7 @@ describe('RoomRivals — 차 받아 두기', () => {
       const swapped = [runners[0]!, { ...runners[1]!, carId: CARS[5]! }];
       const race = async (): Promise<string> => {
         at.rivals.start(swapped, 0, track);
+        at.rivals.update(0, runners[0]!.car, FAR, 1 / 60);
         await settle();
         const { name } = at.rivals.cars[0]!.body.root!;
         at.rivals.stop();

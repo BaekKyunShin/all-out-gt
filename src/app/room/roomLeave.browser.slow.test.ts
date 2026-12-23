@@ -4,7 +4,7 @@ import { CLOSE } from '../../online/room/protocol';
 import type { RoomClient } from '../../online/room/client';
 import type { KeyboardInput } from '../../input/keyboard';
 import type { App } from '../App';
-import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass, raceInGame, type RoomServer } from './roomAppTestKit';
+import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass, type RoomServer } from './roomAppTestKit';
 
 /**
  * 멈출 수 없는 친구 방의 판을 떠나는 길: 포기 · 방이 끝남 · 다시 잇지 못함 · 판이 끝남. 어느 길로든 방 화면으로 가고, 방은 내가 그만둔 것을 안다.
@@ -47,7 +47,6 @@ async function play(ms: number): Promise<void> {
 /** 친구와 출발해 1초를 달렸다. */
 async function race(): Promise<void> {
   ({ server, friend } = await meet(app));
-  app.room.on((news) => { if (news.t === 'go') raceInGame(app, news.race); });
   app.room.send({ t: 'start', without: [] });
   await play(1000);
   const { goAt } = room().race!;
@@ -96,7 +95,7 @@ describe('달리는 동안', { timeout: 120_000 }, () => {
     esc();
     await play(600);
     esc();
-    await play(200);
+    await play(400); // 어두워지는 0.2초
     expect([screen(), document.querySelector('.is-asking')]).toEqual(['room', null]);
     await mash(5);
     expect([screen(), app.room.view()?.link.at, mine()!.out]).toEqual(['room', 'on', true]);
@@ -165,11 +164,24 @@ describe('방이 끝나거나 끊긴다', { timeout: 120_000 }, () => {
     expect(document.querySelector('.mn')!.textContent!.replaceAll('\u00a0', ' ')).toContain(words);
   });
 
+  it('출발하느라 어두워지는 사이에 내보내져도 사라진 방의 판에 남지 않는다', async () => {
+    ({ server, friend } = await meet(app));
+    await play(1500); // 앞 시험이 떠나며 어두워진 것이 다 걷힌다
+    const still = vi.spyOn((app.game as unknown as { still: MediaQueryList }).still, 'matches', 'get').mockReturnValue(true);
+    app.room.send({ t: 'start', without: [] });
+    for (let t = 0; t < 3000 && app.menu.visible; t += FRAME) await play(FRAME);
+    expect([app.menu.visible, app.game.inMenu], '아직 어두워지는 중이다').toEqual([false, true]);
+    still.mockRestore();
+    server.close(ME.id, CLOSE.kicked);
+    await play(1500);
+    expect([screen(), app.game.racing, app.game.inMenu]).toEqual(['friends', false, true]);
+  });
+
   it('로그아웃: 판을 접고 까닭을 보인다', async () => {
     const { nickname, id } = ME;
     await race();
     app.account.clear();
-    await play(100);
+    await play(400);
     expect([screen(), app.game.racing]).toEqual(['friends', false]);
     expect(document.querySelector('.mn')!.textContent).toContain('로그아웃');
     app.account.set({ nickname, id });
@@ -188,6 +200,7 @@ describe('방이 끝나거나 끊긴다', { timeout: 120_000 }, () => {
 
     server.net(ME.id, false);
     for (let k = 0; k < 400 && app.game.racing; k++) await play(1000);
+    await play(400);
     expect([screen(), app.room.view()!.link]).toEqual(['room', { at: 'off', why: 'offline' }]);
     expect(document.querySelector('.mn')!.textContent).toContain('다시 연결');
     expect(room().race!.runners.find((r) => r.id === FRIEND.id)!.out).toBe(false);

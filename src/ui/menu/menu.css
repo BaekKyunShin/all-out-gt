@@ -179,3 +179,20 @@
   color: var(--paper);
   animation: k-fade 400ms linear 450ms both;
 }
+
+/* 대기실에서 출발하는 순간의 메뉴(베낀 것): 장면은 그대로 두고 글과 가림막만 옅어진다. */
+.mn-gone {
+  pointer-events: none;
+  animation: mn-gone 0.32s ease-out forwards;
+}
+
+.mn-gone * {
+  animation: none !important;
+  transition: none !important;
+}
+
+@keyframes mn-gone {
+  to {
+    opacity: 0;
+  }
+}

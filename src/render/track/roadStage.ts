@@ -37,7 +37,7 @@ export function paintGridBoxes(boxes: readonly GridBox[] | null): void {
 }
 paintGridBoxes(null);
 
-/** 젖은 노면의 가로등 빛줄기를 줄인다(대기실이 보이는 동안). */
-export function calmLamps(on: boolean): void {
-  ROAD_STAGE_UNIFORMS.uLampStreak.value = on ? CALM : 1;
+/** 젖은 노면의 가로등 빛줄기를 줄인다(대기실이 보이는 동안). share = 줄이는 정도(0 = 그대로, 1 = 다). */
+export function calmLamps(on: boolean, share = 1): void {
+  ROAD_STAGE_UNIFORMS.uLampStreak.value = on ? CALM + (1 - CALM) * (1 - share) : 1;
 }

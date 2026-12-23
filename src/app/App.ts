@@ -8,8 +8,10 @@ import type { RaceStore } from '../save/raceStore';
 import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../save/store';
 import { bootScreen } from '../ui/bootScreen';
 import { GUEST_RACE_NOTE } from '../ui/copy';
+import { isTyping } from '../ui/kit/focusNav';
 import { Menu } from '../ui/menu/Menu';
 import { inLobby } from '../ui/menu/roomPlace';
+import type { RoomLinkView } from '../ui/online/menuRoom';
 import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
@@ -20,8 +22,10 @@ import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGa
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
 import { lobbyAi } from './room/lobbyAi';
 import { raceGone } from './room/raceGone';
+import { RaceDoor } from './room/raceStart';
 import { RoomLink } from './room/roomLink';
 import { roomToReturn, watchRoom } from './room/roomPage';
+import { StrayKeys } from './room/strayKeys';
 import { linkSettings } from './settingsLink';
 
 /**
@@ -288,6 +292,12 @@ export class App {
   readonly sync: RecordSync;
   /** 친구 방 연결(한 탭에 하나 — 화면이 바뀌어도 이어져 있다). */
   readonly room: RoomLink;
+  /** 방이 출발하면 나갈 판을 고른다. */
+  private readonly raceDoor = new RaceDoor();
+  /** 방의 판에서 나가느라 어두워지는 중이다. */
+  private leaving = false;
+  /** 채팅을 치던 중에 출발했을 때 이어 치는 글을 막는다. */
+  private readonly strayKeys = new StrayKeys();
   /** 「내 기록」 맞추기를 잇는다(처음 부를 때 한 번 — recordSyncStarter). */
   private readonly startSync: () => Promise<void>;
 
@@ -324,6 +334,8 @@ export class App {
     // 순서가 바뀌면 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 기록 도전 안내 카드 닫기·다시 시작으로 샌다(App.browser.slow.test.ts).
     this.game = new Game(canvas, uiRoot, launch);
     this.game.onLoading = (on, pct) => this.room.setLoading(on, pct);
+    // 출발은 대기실의 장면보다 먼저 듣는다: 달리러 나간 사람의 차가 자리에서 치워지기 전에, 서 있는 그대로 이어받는다.
+    this.room.subscribe((view) => this.joinRace(view));
     // 대기실의 장면은 메뉴보다 먼저 듣는다: 방이 끝나면 메뉴가 곧바로 옮긴 화면의 구도를 부르는데, 그때는 이미 방이 없어야 한다.
     this.room.subscribe((view) => this.game.setLobby(view && inLobby(view) ? view.room : null, view?.you ?? 0));
     this.writer = new DeferredWriter(() => this.game.racing);
@@ -349,6 +361,7 @@ export class App {
       });
     this.fullscreen = new FullscreenControl(document, (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard);
     this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart);
+    this.strayKeys.listen(window); // 전체 화면의 F보다 먼저
     listenFullscreenKeys(window, this.fullscreen, () => this.toggleFullscreen());
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.
     linkSettings(this.save, this.game);
@@ -463,10 +476,13 @@ export class App {
     // 전체 화면을 끈 Esc는 레이스 포기의 첫 번째가 아니다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다).
     this.fullscreen.addEventListener('browserexit', () => this.game.forgetEsc());
     this.game.onRoomQuit = () => this.leaveRoomRace();
-    this.room.subscribe((view) => {
-      const race = this.game.room;
-      if (race && raceGone(view, race.goAt)) this.leaveRoomRace();
-    });
+    this.room.subscribe(() => this.checkRoomRace());
+  }
+
+  /** 달리던 판이 사라졌으면 떠난다. */
+  private checkRoomRace(): void {
+    const race = this.game.room;
+    if (race && raceGone(this.room.view(), race.goAt)) this.leaveRoomRace();
   }
 
   /**
@@ -474,10 +490,26 @@ export class App {
    * 아직 달리는 중이었으면 그만둔 것으로 방에 알린다 — 끊겨 있으면 다시 이어질 때 닿는다.
    */
   private leaveRoomRace(): void {
-    this.game.room?.stop();
-    this.game.showMenu();
-    this.writer.flush();
-    this.menu.show('room');
+    if (this.leaving) return;
+    this.leaving = true;
+    const race = this.game.room;
+    race?.stop();
+    this.game.leaveRoom(() => {
+      this.leaving = false;
+      if (this.game.room !== race) return; // 그사이 다음 판으로 나갔다
+      this.game.showMenu();
+      this.writer.flush();
+      this.menu.show('room');
+    });
+  }
+
+  /** 방이 출발했고 내가 달리는 판이면 나간다(한 판에 한 번). */
+  private joinRace(view: RoomLinkView | null): void {
+    const { client } = this.room, race = this.raceDoor.next(view, client);
+    if (!client || !race) return;
+    if (isTyping({ target: document.activeElement })) this.strayKeys.arm(performance.now());
+    this.menu.hide({ fade: true });
+    this.game.enterRoom(race, client, () => this.checkRoomRace()); // 어두워지는 사이에 방이 끝났을 수 있다
   }
 
   /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */

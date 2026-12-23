@@ -1,11 +1,12 @@
 import { Vector3, type Camera, type Texture } from 'three';
 import type { Conditions } from '../../data/conditions';
-import type { RoomView } from '../../online/room/protocol';
+import type { RaceView, RoomView } from '../../online/room/protocol';
 import type { GridSlot } from '../../sim/race/roomGrid';
 import type { CarTags, TagCar } from '../../ui/online/carTags';
 import { stageFor, type MenuStage, type StageView } from '../menuStage';
 import { RoomCars, type MyCar, type RoomCarsDeps } from './roomCars';
 import { BOX_FRONT, BOX_WIDTH } from './roomSpots';
+import type { Lobby } from './raceStart';
 import { listEdge, rowsBehind } from './roomShot';
 
 export interface RoomSceneDeps extends RoomCarsDeps {
@@ -43,6 +44,8 @@ export class RoomScene {
   private seated = false;
   /** 판이 시작돼 장면을 놓았다: 다시 보일 때는 달리던 장면에서 곧바로 오는 길이다. */
   private away = false;
+  /** 판으로 떠나는 중이다(depart): 장면은 아직 보이지만 메뉴의 것이 아니다. */
+  private leaving = false;
   /** 내 차가 앉은 자리. held = 대기실이 아닌 화면(차고)이라, 사람이 드나들어 방의 자리가 바뀌어도 여기를 지킨다. */
   private seat: GridSlot | null = null;
   private held = false;
@@ -72,7 +75,7 @@ export class RoomScene {
 
   /** 방의 장면을 보이거나 치우는 중이다. */
   get active(): boolean {
-    return this.view !== null || this.closing;
+    return !this.leaving && (this.view !== null || this.closing);
   }
 
   /** 방이 바뀌었다. null = 방을 나갔다(left = 장면을 다 치운 가장 어두운 순간에 할 일: 혼자 하는 그리드로 되돌리기). */
@@ -198,9 +201,29 @@ export class RoomScene {
     this.up = true;
   }
 
+  /** 이 판이 시작된 순간의 대기실: 카메라가 돌며 떠날 수 있는지 가린다(raceStart.ts turnsIn). */
+  departure(race: RaceView): Pick<Lobby, 'shown' | 'settled' | 'seated'> {
+    return {
+      shown: this.view === 'together' && this.seated && this.cars.root.visible,
+      settled: this.cars.settled && (this.deps.ready?.() ?? true),
+      seated: this.cars.seatedFor(race),
+    };
+  }
+
+  /** 카메라가 도는 동안 서 있던 차를 달릴 차에 한 대씩 넘기며 떠난다(RoomCars.depart). 다 돌면 leaveNow. */
+  depart(): Set<number> {
+    this.leaving = true;
+    return this.cars.depart();
+  }
+
+  departFrame(dt: number, mine: MyCar, gone: number, covered: (id: number) => boolean): void {
+    this.cars.departFrame(dt, mine, gone, covered);
+  }
+
   /** 판이 시작됐다: 기다리지 않고 바로 치운다. */
   leaveNow(): void {
     this.away = this.inRoom;
+    this.leaving = false;
     this.view = null;
     this.seat = null;
     this.held = this.up = false;

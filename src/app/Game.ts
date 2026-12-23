@@ -8,7 +8,7 @@ import { launchCue } from '../audio/launchCue';
 import { RewardVoice } from '../audio/rewardVoice';
 import { ScrapeVoice } from '../audio/scrapeVoice';
 import { REFERENCE_VOLUME } from '../audio/volume';
-import { clamp, damp, smoothstep } from '../core/math';
+import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { CARS } from '../data/cars';
 import { surfaceOf, type Surface } from '../data/challenge';
 import { shortName } from '../data/drivers';
@@ -24,11 +24,12 @@ import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
 import { finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
 import { buildCar, type CarModel } from '../render/car/buildCar';
-import { fetchGhostModel, GhostCar, loadGhostModel } from '../render/car/ghostCar';
+import { fetchGhostModel, GhostCar, ghostShaders, loadGhostModel } from '../render/car/ghostCar';
 import { lodPolicy } from '../render/car/carLod';
 import { modelFitFor } from '../render/car/carModels';
 import { loadModelCar } from '../render/car/modelCar';
 import { CarView, type Pose } from '../render/car/carView';
+import { FirstUse } from '../render/core/firstUse';
 import { DynamicResolution } from '../render/core/dynamicResolution';
 import { RenderPipeline } from '../render/core/pipeline';
 import { qualitySettings, type QualitySettings } from '../render/core/quality';
@@ -96,14 +97,18 @@ import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS, type FetchCourseBest } f
 import { RECORDS_WAIT_MS, RecordsWait, holdNoteFor } from './recordsWait';
 import { RivalGhost, type FetchRival } from './rivalGhost';
 import { Rivals } from './Rivals';
+import { Cut } from './room/cut';
 import { HiddenBeat } from './room/hiddenBeat';
 import { QuitAsk } from './room/quitAsk';
+import { turnsIn } from './room/raceStart';
 import { RoomHud } from './room/roomHud';
 import { RoomRivals } from './room/roomRivals';
 import { RoomScene } from './room/roomScene';
 import { RoomSession, type RoomSessionDeps } from './room/roomSession';
 import { ROOM_SHOW, roomSetup } from './room/roomSetup';
+import { RoomTune } from './room/roomTune';
 import { sceneCar } from './room/sceneCar';
+import { StartTurn, TURN_S } from './room/startTurn';
 import { ShiftKick } from './shiftKick';
 import { TrackPreview } from './trackPreview';
 import { SHOW, Showtime, hintLayout, showOptionsFor, type ShowEvent, type ShowOptions } from './showtime';
@@ -143,6 +148,8 @@ export interface RaceSetup {
   /** 달리는 종류(없으면 레이스). challenge = 기록 도전: 상대 0대·정지 출발 한 바퀴를 내 최고 기록의 반투명한 차와 겨룬다(랩·상대 수는 무시). */
   kind?: 'race' | 'challenge';
 }
+/** 어두운 사이에 바꾼 장면이 매끄러워졌다고 보는 프레임 간격(ms) · 대기실의 이름표가 떠나며 사라지는 시간(초). */
+const SMOOTH_MS = 50, TAG_FADE = 0.25;
 /** 친구 방의 출발 소식과 그 방의 연결. */
 interface RoomStart {
   race: RaceView;
@@ -395,6 +402,11 @@ export class Game {
   readonly roomRivals: RoomRivals;
   /** 친구 방의 메뉴 배경(출발 자리에 선 모두의 차 — setLobby). 처음 방에 들어갈 때 만든다: 혼자 하는 사람의 메뉴에는 아무것도 더하지 않는다. */
   private lobby?: RoomScene;
+  private readonly roomTune = new RoomTune();
+  private readonly firstUse = new FirstUse();
+  /** 달리며 처음 그릴 것(반투명한 차 · 신호등 …)의 셰이더를 대기실에서 짓는 일. 트랙을 새로 지으면 비운다(다시 짓는다). */
+  private raceShaders: 'none' | 'building' | 'built' = 'none';
+  private friendShaders?: Object3D;
   private lobbyVeil?: SceneVeil;
   /** 움직임 줄이기 설정. */
   private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -404,6 +416,14 @@ export class Game {
   onRoomQuit?: () => void;
   /** 레이스 포기를 되묻는 중. */
   readonly quitAsk = new QuitAsk();
+  /**
+   * 대기실의 카메라가 내 차 뒤로 돌아 들어가는 중이다(방의 판은 이미 섰다). t = 돈 시간(초), light = 떠날 때 내 전조등(대기실은 준비했는지를 말한다).
+   * 다 돌고 친구들의 차까지 바뀌면 사라진다.
+   */
+  private turn?: { readonly path: StartTurn; readonly light: number; readonly standing: ReadonlySet<number>; t: number };
+  private readonly turnPose: CamPose = newPose();
+  /** 카메라가 돌 수 없을 때(움직임 줄이기 · 늦게 들어왔다 …)와 대기실로 돌아올 때: 장면을 짧게 어둡게 하고 그사이에 바꾼다. */
+  private readonly dip = new Cut();
   private presence: Presence = 'here';
   private readonly hiddenBeat = new HiddenBeat(() => this.beatRoom());
   /** 창을 가린 동안 이어 온 틱. 돌아온 첫 화면이 읽고 지운다. */
@@ -620,6 +640,7 @@ export class Game {
     else this.rivals = new Rivals(this.scene, this.track, this.line, lodPolicy(this.quality.level), (m) => this.warm(m));
     this.startLine = startLineOf(this.track, def.startS);
     this.lobby?.setPlace({ track: this.track, startS: def.startS });
+    this.raceShaders = 'none';
     if (def.scenery) {
       this.gantryLights = buildGantryLights(gantryFrame(this.track, def.startS));
       this.scene.add(this.gantryLights.group);
@@ -875,7 +896,7 @@ export class Game {
     this.session = this.roomRun.race;
     this.roomHud = new RoomHud(this.roomRun);
     this.roomLoads.hold();
-    this.roomRivals.start(this.roomRun.runners, this.roomRun.me, this.track);
+    this.roomRivals.start(this.roomRun.runners, this.roomRun.me, this.track, this.turn?.standing);
     this.gridReady();
     this.followPresence();
   }
@@ -1166,7 +1187,7 @@ export class Game {
     window.addEventListener('pointerdown', skip);
     window.addEventListener('keydown', (e) => {
       // 글을 쓰는 칸(결과 화면에서 연 계정 카드 등)의 h는 글자다.
-      if (e.code !== 'KeyH' || e.repeat || isTyping(e) || this.mode !== 'race' || this.show.phase === 'intro') return;
+      if (e.code !== 'KeyH' || e.repeat || isTyping(e) || this.mode !== 'race' || this.show.phase === 'intro' || this.turning) return;
       this.hintManual = !this.hint.visible;
     });
   }
@@ -1369,20 +1390,25 @@ export class Game {
     let p: CamPose;
     if (mode === 'intro') {
       // 끝 자세 = 방금 적용한 평소 카메라(끝나는 순간 튀지 않는다).
-      const c = this.chasePose;
-      const e = cam.matrixWorld.elements;
-      c.position.x = cam.position.x;
-      c.position.y = cam.position.y;
-      c.position.z = cam.position.z;
-      c.look.x = cam.position.x - e[8]! * 10;
-      c.look.y = cam.position.y - e[9]! * 10;
-      c.look.z = cam.position.z - e[10]! * 10;
-      c.fov = cam.fov;
-      c.roll = this.cameraMode === 'hood' ? 0 : (this.cameraMode === 'far' ? this.far : this.chase).roll;
-      p = introPose(this.show.t, this.startLine, car, c, this.camPose, this.def.introAerial);
+      p = introPose(this.show.t, this.startLine, car, this.cameraPose(this.chasePose), this.camPose, this.def.introAerial);
     } else {
       p = finishPose(this.show.finishT, car, this.camPose);
     }
+    this.placeCamera(p);
+  }
+
+  /** 지금 달릴 때의 카메라 자세(방금 applyCamera가 놓은 것). */
+  private cameraPose(out: CamPose): CamPose {
+    const cam = this.camera, { x, y, z } = cam.position, e = cam.matrixWorld.elements;
+    Object.assign(out.position, { x, y, z });
+    Object.assign(out.look, { x: x - e[8]! * 10, y: y - e[9]! * 10, z: z - e[10]! * 10 });
+    out.fov = cam.fov;
+    out.roll = this.cameraMode === 'hood' ? 0 : (this.cameraMode === 'far' ? this.far : this.chase).roll;
+    return out;
+  }
+
+  private placeCamera(p: CamPose): void {
+    const cam = this.camera;
     cam.position.set(p.position.x, p.position.y, p.position.z);
     cam.lookAt(p.look.x, p.look.y, p.look.z);
     if (p.roll !== 0) cam.rotateZ(p.roll);
@@ -1412,7 +1438,7 @@ export class Game {
     const challenge = this.kind === 'challenge';
     // 기록 도전: 안내 카드가 떠 있거나 결승선을 지나면(결과 판 · 메뉴 결과 화면 안내 줄) 끈다. 큰 안내는 그 페이지 첫 판에만.
     const layout =
-      challenge && (this.introHold || this.session.phase === 'finished')
+      this.turning || (challenge && (this.introHold || this.session.phase === 'finished'))
         ? 'off'
         : hintLayout({ phase: s.phase, sinceGo: s.phase === 'race' ? s.t : 0, manual: this.hintManual, quiet: challenge && this.challengeQuiet, room: this.kind === 'room' });
     this.hint.setLayout(layout);
@@ -1598,6 +1624,7 @@ export class Game {
   setPresence(at: Presence): void {
     this.presence = at;
     if (at !== 'here') this.quitAsk.cancel();
+    if (at === 'hidden') this.dip.now(() => undefined); // 가린 창은 그리지 않는다: 기다리던 일을 지금 한다
     this.followPresence();
   }
 
@@ -1638,6 +1665,7 @@ export class Game {
 
   /** 메뉴 화면 뒤 배경으로: 레이스를 멈추고 HUD를 숨기고, 출발 그리드에 선 차를 화면별 구도로 비춘다. */
   showMenu(): void {
+    this.endTurn();
     const fromRoom = this.kind === 'room';
     this.mode = 'menu';
     this.paused = false;
@@ -1682,6 +1710,7 @@ export class Game {
       this.menuGrid();
       this.setStage(true);
     });
+    this.roomTune.setRoom(room);
     void this.roomRivals.prepare(room ? room.seats.filter((s) => s.id !== me) : []);
   }
 
@@ -1691,7 +1720,7 @@ export class Game {
       stage: this.stage,
       sit: (slot) => this.sitInRoom(slot),
       tags: new CarTags(this.uiRoot),
-      ready: () => !this.preview.pending && !this.trackPreview.waiting,
+      ready: () => !this.preview.pending && !this.trackPreview.waiting && this.raceShaders === 'built' && !this.firstUse.waiting(this.renderer.info.programs!),
       // 내 차가 먼저다. 달릴 때의 친구 차(roomRivals)와 같은 원본을 나눠 쓰되 그 줄에는 서지 않는다 — 그 차들을 다 받은 뒤에야 첫 친구가 보인다
       load: (spec, paint) => this.rivals.loads.run(() => load(spec, paint)),
       spare: (spec, paint) => buildCar(spec, paint ?? undefined),
@@ -1702,6 +1731,7 @@ export class Game {
     lobby.cars.setReducedMotion(this.still.matches);
     lobby.apply(this.conditions);
     this.scene.add(lobby.cars.root);
+    this.raceShaders = 'none';
     void this.precompile(lobby.cars.root);
     return lobby;
   }
@@ -1912,7 +1942,8 @@ export class Game {
       else this.setTrack(tp.swap);
     }
     // 첫 화면이 열리기 전이면 장면은 이미 가려져 있다. 가림막까지 내리면 그 위의 로딩 사진이 어두워졌다 다시 밝아진다
-    this.curtain.set(this.reveal?.pending ? 0 : tp.opacity);
+    this.dip.update(dt);
+    this.curtain.set(this.reveal?.pending ? 0 : Math.max(tp.opacity, this.dip.level));
     this.tellLoading();
   }
 
@@ -1921,10 +1952,102 @@ export class Game {
    * 트랙 · 시간대 · 날씨 · 차가 대기실에서 이미 맞춰져 있으면 아무것도 다시 짓지 않는다. 떠날 때는 showMenu.
    */
   startRoom(race: RaceView, client: RoomSessionDeps['client']): void {
+    this.applyRace(this.roomRace(race, client), { race, client });
+  }
+
+  private roomRace(race: RaceView, client: RoomSessionDeps['client']): RaceSetup {
     const { you, room } = client.state();
     const mine = race.runners.find((r) => r.id === you);
     if (!room || !mine) throw new Error('이 판을 달리는 사람이 아니다');
-    this.applyRace(roomSetup(room.config, mine, race.ai.length), { race, client });
+    return roomSetup(room.config, mine, race.ai.length);
+  }
+
+  /**
+   * 방이 출발했다(startRoom을 화면으로 잇는다): 대기실의 카메라가 끊기지 않고 내 차 뒤로 돌아 들어가 신호등으로 이어진다.
+   * 그럴 수 없으면(raceStart.ts turnsIn) 짧게 어두워진 사이에 바꾼다. entered = 판에 들어선 순간.
+   */
+  enterRoom(race: RaceView, client: RoomSessionDeps['client'], entered?: () => void): void {
+    this.reveal?.hurry();
+    const setup = this.roomRace(race, client), at = this.mode === 'menu' ? this.lobby?.departure(race) : undefined;
+    const same = setup.trackId === this.def.id && setup.carId === CARS[this.carIndex]!.id;
+    const turns = same && at && turnsIn({ ...at, hood: this.cameraMode === 'hood', still: this.still.matches, leadMs: race.goAt - client.time.now() });
+    if (turns && this.presence !== 'hidden') {
+      this.turnInto(setup, { race, client });
+      return entered?.();
+    }
+    this.dipTo(() => {
+      this.startRoom(race, client);
+      entered?.();
+    });
+  }
+
+  /** 방의 판에서 나간다: 짧게 어두워진 사이에 change(메뉴로)를 한다. */
+  leaveRoom(change: () => void): void {
+    this.dipTo(change);
+  }
+
+  /** 장면을 짧게 어둡게 하고 가장 어두운 순간에 바꾼 뒤, 새 장면이 매끄러워지면 밝힌다. 보이지 않는 장면이면 바로 바꾼다. */
+  private dipTo(change: () => void): void {
+    if (this.presence === 'hidden' || this.reveal?.covered) return change();
+    let smooth = 0, last = Infinity;
+    const until = (): boolean => {
+      if (this.frameAt - last < SMOOTH_MS) smooth++;
+      last = this.frameAt;
+      return smooth >= 2;
+    };
+    this.dip.run(change, { until, atMost: 1 });
+  }
+
+  private turnInto(setup: RaceSetup, room: RoomStart): void {
+    const lobby = this.lobby!, { q } = this.vehicle, t = this.track;
+    const { position, look, fov, roll } = this.camPose, light = lobby.myLight ?? 1;
+    const right = t.wallRight[((Math.round(q.s / t.spacing) % t.count) + t.count) % t.count]! + q.lateral - STAGE.wallGap;
+    const path = new StartTurn({ position: { ...position }, look: { ...look }, fov, roll }, this.showCar, lobby.cars.around, right);
+    this.applyRace(setup, room, { path, light, standing: lobby.depart(), t: 0 });
+  }
+
+  /** 카메라가 도는 동안은 레이스 키를 듣지 않는다(누르고 있는 주행 키는 신호에 살아 있다). */
+  private get turning(): boolean {
+    return this.turn !== undefined && this.turn.t < TURN_S;
+  }
+
+  /** 대기실에서 판으로 간 만큼(0~1). 돌지 않으면 1. */
+  private get turned(): number {
+    return this.turn ? smoothstep(0, TURN_S, this.turn.t) : 1;
+  }
+
+  /** 도는 카메라: 방금 놓은 달릴 때의 카메라가 닿을 곳이다. */
+  private turnCamera(dt: number): void {
+    const { turn } = this;
+    if (!turn) return;
+    const was = this.turning;
+    turn.t += dt;
+    if (!this.turning) {
+      if (was) this.hud.setVisible(true);
+      return;
+    }
+    this.placeCamera(turn.path.pose(turn.t / TURN_S, this.cameraPose(this.chasePose), this.turnPose));
+    const focus = this.stageFocus;
+    this.pipeline.setFocus(focus.start, focus.range, focus.strength * (1 - smoothstep(0, TURN_S * 0.6, turn.t)));
+  }
+
+  /** 떠나는 대기실: 친구들의 차를 한 대씩 달릴 차에 넘긴다(roomRivals.update 뒤에). 모두 넘기면 치운다. */
+  private turnLobby(dt: number): void {
+    const { turn, lobby } = this;
+    if (!turn || !lobby) return;
+    const mine = { model: this.carView.model, spec: CARS[this.carIndex]! };
+    lobby.departFrame(dt, mine, this.turned, (id) => this.roomRivals.covered(id));
+    lobby.label(this.camera, this.viewport.w, this.viewport.h, mine, Math.min(1, turn.t / TAG_FADE));
+    if (!this.turning && (this.session.phase !== 'countdown' || [...turn.standing].every((id) => this.roomRivals.covered(id)))) this.endTurn();
+  }
+
+  /** 도는 것을 지금 끝낸다(창을 떠나 있다 돌아왔다 · 판을 떠난다). */
+  private endTurn(): void {
+    if (!this.turn) return;
+    if (this.turning) this.hud.setVisible(true);
+    this.turn = undefined;
+    this.roomRivals.settle();
+    this.leaveStage();
   }
 
   /** 친구 방의 판(달리는 사람 · 순위 · 내 기록 · 그만두기). 방 판이 아니면 undefined. */
@@ -1934,9 +2057,10 @@ export class Game {
 
   /**
    * 고른 설정(트랙·시간대·날씨·차·랩·상대)을 적용하고 메뉴를 떠나 시네마틱부터 시작한다.
-   * 기록 도전이면 상대 0대·한 바퀴, 시네마틱 없이 신호등부터. room = 친구 방의 판(있으면 랩 · 상대 · 출발 자리를 방이 정한다).
+   * 기록 도전이면 상대 0대·한 바퀴, 시네마틱 없이 신호등부터. room = 친구 방의 판(있으면 랩 · 상대 · 출발 자리를 방이 정한다), turn = 대기실에서 돌아 들어간다.
    */
-  private applyRace(setup: RaceSetup, room?: RoomStart): void {
+  private applyRace(setup: RaceSetup, room?: RoomStart, turn?: Game['turn']): void {
+    this.endTurn();
     const challenge = setup.kind === 'challenge';
     this.laps = challenge ? 1 : setup.laps;
     this.rivalCount = challenge ? 0 : setup.opponents;
@@ -1955,13 +2079,14 @@ export class Game {
       this.paint = setup.paint;
       this.spawnCar(CARS[i]!);
     }
-    this.leaveMenu();
+    this.leaveMenu(turn);
     this.gridRefresh.cancel();
     this.setKind(room ? 'room' : challenge ? 'challenge' : 'race');
     if (room) this.startRoomRace(room);
     else this.startRace();
     // 메뉴에서 출발: 레이스는 출발 전 시네마틱부터(기록 도전은 연출 옵션이 시네마틱을 끈다).
     this.beginShow(!challenge);
+    if (turn) this.hud.setVisible(false); // 다 돌면 떠오른다
   }
 
   /** 같은 설정으로 다시 시작(결과 화면·일시정지에서): 시네마틱 없이 바로 카운트다운. 기록 도전은 ⌫와 같은 길. 친구 방의 판은 방이 연다. */
@@ -1977,19 +2102,24 @@ export class Game {
   }
 
   /** 메뉴 배경에서 주행으로: 메뉴 전용 자원(피사계 심도 패스·버퍼, 미리 받아 둔 하늘 사진)을 끄고 내놓는다. */
-  private leaveMenu(): void {
+  private leaveMenu(turn?: Game['turn']): void {
     this.mode = 'race';
     this.paused = false;
-    this.lobby?.leaveNow();
-    this.lobbyVeil?.set(0);
-    this.carView.drl = 1;
+    this.turn = turn;
+    if (!turn) this.leaveStage();
     // 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 안내 카드 닫기·다시 시작으로 새지 않게 쌓인 눌림을 지운다.
     // KeyboardInput의 keydown 리스너가 Menu 것보다 먼저 등록돼 있어야 한다(App.ts: 키 기록 → 메뉴 처리 → 여기서 지움).
     this.keyboard.clearPresses();
     // 기다리던 트랙 미리보기는 버린다(출발은 고른 트랙으로 이미 바꿨다, beginRace). 덮인 가림막은 평소처럼 걷힌다.
     this.trackPreview.drop();
+  }
+
+  /** 메뉴 배경의 것을 치운다: 대기실의 장면 · 초점 · 미리 받아 둔 다른 하늘 사진(지금 것만 남긴다). 대기실에서 돌아 들어갈 때는 다 돈 뒤에. */
+  private leaveStage(): void {
+    this.lobby?.leaveNow();
+    this.lobbyVeil?.set(0);
+    this.carView.drl = 1;
     this.pipeline.clearFocus();
-    // 메뉴에서 미리 받아 둔 다른 하늘 사진을 내놓는다(지금 것만 남긴다).
     this.env.releaseSkies();
   }
 
@@ -2078,6 +2208,11 @@ export class Game {
     const worked = quiet && this.rival.frame(MENU_BUDGET_MS);
     const ghosts = this.ghosts?.();
     if (ghosts) this.rebuilds.menuFrame(quiet && !worked, ghosts, surfaceOf(this.weather));
+    if (lobby?.joined) {
+      const still = quiet && !worked && lobby.cars.settled;
+      this.roomTune.frame(dt, still);
+      this.warmRace(still || lobby.shade === 1);
+    }
     cam.position.set(p.position.x, p.position.y, p.position.z);
     cam.lookAt(p.look.x, p.look.y, p.look.z);
     cam.fov = p.fov;
@@ -2200,6 +2335,17 @@ export class Game {
     }, WARM_TIMEOUT_MS);
   }
 
+  /** 대기실에서, 달리며 처음 그릴 것의 셰이더를 짓고 한 번 써 둔다. 쓰는 프레임은 멈출 수 있어 어둡거나 아무것도 움직이지 않을 때(still)만. */
+  private warmRace(still: boolean): void {
+    if (this.raceShaders === 'none') {
+      this.raceShaders = 'building';
+      this.friendShaders ??= ghostShaders();
+      void Promise.all([this.precompile(this.scene), this.precompile(this.friendShaders)]).then(() => {
+        if (this.raceShaders === 'building') this.raceShaders = 'built';
+      });
+    } else if (this.raceShaders === 'built' && still) this.firstUse.run(this.renderer.info.programs!);
+  }
+
   /** 차 재질에 반사맵을 준다: 프로브가 준비되면 프로브, 아니면(품질 낮음 포함) 장면 기본 반사맵. */
   private applyCarEnvironment(): void {
     const map = this.probe.ready ? this.probe.texture : null;
@@ -2249,9 +2395,10 @@ export class Game {
     // 컴파일은 다음 프레임에 시작한다: 곧바로 시작하면 CPU 4배·캐시 있음에서 타이틀이 0.2초 늦게 섰다(측정 — 1×에서는 차이 없음,
     // docs/plans/2026-12-20-boot-loading-screen.md 「3차」). 광원 수·재질은 이미 고정이라 이 컴파일이 그대로 쓰인다(셰이더 재컴파일 방지).
     requestAnimationFrame(() => {
-      void this.precompile(this.scene).then(() =>
-        this.renderer.setAnimationLoop((time) => this.frame(time)),
-      );
+      void this.precompile(this.scene).then(() => {
+        this.firstUse.run(this.renderer.info.programs!); // 아직 그린 것이 없어 기다림이 없다
+        this.renderer.setAnimationLoop((time) => this.frame(time));
+      });
     });
     // 그리기 고리를 맡겼다는 표시(첫 프레임은 미리 컴파일 뒤 — 길어야 WARM_TIMEOUT_MS 늦다. 첫 프레임을 기다리려면 firstFrame).
     document.documentElement.dataset.ready = '1';
@@ -2276,10 +2423,11 @@ export class Game {
     this.frameAt = time;
     const interval = this.updateResolution(time);
     this.timer.update(time);
-    const room = this.roomRun;
-    const real = Math.min(this.timer.getDelta(), 0.1) * (room ? 1 : this.timeScale);
-    this.updateReveal(real);
-    this.updateTrackPreview(real);
+    const passed = Math.min(this.timer.getDelta(), 0.1), scaled = (): number => passed * (this.roomRun ? 1 : this.timeScale);
+    this.updateReveal(scaled());
+    this.updateTrackPreview(scaled());
+    // 바로 위에서 어두운 사이에 방의 판이 시작됐거나 끝났을 수 있다: 그 뒤에 읽는다(먼저 읽으면 이 프레임이 신호 전의 차를 달리게 한다)
+    const room = this.roomRun, real = scaled();
     if (this.mode === 'menu') {
       this.keyboard.endFrame();
       const draw = this.samplePeriod(time);
@@ -2296,6 +2444,7 @@ export class Game {
     // 결승 슬로모션: 물리·세션·효과는 느리게(dt), 연출 카메라·화면·HUD는 실제 시간(real)으로.
     const dt = real * this.show.simScale;
     this.keyboard.readDriver(this.input);
+    if (this.turning) this.keyboard.clearPresses();
     if (room && this.askQuit(room)) return;
     this.handleKeys();
 
@@ -2382,14 +2531,18 @@ export class Game {
     this.keyboard.endFrame();
     // 기록 도전 트랙 복귀(틱 안에서 했다): 보간이 옛 자리에서 끌려오지 않게 하고, 그린 자리에 카메라를 붙인다(carView.update 뒤).
     if (recovered) this.savePrev();
-    this.carView.headlights = this.conditions.headlights ? 1 : 0;
+    if (back) this.endTurn();
+    // 대기실의 불빛(준비한 사람의 전조등 · 늘 켠 AI)에서 달릴 때의 불빛으로 서서히 넘어간다
+    const lights = this.conditions.headlights ? 1 : 0, { turn, turned } = this;
+    this.carView.headlights = turn ? lerp(turn.light, lights, turned) : lights;
+    this.carView.drl = turn ? lerp(turn.light, 1, turned) : 1;
     this.carView.update(v, room?.prev ?? this.prev, alpha);
     if (back) this.skipAhead();
     if (recovered || run?.recovered || back) {
       this.chase.snap(this.cameraTarget());
       this.far.snap(this.cameraTarget());
     }
-    this.rivals.updateViews(alpha, this.conditions.headlights ? 1 : 0, this.camera.position);
+    this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position);
     // 빗길: 앞서 달리는 상대 차들도 물보라를 일으킨다(가까운 차만, 같은 프레임 입자 갱신에 들어가게 fx.update 앞).
     for (const r of this.rivals.list) this.fx.spray(dt, r.vehicle, r.view.model);
     // 배기 사건(오버런 팡팡·변속·리미터): 소리와 배기구 불꽃이 같은 일정을 쓴다.
@@ -2424,11 +2577,13 @@ export class Game {
     this.far.update(dt, target);
     this.applyCamera(target);
     this.applyShowCamera(punch.push);
+    this.turnCamera(real);
     // 반투명한 차는 카메라 자리가 정해진 뒤(가까우면 흐려진다·이름표 투영).
     const ghostOnMap = c ? this.updateGhost(c, alpha, dt) : false;
     if (room) {
       const { x, z } = this.carView.model.root.position;
       this.roomRivals.update(room.drawTick, { x, z, yaw: v.yaw }, this.camera.position, dt);
+      this.turnLobby(real);
     }
     // 연출 카메라(시네마틱·결승 회전)에서는 추적 카메라용 속도 효과를 끈다.
     const calm = this.show.camera === null ? 1 : 0;
@@ -2447,7 +2602,7 @@ export class Game {
     this.precipitation.update(dt, this.camera, this.focus.y, this.focus.x, this.focus.z);
     this.headRig.position.copy(root.position);
     this.headRig.quaternion.copy(root.quaternion);
-    for (const l of this.headLights) l.intensity = this.conditions.headlights ? 320 : 0;
+    for (const l of this.headLights) l.intensity = lights ? lerp(STAGE.roadLight, 320, turned) : 0;
 
     // 속도감: 방사형 블러·색수차·속도선·카메라 모션 블러·속도 비네트(세기 표는 speedFeel.ts).
     const fx = this.pipeline.speed;
@@ -2477,7 +2632,7 @@ export class Game {
 
     this.applyCarEnvironment();
     this.pipeline.render(real);
-    this.updateProbe();
+    this.updateProbe(this.turn ? [...this.probeCars, ...this.lobby!.cars.reflected] : undefined);
     const session = this.session;
     // 기록 도전: 결승선은 SoloRun이 틱 단위로 잰다 → 그 랩 시각으로 세션을 끝낸다(세션 랩 수는 Infinity라 스스로 끝나지 않는다).
     if (c?.run.lapMs !== undefined && session.phase !== 'finished') session.finishPlayer(c.run.lapMs);
@@ -2602,7 +2757,7 @@ export class Game {
       camera: this.camera,
       view: this.viewport,
       me: { root, yaw: v.yaw, dims: CARS[this.carIndex]!.dims },
-      shown: this.cameraMode !== 'hood',
+      shown: this.cameraMode !== 'hood' && !this.turning,
     });
     this.hud.update(st, this.markers, real, friends);
     // 앞지른 친구(통과하는 차라 부스트 · 스킬 보너스는 없다). hud.update 뒤에 부른다: 같은 프레임에 추월당했으면 그것이 먼저 뜬 알림을 끈다.

@@ -11,6 +11,8 @@ const HZ = Math.round(1 / SIM_STEP);
 const KEEP_INPUT = 0.25 * HZ;
 /** 이보다 오래(틱, 30초) 밀리면 따라잡지 않는다. */
 const GIVE_UP = 30 * HZ;
+/** 같은 만큼(ms). 이보다 늦게 온 사람은 그 판에 들어가지 않는다. */
+export const LATE_MS = (GIVE_UP * 1000) / HZ;
 
 export interface ClockStep extends StepResult {
   /** 이번 틱들은 조작 없이 돈다(창을 떠났거나 화면이 멎었던 사이다). */

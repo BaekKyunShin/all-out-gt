@@ -24,27 +24,27 @@ const PAD = 0.5;
 const VERT = /* glsl */ `
 attribute vec3 aAt;
 attribute vec3 aFront;
-/** 차의 폭 · 길이 · 앞바퀴 축의 자리(m, 판 가운데에서) · 있음(1). */
+/** 차의 폭 · 길이 · 앞바퀴 축의 자리(m, 판 가운데에서) · 짙기(0 = 없음). */
 attribute vec4 aCar;
 varying vec2 vP;
-varying vec3 vCar;
+varying vec4 vCar;
 void main() {
   vP = position.xy * (aCar.xy + ${(PAD * 2).toFixed(1)});
-  vCar = aCar.xyz;
+  vCar = aCar;
   vec3 side = normalize(cross(aFront, vec3(0.0, 1.0, 0.0)));
-  gl_Position = projectionMatrix * viewMatrix * vec4(aAt + (side * vP.x + aFront * vP.y) * aCar.w, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(aAt + (side * vP.x + aFront * vP.y) * step(1e-4, aCar.w), 1.0);
 }
 `;
 const FRAG = /* glsl */ `
 varying vec2 vP;
-varying vec3 vCar;
+varying vec4 vCar;
 void main() {
   vec2 p = abs(vP), q = p - (vCar.xy * 0.5 - 0.35);
   float out_ = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
   float body = 1.0 - smoothstep(-0.1, 0.55, out_);
   vec2 tyre = vec2(p.x - (vCar.x * 0.5 - 0.15), p.y - vCar.z);
   float touch = exp(-dot(tyre * tyre, vec2(28.0, 11.0)));
-  gl_FragColor = vec4(vec3((1.0 - 0.8 * body) * (1.0 - 0.75 * touch)), 1.0);
+  gl_FragColor = vec4(vec3((1.0 - 0.8 * body * vCar.w) * (1.0 - 0.75 * touch * vCar.w)), 1.0);
 }
 `;
 
@@ -75,14 +75,14 @@ export class UnderShade {
     this.root.add(this.mesh);
   }
 
-  /** i번째 자리의 차. model은 차 원점(노면 위)의 변환이고 world 행렬이 맞춰져 있어야 한다. */
-  set(i: number, model: { readonly matrixWorld: Matrix4 }, { dims, weightFront }: Pick<CarSpec, 'dims' | 'weightFront'>): void {
+  /** i번째 자리의 차. depth = 짙기(0~1). model은 차 원점(노면 위)의 변환이고 world 행렬이 맞춰져 있어야 한다. */
+  set(i: number, model: { readonly matrixWorld: Matrix4 }, { dims, weightFront }: Pick<CarSpec, 'dims' | 'weightFront'>, depth = 1): void {
     const a = this.mesh.geometry.attributes, m = model.matrixWorld;
     front.setFromMatrixColumn(m, 2).normalize();
     at.set(0, 0.02, (0.5 - weightFront) * dims.wheelbase).applyMatrix4(m);
     a['aAt']!.setXYZ(i, at.x, at.y, at.z);
     a['aFront']!.setXYZ(i, front.x, front.y, front.z);
-    a['aCar']!.setXYZW(i, dims.width, dims.length, dims.wheelbase / 2, 1);
+    a['aCar']!.setXYZW(i, dims.width, dims.length, dims.wheelbase / 2, depth);
     this.on[i] = true;
   }
 

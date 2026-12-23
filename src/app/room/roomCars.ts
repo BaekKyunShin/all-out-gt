@@ -2,7 +2,7 @@ import { Color, Group, Matrix4, Vector3, type Texture } from 'three';
 import { smoothstep } from '../../core/math';
 import { STOCK_PAINTS } from '../../data/stockPaints';
 import type { Conditions } from '../../data/conditions';
-import type { RoomView } from '../../online/room/protocol';
+import type { RaceView, RoomView } from '../../online/room/protocol';
 import type { CarModel } from '../../render/car/buildCar';
 import { headlampOf } from '../../render/car/headlamps';
 import type { AiCarModel } from '../../render/car/modelCar';
@@ -11,7 +11,7 @@ import { CarLamps } from '../../render/fx/carLamps';
 import { UnderShade } from '../../render/fx/underShade';
 import { calmLamps, paintGridBoxes } from '../../render/track/roadStage';
 import { ROOM_MAX } from '../../online/room/protocol';
-import type { GridSlot } from '../../sim/race/roomGrid';
+import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
 import { createTrackQuery, type Track } from '../../sim/track/track';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { stageCar } from '../menuStage';
@@ -95,7 +95,9 @@ class Stand {
   }
 }
 
-const up = new Vector3(), fwd = new Vector3(), left = new Vector3(), basis = new Matrix4(), query = createTrackQuery();
+const partyCar = ({ spec, ahead, slot, human }: Spot): PartyCar => ({ ...stageCar(spec), ahead, left: slot.lateral, ai: !human });
+
+const up = new Vector3(), fwd = new Vector3(), side = new Vector3(), basis = new Matrix4(), query = createTrackQuery();
 const spin = [0, 0, 0, 0], steer = [0, 0, 0, 0], drop = [0, 0, 0, 0], rate = [0, 0, 0, 0];
 
 /**
@@ -118,6 +120,9 @@ export class RoomCars {
   /** 노면의 출발 칸이 방의 자리에 있다: 대기실을 처음 연 때부터 방을 나갈 때까지(차고 · 레이스에서도). */
   private marked = false;
   private loading = false;
+  /** 판으로 떠나는 중이다(depart). 간 만큼 불빛과 밑그늘이 옅어진다. */
+  private leaving = false;
+  private gone = 0;
   private still = false;
   private clock = 0;
   private enteredAt = -Infinity;
@@ -143,6 +148,12 @@ export class RoomCars {
     return this.cast;
   }
 
+  /** 내 차에서 본 다른 모두의 자리(ahead · left). */
+  get around(): PartyCar[] {
+    const me = this.mine?.spot;
+    return me ? this.order.flatMap(({ spot }) => (spot.mine ? [] : { ...partyCar(spot), ahead: spot.ahead - me.ahead, left: spot.slot.lateral - me.slot.lateral })) : [];
+  }
+
   /** 내 차가 설 자리. 바뀌면 그 프레임에 내 차를 옮긴다(가장 어두운 순간에만 바뀐다). */
   get seat(): GridSlot | null {
     return this.mine?.spot.slot ?? null;
@@ -162,7 +173,7 @@ export class RoomCars {
   get reflected(): ProbeCar[] {
     if (!this.opened) return [];
     return this.order.flatMap(({ shown, model, wears, paint, tint }) => {
-      if (!shown || !model || !wears) return [];
+      if (!shown || !model?.root.parent || !wears) return [];
       const { length, width } = wears.dims;
       return { matrixWorld: model.root.matrixWorld, length, width, color: tint.setHex(paint ?? STOCK_PAINTS[wears.id] ?? 0xffffff) };
     });
@@ -193,6 +204,7 @@ export class RoomCars {
   setRoom(room: RoomView | null, me: number): void {
     this.room = room;
     this.me = me;
+    if (this.leaving) return; // 떠나고 나서 맞춘다: 카메라가 도는 동안 차가 옮겨 앉거나 사라지지 않게
     if (!this.opened) return this.commit();
     const next = new Map(this.spots().map((s) => [s.key, s]));
     const jumps = this.order.some((s) => {
@@ -230,7 +242,48 @@ export class RoomCars {
   /** 레이스가 시작됐다: 기다리지 않고 바로 치운다. */
   closeNow(): void {
     this.cut.now(() => this.reveal(false));
+    if (this.leaving) {
+      this.leaving = false;
+      this.gone = 0;
+      for (const { shown, model } of this.order) if (shown && model) this.root.add(model.root); // 넘기느라 뺀 차를 제자리에
+      this.commit();
+    }
     this.mark();
+  }
+
+  /** 모두 이번 판의 출발 자리에 서 있나. 아직 받지 못한 차나 옮길 차가 있으면 아니다. */
+  seatedFor({ runners, ai }: Pick<RaceView, 'runners' | 'ai'>): boolean {
+    const { place, order } = this;
+    if (!place || order.length !== runners.length + ai.length) return false;
+    const grid = roomGrid(runners.length, ai.length, place.startS, place.track.length), slots = [...grid.humans, ...grid.ai];
+    return order.every(({ spot, shown }, i) => (spot.mine || shown) && (!spot.human || spot.id === runners[i]!.id) && spot.slot.s === slots[i]!.s && spot.slot.lateral === slots[i]!.lateral);
+  }
+
+  /** 어두워지거나 움직이는 차가 없다. */
+  get settled(): boolean {
+    return !this.cut.busy && !this.order.some((s) => s.parking.moving);
+  }
+
+  /**
+   * 판으로 떠나기 시작한다: 서 있는 차는 그대로 두고 그사이의 방 소식은 미룬다. AI의 차는 달릴 차가 그 자리에서 바로 이어받는다.
+   * 돌려주는 것 = 불투명한 차가 서 있는 친구들(선수 번호). 매 프레임 departFrame, 다 떠나면 closeNow.
+   */
+  depart(): Set<number> {
+    this.leaving = true;
+    for (const { spot, model } of this.order) if (!spot.human && model) this.root.remove(model.root);
+    return new Set(this.order.flatMap(({ spot, shown, model }) => (spot.human && !spot.mine && shown && model ? spot.id : [])));
+  }
+
+  /** 떠나는 프레임. gone = 떠난 만큼(0~1), covered = 그 친구의 달릴 차가 다 덮었나(그때 불투명한 차를 치운다). */
+  departFrame(dt: number, mine: MyCar, gone: number, covered: (id: number) => boolean): void {
+    this.gone = gone;
+    calmLamps(true, 1 - gone);
+    this.order.forEach((s, i) => {
+      if (s.spot.human && !s.spot.mine && s.model?.root.parent && covered(s.spot.id)) this.root.remove(s.model.root);
+      this.draw(s, i, dt, mine);
+    });
+    this.lamps.update();
+    this.under.update();
   }
 
   apply(conditions: Conditions): void {
@@ -336,7 +389,7 @@ export class RoomCars {
 
   private recast(): void {
     const cast = this.order.filter((s) => !s.spot.away && (s.spot.mine || s.shown || s.expected));
-    const next = cast.map(({ spot }): PartyCar => ({ ...stageCar(spot.spec), ahead: spot.ahead, left: spot.slot.lateral, ai: !spot.human }));
+    const next = cast.map(({ spot }) => partyCar(spot));
     const same = next.length === this.cast.length && next.every((c, i) => Object.entries(c).every(([k, v]) => this.cast[i]![k as keyof PartyCar] === v));
     if (!same) this.cast = next;
   }
@@ -441,11 +494,11 @@ export class RoomCars {
   // ── 그리기 ──
 
   private draw(s: Stand, i: number, dt: number, mine: MyCar | undefined): void {
-    const power = smoothstep(0, 1, s.light), { model, wears, parking, base } = s;
+    const left = 1 - this.gone, power = smoothstep(0, 1, s.light) * left, { model, wears, parking, base } = s;
     if (s.spot.mine) {
       if (!mine) return this.empty(i);
       mine.model.root.updateWorldMatrix(true, false);
-      this.under.set(i, mine.model.root, mine.spec);
+      this.under.set(i, mine.model.root, mine.spec, left);
       return this.lamps.set(i, mine.model.root, headlampOf(mine.spec), power);
     }
     if (!s.shown || !model || !wears) return this.empty(i);
@@ -458,7 +511,7 @@ export class RoomCars {
     up.set(ground.nx, ground.ny, ground.nz).normalize();
     fwd.set(base.fx * cos + base.fz * sin, 0, base.fz * cos - base.fx * sin);
     fwd.addScaledVector(up, -fwd.dot(up)).normalize();
-    root.quaternion.setFromRotationMatrix(basis.makeBasis(left.crossVectors(up, fwd), up, fwd));
+    root.quaternion.setFromRotationMatrix(basis.makeBasis(side.crossVectors(up, fwd), up, fwd));
     root.updateWorldMatrix(true, false);
     model.body.rotation.set(parking.dive, 0, 0);
     spin.fill(parking.spin);
@@ -466,7 +519,7 @@ export class RoomCars {
     rate.fill(parking.speed / wears.dims.wheelRadius);
     model.updateWheels(spin, steer, drop, rate);
     model.setLights({ headlights: power, brake: parking.brake, reverse: 0, drl: power });
-    this.under.set(i, root, wears);
+    this.under.set(i, root, wears, left);
     this.lamps.set(i, root, headlampOf(wears), power);
   }
 

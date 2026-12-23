@@ -203,7 +203,9 @@ export class Menu {
     this.open(screen);
   }
 
-  hide(): void {
+  /** 숨긴다. fade = 바로 닫되 지금 모습만 서서히 옅어진다(대기실에서 장면이 끊기지 않고 레이스로 이어질 때). */
+  hide({ fade = false } = {}): void {
+    if (fade && this.visible) this.fadeOut();
     this.history.clear();
     this.dropView();
     this.focus.clear();
@@ -377,6 +379,22 @@ export class Menu {
     const intent = this.accountIntent;
     if (intent.kind === 'login' && intent.then) this.open(intent.then);
     else this.back();
+  }
+
+  /** 지금 모습을 베껴 그 위에서 옅어지게 한다. 베끼면 친 글과 스크롤한 자리가 빠진다. */
+  private fadeOut(): void {
+    const gone = this.root.cloneNode(true) as HTMLElement;
+    gone.classList.add('mn-gone');
+    gone.inert = true;
+    gone.setAttribute('aria-hidden', 'true');
+    this.root.after(gone);
+    const copies = gone.querySelectorAll<HTMLElement>('*');
+    this.root.querySelectorAll<HTMLElement>('*').forEach((el, i) => {
+      const copy = copies[i]!;
+      if (el.scrollTop > 0) copy.scrollTop = el.scrollTop;
+      if (el instanceof HTMLInputElement) (copy as HTMLInputElement).value = el.value;
+    });
+    gone.addEventListener('animationend', (e) => e.target === gone && gone.remove());
   }
 
   private dropView(): void {

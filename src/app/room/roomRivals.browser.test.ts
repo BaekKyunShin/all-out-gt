@@ -131,6 +131,7 @@ it('인터넷이 끊겨 못 받은 차는 다음에 다시 받는다', async () 
   const own = new RoomRivals(scene);
   const race = async (): Promise<boolean> => {
     own.start(pair, 0, track);
+    own.update(0, me, camera.position, 0);
     await vi.waitFor(() => expect(own.cars[0]!.body.root).toBeDefined());
     const handmade = own.cars[0]!.body.root!.name === `car:${CARS[9]!.id}`;
     own.stop();

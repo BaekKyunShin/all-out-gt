@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import type { Object3D, PerspectiveCamera } from 'three';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import type { RoomClient } from '../../online/room/client';
@@ -12,7 +12,7 @@ import type { Vehicle } from '../../sim/vehicle/vehicle';
 import type { App } from '../App';
 import type { MenuStage } from '../menuStage';
 import type { Rivals } from '../Rivals';
-import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass, raceInGame } from './roomAppTestKit';
+import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass } from './roomAppTestKit';
 
 const asked = vi.hoisted((): string[] => []);
 // 개발용 모델은 저장소에 없다: 늘 받아지는 차로 바꾼다
@@ -31,6 +31,7 @@ let app: App, friend: RoomClient | undefined;
 
 interface Inside {
   scene: { children: Object3D[] };
+  camera: PerspectiveCamera;
   rivals: Rivals;
   vehicle: Vehicle;
   track: Track;
@@ -39,6 +40,7 @@ interface Inside {
   trackPreview: { busy: boolean };
   reveal?: { covered: boolean };
   roomRivals: { garage: Map<number, unknown> };
+  still: MediaQueryList;
 }
 const game = (): Inside => app.game as unknown as Inside;
 
@@ -77,6 +79,8 @@ const cars = (): Object3D | undefined => game().scene.children.find((o) => o.nam
 const standing = (): number => (cars()?.visible ? cars()!.children.filter((c) => c.name !== 'lamps').length : 0);
 /** 장면을 덮은 가림막의 세기(첫 화면의 가림막이 함께 있으면 더 진한 쪽). */
 const shade = (): number => Math.max(0, ...[...document.querySelectorAll<HTMLElement>('.scene-veil')].map((el) => Number(el.style.opacity)));
+/** 화면 전체를 덮는 막(트랙을 새로 지을 때 · 짧은 어둠)의 세기. */
+const curtain = (): number => Number(document.querySelector<HTMLElement>('.curtain')!.style.opacity || 0);
 const at = ({ s, lateral }: GridSlot): void => {
   const { q } = game().vehicle;
   expect([q.s, q.lateral]).toEqual([expect.closeTo(s, 1), expect.closeTo(lateral, 1)]);
@@ -130,6 +134,7 @@ describe('대기실의 장면', { timeout: 120_000 }, () => {
     await play(1500);
     at(mySlot(2, 1));
     expect(game().rivals.list).toHaveLength(0);
+    app.game.previewCar(app.room.view()!.room!.seats.find((s) => s.id === ME.id)!.carId);
     app.menu.show('room');
     await play(2000);
     expect([standing(), shade(), game().stage.screen]).toEqual([2, 0, 'room']);
@@ -160,7 +165,6 @@ describe('대기실의 장면', { timeout: 120_000 }, () => {
     app.game.setTrack('coast');
     app.game.revealFirst();
     app.menu.show('room');
-    const curtain = (): number => Number(document.querySelector<HTMLElement>('.curtain')!.style.opacity || 0);
     const covered = (): boolean => game().reveal?.covered === true;
     const shades: number[] = [];
     let folds = 0, opened = '';
@@ -175,18 +179,42 @@ describe('대기실의 장면', { timeout: 120_000 }, () => {
     at(mySlot(2, 1));
   });
 
-  it('판이 시작되면 바로 치우고, 포기하고 돌아오면 처음부터 어두운 채로 다시 세운다. 달리는 친구의 자리는 비어 있다', async () => {
+  it('출발하면 가림막 없이 카메라가 이어져 내 차 뒤로 들어가고, 서 있던 친구의 차는 달릴 차로 바뀐다. 포기하면 잠깐 어두워졌다가 대기실이다. 달리는 친구의 자리는 비어 있다', async () => {
     await enter();
     app.menu.show('room');
     await play(2000);
-    app.room.on((news) => { if (news.t === 'go') raceInGame(app, news.race); });
+    const { camera, track } = game(), was = camera.position.clone(), seen: number[] = [];
+    let step = 0, jolt = 0, dark = 0, begun = -1, hudAt = -1;
+    const hud = document.querySelector('.hud')!;
     app.room.send({ t: 'start', without: [] });
-    await play(1500);
-    expect([app.game.inMenu, standing(), shade()]).toEqual([false, 0, 0]);
+    await play(4500, () => {
+      const now = camera.position.distanceTo(was);
+      jolt = Math.max(jolt, Math.abs(now - step));
+      step = now;
+      was.copy(camera.position);
+      dark = Math.max(dark, shade(), curtain());
+      if (app.game.inMenu) return;
+      if (begun < 0) begun = performance.now();
+      if (hudAt < 0 && !hud.classList.contains('is-hidden')) hudAt = performance.now() - begun;
+      seen.push(standing());
+    });
+    expect(begun, '앱이 스스로 달리러 나갔다').toBeGreaterThan(0);
+    expect([dark, game().track === track], '어두워지지도 다시 짓지도 않는다').toEqual([0, true]);
+    expect(jolt, '카메라의 빠르기가 갑자기 바뀌지 않는다(m/프레임)').toBeLessThan(0.25);
+    expect(step, '다 돌았다').toBeLessThan(0.05);
+    expect([seen[0], seen.at(-1)], '친구의 차는 서 있다가(AI의 차는 바로 넘긴다) 치워진다').toEqual([1, 0]);
+    expect(seen).toEqual([...seen].sort((a, b) => b - a));
+    expect(hudAt, '계기판은 다 돈 뒤에 떠오른다(ms)').toBeGreaterThan(2400);
+    expect(hudAt).toBeLessThan(2700);
+    expect([app.game.inMenu, app.menu.visible, app.game.room!.runners.length]).toEqual([false, false, 2]);
     await play(app.room.view()!.room!.race!.goAt - app.room.client!.time.now() + 1000);
     app.game.onRoomQuit!();
-    inside(app).frame(performance.now());
-    expect([app.game.inMenu, shade(), game().rivals.list.length]).toEqual([true, 1, 0]);
+    expect(app.game.inMenu, '어두워진 뒤에 바꾼다').toBe(false);
+    let turned = 0;
+    await play(400, () => {
+      if (app.game.inMenu) turned ||= Math.max(shade(), curtain());
+    });
+    expect([app.game.inMenu, turned, game().rivals.list.length]).toEqual([true, 1, 0]);
     await play(2500);
     expect([standing(), shade(), game().stage.screen]).toEqual([1, 0, 'room']);
     at(mySlot(2, 1));
@@ -195,13 +223,36 @@ describe('대기실의 장면', { timeout: 120_000 }, () => {
     expect([app.room.view()!.room!.phase, standing()]).toEqual(['lobby', 2]);
   });
 
+  it('움직임 줄이기면 카메라를 돌리지 않고 잠깐 어두워진 사이에 바꾼다. 바꾼 그 프레임에도 차와 시계는 신호를 기다린다', async () => {
+    await enter();
+    app.menu.show('room');
+    await play(2000);
+    const still = vi.spyOn(game().still, 'matches', 'get').mockReturnValue(true);
+    const { camera } = game(), at = camera.position.clone(), before: number[] = [];
+    let dark = 0, leap = 0;
+    app.room.send({ t: 'start', without: [] });
+    await play(3000, () => {
+      dark = Math.max(dark, curtain());
+      if (curtain() < 1) leap = Math.max(leap, camera.position.distanceTo(at));
+      at.copy(camera.position);
+      if (!app.game.inMenu) before.push(app.game.room!.race.timeMs, app.game.room!.ticks);
+    });
+    expect([dark, app.game.inMenu, curtain()]).toEqual([1, false, 0]);
+    expect(leap, '밝을 때는 카메라가 뛰지 않는다(m)').toBeLessThan(0.3);
+    expect(Math.max(...before), '아직 신호 전이다').toBe(0);
+    expect(app.game.room!.race.phase).toBe('countdown');
+    still.mockRestore();
+    app.game.onRoomQuit!();
+    await play(400);
+  });
+
   it('달리다가 방에서 내보내지면 가득 찬 혼자 하는 그리드로 돌아온다', async () => {
     const { server } = await enter();
     app.menu.show('room');
     await play(1500);
-    app.room.on((news) => { if (news.t === 'go') raceInGame(app, news.race); });
     app.room.send({ t: 'start', without: [] });
     await play(3000);
+    expect(app.game.racing).toBe(true);
     server.close(ME.id, CLOSE.kicked);
     await play(1500);
     expect([app.game.inMenu, standing(), shade(), game().rivals.list.length, game().stage.screen]).toEqual([true, 0, 0, MENU_RIVALS, 'main']);

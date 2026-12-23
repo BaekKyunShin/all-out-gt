@@ -1,7 +1,9 @@
 import {
+  BufferGeometry,
   Color,
   DoubleSide,
   Float32BufferAttribute,
+  Group,
   InstancedMesh,
   LessDepth,
   LessEqualDepth,
@@ -11,7 +13,6 @@ import {
   UniformsLib,
   UniformsUtils,
   Vector3,
-  type BufferGeometry,
   type Material,
   type Object3D,
   type Scene,
@@ -22,7 +23,7 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import { buildCar, contactShadowTexture, type CarModel } from './buildCar';
 import { isCarGlass, lampLevels, lensSide } from './carMaterials';
 import { modelFitFor } from './carModels';
-import { createAiCar, loadCarTemplate } from './modelCar';
+import { carTemplateNow, createAiCar, loadCarTemplate } from './modelCar';
 import { PATTERN } from './partsMaterial';
 import { tailCoverMask } from './ghostTail';
 
@@ -138,11 +139,14 @@ void main() {
  * 깊이(gl_FragDepth): 표준 깊이(가까울수록 작다)면 uDepthBias만큼 빼고, 뒤집힌 깊이(가까울수록 크다 — three가 Less를
  * Greater로 바꾼다)면 더한다. 로그 깊이는 three와 같은 식으로 쓴 뒤 뺀다. 게임은 표준 깊이(시험은 세 방식 모두).
  * 로그 깊이와 뒤집힌 깊이를 함께 쓰는 경우는 따지지 않았다.
+ *
+ * uSolid면 비치지 않는다(1 = 뒤가 하나도 안 보인다). 겹쳐 선 진짜 차를 덮었다가 풀어, 반투명한 차로 바뀌는 순간이 튀지 않게 한다(GhostCar.solid).
  */
 const FRAGMENT = /* glsl */ `
 uniform vec3 uColor;
 uniform vec3 uRim;
 uniform float uOpacity;
+uniform float uSolid;
 uniform float uLight;
 uniform float uRimLight;
 uniform float uShade;
@@ -167,7 +171,8 @@ void main() {
   float glass = 1.0 - step(0.001, vGhostPbr.x + vGhostPbr.w);
   float black = (1.0 - step(0.5, vGhostPbr.w)) * (1.0 - smoothstep(0.03, 0.22, dot(vGhostColor, vec3(0.299, 0.587, 0.114))));
   float dark = uShade * max(glass, black);
-  float alpha = uOpacity * cover * (1.0 + 0.5 * dark);
+  float seen = uOpacity * cover * (1.0 + 0.5 * dark);
+  float alpha = mix(seen, 1.0, uSolid);
   vec3 color = mix(uColor * uLight * (1.0 - 0.9 * dark), uRim * uRimLight * (1.0 - 0.45 * dark), rim);
   const vec3 TAIL = vec3(1.0, 0.012, 0.008);
   vec3 lamp = vGhostTail * uTailFloor * TAIL * uLampTail;
@@ -178,8 +183,8 @@ void main() {
     lamp += glow * (head ? vec3(1.0, 0.95, 0.88) * uLampHead : TAIL * uLampTail);
   }
   // 혼합 뒤 화면에 lamp × (불투명도 배수 uOpacity / GHOST_OPACITY)만큼 더해지게 알파(uOpacity × cover)로 나눠 둔다 — 불투명도는 약분해
-  // 나누지 않는다(사라지는 중에 아주 작은 알파로 나눠 반정밀도 버퍼가 넘치지 않게).
-  color += lamp / (GHOST_OPACITY * cover);
+  // 나누지 않는다(사라지는 중에 아주 작은 알파로 나눠 반정밀도 버퍼가 넘치지 않게). 짙어진 만큼은 빛이 세지지 않게 되돌린다.
+  color += lamp / (GHOST_OPACITY * cover) * (uSolid > 0.0 ? seen / alpha : 1.0);
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -198,6 +203,8 @@ void main() {
 
 /** 색 칠이 쓰는 깊이를 맨 앞 면보다 당기는 양(24비트 깊이 버퍼 눈금 4칸 — 그 안쪽 면만 같은 깊이로 본다). */
 const DEPTH_BIAS = 2 ** -22;
+/** 짙을 때 두 칠을 함께 당기는 양: 같은 자리에 겹쳐 선 진짜 차보다 확실히 앞이다(10m에서 약 4mm). */
+const SOLID_BIAS = 2 ** -18;
 
 /**
  * 고스트 재질 한 벌: 깊이 먼저(색 안 씀, 맨 앞 면의 깊이를 쓴다)와 색(투명, 그 깊이를 통과한 맨 앞 면을 한 번만 칠한다).
@@ -211,6 +218,7 @@ function createGhostMaterials(): { color: ShaderMaterial; depth: ShaderMaterial 
     uColor: { value: new Color() },
     uRim: { value: new Color() },
     uOpacity: { value: GHOST_OPACITY },
+    uSolid: { value: 0 },
     uLight: { value: 1 },
     uRimLight: { value: 1 },
     uShade: { value: 0 },
@@ -246,6 +254,21 @@ function createGhostMaterials(): { color: ShaderMaterial; depth: ShaderMaterial 
   depth.depthWrite = true;
   depth.depthFunc = LessEqualDepth;
   return { color, depth };
+}
+
+/**
+ * 어떤 차든 쓰는 셰이더 모두(정점 색이 세 칸인 모델 · 네 칸인 모델): 차를 받기 전에 지어 두려는 것이라 장면에는 넣지 않는다.
+ * 버리지 않고 들고 있으면 차를 모두 치워도 셰이더가 남아 다음 차가 다시 짓지 않는다.
+ */
+export function ghostShaders(): Object3D {
+  const out = new Group(), { color } = createGhostMaterials();
+  for (const size of [3, 4]) {
+    const g = new BufferGeometry();
+    for (const [name, n] of [['position', 3], ['normal', 3], ['color', size]] as const) g.setAttribute(name, new Float32BufferAttribute(new Float32Array(3 * n), n));
+    out.add(new Mesh(g, color));
+    if (size === 3) out.add(new InstancedMesh(g, color, 1)); // 직접 만든 차체의 바퀴
+  }
+  return out;
 }
 
 /** 메시가 지금 그려지는가(root까지 모든 조상이 보임). */
@@ -439,6 +462,16 @@ export class GhostCar {
     if (this.conditions) this.apply(this.conditions);
   }
 
+  /**
+   * 짙기(0 = 평소의 반투명한 차, 1 = 하나도 비치지 않는다). 같은 자리에 겹쳐 선 진짜 차를 가리는 데 쓴다. 다음 update부터 보인다.
+   */
+  set solid(v: number) {
+    this.color.uniforms['uSolid']!.value = v;
+    const pull = v > 0 ? SOLID_BIAS : 0;
+    this.color.uniforms['uDepthBias']!.value = DEPTH_BIAS + pull;
+    this.depth.uniforms['uDepthBias']!.value = pull;
+  }
+
   /** 지금 장면에 있는 반투명한 차의 루트(모델을 받기 전이면 undefined). */
   get root(): Object3D | undefined {
     return this.model?.root;
@@ -547,7 +580,7 @@ export class GhostCar {
     const f = fade > 0 ? Math.min(1, fade) : 0;
     const opacity = GHOST_OPACITY * this.dress.opacity * ghostFade(camera.distanceTo(root.position)) * f;
     u['uOpacity']!.value = opacity;
-    root.visible = this.shown && opacity > 0;
+    root.visible = this.shown && (opacity > 0 || (u['uSolid']!.value as number) > 0);
   }
 
   dispose(): void {
@@ -577,6 +610,12 @@ export class GhostCar {
 export async function fetchGhostModel(spec: CarSpec, devModel: boolean): Promise<CarModel> {
   const fit = modelFitFor(spec, devModel);
   return fit ? createAiCar(await loadCarTemplate(spec, fit), spec, 0xffffff) : buildCar(spec);
+}
+
+/** 지금 바로 그릴 수 있는 모델: 원본을 누가 이미 받아 두었으면 실사, 아니면 직접 만든 차. */
+export function ghostModelNow(spec: CarSpec, devModel: boolean): CarModel {
+  const fit = modelFitFor(spec, devModel), template = fit && carTemplateNow(spec, fit);
+  return template ? createAiCar(template, spec, 0xffffff) : buildCar(spec);
 }
 
 /**

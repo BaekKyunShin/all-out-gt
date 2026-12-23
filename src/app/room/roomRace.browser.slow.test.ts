@@ -15,7 +15,7 @@ import { emptyInput, FULL_ASSISTS } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import type { App } from '../App';
 import { Rivals } from '../Rivals';
-import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass, raceInGame } from './roomAppTestKit';
+import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass } from './roomAppTestKit';
 import { RoomSession } from './roomSession';
 
 /**
@@ -126,9 +126,9 @@ describe('친구 방의 판은 아무것도 남기지 않는다', () => {
     expect([ids(session!), ids(got.other.session)]).toEqual([[ME.id, FRIEND.id], [ME.id, FRIEND.id]]);
   });
 
-  it('게임(Game.startRoom)으로 끝까지 달려도 저장도 요청도 없고, 화면의 순위가 공식 결과와 같다', { timeout: 300_000 }, async () => {
+  it('게임으로 끝까지 달려도 저장도 요청도 없고, 화면의 순위가 공식 결과와 같다', { timeout: 300_000 }, async () => {
     const finished = vi.fn();
-    const got = await playRace((app, race) => {
+    const got = await playRace((app) => {
       const { game } = app;
       const { onRaceFinished } = game;
       game.onRaceFinished = (r) => {
@@ -136,9 +136,15 @@ describe('친구 방의 판은 아무것도 남기지 않는다', () => {
         onRaceFinished?.(r);
       };
       Object.assign(game, { autopilot: true }); // 주소의 autopilot은 메뉴를 건너뛰어 방에 들어갈 수 없다
-      raceInGame(app, race);
-      const { room: mine } = game;
-      return { update: () => inside(app).frame(performance.now()), ms: () => mine!.ms };
+      // 앱이 스스로 달리러 나간다: 대기실이 화면에 없던 방이라 짧게 어두워진 사이에 바뀐다
+      let mine: RoomSession | undefined;
+      return {
+        update() {
+          inside(app).frame(performance.now());
+          mine ??= game.room;
+        },
+        ms: () => mine?.ms ?? null,
+      };
     });
     expect({ writes: got.writes, asked: got.asked, kept: got.kept }).toEqual({ writes: [], asked: [], kept: true });
     expect(finished).not.toHaveBeenCalled();

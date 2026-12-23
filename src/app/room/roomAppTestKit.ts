@@ -5,7 +5,6 @@ import { ACCOUNT_KEY } from '../../online/account';
 import { RoomClient } from '../../online/room/client';
 import { HostWire } from '../../online/room/clientTestKit';
 import { readHello } from '../../online/room/hello';
-import type { RaceView } from '../../online/room/protocol';
 import { BUDGET, RoomHost } from '../../online/room/roomHost';
 import type { RoomCore } from '../../online/room/state';
 import { ROOM_BUILD } from '../../online/room/version';
@@ -166,10 +165,4 @@ export async function meet(app: App): Promise<{ server: RoomServer; friend: Room
   friend.send({ t: 'ready', on: true });
   await pass(1000);
   return { server, friend };
-}
-
-/** 출발 소식을 들으면 게임으로 달린다(대기실에서 이어지는 연출은 없다). */
-export function raceInGame(app: App, race: RaceView): void {
-  app.menu.hide();
-  app.game.startRoom(race, app.room.client!);
 }
