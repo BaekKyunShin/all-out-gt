@@ -90,6 +90,12 @@ export function splitAt(a: Sheet, b: Sheet): number {
   return at;
 }
 
+/** 방이 이 틱까지 적었을 수 있는 장인가. 되찾는 장부는 PC가 준 것이라, 앞선 도장이나 끝없는 늦은 구간이 섞이면 판 끝까지 아무도 부딪히지 않는다. */
+function plausible({ cov, lines, spans }: Sheet, latest: number): boolean {
+  const known = cov === Infinity ? lines.at(-1)!.tick : cov;
+  return known <= latest && spans.every(({ from, to }, i) => from > (spans[i - 1]?.to ?? -1) && to > from && to <= latest);
+}
+
 /** 방이 드는 한 판의 장부. */
 export class SheetBook implements Book {
   readonly goAt: number;
@@ -111,6 +117,8 @@ export class SheetBook implements Book {
   restore(book: Book, now: number): boolean {
     this.settle(now);
     if (!this.gathering || book.seq <= this.seq || book.sheets.length !== this.sheets.length) return false;
+    const latest = this.tickAt(now) + EARLY;
+    if (book.at > latest || !book.sheets.every((sheet) => plausible(sheet, latest))) return false;
     this.seq = book.seq;
     this.at = Math.max(this.at, book.at);
     this.sheets = book.sheets;

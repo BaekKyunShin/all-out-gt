@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LINE, type Batch, type Book, type News } from './sheet';
+import { LINE, LINES_MAX, type Batch, type Book, type Line, type News } from './sheet';
 import { encodeBatch, encodeBook, encodeNews, openBatch, openBook, openNews } from './sheetCodec';
 
 const batch: Batch = {
@@ -41,6 +41,12 @@ describe('조작 장부의 바이트', () => {
     ['빈 구간', { from: 1234, lines: [] }],
   ] as [string, Partial<Batch>][])('방은 우리 게임이 만들 수 없는 묶음을 버린다: %s', (_, change) => {
     expect(openBatch(encodeBatch({ ...batch, ...change }))).toBeUndefined();
+  });
+
+  it('한 사람의 줄 상한을 넘는 묶음은 풀어 보지 않고 버린다', () => {
+    const press = (n: number): Line[] => Array.from({ length: n }, (_, i) => ({ tick: 900 + i, kind: LINE.keys, value: i % 64 }));
+    expect(openBatch(encodeBatch({ ...batch, cov: 100_000, lines: press(LINES_MAX) }))!.lines).toHaveLength(LINES_MAX);
+    expect(openBatch(encodeBatch({ ...batch, cov: 100_000, lines: press(LINES_MAX + 1) }))).toBeUndefined();
   });
 
   it('잘린 바이트는 버린다', () => {

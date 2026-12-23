@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACK, EARLY, emptySheet, extend, GATHER_MS, LATE, LINE, SheetBook, splitAt, type Batch, type Line, type News } from './sheet';
+import { BACK, EARLY, emptySheet, extend, GATHER_MS, LATE, LINE, SheetBook, splitAt, type Batch, type Book, type Line, type Sheet, type News } from './sheet';
 
 const GO = 1_000_000;
 /** 출발 신호 뒤 tick틱이 지난 서버 시각. */
@@ -129,6 +129,19 @@ describe('SheetBook: 다시 시작한 방', () => {
 
   it('사람 수가 다른 장부는 받지 않는다', () => {
     expect(new SheetBook(GO, 3, at(500)).restore(full(), at(510))).toBe(false);
+  });
+
+  it.each([
+    ['도장이 앞선 장부', { at: 2 ** 32 - 1 }],
+    ['지금보다 뒤까지 아는 장', { cov: 600 }],
+    ['지금보다 뒤에 끝난 장', { cov: Infinity, lines: [end(2000)] }],
+    ['판 끝까지 늦은 장', { spans: [{ from: 100, to: 1_000_000 }] }],
+    ['거꾸로 선 늦은 구간', { spans: [{ from: 200, to: 260 }, { from: 100, to: 130 }] }],
+    ['빈 늦은 구간', { spans: [{ from: 200, to: 200 }] }],
+  ] as [string, Partial<Sheet> & { at?: number }][])('방이 적었을 리 없는 장부는 받지 않는다: %s', (_, { at: stamp = 480, ...sheet }) => {
+    const theirs = (change: object): Book => ({ seq: 9, at: stamp, gathering: false, sheets: [{ ...emptySheet(), cov: 480, ...change }, { ...emptySheet(), cov: 500 }] });
+    expect(new SheetBook(GO, 2, at(500)).restore(theirs(sheet), at(510))).toBe(false);
+    expect(new SheetBook(GO, 2, at(500)).restore({ ...theirs({ spans: [{ from: 100, to: 200 }, { from: 300, to: 540 }] }), at: 480 }, at(510))).toBe(true);
   });
 });
 

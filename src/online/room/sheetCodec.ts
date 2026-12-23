@@ -90,7 +90,7 @@ export const encodeBatch = (b: Batch): Uint8Array<ArrayBuffer> => writeBatch(new
 
 /** 방이 받은 묶음. 우리 게임이 만들 수 없는 꼴이면 undefined. */
 export function openBatch(bytes: Uint8Array): Batch | undefined {
-  if (bytes[0] !== BATCH || bytes.length < HEAD || (bytes.length - HEAD) % LINE_BYTES !== 0) return undefined;
+  if (bytes[0] !== BATCH || bytes.length < HEAD || bytes.length > HEAD + LINES_MAX * LINE_BYTES || (bytes.length - HEAD) % LINE_BYTES !== 0) return undefined;
   const r = new Reader(bytes);
   r.u8();
   const b = readBatch(r);
