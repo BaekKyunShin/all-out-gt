@@ -21,7 +21,7 @@ const ME = import.meta.url;
 export async function nearMesh() {
   const h = loadRaster('near1');
   const away = roadDistance(h, await course(), 8);
-  const { vertices, index, ...meta } = buildGroundMesh(h, away, { pixel: PIXEL * 3, tile: 256, skirt: 10 });
+  const { vertices, index, ...meta } = buildGroundMesh(h, away, { pixel: PIXEL * 3, tile: 512, skirt: 10 });
   writeFileSync(join(WORK, 'ground.vtx'), vertices);
   writeFileSync(join(WORK, 'ground.idx'), new Uint8Array(index.buffer));
   writeFileSync(join(WORK, 'ground.json'), JSON.stringify(meta));
@@ -82,7 +82,7 @@ export function kindJob({ j0, j1 }, { src, cut, h, canopy, kind, lit }) {
       tree *= ss(0, 0.06, (g - Math.max(r, b)) / Math.max(g, 0.01));
       const grey = 1 - ss(0.02, 0.14, (g - Math.max(r, b)) / Math.max(g, 0.01));
       const steep = 1 - ss(0.6, 0.78, ny);
-      const carved = ss(3, 7, sample(cut, x, z));
+      const carved = ss(0.8, 2.5, sample(cut, x, z));
       const k = (j * kind.w + i) * 3;
       const n = [-dx * ny, ny, -dz * ny];
       const sky = Math.min(1, skyShare(ground, x, z, n, { dirs: 16, reach: 5000, first: 2 }));

@@ -96,7 +96,13 @@ export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
       const b = hiAway[k]!;
       v = a + b > 0 ? (lo[k]! * b + hi[k]! * a) / (a + b) : hi[k]!;
     } else if (y < lo[k]!) v = lo[k]!;
-    else if (y > hi[k]!) v = hi[k]!;
+    else {
+      // 깎인 꼭대기를 둥글게: 벽에서 멀수록 넓게 섞는다(길 위는 그대로). 칼처럼 꺾이면 빛과 눈이 삼각형마다 톱니로 갈린다.
+      const round = Math.min(4, hiAway[k]! * 0.5);
+      const gap = Math.abs(y - hi[k]!);
+      v = Math.min(y, hi[k]!);
+      if (gap < round) v -= (round - gap) ** 2 / (4 * round);
+    }
     height.data[k] = v;
     cut.data[k] = y - v;
   }

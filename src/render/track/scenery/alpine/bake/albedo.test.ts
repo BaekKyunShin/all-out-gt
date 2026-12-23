@@ -161,11 +161,11 @@ describe('gradeRock(바위를 실제 석회암 밝기로)', () => {
   };
   const lum = (c: number[]): number => luminance(c[0]!, c[1]!, c[2]!);
 
-  it('맑은 날 사진에서 잰 비율대로 바위는 눈의 0.2~0.35배 밝기, 거의 무채색이 된다', () => {
+  it('맑은 날 사진에서 잰 비율(0.3)보다 조금 낮게 — 옅은 안개와 하늘빛이 얹히므로 — 바위는 눈의 0.15~0.25배 밝기, 거의 무채색이 된다', () => {
     const rock = grade(0.33, 0.32, 0.25);
     const snow = grade(0.74, 0.75, 0.77);
-    expect(lum(rock) / lum(snow)).toBeGreaterThan(0.2);
-    expect(lum(rock) / lum(snow)).toBeLessThan(0.35);
+    expect(lum(rock) / lum(snow)).toBeGreaterThan(0.15);
+    expect(lum(rock) / lum(snow)).toBeLessThan(0.25);
     expect(rock[2]! / rock[0]!).toBeGreaterThan(0.88);
   });
 

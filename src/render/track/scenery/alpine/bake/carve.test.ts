@@ -49,6 +49,17 @@ describe('carve(도로에 맞춰 땅을 깎고 돋우기)', () => {
     expect(sample(cut, 20, 100)).toBeGreaterThan(10);
   });
 
+  it('깎은 비탈의 꼭대기는 칼처럼 꺾이지 않고 둥글다(1m에 기울기가 1보다 덜 바뀐다)', () => {
+    const { height } = carve(field(() => 24), straight);
+    let sharp = 0;
+    for (let x = 14; x < 60; x++) {
+      const bend = sample(height, x + 1, 100) - 2 * sample(height, x, 100) + sample(height, x - 1, 100);
+      sharp = Math.max(sharp, Math.abs(Math.min(0, bend)));
+    }
+    expect(sharp).toBeGreaterThan(0.1);
+    expect(sharp).toBeLessThan(0.8);
+  });
+
   it('낮은 땅은 0.6 비탈로 돋운다', () => {
     const { height, cut } = carve(field(() => -30), straight);
     expect(sample(height, 12.6 + 20, 100)).toBeCloseTo(10 - 0.12 - 12, 1);

@@ -325,14 +325,14 @@ const ramp = (a: number, b: number, v: number): number => {
 
 /**
  * 바위를 실제 석회암의 밝기와 색으로(제자리). 항공사진은 바위가 눈의 0.6배쯤으로 밝고 누렇게 남는데, 땅에서 찍은 맑은 날 사진은
- * 0.3배쯤인 무채색 회색이다. 눈(밝고 무채색)과 풀(초록)은 그대로 둔다.
+ * 0.3배쯤인 무채색 회색이다(하늘빛·안개가 얹힐 몫을 빼고 0.2배로 둔다). 눈(밝고 무채색)과 풀(초록)은 그대로 둔다.
  */
 export function gradeRock(c: number[]): void {
   const l = Math.max(1e-4, luminance(c[0]!, c[1]!, c[2]!));
   const green = ramp(0.08, 0.24, (c[1]! - Math.max(c[0]!, c[2]! * 1.15)) / Math.max(c[1]!, 1e-4));
   const w = (1 - green) * (1 - ramp(0.46, 0.72, l));
   if (w <= 0) return;
-  const to = 0.19 * (l / 0.3) ** 1.2;
+  const to = 0.145 * (l / 0.3) ** 1.3;
   for (let i = 0; i < 3; i++) {
     const grey = 1 + (c[i]! / l - 1) * 0.35;
     c[i] = c[i]! + (to * grey - c[i]!) * w;
