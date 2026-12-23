@@ -26,7 +26,7 @@ describe('buildVenue', () => {
   });
 
   it('고가도로가 없는 트랙에는 고가 메시가 없다', () => {
-    const def = { ...CITY_CIRCUIT, scenery: { zoning: 'city' as const } };
+    const def = { ...CITY_CIRCUIT, scenery: { kind: 'city' as const, zoning: 'city' as const } };
     const bare = buildVenue(track, def, planCity(track, def, 7, 1), 7);
     expect(bare.meshes.map((m) => m.name).sort()).toEqual(['venue:crowd', 'venue:detail', 'venue:flags', 'venue:start']);
   });

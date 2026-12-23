@@ -16,7 +16,7 @@ import type { MenuScreen } from '../ui/menu/Menu';
 import type { RaceInfo } from '../ui/menu/types';
 import { resolveConditions, type Conditions, type TimeOfDay, type Weather } from '../data/conditions';
 import { trackById, TRACKS } from '../data/tracks';
-import type { TrackDef } from '../data/tracks/types';
+import { citySceneryOf, type TrackDef } from '../data/tracks/types';
 import { KeyboardInput } from '../input/keyboard';
 import { DEFAULT_STEERING } from '../input/steeringFilter';
 import type { RunRef } from '../online/uploader';
@@ -576,7 +576,7 @@ export class Game {
     if (this.rivals) this.rivals.setTrack(this.track, this.line);
     else this.rivals = new Rivals(this.scene, this.track, this.line, lodPolicy(this.quality.level), (m) => this.warm(m));
     this.startLine = startLineOf(this.track, def.startS);
-    if (def.scenery) {
+    if (citySceneryOf(def)) {
       this.gantryLights = buildGantryLights(gantryFrame(this.track, def.startS));
       this.scene.add(this.gantryLights.group);
     }

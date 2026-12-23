@@ -1,5 +1,5 @@
 import { Color, Mesh, type InstancedMesh, type Material } from 'three';
-import type { TrackDef } from '../../../data/tracks/types';
+import { citySceneryOf, type TrackDef } from '../../../data/tracks/types';
 import type { Track } from '../../../sim/track/track';
 import { HOUSE_SPONSOR, SPONSORS } from '../signage';
 import type { BuildingSpot, CityPlan, Overpass, StandSpot } from './cityPlan';
@@ -606,7 +606,7 @@ function mapPoints(track: Track, startS: number): [number, number][] {
 }
 
 export function buildVenue(track: Track, def: TrackDef, plan: CityPlan, seed: number): Venue {
-  const overpass = def.scenery?.overpass;
+  const overpass = citySceneryOf(def)?.overpass;
   const sign = typeof document !== 'undefined' ? createSignAtlas(mapPoints(track, def.startS)) : null;
   const { material, textures } = createVenueMaterial(sign);
   const S = new GeoBuilder();

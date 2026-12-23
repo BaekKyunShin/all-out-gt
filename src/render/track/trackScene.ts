@@ -1,6 +1,6 @@
 import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, type BufferGeometry, type Material, type Object3D } from 'three';
 import type { Conditions } from '../../data/conditions';
-import type { TrackDef } from '../../data/tracks/types';
+import { citySceneryOf, type TrackDef } from '../../data/tracks/types';
 import type { RacingLine } from '../../sim/ai/racingLine';
 import type { Track } from '../../sim/track/track';
 import type { QualitySettings } from '../core/quality';
@@ -52,7 +52,7 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
     return m;
   };
 
-  const city = def.scenery ? buildCityScenery(track, def, quality, seed) : undefined;
+  const city = citySceneryOf(def) ? buildCityScenery(track, def, quality, seed) : undefined;
   const lamps = city?.lamps ?? [];
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;
   add(buildRoadGeometry(track), createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine), false);

@@ -12,8 +12,9 @@ export interface Overpass {
   width: number;
 }
 
-/** 도시형 배경 설정(없으면 들판 배경). zoning: 건물 구역 판정 방식. */
+/** 도시형 배경(건물·가로등·관중석·바다). zoning: 건물 구역 판정 방식. */
 export interface CitySceneryDef {
+  kind: 'city';
   zoning: 'city' | 'coast';
   overpass?: Overpass;
   /** 해안 도로: 바다 쪽 방호벽을 낮추고(광고판 없음) 그 위에 유리 난간, 산책로 나무는 성기게(바다가 보이게). */
@@ -24,6 +25,13 @@ export interface CitySceneryDef {
    */
   shore?: { margin: number };
 }
+
+/** 알프스 배경: 실제 지형으로 미리 구운 땅·산(public/assets/alps, scripts/assets/alps.mjs). */
+export interface AlpineSceneryDef {
+  kind: 'alpine';
+}
+
+export type SceneryDef = CitySceneryDef | AlpineSceneryDef;
 
 /**
  * 출발 전 시네마틱 맨 앞 항공 컷(월드 좌표 m): 카메라가 from → to로 천천히 움직이며 lookFrom → lookTo를 본다.
@@ -46,8 +54,13 @@ export interface TrackDef {
   laps: number;
   /** 출발선 위치(진행거리 m). */
   startS: number;
-  /** 도시형 배경(건물·가로등·관중석·바다). 없으면 들판 배경. */
-  scenery?: CitySceneryDef;
+  /** 배경 생성기와 그 설정. 없으면 들판 배경. */
+  scenery?: SceneryDef;
   /** 출발 전 시네마틱 맨 앞에 넣는 항공 컷(없으면 드론 샷부터). */
   introAerial?: IntroAerial;
+}
+
+/** 도시형 배경 설정(다른 배경이면 undefined). */
+export function citySceneryOf(def: TrackDef): CitySceneryDef | undefined {
+  return def.scenery?.kind === 'city' ? def.scenery : undefined;
 }

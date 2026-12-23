@@ -1,0 +1,21 @@
+import course from './alpineCourse.json';
+import type { TrackDef } from './types';
+
+/**
+ * Alps Valley Circuit — 알프스 산악 서킷(약 3.7km), 난이도는 해안과 도심의 중간.
+ * 스위스 그린델발트 북쪽 비탈의 실제 지형 위에 놓았다: +x 동, +z 남, y = 해발 − 1240m, 실제 방위 그대로.
+ * 출발 직선(거의 평지) → 베터호른을 마주 보는 내리막 → 계곡 헤어핀 → 숲 오르막·헤어핀 → 초원 S자 → 정상 굽이 → 아이거 내리막 → 암벽 굽이.
+ * 제어점(alpineCourse.json)은 굳힌 값이다: 평면은 fillet, 높이는 실제 땅에 가장 가깝게 하면서 차가 뜨지 않게 계산한 것
+ * (설계 docs/plans/2026-12-23-alpine-track-design.md 3절). 고치면 땅을 다시 굽는다(scripts/assets/alps.mjs — src/data/alpsMeta.test.ts가 알려 준다).
+ */
+export const ALPINE_ORIGIN: { lv95E: number; lv95N: number; elevation: number } = course.origin;
+
+export const ALPINE_CIRCUIT: TrackDef = {
+  id: 'alpine',
+  name: { ko: '알프스 밸리 서킷', en: 'Alps Valley Circuit' },
+  theme: 'alpine',
+  laps: 3,
+  startS: 330,
+  scenery: { kind: 'alpine' },
+  layout: { points: course.points, defaultWidth: 14, defaultRunoff: 6, defaultRunoffSurface: 'grass' },
+};

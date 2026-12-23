@@ -15,7 +15,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Conditions } from '../../../data/conditions';
-import type { TrackDef } from '../../../data/tracks/types';
+import { citySceneryOf, type TrackDef } from '../../../data/tracks/types';
 import type { Track } from '../../../sim/track/track';
 import type { QualitySettings } from '../../core/quality';
 import { buildOcean } from '../../water/ocean';
@@ -132,7 +132,7 @@ export function buildCityScenery(track: Track, def: TrackDef, quality: QualitySe
     excluded: (x, z) => avoid.some(([ax, az, r]) => (x - ax) ** 2 + (z - az) ** 2 < r * r),
   });
   // 밤 수면 빛기둥: 해안 도로 가로등 + 바다 위 고가 가로등(있으면).
-  const overpass = def.scenery?.overpass;
+  const overpass = citySceneryOf(def)?.overpass;
   const seaLamps: [number, number, number][] = [
     ...plan.lamps.map((l): [number, number, number] => [l.headX, l.headY - 0.3, l.headZ]),
     ...(overpass ? deckLampHeads(overpass) : []),
