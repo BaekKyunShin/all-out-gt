@@ -352,8 +352,8 @@ const COUNTRYSIDE_SKY: Partial<Record<Weather, Partial<Record<TimeOfDay, SkyChoi
     night: cityGlowSky('snow', glow(0x97abce, 0.034), glow(0x8397bd, 0.021), 1),
   },
 };
-/** 산골의 밤: 달빛은 거의 희고, 어두운 곳의 색은 옅다(네온이 빛나는 도시 밤의 짙은 채도를 뺀다). 흐린 밤은 등이 없는 구간의 길이 읽히게 하늘빛과 노출을 올린다. */
-const COUNTRYSIDE_NIGHT = { moonColor: lin(0xc3cff2), saturation: 0.82, exposure: 0.8, gain: 1.8, hemi: 7, contrast: 0.88, headlightCd: 1100 } as const;
+/** 산골의 밤: 달빛은 거의 희고, 어두운 곳의 색은 옅다(네온이 빛나는 도시 밤의 짙은 채도를 뺀다). 흐린 밤은 등이 없는 구간의 길이 읽히게 하늘빛과 노출을 올리고, 그만큼 투광등을 줄여 불빛 아래가 하얗게 뜨지 않게 한다. */
+const COUNTRYSIDE_NIGHT = { moonColor: lin(0xc3cff2), saturation: 0.82, exposure: 0.8, gain: 1.8, hemi: 7, contrast: 0.88, lamps: 0.5, headlightCd: 1100 } as const;
 const HEADLIGHT_CD = 320;
 
 /**
@@ -494,7 +494,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     temperature: t.temperature * (wild ? 1 - w.overcast * COUNTRYSIDE_GRADE.temperature : 1),
     saturation: t.saturation * (darkNight ? COUNTRYSIDE_NIGHT.saturation : 1) * (1 - w.overcast * (wild ? COUNTRYSIDE_GRADE.saturation : 0.18)),
     bloomIntensity: t.bloomIntensity * (w.precipitation === 'rain' ? 1.25 : 1),
-    streetLights: Math.max(t.streetLights, w.overcast * 0.35),
+    streetLights: Math.max(t.streetLights, w.overcast * 0.35) * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.lamps : 1),
     windowLights: Math.max(t.windowLights, w.overcast * 0.3),
     headlights: t.headlights || w.headlights,
     headlightCd: darkNight ? COUNTRYSIDE_NIGHT.headlightCd : HEADLIGHT_CD,

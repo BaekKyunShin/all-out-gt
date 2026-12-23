@@ -283,11 +283,11 @@ normal = normalize((viewMatrix * vec4(tNW, 0.0)).xyz);
 }
 `;
 
-/** 가까운 나무의 빛: 감싸는 확산 + 역광에서 비치는 잎. 해에는 산 그림자를 곱하고, 전조등·투광등은 그대로 받는다. */
+/** 가까운 나무의 빛: 감싸는 확산 + 역광에서 비치는 잎. 해에는 산 그림자를 곱하고, 전조등·투광등은 덜 받는다(갓을 씌운 등은 아래를 비춰 가지 위쪽까지 닿지 않는다). */
 const RE_DIRECT = /* glsl */ `
 void RE_Direct_Tree( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   float sun = step( 0.9999, dot( directLight.direction, uTreeSunView ) );
-  vec3 lightColor = directLight.color * mix( smoothstep( 60.0, 35.0, length( geometryPosition ) ), vTreeSun.x, sun );
+  vec3 lightColor = directLight.color * mix( 0.45 * smoothstep( 60.0, 35.0, length( geometryPosition ) ), vTreeSun.x, sun );
   float nl = dot( geometryNormal, directLight.direction );
   float wrap = 0.25 * tLeaf;
   float back = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 4.0 );

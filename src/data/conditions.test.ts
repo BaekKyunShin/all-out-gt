@@ -78,9 +78,10 @@ describe('resolveConditions(도시 불빛이 없는 산골 — TrackLook.country
     }
   });
 
-  it('흐린 노을과 밤의 해·달은 구름 뒤다(젖은 길 위에 해가 비치지 않게). 흐린 밤은 등 없는 길도 읽히게 노출이 밝다', () => {
+  it('흐린 노을과 밤의 해·달은 구름 뒤다(젖은 길 위에 해가 비치지 않게). 흐린 밤은 등 없는 길도 읽히게 노출이 밝고, 투광등은 그만큼 약하다', () => {
     for (const w of CLOUDY) {
       for (const t of ['sunset', 'night'] as const) expect(wild(t, w).sunIntensity, `${t} ${w}`).toBeLessThan(resolveConditions(t, w).sunIntensity * 0.5);
+      expect(wild('night', w).streetLights, w).toBeLessThan(resolveConditions('night', w).streetLights);
       expect(wild('night', w).autoExposure.refLog2, w).toBeGreaterThan(resolveConditions('night', w).autoExposure.refLog2 + 0.5);
     }
   });
