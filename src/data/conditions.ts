@@ -336,6 +336,8 @@ const SKY_BY_WEATHER: Partial<Record<Weather, Record<TimeOfDay, SkyChoice>>> = {
  * 노을은 잿빛 구름에 옅은 온기만 남는다. 낮은 다른 트랙과 같다.
  */
 const COUNTRYSIDE_SKY: Partial<Record<Weather, Partial<Record<TimeOfDay, SkyChoice>>>> = {
+  // 맑은 밤: 별이 많은 짙푸른 하늘에 능선이 드러난다.
+  clear: { night: { sky: 'night', intensity: 0.032, tint: [0.66, 0.9, 1.3] } },
   rain: {
     sunset: { sky: 'overcast', intensity: 0.27, tint: [1.12, 0.98, 0.88], top: [0.86, 0.96, 1.1] },
     night: cityGlowSky('overcast', glow(0x8fa6c8, 0.032), glow(0x7f93b8, 0.02)),
@@ -350,6 +352,9 @@ const COUNTRYSIDE_SKY: Partial<Record<Weather, Partial<Record<TimeOfDay, SkyChoi
     night: cityGlowSky('snow', glow(0x97abce, 0.046), glow(0x8397bd, 0.028), 1),
   },
 };
+/** 산골의 밤: 달빛은 거의 희고, 어두운 곳의 색은 옅다(네온이 빛나는 도시 밤의 짙은 채도를 뺀다). */
+const COUNTRYSIDE_NIGHT = { moonColor: lin(0xc3cff2), saturation: 0.82 } as const;
+
 /**
  * 산골의 흐린 날: 색온도와 채도를 흐린 만큼 이 비율까지 빼고(색 보정이 잿빛 하늘을 다시 물들이지 않게), 방향광도 구름을 지나며 색을 더 잃는다.
  * 밤에는 달이 구름 뒤라 빛이 거의 하늘에서 고르게 온다(또렷한 달그림자가 남지 않게).
@@ -419,8 +424,10 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   const w = WEATHER[weather];
   const sunAzimuthDeg = look.sunAzimuthDeg?.[time] ?? t.sunAzimuthDeg;
   const sunIntensity = time === 'night' ? (look.moonIntensity ?? t.sunIntensity) : t.sunIntensity;
-  const wild = look.countryside === true && weather !== 'clear';
-  const choice = (wild ? COUNTRYSIDE_SKY[weather]?.[time] : undefined) ?? SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
+  const countryside = look.countryside === true;
+  const wild = countryside && weather !== 'clear';
+  const darkNight = countryside && time === 'night';
+  const choice = (countryside ? COUNTRYSIDE_SKY[weather]?.[time] : undefined) ?? SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
   const meta = SKY_META[choice.sky];
   // 맑은 낮·노을은 사진 속 태양 고도를 그대로 써서 그림자와 하늘이 맞게 한다.
   const sunElevationDeg = look.sunElevationDeg?.[time] ?? (weather === 'clear' && time !== 'night' ? meta.sun.elevationDeg : t.sunElevationDeg);
@@ -434,7 +441,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   const photoZenith = flattened(meta.zenith, meta, flatten, grey);
   const skyHorizon: Rgb = [0, 1, 2].map((i) => photoHorizon[i]! * choice.intensity * choice.tint[i]!) as Rgb;
   const skyZenith: Rgb = [0, 1, 2].map((i) => photoZenith[i]! * choice.intensity * zenithTint[i]!) as Rgb;
-  const sunColor = mix(t.sunColor, [0.85, 0.88, 0.92], wild ? COUNTRYSIDE_GRADE.sunGrey : w.overcast * 0.7);
+  const sunColor = mix(darkNight ? COUNTRYSIDE_NIGHT.moonColor : t.sunColor, [0.85, 0.88, 0.92], wild ? COUNTRYSIDE_GRADE.sunGrey : w.overcast * 0.7);
   // 안개는 하늘 사진의 지평선 색을 따른다(먼 건물이 하늘에 녹아들게).
   const fogColor = scale(skyHorizon, 1);
   // 해(달) 쪽 안개는 그 빛으로 물든다. 흐린 밤은 달이 구름 뒤라 안개가 도시 불빛 색 그대로다
@@ -480,7 +487,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     fogSunColor,
     fogDensity: look.hazeM ? -HAZE_MUL[weather] / look.hazeM : t.fogDensity * w.fogMul,
     temperature: t.temperature * (wild ? 1 - w.overcast * COUNTRYSIDE_GRADE.temperature : 1),
-    saturation: t.saturation * (1 - w.overcast * (wild ? COUNTRYSIDE_GRADE.saturation : 0.18)),
+    saturation: t.saturation * (darkNight ? COUNTRYSIDE_NIGHT.saturation : 1) * (1 - w.overcast * (wild ? COUNTRYSIDE_GRADE.saturation : 0.18)),
     bloomIntensity: t.bloomIntensity * (w.precipitation === 'rain' ? 1.25 : 1),
     streetLights: Math.max(t.streetLights, w.overcast * 0.35),
     windowLights: Math.max(t.windowLights, w.overcast * 0.3),

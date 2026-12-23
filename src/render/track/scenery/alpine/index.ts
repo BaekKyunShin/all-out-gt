@@ -7,6 +7,7 @@ import type { QualitySettings } from '../../../core/quality';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
 import { buildRunoffGeometry } from '../../roadMesh';
 import { buildVenue, venueTitle } from '../venue';
+import { buildFloodlights, floodlit, type Floodlights } from './floodlights';
 import { Forest } from './forest';
 import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
@@ -18,6 +19,8 @@ import { alpineSite } from './site';
 
 export interface AlpineScenery {
   group: Group;
+  /** 밤의 투광등: 노면·난간도 이 불빛 그림을 읽는다. */
+  floods: Floodlights;
   /** 반사맵에 넣는 성긴 땅·산. */
   bakeProps: Group;
   /** 땅과 산이 다 와서 붙었다(못 받아도 끝난다). */
@@ -61,11 +64,16 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   bakeProps.userData['keep'] = true;
   bakeProps.userData['eye'] = [track.px[0]!, track.py[0]! + 2, track.pz[0]!];
   const mountains = new Mountains(renderer);
+  const floods = buildFloodlights(track, def.startS, ALPS_META.ground);
+  group.add(floods.group);
   const ground = new Ground(renderer);
+  floodlit(ground.material, floods.uniforms);
   const forest = new Forest(renderer, quality.sceneryDensity);
   const rocks = new Rocks(ground.uniforms);
+  floodlit(rocks.material, floods.uniforms);
   // 낮음은 풀을 세우지 않고(땅의 결만), 중간은 반.
   const grass = quality.level === 'low' ? undefined : new Grass(ground.uniforms, quality.level === 'medium' ? 0.5 : 1);
+  if (grass) floodlit(grass.material, floods.uniforms);
   // 출발 직선: 도심과 같은 관중석·피트·출발 게이트.
   const site = alpineSite(track, def.startS);
   const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), aprons: site.aprons, openEnds: true }, site, seed);
@@ -138,6 +146,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
 
   const scenery: AlpineScenery = {
     group,
+    floods,
     bakeProps,
     ready: Promise.resolve(),
     applyConditions(c) {
@@ -155,6 +164,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       dead = true;
       for (const g of geometries) g.dispose();
       mountains.dispose();
+      floods.dispose();
       ground.dispose();
       forest.dispose();
       rocks.dispose();

@@ -6,6 +6,8 @@ import type { Track } from '../../sim/track/track';
 import type { QualitySettings } from '../core/quality';
 import { buildCurbGeometry, buildEmbankmentGeometry, buildFenceGeometry, buildRailGeometry, buildRetainingGeometry, buildRoadGeometry, buildRunoffGeometry, buildWallGeometry } from './roadMesh';
 import { buildAlpineScenery } from './scenery/alpine';
+import { floodlit } from './scenery/alpine/floodlights';
+import type { LampHead } from './lampLights';
 import { guardrailGroup } from './scenery/alpine/rail';
 import { buildCityScenery } from './scenery/city';
 import { LAMP_OFFSET, LAMP_SPACING, type LampSpot } from './scenery/cityPlan';
@@ -15,6 +17,8 @@ export interface TrackScene {
   group: Group;
   bakeProps?: Object3D;
   lamps: readonly LampSpot[];
+  /** 차 가까이에서 점광원으로 켤 등 머리(도시는 가로등, 알프스는 투광등). */
+  lampHeads: readonly LampHead[];
   /** 늦게 받는 배경(알프스의 땅·산)이 다 붙었다. 없는 트랙은 바로. */
   ready: Promise<void>;
   /** 배경이 늦게 바뀌었다(붙었거나 빛을 갈아 끼웠다) → 반사맵을 다시 굽는다. Game이 채운다. */
@@ -60,13 +64,15 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
 
   const city = citySceneryOf(def) ? buildCityScenery(track, def, quality, seed) : undefined;
   const alps = def.scenery?.kind === 'alpine' && renderer ? buildAlpineScenery(track, def, renderer, quality, seed) : undefined;
-  const rail = alps && guardrailGroup(track);
+  const rail = alps && guardrailGroup(track, alps.floods.uniforms);
   const lamps = city?.lamps ?? [];
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;
-  add(buildRoadGeometry(track), createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine), false);
+  // 알프스: 밤의 투광등 불빛을 노면·연석·난간·땅이 같은 그림에서 읽는다.
+  const lit = <M extends MeshStandardMaterial>(m: M): M => (alps ? floodlit(m, alps.floods.uniforms) : m);
+  add(buildRoadGeometry(track), lit(createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine)), false);
   // 알프스는 갓길 풀도 땅과 같은 재질로 배경이 깐다.
   if (!alps) add(buildRunoffGeometry(track), createRunoffMaterial(), false);
-  add(buildCurbGeometry(track), createCurbMaterial(), false);
+  add(buildCurbGeometry(track), lit(createCurbMaterial()), false);
   // 해안 도로(바다 쪽 구간): 낮은 방호벽(광고판 없음) + 그 위 유리 난간, 철망 펜스는 거기서 끝난다.
   const low = city?.plan.seaside;
   if (!alps) add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
@@ -99,6 +105,7 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
     group,
     bakeProps: city?.bakeProps ?? alps?.bakeProps,
     lamps,
+    lampHeads: alps?.floods.spots ?? lamps,
     ready: alps?.ready ?? Promise.resolve(),
     applyConditions(c) {
       city?.applyConditions(c);

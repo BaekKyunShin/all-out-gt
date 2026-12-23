@@ -1,17 +1,27 @@
 import { Color, PointLight, type Scene } from 'three';
-import type { LampSpot } from './scenery/cityPlan';
+
+/** 점광원을 옮겨 켤 등 머리. cd = 세기(없으면 가로등). */
+export interface LampHead {
+  headX: number;
+  headY: number;
+  headZ: number;
+  cd?: number;
+}
+
+/** 가로등 세기(cd). */
+const LAMP_CD = 650;
 
 /**
- * 밤에 차 주변 가로등 몇 개만 진짜 점광원으로 켠다(차체·젖은 노면에 하이라이트가 지나가게).
+ * 밤에 차 주변 가로등(알프스는 투광등) 몇 개만 진짜 점광원으로 켠다(차체·젖은 노면에 하이라이트가 지나가게).
  * 광원 수는 고정이고(셰이더 재컴파일 방지) 낮에는 세기 0.
  */
 export class LampLights {
   private readonly lights: PointLight[] = [];
-  private readonly lamps: readonly LampSpot[];
+  private readonly lamps: readonly LampHead[];
   private readonly order: number[];
   private readonly dist: Float64Array;
 
-  constructor(scene: Scene, lamps: readonly LampSpot[], count: number) {
+  constructor(scene: Scene, lamps: readonly LampHead[], count: number) {
     this.lamps = lamps;
     this.order = lamps.map((_, i) => i);
     this.dist = new Float64Array(lamps.length);
@@ -34,7 +44,7 @@ export class LampLights {
     this.lights.forEach((light, k) => {
       const l = this.lamps[this.order[k] ?? 0]!;
       light.position.set(l.headX, l.headY - 0.3, l.headZ);
-      light.intensity = streetLights * 650;
+      light.intensity = streetLights * (l.cd ?? LAMP_CD);
     });
   }
 

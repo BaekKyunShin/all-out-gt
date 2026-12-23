@@ -645,7 +645,7 @@ export class Game {
     this.scene.add(this.trackScene.group);
     const lamps = this.trackScene.lamps;
     this.passBy = new PassBySounds({ xs: lamps.map((l) => l.x), zs: lamps.map((l) => l.z) }, wallJoints(this.track));
-    this.lampLights = new LampLights(this.scene, lamps, this.quality.level === 'high' ? 4 : this.quality.level === 'medium' ? 3 : 2);
+    this.lampLights = new LampLights(this.scene, this.trackScene.lampHeads, this.quality.level === 'high' ? 4 : this.quality.level === 'medium' ? 3 : 2);
 
     // 반사 프로브: 하늘 + 트랙 띠(차 앞뒤 구간만) + 크거나 빛나는 장식(건물·가로등·나무·구조물).
     this.probe = new ReflectionProbe(this.renderer, this.scene, probeSettings(this.quality.level), def.scenery?.kind === 'alpine' ? 12000 : undefined);

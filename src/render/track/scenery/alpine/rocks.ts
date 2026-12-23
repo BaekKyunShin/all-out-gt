@@ -93,7 +93,7 @@ class RockBatch extends BatchedMesh {
 /** 길가 바위: 벽 밑에 굴러 떨어진 것과 풀밭의 것. 한 묶음으로 그린다. */
 export class Rocks {
   mesh?: Mesh;
-  private readonly material: MeshStandardMaterial;
+  readonly material: MeshStandardMaterial;
   private dead = false;
 
   constructor(ground: GroundUniforms) {

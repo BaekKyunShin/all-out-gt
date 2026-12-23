@@ -44,8 +44,16 @@ describe('resolveConditions(도시 불빛이 없는 산골 — TrackLook.country
   const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
   const CLOUDY: readonly Weather[] = ['rain', 'fog', 'snow'];
 
-  it('맑은 날은 그대로다', () => {
-    for (const t of TIMES_OF_DAY) expect(wild(t, 'clear')).toEqual(resolveConditions(t, 'clear'));
+  it('맑은 낮과 노을은 그대로다', () => {
+    for (const t of ['day', 'sunset'] as const) expect(wild(t, 'clear')).toEqual(resolveConditions(t, 'clear'));
+  });
+
+  it('맑은 밤: 하늘은 조금 더 밝고 푸르다(능선이 하늘에 드러난다). 달빛과 색은 옅어 길이 파랗게 물들지 않는다', () => {
+    const c = wild('night', 'clear'), town = resolveConditions('night', 'clear');
+    expect(y(c.fogColor)).toBeGreaterThan(y(town.fogColor) * 1.4);
+    expect(c.fogColor[2]! / c.fogColor[0]!).toBeGreaterThan(1.8);
+    expect(c.sunColor[2]! / c.sunColor[0]!).toBeLessThan(1.7);
+    expect(c.saturation).toBeLessThan(1.1);
   });
 
   it('흐린 밤: 구름에 비칠 도시가 없어 하늘과 안개가 푸른 잿빛이고 도시보다 어둡지만, 능선이 읽힐 만큼은 밝다', () => {

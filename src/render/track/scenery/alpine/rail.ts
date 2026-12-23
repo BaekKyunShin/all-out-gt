@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { Track } from '../../../../sim/track/track';
 import { patchMaterial } from '../../../core/materialPatch';
+import { floodlit, type FloodUniforms } from './floodlights';
 
 /** W형 가드레일(아연 철판 + 기둥). 벽 충돌선 바로 바깥에 선다. */
 export const RAIL = { top: 0.75, bottom: 0.44, wave: 0.06, postGap: 4, post: [0.11, 0.95, 0.14] } as const;
@@ -155,11 +156,12 @@ totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * glass * beam * uStreetLights * 2
 }
 
 /** 가드레일 메시. 반환한 dispose로 자원을 버린다. */
-export function guardrailGroup(track: Track): { group: Group; dispose(): void } {
+export function guardrailGroup(track: Track, floods?: FloodUniforms): { group: Group; dispose(): void } {
   const metal = patchMaterial(new MeshStandardMaterial({ color: 0x9ea4a6, metalness: 0.7, roughness: 0.52, side: DoubleSide }), {
     key: 'alps-rail',
     fragmentAfter: [['#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.85, 0.9), uSnow * 0.35);']],
   });
+  if (floods) floodlit(metal, floods);
   const group = new Group();
   group.name = 'guardrail';
   const pieces = buildGuardrail(track);
