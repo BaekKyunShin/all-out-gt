@@ -702,6 +702,15 @@ describe('RoomSession — 랩과 결승', () => {
       expect(pc.sheets.sheets[0]!.lines.at(-1)).toEqual({ tick: end, kind: LINE.end, value: 0 });
     });
 
+    it('남은 친구의 소식이 끊겨 확정될 길이 없으면 0.5초만 기다렸다 알린다: 방의 시각은 누가 소식을 보내야 나아가는데 나도 끝을 보냈다', () => {
+      const pc = near({ friends: [silent] }), end = pc.session.ticks + 40;
+      until(pc, end * TICK - 1);
+      pc.drive(end + 59, 1);
+      expect([pc.session.status, pc.sent]).toEqual(['stopped', []]);
+      pc.drive(end + 62, 1);
+      expect(pc.sent.map(({ msg }) => msg)).toEqual([{ t: 'stop', distance: expect.any(Number) }]);
+    });
+
     it('아무도 들어오지 못한 채 판의 상한이 되면, 방이 닫기 조금 앞에서 멈추고 달린 거리를 알린다: 방은 마지막 랩 뒤에 앞지른 것을 모른다', () => {
       const pc = new Pc(), end = Math.ceil((raceCapMs(1) - 1000) / TICK);
       pc.drive(end - 1, 30);

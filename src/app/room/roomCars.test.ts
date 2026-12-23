@@ -19,7 +19,7 @@ const def = TRACKS.find((t) => t.id === 'coast')!, track = buildTrack(def.layout
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
   ({ id, nick: `p${id}`, slot: id, carId: `car-${id}`, paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
 const room = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
-  code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null },
+  code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null, bump: true },
   seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 const CARS_OF = ['mclaren-720s', 'audi-r8-v10', 'bmw-m4-csl', 'mazda-rx7', 'porsche-911-gt3-rs', 'nissan-gtr-nismo', 'ford-mustang-gt500', 'ferrari-812-competizione'];

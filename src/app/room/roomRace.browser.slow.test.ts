@@ -6,12 +6,11 @@ import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import type { RoomClient } from '../../online/room/client';
 import type { RaceView } from '../../online/room/protocol';
 import { accountKey } from '../../save/accountKeys';
-import { AiDriver } from '../../sim/ai/driver';
 import { buildRacingLine, RIVAL_LINE } from '../../sim/ai/racingLine';
-import { SIM_STEP } from '../../sim/step';
+import { keyDrive } from '../../sim/room/keyDrive';
 import { buildTrack } from '../../sim/track/track';
 import { calibrate } from '../../sim/vehicle/calibrate';
-import { emptyInput, FULL_ASSISTS } from '../../sim/vehicle/types';
+import { emptyInput } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import type { App } from '../App';
 import { Rivals } from '../Rivals';
@@ -29,14 +28,13 @@ const line = buildRacingLine(track, RIVAL_LINE);
 /** 한 PC가 달리는 판. 화면 한 장마다 update를 부른다. */
 interface Driving { update(): void; ms(): number | null }
 
-/** RoomSession으로 끝까지 달리는 PC(운전은 AI). */
-function drive(client: RoomClient, race: RaceView, id: number, pace: number): Driving & { session: RoomSession } {
+/** RoomSession으로 끝까지 달리는 PC(스스로 키를 누른다). corner가 클수록 빠르다. */
+function drive(client: RoomClient, race: RaceView, id: number, corner: number): Driving & { session: RoomSession } {
   const car = new Vehicle(calibrate(carById(race.runners.find((r) => r.id === id)!.carId)!));
   const ai = new Rivals(new Scene(), track, line);
-  const driver = new AiDriver(track, line, car, { pace, seed: id, gripScale: 1 });
   const session = new RoomSession(race, {
-    client, track, startS: COAST_CIRCUIT.startS, gripScale: 1, assists: FULL_ASSISTS, car, ai, devModel: true,
-    drive: (cars, input) => driver.update(SIM_STEP, cars, input),
+    client, track, startS: COAST_CIRCUIT.startS, gripScale: 1, assists: 0, car, ai, devModel: true,
+    drive: keyDrive(track, 1, { corner }),
   });
   return { session, update: () => void session.update(emptyInput()), ms: () => session.ms };
 }
@@ -78,7 +76,7 @@ async function playRace(mine: (app: App, race: RaceView) => Driving) {
 
   let me: Driving | undefined, other: ReturnType<typeof drive> | undefined;
   running.room.on((news) => { if (news.t === 'go') me = mine(running, news.race); });
-  friend.on((news) => { if (news.t === 'go') other = drive(friend, news.race, FRIEND.id, 0.9); });
+  friend.on((news) => { if (news.t === 'go') other = drive(friend, news.race, FRIEND.id, 0.6); });
   running.room.send({ t: 'start', without: [] });
   const phase = (): string => running.room.view()!.room!.phase;
   const run = async (until: () => boolean): Promise<void> => {
@@ -107,21 +105,20 @@ describe('친구 방의 판은 아무것도 남기지 않는다', () => {
   it('방 판 묶음(RoomSession)으로 친구 · AI와 끝까지 달리는 동안 저장도 요청도 없고, 두 화면의 순위와 공식 결과가 같다', { timeout: 300_000 }, async () => {
     let session: RoomSession | undefined;
     const got = await playRace((app, race) => {
-      const mine = drive(app.room.client!, race, ME.id, 0.97);
+      const mine = drive(app.room.client!, race, ME.id, 0.9);
       ({ session } = mine);
       return mine;
     });
     expect({ writes: got.writes, asked: got.asked, kept: got.kept }).toEqual({ writes: [], asked: [], kept: true });
 
-    expect(session!.race.entrants.length).toBe(2); // 나와 AI 하나
+    expect(session!.race.entrants.length).toBe(3); // 나 · AI 하나 · 부딪히는 친구
     expect(got.results.map(({ id, rank, ms }) => ({ id, rank, ms }))).toEqual([
       { id: ME.id, rank: 1, ms: got.me.ms() },
       { id: FRIEND.id, rank: 2, ms: got.other.ms() },
     ]);
-    // 자세가 오갔다: 먼저 들어온 내 차는 친구 화면에서 결승 뒤에도 달린다. 마지막 사람이 들어오면 방이 곧 결과로 넘어가 그 뒤의 자세는 오지 않는다
-    const heard = ({ runners, me }: RoomSession): number => runners[1 - me]!.log.lastTick * SIM_STEP * 1000;
-    expect(heard(got.other.session)).toBeGreaterThan(got.me.ms()! + 200);
-    expect(heard(session!)).toBeGreaterThan(got.other.ms()! - 300);
+    // 두 PC가 같은 레이스를 돌았다: 서로의 기록도 AI의 기록도 비트까지 같다
+    expect(session!.world.ms.every((ms) => ms !== null)).toBe(true);
+    expect(got.other.session.world.ms).toEqual(session!.world.ms);
     const ids = ({ order, runners }: RoomSession): number[] => order.order.map((i) => runners[i]!.id);
     expect([ids(session!), ids(got.other.session)]).toEqual([[ME.id, FRIEND.id], [ME.id, FRIEND.id]]);
   });
@@ -148,9 +145,8 @@ describe('친구 방의 판은 아무것도 남기지 않는다', () => {
     });
     expect({ writes: got.writes, asked: got.asked, kept: got.kept }).toEqual({ writes: [], asked: [], kept: true });
     expect(finished).not.toHaveBeenCalled();
-    expect(got.results.map(({ id, rank, ms }) => ({ id, rank, ms }))).toEqual([
-      { id: ME.id, rank: 1, ms: got.me.ms() },
-      { id: FRIEND.id, rank: 2, ms: got.other.ms() },
-    ]);
+    // 부딪히며 달리므로 누가 이기는지는 정해 두지 않는다
+    const own = [{ id: ME.id, ms: got.me.ms()! }, { id: FRIEND.id, ms: got.other.ms()! }].sort((a, b) => a.ms - b.ms);
+    expect(got.results.map(({ id, rank, ms }) => ({ id, rank, ms }))).toEqual(own.map((r, i) => ({ ...r, rank: i + 1 })));
   });
 });

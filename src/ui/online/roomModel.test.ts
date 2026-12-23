@@ -32,7 +32,7 @@ const EIGHT = [
   seat(17, 'NightOwl', 'porsche-taycan-turbo-gt', { wins: 1, ready: true }),
   seat(18, '바다바람', 'mazda-rx7', { away: 'garage' }),
 ];
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true };
 const UP_TO_A = { config: { ...CONFIG, classes: classesUpTo('A') } };
 const ONLY_B = { config: { ...CONFIG, classes: classesUpTo('B') } };
 

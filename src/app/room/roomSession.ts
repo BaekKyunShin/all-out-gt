@@ -20,7 +20,7 @@ import { calibrate } from '../../sim/vehicle/calibrate';
 import { emptyInput, FULL_ASSISTS, type DriverInput } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import type { RivalEntry } from '../lineup';
-import { poseBetween } from './carMix';
+import { poseBetween, type RivalLook } from './carMix';
 import { DistanceBook } from './distanceBook';
 import { friendPaint } from './friendPaint';
 import { KeySender } from './keySender';
@@ -30,7 +30,6 @@ import { clockStep } from './roomClock';
 import { RoomNear } from './roomNear';
 import { RoomOrder, type OrderRunner } from './roomOrder';
 import { RoomRewind } from './roomRewind';
-import type { RivalLook } from './roomRivals';
 
 /** 신호등 다섯 개가 켜지는 시간(초). 레이스와 같다. */
 const LIGHTS_S = 4;
@@ -46,6 +45,9 @@ const QUIET = 2 * SIM_HZ;
 const REJOIN = SIM_HZ;
 /** 서버가 이만큼(틱) 답이 없으면 끊겼다고 보인다. 그 전에는 답이 오가는 동안 화면이 깜빡인다. */
 const ANSWER = SIM_HZ;
+
+/** 멈춘 것은 확정되지 않아도 이만큼(틱, 0.5초)만 기다렸다 알린다: 남은 친구가 모두 조용하면 끝내 확정되지 않는다. 그래도 방이 닫기 전이다(CAP_LEAD_MS). */
+const LAST_WORD = 0.5 * SIM_HZ;
 
 /** 끊긴 사이에 판이 닫혔으면 다시 이은 방이 주는 장부를 이만큼(틱, 1초)까지 기다린다: 받기 전에 닫으면 AI의 기록이 남들과 갈린다. */
 const LAST_BOOK = SIM_HZ;
@@ -531,7 +533,7 @@ export class RoomSession {
         return this.report({ t: 'finish', ms, bestLapMs: p.bestLapMs! });
       } else if (this.stoppedAt === undefined) this.halt(); // 마감보다 몇 ms 늦게 들어왔다. 방도 받지 않는다(onFinish)
     }
-    if (!this.owed || this.stoppedAt! > sure) return;
+    if (!this.owed || (this.stoppedAt! > sure && this.ticks < this.stoppedAt! + LAST_WORD)) return;
     this.owed = false;
     this.report({ t: 'stop', distance: p.distance });
   }

@@ -1,6 +1,6 @@
 // 떠 있는 개발 서버의 친구 방에 봇을 앉힌다 — 대기실과 주행 화면을 친구 없이 볼 때 쓴다. Ctrl+C로 모두 나간다.
 // 실행: node scripts/room/bots.mjs --code 482913 [--n 3] [--url http://localhost:5173]
-//   봇은 준비하고, 방장이 출발시키면 트랙을 돌고(AI가 미리 달려 둔 자세), 판이 끝나면 다시 준비한다.
+//   봇은 준비하고, 방장이 출발시키면 게임과 같은 판을 화면 없이 달리고(부딪히기도 한다), 판이 끝나면 다시 준비한다.
 //   --lobby       대기실에 앉아만 있는다. --mix를 더하면 준비 · 차고 · 불러오는 중 · 끊김을 저마다 돌아가며 보인다.
 //   --code를 빼면 봇이 방장이 되어 방을 만들고 코드를 찍는다. 모두 준비하면 출발시킨다. 이때만 --laps(기본 1) · --track(기본 coast)을 쓴다.
 //   너무 자주 부르면 한도에 걸린다(같은 봇의 로그인 15분에 10번 · 방 만들기 한 시간에 10번). 그만큼 기다리면 풀린다.
@@ -34,7 +34,7 @@ const page = url.origin;
 
 const root = resolve(import.meta.dirname, '../..');
 const { module } = await runnerImport(resolve(root, 'server/roomBots.ts'), { root, logLevel: 'warn' });
-const { aiRun, carOf, keepRacing, RoomBot, roomConfig, signIn, troubleOf } = module;
+const { carOf, headless, keepRacing, RoomBot, roomConfig, signIn, troubleOf } = module;
 
 let config;
 try {
@@ -64,7 +64,7 @@ const seated = (bot) =>
 const sit = (account, want, k) =>
   seated(new RoomBot({
     account, want, page, config, car: carOf(k, null),
-    drive: (race, slot, room) => aiRun(room, race.runners[slot].carId, slot, 0.84 + Math.random() * 0.1),
+    drive: (race, client, room) => headless(race, client, room, 0.72 + Math.random() * 0.14),
   }));
 
 let want = { code };

@@ -14,7 +14,7 @@ const seat = (id: number, nick: string, more: Partial<SeatView> = {}): SeatView 
 const HOST = seat(11, 'Kyun', { ready: false });
 const TURTLE = seat(12, '달리는거북이');
 const MINSU = seat(13, '민수_02', { ready: false });
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true };
 const roomOf = (seats: readonly SeatView[], more: Partial<RoomView> = {}): RoomView =>
   ({ code: '482913', hostId: 11, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [...seats], grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more });
 const lobby = (room: RoomView, me = 11, more: Partial<Lobby> = {}): Lobby =>

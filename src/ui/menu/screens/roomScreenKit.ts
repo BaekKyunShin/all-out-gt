@@ -18,7 +18,7 @@ export const NO_ROOM: ApiResult<RoomEntryAnswer> = { ok: true, value: {} };
 export const seat = (id: number, nick: string, more: Partial<SeatView> = {}): SeatView =>
   ({ id, nick, slot: id % 8, carId: 'nissan-gtr-nismo', paint: null, carClass: 'A', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
 export const roomOf = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
-  code: CODE, hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
+  code: CODE, hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true },
   seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 /** 민수_02의 방에 내가 들어왔다. */

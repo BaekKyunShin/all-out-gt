@@ -6,7 +6,7 @@ import { QUICK_START_KEY } from '../src/app/quickStart';
 import type { SeatView } from '../src/online/room/protocol';
 import { formatLapTime } from '../src/ui/hud/format';
 import { ORIGIN, PASSWORD, SIGNUP_LIMITED, dropAfterEach, freshNickname, signUp } from './account';
-import { apiPost, fixture, toMain, watchErrors } from './fixture';
+import { apiPost, toMain, watchErrors } from './fixture';
 import type * as RoomFriend from './roomBot';
 
 /**
@@ -33,7 +33,7 @@ let loaded: Promise<typeof RoomFriend> | undefined;
 const roomFriend = (): Promise<typeof RoomFriend> =>
   (loaded ??= runnerImport<typeof RoomFriend>(resolve(process.cwd(), 'e2e/roomBot.ts'), { root: process.cwd(), logLevel: 'warn' }).then((r) => r.module));
 
-/** 화면 없는 친구가 방에 앉는다(고정본 한 바퀴를 달린다). */
+/** 화면 없는 친구가 방에 앉는다(게임과 같은 판을 화면 없이 달린다). */
 async function seatBot(page: Page, want: Parameters<typeof RoomFriend.friend>[2]): Promise<RoomBot> {
   const friend = (bot = await (await roomFriend()).friend(ORIGIN, await freshNickname(page), want));
   await expect.poll(() => friend.seat !== undefined, { message: '봇이 방에 앉는다' }).toBe(true);
@@ -193,6 +193,8 @@ test('친구와 한 판을 끝까지: 결승 → 결과표(순위 · 기록) →
   await page.setViewportSize({ width: 1280, height: 720 });
   const me = await signUp(page);
   createdA(page);
+  const split: string[] = [];
+  page.on('console', (m) => void (m.text().includes('레이스가 어긋났다') && split.push(m.text())));
   const friend = await seatBot(page, { create: true });
   const { code } = friend.room!;
 
@@ -218,7 +220,7 @@ test('친구와 한 판을 끝까지: 결승 → 결과표(순위 · 기록) →
   await start();
   expect(friend.room).toMatchObject({ phase: 'race', raceNo: 1 });
 
-  // 결승 → 결과표. 친구의 기록은 고정본의 랩이고, 내 기록은 방이 받은 것과 같다.
+  // 결승 → 결과표. 두 PC가 같은 레이스를 계산했다(어긋나면 콘솔에 남긴다).
   await expect(page.locator('.cine-cap.is-on')).toContainText(/WINNER|2ND PLACE|FINISH/, { timeout: 150_000 });
   const table = page.locator('.hud-results.is-room');
   await expect(table.locator('.hud-results__go')).toBeVisible({ timeout: 60_000 }); // 둘 다 들어와 판이 닫혔다
@@ -228,7 +230,8 @@ test('친구와 한 판을 끝까지: 결승 → 결과표(순위 · 기록) →
   const results = friend.room!.results!;
   expect(rows).toEqual(results.map((r) => [String(r.rank), r.nick, formatLapTime(r.bestLapMs!)]));
   expect(results.map((r) => r.rank)).toEqual([1, 2]);
-  expect(results.find((r) => r.id === friend.account.id)!.ms).toBe(fixture.lapMs);
+  expect(results.every((r) => r.ms! > 60_000)).toBe(true);
+  expect(split).toEqual([]);
 
   // 첫 Enter가 대기실로 데려가고, 대기실이 선 뒤까지 이어 누른 것은 거기 있는 「준비」에 닿지 않는다.
   do await page.keyboard.press('Enter');

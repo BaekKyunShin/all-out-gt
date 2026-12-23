@@ -136,7 +136,7 @@ export class RaceStage {
   mine: ScreenBox = { l: 0, t: 0, r: 0, b: 0 };
   private readonly me: number;
   private readonly rivals: RoomRivals;
-  /** 사람마다 이 프레임의 자세와 옅기(끊겨 사라지는 중). 받은 자세(LivePoseBuffer) 자리에 넣는다. */
+  /** 사람마다 이 프레임의 자세와 옅기(끊겨 사라지는 중). 판의 차(RivalLook) 자리에 넣는다. */
   private readonly poses: GhostPose[];
   private readonly fades: number[];
   private readonly bots: RivalEntry[];
@@ -173,11 +173,11 @@ export class RaceStage {
       id: i,
       carId,
       paint: paint ?? null,
-      log: { poseAt: (_tick: number, out: GhostPose) => Object.assign(out, this.poses[i]), fadeAt: () => this.fades[i]! },
+      look: { poseAt: (_alpha: number, out: GhostPose) => Object.assign(out, this.poses[i]), fade: () => this.fades[i]!, passing: () => !this.solid.includes(i) },
     }));
     this.rivals.apply(g.conditions);
     await this.rivals.prepare(runners.filter((_, i) => i !== this.me));
-    this.rivals.start(runners, this.me, g.track);
+    this.rivals.start(runners, this.me);
     const render = g.pipeline.render.bind(g.pipeline);
     g.pipeline.render = (dt) => {
       this.beforeRender(dt);

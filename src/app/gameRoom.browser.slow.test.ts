@@ -4,19 +4,21 @@ import { page } from 'vitest/browser';
 import { launchCue } from '../audio/launchCue';
 import { CARS } from '../data/cars';
 import { shortName } from '../data/drivers';
-import type { RoomPoses, RoomSay, RoomState } from '../online/room/client';
-import { emptyLog } from '../online/room/ledger';
+import type { RoomSay, RoomState } from '../online/room/client';
 import type { RaceView, RoomConfig, RoomView, RunnerView } from '../online/room/protocol';
+import { LINE, SheetBook, type Book, type News } from '../online/room/sheet';
 import { ChaseCamera } from '../render/camera/chase';
 import { buildCar } from '../render/car/buildCar';
 import { fetchGhostModel } from '../render/car/ghostCar';
-import { frameOf } from '../sim/race/ghostRecorder';
+import { KEY } from '../sim/room/keys';
 import { SIM_STEP } from '../sim/step';
 import type { CarSpec } from '../sim/vehicle/types';
+import type { Vehicle } from '../sim/vehicle/vehicle';
 import { Hud } from '../ui/hud/Hud';
 import type { HudState, RoomHudState } from '../ui/hud/types';
 import { Game } from './Game';
 import { parseLaunchParams } from './launchParams';
+import { cross as crossNow } from './room/crossKit';
 import type { RoomSessionDeps } from './room/roomSession';
 import type { Rivals } from './Rivals';
 
@@ -60,7 +62,10 @@ interface Inside {
 class Room {
   now = 0;
   readonly sent: RoomSay[] = [];
-  readonly hearers = new Set<(poses: RoomPoses) => void>();
+  readonly hearers = new Set<(sheets: News | Book) => void>();
+  /** 진짜 방처럼 조작을 이어 되돌려 준다. 다음 화면에 닿는다. */
+  readonly sheets: SheetBook;
+  private inbox: News[] = [];
   readonly race: RaceView;
   readonly client: RoomSessionDeps['client'];
   private readonly state: RoomState;
@@ -70,6 +75,21 @@ class Room {
     Object.assign(this.race, race);
     Object.assign(this.state.room!, room);
   }
+  /** 방에 닿은 것을 건넨다(화면을 그리기 전에). */
+  deliver(): void {
+    for (const news of this.inbox.splice(0)) for (const hear of this.hearers) hear(news);
+  }
+  private post(news: News | undefined): void {
+    if (news) this.inbox.push(structuredClone(news));
+  }
+  /** 친구가 지금까지 그 키를 누르고 있었다고 알린다. */
+  hold(keys: number): void {
+    const cov = Math.floor((this.now - this.race.goAt) / TICK), { cov: from, lines } = this.sheets.sheets[1]!;
+    if (cov <= from) return;
+    const was = lines.findLast((l) => l.kind === LINE.keys)?.value ?? 0;
+    this.post(this.sheets.take(1, { from, cov, assists: 0, mark: null, lines: keys === was ? [] : [{ tick: from, kind: LINE.keys, value: keys }] }, this.now));
+  }
+
   /** 친구가 그 틱에 들어와 마감이 정해졌다. */
   friendIn(tick: number, deadlineTick: number): void {
     const [me, friend] = this.race.runners as [RunnerView, RunnerView];
@@ -85,10 +105,11 @@ class Room {
   constructor(goAt: number, { ai = [2, 5], seed = 5, laps = 1, carId = CARS[3]!.id, ...config }: { ai?: number[]; seed?: number; carId?: string } & Partial<RoomConfig> = {}) {
     const runners = [ME, FRIEND].map((id, i): RunnerView => ({ id, nick: `친구${i}`, carId: i ? CARS[7]!.id : carId, paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
     this.race = { goAt, seed, runners, ai, aiClass: 'S', deadlineMs: null };
+    this.sheets = new SheetBook(goAt, 2, goAt - 7000);
     const seats = runners.map(({ id }) => ({ id, away: null, lost: false }));
     const room = {
       code: '482913', phase: 'race', seats, race: this.race, results: null, resultsUntil: null,
-      config: { trackId: 'coast', laps, timeOfDay: 'day', weather: 'clear', classes: null, ...config },
+      config: { trackId: 'coast', laps, timeOfDay: 'day', weather: 'clear', classes: null, bump: false, ...config },
     } as unknown as RoomView;
     this.state = { link: { at: 'on' }, you: ME, room };
     const now = (): number => this.now;
@@ -101,13 +122,16 @@ class Room {
         if (msg.t === 'finish') this.change({}, { runners: [{ ...me, laps: 1, ms: msg.ms, bestLapMs: msg.bestLapMs }, friend] });
         return true;
       },
-      sendPoses: () => true,
+      sendKeys: (batch) => {
+        this.post(this.sheets.take(0, structuredClone(batch), this.now));
+        return true;
+      },
+      sendBook: () => {},
       get heardAt() {
         return now(); // 서버는 늘 답한다
       },
-      aiLog: emptyLog(),
       ping: () => {},
-      onPoses: (fn) => {
+      onSheets: (fn) => {
         this.hearers.add(fn);
         return () => this.hearers.delete(fn);
       },
@@ -122,6 +146,7 @@ let clock = 1000;
 /** 방 시계로 그 틱에 화면 한 장을 그린다. late = 그 화면의 일을 이만큼(ms) 늦게 시작했다. */
 function draw(room: Room, tick: number, ms = 16, late = 0): void {
   room.now = room.race.goAt + tick * TICK + 0.01 + late;
+  room.deliver();
   clock += ms;
   vi.spyOn(performance, 'now').mockReturnValueOnce(clock + late);
   inside.frame(clock);
@@ -153,11 +178,7 @@ const press = (code: string): void => {
   for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
 };
 /** 지금 결승선을 지났다(한 바퀴를 다 달리지 않고). */
-function cross(): void {
-  const room = game.room!, lap = { lapsDone: 1, lastLapMs: room.nowMs, bestLapMs: room.nowMs, distance: room.finishM };
-  room.race.finishPlayer(room.nowMs);
-  (room as unknown as { lapDone(p: typeof lap): void }).lapDone(lap);
-}
+const cross = (): void => crossNow(game.room!);
 const shown = (selector: string): boolean => document.querySelector(selector)?.closest('[hidden]') === null;
 
 const text = (selector: string): string => document.querySelector(selector)!.textContent!.replaceAll('\u00a0', ' ');
@@ -239,7 +260,7 @@ describe('Game.startRoom — 방 시계로 달린다', () => {
     const room = begin({ ai: [], laps: 3 });
     const notify = vi.spyOn(inside.hud, 'notify'), link = vi.spyOn(inside.hud, 'chainLink');
     const painted = (): number => document.querySelectorAll('.hud-stand__sector[class*=" is-"]').length;
-    const { progress } = game.room!.race.entrants[0]!;
+    const progress = () => game.room!.race.entrants[0]!.progress; // 되감으면 다른 물체로 바뀐다
     const until = (done: () => boolean): void => {
       for (let k = 0; k < 900 && !done(); k++) draw(room, game.room!.ticks + 20);
     };
@@ -248,10 +269,10 @@ describe('Game.startRoom — 방 시계로 달린다', () => {
     vi.spyOn(game.room!.drift, 'update').mockReturnValueOnce(400);
     draw(room, 4);
     expect(link.mock.calls).toEqual([[{ label: expect.any(String), points: 400 }]]);
-    until(() => progress.bestSectorsMs[0] !== undefined);
+    until(() => progress().bestSectorsMs[0] !== undefined);
     expect(painted()).toBe(1);
     expect(notify).not.toHaveBeenCalled();
-    until(() => progress.lapsDone > 0);
+    until(() => progress().lapsDone > 0);
     expect(notify.mock.calls).toEqual([[expect.stringMatching(/^LAP 1  \d:\d\d\.\d{3}$/), 'info']]);
   });
 
@@ -272,7 +293,7 @@ describe('Game.startRoom — 방 시계로 달린다', () => {
     expect(rows.join()).toContain('친구1');
     expect(inside.hudState).toMatchObject({ totalCars: 2, position: 1, totalLaps: 3 });
     // 계기가 읽는 드리프트 점수 · 슬립스트림도 이 판의 것이다
-    game.room!.pack.slip = 0.5;
+    game.room!.near.slip = 0.5;
     draw(room, 60);
     expect(inside.hudState.drift).toBe(game.room!.drift);
     expect(inside.hudState.slipstream).toBe(0.5);
@@ -280,15 +301,15 @@ describe('Game.startRoom — 방 시계로 달린다', () => {
 });
 
 describe('Game.startRoom — 친구 차', () => {
-  /** 친구가 내 옆을 달린다: 내 자세를 그대로, 옆으로 side(m)만 비켜서. ahead = 달린 거리로는 이만큼(m) 앞섰다. */
+  /** 친구가 내 옆을 달린다: 내 차의 왼쪽(+) side(m) · 앞 ahead(m)에 같은 빠르기로 둔다. */
   const beside = (room: Room, side: number, ahead = 0): void => {
-    const car = inside.vehicle as never as Parameters<typeof frameOf>[0], { ticks } = game.room!, frame = frameOf(car);
-    frame.x += Math.cos(car.yaw) * side;
-    frame.z -= Math.sin(car.yaw) * side;
-    for (const hear of room.hearers) hear({ runner: 1, samples: [{ tick: ticks, frame, distance: game.room!.race.entrants[0]!.progress.distance + ahead, flags: 0 }] });
+    const [me, friend] = game.room!.world.cars as [Vehicle, Vehicle], sin = Math.sin(me.yaw), cos = Math.cos(me.yaw);
+    Object.assign(friend, { x: me.x + cos * side + sin * ahead, z: me.z - sin * side + cos * ahead, yaw: me.yaw });
+    friend.setSpeed(me.speed);
+    room.hold(KEY.gas);
   };
 
-  it('출발 자리에 서고, 받은 자세를 그 틱의 자리에 그린다. 메뉴로 돌아가면 사라진다', async () => {
+  it('출발 자리에 서고, 판의 그 차가 있는 자리에 그린다. 메뉴로 돌아가면 사라진다', async () => {
     await game.roomRivals.prepare([{ id: FRIEND, carId: CARS[7]!.id, paint: 0x2366c4 }]);
     const room = begin({ ai: [] });
     draw(room, -60);
@@ -460,6 +481,35 @@ describe('Game.startRoom — 친구 차', () => {
     expect([near.mock.calls.length, link.mock.calls.length, inside.hudState.slipstream]).toEqual([0, 0, 0]);
   });
 
+  it('부딪히는 방에서 친구를 스치면 부스트가 차고, 찬 만큼 조작 장부에 적힌다', () => {
+    const room = begin({ ai: [], bump: true }), near = vi.spyOn(inside.hud, 'nearMiss');
+    for (let tick = -10; tick <= 900; tick += 4) {
+      draw(room, tick);
+      room.hold(0);
+    }
+    expect(inside.vehicle.speed).toBeGreaterThan(30);
+    for (let k = 0; k < 270; k++) {
+      const closing = k > 150; // 서 있던 차는 달리기 시작하고도 잠시 통과한다. 단단해지고 2초가 지나야 스친 것으로 친다
+      beside(room, 2.6, closing ? 14 - (k - 150) * 0.2 : 14); // 1초에 12m씩 옆을 지나간다
+      if (closing) game.room!.world.cars[1]!.setSpeed(inside.vehicle.speed - 12);
+      draw(room, 902 + k * 2);
+    }
+    expect(near).toHaveBeenCalled();
+    const boosts = room.sheets.sheets[0]!.lines.filter((l) => l.kind === LINE.boost);
+    expect(boosts.length).toBeGreaterThan(0);
+    expect(boosts[0]!.value).toBeGreaterThan(5);
+  });
+
+  it('부딪히는 방에서 친구를 앞지르면 닉네임으로 한 번 알린다', () => {
+    const room = begin({ ai: [], bump: true }), pass = vi.spyOn(inside.hud, 'overtake');
+    play(room, -10, 480);
+    for (let k = 0; k < 60; k++) {
+      beside(room, 5, k < 30 ? 8 : -8);
+      draw(room, 482 + k * 2);
+    }
+    expect(pass.mock.calls).toEqual([['친구1', expect.any(Boolean)]]);
+  });
+
   it('순위표 · 이름표 · 미니맵이 읽을 값을 매 프레임 넘기고, 방을 떠나면 넘기지 않는다', () => {
     const update = vi.spyOn(inside.hud, 'update'), rows = vi.spyOn(inside.hud, 'setStandings');
     const told = (): RoomHudState | undefined => update.mock.lastCall![3];
@@ -476,8 +526,8 @@ describe('Game.startRoom — 친구 차', () => {
     expect(told()!.racers).toBe(racers);
     expect([first.grid, racers[0]!.rank, racers[1]!.rank, inside.hudState.position]).toEqual([false, 1, 2, 1]);
     expect(racers[1]!.gapMs).toBeGreaterThan(0);
-    expect(Math.hypot(racers[1]!.x - inside.vehicle.x, racers[1]!.z - inside.vehicle.z)).toBeLessThan(4);
-    expect(Math.abs(racers[1]!.forward)).toBeLessThan(3);
+    expect(Math.hypot(racers[1]!.x - inside.vehicle.x, racers[1]!.z - inside.vehicle.z)).toBeLessThan(8);
+    expect(Math.abs(racers[1]!.forward + 5)).toBeLessThan(3);
     // 후드 시점(C 두 번)에는 내 차가 보이지 않는다
     for (const tick of [484, 486]) {
       press('KeyC');
@@ -765,7 +815,7 @@ describe('Game.startRoom — 창을 떠나 있다 돌아온 프레임', () => {
 
     const done = begin();
     draw(done, 2);
-    game.room!.runners[game.room!.me]!.ms = 16;
+    cross();
     draw(done, 5000);
     expect(quit).toHaveBeenCalledTimes(2);
     game.onRoomQuit = undefined;
@@ -779,9 +829,9 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     const room = begin({ ai: [] });
     draw(room, 0);
     for (let tick = 0; tick < 120 * 120 && game.room!.ms === null; tick += 24) draw(room, tick);
-    expect(room.sent.map((m) => m.t)).toContain('finish');
     const { ticks } = game.room!;
     play(room, ticks + 2, ticks + 240);
+    expect(room.sent.map((m) => m.t)).toContain('finish'); // 되감아도 달라지지 않게 된 뒤에 알린다
     expect(game.room!.ticks).toBe(ticks + 240);
     expect(inside.show.simScale).toBe(1);
     expect(finished).not.toHaveBeenCalled();
@@ -801,13 +851,13 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     expect([shown('.hud-results.is-room'), captioned()]).toEqual([false, false]);
     for (let tick = 110; tick <= 1300; tick += 10) draw(room, tick);
     expect([game.room!.status, game.racing]).toEqual(['stopped', false]);
-    expect(room.sent.map((m) => m.t)).toContain('stop');
     expect(document.querySelector('.hud')!.classList.contains('is-cinema')).toBe(true);
     expect(text('.cine-cap')).toBe('TIME UP완주하지 못했습니다.');
     expect(inside.show.simScale).toBe(1);
     play(room, 1302, 1302 + 2.4 * 120);
     expect([captioned(), shown('.hud-results.is-room')]).toEqual([true, false]);
     play(room, 1600, 1640);
+    expect(room.sent.map((m) => m.t)).toContain('stop');
     expect([captioned(), shown('.hud-results.is-room')]).toEqual([false, true]);
     expect(names()).toEqual(['친구1', ...ais(), '친구0']); // 사람도 AI도 달리는 줄 아래로 완주 못 한 줄이 선다
   });
@@ -817,13 +867,13 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     play(room, -10, 240);
     cross();
     draw(room, 242);
-    expect(room.sent.map((m) => m.t)).toContain('finish');
     expect(text('.cine-cap')).toContain('FINISH'); // 친구의 소식이 아직 오지 않아 순위를 말하지 않는다
     draw(room, 244);
     const ahead = inside.camera.position.clone().sub(inside.carView.model.root.position), { yaw } = inside.vehicle;
     expect(ahead.length()).toBeLessThan(8);
     expect(ahead.x * Math.sin(yaw) + ahead.z * Math.cos(yaw), '내 차를 앞에서 본다').toBeGreaterThan(3);
     play(room, 246, 620);
+    expect(room.sent.map((m) => m.t)).toContain('finish');
     expect(shown('.hud-results.is-room')).toBe(true);
     expect(names()).toEqual(['친구0', '친구1']);
     const row = document.querySelector('.hud-results.is-room .hud-results__row')!;
@@ -923,7 +973,7 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     game.beginRace({ ...game.setup, laps: 1, opponents: 3 });
     expect(game.raceKind).toBe('race');
     inside.frame((clock += 16));
-    expect((game as unknown as { pack: { cars: unknown[] } }).pack.cars.length).toBe(4);
+    expect((game as unknown as { racePack: { cars: unknown[] } }).racePack.cars.length).toBe(4);
   });
 
   it('방에서 달리고 나온 뒤의 혼자 하는 레이스는 방에 간 적이 없는 레이스와 기록까지 같다', { timeout: 240_000 }, () => {

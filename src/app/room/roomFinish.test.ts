@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { carById } from '../../data/cars';
 import { shortName } from '../../data/drivers';
-import type { PoseSample } from '../../online/room/poseCodec';
 import type { RaceView, ResultRow, RoomView, RunnerView } from '../../online/room/protocol';
 import { RESULTS_MS } from '../../online/room/state';
-import { createGhostPose } from '../../sim/race/ghostPlayback';
 import { SIM_STEP } from '../../sim/step';
 import { SHOW } from '../showtime';
 import { friendPaint } from './friendPaint';
-import { LivePoseBuffer } from './livePoseBuffer';
+import { DistanceBook } from './distanceBook';
 import { roomAi } from './roomAi';
 import { finishState, roomFinish, type FinishRun, type RoomFinish } from './roomFinish';
+import { ORDER_TICKS } from './roomOrder';
 import type { RoomRunner } from './roomSession';
 
 const GO = 1_800_000_000_000, TICK = SIM_STEP * 1000;
@@ -34,7 +33,16 @@ interface Setup {
   mine?: { distance?: number; bestLapMs?: number };
 }
 
-const sample = ([tick, distance]: [number, number]): PoseSample => ({ tick, frame: createGhostPose(), distance, flags: 0 });
+/** 정한 때의 거리를 곧게 잇는 거리 장부. */
+function logOf(points: [tick: number, distance: number][]): DistanceBook {
+  const heard = points[0]![0] === 0 ? points : [[0, -10] as [number, number], ...points], log = new DistanceBook(heard[0]![1]);
+  heard.slice(1).forEach(([tick, m], i) => {
+    const [from, start] = heard[i]!;
+    for (let t = from + ORDER_TICKS; t <= tick; t += ORDER_TICKS) log.write(t, start + ((m - start) * (t - from)) / (tick - from));
+    log.settle(tick);
+  });
+  return log;
+}
 
 /** 맨 앞이 나다. */
 function runOf({ now = 100_000, people = [{}, {}], race = {}, room = {}, run = {}, order, mine = {} }: Setup = {}): FinishRun {
@@ -42,9 +50,8 @@ function runOf({ now = 100_000, people = [{}, {}], race = {}, room = {}, run = {
   const ai = race.ai ?? [];
   const view: RaceView = { goAt: GO, seed: 5, aiClass: 'S', deadlineMs: null, runners: rows, ai, ...race };
   const runners = people.map(({ heard = [[0, -10]], ms, gone }, i): RoomRunner => {
-    const { id, nick, carId, paint, ms: known, out } = rows[i]!, log = new LivePoseBuffer();
-    log.push(heard.map(sample), 1e9);
-    return { id, nick, carId, paint, color: friendPaint({ carId, paint }).mark, log, ms: ms === undefined ? known : ms, away: false, gone: gone ?? (out ? 'left' : undefined) };
+    const { id, nick, carId, paint, ms: known, out } = rows[i]!;
+    return { id, nick, carId, paint, color: friendPaint({ carId, paint }).mark, log: logOf(heard), look: { poseAt: (_, out) => out, fade: () => 1, passing: () => true }, ms: ms === undefined ? known : ms, away: false, gone: gone ?? (out ? 'left' : undefined) };
   });
   return {
     goAt: GO, finishM: TOTAL, me: 0, runners, nowMs: now, ticks: Math.floor(now / TICK), offline: false, held: false, endedMs: undefined,
@@ -52,7 +59,7 @@ function runOf({ now = 100_000, people = [{}, {}], race = {}, room = {}, run = {
     order: { order: order ?? people.map((_, i) => i) },
     race: { entrants: [{ progress: { distance: mine.distance ?? 5000, bestLapMs: mine.bestLapMs } }] },
     current: {
-      code: '482913', phase: 'race', raceNo: 1, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null },
+      code: '482913', phase: 'race', raceNo: 1, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null, bump: true },
       race: view, results: null, resultsUntil: null, ...room,
     } as RoomView,
     ...run,
@@ -75,7 +82,7 @@ describe('finishState — 방의 판을 결승과 결과의 값으로', () => {
   });
 
   it('방이 모르는 시간대 · 날씨 · 트랙은 달린 판의 것으로 쓴다', () => {
-    const config = { trackId: 'moon', laps: 3, timeOfDay: 'toString', weather: 'hail', classes: null };
+    const config = { trackId: 'moon', laps: 3, timeOfDay: 'toString', weather: 'hail', classes: null, bump: true };
     expect(stateOf({ room: { config } }).course).toBe('크레센트 베이 서킷 · 3랩 · 낮 · 맑음');
   });
 
@@ -182,7 +189,7 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
   });
 
   it('나란히 달리는 사람과 AI의 줄은 바로 앞에 그린 결과표의 차례를 지킨다', () => {
-    const people: Who[] = [{ ...first, heard: [[0, -10]] }, { heard: [[11_500, 5000]] }];
+    const people: Who[] = [{ ...first, heard: [[0, -10]] }, { heard: [[11_504, 5000]] }];
     const at = (leftM: number, before?: RoomFinish) =>
       roomFinish(runOf({ now: 99_000, people, race: { deadlineMs: 125_000, ai: [2] }, run: { endedMs: 95_000, aiLeftM: () => leftM } }), before)!;
     const keys = (f: RoomFinish) => f.board!.rows.map((r) => r.key);
@@ -191,7 +198,7 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
   });
 
   it('들어오면 카드를 보이고, 그만큼 지나면 결과표로 바꾼다. 둘이 함께 뜨지 않는다', () => {
-    const at = (since: number) => roomFinish(runOf({ now: 95_000 + since, people: [{ ...first, heard: [[0, -10]] }, { heard: [[11_500, 5000]] }], race: { deadlineMs: 125_000 }, run: { endedMs: 95_000 } }))!;
+    const at = (since: number) => roomFinish(runOf({ now: 95_000 + since, people: [{ ...first, heard: [[0, -10]] }, { heard: [[11_504, 5000]] }], race: { deadlineMs: 125_000 }, run: { endedMs: 95_000 } }))!;
     expect(at(0).card).toMatchObject({ word: 'FINISH', ms: 95_000, total: 2 });
     expect(at(CARD - 1)).toMatchObject({ card: { place: 1 }, board: undefined });
     expect(at(CARD)).toMatchObject({ card: undefined, board: { place: 1, foot: { until: '0:28' } }, canLeave: false });

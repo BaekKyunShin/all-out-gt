@@ -11,7 +11,6 @@ import { ROOM_BUILD } from '../../online/room/version';
 import type { MyRecordsAnswer } from '../../online/types';
 import { App } from '../App';
 import { parseLaunchParams } from '../launchParams';
-import type { RoomSession } from './roomSession';
 
 /** 진짜 App을 진짜 방 규칙(RoomHost)에 잇는 시험 도구(시험 파일만 가져다 쓴다). 가짜는 인터넷과 시계뿐이다. */
 
@@ -25,18 +24,18 @@ const ROOM_URL = 'wss://room.test', CODE = '482913';
 const LAG = 40;
 export const FRAME = 50;
 
-/** 자세(바이트)까지 나르는 줄. */
+/** 조작 묶음(바이트)까지 나르는 줄. */
 class Wire extends HostWire {
-  private readonly pose: (bytes: Uint8Array) => void;
+  private readonly bytes: (bytes: Uint8Array) => void;
   constructor(up: (data: string | Uint8Array) => void, down: (fn: () => void) => void, gone: () => void) {
     super(up, down, gone);
-    this.pose = up;
+    this.bytes = up;
     const { host } = this, text = host.send;
     host.send = (data) => text((typeof data === 'string' ? data : data.slice().buffer) as string);
   }
   override send(data: string | Uint8Array): void {
     if (typeof data === 'string') super.send(data);
-    else if (this.readyState === 1) this.pose(data.slice());
+    else if (this.readyState === 1) this.bytes(data.slice());
   }
 }
 
@@ -136,13 +135,6 @@ export function closeGame(app: App): void {
 
 /** 가짜 시계로 ms를 보낸다. */
 export const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
-
-/** 내 차가 지금 결승선을 지난다(끝까지 달리지 않고). */
-export function cross(room: RoomSession): void {
-  const lap = { lapsDone: 1, lastLapMs: room.nowMs, bestLapMs: room.nowMs, distance: room.finishM };
-  room.race.finishPlayer(room.nowMs);
-  (room as unknown as { lapDone(p: typeof lap): void }).lapDone(lap);
-}
 
 /** 방을 만들고 친구들이 들어와 준비했다. 여기서부터 시계는 가짜다(vi.useRealTimers · vi.unstubAllGlobals로 되돌린다). */
 export async function meet(app: App, { who = [FRIEND], ai = true }: { who?: readonly (typeof ME)[]; ai?: boolean } = {}): Promise<{ server: RoomServer; friend: RoomClient; friends: RoomClient[] }> {

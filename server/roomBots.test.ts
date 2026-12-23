@@ -2,22 +2,21 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { trackById } from '../src/data/tracks';
-import type { RoomEnd, RoomNews } from '../src/online/room/client';
-import { decodePoses, encodePoses, POSE_TICKS } from '../src/online/room/poseCodec';
+import { KeySender } from '../src/app/room/keySender';
+import type { RoomClient, RoomEnd, RoomNews } from '../src/online/room/client';
 import type { RaceView, ResultRow, RoomConfig } from '../src/online/room/protocol';
 import type { RoomPort } from '../src/online/room/roomHost';
 import { CONFIG, SEC } from '../src/online/room/roomTestKit';
+import { emptySheet, extend, LINE, type Book, type Line, type Sheet } from '../src/online/room/sheet';
 import { ROOM_BUILD } from '../src/online/room/version';
 import type { RoomRequest } from '../src/online/types';
-import { roomGrid } from '../src/sim/race/roomGrid';
-import { buildTrack, createTrackQuery } from '../src/sim/track/track';
+import { TICK_MS } from '../src/sim/step';
 import { memoryDb, type MemoryDb } from './db/memory';
 import { apiMiddleware, DEV_ONLY_ROOM_SECRET, DEV_ONLY_SALT, roomUpgrade } from './devApi';
 import { openDevRooms, type DevRooms } from './devRoom';
 import { handle, MAX_BODY } from './http/handlers';
 import { LIMITS } from './limits';
-import { aiRun, carOf, keepRacing, RoomBot, roomConfig, signIn, type BotAccount, type BotRun, type BotSocket } from './roomBots';
+import { carOf, headless, keepRacing, RoomBot, roomConfig, signIn, type BotAccount, type BotRace, type BotSocket } from './roomBots';
 
 /**
  * 봇으로 처음부터 끝까지: 진짜 HTTP 서버 · 처리기 · 소켓 · 방 운전기에 게임이 쓰는 RoomClient를 물려 판을 돌린다. 규칙 하나하나는
@@ -218,16 +217,78 @@ function openRooms(): void {
   rooms = openDevRooms({ port: (server.address() as AddressInfo).port, secret: DEV_ONLY_ROOM_SECRET });
 }
 
-/** ms 만에 들어오는 곧은 길 두 바퀴. 결승 뒤에도 판이 끝날 때까지 자세를 보낸다. */
-const LAP_M = 3000;
-const TICK_MS = 1000 / 120;
-function flat(ms: number): BotRun {
-  const speed = (2 * LAP_M) / ms;
-  const samples = Array.from({ length: Math.ceil((ms + 45 * SEC) / TICK_MS / POSE_TICKS) }, (_, k) => {
-    const tick = k * POSE_TICKS, distance = tick * TICK_MS * speed;
-    return { tick, distance, flags: 0, frame: { x: distance, y: 0, z: 0, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: speed * 1000, brake: false, reverse: false } };
-  });
-  return { samples, lapsAt: [ms / 2, ms], lapM: LAP_M };
+/** 한 바퀴(m)와, 키를 바꾸는 박자(틱): 한 사람이 1초에 여덟 묶음 남짓을 보낸다(가장 바쁠 때 — 설계 3-9절). */
+const LAP_M = 3000, TAP = 14;
+
+/**
+ * 물리 없이 각본대로 달리는 판: goal(ms) 만에 두 바퀴를 돌고 그때를 방에 알린다. 조작은 게임의 박자(KeySender)로 보내고 장부는 들은 대로 잇는다.
+ * 게임과 똑같이 달리는 봇은 아래 「봇」이 본다.
+ */
+class Script implements BotRace {
+  readonly mine: Line[] = [];
+  readonly book: Book;
+  private readonly race: RaceView;
+  private readonly client: RoomClient;
+  private readonly goal: number;
+  private readonly me: number;
+  private readonly sender: KeySender;
+  private laps = 0;
+  private over = false;
+
+  constructor(race: RaceView, client: RoomClient, goal: number, onSend: () => void) {
+    const { runners } = race;
+    this.race = race;
+    this.client = client;
+    this.goal = goal;
+    this.me = runners.findIndex((r) => r.id === client.state().you);
+    this.book = { seq: 0, at: 0, gathering: false, sheets: runners.map(emptySheet) };
+    this.sender = new KeySender((batch) => {
+      const ok = client.sendKeys(batch);
+      if (ok) onSend();
+      return ok;
+    }, runners.length);
+    client.onSheets((heard) => {
+      if ('sheets' in heard) Object.assign(this.book, heard);
+      else extend(this.book.sheets[heard.runner]!, heard);
+    });
+  }
+
+  private get now(): number {
+    return this.client.time.now() - this.race.goAt;
+  }
+  /** 그 사람의 장. */
+  sheetOf(id: number): Sheet {
+    return this.book.sheets[this.race.runners.findIndex((r) => r.id === id)]!;
+  }
+
+  frame(): void {
+    const { now, client, goal, mine } = this, tick = Math.floor(now / TICK_MS), deadline = client.state().room!.race!.deadlineMs ?? Infinity;
+    const at = Math.floor(tick / TAP) * TAP;
+    if (!this.over && at > (mine.at(-1)?.tick ?? 0)) mine.push({ tick: at, kind: LINE.keys, value: 1 + ((at / TAP) % 2) });
+    this.flush(tick + 1);
+    while (!this.over && now >= ((this.laps + 1) * goal) / 2) {
+      const laps = ++this.laps;
+      if (laps === 1) client.send({ t: 'lap', laps, distance: LAP_M });
+      else this.end(tick, () => client.send({ t: 'finish', ms: goal, bestLapMs: goal / 2 }));
+    }
+    if (now >= deadline) this.stop();
+  }
+  stop(): void {
+    const { now, client, goal } = this;
+    this.end(Math.floor(now / TICK_MS), () => client.send({ t: 'stop', distance: (2 * LAP_M * now) / goal }));
+  }
+  dispose(): void {}
+
+  private end(tick: number, tell: () => void): void {
+    if (this.over) return;
+    this.over = true;
+    tell();
+    this.mine.push({ tick: tick + 1, kind: LINE.end, value: 0 }); // tick까지는 벌써 보냈다
+    this.flush(tick + 2);
+  }
+  private flush(tick: number): void {
+    this.sender.flush(tick, this.mine, this.book.sheets[this.me]!, null, true);
+  }
 }
 
 /** 창 하나: 봇과 그 회선, 그리고 여태 보고 들은 것. */
@@ -239,11 +300,12 @@ class Player {
   private line: Wire | undefined;
   private stalled = false;
   readonly news: RoomNews[] = [];
-  /** 보낸 자세의 틱, 그리고 판의 순번마다 받은 자세의 틱(판이 시작될 때 비운다). */
-  sent: number[] = [];
-  readonly got = new Map<number, number[]>();
+  /** 이 판에서 보낸 조작 묶음의 수. */
+  sent = 0;
+  /** 마지막에 달린(달리는) 판. */
+  script: Script | undefined;
 
-  constructor(who: number, want: RoomRequest, config: Partial<RoomConfig> = {}) {
+  constructor(who: number, want: RoomRequest, config: Partial<RoomConfig> = {}, drive?: ConstructorParameters<typeof RoomBot>[0]['drive']) {
     const account = accounts[who]!;
     this.id = account.id;
     this.bot = new RoomBot({
@@ -251,21 +313,15 @@ class Player {
       want, page,
       car: { carId: 'car-a', paint: null, carClass: 'S' },
       config: { ...CONFIG, ...config },
-      drive: () => flat(this.goal),
+      drive: drive ?? ((race, client) => {
+        this.sent = 0;
+        return (this.script = new Script(race, client, this.goal, () => this.sent++));
+      }),
       now: () => Date.now(),
       open: (url) => this.open(url),
     });
     bots.push(this.bot);
-    this.bot.client.on((news) => {
-      this.news.push(news);
-      if (news.t !== 'go') return;
-      this.sent = [];
-      this.got.clear();
-    });
-    this.bot.client.onPoses(({ runner, samples }) => {
-      if (!this.got.has(runner)) this.got.set(runner, []);
-      this.got.get(runner)!.push(...samples.map((s) => s.tick));
-    });
+    this.bot.client.on((news) => void this.news.push(news));
   }
 
   private async enter<T>(ask: () => Promise<T>): Promise<T> {
@@ -278,13 +334,7 @@ class Player {
   }
   private open(url: string): BotSocket {
     if (this.stalled) throw new Error('망이 멎었다');
-    const line = (this.line = new Wire(url, page));
-    const { send } = line;
-    line.send = (data) => {
-      if (typeof data !== 'string') this.sent.push(...decodePoses(data)!.map((s) => s.tick));
-      send.call(line, data);
-    };
-    return line;
+    return (this.line = new Wire(url, page));
   }
 
   get room() {
@@ -359,14 +409,14 @@ const board = (rows: ResultRow[]) => rows.map(({ id, rank, ms }) => [id, rank, m
 const ids = (all: { id: number }[]): number[] => all.map((p) => p.id);
 
 /**
- * 중계 확인: from이 보낸 자세가 to에게 보낸 그대로(빠짐없이, 차례대로) 닿았다. ms = 판이 끝난 때 — 마지막 결승과 엇갈린 묶음은
+ * 중계 확인: from이 누른 것이 to의 장부에 그대로(빠짐없이, 차례대로) 적혔다. ms = 판이 끝난 때 — 마지막 결승과 엇갈린 묶음은
  * 방이 이미 판을 닫은 뒤일 수 있어 그 앞까지만 본다.
  */
 function expectRelayed(from: Player, to: Player, ms: number): void {
-  const early = (ticks: number[]): number[] => ticks.filter((t) => t * TICK_MS < ms - 2 * STEP);
-  const got = early(to.got.get(to.race.runners.findIndex((r) => r.id === from.id)) ?? []);
+  const early = (lines: Line[]): Line[] => lines.filter((l) => l.tick * TICK_MS < ms - 3 * STEP);
+  const got = early(to.script!.sheetOf(from.id).lines);
   expect(got.length).toBeGreaterThan(0);
-  expect(got).toEqual(early(from.sent));
+  expect(got).toEqual(early(from.script!.mine));
 }
 
 describe('두 판을 끝까지', () => {
@@ -383,7 +433,6 @@ describe('두 판을 끝까지', () => {
         await go(all, goals);
         for (const p of all) expect(p.race).toEqual(all[0]!.race);
         expect(ids(all[0]!.race.runners)).toEqual(grid);
-        expect(all[0]!.race.poseHz).toBe(n <= 4 ? 10 : 5);
 
         const results = await finish(all);
         const order = all.map((p, k) => ({ id: p.id, ms: goals[k]! })).sort((a, b) => a.ms - b.ms);
@@ -392,9 +441,8 @@ describe('두 판을 끝까지', () => {
         grid = ids(order).reverse();
 
         for (const p of all) {
-          expect(p.sent.length).toBeGreaterThan(15 * 15); // 15초 넘게 초당 15개
-          expect(p.got.size).toBe(n - 1); // 제 것은 받지 않는다
-          for (const o of all) if (o !== p) expectRelayed(o, p, order.at(-1)!.ms);
+          expect(p.sent).toBeGreaterThan(15 * 8); // 15초 넘게 초당 여덟 묶음
+          for (const o of all) expectRelayed(o, p, order.at(-1)!.ms); // 제 것도 돌려받는다: 어디까지 닿았는지는 방만 안다
         }
 
         await toLobby(all[0]!);
@@ -425,12 +473,12 @@ describe('끊김과 다시 잇기', () => {
     expect([shaky.link, other.room.seats[1]!.lost]).toEqual(['on', false]);
     await pass(5.9 * SEC);
     await shaky.cut();
-    const before = shaky.sent.length;
+    const before = shaky.sent;
     await pass(2 * SEC); // 결승선은 이 사이에 지난다
     expect(other.room.race!.runners.map((r) => r.ms)).toEqual([null, null, null]);
     await shaky.back();
     expect(board(await finish(all))).toEqual([[shaky.id, 1, 12_000], [other.id, 2, 15_000], [all[0]!.id, 3, 18_000]]);
-    expect(shaky.sent.length).toBeGreaterThan(before); // 다시 이은 뒤로도 자세를 보냈다
+    expect(shaky.sent).toBeGreaterThan(before); // 다시 이은 뒤 못 보낸 조작을 보냈다
     expectRelayed(shaky, other, 18_000);
   });
 
@@ -493,7 +541,7 @@ describe('끊김과 다시 잇기', () => {
   });
 
   // 32초면 브라우저가 스스로 끊긴 것으로 치지만, 밀린 것은 다시 잇기보다 먼저 닿는다.
-  // 14.5초에 멎으면 풀렸을 때 상대는 이미 들어왔다 → 밀린 결승 보고에 판이 끝나, 그 뒤의 자세는 넘길 곳이 없다
+  // 14.5초에 멎으면 풀렸을 때 상대는 이미 들어왔다 → 밀린 결승 보고에 판이 끝나, 그 뒤의 조작은 적을 곳이 없다
   it.each([
     [12, 6, 20_000, 2],
     [14.5, 6, 15_000, 2],
@@ -513,6 +561,11 @@ describe('끊김과 다시 잇기', () => {
   });
 });
 
+/** 지금이 출발부터 ms가 지난 때다(시계는 0.1초씩 간다). */
+function expectAt(goAt: number, ms: number): void {
+  expect(Math.abs(Date.now() - goAt - ms)).toBeLessThanOrEqual(STEP);
+}
+
 describe('판을 마치지 못한 사람', () => {
   freshDb();
 
@@ -523,7 +576,7 @@ describe('판을 마치지 못한 사람', () => {
     await passUntil(() => all[1]!.room.race!.deadlineMs !== null);
     for (const p of all) expect(p.room.race!.deadlineMs).toBe(42_000);
     expect(board(await finish(all))).toEqual([[all[0]!.id, 1, 12_000], [all[2]!.id, 2, 40_000], [all[1]!.id, 3, null]]);
-    expect(Date.now() - goAt).toBe(42_000);
+    expectAt(goAt, 42_000);
   });
 
   it('포기하면 남은 사람만 기다린다', async () => {
@@ -534,7 +587,7 @@ describe('판을 마치지 못한 사람', () => {
     await pass(4 * SEC);
     all[1]!.bot.giveUp();
     expect(board(await finish(all))).toEqual([[all[0]!.id, 1, 12_000], [all[1]!.id, 2, null], [all[2]!.id, 3, null]]); // 더 멀리 간 사람이 위다
-    expect(Date.now() - all[0]!.race.goAt).toBe(12_000);
+    expectAt(all[0]!.race.goAt, 12_000);
   });
 });
 
@@ -581,7 +634,7 @@ describe('드나들기', () => {
 describe('무료 한도', () => {
   freshDb();
 
-  it('8명이 2랩을 3분 달리는 판은 저장 30번 미만, 요청 450개 이하다', async () => {
+  it('8명이 2랩을 3분 달리는 판은 저장 30번 미만, 요청 750개 이하다', async () => {
     const all = await gather(8);
     const seated = host.saves;
     await go(all, all.map((_, k) => 160_000 + 4000 * k)); // 꼴찌가 3분 8초
@@ -590,8 +643,8 @@ describe('무료 한도', () => {
     // 받는 메시지 스무 개와 업그레이드 하나가 저마다 요청 하나다. 자동 응답 핑도 세는지는 문서에 없어 넣어 둔다
     const requests = host.upgrades + host.heard / 20;
     expect(host.saves - seated).toBeLessThan(30);
-    expect(host.heard).toBeGreaterThan(8 * 5 * 180); // 정말로 끝까지 보냈다
-    expect(requests).toBeLessThanOrEqual(450);
+    expect(host.heard).toBeGreaterThan(8 * 8 * 150); // 정말로 끝까지 보냈다
+    expect(requests).toBeLessThanOrEqual(750);
   });
 });
 
@@ -616,29 +669,28 @@ describe('봇', () => {
     for (const laps of [0, 6, 1.5, NaN]) expect(() => roomConfig('coast', laps)).toThrow('랩 수는 1~5다');
   });
 
-  it('AI가 미리 달린 판은 출발 자리에서 떠나 코스를 다 돌고, 결승 뒤 멈춰 간다', () => {
-    const { samples, lapsAt, lapM } = aiRun({ ...CONFIG, laps: 2 }, carOf(0, ['S']).carId, 3, 0.9);
-    expect(samples.map((s) => s.tick)).toEqual(samples.map((_, k) => k * POSE_TICKS));
-    expect(lapsAt).toHaveLength(2);
-    expect(lapsAt[0]).toBeGreaterThan(50 * SEC); // 가장 빠른 등급이다
-    const atFinish = samples.findLast((s) => s.tick * TICK_MS <= lapsAt[1]!)!;
-    expect(Math.abs(atFinish.distance - 2 * lapM)).toBeLessThan(10);
-    expect(samples.at(-1)!.frame.speed).toBeLessThan(atFinish.frame.speed / 2);
-    expect(samples.every(({ frame }) => decodePoses(encodePoses([{ tick: 0, frame, distance: 0, flags: 0 }])) !== undefined)).toBe(true);
-  });
-
-  it('게임이 그 차례의 사람을 세우는 자리에서 떠난다', () => {
-    const { layout, startS } = trackById(CONFIG.trackId)!;
-    const track = buildTrack(layout);
-    const { humans } = roomGrid(8, 0, startS, track.length);
-    for (const slot of [0, 3, 6]) {
-      const { frame, distance } = aiRun({ ...CONFIG, laps: 1 }, carOf(0, ['S']).carId, slot, 0.9).samples[0]!;
-      const at = track.query(frame.x, frame.y, frame.z, createTrackQuery());
-      expect(at.s, `${slot}번`).toBeCloseTo(humans[slot]!.s, 0);
-      expect(at.lateral, `${slot}번`).toBeCloseTo(humans[slot]!.lateral, 3);
-      expect(distance, `${slot}번`).toBeCloseTo(humans[slot]!.s - startS, 0);
-    }
-  });
+  it('게임과 같은 판을 화면 없이 달린다: 셋이 부딪히며 달려 모두 완주하고, 장부와 AI의 기록까지 같다', async () => {
+    const warn = vi.spyOn(console, 'warn');
+    const pcs: ReturnType<typeof headless>[] = [];
+    const drive = (race: RaceView, client: RoomClient, config: RoomConfig) => (pcs[pcs.length] = headless(race, client, config, 0.74 + 0.05 * pcs.length));
+    const all = [new Player(0, { create: true }, { laps: 1, classes: null, bump: true }, drive)];
+    await settle();
+    for (const k of [1, 2]) all.push(new Player(k, { code: all[0]!.room.code }, {}, drive));
+    await settle();
+    for (const p of all) p.bot.client.send({ t: 'car', ...carOf(0, ['S']) });
+    all[0]!.bot.client.send({ t: 'ai', add: true });
+    await settle();
+    await go(all, [0, 0, 0]);
+    const results = await finish(all);
+    expect(results.map((r) => r.ms! > 50 * SEC)).toEqual([true, true, true]);
+    await pass(SEC); // 닫힌 장부로 끝까지 돈다
+    const books = pcs.map(({ session }) => (session as unknown as { rewind: { book: Book } }).rewind.book.sheets);
+    expect(books[0]!.map((s) => s.lines.length > 50)).toEqual([true, true, true]);
+    for (const sheets of books.slice(1)) expect(sheets).toEqual(books[0]);
+    for (const { session } of pcs) expect(session.runners.map((r) => r.ms)).toEqual(pcs[0]!.session.runners.map((r) => results.find((x) => x.id === r.id)!.ms));
+    expect(warn).not.toHaveBeenCalled(); // 레이스가 어긋났다
+    warn.mockRestore();
+  }, 60_000);
 
   it('내버려 두면 스스로 준비하고 출발해 판을 되풀이한다 — 등급 제한이 걸리면 차도 바꾼다', async () => {
     const all = await gather(3);

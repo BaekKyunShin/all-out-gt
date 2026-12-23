@@ -6,7 +6,7 @@ import { canSetUp, sceneOf, setupDeskOf, type SetupDesk } from './setupDesk';
 
 /** 방장이 고르는 방의 설정: 보이는 것은 바로, 방에는 멈춘 뒤에 한 번. */
 
-const BASE: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+const BASE: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true };
 const roomOf = (config: Partial<RoomConfig> = {}, more: Partial<RoomView> = {}): RoomView =>
   ({ code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { ...BASE, ...config }, seats: [], grid: [], ai: [], race: null, results: null, resultsUntil: null, ...more });
 const AGAIN: RoomLinkView['link'] = { at: 'again', tries: 1, nextAt: null };
@@ -45,13 +45,13 @@ describe('고르기와 보내기', () => {
   });
 
   it('잇달아 고르면 마지막 것만 한 번 간다: 「제한 없음 → B만」이 지나는 「A 이하」는 방이 모른다', () => {
-    desk.pick({ classes: ['A', 'B'] });
+    desk.pick({ classes: ['A', 'B'], bump: true });
     pass(400);
-    desk.pick({ classes: ['B'] });
+    desk.pick({ classes: ['B'], bump: true });
     pass(400);
     expect(sent()).toEqual([]);
     pass(5000);
-    expect(sent()).toEqual([{ ...BASE, classes: ['B'] }]);
+    expect(sent()).toEqual([{ ...BASE, classes: ['B'], bump: true }]);
   });
 
   it('대기실로 나가면 기다리지 않고 바로 한 번. 고른 것이 없으면 아무것도 보내지 않는다', () => {
@@ -65,8 +65,8 @@ describe('고르기와 보내기', () => {
   });
 
   it('골랐다가 제자리로 돌아오면 보내지 않는다(모두의 준비가 까닭 없이 풀리지 않게)', () => {
-    desk.pick({ classes: ['A', 'B'] });
-    desk.pick({ classes: null });
+    desk.pick({ classes: ['A', 'B'], bump: true });
+    desk.pick({ classes: null, bump: true });
     pass(5000);
     expect(sent()).toEqual([]);
   });

@@ -6,13 +6,11 @@ import type { RunnerView } from '../../online/room/protocol';
 import type { CarModel } from '../../render/car/buildCar';
 import { GhostCar, fetchGhostModel, ghostModelNow, type GhostCarOptions } from '../../render/car/ghostCar';
 import { createGhostPose, type GhostPose } from '../../sim/race/motionLerp';
-import type { Track } from '../../sim/track/track';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { overlapFade } from '../challengeMode';
+import type { RivalLook } from './carMix';
 import { friendPaint, type FriendPaint } from './friendPaint';
-import type { LivePoseBuffer } from './livePoseBuffer';
 import { MELT_AT, meltedAt, Rehearsal, settledAt } from './roomDepart';
-import { holdInWalls } from './wallHold';
 
 /** 기록 도전의 반투명한 차보다 또렷하게(불투명도 약 0.5): 지나간 기록이 아니라 지금 겨루는 상대다. */
 const OPACITY = 1.6;
@@ -35,9 +33,9 @@ const TURN_NEAR = { from: 7, to: 3.2, sight: 0.3 } as const;
 /** 방의 친구 한 사람의 차. */
 export type FriendCar = Pick<RunnerView, 'id' | 'carId' | 'paint'>;
 
-/** 이 판을 달리는 사람. log = 받은 자세(판마다 새것 — 출발 자리의 0틱 표본이 들어 있다). */
+/** 이 판을 달리는 사람. */
 export interface RivalRunner extends FriendCar {
-  readonly log: Pick<LivePoseBuffer, 'poseAt' | 'fadeAt'>;
+  readonly look: RivalLook;
 }
 
 /** 친구 차의 몸. 지금은 반투명한 차(GhostCar)뿐이고, 부딪히는 레이스(2-b)의 단단한 차가 이 자리에 온다. */
@@ -82,11 +80,7 @@ interface Garage {
 interface Racing extends RoomRival {
   /** 선수 번호. */
   readonly id: number;
-  readonly log: RivalRunner['log'];
-  /** 벽 안에 세울 때의 크기. */
-  readonly half: { halfLength: number; halfWidth: number };
-  /** 앞 프레임의 트랙 index(holdInWalls). */
-  hint: number;
+  readonly look: RivalLook;
   ready: boolean;
   /** 떠오르기 시작한 뒤로(초, 그 전이면 음수). 다 떠오른 차는 끝없음. */
   since: number;
@@ -119,7 +113,6 @@ export class RoomRivals {
   private turned = Infinity;
   /** 받은 차를 대기실에서 한 번 그려 둔다. */
   private readonly rehearsal = new Rehearsal();
-  private track!: Track;
   private mine!: CarSpec['dims'];
 
   constructor(scene: Scene, deps: RoomRivalsDeps = {}) {
@@ -159,9 +152,8 @@ export class RoomRivals {
    * 출발 자리에 세운다. 아직 못 받은 차는 이 판 동안 직접 만든 차체로 달린다: 달리는 중에 바꾸면 눈에 띈다.
    * standing = 대기실의 불투명한 차가 그 자리에 서 있는 사람들(선수 번호). 주면 카메라가 도는 동안 떠오르며 이어받는다 — 없으면 처음부터 모두 서 있다.
    */
-  start(runners: readonly RivalRunner[], me: number, track: Track, standing?: ReadonlySet<number>): void {
+  start(runners: readonly RivalRunner[], me: number, standing?: ReadonlySet<number>): void {
     this.clear();
-    this.track = track;
     this.mine = carOrFirst(runners[me]!.carId).dims;
     this.turned = standing ? 0 : Infinity;
     runners.forEach((r, i) => {
@@ -169,9 +161,7 @@ export class RoomRivals {
       const kept = this.garage.get(r.id), ready = kept?.ready === true && kept.carId === r.carId;
       const paint = friendPaint(r);
       const body = ready ? kept.body : this.build(paint, async (s, dev) => ghostModelNow(s, dev));
-      const spec = carOrFirst(r.carId), { length, width } = spec.dims;
-      const half = { halfLength: length / 2, halfWidth: width / 2 };
-      const car: Racing = { id: r.id, runner: i, spec, paint, body, log: r.log, pose: createGhostPose(), half, hint: -1, fade: 0, distance: Infinity, ready, since: standing ? -MELT_AT : Infinity };
+      const car: Racing = { id: r.id, runner: i, spec: carOrFirst(r.carId), paint, body, look: r.look, pose: createGhostPose(), fade: 0, distance: Infinity, ready, since: standing ? -MELT_AT : Infinity };
       this.racing.push(car);
       if (ready) {
         this.dress(body, paint);
@@ -195,17 +185,16 @@ export class RoomRivals {
     for (const car of this.racing) car.since = Infinity;
   }
 
-  /** 매 프레임. tick = 그릴 틱(RoomSession.drawTick), me = 화면의 내 차, dt = 바퀴를 굴릴 시간(초). */
-  update(tick: number, me: Placed, camera: Vector3, dt: number): void {
+  /** 매 프레임. alpha = 앞 틱과 지금 사이(RoomFrame), me = 화면의 내 차, dt = 바퀴를 굴릴 시간(초). */
+  update(alpha: number, me: Placed, camera: Vector3, dt: number): void {
     const next = this.toBuild.shift();
     if (next) void this.bring(next.body, next.spec).then(() => (next.ready = true));
     this.turned += dt;
     const settled = settledAt(this.turned);
     for (const car of this.racing) {
-      const { pose, log } = car;
-      log.poseAt(tick, pose);
-      car.hint = holdInWalls(this.track, pose, car.half, car.hint);
-      car.fade = log.fadeAt(tick);
+      const { pose, look } = car;
+      look.poseAt(alpha, pose);
+      car.fade = look.fade();
       car.distance = Math.hypot(pose.x - camera.x, pose.y - camera.y, pose.z - camera.z);
       if (car.ready || car.since < 0) car.since += dt;
       if (!car.ready) continue;

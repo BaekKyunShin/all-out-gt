@@ -3,6 +3,16 @@ import { frameOf } from '../../sim/race/ghostRecorder';
 import type { Vehicle } from '../../sim/vehicle/vehicle';
 import type { Prev } from './roomBodies';
 
+/** 그 사람의 차가 화면에서 어떤가. */
+export interface RivalLook {
+  /** 앞 틱과 지금 사이(alpha)의 자세. */
+  poseAt(alpha: number, out: GhostPose): GhostPose;
+  /** 소식이 끊긴 만큼 옅게(1 = 이어짐, 0 = 사라짐). */
+  fade(): number;
+  /** 나와 서로 지나간다(반투명하다). */
+  passing(): boolean;
+}
+
 /** 단단한 차와 반투명한 차가 맞바뀌는 시간(초). */
 const SWAP_S = 0.15;
 /** 멀리 옮겨진 차가 떠오르는 시간(초). */

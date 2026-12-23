@@ -28,13 +28,16 @@ camera.position.set(me.x - Math.sin(yaw) * 6, track.py[at]! + 2.2, me.z - Math.c
 camera.lookAt(me.x + Math.sin(yaw) * 20, track.py[at]! + 1, me.z + Math.cos(yaw) * 20);
 camera.updateMatrixWorld();
 
+/** 그리는 때(틱). frame이 민다. */
+let tick = 0;
+
 /** 두 줄로 7~40m 앞. 다가왔다 멀어지고, 하나씩 소식이 끊겼다 돌아온다. */
 const runners: RivalRunner[] = CARS.slice(0, 8).map(({ id }, i) => ({
   id: i,
   carId: id,
   paint: i % 2 ? 0x2366c4 : null,
-  log: {
-    poseAt: (tick: number, out: GhostPose) => {
+  look: {
+    poseAt: (_alpha: number, out: GhostPose) => {
       const along = 2 + i * 5 + 4 * Math.sin(tick / 40 + i), side = i % 2 ? 3 : -3;
       return Object.assign(out, createGhostPose(), {
         x: me.x + Math.sin(yaw) * along + Math.cos(yaw) * side,
@@ -45,7 +48,8 @@ const runners: RivalRunner[] = CARS.slice(0, 8).map(({ id }, i) => ({
         brake: tick % 100 > 50,
       });
     },
-    fadeAt: (tick: number) => Math.min(1, Math.abs(((tick + i * 40) % 300) - 150) / 40),
+    fade: () => Math.min(1, Math.abs(((tick + i * 40) % 300) - 150) / 40),
+    passing: () => true,
   },
 }));
 
@@ -58,8 +62,9 @@ const rivals = new RoomRivals(scene, {
   },
 });
 
-const frame = (tick: number): number => {
-  rivals.update(tick, me, camera.position, 1 / 60);
+const frame = (at: number): number => {
+  tick = at;
+  rivals.update(1, me, camera.position, 1 / 60);
   r.info.reset();
   r.setRenderTarget(target);
   r.render(scene, camera);
@@ -70,7 +75,7 @@ beforeAll(async () => {
   rivals.apply(resolveConditions('day', 'clear'));
   await rivals.prepare(runners.slice(1, 7));
   void rivals.prepare(runners.slice(1));
-  rivals.start(runners, 0, track);
+  rivals.start(runners, 0);
   // 직접 만든 차체까지 다 보일 때까지
   await vi.waitFor(() => {
     rivals.update(0, me, camera.position, 0);
@@ -112,7 +117,7 @@ describe('친구 차 일곱 대', () => {
     const before = r.info.programs!.length;
     rivals.stop();
     expect(frame(0)).toBe(0);
-    rivals.start(runners, 0, track);
+    rivals.start(runners, 0);
     frame(0);
     expect(rivals.cars.slice(0, 6).map((c) => c.body.root?.visible)).toEqual(Array(6).fill(true));
     expect(r.info.programs!.length).toBeLessThanOrEqual(before);
@@ -130,7 +135,7 @@ it('인터넷이 끊겨 못 받은 차는 다음에 다시 받는다', async () 
   const pair = [runners[0]!, { ...runners[1]!, carId: CARS[9]!.id }];
   const own = new RoomRivals(scene);
   const race = async (): Promise<boolean> => {
-    own.start(pair, 0, track);
+    own.start(pair, 0);
     own.update(0, me, camera.position, 0);
     await vi.waitFor(() => expect(own.cars[0]!.body.root).toBeDefined());
     const handmade = own.cars[0]!.body.root!.name === `car:${CARS[9]!.id}`;

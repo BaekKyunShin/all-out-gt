@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const MINSU = seat(3, '민수_02', { ready: true });
-const BASE: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+const BASE: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true };
 const roomWith = (config: Partial<RoomConfig> = {}, more: Partial<RoomView> = {}): RoomView =>
   roomOf([seat(ME.id, ME.nickname), MINSU], { hostId: ME.id, config: { ...BASE, ...config }, ...more });
 const say = (config: Partial<RoomConfig> = {}, more: Partial<RoomView> = {}): void => b.socket.say({ t: 'room', room: roomWith(config, more) });
@@ -56,7 +56,7 @@ const go = (): HTMLElement => m.$('.mn-setup .k-btn')!;
 
 describe('방장의 레이스 설정', () => {
   it('트랙 · 시간대 · 날씨 · 랩 수 · 차 등급. 값은 저장된 것이 아니라 방의 것이고, 상대 차와 내 차는 없다', async () => {
-    await open(roomWith({ trackId: 'city', laps: 4, timeOfDay: 'night', weather: 'rain', classes: ['A', 'B'] }));
+    await open(roomWith({ trackId: 'city', laps: 4, timeOfDay: 'night', weather: 'rain', classes: ['A', 'B'], bump: true }));
     expect(m.$('.mn-head')!.textContent).toBe('레이스 설정');
     expect(m.texts('.mn-setup__k')).toEqual(['트랙', '시간대', '날씨', '랩 수', '차 등급']);
     expect(['트랙', '시간대', '날씨', '랩 수', '차 등급'].map(chosen)).toEqual(['네오 시티 서킷', '밤', '비', '4랩', 'A 이하']);
@@ -221,7 +221,7 @@ describe('배경은 방의 설정을 따른다', () => {
 describe('배치', () => {
   it.each([[1920, 1080], [1280, 720], [1280, 640], [1024, 768]])('%i×%i: 줄이 서로 겹치지 않고 버튼이 조작 안내 줄 위에서 끝난다', async (w, h) => {
     await page.viewport(w, h);
-    await open(roomWith({ weather: 'snow', classes: ['A', 'B'] }));
+    await open(roomWith({ weather: 'snow', classes: ['A', 'B'], bump: true }));
     await document.fonts.ready;
     for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish(); // 떠오르는 연출이 끝난 자리
     const box = (el: Element): DOMRect => el.getBoundingClientRect();

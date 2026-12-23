@@ -6,7 +6,7 @@ import { roomAi } from './roomAi';
 const seat = (id: number, carClass: string): SeatView =>
   ({ id, nick: `p${id}`, slot: id, carId: 'x', paint: null, carClass, wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1' });
 const room = (more: Partial<RoomView> = {}, classes: string[] | null = null): RoomView => ({
-  code: '482913', hostId: 2, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes },
+  code: '482913', hostId: 2, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes, bump: true },
   seats: [seat(1, 'B'), seat(2, 'S')], grid: [1, 2], ai: [0, 2], race: null, results: null, resultsUntil: null, ...more,
 });
 const classes = (r: RoomView): string[] => lobbyAi(r).map((a) => a.spec.carClass);
