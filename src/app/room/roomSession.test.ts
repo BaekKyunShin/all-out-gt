@@ -7,7 +7,7 @@ import { emptyLog, follow, Ledger, openLedger, type AiLog } from '../../online/r
 import { decodePoses, POSE_RECOVERED, splitBatch, type PoseSample } from '../../online/room/poseCodec';
 import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
 import { AiDriver } from '../../sim/ai/driver';
-import { buildRacingLine } from '../../sim/ai/racingLine';
+import { buildRacingLine, RIVAL_LINE } from '../../sim/ai/racingLine';
 import { driftNitro } from '../../sim/race/drift';
 import { frameOf } from '../../sim/race/ghostRecorder';
 import { SIM_STEP } from '../../sim/step';
@@ -28,7 +28,7 @@ vi.mock('../../render/car/modelCar', async (orig) => ({
 }));
 
 const track = buildTrack(COAST_CIRCUIT.layout);
-const line = buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
+const line = buildRacingLine(track, RIVAL_LINE);
 const { startS } = COAST_CIRCUIT;
 const GO = 1_800_000_000_000;
 const TICK = SIM_STEP * 1000;

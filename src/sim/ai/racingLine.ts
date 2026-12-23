@@ -14,6 +14,9 @@ export interface RacingLineOptions {
   iterations?: number;
 }
 
+/** 레이스의 상대 차(혼자 · 친구 방)가 따라 달리는 주행선. */
+export const RIVAL_LINE: RacingLineOptions = { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 };
+
 export interface RacingLine {
   /** 샘플마다 중앙선에서 왼쪽(+)으로 옮긴 거리(m). */
   offset: Float32Array;

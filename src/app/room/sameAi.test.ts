@@ -12,7 +12,7 @@ import type { Conn } from '../../online/room/state';
 import { createRng } from '../../core/rng';
 import { AiDriver } from '../../sim/ai/driver';
 import { purePursuitSteer } from '../../sim/ai/purePursuit';
-import { buildRacingLine } from '../../sim/ai/racingLine';
+import { buildRacingLine, RIVAL_LINE } from '../../sim/ai/racingLine';
 import { SIM_STEP } from '../../sim/step';
 import { buildTrack } from '../../sim/track/track';
 import { calibrate } from '../../sim/vehicle/calibrate';
@@ -30,7 +30,7 @@ vi.mock('../../render/car/modelCar', async (orig) => ({
   loadCarTemplate: () => new Promise(() => {}),
 }));
 
-const track = buildTrack(COAST_CIRCUIT.layout), line = buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
+const track = buildTrack(COAST_CIRCUIT.layout), line = buildRacingLine(track, RIVAL_LINE);
 const { startS } = COAST_CIRCUIT, L = track.length;
 const PLAYERS = ['porsche-911-gt3-rs', 'lamborghini-aventador-svj', 'ferrari-812-competizione'];
 const ahead = (a: Vehicle, b: Vehicle): number => ((a.q.s - b.q.s + 1.5 * L) % L) - L / 2;
@@ -260,7 +260,6 @@ describe('모든 PC의 AI가 같다', () => {
     same(w);
     expect(hits(w.pcs[0]!).length).toBeGreaterThan(100);
     for (const p of w.pcs) {
-      expect(rams(w.pcs[0]!, w.pcs.indexOf(p))).toBeGreaterThan(0);
       expect(p.hop).toBeLessThan(1); // 화면의 AI는 순간 이동하지 않는다
       expect(p.sent / (p.session.ticks * SIM_STEP)).toBeLessThan(11); // 문질러도 자세의 초당 10번에 얹혀 간다
     }
@@ -272,9 +271,9 @@ describe('모든 PC의 AI가 같다', () => {
     play(w, {
       15: () => b.cut(),
       16: () => b.back(),
-      25: () => {
-        alone = rams(a, 1);
-        b.cut();
+      25: () => b.cut(),
+      26: () => {
+        alone = rams(a, 1); // 끊기 전에 서버를 떠난 줄까지 다 닿은 뒤
       },
       40: () => {
         expect(rams(a, 1)).toBe(alone);

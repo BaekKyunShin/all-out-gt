@@ -8,7 +8,7 @@ import type { RaceView } from '../../online/room/protocol';
 import { CONFIG, MIN, SEC } from '../../online/room/roomTestKit';
 import { LIFE_MS, RESULTS_MS } from '../../online/room/state';
 import { AiDriver } from '../../sim/ai/driver';
-import { buildRacingLine } from '../../sim/ai/racingLine';
+import { buildRacingLine, RIVAL_LINE } from '../../sim/ai/racingLine';
 import { SIM_STEP } from '../../sim/step';
 import { buildTrack } from '../../sim/track/track';
 import { calibrate } from '../../sim/vehicle/calibrate';
@@ -30,7 +30,7 @@ vi.mock('../../render/car/modelCar', async (orig) => ({
 }));
 vi.setConfig({ testTimeout: 60_000 });
 
-const track = buildTrack(COAST_CIRCUIT.layout), line = buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
+const track = buildTrack(COAST_CIRCUIT.layout), line = buildRacingLine(track, RIVAL_LINE);
 const HOST = 1, ME = 2, FRAME = 1000 / 30;
 
 /** 게임 하나: 출발 소식을 들으면 달리고, 앱처럼 방이 그 판을 떠났거나 너무 밀렸으면 접는다. */

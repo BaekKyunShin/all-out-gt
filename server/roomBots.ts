@@ -13,7 +13,7 @@ import { raceCapMs, type CarPick } from '../src/online/room/state';
 import { ROOM_BUILD } from '../src/online/room/version';
 import type { RoomRequest } from '../src/online/types';
 import { AiDriver } from '../src/sim/ai/driver';
-import { buildRacingLine, type RacingLine } from '../src/sim/ai/racingLine';
+import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../src/sim/ai/racingLine';
 import { createContact, resolveWalls } from '../src/sim/collision/collision';
 import { frameOf } from '../src/sim/race/ghostRecorder';
 import { RaceProgress } from '../src/sim/race/progress';
@@ -248,7 +248,7 @@ function courseOf(trackId: string): Course {
   let course = courses.get(trackId);
   if (!course) {
     const track = buildTrack(def.layout);
-    course = { track, line: buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 }), startS: def.startS }; // Game과 같은 주행선
+    course = { track, line: buildRacingLine(track, RIVAL_LINE), startS: def.startS };
     courses.set(trackId, course);
   }
   return course;

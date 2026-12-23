@@ -46,7 +46,7 @@ import { CROWD_HYPE, crowdHypeTarget, stepCrowdHype } from '../render/track/scen
 import { buildGantryLights, panelOnScreen, type GantryLights } from '../render/track/scenery/gantryLights';
 import { gantryFrame } from '../render/track/scenery/venueLayout';
 import { AiDriver } from '../sim/ai/driver';
-import { buildRacingLine, type RacingLine } from '../sim/ai/racingLine';
+import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
 import { createContact, type Contact } from '../sim/collision/collision';
 import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, nearMissNitro, nearMissPoints } from '../sim/race/nearMiss';
@@ -629,7 +629,7 @@ export class Game {
     this.track = buildTrack(def.layout);
     this.rebuilds.setTrack(def.id, this.track);
     this.rival.setTrack(def.id, this.track);
-    this.line = buildRacingLine(this.track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
+    this.line = buildRacingLine(this.track, RIVAL_LINE);
     this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line);
     this.scene.add(this.trackScene.group);
     const lamps = this.trackScene.lamps;

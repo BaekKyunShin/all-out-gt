@@ -7,7 +7,7 @@ import type { RoomClient } from '../../online/room/client';
 import type { RaceView } from '../../online/room/protocol';
 import { accountKey } from '../../save/accountKeys';
 import { AiDriver } from '../../sim/ai/driver';
-import { buildRacingLine } from '../../sim/ai/racingLine';
+import { buildRacingLine, RIVAL_LINE } from '../../sim/ai/racingLine';
 import { SIM_STEP } from '../../sim/step';
 import { buildTrack } from '../../sim/track/track';
 import { calibrate } from '../../sim/vehicle/calibrate';
@@ -24,7 +24,7 @@ import { RoomSession } from './roomSession';
  */
 
 const track = buildTrack(COAST_CIRCUIT.layout);
-const line = buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 });
+const line = buildRacingLine(track, RIVAL_LINE);
 
 /** 한 PC가 달리는 판. 화면 한 장마다 update를 부른다. */
 interface Driving { update(): void; ms(): number | null }

@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { CARS } from '../data/cars';
 import { TRACKS } from '../data/tracks';
 import type { CarTemplate } from '../render/car/modelCar';
-import { buildRacingLine, type RacingLine } from '../sim/ai/racingLine';
+import { rivalPace } from '../sim/ai/driver';
+import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
 import { buildTrack, type Track } from '../sim/track/track';
 import type { RivalEntry } from './lineup';
-import { Rivals, rivalPace } from './Rivals';
+import { Rivals } from './Rivals';
 
 /** 차종 원본 받기를 시험에서 끝낸다(진짜로 받지 않는다). */
 const pending: { resolve: (t: CarTemplate) => void; reject: (e: unknown) => void }[] = [];
@@ -41,7 +42,7 @@ describe('Rivals.loadingTemplates — 받는 중인 차종 원본 수(메뉴 성
 describe('Rivals.spawn — 차례를 기다리는 사이 치운 차', () => {
   it('더 쓰지 않는 차종은 받지 않는다: 초대 링크로 방에 들어온 사람이 혼자 하는 그리드까지 받지 않게', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const track = buildTrack(TRACKS[0]!.layout), rivals = new Rivals(new Scene(), track, buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 }));
+    const track = buildTrack(TRACKS[0]!.layout), rivals = new Rivals(new Scene(), track, buildRacingLine(track, RIVAL_LINE));
     let open!: () => void;
     rivals.loads.hold(new Promise<void>((done) => (open = done)), 60_000);
     const slots = [0, 1].map((i) => ({ s: 20 * i, lateral: 0 }));
@@ -60,7 +61,7 @@ describe('Rivals.spawn — 차례를 기다리는 사이 치운 차', () => {
 
 describe('Rivals.spawn — 다른 쪽이 이미 받은 차종', () => {
   it('바로 실사 모델로 세우고 다시 받지 않는다: 대기실에 서 있던 AI 차가 출발하는 순간 직접 만든 차로 바뀌지 않게', () => {
-    const track = buildTrack(TRACKS[0]!.layout), rivals = new Rivals(new Scene(), track, buildRacingLine(track, { margin: 1.5, lateralAccel: 10, brakeAccel: 9, topSpeed: 90 }));
+    const track = buildTrack(TRACKS[0]!.layout), rivals = new Rivals(new Scene(), track, buildRacingLine(track, RIVAL_LINE));
     const { id } = CARS[3]!;
     arrived.set(id, { id } as CarTemplate);
     rivals.spawn([entry(3)], [{ s: 20, lateral: 0 }], 1, 1);

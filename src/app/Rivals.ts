@@ -6,7 +6,7 @@ import { selectNear, type LodPolicy } from '../render/car/carLod';
 import { carTemplateNow, createAiCar, loadCarTemplate, type AiCarModel, type CarTemplate, type ModelFit } from '../render/car/modelCar';
 import { modelFitFor } from '../render/car/carModels';
 import { CarView, type Pose } from '../render/car/carView';
-import { AiDriver } from '../sim/ai/driver';
+import { AiDriver, rivalPace } from '../sim/ai/driver';
 import type { RacingLine } from '../sim/ai/racingLine';
 import { createContact, resolveWalls } from '../sim/collision/collision';
 import type { Track } from '../sim/track/track';
@@ -15,14 +15,6 @@ import { FULL_ASSISTS, emptyInput, type CarSpec, type DriverInput } from '../sim
 import { Vehicle } from '../sim/vehicle/vehicle';
 import { LoadGate, ModelSwap, reusePlan } from './carSwap';
 import type { RivalEntry, Team } from './lineup';
-
-/**
- * 상대 실력(목표 속도 배수, u = 0~1 난수): 한계의 82~92%로 조금씩 다르게 — 매번 같은 순서로 끝나지 않게.
- * 사용자 피드백(2026-12-05) "상대가 다소 어렵다"로 90~99%에서 낮췄다.
- */
-export function rivalPace(u: number): number {
-  return 0.82 + u * 0.1;
-}
 
 export interface Rival {
   id: string;

@@ -17,6 +17,14 @@ export interface AiOptions {
   gripScale?: number;
 }
 
+/**
+ * 상대 실력(목표 속도 배수, u = 0~1 난수): 한계의 82~92%로 조금씩 다르게 — 매번 같은 순서로 끝나지 않게.
+ * 사용자 피드백(2026-12-05) "상대가 다소 어렵다"로 90~99%에서 낮췄다.
+ */
+export function rivalPace(u: number): number {
+  return 0.82 + u * 0.1;
+}
+
 /** 앞차를 의식하는 거리(m). 빨리 다가갈수록 더 멀리 본다(옆으로 비켜 서는 데 2초 남짓 걸린다). */
 const LOOK_TRAFFIC = 38;
 const LOOK_TIME = 2.6;
