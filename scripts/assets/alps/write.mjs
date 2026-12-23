@@ -10,7 +10,7 @@ import { buildGroundMesh, roadDistance } from '../../../src/render/track/scenery
 import { courseMark, packMesh } from '../../../src/render/track/scenery/alpine/bake/pack.ts';
 import { OUT, ROOT, addCredit } from '../lib.mjs';
 import { farGrid, farLite, farLow } from './far.mjs';
-import { alpineDef, course, suns } from './ground.mjs';
+import { alpineSite, alpineDef, course, suns } from './ground.mjs';
 import { NEAR, PIXEL } from './plan.mjs';
 import { loadRaster, saveRaster, WORK } from './store.mjs';
 import { parallel } from './workers.mjs';
@@ -123,8 +123,8 @@ export async function write() {
   for (let l = 0; l < layers; l++) half.push(sharp(Buffer.from(sky.data.buffer, l * side * side, side * side), { raw: { width: side, height: side, channels: 1 } }).resize(side / 2, side / 2).extractChannel(0).raw().toBuffer());
   jobs.push(Promise.all(half).then((h) => sharp(Buffer.concat(h), { raw: { width: side / 2, height: (side / 2) * layers, channels: 1 } }).webp({ quality: Q.sky, effort: 5 }).toFile(join(DIR, 'far_sky.webp'))));
   jobs.push(...groundImages());
-  const [[far, ground], def, sunAt] = await Promise.all([meshes(), alpineDef(), suns(), ...jobs]);
-  const meta = { mark: courseMark(def.layout, def.look), suns: sunAt, far: { side, layers, stack: STACK, meshes: far }, ground: { x0: NEAR.x0, z0: NEAR.z0, size: NEAR.cells, meshes: ground } };
+  const [[far, ground], def, sunAt, { ALPINE_SITE }] = await Promise.all([meshes(), alpineDef(), suns(), alpineSite(), ...jobs]);
+  const meta = { mark: courseMark(def.layout, def.look, ALPINE_SITE), suns: sunAt, far: { side, layers, stack: STACK, meshes: far }, ground: { x0: NEAR.x0, z0: NEAR.z0, size: NEAR.cells, meshes: ground } };
   writeFileSync(META, JSON.stringify(meta) + '\n');
   addCredit({ key: 'terrain-swissalti3d', title: 'swissALTI3D · swissSURFACE3D (Grindelwald)', authors: ['© swisstopo'], source: 'https://www.swisstopo.admin.ch/en/height-model-swissalti3d', license: 'swisstopo OGD (free use, source reference required)' });
   addCredit({ key: 'terrain-swissimage', title: 'SWISSIMAGE 2018 · 2021 · 2024 (Grindelwald)', authors: ['© swisstopo'], source: 'https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10', license: 'swisstopo OGD (free use, source reference required)' });

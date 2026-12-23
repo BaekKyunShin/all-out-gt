@@ -10,6 +10,7 @@ import { DIR, fetchBase, fetchDetail } from './alps/fetch.mjs';
 import { carve, heights, lit, viewTiles } from './alps/ground.mjs';
 import { boulders } from './alps/boulders.mjs';
 import { grass } from './alps/grass.mjs';
+import { houses } from './alps/houses.mjs';
 import { trees } from './alps/trees.mjs';
 import { write, writeGround, writeMeshes } from './alps/write.mjs';
 
@@ -36,6 +37,7 @@ const STAGES = {
   trees,
   grass,
   boulders,
+  houses,
 };
 
 const wanted = process.argv.slice(2);

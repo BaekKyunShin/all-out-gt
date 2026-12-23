@@ -2,14 +2,15 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { courseMark } from '../render/track/scenery/alpine/bake/pack';
 import { ALPS_META, MESH_LEVELS } from '../render/track/scenery/alpine/meta';
+import { ALPINE_SITE } from '../render/track/scenery/alpine/site';
 import { resolveConditions, TIMES_OF_DAY } from './conditions';
 import { ALPINE_CIRCUIT } from './tracks/alpine';
 
-const REBAKE = '코스 모양이나 해 자리를 바꿨으면 땅·산을 다시 굽는다: node scripts/assets/alps.mjs carve lit far-mesh far-paint near-mesh near-paint write';
+const REBAKE = '코스 모양·출발 직선 부지(site.ts)·해 자리를 바꿨으면 땅·산을 다시 굽는다: node scripts/assets/alps.mjs carve lit far-mesh far-paint near-mesh near-paint write trees boulders houses';
 
 describe('구운 알프스 땅·산(scripts/assets/alps.mjs)', () => {
-  it('지금 코스 모양과 해 자리로 구운 것이다', () => {
-    expect(ALPS_META.mark, REBAKE).toBe(courseMark(ALPINE_CIRCUIT.layout, ALPINE_CIRCUIT.look));
+  it('지금 코스 모양과 부지, 해 자리로 구운 것이다', () => {
+    expect(ALPS_META.mark, REBAKE).toBe(courseMark(ALPINE_CIRCUIT.layout, ALPINE_CIRCUIT.look, ALPINE_SITE));
     for (const t of TIMES_OF_DAY) {
       const c = resolveConditions(t, 'clear', ALPINE_CIRCUIT.look);
       expect(ALPS_META.suns[t], REBAKE).toEqual({ az: c.sunAzimuthDeg, el: c.sunElevationDeg });

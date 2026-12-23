@@ -26,6 +26,7 @@ import { CURB_WIDTH } from '../../../../sim/track/surfaces';
 import type { Track } from '../../../../sim/track/track';
 import { patchMaterial } from '../../../core/materialPatch';
 import { MEADOW, shadedSunBegin, type GroundUniforms } from './ground';
+import type { Apron } from '../venue';
 import { ALPS_META, alpsUrl } from './meta';
 
 /**
@@ -60,8 +61,8 @@ export function grassCells(): Uint8Array {
   return out;
 }
 
-/** 풀이 서면 안 되는 띠: 도로 + 연석 + 포기 반 폭. */
-export function pavedGeometry(track: Track): BufferGeometry {
+/** 풀이 서면 안 되는 바닥: 도로 + 연석 + 포기 반 폭, 그리고 floors(벽에서 바깥으로 — 관중석·피트 자리). */
+export function pavedGeometry(track: Track, floors: readonly Apron[] = []): BufferGeometry {
   const pos: number[] = [];
   const index: number[] = [];
   for (let r = 0; r <= track.count; r++) {
@@ -73,6 +74,19 @@ export function pavedGeometry(track: Track): BufferGeometry {
     }
     if (r < track.count) index.push(r * 2, r * 2 + 1, r * 2 + 2, r * 2 + 2, r * 2 + 1, r * 2 + 3);
   }
+  for (const f of floors) {
+    const from = pos.length / 3;
+    const count = (f.index1 - f.index0 + track.count) % track.count;
+    for (let r = 0; r <= count; r++) {
+      const k = (f.index0 + r) % track.count;
+      for (const out of [0.3, f.depth]) {
+        const d = ((f.side > 0 ? track.wallLeft : track.wallRight)[k]! + out) * f.side;
+        pos.push(track.px[k]! + track.lx[k]! * d, track.py[k]!, track.pz[k]! + track.lz[k]! * d);
+      }
+      const q = from + r * 2;
+      if (r < count) index.push(q, q + 1, q + 2, q + 2, q + 1, q + 3);
+    }
+  }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setIndex(index);
@@ -83,7 +97,7 @@ export function pavedGeometry(track: Track): BufferGeometry {
 const LIFT = 2000;
 
 /** 땅·갓길·도로를 위에서 내려다보고 1m마다 높이를 적는다. */
-function bakeField(renderer: WebGLRenderer, ground: readonly Mesh[], verge: Mesh, track: Track): WebGLRenderTarget {
+function bakeField(renderer: WebGLRenderer, ground: readonly Mesh[], verge: Mesh, track: Track, floors: readonly Apron[]): WebGLRenderTarget {
   const { x0, z0, size } = ALPS_META.ground;
   const target = new WebGLRenderTarget(size, size, { type: FloatType, format: RedFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, generateMipmaps: false });
   const paint = (value: string): ShaderMaterial => new ShaderMaterial({
@@ -95,7 +109,7 @@ function bakeField(renderer: WebGLRenderer, ground: readonly Mesh[], verge: Mesh
   const field = paint(`vY + ${LIFT.toFixed(1)}`);
   const mown = paint(`-(vY + ${LIFT.toFixed(1)})`);
   const none = paint('0.0');
-  const paved = pavedGeometry(track);
+  const paved = pavedGeometry(track, floors);
   const scene = new Scene();
   const add = (g: BufferGeometry, m: ShaderMaterial, order: number, from?: Mesh): void => {
     m.side = 2;
@@ -294,8 +308,8 @@ export class Grass {
   }
 
   /** 땅이 붙은 뒤 한 번: 높이 지도를 그린다. */
-  plant(renderer: WebGLRenderer, ground: readonly Mesh[], verge: Mesh, track: Track): void {
-    this.field = bakeField(renderer, ground, verge, track);
+  plant(renderer: WebGLRenderer, ground: readonly Mesh[], verge: Mesh, track: Track, floors: readonly Apron[]): void {
+    this.field = bakeField(renderer, ground, verge, track, floors);
     this.uniforms.grassField.value = this.field.texture;
   }
 

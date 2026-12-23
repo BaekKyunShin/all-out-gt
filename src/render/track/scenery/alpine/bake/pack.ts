@@ -56,8 +56,8 @@ export async function packMesh(m: { vertices: Uint8Array; index: Uint32Array; gr
 }
 
 /** 굽는 데 쓴 코스 모양과 해 자리의 지문(FNV-1a 두 벌). 코스를 고치고 다시 굽지 않으면 시험이 알려 준다. */
-export function courseMark(layout: unknown, look: { sunAzimuthDeg?: unknown; sunElevationDeg?: unknown } | undefined): string {
-  const text = JSON.stringify([layout, look?.sunAzimuthDeg, look?.sunElevationDeg]);
+export function courseMark(layout: unknown, look: { sunAzimuthDeg?: unknown; sunElevationDeg?: unknown } | undefined, site?: unknown): string {
+  const text = JSON.stringify([layout, look?.sunAzimuthDeg, look?.sunElevationDeg, site]);
   let a = 0x811c9dc5;
   let b = 0x01000193;
   for (let k = 0; k < text.length; k++) {

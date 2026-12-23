@@ -57,7 +57,7 @@ describe('알프스 땅과 산', () => {
   const cam = new PerspectiveCamera(60, W / H, 0.2, 9000);
 
   beforeAll(async () => {
-    alps = buildAlpineScenery(track, r, { level: 'high', sceneryDensity: 1 });
+    alps = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
     alps.applyConditions(at('day'));
     await alps.ready;
     // 나무의 그림자 재질까지 컴파일한다.
@@ -213,13 +213,16 @@ describe('알프스 땅과 산', () => {
     alps.dispose();
     sun.shadow.dispose();
     const { textures, geometries } = r.info.memory;
-    const late = buildAlpineScenery(track, r, { level: 'high', sceneryDensity: 1 });
+    const late = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
+    // 출발 직선(관중석·피트·게이트)만 처음부터 있다.
+    const start = late.group.children.length;
     late.applyConditions(at('day'));
     late.dispose();
     await late.ready;
-    expect(late.group.children).toHaveLength(0);
+    expect(late.group.children).toHaveLength(start);
     expect(r.info.memory.textures).toBe(textures);
     expect(r.info.memory.geometries).toBe(geometries);
-    expect(textures).toBeLessThanOrEqual(2);
+    // 관중 그림 두 장은 모든 코스가 같이 쓴다(버리지 않는다).
+    expect(textures).toBeLessThanOrEqual(4);
   }, 60_000);
 });

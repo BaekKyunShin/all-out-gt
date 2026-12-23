@@ -36,12 +36,17 @@ export async function suns() {
 }
 
 /** 코스(1m마다). */
+/** 출발 직선의 관중석·피트가 앉는 부지(벽 바깥으로 평평하게 고른다). */
+export const alpineSite = async () => game('src/render/track/scenery/alpine/site.ts');
+
+/** 코스 1m마다. left·right는 땅을 노면 높이로 고르는 데까지(벽 + 부지)다. */
 export async function course() {
-  const [{ ALPINE_CIRCUIT }, { buildTrack }] = await Promise.all([game('src/data/tracks/alpine.ts'), game('src/sim/track/track.ts')]);
+  const [{ ALPINE_CIRCUIT }, { buildTrack }, { padDepth }] = await Promise.all([game('src/data/tracks/alpine.ts'), game('src/sim/track/track.ts'), alpineSite()]);
   const t = buildTrack(ALPINE_CIRCUIT.layout);
   return Array.from({ length: t.count }, (_, i) => {
     const l = Math.hypot(t.lx[i], t.lz[i]);
-    return { x: t.px[i], y: t.py[i], z: t.pz[i], lx: t.lx[i] / l, lz: t.lz[i] / l, slope: t.ly[i] / l, half: t.halfWidth[i], left: t.wallLeft[i], right: t.wallRight[i] };
+    const s = ((i * t.spacing - ALPINE_CIRCUIT.startS + t.length * 1.5) % t.length) - t.length / 2;
+    return { x: t.px[i], y: t.py[i], z: t.pz[i], lx: t.lx[i] / l, lz: t.lz[i] / l, slope: t.ly[i] / l, half: t.halfWidth[i], left: t.wallLeft[i] + padDepth(s, 1), right: t.wallRight[i] + padDepth(s, -1) };
   });
 }
 

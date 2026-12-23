@@ -1,16 +1,20 @@
-import { Group, type BufferGeometry, type Mesh, type WebGLRenderer } from 'three';
+import { Group, InstancedMesh, type BufferGeometry, type Mesh, type WebGLRenderer } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Conditions } from '../../../../data/conditions';
+import type { TrackDef } from '../../../../data/tracks/types';
 import type { Track } from '../../../../sim/track/track';
 import type { QualitySettings } from '../../../core/quality';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
 import { buildRunoffGeometry } from '../../roadMesh';
+import { buildVenue, venueTitle } from '../venue';
 import { Forest } from './forest';
 import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
+import { loadHouses, type Houses } from './houses';
 import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
 import { farGeometries, Mountains, placed, type FarLight } from './mountains';
 import { Rocks } from './rocks';
+import { alpineSite } from './site';
 
 export interface AlpineScenery {
   group: Group;
@@ -48,7 +52,7 @@ async function fetchMesh(name: 'far' | 'ground', level: MeshLevel): Promise<{ by
 }
 
 /** 알프스 배경: 실제 지형으로 구운 가까운 땅과 먼 산. 자료는 늦게 오므로 붙을 때까지 ready를 기다린다. */
-export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level' | 'sceneryDensity'>): AlpineScenery {
+export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 'startS'>, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level' | 'sceneryDensity'>, seed: number): AlpineScenery {
   const level: MeshLevel = quality.level === 'low' ? 'lite' : 'full';
   const group = new Group();
   group.name = 'alpine';
@@ -62,7 +66,16 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
   const rocks = new Rocks(ground.uniforms);
   // 낮음은 풀을 세우지 않고(땅의 결만), 중간은 반.
   const grass = quality.level === 'low' ? undefined : new Grass(ground.uniforms, quality.level === 'medium' ? 0.5 : 1);
-  const geometries: BufferGeometry[] = [];
+  // 출발 직선: 도심과 같은 관중석·피트·출발 게이트.
+  const site = alpineSite(track, def.startS);
+  const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), aprons: site.aprons, openEnds: true }, site, seed);
+  for (const m of venue.meshes) {
+    m.matrixAutoUpdate = false;
+    m.renderOrder = 0.4;
+    group.add(m);
+  }
+  const geometries: BufferGeometry[] = venue.meshes.map((m) => m.geometry);
+  let houses: Houses | undefined;
   let dead = false;
   let conditions: Conditions | undefined;
   let attached = false;
@@ -104,8 +117,9 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
     }
     group.add(forest.group);
     if (rocks.mesh) group.add(rocks.mesh);
+    if (houses) group.add(houses.group);
     if (grass) {
-      grass.plant(renderer, field, shoulder, track);
+      grass.plant(renderer, field, shoulder, track, site.floors);
       group.add(grass.mesh);
     }
     attached = true;
@@ -120,6 +134,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       if (!attached) return;
       ground.relight(c.time);
       forest.relight(c.time);
+      houses?.applyConditions(c);
       void mountains.relight(farLightOf(c)).then((changed) => {
         if (changed && !dead) scenery.onChange?.();
       }, (e: unknown) => console.warn('[알프스] 산의 빛을 받지 못했다', e));
@@ -131,6 +146,10 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       ground.dispose();
       forest.dispose();
       rocks.dispose();
+      houses?.dispose();
+      venue.dispose();
+      for (const m of venue.meshes) if (m instanceof InstancedMesh) m.dispose();
+      for (const m of venue.materials) m.dispose();
       grass?.dispose();
     },
   };
@@ -147,6 +166,10 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       forest.load(),
       rocks.load(),
       grass?.load(),
+      loadHouses().then((h) => {
+        if (dead) h.dispose();
+        else houses = h;
+      }),
     ]);
     if (dead) return;
     attach(far, farLow, near, nearLow);

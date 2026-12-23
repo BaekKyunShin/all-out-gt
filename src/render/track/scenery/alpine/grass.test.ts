@@ -3,6 +3,7 @@ import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { CURB_WIDTH } from '../../../../sim/track/surfaces';
 import { buildTrack } from '../../../../sim/track/track';
 import { grassCells, GRASS, pavedGeometry } from './grass';
+import { alpineSite } from './site';
 
 describe('풀밭', () => {
   it('칸 번호는 겹치지 않고, 앞에서부터 반만 써도 고르게 흩어진다(중간 품질)', () => {
@@ -29,6 +30,18 @@ describe('풀밭', () => {
         expect(d).toBeGreaterThanOrEqual(track.halfWidth[k]! + curb + GRASS.width / 2 - 0.05);
         expect(d).toBeLessThan(track.halfWidth[k]! + curb + 1.2);
       }
+    }
+  });
+
+  it('관중석·피트 자리(벽 바깥 바닥)에도 풀이 서지 않는다', () => {
+    const track = buildTrack(ALPINE_CIRCUIT.layout);
+    const { floors } = alpineSite(track, ALPINE_CIRCUIT.startS);
+    const p = pavedGeometry(track, floors).getAttribute('position');
+    const first = (track.count + 1) * 2;
+    for (const [v, out] of [[first, 0.3], [first + 1, floors[0]!.depth]] as const) {
+      const k = floors[0]!.index0;
+      const d = (p.getX(v) - track.px[k]!) * track.lx[k]! + (p.getZ(v) - track.pz[k]!) * track.lz[k]!;
+      expect(-d - track.wallRight[k]!).toBeCloseTo(out, 3);
     }
   });
 });
