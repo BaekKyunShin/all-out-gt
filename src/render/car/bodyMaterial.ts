@@ -311,6 +311,7 @@ export function createBodyMaterial(spec: BodySpec, s: BodySampler): MeshPhysical
       ['#include <lights_fragment_maps>', ENV_BOOST],
     ],
   });
+  material.addEventListener('dispose', () => uniforms.uLetterTex.value.dispose());
   const lights = uniforms.uLights.value;
   return Object.assign(material, {
     setLights(l: BodyLights): void {
