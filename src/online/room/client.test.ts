@@ -942,6 +942,22 @@ describe('조작 장부', () => {
     expect(got.at(-1)).toEqual(newsOf(48));
   });
 
+  it('방이 바뀐 소식만 듣고 바로 판을 세워도 듣던 것이 끊기지 않는다: 출발 소식은 그 뒤에 온다', async () => {
+    const b = bench(), got: (News | Book)[] = [];
+    await b.enter();
+    b.client.subscribe(({ room }) => void (room?.phase === 'race' && got.length === 0 && b.client.onSheets((v) => got.push(v))));
+    b.socket.say({ t: 'room', room: racing() });
+    b.socket.say({ t: 'go', race: raceOf(), now: b.server });
+    b.socket.bytes(encodeNews(newsOf(12)));
+    expect(got).toEqual([newsOf(12)]);
+    // 다음 판도: 앞 판의 결과가 남은 방에서 바로 출발한다
+    got.length = 0;
+    b.socket.say({ t: 'room', room: { ...racing({}, GO + 100_000), raceNo: 2 } });
+    b.socket.say({ t: 'go', race: raceOf({}, GO + 100_000), now: b.server });
+    b.socket.bytes(encodeNews(newsOf(24)));
+    expect(got).toEqual([newsOf(24)]);
+  });
+
   it('다시 이으면 듣던 쪽이 장부를 통째로 받는다', async () => {
     const { b, got, hear } = await started();
     hear();

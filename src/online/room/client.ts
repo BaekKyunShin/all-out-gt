@@ -152,6 +152,8 @@ export class RoomClient {
   /** 이 판의 조작 장부를 듣는 쪽(하나). 아직 없으면 mail에 모아 둔다: 장면을 짓는 동안에도 소식은 온다. */
   private reader: ((sheets: News | Book) => void) | null = null;
   private mail: (News | Book)[] | null = null;
+  /** reader와 mail이 듣는 판(goAt). */
+  private sheetsOf: number | null = null;
 
   private want: RoomRequest;
   /** 이 창의 번호(Hello.win). */
@@ -455,6 +457,8 @@ export class RoomClient {
     const { room: before, you } = this.current;
     if (before && you !== null) this.carry.follow(before, room, you);
     this.time.goAt = room.race?.goAt ?? null;
+    // 방은 이것을 출발 소식(go)보다 먼저 보낸다: 듣는 쪽이 여기서 바로 판을 세운다
+    if (room.phase === 'race' && room.race && room.race.goAt !== before?.race?.goAt) this.newSheets(room.race);
     this.update({ room });
   }
 
@@ -465,8 +469,10 @@ export class RoomClient {
     else this.mail?.push(sheets);
   }
 
-  /** 새 판: 앞 판을 듣던 쪽을 끊고 새로 모은다. 내가 달리지 않는 판의 것은 모으지 않는다. */
-  private newSheets({ runners }: RaceView, you = this.current.you): void {
+  /** 새 판: 앞 판을 듣던 쪽을 끊고 새로 모은다(한 판에 한 번). 내가 달리지 않는 판의 것은 모으지 않는다. */
+  private newSheets({ goAt, runners }: RaceView, you = this.current.you): void {
+    if (goAt === this.sheetsOf) return;
+    this.sheetsOf = goAt;
     this.reader = null;
     this.mail = runners.some((r) => r.id === you) ? [] : null;
   }
