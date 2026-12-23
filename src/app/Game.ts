@@ -68,7 +68,7 @@ import { Vehicle } from '../sim/vehicle/vehicle';
 import { CinemaOverlay } from '../ui/hud/Cinema';
 import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
-import { formatLapTime } from '../ui/hud/format';
+import { DRIFT_MIN, formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
 import type { HoldNoteKind } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
@@ -2746,13 +2746,14 @@ export class Game {
     // 드리프트 소리: 각이 클수록 높아지는 타이어 비명, 확정되면 차임(소리는 첫 입력 뒤에 켜진다).
     if (this.audio && !this.driftVoice) this.driftVoice = new DriftVoice(this.audio);
     this.driftVoice?.update(v.bodySlipAngle, v.speed, !v.airborne);
-    if (banked > 0) this.driftVoice?.chime(banked);
+    const drifted = banked >= DRIFT_MIN;
+    if (drifted) this.driftVoice?.chime(banked);
     if (c) {
       // 혼자 달리기: 니어미스·추월·슬립스트림이 없고, 스킬 체인 보상 부스트는 차 상태를 바꾸므로 끈다(체인 HUD도 숨김).
       this.crash = 0;
     } else {
       // 확정된 드리프트도 스킬 체인에 잇는다.
-      if (banked > 0 && session.phase === 'racing') this.addSkill('drift', banked);
+      if (drifted && session.phase === 'racing') this.addSkill('drift', banked);
       // 친구 방은 화면이 아니라 레이스가 간 만큼: 창을 떠나 있던 동안의 여유도 흐른다.
       this.updateJuice(run ? (run.steps + unseen) * STEP : dt);
     }

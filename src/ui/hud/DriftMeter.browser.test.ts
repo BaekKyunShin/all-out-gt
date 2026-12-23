@@ -78,6 +78,15 @@ describe('드리프트 계기', () => {
     expect(has('.hud-dm', 'is-draining')).toBe(true);
   });
 
+  it.each(['banked', 'failed'] as const)('차끼리 부딪혀 잠깐 미끄러진 것(50점 아래)은 알리지 않는다: %s', (kind) => {
+    hud.driftEvent({ kind, points: 49, combo: 1 });
+    hud.update(state({ drift: drift() }), [], DT);
+    expect([q('.hud-dm__pop').hidden, has('.hud-dm', 'is-live')]).toEqual([true, false]);
+    hud.driftEvent({ kind, points: 50, combo: 1 });
+    hud.update(state({ drift: drift() }), [], DT);
+    expect([q('.hud-dm__pop').hidden, has('.hud-dm', 'is-live')]).toEqual(kind === 'banked' ? [false, false] : [true, true]);
+  });
+
   it('확정되면 큰 +점수와 등급이 튀어나와 니트로 게이지로 날아가고, 도착하면 게이지가 번쩍인다', async () => {
     hud.update(state({ drift: drift({ points: 2400, combo: 3, grace: 0.05 }) }), [], DT);
     hud.driftEvent({ kind: 'banked', points: 2400, combo: 3 });
