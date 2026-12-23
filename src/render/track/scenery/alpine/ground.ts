@@ -116,11 +116,15 @@ float gLum = dot(gBase, vec3(0.2126, 0.7152, 0.0722));
 vec3 gStone = mix(vec3(0.205, 0.19, 0.165), vec3(gLum) * vec3(1.05, 1.0, 0.92), 0.4);
 // 멀리서도 단색으로 뭉개지지 않게: 큰 얼룩 한 번(가까우면 잔결에 묻힌다).
 float gMid = 1.0 - smoothstep(350.0, 1000.0, gDist);
+// 바위 결이 튀어나온 정도: 눈이 턱에는 걸치고 틈에서는 드러난다.
+float gLedge = 0.0;
 if (gMid > 0.003) {
   gBase *= mix(1.0, grain(vec2(vGround.z, -vGround.x), vec2(gDx.z, -gDx.x), vec2(gDy.z, -gDy.x), 0.019, ${DETAIL.field.toFixed(1)}).x, 0.55 * gMid * (1.0 - gKind.g));
   if (gRock > 0.05) {
     bool side = abs(gFace.x) > abs(gFace.z);
-    gStone *= mix(1.0, grain(side ? vGround.zy : vGround.xy, side ? gDx.zy : gDx.xy, side ? gDy.zy : gDy.xy, 0.033, ${DETAIL.rock.toFixed(1)}).x, gMid);
+    float slab = grain(side ? vGround.zy : vGround.xy, side ? gDx.zy : gDx.xy, side ? gDy.zy : gDy.xy, 0.033, ${DETAIL.rock.toFixed(1)}).x;
+    gStone *= mix(1.0, slab, gMid);
+    gLedge = (slab - 1.0) * gMid;
   }
 }
 float gSnowGrain = 0.0;
@@ -153,6 +157,7 @@ if (gNear > 0.003) {
     // 결의 밝고 어두움으로 가장자리를 깨뜨려 풀이 바위 턱에 걸치게 한다.
     gRock = smoothstep(0.3, 0.62, gRock + (rt - 1.0) * 0.35);
     vec3 stone = gStone * rt;
+    gLedge += (rt - 1.0) * gNear;
     grass = mix(grass, stone, gRock);
     bump = mix(bump, rb * 1.1, gRock);
   }
@@ -164,7 +169,8 @@ if (gNear > 0.003) {
 gBase *= 1.0 - 0.32 * uWetness;
 // 눈 밑의 풀은 시들어 누렇다(가파른 턱에 초록이 비치지 않게).
 gBase = mix(gBase, dot(gBase, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.35, 1.05, 0.72), 0.85 * uSnow * (1.0 - gRock));
-float gSnow = uSnow * smoothstep(0.48, 0.74, gFace.y + gSnowGrain * 0.12 - gKind.g * 0.12);
+float gLies = gFace.y + gSnowGrain * 0.12 - gKind.g * 0.12;
+float gSnow = uSnow * smoothstep(mix(0.48, 0.57, gRock), mix(0.74, 0.65, gRock), gLies + gLedge * 0.3 * gRock);
 diffuseColor.rgb = mix(gBase, vec3(0.80, 0.83, 0.88) * (1.0 + gSnowGrain * 0.06 * gNear), gSnow * 0.96);
 gBump *= 1.0 - gSnow * 0.75;
 `;
