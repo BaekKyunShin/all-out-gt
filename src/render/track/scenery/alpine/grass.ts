@@ -169,7 +169,7 @@ vec3 growGrass() {
   vBlade = vec3(0.0);
   vRoot = vec4(0.0);
   // 멀수록 성기게(대신 넓게) — 눈 오는 날은 눈 위로 솟은 몇 포기만.
-  float keep = mix(1.0, 0.45, smoothstep(14.0, 60.0, d)) * mix(1.0, 0.3 * smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(at.x * 0.13 + 2.0 * sin(at.y * 0.11))), uSnow);
+  float keep = mix(1.0, 0.45, smoothstep(14.0, 60.0, d)) * mix(1.0, 0.16 * smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(at.x * 0.13 + 2.0 * sin(at.y * 0.11))), uSnow);
   float tall = 1.0 - smoothstep(${GRASS.full.toFixed(1)}, ${GRASS.far.toFixed(1)}, d);
   if (tall <= 0.0 || h.z > keep) return vec3(0.0, -9999.0, 0.0);
   vec2 g = at - groundBox.xy - 0.5;
@@ -197,13 +197,13 @@ vec3 growGrass() {
   vec3 right = vec3(to.y, 0.0, -to.x);
   // 비탈에서는 발치가 땅을 따라 기운다.
   right.y = dot(right.xz, vec2(dx, dz));
-  float wide = ${GRASS.width.toFixed(2)} * (1.0 + 0.8 * smoothstep(14.0, 60.0, d));
+  float wide = ${GRASS.width.toFixed(2)} * (1.0 + 0.8 * smoothstep(14.0, 60.0, d)) * mix(1.0, 0.42, uSnow);
   // 깎은 갓길에도 드문드문 큰 포기가 남는다.
   float wild = fract(h.w * 7.7);
   tall *= mix(0.30 + 0.24 * wild, mix(0.15, 0.34, step(0.88, wild)), mown);
-  // 눈 오는 날은 포기의 위쪽(드문드문한 잎 끝)만 눈 위로 나온다.
-  vBlade = vec3(position.x + 0.5, mix(0.4 * uSnow, 1.0, position.y), h.w);
-  tall *= 1.0 - 0.25 * uSnow;
+  // 눈 오는 날은 포기의 위쪽(한 올씩 갈라진 잎 끝)만 눈 위로 길게 나온다.
+  vBlade = vec3(position.x + 0.5, mix(0.52 * uSnow, 1.0, position.y), h.w);
+  tall *= 1.0 + 0.5 * uSnow;
   vRoot = vec4(meadow(textureLod(groundColor, uv, 1.0).rgb), kind.a);
   vec3 p = vec3(at.x, y - 0.02, at.y) + right * position.x * wide + vec3(0.0, position.y * tall, 0.0);
   float gust = sin(uTime * 1.7 + at.x * 0.21 + at.y * 0.13) * 0.6 + sin(uTime * 3.7 + h.w * 40.0) * 0.4;
@@ -220,16 +220,19 @@ varying vec4 vRoot;
 
 const COLOR = /* glsl */ `
 {
-  vec4 g = texture2D(grassMap, vec2(vBlade.x * 0.3 + vBlade.z, vBlade.y));
+  vec4 g = texture2D(grassMap, vec2(vBlade.x * mix(0.3, 0.13, uSnow) + vBlade.z, vBlade.y));
   // 띠의 옆 끝은 위로 갈수록 좁혀 네모난 가장자리를 숨긴다.
   float side = smoothstep(0.5, 0.28, abs(vBlade.x - 0.5) + vBlade.y * 0.12);
   float mip = max(0.0, log2(max(length(dFdx(vBlade.xy * vec2(307.0, 256.0))), length(dFdy(vBlade.xy * vec2(307.0, 256.0))))));
+  // 눈에 묻힌 밑동은 가운데가 낮은 둥근 금으로 끊긴다(일자로 잘린 띠로 보이지 않게).
+  float bank = 0.54 + 1.5 * (vBlade.x - 0.5) * (vBlade.x - 0.5) + 0.05 * sin(vBlade.x * 23.0 + vBlade.z * 40.0);
+  side *= mix(1.0, smoothstep(bank - 0.02, bank + 0.03, vBlade.y), uSnow);
   diffuseColor.a = g.a * side * (1.0 + 0.22 * mip);
   vec3 tone = g.rgb * 2.55;
   // 발치는 땅과 같은 색에서 시작해 위로 갈수록 풀잎의 결이 산다.
   vec3 blade = vRoot.rgb * mix(vec3(0.9), tone, 0.75) * mix(0.75, 1.5, vBlade.y);
   blade *= 1.0 - 0.32 * uWetness;
-  vec3 straw = mix(vec3(0.80, 0.83, 0.88), vec3(0.19, 0.16, 0.115) * tone, smoothstep(0.4, 0.5, vBlade.y));
+  vec3 straw = vec3(0.30, 0.25, 0.17) * mix(vec3(1.0), tone, 0.6);
   diffuseColor.rgb = mix(blade, straw, uSnow);
 }
 `;
@@ -259,7 +262,7 @@ export function createGrassMaterial(ground: GroundUniforms): { material: MeshSta
 export class Grass {
   readonly mesh: Mesh;
   private readonly uniforms: ReturnType<typeof createGrassMaterial>['uniforms'];
-  private readonly material: MeshStandardMaterial;
+  readonly material: MeshStandardMaterial;
   private field?: WebGLRenderTarget;
   private map?: Texture;
   private dead = false;
