@@ -15,7 +15,7 @@
 ## 현재 상태 (2026-12-23)
 
 - 설계와 계획 끝, 구현 전. 브랜치 `feat/car-contact`, 워크트리 `.claude/worktrees/car-contact`. 푸시하지 않았다.
-- 시안(`lab/`)은 커밋했다.
+- 시안(`lab/`)과 규칙은 사용자가 승인했다(2026-12-23). Task 1부터 시작하면 된다.
 
 ### 딸림 코드 `car-contact-code/`
 
