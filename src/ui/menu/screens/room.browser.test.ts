@@ -134,6 +134,15 @@ describe('그리기', () => {
     say({ ...room, config: { ...room.config, laps: 3 } });
     expect(m.texts('.rm-setup__new')).toEqual(['3랩']);
   });
+
+  it('「친구 차 통과」를 되돌리면 「친구 차 부딪힘」이 잠깐 보였다 사라진다', async () => {
+    const room = theirs({ ready: true });
+    await enter({ ...room, config: { ...room.config, bump: false } });
+    expect(m.$('.rm-setup')!.textContent).toMatch(/·친구 차 통과$/);
+    say(room);
+    expect(m.texts('.rm-setup__new')).toEqual(['친구 차 부딪힘']);
+    await expect.poll(() => m.$('.rm-setup')!.textContent, { timeout: 4000 }).toBe('크레센트 베이 서킷·2랩·노을·맑음');
+  });
 });
 
 describe('바뀐 곳만 고친다', () => {
@@ -306,6 +315,9 @@ describe('누르기', () => {
     expect(said()).toEqual([{ t: 'ai', add: true }]);
     expect(m.focused()).toBe(btn('AI 차 추가'));
     await expect.poll(() => getComputedStyle(m.$('.rm-add__hint')!).opacity).toBe('1');
+    expect(m.texts('.rm-add__hint span')).toEqual(['컴퓨터가 운전하는 차입니다.']);
+    const pass = mine();
+    say({ ...pass, config: { ...pass.config, bump: false } });
     expect(m.texts('.rm-add__hint span')).toEqual(['컴퓨터가 운전하는 차입니다.', '친구 차는 통과하지만 AI 차는 부딪힙니다.']);
   });
 

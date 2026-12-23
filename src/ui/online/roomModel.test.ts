@@ -419,6 +419,29 @@ describe('시안: 여럿 · AI · 등급', () => {
     expect(line({})).toBe(SETUP);
   });
 
+  it('hostPass — 친구 차가 통과하는 방이면 설정 줄 맨 끝에 한마디. 부딪히는 방(처음 값)은 말이 없다', () => {
+    const line = (config: Partial<RoomConfig>): string => screen(lobby(roomOf(WAIT, { config: { ...CONFIG, ...config } })))[0]!;
+    expect(line({ bump: false })).toBe(`${SETUP} · 친구 차 통과`);
+    expect(line({ bump: false, classes: ['A', 'B'] })).toBe(`${SETUP} · A 등급 이하 · 친구 차 통과`);
+    expect(line({ bump: true })).toBe(SETUP);
+  });
+
+  it('처음 값으로 되돌리면 바뀐 낱말이 밝은 동안만 말한다: 그냥 사라지면 손님은 무엇이 바뀌었는지 모른다', () => {
+    const l = lobby(roomOf(WAIT)), ui = (...keys: (keyof RoomConfig)[]): LobbyUi => at({ changed: { keys, until: NOON + 2400 } });
+    const words = (u: LobbyUi, now = NOON): string[] => lobbyView(l, u, now).setup.slice(4).map((w) => (w.fresh ? `«${w.text}»` : w.text));
+    expect(words(ui('bump'))).toEqual(['«친구 차 부딪힘»']);
+    expect(words(ui('classes'))).toEqual(['«등급 제한 없음»']);
+    expect(words(ui('classes', 'bump'))).toEqual(['«등급 제한 없음»', '«친구 차 부딪힘»']);
+    expect(words(ui('laps'))).toEqual([]);
+    expect(words(ui('classes', 'bump'), NOON + 2400)).toEqual([]);
+  });
+
+  it('「AI 차 추가」의 둘째 줄은 친구 차가 통과하는 방에서만: 부딪히는 방이면 AI 차라고 다를 것이 없다', () => {
+    const hint = (bump: boolean): readonly string[] => lobbyView(lobby(roomOf(WAIT, { config: { ...CONFIG, bump } })), LOBBY_START, NOON).aiHint;
+    expect(hint(true)).toEqual(['컴퓨터가 운전하는 차입니다.']);
+    expect(hint(false)).toEqual(['컴퓨터가 운전하는 차입니다.', '친구 차는 통과하지만 AI 차는 부딪힙니다.']);
+  });
+
   it('hostClass — 방장도 못 타는 차면 주 버튼이 차고로 가고, 왕관 옆의 말이 「등급 초과」로 바뀐다', () => {
     expect(screen(lobby(roomOf([KYUN, { ...TURTLE, ...IDLE }, { ...MINSU, ...IDLE }], UP_TO_A)))).toEqual([
       `${SETUP} · A 등급 이하`, '○ 나 Kyun 우승 2번 | Aventador [S] | ♛ 등급 초과', '○ 달리는거북이 | 911 GT3 RS [A] | 준비 전 | 내보내기', '○ 민수_02 우승 1번 | GT-R [A] | 준비 전 | 내보내기', INVITE, '+ AI 차 추가',

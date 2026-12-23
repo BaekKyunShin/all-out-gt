@@ -55,11 +55,11 @@ const opt = (label: string, name: string): HTMLElement => m.$$(`[aria-label="${l
 const go = (): HTMLElement => m.$('.mn-setup .k-btn')!;
 
 describe('방장의 레이스 설정', () => {
-  it('트랙 · 시간대 · 날씨 · 랩 수 · 차 등급. 값은 저장된 것이 아니라 방의 것이고, 상대 차와 내 차는 없다', async () => {
-    await open(roomWith({ trackId: 'city', laps: 4, timeOfDay: 'night', weather: 'rain', classes: ['A', 'B'], bump: true }));
+  it('트랙 · 시간대 · 날씨 · 랩 수 · 차 등급 · 친구 차. 값은 저장된 것이 아니라 방의 것이고, 상대 차와 내 차는 없다', async () => {
+    await open(roomWith({ trackId: 'city', laps: 4, timeOfDay: 'night', weather: 'rain', classes: ['A', 'B'], bump: false }));
     expect(m.$('.mn-head')!.textContent).toBe('레이스 설정');
-    expect(m.texts('.mn-setup__k')).toEqual(['트랙', '시간대', '날씨', '랩 수', '차 등급']);
-    expect(['트랙', '시간대', '날씨', '랩 수', '차 등급'].map(chosen)).toEqual(['네오 시티 서킷', '밤', '비', '4랩', 'A 이하']);
+    expect(m.texts('.mn-setup__k')).toEqual(['트랙', '시간대', '날씨', '랩 수', '차 등급', '친구 차']);
+    expect(['트랙', '시간대', '날씨', '랩 수', '차 등급', '친구 차'].map(chosen)).toEqual(['네오 시티 서킷', '밤', '비', '4랩', 'A 이하', '통과']);
     expect(m.$$('[aria-label="랩 수"] .k-f')).toHaveLength(5);
     expect(m.$('.k-track__name')!.textContent).toBe('네오 시티 서킷');
     expect(m.$('.mn-setup__effect')!.textContent).toContain('젖은 노면');
@@ -101,6 +101,18 @@ describe('방장의 레이스 설정', () => {
     expect(says()).toBe('모두 B 등급 차로 달립니다.');
     await press('{Enter}');
     expect(sent().map((c) => c.classes)).toEqual([['B']]);
+  });
+
+  it('친구 차: 부딪힘(처음 값)과 통과. 설명 줄은 없다', async () => {
+    await open();
+    expect([chosen('친구 차'), m.$$('[aria-label="친구 차"] .k-f').map((el) => el.textContent)]).toEqual(['부딪힘', ['부딪힘', '통과']]);
+    expect(m.$$('.mn-setup__row').at(-1)!.querySelector('.mn-setup__surface')).toBeNull();
+    await press('{ArrowUp}{ArrowUp}{ArrowRight}');
+    expect([chosen('친구 차'), m.focused()]).toEqual(['통과', opt('친구 차', '통과')]);
+    await press('{Enter}');
+    expect(sent()).toEqual([{ ...BASE, bump: false }]);
+    say({ bump: false });
+    expect(m.$('.rm-setup')!.textContent).toMatch(/·친구 차 통과$/);
   });
 
   it.each([['Enter', '{Enter}'], ['Esc', '{Escape}'], ['Space', ' ']])('%s는 어느 줄에서든 대기실로. 고른 것은 그 순간 한 번 가고, 포커스는 누른 자리로', async (_, key) => {
