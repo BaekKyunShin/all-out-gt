@@ -10,6 +10,7 @@ import { DIR, fetchBase, fetchDetail } from './alps/fetch.mjs';
 import { carve, heights, lit, viewTiles } from './alps/ground.mjs';
 import { boulders } from './alps/boulders.mjs';
 import { grass } from './alps/grass.mjs';
+import { chalets } from './alps/chalets.mjs';
 import { houses } from './alps/houses.mjs';
 import { trees } from './alps/trees.mjs';
 import { write, writeGround, writeMeshes } from './alps/write.mjs';
@@ -35,6 +36,7 @@ const STAGES = {
   'write-ground': writeGround,
   detail,
   houses,
+  chalets: () => chalets(),
   trees,
   grass,
   boulders,

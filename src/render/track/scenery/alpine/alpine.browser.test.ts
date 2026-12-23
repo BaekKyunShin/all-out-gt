@@ -225,4 +225,24 @@ describe('알프스 땅과 산', () => {
     // 관중 그림 두 장은 모든 코스가 같이 쓴다(버리지 않는다).
     expect(textures).toBeLessThanOrEqual(4);
   }, 60_000);
+
+  it('나무·풀·바위·집을 받지 못해도 땅과 산은 선다', async () => {
+    const real = globalThis.fetch;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      /(trees|boulders|houses)\.bin|grass\.webp/.test(String(input)) ? Promise.resolve(new Response(null, { status: 404 })) : real(input, init));
+    const bare = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
+    try {
+      bare.applyConditions(at('day'));
+      await bare.ready;
+      const names = bare.group.children.map((o) => o.name);
+      expect(names).toEqual(expect.arrayContaining(['near', 'far', 'verge']));
+      for (const n of ['grass', 'rocks', 'houses']) expect(names).not.toContain(n);
+      expect(warn).toHaveBeenCalledTimes(4);
+    } finally {
+      bare.dispose();
+      vi.unstubAllGlobals();
+      warn.mockRestore();
+    }
+  }, 60_000);
 });

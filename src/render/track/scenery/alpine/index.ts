@@ -76,9 +76,20 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   }
   const geometries: BufferGeometry[] = venue.meshes.map((m) => m.geometry);
   let houses: Houses | undefined;
+  /** 그림까지 받은 풀밭. */
+  let turf: Grass | undefined;
   let dead = false;
   let conditions: Conditions | undefined;
   let attached = false;
+
+  // 길옆의 것은 하나를 못 받아도 땅과 산은 세운다.
+  const optional = async (what: string, job: Promise<void> | undefined): Promise<void> => {
+    try {
+      await job;
+    } catch (e) {
+      if (!dead) console.warn(`[알프스] ${what}: 받지 못했다`, e);
+    }
+  };
 
   const show = (mesh: Mesh, shadow: boolean, name: string): Mesh => {
     mesh.name = name;
@@ -118,9 +129,9 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     group.add(forest.group);
     if (rocks.mesh) group.add(rocks.mesh);
     if (houses) group.add(houses.group);
-    if (grass) {
-      grass.plant(renderer, field, shoulder, track, site.floors);
-      group.add(grass.mesh);
+    if (turf) {
+      turf.plant(renderer, field, shoulder, track, site.floors);
+      group.add(turf.mesh);
     }
     attached = true;
   };
@@ -163,13 +174,13 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       fetchMesh('ground', 'probe'),
       mountains.load(first),
       ground.load(() => conditions?.time ?? 'day'),
-      forest.load(),
-      rocks.load(),
-      grass?.load(),
-      loadHouses().then((h) => {
+      optional('나무', forest.load()),
+      optional('바위', rocks.load()),
+      optional('풀', grass?.load().then(() => void (turf = grass))),
+      optional('집', loadHouses().then((h) => {
         if (dead) h.dispose();
         else houses = h;
-      }),
+      })),
     ]);
     if (dead) return;
     attach(far, farLow, near, nearLow);
