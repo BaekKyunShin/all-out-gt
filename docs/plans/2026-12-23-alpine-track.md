@@ -257,9 +257,62 @@ resolveConditions(time, weather, look?)
 
 ---
 
-# D~H. 다음 세션 (관문 ① 뒤 — 시작할 때 이 자리에 작업 단위로 풀어 쓴다)
+# D. 숲·길옆 (설계 11절 4)
 
-- **D 숲·길옆**(설계 11절 4): 나무 자리(표면 − 땅 높이의 꼭대기, 45° 넘는 바위 제외) → 침엽수 굽기 `conifers.mjs` → `forest.ts` 세 거리 단계 → `rail.ts` W형 가드레일 → `rocks.ts` → `grass.ts` → `houses.ts`.
+재료를 고르며 설계에서 바꾼 것:
+
+| 설계 | 이 계획 | 까닭 |
+|---|---|---|
+| 나무 = Poly Haven 전나무(`fir_tree_01`) | **노르웨이 가문비나무 3종 + 활엽수 1종**(Sketchfab PlantCatalog, CC BY 4.0) | 그린델발트의 숲은 가문비나무다. 전나무 스캔은 아래 20~24%가 맨 줄기라 땅에 묻어야 했고 성기다. 새 모델은 원뿔형으로 빽빽하고 가지가 땅까지 온다 |
+| 집 = swissBUILDINGS3D 지붕 모양 + 나무 외벽 | **swissBUILDINGS3D의 자리·방향·크기 + 샬레 모델**(Sketchfab, CC BY) | 자료의 집은 창·처마·발코니가 없는 상자다 |
+| 풀 = 구간마다 심은 묶음 | **카메라 앞을 따라오는 풀밭 한 묶음**(칸을 돌려쓴다). 높이·가릴 곳은 땅을 위에서 한 번 그려 얻는다 | 묶음 하나로 그린다. 내려받을 자료가 없고 땅 메시와 정확히 맞는다 |
+
+### D0: 낮음 품질의 산·땅부터 가볍게 — 끝
+
+메시를 단계마다 파일 하나로 갈랐다(`full` 높음·중간 / `lite` 낮음 / `probe` 비치는 풍경). 산 32만 → 8만, 땅 28만 → 13만 삼각형. 낮음의 직렬 일 5.9 → 5.6ms(같은 때 도심 6.4ms). 메시만 다시 쓰기: `node scripts/assets/alps.mjs write-meshes`.
+
+### D1: 나무 자리 — `bake/treetops.ts` + 단계 `trees`
+
+**Files:** Create `src/render/track/scenery/alpine/bake/treetops.ts`·`.test.ts`, `scripts/assets/alps/trees.mjs`. Modify `alps.mjs`.
+
+```ts
+export interface Treetop { x: number; z: number; h: number; leaf: boolean }
+export function findTreetops(canopy: Raster, o: { min: number; radius: (h: number) => number }): Treetop[]   // 둘레에서 가장 높은 칸
+export function roughness(canopy: Raster, x: number, z: number): number                                      // 지붕(매끈) 거르기
+export function packTrees(t: readonly Placed[], box): Uint8Array                                             // 나무 하나 8바이트: x·z·y u16, 키 u8, 종·돌림 u8
+```
+시험(합성 높이): 원뿔 셋 → 꼭대기 셋(±1m)·키 맞음 · 평평한 지붕은 나무가 아니다 · 45° 넘는 바위와 벽 3m 안에는 없다 · 묶고 풀면 ±0.1m.
+자리: 골짜기 5 × 4km 가운데 코스에서 꼭대기가 보이는 나무만(숲 속에 묻혀 안 보이는 나무는 굽지 않는다). 45° 넘는 땅은 사진에 맡긴다.
+
+### D2: 나무 그림 — `scripts/assets/conifers.mjs`
+
+`treeBake.browser.js`에 재질 이름 규칙·프레임 비율(가로 < 세로)을 인자로 더한다(기본값이면 `trees.mjs`의 결과가 그대로). 16시점 색(알파)·노멀(RG)·하늘 보임(B). 게임에서는 워커가 BC3로 압축해 올린다(`blockCompress.ts`에 `compressCutout`, 시험: 알파 계단 ±2, 단색 정확).
+
+### D3: 숲 — `forest.ts`
+
+나무마다 인스턴스 16바이트. 거리 단계 셋(도로 기준): 120m 안 = 두 시점 섞기 + 노멀 + 그림자, 그 밖 = 한 시점 + 노멀, 멀리 = 한 시점·방향별 묶음. 칸 나누기는 `forestCells`(순수 함수, 시험: 모든 나무가 정확히 한 칸·그리기 묶음 상한·품질별 솎기는 먼 나무부터).
+브라우저 시험: 셰이더 오류 0 · 날씨를 바꿔도 프로그램 수 그대로 · 버리면 자원이 풀린다.
+
+### D4: 풀 — `grass.ts` + 풀 그림 `scripts/assets/alps/grass.mjs`
+
+땅 메시를 위에서 한 번 그려 높이 지도(1m, 코스 둘레)를 만들고 풀 자리가 읽는다. 80m 안, 46m부터 키를 줄인다. 도로·연석·바위·숲바닥에는 없다. 땅 색 함수를 그대로 쓴다. 시험: `grassPatch`(칸 돌려쓰기 — 카메라가 움직여도 같은 자리의 풀은 같은 풀) · 도로 위에 풀 없음. 낮음에서는 끈다, 중간은 반.
+
+### D5: 바위 — `rocks.ts`
+
+깎은 비탈의 평평한 면을 굽기에서 실제 절벽의 요철로 깨뜨리고(`carve`의 깎은 면에만, 벽 안쪽·도로에는 0), 바위 스캔 덩어리를 군데군데 박는다. 시험: 도로·길옆 높이는 그대로 · 깎은 면의 거칠기가 늘어난다 · 바위가 벽 2m 안에 없다.
+
+### D6: 집 — `houses.ts` + 단계 `houses`
+
+swissBUILDINGS3D에서 코스 1.5km 안 건물의 네모(자리·방향·크기·높이)를 뽑는다. 도로·벽에서 12m 안은 뺀다. 샬레 모델을 크기에 맞춰 늘려 세우고(1.3배까지, 색 조금씩) 한 묶음으로 그린다.
+
+### D7: 눈 장면 — 공기와 눈 덮임
+
+기준 `game-render/snow-valley.jpg`. ① 공기층(`HAZE_MUL.snow`) ② 바위 층이 드러나게 눈 덮임(`snowCover`) ③ 눈 사이로 나온 풀·나무 위의 눈. 같은 자리에서 산의 명암 폭(5~95%)을 재서 시험 그림(97)에 맞추고 나란히 놓는다.
+
+### D8: 재기 — 세 코스를 같은 날 번갈아. 넘으면 풀 → 먼 나무 → 바위 순으로 줄인다(해상도는 낮추지 않는다).
+
+# E~H. 다음
+
 - **E 출발 직선**(5): `venue.ts`를 트랙 이름·필요한 인자만 받게 좁혀 쓴다. **관문 ②**: 설계 6절 합격 기준 전부(높음·중간·낮음).
 - **F 시간대·날씨 열두 조합**(6). **관문 ③**: 사용자 화면 확인, 눈 장면은 랜딩 후보.
 - **G 로딩·트랙 바꾸기·시네마틱·메뉴 구도**(7).
