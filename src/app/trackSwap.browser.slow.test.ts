@@ -73,6 +73,31 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     expect(after.textures).toBeLessThanOrEqual(base.textures * 1.05);
   });
 
+  it('해안 → 알프스 → 해안: 늦게 오는 땅·산까지 붙고, 두 번 왕복해도 GPU 자원이 늘지 않는다', { timeout: 300_000 }, async () => {
+    const canvas = document.createElement('canvas');
+    const ui = document.createElement('div');
+    document.body.append(canvas, ui);
+    const game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1'));
+    const g = game as unknown as Inside & { sceneReady: Promise<void> };
+    game.showMenu();
+    g.env.releaseSkies();
+    const visit = async (id: string): Promise<{ geometries: number; textures: number }> => {
+      game.setTrack(id);
+      await g.sceneReady;
+      if (id === 'alpine') expect(g.scene.getObjectByName('alpine')!.children.length).toBeGreaterThan(20);
+      return settle(g);
+    };
+    await visit('alpine');
+    const coast = await visit('coast');
+    const alpine = await visit('alpine');
+    for (const [id, base] of [['coast', coast], ['alpine', alpine]] as const) {
+      const after = await visit(id);
+      console.log('[trackswap] memory', id, base, after);
+      expect(Math.abs(after.geometries / base.geometries - 1)).toBeLessThan(0.05);
+      expect(Math.abs(after.textures / base.textures - 1)).toBeLessThan(0.05);
+    }
+  });
+
   it('같은 트랙·없는 트랙이면 아무것도 하지 않는다', { timeout: 60_000 }, () => {
     const canvas = document.createElement('canvas');
     const ui = document.createElement('div');
