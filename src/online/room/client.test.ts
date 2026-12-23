@@ -48,6 +48,8 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
   const sockets: FakeSocket[] = [];
   const asked: RoomRequest[] = [];
   const rig = { openThrows: false };
+  /** 맞춘 타이머들의 길이. */
+  const waits: number[] = [];
   const client = new RoomClient({
     want, build: '3.1', car: CAR, config: CONFIG,
     enter: async (w) => {
@@ -64,7 +66,10 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
     },
     now: clock.now,
     wall: () => S0 + slept + clock.now(),
-    later: clock.later,
+    later: (fn, ms) => {
+      waits.push(ms);
+      return clock.later(fn, ms);
+    },
     random: () => random,
   });
   const states: RoomState[] = [];
@@ -73,7 +78,7 @@ function bench({ want = { create: true } as RoomRequest, random = 0.5, answers =
   client.on((n) => news.push(n));
 
   const b = {
-    client, sockets, asked, states, news, rig,
+    client, sockets, asked, states, news, rig, waits,
     get socket(): FakeSocket { return sockets.at(-1)!; },
     get link() { return client.state().link; },
     get timers() { return clock.waiting; },
@@ -621,6 +626,18 @@ describe('살아 있는지 보기', () => {
     expect(b.link).toStrictEqual({ at: 'on' });
     await b.pass(1);
     expect(b.link).toStrictEqual({ at: 'again', tries: 1, nextAt: b.now + 1000 });
+  });
+
+  it('밀리초보다 잘게 맞추지 않는다: 브라우저는 소수를 버려, 기한 바로 앞에서 0ms 타이머로 핑을 쏟아 낸다', async () => {
+    const b = bench();
+    await b.enter();
+    await b.pass(3000.6);
+    b.socket.text('q');
+    const { pings } = b.socket;
+    await b.pass(25_001);
+    expect(b.link).toMatchObject({ at: 'again', tries: 1 });
+    expect(b.sockets[0]!.pings - pings).toBe(2);
+    expect(b.waits.filter((ms) => !Number.isInteger(ms))).toEqual([]);
   });
 
   it('무엇이든 오면 살아 있다', async () => {
@@ -1578,6 +1595,18 @@ describe('서버 시각', () => {
       expect(b.client.time.now()).toBe(b.server);
       await b.pass(11_000); // 그 답으로 산 것을 알았으니 달리는 동안의 12초를 기다린다
       expect(b.link).toStrictEqual({ at: 'on' });
+    });
+
+    it('첫 답이 한쪽만 느렸으면 다시 묻는 동안 온 더 나은 답으로 바로 맞춘다: 천천히 따라가면 2분 넘게 틀린 시각으로 달린다', async () => {
+      const { b } = await woken();
+      await b.pass(0);
+      const first = b.socket.all.findLast((m) => m.t === 'time')!.c, s = b.server + 20;
+      await b.pass(1520);
+      b.socket.say({ t: 'time', c: first, s });
+      expect(b.client.time.now() - b.server).toBeCloseTo(-740, 6);
+      await b.pass(520);
+      answer(b);
+      expect(b.client.time.now()).toBeCloseTo(b.server, 6);
     });
 
     it('소켓이 죽었으면 5초 만에 안다. 자기 전에 받아 둔 것이 이제 들린 것은 산 증거가 아니다', async () => {

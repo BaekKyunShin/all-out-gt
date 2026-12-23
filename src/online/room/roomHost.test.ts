@@ -89,7 +89,7 @@ interface Setup {
 /** 운전기 하나와 그 둘레(저장소 · 알람 · 소켓 · 시계). */
 function rig({ room, evict = false, linger = false }: Setup = {}) {
   let now = T0, serial = 0;
-  const box = { stored: room ? JSON.stringify(room.core) : null, alarm: room ? nextWake(room, T0) : null, budget: BUDGET.open as Budget };
+  const box = { stored: room ? JSON.stringify(room.core) : null, alarm: room ? nextWake(room, T0) : null, budget: BUDGET.open as Budget, broken: false };
   /** 쉬지 못하게 켜고 끈 것(차례대로). */
   const ups: boolean[] = [];
   const count = { saves: 0, wipes: 0, wakes: 0, seeds: 0 };
@@ -108,6 +108,7 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
   const port: RoomPort = {
     load: () => (box.stored === null ? null : (JSON.parse(box.stored) as RoomCore)),
     save(core) {
+      if (box.broken) throw new Error('적다가 던졌다');
       count.saves++;
       box.stored = JSON.stringify(core);
       log.push('save');
@@ -549,6 +550,17 @@ describe('AI의 장부', () => {
       r.pass(MIN + SEC);
       r.check();
       expect([r.ups, r.sock(1).code, r.sock(2).code]).toEqual([[true, false], CLOSE.retry, CLOSE.retry]);
+    });
+
+    it('마지막 사람들이 끊기는 것을 다루다 던져도, 다음에 살필 때 끈다(그 뒤로는 아무 사건도 오지 않는다)', () => {
+      const r = lobby([0]);
+      r.box.broken = true;
+      for (const id of [1, 2]) expect(() => r.drop(id)).toThrow();
+      expect(r.ups).toEqual([true]);
+      r.check();
+      expect(r.ups).toEqual([true, false]);
+      r.check();
+      expect(r.ups).toEqual([true, false]);
     });
 
     it('판 도중에 새로 지어져도(배포 · 재시작) 이어진 사람이 있으면 켠다', () => {

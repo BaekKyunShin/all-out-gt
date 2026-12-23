@@ -521,7 +521,7 @@ export class RoomClient {
       this.check();
     } else if (now >= this.deadAt) return this.lose();
     this.ping();
-    this.beatIn(Math.min(this.pace.pingMs, this.deadAt - now));
+    this.beatIn(Math.min(this.pace.pingMs, Math.ceil(this.deadAt - now))); // 브라우저는 소수를 버린다: 두면 기한 바로 앞에서 0ms 타이머가 되풀이된다
   }
 
   private check(): void {

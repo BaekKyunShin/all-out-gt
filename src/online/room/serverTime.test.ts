@@ -235,6 +235,55 @@ describe('잠들었다 깬 노트북', () => {
     }
   });
 
+  describe('깬 뒤 첫 답이 한쪽만 느렸으면', () => {
+    /** 달리다 자고 깨어, 가는 데 there · 오는 데 back이 걸린 답 하나로 맞췄다. */
+    const woken = (there: number, back: number) => {
+      const b = laptop();
+      b.sleep(14_600);
+      void b.off;
+      b.ask(there)(back);
+      return b;
+    };
+
+    it('늦은 시계는 더 나은 답이 오는 대로 바로 맞춘다', () => {
+      const b = woken(20, 1500);
+      expect(b.off).toBe(-740);
+      b.ask(20)(700);
+      expect(b.off).toBe(-340);
+      b.pass(280);
+      b.ask(20)();
+      expect(b.off).toBe(0);
+    });
+
+    it('이른 시계도 바로 맞추되 거꾸로 가지는 않는다: 진짜 시각이 따라올 때까지 서 있는다', () => {
+      const b = woken(1500, 20), ahead = b.time.now();
+      expect(b.off).toBe(740);
+      b.ask(20)();
+      expect(b.time.now()).toBe(ahead);
+      b.pass(690);
+      expect(b.time.now()).toBe(ahead);
+      b.pass(10);
+      expect(b.off).toBe(0);
+      b.pass(1000);
+      expect(b.off).toBe(0);
+    });
+
+    it('못한 답은 여전히 쓰지 않는다', () => {
+      const b = woken(20, 60);
+      b.ask(20)(1500);
+      expect(b.off).toBe(-20);
+    });
+
+    it('다시 묻기가 끝난 뒤(5초)에는 다시 천천히 따라간다', () => {
+      const b = woken(20, 700);
+      b.pass(5000);
+      b.ask(20)();
+      expect(b.off).toBeCloseTo(-340, 6);
+      b.pass(1000);
+      expect(b.off).toBeCloseTo(-335, 6);
+    });
+  });
+
   it('자기 전에 물은 답은 쓰지 않는다: 자는 동안이 왕복에서 빠져 정확한 줄 알게 된다', () => {
     const b = laptop(), before = b.time.now(), answer = b.ask(10);
     b.sleep(14_600);

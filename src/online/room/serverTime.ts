@@ -15,6 +15,12 @@ const SLEW = 0.005;
 const MOVED_MS = 1000;
 /** 벽시계가 내 시계보다 한 번에 이만큼 더 갔으면 잠들었다 깬 것으로 본다. 달리는 동안에는 프레임마다 읽으므로 두 시계의 빠르기가 달라 벌어진 몫은 여기에 닿지 않는다. */
 const SLEPT_MS = 500;
+/**
+ * 깬 뒤 첫 답으로 맞춘 때부터 이만큼은 더 나은 답이 오는 대로 바로 맞춘다: 믿던 표본을 버렸으므로, 첫 답의 한쪽만 느렸으면 0.5초도 넘게 틀린다.
+ * 천천히 따라가면 2분 넘게 남들과 어긋나고, 0.5초 넘게 이르면 AI에 닿은 줄도 방이 받지 않는다(ledger.ts의 EARLY_MS). 자는 동안 조작 없이 달린 직후라 잠깐 서거나 건너뛰는 편이 낫다.
+ * 클라이언트가 깬 뒤 1초 간격으로 다섯 번 묻는 동안이다(client.ts의 ASKS).
+ */
+const SETTLE_MS = 5000;
 
 export class ServerTime {
   /** 달리는 판의 출발 신호(서버 시각, 판이 없으면 null). 이때부터는 바뀐 값을 천천히만 따라간다 — 화면 속 차가 튀지 않게. */
@@ -32,6 +38,8 @@ export class ServerTime {
   private apart = Infinity;
   /** 잠들었다 깬 때(내 시계). 다시 재면 null. */
   private wokeAt: number | null = null;
+  /** 이때(내 시계)까지 물은 답은 바로 따른다. */
+  private settleBy = -Infinity;
 
   /**
    * clock에는 Date.now가 아니라 performance.now를 넣는다: Date.now는 OS가 시각을 맞추거나 사람이 고치면 앞뒤로 튀고,
@@ -71,6 +79,7 @@ export class ServerTime {
       this.shift = server - (sent + at) / 2; // 천천히 따라가지 않는다
       this.best = { shift: this.shift, reach, at };
       this.movedAt = at;
+      this.settleBy = at + SETTLE_MS;
       return;
     }
     this.follow(at); // 여태 지난 시간의 몫을 새 값에 쓰지 않게
@@ -79,7 +88,9 @@ export class ServerTime {
     const worn = best.reach + (at - best.at) * DRIFT;
     // 둘이 함께 맞을 수 없으면 그사이 어느 시계가 옮겨간 것이라 새것이 맞다(1은 방의 시계가 정수 ms인 몫)
     const moved = Math.abs(shift - best.shift) > reach + worn + 1;
-    if (moved || reach <= worn) this.best = { shift, reach, at };
+    if (!moved && reach > worn) return;
+    this.best = { shift, reach, at };
+    if (sent < this.settleBy) this.shift = shift;
   }
 
   /** 내 시계를 읽으며, 그사이 잤는지 본다. */
