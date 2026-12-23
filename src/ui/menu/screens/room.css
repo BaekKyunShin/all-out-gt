@@ -206,9 +206,7 @@
 }
 /* 부르기: 둘뿐인데 상대가 준비 전일 때 「출발」을 누르면 그 줄이 잠깐 밝아진다(흰 판은 포커스 전용이라 옅은 판). */
 .rm-seat {
-  transition:
-    color var(--t-plate) var(--ease),
-    background-color 240ms linear;
+  transition: background-color 240ms linear;
 }
 .rm-seat.is-called {
   background: rgba(var(--paper-rgb), 0.24);

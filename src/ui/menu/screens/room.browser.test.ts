@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CLOSE } from '../../../online/room/protocol';
 import type { RoomView, SeatView } from '../../../online/room/protocol';
+import { worstContrast } from '../../kit/plateTestKit';
 import { CODE, ME, mountRoom, roomOf, seat, type RoomBench } from './roomScreenKit';
 import { press, repeatKey } from './screenTestKit';
 
@@ -315,6 +316,12 @@ describe('누르기', () => {
 });
 
 describe('방향키', () => {
+  it('줄에서 줄로 옮길 때 글자색이 흰 판과 같은 프레임에 바뀐다(흰 판 위의 흰 글자가 되지 않게)', async () => {
+    await enter(mine());
+    row('민수_02').focus();
+    expect(await worstContrast(row('민수_02'), row('달리는거북이'), () => row('달리는거북이').focus())).toBeGreaterThan(7);
+  });
+
   const eight = (): SeatView[] => [me(), TURTLE, ...Array.from({ length: 6 }, (_, k) => seat(20 + k, `손님${k}`, { ready: true }))];
 
   it.each([

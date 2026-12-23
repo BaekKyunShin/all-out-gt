@@ -4,6 +4,7 @@ import './tokens.css';
 import './kit.css';
 import { FocusScope } from './focus';
 import { button, focusable, panel, segmented, swatch } from './parts';
+import { worstContrast } from './plateTestKit';
 
 let root: HTMLDivElement;
 let screen: HTMLDivElement;
@@ -148,6 +149,38 @@ describe('FocusScope — 포커스와 흰 판', () => {
     expect(a.classList.contains('is-focus')).toBe(false);
     expect(root.querySelector('.k-plate')).toBeNull();
   });
+});
+
+// 판은 옮긴 그 프레임에 선다. 글자색이 늦게 따라오면 그동안 흰 판 위의 흰 글자, 어두운 바탕의 먹색 글자라 둘 다 안 읽힌다.
+describe('흰 판과 글자색은 같은 프레임에 바뀐다', () => {
+  const point = (el: Element): void => {
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  };
+  const box = (): HTMLElement => {
+    const el = panel(screen);
+    el.dataset.plateHost = '';
+    return el;
+  };
+  const MADE: [string, () => [HTMLElement, HTMLElement]][] = [
+    ['맨 글자', () => [focusable(screen, 'k-item', '하나', noop), focusable(screen, 'k-item', '둘', noop)]],
+    ['단추', () => [button(screen, '하나', noop), button(screen, '둘', noop)]],
+    ['단추 → 주 행동', () => [button(screen, 'AI 차 추가', noop), button(screen, '출발', noop, 'go')]],
+    ['다른 판으로 옮겨 탈 때', () => [button(screen, '밖', noop), button(box(), '안', noop)]],
+  ];
+  for (const [name, make] of MADE) {
+    it.each([
+      ['방향키', () => void scope.move('down')],
+      ['마우스를 올릴 때', (to: HTMLElement) => point(to)],
+      ['바로 누를 때', (to: HTMLElement) => to.focus()],
+    ])(`${name} · %s`, async (_, act) => {
+      const [from, to] = make();
+      scope.reset(screen, from, null, false);
+      const worst = await worstContrast(from, to, () => act(to));
+      expect(scope.current).toBe(to);
+      expect(worst).toBeGreaterThan(7);
+    });
+  }
 });
 
 describe('FocusScope — 포커스 자리(mark): 다시 그린 화면에서 같은 항목 찾기', () => {
