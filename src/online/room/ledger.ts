@@ -29,6 +29,7 @@ const FRAME_LINES = 4000;
 /** 이보다 늦게 닿은 줄은 받지 않는다(ms): 받으면 남의 화면에서 AI가 그만큼 옛일로 튄다. 시계 차이로 조금 이른 것은 받는다. */
 export const LATE_MS = 3000;
 const EARLY_MS = 500;
+/** 물리의 틱(120Hz, sim/step.ts). 방 서버의 묶음에 물리 파일이 들어가지 않게 값으로 적는다. */
 const TICKS_PER_MS = 0.12;
 /** 한 판의 줄 수 상한: 여덟 명이 5Hz로 제 자리를 20분 알려도(판의 상한) 들어간다. */
 const LINES_MAX = 60_000;

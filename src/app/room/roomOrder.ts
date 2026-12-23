@@ -1,7 +1,7 @@
 import { POSE_TICKS } from '../../online/room/poseCodec';
 import { TIE_MS } from '../../online/room/race';
 import { OVERTAKE } from '../../sim/race/overtake';
-import { SIM_STEP } from '../../sim/step';
+import { SIM_HZ, TICK_MS } from '../../sim/step';
 
 /**
  * 사람끼리의 순위 · 간격 · 추월(설계 3-5). 화면에 그려진 친구는 마지막 소식에서 이어 간 어림이라(LivePoseBuffer), 그림으로 견주면 나란히 달리는 둘이 서로 자기가 앞이라고 볼 때가 있다.
@@ -9,8 +9,7 @@ import { SIM_STEP } from '../../sim/step';
  * 기록이 언제 어떻게 묶여 닿았든 모두의 화면에서 같은 순위가 같은 차례로 바뀐다.
  */
 
-const ticks = (seconds: number): number => Math.round(seconds / SIM_STEP);
-const TICK_MS = SIM_STEP * 1000;
+const ticks = (seconds: number): number => Math.round(seconds * SIM_HZ);
 
 /** 이만큼(m) 넘게 앞서야 순위가 바뀐다(나란히 달릴 때 깜빡이지 않게). 지금 레이스의 추월과 같다. */
 const LEAD = OVERTAKE.hysteresis;

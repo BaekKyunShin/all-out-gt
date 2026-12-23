@@ -1,13 +1,12 @@
 import type { AiEntry } from '../../online/room/aiEntry';
 import { LATE_MS, type AiLog, type LedgerLine as Line } from '../../online/room/ledger';
-import { SIM_STEP } from '../../sim/step';
+import { SIM_HZ } from '../../sim/step';
 import type { AiRewind } from './aiRewind';
 
-const HZ = 1 / SIM_STEP;
 /** 방이 이만큼(틱)까지의 옛 줄을 받아 준다. 답이 오가는 틈까지 지나도 내 줄이 장부에 오르지 않았으면 받지 않은 것이다. */
-const LATE = (LATE_MS / 1000) * HZ, REFUSED = LATE + 1.5 * HZ;
+const LATE = (LATE_MS / 1000) * SIM_HZ, REFUSED = LATE + 1.5 * SIM_HZ;
 /** 다시 이은 뒤 장부가 닿을 틈(틱). */
-const SETTLE = HZ;
+const SETTLE = SIM_HZ;
 
 /** 이 셋이 같은 줄은 판에 하나만 들어간다. */
 const keyOf = ({ tick, runner, ai }: Line): string => `${tick}.${runner}.${ai ?? 's'}`;

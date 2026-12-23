@@ -3,7 +3,7 @@ import { shortName } from '../../data/drivers';
 import { trackById } from '../../data/tracks';
 import type { RoomView } from '../../online/room/protocol';
 import { raceEndsBy, RESULTS_MS } from '../../online/room/state';
-import { SIM_STEP } from '../../sim/step';
+import { TICK_MS } from '../../sim/step';
 import { finishCard, type FinishCard } from '../../ui/hud/roomFinishModel';
 import { resultBoard, type ResultBoard } from '../../ui/hud/roomResultsModel';
 import type { RoomFinisher, RoomFinishState } from '../../ui/hud/types';
@@ -15,7 +15,6 @@ import { roomSetup } from './roomSetup';
 
 /** 친구 방의 결승과 결과(순수): 판(RoomSession)과 방 → 화면 부품이 받는 값, 그리고 지금 무엇을 띄울지. */
 
-const TICK_MS = SIM_STEP * 1000;
 /** 카드를 보이는 시간(ms). 지나면 결과표다 — 혼자 하는 레이스와 같다. */
 const CARD_MS = SHOW.results * 1000;
 /** 들어온 지 이만큼 지나도 방이 내 기록을 받지 못했으면 끊긴 것으로 친다: 연결은 산 것 같은데 보고만 막혀 있다. */

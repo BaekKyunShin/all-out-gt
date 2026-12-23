@@ -10,7 +10,7 @@ import { frameOf } from '../../sim/race/ghostRecorder';
 import { RaceProgress } from '../../sim/race/progress';
 import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
 import { RaceSession, type Entrant } from '../../sim/race/session';
-import { SIM_STEP } from '../../sim/step';
+import { SIM_HZ, SIM_STEP, TICK_MS } from '../../sim/step';
 import type { Track } from '../../sim/track/track';
 import { calibrate } from '../../sim/vehicle/calibrate';
 import { emptyInput, type Assists, type DriverInput } from '../../sim/vehicle/types';
@@ -33,17 +33,15 @@ const LIGHTS_S = 4;
 /** 다 켜진 뒤 꺼지기까지(초). 레이스처럼 판마다 다르되, 방의 시드로 뽑아 모두에게 같다. */
 const HOLD_S = [0.3, 1] as const;
 
-const TICK_MS = SIM_STEP * 1000;
-
 /** 아무도 들어오지 못한 판은 방이 닫는 때(raceCapMs)보다 이만큼(ms) 먼저 멈춘다: 달린 거리가 방에 닿아야 순위가 맞다(방은 마지막 랩 뒤를 모른다). */
 const CAP_LEAD_MS = 1000;
 
 /** 친구의 소식이 이만큼(틱) 없으면 끊긴 것으로 본다. */
-const QUIET = 2 / SIM_STEP;
+const QUIET = 2 * SIM_HZ;
 /** 다시 이어진 뒤 모두의 소식을 기다리는 가장 긴 시간(틱). */
-const REJOIN = 1 / SIM_STEP;
+const REJOIN = SIM_HZ;
 /** 서버가 이만큼(틱) 답이 없으면 끊겼다고 보인다. 그 전에는 답이 오가는 동안 화면이 깜빡인다. */
-const ANSWER = 1 / SIM_STEP;
+const ANSWER = SIM_HZ;
 
 /** AI 판을 되감아 다시 도는 빠르기와, 내가 30초 넘게 자리를 비웠을 때 AI만 따라잡는 빠르기(한 프레임에 도는 틱). */
 const REDO = 240;

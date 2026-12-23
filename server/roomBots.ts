@@ -18,7 +18,7 @@ import { createContact, resolveWalls } from '../src/sim/collision/collision';
 import { frameOf } from '../src/sim/race/ghostRecorder';
 import { RaceProgress } from '../src/sim/race/progress';
 import { roomGrid } from '../src/sim/race/roomGrid';
-import { SIM_STEP } from '../src/sim/step';
+import { SIM_HZ, SIM_STEP, TICK_MS } from '../src/sim/step';
 import { buildTrack, type Track } from '../src/sim/track/track';
 import { calibrate } from '../src/sim/vehicle/calibrate';
 import { emptyInput, FULL_ASSISTS } from '../src/sim/vehicle/types';
@@ -31,7 +31,6 @@ import { Vehicle } from '../src/sim/vehicle/vehicle';
 
 /** 개발 DB에만 만드는 계정이라 비밀번호를 숨기지 않는다(E2E가 쓰고 난 계정을 지울 때도 쓴다). */
 export const PASSWORD = 'dev-only-room-bot';
-const TICK_MS = SIM_STEP * 1000;
 
 // ── 계정 ──
 
@@ -255,7 +254,7 @@ function courseOf(trackId: string): Course {
 }
 
 /** 결승선을 지난 뒤 속도를 줄이며 굴러가는 시간(틱). */
-const COAST_TICKS = 5 / SIM_STEP;
+const COAST_TICKS = 5 * SIM_HZ;
 
 /**
  * 이 판을 AI가 미리 달려 둔다: 게임의 AI 차와 같은 물리와 운전자이고, 남의 차는 보지 않는다(친구 차와는 부딪히지 않는다).

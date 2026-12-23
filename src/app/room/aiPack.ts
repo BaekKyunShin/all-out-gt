@@ -1,17 +1,16 @@
 import { clamp } from '../../core/math';
 import { roundEntry, type AiEntry } from '../../online/room/aiEntry';
-import { SIM_STEP } from '../../sim/step';
+import { SIM_HZ, SIM_STEP } from '../../sim/step';
 import type { Track } from '../../sim/track/track';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import type { PackRivals } from '../carPack';
 import { copyState } from './aiRun';
 import type { AiRewind } from './aiRewind';
 
-const HZ = 1 / SIM_STEP;
 /** 닿은 채 문지르는 동안에는 이만큼(틱, 0.05초)씩 묶어 한 줄로 적는다. */
-const HOLD = 0.05 * HZ;
+const HOLD = 0.05 * SIM_HZ;
 /** 내 자리를 AI에게 알리는 주기(틱, 0.2초)와, 그럴 만한 AI가 있는 곳: 내 뒤(m)부터 바로 앞(m)까지. */
-const SIGHT_EVERY = 0.2 * HZ, BEHIND = 120, BESIDE = 10;
+const SIGHT_EVERY = 0.2 * SIM_HZ, BEHIND = 120, BESIDE = 10;
 /** 되감아 자리가 달라진 AI를 화면에서 새 자리까지 잇는 시간(초). 이보다 멀면(m) 잇지 않고 바로 옮긴다. */
 const EASE = 0.2, FAR = 12;
 /** 내 차가 한 틱에 달린 것보다 이만큼(m) 더 옮겨졌으면 트랙 복귀다. */

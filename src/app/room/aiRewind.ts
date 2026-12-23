@@ -1,22 +1,21 @@
 import type { AiHit, Sight } from '../../online/room/aiEntry';
 import type { LedgerLine as Line } from '../../online/room/ledger';
 import { DMath } from '../../sim/math/detMath';
-import { SIM_STEP } from '../../sim/step';
+import { SIM_HZ, SIM_STEP } from '../../sim/step';
 import { createTrackQuery, type Track } from '../../sim/track/track';
 import type { VehicleParams } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import type { AiRun } from './aiRun';
 
-const HZ = 1 / SIM_STEP;
 /** 사람의 자리는 이만큼(틱, 0.25초) 묵혀서 AI에게 보인다: 대개는 그 안에 모두에게 닿아 되감을 일이 없다. AI는 그동안 그 빠르기로 달렸다고 친다. */
-export const SIGHT_LAG = 0.25 * HZ;
+export const SIGHT_LAG = 0.25 * SIM_HZ;
 /** 다음 자리가 오지 않으면 이만큼(틱, 1초) 더 본 뒤에 없는 것으로 친다. */
-const SIGHT_LIFE = HZ;
+const SIGHT_LIFE = SIM_HZ;
 /** 스냅숏: 요즘(RECENT틱)은 촘촘히, 그 앞은 드문드문 끝까지 둔다(끊겼다 돌아온 사람은 옛 틱부터 다시 돈다). */
-const SAVE = 12, RECENT = 4 * HZ, SPARSE = 5 * HZ;
+const SAVE = 12, RECENT = 4 * SIM_HZ, SPARSE = 5 * SIM_HZ;
 
 /** 이때(틱, 10분)까지 못 들어온 AI는 완주하지 못한 것이다. */
-const NEVER = 600 * HZ;
+const NEVER = 600 * SIM_HZ;
 
 /** 넣는 차례: 틱 · 사람 · AI. 이 셋이 같은 줄은 하나뿐이다 → 어느 PC에 어떤 차례로 닿든 같은 순서로 들어간다. */
 export const lineOrder = (a: Line, b: Line): number => a.tick - b.tick || a.runner - b.runner || (a.ai ?? -1) - (b.ai ?? -1);

@@ -1,5 +1,8 @@
 /** 물리 한 틱(초): 120Hz 고정 스텝. 게임 루프·기록 도전·(온라인 기록판의) 검증이 모두 이 값으로 돈다. */
 export const SIM_STEP = 1 / 120;
+/** 1초에 도는 틱의 수와 한 틱의 길이(ms). */
+export const SIM_HZ = 1 / SIM_STEP;
+export const TICK_MS = SIM_STEP * 1000;
 
 /** 시간 차 표지 간격(m): 달린 거리 이만큼마다 처음 지난 시각을 남겨 같은 거리끼리 비교한다. */
 export const MARK_M = 10;
