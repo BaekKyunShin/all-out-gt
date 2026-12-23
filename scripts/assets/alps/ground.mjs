@@ -5,11 +5,14 @@
 //   view  — 코스와 시네마틱 자리에서 본 화면 한 픽셀의 크기(need4)·화면 몫(share4) → 자세한 원본을 받을 칸(view.json)
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { runnerImport } from 'vite';
+import { crag, reliefOf } from '../../../src/render/track/scenery/alpine/bake/crag.ts';
 import { carve as carveRoad } from '../../../src/render/track/scenery/alpine/bake/carve.ts';
 import { halve, sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
 import { shadowLine, sunlit } from '../../../src/render/track/scenery/alpine/bake/light.ts';
 import { viewshed } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
+import { CACHE, download } from '../lib.mjs';
 import { files, YEARS } from './fetch.mjs';
 import { FAR, NEAR, PIXEL } from './plan.mjs';
 import { loadRaster, mosaicHeight, readTile, saveRaster, sharedRaster, WORK } from './store.mjs';
@@ -48,6 +51,14 @@ export async function heights() {
   saveRaster('h4', halve(h2));
 }
 
+/** 바위 벽 스캔(결 텍스처와 같은 Poly Haven rock_face_03, CC0)의 높낮이. */
+async function rockScan() {
+  const file = await download('https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_face_03/rock_face_03_disp_1k.png', join(CACHE, 'polyhaven', 'tex', 'rock_face_03', 'disp_1k.png'));
+  const { data, info } = await sharp(file).extractChannel(0).toColourspace('grey16').raw({ depth: 'ushort' }).toBuffer({ resolveWithObject: true });
+  const px = new Uint16Array(data.buffer, data.byteOffset, info.width * info.height);
+  return { n: info.width, data: Float32Array.from(px, (v) => v / 65535) };
+}
+
 export async function carve() {
   const h2 = loadRaster('h2');
   // 1m 격자점의 높이 = 0.5m 원본의 둘레 네 칸 평균.
@@ -71,6 +82,7 @@ export async function carve() {
     }
   }
   const c = carveRoad(near, await course());
+  crag(c, reliefOf(await rockScan()));
   saveRaster('near1', c.height);
   saveRaster('cut1', c.cut);
   saveRaster('away1', c.away);

@@ -10,7 +10,7 @@ import { DIR, fetchBase, fetchDetail } from './alps/fetch.mjs';
 import { carve, heights, lit, viewTiles } from './alps/ground.mjs';
 import { grass } from './alps/grass.mjs';
 import { trees } from './alps/trees.mjs';
-import { write, writeMeshes } from './alps/write.mjs';
+import { write, writeGround, writeMeshes } from './alps/write.mjs';
 
 const STAGES = {
   'fetch-base': fetchBase,
@@ -30,6 +30,7 @@ const STAGES = {
   'near-paint': nearPaint,
   write,
   'write-meshes': writeMeshes,
+  'write-ground': writeGround,
   detail,
   trees,
   grass,

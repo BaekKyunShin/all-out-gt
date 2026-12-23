@@ -58,6 +58,18 @@ async function meshes() {
 const META = join(ROOT, 'src', 'data', 'alpsMeta.json');
 
 /** 메시 단계만 바꿨을 때: 그림은 두고 메시와 메타만. */
+function groundImages() {
+  return [['color', { quality: Q.ground, effort: 5 }], ['kind', { quality: 88, smartSubsample: true }], ['lit', { quality: 88, smartSubsample: true }]].map(([name, o]) => {
+    const r = loadRaster(`ground_${name}`);
+    return sharp(Buffer.from(r.data.buffer), { raw: { width: r.w, height: r.h, channels: 3 } }).webp(o).toFile(join(DIR, `ground_${name}.webp`));
+  });
+}
+
+/** 가까운 땅만 다시(메시 + 그림): 산 그림은 그대로 둔다. */
+export async function writeGround() {
+  await Promise.all([writeMeshes(), ...groundImages()]);
+}
+
 export async function writeMeshes() {
   const [far, ground] = await meshes();
   const meta = JSON.parse(readFileSync(META, 'utf8'));
@@ -110,10 +122,7 @@ export async function write() {
   const half = [];
   for (let l = 0; l < layers; l++) half.push(sharp(Buffer.from(sky.data.buffer, l * side * side, side * side), { raw: { width: side, height: side, channels: 1 } }).resize(side / 2, side / 2).extractChannel(0).raw().toBuffer());
   jobs.push(Promise.all(half).then((h) => sharp(Buffer.concat(h), { raw: { width: side / 2, height: (side / 2) * layers, channels: 1 } }).webp({ quality: Q.sky, effort: 5 }).toFile(join(DIR, 'far_sky.webp'))));
-  for (const [name, o] of [['color', { quality: Q.ground, effort: 5 }], ['kind', { quality: 88, smartSubsample: true }], ['lit', { quality: 88, smartSubsample: true }]]) {
-    const r = loadRaster(`ground_${name}`);
-    jobs.push(sharp(Buffer.from(r.data.buffer), { raw: { width: r.w, height: r.h, channels: 3 } }).webp(o).toFile(join(DIR, `ground_${name}.webp`)));
-  }
+  jobs.push(...groundImages());
   const [[far, ground], def, sunAt] = await Promise.all([meshes(), alpineDef(), suns(), ...jobs]);
   const meta = { mark: courseMark(def.layout, def.look), suns: sunAt, far: { side, layers, stack: STACK, meshes: far }, ground: { x0: NEAR.x0, z0: NEAR.z0, size: NEAR.cells, meshes: ground } };
   writeFileSync(META, JSON.stringify(meta) + '\n');
