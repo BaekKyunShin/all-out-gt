@@ -88,11 +88,17 @@ export class Rivals {
     return this.inFlight;
   }
 
-  /** 차종 원본을 받아 둔다(같은 차종은 한 번만). 다 받으면 ready에 올라 그 뒤로는 바로 세울 수 있다. */
-  private template(spec: CarSpec, fit: ModelFit): Promise<CarTemplate> {
+  /**
+   * 차종 원본을 받아 둔다(같은 차종은 한 번만). 다 받으면 ready에 올라 그 뒤로는 바로 세울 수 있다.
+   * wanted = 차례가 왔을 때 아직 쓸 것인가. 아니면 받지 않고 거부한다.
+   */
+  private template(spec: CarSpec, fit: ModelFit, wanted: () => boolean = () => true): Promise<CarTemplate> {
     this.inFlight++;
     return this.loads
-      .run(() => loadCarTemplate(spec, fit))
+      .run(async () => {
+        if (!wanted()) throw new Error('기다리는 동안 치운 차라 받지 않았다');
+        return loadCarTemplate(spec, fit);
+      })
       .then((t) => {
         this.ready.set(`${spec.id}|${fit.url}`, t);
         return t;
@@ -139,10 +145,10 @@ export class Rivals {
     if (fit) {
       void swap.request(view, this.scene, {
         load: () =>
-          this.template(spec, fit).then(
+          this.template(spec, fit, () => swap.busy).then(
             (t) => createAiCar(t, spec, paint),
             (e: unknown) => {
-              console.warn(`실사 모델을 못 불러와 기본 차로 달립니다: ${spec.id}`, e);
+              if (swap.busy) console.warn(`실사 모델을 못 불러와 기본 차로 달립니다: ${spec.id}`, e);
               throw e;
             },
           ),

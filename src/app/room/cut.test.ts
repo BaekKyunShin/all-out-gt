@@ -26,6 +26,16 @@ describe('장면을 어둡게 한 사이에 바꾸기', () => {
     expect(Math.max(...steps)).toBeLessThan(0.4);
   });
 
+  it('바로 어둡게(sudden): 서서히 어두워지지 않고 다음 장면부터 다 어둡다. 밝아지는 것은 같다', () => {
+    const c = new Cut(), at: number[] = [];
+    c.run(() => at.push(c.level), null, true);
+    c.update(1 / 60);
+    expect([at, c.level]).toEqual([[1], 1]);
+    const seen = run(c, 1);
+    expect(seen[0]).toBeGreaterThan(0.9);
+    expect(seen.at(-1)).toBe(0);
+  });
+
   it('어두워지는 사이에 더 온 것은 함께 바꾸고, 밝아지는 중이면 다시 어두워진다', () => {
     const c = new Cut(), order: string[] = [];
     c.run(() => order.push('a'));

@@ -22,14 +22,14 @@ const texturesOf = (root: Object3D): Set<Texture> => {
 describe('대기실에 세울 차 받기', () => {
   it('셰이더와 텍스처를 모두 올린 뒤에 준다. 텍스처는 한 프레임에 하나씩', async () => {
     renderer = new WebGLRenderer();
-    const compiled: Object3D[] = [], up = vi.spyOn(renderer, 'initTexture'), at: number[] = [];
+    const warmed: unknown[] = [], up = vi.spyOn(renderer, 'initTexture'), at: number[] = [];
     up.mockImplementation(() => void at.push(frame));
     let frame = 0, on = true;
     const tick = (): void => { frame++; if (on) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
-    const car = await sceneCar(renderer, (root) => { compiled.push(root); return Promise.resolve(); })(spec, 0x2366c4);
+    const car = await sceneCar(renderer, (model) => { warmed.push(model); return Promise.resolve(); })(spec, 0x2366c4);
     on = false;
-    expect(compiled).toEqual([car.root]);
+    expect(warmed).toEqual([car]);
     const textures = texturesOf(car.root);
     expect(textures.size).toBeGreaterThan(3);
     expect(new Set(up.mock.calls.map(([t]) => t))).toEqual(textures);

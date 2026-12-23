@@ -9,6 +9,7 @@ import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../s
 import { bootScreen } from '../ui/bootScreen';
 import { GUEST_RACE_NOTE } from '../ui/copy';
 import { Menu } from '../ui/menu/Menu';
+import { inLobby } from '../ui/menu/roomPlace';
 import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
@@ -323,6 +324,8 @@ export class App {
     // 순서가 바뀌면 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 기록 도전 안내 카드 닫기·다시 시작으로 샌다(App.browser.slow.test.ts).
     this.game = new Game(canvas, uiRoot, launch);
     this.game.onLoading = (on, pct) => this.room.setLoading(on, pct);
+    // 대기실의 장면은 메뉴보다 먼저 듣는다: 방이 끝나면 메뉴가 곧바로 옮긴 화면의 구도를 부르는데, 그때는 이미 방이 없어야 한다.
+    this.room.subscribe((view) => this.game.setLobby(view && inLobby(view) ? view.room : null, view?.you ?? 0));
     this.writer = new DeferredWriter(() => this.game.racing);
     this.writer.listen(document, window);
     this.records = new AccountRecords(storage, this.account, this.writer, window);
@@ -458,7 +461,7 @@ export class App {
       presence: (at) => this.game.setPresence(at),
     }, this.fullscreen);
     // 전체 화면을 끈 Esc는 레이스 포기의 첫 번째가 아니다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다).
-    this.fullscreen.addEventListener('browserexit', () => this.game.quitAsk.cancel());
+    this.fullscreen.addEventListener('browserexit', () => this.game.forgetEsc());
     this.game.onRoomQuit = () => this.leaveRoomRace();
     this.room.subscribe((view) => {
       const race = this.game.room;

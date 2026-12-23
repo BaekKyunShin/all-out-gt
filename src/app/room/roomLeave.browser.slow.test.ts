@@ -140,6 +140,13 @@ describe('달리는 동안', { timeout: 120_000 }, () => {
     esc();
     await play(1000);
     expect(asking(), '뒤따라 온 Esc').toBeUndefined();
+    fullscreen(true);
+    await play(1000);
+    esc();
+    fullscreen(false);
+    await play(FRAME);
+    expect(asking(), '그 화면을 그리기 전에 먼저 온 Esc').toBeUndefined();
+    await play(1000);
     delete (document as { fullscreenElement?: unknown }).fullscreenElement;
     esc();
     await play(FRAME);

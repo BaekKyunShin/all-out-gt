@@ -1,4 +1,5 @@
 import type { Mesh, Object3D, Texture, WebGLRenderer } from 'three';
+import type { CarModel } from '../../render/car/buildCar';
 import { modelFitFor } from '../../render/car/carModels';
 import { createAiCar, loadCarTemplate } from '../../render/car/modelCar';
 import type { RoomCarsDeps } from './roomCars';
@@ -25,15 +26,15 @@ function texturesOf(root: Object3D): Set<Texture> {
 
 /**
  * 대기실에 세울 차 한 대를 받는다: 원본(레이스의 친구 차와 같은 것을 나눠 쓴다) → 셰이더 → 텍스처를 한 프레임에 하나씩. 끼울 때 화면이 멈추지 않게
- * 다 올린 뒤에 준다. 못 받으면 거부한다. near = 텍스처까지 쓰는 가까운 버전(그리는 시간은 같고 그래픽 메모리를 더 쓴다 — 낮은 품질이면 false).
+ * 다 올린 뒤에 준다. 못 받으면 거부한다. warm = 셰이더를 미리 짓기(Game의 다른 차와 같은 길 — 반사맵까지 입힌 채로). near = 텍스처까지 쓰는 가까운 버전(그리는 시간은 같고 그래픽 메모리를 더 쓴다 — 낮은 품질이면 false).
  */
-export function sceneCar(renderer: WebGLRenderer, compile: (root: Object3D) => Promise<void>, { near = true, devModel = false } = {}): RoomCarsDeps['load'] {
+export function sceneCar(renderer: WebGLRenderer, warm: (model: CarModel) => Promise<void>, { near = true, devModel = false } = {}): RoomCarsDeps['load'] {
   return async (spec, paint) => {
     const fit = modelFitFor(spec, devModel);
     if (!fit) throw new Error(`실사 모델이 없는 차: ${spec.id}`);
     const car = createAiCar(await loadCarTemplate(spec, fit), spec, paint);
     car.setNear(near);
-    await compile(car.root);
+    await warm(car);
     for (const t of texturesOf(car.root)) {
       await nextFrame();
       renderer.initTexture(t);

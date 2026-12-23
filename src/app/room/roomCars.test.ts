@@ -1,6 +1,7 @@
 import { Group, Texture } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { carById } from '../../data/cars';
+import { STOCK_PAINTS } from '../../data/stockPaints';
 import { TRACKS } from '../../data/tracks';
 import type { RoomView, SeatView } from '../../online/room/protocol';
 import type { CarModel } from '../../render/car/buildCar';
@@ -536,6 +537,27 @@ describe('대기실에 선 친구들의 차', () => {
     s.setRoom(room(people(3)));
     await serve(s, 0.2);
     expect(s.made.at(-1)!.env).toEqual([b, 0.8]);
+  });
+
+  it('내 차에 비칠 차: 서 있는 친구와 AI의 자리 · 크기 · 색. 닫으면 없다', async () => {
+    const { cars, run, asked } = stage(1);
+    cars.setRoom(room([seat(1), seat(2, { carId: 'mazda-rx7', paint: 0x336699 }), seat(3, { carId: 'bmw-m4-csl' })]), 1);
+    cars.open();
+    await run(0.2);
+    await asked[0]!.ok();
+    await run(0.2);
+    const seen = [...cars.reflected];
+    expect(seen).toHaveLength(1);
+    const { dims } = carById('mazda-rx7')!;
+    expect([seen[0]!.length, seen[0]!.width, seen[0]!.color.getHex()]).toEqual([dims.length, dims.width, 0x336699]);
+    expect(seen[0]!.matrixWorld).toBe(cars.cars.find((c) => c.spot.id === 2)!.model!.root.matrixWorld);
+    await run(1);
+    await asked[1]!.ok();
+    await run(6);
+    expect(cars.reflected[1]!.color.getHex(), '기본 색').toBe(STOCK_PAINTS['bmw-m4-csl']);
+    cars.close();
+    await run(1);
+    expect(cars.reflected).toEqual([]);
   });
 
   it('busy: 받거나 어두워지거나 굴러오는 동안 참이고, 모두 서면 거짓이다', async () => {

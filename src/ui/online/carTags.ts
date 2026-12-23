@@ -2,8 +2,8 @@ import './aiChip.css';
 import './carTags.css';
 import { clamp } from '../../core/math';
 import { h } from '../kit/dom';
-import { check, crown } from '../menu/screens/roomSeats';
 import { layoutTags, tagged, type TagRoom, type TagSlot } from './carTagLayout';
+import { check, crown } from './roomMarks';
 
 /** 이름표를 달 차. 화면 자리는 0~1(왼쪽 위가 0). */
 export interface TagCar {
@@ -53,7 +53,8 @@ export class CarTags {
   private opacity = '';
 
   constructor(parent: HTMLElement) {
-    this.root = h('div', 'car-tags', parent);
+    this.root = h('div', 'car-tags');
+    parent.prepend(this.root); // 메뉴 아래: 가림막과 글이 그 위에 온다
     this.root.setAttribute('aria-hidden', 'true');
     // 크기는 레이아웃이 끝난 뒤에 받는다: 프레임마다 재면 그때마다 레이아웃을 다시 하게 된다
     this.sizes = new ResizeObserver((entries) => {

@@ -4,13 +4,14 @@ import { isSelectCode } from '../../kit/focusNav';
 import { button, focusable } from '../../kit/parts';
 import { promptsKey, type Prompt } from '../../kit/promptBar';
 import { deskOf } from '../../online/roomDesk';
+import { check } from '../../online/roomMarks';
 import { inviteLink, LOBBY_TEXT, type GoButton, type LobbyFocus, type LobbyView } from '../../online/roomModel';
 import type { LobbyAct } from '../../online/roomPress';
 import type { ScreenRender } from '../types';
 import { painter } from './common';
 import { chatBox } from './roomChatBox';
 import { askQuality } from './roomQuality';
-import { check, seatList, show } from './roomSeats';
+import { seatList, show } from './roomSeats';
 
 /**
  * 친구 방 대기실(설계 2-2, 모습과 문구는 사용자가 확정한 시안 lab/room.html): 설 방이 있을 때만 열린다(roomPlace).

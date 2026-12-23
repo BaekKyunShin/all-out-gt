@@ -19,7 +19,7 @@ import { trackById, TRACKS } from '../data/tracks';
 import type { TrackDef } from '../data/tracks/types';
 import { KeyboardInput } from '../input/keyboard';
 import { DEFAULT_STEERING } from '../input/steeringFilter';
-import type { RaceView } from '../online/room/protocol';
+import type { RaceView, RoomView } from '../online/room/protocol';
 import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
 import { finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
@@ -50,6 +50,7 @@ import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, nearMissNitro, nearMissPoints } from '../sim/race/nearMiss';
 import { OvertakeTracker, overtakeNitro, overtakePoints, type OvertakeEvent } from '../sim/race/overtake';
 import { createGhostPose, type GhostPlayback } from '../sim/race/ghostPlayback';
+import type { GridSlot } from '../sim/race/roomGrid';
 import { RaceSession, gridSlots } from '../sim/race/session';
 import { SKILL_LABEL, SkillChain, chainNitro, type SkillKind } from '../sim/race/skillChain';
 import { SlipstreamScore } from '../sim/race/slipstreamScore';
@@ -69,6 +70,7 @@ import type { HoldNoteKind } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
+import { CarTags } from '../ui/online/carTags';
 import { SceneVeil } from '../ui/sceneVeil';
 import { settleWithin } from './settleWithin';
 import { CarPack } from './carPack';
@@ -86,7 +88,7 @@ import { FixedStepper } from './fixedStep';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, type RivalEntry } from './lineup';
-import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFocus, stageFor, stageRivalsAfter, stageToWorld, type StageFocus, type StageRoom } from './menuStage';
+import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, type StageFocus, type StageRoom } from './menuStage';
 import type { Presence } from './pageGuard';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
@@ -98,8 +100,10 @@ import { HiddenBeat } from './room/hiddenBeat';
 import { QuitAsk } from './room/quitAsk';
 import { RoomHud } from './room/roomHud';
 import { RoomRivals } from './room/roomRivals';
+import { RoomScene } from './room/roomScene';
 import { RoomSession, type RoomSessionDeps } from './room/roomSession';
 import { ROOM_SHOW, roomSetup } from './room/roomSetup';
+import { sceneCar } from './room/sceneCar';
 import { ShiftKick } from './shiftKick';
 import { TrackPreview } from './trackPreview';
 import { SHOW, Showtime, hintLayout, showOptionsFor, type ShowEvent, type ShowOptions } from './showtime';
@@ -291,6 +295,8 @@ export class Game {
   /** 첫 화면 열기(메뉴로 시작할 때만): 플레이어 차의 실사 모델·하늘 사진이 자리 잡을 때까지 장면을 가렸다가 밝힌다. */
   private reveal?: FirstReveal;
   private veil?: SceneVeil;
+  /** 그 가림막의 세기(1 = 다 가림). 열고 나면 0. */
+  private veiled = 0;
   /** 첫 화면이 밝아지기 시작할 때 한 번(App: 품질을 낮추고 다시 열었을 때 바로 출발). */
   onRevealBegin?: () => void;
   /** 출발 전 품질 안내용 메뉴 성능 재기(화면 주기를 잰 뒤 samplePeriod가 만든다). */
@@ -387,6 +393,11 @@ export class Game {
   private roomHud?: RoomHud;
   /** 방 친구들의 반투명한 차. 대기실에서 방이 바뀔 때마다 prepare로 받아 두면 판이 시작될 때 그대로 달린다(못 받은 차는 직접 만든 차체로). */
   readonly roomRivals: RoomRivals;
+  /** 친구 방의 메뉴 배경(출발 자리에 선 모두의 차 — setLobby). 처음 방에 들어갈 때 만든다: 혼자 하는 사람의 메뉴에는 아무것도 더하지 않는다. */
+  private lobby?: RoomScene;
+  private lobbyVeil?: SceneVeil;
+  /** 움직임 줄이기 설정. */
+  private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** 친구 차를 받는 줄. 판이 도는 동안 붙잡아 둔다. AI 차는 달리는 중에도 받아야 하므로 문(Rivals.loads)을 같이 쓰지 않는다. */
   private readonly roomLoads = new LoadLine(PLAYER_CAR_FIRST_MS);
   /** 친구 방의 판을 그만둔다(Esc 두 번 · 30초 넘게 밀림). App이 방에 알리고 대기실로 옮긴다. */
@@ -559,9 +570,11 @@ export class Game {
     this.beginShow(true);
 
     // 움직임 줄이기 설정: 메뉴 카메라가 화면 전환 때 미끄러지지 않고, 머무는 동안에도 멈춰 있는다.
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-    this.stage.setReducedMotion(still.matches);
-    still.addEventListener('change', (e) => this.stage.setReducedMotion(e.matches));
+    this.stage.setReducedMotion(this.still.matches);
+    this.still.addEventListener('change', (e) => {
+      this.stage.setReducedMotion(e.matches);
+      this.lobby?.cars.setReducedMotion(e.matches);
+    });
 
     this.timer.connect(document);
     window.addEventListener('resize', () => this.resize());
@@ -606,6 +619,7 @@ export class Game {
     if (this.rivals) this.rivals.setTrack(this.track, this.line);
     else this.rivals = new Rivals(this.scene, this.track, this.line, lodPolicy(this.quality.level), (m) => this.warm(m));
     this.startLine = startLineOf(this.track, def.startS);
+    this.lobby?.cars.setPlace({ track: this.track, startS: def.startS });
     if (def.scenery) {
       this.gantryLights = buildGantryLights(gantryFrame(this.track, def.startS));
       this.scene.add(this.gantryLights.group);
@@ -643,7 +657,7 @@ export class Game {
     if (!def || def === this.def) return;
     this.switchTrack(def);
     if (this.mode === 'menu') {
-      this.startRace(MENU_RIVALS, this.rivals.list.length === MENU_RIVALS ? this.rivals.lineup : undefined);
+      this.menuGrid(this.rivals.list.length === MENU_RIVALS ? this.rivals.lineup : undefined);
       this.setStage(true);
     } else {
       this.startRace();
@@ -685,6 +699,7 @@ export class Game {
     this.slipFx.apply(this.conditions);
     this.ghost?.apply(this.conditions);
     this.roomRivals.apply(this.conditions);
+    this.lobby?.apply(this.conditions);
     if (announce) this.flash(`${TIME_LABEL[this.time]} · ${WEATHER_LABEL[this.weather]}`);
   }
 
@@ -1610,6 +1625,12 @@ export class Game {
     return false;
   }
 
+  /** 브라우저가 Esc로 전체 화면을 껐다: 그 Esc는 레이스 포기가 아니다. 이미 묻던 것도, 아직 읽지 않은 누름도 버린다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다). */
+  forgetEsc(): void {
+    this.quitAsk.cancel();
+    this.keyboard.clearPresses();
+  }
+
   /** 설정의 주행 보조 단계를 적용한다(레이스를 시작·다시 시작할 때마다 이 값으로 돌아간다). */
   setAssistLevel(level: AssistLevel): void {
     this.assist.set(level);
@@ -1630,12 +1651,68 @@ export class Game {
     this.preview.cancel();
     this.gridRefresh.cancel();
     // 직전 레이스가 어디서 끝났든(상대가 몇 대였든) 가득 찬 출발 그리드로 되돌린다.
-    if (fromRoom || this.session.phase !== 'countdown' || this.rivals.list.length !== MENU_RIVALS) this.startRace(MENU_RIVALS);
+    if (fromRoom || this.session.phase !== 'countdown' || this.rivals.list.length !== MENU_RIVALS) this.menuGrid();
     this.setStage(true);
     // 레이스 설정에서 넘겨 볼 다른 시간대·날씨의 하늘 사진을 미리 받아 둔다(쉬는 프레임마다 조금씩 올린다, menuFrame).
     if (this.quality.level !== 'low') this.env.prewarmSkies();
     // 덜 모은 메뉴 성능 표본은 이어 모으되, 레이스에서 막 돌아온 꼬리는 빼도록 warmup부터.
     this.perf?.probe.interrupt();
+  }
+
+  /**
+   * 메뉴 배경의 그리드를 세운다: 혼자 하는 메뉴는 가득 찬 그리드(lineup, 기본은 지금 차에 맞춘 상대들), 친구 방이면 내 차만 —
+   * 친구들의 차는 대기실의 장면이 세우고, 내 차도 그 자리로 옮긴다.
+   */
+  private menuGrid(lineup?: readonly RivalEntry[]): void {
+    if (!this.lobby?.joined) return this.startRace(MENU_RIVALS, lineup);
+    this.startRace(0, []);
+    this.lobby.resit();
+  }
+
+  /**
+   * 친구 방이 바뀔 때마다(나갔거나 끝났으면 null). me = 내 선수 번호. 대기실의 장면과, 판이 시작되면 달릴 친구들의 차를 방에 맞춘다.
+   * 장면은 메뉴가 대기실을 열 때(setMenuStage) 보인다.
+   */
+  setLobby(room: RoomView | null, me: number): void {
+    if (!room && !this.lobby?.joined) return;
+    this.lobby ??= this.buildLobby();
+    this.lobby.setRoom(room, me, () => {
+      // 달리던 판에서 나왔으면 showMenu가 세우고, 대기실을 보기 전에 나왔으면 혼자 하는 그리드가 아직 그대로 있다
+      if (this.mode !== 'menu' || this.rivals.list.length > 0) return;
+      this.menuGrid();
+      this.setStage(true);
+    });
+    void this.roomRivals.prepare(room ? room.seats.filter((s) => s.id !== me) : []);
+  }
+
+  private buildLobby(): RoomScene {
+    const load = sceneCar(this.renderer, (model) => this.warm(model), { near: this.quality.level !== 'low', devModel: this.devModel });
+    const lobby = new RoomScene({
+      stage: this.stage,
+      sit: (slot) => this.sitInRoom(slot),
+      tags: new CarTags(this.uiRoot),
+      ready: () => !this.preview.pending && !this.trackPreview.waiting,
+      // 내 차가 먼저다. 달릴 때의 친구 차(roomRivals)와 같은 원본을 나눠 쓰되 그 줄에는 서지 않는다 — 그 차들을 다 받은 뒤에야 첫 친구가 보인다
+      load: (spec, paint) => this.rivals.loads.run(() => load(spec, paint)),
+      spare: (spec, paint) => buildCar(spec, paint ?? undefined),
+    });
+    this.lobbyVeil = new SceneVeil(this.renderer.domElement);
+    this.lobbyVeil.set(0);
+    lobby.cars.setPlace({ track: this.track, startS: this.def.startS });
+    lobby.cars.setReducedMotion(this.still.matches);
+    lobby.apply(this.conditions);
+    this.scene.add(lobby.cars.root);
+    void this.precompile(lobby.cars.root);
+    return lobby;
+  }
+
+  /** 내 차를 방의 자리에 세운다(대기실의 장면이 가장 어두울 때 부른다). 혼자 하는 그리드가 남아 있으면 치운다. */
+  private sitInRoom(slot: GridSlot): void {
+    if (this.rivals.list.length > 0) this.startRace(0, []);
+    this.vehicle.placeAt(this.track, slot.s, slot.lateral);
+    this.savePrev();
+    this.faceOpenSide();
+    this.carView.update(this.vehicle, this.prev, 1);
   }
 
   /** 차고 미리보기: 고른 차·색으로 바꿔 보여 준다(메뉴 상태 유지, 구도는 그대로). */
@@ -1650,8 +1727,8 @@ export class Game {
     const held = this.spawnCar(CARS[i]!, true);
     // 상대 그리드는 서 있는 그대로 두고(화면 모델을 다시 쓴다) 플레이어 차만 제자리에 세운다.
     // 차를 넘길 때마다 일곱 대를 새로 만들지 않고, 고르기가 멈춘 뒤 한 번만 그 차에 맞춘다(menuFrame → refreshGrid).
-    this.startRace(MENU_RIVALS, this.rivals.lineup);
-    if (!sameCar) this.gridRefresh.push(i);
+    this.menuGrid(this.rivals.lineup);
+    if (!sameCar && !this.lobby?.joined) this.gridRefresh.push(i);
     if (!held) this.setStage(false);
   }
 
@@ -1663,7 +1740,7 @@ export class Game {
     const car = this.carIndex;
     const lineup = rivalLineup(CARS[car]!, MENU_RIVALS, this.raceSeed);
     // 받는 사이 다른 차를 골랐거나 메뉴를 떠났으면 그만둔다(그쪽에서 그리드를 다시 세운다).
-    const wanted = (): boolean => this.mode === 'menu' && car === this.carIndex && !this.gridRefresh.pending;
+    const wanted = (): boolean => this.mode === 'menu' && car === this.carIndex && !this.gridRefresh.pending && !this.lobby?.joined;
     const ready = await this.rivals.prepare(lineup, this.devModel, () => new Promise((next) => setTimeout(() => next(wanted()), TEMPLATE_GAP_MS)));
     if (ready && wanted()) this.startRace(MENU_RIVALS, lineup);
   }
@@ -1679,15 +1756,20 @@ export class Game {
    * snap이면 전환 없이 지금 화면의 구도에서 시작한다(메뉴에 막 들어왔을 때).
    */
   private setStage(snap: boolean): void {
-    const v = this.vehicle;
-    const t = this.track;
-    const i = ((Math.round(v.q.s / t.spacing) % t.count) + t.count) % t.count;
-    this.stageRoom = openSide(v.q.lateral, t.wallLeft[i]!, t.wallRight[i]!);
-    this.stage.setRoom(this.stageRoom);
+    this.faceOpenSide();
     this.stage.setCar(stageCar(CARS[this.carIndex]!), snap);
     if (!snap) return;
     this.stage.snap();
     this.stageFresh = true;
+  }
+
+  /** 메뉴 카메라가 설 쪽: 지금 내 차의 자리에서 벽까지 더 먼 쪽. */
+  private faceOpenSide(): void {
+    const { q } = this.vehicle;
+    const t = this.track;
+    const i = ((Math.round(q.s / t.spacing) % t.count) + t.count) % t.count;
+    this.stageRoom = openSide(q.lateral, t.wallLeft[i]!, t.wallRight[i]!);
+    this.stage.setRoom(this.stageRoom);
   }
 
   /**
@@ -1701,6 +1783,8 @@ export class Game {
     this.stageRivals = stageRivalsAfter(screen, this.stageRivals);
     // 차고에 들어올 때 타던 차는 보관함에서 밀려나지 않게 한다: 여러 대를 둘러보다 되돌아가도 바로 나온다.
     if (screen === 'garage') this.carModels.pin(this.carKey());
+    // 친구 방에 있으면 대기실의 장면이 맡는다(어두워진 사이에 차와 구도를 함께 바꾼다)
+    if (this.lobby?.show(screen, this.reveal?.covered)) return;
     const shot = stageFor(screen);
     if (shot) this.stage.setScreen(shot, this.stageFresh);
   }
@@ -1783,15 +1867,15 @@ export class Game {
   private updateReveal(dt: number): void {
     const r = this.reveal;
     if (!r) return;
-    // 마지막 차 모델 요청이 끝났다(실사 모델을 끼웠거나, 못 받아 직접 만든 차로 정해졌다).
-    if (!this.carSwap.busy) r.mark('car');
+    // 마지막 차 모델 요청이 끝났다(실사 모델을 끼웠거나, 못 받아 직접 만든 차로 정해졌다). 트랙을 바꾸는 중이면(초대 링크로 온 방의 트랙) 그것까지 기다린다.
+    if (!this.carSwap.busy && !this.trackPreview.busy) r.mark('car');
     if (this.env.skySettled) r.mark('sky');
     const f = r.update(dt);
     if (f.began) {
       if (this.mode === 'menu') this.stage.arrive();
       this.onRevealBegin?.();
     }
-    this.veil?.set(f.veil);
+    this.veil?.set((this.veiled = f.veil));
     if (!r.done) return;
     this.veil?.remove();
     this.veil = undefined;
@@ -1827,7 +1911,8 @@ export class Game {
       if (race) this.applyRace(race);
       else this.setTrack(tp.swap);
     }
-    this.curtain.set(tp.opacity);
+    // 첫 화면이 열리기 전이면 장면은 이미 가려져 있다. 가림막까지 내리면 그 위의 로딩 사진이 어두워졌다 다시 밝아진다
+    this.curtain.set(this.reveal?.pending ? 0 : tp.opacity);
     this.tellLoading();
   }
 
@@ -1895,6 +1980,9 @@ export class Game {
   private leaveMenu(): void {
     this.mode = 'race';
     this.paused = false;
+    this.lobby?.leaveNow();
+    this.lobbyVeil?.set(0);
+    this.carView.drl = 1;
     // 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 안내 카드 닫기·다시 시작으로 새지 않게 쌓인 눌림을 지운다.
     // KeyboardInput의 keydown 리스너가 Menu 것보다 먼저 등록돼 있어야 한다(App.ts: 키 기록 → 메뉴 처리 → 여기서 지움).
     this.keyboard.clearPresses();
@@ -1961,8 +2049,12 @@ export class Game {
     if (this.gridRefresh.update(dt) !== undefined) void this.refreshGrid();
     // 차를 먼저 제자리에 놓는다: 방금 바꾼 모델은 아직 원점에 있어, 그 위치로 구도를 잡으면 한 프레임 엉뚱한 곳을 비춘다.
     const lights = this.conditions.headlights ? 1 : 0;
-    this.carView.headlights = lights;
+    const { lobby } = this;
+    const mine = { model: this.carView.model, spec: CARS[this.carIndex]! };
+    this.carView.headlights = lobby?.myLight ?? lights;
+    this.carView.drl = lobby?.myLight ?? 1;
     this.carView.update(this.vehicle, this.prev, 1);
+    lobby?.frame(dt, mine);
     const root = this.carView.model.root;
     const cam = this.camera;
     const car = this.showCar;
@@ -1974,7 +2066,7 @@ export class Game {
     const p = stageToWorld(pose, this.stage.stageCar, car, this.camPose);
     this.stageFresh = false;
     // 얕은 피사계 심도: 차 전체는 또렷하게, 그 뒤 배경(벽·간판·관중)만 부드럽게. 레이스로 넘어가면 끈다(leaveMenu).
-    const focus = stageFocus(pose, this.stage.stageCar, this.stageFocus);
+    const focus = this.stage.focus(this.stageFocus);
     this.pipeline.setFocus(focus.start, focus.range, focus.strength);
     // 미리 디코드해 둔 하늘 사진을 프레임마다 띠 하나씩 올린다(화면 전환·미리보기 적용 중에는 쉰다).
     const idle = !this.stage.moving && !this.preview.pending;
@@ -1993,6 +2085,11 @@ export class Game {
     cam.updateMatrixWorld();
     this.rivals.updateViews(1, lights, cam.position);
     this.hideStageRivals(car);
+    if (lobby) {
+      this.stageProbeCars.push(...lobby.cars.reflected);
+      lobby.label(cam, this.viewport.w, this.viewport.h, mine, this.veiled);
+      this.lobbyVeil!.set(lobby.shade);
+    }
     this.env.update(dt, root.position, cam);
     this.lampLights.update(root.position.x, root.position.z, this.conditions.streetLights);
     this.precipitation.update(dt, cam, root.position.y, root.position.x, root.position.z);
@@ -2050,6 +2147,7 @@ export class Game {
       !this.preview.pending &&
       !this.trackPreview.busy &&
       !this.gridRefresh.pending &&
+      !this.lobby?.cars.busy &&
       document.visibilityState === 'visible'
     );
   }
@@ -2108,6 +2206,7 @@ export class Game {
     const k = this.scene.environmentIntensity;
     this.carView.model.setEnvironment(map, k);
     for (const r of this.rivals.list) r.view.model.setEnvironment(map, k);
+    this.lobby?.setEnvironment(map, k);
   }
 
   /** 본 렌더 뒤: 반사 프로브 면 갱신(다음 프레임 차 반사에 쓰인다). 그리기 수는 이번 프레임 통계에 잡힌다. */

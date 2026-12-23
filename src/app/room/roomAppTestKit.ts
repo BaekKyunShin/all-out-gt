@@ -94,7 +94,7 @@ function roomServer(): RoomServer {
 
 const ticketOf = ({ id, nickname }: typeof ME, use: 'create' | 'join') => ({ code: CODE, url: ROOM_URL, ticket: JSON.stringify({ id, nick: nickname, use }) });
 
-export const inside = (a: App) => a.game as unknown as { pipeline: { render(): void }; reveal?: unknown; frame(time: number): void };
+export const inside = (a: App) => a.game as unknown as { pipeline: { render(): void }; reveal?: unknown; timer: { update(time: number): void }; frame(time: number): void };
 
 /**
  * 로그인하고 「내 기록」까지 받아 둔 게임. 부른 /api를 asked에 적는다.
@@ -140,6 +140,7 @@ export const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsyn
 /** 방을 만들고 친구가 들어와 준비했다. 여기서부터 시계는 가짜다(vi.useRealTimers · vi.unstubAllGlobals로 되돌린다). */
 export async function meet(app: App): Promise<{ server: RoomServer; friend: RoomClient }> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
+  inside(app).timer.update(performance.now()); // 가짜 시계는 0부터 간다: 게임이 시간을 거꾸로 세지 않게
   const server = roomServer(), RealSocket = WebSocket;
   vi.stubGlobal('WebSocket', function (url: string, protocols?: string) {
     return url.startsWith(ROOM_URL) ? server.open(url) : new RealSocket(url, protocols);

@@ -1,10 +1,12 @@
-import { Group, Matrix4, Vector3, type Texture } from 'three';
+import { Color, Group, Matrix4, Vector3, type Texture } from 'three';
 import { smoothstep } from '../../core/math';
+import { STOCK_PAINTS } from '../../data/stockPaints';
 import type { Conditions } from '../../data/conditions';
 import type { RoomView } from '../../online/room/protocol';
 import type { CarModel } from '../../render/car/buildCar';
 import { headlampOf } from '../../render/car/headlamps';
 import type { AiCarModel } from '../../render/car/modelCar';
+import type { ProbeCar } from '../../render/env/reflectionProbe';
 import { CarLamps } from '../../render/fx/carLamps';
 import { UnderShade } from '../../render/fx/underShade';
 import { calmLamps, paintGridBoxes } from '../../render/track/roadStage';
@@ -64,6 +66,7 @@ class Stand {
   /** 그 모델의 차 · 칠한 색 · 받은 모델인지(직접 만든 차체면 거짓). 차를 바꾸면 새 차를 받을 때까지 자리(spot)의 차와 다르다. */
   wears: CarSpec | undefined;
   paint: number | null = null;
+  readonly tint = new Color();
   real = false;
   /** 장면에 있다. */
   shown = false;
@@ -155,6 +158,16 @@ export class RoomCars {
     return this.order;
   }
 
+  /** 내 차에 비칠 차들(반사 프로브의 대역 상자). */
+  get reflected(): ProbeCar[] {
+    if (!this.opened) return [];
+    return this.order.flatMap(({ shown, model, wears, paint, tint }) => {
+      if (!shown || !model || !wears) return [];
+      const { length, width } = wears.dims;
+      return { matrixWorld: model.root.matrixWorld, length, width, color: tint.setHex(paint ?? STOCK_PAINTS[wears.id] ?? 0xffffff) };
+    });
+  }
+
   /** 처음부터 흐른 시간(초). changedAt과 견준다. */
   get now(): number {
     return this.clock;
@@ -192,15 +205,18 @@ export class RoomCars {
     else this.commit();
   }
 
-  /** 대기실이 보인다: 어두워진 사이에 장면을 바꾼다(then = 구도도 그때). 친구들의 차를 조금 기다렸다 밝아진다. */
-  open(then?: () => void): void {
+  /**
+   * 대기실이 보인다: 어두워진 사이에 장면을 바꾼다(then = 구도도 그때). 배경이 방의 것이 되고(ready) 친구들의 차가 오기를 조금 기다렸다 밝아진다.
+   * sudden = 이미 다른 장면으로 끊겼다(판에서 돌아온 길): 처음부터 어둡게.
+   */
+  open(then?: () => void, ready: () => boolean = () => true, sudden = false): void {
     this.cut.run(() => {
       this.reveal(true);
       this.commit();
       for (const s of this.order) s.expected = true;
       this.recast();
       then?.();
-    }, { until: () => this.order.every((s) => s.spot.mine || s.spot.away || s.shown || s.tries > 0), atMost: OPEN_WAIT });
+    }, { until: () => ready() && this.order.every((s) => s.spot.mine || s.spot.away || s.shown || s.tries > 0), atMost: OPEN_WAIT }, sudden);
   }
 
   /** 다른 화면으로 간다(차고 · 메인). 어두워진 사이에 친구들의 차를 치우고 바로 밝아진다(여는 중이었으면 그 기다림도 그친다). 받는 일은 이어 간다. */

@@ -34,8 +34,10 @@ export class Cut {
     return this.jobs.length > 0 || this.shade > 0;
   }
 
-  run(job: () => void, wait: Wait | null = null): void {
+  /** sudden = 서서히 어두워지지 않고 다음 장면부터 다 어둡다(이미 이어지지 않는 장면으로 바뀌었을 때). */
+  run(job: () => void, wait: Wait | null = null, sudden = false): void {
     this.jobs.push(job);
+    if (sudden) this.shade = 1;
     if (wait) this.wait = wait;
   }
 

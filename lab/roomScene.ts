@@ -1,18 +1,9 @@
 import '../src/main';
-import type { Object3D, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { openSide, type MenuStage } from '../src/app/menuStage';
-import { RoomScene } from '../src/app/room/roomScene';
-import { sceneCar } from '../src/app/room/sceneCar';
+import type { MenuStage } from '../src/app/menuStage';
+import type { RoomScene } from '../src/app/room/roomScene';
 import { CARS } from '../src/data/cars';
-import type { Conditions, TimeOfDay, Weather } from '../src/data/conditions';
+import type { TimeOfDay, Weather } from '../src/data/conditions';
 import type { RoomView, SeatView } from '../src/online/room/protocol';
-import { buildCar } from '../src/render/car/buildCar';
-import type { CarView } from '../src/render/car/carView';
-import type { GridSlot } from '../src/sim/race/roomGrid';
-import type { Track } from '../src/sim/track/track';
-import type { Vehicle } from '../src/sim/vehicle/vehicle';
-import { SceneVeil } from '../src/ui/sceneVeil';
-import { CarTags } from '../src/ui/online/carTags';
 import { EVERYONE } from './roomRacers';
 
 /**
@@ -22,29 +13,15 @@ import { EVERYONE } from './roomRacers';
  * 스크립트는 window.__room: set({...}) · ui(상태) · settled()(차가 모두 서고 움직임이 멎었나) · scene · game.
  */
 interface GameLike {
-  scene: Scene;
-  camera: PerspectiveCamera;
-  renderer: WebGLRenderer;
   stage: MenuStage;
-  track: Track;
-  def: { startS: number };
-  conditions: Conditions;
-  vehicle: Vehicle;
-  carView: CarView;
   mode: string;
   reveal?: unknown;
-  stageRivals: boolean;
-  stageRoom: ReturnType<typeof openSide>;
-  probe: { ready: boolean; texture: never };
-  pipeline: { render(dt: number): void; setFocus(start: number, range: number, strength: number): void };
-  menuFrame(dt: number, draw?: boolean): void;
-  savePrev(): void;
-  startRace(...a: unknown[]): void;
+  lobby?: RoomScene;
   setTrack(id: string): void;
   setConditions(t: TimeOfDay, w: Weather): void;
   setMenuStage(screen: string): void;
   previewCar(id: string, paint?: number): void;
-  precompile(root: Object3D): Promise<void>;
+  setLobby(room: RoomView | null, me: number): void;
 }
 interface Setup {
   people: number;
@@ -84,44 +61,9 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 async function start(): Promise<void> {
   const of = window as unknown as { __apexGame?: GameLike; __room?: unknown };
   while (!of.__apexGame || of.__apexGame.mode !== 'menu' || of.__apexGame.reveal) await wait(100);
-  const g = of.__apexGame, canvas = g.renderer.domElement;
-  document.querySelector<HTMLElement>('#ui-root')!.style.display = 'none';
-  const veil = new SceneVeil(canvas), tags = new CarTags(document.querySelector('#app')!);
-  const sit = (slot: GridSlot): void => {
-    g.vehicle.placeAt(g.track, slot.s, slot.lateral);
-    g.savePrev();
-    const i = Math.round(slot.s / g.track.spacing) % g.track.count;
-    g.stageRoom = openSide(slot.lateral, g.track.wallLeft[i]!, g.track.wallRight[i]!);
-    g.stage.setRoom(g.stageRoom);
-    g.carView.update(g.vehicle, { x: g.vehicle.x, y: g.vehicle.y, z: g.vehicle.z, yaw: g.vehicle.yaw }, 1);
-  };
-  const scene = new RoomScene({ stage: g.stage, sit, tags, load: sceneCar(g.renderer, (root) => g.precompile(root)), spare: (spec, paint) => buildCar(spec, paint ?? undefined) });
-  g.scene.add(scene.cars.root);
+  const g = of.__apexGame;
+  document.querySelector<HTMLElement>('.mn')!.style.display = 'none'; // 이름표는 #ui-root 안에 있다
   const spec = (): (typeof CARS)[number] => CARS.find((c) => c.id === (setup.swap[setup.me] ?? EVERYONE[setup.me]!.carId))!;
-  const mine = () => ({ model: g.carView.model, spec: spec() });
-
-  const frame = g.menuFrame.bind(g), render = g.pipeline.render.bind(g.pipeline);
-  g.menuFrame = (dt, draw) => {
-    g.stageRivals = false;
-    scene.frame(dt, mine());
-    frame(dt, draw);
-  };
-  g.pipeline.render = (dt) => {
-    g.stageRivals = false;
-    const f = g.stage.focus();
-    g.pipeline.setFocus(f.start, f.range, f.strength);
-    g.carView.model.setLights({ headlights: scene.cars.myLight, brake: 0, reverse: 0, drl: scene.cars.myLight });
-    scene.setEnvironment(g.probe.ready ? g.probe.texture : null, g.scene.environmentIntensity);
-    scene.label(g.camera, innerWidth, innerHeight, mine());
-    veil.set(scene.shade);
-    render(dt);
-  };
-  // 차를 바꾸거나 그리드를 새로 고치면 게임이 내 차를 혼자 하는 그리드에 다시 세운다
-  const race = g.startRace.bind(g);
-  g.startRace = (...a) => {
-    race(...a);
-    scene.resit();
-  };
   let applied = '';
   const set = (more: Partial<Setup> = {}): void => {
     Object.assign(setup, more);
@@ -130,16 +72,15 @@ async function start(): Promise<void> {
       if (applied.split('|')[0] !== setup.course) g.setTrack(setup.course);
       applied = look;
       g.setConditions(setup.time, setup.sky);
-      scene.apply(g.conditions);
-      scene.cars.setPlace({ track: g.track, startS: g.def.startS });
     }
     g.previewCar(spec().id, EVERYONE[setup.me]!.paint);
-    scene.setRoom(roomOf(setup), setup.me + 1);
-    scene.show(setup.screen);
+    g.setLobby(roomOf(setup), setup.me + 1);
+    g.setMenuStage(setup.screen);
   };
-  const settled = (): boolean => scene.shade === 0 && !scene.cars.busy && !g.stage.moving && scene.cars.cars.every((c) => c.spot.mine || c.shown);
-  of.__room = { set, settled, scene, game: g, setup, ui: overlay };
   set();
+  const scene = g.lobby!;
+  const settled = (): boolean => scene.shade === 0 && !scene.cars.busy && !g.stage.moving && (!scene.cars.root.visible || scene.cars.cars.every((c) => c.spot.mine || c.shown));
+  of.__room = { set, settled, scene, game: g, setup, ui: overlay };
   if (params.has('ui')) overlay(params.get('ui')!);
   if (params.get('bar') !== '0') bar(set);
 }
