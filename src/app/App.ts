@@ -296,6 +296,8 @@ export class App {
   private readonly raceDoor = new RaceDoor();
   /** 방의 판에서 나가느라 어두워지는 중이다. */
   private leaving = false;
+  /** 새 판에 들어서는 중(어두워지는 사이). */
+  private entering = false;
   /** 채팅을 치던 중에 출발했을 때 이어 치는 글을 막는다. */
   private readonly strayKeys = new StrayKeys();
   /** 「내 기록」 맞추기를 잇는다(처음 부를 때 한 번 — recordSyncStarter). */
@@ -496,7 +498,7 @@ export class App {
     race?.stop();
     this.game.leaveRoom(() => {
       this.leaving = false;
-      if (this.game.room !== race) return; // 그사이 다음 판으로 나갔다
+      if (this.entering || this.game.room !== race) return; // 그사이 다음 판으로 나갔다: 메뉴를 거치지 않는다
       this.game.showMenu();
       this.writer.flush();
       this.menu.show('room');
@@ -509,7 +511,11 @@ export class App {
     if (!client || !race) return;
     if (isTyping({ target: document.activeElement })) this.strayKeys.arm(performance.now());
     this.menu.hide({ fade: true });
-    this.game.enterRoom(race, client, () => this.checkRoomRace()); // 어두워지는 사이에 방이 끝났을 수 있다
+    this.entering = true;
+    this.game.enterRoom(race, client, () => {
+      this.entering = false;
+      this.checkRoomRace(); // 어두워지는 사이에 방이 끝났을 수 있다
+    });
   }
 
   /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */

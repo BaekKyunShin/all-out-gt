@@ -13,8 +13,8 @@ export type ShowEvent = 'introEnd' | 'go' | 'finish' | 'results';
 export interface ShowOptions {
   /** 출발 전 시네마틱(시험·자동 주행에서는 끈다). */
   intro: boolean;
-  /** 결승 슬로모션·회전 카메라(끄면 결승 프레임에 바로 결과표). */
-  finish: boolean;
+  /** 결승 슬로모션·회전 카메라(끄면 결승 프레임에 바로 결과표). live = 회전 카메라만, 시간은 그대로(친구 방). */
+  finish: boolean | 'live';
 }
 
 /** 연출을 켤지: 주소의 cine 값이 우선, 없으면 자동 주행·배속 시험에서만 끈다. */
@@ -102,7 +102,7 @@ export interface HintState {
   manual?: boolean | null;
   /** 조용한 판(기록 도전에서 그 페이지 첫 판 뒤): 저절로는 띄우지 않는다. */
   quiet?: boolean;
-  /** 친구 방: 카운트다운에도 아래 자리에 둔다. */
+  /** 친구 방: 카운트다운에도 아래 자리에 두고, 내 판이 끝나면 걷는다. */
   room?: boolean;
 }
 
@@ -112,6 +112,7 @@ export interface HintState {
  * 조용한 판은 저절로 띄우지 않는다. H로 직접 켜고 끈 값이 우선(켜 두면 카운트다운에는 크게, 달리는 중에는 아래).
  */
 export function hintLayout(s: HintState): HintLayout {
+  if (s.room && (s.phase === 'finish' || s.phase === 'results')) return 'off';
   const on = s.manual ?? (!s.quiet && (s.phase === 'grid' || (s.phase === 'race' && s.sinceGo < SHOW.hintAfterGo)));
   if (!on) return 'off';
   return s.phase === 'grid' && !s.room ? 'big' : 'normal';
@@ -168,9 +169,10 @@ export class Showtime {
 
   /**
    * 매 프레임(dt = 실제 초, race = 세션 단계). 이번 프레임에 일어난 일을 돌려준다(돌려준 배열은 다음 호출 때 다시 쓴다).
-   * sinceGo = 출발 신호부터 흐른 초(친구 방): 창을 떠나 있어도 레이스는 가므로, 돌아온 사람에게 지나간 GO 연출을 하지 않는다.
+   * 친구 방은 창을 떠나 있어도 레이스가 가므로 방 시계를 준다 — 돌아온 사람에게 지나간 연출을 하지 않는다:
+   * sinceGo = 출발 신호부터 흐른 초, sinceEnd = 내 판이 끝난 때부터 흐른 초.
    */
-  update(dt: number, race: RacePhase, sinceGo?: number): readonly ShowEvent[] {
+  update(dt: number, race: RacePhase, sinceGo?: number, sinceEnd?: number): readonly ShowEvent[] {
     const ev = this.events;
     ev.length = 0;
     this.t += dt;
@@ -206,6 +208,7 @@ export class Showtime {
         break;
     }
     if (sinceGo !== undefined && this.phase === 'race') this.t = sinceGo;
+    if (sinceEnd !== undefined && (this.phase === 'finish' || this.phase === 'results')) this.finishT = sinceEnd;
     return ev;
   }
 
@@ -235,7 +238,7 @@ export class Showtime {
 
   /** 물리·세션 시간 배수(결승 슬로모션). */
   get simScale(): number {
-    if (!this.opts.finish || (this.phase !== 'finish' && this.phase !== 'results')) return 1;
+    if (this.opts.finish !== true || (this.phase !== 'finish' && this.phase !== 'results')) return 1;
     return slowMotion(this.finishT);
   }
 

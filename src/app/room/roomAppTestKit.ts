@@ -11,6 +11,7 @@ import { ROOM_BUILD } from '../../online/room/version';
 import type { MyRecordsAnswer } from '../../online/types';
 import { App } from '../App';
 import { parseLaunchParams } from '../launchParams';
+import type { RoomSession } from './roomSession';
 
 /** 진짜 App을 진짜 방 규칙(RoomHost)에 잇는 시험 도구(시험 파일만 가져다 쓴다). 가짜는 인터넷과 시계뿐이다. */
 
@@ -136,8 +137,15 @@ export function closeGame(app: App): void {
 /** 가짜 시계로 ms를 보낸다. */
 export const pass = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
 
-/** 방을 만들고 친구가 들어와 준비했다. 여기서부터 시계는 가짜다(vi.useRealTimers · vi.unstubAllGlobals로 되돌린다). */
-export async function meet(app: App): Promise<{ server: RoomServer; friend: RoomClient }> {
+/** 내 차가 지금 결승선을 지난다(끝까지 달리지 않고). */
+export function cross(room: RoomSession): void {
+  const lap = { lapsDone: 1, lastLapMs: room.nowMs, bestLapMs: room.nowMs, distance: room.finishM };
+  room.race.finishPlayer(room.nowMs);
+  (room as unknown as { lapDone(p: typeof lap): void }).lapDone(lap);
+}
+
+/** 방을 만들고 친구들이 들어와 준비했다. 여기서부터 시계는 가짜다(vi.useRealTimers · vi.unstubAllGlobals로 되돌린다). */
+export async function meet(app: App, { who = [FRIEND], ai = true }: { who?: readonly (typeof ME)[]; ai?: boolean } = {}): Promise<{ server: RoomServer; friend: RoomClient; friends: RoomClient[] }> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
   inside(app).timer.update(performance.now()); // 가짜 시계는 0부터 간다: 게임이 시간을 거꾸로 세지 않게
   const server = roomServer(), RealSocket = WebSocket;
@@ -150,19 +158,19 @@ export async function meet(app: App): Promise<{ server: RoomServer; friend: Room
   await pass(3000);
   const config = { ...app.room.view()!.room!.config, trackId: 'coast', laps: 1, weather: 'clear' };
   const car = CARS.find((c) => c.carClass === 'S')!;
-  const friend = new RoomClient({
+  const friends = who.map((one) => new RoomClient({
     want: { code: CODE }, build: ROOM_BUILD, car: { carId: car.id, paint: null, carClass: car.carClass }, config,
-    enter: () => Promise.resolve({ ok: true, value: ticketOf(FRIEND, 'join') }),
+    enter: () => Promise.resolve({ ok: true, value: ticketOf(one, 'join') }),
     open: server.open, now: () => performance.now(), random: () => 0.5,
     later(fn, ms) {
       const timer = setTimeout(fn, ms);
       return () => clearTimeout(timer);
     },
-  });
+  }));
   app.room.send({ t: 'config', config });
-  app.room.send({ t: 'ai', add: true });
+  if (ai) app.room.send({ t: 'ai', add: true });
   await pass(8000);
-  friend.send({ t: 'ready', on: true });
+  for (const friend of friends) friend.send({ t: 'ready', on: true });
   await pass(1000);
-  return { server, friend };
+  return { server, friend: friends[0]!, friends };
 }

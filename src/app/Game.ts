@@ -23,6 +23,7 @@ import type { RaceView, RoomView } from '../online/room/protocol';
 import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
 import { finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
+import { keepInside } from '../render/camera/wallClear';
 import { buildCar, type CarModel } from '../render/car/buildCar';
 import { fetchGhostModel, GhostCar, ghostShaders, loadGhostModel } from '../render/car/ghostCar';
 import { lodPolicy } from '../render/car/carLod';
@@ -101,6 +102,7 @@ import { Cut } from './room/cut';
 import { HiddenBeat } from './room/hiddenBeat';
 import { QuitAsk } from './room/quitAsk';
 import { turnsIn } from './room/raceStart';
+import { roomFinish, type RoomFinish } from './room/roomFinish';
 import { RoomHud } from './room/roomHud';
 import { RoomRivals } from './room/roomRivals';
 import { RoomScene } from './room/roomScene';
@@ -396,6 +398,8 @@ export class Game {
   private kind: RaceKind | 'room' = 'race';
   /** 친구 방의 판(종류가 room일 때만 있다). 내 차 · AI · 순위 · 방에 알리기는 이것이 하고, 여기서는 그리고 소리 낸다. */
   private roomRun?: RoomSession;
+  /** 그 판의 결승 · 결과에서 지금 띄울 것. 방이 그 판을 떠난 뒤로는 마지막 것을 둔다(화면이 어두워지는 동안 결과표가 남는다). */
+  private roomEnd: RoomFinish | undefined;
   /** 그 판의 순위표 · 이름표 · 미니맵 값(roomRun과 함께 생기고 사라진다). */
   private roomHud?: RoomHud;
   /** 방 친구들의 반투명한 차. 대기실에서 방이 바뀔 때마다 prepare로 받아 두면 판이 시작될 때 그대로 달린다(못 받은 차는 직접 만든 차체로). */
@@ -1188,6 +1192,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       // 글을 쓰는 칸(결과 화면에서 연 계정 카드 등)의 h는 글자다.
       if (e.code !== 'KeyH' || e.repeat || isTyping(e) || this.mode !== 'race' || this.show.phase === 'intro' || this.turning) return;
+      if (this.roomRun && !this.racing) return; // 결승 뒤에는 안내가 없다: 보이지 않는 채 다음 판의 것을 바꾸지 않는다
       this.hintManual = !this.hint.visible;
     });
   }
@@ -1243,13 +1248,24 @@ export class Game {
   private onFinishLine(): void {
     this.cooldown = true;
     if (this.show.camera !== 'finish') return;
-    this.finishFlash = 0.16;
+    const { roomRun: room } = this;
+    if (!room || (room.status === 'finished' && this.show.finishT <= LATE_GO)) this.finishFlash = 0.16;
     this.hud.setCinema(true);
+    if (room) return; // 자막은 방이 아는 기록으로 쓴다(drawRoomEnd)
     const me = this.session.entrants[0]!;
     const pos = this.session.positionOf('player');
     const best = me.progress.bestLapMs;
     this.cinema.showFinish(pos, this.session.entrants.length, formatLapTime(me.finishedAtMs), best === undefined ? undefined : formatLapTime(best));
     if (pos <= 3) this.cinema.celebrate(pos);
+  }
+
+  /** 친구 방: 종료 시계 → 내 판이 끝난 순간의 자막 → 들어오는 대로 채워지는 결과표. */
+  private drawRoomEnd(): void {
+    const { hud, cinema, roomEnd: end } = this;
+    hud.setFinishClock(end?.clock);
+    if (end?.card) cinema.showRoomFinish(end.card);
+    else if (end?.board) cinema.hideFinish();
+    hud.setRoomResults(end?.board);
   }
 
   /**
@@ -1344,7 +1360,8 @@ export class Game {
     this.kind = kind;
     if (this.roomRun) {
       this.roomRun.dispose();
-      this.roomRun = this.roomHud = undefined;
+      this.roomRun = this.roomHud = this.roomEnd = undefined;
+      this.hud.setFinishClock(undefined);
       this.roomLoads.release();
       this.roomRivals.stop();
       this.quitAsk.cancel();
@@ -1393,6 +1410,7 @@ export class Game {
       p = introPose(this.show.t, this.startLine, car, this.cameraPose(this.chasePose), this.camPose, this.def.introAerial);
     } else {
       p = finishPose(this.show.finishT, car, this.camPose);
+      keepInside(p.position, this.track, this.vehicle.q.index); // 친구 방에서 시간이 다 되면 길이 좁은 데서도 선다
     }
     this.placeCamera(p);
   }
@@ -2498,8 +2516,9 @@ export class Game {
       pair: onPair,
       drift: (e) => this.hud.driftEvent(e),
     }, late);
-    if (run?.lost) {
-      this.onRoomQuit?.();
+    const end = room && (this.roomEnd = roomFinish(room) ?? this.roomEnd);
+    if (run?.lost || end?.over || (end?.canLeave && this.keyboard.wasPressed('confirm'))) {
+      this.onRoomQuit?.(); // 화면이 어두워진 뒤에 떠난다. 그동안 다시 불러도 한 번이다
       if (this.roomRun !== room) return;
     }
     // 창을 떠나 있다 돌아온 첫 화면인가: 그사이를 방금 한꺼번에 따라잡았거나, 가린 동안 이미 이어 왔다.
@@ -2675,7 +2694,8 @@ export class Game {
       this.updateJuice(run ? (run.steps + unseen) * STEP : dt);
     }
     // 연출 단계(시네마틱 끝·GO·결승·결과표)와 출발 신호등(3D 갠트리 + 작은 HUD 알약).
-    for (const ev of this.show.update(real, this.racing ? session.phase : 'finished', room && room.ticks * STEP)) this.onShowEvent(ev);
+    const endedMs = room?.endedMs;
+    for (const ev of this.show.update(real, this.racing ? session.phase : 'finished', room && room.ticks * STEP, endedMs === undefined ? undefined : (room!.nowMs - endedMs) / 1000)) this.onShowEvent(ev);
     // 관중 흥분도: 시네마틱·신호등 대기에 술렁이고(박수·일부 기립), 결승에 일어나 환호한다.
     CROWD_HYPE.value = stepCrowdHype(CROWD_HYPE.value, crowdHypeTarget(this.show.phase, session.lightsOn), real);
     const counting = this.racing && session.phase === 'countdown' && this.show.phase === 'grid' && !held;
@@ -2760,6 +2780,7 @@ export class Game {
       shown: this.cameraMode !== 'hood' && !this.turning,
     });
     this.hud.update(st, this.markers, real, friends);
+    if (room) this.drawRoomEnd();
     // 앞지른 친구(통과하는 차라 부스트 · 스킬 보너스는 없다). hud.update 뒤에 부른다: 같은 프레임에 추월당했으면 그것이 먼저 뜬 알림을 끈다.
     if (room && !back) for (const i of room.order.passed) this.hud.overtake(room.runners[i]!.nick, false);
     this.debug.setExtra(`s ${v.q.s.toFixed(0)}m  lat ${v.q.lateral.toFixed(1)}  slip ${(v.bodySlipAngle * 57.3).toFixed(0)}°  ${this.time}/${this.weather}`);
