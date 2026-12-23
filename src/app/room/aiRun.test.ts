@@ -5,8 +5,8 @@ import { RaceSession } from '../../sim/race/session';
 import { SIM_STEP } from '../../sim/step';
 import { FULL_ASSISTS } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
-import { CarPack } from '../carPack';
-import { resolveWalls, createContact } from '../../sim/collision/collision';
+import { CarPack, stepAi } from '../carPack';
+import { createContact } from '../../sim/collision/collision';
 import type { AiRun } from './aiRun';
 import { aiField } from './aiTestKit';
 
@@ -22,13 +22,7 @@ describe('AiRun — 모두에게 같은 AI', () => {
     for (let t = 0; t < 2400; t++) {
       run.tick();
       pack.tick(true, { ...field[0]!.input, throttle: 0, brake: 0, steer: 0 }, { track, gripScale: 1, assists: FULL_ASSISTS }, {
-        step: (dt, all, gripScale, dragScale) => {
-          for (const { vehicle, ai, input } of field) {
-            ai.update(dt, all, input);
-            vehicle.step(dt, input, { track, gripScale, assists: FULL_ASSISTS, dragScale: dragScale(vehicle) });
-            resolveWalls(vehicle, track, contact);
-          }
-        },
+        step: (all, gripScale) => stepAi(field, all, track, gripScale, contact),
       }, () => {});
     }
     expect(state(run)).toBe(state(solo.run));

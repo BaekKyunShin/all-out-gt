@@ -1,13 +1,12 @@
 import type { AiHit } from '../../online/room/aiEntry';
 import type { AiDriver } from '../../sim/ai/driver';
-import { createContact, resolveCarPair, resolveWalls } from '../../sim/collision/collision';
+import { createContact, resolveCarPair } from '../../sim/collision/collision';
 import { RaceProgress } from '../../sim/race/progress';
-import { slipstreamFactor } from '../../sim/race/slipstream';
 import { SIM_STEP } from '../../sim/step';
 import type { Track } from '../../sim/track/track';
-import { emptyInput, FULL_ASSISTS, type DriverInput } from '../../sim/vehicle/types';
+import { emptyInput, type DriverInput } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
-import { SLIP_DRAG } from '../carPack';
+import { stepAi } from '../carPack';
 
 /** AI 한 대: 차와 운전자(Rivals가 세운 그대로). */
 export interface AiCar {
@@ -51,16 +50,12 @@ export class AiRun {
     });
   }
 
-  /** 한 틱. 차례는 혼자 하는 레이스(Rivals.step → CarPack)와 같다. people = AI가 보고 비킬 사람의 차(부딪히지는 않는다 — 부딪힌 것은 push로 온다). */
+  /** 한 틱. 혼자 하는 레이스(CarPack)처럼 AI를 다 움직인 뒤에 충돌을 푼다. people = AI가 보고 비킬 사람의 차(부딪히지는 않는다 — 부딪힌 것은 push로 온다). */
   tick(people: readonly Vehicle[] = NOBODY): void {
-    const { field, cars, all, track, gripScale, contact } = this;
+    const { cars, all, contact } = this;
     all.length = 0;
     all.push(...cars, ...people);
-    for (const { vehicle, ai, input } of field) {
-      ai.update(SIM_STEP, all, input);
-      vehicle.step(SIM_STEP, input, { track, gripScale, assists: FULL_ASSISTS, dragScale: 1 - SLIP_DRAG * slipstreamFactor(vehicle, all) });
-      resolveWalls(vehicle, track, contact);
-    }
+    stepAi(this.field, all, this.track, this.gripScale, contact);
     for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) resolveCarPair(cars[a]!, cars[b]!, contact);
     this.progress.forEach((p, i) => {
       p.update(cars[i]!.q.s, SIM_STEP);

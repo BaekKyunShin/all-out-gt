@@ -8,11 +8,12 @@ import { modelFitFor } from '../render/car/carModels';
 import { CarView, type Pose } from '../render/car/carView';
 import { AiDriver, rivalPace } from '../sim/ai/driver';
 import type { RacingLine } from '../sim/ai/racingLine';
-import { createContact, resolveWalls } from '../sim/collision/collision';
+import { createContact } from '../sim/collision/collision';
 import type { Track } from '../sim/track/track';
 import { calibrate } from '../sim/vehicle/calibrate';
-import { FULL_ASSISTS, emptyInput, type CarSpec, type DriverInput } from '../sim/vehicle/types';
+import { emptyInput, type CarSpec, type DriverInput } from '../sim/vehicle/types';
 import { Vehicle } from '../sim/vehicle/vehicle';
+import { stepAi } from './carPack';
 import { LoadGate, ModelSwap, reusePlan } from './carSwap';
 import type { RivalEntry, Team } from './lineup';
 
@@ -189,13 +190,9 @@ export class Rivals {
     }
   }
 
-  /** 물리 한 스텝: AI 입력 → 차 → 벽. dragScale은 차마다(슬립스트림). */
-  step(dt: number, all: readonly Vehicle[], gripScale: number, dragScale: (v: Vehicle) => number): void {
-    for (const r of this.list) {
-      r.ai.update(dt, all, r.input);
-      r.vehicle.step(dt, r.input, { track: this.track, gripScale, assists: FULL_ASSISTS, dragScale: dragScale(r.vehicle) });
-      resolveWalls(r.vehicle, this.track, this.contact);
-    }
+  /** 물리 한 틱(CarPack이 부른다). */
+  step(all: readonly Vehicle[], gripScale: number): void {
+    stepAi(this.list, all, this.track, gripScale, this.contact);
   }
 
   /** camera를 주면 거리 단계(가까운 몇 대만 원본 텍스처)도 고른다. */

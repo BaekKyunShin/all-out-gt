@@ -1,21 +1,38 @@
+import type { AiDriver } from '../sim/ai/driver';
 import { createContact, resolveCarPair, resolveWalls, type Contact } from '../sim/collision/collision';
 import { NearMissDetector, type NearMissEvent } from '../sim/race/nearMiss';
 import { slipstreamFactor, slipstreamFrom } from '../sim/race/slipstream';
 import { SIM_STEP } from '../sim/step';
-import type { DriverInput } from '../sim/vehicle/types';
+import type { Track } from '../sim/track/track';
+import { FULL_ASSISTS, type DriverInput } from '../sim/vehicle/types';
 import type { Vehicle, VehicleEnv } from '../sim/vehicle/vehicle';
 
-/** AI 차들을 한 틱 모는 쪽(Rivals). */
+/** AI 차들을 한 틱 움직이는 쪽: 혼자 하는 레이스는 Rivals, 친구 방은 AiPack. all = 이 묶음의 차 모두. */
 export interface PackRivals {
-  step(dt: number, all: readonly Vehicle[], gripScale: number, dragScale: (v: Vehicle) => number): void;
+  step(all: readonly Vehicle[], gripScale: number): void;
   /** 이 둘(cars의 번호)이 서로 부딪히는가. 없으면 모두 부딪힌다. */
   touches?(a: number, b: number): boolean;
 }
 
 /** 슬립스트림이 가장 셀 때 줄어드는 공기저항. */
-export const SLIP_DRAG = 0.3;
+const SLIP_DRAG = 0.3;
 /** 슬립스트림이 가장 셀 때 1초에 차는 부스트. */
 const SLIP_NITRO = 0.04;
+
+/**
+ * AI 차들의 한 틱: 한 대씩 운전 → 물리 → 벽. 뒤차는 앞에서 움직인 차의 새 자리를 본다.
+ * 혼자 하는 레이스(Rivals)와 친구 방의 판(AiRun)이 같은 이 코드를 돈다. all = AI가 보고, 그 뒤에 붙으면 공기저항이 주는 차 모두.
+ */
+export function stepAi(
+  field: readonly { readonly vehicle: Vehicle; readonly ai: Pick<AiDriver, 'update'>; readonly input: DriverInput }[],
+  all: readonly Vehicle[], track: Track, gripScale: number, contact: Contact,
+): void {
+  for (const { vehicle, ai, input } of field) {
+    ai.update(SIM_STEP, all, input);
+    vehicle.step(SIM_STEP, input, { track, gripScale, assists: FULL_ASSISTS, dragScale: 1 - SLIP_DRAG * slipstreamFactor(vehicle, all) });
+    resolveWalls(vehicle, track, contact);
+  }
+}
 
 /**
  * 서로 부딪히는 차 묶음(내 차 + AI)의 한 틱: 슬립스트림 → 물리 → 차끼리 충돌 → 벽 → 스침 판정.
@@ -63,7 +80,7 @@ export class CarPack {
       const slip = this.findLead(me);
       me.step(SIM_STEP, input, { ...env, dragScale: 1 - SLIP_DRAG * slip });
       me.nitro = Math.min(1, me.nitro + slip * SIM_STEP * SLIP_NITRO);
-      ai.step(SIM_STEP, cars, env.gripScale, (v) => 1 - SLIP_DRAG * slipstreamFactor(v, cars));
+      ai.step(cars, env.gripScale);
     }
     hits.fill(0);
     for (let a = 0; a < cars.length; a++)

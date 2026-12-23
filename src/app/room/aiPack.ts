@@ -85,7 +85,7 @@ export class AiPack implements PackRivals {
   }
 
   /** CarPack이 내 차를 한 틱 움직인 뒤에 부른다. */
-  step(_dt: number, all: readonly Vehicle[]): void {
+  step(all: readonly Vehicle[]): void {
     this.advance(all[0]);
   }
 

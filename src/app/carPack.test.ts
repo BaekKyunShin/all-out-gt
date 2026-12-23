@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROVING_GROUND } from '../data/tracks/proving';
 import { CARS } from '../data/cars';
-import type { Contact } from '../sim/collision/collision';
+import { createContact, type Contact } from '../sim/collision/collision';
 import { NearMissDetector } from '../sim/race/nearMiss';
 import { SIM_STEP } from '../sim/step';
 import { buildTrack } from '../sim/track/track';
 import { calibrate } from '../sim/vehicle/calibrate';
 import { FULL_ASSISTS, emptyInput } from '../sim/vehicle/types';
 import { Vehicle } from '../sim/vehicle/vehicle';
-import { CarPack, type PackRivals } from './carPack';
+import { CarPack, stepAi, type PackRivals } from './carPack';
 
 const track = buildTrack(PROVING_GROUND.layout);
 const env = { track, gripScale: 1, assists: FULL_ASSISTS };
@@ -22,20 +22,16 @@ function car(s: number, lateral: number, speed: number): Vehicle {
   return v;
 }
 
-/** 상대 차: 저마다 제 속도 그대로 굴러간다. 받은 공기저항 배수를 적어 둔다. */
+/** 상대 차: 저마다 제 속도 그대로 굴러간다. */
 class Coasting implements PackRivals {
-  readonly drag: number[] = [];
   readonly cars: Vehicle[];
   steps = 0;
   constructor(cars: Vehicle[]) {
     this.cars = cars;
   }
-  step(dt: number, _all: readonly Vehicle[], gripScale: number, dragScale: (v: Vehicle) => number): void {
+  step(_all: readonly Vehicle[], gripScale: number): void {
     this.steps++;
-    this.cars.forEach((v, i) => {
-      this.drag[i] = dragScale(v);
-      v.step(dt, emptyInput(), { track, gripScale, assists: FULL_ASSISTS });
-    });
+    for (const v of this.cars) v.step(SIM_STEP, emptyInput(), { track, gripScale, assists: FULL_ASSISTS });
   }
 }
 
@@ -69,10 +65,13 @@ describe('CarPack — 내 차와 AI의 한 틱(레이스와 방 판이 같이 �
   });
 
   it('AI도 앞차(나 포함) 뒤에서 공기저항이 준다', () => {
-    const ai = run(car(START + 10, 0, 50), [car(START, 0, 50), car(START - 60, 0, 50)], SIM_STEP / 2);
-    expect(ai.drag[0]).toBeGreaterThan(0.7);
-    expect(ai.drag[0]).toBeLessThan(0.85);
-    expect(ai.drag[1]).toBe(1);
+    const field = [car(START, 0, 50), car(START - 60, 0, 50)].map((vehicle) => ({ vehicle, ai: { update: none }, input: emptyInput() }));
+    const steps = field.map(({ vehicle }) => vi.spyOn(vehicle, 'step'));
+    stepAi(field, [car(START + 10, 0, 50), ...field.map((f) => f.vehicle)], track, 1, createContact());
+    const [near, far] = steps.map((s) => s.mock.calls[0]![2].dragScale);
+    expect(near).toBeGreaterThan(0.7);
+    expect(near).toBeLessThan(0.85);
+    expect(far).toBe(1);
   });
 
   it('내가 낀 충돌만 알린다(AI끼리도 밀어내지만 내 화면은 흔들리지 않는다)', () => {
