@@ -871,61 +871,6 @@ describe('GhostCar의 모습(look — 친구 방의 차)', () => {
   }, 60_000);
 });
 
-describe('GhostCar의 짙기(solid — 대기실의 차가 반투명해질 때)', () => {
-  it('다 짙으면 겹쳐 선 진짜 차와 뒤의 풍경을 모두 가리고, 풀면 전처럼 비친다. 셰이더는 그대로', async () => {
-    const W = 480, H = 240, { r, errors } = renderer(W, H), target = new WebGLRenderTarget(W, H, { type: HalfFloatType });
-    const cam = new PerspectiveCamera(40, W / H, 0.1, 200);
-    cam.position.set(-3, 1.3, 6.5);
-    cam.lookAt(0, 0.6, 0);
-    cam.updateMatrixWorld();
-    const scene = new Scene();
-    const real = createAiCar(await loadCarTemplate(MAZDA, CAR_MODEL_FITS[MAZDA.id]!), MAZDA, 0xffffff);
-    real.setNear(true);
-    // 진짜 차를 새빨갛게: 비치거나 삐져나오면 바로 보인다(노면의 접지 그림자 판은 뺀다)
-    const red = new MeshBasicMaterial({ color: 0xff0000 });
-    for (const m of meshesOf(real.root)) Object.assign(m, m.geometry.type === 'PlaneGeometry' ? { visible: false } : { material: red });
-    const ghost = new GhostCar(scene, { look: { body: 0x4060ff, rim: 0x4060ff, light: 1, opacity: 1.6, shade: 0, dayTail: 0 } });
-    await ghost.show(MAZDA, false);
-    ghost.apply({ time: 'day', weather: 'clear', headlights: false });
-    const px = new Uint16Array(W * H * 4), pose = createGhostPose();
-    /** 차가 덮은 픽셀 가운데 빨강이 비치는 것. */
-    const shot = (solid: number, back: number): { covered: number; reds: number; sum: number } => {
-      scene.background = new Color(back);
-      ghost.solid = solid;
-      ghost.update(pose, cam.position, 0);
-      r.setRenderTarget(target);
-      r.render(scene, cam);
-      r.readRenderTargetPixels(target, 0, 0, W, H, px);
-      r.setRenderTarget(null);
-      let covered = 0, reds = 0, sum = 0;
-      for (let i = 0; i < W * H; i++) {
-        const [cr, , cb] = [0, 1, 2].map((k) => DataUtils.fromHalfFloat(px[i * 4 + k]!)) as [number, number, number];
-        if (cb > 0.01) covered++;
-        if (cr > 0.5) reds++;
-        sum += cb;
-      }
-      return { covered, reds, sum };
-    };
-    scene.add(real.root);
-    expect(shot(0, 0).reds).toBeGreaterThan(5000);
-    const version = (colorMeshes(ghost.root!)[0]!.material as ShaderMaterial).version;
-    const full = shot(1, 0);
-    expect(full.covered).toBeGreaterThan(6000);
-    expect(full.reds / full.covered, '삐져나온 진짜 차').toBeLessThan(0.02);
-    scene.remove(real.root);
-    // 뒤가 검든 파랗든 같은 차다
-    const alone = shot(1, 0);
-    expect(Math.abs(alone.sum / full.sum - 1)).toBeLessThan(0.03);
-    expect(shot(0.5, 0).sum).toBeLessThan(alone.sum * 0.95);
-    expect(shot(0, 0).sum).toBeLessThan(shot(0.5, 0).sum * 0.95);
-    expect((colorMeshes(ghost.root!)[0]!.material as ShaderMaterial).version).toBe(version);
-    expect(errors).toEqual([]);
-    ghost.dispose();
-    target.dispose();
-    r.dispose();
-  }, 60_000);
-});
-
 describe('ghostShaders(차를 받기 전에 지어 두는 셰이더)', () => {
   it('어떤 차가 와도 새로 지을 것이 없다: 정점 색이 네 칸인 모델(M4)도, 직접 만든 차체도', async () => {
     const { r } = renderer(), scene = new Scene(), camera = new PerspectiveCamera(), sample = ghostShaders();

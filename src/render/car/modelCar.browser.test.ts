@@ -1,17 +1,24 @@
 import {
   Box3,
+  Color,
   DataTexture,
+  DirectionalLight,
   EquirectangularReflectionMapping,
+  Mesh,
+  MeshLambertMaterial,
+  PCFShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   PMREMGenerator,
   Scene,
+  SRGBColorSpace,
   Vector3,
   WebGLRenderer,
   type Material,
-  type Mesh,
   type MeshPhysicalMaterial,
   type MeshStandardMaterial,
   type Object3D,
+  type Texture,
 } from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
@@ -422,4 +429,163 @@ describe('프레임이 느린 PC에서 받기', () => {
     expect(frames).toBeGreaterThan(0);
     expect(frames, '한 줄로 기다리면 수백 프레임이 걸린다').toBeLessThan(40);
   });
+});
+
+describe('서서히 지우기(melt — 대기실의 차가 달릴 때의 반투명한 차로 바뀔 때)', () => {
+  const W = 320, H = 180, BACK = [40, 90, 160] as const;
+  let r: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, env: Texture;
+  beforeEach(() => {
+    r = new WebGLRenderer({ canvas: document.createElement('canvas'), antialias: false });
+    r.setSize(W, H, false);
+    scene = new Scene();
+    scene.background = new Color().setRGB(BACK[0] / 255, BACK[1] / 255, BACK[2] / 255, SRGBColorSpace);
+    camera = new PerspectiveCamera(36, W / H, 0.1, 100);
+    const sky = new DataTexture(new Uint8Array(64 * 32 * 4).fill(180), 64, 32);
+    sky.mapping = EquirectangularReflectionMapping;
+    sky.needsUpdate = true;
+    env = new PMREMGenerator(r).fromEquirectangular(sky).texture;
+  });
+  afterEach(() => r.dispose());
+
+  const picture = (): Uint8Array => {
+    r.render(scene, camera);
+    const gl = r.getContext(), out = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return out;
+  };
+  const look = (x: number, y: number, z: number): void => {
+    camera.position.set(x, y, z);
+    camera.lookAt(0, 0.55, 0);
+  };
+  /** 두 그림에서 다른 픽셀의 수(한 눈금은 반올림). */
+  const differs = (a: Uint8Array, b: ArrayLike<number>): number => {
+    let n = 0;
+    for (let i = 0; i < W * H; i++) if ([0, 1, 2].some((c) => Math.abs(a[i * 4 + c]! - b[(i * 4 + c) % b.length]!) > 1)) n++;
+    return n;
+  };
+  const EMPTY = [...BACK, 255];
+  /** 화면의 점무늬(modelCar.ts와 같은 식). */
+  const dot = (x: number, y: number): number => {
+    const f = (v: number): number => v - Math.floor(v);
+    return f(52.9829189 * f((x + 0.5) * 0.06711056 + (y + 0.5) * 0.00583715));
+  };
+  const groundShade = (m: AiCarModel): Object3D => m.root.children.find((o) => (o as Mesh).isMesh)!;
+
+  it.each(ids)('%s: 점무늬로 고르게 지워진다 — 남은 점은 온전한 차, 지운 점은 뒤의 풍경 그대로이고, 다 지우면 남는 부품이 없다', async (id) => {
+    const car = specOf(id), model = createAiCar(await loadCarTemplate(car, CAR_MODEL_FITS[id]!), car);
+    scene.add(model.root);
+    for (const near of [true, false]) {
+      model.setNear(near);
+      for (const [x, y, z] of [[-3.4, 1.3, 5.6], [3.2, 2.2, -5.4]] as const) {
+        look(x, y, z);
+        groundShade(model).visible = false; // 노면의 접지 그림자는 점이 아니라 옅어진다
+        model.melt(0.5);
+        // 지우는 사이에 바꾼 불빛 · 색 · 반사도 보인다
+        model.setLights({ headlights: 1, brake: 1, reverse: 0, drl: 1 });
+        model.setPaint(0x2366c4);
+        model.setEnvironment(env, 1);
+        const half = picture();
+        model.melt(0);
+        const whole = picture();
+        expect(differs(whole, EMPTY)).toBeGreaterThan(4000);
+        let holes = 0, left = 0, gone = 0;
+        for (let i = 0; i < W * H; i++) {
+          const n = dot(i % W, Math.floor(i / W));
+          if (Math.abs(n - 0.5) < 0.01) continue;
+          const off = (want: ArrayLike<number>, at: number): boolean => [0, 1, 2].some((c) => Math.abs(half[i * 4 + c]! - want[at + c]!) > 1);
+          if (n < 0.5) (off(EMPTY, 0) ? left++ : gone++);
+          else if (off(whole, i * 4)) holes++;
+        }
+        expect({ near, holes, left }).toEqual({ near, holes: 0, left: 0 });
+        expect(gone).toBeGreaterThan(20_000);
+        groundShade(model).visible = true;
+        model.melt(1);
+        expect(differs(picture(), EMPTY), '다 지운 뒤').toBe(0);
+        model.melt(0);
+      }
+    }
+    model.dispose();
+  }, 60_000);
+
+  it.each(ids)('%s: 미리 그려 둘 것(dots)에 지우는 동안의 재질이 한 번씩 모두 들어 있고, 그 때문에 서 있는 차가 바뀌지 않는다', async (id) => {
+    const car = specOf(id), model = createAiCar(await loadCarTemplate(car, CAR_MODEL_FITS[id]!), car);
+    model.setNear(true);
+    /** 그래픽 카드가 따로 짓는 단위: 재질 × 정점 구성 × 그림자. */
+    const kind = ({ geometry, material, castShadow, customDepthMaterial: d }: Pick<Mesh, 'geometry' | 'material' | 'castShadow' | 'customDepthMaterial'>): string =>
+      `${(material as Material).uuid} ${Object.keys(geometry.attributes).join()} ${castShadow && d!.uuid}`;
+    const whole = materialsOf(model), dots = model.dots().map(kind);
+    expect(materialsOf(model)).toEqual(whole);
+    model.melt(0.5);
+    const seen = new Set<string>();
+    model.root.traverseVisible((o) => void ((o as Mesh).isMesh && o !== groundShade(model) && seen.add(kind(o as Mesh))));
+    expect(new Set(dots)).toEqual(seen);
+    expect(dots).toHaveLength(seen.size);
+    model.dispose();
+  }, 60_000);
+
+  it('해 그림자도 지운 만큼 고르게 옅어진다: 차가 없어지는 순간 바닥이 튀지 않는다', async () => {
+    const car = specOf('nissan-gtr-nismo'), model = createAiCar(await loadCarTemplate(car, CAR_MODEL_FITS[car.id]!), car);
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = PCFShadowMap;
+    const sun = new DirectionalLight(0xffffff, 3), ground = new Mesh(new PlaneGeometry(40, 40), new MeshLambertMaterial());
+    sun.position.set(-6, 6, 0);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(sun, ground, model.root);
+    camera.position.set(1.7, 9, 0.01);
+    camera.lookAt(1.7, 0, 0);
+    /** 차 옆 바닥에 그림자가 떨어지는 띠의 밝기. */
+    const shade = (k: number): number => {
+      model.melt(k);
+      const px = picture();
+      let sum = 0;
+      for (let y = 70; y < 110; y++) for (let x = 156; x < 164; x++) sum += px[(y * W + x) * 4]!;
+      return sum / (40 * 8);
+    };
+    const dark = shade(0), bright = shade(1), lift = (k: number): number => (shade(k) - dark) / (bright - dark);
+    expect(bright - dark).toBeGreaterThan(80);
+    const steps = [0.1, 0.25, 0.5, 0.75, 0.9].map(lift);
+    steps.reduce((was, now) => (expect(now).toBeGreaterThan(was), now), 0.02);
+    expect(steps[4]).toBeGreaterThan(0.75);
+    expect(steps[0]).toBeLessThan(0.3);
+    scene.remove(model.root);
+    expect(shade(1), '다 지운 그림자는 차를 치운 바닥과 같다').toBe(bright);
+    model.melt(0);
+    scene.add(model.root);
+    expect(shade(0)).toBe(dark);
+    model.dispose();
+  }, 60_000);
+
+  it('같은 원본을 쓰는 옆 차(AI)는 그대로고, 되돌리면 처음과 픽셀까지 같다. 한 번 지어 둔 뒤에는 새로 짓는 셰이더가 없다', async () => {
+    const car = specOf('porsche-911-gt3-rs'), t = await loadCarTemplate(car, CAR_MODEL_FITS[car.id]!);
+    const goes = createAiCar(t, car, 0x2366c4), stays = createAiCar(t, car);
+    for (const m of [goes, stays]) {
+      m.setNear(true);
+      m.setEnvironment(env, 1);
+    }
+    look(-4, 2, 7);
+    scene.add(stays.root);
+    stays.root.position.x = 2.2;
+    const alone = picture(), own = materialsOf(stays);
+    scene.add(goes.root);
+    const before = picture();
+    goes.melt(0.5);
+    await r.compileAsync(goes.root, camera, scene);
+    const built = r.info.programs!.length;
+    for (const k of [0.01, 0.3, 0.99]) {
+      goes.melt(k);
+      picture();
+    }
+    expect(r.info.programs).toHaveLength(built);
+    goes.melt(1);
+    expect(picture()).toEqual(alone);
+    expect(materialsOf(stays)).toEqual(own);
+    goes.melt(0);
+    expect(picture()).toEqual(before);
+    goes.dispose();
+    stays.dispose();
+  }, 60_000);
 });

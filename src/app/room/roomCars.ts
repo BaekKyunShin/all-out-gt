@@ -17,11 +17,12 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import { stageCar } from '../menuStage';
 import { Cut } from './cut';
 import { Parking } from './parkMotion';
+import { meltedAt, Rehearsal } from './roomDepart';
 import type { PartyCar } from './roomShot';
 import { approach, boxesOf, spotsOf, type Spot } from './roomSpots';
 
-/** 장면에 세우는 차. 받은 모델은 다시 칠할 수 있다(직접 만든 차체는 못 한다). */
-export type SceneCar = CarModel & Partial<Pick<AiCarModel, 'setPaint'>>;
+/** 장면에 세우는 차. 받은 모델은 다시 칠하고 서서히 지울 수 있다(직접 만든 차체는 못 한다). */
+export type SceneCar = CarModel & Partial<Pick<AiCarModel, 'setPaint' | 'melt' | 'dots'>>;
 
 export interface RoomCarsDeps {
   /** 차 한 대를 받아 바로 그릴 수 있게 해 준다(셰이더 · 텍스처까지). 못 받으면 거부해야 한다: 다른 차체로 대신하면 받은 줄 알고 다시 받지 않는다. */
@@ -74,6 +75,10 @@ class Stand {
   expected = false;
   /** 전조등(0~1, 시간에 고르게). */
   light = 0;
+  /** 떠나며 지우기 시작한 뒤로(초). */
+  melting = 0;
+  /** 지우는 모습을 미리 그려 둔 모델. */
+  rehearsed: SceneCar | undefined;
   tries = 0;
   retryAt = 0;
   /** 마지막으로 다 들어오거나 바뀐 시각(clock). 이름표가 잠깐 나온다. */
@@ -109,6 +114,7 @@ export class RoomCars {
   private readonly deps: RoomCarsDeps;
   private readonly lamps = new CarLamps(ROOM_MAX);
   private readonly under = new UnderShade(ROOM_MAX);
+  private readonly rehearsal = new Rehearsal();
   private readonly cut = new Cut();
   private readonly stands = new Map<string, Stand>();
   /** 자리 차례(사람, AI). */
@@ -134,8 +140,8 @@ export class RoomCars {
     this.deps = deps;
     this.root.name = 'room-cars';
     this.root.visible = false;
-    this.lamps.root.name = this.under.root.name = 'lamps';
-    this.root.add(this.under.root, this.lamps.root);
+    this.lamps.root.name = this.under.root.name = this.rehearsal.root.name = 'lamps';
+    this.root.add(this.under.root, this.lamps.root, this.rehearsal.root);
   }
 
   /** 장면을 가리는 정도(0 = 그대로 · 1 = 다 어두움). */
@@ -245,7 +251,11 @@ export class RoomCars {
     if (this.leaving) {
       this.leaving = false;
       this.gone = 0;
-      for (const { shown, model } of this.order) if (shown && model) this.root.add(model.root); // 넘기느라 뺀 차를 제자리에
+      for (const s of this.order) {
+        s.melting = 0;
+        s.model?.melt?.(0);
+        if (s.shown && s.model) this.root.add(s.model.root); // 넘기느라 뺀 차를 제자리에
+      }
       this.commit();
     }
     this.mark();
@@ -274,12 +284,17 @@ export class RoomCars {
     return new Set(this.order.flatMap(({ spot, shown, model }) => (spot.human && !spot.mine && shown && model ? spot.id : [])));
   }
 
-  /** 떠나는 프레임. gone = 떠난 만큼(0~1), covered = 그 친구의 달릴 차가 다 덮었나(그때 불투명한 차를 치운다). */
+  /** 떠나는 프레임. gone = 떠난 만큼(0~1), covered = 그 친구의 달릴 차가 떠오르기 시작했나(그때부터 불투명한 차를 지운다). */
   departFrame(dt: number, mine: MyCar, gone: number, covered: (id: number) => boolean): void {
     this.gone = gone;
     calmLamps(true, 1 - gone);
     this.order.forEach((s, i) => {
-      if (s.spot.human && !s.spot.mine && s.model?.root.parent && covered(s.spot.id)) this.root.remove(s.model.root);
+      if (s.spot.human && !s.spot.mine && s.model && covered(s.spot.id)) {
+        s.melting += dt;
+        const k = meltedAt(s.melting);
+        s.model.melt?.(k);
+        if (k === 1) this.root.remove(s.model.root);
+      }
       this.draw(s, i, dt, mine);
     });
     this.lamps.update();
@@ -308,6 +323,7 @@ export class RoomCars {
     if (!this.opened) return;
     this.lamps.update();
     this.under.update();
+    if (this.settled) this.rehearse();
   }
 
   dispose(): void {
@@ -465,6 +481,15 @@ export class RoomCars {
     }
   }
 
+  /** 서 있는 친구들의 차를 지울 때의 모습을 미리 그려 둔다. 그리는 프레임이 멈칫할 수 있어 아무것도 움직이지 않을 때만. */
+  private rehearse(): void {
+    for (const s of this.order) {
+      if (!s.shown || !s.spot.human || s.rehearsed === s.model) continue;
+      s.rehearsed = s.model;
+      this.rehearsal.add(s.model?.dots?.() ?? []);
+    }
+  }
+
   private show(s: Stand): void {
     s.shown = true;
     s.light = s.spot.lit ? 1 : 0;
@@ -494,7 +519,8 @@ export class RoomCars {
   // ── 그리기 ──
 
   private draw(s: Stand, i: number, dt: number, mine: MyCar | undefined): void {
-    const left = 1 - this.gone, power = smoothstep(0, 1, s.light) * left, { model, wears, parking, base } = s;
+    // 지우는 친구의 차는 불빛과 그늘도 함께 꺼진다
+    const left = (1 - this.gone) * (1 - meltedAt(s.melting)), power = smoothstep(0, 1, s.light) * left, { model, wears, parking, base } = s;
     if (s.spot.mine) {
       if (!mine) return this.empty(i);
       mine.model.root.updateWorldMatrix(true, false);

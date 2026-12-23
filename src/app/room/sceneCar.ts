@@ -35,10 +35,15 @@ export function sceneCar(renderer: WebGLRenderer, warm: (model: CarModel) => Pro
     const car = createAiCar(await loadCarTemplate(spec, fit), spec, paint);
     car.setNear(near);
     await warm(car);
+    // 판으로 떠날 때 지우는 점무늬의 셰이더도: 텍스처를 올리는 동안 뒤에서 지어진다
+    car.melt(0.5);
+    const dotted = warm(car);
+    car.melt(0);
     for (const t of texturesOf(car.root)) {
       await nextFrame();
       renderer.initTexture(t);
     }
+    await dotted;
     await nextFrame();
     return car;
   };

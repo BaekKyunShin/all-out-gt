@@ -1,4 +1,4 @@
-import { Object3D, Scene, Vector3 } from 'three';
+import { BufferGeometry, Mesh, MeshBasicMaterial, Object3D, Scene, Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { trackById } from '../../data/tracks';
 import type { Conditions } from '../../data/conditions';
@@ -27,7 +27,6 @@ const DAY: Conditions = { time: 'day', weather: 'clear', headlights: false } as 
 class FakeBody implements RivalBody {
   root: Object3D | undefined;
   look: GhostLook;
-  solid = 0;
   drawn: { pose: GhostPose; fade: number; tail: number } | undefined;
   spec: CarSpec | undefined;
   conditions: unknown;
@@ -209,59 +208,96 @@ describe('RoomRivals — 판 세우기', () => {
 
 describe('RoomRivals — 대기실에 서 있던 차를 이어받는다', () => {
   /** 0번이 나인 판. standing = 불투명한 차가 서 있는 친구(차례). 한 프레임에 1/60초씩 밀며 모습을 모은다. */
-  const handed = async (count: number, standing: number[]) => {
+  const handed = async (count: number, standing: number[], camera = FAR) => {
     const { rivals, io, bodies } = lobby();
     const runners = field(count);
     void rivals.prepare(runners.slice(1));
     for (const r of runners) await io.arrive(r.carId);
     rivals.start(runners, 0, track, new Set(standing.map((i) => runners[i]!.id)));
     const look = (i: number) => {
-      const car = rivals.cars.find((c) => c.runner === i)!, body = car.body as FakeBody, { fade } = body.drawn!;
-      // 불투명도 = 비치는 차(0.5쯤)에서 짙기만큼 1로
-      return { alpha: 0.5 * fade + (1 - 0.5 * fade) * body.solid, solid: body.solid, visible: body.root!.visible, covered: rivals.covered(runners[i]!.id) };
+      const car = rivals.cars.find((c) => c.runner === i)!, { root, drawn } = car.body as FakeBody;
+      return { fade: drawn!.fade, tail: drawn!.tail, visible: root!.visible, covered: rivals.covered(runners[i]!.id) };
     };
-    const step = (): void => rivals.update(0, runners[0]!.car, FAR, 1 / 60);
-    return { rivals, runners, bodies, look, step };
+    const step = (): void => rivals.update(0, runners[0]!.car, camera, 1 / 60);
+    /** 돌기 시작한 뒤 t초까지 민다. */
+    let at = 0;
+    const until = (t: number): void => {
+      for (; at < Math.round(t * 60); at++) step();
+    };
+    return { rivals, runners, bodies, look, step, until };
   };
+  const EVERYONE = [1, 2, 3, 4, 5, 6, 7];
 
-  it('빈 데서 떠올라 다 덮은 뒤에야 불투명한 차를 치우라고 알리고, 끊기지 않고 비쳐 보이게 옅어진다', async () => {
-    const { look, step } = await handed(2, [1]);
-    step();
-    expect(look(1)).toMatchObject({ alpha: 0, covered: false });
-    let was = 0, full = -1;
-    for (let k = 0; k < 150; k++) {
+  it('모두 한꺼번에, 카메라가 돌기 시작한 0.05초 뒤부터 0.45초 동안 평소의 모습까지 끊기지 않고 떠오른다', async () => {
+    const { look, step } = await handed(8, EVERYONE), seen: number[][] = [];
+    for (let k = 0; k < 36; k++) {
       step();
-      const now = look(1);
-      expect(Math.abs(now.alpha - was), `${k}`).toBeLessThan(0.12);
-      // 불투명한 차가 사라지는 순간에는 그 뒤가 하나도 비치지 않는다
-      if (now.covered && full < 0) expect(((full = k), now.solid)).toBeGreaterThan(0.99);
-      was = now.alpha;
+      seen.push(EVERYONE.map((i) => look(i).fade));
     }
-    expect(full).toBeGreaterThan(20);
-    expect(full).toBeLessThan(60);
-    expect(look(1)).toEqual({ alpha: 0.5, solid: 0, visible: true, covered: true });
+    // 평소의 옅기(내 차와 겹치는 만큼)는 자리마다 다르다: 그에 견준다
+    const usual = seen.at(-1)!, all = seen.map((row) => row.map((fade, i) => fade / usual[i]!)), fades = all.map((row) => row[0]!);
+    all.forEach((row, k) => row.forEach((risen) => expect(risen, `${k}`).toBeCloseTo(fades[k]!, 6)));
+    expect(fades[2]).toBe(0);
+    expect(fades[4]).toBeGreaterThan(0);
+    expect(fades[15]).toBeGreaterThan(0.4);
+    expect(fades[15]).toBeLessThan(0.6);
+    expect(fades[30]).toBe(1);
+    fades.reduce((was, now) => (expect(now - was).toBeGreaterThanOrEqual(0), expect(now - was).toBeLessThan(0.08), now));
   });
 
-  it('한 대씩 사이를 두고 바뀐다: 처음 그리는 일이 한 프레임에 몰리지 않는다. 일곱 대도 카메라가 다 돌기 전에 끝난다', async () => {
-    const { look, step } = await handed(8, [1, 2, 3, 4, 5, 6, 7]);
-    const first = new Map<number, number>();
-    for (let k = 0; k < TURN_S * 60; k++) {
-      step();
-      for (let i = 1; i < 8; i++) if (look(i).alpha > 0 && !first.has(i)) first.set(i, k);
-    }
-    const starts = [...first.values()];
-    expect(new Set(starts).size).toBe(7);
-    for (let i = 1; i < 8; i++) expect(look(i), `${i}`).toMatchObject({ solid: 0, visible: true, covered: true });
+  it('떠오르기 시작하면 불투명한 차를 지우기 시작하라고 알린다', async () => {
+    const { look, until } = await handed(2, [1]);
+    until(0.03);
+    expect(look(1)).toMatchObject({ visible: false, covered: false });
+    until(0.1);
+    expect(look(1)).toMatchObject({ visible: true, covered: true });
   });
 
-  it('대기실에 차가 서 있지 않던 친구는 불투명해지지 않고 떠오르기만 한다', async () => {
-    const { look, step } = await handed(3, [2]);
-    let most = 0;
-    for (let k = 0; k < 150; k++) {
-      step();
-      most = Math.max(most, look(1).solid);
-    }
-    expect([most, look(1).alpha]).toEqual([0, 0.5]);
+  it('도는 카메라에 가까운 친구 차는 옅었다가(3.2m에서 30%) 카메라가 서면 돌아온다. 7m 밖의 차는 그대로다', async () => {
+    const seen = async (away: number, t: number): Promise<number> => {
+      const { x, y, z } = field(2)[1]!.car, { look, until } = await handed(2, [1], new Vector3(x + away, y, z));
+      until(t);
+      return look(1).fade;
+    };
+    /** 돌지 않을 때의 옅기(NEAR_FADE 등)에 견준 배수. */
+    const against = async (away: number, t: number): Promise<number> => (await seen(away, t)) / (await seen(away, 3));
+    expect(await against(3.2, 1.2)).toBeCloseTo(0.3, 2);
+    const half = await against(5, 1.2);
+    expect(half).toBeGreaterThan(0.4);
+    expect(half).toBeLessThan(0.9);
+    expect(await against(7.1, 1.2)).toBe(1);
+    const back = await against(3.2, 2.05);
+    expect(back).toBeGreaterThan(0.45);
+    expect(back).toBeLessThan(0.85);
+    expect(await against(3.2, 2.45)).toBeCloseTo(1, 5);
+  });
+
+  it('미등은 도는 동안 꺼져 있다가 카메라가 설 때 켜진다', async () => {
+    const { look, until } = await handed(3, [1, 2]);
+    until(1.6);
+    expect([look(1).tail, look(2).tail]).toEqual([0, 0]);
+    until(2.05);
+    expect(look(1).tail).toBeGreaterThan(0.2);
+    expect(look(1).tail).toBeLessThan(0.8);
+    until(TURN_S);
+    expect([look(1).tail, look(2).tail]).toEqual([1, 1]);
+  });
+
+  it('대기실에 차가 서 있지 않던 친구도 같은 때에 떠오른다', async () => {
+    const { look, until } = await handed(3, [2]);
+    until(0.25);
+    const [one, two] = [look(1).fade, look(2).fade];
+    until(1);
+    expect(one / look(1).fade).toBeCloseTo(two / look(2).fade, 6);
+    expect(one).toBeGreaterThan(0);
+    expect(one).toBeLessThan(look(1).fade);
+  });
+
+  it('카메라가 돌지 않는 판은 처음부터 평소의 모습이다', async () => {
+    const { rivals, runners, draw } = await racing(2);
+    draw(0);
+    const body = rivals.cars[0]!.body as FakeBody;
+    expect([body.drawn!.tail, rivals.covered(runners[1]!.id)]).toEqual([1, true]);
   });
 
   it('못 받은 차는 지어질 때까지 불투명한 차가 서 있고, 한 프레임에 한 대씩만 짓는다', async () => {
@@ -269,13 +305,20 @@ describe('RoomRivals — 대기실에 서 있던 차를 이어받는다', () => 
     rivals.start(runners, 0, track, new Set(runners.map((r) => r.id)));
     const built = (): number => bodies.filter((b) => b.root).length;
     const counts: number[] = [];
+    // 떠오를 때(0.05초)가 지나도 아직 짓지 않은 차의 자리는 비우지 않는다
+    for (let k = 0; k < 10; k++) rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+    expect(rivals.covered(runners[3]!.id)).toBe(false);
+    await settle();
+    rivals.start(runners, 0, track, new Set(runners.map((r) => r.id)));
+    const from = built();
     for (let k = 0; k < 4; k++) {
       rivals.update(0, runners[0]!.car, FAR, 1 / 60);
-      expect(rivals.covered(runners[3]!.id)).toBe(false);
       await settle();
-      counts.push(built());
+      counts.push(built() - from);
     }
     expect(counts).toEqual([1, 2, 3, 3]);
+    rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+    expect(rivals.covered(runners[3]!.id)).toBe(true);
   });
 
   it('settle: 기다리지 않고 모두 달릴 때의 모습이 된다(창을 떠나 있다 돌아왔다). 다음 판은 처음부터', async () => {
@@ -283,11 +326,11 @@ describe('RoomRivals — 대기실에 서 있던 차를 이어받는다', () => 
     step();
     rivals.settle();
     step();
-    expect(look(2)).toEqual({ alpha: 0.5, solid: 0, visible: true, covered: true });
+    expect(look(2)).toEqual({ fade: 1, tail: 1, visible: true, covered: true });
     rivals.stop();
     rivals.start(field(3), 0, track);
     step();
-    expect(look(1)).toMatchObject({ alpha: 0.5, solid: 0 });
+    expect(look(1)).toMatchObject({ fade: 1, tail: 1 });
     expect(rivals.covered(runners[1]!.id)).toBe(true);
   });
 });
@@ -495,6 +538,29 @@ describe('RoomRivals — 차 받아 두기', () => {
     await io.arrive(CARS[2]!);
     expect(done).toBe(true);
     expect(compile).toHaveBeenCalledTimes(2);
+  });
+
+  it('받은 차는 셰이더까지 지은 뒤 대기실에서 한 번 그려 둔다: 출발하며 모두 한꺼번에 처음 그리면 멈춘다', async () => {
+    const scene = new Scene(), root = new Object3D(), parts = [0, 1].map(() => new Mesh(new BufferGeometry(), new MeshBasicMaterial()));
+    root.add(...parts);
+    const steps: string[] = [];
+    const drawing = (): unknown[] => {
+      const out: Mesh[] = [];
+      scene.traverseVisible((o) => void ((o as Mesh).isMesh && out.push(o as Mesh)));
+      for (const m of out) m.onAfterRender(...([] as unknown as Parameters<Mesh['onAfterRender']>));
+      return out.map((m) => m.geometry);
+    };
+    const rivals = new RoomRivals(scene, { load: async () => ({ root }) as CarModel, compile: async () => void steps.push(`셰이더 ${drawing().length}`), body: (s, o) => new FakeBody(s, o) });
+    await rivals.prepare([friend(1)]);
+    expect(steps).toEqual(['셰이더 0']);
+    expect([drawing(), drawing(), drawing()]).toEqual([[parts[0]!.geometry], [parts[1]!.geometry], []]);
+    expect(root.visible).toBe(false);
+    // 받지 못해 판에서 바로 짓는 차체는 그 자리에서 보인다: 따로 그리지 않는다
+    const runners = field(3);
+    rivals.start(runners, 0, track);
+    for (let i = 0; i < 3; i++) (rivals.update(0, runners[0]!.car, FAR, 1 / 60), await settle());
+    expect(rivals.cars[1]!.body.root).toBeDefined();
+    expect(drawing().filter((g) => g !== parts[0]!.geometry && g !== parts[1]!.geometry)).toEqual([]);
   });
 
   it('받지 못했으면 직접 만든 차체로 달리고, 다음에 다시 받는다', async () => {

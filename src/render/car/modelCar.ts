@@ -7,6 +7,7 @@ import {
   type BufferGeometry,
   Mesh,
   MeshBasicMaterial,
+  MeshDepthMaterial,
   PlaneGeometry,
   Vector2,
   Vector3,
@@ -15,6 +16,7 @@ import {
   type MeshStandardMaterial,
   type Object3D,
   type Texture,
+  type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -633,10 +635,13 @@ function bakeWheels(spinners: readonly Group[], placements: readonly WheelPlacem
   });
 }
 
+/** 차 밑 접지 그림자의 짙기. */
+const CONTACT_SHADE = 0.82;
+
 function contactShadow(root: Group, car: CarSpec, zFront: number, zRear: number): { geo?: PlaneGeometry; mat?: MeshBasicMaterial } {
   const tex = contactShadowTexture();
   if (!tex) return {};
-  const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.82, color: 0x000000 });
+  const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: CONTACT_SHADE, color: 0x000000 });
   const geo = new PlaneGeometry(car.dims.width + 0.45, car.dims.length + 0.5).rotateX(-Math.PI / 2);
   const shadow = new Mesh(geo, mat);
   shadow.position.set(0, 0.025, (zFront + zRear) / 2);
@@ -979,6 +984,41 @@ export interface AiCarModel extends CarModel {
   readonly paint: Color;
   /** 다시 칠한다(null = 그 차의 기본 색). */
   setPaint(paint: number | null): void;
+  /** 화면의 점무늬로 서서히 지운다(0 = 온전하다, 1 = 하나도 없다). 처음 지울 때 셰이더를 짓는다: 멈칫하면 안 되면 미리 한 번 지운 채로 컴파일해 둔다. */
+  melt(k: number): void;
+  /** 지우는 동안 그리는 것들(지금 보이는 부품만, 재질 · 정점 구성 · 그림자가 같으면 한 번). 미리 한 번 그려 둘 때 쓴다. */
+  dots(): Pick<Mesh, 'geometry' | 'material' | 'castShadow' | 'customDepthMaterial'>[];
+}
+
+/**
+ * 점무늬로 지워지는 짝 재질: 점마다 다른 문턱값(이웃끼리 고르게 흩어진다 — interleaved gradient noise)이 uMelt보다 낮으면 그리지 않는다.
+ * discard가 든 셰이더는 가려질 면까지 칠하게 되어 느리므로 원래 재질에 넣지 않고, 지우는 동안에만 갈아 끼운다.
+ */
+function meltingTwin(m: Material, uMelt: { value: number }): Material {
+  const twin = m.clone();
+  twin.defines = { ...m.defines };
+  twin.onBeforeCompile = (shader, renderer) => {
+    m.onBeforeCompile(shader, renderer);
+    meltDots(shader, uMelt);
+  };
+  twin.customProgramCacheKey = () => `${m.customProgramCacheKey()}|melt`;
+  return twin;
+}
+
+/** 그림자도 같은 점무늬로: 그림자의 부드러운 가장자리가 점을 고르게 섞어 옅어진다. 없으면 차를 치우는 순간 바닥이 튄다. */
+function meltingShadow(uMelt: { value: number }): MeshDepthMaterial {
+  const m = new MeshDepthMaterial();
+  m.onBeforeCompile = (shader) => meltDots(shader, uMelt);
+  m.customProgramCacheKey = () => 'melt';
+  return m;
+}
+
+function meltDots(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 'fragmentShader'>, uMelt: { value: number }): void {
+  shader.uniforms['uMelt'] = uMelt;
+  shader.fragmentShader = `uniform float uMelt;\n${shader.fragmentShader.replace(
+    'void main() {',
+    'void main() {\n  if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < uMelt) discard;',
+  )}`;
 }
 
 /** 원본을 같이 쓰는 차 한 대: 도장색·불빛·램프 재질만 차마다 따로. 색을 주지 않으면 그 차의 기본 색이다. */
@@ -1045,6 +1085,26 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
   }
   const baseY = pivots.map((p) => p.position.y);
   const shadow = contactShadow(root, car, t.zFront, t.zRear);
+  const uMelt = { value: 0 };
+  /** 메시마다 원래 재질과 지우는 동안의 짝(shade = 그림자의 것). 처음 지울 때 짓는다. */
+  let twins: { readonly mesh: Mesh; readonly whole: Material; readonly dotted: Material; readonly shade: MeshDepthMaterial }[] | undefined;
+  const pairUp = (): NonNullable<typeof twins> => {
+    const shade = meltingShadow(uMelt);
+    own.push(shade);
+    const meshes: Mesh[] = [], made = new Map<Material, Material>();
+    root.traverse((o) => {
+      if ((o as Mesh).isMesh && (o as Mesh).material !== shadow.mat) meshes.push(o as Mesh);
+    });
+    // three는 재질 번호 차례로 그린다: 짝도 그 차례로 지어야 한 자리에 겹친 면의 앞뒤가 그대로다
+    const all: Material[] = [...new Set(meshes.map((mesh) => mesh.material as Material & { readonly id: number }))].sort((x, y) => x.id - y.id);
+    for (const whole of all) {
+      const dotted = meltingTwin(whole, uMelt);
+      made.set(whole, dotted);
+      own.push(dotted);
+      for (const lenses of [tail, head]) if (lenses.includes(whole as MeshStandardMaterial)) lenses.push(dotted as MeshStandardMaterial);
+    }
+    return meshes.map((mesh) => ({ mesh, whole: mesh.material as Material, dotted: made.get(mesh.material as Material)!, shade }));
+  };
   let near = true;
   const model: AiCarModel = {
     root,
@@ -1064,6 +1124,24 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
     paint: color,
     setPaint(next) {
       color.set(next ?? stock);
+    },
+    melt(k) {
+      const was = uMelt.value;
+      uMelt.value = k;
+      if (shadow.mat) shadow.mat.opacity = CONTACT_SHADE * (1 - k);
+      if (k > 0 === was > 0) return;
+      for (const { mesh, whole, dotted, shade } of (twins ??= pairUp())) {
+        mesh.material = k > 0 ? dotted : whole;
+        mesh.customDepthMaterial = k > 0 ? shade : undefined;
+      }
+    },
+    dots() {
+      const out = new Map<string, ReturnType<AiCarModel['dots']>[number]>();
+      for (const { mesh: { geometry, castShadow, visible }, dotted, shade } of (twins ??= pairUp())) {
+        const key = `${dotted.uuid}|${Object.keys(geometry.attributes).join()}|${castShadow}`;
+        if (visible && !out.has(key)) out.set(key, { geometry, material: dotted, castShadow, customDepthMaterial: shade });
+      }
+      return [...out.values()];
     },
     updateWheels(spin, steer, drop) {
       for (let i = 0; i < 4; i++) {
