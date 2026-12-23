@@ -418,7 +418,7 @@ export class Game {
   private lobbyVeil?: SceneVeil;
   /** 움직임 줄이기 설정. */
   private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)');
-  /** 친구 차를 받는 줄. 판이 도는 동안 붙잡아 둔다. AI 차는 달리는 중에도 받아야 하므로 문(Rivals.loads)을 같이 쓰지 않는다. */
+  /** 친구 차를 받는 줄. 판이 도는 동안 붙잡아 둔다. 차례가 온 것은 AI 차와 같은 문(Rivals.loads)을 지난다 — AI 차는 달리는 중에도 받아야 하므로 그 문이 아니라 여기서 붙잡는다. */
   private readonly roomLoads = new LoadLine(PLAYER_CAR_FIRST_MS);
   /** 친구 방의 판을 그만둔다(Esc 두 번 · 30초 넘게 밀림). App이 방에 알리고 대기실로 옮긴다. */
   onRoomQuit?: () => void;

@@ -119,7 +119,7 @@ export interface SeatView {
 export interface RaceView {
   /** 출발 신호(서버 시각 ms). */
   goAt: number;
-  /** AI가 모든 화면에서 똑같이 출발하게 하는 시드. */
+  /** 모든 화면에서 같은 것을 뽑는 시드: AI의 실력과 신호등이 다 켜진 뒤 꺼지기까지의 시간. */
   seed: number;
   /** 자세를 보내는 주기(초당 묶음 수) — 서버가 정해 배포 없이 조절한다. */
   poseHz: number;
@@ -148,7 +148,7 @@ export interface RunnerView {
   out: boolean;
 }
 
-/** 결과표의 사람 한 줄(AI 줄은 브라우저가 자기 화면의 것으로 끼운다). */
+/** 결과표의 사람 한 줄. AI 줄은 없다: 방은 AI의 기록을 모르고, 모두에게 같은 AI의 판(AiRewind)을 도는 브라우저가 저마다 끼운다. */
 export interface ResultRow {
   id: number;
   nick: string;

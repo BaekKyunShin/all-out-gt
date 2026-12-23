@@ -82,7 +82,7 @@ describe('자세 묶음', () => {
     );
   });
 
-  it('가장 큰 묶음이 254바이트다(방의 상한 256 안)', () => {
+  it('자세만 실은 가장 큰 묶음은 254바이트다', () => {
     const bytes = encodePoses(samples(POSE_MAX));
     expect(bytes.length).toBe(254);
     expect(decodePoses(bytes)?.length).toBe(POSE_MAX);
