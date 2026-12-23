@@ -83,6 +83,7 @@ interface TimePreset {
   hemiGround: Rgb;
   hemiIntensity: number;
   fogColor: Rgb;
+  /** 양수: 제곱 지수 안개(FogExp2), 음수: 지수 안개(TrackLook.hazeM). */
   fogDensity: number;
   /** 기본 노출(자동 노출이 기준 밝기에서 쓰는 값). */
   exposure: number;
@@ -353,6 +354,24 @@ export interface Conditions
   skyRotationDeg: number;
 }
 
+/** 트랙마다 다른 빛(TrackDef.look). 정하지 않은 것은 시간대·날씨 값 그대로다. */
+export interface TrackLook {
+  /** 해(달)의 방위 — 하늘 사진도 같이 돌린다. 지형이 해를 막지 않는 쪽으로 고른다. */
+  sunAzimuthDeg?: Partial<Record<TimeOfDay, number>>;
+  /** 밤의 달빛 세기. */
+  moonIntensity?: number;
+  /** 자동 노출 기준 보정(스톱). */
+  exposureBias?: number;
+  /**
+   * 맑은 날 공기층의 거리 상수(m): 1 − exp(−거리 ÷ hazeM). 몇 km 밖 산이 보이는 트랙용이고, 결과의 fogDensity는 음수가 된다
+   * (안개 셰이더가 음수를 지수 안개로 읽는다 — src/render/core/materialPatch.ts).
+   */
+  hazeM?: number;
+}
+
+/** 공기층이 날씨마다 짙어지는 배수: 눈은 산이 어렴풋하게, 비·안개는 산이 가려지게. */
+const HAZE_MUL: Record<Weather, number> = { clear: 1, snow: 2.8, rain: 9, fog: 75 };
+
 /** 흐림 정도만큼 색을 같은 밝기의 회색 쪽으로 옮긴다. */
 function overcastTint(c: Rgb, w: WeatherPreset): Rgb {
   const y = luma(c) * w.overcastLevel;
@@ -361,9 +380,11 @@ function overcastTint(c: Rgb, w: WeatherPreset): Rgb {
 }
 
 /** 시간대 × 날씨 → 렌더러·시뮬레이션이 쓰는 최종 값. */
-export function resolveConditions(time: TimeOfDay, weather: Weather): Conditions {
+export function resolveConditions(time: TimeOfDay, weather: Weather, look: TrackLook = {}): Conditions {
   const t = TIMES[time];
   const w = WEATHER[weather];
+  const sunAzimuthDeg = look.sunAzimuthDeg?.[time] ?? t.sunAzimuthDeg;
+  const sunIntensity = time === 'night' ? (look.moonIntensity ?? t.sunIntensity) : t.sunIntensity;
   const choice = SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
   const meta = SKY_META[choice.sky];
   // 맑은 낮·노을은 사진 속 태양 고도를 그대로 써서 그림자와 하늘이 맞게 한다.
@@ -393,7 +414,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather): Conditions
   return {
     ...preset,
     ...weatherRest,
-    autoExposure: { refLog2: aeRefLog2 + aeBias, strength: aeStrength, minEv: aeMinEv, maxEv: aeMaxEv, tauUp: AE_TAU_UP, tauDown: AE_TAU_DOWN },
+    autoExposure: { refLog2: aeRefLog2 + aeBias + (look.exposureBias ?? 0), strength: aeStrength, minEv: aeMinEv, maxEv: aeMaxEv, tauUp: AE_TAU_UP, tauDown: AE_TAU_DOWN },
     groundAlbedo: ground,
     facadeAlbedo: facade,
     // 흐린 날은 빛이 모두 하늘에서 오므로 접촉 그늘이 더 또렷하다.
@@ -401,17 +422,18 @@ export function resolveConditions(time: TimeOfDay, weather: Weather): Conditions
     // 비·안개 속 불빛은 공기 중 물방울에 번져 후광이 넓다.
     bloomRadius: Math.min(0.92, t.bloomRadius + (weather === 'fog' ? 0.08 : weather === 'rain' ? 0.05 : 0)),
     sunElevationDeg,
+    sunAzimuthDeg,
     skyMap: choice.sky,
     skyIntensity: choice.intensity,
     skyTint: choice.tint,
     skyZenithTint: zenithTint,
     skyFlatten: flatten,
-    skyRotationDeg: t.sunAzimuthDeg - meta.sun.azimuthDeg,
+    skyRotationDeg: sunAzimuthDeg - meta.sun.azimuthDeg,
     time,
     weather,
     grip: SURFACE_GRIP[surfaceOf(weather)],
     sunColor,
-    sunIntensity: t.sunIntensity * w.sunMul,
+    sunIntensity: sunIntensity * w.sunMul,
     // 계산 하늘(사진이 도착하기 전): 흐린 밤은 사진과 같은 도시 불빛 색에서 출발한다.
     skyZenith: cityGlow ? skyZenith : overcastTint(t.skyZenith, w),
     skyHorizon: cityGlow ? skyHorizon : overcastTint(t.skyHorizon, w),
@@ -419,7 +441,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather): Conditions
     hemiIntensity: t.hemiIntensity * (1 + w.overcast * 0.5),
     fogColor,
     fogSunColor,
-    fogDensity: t.fogDensity * w.fogMul,
+    fogDensity: look.hazeM ? -HAZE_MUL[weather] / look.hazeM : t.fogDensity * w.fogMul,
     saturation: t.saturation * (1 - w.overcast * 0.18),
     bloomIntensity: t.bloomIntensity * (w.precipitation === 'rain' ? 1.25 : 1),
     streetLights: Math.max(t.streetLights, w.overcast * 0.35),

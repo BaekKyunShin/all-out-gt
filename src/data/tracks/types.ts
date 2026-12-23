@@ -1,4 +1,5 @@
 import type { TrackLayout } from '../../sim/track/track';
+import type { TrackLook } from '../conditions';
 
 export type TrackTheme = 'proving' | 'city' | 'coastal' | 'alpine' | 'neon' | 'oval' | 'gp' | 'canyon' | 'sakura';
 
@@ -56,6 +57,8 @@ export interface TrackDef {
   startS: number;
   /** 배경 생성기와 그 설정. 없으면 들판 배경. */
   scenery?: SceneryDef;
+  /** 이 트랙만의 빛(해 방위·공기층). 없으면 시간대·날씨 값 그대로. */
+  look?: TrackLook;
   /** 출발 전 시네마틱 맨 앞에 넣는 항공 컷(없으면 드론 샷부터). */
   introAerial?: IntroAerial;
 }

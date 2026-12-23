@@ -643,7 +643,7 @@ export class Game {
 
   /** 시간대·날씨 적용: 조명·하늘·안개·후처리·반사맵·장식 불빛·그립. */
   private applyConditions(announce: boolean): void {
-    this.conditions = resolveConditions(this.time, this.weather);
+    this.conditions = resolveConditions(this.time, this.weather, this.def.look);
     this.trackScene.applyConditions(this.conditions);
     this.env.apply(this.conditions, this.pipeline, { bakeProps: this.trackScene.bakeProps });
     this.precipitation.apply(this.conditions);

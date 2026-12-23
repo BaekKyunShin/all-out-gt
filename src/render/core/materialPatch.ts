@@ -27,7 +27,8 @@ const FOG_FRAGMENT = /* glsl */ `
     float apexFogDepth = vFogDepth;
   #endif
   #ifdef FOG_EXP2
-    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * apexFogDepth * apexFogDepth );
+    // 음수 밀도 = 지수 안개(공기층, TrackLook.hazeM): 몇 km 밖 산이 서서히 옅어진다.
+    float fogFactor = 1.0 - exp( fogDensity < 0.0 ? fogDensity * apexFogDepth : - fogDensity * fogDensity * apexFogDepth * apexFogDepth );
   #else
     float fogFactor = smoothstep( fogNear, fogFar, apexFogDepth );
   #endif

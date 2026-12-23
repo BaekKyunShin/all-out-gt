@@ -189,7 +189,7 @@ export class Environment {
     const fog = rgb(c.fogColor);
     const tint = rgb(c.skyTint);
     const tintTop = rgb(c.skyZenithTint);
-    const fogBlend = Math.min(0.85, c.fogDensity / 0.006);
+    const fogBlend = Math.min(0.85, Math.abs(c.fogDensity) / 0.006);
     this.sky.setPhoto(tex ?? null, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend);
     if (tex) {
       this.skyFinalFor = c;

@@ -1,5 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { resolveConditions, TIMES_OF_DAY, WEATHERS, SKY_META, type Conditions, type TimeOfDay, type Weather } from './conditions';
+import { resolveConditions, TIMES_OF_DAY, WEATHERS, SKY_META, type Conditions, type TimeOfDay, type TrackLook, type Weather } from './conditions';
+
+describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
+  const look: TrackLook = { sunAzimuthDeg: { day: 238, night: 40 }, moonIntensity: 0.6, exposureBias: 0.45, hazeM: 12500 };
+
+  it('look이 없으면(해안·도심) 값이 하나도 바뀌지 않고, 정하지 않은 항목은 원래 값이다', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) expect(resolveConditions(t, w, {})).toEqual(resolveConditions(t, w));
+    expect(resolveConditions('sunset', 'clear', look).sunAzimuthDeg).toBe(resolveConditions('sunset', 'clear').sunAzimuthDeg);
+  });
+
+  it('해 방위를 바꾸면 하늘 사진도 같은 만큼 돈다(사진 속 해와 그림자가 어긋나지 않게)', () => {
+    const a = resolveConditions('day', 'clear');
+    const b = resolveConditions('day', 'clear', look);
+    expect(b.sunAzimuthDeg).toBe(238);
+    expect(b.skyRotationDeg - a.skyRotationDeg).toBeCloseTo(238 - a.sunAzimuthDeg, 9);
+  });
+
+  it('달 세기는 밤에만, 노출 기준은 모든 시간에 더한다', () => {
+    expect(resolveConditions('night', 'clear', look).sunIntensity).toBeCloseTo(0.6, 9);
+    expect(resolveConditions('day', 'clear', look).sunIntensity).toBe(resolveConditions('day', 'clear').sunIntensity);
+    expect(resolveConditions('day', 'snow', look).autoExposure.refLog2 - resolveConditions('day', 'snow').autoExposure.refLog2).toBeCloseTo(0.45, 9);
+  });
+
+  it('공기층(hazeM)은 음수 밀도 = 지수 안개: 맑으면 4.6km 산이 또렷하고, 눈이면 어렴풋하고, 비·안개면 가려진다', () => {
+    const seen = (w: Weather, m: number): number => {
+      const d = resolveConditions('day', w, look).fogDensity;
+      expect(d).toBeLessThan(0);
+      return Math.exp(d * m);
+    };
+    expect(seen('clear', 4600)).toBeGreaterThan(0.65);
+    expect(seen('snow', 4600)).toBeGreaterThan(0.3);
+    expect(seen('snow', 4600)).toBeLessThan(0.45);
+    expect(seen('rain', 4600)).toBeLessThan(0.05);
+    expect(seen('fog', 600)).toBeLessThan(0.05);
+    expect(seen('fog', 40)).toBeGreaterThan(0.7);
+  });
+});
 
 describe('resolveConditions', () => {
   it('12가지 조합 모두 유효한 범위의 값을 낸다', () => {
