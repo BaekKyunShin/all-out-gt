@@ -67,6 +67,23 @@ describe('대기실의 상태를 쥔 것', () => {
     expect([desk.ui.focus, desk.draft]).toEqual(['go', '']);
   });
 
+  it('대기실에 마지막으로 보인 뒤로 우승이 늘어난 사람을 한 번만 알려 준다. 처음 보는 사람과 새로 들어간 방은 늘어난 것이 아니다', () => {
+    const desk = deskOf(room);
+    const won = (id: SeatView, wins: number): SeatView => ({ ...id, wins });
+    const shown = (): [string, number][] => [...desk.winsShown(desk.view()!.rows)];
+    room.show({ room: roomOf([HOST, won(TURTLE, 2)]) });
+    expect(shown()).toEqual([]);
+    room.show({ room: roomOf([won(HOST, 1), won(TURTLE, 2)]) }); // 달리는 동안: 대기실이 보이지 않는다
+    room.show({ room: roomOf([won(HOST, 1), won(TURTLE, 3), won(MINSU, 4)]) });
+    expect(shown()).toEqual([['seat:1', 0], ['seat:2', 2]]);
+    expect(shown()).toEqual([]);
+    room.show(null);
+    room.show({ room: roomOf([HOST, TURTLE]) });
+    expect(shown()).toEqual([]);
+    room.show({ room: roomOf([won(HOST, 1), TURTLE]) });
+    expect(shown()).toEqual([['seat:1', 0]]);
+  });
+
   it('바뀌면 알린다: 방 · 소식 · 누른 것. 알릴 때는 이미 바뀐 뒤다', () => {
     const desk = deskOf(room);
     const seen: (string | undefined)[] = [];

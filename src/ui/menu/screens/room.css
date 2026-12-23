@@ -162,8 +162,16 @@
   color: var(--mute);
 }
 .rm-seat__wins .k-num {
+  display: inline-grid;
   margin-left: 0.28em;
   font-size: 1.08em;
+}
+/* 우승이 늘 때만 있다: 옛 숫자와 새 숫자가 한자리에서 엇갈린다. */
+.rm-seat__wins .k-num > span {
+  grid-area: 1 / 1;
+}
+.rm-seat__was::before {
+  content: attr(data-wins);
 }
 .rm-seat__ride {
   display: flex;

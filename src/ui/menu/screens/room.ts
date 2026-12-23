@@ -99,7 +99,7 @@ export const room: ScreenRender = (ctx, root) => {
     root.classList.toggle('is-offline', v.offline);
     root.classList.toggle('is-asking', v.asking);
     drawSetup(v.setup);
-    seats.draw(v.rows, v.solo);
+    seats.draw(v.rows, v.solo, desk.winsShown(v.rows));
     show(invite.row, v.invite !== null);
     if (v.invite) invite.set(v.invite.label, v.invite.check);
     drawCode(v.code);

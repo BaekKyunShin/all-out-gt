@@ -22,12 +22,31 @@ function mixedNum(parent: Element, before: string, num: string, after: string): 
   h('span', '', parent, after);
 }
 
+/** 우승 숫자가 올라가는 시간 · 화면이 처음 뜰 때 줄이 다 떠오르기를 기다리는 시간(ms). */
+const RAISE_MS = 460, RAISE_WAIT = 700;
+
+/** 우승이 늘었다: 옛 숫자가 위로 빠지고 새 숫자가 아래에서 올라온다. 첫 우승이면 말이 통째로 떠오른다. */
+function raise(wins: HTMLElement, was: number, delay: number): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const timing: KeyframeAnimationOptions = { duration: RAISE_MS, delay, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)', fill: 'both' };
+  const from = { opacity: 0, transform: 'translateY(70%)' }, still = { opacity: 1, transform: 'none' };
+  if (was === 0) return void wins.animate([from, still], { ...timing, fill: 'backwards' });
+  const num = wins.querySelector('.k-num')!, text = num.textContent;
+  num.replaceChildren();
+  const old = h('span', 'rm-seat__was', num);
+  old.dataset.wins = String(was); // 글로 두면 두 숫자가 이어 읽힌다
+  old.animate([still, { opacity: 0, transform: 'translateY(-70%)' }], timing).onfinish = () => num.replaceChildren(text);
+  h('span', '', num, text).animate([from, still], timing);
+}
+
 interface SeatEl {
   item: HTMLElement;
   /** 누를 수 있는 줄인가(button). 달라지면 줄을 새로 만든다. */
   pressable: boolean;
   row: HTMLElement;
   draw(row: LobbyRow): void;
+  /** 우승이 was번에서 지금 횟수로 늘었다. */
+  raise(was: number, delay: number): void;
 }
 
 function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
@@ -84,18 +103,19 @@ function seatEl(row: LobbyRow, press: (key: LobbyFocus) => void): SeatEl {
       drawState({ state: r.state, host: r.host, text: r.text, lap: r.lap });
       drawAct({ label: rowLabel(r), act: r.act, armed: r.armed });
     },
+    raise: (was, delay) => raise(who.querySelector('.rm-seat__wins')!, was, delay),
   };
 }
 
 /** 목록. 사람은 선수 번호로 알아보고, 바뀐 줄만 고친다. */
-export function seatList(parent: Element, press: (key: LobbyFocus) => void): { draw(rows: readonly LobbyRow[], solo: boolean): void; row(key: string): HTMLElement | undefined } {
+export function seatList(parent: Element, press: (key: LobbyFocus) => void): { draw(rows: readonly LobbyRow[], solo: boolean, won: ReadonlyMap<string, number>): void; row(key: string): HTMLElement | undefined } {
   const list = h('div', 'rm-seats', parent);
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', '방에 있는 사람');
   const seats = new Map<string, SeatEl>();
   let first = true;
   return {
-    draw(rows, solo) {
+    draw(rows, solo, won) {
       list.classList.toggle('is-alone', solo);
       list.classList.toggle('is-many', rows.length > 5);
       const now = new Map(rows.map((r) => [r.key as string, r]));
@@ -112,6 +132,8 @@ export function seatList(parent: Element, press: (key: LobbyFocus) => void): { d
           if (first) seat.item.classList.add('k-enter');
         }
         seat.draw(r);
+        const was = won.get(r.key);
+        if (was !== undefined) seat.raise(was, first ? RAISE_WAIT : 0);
         if (list.children[i] !== seat.item) list.insertBefore(seat.item, list.children[i] ?? null);
       });
       first = false;

@@ -188,6 +188,32 @@ describe('바뀐 곳만 고친다', () => {
     for (const el of [row('달리는거북이'), seen('.rm-chat')!, seen('.rm-add')!]) expect(el.closest('.k-enter'), el.className).toBeNull();
   });
 
+  it('판이 끝나 1등의 우승이 늘면 그 숫자만 한 번 올라간다. 첫 우승이면 말이 통째로 떠오른다', async () => {
+    const wins = (nick: string): HTMLElement | null => row(nick).querySelector('.rm-seat__wins');
+    const moving = (nick: string): number => (wins(nick)?.getAnimations({ subtree: true }) ?? []).length;
+    await enter(mine([me(), { ...TURTLE, wins: 1 }, { ...MINSU, wins: 1 }]));
+    expect(['달리는거북이', '민수_02'].map(moving)).toEqual([0, 0]);
+    say(mine([me({ wins: 1 }), { ...TURTLE, wins: 2 }, { ...MINSU, wins: 1 }]));
+    expect([ME.nickname, '달리는거북이', '민수_02'].map((n) => moving(n) > 0)).toEqual([true, true, false]);
+    expect(row('달리는거북이').querySelector<HTMLElement>('.rm-seat__was')!.dataset.wins).toBe('1');
+    expect(wins('달리는거북이')!.textContent).toBe('우승2번');
+    await expect.poll(() => m.$$('.rm-seat__was').length).toBe(0);
+    expect([ME.nickname, '달리는거북이', '민수_02'].map((n) => wins(n)!.textContent)).toEqual(['우승1번', '우승2번', '우승1번']);
+    await userEvent.click(btn('차 바꾸기'));
+    await press('{Escape}');
+    expect(m.screen()).toBe('room');
+    expect([ME.nickname, '달리는거북이'].map(moving), '다녀와도 되풀이하지 않는다').toEqual([0, 0]);
+  });
+
+  it('대기실이 뜨기 전에 늘었으면(레이스에서 돌아왔다) 줄이 다 떠오른 뒤에 올라간다', async () => {
+    await enter(mine([me(), TURTLE]));
+    m.menu.hide();
+    say(mine([me(), { ...TURTLE, wins: 1 }]));
+    m.menu.show('room');
+    const [roll] = row('달리는거북이').querySelector('.rm-seat__wins')!.getAnimations();
+    expect(roll!.effect!.getTiming().delay).toBeGreaterThanOrEqual(500);
+  });
+
   it('위에 줄이 끼어들면 흰 판도 따라온다', async () => {
     const room = theirs({ ready: true });
     await enter(room);

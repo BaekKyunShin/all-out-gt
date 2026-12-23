@@ -3,7 +3,7 @@ import type { RoomView } from '../../online/room/protocol';
 import { isMac } from '../kit/platform';
 import { classCapOf } from './classLimit';
 import type { MenuRoom } from './menuRoom';
-import { lobbyView, type AiRacer, type Lobby, type LobbyFocus, type LobbyUi, type LobbyView } from './roomModel';
+import { lobbyView, type AiRacer, type Lobby, type LobbyFocus, type LobbyRow, type LobbyUi, type LobbyView } from './roomModel';
 import { arrived, canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, stood, type LobbyAct, type Pressed } from './roomPress';
 
 /** 방의 AI들을 뽑는다(MenuOnline.roomAi). */
@@ -23,6 +23,8 @@ export class RoomDesk {
   private readonly link: MenuRoom;
   private readonly aiOf: AiOf;
   private lobby: Lobby | null;
+  /** 대기실에 마지막으로 보인 사람마다의 우승 횟수. */
+  private wins = new Map<LobbyFocus, number>();
   private readonly watchers = new Set<(v: void) => void>();
 
   constructor(link: MenuRoom, aiOf: AiOf) {
@@ -57,6 +59,18 @@ export class RoomDesk {
   /** 대기실 화면이 섰다(그리기 전에 부른다). */
   arrived(): void {
     this.ui = arrived(this.ui, Date.now());
+  }
+
+  /** 이 줄들을 그린다. 마지막으로 보인 뒤로 우승이 늘어난 줄과 그때의 횟수를 돌려준다(처음 보는 사람은 늘어난 것이 아니다). */
+  winsShown(rows: readonly LobbyRow[]): ReadonlyMap<LobbyFocus, number> {
+    const rose = new Map<LobbyFocus, number>();
+    for (const { key, ai, wins } of rows) {
+      if (ai) continue;
+      const was = this.wins.get(key), now = wins ?? 0;
+      if (was !== undefined && now > was) rose.set(key, was);
+      this.wins.set(key, now);
+    }
+    return rose;
   }
 
   focus(key: LobbyFocus): void {
@@ -105,6 +119,7 @@ export class RoomDesk {
       this.ui = stood(now);
       this.draft = '';
       this.advised = false;
+      this.wins.clear();
     }
     tell(this.watchers, undefined);
   }
