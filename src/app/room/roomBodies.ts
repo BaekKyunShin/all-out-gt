@@ -42,7 +42,7 @@ export class RoomBodies {
   /** 판의 차 차례. */
   readonly cars: readonly Vehicle[];
   readonly prev: readonly Prev[];
-  /** 이번 프레임에 잇지 않고 옮긴 차(카메라를 다시 붙이고, 친구 차는 옅어졌다 나타난다). 읽은 쪽이 비운다. */
+  /** 이번 프레임에 잇지 않고 옮긴 차(카메라를 다시 붙이고, 친구 차는 옅어졌다 나타난다). 판을 돌리는 쪽이 프레임마다 비운다. */
   readonly jumped = new Set<number>();
   private readonly off: readonly Axes<Ease>[];
 
