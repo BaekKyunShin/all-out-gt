@@ -128,7 +128,8 @@ if (gNear > 0.003) {
     vec4 floorGrain = grain(vGround.xz, dx, dy, 0.3, ${DETAIL.forest.toFixed(1)});
     fine = mix(fine, floorGrain, gKind.g);
   }
-  float tone = mix(1.0, fine.x, 0.85) * mix(1.0, wide.x, 0.6);
+  // 풀잎 사이의 어두운 틈을 살린다(잎이 겹친 그늘).
+  float tone = pow(max(fine.x, 0.05), 1.7) * mix(1.0, wide.x, 0.7);
   gSnowGrain = fine.x - 1.0;
   vec3 grass = gBase * tone * vec3(mix(1.0, fine.y * mix(1.0, wide.y, 0.5), 0.6), 1.0, mix(1.0, 1.0 / max(fine.y, 0.5), 0.3));
   vec3 bump = vec3(fine.z + wide.z * 0.5, 0.0, -(fine.w + wide.w * 0.5)) * 0.55;

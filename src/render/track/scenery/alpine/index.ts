@@ -56,9 +56,12 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer): Alpin
   let conditions: Conditions | undefined;
   let attached = false;
 
-  const show = (mesh: Mesh, shadow: boolean): void => {
+  const show = (mesh: Mesh, shadow: boolean, name: string): void => {
+    mesh.name = name;
     mesh.receiveShadow = shadow;
     mesh.castShadow = false;
+    // 차·도로·가드레일 뒤에 그린다: 가려질 땅과 산의 픽셀은 깊이 시험이 건너뛴다.
+    mesh.renderOrder = name === 'far' ? 2 : 1;
     mesh.userData['probeWorthy'] = false;
     group.add(mesh);
   };
@@ -75,14 +78,15 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer): Alpin
     ];
     const verge = buildRunoffGeometry(track);
     geometries.push(...farGeo, ...farLow, ...nearGeo, ...nearLow, verge);
-    for (const g of farGeo) show(placed(g, mountains.material, F[0]!), false);
-    for (const g of nearGeo) if (g.drawRange.count > 0) show(placed(g, ground.material, G[0]!), true);
-    show(placed(verge, ground.material, { ...G[0]!, origin: [0, 0, 0], scale: [1, 1, 1] }), true);
+    for (const g of farGeo) show(placed(g, mountains.material, F[0]!), false, 'far');
+    for (const g of nearGeo) if (g.drawRange.count > 0) show(placed(g, ground.material, G[0]!), true, 'near');
+    show(placed(verge, ground.material, { ...G[0]!, origin: [0, 0, 0], scale: [1, 1, 1] }), true, 'verge');
     for (const [list, mat, meta] of [[farLow, mountains.material, F[1]!], [nearLow, ground.material, G[1]!]] as const) {
       for (const g of list) {
         bakeProps.add(placed(g, mat, meta));
         // 달리는 차에 비치는 풍경: 프로브 카메라만 보는 층.
         const m = placed(g, mat, meta);
+        m.name = 'low';
         m.layers.set(PROBE_LAYER);
         m.userData['probeWorthy'] = true;
         group.add(m);

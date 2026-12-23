@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { Track } from '../../../../sim/track/track';
 import { patchMaterial } from '../../../core/materialPatch';
 
@@ -11,18 +11,30 @@ const PROFILE: readonly (readonly [number, number])[] = [
 ];
 
 export interface Guardrail {
+  /** 철판과 기둥(한 번에 그린다). */
   rail: BufferGeometry;
-  /** 기둥 발(노면 높이)의 x·y·z·방향(라디안). */
-  posts: [number, number, number, number][];
+  /** 앞쪽 꼭짓점 몇 개가 철판인가(나머지는 기둥). */
+  beam: number;
+  /** 기둥 수. */
+  posts: number;
 }
 
-export function buildGuardrail(track: Track): Guardrail {
-  const n = track.count;
+/** 한 토막의 길이(m): 화면 밖 토막은 그리지 않는다. */
+const PIECE = 150;
+
+export function buildGuardrail(track: Track): Guardrail[] {
+  const count = Math.round(track.length / PIECE);
   const every = Math.max(1, Math.round(2 / track.spacing));
+  const at = (k: number): number => Math.round((k * track.count) / count / every) * every;
+  return Array.from({ length: count }, (_, k) => piece(track, every, at(k), k === count - 1 ? track.count : at(k + 1)));
+}
+
+function piece(track: Track, every: number, from: number, to: number): Guardrail {
+  const n = track.count;
   const pos: number[] = [];
   const nor: number[] = [];
   const index: number[] = [];
-  const posts: Guardrail['posts'] = [];
+  const posts: [number, number, number, number][] = [];
   const point = (i: number, side: number, out: number): [number, number, number] => {
     const l = Math.hypot(track.lx[i]!, track.lz[i]!);
     const wall = side > 0 ? track.wallLeft[i]! : track.wallRight[i]!;
@@ -31,13 +43,12 @@ export function buildGuardrail(track: Track): Guardrail {
     const y = track.py[i]! + (side * track.halfWidth[i]! * track.ly[i]!) / l;
     return [track.px[i]! + (track.lx[i]! / l) * d, y, track.pz[i]! + (track.lz[i]! / l) * d];
   };
-  const rows = Math.ceil(n / every);
+  const rows = Math.ceil((to - from) / every);
   for (const side of [1, -1]) {
     const base = pos.length / 3;
     // 면마다 노멀이 다르게(꺾인 철판) 줄마다 꼭짓점을 따로 둔다.
     for (let r = 0; r <= rows; r++) {
-      const i = (r * every) % n;
-      const row = r === rows ? 0 : i;
+      const row = Math.min(to, from + r * every) % n;
       const lx = (track.lx[row]! / Math.hypot(track.lx[row]!, track.lz[row]!)) * side;
       const lz = (track.lz[row]! / Math.hypot(track.lx[row]!, track.lz[row]!)) * side;
       for (let q = 0; q < PROFILE.length - 1; q++) {
@@ -64,46 +75,53 @@ export function buildGuardrail(track: Track): Guardrail {
       }
     }
     const gap = Math.round(RAIL.postGap / track.spacing);
-    for (let i = 0; i < n; i += gap) {
+    for (let i = Math.ceil(from / gap) * gap; i < to; i += gap) {
       const p = point(i, side, 0.17);
       posts.push([p[0], p[1], p[2], Math.atan2(track.lx[i]!, track.lz[i]!)]);
     }
+  }
+  const beam = pos.length / 3;
+  const box = new BoxGeometry(...RAIL.post).translate(0, RAIL.post[1] / 2 - 0.25, 0);
+  const bp = box.getAttribute('position');
+  const bn = box.getAttribute('normal');
+  for (const [x, y, z, yaw] of posts) {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const base = pos.length / 3;
+    for (let k = 0; k < bp.count; k++) {
+      pos.push(x + bp.getX(k) * c + bp.getZ(k) * s, y + bp.getY(k), z - bp.getX(k) * s + bp.getZ(k) * c);
+      nor.push(bn.getX(k) * c + bn.getZ(k) * s, bn.getY(k), -bn.getX(k) * s + bn.getZ(k) * c);
+    }
+    for (const q of box.index!.array) index.push(base + q);
   }
   const rail = new BufferGeometry();
   rail.setAttribute('position', new Float32BufferAttribute(pos, 3));
   rail.setAttribute('normal', new Float32BufferAttribute(nor, 3));
   rail.setIndex(index);
   rail.computeBoundingSphere();
-  return { rail, posts };
+  return { rail, beam, posts: posts.length };
 }
 
 /** 가드레일 메시. 반환한 dispose로 자원을 버린다. */
 export function guardrailGroup(track: Track): { group: Group; dispose(): void } {
-  const { rail, posts } = buildGuardrail(track);
   const metal = patchMaterial(new MeshStandardMaterial({ color: 0x9ea4a6, metalness: 0.7, roughness: 0.52, side: DoubleSide }), {
     key: 'alps-rail',
     fragmentAfter: [['#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.85, 0.9), uSnow * 0.35);']],
   });
   const group = new Group();
-  const beam = new Mesh(rail, metal);
-  const box = new BoxGeometry(...RAIL.post).translate(0, RAIL.post[1] / 2 - 0.25, 0);
-  const pole = new InstancedMesh(box, metal, posts.length);
-  const m = new Matrix4();
-  posts.forEach(([x, y, z, yaw], k) => pole.setMatrixAt(k, m.makeRotationY(yaw).setPosition(x, y, z)));
-  pole.computeBoundingSphere();
-  for (const o of [beam, pole]) {
-    o.castShadow = true;
-    o.receiveShadow = true;
-    group.add(o);
+  group.name = 'guardrail';
+  const pieces = buildGuardrail(track);
+  for (const { rail } of pieces) {
+    const mesh = new Mesh(rail, metal);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData['probeWorthy'] = true;
+    group.add(mesh);
   }
-  beam.userData['probeWorthy'] = true;
-  pole.userData['probeWorthy'] = false;
   return {
     group,
     dispose() {
-      rail.dispose();
-      box.dispose();
-      pole.dispose();
+      for (const p of pieces) p.rail.dispose();
       metal.dispose();
     },
   };
