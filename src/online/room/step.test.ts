@@ -36,7 +36,7 @@ describe('모두에게 보이는 방', () => {
 
   it('달리는 판과 결과를 싣는다(셈에만 쓰는 거리 · 끊긴 적은 빼고)', () => {
     const race = raceOf([2, 1], { deadlineMs: 151_000 });
-    const results = [{ id: 2, nick: 'p2', carId: 'car-a', rank: 1, ms: 121_000, bestLapMs: 60_000 }];
+    const results = [{ id: 2, nick: 'p2', rank: 1, ms: 121_000, bestLapMs: 60_000 }];
     const runner = (id: number) => ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false });
     expect(viewOf(roomOf([1, 2], { phase: 'race', raceNo: 3, race }))).toMatchObject({ raceNo: 3 });
     expect(viewOf(roomOf([1, 2], { phase: 'race', race })).race).toStrictEqual({ ...race, runners: [runner(2), runner(1)] });

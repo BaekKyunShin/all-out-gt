@@ -152,7 +152,6 @@ export interface RunnerView {
 export interface ResultRow {
   id: number;
   nick: string;
-  carId: string;
   /** 같은 기록(0.5ms 안)은 같은 순위이고 그만큼 다음 숫자를 건너뛴다(1 · 1 · 3). 「완주 못 함」에는 달린 거리 차례로 이어 매긴다. */
   rank: number;
   /** null이면 「완주 못 함」. */

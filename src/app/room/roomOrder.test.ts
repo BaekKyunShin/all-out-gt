@@ -329,16 +329,13 @@ describe('결승', () => {
     expect(r.ranks).toEqual([2, 1]);
   });
 
-  it('0.5ms 안은 같은 순위이고 간격도 같은 글자다', () => {
+  it('0.5ms 안은 같은 순위다. 시간 차는 기록의 차 그대로다', () => {
     const r = run([cruise(0, 60), cruise(-1.5, 60), cruise(-3, 60), cruise(-9, 60)], 2);
     r.to(20 * SEC);
     [15_000, 15_100, 15_100.4, 15_101].forEach((ms, i) => { r.people[i]!.ms = ms; });
     r.to(20 * SEC + 8);
     expect(r.ranks).toEqual([1, 2, 2, 4]);
-    expect([0, 1, 2, 3].map((i) => r.order.gapMs(i))).toEqual([0, 100, 100, 101]);
-    expect(r.order.aheadGapMs(2)).toBe(0);
-    expect(r.order.aheadGapMs(1)).toBe(100);
-    expect(r.order.aheadGapMs(0)).toBeUndefined();
+    expect([0, 1, 3].map((i) => r.order.apartMs(i)!.toFixed(1))).toEqual(['100.4', '0.4', '0.6']);
   });
 
   it.each([1, 2, 3, 4, 5, 6])('시드 %i: 다 끝나면 방의 결과표와 순위까지 같다', (seed) => {
@@ -395,7 +392,7 @@ describe('기록이 오지 않는 사람', () => {
     r.people[1]!.silent = true;
     r.to(13 * SEC, () => expect(r.ranks).toEqual([2, 1, 3, 4]));
     r.to(20 * SEC, (now) => { if (now >= 13.4 * SEC) expect(r.ranks).toEqual([3, 1, 2, 4]); });
-    expect(r.order.gapMs(0)).toBeUndefined();
+    expect(r.order.apartMs(1)).toBeUndefined();
     // 더 오래 소식이 없으면 마지막 거리에 서 있는 것으로 친다
     r.to(20.2 * SEC);
     expect(r.ranks).toEqual([2, 4, 1, 3]);
@@ -411,8 +408,8 @@ describe('기록이 오지 않는 사람', () => {
     r.people[1]!.silent = true;
     r.to(13 * SEC);
     expect(r.ranks).toEqual([1, 2, 3]);
-    expect([r.order.gapMs(1), r.order.aheadGapMs(1)]).toEqual([undefined, undefined]);
-    expect(r.order.gapMs(2)).toBeCloseTo(2000, 0);
+    expect(r.order.apartMs(1)).toBeUndefined();
+    expect(r.order.apartMs(2)).toBeCloseTo(2000, 0);
   });
 
   /** 친구들의 기록이 닿은 틱을 손으로 정하고 now까지 민다. */
@@ -436,7 +433,7 @@ describe('기록이 오지 않는 사람', () => {
     order.update(SEC);
     expect(order.tick).toBe(SEC);
     expect([order.rankOf(0), order.rankOf(1)]).toEqual([2, 1]);
-    expect([order.gapMs(0), order.gapMs(1)]).toEqual([undefined, 0]);
+    expect(order.apartMs(0)).toBeUndefined();
     expect(order.passed).toEqual([]);
   });
 
@@ -560,14 +557,11 @@ describe('추월 알림', () => {
 });
 
 describe('간격', () => {
-  it('뒤차가 지금 있는 거리를 앞차가 지난 때부터의 시간이다(선두와 · 바로 앞사람과)', () => {
+  it('뒤차가 지금 있는 거리를 앞차가 지난 때부터의 시간이다(바로 앞사람과도 · 그 앞사람과도)', () => {
     const r = run([cruise(0, 60), cruise(-60, 60), cruise(-90, 60)], 2);
     r.to(10 * SEC);
-    expect(r.order.gapMs(0)).toBe(0);
-    expect(r.order.gapMs(1)).toBeCloseTo(1000, 0);
-    expect(r.order.gapMs(2)).toBeCloseTo(1500, 0);
-    expect(r.order.aheadGapMs(2)).toBeCloseTo(500, 0);
-    expect(r.order.aheadGapMs(0)).toBeUndefined();
+    expect(r.order.apartMs(0)).toBeCloseTo(1500, 0);
+    expect(r.order.apartMs(1)).toBeCloseTo(500, 0);
   });
 
   it('나와의 차이: 앞이든 뒤든 뒤선 쪽이 앞선 쪽을 따라잡는 데 걸리는 시간이고, 내 것은 없다', () => {
@@ -617,10 +611,10 @@ describe('간격', () => {
   it('출발선을 지나기 전에는 모르고, 앞섰어도 1m 안이라 순위가 그대로인 동안은 0이다', () => {
     const r = run([cruise(0, 60), via([0, -30], [1, -5], [2, 120.5], [3, 180.5])]);
     r.to(SEC);
-    expect(r.order.gapMs(1)).toBeUndefined();
+    expect(r.order.apartMs(1)).toBeUndefined();
     r.to(2.5 * SEC);
     expect(r.ranks).toEqual([1, 2]);
-    expect(r.order.gapMs(1)).toBe(0);
+    expect(r.order.apartMs(1)).toBe(0);
   });
 
   it('선두가 들어온 뒤에도 달리는 사람의 간격은 이어지고, 들어오면 기록의 차다', () => {
@@ -628,10 +622,10 @@ describe('간격', () => {
     r.to(20 * SEC);
     r.people[0]!.ms = 20_000;
     r.to(20.5 * SEC);
-    expect(r.order.gapMs(1)).toBeCloseTo(1000, 0);
+    expect(r.order.apartMs(0)).toBeCloseTo(1000, 0);
     r.to(21 * SEC);
     r.people[1]!.ms = 21_002.5;
     r.to(21.1 * SEC);
-    expect(r.order.gapMs(1)).toBe(1002.5);
+    expect(r.order.apartMs(0)).toBe(1002.5);
   });
 });

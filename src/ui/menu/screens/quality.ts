@@ -24,7 +24,7 @@ export const quality: ScreenRender = (ctx, root) => {
     queueMicrotask(() => ctx.back());
     return { prompts: [] };
   }
-  const inRoom = ctx.preparing === 'room';
+  const { preparing } = ctx, inRoom = preparing === 'room';
   const t = qualityPromptText(a.current, a.advice, inRoom);
   const box = panel(root, 'mn-quality k-enter');
   box.setAttribute('role', 'dialog');
@@ -37,10 +37,10 @@ export const quality: ScreenRender = (ctx, root) => {
   h('p', 'mn-quality__note', box, t.note);
   const actions = h('div', 'mn-quality__actions', box);
   actions.dataset.navGroup = '';
-  const challenge = ctx.preparing === 'challenge';
+  const challenge = preparing === 'challenge';
   const hearsAt = inRoom ? performance.now() + DEAF_MS : 0;
   const choice = (label: string, act: () => void, kind?: 'go'): HTMLButtonElement => button(actions, label, () => performance.now() >= hearsAt && act(), kind);
-  const lower = choice(t.lower, () => ctx.on.applyQuality?.(a.advice, inRoom ? 'room' : challenge ? 'challenge' : 'race'), 'go');
+  const lower = choice(t.lower, () => ctx.on.applyQuality?.(a.advice, preparing), 'go');
   lower.dataset.navEntry = '';
   choice(t.keep, () => {
     ctx.save.update((d) => (d.settings.qualityCheck = 'answered'));

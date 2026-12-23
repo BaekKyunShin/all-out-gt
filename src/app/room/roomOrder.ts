@@ -94,14 +94,8 @@ export class RoomOrder {
     return this.ranks[i]!;
   }
 
-  /** 선두와의 시간 차(ms, 선두는 0). 출발선을 지나기 전이나 어느 한쪽의 소식이 끊긴 동안은 모를 수 있다. */
-  gapMs(i: number): number | undefined {
-    const top = this.order[this.ranks[i]! - 1]!;
-    return this.ranks[i] === 1 ? 0 : this.gap(this.order[0]!, top);
-  }
-
   /**
-   * 나와의 시간 차(ms, 앞뒤를 가리지 않는다). 내 자리이거나 모르면 없음. 순위표와 이름표에 쓴다.
+   * 나와의 시간 차(ms, 앞뒤를 가리지 않는다). 내 자리이거나 모르면 없음: 출발선을 지나기 전이나 어느 한쪽의 소식이 끊긴 동안은 모를 수 있다. 순위표와 이름표에 쓴다.
    * 사이에 낀 사람보다 작지 않게 한다: 앞의 둘이 막 자리를 바꿨으면, 뒤처진 사람이 내가 선 자리는 더 일찍 지났다.
    */
   apartMs(i: number): number | undefined {
@@ -115,13 +109,6 @@ export class RoomOrder {
       most = Math.max(most, last ?? 0);
     }
     return last === undefined ? undefined : most;
-  }
-
-  /** 바로 앞사람과의 시간 차(ms). 앞사람이 없으면(선두) 없음, 같은 기록이면 0. */
-  aheadGapMs(i: number): number | undefined {
-    const at = this.order.indexOf(i);
-    if (at === 0) return undefined;
-    return this.order[this.ranks[i]! - 1] === i ? this.gap(this.order[at - 1]!, i) : 0;
   }
 
   /** 모두의 기록이 있는 마지막 틱. */

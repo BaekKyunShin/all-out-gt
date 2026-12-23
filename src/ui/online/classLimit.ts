@@ -10,9 +10,6 @@ import { CLASS_LABEL, CLASS_ORDER } from '../menu/model';
 
 type Classes = RoomConfig['classes'];
 
-/** 이 등급의 차를 고를 수 있나(방이 준비와 출발을 막는 규칙 그대로). */
-export { canDrive };
-
 /** 방장이 고르는 상한(null = 제한 없음), 느슨한 것부터. 가장 높은 등급 이하는 제한 없음과 같아 없다. */
 export const CLASS_CAPS: readonly (CarClass | null)[] = [null, ...CLASS_ORDER.slice(0, -1).reverse()];
 

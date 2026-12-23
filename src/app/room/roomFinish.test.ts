@@ -62,7 +62,7 @@ const stateOf = (s: Setup) => {
   const run = runOf(s);
   return finishState(run, run.current!);
 };
-const row = (id: number, rank: number, ms: number | null): ResultRow => ({ id, nick: `p${id - 11}`, carId: CARS[id - 11]!, rank, ms, bestLapMs: ms && ms / 2 });
+const row = (id: number, rank: number, ms: number | null): ResultRow => ({ id, nick: `p${id - 11}`, rank, ms, bestLapMs: ms && ms / 2 });
 /** 닫힌 방. left = 대기실로 돌아가기까지. */
 const closed = (results: ResultRow[], left: number, now = 100_000): Partial<RoomView> => ({ phase: 'results', results, resultsUntil: GO + now + left });
 

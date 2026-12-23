@@ -481,10 +481,10 @@ describe('결과', () => {
   it('완주자는 기록 순, 그 아래 「완주 못 함」은 달린 거리 순', () => {
     const b = over([{ distance: 3300, laps: 1 }, { ms: 125_000, bestLapMs: 61_000 }, { out: true, distance: 5120, laps: 1 }, { ms: 121_000, bestLapMs: 60_000 }]);
     expect(b.view().results).toStrictEqual([
-      { id: 4, nick: 'p4', carId: 'car-a', rank: 1, ms: 121_000, bestLapMs: 60_000 },
-      { id: 2, nick: 'p2', carId: 'car-a', rank: 2, ms: 125_000, bestLapMs: 61_000 },
-      { id: 3, nick: 'p3', carId: 'car-a', rank: 3, ms: null, bestLapMs: null },
-      { id: 1, nick: 'p1', carId: 'car-a', rank: 4, ms: null, bestLapMs: null },
+      { id: 4, nick: 'p4', rank: 1, ms: 121_000, bestLapMs: 60_000 },
+      { id: 2, nick: 'p2', rank: 2, ms: 125_000, bestLapMs: 61_000 },
+      { id: 3, nick: 'p3', rank: 3, ms: null, bestLapMs: null },
+      { id: 1, nick: 'p1', rank: 4, ms: null, bestLapMs: null },
     ]);
     expect(b.core.lastOrder).toEqual([4, 2, 3, 1]);
   });

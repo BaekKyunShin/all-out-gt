@@ -241,9 +241,4 @@ export class RoomScene {
     this.seated = false;
     this.deps.tags.setVisible(false);
   }
-
-  dispose(): void {
-    this.leaveNow();
-    this.cars.dispose();
-  }
 }

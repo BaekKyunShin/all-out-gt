@@ -160,9 +160,9 @@ function rank(runners: Runner[], laps: number): ResultRow[] {
   ];
   // 바로 앞사람이 아니라 그 순위의 첫 사람과 견준다 — 0.4ms씩 이어진 줄이 모두 같은 순위가 되지 않게
   let top = 0;
-  return order.map(({ id, nick, carId, ms, bestLapMs }, i) => {
+  return order.map(({ id, nick, ms, bestLapMs }, i) => {
     const first = order[top]!.ms;
     if (first === null || ms === null || ms - first > TIE_MS) top = i;
-    return { id, nick, carId, rank: top + 1, ms, bestLapMs };
+    return { id, nick, rank: top + 1, ms, bestLapMs };
   });
 }

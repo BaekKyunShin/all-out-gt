@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
-import { aiClassOf, canDrive, capLabel, CLASS_CAPS, classesUpTo, classCapOf, isOverCap } from './classLimit';
+import { canDrive } from '../../online/room/protocol';
+import { aiClassOf, capLabel, CLASS_CAPS, classesUpTo, classCapOf, isOverCap } from './classLimit';
 
 describe('방의 차 등급 제한', () => {
   it('고를 수 있는 것은 셋이다: 제한 없음 · A 이하 · B 이하(S 이하는 제한 없음과 같다)', () => {
