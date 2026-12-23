@@ -146,6 +146,8 @@ export class RoomSession {
   readonly me: number;
   /** 이 판의 AI(RaceView.ai 차례). */
   readonly bots: readonly RivalEntry[];
+  /** 그 AI들이 화면에서 어떤가. */
+  readonly botLooks: readonly RivalLook[];
   /** 사람끼리의 순위 · 간격 · 추월. */
   readonly order: RoomOrder;
   /** 내 인터넷이 끊겨 있다: 친구들의 값이 낡았다. */
@@ -248,13 +250,10 @@ export class RoomSession {
       r.prev = this.bodies.prev[n + i]!;
     });
 
+    this.botLooks = this.bots.map((_, i) => this.lookAt(n + i));
     this.runners = race.runners.map(({ id, nick, carId, paint }, i) => ({
       id, nick, carId, paint, color: friendPaint({ carId, paint }).mark, log: new DistanceBook(world.progress[i]!.distance),
-      look: {
-        poseAt: (alpha, out) => poseBetween(this.bodies.prev[i]!, this.bodies.cars[i]!, alpha, out),
-        fade: () => this.fadeOf(i),
-        passing: () => this.passing(i),
-      },
+      look: this.lookAt(i),
       ms: null, away: false, gone: undefined,
     }));
     this.order = new RoomOrder(this.runners, this.me);
@@ -389,6 +388,18 @@ export class RoomSession {
   /** 그 차(판의 번호)를 반투명하게 그리는가: 나와 서로 지나간다. AI는 runners.length부터다. */
   passing(car: number): boolean {
     return this.rewind.passing(car);
+  }
+
+  /** 그 차(판의 번호)가 화면에서 어떤가. */
+  private lookAt(car: number): RivalLook {
+    const { bodies } = this, vehicle = bodies.cars[car]!, prev = bodies.prev[car]!;
+    return {
+      vehicle, prev,
+      poseAt: (alpha, out) => poseBetween(prev, vehicle, alpha, out),
+      fade: () => (car < this.runners.length ? this.fadeOf(car) : 1),
+      passing: () => this.passing(car),
+      moved: () => bodies.jumped.has(car),
+    };
   }
 
   /** 소식이 끊긴 사람을 옅게(1 = 이어짐, 0 = 사라짐): 1초 가까이 모르는 차의 자리는 지어낸 것이다. */

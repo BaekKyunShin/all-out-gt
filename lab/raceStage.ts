@@ -173,7 +173,7 @@ export class RaceStage {
       id: i,
       carId,
       paint: paint ?? null,
-      look: { poseAt: (_alpha: number, out: GhostPose) => Object.assign(out, this.poses[i]), fade: () => this.fades[i]!, passing: () => !this.solid.includes(i) },
+      look: { poseAt: (_alpha: number, out: GhostPose) => Object.assign(out, this.poses[i]), fade: () => this.fades[i]!, passing: () => true, moved: () => false, vehicle: g.vehicle, prev: g.vehicle },
     }));
     this.rivals.apply(g.conditions);
     await this.rivals.prepare(runners.filter((_, i) => i !== this.me));
@@ -316,8 +316,8 @@ export class RaceStage {
     this.rivals.blurInto(g.blurBodies);
     this.tags = [];
     const look = g.camera.getWorldDirection(this.look);
-    for (const { runner, pose, body, spec: { dims }, distance } of this.rivals.cars) {
-      if (!body.root?.visible && !this.solid.includes(runner)) continue;
+    for (const { runner, pose, root, spec: { dims }, distance } of this.rivals.cars) {
+      if (!root && !this.solid.includes(runner)) continue;
       const h = dims.height + tagRise(distance);
       const p = this.p.set(pose.x + pose.nx * h, pose.y + pose.ny * h, pose.z + pose.nz * h);
       p.project(g.camera);

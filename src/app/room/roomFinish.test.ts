@@ -51,7 +51,7 @@ function runOf({ now = 100_000, people = [{}, {}], race = {}, room = {}, run = {
   const view: RaceView = { goAt: GO, seed: 5, aiClass: 'S', deadlineMs: null, runners: rows, ai, ...race };
   const runners = people.map(({ heard = [[0, -10]], ms, gone }, i): RoomRunner => {
     const { id, nick, carId, paint, ms: known, out } = rows[i]!;
-    return { id, nick, carId, paint, color: friendPaint({ carId, paint }).mark, log: logOf(heard), look: { poseAt: (_, out) => out, fade: () => 1, passing: () => true }, ms: ms === undefined ? known : ms, away: false, gone: gone ?? (out ? 'left' : undefined) };
+    return { id, nick, carId, paint, color: friendPaint({ carId, paint }).mark, log: logOf(heard), look: { poseAt: (_, out) => out, fade: () => 1, passing: () => true, moved: () => false, vehicle: undefined as never, prev: undefined as never }, ms: ms === undefined ? known : ms, away: false, gone: gone ?? (out ? 'left' : undefined) };
   });
   return {
     goAt: GO, finishM: TOTAL, me: 0, runners, nowMs: now, ticks: Math.floor(now / TICK), offline: false, held: false, endedMs: undefined,

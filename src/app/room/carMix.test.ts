@@ -31,6 +31,12 @@ describe('CarMix — 단단한 차와 반투명한 차', () => {
     mix.update(false, 0.2);
     expect(mix.rise).toBe(1);
   });
+
+  it('옮겨지는 순간에는 맞바꾸지 않고 바로 그 몸으로 떠오른다: 옛 몸이 새 자리에 비치지 않게', () => {
+    const mix = new CarMix(false);
+    mix.update(true, 1 / 60, true);
+    expect([mix.ghost, mix.rise]).toEqual([1, 0]);
+  });
 });
 
 describe('poseBetween — 그릴 자세', () => {

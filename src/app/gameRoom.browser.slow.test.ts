@@ -313,7 +313,7 @@ describe('Game.startRoom — 친구 차', () => {
     await game.roomRivals.prepare([{ id: FRIEND, carId: CARS[7]!.id, paint: 0x2366c4 }]);
     const room = begin({ ai: [] });
     draw(room, -60);
-    const friend = game.roomRivals.cars[0]!, { root } = friend.body;
+    const friend = game.roomRivals.cars[0]!, { root } = friend.ghost;
     expect([game.roomRivals.cars.length, friend.runner, root!.visible]).toEqual([1, 1, true]);
     for (let tick = 0; tick <= 480; tick += 8) {
       draw(room, tick);
@@ -338,7 +338,7 @@ describe('Game.startRoom — 친구 차', () => {
       beside(room, 3);
     }
     draw(room, 242);
-    expect(blur.bodies).toContain(game.roomRivals.cars[0]!.body.root);
+    expect(blur.bodies).toContain(game.roomRivals.cars[0]!.ghost.root);
   });
 
   it('친구가 앞서면 큰 순위 숫자도 사람끼리의 순위다', () => {
@@ -448,7 +448,7 @@ describe('Game.startRoom — 친구 차', () => {
       draw(room, -60);
       await vi.waitFor(() => {
         draw(room, -60);
-        expect(game.roomRivals.cars[0]!.body.root?.visible).toBe(true); // 이 판은 직접 만든 차체로
+        expect(game.roomRivals.cars[0]!.ghost.root?.visible).toBe(true); // 이 판은 직접 만든 차체로
       });
       void game.roomRivals.prepare(friends);
       expect(fetchGhostModel).not.toHaveBeenCalled();

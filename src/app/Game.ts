@@ -9,6 +9,7 @@ import { RewardVoice } from '../audio/rewardVoice';
 import { ScrapeVoice } from '../audio/scrapeVoice';
 import { REFERENCE_VOLUME } from '../audio/volume';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
+import { stockPaint } from '../data/stockPaints';
 import { CARS } from '../data/cars';
 import { surfaceOf, type Surface } from '../data/challenge';
 import { shortName } from '../data/drivers';
@@ -100,12 +101,13 @@ import { RivalGhost, type FetchRival } from './rivalGhost';
 import { Rivals } from './Rivals';
 import { Cut } from './room/cut';
 import { HiddenBeat } from './room/hiddenBeat';
+import { lobbyAi } from './room/lobbyAi';
 import { QuitAsk } from './room/quitAsk';
 import { TURN_LEAD_MS, turnsIn } from './room/raceStart';
 import { roomFinish, type RoomFinish } from './room/roomFinish';
 import { RoomHud } from './room/roomHud';
 import { keyDrive } from '../sim/room/keyDrive';
-import { RoomRivals } from './room/roomRivals';
+import { aiCarId, RoomRivals, solidNow } from './room/roomRivals';
 import { RoomScene } from './room/roomScene';
 import { RoomSession, type RoomSessionDeps } from './room/roomSession';
 import { ROOM_SHOW, roomSetup } from './room/roomSetup';
@@ -195,6 +197,17 @@ type CameraMode = 'chase' | 'far' | 'hood';
 
 /** 출발 신호(GO)·결승 통과 순간 화면 번쩍임 색(따뜻한 흰색 배수). */
 const FLASH_TINT = [1, 0.96, 0.88] as const;
+
+/** 반사에 비칠 상대 차. 아직 짓지 못했거나 반투명한 동안에는 비치지 않는다. */
+const probeCar = (view: () => CarView | undefined, { dims: { length, width } }: CarSpec, paint: number): ProbeCar => ({
+  get matrixWorld() {
+    return view()!.model.root.matrixWorld;
+  },
+  get hidden() {
+    return view()?.model.root.visible !== true;
+  },
+  length, width, color: new Color(paint),
+});
 
 /** 출발선 가운데 노면 점과 진행 방향(시네마틱 드론 경로 기준). */
 function startLineOf(track: Track, startS: number): StartLine {
@@ -556,6 +569,12 @@ export class Game {
     this.roomRivals = new RoomRivals(this.scene, {
       load: (spec, dev, wanted) => this.roomLoads.run(() => this.rivals.loads.run(() => fetchGhostModel(spec, dev)), wanted),
       compile: (root) => this.precompile(root),
+      solid: (spec, paint, dev) => {
+        const model = solidNow(spec, paint, dev);
+        model.setNear?.(this.quality.level !== 'low'); // 대기실에 서 있던 모습 그대로
+        return model;
+      },
+      warm: (model) => this.warm(model),
       devModel: this.devModel,
     });
     this.precipitation = new Precipitation(this.scene, this.quality.maxParticles * 3);
@@ -905,7 +924,9 @@ export class Game {
     this.session = this.roomRun.race;
     this.roomHud = new RoomHud(this.roomRun);
     this.roomLoads.hold();
-    this.roomRivals.start(this.roomRun.runners, this.roomRun.me, this.turn?.standing);
+    const { runners, me, bump, bots, botLooks } = this.roomRun;
+    const ai = bots.map(({ spec, paint }, i) => ({ id: aiCarId(race.ai[i]!), carId: spec.id, paint, look: botLooks[i]!, view: this.rivals.list[i]!.view }));
+    this.roomRivals.start(runners, me, { bump, ai, standing: this.turn?.standing });
     this.gridReady();
     this.followPresence();
   }
@@ -913,14 +934,10 @@ export class Game {
   /** 차들이 출발 자리에 섰다(레이스 · 기록 도전 · 친구 방 공통): 반사 · 미니맵 · 자동 주행 · 점수 · 카메라를 새 판에 맞춘다. */
   private gridReady(): void {
     const { list } = this.rivals;
-    this.probeCars = list.map((r) => ({
-      get matrixWorld() {
-        return r.view.model.root.matrixWorld;
-      },
-      length: r.spec.dims.length,
-      width: r.spec.dims.width,
-      color: new Color(r.paint),
-    }));
+    this.probeCars = [
+      ...list.map(({ view, spec, paint }) => probeCar(() => view, spec, paint)),
+      ...this.roomRivals.cars.map((c) => probeCar(() => c.solid, c.spec, this.roomRun!.runners[c.runner]!.paint ?? stockPaint(c.spec.id))),
+    ];
     this.markers.length = 0;
     this.markers.push({ x: 0, z: 0, yaw: 0, kind: 'player' });
     if (this.autopilot) this.autoDriver = new AiDriver(this.track, this.line, this.vehicle, { pace: 0.97, seed: 99, gripScale: this.conditions.grip });
@@ -1740,7 +1757,8 @@ export class Game {
       this.setStage(true);
     });
     this.roomTune.setRoom(room);
-    void this.roomRivals.prepare(room ? room.seats.filter((s) => s.id !== me) : []);
+    const ai = room ? lobbyAi(room).map(({ spec, paint }, i) => ({ id: aiCarId(room.ai[i]!), carId: spec.id, paint })) : [];
+    void this.roomRivals.prepare(room ? room.seats.filter((s) => s.id !== me) : [], { bump: room?.config.bump === true, ai });
   }
 
   private buildLobby(): RoomScene {
@@ -2178,7 +2196,7 @@ export class Game {
     const ai = this.rivals.list[i];
     if (ai) return { name: shortName(ai.driver), root: ai.view.model.root, yaw: ai.vehicle.yaw, halfLength: ai.vehicle.params.halfLength };
     const { roomRun: room } = this, runner = room?.near.cars[i], car = this.roomRivals.cars.find((c) => c.runner === runner);
-    return room && car?.body.root ? { name: room.runners[runner!]!.nick, root: car.body.root, yaw: car.pose.yaw, halfLength: car.spec.dims.length / 2 } : undefined;
+    return room && car?.solid ? { name: room.runners[runner!]!.nick, root: car.solid.model.root, yaw: car.pose.yaw, halfLength: car.spec.dims.length / 2 } : undefined;
   }
 
   /** 부스트 보너스. 친구 방에서는 조작 장부에 적어야 모두의 화면에서 내 차가 같다. */
@@ -2408,6 +2426,7 @@ export class Game {
     const k = this.scene.environmentIntensity;
     this.carView.model.setEnvironment(map, k);
     for (const r of this.rivals.list) r.view.model.setEnvironment(map, k);
+    this.roomRivals.setEnvironment(map, k);
     this.lobby?.setEnvironment(map, k);
   }
 
@@ -2603,9 +2622,11 @@ export class Game {
       this.chase.snap(this.cameraTarget());
       this.far.snap(this.cameraTarget());
     }
-    this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position);
+    if (room) this.roomRivals.place(alpha, lerp(1, lights, turned));
+    const { solids } = this.roomRivals;
+    this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position, solids);
     // 빗길: 앞서 달리는 상대 차들도 물보라를 일으킨다(가까운 차만, 같은 프레임 입자 갱신에 들어가게 fx.update 앞).
-    for (const r of this.rivals.list) this.fx.spray(dt, r.vehicle, r.view.model);
+    for (const cars of [this.rivals.list, solids]) for (const r of cars) if (r.view.model.root.visible) this.fx.spray(dt, r.vehicle, r.view.model);
     // 배기 사건(오버런 팡팡·변속·리미터): 소리와 배기구 불꽃이 같은 일정을 쓴다.
     const e0 = v.params.engine;
     const ef = this.exhaust.update(dt, { rpm: v.rpm, throttle: v.throttle, gear: v.gearbox.gear, redline: e0.redlineRpm, electric: e0.electric, limiter: v.limiter });
@@ -2677,7 +2698,7 @@ export class Game {
       blur.strength = feel.motionBlur * calm;
       this.blurBodies.length = 0;
       this.blurBodies.push(root);
-      for (const r of this.rivals.list) this.blurBodies.push(r.view.model.root);
+      for (const { view: { model } } of this.rivals.list) if (model.root.visible) this.blurBodies.push(model.root);
       // 반투명한 차는 깊이를 써서(treatAsOpaque) 차와 같이 움직이게 해야 멈춘 세계로 번지지 않는다.
       const ghostRoot = c ? this.ghost?.root : undefined;
       if (ghostRoot?.visible) this.blurBodies.push(ghostRoot);
@@ -2997,9 +3018,9 @@ export class Game {
     l.fz = fz / n;
     this.rivalXs.length = 0;
     this.rivalZs.length = 0;
-    for (const r of this.rivals.list) {
-      this.rivalXs.push(r.view.model.root.position.x);
-      this.rivalZs.push(r.view.model.root.position.z);
+    for (const cars of [this.rivals.list, this.roomRivals.solids]) for (const { view: { model: { root: { position } } } } of cars) {
+      this.rivalXs.push(position.x);
+      this.rivalZs.push(position.z);
     }
     this.passBy.update(dt, l, { xs: this.rivalXs, zs: this.rivalZs }, this.playWhoosh);
   }

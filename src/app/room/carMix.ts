@@ -11,6 +11,11 @@ export interface RivalLook {
   fade(): number;
   /** 나와 서로 지나간다(반투명하다). */
   passing(): boolean;
+  /** 이번 프레임에 잇지 않고 멀리 옮겨졌다. */
+  moved(): boolean;
+  /** 화면의 몸과 앞 틱의 자리. 단단한 차는 이것으로 바퀴 · 등 · 기울기까지 그린다. */
+  readonly vehicle: Vehicle;
+  readonly prev: Prev;
 }
 
 /** 단단한 차와 반투명한 차가 맞바뀌는 시간(초). */
@@ -29,9 +34,9 @@ export class CarMix {
     this.ghost = Number(passing);
   }
 
-  /** moved = 이번 프레임에 잇지 않고 옮겨졌다: 새 자리에서 옅게 떠오른다. */
+  /** moved = 이번 프레임에 잇지 않고 옮겨졌다: 새 자리에서, 맞바꾸지 않고 바로 그 몸으로 떠오른다. */
   update(passing: boolean, dt: number, moved = false): void {
-    const step = dt / SWAP_S;
+    const step = moved ? 1 : dt / SWAP_S;
     this.ghost = passing ? Math.min(1, this.ghost + step) : Math.max(0, this.ghost - step);
     this.rise = moved ? 0 : Math.min(1, this.rise + dt / RISE_S);
   }
