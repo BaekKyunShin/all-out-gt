@@ -1,6 +1,6 @@
 import { clamp } from '../../core/math';
 import { createRng } from '../../core/rng';
-import { carById, CARS } from '../../data/cars';
+import { carOrFirst } from '../../data/cars';
 import type { RoomClient, RoomSay } from '../../online/room/client';
 import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
 import { raceCapMs } from '../../online/room/state';
@@ -180,7 +180,7 @@ export class RoomSession {
     car.nitro = 1;
     ai.spawn(this.bots, grid.ai, race.seed, gripScale, deps.devModel);
     // Rivals가 세운 차와 운전자는 모두에게 같은 판이 되고, 화면의 차(그리기 · 미니맵 · 바람 · 스침)는 나와 부딪히는 몸을 읽는다
-    this.play = new AiRewind(new AiRun(ai.list, track, startS, room.config.laps, gripScale), track, race.runners.map((r) => calibrate(carById(r.carId) ?? CARS[0]!)));
+    this.play = new AiRewind(new AiRun(ai.list, track, startS, room.config.laps, gripScale), track, race.runners.map((r) => calibrate(carOrFirst(r.carId))));
     this.book = new AiBook(this.play, this.me);
     this.ai = new AiPack(this.play, track, this.me, (entry) => {
       this.book.wrote(entry);
@@ -471,7 +471,7 @@ export class RoomSession {
 
 /** 출발 자리에 선 모습(0틱 표본): 그 사람의 첫 자세가 올 때까지 보인다. */
 function gridPose(track: Track, startS: number, carId: string, { s, lateral }: GridSlot): Parameters<LivePoseBuffer['push']>[0][number] {
-  const car = new Vehicle(calibrate(carById(carId) ?? CARS[0]!));
+  const car = new Vehicle(calibrate(carOrFirst(carId)));
   car.placeAt(track, s, lateral);
   const progress = new RaceProgress(track.length, startS);
   progress.reset(car.q.s);

@@ -1,6 +1,6 @@
 import type { Mesh, Object3D, Scene, Vector3 } from 'three';
 import { smoothstep } from '../../core/math';
-import { CARS, carById } from '../../data/cars';
+import { carOrFirst } from '../../data/cars';
 import type { Conditions } from '../../data/conditions';
 import type { RunnerView } from '../../online/room/protocol';
 import type { CarModel } from '../../render/car/buildCar';
@@ -99,8 +99,6 @@ interface Placed {
   yaw: number;
 }
 
-const specOf = (carId: string): CarSpec => carById(carId) ?? CARS[0]!;
-
 /**
  * 친구 방에서 함께 달리는 친구들의 차(최대 7대). 방에 있는 동안 하나를 두고 판마다 다시 쓴다.
  * 대기실에서 prepare로 차를 받아 두고, 출발하면 start, 매 프레임 update, 판이 끝나면 stop.
@@ -164,14 +162,14 @@ export class RoomRivals {
   start(runners: readonly RivalRunner[], me: number, track: Track, standing?: ReadonlySet<number>): void {
     this.clear();
     this.track = track;
-    this.mine = specOf(runners[me]!.carId).dims;
+    this.mine = carOrFirst(runners[me]!.carId).dims;
     this.turned = standing ? 0 : Infinity;
     runners.forEach((r, i) => {
       if (i === me) return;
       const kept = this.garage.get(r.id), ready = kept?.ready === true && kept.carId === r.carId;
       const paint = friendPaint(r);
       const body = ready ? kept.body : this.build(paint, async (s, dev) => ghostModelNow(s, dev));
-      const spec = specOf(r.carId), { length, width } = spec.dims;
+      const spec = carOrFirst(r.carId), { length, width } = spec.dims;
       const half = { halfLength: length / 2, halfWidth: width / 2 };
       const car: Racing = { id: r.id, runner: i, spec, paint, body, log: r.log, pose: createGhostPose(), half, hint: -1, fade: 0, distance: Infinity, ready, since: standing ? -MELT_AT : Infinity };
       this.racing.push(car);
@@ -279,7 +277,7 @@ export class RoomRivals {
     if (!kept) this.garage.set(id, (kept = { body: this.keep(id, paint), carId, loading: undefined, ready: false }));
     else this.dress(kept.body, paint);
     if (kept.loading && kept.carId === carId) return kept.loading;
-    const loading = this.bring(kept.body, specOf(carId)).then(
+    const loading = this.bring(kept.body, carOrFirst(carId)).then(
       () => {
         if (kept.loading !== loading) return;
         kept.ready = true;

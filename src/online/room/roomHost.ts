@@ -3,7 +3,7 @@ import type { Hello } from './hello';
 import { parseClient } from './parse';
 import { Ledger } from './ledger';
 import { relayFrame, splitBatch } from './poseCodec';
-import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
+import { CLOSE, isReport, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
 import { newRoom, seatOf, vanished } from './state';
 import type { Conn, Resume, Room, RoomCore, RoomEvent } from './state';
@@ -409,7 +409,6 @@ function attempt(fn: () => void): void {
   }
 }
 
-const isReport = ({ t }: ClientMsg): boolean => t === 'lap' || t === 'finish' || t === 'stop';
 /** 넘쳐도 받는 말: 버리면 완주한 사람이 「완주 못 함」이 되고, 나간 사람이 30초 동안 「연결 끊김」으로 남는다(되풀이하면 도배로 닫힌다). */
 const mustHear = (msg: ClientMsg): boolean => isReport(msg) || msg.t === 'leave';
 

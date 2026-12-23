@@ -42,6 +42,9 @@ export type ClientMsg =
   | { t: 'time'; c: number }
   | { t: 'leave' };
 
+/** 달린 결과의 보고인가: 기다리게 하거나 버리지 않는다. */
+export const isReport = ({ t }: ClientMsg): boolean => t === 'lap' || t === 'finish' || t === 'stop';
+
 /**
  * 방이 알리는 일(들어옴 · 나감 · 내보내짐 · 방장이 됨). 함께 오는 id · nick은 그 일이 일어난 사람이다.
  * 문장이 아니라 종류만 보낸다: 화면 문구를 고칠 때 방 서버를 다시 올리지 않게.

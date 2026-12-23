@@ -13,3 +13,6 @@ export const STOCK_PAINTS: Readonly<Record<string, number>> = {
   'lamborghini-aventador-svj': 0xa90016,
   'bugatti-chiron-super-sport': 0xd1d1d1,
 };
+
+/** 그 차의 기본 색. 표에 없는 차는 흰색이다. */
+export const stockPaint = (carId: string): number => STOCK_PAINTS[carId] ?? 0xffffff;

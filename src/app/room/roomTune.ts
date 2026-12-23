@@ -1,4 +1,4 @@
-import { carById, CARS } from '../../data/cars';
+import { carOrFirst } from '../../data/cars';
 import type { RoomView } from '../../online/room/protocol';
 import { calibrate } from '../../sim/vehicle/calibrate';
 import type { CarSpec } from '../../sim/vehicle/types';
@@ -22,7 +22,7 @@ export class RoomTune {
   }
 
   setRoom(room: RoomView | null): void {
-    const specs = room ? [...room.seats.map((s) => carById(s.carId) ?? CARS[0]!), ...lobbyAi(room).map((e) => e.spec)] : [];
+    const specs = room ? [...room.seats.map((s) => carOrFirst(s.carId)), ...lobbyAi(room).map((e) => e.spec)] : [];
     this.left = [...new Set(specs)].filter((s) => !this.done.has(s));
   }
 

@@ -1,5 +1,5 @@
 import { TIMES_OF_DAY, WEATHERS, type TimeOfDay, type Weather } from '../../data/conditions';
-import { trackById, TRACKS } from '../../data/tracks';
+import { trackOrFirst } from '../../data/tracks';
 import { listen, tell } from '../../online/room/listeners';
 import { sameConfig } from '../../online/room/protocol';
 import type { RoomConfig } from '../../online/room/protocol';
@@ -101,16 +101,19 @@ export function setupDeskOf(link: MenuRoom): SetupDesk {
   return desk;
 }
 
-/** 배경 장면이 보일 트랙과 조건. */
+/** 장면의 트랙과 조건. */
 export interface Scene {
   trackId: string;
   timeOfDay: TimeOfDay;
   weather: Weather;
 }
 
-/** 설정이 말하는 배경. 방은 뜻을 모르고 나르기만 하므로 처음 보는 값은 레이스와 같은 것(첫 트랙 · 낮 · 맑음)으로 본다. */
+/**
+ * 설정이 말하는 트랙과 조건(대기실의 배경과 레이스가 같이 쓴다). 방은 뜻을 모르고 나르기만 하므로 처음 보는 값은
+ * 모두의 화면에서 같은 것(첫 트랙 · 낮 · 맑음)으로 바꾼다 — 저마다 다른 길을 달리지 않게.
+ */
 export const sceneOf = ({ trackId, timeOfDay, weather }: RoomConfig): Scene => ({
-  trackId: (trackById(trackId) ?? TRACKS[0]!).id,
+  trackId: trackOrFirst(trackId).id,
   timeOfDay: TIMES_OF_DAY.find((t) => t === timeOfDay) ?? 'day',
   weather: WEATHERS.find((w) => w === weather) ?? 'clear',
 });

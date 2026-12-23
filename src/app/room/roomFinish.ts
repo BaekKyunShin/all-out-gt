@@ -8,10 +8,10 @@ import { finishCard, type FinishCard } from '../../ui/hud/roomFinishModel';
 import { resultBoard, type ResultBoard } from '../../ui/hud/roomResultsModel';
 import type { RoomFinisher, RoomFinishState } from '../../ui/hud/types';
 import { TIME_LABEL, WEATHER_LABEL } from '../../ui/menu/model';
+import { sceneOf } from '../../ui/online/setupDesk';
 import { SHOW } from '../showtime';
 import { friendPaint } from './friendPaint';
 import type { RoomSession } from './roomSession';
-import { roomSetup } from './roomSetup';
 
 /** 친구 방의 결승과 결과(순수): 판(RoomSession)과 방 → 화면 부품이 받는 값, 그리고 지금 무엇을 띄울지. */
 
@@ -79,14 +79,14 @@ export function finishState(run: FinishRun, room: RoomView): RoomFinishState {
   return {
     // 닫힌 뒤의 차례는 방이 정한다: 완주하지 못한 사람끼리는 달린 거리 순인데, 그 거리는 방이 안다
     racers: room.results ? room.results.flatMap(({ id }) => racers.find((r) => r.id === id) ?? []) : run.order.order.map((i) => racers[i]!),
-    me: runners[me]!.id, laps: room.config.laps, nowMs, deadlineMs: race.deadlineMs, course: courseLine(room, runners[me]!),
+    me: runners[me]!.id, laps: room.config.laps, nowMs, deadlineMs: race.deadlineMs, course: courseLine(room),
     received, offline: run.offline || (runners[me]!.ms !== null && !received && nowMs - endedMs! >= RECEIPT_MS),
     ai: run.bots.map(({ driver, spec, color }, i) => ({ id: race.ai[i]!, name: shortName(driver), car: spec.model, color, ms: run.aiMs(i), leftM: run.aiLeftM(i) })),
     ...(room.resultsUntil === null ? {} : { backMs: room.resultsUntil - run.goAt - nowMs }),
   };
 }
 
-function courseLine({ config }: RoomView, car: FinishRun['runners'][number]): string {
-  const { trackId, laps, timeOfDay, weather } = roomSetup(config, car, 0);
-  return [trackById(trackId!)!.name.ko, `${laps}랩`, TIME_LABEL[timeOfDay], WEATHER_LABEL[weather]].join(' · ');
+function courseLine({ config }: RoomView): string {
+  const { trackId, timeOfDay, weather } = sceneOf(config);
+  return [trackById(trackId)!.name.ko, `${config.laps}랩`, TIME_LABEL[timeOfDay], WEATHER_LABEL[weather]].join(' · ');
 }

@@ -1,6 +1,6 @@
 import { Color, Group, Matrix4, Vector3, type Texture } from 'three';
 import { smoothstep } from '../../core/math';
-import { STOCK_PAINTS } from '../../data/stockPaints';
+import { stockPaint } from '../../data/stockPaints';
 import type { Conditions } from '../../data/conditions';
 import type { RaceView, RoomView } from '../../online/room/protocol';
 import type { CarModel } from '../../render/car/buildCar';
@@ -181,7 +181,7 @@ export class RoomCars {
     return this.order.flatMap(({ shown, model, wears, paint, tint }) => {
       if (!shown || !model?.root.parent || !wears) return [];
       const { length, width } = wears.dims;
-      return { matrixWorld: model.root.matrixWorld, length, width, color: tint.setHex(paint ?? STOCK_PAINTS[wears.id] ?? 0xffffff) };
+      return { matrixWorld: model.root.matrixWorld, length, width, color: tint.setHex(paint ?? stockPaint(wears.id)) };
     });
   }
 

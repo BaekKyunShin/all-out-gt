@@ -22,7 +22,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Breather } from '../../core/breather';
-import { STOCK_PAINTS } from '../../data/stockPaints';
+import { stockPaint } from '../../data/stockPaints';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
@@ -86,8 +86,8 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((pars
   };
 });
 
-function forEachMaterial(root: Object3D, fn: (m: Material, mesh: Mesh) => void): void {
-  root.traverse((o) => {
+function forEachMaterial(root: Object3D, fn: (m: Material, mesh: Mesh) => void, visible = false): void {
+  root[visible ? 'traverseVisible' : 'traverse']((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -95,12 +95,12 @@ function forEachMaterial(root: Object3D, fn: (m: Material, mesh: Mesh) => void):
   });
 }
 
-/** root 아래 재질에 끼운 텍스처 전부(중복 없이). */
-function texturesOf(root: Object3D): Set<Texture> {
+/** root 아래 재질에 끼운 텍스처 전부(중복 없이). visible이면 지금 보이는 것만. */
+export function texturesOf(root: Object3D, visible = false): Set<Texture> {
   const out = new Set<Texture>();
   forEachMaterial(root, (m) => {
     for (const v of Object.values(m)) if ((v as Texture | null)?.isTexture) out.add(v as Texture);
-  });
+  }, visible);
   return out;
 }
 
@@ -1028,7 +1028,7 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
   const body = new Group();
   root.add(body);
   const lamp = createLampUniforms();
-  const stock = STOCK_PAINTS[car.id] ?? 0xffffff;
+  const stock = stockPaint(car.id);
   const color = new Color(paint ?? stock);
   const parts = createPartsMaterial({ paint: { value: color }, lampHead: lamp.uLampHead, lampTail: lamp.uLampTail });
   const own: Material[] = [parts];

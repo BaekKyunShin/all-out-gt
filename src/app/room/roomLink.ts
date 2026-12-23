@@ -1,6 +1,6 @@
 import { clamp } from '../../core/math';
-import { carById, CARS } from '../../data/cars';
-import { trackById, TRACKS } from '../../data/tracks';
+import { carOrFirst } from '../../data/cars';
+import { trackOrFirst } from '../../data/tracks';
 import type { AccountState } from '../../online/account';
 import type { Api } from '../../online/api';
 import { RoomClient } from '../../online/room/client';
@@ -237,10 +237,10 @@ export class RoomLink implements MenuRoom {
 
 /** 저장된 차. 이제 없는 차면 메뉴처럼 목록의 첫째다. */
 function carOf({ carId, paint }: SaveData['last']): CarPick {
-  const car = carById(carId) ?? CARS[0]!;
+  const car = carOrFirst(carId);
   return { carId: car.id, paint: paint ?? null, carClass: car.carClass };
 }
 
 /** 새 방의 설정: 메뉴 배경에 보이던 트랙과 조건 그대로. */
 const configOf = ({ trackId, timeOfDay, weather }: SaveData['last']): RoomConfig =>
-  ({ trackId: (trackById(trackId) ?? TRACKS[0]!).id, laps: LAPS, timeOfDay, weather, classes: null });
+  ({ trackId: trackOrFirst(trackId).id, laps: LAPS, timeOfDay, weather, classes: null });

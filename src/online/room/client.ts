@@ -10,7 +10,7 @@ import { emptyLog, follow, openLedger } from './ledger';
 import type { AiLog } from './ledger';
 import { openRelay } from './poseCodec';
 import type { PoseSample } from './poseCodec';
-import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
+import { CLOSE, isReport, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, RoomConfig, RoomView, ServerMsg } from './protocol';
 import { ServerTime } from './serverTime';
 import { raceEndsBy } from './state';
@@ -554,8 +554,6 @@ export class RoomClient {
     this.stopAsk = this.deps.later(() => this.ask(left - 1), left > 1 ? ASK_MS : ASK_RACE_MS);
   }
 }
-
-const isReport = (msg: RoomSay): boolean => msg.t === 'lap' || msg.t === 'finish' || msg.t === 'stop';
 
 // ── 방이 보낸 글 읽기 ──
 

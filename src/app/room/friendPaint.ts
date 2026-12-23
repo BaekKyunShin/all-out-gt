@@ -1,6 +1,6 @@
-import { STOCK_PAINTS } from '../../data/stockPaints';
+import { stockPaint } from '../../data/stockPaints';
 import type { RunnerView } from '../../online/room/protocol';
-import { luminance, type Rgb } from '../../ui/hud/teamColor';
+import { luminance, toLinear, type Rgb } from '../../ui/hud/teamColor';
 
 /**
  * 친구가 차고에서 고른 색 → 레이스에서 그 사람을 나타내는 색(사용자 결정 2026-12-22: 각자 고른 색). DOM · three를 모르는 순수 계산이다.
@@ -32,7 +32,6 @@ const pack = ([r, g, b]: Rgb): number => (Math.round(r) << 16) | (Math.round(g) 
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-const toLinear = (v: number): number => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const toByte = (v: number): number => {
   const c = Math.min(1, Math.max(0, v));
   return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
@@ -68,7 +67,7 @@ function lift(rgb: Rgb, floor: number): Rgb {
 
 /** paint = 고른 색(null이면 그 차의 기본 색). */
 export function friendPaint({ carId, paint }: Pick<RunnerView, 'carId' | 'paint'>): FriendPaint {
-  const rgb = unpack(paint ?? STOCK_PAINTS[carId] ?? 0xffffff);
+  const rgb = unpack(paint ?? stockPaint(carId));
   const mark = lift(rgb, MARK_FLOOR);
   const body = mix(GLASS.body, lift(rgb, BODY_FLOOR), TINT.body);
   const light = Math.min(LIGHT.max, Math.max(LIGHT.min, NIGHT_GLOW / luminance(body)));

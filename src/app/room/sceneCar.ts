@@ -1,7 +1,7 @@
-import type { Mesh, Object3D, Texture, WebGLRenderer } from 'three';
+import type { WebGLRenderer } from 'three';
 import type { CarModel } from '../../render/car/buildCar';
 import { modelFitFor } from '../../render/car/carModels';
-import { createAiCar, loadCarTemplate } from '../../render/car/modelCar';
+import { createAiCar, loadCarTemplate, texturesOf } from '../../render/car/modelCar';
 import type { RoomCarsDeps } from './roomCars';
 
 /** 숨은 탭에서는 rAF가 돌지 않는다: 그래도 받기가 멈추지 않게 이만큼(ms)만 기다린다. */
@@ -14,15 +14,6 @@ const nextFrame = (): Promise<void> =>
       done();
     });
   });
-
-/** 보이는 재질이 쓰는 텍스처 모두(한 번씩). */
-function texturesOf(root: Object3D): Set<Texture> {
-  const out = new Set<Texture>();
-  root.traverseVisible((o) => {
-    if ((o as Mesh).isMesh) for (const m of [(o as Mesh).material].flat()) for (const v of Object.values(m)) if ((v as Texture | null)?.isTexture) out.add(v as Texture);
-  });
-  return out;
-}
 
 /**
  * 대기실에 세울 차 한 대를 받는다: 원본(레이스의 친구 차와 같은 것을 나눠 쓴다) → 셰이더 → 텍스처를 한 프레임에 하나씩. 끼울 때 화면이 멈추지 않게
@@ -39,7 +30,7 @@ export function sceneCar(renderer: WebGLRenderer, warm: (model: CarModel) => Pro
     car.melt(0.5);
     const dotted = warm(car);
     car.melt(0);
-    for (const t of texturesOf(car.root)) {
+    for (const t of texturesOf(car.root, true)) {
       await nextFrame();
       renderer.initTexture(t);
     }

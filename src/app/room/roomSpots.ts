@@ -1,4 +1,4 @@
-import { CARS, carById } from '../../data/cars';
+import { carOrFirst } from '../../data/cars';
 import { ROOM_MAX, type RoomView } from '../../online/room/protocol';
 import type { GridBox } from '../../render/track/roadStage';
 import { roomGrid, type GridSlot } from '../../sim/race/roomGrid';
@@ -41,7 +41,7 @@ export function spotsOf(room: RoomView, me: number, startS: number, length: numb
   const humans = seated.map((s, i): Spot => {
     const slot = grid.humans[i]!, host = s.id === room.hostId;
     return {
-      key: `p${s.id}`, human: true, id: s.id, name: s.nick, spec: carById(s.carId) ?? CARS[0]!, paint: s.paint, slot, ahead: aheadOf(slot),
+      key: `p${s.id}`, human: true, id: s.id, name: s.nick, spec: carOrFirst(s.carId), paint: s.paint, slot, ahead: aheadOf(slot),
       mine: s.id === me, host, ready: s.ready, lit: (host || s.ready) && !s.lost, away: racingOf(room, me, s) !== undefined,
     };
   });
