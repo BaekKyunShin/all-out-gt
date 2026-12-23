@@ -88,16 +88,21 @@ describe('대기실의 구도', () => {
     }
   });
 
-  // 넷이 한 줄이면 옆모습이 보이게 조금 더 비켜선다: 한 대는 상자의 64%만 보이지만, 차는 상자보다 작아 실제로는 거의 다 보인다(사진으로 확인)
-  it.each(WINDOWS.map((w) => [w] as const))('%j: 차마다 70퍼센트 이상 보인다(넷이 한 줄이면 60퍼센트)', (win) => {
+  /**
+   * 차마다 상자의 이만큼은 보여야 한다. 사용자가 낮은 카메라를 골랐다(2026-12-23): 뒷줄은 앞차에 많이 가려도 어떤 차인지만 알아보면 된다.
+   * 뒷줄의 값은 확정한 사진의 구도에서 잰 것이다 — 다섯 0.15 · 여섯 0.21 · 여덟 0.26. 차는 상자보다 작아 실제로는 이보다 많이 보인다.
+   */
+  const least = (h: number, a: number): number => (h === 5 && a === 0 ? 0.14 : h > 4 || a > 0 ? 0.2 : h === 4 ? 0.6 : 0.7);
+
+  it.each(WINDOWS.map((w) => [w] as const))('%j: 어떤 차가 서도 뒷줄 차까지 알아볼 만큼 보인다', (win) => {
     for (const [h, a] of PARTIES) for (const [first, time] of [[0, 0], [h + 3, 8.5], [h + 7, 25.5]] as const) {
       const cars = party(h, a, first), eye = solve(cars, win, time);
       const got = shares(cars.map((c) => seen(eye, c, win[0] / win[1], 0)));
-      expect(Math.min(...got), `사람 ${h} · AI ${a}: ${got.map((v) => v.toFixed(2))}`).toBeGreaterThanOrEqual(h === 4 && a === 0 ? 0.6 : 0.7);
+      expect(Math.min(...got), `사람 ${h} · AI ${a}: ${got.map((v) => v.toFixed(2))}`).toBeGreaterThanOrEqual(least(h, a));
     }
   });
 
-  it('혼자면 크게, 한 줄이면 차 높이에서, 뒤에 줄이 있으면 높은 데서 본다', () => {
+  it('혼자면 크게 본다', () => {
     const width = (h: number, a: number): number => {
       const cars = party(h, a), eye = solve(cars, [1920, 1080]);
       const s = cars.map((c) => seen(eye, c, 16 / 9, 0));
@@ -106,19 +111,24 @@ describe('대기실의 구도', () => {
     expect(width(1, 0)).toBeGreaterThan(0.45);
     expect(width(2, 0)).toBeGreaterThan(0.2);
     expect(width(3, 0)).toBeGreaterThan(0.15);
-    for (const [h, a] of ONE_ROW) expect(solve(party(h, a), [1920, 1080]).up, `${h}명`).toBeLessThan(1.4);
-    expect(solve(party(5, 0), [1920, 1080]).up).toBeGreaterThan(4);
-    expect(solve(party(2, 5), [1920, 1080]).up).toBeGreaterThan(2.5);
   });
 
-  it('뒤에 줄이 있어도 멀리서 좁게 내려다보지 않는다(장난감처럼 보인다): 넓은 렌즈로 앞줄에 다가선다', () => {
+  it('카메라는 되도록 낮게: 넷까지 차 높이, 다섯부터 사용자가 고른 높이(1.9 · 2.6 · 3.6m)', () => {
+    const up = (h: number, a = 0): number => solve(party(h, a), [1920, 1080]).up;
+    for (const [h] of ONE_ROW) expect(up(h), `${h}명`).toBeLessThan(1.4);
+    expect([5, 6, 7, 8].map((h) => up(h))).toEqual([1.9, 2.6, 3.6, 3.6]);
+    expect([up(1, 1), up(2, 1)], 'AI 한 대는 가려지지 않는다').toEqual([up(1), up(2)]);
+    for (const [h, a] of PARTIES) expect(up(h, a), `사람 ${h} · AI ${a}`).toBeLessThanOrEqual(h > 6 ? 3.6 : 3);
+    for (const [h, a] of PARTIES.filter(([h, a]) => h + a < 8)) expect(up(h, a + 1), `사람 ${h}에 AI가 ${a + 1}대째`).toBeGreaterThanOrEqual(up(h, a));
+  });
+
+  it('뒤에 줄이 있어도 내려다보지 않는다(장난감처럼 보인다): 렌즈가 좁은 만큼 시선도 눕는다', () => {
     for (const [h, a] of PARTIES.filter(([h, a]) => h > 4 || a > 0)) {
       const cars = party(h, a), eye = solve(cars, [1920, 1080]), label = `사람 ${h} · AI ${a}`;
       const near = Math.min(...cars.map((c) => Math.hypot(eye.ahead - c.ahead, eye.left - c.left)));
-      expect(eye.fov, label).toBeGreaterThan(50);
-      if (a === 0) expect(near, label).toBeLessThan(15);
-      expect(Math.atan2(eye.up, near) / DEG, `${label}: 앞줄을 내려다보는 각`).toBeLessThan(38);
-      expect(eye.up, label).toBeLessThan(6.3);
+      expect(eye.fov, label).toBeGreaterThan(38);
+      expect(near, label).toBeLessThan(22);
+      expect(Math.atan2(eye.up, near) / DEG, `${label}: 앞줄을 내려다보는 각`).toBeLessThan(12);
     }
   });
 
@@ -126,13 +136,13 @@ describe('대기실의 구도', () => {
     expect([[1, 0], [4, 0], [1, 1], [5, 0]].map(([h, a]) => rowsBehind(party(h!, a!)))).toEqual([false, false, true, true]);
   });
 
-  it('카메라는 두 트랙 모두 벽 안쪽에 선다', () => {
+  it('카메라는 두 트랙 모두 벽에서 3m 넘게 떨어져 선다(바짝 붙으면 관중석 그물이 화면을 덮는다)', () => {
     for (const def of TRACKS.filter((t) => t.id !== 'proving')) {
       const track = buildTrack(def.layout), at = Math.round((def.startS - FRONT) / track.spacing);
       const wall = Math.min(...Array.from({ length: 50 }, (_, i) => track.wallRight[(at + i + track.count) % track.count]!));
       for (const win of WINDOWS) for (const [h, a] of PARTIES) for (const time of [0, 9]) {
         const eye = solve(party(h, a, h), win, time);
-        expect(-eye.left, `${def.id} ${win} 사람 ${h} · AI ${a}`).toBeLessThan(wall - 1);
+        expect(-eye.left, `${def.id} ${win} 사람 ${h} · AI ${a}`).toBeLessThan(wall - 3);
         expect(eye.ahead, '출발 갠트리는 카메라 뒤에 있다').toBeLessThan(FRONT - 1);
       }
     }
