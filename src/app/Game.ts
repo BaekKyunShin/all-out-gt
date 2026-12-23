@@ -152,6 +152,8 @@ export interface RaceSetup {
 }
 /** 어두운 사이에 바꾼 장면이 매끄러워졌다고 보는 프레임 간격(ms) · 대기실의 이름표가 떠나며 사라지는 시간(초). */
 const SMOOTH_MS = 50, TAG_FADE = 0.25;
+/** 도는 카메라가 서기 0.3초 전(초): 계기판이 떠오르는 데 걸리는 만큼이라, 카메라가 서고 신호가 켜질 때는 다 보인다. */
+const HUD_IN = TURN_S - 0.3;
 /** 친구 방의 출발 소식과 그 방의 연결. */
 interface RoomStart {
   race: RaceView;
@@ -1961,7 +1963,7 @@ export class Game {
     }
     // 첫 화면이 열리기 전이면 장면은 이미 가려져 있다. 가림막까지 내리면 그 위의 로딩 사진이 어두워졌다 다시 밝아진다
     this.dip.update(dt);
-    this.curtain.set(this.reveal?.pending ? 0 : Math.max(tp.opacity, this.dip.level));
+    this.curtain.set(this.reveal?.pending ? 0 : Math.max(tp.opacity, this.dip.level), this.dip.busy);
     this.tellLoading();
   }
 
@@ -2038,12 +2040,10 @@ export class Game {
   private turnCamera(dt: number): void {
     const { turn } = this;
     if (!turn) return;
-    const was = this.turning;
+    const was = turn.t;
     turn.t += dt;
-    if (!this.turning) {
-      if (was) this.hud.setVisible(true);
-      return;
-    }
+    if (was < HUD_IN && turn.t >= HUD_IN) this.hud.setVisible(true);
+    if (!this.turning) return;
     this.placeCamera(turn.path.pose(turn.t / TURN_S, this.cameraPose(this.chasePose), this.turnPose));
     const focus = this.stageFocus;
     this.pipeline.setFocus(focus.start, focus.range, focus.strength * (1 - smoothstep(0, TURN_S * 0.6, turn.t)));
@@ -2104,7 +2104,7 @@ export class Game {
     else this.startRace();
     // 메뉴에서 출발: 레이스는 출발 전 시네마틱부터(기록 도전은 연출 옵션이 시네마틱을 끈다).
     this.beginShow(!challenge);
-    if (turn) this.hud.setVisible(false); // 다 돌면 떠오른다
+    if (turn) this.hud.setVisible(false); // 다 돌 때쯤 떠오른다(turnCamera)
   }
 
   /** 같은 설정으로 다시 시작(결과 화면·일시정지에서): 시네마틱 없이 바로 카운트다운. 기록 도전은 ⌫와 같은 길. 친구 방의 판은 방이 연다. */

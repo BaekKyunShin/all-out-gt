@@ -81,6 +81,13 @@ const standing = (): number => (cars()?.visible ? cars()!.children.filter((c) =>
 const shade = (): number => Math.max(0, ...[...document.querySelectorAll<HTMLElement>('.scene-veil')].map((el) => Number(el.style.opacity)));
 /** 화면 전체를 덮는 막(트랙을 새로 지을 때 · 짧은 어둠)의 세기. */
 const curtain = (): number => Number(document.querySelector<HTMLElement>('.curtain')!.style.opacity || 0);
+/** 레이스 화면(계기판 · 조작 안내 · 자막)이 막 위로 보인다. 막이 위에 있거나 다 치웠으면 false. */
+const hudOverDark = (): boolean => {
+  const z = (el: Element): number => Number(getComputedStyle(el).zIndex) || 0, over = z(document.querySelector('.curtain')!);
+  return [...document.querySelectorAll('.hud, .ctl-hint, .cine')].some((el) => z(el) >= over && Number(getComputedStyle(el).opacity) > 0);
+};
+/** 레이스 화면이 남아 있다. */
+const hudLeft = (): boolean => [...document.querySelectorAll('.hud, .ctl-hint')].some((el) => Number(getComputedStyle(el).opacity) > 0);
 const at = ({ s, lateral }: GridSlot): void => {
   const { q } = game().vehicle;
   expect([q.s, q.lateral]).toEqual([expect.closeTo(s, 1), expect.closeTo(lateral, 1)]);
@@ -204,17 +211,20 @@ describe('대기실의 장면', { timeout: 120_000 }, () => {
     expect(step, '다 돌았다').toBeLessThan(0.05);
     expect([seen[0], seen.at(-1)], '친구의 차는 서 있다가(AI의 차는 바로 넘긴다) 치워진다').toEqual([1, 0]);
     expect(seen).toEqual([...seen].sort((a, b) => b - a));
-    expect(hudAt, '계기판은 다 돈 뒤에 떠오른다(ms)').toBeGreaterThan(2400);
-    expect(hudAt).toBeLessThan(2700);
+    expect(hudAt, '계기판은 카메라가 서기 0.3초 전부터 떠올라, 설 때 다 보인다(ms)').toBeGreaterThan(2100);
+    expect(hudAt).toBeLessThan(2350);
     expect([app.game.inMenu, app.menu.visible, app.game.room!.runners.length]).toEqual([false, false, 2]);
     await play(app.room.view()!.room!.race!.goAt - app.room.client!.time.now() + 1000);
     app.game.onRoomQuit!();
     expect(app.game.inMenu, '어두워진 뒤에 바꾼다').toBe(false);
-    let turned = 0;
+    let turned = 0, over = false, left = false;
     await play(400, () => {
+      over ||= !app.game.inMenu && curtain() > 0 && hudOverDark();
+      left ||= app.game.inMenu && hudLeft();
       if (app.game.inMenu) turned ||= Math.max(shade(), curtain());
     });
     expect([app.game.inMenu, turned, game().rivals.list.length]).toEqual([true, 1, 0]);
+    expect([over, left], '계기판은 장면과 함께 어두워지고, 대기실의 글과 겹치지 않는다').toEqual([false, false]);
     await play(2500);
     expect([standing(), shade(), game().stage.screen]).toEqual([1, 0, 'room']);
     at(mySlot(2, 1));
