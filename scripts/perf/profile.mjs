@@ -54,6 +54,7 @@ const DEFAULT_SWITCHES = [
   ['alpsfar', 'hide:/alpine/far'],
   ['alpsnear', 'hide:/alpine/near'],
   ['alpsverge', 'hide:/alpine/verge'],
+  ['alpsforest', 'hide:/alpine/forest'],
   ['alpslow', 'hide:/alpine/low'],
   ['guardrail', 'hide:/guardrail'],
 ];

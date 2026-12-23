@@ -5,6 +5,7 @@ import type { Track } from '../../../../sim/track/track';
 import type { QualitySettings } from '../../../core/quality';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
 import { buildRunoffGeometry } from '../../roadMesh';
+import { Forest } from './forest';
 import { Ground, groundGeometries } from './ground';
 import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
 import { farGeometries, Mountains, placed, type FarLight } from './mountains';
@@ -45,7 +46,7 @@ async function fetchMesh(name: 'far' | 'ground', level: MeshLevel): Promise<{ by
 }
 
 /** 알프스 배경: 실제 지형으로 구운 가까운 땅과 먼 산. 자료는 늦게 오므로 붙을 때까지 ready를 기다린다. */
-export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level'>): AlpineScenery {
+export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level' | 'sceneryDensity'>): AlpineScenery {
   const level: MeshLevel = quality.level === 'low' ? 'lite' : 'full';
   const group = new Group();
   group.name = 'alpine';
@@ -55,6 +56,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
   bakeProps.userData['eye'] = [track.px[0]!, track.py[0]! + 2, track.pz[0]!];
   const mountains = new Mountains(renderer);
   const ground = new Ground(renderer);
+  const forest = new Forest(renderer, quality.sceneryDensity);
   const geometries: BufferGeometry[] = [];
   let dead = false;
   let conditions: Conditions | undefined;
@@ -94,6 +96,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
         group.add(m);
       }
     }
+    group.add(forest.group);
     attached = true;
   };
 
@@ -105,6 +108,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       conditions = c;
       if (!attached) return;
       ground.relight(c.time);
+      forest.relight(c.time);
       void mountains.relight(farLightOf(c)).then((changed) => {
         if (changed && !dead) scenery.onChange?.();
       }, (e: unknown) => console.warn('[알프스] 산의 빛을 받지 못했다', e));
@@ -114,6 +118,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       for (const g of geometries) g.dispose();
       mountains.dispose();
       ground.dispose();
+      forest.dispose();
     },
   };
   // 조건은 장면을 지은 바로 뒤에 온다(Game.loadTrack → applyConditions) → 한 박자 뒤에 받기 시작한다.
@@ -126,6 +131,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       fetchMesh('ground', 'probe'),
       mountains.load(first),
       ground.load(() => conditions?.time ?? 'day'),
+      forest.load(),
     ]);
     if (dead) return;
     attach(far, farLow, near, nearLow);

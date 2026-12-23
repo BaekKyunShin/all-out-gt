@@ -209,11 +209,11 @@ function halveCutout(src: Uint8Array | Uint8ClampedArray, w: number, h: number):
   return out;
 }
 
-/** 오려 낸 그림(RGBA, sRGB) → 밉 단계마다 BC3(칸당 1바이트: 알파 8 + 색 8). 짧은 변이 4칸이 될 때까지. */
+/** 오려 낸 그림(RGBA, sRGB) → 밉 단계마다 BC3(칸당 1바이트: 알파 8 + 색 8). 두 변이 4의 배수인 동안. */
 export function compressCutout(px: Uint8Array | Uint8ClampedArray, w: number, h: number): Uint8Array[] {
   const out: Uint8Array[] = [];
   let a: Uint8Array | Uint8ClampedArray = px;
-  for (let [x, y] = [w, h]; Math.min(x, y) >= 4; x >>= 1, y >>= 1) {
+  for (let [x, y] = [w, h]; x % 4 === 0 && y % 4 === 0 && x * y > 0; x >>= 1, y >>= 1) {
     const d = new Uint8Array(x * y);
     const alpha = new Uint8Array(x * y);
     for (let k = 0; k < alpha.length; k++) alpha[k] = a[k * 4 + 3]!;

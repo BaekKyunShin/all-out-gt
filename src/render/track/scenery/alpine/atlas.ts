@@ -1,9 +1,10 @@
-import { compressColor, compressLight } from '../../../core/blockCompress';
+import { compressColor, compressCutout, compressLight } from '../../../core/blockCompress';
 
 /** 산 그림 한 묶음(층 count개를 세로로 이은 webp)을 받아 GPU 꼴로 바꾸는 일. 워커에서 돈다(못 쓰면 같은 함수를 그대로 부른다). */
 export interface AtlasJob {
   id: number;
-  kind: 'color' | 'light';
+  /** color·light: 산과 땅 · cutout: 오려 낸 나무 색(알파) · plain: 화소 그대로(나무 노멀). */
+  kind: 'color' | 'light' | 'cutout' | 'plain';
   url: string;
   side: number;
   count: number;
@@ -41,7 +42,9 @@ export function channel(px: Uint8ClampedArray, from: number, count: number, c = 
 }
 
 export async function runAtlasJob(job: AtlasJob): Promise<Uint8Array[][]> {
-  const { data } = await pixels(job.url);
+  const { data, width, height } = await pixels(job.url);
+  if (job.kind === 'plain') return [[new Uint8Array(data)]];
+  if (job.kind === 'cutout') return [job.compress ? compressCutout(data, width, height) : [new Uint8Array(data)]];
   const n = job.side * job.side;
   const out: Uint8Array[][] = [];
   for (let l = 0; l < job.count; l++) {

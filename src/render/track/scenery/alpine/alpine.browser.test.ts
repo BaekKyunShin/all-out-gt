@@ -53,15 +53,20 @@ describe('알프스 땅과 산', () => {
   const at = (time: TimeOfDay, weather: Weather = 'clear') => resolveConditions(time, weather, ALPINE_CIRCUIT.look);
   let alps: AlpineScenery;
   const scene = new Scene();
+  const sun = new DirectionalLight(0xffffff, 3);
   const cam = new PerspectiveCamera(60, W / H, 0.2, 9000);
 
   beforeAll(async () => {
-    alps = buildAlpineScenery(track, r, { level: 'high' });
+    alps = buildAlpineScenery(track, r, { level: 'high', sceneryDensity: 1 });
     alps.applyConditions(at('day'));
     await alps.ready;
-    const sun = new DirectionalLight(0xffffff, 3);
-    sun.position.set(-1, 1, 0);
-    scene.add(alps.group, new AmbientLight(0xffffff, 0.4), sun);
+    // 나무의 그림자 재질까지 컴파일한다.
+    sun.position.set(track.px[0]! - 60, track.py[0]! + 60, track.pz[0]!);
+    sun.target.position.set(track.px[0]!, track.py[0]!, track.pz[0]!);
+    sun.castShadow = true;
+    Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, far: 400 });
+    r.shadowMap.enabled = true;
+    scene.add(alps.group, new AmbientLight(0xffffff, 0.4), sun, sun.target);
     // 출발선에서 베터호른(동쪽)을 본다.
     cam.position.set(track.px[0]!, track.py[0]! + 2, track.pz[0]!);
     cam.lookAt(4600, 1700, 0);
@@ -75,6 +80,28 @@ describe('알프스 땅과 산', () => {
     for (let k = 0; k < W * H; k++) if (px[k * 4 + 1]! > 0.005) filled++;
     expect(filled / (W * H)).toBeGreaterThan(0.4);
     for (const v of px) expect(Number.isFinite(v)).toBe(true);
+  });
+
+  it('숲: 길가 묶음만 그림자를 드리우고, 나무가 실제로 화면에 그려진다', () => {
+    const forest = alps.group.getObjectByName('forest')!;
+    const meshes = forest.children as Mesh[];
+    expect(meshes.length).toBeGreaterThan(5);
+    expect(meshes.length).toBeLessThanOrEqual(21);
+    expect(meshes.filter((m) => m.castShadow)).toHaveLength(1);
+    // 길가에 가문비나무가 늘어선 자리(1.1km)에서 앞을 본다.
+    const k = Math.round(1100 / track.spacing);
+    const level = cam.clone();
+    level.position.set(track.px[k]!, track.py[k]! + 2, track.pz[k]!);
+    level.lookAt(track.px[k + 20]!, track.py[k + 20]! + 2, track.pz[k + 20]!);
+    level.updateMatrixWorld();
+    const shown = shoot(scene, level);
+    forest.visible = false;
+    const hidden = shoot(scene, level);
+    forest.visible = true;
+    let changed = 0;
+    for (let k = 0; k < W * H; k++) if (Math.abs(shown[k * 4 + 1]! - hidden[k * 4 + 1]!) > 0.01) changed++;
+    expect(changed).toBeGreaterThan(60);
+    expect(errors).toEqual([]);
   });
 
   it('시간대·날씨가 바뀌어도 프로그램과 텍스처 수가 그대로고(재컴파일·누수 없음), 바뀐 뒤 한 번 알린다', async () => {
@@ -107,8 +134,9 @@ describe('알프스 땅과 산', () => {
   it('버리면 텍스처와 지오메트리가 모두 풀리고, 받는 도중에 버려도 늦게 붙지 않는다', async () => {
     scene.remove(alps.group);
     alps.dispose();
+    sun.shadow.dispose();
     const { textures, geometries } = r.info.memory;
-    const late = buildAlpineScenery(track, r, { level: 'high' });
+    const late = buildAlpineScenery(track, r, { level: 'high', sceneryDensity: 1 });
     late.applyConditions(at('day'));
     late.dispose();
     await late.ready;
