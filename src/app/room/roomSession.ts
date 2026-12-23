@@ -14,9 +14,13 @@ import type { Track } from '../../sim/track/track';
 import { calibrate } from '../../sim/vehicle/calibrate';
 import { emptyInput, type Assists, type DriverInput } from '../../sim/vehicle/types';
 import { Vehicle, type VehicleEnv } from '../../sim/vehicle/vehicle';
-import { CarPack, type PackRivals } from '../carPack';
+import { CarPack } from '../carPack';
 import { coolDown } from '../cooldown';
 import type { RivalEntry } from '../lineup';
+import { AiBook } from './aiBook';
+import { AiPack } from './aiPack';
+import { AiRewind } from './aiRewind';
+import { AiRun, copyNumbers, type AiCar } from './aiRun';
 import { LivePoseBuffer } from './livePoseBuffer';
 import { PoseSender } from './poseSender';
 import { roomAi } from './roomAi';
@@ -35,16 +39,21 @@ const REJOIN = 1 / SIM_STEP;
 /** 서버가 이만큼(틱) 답이 없으면 끊겼다고 보인다. 그 전에는 답이 오가는 동안 화면이 깜빡인다. */
 const ANSWER = 1 / SIM_STEP;
 
-/** 이 PC의 AI 차들(Rivals). */
-export interface RoomAiCars extends PackRivals {
-  readonly list: readonly { id: string; vehicle: Vehicle }[];
+/** AI 판을 되감아 다시 도는 빠르기와, 내가 30초 넘게 자리를 비웠을 때 AI만 따라잡는 빠르기(한 프레임에 도는 틱). */
+const REDO = 240;
+/** AI의 결승을 미리 보는 빠르기(한 프레임에 더 도는 틱). */
+const FORESEE = 48;
+
+/** 이 PC의 AI 차들(Rivals). vehicle은 화면에 그리는 몸이다. */
+export interface RoomAiCars {
+  readonly list: readonly (Omit<AiCar, 'vehicle'> & { id: string; vehicle: Vehicle })[];
   spawn(entries: readonly RivalEntry[], slots: readonly GridSlot[], seed: number, gripScale: number, devModel?: boolean): void;
   savePrev(): void;
 }
 
 export interface RoomSessionDeps {
   /** 이 방의 연결(RoomLink.client). */
-  client: Pick<RoomClient, 'time' | 'state' | 'send' | 'sendPoses' | 'onPoses' | 'heardAt' | 'ping'>;
+  client: Pick<RoomClient, 'time' | 'state' | 'send' | 'sendPoses' | 'onPoses' | 'aiLog' | 'heardAt' | 'ping'>;
   track: Track;
   startS: number;
   gripScale: number;
@@ -99,6 +108,12 @@ export class RoomSession {
   readonly goAt: number;
   readonly race: RaceSession;
   readonly pack = new CarPack();
+  /** AI: 모두에게 같은 판 · 내 화면의 몸 · 방의 장부 맞추기. */
+  private readonly play: AiRewind;
+  private readonly ai: AiPack;
+  private readonly book: AiBook;
+  /** 30초 넘게 밀려 내 차가 굳었다. 그 뒤로는 AI만 간다. */
+  private frozen = false;
   readonly drift = new DriftScore();
   /** 달리는 사람(RaceView.runners 차례)과 그 가운데 내 자리. */
   readonly runners: readonly RoomRunner[];
@@ -149,13 +164,21 @@ export class RoomSession {
     car.placeAt(track, mine.s, mine.lateral);
     car.nitro = 1;
     ai.spawn(race.ai.map((k) => roomAi(room.code, k, race.aiClass)), grid.ai, race.seed, gripScale, deps.devModel);
-    this.pack.reset(car, ai.list.map((r) => r.vehicle));
+    // Rivals가 세운 차와 운전자는 모두에게 같은 판이 되고, 화면의 차(그리기 · 미니맵 · 바람 · 스침)는 나와 부딪히는 몸을 읽는다
+    this.play = new AiRewind(new AiRun(ai.list, track, startS, room.config.laps, gripScale), track, race.runners.map((r) => calibrate(carById(r.carId) ?? CARS[0]!)));
+    this.book = new AiBook(this.play, this.me);
+    this.ai = new AiPack(this.play, track, this.me, (entry) => {
+      this.book.wrote(entry);
+      this.sender.write(entry);
+    });
+    ai.list.forEach((r, i) => (r.vehicle = this.ai.cars[i]!));
+    this.pack.reset(car, this.ai.cars);
     this.savePrev();
 
     // 신호등은 방 시계가 켜고 끈다(lightsAt): 세션의 카운트다운은 비워 두어 첫 틱에 바로 출발한다
     this.race = new RaceSession(track.length, startS, room.config.laps, [
       { id: 'player', isPlayer: true, s: () => this.stoppedS ?? car.q.s },
-      ...ai.list.map((r) => ({ id: r.id, isPlayer: false, s: () => r.vehicle.q.s })),
+      ...ai.list.map((r, i) => ({ id: r.id, isPlayer: false, s: () => this.play.run.cars[i]!.q.s })),
     ], { countdownSeconds: 0, holdSeconds: 0 });
     this.entrant = this.race.entrants[0]!;
 
@@ -179,11 +202,15 @@ export class RoomSession {
   update(input: DriverInput, on?: RoomEvents, late = 0): RoomFrame {
     const { deps: { client, ai }, frame, pack, race } = this;
     const serverNow = client.time.now() - late;
-    const { steps, alpha, idle, lost } = clockStep(serverNow, this.goAt, this.ticks);
+    const clock = clockStep(serverNow, this.goAt, this.ticks), { alpha, idle, lost } = clock;
+    this.frozen ||= lost;
+    const steps = this.frozen ? 0 : clock.steps;
     Object.assign(frame, { steps, alpha, idle, lost: lost && this.status === 'driving', recovered: false, banked: 0 });
     this.now = this.tickAt(serverNow);
     if (this.ticks === 0) race.lightsOn = this.lightsAt(-this.now * SIM_STEP);
     if (lost) this.stop();
+    this.meetAi();
+    this.ai.solid = !idle && this.stoppedS === undefined;
     Object.assign(this.input, idle ? emptyInput() : input);
     for (let i = 1; i <= steps; i++) {
       if (i === steps) {
@@ -192,6 +219,7 @@ export class RoomSession {
       }
       this.tick(idle ? undefined : on);
     }
+    if (this.frozen) this.aiAlone();
     if (frame.recovered) this.savePrev(); // 옛 자리에서 끌려오지 않게
     if (idle) pack.nearMisses.length = 0;
     this.sender.flush(this.ticks);
@@ -214,6 +242,20 @@ export class RoomSession {
   get status(): 'driving' | 'finished' | 'stopped' {
     if (this.ms !== null) return 'finished';
     return this.stoppedS === undefined && this.entrant.finishedAtMs === undefined ? 'driving' : 'stopped';
+  }
+
+  /**
+   * AI의 결승 기록(ms, 아직 달리는 중이면 null). 번호는 RaceView.ai의 차례다. 모든 PC에서 같다.
+   * 판이 닫혔으면(결과) 아직 들어오지 못한 AI도 끝까지 달렸을 때의 기록을 준다. 그래도 못 들어오면 null이다.
+   */
+  aiMs(i: number): number | null {
+    return this.current?.phase === 'results' ? this.play.finish(Infinity)![i]! : this.play.run.ms[i]!;
+  }
+
+  /** AI가 결승선까지 남긴 거리(m). */
+  aiLeftM(i: number): number {
+    const { track } = this.deps;
+    return Math.max(0, track.length * this.race.laps - this.play.run.progress[i]!.distance);
   }
 
   /** 트랙 복귀(R): 다음 틱에 한다. 달리는 중에만 받는다(출발 전이면 자리를 벗어난다). */
@@ -240,7 +282,7 @@ export class RoomSession {
   // ── 틱 ──
 
   private tick(on: RoomEvents | undefined): void {
-    const { deps, pack, race, input, frame } = this;
+    const { deps, pack, input, frame } = this;
     const { car, track } = deps;
     if (this.recoverNext) {
       car.recover(track);
@@ -251,16 +293,49 @@ export class RoomSession {
     const driving = this.status === 'driving';
     if (!driving) coolDown(car, track, input);
     else deps.drive?.(pack.cars, input);
-    const wall = pack.tick(true, input, this.env, deps.ai, (impulse, contact) => on?.pair(impulse, contact));
+    const wall = pack.tick(true, input, this.env, this.ai, (impulse, contact) => on?.pair(impulse, contact));
+    this.ai.settle(car);
     input.shiftUp = input.shiftDown = false;
     if (driving) this.scoreDrift(wall > 0, on);
-    this.ticks++;
-    race.update(SIM_STEP);
+    this.count();
     const { progress } = this.entrant;
     const sample = this.sender.take(this.ticks, car, progress.distance);
     if (sample) this.runners[this.me]!.log.push([sample], this.ticks);
     if (progress.lapsDone > this.laps) this.lapDone(progress);
     on?.tick(wall, pack.wall);
+  }
+
+  private count(): void {
+    this.ticks++;
+    this.race.update(SIM_STEP);
+    // AI의 진행은 되감을 때마다 달라질 수 있어 판의 것을 그대로 쓴다. 기록도 틱 안에서 보간한 것이다
+    this.play.run.progress.forEach((p, i) => {
+      const e = this.race.entrants[i + 1]!;
+      copyNumbers(p, e.progress);
+      e.finishedAtMs = this.play.run.ms[i] ?? undefined;
+    });
+  }
+
+  /** 내 차가 굳은 뒤에도 AI는 제때의 자리로 간다(결과표의 기록이 모두와 같아야 한다). 오래 비웠으면 여러 프레임에 나눠 따라잡는다. */
+  private aiAlone(): void {
+    if (this.ai.cars.length === 0) return;
+    for (let n = Math.min(REDO, Math.floor(this.now) - this.ticks); n > 0; n--) {
+      if (n === 1) this.deps.ai.savePrev();
+      this.ai.advance();
+      this.count();
+    }
+  }
+
+  /** 방의 장부를 읽고, 달라졌으면 AI 판을 되감아 맞춘다. */
+  private meetAi(): void {
+    const { client, car } = this.deps, room = this.current;
+    if (this.ai.cars.length === 0 || !room) return;
+    const closed = room.phase !== 'race';
+    const again = this.book.follow(client.aiLog, this.ticks, client.state().link.at === 'on', closed);
+    if (again) this.sender.rewrite(again);
+    this.ai.rewind(REDO, car);
+    // 방은 AI를 기다리지 않고 판을 닫는다: 마지막 랩이거나 누가 결승했으면 아직 달리는 AI의 결승을 미리 봐 둔다
+    if (!closed && (this.laps >= this.race.laps - 1 || this.runners.some((r) => r.ms !== null))) this.play.finish(FORESEE);
   }
 
   /** 드리프트 점수와 부스트 충전. 프레임이 아니라 틱마다 재어 느린 PC도 같은 만큼 받는다. */

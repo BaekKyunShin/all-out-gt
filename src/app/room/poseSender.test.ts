@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
-import { decodePoses, POSE_RECOVERED, type PoseSample } from '../../online/room/poseCodec';
+import type { AiEntry } from '../../online/room/aiEntry';
+import { decodePoses, POSE_RECOVERED, splitBatch, type PoseSample } from '../../online/room/poseCodec';
 import { calibrate } from '../../sim/vehicle/calibrate';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import { PoseSender } from './poseSender';
@@ -76,5 +77,54 @@ describe('PoseSender — 내 차의 자세를 묶어 보낸다', () => {
     s.flush(8, true);
     s.flush(8, true);
     expect(ticks()).toEqual([[8]]);
+  });
+
+  describe('AI의 장부에 적을 줄', () => {
+    const hit = (tick: number, ai = 0): AiEntry => ({ tick, ai, x: 0.1, z: 0, yaw: 0, vx: 2, vz: 0, yawRate: 0 });
+    const sight = (tick: number): AiEntry => ({ tick, ai: null, x: 1, y: 0, z: 2, yaw: 0, speed: 30 });
+    let sent: { at: number; samples: number[]; entries: AiEntry[] }[], now: number;
+    const writer = (hz = 10): PoseSender => new PoseSender((bytes) => {
+      const { poses, entries } = splitBatch(bytes)!;
+      if (open) sent.push({ at: now, samples: poses ? decodePoses(poses)!.map((s) => s.tick) : [], entries });
+      return open;
+    }, hz);
+    /** from 다음 틱부터 to까지. write가 준 줄은 그 틱에 적는다. */
+    const run = (s: PoseSender, from: number, to: number, write: (tick: number) => AiEntry | false): void => {
+      for (now = from + 1; now <= to; now++) {
+        const e = write(now);
+        if (e) s.write(e);
+        s.take(now, car, now / 2);
+        s.flush(now);
+      }
+    };
+    const written = (): number[] => sent.flatMap((m) => m.entries.map((e) => e.tick));
+    beforeEach(() => void (sent = []));
+
+    it('AI를 민 것은 그 자리에서 보내고, 내 자리는 다음 자세에 얹는다. 표본은 빠지지 않는다', () => {
+      run(writer(), 0, 60, (t) => (t === 29 ? hit(29) : t === 40 && sight(40)));
+      expect(sent.find((m) => m.entries.some((e) => e.ai === 0))!.at).toBe(29);
+      expect(sent.find((m) => m.entries.some((e) => e.ai === null))!.at).toBe(41); // 29부터 다시 센 주기
+      expect(sent.flatMap((m) => m.samples)).toEqual([8, 16, 24, 32, 40, 48]);
+    });
+
+    it.each([10, 5])('계속 문질러도 메시지는 초당 %i번 그대로다', (hz) => {
+      run(writer(hz), 0, 1200, (t) => t % 3 === 0 && hit(t, t % 2));
+      expect(sent.length).toBeLessThanOrEqual(hz * 10 + 1);
+      expect(written().length).toBeGreaterThan(390); // 마지막 몇 줄은 아직 보낼 때가 아니다
+    });
+
+    it('보내지 못한 줄은 남겨 두었다가 차례로 보낸다. 한 묶음에는 12줄까지', () => {
+      const s = writer();
+      open = false;
+      run(s, 0, 48, (t) => t % 2 === 0 && hit(t));
+      open = true;
+      run(s, 48, 96, () => false);
+      expect(written()).toEqual(Array.from({ length: 24 }, (_, k) => 2 * k + 2));
+      expect(Math.max(...sent.map((m) => m.entries.length))).toBe(12);
+      s.write(hit(97));
+      s.rewrite([hit(90)]);
+      run(s, 97, 120, () => false);
+      expect(written().slice(24)).toEqual([90]);
+    });
   });
 });

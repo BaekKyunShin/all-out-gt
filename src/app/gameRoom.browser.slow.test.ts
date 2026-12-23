@@ -81,6 +81,7 @@ class Room {
       },
       sendPoses: () => true,
       heardAt: 0,
+      aiLog: { turn: 0, lines: [] },
       ping: () => {},
       onPoses: (fn) => {
         this.hearers.add(fn);

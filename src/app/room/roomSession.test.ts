@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { carById, CARS } from '../../data/cars';
 import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import type { RoomPoses, RoomSay, RoomState } from '../../online/room/client';
-import { decodePoses, POSE_RECOVERED, type PoseSample } from '../../online/room/poseCodec';
+import { follow, Ledger, openLedger, type AiLog } from '../../online/room/ledger';
+import { decodePoses, POSE_RECOVERED, splitBatch, type PoseSample } from '../../online/room/poseCodec';
 import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
 import { AiDriver } from '../../sim/ai/driver';
 import { buildRacingLine } from '../../sim/ai/racingLine';
@@ -15,6 +16,8 @@ import { calibrate } from '../../sim/vehicle/calibrate';
 import { emptyInput, FULL_ASSISTS, type DriverInput } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import { Rivals } from '../Rivals';
+import type { AiRewind } from './aiRewind';
+import { aiState } from './aiTestKit';
 import { RoomSession, type RoomEvents } from './roomSession';
 
 // 실사 모델은 받지 않는다(직접 만든 차체로 선다)
@@ -42,10 +45,15 @@ class Pc {
   /** 보낸 차례 그대로(자세는 마지막 틱). */
   readonly wire: string[] = [];
   open = true;
+  /** 보냈지만 방에 닿지 않는다(소켓이 말없이 죽어 간다). */
+  lost = false;
   /** 서버가 핑에 답한다. 아니면 내 소켓이 말없이 죽었다. */
   answers = true;
   pings = 0;
   heardAt = 0;
+  /** 방의 AI 장부와 그것을 받은 것. */
+  readonly ledger: Ledger;
+  aiLog: AiLog = { turn: 0, lines: [] };
   state: RoomState;
   readonly race: RaceView;
   readonly car: Vehicle;
@@ -56,6 +64,7 @@ class Pc {
   constructor({ you = 0, laps = 1, ai = [], humans = 2, poseHz = 10, auto = false, pace = 0.97, seed = 5 }: Setup = {}) {
     const runners = PLAYERS.slice(0, humans).map((carId, i): RunnerView => ({ id: 11 + i, nick: `p${i}`, carId, paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
     this.race = { goAt: GO, seed, poseHz, runners, ai, aiClass: 'S', deadlineMs: null };
+    this.ledger = new Ledger(this.race);
     const seats = runners.map(({ id }) => ({ id, away: null, lost: false }));
     const room = { code: '482913', phase: 'race', config: { trackId: 'coast', laps }, seats, race: this.race } as unknown as RoomView;
     this.state = { link: { at: 'on' }, you: 11 + you, room };
@@ -66,6 +75,9 @@ class Pc {
     this.session = new RoomSession(this.race, {
       client: {
         time: { now: () => this.now } as never,
+        get aiLog() {
+          return pc.aiLog;
+        },
         state: () => this.state,
         get heardAt() {
           return pc.heardAt;
@@ -81,7 +93,12 @@ class Pc {
         },
         sendPoses: (bytes) => {
           if (!this.open) return false;
-          const samples = decodePoses(bytes)!;
+          if (this.lost) return true;
+          const { poses, entries } = splitBatch(bytes)!;
+          const news = this.ledger.take(you, entries, this.now);
+          if (news) this.aiLog = follow(this.aiLog, openLedger(news)!);
+          if (!poses) return true;
+          const samples = decodePoses(poses)!;
           this.poses.push({ tick: this.session.ticks, samples });
           this.wire.push(`${samples.at(-1)!.tick}`);
           return true;
@@ -114,6 +131,10 @@ class Pc {
   receive(runner: number, samples: PoseSample[]): void {
     this.heardAt = this.now;
     this.hear({ runner, samples });
+  }
+  /** 모두에게 같은 AI 판의 지문. */
+  get aiState(): string {
+    return aiState((this.session as unknown as { play: AiRewind }).play.run);
   }
   get samples(): PoseSample[] {
     return this.poses.flatMap((p) => p.samples);
@@ -202,7 +223,7 @@ describe('RoomSession — 틱', () => {
     expect(run(1)).toEqual(smooth);
     expect(run(() => [1, 5, 30, 2, 17][k++ % 5]!)).toEqual(smooth);
     expect(smooth[0]![9]).toBeGreaterThan(20);
-  });
+  }, 30_000);
 
   it('친구 차와는 부딪히지도, 그 뒤에서 바람을 타지도 않는다', () => {
     const run = (friend: boolean): { me: number[]; slip: number } => {
@@ -221,18 +242,23 @@ describe('RoomSession — 틱', () => {
     expect(run(true).slip).toBe(0);
   });
 
-  it('늦게 들어오면 그 순간의 틱부터 달린다: 밀린 동안은 조작이 없던 것으로 하고, AI는 제때 와서 가만히 있던 PC와 똑같이 가 있다', () => {
-    const late = new Pc({ ai: [0, 1, 2] }), onTime = new Pc({ ai: [0, 1, 2] });
-    onTime.drive(1200);
+  it('늦게 들어오면 그 순간의 틱부터 달린다: 밀린 동안은 조작이 없던 것으로 하고, AI는 제때 온 PC와 똑같이 가 있다', () => {
+    const late = new Pc({ you: 1, ai: [0, 1, 2] }), onTime = new Pc({ ai: [0, 1, 2] }), alone = new Pc({ you: 1 });
+    for (const pc of [onTime, alone]) pc.drive(1200);
+    expect(onTime.aiLog.lines.length).toBeGreaterThan(0); // 출발선에 서 있어 AI가 비키거나 들이받는다
+    late.aiLog = structuredClone(onTime.aiLog);
     late.now = at(1200);
     const events = { tick: vi.fn(), pair: vi.fn(), drift: vi.fn() };
     expect(late.session.update(gas, events)).toMatchObject({ steps: 1200, idle: true });
-    expect([late.car, ...late.ai.list.map((r) => r.vehicle)].map(bits)).toEqual([onTime.car, ...onTime.ai.list.map((r) => r.vehicle)].map(bits));
+    expect(bits(late.car)).toEqual(bits(alone.car));
+    onTime.drive(1202);
+    late.drive(1202);
+    expect(late.aiState).toBe(onTime.aiState);
     expect(late.ai.list[0]!.vehicle.speed).toBeGreaterThan(30);
     expect(events.tick).not.toHaveBeenCalled();
     expect(events.pair).not.toHaveBeenCalled();
     expect(late.samples.map((s) => s.tick)).toEqual([1152, 1160, 1168, 1176, 1184, 1192, 1200]);
-    late.drive(1320, 2, gas, events);
+    late.drive(1322, 2, gas, events);
     expect(late.car.speed).toBeGreaterThan(5);
     expect(events.tick).toHaveBeenCalledTimes(120);
   });
@@ -337,20 +363,55 @@ describe('RoomSession — 틱', () => {
     expect(drift.mock.calls).toEqual([[event]]);
   });
 
+  it('AI를 민 것이 방에 닿기 전에 끊겼으면, 다시 이은 뒤에 다시 알린다', () => {
+    const pc = new Pc({ ai: [0] }), link = (at: 'on' | 'again'): void => void (pc.state = { ...pc.state, link: { at } as RoomState['link'] });
+    pc.drive(240);
+    const rival = pc.ai.list[0]!.vehicle;
+    pc.car.placeAt(track, rival.q.s - 8, rival.q.lateral);
+    pc.car.setSpeed(rival.speed + 15);
+    pc.lost = true;
+    pc.drive(300, 2, gas);
+    link('again');
+    pc.lost = pc.open = false;
+    pc.drive(330);
+    expect(pc.ledger.lines.some((l) => l.ai === 0)).toBe(false);
+    link('on');
+    pc.open = true;
+    pc.drive(350);
+    expect(pc.ledger.lines.some((l) => l.ai === 0 && l.tick <= 300)).toBe(true);
+  });
+
+  it('판이 닫힐 때 아직 달리던 AI의 기록은 끝까지 달렸을 때의 기록이다', () => {
+    const pc = new Pc({ ai: [0, 1] }), real = new Pc({ you: 1, ai: [0, 1] });
+    pc.drive(3600);
+    expect([pc.session.aiMs(0), pc.session.aiLeftM(0) > 500]).toEqual([null, true]);
+    pc.room({ phase: 'results' });
+    pc.drive(3602);
+    const early = [0, 1].map((i) => pc.session.aiMs(i));
+    real.aiLog = pc.aiLog;
+    const { play } = real.session as unknown as { play: AiRewind };
+    for (const l of pc.aiLog.lines) play.add(l);
+    while (play.run.ms.includes(null) && play.tick < 20_000) play.advance();
+    expect(early).toEqual([...play.run.ms]);
+    expect(early[0]).toBeGreaterThan(40_000);
+  });
+
   it('AI와 부딪히면 알린다. 스쳐 앞지른 것은 크게 따라잡는 동안의 것만 버린다', () => {
     const pc = new Pc({ ai: [0] });
     pc.drive(240);
     const rival = pc.ai.list[0]!.vehicle;
-    rival.placeAt(track, pc.car.q.s + 6, pc.car.q.lateral);
-    pc.car.setSpeed(20);
+    pc.car.placeAt(track, rival.q.s - 8, rival.q.lateral);
+    pc.car.setSpeed(rival.speed + 15);
     const pair = vi.fn();
     pc.drive(300, 2, gas, { tick() {}, pair, drift() {} });
     expect(pair).toHaveBeenCalled();
+    pc.drive(312); // 다음 자세에 얹혀 방에 닿는다
+    expect(pc.ledger.lines.some((l) => l.ai === 0 && l.runner === 0)).toBe(true);
     const event = { index: 0, gap: 1, relSpeed: 5, speed: 40, side: 'left' } as const;
     pc.session.pack.nearMisses.push(event);
-    pc.drive(302);
+    pc.drive(314);
     expect(pc.session.pack.nearMisses).toContain(event);
-    pc.drive(402, 100);
+    pc.drive(414, 100);
     expect(pc.session.pack.nearMisses).toEqual([]);
   });
 });
