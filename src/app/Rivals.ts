@@ -189,22 +189,22 @@ export class Rivals {
     stepAi(this.list, all, this.track, gripScale, this.contact);
   }
 
-  /** camera를 주면 거리 단계(가까운 몇 대만 원본 텍스처)도 고른다. others = 같이 고를 다른 차들(친구 방의 단단한 친구 차): 따로 고르면 가까운 버전이 두 배가 된다. */
-  updateViews(alpha: number, headlights: number, camera?: Vector3, others: readonly { readonly view: CarView }[] = []): void {
+  /** camera를 주면 거리 단계(가까운 몇 대만 원본 텍스처)도 고른다. others = 같이 고를 다른 차들(친구 방의 단단한 친구 차): 따로 고르면 가까운 버전이 두 배가 된다. 그 방에서 숨은 차(반투명해졌다)는 고르지 않는다. */
+  updateViews(alpha: number, headlights: number, camera?: Vector3, others?: readonly { readonly view: CarView }[]): void {
     for (const r of this.list) {
       r.view.headlights = headlights;
       r.view.update(r.vehicle, r.prev, alpha);
     }
-    if (camera) this.updateLod(camera, others.length > 0 ? [...this.list, ...others] : this.list);
+    if (camera) this.updateLod(camera, others?.length ? [...this.list, ...others] : this.list, others === undefined);
   }
 
-  private updateLod(camera: Vector3, cars: readonly { readonly view: CarView }[]): void {
+  private updateLod(camera: Vector3, cars: readonly { readonly view: CarView }[], hidden: boolean): void {
     const n = cars.length;
     this.dist.length = n;
     for (let i = 0; i < n; i++) {
       const { model } = cars[i]!.view, m = model as Partial<AiCarModel>;
-      // 아직 실사 모델이 안 온 차(직접 만든 차)와 숨은 차(반투명해졌다)는 후보에서 뺀다.
-      this.dist[i] = m.setNear && model.root.visible ? model.root.position.distanceTo(camera) : Infinity;
+      // 아직 실사 모델이 안 온 차(직접 만든 차)는 후보에서 뺀다.
+      this.dist[i] = m.setNear && (hidden || model.root.visible) ? model.root.position.distanceTo(camera) : Infinity;
       this.near[i] = m.near === true;
     }
     selectNear(this.dist, this.near, this.lod, this.near);

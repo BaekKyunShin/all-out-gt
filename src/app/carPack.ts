@@ -6,16 +6,14 @@ import { SIM_STEP } from '../sim/step';
 import type { DriverInput } from '../sim/vehicle/types';
 import type { Vehicle, VehicleEnv } from '../sim/vehicle/vehicle';
 
-/** AI 차들을 한 틱 움직이는 쪽: 혼자 하는 레이스는 Rivals, 친구 방은 AiPack. all = 이 묶음의 차 모두. */
+/** AI 차들을 한 틱 움직이는 쪽(Rivals). all = 이 묶음의 차 모두. */
 export interface PackRivals {
   step(all: readonly Vehicle[], gripScale: number): void;
-  /** 이 둘(cars의 번호)이 서로 부딪히는가. 없으면 모두 부딪힌다. */
-  touches?(a: number, b: number): boolean;
 }
 
 /**
  * 서로 부딪히는 차 묶음(내 차 + AI)의 한 틱: 슬립스트림 → 물리 → 차끼리 충돌 → 벽 → 스침 판정.
- * 레이스(Game)와 친구 방의 판(RoomSession)이 같은 이 코드를 돈다 — 두 곳에 있으면 한쪽만 고친 물리로 달리게 된다.
+ * 혼자 하는 레이스(Game)가 돈다. 친구 방의 판은 사람이 여럿이라 따로 돈다(sim/room/roomWorld).
  * 화면 · 소리는 모른다. 부른 쪽이 돌려준 충격과 접점으로 낸다.
  */
 export class CarPack {
@@ -64,7 +62,6 @@ export class CarPack {
     hits.fill(0);
     for (let a = 0; a < cars.length; a++)
       for (let b = a + 1; b < cars.length; b++) {
-        if (ai.touches?.(a, b) === false) continue;
         const impulse = resolveCarPair(cars[a]!, cars[b]!, this.pair);
         if (a !== 0 || !(impulse > 0)) continue;
         hits[b - 1] = 1;

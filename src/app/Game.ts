@@ -2624,7 +2624,7 @@ export class Game {
     }
     if (room) this.roomRivals.place(alpha, lerp(1, lights, turned));
     const { solids } = this.roomRivals;
-    this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position, solids);
+    this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position, room && solids);
     // 빗길: 앞서 달리는 상대 차들도 물보라를 일으킨다(가까운 차만, 같은 프레임 입자 갱신에 들어가게 fx.update 앞).
     for (const cars of [this.rivals.list, solids]) for (const r of cars) if (r.view.model.root.visible) this.fx.spray(dt, r.vehicle, r.view.model);
     // 배기 사건(오버런 팡팡·변속·리미터): 소리와 배기구 불꽃이 같은 일정을 쓴다.
@@ -2948,7 +2948,7 @@ export class Game {
       for (let i = 1; i < es.length; i++) this.rivalDist.push(es[i]!.progress.distance);
       this.overtakes.update(dt, es[0]!.progress.distance, this.rivalDist, this.near.lead, this.near.slip, this.overtakeEvents);
       for (const e of this.overtakeEvents) {
-        if (e.kind !== 'gained') continue;
+        if (e.kind !== 'gained' || this.roomRun?.contends(e.index) === false) continue;
         // 슬립스트림에서 빠져나와 앞지른 순간: 탄 시간 점수를 먼저 확정해 SLIPSTREAM → SLIPSTREAM PASS 순으로 잇는다.
         const draft = e.slipstream ? this.draft.end() : 0;
         if (draft > 0) this.addSkill('slipstream', draft);
@@ -3018,10 +3018,13 @@ export class Game {
     l.fz = fz / n;
     this.rivalXs.length = 0;
     this.rivalZs.length = 0;
-    for (const cars of [this.rivals.list, this.roomRivals.solids]) for (const { view: { model: { root: { position } } } } of cars) {
-      this.rivalXs.push(position.x);
-      this.rivalZs.push(position.z);
-    }
+    const pass = (x: number, z: number): void => {
+      this.rivalXs.push(x);
+      this.rivalZs.push(z);
+    };
+    for (const { view: { model: { root: { position: { x, z } } } } } of this.rivals.list) pass(x, z);
+    // 소식이 끊겨 사라진 친구는 멀리 있는 것으로 친다(빼면 자리가 밀려 모두의 기억이 비워진다)
+    for (const { solid, root } of this.roomRivals.cars) if (solid) pass(root?.position.x ?? Infinity, root?.position.z ?? Infinity);
     this.passBy.update(dt, l, { xs: this.rivalXs, zs: this.rivalZs }, this.playWhoosh);
   }
 

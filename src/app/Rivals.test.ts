@@ -75,6 +75,10 @@ describe('Rivals.updateViews — 가까운 버전으로 그릴 차', () => {
     friends[0]!.view.model.root.visible = false;
     rivals.updateViews(1, 0, new Vector3(), friends as never);
     expect(near()).toEqual([true, false, false, true]);
+    // 혼자 하는 그리드에서는 숨긴 차도 센다: 다시 나타나는 화면에서 바로 가까운 버전이다
+    ai[0]!.view.model.root.visible = false;
+    rivals.updateViews(1, 0, new Vector3());
+    expect([ai[0], ai[1]].map((c) => c!.view.model.near)).toEqual([true, true]);
   });
 });
 

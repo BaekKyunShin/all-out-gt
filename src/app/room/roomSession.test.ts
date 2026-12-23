@@ -901,6 +901,24 @@ describe('RoomSession — 친구들', () => {
     return { pc, session, run };
   }
 
+  it('부딪히는 방: 소식이 끊겨 옅어졌거나, 그만두고 서 있거나, 아직 불러오는 중인 친구를 지나간 것은 앞지른 것이 아니다. AI는 늘 겨루는 차다', () => {
+    const pc = new Pc({ humans: 3, ai: [0], friends: [go, go] }), contends = (): boolean[] => pc.session.near.cars.map((_, i) => pc.session.contends(i));
+    pc.drive(120);
+    expect(pc.session.near.cars).toEqual([3, 1, 2]);
+    expect(contends()).toEqual([true, true, true]);
+    pc.friends.set(1, silent);
+    pc.seat(2, { away: 'loading' });
+    pc.drive(240);
+    expect(contends()).toEqual([true, false, false]);
+    pc.friends.set(1, go);
+    pc.seat(2, { away: null });
+    pc.drive(260);
+    expect(contends()).toEqual([true, true, true]);
+    pc.quit(1);
+    pc.drive(270);
+    expect(contends()).toEqual([true, false, true]);
+  });
+
   it('둘이 하는 판에서 친구만 조용해졌으면(내 연결은 산 채) 앞지른 것이 순위에 나온다', () => {
     const { pc, session } = alone(true, 13); // 10초까지는 친구도 제 PC에서 계속 달린다고 본다(RoomOrder)
     expect(session.order.rankOf(1)).toBe(1);

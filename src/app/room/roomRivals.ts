@@ -145,7 +145,7 @@ export class RoomRivals {
   private spares: { dispose(): void }[] = [];
   private spareBodies: RivalBody[] = [];
   /** 아직 짓지 않은 몸. 하나가 수십 ms라 프레임마다 하나씩 짓는다. */
-  private toBuild: ((alpha: number) => void)[] = [];
+  private toBuild: (() => void)[] = [];
   /** 친구의 단단한 차들(지은 것만). */
   private hard: { view: CarView; vehicle: Vehicle }[] = [];
   /** 달리는 동안 바뀐 방 사람들. 판이 끝나면 맞춘다. */
@@ -153,7 +153,6 @@ export class RoomRivals {
   private bump = false;
   private conditions: Conditions | undefined;
   private env: [map: Texture | null, level: number] = [null, 1];
-  private headlights = 0;
   /** 대기실에서 돌아 들어가기 시작한 뒤로(초). 돌지 않는 판이면 끝없음. */
   private turned = Infinity;
   /** 받은 차를 대기실에서 한 번 그려 둔다. */
@@ -240,9 +239,9 @@ export class RoomRivals {
     for (const car of this.racing) car.since = Infinity;
   }
 
-  /** 매 프레임, 카메라를 정하기 전: 친구의 단단한 차를 판의 자리에 놓는다. alpha = 앞 틱과 지금 사이(RoomFrame). */
+  /** 매 프레임, 카메라를 정하기 전: 친구의 단단한 차를 판의 자리에 놓는다(가까운 버전은 이 자리로 고른다). alpha = 앞 틱과 지금 사이(RoomFrame). */
   place(alpha: number, headlights: number): void {
-    this.headlights = headlights;
+    this.toBuild.shift()?.();
     for (const { solid, look } of this.racing) {
       if (!solid) continue;
       solid.headlights = headlights;
@@ -252,7 +251,6 @@ export class RoomRivals {
 
   /** 매 프레임, 카메라를 정한 뒤. me = 화면의 내 차, dt = 바퀴를 굴릴 시간(초). */
   update(alpha: number, me: Placed, camera: Vector3, dt: number): void {
-    this.toBuild.shift()?.(alpha);
     this.turned += dt;
     const settled = settledAt(this.turned);
     for (const car of this.all) {
@@ -356,7 +354,6 @@ export class RoomRivals {
     const stand = (model: SceneCar): void => {
       const { view } = this.hard[this.hard.push({ view: new CarView(model), vehicle: look.vehicle }) - 1]!;
       model.setEnvironment(...this.env);
-      model.root.visible = false; // 다음 update가 자리에 놓고 보인다
       this.scene.add(model.root);
       car.solid = view;
     };
@@ -366,12 +363,11 @@ export class RoomRivals {
       stand(kept.solid);
       return [];
     }
-    return [(alpha) => {
+    return [() => {
       const model = this.model(car.spec, paint);
       this.spares.push(model);
       stand(model);
       void this.warmDots(model);
-      this.place(alpha, this.headlights);
     }];
   }
 
@@ -433,6 +429,7 @@ export class RoomRivals {
     if (!this.bump || id < 0 || kept.solid || this.garage.get(id) !== kept) return;
     const model = (kept.solid = this.model(carOrFirst(kept.carId), kept.paint));
     await this.deps.warm?.(model);
+    if (kept.solid !== model) return; // 그사이 차를 바꾸거나 나가 버렸다
     await this.warmDots(model);
     if (kept.solid !== model) return;
     kept.solidReady = true;

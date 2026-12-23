@@ -390,6 +390,12 @@ export class RoomSession {
     return this.rewind.passing(car);
   }
 
+  /** near.cars의 그 차를 지나간 것이 앞지른 것인가. 그만두고 서 있거나, 아직 불러오는 중이거나, 소식이 끊겨 옅어진 친구는 아니다. */
+  contends(i: number): boolean {
+    const friend = this.runners[this.near.cars[i]!];
+    return !friend || (!friend.away && friend.look.fade() === 1);
+  }
+
   /** 그 차(판의 번호)가 화면에서 어떤가. */
   private lookAt(car: number): RivalLook {
     const { bodies } = this, vehicle = bodies.cars[car]!, prev = bodies.prev[car]!;

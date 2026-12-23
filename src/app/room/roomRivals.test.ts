@@ -135,6 +135,12 @@ class Look implements RivalLook {
   }
 }
 
+/** Game의 한 프레임. */
+function frame(rivals: RoomRivals, ...[alpha, me, camera, dt]: Parameters<RoomRivals['update']>): void {
+  rivals.place(alpha, 0);
+  rivals.update(alpha, me, camera, dt);
+}
+
 /** 출발 자리에 선 차. */
 function onGrid(i: number, count: number, on = track, startS = coast.startS): { look: Look; car: Vehicle } {
   const car = new Vehicle(calibrate(carById(CARS[i]!)!));
@@ -160,7 +166,7 @@ async function racing(count: number, spot?: [along: number, side: number]) {
   await settle();
   const me = runners[0]!.car;
   const camera = new Vector3(me.x - Math.sin(me.yaw) * 6, me.y + 2, me.z - Math.cos(me.yaw) * 6);
-  const draw = (at: { x: number; z: number; yaw: number } = me, eye = camera): void => rivals.update(0.5, at, eye, 1 / 60);
+  const draw = (at: { x: number; z: number; yaw: number } = me, eye = camera): void => frame(rivals, 0.5, at, eye, 1 / 60);
   const bodyOf = (i: number): FakeBody => rivals.cars.find((c) => c.runner === i)!.ghost as FakeBody;
   return { rivals, runners, me, camera, draw, bodies, bodyOf, io };
 }
@@ -206,7 +212,7 @@ describe('RoomRivals — 판 세우기', () => {
     for (const { carId } of runners) await io.arrive(carId);
     rivals.start(runners, 2);
     await settle();
-    rivals.update(0, runners[2]!.car, FAR, 1 / 60);
+    frame(rivals, 0, runners[2]!.car, FAR, 1 / 60);
     expect(rivals.cars.map((c) => c.runner)).toEqual([0, 1, 3]);
     expect(bodies.map((b) => [b.spec!.id, b.root!.name, b.root!.visible])).toEqual([0, 1, 3].map((i) => [CARS[i], 'original', true]));
   });
@@ -247,7 +253,7 @@ describe('RoomRivals — 대기실에 서 있던 차를 이어받는다', () => 
       const car = rivals.cars.find((c) => c.runner === i)!, { root, drawn } = car.ghost as FakeBody;
       return { fade: drawn!.fade, tail: drawn!.tail, visible: root!.visible, covered: rivals.covered(runners[i]!.id) };
     };
-    const step = (): void => rivals.update(0, runners[0]!.car, camera, 1 / 60);
+    const step = (): void => frame(rivals, 0, runners[0]!.car, camera, 1 / 60);
     /** 돌기 시작한 뒤 t초까지 민다. */
     let at = 0;
     const until = (t: number): void => {
@@ -335,18 +341,18 @@ describe('RoomRivals — 대기실에 서 있던 차를 이어받는다', () => 
     const built = (): number => bodies.filter((b) => b.root).length;
     const counts: number[] = [];
     // 떠오를 때(0.05초)가 지나도 아직 짓지 않은 차의 자리는 비우지 않는다
-    for (let k = 0; k < 10; k++) rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+    for (let k = 0; k < 10; k++) frame(rivals, 0, runners[0]!.car, FAR, 1 / 60);
     expect(rivals.covered(runners[3]!.id)).toBe(false);
     await settle();
     rivals.start(runners, 0, { standing: new Set(runners.map((r) => r.id)) });
     const from = built();
     for (let k = 0; k < 4; k++) {
-      rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+      frame(rivals, 0, runners[0]!.car, FAR, 1 / 60);
       await settle();
       counts.push(built() - from);
     }
     expect(counts).toEqual([1, 2, 3, 3]);
-    rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+    frame(rivals, 0, runners[0]!.car, FAR, 1 / 60);
     expect(rivals.covered(runners[3]!.id)).toBe(true);
   });
 
@@ -484,13 +490,13 @@ describe('RoomRivals — 차 받아 두기', () => {
     void rivals.prepare(runners.slice(1));
     await io.arrive(CARS[1]!);
     rivals.start(runners, 0);
-    rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+    frame(rivals, 0, runners[0]!.car, FAR, 1 / 60);
     await settle();
     const names = (): string[] => rivals.cars.map((c) => c.ghost.root!.name);
     expect(names()[0]).toBe('original');
     expect(names()[1]).toBe(`car:${CARS[2]}`);
     await io.arrive(CARS[2]!);
-    rivals.update(1, runners[0]!.car, FAR, 1 / 60);
+    frame(rivals, 1, runners[0]!.car, FAR, 1 / 60);
     expect(names()[1]).toBe(`car:${CARS[2]}`);
     rivals.stop();
     rivals.start(field(3), 0);
@@ -588,7 +594,7 @@ describe('RoomRivals — 차 받아 두기', () => {
     // 받지 못해 판에서 바로 짓는 차체는 그 자리에서 보인다: 따로 그리지 않는다
     const runners = field(3);
     rivals.start(runners, 0);
-    for (let i = 0; i < 3; i++) (rivals.update(0, runners[0]!.car, FAR, 1 / 60), await settle());
+    for (let i = 0; i < 3; i++) (frame(rivals, 0, runners[0]!.car, FAR, 1 / 60), await settle());
     expect(rivals.cars[1]!.ghost.root).toBeDefined();
     expect(drawing().filter((g) => g !== parts[0]!.geometry && g !== parts[1]!.geometry)).toEqual([]);
   });
@@ -602,7 +608,7 @@ describe('RoomRivals — 차 받아 두기', () => {
     await ready;
     expect(warn).toHaveBeenCalledOnce();
     rivals.start(runners, 0);
-    rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+    frame(rivals, 0, runners[0]!.car, FAR, 1 / 60);
     await settle();
     expect(rivals.cars[0]!.ghost.root!.name).toBe(`car:${CARS[1]}`);
     rivals.stop();
@@ -630,7 +636,7 @@ describe('RoomRivals — 차 받아 두기', () => {
       const swapped = [runners[0]!, { ...runners[1]!, carId: CARS[5]! }];
       const race = async (): Promise<string> => {
         at.rivals.start(swapped, 0);
-        at.rivals.update(0, runners[0]!.car, FAR, 1 / 60);
+        frame(at.rivals, 0, runners[0]!.car, FAR, 1 / 60);
         await settle();
         const { name } = at.rivals.cars[0]!.ghost.root!;
         at.rivals.stop();
@@ -885,6 +891,16 @@ describe('RoomRivals — 부딪히는 방: 친구 차도 AI 차도 단단하다'
     expect(rivals.cars.map((c) => c.solid?.model)).toEqual(made.slice(2));
   });
 
+  it('처음 보이는 화면에서도 카메라에서 잰 거리로 버전을 고를 수 있다: 고르는 때(place 바로 뒤)에 벌써 제자리에 보인다', async () => {
+    for (const arrive of [true, false]) {
+      const { rivals, runners } = await solidRace(3, { standing: [1, 2], arrive });
+      rivals.place(1, 1);
+      const [{ view, vehicle }] = rivals.solids as [(typeof rivals.solids)[number]], { root } = view.model;
+      expect([root.visible, Math.hypot(root.position.x - vehicle.x, root.position.z - vehicle.z)], `받아 둔 차 ${arrive}`).toEqual([true, 0]);
+      expect(vehicle).toBe(runners[1]!.look.vehicle);
+    }
+  });
+
   it('반투명한 차를 아직 못 지었으면 지어질 때까지 단단하게 남는다', async () => {
     const { runners, draw, seen, rivals } = await solidRace(2, { arrive: false });
     runners[1]!.look.pass = true;
@@ -911,6 +927,27 @@ describe('RoomRivals — 부딪히는 방: 친구 차도 AI 차도 단단하다'
     expect(made.map((m) => [m.root.name, m.painted, m.gone])).toEqual([[CARS[1], 0xf2c000, false], [CARS[2], null, true], [CARS[5], null, false]]);
     void rivals.prepare([], { bump: true });
     expect(made.every((m) => m.gone)).toBe(true);
+  });
+
+  it('셰이더를 짓는 사이 차를 바꾸거나 나갔으면, 버린 차에는 더 짓지 않는다', async () => {
+    const io = loader(), made: FakeSolid[] = [], late: string[] = [];
+    let done: () => void = () => {};
+    const rivals = new RoomRivals(new Scene(), {
+      load: io.load,
+      body: (sc, o) => new FakeBody(sc, o),
+      solid: ({ id }, paint) => made[made.push(new FakeSolid({ id, paint })) - 1] as unknown as SceneCar,
+      warm: (m) => {
+        if ((m as unknown as FakeSolid).gone) late.push(m.root.name);
+        return new Promise((ok) => (done = ok));
+      },
+    });
+    void rivals.prepare([friend(1)], { bump: true });
+    await io.arrive(CARS[1]!);
+    expect(made).toHaveLength(1);
+    void rivals.prepare([], { bump: true });
+    done();
+    await settle();
+    expect([made[0]!.gone, late]).toEqual([true, []]);
   });
 
   it('방장이 통과를 부딪힘으로 바꾸면 그때 단단한 차를 짓는다', async () => {

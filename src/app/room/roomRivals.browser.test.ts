@@ -72,6 +72,7 @@ const rivals = new RoomRivals(scene, {
 
 const frame = (at: number): number => {
   tick = at;
+  rivals.place(1, 0);
   rivals.update(1, me, camera.position, 1 / 60);
   r.info.reset();
   r.setRenderTarget(target);
@@ -86,6 +87,7 @@ beforeAll(async () => {
   rivals.start(runners, 0);
   // 직접 만든 차체까지 다 보일 때까지
   await vi.waitFor(() => {
+    rivals.place(0, 0);
     rivals.update(0, me, camera.position, 0);
     expect(rivals.cars.map((c) => c.ghost.root?.visible)).toEqual(Array(7).fill(true));
   });
@@ -231,6 +233,7 @@ it('인터넷이 끊겨 못 받은 차는 다음에 다시 받는다', async () 
   const own = new RoomRivals(scene);
   const race = async (): Promise<boolean> => {
     own.start(pair, 0);
+    own.place(0, 0);
     own.update(0, me, camera.position, 0);
     await vi.waitFor(() => expect(own.cars[0]!.ghost.root).toBeDefined());
     const handmade = own.cars[0]!.ghost.root!.name === `car:${CARS[9]!.id}`;
