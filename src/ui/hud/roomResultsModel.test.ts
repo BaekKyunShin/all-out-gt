@@ -125,6 +125,14 @@ describe('발', () => {
     // 내 기록이 방에 닿기 전에는 마감을 모른다
     expect(foot({ deadlineMs: null })).toBeUndefined();
   });
+
+  it('Enter로 먼저 나가기: 방이 판을 닫은 뒤이거나, 끊겨서 방이 데려가 줄 수 없을 때', () => {
+    const leave = (s: Partial<RoomFinishState>): boolean => resultBoard(race([inAt(150_000), {}], { deadlineMs: 180_000, ...s })).leave;
+    expect(leave({})).toBe(false);
+    expect(leave({ backMs: 7_200 })).toBe(true);
+    expect(leave({ offline: true })).toBe(true);
+    expect(leave({ offline: true, deadlineMs: null })).toBe(true);
+  });
 });
 
 describe('AI 줄', () => {

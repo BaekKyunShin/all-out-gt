@@ -604,6 +604,25 @@ describe('RoomSession — 랩과 결승', () => {
       expect([pc.session.status, pc.session.endedMs]).toEqual(['finished', ms]);
     });
 
+    it('마감과 결승이 한 틱에 들었는데 결승이 몇 ms 늦었으면 결승이 아니다: 방이 받지 않을 기록을 잠깐이라도 보이지 않는다', () => {
+      const probe = near();
+      while (probe.session.status === 'driving') probe.drive(probe.session.ticks + 1, 1);
+      const ms = probe.session.ms!, end = probe.session.ticks;
+      for (const [late, status] of [[0, 'finished'], [0.001, 'stopped']] as const) {
+        const pc = near();
+        pc.room({ race: { deadlineMs: ms - late } as RaceView });
+        pc.drive(end, 1);
+        expect(pc.session.status).toBe(status);
+        expect(pc.session.ms).toBe(status === 'finished' ? ms : null);
+        expect(pc.session.endedMs).toBeCloseTo(end * TICK, -2);
+        const { endedMs } = pc.session;
+        pc.drive(end + 60);
+        expect(pc.sent.map(({ tick, msg }) => [tick, msg.t])).toEqual([[end, status === 'finished' ? 'finish' : 'stop']]);
+        expect(pc.session.endedMs).toBe(endedMs);
+        expect(pc.session.runners[0]!.away).toBe(status === 'stopped');
+      }
+    });
+
     it('달리는 중에 판이 닫혔거나 방이 나를 멈춘 사람으로 알면 멈춘다', () => {
       for (const phase of ['results', 'race'] as const) {
         const pc = new Pc({ auto: true });

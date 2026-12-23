@@ -34,6 +34,8 @@ export interface ResultBoard {
   rows: ResultLine[];
   /** 채워지는 동안은 종료까지 남은 시간, 닫힌 뒤에는 대기실까지 남은 초. */
   foot: { until: string; late: boolean } | { back: number } | undefined;
+  /** 발 오른쪽에 「Enter 지금 돌아가기」를 쓴다: 판이 닫혔거나, 내가 끊겨 방이 데려가 줄 수 없다. */
+  leave: boolean;
 }
 
 const OUT = '완주 못 함';
@@ -101,6 +103,6 @@ export function resultBoard(s: RoomFinishState): ResultBoard {
   return {
     title: titleOf(s), sub: subOf(s), place: placeOf(s), total: s.racers.length,
     rows: [...came.map(({ line }) => line), ...running, ...botsRunning, ...out, ...botsOut],
-    foot: footOf(s),
+    foot: footOf(s), leave: s.backMs !== undefined || !!s.offline,
   };
 }

@@ -325,6 +325,7 @@
 }
 
 .hud-results__go {
+  margin-left: auto; /* 왼쪽이 비어도 제자리(오른쪽 끝) */
   display: inline-flex;
   align-items: center;
   gap: var(--s-8);

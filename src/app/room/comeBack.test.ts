@@ -67,6 +67,12 @@ class Game {
     });
   }
 
+  /** Enter로 먼저 나간다(앱의 leaveRoomRace). */
+  leave(): void {
+    expect(this.screen!.canLeave).toBe(true);
+    this.fold();
+  }
+
   frame(): void {
     if (!this.run || this.person.asleep()) return;
     this.last = this.run.update(emptyInput());
@@ -166,6 +172,21 @@ describe('레이스 중에 끊겼다', () => {
     expect(r.results()).toMatchObject([{ id: ME, rank: 1, ms: r.me.run!.ms }, { id: HOST, rank: 2 }]);
   });
 
+  it.each([['카드에서', 100], ['결과표에서', 6000]] as const)('끊긴 채 결승한 사람은 %s 먼저 나갈 수 있고, 나간 뒤에 이어져도 결승이 방에 닿는다', async (_name, wait) => {
+    const r = await race([0.7, 0.97]), { [ME]: mine } = await calm;
+    await r.at(mine! / SEC - 3);
+    r.me.person.net('down');
+    await r.until(() => r.me.run!.ms !== null);
+    const { ms } = r.me.run!;
+    await r.pass(wait);
+    r.me.leave();
+    await r.pass(500);
+    expect(r.host.person.room().race!.runners[1]!.ms).toBeNull();
+    r.me.person.net('ok');
+    await r.until(() => r.results() !== undefined);
+    expect(r.results()![0]).toEqual({ id: ME, rank: 1, ms });
+  });
+
   it('결과를 보다 끊겼으면 다 보인 때에 스스로 돌아가고, 이어져 있으면 방이 데려간다', async () => {
     const r = await race();
     await r.until(() => r.results() !== undefined);
@@ -206,6 +227,18 @@ describe('달리다 노트북이 14.6초 잠들었다', () => {
     await r.pass(500); // 카드 없이 바로 결과표다: 멈춘 지 오래다
     expect(me.run!.status).toBe('stopped');
     expect(me.rows).toEqual(['1 p1', '- p2']);
+  });
+
+  it.each([['끊긴 채', 'down'], ['회선만 멎은 채', 'stuck']] as const)('결과를 보다 잠들었다 %s 깼다: 시각이 서 있어도 스스로 돌아간다', async (_name, net) => {
+    const r = await race(), { me } = r;
+    await r.until(() => r.results() !== undefined);
+    await r.pass(2 * SEC);
+    me.person.net(net);
+    me.person.sleep();
+    await r.pass(30 * SEC);
+    me.person.wake();
+    await r.pass(6 * SEC); // 회선만 멎었으면 답을 기다려 보고 안다
+    expect(me.screen!.over).toBe(true);
   });
 
   it('깨어 보니 대기실로 돌아가 있다: 판을 접고 대기실로 간다', async () => {

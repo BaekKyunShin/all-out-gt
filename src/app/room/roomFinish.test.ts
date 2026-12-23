@@ -27,7 +27,7 @@ interface Setup {
   people?: Who[];
   race?: Partial<RaceView>;
   room?: Partial<RoomView>;
-  run?: Partial<Pick<FinishRun, 'endedMs' | 'offline' | 'ticks' | 'aiMs' | 'aiLeftM'>>;
+  run?: Partial<Pick<FinishRun, 'endedMs' | 'offline' | 'held' | 'ticks' | 'aiMs' | 'aiLeftM'>>;
   /** 순위 차례. */
   order?: number[];
   /** 내가 달린 거리와 최고 랩. */
@@ -47,7 +47,7 @@ function runOf({ now = 100_000, people = [{}, {}], race = {}, room = {}, run = {
     return { id, nick, carId, paint, log, ms: ms === undefined ? known : ms, away: false, gone: gone ?? (out ? 'left' : undefined) };
   });
   return {
-    goAt: GO, finishM: TOTAL, me: 0, runners, nowMs: now, ticks: Math.floor(now / TICK), offline: false, endedMs: undefined,
+    goAt: GO, finishM: TOTAL, me: 0, runners, nowMs: now, ticks: Math.floor(now / TICK), offline: false, held: false, endedMs: undefined,
     bots: ai.map((k) => roomAi('482913', k, 'S')), aiMs: () => null, aiLeftM: () => 500,
     order: { order: order ?? people.map((_, i) => i) },
     race: { entrants: [{ progress: { distance: mine.distance ?? 5000, bestLapMs: mine.bestLapMs } }] },
@@ -196,6 +196,14 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
     expect(at(CARD)).toMatchObject({ card: undefined, board: { foot: { back: 6 } }, canLeave: true });
   });
 
+  it('끊긴 채 내 판이 끝났으면 카드에서도 결과표에서도 먼저 나갈 수 있다: 방이 데려가 줄 수 없다. 달리는 동안에는 아니다', () => {
+    const at = (now: number, who: Who, endedMs?: number) => roomFinish(runOf({ now, people: [who, {}], race: { deadlineMs: 125_000 }, run: { offline: true, ...(endedMs === undefined ? {} : { endedMs }) } }))!;
+    expect(at(95_000, { ms: 95_000 }, 95_000)).toMatchObject({ card: { word: 'FINISH' }, canLeave: true });
+    expect(at(95_000 + CARD, { ms: 95_000 }, 95_000)).toMatchObject({ card: undefined, board: { leave: true }, canLeave: true });
+    expect(at(125_100, {}, 125_000)).toMatchObject({ card: { word: 'TIME UP' }, canLeave: true });
+    expect(at(95_000, {})).toMatchObject({ card: undefined, board: undefined, canLeave: false });
+  });
+
   describe('스스로 대기실로', () => {
     const people: Who[] = [{ row: { ms: 80_000 } }, first];
     const over = (left: number, offline: boolean) => roomFinish(runOf({ people, room: closed([row(11, 1, 80_000), row(12, 2, 95_000)], left), run: { endedMs: 80_000, offline } }))!.over;
@@ -203,6 +211,14 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
     it('결과를 보다 끊겼으면 다 보인 때에 돌아간다', () => {
       expect(over(1, true)).toBe(false);
       expect(over(0, true)).toBe(true);
+    });
+
+    it('결과를 보다 잠들었다 인터넷 없이 깼으면 바로 돌아간다: 시각이 서 있어 다 보인 때가 오지 않는다', () => {
+      const woke = (offline: boolean, room: Partial<RoomView> = closed([row(11, 1, 80_000), row(12, 2, 95_000)], 5000)) =>
+        roomFinish(runOf({ people, room, run: { endedMs: 80_000, offline, held: true } }))!.over;
+      expect(woke(true)).toBe(true);
+      expect(woke(false)).toBe(false); // 곧 다시 잰다
+      expect(woke(true, {})).toBe(false); // 결과를 아직 보지 못했다: 이어지면 볼 수 있다
     });
 
     it('이어져 있으면 방이 데려간다: 소식이 조금 늦어도 기다리고, 끝내 없으면 돌아간다', () => {

@@ -264,6 +264,11 @@ export class RoomSession {
     return this.now * TICK_MS;
   }
 
+  /** 잠들었다 깨어 방 시계가 서 있다(다시 잴 때까지). */
+  get held(): boolean {
+    return this.deps.client.time.held;
+  }
+
   /** 내 판이 끝난 때(출발 신호부터 ms): 결승 · 마감 · 판이 닫힘. 아직 달리는 중이면 없다. */
   get endedMs(): number | undefined {
     return this.ms ?? this.entrant.finishedAtMs ?? this.stoppedMs;
@@ -299,7 +304,10 @@ export class RoomSession {
    * 방을 나갈 때는 leave보다 먼저 부른다 — 달린 거리가 결과표의 차례를 정한다.
    */
   stop(): void {
-    if (this.status !== 'driving') return;
+    if (this.status === 'driving') this.halt();
+  }
+
+  private halt(): void {
     this.sender.flush(this.ticks, true);
     this.stoppedS = this.deps.car.q.s;
     this.stoppedMs = this.ticks * TICK_MS;
@@ -388,6 +396,7 @@ export class RoomSession {
     this.laps = progress.lapsDone;
     this.lapsMs += progress.lastLapMs!;
     if (this.laps < this.race.laps) return this.report({ t: 'lap', laps: this.laps, distance: progress.distance });
+    if (this.lapsMs > this.deadlineMs) return this.halt(); // 마감이 든 틱에 몇 ms 늦게 들어왔다. 방도 받지 않는다(onFinish)
     // 세션이 적은 기록은 틱 단위다. 공식 기록은 결승선을 지난 순간을 틱 안에서 보간한 것
     this.runners[this.me]!.ms = this.entrant.finishedAtMs = this.lapsMs;
     this.sender.flush(this.ticks, true); // 기록이 자세보다 먼저 닿으면 친구들의 순위가 잠깐 뒤바뀐다

@@ -173,6 +173,15 @@ describe('결과표', () => {
     show([inAt(151_204), {}], { deadlineMs: null });
     expect(says()).toBe('');
     expect(foot().offsetHeight).toBe(offsetHeight);
+    // 끊겼으면 판이 닫히기 전에도 나갈 수 있다. 안내는 늘 같은 자리(오른쪽 끝)다
+    const right = (): number => q('.hud-results__go').getBoundingClientRect().right;
+    show([inAt(151_204), {}], { nowMs: 153_000, offline: true });
+    expect(says()).toBe('종료까지 0:27 / Enter지금 돌아가기');
+    const at = right();
+    show([inAt(151_204), {}], { deadlineMs: null, offline: true });
+    expect(says()).toBe('Enter지금 돌아가기');
+    expect(right()).toBeCloseTo(at, 0);
+    expect(foot().offsetHeight).toBe(offsetHeight);
   });
 
   it('AI는 이름 앞에 칩을 달고 흐리다. 어두운 팀 색의 띠는 밝힌다', () => {

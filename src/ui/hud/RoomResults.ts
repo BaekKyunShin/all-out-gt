@@ -130,7 +130,7 @@ export class RoomResults {
     this.sub.set(b.sub);
     this.arrange(b.rows);
     for (const line of b.rows) this.rows.get(line.key)!.set(line);
-    this.drawFoot(b.foot);
+    this.drawFoot(b);
   }
 
   /** 줄을 차례대로 세운다. 요소는 옮기지 않고 grid의 차례만 바꾼다 — 옮기면 등장 움직임이 다시 시작한다. */
@@ -155,7 +155,7 @@ export class RoomResults {
     }
   }
 
-  private drawFoot(foot: ResultBoard['foot']): void {
+  private drawFoot({ foot, leave }: ResultBoard): void {
     const until = foot && 'until' in foot ? foot : undefined, back = foot && 'back' in foot ? foot : undefined;
     this.until.set(!until);
     if (until) {
@@ -163,7 +163,7 @@ export class RoomResults {
       this.late.set(until.late);
     }
     this.back.set(!back);
-    this.go.set(!back);
+    this.go.set(!leave);
     if (back) this.backText.set(String(back.back));
   }
 }
