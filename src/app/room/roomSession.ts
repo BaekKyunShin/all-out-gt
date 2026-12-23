@@ -118,6 +118,8 @@ export class RoomSession {
   private readonly book: AiBook;
   /** 30초 넘게 밀려 내 차가 굳었다. 그 뒤로는 AI만 간다. */
   private frozen = false;
+  /** 판이 닫혔다(방이 이미 대기실로 갔어도). 장부가 굳어 모두의 AI 기록이 정해졌으므로, 내 차는 AI를 통과하고 아무것도 적지 않는다. */
+  private closed = false;
   readonly drift = new DriftScore();
   /** 달리는 사람(RaceView.runners 차례)과 그 가운데 내 자리. */
   readonly runners: readonly RoomRunner[];
@@ -223,7 +225,7 @@ export class RoomSession {
     if (this.ticks === 0) race.lightsOn = this.lightsAt(-this.now * SIM_STEP);
     if (lost) this.stop();
     this.meetAi();
-    this.ai.solid = !idle && this.stoppedS === undefined;
+    this.ai.solid = !idle && this.stoppedS === undefined && !this.closed;
     Object.assign(this.input, idle ? emptyInput() : input);
     for (let i = 1; i <= steps; i++) {
       if (i === steps) {
@@ -275,10 +277,10 @@ export class RoomSession {
 
   /**
    * AI의 결승 기록(ms, 아직 달리는 중이면 null). 번호는 RaceView.ai의 차례다. 모든 PC에서 같다.
-   * 판이 닫혔으면(결과) 아직 들어오지 못한 AI도 끝까지 달렸을 때의 기록을 준다. 그래도 못 들어오면 null이다.
+   * 판이 닫혔으면 아직 들어오지 못한 AI도 끝까지 달렸을 때의 기록을 준다. 그래도 못 들어오면 null이다.
    */
   aiMs(i: number): number | null {
-    return this.current?.phase === 'results' ? this.play.finish(Infinity)![i]! : this.play.run.ms[i]!;
+    return this.closed ? this.play.finish(Infinity)![i]! : this.play.run.ms[i]!;
   }
 
   /** AI가 결승선까지 남긴 거리(m). */
@@ -301,6 +303,7 @@ export class RoomSession {
     this.sender.flush(this.ticks, true);
     this.stoppedS = this.deps.car.q.s;
     this.stoppedMs = this.ticks * TICK_MS;
+    this.ai.letGo(); // 이제부터 적는 줄은 방에 가지 않는다
     this.report({ t: 'stop', distance: this.entrant.progress.distance });
   }
 
@@ -359,13 +362,17 @@ export class RoomSession {
   /** 방의 장부를 읽고, 달라졌으면 AI 판을 되감아 맞춘다. */
   private meetAi(): void {
     const { client, car } = this.deps, room = this.current;
-    if (this.ai.cars.length === 0 || !room) return;
-    const closed = room.phase !== 'race';
-    const again = this.book.follow(client.aiLog, this.ticks, client.state().link.at === 'on', closed);
+    if (this.ai.cars.length === 0) return;
+    if (!this.closed && room?.phase !== 'race') {
+      this.closed = true;
+      this.ai.letGo();
+    }
+    if (!room) return;
+    const again = this.book.follow(client.aiLog, this.ticks, client.state().link.at === 'on', this.closed);
     if (again) this.sender.rewrite(again);
     this.ai.rewind(REDO, car);
     // 방은 AI를 기다리지 않고 판을 닫는다: 마지막 랩이거나 누가 결승했으면 아직 달리는 AI의 결승을 미리 봐 둔다
-    if (!closed && (this.laps >= this.race.laps - 1 || this.runners.some((r) => r.ms !== null))) this.play.finish(FORESEE);
+    if (!this.closed && (this.laps >= this.race.laps - 1 || this.runners.some((r) => r.ms !== null))) this.play.finish(FORESEE);
   }
 
   /** 드리프트 점수와 부스트 충전. 프레임이 아니라 틱마다 재어 느린 PC도 같은 만큼 받는다. */

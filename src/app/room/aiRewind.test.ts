@@ -105,6 +105,25 @@ describe('AiRewind — 장부가 같으면 같은 AI', () => {
     expect(aiState(pc.run)).toBe(aiState(plain.run));
   });
 
+  it.each([['끼어든다', -1], ['끼어든다', 0], ['끼어든다', 1], ['빠진다', -1], ['빠진다', 0], ['빠진다', 1]] as const)('되감다 멈춰 둔 틱 앞뒤의 줄이 %s: %i', (what, off) => {
+    const { track, run } = aiField(COAST_CIRCUIT, 2), people = [run.cars[0]!.params];
+    const hit = (tick: number): Line => ({ tick, runner: 0, ai: 0, x: 0, z: 0, yaw: 0, vx: 6, vz: 0, yawRate: 0 });
+    const known = new AiRewind(aiField(COAST_CIRCUIT, 2).run, track, people), pc = new AiRewind(run, track, people);
+    const first = hit(600), one = hit(840 + off); // 600틱부터 다시 돌아 240틱 만에 840틱에서 쉰다
+    for (const l of what === '끼어든다' ? [first, one] : [first]) known.add(l);
+    for (let t = 0; t < 1200; t++) {
+      known.advance();
+      pc.advance();
+    }
+    pc.add(first);
+    if (what === '빠진다') pc.add(one);
+    expect([pc.settle(240), pc.redone]).toEqual([false, 240]);
+    if (what === '끼어든다') pc.add(one);
+    else pc.remove(one);
+    while (!pc.settle(240));
+    expect(aiState(pc.run)).toBe(aiState(known.run));
+  });
+
   it('박힌 AI는 늦어진 채로 달리고 결승 기록도 늦다', () => {
     const { track, run } = aiField(COAST_CIRCUIT, 2), people = [run.cars[0]!.params];
     const plain = new AiRewind(aiField(COAST_CIRCUIT, 2).run, track, people), hit = new AiRewind(run, track, people);

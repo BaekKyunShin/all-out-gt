@@ -28,14 +28,19 @@ const EARLY_MS = 500;
 const TICKS_PER_MS = 0.12;
 /** 한 판의 줄 수 상한: 여덟 명이 5Hz로 제 자리를 20분 알려도(판의 상한) 들어간다. */
 const LINES_MAX = 60_000;
-/** 부딪혀 달라질 수 있는 가장 큰 값(0.05초 동안): 자리 m · 방향 rad · 빠르기 m/s · 회전 rad/s. 사람의 자리는 좌표 m · 빠르기 m/s. */
-const SHOVE = 5, TWIST = 1, PUSH = 60, SPIN = 10, FAR = 100_000, FAST = 200;
+/**
+ * 부딪혀 옮겨질 수 있는 가장 먼 거리(m, 0.05초 동안 — 가장 세게 박아도 2m다). 방향 · 빠르기 · 회전은 따로 막지 않는다: 정면으로 세게 박으면
+ * 줄에 담기는 끝(i16)까지 가는데, 그런 줄을 버리면 박은 사람의 AI만 밀렸다가 순간 이동한다.
+ */
+const SHOVE = 5;
+/** 사람의 자리: 좌표 m · 빠르기 m/s. */
+const FAR = 100_000, FAST = 200;
 
 const within = (max: number, ...values: number[]): boolean => values.every((v) => Math.abs(v) <= max);
 
 function sane(e: AiEntry, ai: number): boolean {
   if (e.ai === null) return within(FAR, e.x, e.y, e.z) && within(FAST, e.speed);
-  return e.ai < ai && within(SHOVE, e.x, e.z) && within(TWIST, e.yaw) && within(PUSH, e.vx, e.vz) && within(SPIN, e.yawRate);
+  return e.ai < ai && within(SHOVE, e.x, e.z);
 }
 
 /** 방이 드는 한 판의 장부. */

@@ -131,7 +131,7 @@ export class AiRewind {
   private rewind(tick: number): void {
     this.wrong = Infinity;
     const { saves } = this;
-    if (this.redo && this.redo.tick <= tick) return;
+    if (this.redo && this.redo.tick < tick) return; // 멈춘 틱의 줄은 이미 넣었다 → 바로 그 틱이 달라졌어도 다시 돌아야 한다
     while (saves.at(-1)!.tick > tick) this.spare.push(saves.pop()!.run);
     const from = saves.at(-1)!, run = this.redo?.run ?? this.blank();
     run.take(from.run);

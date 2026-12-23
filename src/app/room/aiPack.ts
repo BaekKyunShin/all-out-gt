@@ -39,6 +39,8 @@ class Ease {
   }
 }
 
+const NONE = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0 };
+
 /** AI 한 대의 화면 쪽 사정. */
 class Skin {
   /** 되감기 전 자리와의 차이. */
@@ -46,7 +48,7 @@ class Skin {
   readonly z = new Ease();
   readonly yaw = new Ease();
   /** 아직 장부에 적지 않은, 나에게 밀린 몫. */
-  readonly pend = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0 };
+  readonly pend = { ...NONE };
   wroteAt = -Infinity;
   /** 놓은 그대로의 모습. 달라져 있으면 부딪힌 것이다. */
   readonly put = { x: 0, z: 0, vx: 0, vz: 0, yawRate: 0 };
@@ -115,11 +117,17 @@ export class AiPack implements PackRivals {
       pend.yawRate += body.yawRate - put.yawRate;
       if (tick - s.wroteAt < HOLD || !Object.values(pend).some((v) => v !== 0)) return;
       this.write({ tick, ai, ...pend });
-      Object.assign(pend, { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, yawRate: 0 });
+      Object.assign(pend, NONE);
       s.wroteAt = tick;
     });
     if (this.solid && tick % SIGHT_EVERY === 0 && this.followed(me)) this.write({ tick, ai: null, x: me.x, y: me.y, z: me.z, yaw: me.yaw, speed: me.speed });
     this.place();
+  }
+
+  /** 내 차를 AI에게서 뗀다(판이 닫혔거나 그만두었다): 더 적을 곳이 없으니 서로 통과하고, 아직 적지 않은 몫은 버린다. */
+  letGo(): void {
+    this.solid = false;
+    for (const { pend } of this.skins) Object.assign(pend, NONE);
   }
 
   /** 되감기: 장부가 바뀐 뒤 프레임마다 한 번. 화면의 몸은 새 자리로 짧게 이어 가고, 가는 길에 내 차가 있으면 여느 때처럼 부딪힌다. */

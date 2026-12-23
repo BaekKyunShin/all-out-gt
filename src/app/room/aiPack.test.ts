@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { carById } from '../../data/cars';
+import { carById, CARS } from '../../data/cars';
 import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import type { AiEntry, AiHit } from '../../online/room/aiEntry';
+import { Ledger } from '../../online/room/ledger';
 import { SIM_STEP } from '../../sim/step';
 import { calibrate } from '../../sim/vehicle/calibrate';
 import { emptyInput, FULL_ASSISTS } from '../../sim/vehicle/types';
@@ -116,6 +117,60 @@ describe('AiPack — 들이받기', () => {
     s.put(5, 0, 5);
     s.run(60);
     expect(s.wrote).toEqual([]);
+  });
+});
+
+describe('AiPack — 세게 박기', () => {
+  /** 줄에 담기는 가장 큰 빠르기(m/s, i16). */
+  const MOST = 32_768 / 500;
+  const { track, run: field } = aiField(COAST_CIRCUIT, 1);
+  for (let k = 0; k < CRUISE; k++) field.tick();
+  /** its로 달리는 AI를, 그 방향에서 turn만큼 튼 내 차가 v로 side만큼 비껴 박는다. */
+  function crash(params: Vehicle['params'], its: number, turn: number, side: number, v: number): { play: AiRewind; hits: AiHit[] } {
+    const play = new AiRewind(field.copy(), track, [params]), body = play.run.cars[0]!, me = new Vehicle(params), cars = new CarPack(), hits: AiHit[] = [];
+    body.setSpeed(its);
+    const pack = new AiPack(play, track, 0, (e) => e.ai !== null && hits.push(e)), yaw = body.yaw + turn;
+    me.placeAt(track, body.q.s, 0);
+    me.x = body.x + Math.cos(body.yaw) * side - Math.sin(yaw) * 6;
+    me.z = body.z - Math.sin(body.yaw) * side - Math.cos(yaw) * 6;
+    me.yaw = yaw;
+    me.setSpeed(v);
+    cars.reset(me, pack.cars);
+    for (let k = 0; k < 24; k++) {
+      cars.tick(true, emptyInput(), { track, gripScale: 1, assists: FULL_ASSISTS }, pack, () => {});
+      pack.settle(me);
+    }
+    return { play, hits };
+  }
+
+  it('차 12종으로 정면 · 비스듬히 · 옆에서 박고 멈춘 채 받혀도, 방이 받지 않는 줄은 없다', () => {
+    const refused: string[] = [];
+    let most = 0, spin = 0, hit = 0;
+    for (const car of CARS) {
+      const params = calibrate(car);
+      for (const its of [0, 45, 90]) for (const turn of [0, 0.8, Math.PI / 2, 2.1, 2.8, Math.PI, 5]) for (const side of [-1.5, 0, 0.8]) for (const v of [0, 50, 85, 120]) {
+        const { play, hits } = crash(params, its, turn, side, v), room = new Ledger({ goAt: 0, ai: [0] });
+        if (hits.length) hit++;
+        for (const h of hits) {
+          if (!room.take(0, [h], play.tick / 0.12)) refused.push(`${car.id} AI ${its} 방향 ${turn} 옆 ${side} 나 ${v}: ${JSON.stringify(h)}`);
+          most = Math.max(most, Math.abs(h.vx), Math.abs(h.vz));
+          spin = Math.max(spin, Math.abs(h.yawRate));
+        }
+      }
+    }
+    expect(refused).toEqual([]);
+    expect(hit).toBeGreaterThan(1000);
+    expect([most, spin]).toEqual([MOST, 32_768 / 2000]); // 줄에 담기는 끝까지 갔다
+  }, 30_000);
+
+  it('줄에 다 담기지 않게 세게 박으면 내 화면의 AI도 담긴 만큼만 밀린다(모두와 비트까지 같다)', () => {
+    const start = field.copy();
+    start.cars[0]!.setSpeed(90);
+    const { play, hits } = crash(PARAMS, 90, Math.PI, 0.4, 100), other = new AiRewind(start, track, [PARAMS]);
+    expect(Math.max(...hits.map((h) => Math.max(Math.abs(h.vx), Math.abs(h.vz))))).toBe(MOST);
+    for (const h of hits) other.add({ ...h, runner: 0 });
+    while (other.tick < play.tick) other.advance();
+    expect(aiState(other.run)).toBe(aiState(play.run));
   });
 });
 

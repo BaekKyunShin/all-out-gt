@@ -17,6 +17,7 @@ import { emptyInput, FULL_ASSISTS, type DriverInput } from '../../sim/vehicle/ty
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import { Rivals } from '../Rivals';
 import type { AiRewind } from './aiRewind';
+import { AiRun } from './aiRun';
 import { aiState } from './aiTestKit';
 import { RoomSession, type RoomEvents } from './roomSession';
 
@@ -394,6 +395,56 @@ describe('RoomSession — 틱', () => {
     while (play.run.ms.includes(null) && play.tick < 20_000) play.advance();
     expect(early).toEqual([...play.run.ms]);
     expect(early[0]).toBeGreaterThan(40_000);
+  });
+
+  describe('AI와 닿은 채 판이 닫히면', () => {
+    /** 바로 뒤에서 빠르게 다가가 받는다. 겹쳐 놓으면 떨어질 때까지 통과한다. */
+    const ram = (pc: Pc): void => {
+      const { vehicle } = pc.ai.list[0]!;
+      pc.car.placeAt(track, vehicle.q.s - vehicle.params.halfLength - pc.car.params.halfLength - 0.05, vehicle.q.lateral);
+      pc.car.setSpeed(vehicle.speed + 15);
+      pc.drive(pc.session.ticks + 2);
+    };
+
+    it('그 뒤로는 AI를 통과하고 아무 줄도 적지 않는다: 결과표의 AI 기록은 그대로이고, 끝까지 미리 달려 보는 것도 한 번뿐이다', () => {
+      const pc = new Pc({ ai: [0, 1] });
+      pc.drive(3590);
+      pc.room({}, [0, { ms: 29_000 }]);
+      for (let k = 0; k < 9; k++) ram(pc); // 초당 20줄이라 아직 적지 않은 몫이 남아 있다
+      expect(pc.session.status).toBe('finished');
+      expect(pc.ledger.lines.some((l) => l.ai === 0)).toBe(true);
+      const ms = (): (number | null)[] => [0, 1].map((i) => pc.session.aiMs(i));
+      pc.room({ phase: 'results' });
+      ram(pc);
+      const first = ms(), lines = pc.ledger.lines.length, ran = vi.spyOn(AiRun.prototype, 'tick');
+      expect(first.every((t) => t !== null && t > 40_000)).toBe(true);
+      const seen = new Set<string>();
+      for (let k = 0; k < 40; k++) {
+        ram(pc);
+        seen.add(JSON.stringify(ms()));
+      }
+      expect([...seen]).toEqual([JSON.stringify(first)]);
+      expect(ran).toHaveBeenCalledTimes(80); // 그사이 흐른 틱뿐이다
+      expect(pc.ledger.lines).toHaveLength(lines);
+      ran.mockRestore();
+      pc.state = { ...pc.state, room: { ...pc.state.room!, phase: 'lobby', race: null } }; // 방이 먼저 대기실로 갔고, 다음 판의 빈 장부가 왔다
+      pc.aiLog = { turn: pc.aiLog.turn + 1, lines: [] };
+      ram(pc);
+      expect(ms()).toEqual(first);
+    });
+
+    it('멈춘 뒤에도 적지 않는다: 방에 보내지 않을 줄이 내 판에만 남는다', () => {
+      const pc = new Pc({ ai: [0] }), add = vi.spyOn((pc.session as unknown as { play: AiRewind }).play, 'add');
+      pc.drive(600);
+      for (let k = 0; k < 6; k++) ram(pc);
+      expect(add).toHaveBeenCalled();
+      const { ticks } = pc.session;
+      pc.room({ race: { ...pc.race, deadlineMs: (ticks + 1) * TICK } });
+      add.mockClear();
+      pc.drive(ticks + 24, 24); // 마감은 첫 틱인데 한 화면에 여러 틱을 돈다
+      expect(pc.session.status).toBe('stopped');
+      expect(add.mock.calls.filter(([l]) => l.tick > ticks + 1)).toEqual([]);
+    });
   });
 
   it('AI와 부딪히면 알린다. 스쳐 앞지른 것은 크게 따라잡는 동안의 것만 버린다', () => {

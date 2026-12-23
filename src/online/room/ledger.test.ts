@@ -51,16 +51,22 @@ describe('방의 장부', () => {
     expect(openLedger(second.subarray(0, second.length - 1))).toBeUndefined();
   });
 
-  it('3초 넘게 늦은 줄 · 앞날의 줄 · 없는 AI · 부딪혀 나올 수 없는 값은 쌓지 않는다', () => {
+  it('3초 넘게 늦은 줄 · 앞날의 줄 · 없는 AI · 부딪혀 나올 수 없는 자리는 쌓지 않는다', () => {
     const b = book(), tick = 1200, late = (LATE_MS / 1000) * 120;
     const refuse = [
-      hit(tick - late - 1), hit(tick + 61), hit(tick, { ai: 3 }), hit(tick, { x: 5.1 }), hit(tick, { z: -5.1 }), hit(tick, { yaw: 1.1 }), hit(tick, { vx: 60.1 }), hit(tick, { yawRate: 10.1 }),
+      hit(tick - late - 1), hit(tick + 61), hit(tick, { ai: 3 }), hit(tick, { x: 5.1 }), hit(tick, { z: -5.1 }),
       sight(tick, { x: 100_001 }), sight(tick, { speed: 201 }),
     ];
     for (const e of refuse) expect(b.take(0, [e], at(tick)), JSON.stringify(e)).toBeUndefined();
     expect(b.lines).toEqual([]);
     expect(b.take(0, [hit(tick - late + 1), hit(tick + 59), hit(tick, { ai: 2, x: -4.9, vx: 59 })], at(tick))).toBeDefined();
     expect(b.lines).toHaveLength(3);
+  });
+
+  it('세게 박은 줄도 받는다: 방향 · 빠르기 · 회전은 줄에 담기는 끝까지', () => {
+    const b = book(), most = roundEntry(hit(1200, { yaw: 99, vx: 999, vz: -999, yawRate: 999 }));
+    expect(b.take(0, [most], at(1200))).toBeDefined();
+    expect(b.lines).toEqual([{ ...most, runner: 0 }]);
   });
 
   it('처음부터 모두: 빈 장부도 알리고, 긴 장부는 나눠 보낸다. 이으면 그대로다', () => {
