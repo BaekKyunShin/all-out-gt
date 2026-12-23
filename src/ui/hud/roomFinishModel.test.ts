@@ -51,6 +51,11 @@ describe('결승 순간의 카드', () => {
     expect(finishCard(race([IN(151_000), IN(145_000), {}, {}]))).toEqual({ word: 'FINISH', place: 2, total: 4, ms: 151_000, bestLapMs: 75_000, line: undefined });
   });
 
+  it('한 바퀴짜리 판에는 최고 랩이 없다: 기록과 늘 같다', () => {
+    const card = finishCard(race([{ ...IN(75_000), laps: 1 }, {}], { laps: 1 }))!;
+    expect([card.ms, card.bestLapMs]).toEqual([75_000, undefined]);
+  });
+
   it('정해지기 전에는 순위를 말하지 않는다. 잠깐이면 까닭도 쓰지 않는다', () => {
     const card = finishCard(race([IN(151_000), { heardMs: 150_900, leftM: 4 }, {}, {}]))!;
     expect(card.place).toBeUndefined();

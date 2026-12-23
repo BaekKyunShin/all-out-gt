@@ -23,6 +23,7 @@ export interface FinishCard {
   /** 사람 수. */
   total: number;
   ms?: number | undefined;
+  /** 한 바퀴짜리 판에는 없다: 기록과 늘 같다. */
   bestLapMs?: number | undefined;
   /** 한 문장: 앞뒤 사람과의 차이 · 누구의 기록(내가 끊겼으면 연결)을 기다리는지 · 완주하지 못함. */
   line?: string | undefined;
@@ -100,7 +101,7 @@ export function finishCard(s: RoomFinishState): FinishCard | undefined {
   if (at < 0) return undefined;
   const { ms, rank } = rows[at]!, sure = settled(s, ms);
   return {
-    word: 'FINISH', total, ms, bestLapMs: me.bestLapMs ?? undefined,
+    word: 'FINISH', total, ms, bestLapMs: s.laps > 1 ? (me.bestLapMs ?? undefined) : undefined,
     place: sure ? rank : undefined,
     line: sure ? closeLine(rows, at) : waitingLine(s, ms),
   };
