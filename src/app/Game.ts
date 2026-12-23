@@ -402,6 +402,8 @@ export class Game {
   private roomRun?: RoomSession;
   /** 그 판의 결승 · 결과에서 지금 띄울 것. 방이 그 판을 떠난 뒤로는 마지막 것을 둔다(화면이 어두워지는 동안 결과표가 남는다). */
   private roomEnd: RoomFinish | undefined;
+  /** 달리던 판을 떠나느라 어두워지는 중이다: 보던 화면 그대로 어두워진다. 여기서 결승 장면(회전 카메라 · TIME UP)을 시작하면 번쩍이고 만다. */
+  private quitting = false;
   /** 그 판의 순위표 · 이름표 · 미니맵 값(roomRun과 함께 생기고 사라진다). */
   private roomHud?: RoomHud;
   /** 방 친구들의 반투명한 차. 대기실에서 방이 바뀔 때마다 prepare로 받아 두면 판이 시작될 때 그대로 달린다(못 받은 차는 직접 만든 차체로). */
@@ -1363,6 +1365,7 @@ export class Game {
     if (this.roomRun) {
       this.roomRun.dispose();
       this.roomRun = this.roomHud = this.roomEnd = undefined;
+      this.quitting = false;
       this.hud.setFinishClock(undefined);
       this.roomLoads.release();
       this.roomRivals.stop();
@@ -2007,6 +2010,9 @@ export class Game {
 
   /** 방의 판에서 나간다: 짧게 어두워진 사이에 change(메뉴로)를 한다. */
   leaveRoom(change: () => void): void {
+    const { roomRun: room, roomEnd: end } = this;
+    this.quitting = room !== undefined && !end?.card && !end?.board;
+    room?.stop();
     this.dipTo(change);
   }
 
@@ -2530,11 +2536,14 @@ export class Game {
       pair: onPair,
       drift: (e) => this.hud.driftEvent(e),
     }, late);
-    const end = room && (this.roomEnd = roomFinish(room) ?? this.roomEnd);
-    if (run?.lost || end?.over || (end?.canLeave && this.keyboard.wasPressed('confirm'))) {
-      this.onRoomQuit?.(); // 화면이 어두워진 뒤에 떠난다. 그동안 다시 불러도 한 번이다
-      if (this.roomRun !== room) return;
-    }
+    /** 떠난다: 대개 화면이 어두워진 뒤다(그동안 다시 불러도 한 번이다). 벌써 떠났으면 true. */
+    const quit = (): boolean => {
+      this.onRoomQuit?.();
+      return this.roomRun !== room;
+    };
+    if (run?.lost && quit()) return;
+    const end = room && (this.roomEnd = (this.quitting ? undefined : roomFinish(room)) ?? this.roomEnd);
+    if ((end?.over || (end?.canLeave && this.keyboard.wasPressed('confirm'))) && quit()) return;
     // 창을 떠나 있다 돌아온 첫 화면인가: 그사이를 방금 한꺼번에 따라잡았거나, 가린 동안 이미 이어 왔다.
     const { unseen } = this;
     const back = run !== undefined && (run.idle || unseen > 0);
@@ -2709,7 +2718,7 @@ export class Game {
     }
     // 연출 단계(시네마틱 끝·GO·결승·결과표)와 출발 신호등(3D 갠트리 + 작은 HUD 알약).
     const endedMs = room?.endedMs;
-    for (const ev of this.show.update(real, this.racing ? session.phase : 'finished', room && room.ticks * STEP, endedMs === undefined ? undefined : (room!.nowMs - endedMs) / 1000)) this.onShowEvent(ev);
+    for (const ev of this.show.update(real, this.racing || this.quitting ? session.phase : 'finished', room && room.ticks * STEP, endedMs === undefined ? undefined : (room!.nowMs - endedMs) / 1000)) this.onShowEvent(ev);
     // 관중 흥분도: 시네마틱·신호등 대기에 술렁이고(박수·일부 기립), 결승에 일어나 환호한다.
     CROWD_HYPE.value = stepCrowdHype(CROWD_HYPE.value, crowdHypeTarget(this.show.phase, session.lightsOn), real);
     const counting = this.racing && session.phase === 'countdown' && this.show.phase === 'grid' && !held;
@@ -2793,6 +2802,7 @@ export class Game {
       me: { root, yaw: v.yaw, dims: CARS[this.carIndex]!.dims },
       shown: this.cameraMode !== 'hood' && !this.turning,
     });
+    if (friends && this.quitting) friends.offline = false; // 떠나는 사람에게 「계속 달리세요」
     this.hud.update(st, this.markers, real, friends);
     if (room) this.drawRoomEnd();
     // 앞지른 친구(통과하는 차라 부스트 · 스킬 보너스는 없다). hud.update 뒤에 부른다: 같은 프레임에 추월당했으면 그것이 먼저 뜬 알림을 끈다.

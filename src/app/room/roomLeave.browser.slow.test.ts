@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { CLOSE } from '../../online/room/protocol';
@@ -38,10 +39,11 @@ const room = () => app.room.view()!.room!;
 const mine = () => room().race?.runners.find((r) => r.id === ME.id);
 
 /** 화면을 그리며 ms를 보낸다. */
-async function play(ms: number): Promise<void> {
+async function play(ms: number, each: () => void = () => undefined): Promise<void> {
   for (let t = 0; t < ms; t += FRAME) {
     await pass(FRAME);
     inside(app).frame(performance.now());
+    each();
   }
 }
 /** 친구와 출발해 1초를 달렸다. */
@@ -109,6 +111,24 @@ describe('달리는 동안', { timeout: 120_000 }, () => {
     expect([room().phase, app.menu.visible]).toEqual(['results', false]);
     await play(10_000);
     expect([room().phase, screen()]).toEqual(['lobby', 'room']);
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ['Esc 두 번으로 포기하면', async () => { esc(); await play(1000); esc(); }],
+    ['방에서 내보내지면', async () => server.close(ME.id, CLOSE.kicked)],
+  ])('%s 보던 화면 그대로 어두워진다: 결승 장면으로 넘어갔다 가지 않는다', async (_, quit) => {
+    await race();
+    const { camera } = app.game as unknown as { camera: { position: Vector3 } }, at = camera.position.clone();
+    document.querySelector('.cine-cap')!.replaceChildren();
+    await quit();
+    let leap = 0, words = '';
+    await play(500, () => {
+      if (app.menu.visible) return;
+      leap = Math.max(leap, camera.position.distanceTo(at));
+      words += document.querySelector('.cine-cap')!.textContent + (document.querySelector('.hud-note.is-offline:not([hidden])')?.textContent ?? '');
+    });
+    expect(app.menu.visible).toBe(true);
+    expect([words, leap < 1]).toEqual(['', true]);
   });
 
   // 전체 화면이 꺼진 시각이 남아, 시계가 처음으로 돌아가는 다음 시험의 Esc까지 삼킨다: Esc를 쓰는 시험 가운데 마지막이어야 한다

@@ -495,7 +495,6 @@ export class App {
     if (this.leaving) return;
     this.leaving = true;
     const race = this.game.room;
-    race?.stop();
     this.game.leaveRoom(() => {
       this.leaving = false;
       if (this.entering || this.game.room !== race) return; // 그사이 다음 판으로 나갔다: 메뉴를 거치지 않는다
