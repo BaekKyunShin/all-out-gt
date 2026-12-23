@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { direction, shadowLine, skyShare, sunlit } from './light';
+import { direction, shadowLine, skyShare, snowCover, sunlit } from './light';
 import { makeRaster, sample, type Raster } from './raster';
 
 const N = 401;
@@ -64,5 +64,16 @@ describe('skyShare(하늘이 보이는 정도 — 면 방향 코사인 가중)',
     const h = Math.PI / 4;
     const bowl = field((x, z) => Math.max(0, Math.hypot(x, z) - 40) * 50 > 0 ? Math.min(150, Math.hypot(x, z) * Math.tan(h)) : 0);
     expect(skyShare(bowl, 0, 0, [0, 1, 0], { dirs: 32, reach: 300 })).toBeCloseTo(Math.cos(h) ** 2, 1);
+  });
+});
+
+describe('snowCover(눈이 얹히는 정도)', () => {
+  it('완만한 땅은 덮이고 70° 넘는 벽은 바위가 드러나며, 하늘이 막힌 곳은 덜 쌓인다', () => {
+    const at = (deg: number, sky = 1): number => snowCover(Math.cos((deg * Math.PI) / 180), sky);
+    expect(at(20)).toBe(1);
+    expect(at(72)).toBe(0);
+    expect(at(55)).toBeGreaterThan(0.2);
+    expect(at(55)).toBeLessThan(0.8);
+    expect(at(20, 0.2)).toBeLessThan(0.4);
   });
 });

@@ -15,7 +15,7 @@ import { parallel } from './workers.mjs';
 const ME = import.meta.url;
 const BAND = 500; // 비행 줄을 나누는 띠(m)
 /** 사진 값 → 선형(사진의 톤 곡선은 모른다 — sRGB로 보고 남는 차이는 그늘 배율의 기울기가 받는다). */
-const LIN = Float32Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+export const LIN = Float32Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
 export const toSrgb = (l) => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
 
 export const share = (r) => {

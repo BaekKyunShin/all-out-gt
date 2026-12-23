@@ -74,21 +74,22 @@ export interface SkyOptions {
   dirs: number;
   /** 어디까지 볼지(m). */
   reach: number;
-  /** 처음 걸음(m, 기본 = 격자 간격). */
+  /** 처음 걸음(m, 기본 = 격자 간격, 함수면 1). */
   first?: number;
 }
 
 /** 하늘이 보이는 정도(면 방향의 코사인으로 가중, 트인 평지 = 1). 방향마다 지평선 앙각을 찾아 그 위 하늘을 식으로 적분한다. */
-export function skyShare(h: Raster, x: number, z: number, n: readonly [number, number, number], o: SkyOptions): number {
-  const y = sample(h, x, z);
-  const first = o.first ?? h.step;
+export function skyShare(h: Raster | ((x: number, z: number) => number), x: number, z: number, n: readonly [number, number, number], o: SkyOptions): number {
+  const height = typeof h === 'function' ? h : (a: number, b: number): number => sample(h, a, b);
+  const y = height(x, z);
+  const first = o.first ?? (typeof h === 'function' ? 1 : h.step);
   let sum = 0;
   for (let k = 0; k < o.dirs; k++) {
     const a = ((k + 0.5) / o.dirs) * 2 * Math.PI;
     const sx = Math.sin(a);
     const sz = Math.cos(a);
     let t = 0;
-    for (let d = first; d <= o.reach; d *= 1.35) t = Math.max(t, (sample(h, x + sx * d, z + sz * d) - y) / d);
+    for (let d = first; d <= o.reach; d *= 1.35) t = Math.max(t, (height(x + sx * d, z + sz * d) - y) / d);
     const side = n[0] * sx + n[2] * sz;
     // 면 뒤쪽 하늘은 세지 않는다: n·ω ≥ 0인 앙각부터.
     const lo = Math.max(Math.atan(t), side < 0 ? Math.atan2(-side, n[1]) : 0);
@@ -96,4 +97,10 @@ export function skyShare(h: Raster, x: number, z: number, n: readonly [number, n
     sum += n[1] * (1 - s * s) + side * (Math.PI / 2 - lo - s * Math.cos(lo));
   }
   return Math.max(0, sum / o.dirs);
+}
+
+/** 눈이 얹히는 정도(0~1): 평평할수록 덮이고 바위 턱마다 끊긴다. ny = 면 방향의 위쪽 성분, sky = 하늘이 보이는 정도(처마 밑에는 안 쌓인다). */
+export function snowCover(ny: number, sky: number): number {
+  const t = Math.min(1, Math.max(0, (ny - 0.42) / 0.3));
+  return t * t * (3 - 2 * t) * Math.min(1, sky * 1.6);
 }

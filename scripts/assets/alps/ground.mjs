@@ -1,12 +1,14 @@
 // 코스와 땅: 도로에 맞춰 깎은 가까운 땅(1m) · 코스에서 보이는 곳.
 //   heights — 산 전체 높이 2m(h2)·4m(h4)
 //   carve — 코스 둘레 2,048m 네모의 높이 1m(near1)·깎은 깊이(cut1)·벽까지 거리(away1), 그리고 깎은 땅을 끼운 4m 전체(g4)
+//   lit   — 시간대마다 산 그림자(해가 닿는 정도 lit_<시간대> 2m)
 //   view  — 코스와 시네마틱 자리에서 본 화면 한 픽셀의 크기(need4)·화면 몫(share4) → 자세한 원본을 받을 칸(view.json)
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runnerImport } from 'vite';
 import { carve as carveRoad } from '../../../src/render/track/scenery/alpine/bake/carve.ts';
 import { halve, sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { shadowLine, sunlit } from '../../../src/render/track/scenery/alpine/bake/light.ts';
 import { viewshed } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
 import { files, YEARS } from './fetch.mjs';
 import { FAR, NEAR, PIXEL } from './plan.mjs';
@@ -16,14 +18,25 @@ import { parallel } from './workers.mjs';
 const ME = import.meta.url;
 const ROOT = process.cwd();
 
-/** 코스(1m마다). 게임 코드의 import에는 확장자가 없어 Node가 바로 못 읽는다 → Vite로 부른다. */
+/** 게임 코드의 import에는 확장자가 없어 Node가 바로 못 읽는다 → Vite로 부른다. */
+const game = async (f) => (await runnerImport(join(ROOT, f), { root: ROOT, configFile: false, logLevel: 'error' })).module;
+
+/** 시간대마다 게임의 해(달) 방위·고도(맑은 날) — 굽는 빛과 게임의 빛이 같은 데서 온다. */
+export async function suns() {
+  const [{ ALPINE_CIRCUIT }, { resolveConditions }] = await Promise.all([game('src/data/tracks/alpine.ts'), game('src/data/conditions.ts')]);
+  return Object.fromEntries(['day', 'sunset', 'night'].map((t) => {
+    const c = resolveConditions(t, 'clear', ALPINE_CIRCUIT.look);
+    return [t, { az: c.sunAzimuthDeg, el: c.sunElevationDeg }];
+  }));
+}
+
+/** 코스(1m마다). */
 export async function course() {
-  const load = async (f) => (await runnerImport(join(ROOT, f), { root: ROOT, configFile: false, logLevel: 'error' })).module;
-  const [{ ALPINE_CIRCUIT }, { buildTrack }] = await Promise.all([load('src/data/tracks/alpine.ts'), load('src/sim/track/track.ts')]);
+  const [{ ALPINE_CIRCUIT }, { buildTrack }] = await Promise.all([game('src/data/tracks/alpine.ts'), game('src/sim/track/track.ts')]);
   const t = buildTrack(ALPINE_CIRCUIT.layout);
   return Array.from({ length: t.count }, (_, i) => {
     const l = Math.hypot(t.lx[i], t.lz[i]);
-    return { x: t.px[i], y: t.py[i], z: t.pz[i], lx: t.lx[i] / l, lz: t.lz[i] / l, slope: t.ly[i] / l, left: t.wallLeft[i], right: t.wallRight[i] };
+    return { x: t.px[i], y: t.py[i], z: t.pz[i], lx: t.lx[i] / l, lz: t.lz[i] / l, slope: t.ly[i] / l, half: t.halfWidth[i], left: t.wallLeft[i], right: t.wallRight[i] };
   });
 }
 
@@ -76,6 +89,22 @@ export async function carve() {
     high = Math.min(high, v);
   }
   console.log(`깎음 최대 ${deep.toFixed(1)}m · 돋움 최대 ${(-high).toFixed(1)}m · 원본 칸 ${[...tiles.values()].filter(Boolean).length}/${tiles.size}`);
+}
+
+export function litJob({ az, el, out }, { h }) {
+  const { line, away } = shadowLine(h, az, el);
+  for (let k = 0; k < out.data.length; k++) out.data[k] = Math.round(255 * sunlit(h.data[k] + 0.3, line.data[k], away.data[k]));
+}
+
+export async function lit() {
+  const h = loadRaster('h2');
+  const s = await suns();
+  const jobs = Object.entries(s).map(([t, { az, el }]) => ({ t, az, el, out: sharedRaster(h.w, h.h, 2, h.x0, h.z0, 1, 'u8') }));
+  await parallel(ME, 'litJob', jobs, { h }, 3);
+  for (const { t, az, el, out } of jobs) {
+    saveRaster(`lit_${t}`, out);
+    console.log(`${t} 방위 ${az}° 고도 ${el}°`);
+  }
 }
 
 export function viewJob({ eyes, need, share }, { h }) {
@@ -142,6 +171,15 @@ export async function view() {
 
 /** 자세한 원본을 받을 칸 목록을 쓴다(view 다음). */
 export async function viewTiles() {
-  const tiles = await view();
-  writeFileSync(join(WORK, 'view.json'), JSON.stringify({ tiles: tiles.map((t) => ({ ...t, photo: t.share > 0.006 })) }));
+  const tiles = (await view()).map((t) => ({ ...t, photo: t.share > 0.006 }));
+  // 가까운 땅의 칸은 언제나 자세히.
+  for (let z = NEAR.z0; z <= NEAR.z0 + NEAR.cells; z += NEAR.cells / 8) {
+    for (let x = NEAR.x0; x <= NEAR.x0 + NEAR.cells; x += NEAR.cells / 8) {
+      const id = `${Math.floor((x + 2647211.97) / 1000)}_${Math.floor((1165171.06 - z) / 1000)}`;
+      const have = tiles.find((t) => t.tile === id);
+      if (have) have.photo = true;
+      else tiles.push({ tile: id, share: 0, dist: 0, photo: true });
+    }
+  }
+  writeFileSync(join(WORK, 'view.json'), JSON.stringify({ tiles }));
 }

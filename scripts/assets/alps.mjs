@@ -3,8 +3,9 @@
 // 실행: node scripts/assets/alps.mjs <단계…>   처음부터: 아래 STAGES 차례 그대로(중간 결과가 남아 있으면 바꾼 단계부터만)
 import { readFile } from 'node:fs/promises';
 import { albedo, canopy, photos, shade, sun } from './alps/color.mjs';
+import { farMesh, farPaint } from './alps/far.mjs';
 import { DIR, fetchBase, fetchDetail } from './alps/fetch.mjs';
-import { carve, heights, viewTiles } from './alps/ground.mjs';
+import { carve, heights, lit, viewTiles } from './alps/ground.mjs';
 
 const STAGES = {
   'fetch-base': fetchBase,
@@ -17,6 +18,9 @@ const STAGES = {
   shade,
   canopy,
   albedo,
+  lit,
+  'far-mesh': farMesh,
+  'far-paint': farPaint,
 };
 
 const wanted = process.argv.slice(2);
