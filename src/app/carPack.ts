@@ -8,10 +8,12 @@ import type { Vehicle, VehicleEnv } from '../sim/vehicle/vehicle';
 /** AI 차들을 한 틱 모는 쪽(Rivals). */
 export interface PackRivals {
   step(dt: number, all: readonly Vehicle[], gripScale: number, dragScale: (v: Vehicle) => number): void;
+  /** 이 둘(cars의 번호)이 서로 부딪히는가. 없으면 모두 부딪힌다. */
+  touches?(a: number, b: number): boolean;
 }
 
 /** 슬립스트림이 가장 셀 때 줄어드는 공기저항. */
-const SLIP_DRAG = 0.3;
+export const SLIP_DRAG = 0.3;
 /** 슬립스트림이 가장 셀 때 1초에 차는 부스트. */
 const SLIP_NITRO = 0.04;
 
@@ -66,6 +68,7 @@ export class CarPack {
     hits.fill(0);
     for (let a = 0; a < cars.length; a++)
       for (let b = a + 1; b < cars.length; b++) {
+        if (ai.touches?.(a, b) === false) continue;
         const impulse = resolveCarPair(cars[a]!, cars[b]!, this.pair);
         if (a !== 0 || !(impulse > 0)) continue;
         hits[b - 1] = 1;
