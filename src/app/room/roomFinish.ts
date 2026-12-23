@@ -10,7 +10,6 @@ import type { RoomFinisher, RoomFinishState } from '../../ui/hud/types';
 import { TIME_LABEL, WEATHER_LABEL } from '../../ui/menu/model';
 import { sceneOf } from '../../ui/online/setupDesk';
 import { SHOW } from '../showtime';
-import { friendPaint } from './friendPaint';
 import type { RoomSession } from './roomSession';
 
 /** 친구 방의 결승과 결과(순수): 판(RoomSession)과 방 → 화면 부품이 받는 값, 그리고 지금 무엇을 띄울지. */
@@ -62,8 +61,8 @@ export function roomFinish(run: FinishRun, before?: RoomFinish): RoomFinish | un
 export function finishState(run: FinishRun, room: RoomView): RoomFinishState {
   const { me, runners, nowMs, endedMs, finishM } = run, race = room.race!;
   const mine = run.race.entrants[0]!.progress, received = race.runners[me]!.ms !== null;
-  const racers = runners.map(({ id, nick, carId, paint, log, ms, gone }, i): RoomFinisher => {
-    const { laps, bestLapMs } = race.runners[i]!, who = { id, name: nick, car: carById(carId)?.model ?? '', color: friendPaint({ carId, paint }).mark, ms, laps };
+  const racers = runners.map(({ id, nick, carId, color, log, ms, gone }, i): RoomFinisher => {
+    const { laps, bestLapMs } = race.runners[i]!, who = { id, name: nick, car: carById(carId)?.model ?? '', color, ms, laps };
     if (i === me) {
       return {
         ...who, bestLapMs: bestLapMs ?? (ms === null ? null : (mine.bestLapMs ?? null)),

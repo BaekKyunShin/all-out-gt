@@ -20,6 +20,7 @@ import { Rivals } from '../Rivals';
 import type { AiRewind } from './aiRewind';
 import { AiRun } from './aiRun';
 import { aiState } from './aiTestKit';
+import { friendPaint } from './friendPaint';
 import { RoomSession, type RoomEvents } from './roomSession';
 
 // 실사 모델은 받지 않는다(직접 만든 차체로 선다)
@@ -679,6 +680,7 @@ describe('RoomSession — 친구들', () => {
     expect(session.order.order).toEqual([2, 1, 0]);
     expect(session.order.rankOf(session.me)).toBe(3);
     expect(session.runners.map((r) => r.nick)).toEqual(['p0', 'p1', 'p2']);
+    expect(session.runners.map((r) => r.color)).toEqual(session.runners.map((r) => friendPaint(r).mark));
 
     pc.room({ seats: pc.state.room!.seats.map((s, i) => ({ ...s, lost: i === 1, away: i === 2 ? 'loading' as const : null })) }, [1, { ms: 1900 }]);
     pc.drive(250);

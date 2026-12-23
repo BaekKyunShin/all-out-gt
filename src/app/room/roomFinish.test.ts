@@ -44,7 +44,7 @@ function runOf({ now = 100_000, people = [{}, {}], race = {}, room = {}, run = {
   const runners = people.map(({ heard = [[0, -10]], ms, gone }, i): RoomRunner => {
     const { id, nick, carId, paint, ms: known, out } = rows[i]!, log = new LivePoseBuffer();
     log.push(heard.map(sample), 1e9);
-    return { id, nick, carId, paint, log, ms: ms === undefined ? known : ms, away: false, gone: gone ?? (out ? 'left' : undefined) };
+    return { id, nick, carId, paint, color: friendPaint({ carId, paint }).mark, log, ms: ms === undefined ? known : ms, away: false, gone: gone ?? (out ? 'left' : undefined) };
   });
   return {
     goAt: GO, finishM: TOTAL, me: 0, runners, nowMs: now, ticks: Math.floor(now / TICK), offline: false, held: false, endedMs: undefined,

@@ -1,7 +1,7 @@
 import { TIE_MS } from '../../online/room/race';
 import { formatLapTime } from './format';
 import { formatGap } from './Results';
-import { clockText, gapOf, isLate, isOut, placed, placeOf, settled, waitingLine } from './roomFinishModel';
+import { clockText, gapOf, isLate, isOut, placed, placeOf, settled, waitingLine, type Placed } from './roomFinishModel';
 import type { RoomAiFinisher, RoomFinisher, RoomFinishState } from './types';
 
 /** 친구 방의 결과표(순수): 줄의 차례 · 칸의 글자 · 머리 · 발. 아직 달리는 사람이 있는 동안에도 같은 표를 채워 간다. */
@@ -77,8 +77,8 @@ function blend(people: readonly Runner[], bots: readonly Runner[], before: reado
 }
 
 /** 우승자를 말한다. 1등이 아직 바뀌거나 늘 수 있으면(같은 기록은 공동 우승) 누구라고 하지 않는다. */
-function titleOf(s: RoomFinishState): string {
-  const winners = placed(s.racers).filter((r) => r.rank === 1);
+function titleOf(s: RoomFinishState, done: readonly Placed[]): string {
+  const winners = done.filter((r) => r.rank === 1);
   if (winners.length === 0) return '레이스 결과';
   if (!settled(s, winners.at(-1)!.ms + TIE_MS)) return 'FINISH';
   const mine = winners.some(({ racer }) => racer.id === s.me);
@@ -86,9 +86,9 @@ function titleOf(s: RoomFinishState): string {
   return mine ? '공동 우승' : `${winners.length}명 공동 우승`;
 }
 
-function subOf(s: RoomFinishState): string {
+function subOf(s: RoomFinishState, done: readonly Placed[]): string {
   if (s.backMs !== undefined) return s.course;
-  const done = placed(s.racers), last = done.find(({ racer }) => racer.id === s.me) ?? done[0];
+  const last = done.find(({ racer }) => racer.id === s.me) ?? done[0];
   return (last && waitingLine(s, last.ms)) ?? `${s.racers.length}명 중 ${done.length}명 완주`;
 }
 
@@ -127,7 +127,7 @@ export function resultBoard(s: RoomFinishState, before: readonly ResultLine[] = 
   came.sort((a, b) => a.ms - b.ms);
 
   return {
-    title: titleOf(s), sub: subOf(s), place: placeOf(s), total: s.racers.length,
+    title: titleOf(s, done), sub: subOf(s, done), place: placeOf(s, done), total: s.racers.length,
     rows: [...came.map(({ line }) => line), ...blend(running, botsRunning, before), ...out, ...botsOut],
     foot: footOf(s), leave: s.backMs !== undefined || !!s.offline,
   };

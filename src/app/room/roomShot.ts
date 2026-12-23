@@ -99,11 +99,26 @@ export interface Projected {
   depth: number;
 }
 
+/** 카메라 방향의 코사인 · 사인과 화각의 탄젠트. 구도를 풀 때 한 카메라로 꼭짓점 수십 개를 보므로, 점마다가 아니라 카메라마다 구한다(aim). */
+const lens = { cy: 1, sy: 0, cp: 1, sp: 0, tan: 1 };
+
+function aim({ yaw, pitch, fov }: Eye): void {
+  lens.cy = Math.cos(yaw);
+  lens.sy = Math.sin(yaw);
+  lens.cp = Math.cos(pitch);
+  lens.sp = Math.sin(pitch);
+  lens.tan = Math.tan((fov * DEG) / 2);
+}
+
 /** 점의 화면 자리(왼쪽 위 0 · 오른쪽 아래 1). */
 export function projectFrom(eye: Eye, aspect: number, ahead: number, left: number, up: number, out: Projected = { x: 0, y: 0, depth: 0 }): Projected {
-  const da = ahead - eye.ahead, dl = left - eye.left, du = up - eye.up;
-  const cy = Math.cos(eye.yaw), sy = Math.sin(eye.yaw), cp = Math.cos(eye.pitch), sp = Math.sin(eye.pitch);
-  const tan = Math.tan((eye.fov * DEG) / 2);
+  aim(eye);
+  return project(eye, aspect, ahead, left, up, out);
+}
+
+/** 이 카메라로 aim을 부른 뒤에. */
+function project(eye: Eye, aspect: number, ahead: number, left: number, up: number, out: Projected): Projected {
+  const { cy, sy, cp, sp, tan } = lens, da = ahead - eye.ahead, dl = left - eye.left, du = up - eye.up;
   const depth = Math.max(1e-3, (da * cy + dl * sy) * cp + du * sp);
   out.depth = depth;
   out.x = 0.5 + (0.5 * (da * sy - dl * cy)) / depth / (tan * aspect);
@@ -118,9 +133,10 @@ const box = { x0: 0, x1: 0, y0: 0, y1: 0 };
 function frameOf(eye: Eye, aspect: number, cars: readonly PartyCar[]): typeof box {
   box.x0 = box.y0 = Infinity;
   box.x1 = box.y1 = -Infinity;
+  aim(eye);
   for (const c of cars)
     for (let k = 0; k < 8; k++) {
-      const p = projectFrom(eye, aspect, c.ahead + c.centerAhead + (k & 1 ? 1 : -1) * (c.length / 2 + PAD), c.left + (k & 2 ? 1 : -1) * (c.width / 2 + PAD), k & 4 ? c.height + PAD : 0, point);
+      const p = project(eye, aspect, c.ahead + c.centerAhead + (k & 1 ? 1 : -1) * (c.length / 2 + PAD), c.left + (k & 2 ? 1 : -1) * (c.width / 2 + PAD), k & 4 ? c.height + PAD : 0, point);
       box.x0 = Math.min(box.x0, p.x);
       box.x1 = Math.max(box.x1, p.x);
       box.y0 = Math.min(box.y0, p.y);

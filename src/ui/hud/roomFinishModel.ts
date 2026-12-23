@@ -62,9 +62,9 @@ function hangsOnMine(s: RoomFinishState, ms: number): boolean {
 /** 그 기록의 순위가 정해졌나(더 빠른 기록이 나올 수도, 앞의 내 기록이 사라질 수도 없나). */
 export const settled = (s: RoomFinishState, ms: number): boolean => rivals(s, ms).length === 0 && !hangsOnMine(s, ms);
 
-/** 정해진 내 순위. */
-export function placeOf(s: RoomFinishState): number | undefined {
-  const mine = placed(s.racers).find(({ racer }) => racer.id === s.me);
+/** 정해진 내 순위. rows = 결승한 사람들(placed). */
+export function placeOf(s: RoomFinishState, rows: readonly Placed[]): number | undefined {
+  const mine = rows.find(({ racer }) => racer.id === s.me);
   return mine && settled(s, mine.ms) ? mine.rank : undefined;
 }
 

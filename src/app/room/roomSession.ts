@@ -22,6 +22,7 @@ import { AiBook } from './aiBook';
 import { AiPack } from './aiPack';
 import { AiRewind } from './aiRewind';
 import { AiRun, copyNumbers, type AiCar } from './aiRun';
+import { friendPaint } from './friendPaint';
 import { LivePoseBuffer } from './livePoseBuffer';
 import { PoseSender } from './poseSender';
 import { roomAi } from './roomAi';
@@ -96,6 +97,8 @@ export interface RoomFrame {
 
 /** 이 판의 사람 하나(출발 자리 차례). */
 export interface RoomRunner extends OrderRunner, Pick<RunnerView, 'id' | 'nick' | 'carId' | 'paint'> {
+  /** 화면의 띠와 점에서 이 사람을 나타내는 색(friendPaint의 mark). 판이 도는 동안 그대로라 매 프레임 다시 구하지 않는다. */
+  readonly color: string;
   /** 받은 자세. 내 것에는 내가 보낸 표본이 들어 있다. */
   readonly log: LivePoseBuffer;
   /** lost = 방과 끊겼다(돌아올 수 있고, 제 PC에서는 계속 달린다), left = 포기했거나 나갔다. */
@@ -200,7 +203,7 @@ export class RoomSession {
     this.runners = race.runners.map(({ id, nick, carId, paint }, i) => {
       const log = new LivePoseBuffer();
       log.push([gridPose(track, startS, carId, grid.humans[i]!)], 0);
-      return { id, nick, carId, paint, log, ms: null, away: false, gone: undefined };
+      return { id, nick, carId, paint, color: friendPaint({ carId, paint }).mark, log, ms: null, away: false, gone: undefined };
     });
     this.order = new RoomOrder(this.runners, this.me);
     this.sender = new PoseSender((bytes) => this.stoppedS === undefined && this.current !== null && client.sendPoses(bytes), race.poseHz);

@@ -12,8 +12,8 @@ const VIEW = { w: 1920, h: 1080 };
 
 /** 셋이 달린다. 나는 둘째(자리 1)이고 카메라는 내 뒤에서 +z를 본다. */
 function start() {
-  const runners = [['민수', 0xd01020], ['나', null], ['새벽', 0x050505]].map(([nick, paint], i) => ({
-    id: 11 + i, nick, carId: 'porsche-911-gt3-rs', paint, ms: null, away: false, gone: undefined,
+  const runners = [['민수', 0xd01020, '#d81b2a'], ['나', null, '#ffffff'], ['새벽', 0x050505, '#6f6f6f']].map(([nick, paint, color], i) => ({
+    id: 11 + i, nick, carId: 'porsche-911-gt3-rs', paint, color, ms: null, away: false, gone: undefined,
   })) as unknown as (RoomRunner & { gone: RoomRunner['gone'] })[];
   const order = { order: [0, 1, 2], rankOf: (i: number) => order.order.indexOf(i) + 1, apartMs: (i: number) => (i === 1 ? undefined : 400 + i) };
   const session = { runners, me: 1, order, race: { phase: 'racing' }, status: 'driving', offline: false };
@@ -36,7 +36,7 @@ describe('RoomHud: 방 판 → 주행 화면의 값', () => {
   it('사람은 출발 자리 차례로 나까지 들어가고, 판 내내 같은 배열 · 같은 객체다', () => {
     const { hud, runners, update } = start();
     const { racers } = hud.state, first = racers[0];
-    expect(racers.map(({ id, name, color }) => [id, name, color])).toEqual(runners.map((r) => [r.id, r.nick, friendPaint(r).mark]));
+    expect(racers.map(({ id, name, color }) => [id, name, color])).toEqual(runners.map((r) => [r.id, r.nick, r.color]));
     expect(hud.state.me).toBe(1);
     const got = update();
     expect(got).toBe(hud.state);

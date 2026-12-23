@@ -2,7 +2,6 @@ import { Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { tagRise } from '../../ui/hud/tagLayout';
 import type { RoomHudState, RoomRacer, ScreenBox } from '../../ui/hud/types';
-import { friendPaint } from './friendPaint';
 import type { RoomRival } from './roomRivals';
 import type { RoomSession } from './roomSession';
 
@@ -31,7 +30,7 @@ export class RoomHud {
   constructor(session: RoomSession) {
     this.session = session;
     this.racers = session.runners.map((r): RoomRacer => ({
-      id: r.id, name: r.nick, color: friendPaint(r).mark, rank: 0, gapMs: undefined, state: undefined,
+      id: r.id, name: r.nick, color: r.color, rank: 0, gapMs: undefined, state: undefined,
       x: 0, z: 0, yaw: 0, tagX: 0, tagY: 0, distance: Infinity, forward: 0,
     }));
     this.state = { racers: this.racers, me: session.me, order: session.order.order, car: undefined, grid: true, offline: false };

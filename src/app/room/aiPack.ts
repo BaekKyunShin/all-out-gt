@@ -131,7 +131,7 @@ export class AiPack implements PackRivals {
 
   /** 되감기: 장부가 바뀐 뒤 프레임마다 한 번. 화면의 몸은 새 자리로 짧게 이어 가고, 가는 길에 내 차가 있으면 여느 때처럼 부딪힌다. */
   rewind(budget: number, me: Vehicle): void {
-    const before = this.play.run.cars.map(({ x, z, yaw }) => ({ x, z, yaw }));
+    const before = this.play.run.cars; // settle은 다시 돈 판으로 바꿔 끼울 뿐, 옛 판의 차는 그대로 둔다
     if (!this.play.settle(budget)) return;
     this.play.run.cars.forEach((v, i) => {
       const b = before[i]!, s = this.skins[i]!, dx = b.x - v.x, dz = b.z - v.z, dyaw = b.yaw - v.yaw;
