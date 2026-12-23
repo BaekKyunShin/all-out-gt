@@ -46,7 +46,11 @@ const foot = (): string => [...(board()?.querySelectorAll('.hud-results__foot > 
 const lines = (): string[] =>
   [...board()!.querySelectorAll<HTMLElement>('.hud-results__row')].sort((a, b) => Number(a.style.order) - Number(b.style.order))
     .map((r) => [text(r.querySelector('.hud-results__pos')), text(r.querySelector('.hud-results__driver')), text(r.querySelector('.hud-results__time'))].join('|'));
-const caption = (): string => text(document.querySelector('.cine-cap.is-on'));
+/** 결승 자막. 가짜로 바꾸지 않은 requestAnimationFrame 뒤에 켜지니 진짜 프레임을 한 번 기다린다(시험이 겹쳐 돌면 가짜 시계가 더 빨랐다). */
+const caption = async (): Promise<string> => {
+  await new Promise(requestAnimationFrame);
+  return text(document.querySelector('.cine-cap.is-on'));
+};
 const wins = (nick: string): string => text([...document.querySelectorAll('.rm-seat')].find((s) => text(s).includes(nick))?.querySelector('.rm-seat__wins'));
 
 /** 화면을 그리며 ms를 보낸다. 친구들은 초속 40m로 달리고 있다고 알린다. */
@@ -102,9 +106,9 @@ describe('끝까지 달린다', { timeout: 120_000 }, () => {
     expect(text(document.querySelector('.hud-clock:not([hidden])'))).toMatch(/^종료까지0:(30|29)$/);
     cross(app.game.room!);
     await play(1000);
-    expect([board(), caption()]).toEqual([null, expect.stringContaining('2ND PLACE')]);
+    expect([board(), await caption()]).toEqual([null, expect.stringContaining('2ND PLACE')]);
     await play(SHOW.results * 1000);
-    expect(caption()).toBe('');
+    expect(await caption()).toBe('');
     expect(lines().slice(0, 2)).toEqual([expect.stringMatching(/^1\|민수_02\|0:02/), expect.stringMatching(/^2\|Kyun\|\+0\./)]);
     expect(lines().length).toBe(n);
     for (const [i, friend] of friends.slice(1).entries()) {
@@ -142,7 +146,7 @@ describe('끝까지 달린다', { timeout: 120_000 }, () => {
     await play(29_000);
     expect([app.game.racing, document.querySelector('.hud-clock.is-late') !== null]).toEqual([true, true]);
     await play(1500);
-    expect([app.game.racing, caption()]).toEqual([false, 'TIME UP완주하지 못했습니다.']);
+    expect([app.game.racing, await caption()]).toEqual([false, 'TIME UP완주하지 못했습니다.']);
     await play(SHOW.results * 1000);
     expect(lines().at(-1)).toBe('|Kyun|완주 못 함');
     expect([room().phase, app.menu.visible]).toEqual(['results', false]);
@@ -157,7 +161,7 @@ describe('끝까지 달린다', { timeout: 120_000 }, () => {
     expect([room().phase, app.game.racing], '나는 아직 달린다').toEqual(['race', true]);
     cross(app.game.room!);
     await play(500);
-    expect(caption()).toContain('WINNER');
+    expect(await caption()).toContain('WINNER');
     await play(SHOW.results * 1000);
     expect(lines().map((l) => l.replace(/\d:\d\d\.\d+/, 'T'))).toEqual(['1|Kyun|T', '|민수_02|완주 못 함', '|새벽|완주 못 함']);
   });
@@ -279,7 +283,7 @@ describe('인터넷이 끊긴 채 들어왔다', { timeout: 120_000 }, () => {
     await play(500);
     cross(app.game.room!);
     await play(1500);
-    expect(caption()).toMatch(/^FINISH0:0\d\.\d+다시 연결하는 중입니다\.$/);
+    expect(await caption()).toMatch(/^FINISH0:0\d\.\d+다시 연결하는 중입니다\.$/);
     await play(2000);
     expect(foot()).toContain('Enter지금 돌아가기');
     server.net(ME.id, true);

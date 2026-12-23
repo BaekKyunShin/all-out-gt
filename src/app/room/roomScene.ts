@@ -212,7 +212,7 @@ export class RoomScene {
     };
   }
 
-  /** 카메라가 도는 동안 서 있던 차를 달릴 차에 한 대씩 넘기며 떠난다(RoomCars.depart). 다 돌면 leaveNow. */
+  /** 카메라가 도는 동안 서 있던 차를 한꺼번에 달릴 차에 넘기며 떠난다(RoomCars.depart). 다 돌면 leaveNow. */
   depart(): Set<number> {
     this.leaving = true;
     return this.cars.depart();

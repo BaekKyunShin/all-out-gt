@@ -2070,7 +2070,7 @@ export class Game {
     this.pipeline.setFocus(focus.start, focus.range, focus.strength * (1 - smoothstep(0, TURN_S * 0.6, turn.t)));
   }
 
-  /** 떠나는 대기실: 친구들의 차를 한 대씩 달릴 차에 넘긴다(roomRivals.update 뒤에). 모두 넘기면 치운다. */
+  /** 떠나는 대기실: 친구들의 차를 한꺼번에 달릴 차에 넘긴다(roomRivals.update 뒤에). 모두 넘기면 치운다. */
   private turnLobby(dt: number): void {
     const { turn, lobby } = this;
     if (!turn || !lobby) return;
