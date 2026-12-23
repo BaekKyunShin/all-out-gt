@@ -233,6 +233,48 @@ describe('대기실의 장면', { timeout: 120_000 }, () => {
     expect([app.room.view()!.room!.phase, standing()]).toEqual(['lobby', 2]);
   });
 
+  it.each<[string, (away: (ms: number) => Promise<void>) => Promise<void>]>([
+    ['도는 사이 창을 가렸다 신호 0.5초 전에 돌아온다', async (away) => {
+      await play(200);
+      let seen: DocumentVisibilityState = 'hidden';
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => seen });
+      const tell = (): void => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event(seen === 'hidden' ? 'blur' : 'focus'));
+      };
+      tell();
+      await away(500);
+      seen = 'visible';
+      tell();
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    }],
+    ['도는 사이 화면이 신호 0.2초 뒤까지 멎는다', async (away) => {
+      await play(200);
+      await away(-200);
+    }],
+    ['돌기 시작한 첫 화면부터 신호 0.1초 전까지 멎는다', (away) => away(100)],
+  ])('%s: 그래도 신호에는 카메라가 서 있고 계기판과 키가 살아 있다', async (_, stall) => {
+    await enter();
+    app.menu.show('room');
+    await play(2500);
+    app.room.send({ t: 'start', without: [] });
+    for (let t = 0; t < 3000 && !app.game.room; t += 10) await pass(10); // 방에 들어선 바로 그 순간: 화면은 아직 그리지 않았다
+    const { goAt } = app.room.view()!.room!.race!, toGo = (): number => goAt - app.room.client!.time.now();
+    expect(document.querySelector('.hud')!.classList.contains('is-hidden'), '카메라가 돌며 출발한다').toBe(true);
+    await stall((ms) => pass(toGo() - ms).then(() => undefined));
+    while (toGo() > 0) await play(FRAME);
+    await play(FRAME);
+    const { camera: { position: eye }, vehicle: { x, z, yaw } } = game(), far = Math.hypot(x - eye.x, z - eye.z);
+    expect(((x - eye.x) * Math.sin(yaw) + (z - eye.z) * Math.cos(yaw)) / far, '카메라는 내 차 바로 뒤').toBeGreaterThan(0.99);
+    expect(document.querySelector('.hud')!.classList.contains('is-hidden'), '계기판').toBe(false);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'Escape', bubbles: true, cancelable: true }));
+    await play(FRAME);
+    expect(app.game.quitAsk.left(performance.now()), 'Esc').toBeGreaterThan(0);
+    app.game.onRoomQuit!();
+    await play(400);
+  });
+
   it('움직임 줄이기면 카메라를 돌리지 않고 잠깐 어두워진 사이에 바꾼다. 바꾼 그 프레임에도 차와 시계는 신호를 기다린다', async () => {
     await enter();
     app.menu.show('room');

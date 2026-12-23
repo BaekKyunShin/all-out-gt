@@ -101,7 +101,7 @@ import { Rivals } from './Rivals';
 import { Cut } from './room/cut';
 import { HiddenBeat } from './room/hiddenBeat';
 import { QuitAsk } from './room/quitAsk';
-import { turnsIn } from './room/raceStart';
+import { TURN_LEAD_MS, turnsIn } from './room/raceStart';
 import { roomFinish, type RoomFinish } from './room/roomFinish';
 import { RoomHud } from './room/roomHud';
 import { RoomRivals } from './room/roomRivals';
@@ -424,9 +424,9 @@ export class Game {
   readonly quitAsk = new QuitAsk();
   /**
    * 대기실의 카메라가 내 차 뒤로 돌아 들어가는 중이다(방의 판은 이미 섰다). t = 돈 시간(초), light = 떠날 때 내 전조등(대기실은 준비했는지를 말한다).
-   * 다 돌고 친구들의 차까지 바뀌면 사라진다.
+   * leadMs = 신호까지 남은 시간(방 시계), from = 돌기 시작할 때의 그 값. 다 돌고 친구들의 차까지 바뀌면 사라진다.
    */
-  private turn?: { readonly path: StartTurn; readonly light: number; readonly standing: ReadonlySet<number>; t: number };
+  private turn?: { readonly path: StartTurn; readonly light: number; readonly standing: ReadonlySet<number>; readonly leadMs: () => number; from?: number; t: number };
   private readonly turnPose: CamPose = newPose();
   /** 카메라가 돌 수 없을 때(움직임 줄이기 · 늦게 들어왔다 …)와 대기실로 돌아올 때: 장면을 짧게 어둡게 하고 그사이에 바꾼다. */
   private readonly dip = new Cut();
@@ -1644,7 +1644,11 @@ export class Game {
   setPresence(at: Presence): void {
     this.presence = at;
     if (at !== 'here') this.quitAsk.cancel();
-    if (at === 'hidden') this.dip.now(() => undefined); // 가린 창은 그리지 않는다: 기다리던 일을 지금 한다
+    if (at === 'hidden') {
+      // 가린 창은 그리지 않는다: 기다리던 일도 돌던 카메라도 지금 끝낸다
+      this.dip.now(() => undefined);
+      this.endTurn();
+    }
     this.followPresence();
   }
 
@@ -2023,7 +2027,7 @@ export class Game {
     const { position, look, fov, roll } = this.camPose, light = lobby.myLight ?? 1;
     const right = t.wallRight[((Math.round(q.s / t.spacing) % t.count) + t.count) % t.count]! + q.lateral - STAGE.wallGap;
     const path = new StartTurn({ position: { ...position }, look: { ...look }, fov, roll }, this.showCar, lobby.cars.around, right);
-    this.applyRace(setup, room, { path, light, standing: lobby.depart(), t: 0 });
+    this.applyRace(setup, room, { path, light, standing: lobby.depart(), leadMs: () => room.race.goAt - room.client.time.now(), t: 0 });
   }
 
   /** 카메라가 도는 동안은 레이스 키를 듣지 않는다(누르고 있는 주행 키는 신호에 살아 있다). */
@@ -2036,14 +2040,23 @@ export class Game {
     return this.turn ? smoothstep(0, TURN_S, this.turn.t) : 1;
   }
 
-  /** 도는 카메라: 방금 놓은 달릴 때의 카메라가 닿을 곳이다. */
-  private turnCamera(dt: number): void {
+  /**
+   * 도는 시간은 방 시계로 센다: 화면이 멎거나 창을 가린 만큼 늦게 돌면, 신호가 켜지고도 계기판과 키 없이 돈다.
+   * 신호까지 TURN_LEAD_MS도 안 남은 첫 화면이면 그때부터 돌던 것으로 친다. late = 이 화면이 늦게 그려지는 만큼(ms).
+   */
+  private passTurn(dt: number, late: number): void {
     const { turn } = this;
     if (!turn) return;
-    const was = turn.t;
-    turn.t += dt;
+    const was = turn.t, lead = turn.leadMs() + late;
+    turn.from ??= Math.max(lead, TURN_LEAD_MS);
+    turn.t = Math.max(was + dt, (turn.from - lead) / 1000);
     if (was < HUD_IN && turn.t >= HUD_IN) this.hud.setVisible(true);
-    if (!this.turning) return;
+  }
+
+  /** 도는 카메라: 방금 놓은 달릴 때의 카메라가 닿을 곳이다. */
+  private turnCamera(): void {
+    const { turn } = this;
+    if (!turn || !this.turning) return;
     this.placeCamera(turn.path.pose(turn.t / TURN_S, this.cameraPose(this.chasePose), this.turnPose));
     const focus = this.stageFocus;
     this.pipeline.setFocus(focus.start, focus.range, focus.strength * (1 - smoothstep(0, TURN_S * 0.6, turn.t)));
@@ -2104,7 +2117,7 @@ export class Game {
     else this.startRace();
     // 메뉴에서 출발: 레이스는 출발 전 시네마틱부터(기록 도전은 연출 옵션이 시네마틱을 끈다).
     this.beginShow(!challenge);
-    if (turn) this.hud.setVisible(false); // 다 돌 때쯤 떠오른다(turnCamera)
+    if (turn) this.hud.setVisible(false); // 다 돌 때쯤 떠오른다(passTurn)
   }
 
   /** 같은 설정으로 다시 시작(결과 화면·일시정지에서): 시네마틱 없이 바로 카운트다운. 기록 도전은 ⌫와 같은 길. 친구 방의 판은 방이 연다. */
@@ -2462,6 +2475,7 @@ export class Game {
     // 결승 슬로모션: 물리·세션·효과는 느리게(dt), 연출 카메라·화면·HUD는 실제 시간(real)으로.
     const dt = real * this.show.simScale;
     this.keyboard.readDriver(this.input);
+    this.passTurn(real, late);
     if (this.turning) this.keyboard.clearPresses();
     if (room && this.askQuit(room)) return;
     this.handleKeys();
@@ -2596,7 +2610,7 @@ export class Game {
     this.far.update(dt, target);
     this.applyCamera(target);
     this.applyShowCamera(punch.push);
-    this.turnCamera(real);
+    this.turnCamera();
     // 반투명한 차는 카메라 자리가 정해진 뒤(가까우면 흐려진다·이름표 투영).
     const ghostOnMap = c ? this.updateGhost(c, alpha, dt) : false;
     if (room) {
