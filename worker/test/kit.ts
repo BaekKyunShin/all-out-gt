@@ -60,21 +60,18 @@ export function setClock(at: number): void {
   jumps.push([vi.getRealSystemTime(), at]);
 }
 
-/** 시계를 민다. 그사이 때가 된 손님의 타이머를 차례로 부르고, 5초마다 핑의 답이 모두 오기를 기다린다(한 번에 밀면 손님이 끊긴 것으로 친다). */
+/** 시계를 민다. 그사이 때가 된 손님의 타이머를 차례로 부르고, 그때마다 핑의 답이 오기를 기다린다(그냥 밀면 컴퓨터가 바쁠 때 손님이 끊긴 것으로 친다). */
 export async function pass(ms: number): Promise<void> {
   const end = Date.now() + ms;
-  while (Date.now() < end) {
-    const stop = Math.min(end, Date.now() + 5000);
-    for (;;) {
-      const next = [...timers].filter((t) => t.at <= stop).sort((a, b) => a.at - b.at)[0];
-      if (!next) break;
-      timers.delete(next);
-      setClock(Math.max(Date.now(), next.at));
-      next.fn();
-    }
-    setClock(stop);
+  for (;;) {
+    const next = [...timers].filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+    if (!next) break;
+    timers.delete(next);
+    setClock(Math.max(Date.now(), next.at));
+    next.fn();
     await until(() => [...wires].every((w) => w.readyState !== 1 || w.unanswered === 0));
   }
+  setClock(end);
 }
 
 function later(fn: () => void, ms: number): () => void {
