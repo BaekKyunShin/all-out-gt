@@ -101,6 +101,6 @@ export function skyShare(h: Raster | ((x: number, z: number) => number), x: numb
 
 /** 눈이 얹히는 정도(0~1): 평평할수록 덮이고 바위 턱마다 끊긴다. ny = 면 방향의 위쪽 성분, sky = 하늘이 보이는 정도(처마 밑에는 안 쌓인다). */
 export function snowCover(ny: number, sky: number): number {
-  const t = Math.min(1, Math.max(0, (ny - 0.42) / 0.3));
+  const t = Math.min(1, Math.max(0, (ny - 0.48) / 0.26));
   return t * t * (3 - 2 * t) * Math.min(1, sky * 1.6);
 }

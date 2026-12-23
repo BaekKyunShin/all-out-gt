@@ -372,7 +372,7 @@ export interface TrackLook {
 }
 
 /** 공기층이 날씨마다 짙어지는 배수: 눈은 산이 어렴풋하게, 비·안개는 산이 가려지게. */
-const HAZE_MUL: Record<Weather, number> = { clear: 1, snow: 5.6, rain: 18, fog: 150 };
+const HAZE_MUL: Record<Weather, number> = { clear: 1, snow: 1.8, rain: 18, fog: 150 };
 
 /** 흐림 정도만큼 색을 같은 밝기의 회색 쪽으로 옮긴다. */
 function overcastTint(c: Rgb, w: WeatherPreset): Rgb {

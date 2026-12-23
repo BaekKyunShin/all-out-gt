@@ -162,6 +162,8 @@ if (gNear > 0.003) {
   gBase = gFarBase;
 }
 gBase *= 1.0 - 0.32 * uWetness;
+// 눈 밑의 풀은 시들어 누렇다(가파른 턱에 초록이 비치지 않게).
+gBase = mix(gBase, dot(gBase, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.35, 1.05, 0.72), 0.85 * uSnow * (1.0 - gRock));
 float gSnow = uSnow * smoothstep(0.48, 0.74, gFace.y + gSnowGrain * 0.12 - gKind.g * 0.12);
 diffuseColor.rgb = mix(gBase, vec3(0.80, 0.83, 0.88) * (1.0 + gSnowGrain * 0.06 * gNear), gSnow * 0.96);
 gBump *= 1.0 - gSnow * 0.75;

@@ -24,15 +24,15 @@ describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
     expect(resolveConditions('day', 'snow', look).autoExposure.refLog2 - resolveConditions('day', 'snow').autoExposure.refLog2).toBeCloseTo(0.45, 9);
   });
 
-  it('공기층(hazeM)은 음수 밀도 = 지수 안개: 맑으면 4.6km 산이 또렷하고, 눈이면 어렴풋하고, 비·안개면 가려진다', () => {
+  it('공기층(hazeM)은 음수 밀도 = 지수 안개: 맑으면 4.6km 산이 또렷하고, 눈이면 조금 흐리고, 비·안개면 가려진다', () => {
     const seen = (w: Weather, m: number): number => {
       const d = resolveConditions('day', w, look).fogDensity;
       expect(d).toBeLessThan(0);
       return Math.exp(d * m);
     };
     expect(seen('clear', 4600)).toBeGreaterThan(0.8);
-    expect(seen('snow', 4600)).toBeGreaterThan(0.3);
-    expect(seen('snow', 4600)).toBeLessThan(0.45);
+    expect(seen('snow', 4600)).toBeGreaterThan(0.55);
+    expect(seen('snow', 4600)).toBeLessThan(0.75);
     expect(seen('rain', 4600)).toBeLessThan(0.05);
     expect(seen('fog', 600)).toBeLessThan(0.05);
     expect(seen('fog', 40)).toBeGreaterThan(0.7);

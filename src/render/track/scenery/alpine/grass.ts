@@ -155,7 +155,7 @@ vec3 growGrass() {
   vBlade = vec3(0.0);
   vRoot = vec4(0.0);
   // 멀수록 성기게(대신 넓게) — 눈 오는 날은 눈 위로 솟은 몇 포기만.
-  float keep = mix(1.0, 0.45, smoothstep(14.0, 60.0, d)) * mix(1.0, 0.4 * smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(at.x * 0.13 + 2.0 * sin(at.y * 0.11))), uSnow);
+  float keep = mix(1.0, 0.45, smoothstep(14.0, 60.0, d)) * mix(1.0, 0.3 * smoothstep(0.35, 0.9, 0.5 + 0.5 * sin(at.x * 0.13 + 2.0 * sin(at.y * 0.11))), uSnow);
   float tall = 1.0 - smoothstep(${GRASS.full.toFixed(1)}, ${GRASS.far.toFixed(1)}, d);
   if (tall <= 0.0 || h.z > keep) return vec3(0.0, -9999.0, 0.0);
   vec2 g = at - groundBox.xy - 0.5;
@@ -189,7 +189,7 @@ vec3 growGrass() {
   tall *= mix(0.30 + 0.24 * wild, mix(0.15, 0.34, step(0.88, wild)), mown);
   // 눈 오는 날은 포기의 위쪽(드문드문한 잎 끝)만 눈 위로 나온다.
   vBlade = vec3(position.x + 0.5, mix(0.4 * uSnow, 1.0, position.y), h.w);
-  tall *= 1.0 - 0.4 * uSnow;
+  tall *= 1.0 - 0.25 * uSnow;
   vRoot = vec4(meadow(textureLod(groundColor, uv, 1.0).rgb), kind.a);
   vec3 p = vec3(at.x, y - 0.02, at.y) + right * position.x * wide + vec3(0.0, position.y * tall, 0.0);
   float gust = sin(uTime * 1.7 + at.x * 0.21 + at.y * 0.13) * 0.6 + sin(uTime * 3.7 + h.w * 40.0) * 0.4;
@@ -215,7 +215,7 @@ const COLOR = /* glsl */ `
   // 발치는 땅과 같은 색에서 시작해 위로 갈수록 풀잎의 결이 산다.
   vec3 blade = vRoot.rgb * mix(vec3(0.9), tone, 0.75) * mix(0.75, 1.5, vBlade.y);
   blade *= 1.0 - 0.32 * uWetness;
-  vec3 straw = mix(vec3(0.80, 0.83, 0.88), vec3(0.24, 0.19, 0.12) * tone, smoothstep(0.4, 0.5, vBlade.y));
+  vec3 straw = mix(vec3(0.80, 0.83, 0.88), vec3(0.19, 0.16, 0.115) * tone, smoothstep(0.4, 0.5, vBlade.y));
   diffuseColor.rgb = mix(blade, straw, uSnow);
 }
 `;

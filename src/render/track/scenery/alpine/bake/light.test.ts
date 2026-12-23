@@ -74,6 +74,8 @@ describe('snowCover(눈이 얹히는 정도)', () => {
     expect(at(72)).toBe(0);
     expect(at(55)).toBeGreaterThan(0.2);
     expect(at(55)).toBeLessThan(0.8);
+    // 60°부터는 바위 층이 드러난다(가까운 땅의 눈과 같은 기준 — 눈 날의 산이 뿌옇게 뭉개지지 않게).
+    expect(at(60)).toBeLessThan(0.05);
     expect(at(20, 0.2)).toBeLessThan(0.4);
   });
 });
