@@ -691,7 +691,8 @@ export function clockStep(serverNow: number, goAt: number, done: number): ClockS
 3. 비밀값을 줄바꿈 없이 만들어 커밋되지 않는 임시 파일에 둔다(출력하지 않는다): `openssl rand -base64 48 | tr -d '\n' > <임시 파일>` → `worker/`에서 `npx wrangler secret put ROOM_SECRET < <임시 파일>`.
 4. 처음 한 번 `cd worker/front && ../node_modules/.bin/wrangler pages project create all-out-gt-room --production-branch main` → 루트에서 `npm --prefix worker run deploy:front`.
 5. `https://<받은 주소>.pages.dev/status`가 `{"stage":"open"}`, 한국 회선에서 `/cdn-cgi/trace`가 `colo=ICN` → `room-bench.mjs`로 지연 재기. 실시간 로그 보기는 공유하지 않는다.
-6. Vercel에 `ROOM_URL`(`wss://…`, 끝에 `/` 없음)과 같은 `ROOM_SECRET` → 게임 배포 → 방 하나를 끝까지 열어 보고 임시 파일을 지운다 → `room-status.yml`(1.14).
+6. 함수는 9개다. Vercel 무료 요금제에서 문서에 적힌 수는 배포마다 12개(2026-12-23 확인, `docs/functions/runtimes` — 프레임워크 없이 `api/` 파일만 있을 때의 상한은 따로 적혀 있지 않다).
+   Vercel에 `ROOM_URL`(`wss://…`, 끝에 `/` 없음)과 같은 `ROOM_SECRET` → 게임 배포 → 방 하나를 끝까지 열어 보고 임시 파일을 지운다 → `room-status.yml`(1.14).
 
 **먼저 친구만 써 볼지(메뉴에 숨기고 초대 링크로만) 바로 공개할지는 그때 묻는다.** 되돌리기는 `ROOM_OFF=1` 하나다. 나중에 비밀값을 바꿀 때는 방이 없는 시간에, 옛 값을 `ROOM_SECRET_OLD`로 6시간 함께 둔다.
 사용자가 친구와 달려 본 느낌과 실제 지연을 설계 3-6절에 적고, 2-b 계획은 그다음에 쓴다.
