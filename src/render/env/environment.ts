@@ -190,7 +190,7 @@ export class Environment {
     const tint = rgb(c.skyTint);
     const tintTop = rgb(c.skyZenithTint);
     const fogBlend = Math.min(0.85, Math.abs(c.fogDensity) / 0.006);
-    this.sky.setPhoto(tex ?? null, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend);
+    this.sky.setPhoto(tex ?? null, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend, c.skyGrey);
     if (tex) {
       this.skyFinalFor = c;
       return;
@@ -199,7 +199,7 @@ export class Environment {
       if (this.conditions !== c) return;
       this.skyFinalFor = c;
       if (!loaded) return;
-      this.sky.setPhoto(loaded, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend);
+      this.sky.setPhoto(loaded, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend, c.skyGrey);
       this.bake(c, this.bakeProps);
     });
   }

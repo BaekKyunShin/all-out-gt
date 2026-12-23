@@ -33,9 +33,48 @@ describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
     expect(seen('clear', 4600)).toBeGreaterThan(0.8);
     expect(seen('snow', 4600)).toBeGreaterThan(0.55);
     expect(seen('snow', 4600)).toBeLessThan(0.75);
-    expect(seen('rain', 4600)).toBeLessThan(0.05);
+    expect(seen('rain', 4600)).toBeLessThan(0.12);
     expect(seen('fog', 600)).toBeLessThan(0.05);
     expect(seen('fog', 40)).toBeGreaterThan(0.7);
+  });
+});
+
+describe('resolveConditions(도시 불빛이 없는 산골 — TrackLook.countryside)', () => {
+  const wild = (t: TimeOfDay, w: Weather): Conditions => resolveConditions(t, w, { countryside: true });
+  const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
+  const CLOUDY: readonly Weather[] = ['rain', 'fog', 'snow'];
+
+  it('맑은 날은 그대로다', () => {
+    for (const t of TIMES_OF_DAY) expect(wild(t, 'clear')).toEqual(resolveConditions(t, 'clear'));
+  });
+
+  it('흐린 밤: 구름에 비칠 도시가 없어 하늘과 안개가 푸른 잿빛이고 도시보다 어둡지만, 능선이 읽힐 만큼은 밝다', () => {
+    for (const w of CLOUDY) {
+      const c = wild('night', w), town = resolveConditions('night', w);
+      for (const col of [c.fogColor, c.skyHorizon, c.skyZenith]) expect(col[2], `${w} 파랑 ≥ 빨강`).toBeGreaterThan(col[0]!);
+      expect(y(c.fogColor), w).toBeLessThan(y(town.fogColor) * 0.75);
+      expect(y(c.fogColor), w).toBeGreaterThan(0.006);
+      expect(y(c.skyZenith), `${w} 천정이 더 어둡다`).toBeLessThan(y(c.skyHorizon));
+    }
+    expect(y(wild('night', 'snow').fogColor), '눈밭이 되비춰 눈 오는 밤이 가장 밝다').toBeGreaterThan(y(wild('night', 'rain').fogColor));
+  });
+
+  it('흐린 노을: 온기만 남은 잿빛이다(화면 전체가 갈색 사진이 되지 않는다)', () => {
+    for (const w of CLOUDY) {
+      const c = wild('sunset', w), town = resolveConditions('sunset', w);
+      expect(c.fogColor[0]! / c.fogColor[2]!, w).toBeLessThan(1.3);
+      expect(c.fogColor[0]! / c.fogColor[2]!, w).toBeGreaterThan(1);
+      expect(c.temperature, w).toBeLessThan(town.temperature * 0.6);
+      expect(c.skyZenith[2]!, `${w} 머리 위 구름은 푸른 잿빛`).toBeGreaterThan(c.skyZenith[0]!);
+      expect(y(c.fogColor), `${w} 낮보다 어둡다`).toBeLessThan(y(wild('day', w).fogColor) * 0.7);
+    }
+  });
+
+  it('눈 오는 날은 하늘 사진의 푸른 틈을 잿빛으로 지운다(다른 날과 다른 트랙은 사진 그대로)', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      expect(resolveConditions(t, w).skyGrey, `${t} ${w}`).toBe(0);
+      expect(wild(t, w).skyGrey, `${t} ${w}`).toBe(w === 'snow' ? 1 : 0);
+    }
   });
 });
 

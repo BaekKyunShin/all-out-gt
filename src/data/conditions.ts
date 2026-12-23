@@ -66,6 +66,8 @@ interface SkyChoice {
   intensity: number;
   /** 색조. cityGlow가 있으면 지평선 쪽 색조다. */
   tint: Rgb;
+  /** 천정 쪽 색조(없으면 tint와 같다). */
+  top?: Rgb;
   /** 흐린 밤(cityGlowSky)만: 천정 쪽 색조와 밝은 구름 누르기. 없으면 하늘 전체에 tint 하나, 사진 그대로. */
   cityGlow?: { zenithTint: Rgb; flatten: number };
 }
@@ -284,10 +286,11 @@ function glow(hex: number, y: number): Rgb {
  */
 const CITY_GLOW_FLATTEN = 2.5;
 
-/** 하늘 사진의 한 띠(지평선·천정)가 밝은 구름 누르기를 거친 뒤의 색(원래 밝기 단위). */
-function flattened(band: Rgb, meta: SkyMeta, flatten: number): Rgb {
-  const k = 1 / (1 + (flatten * luma(band)) / meta.scale);
-  return [band[0] * k, band[1] * k, band[2] * k];
+/** 하늘 사진의 한 띠(지평선·천정)가 잿빛 바꾸기와 밝은 구름 누르기를 거친 뒤의 색(원래 밝기 단위). */
+function flattened(band: Rgb, meta: SkyMeta, flatten: number, grey = 0): Rgb {
+  const y = luma(band);
+  const k = 1 / (1 + (flatten * y) / meta.scale);
+  return band.map((c) => (c + (y - c) * grey) * k) as Rgb;
 }
 
 /**
@@ -297,11 +300,11 @@ function flattened(band: Rgb, meta: SkyMeta, flatten: number): Rgb {
  * 사진의 지평선 띠가 horizon(나트륨등 주황~분홍), 천정 띠가 zenith(어두운 자줏빛 회색)가 되는 밝기·색조를 구한다.
  * 안개 색도 이 지평선 색을 따르므로 먼 건물이 검은 허공이 아니라 빛나는 안개 속 실루엣으로 읽힌다.
  */
-function cityGlowSky(sky: SkyKey, horizon: Rgb, zenith: Rgb): SkyChoice {
+function cityGlowSky(sky: SkyKey, horizon: Rgb, zenith: Rgb, grey = 0): SkyChoice {
   const meta = SKY_META[sky];
   const flatten = CITY_GLOW_FLATTEN;
-  const photoHorizon = flattened(meta.horizon, meta, flatten);
-  const photoZenith = flattened(meta.zenith, meta, flatten);
+  const photoHorizon = flattened(meta.horizon, meta, flatten, grey);
+  const photoZenith = flattened(meta.zenith, meta, flatten, grey);
   const intensity = luma(horizon) / luma(photoHorizon);
   const tintFor = (target: Rgb, photo: Rgb): Rgb => [0, 1, 2].map((i) => target[i]! / (photo[i]! * intensity)) as Rgb;
   return { sky, intensity, tint: tintFor(horizon, photoHorizon), cityGlow: { zenithTint: tintFor(zenith, photoZenith), flatten } };
@@ -328,6 +331,31 @@ const SKY_BY_WEATHER: Partial<Record<Weather, Record<TimeOfDay, SkyChoice>>> = {
   },
 };
 
+/**
+ * 도시 불빛이 없는 산골의 흐린 하늘(TrackLook.countryside). 밤은 구름 너머 달빛이 고르게 번진 푸른 잿빛이고(능선과 길이 읽힐 만큼만 밝다),
+ * 노을은 잿빛 구름에 옅은 온기만 남는다. 낮은 다른 트랙과 같다.
+ */
+const COUNTRYSIDE_SKY: Partial<Record<Weather, Partial<Record<TimeOfDay, SkyChoice>>>> = {
+  rain: {
+    sunset: { sky: 'overcast', intensity: 0.27, tint: [1.12, 0.98, 0.88], top: [0.86, 0.96, 1.1] },
+    night: cityGlowSky('overcast', glow(0x8fa6c8, 0.032), glow(0x7f93b8, 0.02)),
+  },
+  fog: {
+    sunset: { sky: 'overcast', intensity: 0.36, tint: [1.13, 0.98, 0.87], top: [0.95, 0.97, 1.03] },
+    night: cityGlowSky('overcast', glow(0x93a8c8, 0.031), glow(0x8397ba, 0.025)),
+  },
+  snow: {
+    sunset: { sky: 'snow', intensity: 0.42, tint: [1.12, 0.98, 0.88], top: [0.88, 0.97, 1.08] },
+    // 눈밭이 달빛을 되비춘다.
+    night: cityGlowSky('snow', glow(0x97abce, 0.046), glow(0x8397bd, 0.028), 1),
+  },
+};
+/**
+ * 산골의 흐린 날: 색온도와 채도를 흐린 만큼 이 비율까지 빼고(색 보정이 잿빛 하늘을 다시 물들이지 않게), 방향광도 구름을 지나며 색을 더 잃는다.
+ * 밤에는 달이 구름 뒤라 빛이 거의 하늘에서 고르게 온다(또렷한 달그림자가 남지 않게).
+ */
+const COUNTRYSIDE_GRADE = { temperature: 0.8, saturation: 0.25, sunGrey: 0.95, moon: 0.4 } as const;
+
 export interface Conditions
   extends Omit<TimePreset, 'headlights' | 'clearSky' | 'aeRefLog2' | 'aeStrength' | 'aeMinEv' | 'aeMaxEv'>,
     Omit<WeatherPreset, 'fogMul' | 'sunMul' | 'headlights' | 'overcastLevel' | 'aeBias'> {
@@ -348,6 +376,8 @@ export interface Conditions
   skyZenithTint: Rgb;
   /** 하늘 사진의 밝은 구름 누르기(0 = 사진 그대로). 흐린 밤만 쓴다. */
   skyFlatten: number;
+  /** 하늘 사진을 같은 밝기의 잿빛으로 바꾸는 정도(0 = 사진 그대로). 눈 사진의 푸른 구름 틈을 지운다. */
+  skyGrey: number;
   /** 해(달) 쪽을 볼 때의 안개 색(노을에 해 쪽 안개가 주황빛으로 물든다). */
   fogSunColor: Rgb;
   /** 사진 속 태양이 sunAzimuthDeg에 오도록 하늘을 돌리는 각(도). */
@@ -369,10 +399,12 @@ export interface TrackLook {
    * (안개 셰이더가 음수를 지수 안개로 읽는다 — src/render/core/materialPatch.ts).
    */
   hazeM?: number;
+  /** 도시 불빛이 없는 산골: 흐린 날의 하늘과 색 보정이 다르다(COUNTRYSIDE_SKY). */
+  countryside?: boolean;
 }
 
 /** 공기층이 날씨마다 짙어지는 배수: 눈은 산이 어렴풋하게, 비·안개는 산이 가려지게. */
-const HAZE_MUL: Record<Weather, number> = { clear: 1, snow: 1.8, rain: 18, fog: 150 };
+const HAZE_MUL: Record<Weather, number> = { clear: 1, snow: 1.8, rain: 13, fog: 150 };
 
 /** 흐림 정도만큼 색을 같은 밝기의 회색 쪽으로 옮긴다. */
 function overcastTint(c: Rgb, w: WeatherPreset): Rgb {
@@ -387,20 +419,22 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   const w = WEATHER[weather];
   const sunAzimuthDeg = look.sunAzimuthDeg?.[time] ?? t.sunAzimuthDeg;
   const sunIntensity = time === 'night' ? (look.moonIntensity ?? t.sunIntensity) : t.sunIntensity;
-  const choice = SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
+  const wild = look.countryside === true && weather !== 'clear';
+  const choice = (wild ? COUNTRYSIDE_SKY[weather]?.[time] : undefined) ?? SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
   const meta = SKY_META[choice.sky];
   // 맑은 낮·노을은 사진 속 태양 고도를 그대로 써서 그림자와 하늘이 맞게 한다.
   const sunElevationDeg = look.sunElevationDeg?.[time] ?? (weather === 'clear' && time !== 'night' ? meta.sun.elevationDeg : t.sunElevationDeg);
   // 흐린 밤: 하늘이 도시 불빛으로 빛난다(cityGlowSky).
   const cityGlow = choice.cityGlow !== undefined;
-  const zenithTint = choice.cityGlow?.zenithTint ?? choice.tint;
+  const zenithTint = choice.cityGlow?.zenithTint ?? choice.top ?? choice.tint;
   const flatten = choice.cityGlow?.flatten ?? 0;
   // 하늘 사진의 지평선·천정 띠가 화면에서 갖는 색.
-  const photoHorizon = flattened(meta.horizon, meta, flatten);
-  const photoZenith = flattened(meta.zenith, meta, flatten);
+  const grey = wild && weather === 'snow' ? 1 : 0;
+  const photoHorizon = flattened(meta.horizon, meta, flatten, grey);
+  const photoZenith = flattened(meta.zenith, meta, flatten, grey);
   const skyHorizon: Rgb = [0, 1, 2].map((i) => photoHorizon[i]! * choice.intensity * choice.tint[i]!) as Rgb;
   const skyZenith: Rgb = [0, 1, 2].map((i) => photoZenith[i]! * choice.intensity * zenithTint[i]!) as Rgb;
-  const sunColor = mix(t.sunColor, [0.85, 0.88, 0.92], w.overcast * 0.7);
+  const sunColor = mix(t.sunColor, [0.85, 0.88, 0.92], wild ? COUNTRYSIDE_GRADE.sunGrey : w.overcast * 0.7);
   // 안개는 하늘 사진의 지평선 색을 따른다(먼 건물이 하늘에 녹아들게).
   const fogColor = scale(skyHorizon, 1);
   // 해(달) 쪽 안개는 그 빛으로 물든다. 흐린 밤은 달이 구름 뒤라 안개가 도시 불빛 색 그대로다
@@ -430,12 +464,13 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     skyTint: choice.tint,
     skyZenithTint: zenithTint,
     skyFlatten: flatten,
+    skyGrey: grey,
     skyRotationDeg: sunAzimuthDeg - meta.sun.azimuthDeg,
     time,
     weather,
     grip: SURFACE_GRIP[surfaceOf(weather)],
     sunColor,
-    sunIntensity: sunIntensity * w.sunMul,
+    sunIntensity: sunIntensity * w.sunMul * (wild && time === 'night' ? COUNTRYSIDE_GRADE.moon : 1),
     // 계산 하늘(사진이 도착하기 전): 흐린 밤은 사진과 같은 도시 불빛 색에서 출발한다.
     skyZenith: cityGlow ? skyZenith : overcastTint(t.skyZenith, w),
     skyHorizon: cityGlow ? skyHorizon : overcastTint(t.skyHorizon, w),
@@ -444,7 +479,8 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     fogColor,
     fogSunColor,
     fogDensity: look.hazeM ? -HAZE_MUL[weather] / look.hazeM : t.fogDensity * w.fogMul,
-    saturation: t.saturation * (1 - w.overcast * 0.18),
+    temperature: t.temperature * (wild ? 1 - w.overcast * COUNTRYSIDE_GRADE.temperature : 1),
+    saturation: t.saturation * (1 - w.overcast * (wild ? COUNTRYSIDE_GRADE.saturation : 0.18)),
     bloomIntensity: t.bloomIntensity * (w.precipitation === 'rain' ? 1.25 : 1),
     streetLights: Math.max(t.streetLights, w.overcast * 0.35),
     windowLights: Math.max(t.windowLights, w.overcast * 0.3),

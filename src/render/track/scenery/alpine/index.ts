@@ -12,7 +12,7 @@ import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
 import { loadHouses, type Houses } from './houses';
 import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
-import { farGeometries, Mountains, placed, type FarLight } from './mountains';
+import { farGeometries, Mountains, placed, veilOf, type FarLight } from './mountains';
 import { Rocks } from './rocks';
 import { alpineSite } from './site';
 
@@ -142,6 +142,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     ready: Promise.resolve(),
     applyConditions(c) {
       conditions = c;
+      mountains.setVeil(veilOf(c));
       if (!attached) return;
       ground.relight(c.time);
       forest.relight(c.time);
