@@ -1,0 +1,22 @@
+# 친구 방 서버(worker/)가 답하는지, 하루 무료 한도에 여유가 있는지 30분마다 본다. 깨지면 GitHub이 메일로 알린다.
+# stage가 open이 아니면 한도의 70%를 넘어 새 방부터 막기 시작한 것이다(src/online/room/roomHost.ts의 BUDGET). 한국 시각 오전 9시에 풀린다.
+# 저장소에 60일 동안 아무 활동이 없으면 GitHub이 정해진 시각 실행을 끈다 — Actions 화면에서 다시 켠다.
+name: 방 서버 점검
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  status:
+    name: 방 서버 답과 하루 한도
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          answer=$(curl -fsS --max-time 15 --retry 3 --retry-delay 20 --retry-all-errors https://all-out-gt-room.pages.dev/status)
+          echo "$answer"
+          [ "$answer" = '{"stage":"open"}' ]
