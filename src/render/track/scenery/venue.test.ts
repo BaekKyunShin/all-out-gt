@@ -1,16 +1,17 @@
 import { Matrix4, Vector3, type InstancedMesh, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CITY_CIRCUIT, CITY_OVERPASS } from '../../../data/tracks/city';
+import { COAST_CIRCUIT } from '../../../data/tracks/coast';
 import { buildTrack } from '../../../sim/track/track';
 import { planCity } from './cityPlan';
 import { TrackField } from './placement';
-import { buildVenue } from './venue';
+import { buildVenue, venueTitle } from './venue';
 import { sideStrip, standDepth } from './venueLayout';
 
 const track = buildTrack(CITY_CIRCUIT.layout);
 const field = new TrackField(track);
 const plan = planCity(track, CITY_CIRCUIT, 7, 1);
-const venue = buildVenue(track, CITY_CIRCUIT, plan, 7);
+const venue = buildVenue(track, { startS: CITY_CIRCUIT.startS, title: venueTitle(CITY_CIRCUIT), overpass: CITY_OVERPASS }, plan, 7);
 const byName = (n: string) => venue.meshes.find((m) => m.name === n)!;
 const tris = (m: Mesh | InstancedMesh) => (m.geometry.index ? m.geometry.index.count : m.geometry.getAttribute('position').count) / 3;
 
@@ -25,9 +26,33 @@ describe('buildVenue', () => {
     for (const m of venue.meshes) expect(m.receiveShadow).toBe(true);
   });
 
+  it('대형 화면의 대회 이름은 그 서킷 이름이다', () => {
+    expect(venueTitle(CITY_CIRCUIT)).toBe('NEO CITY GRAND PRIX');
+    expect(venueTitle(COAST_CIRCUIT)).toBe('CRESCENT BAY GRAND PRIX');
+  });
+
+  it('홀로 선 피트는(openEnds) 양 끝 벽에도 창과 간판이 있고, 도시는 그대로다', () => {
+    const pit = plan.pit!;
+    const near = (openEnds: boolean): number[] => {
+      const v = buildVenue(track, { startS: CITY_CIRCUIT.startS, title: 'X', openEnds }, plan, 7);
+      const p = v.meshes.find((m) => m.name === 'venue:detail')!.geometry.getAttribute('position');
+      const ends = [0, 0];
+      for (let i = 0; i < p.count; i++) {
+        const [dx, dz] = [p.getX(i) - pit.x, p.getZ(i) - pit.z];
+        const along = dx * Math.sin(pit.yaw) + dz * Math.cos(pit.yaw);
+        const across = dx * Math.cos(pit.yaw) - dz * Math.sin(pit.yaw);
+        const out = Math.abs(along) - pit.d / 2;
+        if (out > 0.01 && out < 0.1 && Math.abs(across) < pit.w / 2 - 1.4) ends[along > 0 ? 1 : 0]!++;
+      }
+      return ends;
+    };
+    expect(near(false)).toEqual([0, 0]);
+    for (const n of near(true)) expect(n).toBeGreaterThan(8);
+  });
+
   it('고가도로가 없는 트랙에는 고가 메시가 없다', () => {
     const def = { ...CITY_CIRCUIT, scenery: { kind: 'city' as const, zoning: 'city' as const } };
-    const bare = buildVenue(track, def, planCity(track, def, 7, 1), 7);
+    const bare = buildVenue(track, { startS: def.startS, title: venueTitle(def) }, planCity(track, def, 7, 1), 7);
     expect(bare.meshes.map((m) => m.name).sort()).toEqual(['venue:crowd', 'venue:detail', 'venue:flags', 'venue:start']);
   });
 

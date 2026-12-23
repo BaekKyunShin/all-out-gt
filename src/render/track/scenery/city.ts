@@ -24,7 +24,7 @@ import { buildTerrainGeometry, createPavementMaterial } from '../terrain';
 import { buildCityBuildings } from './cityBuildings';
 import { buildFarShore, farShoreFrame } from './farShore';
 import { planCity, type CityPlan, type LampSpot } from './cityPlan';
-import { buildVenue } from './venue';
+import { buildVenue, venueTitle } from './venue';
 import { deckLampHeads } from './venueLayout';
 import { planStreetProps } from './propsPlan';
 import { buildStreetProps } from './streetProps';
@@ -197,7 +197,7 @@ export function buildCityScenery(track: Track, def: TrackDef, quality: QualitySe
   }
 
   // 고가도로·관중석·출발 게이트·피트 건물: 실사 재질 구조물(venue.ts). 재질 하나로 그리기 3회 + 관중 인스턴싱 1회.
-  const venue = buildVenue(track, def, plan, seed);
+  const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), overpass: citySceneryOf(def)?.overpass }, plan, seed);
   for (const m of venue.meshes) addTiled(m, m.castShadow, m.receiveShadow);
   materials.push(...venue.materials);
 

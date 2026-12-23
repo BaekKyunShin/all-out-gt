@@ -130,7 +130,7 @@ function drawHouse(ctx: CanvasRenderingContext2D): void {
  * 대형 화면: 중계 화면(순위표 + 서킷 지도 + LIVE). UI와 같은 타이밍 모니터 차림 —
  * 먹색 바탕, 곧은 글자, 좁은 숫자, 헤어라인. 색은 팀 색 띠와 LIVE의 빨간 점뿐이다.
  */
-function drawScreen(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[]): void {
+function drawScreen(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string): void {
   const [x, y, w, h] = REGIONS.screen;
   ctx.fillStyle = HOUSE.ink;
   ctx.fillRect(x, y, w, h);
@@ -138,7 +138,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, map: readonly (readonly [numb
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = HOUSE.paper;
-  fitText(ctx, 'NEO CITY GRAND PRIX', x + 28, y + 38, 640, 40, 700, false, WORDMARK_FONT);
+  fitText(ctx, title, x + 28, y + 38, 640, 40, 700, false, WORDMARK_FONT);
   ctx.textAlign = 'right';
   fitText(ctx, 'LIVE', x + w - 28, y + 38, 110, 34, 600, false, NUM_FONT);
   ctx.fillStyle = HOUSE.redline;
@@ -363,12 +363,12 @@ function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number
   }
 }
 
-function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[]): void {
+function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string): void {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#202227';
   ctx.fillRect(0, 0, W, H);
   drawHouse(ctx);
-  drawScreen(ctx, map);
+  drawScreen(ctx, map, title);
   drawLights(ctx);
   drawTiming(ctx);
   drawFacility(ctx, 'raceControl', 'RACE CONTROL', HOUSE.ink, HOUSE.paper);
@@ -390,17 +390,18 @@ function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, nu
  * 구조물 간판·LED 아틀라스(2048×1280 캔버스). map = 대형 화면에 그릴 서킷 지도(xz 점들).
  * 글꼴(시설 안내판 Zalando, 후원사 Saira, 숫자 Barlow)과 자사 로고 그림이 늦게 오면 다시 그린다.
  */
-export function createSignAtlas(map: readonly (readonly [number, number])[]): CanvasTexture {
+/** title = 대형 화면 머리줄의 대회 이름. */
+export function createSignAtlas(map: readonly (readonly [number, number])[], title: string): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d')!;
-  draw(ctx, map);
+  draw(ctx, map, title);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   whenSignsReady(() => {
-    draw(ctx, map);
+    draw(ctx, map, title);
     t.needsUpdate = true;
   });
   return t;
