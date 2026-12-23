@@ -301,10 +301,10 @@ class World {
     this.remember(ev, old);
   }
 
-  /** 대기실이거나 결과를 다 보인 뒤라면, 방장이 누른 출발은 언제나 답을 받는다(출발하거나 까닭을 듣거나). */
+  /** 대기실이거나, 결과를 다 보인 뒤이거나, 결과표를 보는 사람이 없으면(앉은 손님이 모두 준비했다) 방장이 누른 출발은 언제나 답을 받는다(출발하거나 까닭을 듣거나). */
   private checkAnswered(ev: RoomEvent, { core, conns }: Room, effects: Effect[]): void {
     if (ev.e !== 'start' || !conns.some((c) => c.cid === ev.cid && c.id === core.hostId)) return;
-    const open = core.phase === 'lobby' || (core.phase === 'results' && this.now >= core.resultsUntil!);
+    const open = core.phase === 'lobby' || (core.phase === 'results' && (this.now >= core.resultsUntil! || (this.now < core.createdAt + LIFE_MS && core.seats.every((s) => s.id === core.hostId || conns.some((c) => c.id === s.id && c.ready)))));
     const answered = effects.some((x) => x.x === 'send' && (x.msg.t === 'go' || (x.msg.t === 'no' && x.to === ev.cid)));
     must(answered === open, open ? '방장이 누른 출발이 답 없이 버려졌다' : '대기실이 아닌데 출발을 받았다');
   }

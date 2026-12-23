@@ -68,7 +68,7 @@ export function touch(t: Turn): void {
   if (t.core.phase === 'lobby' && t.now - t.core.idleSince >= IDLE_STEP_MS) t.core = { ...t.core, idleSince: t.now };
 }
 
-/** 레이스 설정 · AI · 출발은 방장이 대기실에서만 한다(달리는 판은 방 설정으로 짓는다 — RaceView). */
+/** 레이스 설정 · AI · 출발은 방장이 대기실에서만 한다(달리는 판은 방 설정으로 짓는다 — RaceView). 출발만은 결과 단계에서도 될 때가 있다(race.ts onStart). */
 export const canSetUp = ({ core }: Turn, { seat }: Who): boolean => seat.id === core.hostId && core.phase === 'lobby';
 
 /** 바뀐 방을 알린 다음에 보낸다('all' = 사건이 끝났을 때 이어진 모두). */

@@ -281,11 +281,14 @@ describe('시안: 손님', () => {
     expect(lines.slice(4)).toEqual([INVITE, '- 지금 레이스 중입니다. 다음 판부터 함께 달립니다.', ' 출발 (1명 기다리는 중) [차 바꾸기]', '채팅', KEYS]);
   });
 
-  it('결과가 떠 있는 동안 먼저 돌아온 방장: 출발이 잠겨 있고 「레이스 중」이라고 하지 않는다', () => {
-    const v = lobbyView(lobby(roomOf(ALL_READY, { ...race([{ id: 11, ms: 9 }]), phase: 'results' })), LOBBY_START, NOON);
-    expect(v.go).toEqual({ act: null, label: '출발', band: false });
-    expect(v.note).toBeNull();
-    expect(v.rows.map((r) => r.text)).toEqual(['방장', '준비 완료', '준비 완료']);
+  it('결과가 떠 있는 동안 먼저 돌아온 방장: 결과표를 보는 사람이 있으면 출발이 잠겨 있고, 모두 준비했으면 바로 출발한다. 「레이스 중」이라고 하지 않는다', () => {
+    const v = (seats: readonly SeatView[]) => lobbyView(lobby(roomOf(seats, { ...race([{ id: 11, ms: 9 }]), phase: 'results' })), LOBBY_START, NOON);
+    expect(v(ALL_READY).go).toEqual({ act: 'start', label: '출발', band: true });
+    expect(v(ALL_READY).note).toBeNull();
+    expect(v(ALL_READY).rows.map((r) => r.text)).toEqual(['방장', '준비 완료', '준비 완료']);
+    expect(v([KYUN, TURTLE, { ...MINSU, ...IDLE }]).go).toEqual({ act: null, label: '출발', sub: '1명 기다리는 중', band: false });
+    expect(v([KYUN, TURTLE, { ...MINSU, ...READY, ready: false, lost: true }]).go.act, '끊긴 사람도 돌아와 볼 수 있다').toBeNull();
+    expect(v(ALL_READY).setupButton, '설정은 대기실에서만').toBe(false);
   });
 
   it('guestReset — 준비했는데 방장이 랩 수를 바꿨다: 까닭 한 줄, 바뀐 낱말만 잠깐 밝다', () => {

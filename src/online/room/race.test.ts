@@ -13,6 +13,12 @@ const to = (b: Bench, ms: number): void => b.pass(T0 + ms - b.now);
 const LAP = { t: 'lap', laps: 1, distance: 3300 } as const;
 const stop = (distance: number) => ({ t: 'stop', distance }) as const;
 const finish = (ms: number, bestLapMs = 60_000) => ({ t: 'finish', ms, bestLapMs }) as const;
+/** 아무 일도 없어야 하는 출발. */
+const ignoredStart = (b: Bench, id = 1, without: number[] = []): void => {
+  const { room } = b;
+  expect(b.start(id, without)).toStrictEqual([]);
+  expect(b.room).toBe(room);
+};
 const ids = (b: Bench) => b.view().seats.map((s) => s.id);
 /** 그 판의 사람(셈에만 쓰는 칸까지). */
 const runner = (b: Bench, id: number) => b.core.race!.runners.find((r) => r.id === id)!;
@@ -539,6 +545,47 @@ describe('다시 대기실', () => {
     const { room } = b;
     b.wake();
     expect(b.room).toBe(room);
+  });
+
+  it('결과를 보이는 동안에도 손님이 모두 준비했으면 바로 출발한다: 준비는 대기실에서만 누르므로 결과표를 보는 사람이 없다', () => {
+    const b = bench(showing([1, 2, 3], { ai: [0], lastOrder: [2, 1, 3] }));
+    b.pass(2000);
+    b.say(2, ON);
+    ignoredStart(b);
+    b.say(3, ON);
+    const fx = b.start(1);
+    expect(heard(fx)).toEqual(['all:room', 'all:go']);
+    expect(b.view()).toMatchObject({ phase: 'race', raceNo: 2, results: null, resultsUntil: null, race: { goAt: b.now + 7000, ai: [0], runners: [{ id: 3 }, { id: 1 }, { id: 2 }] } });
+    expect(b.view().seats.every((s) => !s.ready)).toBe(true);
+    b.pass(RESULTS_MS);
+    b.wake();
+    expect(b.view().phase, '지난 결과의 알람이 새 판을 끝내지 않는다').toBe('race');
+  });
+
+  it('결과표를 보는 사람이 있으면 빼고 출발하지도 않는다. 설정과 AI는 대기실에서만, 손님의 출발은 듣지 않는다', () => {
+    const b = bench(showing([1, 2, 3], {}, [conn(1), conn(2, { ready: true }), conn(3)]));
+    ignoredStart(b, 1, [3]);
+    ignored(b, 1, setTo({ laps: 3 }));
+    ignored(b, 1, { t: 'ai', add: true });
+    b.say(3, ON);
+    ignoredStart(b, 2);
+    b.drop(3); // 끊긴 사람도 돌아와 결과를 볼 수 있다
+    ignoredStart(b);
+  });
+
+  it('수명이 다한 방은 결과를 보이는 동안 새 판을 열지 않는다: 대기실로 돌아가는 순간 닫는다', () => {
+    const at = (left: number) => {
+      const b = bench(showing([1, 2], { createdAt: T0 - LIFE_MS + left }, [conn(1), conn(2, { ready: true })]));
+      b.start(1);
+      return b.view().phase;
+    };
+    expect([at(1), at(0)]).toEqual(['race', 'results']);
+  });
+
+  it('결과를 보이는 동안의 출발도 까닭이 있으면 거절하고, 결과는 그대로 둔다', () => {
+    const b = bench(showing([1, 2], {}, [conn(1), conn(2, { ready: true, build: '3.0' })]));
+    expect(sends(b.start(1))).toEqual([['c1', { t: 'no', why: 'build' }]]);
+    expect(b.view().phase).toBe('results');
   });
 
   it('레이스 중에 들어와 미리 준비한 사람의 준비는 남고, 달린 사람은 다시 준비한다', () => {

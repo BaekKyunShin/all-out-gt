@@ -394,7 +394,8 @@ function startOf(room: RoomView, ui: LobbyUi, now: number): GoButton {
   if (armedKey(ui, now) === 'go' && first) {
     return waiting.length === 1 ? { act: 'start', nick: first.nick, label: '빼고 출발', band: true } : { act: 'start', label: `${waiting.length}명 빼고 출발`, band: true };
   }
-  const open = room.phase === 'lobby';
+  // 결과를 보이는 동안에는 모두 준비했을 때만(방의 onStart와 같은 잣대): 결과표를 보는 사람을 끌고 가지 않는다
+  const open = room.phase === 'lobby' || (room.phase === 'results' && !first);
   return { act: open ? 'start' : null, label: '출발', ...(first && { sub: `${waiting.length}명 기다리는 중` }), band: open && !first && !isLimited(ui, now) };
 }
 

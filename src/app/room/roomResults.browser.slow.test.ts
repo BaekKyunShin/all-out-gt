@@ -174,6 +174,28 @@ describe('먼저 나간다', { timeout: 120_000 }, () => {
     expect([screen(), board(), document.querySelector('.hud.is-cinema')]).toEqual([undefined, null, null]);
   });
 
+  it('먼저 나온 방장은 손님이 모두 준비했으면 결과를 보이는 동안에도 바로 출발한다', async () => {
+    await race([FRIEND, CROWD[1]!]);
+    const { goAt } = room().race!;
+    cross(app.game.room!);
+    for (const f of friends) arrive(f);
+    await play(SHOW.results * 1000 + 500);
+    press('Enter');
+    await play(800);
+    friends[0]!.send({ t: 'ready', on: true });
+    await play(600);
+    press('Enter'); // 한 사람은 아직 결과표를 보고 있다
+    await play(300);
+    expect([room().phase, room().race!.goAt === goAt, screen()]).toEqual(['results', true, 'room']);
+    friends[1]!.send({ t: 'ready', on: true });
+    await play(600);
+    press('Enter');
+    await play(1500);
+    expect([room().phase, app.menu.visible, app.game.room?.goAt === goAt]).toEqual(['race', false, false]);
+    await play(room().race!.goAt - app.room.client!.time.now() + 1000);
+    expect([app.game.underway, board(), document.querySelector('.hud.is-cinema')]).toEqual([true, null, null]);
+  });
+
   it('대기실로 돌아가느라 어두워지는 사이에 새 판이 출발하면 메뉴 없이 그 판으로 간다', async () => {
     await race();
     const { goAt } = room().race!;

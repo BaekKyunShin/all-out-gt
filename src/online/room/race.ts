@@ -1,6 +1,6 @@
 import { canDrive } from './protocol';
 import type { ResultRow, ServerMsg } from './protocol';
-import { gridOrder, phaseEnd, raceView, RESULTS_MS, seatOf } from './state';
+import { gridOrder, LIFE_MS, phaseEnd, raceView, RESULTS_MS, seatOf } from './state';
 import type { Conn, Race, RoomEvent, RoomMsg, Runner } from './state';
 import { canSetUp, patch, say, setRunner, setSeat, unreadyAll } from './turn';
 import type { Turn, Who } from './turn';
@@ -29,8 +29,8 @@ type No = Extract<ServerMsg, { t: 'no' }>['why'];
 
 /** 방장과, 이어져 있고 준비한 손님이 달린다. 명단 · 차 · AI를 이 순간의 값으로 굳힌다. */
 export function onStart(t: Turn, who: Who, ev: Start): void {
-  if (!canSetUp(t, who)) return;
   const going = t.conns.filter((c) => c.ready || c.id === who.seat.id);
+  if (!canSetUp(t, who) && !allBack(t, who, going)) return;
   const why = startRefusal(t, going, ev);
   if (why !== null) return say(t, who.conn.cid, { t: 'no', why });
   const { core } = t;
@@ -43,11 +43,18 @@ export function onStart(t: Turn, who: Who, ev: Start): void {
     goAt: t.now + GO_MS, seed: ev.seed, poseHz: poseHz(runners.length), runners,
     ai: core.ai, aiClass: who.seat.carClass, deadlineMs: null,
   };
-  t.core = { ...core, phase: 'race', raceNo: core.raceNo + 1, race };
+  t.core = { ...core, phase: 'race', raceNo: core.raceNo + 1, race, results: null, resultsUntil: null };
   // 이제부터 누르는 준비는 다음 판의 「미리 준비」다
   unreadyAll(t);
   say(t, 'all', { t: 'go', race: raceView(race), now: t.now });
 }
+
+/**
+ * 결과를 보이는 동안에도 바로 출발할 수 있나: 앉은 사람이 모두 달린다. 준비는 대기실에서만 누르므로 결과표를 보는 사람이 없다(끊긴 사람은 돌아와 볼 수 있다).
+ * 수명이 다한 방은 대기실로 돌아가는 순간 닫으므로 새 판을 열지 않는다.
+ */
+const allBack = ({ core, now }: Turn, { seat }: Who, going: Conn[]): boolean =>
+  core.phase === 'results' && seat.id === core.hostId && going.length === core.seats.length && now < core.createdAt + LIFE_MS;
 
 /** 출발할 수 없는 까닭. 방장이 바로 풀 수 있는 것부터 본다. */
 function startRefusal({ core, conns }: Turn, going: Conn[], { without, barred }: Start): No | null {
