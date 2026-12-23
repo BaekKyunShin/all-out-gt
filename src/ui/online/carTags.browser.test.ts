@@ -1,5 +1,6 @@
 import '../kit/tokens.css';
 import { afterEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
 import { CarTags, type TagCar } from './carTags';
 
 const car = (more: Partial<TagCar> = {}): TagCar => ({ key: 'p1', human: true, name: '달리는거북이', mine: false, host: false, ready: false, ahead: 0, shown: true, arrived: true, changedAt: -Infinity, x: 0.6, half: 0.04, roof: 0.5, floor: 0.62, depth: 12, ...more });
@@ -19,6 +20,36 @@ afterEach(() => {
   tags = undefined;
 });
 
+/** 찍은 화면에서 글자와 글자 바로 둘레(2px 안)의 밝기를 견준다(WCAG 대비). */
+async function contrast(name: HTMLElement): Promise<number> {
+  const box = name.getBoundingClientRect(), w = Math.ceil(box.width) + 8, h = Math.ceil(box.height) + 8;
+  const shoot = async (): Promise<Uint8ClampedArray> => {
+    const png = await page.screenshot({ element: document.body, save: false });
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const g = new OffscreenCanvas(w, h).getContext('2d')!;
+    g.drawImage(img, 4 - Math.floor(box.left), 4 - Math.floor(box.top));
+    return g.getImageData(0, 0, w, h).data;
+  };
+  const shown = await shoot();
+  // 글자의 모양만: 검은 바탕에 흰 글자
+  const only = document.head.appendChild(document.createElement('style'));
+  only.textContent = 'body { background: #000 !important } .car-tag { color: #fff !important; text-shadow: none !important }';
+  const shape = await shoot();
+  only.remove();
+  const ink = (x: number, y: number): number => (x < 0 || y < 0 || x >= w || y >= h ? 0 : shape[(y * w + x) * 4]! / 255);
+  const linear = (v: number): number => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const text: number[] = [], around: number[] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (y * w + x) * 4, light = 0.2126 * linear(shown[k]!) + 0.7152 * linear(shown[k + 1]!) + 0.0722 * linear(shown[k + 2]!);
+      if (ink(x, y) > 0.7) text.push(light);
+      else if (ink(x, y) < 0.05 && [-2, -1, 0, 1, 2].some((dy) => [-2, -1, 0, 1, 2].some((dx) => ink(x + dx, y + dy) > 0.5))) around.push(light);
+    }
+  expect(text.length).toBeGreaterThan(50);
+  const mean = (a: number[]): number => a.reduce((sum, v) => sum + v, 0) / a.length;
+  return (mean(text) + 0.05) / (mean(around) + 0.05);
+}
+
 describe('대기실 차 위 이름표', () => {
   it('닉네임만 쓴다. 준비한 사람은 초록 ✓, 방장은 왕관, AI는 칩과 이름', async () => {
     const [host, ready, idle, ai] = await draw([
@@ -31,6 +62,16 @@ describe('대기실 차 위 이름표', () => {
     expect(ai!.textContent).toBe('AI강태호');
     expect(parseFloat(getComputedStyle(ai!).fontSize)).toBeLessThan(parseFloat(getComputedStyle(host!).fontSize));
     expect(document.querySelector('.car-tags')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('AI 이름은 사람보다 흐리지만, 밝은 눈길과 번진 전조등 위에서도 읽힌다', async () => {
+    document.body.style.cssText = 'margin: 0; height: 100vh; background: rgb(172, 170, 166)';
+    const [human, ai] = await draw([car({ mine: true, x: 0.3 }), car({ key: 'ai0', human: false, name: 'Matteo Rivani', x: 0.7 })]);
+    for (const a of document.getAnimations()) a.finish();
+    const seen = await contrast(ai!.querySelector('span:not(.rm-ai)')!);
+    document.body.removeAttribute('style');
+    expect(seen).toBeGreaterThan(3.8);
+    expect(getComputedStyle(ai!).color).not.toBe(getComputedStyle(human!).color);
   });
 
   it('혼자 있으면 왕관을 달지 않는다', async () => {
