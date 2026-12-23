@@ -32,7 +32,7 @@ const ALL = [null, [8, -3.4], [15, -7], [20, 0.8], [25, -3.6], [32, -7.4], [38, 
 
 /**
  * 판 하나: who = 사람(lab/roomRacers.ts의 이름 — 첫째가 나), spots = 사람마다 내 차에서 [앞, 왼쪽(, 옅기)] m(null이면 화면에 없음),
- * bots = AI의 자리, finish = 결승 t초 뒤의 회전 카메라(지금 레이스의 결승 연출).
+ * solid = 단단한 차로 그릴 사람의 차례(부딪히는 레이스), bots = AI의 자리, finish = 결승 t초 뒤의 회전 카메라(지금 레이스의 결승 연출).
  */
 const PLATES = {
   // 평소: 나는 4명 중 3위. 둘이 앞, 하나는 뒤.
@@ -60,6 +60,16 @@ const PLATES = {
   late: { s: 60, finish: 1.1, spots: [null, null, null, null] },
   // 결과표가 뜬 뒤(4초): 차는 화면 왼쪽, 뒤따라 들어오는 친구
   done: { s: DONE, finish: 4, spots: [null, [16, -3.4], null, [34, -5.5]] },
+  // 부딪히는 레이스: 모두 단단한 차 · 옆구리를 맞댄 순간 · 멎은 친구만 반투명 · 밤
+  solid: { s: SEA, solid: [1, 3], spots: [null, [13, -4.6], null, [31, 0.8]] },
+  bump: { s: SEA, solid: [1, 3], spots: [null, [1.6, -2.02], null, [27, 0.6]] },
+  mixed: { s: SEA, solid: [2, 3], spots: [null, [8, -3.2], [14.5, 0.6], [31, -3]] },
+  'mixed-night': { s: SEA, solid: [2, 3], tod: 'night', weather: 'rain', spots: [null, [8, -3.2], [14.5, 0.6], [31, -3]] },
+  // 내가 막 복귀했다: 나는 모두를 지나가므로 내 화면에서는 모두 반투명
+  mine: { s: SEA, spots: [null, [8, -3.2], [14.5, 0.6], [31, -3]] },
+  // 친구 둘과 AI 셋이 모두 단단한 차 — 이름표가 친구를 가른다
+  'solid-ai': { s: SEA, ai: 3, solid: [1, 3], spots: [null, [13, -4.6], null, [31, 0.8]], bots: [[7.5, 3.4], [22, -1.6], [40, -4]] },
+  'solid-night': { s: SEA, solid: [1, 3], tod: 'night', weather: 'rain', spots: [null, [9, -3.4], null, [27, 0.8]] },
   // 같은 파랑 둘 사이에 검정 하나: 낮 · 밤 비
   'same-day': { s: SEA, who: 'TWINS', spots: THREE },
   'same-night': { s: SEA, who: 'TWINS', spots: THREE, tod: 'night', weather: 'rain' },
@@ -101,10 +111,10 @@ for (const [name, p] of Object.entries(PLATES)) {
         const R = await import('/lab/roomRacers.ts');
         const g = window.__apexGame;
         const who = o.who === 'DUO' ? [R.KYUN, R.TURTLE] : o.who ? R[o.who] : [R.KYUN, R.TURTLE, R.MINSU, R.DAWN];
-        const stage = new RaceStage(who, 0, o.ai ?? 0, '482913');
+        const stage = new RaceStage(who, 0, o.ai ?? 0, '482913', o.solid ?? []);
         await stage.load();
         // 상대 차 실사 모델이 올 때까지(카운트다운은 그동안 흐른다)
-        await new Promise((r) => setTimeout(r, o.ai ? 9000 : 3500));
+        await new Promise((r) => setTimeout(r, o.ai || o.solid ? 9000 : 3500));
         await stage.follow(o.s, 46, o.spots, o.bots ?? []);
         if (o.finish) stage.aim({ finish: o.finish });
         for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);

@@ -215,6 +215,7 @@ const SECTIONS: readonly { title: string; states: Record<string, View> }[] = [
       hostBuild: { what: '한 사람이 옛 버전 — 그 사람은 「새 버전이 나왔습니다」(roomEntry.html?state=update)를 본다', seats: [ME_HOST, TURTLE, { ...MINSU, state: 'build' }], plate: 'trio', go: START_WAIT, chat: TALK },
       hostReady: { what: '모두 준비 완료', seats: HOST_READY, plate: 'trio-all', go: START, chat: [...TALK, { nick: '민수_02', text: 'ㄱㄱ' }] },
       hostNight: { what: '같은 화면 · 밤', seats: HOST_WAIT, plate: 'trio-night', tod: 'night', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '밤', '맑음'], go: START_WAIT, chat: TALK },
+      hostPass: { what: '친구 차 통과로 바꾼 방(가장 긴 설정 줄 — 바뀐 낱말은 2.4초 동안 밝다)', seats: HOST_WAIT, plate: 'trio-night', tod: 'night', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '노을', '안개', 'A 등급 이하', '친구 차 통과'], changed: 5, go: START_WAIT, chat: TALK },
       hostRain: { what: '같은 화면 · 낮 · 비', seats: HOST_WAIT, plate: 'trio-rain', tod: 'day', weather: 'rain', setup: ['크레센트 베이 서킷', `${LAPS}랩`, '낮', '비'], go: START_WAIT, chat: TALK },
       hostLimit: {
         what: '모두 준비했는데 이용이 많아 출발이 막혔다(하루 몫의 85%) — 「출발」을 누른 뒤에 뜬다. 오늘/내일은 시계로 고른다(roomEntry.html?state=limit)',
