@@ -40,10 +40,15 @@ interface TagEl extends TagSlot {
   at: string;
   /** 뗀 시각(달려 있으면 Infinity). */
   offAt: number;
+  /** 차에서 이름까지(px, 지붕이나 범퍼의 가운데에서). */
+  dx: number;
+  dy: number;
 }
 
 /** 서서히 나오고 사라지는 시간(초, carTags.css의 transition). */
 const FADE = 0.2;
+/** 비킬 자리가 바뀌면 이만큼(초, 시정수)에 걸쳐 미끄러져 간다: 이름이 튀지 않게. */
+const GLIDE = 0.12;
 
 /** 대기실의 차 위에 뜨는 이름표들. 매 프레임 update — 바뀐 값만 DOM에 쓴다. 목록에 같은 내용이 있어 화면 읽기에서는 뺀다. */
 export class CarTags {
@@ -51,6 +56,7 @@ export class CarTags {
   private readonly tags = new Map<string, TagEl>();
   private readonly sizes: ResizeObserver;
   private opacity = '';
+  private last = 0;
 
   constructor(parent: HTMLElement) {
     this.root = h('div', 'car-tags');
@@ -93,13 +99,20 @@ export class CarTags {
       if (on && t.under === under) slots.push(t);
     }
     layoutTags(slots, { left, right: width, unit: clamp(Math.min(0.000521 * width, 0.000926 * height), 0.75, 2) });
+    const ease = 1 - Math.exp(-Math.max(0, now - this.last) / GLIDE);
+    this.last = now;
     for (const t of this.tags.values()) {
-      if ((t.offAt === Infinity) !== t.on) {
+      const was = t.offAt === Infinity;
+      if (was !== t.on) {
         t.el.classList.toggle('is-on', t.on);
         t.offAt = t.on ? Infinity : now;
       }
       if (!t.on) continue;
-      const at = `translate(${t.left.toFixed(1)}px, ${t.top.toFixed(1)}px)`;
+      // 차를 따라가는 것은 바로, 비키는 것만 서서히
+      const y = t.under ? t.floor : t.roof, k = was && shade < 1 ? ease : 1;
+      t.dx += (t.left - t.x - t.dx) * k;
+      t.dy += (t.top - y - t.dy) * k;
+      const at = `translate(${(t.x + t.dx).toFixed(1)}px, ${(y + t.dy).toFixed(1)}px)`;
       if (at !== t.at) t.el.style.transform = t.at = at;
     }
     const opacity = String(Math.round((1 - shade) * 100) / 100);
@@ -115,7 +128,7 @@ export class CarTags {
     let t = this.tags.get(c.key);
     if (!t) {
       const el = h('div', 'car-tag', this.root);
-      t = { el, said: '', at: '', x: 0, half: 0, roof: 0, floor: 0, depth: 0, under: false, w: 0, h: 0, left: 0, top: 0, on: false, offAt: -Infinity };
+      t = { el, said: '', at: '', x: 0, half: 0, roof: 0, floor: 0, depth: 0, under: false, w: 0, h: 0, left: 0, top: 0, on: false, offAt: -Infinity, dx: 0, dy: 0 };
       this.tags.set(c.key, t);
       this.sizes.observe(el);
     }

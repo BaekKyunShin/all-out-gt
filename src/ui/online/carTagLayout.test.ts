@@ -78,6 +78,23 @@ describe('이름표 자리', () => {
     expect(wide.left + wide.w / 2, '옆자리의 차(같은 줄)는 피하지 않는다').toBe(1000);
   });
 
+  it('양쪽 모두 뒤차를 비슷하게 덮으면 제 차에 가까운 쪽에 선다: 멀리 비키면 남의 이름으로 읽힌다', () => {
+    const near = slot({ depth: 12 }), right = slot({ depth: 20, x: 1100, half: 70, roof: 465, floor: 500 }), left = slot({ depth: 21, x: 868, half: 70, roof: 480, floor: 510 });
+    layoutTags([near, right, left], VIEW);
+    expect(Math.abs(near.left + near.w / 2 - 1000)).toBeLessThan(10);
+  });
+
+  it('카메라가 숨 쉬듯 움직여도 비킨 자리가 좌우로 튀지 않는다', () => {
+    const offsets: number[] = [];
+    for (let t = 0; t < 3; t += 0.013) {
+      const near = slot({ depth: 10, x: 1000 + t, w: 98.43 }), beside = slot({ depth: 11, x: 915 + t, w: 98.43, roof: 495 });
+      layoutTags([near, beside], VIEW);
+      offsets.push(beside.left - beside.x);
+      expect(beside.top + beside.h, '높이도 제 지붕 위 그대로').toBeCloseTo(488, 6);
+    }
+    expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThan(0.1);
+  });
+
   it('목록에 조금 걸리면 오른쪽으로 비키고, 많이 걸리면 달지 않는다. 오른쪽 끝은 넘지 않는다', () => {
     const little = slot({ x: 740 }), much = slot({ x: 700 }), end = slot({ x: 1900 });
     layoutTags([little, much, end], VIEW);

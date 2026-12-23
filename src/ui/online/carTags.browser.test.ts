@@ -79,6 +79,18 @@ describe('대기실 차 위 이름표', () => {
     expect(top(el!)).toBeGreaterThan(0.62 * innerHeight);
   });
 
+  it('비킬 자리가 바뀌면 미끄러져 간다: 이름이 튀지 않는다. 차를 따라가는 것은 바로다', async () => {
+    const left = (el: HTMLElement): number => el.getBoundingClientRect().left;
+    const near = car({ key: 'near', depth: 10 }), behind = (x: number): TagCar => car({ key: 'far', x, depth: 11 });
+    const el = (await draw([near, behind(0.6 + 0.01)]))[1]!;
+    const up = el.getBoundingClientRect().top, aside = left(el);
+    await draw([near, behind(0.9)], { now: 0.01 });
+    expect(Math.abs(left(el) - aside - 0.29 * innerWidth), '차가 옮긴 만큼은 바로').toBeLessThan(2);
+    expect(el.getBoundingClientRect().top, '높이는 아직 내려오는 중').toBeLessThan(up + 10);
+    await draw([near, behind(0.9)], { now: 2 });
+    expect(el.getBoundingClientRect().bottom).toBeCloseTo(document.querySelector('.car-tag')!.getBoundingClientRect().bottom, 0);
+  });
+
   it('장면이 어두운 사이에는 바로 옮긴다', async () => {
     const [el] = await draw([car()]);
     await draw([car()], { rows: true, now: 1, shade: 1 });

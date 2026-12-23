@@ -54,6 +54,10 @@ export interface TagSlot {
 const RISE = 7, SINK = 4, GAP_X = 10, GAP_Y = 3;
 /** 이만큼(m) 더 멀면 뒤의 줄에 선 차다: 그 차를 덮으면 그 차의 이름으로 읽힌다. */
 const NEXT_ROW = 4;
+/** 비키는 값: 한 뼘 비켜서 그 절반도 드러나지 않으면 비키지 않는다(제 차에서 멀수록 남의 이름으로 읽힌다). */
+const STAY = 0.5;
+/** 딱 붙여 비킨 자리는 닿은 것이 아니다(px): 소수점 끝자리에 따라 프레임마다 좌우로 튀지 않게. */
+const TOUCH = 0.01;
 
 /**
  * 가까운 차부터 제자리에 놓는다. 앞의 이름표나 뒤의 줄에 선 차에 닿으면 옆으로 비키고(제 차의 가운데를 벗어나지 않는 만큼만), 이름표끼리 그래도 겹치면
@@ -61,7 +65,7 @@ const NEXT_ROW = 4;
  * slots의 차례가 바뀐다.
  */
 export function layoutTags(slots: TagSlot[], { left, right, unit }: { left: number; right: number; unit: number }): void {
-  const gapX = GAP_X * unit, gapY = GAP_Y * unit;
+  const gapX = GAP_X * unit, gapY = GAP_Y * unit, nearX = gapX - TOUCH, nearY = gapY - TOUCH;
   slots.sort((a, b) => a.depth - b.depth);
   slots.forEach((s, n) => {
     const want = s.x - s.w / 2, shift = Math.max(0, left - want), end = right - gapX - s.w;
@@ -69,16 +73,17 @@ export function layoutTags(slots: TagSlot[], { left, right, unit }: { left: numb
     if (!s.on) return;
     const home = Math.min(want + shift, end), tags = slots.slice(0, n).filter((o) => o.on);
     const cars = s.under ? [] : slots.slice(n + 1).filter((o) => o.depth > s.depth + NEXT_ROW);
-    const onTag = (at: number) => (o: TagSlot): boolean => at < o.left + o.w + gapX && o.left < at + s.w + gapX && s.top < o.top + o.h + gapY && o.top < s.top + s.h + gapY;
+    const onTag = (at: number) => (o: TagSlot): boolean => at < o.left + o.w + nearX && o.left < at + s.w + nearX && s.top < o.top + o.h + nearY && o.top < s.top + s.h + nearY;
     /** 그 자리에서 뒤의 차들을 덮는 넓이(px²). */
     const covers = (at: number): number =>
       cars.reduce((sum, o) => sum + Math.max(0, Math.min(at + s.w, o.x + o.half) - Math.max(at, o.x - o.half)) * Math.max(0, Math.min(s.top + s.h, o.floor) - Math.max(s.top, o.roof)), 0);
+    const cost = (at: number): number => covers(at) + STAY * s.h * Math.abs(at - home);
     s.top = s.under ? s.floor + SINK * unit : s.roof - RISE * unit - s.h;
     // 하나를 피해 올라가면 다른 것에 닿을 수 있다: 닿는 것이 없을 때까지
     for (;;) {
       const beside = [...tags.flatMap((o) => [o.left + o.w + gapX, o.left - gapX - s.w]), ...cars.flatMap((o) => [o.x + o.half + gapY, o.x - o.half - gapY - s.w])];
       const open = [home, ...beside.filter((at) => at >= Math.max(left, s.x - s.w) && at <= Math.min(end, s.x))].filter((at) => !tags.some(onTag(at)));
-      const at = open.sort((p, q) => covers(p) - covers(q) || Math.abs(p - home) - Math.abs(q - home))[0];
+      const at = open.sort((p, q) => cost(p) - cost(q))[0];
       if (at !== undefined) {
         s.left = at;
         return;
