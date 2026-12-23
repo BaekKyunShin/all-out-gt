@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartPoint, chartUv, planCharts, type Chart } from './charts';
+import { chartPoint, chartUv, packCharts, planCharts, type Chart } from './charts';
 import { makeRaster, sample, type Raster } from './raster';
 
 const N = 513;
@@ -10,7 +10,7 @@ const field = (f: (x: number, z: number) => number): Raster => {
 };
 const cliff = field((x, z) => Math.max(0, Math.min(700, (x - 100) * 2.2)) + 20 * Math.sin(z * 0.02));
 const need = field((x, z) => 0.6 + Math.hypot(x + 900, z) * 0.0011);
-const opt = { layer: 256, pad: 6, minSize: 64, maxSize: 1024 };
+const opt = { maxPixels: 512, pad: 6, minSize: 64, maxSize: 1024 };
 const charts = planCharts(cliff, need, opt);
 const inside = (c: Chart, x: number, z: number): boolean => x >= c.x0 && x < c.x0 + c.size && z >= c.z0 && z < c.z0 + c.size;
 
@@ -31,7 +31,7 @@ describe('planCharts(땅을 면마다 정면으로 펴는 조각)', () => {
       for (let k = 0; k < 25; k++) {
         const x = c.x0 + ((k % 5) + 0.5) * (c.size / 5);
         const z = c.z0 + (Math.floor(k / 5) + 0.5) * (c.size / 5);
-        expect(Math.max(c.texelU, c.texelV)).toBeLessThanOrEqual(sample(need, x, z) * 1.15);
+        expect(c.texel).toBeLessThanOrEqual(sample(need, x, z) * 1.15);
       }
     }
   });
@@ -41,7 +41,7 @@ describe('planCharts(땅을 면마다 정면으로 펴는 조각)', () => {
     const [u0, v0] = chartUv(c, 200, sample(cliff, 200, 10), 10);
     const [u1, v1] = chartUv(c, 210, sample(cliff, 210, 10), 10);
     const along = Math.hypot(10, sample(cliff, 210, 10) - sample(cliff, 200, 10));
-    const flat = Math.hypot((u1 - u0) * opt.layer * c.texelU, (v1 - v0) * opt.layer * c.texelV);
+    const flat = Math.hypot((u1 - u0) * c.w * c.texel, (v1 - v0) * c.h * c.texel);
     expect(along / flat).toBeLessThan(1.3);
   });
 
@@ -50,13 +50,37 @@ describe('planCharts(땅을 면마다 정면으로 펴는 조각)', () => {
       for (const [x, z] of [[c.x0, c.z0], [c.x0 + c.size, c.z0 + c.size / 2], [c.x0 + c.size / 2, c.z0 + c.size]] as const) {
         const y = sample(cliff, x, z);
         const [u, v] = chartUv(c, x, y, z);
-        for (const q of [u, v]) {
-          expect(q * opt.layer).toBeGreaterThanOrEqual(opt.pad - 0.01);
-          expect(q * opt.layer).toBeLessThanOrEqual(opt.layer - opt.pad + 0.01);
+        for (const [q, side] of [[u, c.w], [v, c.h]] as const) {
+          expect(q * side).toBeGreaterThanOrEqual(opt.pad - 0.01);
+          expect(q * side).toBeLessThanOrEqual(side - opt.pad + 0.01);
         }
         const p = chartPoint(c, cliff, u, v);
         expect(Math.hypot(p[0] - x, p[1] - y, p[2] - z)).toBeLessThan(6);
       }
     }
+  });
+
+  it('필요한 촘촘함이 크게 다른 땅을 한 조각에 담지 않는다', () => {
+    const steep = field((x) => (x < 0 ? 1 : 6));
+    for (const c of planCharts(field(() => 0), steep, opt)) if (c.size > opt.minSize) expect(c.x0 < 0 && c.x0 + c.size > 64).toBe(false);
+  });
+});
+
+describe('packCharts(조각을 층에 채우기)', () => {
+  it('겹치지 않고 층 밖으로 나가지 않으며, 층의 절반 넘게 쓴다', () => {
+    const list = planCharts(cliff, need, opt);
+    const layers = packCharts(list, 1024);
+    let used = 0;
+    list.forEach((a, k) => {
+      used += a.w * a.h;
+      expect(a.px + a.w).toBeLessThanOrEqual(1024);
+      expect(a.py + a.h).toBeLessThanOrEqual(1024);
+      expect(a.w % 8 + a.h % 8 + a.px % 8 + a.py % 8).toBe(0);
+      for (const b of list.slice(k + 1)) {
+        const apart = a.layer !== b.layer || a.px + a.w <= b.px || b.px + b.w <= a.px || a.py + a.h <= b.py || b.py + b.h <= a.py;
+        expect(apart).toBe(true);
+      }
+    });
+    expect(used / (layers * 1024 * 1024)).toBeGreaterThan(0.5);
   });
 });

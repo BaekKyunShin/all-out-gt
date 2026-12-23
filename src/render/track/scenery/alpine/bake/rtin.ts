@@ -9,6 +9,8 @@ export interface RtinOptions {
   scale: (i: number, j: number) => number;
   /** 그 자리에서 허용하는 가장 큰 삼각형(칸). 없으면 제한 없음. */
   maxSize?: (i: number, j: number) => number;
+  /** 참이면 어긋남과 상관없이 더 나눈다(격자 좌표 셋). */
+  split?: (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) => boolean;
   /** 거짓이면 그 삼각형을 뺀다(격자 좌표 셋). */
   keep?: (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) => boolean;
 }
@@ -56,6 +58,7 @@ export function buildRtin(height: ArrayLike<number>, size: number, o: RtinOption
       const span = Math.max(Math.max(ax, bx, cx) - Math.min(ax, bx, cx), Math.max(az, bz, cz) - Math.min(az, bz, cz));
       if (span > o.maxSize((ax + bx + cx) / 3, (az + bz + cz) / 3)) e = Infinity;
     }
+    if (o.split?.(ax, az, bx, bz, cx, cz)) e = Infinity;
     if (n < parents) {
       const left = ((az + cz) >> 1) * size + ((ax + cx) >> 1);
       const right = ((bz + cz) >> 1) * size + ((bx + cx) >> 1);

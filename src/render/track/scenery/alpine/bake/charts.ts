@@ -3,7 +3,7 @@ import { sample, type Raster } from './raster.ts';
 type V3 = readonly [number, number, number];
 
 /**
- * 조각: 위에서 본 정사각 땅 하나를, 그 땅이 평균으로 보는 방향(axis)에서 정면으로 편 텍스처 한 층.
+ * 조각: 위에서 본 정사각 땅 하나를, 그 땅이 평균으로 보는 방향(axis)에서 정면으로 편 텍스처 네모.
  * 위에서 찍은 대로 입히면 벽에서 세로로 늘어지지만, 면을 마주 보고 펴면 벽도 바닥도 고르게 담긴다.
  */
 export interface Chart {
@@ -18,17 +18,22 @@ export interface Chart {
   u0: number;
   v0: number;
   /** 텍스처 한 칸의 길이(m). */
-  texelU: number;
-  texelV: number;
+  texel: number;
+  /** 텍스처 네모의 크기(칸, 여백 포함 — 압축 블록과 밉맵에 맞게 8의 배수). */
+  w: number;
+  h: number;
   /** 땅이 axis 방향으로 놓인 범위(m) — 면을 찾을 때 훑는 구간. */
   near: number;
   far: number;
+  /** 놓인 층과 그 안의 자리(칸) — packCharts가 채운다. */
   layer: number;
+  px: number;
+  py: number;
 }
 
 export interface ChartOptions {
-  /** 한 층의 한 변(칸). */
-  layer: number;
+  /** 텍스처 네모 한 변의 상한(칸). */
+  maxPixels: number;
   /** 이웃 땅까지 채우는 가장자리(칸) — 밉맵이 번지지 않게. */
   pad: number;
   /** 정사각 땅 한 변의 하한·상한(m). */
@@ -45,6 +50,8 @@ const norm = (x: number, y: number, z: number): V3 => {
 /** 면이 axis에서 이보다 비스듬하면(코사인) 접힌 것으로 센다. */
 const FOLD_COS = 0.2;
 const FOLD_SHARE = 0.06;
+/** 한 조각 안에서 필요한 촘촘함이 이보다 더 다르면(배) 나눈다 — 먼 쪽까지 촘촘하게 펴는 낭비를 막는다. */
+const NEED_SPREAD = 1.9;
 
 /** need: 자리마다 필요한 텍스처 한 칸의 길이(m, 안 보이면 무한대). 높이와 같은 격자가 아니어도 된다. */
 export function planCharts(h: Raster, need: Raster, o: ChartOptions): Chart[] {
@@ -105,11 +112,15 @@ export function planCharts(h: Raster, need: Raster, o: ChartOptions): Chart[] {
     }
     needs.sort((a, b) => a - b);
     const want = needs[Math.floor(needs.length * 0.03)]!;
-    const inner = o.layer - 2 * o.pad;
-    const texelU = Math.max(hi[0]! - lo[0]!, 1) / inner;
-    const texelV = Math.max(hi[1]! - lo[1]!, 1) / inner;
-    if (size > o.minSize && (Math.max(texelU, texelV) > want || folded / needs.length > FOLD_SHARE)) return split();
-    out.push({ x0, z0, size, axis, u, v, u0: lo[0]! - o.pad * texelU, v0: lo[1]! - o.pad * texelV, texelU, texelV, near: hi[2]! + 4, far: lo[2]! - 4, layer: o.layer });
+    const block = (m: number): number => Math.ceil((m / want + 2 * o.pad) / 8) * 8;
+    const w = block(hi[0]! - lo[0]!);
+    const tall = block(hi[1]! - lo[1]!);
+    const uneven = needs[Math.floor(needs.length * 0.6)]! / want > NEED_SPREAD;
+    if (size > o.minSize && (Math.max(w, tall) > o.maxPixels || folded / needs.length > FOLD_SHARE || uneven)) return split();
+    out.push({
+      x0, z0, size, axis, u, v, texel: want, w, h: tall, near: hi[2]! + 4, far: lo[2]! - 4, layer: 0, px: 0, py: 0,
+      u0: (lo[0]! + hi[0]!) / 2 - (w * want) / 2, v0: (lo[1]! + hi[1]!) / 2 - (tall * want) / 2,
+    });
   };
   const top = 2 ** Math.ceil(Math.log2(Math.max(x1 - h.x0, z1 - h.z0)));
   visit(h.x0, h.z0, top);
@@ -127,16 +138,41 @@ function nearest(r: Raster, x: number, z: number): number {
   return i < 0 || j < 0 || i >= r.w || j >= r.h ? Infinity : r.data[j * r.w + i]!;
 }
 
-/** 세계 점 → 층 안 좌표(0~1). */
-export function chartUv(c: Chart, x: number, y: number, z: number): [number, number] {
-  return [(dot(c.u, x, y, z) - c.u0) / (c.texelU * c.layer), (dot(c.v, x, y, z) - c.v0) / (c.texelV * c.layer)];
+/** 조각들을 정사각 층(한 변 side칸)에 겹치지 않게 채운다(높은 것부터 선반에). 층 수를 돌려준다. */
+export function packCharts(charts: readonly Chart[], side: number): number {
+  const shelves: { layer: number; y: number; h: number; x: number }[] = [];
+  let layers = 0;
+  let floor = side;
+  for (const c of [...charts].sort((a, b) => b.h - a.h || b.w - a.w)) {
+    if (c.w > side || c.h > side) throw new Error(`조각이 층보다 크다: ${c.w} × ${c.h}`);
+    let s = shelves.find((q) => q.h >= c.h && q.x + c.w <= side);
+    if (!s) {
+      if (floor + c.h > side) {
+        layers++;
+        floor = 0;
+      }
+      s = { layer: layers - 1, y: floor, h: c.h, x: 0 };
+      shelves.push(s);
+      floor += c.h;
+    }
+    c.layer = s.layer;
+    c.px = s.x;
+    c.py = s.y;
+    s.x += c.w;
+  }
+  return layers;
 }
 
-/** 층 안 좌표(0~1) → 땅 위의 점: axis 앞쪽(보이는 쪽)에서 처음 만나는 면. */
+/** 세계 점 → 조각 안 좌표(0~1). */
+export function chartUv(c: Chart, x: number, y: number, z: number): [number, number] {
+  return [(dot(c.u, x, y, z) - c.u0) / (c.texel * c.w), (dot(c.v, x, y, z) - c.v0) / (c.texel * c.h)];
+}
+
+/** 조각 안 좌표(0~1) → 땅 위의 점: axis 앞쪽(보이는 쪽)에서 처음 만나는 면. */
 export function chartPoint(c: Chart, h: Raster | ((x: number, z: number) => number), u: number, v: number, march = 3): [number, number, number] {
   const height = typeof h === 'function' ? h : (x: number, z: number): number => sample(h, x, z);
-  const a = c.u0 + u * c.texelU * c.layer;
-  const b = c.v0 + v * c.texelV * c.layer;
+  const a = c.u0 + u * c.texel * c.w;
+  const b = c.v0 + v * c.texel * c.h;
   const ox = c.u[0] * a + c.v[0] * b;
   const oy = c.u[1] * a + c.v[1] * b;
   const oz = c.u[2] * a + c.v[2] * b;
