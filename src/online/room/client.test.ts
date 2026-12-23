@@ -921,13 +921,13 @@ describe('AI의 장부', () => {
     const { turn } = b.client.aiLog;
     b.socket.bytes(encodeLedger(0, [line(5)]));
     b.socket.bytes(encodeLedger(1, [line(9), line(7, 1)]));
-    expect(b.client.aiLog).toEqual({ turn: turn + 1, lines: [line(5), line(9), line(7, 1)] });
+    expect(b.client.aiLog).toEqual({ turn: turn + 1, lines: [line(5), line(9), line(7, 1)], refused: [] });
     b.socket.bytes(encodeLedger(5, [line(20)])); // 앞을 놓쳤다
     expect(b.client.aiLog.lines).toHaveLength(3);
     await b.cut();
     b.welcome(racing());
     b.socket.bytes(encodeLedger(0, [line(5), line(9), line(7, 1), line(12)]));
-    expect(b.client.aiLog).toEqual({ turn: turn + 2, lines: [line(5), line(9), line(7, 1), line(12)] });
+    expect(b.client.aiLog).toEqual({ turn: turn + 2, lines: [line(5), line(9), line(7, 1), line(12)], refused: [] });
   });
 
   it('새 판은 빈 장부로 시작한다', async () => {

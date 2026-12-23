@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiEntry } from '../../online/room/aiEntry';
-import type { AiLog, LedgerLine } from '../../online/room/ledger';
+import { emptyLog, type AiLog, type LedgerLine } from '../../online/room/ledger';
 import { AiBook } from './aiBook';
 import type { AiRewind } from './aiRewind';
 
@@ -17,7 +17,7 @@ beforeEach(() => {
   const note = (sign: string) => vi.fn((l: LedgerLine) => void did.push(`${sign}${l.runner}.${l.tick}`));
   play = { add: note('+'), remove: note('-') };
   book = new AiBook(play as unknown as AiRewind, ME);
-  log = { turn: 0, lines: [] };
+  log = emptyLog();
 });
 const follow = (tick: number, on = true, closed = false): AiEntry[] | undefined => book.follow(log, tick, on, closed);
 
@@ -70,9 +70,38 @@ describe('AiBook', () => {
     log.lines.push(by(0, hit(8)), by(2, hit(9)));
     follow(20);
     did = [];
-    log = { turn: 1, lines: [by(2, hit(9)), by(0, hit(30))] };
+    log = { ...emptyLog(1), lines: [by(2, hit(9)), by(0, hit(30))] };
     follow(40);
     expect(did).toEqual(['-0.8', '+0.30']);
+  });
+
+  it('다시 받은 장부에 열쇠가 같고 값이 다른 줄이 있으면 새것으로 바꾼다. 거기서도 첫 줄을 쓴다', () => {
+    const [old, first] = [1, 2].map((vx) => by(0, { ...hit(8), vx } as AiEntry)) as [LedgerLine, LedgerLine];
+    log.lines.push(old, by(2, hit(9)));
+    follow(20);
+    did = [];
+    log = { ...emptyLog(1), lines: [first, old, by(2, hit(9))] };
+    follow(22);
+    expect(did).toEqual(['-0.8', '+0.8']);
+    expect(play.add).toHaveBeenLastCalledWith(first);
+  });
+
+  it('방이 받지 않았다고 알리면 그 줄을 바로 뺀다. 다시 보낸 것이라 이미 장부에 있으면 그대로 둔다', () => {
+    for (const t of [10, 12, 14]) book.wrote(hit(t));
+    log.lines.push(by(ME, hit(10)));
+    log.refused.push(by(ME, hit(10)), by(ME, hit(12)));
+    follow(20);
+    expect(did).toEqual(['-1.12']);
+    log.refused.push(by(ME, hit(14)));
+    follow(22);
+    follow(2000);
+    expect(did).toEqual(['-1.12', '-1.14']);
+    log = emptyLog(1);
+    follow(2002);
+    book.wrote(hit(2003));
+    log.refused.push(by(ME, hit(2003)));
+    follow(2004);
+    expect(did.at(-1)).toBe('-1.2003');
   });
 
   it('판이 닫히면 장부에 오르지 않은 내 줄을 모두 뺀다: 결과는 장부에 있는 것만으로 정한다', () => {

@@ -2,7 +2,7 @@ import { serialize } from 'node:v8';
 import { describe, expect, it, vi } from 'vitest';
 import type { Hello } from './hello';
 import type { AiEntry } from './aiEntry';
-import { openLedger } from './ledger';
+import { emptyLog, follow, openLedger } from './ledger';
 import { encodePoses, openRelay, relayFrame } from './poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL } from './protocol';
 import type { ClientMsg, ServerMsg } from './protocol';
@@ -90,6 +90,8 @@ interface Setup {
 function rig({ room, evict = false, linger = false }: Setup = {}) {
   let now = T0, serial = 0;
   const box = { stored: room ? JSON.stringify(room.core) : null, alarm: room ? nextWake(room, T0) : null, budget: BUDGET.open as Budget };
+  /** 쉬지 못하게 켜고 끈 것(차례대로). */
+  const ups: boolean[] = [];
   const count = { saves: 0, wipes: 0, wakes: 0, seeds: 0 };
   /** 알람과 저장소에 한 일(차례대로). */
   const log: string[] = [];
@@ -126,6 +128,7 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
     now: () => now,
     seed: () => 700 + ++count.seeds,
     budget: () => box.budget,
+    stayUp: (on) => void ups.push(on),
   };
   let host = new RoomHost(port);
   const on = (): RoomHost => (evict ? (host = new RoomHost(port)) : host);
@@ -140,7 +143,8 @@ function rig({ room, evict = false, linger = false }: Setup = {}) {
     ({ v: 1, aud: 'room', id, nick: `p${id}`, code: CODE, use: 'join', iat: T0 + serial, exp: T0 + serial + MIN, ...more });
 
   return {
-    box, count, log, sock, come, ticket,
+    box, count, log, ups, sock, come, ticket,
+    check: () => on().check(),
     open: () => on().open,
     /** 노트북이 꺼졌다: 이 순간부터 핑이 오지 않는데 끊긴 소식도 없다. */
     hush(id: number): void {
@@ -477,6 +481,82 @@ describe('AI의 장부', () => {
     const none = rig({ room: racing([1, 2], [1, 2]) });
     none.bytes(1, encodePoses([], [hit(1)]));
     expect(none.sock(2).got).toEqual([]);
+  });
+
+  it('받지 않은 줄은 적은 사람에게만 바로 알린다: 늦은 줄 · 한도를 넘친 줄', () => {
+    const r = rig({ room: withAi([1, 2]) });
+    r.pass(10 * SEC);
+    r.bytes(1, encodePoses([], [hit(1200), hit(100)]));
+    const told = r.sock(1).got.map((m) => openLedger(m as Uint8Array)!);
+    expect(told).toHaveLength(2);
+    expect(told.reduce(follow, emptyLog())).toMatchObject({ lines: [{ runner: 0, tick: 1200 }], refused: [{ runner: 0, tick: 100, ai: 0 }] });
+    expect(flat(r.sock(2))).toEqual([[0, [[0, 1200]]]]);
+    for (let k = 0; k < 14; k++) r.bytes(1, encodePoses([], Array.from({ length: 12 }, (_, i) => hit(1100 + k, i % 2))));
+    const log = r.sock(1).got.map((m) => openLedger(m as Uint8Array)!).reduce(follow, emptyLog());
+    expect([log.lines.length, log.refused.length]).toEqual([149, 1 + 20]); // 늦은 줄도 한도를 하나 썼다
+  });
+
+  describe('AI가 달리는 판 동안은 쉬지 않는다(장부는 메모리에만 있다)', () => {
+    const lobby = (ai: number[]): Rig => {
+      const r = rig({ room: roomOf([1, 2], { ai }) });
+      r.say(2, ON);
+      r.say(1, start());
+      expect(r.core.phase).toBe('race');
+      return r;
+    };
+
+    it('출발할 때 켜고 판이 끝나면 끈다. AI가 없으면 켜지 않는다', () => {
+      const r = lobby([0, 4]);
+      expect(r.ups).toEqual([true]);
+      r.pass(20 * SEC);
+      for (const id of [1, 2]) r.bytes(id, encodePoses([], [hit(1300)]));
+      r.say(1, { t: 'stop', distance: 5 });
+      expect(r.ups).toEqual([true]);
+      r.say(2, { t: 'stop', distance: 5 });
+      expect([r.core.phase, r.ups]).toEqual(['results', [true, false]]);
+      expect(lobby([]).ups).toEqual([]);
+    });
+
+    it('아무도 오지 않는 판이라도 마감이 지나면 끈다', () => {
+      const r = lobby([0]);
+      r.pass(30 * MIN);
+      expect([r.core.phase, r.ups]).toEqual(['lobby', [true, false]]);
+    });
+
+    it.each<[string, (r: Rig, id: number) => void]>([
+      ['나가면', (r, id) => r.say(id, { t: 'leave' })],
+      ['끊기면', (r, id) => r.drop(id)],
+    ])('모두 %s 바로 끄고, 한 사람이라도 남았으면 두고, 돌아오면 다시 켠다', (how, go) => {
+      const r = lobby([0]);
+      r.pass(10 * SEC);
+      go(r, 1);
+      expect(r.ups).toEqual([true]);
+      go(r, 2);
+      expect(r.ups).toEqual([true, false]);
+      if (how === '끊기면') {
+        r.resume(1);
+        expect(r.ups).toEqual([true, false, true]);
+      }
+    });
+
+    it('소식 없이 죽은 연결만 남아도, 때때로 살피는 것(check)이 2분 뒤에 치우고 끈다', () => {
+      const r = lobby([0]);
+      r.pass(10 * SEC);
+      for (const id of [1, 2]) r.hush(id);
+      r.pass(MIN);
+      r.check();
+      expect(r.ups).toEqual([true]);
+      r.pass(MIN + SEC);
+      r.check();
+      expect([r.ups, r.sock(1).code, r.sock(2).code]).toEqual([[true, false], CLOSE.retry, CLOSE.retry]);
+    });
+
+    it('판 도중에 새로 지어져도(배포 · 재시작) 이어진 사람이 있으면 켠다', () => {
+      const r = rig({ room: withAi([1, 2]) });
+      expect(r.ups).toEqual([true]);
+      expect(rig({ room: { ...withAi([1, 2]), conns: [] } }).ups).toEqual([]);
+      expect(rig({ room: racing([1, 2], [1, 2]) }).ups).toEqual([]);
+    });
   });
 
   it('줄은 150개까지 몰아 적을 수 있고 초당 60개씩 찬다. 넘친 줄은 적지 않을 뿐 도배로 세지 않는다', () => {

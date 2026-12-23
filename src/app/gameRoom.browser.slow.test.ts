@@ -4,6 +4,7 @@ import { page } from 'vitest/browser';
 import { launchCue } from '../audio/launchCue';
 import { CARS } from '../data/cars';
 import type { RoomPoses, RoomSay, RoomState } from '../online/room/client';
+import { emptyLog } from '../online/room/ledger';
 import type { RaceView, RoomConfig, RoomView, RunnerView } from '../online/room/protocol';
 import { ChaseCamera } from '../render/camera/chase';
 import { buildCar } from '../render/car/buildCar';
@@ -81,7 +82,7 @@ class Room {
       },
       sendPoses: () => true,
       heardAt: 0,
-      aiLog: { turn: 0, lines: [] },
+      aiLog: emptyLog(),
       ping: () => {},
       onPoses: (fn) => {
         this.hearers.add(fn);

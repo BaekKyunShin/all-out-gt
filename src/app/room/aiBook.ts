@@ -9,7 +9,9 @@ const LATE = (LATE_MS / 1000) * HZ, REFUSED = LATE + 1.5 * HZ;
 /** 다시 이은 뒤 장부가 닿을 틈(틱). */
 const SETTLE = HZ;
 
+/** 이 셋이 같은 줄은 판에 하나만 들어간다. */
 const keyOf = ({ tick, runner, ai }: Line): string => `${tick}.${runner}.${ai ?? 's'}`;
+const same = (a: Line, b: Line): boolean => Object.entries(a).every(([k, v]) => b[k as keyof Line] === v);
 
 /**
  * 내 판의 장부를 방의 장부에 맞춘다. 내가 적은 줄은 바로 판에 넣고(기다리면 내 화면의 AI가 늦게 밀린다) 방의 장부에 오르면 그대로 둔다.
@@ -22,6 +24,7 @@ export class AiBook {
   private readonly mine = new Map<string, Line>();
   private turn = 0;
   private read = 0;
+  private heard = 0;
   private onAt: number | undefined;
 
   constructor(play: AiRewind, me: number) {
@@ -42,14 +45,10 @@ export class AiBook {
   follow(log: AiLog, tick: number, on: boolean, closed: boolean): AiEntry[] | undefined {
     if (log.turn !== this.turn) this.restart(log);
     for (; this.read < log.lines.length; this.read++) this.take(log.lines[this.read]!);
+    for (; this.heard < log.refused.length; this.heard++) this.drop(keyOf(log.refused[this.heard]!));
     const back = on && this.onAt === undefined && tick > 0;
     this.onAt = on ? (this.onAt ?? tick) : undefined;
-    for (const [key, line] of this.mine) {
-      const refused = this.onAt !== undefined && tick - this.onAt > SETTLE && tick - line.tick > REFUSED;
-      if (!closed && !refused) continue;
-      this.mine.delete(key);
-      this.play.remove(line);
-    }
+    for (const [key, line] of this.mine) if (closed || (this.onAt !== undefined && tick - this.onAt > SETTLE && tick - line.tick > REFUSED)) this.drop(key);
     return back ? [...this.mine.values()].filter((l) => tick - l.tick < LATE).map(({ runner: _, ...entry }) => entry) : undefined;
   }
 
@@ -60,15 +59,25 @@ export class AiBook {
     if (!this.mine.delete(key)) this.play.add(line);
   }
 
-  /** 장부를 처음부터 다시 받았다: 그 장부에 없는 줄만 뺀다. */
+  /** 장부에 오르지 못한 내 줄을 뺀다. 이미 오른 줄이면(다시 보냈던 것이다) 그대로 둔다. */
+  private drop(key: string): void {
+    const line = this.mine.get(key);
+    if (!line) return;
+    this.mine.delete(key);
+    this.play.remove(line);
+  }
+
+  /** 장부를 처음부터 다시 받았다: 그 장부에 없거나 값이 다른 줄만 뺀다. */
   private restart(log: AiLog): void {
     this.turn = log.turn;
-    this.read = 0;
-    const now = new Set(log.lines.map(keyOf));
-    for (const [key, line] of this.known)
-      if (!now.has(key)) {
-        this.known.delete(key);
-        this.play.remove(line);
-      }
+    this.read = this.heard = 0;
+    const now = new Map<string, Line>();
+    for (const line of log.lines) if (!now.has(keyOf(line))) now.set(keyOf(line), line);
+    for (const [key, line] of this.known) {
+      const again = now.get(key);
+      if (again && same(line, again)) continue;
+      this.known.delete(key);
+      this.play.remove(line);
+    }
   }
 }

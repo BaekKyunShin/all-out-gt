@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { carById } from '../../data/cars';
 import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import type { RoomPoses, RoomSay } from '../../online/room/client';
-import { follow, openLedger, type AiLog } from '../../online/room/ledger';
+import { emptyLog, follow, openLedger, type AiLog } from '../../online/room/ledger';
 import { openRelay } from '../../online/room/poseCodec';
 import type { RoomView, ServerMsg } from '../../online/room/protocol';
 import { BUDGET, RoomHost, type HostSocket } from '../../online/room/roomHost';
@@ -105,7 +105,7 @@ class Pc {
   readonly session: RoomSession;
   readonly car: Vehicle;
   readonly rivals = new Rivals(new Scene(), track, line);
-  aiLog: AiLog = { turn: 0, lines: [] };
+  aiLog: AiLog = emptyLog();
   /** 그려진 AI가 한 화면 사이에 제 빠르기로 갈 자리에서 벗어난 가장 큰 거리(m). */
   hop = 0;
   sent = 0;

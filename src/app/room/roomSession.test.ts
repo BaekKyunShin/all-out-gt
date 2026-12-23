@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { carById, CARS } from '../../data/cars';
 import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import type { RoomPoses, RoomSay, RoomState } from '../../online/room/client';
-import { follow, Ledger, openLedger, type AiLog } from '../../online/room/ledger';
+import { emptyLog, follow, Ledger, openLedger, type AiLog } from '../../online/room/ledger';
 import { decodePoses, POSE_RECOVERED, splitBatch, type PoseSample } from '../../online/room/poseCodec';
 import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
 import { AiDriver } from '../../sim/ai/driver';
@@ -54,7 +54,9 @@ class Pc {
   heardAt = 0;
   /** 방의 AI 장부와 그것을 받은 것. */
   readonly ledger: Ledger;
-  aiLog: AiLog = { turn: 0, lines: [] };
+  aiLog: AiLog = emptyLog();
+  /** 방의 시계가 이만큼(ms) 앞서 가, 보낸 줄이 너무 늦은 것이 된다. */
+  tardy = 0;
   state: RoomState;
   readonly race: RaceView;
   readonly car: Vehicle;
@@ -96,8 +98,8 @@ class Pc {
           if (!this.open) return false;
           if (this.lost) return true;
           const { poses, entries } = splitBatch(bytes)!;
-          const news = this.ledger.take(you, entries, this.now);
-          if (news) this.aiLog = follow(this.aiLog, openLedger(news)!);
+          const { news, refused } = this.ledger.take(you, entries, this.now + this.tardy);
+          for (const bytes of [news, refused]) if (bytes) this.aiLog = follow(this.aiLog, openLedger(bytes)!);
           if (!poses) return true;
           const samples = decodePoses(poses)!;
           this.poses.push({ tick: this.session.ticks, samples });
@@ -149,6 +151,15 @@ const bits = (v: Vehicle): number[] => [v.x, v.y, v.z, v.yaw, v.vx, v.vz, v.yawR
 const gas: DriverInput = { ...emptyInput(), throttle: 1 };
 /** 그 자리에 서 있거나 달리는 친구의 표본. */
 const sample = (tick: number, v: Vehicle, distance: number): PoseSample => ({ tick, frame: frameOf(v), distance, flags: 0 });
+
+/** 바로 뒤에서 빠르게 다가가 두 틱 만에 받는다. 놓자마자 닿으면 떨어질 때까지 통과한다. */
+const ram = (pc: Pc): void => {
+  const { vehicle } = pc.ai.list[0]!, gap = vehicle.params.halfLength + pc.car.params.halfLength + 0.2;
+  pc.car.placeAt(track, vehicle.q.s, 0);
+  Object.assign(pc.car, { x: vehicle.x - Math.sin(vehicle.yaw) * gap, z: vehicle.z - Math.cos(vehicle.yaw) * gap, yaw: vehicle.yaw });
+  pc.car.setSpeed(vehicle.speed + 15);
+  pc.drive(pc.session.ticks + 2);
+};
 
 describe('RoomSession — 출발', () => {
   it('신호등은 방 시계가 켜고, 정확히 GO에 꺼진다. 그 순간부터 틱을 세고 경기 시각은 0에서 시작한다', () => {
@@ -382,6 +393,19 @@ describe('RoomSession — 틱', () => {
     expect(pc.ledger.lines.some((l) => l.ai === 0 && l.tick <= 300)).toBe(true);
   });
 
+  it('방이 받지 않은 줄은 알려 주는 대로 도로 뺀다: 밀린 AI가 혼자 다른 길로 가다 몇 초 뒤에 순간 이동하지 않는다', () => {
+    const pc = new Pc({ ai: [0] }), free = new Pc({ ai: [0] });
+    pc.tardy = free.tardy = 4000;
+    for (const p of [pc, free]) p.drive(600);
+    ram(pc);
+    free.drive(602);
+    for (const p of [pc, free]) p.car.placeAt(track, p.ai.list[0]!.vehicle.q.s + 300, 0);
+    expect(pc.aiState).not.toBe(free.aiState);
+    for (const p of [pc, free]) p.drive(630);
+    expect(pc.ledger.lines).toEqual([]);
+    expect(pc.aiState).toBe(free.aiState);
+  });
+
   it('판이 닫힐 때 아직 달리던 AI의 기록은 끝까지 달렸을 때의 기록이다', () => {
     const pc = new Pc({ ai: [0, 1] }), real = new Pc({ you: 1, ai: [0, 1] });
     pc.drive(3600);
@@ -398,14 +422,6 @@ describe('RoomSession — 틱', () => {
   });
 
   describe('AI와 닿은 채 판이 닫히면', () => {
-    /** 바로 뒤에서 빠르게 다가가 받는다. 겹쳐 놓으면 떨어질 때까지 통과한다. */
-    const ram = (pc: Pc): void => {
-      const { vehicle } = pc.ai.list[0]!;
-      pc.car.placeAt(track, vehicle.q.s - vehicle.params.halfLength - pc.car.params.halfLength - 0.05, vehicle.q.lateral);
-      pc.car.setSpeed(vehicle.speed + 15);
-      pc.drive(pc.session.ticks + 2);
-    };
-
     it('그 뒤로는 AI를 통과하고 아무 줄도 적지 않는다: 결과표의 AI 기록은 그대로이고, 끝까지 미리 달려 보는 것도 한 번뿐이다', () => {
       const pc = new Pc({ ai: [0, 1] });
       pc.drive(3590);
@@ -428,7 +444,7 @@ describe('RoomSession — 틱', () => {
       expect(pc.ledger.lines).toHaveLength(lines);
       ran.mockRestore();
       pc.state = { ...pc.state, room: { ...pc.state.room!, phase: 'lobby', race: null } }; // 방이 먼저 대기실로 갔고, 다음 판의 빈 장부가 왔다
-      pc.aiLog = { turn: pc.aiLog.turn + 1, lines: [] };
+      pc.aiLog = emptyLog(pc.aiLog.turn + 1);
       ram(pc);
       expect(ms()).toEqual(first);
     });

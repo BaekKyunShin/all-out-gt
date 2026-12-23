@@ -19,11 +19,13 @@ const ASK_MS = 500;
 const MESSAGE = 1 / 20;
 /** 방을 저장하면 알람도 거의 언제나 함께 바뀐다(한 줄씩). 알람은 저장 뒤에 바뀌어 따로 세면 자는 사이에 잊는다. */
 const SAVE_ROWS = 2;
+/** 쉬지 않는 동안 죽은 연결을 살피는 주기. */
+const CHECK_MS = 30_000;
 
 /**
  * 방 객체(설계 4-3): 방 하나에 하나. RoomHost에 저장소 · 알람 · 소켓을 끼우는 얇은 어댑터이고 규칙은 없다.
- * 조용하면 메모리에서 내려가고 소켓만 남는다(휴면 — 그동안은 사용 시간을 쓰지 않는다). 그래서 메모리에만 있는 것은 언제든 사라져도 되는 것이고,
- * 휴면을 막는 타이머를 두지 않는다.
+ * 조용하면 메모리에서 내려가고 소켓만 남는다(휴면 — 그동안은 사용 시간을 쓰지 않는다). 그래서 메모리에만 있는 것은 언제든 사라져도 되는 것이다.
+ * AI의 장부만은 그렇지 않아, AI가 달리는 판 동안은 타이머로 휴면을 막는다(예약된 콜백이 있으면 쉬지 않는다).
  */
 export class Room extends DurableObject<Env> {
   readonly tally: Tally;
@@ -33,6 +35,8 @@ export class Room extends DurableObject<Env> {
   private phase: RoomCore['phase'] | null = null;
   /** 저장이 던졌다: 다시 될 때까지 새로 들이지 않고, 있던 판만 메모리로 끝낸다. */
   private stuck = false;
+  /** 휴면을 막는 타이머를 치운다. */
+  private rest = (): void => {};
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -55,6 +59,12 @@ export class Room extends DurableObject<Env> {
       now: () => Date.now(),
       seed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
       budget: () => (this.stuck ? BUDGET.noEntry : this.tally.budget()),
+      stayUp: (on) => {
+        this.rest();
+        if (!on) return;
+        const timer = setInterval(() => this.guard([], () => this.host.check()), CHECK_MS);
+        this.rest = () => clearInterval(timer);
+      },
     });
   }
 

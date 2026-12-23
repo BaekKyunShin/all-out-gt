@@ -121,6 +121,28 @@ describe('휴면', () => {
     expect([host.link, guest.link]).toEqual(['on', 'on']);
   });
 
+  it('AI가 달리는 판 동안은 쉬지 못하게 타이머를 두고, 판이 끝나면 치운다(AI의 장부는 메모리에만 있다)', async () => {
+    const on = vi.spyOn(globalThis, 'setInterval'), off = vi.spyOn(globalThis, 'clearInterval');
+    await startRace(code);
+    expect(on).not.toHaveBeenCalled();
+    code = newCode();
+    const [host, guest] = (await startRace(code, 2, 2)) as [Player, Player];
+    expect(on).toHaveBeenCalledOnce();
+    const [[tick], { value: timer }] = [on.mock.calls[0]!, on.mock.results[0]!];
+    await runInDurableObject(roomAt(code), (room) => {
+      const check = vi.spyOn(room.host, 'check');
+      (tick as () => void)(); // 때가 되면 죽은 연결을 살핀다
+      expect(check).toHaveBeenCalledOnce();
+    });
+    await pass(20 * SEC);
+    host.client.send({ t: 'stop', distance: 5 });
+    await guest.see((r) => r.race!.runners.some((x) => x.out));
+    expect(off).not.toHaveBeenCalledWith(timer);
+    guest.client.send({ t: 'stop', distance: 5 });
+    await host.see((r) => r.phase === 'results');
+    expect([on.mock.calls.length, off.mock.calls.some(([t]) => t === timer)]).toEqual([1, true]);
+  });
+
   it('준비한 것도 남는다', async () => {
     const host = await Player.sit(1, code, 'create'), guest = await Player.sit(2, code);
     guest.client.send({ t: 'ready', on: true });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { roundEntry, type AiHit, type Sight } from './aiEntry';
-import { follow, LATE_MS, Ledger, openLedger, type AiLog } from './ledger';
+import { emptyLog, follow, LATE_MS, Ledger, openLedger, type AiLog } from './ledger';
 import { decodePoses, encodePoses, ENTRY_MAX, isPoseBatch, splitBatch, type PoseSample } from './poseCodec';
 import { ROOM_MAX } from './protocol';
 
@@ -43,7 +43,7 @@ describe('장부의 줄', () => {
 describe('방의 장부', () => {
   it('받은 차례로 쌓고, 새로 쌓인 줄만 누가 적었는지 붙여 알린다. 자세의 묶음과 헷갈리지 않는다', () => {
     const b = book();
-    const first = b.take(2, [hit(100), sight(96)].map(roundEntry), at(110))!, second = b.take(0, [roundEntry(hit(105, { ai: 0 }))], at(112))!;
+    const first = b.take(2, [hit(100), sight(96)].map(roundEntry), at(110)).news!, second = b.take(0, [roundEntry(hit(105, { ai: 0 }))], at(112)).news!;
     expect(first[0]).toBeGreaterThan(ROOM_MAX);
     expect(decodePoses(first)).toBeUndefined();
     expect(openLedger(first)).toEqual({ at: 0, lines: [hit(100), sight(96)].map((e) => ({ ...roundEntry(e), runner: 2 })) });
@@ -57,15 +57,27 @@ describe('방의 장부', () => {
       hit(tick - late - 1), hit(tick + 61), hit(tick, { ai: 3 }), hit(tick, { x: 5.1 }), hit(tick, { z: -5.1 }),
       sight(tick, { x: 100_001 }), sight(tick, { speed: 201 }),
     ];
-    for (const e of refuse) expect(b.take(0, [e], at(tick)), JSON.stringify(e)).toBeUndefined();
+    for (const e of refuse) expect(b.take(0, [e], at(tick)).news, JSON.stringify(e)).toBeUndefined();
     expect(b.lines).toEqual([]);
-    expect(b.take(0, [hit(tick - late + 1), hit(tick + 59), hit(tick, { ai: 2, x: -4.9, vx: 59 })], at(tick))).toBeDefined();
+    expect(b.take(0, [hit(tick - late + 1), hit(tick + 59), hit(tick, { ai: 2, x: -4.9, vx: 59 })], at(tick)).news).toBeDefined();
     expect(b.lines).toHaveLength(3);
+  });
+
+  it('받지 않은 줄은 적은 사람에게 돌려줄 프레임으로 낸다. 장부에는 섞이지 않는다', () => {
+    const b = book(), [good, late, over] = [hit(1200), hit(10), hit(1201)].map(roundEntry) as [AiHit, AiHit, AiHit];
+    let left = 2;
+    const { news, refused } = b.take(2, [good, late, over], at(1200), () => left-- > 0);
+    expect(openLedger(news!)!.lines).toEqual([{ ...good, runner: 2 }]);
+    const log = follow(emptyLog(), openLedger(news!)!), told = follow(log, openLedger(refused!)!);
+    expect(told).toBe(log);
+    expect(told).toEqual({ turn: 1, lines: [{ ...good, runner: 2 }], refused: [late, over].map((e) => ({ ...e, runner: 2 })) });
+    expect(b.take(2, [hit(1202)], at(1202)).refused).toBeUndefined();
+    expect(follow(told, openLedger(b.all()[0]!)!)).toMatchObject({ turn: 2, refused: [] });
   });
 
   it('세게 박은 줄도 받는다: 방향 · 빠르기 · 회전은 줄에 담기는 끝까지', () => {
     const b = book(), most = roundEntry(hit(1200, { yaw: 99, vx: 999, vz: -999, yawRate: 999 }));
-    expect(b.take(0, [most], at(1200))).toBeDefined();
+    expect(b.take(0, [most], at(1200)).news).toBeDefined();
     expect(b.lines).toEqual([{ ...most, runner: 0 }]);
   });
 
@@ -76,16 +88,16 @@ describe('방의 장부', () => {
     const frames = b.all();
     expect(frames).toHaveLength(3);
     expect(Math.max(...frames.map((f) => f.length))).toBeLessThan(100_000);
-    let log: AiLog = { turn: 4, lines: [{ ...hit(1), runner: 0 }] };
+    let log: AiLog = { ...emptyLog(4), lines: [{ ...hit(1), runner: 0 }] };
     for (const f of frames) log = follow(log, openLedger(f)!);
     expect(log.turn).toBe(5);
     expect(log.lines).toStrictEqual(b.lines);
   });
 
   it('앞을 놓친 프레임은 버린다(다시 이으면 처음부터 받는다)', () => {
-    const b = book(), log: AiLog = follow({ turn: 0, lines: [] }, openLedger(b.take(0, [hit(1)], at(2))!)!);
+    const b = book(), log: AiLog = follow(emptyLog(), openLedger(b.take(0, [hit(1)], at(2)).news!)!);
     b.take(0, [hit(2)], at(3));
-    const third = openLedger(b.take(0, [hit(3)], at(4))!)!;
+    const third = openLedger(b.take(0, [hit(3)], at(4)).news!)!;
     expect(follow(log, third).lines).toHaveLength(1);
   });
 });

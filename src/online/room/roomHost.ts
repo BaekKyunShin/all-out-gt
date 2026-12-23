@@ -47,6 +47,8 @@ export interface RoomPort {
   /** 한 판의 무작위 시드(정수). */
   seed(): number;
   budget(): Budget;
+  /** 메모리에서 내려가지 않게 하거나(그동안 때때로 host.check를 부른다) 푼다. 달라질 때만 부른다. 쉬는 일이 없는 서버는 비워 둔다. */
+  stayUp?(on: boolean): void;
 }
 
 /** 재입장: 토큰의 해시(hashResumeToken). 맞는지는 규칙이 본다. */
@@ -135,6 +137,7 @@ export class RoomHost {
   private readonly meters = new Map<number, Meter>();
   /** 달리는 판의 AI 장부. */
   private ledger: Ledger | undefined;
+  private up = false;
 
   /** 저장소와 소켓 첨부만으로 방을 이어받는다(처음이든 휴면 뒤든). */
   constructor(port: RoomPort) {
@@ -152,6 +155,7 @@ export class RoomHost {
       } else this.hangUp(sock, CLOSE.retry); // 두면 핑에는 답이 와서, 방이 모르는 채로 이어진 줄 안다
     }
     this.room = core && { core, conns };
+    this.stayUp();
   }
 
   /** 방이 실제로 있는가. 저장된 것이 있어도 꼴이 다르면(배포로 바뀜) 없는 방이다. */
@@ -211,6 +215,11 @@ export class RoomHost {
   alarm(): void {
     this.sweep(this.port.now());
     this.run({ e: 'wake' });
+  }
+
+  /** 쉬지 않는 동안 때때로: 알람이 듣지 않아도(저장 한도) 죽은 연결만 남은 방은 쉬게 된다. */
+  check(): void {
+    this.sweep(this.port.now());
   }
 
   /**
@@ -284,8 +293,9 @@ export class RoomHost {
     const frame = batch.poses && relayFrame(runner, batch.poses);
     if (frame) for (const { sock } of this.lines.values()) if (sock !== line.sock) post(sock, frame);
     if (batch.entries.length === 0) return;
-    const { lines } = this.meterOf(id), news = this.book()?.take(runner, batch.entries.filter(() => lines.take(now)), now);
+    const { lines } = this.meterOf(id), { news, refused } = this.book()?.take(runner, batch.entries, now, () => lines.take(now)) ?? {};
     if (news) for (const { sock } of this.lines.values()) post(sock, news); // 적은 사람도 장부에 오른 것을 알아야 한다
+    if (refused) post(line.sock, refused);
   }
 
   /** 지금 판의 장부(대기실이거나 AI가 없으면 undefined). 판이 닫힌 뒤에 잃었으면 새로 만들지 않는다 — 빈 장부를 받은 사람만 AI의 기록이 달라진다. */
@@ -294,6 +304,15 @@ export class RoomHost {
     if (!race || phase === 'lobby' || race.ai.length === 0) return undefined;
     if (this.ledger?.goAt !== race.goAt) this.ledger = phase === 'race' ? new Ledger(race) : undefined;
     return this.ledger;
+  }
+
+  /**
+   * AI가 달리는 판 동안은 쉬지 않는다: 장부가 메모리에만 있어, 쉬었다 깨면 이어져 있던 사람과 그 뒤에 다시 이은 사람의 AI가 갈린다.
+   * 달리는 동안은 자세가 끊임없이 와 어차피 쉬지 못하므로, 더 쓰는 시간은 모두가 조용해진 동안뿐이다.
+   */
+  private stayUp(): void {
+    const { room } = this, up = this.lines.size > 0 && room?.core.phase === 'race' && room.core.race!.ai.length > 0;
+    if (up !== this.up) this.port.stayUp?.((this.up = up));
   }
 
   /** 달리는 판에서의 순번(달리지 않거나 멈췄으면 -1). 결승한 사람은 아직 판에 있다 — 차가 결승선에서 사라지지 않게. */
@@ -352,6 +371,7 @@ export class RoomHost {
           port.wipe();
       }
     }
+    this.stayUp();
   }
 
   private sockOf(cid: string): HostSocket {

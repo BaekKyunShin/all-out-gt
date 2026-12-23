@@ -6,7 +6,7 @@ import type { RoomSay } from './carryOver';
 import { joinUrl, resumeUrl } from './hello';
 import type { Hello } from './hello';
 import { call, listen, tell } from './listeners';
-import { follow, openLedger } from './ledger';
+import { emptyLog, follow, openLedger } from './ledger';
 import type { AiLog } from './ledger';
 import { openRelay } from './poseCodec';
 import type { PoseSample } from './poseCodec';
@@ -150,7 +150,7 @@ export class RoomClient {
   /** 서버에서 무엇이든(핑의 답 · 자세까지) 마지막으로 들은 때(내 시계). 주행이 친구가 조용한 것과 내가 끊긴 것을 가린다. 밖에서는 읽기만 한다. */
   heardAt = 0;
   /** 이 판의 AI 장부. 밖에서는 읽기만 한다. */
-  aiLog: AiLog = { turn: 0, lines: [] };
+  aiLog: AiLog = emptyLog();
   private readonly deps: RoomClientDeps;
   private readonly carry: CarryOver;
   private current: RoomState = { link: { at: 'entering' }, you: null, room: null };
@@ -418,7 +418,7 @@ export class RoomClient {
       case 'room': return this.see(msg.room);
       case 'go':
         this.carry.started(msg.race.goAt);
-        this.aiLog = { turn: this.aiLog.turn + 1, lines: [] };
+        this.aiLog = emptyLog(this.aiLog.turn + 1);
         this.ask(ASKS); // GO까지 7초 동안 새로 잰다
         break;
       case 'no':

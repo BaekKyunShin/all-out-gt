@@ -152,7 +152,7 @@ describe('AiPack — 세게 박기', () => {
         const { play, hits } = crash(params, its, turn, side, v), room = new Ledger({ goAt: 0, ai: [0] });
         if (hits.length) hit++;
         for (const h of hits) {
-          if (!room.take(0, [h], play.tick / 0.12)) refused.push(`${car.id} AI ${its} 방향 ${turn} 옆 ${side} 나 ${v}: ${JSON.stringify(h)}`);
+          if (!room.take(0, [h], play.tick / 0.12).news) refused.push(`${car.id} AI ${its} 방향 ${turn} 옆 ${side} 나 ${v}: ${JSON.stringify(h)}`);
           most = Math.max(most, Math.abs(h.vx), Math.abs(h.vz));
           spin = Math.max(spin, Math.abs(h.yawRate));
         }

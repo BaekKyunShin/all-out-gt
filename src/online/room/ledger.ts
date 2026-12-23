@@ -3,20 +3,24 @@ import { ENTRY_BYTES, readEntry, writeEntry, type AiEntry } from './aiEntry';
 /**
  * AI의 장부: 이 판에서 사람이 AI에게 끼어든 것 모두(aiEntry). AI는 브라우저마다 돌지만 장부가 같으면 비트까지 같다 → 무엇이 언제 일어난 것으로 칠지는 방이 정한다.
  * 방은 받은 줄을 검사해 차례로 쌓고, 적은 사람까지 모두에게 알리고, 다시 이은 사람에게는 처음부터 준다. 메모리에만 둔다(줄마다 저장하면 하루 저장 한도를 태운다):
- * 방 객체가 판 도중에 다시 시작하면 장부는 빈 채로 이어지고, 모두가 그 빈 장부를 따르므로 그래도 같다.
+ * 그래서 AI가 달리는 판 동안은 방이 쉬지 않는다(roomHost의 stayUp). 방 객체가 다시 시작하면 연결도 모두 끊겨, 다시 이은 모두가 같은 빈 장부에서 이어 간다.
  */
 
 /** 장부의 한 줄: runner = 적은 사람의 순번(race.runners의 자리). */
 export type LedgerLine<E extends AiEntry = AiEntry> = E & { runner: number };
 
-/** 브라우저가 든 방의 장부. turn = 처음부터 다시 받은 횟수(달라지면 앞서 읽은 줄을 버린다). */
+/** 브라우저가 든 방의 장부. turn = 처음부터 다시 받은 횟수(달라지면 앞서 읽은 줄을 버린다), refused = 그 뒤로 방이 받지 않았다고 알린 내 줄. */
 export interface AiLog {
   readonly turn: number;
   readonly lines: LedgerLine[];
+  readonly refused: LedgerLine[];
 }
+export const emptyLog = (turn = 0): AiLog => ({ turn, lines: [], refused: [] });
 
 /** 방 → 브라우저의 첫 바이트. 자세의 순번 자리라 방 인원보다 큰 값을 쓴다. */
 const LEDGER = 0xf0;
+/** 장부의 자리 대신 적으면, 실은 줄은 장부에 오르지 못한 것이다. */
+const NOWHERE = 0xffff_ffff;
 const HEAD = 5;
 const LINE = 1 + ENTRY_BYTES;
 /** 한 프레임에 싣는 줄의 수(약 76KB). 긴 판의 장부는 나눠 보낸다. */
@@ -54,14 +58,15 @@ export class Ledger {
     this.ai = ai.length;
   }
 
-  /** 받을 만한 줄만 쌓고, 모두에게 알릴 프레임을 낸다(하나도 없으면 undefined). */
-  take(runner: number, entries: readonly AiEntry[], now: number): Uint8Array<ArrayBuffer> | undefined {
-    const tick = (now - this.goAt) * TICKS_PER_MS, at = this.lines.length;
-    for (const e of entries) {
-      if (e.tick < Math.max(0, tick - LATE_MS * TICKS_PER_MS) || e.tick > tick + EARLY_MS * TICKS_PER_MS) continue;
-      if (this.lines.length < LINES_MAX && sane(e, this.ai)) this.lines.push({ ...e, runner });
-    }
-    return this.lines.length > at ? encodeLedger(at, this.lines.slice(at)) : undefined;
+  /**
+   * 받을 만한 줄만 쌓는다. fits = 적은 사람의 한도(줄마다 한 번 묻는다). news = 모두에게 알릴 프레임, refused = 받지 않은 줄을 적은 사람에게 알릴 프레임
+   * — 그 사람은 제 판에 이미 넣었으므로, 늦게 알수록 저 혼자 다르게 달린 AI가 멀리 옮겨진다.
+   */
+  take(runner: number, entries: readonly AiEntry[], now: number, fits = (): boolean => true): { news: Uint8Array<ArrayBuffer> | undefined; refused: Uint8Array<ArrayBuffer> | undefined } {
+    const tick = (now - this.goAt) * TICKS_PER_MS, at = this.lines.length, no: LedgerLine[] = [];
+    const inTime = (e: AiEntry): boolean => e.tick >= Math.max(0, tick - LATE_MS * TICKS_PER_MS) && e.tick <= tick + EARLY_MS * TICKS_PER_MS;
+    for (const e of entries) (fits() && inTime(e) && this.lines.length < LINES_MAX && sane(e, this.ai) ? this.lines : no).push({ ...e, runner });
+    return { news: this.lines.length > at ? encodeLedger(at, this.lines.slice(at)) : undefined, refused: no.length > 0 ? encodeLedger(NOWHERE, no) : undefined };
   }
 
   /** 처음부터 모두. 빈 장부도 알린다 — 끊긴 사이 제 화면에만 넣어 둔 줄을 버릴 때를 안다. */
@@ -91,9 +96,10 @@ export function openLedger(bytes: Uint8Array): { at: number; lines: LedgerLine[]
   return { at: d.getUint32(1, true), lines: Array.from({ length: n }, (_, k) => ({ ...readEntry(d, HEAD + k * LINE + 1), runner: d.getUint8(HEAD + k * LINE) })) };
 }
 
-/** 받은 프레임을 장부에 잇는다. 이어지지 않는 것(그 앞을 놓쳤다)은 버린다 — 다시 이으면 처음부터 받는다. */
+/** 받은 프레임을 장부에 잇는다. 받지 않은 줄은 따로 적어 둔다. 이어지지 않는 것(그 앞을 놓쳤다)은 버린다 — 다시 이으면 처음부터 받는다. */
 export function follow(log: AiLog, { at, lines }: { at: number; lines: LedgerLine[] }): AiLog {
-  if (at === 0) return { turn: log.turn + 1, lines };
-  if (at === log.lines.length) log.lines.push(...lines);
+  if (at === 0) return { ...emptyLog(log.turn + 1), lines };
+  if (at === NOWHERE) log.refused.push(...lines);
+  else if (at === log.lines.length) log.lines.push(...lines);
   return log;
 }
