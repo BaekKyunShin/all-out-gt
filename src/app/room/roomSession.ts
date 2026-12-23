@@ -3,6 +3,7 @@ import { createRng } from '../../core/rng';
 import { carById, CARS } from '../../data/cars';
 import type { RoomClient, RoomSay } from '../../online/room/client';
 import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
+import { raceCapMs } from '../../online/room/state';
 import type { Contact } from '../../sim/collision/collision';
 import { DriftScore, driftNitro, type DriftEvent } from '../../sim/race/drift';
 import { frameOf } from '../../sim/race/ghostRecorder';
@@ -33,6 +34,9 @@ const LIGHTS_S = 4;
 const HOLD_S = [0.3, 1] as const;
 
 const TICK_MS = SIM_STEP * 1000;
+
+/** 아무도 들어오지 못한 판은 방이 닫는 때(raceCapMs)보다 이만큼(ms) 먼저 멈춘다: 달린 거리가 방에 닿아야 순위가 맞다(방은 마지막 랩 뒤를 모른다). */
+const CAP_LEAD_MS = 1000;
 
 /** 친구의 소식이 이만큼(틱) 없으면 끊긴 것으로 본다. */
 const QUIET = 2 / SIM_STEP;
@@ -342,7 +346,7 @@ export class RoomSession {
     const sample = this.sender.take(this.ticks, car, progress.distance);
     if (sample) this.runners[this.me]!.log.push([sample], this.ticks);
     if (progress.lapsDone > this.laps) this.lapDone(progress);
-    if (this.ticks * TICK_MS >= this.deadlineMs) this.stop();
+    if (this.ticks * TICK_MS >= (this.deadlineMs < Infinity ? this.deadlineMs : raceCapMs(this.race.laps) - CAP_LEAD_MS)) this.stop();
     on?.tick(wall, pack.wall);
   }
 

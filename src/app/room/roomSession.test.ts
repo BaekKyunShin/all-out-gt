@@ -4,6 +4,7 @@ import { carById, CARS } from '../../data/cars';
 import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import type { RoomPoses, RoomSay, RoomState } from '../../online/room/client';
 import { emptyLog, follow, Ledger, openLedger, type AiLog } from '../../online/room/ledger';
+import { raceCapMs } from '../../online/room/state';
 import { decodePoses, POSE_RECOVERED, splitBatch, type PoseSample } from '../../online/room/poseCodec';
 import type { RaceView, RoomView, RunnerView } from '../../online/room/protocol';
 import { AiDriver } from '../../sim/ai/driver';
@@ -584,6 +585,15 @@ describe('RoomSession — 랩과 결승', () => {
       const { distance } = pc.session.race.entrants[0]!.progress;
       pc.drive(end + 600);
       expect(pc.sent).toEqual([{ tick: end, msg: { t: 'stop', distance } }]);
+    });
+
+    it('아무도 들어오지 못한 채 판의 상한이 되면, 방이 닫기 조금 앞에서 멈추고 달린 거리를 알린다: 방은 마지막 랩 뒤에 앞지른 것을 모른다', () => {
+      const pc = new Pc(), end = Math.ceil((raceCapMs(1) - 1000) / TICK);
+      pc.drive(end - 1, 120, emptyInput());
+      expect([pc.session.status, pc.sent]).toEqual(['driving', []]);
+      pc.drive(end, 1, emptyInput());
+      expect(pc.sent).toEqual([{ tick: end, msg: { t: 'stop', distance: pc.session.race.entrants[0]!.progress.distance } }]);
+      expect(pc.session.status).toBe('stopped');
     });
 
     it('한 프레임에 여러 틱을 따라잡아도 마감을 넘겨 달리지 않는다: 창을 떠나 있던 동안 넘긴 결승은 없다', () => {
