@@ -41,6 +41,11 @@ export class TrackPreview {
     return this.target !== undefined || this.opacity > 0;
   }
 
+  /** 아직 고른 트랙이 아니다: 기다리는 중이거나, 덮은 채로 새 트랙의 첫 화면이 매끄러워지기를 기다린다. */
+  get waiting(): boolean {
+    return this.target !== undefined || this.hold > 0;
+  }
+
   /** 트랙을 골랐다. current = 지금 배경 트랙(같으면 기다리던 것을 버리고 가림막을 걷는다). */
   push(id: string, current: string): void {
     if (id === current) {

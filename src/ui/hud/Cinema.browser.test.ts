@@ -55,7 +55,9 @@ describe('연출 층(레터박스·타이틀·검은 화면)', () => {
     c.showFinish(1, 8, '4:32.118', '1:28.402');
     const cap = q('.cine-cap');
     expect(cap.classList.contains('is-gold')).toBe(true);
-    expect(cap.textContent).toContain('WINNER');
+    expect(q('.cine-cap__place').textContent).toBe('1위/8WINNER');
+    // 「위」까지 순위의 색(금색)이다.
+    expect(getComputedStyle(q('.cine-cap__unit')).color).toBe(getComputedStyle(q('.cine-cap__place')).color);
     expect(cap.textContent).toContain('4:32.118');
     c.celebrate(1);
     const pieces = host.querySelectorAll('.cine-confetti__piece').length;
@@ -63,6 +65,18 @@ describe('연출 층(레터박스·타이틀·검은 화면)', () => {
     c.clear();
     expect(host.querySelectorAll('.cine-confetti__piece')).toHaveLength(0);
     expect(cap.classList.contains('is-on')).toBe(false);
+  });
+
+  it.skipIf(matchMedia('(prefers-reduced-motion: reduce)').matches)('1위의 색종이는 처음에 쏟아진 뒤 결과표가 뜰 때(2.6초)까지 위에서 이어지고, 8초 안에 끝난다', () => {
+    const c = new CinemaOverlay(host);
+    c.celebrate(1);
+    const times = [...host.querySelectorAll('.cine-confetti__piece')].map((p) => p.getAnimations()[0]!.effect!.getComputedTiming());
+    const starts = times.map((t) => t.delay as number), ends = times.map((t) => t.endTime as number);
+    expect(starts.filter((ms) => ms < 700).length).toBeGreaterThan(60);
+    for (const from of [700, 1300, 1900]) expect(starts.filter((ms) => ms >= from && ms < from + 700).length).toBeGreaterThan(15);
+    expect(Math.max(...starts)).toBeLessThanOrEqual(2600);
+    expect(Math.max(...ends)).toBeLessThan(8000);
+    c.clear();
   });
 
   it('결승 자막의 최고 랩 라벨은 한글, 순위 낱말은 영어 그대로', () => {
@@ -79,6 +93,7 @@ describe('연출 층(레터박스·타이틀·검은 화면)', () => {
   it('4위 이하는 축하 없이 순위만', () => {
     const c = new CinemaOverlay(host);
     c.showFinish(5, 8, '4:40.000');
+    expect(q('.cine-cap__place').textContent).toBe('5위/8');
     expect(q('.cine-cap').className).not.toMatch(/is-(gold|silver|bronze)/);
     c.celebrate(5);
     expect(host.querySelectorAll('.cine-confetti__piece')).toHaveLength(0);
@@ -245,7 +260,7 @@ describe('HUD 출발 신호등·결과표', () => {
     );
     expect(host.querySelectorAll('.hud-results__row')).toHaveLength(3);
     expect(q('.hud-results').classList.contains('is-silver')).toBe(true);
-    expect(q('.hud-results__place').textContent).toBe('P2/3');
+    expect(q('.hud-results__place').textContent).toBe('2위/3');
     const times = [...host.querySelectorAll('.hud-results__time')].map((e) => e.textContent);
     expect(times).toEqual(['4:30.000', '+1.234', 'DNF']);
     expect(q('.hud-results__row.is-player .hud-results__best').classList.contains('is-fastest')).toBe(true);

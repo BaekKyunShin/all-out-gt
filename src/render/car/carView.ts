@@ -27,6 +27,8 @@ export class CarView {
   model: CarModel;
   /** 0~1: 헤드라이트(밤·악천후). */
   headlights = 0;
+  /** 0~1: 주간등. 늘 켜져 있고, 친구 방의 대기실에서만 끈다(아직 준비하지 않은 차). */
+  drl = 1;
 
   constructor(model: CarModel) {
     this.model = model;
@@ -66,7 +68,7 @@ export class CarView {
       headlights: this.headlights,
       brake: v.brake > 0.05 ? 1 : 0,
       reverse: v.gearbox.gear === -1 ? 1 : 0,
-      drl: 1,
+      drl: this.drl,
     });
   }
 }

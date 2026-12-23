@@ -29,6 +29,7 @@ import { PromptBar } from '../src/ui/kit/promptBar';
 //                  | cr-rival-close-best(거의 + 내 신기록 — 제목 + 안내) | cr-rival-lose-best(짐 + 내 신기록 — 보라 판 「내 최고 기록 경신」 + 줄인 양)
 //                  | cr-rival-lose-first(짐 + 이 코스 첫 기록 — 제목 「첫 기록」, 안내 줄 없음 + 순위 줄)
 //                예: ?challenge=ahead&rival=번개(2자) · &rival=오늘도한계를넘는드라이버(12자) · &rival=차이&show=cr-rival-lose(줄 이름과 같은 닉네임)
+//            &room=<상태>(친구 방 주행 · 결승 · 결과 시안 — lab/hudRoom.ts. 값 없이 ?room이면 상태 목록, &pause = 멈춘 화면, &after = 채워진 뒤)
 // 키: Space 멈춤, 1 정보 알림, 2 신기록, 3 경고, 4 드리프트 중 벽 충돌, E 전기차 전환
 //     5 니어미스, 6 추월, 7 슬립스트림 추월, 8 체인 끊김(충돌), 9 슬립스트림 켜기/끄기
 //     0 결과표(4위 → 우승 → 끔), L 출발 신호등, T 타이틀 카드, F 결승 자막, H 조작 안내
@@ -775,4 +776,5 @@ async function main(): Promise<void> {
   requestAnimationFrame(frame);
 }
 
-void main();
+if (params.has('room')) void import('./hudRoom').then((m) => m.roomLab());
+else void main();

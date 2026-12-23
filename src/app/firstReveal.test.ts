@@ -147,6 +147,9 @@ describe('첫 화면 열기(장면이 준비될 때까지 가렸다가 서서히
     r.mark('car');
     r.update(DT);
     expect(r.pending).toBe(false);
+    expect(r.covered, '자리 잡는 동안에도 아직 가려져 있다').toBe(true);
+    while (!r.update(0.1).began);
+    expect(r.covered).toBe(false);
     const hurried = new FirstReveal(['car']);
     hurried.hurry();
     expect(hurried.pending).toBe(false);

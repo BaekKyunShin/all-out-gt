@@ -33,7 +33,7 @@ import { MOVE_V, backPrompt } from './common';
 
 /**
  * 계정 화면(설계 2-1 · 2-4, 확정 시안 `lab/leaderboard.html`의 계정 카드): 작은 카드 하나 — 로그인·계정 만들기, 또는 계정 지우기.
- * 여는 길은 ctx.openAccount(의도)와 메뉴의 로그인 문(손님이 기록 도전·기록·랭킹을 열려 함 — 카드 맨 위에 까닭 한 줄)이다. Esc는 온 화면으로,
+ * 여는 길은 ctx.openAccount(의도)와 메뉴의 로그인 문(손님이 기록 도전·기록·랭킹·친구 방을 열려 함 — 카드 맨 위에 까닭 한 줄)이다. Esc는 온 화면으로,
  * 할 일을 마치면(성공) ctx.closeAccount — 로그인 문이면 가려던 화면, 아니면 온 화면으로. 결과 화면에서 열어도 게임을 메뉴로
  * 돌리지 않아 결과 판이 그대로 보인다(배경 카메라 구도도 두지 않는다). 카드 모습·규칙은 src/ui/online(accountCard · accountModel).
  *

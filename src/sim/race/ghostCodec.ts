@@ -3,7 +3,7 @@ import type { SteerMode } from '../vehicle/types';
 import type { InputLog, MotionFrame } from './ghostTypes';
 
 /** 움직임 한 프레임 바이트 수: f32 ×3 + i16 ×7 + u8. */
-const FRAME = 12 + 14 + 1;
+export const FRAME_BYTES = 12 + 14 + 1;
 /** 각도 i16 배율(0.0001rad 단위). 방향은 −π~π로 접어 넣으므로 ±31416 안이다. */
 const ANGLE = 10000;
 const NORMAL = 32767;
@@ -19,24 +19,45 @@ function need(view: DataView, end: number): void {
   if (end > view.byteLength) throw new Error('기록 데이터가 잘렸다');
 }
 
+/** 움직임 한 프레임을 o부터 FRAME_BYTES만큼 쓴다. 친구 방의 자세 묶음도 같은 바이트를 쓴다 — 바꾸면 저장된 기록을 읽지 못한다. */
+export function writeFrame(d: DataView, o: number, f: MotionFrame): void {
+  d.setFloat32(o, f.x, true);
+  d.setFloat32(o + 4, f.y, true);
+  d.setFloat32(o + 8, f.z, true);
+  d.setInt16(o + 12, i16(wrapAngle(f.yaw) * ANGLE), true);
+  d.setInt16(o + 14, i16(f.nx * NORMAL), true);
+  d.setInt16(o + 16, i16(f.nz * NORMAL), true);
+  d.setInt16(o + 18, i16(f.bodyPitch * ANGLE), true);
+  d.setInt16(o + 20, i16(f.bodyRoll * ANGLE), true);
+  d.setInt16(o + 22, i16(f.steer * ANGLE), true);
+  d.setInt16(o + 24, i16(f.speed * SPEED), true);
+  d.setUint8(o + 26, (f.brake ? 1 : 0) | (f.reverse ? 2 : 0));
+}
+
+/** writeFrame이 쓴 한 프레임을 읽는다. 길이는 부르는 쪽이 먼저 본다. */
+export function readFrame(d: DataView, o: number): MotionFrame {
+  const flags = d.getUint8(o + 26);
+  return {
+    x: d.getFloat32(o, true),
+    y: d.getFloat32(o + 4, true),
+    z: d.getFloat32(o + 8, true),
+    yaw: d.getInt16(o + 12, true) / ANGLE,
+    nx: d.getInt16(o + 14, true) / NORMAL,
+    nz: d.getInt16(o + 16, true) / NORMAL,
+    bodyPitch: d.getInt16(o + 18, true) / ANGLE,
+    bodyRoll: d.getInt16(o + 20, true) / ANGLE,
+    steer: d.getInt16(o + 22, true) / ANGLE,
+    speed: d.getInt16(o + 24, true) / SPEED,
+    brake: (flags & 1) !== 0,
+    reverse: (flags & 2) !== 0,
+  };
+}
+
 export function encodeMotion(frames: readonly MotionFrame[]): Uint8Array {
-  const out = new Uint8Array(4 + frames.length * FRAME);
+  const out = new Uint8Array(4 + frames.length * FRAME_BYTES);
   const d = new DataView(out.buffer);
   d.setUint32(0, frames.length, true);
-  frames.forEach((f, k) => {
-    const o = 4 + k * FRAME;
-    d.setFloat32(o, f.x, true);
-    d.setFloat32(o + 4, f.y, true);
-    d.setFloat32(o + 8, f.z, true);
-    d.setInt16(o + 12, i16(wrapAngle(f.yaw) * ANGLE), true);
-    d.setInt16(o + 14, i16(f.nx * NORMAL), true);
-    d.setInt16(o + 16, i16(f.nz * NORMAL), true);
-    d.setInt16(o + 18, i16(f.bodyPitch * ANGLE), true);
-    d.setInt16(o + 20, i16(f.bodyRoll * ANGLE), true);
-    d.setInt16(o + 22, i16(f.steer * ANGLE), true);
-    d.setInt16(o + 24, i16(f.speed * SPEED), true);
-    d.setUint8(o + 26, (f.brake ? 1 : 0) | (f.reverse ? 2 : 0));
-  });
+  frames.forEach((f, k) => writeFrame(d, 4 + k * FRAME_BYTES, f));
   return out;
 }
 
@@ -44,26 +65,9 @@ export function decodeMotion(bytes: Uint8Array): MotionFrame[] {
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   need(d, 4);
   const n = d.getUint32(0, true);
-  need(d, 4 + n * FRAME);
+  need(d, 4 + n * FRAME_BYTES);
   const frames: MotionFrame[] = [];
-  for (let k = 0; k < n; k++) {
-    const o = 4 + k * FRAME;
-    const flags = d.getUint8(o + 26);
-    frames.push({
-      x: d.getFloat32(o, true),
-      y: d.getFloat32(o + 4, true),
-      z: d.getFloat32(o + 8, true),
-      yaw: d.getInt16(o + 12, true) / ANGLE,
-      nx: d.getInt16(o + 14, true) / NORMAL,
-      nz: d.getInt16(o + 16, true) / NORMAL,
-      bodyPitch: d.getInt16(o + 18, true) / ANGLE,
-      bodyRoll: d.getInt16(o + 20, true) / ANGLE,
-      steer: d.getInt16(o + 22, true) / ANGLE,
-      speed: d.getInt16(o + 24, true) / SPEED,
-      brake: (flags & 1) !== 0,
-      reverse: (flags & 2) !== 0,
-    });
-  }
+  for (let k = 0; k < n; k++) frames.push(readFrame(d, 4 + k * FRAME_BYTES));
   return frames;
 }
 

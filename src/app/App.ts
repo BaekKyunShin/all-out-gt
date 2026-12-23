@@ -8,15 +8,24 @@ import type { RaceStore } from '../save/raceStore';
 import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../save/store';
 import { bootScreen } from '../ui/bootScreen';
 import { GUEST_RACE_NOTE } from '../ui/copy';
+import { isTyping } from '../ui/kit/focusNav';
 import { Menu } from '../ui/menu/Menu';
+import { inLobby } from '../ui/menu/roomPlace';
+import type { RoomLinkView } from '../ui/online/menuRoom';
 import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
-import type { LaunchParams } from './launchParams';
+import { RACE_KEYS, type LaunchParams } from './launchParams';
 import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
+import { lobbyAi } from './room/lobbyAi';
+import { raceGone } from './room/raceGone';
+import { RaceDoor } from './room/raceStart';
+import { RoomLink } from './room/roomLink';
+import { roomToReturn, watchRoom } from './room/roomPage';
+import { StrayKeys } from './room/strayKeys';
 import { linkSettings } from './settingsLink';
 
 /**
@@ -28,17 +37,18 @@ export function skipsMenu(params: LaunchParams, search: string, loggedIn: boolea
   if (params.mode === 'challenge' && !loggedIn) return false;
   if (params.autostart) return true;
   const q = new URLSearchParams(search);
-  return ['car', 'paint', 'tod', 'weather', 'laps', 'ai', 'track', 'timescale', 'devmodel', 'mode'].some((k) => q.has(k));
+  return RACE_KEYS.some((k) => q.has(k));
 }
 
-export type FirstScreen = 'title' | 'main' | 'account' | 'challenge';
+export type FirstScreen = 'title' | 'main' | 'account' | 'challenge' | 'room';
 
 /**
  * 메뉴로 시작할 때 처음 여는 화면: 보통은 타이틀. 주소로 연 기록 도전이 메뉴로 왔으면(로그인 전 — skipsMenu) 메인 위 기록 도전 —
  * 로그인했는지는 메뉴의 로그인 문이 그때 본다(손님이면 계정 화면, 로그인했으면 설정 그대로). screen=account(랜딩의 로그인 단추)면
- * 메인 위에 계정 화면, 이미 로그인했으면 메인.
+ * 메인 위에 계정 화면, 이미 로그인했으면 메인. 들어갈 친구 방(launchRoute의 room)이 있으면 그 방 — 방이 없거나 손님이면 메뉴가 까닭이나 계정 화면으로 바꾼다.
  */
-export function firstScreen(params: LaunchParams, loggedIn: boolean): FirstScreen {
+export function firstScreen(params: LaunchParams, loggedIn: boolean, room: string | null): FirstScreen {
+  if (room !== null) return 'room';
   if (params.mode === 'challenge') return 'challenge';
   if (params.screen === 'account') return loggedIn ? 'main' : 'account';
   return 'title';
@@ -47,9 +57,10 @@ export function firstScreen(params: LaunchParams, loggedIn: boolean): FirstScree
 /**
  * 처음 화면을 연다(firstScreen). 계정 화면·기록 도전은 메인 위에(배경 구도는 메인, Esc로 메인): 계정 화면은 로그인 탭으로
  * (랜딩의 로그인 단추는 다른 PC에서 온 사람이 누른다), 기록 도전은 메인에서 앞으로 가 메뉴의 로그인 문이 정한다.
+ * 친구 방은 메인을 거치지 않고 바로 연다(메인에 닿으면 메뉴가 방에서 나온다).
  */
 export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, screen: FirstScreen): void {
-  if (screen === 'title' || screen === 'main') {
+  if (screen === 'title' || screen === 'main' || screen === 'room') {
     menu.show(screen);
     return;
   }
@@ -64,7 +75,7 @@ export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, scree
  * - frame: 첫 프레임을 그린 뒤 사진과 함께 서서히(주소로 바로 달리기 — 무거운 첫 프레임 동안 로딩 화면이 선다).
  * - reveal: 장면이 밝아지기 시작할 때(타이틀 — 로고는 그 전에 타이틀이 같은 자리에서 넘겨받는다 · 품질을 바꿔 다시 연 바로 출발 — 메뉴 없이
  *   가림막만이라 앞 페이지의 마지막 화면과 같은 로딩 화면이 이어진다).
- * - menu: 메뉴가 서자마자 서서히(타이틀이 아닌 첫 화면 — 메인·계정 화면·기록 도전 설정은 로고·막대 자리에 다른 것이 선다).
+ * - menu: 메뉴가 서자마자 서서히(타이틀이 아닌 첫 화면 — 메인·계정 화면·기록 도전 설정·친구 방은 로고·막대 자리에 다른 것이 선다).
  * 타이틀을 떠나면(밝아지기 전에 Enter) 그때 걷는다(title.ts). 메뉴로 시작하면(reveal·menu) 사진(#boot-art)은 따로, 장면이 밝아지기
  * 시작할 때 빠진다 — 그 전에 로딩 화면을 걷어도 메뉴 뒤의 가림막으로 남는다.
  */
@@ -81,10 +92,14 @@ export function bootEnd(route: { hud: boolean; direct: boolean; quick: boolean; 
  * 이번 실행을 여는 길: 품질을 바꿔 다시 열린 실행이면(바로 출발 표시 — 꺼내면서 지운다) 주소와 상관없이 메뉴 배경에서 마지막 설정으로
  * 바로 출발(quick), 아니면 주소가 메뉴를 건너뛰는지(direct). 표시는 늘 먼저 꺼낸다 — 주소로 연 손님 기록 도전이 로그인 뒤 품질을 낮춰
  * 다시 열리면 주소가 메뉴를 건너뛴다(그대로 두면 고른 설정 대신 주소 설정으로 달리고, 남은 표시가 이 탭의 다음 메뉴 출발을 가로챈다).
+ * room = 들어갈 친구 방: 표시에 남긴 방(방에서 품질을 바꿨다)이 먼저, 없으면 메뉴로 여는 실행에서 주소의 초대 코드.
  */
-export function launchRoute(params: LaunchParams, search: string, loggedIn: boolean, session: StorageLike | null): { direct: boolean; quick: QuickStart | null } {
-  const quick = takeQuickStart(session);
-  return { direct: !quick && skipsMenu(params, search, loggedIn), quick };
+export function launchRoute(params: LaunchParams, search: string, loggedIn: boolean, session: StorageLike | null): { direct: boolean; quick: QuickStart | null; room: string | null } {
+  const mark = takeQuickStart(session);
+  if (typeof mark === 'string') return { direct: false, quick: mark, room: null };
+  if (mark) return { direct: false, quick: null, room: mark.room };
+  const direct = skipsMenu(params, search, loggedIn);
+  return { direct, quick: null, room: direct ? null : (params.room ?? null) };
 }
 
 /**
@@ -269,6 +284,16 @@ export class App {
   readonly uploader: Uploader;
   /** 지금 계정 사본을 서버(원본)와 맞춘다(첫 화면 뒤 · 계정이 바뀔 때 · 레이스 결승). */
   readonly sync: RecordSync;
+  /** 친구 방 연결(한 탭에 하나 — 화면이 바뀌어도 이어져 있다). */
+  readonly room: RoomLink;
+  /** 방이 출발하면 나갈 판을 고른다. */
+  private readonly raceDoor = new RaceDoor();
+  /** 방의 판에서 나가느라 어두워지는 중이다. */
+  private leaving = false;
+  /** 새 판에 들어서는 중(어두워지는 사이). */
+  private entering = false;
+  /** 채팅을 치던 중에 출발했을 때 이어 치는 글을 막는다. */
+  private readonly strayKeys = new StrayKeys();
   /** 「내 기록」 맞추기를 잇는다(처음 부를 때 한 번 — recordSyncStarter). */
   private readonly startSync: () => Promise<void>;
 
@@ -288,18 +313,27 @@ export class App {
     this.account.listen(window);
     const loggedIn = this.account.nickname !== undefined;
     // 품질을 낮추고 다시 열린 실행(quick): 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로 — 주소보다 먼저).
-    const { direct, quick } = launchRoute(params, search, loggedIn, sessionStore());
+    const { direct, quick, room } = launchRoute(params, search, loggedIn, sessionStore());
     this.direct = direct;
     this.menuStart = !direct && !quick;
-    const first = firstScreen(params, loggedIn);
+    const first = firstScreen(params, loggedIn, room);
     this.bootEnd = bootEnd({ hud: params.hud, direct, quick: quick !== null, first });
     if (this.bootEnd === 'now') bootScreen()?.drop();
+    // 방에는 게임을 짓기 전에 들어가기 시작한다: 짓는 동안(1~3초) 주 스레드가 멈춰 있어도 서버의 답은 온다.
+    this.room = new RoomLink(this.api, this.account, this.save);
+    watchRoom(this.room, window, () => void this.sync.sync());
+    if (room !== null) this.room.enter(room);
     const launch = launchFor(params, direct, this.save.data);
     this.quality = launch.quality ?? 'high';
     // 키 리스너 순서: Game이 만드는 KeyboardInput(window keydown)이 아래 Menu 것보다 먼저 등록돼야 한다.
     // 그래야 한 번의 keydown이 키 기록 → 메뉴 처리(출발·계속하기·다시 시작) → Game.leaveMenu·setPaused(false)의 눌림 지우기 순서로 돈다.
     // 순서가 바뀌면 메뉴에서 누른 Enter·⌫가 첫 주행 프레임에 기록 도전 안내 카드 닫기·다시 시작으로 샌다(App.browser.slow.test.ts).
     this.game = new Game(canvas, uiRoot, launch);
+    this.game.onLoading = (on, pct) => this.room.setLoading(on, pct);
+    // 출발은 대기실의 장면보다 먼저 듣는다: 달리러 나간 사람의 차가 자리에서 치워지기 전에, 서 있는 그대로 이어받는다.
+    this.room.subscribe((view) => this.joinRace(view));
+    // 대기실의 장면은 메뉴보다 먼저 듣는다: 방이 끝나면 메뉴가 곧바로 옮긴 화면의 구도를 부르는데, 그때는 이미 방이 없어야 한다.
+    this.room.subscribe((view) => this.game.setLobby(view && inLobby(view) ? view.room : null, view?.you ?? 0));
     this.writer = new DeferredWriter(() => this.game.racing);
     this.writer.listen(document, window);
     this.records = new AccountRecords(storage, this.account, this.writer, window);
@@ -323,6 +357,7 @@ export class App {
       });
     this.fullscreen = new FullscreenControl(document, (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard);
     this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart);
+    this.strayKeys.listen(window); // 전체 화면의 F보다 먼저
     listenFullscreenKeys(window, this.fullscreen, () => this.toggleFullscreen());
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.
     linkSettings(this.save, this.game);
@@ -337,7 +372,7 @@ export class App {
         this.startSync();
       },
       resume: () => this.game.setPaused(false),
-      canPause: () => this.game.racing,
+      canPause: () => this.game.racing && !this.game.room,
       pause: () => this.game.setPaused(true),
       stage: (screen) => this.game.setMenuStage(screen),
       previewConditions: (timeOfDay, weather) => this.game.previewConditions(timeOfDay, weather),
@@ -352,6 +387,11 @@ export class App {
         return advice ? { current: this.quality, advice } : undefined;
       },
       applyQuality: (level, kind) => this.applyQuality(level, kind),
+      reload: () => {
+        const code = roomToReturn(this.room.view());
+        if (code !== null) markQuickStart(sessionStore(), { room: code });
+        this.reopen();
+      },
       canFullscreen: () => this.fullscreen.supported,
       toggleFullscreen: () => this.toggleFullscreen(),
       titleStart: () => this.startFullscreen.onStart(),
@@ -367,6 +407,8 @@ export class App {
         challengeCourse: () => this.game.challengeCourse(),
         onUploaded: (fn) => uploadedCourses(this.uploader, fn),
         rival: this.game.rival,
+        room: this.room,
+        roomAi: lobbyAi,
       },
     });
     // 주행이 끝나면(결과 · 메뉴로) 미룬 사본 쓰기를 하고, 아직이면 「내 기록」 맞추기를 잇는다(다시 열린 바로 출발).
@@ -417,15 +459,56 @@ export class App {
     // 출발 전 품질 안내: 물어볼 수 있는 실행이면 메뉴 배경에서 성능을 잰다(화면 주기는 첫 화면 가림막 아래에서).
     if (this.params.perfCheck === 'auto' && mayAsk(this.adviceGate())) this.game.measurePerformance();
     // 탭을 떠나거나 창이 포커스를 잃거나 브라우저가 전체 화면을 끄면(사파리·파이어폭스의 Esc) 자동 일시정지,
-    // 달리는 중에 페이지를 떠나려 하면 확인(자동 주행·배속 시험은 제외).
+    // 달리는 중에 페이지를 떠나려 하면 확인(자동 주행·배속 시험은 제외). 친구 방의 판은 멈추지 않고 이어진다.
     const automated = params.autopilot || params.timeScale > 1;
     watchPage(document, window, {
-      state: () => ({ racing: this.game.racing, underway: this.game.underway, menuOpen: this.menu.visible, automated }),
+      state: () => ({ racing: this.game.racing, underway: this.game.underway, menuOpen: this.menu.visible, automated, room: this.game.room !== undefined }),
       pause: () => {
         this.game.setPaused(true);
         this.menu.show('pause');
       },
+      presence: (at) => this.game.setPresence(at),
     }, this.fullscreen);
+    // 전체 화면을 끈 Esc는 레이스 포기의 첫 번째가 아니다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다).
+    this.fullscreen.addEventListener('browserexit', () => this.game.forgetEsc());
+    this.game.onRoomQuit = () => this.leaveRoomRace();
+    this.room.subscribe(() => this.checkRoomRace());
+  }
+
+  /** 달리던 판이 사라졌으면 떠난다. */
+  private checkRoomRace(): void {
+    const race = this.game.room;
+    if (race && raceGone(this.room.view(), race.goAt)) this.leaveRoomRace();
+  }
+
+  /**
+   * 친구 방의 판을 떠나 방 화면으로 간다: 방이 있으면 대기실, 끝났으면 그 까닭(메뉴가 고른다).
+   * 아직 달리는 중이었으면 그만둔 것으로 방에 알린다 — 끊겨 있으면 다시 이어질 때 닿는다.
+   */
+  private leaveRoomRace(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    const race = this.game.room;
+    this.game.leaveRoom(() => {
+      this.leaving = false;
+      if (this.entering || this.game.room !== race) return; // 그사이 다음 판으로 나갔다: 메뉴를 거치지 않는다
+      this.game.showMenu();
+      this.writer.flush();
+      this.menu.show('room');
+    });
+  }
+
+  /** 방이 출발했고 내가 달리는 판이면 나간다(한 판에 한 번). */
+  private joinRace(view: RoomLinkView | null): void {
+    const { client } = this.room, race = this.raceDoor.next(view, client);
+    if (!client || !race) return;
+    if (isTyping({ target: document.activeElement })) this.strayKeys.arm(performance.now());
+    this.menu.hide({ fade: true });
+    this.entering = true;
+    this.game.enterRoom(race, client, () => {
+      this.entering = false;
+      this.checkRoomRace(); // 어두워지는 사이에 방이 끝났을 수 있다
+    });
   }
 
   /** F 키·조작 안내 줄의 「F 전체 화면」: 사람이 직접 고른 뜻을 따른다(시작할 때 따로 켜지 않는다). */
@@ -485,8 +568,11 @@ export class App {
     };
   }
 
-  /** 품질을 낮추고 다시 연다(품질은 시작할 때 고정 — 셰이더 재컴파일 방지). 다시 열리면 메뉴 없이 바로 출발(kind 그대로). */
-  private applyQuality(level: QualityLevel, kind: QuickStart): void {
+  /**
+   * 품질을 낮추고 다시 연다(품질은 시작할 때 고정 — 셰이더 재컴파일 방지). 다시 열리면 메뉴 없이 바로 출발(kind 그대로) —
+   * 친구 방에서 물은 것이면(room) 출발하지 않고 그 방으로 돌아온다. 그사이 방이 없어졌으면 메뉴로 열 뿐 혼자 하는 레이스를 시작하지 않는다.
+   */
+  private applyQuality(level: QualityLevel, kind: QuickStart | 'room'): void {
     if (this.save.persistent) {
       this.save.update((d) => {
         d.settings.quality = level;
@@ -495,6 +581,7 @@ export class App {
     }
     // persistent는 쓴 뒤에 다시 본다: 쓰기 자체가 실패하면(용량 초과·도중에 막힘) update 안에서 거짓으로 바뀐다.
     // (처음부터 저장소를 못 쓰면 adviceGate의 canApply가 거짓이라 묻지도 않는다 — 여기는 쓰다가 실패한 경우를 지킨다.)
+    const room = roomToReturn(this.room.view());
     const plan = planQualityApply(level, this.quality, this.save.persistent);
     if (!plan.reload) {
       // 다시 열어도 품질이 남지 않는다: 이번 실행에서 답한 것으로만 치고 지금 품질로 출발한다.
@@ -502,14 +589,20 @@ export class App {
         d.settings.quality = plan.quality;
         d.settings.qualityCheck = 'answered';
       });
+      if (kind === 'room') return this.menu.show('room');
       this.menu.hide();
       this.beginSaved(kind);
       return;
     }
-    markQuickStart(sessionStore(), kind);
+    if (kind !== 'room') markQuickStart(sessionStore(), kind);
+    else if (room !== null) markQuickStart(sessionStore(), { room });
+    this.reopen();
+  }
+
+  /** 페이지를 다시 연다. 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세워, 다시 여는 동안 화면이 바뀌지 않는다. */
+  private reopen(): void {
     this.menu.hide();
     this.game.coverScene();
-    // 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세운다 — 다시 여는 동안 화면이 바뀌지 않는다.
     bootScreen()?.show();
     location.reload();
   }

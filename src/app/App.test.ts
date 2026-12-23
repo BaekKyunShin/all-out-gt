@@ -24,6 +24,9 @@ describe('skipsMenu', () => {
     // screen=account(랜딩의 로그인 단추)도 레이스 옵션이 아니다 — 메뉴 위에 계정 화면을 연다.
     expect(skips('?screen=account')).toBe(false);
     expect(skips('?screen=account', false)).toBe(false);
+    // room(초대 주소)도 마찬가지다 — 방에는 메뉴를 거쳐 들어간다.
+    expect(skips('?room=482913')).toBe(false);
+    expect(skips('?room=482913', false)).toBe(false);
   });
 
   it('시험·개발용 옵션이 있으면 바로 레이스', () => {
@@ -42,7 +45,7 @@ describe('skipsMenu', () => {
 });
 
 describe('firstScreen — 메뉴로 시작할 때 처음 여는 화면', () => {
-  const first = (q: string, loggedIn: boolean): string => firstScreen(parseLaunchParams(q), loggedIn);
+  const first = (q: string, loggedIn: boolean, room: string | null = null): string => firstScreen(parseLaunchParams(q), loggedIn, room);
 
   it('보통은 타이틀', () => {
     expect(first('', false)).toBe('title');
@@ -59,6 +62,12 @@ describe('firstScreen — 메뉴로 시작할 때 처음 여는 화면', () => {
   it('주소로 연 기록 도전이 메뉴로 왔으면 기록 도전 — 로그인 전이면 메뉴의 로그인 문이 계정 화면으로 바꾸고, 로그인했으면 설정 그대로(카드 없음)', () => {
     expect(first('?mode=challenge', false)).toBe('challenge');
     expect(first('?mode=challenge', true)).toBe('challenge');
+  });
+});
+
+describe('firstScreen — 들어갈 방이 있을 때', () => {
+  it('로그인했든 아니든, 주소에 무엇이 더 있든 그 방', () => {
+    for (const q of ['?room=482913', '?mode=challenge', '?screen=account', '']) for (const loggedIn of [true, false]) expect(firstScreen(parseLaunchParams(q), loggedIn, '482913'), q).toBe('room');
   });
 });
 
@@ -81,8 +90,8 @@ describe('bootEnd — 첫 화면 로딩(index.html의 #boot)을 언제 걷나', 
     expect(bootEnd({ hud: true, direct: false, quick: true, first: 'account' })).toBe('reveal');
   });
 
-  it('타이틀이 아닌 첫 화면(메인·계정 화면·기록 도전)은 메뉴가 서자마자 — 로고 자리에 다른 것이 선다', () => {
-    for (const first of ['main', 'account', 'challenge'] as const) expect(bootEnd({ hud: true, direct: false, quick: false, first }), first).toBe('menu');
+  it('타이틀이 아닌 첫 화면(메인·계정 화면·기록 도전·친구 방)은 메뉴가 서자마자 — 로고 자리에 다른 것이 선다', () => {
+    for (const first of ['main', 'account', 'challenge', 'room'] as const) expect(bootEnd({ hud: true, direct: false, quick: false, first }), first).toBe('menu');
   });
 });
 
@@ -112,24 +121,51 @@ describe('openFirst — 처음 화면 열기', () => {
     openFirst(menu, 'challenge');
     expect(menu.log).toEqual([['show', 'main'], ['go', 'challenge']]);
   });
+
+  it('친구 방은 바로 연다 — 메인에 닿으면 메뉴가 방에서 나온다', () => {
+    const menu = fakeMenu();
+    openFirst(menu, 'room');
+    expect(menu.log).toEqual([['show', 'room']]);
+  });
 });
 
 describe('launchRoute — 이번 실행을 여는 길', () => {
   const route = (q: string, loggedIn: boolean, s: MemStorage | null): ReturnType<typeof launchRoute> => launchRoute(parseLaunchParams(q), q, loggedIn, s);
 
   it('바로 출발 표시가 없으면 주소대로(skipsMenu)', () => {
-    expect(route('?mode=challenge', true, new MemStorage())).toEqual({ direct: true, quick: null });
-    expect(route('?mode=challenge', false, new MemStorage())).toEqual({ direct: false, quick: null });
-    expect(route('', true, null)).toEqual({ direct: false, quick: null });
+    expect(route('?mode=challenge', true, new MemStorage())).toEqual({ direct: true, quick: null, room: null });
+    expect(route('?mode=challenge', false, new MemStorage())).toEqual({ direct: false, quick: null, room: null });
+    expect(route('', true, null)).toEqual({ direct: false, quick: null, room: null });
   });
 
   it('품질을 바꿔 다시 열린 실행은 주소가 메뉴를 건너뛰어도 마지막 설정으로 바로 출발하고 표시를 지운다(손님 mode=challenge → 로그인 → 낮추고 출발)', () => {
     const s = new MemStorage();
     markQuickStart(s, 'challenge');
-    expect(route('?mode=challenge', true, s)).toEqual({ direct: false, quick: 'challenge' });
+    expect(route('?mode=challenge', true, s)).toEqual({ direct: false, quick: 'challenge', room: null });
     // 표시가 남지 않는다 — 이 탭의 다음 메뉴 출발이 기록 도전으로 건너뛰지 않게
     expect(s.map.has(QUICK_START_KEY)).toBe(false);
-    expect(route('?mode=challenge', true, s)).toEqual({ direct: true, quick: null });
+    expect(route('?mode=challenge', true, s)).toEqual({ direct: true, quick: null, room: null });
+  });
+
+  it('초대 주소면 메뉴를 거쳐 그 방으로. 레이스 주소가 같이 있으면 레이스가 먼저다', () => {
+    expect(route('?room=482913', true, null)).toEqual({ direct: false, quick: null, room: '482913' });
+    expect(route('?room=482913', false, null)).toEqual({ direct: false, quick: null, room: '482913' });
+    expect(route('?room=482913&track=city', true, null)).toEqual({ direct: true, quick: null, room: null });
+  });
+
+  it('방에서 품질을 낮춰 다시 열렸으면 주소가 무엇이든 그 방으로 돌아가고 표시를 지운다', () => {
+    for (const q of ['?track=city', '?room=000123', '']) {
+      const s = new MemStorage();
+      markQuickStart(s, { room: '482913' });
+      expect(route(q, true, s), q).toEqual({ direct: false, quick: null, room: '482913' });
+      expect(s.map.has(QUICK_START_KEY)).toBe(false);
+    }
+  });
+
+  it('바로 출발이면 주소의 방에 들어가지 않는다', () => {
+    const s = new MemStorage();
+    markQuickStart(s, 'race');
+    expect(route('?room=482913', true, s)).toEqual({ direct: false, quick: 'race', room: null });
   });
 });
 

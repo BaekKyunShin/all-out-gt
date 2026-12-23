@@ -1,6 +1,6 @@
 import { SURFACES, type Surface } from '../../src/data/challenge';
 import { isChallengeTrack, trackById } from '../../src/data/tracks';
-import { ACCOUNT_HEADER, type AccountAnswer, type ApiError, type ApiErrorCode, type CourseBestAnswer, type MyRecordsAnswer, type NickAnswer, type OkAnswer, type RivalAnswer } from '../../src/online/types';
+import { ACCOUNT_HEADER, type AccountAnswer, type ApiError, type ApiErrorCode, type CourseBestAnswer, type MyRecordsAnswer, type NickAnswer, type OkAnswer, type RivalAnswer, type RoomAnswer, type RoomEntryAnswer } from '../../src/online/types';
 import type { CarClass } from '../../src/sim/vehicle/types';
 import { deleteAccount, login, logout, me, neverSignedUp, nickAvailable, signup, type Player, type SignedIn } from '../accounts';
 import { clearSessionCookie, deviceCookie, isHttps, newDevice, readDevice, readToken, renewSessionCookie, sessionCookie } from '../auth/token';
@@ -11,15 +11,17 @@ import { addRaceResult, readCourseBest, readMyRecords, type Course } from '../my
 import type { Failure, Outcome, OutcomeError } from '../outcome';
 import { publicOrigin } from '../origin';
 import { getBoard, readRival, submitRecord, type SubmitResult } from '../records';
+import { enterRoom, findRoom, type RoomServer } from '../rooms';
 
 /**
  * HTTP 처리기(설계 3-2 · 6절): Vercel 함수(api/*.ts)와 개발·미리보기 서버가 같은 처리기를 부른다. Web Request → Response.
- * 답의 모양은 src/online/types.ts(AccountAnswer · NickAnswer · OkAnswer · SubmitAnswer · Board · RivalAnswer · MyRecordsAnswer · CourseBestAnswer · ApiError).
+ * 답의 모양은 src/online/types.ts(AccountAnswer · NickAnswer · OkAnswer · SubmitAnswer · Board · RivalAnswer · MyRecordsAnswer · CourseBestAnswer ·
+ * RoomAnswer · RoomEntryAnswer · ApiError).
  * 공통 규칙(경로 처리 전에, 이 순서로):
  * - 경로마다 받는 방법만 — 아니면 405 + Allow.
  * - GET이 아닌 요청은 Origin이 공개 출처(publicOrigin — 앞단이 붙인 x-forwarded-proto·host, 없으면 요청 주소)와 같거나 허용 목록
  *   (deps.allowedOrigins)에 있어야 한다(없거나 다르면 403) — SameSite=Strict 쿠키와 함께 다른 사이트의 요청 위조를 막는다.
- * - 몸통을 읽는 요청(가입·로그인·기록·레이스 판·계정 지우기)은 content-type이 application/json이어야 하고(아니면 415 — 다른 형식이면 다른 사이트의
+ * - 몸통을 읽는 요청(가입·로그인·기록·레이스 판·방 입장권·계정 지우기)은 content-type이 application/json이어야 하고(아니면 415 — 다른 형식이면 다른 사이트의
  *   폼이 사전 확인 없이 보낼 수 있다), MAX_BODY자를 넘으면 413, JSON이 아니거나 모양이 틀리면 400 body. 로그아웃은 몸통을 읽지 않는다.
  * 답은 늘 JSON(오류는 `{ error, detail? }` — 코드와 상태는 src/online/types.ts의 ApiErrorCode)이고 저장하지 않는다(no-store).
  * 열쇠는 쿠키로만 오간다. 쓴 지 하루 넘은 로그인은 쓰는 순간 쿠키를 다시 주고, 모르는(만료된) 열쇠가 오면 쿠키를 지운다.
@@ -38,8 +40,12 @@ export interface Deps {
    * (개발·미리보기의 http://localhost에서는 빼야 브라우저가 받는다).
    */
   secureCookies?: boolean;
+  /** 친구 방 서버. 없으면(설정이 빠졌거나 껐으면) 방 길만 503 room. */
+  room?: RoomServer;
+  /** 방 서버 설정이 틀린 까닭 — 방 길이 불릴 때마다 로그 한 줄(일부러 껐으면 없다). */
+  roomProblem?: string;
 }
-export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'race' | 'board';
+export type Route = 'signup' | 'login' | 'logout' | 'me' | 'nickname' | 'records' | 'race' | 'board' | 'room';
 
 /**
  * 몸통 상한(글자 수 — content-length 바이트도 같은 값으로 먼저 본다. 정상 몸통은 거의 ASCII다). 조작 기록 검사가 받는 가장 큰 기록
@@ -57,6 +63,7 @@ const METHODS: Readonly<Record<Route, readonly string[]>> = {
   records: ['GET', 'POST'],
   race: ['POST'],
   board: ['GET'],
+  room: ['GET', 'POST'],
 };
 
 const CLASSES: readonly CarClass[] = ['S', 'A', 'B'];
@@ -186,6 +193,30 @@ const ROUTES: Readonly<Record<Route, (req: Request, deps: Deps) => Promise<Respo
     const board = await getBoard(deps.db, { ...course, carClass, playerId: who.player?.playerId });
     return who.finish(json(200, board));
   },
+
+  // 친구 방 — GET ?code=: 그 방의 방장(로그인 없이. 없는 방과 여섯 자리가 아닌 코드는 빈 답) · POST: 방 만들기 · 들어가기의 입장권(로그인 401 ·
+  // 계정 번호 머리글이 로그인과 다르면 409 · 한도 429, 없는 방은 빈 답). 방 서버 설정이 없으면 둘 다 503
+  async room(req, deps) {
+    const { db, ipSalt, room, roomProblem } = deps;
+    if (!room) {
+      if (roomProblem) console.error(`[api/room] ${roomProblem}`);
+      return fail(503, 'room');
+    }
+    const ip = ipSubject(req, ipSalt);
+    if (req.method === 'GET') {
+      const code = new URL(req.url).searchParams.get('code');
+      if (code === null) return fail(400, 'query');
+      const r = await findRoom(db, room, code, ip);
+      return r.ok ? json(200, r.value satisfies RoomAnswer) : outcomeFailure(r);
+    }
+    return asPlayer(req, deps, async (player) => {
+      if (otherAccount(req, player.playerId)) return fail(409, 'account');
+      const body = await readJson(req);
+      if (body instanceof Response) return body;
+      const r = await enterRoom(db, room, player, body, ip);
+      return r.ok ? json(200, r.value satisfies RoomEntryAnswer) : outcomeFailure(r);
+    });
+  },
 };
 
 /**
@@ -201,7 +232,7 @@ function courseQuery(q: URLSearchParams): Course | null | undefined {
 }
 
 /**
- * 판을 올리는 요청(기록 · 레이스 판)과 조작 기록 받기(코스 최고 · 상대)가 실은 계정 번호(ACCOUNT_HEADER)가 쿠키로 로그인한 선수와 다른가 —
+ * 판을 올리는 요청(기록 · 레이스 판)과 조작 기록 받기(코스 최고 · 상대), 방 입장권 받기가 실은 계정 번호(ACCOUNT_HEADER)가 쿠키로 로그인한 선수와 다른가 —
  * 다르면 409 account로 답하지 않는다(다른 탭이 방금 다른 계정으로 로그인해 이 탭의 판이 그 계정으로 가거나 그 계정의 답이 이 탭에 섞이려는 것 —
  * src/online/types.ts). 머리글이 없으면 보지 않는다. 한도·몸통 읽기보다 먼저 본다(받지 않을 요청이 한도를 쓰지 않게).
  */
@@ -230,7 +261,7 @@ async function signedIn(req: Request, deps: Deps, r: Outcome<SignedIn>): Promise
   return res;
 }
 
-/** 계정·레이스 판 결과의 실패 이름 → 상태(server/outcome.ts). */
+/** 계정·레이스 판·친구 방 결과의 실패 이름 → 상태(server/outcome.ts). */
 const OUTCOME_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, limited: 429 } as const satisfies Readonly<Record<OutcomeError, number>>;
 
 function outcomeFailure(r: Failure): Response {

@@ -28,13 +28,19 @@ export interface Calls {
   resume: number;
   /** 품질 안내에서 '낮추고 출발'로 고른 단계들과, 그때 출발하려던 종류. */
   applyQuality: QualityLevel[];
-  applyKind: RaceKind[];
+  applyKind: (RaceKind | 'room')[];
   /** 전체 화면 켜고 끄기를 부른 횟수. */
   fullscreen: number;
+  /** 페이지를 다시 열어 달라고 한 횟수. */
+  reload: number;
   /** 타이틀에서 시작했다고 알린 횟수. */
   titleStart: number;
   /** 배경 장면에 미리 보인 시간대·날씨(previewConditions) 차례. */
   conditions: { timeOfDay: TimeOfDay; weather: Weather }[];
+  /** 배경 장면으로 바꿔 달라고 한 트랙(previewTrack) 차례. */
+  tracks: string[];
+  /** 배경에 띄워 달라고 한 차(preview) 차례. */
+  cars: string[];
 }
 
 export interface Mounted {
@@ -102,10 +108,10 @@ export function mount(): Mounted {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
-  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, titleStart: 0, conditions: [] };
+  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, titleStart: 0, conditions: [], tracks: [], cars: [] };
   const loadListeners = new Set<() => void>();
   const handlers: MenuHandlers = {
-    preview: () => {},
+    preview: (carId) => calls.cars.push(carId),
     start: () => calls.start++,
     startChallenge: () => calls.startChallenge++,
     restart: () => calls.restart++,
@@ -115,7 +121,7 @@ export function mount(): Mounted {
     pause: () => {},
     stage: (s) => calls.stage.push(s),
     previewConditions: (timeOfDay, weather) => calls.conditions.push({ timeOfDay, weather }),
-    previewTrack: () => {},
+    previewTrack: (id) => calls.tracks.push(id),
     raceInfo: () => mounted.raceInfo,
     raceKind: () => mounted.kind,
     records: () => (mounted.guest ? undefined : { ghosts: mounted.ghosts, race: mounted.race }),
@@ -131,6 +137,7 @@ export function mount(): Mounted {
     },
     canFullscreen: () => mounted.fullscreen,
     toggleFullscreen: () => calls.fullscreen++,
+    reload: () => calls.reload++,
     titleStart: () => calls.titleStart++,
     get online() {
       return mounted.online;

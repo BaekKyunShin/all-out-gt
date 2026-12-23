@@ -226,3 +226,6 @@ export const CARS: readonly CarSpec[] = [
 export function carById(id: string): CarSpec | undefined {
   return CARS.find((c) => c.id === id);
 }
+
+/** 그 차. 목록에 없으면(이제 없는 차 · 버전이 다른 방) 첫째다. */
+export const carOrFirst = (id: string): CarSpec => carById(id) ?? CARS[0]!;

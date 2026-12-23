@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Room Garage Lab</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <!-- 게임과 같은 구조(#app > 장면 + #ui-root). 장면 자리에는 실제 게임에서 UI를 걷고 찍은 배경판(lab/plates/room-garage-*)을 깐다. -->
+    <div id="app">
+      <img id="lab-plate" alt="" />
+      <div id="ui-root"></div>
+    </div>
+    <script type="module" src="./roomGarage.ts"></script>
+  </body>
+</html>

@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { AccountState } from '../../../online/account';
 import { MemStorage } from '../../../save/storageTestKit';
 import type { MenuOnline, RecordsLoad } from '../types';
+import { ME, mountRoom } from './roomScreenKit';
 import { memberAccount, mount, press, raceAt, type Mounted } from './screenTestKit';
 
 let m: Mounted;
@@ -344,5 +345,54 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
     const garage = m.$('.mn-screen');
     account.clear();
     expect(m.$('.mn-screen')).toBe(garage);
+  });
+});
+
+describe('메인 — 친구와 레이스', () => {
+  const { innerWidth, innerHeight } = window;
+  afterAll(() => page.viewport(innerWidth, innerHeight));
+  const names = (): (string | null | undefined)[] => m.$$('.mn-main__nav button').map((el) => el.firstChild?.textContent);
+
+  it('방 연결이 있을 때만 셋째 항목이다', async () => {
+    m.menu.show('main');
+    expect(names()).not.toContain('친구와 레이스');
+    m.dispose();
+    const b = mountRoom();
+    m = b.m;
+    b.account.set(ME);
+    m.menu.show('main');
+    expect(names()).toEqual(['레이스 시작', '기록 도전', '친구와 레이스', '차고', '기록', '설정']);
+    await press('{ArrowDown}{ArrowDown}');
+    expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('방 만들기 · 친구 방에 들어가기');
+    await press('{Enter}');
+    expect(m.screen()).toBe('friends');
+    await press('{Escape}');
+    expect(m.focused()!.textContent).toContain('친구와 레이스');
+  });
+
+  it.each([
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const)('%i×%i: 여섯 항목이 로고 · 「다음 레이스」 카드 · 조작 안내 줄과 겹치지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    m.dispose();
+    const b = mountRoom();
+    m = b.m;
+    m.fullscreen = true;
+    b.account.set(ME);
+    m.menu.show('main');
+    await press('{ArrowDown}{ArrowDown}');
+    await settle();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const box = (el: Element): DOMRect => el.getBoundingClientRect();
+    const list = box(m.$('.mn-main__nav .k-list')!), card = box(m.$('.mn-next')!);
+    expect(list.top).toBeGreaterThan(box(m.$('.mn-brand')!).bottom);
+    expect(list.bottom).toBeLessThan(box(m.$('.mn-bar')!).top);
+    // 고른 항목의 설명은 목록 밖으로 나온다
+    for (const el of m.$$('.mn-main__nav button, .mn-main__nav .is-focus .k-item__hint')) {
+      const r = box(el);
+      expect(r.right <= card.left || r.bottom <= card.top, el.textContent!).toBe(true);
+    }
   });
 });

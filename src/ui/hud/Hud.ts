@@ -2,6 +2,7 @@ import '../kit/tokens.css';
 import './hud.css';
 import './race-feedback.css';
 import './challenge.css';
+import './room.css';
 import type { HoldNoteKind } from '../copy';
 import { Banner } from './Banner';
 import { ChallengeIntro } from './ChallengeIntro';
@@ -9,13 +10,18 @@ import { ChallengeResult } from './ChallengeResult';
 import { ClassSlot, h } from './dom';
 import { DriftMeter } from './DriftMeter';
 import { EdgeFlash } from './EdgeFlash';
+import { FinishClock } from './FinishClock';
 import { GhostTag } from './GhostTag';
 import { HoldNote } from './HoldNote';
 import { LapPanel } from './LapPanel';
 import { Minimap } from './Minimap';
+import { NameTags } from './NameTags';
 import { OvertakePop } from './OvertakePop';
 import { PositionBadge } from './PositionBadge';
 import { Results, type ResultInfo, type ResultRow } from './Results';
+import { RoomLayer } from './RoomLayer';
+import { RoomResults } from './RoomResults';
+import type { ResultBoard } from './roomResultsModel';
 import { SkillChainMeter } from './SkillChainMeter';
 import { SlipstreamTag } from './SlipstreamTag';
 import { StartLights } from './StartLights';
@@ -32,6 +38,8 @@ import type {
   MinimapTrack,
   NotifyKind,
   RankState,
+  RoomFinishState,
+  RoomHudState,
 } from './types';
 
 export type {
@@ -48,6 +56,12 @@ export type {
   MinimapTrack,
   NotifyKind,
   RankState,
+  RoomAiFinisher,
+  RoomFinisher,
+  RoomFinishState,
+  RoomHudState,
+  RoomRacer,
+  ScreenBox,
 } from './types';
 export { tagPlacement } from './GhostTag';
 export type { ResultInfo, ResultRow } from './Results';
@@ -69,9 +83,12 @@ export class Hud {
   private readonly lights: StartLights;
   /** 기록 도전 출발 전 신호등을 오래 붙잡을 때 그 자리의 한 줄(「내 기록을 불러오는 중」 · 「상대 기록을 불러오는 중」). */
   private readonly holdNote: HoldNote;
+  private readonly finishClock: FinishClock;
   private readonly results: Results;
+  private roomResults: RoomResults | undefined;
   private readonly standings: Standings;
   private readonly ghostTag: GhostTag;
+  private readonly room: RoomLayer;
   private readonly challengeIntro: ChallengeIntro;
   private readonly challengeResult: ChallengeResult;
   private readonly solo: ClassSlot;
@@ -84,10 +101,12 @@ export class Hud {
     this.resultShown = new ClassSlot(this.root, 'is-result');
     // 니어미스 가장자리 번쩍임은 다른 판보다 아래에 깔리도록 먼저 붙인다.
     this.edges = new EdgeFlash(this.root);
-    // 반투명한 차 이름표도 장면 위 글자라 다른 판들보다 아래에 깐다(타워·알림·결과가 덮는다).
+    // 이름표도 장면 위 글자라 다른 판들보다 아래에 깐다(타워·알림·결과가 덮는다).
     this.ghostTag = new GhostTag(this.root);
     // 왼쪽 위 타이밍 타워: 내 랩(위)과 섹터·순위표(아래)가 판 하나에 담긴다.
-    const tower = h('div', 'hud-tower hud-panel hud-frost', this.root);
+    const tower = h('div', 'hud-tower hud-panel hud-frost');
+    const tags = new NameTags(this.root, tower);
+    this.root.append(tower);
     this.lap = new LapPanel(tower);
     this.position = new PositionBadge(this.root);
     this.minimap = new Minimap(this.root);
@@ -100,10 +119,12 @@ export class Hud {
     this.slipTag = new SlipstreamTag(this.root);
     this.lights = new StartLights(this.root);
     this.holdNote = new HoldNote(this.root);
+    this.finishClock = new FinishClock(this.root);
     this.results = new Results(this.root);
     this.challengeResult = new ChallengeResult(this.root);
     this.challengeIntro = new ChallengeIntro(this.root);
     this.standings = new Standings(tower);
+    this.room = new RoomLayer(this.root, { tags, standings: this.standings, pop: this.overtakePop });
   }
 
   /**
@@ -188,6 +209,11 @@ export class Hud {
     this.standings.update(rows, sectors);
   }
 
+  /** 이번 랩 섹터 색만(친구 방 — 순위표는 update의 room이 그린다). */
+  setSectors(sectors: readonly SectorColor[]): void {
+    this.standings.setSectors(sectors);
+  }
+
   /** 출발 신호등: 켜진 등 수, 카운트다운 중인지, 3D 갠트리 신호등이 화면에 잘 보이는지(그러면 HUD 쪽은 숨김). */
   setStart(lightsOn: number, counting: boolean, dt: number, gantryInView = false): void {
     this.lights.update(lightsOn, counting, dt, gantryInView);
@@ -216,6 +242,12 @@ export class Hud {
     this.results.setNote(note);
   }
 
+  /** 친구 방의 결과표(`resultBoard`의 결과를 그대로, 매 프레임 — 들어오는 대로 줄이 채워진다). 없으면 걷는다. hideResults()도 걷는다. */
+  setRoomResults(board: ResultBoard | undefined): void {
+    if (board) this.roomResults ??= new RoomResults(this.root);
+    this.roomResults?.update(board);
+  }
+
   /** 연출 중(결승 슬로모션·결과표): 주행 HUD를 걷고 결과표만 남긴다. */
   setCinema(on: boolean): void {
     this.root.classList.toggle('is-cinema', on);
@@ -223,6 +255,7 @@ export class Hud {
 
   hideResults(): void {
     this.results.hide();
+    this.roomResults?.update(undefined);
     this.challengeResult.hide();
     this.resultShown.set(false);
   }
@@ -232,15 +265,31 @@ export class Hud {
     this.minimap.setTrack(track, startIndex);
   }
 
-  /** 매 프레임 호출. 바뀐 값만 DOM에 쓴다. */
-  update(state: HudState, markers: readonly MinimapMarker[], dt: number): void {
-    this.lap.update(state);
-    this.position.update(state);
+  /**
+   * 매 프레임 호출. 바뀐 값만 DOM에 쓴다.
+   * room = 친구 방 레이스: 순위표 · 이름표 · 미니맵의 친구 점을 이것으로 그리고(setStandings는 부르지 않는다) 추월당한 순간도 여기서 읽는다. 없으면 모두 걷는다.
+   */
+  update(state: HudState, markers: readonly MinimapMarker[], dt: number, room?: RoomHudState): void {
+    const quiet = this.room.update(room, dt);
+    this.finishClock.setOffline(!!room?.offline && !room.grid);
+    const mine = room?.racers[room.me]?.state;
+    this.lap.update(state, mine);
+    this.position.update(state, quiet, mine === 'left');
     this.cluster.update(state, dt);
-    this.minimap.update(markers);
+    this.minimap.update(markers, room);
     this.driftMeter.update(state.drift, state.driftAngleDeg, dt);
     this.chainMeter.update(state.chain, dt);
     this.slipTag.update(state.slipstream, dt);
+  }
+
+  /** 친구 방: 종료 시계(매 프레임 — 마감이 정해지면 뜬다). 결승 연출(setCinema)이 걷는다. */
+  setFinishClock(s: RoomFinishState | undefined): void {
+    this.finishClock.update(s);
+  }
+
+  /** 친구 방에서 Esc를 한 번 눌렀다: 포기를 되묻는 한 줄. left = 남은 시간의 몫(1 → 0), 없으면 걷는다. */
+  setQuitNote(left: number | undefined): void {
+    this.finishClock.setQuit(left);
   }
 
   /** 드리프트가 끝난 순간: 확정이면 +점수가 니트로 게이지로 날아가고, 실패면 빨간 DRIFT FAILED. */
@@ -264,9 +313,9 @@ export class Hud {
     this.cluster.pulseNitro();
   }
 
-  /** 추월: 순위 배지 옆에 OVERTAKE(슬립스트림을 타다 추월하면 SLIPSTREAM PASS)와 앞지른 차 이름. */
+  /** 추월: 순위 배지 옆에 OVERTAKE(슬립스트림을 타다 추월하면 SLIPSTREAM PASS)와 앞지른 차 이름. 친구 방에서는 잇단 추월을 한 판에 모은다(OVERTAKE ×2). */
   overtake(name: string, slipstream: boolean): void {
-    this.overtakePop.show(name, slipstream);
+    this.overtakePop.show(name, slipstream, this.room.active);
   }
 
   /** 가운데 알림 판(약 1.8초 뒤 사라짐). info = 흰 판, record = 보라, warning = 깜박이는 빨강. */
@@ -283,6 +332,7 @@ export class Hud {
     this.driftMeter.dispose();
     this.chainMeter.dispose();
     this.overtakePop.dispose();
+    this.room.dispose();
     this.root.remove();
   }
 }

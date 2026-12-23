@@ -64,6 +64,11 @@ export class FirstReveal {
     return this.phase === 'wait';
   }
 
+  /** 장면이 아직 완전히 가려져 있다(밝히기 전). */
+  get covered(): boolean {
+    return this.phase === 'wait' || this.phase === 'settle';
+  }
+
   /** dt초 진행한 이번 프레임의 가림 정도. */
   update(dt: number): RevealFrame {
     const out = this.frameOut;

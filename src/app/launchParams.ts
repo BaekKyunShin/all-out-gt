@@ -1,4 +1,5 @@
 import { clamp } from '../core/math';
+import { readInvite } from '../online/room/invite';
 import { QUALITY_LEVELS, type QualityLevel } from '../render/core/quality';
 
 export type TimeOfDay = 'day' | 'sunset' | 'night';
@@ -10,6 +11,9 @@ export type RaceMode = 'race' | 'challenge';
 
 /** 주소로 처음 열 수 있는 메뉴 화면. */
 export type StartScreen = 'account';
+
+/** 하나라도 있으면 메뉴를 건너뛰고 그 레이스를 여는 키(skipsMenu). autostart · autopilot은 플래그라 따로 본다. */
+export const RACE_KEYS = ['car', 'paint', 'tod', 'weather', 'laps', 'ai', 'track', 'timescale', 'devmodel', 'mode'] as const;
 
 const TIMES: readonly TimeOfDay[] = ['day', 'sunset', 'night'];
 const START_SCREENS: readonly StartScreen[] = ['account'];
@@ -33,6 +37,8 @@ export interface LaunchParams {
    * 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다.
    */
   screen?: StartScreen;
+  /** 초대 링크로 온 방의 코드(room, 숫자 여섯 자리). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다. */
+  room?: string;
   /** 플레이어 차를 AI가 운전(시험·데모). */
   autopilot: boolean;
   /** 시뮬레이션 배속(시험용, 1~8). */
@@ -101,6 +107,7 @@ export function parseLaunchParams(search: string): LaunchParams {
     debug: flag(q, 'debug'),
     autostart: flag(q, 'autostart'),
     screen: pickOne(q.get('screen'), START_SCREENS),
+    room: readInvite(q.get('room') ?? ''),
     autopilot: flag(q, 'autopilot'),
     timeScale: intParam(q.get('timescale'), 1, 8) ?? 1,
     devModel: flag(q, 'devmodel'),

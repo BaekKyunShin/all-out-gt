@@ -7,6 +7,7 @@ import {
   carStatus,
   clampStripOffset,
   decide,
+  enterGarage,
   enterLabels,
   fitName,
   isBrowsing,
@@ -56,6 +57,42 @@ describe('둘러보기와 결정', () => {
   });
 });
 
+describe('enterGarage — 차고에 들어오면 보고 있는 차', () => {
+  it('지금 타는 차. 방의 등급 제한에 걸리지 않으면 방에서도 그렇다', () => {
+    expect(enterGarage(P911, CARS)).toEqual({ owned: P911, viewing: P911 });
+    expect(enterGarage(P911, CARS, 'A')).toEqual({ owned: P911, viewing: P911 });
+  });
+
+  it('제한에 걸리는 차를 타고 왔으면 고를 수 있는 가장 높은 등급의 차(Enter 한 번이면 바뀐다)', () => {
+    for (const cap of ['A', 'B'] as const) {
+      const flow = enterGarage(CHIRON, CARS, cap);
+      expect(flow.owned).toBe(CHIRON);
+      expect(CARS[flow.viewing]!.carClass).toBe(cap);
+      // 그 등급에서 맨 뒤(S 바로 앞) — 옆으로 옮기면 왜 못 고르는지가 보인다
+      expect(CARS[flow.viewing + 1]!.carClass).not.toBe(cap);
+    }
+  });
+});
+
+describe('방의 차고', () => {
+  it('타는 차의 Enter는 「대기실로」', () => {
+    expect(carStatus({ owned: P911, viewing: P911 }, CARS, 'room').action).toBe('대기실로');
+    expect(carStatus({ owned: P911, viewing: RX7 }, CARS, 'room').action).toBe('이 차로 바꾸기');
+  });
+
+  it('고를 수 없는 차를 보는 동안에는 까닭 한 줄이 서고 Enter가 할 일이 없다. 타던 차여도 그렇다', () => {
+    const viewed = carStatus({ owned: P911, viewing: CHIRON }, CARS, 'room', 'A');
+    expect(viewed).toEqual({ browsing: true, state: '이 방에서는 A 등급 이하 차만 고를 수 있습니다.', action: null, compare: '지금 타는 911 GT3 RS 대비' });
+    expect(enterLabels(viewed, null)).toEqual({ button: '', bar: null });
+    expect(enterLabels(viewed, 'car').bar).toBe('이 차 보기');
+    expect(carStatus({ owned: P911, viewing: P911 }, CARS, 'room', 'B')).toEqual({ browsing: false, state: '이 방에서는 B 등급 차만 고를 수 있습니다.', action: null, compare: '' });
+  });
+
+  it('고를 수 있는 차는 제한이 있어도 똑같다', () => {
+    for (const viewing of [P911, RX7]) expect(carStatus({ owned: P911, viewing }, CARS, 'room', 'A')).toEqual(carStatus({ owned: P911, viewing }, CARS, 'room'));
+  });
+});
+
 describe('carStatus — 화면과 조작 안내 줄에 찍는 말', () => {
   it('지금 타는 차: 상태와 Enter가 하는 일(다음 화면)', () => {
     expect(carStatus({ owned: P911, viewing: P911 }, CARS)).toEqual({ browsing: false, state: '지금 타는 차', action: '레이스 설정', compare: '' });
@@ -100,6 +137,8 @@ describe('carLabel — 띠의 차 이름표를 읽어 주는 이름', () => {
     expect(carLabel(CARS[P911]!, false)).toBe('Porsche 911 GT3 RS, A 등급');
     expect(carLabel(CARS[P911]!, true)).toBe('Porsche 911 GT3 RS, A 등급, 지금 타는 차');
     expect(carLabel(CARS[RX7]!, false)).toBe('Mazda RX-7 Spirit R, B 등급');
+    expect(carLabel(CARS[P911]!, true, 'B')).toBe('Porsche 911 GT3 RS, A 등급, 지금 타는 차, 고를 수 없음');
+    expect(carLabel(CARS[P911]!, false, 'A')).toBe('Porsche 911 GT3 RS, A 등급');
   });
 });
 

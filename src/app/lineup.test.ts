@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../data/cars';
 import { TEAMS } from '../render/track/scenery/venueSigns';
-import { LINEUP, colorDistance, rivalLineup, rivalSpecs } from './lineup';
+import { LINEUP, colorDistance, lineupFrom, rivalLineup, rivalSpecs } from './lineup';
 
 const SEEDS = [7, 1, 2, 42, 2026, 99991];
 const car = (id: string) => CARS.find((c) => c.id === id)!;
@@ -90,5 +90,14 @@ describe('상대 드라이버 배정', () => {
     const lineup = rivalLineup(P911, 14, 7);
     expect(lineup).toHaveLength(14);
     for (const e of lineup) expect(e.driver).toBeDefined();
+  });
+
+  it('차종 목록을 직접 주면 그 안에서만 뽑고, 앞 자리는 대수와 상관없이 같다(친구 방의 AI)', () => {
+    const pool = CARS.filter((c) => c.carClass === 'S');
+    for (const seed of SEEDS) {
+      const full = lineupFrom(pool, 7, seed);
+      for (const e of full) expect(pool).toContain(e.spec);
+      for (let n = 0; n < 7; n++) expect(lineupFrom(pool, n, seed), `시드 ${seed} ${n}대`).toEqual(full.slice(0, n));
+    }
   });
 });

@@ -1,0 +1,17 @@
+/*
+ * 친구 방의 「레이스 설정」 시안 전용(배포 안 함). 모양은 기존 레이스 설정(src/ui/menu/screens/setup.css) 그대로이고, 여기는 방에서 다른 두 줄뿐이다.
+ * 확정하면 setup.css로 옮긴다.
+ */
+#lab-plate {
+  object-position: 100% 50%;
+}
+
+/* 랩 1~5: 다섯 칸이 위아래 줄의 네 칸과 같은 폭을 나눠 쓴다(양 끝이 맞는다). */
+.mn-setup .mn-setup__laps5 {
+  grid-auto-columns: calc((4 * var(--cell-w) - var(--cell-gap)) / 5);
+}
+
+/* 차 등급: 글자 칸이라 시간대 · 날씨와 같은 글자 크기(「제한 없음」이 칸 안에 여유 있게 든다). */
+.mn-setup__class .k-seg__opt {
+  font-size: var(--fs-16);
+}

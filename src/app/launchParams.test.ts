@@ -36,6 +36,13 @@ describe('parseLaunchParams', () => {
     expect(p.seed).toBeUndefined();
   });
 
+  it('초대 주소의 방 코드(room): 가운데를 띄웠거나 메신저가 뒤에 글을 붙였어도 읽는다', () => {
+    const room = (q: string): string | undefined => parseLaunchParams(q).room;
+    for (const v of ['482913', '482%20913', '482+913', '482-913&quality=low', '482913로 들어와', '482913.', '482913)', '482913%E2%80%8B']) expect(room(`?room=${v}`), v).toBe('482913');
+    expect(room('?room=004201')).toBe('004201');
+    for (const q of ['', '?room=', '?room', '?room=48291', '?room=4829131']) expect(room(q), q).toBeUndefined();
+  });
+
   it('defaults to a plain launch', () => {
     const p = parseLaunchParams('');
     expect(p.debug).toBe(false);

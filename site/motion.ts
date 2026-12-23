@@ -285,7 +285,8 @@ function headings(): () => void {
 
 /** Lenis(Horeca 방식): gsap.ticker가 돌리고, 스크롤마다 ScrollTrigger를 갱신한다. 꺼질 때 원래대로 돌린다. */
 function smoothScroll(): () => void {
-  const instance = new Lenis({ lerp: 0.1, smoothWheel: true, anchors: true });
+  // 창(<dialog>) 위의 휠은 브라우저에 맡긴다: Lenis가 가져가면 창 안의 긴 글이 내려가지 않는다
+  const instance = new Lenis({ lerp: 0.1, smoothWheel: true, anchors: true, prevent: (n) => n.tagName === 'DIALOG' });
   instance.on('scroll', ScrollTrigger.update);
   const tick = (time: number): void => instance.raf(time * 1000);
   gsap.ticker.add(tick);

@@ -10,7 +10,7 @@ describe('newsDate', () => {
 });
 
 describe('NEWS', () => {
-  // 첫 화면에는 맨 위 NEWS_MAX줄만 보이고 나머지는 「업데이트 기록」 창에 있다(renderNews · renderLog).
+  // 첫 화면에는 탭마다 맨 위 NEWS_MAX줄만 보이고 나머지는 「지난 소식 모두 보기」로 여는 소식 창에 있다(renderNews · renderLog).
   it('최신순이고, 항목마다 커밋이 있고, 탭 분류 안에 있다', () => {
     const dates = NEWS.map((n) => n.date);
     expect([...dates].sort().reverse()).toEqual(dates);
@@ -49,6 +49,24 @@ describe('renderNews N 표시', () => {
   });
 });
 
+describe('소식이 많을 때', () => {
+  const row = (tag: '공지' | '업데이트', n: number) => ({ date: '2026-12-01', tag, title: `${tag} ${n}`, source: 'abc1234' });
+  // 최신부터 업데이트 일곱, 그 뒤로 공지 일곱
+  const many = [...Array.from({ length: 7 }, (_, i) => row('업데이트', i + 1)), ...Array.from({ length: 7 }, (_, i) => row('공지', i + 1))];
+  const titles = (html: string): string[] => [...html.matchAll(/news__title">([^<]+)</g)].map((m) => m[1]!);
+
+  it('탭마다 그 분류의 최근 줄이 다 차게 그린다. 「전체」에 안 드는 줄은 숨겨 둔다', () => {
+    const html = renderNews(many);
+    expect(titles(html)).toEqual(['업데이트 1', '업데이트 2', '업데이트 3', '업데이트 4', '업데이트 5', '공지 1', '공지 2', '공지 3', '공지 4', '공지 5']);
+    const hidden = [...html.matchAll(/<li class="news__row" data-tag="([^"]+)" data-older hidden>/g)].map((m) => m[1]);
+    expect(hidden).toEqual(Array(5).fill('공지'));
+  });
+  it('맨 위 줄들에 없는 분류도 지난 소식이 있으면 탭을 남긴다', () => {
+    const tab = '<button type="button" role="tab" data-tab="공지">공지</button>';
+    expect(pruneNewsTabs(tab, many)).toBe(tab);
+  });
+});
+
 describe('pruneNewsTabs', () => {
   const tabs = NEWS_TABS.map((t) => `            <button type="button" role="tab" aria-selected="false" data-tab="${t}" tabindex="-1">${t}</button>\n`).join('');
   const item = (tag: '공지' | '업데이트') => ({ date: '2026-12-01', tag, title: 't', source: 'abc1234' });
@@ -69,5 +87,11 @@ describe('renderLog', () => {
     expect(html.match(/<li>/g)).toHaveLength(NEWS.length);
     expect(html).not.toContain('href');
     expect(html).toContain('data-t="업데이트"');
+  });
+  it('해가 바뀌면 해마다 머리줄을 넣는다. 한 해뿐이면 넣지 않는다', () => {
+    const at = (date: string) => ({ date, tag: '업데이트' as const, title: date, source: 'abc1234' });
+    const html = renderLog([at('2027-01-02'), at('2026-12-31'), at('2026-12-23')]);
+    expect([...html.matchAll(/<li class="log__year">(\d+)<\/li>|<time datetime="([^"]+)"/g)].map((m) => m[1] ?? m[2])).toEqual(['2027', '2027-01-02', '2026', '2026-12-31', '2026-12-23']);
+    expect(renderLog([at('2026-12-31'), at('2026-12-23')])).not.toContain('log__year');
   });
 });

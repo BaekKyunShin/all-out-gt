@@ -105,6 +105,50 @@ export class LoadGate {
 }
 
 /**
+ * 한 번에 하나씩 받는 줄(친구 방의 차). 원본 하나를 푸는 데 화면이 0.1초쯤 멈추므로, 판이 도는 동안에는
+ * 붙잡아 둔다(hold): 받던 것은 마저 받고 다음 것은 놓아 줄 때(release) 시작한다.
+ */
+export class LoadLine {
+  /** 하나가 이만큼(ms) 걸리면 기다리지 않고 다음을 시작한다. */
+  private readonly maxMs: number;
+  private last: Promise<unknown> = Promise.resolve();
+  private held: { promise: Promise<void>; open: () => void } | undefined;
+
+  constructor(maxMs: number) {
+    this.maxMs = maxMs;
+  }
+
+  hold(): void {
+    if (this.held) return;
+    let open!: () => void;
+    const promise = new Promise<void>((done) => (open = done));
+    this.held = { promise, open };
+  }
+
+  release(): void {
+    this.held?.open();
+    this.held = undefined;
+  }
+
+  /** wanted = 차례가 왔을 때 아직 쓸 것인가. 아니면 받지 않고 거부하며 다음으로 넘어간다(기다리는 동안 차를 여러 번 바꾸면 마지막 것만 받게). */
+  run<T>(load: () => Promise<T>, wanted: () => boolean = () => true): Promise<T> {
+    const turn = this.last.then(async () => {
+      while (this.held) await this.held.promise; // 놓자마자 다시 붙잡았을 수 있다
+    });
+    const loading = turn.then(() => {
+      if (!wanted()) throw new Error('기다리는 동안 쓰지 않게 되어 받지 않았다');
+      return load();
+    });
+    const settled = loading.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.last = turn.then(() => Promise.race([settled, new Promise<void>((done) => setTimeout(done, this.maxMs))]));
+    return loading;
+  }
+}
+
+/**
  * 방금 쓰던 차 모델 몇 개를 열쇠(차·색)로 보관한다. 자리가 차면 가장 오래된 것부터 치운다.
  * 고정한 열쇠 하나는 자리 수에 들지 않고 밀려나지 않는다.
  */

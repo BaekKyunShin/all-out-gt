@@ -1,18 +1,24 @@
-import { Scene } from 'three';
+import { Object3D, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { CARS } from '../data/cars';
+import { TRACKS } from '../data/tracks';
 import type { CarTemplate } from '../render/car/modelCar';
-import type { RacingLine } from '../sim/ai/racingLine';
-import type { Track } from '../sim/track/track';
+import { rivalPace } from '../sim/ai/driver';
+import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
+import { buildTrack, type Track } from '../sim/track/track';
 import type { RivalEntry } from './lineup';
-import { Rivals, rivalPace } from './Rivals';
+import { Rivals } from './Rivals';
 
 /** 차종 원본 받기를 시험에서 끝낸다(진짜로 받지 않는다). */
 const pending: { resolve: (t: CarTemplate) => void; reject: (e: unknown) => void }[] = [];
 vi.mock('../render/car/modelCar', async (orig) => ({
   ...(await orig<typeof import('../render/car/modelCar')>()),
   loadCarTemplate: () => new Promise<CarTemplate>((resolve, reject) => pending.push({ resolve, reject })),
+  carTemplateNow: ({ id }: { id: string }) => arrived.get(id),
+  createAiCar: ({ id }: CarTemplate) => ({ root: Object.assign(new Object3D(), { name: `real:${id}` }), dispose: () => undefined }),
 }));
+/** 다른 쪽(대기실)이 이미 받은 원본. */
+const arrived = new Map<string, CarTemplate>();
 
 const entry = (i: number): RivalEntry => ({ spec: CARS[i]! }) as RivalEntry;
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -30,6 +36,37 @@ describe('Rivals.loadingTemplates — 받는 중인 차종 원본 수(메뉴 성
     pending.shift()!.reject(new Error('망 오류'));
     await done;
     expect(rivals.loadingTemplates).toBe(0);
+  });
+});
+
+describe('Rivals.spawn — 차례를 기다리는 사이 치운 차', () => {
+  it('더 쓰지 않는 차종은 받지 않는다: 초대 링크로 방에 들어온 사람이 혼자 하는 그리드까지 받지 않게', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const track = buildTrack(TRACKS[0]!.layout), rivals = new Rivals(new Scene(), track, buildRacingLine(track, RIVAL_LINE));
+    let open!: () => void;
+    rivals.loads.hold(new Promise<void>((done) => (open = done)), 60_000);
+    const slots = [0, 1].map((i) => ({ s: 20 * i, lateral: 0 }));
+    rivals.spawn([entry(0), entry(1)], slots, 1, 1);
+    rivals.spawn([entry(1)], slots, 1, 1);
+    open();
+    await flush();
+    expect(pending, '남은 차 한 대만').toHaveLength(1);
+    expect(rivals.loadingTemplates).toBe(1);
+    pending.shift()!.reject(new Error('망 오류'));
+    await flush();
+    expect([rivals.loadingTemplates, warn.mock.calls.length]).toEqual([0, 1]);
+    warn.mockRestore();
+  });
+});
+
+describe('Rivals.spawn — 다른 쪽이 이미 받은 차종', () => {
+  it('바로 실사 모델로 세우고 다시 받지 않는다: 대기실에 서 있던 AI 차가 출발하는 순간 직접 만든 차로 바뀌지 않게', () => {
+    const track = buildTrack(TRACKS[0]!.layout), rivals = new Rivals(new Scene(), track, buildRacingLine(track, RIVAL_LINE));
+    const { id } = CARS[3]!;
+    arrived.set(id, { id } as CarTemplate);
+    rivals.spawn([entry(3)], [{ s: 20, lateral: 0 }], 1, 1);
+    expect(rivals.list[0]!.view.model.root.name).toBe(`real:${id}`);
+    expect([rivals.loadingTemplates, pending.length]).toEqual([0, 0]);
   });
 });
 

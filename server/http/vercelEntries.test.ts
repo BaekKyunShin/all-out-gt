@@ -14,7 +14,7 @@ const deps = vi.hoisted(() => ({ deploymentDeps: vi.fn(() => undefined as unknow
 vi.mock('./handlers', () => ({ handle }));
 vi.mock('./env', () => deps);
 
-const ROUTES: readonly Route[] = ['signup', 'login', 'logout', 'me', 'nickname', 'records', 'race', 'board'];
+const ROUTES: readonly Route[] = ['signup', 'login', 'logout', 'me', 'nickname', 'records', 'race', 'board', 'room'];
 const API = resolve(dirname(fileURLToPath(import.meta.url)), '../../api');
 
 afterEach(() => {

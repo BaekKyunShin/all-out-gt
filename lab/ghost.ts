@@ -11,11 +11,13 @@ import { CAR_MODEL_FITS } from '../src/render/car/carModels';
 import { GhostCar } from '../src/render/car/ghostCar';
 import { loadModelCar } from '../src/render/car/modelCar';
 import { Environment } from '../src/render/env/environment';
+import { GhostFleet, type FleetSample, type FleetShow } from './ghostFleet';
 
 /**
  * 반투명한 차(기록 도전) 실험실: 보통 차(왼쪽)와 반투명한 차(오른쪽)를 나란히 놓고 본다(실제 렌더 파이프라인).
  * URL: ?car=<id>&tod=day|sunset|night&weather=clear|rain|fog|snow&view=3q|front|side|rear|chase|far|behind|near&brake&lights
- *      &paint=ffffff(보통 차 색, 기본 2366c4 파랑)
+ *      &paint=ffffff(보통 차 색, 기본 2366c4 파랑) &quality=low
+ *      &n=7(친구 방 실험: 서로 다른 차 n대를 더 세운다, &layout=pack|grid) — 비용은 __ghost.measure([{ kind: 'ghost', count: 7 }, …])
  * 키: [ ] 차 변경, 1 낮 2 노을 3 밤, B 브레이크, L 전조등.
  * 스크린샷 스크립트는 window.__ghost로 조작한다(set({ view, tod, weather, brake, lights }), 자유 시점 look({ cam, target, ghostZ }),
  * 유니폼 시안은 __ghost.ghost) — 모델이 다 오면 documentElement.dataset.ready = '1'.
@@ -50,12 +52,20 @@ const paint = parseInt(params.get('paint') ?? '2366c4', 16);
 let solid: CarModel | undefined;
 const ghost = new GhostCar(scene);
 const pose = createGhostPose();
+const fleetSize = Math.min(12, Math.max(0, Number(params.get('n')) || 0));
+const fleet = new GhostFleet();
+fleet.layout = params.get('layout') === 'grid' ? 'grid' : 'pack';
 let loading: Promise<void> = Promise.resolve();
+const fleetLoad = fleet.load(scene, fleetSize).then(() => {
+  fleet.show = { kind: 'ghost', count: fleetSize };
+  applyConditions();
+});
 
 function applyConditions(): void {
   const c = resolveConditions(tod, weather);
   env.apply(c, pipeline);
   ghost.apply(c);
+  fleet.apply(c);
 }
 
 function setCar(i: number): Promise<void> {
@@ -75,7 +85,7 @@ function setCar(i: number): Promise<void> {
         scene.add(m.root);
       })
     : Promise.resolve();
-  loading = Promise.all([solidLoad, ghost.show(car, false)]).then(() => {
+  loading = Promise.all([solidLoad, ghost.show(car, false), fleetLoad]).then(() => {
     document.documentElement.dataset.ready = '1';
   });
   return loading;
@@ -153,6 +163,17 @@ let freeGhostZ: number | undefined;
     if (o.car && o.car !== CARS[index]!.id) await setCar(CARS.findIndex((c) => c.id === o.car));
     await loading;
   },
+  fleet,
+  /** 무리를 번갈아 보이며 프레임 비용을 잰다(직렬 — ghostFleet.ts). 재는 동안 화면 고리는 쉰다. */
+  async measure(shows: FleetShow[], rounds?: number): Promise<FleetSample[]> {
+    await loading;
+    const before = fleet.show;
+    renderer.setAnimationLoop(null);
+    const out = await fleet.measure(renderer, () => draw(1 / 60), shows, rounds);
+    fleet.show = before;
+    renderer.setAnimationLoop(loop);
+    return out;
+  },
 };
 
 void setCar(index);
@@ -162,18 +183,23 @@ setView(view);
 const timer = new Timer();
 timer.connect(document);
 const focus = new Vector3();
-renderer.setAnimationLoop((t) => {
-  timer.update(t);
-  const dt = Math.min(timer.getDelta(), 0.1);
+function draw(dt: number): void {
   controls.update(dt);
   solid?.setLights({ headlights: lights ? 1 : 0, brake: brake ? 1 : 0, reverse: 0, drl: 1 });
   pose.x = -SIDE;
   pose.z = freeGhostZ ?? VIEWS[view]!.ghostZ;
   pose.brake = brake;
   ghost.headlights = lights ? 1 : 0;
-  ghost.update(pose, camera.position, dt);
+  // 무리를 볼 때는 나란히 세운 한 대를 숨긴다(내 차와 무리만).
+  ghost.update(pose, camera.position, dt, fleetSize > 0 ? 0 : 1);
+  fleet.update(camera.position, dt);
   env.update(dt, focus, camera);
   pipeline.render(dt);
+}
+function loop(t: number): void {
+  timer.update(t);
+  draw(Math.min(timer.getDelta(), 0.1));
   const c = CARS[index]!;
   info.textContent = `${c.brand} ${c.model}  [${tod}/${weather}] ${view}${brake ? ' brake' : ''}${lights ? ' lights' : ''}  draw ${renderer.info.render.calls}`;
-});
+}
+renderer.setAnimationLoop(loop);

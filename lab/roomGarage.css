@@ -1,0 +1,32 @@
+/*
+ * 등급이 정해진 방의 차고 시안 전용(배포 안 함). 화면은 게임의 차고 그대로이고, 여기는 고를 수 없는 등급의 모습뿐이다.
+ * 확정하면 src/ui/menu/screens/garage.css로 옮긴다.
+ */
+#lab-plate {
+  object-position: 100% 50%;
+}
+
+/* 고를 수 없는 등급: 자리는 그대로 두고 차 그림 · 이름을 더 가라앉힌다. 등급 이름표의 「등급」 자리에 「고를 수 없음」. */
+.mn-strip__group.is-off .mn-strip__img {
+  opacity: 0.2;
+  filter: grayscale(1);
+}
+.mn-strip__group.is-off .mn-strip__car:not(.is-focus) {
+  color: rgba(var(--paper-rgb), 0.5);
+}
+.mn-strip__group.is-off .mn-strip__car.is-selected .mn-strip__img {
+  opacity: 0.5;
+}
+/* 색상 견본은 마우스로도 누르지 못한다. */
+.is-off-car .mn-garage__swatches {
+  pointer-events: none;
+}
+/* 그 차를 둘러보는 중: 상태 글자와 「이 차로 바꾸기」 자리에 까닭 한 줄. */
+.is-off-car .mn-garage__action.k-btn,
+.is-off-car .mn-garage__state::before {
+  display: none;
+}
+.is-off-car .mn-garage__state {
+  font-weight: 600;
+  color: var(--paper);
+}

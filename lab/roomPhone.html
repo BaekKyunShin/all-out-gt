@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko" data-font="g">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Room Phone Lab</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../site/site.css" />
+  </head>
+  <body>
+    <!--
+      초대 링크를 휴대폰에서 연 화면(설계 2-1 · 2-6, 계획 5.1). 랜딩의 실제 틀(site/index.html) · 모양(site/site.css) · 동작(site/invite.ts)을 그대로 쓰고 서버 답만 짓는다.
+      주소: /lab/roomPhone.html(기본) · ?state=copied(복사한 뒤) · failed(복사 실패) · long(12자 닉네임) · noname(이름을 받지 못함) · ended(닫힌 방)
+    -->
+    <script type="module">
+      import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+      import { mountInvite } from '../site/invite';
+      import landing from '../site/index.html?raw';
+
+      const state = new URLSearchParams(location.search).get('state');
+      const answer = {
+        ended: { ok: true, value: {} },
+        noname: { ok: false, error: 'offline' },
+        long: { ok: true, value: { room: { host: '한밤중고속도로드리프트왕' } } },
+      }[state] ?? { ok: true, value: { room: { host: 'Kyun' } } };
+      document.documentElement.dataset.invite = '482913';
+      document.body.replaceChildren(new DOMParser().parseFromString(landing, 'text/html').querySelector('[data-invite-page]').content);
+      document.querySelector('.invite__code').textContent = '482 913';
+      mountInvite({ api: { room: async () => answer }, copy: async () => state !== 'failed', origin: 'https://all-out-gt.vercel.app' });
+      if (state === 'copied' || state === 'failed') document.querySelector('.invite__copy').click();
+    </script>
+  </body>
+</html>

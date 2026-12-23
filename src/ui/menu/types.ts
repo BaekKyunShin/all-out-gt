@@ -1,6 +1,7 @@
 import type { TimeOfDay, Weather } from '../../data/conditions';
 import type { AccountState } from '../../online/account';
 import type { Api, BoardCourse, RivalQuery } from '../../online/api';
+import type { RoomView } from '../../online/room/protocol';
 import type { QualityLevel } from '../../render/core/quality';
 import type { GhostStore } from '../../save/ghostStore';
 import type { RaceStore } from '../../save/raceStore';
@@ -9,6 +10,8 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import type { FocusScope } from '../kit/focus';
 import type { Prompt } from '../kit/promptBar';
 import type { AccountIntent } from '../online/accountModel';
+import type { MenuRoom } from '../online/menuRoom';
+import type { AiRacer } from '../online/roomModel';
 
 export type { AccountIntent } from '../online/accountModel';
 
@@ -25,7 +28,9 @@ export type MenuScreen =
   | 'results'
   | 'quality'
   | 'account'
-  | 'leaderboard';
+  | 'leaderboard'
+  | 'friends'
+  | 'room';
 
 /** 달리는 종류: 레이스, 또는 기록 도전(혼자 한 바퀴 — 내 최고 기록과 대결). */
 export type RaceKind = 'race' | 'challenge';
@@ -80,8 +85,10 @@ export interface MenuHandlers {
   onRecordsLoad?(fn: () => void): () => void;
   /** 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발. */
   qualityAdvice?(): QualityAdvice | undefined;
-  /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). */
-  applyQuality?(level: QualityLevel, kind: RaceKind): void;
+  /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). 친구 방에서 물은 것이면 room: 출발하지 않고 그 방으로 돌아온다. */
+  applyQuality?(level: QualityLevel, kind: RaceKind | 'room'): void;
+  /** 페이지를 다시 연다(게임이 새 버전으로 바뀌어 친구 방에서 나왔을 때의 「새로 고침」). 돌아갈 방이 있으면 다시 열린 뒤 그 방으로 간다. */
+  reload?(): void;
   /** 이 브라우저가 전체 화면을 지원하는가(아니면 조작 안내 줄의 F를 숨긴다). */
   canFullscreen?(): boolean;
   /** 전체 화면 켜고 끄기(F 키와 같은 일). */
@@ -171,6 +178,10 @@ export interface MenuOnline {
     view(): RivalView | undefined;
     subscribe(fn: () => void): () => void;
   };
+  /** 친구 방 연결(화면이 바뀌어도 이어져 있다). 없으면(시험) 방으로 가는 길이 없다: 메인에 「친구와 레이스」가 없다. */
+  readonly room?: MenuRoom;
+  /** 방의 AI들을 뽑는다(room.ai의 차례대로, App: lobbyAi). 방은 번호만 알고, 드라이버와 차는 저마다의 PC가 똑같이 뽑는다. room이 있으면 있다. */
+  readonly roomAi?: (room: RoomView) => readonly AiRacer[];
 }
 
 /** 진행 중인 레이스 요약. */
@@ -208,7 +219,7 @@ export interface MenuContext {
    * 계정 화면을 연다(go와 같이 이력에 남아 닫으면 온 화면으로 — 결과 화면에서 열어도 게임을 메뉴로 돌리지 않는다).
    * login = 로그인(이 기기에서 로그인한 적이 없으면 계정 만들기 탭), delete = 계정 지우기(로그인했을 때만).
    * 온라인 기록판이 없으면(on.online 없음) 또는 로그인 전의 delete면 아무 일도 하지 않는다.
-   * 로그인 문(손님이 기록 도전·기록·랭킹을 열려 함)은 메뉴가 스스로 연다 — then이 있는 의도.
+   * 로그인 문(손님이 기록 도전·기록·랭킹·친구 방을 열려 함)은 메뉴가 스스로 연다 — then이 있는 의도.
    */
   openAccount(intent: AccountIntent): void;
   /** 계정 화면이 열린 까닭(마지막 openAccount · 로그인 문). 계정 화면만 읽는다. */
@@ -249,9 +260,10 @@ export interface MenuContext {
   startChallenge(): void;
   /**
    * 지금 준비 중인 종류: 마지막으로 연 설정 화면이 레이스 설정이면 'race', 기록 도전이면 'challenge'(메인·타이틀에 닿으면 'race').
-   * 차고의 Enter(타는 차)가 그 설정 화면으로 돌아가고, 품질 안내가 그 종류로 출발한다.
+   * 차고의 Enter(타는 차)가 그 설정 화면으로 돌아가고, 품질 안내가 그 종류로 출발한다. 친구 방에 있으면 'room' — 차고도 레이스 설정도 그 방의 것이고
+   * 대기실로 돌아간다.
    */
-  readonly preparing: RaceKind;
+  readonly preparing: RaceKind | 'room';
   /** 다시 시작(결과·일시정지). */
   restart(): void;
   /** 메뉴(메인 화면)로. */

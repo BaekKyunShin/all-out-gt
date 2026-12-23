@@ -92,8 +92,8 @@ export class Results {
     const head = h('div', 'hud-results__head', this.root);
     if (pos !== undefined) {
       const place = h('div', 'hud-results__place hud-wide', head);
-      h('span', 'hud-results__p', place, 'P');
       place.append(String(pos));
+      h('span', 'hud-results__unit', place, '위');
       if (info.total) h('span', 'hud-results__of hud-num', place, `/${info.total}`);
     }
     const titles = h('div', 'hud-results__titles', head);

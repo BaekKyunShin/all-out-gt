@@ -1,0 +1,132 @@
+/*
+ * 「친구와 레이스」 들어가기 · 끝난 까닭(확정 시안 lab/roomEntry.css). 자리는 대기실과 같은 선이다: 제목 → 176u부터 할 일.
+ * 「만들기」는 대기실의 「초대 링크 복사」와 같은 자리 · 크기라, 방을 만들면 글자만 바뀐 것처럼 이어진다.
+ */
+.mn[data-screen='friends'] {
+  --col-w: max(440px, min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
+  --scrim-k: 1;
+}
+.mn-friends {
+  position: absolute;
+  left: var(--safe-x);
+  top: calc(176 * var(--u));
+  width: var(--col-w);
+}
+.mn-friends__go {
+  width: max(176px, calc(240 * var(--u)));
+}
+
+/* ── 두 구역: 「제목 → 한 줄 → 할 것」, 사이에 선 하나 ── */
+.mn-friends__part + .mn-friends__part {
+  margin-top: var(--s-48);
+  padding-top: var(--s-48);
+  border-top: 1px solid var(--hair);
+}
+/* 대기실의 자리 줄(54u) + 사이(24u)와 같은 높이: 버튼이 어느 창에서나 대기실의 버튼 자리에 온다. */
+.mn-friends__head {
+  height: calc(78 * var(--u));
+}
+.mn-friends__t {
+  margin: 0;
+  font-size: var(--fs-28);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.mn-friends__d {
+  margin: var(--s-4) 0 0;
+  font-size: var(--fs-16);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--mute);
+}
+
+/* ── 초대 코드: 밑줄 여섯 칸(세 자리씩). 바탕과 테두리는 계정 카드의 입력칸(.ol-input)과 같아 글을 쓰는 칸으로 읽힌다 ── */
+.mn-friends__code {
+  display: flex;
+  align-items: flex-end;
+  padding: var(--s-8) calc(20 * var(--u)) calc(14 * var(--u));
+  border-radius: var(--r-plate);
+  background: rgba(var(--paper-rgb), 0.05);
+  box-shadow: inset 0 0 0 1px var(--faint);
+  overflow: hidden;
+}
+.mn-friends__code.is-focus {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.mn-friends__cells {
+  display: flex;
+  gap: var(--s-8);
+}
+.mn-friends__cell {
+  display: grid;
+  place-items: center;
+  width: calc(36 * var(--u));
+  height: var(--s-48);
+  border-bottom: max(2px, calc(2 * var(--u))) solid rgba(var(--paper-rgb), 0.34);
+  font-size: var(--fs-40);
+  line-height: 1;
+}
+.mn-friends__cell:nth-child(4) {
+  margin-left: var(--s-16);
+}
+/* 다음 숫자가 들어갈 칸은 포커스했을 때만 밝힌다: 늘 밝으면 「지금 여기도 채우라」로 읽힌다. */
+.mn-friends__code.is-focus .mn-friends__cell {
+  border-color: rgba(var(--ink-rgb), 0.28);
+}
+.mn-friends__code.is-focus .mn-friends__cell.is-next {
+  border-color: var(--ink);
+}
+/* 확인 중: 킷 버튼의 진행 막대(.k-btn.is-busy)와 같은 막대가 칸 바닥을 오간다. */
+.mn-friends__code.is-busy::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 32%;
+  height: max(2px, calc(3 * var(--u)));
+  background: currentColor;
+  opacity: 0.7;
+  animation: k-busy 1.1s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-friends__code.is-busy::after {
+    left: 34%;
+    animation: none;
+  }
+}
+/* 코드 칸 바로 아래 한 줄(없는 방 · 덜 친 코드). */
+.mn-friends__note {
+  margin: var(--s-12) 0 0;
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--caution);
+}
+
+/* ── 끝난 까닭: 제목 → 설명 → 할 일 하나 ── */
+.mn-friends__why {
+  margin: 0;
+  font-size: var(--fs-28);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.mn-friends__more {
+  margin: var(--s-8) 0 0;
+  font-size: var(--fs-20);
+  font-weight: 500;
+  color: var(--mute);
+}
+.mn-friends__more span {
+  display: inline-block;
+}
+/* 단의 바닥 폭(440px)이 화면의 42%를 넘는 창: 두 문장을 한 줄로 이으면 가림막을 벗어나 배경의 관중 위로 나간다. */
+@media (max-width: 1219px) {
+  .mn-friends__more span {
+    display: block;
+  }
+}
+.mn-friends__more + .mn-friends__go {
+  margin-top: calc(28 * var(--u));
+}

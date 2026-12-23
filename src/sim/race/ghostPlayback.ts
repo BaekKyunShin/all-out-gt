@@ -1,5 +1,8 @@
 import { SIM_STEP } from '../step';
 import { MOTION_EVERY, type MotionFrame } from './ghostTypes';
+import { motionLerp, type GhostPose } from './motionLerp';
+
+export { createGhostPose, type GhostPose } from './motionLerp';
 
 const PERIOD_MS = MOTION_EVERY * SIM_STEP * 1000;
 /**
@@ -7,29 +10,6 @@ const PERIOD_MS = MOTION_EVERY * SIM_STEP * 1000;
  * 그대로 세우면 결승선 앞에서 멈춘 것처럼 보인다.
  */
 const EXTRAPOLATE_MS = 1000;
-const TAU = Math.PI * 2;
-
-export interface GhostPose {
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  nx: number;
-  ny: number;
-  nz: number;
-  bodyPitch: number;
-  bodyRoll: number;
-  steer: number;
-  speed: number;
-  brake: boolean;
-  reverse: boolean;
-}
-
-export function createGhostPose(): GhostPose {
-  return { x: 0, y: 0, z: 0, yaw: 0, nx: 0, ny: 1, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: 0, brake: false, reverse: false };
-}
-
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** 저장된 기록 하나의 재생: 출발 신호 뒤 시각 → 자세(반투명한 차), k번째 10m 표지 → 그 표지를 지난 시각(시간 차). */
 export class GhostPlayback {
@@ -56,21 +36,7 @@ export class GhostPlayback {
     const t = k - i;
     const a = this.frames[i]!;
     const b = this.frames[j]!;
-    out.x = lerp(a.x, b.x, t);
-    out.y = lerp(a.y, b.y, t);
-    out.z = lerp(a.z, b.z, t);
-    let dyaw = b.yaw - a.yaw;
-    dyaw -= TAU * Math.round(dyaw / TAU);
-    out.yaw = a.yaw + dyaw * t;
-    out.nx = lerp(a.nx, b.nx, t);
-    out.nz = lerp(a.nz, b.nz, t);
-    out.ny = Math.sqrt(Math.max(0, 1 - out.nx * out.nx - out.nz * out.nz));
-    out.bodyPitch = lerp(a.bodyPitch, b.bodyPitch, t);
-    out.bodyRoll = lerp(a.bodyRoll, b.bodyRoll, t);
-    out.steer = lerp(a.steer, b.steer, t);
-    out.speed = lerp(a.speed, b.speed, t);
-    out.brake = t < 0.5 ? a.brake : b.brake;
-    out.reverse = t < 0.5 ? a.reverse : b.reverse;
+    motionLerp(a, b, t, out);
     // 끝을 넘으면(위에서 마지막 프레임 그대로) 위치만 마지막 두 프레임의 속도로 잠깐 이어 간다.
     const over = Math.min(tMs - this.endMs, EXTRAPOLATE_MS) / PERIOD_MS;
     if (over > 0 && last > 0) {

@@ -26,6 +26,7 @@ import { clamp } from '../../core/math';
 import { patchMaterial } from '../core/materialPatch';
 import { ROAD_SSR_UNIFORMS, SSR_RECEIVER_GLSL, ssrAlphaGlsl, ssrRadianceGlsl } from '../core/ssrState';
 import { WET_GLSL, WET_UNIFORMS } from '../weather/wetSurface';
+import { BOXES_MAX, ROAD_STAGE_UNIFORMS } from './roadStage';
 import { MENU_BACKDROP, wallBackdropCells } from './scenery/venueLayout';
 import { HOUSE_CAP, HOUSE_SPONSOR, SIGN_FONT, SPONSORS, drawHouseLogo, tileZoom, whenSignsReady } from './signage';
 import { makeAsphaltTexture } from './textures';
@@ -121,7 +122,7 @@ function roadLightsBegin(): string {
 }
 
 /**
- * 도로 노면: 아스팔트 결 + 큰 얼룩, 레이싱 라인 고무 자국, 출발선 체크무늬·그리드 칸,
+ * 도로 노면: 아스팔트 결 + 큰 얼룩, 레이싱 라인 고무 자국, 출발선 체크무늬·그리드 칸(친구 방에서는 자리가 다르다 — roadStage.ts),
  * 마른 날 스치는 각 광택(노을 해 쪽 반사 띠), 젖음(틈부터 물이 차 어두워지고 매끈해짐·웅덩이·가장자리 배수로·빗방울 파문),
  * 눈(가장자리부터 쌓임), 밤 가로등 불빛 웅덩이(광원 대신 진행거리 기준으로 계산).
  * 젖은 날 반사(ssr.ts)가 켜지면 환경 반사는 반사 패스가 맡고, 알파에 −반사 세기(물 덮임)를 적는다.
@@ -173,6 +174,7 @@ export function createRoadMaterial(startS: number, lamps?: LampLayout, line?: Ro
       uLineOn: { value: line ? 1 : 0 },
       ...ROAD_SSR_UNIFORMS,
       ...WET_UNIFORMS,
+      ...ROAD_STAGE_UNIFORMS,
     },
     vertexHeader: 'attribute vec3 aRoad;\nvarying vec3 vRoad;\nvarying vec3 vRoadW;',
     vertexAfter: [['#include <begin_vertex>', 'vRoad = aRoad; vRoadW = (modelMatrix * vec4(position, 1.0)).xyz;']],
@@ -190,6 +192,8 @@ uniform float uLampH;
 uniform vec3 uLampColor;
 uniform sampler2D uLampPos;
 uniform float uLampI;
+uniform float uLampStreak;
+uniform vec3 uGridBox[${BOXES_MAX}];
 uniform sampler2D uLine;
 uniform float uLineLen;
 uniform float uLineOn;
@@ -259,9 +263,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.6, 0.58), rPaint);
 float ds0 = rs - uStartS;
 float chk = mod(floor(rl / 0.55) + floor(ds0 / 0.55), 2.0);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03 + chk * 0.8), step(abs(ds0), 1.1) * step(abs(rl), rhw - 0.25));
-for (int k = 0; k < 10; k++) {
-  float sk = uStartS - 9.0 - float(k) * 8.0;
-  float lk = (mod(float(k), 2.0) < 0.5 ? 1.0 : -1.0) * rhw * 0.42;
+for (int k = 0; k < ${BOXES_MAX}; k++) {
+  float sk = uStartS - uGridBox[k].x;
+  float lk = uGridBox[k].y + uGridBox[k].z * rhw;
   float bar = step(abs(rs - sk), 0.09) * step(abs(rl - lk), 1.25);
   float legs = step(rs, sk) * step(sk - 1.6, rs) * step(abs(abs(rl - lk) - 1.2), 0.07);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78), max(bar, legs));
@@ -329,6 +333,7 @@ if (rLampSpecOn > 0.5) {
   float rK0 = floor((rs - uLampOffset) / uLampSpacing);
   float rA = max(material.roughness * material.roughness, mix(0.004, 0.025, uWetness));
   float rStretch = mix(1.2, 3.6, uWetness);
+  float rCalm = mix(1.0, uLampStreak, uWetness); // 마른 노면의 은은한 광택은 그대로 둔다
   for (int j = -1; j <= 3; j++) {
     int k = int(rK0) + j;
     if (k < 0 || float(k) >= uLampCount) continue;
@@ -338,7 +343,7 @@ if (rLampSpecOn > 0.5) {
     float d2 = dot(toL, toL);
     vec3 L = normalize((viewMatrix * vec4(toL, 0.0)).xyz);
     float fade = 1.0 - smoothstep(9000.0, 16000.0, d2);
-    reflectedLight.directSpecular += uLampColor * (uLampI * uStreetLights * fade / max(d2, 4.0) * streakGGX(normal, geometryViewDir, L, rA, rStretch));
+    reflectedLight.directSpecular += uLampColor * (uLampI * rCalm * uStreetLights * fade / max(d2, 4.0) * streakGGX(normal, geometryViewDir, L, rA, rStretch));
   }
 }
 `,

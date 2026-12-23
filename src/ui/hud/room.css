@@ -1,0 +1,332 @@
+/*
+ * 친구 방의 주행 화면(RoomLayer): 레이스 HUD에서 달라지는 것만.
+ * 고른 차 색은 띠 · 꼬리 · 점에만 쓴다. 글자는 언제나 흰색이다(색만으로 사람을 가르지 않는다).
+ */
+
+/* ── 순위표 ── */
+
+/* 띠를 조금 굵게: 차 · 이름표 · 미니맵과 이어 주는 색이다. */
+.hud.is-room .hud-stand__team {
+  width: max(3px, calc(4 * var(--u)));
+  height: 62%;
+}
+
+.hud-stand__row.is-away {
+  color: rgba(var(--paper-rgb), 0.5);
+}
+
+.hud-stand__row.is-away .hud-stand__pos {
+  color: var(--faint);
+}
+
+.hud-stand__row.is-away .hud-stand__team {
+  opacity: 0.35;
+}
+
+/* 내 인터넷이 끊긴 동안: 친구 줄과 순위는 마지막으로 안 것이다. */
+.hud.is-offline .hud-stand__row:not(.is-player),
+.hud.is-offline .hud-pos > :is(.hud-pos__value, .hud-pos__unit, .hud-pos__total) {
+  opacity: 0.55;
+}
+
+/* ── 이름표: 기록 도전 이름표(.hud-ghost)와 같은 딱지에 왼쪽 색 띠, 꼬리도 그 색 ── */
+.hud-tags {
+  position: absolute;
+  inset: 0;
+}
+
+.hud-tags__ruler {
+  position: absolute;
+  width: calc(100 * var(--u));
+}
+
+/* 떼어 둔 이름표도 크기는 재어 둔다(display로 숨기지 않는다). */
+.hud-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+
+.hud-tag.is-on {
+  visibility: visible;
+  will-change: transform;
+}
+
+.hud-tag__plate {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: max(22px, calc(28 * var(--u)));
+  padding: 0 calc(11 * var(--u)) 0 calc(13 * var(--u));
+  overflow: hidden;
+  border-radius: var(--r-plate);
+  background: rgba(var(--ink-rgb), 0.76);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--paper);
+  transform: translate(calc(-50% + var(--shift, 0) * 1px), calc(var(--stem, 0) * -1px));
+}
+
+.hud-tag.is-on > * {
+  animation: hud-tag-in 0.16s ease-out;
+}
+
+@keyframes hud-tag-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.hud-tag__band {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max(3px, calc(4 * var(--u)));
+  background: var(--c);
+}
+
+.hud-tag__gap {
+  font-family: var(--font-num);
+  font-size: max(14px, calc(17 * var(--u)));
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-tag:not(.is-ahead, .is-lost) .hud-tag__gap,
+.hud-tag__gap:empty {
+  display: none;
+}
+
+/* 바로 앞사람: 지금 겨루는 사람이라 한 단계 크게 */
+.hud-tag.is-ahead .hud-tag__plate {
+  height: max(25px, calc(32 * var(--u)));
+  font-size: max(14px, calc(16 * var(--u)));
+}
+
+.hud-tag.is-ahead .hud-tag__gap {
+  font-size: max(16px, calc(20 * var(--u)));
+}
+
+/* 꼬리: 100px로 그려 두고 길이만큼 줄인다(길이가 프레임마다 바뀌어도 레이아웃을 다시 하지 않는다). */
+.hud-tag__stem {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: max(1px, calc(1.5 * var(--u)));
+  height: 100px;
+  background: linear-gradient(var(--c), color-mix(in srgb, var(--c) 30%, transparent));
+  transform: translateX(-50%) scaleY(calc(var(--stem, 0) / 100));
+  transform-origin: bottom;
+}
+
+.hud-tag.is-lost .hud-tag__plate {
+  color: var(--mute);
+}
+
+.hud-tag.is-lost :is(.hud-tag__band, .hud-tag__stem) {
+  opacity: 0.4;
+}
+
+.hud-tag.is-lost .hud-tag__gap {
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+}
+
+/* ── 추월 알림: 누구를 앞질렀는지가 주인공이라 닉네임을 한 단계 키운다. 잇달으면 ×2 ── */
+.hud.is-room .hud-ot__name {
+  font-size: var(--fs-16);
+}
+
+.hud-ot__n {
+  display: inline-block;
+  margin-left: 0.3em;
+  font-weight: inherit;
+}
+
+/* ── 미니맵: 친구는 고른 색의 점, AI는 작은 검은 점 ── */
+.hud-map__marker.is-friend circle {
+  stroke: var(--ink);
+  stroke-width: 1.7;
+}
+
+.hud.is-room .hud-map__marker.is-rival circle {
+  r: 3.4px;
+}
+
+/* ── 위 가운데(신호등 자리 — 달리는 동안 비어 있다): 종료 시계 → 그 아래로 누가 들어왔는지 · 알림. 시계는 늘 한자리다 ── */
+.hud-top {
+  position: absolute;
+  top: calc(36 * var(--u));
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.hud-clock {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  height: calc(70 * var(--u));
+  padding: 0 calc(26 * var(--u));
+}
+
+.hud-clock__k {
+  font-size: max(18px, calc(24 * var(--u)));
+  color: rgba(var(--paper-rgb), 0.8);
+}
+
+.hud-clock__n {
+  font-size: calc(48 * var(--u));
+  /* 숫자의 눈높이를 한글에 맞춘다 */
+  translate: 0 calc(-1 * var(--u));
+}
+
+.hud-clock.is-late .hud-clock__n {
+  color: var(--caution);
+}
+
+.hud-clock-who {
+  display: flex;
+  align-items: center;
+  gap: calc(9 * var(--u));
+  height: max(30px, calc(40 * var(--u)));
+  padding: 0 calc(16 * var(--u));
+  font-size: var(--fs-20);
+  font-weight: 600;
+}
+
+.hud-clock-who i {
+  width: max(3px, calc(4 * var(--u)));
+  height: calc(18 * var(--u));
+  border-radius: calc(1.5 * var(--u));
+}
+
+.hud-note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  height: max(36px, calc(48 * var(--u)));
+  padding: 0 calc(20 * var(--u));
+  overflow: hidden;
+  font-size: var(--fs-20);
+}
+
+.hud-note b {
+  font-weight: 600;
+}
+
+.hud-note span {
+  font-size: var(--fs-16);
+  color: var(--mute);
+}
+
+/* 끊김: 주의의 노랑은 띠에만 */
+.hud-note.is-offline::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(4 * var(--u));
+  background: var(--caution);
+}
+
+/* 포기 확인: 되묻는 시간만큼 줄어드는 가는 줄 */
+.hud-note__left {
+  position: absolute;
+  inset: auto 0 0;
+  height: max(2px, calc(3 * var(--u)));
+  background: var(--paper);
+  transform-origin: 0 50%;
+}
+
+/* ── 결과표(RoomResults): 지금 결과표(.hud-results)의 칸 그대로. 줄의 상태와 맨 아래 한 줄만 더한다 ── */
+.hud-results.is-room {
+  min-width: calc(800 * var(--u));
+}
+
+/* 큰 순위가 없는 동안에도 머리 높이가 같다(표가 위아래로 움직이지 않게). */
+.hud-results.is-room .hud-results__head {
+  box-sizing: border-box;
+  height: calc(112 * var(--u));
+}
+
+.hud-results.is-room .hud-results__row {
+  position: relative;
+}
+
+.hud-results.is-room .hud-results__team {
+  width: max(3px, calc(4 * var(--u)));
+}
+
+/* 기록 자리의 말(남은 거리 · 끊김 · 완주 못 함)은 숫자보다 한 단계 작게 */
+.hud-results__time.is-word {
+  font-family: var(--font-ui);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.hud-results__row.is-running,
+.hud-results__row.is-out:not(.is-player) {
+  color: var(--mute);
+}
+
+.hud-results__row.is-player .hud-results__time.is-word {
+  color: var(--ink);
+}
+
+.hud-results__row.is-running:not(.is-ai) .hud-results__time.is-word {
+  color: var(--paper);
+}
+
+/* AI: 띠 → 칩 → 이름. 칩이 사람 닉네임의 왼쪽 선에 서고 이름은 그만큼 들어간다. */
+.hud-results__row.is-ai .hud-results__driver {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8 * var(--u));
+}
+
+.hud-results__row.is-ai :is(.hud-results__car, .hud-results__time, .hud-results__driver) {
+  font-weight: 500;
+  color: rgba(var(--paper-rgb), 0.5);
+}
+
+.hud-results__row.is-ai .hud-results__team {
+  opacity: 0.45;
+}
+
+.hud-results__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--key-h);
+  margin-top: calc(14 * var(--u));
+  padding: calc(16 * var(--u)) calc(12 * var(--u)) 0;
+  border-top: 1px solid var(--hair);
+  font-size: var(--fs-16);
+}
+
+.hud-results__foot b {
+  font-size: max(16px, calc(22 * var(--u)));
+  font-weight: 600;
+}
+
+.hud-results__foot .is-late b {
+  color: var(--caution);
+}
+
+.hud-results__go {
+  margin-left: auto; /* 왼쪽이 비어도 제자리(오른쪽 끝) */
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+}
