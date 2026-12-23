@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { carve, type RoadPoint } from './carve';
+import { makeRaster, sample, type Raster } from './raster';
+
+const road = (f: (s: number) => [x: number, y: number, z: number], n: number, bank = 0): RoadPoint[] =>
+  Array.from({ length: n }, (_, s) => {
+    const [x, y, z] = f(s);
+    // 남(+z)으로 달린다 → 왼쪽은 동(+x).
+    return { x, y, z, lx: 1, lz: 0, slope: bank, left: 12, right: 12 };
+  });
+const field = (f: (x: number, z: number) => number, w = 401): Raster => {
+  const r = makeRaster(w, 201, 1, -200, 0);
+  for (let j = 0; j < r.h; j++) for (let i = 0; i < w; i++) r.data[j * w + i] = f(i - 200, j);
+  return r;
+};
+const straight = road((s) => [0, 10, s], 201);
+
+describe('carve(도로에 맞춰 땅을 깎고 돋우기)', () => {
+  it('벽 안에서는 땅이 노면보다 늘 0.12m 넘게 낮고, 기울인 노면도 따라간다', () => {
+    const { height } = carve(field(() => 40), straight);
+    for (let x = -12; x <= 12; x += 2) expect(sample(height, x, 100)).toBeLessThanOrEqual(10 - 0.119);
+    const banked = carve(field(() => 40), road((s) => [0, 10, s], 201, 0.05)).height;
+    expect(sample(banked, 8, 100)).toBeCloseTo(10 + 8 * 0.05 - 0.12, 2);
+    expect(sample(banked, -8, 100)).toBeCloseTo(10 - 8 * 0.05 - 0.12, 2);
+  });
+
+  it('높은 땅은 벽에서 5m까지 완만하게(0.55), 그 뒤 가파르게(1.7) 깎는다', () => {
+    const { height, cut } = carve(field(() => 60), straight);
+    const at = (d: number): number => sample(height, 12.6 + d, 100) - (10 - 0.12);
+    expect(at(4)).toBeCloseTo(2.2, 1);
+    expect(at(15)).toBeCloseTo(2.75 + 10 * 1.7, 0);
+    expect(sample(cut, 20, 100)).toBeGreaterThan(10);
+  });
+
+  it('낮은 땅은 0.6 비탈로 돋운다', () => {
+    const { height, cut } = carve(field(() => -30), straight);
+    expect(sample(height, 12.6 + 20, 100)).toBeCloseTo(10 - 0.12 - 12, 1);
+    expect(sample(cut, 20, 100)).toBeLessThan(-10);
+  });
+
+  it('벽에서 60m 밖은 원래 높이 그대로다', () => {
+    const src = field((x, z) => 300 + 0.3 * x + Math.sin(z));
+    const { height } = carve(src, straight);
+    for (const x of [-120, 90, 150]) expect(sample(height, x, 77)).toBe(sample(src, x, 77));
+  });
+
+  it('높이가 크게 다른 두 구간이 가까우면 두 벽 밑은 지키면서 그 사이를 매끄럽게 잇는다', () => {
+    const upper = straight.map((p) => ({ ...p, x: 40, y: 34 }));
+    const { height } = carve(field(() => 20), [...straight, ...upper]);
+    expect(sample(height, 11, 100)).toBeLessThan(10);
+    expect(sample(height, 29, 100)).toBeCloseTo(34 - 0.12, 1);
+    for (let x = 12; x < 28; x++) {
+      const d = sample(height, x + 1, 100) - sample(height, x, 100);
+      expect(d).toBeGreaterThan(-0.01);
+      expect(d).toBeLessThan(5);
+    }
+  });
+});

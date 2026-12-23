@@ -1,0 +1,147 @@
+// 코스와 땅: 도로에 맞춰 깎은 가까운 땅(1m) · 코스에서 보이는 곳.
+//   heights — 산 전체 높이 2m(h2)·4m(h4)
+//   carve — 코스 둘레 2,048m 네모의 높이 1m(near1)·깎은 깊이(cut1)·벽까지 거리(away1), 그리고 깎은 땅을 끼운 4m 전체(g4)
+//   view  — 코스와 시네마틱 자리에서 본 화면 한 픽셀의 크기(need4)·화면 몫(share4) → 자세한 원본을 받을 칸(view.json)
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runnerImport } from 'vite';
+import { carve as carveRoad } from '../../../src/render/track/scenery/alpine/bake/carve.ts';
+import { halve, sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { viewshed } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
+import { files, YEARS } from './fetch.mjs';
+import { FAR, NEAR, PIXEL } from './plan.mjs';
+import { loadRaster, mosaicHeight, readTile, saveRaster, sharedRaster, WORK } from './store.mjs';
+import { parallel } from './workers.mjs';
+
+const ME = import.meta.url;
+const ROOT = process.cwd();
+
+/** 코스(1m마다). 게임 코드의 import에는 확장자가 없어 Node가 바로 못 읽는다 → Vite로 부른다. */
+export async function course() {
+  const load = async (f) => (await runnerImport(join(ROOT, f), { root: ROOT, configFile: false, logLevel: 'error' })).module;
+  const [{ ALPINE_CIRCUIT }, { buildTrack }] = await Promise.all([load('src/data/tracks/alpine.ts'), load('src/sim/track/track.ts')]);
+  const t = buildTrack(ALPINE_CIRCUIT.layout);
+  return Array.from({ length: t.count }, (_, i) => {
+    const l = Math.hypot(t.lx[i], t.lz[i]);
+    return { x: t.px[i], y: t.py[i], z: t.pz[i], lx: t.lx[i] / l, lz: t.lz[i] / l, slope: t.ly[i] / l, left: t.wallLeft[i], right: t.wallRight[i] };
+  });
+}
+
+export async function heights() {
+  const h2 = await mosaicHeight();
+  saveRaster('h2', h2);
+  saveRaster('h4', halve(h2));
+}
+
+export async function carve() {
+  const h2 = loadRaster('h2');
+  // 1m 격자점의 높이 = 0.5m 원본의 둘레 네 칸 평균.
+  const near = sharedRaster(NEAR.cells + 1, NEAR.cells + 1, 1, NEAR.x0, NEAR.z0);
+  const tiles = new Map();
+  const tileOf = (x, z) => `${Math.floor((x + 2647211.97) / 1000)}_${Math.floor((1165171.06 - z) / 1000)}`;
+  for (let z = near.z0; z <= near.z0 + near.h; z += 100) for (let x = near.x0; x <= near.x0 + near.w; x += 100) tiles.set(tileOf(x, z), null);
+  await Promise.all([...tiles.keys()].map(async (t) => existsSync(files.h05(t)) && tiles.set(t, await readTile(files.h05(t), t))));
+  for (let j = 0; j < near.h; j++) {
+    for (let i = 0; i < near.w; i++) {
+      const x = near.x0 + i;
+      const z = near.z0 + j;
+      let v = 0;
+      for (let k = 0; k < 4; k++) {
+        const a = x + (k & 1 ? 0.25 : -0.25);
+        const b = z + (k & 2 ? 0.25 : -0.25);
+        const t = tiles.get(tileOf(a, b));
+        v += t ? t.data[Math.min(t.h - 1, Math.max(0, Math.round((b - t.z0) / t.step))) * t.w + Math.min(t.w - 1, Math.max(0, Math.round((a - t.x0) / t.step)))] - 1240 : sample(h2, a, b);
+      }
+      near.data[j * near.w + i] = v / 4;
+    }
+  }
+  const c = carveRoad(near, await course());
+  saveRaster('near1', c.height);
+  saveRaster('cut1', c.cut);
+  saveRaster('away1', c.away);
+  const h4 = loadRaster('h4');
+  for (let j = 0; j < h4.h; j++) {
+    const z = h4.z0 + j * 4;
+    if (z <= near.z0 + 2 || z >= near.z0 + near.h - 3) continue;
+    for (let i = 0; i < h4.w; i++) {
+      const x = h4.x0 + i * 4;
+      if (x > near.x0 + 2 && x < near.x0 + near.w - 3) h4.data[j * h4.w + i] = sample(c.height, x, z);
+    }
+  }
+  saveRaster('g4', h4);
+  let deep = 0;
+  let high = 0;
+  for (const v of c.cut.data) {
+    deep = Math.max(deep, v);
+    high = Math.min(high, v);
+  }
+  console.log(`깎음 최대 ${deep.toFixed(1)}m · 돋움 최대 ${(-high).toFixed(1)}m · 원본 칸 ${[...tiles.values()].filter(Boolean).length}/${tiles.size}`);
+}
+
+export function viewJob({ eyes, need, share }, { h }) {
+  const v = viewshed(h, eyes, { azimuths: 5400, near: 12, far: 13500, pixel: PIXEL });
+  need.data.set(v.need.data);
+  share.data.set(v.share.data);
+}
+
+export async function view() {
+  const h = loadRaster('g4');
+  const road = await course();
+  const eyes = [];
+  for (let k = 0; k < 96; k++) {
+    const p = road[Math.floor((k * road.length) / 96)];
+    eyes.push({ x: p.x, y: p.y + 2.2, z: p.z });
+  }
+  // 시네마틱(드론)·메뉴 카메라: 높은 자리 열둘.
+  for (let k = 0; k < 12; k++) {
+    const p = road[Math.floor((k * road.length) / 12)];
+    eyes.push({ x: p.x, y: p.y + 30, z: p.z });
+  }
+  const groups = 9;
+  const mk = () => sharedRaster(h.w, h.h, 4, h.x0, h.z0);
+  const jobs = Array.from({ length: groups }, (_, g) => ({ eyes: eyes.filter((_, k) => k % groups === g), need: mk(), share: mk() }));
+  await parallel(ME, 'viewJob', jobs, { h }, groups);
+  const [{ need, share }, ...rest] = jobs;
+  for (const r of rest) {
+    for (let k = 0; k < need.data.length; k++) {
+      if (r.need.data[k] < need.data[k]) need.data[k] = r.need.data[k];
+      share.data[k] += r.share.data[k];
+    }
+  }
+  saveRaster('need4', need);
+  saveRaster('share4', share);
+
+  const tile = new Map();
+  let total = 0;
+  let outside = 0;
+  for (let j = 0; j < h.h; j++) {
+    const z = h.z0 + j * 4;
+    for (let i = 0; i < h.w; i++) {
+      const s = share.data[j * h.w + i];
+      if (s === 0) continue;
+      const x = h.x0 + i * 4;
+      total += s;
+      if (x < FAR.x0 || x > FAR.x0 + FAR.size || z < FAR.z0 || z > FAR.z0 + FAR.size) outside += s;
+      if (x > NEAR.x0 && x < NEAR.x0 + NEAR.cells && z > NEAR.z0 && z < NEAR.z0 + NEAR.cells) continue;
+      const id = `${Math.floor((x + 2647211.97) / 1000)}_${Math.floor((1165171.06 - z) / 1000)}`;
+      tile.set(id, (tile.get(id) ?? 0) + s);
+    }
+  }
+  const far = [...tile.values()].reduce((a, b) => a + b, 0);
+  const mid = road[0];
+  const tiles = [...tile].map(([id, s]) => {
+    const [e, n] = id.split('_').map(Number);
+    return { tile: id, share: s / far, dist: Math.hypot(e * 1000 + 500 - 2647211.97 - mid.x, 1165171.06 - n * 1000 - 500 - mid.z) };
+  }).filter((t) => t.share > 0.001).sort((a, b) => b.share - a.share);
+  console.log(`보이는 땅의 화면 몫: 먼 산 ${((far / total) * 100).toFixed(1)}% · 굽는 네모 밖 ${((outside / total) * 100).toFixed(3)}%`);
+  const lacking = tiles.filter((t) => t.share > 0.002 && !existsSync(files.h05(t.tile))).map((t) => `${t.tile}(${(t.share * 100).toFixed(2)}%)`);
+  const photoless = tiles.filter((t) => t.share > 0.006 && !YEARS.some((y) => existsSync(files.p025(y, t.tile)))).map((t) => `${t.tile}(${(t.share * 100).toFixed(2)}%)`);
+  console.log(`칸 ${tiles.length}개 · 0.5m 높이가 없는 칸 ${lacking.join(' ') || '없음'} · 0.25m 사진이 없는 칸 ${photoless.join(' ') || '없음'}`);
+  return tiles;
+}
+
+/** 자세한 원본을 받을 칸 목록을 쓴다(view 다음). */
+export async function viewTiles() {
+  const tiles = await view();
+  writeFileSync(join(WORK, 'view.json'), JSON.stringify({ tiles: tiles.map((t) => ({ ...t, photo: t.share > 0.006 })) }));
+}

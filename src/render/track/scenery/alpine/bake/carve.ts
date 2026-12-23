@@ -1,0 +1,94 @@
+import { makeRaster, type Raster } from './raster.ts';
+
+export interface RoadPoint {
+  x: number;
+  /** 노면(중심선) 높이. */
+  y: number;
+  z: number;
+  /** 왼쪽 방향(수평 단위 벡터). */
+  lx: number;
+  lz: number;
+  /** 왼쪽으로 1m 갈 때 노면이 오르는 높이(기울인 길). */
+  slope: number;
+  /** 중심선에서 왼쪽·오른쪽 벽까지(m). */
+  left: number;
+  right: number;
+}
+
+export interface Carved {
+  height: Raster;
+  /** 깎은 깊이(+)·돋운 높이(−)(m). */
+  cut: Raster;
+  /** 가장 가까운 벽 바깥면까지의 거리(m, 벽 안은 0, REACH 밖은 REACH). */
+  away: Raster;
+}
+
+/** 노면 아래로 띄우는 틈(m) — 도로·길옆 면 위로 땅이 올라오지 않게. */
+const GAP = 0.12;
+/** 벽 바깥면까지의 여유(m). */
+const WALL = 0.6;
+/** 벽에서 이보다 먼 땅은 건드리지 않는다. */
+const REACH = 60;
+const FILL = 0.6;
+const cutLine = (d: number): number => (d < 5 ? d * 0.55 : 2.75 + (d - 5) * 1.7);
+
+/** 땅을 [도로 − 돋움 비탈, 도로 + 깎음 비탈] 안으로 누른다(설계 4-1). 원본은 그대로 두고 새 격자를 만든다. */
+export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
+  const n = h.w * h.h;
+  const mk = (v: number): Raster => {
+    const r = makeRaster(h.w, h.h, h.step, h.x0, h.z0);
+    r.data.fill(v);
+    return r;
+  };
+  const lo = new Float32Array(n).fill(-Infinity);
+  const hi = new Float32Array(n).fill(Infinity);
+  const loAway = new Float32Array(n);
+  const hiAway = new Float32Array(n);
+  const away = mk(REACH);
+  const A = away.data;
+  for (const p of road) {
+    const r = Math.max(p.left, p.right) + WALL + REACH;
+    const i0 = Math.max(0, Math.ceil((p.x - r - h.x0) / h.step));
+    const i1 = Math.min(h.w - 1, Math.floor((p.x + r - h.x0) / h.step));
+    const j0 = Math.max(0, Math.ceil((p.z - r - h.z0) / h.step));
+    const j1 = Math.min(h.h - 1, Math.floor((p.z + r - h.z0) / h.step));
+    for (let j = j0; j <= j1; j++) {
+      const dz = h.z0 + j * h.step - p.z;
+      for (let i = i0; i <= i1; i++) {
+        const dx = h.x0 + i * h.step - p.x;
+        const lat = dx * p.lx + dz * p.lz;
+        const wall = lat >= 0 ? p.left : p.right;
+        const d = Math.sqrt(dx * dx + dz * dz) - wall - WALL;
+        if (d > REACH) continue;
+        const o = d > 0 ? d : 0;
+        const k = j * h.w + i;
+        const y = p.y + Math.max(-p.right, Math.min(p.left, lat)) * p.slope - GAP;
+        if (o < A[k]!) A[k] = o;
+        if (y - o * FILL > lo[k]!) {
+          lo[k] = y - o * FILL;
+          loAway[k] = o;
+        }
+        if (y + cutLine(o) < hi[k]!) {
+          hi[k] = y + cutLine(o);
+          hiAway[k] = o;
+        }
+      }
+    }
+  }
+  const height = mk(0);
+  const cut = mk(0);
+  for (let k = 0; k < n; k++) {
+    const y = h.data[k]!;
+    let v = y;
+    if (lo[k]! > hi[k]!) {
+      // 위아래로 붙은 두 구간: 벽 밑은 지키고 사이는 거리로 잇는다.
+      const a = loAway[k]!;
+      const b = hiAway[k]!;
+      v = a + b > 0 ? (lo[k]! * b + hi[k]! * a) / (a + b) : hi[k]!;
+    } else if (y < lo[k]!) v = lo[k]!;
+    else if (y > hi[k]!) v = hi[k]!;
+    height.data[k] = v;
+    cut.data[k] = y - v;
+  }
+  return { height, cut, away };
+}
