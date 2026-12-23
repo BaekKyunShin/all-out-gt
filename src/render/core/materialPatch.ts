@@ -28,7 +28,8 @@ const FOG_FRAGMENT = /* glsl */ `
   #endif
   #ifdef FOG_EXP2
     // 음수 밀도 = 지수 안개(공기층, TrackLook.hazeM): 몇 km 밖 산이 서서히 옅어진다.
-    float fogFactor = 1.0 - exp( fogDensity < 0.0 ? fogDensity * apexFogDepth : - fogDensity * fogDensity * apexFogDepth * apexFogDepth );
+    // 얇은 삼각형에 걸친 픽셀은 MSAA가 거리를 큰 음수로 튀게 한다 → 0에서 막지 않으면 exp가 무한대가 되어 번짐이 화면을 검게 덮는다.
+    float fogFactor = 1.0 - exp( fogDensity < 0.0 ? fogDensity * max( apexFogDepth, 0.0 ) : - fogDensity * fogDensity * apexFogDepth * apexFogDepth );
   #else
     float fogFactor = smoothstep( fogNear, fogFar, apexFogDepth );
   #endif

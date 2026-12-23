@@ -178,7 +178,7 @@ if (farVeil > 0.5 && skyMix > 0.0) {
   // 비·안개: 이 방향의 하늘과 똑같은 색으로 사라진다(하늘 돔과 같은 식 — 뒤의 하늘과 만나는 윤곽이 남지 않는다).
   vec3 farDir = normalize(vFarAt - cameraPosition);
   farDir.y = max(farDir.y, 0.0);
-  float veil = 1.0 - exp(fogDensity * vFogDepth) * (1.0 - cloudVeil(vFarAt));
+  float veil = 1.0 - exp(fogDensity * max(vFogDepth, 0.0)) * (1.0 - cloudVeil(vFarAt));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze(photoSky(farDir), farDir.y), veil);
 } else {
 #include <fog_fragment>
