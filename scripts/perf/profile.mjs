@@ -24,6 +24,8 @@ const SCENES = {
   alpine: { label: '알프스 낮 맑음', query: 'track=alpine&tod=day&weather=clear' },
   alpineSnow: { label: '알프스 낮 눈', query: 'track=alpine&tod=day&weather=snow' },
   alpineNight: { label: '알프스 밤 맑음', query: 'track=alpine&tod=night&weather=clear' },
+  alpineRain: { label: '알프스 밤 비', query: 'track=alpine&tod=night&weather=rain' },
+  alpineSunset: { label: '알프스 노을 맑음', query: 'track=alpine&tod=sunset&weather=clear' },
 };
 const scenes = arg('scenes', 'coast,city').split(',');
 const qualities = arg('quality', 'high,medium,low').split(',');
