@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HOUSE_BOARD_ASPECT, TEAMS, signUv, sponsorTiles, teamUv } from './venueSigns';
+import { TEAMS } from '../../../data/teams';
+import { HOUSE_BOARD_ASPECT, signUv, sponsorTiles, teamUv } from './venueSigns';
 
 /** 아틀라스 크기와 0번 후원사(자사) 칸(px). */
 const [W, H] = [2048, 1280];

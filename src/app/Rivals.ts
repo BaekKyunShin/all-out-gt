@@ -1,19 +1,18 @@
 import type { Scene, Vector3 } from 'three';
-import { createRng } from '../core/rng';
 import type { Driver } from '../data/drivers';
 import { buildCar, type CarModel } from '../render/car/buildCar';
 import { selectNear, type LodPolicy } from '../render/car/carLod';
 import { carTemplateNow, createAiCar, loadCarTemplate, type AiCarModel, type CarTemplate, type ModelFit } from '../render/car/modelCar';
 import { modelFitFor } from '../render/car/carModels';
 import { CarView, type Pose } from '../render/car/carView';
-import { AiDriver, rivalPace } from '../sim/ai/driver';
+import type { AiDriver } from '../sim/ai/driver';
+import { aiField } from '../sim/ai/field';
 import type { RacingLine } from '../sim/ai/racingLine';
 import { stepAi } from '../sim/ai/stepAi';
 import { createContact } from '../sim/collision/collision';
 import type { Track } from '../sim/track/track';
-import { calibrate } from '../sim/vehicle/calibrate';
-import { emptyInput, type CarSpec, type DriverInput } from '../sim/vehicle/types';
-import { Vehicle } from '../sim/vehicle/vehicle';
+import type { CarSpec, DriverInput } from '../sim/vehicle/types';
+import type { Vehicle } from '../sim/vehicle/vehicle';
 import { LoadGate, ModelSwap, reusePlan } from './carSwap';
 import type { RivalEntry, Team } from './lineup';
 
@@ -154,20 +153,15 @@ export class Rivals {
     const old = this.list.splice(0);
     const looks = (r: { spec: CarSpec; paint: number }): { id: string; paint: number } => ({ id: r.spec.id, paint: r.paint });
     const plan = reusePlan(old.map(looks), entries.map(looks));
-    const rng = createRng(seed + 17);
+    const field = aiField(entries.map((e) => e.spec), slots, seed, gripScale, this.track, this.line);
     entries.forEach((entry, i) => {
-      const { spec, paint } = entry;
-      const slot = slots[i]!;
-      const vehicle = new Vehicle(calibrate(spec));
-      vehicle.placeAt(this.track, slot.s, slot.lateral);
-      const pace = rivalPace(rng.next());
-      const ai = new AiDriver(this.track, this.line, vehicle, { pace, seed: i, gripScale });
+      const { spec, paint } = entry, { vehicle, ai, input } = field[i]!;
       const prev = { x: vehicle.x, y: vehicle.y, z: vehicle.z, yaw: vehicle.yaw };
       const kept = plan[i]! >= 0 ? old[plan[i]!] : undefined;
       // 다시 쓰는 차는 메뉴 배경에서 숨겨 두었을 수 있다.
       if (kept) kept.view.model.root.visible = true;
       const { view, swap } = kept ?? this.makeView(entry, devModel);
-      this.list.push({ id: `ai${i}`, spec, driver: entry.driver, team: entry.team, vehicle, view, swap, paint, color: entry.color, prev, ai, input: emptyInput() });
+      this.list.push({ id: `ai${i}`, spec, driver: entry.driver, team: entry.team, vehicle, view, swap, paint, color: entry.color, prev, ai, input });
     });
     const reused = new Set(plan);
     old.forEach((r, k) => {

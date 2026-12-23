@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEAMS } from '../render/track/scenery/venueSigns';
+import { TEAMS } from './teams';
 import { DRIVERS, liveryColor, shortName } from './drivers';
 
 /** 실제 선수의 방송 약칭(겹치면 실존 인물로 읽힌다). */
