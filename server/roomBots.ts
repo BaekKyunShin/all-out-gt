@@ -29,8 +29,8 @@ import { Vehicle } from '../src/sim/vehicle/vehicle';
  * 손 도구 scripts/room/bots.mjs도 이것으로 떠 있는 개발 서버의 방을 채운다. 배포 함수와 브라우저 코드는 가져오지 않는다(boundary.test.ts).
  */
 
-/** 개발 DB에만 만드는 계정이라 비밀번호를 숨기지 않는다. */
-const PASSWORD = 'dev-only-room-bot';
+/** 개발 DB에만 만드는 계정이라 비밀번호를 숨기지 않는다(E2E가 쓰고 난 계정을 지울 때도 쓴다). */
+export const PASSWORD = 'dev-only-room-bot';
 const TICK_MS = SIM_STEP * 1000;
 
 // ── 계정 ──
