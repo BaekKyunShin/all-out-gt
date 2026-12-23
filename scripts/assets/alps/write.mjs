@@ -1,5 +1,5 @@
 // 구운 것을 게임이 받는 파일로: public/assets/alps/* · src/data/alpsMeta.json · credits.json(© swisstopo).
-//   far.bin·ground.bin  — [메시, 반사용 성긴 메시] 꼭짓점·색인(meshopt)
+//   far_<단계>.bin·ground_<단계>.bin — 꼭짓점·색인(meshopt). 단계: full(높음·중간) · lite(낮음) · probe(차에 비치는 풍경)
 //   far_<층 묶음>_{color,day,sunset,night,snow}.webp — 2048² 층을 둘씩 세로로 이은 그림(webp는 한 변 16,383까지)
 //   far_sky.webp — 모든 층의 하늘이 보이는 정도(절반 크기) · ground_{color,kind,lit}.webp
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { fillHoles } from '../../../src/render/track/scenery/alpine/bake/fill.ts
 import { buildGroundMesh, roadDistance } from '../../../src/render/track/scenery/alpine/bake/groundMesh.ts';
 import { courseMark, packMesh } from '../../../src/render/track/scenery/alpine/bake/pack.ts';
 import { OUT, ROOT, addCredit } from '../lib.mjs';
-import { farGrid, farLow } from './far.mjs';
+import { farGrid, farLite, farLow } from './far.mjs';
 import { alpineDef, course, suns } from './ground.mjs';
 import { NEAR, PIXEL } from './plan.mjs';
 import { loadRaster, saveRaster, WORK } from './store.mjs';
@@ -27,20 +27,49 @@ const readMesh = (name) => {
   return { ...(meta.mesh ?? meta), vertices: new Uint8Array(readFileSync(join(WORK, `${name}.vtx`))), index };
 };
 
-async function bin(file, meshes) {
-  const chunks = [];
-  const out = [];
-  for (const m of meshes) {
+async function bin(name, levels) {
+  const out = {};
+  for (const [level, m] of Object.entries(levels)) {
     const p = await packMesh(m);
-    chunks.push(p.vertexBytes, p.indexBytes);
-    out.push({
+    writeFileSync(join(DIR, `${name}_${level}.bin`), Buffer.concat([p.vertexBytes, p.indexBytes]));
+    out[level] = {
       vertexCount: p.vertexCount, indexCount: p.indexCount, vertexBytes: p.vertexBytes.length, indexBytes: p.indexBytes.length,
       origin: m.origin, scale: m.scale, groups: m.groups.map((g) => [g.start, g.count, ...(g.min ? [...g.min, ...g.max].map((v) => Math.round(v * 10) / 10) : [])]),
-    });
+    };
   }
-  writeFileSync(join(DIR, file), Buffer.concat(chunks));
   return out;
 }
+
+/** 메시만 다시 쓴다(그림은 그대로). */
+async function meshes() {
+  const h = loadRaster('near1');
+  const away = roadDistance(h, await course(), 8);
+  const grid = farGrid();
+  return Promise.all([
+    bin('far', { full: readMesh('far'), lite: farLite(grid), probe: farLow(grid) }),
+    bin('ground', {
+      full: readMesh('ground'),
+      lite: buildGroundMesh(h, away, { pixel: PIXEL * 9, tile: 512, skirt: 10, fine: 4 }),
+      probe: buildGroundMesh(h, away, { pixel: PIXEL * 30, tile: 2048, skirt: 30, coarse: true }),
+    }),
+  ]);
+}
+
+const META = join(ROOT, 'src', 'data', 'alpsMeta.json');
+
+/** 메시 단계만 바꿨을 때: 그림은 두고 메시와 메타만. */
+export async function writeMeshes() {
+  const [far, ground] = await meshes();
+  const meta = JSON.parse(readFileSync(META, 'utf8'));
+  meta.far.meshes = far;
+  meta.ground.meshes = ground;
+  writeFileSync(META, JSON.stringify(meta) + '\n');
+  report(far, ground);
+}
+
+const report = (far, ground) => {
+  for (const [name, m] of [['산', far], ['땅', ground]]) console.log(`${name} 삼각형 ${Object.entries(m).map(([l, v]) => `${l} ${(v.indexCount / 3000).toFixed(0)}k(${((v.vertexBytes + v.indexBytes) / 1e6).toFixed(2)}MB)`).join(' · ')}`);
+};
 
 export function gutterJob({ l, name }, { charts, side, maps }) {
   const r = maps[name];
@@ -85,22 +114,12 @@ export async function write() {
     const r = loadRaster(`ground_${name}`);
     jobs.push(sharp(Buffer.from(r.data.buffer), { raw: { width: r.w, height: r.h, channels: 3 } }).webp(o).toFile(join(DIR, `ground_${name}.webp`)));
   }
-  const [far, ground, def, sunAt] = await Promise.all([
-    bin('far.bin', [readMesh('far'), farLow(farGrid())]),
-    course().then((road) => {
-      const h = loadRaster('near1');
-      const low = buildGroundMesh(h, roadDistance(h, road, 8), { pixel: PIXEL * 30, tile: 2048, skirt: 30, coarse: true });
-      return bin('ground.bin', [readMesh('ground'), low]);
-    }),
-    alpineDef(),
-    suns(),
-    ...jobs,
-  ]);
+  const [[far, ground], def, sunAt] = await Promise.all([meshes(), alpineDef(), suns(), ...jobs]);
   const meta = { mark: courseMark(def.layout, def.look), suns: sunAt, far: { side, layers, stack: STACK, meshes: far }, ground: { x0: NEAR.x0, z0: NEAR.z0, size: NEAR.cells, meshes: ground } };
-  writeFileSync(join(ROOT, 'src', 'data', 'alpsMeta.json'), JSON.stringify(meta) + '\n');
+  writeFileSync(META, JSON.stringify(meta) + '\n');
   addCredit({ key: 'terrain-swissalti3d', title: 'swissALTI3D · swissSURFACE3D (Grindelwald)', authors: ['© swisstopo'], source: 'https://www.swisstopo.admin.ch/en/height-model-swissalti3d', license: 'swisstopo OGD (free use, source reference required)' });
   addCredit({ key: 'terrain-swissimage', title: 'SWISSIMAGE 2018 · 2021 · 2024 (Grindelwald)', authors: ['© swisstopo'], source: 'https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10', license: 'swisstopo OGD (free use, source reference required)' });
   const size = (re) => readdirSync(DIR).filter((f) => re.test(f)).reduce((a, f) => a + statSync(join(DIR, f)).size, 0);
-  console.log(`메시 산 ${far.map((m) => `${(m.indexCount / 3000).toFixed(0)}k`).join('+')} 땅 ${ground.map((m) => `${(m.indexCount / 3000).toFixed(0)}k`).join('+')} 삼각형`);
+  report(far, ground);
   for (const [name, re] of [['메시', /bin$/], ['산 색', /far_\d_color/], ['낮 빛', /far_\d_day/], ['노을 빛', /far_\d_sunset/], ['밤 빛', /far_\d_night/], ['눈', /far_\d_snow/], ['하늘 보임', /far_sky/], ['땅', /ground_.*webp/]]) console.log(`${name} ${(size(re) / 1e6).toFixed(2)}MB`);
 }

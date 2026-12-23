@@ -30,9 +30,10 @@ export function roadDistance(h: Raster, road: readonly { x: number; z: number }[
 /** 면 방향 성분 → i16. 10비트로 깎아 압축이 잘 되게 한다(0.1°). */
 const unit = (v: number): number => Math.round(v * 511) * 64;
 
-/** pixel: 화면 한 픽셀의 각도(라디안), tile: 묶음 네모(칸, 2의 거듭제곱), skirt: 바깥 가장자리에서 내리는 길이(m), coarse: 길 곁도 잘게 나누지 않는다(차에 비치는 풍경용). */
-export function buildGroundMesh(h: Raster, away: Raster, o: { pixel: number; tile: number; skirt: number; coarse?: boolean }): GroundMesh {
+/** pixel: 화면 한 픽셀의 각도(라디안), tile: 묶음 네모(칸, 2의 거듭제곱), skirt: 바깥 가장자리에서 내리는 길이(m), fine: 길 곁 칸의 가장 큰 크기(칸, 기본 2), coarse: 길 곁도 잘게 나누지 않는다(차에 비치는 풍경용). */
+export function buildGroundMesh(h: Raster, away: Raster, o: { pixel: number; tile: number; skirt: number; fine?: number; coarse?: boolean }): GroundMesh {
   const n = h.w;
+  const fine = o.fine ?? 2;
   const far = (i: number, j: number): number => sample(away, h.x0 + i * h.step, h.z0 + j * h.step);
   const tri = buildRtin(h.data, n, {
     limit: 1,
@@ -40,7 +41,7 @@ export function buildGroundMesh(h: Raster, away: Raster, o: { pixel: number; til
     maxSize: (i, j) => {
       if (o.coarse) return 64;
       const d = far(i, j);
-      return d < 18 ? 2 : d < 45 ? 4 : d < 110 ? 16 : o.tile;
+      return d < 18 ? fine : d < 45 ? fine * 2 : d < 110 ? 16 : o.tile;
     },
   });
   let lo = Infinity;

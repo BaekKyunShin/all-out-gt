@@ -60,12 +60,16 @@ export function planFar({ h, need }, finest, limit) {
   return { charts, layers, mesh };
 }
 
-/** 차에 비치는 풍경용 성긴 산(같은 조각·텍스처). */
-export function farLow({ h, need }) {
+const coarser = ({ h, need }, o) => {
   const { charts } = JSON.parse(readFileSync(join(WORK, 'far.json'), 'utf8'));
-  const { groups, ...m } = buildFarMesh(h, need, charts, { limit: 14, side: SIDE, sectors: 1, skirt: 30, center: CENTER, hole: HOLE });
-  return { ...m, groups };
-}
+  return buildFarMesh(h, need, charts, { side: SIDE, center: CENTER, hole: HOLE, ...o });
+};
+
+/** 낮음 품질의 산: 화면 오차 한도를 두 픽셀 → 여섯 픽셀로(같은 조각·텍스처). */
+export const farLite = (grid) => coarser(grid, { limit: 6, sectors: 8, skirt: 16 });
+
+/** 차에 비치는 풍경용 성긴 산. */
+export const farLow = (grid) => coarser(grid, { limit: 14, sectors: 1, skirt: 30 });
 
 export async function farMesh() {
   const grid = farGrid();

@@ -8,7 +8,7 @@ import { farMesh, farPaint } from './alps/far.mjs';
 import { nearMesh, nearPaint } from './alps/near.mjs';
 import { DIR, fetchBase, fetchDetail } from './alps/fetch.mjs';
 import { carve, heights, lit, viewTiles } from './alps/ground.mjs';
-import { write } from './alps/write.mjs';
+import { write, writeMeshes } from './alps/write.mjs';
 
 const STAGES = {
   'fetch-base': fetchBase,
@@ -27,6 +27,7 @@ const STAGES = {
   'near-mesh': nearMesh,
   'near-paint': nearPaint,
   write,
+  'write-meshes': writeMeshes,
   detail,
 };
 

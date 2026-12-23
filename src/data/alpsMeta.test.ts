@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { courseMark } from '../render/track/scenery/alpine/bake/pack';
-import { ALPS_META } from '../render/track/scenery/alpine/meta';
+import { ALPS_META, MESH_LEVELS } from '../render/track/scenery/alpine/meta';
 import { resolveConditions, TIMES_OF_DAY } from './conditions';
 import { ALPINE_CIRCUIT } from './tracks/alpine';
 
@@ -18,8 +18,12 @@ describe('구운 알프스 땅·산(scripts/assets/alps.mjs)', () => {
 
   it('게임이 받는 파일이 모두 있다', () => {
     const { layers, stack } = ALPS_META.far;
-    const files = ['far.bin', 'ground.bin', 'far_sky.webp', 'ground_color.webp', 'ground_kind.webp', 'ground_lit.webp', 'ground_detail_ratio.webp', 'ground_detail_normal.webp'];
+    const files = [...MESH_LEVELS.flatMap((l) => [`far_${l}.bin`, `ground_${l}.bin`]), 'far_sky.webp', 'ground_color.webp', 'ground_kind.webp', 'ground_lit.webp', 'ground_detail_ratio.webp', 'ground_detail_normal.webp'];
     for (let k = 0; k < Math.ceil(layers / stack); k++) for (const kind of ['color', 'day', 'sunset', 'night', 'snow']) files.push(`far_${k}_${kind}.webp`);
     for (const f of files) expect(existsSync(`public/assets/alps/${f}`), f).toBe(true);
+  });
+
+  it('낮음 품질의 산·땅은 삼각형이 절반 밑이다', () => {
+    for (const { meshes } of [ALPS_META.far, ALPS_META.ground]) expect(meshes.lite.indexCount).toBeLessThan(meshes.full.indexCount / 2);
   });
 });

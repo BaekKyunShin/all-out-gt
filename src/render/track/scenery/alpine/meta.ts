@@ -12,12 +12,16 @@ export interface AlpsMesh {
   groups: readonly (readonly number[])[];
 }
 
+/** 메시 단계: 높음·중간 / 낮음 품질 / 차에 비치는 성긴 풍경. 단계마다 파일 하나(<이름>_<단계>.bin). */
+export const MESH_LEVELS = ['full', 'lite', 'probe'] as const;
+export type MeshLevel = (typeof MESH_LEVELS)[number];
+
 export interface AlpsMeta {
   /** 구울 때의 코스·해 자리 지문(bake/pack.ts의 courseMark). */
   mark: string;
   suns: Record<TimeOfDay, { az: number; el: number }>;
-  far: { side: number; layers: number; stack: number; meshes: readonly AlpsMesh[] };
-  ground: { x0: number; z0: number; size: number; meshes: readonly AlpsMesh[] };
+  far: { side: number; layers: number; stack: number; meshes: Record<MeshLevel, AlpsMesh> };
+  ground: { x0: number; z0: number; size: number; meshes: Record<MeshLevel, AlpsMesh> };
 }
 
 /** scripts/assets/alps.mjs가 만든다. */

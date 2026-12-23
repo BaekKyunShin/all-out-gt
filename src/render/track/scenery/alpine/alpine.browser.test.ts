@@ -56,7 +56,7 @@ describe('알프스 땅과 산', () => {
   const cam = new PerspectiveCamera(60, W / H, 0.2, 9000);
 
   beforeAll(async () => {
-    alps = buildAlpineScenery(track, r);
+    alps = buildAlpineScenery(track, r, { level: 'high' });
     alps.applyConditions(at('day'));
     await alps.ready;
     const sun = new DirectionalLight(0xffffff, 3);
@@ -108,7 +108,7 @@ describe('알프스 땅과 산', () => {
     scene.remove(alps.group);
     alps.dispose();
     const { textures, geometries } = r.info.memory;
-    const late = buildAlpineScenery(track, r);
+    const late = buildAlpineScenery(track, r, { level: 'high' });
     late.applyConditions(at('day'));
     late.dispose();
     await late.ready;

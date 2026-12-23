@@ -59,7 +59,7 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
   };
 
   const city = citySceneryOf(def) ? buildCityScenery(track, def, quality, seed) : undefined;
-  const alps = def.scenery?.kind === 'alpine' && renderer ? buildAlpineScenery(track, renderer) : undefined;
+  const alps = def.scenery?.kind === 'alpine' && renderer ? buildAlpineScenery(track, renderer, quality) : undefined;
   const rail = alps && guardrailGroup(track);
   const lamps = city?.lamps ?? [];
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;

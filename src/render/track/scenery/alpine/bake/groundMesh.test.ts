@@ -62,6 +62,18 @@ describe('buildGroundMesh(가까운 땅)', () => {
     expect(low.index.length).toBeLessThan(mesh.index.length / 10);
   });
 
+  it('낮음 품질용(lite)은 길 곁도 4m 칸으로 두어 삼각형이 절반을 넘지 않는다', () => {
+    const lite = buildGroundMesh(h, dist, { pixel: 0.003, tile: 64, skirt: 5, fine: 4 });
+    expect(lite.index.length).toBeLessThan(mesh.index.length / 2);
+    expect(lite.groups).toHaveLength(16);
+    let near = 0;
+    for (let t = 0; t < lite.index.length; t += 3) {
+      const x = [0, 1, 2].map((c) => lite.origin[0] + new DataView(lite.vertices.buffer).getUint16(lite.index[t + c]! * GROUND_VERTEX_BYTES, true) * lite.scale[0]);
+      if (Math.abs((x[0]! + x[1]! + x[2]!) / 3) < 8) near = Math.max(near, Math.max(...x) - Math.min(...x));
+    }
+    expect(near).toBeLessThanOrEqual(4);
+  });
+
   it('네모 칸마다 묶음 하나, 삼각형은 제 칸 안에 있다', () => {
     expect(mesh.groups).toHaveLength(16);
     let next = 0;
