@@ -213,7 +213,7 @@ export function headless(race: RaceView, client: RoomClient, { trackId, weather 
   const list: (AiCar & { id: string; vehicle: Vehicle; prev: Prev })[] = [];
   const mine = race.runners.find((r) => r.id === client.state().you)!;
   const session = new RoomSession(race, {
-    client, track, startS, gripScale, assists: 0, car: new Vehicle(calibrate(carOrFirst(mine.carId))), drive: keyDrive(track, gripScale, { corner }),
+    client, track, startS, gripScale, assists: 0, car: new Vehicle(calibrate(carOrFirst(mine.carId))), drive: keyDrive(track, gripScale, { corner }, () => session.requestRecover()),
     ai: {
       list,
       spawn: (entries, slots, seed) => void list.push(...aiField(entries.map((e) => e.spec), slots, seed, gripScale, track, line)

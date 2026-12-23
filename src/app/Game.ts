@@ -919,7 +919,7 @@ export class Game {
       car: this.vehicle,
       ai: this.rivals,
       devModel: this.devModel,
-      drive: this.autopilot ? keyDrive(this.track, this.conditions.grip) : undefined,
+      drive: this.autopilot ? keyDrive(this.track, this.conditions.grip, {}, () => this.roomRun?.requestRecover()) : undefined,
     });
     this.session = this.roomRun.race;
     this.roomHud = new RoomHud(this.roomRun);
