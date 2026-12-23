@@ -493,6 +493,62 @@
     "license": "CC0"
   },
   {
+    "key": "terrain-swissalti3d",
+    "title": "swissALTI3D · swissSURFACE3D (Grindelwald)",
+    "authors": [
+      "© swisstopo"
+    ],
+    "source": "https://www.swisstopo.admin.ch/en/height-model-swissalti3d",
+    "license": "swisstopo OGD (free use, source reference required)"
+  },
+  {
+    "key": "terrain-swissimage",
+    "title": "SWISSIMAGE 2018 · 2021 · 2024 (Grindelwald)",
+    "authors": [
+      "© swisstopo"
+    ],
+    "source": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10",
+    "license": "swisstopo OGD (free use, source reference required)"
+  },
+  {
+    "key": "texture-alps-aerial_grass_rock",
+    "title": "aerial_grass_rock",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/aerial_grass_rock",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-alps-forest_ground_04",
+    "title": "forest_ground_04",
+    "authors": [
+      "Rob Tuytel",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/forest_ground_04",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-alps-Grass004",
+    "title": "Grass004",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "https://ambientcg.com/a/Grass004",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-alps-rock_face_03",
+    "title": "rock_face_03",
+    "authors": [
+      "Dario Barresi",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/rock_face_03",
+    "license": "CC0"
+  },
+  {
     "key": "texture-asphalt_02",
     "title": "asphalt_02",
     "authors": [

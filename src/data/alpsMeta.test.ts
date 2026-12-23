@@ -1,0 +1,25 @@
+import { existsSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { courseMark } from '../render/track/scenery/alpine/bake/pack';
+import { ALPS_META } from '../render/track/scenery/alpine/meta';
+import { resolveConditions, TIMES_OF_DAY } from './conditions';
+import { ALPINE_CIRCUIT } from './tracks/alpine';
+
+const REBAKE = '코스 모양이나 해 자리를 바꿨으면 땅·산을 다시 굽는다: node scripts/assets/alps.mjs carve lit far-mesh far-paint near-mesh near-paint write';
+
+describe('구운 알프스 땅·산(scripts/assets/alps.mjs)', () => {
+  it('지금 코스 모양과 해 자리로 구운 것이다', () => {
+    expect(ALPS_META.mark, REBAKE).toBe(courseMark(ALPINE_CIRCUIT.layout, ALPINE_CIRCUIT.look));
+    for (const t of TIMES_OF_DAY) {
+      const c = resolveConditions(t, 'clear', ALPINE_CIRCUIT.look);
+      expect(ALPS_META.suns[t], REBAKE).toEqual({ az: c.sunAzimuthDeg, el: c.sunElevationDeg });
+    }
+  });
+
+  it('게임이 받는 파일이 모두 있다', () => {
+    const { layers, stack } = ALPS_META.far;
+    const files = ['far.bin', 'ground.bin', 'far_sky.webp', 'ground_color.webp', 'ground_kind.webp', 'ground_lit.webp', 'ground_detail_ratio.webp', 'ground_detail_normal.webp'];
+    for (let k = 0; k < Math.ceil(layers / stack); k++) for (const kind of ['color', 'day', 'sunset', 'night', 'snow']) files.push(`far_${k}_${kind}.webp`);
+    for (const f of files) expect(existsSync(`public/assets/alps/${f}`), f).toBe(true);
+  });
+});
