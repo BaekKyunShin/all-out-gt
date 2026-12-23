@@ -124,16 +124,17 @@
 .cine-cap.is-on > * {
   opacity: 1;
   transform: none;
+  transition-delay: var(--late, 0s);
 }
 
 .cine-title.is-on > :nth-child(2),
 .cine-cap.is-on > :nth-child(2) {
-  transition-delay: 0.06s;
+  transition-delay: calc(var(--late, 0s) + 0.06s);
 }
 
 .cine-title.is-on > :nth-child(3),
 .cine-cap.is-on > :nth-child(3) {
-  transition-delay: 0.12s;
+  transition-delay: calc(var(--late, 0s) + 0.12s);
 }
 
 .cine-title.is-on > :nth-child(4) {
@@ -384,6 +385,7 @@
  * 순위가 정해지기 전의 큰 낱말과 한 문장만 더한다. 색종이는 이 글자 뒤로 떨어진다(검은 화면은 글자까지 덮는다).
  */
 .cine-cap.is-room {
+  --late: 0.2s; /* 주행 화면이 다 옅어진 뒤에 떠오른다(is-cinema 0.25초): 미니맵과 큰 순위가 겹친다 */
   z-index: 1;
 }
 

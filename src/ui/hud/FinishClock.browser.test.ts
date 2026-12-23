@@ -140,6 +140,32 @@ describe('결승 순간', () => {
     expect(pieces()).toBeGreaterThan(0);
   });
 
+  it('방에서만 글자가 0.2초 늦게 떠오른다: 주행 화면이 옅어지는 동안 겹치지 않는다', async () => {
+    const delays = async (): Promise<number[]> => {
+      await nextFrame();
+      await nextFrame();
+      return [...q('.cine-cap').children].map((el) => Math.min(...el.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => Number(a.effect!.getTiming().delay))));
+    };
+    c.showRoomFinish(finishCard(sure)!);
+    expect(await delays()).toEqual([200, 260, 320]);
+    c.clear();
+    c.showFinish(1, 8, '4:32.118');
+    expect((await delays())[0]).toBe(0);
+  });
+
+  it('떠오르기 전에 순위가 정해져도 먼저 비치지 않는다', async () => {
+    c.showRoomFinish(finishCard(waiting)!);
+    await nextFrame();
+    await nextFrame();
+    c.showRoomFinish(finishCard(sure)!);
+    let seen = 1;
+    for (let el: Element | null = q('.cine-cap__place'); el && el !== host; el = el.parentElement) {
+      for (const a of el.getAnimations()) if (!(a instanceof CSSTransition)) a.currentTime = 140;
+      seen *= Number(getComputedStyle(el).opacity);
+    }
+    expect(seen).toBeLessThan(0.05);
+  });
+
   it('매 프레임 불러도 같은 카드면 그대로고, 색종이는 한 번만 뿌린다', async () => {
     c.showRoomFinish(finishCard(sure)!);
     await nextFrame();

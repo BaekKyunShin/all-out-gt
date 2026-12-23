@@ -820,6 +820,7 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     const row = document.querySelector('.hud-results.is-room .hud-results__row')!;
     room.friendIn(620, 5000);
     draw(room, 622);
+    expect(shown('.hud-clock'), '내가 들어온 뒤에 정해진 마감은 결과표에만 있다').toBe(false);
     expect(document.querySelector('.hud-results.is-room .hud-results__row')).toBe(row); // 다시 그리지 않는다
     expect(document.querySelectorAll('.hud-results__row:not(.is-running)').length).toBe(2);
   });

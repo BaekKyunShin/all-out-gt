@@ -199,9 +199,10 @@ export class CinemaOverlay {
     room.line.set(card.line ?? '');
     const key = [card.word, place, ms].join();
     if (key === room.key) return;
-    if (room.key) room.head.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280 });
-    room.key = key;
     room.head.innerHTML = place === undefined ? `<div class="cine-cap__cry">${card.word}</div>` : placeHtml(place, card.total);
+    // 낱말 자체에 건다: 자막이 아직 떠오르기 전이면 그 전환에 곱해져 먼저 비치지 않는다
+    if (room.key) for (const el of room.head.children) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280 });
+    room.key = key;
     room.time.innerHTML = ms === undefined ? '' : timeHtml(formatLapTime(ms), place === undefined || bestLapMs === undefined ? undefined : formatLapTime(bestLapMs));
     PLACE_CLASS.forEach((c, i) => this.caption.classList.toggle(c, i + 1 === place));
     if (place !== undefined && this.anims.length === 0) this.celebrate(place);

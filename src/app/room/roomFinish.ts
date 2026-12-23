@@ -30,7 +30,7 @@ export type FinishRun = Pick<RoomSession, 'goAt' | 'finishM' | 'me' | 'runners' 
 };
 
 export interface RoomFinish {
-  /** 종료 시계(마감이 정해진 뒤). */
+  /** 종료 시계(마감이 정해진 뒤). 내가 들어온 뒤에는 새로 띄우지 않는다: 주행 화면을 걷는 중이고, 남은 시간은 결과표에 있다. */
   clock: RoomFinishState | undefined;
   /** 내가 들어왔거나 들어오지 못하게 된 순간의 카드. 결과표가 뜨면 없다. */
   card: FinishCard | undefined;
@@ -50,7 +50,7 @@ export function roomFinish(run: FinishRun, before?: RoomFinish): RoomFinish | un
   const since = endedMs === undefined ? -Infinity : Math.max(0, nowMs - endedMs);
   const board = s && since >= CARD_MS ? resultBoard(s, before?.board?.rows) : undefined;
   return {
-    clock: deadlineMs === null ? undefined : s,
+    clock: deadlineMs !== null && (endedMs === undefined || before?.clock) ? s : undefined,
     card: s && since >= 0 && !board ? finishCard(s) : undefined,
     board,
     canLeave: board?.leave ?? (since >= 0 && !!s?.offline),

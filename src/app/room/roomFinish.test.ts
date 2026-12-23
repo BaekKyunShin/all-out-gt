@@ -171,6 +171,16 @@ describe('roomFinish — 지금 무엇을 띄우나', () => {
     expect(roomFinish(runOf({ now: 95_010, people: [{ ms: 95_000 }, {}], run: { endedMs: 95_000 } }))).toMatchObject({ clock: undefined, card: { word: 'FINISH' } });
   });
 
+  it('내가 들어온 뒤에는 시계를 새로 띄우지 않는다(남은 시간은 결과표에 있다). 달리는 동안 떠 있던 시계는 그대로 간다', () => {
+    const at = (since: number, before?: RoomFinish) =>
+      roomFinish(runOf({ now: 95_000 + since, people: [since < 0 ? {} : first, {}], race: { deadlineMs: 125_000 }, run: since < 0 ? {} : { endedMs: 95_000 } }), before)!;
+    const mine = at(100);
+    expect(mine).toMatchObject({ clock: undefined, card: { word: 'FINISH' } });
+    expect(at(CARD, mine)).toMatchObject({ clock: undefined, board: { foot: { until: '0:28' } } });
+    const running = at(-100);
+    expect([running, at(0, running), at(100, at(0, running))].map((f) => f.clock?.deadlineMs)).toEqual([125_000, 125_000, 125_000]);
+  });
+
   it('나란히 달리는 사람과 AI의 줄은 바로 앞에 그린 결과표의 차례를 지킨다', () => {
     const people: Who[] = [{ ...first, heard: [[0, -10]] }, { heard: [[11_500, 5000]] }];
     const at = (leftM: number, before?: RoomFinish) =>
