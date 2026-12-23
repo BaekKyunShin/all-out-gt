@@ -573,6 +573,16 @@ describe('다시 대기실', () => {
     ignoredStart(b);
   });
 
+  it('방장이 결과를 보이는 동안 나갔으면 새 방장이 정해질 때까지 아무도 출발하지 못한다', () => {
+    const b = bench(showing([1, 2, 3], {}, [conn(1), conn(2, { ready: true }), conn(3, { ready: true })]));
+    b.say(1, { t: 'leave' });
+    ignoredStart(b, 2);
+    b.pass(RESULTS_MS);
+    b.wake();
+    b.start(2);
+    expect([b.view().hostId, b.view().phase]).toEqual([2, 'race']);
+  });
+
   it('수명이 다한 방은 결과를 보이는 동안 새 판을 열지 않는다: 대기실로 돌아가는 순간 닫는다', () => {
     const at = (left: number) => {
       const b = bench(showing([1, 2], { createdAt: T0 - LIFE_MS + left }, [conn(1), conn(2, { ready: true })]));
