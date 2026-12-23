@@ -163,7 +163,7 @@ export interface RoomFinisher {
   laps: number;
   /** 결승선까지 남은 거리(m). 모르면 undefined. */
   leftM: number | undefined;
-  /** 이때까지는 결승선을 지나지 않았다: 마지막 소식의 때(그 소식에 이미 결승선을 넘었으면 넘은 때). 이보다 이른 기록은 오지 않는다. */
+  /** 이때까지는 결승선을 지나지 않았다: 마지막 소식의 때(그 소식에 이미 결승선을 넘었으면 그 바로 앞 소식의 때). 이보다 이른 기록은 오지 않는다. */
   heardMs: number;
   /** out = 완주하지 못하고 멈췄다(마감 · 포기 · 나감), lost = 끊겼다(돌아올 수 있다). */
   state: 'out' | 'lost' | undefined;
@@ -171,7 +171,7 @@ export interface RoomFinisher {
 
 /** 결과표에만 서는 AI 한 대. */
 export interface RoomAiFinisher extends Pick<RoomFinisher, 'id' | 'name' | 'car' | 'color' | 'leftM'> {
-  /** 결승 기록(아직이면 null). 판이 닫힐 때 달리고 있었으면 남은 거리로 어림한 것이라 마감보다 늦을 수 있다. */
+  /** 결승 기록(아직이면 null). 판이 닫힐 때 달리고 있었으면 끝까지 달렸을 때의 기록이라 마감보다 늦을 수 있다. */
   ms: number | null;
 }
 
@@ -183,7 +183,7 @@ export interface RoomFinishState {
   me: number;
   /** 방이 내 결승 기록을 받았다: 내 PC가 잰 것이 아니라 방의 내 줄에 기록이 있다. */
   received?: boolean;
-  /** 지금 내 연결이 끊겨 있다(RoomHudState.offline과 같은 값). received가 아닌데 끊겼으면 내 순위를 비운다 — 다시 잇기 전에 판이 닫히면 내 기록은 없던 것이 된다. */
+  /** 지금 내 연결이 끊겨 있다. 이어진 것 같아도 들어온 지 한참 지나도록 방이 내 기록을 받지 못했으면 끊긴 것이다. received가 아닌데 끊겼으면 내 순위를 비운다 — 다시 잇기 전에 판이 닫히면 내 기록은 없던 것이 된다. */
   offline?: boolean;
   laps: number;
   /** 지금(출발 신호부터 ms). */

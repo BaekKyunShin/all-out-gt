@@ -52,7 +52,7 @@ function roomOf(s: Setup): RoomView {
   });
   return {
     code: '482913', hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: s.course, laps: 2, timeOfDay: s.time, weather: s.sky, classes: null },
-    seats, grid: seats.map((x) => x.id), ai: Array.from({ length: s.bots }, (_, i) => i), race: null, results: null,
+    seats, grid: seats.map((x) => x.id), ai: Array.from({ length: s.bots }, (_, i) => i), race: null, results: null, resultsUntil: null,
   };
 }
 

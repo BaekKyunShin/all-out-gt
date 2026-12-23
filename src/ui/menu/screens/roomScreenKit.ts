@@ -19,7 +19,7 @@ export const seat = (id: number, nick: string, more: Partial<SeatView> = {}): Se
   ({ id, nick, slot: id % 8, carId: 'nissan-gtr-nismo', paint: null, carClass: 'A', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
 export const roomOf = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
   code: CODE, hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
-  seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, ...more,
+  seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 /** 민수_02의 방에 내가 들어왔다. */
 export const ROOM = roomOf([seat(3, '민수_02'), seat(ME.id, ME.nickname)]);

@@ -13,7 +13,7 @@ describe('모두에게 보이는 방', () => {
   it('자리마다 연결의 값(준비 · 자리 비움 · 버전)을 붙인다', () => {
     const room = roomOf([1, 2], {}, [conn(1), conn(2, { ready: true, away: 'loading', pct: 62, build: '3.2' })]);
     expect(viewOf(room)).toStrictEqual({
-      code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: CONFIG, grid: [1, 2], ai: [], race: null, results: null,
+      code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: CONFIG, grid: [1, 2], ai: [], race: null, results: null, resultsUntil: null,
       seats: [
         { id: 1, nick: 'p1', slot: 0, carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '3.1' },
         { id: 2, nick: 'p2', slot: 1, carId: 'car-a', paint: null, carClass: 'S', wins: 0, ready: true, away: 'loading', pct: 62, lost: false, build: '3.2' },

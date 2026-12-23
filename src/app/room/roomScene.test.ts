@@ -14,7 +14,7 @@ const def = TRACKS.find((t) => t.id === 'coast')!, track = buildTrack(def.layout
 const room = (n: number, more: Partial<RoomView> = {}): RoomView => ({
   code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null },
   seats: Array.from({ length: n }, (_, i) => ({ id: i + 1, nick: `p${i + 1}`, slot: i + 1, carId: CARS[i]!.id, paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1' })),
-  grid: Array.from({ length: n }, (_, i) => i + 1), ai: [], race: null, results: null, ...more,
+  grid: Array.from({ length: n }, (_, i) => i + 1), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 const fake = (): SceneCar => {
   const root = new Group(), body = new Group();

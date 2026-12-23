@@ -27,7 +27,7 @@ const runner = (id: number, more: Partial<RunnerView> = {}): RunnerView =>
   ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, ...more });
 /** 방(방장과 나). mine은 내 줄에서 다른 칸. */
 const lobby = (more: Partial<RoomView> = {}, mine: Partial<SeatView> = {}): RoomView =>
-  ({ code: '048291', hostId: HOST, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [seat(HOST), seat(ME, mine)], grid: [HOST, ME], ai: [], race: null, results: null, ...more });
+  ({ code: '048291', hostId: HOST, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [seat(HOST), seat(ME, mine)], grid: [HOST, ME], ai: [], race: null, results: null, resultsUntil: null, ...more });
 const GO = S0 + 7000;
 const raceOf = (mine: Partial<RunnerView> | null = {}, goAt = GO): RaceView =>
   ({ goAt, seed: 9, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null, runners: [runner(HOST), ...(mine ? [runner(ME, mine)] : [])] });

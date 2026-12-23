@@ -14,7 +14,7 @@ const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
   ({ id, nick: `p${id}`, slot: id, carId: 'audi-r8-v10', paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
 const room = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
   code: '482913', hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null },
-  seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, ...more,
+  seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 const spots = (r: RoomView, me = 1) => spotsOf(r, me, START, LENGTH);
 const runner = (id: number, out = false) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out });

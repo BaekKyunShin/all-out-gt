@@ -469,7 +469,7 @@ describe('RoomSession — 랩과 결승', () => {
   });
 
   it('방이 다른 기록을 주면 그것을 쓰고, 마감을 넘겼다고 하면 기록이 없다', () => {
-    const { pc } = full;
+    const { pc, finishTick } = full;
     pc.room({}, [0, { ms: 123_456 }]);
     pc.drive(pc.session.ticks + 2);
     expect(pc.session.ms).toBe(123_456);
@@ -477,6 +477,7 @@ describe('RoomSession — 랩과 결승', () => {
     pc.drive(pc.session.ticks + 2);
     expect(pc.session.ms).toBeNull();
     expect(pc.session.status).toBe('stopped');
+    expect(pc.session.endedMs).toBeCloseTo(finishTick * TICK, -2); // 들어온 때는 그대로다: 카드가 다시 뜨지 않는다
     expect(pc.session.runners[0]!.away).toBe(true);
   });
 
@@ -495,6 +496,68 @@ describe('RoomSession — 랩과 결승', () => {
     expect(pc.car.q.s).toBeLessThan(track.length / 2);
     expect(Math.abs(pc.car.speed)).toBeLessThan(0.5);
     expect(pc.session.runners[0]!.away).toBe(true);
+  });
+
+  describe('마감', () => {
+    /** 마지막 100m를 남긴 판. */
+    const near = (more: Setup = {}): Pc => {
+      const pc = new Pc({ auto: true, ...more });
+      while (pc.session.race.entrants[0]!.progress.distance < track.length - 100) pc.drive(pc.session.ticks + 2);
+      return pc;
+    };
+
+    it('마감이 된 바로 그 틱에 멈추고 한 번 알린다', () => {
+      const pc = near(), end = pc.session.ticks + 40;
+      pc.room({ race: { deadlineMs: end * TICK - 1 } as RaceView });
+      pc.drive(end - 1, 1);
+      expect(pc.session.status).toBe('driving');
+      pc.drive(end, 1);
+      expect(pc.session.status).toBe('stopped');
+      expect(pc.session.endedMs).toBeCloseTo(end * TICK, 6);
+      const { distance } = pc.session.race.entrants[0]!.progress;
+      pc.drive(end + 600);
+      expect(pc.sent).toEqual([{ tick: end, msg: { t: 'stop', distance } }]);
+    });
+
+    it('한 프레임에 여러 틱을 따라잡아도 마감을 넘겨 달리지 않는다: 창을 떠나 있던 동안 넘긴 결승은 없다', () => {
+      const pc = near(), end = pc.session.ticks + 40;
+      pc.room({ race: { deadlineMs: end * TICK - 1 } as RaceView });
+      pc.drive(pc.session.ticks + 1200, 1200, gas);
+      expect(pc.sent).toEqual([{ tick: end, msg: { t: 'stop', distance: expect.any(Number) } }]);
+      expect(pc.session.status).toBe('stopped');
+    });
+
+    it('마감 앞에서 결승선을 지났으면 마감 틱이어도 결승이다', () => {
+      const probe = near();
+      while (probe.session.status === 'driving') probe.drive(probe.session.ticks + 1, 1);
+      const ms = probe.session.ms!, pc = near();
+      pc.room({ race: { deadlineMs: ms + 0.001 } as RaceView });
+      pc.drive(probe.session.ticks + 5, 1);
+      expect(pc.sent.map(({ msg }) => msg)).toEqual([{ t: 'finish', ms, bestLapMs: ms }]);
+      expect([pc.session.status, pc.session.endedMs]).toEqual(['finished', ms]);
+    });
+
+    it('달리는 중에 판이 닫혔거나 방이 나를 멈춘 사람으로 알면 멈춘다', () => {
+      for (const phase of ['results', 'race'] as const) {
+        const pc = new Pc({ auto: true });
+        pc.drive(600);
+        expect(pc.session.endedMs).toBeUndefined();
+        pc.room({ phase }, [0, { out: true }]);
+        pc.drive(601, 1);
+        expect(pc.session.status).toBe('stopped');
+        expect(pc.session.endedMs).toBeCloseTo(600 * TICK, 6);
+        if (phase === 'results') expect(pc.sent).toEqual([]);
+      }
+    });
+
+    it('닫힌 판에 30초 넘게 늦게 돌아오면 밀려난 것이 아니라 끝난 것이다: 결과를 본다', () => {
+      const pc = new Pc({ auto: true });
+      pc.drive(600);
+      pc.room({ phase: 'results' }, [0, { out: true }]);
+      pc.now = at(600 + 40 / SIM_STEP);
+      expect(pc.session.update(emptyInput()).lost).toBe(false);
+      expect(pc.session.status).toBe('stopped');
+    });
   });
 
   it('결승한 뒤의 그만두기는 아무것도 알리지 않는다', () => {

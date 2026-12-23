@@ -32,6 +32,8 @@ const LIGHTS_S = 4;
 /** 다 켜진 뒤 꺼지기까지(초). 레이스처럼 판마다 다르되, 방의 시드로 뽑아 모두에게 같다. */
 const HOLD_S = [0.3, 1] as const;
 
+const TICK_MS = SIM_STEP * 1000;
+
 /** 친구의 소식이 이만큼(틱) 없으면 끊긴 것으로 본다. */
 const QUIET = 2 / SIM_STEP;
 /** 다시 이어진 뒤 모두의 소식을 기다리는 가장 긴 시간(틱). */
@@ -106,6 +108,8 @@ export interface RoomRunner extends OrderRunner, Pick<RunnerView, 'id' | 'nick' 
 export class RoomSession {
   /** 이 판의 출발 신호(서버 시각). 방의 어느 판인지는 이것으로 가른다. */
   readonly goAt: number;
+  /** 출발선부터 결승선까지(m). */
+  readonly finishM: number;
   readonly race: RaceSession;
   readonly pack = new CarPack();
   /** AI: 모두에게 같은 판 · 내 화면의 몸 · 방의 장부 맞추기. */
@@ -118,6 +122,8 @@ export class RoomSession {
   /** 달리는 사람(RaceView.runners 차례)과 그 가운데 내 자리. */
   readonly runners: readonly RoomRunner[];
   readonly me: number;
+  /** 이 판의 AI(RaceView.ai 차례). */
+  readonly bots: readonly RivalEntry[];
   /** 사람끼리의 순위 · 간격 · 추월. */
   readonly order: RoomOrder;
   /** 앞 틱의 내 차(그림은 여기서 지금 자리로 잇는다). */
@@ -145,8 +151,11 @@ export class RoomSession {
   /** 알린 랩 수와, 그 랩을 마칠 때까지의 기록(ms). */
   private laps = 0;
   private lapsMs = 0;
-  /** 멈췄다고 알린 자리(진행거리 s). */
+  /** 멈췄다고 알린 자리(진행거리 s)와 그때(출발 신호부터 ms). */
   private stoppedS: number | undefined;
+  private stoppedMs: number | undefined;
+  /** 결승 마감(출발 신호부터 ms). 1등이 들어오기 전이면 없다. */
+  private deadlineMs = Infinity;
 
   /** race = 출발 소식의 판. 내가 달리는 판이어야 한다. */
   constructor(race: RaceView, deps: RoomSessionDeps) {
@@ -158,12 +167,14 @@ export class RoomSession {
     this.me = race.runners.findIndex((r) => r.id === you);
     if (!room || this.me < 0) throw new Error('이 판을 달리는 사람이 아니다');
     this.countdown = LIGHTS_S + createRng(race.seed).range(...HOLD_S);
+    this.finishM = track.length * room.config.laps;
+    this.bots = race.ai.map((k) => roomAi(room.code, k, race.aiClass));
 
     const grid = roomGrid(race.runners.length, race.ai.length, startS, track.length);
     const mine = grid.humans[this.me]!;
     car.placeAt(track, mine.s, mine.lateral);
     car.nitro = 1;
-    ai.spawn(race.ai.map((k) => roomAi(room.code, k, race.aiClass)), grid.ai, race.seed, gripScale, deps.devModel);
+    ai.spawn(this.bots, grid.ai, race.seed, gripScale, deps.devModel);
     // Rivals가 세운 차와 운전자는 모두에게 같은 판이 되고, 화면의 차(그리기 · 미니맵 · 바람 · 스침)는 나와 부딪히는 몸을 읽는다
     this.play = new AiRewind(new AiRun(ai.list, track, startS, room.config.laps, gripScale), track, race.runners.map((r) => calibrate(carById(r.carId) ?? CARS[0]!)));
     this.book = new AiBook(this.play, this.me);
@@ -200,7 +211,9 @@ export class RoomSession {
    * late = 이 화면의 일을 늦게 시작한 만큼(ms): 바쁜 PC에서는 화면마다 달라, 시작한 순간의 시계로 그리면 차가 고르게 나아가지 못하고 떨린다.
    */
   update(input: DriverInput, on?: RoomEvents, late = 0): RoomFrame {
-    const { deps: { client, ai }, frame, pack, race } = this;
+    const { deps: { client, ai }, frame, pack, race, current: room } = this;
+    this.deadlineMs = room?.race!.deadlineMs ?? Infinity;
+    if (room?.race!.runners[this.me]!.out) this.stop(); // 판이 닫혔다. 밀린 것보다 먼저 본다 — 끝난 판으로 돌아온 사람은 결과를 본다
     const serverNow = client.time.now() - late;
     const clock = clockStep(serverNow, this.goAt, this.ticks), { alpha, idle, lost } = clock;
     this.frozen ||= lost;
@@ -228,6 +241,12 @@ export class RoomSession {
     return frame;
   }
 
+  /** 이 판을 달리는(결과를 보이는) 방. 다른 판으로 넘어갔으면 null — 보고와 자세에는 어느 판의 것인지 적혀 있지 않다. */
+  get current(): RoomView | null {
+    const { room } = this.deps.client.state();
+    return room?.race?.goAt === this.goAt ? room : null;
+  }
+
   /** 친구 차를 그릴 틱. 내 차가 앞 틱과 지금 틱 사이에 그려지므로 친구도 그 순간의 자리에 그린다. */
   get drawTick(): number {
     return Math.max(0, this.ticks - 1, this.now - 1);
@@ -236,6 +255,16 @@ export class RoomSession {
   /** 내 결승 기록(ms, 아직이면 null). 방이 고쳐 주면 그 값이다. */
   get ms(): number | null {
     return this.runners[this.me]!.ms;
+  }
+
+  /** 방 시계(출발 신호부터 ms). 시각을 모르면 -Infinity. */
+  get nowMs(): number {
+    return this.now * TICK_MS;
+  }
+
+  /** 내 판이 끝난 때(출발 신호부터 ms): 결승 · 마감 · 판이 닫힘. 아직 달리는 중이면 없다. */
+  get endedMs(): number | undefined {
+    return this.ms ?? this.entrant.finishedAtMs ?? this.stoppedMs;
   }
 
   /** 나는 지금: 달리는 중(출발 전도) · 결승함 · 멈춤(그만둠 · 30초 넘게 밀림 · 결승했지만 마감을 넘김). race.phase는 멈춘 것을 모른다. */
@@ -254,8 +283,7 @@ export class RoomSession {
 
   /** AI가 결승선까지 남긴 거리(m). */
   aiLeftM(i: number): number {
-    const { track } = this.deps;
-    return Math.max(0, track.length * this.race.laps - this.play.run.progress[i]!.distance);
+    return Math.max(0, this.finishM - this.play.run.progress[i]!.distance);
   }
 
   /** 트랙 복귀(R): 다음 틱에 한다. 달리는 중에만 받는다(출발 전이면 자리를 벗어난다). */
@@ -264,7 +292,7 @@ export class RoomSession {
   }
 
   /**
-   * 이 판을 그만둔다(포기 · 마감 · 30초 넘게 밀림): 방에 한 번 알리고, 차는 천천히 선다(30초 넘게 밀렸으면 더 돌지 않아 그 자리에 굳는다).
+   * 이 판을 그만둔다(포기 · 마감 · 판이 닫힘 · 30초 넘게 밀림): 방에 한 번 알리고, 차는 천천히 선다(30초 넘게 밀렸으면 더 돌지 않아 그 자리에 굳는다).
    * 결승한 뒤에는 아무 일도 없다.
    * 방을 나갈 때는 leave보다 먼저 부른다 — 달린 거리가 결과표의 차례를 정한다.
    */
@@ -272,6 +300,7 @@ export class RoomSession {
     if (this.status !== 'driving') return;
     this.sender.flush(this.ticks, true);
     this.stoppedS = this.deps.car.q.s;
+    this.stoppedMs = this.ticks * TICK_MS;
     this.report({ t: 'stop', distance: this.entrant.progress.distance });
   }
 
@@ -302,6 +331,7 @@ export class RoomSession {
     const sample = this.sender.take(this.ticks, car, progress.distance);
     if (sample) this.runners[this.me]!.log.push([sample], this.ticks);
     if (progress.lapsDone > this.laps) this.lapDone(progress);
+    if (this.ticks * TICK_MS >= this.deadlineMs) this.stop();
     on?.tick(wall, pack.wall);
   }
 
@@ -359,12 +389,6 @@ export class RoomSession {
 
   // ── 방 ──
 
-  /** 방이 아직 이 판인가. 보고와 자세에는 어느 판의 것인지 적혀 있지 않다. */
-  private get current(): RoomView | null {
-    const { room } = this.deps.client.state();
-    return room?.race?.goAt === this.goAt ? room : null;
-  }
-
   private report(msg: RoomSay): void {
     if (this.current?.phase === 'race') this.deps.client.send(msg);
   }
@@ -413,7 +437,7 @@ export class RoomSession {
 
   /** 그 서버 시각의 틱(소수, 출발 전이면 음수, 시각을 모르면 -Infinity). */
   private tickAt(serverNow: number): number {
-    return (serverNow - this.goAt) / (SIM_STEP * 1000);
+    return (serverNow - this.goAt) / TICK_MS;
   }
 
   /** 출발까지 left초 남았을 때 켜진 신호등. */

@@ -159,7 +159,7 @@ function checkForward(old: RoomCore, core: RoomCore): void {
 /** 브라우저에 나가도 되는 칸의 이름. 비밀(재입장 토큰의 해시 · 입장권 시각 · 내보낸 명단)이 다른 이름으로 새도 걸리게 되는 것을 적는다. */
 const OPEN = new Set([
   't', 'you', 'resume', 'now', 'room', 'race', 'id', 'nick', 'text', 'what', 'ms', 'deadlineMs', 'c', 's', 'why', // ServerMsg
-  'code', 'hostId', 'phase', 'raceNo', 'config', 'seats', 'grid', 'ai', 'results', // RoomView
+  'code', 'hostId', 'phase', 'raceNo', 'config', 'seats', 'grid', 'ai', 'results', 'resultsUntil', // RoomView
   'trackId', 'laps', 'timeOfDay', 'weather', 'classes', // RoomConfig
   'slot', 'carId', 'paint', 'carClass', 'wins', 'ready', 'away', 'pct', 'lost', 'build', // SeatView
   'goAt', 'seed', 'poseHz', 'runners', 'aiClass', 'bestLapMs', 'out', 'rank', // RaceView · RunnerView · ResultRow

@@ -86,6 +86,8 @@ export interface RoomView {
   race: RaceView | null;
   /** 끝난 판의 결과(순위 차례, 결과 단계가 아니면 null). */
   results: ResultRow[] | null;
+  /** 결과를 그만 보이고 대기실로 돌아갈 때(서버 시각 ms, 결과 단계가 아니면 null). 끊긴 화면도 이때 스스로 돌아간다. */
+  resultsUntil: number | null;
 }
 
 /** 대기실의 사람 한 줄. */

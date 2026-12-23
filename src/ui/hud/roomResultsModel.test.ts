@@ -141,7 +141,7 @@ describe('AI 줄', () => {
     expect(resultBoard(s).rows.map((r) => r.ai)).toEqual([true, false, true, false, true]);
   });
 
-  it('아직 달리는 AI는 달리는 사람 아래, 판이 닫혔는데 기록이 없는 AI는 맨 아래. 마감 뒤로 어림한 기록도 기록이다', () => {
+  it('아직 달리는 AI는 달리는 사람 아래, 판이 닫혔는데 기록이 없는 AI는 맨 아래. 마감 뒤의 기록도 기록이다', () => {
     const ai = [bot(1, null, 400), bot(2, null), bot(3, 190_000)];
     const s = (over: Partial<RoomFinishState>): string[] => rows(race([inAt(151_000), {}, { state: 'out' }], { ai, deadlineMs: 181_000, ...over }));
     expect(s({})).toEqual(['1 나 2:31.000', '- AI 3 +39.000', '- 새벽질주 1,000m 남음', '- AI 1 400m 남음', '- AI 2 ', '- 민수_02 완주 못 함']);

@@ -12,7 +12,7 @@ const seat = (id: number, nick: string, more: Partial<SeatView> = {}): SeatView 
 const HOST = seat(1, 'Kyun', { ready: false }), TURTLE = seat(2, '달리는거북이'), MINSU = seat(3, '민수_02', { ready: false });
 const roomOf = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
   code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
-  seats, grid: [], ai: [], race: null, results: null, ...more,
+  seats, grid: [], ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 
 const deskOf = (link: MenuRoom): RoomDesk => realDeskOf(link, () => []);

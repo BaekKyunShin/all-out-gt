@@ -116,6 +116,11 @@ export class LivePoseBuffer {
     return distance === b.top ? b.tick : undefined;
   }
 
+  /** 그 거리에 아직 닿지 않았던 마지막 소식의 틱(없으면 -Infinity). 이때까지는 분명히 지나지 않았다. */
+  lastBefore(distance: number): number {
+    return this.knots[this.below('top', distance) - 1]?.tick ?? -Infinity;
+  }
+
   // ── 표본 담기 ──
 
   private insert({ tick, frame, distance, flags }: PoseSample): void {

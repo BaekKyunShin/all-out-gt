@@ -591,12 +591,12 @@ describe('다시 대기실', () => {
     expect(ids(b)).toEqual([1, 2]);
     to(b, 152_000);
     b.say(1, finish(150_900));
-    expect(b.view()).toMatchObject({ phase: 'results', results: [{ id: 2, rank: 1 }, { id: 1, rank: 2 }], seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: true }] });
+    expect(b.view()).toMatchObject({ phase: 'results', results: [{ id: 2, rank: 1 }, { id: 1, rank: 2 }], resultsUntil: b.now + RESULTS_MS, seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: true }] });
     b.pass(RESULTS_MS - 1);
     b.fire({ e: 'resume', cid: 'c2', hash: 'hash-2', build: '3.1', resume: { token: 't', hash: 'h' } });
     b.pass(1);
     b.wake();
-    expect(b.view()).toMatchObject({ phase: 'lobby', seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: false }] });
+    expect(b.view()).toMatchObject({ phase: 'lobby', resultsUntil: null, seats: [{ id: 1, wins: 0 }, { id: 2, wins: 1, lost: false }] });
   });
 
   it('레이스 중에 나간 방장의 자리는 돌아온 순간 넘긴다', () => {

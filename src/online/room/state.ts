@@ -233,5 +233,6 @@ export function viewOf({ core, conns }: Room): RoomView {
     code: core.code, hostId: core.hostId, phase: core.phase, raceNo: core.raceNo, config: core.config,
     seats: core.seats.map((s) => seatView(s, conns.find((c) => c.id === s.id))),
     grid: gridOrder(core), ai: core.ai, race: core.race && raceView(core.race), results: core.results,
+    resultsUntil: core.resultsUntil,
   };
 }

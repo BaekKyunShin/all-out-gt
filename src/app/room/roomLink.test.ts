@@ -23,7 +23,7 @@ const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
   ({ id, slot: id - 1, nick: `p${id}`, ...SVJ, wins: 0, ready: false, away: null, pct: null, lost: false, build: ROOM_BUILD, ...more });
 const roomOf = (code: string, mine: Partial<SeatView> = {}): RoomView => ({
   code, hostId: 3, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
-  seats: [seat(3), seat(ME.id, mine)], grid: [3, ME.id], ai: [], race: null, results: null,
+  seats: [seat(3), seat(ME.id, mine)], grid: [3, ME.id], ai: [], race: null, results: null, resultsUntil: null,
 });
 
 function bench({ loggedIn = true } = {}) {

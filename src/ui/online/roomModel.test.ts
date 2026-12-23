@@ -37,7 +37,7 @@ const UP_TO_A = { config: { ...CONFIG, classes: classesUpTo('A') } };
 const ONLY_B = { config: { ...CONFIG, classes: classesUpTo('B') } };
 
 const roomOf = (seats: readonly SeatView[], more: Partial<RoomView> = {}): RoomView =>
-  ({ code: '482913', hostId: 11, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [...seats], grid: seats.map((s) => s.id), ai: [], race: null, results: null, ...more });
+  ({ code: '482913', hostId: 11, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [...seats], grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more });
 const lobby = (room: RoomView, me = 11, more: Partial<Lobby> = {}): Lobby => ({
   room, me, link: { at: 'on' }, chat: [], origin: 'https://all-out-gt.vercel.app', mac: false,
   ai: room.ai.map((n) => roomAi(room.code, n, aiClassOf(room.config.classes, room.seats.find((s) => s.id === room.hostId)?.carClass ?? 'S'))),

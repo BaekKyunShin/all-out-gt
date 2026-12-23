@@ -405,6 +405,16 @@ describe('달린 거리와 지난 틱', () => {
     expect(buffer.distanceAt(1e6)).toBe(80);
   });
 
+  it('그 거리에 아직 닿지 않았던 마지막 소식의 틱을 낸다. 닿은 소식은 언제 닿았는지까지 말해 주지 않는다', () => {
+    const buffer = filled(line(80, 160)); // 틱마다 0.5m
+    expect(buffer.lastBefore(1000)).toBe(160);
+    expect(buffer.lastBefore(80)).toBe(152);
+    expect(buffer.lastBefore(61)).toBe(120);
+    expect(buffer.lastBefore(60)).toBe(112);
+    expect(buffer.lastBefore(40)).toBe(-Infinity);
+    expect(new LivePoseBuffer().lastBefore(0)).toBe(-Infinity);
+  });
+
   it('표본이 있는 틱에서는 받은 거리 그대로다(순위는 이 틱끼리 견준다)', () => {
     const buffer = filled(lap.samples.slice(0, 200));
     for (const s of lap.samples.slice(0, 200)) expect(buffer.distanceAt(s.tick)).toBe(s.distance);

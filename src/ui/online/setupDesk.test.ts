@@ -8,7 +8,7 @@ import { canSetUp, sceneOf, setupDeskOf, type SetupDesk } from './setupDesk';
 
 const BASE: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
 const roomOf = (config: Partial<RoomConfig> = {}, more: Partial<RoomView> = {}): RoomView =>
-  ({ code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { ...BASE, ...config }, seats: [], grid: [], ai: [], race: null, results: null, ...more });
+  ({ code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { ...BASE, ...config }, seats: [], grid: [], ai: [], race: null, results: null, resultsUntil: null, ...more });
 const AGAIN: RoomLinkView['link'] = { at: 'again', tries: 1, nextAt: null };
 
 let room: FakeRoom;
