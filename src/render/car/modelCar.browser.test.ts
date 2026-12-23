@@ -1,5 +1,19 @@
-import { Box3, Vector3, type Material, type Mesh, type MeshPhysicalMaterial, type MeshStandardMaterial, type Object3D } from 'three';
-import { describe, expect, it } from 'vitest';
+import {
+  Box3,
+  DataTexture,
+  EquirectangularReflectionMapping,
+  PerspectiveCamera,
+  PMREMGenerator,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+  type Material,
+  type Mesh,
+  type MeshPhysicalMaterial,
+  type MeshStandardMaterial,
+  type Object3D,
+} from 'three';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
 import { STOCK_PAINTS } from '../../data/stockPaints';
 import type { CarModel } from './buildCar';
@@ -308,6 +322,84 @@ describe('createAiCar의 색', () => {
     expect(paintOf(stock), '같은 원본을 쓰는 다른 차는 그대로다').toBe('004aa7');
     stock.dispose();
     blue.dispose();
+  });
+});
+
+describe('차를 치운 뒤의 GPU 텍스처', () => {
+  const W = 160, H = 96;
+  let r: WebGLRenderer, scene: Scene, camera: PerspectiveCamera;
+  beforeEach(() => {
+    r = new WebGLRenderer({ canvas: document.createElement('canvas'), antialias: false });
+    r.setSize(W, H, false);
+    scene = new Scene();
+    camera = new PerspectiveCamera(40, W / H, 0.1, 100);
+    camera.position.set(-3.5, 1.4, 5.5);
+    camera.lookAt(0, 0.6, 0);
+  });
+  afterEach(() => r.dispose());
+
+  /** 한 번 그린 뒤 GPU에 올라가 있는 텍스처 수. */
+  const draw = (): number => {
+    r.render(scene, camera);
+    return r.info.memory.textures;
+  };
+  /** 지금 화면의 픽셀. */
+  const pixels = (): Uint8Array => {
+    draw();
+    const gl = r.getContext(), out = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return out;
+  };
+
+  it('차고에서 12종을 두 바퀴 돌아도 한 바퀴 뒤보다 늘지 않는다', { timeout: 120_000 }, async () => {
+    let shown: CarModel | undefined;
+    /** 차고처럼 새 차를 세운 뒤 앞 차를 버린다. */
+    const lap = async (): Promise<number> => {
+      for (const id of ids) {
+        const next = await loadModelCar(specOf(id), CAR_MODEL_FITS[id]!);
+        if (shown) scene.remove(shown.root);
+        scene.add(next.root);
+        draw();
+        shown?.dispose();
+        shown = next;
+      }
+      return draw();
+    };
+    const first = await lap(), second = await lap();
+    expect(first, '차의 텍스처가 올라갔다').toBeGreaterThan(10);
+    expect(second).toBe(first);
+    // 마지막 차까지 버리면 모든 차가 같이 쓰는 접지 그림자와 three의 반사 표만 남는다
+    scene.remove(shown!.root);
+    shown!.dispose();
+    expect(draw()).toBe(2);
+  });
+
+  it('다른 차와 같이 쓰는 것(차종 원본의 텍스처 · 접지 그림자 · 반사맵)은 버리지 않는다', { timeout: 60_000 }, async () => {
+    const id = 'mazda-rx7', car = specOf(id), fit = CAR_MODEL_FITS[id]!;
+    const sky = new DataTexture(new Uint8Array(64 * 32 * 4).fill(180), 64, 32);
+    sky.mapping = EquirectangularReflectionMapping;
+    sky.needsUpdate = true;
+    const env = new PMREMGenerator(r).fromEquirectangular(sky);
+    const t = await loadCarTemplate(car, fit), stays = createAiCar(t, car, 0x2366c4), leaves = createAiCar(t, car, 0xff0000);
+    const player = await loadModelCar(car, fit);
+    for (const m of [stays, leaves, player]) m.setEnvironment(env.texture, 1);
+    for (const m of [stays, leaves]) m.setNear(true);
+    scene.add(stays.root);
+    const before = pixels(), alone = r.info.memory.textures;
+    scene.add(leaves.root, player.root);
+    expect(draw(), '플레이어 차의 텍스처는 제 것이다').toBeGreaterThan(alone);
+    scene.remove(leaves.root, player.root);
+    // 같이 쓰던 것을 버리면 남은 차를 그릴 때 다시 올라간다
+    let made = 0;
+    const gl = r.getContext(), create = gl.createTexture.bind(gl);
+    gl.createTexture = () => (made++, create());
+    leaves.dispose();
+    player.dispose();
+    expect(r.info.memory.textures).toBe(alone);
+    expect(pixels()).toEqual(before);
+    expect(made).toBe(0);
+    stays.dispose();
+    env.dispose();
   });
 });
 

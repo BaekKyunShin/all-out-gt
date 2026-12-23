@@ -93,6 +93,15 @@ function forEachMaterial(root: Object3D, fn: (m: Material, mesh: Mesh) => void):
   });
 }
 
+/** root 아래 재질에 끼운 텍스처 전부(중복 없이). */
+function texturesOf(root: Object3D): Set<Texture> {
+  const out = new Set<Texture>();
+  forEachMaterial(root, (m) => {
+    for (const v of Object.values(m)) if ((v as Texture | null)?.isTexture) out.add(v as Texture);
+  });
+  return out;
+}
+
 /**
  * 압축(meshopt 양자화) 모델은 정점 속성이 정수(정규화)로 들어 있어, 위치를 구워 넣으면 범위를 넘어 잘린다.
  * 모두 실수 배열로 바꿔 둔다.
@@ -396,6 +405,8 @@ interface Rig {
   zRear: number;
   /** 모델 좌표 1이 몇 m인가. */
   scale: number;
+  /** 이 파일을 풀어 나온 텍스처. 받을 때마다 새로 풀므로 다른 차와 나눠 쓰지 않는다(모든 차가 같이 쓰는 반사맵·접지 그림자는 없다). */
+  textures: ReadonlySet<Texture>;
 }
 
 async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) => void): Promise<Rig> {
@@ -406,6 +417,7 @@ async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) 
   const breather = new Breather(SLICE_MS);
   await breather.yield();
   const scene = gltf.scene;
+  const textures = texturesOf(scene);
   dropInvisible(scene);
   const root = new Group();
   root.name = `car:${car.id}:model`;
@@ -466,7 +478,7 @@ async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) 
     const size = groupSize(w.spin);
     placements.push({ x: c.x, y: c.y, z: c.z, radius: Math.max(size.y, size.z) / 2, width: size.x, front: i < 2 });
   });
-  return { root, body, holder, pivots, spinners, stills, placements, baseY: pivots.map((p) => p.position.y), zFront: f.zFront, zRear: f.zRear, scale: t.scale };
+  return { root, body, holder, pivots, spinners, stills, placements, baseY: pivots.map((p) => p.position.y), zFront: f.zFront, zRear: f.zRear, scale: t.scale, textures };
 }
 
 export function kindRules(fit: ModelFit): KindRules {
@@ -691,6 +703,8 @@ export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number, 
     dispose() {
       root.traverse((o) => (o as Mesh).geometry?.dispose());
       for (const m of materials) m.dispose();
+      // 재질을 버려도 텍스처는 GPU에 남는다. 차종 원본(loadCarTemplate)의 텍스처는 따로 푼 것이라 AI 차·친구 차는 그대로다.
+      for (const t of rig.textures) t.dispose();
       shadow.geo?.dispose();
       shadow.mat?.dispose();
     },
@@ -1065,7 +1079,7 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
       applyEnvironment(shared, map, intensity);
     },
     dispose() {
-      // 지오메트리·공용 재질은 차종 원본 몫이라 남긴다.
+      // 지오메트리·공용 재질·텍스처는 차종 원본 몫이라 남긴다.
       for (const m of own) m.dispose();
       shadow.geo?.dispose();
       shadow.mat?.dispose();
