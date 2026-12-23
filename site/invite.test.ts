@@ -171,7 +171,7 @@ describe('초대 안내', () => {
     await settle();
     expect(shown()).toBe(true);
     expect(text()).toBe(
-      'Kyun 님이 레이스에 초대했습니다 PC에서 all-out-gt.vercel.app에 접속한 뒤‘친구와 레이스’ 메뉴에서 초대 코드를 입력하세요. 482 913 PC에서 링크를 열면 코드 없이 바로 들어갑니다. 초대 링크 복사',
+      'Kyun 님이 레이스에 초대했습니다 PC에서 all-out-gt.vercel.app에 접속해‘게임 시작’을 누른 뒤 ‘친구와 레이스’ 메뉴에서초대 코드를 입력하세요. 482 913 PC에서 링크를 열면 코드 없이 바로 들어갑니다. 초대 링크 복사',
     );
   });
 
