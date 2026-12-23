@@ -262,6 +262,14 @@ export class Ground {
     this.kind.needsUpdate = true;
   }
 
+  /** 시간대의 산 그림자(칸마다 해가 닿는 정도 0~255). 아직 못 받았으면 없다. */
+  sun(time: TimeOfDay): { lit: (cell: number) => number; cells: number } | undefined {
+    const from = this.lit;
+    if (!from) return undefined;
+    const c = SUN_CHANNEL[time];
+    return { lit: (k) => from[k * 4 + c]!, cells: from.length / 4 };
+  }
+
   private async photo(pool: AtlasPool): Promise<Texture> {
     const ext = this.renderer.extensions;
     const side = ALPS_META.ground.size * 2;

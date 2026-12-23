@@ -67,8 +67,8 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
   const rail = alps && guardrailGroup(track, alps.floods.uniforms);
   const lamps = city?.lamps ?? [];
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;
-  // 알프스: 밤의 투광등 불빛을 노면·연석·난간·땅이 같은 그림에서 읽는다.
-  const lit = <M extends MeshStandardMaterial>(m: M): M => (alps ? floodlit(m, alps.floods.uniforms) : m);
+  // 알프스: 밤의 투광등 불빛과 저녁의 산 그늘을 노면·연석·난간이 같은 그림에서 읽는다.
+  const lit = <M extends MeshStandardMaterial>(m: M): M => (alps ? floodlit(m, alps.floods.uniforms, true) : m);
   add(buildRoadGeometry(track), lit(createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine)), false);
   // 알프스는 갓길 풀도 땅과 같은 재질로 배경이 깐다.
   if (!alps) add(buildRunoffGeometry(track), createRunoffMaterial(), false);

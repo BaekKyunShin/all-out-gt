@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RedFormat, ShaderChunk, UnsignedByteType, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RGFormat, ShaderChunk, UnsignedByteType, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Track } from '../../../../sim/track/track';
 import { patchMaterial } from '../../../core/materialPatch';
@@ -175,6 +175,7 @@ export function bakeFloods(plan: FloodPlan, track: Track, box: { x0: number; z0:
   return out;
 }
 
+/** floodMap: R = 투광등 밝기의 제곱근, G = 해가 닿는 정도(산 그늘 0). */
 export interface FloodUniforms {
   floodMap: { value: DataTexture };
   floodBox: { value: Vector3 };
@@ -182,37 +183,49 @@ export interface FloodUniforms {
 
 const POINT_LOOP = '#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )';
 
+const SUN_CALL = 'getDirectionalLightInfo( directionalLight, directLight );';
+
 /**
- * 투광등 빛 그림을 읽는 재질로 덧씌운다. 이 재질은 점광원을 돌지 않는다(그림에 이미 들어 있다 — 두 번 비추지 않고 더 싸다).
+ * 투광등 빛 그림을 읽는 재질로 덧씌운다. shade를 켜면 산 그늘도 같은 그림에서 읽어 해를 가린다(땅은 제 그림이 있어 끈다). 이 재질은 점광원을 돌지 않는다(그림에 이미 들어 있다 — 두 번 비추지 않고 더 싸다).
  * 선 면은 비스듬히 받으므로 덜 밝고, 젖은 면은 빛을 튕겨 보내 어둡다.
  */
-export function floodlit<M extends MeshStandardMaterial>(material: M, u: FloodUniforms): M {
+export function floodlit<M extends MeshStandardMaterial>(material: M, u: FloodUniforms, shade = false): M {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, u);
     const f = shader.fragmentShader.replace('#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin);
-    if (!f.includes(POINT_LOOP) || !f.includes('#include <lights_fragment_end>')) throw new Error(`floodlit(${key}): 조명 조각을 찾지 못함`);
-    shader.fragmentShader = `uniform sampler2D floodMap;\nuniform vec3 floodBox;\n${f.replace(POINT_LOOP, '#if 0').replace('#include <lights_fragment_end>', LIT)}`;
+    if (!f.includes(POINT_LOOP) || !f.includes(SUN_CALL) || !f.includes('#include <lights_fragment_end>')) throw new Error(`floodlit(${key}): 조명 조각을 찾지 못함`);
+    const lit = f
+      .replace('#include <lights_fragment_begin>', '')
+      .replace(POINT_LOOP, '#if 0')
+      .replace(SUN_CALL, shade ? `${SUN_CALL}\n\t\tdirectLight.color *= floodAt.g;` : SUN_CALL)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${READ}`)
+      .replace('#include <lights_fragment_end>', LIT);
+    shader.fragmentShader = `uniform sampler2D floodMap;\nuniform vec3 floodBox;\n${lit}`;
   };
-  material.customProgramCacheKey = () => `${key}-flood`;
+  material.customProgramCacheKey = () => `${key}-flood${shade ? '-shade' : ''}`;
   return material;
 }
 
+const READ = 'vec2 floodAt = texture2D(floodMap, ((cameraPosition - vViewPosition * mat3(viewMatrix)).xz - floodBox.xy) / floodBox.z).rg;';
+
 const LIT = /* glsl */ `#include <lights_fragment_end>
-if (uStreetLights > 0.0) {
-  vec3 floodP = cameraPosition - vViewPosition * mat3(viewMatrix);
-  float flood = texture2D(floodMap, (floodP.xz - floodBox.xy) / floodBox.z).r;
+{
+  float flood = floodAt.r * floodAt.r * uStreetLights;
   if (flood > 0.0) {
     float floodUp = max((normal * mat3(viewMatrix)).y, 0.0);
-    reflectedLight.directDiffuse += material.diffuseColor * vec3(${FLOOD.color.map((c) => c.toFixed(3)).join(', ')}) * (flood * flood * ${FLOOD.max.toFixed(1)} * uStreetLights * (1.0 - 0.45 * uWetness * (1.0 - uSnow)) * (0.3 + 0.7 * floodUp));
+    reflectedLight.directDiffuse += material.diffuseColor * vec3(${FLOOD.color.map((c) => c.toFixed(3)).join(', ')}) * (flood * ${FLOOD.max.toFixed(1)} * (1.0 - 0.45 * uWetness * (1.0 - uSnow)) * (0.3 + 0.7 * floodUp));
   }
 }
 `;
 
 export function floodUniforms(plan: FloodPlan, track: Track, box: { x0: number; z0: number; size: number }, n = 1024): FloodUniforms {
-  const t = new DataTexture(bakeFloods(plan, track, box, n), n, n, RedFormat, UnsignedByteType);
+  const light = bakeFloods(plan, track, box, n);
+  const data = new Uint8Array(n * n * 2).fill(255);
+  for (let k = 0; k < light.length; k++) data[k * 2] = light[k]!;
+  const t = new DataTexture(data, n, n, RGFormat, UnsignedByteType);
   t.colorSpace = NoColorSpace;
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
@@ -235,7 +248,8 @@ export function mastGeometry(): BufferGeometry {
   add(new CylinderGeometry(0.07, 0.14, H + 2, 10, 1).translate(0, H / 2 - 1, 0), 0);
   add(new BoxGeometry(2.6, 0.12, 0.12).translate(0, H, 0.06), 0);
   for (const x of [-0.95, 0, 0.95]) {
-    const tilt = 0.62;
+    // 빛나는 아랫면이 도로 쪽을 내려다보게 든다.
+    const tilt = -0.75;
     const place = (g: BufferGeometry): BufferGeometry => g.rotateX(tilt).translate(x, H + 0.02, 0.34);
     add(place(new BoxGeometry(0.62, 0.16, 0.44)), 0);
     add(place(new BoxGeometry(0.54, 0.02, 0.36).translate(0, -0.09, 0)), 1);
@@ -247,6 +261,8 @@ export interface Floodlights {
   group: Group;
   uniforms: FloodUniforms;
   spots: readonly LampHead[];
+  /** 이 시간대의 산 그늘(칸마다 0~255, 빛 그림과 같은 상자·같은 칸 수)을 옮겨 담는다. */
+  shade(lit: (cell: number) => number, cells: number): void;
   dispose(): void;
 }
 
@@ -261,8 +277,9 @@ export function buildFloodlights(track: Track, startS: number, box: { x0: number
     vertexHeader: 'attribute float aGlow;\nvarying float vGlow;',
     vertexAfter: [['#include <begin_vertex>', 'vGlow = aGlow;']],
     fragmentHeader: 'varying float vGlow;',
-    fragmentAfter: [['#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(6.5, 6.2, 5.6) * vGlow * uStreetLights;']],
+    fragmentAfter: [['#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(24.0, 22.8, 20.6) * vGlow * uStreetLights;']],
   });
+  floodlit(material, uniforms, true);
   const mesh = new Mesh(geometry, material);
   mesh.name = 'floodMasts';
   mesh.castShadow = true;
@@ -275,6 +292,13 @@ export function buildFloodlights(track: Track, startS: number, box: { x0: number
     group,
     uniforms,
     spots: plan.spots,
+    shade(lit, cells) {
+      const t = uniforms.floodMap.value;
+      const data = t.image.data as Uint8Array;
+      if (cells * 2 !== data.length) throw new Error(`투광등: 산 그늘 그림의 칸 수가 다르다(${cells})`);
+      for (let k = 0; k < cells; k++) data[k * 2 + 1] = lit(k);
+      t.needsUpdate = true;
+    },
     dispose() {
       geometry.dispose();
       material.dispose();

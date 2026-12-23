@@ -161,7 +161,7 @@ export function guardrailGroup(track: Track, floods?: FloodUniforms): { group: G
     key: 'alps-rail',
     fragmentAfter: [['#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.85, 0.9), uSnow * 0.35);']],
   });
-  if (floods) floodlit(metal, floods);
+  if (floods) floodlit(metal, floods, true);
   const group = new Group();
   group.name = 'guardrail';
   const pieces = buildGuardrail(track);

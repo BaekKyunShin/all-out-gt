@@ -309,7 +309,10 @@ export class Mountains {
 
 /** 세계 자리로 놓은 메시. */
 export function placed(g: BufferGeometry, material: MeshStandardMaterial, m: AlpsMesh): Mesh {
-  const mesh = new Mesh(g, material);
+  return placeAt(new Mesh(g, material), m);
+}
+
+export function placeAt(mesh: Mesh, m: AlpsMesh): Mesh {
   mesh.position.fromArray(m.origin as number[]);
   mesh.scale.fromArray(m.scale as number[]);
   mesh.updateMatrixWorld();

@@ -4,6 +4,7 @@ import type { Conditions } from '../../../../data/conditions';
 import type { TrackDef } from '../../../../data/tracks/types';
 import type { Track } from '../../../../sim/track/track';
 import type { QualitySettings } from '../../../core/quality';
+import { sunDirection } from '../../../env/environment';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
 import { buildRunoffGeometry } from '../../roadMesh';
 import { buildVenue, venueTitle } from '../venue';
@@ -11,9 +12,10 @@ import { buildFloodlights, floodlit, type Floodlights } from './floodlights';
 import { Forest } from './forest';
 import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
+import { hillShade } from './hillShade';
 import { loadHouses, type Houses } from './houses';
 import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
-import { farGeometries, Mountains, placed, veilOf, type FarLight } from './mountains';
+import { farGeometries, Mountains, placeAt, placed, veilOf, type FarLight } from './mountains';
 import { Rocks } from './rocks';
 import { alpineSite } from './site';
 
@@ -86,6 +88,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   let houses: Houses | undefined;
   /** 그림까지 받은 풀밭. */
   let turf: Grass | undefined;
+  let shade: ReturnType<typeof hillShade> | undefined;
   let dead = false;
   let conditions: Conditions | undefined;
   let attached = false;
@@ -134,6 +137,10 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         group.add(m);
       }
     }
+    // 산 그늘은 저녁에만 길에 닿는다(낮·밤 0%). 흐린 날은 해가 없다.
+    shade = hillShade(nearLowGeo[0]!, floods.uniforms);
+    placeAt(shade.mesh, G.probe);
+    group.add(shade.mesh);
     group.add(forest.group);
     if (rocks.mesh) group.add(rocks.mesh);
     if (houses) group.add(houses.group);
@@ -154,6 +161,12 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       mountains.setVeil(veilOf(c));
       if (!attached) return;
       ground.relight(c.time);
+      const sun = ground.sun(c.time);
+      if (sun) floods.shade(sun.lit, sun.cells);
+      if (shade) {
+        if (c.time === 'sunset' && c.weather === 'clear') sunDirection(c.sunElevationDeg, c.sunAzimuthDeg, shade.sun);
+        else shade.sun.set(0, 0, 0);
+      }
       forest.relight(c.time);
       houses?.applyConditions(c);
       void mountains.relight(farLightOf(c)).then((changed) => {
@@ -165,6 +178,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       for (const g of geometries) g.dispose();
       mountains.dispose();
       floods.dispose();
+      shade?.dispose();
       ground.dispose();
       forest.dispose();
       rocks.dispose();

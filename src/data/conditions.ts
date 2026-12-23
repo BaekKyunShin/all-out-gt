@@ -340,26 +340,27 @@ const COUNTRYSIDE_SKY: Partial<Record<Weather, Partial<Record<TimeOfDay, SkyChoi
   clear: { night: { sky: 'night', intensity: 0.032, tint: [0.66, 0.9, 1.3] } },
   rain: {
     sunset: { sky: 'overcast', intensity: 0.27, tint: [1.12, 0.98, 0.88], top: [0.86, 0.96, 1.1] },
-    night: cityGlowSky('overcast', glow(0x8fa6c8, 0.032), glow(0x7f93b8, 0.02)),
+    night: cityGlowSky('overcast', glow(0x8fa6c8, 0.021), glow(0x7f93b8, 0.013)),
   },
   fog: {
     sunset: { sky: 'overcast', intensity: 0.36, tint: [1.13, 0.98, 0.87], top: [0.95, 0.97, 1.03] },
-    night: cityGlowSky('overcast', glow(0x93a8c8, 0.031), glow(0x8397ba, 0.025)),
+    night: cityGlowSky('overcast', glow(0x93a8c8, 0.021), glow(0x8397ba, 0.017)),
   },
   snow: {
     sunset: { sky: 'snow', intensity: 0.42, tint: [1.12, 0.98, 0.88], top: [0.88, 0.97, 1.08] },
     // 눈밭이 달빛을 되비춘다.
-    night: cityGlowSky('snow', glow(0x97abce, 0.046), glow(0x8397bd, 0.028), 1),
+    night: cityGlowSky('snow', glow(0x97abce, 0.034), glow(0x8397bd, 0.021), 1),
   },
 };
-/** 산골의 밤: 달빛은 거의 희고, 어두운 곳의 색은 옅다(네온이 빛나는 도시 밤의 짙은 채도를 뺀다). */
-const COUNTRYSIDE_NIGHT = { moonColor: lin(0xc3cff2), saturation: 0.82 } as const;
+/** 산골의 밤: 달빛은 거의 희고, 어두운 곳의 색은 옅다(네온이 빛나는 도시 밤의 짙은 채도를 뺀다). 흐린 밤은 등이 없는 구간의 길이 읽히게 하늘빛과 노출을 올린다. */
+const COUNTRYSIDE_NIGHT = { moonColor: lin(0xc3cff2), saturation: 0.82, exposure: 0.8, gain: 1.8, hemi: 7, contrast: 0.88, headlightCd: 1100 } as const;
+const HEADLIGHT_CD = 320;
 
 /**
  * 산골의 흐린 날: 색온도와 채도를 흐린 만큼 이 비율까지 빼고(색 보정이 잿빛 하늘을 다시 물들이지 않게), 방향광도 구름을 지나며 색을 더 잃는다.
- * 밤에는 달이 구름 뒤라 빛이 거의 하늘에서 고르게 온다(또렷한 달그림자가 남지 않게).
+ * 낮은 해와 달은 두꺼운 구름 뒤라 빛이 거의 하늘에서 고르게 온다(또렷한 그림자나 젖은 길 위의 해 반사가 남지 않게).
  */
-const COUNTRYSIDE_GRADE = { temperature: 0.8, saturation: 0.25, sunGrey: 0.95, moon: 0.4 } as const;
+const COUNTRYSIDE_GRADE = { temperature: 0.8, saturation: 0.25, sunGrey: 0.95, lowSun: 0.03 } as const;
 
 export interface Conditions
   extends Omit<TimePreset, 'headlights' | 'clearSky' | 'aeRefLog2' | 'aeStrength' | 'aeMinEv' | 'aeMaxEv'>,
@@ -371,6 +372,8 @@ export interface Conditions
   autoExposure: AutoExposureSettings;
   weather: Weather;
   headlights: boolean;
+  /** 전조등이 길을 비추는 세기(cd). 가로등이 없는 산길의 밤은 상향등처럼 더 세다. */
+  headlightCd: number;
   lightning: boolean;
   skyMap: SkyKey;
   /** 하늘 사진 밝기 배수(저장 배율과 별개). */
@@ -457,7 +460,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   return {
     ...preset,
     ...weatherRest,
-    autoExposure: { refLog2: aeRefLog2 + aeBias + (look.exposureBias ?? 0), strength: aeStrength, minEv: aeMinEv, maxEv: aeMaxEv, tauUp: AE_TAU_UP, tauDown: AE_TAU_DOWN },
+    autoExposure: { refLog2: aeRefLog2 + aeBias + (look.exposureBias ?? 0) + (wild && time === 'night' ? COUNTRYSIDE_NIGHT.exposure : 0), strength: aeStrength, minEv: aeMinEv, maxEv: aeMaxEv, tauUp: AE_TAU_UP, tauDown: AE_TAU_DOWN },
     groundAlbedo: ground,
     facadeAlbedo: facade,
     // 흐린 날은 빛이 모두 하늘에서 오므로 접촉 그늘이 더 또렷하다.
@@ -477,12 +480,14 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     weather,
     grip: SURFACE_GRIP[surfaceOf(weather)],
     sunColor,
-    sunIntensity: sunIntensity * w.sunMul * (wild && time === 'night' ? COUNTRYSIDE_GRADE.moon : 1),
+    sunIntensity: sunIntensity * w.sunMul * (wild && time !== 'day' ? COUNTRYSIDE_GRADE.lowSun : 1),
     // 계산 하늘(사진이 도착하기 전): 흐린 밤은 사진과 같은 도시 불빛 색에서 출발한다.
     skyZenith: cityGlow ? skyZenith : overcastTint(t.skyZenith, w),
     skyHorizon: cityGlow ? skyHorizon : overcastTint(t.skyHorizon, w),
     hemiSky: overcastTint(t.hemiSky, w),
-    hemiIntensity: t.hemiIntensity * (1 + w.overcast * 0.5),
+    exposure: t.exposure * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.gain : 1),
+    contrast: t.contrast * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.contrast : 1),
+    hemiIntensity: t.hemiIntensity * (1 + w.overcast * 0.5) * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.hemi : 1),
     fogColor,
     fogSunColor,
     fogDensity: look.hazeM ? -HAZE_MUL[weather] / look.hazeM : t.fogDensity * w.fogMul,
@@ -492,6 +497,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     streetLights: Math.max(t.streetLights, w.overcast * 0.35),
     windowLights: Math.max(t.windowLights, w.overcast * 0.3),
     headlights: t.headlights || w.headlights,
+    headlightCd: darkNight ? COUNTRYSIDE_NIGHT.headlightCd : HEADLIGHT_CD,
     lightning: time === 'night' && weather === 'rain',
   };
 }

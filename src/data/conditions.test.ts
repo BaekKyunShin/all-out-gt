@@ -78,6 +78,20 @@ describe('resolveConditions(도시 불빛이 없는 산골 — TrackLook.country
     }
   });
 
+  it('흐린 노을과 밤의 해·달은 구름 뒤다(젖은 길 위에 해가 비치지 않게). 흐린 밤은 등 없는 길도 읽히게 노출이 밝다', () => {
+    for (const w of CLOUDY) {
+      for (const t of ['sunset', 'night'] as const) expect(wild(t, w).sunIntensity, `${t} ${w}`).toBeLessThan(resolveConditions(t, w).sunIntensity * 0.5);
+      expect(wild('night', w).autoExposure.refLog2, w).toBeGreaterThan(resolveConditions('night', w).autoExposure.refLog2 + 0.5);
+    }
+  });
+
+  it('밤에는 전조등이 길을 더 멀리 밝힌다(가로등이 없다). 다른 조건과 다른 트랙은 320cd 그대로다', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      expect(resolveConditions(t, w).headlightCd).toBe(320);
+      expect(wild(t, w).headlightCd > 320, `${t} ${w}`).toBe(t === 'night');
+    }
+  });
+
   it('눈 오는 날은 하늘 사진의 푸른 틈을 잿빛으로 지운다(다른 날과 다른 트랙은 사진 그대로)', () => {
     for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
       expect(resolveConditions(t, w).skyGrey, `${t} ${w}`).toBe(0);
