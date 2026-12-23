@@ -1367,6 +1367,7 @@ export class Game {
       this.roomRun = this.roomHud = this.roomEnd = undefined;
       this.quitting = false;
       this.hud.setFinishClock(undefined);
+      this.hud.setQuitNote(undefined);
       this.roomLoads.release();
       this.roomRivals.stop();
       this.quitAsk.cancel();

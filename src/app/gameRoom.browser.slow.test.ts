@@ -532,6 +532,15 @@ describe('Game.startRoom — 키', () => {
     game.onRoomQuit = undefined;
   });
 
+  it('묻던 중에 판을 떠나면 되묻던 줄도 걷는다: 다음에 혼자 달리는 레이스에 남지 않게', () => {
+    const room = begin(), note = (): Element | null => document.querySelector('.hud-note.is-quit:not([hidden])');
+    press('Escape');
+    draw(room, 2);
+    expect(note()).not.toBeNull();
+    game.showMenu();
+    expect(note()).toBeNull();
+  });
+
   it('신호등 앞에서도 포기할 수 있다. 달리는 사람이 아니게 되면 묻던 것을 걷고 Esc를 듣지 않는다', () => {
     const quit = vi.fn(), note = vi.spyOn(inside.hud, 'setQuitNote');
     game.onRoomQuit = quit;
