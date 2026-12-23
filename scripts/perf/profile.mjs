@@ -21,6 +21,7 @@ const SCENES = {
   coast: { label: '해안 노을 맑음', query: 'track=coast&tod=sunset&weather=clear' },
   city: { label: '도심 밤 비', query: 'track=city&tod=night&weather=rain' },
   cityDay: { label: '도심 낮 맑음', query: 'track=city&tod=day&weather=clear' },
+  coastDay: { label: '해안 낮 맑음', query: 'track=coast&tod=day&weather=clear' },
   alpine: { label: '알프스 낮 맑음', query: 'track=alpine&tod=day&weather=clear' },
   alpineSnow: { label: '알프스 낮 눈', query: 'track=alpine&tod=day&weather=snow' },
   alpineNight: { label: '알프스 밤 맑음', query: 'track=alpine&tod=night&weather=clear' },
