@@ -27,14 +27,18 @@ export function roadDistance(h: Raster, road: readonly { x: number; z: number }[
   return r;
 }
 
-/** pixel: 화면 한 픽셀의 각도(라디안), tile: 묶음 네모(칸, 2의 거듭제곱), skirt: 바깥 가장자리에서 내리는 길이(m). */
-export function buildGroundMesh(h: Raster, away: Raster, o: { pixel: number; tile: number; skirt: number }): GroundMesh {
+/** 면 방향 성분 → i16. 10비트로 깎아 압축이 잘 되게 한다(0.1°). */
+const unit = (v: number): number => Math.round(v * 511) * 64;
+
+/** pixel: 화면 한 픽셀의 각도(라디안), tile: 묶음 네모(칸, 2의 거듭제곱), skirt: 바깥 가장자리에서 내리는 길이(m), coarse: 길 곁도 잘게 나누지 않는다(차에 비치는 풍경용). */
+export function buildGroundMesh(h: Raster, away: Raster, o: { pixel: number; tile: number; skirt: number; coarse?: boolean }): GroundMesh {
   const n = h.w;
   const far = (i: number, j: number): number => sample(away, h.x0 + i * h.step, h.z0 + j * h.step);
   const tri = buildRtin(h.data, n, {
     limit: 1,
-    scale: (i, j) => 1 / Math.min(2, Math.max(0.03, (far(i, j) - 6) * o.pixel * 1.5)),
+    scale: (i, j) => 1 / Math.min(o.coarse ? 8 : 2, Math.max(o.coarse ? 1.5 : 0.05, (far(i, j) - 8) * o.pixel * 1.5)),
     maxSize: (i, j) => {
+      if (o.coarse) return 64;
       const d = far(i, j);
       return d < 18 ? 2 : d < 45 ? 4 : d < 110 ? 16 : o.tile;
     },
@@ -57,7 +61,7 @@ export function buildGroundMesh(h: Raster, away: Raster, o: { pixel: number; til
     const j = (g - i) / n;
     const [dx, dz] = slopeAt(h, h.x0 + i * h.step, h.z0 + j * h.step, Math.min(4, Math.max(1, far(i, j) * 0.02)));
     const l = Math.hypot(dx, 1, dz);
-    data.push(i, Math.round((h.data[g]! - drop - lo) / scaleY), j, Math.round((-dx / l) * 32767), Math.round((1 / l) * 32767), Math.round((-dz / l) * 32767));
+    data.push(i, Math.round((h.data[g]! - drop - lo) / scaleY), j, unit(-dx / l), unit(1 / l), unit(-dz / l));
     ids.set(key, ids.size);
     return ids.size - 1;
   };

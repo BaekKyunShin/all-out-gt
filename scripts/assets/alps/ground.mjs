@@ -21,6 +21,8 @@ const ROOT = process.cwd();
 /** 게임 코드의 import에는 확장자가 없어 Node가 바로 못 읽는다 → Vite로 부른다. */
 const game = async (f) => (await runnerImport(join(ROOT, f), { root: ROOT, configFile: false, logLevel: 'error' })).module;
 
+export const alpineDef = async () => (await game('src/data/tracks/alpine.ts')).ALPINE_CIRCUIT;
+
 /** 시간대마다 게임의 해(달) 방위·고도(맑은 날) — 굽는 빛과 게임의 빛이 같은 데서 온다. */
 export async function suns() {
   const [{ ALPINE_CIRCUIT }, { resolveConditions }] = await Promise.all([game('src/data/tracks/alpine.ts'), game('src/data/conditions.ts')]);
@@ -98,6 +100,16 @@ export function litJob({ az, el, out }, { h }) {
 
 export async function lit() {
   const h = loadRaster('h2');
+  // 코스 둘레는 깎은 땅으로(길이 비탈 속에 묻힌 채 재면 그늘로 나온다).
+  const near = loadRaster('near1');
+  for (let j = 0; j < h.h; j++) {
+    const z = h.z0 + j * h.step;
+    if (z < near.z0 || z > near.z0 + near.h - 1) continue;
+    for (let i = 0; i < h.w; i++) {
+      const x = h.x0 + i * h.step;
+      if (x >= near.x0 && x <= near.x0 + near.w - 1) h.data[j * h.w + i] = sample(near, x, z);
+    }
+  }
   const s = await suns();
   const jobs = Object.entries(s).map(([t, { az, el }]) => ({ t, az, el, out: sharedRaster(h.w, h.h, 2, h.x0, h.z0, 1, 'u8') }));
   await parallel(ME, 'litJob', jobs, { h }, 3);

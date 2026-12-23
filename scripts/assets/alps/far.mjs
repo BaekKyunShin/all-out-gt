@@ -3,6 +3,7 @@
 //   far-paint — 층마다 색(far_color) · 해 닿는 정도 낮·노을·밤(far_day …) · 하늘 보임(far_sky) · 눈 덮임(far_snow). 빛은 제곱근으로 담는다(어두운 쪽이 8비트에서 계단지지 않게)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gradeRock } from '../../../src/render/track/scenery/alpine/bake/albedo.ts';
 import { chartPoint, packCharts, planCharts } from '../../../src/render/track/scenery/alpine/bake/charts.ts';
 import { buildFarMesh } from '../../../src/render/track/scenery/alpine/bake/farMesh.ts';
 import { direction, skyShare, snowCover } from '../../../src/render/track/scenery/alpine/bake/light.ts';
@@ -21,6 +22,8 @@ const ME = import.meta.url;
 /** 텍스처 한 층의 한 변(칸)과, 조각마다 이웃까지 채우는 가장자리(밉맵 세 단계까지 번지지 않게). */
 export const SIDE = 2048;
 const PAD = 8;
+const CENTER = [NEAR.x0 + NEAR.cells / 2, NEAR.z0 + NEAR.cells / 2];
+const HOLE = { x0: NEAR.x0, z0: NEAR.z0, x1: NEAR.x0 + NEAR.cells, z1: NEAR.z0 + NEAR.cells };
 
 /** 먼 산 격자점(4m)의 높이와 화면 한 픽셀 크기. 가까운 땅과 만나는 가장자리는 깎은 땅의 높이를 따른다. */
 export function farGrid() {
@@ -53,10 +56,15 @@ export function planFar({ h, need }, finest, limit) {
   const charts = planCharts(h, wanted, { maxPixels: 1024, pad: PAD, minSize: 64, maxSize: 2048 });
   const layers = packCharts(charts, SIDE);
   const mesh = buildFarMesh(h, need, charts, {
-    limit, side: SIDE, sectors: 8, skirt: 12, center: [NEAR.x0 + NEAR.cells / 2, NEAR.z0 + NEAR.cells / 2],
-    hole: { x0: NEAR.x0, z0: NEAR.z0, x1: NEAR.x0 + NEAR.cells, z1: NEAR.z0 + NEAR.cells },
-  });
+    limit, side: SIDE, sectors: 8, skirt: 12, center: CENTER, hole: HOLE });
   return { charts, layers, mesh };
+}
+
+/** 차에 비치는 풍경용 성긴 산(같은 조각·텍스처). */
+export function farLow({ h, need }) {
+  const { charts } = JSON.parse(readFileSync(join(WORK, 'far.json'), 'utf8'));
+  const { groups, ...m } = buildFarMesh(h, need, charts, { limit: 14, side: SIDE, sectors: 1, skirt: 30, center: CENTER, hole: HOLE });
+  return { ...m, groups };
 }
 
 export async function farMesh() {
@@ -151,7 +159,7 @@ export function paintJob({ k }, { charts, side, src, color, light, rock }) {
         let grain = 1;
         if (steep > 0) {
           // 높이 자료도 벽에서는 세로로 늘어진다 → 넓게 재고, 모자란 요철은 바위 결로.
-          const w = e + 3 * steep;
+          const w = e + 8 * steep;
           dx = (height(x + w, z) - height(x - w, z)) / (2 * w);
           dz = (height(x, z + w) - height(x, z - w)) / (2 * w);
           l = Math.sqrt(dx * dx + 1 + dz * dz);
@@ -184,8 +192,10 @@ export function paintJob({ k }, { charts, side, src, color, light, rock }) {
       const open = Math.min(1, skyShare(height, sky[0], sky[2], [nm[0] / nl, nm[1] / nl, nm[2] / nl], { dirs: 12, reach: 3000, first: Math.max(1.5, c.texel) }));
       const o = base + (c.py + j) * side + c.px + i;
       const m = SUB * SUB;
+      for (let a = 0; a < 3; a++) rgb[a] /= m;
+      gradeRock(rgb);
       for (let a = 0; a < 3; a++) {
-        color.data[o * 3 + a] = Math.round(255 * toSrgb(Math.min(1, rgb[a] / m)));
+        color.data[o * 3 + a] = Math.round(255 * toSrgb(Math.min(1, rgb[a])));
         light[a].data[o] = Math.round(255 * Math.sqrt(Math.min(1, sun[a] / m)));
       }
       light[3].data[o] = Math.round(255 * Math.sqrt(open));

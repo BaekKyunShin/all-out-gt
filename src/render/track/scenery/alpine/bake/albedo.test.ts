@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTint, evalCurve, fitCurve, fitShade, hazeByHeight, mergeYears, paintForest, photoShade, shadeMask, sunScore, unlight, type ShadeFit } from './albedo';
+import { cleanTint, evalCurve, fitCurve, fitShade, gradeRock, hazeByHeight, luminance, mergeYears, paintForest, photoShade, shadeMask, sunScore, unlight, type ShadeFit } from './albedo';
 import { shadowLine, sunlit } from './light';
 import { makeRaster, sample, type Raster } from './raster';
 
@@ -151,6 +151,34 @@ describe('fitShade · cleanTint(색)', () => {
     const grass = [0.1, 0.16, 0.05];
     cleanTint(grass);
     expect(grass).toEqual([0.1, 0.16, 0.05]);
+  });
+});
+
+describe('gradeRock(바위를 실제 석회암 밝기로)', () => {
+  const grade = (...c: number[]): number[] => {
+    gradeRock(c);
+    return c;
+  };
+  const lum = (c: number[]): number => luminance(c[0]!, c[1]!, c[2]!);
+
+  it('맑은 날 사진에서 잰 비율대로 바위는 눈의 0.2~0.35배 밝기, 거의 무채색이 된다', () => {
+    const rock = grade(0.33, 0.32, 0.25);
+    const snow = grade(0.74, 0.75, 0.77);
+    expect(lum(rock) / lum(snow)).toBeGreaterThan(0.2);
+    expect(lum(rock) / lum(snow)).toBeLessThan(0.35);
+    expect(rock[2]! / rock[0]!).toBeGreaterThan(0.88);
+  });
+
+  it('눈과 풀은 거의 그대로 두고, 바위의 밝고 어두운 차례는 지킨다', () => {
+    expect(lum(grade(0.74, 0.75, 0.77))).toBeGreaterThan(0.72);
+    const grass = grade(0.1, 0.16, 0.05);
+    expect(grass[1]!).toBeCloseTo(0.16, 2);
+    let last = 0;
+    for (let v = 0.03; v < 0.9; v += 0.01) {
+      const l = lum(grade(v, v * 0.98, v * 0.9));
+      expect(l).toBeGreaterThan(last);
+      last = l;
+    }
   });
 });
 

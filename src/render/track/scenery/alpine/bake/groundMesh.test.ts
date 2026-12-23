@@ -57,6 +57,11 @@ describe('buildGroundMesh(가까운 땅)', () => {
     expect(off / n).toBeLessThan(0.1);
   });
 
+  it('비치는 풍경용(coarse)은 열 배 넘게 가볍다', () => {
+    const low = buildGroundMesh(h, dist, { pixel: 0.05, tile: 256, skirt: 5, coarse: true });
+    expect(low.index.length).toBeLessThan(mesh.index.length / 10);
+  });
+
   it('네모 칸마다 묶음 하나, 삼각형은 제 칸 안에 있다', () => {
     expect(mesh.groups).toHaveLength(16);
     let next = 0;
