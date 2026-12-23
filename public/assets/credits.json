@@ -262,6 +262,15 @@
     "license": "CC0"
   },
   {
+    "key": "model-barn-small",
+    "title": "Small barn",
+    "authors": [
+      "hdrpano"
+    ],
+    "source": "https://sketchfab.com/3d-models/small-barn-7d49ec5af1204f9c836277529cdadbb5",
+    "license": "CC Attribution"
+  },
+  {
     "key": "model-broadleaf",
     "title": "Realistic HD Northern red oak (17/138)",
     "authors": [
@@ -269,6 +278,34 @@
     ],
     "source": "https://sketchfab.com/3d-models/realistic-hd-northern-red-oak-17138-ee719728c1a745d5baa9f1a883dc5e29",
     "license": "CC Attribution"
+  },
+  {
+    "key": "model-chalet-benoit",
+    "title": "Chalet Champ Benoit",
+    "authors": [
+      "wavirexphoto"
+    ],
+    "source": "https://sketchfab.com/3d-models/chalet-champ-benoit-b3673ed32b91451fa5cb7b3bedff055b",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-durra-alm",
+    "title": "Durra Alm - 2160 m/ 7086 ft.",
+    "authors": [
+      "Shahriar Shahrabi"
+    ],
+    "source": "https://sketchfab.com/3d-models/durra-alm-2160-m-7086-ft-f1372ac12bd340afbb829f97c4be0510",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-grass_medium_01",
+    "title": "grass_medium_01",
+    "authors": [
+      "Rob Tuytel",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/grass_medium_01",
+    "license": "CC0"
   },
   {
     "key": "model-jacaranda_tree",
@@ -535,6 +572,15 @@
       "© swisstopo"
     ],
     "source": "https://www.swisstopo.admin.ch/en/height-model-swissalti3d",
+    "license": "swisstopo OGD (free use, source reference required)"
+  },
+  {
+    "key": "terrain-swissbuildings3d",
+    "title": "swissBUILDINGS3D 2.0 (Grindelwald)",
+    "authors": [
+      "© swisstopo"
+    ],
+    "source": "https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-2-0",
     "license": "swisstopo OGD (free use, source reference required)"
   },
   {

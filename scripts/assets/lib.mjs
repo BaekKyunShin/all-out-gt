@@ -79,3 +79,14 @@ export async function polyHavenAuthors(id) {
   const info = await getJson(`https://api.polyhaven.com/info/${id}`);
   return Object.keys(info.authors ?? {});
 }
+
+/** Poly Haven 모델(glTF + 딸린 파일)을 받아 둔 폴더. */
+export async function polyHavenModel(id, res = '1k') {
+  const files = await getJson(`https://api.polyhaven.com/files/${id}`);
+  const e = files.gltf?.[res]?.gltf;
+  if (!e) throw new Error(`${id}: gltf ${res} 없음`);
+  const dir = join(CACHE, 'polyhaven', 'models', id, res);
+  await download(e.url, join(dir, `${id}.gltf`));
+  for (const [rel, v] of Object.entries(e.include ?? {})) await download(v.url, join(dir, rel));
+  return dir;
+}

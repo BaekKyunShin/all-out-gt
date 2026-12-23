@@ -1,8 +1,8 @@
-import { AmbientLight, DirectionalLight, FogExp2, FloatType, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { AmbientLight, DirectionalLight, FogExp2, FloatType, Mesh, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, WebGLRenderer, WebGLRenderTarget, type Vector4 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resolveConditions, type TimeOfDay, type Weather } from '../../../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
-import { buildTrack } from '../../../../sim/track/track';
+import { buildTrack, createTrackQuery } from '../../../../sim/track/track';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
 import { buildAlpineScenery, type AlpineScenery } from '.';
 
@@ -101,6 +101,63 @@ describe('알프스 땅과 산', () => {
     let changed = 0;
     for (let k = 0; k < W * H; k++) if (Math.abs(shown[k * 4 + 1]! - hidden[k * 4 + 1]!) > 0.01) changed++;
     expect(changed).toBeGreaterThan(60);
+    expect(errors).toEqual([]);
+  });
+
+  it('풀: 위에서 보면 도로와 연석에는 한 포기도 없고 길 밖에는 있으며, 카메라가 옮겨 가도 같은 자리의 풀은 그대로다', () => {
+    const grass = alps.group.getObjectByName('grass') as Mesh;
+    const only = new Scene();
+    const parent = grass.parent!;
+    only.add(grass, new AmbientLight(0xffffff, 3));
+    // 1.1km 둘레 48m 네모를 위에서.
+    const k = Math.round(1100 / track.spacing);
+    const [cx, cz] = [track.px[k]!, track.pz[k]!];
+    const side = 48;
+    const n = 240;
+    const plan = new WebGLRenderTarget(n, n, { type: FloatType });
+    const top = new OrthographicCamera(-side / 2, side / 2, side / 2, -side / 2, 1, 900);
+    top.position.set(cx, track.py[k]! + 400, cz);
+    top.rotation.x = -Math.PI / 2;
+    top.updateMatrixWorld();
+    const uniforms = (grass.material as MeshStandardMaterial).userData['grass'] as { uGrassAt: { value: Vector4 } };
+    const before = grass.onBeforeRender;
+    const seen = (dx: number): Float32Array => {
+      grass.onBeforeRender = () => void uniforms.uGrassAt.value.set(cx + dx, cz, cx + dx, cz);
+      const px = new Float32Array(n * n * 4);
+      r.setClearAlpha(0);
+      r.setRenderTarget(plan);
+      r.render(only, top);
+      r.setRenderTarget(null);
+      r.readRenderTargetPixels(plan, 0, 0, n, n, px);
+      return px;
+    };
+    const a = seen(0);
+    // 가까운 곳의 풀은 거리(키 줄임)와 상관없이 자리가 같다: 칸 하나보다 작게 옮겨 견준다.
+    const b = seen(0.3);
+    let onRoad = 0;
+    let outside = 0;
+    let moved = 0;
+    const at = createTrackQuery();
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const q = (j * n + i) * 4;
+        const on = a[q + 1]! > 0.001;
+        if (on !== b[q + 1]! > 0.001) moved++;
+        if (!on) continue;
+        const x = cx + ((i + 0.5) / n - 0.5) * side;
+        const z = cz - ((j + 0.5) / n - 0.5) * side;
+        track.query(x, track.py[k]!, z, at, k);
+        if (Math.abs(at.lateral) < track.halfWidth[at.index]!) onRoad++;
+        else outside++;
+      }
+    }
+    grass.onBeforeRender = before;
+    parent.add(grass);
+    plan.dispose();
+    expect(onRoad).toBe(0);
+    // 선 판을 위에서 보므로 포기마다 한두 화소만 보인다.
+    expect(outside).toBeGreaterThan(100);
+    expect(moved / outside).toBeLessThan(0.5);
     expect(errors).toEqual([]);
   });
 

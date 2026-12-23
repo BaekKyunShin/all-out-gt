@@ -74,7 +74,15 @@ export function groundGeometries(bytes: Uint8Array, index: Uint32Array, m: AlpsM
   });
 }
 
-const HEADER = /* glsl */ `
+/** 사진의 지나치게 푸른 초록을 들풀 색으로(붉은 기의 바닥을 둔다). */
+export const MEADOW = /* glsl */ `
+vec3 meadow(vec3 c) {
+  c.r = max(c.r, c.g * 0.56);
+  return c;
+}
+`;
+
+const HEADER = MEADOW + /* glsl */ `
 uniform sampler2D groundColor;
 uniform sampler2D groundKind;
 uniform sampler2DArray groundDetail;
@@ -98,7 +106,7 @@ gKind = texture(groundKind, gUv);
 gFace = normalize(vFace);
 gBump = vec3(0.0);
 gRock = gKind.r;
-vec3 gBase = texture(groundColor, gUv).rgb;
+vec3 gBase = meadow(texture(groundColor, gUv).rgb);
 float gDist = length(vViewPosition);
 // 미분은 분기 밖에서 잰다(분기 안에서는 값이 정해지지 않는다).
 vec3 gDx = dFdx(vGround);
@@ -191,7 +199,7 @@ export function createGroundMaterial(): { material: MeshStandardMaterial; unifor
 
 export class Ground {
   readonly material: MeshStandardMaterial;
-  private readonly uniforms: GroundUniforms;
+  readonly uniforms: GroundUniforms;
   private readonly renderer: WebGLRenderer;
   private readonly textures: Texture[] = [];
   private kind?: DataTexture;

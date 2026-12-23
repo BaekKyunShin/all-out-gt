@@ -6,6 +6,7 @@ import type { QualitySettings } from '../../../core/quality';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
 import { buildRunoffGeometry } from '../../roadMesh';
 import { Forest } from './forest';
+import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
 import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
 import { farGeometries, Mountains, placed, type FarLight } from './mountains';
@@ -57,12 +58,14 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
   const mountains = new Mountains(renderer);
   const ground = new Ground(renderer);
   const forest = new Forest(renderer, quality.sceneryDensity);
+  // 낮음은 풀을 세우지 않고(땅의 결만), 중간은 반.
+  const grass = quality.level === 'low' ? undefined : new Grass(ground.uniforms, quality.level === 'medium' ? 0.5 : 1);
   const geometries: BufferGeometry[] = [];
   let dead = false;
   let conditions: Conditions | undefined;
   let attached = false;
 
-  const show = (mesh: Mesh, shadow: boolean, name: string): void => {
+  const show = (mesh: Mesh, shadow: boolean, name: string): Mesh => {
     mesh.name = name;
     mesh.receiveShadow = shadow;
     mesh.castShadow = false;
@@ -70,6 +73,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
     mesh.renderOrder = name === 'far' ? 2 : 1;
     mesh.userData['probeWorthy'] = false;
     group.add(mesh);
+    return mesh;
   };
 
   // 노면 옆 풀도 같은 땅 재질로: 갓길과 풀밭 사이에 색 경계가 생기지 않는다.
@@ -83,8 +87,8 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
     const verge = buildRunoffGeometry(track);
     geometries.push(...farGeo, ...farLowGeo, ...nearGeo, ...nearLowGeo, verge);
     for (const g of farGeo) show(placed(g, mountains.material, F[level]), false, 'far');
-    for (const g of nearGeo) if (g.drawRange.count > 0) show(placed(g, ground.material, G[level]), true, 'near');
-    show(placed(verge, ground.material, { ...G[level], origin: [0, 0, 0], scale: [1, 1, 1] }), true, 'verge');
+    const field = nearGeo.filter((g) => g.drawRange.count > 0).map((g) => show(placed(g, ground.material, G[level]), true, 'near'));
+    const shoulder = show(placed(verge, ground.material, { ...G[level], origin: [0, 0, 0], scale: [1, 1, 1] }), true, 'verge');
     for (const [list, mat, meta] of [[farLowGeo, mountains.material, F.probe], [nearLowGeo, ground.material, G.probe]] as const) {
       for (const g of list) {
         bakeProps.add(placed(g, mat, meta));
@@ -97,6 +101,10 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       }
     }
     group.add(forest.group);
+    if (grass) {
+      grass.plant(renderer, field, shoulder, track);
+      group.add(grass.mesh);
+    }
     attached = true;
   };
 
@@ -119,6 +127,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       mountains.dispose();
       ground.dispose();
       forest.dispose();
+      grass?.dispose();
     },
   };
   // 조건은 장면을 지은 바로 뒤에 온다(Game.loadTrack → applyConditions) → 한 박자 뒤에 받기 시작한다.
@@ -132,6 +141,7 @@ export function buildAlpineScenery(track: Track, renderer: WebGLRenderer, qualit
       mountains.load(first),
       ground.load(() => conditions?.time ?? 'day'),
       forest.load(),
+      grass?.load(),
     ]);
     if (dead) return;
     attach(far, farLow, near, nearLow);

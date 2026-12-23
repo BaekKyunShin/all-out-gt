@@ -11,13 +11,13 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 </head><body><script type="module" src="/bake.js"></script></body></html>`;
 
 /** 굽기 페이지·three·모델 파일을 내주는 임시 서버. */
-function serve(models) {
+export function serve(models) {
   const roots = { '/three/': join(ROOT, 'node_modules', 'three'), ...models };
   const server = createServer((req, res) => {
     const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
-    if (url === '/') {
+    if (url === '/' || url === '/blank') {
       res.writeHead(200, { 'content-type': 'text/html' });
-      res.end(PAGE);
+      res.end(url === '/' ? PAGE : PAGE.replace(/<script[^>]*src=[^>]*><\/script>/, ''));
       return;
     }
     let file = url === '/bake.js' ? join(ROOT, 'scripts', 'assets', 'treeBake.browser.js') : null;

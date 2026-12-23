@@ -6,7 +6,7 @@
 import { statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { CACHE, DELIVERY_Q, OUT, ROOT, addCredit, download, ensureDir, getJson, polyHavenAuthors } from './lib.mjs';
+import { CACHE, DELIVERY_Q, OUT, ROOT, addCredit, ensureDir, polyHavenAuthors, polyHavenModel } from './lib.mjs';
 import { bakeAtlas } from './treeAtlas.mjs';
 
 /** 게임 종 목록. scale = 원본 모델 → 게임 크기 배율(배치의 무작위 배율이 그 위에 곱해진다). */
@@ -28,18 +28,8 @@ const BAKE = {
   ao: { cells: 64, dirs: 40, density: 0.5 },
 };
 
-async function fetchModel(s) {
-  const files = await getJson(`https://api.polyhaven.com/files/${s.id}`);
-  const e = files.gltf?.[s.res]?.gltf;
-  if (!e) throw new Error(`${s.id}: gltf ${s.res} 없음`);
-  const dir = join(CACHE, 'polyhaven', 'models', s.id, s.res);
-  await download(e.url, join(dir, `${s.id}.gltf`));
-  for (const [rel, v] of Object.entries(e.include ?? {})) await download(v.url, join(dir, rel));
-  return dir;
-}
-
 for (const s of SPECIES) {
-  await fetchModel(s);
+  await polyHavenModel(s.id, s.res);
   addCredit({ key: `model-${s.id}`, title: s.id, authors: await polyHavenAuthors(s.id), source: `https://polyhaven.com/a/${s.id}`, license: 'CC0' });
 }
 const atlas = await bakeAtlas({
