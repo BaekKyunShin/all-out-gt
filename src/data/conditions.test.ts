@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { resolveConditions, TIMES_OF_DAY, WEATHERS, SKY_META, type Conditions, type TimeOfDay, type TrackLook, type Weather } from './conditions';
 
 describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
-  const look: TrackLook = { sunAzimuthDeg: { day: 238, night: 40 }, moonIntensity: 0.6, exposureBias: 0.45, hazeM: 12500 };
+  const look: TrackLook = { sunAzimuthDeg: { day: 238, night: 40 }, moonIntensity: 0.6, exposureBias: 0.45, hazeM: 25000 };
 
   it('look이 없으면(해안·도심) 값이 하나도 바뀌지 않고, 정하지 않은 항목은 원래 값이다', () => {
     for (const t of TIMES_OF_DAY) for (const w of WEATHERS) expect(resolveConditions(t, w, {})).toEqual(resolveConditions(t, w));
     expect(resolveConditions('sunset', 'clear', look).sunAzimuthDeg).toBe(resolveConditions('sunset', 'clear').sunAzimuthDeg);
+    expect(resolveConditions('sunset', 'clear', { sunElevationDeg: { sunset: 7 } }).sunElevationDeg).toBe(7);
+    expect(resolveConditions('day', 'clear', { sunElevationDeg: { sunset: 7 } }).sunElevationDeg).toBe(resolveConditions('day', 'clear').sunElevationDeg);
   });
 
   it('해 방위를 바꾸면 하늘 사진도 같은 만큼 돈다(사진 속 해와 그림자가 어긋나지 않게)', () => {
@@ -28,7 +30,7 @@ describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
       expect(d).toBeLessThan(0);
       return Math.exp(d * m);
     };
-    expect(seen('clear', 4600)).toBeGreaterThan(0.65);
+    expect(seen('clear', 4600)).toBeGreaterThan(0.8);
     expect(seen('snow', 4600)).toBeGreaterThan(0.3);
     expect(seen('snow', 4600)).toBeLessThan(0.45);
     expect(seen('rain', 4600)).toBeLessThan(0.05);

@@ -358,6 +358,8 @@ export interface Conditions
 export interface TrackLook {
   /** 해(달)의 방위 — 하늘 사진도 같이 돌린다. 지형이 해를 막지 않는 쪽으로 고른다. */
   sunAzimuthDeg?: Partial<Record<TimeOfDay, number>>;
+  /** 해의 고도(기본: 하늘 사진 속 해). 능선에 살짝 걸리는 노을 해를 조금 올리는 데 쓴다. */
+  sunElevationDeg?: Partial<Record<TimeOfDay, number>>;
   /** 밤의 달빛 세기. */
   moonIntensity?: number;
   /** 자동 노출 기준 보정(스톱). */
@@ -370,7 +372,7 @@ export interface TrackLook {
 }
 
 /** 공기층이 날씨마다 짙어지는 배수: 눈은 산이 어렴풋하게, 비·안개는 산이 가려지게. */
-const HAZE_MUL: Record<Weather, number> = { clear: 1, snow: 2.8, rain: 9, fog: 75 };
+const HAZE_MUL: Record<Weather, number> = { clear: 1, snow: 5.6, rain: 18, fog: 150 };
 
 /** 흐림 정도만큼 색을 같은 밝기의 회색 쪽으로 옮긴다. */
 function overcastTint(c: Rgb, w: WeatherPreset): Rgb {
@@ -388,7 +390,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   const choice = SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
   const meta = SKY_META[choice.sky];
   // 맑은 낮·노을은 사진 속 태양 고도를 그대로 써서 그림자와 하늘이 맞게 한다.
-  const sunElevationDeg = weather === 'clear' && time !== 'night' ? meta.sun.elevationDeg : t.sunElevationDeg;
+  const sunElevationDeg = look.sunElevationDeg?.[time] ?? (weather === 'clear' && time !== 'night' ? meta.sun.elevationDeg : t.sunElevationDeg);
   // 흐린 밤: 하늘이 도시 불빛으로 빛난다(cityGlowSky).
   const cityGlow = choice.cityGlow !== undefined;
   const zenithTint = choice.cityGlow?.zenithTint ?? choice.tint;
