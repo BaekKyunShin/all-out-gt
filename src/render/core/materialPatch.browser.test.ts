@@ -2,6 +2,7 @@ import { BufferAttribute, DataArrayTexture, DataTexture, DirectionalLight, FogEx
 import { afterAll, describe, expect, it } from 'vitest';
 import { SKY_PHOTO_UNIFORMS } from '../env/sky';
 import { createMountainMaterial } from '../track/scenery/alpine/mountains';
+import { createVeil } from '../track/scenery/alpine/veil';
 import { patchMaterial } from './materialPatch';
 
 /** 안개 낮의 공기층(HAZE_MUL.fog ÷ hazeM). 음수 = 지수 안개. */
@@ -48,7 +49,8 @@ function flat<T extends Texture>(t: T): T {
 }
 
 function mountain(): MeshStandardMaterial {
-  const { material, uniforms } = createMountainMaterial();
+  const veil = createVeil();
+  const { material, uniforms } = createMountainMaterial(veil.uniforms);
   material.name = 'mountain';
   const color = new DataArrayTexture(new Uint8Array([120, 120, 120, 255]), 1, 1, 1);
   color.format = RGBAFormat;
@@ -56,7 +58,7 @@ function mountain(): MeshStandardMaterial {
   light.format = RGFormat;
   uniforms.farColor.value = flat(color);
   uniforms.farLight.value = flat(light);
-  uniforms.farVeil.value = 1;
+  veil.set({ veil: 1, ceil: 1e6 });
   SKY_PHOTO_UNIFORMS.skyMix.value = 1;
   SKY_PHOTO_UNIFORMS.skyMap.value = flat(new DataTexture(new Uint8Array([90, 110, 150, 255]), 1, 1, RGBAFormat, UnsignedByteType));
   return material;

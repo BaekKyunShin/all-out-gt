@@ -19,53 +19,18 @@ import {
   type CompressedPixelFormat,
   type WebGLRenderer,
 } from 'three';
-import type { Conditions, TimeOfDay } from '../../../../data/conditions';
+import type { TimeOfDay } from '../../../../data/conditions';
 import { patchMaterial } from '../../../core/materialPatch';
-import { SKY_PHOTO_FN, SKY_PHOTO_PARS, SKY_PHOTO_UNIFORMS } from '../../../env/sky';
 import { channel, pixels } from './atlas';
 import { AtlasPool } from './atlasPool';
 import { ALPS_META, alpsUrl, type AlpsMesh } from './meta';
+import { createVeil, veiled, type VeilUniforms } from './veil';
 
 /**
  * 먼 산: 미리 구운 색 한 번 + 빛 한 번만 읽는다. 빛 = (해가 닿는 정도 — n·l × 산 그림자, 하늘이 보이는 정도)의 제곱근.
  * 해·하늘빛의 색과 세기, 안개, 노출은 다른 재질과 똑같이 게임 것을 쓴다(따로 놀지 않게).
  */
 export type FarLight = TimeOfDay | 'snow';
-
-/** 비구름 밑의 높이(m, 코스 가장 낮은 곳이 약 −180). 이보다 높은 산은 구름에 잠긴다. */
-const RAIN_CEILING = 520;
-const NO_CEILING = 1e6;
-
-/** 비·안개에는 먼 산이 뒤의 하늘색으로 사라지고(veil 1), 비 오는 날은 구름 밑(ceil)부터 잠긴다. 맑은 날과 눈 오는 날은 안개색으로 옅어질 뿐이다. */
-export function veilOf(c: Pick<Conditions, 'weather'>): { veil: number; ceil: number } {
-  const wet = c.weather === 'rain';
-  return { veil: wet || c.weather === 'fog' ? 1 : 0, ceil: wet ? RAIN_CEILING : NO_CEILING };
-}
-
-const VEIL_FN = /* glsl */ `
-float veilHash(vec3 p) {
-  p = fract(p * 0.1031);
-  p += dot(p, p.zyx + 31.32);
-  return fract((p.x + p.y) * p.z);
-}
-float veilNoise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = p - i;
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(veilHash(i), veilHash(i + vec3(1, 0, 0)), f.x), mix(veilHash(i + vec3(0, 1, 0)), veilHash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(veilHash(i + vec3(0, 0, 1)), veilHash(i + vec3(1, 0, 1)), f.x), mix(veilHash(i + vec3(0, 1, 1)), veilHash(i + vec3(1)), f.x), f.y), f.z);
-}
-// 구름에 잠긴 정도: 구름 밑은 잡음으로 찢어지고 천천히 흐른다.
-float cloudVeil(vec3 at) {
-  float h = at.y - farCeil;
-  if (h < -260.0) return 0.0;
-  if (h > 420.0) return 1.0;
-  vec3 q = vec3(at.x, at.y * 1.7, at.z) * 0.0021 + vec3(uTime * 0.006, 0.0, uTime * 0.003);
-  float n = veilNoise(q) * 0.6 + veilNoise(q * 2.7) * 0.28 + veilNoise(q * 6.9) * 0.12;
-  return smoothstep(-0.32, 0.34, h / 420.0 + (n - 0.5) * 1.1);
-}
-`;
 
 /** 굽는 꼭짓점(16바이트: u16 x·y·z·층, u16 u·v, i8 노멀) → 지오메트리. 그리기 묶음마다 메시 하나가 색인 범위를 나눠 쓴다. */
 export function farGeometries(bytes: Uint8Array, index: Uint32Array, m: AlpsMesh): BufferGeometry[] {
@@ -105,30 +70,25 @@ export function farGeometries(bytes: Uint8Array, index: Uint32Array, m: AlpsMesh
 interface MountainUniforms {
   farColor: { value: unknown };
   farLight: { value: unknown };
-  farVeil: { value: number };
-  farCeil: { value: number };
 }
 
-export function createMountainMaterial(): { material: MeshStandardMaterial; uniforms: MountainUniforms } {
-  const uniforms: MountainUniforms = { farColor: { value: null }, farLight: { value: null }, farVeil: { value: 0 }, farCeil: { value: NO_CEILING } };
+export function createMountainMaterial(veil: VeilUniforms = createVeil().uniforms): { material: MeshStandardMaterial; uniforms: MountainUniforms } {
+  const uniforms: MountainUniforms = { farColor: { value: null }, farLight: { value: null } };
   const material = patchMaterial(new MeshStandardMaterial({ roughness: 1, metalness: 0 }), {
     key: 'alps-far',
-    uniforms: { ...uniforms, ...SKY_PHOTO_UNIFORMS },
-    vertexHeader: 'attribute vec2 aTile;\nattribute vec4 aFace;\nvarying vec3 vFar;\nvarying vec3 vFace;\nvarying vec3 vFarAt;',
+    uniforms: { ...uniforms },
+    vertexHeader: 'attribute vec2 aTile;\nattribute vec4 aFace;\nvarying vec3 vFar;\nvarying vec3 vFace;',
     vertexAfter: [
       // 메시 배율이 축마다 달라 노멀은 세계 방향 그대로 구워 두고 뷰로만 돌린다.
       ['#include <defaultnormal_vertex>', 'transformedNormal = mat3(viewMatrix) * normalize(aFace.xyz);'],
-      ['#include <begin_vertex>', 'vFar = vec3(aTile, aFace.w); vFace = normalize(aFace.xyz); vFarAt = (modelMatrix * vec4(position, 1.0)).xyz;'],
+      ['#include <begin_vertex>', 'vFar = vec3(aTile, aFace.w); vFace = normalize(aFace.xyz);'],
     ],
     fragmentHeader: `uniform sampler2DArray farColor;
 uniform sampler2DArray farLight;
-uniform float farVeil;
-uniform float farCeil;
 varying vec3 vFar;
 varying vec3 vFace;
-varying vec3 vFarAt;
 vec2 farLit;
-${SKY_PHOTO_PARS}${SKY_PHOTO_FN}${VEIL_FN}`,
+`,
     fragmentAfter: [
       [
         '#include <map_fragment>',
@@ -170,25 +130,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.3 * uWetness), vec3(0.80, 0.8
 `,
       ],
       ['#include <lights_fragment_end>', ''],
-      [
-        '#include <fog_fragment>',
-        /* glsl */ `
-#ifdef USE_FOG
-if (farVeil > 0.5 && skyMix > 0.0) {
-  // 비·안개: 이 방향의 하늘과 똑같은 색으로 사라진다(하늘 돔과 같은 식 — 뒤의 하늘과 만나는 윤곽이 남지 않는다).
-  vec3 farDir = normalize(vFarAt - cameraPosition);
-  farDir.y = max(farDir.y, 0.0);
-  float veil = 1.0 - exp(fogDensity * max(vFogDepth, 0.0)) * (1.0 - cloudVeil(vFarAt));
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze(photoSky(farDir), farDir.y), veil);
-} else {
-#include <fog_fragment>
-}
-#endif
-`,
-      ],
     ],
   });
-  return { material, uniforms };
+  return { material: veiled(material, veil), uniforms };
 }
 
 export class Mountains {
@@ -203,19 +147,13 @@ export class Mountains {
   private sky?: Promise<Uint8Array>;
   private dead = false;
 
-  constructor(renderer: WebGLRenderer) {
-    const made = createMountainMaterial();
+  constructor(renderer: WebGLRenderer, veil: VeilUniforms) {
+    const made = createMountainMaterial(veil);
     this.material = made.material;
     this.uniforms = made.uniforms;
     const ext = renderer.extensions;
     this.blocks = ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb') && ext.has('EXT_texture_compression_rgtc');
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  }
-
-  /** 비·안개에 묻히는 정도(유니폼만 바꾼다). */
-  setVeil(v: ReturnType<typeof veilOf>): void {
-    this.uniforms.farVeil.value = v.veil;
-    this.uniforms.farCeil.value = v.ceil;
   }
 
   /** 색과 이 조건의 빛을 받는다. 다 되면 재질이 쓸 수 있다. */

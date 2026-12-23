@@ -15,9 +15,10 @@ import { Ground, groundGeometries } from './ground';
 import { hillShade } from './hillShade';
 import { loadHouses, type Houses } from './houses';
 import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
-import { farGeometries, Mountains, placeAt, placed, veilOf, type FarLight } from './mountains';
+import { farGeometries, Mountains, placeAt, placed, type FarLight } from './mountains';
 import { Rocks } from './rocks';
 import { alpineSite } from './site';
+import { createVeil, veiled, veilOf } from './veil';
 
 export interface AlpineScenery {
   group: Group;
@@ -65,14 +66,16 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   // 반사맵 굽기가 재질을 도시 평균으로 바꾸지 않고 이 땅·산을 그대로 쓴다. 굽는 눈은 출발선 위.
   bakeProps.userData['keep'] = true;
   bakeProps.userData['eye'] = [track.px[0]!, track.py[0]! + 2, track.pz[0]!];
-  const mountains = new Mountains(renderer);
+  // 비·안개의 공기: 산과 그 위의 나무·집, 가까운 땅이 같은 하늘색으로 사라진다.
+  const veil = createVeil();
+  const mountains = new Mountains(renderer, veil.uniforms);
   const floods = buildFloodlights(track, def.startS, ALPS_META.ground);
   group.add(floods.group);
   const ground = new Ground(renderer);
-  floodlit(ground.material, floods.uniforms);
-  const forest = new Forest(renderer, quality.sceneryDensity);
+  veiled(floodlit(ground.material, floods.uniforms), veil.uniforms);
+  const forest = new Forest(renderer, quality.sceneryDensity, veil.uniforms);
   const rocks = new Rocks(ground.uniforms);
-  floodlit(rocks.material, floods.uniforms);
+  veiled(floodlit(rocks.material, floods.uniforms), veil.uniforms);
   // 낮음은 풀을 세우지 않고(땅의 결만), 중간은 반.
   const grass = quality.level === 'low' ? undefined : new Grass(ground.uniforms, quality.level === 'medium' ? 0.5 : 1);
   if (grass) floodlit(grass.material, floods.uniforms);
@@ -158,7 +161,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     ready: Promise.resolve(),
     applyConditions(c) {
       conditions = c;
-      mountains.setVeil(veilOf(c));
+      veil.set(veilOf(c));
       if (!attached) return;
       ground.relight(c.time);
       const sun = ground.sun(c.time);
@@ -202,7 +205,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       optional('나무', forest.load()),
       optional('바위', rocks.load()),
       optional('풀', grass?.load().then(() => void (turf = grass))),
-      optional('집', loadHouses().then((h) => {
+      optional('집', loadHouses(veil.uniforms).then((h) => {
         if (dead) h.dispose();
         else houses = h;
       })),

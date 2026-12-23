@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { resolveConditions, WEATHERS } from '../../../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { Sky } from '../../../env/sky';
-import { createMountainMaterial, veilOf } from './mountains';
+import { createMountainMaterial } from './mountains';
+import { createVeil, veilOf } from './veil';
 
 const SIZE = 64;
 const FAR = 3000;
@@ -40,11 +41,11 @@ function shoot(opts: { density: number; veil: number; ceil: number }): { cliff(r
   const sky = new Sky(100);
   sky.setPhoto(photo(), 1, new Color(1, 0.9, 0.8), new Color(0.7, 0.8, 1), 0.5, 0.4, new Color(0.3, 0.3, 0.32), 0.4, 0.5);
   scene.add(sky.mesh, new DirectionalLight(0xffffff, 3));
-  const { material, uniforms } = createMountainMaterial();
+  const veil = createVeil();
+  veil.set(opts);
+  const { material, uniforms } = createMountainMaterial(veil.uniforms);
   uniforms.farColor.value = array(RGBAFormat, [120, 120, 120, 255]);
   uniforms.farLight.value = array(RGFormat, [255, 255]);
-  uniforms.farVeil.value = opts.veil;
-  uniforms.farCeil.value = opts.ceil;
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([FAR, -FAR, -FAR, FAR, -FAR, 0, FAR, FAR, 0, FAR, FAR, -FAR]), 3));
   g.setAttribute('aTile', new BufferAttribute(new Float32Array(8), 2));

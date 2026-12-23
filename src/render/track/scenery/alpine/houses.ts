@@ -5,6 +5,7 @@ import type { Conditions } from '../../../../data/conditions';
 import { patchMaterial } from '../../../core/materialPatch';
 import { shadedSunBegin } from './ground';
 import { alpsUrl } from './meta';
+import { createVeil, veiled, type VeilUniforms } from './veil';
 
 /** 집 하나의 바이트 수(묶는 쪽은 bake/houses.ts의 packHouses). */
 export const HOUSE_BYTES = 16;
@@ -189,7 +190,7 @@ function village(kind: HouseKind, spots: readonly HouseSpot[], near: number, geo
 }
 
 /** 골짜기의 집: 실제 자리에 농가·샬레·헛간 세 모델(그리기 세 번). */
-export async function loadHouses(): Promise<Houses> {
+export async function loadHouses(veil: VeilUniforms = createVeil().uniforms): Promise<Houses> {
   const loader = new GLTFLoader();
   const [bytes, ...models] = await Promise.all([
     fetch(alpsUrl('houses.bin')).then(async (r) => {
@@ -212,7 +213,7 @@ export async function loadHouses(): Promise<Houses> {
     const map = loaded.map!;
     map.anisotropy = 8;
     loaded.dispose();
-    const material = houseMaterial(map, sun);
+    const material = veiled(houseMaterial(map, sun), veil);
     const mine = spots.filter((h) => h.kind === kind);
     const near = spots.slice(0, housesJson.spots.near).filter((h) => h.kind === kind).length;
     const mesh = village(kind, mine, near, source!.geometry, material);

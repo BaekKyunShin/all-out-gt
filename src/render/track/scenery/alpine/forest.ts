@@ -31,6 +31,7 @@ import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
 import { AtlasPool } from './atlasPool';
 import { unpackTrees, type AlpsTree } from './bake/treetops';
 import { alpsUrl } from './meta';
+import { veiled, type VeilUniforms } from './veil';
 
 /** 구운 나무 한 종(scripts/assets/conifers.mjs). 그림 층 하나를 쓰고, 길이는 원본 모델 기준(m). */
 export interface ForestKind {
@@ -331,7 +332,7 @@ reflectedLight.directSpecular *= 0.0;
 
 const SUN_PICK: Record<TimeOfDay, [number, number, number]> = { day: [1, 0, 0], sunset: [0, 1, 0], night: [0, 0, 1] };
 
-function createMaterials(): { near: MeshStandardMaterial; far: MeshStandardMaterial; depth: MeshDepthMaterial; uniforms: ReturnType<typeof uniformsOf> } {
+function createMaterials(veil: VeilUniforms): { near: MeshStandardMaterial; far: MeshStandardMaterial; depth: MeshDepthMaterial; uniforms: ReturnType<typeof uniformsOf> } {
   const uniforms = uniformsOf();
   const make = (near: boolean): MeshStandardMaterial => {
     const m = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, alphaTest: 0.5, alphaToCoverage: true });
@@ -369,7 +370,7 @@ function createMaterials(): { near: MeshStandardMaterial; far: MeshStandardMater
     vertexAfter: [['#include <begin_vertex>', 'transformed = plantTree();']],
     fragmentAfter: [['#include <map_fragment>', 'if (treeColor().a < 0.5) discard;']],
   });
-  return { near: make(true), far: make(false), depth, uniforms };
+  return { near: veiled(make(true), veil), far: veiled(make(false), veil), depth, uniforms };
 }
 
 function uniformsOf() {
@@ -387,13 +388,14 @@ function uniformsOf() {
 /** 골짜기의 숲: 실제 나무 자리마다 구운 그림 판 한 장. 그림과 자리가 다 온 뒤에 붙인다. */
 export class Forest {
   readonly group = new Group();
-  private readonly materials = createMaterials();
+  private readonly materials: ReturnType<typeof createMaterials>;
   private readonly renderer: WebGLRenderer;
   private readonly density: number;
   private readonly owned: { dispose(): void }[] = [];
   private dead = false;
 
-  constructor(renderer: WebGLRenderer, density: number) {
+  constructor(renderer: WebGLRenderer, density: number, veil: VeilUniforms) {
+    this.materials = createMaterials(veil);
     this.renderer = renderer;
     this.density = density;
     this.group.name = 'forest';
