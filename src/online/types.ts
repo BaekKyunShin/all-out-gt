@@ -75,7 +75,7 @@ export interface AccountAnswer {
 
 /**
  * 내 기록 도전 한 줄(코스 × 차) — 랩만(옛 물리 버전 줄은 「업데이트 전 기록」). 조작 기록은 싣지 않는다: 다 찬 계정이면 「내 기록」이 약 880KB가 되던 것
- * (DB 송신 — Neon 무료 한 달 5GB)을 약 11KB로. 반투명한 차를 되살릴 조작 기록은 코스마다 필요할 때 따로 받는다(CourseBestAnswer).
+ * (DB 송신 — Neon 무료 한 달 5GB)을 약 16KB로. 반투명한 차를 되살릴 조작 기록은 코스마다 필요할 때 따로 받는다(CourseBestAnswer).
  */
 export interface MyChallengeRow {
   sim: number;

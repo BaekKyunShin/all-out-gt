@@ -41,7 +41,7 @@ describe('조작 기록 검사(설계 3-3, R-1 · R-6)', () => {
       recovers: [],
       changes: Array.from({ length: n }, (_, tick) => ({ ...ok().changes[0]!, tick, steer: tick % 2 })),
     });
-    // 키보드 운전자 288판 실측 최대 608개의 약 5배(10분 내내 초당 5번)
+    // 키보드 운전자 432판 실측 최대 660개의 약 4.5배(10분 내내 초당 5번)
     expect(MAX_CHANGES).toBe(3_000);
     expect(checkInputLog(many(MAX_CHANGES))).toBeUndefined();
     expect(checkInputLog(many(MAX_CHANGES + 1))).toBe('order');
