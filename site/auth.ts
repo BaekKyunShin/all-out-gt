@@ -25,7 +25,7 @@ const TRACKS: [id: TrackId, ko: string][] = [
 ];
 export type TrackId = 'coast' | 'alpine' | 'city';
 
-/** 서킷마다 보이는 두 값과 순서(내 기록 표의 열 — 이름은 게임 「기록」 화면의 「기록 도전」 줄과 같은 말). */
+/** 서킷마다 보이는 두 값과 순서(내 기록 표의 열 — 이름은 게임 「내 기록」 화면의 「기록 도전」 줄과 같은 말). */
 const KINDS: [kind: LapKind, ko: string][] = [
   ['race', '레이스'],
   ['challenge', '기록 도전'],

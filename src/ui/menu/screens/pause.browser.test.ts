@@ -177,6 +177,18 @@ describe('일시정지 — 소리 크기', () => {
     expect(armed()).toEqual([]);
   });
 
+  it('마우스를 값에 올리면 그 값이 밝아진다(누를 수 있는 칸이라고 알린다)', async () => {
+    m.save.update((d) => (d.settings.volume = 0.8));
+    m.menu.show('pause');
+    await userEvent.hover(item('소리 크기'));
+    const off = m.$$('.mn-pause__step')[0]!;
+    const selected = getComputedStyle(m.$('.mn-pause__step.is-on')!).color;
+    expect(getComputedStyle(off).color).not.toBe(selected);
+    await userEvent.hover(off);
+    expect(getComputedStyle(off).color).toBe(selected);
+    expect(m.focused()).toBe(item('소리 크기'));
+  });
+
   it('다른 항목에서는 ←→가 소리를 바꾸지 않는다', async () => {
     m.save.update((d) => (d.settings.volume = 0.8));
     m.menu.show('pause');

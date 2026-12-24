@@ -20,7 +20,7 @@ import type * as KeyboardLap from './keyboardLap';
 /** 시험이 서버에 만든 계정(그 기록도 같이)을 그 시험 끝에 지운다 — 가입한 페이지의 로그인 쿠키로. */
 const created = dropAfterEach();
 
-/** 메인 → 기록 → 받은 기록지(빈 막대가 걷히고 해안 코스 칸에 레이스 최고 랩·기록 도전 고정본 시각). 기록지의 글자(innerText). */
+/** 메인 → 내 기록 → 받은 기록지(빈 막대가 걷히고 해안 코스 칸에 레이스 최고 랩·기록 도전 고정본 시각). 기록지의 글자(innerText). */
 async function recordSheet(page: Page, raceBest: string): Promise<string> {
   await page.getByRole('button', { name: '내 기록', exact: true }).click();
   await expect(page.locator('.mn-head')).toHaveText('내 기록');

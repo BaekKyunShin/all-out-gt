@@ -601,7 +601,7 @@ describe('Tab — 흰 판과 실제 포커스가 갈라지지 않는다', () => 
     const seen: string[] = [];
     for (let i = 0; i < 7; i++) {
       await tab();
-      // 트랙 칸은 작은 지도라 글자 대신 이름표(aria-label)로 읽는다.
+      // 트랙 칸은 짧은 이름이 적혀 있고 정식 이름은 이름표(aria-label)에 있다.
       seen.push(focused()?.getAttribute('aria-label') ?? focusedText());
       together();
     }

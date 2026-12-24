@@ -73,6 +73,9 @@
   border-bottom: max(2px, calc(2 * var(--u))) solid var(--hair);
   color: var(--mute);
 }
+.mn-pause__step:hover {
+  color: var(--paper);
+}
 .mn-pause__step.is-on {
   border-color: var(--paper);
   color: var(--paper);
