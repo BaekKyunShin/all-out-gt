@@ -15,6 +15,7 @@ import { Ground, groundGeometries } from './ground';
 import { hillShade } from './hillShade';
 import { loadHouses, type Houses } from './houses';
 import { ALPS_META, alpsUrl, type AlpsMesh, type MeshLevel } from './meta';
+import { inflate, unpackMesh } from './meshCodec';
 import { farGeometries, Mountains, placeAt, placed, type FarLight } from './mountains';
 import { Rocks } from './rocks';
 import { alpineSite } from './site';
@@ -57,12 +58,8 @@ async function fetchMesh(name: 'far' | 'ground', level: MeshLevel): Promise<{ by
   const m = ALPS_META[name].meshes[level];
   const res = await fetch(alpsUrl(file));
   if (!res.ok) throw new Error(`${file}: ${res.status}`);
-  const [src] = await Promise.all([res.arrayBuffer().then((b) => new Uint8Array(b)), MeshoptDecoder.ready]);
-  const bytes = new Uint8Array(m.vertexCount * 16);
-  MeshoptDecoder.decodeVertexBuffer(bytes, m.vertexCount, 16, src.subarray(0, m.vertexBytes));
-  const index = new Uint32Array(m.indexCount);
-  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(index.buffer), m.indexCount, 4, src.subarray(m.vertexBytes, m.vertexBytes + m.indexBytes));
-  return { bytes, index };
+  const [raw] = await Promise.all([inflate(res.body!), MeshoptDecoder.ready]);
+  return unpackMesh(raw, m, ALPS_META.far.side, MeshoptDecoder.decodeIndexBuffer);
 }
 
 /** 알프스 배경: 실제 지형으로 구운 가까운 땅과 먼 산. 자료는 늦게 오므로 붙을 때까지 ready를 기다린다. */

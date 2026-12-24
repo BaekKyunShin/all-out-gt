@@ -1,16 +1,19 @@
+import { deflateSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
+import { packVertices, type ChartTable, type Placement } from '../meshCodec.ts';
 
 const STRIDE = 16;
 
-export interface PackedMesh {
+export interface OrderedMesh {
   vertexCount: number;
   indexCount: number;
-  vertexBytes: Uint8Array;
+  vertices: Uint8Array;
+  /** meshopt로 압축한 색인. */
   indexBytes: Uint8Array;
 }
 
-/** 묶음(그리기 단위)마다 삼각형 차례를 다듬고 꼭짓점을 쓰는 차례로 옮겨 meshopt로 압축한다. 묶음의 시작·개수는 그대로다. */
-export async function packMesh(m: { vertices: Uint8Array; index: Uint32Array; groups: readonly { start: number; count: number }[] }): Promise<PackedMesh> {
+/** 묶음(그리기 단위)마다 삼각형 차례를 다듬어 색인을 meshopt로 압축하고 꼭짓점을 쓰는 차례로 옮긴다. 묶음의 시작·개수는 그대로다. */
+export async function orderMesh(m: { vertices: Uint8Array; index: Uint32Array; groups: readonly { start: number; count: number }[] }): Promise<OrderedMesh> {
   await MeshoptEncoder.ready;
   const total = m.vertices.length / STRIDE;
   const place = new Int32Array(total).fill(-1);
@@ -50,9 +53,15 @@ export async function packMesh(m: { vertices: Uint8Array; index: Uint32Array; gr
   return {
     vertexCount: order.length,
     indexCount: index.length,
-    vertexBytes: MeshoptEncoder.encodeVertexBuffer(vertices, order.length, STRIDE),
+    vertices,
     indexBytes: MeshoptEncoder.encodeIndexBuffer(new Uint8Array(index.buffer), index.length, 4),
   };
+}
+
+/** 게임이 받는 파일 한 장: 조각 표(산만) → 꼭짓점 세로줄 → 색인을 이어 deflate로 줄인다. 푸는 쪽은 meshCodec의 unpackMesh. */
+export function meshFile(m: OrderedMesh, at: Placement, charts?: ChartTable): Uint8Array {
+  const parts = [charts ? new Uint8Array(charts.table.buffer, charts.table.byteOffset, charts.table.byteLength) : new Uint8Array(0), packVertices(m.vertices, at, charts), m.indexBytes];
+  return deflateSync(Buffer.concat(parts), { level: 9 });
 }
 
 /** 굽는 데 쓴 코스 모양과 해 자리의 지문(FNV-1a 두 벌). 코스를 고치고 다시 굽지 않으면 시험이 알려 준다. */

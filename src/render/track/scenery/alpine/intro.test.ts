@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WEATHERS } from '../../../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { buildTrack } from '../../../../sim/track/track';
 import { AERIAL, aerialIn, INTRO, introPose, newPose, type CamPose, type StartLine } from '../../../camera/cinematic';
+import { unpackMesh } from './meshCodec';
 import { ALPS_META } from './meta';
 
 /** 구운 땅의 성긴 삼각형을 25m 칸의 가장 높은 값으로. */
@@ -13,11 +15,7 @@ async function heights(): Promise<(x: number, z: number) => number> {
   const top = new Map<string, number>();
   for (const name of ['ground', 'far'] as const) {
     const m = ALPS_META[name].meshes.probe;
-    const src = new Uint8Array(readFileSync(`public/assets/alps/${name}_probe.bin`));
-    const bytes = new Uint8Array(m.vertexCount * 16);
-    MeshoptDecoder.decodeVertexBuffer(bytes, m.vertexCount, 16, src.subarray(0, m.vertexBytes));
-    const index = new Uint32Array(m.indexCount);
-    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(index.buffer), m.indexCount, 4, src.subarray(m.vertexBytes, m.vertexBytes + m.indexBytes));
+    const { bytes, index } = unpackMesh(inflateSync(readFileSync(`public/assets/alps/${name}_probe.bin`)), m, ALPS_META.far.side, MeshoptDecoder.decodeIndexBuffer);
     const u16 = new Uint16Array(bytes.buffer);
     const at = (k: number): [number, number, number] => [0, 1, 2].map((c) => u16[k * 8 + c]! * m.scale[c]! + m.origin[c]!) as [number, number, number];
     for (let t = 0; t < index.length; t += 3) {

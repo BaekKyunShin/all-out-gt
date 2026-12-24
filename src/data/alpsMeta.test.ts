@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { courseMark } from '../render/track/scenery/alpine/bake/pack';
 import { ALPS_META, MESH_LEVELS } from '../render/track/scenery/alpine/meta';
@@ -22,6 +22,17 @@ describe('구운 알프스 땅·산(scripts/assets/alps.mjs)', () => {
     const files = [...MESH_LEVELS.flatMap((l) => [`far_${l}.bin`, `ground_${l}.bin`]), 'far_sky.webp', 'ground_color.webp', 'ground_kind.webp', 'ground_lit.webp', 'ground_detail_ratio.webp', 'ground_detail_normal.webp'];
     for (let k = 0; k < Math.ceil(layers / stack); k++) for (const kind of ['color', 'day', 'sunset', 'night', 'snow']) files.push(`far_${k}_${kind}.webp`);
     for (const f of files) expect(existsSync(`public/assets/alps/${f}`), f).toBe(true);
+  });
+
+  it('한 조건으로 달릴 때 받는 알프스 자료는 12MB를 넘지 않는다', () => {
+    const dir = 'public/assets/alps';
+    const lights = ['day', 'sunset', 'night', 'snow'];
+    // 산의 빛은 조건마다 한 벌, 메시는 품질마다 한 벌(높음이 가장 크다)만 받는다.
+    const shared = readdirSync(dir).filter((f) => !f.endsWith('_lite.bin') && !lights.some((l) => f.endsWith(`_${l}.webp`)));
+    for (const light of lights) {
+      const files = [...shared, ...readdirSync(dir).filter((f) => f.endsWith(`_${light}.webp`))];
+      expect(files.reduce((a, f) => a + statSync(`${dir}/${f}`).size, 0), light).toBeLessThan(12e6);
+    }
   });
 
   it('낮음 품질의 산·땅은 삼각형이 절반 밑이다', () => {
