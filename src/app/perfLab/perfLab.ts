@@ -2,7 +2,9 @@ import type { Mesh, Scene, WebGLRenderer } from 'three';
 import type { RenderPipeline } from '../../render/core/pipeline';
 import { frontToBack } from '../../render/core/drawOrder';
 import { PROBE_LAYER } from '../../render/env/reflectionProbe';
+import { CarPack } from '../carPack';
 import type { Game } from '../Game';
+import { RoomSession } from '../room/roomSession';
 import { compareAb, markerLift, spikeReport, summarize, type AbResult } from './frameStats';
 import { meshPaths, parseOffList, parseSwitch, type LabSwitch } from './labSwitch';
 
@@ -40,6 +42,8 @@ interface FrameRow {
   sync: number;
   render: number;
   probe: number;
+  /** 차들의 한 틱을 도는 시간(친구 방은 되감기와 순위까지). */
+  physics: number;
   calls: number;
   triangles: number;
   /** 이 프레임에 반사 프로브가 광원 목록을 다시 훑었다(60프레임마다·처음·순간이동). */
@@ -123,6 +127,16 @@ export function attachPerfLab(game: Game): void {
     updateProbe(...a);
     probeMs += performance.now() - t;
   };
+
+  let physicsMs = 0;
+  const timed = <A extends unknown[], R>(fn: (...a: A) => R) => function (this: unknown, ...a: A): R {
+    const t = performance.now();
+    const out = fn.apply(this, a);
+    physicsMs += performance.now() - t;
+    return out;
+  };
+  RoomSession.prototype.update = timed(RoomSession.prototype.update);
+  CarPack.prototype.tick = timed(CarPack.prototype.tick);
 
   // 그림자맵: staticshadow를 끄면 트랙 장면의 그림자 드리우는 메시를 그 순간만 빼고 그린다.
   const shadowMap = renderer.shadowMap as unknown as { render: (...a: unknown[]) => void };
@@ -218,6 +232,7 @@ export function attachPerfLab(game: Game): void {
     const aeFrame = ae?.frame ?? 0;
     renderMs = 0;
     probeMs = 0;
+    physicsMs = 0;
     const t0 = performance.now();
     frame(time);
     const t1 = performance.now();
@@ -236,6 +251,7 @@ export function attachPerfLab(game: Game): void {
       sync,
       render: renderMs,
       probe: probeMs,
+      physics: physicsMs,
       calls: info.calls,
       triangles: info.triangles,
       probeSync: probeForce || (g.probe.frame !== probeFrame && probeFrame % 60 === 0),
@@ -301,7 +317,7 @@ export function attachPerfLab(game: Game): void {
       },
       /** 튄 프레임의 JS 시간 평균 vs 전체(같으면 GPU·합성기 쪽). */
       spikeCpu: summarize(spikes.indices.map((i) => r[i]!.cpu)),
-      raw: { interval: iv, cpu: r.map((x) => x.cpu), sync: r.map((x) => x.sync), probeJs: r.map((x) => x.probe), probeSync: r.map((x) => x.probeSync), gc: r.map((x) => x.gc), calls: r.map((x) => x.calls) },
+      raw: { interval: iv, cpu: r.map((x) => x.cpu), sync: r.map((x) => x.sync), probeJs: r.map((x) => x.probe), physics: r.map((x) => x.physics), probeSync: r.map((x) => x.probeSync), gc: r.map((x) => x.gc), calls: r.map((x) => x.calls) },
     };
   };
 

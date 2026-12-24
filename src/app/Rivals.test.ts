@@ -1,4 +1,4 @@
-import { Object3D, Scene } from 'three';
+import { Object3D, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { CARS } from '../data/cars';
 import { TRACKS } from '../data/tracks';
@@ -56,6 +56,29 @@ describe('Rivals.spawn — 차례를 기다리는 사이 치운 차', () => {
     await flush();
     expect([rivals.loadingTemplates, warn.mock.calls.length]).toEqual([0, 1]);
     warn.mockRestore();
+  });
+});
+
+describe('Rivals.updateViews — 가까운 버전으로 그릴 차', () => {
+  it('친구 방의 단단한 친구 차와 합쳐서 가까운 순으로 고르고, 숨은(반투명해진) 차는 세지 않는다', () => {
+    const rivals = new Rivals(new Scene(), {} as Track, {} as RacingLine, { enter: 30, exit: 38, max: 2, margin: 0 });
+    const car = (x: number) => {
+      const root = new Object3D(), model = { root, near: false, setNear: (on: boolean) => void (model.near = on) };
+      root.position.x = x;
+      return { view: { model, update: () => undefined } };
+    };
+    const ai = [car(10), car(20)], friends = [car(5), car(15)];
+    rivals.list.push(...(ai as never[]));
+    const near = (): boolean[] => [...ai, ...friends].map((c) => c.view.model.near);
+    rivals.updateViews(1, 0, new Vector3(), friends as never);
+    expect(near()).toEqual([true, false, true, false]);
+    friends[0]!.view.model.root.visible = false;
+    rivals.updateViews(1, 0, new Vector3(), friends as never);
+    expect(near()).toEqual([true, false, false, true]);
+    // 혼자 하는 그리드에서는 숨긴 차도 센다: 다시 나타나는 화면에서 바로 가까운 버전이다
+    ai[0]!.view.model.root.visible = false;
+    rivals.updateViews(1, 0, new Vector3());
+    expect([ai[0], ai[1]].map((c) => c!.view.model.near)).toEqual([true, true]);
   });
 });
 

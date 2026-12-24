@@ -1,7 +1,7 @@
 import './drift-meter.css';
 import { clamp } from '../../core/math';
 import { AttrSlot, ClassSlot, TextSlot, h, n1, svg } from './dom';
-import { driftGrade, formatDriftAngle, formatPoints } from './format';
+import { DRIFT_MIN, driftGrade, formatDriftAngle, formatPoints } from './format';
 import { flightDelta, n2, popFlightFrames } from './popFlight';
 import type { DriftHudEvent, DriftHudState } from './types';
 
@@ -117,6 +117,7 @@ export class DriftMeter {
 
   /** 드리프트가 끝난 순간(확정 → 니트로로 날아가는 +점수, 실패 → 빨간 경고). */
   event(e: DriftHudEvent): void {
+    if (e.points < DRIFT_MIN) return;
     if (e.kind === 'failed') this.fail(e.points);
     else this.bank(e.points);
   }

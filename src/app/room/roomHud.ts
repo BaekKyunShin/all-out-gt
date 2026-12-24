@@ -50,7 +50,7 @@ export class RoomHud {
     mine.z = z;
     mine.yaw = me.yaw;
     camera.getWorldDirection(look);
-    for (const { runner, pose, spec, body, fade, distance } of cars) {
+    for (const { runner, pose, spec, root, fade, distance } of cars) {
       const r = racers[runner]!, up = spec.dims.height + tagRise(distance);
       r.x = pose.x;
       r.z = pose.z;
@@ -59,7 +59,7 @@ export class RoomHud {
       p.set(pose.x + pose.nx * up, pose.y + pose.ny * up, pose.z + pose.nz * up).project(camera);
       r.tagX = ((p.x + 1) / 2) * view.w;
       r.tagY = ((1 - p.y) / 2) * view.h;
-      const seen = body.root?.visible === true && fade > 0 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1;
+      const seen = root !== undefined && fade > 0 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1;
       r.distance = seen ? distance : Infinity;
     }
     state.order = order.order;

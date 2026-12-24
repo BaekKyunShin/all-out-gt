@@ -70,7 +70,7 @@ export interface Race extends Omit<RaceView, 'runners'> { runners: Runner[] }
 /** 저장소에 두는 값. 바뀔 때만 쓴다(무료 저장 한도). */
 export interface RoomCore {
   /** 이 꼴을 바꾸면 올린다(운전기의 생성자도). 배포할 때 달리던 방이 옛 꼴로 되살아나 어긋나지 않게 — 버전이 다르면 없는 방으로 친다. */
-  v: 1;
+  v: 2;
   code: string;
   createdAt: number;
   /** 방장. 레이스 · 결과 중에 방장이 나가면 대기실로 돌아올 때까지 자리에 없는 사람일 수 있다. */
@@ -141,7 +141,7 @@ export type Effect =
 export function newRoom(code: string, config: RoomConfig, now: number): Room {
   return {
     core: {
-      v: 1, code, createdAt: now, hostId: 0, joins: 0, seats: [], banned: [], left: [], config, ai: [],
+      v: 2, code, createdAt: now, hostId: 0, joins: 0, seats: [], banned: [], left: [], config, ai: [],
       phase: 'lobby', raceNo: 0, lastOrder: [], race: null, results: null, resultsUntil: null, idleSince: now,
     },
     conns: [],
@@ -220,9 +220,9 @@ function seatView(s: Seat, conn: Conn | undefined): SeatView {
 }
 
 /** 모두에게 보이는 판. 셈에만 쓰는 칸은 싣지 않는다. */
-export function raceView({ goAt, seed, poseHz, runners, ai, aiClass, deadlineMs }: Race): RaceView {
+export function raceView({ goAt, seed, runners, ai, aiClass, deadlineMs }: Race): RaceView {
   return {
-    goAt, seed, poseHz, ai, aiClass, deadlineMs,
+    goAt, seed, ai, aiClass, deadlineMs,
     runners: runners.map(({ id, nick, carId, paint, laps, ms, bestLapMs, out }) => ({ id, nick, carId, paint, laps, ms, bestLapMs, out })),
   };
 }

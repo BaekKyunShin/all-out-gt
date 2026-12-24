@@ -3,7 +3,7 @@ import { TRACKS } from '../../data/tracks';
 import type { RoomConfig } from '../../online/room/protocol';
 import { roomSetup } from './roomSetup';
 
-const CONFIG: RoomConfig = { trackId: 'city', laps: 3, timeOfDay: 'night', weather: 'rain', classes: null };
+const CONFIG: RoomConfig = { trackId: 'city', laps: 3, timeOfDay: 'night', weather: 'rain', classes: null, bump: true };
 
 describe('roomSetup — 방 설정을 게임의 레이스 설정으로', () => {
   it('방의 트랙 · 랩 · 시간대 · 날씨와 그 사람의 차 · 색을 싣는다', () => {

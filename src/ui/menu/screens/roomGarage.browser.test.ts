@@ -27,7 +27,7 @@ const idsOf = (carClass: string): string[] => CARS.filter((c) => c.carClass === 
 /** 그 등급의 마지막 차. */
 const lastOf = (carClass: string): string => idsOf(carClass).at(-1)!;
 const roomWith = (classes: RoomConfig['classes'] = null, more: Partial<RoomView> = {}): RoomView =>
-  roomOf([seat(3, '민수_02'), seat(ME.id, ME.nickname)], { config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes }, ...more });
+  roomOf([seat(3, '민수_02'), seat(ME.id, ME.nickname)], { config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes, bump: true }, ...more });
 const say = (classes: RoomConfig['classes']): void => b.socket.say({ t: 'room', room: roomWith(classes) });
 
 const seen = (el: Element): boolean => el.getClientRects().length > 0;

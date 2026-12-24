@@ -1,7 +1,7 @@
 import { createRng } from '../core/rng';
 import { CARS } from '../data/cars';
 import { DRIVERS, liveryColor, type Driver } from '../data/drivers';
-import { TEAMS } from '../render/track/scenery/venueSigns';
+import { TEAMS } from '../data/teams';
 import type { CarSpec } from '../sim/vehicle/types';
 
 /** 세계에 있는 가상 팀(피트 차고 간판과 같은 목록). */

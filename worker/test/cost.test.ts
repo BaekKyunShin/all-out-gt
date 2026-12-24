@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SEC } from '../../src/online/room/roomTestKit';
 import { Budget, type Used } from '../src/budget';
 import { Room } from '../src/room';
-import { newCode, pass, posesAt, roomAt, startClock, startRace, until } from './kit';
+import { keysAt, newCode, pass, roomAt, startClock, startRace, until } from './kit';
 
 /** 한 판이 하루 무료 한도를 얼마나 쓰나. 방이 스스로 센 것이 아니라 런타임이 방을 부른 횟수와 저장소에 쓴 횟수를 바깥에서 센다. */
 
@@ -16,8 +16,10 @@ afterEach(() => {
 
 const RACE_S = 180;
 const LAP_MS = 88_000;
+/** 여덟 명이 붙어 달릴 때 한 사람이 보내는 박자(틱): 1초에 8.5개쯤(설계 3-9절). */
+const GAP = 14, GAP_MS = GAP / 0.12;
 
-it('8명이 모여 2랩을 달리고 대기실로 돌아오기까지 요청 450 · 저장 40줄 안이고, 예산은 그보다 적게 세지 않는다', { timeout: 60_000 }, async () => {
+it('8명이 모여 2랩을 달리고 대기실로 돌아오기까지 요청 700 · 저장 40줄 안이고, 예산은 그보다 적게 세지 않는다', { timeout: 60_000 }, async () => {
   const calls = {
     one: [vi.spyOn(Room.prototype, 'fetch'), vi.spyOn(Room.prototype, 'alarm'), vi.spyOn(Budget.prototype, 'report')],
     twentieth: [vi.spyOn(Room.prototype, 'webSocketMessage'), vi.spyOn(Room.prototype, 'webSocketClose')],
@@ -34,18 +36,18 @@ it('8명이 모여 2랩을 달리고 대기실로 돌아오기까지 요청 450 
   const all = await startRace(code, 8);
   const [host] = all;
   for (const p of all) p.client.send({ t: 'away', what: null });
-  expect(host.room.race!.poseHz).toBe(5);
   // 저마다 0.3초씩 늦게 들어온다
-  for (let tick = 0; tick < RACE_S * 5; tick++) {
-    await pass(SEC / 5);
-    const t = (tick + 1) * 200;
-    for (const [k, p] of all.entries()) {
-      const lapMs = LAP_MS + k * 150;
-      p.client.sendPoses(posesAt(tick * 12, 3));
-      if (t - 200 < lapMs && lapMs <= t) p.client.send({ t: 'lap', laps: 1, distance: 3500 });
-      if (t - 200 < 2 * lapMs && 2 * lapMs <= t) p.client.send({ t: 'finish', ms: 2 * lapMs, bestLapMs: lapMs - 100 });
+  for (let k = 1, t = 0; t < RACE_S * SEC; k++) {
+    const was = t;
+    t = Math.ceil(k * GAP_MS);
+    await pass(t - was);
+    for (const [i, p] of all.entries()) {
+      const lapMs = LAP_MS + i * 150;
+      p.client.sendKeys(keysAt((k - 1) * GAP, k * GAP));
+      if (was < lapMs && lapMs <= t) p.client.send({ t: 'lap', laps: 1, distance: 3500 });
+      if (was < 2 * lapMs && 2 * lapMs <= t) p.client.send({ t: 'finish', ms: 2 * lapMs, bestLapMs: lapMs - 100 });
     }
-    if (host.phase === 'race') await until(() => all.every((p) => p.poses.length >= (tick + 1) * 7) || host.phase !== 'race');
+    if (host.phase === 'race') await until(() => all.every((p) => p.sheets.length >= k * 8) || host.phase !== 'race');
   }
   await until(() => all.every((p) => p.phase === 'results'));
   expect(host.room.results!.map((r) => r.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -60,9 +62,9 @@ it('8명이 모여 2랩을 달리고 대기실로 돌아오기까지 요청 450 
   const { unsaid } = await runInDurableObject(roomAt(code), (room) => room.tally.state);
   const counted = { requests: after.requests - before.requests + unsaid.requests, rows: after.rows - before.rows + unsaid.rows };
   console.info(`8명 2랩: 요청 ${requests.toFixed(1)}(메시지 ${count(calls.twentieth)} · 예산 알림 ${count(calls.one.slice(2))}) · 저장 ${rows}줄, 예산이 센 것: 요청 ${counted.requests.toFixed(1)} · ${counted.rows}줄`);
-  expect(requests).toBeLessThanOrEqual(450);
+  expect(requests).toBeLessThanOrEqual(700);
   expect(rows).toBeLessThanOrEqual(40);
-  expect(count(calls.twentieth)).toBeGreaterThan(RACE_S * 5 * 8); // 정말 달렸다
+  expect(count(calls.twentieth)).toBeGreaterThan(RACE_S * 8 * 8); // 정말 달렸다
   expect(counted.requests).toBeGreaterThanOrEqual(requests - 0.01);
   expect(counted.rows).toBeGreaterThanOrEqual(rows);
   expect(counted.rows).toBeLessThan(rows * 2);

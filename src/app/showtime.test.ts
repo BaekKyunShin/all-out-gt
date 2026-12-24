@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AERIAL, INTRO, INTRO_DURATION } from '../render/camera/cinematic';
 import type { RacePhase } from '../sim/race/session';
-import { SHOW, Showtime, cooldownPedals, goPunch, hintLayout, showOptionsFor, slowMotion, type ShowEvent, type ShowOptions } from './showtime';
+import { SHOW, Showtime, goPunch, hintLayout, showOptionsFor, slowMotion, type ShowEvent, type ShowOptions } from './showtime';
 
 const FULL = { intro: true, finish: true };
 const FAST = { intro: false, finish: false };
@@ -270,24 +270,6 @@ describe('결승', () => {
     run(s, 1, 'finished');
     expect(s.letterbox).toBeGreaterThan(0.3);
     expect(s.letterbox).toBeLessThan(1);
-  });
-});
-
-describe('결승 뒤 차 세우기 페달', () => {
-  it('빠를 때는 가속 없이 꾹 제동', () => {
-    const p = cooldownPedals(50);
-    expect(p.throttle).toBe(0);
-    expect(p.brake).toBeGreaterThan(0.55);
-    expect(p.handbrake).toBe(false);
-  });
-
-  it('거의 서면 후진이 걸리지 않게(브레이크 0.5 미만) 손브레이크로 붙잡는다', () => {
-    for (const sp of [3, 1, 0.3, 0]) {
-      const p = cooldownPedals(sp);
-      expect(p.throttle).toBe(0);
-      expect(p.brake).toBeLessThan(0.5);
-      expect(p.handbrake).toBe(true);
-    }
   });
 });
 
