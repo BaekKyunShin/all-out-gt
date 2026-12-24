@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
+import { ALPINE_CIRCUIT } from '../../data/tracks/alpine';
 import { COAST_CIRCUIT } from '../../data/tracks/coast';
 import { CITY_CIRCUIT } from '../../data/tracks/city';
 import type { TrackDef } from '../../data/tracks/types';
@@ -67,7 +68,7 @@ function scenario(def: TrackDef, offset: number, onLine: boolean, seconds: numbe
 }
 
 describe('AI: 가로로 세운 차가 길을 막아도', () => {
-  for (const def of [COAST_CIRCUIT, CITY_CIRCUIT]) {
+  for (const def of [COAST_CIRCUIT, ALPINE_CIRCUIT, CITY_CIRCUIT]) {
     for (let offset = 150; offset <= 2850; offset += 300) {
       for (const onLine of [true, false]) {
         it(`${def.id} +${offset}m ${onLine ? '주행선 위' : '도로 가운데'}: 모두 지나가 계속 달린다`, () => {

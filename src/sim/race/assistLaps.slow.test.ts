@@ -32,7 +32,7 @@ const CARS = [
   { cls: 'A', id: 'porsche-911-gt3-rs' },
   { cls: 'S', id: 'ferrari-812-competizione' },
 ] as const;
-const TRACKS = ['coast', 'city'] as const;
+const TRACKS = ['coast', 'alpine', 'city'] as const;
 /** 운전자 버릇: 기본(기준값·고정본을 만든 운전자) · 굽이에 더 빨리 들어가는 공격 · 차체가 미끄러지면 앞바퀴를 그쪽으로 꺾어 잡는 카운터 · 둘 다. */
 const DRIVERS: readonly { name: string; style: KeyboardStyle }[] = [
   { name: '기본', style: {} },

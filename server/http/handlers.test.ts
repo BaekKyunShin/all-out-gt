@@ -653,7 +653,7 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
   });
 
-  it('기록 도전 108줄(트랙 3 × 노면 3 × 차 12) + 레이스 3트랙도 한 답 — 조작 기록 없이 줄마다 수백 바이트, 코스 최고는 그 코스 한 줄의 조작 기록만', async () => {
+  it('기록 도전 108줄(트랙 3 × 노면 3 × 차 12) + 레이스 4트랙(시험 트랙까지)도 한 답 — 조작 기록 없이 줄마다 수백 바이트, 코스 최고는 그 코스 한 줄의 조작 기록만', async () => {
     const cookie = await join();
     const tracks = TRACKS.filter(isChallengeTrack).map((t) => t.id);
     await db.query(
