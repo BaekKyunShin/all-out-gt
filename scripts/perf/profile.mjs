@@ -2,7 +2,7 @@
 // 두 가지로 잰다 — 직렬(프레임마다 끝에서 GPU를 기다려 프레임이 겹치지 않는다: JS + GPU 일의 양)과 상한 없는 간격(프레임이 겹친 실제 처리량).
 // 측정 빌드(배포 빌드 + 성능 실험실 src/app/perfLab)를 먼저 띄운다:
 //   npx vite build --mode perf --outDir dist-perf && npx vite preview --outDir dist-perf --port 4174 --strictPort
-// 실행: node scripts/perf/profile.mjs [--url http://localhost:4174] [--scenes coast,city] [--quality high,medium,low]
+// 실행: node scripts/perf/profile.mjs [--url http://localhost:4174] [--scenes coast,alpine,city] [--quality high,medium,low]
 //        [--viewport 1920x1080] [--dpr 1] [--switches shadow,probe,...] [--slice 250] [--serial-ab 3000] [--free] [--ab 4000] [--record 8000] [--warm 7000] [--out 결과.json] [--headed]
 // --free: 상한 없는 간격 A/B도 잰다(흐름 제어로 5프레임마다 막혀 잡음이 크다 — 후보 검증 때 --slice 1000 --ab 20000처럼 길게).
 // 맥이 잠들면 GPU가 멈춰 측정이 걸린다: caffeinate -i node scripts/perf/profile.mjs …
@@ -20,8 +20,17 @@ const URL_BASE = arg('url', 'http://localhost:4174');
 const SCENES = {
   coast: { label: '해안 노을 맑음', query: 'track=coast&tod=sunset&weather=clear' },
   city: { label: '도심 밤 비', query: 'track=city&tod=night&weather=rain' },
+  cityDay: { label: '도심 낮 맑음', query: 'track=city&tod=day&weather=clear' },
+  coastDay: { label: '해안 낮 맑음', query: 'track=coast&tod=day&weather=clear' },
+  alpine: { label: '알프스 낮 맑음', query: 'track=alpine&tod=day&weather=clear' },
+  alpineSnow: { label: '알프스 낮 눈', query: 'track=alpine&tod=day&weather=snow' },
+  alpineNight: { label: '알프스 밤 맑음', query: 'track=alpine&tod=night&weather=clear' },
+  alpineRain: { label: '알프스 밤 비', query: 'track=alpine&tod=night&weather=rain' },
+  alpineSunset: { label: '알프스 노을 맑음', query: 'track=alpine&tod=sunset&weather=clear' },
+  alpineFog: { label: '알프스 낮 안개', query: 'track=alpine&tod=day&weather=fog' },
+  cityFog: { label: '도심 낮 안개', query: 'track=city&tod=day&weather=fog' },
 };
-const scenes = arg('scenes', 'coast,city').split(',');
+const scenes = arg('scenes', 'coast,alpine,city').split(',');
 const qualities = arg('quality', 'high,medium,low').split(',');
 /** 끄며 비교할 것: 패스 + 장면 묶음(경로 정규식 — 이름 없는 메시는 부모 안 번호로 부른다, inventory 참고). */
 const DEFAULT_SWITCHES = [
@@ -46,6 +55,16 @@ const DEFAULT_SWITCHES = [
   ['crowd', 'hide:venue:(crowd|flags)'],
   ['props', 'hide:street-props'],
   ['trees', 'hide:street-trees'],
+  ['alps', 'hide:/alpine'],
+  ['alpsfar', 'hide:/alpine/far'],
+  ['alpsnear', 'hide:/alpine/near'],
+  ['alpsverge', 'hide:/alpine/verge'],
+  ['alpsforest', 'hide:/alpine/forest'],
+  ['alpsgrass', 'hide:/alpine/grass'],
+  ['alpsrocks', 'hide:/alpine/rocks'],
+  ['alpshouses', 'hide:/alpine/houses'],
+  ['alpslow', 'hide:/alpine/low'],
+  ['guardrail', 'hide:/guardrail'],
 ];
 const only = arg('switches', '');
 const switches = only ? DEFAULT_SWITCHES.filter(([k]) => only.split(',').includes(k)) : DEFAULT_SWITCHES;
@@ -74,7 +93,11 @@ const f = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '-');
 const FREE = flag('free');
 const results = [];
 /** 페이지 안 약속이 끝나지 않으면(GPU 멈춤 등) 실패로 친다. */
-const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`시간 초과: ${what}`)), ms))]);
+const within = (p, ms, what) => {
+  let timer;
+  // 남은 타이머가 다 잰 뒤에도 프로세스를 2분 붙잡지 않게 푼다.
+  return Promise.race([p, new Promise((_, no) => (timer = setTimeout(() => no(new Error(`시간 초과: ${what}`)), ms)))]).finally(() => clearTimeout(timer));
+};
 
 async function measure(sceneKey, quality) {
   const scene = SCENES[sceneKey];

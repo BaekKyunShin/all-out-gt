@@ -23,7 +23,7 @@ function photo(left: number, right: number): DataTexture {
 }
 
 /** +X를 수평으로 보는 화각 90° 카메라로 하늘만 그린다(화면 가운데 행 = 지평선, 맨 위 = 고도 45°). */
-function shoot(map: DataTexture, tint: Color, tintTop: Color, flatten: number, scale = 1): Shot {
+function shoot(map: DataTexture, tint: Color, tintTop: Color, flatten: number, scale = 1, grey = 0): Shot {
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -33,7 +33,7 @@ function shoot(map: DataTexture, tint: Color, tintTop: Color, flatten: number, s
   const scene = new Scene();
   const sky = new Sky(100);
   scene.add(sky.mesh);
-  sky.setPhoto(map, scale, tint, tintTop, flatten, 0, new Color(0, 0, 0), 0);
+  sky.setPhoto(map, scale, tint, tintTop, flatten, 0, new Color(0, 0, 0), 0, grey);
   const camera = new PerspectiveCamera(90, 1, 0.1, 500);
   camera.position.set(0, 0, 0);
   camera.lookAt(10, 0, 0);
@@ -119,5 +119,19 @@ describe('하늘 돔: 실사 하늘 사진의 색조·밝은 구름 누르기', 
     const c = s.at(LOW);
     expect(c[1]! / c[0]!).toBeCloseTo(0.6, 1);
     expect(c[2]! / c[0]!).toBeCloseTo(0.4, 1);
+  });
+
+  it('잿빛 바꾸기: 푸른 구름 틈이 같은 밝기의 잿빛이 된다(0이면 사진 그대로)', () => {
+    const blue = (): DataTexture => {
+      const tex = new DataTexture(new Uint8Array([60, 110, 200, 255]), 1, 1, RGBAFormat, UnsignedByteType);
+      tex.needsUpdate = true;
+      return tex;
+    };
+    const white = new Color(1, 1, 1);
+    const raw = shoot(blue(), white, white, 0).at(HIGH);
+    const grey = shoot(blue(), white, white, 0, 1, 1).at(HIGH);
+    expect(raw[2]).toBeGreaterThan(raw[0] * 3);
+    expect(Math.max(...grey) - Math.min(...grey)).toBeLessThan(0.01);
+    expect(grey[1]).toBeCloseTo(raw[0] * 0.2126 + raw[1] * 0.7152 + raw[2] * 0.0722, 1.9);
   });
 });

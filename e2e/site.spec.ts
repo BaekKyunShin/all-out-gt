@@ -53,7 +53,7 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await expect(page.locator('main a.cta[data-play]')).toHaveCount(2);
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('.records__guest')).toBeVisible();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(4);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
   await expect(page.locator('.records .skel').first()).toBeHidden();
   // 머리띠 「게임 시작」은 히어로 버튼을 지나 스크롤하면 나타난다.
   await expect(page.locator('.gnb__start')).toBeHidden();
@@ -812,7 +812,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-auth', 'loading');
   const cells = page.locator('.laps [data-lap]');
-  await expect(cells).toHaveCount(4);
+  await expect(cells).toHaveCount(6);
   for (const c of await cells.all()) {
     await expect(c.locator('.skel')).toBeVisible();
     await expect(c.locator('.lap')).toBeHidden();
@@ -890,7 +890,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   await expect(page.locator('[data-toast]')).toHaveText('로그아웃했어요');
   await expect(page.locator('.gnb__login')).toBeFocused();
   await expect(page.locator('.strip__cell--best')).toBeHidden();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(4);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBeNull();
   expect(api).toEqual(['/api/records', '/api/records', '/api/logout']);
   // 시험 계정 지우기(로그아웃한 쿠키를 다시 받아)

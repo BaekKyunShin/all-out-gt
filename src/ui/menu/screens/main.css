@@ -32,12 +32,24 @@
   right: var(--safe-x);
   top: round(var(--safe-y), 1px);
   height: round(var(--brand-h), 1px);
+  isolation: isolate;
   display: grid;
   grid-auto-flow: column;
   align-content: center;
   align-items: baseline;
   column-gap: var(--s-12);
   white-space: nowrap;
+}
+/* 가림막: 화면 오른쪽 위 모서리에서 번지는 어둠(밤에 불 켜진 창이 글자 뒤에 와도 읽힌다 — 연출 제목의 가림막과 같은 방식). */
+.mn-who::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--safe-y));
+  right: calc(-1 * var(--safe-x));
+  z-index: -1;
+  width: calc(720 * var(--u));
+  height: calc(300 * var(--u));
+  background: radial-gradient(ellipse 100% 100% at 100% 0%, rgba(var(--ink-rgb), 0.78), rgba(var(--ink-rgb), 0.56) 42%, rgba(var(--ink-rgb), 0) 100%);
 }
 .mn-who__nick {
   font-size: var(--fs-20);

@@ -15,6 +15,8 @@ const FUNCS = join(ROOT, '.vercel/output/functions/api');
 /** 묶음 파일 이름 — .mjs라 함수 폴더에 package.json("type": "module")이 없어도 ESM으로 읽힌다. */
 const ENTRY = 'index.mjs';
 const PROBE_TIMEOUT_MS = 30_000;
+/** 무료 요금제에서 CLI로 올리는 파일의 합계 상한(Vercel 문서 limits, 2026-12-24 확인 — 만든 결과물만 올릴 때도 같은지는 적혀 있지 않다). */
+const UPLOAD_LIMIT_BYTES = 100_000_000;
 
 /** 알고 있는 실패(까닭 한 줄로 알린다). */
 class Failure extends Error {}
@@ -39,14 +41,17 @@ async function bundle(route, outDir) {
       outDir,
       emptyOutDir: true,
       target: 'node24',
-      minify: false,
       sourcemap: true,
       rolldownOptions: {
         output: {
           format: 'es',
+          // 주석과 공백만 뺀다(이름·식은 그대로 — 서버가 브라우저와 비트까지 같은 랩을 내야 한다)
+          minify: { compress: false, mangle: false, codegen: { removeWhitespace: true } },
           entryFileNames: ENTRY,
           codeSplitting: false,
           // 소스 맵의 파일 경로는 저장소 기준(이 컴퓨터의 절대 경로를 남기지 않는다)
+          // 소스 본문은 싣지 않는다: 오류 자리는 파일 이름과 줄만으로 찾고, 함수마다 0.6MB씩 올리는 양이 준다
+          sourcemapExcludeSources: true,
           sourcemapPathTransform: (source, mapPath) => relative(ROOT, resolve(dirname(mapPath), source)),
         },
       },
@@ -87,6 +92,13 @@ process.stdout.write(res.status + ' ' + (await res.text()));
   if (r.status !== 0 || answer !== '500 {"error":"server"}') throw new Failure(`${route}: 불러 부르기 실패 — ${answer || r.stderr.trim().split('\n')[0]}`);
 }
 
+/** 폴더 안 모든 파일의 바이트 합. */
+async function sizeOf(dir) {
+  const files = (await readdir(dir, { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
+  const sizes = await Promise.all(files.map(async (f) => (await stat(join(f.parentPath, f.name))).size));
+  return sizes.reduce((sum, n) => sum + n, 0);
+}
+
 async function main() {
   const routes = await names(join(ROOT, 'api'), '.ts');
   const built = await names(FUNCS, '.func');
@@ -124,6 +136,9 @@ async function main() {
     const kb = ((await stat(join(FUNCS, `${route}.func`, ENTRY))).size / 1024).toFixed(0);
     console.log(`[functions] api/${route} → ${ENTRY} ${kb} KB, 설정 없이 500 server ✓`);
   }
+  const bytes = await sizeOf(join(ROOT, '.vercel/output'));
+  console.log(`[functions] 올릴 결과물 ${(bytes / 1e6).toFixed(1)}MB (무료 요금제 상한 ${UPLOAD_LIMIT_BYTES / 1e6}MB)`);
+  if (bytes > UPLOAD_LIMIT_BYTES) console.warn('[functions] 주의: 상한을 넘어 올리기가 실패할 수 있다 — 줄이거나, 미리보기 배포로 먼저 확인한다');
 }
 
 main().catch((e) => {

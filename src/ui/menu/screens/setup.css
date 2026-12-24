@@ -62,6 +62,10 @@
   grid-template-columns: calc(var(--k-w) + var(--cols, 1) * (var(--cell-w) + var(--cell-gap))) minmax(0, 1fr);
   gap: 0;
 }
+/* 옆으로 아주 긴 트랙(알프스)의 지도도 제 칸을 넘지 않는다 — 넘칠 만큼만 줄여(비율 그대로) 이름과 떨어져 선다. */
+.mn-setup__track .k-track__map {
+  max-width: calc(100% - max(16px, var(--s-24)));
+}
 .mn-setup__facts {
   /* 10px까지. 낮은 창에서는 지도와 함께 이 틈도 줄어(6px까지) 카드 높이가 지도(88px 바닥)에 맞는다. */
   margin-top: max(calc(10px - min(4px, var(--squeeze))), calc(24 * var(--pu) - var(--squeeze) * 0.05));

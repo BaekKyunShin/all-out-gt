@@ -109,8 +109,8 @@ describe('Crescent Bay Circuit 레이아웃', () => {
     expect(grade).toBeLessThanOrEqual(0.025);
   });
 
-  it('기본(1번) 트랙: 트랙 목록 맨 앞, 다음이 도심', async () => {
+  it('기본(1번) 트랙: 트랙 목록 맨 앞, 쉬운 것부터(알프스 → 도심)', async () => {
     const { TRACKS } = await import('./index');
-    expect(TRACKS.map((t) => t.id)).toEqual(['coast', 'city', 'proving']);
+    expect(TRACKS.map((t) => t.id)).toEqual(['coast', 'alpine', 'city', 'proving']);
   });
 });

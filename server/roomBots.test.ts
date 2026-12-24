@@ -668,7 +668,7 @@ describe('봇', () => {
     expect(roomConfig('city', 5, { timeOfDay: 'night', weather: undefined, bump: false })).toMatchObject({ timeOfDay: 'night', weather: 'clear', bump: false });
     expect(() => roomConfig('coast', 1, { weather: 'hail' })).toThrow('없는 날씨다: hail');
     expect(() => roomConfig('coast', 1, { timeOfDay: 'noon' })).toThrow('없는 시간대다: noon');
-    expect(() => roomConfig('monaco', 1)).toThrow('없는 트랙이다: monaco(coast · city · proving 가운데 하나)');
+    expect(() => roomConfig('monaco', 1)).toThrow('없는 트랙이다: monaco(coast · alpine · city · proving 가운데 하나)');
     for (const laps of [0, 6, 1.5, NaN]) expect(() => roomConfig('coast', laps)).toThrow('랩 수는 1~5다');
   });
 

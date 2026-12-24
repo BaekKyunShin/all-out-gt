@@ -1,5 +1,5 @@
 import { createRng } from '../../../core/rng';
-import type { TrackDef } from '../../../data/tracks/types';
+import { citySceneryOf, type TrackDef } from '../../../data/tracks/types';
 import type { Track } from '../../../sim/track/track';
 import { BUILDING_STYLE, underDeck, type CityPlan } from './cityPlan';
 import { Footprints, TrackField } from './placement';
@@ -64,7 +64,7 @@ const FURNITURE = 3.4;
  * 서로 겹치지 않는다. 신호등은 큰 코너 바깥과 긴 직선의 교차로 자리에, 나머지는 보도 띠를 따라 줄지어 놓는다.
  */
 export function planStreetProps(track: Track, def: TrackDef, city: CityPlan, seed: number, density: number): PropSpot[] {
-  const overpass = def.scenery?.overpass;
+  const overpass = citySceneryOf(def)?.overpass;
   const rng = createRng((seed ^ 0x51ab1e) >>> 0);
   const field = new TrackField(track);
   const n = track.count;

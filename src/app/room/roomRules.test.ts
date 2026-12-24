@@ -6,7 +6,7 @@ import { roomGrid } from '../../sim/race/roomGrid';
 // src/sim은 src/online을 가져오지 않아 자리의 시험(src/sim/race/roomGrid.test.ts)과 따로 둔다.
 it('출발 자리가 바뀌면 ROOM_RULES를 올리고 이 값을 고친다', () => {
   expect({ rules: ROOM_RULES, grid: roomGrid(5, 3, 100, 1000) }, '출발 자리가 바뀌었다 — src/online/room/version.ts의 ROOM_RULES를 올린다').toEqual({
-    rules: 3,
+    rules: 4,
     grid: {
       humans: [{ s: 74, lateral: -1.6 }, { s: 74, lateral: 1.6 }, { s: 74, lateral: -4.8 }, { s: 74, lateral: 4.8 }, { s: 66, lateral: -1.6 }],
       ai: [{ s: 58, lateral: -3 }, { s: 50, lateral: 3 }, { s: 42, lateral: -3 }],

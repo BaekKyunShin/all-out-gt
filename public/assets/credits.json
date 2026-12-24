@@ -262,6 +262,52 @@
     "license": "CC0"
   },
   {
+    "key": "model-barn-small",
+    "title": "Small barn",
+    "authors": [
+      "hdrpano"
+    ],
+    "source": "https://sketchfab.com/3d-models/small-barn-7d49ec5af1204f9c836277529cdadbb5",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-broadleaf",
+    "title": "Realistic HD Northern red oak (17/138)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-northern-red-oak-17138-ee719728c1a745d5baa9f1a883dc5e29",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-chalet-benoit",
+    "title": "Chalet Champ Benoit",
+    "authors": [
+      "wavirexphoto"
+    ],
+    "source": "https://sketchfab.com/3d-models/chalet-champ-benoit-b3673ed32b91451fa5cb7b3bedff055b",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-durra-alm",
+    "title": "Durra Alm - 2160 m/ 7086 ft.",
+    "authors": [
+      "Shahriar Shahrabi"
+    ],
+    "source": "https://sketchfab.com/3d-models/durra-alm-2160-m-7086-ft-f1372ac12bd340afbb829f97c4be0510",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-grass_medium_01",
+    "title": "grass_medium_01",
+    "authors": [
+      "Rob Tuytel",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/grass_medium_01",
+    "license": "CC0"
+  },
+  {
     "key": "model-jacaranda_tree",
     "title": "jacaranda_tree",
     "authors": [
@@ -270,6 +316,33 @@
     ],
     "source": "https://polyhaven.com/a/jacaranda_tree",
     "license": "CC0"
+  },
+  {
+    "key": "model-spruce_a",
+    "title": "Realistic HD Norway spruce (10/43)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1043-dcc2eae5908d44e39eecc1e90bc54f0c",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-spruce_b",
+    "title": "Realistic HD Norway spruce (8/43)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-843-8bb75d9faa3e46a184019ee639a08ef9",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-spruce_c",
+    "title": "Realistic HD Norway spruce (18/43)",
+    "authors": [
+      "PlantCatalog"
+    ],
+    "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1843-9391e9fda97f4efa98e075442291a17b",
+    "license": "CC Attribution"
   },
   {
     "key": "model-tree_small_02",
@@ -490,6 +563,71 @@
       "Jarod Guest"
     ],
     "source": "https://polyhaven.com/a/qwantani_sunset_puresky",
+    "license": "CC0"
+  },
+  {
+    "key": "terrain-swissalti3d",
+    "title": "swissALTI3D · swissSURFACE3D (Grindelwald)",
+    "authors": [
+      "© swisstopo"
+    ],
+    "source": "https://www.swisstopo.admin.ch/en/height-model-swissalti3d",
+    "license": "swisstopo OGD (free use, source reference required)"
+  },
+  {
+    "key": "terrain-swissbuildings3d",
+    "title": "swissBUILDINGS3D 2.0 (Grindelwald)",
+    "authors": [
+      "© swisstopo"
+    ],
+    "source": "https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-2-0",
+    "license": "swisstopo OGD (free use, source reference required)"
+  },
+  {
+    "key": "terrain-swissimage",
+    "title": "SWISSIMAGE 2018 · 2021 · 2024 (Grindelwald)",
+    "authors": [
+      "© swisstopo"
+    ],
+    "source": "https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10",
+    "license": "swisstopo OGD (free use, source reference required)"
+  },
+  {
+    "key": "texture-alps-aerial_grass_rock",
+    "title": "aerial_grass_rock",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/aerial_grass_rock",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-alps-forest_ground_04",
+    "title": "forest_ground_04",
+    "authors": [
+      "Rob Tuytel",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/forest_ground_04",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-alps-Grass004",
+    "title": "Grass004",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "https://ambientcg.com/a/Grass004",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-alps-rock_face_03",
+    "title": "rock_face_03",
+    "authors": [
+      "Dario Barresi",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/rock_face_03",
     "license": "CC0"
   },
   {

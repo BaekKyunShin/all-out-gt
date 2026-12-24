@@ -157,13 +157,13 @@ describe('대기실의 구도', () => {
     expect([[1, 0], [4, 0], [1, 1], [5, 0]].map(([h, a]) => rowsBehind(party(h!, a!)))).toEqual([false, false, true, true]);
   });
 
-  it('카메라는 두 트랙 모두 벽에서 3m 넘게 떨어져 선다(바짝 붙으면 관중석 그물이 화면을 덮는다)', () => {
+  it('카메라는 어느 트랙에서나 벽에서 떨어져 선다(3m 안으로 붙으면 관중석 그물이 화면을 덮는다, 낮은 가드레일은 1m)', () => {
     for (const def of TRACKS.filter((t) => t.id !== 'proving')) {
       const track = buildTrack(def.layout), at = Math.round((def.startS - FRONT) / track.spacing);
       const wall = Math.min(...Array.from({ length: 50 }, (_, i) => track.wallRight[(at + i + track.count) % track.count]!));
       for (const win of WINDOWS) for (const [h, a] of PARTIES) for (const time of [0, 9]) {
         const eye = solve(party(h, a, h), win, time);
-        expect(-eye.left, `${def.id} ${win} 사람 ${h} · AI ${a}`).toBeLessThan(wall - 3);
+        expect(-eye.left, `${def.id} ${win} 사람 ${h} · AI ${a}`).toBeLessThan(wall - (def.theme === 'alpine' ? 1 : 3));
         expect(eye.ahead, '출발 갠트리는 카메라 뒤에 있다').toBeLessThan(FRONT - 1);
       }
     }

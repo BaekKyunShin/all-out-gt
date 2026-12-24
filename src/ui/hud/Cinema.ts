@@ -153,6 +153,7 @@ export class CinemaOverlay {
       cell('시간대', `${tod} ${num(clock)}`, icon(info.timeOfDay)) +
       cell('날씨', WEATHER_TEXT[info.weather], icon(info.weather)) +
       `</div>`;
+    this.title.classList.toggle('is-snow', info.weather === 'snow');
     this.title.querySelector('.cine-title__name')!.textContent = info.name;
     this.title.querySelector('.cine-title__ko')!.textContent = info.nameKo;
   }

@@ -57,7 +57,8 @@ page.on('requestfailed', settle);
 
 const BASE = 'quality=high&drs=0&perfcheck=0&hud=0&cine=0&autopilot=1';
 await page.goto(`${url}/?${BASE}&${plan.query}`);
-await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 120_000 });
+// 시계(frameClock)가 requestAnimationFrame을 붙잡아 두므로 시간으로 묻는다(기본값인 프레임마다 묻기는 영영 깨지 않는다)
+await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 120_000, polling: 200 });
 {
   const t0 = Date.now();
   while (Date.now() - t0 < 120_000) {

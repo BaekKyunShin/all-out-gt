@@ -159,8 +159,11 @@ function volumeVisibility(items, opt) {
 /** 바탕색(빛·차폐 없이). */
 function albedoMaterial(std) {
   const m = new THREE.MeshBasicMaterial({ map: std.map ?? null, color: std.color?.clone() ?? new THREE.Color(1, 1, 1), side: THREE.DoubleSide });
+  // 잎을 알파로 오려 낸 모델: 오린 뒤 남은 곳은 모두 덮인 것으로 친다.
+  if (std.cut) m.alphaTest = std.cut;
+  const at = std.cut ? '#include <alphatest_fragment>' : '#include <color_fragment>';
   m.onBeforeCompile = (s) => {
-    s.fragmentShader = replaceOnce(s.fragmentShader, '#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a = 1.0;');
+    s.fragmentShader = replaceOnce(s.fragmentShader, at, `${at}\ndiffuseColor.a = 1.0;`);
   };
   return m;
 }
@@ -179,6 +182,11 @@ function normalMaterial(std, leaf, crown, cfg) {
     s.uniforms.uTag = { value: leaf ? 1 : 2 };
     s.uniforms.uAoMin = { value: cfg.aoMin };
     s.uniforms.uAoGamma = { value: cfg.aoGamma };
+    if (std.cut) {
+      s.uniforms.uCut = { value: std.map };
+      s.vertexShader = 'varying vec2 vCutUv;\n' + replaceOnce(s.vertexShader, '#include <uv_vertex>', '#include <uv_vertex>\nvCutUv = (vec3(uv, 1.0)).xy;');
+      s.fragmentShader = `uniform sampler2D uCut;\nvarying vec2 vCutUv;\n${replaceOnce(s.fragmentShader, '#include <clipping_planes_fragment>', `if (texture2D(uCut, vCutUv).a < ${std.cut.toFixed(2)}) discard;\n#include <clipping_planes_fragment>`)}`;
+    }
     s.vertexShader =
       'uniform vec3 uCrownC;\nuniform vec3 uCrownR;\nvarying vec3 vCrownN;\nattribute float aAO;\nvarying float vAO;\n' +
       replaceOnce(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvCrownN = normalMatrix * ((position - uCrownC) / (uCrownR * uCrownR));\nvAO = aAO;');
@@ -223,8 +231,9 @@ window.bakeTree = async function bakeTree(cfg) {
       pos[i * 3 + 2] = p.getZ(i);
     }
     const std = mesh.material;
-    const leaf = /lea(f|ves)/i.test(std.name);
-    const trunk = /trunk/i.test(std.name);
+    const leaf = new RegExp(cfg.leaf ?? 'lea(f|ves)', 'i').test(std.name);
+    const trunk = new RegExp(cfg.trunk ?? 'trunk', 'i').test(std.name);
+    std.cut = std.transparent || std.alphaTest > 0 ? cfg.cut ?? 0.4 : 0;
     items.push({ mesh, g, pos, index: g.index ? g.index.array : null, std, leaf, trunk });
     if (trunk) for (let i = 1; i < pos.length; i += 3) trunkMinY = Math.min(trunkMinY, pos[i]);
   }
@@ -261,8 +270,8 @@ window.bakeTree = async function bakeTree(cfg) {
     center: new THREE.Vector3((lmin[0] + lmax[0]) / 2, (lmin[1] + lmax[1]) / 2, (lmin[2] + lmax[2]) / 2),
     radii: new THREE.Vector3((lmax[0] - lmin[0]) / 2, (lmax[1] - lmin[1]) / 2, (lmax[2] - lmin[2]) / 2),
   };
-  // 프레임: 정사각, 회전축이 가운데, 밑동이 아래 여백 위.
-  const S = Math.max(2 * R, H) * (1 + cfg.margin * 2);
+  // 프레임: 정사각으로 그리고(가로는 cfg.aspect만큼만 잘라 쓴다) 회전축이 가운데, 밑동이 아래 여백 위.
+  const S = Math.max((2 * R) / (cfg.aspect ?? 1), H) * (1 + cfg.margin * 2);
   const bottom = -S * cfg.margin;
   const t1 = performance.now();
   const ao = volumeVisibility(items, cfg.ao);

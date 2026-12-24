@@ -37,7 +37,7 @@ export const COAST_CIRCUIT: TrackDef = {
   laps: 3,
   startS: 380,
   // 해안선은 해안 도로 바로 옆까지(남쪽 벽 + 10m): 낮춘 산책로 너머 가까운 물이 추적 카메라에 보인다.
-  scenery: { zoning: 'coast', seaside: true, shore: { margin: 10 } },
+  scenery: { kind: 'city', zoning: 'coast', seaside: true, shore: { margin: 10 } },
   // 출발 전 첫 컷: 마지막 해안 스위퍼 앞바다(수면 위 약 9~11m)에서 해안선을 따라 서쪽으로 흐르며
   // 해안 도로·안벽·바다와 만 건너편 스카이라인을 비춘다.
   introAerial: {

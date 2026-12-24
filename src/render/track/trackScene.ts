@@ -1,10 +1,14 @@
-import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, type BufferGeometry, type Material, type Object3D } from 'three';
+import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, type BufferGeometry, type Material, type Object3D, type WebGLRenderer } from 'three';
 import type { Conditions } from '../../data/conditions';
-import type { TrackDef } from '../../data/tracks/types';
+import { citySceneryOf, type TrackDef } from '../../data/tracks/types';
 import type { RacingLine } from '../../sim/ai/racingLine';
 import type { Track } from '../../sim/track/track';
 import type { QualitySettings } from '../core/quality';
 import { buildCurbGeometry, buildEmbankmentGeometry, buildFenceGeometry, buildRailGeometry, buildRetainingGeometry, buildRoadGeometry, buildRunoffGeometry, buildWallGeometry } from './roadMesh';
+import { buildAlpineScenery } from './scenery/alpine';
+import { floodlit } from './scenery/alpine/floodlights';
+import type { LampHead } from './lampLights';
+import { guardrailGroup } from './scenery/alpine/rail';
 import { buildCityScenery } from './scenery/city';
 import { LAMP_OFFSET, LAMP_SPACING, type LampSpot } from './scenery/cityPlan';
 import { createCurbMaterial, createFenceMaterial, createGlassMaterial, createRailMaterial, createRoadMaterial, createRunoffMaterial, createWallMaterial, type LampLayout } from './trackMaterials';
@@ -13,6 +17,16 @@ export interface TrackScene {
   group: Group;
   bakeProps?: Object3D;
   lamps: readonly LampSpot[];
+  /** 차 가까이에서 점광원으로 켤 등 머리(도시는 가로등, 알프스는 투광등). */
+  lampHeads: readonly LampHead[];
+  /** 늦게 받는 배경(알프스의 땅·산)이 다 붙었다. 없는 트랙은 바로. 조건이 바뀌어 다시 받으면 새 약속이 된다. */
+  readonly ready: Promise<void>;
+  /** 늦게 받는 배경까지 다 섰다(없는 트랙은 처음부터). */
+  readonly loaded: boolean;
+  /** 늦게 받은 배경을 붙이기 전에 셰이더를 짓는다. Game이 채운다. */
+  warm?: (root: Object3D) => Promise<void>;
+  /** 배경이 늦게 바뀌었다(붙었거나 빛을 갈아 끼웠다) → 반사맵을 다시 굽는다. Game이 채운다. */
+  onChange?: () => void;
   applyConditions(c: Conditions): void;
   dispose(): void;
 }
@@ -36,8 +50,8 @@ function lampLayout(track: Track, lamps: readonly LampSpot[]): LampLayout {
   return { spacing: LAMP_SPACING, offset: LAMP_OFFSET, present, headOut, height: 8.7, head };
 }
 
-/** 트랙(도로·런오프·연석·벽·펜스) + 테마 장식. line: 레이싱 라인(노면 타이어 고무 자국, 없으면 생략). */
-export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySettings, seed: number, line?: RacingLine): TrackScene {
+/** 트랙(도로·런오프·연석·벽·펜스) + 테마 장식. line: 레이싱 라인(노면 타이어 고무 자국, 없으면 생략). renderer: 알프스 배경이 압축 텍스처를 고르는 데 쓴다(없으면 들판). */
+export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySettings, seed: number, line?: RacingLine, renderer?: WebGLRenderer): TrackScene {
   const group = new Group();
   group.name = `track:${def.id}`;
   const materials: Material[] = [];
@@ -52,24 +66,31 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
     return m;
   };
 
-  const city = def.scenery ? buildCityScenery(track, def, quality, seed) : undefined;
+  const city = citySceneryOf(def) ? buildCityScenery(track, def, quality, seed) : undefined;
+  const alps = def.scenery?.kind === 'alpine' && renderer ? buildAlpineScenery(track, def, renderer, quality, seed) : undefined;
+  const rail = alps && guardrailGroup(track, alps.floods.uniforms);
   const lamps = city?.lamps ?? [];
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;
-  add(buildRoadGeometry(track), createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine), false);
-  add(buildRunoffGeometry(track), createRunoffMaterial(), false);
-  add(buildCurbGeometry(track), createCurbMaterial(), false);
+  // 알프스: 밤의 투광등 불빛과 저녁의 산 그늘을 노면·연석·난간이 같은 그림에서 읽는다.
+  const lit = <M extends MeshStandardMaterial>(m: M): M => (alps ? floodlit(m, alps.floods.uniforms, true) : m);
+  add(buildRoadGeometry(track), lit(createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine)), false);
+  // 알프스는 갓길 풀도 땅과 같은 재질로 배경이 깐다.
+  if (!alps) add(buildRunoffGeometry(track), createRunoffMaterial(), false);
+  add(buildCurbGeometry(track), lit(createCurbMaterial()), false);
   // 해안 도로(바다 쪽 구간): 낮은 방호벽(광고판 없음) + 그 위 유리 난간, 철망 펜스는 거기서 끝난다.
   const low = city?.plan.seaside;
-  add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
-  if (city) {
+  if (!alps) add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
+  if (alps && rail) {
+    group.add(alps.group, rail.group);
+  } else if (city) {
     add(buildFenceGeometry(track, 0.95, 2.6, low), createFenceMaterial(), false, false);
     // 노면과 낮춘 바다 쪽 산책로 사이 옹벽(방호벽 바깥면이 산책로까지 내려간다).
     const retaining = low && buildRetainingGeometry(track, low);
     if (retaining) add(retaining, createWallMaterial(), true);
-    const rail = low && buildRailGeometry(track, low);
-    if (rail) {
-      add(rail.frame, createRailMaterial(), false);
-      const glass = add(rail.glass, createGlassMaterial(), false, false);
+    const glassRail = low && buildRailGeometry(track, low);
+    if (glassRail) {
+      add(glassRail.frame, createRailMaterial(), false);
+      const glass = add(glassRail.glass, createGlassMaterial(), false, false);
       // N8AO가 투명 물체를 한 번 더 그리지 않게(CLAUDE.md 함정).
       glass.userData['treatAsOpaque'] = true;
       glass.renderOrder = 1;
@@ -84,17 +105,32 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
     add(ground, new MeshStandardMaterial({ color: 0x2c4720, roughness: 1 }), false);
   }
 
-  return {
+  const scene: TrackScene = {
     group,
-    bakeProps: city?.bakeProps,
+    bakeProps: city?.bakeProps ?? alps?.bakeProps,
     lamps,
+    lampHeads: alps?.floods.spots ?? lamps,
+    get ready() {
+      return alps?.ready ?? Promise.resolve();
+    },
+    get loaded() {
+      return alps?.loaded ?? true;
+    },
     applyConditions(c) {
       city?.applyConditions(c);
+      alps?.applyConditions(c);
     },
     dispose() {
       city?.dispose();
+      alps?.dispose();
+      rail?.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },
   };
+  if (alps) {
+    alps.onChange = () => scene.onChange?.();
+    alps.warm = async (root) => scene.warm?.(root);
+  }
+  return scene;
 }

@@ -36,17 +36,20 @@ export function stageFor(screen: string): StageView | null {
 /**
  * 그 메뉴 화면의 배경에 상대 차(출발 그리드)를 세우는가. 기록 도전 설정은 레이스 설정 구도를 빌리지만 혼자 달리는 모드라
  * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게). 기록 도전의 랭킹 화면도 같다.
+ * 차 뒤에서 앞을 보는 구도 중에도 앞줄의 차가 로고나 글자 뒤에 걸리는 것(alone)은 숨긴다.
  */
-export function stageShowsRivals(screen: string): boolean {
-  return screen !== 'challenge' && screen !== 'leaderboard';
+export function stageShowsRivals(screen: string, trackId?: string): boolean {
+  if (screen === 'challenge' || screen === 'leaderboard') return false;
+  const view = stageFor(screen);
+  return view === null || view === 'room' || trackShot(view, trackId).alone !== true;
 }
 
 /**
  * 그 화면으로 옮긴 뒤 배경에 상대 차를 세우는가. 구도가 없는 화면(품질 안내·일시정지·결과)은 카메라도 그대로라
  * 지금 값(shown)을 그대로 둔다 — 기록 도전 설정에서 품질 안내로 넘어가도 뒤에 숨겨 둔 그리드가 튀어나오지 않게.
  */
-export function stageRivalsAfter(screen: string, shown: boolean): boolean {
-  return stageFor(screen) ? stageShowsRivals(screen) : shown;
+export function stageRivalsAfter(screen: string, shown: boolean, trackId?: string): boolean {
+  return stageFor(screen) ? stageShowsRivals(screen, trackId) : shown;
 }
 
 export const STAGE = {
@@ -158,6 +161,8 @@ export interface StageShot {
   dolly: number;
   /** 배경 흐림 세기(0~1, 얕은 피사계 심도). 0이면 장면 전체가 또렷하다. */
   blur: number;
+  /** 상대 차를 세우지 않는다. */
+  alone?: true;
 }
 
 /**
@@ -185,6 +190,33 @@ export const MENU_SHOTS: Record<StageScreen, StageShot> = {
   leaderboard: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
 };
 
+/** 알프스의 글만 읽는 화면(기록·설정·크레딧·랭킹): 차를 작게 오른쪽 아래에 두고 산을 흐린다. 더 뒤로 돌면 출발 게이트의 검은 간판이 글 옆으로 삐져나온다. */
+const READING: StageShot = { azimuth: 134, height: 2, fov: 44, frame: { x0: 0.54, y0: 0.6, x1: 0.94, y1: 0.92 }, sway: 1.5, period: 32, dolly: 0.04, blur: 1, alone: true };
+
+/**
+ * 트랙마다 다른 구도(없는 화면은 MENU_SHOTS 그대로).
+ * 알프스는 출발 직선 정면(동쪽)의 베터호른이 주인공이다: 앞에서 보면 피트 벽뿐이라 차 뒤 비스듬히 서서 산을 함께 담는다.
+ * 뒤로 돌수록(180) 산이 넓어지고 옆으로 설수록(90) 피트 건물이 산을 가린다. 차고는 차를 고르는 화면이라 앞모습 그대로다.
+ */
+export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, StageShot>>>> = {
+  alpine: {
+    // 산이 왼쪽 위에서 가운데까지, 차는 오른쪽 아래. 장면이 주인공이라 흐리지 않는다.
+    title: { azimuth: 143, height: 0.85, fov: 42, frame: { x0: 0.46, y0: 0.55, x1: 0.95, y1: 0.88 }, sway: 1.6, period: 28, dolly: 0.05, blur: 0, alone: true },
+    // 타이틀보다 조금 더 뒤, 더 낮은 데서. 오른쪽 아래 「다음 레이스」 카드 위로 차를 올린다(1280×720에서도 겹치지 않게).
+    main: { azimuth: 151, height: 0.5, fov: 42, frame: { x0: 0.48, y0: 0.32, x1: 0.95, y1: 0.595 }, sway: 1.6, period: 30, dolly: 0.04, blur: 0 },
+    // 글만 읽는 화면들: 같은 산을 배경 흐림으로 가라앉힌다(글자 뒤가 조용하게).
+    records: READING,
+    credits: READING,
+    leaderboard: READING,
+    settings: READING,
+  },
+};
+
+/** 그 트랙에서 그 화면의 구도. */
+function trackShot(screen: StageScreen, trackId?: string): StageShot {
+  return (trackId !== undefined ? TRACK_SHOTS[trackId]?.[screen] : undefined) ?? MENU_SHOTS[screen];
+}
+
 /**
  * 랭킹 판이 끝나는 곳(화면 폭 비율): src/ui/online/leaderboard.css의 `.ol-lb`(왼쪽 정렬선 96u에서 폭 max(710px, 840u), 화면 폭 − 양쪽 여백까지)와
  * tokens.css의 `--u`(clamp(0.75px, min(0.0521vw, 0.0926vh), 2px))를 그대로 옮긴 것 — CSS를 바꾸면 여기도(순위 화면 브라우저 시험이 실제 판과 견준다).
@@ -211,15 +243,17 @@ const boardShot: StageShot = { ...MENU_SHOTS.leaderboard, frame: { ...MENU_SHOTS
 
 /**
  * 창 크기(CSS px)에 맞춘 그 화면의 구도. 랭킹만 창에 따라 다르다: 넓은 창은 기록 화면과 같은 구도(차가 판 오른쪽에 온전히),
- * 판이 최소 폭에서 멈춰 차 자리를 덮는 좁은 창(1280×720부터)은 차를 판 끝 오른쪽으로 민다. 나머지 화면은 MENU_SHOTS 그대로(같은 객체).
+ * 판이 최소 폭에서 멈춰 차 자리를 덮는 좁은 창(1280×720부터)은 차를 판 끝 오른쪽으로 민다. 나머지 화면은 그 트랙의 구도 그대로(같은 객체).
  * 랭킹 구도의 답은 고쳐 쓰는 같은 객체다(프레임마다 새로 만들지 않는다).
  */
-export function shotFor(screen: StageScreen, width: number, height: number): StageShot {
-  if (screen !== 'leaderboard') return MENU_SHOTS[screen];
-  const base = MENU_SHOTS.leaderboard;
+export function shotFor(screen: StageScreen, width: number, height: number, trackId?: string): StageShot {
+  const base = trackShot(screen, trackId);
+  if (screen !== 'leaderboard') return base;
   const edge = boardEdge(width, height);
   if (edge + STAGE.boardGap <= base.frame.x0) return base;
-  clearOfBoard(base.frame, edge, boardShot.frame);
+  const frame = clearOfBoard(base.frame, edge, boardShot.frame);
+  Object.assign(boardShot, base);
+  boardShot.frame = frame;
   return boardShot;
 }
 
@@ -577,6 +611,8 @@ export class MenuStage {
   /** 창 크기(CSS px): 랭킹 구도가 판을 비켜 둔다(shotFor). */
   private viewW = 1920;
   private viewH = 1080;
+  /** 지금 트랙(트랙마다 다른 구도 — TRACK_SHOTS). */
+  private trackId: string | undefined;
   /** 대기실: 출발 자리에 선 차들(앞줄 기준)과 그 가운데 내 차의 자리. */
   private party: readonly PartyCar[] = [];
   private readonly seat = { ahead: 0, left: 0 };
@@ -672,6 +708,11 @@ export class MenuStage {
     this.room = room;
   }
 
+  /** 트랙이 바뀌었다: 다음 프레임부터 그 트랙의 구도로(장면을 가린 사이에 부른다 — 전환 없이 곧바로). */
+  setTrack(trackId: string): void {
+    this.trackId = trackId;
+  }
+
   /** 전환·차 치수 따라가기를 건너뛰고 지금 화면의 구도에서 다시 시작한다. */
   snap(): void {
     this.arriving = false;
@@ -698,7 +739,7 @@ export class MenuStage {
       poseFromEye(solveParty(this.party, this.viewW, this.viewH, this.clock, this.eye), this.seat, c, rowsBehind(this.party) ? rows : strength, this.goal);
       const far = partyFar(this.eye, this.party);
       this.far = this.far === 0 ? far : damp(this.far, far, STAGE.roomFocus.follow, dt);
-    } else solveShot(shotFor(this.current === 'room' ? 'main' : this.current, this.viewW, this.viewH), c, aspect, this.room, this.clock, this.goal);
+    } else solveShot(shotFor(this.current === 'room' ? 'main' : this.current, this.viewW, this.viewH, this.trackId), c, aspect, this.room, this.clock, this.goal);
     const share = together ? 1 : 0;
     if (this.arriving) {
       this.arriving = false;

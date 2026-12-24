@@ -1,0 +1,10 @@
+<body><script type="module">
+import * as T from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const W=2048,H=768,wm=1.6,hm=.6,r=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});r.setSize(W,H);r.setClearColor(0x000000,0);r.outputColorSpace=T.SRGBColorSpace;document.body.append(r.domElement);
+const s=new T.Scene(),c=new T.OrthographicCamera(-wm/2,wm/2,hm,0,-5,5);let e=11;const R=()=>(e=(e*16807)%2147483647)/2147483647;
+const g=await new GLTFLoader().loadAsync('/@fs<작업 폴더>/nr/models/grass_medium_01/1k/grass_medium_01.gltf'),L=[];g.scene.traverse(o=>{if(o.isMesh)L.push(o)});
+const f=L.filter(o=>/tall|mid|tiny|small/.test(o.name)||/tall|mid|tiny|small/.test(o.parent?.name));
+const tx=f[0].material.map;const AL=await new T.TextureLoader().loadAsync('/@fs<작업 폴더>/nr/models/grass_medium_01/alpha.jpg');AL.flipY=false;const cache=new Map();
+for(let i=0;i<150;i++){const o=f[R()*f.length|0],m=new T.Mesh(o.geometry,new T.MeshBasicMaterial({map:tx,alphaMap:AL,alphaTest:.4,side:2,color:new T.Color().setScalar(.62+R()*.55)}));o.geometry.computeBoundingBox();const b=o.geometry.boundingBox,q=b.getCenter(new T.Vector3());const G=new T.Group();m.position.set(-q.x,-b.min.y-.01,-q.z);G.add(m);const h=b.max.y-b.min.y,k=(.2+R()*.3)/Math.max(h,.08);G.scale.setScalar(Math.min(k,2.2));G.rotation.y=R()*6.28;const x=(R()-.5)*(wm-.0);G.position.set(x,0,(R()-.5)*3);s.add(G);if(x>wm/2-.25||x<-wm/2+.25){const G2=G.clone();G2.position.x+=x>0?-wm:wm;s.add(G2)}}
+r.render(s,c);window.png=r.domElement.toDataURL('image/png');window.done=1;
+</script></body>

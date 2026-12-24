@@ -10,6 +10,7 @@
  * `UPDATE_SIM_FINGERPRINT=1 UPDATE_SOLO_GOLDEN=1 npx vitest run --project unit src/sim/simFingerprint.test.ts src/sim/race/soloGolden.test.ts`
  * → `UPDATE_LAP_FIXTURE=1 npx vitest run --project slow src/sim/race/lapFixture.slow.test.ts`
  * → `UPDATE_ENGINE_GOLDEN=1 npx vitest run --project unit src/sim/determinism.engines.test.ts`
+ * 트랙을 하나 더하는 것은 올리지 않는다 — 이미 있는 기록의 물리는 그대로다(versionGuard의 diffParts가 추가로 따로 세고 REGEN_ADDED_TRACK을 알려 준다).
  * (`src/data/handling.slow.test.ts`가 깨져도 물리가 바뀐 것이다.)
  */
 export const SIM_VERSION = 4;

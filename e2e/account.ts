@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ACCOUNT_KEY } from '../src/online/account';
+import { checkNick } from '../src/online/nickname';
 import type { AccountAnswer } from '../src/online/types';
 
 /**
@@ -14,7 +15,13 @@ export const PASSWORD = 'e2e-pass-1234';
 /** 가입 답이 200이 아닐 때 알릴 말. */
 export const SIGNUP_LIMITED = '429면 가입 한도(주소당 한 시간 30번) — 4173 미리보기를 다시 켠다';
 
-const randomNickname = (): string => `e2${Math.random().toString(36).slice(2, 10)}`;
+/** 규칙에 맞는 무작위 닉네임(글자 조합이 우연히 금칙어로 읽히면 다시 뽑는다 — 가입이 400으로 거절된다). */
+function randomNickname(): string {
+  for (;;) {
+    const name = `e2${Math.random().toString(36).slice(2, 10)}`;
+    if (!checkNick(name)) return name;
+  }
+}
 
 /** 게임이 이 계정으로 로그인한 상태로 열리게 로그인 기억 키를 둔다(계정 화면이 남기는 것과 같은 꼴 — 쿠키는 따로). 페이지를 열기 전에 부른다. */
 export async function rememberAccount(page: Page, account: AccountAnswer): Promise<void> {

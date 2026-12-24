@@ -1,5 +1,105 @@
 import { describe, expect, it } from 'vitest';
-import { resolveConditions, TIMES_OF_DAY, WEATHERS, SKY_META, type Conditions, type TimeOfDay, type Weather } from './conditions';
+import { resolveConditions, TIMES_OF_DAY, WEATHERS, SKY_META, type Conditions, type TimeOfDay, type TrackLook, type Weather } from './conditions';
+
+describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
+  const look: TrackLook = { sunAzimuthDeg: { day: 238, night: 40 }, moonIntensity: 0.6, exposureBias: 0.45, hazeM: 25000 };
+
+  it('look이 없으면(해안·도심) 값이 하나도 바뀌지 않고, 정하지 않은 항목은 원래 값이다', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) expect(resolveConditions(t, w, {})).toEqual(resolveConditions(t, w));
+    expect(resolveConditions('sunset', 'clear', look).sunAzimuthDeg).toBe(resolveConditions('sunset', 'clear').sunAzimuthDeg);
+    expect(resolveConditions('sunset', 'clear', { sunElevationDeg: { sunset: 7 } }).sunElevationDeg).toBe(7);
+    expect(resolveConditions('day', 'clear', { sunElevationDeg: { sunset: 7 } }).sunElevationDeg).toBe(resolveConditions('day', 'clear').sunElevationDeg);
+  });
+
+  it('해 방위를 바꾸면 하늘 사진도 같은 만큼 돈다(사진 속 해와 그림자가 어긋나지 않게)', () => {
+    const a = resolveConditions('day', 'clear');
+    const b = resolveConditions('day', 'clear', look);
+    expect(b.sunAzimuthDeg).toBe(238);
+    expect(b.skyRotationDeg - a.skyRotationDeg).toBeCloseTo(238 - a.sunAzimuthDeg, 9);
+  });
+
+  it('달 세기는 밤에만, 노출 기준은 모든 시간에 더한다', () => {
+    expect(resolveConditions('night', 'clear', look).sunIntensity).toBeCloseTo(0.6, 9);
+    expect(resolveConditions('day', 'clear', look).sunIntensity).toBe(resolveConditions('day', 'clear').sunIntensity);
+    expect(resolveConditions('day', 'snow', look).autoExposure.refLog2 - resolveConditions('day', 'snow').autoExposure.refLog2).toBeCloseTo(0.45, 9);
+  });
+
+  it('공기층(hazeM)은 음수 밀도 = 지수 안개: 맑으면 4.6km 산이 또렷하고, 눈이면 조금 흐리고, 비·안개면 가려진다', () => {
+    const seen = (w: Weather, m: number): number => {
+      const d = resolveConditions('day', w, look).fogDensity;
+      expect(d).toBeLessThan(0);
+      return Math.exp(d * m);
+    };
+    expect(seen('clear', 4600)).toBeGreaterThan(0.8);
+    expect(seen('snow', 4600)).toBeGreaterThan(0.55);
+    expect(seen('snow', 4600)).toBeLessThan(0.75);
+    expect(seen('rain', 4600)).toBeLessThan(0.12);
+    expect(seen('fog', 600)).toBeLessThan(0.05);
+    expect(seen('fog', 40)).toBeGreaterThan(0.7);
+  });
+});
+
+describe('resolveConditions(도시 불빛이 없는 산골 — TrackLook.countryside)', () => {
+  const wild = (t: TimeOfDay, w: Weather): Conditions => resolveConditions(t, w, { countryside: true });
+  const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
+  const CLOUDY: readonly Weather[] = ['rain', 'fog', 'snow'];
+
+  it('맑은 낮과 노을은 그대로다', () => {
+    for (const t of ['day', 'sunset'] as const) expect(wild(t, 'clear')).toEqual(resolveConditions(t, 'clear'));
+  });
+
+  it('맑은 밤: 하늘은 조금 더 밝고 푸르다(능선이 하늘에 드러난다). 달빛과 색은 옅어 길이 파랗게 물들지 않는다', () => {
+    const c = wild('night', 'clear'), town = resolveConditions('night', 'clear');
+    expect(y(c.fogColor)).toBeGreaterThan(y(town.fogColor) * 1.4);
+    expect(c.fogColor[2]! / c.fogColor[0]!).toBeGreaterThan(1.8);
+    expect(c.sunColor[2]! / c.sunColor[0]!).toBeLessThan(1.7);
+    expect(c.saturation).toBeLessThan(1.1);
+  });
+
+  it('흐린 밤: 구름에 비칠 도시가 없어 하늘과 안개가 푸른 잿빛이고 도시보다 어둡지만, 능선이 읽힐 만큼은 밝다', () => {
+    for (const w of CLOUDY) {
+      const c = wild('night', w), town = resolveConditions('night', w);
+      for (const col of [c.fogColor, c.skyHorizon, c.skyZenith]) expect(col[2], `${w} 파랑 ≥ 빨강`).toBeGreaterThan(col[0]!);
+      expect(y(c.fogColor), w).toBeLessThan(y(town.fogColor) * 0.75);
+      expect(y(c.fogColor), w).toBeGreaterThan(0.006);
+      expect(y(c.skyZenith), `${w} 천정이 더 어둡다`).toBeLessThan(y(c.skyHorizon));
+    }
+    expect(y(wild('night', 'snow').fogColor), '눈밭이 되비춰 눈 오는 밤이 가장 밝다').toBeGreaterThan(y(wild('night', 'rain').fogColor));
+  });
+
+  it('흐린 노을: 온기만 남은 잿빛이다(화면 전체가 갈색 사진이 되지 않는다)', () => {
+    for (const w of CLOUDY) {
+      const c = wild('sunset', w), town = resolveConditions('sunset', w);
+      expect(c.fogColor[0]! / c.fogColor[2]!, w).toBeLessThan(1.3);
+      expect(c.fogColor[0]! / c.fogColor[2]!, w).toBeGreaterThan(1);
+      expect(c.temperature, w).toBeLessThan(town.temperature * 0.6);
+      expect(c.skyZenith[2]!, `${w} 머리 위 구름은 푸른 잿빛`).toBeGreaterThan(c.skyZenith[0]!);
+      expect(y(c.fogColor), `${w} 낮보다 어둡다`).toBeLessThan(y(wild('day', w).fogColor) * 0.7);
+    }
+  });
+
+  it('흐린 노을과 밤의 해·달은 구름 뒤다(젖은 길 위에 해가 비치지 않게). 흐린 밤은 등 없는 길도 읽히게 노출이 밝고, 투광등은 그만큼 약하다', () => {
+    for (const w of CLOUDY) {
+      for (const t of ['sunset', 'night'] as const) expect(wild(t, w).sunIntensity, `${t} ${w}`).toBeLessThan(resolveConditions(t, w).sunIntensity * 0.5);
+      expect(wild('night', w).streetLights, w).toBeLessThan(resolveConditions('night', w).streetLights);
+      expect(wild('night', w).autoExposure.refLog2, w).toBeGreaterThan(resolveConditions('night', w).autoExposure.refLog2 + 0.5);
+    }
+  });
+
+  it('밤에는 전조등이 길을 더 멀리 밝힌다(가로등이 없다). 다른 조건과 다른 트랙은 320cd 그대로다', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      expect(resolveConditions(t, w).headlightCd).toBe(320);
+      expect(wild(t, w).headlightCd > 320, `${t} ${w}`).toBe(t === 'night');
+    }
+  });
+
+  it('눈 오는 날은 하늘 사진의 푸른 틈을 잿빛으로 지운다(다른 날과 다른 트랙은 사진 그대로)', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      expect(resolveConditions(t, w).skyGrey, `${t} ${w}`).toBe(0);
+      expect(wild(t, w).skyGrey, `${t} ${w}`).toBe(w === 'snow' ? 1 : 0);
+    }
+  });
+});
 
 describe('resolveConditions', () => {
   it('12가지 조합 모두 유효한 범위의 값을 낸다', () => {

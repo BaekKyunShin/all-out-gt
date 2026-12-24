@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { REGEN_BASELINES, REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, regenRefusal, staleBaseline } from './versionGuard';
+import { REGEN_ADDED_TRACK, REGEN_BASELINES, REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, diffParts, regenRefusal, staleBaseline } from './versionGuard';
+
+describe('diffParts(기준 파일과 달라진 부분 가르기)', () => {
+  const saved = { 'car:a': '1', 'track:coast': '2', constants: '3' };
+
+  it('저장본에 없던 트랙은 추가로 따로 센다(다른 기록의 물리는 그대로다)', () => {
+    expect(diffParts(saved, { ...saved, 'track:alpine': '9' })).toEqual({ changed: [], added: ['track:alpine'] });
+  });
+
+  it('값이 바뀌거나 없어진 것, 트랙이 아닌 새 부분은 변경이다', () => {
+    expect(diffParts(saved, { 'car:a': 'X', constants: '3', 'car:b': '4' })).toEqual({ changed: ['car:a', 'car:b', 'track:coast'], added: [] });
+  });
+
+  it('같으면 둘 다 비고, 저장본이 없으면 모두 변경이다', () => {
+    expect(diffParts(saved, { ...saved })).toEqual({ changed: [], added: [] });
+    expect(diffParts(undefined, { 'track:coast': '2' })).toEqual({ changed: ['track:coast'], added: [] });
+  });
+});
 
 describe('staleBaseline(기준 파일이 지금 물리·SIM_VERSION과 맞는지)', () => {
   it('바뀐 것도 없고 버전도 같으면 문제없다', () => {
@@ -21,6 +38,30 @@ describe('staleBaseline(기준 파일이 지금 물리·SIM_VERSION과 맞는지
       expect(msg).toContain(REGEN_BASELINES);
       expect(msg).not.toContain('올린 뒤');
     }
+  });
+});
+
+describe('트랙만 더해졌을 때(온라인 순위표를 지킨다)', () => {
+  it('버전은 그대로 두고 기준 파일만 다시 만들라고 한다', () => {
+    const msg = staleBaseline({ savedSim: 2, sim: 2, changed: [], added: ['track:alpine'] })!;
+    expect(msg).toContain('track:alpine');
+    expect(msg).toContain('SIM_VERSION은 그대로');
+    expect(msg).toContain(REGEN_ADDED_TRACK);
+    expect(msg).not.toContain('올린 뒤');
+  });
+
+  it('같은 버전으로 다시 써도 된다', () => {
+    expect(regenRefusal({ savedSim: 2, sim: 2, changed: [], added: ['track:alpine'] })).toBeUndefined();
+  });
+
+  it('다른 변경이 섞이면 지금처럼 버전을 올리라 하고 다시 쓰기도 거절한다', () => {
+    const c = { savedSim: 2, sim: 2, changed: ['car:a'], added: ['track:alpine'] };
+    expect(staleBaseline(c)).toContain('SIM_VERSION을 하나 올린 뒤(2 → 3)');
+    expect(regenRefusal(c)).toContain('car:a');
+  });
+
+  it('다시 만드는 명령은 지문·기록 도전 기준값 → 엔진 간 기준(키보드 고정본은 그대로 둔다)', () => {
+    expect(REGEN_ADDED_TRACK.split(' && ')).toEqual([REGEN_BASELINES.split(' && ')[0], REGEN_ENGINE_GOLDEN]);
   });
 });
 

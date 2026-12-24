@@ -1,5 +1,56 @@
 import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry, Vector2, Vector3, type Texture } from 'three';
 
+/** 하늘 사진 유니폼. 먼 산이 뒤의 하늘과 똑같은 색으로 사라지도록 하늘 돔과 같은 객체를 나눠 쓴다(게임의 하늘은 하나다). */
+export const SKY_PHOTO_UNIFORMS = {
+  skyMap: { value: null as Texture | null },
+  skyMix: { value: 0 },
+  skyScale: { value: 1 },
+  skyTint: { value: new Color(1, 1, 1) },
+  skyTintTop: { value: new Color(1, 1, 1) },
+  skyFlatten: { value: 0 },
+  skyGrey: { value: 0 },
+  skyRot: { value: 0 },
+  skyFog: { value: new Color() },
+  skyFogBlend: { value: 0 },
+};
+
+export const SKY_PHOTO_PARS = /* glsl */ `
+uniform sampler2D skyMap;
+uniform float skyMix;
+uniform float skyScale;
+uniform vec3 skyTint;
+uniform vec3 skyTintTop;
+uniform float skyFlatten;
+uniform float skyGrey;
+uniform float skyRot;
+uniform vec3 skyFog;
+uniform float skyFogBlend;
+`;
+
+export const SKY_PHOTO_FN = /* glsl */ `
+// 실사 하늘 사진(위쪽 반구 정방형). 이음매(u=0/1)에서 밉맵이 튀지 않게 미분을 감싸서 쓴다.
+// 색조는 지평선(skyTint) → 천정(skyTintTop)으로 이어진다. 보통은 둘이 같고, 흐린 밤만 다르다(구름에 비친 도시 불빛):
+// 불빛은 지평선에 붙어 있고 고도 30°면 87%가 천정 색이다. skyFlatten은 밝은 구름을 눌러 하늘을 고르게 하고, skyGrey는 같은 밝기의 잿빛으로 바꾼다(둘 다 0 = 그대로).
+vec3 photoSky(vec3 dir) {
+  float u = atan(dir.z, dir.x) * 0.15915494 + 0.5 + skyRot * 0.15915494;
+  float v = asin(clamp(dir.y, 0.0, 1.0)) * 0.63661977;
+  vec2 uv = vec2(u, max(v, 0.002));
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  dx.x -= floor(dx.x + 0.5);
+  dy.x -= floor(dy.x + 0.5);
+  vec3 photo = textureGrad(skyMap, vec2(fract(uv.x), uv.y), dx, dy).rgb;
+  photo += (dot(photo, vec3(0.2126, 0.7152, 0.0722)) - photo) * skyGrey;
+  photo /= 1.0 + skyFlatten * dot(photo, vec3(0.2126, 0.7152, 0.0722));
+  // mix() 대신 차이를 더한다: 두 색조가 같으면 정확히 skyTint(다른 시간대·날씨의 화면이 한 비트도 안 바뀐다).
+  vec3 tint = skyTint + (skyTintTop - skyTint) * (1.0 - exp(-4.0 * clamp(dir.y, 0.0, 1.0)));
+  return photo * skyScale * tint;
+}
+vec3 skyHaze(vec3 photo, float h) {
+  return mix(photo, skyFog, skyFogBlend * (1.0 - smoothstep(0.0, 0.35, max(h, 0.0))));
+}
+`;
+
 /**
  * 하늘 돔: 고도 그라데이션 + 태양(또는 달) 원반·후광 + 구름층 + 별.
  * 카메라를 따라다니고, 불투명 물체를 다 그린 뒤 먼 평면에 그려 가려진 픽셀은 계산하지 않는다.
@@ -30,35 +81,9 @@ uniform vec2 cloudOffset;
 uniform float stars;
 uniform float time;
 uniform float flash;
-uniform sampler2D skyMap;
-uniform float skyMix;
-uniform float skyScale;
-uniform vec3 skyTint;
-uniform vec3 skyTintTop;
-uniform float skyFlatten;
-uniform float skyRot;
-uniform vec3 skyFog;
-uniform float skyFogBlend;
-varying vec3 vDir;
+${SKY_PHOTO_PARS}varying vec3 vDir;
 
-// 실사 하늘 사진(위쪽 반구 정방형). 이음매(u=0/1)에서 밉맵이 튀지 않게 미분을 감싸서 쓴다.
-// 색조는 지평선(skyTint) → 천정(skyTintTop)으로 이어진다. 보통은 둘이 같고, 흐린 밤만 다르다(구름에 비친 도시 불빛):
-// 불빛은 지평선에 붙어 있고 고도 30°면 87%가 천정 색이다. skyFlatten은 밝은 구름을 눌러 하늘을 고르게 한다(0 = 그대로).
-vec3 photoSky(vec3 dir) {
-  float u = atan(dir.z, dir.x) * 0.15915494 + 0.5 + skyRot * 0.15915494;
-  float v = asin(clamp(dir.y, 0.0, 1.0)) * 0.63661977;
-  vec2 uv = vec2(u, max(v, 0.002));
-  vec2 dx = dFdx(uv);
-  vec2 dy = dFdy(uv);
-  dx.x -= floor(dx.x + 0.5);
-  dy.x -= floor(dy.x + 0.5);
-  vec3 photo = textureGrad(skyMap, vec2(fract(uv.x), uv.y), dx, dy).rgb;
-  photo /= 1.0 + skyFlatten * dot(photo, vec3(0.2126, 0.7152, 0.0722));
-  // mix() 대신 차이를 더한다: 두 색조가 같으면 정확히 skyTint(다른 시간대·날씨의 화면이 한 비트도 안 바뀐다).
-  vec3 tint = skyTint + (skyTintTop - skyTint) * (1.0 - exp(-4.0 * clamp(dir.y, 0.0, 1.0)));
-  return photo * skyScale * tint;
-}
-
+${SKY_PHOTO_FN}
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -135,7 +160,7 @@ void main() {
     vec3 photo = photoSky(dir);
     // 지평선 아래는 지평선 색을 어둡게 이어 붙이고, 지평선 근처는 안개색으로 살짝 녹인다.
     photo = mix(photo, skyFog * 0.55, smoothstep(0.0, -0.12, h));
-    photo = mix(photo, skyFog, skyFogBlend * (1.0 - smoothstep(0.0, 0.35, max(h, 0.0))));
+    photo = skyHaze(photo, h);
     col = mix(col, photo, skyMix);
   }
   col += vec3(0.6, 0.65, 0.9) * flash * (0.4 + cloud);
@@ -187,15 +212,7 @@ export class Sky {
         stars: { value: 0 },
         time: { value: 0 },
         flash: { value: 0 },
-        skyMap: { value: null },
-        skyMix: { value: 0 },
-        skyScale: { value: 1 },
-        skyTint: { value: new Color(1, 1, 1) },
-        skyTintTop: { value: new Color(1, 1, 1) },
-        skyFlatten: { value: 0 },
-        skyRot: { value: 0 },
-        skyFog: { value: new Color() },
-        skyFogBlend: { value: 0 },
+        ...SKY_PHOTO_UNIFORMS,
       },
     });
     this.mesh = new Mesh(new SphereGeometry(radius, 48, 24), material);
@@ -224,9 +241,9 @@ export class Sky {
 
   /**
    * 실사 하늘 사진을 쓴다(null이면 계산 하늘). scale = 저장 배율 × 밝기, rotation = 방위 회전(rad).
-   * tint = 지평선 쪽 색조, tintTop = 천정 쪽 색조(같으면 하늘 전체가 한 색조), flatten = 밝은 구름 누르기(0 = 그대로).
+   * tint = 지평선 쪽 색조, tintTop = 천정 쪽 색조(같으면 하늘 전체가 한 색조), flatten = 밝은 구름 누르기, grey = 잿빛으로 바꾸기(0 = 그대로).
    */
-  setPhoto(map: Texture | null, scale: number, tint: Color, tintTop: Color, flatten: number, rotation: number, fog: Color, fogBlend: number): void {
+  setPhoto(map: Texture | null, scale: number, tint: Color, tintTop: Color, flatten: number, rotation: number, fog: Color, fogBlend: number, grey = 0): void {
     const u = this.u;
     u['skyMap']!.value = map;
     u['skyMix']!.value = map ? 1 : 0;
@@ -234,6 +251,7 @@ export class Sky {
     (u['skyTint']!.value as Color).copy(tint);
     (u['skyTintTop']!.value as Color).copy(tintTop);
     u['skyFlatten']!.value = flatten;
+    u['skyGrey']!.value = grey;
     u['skyRot']!.value = rotation;
     (u['skyFog']!.value as Color).copy(fog);
     u['skyFogBlend']!.value = fogBlend;

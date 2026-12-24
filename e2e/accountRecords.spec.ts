@@ -93,7 +93,7 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
     const firstRecords = pc.waitForResponse((r) => isRecordsGet(r.url(), r.request().method()) && new URL(r.url()).search === '', { timeout: 30_000 });
     await pc.keyboard.press('Enter');
     expect((await login).status()).toBe(200);
-    // 「내 기록」은 랩만(조작 기록 없음 — 다 찬 계정 약 11KB).
+    // 「내 기록」은 랩만(조작 기록 없음 — 다 찬 계정 약 16KB).
     const mine = (await (await firstRecords).json()) as MyRecordsAnswer;
     expect(mine.challenge).toEqual([expect.objectContaining({ trackId: 'coast', surface: 'dry', carId: fixture.carId, lapMs: fixture.lapMs })]);
     expect(mine.challenge[0]).not.toHaveProperty('inputs');
