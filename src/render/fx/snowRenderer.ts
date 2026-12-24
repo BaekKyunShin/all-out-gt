@@ -34,7 +34,7 @@ function puffPattern(): Uint8Array<ArrayBuffer> {
     for (let i = 0; i < side; i++) {
       const k = Math.floor(j / TILE) * TILES + Math.floor(i / TILE);
       const x = ((i % TILE) + 0.5) / TILE, y = ((j % TILE) + 0.5) / TILE;
-      const n = noise(x * 4, y * 4, k) * 0.5 + noise(x * 9, y * 9, k + 9) * 0.3 + noise(x * 21, y * 21, k + 19) * 0.2;
+      const n = noise(x * 4, y * 4, k) * 0.45 + noise(x * 10, y * 10, k + 9) * 0.28 + noise(x * 34, y * 34, k + 19) * 0.27;
       const r = Math.hypot(x - 0.5, y - 0.5) * 2;
       px[j * side + i] = Math.round(255 * clamp(smoothstep(0.02, 0.95, 1 - r + (n - 0.5) * 0.8) * smoothstep(0.94, 0.7, r) * (0.55 + 0.6 * n), 0, 1));
     }
@@ -96,6 +96,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform sampler2D uPuff;
 uniform vec3 uLight;
+uniform float uSoft;
 varying vec2 vUv;
 varying vec2 vSpun;
 flat varying vec2 vPick;
@@ -116,15 +117,15 @@ void main() {
     // 바닥과 만나는 선이 칼로 자른 듯 보이지 않게 바닥 가까이에서 옅어진다
     // 돌린 네모의 귀퉁이는 칸 밖이다: 픽셀마다 칸 안으로 당긴다(칸 가장자리는 비어 있다)
     float body = texture2D(uPuff, (clamp(vSpun, 0.02, 0.98) + vPick) * 0.5).r;
-    // 눈가루는 덩어리 없이 고른 안개에 가깝다
-    if (vLook < 0.25) body = mix((1.0 - smoothstep(0.0, 1.0, d)) * 0.75, body, 0.35);
+    // 눈가루는 덩어리 없이 고른 안개에 가깝다. 입자가 적은 품질에서는 눈구름도 고르게 편다(솜뭉치로 보이지 않게).
+    body = mix(body, (1.0 - smoothstep(0.0, 1.0, d)) * 0.75, vLook < 0.25 ? 0.75 : uSoft);
     a = body * smoothstep(0.0, 0.3, vLift);
-    lit = clamp(vRise * 0.85 + a * 0.3, 0.0, 1.0);
+    lit = clamp(vRise * 1.15 - 0.2 + a * 0.35, 0.0, 1.0);
   }
   a *= vAlpha;
   if (a < 0.004) discard;
   // 흰 눈밭 위에서도 덩어리가 읽히게 아래쪽은 푸르스름한 그늘
-  gl_FragColor = vec4(mix(vec3(0.38, 0.43, 0.52), vec3(1.3, 1.3, 1.32), lit) * uLight, a);
+  gl_FragColor = vec4(mix(vec3(0.3, 0.35, 0.44), vec3(1.3, 1.3, 1.32), lit) * uLight, a);
   #include <fog_fragment>
 }
 `;
@@ -163,6 +164,7 @@ export class SnowRenderer {
         uPuff: { value: this.puff },
         uLight: { value: new Color(1, 1, 1) },
         uHeight: { value: 720 },
+        uSoft: { value: 0 },
         fogColor: { value: new Color() },
         fogNear: { value: 1 },
         fogFar: { value: 1000 },
@@ -183,6 +185,9 @@ export class SnowRenderer {
   }
 
   sync(snow: SnowSpray): void {
+    // 입자가 적은 품질은 덩어리를 고르게 펴고 날아가는 쪽으로 더 늘인다(솜뭉치·쌀알로 보이지 않게)
+    const sparse = 1 - snow.density;
+    this.mesh.material.uniforms['uSoft']!.value = Math.min(0.85, sparse * 1.6);
     const { pool } = snow, p = this.pos.array as Float32Array, l = this.look.array as Float32Array, d = this.drag.array as Float32Array;
     let n = 0;
     const { powder, plume, grain } = SNOW_LOOK;
@@ -197,8 +202,8 @@ export class SnowRenderer {
       l[k] = pool.color[i * 4]!;
       l[k + 1] = pool.color[i * 4 + 1]!;
       l[k + 2] = look;
-      l[k + 3] = pool.color[i * 4 + 3]! * (look === grain ? Math.min(1, (1 - t) * 3) : Math.min(1, t * 10) * (1 - t));
-      const open = look === powder ? 1 / 24 : look === plume ? 1 / 90 : 1 / 500;
+      l[k + 3] = pool.color[i * 4 + 3]! * (look === grain ? Math.min(1, (1 - t) * 3) : smoothstep(0, 0.22, t) * (1 - t) * (look === powder ? 1.35 * (1 - t) : 1));
+      const open = look === powder ? 1 / 18 : look === plume ? 1 / 90 + sparse / 30 : 1 / 500 + sparse / 160;
       d[j * 3] = pool.vx[i]! * open;
       d[j * 3 + 1] = pool.vy[i]! * open;
       d[j * 3 + 2] = pool.vz[i]! * open;

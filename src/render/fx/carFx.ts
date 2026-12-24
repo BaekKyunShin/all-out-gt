@@ -47,7 +47,7 @@ export class CarFx {
     this.renderer = new ParticleRenderer(scene, maxParticles);
     this.skids = new SkidMarks(scene, 4, 6000);
     // 눈은 자리를 따로 둔다: 양의 상한이 되고, 배기 불꽃·연기를 밀어내지 않는다
-    const flakes = Math.round(maxParticles / 4);
+    const flakes = Math.round(Math.sqrt(maxParticles / 2600) * 650);
     this.snowSpray = new SnowSpray(flakes);
     this.snowView = new SnowRenderer(scene, flakes);
     this.sparks = new Sparks(SPARKS_MOST);
@@ -63,7 +63,7 @@ export class CarFx {
     const k = night ? 0.28 : c.time === 'sunset' ? 0.75 : 0.95;
     this.renderer.setLight(k, k * (night ? 1.05 : 0.97), k * (night ? 1.2 : 0.95));
     // 눈은 그 시간의 빛에 물든다: 밤은 가로등·전조등, 노을은 누런 하늘(연기의 푸른 밤빛을 쓰면 눈밭 위에 푸른 얼룩으로 뜬다)
-    if (night) this.snowView.setLight(0.46, 0.42, 0.39);
+    if (night) this.snowView.setLight(0.58, 0.51, 0.44);
     else if (c.time === 'sunset') this.snowView.setLight(0.76, 0.69, 0.62);
     else this.snowView.setLight(k, k, k);
   }

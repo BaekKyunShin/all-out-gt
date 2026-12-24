@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SNOW_BIGGEST, SnowSpray, snowKick, type SnowCar } from './snowSpray';
+import { SNOW_BIGGEST, SNOW_LOOK, SnowSpray, snowKick, type SnowCar } from './snowSpray';
 
 /** 고정 난수(mulberry32) — 시험이 판마다 같게. */
 function seeded(seed: number): () => number {
@@ -15,7 +15,7 @@ const DEG = Math.PI / 180;
 /** +Z로 speed(m/s) 달리는 차. slip = 차 머리가 진행 방향에서 왼쪽(+X)으로 돌아간 각(도) — 꽁무니는 오른쪽(−X)으로 흐른다. */
 function car(speed: number, slip = 0, more: Partial<SnowCar> = {}): SnowCar {
   const wheel = { steer: 0, skid: 0, locked: false, spinning: false, surface: 'asphalt' as const };
-  return { vx: 0, vz: speed, yaw: slip * DEG, airborne: false, wheels: [wheel, wheel, wheel, wheel], ...more };
+  return { vx: 0, vz: speed, yaw: slip * DEG, airborne: false, q: { nx: 0, ny: 1, nz: 0 }, wheels: [wheel, wheel, wheel, wheel], ...more };
 }
 
 interface Drive {
@@ -153,6 +153,71 @@ describe('SnowSpray', () => {
     const zs = each(snow).map((i) => snow.pool.pz[i]!);
     expect(Math.min(...zs)).toBeLessThan(-0.2);
     expect(Math.max(...zs)).toBeLessThan(0.2);
+  });
+
+  it('눈은 타이어 뒤에서 나온다(차체·바퀴를 뿌옇게 덮지 않게)', () => {
+    const snow = new SnowSpray(650, seeded(9)), c = car(33, 28);
+    for (let k = 0; k < 20; k++) snow.wheel(c, 2, { x: 0, y: 0, z: 0 }, c, 1 / 60);
+    snow.update(1 / 60);
+    const p = snow.pool, puffs = each(snow).filter((i) => p.color[i * 4 + 2] !== SNOW_LOOK.grain);
+    // 차 머리 방향(왼쪽 28도)으로 잰 앞뒤 자리
+    const ahead = mean(puffs.map((i) => p.px[i]! * Math.sin(28 * DEG) + p.pz[i]! * Math.cos(28 * DEG)));
+    expect(ahead).toBeLessThan(-0.3);
+  });
+
+  it('상대 차의 눈가루는 이어진 줄기다(꼬리 끝에 덩어리가 따로 떨어지지 않게)', () => {
+    const snow = new SnowSpray(650, seeded(4)), dt = 1 / 60;
+    const cars = Array.from({ length: 7 }, () => car(48));
+    let worst = 0;
+    for (let f = 0; f < 240; f++) {
+      const z = f * dt * 48;
+      cars.forEach((c, k) => { for (const i of [2, 3]) snow.wheel(c, i, { x: k * 6 + i, y: 0, z: z + k * 9 }, c, dt, 6 + k * 9); });
+      snow.update(dt);
+      if (f < 90 || f % 5) continue;
+      // 가장 가까운 상대 차의 왼쪽 뒷바퀴 줄기만: 보일 만큼 짙은 눈가루의 앞뒤 간격
+      const line = each(snow).filter((i) => Math.abs(snow.pool.px[i]! - 2) < 1.4 && (1 - snow.pool.age[i]! / snow.pool.life[i]!) > 0.3).map((i) => z - snow.pool.pz[i]!).sort((a, b) => a - b);
+      for (let i = 1; i < line.length; i++) worst = Math.max(worst, line[i]! - line[i - 1]!);
+    }
+    expect(worst).toBeGreaterThan(0);
+    expect(worst).toBeLessThan(2); // 눈가루 하나는 날아가는 쪽으로 3m쯤 늘여 그린다(snowRenderer) — 이 안이면 겹친다
+  });
+
+  it('내가 드리프트해도 상대 차의 눈이 남는다(모든 품질)', () => {
+    for (const capacity of [312, 477, 650]) {
+      const theirs = (withMe: boolean): number => {
+        const snow = new SnowSpray(capacity, seeded(6)), me = car(33, 28), rival = car(33, 28);
+        for (let f = 0; f < 180; f++) {
+          for (let i = 0; i < 4; i++) {
+            snow.wheel(rival, i, { x: 100, y: 0, z: 0 }, rival, 1 / 60, 15);
+            if (withMe) snow.wheel(me, i, { x: 0, y: 0, z: 0 }, me, 1 / 60);
+          }
+          snow.update(1 / 60);
+        }
+        return each(snow).filter((i) => snow.pool.px[i]! > 50).length;
+      };
+      const alone = theirs(false);
+      expect(alone).toBeGreaterThan(30);
+      expect(theirs(true)).toBeGreaterThan(alone * 0.85);
+    }
+  });
+
+  it('오르막·내리막에서도 노면을 따라간다(묻히거나 떠오르지 않는다)', () => {
+    for (const slope of [0.08, -0.08]) for (const [speed, slip, top] of [[45, 0, 0.8], [33, 28, 1.7]] as const) {
+      const ny = 1 / Math.hypot(1, slope), snow = new SnowSpray(650, seeded(8)), c = car(speed, slip, { q: { nx: 0, ny, nz: -slope * ny } });
+      let z = 0;
+      for (let f = 0; f < 90; f++) {
+        z += speed / 60;
+        for (let i = 0; i < 4; i++) snow.wheel(c, i, { x: 0, y: z * slope, z }, c, 1 / 60);
+        snow.update(1 / 60);
+      }
+      const p = snow.pool, live = each(snow), puffs = live.filter((i) => p.color[i * 4 + 2] !== SNOW_LOOK.grain);
+      for (const i of live) {
+        const ground = p.pz[i]! * slope;
+        expect(p.color[i * 4 + 1]!).toBeCloseTo(ground, 2); // 그리는 쪽이 읽는 바닥 높이
+        expect(p.py[i]! - ground).toBeLessThan(top);
+      }
+      expect(mean(puffs.map((i) => p.py[i]! - p.pz[i]! * slope))).toBeGreaterThan(0.15);
+    }
   });
 
   it('다 가라앉으면 비고, 지우면 바로 빈다', () => {
