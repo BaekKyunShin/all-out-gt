@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyHint } from '../../hud/ControlsHint';
-import { controlGroups, pressAction, raceCells, withRetry } from './pauseModel';
+import { controlGroups, pressAction, raceCells, volumeIndex, volumeStep, withRetry } from './pauseModel';
 
 /** 일시정지 화면이 받는 목록과 같은 모양(주행 키 + 개발 키가 섞여 있다). */
 const HINTS: readonly KeyHint[] = [
@@ -132,5 +132,19 @@ describe('pressAction — 레이스를 버리는 행동은 한 번 더 눌러야
   it('다른 행동을 누르면 확인 상태가 그쪽으로 옮겨 간다(앞의 것은 풀린다)', () => {
     expect(pressAction('restart', 'menu')).toEqual({ armed: 'menu', run: null });
     expect(pressAction('menu', 'resume')).toEqual({ armed: null, run: 'resume' });
+  });
+});
+
+describe('volumeStep — 일시정지의 소리 크기(설정 화면과 같은 네 단계)', () => {
+  it('한 단계씩 옮기고 양 끝에서 멈춘다', () => {
+    expect(volumeStep(0.8, 1)).toBe(1);
+    expect(volumeStep(1, 1)).toBe(1);
+    expect(volumeStep(0.8, -1)).toBe(0.4);
+    expect(volumeStep(0, -1)).toBe(0);
+  });
+
+  it('단계에 없는 값(옛 저장)은 가장 가까운 단계로 본다', () => {
+    expect(volumeIndex(0.75)).toBe(2);
+    expect(volumeStep(0.75, 1)).toBe(1);
   });
 });

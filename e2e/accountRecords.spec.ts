@@ -22,8 +22,8 @@ const created = dropAfterEach();
 
 /** 메인 → 기록 → 받은 기록지(빈 막대가 걷히고 해안 코스 칸에 레이스 최고 랩·기록 도전 고정본 시각). 기록지의 글자(innerText). */
 async function recordSheet(page: Page, raceBest: string): Promise<string> {
-  await page.getByRole('button', { name: '기록', exact: true }).click();
-  await expect(page.locator('.mn-head')).toHaveText('기록');
+  await page.getByRole('button', { name: '내 기록', exact: true }).click();
+  await expect(page.locator('.mn-head')).toHaveText('내 기록');
   const list = page.locator('.mn-rec__list');
   await expect(list).not.toHaveAttribute('aria-busy', 'true');
   const coast = page.getByRole('region', { name: '크레센트 베이 서킷 최고 랩' });
@@ -60,7 +60,7 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
   await expect(page.locator('.mn-bar')).not.toContainText('로그인');
   // 이 PC의 기록 화면(서버 「내 기록」 + 이 PC가 보낸 판).
   await page.keyboard.press('KeyM');
-  await expect(page.getByRole('button', { name: '기록', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '내 기록', exact: true })).toBeVisible();
   const sheetA = await recordSheet(page, raceBest);
   expect(errors).toEqual([]);
 
@@ -105,7 +105,7 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
 
     // 기록 화면: 첫 PC와 글자 하나까지 같다(해안 코스 레이스 최고 랩·조건 · 기록 도전 칸 · 통산).
     await pc.keyboard.press('Escape');
-    await expect(pc.getByRole('button', { name: '기록', exact: true })).toBeVisible();
+    await expect(pc.getByRole('button', { name: '내 기록', exact: true })).toBeVisible();
     const sheetB = await recordSheet(pc, raceBest);
     expect(sheetB).toBe(sheetA);
     const career = pc.locator('.mn-rec__career');

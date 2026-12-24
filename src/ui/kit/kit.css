@@ -146,12 +146,12 @@
   top: 50%;
   margin-left: var(--s-24);
   translate: 0 -50%;
-  font-size: var(--fs-14);
-  /* 장면 위에 맨 글자로 놓인다: 밝은 장면(낮·눈)에서도 4.5:1이 남도록 보조 글자(--mute)보다 밝고 굵게. */
+  font-size: var(--fs-20);
+  /* 장면 위에 맨 글자로 놓인다: 밝은 장면(낮·눈)에서도 4.5:1이 남도록 보조 글자(--mute)가 아니라 본문 색으로, 굵게. */
   font-weight: 600;
   letter-spacing: 0;
   white-space: nowrap;
-  color: rgba(var(--paper-rgb), 0.86);
+  color: var(--paper);
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--t-plate) linear;

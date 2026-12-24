@@ -606,7 +606,7 @@ describe('계정 화면 — 닫기 · 키', () => {
 });
 
 describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설계 4절)', () => {
-  /** 메인 목록의 그 항목(옆 한 줄을 뺀 이름으로 — 「기록」과 「기록 도전」을 가른다). */
+  /** 메인 목록의 그 항목(옆 한 줄을 뺀 이름으로). */
   const mainItem = (name: string): HTMLElement => m.$$('.mn-main__nav .k-item').find((b) => b.firstChild?.textContent === name)!;
   const head = (): string => m.$('.mn-head')?.textContent ?? '';
   const reason = (): string => {
@@ -655,17 +655,17 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(m.calls.stage).not.toContain('challenge');
   });
 
-  it('「기록」도 같은 길(까닭 줄은 내 기록) — 로그인한 적이 있으면 로그인 탭, 로그인하면 기록 화면', async () => {
+  it('「내 기록」도 같은 길(까닭 줄은 내 기록) — 로그인한 적이 있으면 로그인 탭, 로그인하면 기록 화면', async () => {
     loggedOutAs('달리는거북이');
     m.menu.show('main');
-    await userEvent.click(mainItem('기록'));
+    await userEvent.click(mainItem('내 기록'));
     expect(m.screen()).toBe('account');
     expect(reason()).toBe(LOGIN_REASON.records);
     expect(tab()).toBe('로그인');
     await press('secret!!{Enter}');
     api.logins[0]!.answer({ ok: true, value: { id: 1, nickname: '달리는거북이' } });
     await expect.poll(() => m.screen()).toBe('records');
-    expect(head()).toBe('기록');
+    expect(head()).toBe('내 기록');
     await press('{Escape}');
     expect(m.screen()).toBe('main');
   });
@@ -707,7 +707,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
   it('기록 화면의 기록 도전 줄도 같은 길(보는 동안 다른 탭에서 로그아웃했으면) — Esc는 로그인해야 열리는 기록 화면을 건너뛰어 메인', async () => {
     account.set({ id: 1, nickname: '달리는거북이' });
     m.menu.show('main');
-    await userEvent.click(mainItem('기록'));
+    await userEvent.click(mainItem('내 기록'));
     expect(m.screen()).toBe('records');
     account.clear();
     await userEvent.click(m.$('.mn-record__chal')!);
@@ -715,7 +715,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(reason()).toBe(LOGIN_REASON.challenge);
     await press('{Escape}');
     expect(m.screen()).toBe('main');
-    expect(m.focused()).toBe(mainItem('기록'));
+    expect(m.focused()).toBe(mainItem('내 기록'));
   });
 
   it('뒤로도 로그인 문에 닿지 않는다: 기록 도전 설정 → 차고에서 로그아웃(다른 탭)하면 Esc는 기록 도전 설정을 건너뛰어 메인', async () => {
@@ -732,7 +732,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
   it('카드가 열린 채 다른 탭에서 로그인하면 가려던 화면으로', async () => {
     const otherTab = withOtherTab();
     m.menu.show('main');
-    await userEvent.click(mainItem('기록'));
+    await userEvent.click(mainItem('내 기록'));
     expect(m.screen()).toBe('account');
     otherTab({ id: 2, nickname: '김GT' });
     expect(m.screen()).toBe('records');
@@ -748,7 +748,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     await userEvent.click(mainItem('기록 도전'));
     expect(m.screen()).toBe('challenge');
     await press('{Escape}');
-    await userEvent.click(mainItem('기록'));
+    await userEvent.click(mainItem('내 기록'));
     expect(m.screen()).toBe('records');
     challengeResults();
     await press('l');
@@ -877,10 +877,10 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(m.menu.visible).toBe(false);
   });
 
-  it('레이스 시작 · 차고 · 설정은 손님도 그대로 열린다', async () => {
+  it('싱글 레이스 · 차고 · 설정은 손님도 그대로 열린다', async () => {
     m.menu.show('main');
     for (const [name, screen] of [
-      ['레이스 시작', 'setup'],
+      ['싱글 레이스', 'setup'],
       ['차고', 'garage'],
       ['설정', 'settings'],
     ] as const) {

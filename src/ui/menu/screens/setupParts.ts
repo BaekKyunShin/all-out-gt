@@ -1,11 +1,11 @@
 import type { TimeOfDay, Weather } from '../../../data/conditions';
 import type { TrackDef } from '../../../data/tracks/types';
-import { h, svg } from '../../kit/dom';
+import { h } from '../../kit/dom';
 import { TRACK_MAP_H, cells, segmented, trackHead, type Choice, type PickHandle } from '../../kit/parts';
 import { TIME_CHOICES, WEATHER_CHOICES, type Cell } from '../model';
 import { frame } from './common';
 import { icon, type IconName } from './setupIcons';
-import { trackAspect, trackFactCells, trackHeadData, trackMap, weatherEffect } from './setupModel';
+import { trackAspect, trackFactCells, trackHeadData, weatherEffect } from './setupModel';
 
 /**
  * 레이스 설정 화면들(레이스 · 기록 도전 — setup.ts, 친구 방 — roomSetup.ts)이 같이 쓰는 틀과 줄.
@@ -14,9 +14,6 @@ import { trackAspect, trackFactCells, trackHeadData, trackMap, weatherEffect } f
 
 /** 가로세로 비가 이보다 큰(옆으로 긴) 트랙의 지도는 격자 두 칸 폭을 쓴다. */
 const WIDE_TRACK = 0.95;
-/** 트랙 고르기 칸의 작은 지도. */
-const TILE_W = 60;
-const TILE_H = 42;
 
 export interface SetupFrame {
   body: HTMLElement;
@@ -58,17 +55,13 @@ export function setupFrame(root: HTMLElement, title: string): SetupFrame {
   };
 }
 
-/** 트랙 고르기: 작은 지도 칸. 이름은 읽어 주는 글과 마우스 도움말에만 있다(큰 이름은 위의 카드가 보인다). */
+/**
+ * 트랙 고르기: 칸마다 짧은 이름(「서킷」을 뺀 것 — 읽어 주는 이름은 정식 이름). 전에는 작은 윤곽선뿐이라 하나씩 골라 봐야 어느 트랙인지
+ * 알 수 있었다(2026-12-24). 모양은 위 카드의 큰 지도가 보인다.
+ */
 export function trackPick(row: Element, tracks: readonly TrackDef[], value: string, onChange: (id: string) => void): PickHandle<string> {
-  const pick = segmented(row, { label: '트랙', cls: 'mn-setup__tracks', choices: tracks.map((t) => ({ value: t.id, label: t.name.ko })), value, onChange });
-  pick.options.forEach((opt, i) => {
-    const t = tracks[i]!;
-    opt.textContent = '';
-    opt.setAttribute('aria-label', t.name.ko);
-    opt.title = t.name.ko;
-    const art = svg('svg', { class: 'mn-setup__tilemap', viewBox: `0 0 ${TILE_W} ${TILE_H}`, 'aria-hidden': 'true' }, opt);
-    svg('path', { d: trackMap(t, TILE_W, TILE_H, 6).d }, art);
-  });
+  const pick = segmented(row, { label: '트랙', cls: 'mn-setup__tracks', choices: tracks.map((t) => ({ value: t.id, label: t.name.ko.replace(/ 서킷$/, '') })), value, onChange });
+  pick.options.forEach((opt, i) => opt.setAttribute('aria-label', tracks[i]!.name.ko));
   return pick;
 }
 

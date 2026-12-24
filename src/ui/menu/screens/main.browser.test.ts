@@ -348,6 +348,23 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
   });
 });
 
+describe('메인 — 옆 한 줄', () => {
+  const { innerWidth, innerHeight } = window;
+  afterAll(() => page.viewport(innerWidth, innerHeight));
+
+  it.each([
+    [1920, 1080, 20],
+    [1280, 720, 16],
+  ] as const)('%i×%i: 고른 메뉴의 한 줄은 %ipx — 이름(40u) 옆에서 읽히는 크기이고, 고르지 않은 메뉴에는 없다', async (w, h, px) => {
+    await page.viewport(w, h);
+    m.menu.show('main');
+    const hints = m.$$('.mn-main__nav .k-item__hint');
+    for (const a of document.getAnimations()) a.finish();
+    expect(parseFloat(getComputedStyle(hints[0]!).fontSize)).toBeCloseTo(px, 0);
+    expect(hints.map((el) => getComputedStyle(el).opacity)).toEqual(['1', '0', '0', '0', '0']);
+  });
+});
+
 describe('메인 — 친구와 레이스', () => {
   const { innerWidth, innerHeight } = window;
   afterAll(() => page.viewport(innerWidth, innerHeight));
@@ -361,9 +378,9 @@ describe('메인 — 친구와 레이스', () => {
     m = b.m;
     b.account.set(ME);
     m.menu.show('main');
-    expect(names()).toEqual(['레이스 시작', '기록 도전', '친구와 레이스', '차고', '기록', '설정']);
+    expect(names()).toEqual(['싱글 레이스', '기록 도전', '친구와 레이스', '차고', '내 기록', '설정']);
     await press('{ArrowDown}{ArrowDown}');
-    expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('방 만들기 · 친구 방에 들어가기');
+    expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('초대 링크로 모여 함께 달리기');
     await press('{Enter}');
     expect(m.screen()).toBe('friends');
     await press('{Escape}');

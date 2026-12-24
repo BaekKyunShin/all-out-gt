@@ -5,8 +5,8 @@
 
 /*
  * 세로 배치는 메인과 같은 기준: 왼쪽 단이 아래(메인 목록의 바닥, 160u)에 붙는다.
- * 레이스 한 줄의 높이는 항목 하나와 거의 같다. 메인 목록이 여섯(친구와 레이스가 셋째)이라, 레이스의 목록 셋 + 한 줄은
- * 메인의 셋째 항목 높이에서, 기록 도전의 목록 넷 + 한 줄은 메인의 둘째 항목 높이에서 시작한다.
+ * 레이스 한 줄의 높이는 항목 하나와 거의 같다. 메인 목록이 여섯(친구와 레이스가 셋째)이라, 레이스의 목록 넷 + 한 줄은
+ * 메인의 둘째 항목 높이에서, 기록 도전의 목록 다섯 + 한 줄은 메인의 첫 항목 높이에서 시작한다.
  */
 .mn-body.mn-pause {
   bottom: calc(160 * var(--u));
@@ -52,9 +52,29 @@
   border-radius: var(--r-plate) 0 0 var(--r-plate);
   background: var(--redline);
 }
+/* 경고는 두 문장이라 두 줄로 선다(좁은 창에서도 오른쪽 조작 안내에 닿지 않는다). */
 .mn-pause .k-item.is-armed .k-item__hint {
-  font-size: var(--fs-16);
-  font-weight: 600;
+  white-space: pre-line;
+  width: max-content;
+  text-align: left;
+  line-height: 1.35;
+}
+
+/* 소리 크기의 네 단계: 옆 한 줄 자리에 놓인 세그먼트(모양은 킷의 .k-seg와 같다 — 칸마다 헤어라인, 고른 칸은 흰 막대). 고른 항목일 때만 눌린다. */
+.mn-pause__vol {
+  display: flex;
+  gap: var(--s-4);
+}
+.k-item.is-focus .mn-pause__vol {
+  pointer-events: auto;
+}
+.mn-pause__step {
+  padding: var(--s-8) var(--s-16);
+  border-bottom: max(2px, calc(2 * var(--u))) solid var(--hair);
+  color: var(--mute);
+}
+.mn-pause__step.is-on {
+  border-color: var(--paper);
   color: var(--paper);
 }
 

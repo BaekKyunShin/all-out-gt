@@ -198,11 +198,13 @@ describe('레이스 설정 — 트랙 카드', () => {
     }
   });
 
-  it('트랙이 여럿이면 작은 지도 칸으로 고른다: 카드·총 거리·최고 랩이 바뀌고 저장된다(화면은 그대로)', () => {
+  it('트랙이 여럿이면 이름 칸으로 고른다: 카드·총 거리·최고 랩이 바뀌고 저장된다(화면은 그대로)', () => {
     const { view, save, focus } = mount([CITY_CIRCUIT, COAST], (d) => (d.last.trackId = 'city'), bestOn('coast', 71234, 'mazda-rx7', 'day', 'clear'));
     const tiles = [...group('트랙').querySelectorAll<HTMLElement>('[role="radio"]')];
     expect(tiles.map((t) => t.getAttribute('aria-label'))).toEqual(['네오 시티 서킷', '해안 순환로']);
-    for (const t of tiles) expect(t.querySelector('svg path')?.getAttribute('d')).toMatch(/Z$/);
+    // 칸에는 짧은 이름(「서킷」을 뺀 것), 읽어 주는 이름은 정식 이름. 모양은 위 카드의 큰 지도가 보인다.
+    expect(tiles.map((t) => t.textContent)).toEqual(['네오 시티', '해안 순환로']);
+    expect(group('트랙').querySelector('svg')).toBeNull();
     expect(tiles[0]!.getAttribute('aria-checked')).toBe('true');
     expect(text('.mn-setup__best-v')).toBe('아직 없음');
     const head = q('.mn-head');
@@ -256,6 +258,30 @@ describe('레이스 설정 — 트랙 카드', () => {
     expect(tiles).toHaveLength(6);
     expect(tiles.at(-1)!.right).toBeLessThanOrEqual(body.right + 0.5);
     for (const t of tiles) expect(t.width).toBeGreaterThan(40);
+  });
+
+  it.each([
+    [1920, 1080],
+    [1366, 657],
+    [1280, 650],
+    [1024, 768],
+  ] as const)('%i×%i: 고를 수 있는 트랙의 이름이 모두 칸 안에 들고 칸끼리 겹치지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    open();
+    await document.fonts.ready;
+    const tiles = [...group('트랙').querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(tiles.map((t) => t.textContent)).toEqual(['크레센트 베이', '알프스 밸리', '네오 시티']);
+    const boxes = tiles.map((t) => t.getBoundingClientRect());
+    tiles.forEach((t, i) => {
+      const name = document.createRange();
+      name.selectNodeContents(t);
+      const r = name.getBoundingClientRect();
+      expect(r.left, t.textContent!).toBeGreaterThanOrEqual(boxes[i]!.left);
+      expect(r.right, t.textContent!).toBeLessThanOrEqual(boxes[i]!.right);
+      if (i > 0) expect(boxes[i]!.left).toBeGreaterThanOrEqual(boxes[i - 1]!.right);
+    });
+    // 단의 오른쪽 끝(가는 줄)을 넘지 않는다.
+    expect(boxes.at(-1)!.right).toBeLessThanOrEqual(q('.mn-setup__rule').getBoundingClientRect().right + 0.5);
   });
 });
 
@@ -357,7 +383,7 @@ describe('레이스 설정 — 포커스 흐름', () => {
   it('↑↓는 항목, ←→는 값: 출발에서 위로 상대 → 랩 → 날씨 → 시간대 → 트랙, 한 번 더 올라가면 출발로 돈다', async () => {
     open();
     expect(focused()?.textContent).toBe('출발');
-    // 트랙 칸은 작은 지도라 글자 대신 이름표(aria-label)로 읽는다.
+    // 트랙 칸은 짧은 이름이 적혀 있고 정식 이름은 이름표(aria-label)에 있다.
     const name = (): string => focused()?.getAttribute('aria-label') ?? focused()?.textContent ?? '';
     const seen: string[] = [];
     for (let i = 0; i < 6; i++) {

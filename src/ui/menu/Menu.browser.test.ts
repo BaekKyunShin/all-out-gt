@@ -76,7 +76,7 @@ const root = (): HTMLElement => host.querySelector<HTMLElement>('.mn')!;
 const screen = (): string | undefined => root().dataset.screen;
 const focused = (): HTMLElement | null => root().querySelector<HTMLElement>('.is-focus');
 const focusedText = (): string => focused()?.textContent ?? '';
-/** 이름(목록 항목은 옆 한 줄을 뺀 글자, 아니면 aria-label·글자)이 같은 버튼. 없으면 그 이름을 품은 첫 버튼(「기록」과 「기록 도전」을 가른다). */
+/** 이름(목록 항목은 옆 한 줄을 뺀 글자, 아니면 aria-label·글자)이 같은 버튼. 없으면 그 이름을 품은 첫 버튼(「내 기록」과 「기록 도전」을 가른다). */
 const button = (name: string): HTMLElement => {
   const all = [...root().querySelectorAll<HTMLElement>('button')];
   const label = (b: HTMLElement): string => b.getAttribute('aria-label') ?? (b.classList.contains('k-item') ? b.firstChild?.textContent : b.textContent) ?? '';
@@ -162,16 +162,18 @@ describe('타이틀', () => {
 });
 
 describe('메인 — 방향키 포커스', () => {
-  it('첫 포커스는 "레이스 시작"이고 항목은 버튼 다섯(둘째가 기록 도전)', () => {
+  it('첫 포커스는 "싱글 레이스"이고 항목은 버튼 다섯(둘째가 기록 도전)', () => {
     const { menu } = make();
     menu.show('main');
-    expect(focusedText()).toContain('레이스 시작');
+    expect(focusedText()).toContain('싱글 레이스');
     expect(document.activeElement).toBe(focused());
     const names = [...root().querySelectorAll('.mn-main__nav button')].map((b) => b.firstChild?.textContent);
-    expect(names).toEqual(['레이스 시작', '기록 도전', '차고', '기록', '설정']);
-    expect(button('기록 도전').querySelector('.k-item__hint')?.textContent).toBe('내 최고 기록과 한 바퀴 대결');
+    expect(names).toEqual(['싱글 레이스', '기록 도전', '차고', '내 기록', '설정']);
+    // 옆 한 줄은 누구와 겨루는지를 말한다(이름만으로는 세 모드가 갈리지 않는다).
+    expect(button('싱글 레이스').querySelector('.k-item__hint')?.textContent).toBe('컴퓨터가 모는 차들과 순위 겨루기');
+    expect(button('기록 도전').querySelector('.k-item__hint')?.textContent).toBe('혼자 한 바퀴 달려 랭킹에 도전');
     // 「최고 기록」은 레이스 최고 랩과 기록 도전을 함께 이른다(낱말 나열 없이).
-    expect(button('기록').querySelector('.k-item__hint')?.textContent).toBe('트랙별 최고 기록과 통계');
+    expect(button('내 기록').querySelector('.k-item__hint')?.textContent).toBe('트랙별 최고 기록과 통계');
   });
 
   it('↑↓와 WS로 옮기고, 끝에서는 반대쪽 끝으로 돈다', async () => {
@@ -187,7 +189,7 @@ describe('메인 — 방향키 포커스', () => {
     await press('w');
     expect(focusedText()).toContain('설정');
     await press('{ArrowDown}');
-    expect(focusedText()).toContain('레이스 시작');
+    expect(focusedText()).toContain('싱글 레이스');
   });
 
   it('기록 도전: Enter·클릭으로 기록 도전 설정, Esc는 메인(그 항목에 포커스), 출발은 기록 도전으로', async () => {
@@ -228,11 +230,11 @@ describe('메인 — 방향키 포커스', () => {
   it('마우스를 올리면 포커스가 옮겨 간다', async () => {
     const { menu } = make();
     menu.show('main');
-    await userEvent.hover(button('기록'));
-    expect(focusedText()).toContain('기록');
+    await userEvent.hover(button('내 기록'));
+    expect(focusedText()).toContain('내 기록');
   });
 
-  it('Enter로 고른다: 레이스 시작 → 레이스 설정', async () => {
+  it('Enter로 고른다: 싱글 레이스 → 레이스 설정', async () => {
     const { menu } = make();
     menu.show('main');
     await press('{Enter}');
@@ -365,7 +367,7 @@ describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () =>
   it('기록(빈 상태) → 레이스 설정으로 → Esc는 기록, 한 번 더 Esc는 메인', async () => {
     const { menu } = make();
     menu.show('main');
-    await userEvent.click(button('기록'));
+    await userEvent.click(button('내 기록'));
     expect(focusedText()).toBe('레이스 설정으로');
     await press('{Enter}');
     expect(screen()).toBe('setup');
@@ -379,7 +381,7 @@ describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () =>
     const { menu, race } = make();
     race.add(raceAt('city', 83184, { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear' }));
     menu.show('main');
-    await userEvent.click(button('기록'));
+    await userEvent.click(button('내 기록'));
     await press('{Enter}');
     expect(screen()).toBe('setup');
     await press('{Backspace}');
@@ -463,7 +465,7 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
   it.each([
     ['기록 도전', 1, 'challenge'],
     ['차고', 2, 'garage'],
-    ['기록', 3, 'records'],
+    ['내 기록', 3, 'records'],
     ['설정', 4, 'settings'],
   ] as const)('메인에서 "%s"에 갔다 돌아오면 포커스가 그 항목에 있다', async (name, downs, to) => {
     const { menu } = make();
@@ -478,7 +480,7 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
     expect(root().querySelectorAll('.k-plate.is-on')).toHaveLength(1);
     // 그 자리에서 이어서 옮길 수 있다.
     await press('{ArrowUp}');
-    const names = ['레이스 시작', '기록 도전', '차고', '기록', '설정'];
+    const names = ['싱글 레이스', '기록 도전', '차고', '내 기록', '설정'];
     expect(focusedText()).toContain(names[downs - 1]!);
   });
 
@@ -522,7 +524,7 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
   it('기록(빈 상태): 레이스 설정에 갔다 돌아오면 권하는 버튼에 있다', async () => {
     const { menu } = make();
     menu.show('main');
-    await userEvent.click(button('기록'));
+    await userEvent.click(button('내 기록'));
     await press('{Enter}');
     await press('{Escape}');
     expect(focusedText()).toBe('레이스 설정으로');
@@ -550,14 +552,14 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
     await press('{Escape}');
     expect(screen()).toBe('title');
     await press('{Enter}');
-    expect(focusedText()).toContain('레이스 시작');
+    expect(focusedText()).toContain('싱글 레이스');
   });
 
   it('가만히 있는 마우스 포인터는 돌아온 화면의 포커스를 뺏지 않는다', async () => {
     const { menu } = make();
     menu.show('main');
-    // 포인터를 "레이스 시작" 위에 올려 둔 채 키보드로 설정에 갔다 온다.
-    await userEvent.hover(button('레이스 시작'));
+    // 포인터를 "싱글 레이스" 위에 올려 둔 채 키보드로 설정에 갔다 온다.
+    await userEvent.hover(button('싱글 레이스'));
     await press('{ArrowUp}');
     expect(focusedText()).toContain('설정');
     await press('{Enter}');
@@ -581,7 +583,7 @@ describe('Tab — 흰 판과 실제 포커스가 갈라지지 않는다', () => 
     await press('{ArrowUp}');
     expect(focusedText()).toContain('설정');
     await tab();
-    expect(focusedText()).toContain('레이스 시작');
+    expect(focusedText()).toContain('싱글 레이스');
     together();
     await tab();
     expect(focusedText()).toContain('기록 도전');
@@ -1191,7 +1193,7 @@ describe('글을 쓰는 칸(계정 카드의 닉네임·비밀번호) — 메뉴
     expect(calls.start).toBe(0);
     expect(fsRequests).toBe(0);
     // 칸 밖(메뉴 단추)에서는 그대로 메뉴·전체 화면 키다.
-    button('레이스 시작').focus();
+    button('싱글 레이스').focus();
     await press('s');
     expect(focusedText()).toContain('기록 도전');
     await press('f');

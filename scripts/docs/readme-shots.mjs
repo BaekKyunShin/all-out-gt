@@ -72,13 +72,13 @@ if (['garage', 'setup', 'cinematic', 'controls'].some(want)) {
   await page.locator('.mn-title').waitFor();
   await page.waitForTimeout(7000); // 첫 화면: 가림막이 걷히고 카메라가 다가오는 연출
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '레이스 시작' }).waitFor();
+  await page.getByRole('button', { name: '싱글 레이스' }).waitFor();
   await page.waitForTimeout(2500);
   await page.getByRole('button', { name: '차고' }).click();
   await page.waitForTimeout(4000);
   if (want('garage')) await save(page, 'garage');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '레이스 시작' }).click();
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
   await page.locator('.mn-head', { hasText: '레이스 설정' }).waitFor();
   await page.waitForTimeout(3000);
   if (want('setup')) await save(page, 'setup');

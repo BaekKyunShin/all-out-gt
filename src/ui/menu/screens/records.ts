@@ -89,7 +89,7 @@ function skeletonSection(parent: Element, e: RecordEntry): void {
  * 못 받음(이 PC에 사본도 없다 — 계정 기록 설계 4절): 기록지 자리에 한 줄 + 「다시 불러오기」(처음 포커스). 랭킹 화면의 못 불러옴과 같은 말.
  */
 function failedRecords(ctx: MenuContext, root: HTMLElement, load: RecordsLoad): ScreenHandle {
-  const body = frame(root, '기록');
+  const body = frame(root, '내 기록');
   body.classList.add('mn-records');
   const box = h('div', 'mn-rec__fail k-enter', body);
   box.dataset.plateHost = '';
@@ -202,7 +202,7 @@ function recordSheet(ctx: MenuContext, root: HTMLElement, loading: boolean): Scr
   const data = ctx.save.data;
   const copy = ctx.on.records?.();
   const ghosts = copy?.ghosts ?? NO_GHOSTS;
-  const body = frame(root, '기록');
+  const body = frame(root, '내 기록');
   body.classList.add('mn-records');
 
   const sheet = h('div', 'mn-rec__sheet k-enter', body);

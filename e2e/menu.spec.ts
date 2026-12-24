@@ -14,7 +14,7 @@ test('타이틀 → 메인 → 레이스 설정 → 출발하면 기본(1번) �
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.mn-title')).toBeVisible();
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '레이스 시작' }).click();
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
   await expect(page.locator('.mn-head')).toHaveText('레이스 설정');
   await page.getByRole('button', { name: '출발', exact: true }).click();
   await expect(page.locator('.mn')).toBeHidden();
@@ -37,7 +37,7 @@ test('레이스 설정에서 도심 트랙을 고르면 메뉴 배경이 그 트
   // 기본(1번) 트랙은 해안 코스.
   await expect(page.locator('html')).toHaveAttribute('data-track', 'coast');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '레이스 시작' }).click();
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
   await expect(page.locator('.mn-head')).toHaveText('레이스 설정');
   await expect(page.getByRole('radio', { name: '크레센트 베이 서킷' })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('radio', { name: '네오 시티 서킷' }).click();
@@ -62,7 +62,7 @@ test('트랙을 고르자마자 출발해도 가림막 아래서 그 트랙으�
   await page.goto('/play/?quality=low');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '레이스 시작' }).click();
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
   await expect(page.locator('.mn-head')).toHaveText('레이스 설정');
   await page.getByRole('radio', { name: '네오 시티 서킷' }).click();
   await page.getByRole('button', { name: '출발', exact: true }).click();
@@ -88,7 +88,7 @@ test('로그인한 레이스: 완주 기록이 계정에 남고 새로고침 뒤
   await page.goto('/play/?quality=low');
   await expect(page.locator('.mn-title')).toBeVisible();
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '기록', exact: true }).click();
+  await page.getByRole('button', { name: '내 기록', exact: true }).click();
   await expect(page.locator('.mn-record__v').first()).not.toHaveText('--:--.---');
 });
 

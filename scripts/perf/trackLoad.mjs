@@ -79,7 +79,7 @@ if (MODE === 'first') {
       const { ctx, page } = await open(from);
       await page.waitForTimeout(3000);
       await page.keyboard.press('Enter');
-      await page.getByRole('button', { name: '레이스 시작' }).first().click();
+      await page.getByRole('button', { name: '싱글 레이스' }).first().click();
       await page.waitForTimeout(2500);
       const go = async (to, name) => {
         const t0 = await page.evaluate(() => performance.now());
