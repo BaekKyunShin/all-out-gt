@@ -50,6 +50,8 @@ export function mountInfo(): void {
     const a = (e.target as Element | null)?.closest<HTMLElement>('[data-info-open]');
     if (!a) return;
     e.preventDefault();
+    // 부드러운 스크롤(Lenis, window에서 듣는다)은 막은 클릭도 # 링크면 「페이지 안 이동」으로 받아 뒤 페이지를 창 쪽으로 옮긴다 → 거기까지 보내지 않는다
+    e.stopPropagation();
     open(a.dataset.infoOpen ?? '', a);
   });
 
