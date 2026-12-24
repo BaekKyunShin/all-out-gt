@@ -25,6 +25,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Track, TrackQuery } from '../../sim/track/track';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../core/materialPatch';
+import { softenHeadlight } from '../core/nearLight';
 import type { QualityLevel } from '../core/quality';
 import { CubeUVFilter } from './probeFilter';
 
@@ -279,7 +280,8 @@ export class ReflectionProbe {
     this.faceCams.push(...this.camera.children);
     this.filter = new CubeUVFilter(settings.size);
 
-    const mat = patchMaterial(new MeshStandardMaterial({ roughness: 0.32, metalness: 0.35 }), {
+    // 바로 앞차의 대역이 내 전조등에 타면 그 빛이 내 차 윤곽에 비쳐 빛난다 → 차 재질과 같이 누른다.
+    const mat = patchMaterial(softenHeadlight(new MeshStandardMaterial({ roughness: 0.32, metalness: 0.35 })), {
       key: 'apex-probe-car',
       uniforms: { uGlow: this.proxyGlow },
       vertexHeader: 'attribute vec3 aGlow;\nvarying vec3 vGlow;',
