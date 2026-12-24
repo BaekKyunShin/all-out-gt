@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenBox } from './types';
-import { TAG_BACK, TAG_GAP, TAG_STEM, TagLayout, tagRise, type Tag } from './tagLayout';
+import { TAG_BACK, TAG_GAP, TAG_STEM, TagLayout, tagRise, type Tag, type TagPanels } from './tagLayout';
 
 /** 폭 100 · 높이 28px 이름표. 자리는 화면 한가운데에서 dx만큼 옆. */
-const tag = (distance: number, dx = 0, y = 400): Tag => ({ x: 900 + dx, y, distance, forward: distance, w: 100, h: 28, layer: 0, stem: 0, shift: 0, z: 0 });
+const tag = (distance: number, dx = 0, y = 400): Tag => ({ x: 900 + dx, y, distance, forward: distance, w: 100, h: 28, layer: 0, stem: 0, shift: 0, lifted: false, z: 0 });
 const layers = (tags: readonly Tag[]): number[] => tags.map((t) => t.layer);
 const box = (t: Tag): ScreenBox => ({ l: t.x + t.shift - t.w / 2, r: t.x + t.shift + t.w / 2, t: t.y - t.stem - t.h, b: t.y - t.stem });
 const apart = (a: ScreenBox, b: ScreenBox): number => Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b);
-const place = (tags: readonly Tag[], mine?: ScreenBox, all = false, tower?: ScreenBox): TagLayout => {
+const place = (tags: readonly Tag[], mine?: ScreenBox, all = false, panels?: TagPanels): TagLayout => {
   const layout = new TagLayout(tags);
-  layout.place(1, mine, all, tower);
+  layout.place(1, mine, all, panels);
   return layout;
 };
 
@@ -73,6 +73,16 @@ describe('내 차보다 카메라 쪽으로 온 차', () => {
 
   it('추월당하면 옆에 오는 순간 다시 붙는다. 경계에서 깜빡이지 않게 1m 더 나와야 한다', () => {
     expect(along([-8, -1.9, -1.1, -0.9, -1.9, 3])).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  it('옆에서 맞붙은 차는 한 대 길이만큼 뒤처질 때까지 둔다: 나를 미는 사람이 누군지가 가장 궁금하다', () => {
+    const mine: ScreenBox = { l: 800, r: 1000, t: 500, b: 700 };
+    const path = (dx: number, forwards: readonly number[]): number[] => {
+      const t = tag(5, dx, 600), layout = new TagLayout([t]);
+      return forwards.map((forward) => ((t.forward = forward), layout.place(1, mine, false), t.layer));
+    };
+    for (const dx of [-260, 260]) expect(path(dx, [0, -2.1, -4.4, -4.6, -3.6, -3.4])).toEqual([1, 1, 1, 0, 0, 1]);
+    expect(path(30, [-2.1, -1.5])).toEqual([0, 0]); // 바로 뒤의 차는 내 차 그림 위에 뜬다
   });
 
   it('카운트다운에도 같다', () => {
@@ -199,6 +209,39 @@ describe('내 차 그림', () => {
     expect(t.layer).toBe(1);
   });
 
+  describe('옆에 선 차', () => {
+    /** 판이 내 차의 오른쪽 위 모서리에 걸리는 이름표. need(px) = 내 차 위로 올라서는 꼬리 길이. */
+    const beside = (need: number, dx = 110): Tag => tag(7, dx, mine.t - TAG_GAP + need);
+
+    it('떼지 않고 내 차 위로 올린다. 층은 그대로다', () => {
+      const t = beside(30);
+      place([t], mine);
+      expect([t.layer, t.stem, box(t).b]).toEqual([1, 30, mine.t - TAG_GAP]);
+    });
+
+    it('튀지 않고 따라 올라가다 60u를 넘으면 뗀다. 8u 돌아와야 다시 붙는다', () => {
+      const t = beside(0), layout = place([t], mine);
+      const at = (need: number): [number, number] => ((t.y = beside(need).y), layout.place(1, mine, false), [t.layer, t.stem]);
+      expect([TAG_STEM - 1, TAG_STEM + 1, 40, 60].map(at)).toEqual([[1, TAG_STEM], [1, TAG_STEM + 1], [1, 40], [1, 60]]);
+      expect([61, 59, 53, 51].map((need) => at(need)[0])).toEqual([0, 0, 0, 1]);
+    });
+
+    it('옆으로 벗어나는 경계에서 오르내리지 않는다: 8u 더 떨어져야 내려온다', () => {
+      const edge = 100 + 50 + TAG_GAP, t = beside(40, edge - 1), layout = place([t], mine);
+      const at = (dx: number): number => ((t.x = 900 + dx), layout.place(1, mine, false), t.stem);
+      expect([edge - 1, edge + 1, edge + TAG_BACK - 1, edge + TAG_BACK + 1, edge + 1].map(at)).toEqual([40, 40, 40, TAG_STEM, TAG_STEM]);
+    });
+
+    it('올린 이름표끼리도 겹치지 않는다', () => {
+      const tags = [beside(30), beside(20, 150), beside(45, -110)];
+      place(tags, mine);
+      expect(tags.map((t) => t.layer)).toEqual([1, 2, 1]);
+      const boxes = tags.map(box);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) expect(apart(boxes[i]!, boxes[j]!)).toBeGreaterThan(TAG_GAP - 0.1);
+      for (const b of boxes) expect(apart(b, mine)).toBeGreaterThan(TAG_GAP - 0.1);
+    });
+  });
+
   it('여백은 화면 크기(u)를 따른다', () => {
     const t = tag(8, 0, 500 + 2 * (TAG_STEM - TAG_BACK) + 1);
     const layout = new TagLayout([t]);
@@ -214,10 +257,11 @@ describe('내 차 그림', () => {
 describe('순위표', () => {
   /** 왼쪽 위의 판. */
   const tower: ScreenBox = { l: 40, r: 300, t: 30, b: 400 };
+  const panels: TagPanels = { tower, gauge: { l: 1572, r: 1872, t: 744, b: 1044 }, width: 1920 };
   /** 꼬리 끝이 (x, y)인 이름표 하나. */
   const at = (x: number, y: number, all = false): Tag => {
     const t = { ...tag(8), x, y };
-    place([t], undefined, all, tower);
+    place([t], undefined, all, panels);
     return t;
   };
 
@@ -240,21 +284,43 @@ describe('순위표', () => {
 
   it.each([['먼 것이 비켜 와도', 440, 325], ['가까운 것이 비켜 있어도', 325, 450]])('%s 서로 겹치지 않는다', (_, x, x2) => {
     const near = { ...tag(8), x, y: 300 }, far = { ...tag(20), x: x2, y: 300 };
-    place([near, far], undefined, false, tower);
+    place([near, far], undefined, false, panels);
     expect([near.layer, far.layer]).toEqual([1, 2]);
     expect(apart(box(near), box(far))).toBeGreaterThan(TAG_GAP - 0.1);
     for (const t of [near, far]) expect(apart(box(t), tower)).toBeGreaterThan(TAG_GAP - 0.1);
   });
 
   it('경계에서 깜빡이지 않는다: 뗀 뒤에는 8u, 비킨 뒤에는 위아래로 8u 더 떨어져야 돌아온다', () => {
-    const t = { ...tag(8), x: 325, y: 300 }, layout = place([t], undefined, false, tower);
-    const move = (x: number, y = 300): number => ((t.x = x), (t.y = y), layout.place(1, undefined, false, tower), t.layer);
+    const t = { ...tag(8), x: 325, y: 300 }, layout = place([t], undefined, false, panels);
+    const move = (x: number, y = 300): number => ((t.x = x), (t.y = y), layout.place(1, undefined, false, panels), t.layer);
     // 꼬리는 판의 끝에서 8u 안쪽까지: 비킬 수 있는 것은 폭의 절반에서 8u 뺀 만큼이다
     const edge = 300 + TAG_GAP + TAG_BACK;
     expect([t.layer, move(edge + 1), move(edge - 1), move(edge + 1), move(edge + TAG_BACK - 1), move(edge + TAG_BACK + 1)]).toEqual([1, 1, 0, 0, 0, 1]);
     // 순위표 바로 아래로 내려가는 차: 판이 막 벗어나도 비킨 채로 두고, 8u 더 가면 제자리로 온다
     const free = 400 + TAG_GAP + 28 + TAG_STEM, shifted = (y: number): boolean => (move(330, y), t.shift > 0);
     expect([free - 1, free + 1, free + TAG_BACK - 1, free + TAG_BACK + 1, free + 1, free - 1].map(shifted)).toEqual([true, true, true, false, false, true]);
+  });
+});
+
+describe('속도계와 화면 끝', () => {
+  const panels: TagPanels = { tower: { l: 40, r: 300, t: 30, b: 400 }, gauge: { l: 1572, r: 1872, t: 744, b: 1044 }, width: 1920 };
+  const run = (x: number, y: number): { t: Tag; to: (x: number, y: number) => Tag } => {
+    const t = { ...tag(5), x, y }, layout = place([t], undefined, false, panels);
+    return { t, to: (x2, y2) => (Object.assign(t, { x: x2, y: y2 }), layout.place(1, undefined, false, panels), t) };
+  };
+
+  it('옆 차가 속도계 뒤로 들어가면 그 위로 올린다. 130u를 넘으면 뗀다', () => {
+    const { t, to } = run(1700, 760);
+    expect([t.layer, box(t).b]).toEqual([1, 744 - TAG_GAP]);
+    expect([to(1700, 744 - TAG_GAP + 130).layer, box(t).b]).toEqual([1, 744 - TAG_GAP]);
+    expect([131, 123, 121].map((need) => to(1700, 744 - TAG_GAP + need).layer)).toEqual([0, 0, 1]);
+  });
+
+  it('화면 밖으로 나갈 판은 안쪽으로 비킨다. 꼬리 끝은 차에 그대로 둔다', () => {
+    const right = run(1890, 500).t, left = run(30, 600).t;
+    expect([right.layer, box(right).r, right.x]).toEqual([1, 1920 - TAG_GAP, 1890]);
+    expect([left.layer, box(left).l, left.x]).toEqual([1, TAG_GAP, 30]);
+    expect(run(1910, 500).t.layer).toBe(0); // 꼬리가 판을 벗어난다
   });
 });
 
@@ -301,7 +367,7 @@ it('엉킨 자리에서도 끝나고, 붙은 것끼리는 겹치지 않는다', 
   const rand = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let n = 0; n < 2000; n++) {
     const tags = Array.from({ length: 7 }, () => ({ ...tag(5 + 80 * rand(), 300 * (rand() - 0.5), 400 + 80 * rand()), w: 60 + 160 * rand() }));
-    place(tags, undefined, n % 2 === 0);
+    place(tags, n % 3 ? undefined : { l: 850, r: 950, t: 430, b: 520 }, n % 2 === 0);
     const on = tags.filter((t) => t.layer > 0).map(box);
     for (let i = 0; i < on.length; i++) for (let j = 0; j < i; j++) expect(apart(on[i]!, on[j]!)).toBeGreaterThan(TAG_GAP - 0.1);
   }

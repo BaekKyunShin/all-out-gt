@@ -10,7 +10,7 @@ const HELLO: Hello = {
   v: ROOM_PROTOCOL,
   build: '3.1',
   car: { carId: 'porsche-911-gt3-rs', paint: 0x2366c4, carClass: 'S' },
-  config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
+  config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true },
   win: '0.8414709848078965',
   again: false,
 };
@@ -40,6 +40,7 @@ describe('첫인사 읽기', () => {
     ['차 id가 너무 긺', { ...HELLO, car: { ...HELLO.car, carId: 'x'.repeat(33) } }],
     ['색이 소수', { ...HELLO, car: { ...HELLO.car, paint: 1.5 } }],
     ['설정 없음', { ...HELLO, config: undefined }],
+    ['부딪히기 칸 없음', { ...HELLO, config: { ...HELLO.config, bump: undefined } }],
     ['랩 수가 범위 밖', { ...HELLO, config: { ...HELLO.config, laps: 6 } }],
     ['창 번호 없음', { ...HELLO, win: undefined }],
     ['창 번호가 빈 글', { ...HELLO, win: '' }],

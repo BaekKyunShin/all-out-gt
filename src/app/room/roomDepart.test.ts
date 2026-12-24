@@ -215,17 +215,48 @@ describe('떠나며 처음 그릴 것을 미리 그려 두기', () => {
     expect([next.castShadow, next.customDepthMaterial], '그림자를 드리우는 것은 그림자도').toEqual([true, expect.any(MeshDepthMaterial)]);
   });
 
-  it('대기실에 선 친구의 차마다 한 번씩(지우지 않는 AI의 차는 빼고). 굴러오는 차가 있는 동안은 기다린다', async () => {
+  it('대기실에 선 친구와 AI의 차마다 한 번씩: 둘 다 달리다 지워진다. 굴러오는 차가 있는 동안은 기다린다', async () => {
     const { scene, run } = await lobby(room(2, { ai: [0] }), { draw: false }), root = scene.cars.root, two = CARS[1]!.id, three = CARS[2]!.id;
+    const ai = scene.cars.cars.find((c) => !c.spot.human)!.spot.spec.id;
     const all = (): string[] => Array.from({ length: 8 }, () => drawn(root)).flat();
-    expect(all()).toEqual([`${two}:a`, `${two}:b`]);
-    scene.setRoom(room(3), 1);
+    expect(all()).toEqual([two, ai].flatMap((id) => [`${id}:a`, `${id}:b`]));
+    scene.setRoom(room(3, { ai: [0] }), 1);
     await run(0.5);
     expect(all()).toEqual([]);
     await run(8);
     expect(all()).toEqual([`${three}:a`, `${three}:b`]);
     await run(1);
     expect(all()).toEqual([]);
+  });
+
+  it('부딪히는 방의 친구 차는 지우지 않는다: 그 차의 것은 달릴 차가 그린다. 통과하는 방으로 바꾸면 그때 그린다', async () => {
+    const bump = (on: boolean) => ({ config: { ...room(2).config, bump: on } }), { scene, run } = await lobby(room(2, bump(true)), { draw: false });
+    const all = (): string[] => Array.from({ length: 4 }, () => drawn(scene.cars.root)).flat();
+    expect(all()).toEqual([]);
+    scene.setRoom(room(2, bump(false)), 1);
+    await run(0.1);
+    expect(all()).toEqual([`${CARS[1]!.id}:a`, `${CARS[1]!.id}:b`]);
+  });
+
+  it('달릴 단단한 차: 가벼운 버전의 온전한 모습과 지우는 모습, 가까운 버전도 쓰면 그것까지. 차는 그대로 남는다', () => {
+    const racer = (near: boolean) => {
+      const root = new Group(), parts = { 가까운: part('가까운'), 가벼운: part('가벼운') };
+      root.add(parts.가까운, parts.가벼운);
+      root.visible = false;
+      const car = {
+        root, near: !near,
+        setNear: (on: boolean) => void Object.assign(car, { near: (parts.가까운.visible = on) }, void (parts.가벼운.visible = !on)),
+        dots: () => [part(`${car.near ? '가까운' : '가벼운'} 지우기`)],
+      };
+      car.setNear(near);
+      return car;
+    };
+    for (const near of [true, false]) {
+      const r = new Rehearsal(), car = racer(near);
+      r.addRacer(car as never);
+      expect(Array.from({ length: 6 }, () => drawn(r.root)).flat()).toEqual(['가벼운', '가벼운 지우기', ...(near ? ['가까운', '가까운 지우기'] : [])]);
+      expect([car.near, car.root.visible]).toEqual([near, false]);
+    }
   });
 
   it('서 있는 차의 모양은 이미 나와 있다: 앞 친구의 차와 셰이더가 같으면 다시 그리지 않는다', async () => {
@@ -279,6 +310,19 @@ describe('떠나는 동안', () => {
     expect(standing()).toEqual([three]);
     for (let k = 0; k < 30; k++) away(0.6, [2, 3]);
     expect(standing()).toEqual([]);
+  });
+
+  it('부딪히는 방에서는 지우지 않는다: 달릴 차가 선 그 프레임에 바꾸고, 그때까지는 그대로 서 있다', async () => {
+    const r = room(3, { ai: [0], config: { ...room(3).config, bump: true } }), { scene, standing, away } = await lobby(r), [two, three] = [CARS[1]!.id, CARS[2]!.id];
+    expect(scene.depart()).toEqual(new Set([2, 3]));
+    expect(standing()).toEqual([two, three]);
+    away(0, [2]);
+    expect(standing()).toEqual([three]);
+    away(0.1, [2, 3]);
+    expect(standing()).toEqual([]);
+    expect([...melted.values()].every((k) => k === 0)).toBe(true);
+    scene.leaveNow();
+    expect(standing(), '돌아오면 다시 서 있다').toHaveLength(3);
   });
 
   it('아직 오지 않은 친구의 차는 넘길 것이 없고, 그동안 받지도 들이지도 않는다', async () => {

@@ -190,6 +190,8 @@ export interface ProbeCar {
   readonly length: number;
   readonly width: number;
   readonly color: Color;
+  /** 지금은 비치지 않는다(반투명해진 차). */
+  readonly hidden?: boolean;
 }
 
 export interface ProbeUpdate {
@@ -462,12 +464,12 @@ export class ReflectionProbe {
   private updateCars(cars: readonly ProbeCar[], lights: number): void {
     const m = this.proxies;
     if (!m) return;
-    const n = Math.min(cars.length, MAX_CARS);
-    for (let i = 0; i < n; i++) {
-      const c = cars[i]!;
+    let n = 0;
+    for (const c of cars) {
+      if (c.hidden || n === MAX_CARS) continue;
       tmpM.makeScale(c.width, 1, c.length).premultiply(c.matrixWorld);
-      m.setMatrixAt(i, tmpM);
-      m.setColorAt(i, c.color);
+      m.setMatrixAt(n, tmpM);
+      m.setColorAt(n++, c.color);
     }
     m.count = n;
     m.instanceMatrix.needsUpdate = true;

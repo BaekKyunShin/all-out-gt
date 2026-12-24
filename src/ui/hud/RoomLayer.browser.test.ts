@@ -312,6 +312,7 @@ describe('이름표', () => {
   it('꼬리 길이는 화면 크기(--u)를 따르고, 크기가 바뀌면 다시 잰다', async () => {
     const stem = (): number => tagOf('달리는거북이').querySelector('.hud-tag__stem')!.getBoundingClientRect().height;
     for (const u of [2, 0.75]) {
+      Object.assign(host.style, { width: `${1920 * u}px`, height: `${1080 * u}px` });
       host.style.setProperty('--u', `${u}px`);
       await settle();
       expect(stem(), `${u}px`).toBeCloseTo(14 * u, 0);
@@ -371,6 +372,17 @@ describe('이름표', () => {
     expect(tagsOn()).toEqual(['달리는거북이']);
   });
 
+  it('속도계를 덮지 않는다: 옆 차가 그 뒤로 들어가면 램프 위로 올린다. 화면 끝에서도 잘리지 않는다', async () => {
+    const { left, top } = host.getBoundingClientRect(), gauge = q('.hud-cluster').getBoundingClientRect();
+    Object.assign(room.racers[1]!, { tagX: gauge.left - left + 100, tagY: gauge.top - top + 30 });
+    Object.assign(room.racers[2]!, { tagX: 1258, tagY: 200 });
+    await settle();
+    expect(tagsOn()).toEqual(['새벽질주', '민수_02', '달리는거북이']);
+    const [low, side] = ['새벽질주', '민수_02'].map((n) => tagOf(n).querySelector('.hud-tag__plate')!.getBoundingClientRect());
+    expect(low!.bottom).toBeLessThan(Math.min(...all('.hud-leds i').map((i) => i.getBoundingClientRect().top)));
+    expect(side!.right).toBeLessThan(left + 1280);
+  });
+
   it('제쳐서 내 뒤로 간 사람의 이름표는 뗀다', async () => {
     room.racers[1]!.forward = -5;
     await settle();
@@ -379,6 +391,7 @@ describe('이름표', () => {
 
   it('카운트다운에는 모두에게', async () => {
     room = { ...room, racers: racers(COLORS.map((_, i) => `친구${i}`)), order: COLORS.map((_, i) => i), grid: true };
+    room.racers.forEach((r, i) => (r.tagX = 330 + 110 * i));
     await settle();
     expect(tagsOn()).toHaveLength(7);
     room.grid = false;

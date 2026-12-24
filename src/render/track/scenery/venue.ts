@@ -1,4 +1,5 @@
 import { Color, Mesh, type InstancedMesh, type Material } from 'three';
+import { TEAMS } from '../../../data/teams';
 import type { TrackDef } from '../../../data/tracks/types';
 import type { Track } from '../../../sim/track/track';
 import { HOUSE_SPONSOR, SPONSORS } from '../signage';
@@ -28,7 +29,7 @@ import {
   type Frame,
 } from './venueLayout';
 import { LAYER, createVenueMaterial } from './venueMaterial';
-import { TEAMS, createSignAtlas, signUv, sponsorTiles, teamUv, type UvRect } from './venueSigns';
+import { createSignAtlas, signUv, sponsorTiles, teamUv, type UvRect } from './venueSigns';
 
 /**
  * 서킷 구조물: 관중석(계단식 좌석·통로·지붕 트러스·대형 화면·관중), 피트 건물(차고·유리 라운지·관제탑),

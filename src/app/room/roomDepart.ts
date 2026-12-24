@@ -1,5 +1,6 @@
 import { Group, Mesh, type EventDispatcher, type InterleavedBufferAttribute, type Material, type WebGLRenderer } from 'three';
 import { smoothstep } from '../../core/math';
+import type { AiCarModel } from '../../render/car/modelCar';
 
 /**
  * 대기실에서 판으로 도는 동안의 시간표(초). 대기실에 서 있던 친구의 불투명한 차와 달릴 때의 반투명한 차가 같은 때에 맞바뀐다
@@ -73,6 +74,29 @@ export class Rehearsal {
       this.waiting.set(mesh, { shown, forget });
     }
     this.next();
+  }
+
+  /**
+   * 단단한 차가 달리며 처음 그릴 것: 멀리서 쓰는 가벼운 버전과, 서로 지나가며 지우는 모습. 가까운 버전의 모양은 대기실에 서 있는 같은 차가 이미 그렸다.
+   * 그 차가 가까운 버전을 쓰지 않는 품질이면(near가 거짓) 가벼운 버전만. 직접 만든 차체는 하나뿐이라 대기실에서 이미 다 그렸다.
+   */
+  addRacer(car: Pick<AiCarModel, 'root'> & Partial<Pick<AiCarModel, 'near' | 'setNear' | 'dots'>>): void {
+    if (!car.dots) return;
+    const { near = false } = car;
+    const parts = (): Part[] => {
+      const whole: Mesh[] = [];
+      car.root.traverseVisible((o) => void ((o as Mesh).isMesh && whole.push(o as Mesh)));
+      return [...whole, ...car.dots!()];
+    };
+    const { visible } = car.root;
+    car.root.visible = true;
+    car.setNear?.(false);
+    this.add(parts());
+    if (near) {
+      car.setNear?.(true);
+      this.add(parts(), true);
+    }
+    car.root.visible = visible;
   }
 
   private next(): void {

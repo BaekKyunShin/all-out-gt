@@ -28,7 +28,8 @@ import { distanceCell, selectableTracks, trackAspect, trackFactCells, trackFacts
  * 여는 까닭이 「바꾸기」라 처음 포커스는 출발 버튼이 아니라 맨 윗줄(트랙)이다.
  *
  * 주소: /lab/roomSetup.html?class=a|b   차 등급(없으면 제한 없음)
- *       &focus=track|tod|weather|laps|class|go   처음 포커스
+ *       &touch=off      친구 차를 통과(없으면 부딪힘 — 2-b, docs/plans/2026-12-23-car-contact-design.md)
+ *       &focus=track|tod|weather|laps|class|touch|go   처음 포커스
  * 뒤 장면은 찍어 둔 네 장뿐이라(노을 · 노을에 준비가 풀린 뒤 · 밤 · 낮 비) 다른 조건을 고르면 노을이 남는다.
  */
 
@@ -44,6 +45,11 @@ const LIMIT_SAYS: Readonly<Record<Limit, string>> = {
   a: '가장 빠른 S 등급 차는 고를 수 없습니다.',
   b: '모두 B 등급 차로 달립니다.',
 };
+/** 친구 차와 부딪히나(2-b). AI 차와는 늘 부딪힌다. */
+const TOUCH: readonly Choice<boolean>[] = [
+  { value: true, label: '부딪힘' },
+  { value: false, label: '통과' },
+];
 const LAPS: readonly Choice<number>[] = [1, 2, 3, 4, 5].map((value) => ({ value, label: `${value}랩` }));
 
 const params = new URLSearchParams(location.search);
@@ -60,6 +66,7 @@ let laps = 2;
 let tod: TimeOfDay = 'sunset';
 let weather: Weather = 'clear';
 const asked = params.get('class');
+let touch = params.get('touch') !== 'off';
 let limit: Limit = asked === 'a' || asked === 'b' ? asked : 'none';
 
 const body = frame(view, '레이스 설정');
@@ -129,6 +136,9 @@ const classPick = segmented(classRow, { label: '차 등급', cls: 'mn-setup__cla
 const says = h('div', 'mn-setup__surface', classRow);
 says.setAttribute('aria-live', 'polite');
 
+const touchRow = addRow('친구 차');
+const touchPick = segmented(touchRow, { label: '친구 차', cls: 'mn-setup__class mn-setup__touch', choices: TOUCH, value: touch, onChange: (v) => { touch = v; draw(); } });
+
 h('div', 'mn-setup__rule k-enter', body);
 const actions = h('div', 'mn-setup__actions k-enter', h('div', 'mn-setup__foot', body));
 const LOBBY: Readonly<Record<Limit, string>> = { none: 'host', a: 'hostClass', b: 'hostClassB' };
@@ -171,7 +181,7 @@ function prompts(): void {
 
 draw();
 stagger(view);
-const picks: Record<string, PickHandle<never> | PickHandle<string> | PickHandle<number>> = { track: trackPick, tod: todPick, weather: weatherPick, laps: lapPick, class: classPick };
+const picks: Record<string, PickHandle<never> | PickHandle<string> | PickHandle<number> | PickHandle<boolean>> = { track: trackPick, tod: todPick, weather: weatherPick, laps: lapPick, class: classPick, touch: touchPick };
 const pick = picks[params.get('focus') ?? 'track'];
 focus.reset(view, pick?.options.find((o) => o.classList.contains('is-selected')) ?? go);
 prompts();

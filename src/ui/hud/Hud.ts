@@ -111,6 +111,7 @@ export class Hud {
     this.position = new PositionBadge(this.root);
     this.minimap = new Minimap(this.root);
     this.cluster = new SpeedCluster(this.root);
+    tags.avoid(this.cluster.root);
     this.banner = new Banner(this.root);
     const nitro = { target: () => this.cluster.nitroRect(), arrive: () => this.cluster.pulseNitro() };
     this.driftMeter = new DriftMeter(this.root, nitro);

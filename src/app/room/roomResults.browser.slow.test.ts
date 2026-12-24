@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import type { RoomClient } from '../../online/room/client';
-import { encodePoses, POSE_TICKS } from '../../online/room/poseCodec';
+import { LINE } from '../../online/room/sheet';
 import { RESULTS_MS } from '../../online/room/state';
-import { createGhostPose } from '../../sim/race/ghostPlayback';
+import { KEY } from '../../sim/room/keys';
 import { SIM_STEP } from '../../sim/step';
 import type { App } from '../App';
 import { SHOW } from '../showtime';
-import { closeGame, cross, FRAME, FRIEND, inside, ME, meet, openGame, pass, type RoomServer } from './roomAppTestKit';
+import { cross } from './crossKit';
+import { closeGame, FRAME, FRIEND, inside, ME, meet, openGame, pass, type RoomServer } from './roomAppTestKit';
 
 /**
  * 판의 끝: 결승 · 시간이 다 됨 · 포기 · 끊긴 채 결승 → 결과표 → 대기실. 로그인한 진짜 App을 진짜 방 규칙에 잇는다(roomAppTestKit).
@@ -53,14 +54,22 @@ const caption = async (): Promise<string> => {
 };
 const wins = (nick: string): string => text([...document.querySelectorAll('.rm-seat')].find((s) => text(s).includes(nick))?.querySelector('.rm-seat__wins'));
 
-/** 화면을 그리며 ms를 보낸다. 친구들은 초속 40m로 달리고 있다고 알린다. */
+/** 친구마다 이 판에서 방에 보낸 데까지(틱). */
+const told = new Map<RoomClient, { goAt: number; tick: number }>();
+/** 친구가 가속 페달만 밟고 있다고 알린다. */
+function hold(f: RoomClient): void {
+  const goAt = f.state().room?.race?.goAt;
+  if (goAt === undefined) return;
+  const cov = Math.floor((f.time.now() - goAt) / (SIM_STEP * 1000)), was = told.get(f), from = was?.goAt === goAt ? was.tick : 0;
+  if (cov <= from) return;
+  if (f.sendKeys({ from, cov, assists: 0, mark: null, lines: from === 0 ? [{ tick: 0, kind: LINE.keys, value: KEY.gas }] : [] })) told.set(f, { goAt, tick: cov });
+}
+
+/** 화면을 그리며 ms를 보낸다. 친구들은 달리고 있다. */
 async function play(ms: number, until: () => boolean = () => false): Promise<void> {
   for (let t = 0; t < ms && !until(); t += FRAME) {
     await pass(FRAME);
-    for (const f of friends) {
-      const goAt = f.state().room?.race?.goAt ?? Infinity, tick = Math.floor((f.time.now() - goAt) / (SIM_STEP * 1000) / POSE_TICKS) * POSE_TICKS;
-      if (tick > 0) f.sendPoses(encodePoses([{ tick, frame: createGhostPose(), distance: tick * SIM_STEP * 40, flags: 0 }]));
-    }
+    friends.forEach(hold);
     inside(app).frame(performance.now());
   }
 }
@@ -300,6 +309,7 @@ describe('인터넷이 끊긴 채 들어왔다', { timeout: 120_000 }, () => {
     server.net(ME.id, false);
     await play(500);
     cross(app.game.room!);
+    await play(FRAME);
     const { ms } = app.game.room!;
     await play(4000);
     press('Enter');

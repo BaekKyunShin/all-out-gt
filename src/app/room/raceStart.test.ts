@@ -5,7 +5,7 @@ import type { RoomLinkView } from './roomLink';
 
 const GO = 1_800_000_000_000, ME = 7;
 const runner = (id: number, more: Partial<RunnerView> = {}): RunnerView => ({ id, nick: `p${id}`, carId: 'mazda-rx7', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, ...more });
-const race = (mine: Partial<RunnerView> = {}, goAt = GO): RaceView => ({ goAt, seed: 1, poseHz: 10, runners: [runner(8), runner(ME, mine)], ai: [], aiClass: 'S', deadlineMs: null });
+const race = (mine: Partial<RunnerView> = {}, goAt = GO): RaceView => ({ goAt, seed: 1, runners: [runner(8), runner(ME, mine)], ai: [], aiClass: 'S', deadlineMs: null });
 const view = (r: RaceView | null, phase: RoomView['phase'] = 'race', you: number | null = ME): RoomLinkView =>
   ({ code: '482913', link: { at: 'on' }, you, room: { phase, race: r } as unknown as RoomView }) as RoomLinkView;
 

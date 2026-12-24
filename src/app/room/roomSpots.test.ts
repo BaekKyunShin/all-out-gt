@@ -13,7 +13,7 @@ const START = 400, LENGTH = 3000;
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
   ({ id, nick: `p${id}`, slot: id, carId: 'audi-r8-v10', paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
 const room = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
-  code: '482913', hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null },
+  code: '482913', hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null, bump: true },
   seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 const spots = (r: RoomView, me = 1) => spotsOf(r, me, START, LENGTH);
@@ -41,7 +41,7 @@ describe('대기실의 출발 자리', () => {
   });
 
   it('달리는 중인 사람의 자리는 비어 있고 다른 차는 그 자리로 당겨 서지 않는다. 결승하고 다음 판을 준비하면 돌아온다', () => {
-    const race = { goAt: 0, seed: 1, poseHz: 10, runners: [runner(1), runner(2), runner(3, true)], ai: [], aiClass: 'S', deadlineMs: null };
+    const race = { goAt: 0, seed: 1, runners: [runner(1), runner(2), runner(3, true)], ai: [], aiClass: 'S', deadlineMs: null };
     const r = room([seat(1), seat(2, { ready: true }), seat(3), seat(4)], { phase: 'race', race });
     expect(spots(r, 4).map((s) => [s.key, s.away])).toEqual([['p1', true], ['p2', false], ['p3', false], ['p4', false]]);
     expect(spots({ ...r, phase: 'results' }, 4).every((s) => !s.away)).toBe(true);
@@ -49,7 +49,7 @@ describe('대기실의 출발 자리', () => {
   });
 
   it('대기실을 보고 있는 나는 판에 이름이 남아 있어도 자리에 서 있다', () => {
-    const race = { goAt: 0, seed: 1, poseHz: 10, runners: [runner(1), runner(2)], ai: [], aiClass: 'S', deadlineMs: null };
+    const race = { goAt: 0, seed: 1, runners: [runner(1), runner(2)], ai: [], aiClass: 'S', deadlineMs: null };
     const r = room([seat(1), seat(2)], { phase: 'race', race });
     expect([1, 2].map((me) => spots(r, me).map((s) => s.away))).toEqual([[false, true], [true, false]]);
   });

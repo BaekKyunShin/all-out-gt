@@ -1,40 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../core/rng';
-import { POSE_TICKS } from '../../online/room/poseCodec';
 import { bench, racing, T0 } from '../../online/room/roomTestKit';
-import type { MotionFrame } from '../../sim/race/ghostTypes';
-import { LivePoseBuffer } from './livePoseBuffer';
-import { RoomOrder, type OrderRunner } from './roomOrder';
+import { DistanceBook } from './distanceBook';
+import { ORDER_TICKS, RoomOrder, type OrderRunner } from './roomOrder';
 
-/** 사람끼리의 순위 · 간격 · 추월. 달린 거리는 틱의 함수로 적고, 기록은 실제로 받은 자세를 담는 상자(LivePoseBuffer)에 표본으로 넣는다. */
+/** 사람끼리의 순위 · 간격 · 추월. 달린 거리는 틱의 함수로 적고, 기록은 실제로 쓰는 거리 장부(DistanceBook)에 적는다. */
 
 /** 틱 → 출발선부터 달린 거리(m). */
 type Course = (tick: number) => number;
 const SEC = 120;
 const toMs = (tick: number): number => (tick * 1000) / SEC;
 
-const FRAME: MotionFrame = { x: 0, y: 0, z: 0, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: 0, brake: false, reverse: false };
-
 /** 정한 대로 달리는 사람. 친구의 거리는 전송된 값(f32)이고, 내 것(mine)은 재던 그대로다. */
 class Runner implements OrderRunner {
-  readonly log = new LivePoseBuffer();
+  readonly log: DistanceBook;
   ms: number | null = null;
   away = false;
   /** 소식이 끊겼다(run이 표본을 더 넣지 않는다). */
   silent = false;
   readonly course: Course;
   private readonly mine: boolean;
-  private next = 0;
+  private next = ORDER_TICKS;
 
   constructor(course: Course, mine = false) {
     this.course = course;
     this.mine = mine;
-    this.reach(0);
+    this.log = new DistanceBook(this.at(0));
   }
 
   /** 그 틱까지의 표본이 닿았다. */
   reach(tick: number): void {
-    for (; this.next <= tick; this.next += POSE_TICKS) this.log.push([{ tick: this.next, frame: FRAME, distance: this.at(this.next), flags: 0 }], this.next);
+    for (; this.next <= tick; this.next += ORDER_TICKS) this.log.write(this.next, this.at(this.next));
+    this.log.settle(tick);
   }
 
   at(tick: number): number {
@@ -428,7 +425,7 @@ describe('기록이 오지 않는 사람', () => {
   };
 
   it.each([true, false])('한 번도 소식이 없는 사람은 기다리지 않고, 뒤에 둔다(불러오는 중이라고 알렸나: %s)', (away) => {
-    const me = new Runner(cruise(-6, 60)), order = new RoomOrder([{ log: new LivePoseBuffer(), ms: null, away }, me], 1);
+    const me = new Runner(cruise(-6, 60)), order = new RoomOrder([{ log: { lastTick: -Infinity, distanceAt: () => undefined, tickAt: () => undefined }, ms: null, away }, me], 1);
     me.reach(SEC);
     order.update(SEC);
     expect(order.tick).toBe(SEC);
@@ -475,7 +472,7 @@ describe('기록이 오지 않는 사람', () => {
     const people = [cruise(0, 60), cruise(-30, 60)].map((c) => new Runner(c)), order = new RoomOrder(people, 0);
     for (const { log } of people) {
       const read = log.distanceAt.bind(log);
-      log.distanceAt = (tick) => { asked.push(tick); return read(tick); };
+      log.distanceAt = (tick: number) => { asked.push(tick); return read(tick); };
     }
     for (const p of people) p.reach(6000);
     order.update(6000);

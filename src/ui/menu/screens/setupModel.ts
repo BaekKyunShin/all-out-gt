@@ -305,6 +305,12 @@ export const CAP_CHOICES: readonly Choice<CarClass | null>[] = CLASS_CAPS.map((v
   label: value === null ? '제한 없음' : isLowest(value) ? `${value}만` : `${value} 이하`,
 }));
 
+/** 친구 차와 부딪히나(RoomConfig.bump). AI 차와는 늘 부딪힌다. */
+export const TOUCH_CHOICES: readonly Choice<boolean>[] = [
+  { value: true, label: '부딪힘' },
+  { value: false, label: '통과' },
+];
+
 /** 고른 등급의 결과 한 문장. 등급이 무엇인지(빠르기 순서)도 여기서 안다. */
 export function capSays(cap: CarClass | null): string {
   const fastest = [...CLASS_ORDER].reverse();

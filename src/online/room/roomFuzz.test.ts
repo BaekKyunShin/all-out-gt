@@ -145,7 +145,7 @@ function checkForward(old: RoomCore, core: RoomCore): void {
   const { race: a } = old, { race: b } = core;
   if (!a || !b || core.raceNo !== old.raceNo || a === b) return;
   must(a.deadlineMs === null || b.deadlineMs === a.deadlineMs, '마감이 바뀌었다');
-  must(b.goAt === a.goAt && b.seed === a.seed && b.ai === a.ai && b.aiClass === a.aiClass && b.poseHz === a.poseHz, '굳힌 판이 바뀌었다');
+  must(b.goAt === a.goAt && b.seed === a.seed && b.ai === a.ai && b.aiClass === a.aiClass, '굳힌 판이 바뀌었다');
   must(b.runners.length === a.runners.length, '달리는 명단이 바뀌었다');
   a.runners.forEach((was, i) => {
     const r = b.runners[i]!;
@@ -160,9 +160,9 @@ function checkForward(old: RoomCore, core: RoomCore): void {
 const OPEN = new Set([
   't', 'you', 'resume', 'now', 'room', 'race', 'id', 'nick', 'text', 'what', 'ms', 'deadlineMs', 'c', 's', 'why', // ServerMsg
   'code', 'hostId', 'phase', 'raceNo', 'config', 'seats', 'grid', 'ai', 'results', 'resultsUntil', // RoomView
-  'trackId', 'laps', 'timeOfDay', 'weather', 'classes', // RoomConfig
+  'trackId', 'laps', 'timeOfDay', 'weather', 'classes', 'bump', // RoomConfig
   'slot', 'carId', 'paint', 'carClass', 'wins', 'ready', 'away', 'pct', 'lost', 'build', // SeatView
-  'goAt', 'seed', 'poseHz', 'runners', 'aiClass', 'bestLapMs', 'out', 'rank', // RaceView · RunnerView · ResultRow
+  'goAt', 'seed', 'runners', 'aiClass', 'bestLapMs', 'out', 'rank', // RaceView · RunnerView · ResultRow
 ]);
 /** 시험의 토큰과 해시는 이 글자로 시작한다. */
 const TOKEN = 'token#', HASH = 'hash#';
@@ -534,7 +534,7 @@ const say = (make: (w: World) => RoomMsg, who: (w: World) => Conn | undefined = 
 };
 const AWAYS: readonly Away[] = ['garage', 'loading', null, null];
 const configOf = ({ rng }: World): RoomConfig =>
-  ({ ...CONFIG, trackId: rng.pick(['coast', 'city']), laps: rng.pick([1, 2, 2, 3, 5]), classes: rng.pick([null, null, ['A', 'B'], ['B']]) });
+  ({ ...CONFIG, trackId: rng.pick(['coast', 'city']), laps: rng.pick([1, 2, 2, 3, 5]), classes: rng.pick([null, null, ['A', 'B'], ['B']]), bump: rng.chance(0.7) });
 
 /** 할 일과 그 무게(대기실 · 레이스 · 결과). 사람이 모여 준비하고 달리는 일이 잦고, 훼방은 드물다. 할 사람이 없으면 다시 뽑는다. */
 const ACTS: readonly { at: readonly [number, number, number]; make: (w: World) => RoomEvent | undefined }[] = [

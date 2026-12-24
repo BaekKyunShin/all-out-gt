@@ -23,7 +23,7 @@ export const LOBBY_TEXT = {
   code: '초대 코드',
   waiting: '친구를 기다리는 중',
   addAi: 'AI 차 추가',
-  /** 「AI 차 추가」에 포커스하면 옆에 뜨는 두 줄. */
+  /** 「AI 차 추가」에 포커스하면 옆에 뜨는 말. 둘째 줄은 친구 차가 통과하는 방에서만(LobbyView.aiHint). */
   aiHint: ['컴퓨터가 운전하는 차입니다.', '친구 차는 통과하지만 AI 차는 부딪힙니다.'],
   /** 내보내기를 한 번 누른 줄의 칩(앞은 주의 색). */
   kick: ['다시 못 들어옵니다.', '한 번 더 누르면 내보냅니다.'],
@@ -179,6 +179,7 @@ export interface LobbyView {
   code: string;
   invite: { label: string; check: boolean } | null;
   addAi: boolean;
+  aiHint: readonly string[];
   /** 버튼 위의 까닭(warn = 주의 색). 줄바꿈이 있으면 두 줄이다. */
   note: { text: string; tone: 'warn' | 'plain' } | null;
   /** 복사하지 못했다: 선택해 둘 초대 링크. */
@@ -213,6 +214,7 @@ export function lobbyView(l: Lobby, ui: LobbyUi, now: number): LobbyView {
     code: room.code.replace(/^(\d{3})(\d{3})$/, '$1 $2'),
     invite: has('invite') ? { label: copied ? LOBBY_TEXT.copied : LOBBY_TEXT.invite, check: copied } : null,
     addAi: has('addAi'),
+    aiHint: LOBBY_TEXT.aiHint.slice(0, room.config.bump ? 1 : 2),
     note: noteOf(l, ui, now),
     link: online && ui.copyFailed ? inviteLink(l.origin, room.code) : null,
     go,
@@ -322,7 +324,10 @@ function overText(cap: CarClass): { say: string; go: string } {
   return { say: `이 방에서는 ${above} 등급 차를 탈 수 없습니다.`, go: `${capLabel(cap)} 차 고르기` };
 }
 
-/** 정하지 않은 등급은 쓰지 않는다 — 처음 보는 사람은 「제한 없음」이 무엇의 제한인지 모른다. */
+/**
+ * 등급과 친구 차는 처음 값(제한 없음 · 부딪힘)이면 쓰지 않는다: 늘 있는 말은 읽히지 않는다. 처음 값으로 되돌렸을 때만 바뀐 낱말이 밝은 동안 보인다
+ * — 그냥 사라지면 손님은 무엇이 바뀌었는지 모른다.
+ */
 function setupOf({ room: { config }, cap }: LobbyRoom, ui: LobbyUi, now: number): LobbyView['setup'] {
   const words: [keyof RoomConfig, string][] = [
     ['trackId', trackById(config.trackId)?.name.ko ?? config.trackId],
@@ -330,8 +335,9 @@ function setupOf({ room: { config }, cap }: LobbyRoom, ui: LobbyUi, now: number)
     ['timeOfDay', nameOf(TIME_LABEL, config.timeOfDay)],
     ['weather', nameOf(WEATHER_LABEL, config.weather)],
   ];
-  if (cap !== null) words.push(['classes', capLabel(cap)]);
   const fresh = ui.changed && now < ui.changed.until ? ui.changed.keys : [];
+  if (cap !== null || fresh.includes('classes')) words.push(['classes', cap === null ? '등급 제한 없음' : capLabel(cap)]);
+  if (!config.bump || fresh.includes('bump')) words.push(['bump', config.bump ? '친구 차 부딪힘' : '친구 차 통과']);
   return words.map(([key, text]) => ({ key, text, fresh: fresh.includes(key) }));
 }
 

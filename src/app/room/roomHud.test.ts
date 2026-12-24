@@ -23,7 +23,7 @@ function start() {
   camera.updateMatrixWorld();
   const root = new Object3D();
   const rival = (runner: number, x: number, z: number): RoomRival => ({
-    runner, spec: { dims: DIMS } as never, paint: friendPaint(runners[runner]!), body: { root: new Object3D() } as never,
+    runner, spec: { dims: DIMS } as never, paint: friendPaint(runners[runner]!), ghost: undefined as never, solid: undefined, root: new Object3D(),
     pose: Object.assign(createGhostPose(), { x, z, yaw: 0.3, ny: 1 }), fade: 1, distance: Math.hypot(x, z + 6),
   });
   const cars = [rival(0, -2, 20), rival(2, 3, 40)];
@@ -102,7 +102,7 @@ describe('RoomHud: 방 판 → 주행 화면의 값', () => {
     hidden(() => (car.pose.x = 90), () => (car.pose.x = -2));
     hidden(() => (car.pose.z = -30), () => (car.pose.z = 20));
     hidden(() => (car.fade = 0), () => (car.fade = 1));
-    hidden(() => (car.body.root!.visible = false), () => (car.body.root!.visible = true));
+    hidden(() => (car.root = undefined), () => (car.root = new Object3D()));
     expect(hud.state.racers[1]!.distance).toBe(Infinity); // 나
   });
 

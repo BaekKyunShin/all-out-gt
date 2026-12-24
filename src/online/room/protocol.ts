@@ -3,7 +3,7 @@
  * 그래서 어느 한쪽에만 있는 것(DOM · Node · Cloudflare)에 기대지 않는다. 꼴을 바꾸면 ROOM_PROTOCOL을 올린다(옛 탭은 새로 고침 안내).
  */
 
-export const ROOM_PROTOCOL = 1;
+export const ROOM_PROTOCOL = 2;
 export const ROOM_MAX = 8;
 export const PING = 'p', PONG = 'q'; // 자동 응답 핑(방을 깨우지 않는다)
 
@@ -14,6 +14,8 @@ export interface RoomConfig {
   weather: string;
   /** 고를 수 있는 차 등급(null = 제한 없음). 「A 이하」를 상한 하나로 적지 않는 까닭: 방은 등급의 순서를 모른다(게임이 푼다 — src/ui/online/classLimit.ts). */
   classes: readonly string[] | null;
+  /** 사람끼리 부딪히는가. 아니어도 AI와는 부딪힌다. */
+  bump: boolean;
 }
 
 /** 이 등급의 차로 준비하고 출발할 수 있나. */
@@ -25,7 +27,7 @@ export const sameConfig = (a: RoomConfig, b: RoomConfig): boolean =>
 
 export type Away = 'garage' | 'loading' | null;
 
-/** 브라우저 → 방(글자 프레임 JSON). 자세는 이진 프레임. */
+/** 브라우저 → 방(글자 프레임 JSON). 조작은 이진 프레임(sheetCodec.ts). */
 export type ClientMsg =
   | { t: 'car'; carId: string; paint: number | null; carClass: string }
   | { t: 'ready'; on: boolean }
@@ -121,8 +123,6 @@ export interface RaceView {
   goAt: number;
   /** 모든 화면에서 같은 것을 뽑는 시드: AI의 실력과 신호등이 다 켜진 뒤 꺼지기까지의 시간. */
   seed: number;
-  /** 자세를 보내는 주기(초당 묶음 수) — 서버가 정해 배포 없이 조절한다. */
-  poseHz: number;
   /** 출발 자리 차례(맨 앞부터). */
   runners: RunnerView[];
   /** 이 판의 AI 번호. 달리는 중에 사람이 들어오면 방의 목록은 줄 수 있어 따로 굳힌다. */
@@ -148,7 +148,7 @@ export interface RunnerView {
   out: boolean;
 }
 
-/** 결과표의 사람 한 줄. AI 줄은 없다: 방은 AI의 기록을 모르고, 모두에게 같은 AI의 판(AiRewind)을 도는 브라우저가 저마다 끼운다. */
+/** 결과표의 사람 한 줄. AI 줄은 없다: 방은 AI의 기록을 모르고, 모두에게 같은 판(RoomRewind)을 도는 브라우저가 저마다 끼운다. */
 export interface ResultRow {
   id: number;
   nick: string;

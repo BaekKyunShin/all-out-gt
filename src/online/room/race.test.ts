@@ -31,7 +31,7 @@ describe('출발', () => {
     const b = bench(lined([1, 2], { ai: [0, 2], seats: [seat(1), seat(2, { carId: 'car-b', paint: 5, carClass: 'A' })] }));
     const fx = b.start(1);
     const race: RaceView = {
-      goAt: T0 + 7000, seed: 77, poseHz: 10, ai: [0, 2], aiClass: 'S', deadlineMs: null,
+      goAt: T0 + 7000, seed: 77, ai: [0, 2], aiClass: 'S', deadlineMs: null,
       runners: [
         { id: 1, nick: 'p1', carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false },
         { id: 2, nick: 'p2', carId: 'car-b', paint: 5, laps: 0, ms: null, bestLapMs: null, out: false },
@@ -86,14 +86,6 @@ describe('출발', () => {
     const b = bench(lined([1, 2, 3], {}, [conn(1), conn(2, { ready: true })]));
     expect(wakes(b.start(1))).toEqual([T0 + LOST_MS]);
     expect(b.view().race!.runners.map((r) => r.id)).toEqual([1, 2]);
-  });
-
-  it('5명부터는 초당 다섯 묶음', () => {
-    for (const [n, hz] of [[2, 10], [4, 10], [5, 5], [8, 5]] as const) {
-      const b = bench(lined([1, 2, 3, 4, 5, 6, 7, 8].slice(0, n)));
-      b.start(1);
-      expect(b.view().race!.poseHz).toBe(hz);
-    }
   });
 
   it('출발 자리는 다음 판의 차례에서 달릴 사람만', () => {

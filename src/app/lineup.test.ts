@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../data/cars';
-import { TEAMS } from '../render/track/scenery/venueSigns';
+import { TEAMS } from '../data/teams';
 import { LINEUP, colorDistance, lineupFrom, rivalLineup, rivalSpecs } from './lineup';
 
 const SEEDS = [7, 1, 2, 42, 2026, 99991];

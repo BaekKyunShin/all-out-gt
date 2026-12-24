@@ -7,7 +7,7 @@ import type { Turn } from './turn';
 
 /** 방 규칙의 작업대 도구. 규칙은 step.test.ts. */
 
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true };
 const seat = (id: number): Seat =>
   ({ id, nick: `p${id}`, slot: id - 1, carId: 'car-a', paint: null, carClass: 'S', wins: 0, joined: id, lostAt: null, lastIat: 1, resumeHash: null, win: 'w', floods: 0 });
 const conn = (id: number): Conn => ({ cid: `c${id}`, id, build: '3.1', ready: false, away: null, pct: null, visible: true });
