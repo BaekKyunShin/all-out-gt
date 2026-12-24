@@ -204,6 +204,12 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 서킷 사진: 글 없이. 이름·길이는 사진(.circuit__media) 밖, 아래에 둔다.
   for (const media of circuits.matchAll(/<div class="circuit__media"[\s\S]*?<\/div>/g)) expect(media[0]).not.toMatch(/circuit__name|circuit__len/);
   expect(html).toMatch(/<nav class="gnb__nav"[^>]*>[\s\S]*?<a href="#circuits">서킷<\/a>/);
+  // 플레이(2026-12-23): 소식·내 기록 줄과 서킷 사이, 게임 메뉴의 세 모드를 내 기록 표와 같은 이름으로. 시작 버튼·게임 링크는 없다.
+  const play = /<section class="block play" id="play"[\s\S]*?<\/section>/.exec(html)![0];
+  expect(html.indexOf('id="play"')).toBeGreaterThan(html.indexOf('id="records"'));
+  expect(html.indexOf('id="play"')).toBeLessThan(html.indexOf('id="circuits"'));
+  expect([...play.matchAll(/<h3 class="play__name">([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(['레이스', '기록 도전', '친구와 레이스']);
+  expect(play).not.toMatch(/data-play|href="\/play\//);
   // 가벼워 보이는 움직임은 뺐다(1차 검토): 자석 버튼·글자 굴림·부드러운 스크롤·아래 제목 마스크.
   for (const gone of ['data-magnetic', 'cta-mag', 'class="roll"', 'data-reveal="heading"', 'lenis']) expect(html).not.toContain(gone);
   // 로그인: 처음(스크립트 전)에는 로그인 전. 머리띠·내 기록 카드의 「로그인」은 이 페이지의 로그인 창을 연다(2026-12-20 — 스크립트가 없으면

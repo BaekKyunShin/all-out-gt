@@ -333,6 +333,34 @@
       </div>
 
       <!--
+        ───────── 플레이: 게임 메인 메뉴의 세 모드(2026-12-23, 기획·UI/UX·개발 3차 검토) ─────────
+        처음 온 사람이 「레이스」·「기록 도전」이 무엇인지 몰랐다(사용자 질문 2026-12-19). 내 기록 표의 열 이름과 같은 이름을 쓴다(「레이스 시작」의 「시작」은 버튼처럼 읽혀 뺀다).
+        자주 묻는 질문과 같은 틀(제목 4칸 · 목록 8칸, 선으로 나눈 줄). 줄은 누르는 것이 아니다 — 시작 버튼은 첫 화면과 게임 화면 띠 둘뿐(e2e/build.spec.ts).
+        바뀔 수 있는 개수(AI n대·n명)와 친구 차 충돌 같은 바뀔 수 있는 규칙은 적지 않는다.
+        모드마다 실제 게임 사진은 따로 찍어 더한다(맥 GPU, 로컬 미리보기 — 배포 사이트에서 찍으면 진짜 랭킹·계정이 생긴다).
+      -->
+      <section class="block play" id="play" aria-labelledby="play-title">
+        <header class="block__head"><h2 id="play-title">플레이</h2></header>
+        <div class="play__body">
+          <ul class="play__list">
+            <li class="play__row">
+              <h3 class="play__name">레이스</h3>
+              <p class="play__text">AI가 모는 차들과 순위를 다퉈요. 시간대·날씨·랩 수는 출발 전에 정해요.</p>
+            </li>
+            <li class="play__row">
+              <h3 class="play__name">기록 도전</h3>
+              <p class="play__text">내 최고 기록이나 랭킹에서 고른 사람의 주행을 상대로 한 바퀴 기록을 줄여요.</p>
+            </li>
+            <li class="play__row">
+              <h3 class="play__name">친구와 레이스</h3>
+              <p class="play__text">초대 링크나 코드로 친구를 불러 함께 출발해요. 여기서 낸 기록은 계정에 남지 않아요.</p>
+            </li>
+          </ul>
+          <p class="play__note">레이스는 로그인 없이 바로 달릴 수 있어요. 기록을 계정에 남기고 기록 도전·친구와 레이스를 하려면 로그인이 필요해요.</p>
+        </div>
+      </section>
+
+      <!--
         ───────── 서킷: 넓은 사진 띠 셋(D3안) ─────────
         글은 서킷 이름과 길이뿐. 길이는 빌드가 게임 트랙 데이터로 재서 넣는다(@km 자리표, site/tracklen.ts · site/plugin.ts).
         띠는 첫 화면 띠처럼 1440px까지 넓게, 본문 칸 밖으로 나간다. 사진은 스크롤에 맞춰 머리띠와 같은 기울기의 칼날로 열린다(D3+안, site/motion.ts).
@@ -586,6 +614,7 @@
               <option>알프스 밸리 서킷</option>
               <option>네오 시티 서킷</option>
               <option>기록 도전·랭킹</option>
+              <option>친구와 레이스</option>
               <option>로그인·계정</option>
               <option>게임 메뉴·설정</option>
               <option>이 페이지</option>
