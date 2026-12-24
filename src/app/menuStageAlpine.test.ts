@@ -80,15 +80,14 @@ describe('알프스를 골랐을 때의 메뉴 배경', () => {
     }
   });
 
-  it('산을 담는 구도에서는 앞줄의 상대 차를 세우지 않는다(로고와 글자 뒤에 걸린다) — 레이스 설정·차고와 다른 트랙은 그대로', () => {
+  it('타이틀과 글만 읽는 화면에는 앞줄의 상대 차를 세우지 않는다(로고와 글자 뒤에 걸린다) — 메인·레이스 설정·차고와 다른 트랙은 그대로', () => {
     for (const screen of STAGE_SCREENS) {
-      expect(stageShowsRivals(screen, 'alpine'), screen).toBe(!(SCREENS as readonly string[]).includes(screen));
+      expect(stageShowsRivals(screen, 'alpine'), screen).toBe(['main', 'setup', 'garage'].includes(screen));
       expect(stageShowsRivals(screen, 'coast'), screen).toBe(screen !== 'leaderboard');
     }
-    expect(stageRivalsAfter('main', true, 'alpine')).toBe(false);
-    expect(stageRivalsAfter('setup', false, 'alpine')).toBe(true);
+    expect(stageRivalsAfter('title', true, 'alpine')).toBe(false);
+    expect(stageRivalsAfter('main', false, 'alpine')).toBe(true);
     expect(stageRivalsAfter('quality', false, 'alpine')).toBe(false);
-    expect(stageShowsRivals('friends', 'alpine')).toBe(false);
   });
 
   it('글만 읽는 화면은 배경을 다 흐리고, 타이틀·메인은 산이 또렷하다', () => {
