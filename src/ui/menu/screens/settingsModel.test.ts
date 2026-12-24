@@ -37,7 +37,7 @@ describe('assistDetail — 주행 보조 단계가 켜는 장치', () => {
     for (const t of texts) expect(t).not.toMatch(/핸드브레이크|브레이크 탭|페달|조향이 듣/);
     const what = Object.fromEntries(assistDetail(0).systems.map((s) => [s.key, s.what]));
     expect(what.abs).toBe('급제동해도 바퀴가 잠기지 않아 방향을 틀 수 있습니다');
-    expect(what.drift).toBe('Space를 누르는 동안 드리프트 각을 잡아 주고, 떼면 바로 세워 줍니다');
+    expect(what.drift).toBe('Space를 누르는 동안 드리프트를 이어 주고, 떼면 차를 똑바로 돌려놓습니다');
     expect(assistDetail(0).summary).toBe('제동·가속·코너에서 차가 미끄러지지 않게 모두 잡아 줍니다.');
     expect(assistDetail(1).summary).toBe('구동력 제어와 자세 제어를 끄고, 드리프트 각은 그대로 잡아 줍니다.\n코너에서 가속하면 뒤가 미끄러질 수 있습니다.');
     expect(assistDetail(2).summary).toBe('보조 없이 달립니다.\n급제동하면 바퀴가 잠기고, 미끄러진 차는 직접 잡아야 합니다.');

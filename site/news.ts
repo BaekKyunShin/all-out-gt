@@ -17,7 +17,7 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   // 배포하는 날로 날짜를 고친다. 메뉴 이름은 휴대폰에서 두 줄로 갈라지지 않게 줄을 바꾸지 않는 빈칸으로 잇는다
-  { date: '2026-12-24', tag: '공지', title: '드리프트는 Space를 누르는 동안만, 기존\u00a0기록은\u00a0초기화', source: '5756a03' },
+  { date: '2026-12-24', tag: '공지', title: 'Space를 누르는 동안만 드리프트하도록 변경, 기존\u00a0기록은\u00a0초기화', source: '5756a03' },
   { date: '2026-12-23', tag: '업데이트', title: '친구를 초대해 실시간으로 함께 달리는 ‘친구와\u00a0레이스’ 오픈', source: '58f7640' },
   { date: '2026-12-22', tag: '업데이트', title: '랭킹에 오른 다른 유저의 기록에 도전하기 기능 추가', source: '2c7fa40' },
   { date: '2026-12-20', tag: '공지', title: '기록 도전 랭킹 오픈, 기존 기록은 초기화', source: 'ec229c6' },
