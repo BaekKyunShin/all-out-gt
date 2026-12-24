@@ -38,33 +38,10 @@ export interface WheelState {
 }
 
 /**
- * 브레이크 탭 드리프트(NFS식 '브레이크 드리프트') 조율값.
- * 달리는 중 조향을 크게 꺾은 채 브레이크를 짧게 톡 쳤다 떼면, 떼는 순간 뒤 그립을 잠깐 빼고 꺾은 쪽으로 요를 걸어 준다.
- * 길게 밟는 제동(트레일 브레이킹)·직진 제동·조향 없는 제동은 건드리지 않는다.
- */
-export const BRAKE_DRIFT = {
-  /** 이보다 오래 밟으면 '탭'이 아니라 보통 제동이다(초). */
-  tapMax: 0.35,
-  /** 이 속도(m/s) 이상에서만(시속 60km). */
-  minSpeed: 60 / 3.6,
-  /** 조향 입력이 이만큼 이상 꺾여 있어야 한다(0~1). */
-  minSteer: 0.6,
-  /** 탭을 뗀 직후 이 시간 안에 꺾어도 인정(키를 거의 동시에 누를 때, 초). */
-  steerGrace: 0.1,
-  /** 뒤 그립을 빼고 요를 거는 시간(초). 점점 줄어든다. */
-  kickTime: 0.5,
-  /** 탭 순간 뒤 타이어 횡그립 배수(시간이 지나며 1로 돌아온다). */
-  rearGrip: 0.45,
-  /** 꺾은 쪽으로 더하는 요 각가속도(rad/s²). 미끄럼각이 커질수록 줄인다. */
-  yawAccel: 2.6,
-  /** 이 미끄럼각(rad)에 가까워지면 요 걸기를 멈춘다. */
-  yawFade: 0.5,
-};
-
-/**
- * 드리프트 유지 보조(드리프트 모드, 상용 아케이드식).
- * 가속 페달을 밟고 조향을 안쪽으로 꺾고 있으면 그만큼의 미끄럼각을 붙잡고, 조향을 놓거나 페달을 떼면 펴지며,
- * 반대로 꺾으면 빨리 빠져나온다. 핸드브레이크·브레이크 탭 진입 중에는 페달을 밟은 것으로 본다.
+ * 누르는 동안 드리프트(드리프트 보조). Space(핸드브레이크)를 누르는 동안만 미끄러진다.
+ * 시작: 꺾으며 누르면 뒷바퀴를 잠그고 꽁무니를 돌려 준다. 미끄러지기 시작하면(드리프트 모드) 잠김을 풀고 아래 각을 붙잡는다.
+ * 유지: 진행 방향에 수직인 안쪽 힘으로 그냥 돌 때만큼 돌게 하고, 옆으로 끌리며 잃는 속도를 되돌려 준다.
+ * 끝: 떼면 모드를 끄고 풀기 구간 동안 차를 진행 방향으로 세우며 위의 도움을 서서히 거둔다. 그 뒤는 자세 제어가 맡는다.
  */
 export const DRIFT_HOLD = {
   /** 안쪽으로 끝까지 꺾었을 때 붙잡는 미끄럼각(rad, 약 30°). */
@@ -75,9 +52,60 @@ export const DRIFT_HOLD = {
   kp: 10,
   /** 미끄럼각 변화 속도 감쇠(rad/s²·s/rad). */
   kd: 2.5,
-  /** 미끄러지는 동안 속도를 잃지 않게 밀어 주는 힘(가속 페달 끝까지, sin(미끄럼각)당 m/s²). */
-  push: 4.5,
+  /** 시작할 때 꺾은 쪽으로 꽁무니를 돌려 주는 요 각가속도(rad/s²). */
+  entryYaw: 1.8,
+  /** 드리프트가 걸린 뒤 뒷바퀴 잠김을 푸는 시간(초). */
+  unlock: 0.2,
+  /** 드리프트가 걸리기 전에 뗐을 때 잠김을 푸는 시간(초) — 뒤 접지력이 한 틱에 돌아와 차가 튀지 않게. */
+  letGo: 0.1,
+  /** 드리프트를 편 뒤에도 누르고 있으면 다시 잠그는 시간(초). */
+  relock: 0.5,
+  /** 끝까지 꺾었을 때 진행 방향에 수직으로 내는 안쪽 힘의 목표(타이어 옆 접지 한계의 비율). 타이어가 내는 몫을 뺀 나머지만 더한다. */
+  carve: 0.885,
+  /** 브레이크를 끝까지 밟으면 안쪽 힘의 목표에서 빼는 몫 — 타이어가 제동과 선회를 함께 끝까지 낼 수는 없다(없으면 ↓ + Space가 그냥 브레이크 밟고 도는 것보다 짧게 돈다). */
+  brake: 0.2,
+  /**
+   * 미끄러지는 동안 진행 방향으로 남는 힘의 목표 = drive × (엔진 힘과 뒷바퀴 구동 접지의 traction배 중 작은 쪽) − 하중 × resist − 옆 접지 한계 × scrub.
+   * 그냥 돌 때 12대 × 세 노면에서 실제로 남는 힘을 잰 꼴이고 끌림만 조금 크다(그래서 그냥 도는 쪽이 살짝 빠르다).
+   * 이렇게 맞추지 않으면 옆 접지가 센 차(911)는 옆으로 끌리며 훨씬 느려지고 힘센 네 바퀴 굴림 차는 거의 느려지지 않아 30km/h 넘게 벌어진다.
+   */
+  drive: 0.6,
+  traction: 0.5,
+  resist: 0.165,
+  scrub: 0.055,
 };
+
+/** 드리프트 풀기: Space를 떼거나 드리프트 중 방향키를 놓았을 때 차를 진행 방향으로 매끄럽게 세운다. */
+export const DRIFT_EXIT = {
+  /** 풀기 구간(초). 그동안 낮춘 접지력과 유지 힘을 되돌린다. */
+  time: 0.35,
+  /** 미끄럼각 1rad당 요 각가속도(rad/s²)와 감쇠(rad/s²·s/rad). */
+  kp: 40,
+  kd: 10,
+  /** 세우는 힘이 다 들어오기까지(초) — 떼는 틱에 차가 튀지 않게. */
+  rise: 0.12,
+};
+
+/** 가속으로 뒤가 미끄러질 때(보조 「드리프트만」, Space 없이) 속도를 잃지 않게 밀어 주는 힘(가속 페달 끝까지, sin(미끄럼각)당 m/s²). */
+const POWER_SLIDE_PUSH = 4.5;
+/** 그렇게 붙잡던 각이 줄어든 뒤, 그리고 Space로 하던 드리프트를 푼 뒤에 다시 미끄러지는지 지켜보는 시간(초). */
+const POWER_SLIDE_WATCH = 0.5;
+const DRIFT_WATCH = 1.5;
+/** 드리프트 보조가 듣는 최소 속도(m/s). */
+const DRIFT_SPEED = 8;
+/** 이만큼 꺾고 있으면 드리프트를 하려는 것으로 본다(조향 입력 0~1). */
+const DRIFT_STEER = 0.1;
+
+/** 미끄럼각(rad): 옆 속도 w, 앞뒤 속도 u. 거의 멈췄을 때는 1m/s로 달리는 셈 친다. */
+function slipAngle(w: number, u: number): number {
+  return DMath.atan2(w, Math.max(Math.abs(u), 1));
+}
+
+/** 둘 중 작은 쪽에 가깝게, 비슷하면 그보다 조금 작게 매끄럽게 잇는다(둘 다 0 이상). */
+function softMin(a: number, b: number): number {
+  const h = DMath.hypot2(a, b);
+  return h > 0 ? (a * b) / h : 0;
+}
 
 /** DMath.sincos가 채우는 자리(부른 바로 뒤에 읽는다). */
 const SC = { sin: 0, cos: 0 };
@@ -138,10 +166,8 @@ export class Vehicle {
   nitroActive = false;
   /** 차체가 크게 미끄러지는 중(10° 이상). */
   drifting = false;
-  /** 의도한 드리프트(핸드브레이크·브레이크 탭으로 시작) 중이라 드리프트 보조가 개입하는 상태. */
+  /** 드리프트 보조가 미끄럼각을 붙잡는 중(Space를 누르는 동안, 또는 보조 「드리프트만」에서 가속으로 미끄러질 때). */
   driftMode = false;
-  /** 브레이크 탭 드리프트 진입 보조가 남은 비율(1 → 0). 0이면 걸려 있지 않다. */
-  driftKick = 0;
   bodyPitch = 0;
   bodyRoll = 0;
   rearSlipAngle = 0;
@@ -160,11 +186,14 @@ export class Vehicle {
   private limiterTimer = 0;
   private reverseTimer = 0;
   private brakeRamp = 0;
-  private driftIntent = 0;
-  /** 브레이크 탭 감지: 지금 누른 시간, 뗀 뒤 조향을 기다리는 시간, 요를 거는 방향(+1 왼쪽). */
-  private brakeHeld = 0;
-  private tapGrace = 0;
-  private kickDir = 0;
+  /** 드리프트 풀기가 남은 비율(1 → 0). */
+  private driftExit = 0;
+  /** 핸드브레이크가 뒷바퀴를 잠근 비율(1 = 다). 누르면 바로 잠기고, 드리프트가 걸리면 풀린다. */
+  private rearLock = 0;
+  /** 직전 틱에 핸드브레이크를 당기고 있었나. */
+  private handbrakeHeld = false;
+  /** 구동력 제어 없이 가속하다 뒤가 미끄러져 각을 붙잡아 주는 시간이 남은 만큼(초). */
+  private powerSlide = 0;
   private prevBeta = 0;
   private prevGround = 0;
   private hasPrevGround = false;
@@ -245,7 +274,6 @@ export class Vehicle {
     this.nitroActive = false;
     this.drifting = false;
     this.driftMode = false;
-    this.driftKick = 0;
     this.bodyPitch = 0;
     this.bodyRoll = 0;
     this.rearSlipAngle = 0;
@@ -261,10 +289,10 @@ export class Vehicle {
     this.limiterTimer = 0;
     this.reverseTimer = 0;
     this.brakeRamp = 0;
-    this.driftIntent = 0;
-    this.brakeHeld = 0;
-    this.tapGrace = 0;
-    this.kickDir = 0;
+    this.driftExit = 0;
+    this.rearLock = 0;
+    this.handbrakeHeld = false;
+    this.powerSlide = 0;
     this.prevBeta = 0;
     this.gearbox.reset();
     this.steering.reset();
@@ -300,8 +328,46 @@ export class Vehicle {
   /** 외부에서 속도를 바꾼 뒤(충돌 등) 전방·횡 속도 값을 다시 계산한다. */
   refreshSpeed(): void {
     const { sin: s, cos: c } = DMath.sincos(this.yaw, SC);
+    const before = slipAngle(this.lateralSpeed, this.speed);
     this.speed = this.vx * s + this.vz * c;
     this.lateralSpeed = this.vx * c - this.vz * s;
+    // 충돌이 바꾼 만큼 지난 각도 옮긴다: 각이 뛴 것을 차가 도는 빠르기로 읽으면 드리프트 보조가 다음 틱에 머리를 홱 돌린다.
+    this.prevBeta += slipAngle(this.lateralSpeed, this.speed) - before;
+  }
+
+  /**
+   * 드리프트 상태를 한 틱 진행한다. fast = 땅 위에서 드리프트가 될 만큼 앞으로 빠르게 간다(뒤로 밀려갈 때는 보조가 거꾸로 회전을 키운다).
+   * 이번 틱의 미끄럼각(bodySlipAngle)·drifting을 읽는다.
+   */
+  private updateDrift(dt: number, input: DriverInput, assists: Assists, fast: boolean, throttle: number): void {
+    const key = input.handbrake && assists.drift;
+    // Space 없이 각을 붙잡는 유일한 길: 구동력 제어를 끄고(보조 「드리프트만」) 가속해 뒤가 미끄러질 때.
+    // 드리프트를 막 푼 뒤에도 잠깐 지켜본다 — 자세 제어가 없어 그대로 두면 다시 돌아 버린다.
+    if (assists.traction || key) this.powerSlide = 0;
+    else if (this.driftExit > 0) this.powerSlide = DRIFT_WATCH;
+    else if (this.drifting && (throttle > 0.7 || this.powerSlide > 0)) this.powerSlide = Math.max(this.powerSlide, POWER_SLIDE_WATCH);
+    else this.powerSlide = Math.max(0, this.powerSlide - dt);
+
+    const was = this.driftMode;
+    const releasing = this.driftExit > 0;
+    // 붙잡고 있던 각을 놓는 순간: 드리프트가 끝났거나, 걸리기 전이라도 뒤가 밀려나기 시작했는데 손을 뗐다.
+    const letGo = !input.handbrake && this.handbrakeHeld && Math.abs(this.bodySlipAngle) > 0.03;
+    const holding = was && this.handbrakeHeld;
+    this.driftMode = assists.drift && fast && (key || (this.powerSlide > 0 && !releasing && !letGo && !holding)) && Math.abs(this.bodySlipAngle) > (was ? 0.07 : 0.1);
+    if (this.driftMode && this.powerSlide > 0) this.powerSlide = Math.max(this.powerSlide, POWER_SLIDE_WATCH);
+
+    const steering = Math.abs(input.steer) > DRIFT_STEER;
+    // 누른 채 반대로 꺾어 넘어가는 중이면 세우지 않는다(반대쪽 드리프트로 이어진다).
+    if (this.driftMode || !fast || (key && steering)) this.driftExit = 0;
+    else if (assists.drift && (holding || letGo)) this.driftExit = 1;
+    else this.driftExit = Math.max(0, this.driftExit - dt / DRIFT_EXIT.time);
+
+    if (!input.handbrake) this.rearLock = assists.drift ? Math.max(0, this.rearLock - dt / DRIFT_HOLD.letGo) : 0;
+    else if (!this.handbrakeHeld && !releasing) this.rearLock = 1;
+    else if (this.driftMode && key) this.rearLock = Math.max(0, this.rearLock - dt / DRIFT_HOLD.unlock);
+    else if (!key || !fast || steering) this.rearLock = 1;
+    else this.rearLock = Math.min(1, this.rearLock + dt / DRIFT_HOLD.relock);
+    this.handbrakeHeld = input.handbrake;
   }
 
   step(dt: number, input: DriverInput, env: VehicleEnv): void {
@@ -395,60 +461,30 @@ export class Vehicle {
       }
     }
 
-    // ── 브레이크 탭 드리프트: 짧게 톡 쳤다 뗀 순간(또는 직후) 조향이 크게 꺾여 있으면 진입 보조를 건다 ──
-    // AI(직접 조향)는 브레이크를 연속값으로 자주 끊어 밟으므로 사람 입력(키보드·패드)에만 쓴다.
-    this.driftKick = Math.max(0, this.driftKick - dt / BRAKE_DRIFT.kickTime);
-    // 뗀 그 스텝에는 늘 조향을 보고, 그 뒤로는 steerGrace 동안 더 기다린다(0이면 뗄 때 꺾여 있어야 한다).
-    let released = false;
-    if (gb.gear >= 1 && brake > 0.5) {
-      this.brakeHeld += dt;
-      this.tapGrace = 0;
-    } else {
-      released = this.brakeHeld > 0 && this.brakeHeld <= BRAKE_DRIFT.tapMax;
-      if (released) this.tapGrace = BRAKE_DRIFT.steerGrace;
-      this.brakeHeld = 0;
-    }
-    if (released || this.tapGrace > 0) {
-      const steerHard = Math.abs(input.steer) >= BRAKE_DRIFT.minSteer;
-      if (steerHard && assists.drift && input.steerMode !== 'direct' && onGround && u > BRAKE_DRIFT.minSpeed) {
-        this.driftKick = 1;
-        this.kickDir = -Math.sign(input.steer);
-        this.tapGrace = 0;
-      } else {
-        this.tapGrace = Math.max(0, this.tapGrace - dt);
-      }
-    }
-    if (!onGround || absU < 8) this.driftKick = 0;
-
     // ── 조향 ──
     let steerInput = input.steer;
     let delta: number;
     if (input.steerMode === 'direct') {
       delta = -clamp(steerInput, -1, 1) * p.maxSteer;
     } else {
-      // 고속 점진 조향은 직진·코너의 톡 조향용. 드리프트 진입(핸드브레이크·브레이크 탭)·드리프트·미끄러짐 중(직전 스텝 기준)에는
+      // 고속 점진 조향은 직진·코너의 톡 조향용. 드리프트 진입(핸드브레이크)·드리프트·미끄러짐 중(직전 스텝 기준)에는
       // 카운터스티어가 0을 지나 다시 차오를 때 늦지 않게 선형으로 낸다.
-      const sliding = input.handbrake || this.driftKick > 0 || this.driftMode || this.drifting;
+      const sliding = input.handbrake || this.driftMode || this.drifting;
       steerInput = this.steering.update(steerInput, u, dt, input.steerMode === 'analog', !sliding);
       delta = -steerInput * p.maxSteer * steerLockFraction(u, DEFAULT_STEERING);
     }
     const frontLatVel = w + this.yawRate * p.cgToFront;
     const betaFront = DMath.atan2(frontLatVel, Math.max(absU, 0.5));
-    this.bodySlipAngle = DMath.atan2(w, Math.max(absU, 1));
-    this.drifting = onGround && absU > 8 && Math.abs(this.bodySlipAngle) > 0.17;
-    // 드리프트는 핸드브레이크·브레이크 탭으로 시작했을 때만 '의도'로 본다. 그 밖의 미끄러짐은 안정성 보조가 잡는다.
-    if ((input.handbrake || this.driftKick > 0) && absU > 8) this.driftIntent = 1.2;
-    else if (this.drifting && this.driftIntent > 0) this.driftIntent = Math.max(this.driftIntent, 0.5);
-    else if (!assists.traction && this.drifting && throttle > 0.7) this.driftIntent = 0.5;
-    else this.driftIntent = Math.max(0, this.driftIntent - dt);
-    const holdAngle = this.driftMode ? 0.07 : 0.1;
-    this.driftMode = assists.drift && onGround && absU > 8 && this.driftIntent > 0 && Math.abs(this.bodySlipAngle) > holdAngle;
-    if (this.driftMode) this.driftIntent = Math.max(this.driftIntent, 0.5);
+    this.bodySlipAngle = slipAngle(w, u);
+    this.drifting = onGround && absU > DRIFT_SPEED && Math.abs(this.bodySlipAngle) > 0.17;
+    this.updateDrift(dt, input, assists, onGround && u > DRIFT_SPEED, throttle);
+    /** 드리프트의 도움이 들어가는 비율: 유지하는 동안 1, 풀기 구간에 1 → 0. */
+    const slide = this.driftMode ? 1 : this.driftExit;
     if (u > 4) {
-      if (this.driftMode) {
+      if (slide > 0) {
         // 자동 카운터스티어: 앞바퀴를 진행 방향 쪽으로 끌어 준다.
         const pull = Math.abs(steerInput) > 0.1 ? 0.35 : 0.7;
-        delta = lerp(delta, betaFront, pull);
+        delta = lerp(delta, betaFront, pull * slide);
       }
       if (assists.stability) {
         const lim = this.slipPeak * 1.15;
@@ -490,12 +526,17 @@ export class Vehicle {
     }
     if (gb.gear === -1 && u < -12 && drive < 0) drive = 0;
     this.nitroActive = input.nitro && this.nitro > 0 && throttle > 0.1 && gb.gear >= 1;
+    /** 부스트가 더한 구동력(N). */
+    let boost = 0;
     if (this.nitroActive) {
       this.nitro = Math.max(0, this.nitro - p.nitroDrain * dt);
-      if (drive > 0) drive *= 1 + p.nitroBoost;
+      if (drive > 0) {
+        boost = drive * p.nitroBoost;
+        drive *= 1 + p.nitroBoost;
+      }
     }
     // ESC: 과도한 오버스티어면 출력을 줄인다.
-    if (assists.stability && !this.driftMode && Math.abs(this.bodySlipAngle) > 0.2 && drive > 0) drive *= 0.5;
+    if (assists.stability && slide <= 0 && Math.abs(this.bodySlipAngle) > 0.2 && drive > 0) drive *= 0.5;
 
     let frontShare = 0;
     if (p.drivetrain === 'AWD') frontShare = p.awdFrontShare;
@@ -518,8 +559,13 @@ export class Vehicle {
     let moment = 0;
     let frontSlip = 0;
     let rearSlip = 0;
-    // 브레이크 탭 직후 잠깐 뒤 횡그립을 뺀다(앞으로 쏠린 하중 + 아케이드식 과장).
-    const rearKick = 1 - (1 - BRAKE_DRIFT.rearGrip) * this.driftKick;
+    // 드리프트 중에는 옆 접지력을 낮춘다.
+    const slideGrip = lerp(1, p.driftGrip, slide);
+    /** 미끄러지지 않을 때 네 바퀴가 옆으로 버틸 수 있는 힘(N) — 노면·하중까지 들어 있다. */
+    let sideLimit = 0;
+    /** 뒷바퀴가 구동력으로 버틸 수 있는 힘(N). */
+    let rearDriveLimit = 0;
+    let load = 0;
 
     // 1차: 바퀴별 미끄럼·노면·그립 한계
     const sc = this.scratch;
@@ -541,7 +587,9 @@ export class Vehicle {
       wheel.surface = surfaceAt(track, q.index, lat);
       const sens = clamp(1 - p.loadSensitivity * (wheel.load / nominal - 1), 0.75, 1.15);
       const grip = SURFACES[wheel.surface].grip * env.gripScale * sens;
-      const fyMax = p.muLat * (isFront ? 1 : p.rearGrip * rearKick) * (this.driftMode ? p.driftGrip : 1) * grip * wheel.load;
+      const fyMax = p.muLat * (isFront ? 1 : p.rearGrip) * slideGrip * grip * wheel.load;
+      sideLimit += fyMax / slideGrip;
+      load += wheel.load;
       const fxMaxBrake = p.muLong * grip * wheel.load;
       const fyRaw = fyMax * lateralCurve(slip, p.tire);
       sc.cs[i] = cs;
@@ -551,6 +599,7 @@ export class Vehicle {
       sc.fyMax[i] = fyMax;
       sc.fxBrake[i] = fxMaxBrake;
       sc.fxDrive[i] = fxMaxDrive(fxMaxBrake, p.driveGrip);
+      if (!isFront) rearDriveLimit += sc.fxDrive[i]!;
       sc.fyRaw[i] = fyRaw;
       // 횡력을 지키고 남는 종방향 여유(마찰 타원)
       const latShare = fyRaw / Math.max(fyMax, 1);
@@ -560,12 +609,13 @@ export class Vehicle {
     // 2차: 구동력 배분. 트랙션 컨트롤은 앞바퀴에서 넘치는 몫을 뒤로 보낸다.
     const fx = sc.fx;
     let spillToRear = 0;
+    const rearFloor = lerp(0.25, 0.65, slide);
     for (let i = 0; i < 4; i++) {
       fx[i] = driveWheel[i]!;
       sc.spinning[i] = 0;
       if (fx[i]! <= 0) continue;
       if (assists.traction) {
-        const floor = i < 2 ? 0 : this.driftMode ? 0.65 : 0.25;
+        const floor = i < 2 ? 0 : rearFloor;
         const cap = Math.max(sc.margin[i]!, floor) * sc.fxDrive[i]! * 0.98;
         if (fx[i]! > cap) {
           if (i < 2) spillToRear += fx[i]! - cap;
@@ -575,7 +625,7 @@ export class Vehicle {
     }
     if (spillToRear > 0) {
       for (const i of [2, 3]) {
-        const cap = Math.max(sc.margin[i]!, this.driftMode ? 0.65 : 0.25) * sc.fxDrive[i]! * 0.98;
+        const cap = Math.max(sc.margin[i]!, rearFloor) * sc.fxDrive[i]! * 0.98;
         fx[i] = Math.min(cap, fx[i]! + spillToRear / 2);
       }
     }
@@ -600,8 +650,8 @@ export class Vehicle {
       let f = fx[i]!;
       let brakeF = brakeTotal * (isFront ? p.brakeBias : 1 - p.brakeBias) * 0.5;
       let locked = false;
-      const handbrake = !isFront && input.handbrake;
-      if (handbrake) brakeF = Math.max(brakeF, fxMaxBrake * 1.5);
+      const handbrake = !isFront && this.rearLock > 0;
+      if (handbrake) brakeF = Math.max(brakeF, fxMaxBrake * 1.5 * this.rearLock);
       if (brakeF > 0) {
         if (Math.abs(vLong) < 0.25) {
           const hold = Math.min(brakeF, (Math.abs(vLong) / dt) * (m / 4));
@@ -609,9 +659,11 @@ export class Vehicle {
         } else {
           let applied = brakeF;
           if (handbrake) {
-            locked = true;
-            applied = fxMaxBrake * 0.65;
-            fyRaw *= 0.28;
+            locked = this.rearLock > 0.5;
+            // 발 브레이크도 밟고 있으면 잠김이 풀리는 만큼 발 브레이크로 넘어간다(제동이 끊기지 않게).
+            const foot = Math.min(brakeTotal * (1 - p.brakeBias) * 0.5, fxMaxBrake * (assists.abs ? Math.max(0.3, sc.margin[i]!) * 0.86 : 0.8));
+            applied = lerp(foot, fxMaxBrake * 0.65, this.rearLock);
+            fyRaw *= lerp(1, 0.28, this.rearLock);
           } else if (assists.abs) {
             // ABS는 조향용 횡력 여유를 남기고, 뒤는 조금 덜 잡아(EBD) 브레이킹 중 꽁무니가 돌지 않게 한다.
             const cap = fxMaxBrake * Math.max(0.3, sc.margin[i]!) * (isFront ? 0.98 : 0.86);
@@ -663,14 +715,11 @@ export class Vehicle {
     // ── 안정성·드리프트 보조(요 모멘트) ──
     if (onGround && absU > 5) {
       const beta = this.bodySlipAngle;
-      // 드리프트 보조: 핸드브레이크 + 조향이면 꽁무니를 돌려 주는 초기 회전을 더한다(키보드용).
-      if (assists.drift && input.handbrake && absU > 8 && Math.abs(delta) > 0.05) moment += Math.sign(delta) * p.inertiaYaw * 1.8;
-      if (this.driftKick > 0) {
-        // 브레이크 탭: 꺾은 쪽으로 꽁무니를 돌리는 요. 그쪽으로 충분히 돌았으면 그만 건다.
-        const turned = -this.kickDir * beta;
-        moment += this.kickDir * p.inertiaYaw * BRAKE_DRIFT.yawAccel * this.driftKick * clamp(1 - turned / BRAKE_DRIFT.yawFade, 0, 1);
+      // 드리프트 보조: 핸드브레이크 + 조향이면 꽁무니를 돌려 주는 초기 회전을 더한다(키보드용). 드리프트가 걸리면 잠김과 함께 거둔다.
+      if (assists.drift && input.handbrake && u > DRIFT_SPEED && Math.abs(delta) > 0.05) {
+        moment += Math.sign(delta) * p.inertiaYaw * DRIFT_HOLD.entryYaw * this.rearLock;
       }
-      if (assists.stability && !input.handbrake && !this.driftMode && this.driftKick <= 0) {
+      if (assists.stability && !input.handbrake && slide <= 0) {
         // ESC: 조향각·속도로 기대되는 요레이트보다 더 돌면(오버스티어) 그만큼 되돌린다.
         const wheelbase = p.cgToFront + p.cgToRear;
         // 정상 선회에서 낼 수 있는 횡가속도 → 요레이트 한계.
@@ -681,21 +730,40 @@ export class Vehicle {
         // 큰 미끄럼(11° 이상)은 추가로 되돌린다.
         if (Math.abs(beta) > 0.2 && beta * this.yawRate < 0) moment += (beta - Math.sign(beta) * 0.2) * p.inertiaYaw * 22;
       }
-      if (this.driftMode) {
-        // 드리프트 각을 30~40° 근처로 붙잡는다: 커지는 속도를 줄이고, 한계를 넘으면 되돌린다.
+      if (slide > 0) {
         const betaRate = (beta - this.prevBeta) / dt;
-        if (Math.abs(beta) > 0.4 && Math.sign(betaRate) === Math.sign(beta)) moment += betaRate * p.inertiaYaw * 0.9;
-        const lim = 0.62;
-        if (Math.abs(beta) > lim) moment += (beta - Math.sign(beta) * lim) * p.inertiaYaw * 70;
-        // 각 유지: dir = 차가 도는 쪽(+1 왼쪽), into = 그쪽으로 꺾은 정도(-1 반대 ~ 1 안쪽).
-        // 조금만 꺾어도 각이 꽤 남도록 오목하게 잇는다(키보드는 끝까지 꺾으면 30°).
+        const { sin: sb, cos: cb } = DMath.sincos(beta, SC);
+        // dir = 차가 도는 쪽(+1 왼쪽), into = 그쪽으로 꺾은 정도(-1 반대 ~ 1 안쪽).
         const dir = beta < 0 ? 1 : -1;
         const into = clamp(-steerInput * dir, -1, 1);
-        const power = input.handbrake || this.driftKick > 0 ? 1 : throttle;
-        const goal = into >= 0 ? DRIFT_HOLD.angle * into * (2 - into) * power : DRIFT_HOLD.counter * -into;
-        const slideRate = -dir * betaRate;
-        moment += dir * p.inertiaYaw * (DRIFT_HOLD.kp * (goal - Math.abs(beta)) - DRIFT_HOLD.kd * slideRate);
-        sumFx += m * DRIFT_HOLD.push * Math.abs(DMath.sin(beta)) * throttle;
+        if (this.driftMode) {
+          // 드리프트 각을 30~40° 근처로 붙잡는다: 커지는 속도를 줄이고, 한계를 넘으면 되돌린다.
+          if (Math.abs(beta) > 0.4 && Math.sign(betaRate) === Math.sign(beta)) moment += betaRate * p.inertiaYaw * 0.9;
+          const lim = 0.62;
+          if (Math.abs(beta) > lim) moment += (beta - Math.sign(beta) * lim) * p.inertiaYaw * 70;
+          // 조금만 꺾어도 각이 꽤 남도록 오목하게 잇는다(키보드는 끝까지 꺾으면 30°).
+          const power = input.handbrake ? 1 : throttle;
+          const goal = into >= 0 ? DRIFT_HOLD.angle * into * (2 - into) * power : DRIFT_HOLD.counter * -into;
+          moment += dir * p.inertiaYaw * (DRIFT_HOLD.kp * (goal - Math.abs(beta)) + DRIFT_HOLD.kd * dir * betaRate);
+        } else {
+          // 풀기: 미끄럼각을 0으로 감쇠시킨다. 처음에는 서서히 힘을 준다.
+          const rise = Math.min(1, ((1 - this.driftExit) * DRIFT_EXIT.time) / DRIFT_EXIT.rise);
+          moment += p.inertiaYaw * rise * (DRIFT_EXIT.kp * beta + DRIFT_EXIT.kd * betaRate);
+        }
+        if (this.powerSlide > 0) sumFx += m * POWER_SLIDE_PUSH * Math.abs(sb) * throttle;
+        else {
+          // 그냥 돌 때만큼 돌게: 진행 방향에 수직인 힘이 목표에 모자란 만큼 안쪽으로 더한다(이 힘은 속도를 바꾸지 않는다).
+          const inward = dir * (sumFy * cb - sumFx * sb);
+          const angle = Math.min(1, Math.abs(sb) / 0.3);
+          const carve = DRIFT_HOLD.carve * (1 - DRIFT_HOLD.brake * brake) * sideLimit * Math.max(0, into) * Math.min(1, Math.abs(sb) / 0.15);
+          const turn = Math.max(0, carve - inward) * dir * slide;
+          // 그냥 돌 때보다 조금만 느리게: 진행 방향 힘을 목표에 맞춘다. 가속 페달을 밟은 만큼만 밀어 주고(브레이크를 밟으면 밀지 않는다), 부스트가 더한 힘은 그대로 둔다.
+          const along = sumFx * cb + sumFy * sb;
+          const aim = DRIFT_HOLD.drive * softMin(Math.max(0, drive - boost), DRIFT_HOLD.traction * rearDriveLimit) + boost - (DRIFT_HOLD.resist * load + DRIFT_HOLD.scrub * sideLimit) * angle;
+          const push = (aim > along ? throttle * (1 - brake) : 1) * (aim - along) * slide * (1 - this.rearLock);
+          sumFx += push * cb - turn * sb;
+          sumFy += push * sb + turn * cb;
+        }
       }
     }
 

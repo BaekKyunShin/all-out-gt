@@ -90,12 +90,11 @@ describe('SoloRun', () => {
   });
 
   describe('드리프트 점수(틱 안에서 재서 부스트 충전이 결정론적)', () => {
-    /** 가속 → 핸드브레이크로 오른쪽 드리프트 → 도로 가운데를 따라가며 제동(미끄럼이 끝나 0.6초 뒤 확정). */
+    /** 가속 → 핸드브레이크를 누르는 동안 오른쪽 드리프트 → 떼고 도로 가운데를 따라가며 제동(미끄럼이 끝나 0.6초 뒤 확정). */
     function drive(run: SoloRun, t: number): DriverInput {
       const input = gas();
-      if (t >= 480 && t < 510) Object.assign(input, { handbrake: true, steer: 1 });
-      else if (t >= 510 && t < 540) input.steer = 0.3;
-      else if (t >= 540) Object.assign(input, { throttle: 0, brake: 1, steer: purePursuitSteer(run.vehicle, track, 25, 0), steerMode: 'direct' });
+      if (t >= 480 && t < 530) Object.assign(input, { handbrake: true, steer: 1 });
+      else if (t >= 530) Object.assign(input, { throttle: 0, brake: 1, steer: purePursuitSteer(run.vehicle, track, 25, 0), steerMode: 'direct' });
       return input;
     }
 

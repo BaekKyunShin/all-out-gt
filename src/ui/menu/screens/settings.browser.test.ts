@@ -57,6 +57,27 @@ describe('설정 — 좁은 화면', () => {
     expect(nameText.getBoundingClientRect().right).toBeLessThan(valueText.getBoundingClientRect().left);
   });
 
+  it('1280×720에서 드리프트 보조 설명은 쉼표에서 줄이 바뀐다(누르는 동안 / 뗀 뒤 — 2026-12-24 UI/UX 검토)', async () => {
+    await page.viewport(1280, 720);
+    await document.fonts.ready;
+    m.menu.show('settings');
+    await press('{ArrowDown}');
+    const line = [...view().querySelectorAll('.mn-set__line')].find((el) => el.querySelector('.mn-set__lname')!.textContent === '드리프트 보조')!;
+    const text = line.querySelector('.mn-set__lmid')!.firstChild as Text;
+    const comma = text.data.indexOf(',');
+    const tops = (from: number, to: number): number[] => {
+      const r = document.createRange();
+      r.setStart(text, from);
+      r.setEnd(text, to);
+      return [...new Set([...r.getClientRects()].map((c) => Math.round(c.top)))];
+    };
+    const first = tops(0, comma + 1);
+    const second = tops(comma + 2, text.length);
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(second[0]!).toBeGreaterThan(first[0]!);
+  });
+
   /*
    * 설명 문장(2026-12-20 UI/UX 검토): 두 문장이면 문장마다 한 줄 — 고르게 나누기(balance)는 「…장식을 / 줄입니다」처럼 구절 한가운데서 꺾었다.
    * 문장이 칸 폭(1280×720에서 약 405px)을 넘어 감기지 않는지 모든 단계에서 본다.

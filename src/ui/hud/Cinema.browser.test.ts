@@ -132,6 +132,12 @@ describe('조작 안내 키캡', () => {
       await document.fonts.ready;
       const tops = [...wide.querySelectorAll('.keys--main .keys__item')].map((el) => Math.round(el.getBoundingClientRect().top));
       expect(new Set(tops).size).toBe(1);
+      // 「누르는 동안」은 「드리프트」 위에 작게 얹는다 — 두 줄이어도 키캡보다 높지 않다(줄이 두꺼워지지 않게).
+      const space = [...wide.querySelectorAll('.keys--main .keys__item')].find((el) => el.textContent?.startsWith('Space'))!;
+      const [cap, label, lead] = ['.keys__cap', '.keys__label', '.keys__lead'].map((s) => space.querySelector(s)!.getBoundingClientRect());
+      expect(label!.height).toBeLessThanOrEqual(cap!.height);
+      expect(lead!.bottom).toBeLessThan(label!.bottom - 8);
+      expect(px(space.querySelector('.keys__lead')!)).toBeGreaterThanOrEqual(11);
       wide.remove();
     } finally {
       await page.viewport(before.width, before.height);
@@ -166,7 +172,7 @@ describe('조작 안내 키캡', () => {
         [['↑'], '가속'],
         [['↓'], '브레이크·후진'],
         [['←', '→'], '방향 전환'],
-        [['Space'], '드리프트'],
+        [['Space'], '누르는 동안 드리프트'],
         [['Shift'], '부스트'],
       ],
       [

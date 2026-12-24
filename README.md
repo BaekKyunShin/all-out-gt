@@ -34,7 +34,7 @@ ALL OUT GT는 PC 브라우저에서 바로 즐기는 3D 레이싱 게임입니�
 | <kbd>↑</kbd> | 가속 |
 | <kbd>↓</kbd> | 브레이크·후진 |
 | <kbd>←</kbd> <kbd>→</kbd> | 핸들 |
-| <kbd>Space</kbd> | 드리프트 |
+| <kbd>Space</kbd> | 누르는 동안 드리프트 |
 | <kbd>Shift</kbd> | 부스트 |
 | <kbd>C</kbd> | 시점 바꾸기 |
 | <kbd>R</kbd> | 도로로 복귀 |
