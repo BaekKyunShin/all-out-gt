@@ -85,6 +85,18 @@ describe('불꽃 하나하나', () => {
     expect(s.count).toBe(0);
   });
 
+  it('폭죽처럼 둥글게 퍼지지 않고 달리는 쪽으로 길게 흩어진다', () => {
+    const s = new Sparks(400, rng());
+    s.contact(1 / 60, CAR, touch(9000), 0);
+    for (let k = 0; k < 6; k++) s.update(1 / 60, FLAT);
+    const on = alive(s), dev = (a: Float32Array): number => {
+      const mean = on.reduce((t, i) => t + a[i]!, 0) / on.length;
+      return Math.sqrt(on.reduce((t, i) => t + (a[i]! - mean) ** 2, 0) / on.length);
+    };
+    expect(dev(s.pz)).toBeGreaterThan(dev(s.px) * 3);
+    expect(dev(s.pz)).toBeGreaterThan(dev(s.py) * 2);
+  });
+
   it('자리가 다 차면 가장 오래된 것부터 새것으로 바꾼다', () => {
     const s = new Sparks(20, rng());
     s.contact(1 / 60, CAR, touch(9000), 0);

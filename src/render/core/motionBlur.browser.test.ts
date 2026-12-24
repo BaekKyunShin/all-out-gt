@@ -1,5 +1,6 @@
 import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
+import { SHARP } from './motionBlur';
 import { RenderPipeline, type PipelineOptions } from './pipeline';
 import { qualitySettings } from './quality';
 
@@ -14,7 +15,7 @@ interface Shot {
  * 두 프레임을 그린다: 1프레임 뒤 카메라와 "차"(카메라 앞에 붙은 상자)를 함께 옆으로 옮긴 뒤 2프레임을 읽는다.
  * 배경은 세로 줄무늬 상자들(옆으로 움직이면 번짐이 잘 보인다).
  */
-function twoFrames(opts: PipelineOptions, strength: number, move: number): Shot {
+function twoFrames(opts: PipelineOptions, strength: number, move: number, streak?: 'marked' | 'plain'): Shot {
   const canvas = document.createElement('canvas');
   const scene = new Scene();
   scene.background = new Color(0x203040);
@@ -33,7 +34,13 @@ function twoFrames(opts: PipelineOptions, strength: number, move: number): Shot 
     car.add(stripe);
   }
   scene.add(car);
+  // 카메라와 함께 움직이는 가는 빛줄기(불꽃) 하나: 깊이를 쓰지 않아 뒤 배경의 깊이로 보인다.
+  const line = new Mesh(new BoxGeometry(0.03, 0.8, 0.01), new MeshBasicMaterial({ color: new Color(3, 3, 3), transparent: true, depthWrite: false, ...(streak === 'marked' ? SHARP : {}) }));
+  line.visible = streak !== undefined;
+  scene.add(line);
   const place = (x: number): void => {
+    line.position.set(x, 0.9, 2);
+    line.updateMatrixWorld();
     camera.position.x = x;
     camera.updateMatrixWorld();
     car.position.set(x, -0.95, 2.6);
@@ -42,6 +49,7 @@ function twoFrames(opts: PipelineOptions, strength: number, move: number): Shot 
   const p = new RenderPipeline(canvas, scene, camera, qualitySettings('low'), { preserveDrawingBuffer: true, ...opts });
   p.setSize(SIZE, SIZE);
   p.finish.grain = 0;
+  p.bloom.intensity = 0;
   if (p.motionBlur) {
     p.motionBlur.strength = strength;
     p.motionBlur.setBodies([car]);
@@ -93,5 +101,20 @@ describe('카메라 모션 블러', () => {
     expect(maxDiff(blur.px, sharp.px, 0, SIZE / 2, SIZE, SIZE)).toBeGreaterThan(20);
     // 차 안쪽(화면 아래 가운데): 거의 그대로.
     expect(maxDiff(blur.px, sharp.px, 52, 8, 76, 30)).toBeLessThanOrEqual(3);
+  });
+
+  it('이미 늘여 그린 줄기(SHARP)는 다시 번지지 않고, 둘레로 묻어나지도 않는다', () => {
+    // 줄기가 없는 화면과 다른 폭(픽셀)
+    const width = (strength: number, streak: 'marked' | 'plain'): number => {
+      const on = twoFrames({ motionBlur: true }, strength, 0.3, streak), bare = twoFrames({ motionBlur: true }, strength, 0.3);
+      expect(on.glError).toBe(0);
+      let n = 0;
+      for (let x = 34; x < 94; x++) if (maxDiff(on.px, bare.px, x, 98, x + 1, 102) > 12) n++;
+      return n;
+    };
+    const drawn = width(0, 'marked');
+    expect(drawn).toBeGreaterThan(0);
+    expect(width(1, 'marked')).toBeLessThanOrEqual(drawn + 1);
+    expect(width(1, 'plain')).toBeGreaterThan(drawn + 2);
   });
 });

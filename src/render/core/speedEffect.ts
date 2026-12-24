@@ -67,7 +67,7 @@ const MOTION_SHADER = /* glsl */ `
 ${COMMON}
 ${MOTION_BLUR_GLSL}
 void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
-  if (strength + aberration + lines + motion < 0.0005) {
+  if (strength + aberration + lines + motion < 0.0005 || isSharp(inputColor.a)) {
     outputColor = inputColor;
     return;
   }
@@ -91,8 +91,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
     float t = moving ? (float(i) + jitter) / 8.0 : float(i) / 7.0;
     vec2 p = uv - dir * (amount * t) + mv * (t - 0.5);
     if (guard && onPlayer(p)) continue;
+    vec4 mid = texture2D(inputBuffer, p);
+    if (isSharp(mid.a)) continue;
     col.r += texture2D(inputBuffer, p + dir * ca).r;
-    col.g += texture2D(inputBuffer, p).g;
+    col.g += mid.g;
     col.b += texture2D(inputBuffer, p - dir * ca).b;
     weight += 1.0;
   }

@@ -5,8 +5,8 @@ import { Sparks } from './sparks';
 
 const SIZE = 200;
 
-/** 카메라 앞 5m에 세운 불꽃 하나. v = 불꽃 속도, view = 카메라(내 차) 속도, spent = 산 몫(0~1). */
-function shoot(v: [number, number, number] | null, view = { vx: 0, vz: 0 }, spent = 0.05) {
+/** 카메라 앞 z미터에 세운 불꽃 하나. v = 불꽃 속도, view = 카메라(내 차) 속도, spent = 산 몫(0~1). */
+function shoot(v: [number, number, number] | null, view = { vx: 0, vz: 0 }, spent = 0.05, z = 5, width = 0.015) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const gl3 = new WebGLRenderer({ canvas, preserveDrawingBuffer: true });
@@ -17,7 +17,7 @@ function shoot(v: [number, number, number] | null, view = { vx: 0, vz: 0 }, spen
   camera.updateMatrixWorld();
   const pool = new Sparks(8), sparks = new SparkRenderer(scene, 8);
   if (v) {
-    pool.spawn({ x: 0, y: 1, z: 5, vx: v[0], vy: v[1], vz: v[2], life: 1, width: 0.015, drag: 0, bounce: 0 });
+    pool.spawn({ x: 0, y: 1, z, vx: v[0], vy: v[1], vz: v[2], life: 1, width, drag: 0, bounce: 0 });
     pool.age[0] = spent;
   }
   sparks.sync(pool, view);
@@ -54,6 +54,13 @@ describe('SparkRenderer', () => {
     const side = shoot([14, 0, 0]);
     expect(side.h).toBeLessThanOrEqual(4);
     expect(side.w).toBeGreaterThan(6);
+  });
+
+  it('카메라 바로 앞을 스쳐도 널빤지처럼 굵어지지 않는다', () => {
+    const near = shoot([0, 14, 0], undefined, 0.05, 1, 0.06); // 그대로 그리면 10픽셀
+    expect(near.best).toBeGreaterThan(40);
+    expect(near.w).toBeLessThanOrEqual(4);
+    expect(near.h).toBeGreaterThan(20);
   });
 
   it('차와 나란히 나는 불꽃은 늘어나지 않는다(카메라에서 본 움직임만큼만 번진다)', () => {

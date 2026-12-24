@@ -1,4 +1,5 @@
-import { AdditiveBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Scene } from 'three';
+import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Scene } from 'three';
+import { SHARP } from '../core/motionBlur';
 import type { Sparks } from './sparks';
 
 /** 셔터가 열린 시간(초): 불꽃이 그동안 카메라에서 본 만큼 움직인 길이가 줄기의 길이다. */
@@ -19,10 +20,10 @@ void main() {
   vec3 axis = speed > 0.01 ? v / speed : vec3(0.0, 1.0, 0.0);
   vec3 toCam = cameraPosition - iPos.xyz;
   float dist = length(toCam);
-  // 먼 불꽃도 두 픽셀보다 가늘어지지 않는다(깜빡거린다). 넓힌 만큼 옅게 한다.
+  // 먼 불꽃도 두 픽셀보다 가늘어지지 않고(깜빡거린다 — 넓힌 만큼 옅게), 코앞의 불꽃도 화면 높이의 1/300보다 굵어지지 않는다(널빤지처럼 보인다).
   float pixel = dist * 2.0 / (projectionMatrix[1][1] * uHeight);
-  float width = max(iPos.w, pixel * 2.0);
-  vThin = clamp(iPos.w / width, 0.45, 1.0);
+  float width = max(min(iPos.w, pixel * uHeight / 300.0), pixel * 2.0);
+  vThin = clamp(iPos.w / width, 0.45, 1.0) * smoothstep(0.3, 2.6, dist);
   vec3 side = normalize(cross(axis, toCam) + vec3(1e-5, 0.0, 0.0));
   vec3 world = iPos.xyz + side * position.x * width + axis * ((position.y - 0.5) * speed * ${SHUTTER.toFixed(4)} + position.y * width);
   vHeat = iVel.w;
@@ -42,7 +43,9 @@ void main() {
   float heat = vHeat * (0.45 + 0.55 * vUv.y) * (0.6 + 0.4 * across);
   vec3 color = mix(vec3(0.55, 0.05, 0.005), vec3(1.0, 0.27, 0.025), smoothstep(0.05, 0.45, heat));
   color = mix(color, vec3(1.0, 0.62, 0.2), smoothstep(0.45, 1.0, heat));
-  gl_FragColor = vec4(color * (0.6 + 24.0 * heat * heat) * across * along * vThin, 1.0);
+  float light = (0.6 + 24.0 * heat * heat) * across * along * vThin;
+  if (light < 0.02) discard;
+  gl_FragColor = vec4(color * light, ${SHARP.opacity.toFixed(1)});
 }
 `;
 
@@ -61,7 +64,7 @@ export class SparkRenderer {
     geo.setAttribute('iVel', (this.vel = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)));
     geo.instanceCount = 0;
     this.mesh = new Mesh(geo, new ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, ...SHARP,
       uniforms: { uView: { value: new Vector3() }, uHeight: { value: 720 } },
     }));
     this.mesh.frustumCulled = false;

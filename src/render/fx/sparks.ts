@@ -85,14 +85,15 @@ export class Sparks {
   private fly(dt: number, car: { vx: number; vz: number }, c: Contact, roadY: number, hit: boolean): void {
     const { random } = this, both = (): number => random() * 2 - 1;
     const pace = Math.hypot(car.vx, car.vz), bx = pace > 1 ? -car.vx / pace : 0, bz = pace > 1 ? -car.vz / pace : 0;
+    // 불꽃마다 물려받는 차 속도가 달라 달리는 쪽으로 길게 흩어진다(같으면 폭죽처럼 둥글게 터진다).
     // 두 차(차와 벽)의 틈을 따라 앞뒤로 부채처럼 퍼지고, 틈을 가로지르는 쪽으로는 조금만 간다. 빠른 것은 드물다.
     const ember = random() < 0.14, speed = hit ? 2 + 15 * random() ** 1.9 : 1 + 7 * random() ** 1.8;
-    const seam = both(), cross = both() * 0.4, up = 0.08 + 1.1 * random() ** 1.4;
+    const seam = both(), cross = both() * 0.34, up = 0.08 + 1.1 * random() ** 1.4;
     const dx = -c.nz * seam + c.nx * cross + bx * (hit ? 0.25 : 0.9), dz = c.nx * seam + c.nz * cross + bz * (hit ? 0.25 : 0.9);
-    const k = speed / Math.hypot(dx, up, dz), keep = 0.86 + 0.14 * random();
+    const k = speed / Math.hypot(dx, up, dz), keep = hit ? 1 - 0.42 * random() ** 1.2 : 0.86 + 0.14 * random();
     const vx = car.vx * keep + dx * k, vy = up * k, vz = car.vz * keep + dz * k;
     // 프레임 사이에 차가 지나온 길에 고루 뿌린다: 한 점에 뭉치면 빠를수록 덩어리로 끊겨 보인다.
-    const ago = random() * dt, spread = both() * 0.12;
+    const ago = random() * dt, spread = both() * (hit ? 0.35 : 0.12);
     this.spawn({
       x: c.x + (vx - car.vx) * ago - c.nz * spread, y: roadY + 0.22 + random() * 0.36, z: c.z + (vz - car.vz) * ago + c.nx * spread,
       vx, vy, vz,
