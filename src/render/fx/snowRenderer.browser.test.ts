@@ -4,10 +4,8 @@ import { SHARP } from '../core/motionBlur';
 import { SnowRenderer } from './snowRenderer';
 import { SNOW_BIGGEST, SNOW_LOOK, SnowSpray } from './snowSpray';
 
-const SIZE = 200;
-
 /** 카메라 앞 dist(m)에 눈 입자 n개를 놓고 그려, 바탕과 달라진 픽셀의 비율 · 가장 밝은 값 · 가운데에서 가장 멀리 칠한 거리(화면 높이 비율)를 돌려준다. */
-function shoot(dist: number, { n = 1, size = SNOW_BIGGEST, look = SNOW_LOOK.plume as number, y = 1.5, seed = 0.3 } = {}): { covered: number; brightest: number; reach: number; calls: number; glError: number; mark: number } {
+function shoot(dist: number, { n = 1, size = SNOW_BIGGEST, look = SNOW_LOOK.plume as number, y = 1.5, seed = 0.3, side: SIZE = 200 } = {}): { shades: number; covered: number; brightest: number; reach: number; calls: number; glError: number; mark: number } {
   const canvas = document.createElement('canvas');
   const gl = new WebGLRenderer({ canvas, preserveDrawingBuffer: true });
   gl.setSize(SIZE, SIZE, false);
@@ -42,7 +40,8 @@ function shoot(dist: number, { n = 1, size = SNOW_BIGGEST, look = SNOW_LOOK.plum
   let mark = 0;
   for (let i = 3; i < raw.length; i += 4) mark = Math.max(mark, raw[i]!);
   target.dispose();
-  const out = { covered: covered / (SIZE * SIZE), brightest, reach: reach / SIZE, calls, glError: c.getError(), mark };
+  const shades = new Set(px.filter((_, i) => i % 4 === 0)).size;
+  const out = { shades, covered: covered / (SIZE * SIZE), brightest, reach: reach / SIZE, calls, glError: c.getError(), mark };
   view.dispose();
   gl.dispose();
   return out;
@@ -78,9 +77,14 @@ describe('SnowRenderer', () => {
   });
 
   it('눈덩이는 속이 찬 흰 덩이다(가장자리만 흐린 점이 아니라)', () => {
-    const chunk = shoot(3, { size: 0.2, look: SNOW_LOOK.grain, y: 1.7 });
-    expect(chunk.covered).toBeGreaterThan(0.00005); // 화면 높이 1.1%짜리 덩이의 넓이가 약 0.0001
+    const chunk = shoot(3, { size: 0.2, look: SNOW_LOOK.grain, y: 1.7, side: 1000 });
+    expect(chunk.covered).toBeGreaterThan(0.000015); // 울퉁불퉁한 덩이라 화면 높이 0.85% 원(약 0.00006)의 3분의 1쯤
     expect(chunk.brightest).toBeGreaterThan(200);
+  });
+
+  it('눈덩이의 가장자리는 부드럽다(오려 붙인 종잇조각처럼 딱 잘리지 않게)', () => {
+    const { shades } = shoot(3, { size: 0.2, look: SNOW_LOOK.grain, y: 1.7, side: 1000 });
+    expect(shades).toBeGreaterThan(12);
   });
 
   it('코앞의 눈덩이도 커다란 공이 되지 않는다', () => {

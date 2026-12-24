@@ -47,7 +47,7 @@ export class CarFx {
     this.renderer = new ParticleRenderer(scene, maxParticles);
     this.skids = new SkidMarks(scene, 4, 6000);
     // 눈은 자리를 따로 둔다: 양의 상한이 되고, 배기 불꽃·연기를 밀어내지 않는다
-    const flakes = Math.round(Math.sqrt(maxParticles / 2600) * 900);
+    const flakes = Math.round(Math.sqrt(maxParticles / 2600) * 1000);
     this.snowSpray = new SnowSpray(flakes);
     this.snowView = new SnowRenderer(scene, flakes);
     this.sparks = new Sparks(SPARKS_MOST);

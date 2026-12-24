@@ -10,8 +10,8 @@ import { ParticlePool, type SpawnParams } from './fxCore';
 /** 눈구름 하나의 가장 큰 지름(m). 화면에서 차지하는 크기는 그릴 때 한 번 더 누른다(snowRenderer). */
 export const SNOW_BIGGEST = 2.6;
 /** 입자 자리가 이만큼이면 제 양을 다 뿌린다(높음 품질). 적으면 그만큼 덜 뿌린다. */
-const FULL_ROOM = 900;
-/** 상대 차들은 자리의 이만큼까지만 채운다(가까워지면 서서히 줄인다). 나머지는 내 차 몫 — 내 드리프트는 길어야 절반을 채워 서로 밀어내지 않는다. */
+const FULL_ROOM = 1000;
+/** 상대 차들은 자리의 이만큼까지만 채운다(가까워지면 서서히 줄인다). 나머지는 내 차 몫 — 내 드리프트는 길어야 60%를 채워, 여덟 대가 모두 미끄러져도 서로 밀어내지 않는다. */
 const RIVAL_ROOM = 0.45;
 /** 눈가루·눈구름이 나오는 자리: 접지점에서 바퀴 뒤로(m). */
 const BEHIND = 0.4;
@@ -115,7 +115,7 @@ export class SnowSpray {
     if (!carry) this.carry.set(owner, (carry = new Float32Array(12)));
     const { rand, pool } = this;
     const rear = i >= 2, mine = gap === 0;
-    const room = mine ? 1 : clamp((RIVAL_ROOM - this.rivals / pool.capacity) * 8, 0, 1) * (1 - 0.75 * smoothstep(15, 70, gap));
+    const room = mine ? 1 : clamp((RIVAL_ROOM - this.rivals / pool.capacity) * 8, 0, 1) * (1 - 0.85 * smoothstep(10, 55, gap));
     const amount = this.density * room * dt, sparse = 1 - this.density;
     const s = spawn;
     const sx = -c.q.nx / c.q.ny, sz = -c.q.nz / c.q.ny;
@@ -140,7 +140,7 @@ export class SnowSpray {
     };
 
     // 눈가루: 바퀴 뒤로 낮게 깔리다 금세 사라진다. 미끄러지는 동안은 눈구름이 대신한다.
-    // 난수가 아니라 고른 간격으로 뿌린다 — 옅은 줄기는 몰리고 비는 것이 그대로 보인다.
+    // 눈가루와 눈구름은 난수가 아니라 고른 간격으로 뿌린다 — 옅은 층은 몰리고 비는 것이 그대로 보인다(뻐끔뻐끔 뿜는 것처럼).
     const rate = (rear ? (mine ? 46 : 64) : mine ? 12 : 0) * powder * (1 - 0.7 * plume) * amount, before = carry[i]!, dust = this.count(carry, i, rate);
     for (let n = 1; n <= dust; n++) {
       const keep = 0.8 + rand() * 0.03;
@@ -158,32 +158,35 @@ export class SnowSpray {
     }
     if (plume < 0.02) return;
 
-    // 눈구름: 미끄러지는 쪽으로 뿜어 부풀고 금세 가라앉는다. 눈덩이를 받쳐 주는 만큼만 — 이것이 많거나 오래 뜨면 타이어 연기로 보인다.
-    for (let n = this.count(carry, 4 + i, (rear ? 50 : 22) * plume * amount); n > 0; n--) {
-      const keep = 0.74 + rand() * 0.16, push = (3 + rand() * 7) * plume;
+    // 눈구름: 미끄러지는 쪽으로 뿜어 부풀고 금세 가라앉는다. 눈덩이를 받쳐 주는 만큼만 — 이것이 짙거나 오래 뜨면 타이어 연기로 보인다.
+    const puffs = (rear ? 116 : 42) * plume * amount, last = carry[4 + i]!, clouds = this.count(carry, 4 + i, puffs);
+    for (let n = 1; n <= clouds; n++) {
+      // 절반 가까이는 바퀴 곁에서 터지는 작고 진한 눈보라, 나머지는 바깥으로 흩어지는 옅은 구름
+      const near = rand() < 0.45;
+      const keep = near ? 0.84 + rand() * 0.1 : 0.74 + rand() * 0.16, push = (3 + rand() * 7) * plume;
       s.vx = c.vx * keep + outX * push + (rand() - 0.5) * 1.5;
-      s.vy = (1.4 + rand() * 1.8) * (0.5 + 0.5 * plume);
+      s.vy = (1.4 + rand() * 1.9) * (0.5 + 0.5 * plume);
       s.vz = c.vz * keep + outZ * push + (rand() - 0.5) * 1.5;
-      s.life = 0.45 + rand() * 0.4;
-      const least = 1.1 + sparse * 0.8;
-      s.size0 = 0.35 + sparse * 0.4;
-      s.size1 = (least + rand() * (SNOW_BIGGEST - 0.4 - least)) * (0.6 + 0.4 * plume);
+      s.life = near ? 0.3 + rand() * 0.2 : 0.65 + rand() * 0.23;
+      const least = near ? 0.5 : 2.1 + sparse * 0.2, most = near ? 0.9 : SNOW_BIGGEST;
+      s.size0 = near ? 0.15 : 0.3 + sparse * 0.3;
+      s.size1 = (least + rand() * (most - least)) * (0.6 + 0.4 * plume);
       s.b = SNOW_LOOK.plume;
-      s.a = (0.44 + rand() * 0.22) * (0.4 + 0.6 * plume) * (1 - sparse * 0.25);
+      s.a = (near ? 0.45 + rand() * 0.045 : 0.34 + rand() * 0.08) * (0.4 + 0.6 * plume) * (1 - sparse * 0.25);
       s.drag = 1.5;
       s.gravity = -5;
-      born(0.35, 0.12);
+      born(near ? 0.2 : 0.35, 0.1, near ? BEHIND : BEHIND + 0.25, (1 - (n - last) / puffs) * dt);
     }
 
     // 눈덩이: 바퀴가 차낸 조각이 부채꼴로 튀었다가 떨어진다. 대부분은 잔알이고 몇은 주먹만 하다(더 크면 팝콘처럼 보인다). 작아서 거의 공짜다.
-    for (let n = this.count(carry, 8 + i, (rear ? 330 : 90) * plume * amount); n > 0; n--) {
-      const big = rand() < 0.14, turn = (rand() + rand() - 1) * 0.9, push = (3 + rand() * 9) * plume;
+    for (let n = this.count(carry, 8 + i, (rear ? 310 : 86) * plume * amount); n > 0; n--) {
+      const big = rand() < 0.1, turn = (rand() + rand() - 1) * 0.9, push = (3 + rand() * 9) * plume;
       const cos = Math.cos(turn), sin = Math.sin(turn), keep = 0.8 + rand() * 0.16;
       s.vx = c.vx * keep + (outX * cos + outZ * sin) * push;
       s.vy = 1 + rand() * (big ? 2.6 : 3.8);
       s.vz = c.vz * keep + (outZ * cos - outX * sin) * push;
       s.life = 0.5 + rand() * 0.35;
-      s.size0 = s.size1 = big ? 0.05 + rand() * 0.08 : 0.014 + rand() * 0.026;
+      s.size0 = s.size1 = big ? 0.05 + rand() * 0.06 : 0.012 + rand() * rand() * 0.034;
       s.b = SNOW_LOOK.grain;
       s.a = 1;
       s.drag = big ? 0.3 : 0.8;
