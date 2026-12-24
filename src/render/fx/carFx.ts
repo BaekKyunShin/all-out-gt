@@ -7,11 +7,12 @@ import type { CarModel } from '../car/buildCar';
 import { ParticlePool, type SpawnParams } from './fxCore';
 import { ParticleRenderer } from './particleRenderer';
 import { SkidMarks } from './skidMarks';
+import { SparkRenderer } from './sparkRenderer';
+import { Sparks, type Ground } from './sparks';
 
 const tmp = new Vector3();
 const fwd = new Vector3();
-/** 긁힘 불꽃 줄기의 초당 개수 이월 칸(emitCarry). */
-const SCRAPE_SLOT = 13;
+const STILL = { vx: 0, vz: 0 };
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 1, gravity: 0, glow: false };
 
 /**
@@ -22,6 +23,9 @@ export class CarFx {
   private readonly pool: ParticlePool;
   private readonly renderer: ParticleRenderer;
   private readonly skids: SkidMarks;
+  private readonly sparks: Sparks;
+  private readonly sparkView: SparkRenderer;
+  private readonly ground: Ground = { x: 0, y: 0, z: 0, sx: 0, sz: 0 };
   private time = 0;
   private lastGear = 1;
   private wet = 0;
@@ -37,6 +41,9 @@ export class CarFx {
     this.pool = new ParticlePool(maxParticles);
     this.renderer = new ParticleRenderer(scene, maxParticles);
     this.skids = new SkidMarks(scene, 4, 6000);
+    const sparks = Math.round(maxParticles / 4);
+    this.sparks = new Sparks(sparks);
+    this.sparkView = new SparkRenderer(scene, sparks);
   }
 
   apply(c: Conditions): void {
@@ -252,7 +259,15 @@ export class CarFx {
     this.skids.flush(this.time);
 
     // 벽·차에 부딪히면 불꽃 다발, 닿은 채 긁는 동안은 긁는 속도만큼 이어지는 불꽃 줄기
-    if (contact) this.sparks(dt, v, contact, roadY);
+    const { ground, sparks } = this, { q } = v;
+    ground.x = v.x;
+    ground.y = roadY;
+    ground.z = v.z;
+    ground.sx = -q.nx / q.ny;
+    ground.sz = -q.nz / q.ny;
+    sparks.update(dt, ground); // 접점은 이 프레임의 자리다: 있던 불꽃을 먼저 흘려보내고 새로 뿌린다
+    sparks.contact(dt, v, contact, roadY);
+    this.sparkView.sync(sparks, v);
 
     // 니트로 화염 / 변속 역화
     const gear = v.gearbox.gear;
@@ -298,57 +313,8 @@ export class CarFx {
   settle(dt: number): void {
     this.pool.update(dt);
     this.renderer.sync(this.pool);
-  }
-
-  /**
-   * 불꽃: 세게 부딪힌 순간 한 다발(충격량만큼), 닿은 채 미끄러지는 동안은 초당 (60 + 속도×16)개 줄기.
-   * 불꽃은 차 속도를 물려받아 접점에서 흩날리며 뒤로 처지고(속도 방향으로 늘여 그려 줄무늬), 일부는 오래 남는 불티.
-   */
-  private sparks(dt: number, v: Vehicle, c: Contact, roadY: number): void {
-    const burst = c.impulse > 600 ? Math.min(36, Math.round(6 + c.impulse / 700)) : 0;
-    const stream = c.slide > 2.5 ? this.count(SCRAPE_SLOT, 60 + c.slide * 16, dt) : 0;
-    const n = Math.min(60, burst + stream);
-    const sp0 = Math.hypot(v.vx, v.vz) || 1;
-    const bx = -v.vx / sp0;
-    const bz = -v.vz / sp0;
-    for (let k = 0; k < n; k++) {
-      const big = k < burst;
-      const ember = Math.random() < 0.18;
-      let sx: number;
-      let sz: number;
-      if (big) {
-        // 부딪힌 순간: 접점에서 사방으로 튀는 다발
-        const a = Math.random() * Math.PI * 2;
-        const sp = 4 + Math.random() * 9;
-        sx = Math.cos(a) * sp + c.nx * (1.5 + Math.random() * 3);
-        sz = Math.sin(a) * sp + c.nz * (1.5 + Math.random() * 3);
-      } else {
-        // 긁는 동안: 벽을 따라 뒤로 뿜어지는 수탉 꼬리(차에서 보면 뒤·벽 바깥쪽·위로)
-        const back = 2 + Math.random() * 5;
-        const out = 0.4 + Math.random() * 2.2;
-        sx = bx * back + c.nx * out + (Math.random() - 0.5) * 1.2;
-        sz = bz * back + c.nz * out + (Math.random() - 0.5) * 1.2;
-      }
-      const carry = 0.7 + Math.random() * 0.25;
-      this.emit({
-        x: c.x + (Math.random() - 0.5) * 0.25,
-        y: roadY + 0.2 + Math.random() * 0.4,
-        z: c.z + (Math.random() - 0.5) * 0.25,
-        vx: v.vx * carry + sx,
-        vy: 0.8 + Math.random() * (big ? 5 : 3),
-        vz: v.vz * carry + sz,
-        life: ember ? 0.5 + Math.random() * 0.4 : 0.2 + Math.random() * 0.3,
-        size0: ember ? 0.08 : 0.13,
-        size1: 0.03,
-        r: 2.2,
-        g: ember ? 0.75 : 1.25,
-        b: ember ? 0.18 : 0.45,
-        a: 1,
-        drag: ember ? 1.2 : 2.2,
-        gravity: -9.8,
-        glow: true,
-      });
-    }
+    this.sparks.update(dt, this.ground);
+    this.sparkView.sync(this.sparks, STILL);
   }
 
   /** 배기구마다 짧은 불덩이(세기만큼 크고 많이). 가속을 뗀 오버런·리미터·변속 팝. */
@@ -386,5 +352,6 @@ export class CarFx {
 
   dispose(): void {
     this.skids.dispose();
+    this.sparkView.dispose();
   }
 }
