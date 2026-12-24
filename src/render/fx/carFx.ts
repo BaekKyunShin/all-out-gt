@@ -7,6 +7,8 @@ import type { CarModel } from '../car/buildCar';
 import { ParticlePool, type SpawnParams } from './fxCore';
 import { ParticleRenderer } from './particleRenderer';
 import { SkidMarks } from './skidMarks';
+import { SnowRenderer } from './snowRenderer';
+import { SnowSpray } from './snowSpray';
 
 const tmp = new Vector3();
 const fwd = new Vector3();
@@ -15,17 +17,20 @@ const SCRAPE_SLOT = 13;
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 1, gravity: 0, glow: false };
 
 /**
- * 차 한 대의 이펙트: 스키드 마크, 타이어 연기, 흙먼지, 빗물 보라, 벽 불꽃, 니트로 화염, 변속 역화.
+ * 차 한 대의 이펙트: 스키드 마크, 타이어 연기, 흙먼지, 빗물 보라, 눈길의 눈, 벽 불꽃, 니트로 화염, 변속 역화.
  * 시뮬레이션 상태를 읽어 입자를 뿌리기만 한다.
  */
 export class CarFx {
   private readonly pool: ParticlePool;
   private readonly renderer: ParticleRenderer;
   private readonly skids: SkidMarks;
+  private readonly snowSpray: SnowSpray;
+  private readonly snowView: SnowRenderer;
   private time = 0;
   private lastGear = 1;
   private wet = 0;
-  private snow = 0;
+  /** 눈 덮인 노면인가 — 타이어 연기·흙먼지·물보라 대신 눈이 튄다. */
+  private snowy = false;
   private night = false;
   private emitCarry = new Float32Array(16);
   /** 물보라 입자 이월(차마다 따로: 바퀴 4 물줄기 + 뒷바퀴 2 물안개 + 2 테일램프 빛). */
@@ -37,15 +42,24 @@ export class CarFx {
     this.pool = new ParticlePool(maxParticles);
     this.renderer = new ParticleRenderer(scene, maxParticles);
     this.skids = new SkidMarks(scene, 4, 6000);
+    // 눈은 자리를 따로 둔다: 양의 상한이 되고, 배기 불꽃·연기를 밀어내지 않는다
+    const flakes = Math.round(maxParticles / 4);
+    this.snowSpray = new SnowSpray(flakes);
+    this.snowView = new SnowRenderer(scene, flakes);
   }
 
   apply(c: Conditions): void {
     this.wet = c.wetness;
-    this.snow = c.snowCover;
+    this.snowy = c.snowCover > 0.5;
+    if (!this.snowy) this.snowSpray.clear();
     const night = c.time === 'night';
     this.night = night;
     const k = night ? 0.28 : c.time === 'sunset' ? 0.75 : 0.95;
     this.renderer.setLight(k, k * (night ? 1.05 : 0.97), k * (night ? 1.2 : 0.95));
+    // 눈은 그 시간의 빛에 물든다: 밤은 가로등·전조등, 노을은 누런 하늘(연기의 푸른 밤빛을 쓰면 눈밭 위에 푸른 얼룩으로 뜬다)
+    if (night) this.snowView.setLight(0.46, 0.42, 0.39);
+    else if (c.time === 'sunset') this.snowView.setLight(0.76, 0.69, 0.62);
+    else this.snowView.setLight(k, k, k);
   }
 
   /** 프레임당 n개(소수점은 다음 프레임으로 이월). */
@@ -153,19 +167,22 @@ export class CarFx {
     }
   }
 
-  /** 상대 차 물보라(젖은 날, 플레이어 가까이 있는 차만). update() 뒤에 부른다. */
+  /** 상대 차의 물보라·눈(플레이어 가까이 있는 차만). update() 앞에 부른다. */
   spray(dt: number, v: Vehicle, model: CarModel): void {
-    if (this.wet <= 0.4 || v.airborne) return;
+    const { snowy } = this;
+    if ((this.wet <= 0.4 && !snowy) || v.airborne) return;
     const speed = Math.abs(v.speed);
-    if (speed <= 8) return;
+    if (speed <= 8 && !snowy) return;
     const root = model.root;
-    if (root.position.distanceToSquared(this.playerAt) > 90 * 90) return;
+    const gap = root.position.distanceTo(this.playerAt);
+    if (gap > 90) return;
     root.updateMatrixWorld();
     fwd.set(Math.sin(v.yaw), 0, Math.cos(v.yaw));
     for (let i = 0; i < 4; i++) {
       const wp = model.wheels[i]!;
       tmp.set(wp.x, 0, wp.z).applyMatrix4(root.matrixWorld);
-      this.sprayWheel(v, i, tmp, v, speed, dt, 1);
+      if (snowy) this.snowSpray.wheel(v, i, tmp, v, dt, Math.max(1, gap));
+      else this.sprayWheel(v, i, tmp, v, speed, dt, 1);
     }
   }
 
@@ -196,12 +213,13 @@ export class CarFx {
       const heading = v.yaw + (i < 2 ? w.steer : 0);
       this.skids.add(i, sliding, tmp.x, tmp.y + 0.015, tmp.z, Math.sin(heading), Math.cos(heading), wp.width * 0.42, (w.skid - 0.25) * 1.4, this.time);
 
-      // 타이어 연기(마른 노면), 젖으면 물보라, 눈이면 눈가루.
-      if (sliding && w.skid > 0.42) {
+      if (this.snowy) this.snowSpray.wheel(v, i, tmp, v, dt);
+      // 타이어 연기(젖은 길에서는 하얀 물안개). 눈길에서는 위의 눈이 대신한다.
+      if (sliding && w.skid > 0.42 && !this.snowy) {
         const rate = (w.skid - 0.35) * 70 * Math.min(1, speed / 12 + 0.3);
         const n = this.count(i, rate, dt);
         for (let k = 0; k < n; k++) {
-          const white = this.wet > 0.5 || this.snow > 0.5;
+          const white = this.wet > 0.5;
           this.emit({
             x: tmp.x + (Math.random() - 0.5) * 0.3,
             y: tmp.y + 0.15,
@@ -223,7 +241,7 @@ export class CarFx {
         }
       }
       // 흙·자갈·잔디 먼지
-      if (!v.airborne && surf.dust > 0 && speed > 4) {
+      if (!v.airborne && surf.dust > 0 && speed > 4 && !this.snowy) {
         const n = this.count(4 + i, surf.dust * speed * 1.6, dt);
         for (let k = 0; k < n; k++) {
           this.emit({
@@ -292,12 +310,16 @@ export class CarFx {
 
     this.pool.update(dt);
     this.renderer.sync(this.pool);
+    this.snowSpray.update(dt);
+    this.snowView.sync(this.snowSpray);
   }
 
   /** 새로 뿌리지 않고 남은 입자만 흘려보낸다(메뉴 배경: 직전 레이스의 연기·물보라가 공중에 멈춰 남지 않게). */
   settle(dt: number): void {
     this.pool.update(dt);
     this.renderer.sync(this.pool);
+    this.snowSpray.update(dt);
+    this.snowView.sync(this.snowSpray);
   }
 
   /**
@@ -386,5 +408,6 @@ export class CarFx {
 
   dispose(): void {
     this.skids.dispose();
+    this.snowView.dispose();
   }
 }

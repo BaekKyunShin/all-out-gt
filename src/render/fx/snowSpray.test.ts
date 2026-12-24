@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest';
+import { SNOW_BIGGEST, SnowSpray, snowKick, type SnowCar } from './snowSpray';
+
+/** 고정 난수(mulberry32) — 시험이 판마다 같게. */
+function seeded(seed: number): () => number {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const DEG = Math.PI / 180;
+/** +Z로 speed(m/s) 달리는 차. slip = 차 머리가 진행 방향에서 왼쪽(+X)으로 돌아간 각(도) — 꽁무니는 오른쪽(−X)으로 흐른다. */
+function car(speed: number, slip = 0, more: Partial<SnowCar> = {}): SnowCar {
+  const wheel = { steer: 0, skid: 0, locked: false, spinning: false, surface: 'asphalt' as const };
+  return { vx: 0, vz: speed, yaw: slip * DEG, airborne: false, wheels: [wheel, wheel, wheel, wheel], ...more };
+}
+
+interface Drive {
+  snow: SnowSpray;
+  /** 차가 지금 있는 z. */
+  z: number;
+}
+/** 차 한 대(또는 여러 대)를 seconds초 달리며 네 바퀴에서 뿌린다. */
+function drive(c: SnowCar, seconds: number, { fps = 60, capacity = 650, others = 0 } = {}): Drive {
+  const snow = new SnowSpray(capacity, seeded(7));
+  const rivals = Array.from({ length: others }, () => ({ ...c }));
+  const dt = 1 / fps;
+  let z = 0;
+  for (let k = 0; k < Math.round(seconds * fps); k++) {
+    z += c.vz * dt;
+    rivals.forEach((r, j) => {
+      for (let i = 0; i < 4; i++) snow.wheel(r, i, { x: 100 + j * 10, y: 0, z: z + (i < 2 ? 1.3 : -1.3) }, r, dt, 20);
+    });
+    for (let i = 0; i < 4; i++) snow.wheel(c, i, { x: i % 2 ? -0.8 : 0.8, y: 0, z: z + (i < 2 ? 1.3 : -1.3) }, c, dt);
+    snow.update(dt);
+  }
+  return { snow, z };
+}
+const each = (s: SnowSpray): number[] => [...s.pool.life.keys()].filter((i) => s.pool.life[i]! > 0);
+const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+
+describe('snowKick — 바퀴가 눈을 얼마나, 어디로 차내나', () => {
+  it('곧게 달리면 눈가루만 날리고, 빠를수록 많다', () => {
+    const slow = snowKick(car(12), 2), fast = snowKick(car(50), 2);
+    expect(slow.plume).toBe(0);
+    expect(fast.plume).toBe(0);
+    expect(slow.powder).toBeGreaterThan(0);
+    expect(fast.powder).toBeGreaterThan(slow.powder * 1.5);
+  });
+
+  it('평범한 코너(미끄럼 2도)는 거의 그대로, 드리프트(25도)는 끝까지 뿜는다', () => {
+    expect(snowKick(car(45, 2), 2).plume).toBeLessThan(0.05);
+    expect(snowKick(car(33, 25), 2).plume).toBeGreaterThan(0.95);
+  });
+
+  it('꽁무니가 흐르는 쪽(코너 바깥)과 뒤로 뿜는다', () => {
+    const left = snowKick(car(33, 25), 2), right = snowKick(car(33, -25), 2);
+    expect(left.outX).toBeLessThan(-0.5);
+    expect(right.outX).toBeGreaterThan(0.5);
+    expect(left.outZ).toBeLessThan(0);
+  });
+
+  it('제자리에서 바퀴가 헛돌면 뒤로 뿜는다', () => {
+    const wheel = { steer: 0, skid: 1, locked: false, spinning: true, surface: 'asphalt' as const };
+    const k = snowKick(car(1, 0, { wheels: [wheel, wheel, wheel, wheel] }), 2);
+    expect(k.plume).toBeGreaterThan(0.3);
+    expect(k.outZ).toBeLessThan(-0.9);
+  });
+
+  it('서 있거나 떠 있으면 없다', () => {
+    for (const c of [car(0), car(40, 25, { airborne: true })]) {
+      const k = snowKick(c, 2);
+      expect([k.powder, k.plume]).toEqual([0, 0]);
+    }
+  });
+});
+
+describe('SnowSpray', () => {
+  it('곧게 달릴 때는 낮고 옅게 깔린다(앞을 가리지 않는다)', () => {
+    const { snow, z } = drive(car(50), 1);
+    const p = snow.pool, live = each(snow);
+    expect(live.length).toBeGreaterThan(15);
+    for (const i of live) {
+      expect(p.py[i]!).toBeLessThan(0.8);
+      expect(p.size1[i]!).toBeLessThan(1.5);
+      expect(p.pz[i]!).toBeLessThan(z + 1.3 + 0.2); // 앞바퀴보다 앞에 뜨지 않는다
+    }
+  });
+
+  it('드리프트하면 훨씬 많고 크게, 코너 바깥으로 퍼진다', () => {
+    const straight = drive(car(33), 1).snow, left = drive(car(33, 28), 1).snow, right = drive(car(33, -28), 1).snow;
+    const area = (s: SnowSpray): number => each(s).reduce((a, i) => a + s.pool.size1[i]! ** 2 * s.pool.color[i * 4 + 3]!, 0);
+    expect(area(left)).toBeGreaterThan(area(straight) * 6);
+    expect(mean(each(left).map((i) => left.pool.px[i]!))).toBeLessThan(-1);
+    expect(mean(each(right).map((i) => right.pool.px[i]!))).toBeGreaterThan(1);
+  });
+
+  it('드리프트 눈구름도 추적 카메라 눈높이 위로 솟지 않는다', () => {
+    const { snow } = drive(car(33, 28), 2);
+    for (const i of each(snow)) expect(snow.pool.py[i]!).toBeLessThan(1.7);
+  });
+
+  it('여덟 대가 모두 미끄러져도 양과 크기가 상한을 넘지 않는다', () => {
+    for (const capacity of [150, 650]) {
+      const { snow } = drive(car(33, 28), 3, { capacity, others: 7 });
+      expect(each(snow).length).toBeLessThanOrEqual(capacity);
+      for (const i of each(snow)) expect(snow.pool.size1[i]!).toBeLessThanOrEqual(SNOW_BIGGEST);
+    }
+  });
+
+  it('상대 차들이 상한을 채워도 내 차의 눈은 남는다', () => {
+    const mine = (s: SnowSpray): number => each(s).filter((i) => s.pool.px[i]! < 60).length;
+    const alone = mine(drive(car(33, 28), 3).snow), crowded = mine(drive(car(33, 28), 3, { others: 7 }).snow);
+    expect(crowded).toBeGreaterThan(alone * 0.8);
+  });
+
+  it('여덟 대가 곧게 달리는 동안은 상대 차의 눈가루가 상한에 걸려 끊기지 않는다', () => {
+    const { snow } = drive(car(50), 3, { others: 7 });
+    expect(each(snow).length).toBeLessThan(650 * 0.55);
+    for (let j = 0; j < 7; j++) expect(each(snow).filter((i) => Math.abs(snow.pool.px[i]! - 100 - j * 10) < 4).length).toBeGreaterThan(12);
+  });
+
+  it('멀리 있는 차는 덜 뿌린다', () => {
+    const at = (gap: number): number => {
+      const snow = new SnowSpray(650, seeded(5)), c = car(50);
+      for (let k = 0; k < 60; k++) for (let i = 0; i < 4; i++) snow.wheel(c, i, { x: 0, y: 0, z: 0 }, c, 1 / 60, gap);
+      return each(snow).length;
+    };
+    expect(at(80)).toBeLessThan(at(15) * 0.6);
+    expect(at(80)).toBeGreaterThan(5);
+  });
+
+  it('상한이 작은 품질에서는 덜 뿌린다', () => {
+    const low = each(drive(car(33, 28), 2, { capacity: 150 }).snow).length, high = each(drive(car(33, 28), 2).snow).length;
+    expect(low).toBeLessThan(high * 0.6);
+    expect(low).toBeGreaterThan(20);
+  });
+
+  it('프레임률이 달라도 비슷한 양이다', () => {
+    const at = (fps: number): number => each(drive(car(33, 28), 2, { fps }).snow).length;
+    expect(at(30) / at(120)).toBeGreaterThan(0.85);
+    expect(at(30) / at(120)).toBeLessThan(1.15);
+  });
+
+  it('한 프레임에 뿌린 것이 바퀴가 지나온 길에 흩어진다(덩어리로 끊겨 보이지 않게)', () => {
+    const snow = new SnowSpray(650, seeded(3));
+    const c = car(50);
+    for (let k = 0; k < 12; k++) snow.wheel(c, 2, { x: 0, y: 0, z: 0 }, c, 1 / 30);
+    snow.update(1 / 30);
+    const zs = each(snow).map((i) => snow.pool.pz[i]!);
+    expect(Math.min(...zs)).toBeLessThan(-0.2);
+    expect(Math.max(...zs)).toBeLessThan(0.2);
+  });
+
+  it('다 가라앉으면 비고, 지우면 바로 빈다', () => {
+    const { snow } = drive(car(33, 28), 1);
+    for (let k = 0; k < 180; k++) snow.update(1 / 60);
+    expect(snow.alive).toBe(0);
+    const again = drive(car(33, 28), 1).snow;
+    again.clear();
+    expect(each(again)).toEqual([]);
+  });
+});
