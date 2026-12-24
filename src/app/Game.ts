@@ -33,6 +33,7 @@ import { loadModelCar } from '../render/car/modelCar';
 import { CarView, type Pose } from '../render/car/carView';
 import { FirstUse } from '../render/core/firstUse';
 import { DynamicResolution } from '../render/core/dynamicResolution';
+import { loadsPending } from '../render/core/pendingLoads';
 import { RenderPipeline } from '../render/core/pipeline';
 import { qualitySettings, type QualitySettings } from '../render/core/quality';
 import { Environment } from '../render/env/environment';
@@ -2036,7 +2037,7 @@ export class Game {
    * 이 프레임부터 새 트랙을 가림막 아래에서 그린다. 메뉴·주행 어느 쪽이든 돈다(출발 뒤에도 가림막이 걷혀야 한다).
    */
   private updateTrackPreview(dt: number): void {
-    const tp = this.trackPreview.update(dt, this.sceneUp);
+    const tp = this.trackPreview.update(dt, this.sceneUp, !loadsPending());
     const race = this.pendingRace;
     if (tp.swap !== undefined) {
       if (race) {

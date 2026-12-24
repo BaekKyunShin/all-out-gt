@@ -120,6 +120,29 @@ describe('TrackPreview — 레이스 설정의 트랙 미리보기', () => {
     expect(seen[at - 1]!.swap).toBeUndefined();
   });
 
+  it('받는 중인 그림이 있으면 매끄러워도 덮어 두고, 다 받은 뒤 매끄러운 프레임이 이어지면 걷는다(그림을 올리느라 또 멈칫한다)', () => {
+    const p = new TrackPreview(0);
+    p.push('b', 'a');
+    while (p.update(DT).swap === undefined);
+    for (let k = 0; k < 20; k++) expect(p.update(DT, true, false).opacity, `받는 중 ${k}`).toBe(1);
+    // 다 받고 올리는 긴 프레임. 매끄러운 프레임을 처음부터 다시 센다.
+    expect(p.update(DT, true, true).opacity).toBe(1);
+    expect(p.update(0.12, true, true).opacity).toBe(1);
+    expect(p.update(DT, true, true).opacity).toBe(1);
+    const smooth = [DT, DT, DT].map(() => p.update(DT, true, true).opacity);
+    expect(smooth.at(-1)).toBeLessThan(1);
+  });
+
+  it('받는 것이 끝나지 않아도 1초 남짓이면 걷는다', () => {
+    const p = new TrackPreview(0);
+    p.push('b', 'a');
+    while (p.update(DT).swap === undefined);
+    let t = 0;
+    while (p.update(DT, true, false).opacity === 1 && t < 5) t += DT;
+    expect(t).toBeGreaterThan(0.8);
+    expect(t).toBeLessThan(1.2);
+  });
+
   it('새 장면이 다 설 때까지(ready) 덮어 두고, 선 뒤에 매끄러운 프레임을 기다려 걷는다', () => {
     const p = new TrackPreview(0.15);
     p.push('b', 'a');

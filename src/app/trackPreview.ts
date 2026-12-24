@@ -5,8 +5,8 @@ export const CURTAIN = { cover: 0.1, reveal: 0.25 } as const;
 const MAX_STEP = 1 / 30;
 
 /**
- * 바꾼 뒤에는 매끄러운 프레임(dt < smoothDt)이 smoothFrames개 이어질 때까지 다 덮어 둔다:
- * 새 장면을 GPU에 올리고 반사를 다시 그리느라 몇 프레임 멈칫하는 것도 가린다. 그래도 maxSeconds를 넘기면 걷는다.
+ * 바꾼 뒤에는 받는 중인 그림이 없고 매끄러운 프레임(dt < smoothDt)이 smoothFrames개 이어질 때까지 다 덮어 둔다:
+ * 새 장면과 뒤따라온 나무·소품 그림을 GPU에 올리고 반사를 다시 그리느라 몇 프레임 멈칫하는 것도 가린다. 그래도 maxSeconds를 넘기면 걷는다.
  */
 const HOLD = { smoothFrames: 2, smoothDt: 1 / 20, maxSeconds: 1 } as const;
 
@@ -105,15 +105,15 @@ export class TrackPreview {
     this.hold = 0;
   }
 
-  /** ready = 지금 트랙의 장면이 다 섰다(늦게 받는 것까지). */
-  update(dt: number, ready = true): TrackPreviewFrame {
+  /** ready = 지금 트랙의 장면이 다 섰다(늦게 받는 것까지). quiet = 받는 중인 그림·모델이 없다. */
+  update(dt: number, ready = true, quiet = true): TrackPreviewFrame {
     if (this.loading) {
       if (ready) this.land();
       return { opacity: 1 };
     }
     if (this.hold > 0 && this.target === undefined) {
       this.held += dt;
-      if (dt < HOLD.smoothDt) this.hold--;
+      this.hold = quiet && dt < HOLD.smoothDt ? this.hold - 1 : HOLD.smoothFrames;
       if (this.held >= HOLD.maxSeconds) this.hold = 0;
       if (this.hold > 0) return { opacity: 1 };
     }
