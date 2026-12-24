@@ -1,0 +1,11 @@
+{
+  "sets": [
+    {"q":"track=alpine&tod=day&weather=clear&car=mercedes-amg-gt-black-series&paint=f2c000&ai=0","shots":[{"name":"hero-alpine-amg-side","s":2432,"v":30,"n":40,"blur":1,"roll":0.25,"vig":0.12,"exp":1.18,"cam":{"aim":{"yaw":-36,"pitch":7,"D":6.4,"fov":56,"sx":0.68,"sy":0.585}}}]},
+    {"q":"track=city&tod=night&weather=rain&ai=3&car=nissan-gtr-nismo&paint=e9e9e9","shots":[{"name":"city-rain-gtr","s":620,"v":48,"n":39,"blur":1,"roll":0.25,"vig":0.15,"in":{"nitro":false},"cam":{"x":-2.6,"y":1.15,"z":-6.4,"lx":1.56,"ly":1.7,"lz":14,"fov":48}}]},
+    {"q":"track=alpine&weather=clear&tod=sunset&ai=0&car=porsche-911-gt3-rs&paint=f4f4f4","shots":[{"name":"alpine-sunset-porsche","s":3440,"v":48,"n":36,"blur":1,"roll":0.25,"vig":0.15,"cam":{"aim":{"yaw":72,"pitch":7.5,"D":6,"fov":56,"sx":0.62,"sy":0.575}}}]},
+    {"q":"track=city&tod=night&weather=rain&ai=3&car=mclaren-720s&paint=7a35c8","shots":[{"name":"city-rain-mclaren","s":350,"v":48,"n":36,"blur":1,"roll":0.25,"vig":0.15,"in":{"nitro":false},"cam":{"aim":{"yaw":-32,"pitch":5.5,"D":6,"fov":52,"sx":0.62,"sy":0.62}},"rivals":[{"i":0,"ds":-13,"lat":-1.8}]}]},
+    {"q":"track=alpine&tod=day&weather=snow&ai=7&car=bmw-m4-csl&paint=1f5fd0","shots":[{"name":"alpine-snow-bmw","s":1450,"v":34,"blur":1,"roll":0.25,"vig":0.15,"in":{"nitro":false},"n":9,"cam":{"aim":{"yaw":56,"pitch":7,"D":6.6,"fov":56,"sx":0.64,"sy":0.6}},"rivals":[{"i":1,"ds":-7,"lat":-1.8},{"i":3,"ds":-13,"lat":1}]}]},
+    {"q":"track=coast&tod=sunset&weather=clear&ai=0&car=mazda-rx7&paint=c8102e","shots":[{"name":"coast-sunset-mazda","s":2980,"v":46,"n":36,"blur":1,"roll":0.25,"vig":0.15,"in":{"nitro":false},"cam":{"x":-2.4,"y":1.15,"z":-6,"lx":1.44,"ly":1.7,"lz":14,"fov":48}}]},
+    {"q":"track=city&tod=day&weather=clear&ai=7&car=audi-r8-v10&paint=0f7a3a","shots":[{"name":"city-day-battle","s":2510,"v":48,"n":36,"blur":1,"roll":0.25,"vig":0.15,"in":{"nitro":false},"exp":1.1,"cam":{"x":-2.8,"y":0.6,"z":6.6,"lx":-0.98,"ly":1.2,"lz":-4,"fov":46},"rivals":[{"i":1,"ds":-3.2,"lat":2.9},{"i":0,"ds":-9,"lat":-0.6},{"i":2,"ds":-14,"lat":2.4}]}]}
+  ]
+}
