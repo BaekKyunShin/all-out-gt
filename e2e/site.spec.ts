@@ -309,6 +309,44 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   await expect(page.locator('[data-best-time]')).toHaveText('아직 기록이 없어요');
 });
 
+/** 첫 화면 사진 위에 그늘(.band__shade)이 얹혀 있는가: 사진의 (x, y) 비율 자리에서 위에서부터 겹친 차례로 본다. */
+const shadeOnPhoto = (page: Page, x: number, y: number): Promise<boolean> =>
+  page.evaluate(
+    ([fx, fy]) => {
+      const r = document.querySelector('.band__shade')!.getBoundingClientRect();
+      const stack = document.elementsFromPoint(r.left + r.width * fx!, r.top + r.height * fy!);
+      const at = (s: string): number => stack.findIndex((e) => e.matches(s));
+      return at('.band__shade') >= 0 && at('.band__shade') < at('.slide.is-on .slide__img');
+    },
+    [x, y],
+  );
+
+test('첫 화면 사진의 그늘은 움직임을 줄인 화면과 휴대폰에서도 사진 위에 있다(글이 밝은 사진에 묻히지 않게)', async ({ browser }) => {
+  for (const opt of [
+    { viewport: { width: 1440, height: 900 } },
+    { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' as const },
+    { viewport: { width: 390, height: 844 } },
+  ]) {
+    const ctx = await browser.newContext(opt);
+    const page = await ctx.newPage();
+    await page.goto('/');
+    await expect(page.locator('.slide.is-on')).toHaveCount(1);
+    // 글과 막대가 없는 자리(위쪽 왼편).
+    await expect.poll(() => shadeOnPhoto(page, 0.3, 0.25), { message: JSON.stringify(opt) }).toBe(true);
+    await ctx.close();
+  }
+});
+
+test('서킷 사진: 크레센트 베이와 알프스 밸리는 높이가 같고, 네오 시티만 더 높다(사용자 결정 2026-12-25)', async ({ page }) => {
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080], [2560, 1440]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const [coast, alpine, city] = await page.locator('.circuit__media').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    expect(coast, `${width}px`).toBeCloseTo(alpine!, 1);
+    expect(city, `${width}px`).toBeGreaterThan(alpine! + 30);
+  }
+});
+
 test('움직임을 줄인 넓은 화면에서도 본문이 화면 폭 안에 있다(게임 화면 띠만 가로로 스크롤)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
