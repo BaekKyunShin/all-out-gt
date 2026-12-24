@@ -209,7 +209,7 @@ describe('RaceStore — 저장', () => {
     ['배열', '[]'],
     ['null', 'null'],
     ['모르는 옛 버전', JSON.stringify({ version: 0, server: null, settled: [], local: [] })],
-    ['칸 꼴이 틀림', JSON.stringify({ version: 1, server: 'x', settled: 'y', local: 'z' })],
+    ['칸 꼴이 틀림', JSON.stringify({ version: 2, server: 'x', settled: 'y', local: 'z' })],
   ])('깨진 원문(%s)은 빈 사본으로 읽고, 다음 쓰기에 덮는다', (_name, raw) => {
     const mem = new MemStorage();
     mem.map.set(KEY, raw);
@@ -217,8 +217,20 @@ describe('RaceStore — 저장', () => {
     expect(store.persistent).toBe(true);
     expect(store.tracks()).toEqual([]);
     store.add(race(1));
-    expect(stored(mem)).toMatchObject({ version: 1 });
+    expect(stored(mem)).toMatchObject({ version: 2 });
     expect(setup(mem).store.stats().races).toBe(1);
+  });
+
+  it('드리프트를 바꾸기 전 꼴(version 1)은 못 보낸 판까지 버리고 빈 사본으로 시작한다(기록을 새로 시작 — 사용자 결정 2026-12-24)', () => {
+    const mem = new MemStorage();
+    const old = { version: 1, server: { rows: [row('coast', { races: 5 })], at: iso(10) }, settled: [], local: [{ result: race(1), date: iso(1), sent: false }] };
+    mem.map.set(KEY, JSON.stringify(old));
+    const { store } = setup(mem);
+    expect(store.persistent).toBe(true);
+    expect([store.fetched, store.tracks(), store.unsent()]).toEqual([false, [], []]);
+    store.add(race(2));
+    expect(stored(mem)).toMatchObject({ version: 2 });
+    expect(ids(setup(mem).store.unsent())).toEqual([uuid(2)]);
   });
 
   it('깨진 판만 버리고 나머지는 읽는다', () => {
@@ -243,9 +255,9 @@ describe('RaceStore — 저장', () => {
     expect((stored(mem).settled as { id: string }[]).map((s) => s.id)).toEqual([uuid(9)]);
   });
 
-  it('다음 판의 꼴(version 2)은 덮어쓰지 않는다 — 그 탭의 데이터를 지우지 않게 메모리에만', () => {
+  it('다음 판의 꼴(version 3)은 덮어쓰지 않는다 — 그 탭의 데이터를 지우지 않게 메모리에만', () => {
     const mem = new MemStorage();
-    const future = JSON.stringify({ version: 2, whatever: true });
+    const future = JSON.stringify({ version: 3, whatever: true });
     mem.map.set(KEY, future);
     const { store } = setup(mem);
     expect(store.persistent).toBe(false);
@@ -623,13 +635,13 @@ describe('RaceStore — 여러 탭', () => {
 
   const local = (n: number, sent: boolean, minute = n) => ({ result: race(n), date: iso(minute), sent });
   const A = {
-    version: 1,
+    version: 2,
     server: { rows: [row('coast', { races: 5, distanceKm: 50 })], at: iso(10) },
     settled: [{ id: uuid(1), date: iso(1) }],
     local: [local(1, false), local(2, false), local(3, true), local(6, false, 6)],
   };
   const B = {
-    version: 1,
+    version: 2,
     server: { rows: [row('coast', { races: 4 }), row('city', { races: 1 })], at: iso(8) },
     settled: [{ id: uuid(4), date: iso(4) }],
     local: [local(5, false), local(3, false), local(4, true), local(6, true, 7)],

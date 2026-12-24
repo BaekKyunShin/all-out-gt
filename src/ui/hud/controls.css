@@ -88,6 +88,14 @@
   color: var(--paper);
 }
 
+/* 「누르는 동안」을 「드리프트」 위에 작게: 둘을 합쳐도 키캡보다 낮다 */
+.ctl-hint .keys--main .keys__lead {
+  display: block;
+  margin-bottom: calc(2 * var(--u));
+  font-size: var(--fs-12);
+  color: var(--mute);
+}
+
 /* 아래 줄: 위 줄과 헤어라인으로 나눈다 */
 .ctl-hint .keys--sub {
   align-self: stretch;
