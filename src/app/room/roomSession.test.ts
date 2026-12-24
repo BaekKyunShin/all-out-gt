@@ -474,6 +474,8 @@ describe('RoomSession — 틱', () => {
     beside(pc.world, 0, 2, 8, 0, pc.world.cars[2]!.speed + 15);
     pc.drive(300, 2, gas, on);
     expect(on.pair).toHaveBeenCalled();
+    // 부딪힌 틱의 내 차를 함께 준다: 불꽃은 그때 내 차의 어디였는지로 자리를 잡는다
+    for (const [, c, me] of on.pair.mock.calls) expect(Math.hypot(c.x - me.x, c.z - me.z)).toBeLessThan(3);
     const event = { index: 0, gap: 1, relSpeed: 5, speed: 40, side: 'left' } as const;
     pc.session.near.nearMisses.push(event);
     pc.drive(314);

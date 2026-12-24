@@ -1,23 +1,21 @@
-import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type Scene } from 'three';
+import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, type Scene } from 'three';
 import { SHARP } from '../core/motionBlur';
 import type { Sparks } from './sparks';
 
-/** 셔터가 열린 시간(초): 불꽃이 그동안 카메라에서 본 만큼 움직인 길이가 줄기의 길이다. */
+/** 셔터가 열린 시간(초): 불꽃이 그동안 카메라에서 본 만큼 움직인 길이가 줄기의 길이다. 갓 태어난 것은 날아온 만큼만 — 다 그리면 꼬리가 닿은 곳보다 앞에서 시작한다. */
 const SHUTTER = 1 / 42;
 
 const VERT = /* glsl */ `
 attribute vec4 iPos;
-attribute vec4 iVel;
-uniform vec3 uView;
+attribute vec4 iTail;
 uniform float uHeight;
 varying vec2 vUv;
 varying float vHeat;
 varying float vThin;
 void main() {
   // 차와 나란히 나는 불꽃은 점으로, 뒤로 처지는 불꽃은 줄로 보인다. 머리(uv.y = 1)가 지금 자리다.
-  vec3 v = iVel.xyz - uView;
-  float speed = length(v);
-  vec3 axis = speed > 0.01 ? v / speed : vec3(0.0, 1.0, 0.0);
+  float far = length(iTail.xyz);
+  vec3 axis = far > 0.001 ? iTail.xyz / far : vec3(0.0, 1.0, 0.0);
   vec3 toCam = cameraPosition - iPos.xyz;
   float dist = length(toCam);
   // 먼 불꽃도 두 픽셀보다 가늘어지지 않고(깜빡거린다 — 넓힌 만큼 옅게), 코앞의 불꽃도 화면 높이의 1/300보다 굵어지지 않는다(널빤지처럼 보인다).
@@ -25,8 +23,8 @@ void main() {
   float width = max(min(iPos.w, pixel * uHeight / 300.0), pixel * 2.0);
   vThin = clamp(iPos.w / width, 0.45, 1.0) * smoothstep(0.3, 2.6, dist);
   vec3 side = normalize(cross(axis, toCam) + vec3(1e-5, 0.0, 0.0));
-  vec3 world = iPos.xyz + side * position.x * width + axis * ((position.y - 0.5) * speed * ${SHUTTER.toFixed(4)} + position.y * width);
-  vHeat = iVel.w;
+  vec3 world = iPos.xyz + side * position.x * width + axis * ((position.y - 0.5) * far + position.y * width);
+  vHeat = iTail.w;
   vUv = uv;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }
@@ -53,7 +51,8 @@ void main() {
 export class SparkRenderer {
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private readonly pos: InstancedBufferAttribute;
-  private readonly vel: InstancedBufferAttribute;
+  /** 꼬리 끝에서 머리까지(m) · 뜨겁기. */
+  private readonly tail: InstancedBufferAttribute;
 
   constructor(scene: Scene, capacity: number) {
     const quad = new PlaneGeometry(1, 1), geo = new InstancedBufferGeometry();
@@ -61,11 +60,11 @@ export class SparkRenderer {
     geo.setAttribute('position', quad.getAttribute('position'));
     geo.setAttribute('uv', quad.getAttribute('uv'));
     geo.setAttribute('iPos', (this.pos = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)));
-    geo.setAttribute('iVel', (this.vel = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)));
+    geo.setAttribute('iTail', (this.tail = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)));
     geo.instanceCount = 0;
     this.mesh = new Mesh(geo, new ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, ...SHARP,
-      uniforms: { uView: { value: new Vector3() }, uHeight: { value: 720 } },
+      uniforms: { uHeight: { value: 720 } },
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 12;
@@ -78,18 +77,19 @@ export class SparkRenderer {
 
   /** view = 카메라가 따라가는 차의 속도. */
   sync(s: Sparks, view: { vx: number; vz: number }): void {
-    const p = this.pos.array as Float32Array, v = this.vel.array as Float32Array;
+    const p = this.pos.array as Float32Array, t = this.tail.array as Float32Array;
     let n = 0;
     if (s.count > 0) for (let i = 0; i < s.capacity; i++) {
       if (s.life[i]! <= 0) continue;
       const k = n++ * 4;
       p[k] = s.px[i]!; p[k + 1] = s.py[i]!; p[k + 2] = s.pz[i]!; p[k + 3] = s.width[i]!;
-      v[k] = s.vx[i]!; v[k + 1] = s.vy[i]!; v[k + 2] = s.vz[i]!; v[k + 3] = s.heat[i]! * (1 - s.age[i]! / s.life[i]!);
+      const open = Math.min(SHUTTER, s.age[i]!);
+      t[k] = (s.vx[i]! - view.vx) * open; t[k + 1] = s.vy[i]! * open; t[k + 2] = (s.vz[i]! - view.vz) * open;
+      t[k + 3] = s.heat[i]! * (1 - s.age[i]! / s.life[i]!);
     }
     this.mesh.geometry.instanceCount = n;
     if (n === 0) return;
-    this.mesh.material.uniforms['uView']!.value.set(view.vx, 0, view.vz);
-    for (const a of [this.pos, this.vel]) {
+    for (const a of [this.pos, this.tail]) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, n * 4);
       a.needsUpdate = true;

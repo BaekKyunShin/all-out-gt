@@ -56,6 +56,13 @@ describe('SparkRenderer', () => {
     expect(side.w).toBeGreaterThan(6);
   });
 
+  it('막 태어난 불꽃의 꼬리는 날아온 만큼만 뻗는다(닿은 곳보다 앞에서 시작하지 않는다)', () => {
+    const born = shoot([0, 14, 0], undefined, 0.004), grown = shoot([0, 14, 0], undefined, 0.05); // 1m = 35픽셀
+    expect(born.best).toBeGreaterThan(40);
+    expect(born.h).toBeLessThanOrEqual(4);
+    expect(grown.h).toBeGreaterThan(born.h * 2);
+  });
+
   it('카메라 바로 앞을 스쳐도 널빤지처럼 굵어지지 않는다', () => {
     const near = shoot([0, 14, 0], undefined, 0.05, 1, 0.06); // 그대로 그리면 10픽셀
     expect(near.best).toBeGreaterThan(40);

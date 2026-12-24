@@ -8,7 +8,7 @@ import { ParticlePool, type SpawnParams } from './fxCore';
 import { ParticleRenderer } from './particleRenderer';
 import { SkidMarks } from './skidMarks';
 import { SparkRenderer } from './sparkRenderer';
-import { Sparks, SPARKS_MOST, type Ground } from './sparks';
+import { Sparks, SPARKS_MOST, type Ground, type Mover } from './sparks';
 
 const tmp = new Vector3();
 const fwd = new Vector3();
@@ -26,6 +26,7 @@ export class CarFx {
   private readonly sparks: Sparks;
   private readonly sparkView: SparkRenderer;
   private readonly ground: Ground = { x: 0, y: 0, z: 0, sx: 0, sz: 0 };
+  private readonly me: Mover = { x: 0, z: 0, vx: 0, vz: 0 };
   private time = 0;
   private lastGear = 1;
   private wet = 0;
@@ -257,6 +258,12 @@ export class CarFx {
     }
     this.skids.flush(this.time);
 
+    // contact는 그린 차에 붙인 접점(app/frameHit)이라 내 차의 자리도 그린 자리로 준다
+    const { me } = this;
+    me.x = root.position.x;
+    me.z = root.position.z;
+    me.vx = v.vx;
+    me.vz = v.vz;
     // 벽·차에 부딪히면 불꽃 다발, 닿은 채 긁는 동안은 긁는 속도만큼 이어지는 불꽃 줄기
     const { ground, sparks } = this, { q } = v;
     ground.x = v.x;
@@ -265,8 +272,8 @@ export class CarFx {
     ground.sx = -q.nx / q.ny;
     ground.sz = -q.nz / q.ny;
     sparks.update(dt, ground); // 접점은 이 프레임의 자리다: 있던 불꽃을 먼저 흘려보내고 새로 뿌린다
-    sparks.contact(dt, v, contact, roadY);
-    this.sparkView.sync(sparks, v);
+    sparks.contact(dt, me, contact, roadY);
+    this.sparkView.sync(sparks, me);
 
     // 니트로 화염 / 변속 역화
     const gear = v.gearbox.gear;

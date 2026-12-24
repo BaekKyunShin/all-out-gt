@@ -49,7 +49,7 @@ import { gantryFrame } from '../render/track/scenery/venueLayout';
 import { coolDown } from '../sim/ai/coolDown';
 import { AiDriver } from '../sim/ai/driver';
 import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
-import { createContact, type Contact } from '../sim/collision/collision';
+import type { Contact } from '../sim/collision/collision';
 import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, nearMissNitro, nearMissPoints } from '../sim/race/nearMiss';
 import { OvertakeTracker, overtakeNitro, overtakePoints, type OvertakeEvent } from '../sim/race/overtake';
@@ -88,6 +88,7 @@ import { devKeysActive } from './devKeys';
 import { DriveAssist } from './driveAssist';
 import { FirstReveal } from './firstReveal';
 import { FixedStepper } from './fixedStep';
+import { FrameHit } from './frameHit';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, type RivalEntry } from './lineup';
@@ -399,7 +400,7 @@ export class Game {
   private scrapeVoice?: ScrapeVoice;
   private rewardVoice?: RewardVoice;
   private readonly shiftKick = new ShiftKick(comfortFromQuery(location.search));
-  private readonly frameHit = createContact();
+  private readonly frameHit = new FrameHit();
   /** 이번 프레임 가장 센 충돌음 세기(0~1)와, 충돌음을 너무 잦게 겹치지 않게 하는 쉬는 시간. */
   private impact = 0;
   private impactRest = 0;
@@ -2528,23 +2529,17 @@ export class Game {
     // 기록 도전 묶음(레이스면 없음). 다시 시작은 handleKeys에서 같은 묶음을 reset한다.
     const c = this.kind === 'challenge' ? this.challenge : undefined;
     const env = { track: this.track, gripScale: this.conditions.grip, assists: this.assist.assists };
-    // 이번 프레임 가장 센 충돌(벽·차), 없으면 닿은 채 긁는 접점: 불꽃용.
-    let hit: Contact | null = null;
-    const pick = (c: Contact): void => {
-      if (c.impulse <= 0 && c.slide <= 0) return;
-      if (hit && !(c.impulse > hit.impulse || (hit.impulse === 0 && c.slide > hit.slide))) return;
-      hit = Object.assign(this.frameHit, c);
-    };
+    this.frameHit.clear();
     /** 벽에 닿은 채 미끄러지는 속도(m/s, 0 = 안 닿음): 긁힘 소리·떨림. */
     let scrape = 0;
     this.impact = 0;
     const racing = this.session.canDrive;
     let wallHit = false;
     /** 벽 충돌 손맛(흔들림·충돌음·불꽃·긁힘): 레이스는 CarPack, 기록 도전은 SoloRun 틱의 결과로 같은 길을 탄다. */
-    const onWall = (j: number, contact: Contact): void => {
+    const onWall = (j: number, contact: Contact, me: Vehicle = v): void => {
       if (j > 0) wallHit = true;
       this.crash = Math.max(this.crash, j / v.params.mass);
-      pick(contact);
+      this.frameHit.pick(contact, me);
       scrape = Math.max(scrape, contact.slide);
       if (j > 0) {
         this.shake = Math.max(this.shake, Math.min(1.3, j / (v.params.mass * 5)));
@@ -2552,11 +2547,11 @@ export class Game {
       }
     };
     /** 차끼리 충돌은 내가 낀 것만 화면 흔들림·소리를 낸다. */
-    const onPair = (imp: number, contact: Contact): void => {
+    const onPair = (imp: number, contact: Contact, me: Vehicle = v): void => {
       this.shake = Math.max(this.shake, Math.min(1.1, imp / (v.params.mass * 4)));
       this.impact = Math.max(this.impact, imp / (v.params.mass * 6));
       this.crash = Math.max(this.crash, imp / v.params.mass);
-      pick(contact);
+      this.frameHit.pick(contact, me);
     };
     // 기록 도전 틱 결과(SoloTick은 다음 틱이 덮어쓰므로 루프 안에서 모은다).
     let recovered = false;
@@ -2567,7 +2562,7 @@ export class Game {
     // 친구 방은 여기서 방 시계만큼 다 돈다. 그 밖에는 아래 고리가 돈다.
     const run = room?.update(this.input, {
       tick: (j, contact, me) => {
-        onWall(j, contact);
+        onWall(j, contact, me);
         land(me);
       },
       gate: (p) => this.readLap(true, p),
@@ -2630,7 +2625,8 @@ export class Game {
     // 배기 사건(오버런 팡팡·변속·리미터): 소리와 배기구 불꽃이 같은 일정을 쓴다.
     const e0 = v.params.engine;
     const ef = this.exhaust.update(dt, { rpm: v.rpm, throttle: v.throttle, gear: v.gearbox.gear, redline: e0.redlineRpm, electric: e0.electric, limiter: v.limiter });
-    this.fx.update(dt, v, this.carView.model, hit, v.q.height, ef.pops);
+    const { x, z } = this.carView.model.root.position;
+    this.fx.update(dt, v, this.carView.model, this.frameHit.on({ x, z, yaw: v.yaw }), v.q.height, ef.pops);
 
     let rumble = 0;
     let skid = 0;

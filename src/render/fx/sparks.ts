@@ -16,6 +16,8 @@ export interface Spark {
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
   life: number;
+  /** 태어나서 벌써 날아온 시간(초). */
+  age?: number;
   /** 줄기의 폭(m) · 태어날 때의 뜨겁기(1 = 희노랑, 낮을수록 어둡고 붉다). */
   width: number;
   heat: number;
@@ -77,7 +79,7 @@ export class Sparks {
     this.made++;
     this.px[i] = p.x; this.py[i] = p.y; this.pz[i] = p.z;
     this.vx[i] = p.vx; this.vy[i] = p.vy; this.vz[i] = p.vz;
-    this.age[i] = 0; this.life[i] = p.life;
+    this.age[i] = p.age ?? 0; this.life[i] = p.life;
     this.width[i] = p.width; this.heat[i] = p.heat; this.drag[i] = p.drag; this.bounce[i] = p.bounce;
   }
 
@@ -117,10 +119,11 @@ export class Sparks {
     const keep = 0.96 - (hit ? 0.4 : 0.14) * random();
     const vx = car.vx * keep + (bx * back + ox * side) * k, vy = up * k, vz = car.vz * keep + (bz * back + oz * side) * k;
     // 프레임 사이에 차가 지나온 길에 고루 뿌린다: 한 점에 뭉치면 빠를수록 덩어리로 끊겨 보인다
-    const ago = random() * span, along = (1 - open) * both() * (hit ? 0.3 : 0.12), apart = open * random() * 0.5, ember = random() < 0.14, hot = random() < 0.2;
+    const ago = random() * span, along = both() * 0.08, apart = open * random() * 0.1, ember = random() < 0.14, hot = random() < 0.2;
     this.spawn({
       x: c.x + (vx - car.vx) * ago + bx * along + ox * apart, y: roadY + 0.22 + random() * 0.36, z: c.z + (vz - car.vz) * ago + bz * along + oz * apart,
       vx, vy, vz,
+      age: ago,
       life: ember ? 0.55 + random() * (LIFE_MOST - 0.55) : 0.13 + 0.45 * random() ** 1.6,
       width: hot ? 0.015 + 0.007 * random() : 0.009 + 0.006 * random(),
       heat: hot ? 0.88 + 0.12 * random() : 0.52 + 0.32 * random(),

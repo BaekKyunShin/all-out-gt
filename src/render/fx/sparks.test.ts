@@ -94,6 +94,20 @@ describe('불꽃 하나하나', () => {
     expect(bounced).toBeGreaterThan(10);
   });
 
+  it('닿은 곳에서 나온다: 날아온 만큼 되돌리면 접점이다', () => {
+    for (const c of [ram(7700), touch(0, 40)]) {
+      const s = new Sparks(400, rng());
+      s.contact(1 / 60, CAR, c, 0);
+      const on = alive(s);
+      expect(on.length).toBeGreaterThan(5);
+      for (const i of on) {
+        const { [i]: age } = s.age;
+        expect(age!).toBeLessThanOrEqual(1 / 60);
+        expect(Math.hypot(s.px[i]! - (s.vx[i]! - CAR.vx) * age! - c.x, s.pz[i]! - (s.vz[i]! - CAR.vz) * age! - c.z)).toBeLessThan(0.16);
+      }
+    }
+  });
+
   it('공기에 밀려 차보다 뒤로 처지고, 2초 안에 모두 꺼진다', () => {
     const s = new Sparks(400, rng());
     s.contact(1 / 60, CAR, touch(9000), 0);

@@ -98,8 +98,8 @@ export interface RoomEvents {
   tick(wall: number, contact: Contact, me: Vehicle): void;
   /** 내가 섹터나 랩을 마쳤다(p의 sectorDone · lapDone). 되감아 때가 달라져도 한 번씩만 온다. */
   gate(p: RaceProgress): void;
-  /** 내 차가 AI나 친구와 부딪혔다. */
-  pair(impulse: number, contact: Contact): void;
+  /** 내 차가 AI나 친구와 부딪혔다. me = 부딪힌 틱의 내 차(되감아 알게 된 충돌이면 지금보다 뒤에 있다). */
+  pair(impulse: number, contact: Contact, me: Vehicle): void;
   drift(event: DriftEvent): void;
 }
 
@@ -203,12 +203,12 @@ export class RoomSession {
   /** 차마다 부딪힌 소리를 마지막으로 낸 틱. */
   private readonly heard: number[];
   private readonly ahead: WorldEvents = {
-    pair: (a, b, impulse, contact, tick) => {
+    pair: (a, b, impulse, contact, tick, cars) => {
       const other = this.against(a, b);
       if (other < 0) return;
       this.near.touch(other);
       this.heard[other] = tick;
-      this.on?.pair(impulse, contact);
+      this.on?.pair(impulse, contact, cars[this.me]!);
     },
     wall: (car, impulse, contact) => {
       if (car !== this.me) return;
@@ -218,11 +218,11 @@ export class RoomSession {
   };
   /** 되감아 다시 도는 동안 새로 생긴 부딪힘. */
   private readonly again: WorldEvents = {
-    pair: (a, b, impulse, contact, tick) => {
+    pair: (a, b, impulse, contact, tick, cars) => {
       const other = this.against(a, b);
       if (other < 0 || tick < this.ticks - FRESH || Math.abs(tick - this.heard[other]!) < REST) return;
       this.heard[other] = tick;
-      this.on?.pair(impulse, contact);
+      this.on?.pair(impulse, contact, cars[this.me]!);
     },
     wall() {},
   };

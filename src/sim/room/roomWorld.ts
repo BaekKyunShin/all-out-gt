@@ -39,9 +39,9 @@ export interface WorldRules {
   bump: boolean;
 }
 
-/** 이 틱에 부딪힌 것(흔들림 · 소리). contact는 다음 것이 덮어쓴다. */
+/** 이 틱에 부딪힌 것(흔들림 · 소리 · 불꽃). contact와 cars(그 틱의 차)는 다음 것이 덮어쓴다. */
 export interface WorldEvents {
-  pair(a: number, b: number, impulse: number, contact: Contact, tick: number): void;
+  pair(a: number, b: number, impulse: number, contact: Contact, tick: number, cars: readonly Vehicle[]): void;
   wall(car: number, impulse: number, contact: Contact): void;
 }
 
@@ -168,7 +168,7 @@ export class RoomWorld {
       else if (stuck[pair] && gapOf(cars[a]!, cars[b]!) > APART) stuck[pair] = 0;
       if (stuck[pair]) continue;
       const impulse = resolveCarPair(cars[a]!, cars[b]!, contact);
-      if (impulse > 0) on?.pair(a, b, impulse, contact, this.tick);
+      if (impulse > 0) on?.pair(a, b, impulse, contact, this.tick, cars);
     }
   }
 
