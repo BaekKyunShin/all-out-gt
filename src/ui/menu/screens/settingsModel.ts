@@ -21,7 +21,7 @@ const ASSIST_SYSTEMS: readonly { key: AssistKey; name: string; what: string }[] 
   { key: 'abs', name: 'ABS', what: '급제동해도 바퀴가 잠기지 않아 방향을 틀 수 있습니다' },
   { key: 'traction', name: '구동력 제어', what: '가속할 때 바퀴가 헛돌지 않게 힘을 줄입니다' },
   { key: 'stability', name: '자세 제어', what: '차가 돌기 시작하면 출력을 줄이고 자세를 바로잡습니다' },
-  { key: 'drift', name: '드리프트 보조', what: '드리프트 각을 잡아 주고, 브레이크를 짧게 눌러도 드리프트가 걸립니다' },
+  { key: 'drift', name: '드리프트 보조', what: 'Space를 누르는 동안 드리프트 각을 잡아 주고, 떼면 바로 세워 줍니다' },
 ];
 
 /**

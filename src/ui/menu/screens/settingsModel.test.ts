@@ -26,7 +26,7 @@ describe('assistDetail — 주행 보조 단계가 켜는 장치', () => {
 
   /*
    * 키보드로 달리는 사람의 말(2026-12-20 문구 다듬기): 「핸드브레이크」「브레이크 탭」「가속 페달」「조향이 듣다」 같은 운전 용어·번역투 없이.
-   * 드리프트는 Space(누르고 있어도 된다)로 늘 걸리고, 드리프트 보조가 켜져 있으면 브레이크를 짧게 눌러도 걸린다(vehicle.ts BRAKE_DRIFT — assists.drift).
+   * 드리프트는 Space를 누르는 동안만 이어지고 떼면 바로 풀린다(vehicle.ts DRIFT_HOLD·DRIFT_EXIT — assists.drift).
    * 두 문장이면 문장마다 한 줄(\n — 화면이 pre-line으로 나눈다).
    */
   it('문구: 조작 안내와 같은 말로 — 운전 용어·페달 비유 없이', () => {
@@ -37,7 +37,7 @@ describe('assistDetail — 주행 보조 단계가 켜는 장치', () => {
     for (const t of texts) expect(t).not.toMatch(/핸드브레이크|브레이크 탭|페달|조향이 듣/);
     const what = Object.fromEntries(assistDetail(0).systems.map((s) => [s.key, s.what]));
     expect(what.abs).toBe('급제동해도 바퀴가 잠기지 않아 방향을 틀 수 있습니다');
-    expect(what.drift).toBe('드리프트 각을 잡아 주고, 브레이크를 짧게 눌러도 드리프트가 걸립니다');
+    expect(what.drift).toBe('Space를 누르는 동안 드리프트 각을 잡아 주고, 떼면 바로 세워 줍니다');
     expect(assistDetail(0).summary).toBe('제동·가속·코너에서 차가 미끄러지지 않게 모두 잡아 줍니다.');
     expect(assistDetail(1).summary).toBe('구동력 제어와 자세 제어를 끄고, 드리프트 각은 그대로 잡아 줍니다.\n코너에서 가속하면 뒤가 미끄러질 수 있습니다.');
     expect(assistDetail(2).summary).toBe('보조 없이 달립니다.\n급제동하면 바퀴가 잠기고, 미끄러진 차는 직접 잡아야 합니다.');

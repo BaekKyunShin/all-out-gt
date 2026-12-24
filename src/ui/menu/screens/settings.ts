@@ -21,7 +21,7 @@ interface Def<T> {
 }
 
 /** 문장 안에서 떨어지면 어색한 낱말 묶음: 그 사이에서 줄이 바뀌지 않게 붙여 둔다. */
-const TERMS: readonly string[] = ['계단 제거', '구동력 제어', '자세 제어', '드리프트 각', '짧게 눌러', '잠기지 않아', '출력을 줄이고'];
+const TERMS: readonly string[] = ['계단 제거', '구동력 제어', '자세 제어', '드리프트 각', '누르는 동안', '잠기지 않아', '출력을 줄이고'];
 const bind = (text: string): string => TERMS.reduce((t, term) => t.replaceAll(term, term.replace(' ', '\u00A0')), text);
 
 interface Line {
