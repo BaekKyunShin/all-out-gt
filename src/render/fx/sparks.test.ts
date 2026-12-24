@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CARS } from '../../data/cars';
+import { createContact, resolveCarPair } from '../../sim/collision/collision';
+import { calibrate } from '../../sim/vehicle/calibrate';
+import { Vehicle } from '../../sim/vehicle/vehicle';
 import { hitCount, Sparks, SPARKS_MOST, type Ground } from './sparks';
 
 const FLAT: Ground = { x: 0, y: 0, z: 0, sx: 0, sz: 0 };
@@ -119,16 +123,41 @@ describe('불꽃 하나하나', () => {
     expect(s.count).toBe(0);
   });
 
-  it('폭죽처럼 사방으로 터지지 않는다: 거의 다 뒤로 처지고, 들이받으면 내 차 바깥쪽으로 쏠린다', () => {
+  it('폭죽처럼 사방으로 터지지 않는다: 두 차 사이를 따라 바깥으로 빠져나가 뒤로 처진다', () => {
     const s = new Sparks(400, rng());
     s.contact(1 / 60, CAR, ram(7700), 0);
     const on = alive(s), part = (test: (i: number) => boolean): number => on.filter(test).length / on.length;
-    for (const i of on) expect(s.vz[i]!).toBeLessThan(CAR.vz); // 차를 앞지르거나 나란히 떠 있는 것이 없다
-    expect(part((i) => s.vz[i]! < CAR.vz - 3)).toBeGreaterThan(0.7);
-    expect(part((i) => s.vx[i]! > 0)).toBeGreaterThan(0.75);
-    // 0.1초 뒤 내 차(폭 2m, 뒤끝 -2.3m) 안을 지나는 것이 거의 없다
+    expect(part((i) => s.vz[i]! < CAR.vz)).toBeGreaterThan(0.9); // 차를 앞지르는 것이 거의 없다
+    expect(part((i) => s.vx[i]! > 0)).toBeGreaterThan(0.9);
     for (let k = 0; k < 6; k++) s.update(1 / 60, FLAT);
-    expect(alive(s).filter((i) => Math.abs(s.px[i]!) < 0.8 && s.pz[i]! - 4 > -2.3 && s.pz[i]! - 4 < 2 && s.py[i]! < 1).length).toBeLessThan(on.length * 0.12);
+    const later = alive(s);
+    expect(later.filter((i) => s.pz[i]! - 4 < 2.2 - 0.3).length).toBeGreaterThan(later.length * 0.7);
+  });
+
+  // 진짜 충돌: 람보르기니의 왼쪽 앞 모서리로 벤츠의 뒤를, 옆구리로 옆구리를
+  // (앞 한가운데로 받으면 바깥까지 멀어 절반은 차체에 가려 사라진다)
+  it.each([['모서리', 1.4, 4.4, 30, 0, 0.1], ['앞 한가운데', 0.5, 4.75, 30, 0, 0.6], ['옆구리', 1.95, 0.4, 40, -3, 0.1]] as const)('%s: 불꽃이 내 차체를 뚫고 지나가지 않는다', (_, x, z, speed, side, most) => {
+    const make = (id: string): Vehicle => new Vehicle(calibrate(CARS.find((c) => c.id === id)!));
+    const me = make('lamborghini-aventador-svj'), other = make('mercedes-amg-gt-black-series'), hit = createContact(), s = new Sparks(400, rng());
+    Object.assign(me, { x: 0, z: 0, yaw: 0, vx: 0, vz: 40 });
+    Object.assign(other, { x, z, yaw: 0, vx: side, vz: speed });
+    expect(resolveCarPair(me, other, hit)).toBeGreaterThan(600);
+    const car = { x: me.x, z: me.z, vx: 0, vz: 40 }, { outline } = me.params;
+    /** 차체 속으로 들어간 깊이(m). */
+    const deep = (i: number): number => {
+      let out = -Infinity;
+      for (let e = 0; e < outline.size; e++) out = Math.max(out, (s.pz[i]! - car.z) * outline.nAhead[e]! + (s.px[i]! - car.x) * outline.nLeft[e]! - outline.off[e]!);
+      return -out;
+    };
+    s.contact(1 / 60, car, hit, 0);
+    const born = alive(s).length;
+    let through = 0;
+    for (let k = 0; k < 8; k++) {
+      through = Math.max(through, alive(s).filter((i) => s.py[i]! < 0.8 && deep(i) > 0.12).length);
+      s.update(1 / 60, FLAT);
+      car.z += 40 / 60;
+    }
+    expect(through / born).toBeLessThan(most);
   });
 
   it('옆구리를 비비면 두 차 사이를 따라 뒤로 간다(차 속으로 파고들지 않는다)', () => {

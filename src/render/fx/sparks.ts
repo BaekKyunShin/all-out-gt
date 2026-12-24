@@ -104,24 +104,27 @@ export class Sparks {
   /** 불꽃 하나. power = 부딪힌 세기(0이면 긁힌 것). */
   private fly(span: number, car: Mover, c: Contact, roadY: number, power: number): void {
     const { random } = this, both = (): number => random() * 2 - 1, hit = power > 0;
-    const pace = Math.hypot(car.vx, car.vz), lean = Math.min(1, pace / 8);
+    const pace = Math.hypot(car.vx, car.vz), lean = Math.min(1, pace / 8), rx = c.x - car.x, rz = c.z - car.z;
     // 뒤(달리는 반대쪽)와 바깥(내 차에서 접점 쪽). 거의 섰으면 두 면의 틈을 따라 앞뒤로.
     const bx = pace > 1 ? -car.vx / pace : -c.nz, bz = pace > 1 ? -car.vz / pace : c.nx;
-    const out = (c.x - car.x) * -bz + (c.z - car.z) * bx >= 0 ? 1 : -1, ox = -bz * out, oz = bx * out;
-    // 앞뒤로 들이받았으면 바깥이 트여 있고, 옆구리를 맞댔으면 상대나 벽이 막고 있다
-    const open = 1 - Math.min(1, Math.abs(c.nx * ox + c.nz * oz)), stray = random() < 0.2;
-    const back = lean * (stray ? 0.2 + 0.6 * random() : 0.45 + 1.1 * random()) + (1 - lean) * both();
-    const side = open * (stray ? both() * 0.9 : 0.15 + 0.85 * random()) + (1 - open) * both() * 0.22;
+    const out = rx * -bz + rz * bx >= 0 ? 1 : -1, ox = -bz * out, oz = bx * out;
+    // 맞닿은 두 면의 틈(t)을 따라 뒤나 바깥으로 빠져나간다. 곧장 뒤로 보내면 둥근 모서리에서 내 차체를 뚫는다.
+    const flip = (-c.nz * (bx + 0.5 * ox) + c.nx * (bz + 0.5 * oz)) >= 0 ? 1 : -1, tx = -c.nz * flip, tz = c.nx * flip;
+    // m = 내 차에서 상대 쪽. 조금 그쪽으로 기울어 내 차체에서 떨어진다(앞을 막은 차로는 덜 — 앞지르는 불꽃은 없다).
+    const mine = c.nx * rx + c.nz * rz >= 0 ? 1 : -1, mx = c.nx * mine, mz = c.nz * mine;
+    const stray = random() < 0.2, along = tx * bx + tz * bz;
+    const gone = lean * (stray ? 0.2 + 0.6 * random() : 0.45 + 1.1 * random()) + (1 - lean) * both();
+    const apart = (stray ? 0.1 + 0.45 * random() : 0.02 + 0.22 * random()) * (1 + 0.85 * Math.min(0, mx * bx + mz * bz));
     const up = stray ? 0.15 + 0.85 * random() : 0.05 + 0.6 * random() ** 1.5;
     const speed = hit ? (2 + 15 * random() ** 1.9) * power : 1 + 7 * random() ** 1.8;
-    const k = speed / Math.hypot(back, side, up);
+    const k = speed / Math.hypot(gone, apart, up);
     // 물려받는 차 속도가 저마다 달라 달리는 쪽으로 길게 흩어진다(같으면 폭죽처럼 둥글게 터진다)
-    const keep = 0.96 - (hit ? 0.4 : 0.14) * random();
-    const vx = car.vx * keep + (bx * back + ox * side) * k, vy = up * k, vz = car.vz * keep + (bz * back + oz * side) * k;
+    const slip = pace * (0.04 + (hit ? 0.4 : 0.14) * random()), run = gone * k + slip * Math.max(0, along), lag = slip * 0.25 * (1 - Math.max(0, along));
+    const vx = car.vx + tx * run + mx * apart * k + bx * lag, vy = up * k, vz = car.vz + tz * run + mz * apart * k + bz * lag;
     // 프레임 사이에 차가 지나온 길에 고루 뿌린다: 한 점에 뭉치면 빠를수록 덩어리로 끊겨 보인다
-    const ago = random() * span, along = both() * 0.08, apart = open * random() * 0.1, ember = random() < 0.14, hot = random() < 0.2;
+    const ago = random() * span, shift = both() * 0.08, ember = random() < 0.14, hot = random() < 0.2;
     this.spawn({
-      x: c.x + (vx - car.vx) * ago + bx * along + ox * apart, y: roadY + 0.22 + random() * 0.36, z: c.z + (vz - car.vz) * ago + bz * along + oz * apart,
+      x: c.x + (vx - car.vx) * ago + tx * shift, y: roadY + 0.22 + random() * 0.36, z: c.z + (vz - car.vz) * ago + tz * shift,
       vx, vy, vz,
       age: ago,
       life: ember ? 0.55 + random() * (LIFE_MOST - 0.55) : 0.13 + 0.45 * random() ** 1.6,
