@@ -430,6 +430,27 @@ html.js .gnb__start {
   outline-offset: -6px;
 }
 
+/* 버그 제보(머리띠 — 바닥 링크와 같은 창): 로그인과 같은 칸이되 메뉴와 같은 굵기로 한 단계 조용하게. 두 줄 머리띠(767px 이하)에는 두지 않는다. */
+.gnb__bug {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 2px;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition:
+    color 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out);
+}
+.gnb__bug:hover {
+  background: var(--card-2);
+  color: var(--text-1);
+}
+
 /* 로그인(site/auth.ts): 로그인 전에는 「로그인」(이 페이지의 로그인 창 — 아래 .login), 후에는 아바타·닉네임 메뉴. */
 .gnb__acct {
   position: relative;
@@ -2268,7 +2289,7 @@ html:not(.js) .sheet--info:target h2 {
     box-shadow 0.2s var(--ease-out);
 }
 .bug textarea {
-  resize: vertical;
+  resize: none;
 }
 .bug ::placeholder {
   color: var(--text-3);
@@ -2303,7 +2324,7 @@ html:not(.js) .sheet--info:target h2 {
   caret-color: var(--bg);
 }
 .bug :focus::placeholder {
-  color: rgba(13, 15, 18, 0.5);
+  color: rgba(13, 15, 18, 0.62); /* 흰 판 위 4.5:1 이상 — 창을 열면 이 칸이 켜져 있어 예시가 처음 읽는 글이다 */
 }
 .bug select:focus {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%230d0f12' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -2312,17 +2333,15 @@ html:not(.js) .sheet--info:target h2 {
 .bug [aria-invalid='true']:not(:focus) {
   box-shadow: inset 0 0 0 1px rgba(255, 210, 63, 0.6);
 }
-.bug__ua {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-/* 브라우저 정보는 읽기용에 가까운 긴 한 줄: 작게, 평소에는 보조 글자색(위 칸 규칙보다 앞서게 .bug를 붙인다). */
-.bug .bug__ua input {
-  flex: 1;
+/* 자동으로 첨부되는 것(브라우저 종류) 한 줄: 칸이 아니라 알림이라 가장 조용하게. */
+.bug__also {
+  margin: -4px 0;
+  color: var(--text-3);
   font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
 }
-.bug .bug__ua input:not(:focus) {
+.bug__also span {
   color: var(--text-2);
 }
 .bug__hint {
@@ -2346,18 +2365,15 @@ html:not(.js) .sheet--info:target h2 {
   height: 1px;
   overflow: hidden;
 }
-.bug__status:empty {
-  display: none;
-}
+/* 보내지 못했을 때만 쓰는 한 줄(로그인 창 .login__error와 같다). 늘 DOM에 있고(읽어 주는 alert) 빈 동안은 틈까지 걷는다. */
 .bug__status {
-  color: var(--text-2);
+  color: var(--caution);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.45;
 }
-.bug__status[data-tone='error'] {
-  color: var(--caution);
-  font-weight: 600;
+.bug__status:empty {
+  position: absolute; /* 격자에서 빠져 칸 사이 틈도 만들지 않는다 */
 }
 /* 틈 20px + 4px = 로그인 창의 단추 위 여백(24px). */
 .bug__send {
@@ -2372,6 +2388,31 @@ html:not(.js) .sheet--info:target h2 {
 }
 .bug[data-open='1'] .bug__closed {
   display: none;
+}
+/* 접수된 뒤(같은 창에서 폼 자리가 바뀐다): 제목 앞 확인 표시(로그인 창의 「맞음」과 같은 초록) · 고맙다는 말 · 닫기 하나. 빨간 띠는 주 행동에만 쓰므로 여기에는 없다. */
+.sheet--info h2[tabindex] {
+  outline: none;
+}
+.sheet--info h2.is-done::before {
+  content: '';
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  margin: -3px 10px 0 -1px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3.5 12.8 9.3 18.4 20.5 6.4' fill='none' stroke='%232fe07a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  vertical-align: middle;
+}
+.bug__thanks {
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.bug__close {
+  --h: 52px;
+  width: 100%;
+  margin-top: 24px;
+  font-size: 16px;
 }
 
 /* ───────── 게임으로 넘어갈 때 덮개 (site/launch.ts) ─────────
@@ -2739,6 +2780,9 @@ main {
   }
   .gnb__logo img {
     height: 24px;
+  }
+  .gnb__bug {
+    display: none;
   }
   /* 휴대폰에는 시작 블록이 없고 로그인 버튼도 숨어(위) 로고만 남는다: 로고 줄을 예전처럼 44px로 잡아 둔다. */
   .gnb__logo {

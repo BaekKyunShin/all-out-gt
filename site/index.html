@@ -166,6 +166,8 @@
              로그인 후에는 아바타와 닉네임 메뉴. 휴대폰 폭에서는 둘 다 아이콘만. 휴대폰·터치 전용 기기(data-platform='touch')에는 로그인 버튼이 없다
              (게임을 할 수 없는 기기 — site.css). -->
         <div class="gnb__acct">
+          <!-- 버그 제보(바닥의 것과 같은 창). 처음 온 사람의 눈은 「게임 시작」에 가야 하므로 로그인보다 가늘게. 휴대폰에는 바닥에만. -->
+          <a class="gnb__bug hide-touch" href="#info-bug" data-info-open="bug">버그 제보</a>
           <a class="gnb__login" href="/play/?screen=account" data-login data-login-open>
             <svg class="gnb__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.75" /><path d="M4.75 20c.9-3.6 3.75-5.5 7.25-5.5s6.35 1.9 7.25 5.5" /></svg>
             <span class="gnb__login-label">로그인</span>
@@ -575,50 +577,51 @@
         <button type="button" class="sheet__close" data-info-close aria-label="닫기">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
-        <h2 id="info-bug-title">버그 제보</h2>
+        <!-- 접수되면 글이 바뀌고 앞에 확인 표시가 선다(site/info.ts). 창 이름이 이 제목이라 그때 초점도 여기로 온다. -->
+        <h2 id="info-bug-title" tabindex="-1" data-bug-title>버그 제보</h2>
         <!-- 보내는 곳은 빌드 설정(VITE_BUG_FORM_ENDPOINT — .env.production)으로 정한다. 비어 있으면 보내기 버튼이 꺼져 있고 아무 데도 보내지 않는다. -->
         <form class="bug" data-bug-form novalidate>
-          <p class="bug__closed" data-bug-closed>제보 접수는 곧 열려요.</p>
-          <label class="bug__field">
-            <span>어떤 문제가 있었나요?</span>
-            <textarea name="message" rows="4" required minlength="10" maxlength="2000" placeholder="예: 네오 시티 서킷 두 번째 코너에서 차가 벽을 뚫고 지나가요"></textarea>
-          </label>
-          <label class="bug__field">
-            <span>어디에서 생겼나요?</span>
-            <select name="where">
-              <option value="">잘 모르겠어요</option>
+          <p class="bug__closed" data-bug-closed>제보 접수를 준비하고 있습니다.</p>
+          <div class="bug__field">
+            <label for="bug-message">어떤 문제를 겪으셨나요?</label>
+            <textarea id="bug-message" name="message" rows="4" required placeholder="예: 두 번째 코너에서 차가 벽을 뚫고 지나감&#10;예: 로그인이 안 됨"></textarea>
+          </div>
+          <div class="bug__field">
+            <label for="bug-where">어디에서 겪으셨나요?</label>
+            <select id="bug-where" name="where">
+              <option value="">잘 모르겠음</option>
               <option>크레센트 베이 서킷</option>
               <option>알프스 밸리 서킷</option>
               <option>네오 시티 서킷</option>
               <option>기록 도전·랭킹</option>
+              <option>친구와 레이스</option>
               <option>로그인·계정</option>
               <option>게임 메뉴·설정</option>
               <option>이 페이지</option>
               <option>기타</option>
             </select>
-          </label>
-          <div class="bug__field">
-            <label for="bug-ua">브라우저 정보</label>
-            <div class="bug__ua">
-              <input id="bug-ua" name="browser" type="text" maxlength="400" data-bug-ua autocomplete="off" />
-              <button type="button" class="textbtn" data-bug-ua-clear>지우기</button>
-            </div>
-            <p class="bug__hint">원인을 찾는 데 써요. 보내고 싶지 않으면 지워 주세요.</p>
           </div>
-          <label class="bug__field">
-            <span>답장받을 이메일 <em>(선택)</em></span>
-            <input name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" />
-            <span class="bug__hint">이 제보에 답할 때만 써요.</span>
-          </label>
+          <div class="bug__field">
+            <label for="bug-email">답장받으실 이메일 <em>(선택, 답장에만 사용합니다)</em></label>
+            <input id="bug-email" name="email" type="email" maxlength="200" autocomplete="email" inputmode="email" />
+          </div>
+          <!-- 「보내요」라고 쓰면 제보자가 따로 보내야 하는 것으로 읽힌다(사용자 지적 2026-12-25) → 자동으로 첨부된다고 쓴다. 보이는 값이 곧 보내는 값이다. -->
+          <p class="bug__also">원인 확인을 위해 브라우저 종류(<span data-bug-browser>알 수 없음</span>)가 자동으로 첨부됩니다.</p>
+          <input type="hidden" name="browser" data-bug-browser-value />
           <!-- 받은 메일 제목(Formspree subject 칸 — 밑줄 없는 이름이 지금 문서의 것). 없으면 「New submission from …」으로 와 다른 메일과 섞인다. -->
           <input type="hidden" name="subject" value="ALL OUT GT 버그 제보" />
           <!-- 자동 입력 봇 거르기: 사람에게는 보이지 않고, 채워져 오면 보내지 않는다. -->
           <div class="bug__trap" aria-hidden="true">
             <label>비워 두세요 <input name="_gotcha" type="text" tabindex="-1" autocomplete="off" /></label>
           </div>
-          <p class="bug__status" role="status" aria-live="polite" data-bug-status></p>
+          <!-- 늘 자리에 둔다(빈 동안은 높이 없음): 글과 함께 나타나는 줄은 읽어 주지 않는 화면 낭독기가 있다(로그인 창과 같다). -->
+          <p class="bug__status" role="alert" data-bug-status></p>
           <button type="submit" class="bug__send" data-bug-send disabled>보내기</button>
         </form>
+        <div data-bug-done hidden>
+          <p class="bug__thanks" id="info-bug-thanks" data-bug-thanks></p>
+          <button type="button" class="btn btn--line bug__close" data-info-close>닫기</button>
+        </div>
       </div>
     </dialog>
 
