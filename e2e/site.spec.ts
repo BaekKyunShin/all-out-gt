@@ -204,6 +204,33 @@ test('소식 탭: 분류마다 최근 줄만 보이고, 줄과 「지난 소식 
   await expect(log.locator('.log li:not(.log__year)')).toHaveCount(NEWS.length);
 });
 
+test('안내 창을 열어도 뒤 페이지는 움직이지 않는다', async ({ page }) => {
+  await page.goto('/');
+  // 부드러운 스크롤이 켜진 뒤에(이것이 창을 여는 링크까지 「페이지 안 이동」으로 받으면 창 쪽으로 페이지를 옮긴다)
+  await expect(page.locator('html.lenis')).toHaveCount(1);
+  for (const name of ['지난 소식 모두 보기', '버그 제보', '에셋 출처·라이선스']) {
+    const link = page.getByRole('link', { name });
+    await link.scrollIntoViewIfNeeded();
+    // 누른 뒤 반 초 동안 프레임마다 재서 가장 크게 벗어난 만큼
+    const moved = await link.evaluate(async (a: HTMLElement) => {
+      const frame = (): Promise<number> => new Promise((done) => requestAnimationFrame(done));
+      for (let same = 0, last = -1; same < 20; same = scrollY === last ? same + 1 : 0, last = scrollY) await frame();
+      const at = scrollY, end = performance.now() + 500;
+      let most = 0;
+      a.click();
+      while (performance.now() < end) {
+        await frame();
+        most = Math.max(most, Math.abs(scrollY - at));
+      }
+      return most;
+    });
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    expect(moved, name).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+  }
+});
+
 test('안내 창의 글이 길면 휠로 창 안이 내려가고 제목과 닫기 단추는 남는다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 });
   await page.goto('/');
