@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CARS } from '../src/data/cars';
+import { SURFACES } from '../src/data/challenge';
+import { isChallengeTrack, TRACKS } from '../src/data/tracks';
 import { memoryDb, type MemoryDb } from './db/memory';
 import { deviceSubject, firstBlocked, hit, ipSubject, LIMITS, nickSubject, type LimitKind } from './limits';
 
@@ -35,8 +38,8 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
       signupDevice: { max: 5, windowSec: 3600 },
       signupIp: { max: 30, windowSec: 3600 },
       nickCheck: { max: 120, windowSec: 3600 },
-      submit: { max: 100, windowSec: 3600 },
-      submitIp: { max: 300, windowSec: 3600 },
+      submit: { max: 150, windowSec: 3600 },
+      submitIp: { max: 450, windowSec: 3600 },
       race: { max: 100, windowSec: 3600 },
       raceIp: { max: 300, windowSec: 3600 },
       myRecords: { max: 60, windowSec: 3600 },
@@ -49,6 +52,12 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
       room: { max: 30, windowSec: 600 },
       roomCreate: { max: 10, windowSec: 3600 },
     });
+  });
+
+  it('기록 올리기는 한 사람이 모든 코스 × 노면 × 차의 최고를 한꺼번에 올릴 만큼, 주소 몫은 그런 사람 넷이 같이 쓸 만큼(트랙을 더하면 같이 올린다)', () => {
+    const full = TRACKS.filter(isChallengeTrack).length * SURFACES.length * CARS.length;
+    expect(LIMITS.submit.max).toBeGreaterThan(full);
+    expect(LIMITS.submitIp.max).toBeGreaterThanOrEqual(4 * full);
   });
 
   it('firstBlocked: 차례로 세어 처음 막힌 종류를 답하고, 그 뒤는 세지 않는다(모두 통과면 undefined)', async () => {
