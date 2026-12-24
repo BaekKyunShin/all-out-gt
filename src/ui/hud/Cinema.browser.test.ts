@@ -35,6 +35,18 @@ describe('연출 층(레터박스·타이틀·검은 화면)', () => {
     expect(q('.cine-skip').classList.contains('is-on')).toBe(false);
   });
 
+  it('눈 오는 날의 타이틀 카드는 가림막이 제목 끝을 지나서까지 넓다(흰 눈밭 위에서도 읽힌다)', () => {
+    const c = new CinemaOverlay(host);
+    const wide = (weather: 'clear' | 'snow'): number => {
+      c.setTitle({ name: 'Alps Valley Circuit', nameKo: '알프스 밸리 서킷', lengthKm: 3.7, laps: 3, cars: 8, timeOfDay: 'day', weather });
+      return parseFloat(getComputedStyle(q('.cine-title'), '::before').width);
+    };
+    const [clear, snow] = [wide('clear'), wide('snow')];
+    expect(snow).toBeGreaterThan(clear * 1.3);
+    expect(snow * 0.8).toBeGreaterThan(q('.cine-title__name').getBoundingClientRect().right);
+    expect(wide('clear')).toBe(clear);
+  });
+
   it('타이틀 카드: 트랙 이름·시간대·날씨, 0.5를 넘으면 나타난다', () => {
     const c = new CinemaOverlay(host);
     c.setTitle({ name: 'Neo City Circuit', nameKo: '네오 시티 서킷', lengthKm: 3.36, laps: 3, cars: 8, timeOfDay: 'sunset', weather: 'rain' });

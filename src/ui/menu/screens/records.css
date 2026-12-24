@@ -73,6 +73,10 @@
   border-top: 1px solid var(--hair);
 }
 
+/* 지도 칸의 폭은 트랙마다 같다: 이름이 한 세로 줄에서 시작한다. 지도는 칸 가운데, 옆으로 긴 지도는 칸에 맞춰 줄어든다(더 넓히면 작은 창에서 긴 이름이 최고 랩에 닿는다). */
+.mn-record__head .k-track__map {
+  aspect-ratio: 1.25;
+}
 /* 이름·영문 줄은 늘 한 줄이다(최고 랩이 그 옆에 선다). */
 .mn-record__head .k-track__info {
   white-space: nowrap;

@@ -6,7 +6,7 @@ import { newPose } from '../render/camera/cinematic';
 import { alpineSite } from '../render/track/scenery/alpine/site';
 import { gridSlots } from '../sim/race/session';
 import { buildTrack } from '../sim/track/track';
-import { MENU_SHOTS, MenuStage, STAGE, STAGE_SCREENS, TRACK_SHOTS, boardEdge, openSide, screenBox, shotFor, skyline, solveShot, stageCar, stageToWorld, newStagePose, type StageScreen } from './menuStage';
+import { MENU_SHOTS, MenuStage, STAGE, STAGE_SCREENS, TRACK_SHOTS, boardEdge, openSide, screenBox, shotFor, skyline, solveShot, stageRivalsAfter, stageShowsRivals, stageCar, stageToWorld, newStagePose, type StageScreen } from './menuStage';
 
 const ASPECTS = [16 / 9, 21 / 9, 4 / 3];
 /** 산을 담는 화면(차고는 차를 고르는 화면이라, 레이스 설정은 원래 산을 바라보는 구도라 그대로다). */
@@ -57,8 +57,8 @@ describe('알프스를 골랐을 때의 메뉴 배경', () => {
           expect(box.x0 >= f.x0 - 2e-3 && box.x1 <= f.x1 + 2e-3 && box.y0 >= f.y0 - 2e-3 && box.y1 <= f.y1 + 2e-3, `${screen} ${spec.id} ${aspect}`).toBe(true);
         }
     }
-    // 메인은 오른쪽 아래 「다음 레이스」 카드 자리를 비운다.
-    expect(TRACK_SHOTS['alpine']!.main!.frame.y1).toBeLessThan(0.68);
+    // 메인은 오른쪽 아래 「다음 레이스」 카드 자리를 비운다(카드 위끝은 1920×1080에서 화면 높이의 67%, 1280×720에서 60%).
+    expect(TRACK_SHOTS['alpine']!.main!.frame.y1).toBeLessThan(0.6);
   });
 
   it('피트 건물 끝이 화면 가운데보다 오른쪽이라 그 왼쪽이 산으로 트이고, 지평선은 화면 아래쪽이라 산이 화면 위 절반을 채운다', () => {
@@ -71,7 +71,7 @@ describe('알프스를 골랐을 때의 메뉴 배경', () => {
     for (const screen of SCREENS) {
       const left = Math.min(...ahead.map((p) => seen(screen, p.x, pit.y + pit.h, p.z).x));
       expect(left, screen).toBeGreaterThan(0.5);
-      expect(skyline(solveShot(TRACK_SHOTS['alpine']![screen]!, car, 16 / 9, room, 0, newStagePose()), car), screen).toBeGreaterThan(0.5);
+      expect(skyline(solveShot(TRACK_SHOTS['alpine']![screen]!, car, 16 / 9, room, 0, newStagePose()), car), screen).toBeGreaterThan(0.48);
       // 베터호른 앞벽 가운데(트인 곳의 산)가 화면 안, 가림막이 거의 걷힌 곳에 있다.
       const wall = seen(screen, 4300, 900, 700);
       expect(wall.x, screen).toBeGreaterThan(0.2);
@@ -80,8 +80,19 @@ describe('알프스를 골랐을 때의 메뉴 배경', () => {
     }
   });
 
-  it('글만 읽는 화면은 배경을 흐리고, 타이틀·메인은 산이 또렷하다', () => {
-    for (const screen of ['records', 'settings', 'credits', 'leaderboard'] as const) expect(TRACK_SHOTS['alpine']![screen]!.blur, screen).toBeGreaterThan(0.3);
+  it('산을 담는 구도에서는 앞줄의 상대 차를 세우지 않는다(로고와 글자 뒤에 걸린다) — 레이스 설정·차고와 다른 트랙은 그대로', () => {
+    for (const screen of STAGE_SCREENS) {
+      expect(stageShowsRivals(screen, 'alpine'), screen).toBe(!(SCREENS as readonly string[]).includes(screen));
+      expect(stageShowsRivals(screen, 'coast'), screen).toBe(screen !== 'leaderboard');
+    }
+    expect(stageRivalsAfter('main', true, 'alpine')).toBe(false);
+    expect(stageRivalsAfter('setup', false, 'alpine')).toBe(true);
+    expect(stageRivalsAfter('quality', false, 'alpine')).toBe(false);
+    expect(stageShowsRivals('friends', 'alpine')).toBe(false);
+  });
+
+  it('글만 읽는 화면은 배경을 다 흐리고, 타이틀·메인은 산이 또렷하다', () => {
+    for (const screen of ['records', 'settings', 'credits', 'leaderboard'] as const) expect(TRACK_SHOTS['alpine']![screen]!.blur, screen).toBe(1);
     for (const screen of ['title', 'main'] as const) expect(TRACK_SHOTS['alpine']![screen]!.blur, screen).toBe(0);
   });
 

@@ -36,17 +36,20 @@ export function stageFor(screen: string): StageView | null {
 /**
  * 그 메뉴 화면의 배경에 상대 차(출발 그리드)를 세우는가. 기록 도전 설정은 레이스 설정 구도를 빌리지만 혼자 달리는 모드라
  * 그리드의 상대 차를 숨긴다(상대와 겨루는 줄로 읽히지 않게). 기록 도전의 랭킹 화면도 같다.
+ * 그 트랙에만 있는 구도(TRACK_SHOTS)에서도 숨긴다: 차 뒤에서 앞을 보는 구도라 앞줄의 차가 로고와 글자 뒤에 걸린다.
  */
-export function stageShowsRivals(screen: string): boolean {
-  return screen !== 'challenge' && screen !== 'leaderboard';
+export function stageShowsRivals(screen: string, trackId?: string): boolean {
+  if (screen === 'challenge' || screen === 'leaderboard') return false;
+  const view = stageFor(screen);
+  return trackId === undefined || view === null || view === 'room' || TRACK_SHOTS[trackId]?.[view] === undefined;
 }
 
 /**
  * 그 화면으로 옮긴 뒤 배경에 상대 차를 세우는가. 구도가 없는 화면(품질 안내·일시정지·결과)은 카메라도 그대로라
  * 지금 값(shown)을 그대로 둔다 — 기록 도전 설정에서 품질 안내로 넘어가도 뒤에 숨겨 둔 그리드가 튀어나오지 않게.
  */
-export function stageRivalsAfter(screen: string, shown: boolean): boolean {
-  return stageFor(screen) ? stageShowsRivals(screen) : shown;
+export function stageRivalsAfter(screen: string, shown: boolean, trackId?: string): boolean {
+  return stageFor(screen) ? stageShowsRivals(screen, trackId) : shown;
 }
 
 export const STAGE = {
@@ -185,8 +188,8 @@ export const MENU_SHOTS: Record<StageScreen, StageShot> = {
   leaderboard: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
 };
 
-/** 알프스의 글만 읽는 화면(기록·크레딧·랭킹): 차를 작게 오른쪽 아래에 두고 산을 흐린다. */
-const READING: StageShot = { azimuth: 142, height: 2.4, fov: 44, frame: { x0: 0.54, y0: 0.6, x1: 0.94, y1: 0.92 }, sway: 1.5, period: 32, dolly: 0.04, blur: 0.5 };
+/** 알프스의 글만 읽는 화면(기록·설정·크레딧·랭킹): 차를 작게 오른쪽 아래에 두고 산을 흐린다. 더 뒤로 돌면 출발 게이트의 검은 간판이 글 옆으로 삐져나온다. */
+const READING: StageShot = { azimuth: 134, height: 2, fov: 44, frame: { x0: 0.54, y0: 0.6, x1: 0.94, y1: 0.92 }, sway: 1.5, period: 32, dolly: 0.04, blur: 1 };
 
 /**
  * 트랙마다 다른 구도(없는 화면은 MENU_SHOTS 그대로).
@@ -197,13 +200,13 @@ export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, St
   alpine: {
     // 산이 왼쪽 위에서 가운데까지, 차는 오른쪽 아래. 장면이 주인공이라 흐리지 않는다.
     title: { azimuth: 143, height: 0.85, fov: 42, frame: { x0: 0.46, y0: 0.55, x1: 0.95, y1: 0.88 }, sway: 1.6, period: 28, dolly: 0.05, blur: 0 },
-    // 타이틀보다 조금 더 뒤에서. 오른쪽 아래 「다음 레이스」 카드 위로 차를 올린다.
-    main: { azimuth: 151, height: 0.75, fov: 42, frame: { x0: 0.48, y0: 0.38, x1: 0.95, y1: 0.67 }, sway: 1.6, period: 30, dolly: 0.04, blur: 0 },
+    // 타이틀보다 조금 더 뒤, 더 낮은 데서. 오른쪽 아래 「다음 레이스」 카드 위로 차를 올린다(1280×720에서도 겹치지 않게).
+    main: { azimuth: 151, height: 0.5, fov: 42, frame: { x0: 0.48, y0: 0.32, x1: 0.95, y1: 0.595 }, sway: 1.6, period: 30, dolly: 0.04, blur: 0 },
     // 글만 읽는 화면들: 같은 산을 배경 흐림으로 가라앉힌다(글자 뒤가 조용하게).
     records: READING,
     credits: READING,
     leaderboard: READING,
-    settings: { ...READING, azimuth: 134, height: 2 },
+    settings: READING,
   },
 };
 

@@ -106,6 +106,13 @@
   transition: opacity 0.6s;
 }
 
+/* 눈밭 위의 제목: 배경이 통째로 밝아 어둠을 제목 끝까지 넓힌다. */
+.cine-title.is-snow::before {
+  width: calc(1900 * var(--u));
+  height: calc(600 * var(--u) + var(--lift));
+  background: radial-gradient(ellipse 100% 100% at 0% 100%, rgba(var(--ink-rgb), 0.86), rgba(var(--ink-rgb), 0.66) 46%, rgba(var(--ink-rgb), 0) 88%);
+}
+
 .cine-title.is-on::before,
 .cine-cap.is-on::before {
   opacity: 1;

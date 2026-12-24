@@ -120,6 +120,13 @@ describe('기록 — 기록이 있을 때', () => {
     expect(m.$('.mn-record__invite')).toBeNull();
   });
 
+  it('트랙 이름은 지도 폭이 달라도 같은 세로 줄에서 시작한다', () => {
+    m.menu.show('records');
+    const left = m.$$('.mn-record .k-track__name').map((e) => e.getBoundingClientRect().left);
+    expect(left.length).toBeGreaterThanOrEqual(3);
+    for (const x of left) expect(x).toBeCloseTo(left[0]!, 0);
+  });
+
   it('랩 타임이 이 화면에서 가장 큰 글자다', () => {
     m.menu.show('records');
     const size = (el: Element): number => parseFloat(getComputedStyle(el).fontSize);

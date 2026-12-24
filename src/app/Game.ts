@@ -665,6 +665,7 @@ export class Game {
     this.startLine = startLineOf(this.track, def.startS);
     this.lobby?.setPlace({ track: this.track, startS: def.startS });
     this.stage.setTrack(def.id);
+    this.stageRivals = stageRivalsAfter(this.menuStage, this.stageRivals, def.id);
     this.raceShaders = 'none';
     if (citySceneryOf(def)) {
       this.gantryLights = buildGantryLights(gantryFrame(this.track, def.startS));
@@ -1881,7 +1882,7 @@ export class Game {
   setMenuStage(screen: MenuScreen): void {
     this.menuStage = screen;
     if (this.mode !== 'menu') return;
-    this.stageRivals = stageRivalsAfter(screen, this.stageRivals);
+    this.stageRivals = stageRivalsAfter(screen, this.stageRivals, this.def.id);
     // 차고에 들어올 때 타던 차는 보관함에서 밀려나지 않게 한다: 여러 대를 둘러보다 되돌아가도 바로 나온다.
     if (screen === 'garage') this.carModels.pin(this.carKey());
     // 친구 방에 있으면 대기실의 장면이 맡는다(어두워진 사이에 차와 구도를 함께 바꾼다)
