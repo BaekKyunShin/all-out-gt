@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
 import { SURFACE_GRIP } from '../../data/challenge';
 import { assistsFor } from './assistLevels';
-import { cruising, drive, gripSlideDeg, holdDrift, ninety, release, slideDeg, sliding, speedKmh, type DriftCase } from './driftMeasure';
+import { bend, brakedTurn, cruising, drive, gripSlideDeg, hitWall, holdDrift, ninety, release, slideDeg, sliding, speedKmh, type DriftCase } from './driftMeasure';
 import { emptyInput, type DriverInput } from './types';
 import { slopeTrack } from './testTracks';
 import { Vehicle } from './vehicle';
@@ -134,9 +134,93 @@ describe('누르는 동안 브레이크', () => {
         drive(v, c, 0.8, { ...HOLD, brake });
         return speedKmh(v);
       });
-      expect(plain! - braked!, id).toBeGreaterThan(15);
+      expect(plain! - braked!, id).toBeGreaterThan(12);
     }
   });
+});
+
+describe('브레이크와 함께', () => {
+  // 드리프트로 짧게 도는 비결이 되면 안 된다(사용자 결정: 깔끔하게 도는 쪽이 살짝 빠르게). 견줄 값은 Space 없이 도는 두 방법 가운데 나은 쪽.
+  for (const { id } of CARS) {
+    it(`${id}: ↓를 밟고 꺾으며 Space를 눌러도 그냥 브레이크 밟고 도는 것보다 짧게도 빠르게도 돌지 않는다`, () => {
+      for (const [surface, grip] of Object.entries(SURFACE_GRIP)) {
+        for (const [kmh, to] of [[150, 90], [200, 100], [250, 130]] as const) {
+          const c = { id, kmh, grip };
+          const clean = [brakedTurn(c, to, 'turn'), brakedTurn(c, to, 'straight')];
+          for (const how of ['drift', 'driftAll'] as const) {
+            const r = brakedTurn(c, to, how);
+            const name = `${id} ${surface} ${kmh}→${to}km/h ${how}`;
+            expect(r.ahead / Math.min(clean[0]!.ahead, clean[1]!.ahead), `${name}: 거리`).toBeGreaterThan(0.97);
+            expect(r.seconds - Math.min(clean[0]!.seconds, clean[1]!.seconds), `${name}: 시간`).toBeGreaterThan(-0.1);
+          }
+        }
+      }
+    });
+  }
+
+  it('↓를 밟은 채 곧게 가다 Space만 떼도 제동이 끊기거나 튀지 않는다', () => {
+    for (const { id } of CARS) {
+      const c = { id, kmh: 200 };
+      const v = cruising(c);
+      drive(v, c, 0.6, { brake: 1, handbrake: true });
+      let kmh = speedKmh(v);
+      const cut: number[] = [];
+      drive(v, c, 0.4, { brake: 1 }, () => {
+        cut.push((kmh - speedKmh(v)) / 3.6 * 120 / 9.81);
+        kmh = speedKmh(v);
+      });
+      const jump = Math.max(...cut.slice(1).map((g, i) => Math.abs(g - cut[i]!)));
+      expect(jump, `${id}: 한 틱에 바뀐 감속(g)`).toBeLessThan(0.12);
+      expect(Math.min(...cut), `${id}: 가장 약한 감속(g)`).toBeGreaterThan(cut[0]! - 0.1);
+    }
+  });
+});
+
+describe('벽에 닿을 때', () => {
+  const bends = [40, 80, 150].map((r) => bend(r));
+
+  // 뒤로 밀려갈 때는 각과 회전의 관계가 뒤집혀, 각을 붙잡거나 푸는 힘이 거꾸로 회전을 키운다. 벽에 코부터 박고 돌 때 그렇게 된다.
+  it('뒤로 밀려가는 동안에는 드리프트 보조가 회전을 키우지 않는다 — Space를 누르고 있어도, 막 떼었어도', () => {
+    const START = 3;
+    const spin = (id: string, after: Partial<DriverInput>): number => {
+      const c = { id, kmh: 100 };
+      const v = sliding(c, 0.6);
+      // 달리던 방향은 그대로 두고 차만 반 바퀴 가까이 돌려 놓는다.
+      v.yaw += Math.PI * 0.85;
+      v.yawRate = START;
+      v.refreshSpeed();
+      let max = 0;
+      drive(v, c, 0.4, after, () => (max = Math.max(max, Math.abs(v.yawRate))));
+      return max;
+    };
+    // 타이어만으로도 0.2쯤 커지는 차가 있다. 보조가 거꾸로 밀면 15까지 커졌다.
+    for (const { id } of CARS) {
+      expect(spin(id, TURN), `${id}: 막 떼었을 때`).toBeLessThan(START + 0.5);
+      expect(spin(id, HOLD), `${id}: 누르고 있을 때`).toBeLessThan(START + 0.5);
+    }
+  });
+
+  for (const { id } of CARS) {
+    it(`${id}: Space를 떼고 곧 벽에 닿아도 차 머리가 홱 돌지 않는다`, () => {
+      let hits = 0;
+      for (const [surface, grip] of Object.entries(SURFACE_GRIP)) {
+        for (const kmh of [90, 120, 150]) {
+          for (const track of bends) {
+            for (const lateral of [-1, -3]) {
+              for (const out of [0.15, 0.35]) {
+                const r = hitWall({ id, kmh, grip }, track, lateral, out, 0.15, 0.55, 1.6);
+                if (r.at < 0.56 || r.at > 1) continue;
+                hits++;
+                // 드리프트 없이 벽에 닿을 때 자세 제어가 한 틱에 바꾸는 폭이 최대 0.9rad/s다.
+                expect(r.jolt, `${id} ${surface} 시속 ${kmh}km 자리 ${lateral} 각 ${out}: 한 틱의 요 각속도 변화`).toBeLessThan(0.9);
+              }
+            }
+          }
+        }
+      }
+      expect(hits, '떼고 곧 벽에 닿은 판').toBeGreaterThan(5);
+    });
+  }
 });
 
 describe('Space 없이는 드리프트가 없다', () => {

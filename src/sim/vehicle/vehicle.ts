@@ -62,6 +62,8 @@ export const DRIFT_HOLD = {
   relock: 0.5,
   /** 끝까지 꺾었을 때 진행 방향에 수직으로 내는 안쪽 힘의 목표(타이어 옆 접지 한계의 비율). 타이어가 내는 몫을 뺀 나머지만 더한다. */
   carve: 0.885,
+  /** 브레이크를 끝까지 밟으면 안쪽 힘의 목표에서 빼는 몫 — 타이어가 제동과 선회를 함께 끝까지 낼 수는 없다(없으면 ↓ + Space가 그냥 브레이크 밟고 도는 것보다 짧게 돈다). */
+  brake: 0.2,
   /**
    * 미끄러지는 동안 진행 방향으로 남는 힘의 목표 = drive × (엔진 힘과 뒷바퀴 구동 접지의 traction배 중 작은 쪽) − 하중 × resist − 옆 접지 한계 × scrub.
    * 그냥 돌 때 12대 × 세 노면에서 실제로 남는 힘을 잰 꼴이고 끌림만 조금 크다(그래서 그냥 도는 쪽이 살짝 빠르다).
@@ -93,6 +95,11 @@ const DRIFT_WATCH = 1.5;
 const DRIFT_SPEED = 8;
 /** 이만큼 꺾고 있으면 드리프트를 하려는 것으로 본다(조향 입력 0~1). */
 const DRIFT_STEER = 0.1;
+
+/** 미끄럼각(rad): 옆 속도 w, 앞뒤 속도 u. 거의 멈췄을 때는 1m/s로 달리는 셈 친다. */
+function slipAngle(w: number, u: number): number {
+  return DMath.atan2(w, Math.max(Math.abs(u), 1));
+}
 
 /** 둘 중 작은 쪽에 가깝게, 비슷하면 그보다 조금 작게 매끄럽게 잇는다(둘 다 0 이상). */
 function softMin(a: number, b: number): number {
@@ -321,12 +328,15 @@ export class Vehicle {
   /** 외부에서 속도를 바꾼 뒤(충돌 등) 전방·횡 속도 값을 다시 계산한다. */
   refreshSpeed(): void {
     const { sin: s, cos: c } = DMath.sincos(this.yaw, SC);
+    const before = slipAngle(this.lateralSpeed, this.speed);
     this.speed = this.vx * s + this.vz * c;
     this.lateralSpeed = this.vx * c - this.vz * s;
+    // 충돌이 바꾼 만큼 지난 각도 옮긴다: 각이 뛴 것을 차가 도는 빠르기로 읽으면 드리프트 보조가 다음 틱에 머리를 홱 돌린다.
+    this.prevBeta += slipAngle(this.lateralSpeed, this.speed) - before;
   }
 
   /**
-   * 드리프트 상태를 한 틱 진행한다. fast = 땅 위에서 드리프트가 될 만큼 빠르다.
+   * 드리프트 상태를 한 틱 진행한다. fast = 땅 위에서 드리프트가 될 만큼 앞으로 빠르게 간다(뒤로 밀려갈 때는 보조가 거꾸로 회전을 키운다).
    * 이번 틱의 미끄럼각(bodySlipAngle)·drifting을 읽는다.
    */
   private updateDrift(dt: number, input: DriverInput, assists: Assists, fast: boolean, throttle: number): void {
@@ -465,9 +475,9 @@ export class Vehicle {
     }
     const frontLatVel = w + this.yawRate * p.cgToFront;
     const betaFront = DMath.atan2(frontLatVel, Math.max(absU, 0.5));
-    this.bodySlipAngle = DMath.atan2(w, Math.max(absU, 1));
+    this.bodySlipAngle = slipAngle(w, u);
     this.drifting = onGround && absU > DRIFT_SPEED && Math.abs(this.bodySlipAngle) > 0.17;
-    this.updateDrift(dt, input, assists, onGround && absU > DRIFT_SPEED, throttle);
+    this.updateDrift(dt, input, assists, onGround && u > DRIFT_SPEED, throttle);
     /** 드리프트의 도움이 들어가는 비율: 유지하는 동안 1, 풀기 구간에 1 → 0. */
     const slide = this.driftMode ? 1 : this.driftExit;
     if (u > 4) {
@@ -650,7 +660,9 @@ export class Vehicle {
           let applied = brakeF;
           if (handbrake) {
             locked = this.rearLock > 0.5;
-            applied = fxMaxBrake * 0.65 * this.rearLock;
+            // 발 브레이크도 밟고 있으면 잠김이 풀리는 만큼 발 브레이크로 넘어간다(제동이 끊기지 않게).
+            const foot = Math.min(brakeTotal * (1 - p.brakeBias) * 0.5, fxMaxBrake * (assists.abs ? Math.max(0.3, sc.margin[i]!) * 0.86 : 0.8));
+            applied = lerp(foot, fxMaxBrake * 0.65, this.rearLock);
             fyRaw *= lerp(1, 0.28, this.rearLock);
           } else if (assists.abs) {
             // ABS는 조향용 횡력 여유를 남기고, 뒤는 조금 덜 잡아(EBD) 브레이킹 중 꽁무니가 돌지 않게 한다.
@@ -704,7 +716,7 @@ export class Vehicle {
     if (onGround && absU > 5) {
       const beta = this.bodySlipAngle;
       // 드리프트 보조: 핸드브레이크 + 조향이면 꽁무니를 돌려 주는 초기 회전을 더한다(키보드용). 드리프트가 걸리면 잠김과 함께 거둔다.
-      if (assists.drift && input.handbrake && absU > DRIFT_SPEED && Math.abs(delta) > 0.05) {
+      if (assists.drift && input.handbrake && u > DRIFT_SPEED && Math.abs(delta) > 0.05) {
         moment += Math.sign(delta) * p.inertiaYaw * DRIFT_HOLD.entryYaw * this.rearLock;
       }
       if (assists.stability && !input.handbrake && slide <= 0) {
@@ -743,7 +755,7 @@ export class Vehicle {
           // 그냥 돌 때만큼 돌게: 진행 방향에 수직인 힘이 목표에 모자란 만큼 안쪽으로 더한다(이 힘은 속도를 바꾸지 않는다).
           const inward = dir * (sumFy * cb - sumFx * sb);
           const angle = Math.min(1, Math.abs(sb) / 0.3);
-          const carve = DRIFT_HOLD.carve * sideLimit * Math.max(0, into) * Math.min(1, Math.abs(sb) / 0.15);
+          const carve = DRIFT_HOLD.carve * (1 - DRIFT_HOLD.brake * brake) * sideLimit * Math.max(0, into) * Math.min(1, Math.abs(sb) / 0.15);
           const turn = Math.max(0, carve - inward) * dir * slide;
           // 그냥 돌 때보다 조금만 느리게: 진행 방향 힘을 목표에 맞춘다. 가속 페달을 밟은 만큼만 밀어 주고(브레이크를 밟으면 밀지 않는다), 부스트가 더한 힘은 그대로 둔다.
           const along = sumFx * cb + sumFy * sb;

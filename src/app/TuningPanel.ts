@@ -37,6 +37,7 @@ export async function openTuningPanel(target: { params: () => VehicleParams; ste
   drift.add(DRIFT_HOLD, 'kp', 0, 30, 0.5).name('hold kp');
   drift.add(DRIFT_HOLD, 'kd', 0, 8, 0.1).name('hold kd');
   drift.add(DRIFT_HOLD, 'carve', 0, 1.2, 0.01).name('carve (grip share)');
+  drift.add(DRIFT_HOLD, 'brake', 0, 1, 0.05).name('carve cut (brake)');
   drift.add(DRIFT_HOLD, 'drive', 0, 1, 0.01).name('drive share');
   drift.add(DRIFT_HOLD, 'traction', 0, 1, 0.01).name('rear traction');
   drift.add(DRIFT_HOLD, 'resist', 0, 1, 0.01).name('resist (load)');
