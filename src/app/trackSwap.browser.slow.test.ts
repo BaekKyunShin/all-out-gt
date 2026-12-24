@@ -127,7 +127,7 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
       curtain: () => ui.querySelector<HTMLElement>('.curtain')!.style.opacity,
     };
   }
-  type Late = Inside & { sceneUp: boolean; mode: string; trackPreview: { busy: boolean } };
+  type Late = Inside & { sceneUp: boolean; mode: string; switchTrack(def: unknown): void; trackPreview: { busy: boolean } };
   const RACE = { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear', laps: 1, opponents: 0 } as const;
 
   it('메뉴에서 알프스를 고르면 땅과 산이 다 설 때까지 가림막이 걷히지 않고, 선 뒤에 걷힌다', { timeout: 120_000 }, async () => {
@@ -173,17 +173,23 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     expect(g.mode).toBe('race');
   });
 
-  it('자료가 끝내 오지 않아도 20초 뒤에는 대신 까는 땅으로 연다', { timeout: 120_000 }, async () => {
+  it('자료가 끝내 오지 않아도 17초를 기다린 뒤에는 대신 까는 땅으로 연다', { timeout: 120_000 }, async () => {
     const real = globalThis.fetch;
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => (/assets\/alps\//.test(String(input)) ? new Promise(() => {}) : real(input, init)));
     try {
       const { game, g, frame, curtain } = menuGame('?track=coast');
+      // 기다림은 장면을 짓는 때 시작한다 → 그때부터 잰다(시험은 미리 컴파일하지 않아 앞뒤 첫 프레임이 몇 초씩 걸린다).
+      let t0 = Infinity;
+      const swap = g.switchTrack.bind(g);
+      g.switchTrack = (def) => {
+        t0 = performance.now();
+        swap(def);
+      };
       game.beginRace({ ...RACE, trackId: 'alpine' });
       while (game.trackId !== 'alpine') await frame();
-      const t0 = performance.now();
       while (g.mode === 'menu' && performance.now() - t0 < 40_000) await frame();
       const took = performance.now() - t0;
-      expect(took).toBeGreaterThan(15_000);
+      expect(took).toBeGreaterThan(17_000);
       expect(took).toBeLessThan(26_000);
       expect(g.scene.getObjectByName('spare')).toBeDefined();
       for (let k = 0; k < 90; k++) await frame();
