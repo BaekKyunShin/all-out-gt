@@ -663,6 +663,7 @@ export class Game {
     else this.rivals = new Rivals(this.scene, this.track, this.line, lodPolicy(this.quality.level), (m) => this.warm(m));
     this.startLine = startLineOf(this.track, def.startS);
     this.lobby?.setPlace({ track: this.track, startS: def.startS });
+    this.stage.setTrack(def.id);
     this.raceShaders = 'none';
     if (citySceneryOf(def)) {
       this.gantryLights = buildGantryLights(gantryFrame(this.track, def.startS));
