@@ -9,7 +9,7 @@ import { buildFarMesh } from '../../../src/render/track/scenery/alpine/bake/farM
 import { direction, skyShare, snowCover } from '../../../src/render/track/scenery/alpine/bake/light.ts';
 import { sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
 import { cliffGrain, pickRock, rockDetail, steepness, stretched, wander } from '../../../src/render/track/scenery/alpine/bake/rock.ts';
-import { spread } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
+import { behind, spread } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
 import { LIN, share, toSrgb } from './color.mjs';
 import { files } from './fetch.mjs';
 import { suns } from './ground.mjs';
@@ -22,18 +22,20 @@ const ME = import.meta.url;
 /** 텍스처 한 층의 한 변(칸)과, 조각마다 이웃까지 채우는 가장자리(밉맵 세 단계까지 번지지 않게). */
 export const SIDE = 2048;
 const PAD = 8;
+/** 출발 전 영상에서만 보이는 땅은 길에서 보이는 땅보다 이만큼 성기게(몇 초 스쳐 간다). */
+const AIR_COARSE = 3;
 const CENTER = [NEAR.x0 + NEAR.cells / 2, NEAR.z0 + NEAR.cells / 2];
 const HOLE = { x0: NEAR.x0, z0: NEAR.z0, x1: NEAR.x0 + NEAR.cells, z1: NEAR.z0 + NEAR.cells };
 
 /** 먼 산 격자점(4m)의 높이와 화면 한 픽셀 크기. 가까운 땅과 만나는 가장자리는 깎은 땅의 높이를 따른다. */
-export function farGrid() {
+export function farGrid(coarse = AIR_COARSE) {
   const n = FAR.size / FAR.step + 1;
   const h = sharedRaster(n, n, FAR.step, FAR.x0, FAR.z0);
   const need = sharedRaster(n, n, FAR.step, FAR.x0, FAR.z0);
   const h2 = loadRaster('h2');
   const near = loadRaster('near1');
   // 훑는 선 사이로 빠진 칸과 능선 바로 뒤까지(두 칸) 보이는 것으로 친다.
-  const seen = spread(loadRaster('need4'), 2);
+  const seen = behind(spread(loadRaster('need4'), 2), spread(loadRaster('air4'), 2), coarse);
   const x1 = NEAR.x0 + NEAR.cells;
   const z1 = NEAR.z0 + NEAR.cells;
   for (let j = 0; j < n; j++) {

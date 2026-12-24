@@ -7,7 +7,7 @@ import { detail } from './alps/detail.mjs';
 import { farMesh, farPaint } from './alps/far.mjs';
 import { nearMesh, nearPaint } from './alps/near.mjs';
 import { DIR, fetchBase, fetchDetail } from './alps/fetch.mjs';
-import { carve, heights, lit, viewTiles } from './alps/ground.mjs';
+import { carve, heights, lit, viewAir, viewTiles } from './alps/ground.mjs';
 import { boulders } from './alps/boulders.mjs';
 import { grass } from './alps/grass.mjs';
 import { chalets } from './alps/chalets.mjs';
@@ -20,6 +20,7 @@ const STAGES = {
   heights,
   carve,
   view: viewTiles,
+  'view-air': viewAir,
   'fetch-detail': async () => fetchDetail(JSON.parse(await readFile(`${DIR}/work/view.json`, 'utf8')).tiles),
   photos,
   sun,

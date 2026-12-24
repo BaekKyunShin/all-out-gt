@@ -6,7 +6,7 @@ import { ALPINE_SITE } from '../render/track/scenery/alpine/site';
 import { resolveConditions, TIMES_OF_DAY } from './conditions';
 import { ALPINE_CIRCUIT } from './tracks/alpine';
 
-const REBAKE = '코스 모양·출발 직선 부지(site.ts)·해 자리를 바꿨으면 땅·산을 다시 굽는다: node scripts/assets/alps.mjs carve lit far-mesh far-paint near-mesh near-paint write houses trees boulders';
+const REBAKE = '코스 모양·출발 직선 부지(site.ts)·해 자리를 바꿨으면 땅·산을 다시 굽는다: node scripts/assets/alps.mjs carve lit view-air far-mesh far-paint near-mesh near-paint write houses trees boulders';
 
 describe('구운 알프스 땅·산(scripts/assets/alps.mjs)', () => {
   it('지금 코스 모양과 부지, 해 자리로 구운 것이다', () => {
@@ -15,6 +15,11 @@ describe('구운 알프스 땅·산(scripts/assets/alps.mjs)', () => {
       const c = resolveConditions(t, 'clear', ALPINE_CIRCUIT.look);
       expect(ALPS_META.suns[t], REBAKE).toEqual({ az: c.sunAzimuthDeg, el: c.sunElevationDeg });
     }
+  });
+
+  it('지금 출발 전 영상의 카메라 길로 구운 것이다(그 높이에서만 보이는 땅도 있어야 산에 구멍이 나지 않는다)', () => {
+    const { from, to } = ALPINE_CIRCUIT.introAerial!;
+    expect(ALPS_META.air, '영상의 카메라 길을 바꿨으면 다시 굽는다: node scripts/assets/alps.mjs view-air far-mesh far-paint write').toEqual({ from, to });
   });
 
   it('게임이 받는 파일이 모두 있다', () => {

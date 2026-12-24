@@ -14,6 +14,8 @@ export interface ViewOptions {
   far: number;
   /** 화면 한 픽셀의 각도(라디안). */
   pixel: number;
+  /** 이 방위(라디안, +z에서 +x 쪽으로) 둘레 half만 본다(없으면 한 바퀴). */
+  arc?: { az: number; half: number };
 }
 
 export interface Viewshed {
@@ -35,6 +37,7 @@ export function viewshed(h: Raster, eyes: readonly Eye[], o: ViewOptions): Views
     const u0 = (e.x - h.x0) / h.step;
     const v0 = (e.z - h.z0) / h.step;
     for (let a = 0; a < o.azimuths; a++) {
+      if (o.arc && Math.cos(a * dAz - o.arc.az) < Math.cos(o.arc.half)) continue;
       const sx = Math.sin(a * dAz) / h.step;
       const sz = Math.cos(a * dAz) / h.step;
       let top = -Infinity;
@@ -62,6 +65,12 @@ export function viewshed(h: Raster, eyes: readonly Eye[], o: ViewOptions): Views
     }
   }
   return { need, share };
+}
+
+/** seen에 보이던 칸은 그대로, 새 눈(more)에만 보이는 칸은 coarse배 성기게 더한다. */
+export function behind(seen: Raster, more: Raster, coarse: number): Raster {
+  const data = Float32Array.from(seen.data, (v, k) => (v < Infinity ? v : more.data[k]! * coarse));
+  return makeRaster(seen.w, seen.h, seen.step, seen.x0, seen.z0, 1, data);
 }
 
 /** 칸마다 둘레 cells칸(정사각)의 가장 작은 값 — 훑는 선 사이로 빠진 칸과 보이는 땅의 가장자리를 메운다. */

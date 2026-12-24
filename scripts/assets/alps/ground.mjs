@@ -3,6 +3,7 @@
 //   carve — 코스 둘레 2,048m 네모의 높이 1m(near1)·깎은 깊이(cut1)·벽까지 거리(away1), 그리고 깎은 땅을 끼운 4m 전체(g4)
 //   lit   — 시간대마다 산 그림자(해가 닿는 정도 lit_<시간대> 2m)
 //   view  — 코스와 시네마틱 자리에서 본 화면 한 픽셀의 크기(need4)·화면 몫(share4) → 자세한 원본을 받을 칸(view.json)
+//   view-air — 출발 전 영상의 카메라 길(TrackDef.introAerial)에서 본 화면 한 픽셀의 크기(air4). 길에서는 안 보이는 능선 뒤가 드러난다
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -196,6 +197,15 @@ export async function view() {
   const photoless = tiles.filter((t) => t.share > 0.006 && !YEARS.some((y) => existsSync(files.p025(y, t.tile)))).map((t) => `${t.tile}(${(t.share * 100).toFixed(2)}%)`);
   console.log(`칸 ${tiles.length}개 · 0.5m 높이가 없는 칸 ${lacking.join(' ') || '없음'} · 0.25m 사진이 없는 칸 ${photoless.join(' ') || '없음'}`);
   return tiles;
+}
+
+export async function viewAir() {
+  const { introAerial: a } = await alpineDef();
+  const mix = (k, u) => a.from[k] + (a.to[k] - a.from[k]) * u;
+  const eyes = Array.from({ length: 6 }, (_, k) => ({ x: mix(0, k / 5), y: mix(1, k / 5), z: mix(2, k / 5) }));
+  // 21:9 화면의 가로 화각(±54°)까지.
+  const arc = { az: Math.atan2(a.lookTo[0] - a.from[0], a.lookTo[2] - a.from[2]), half: 1 };
+  saveRaster('air4', viewshed(loadRaster('g4'), eyes, { azimuths: 5400, near: 12, far: 13500, pixel: PIXEL, arc }).need);
 }
 
 /** 자세한 원본을 받을 칸 목록을 쓴다(view 다음). */

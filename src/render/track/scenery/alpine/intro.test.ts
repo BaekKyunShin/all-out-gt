@@ -76,10 +76,10 @@ describe('알프스의 출발 전 영상', () => {
   });
 
   it('베터호른 꼭대기와 출발 직선이 처음부터 끝까지 검은 띠 안쪽에 있고, 출발 직선은 제목(왼쪽)을 피한다', () => {
-    // 화면 위아래 검은 띠가 저마다 1/8쯤 덮는다.
+    // 화면 위아래 검은 띠가 저마다 1/8쯤 덮는다(보이는 끝 = 0.744). 꼭대기 = 원본 지형(h2)에서 카메라가 보는 능선의 가장 높은 자리.
     for (const t of [0, 1, 2, 3.3]) {
-      const peak = seen(pose(t), 4600, 1690, 0)!;
-      expect(Math.abs(peak[1]), `${t}초 꼭대기`).toBeLessThan(0.74);
+      const peak = seen(pose(t), 4602, 2439, -341)!;
+      expect(Math.abs(peak[1]), `${t}초 꼭대기`).toBeLessThan(0.7);
       const start = seen(pose(t), line.x, line.y + 8, line.z)!;
       expect(Math.abs(start[1]), `${t}초 출발선`).toBeLessThan(0.74);
       expect(start[0]).toBeGreaterThan(0.05);

@@ -15,6 +15,8 @@ export interface AlpsMeta {
   /** 구울 때의 코스·해 자리 지문(bake/pack.ts의 courseMark). */
   mark: string;
   suns: Record<TimeOfDay, { az: number; el: number }>;
+  /** 구울 때의 출발 전 영상 카메라 길(트랙 정의의 introAerial — 이 길에서만 보이는 땅은 성기게 굽는다). */
+  air: { from: readonly [number, number, number]; to: readonly [number, number, number] };
   far: { side: number; layers: number; stack: number; meshes: Record<MeshLevel, AlpsMesh> };
   ground: { x0: number; z0: number; size: number; meshes: Record<MeshLevel, AlpsMesh> };
 }

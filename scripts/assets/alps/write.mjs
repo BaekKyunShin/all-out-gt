@@ -141,7 +141,7 @@ export async function write() {
   jobs.push(Promise.all(half).then((h) => sharp(Buffer.concat(h), { raw: { width: side / 2, height: (side / 2) * layers, channels: 1 } }).webp({ quality: Q.sky, effort: 6 }).toFile(join(DIR, 'far_sky.webp'))));
   jobs.push(...groundImages());
   const [[far, ground], def, sunAt, { ALPINE_SITE }] = await Promise.all([meshes(), alpineDef(), suns(), alpineSite(), ...jobs]);
-  const meta = { mark: courseMark(def.layout, def.look, ALPINE_SITE), suns: sunAt, far: { side, layers, stack: STACK, meshes: far }, ground: { x0: NEAR.x0, z0: NEAR.z0, size: NEAR.cells, meshes: ground } };
+  const meta = { mark: courseMark(def.layout, def.look, ALPINE_SITE), suns: sunAt, air: { from: def.introAerial.from, to: def.introAerial.to }, far: { side, layers, stack: STACK, meshes: far }, ground: { x0: NEAR.x0, z0: NEAR.z0, size: NEAR.cells, meshes: ground } };
   writeFileSync(META, JSON.stringify(meta) + '\n');
   addCredit({ key: 'terrain-swissalti3d', title: 'swissALTI3D · swissSURFACE3D (Grindelwald)', authors: ['© swisstopo'], source: 'https://www.swisstopo.admin.ch/en/height-model-swissalti3d', license: 'swisstopo OGD (free use, source reference required)' });
   addCredit({ key: 'terrain-swissimage', title: 'SWISSIMAGE 2018 · 2021 · 2024 (Grindelwald)', authors: ['© swisstopo'], source: 'https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10', license: 'swisstopo OGD (free use, source reference required)' });

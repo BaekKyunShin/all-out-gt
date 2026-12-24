@@ -20,6 +20,7 @@ export const ALPINE_CIRCUIT: TrackDef = {
   // 해는 능선이 막지 않으면서 정면의 산(베터호른·메텐베르크)이 밝게 보이는 쪽. 고치면 땅의 빛을 다시 굽는다(scripts/assets/alps.mjs).
   look: { sunAzimuthDeg: { day: 300, sunset: 285, night: 40 }, sunElevationDeg: { sunset: 7 }, moonIntensity: 0.9, exposureBias: 0.45, hazeM: 25000, countryside: true },
   // 서쪽 계곡 위에서 베터호른 쪽으로 날아들며 헤어핀과 출발 직선을 내려다본다(꼭대기는 위쪽 검은 띠에 잘리지 않고, 출발 직선은 제목 오른쪽에 선다).
-  introAerial: { from: [-400, 138, 185], to: [-175, 84, 145], lookFrom: [600, 190, -70], lookTo: [600, 124, -20], fov: [54, 51], blind: ['fog'] },
+  // 이 높이에서만 보이는 땅도 구워 둔다 → 카메라 길을 바꾸면 산을 다시 굽는다(src/data/alpsMeta.test.ts가 알려 준다).
+  introAerial: { from: [-400, 138, 185], to: [-215, 92, 152], lookFrom: [600, 222, -70], lookTo: [600, 162, -20], fov: [60, 59], blind: ['fog'] },
   layout: { points: course.points, defaultWidth: 14, defaultRunoff: 6, defaultRunoffSurface: 'grass' },
 };
