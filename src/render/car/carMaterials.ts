@@ -12,6 +12,7 @@ import {
   type Texture,
 } from 'three';
 import { patchMaterial } from '../core/materialPatch';
+import { softenHeadlight } from '../core/nearLight';
 
 /**
  * 실사 차 모델 재질 손보기: 이름·속성으로 종류를 고르고(classifyMaterial), 종류마다 사실적인 값·셰이더를 준다.
@@ -253,11 +254,22 @@ export function isCarGlass(m: Material): boolean {
   return m.userData['apexGlass'] === true;
 }
 
+interface TuneOptions {
+  paint?: Color;
+  metersPerUnit: number;
+  lamp: LampUniforms;
+}
+
 /**
  * 재질 하나를 종류에 맞게 손본다. 도장은 새 재질을 돌려주고(바꿔 끼울 것), 나머지는 그 자리에서 고친다.
  * lamp: 램프 재질이 쓸 유니폼(차 한 대 몫).
  */
-export function tuneMaterial(m: Material, kind: MaterialKind, opts: { paint?: Color; metersPerUnit: number; lamp: LampUniforms }): Material {
+export function tuneMaterial(m: Material, kind: MaterialKind, opts: TuneOptions): Material {
+  // 앞에 바짝 붙은 차가 내 전조등에 타지 않게(모든 종류 공통)
+  return softenHeadlight(tuneKind(m, kind, opts));
+}
+
+function tuneKind(m: Material, kind: MaterialKind, opts: TuneOptions): Material {
   const s = m as MeshPhysicalMaterial;
   switch (kind) {
     case 'paint':
