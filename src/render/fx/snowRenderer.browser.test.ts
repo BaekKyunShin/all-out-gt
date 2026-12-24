@@ -1,12 +1,13 @@
-import { Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { Color, FloatType, PerspectiveCamera, Scene, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { describe, expect, it } from 'vitest';
+import { SHARP } from '../core/motionBlur';
 import { SnowRenderer } from './snowRenderer';
 import { SNOW_BIGGEST, SNOW_LOOK, SnowSpray } from './snowSpray';
 
 const SIZE = 200;
 
 /** 카메라 앞 dist(m)에 눈 입자 n개를 놓고 그려, 바탕과 달라진 픽셀의 비율 · 가장 밝은 값 · 가운데에서 가장 멀리 칠한 거리(화면 높이 비율)를 돌려준다. */
-function shoot(dist: number, { n = 1, size = SNOW_BIGGEST, look = SNOW_LOOK.plume as number, y = 1.5, seed = 0.3 } = {}): { covered: number; brightest: number; reach: number; calls: number; glError: number } {
+function shoot(dist: number, { n = 1, size = SNOW_BIGGEST, look = SNOW_LOOK.plume as number, y = 1.5, seed = 0.3 } = {}): { covered: number; brightest: number; reach: number; calls: number; glError: number; mark: number } {
   const canvas = document.createElement('canvas');
   const gl = new WebGLRenderer({ canvas, preserveDrawingBuffer: true });
   gl.setSize(SIZE, SIZE, false);
@@ -19,8 +20,9 @@ function shoot(dist: number, { n = 1, size = SNOW_BIGGEST, look = SNOW_LOOK.plum
   const snow = new SnowSpray(100), view = new SnowRenderer(scene, 100);
   for (let k = 0; k < n; k++) snow.pool.spawn({ x: 0, y, z: dist, vx: 0, vy: 0, vz: 0, life: 1, size0: size, size1: size, r: seed, g: 0, b: look, a: 0.9, drag: 0, gravity: 0, glow: false });
   snow.update(0.2);
-  view.sync(snow);
+  view.sync(snow, { vx: 0, vz: 0 });
   gl.render(scene, camera);
+  const calls = gl.info.render.calls;
   const c = gl.getContext(), px = new Uint8Array(SIZE * SIZE * 4);
   c.readPixels(0, 0, SIZE, SIZE, c.RGBA, c.UNSIGNED_BYTE, px);
   const mid = new Vector3(0, y, dist).project(camera), at = { x: (mid.x + 1) * SIZE / 2, y: (mid.y + 1) * SIZE / 2 };
@@ -32,7 +34,15 @@ function shoot(dist: number, { n = 1, size = SNOW_BIGGEST, look = SNOW_LOOK.plum
     }
     brightest = Math.max(brightest, px[i]!);
   }
-  const out = { covered: covered / (SIZE * SIZE), brightest, reach: reach / SIZE, calls: gl.info.render.calls, glError: c.getError() };
+  // 모션 블러가 읽는 알파(실수 버퍼에 그려 본다)
+  const target = new WebGLRenderTarget(SIZE, SIZE, { type: FloatType }), raw = new Float32Array(SIZE * SIZE * 4);
+  gl.setRenderTarget(target);
+  gl.render(scene, camera);
+  gl.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, raw);
+  let mark = 0;
+  for (let i = 3; i < raw.length; i += 4) mark = Math.max(mark, raw[i]!);
+  target.dispose();
+  const out = { covered: covered / (SIZE * SIZE), brightest, reach: reach / SIZE, calls, glError: c.getError(), mark };
   view.dispose();
   gl.dispose();
   return out;
@@ -60,6 +70,21 @@ describe('SnowRenderer', () => {
   it('어느 쪽으로 돌린 무늬든 둥근 테두리 안에 있다(네모로 잘린 선이 드러나지 않는다)', () => {
     const radius = (SNOW_BIGGEST / 2) * (0.5 / Math.tan((35 * Math.PI) / 180)) / 9;
     for (let k = 0; k < 16; k++) expect(shoot(9, { seed: (k + 0.5) / 16 }).reach, `무늬 ${k}`).toBeLessThan(radius);
+  });
+
+  it('눈덩이는 모션 블러가 줄로 번지게 하지 않는다(눈구름은 배경과 함께 번진다)', () => {
+    expect(shoot(6, { size: 0.2, look: SNOW_LOOK.grain }).mark).toBeGreaterThan(SHARP.opacity / 2);
+    expect(shoot(6).mark).toBeLessThan(SHARP.opacity / 100);
+  });
+
+  it('눈덩이는 속이 찬 흰 덩이다(가장자리만 흐린 점이 아니라)', () => {
+    const chunk = shoot(3, { size: 0.2, look: SNOW_LOOK.grain, y: 1.7 });
+    expect(chunk.covered).toBeGreaterThan(0.00005); // 화면 높이 1.1%짜리 덩이의 넓이가 약 0.0001
+    expect(chunk.brightest).toBeGreaterThan(200);
+  });
+
+  it('코앞의 눈덩이도 커다란 공이 되지 않는다', () => {
+    expect(shoot(1.8, { size: 0.2, look: SNOW_LOOK.grain, y: 1.7 }).covered).toBeLessThan(0.001);
   });
 
   it('먼 알갱이도 점으로 보인다', () => {

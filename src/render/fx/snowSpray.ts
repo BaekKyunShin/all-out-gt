@@ -10,7 +10,7 @@ import { ParticlePool, type SpawnParams } from './fxCore';
 /** 눈구름 하나의 가장 큰 지름(m). 화면에서 차지하는 크기는 그릴 때 한 번 더 누른다(snowRenderer). */
 export const SNOW_BIGGEST = 2.6;
 /** 입자 자리가 이만큼이면 제 양을 다 뿌린다(높음 품질). 적으면 그만큼 덜 뿌린다. */
-const FULL_ROOM = 650;
+const FULL_ROOM = 900;
 /** 상대 차들은 자리의 이만큼까지만 채운다(가까워지면 서서히 줄인다). 나머지는 내 차 몫 — 내 드리프트는 길어야 절반을 채워 서로 밀어내지 않는다. */
 const RIVAL_ROOM = 0.45;
 /** 눈가루·눈구름이 나오는 자리: 접지점에서 바퀴 뒤로(m). */
@@ -68,7 +68,7 @@ export function snowKick(c: SnowCar, i: number, out: SnowKick = { powder: 0, plu
 }
 
 const kick: SnowKick = { powder: 0, plume: 0, outX: 0, outZ: 0 };
-/** 입자의 꼴(그리는 쪽이 읽는다): 낮게 깔리는 눈가루 · 뭉게뭉게한 눈구름 · 작은 알갱이. */
+/** 입자의 꼴(그리는 쪽이 읽는다): 낮게 깔리는 눈가루 · 뭉게뭉게한 눈구름 · 튀는 눈덩이(잔알부터 주먹만 한 것까지). */
 export const SNOW_LOOK = { powder: 0, plume: 0.5, grain: 1 } as const;
 /** r = 무늬 번호와 돌린 각을 정하는 난수(0~1), g = 바닥 높이, b = 꼴(SNOW_LOOK). */
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 0, g: 0, b: 0, a: 1, drag: 1, gravity: 0, glow: false };
@@ -84,7 +84,7 @@ export class SnowSpray {
   private readonly slopeZ: Float32Array;
   /** 상대 차들이 뿌려 살아 있는 수. */
   private rivals = 0;
-  /** 차마다 이월 칸(바퀴 넷 × 눈가루·눈구름·알갱이). */
+  /** 차마다 이월 칸(바퀴 넷 × 눈가루·눈구름·눈덩이). */
   private readonly carry = new WeakMap<object, Float32Array>();
 
   constructor(capacity: number, rand: () => number = Math.random) {
@@ -125,8 +125,7 @@ export class SnowSpray {
      */
     const heading = c.yaw + (rear ? 0 : c.wheels[i]!.steer);
     const hx = Math.sin(heading), hz = Math.cos(heading);
-    const born = (spread: number, up: number, behind = BEHIND): void => {
-      const ago = rand() * dt;
+    const born = (spread: number, up: number, behind = BEHIND, ago = rand() * dt): void => {
       s.x = at.x - hx * behind - c.vx * ago + s.vx * (ago - dt) + (rand() - 0.5) * spread;
       s.z = at.z - hz * behind - c.vz * ago + s.vz * (ago - dt) + (rand() - 0.5) * spread;
       s.g = at.y + (s.x - at.x) * sx + (s.z - at.z) * sz;
@@ -141,52 +140,55 @@ export class SnowSpray {
     };
 
     // 눈가루: 바퀴 뒤로 낮게 깔리다 금세 사라진다. 미끄러지는 동안은 눈구름이 대신한다.
-    for (let n = this.count(carry, i, (rear ? (mine ? 46 : 64) : mine ? 12 : 0) * powder * (1 - 0.7 * plume) * amount); n > 0; n--) {
-      const keep = 0.77 + rand() * 0.09;
+    // 난수가 아니라 고른 간격으로 뿌린다 — 옅은 줄기는 몰리고 비는 것이 그대로 보인다.
+    const rate = (rear ? (mine ? 46 : 64) : mine ? 12 : 0) * powder * (1 - 0.7 * plume) * amount, before = carry[i]!, dust = this.count(carry, i, rate);
+    for (let n = 1; n <= dust; n++) {
+      const keep = 0.8 + rand() * 0.03;
       s.vx = c.vx * keep + (rand() - 0.5) * 1.6;
       s.vy = 0.4 + rand() * 0.9;
       s.vz = c.vz * keep + (rand() - 0.5) * 1.6;
-      s.life = 0.5 + rand() * 0.2;
+      s.life = 0.55 + rand() * 0.1;
       s.size0 = 0.25;
       s.size1 = 0.95 + rand() * 0.5;
       s.b = SNOW_LOOK.powder;
-      s.a = (mine ? 0.42 : 0.3) * (0.5 + 0.5 * powder);
+      s.a = (mine ? 0.42 : 0.34) * (0.5 + 0.5 * powder);
       s.drag = 0.7;
       s.gravity = -1;
-      born(0.3, 0.1);
+      born(0.2, 0.1, BEHIND, (1 - (n - before) / rate) * dt);
     }
     if (plume < 0.02) return;
 
-    // 눈구름: 미끄러지는 쪽으로 크게 뿜어 부풀고, 카메라 눈높이 아래에서 가라앉는다.
-    for (let n = this.count(carry, 4 + i, (rear ? 72 : 32) * plume * amount); n > 0; n--) {
-      const keep = 0.72 + rand() * 0.18, push = (3 + rand() * 8) * plume;
+    // 눈구름: 미끄러지는 쪽으로 뿜어 부풀고 금세 가라앉는다. 눈덩이를 받쳐 주는 만큼만 — 이것이 많거나 오래 뜨면 타이어 연기로 보인다.
+    for (let n = this.count(carry, 4 + i, (rear ? 50 : 22) * plume * amount); n > 0; n--) {
+      const keep = 0.74 + rand() * 0.16, push = (3 + rand() * 7) * plume;
       s.vx = c.vx * keep + outX * push + (rand() - 0.5) * 1.5;
-      s.vy = (0.9 + rand() * 1.9) * (0.5 + 0.5 * plume);
+      s.vy = (1.4 + rand() * 1.8) * (0.5 + 0.5 * plume);
       s.vz = c.vz * keep + outZ * push + (rand() - 0.5) * 1.5;
-      s.life = 0.6 + rand() * 0.6;
-      const least = 1.3 + sparse * 0.8;
-      s.size0 = 0.4 + sparse * 0.4;
-      s.size1 = (least + rand() * (SNOW_BIGGEST - least)) * (0.6 + 0.4 * plume);
+      s.life = 0.45 + rand() * 0.4;
+      const least = 1.1 + sparse * 0.8;
+      s.size0 = 0.35 + sparse * 0.4;
+      s.size1 = (least + rand() * (SNOW_BIGGEST - 0.4 - least)) * (0.6 + 0.4 * plume);
       s.b = SNOW_LOOK.plume;
-      s.a = (0.5 + rand() * 0.25) * (0.4 + 0.6 * plume) * (1 - sparse * 0.25);
+      s.a = (0.44 + rand() * 0.22) * (0.4 + 0.6 * plume) * (1 - sparse * 0.25);
       s.drag = 1.5;
-      s.gravity = -2.6;
-      born(0.35, 0.18);
+      s.gravity = -5;
+      born(0.35, 0.12);
     }
 
-    // 알갱이: 눈덩이가 부서져 튀는 조각. 작아서 거의 공짜이고, 연기가 아니라 눈으로 보이게 한다.
-    for (let n = this.count(carry, 8 + i, (rear ? 130 : 50) * plume * amount); n > 0; n--) {
-      const keep = 0.66 + rand() * 0.26, push = (3 + rand() * 8) * plume;
-      s.vx = c.vx * keep + outX * push + (rand() - 0.5) * 2.5;
-      s.vy = 1.2 + rand() * 2.8;
-      s.vz = c.vz * keep + outZ * push + (rand() - 0.5) * 2.5;
-      s.life = 0.3 + rand() * 0.3;
-      s.size0 = s.size1 = 0.025 + rand() * rand() * 0.07;
+    // 눈덩이: 바퀴가 차낸 조각이 부채꼴로 튀었다가 떨어진다. 대부분은 잔알이고 몇은 주먹만 하다(더 크면 팝콘처럼 보인다). 작아서 거의 공짜다.
+    for (let n = this.count(carry, 8 + i, (rear ? 330 : 90) * plume * amount); n > 0; n--) {
+      const big = rand() < 0.14, turn = (rand() + rand() - 1) * 0.9, push = (3 + rand() * 9) * plume;
+      const cos = Math.cos(turn), sin = Math.sin(turn), keep = 0.8 + rand() * 0.16;
+      s.vx = c.vx * keep + (outX * cos + outZ * sin) * push;
+      s.vy = 1 + rand() * (big ? 2.6 : 3.8);
+      s.vz = c.vz * keep + (outZ * cos - outX * sin) * push;
+      s.life = 0.5 + rand() * 0.35;
+      s.size0 = s.size1 = big ? 0.05 + rand() * 0.08 : 0.014 + rand() * 0.026;
       s.b = SNOW_LOOK.grain;
-      s.a = 0.95;
-      s.drag = 0.5;
+      s.a = 1;
+      s.drag = big ? 0.3 : 0.8;
       s.gravity = -9.8;
-      born(0.25, 0.1, 0.1);
+      born(0.25, 0.06, 0.15);
     }
   }
 
@@ -200,6 +202,12 @@ export class SnowSpray {
       this.rivals += theirs[i]!;
       const g = i * 4 + 1;
       pool.color[g] = pool.color[g]! + (pool.vx[i]! * slopeX[i]! + pool.vz[i]! * slopeZ[i]!) * dt;
+      // 땅에 닿은 눈덩이는 눈밭에 묻힌다
+      if (pool.color[g + 1] === SNOW_LOOK.grain && pool.py[i]! < pool.color[g]!) {
+        pool.life[i] = 0;
+        pool.alive--;
+        this.rivals -= theirs[i]!;
+      }
     }
   }
 

@@ -6,12 +6,14 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
+  NoBlending,
   PlaneGeometry,
   RedFormat,
   ShaderMaterial,
   type Scene,
 } from 'three';
 import { clamp, smoothstep } from '../../core/math';
+import { SHARP } from '../core/motionBlur';
 import { SNOW_LOOK, type SnowSpray } from './snowSpray';
 
 /** 눈구름 무늬 한 칸의 픽셀 수와 칸 수(가로·세로 각 2칸). */
@@ -62,12 +64,9 @@ void main() {
   // 지름 1m가 화면 높이에서 차지하는 비율
   float share = projectionMatrix[1][1] * 0.5 / max(dist, 0.01);
   vLook = iLook.z;
-  bool grain = vLook > 0.75;
-  // 화면에서 차지하는 크기의 상한: 눈구름은 화면 높이의 30%, 알갱이는 0.6%(코앞에서 커다란 점이 되지 않게)
-  float size = min(iPos.w, (grain ? 0.006 : 0.3) / share);
-  // 먼 알갱이도 한 픽셀 반보다 작아지지 않는다(깜빡거린다)
-  float wide = grain ? max(size, 1.5 / (uHeight * share)) : size;
-  vAlpha = iLook.w * mix(1.0, size / wide, 0.6) * (grain ? smoothstep(0.6, 1.6, dist) : smoothstep(1.1, 3.2, dist));
+  // 화면에서 차지하는 크기의 상한: 화면 높이의 30%
+  float size = min(iPos.w, 0.3 / share), wide = size;
+  vAlpha = iLook.w * smoothstep(1.1, 3.2, dist);
   // 코앞에서 사라진 눈은 한 점으로 접어 그리는 넓이도 없앤다
   if (vAlpha < 0.01) wide = 0.0;
   // 부푼 눈구름이 바닥에 반쯤 묻혀 잘리지 않게 띄운다
@@ -108,29 +107,83 @@ varying float vRise;
 #include <fog_pars_fragment>
 void main() {
   float d = length(vUv - 0.5) * 2.0;
-  float a;
-  float lit;
-  if (vLook > 0.75) {
-    a = 1.0 - smoothstep(0.55, 1.0, d);
-    lit = 0.95;
-  } else {
-    // 바닥과 만나는 선이 칼로 자른 듯 보이지 않게 바닥 가까이에서 옅어진다
-    // 돌린 네모의 귀퉁이는 칸 밖이다: 픽셀마다 칸 안으로 당긴다(칸 가장자리는 비어 있다)
-    float body = texture2D(uPuff, (clamp(vSpun, 0.02, 0.98) + vPick) * 0.5).r;
-    // 눈가루는 덩어리 없이 고른 안개에 가깝다. 입자가 적은 품질에서는 눈구름도 고르게 편다(솜뭉치로 보이지 않게).
-    body = mix(body, (1.0 - smoothstep(0.0, 1.0, d)) * 0.75, vLook < 0.25 ? 0.75 : uSoft);
-    a = body * smoothstep(0.0, 0.3, vLift);
-    lit = clamp(vRise * 1.15 - 0.2 + a * 0.35, 0.0, 1.0);
-  }
+  // 돌린 네모의 귀퉁이는 칸 밖이다: 픽셀마다 칸 안으로 당긴다(칸 가장자리는 비어 있다)
+  float body = texture2D(uPuff, (clamp(vSpun, 0.02, 0.98) + vPick) * 0.5).r;
+  // 눈가루는 덩어리 없이 고른 안개에 가깝다. 입자가 적은 품질에서는 눈구름도 고르게 편다(솜뭉치로 보이지 않게).
+  body = mix(body, (1.0 - smoothstep(0.0, 1.0, d)) * 0.75, vLook < 0.25 ? 0.75 : uSoft);
+  // 바닥과 만나는 선이 칼로 자른 듯 보이지 않게 바닥 가까이에서 옅어진다
+  float a = body * smoothstep(0.0, 0.3, vLift);
+  float lit = clamp(vRise * 1.15 - 0.2 + a * 0.35, 0.0, 1.0);
   a *= vAlpha;
   if (a < 0.004) discard;
-  // 흰 눈밭 위에서도 덩어리가 읽히게 아래쪽은 푸르스름한 그늘
-  gl_FragColor = vec4(mix(vec3(0.3, 0.35, 0.44), vec3(1.3, 1.3, 1.32), lit) * uLight, a);
+  // 흰 눈밭 위에서도 덩어리가 읽히게 아래쪽은 옅은 그늘(짙으면 회색 연기로 보인다)
+  gl_FragColor = vec4(mix(vec3(0.55, 0.6, 0.68), vec3(1.4, 1.4, 1.42), lit) * uLight, a);
   #include <fog_fragment>
 }
 `;
 
-/** 눈 입자를 그리기 한 번으로. 장면에 늘 걸어 두어 첫 드리프트에서 셰이더를 짓느라 멈추지 않는다(0개면 그리지 않는다). */
+/** 눈덩이가 카메라에서 본 만큼 움직인 자국의 길이(초). 짧게 — 길면 눈발이나 빗줄기로 보인다. */
+const SHUTTER = 1 / 160;
+
+const CHUNK_VERT = /* glsl */ `
+attribute vec4 iPos;
+attribute vec4 iTail;
+uniform float uHeight;
+varying vec2 vSpun;
+flat varying vec2 vPick;
+varying vec2 vAt;
+varying float vRise;
+flat varying float vTiny;
+#include <common>
+#include <fog_pars_vertex>
+void main() {
+  vec3 toCam = cameraPosition - iPos.xyz;
+  float dist = length(toCam);
+  float pixel = dist * 2.0 / (projectionMatrix[1][1] * uHeight);
+  // 화면 높이의 1.1%보다 커지지 않고, 멀어도 한 픽셀 반보다 작아지지 않는다(깜빡거린다). 카메라로 날아온 것은 작아지며 사라진다.
+  float size = max(min(iPos.w, uHeight * 0.011 * pixel), pixel * 1.5) * smoothstep(1.0, 3.6, dist);
+  toCam /= max(dist, 0.001);
+  vec3 sweep = iTail.xyz - toCam * dot(iTail.xyz, toCam);
+  float len = length(sweep);
+  vec3 along = len > 0.001 ? sweep / len : vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec3 side = normalize(cross(along, toCam));
+  vec3 off = side * position.x * size + along * position.y * (size + min(len, size));
+  vTiny = 1.0 - smoothstep(3.0, 7.0, size / pixel);
+  vRise = 0.5 + off.y / max(size, 0.001);
+  vAt = position.xy * 2.0;
+  float pick = floor(iTail.w * 4.0), turn = iTail.w * 25.1;
+  vSpun = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xy + 0.5;
+  vPick = vec2(mod(pick, 2.0), floor(pick * 0.5));
+  vec4 mvPosition = viewMatrix * vec4(iPos.xyz + off, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}
+`;
+
+const CHUNK_FRAG = /* glsl */ `
+uniform sampler2D uPuff;
+uniform vec3 uLight;
+varying vec2 vSpun;
+flat varying vec2 vPick;
+varying vec2 vAt;
+varying float vRise;
+flat varying float vTiny;
+#include <common>
+#include <fog_pars_fragment>
+void main() {
+  // 울퉁불퉁한 덩이: 눈구름 무늬를 딱 잘라 쓴다. 몇 픽셀짜리는 그냥 둥근 점이다.
+  float lump = texture2D(uPuff, (clamp(vSpun, 0.02, 0.98) + vPick) * 0.5).r;
+  if (mix(lump - 0.22, 1.0 - length(vAt), vTiny) < 0.0) discard;
+  gl_FragColor = vec4(mix(vec3(0.95, 0.99, 1.07), vec3(1.6, 1.6, 1.62), smoothstep(0.15, 0.7, vRise)) * uLight, 1.0);
+  #include <fog_fragment>
+  gl_FragColor.a = ${SHARP.opacity.toFixed(1)};
+}
+`;
+
+/**
+ * 눈 입자를 그리기 두 번으로: 옅은 층(눈가루·눈구름)과 속이 찬 눈덩이. 장면에 늘 걸어 두어 첫 드리프트에서 셰이더를 짓느라 멈추지 않는다(0개면 그리지 않는다).
+ * 눈덩이는 깊이를 쓰지 않아 모션 블러가 뒤 노면의 움직임으로 줄처럼 번지게 한다 → 불꽃처럼 SHARP 알파를 적어 건너뛰게 한다.
+ */
 export class SnowRenderer {
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private readonly pos: InstancedBufferAttribute;
@@ -139,6 +192,10 @@ export class SnowRenderer {
   /** 날아가는 쪽으로 늘여 그릴 길이(m). */
   private readonly drag: InstancedBufferAttribute;
   private readonly puff: DataTexture;
+  private readonly chunks: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private readonly chunkPos: InstancedBufferAttribute;
+  /** 카메라에서 본 자국(m) · 무늬 난수. */
+  private readonly chunkTail: InstancedBufferAttribute;
 
   constructor(scene: Scene, capacity: number) {
     const quad = new PlaneGeometry(1, 1), geo = new InstancedBufferGeometry();
@@ -178,22 +235,69 @@ export class SnowRenderer {
       this.mesh.material.uniforms['uHeight']!.value = gl.getRenderTarget()?.height ?? gl.domElement.height;
     };
     scene.add(this.mesh);
+
+    const lumps = new InstancedBufferGeometry();
+    lumps.index = quad.index;
+    lumps.setAttribute('position', quad.getAttribute('position'));
+    lumps.setAttribute('iPos', (this.chunkPos = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)));
+    lumps.setAttribute('iTail', (this.chunkTail = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4)));
+    lumps.instanceCount = 0;
+    this.chunks = new Mesh(lumps, new ShaderMaterial({
+      vertexShader: CHUNK_VERT,
+      fragmentShader: CHUNK_FRAG,
+      transparent: true,
+      blending: NoBlending,
+      depthWrite: false,
+      fog: true,
+      uniforms: {
+        uPuff: { value: this.puff },
+        uLight: { value: this.mesh.material.uniforms['uLight']!.value },
+        uHeight: { value: 720 },
+        fogColor: { value: new Color() },
+        fogNear: { value: 1 },
+        fogFar: { value: 1000 },
+        fogDensity: { value: 0.001 },
+      },
+    }));
+    this.chunks.name = 'snow-chunks';
+    this.chunks.frustumCulled = false;
+    this.chunks.renderOrder = 11.5;
+    this.chunks.userData['treatAsOpaque'] = true;
+    this.chunks.onBeforeRender = (gl) => {
+      this.chunks.material.uniforms['uHeight']!.value = gl.getRenderTarget()?.height ?? gl.domElement.height;
+    };
+    scene.add(this.chunks);
   }
 
   setLight(r: number, g: number, b: number): void {
     this.mesh.material.uniforms['uLight']!.value.setRGB(r, g, b);
   }
 
-  sync(snow: SnowSpray): void {
+  /** view = 카메라가 따라가는 차의 속도(눈덩이의 자국은 카메라에서 본 만큼만). */
+  sync(snow: SnowSpray, view: { vx: number; vz: number }): void {
     // 입자가 적은 품질은 덩어리를 고르게 펴고 날아가는 쪽으로 더 늘인다(솜뭉치·쌀알로 보이지 않게)
     const sparse = 1 - snow.density;
     this.mesh.material.uniforms['uSoft']!.value = Math.min(0.85, sparse * 1.6);
     const { pool } = snow, p = this.pos.array as Float32Array, l = this.look.array as Float32Array, d = this.drag.array as Float32Array;
-    let n = 0;
-    const { powder, plume, grain } = SNOW_LOOK;
+    const cp = this.chunkPos.array as Float32Array, ct = this.chunkTail.array as Float32Array;
+    let n = 0, m = 0;
+    const { powder, grain } = SNOW_LOOK;
     if (snow.alive > 0) for (let i = 0; i < pool.capacity; i++) {
       if (pool.life[i]! <= 0) continue;
-      const j = n++, k = j * 4, t = pool.age[i]! / pool.life[i]!, look = pool.color[i * 4 + 2]!;
+      const t = pool.age[i]! / pool.life[i]!, look = pool.color[i * 4 + 2]!;
+      if (look === grain) {
+        const k = m++ * 4, open = Math.min(SHUTTER, pool.age[i]!);
+        cp[k] = pool.px[i]!;
+        cp[k + 1] = pool.py[i]!;
+        cp[k + 2] = pool.pz[i]!;
+        cp[k + 3] = pool.size0[i]! * Math.min(1, (1 - t) * 4); // 옅어지는 대신 작아지며 사라진다
+        ct[k] = (pool.vx[i]! - view.vx) * open;
+        ct[k + 1] = pool.vy[i]! * open;
+        ct[k + 2] = (pool.vz[i]! - view.vz) * open;
+        ct[k + 3] = pool.color[i * 4]!;
+        continue;
+      }
+      const j = n++, k = j * 4;
       p[k] = pool.px[i]!;
       p[k + 1] = pool.py[i]!;
       p[k + 2] = pool.pz[i]!;
@@ -202,25 +306,28 @@ export class SnowRenderer {
       l[k] = pool.color[i * 4]!;
       l[k + 1] = pool.color[i * 4 + 1]!;
       l[k + 2] = look;
-      l[k + 3] = pool.color[i * 4 + 3]! * (look === grain ? Math.min(1, (1 - t) * 3) : smoothstep(0, 0.22, t) * (1 - t) * (look === powder ? 1.35 * (1 - t) : 1));
-      const open = look === powder ? 1 / 18 : look === plume ? 1 / 90 + sparse / 30 : 1 / 500 + sparse / 160;
+      l[k + 3] = pool.color[i * 4 + 3]! * smoothstep(0, 0.22, t) * (1 - t) * (look === powder ? 1.35 * (1 - t) : 1);
+      const open = look === powder ? 1 / 18 : 1 / 40 + sparse / 60;
       d[j * 3] = pool.vx[i]! * open;
       d[j * 3 + 1] = pool.vy[i]! * open;
       d[j * 3 + 2] = pool.vz[i]! * open;
     }
     this.mesh.geometry.instanceCount = n;
-    if (n === 0) return;
-    for (const a of [this.pos, this.look, this.drag]) {
+    this.chunks.geometry.instanceCount = m;
+    for (const [a, used] of [[this.pos, n], [this.look, n], [this.drag, n], [this.chunkPos, m], [this.chunkTail, m]] as const) {
+      if (used === 0) continue;
       a.clearUpdateRanges();
-      a.addUpdateRange(0, n * a.itemSize);
+      a.addUpdateRange(0, used * a.itemSize);
       a.needsUpdate = true;
     }
   }
 
   dispose(): void {
-    this.mesh.removeFromParent();
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
+    for (const m of [this.mesh, this.chunks]) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      m.material.dispose();
+    }
     this.puff.dispose();
   }
 }

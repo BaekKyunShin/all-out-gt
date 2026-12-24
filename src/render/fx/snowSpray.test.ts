@@ -24,7 +24,7 @@ interface Drive {
   z: number;
 }
 /** 차 한 대(또는 여러 대)를 seconds초 달리며 네 바퀴에서 뿌린다. */
-function drive(c: SnowCar, seconds: number, { fps = 60, capacity = 650, others = 0 } = {}): Drive {
+function drive(c: SnowCar, seconds: number, { fps = 60, capacity = 900, others = 0 } = {}): Drive {
   const snow = new SnowSpray(capacity, seeded(7));
   const rivals = Array.from({ length: others }, () => ({ ...c }));
   const dt = 1 / fps;
@@ -93,7 +93,7 @@ describe('SnowSpray', () => {
   it('드리프트하면 훨씬 많고 크게, 코너 바깥으로 퍼진다', () => {
     const straight = drive(car(33), 1).snow, left = drive(car(33, 28), 1).snow, right = drive(car(33, -28), 1).snow;
     const area = (s: SnowSpray): number => each(s).reduce((a, i) => a + s.pool.size1[i]! ** 2 * s.pool.color[i * 4 + 3]!, 0);
-    expect(area(left)).toBeGreaterThan(area(straight) * 6);
+    expect(area(left)).toBeGreaterThan(area(straight) * 4);
     expect(mean(each(left).map((i) => left.pool.px[i]!))).toBeLessThan(-1);
     expect(mean(each(right).map((i) => right.pool.px[i]!))).toBeGreaterThan(1);
   });
@@ -104,7 +104,7 @@ describe('SnowSpray', () => {
   });
 
   it('여덟 대가 모두 미끄러져도 양과 크기가 상한을 넘지 않는다', () => {
-    for (const capacity of [150, 650]) {
+    for (const capacity of [432, 900]) {
       const { snow } = drive(car(33, 28), 3, { capacity, others: 7 });
       expect(each(snow).length).toBeLessThanOrEqual(capacity);
       for (const i of each(snow)) expect(snow.pool.size1[i]!).toBeLessThanOrEqual(SNOW_BIGGEST);
@@ -119,13 +119,13 @@ describe('SnowSpray', () => {
 
   it('여덟 대가 곧게 달리는 동안은 상대 차의 눈가루가 상한에 걸려 끊기지 않는다', () => {
     const { snow } = drive(car(50), 3, { others: 7 });
-    expect(each(snow).length).toBeLessThan(650 * 0.55);
+    expect(each(snow).length).toBeLessThan(900 * 0.55);
     for (let j = 0; j < 7; j++) expect(each(snow).filter((i) => Math.abs(snow.pool.px[i]! - 100 - j * 10) < 4).length).toBeGreaterThan(12);
   });
 
   it('멀리 있는 차는 덜 뿌린다', () => {
     const at = (gap: number): number => {
-      const snow = new SnowSpray(650, seeded(5)), c = car(50);
+      const snow = new SnowSpray(900, seeded(5)), c = car(50);
       for (let k = 0; k < 60; k++) for (let i = 0; i < 4; i++) snow.wheel(c, i, { x: 0, y: 0, z: 0 }, c, 1 / 60, gap);
       return each(snow).length;
     };
@@ -134,7 +134,7 @@ describe('SnowSpray', () => {
   });
 
   it('상한이 작은 품질에서는 덜 뿌린다', () => {
-    const low = each(drive(car(33, 28), 2, { capacity: 150 }).snow).length, high = each(drive(car(33, 28), 2).snow).length;
+    const low = each(drive(car(33, 28), 2, { capacity: 432 }).snow).length, high = each(drive(car(33, 28), 2).snow).length;
     expect(low).toBeLessThan(high * 0.6);
     expect(low).toBeGreaterThan(20);
   });
@@ -146,7 +146,7 @@ describe('SnowSpray', () => {
   });
 
   it('한 프레임에 뿌린 것이 바퀴가 지나온 길에 흩어진다(덩어리로 끊겨 보이지 않게)', () => {
-    const snow = new SnowSpray(650, seeded(3));
+    const snow = new SnowSpray(900, seeded(3));
     const c = car(50);
     for (let k = 0; k < 12; k++) snow.wheel(c, 2, { x: 0, y: 0, z: 0 }, c, 1 / 30);
     snow.update(1 / 30);
@@ -156,7 +156,7 @@ describe('SnowSpray', () => {
   });
 
   it('눈은 타이어 뒤에서 나온다(차체·바퀴를 뿌옇게 덮지 않게)', () => {
-    const snow = new SnowSpray(650, seeded(9)), c = car(33, 28);
+    const snow = new SnowSpray(900, seeded(9)), c = car(33, 28);
     for (let k = 0; k < 20; k++) snow.wheel(c, 2, { x: 0, y: 0, z: 0 }, c, 1 / 60);
     snow.update(1 / 60);
     const p = snow.pool, puffs = each(snow).filter((i) => p.color[i * 4 + 2] !== SNOW_LOOK.grain);
@@ -166,7 +166,7 @@ describe('SnowSpray', () => {
   });
 
   it('상대 차의 눈가루는 이어진 줄기다(꼬리 끝에 덩어리가 따로 떨어지지 않게)', () => {
-    const snow = new SnowSpray(650, seeded(4)), dt = 1 / 60;
+    const snow = new SnowSpray(900, seeded(4)), dt = 1 / 60;
     const cars = Array.from({ length: 7 }, () => car(48));
     let worst = 0;
     for (let f = 0; f < 240; f++) {
@@ -179,11 +179,33 @@ describe('SnowSpray', () => {
       for (let i = 1; i < line.length; i++) worst = Math.max(worst, line[i]! - line[i - 1]!);
     }
     expect(worst).toBeGreaterThan(0);
-    expect(worst).toBeLessThan(2); // 눈가루 하나는 날아가는 쪽으로 3m쯤 늘여 그린다(snowRenderer) — 이 안이면 겹친다
+    expect(worst).toBeLessThan(0.9); // 눈가루 하나의 지름 안쪽 — 넘으면 짙은 곳과 빈 곳이 번갈아 와 뻐끔뻐끔 뿜는 것처럼 보인다
+  });
+
+  it('드리프트 눈은 연기가 아니라 눈덩이로 읽힌다: 크고 작은 덩이가 구름보다 훨씬 많고 부채꼴로 튄다', () => {
+    const { snow } = drive(car(33, 28), 1.5), p = snow.pool, look = (i: number): number => p.color[i * 4 + 2]!;
+    const chunks = each(snow).filter((i) => look(i) === SNOW_LOOK.grain), clouds = each(snow).filter((i) => look(i) === SNOW_LOOK.plume);
+    expect(chunks.length).toBeGreaterThan(clouds.length * 2);
+    expect(chunks.filter((i) => p.size0[i]! > 0.06).length).toBeGreaterThan(15);
+    expect(chunks.filter((i) => p.size0[i]! < 0.045).length).toBeGreaterThan(120);
+    // 차에서 본 날아가는 방향이 넓게 벌어진다
+    const turn = chunks.map((i) => Math.atan2(p.vx[i]!, 33 - p.vz[i]!) / DEG).sort((a, b) => a - b);
+    expect(turn[Math.floor(turn.length * 0.9)]! - turn[Math.floor(turn.length * 0.1)]!).toBeGreaterThan(35);
+  });
+
+  it('눈구름은 1초 안에 가라앉고, 눈덩이는 땅에 닿으면 사라진다', () => {
+    const { snow } = drive(car(33, 28), 1), p = snow.pool;
+    for (let k = 0; k < 40; k++) {
+      snow.update(1 / 60);
+      for (const i of each(snow)) if (p.color[i * 4 + 2] === SNOW_LOOK.grain) expect(p.py[i]!).toBeGreaterThan(p.color[i * 4 + 1]! - 0.01);
+      expect(snow.alive).toBe(each(snow).length);
+    }
+    for (let k = 0; k < 14; k++) snow.update(1 / 60); // 모두 0.9초
+    expect(snow.alive).toBe(0);
   });
 
   it('내가 드리프트해도 상대 차의 눈이 남는다(모든 품질)', () => {
-    for (const capacity of [312, 477, 650]) {
+    for (const capacity of [432, 660, 900]) {
       const theirs = (withMe: boolean): number => {
         const snow = new SnowSpray(capacity, seeded(6)), me = car(33, 28), rival = car(33, 28);
         for (let f = 0; f < 180; f++) {
@@ -203,7 +225,7 @@ describe('SnowSpray', () => {
 
   it('오르막·내리막에서도 노면을 따라간다(묻히거나 떠오르지 않는다)', () => {
     for (const slope of [0.08, -0.08]) for (const [speed, slip, top] of [[45, 0, 0.8], [33, 28, 1.7]] as const) {
-      const ny = 1 / Math.hypot(1, slope), snow = new SnowSpray(650, seeded(8)), c = car(speed, slip, { q: { nx: 0, ny, nz: -slope * ny } });
+      const ny = 1 / Math.hypot(1, slope), snow = new SnowSpray(900, seeded(8)), c = car(speed, slip, { q: { nx: 0, ny, nz: -slope * ny } });
       let z = 0;
       for (let f = 0; f < 90; f++) {
         z += speed / 60;
