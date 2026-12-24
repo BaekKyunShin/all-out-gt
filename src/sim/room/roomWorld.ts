@@ -3,7 +3,7 @@ import type { AiDriver } from '../ai/driver';
 import { purePursuitSteer } from '../ai/purePursuit';
 import { SLIP_DRAG, SLIP_NITRO, stepAi, type AiCar } from '../ai/stepAi';
 import { createContact, resolveCarPair, resolveWalls, type Contact } from '../collision/collision';
-import { DMath } from '../math/detMath';
+import { gapBetween } from '../collision/outline';
 import { RaceProgress } from '../race/progress';
 import { slipstreamFactor } from '../race/slipstream';
 import { SIM_HZ, SIM_STEP } from '../step';
@@ -236,17 +236,5 @@ function hash(values: readonly number[]): number {
   return h >>> 0;
 }
 
-const SA = { sin: 0, cos: 0 }, SB = { sin: 0, cos: 0 };
-
-/** 두 차 사이의 틈(m, 겹쳐 있으면 0 아래). 상자끼리의 분리축 넷 가운데 가장 넓은 것. */
-export function gapOf(a: Vehicle, b: Vehicle): number {
-  DMath.sincos(a.yaw, SA);
-  DMath.sincos(b.yaw, SB);
-  const dx = b.x - a.x, dz = b.z - a.z;
-  let gap = -Infinity;
-  for (const { sin, cos } of [SA, SB]) for (const [x, z] of [[sin, cos], [cos, -sin]] as const) gap = Math.max(gap, Math.abs(dx * x + dz * z) - reach(a, SA, x, z) - reach(b, SB, x, z));
-  return gap;
-}
-
-const reach = ({ params: { halfLength, halfWidth } }: Vehicle, { sin, cos }: typeof SA, x: number, z: number): number =>
-  Math.abs(halfLength * (sin * x + cos * z)) + Math.abs(halfWidth * (cos * x - sin * z));
+/** 두 차 사이의 틈(m, 겹쳐 있으면 0 아래): 부딪히는 모양 그대로 잰다. */
+export const gapOf = (a: Vehicle, b: Vehicle): number => gapBetween(a, b).gap;

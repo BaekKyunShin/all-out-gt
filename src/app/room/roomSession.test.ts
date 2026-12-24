@@ -1023,7 +1023,9 @@ describe('RoomSession — 친구들', () => {
     expect(session.order.order).toEqual(order);
     pc.back();
     run(0.2);
-    expect(session.order.order.at(-1)).toBe(order[0]);
+    const far = (i: number): number => session.world.progress[i]!.distance;
+    expect(session.order.order).toEqual([0, 1, 2].sort((a, b) => far(b) - far(a)));
+    expect(session.order.order.indexOf(order[0]!)).toBeGreaterThan(0);
     expect(passed).toEqual([]); // 한참 전에 앞지른 것은 알리지 않는다
   });
 
