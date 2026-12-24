@@ -17,6 +17,7 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   // 배포하는 날로 날짜를 고친다. 메뉴 이름은 휴대폰에서 두 줄로 갈라지지 않게 줄을 바꾸지 않는 빈칸으로 잇는다
+  { date: '2026-12-24', tag: '업데이트', title: '눈길 드리프트에 눈보라 효과 추가', source: 'f5ab1b6' },
   { date: '2026-12-24', tag: '업데이트', title: '드리프트 기능 개선', source: '5756a03' },
   { date: '2026-12-23', tag: '업데이트', title: '친구를 초대해 실시간으로 함께 달리는 ‘친구와\u00a0레이스’ 오픈', source: '58f7640' },
   { date: '2026-12-22', tag: '업데이트', title: '랭킹에 오른 다른 유저의 기록에 도전하기 기능 추가', source: '2c7fa40' },
