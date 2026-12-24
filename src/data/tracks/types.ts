@@ -1,5 +1,5 @@
 import type { TrackLayout } from '../../sim/track/track';
-import type { TrackLook } from '../conditions';
+import type { TrackLook, Weather } from '../conditions';
 
 export type TrackTheme = 'proving' | 'city' | 'coastal' | 'alpine' | 'neon' | 'oval' | 'gp' | 'canyon' | 'sakura';
 
@@ -44,6 +44,8 @@ export interface IntroAerial {
   lookFrom: [number, number, number];
   lookTo: [number, number, number];
   fov: [number, number];
+  /** 멀리서 아무것도 보이지 않는 날씨: 이 컷을 빼고 드론 샷부터. */
+  blind?: readonly Weather[];
 }
 
 export interface TrackDef {

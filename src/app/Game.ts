@@ -16,13 +16,13 @@ import type { MenuScreen } from '../ui/menu/Menu';
 import type { RaceInfo, RaceKind } from '../ui/menu/types';
 import { resolveConditions, type Conditions, type TimeOfDay, type Weather } from '../data/conditions';
 import { trackById, TRACKS } from '../data/tracks';
-import { citySceneryOf, type TrackDef } from '../data/tracks/types';
+import { citySceneryOf, type IntroAerial, type TrackDef } from '../data/tracks/types';
 import { KeyboardInput } from '../input/keyboard';
 import { DEFAULT_STEERING } from '../input/steeringFilter';
 import type { RaceView, RoomView } from '../online/room/protocol';
 import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
-import { finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
+import { aerialIn, finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
 import { keepInside } from '../render/camera/wallClear';
 import { buildCar, type CarModel } from '../render/car/buildCar';
 import { fetchGhostModel, GhostCar, ghostShaders, loadGhostModel } from '../render/car/ghostCar';
@@ -674,6 +674,11 @@ export class Game {
     if (import.meta.env.DEV) Object.assign(window, { __apexProbe: this.probe, __apexRivals: this.rivals });
   }
 
+  /** 출발 전 영상 맨 앞의 항공 컷. 영상이 도는 동안 날씨는 바뀌지 않는다. */
+  private get introAerial(): IntroAerial | undefined {
+    return aerialIn(this.def.introAerial, this.weather);
+  }
+
   /** 장면이 다 서기를 기다리기 시작한다(이미 섰으면 기다리지 않는다). */
   private watchScene(): void {
     const built = this.trackScene;
@@ -1241,7 +1246,7 @@ export class Game {
    */
   private beginShow(withIntro: boolean, dip?: number): void {
     // 트랙에 항공 첫 컷(해안 코스의 바다)이 있으면 시네마틱이 그만큼 길다.
-    const phase = this.show.begin(withIntro, introDuration(this.def.introAerial), dip);
+    const phase = this.show.begin(withIntro, introDuration(this.introAerial), dip);
     this.introStamp = performance.now();
     this.cooldown = false;
     this.finishFlash = 0;
@@ -1447,7 +1452,7 @@ export class Game {
     let p: CamPose;
     if (mode === 'intro') {
       // 끝 자세 = 방금 적용한 평소 카메라(끝나는 순간 튀지 않는다).
-      p = introPose(this.show.t, this.startLine, car, this.cameraPose(this.chasePose), this.camPose, this.def.introAerial);
+      p = introPose(this.show.t, this.startLine, car, this.cameraPose(this.chasePose), this.camPose, this.introAerial);
     } else {
       p = finishPose(this.show.finishT, car, this.camPose);
       keepInside(p.position, this.track, this.vehicle.q.index); // 친구 방에서 시간이 다 되면 길이 좁은 데서도 선다
@@ -2696,7 +2701,7 @@ export class Game {
 
     const root = this.carView.model.root;
     // 항공 첫 컷 동안은 카메라가 보는 곳(차에서 멀다)에 그림자·가로등 불빛·비를 맞춘다.
-    const aerial = this.show.camera === 'intro' && introShot(this.show.t, this.def.introAerial) === 'aerial';
+    const aerial = this.show.camera === 'intro' && introShot(this.show.t, this.introAerial) === 'aerial';
     if (aerial) this.focus.set(this.camPose.look.x, this.camPose.look.y, this.camPose.look.z);
     else this.focus.copy(root.position);
     this.env.update(dt, this.focus, this.camera);
