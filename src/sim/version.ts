@@ -12,4 +12,4 @@
  * → `UPDATE_ENGINE_GOLDEN=1 npx vitest run --project unit src/sim/determinism.engines.test.ts`
  * (`src/data/handling.slow.test.ts`가 깨져도 물리가 바뀐 것이다.)
  */
-export const SIM_VERSION = 2;
+export const SIM_VERSION = 3;
