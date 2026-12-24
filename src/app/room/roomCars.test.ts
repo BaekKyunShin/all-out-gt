@@ -19,7 +19,7 @@ const def = TRACKS.find((t) => t.id === 'coast')!, track = buildTrack(def.layout
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
   ({ id, nick: `p${id}`, slot: id, carId: `car-${id}`, paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1', ...more });
 const room = (seats: SeatView[], more: Partial<RoomView> = {}): RoomView => ({
-  code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null },
+  code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null, bump: true },
   seats, grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
 const CARS_OF = ['mclaren-720s', 'audi-r8-v10', 'bmw-m4-csl', 'mazda-rx7', 'porsche-911-gt3-rs', 'nissan-gtr-nismo', 'ford-mustang-gt500', 'ferrari-812-competizione'];
@@ -270,7 +270,7 @@ describe('대기실에 선 친구들의 차', () => {
   it('달리는 중인 사람의 차는 자리에 없다가 돌아오면 굴러와 선다(다시 받지 않는다)', async () => {
     const s = stage(3);
     const runners = [1, 2].map((id) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
-    const race = { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null };
+    const race = { goAt: 0, seed: 1, runners, ai: [], aiClass: 'S', deadlineMs: null };
     s.setRoom(room(people(3), { phase: 'race', race }));
     s.cars.open();
     await serve(s, 1.5);
@@ -461,7 +461,7 @@ describe('대기실에 선 친구들의 차', () => {
 
   it('길이 막힌 차를 어두운 사이에 세울 때도 굴러오던 차를 자리에 세운다', async () => {
     const s = stage(), six = people(6);
-    const racing = (...ids: number[]) => room(six, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners: ids.map((id) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false })), ai: [], aiClass: 'S', deadlineMs: null } });
+    const racing = (...ids: number[]) => room(six, { phase: 'race', race: { goAt: 0, seed: 1, runners: ids.map((id) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false })), ai: [], aiClass: 'S', deadlineMs: null } });
     s.setRoom(racing(2, 4));
     s.cars.open();
     await serve(s, 1.5);
@@ -516,7 +516,7 @@ describe('대기실에 선 친구들의 차', () => {
     expect(off.mock.calls.map(([i]) => i)).toContain(2);
     expect((await frame()).on).toEqual([0, 1]);
     const runners = [{ id: 2, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }];
-    s.setRoom(room([ready[0]!, { ...ready[1]!, ready: false }], { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }));
+    s.setRoom(room([ready[0]!, { ...ready[1]!, ready: false }], { phase: 'race', race: { goAt: 0, seed: 1, runners, ai: [], aiClass: 'S', deadlineMs: null } }));
     await s.run(1);
     expect(await frame()).toEqual({ on: [0], off: [1] });
   });

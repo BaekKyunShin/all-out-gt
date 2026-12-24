@@ -50,6 +50,9 @@ export function formatPoints(points: number): string {
   return String(Math.round(Math.max(0, points))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+/** 이 아래의 드리프트는 알리지 않는다: 차끼리 부딪혀 0.5초쯤 미끄러진 것까지 「DRIFT +1」로 뜬다. 부스트는 그대로 찬다. */
+export const DRIFT_MIN = 50;
+
 const DRIFT_GRADES: readonly [number, string][] = [
   [5000, 'LEGENDARY DRIFT'],
   [2000, 'INSANE DRIFT'],

@@ -6,13 +6,11 @@ import type { RoomSay } from './carryOver';
 import { joinUrl, resumeUrl } from './hello';
 import type { Hello } from './hello';
 import { call, listen, tell } from './listeners';
-import { emptyLog, follow, openLedger } from './ledger';
-import type { AiLog } from './ledger';
-import { openRelay } from './poseCodec';
-import type { PoseSample } from './poseCodec';
 import { CLOSE, isReport, PING, PONG, ROOM_PROTOCOL } from './protocol';
-import type { ClientMsg, RoomConfig, RoomView, ServerMsg } from './protocol';
+import type { ClientMsg, RaceView, RoomConfig, RoomView, ServerMsg } from './protocol';
 import { ServerTime } from './serverTime';
+import type { Batch, Book, News } from './sheet';
+import { encodeBatch, encodeBook, openBook, openNews } from './sheetCodec';
 import { raceEndsBy } from './state';
 import type { CarPick } from './state';
 
@@ -86,9 +84,6 @@ export interface RoomState {
 /** 한 번 일어나는 일. go는 끊겨서 놓쳤으면 다시 이은 뒤에 온다. */
 export type RoomNews = Extract<ServerMsg, { t: 'go' | 'chat' | 'notice' | 'finish' | 'no' }>;
 
-/** 달리는 사람 하나의 자세 묶음(runner = race.runners의 순번). */
-export interface RoomPoses { runner: number; samples: PoseSample[] }
-
 /** 다시 잇기: 1초에서 두 배씩 늘린다(윗값과 횟수는 Pace). 방이 다시 시작하면 모두가 한꺼번에 끊기므로 20%까지 흔들어 겹치지 않게 한다. */
 const RETRY_MS = 1000, RETRY_SHAKE = 0.2;
 
@@ -132,11 +127,11 @@ const PCT_FREE = 5;
 /** 시각을 묻는 횟수와 간격(이어진 직후 · 출발할 때), 달리는 동안의 간격. */
 const ASKS = 5, ASK_MS = 1000, ASK_RACE_MS = 30_000;
 /**
- * 쌓인 바이트가 이보다 많으면 자세를 버린다: 가장 큰 묶음 둘 · 보통 묶음 넷(반 초에서 1초치)이 못 나가고 있다는 뜻이다.
- * 늦은 자세는 쓸모없고, 줄을 서면 뒤따르는 결승 보고까지 늦어진다. 다만 망이 멎은 것을 다 알지는 못한다: 운영체제 버퍼가 받아 주는 동안
- * bufferedAmount는 0에 머물고(크로미움에서 확인) 밀린 자세는 한꺼번에 닿는다 → 그 몫은 방이 넉넉히 받는다.
+ * 쌓인 바이트가 이보다 많으면 조작 묶음을 보내지 않는다: 보통 묶음(20~60바이트) 열 개쯤이 못 나가고 있다는 뜻이다. 다음 묶음이 못 보낸 것까지
+ * 다시 싣고, 줄을 서면 뒤따르는 결승 보고까지 늦어진다. 다만 망이 멎은 것을 다 알지는 못한다: 운영체제 버퍼가 받아 주는 동안
+ * bufferedAmount는 0에 머물고(크로미움에서 확인) 밀린 묶음은 한꺼번에 닿는다 → 그 몫은 방이 넉넉히 받는다.
  */
-const POSE_BACKLOG = 512;
+const BACKLOG = 512;
 /** WebSocket.OPEN. */
 const OPEN = 1;
 
@@ -147,16 +142,18 @@ const WHY_OF_API: Partial<Record<ApiFailure, RoomEnd>> = { auth: 'login', accoun
 export class RoomClient {
   /** 서버 시각(화면과 주행이 now()로 읽는다). */
   readonly time: ServerTime;
-  /** 서버에서 무엇이든(핑의 답 · 자세까지) 마지막으로 들은 때(내 시계). 주행이 친구가 조용한 것과 내가 끊긴 것을 가린다. 밖에서는 읽기만 한다. */
+  /** 서버에서 무엇이든(핑의 답 · 조작까지) 마지막으로 들은 때(내 시계). 주행이 친구가 조용한 것과 내가 끊긴 것을 가린다. 밖에서는 읽기만 한다. */
   heardAt = 0;
-  /** 이 판의 AI 장부. 밖에서는 읽기만 한다. */
-  aiLog: AiLog = emptyLog();
   private readonly deps: RoomClientDeps;
   private readonly carry: CarryOver;
   private current: RoomState = { link: { at: 'entering' }, you: null, room: null };
   private readonly watchers = new Set<(state: RoomState) => void>();
   private readonly hearers = new Set<(news: RoomNews) => void>();
-  private readonly poseHearers = new Set<(poses: RoomPoses) => void>();
+  /** 이 판의 조작 장부를 듣는 쪽(하나). 아직 없으면 mail에 모아 둔다: 장면을 짓는 동안에도 소식은 온다. */
+  private reader: ((sheets: News | Book) => void) | null = null;
+  private mail: (News | Book)[] | null = null;
+  /** reader와 mail이 듣는 판(goAt). */
+  private sheetsOf: number | null = null;
 
   private want: RoomRequest;
   /** 이 창의 번호(Hello.win). */
@@ -213,8 +210,15 @@ export class RoomClient {
     return listen(this.hearers, fn);
   }
 
-  onPoses(fn: (poses: RoomPoses) => void): () => void {
-    return listen(this.poseHearers, fn);
+  /** 이 판의 조작 장부: 이어진 조각마다, 다시 이으면 장부를 통째로. 그동안 모인 것을 먼저 준다. 다음 판이 시작되면 저절로 끊긴다. */
+  onSheets(fn: (sheets: News | Book) => void): () => void {
+    this.reader = fn;
+    const { mail } = this;
+    this.mail = null;
+    mail?.forEach((m) => call(fn, m));
+    return () => {
+      if (this.reader === fn) this.reader = null;
+    };
   }
 
   // ── 보내기 ──
@@ -240,16 +244,18 @@ export class RoomClient {
     return kept;
   }
 
-  /**
-   * 자세 묶음을 보낸다. 끊겼거나 밀렸거나 내가 달리는 판이 아니면 버리고 false. 결승한 뒤에는 보내고, 포기한 뒤에는 보내지 않는다:
-   * 방은 달리지 않는 사람의 자세를 조용히 버리면서 도배로 세어, 이어 보내면 몇 초 만에 닫는다.
-   */
-  sendPoses(bytes: Uint8Array<ArrayBuffer>): boolean {
+  /** 조작 묶음을 보낸다. 끊겼거나 밀렸거나 내가 달리는 판이 아니면 false(다음 묶음이 다시 싣는다). */
+  sendKeys(batch: Batch): boolean {
     const { socket } = this;
     if (this.current.link.at !== 'on' || !this.racing) return false;
-    if (socket?.readyState !== OPEN || socket.bufferedAmount > POSE_BACKLOG) return false;
-    socket.send(bytes);
+    if (socket?.readyState !== OPEN || socket.bufferedAmount > BACKLOG) return false;
+    socket.send(encodeBatch(batch));
     return true;
+  }
+
+  /** 방이 다시 시작해 장부를 잃었다: 내가 아는 것을 준다. */
+  sendBook(book: Book): void {
+    if (this.current.link.at === 'on' && this.socket?.readyState === OPEN) this.socket.send(encodeBook(book));
   }
 
   /**
@@ -278,7 +284,7 @@ export class RoomClient {
     this.post({ t: 'leave' });
     this.watchers.clear();
     this.hearers.clear();
-    this.poseHearers.clear();
+    this.reader = this.mail = null;
     this.end('left');
   }
 
@@ -418,7 +424,7 @@ export class RoomClient {
       case 'room': return this.see(msg.room);
       case 'go':
         this.carry.started(msg.race.goAt);
-        this.aiLog = emptyLog(this.aiLog.turn + 1);
+        this.newSheets(msg.race);
         this.ask(ASKS); // GO까지 7초 동안 새로 잰다
         break;
       case 'no':
@@ -435,6 +441,7 @@ export class RoomClient {
     if (!held) this.time.take(this.openedAt, now); // 여는 데 걸린 시간까지 왕복으로 친 거친 표본. 이미 더 잘 알면 쓰이지 않는다(깬 뒤에는 쓰이므로 주지 않는다)
     this.time.goAt = room.race?.goAt ?? null;
     const { report, missedGo } = this.carry.welcome(this.current.room, room, you);
+    if (missedGo && room.race) this.newSheets(room.race, you);
     if (report) this.post(report);
     this.flush();
     this.stopStep?.();
@@ -450,14 +457,24 @@ export class RoomClient {
     const { room: before, you } = this.current;
     if (before && you !== null) this.carry.follow(before, room, you);
     this.time.goAt = room.race?.goAt ?? null;
+    // 방은 이것을 출발 소식(go)보다 먼저 보낸다: 듣는 쪽이 여기서 바로 판을 세운다
+    if (room.phase === 'race' && room.race && room.race.goAt !== before?.race?.goAt) this.newSheets(room.race);
     this.update({ room });
   }
 
   private relay(bytes: Uint8Array): void {
-    const ledger = openLedger(bytes);
-    if (ledger) return void (this.aiLog = follow(this.aiLog, ledger));
-    const poses = openRelay(bytes);
-    if (poses && poses.runner < (this.current.room?.race?.runners.length ?? 0)) tell(this.poseHearers, poses);
+    const sheets = openNews(bytes) ?? openBook(bytes);
+    if (!sheets) return;
+    if (this.reader) call(this.reader, sheets);
+    else this.mail?.push(sheets);
+  }
+
+  /** 새 판: 앞 판을 듣던 쪽을 끊고 새로 모은다(한 판에 한 번). 내가 달리지 않는 판의 것은 모으지 않는다. */
+  private newSheets({ goAt, runners }: RaceView, you = this.current.you): void {
+    if (goAt === this.sheetsOf) return;
+    this.sheetsOf = goAt;
+    this.reader = null;
+    this.mail = runners.some((r) => r.id === you) ? [] : null;
   }
 
   private update(change: Partial<RoomState>): void {

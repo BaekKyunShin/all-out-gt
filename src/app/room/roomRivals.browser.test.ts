@@ -1,12 +1,17 @@
-import { HalfFloatType, PerspectiveCamera, Scene, WebGLRenderTarget, WebGLRenderer, type Object3D } from 'three';
+import { AmbientLight, HalfFloatType, PerspectiveCamera, Scene, WebGLRenderTarget, WebGLRenderer, type Object3D } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CARS } from '../../data/cars';
 import { resolveConditions } from '../../data/conditions';
 import { trackById } from '../../data/tracks';
 import { fetchGhostModel } from '../../render/car/ghostCar';
+import { createAiCar, loadCarTemplate } from '../../render/car/modelCar';
+import { modelFitFor } from '../../render/car/carModels';
+import { CarView } from '../../render/car/carView';
+import { calibrate } from '../../sim/vehicle/calibrate';
+import { Vehicle } from '../../sim/vehicle/vehicle';
 import { createGhostPose, type GhostPose } from '../../sim/race/motionLerp';
 import { buildTrack } from '../../sim/track/track';
-import { RoomRivals, type RivalRunner } from './roomRivals';
+import { aiCarId, RoomRivals, type RivalRunner } from './roomRivals';
 
 /** 가장 무거운 판: 서로 다른 차 일곱 대가 모두 앞에 있다. 하나는 못 받아 직접 만든 차체로 달린다. */
 
@@ -28,13 +33,16 @@ camera.position.set(me.x - Math.sin(yaw) * 6, track.py[at]! + 2.2, me.z - Math.c
 camera.lookAt(me.x + Math.sin(yaw) * 20, track.py[at]! + 1, me.z + Math.cos(yaw) * 20);
 camera.updateMatrixWorld();
 
+/** 그리는 때(틱). frame이 민다. */
+let tick = 0;
+
 /** 두 줄로 7~40m 앞. 다가왔다 멀어지고, 하나씩 소식이 끊겼다 돌아온다. */
 const runners: RivalRunner[] = CARS.slice(0, 8).map(({ id }, i) => ({
   id: i,
   carId: id,
   paint: i % 2 ? 0x2366c4 : null,
-  log: {
-    poseAt: (tick: number, out: GhostPose) => {
+  look: {
+    poseAt: (_alpha: number, out: GhostPose) => {
       const along = 2 + i * 5 + 4 * Math.sin(tick / 40 + i), side = i % 2 ? 3 : -3;
       return Object.assign(out, createGhostPose(), {
         x: me.x + Math.sin(yaw) * along + Math.cos(yaw) * side,
@@ -45,7 +53,11 @@ const runners: RivalRunner[] = CARS.slice(0, 8).map(({ id }, i) => ({
         brake: tick % 100 > 50,
       });
     },
-    fadeAt: (tick: number) => Math.min(1, Math.abs(((tick + i * 40) % 300) - 150) / 40),
+    fade: () => Math.min(1, Math.abs(((tick + i * 40) % 300) - 150) / 40),
+    passing: () => true,
+    moved: () => false,
+    vehicle: undefined as never,
+    prev: undefined as never,
   },
 }));
 
@@ -58,8 +70,10 @@ const rivals = new RoomRivals(scene, {
   },
 });
 
-const frame = (tick: number): number => {
-  rivals.update(tick, me, camera.position, 1 / 60);
+const frame = (at: number): number => {
+  tick = at;
+  rivals.place(1, 0);
+  rivals.update(1, me, camera.position, 1 / 60);
   r.info.reset();
   r.setRenderTarget(target);
   r.render(scene, camera);
@@ -70,11 +84,12 @@ beforeAll(async () => {
   rivals.apply(resolveConditions('day', 'clear'));
   await rivals.prepare(runners.slice(1, 7));
   void rivals.prepare(runners.slice(1));
-  rivals.start(runners, 0, track);
+  rivals.start(runners, 0);
   // 직접 만든 차체까지 다 보일 때까지
   await vi.waitFor(() => {
+    rivals.place(0, 0);
     rivals.update(0, me, camera.position, 0);
-    expect(rivals.cars.map((c) => c.body.root?.visible)).toEqual(Array(7).fill(true));
+    expect(rivals.cars.map((c) => c.ghost.root?.visible)).toEqual(Array(7).fill(true));
   });
 }, 120_000);
 
@@ -112,10 +127,97 @@ describe('친구 차 일곱 대', () => {
     const before = r.info.programs!.length;
     rivals.stop();
     expect(frame(0)).toBe(0);
-    rivals.start(runners, 0, track);
+    rivals.start(runners, 0);
     frame(0);
-    expect(rivals.cars.slice(0, 6).map((c) => c.body.root?.visible)).toEqual(Array(6).fill(true));
+    expect(rivals.cars.slice(0, 6).map((c) => c.ghost.root?.visible)).toEqual(Array(6).fill(true));
     expect(r.info.programs!.length).toBeLessThanOrEqual(before);
+  });
+});
+
+describe('부딪히는 방: 친구 넷과 AI 셋', () => {
+  const world = new Scene();
+  world.add(new AmbientLight(0xffffff, 1));
+  const lit = async (root: Object3D): Promise<void> => {
+    r.setRenderTarget(target);
+    await r.compileAsync(root, camera, world);
+  };
+  const shown = (): number => {
+    r.info.reset();
+    r.setRenderTarget(target);
+    r.render(world, camera);
+    return r.info.render.calls;
+  };
+  /** 서로 지나가는 차(차례). */
+  const passing = new Set<number>();
+  const cast = CARS.slice(0, 8).map(({ id }, i) => {
+    const vehicle = new Vehicle(calibrate(CARS[i]!)), along = 4 + i * 5, side = i % 2 ? 3 : -3;
+    vehicle.placeAt(track, at * track.spacing + along, side);
+    const { x, y, z } = vehicle;
+    return {
+      id: i < 5 ? i : aiCarId(i - 5), carId: id, paint: i % 2 ? 0x2366c4 : null,
+      look: {
+        vehicle, prev: { x, y, z, yaw: vehicle.yaw }, fade: () => 1, moved: () => false, passing: () => passing.has(i),
+        poseAt: (_alpha: number, out: GhostPose) => Object.assign(out, createGhostPose(), { x, y, z, yaw: vehicle.yaw }),
+      },
+    };
+  });
+  const own = new RoomRivals(world, { compile: lit, warm: ({ root }) => lit(root) });
+  let ai: (typeof cast[number] & { view: CarView })[];
+  const step = (dt = 1 / 60): number => {
+    own.place(1, 0);
+    own.update(1, me, camera.position, dt);
+    for (const { view, look } of ai) view.update(look.vehicle, look.prev, 1);
+    for (const { view } of [...own.solids, ...ai]) (view.model as ReturnType<typeof createAiCar>).setNear(false);
+    return shown();
+  };
+
+  beforeAll(async () => {
+    own.apply(resolveConditions('day', 'clear'));
+    await own.prepare(cast.slice(1, 5), { bump: true, ai: cast.slice(5) });
+    // 대기실에서 미리 그리기를 마친다
+    for (let i = 0; own.rehearsing && i < 600; i++) shown();
+    expect(own.rehearsing).toBe(false);
+    ai = await Promise.all(cast.slice(5).map(async (c) => {
+      const spec = CARS.find((s) => s.id === c.carId)!, model = createAiCar(await loadCarTemplate(spec, modelFitFor(spec, false)!), spec, c.paint);
+      world.add(model.root);
+      return { ...c, view: new CarView(model) };
+    }));
+    own.start(cast.slice(0, 5), 0, { bump: true, ai });
+  }, 120_000);
+  afterAll(() => own.dispose());
+
+  it('단단한 동안의 그리기 횟수는 같은 차 일곱의 AI 레이스와 같다', async () => {
+    for (let i = 0; i < 12; i++) step();
+    const calls = step();
+    expect(own.solids).toHaveLength(4);
+    const { solids } = own, mine = solids.map((s) => s.view.model.root);
+    for (const root of mine) root.removeFromParent();
+    const alone = await Promise.all(cast.slice(1, 5).map(async (c) => {
+      const spec = CARS.find((s) => s.id === c.carId)!, model = createAiCar(await loadCarTemplate(spec, modelFitFor(spec, false)!), spec, c.paint), view = new CarView(model);
+      model.setNear(false);
+      view.update(c.look.vehicle, c.look.prev, 1);
+      world.add(model.root);
+      return model;
+    }));
+    expect(shown()).toBe(calls);
+    for (const m of alone) (m.root.removeFromParent(), m.dispose());
+    world.add(...mine);
+  });
+
+  it('모두 한꺼번에 반투명해져도(내가 트랙으로 복귀했다) 새 프로그램을 짓지 않고, 다 바뀐 뒤에는 몸이 하나다', () => {
+    const calm = step(), before = r.info.programs!.length;
+    for (let i = 1; i < 8; i++) passing.add(i);
+    step();
+    step();
+    expect(r.info.programs!.length).toBe(before);
+    for (let i = 0; i < 12; i++) step();
+    expect([...own.solids, ...ai].map((c) => c.view.model.root.visible)).toEqual(Array(7).fill(false));
+    expect(own.cars.map((c) => c.root)).toEqual(own.cars.map((c) => c.ghost.root));
+    passing.clear();
+    for (let i = 0; i < 12; i++) step();
+    expect(step()).toBe(calm);
+    expect(r.info.programs!.length).toBe(before);
+    expect(errors).toEqual([]);
   });
 });
 
@@ -130,10 +232,11 @@ it('인터넷이 끊겨 못 받은 차는 다음에 다시 받는다', async () 
   const pair = [runners[0]!, { ...runners[1]!, carId: CARS[9]!.id }];
   const own = new RoomRivals(scene);
   const race = async (): Promise<boolean> => {
-    own.start(pair, 0, track);
+    own.start(pair, 0);
+    own.place(0, 0);
     own.update(0, me, camera.position, 0);
-    await vi.waitFor(() => expect(own.cars[0]!.body.root).toBeDefined());
-    const handmade = own.cars[0]!.body.root!.name === `car:${CARS[9]!.id}`;
+    await vi.waitFor(() => expect(own.cars[0]!.ghost.root).toBeDefined());
+    const handmade = own.cars[0]!.ghost.root!.name === `car:${CARS[9]!.id}`;
     own.stop();
     return handmade;
   };

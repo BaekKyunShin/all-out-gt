@@ -18,7 +18,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEV_ONLY = ['db/memory.ts', 'devApi.ts', 'devEntry.ts', 'devRoom.ts', 'roomBots.ts'].map((f) => join('server', ...f.split('/')));
 
 /** 방 규칙(src/online/room)이 기대는 그 밖의 파일: 글자 · 바이트 · 셈뿐이다. 여기 없는 것이 끼면 게임 코드가 방 서버에 딸려 간다. */
-const ROOM_HELPERS = ['core/base64.ts', 'core/math.ts', 'online/bannedWords.ts', 'online/json.ts', 'online/nickname.ts', 'sim/math/detMath.ts', 'sim/race/ghostCodec.ts']
+const ROOM_HELPERS = ['core/base64.ts', 'online/bannedWords.ts', 'online/json.ts', 'online/nickname.ts']
   .map((f) => join('src', ...f.split('/')));
 
 /** 소켓 패키지 ws(ws/wrapper.mjs 같은 하위 경로 포함). */

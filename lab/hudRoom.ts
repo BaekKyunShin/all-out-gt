@@ -169,6 +169,18 @@ const SECTIONS: readonly { title: string; scenes: Record<string, Scene> }[] = [
     },
   },
   {
+    title: '부딪히는 레이스(2-b) — 단단한 차는 부딪히고 반투명한 차는 지나간다',
+    scenes: {
+      solid: { what: '평소 — 친구 차가 보통 차로 달린다', plate: 'solid', runners: FOUR },
+      bump: { what: '옆구리를 맞댐', plate: 'bump', runners: [{ who: DAWN, at: 27 }, { who: TURTLE, at: 1.6 }, me(), { who: MINSU, at: -210 }] },
+      mixed: { what: '바로 앞 친구만 반투명(인터넷이 멎었거나 막 복귀했다) — 지나갈 수 있다', plate: 'mixed', runners: [{ who: DAWN, at: 31 }, { who: MINSU, at: 14.5 }, { who: TURTLE, at: 8 }, me()] },
+      'mixed-night': { what: '같은 장면 · 밤비 — 가장 어두운 때에도 갈리는지', plate: 'mixed-night', runners: [{ who: DAWN, at: 31 }, { who: MINSU, at: 14.5 }, { who: TURTLE, at: 8 }, me()] },
+      mine: { what: '내가 막 복귀함 — 3초 동안 나는 모두를 지나가므로 내 화면에서는 모두 반투명', plate: 'mine', runners: [{ who: DAWN, at: 31 }, { who: MINSU, at: 14.5 }, { who: TURTLE, at: 8 }, me()] },
+      'solid-ai': { what: '친구 둘 + AI 셋 — 모두 단단하고, 이름표가 친구를 가른다', plate: 'solid-ai', runners: [{ who: 2, at: 40 }, { who: DAWN, at: 31 }, { who: 1, at: 22 }, { who: TURTLE, at: 13 }, { who: 0, at: 7.5 }, me()] },
+      'solid-night': { what: '밤비', plate: 'solid-night', runners: [{ who: DAWN, at: 27 }, { who: TURTLE, at: 9 }, me(), { who: MINSU, at: -210 }] },
+    },
+  },
+  {
     title: '결승',
     scenes: {
       clock: {

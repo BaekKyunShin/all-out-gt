@@ -7,12 +7,12 @@ import { roomWorld, type Person } from '../../online/room/clientWorld';
 import type { RaceView } from '../../online/room/protocol';
 import { CONFIG, MIN, SEC } from '../../online/room/roomTestKit';
 import { LIFE_MS, RESULTS_MS } from '../../online/room/state';
-import { AiDriver } from '../../sim/ai/driver';
 import { buildRacingLine, RIVAL_LINE } from '../../sim/ai/racingLine';
+import { keyDrive } from '../../sim/room/keyDrive';
 import { SIM_STEP } from '../../sim/step';
 import { buildTrack } from '../../sim/track/track';
 import { calibrate } from '../../sim/vehicle/calibrate';
-import { emptyInput, FULL_ASSISTS } from '../../sim/vehicle/types';
+import { emptyInput } from '../../sim/vehicle/types';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import { Rivals } from '../Rivals';
 import { raceGone } from './raceGone';
@@ -60,10 +60,10 @@ class Game {
   }
 
   private go(race: RaceView): void {
-    const car = new Vehicle(calibrate(CARS[0]!)), driver = new AiDriver(track, line, car, { pace: this.pace, seed: 3, gripScale: 1 });
+    const car = new Vehicle(calibrate(CARS[0]!)), drive = keyDrive(track, 1, { corner: this.pace });
     this.run = new RoomSession(race, {
-      client: this.person.client, track, startS: COAST_CIRCUIT.startS, gripScale: 1, assists: FULL_ASSISTS, car, ai: new Rivals(new Scene(), track, line),
-      drive: (cars, input) => void (this.away || driver.update(SIM_STEP, cars, input)),
+      client: this.person.client, track, startS: COAST_CIRCUIT.startS, gripScale: 1, assists: 0, car, ai: new Rivals(new Scene(), track, line),
+      drive: (car, tick, input) => void (this.away || drive(car, tick, input)),
     });
   }
 
@@ -94,9 +94,9 @@ class Game {
   }
 }
 
-/** 한 바퀴를 둘이 달린다. 방장이 조금 느리다. 시각은 GO부터 센 초. */
+/** 한 바퀴를 둘이 달린다. 방장이 조금 느리다. 시각은 GO부터 센 초. 서로 지나가는 방이다: 끊겨도 내 기록이 그대로인지 견준다. */
 async function race(paces: readonly [number, number] = [0.9, 0.97]) {
-  const w = roomWorld(undefined, { ...CONFIG, laps: 1 });
+  const w = roomWorld(undefined, { ...CONFIG, laps: 1, bump: false });
   const host = new Game(await w.enter(HOST), paces[0]), me = new Game(await w.enter(ME), paces[1]), games = [host, me];
   const pass = async (ms: number): Promise<void> => {
     for (const end = w.now() + ms; w.now() < end - 1e-6;) {

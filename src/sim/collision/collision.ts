@@ -2,6 +2,7 @@ import { clamp } from '../../core/math';
 import { DMath } from '../math/detMath';
 import type { Track } from '../track/track';
 import type { Vehicle } from '../vehicle/vehicle';
+import { gapBetween } from './outline';
 
 /** 충돌 결과. 소리·불꽃·카메라 흔들림 세기에 쓴다. */
 export interface Contact {
@@ -112,22 +113,7 @@ export function resolveWalls(v: Vehicle, track: Track, out: Contact): number {
   return j;
 }
 
-function corners(v: Vehicle, out: Float64Array): void {
-  const p = v.params;
-  const { sin: s, cos: c } = DMath.sincos(v.yaw, SC);
-  let k = 0;
-  for (const sx of [1, -1]) {
-    for (const sy of [1, -1]) {
-      out[k++] = v.x + s * p.halfLength * sx + c * p.halfWidth * sy;
-      out[k++] = v.z + c * p.halfLength * sx - s * p.halfWidth * sy;
-    }
-  }
-}
-
-const ca = new Float64Array(8);
-const cb = new Float64Array(8);
-
-/** 두 차의 2D OBB(분리축) 충돌. 겹치면 질량비로 떼어 놓고 충격량을 주고받는다. */
+/** 두 차의 충돌: 위에서 본 차체 모양(outline)이 겹치면 질량비로 떼어 놓고 충격량을 주고받는다. */
 export function resolveCarPair(a: Vehicle, b: Vehicle, out: Contact): number {
   out.impulse = 0;
   out.slide = 0;
@@ -135,63 +121,15 @@ export function resolveCarPair(a: Vehicle, b: Vehicle, out: Contact): number {
   const pb = b.params;
   const dx = b.x - a.x;
   const dz = b.z - a.z;
-  const reach = DMath.hypot2(pa.halfLength, pa.halfWidth) + DMath.hypot2(pb.halfLength, pb.halfWidth);
+  const reach = pa.outline.reach + pb.outline.reach;
   if (dx * dx + dz * dz > reach * reach || Math.abs(a.y - b.y) > 2.5) return 0;
-
-  const { sin: sa, cos: ka } = DMath.sincos(a.yaw, SC);
-  const { sin: sb, cos: kb } = DMath.sincos(b.yaw, SC);
-  const axes = [sa, ka, ka, -sa, sb, kb, kb, -sb];
-  let best = Infinity;
-  let nx = 0;
-  let nz = 0;
-  let axisOwner = 0;
-  for (let i = 0; i < 4; i++) {
-    const ux = axes[i * 2]!;
-    const uz = axes[i * 2 + 1]!;
-    const projA = Math.abs(pa.halfLength * (sa * ux + ka * uz)) + Math.abs(pa.halfWidth * (ka * ux - sa * uz));
-    const projB = Math.abs(pb.halfLength * (sb * ux + kb * uz)) + Math.abs(pb.halfWidth * (kb * ux - sb * uz));
-    const dist = dx * ux + dz * uz;
-    const overlap = projA + projB - Math.abs(dist);
-    if (overlap <= 0) return 0;
-    if (overlap < best) {
-      best = overlap;
-      const sign = dist >= 0 ? 1 : -1;
-      nx = ux * sign;
-      nz = uz * sign;
-      axisOwner = i < 2 ? 0 : 1;
-    }
-  }
-
-  // 접촉점: 상대 상자 안으로 가장 깊이 들어온 꼭짓점
-  corners(a, ca);
-  corners(b, cb);
-  let px = 0;
-  let pz = 0;
-  if (axisOwner === 0) {
-    let min = Infinity;
-    for (let i = 0; i < 4; i++) {
-      const d = cb[i * 2]! * nx + cb[i * 2 + 1]! * nz;
-      if (d < min) {
-        min = d;
-        px = cb[i * 2]!;
-        pz = cb[i * 2 + 1]!;
-      }
-    }
-  } else {
-    let max = -Infinity;
-    for (let i = 0; i < 4; i++) {
-      const d = ca[i * 2]! * nx + ca[i * 2 + 1]! * nz;
-      if (d > max) {
-        max = d;
-        px = ca[i * 2]!;
-        pz = ca[i * 2 + 1]!;
-      }
-    }
-  }
+  // 접촉점: 상대 안으로 가장 깊이 들어온 꼭짓점
+  const { gap, nx, nz, x: px, z: pz } = gapBetween(a, b, 0);
+  if (gap >= 0) return 0;
 
   const ima = 1 / pa.mass;
   const imb = 1 / pb.mass;
-  const push = best + 0.002;
+  const push = 0.002 - gap;
   a.x -= nx * push * (ima / (ima + imb));
   a.z -= nz * push * (ima / (ima + imb));
   b.x += nx * push * (imb / (ima + imb));
