@@ -2620,7 +2620,7 @@ export class Game {
     if (room) this.roomRivals.place(alpha, lerp(1, lights, turned));
     const { solids } = this.roomRivals;
     this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position, room && solids);
-    // 빗길: 앞서 달리는 상대 차들도 물보라를 일으킨다(가까운 차만, 같은 프레임 입자 갱신에 들어가게 fx.update 앞).
+    // 빗길·눈길: 앞서 달리는 상대 차들도 물보라·눈을 일으킨다(가까운 차만, 같은 프레임 입자 갱신에 들어가게 fx.update 앞).
     for (const cars of [this.rivals.list, solids]) for (const r of cars) if (r.view.model.root.visible) this.fx.spray(dt, r.vehicle, r.view.model);
     // 배기 사건(오버런 팡팡·변속·리미터): 소리와 배기구 불꽃이 같은 일정을 쓴다.
     const e0 = v.params.engine;
