@@ -1,6 +1,5 @@
 import { Vector3, type Scene } from 'three';
 import type { Conditions } from '../../data/conditions';
-import type { Contact } from '../../sim/collision/collision';
 import { SURFACES } from '../../sim/track/surfaces';
 import type { Vehicle } from '../../sim/vehicle/vehicle';
 import type { CarModel } from '../car/buildCar';
@@ -8,7 +7,7 @@ import { ParticlePool, type SpawnParams } from './fxCore';
 import { ParticleRenderer } from './particleRenderer';
 import { SkidMarks } from './skidMarks';
 import { SparkRenderer } from './sparkRenderer';
-import { Sparks, SPARKS_MOST, type Ground, type Mover } from './sparks';
+import { Sparks, SPARKS_MOST, type Ground, type Mover, type SparkContact } from './sparks';
 
 const tmp = new Vector3();
 const fwd = new Vector3();
@@ -185,7 +184,7 @@ export class CarFx {
    * contact: 이번 프레임 가장 센 충돌, 없으면 닿은 채 긁는 접점(impulse 0, slide > 0).
    * pops: 이번 프레임 오버런 팝 세기(exhaustVoice의 ExhaustEvents, 소리와 같은 값).
    */
-  update(dt: number, v: Vehicle, model: CarModel, contact: Contact | null, roadY: number, pops?: readonly number[]): void {
+  update(dt: number, v: Vehicle, model: CarModel, contact: SparkContact | null, roadY: number, pops?: readonly number[]): void {
     this.time += dt;
     const root = model.root;
     root.updateMatrixWorld();

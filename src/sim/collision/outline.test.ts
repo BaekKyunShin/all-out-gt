@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxOutline, gapBetween, outlineFrom, type Placed } from './outline';
+import { boxOutline, farthest, gapBetween, outlineFrom, type Placed } from './outline';
 
 const at = (x: number, z: number, yaw: number, outline = boxOutline(2.2, 0.9)): Placed => ({ x, z, yaw, params: { outline } });
 /** 앞뒤 모서리를 0.5m씩 깎은 차. */
@@ -48,5 +48,15 @@ describe('gapBetween', () => {
 
   it('stop을 넘게 벌어진 것을 알면 거기서 그친다', () => {
     expect(gapBetween(at(0, 0, 0), at(0, 6, 0), 0).gap).toBeGreaterThan(0);
+  });
+});
+
+describe('farthest', () => {
+  it('한쪽으로 가장 멀리 나온 꼭짓점과 그 거리를 준다', () => {
+    const tip = { x: 0, z: 0 }, me = at(5, 7, Math.PI / 2, CUT); // +X를 본다
+    expect(farthest(me, 1, 0, tip)).toBeCloseTo(2.2);
+    expect(tip.x).toBeCloseTo(7.2);
+    expect(farthest(me, 0, -1, tip)).toBeCloseTo(0.9); // 왼쪽 = −Z
+    expect(tip.z).toBeCloseTo(6.1);
   });
 });

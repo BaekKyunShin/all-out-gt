@@ -68,15 +68,17 @@ function place(o: Outline, v: Placed, { sin, cos }: typeof SA, out: Float64Array
 function widest(o: Outline, v: Placed, { sin, cos }: typeof SA, points: Float64Array, count: number, side: 1 | -1, stop: number): void {
   for (let i = 0; i < o.size; i++) {
     const nx = sin * o.nAhead[i]! + cos * o.nLeft[i]!, nz = cos * o.nAhead[i]! - sin * o.nLeft[i]!;
+    const off = o.off[i]!;
     let low = Infinity, at = 0;
-    for (let k = 0; k < count; k++) {
+    // 찾은 것보다 넓을 수 없게 되면 그 변은 바로 그친다(여러 대가 뭉치면 여기가 가장 오래 돈다)
+    for (let k = 0; k < count && low - off > found.gap; k++) {
       const d = (points[k * 2]! - v.x) * nx + (points[k * 2 + 1]! - v.z) * nz;
       if (d < low) {
         low = d;
         at = k;
       }
     }
-    const gap = low - o.off[i]!;
+    const gap = low - off;
     if (gap <= found.gap) continue;
     found.gap = gap;
     found.nx = nx * side;
@@ -102,4 +104,23 @@ export function gapBetween(a: Placed, b: Placed, stop = Infinity): Readonly<Gap>
   place(oa, a, SA, pa);
   widest(ob, b, SB, pa, oa.size, -1, stop);
   return found;
+}
+
+/** (dx, dz) 쪽으로 차 중심에서 가장 멀리 나온 꼭짓점까지의 거리(m). tip에 그 꼭짓점의 자리를 적는다. */
+export function farthest(v: Placed, dx: number, dz: number, tip?: { x: number; z: number }): number {
+  const o = v.params.outline, { sin, cos } = DMath.sincos(v.yaw, SA);
+  const ahead = sin * dx + cos * dz, left = cos * dx - sin * dz;
+  let far = -Infinity, at = 0;
+  for (let i = 0; i < o.size; i++) {
+    const d = o.ahead[i]! * ahead + o.left[i]! * left;
+    if (d > far) {
+      far = d;
+      at = i;
+    }
+  }
+  if (tip) {
+    tip.x = v.x + sin * o.ahead[at]! + cos * o.left[at]!;
+    tip.z = v.z + cos * o.ahead[at]! - sin * o.left[at]!;
+  }
+  return far;
 }

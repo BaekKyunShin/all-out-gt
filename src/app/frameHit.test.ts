@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { CARS } from '../data/cars';
+import { deriveParams } from '../sim/vehicle/params';
 import { FrameHit } from './frameHit';
 
 const at = (x: number, z: number, impulse = 0, slide = 0) => ({ impulse, slide, x, z, nx: 0, nz: 1 });
@@ -32,5 +34,22 @@ describe('FrameHit', () => {
     hit.pick(at(0, 2, 5000), { x: 0, z: 0, yaw: 0 }); // 코앞
     const c = hit.on({ x: 50, z: 50, yaw: Math.PI / 2 })!; // +X를 본다
     expect([c.x, c.z, c.nx, c.nz].map((v) => +v.toFixed(3))).toEqual([52, 50, 1, 0]);
+  });
+
+  it('벽에 닿은 자리는 네모의 모서리가 아니라 차체에서 벽에 가장 가까운 곳이다', () => {
+    const params = deriveParams(CARS.find((c) => c.id === 'ford-mustang-gt500')!), hit = new FrameHit();
+    // 왼쪽(+X) 벽에 비스듬히: 물리는 네모의 왼쪽 앞 모서리가 벽(x = 5)에 닿았다고 한다
+    const yaw = 0.35, s = Math.sin(yaw), c = Math.cos(yaw), { halfLength: L, halfWidth: W, outline } = params;
+    const me = { x: 5 - s * L - c * W, z: 0, yaw, params };
+    hit.wall({ impulse: 5000, slide: 8, x: 5, z: c * L - s * W, nx: -1, nz: 0 }, me);
+    const on = hit.on(me)!;
+    expect(on.wall).toBe(true);
+    expect(on.x).toBeCloseTo(5); // 벽 위
+    const away = (x: number, z: number): number => Math.min(...Array.from(outline.ahead, (a, i) => Math.hypot(me.x + s * a + c * outline.left[i]! - x, c * a - s * outline.left[i]! - z)));
+    expect(away(5, c * L - s * W)).toBeGreaterThan(0.45);
+    expect(away(on.x, on.z)).toBeLessThan(0.3);
+    hit.clear();
+    hit.pick(at(1, 0, 900), me);
+    expect(hit.on(me)!.wall).toBe(false);
   });
 });

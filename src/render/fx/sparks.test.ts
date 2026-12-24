@@ -134,6 +134,32 @@ describe('불꽃 하나하나', () => {
     expect(later.filter((i) => s.pz[i]! - 4 < 2.2 - 0.3).length).toBeGreaterThan(later.length * 0.7);
   });
 
+  // 벽은 0.95m 높이의 불투명한 면이라 그 너머로 간 불꽃은 보이지 않는다
+  it.each([['계속 긁기', 0, 40, 0], ['비스듬히 박기', 9000, 38, 0.35]] as const)('벽에 %s: 불꽃이 벽 속으로도 내 차체 속으로도 숨지 않는다', (_, impulse, slide, yaw) => {
+    const { outline } = calibrate(CARS.find((c) => c.id === 'porsche-911-gt3-rs')!), s = new Sparks(4000, rng());
+    const sin = Math.sin(yaw), cos = Math.cos(yaw), out = Array.from(outline.ahead, (a, i) => [sin * a + cos * outline.left[i]!, cos * a - sin * outline.left[i]!] as const);
+    const [x, z] = out.reduce((a, b) => (b[0] > a[0] ? b : a)); // 차체에서 벽(+X)에 가장 가까운 곳
+    const car = { x: 0, z: 0, vx: 0, vz: 40 };
+    let seen = 0, behind = 0, inside = 0;
+    for (let k = 0; k < 40; k++) {
+      s.update(1 / 60, FLAT);
+      if (k < 20) s.contact(1 / 60, car, { impulse: k === 0 ? impulse : 0, slide, x, z: car.z + z, nx: -1, nz: 0, wall: true }, 0);
+      for (const i of alive(s)) {
+        let deep = -Infinity;
+        const dx = s.px[i]!, dz = s.pz[i]! - car.z, ahead = sin * dx + cos * dz, left = cos * dx - sin * dz;
+        for (let e = 0; e < outline.size; e++) deep = Math.max(deep, ahead * outline.nAhead[e]! + left * outline.nLeft[e]! - outline.off[e]!);
+        if (s.px[i]! > x + 0.002 && s.py[i]! < 0.95) behind++;
+        else if (deep < -0.05 && s.py[i]! < 0.8) inside++;
+        else seen++;
+      }
+      car.z += 40 / 60;
+    }
+    const all = seen + behind + inside;
+    expect(seen).toBeGreaterThan(100);
+    expect(behind / all).toBeLessThan(0.2);
+    expect(inside / all).toBeLessThan(0.15);
+  });
+
   // 진짜 충돌: 람보르기니의 왼쪽 앞 모서리로 벤츠의 뒤를, 옆구리로 옆구리를
   // (앞 한가운데로 받으면 바깥까지 멀어 절반은 차체에 가려 사라진다)
   it.each([['모서리', 1.4, 4.4, 30, 0, 0.1], ['앞 한가운데', 0.5, 4.75, 30, 0, 0.6], ['옆구리', 1.95, 0.4, 40, -3, 0.1]] as const)('%s: 불꽃이 내 차체를 뚫고 지나가지 않는다', (_, x, z, speed, side, most) => {

@@ -9,6 +9,9 @@ import { SIM_STEP } from '../../sim/step';
 /** 불꽃이 떨어질 노면: (x, y, z)를 지나고 X·Z로 sx·sz만큼 기운 평면. */
 export interface Ground { x: number; y: number; z: number; sx: number; sz: number }
 
+/** 불꽃이 튀는 접점. wall = 상대가 벽이다. */
+export interface SparkContact extends Contact { wall?: boolean }
+
 /** 내 차의 자리와 속도(Vehicle이 그대로 맞는다). */
 export interface Mover { x: number; z: number; vx: number; vz: number }
 
@@ -84,7 +87,7 @@ export class Sparks {
   }
 
   /** 이번 프레임의 접점 하나(없으면 null): 세게 부딪혔으면 다발, 닿은 채 미끄러지면 줄기. car = 내 차, roadY = 노면 높이. */
-  contact(dt: number, car: Mover, c: Contact | null, roadY: number): void {
+  contact(dt: number, car: Mover, c: SparkContact | null, roadY: number): void {
     this.budget = Math.min(HIT_MOST, this.budget + HIT_REFILL * dt);
     if (!c) return;
     const hit = Math.min(Math.floor(this.budget), hitCount(c.impulse));
@@ -102,7 +105,7 @@ export class Sparks {
   }
 
   /** 불꽃 하나. power = 부딪힌 세기(0이면 긁힌 것). */
-  private fly(span: number, car: Mover, c: Contact, roadY: number, power: number): void {
+  private fly(span: number, car: Mover, c: SparkContact, roadY: number, power: number): void {
     const { random } = this, both = (): number => random() * 2 - 1, hit = power > 0;
     const pace = Math.hypot(car.vx, car.vz), lean = Math.min(1, pace / 8), rx = c.x - car.x, rz = c.z - car.z;
     // 뒤(달리는 반대쪽)와 바깥(내 차에서 접점 쪽). 거의 섰으면 두 면의 틈을 따라 앞뒤로.
@@ -111,7 +114,8 @@ export class Sparks {
     // 맞닿은 두 면의 틈(t)을 따라 뒤나 바깥으로 빠져나간다. 곧장 뒤로 보내면 둥근 모서리에서 내 차체를 뚫는다.
     const flip = (-c.nz * (bx + 0.5 * ox) + c.nx * (bz + 0.5 * oz)) >= 0 ? 1 : -1, tx = -c.nz * flip, tz = c.nx * flip;
     // m = 내 차에서 상대 쪽. 조금 그쪽으로 기울어 내 차체에서 떨어진다(앞을 막은 차로는 덜 — 앞지르는 불꽃은 없다).
-    const mine = c.nx * rx + c.nz * rz >= 0 ? 1 : -1, mx = c.nx * mine, mz = c.nz * mine;
+    // 벽은 불투명한 면이라 거꾸로 벽에서 떨어진다.
+    const mine = (c.nx * rx + c.nz * rz >= 0) !== !!c.wall ? 1 : -1, mx = c.nx * mine, mz = c.nz * mine;
     const stray = random() < 0.2, along = tx * bx + tz * bz;
     const gone = lean * (stray ? 0.2 + 0.6 * random() : 0.45 + 1.1 * random()) + (1 - lean) * both();
     const apart = (stray ? 0.1 + 0.45 * random() : 0.02 + 0.22 * random()) * (1 + 0.85 * Math.min(0, mx * bx + mz * bz));

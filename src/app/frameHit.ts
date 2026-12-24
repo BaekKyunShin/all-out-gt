@@ -1,4 +1,6 @@
+import type { SparkContact } from '../render/fx/sparks';
 import { createContact, type Contact } from '../sim/collision/collision';
+import { farthest, type Placed } from '../sim/collision/outline';
 
 interface Spot { x: number; z: number; yaw: number }
 
@@ -9,30 +11,46 @@ interface Spot { x: number; z: number; yaw: number }
  */
 export class FrameHit {
   private readonly best = createContact();
-  private readonly drawn = createContact();
+  private readonly drawn: SparkContact = { ...createContact(), wall: false };
+  private readonly tip = { x: 0, z: 0 };
   private yaw = 0;
+  private walled = false;
 
   clear(): void {
     this.best.impulse = this.best.slide = 0;
   }
 
   /** me = 부딪힌 틱의 내 차. */
-  pick(c: Contact, me: Spot): void {
+  pick(c: Contact, me: Spot): boolean {
     const { best } = this;
-    if (!(c.impulse > best.impulse || (best.impulse === 0 && c.slide > best.slide))) return;
+    if (!(c.impulse > best.impulse || (best.impulse === 0 && c.slide > best.slide))) return false;
     Object.assign(best, c);
     best.x -= me.x;
     best.z -= me.z;
     this.yaw = me.yaw;
+    this.walled = false;
+    return true;
+  }
+
+  /** 벽. 물리는 네모의 모서리로 부딪히지만 차체의 모서리는 둥글다 → 차체에서 벽에 가장 가까운 곳의 벽 위로 옮겨 적는다. */
+  wall(c: Contact, me: Placed): void {
+    if (!this.pick(c, me)) return;
+    const { best, tip } = this;
+    this.walled = true;
+    farthest(me, -c.nx, -c.nz, tip);
+    const off = (c.x - tip.x) * c.nx + (c.z - tip.z) * c.nz;
+    best.x = tip.x + c.nx * off - me.x;
+    best.z = tip.z + c.nz * off - me.z;
   }
 
   /** 화면에 그린 내 차에 붙인 접점. 없으면 null. */
-  on(me: Spot): Contact | null {
+  on(me: Spot): SparkContact | null {
     const { best, drawn } = this;
     if (best.impulse <= 0 && best.slide <= 0) return null;
     const turn = me.yaw - this.yaw, s = Math.sin(turn), c = Math.cos(turn);
     drawn.impulse = best.impulse;
     drawn.slide = best.slide;
+    drawn.wall = this.walled;
     drawn.x = me.x + best.x * c + best.z * s;
     drawn.z = me.z - best.x * s + best.z * c;
     drawn.nx = best.nx * c + best.nz * s;

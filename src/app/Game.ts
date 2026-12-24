@@ -2539,7 +2539,7 @@ export class Game {
     const onWall = (j: number, contact: Contact, me: Vehicle = v): void => {
       if (j > 0) wallHit = true;
       this.crash = Math.max(this.crash, j / v.params.mass);
-      this.frameHit.pick(contact, me);
+      this.frameHit.wall(contact, me);
       scrape = Math.max(scrape, contact.slide);
       if (j > 0) {
         this.shake = Math.max(this.shake, Math.min(1.3, j / (v.params.mass * 5)));
