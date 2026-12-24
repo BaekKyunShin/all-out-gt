@@ -212,6 +212,7 @@ rm .vercel/.env.production.local             # pull이 남긴 운영 비밀값(�
 - N8AO는 투명 물체를 두 번 그린다 → 제외할 메시는 `userData.treatAsOpaque = true`(예: `airStreaks.ts`). 지금은 파이프라인이 `transparencyAware`를 꺼 두었다(그때마다 그림자맵까지 다시 그려 비싸고, 화면 차이가 없다).
 - 해상도 자동 조절이 주행 중 캔버스·합성기 크기를 바꾼다(`pipeline.setRenderLevel`). 다음 프레임이 읽는 화면 크기 버퍼(예: 젖은 노면 반사)를 가진 패스는 `setSize`에서 옛 버퍼를 한 프레임 남겨야 깜빡이지 않는다(`ssr.ts`).
 - 캔버스는 항상 알파 채널을 가진다(three r186은 `alpha` 옵션과 무관하게 `alpha: true`로 만든다). 최종 출력 알파가 1 미만이면 사파리가 그 픽셀로 페이지 배경을 비춘다 → 마무리 효과(`finishEffect.ts`)가 알파를 1로 고정한다. 젖은 노면은 반사 표시로 장면 알파에 음수를 적으므로(`ssrState.ts`) 장면 알파를 화면까지 넘기지 않는다. 페이지 배경이 거의 검정이라 크롬에서는 티가 안 나니 `e2e/conditions.spec.ts`의 자홍 배경 시험(크로미움·WebKit)으로 본다.
+- 카메라 모션 블러는 깊이로 움직임을 구한다 → 깊이를 쓰지 않는 가는 빛줄기(불꽃 `src/render/fx/sparkRenderer.ts`)는 뒤 노면의 움직임으로 한 번 더 번져 널빤지처럼 넓어진다. 이미 움직인 만큼 늘여 그린 것은 재질에 `SHARP`(`src/render/core/motionBlur.ts` — 알파 1000을 적는 혼합)를 펼쳐 넣어 블러가 건너뛰게 한다.
 - 소품 `BatchedMesh`는 `WEBGL_multi_draw` 확장을 쓴다.
 - 전체 화면과 Esc: 크롬·엣지는 키보드 잠금(`navigator.keyboard.lock(['Escape'])`)으로 Esc가 게임의 일시정지로 오고, 나가려면 F나 Esc 길게. 사파리·파이어폭스는 브라우저가 Esc로 먼저 끈다 → `FullscreenControl`이 'browserexit'를 알려 `pageGuard`가 레이스를 멈추고, 400ms 안에 뒤따른 Esc는 창 캡처 단계 리스너(`fullscreen.ts`의 `listenFullscreenKeys` — App이 붙인다)가 삼킨다(안 그러면 일시정지 화면의 Esc = 계속하기로 바로 풀린다). F·Esc 삼키기는 창 캡처 단계라 다른 keydown 리스너보다 먼저 돈다.
 - Vite: `cacheDir: '.vite-cache'` + `optimizeDeps.include`에 three 부가 모듈을 미리 넣어 three가 두 벌 실리지 않게 한다. three 부가 모듈을 새로 import하면 이 목록에도 넣는다.

@@ -67,7 +67,7 @@
 | 건물 창 | 유리 프레넬 반사(유리 5종)·맞은편 건물 반사, 고층 창 실내 매핑(런타임 아틀라스 12장), 블라인드·커튼, 밤 켜짐/꺼짐, 250m LOD | `src/render/track/scenery/windowRooms.ts`(`WINDOW_LOOK`) |
 | 차 | 차를 따라다니는 실시간 반사 프로브(높음 256·2면/프레임), 클리어코트·플레이크, 유리·램프 발광, 가까운 AI 차(30m, 최대 3대)는 원본 텍스처 모델 | `src/render/env/reflectionProbe.ts`, `src/render/car/carMaterials.ts`, `carLod.ts` |
 | 젖은 노면 | 화면 공간 반사(SSR, 반 해상도), 가로등 반사 줄기 직접 계산, 웅덩이·파문·배수로, 마른 노면 광택·고무 자국, 물보라 | `src/render/core/{ssr,reflectionMath}.ts`, `src/render/weather/wetSurface.ts` |
-| 쾌감 | 니어미스·추월·슬립스트림 추월 보상, 스킬 체인(×1~×5), 배기 팡팡·변속 부앙·터보 블로오프·리미터, 벽 긁힘 불꽃·소리, 슬립스트림 바람 터널 | `src/sim/race/{nearMiss,overtake,skillChain}.ts`, `src/audio/{exhaustVoice,rewardVoice,scrapeVoice}.ts` |
+| 쾌감 | 니어미스·추월·슬립스트림 추월 보상, 스킬 체인(×1~×5), 배기 팡팡·변속 부앙·터보 블로오프·리미터, 충돌·긁힘 불꽃과 소리, 슬립스트림 바람 터널 | `src/sim/race/{nearMiss,overtake,skillChain}.ts`, `src/audio/{exhaustVoice,rewardVoice,scrapeVoice}.ts` |
 | 연출 | 출발 전 시네마틱(5.5초, 아무 키로 건너뜀, `?cine=0/1`), 3D 갠트리 신호등 연동, 아래쪽 키캡 조작 안내, GO 펀치, 결승 슬로모션·회전 카메라·색종이·결과표 | `src/render/camera/cinematic.ts`, `src/app/showtime.ts`, `src/render/track/scenery/gantryLights.ts` |
 | 수정 | 주소로 바로 레이스를 열면 메뉴 바탕이 화면을 어둡게 덮던 버그, 불안정한 HUD 애니메이션 시험 3개(고정 대기 → 조건 대기) | `src/ui/menu/Menu.ts` |
 | 관중 | 실제 인물 스캔 8종(Sketchfab, 모두 CC BY) 임포스터, 자세 6가지 × 5방향, 옷 색·키·좌우 반전 다양화, 연출 단계별 흥분도(박수 → 기립 → 환호), 깃발 | `src/render/track/scenery/crowd.ts`, `scripts/assets/crowd.mjs` |
@@ -401,7 +401,7 @@
    - 1-b에서 범위 밖으로 둔 나머지(닉네임·비밀번호 바꾸기, 비밀번호 되찾기, 레이스 최고 랩 순위, 옛 물리 버전 순위표, 신고·관리 화면)는 1-b 설계 9절
 
 0-2. **2단계 친구 초대 방 — 2-a 배포 끝**(2026-12-23, PR #32 `91e0b5a`), **2-b 친구 차끼리 충돌 구현 끝 · 배포 전**(2026-12-24, 브랜치 `feat/car-contact`): 2-a 설계 [`plans/2026-12-22-friend-rooms-design.md`](plans/2026-12-22-friend-rooms-design.md)(맨 위 「현재 상태」와 1절 결정 표가 기준) · 계획 [`plans/2026-12-22-friend-rooms.md`](plans/2026-12-22-friend-rooms.md), 2-b 설계 [`plans/2026-12-23-car-contact-design.md`](plans/2026-12-23-car-contact-design.md) · 계획 [`plans/2026-12-23-car-contact.md`](plans/2026-12-23-car-contact.md)(맨 위 「현재 상태」에 확인 결과와 못 본 것).
-   - **다음 할 일: 사용자 승인 뒤 2-b를 병합하고 방 서버 → 게임을 잇달아 배포한다**(계획 Task 16 — `ROOM_PROTOCOL`이 바뀌어 옛 탭은 새로 고침 안내를 받는다). 그다음 공개 주소에서 창 두 개로 부딪혀 보고, 친구와 첫 레이스(설계 9절 3 — 어긋나면 고칠 값 넷).
+   - **다음 할 일: 사용자 승인 뒤 2-b를 병합하고 방 서버 → 게임을 잇달아 배포한다**(충돌 불꽃도 같은 브랜치에서 새로 만들었다 — 설계 8절 「불꽃」. 계획 Task 16 — `ROOM_PROTOCOL`이 바뀌어 옛 탭은 새로 고침 안내를 받는다). 그다음 공개 주소에서 창 두 개로 부딪혀 보고, 친구와 첫 레이스(설계 9절 3 — 어긋나면 고칠 값 넷).
    - 2-a에서 못 본 채 남은 것: 로그인한 채 공개 주소에서 방을 만들고 들어가기(2-b를 올린 뒤 함께 본다).
    - 요구 사항 메모(설계의 출발점): [`plans/2026-12-12-friend-rooms-requirements.md`](plans/2026-12-12-friend-rooms-requirements.md)
 
