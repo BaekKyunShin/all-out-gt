@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { RaceSummary } from '../app/Game';
 import { DeferredWriter } from '../save/deferredWriter';
-import { GhostStore, type GhostEntry } from '../save/ghostStore';
+import { GhostStore, carBestOf, type GhostEntry } from '../save/ghostStore';
 import { STILL_MOTION } from '../save/ghostTestKit';
 import { RaceStore } from '../save/raceStore';
+import { MemStorage } from '../save/storageTestKit';
 import { SIM_VERSION } from '../sim/version';
 import { AccountState } from './account';
 import type { ApiResult } from './api';
@@ -113,10 +114,10 @@ function fakeApi() {
   return api;
 }
 
-/** 계정 7의 사본(메모리 저장소 — 다른 계정이면 사본 없음)·가짜 서버·가짜 올리기·동기화 한 벌. login이 거짓이면 로그인 전. */
-function setup(login = true) {
+/** 계정 7의 사본(메모리 저장소 — 다른 계정이면 사본 없음)·가짜 서버·가짜 올리기·동기화 한 벌. login이 거짓이면 로그인 전, storage가 있으면 그 저장소의 'ghosts'·'race'에서 읽는다. */
+function setup(login = true, storage: MemStorage | null = null) {
   const writer = new DeferredWriter(() => false);
-  const copy = { id: 7, ghosts: new GhostStore(null, '', writer), race: new RaceStore(null, '', writer) };
+  const copy = { id: 7, ghosts: new GhostStore(storage, 'ghosts', writer), race: new RaceStore(storage, 'race', writer) };
   const account = new AccountState(null);
   if (login) account.set({ id: 7, nickname: '김GT' });
   const records = {
@@ -170,6 +171,20 @@ describe('RecordSync.sync — 차례', () => {
     expect(copy.ghosts.slot('coast', 'dry')?.cars['mazda-rx7']?.upload).toBe('done');
     expect(sync.status).toBe('ready');
     expect(statuses).toEqual(['loading', 'ready']); // 두 번째 받기도 「받는 중」 그대로
+  });
+
+  it('드리프트를 바꾸기 전 사본에 못 보낸 판이 있어도 서버로 보내지 않는다 — 비운 서버에 옛 기록이 되살아나지 않게', async () => {
+    const mem = new MemStorage();
+    const old = { ...ghostRun(80_000), sim: 2 };
+    mem.setItem('race', JSON.stringify({ version: 1, server: null, settled: [], local: [{ result: race(1), date: '2026-12-20T00:00:00.000Z', sent: false }] }));
+    mem.setItem('ghosts', JSON.stringify({ version: 2, slots: { 'coast:dry': { best: old, cars: { 'mazda-rx7': carBestOf(old) } } } }));
+    const { api, copy, sync } = setup(true, mem);
+    api.recordsReply = () => answer({ challenge: [], race: [] });
+    await sync.sync();
+    expect(api.log).toEqual(['records', 'upload']);
+    expect(api.sent).toEqual([]);
+    expect(copy.ghosts.pending(SIM_VERSION)).toEqual([]);
+    expect(copy.ghosts.slot('coast', 'dry')).toBeUndefined();
   });
 
   it('서버가 이미 가진 판을 이 PC가 못 보낸 판으로 가지고 있어도(보낸 답을 잃음 · 다른 탭이 보냄) 한 번만 센다 — 그 뒤 결승에도', async () => {

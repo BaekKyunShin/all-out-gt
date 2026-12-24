@@ -1,0 +1,148 @@
+id | kmh | hold | b0 | v0 | ↑+방향키 | 방향키만 | ↑만 | 반대
+mazda-rx7 | 100 | 0.1 | 4 | 100 | 0.38s 11m | 6초 내내 | 0.38s 10m | 0.28s 8m
+mazda-rx7 | 100 | 0.5 | 31 | 96 | 0.49s 13m | 6초 내내 | 0.49s 13m | 0.50s 13m
+mazda-rx7 | 100 | 1.5 | 28 | 91 | 0.46s 11m | 6초 내내 | 0.45s 11m | 0.43s 11m
+mazda-rx7 | 150 | 0.1 | 4 | 148 | 0.39s 16m | 0.38s 15m | 0.38s 16m | 0.31s 13m
+mazda-rx7 | 150 | 0.5 | 31 | 144 | 0.53s 20m | 0.53s 20m | 0.52s 20m | 0.52s 20m
+mazda-rx7 | 150 | 1.5 | 28 | 136 | 0.48s 18m | 0.47s 17m | 0.47s 17m | 0.45s 17m
+mazda-rx7 | 200 | 0.1 | 4 | 197 | 0.39s 21m | 0.38s 21m | 0.39s 21m | 0.33s 18m
+mazda-rx7 | 200 | 0.5 | 31 | 192 | 0.59s 31m | 0.58s 30m | 0.57s 30m | 0.54s 28m
+mazda-rx7 | 200 | 1.5 | 28 | 182 | 0.51s 25m | 0.51s 25m | 0.50s 25m | 0.47s 23m
+ford-mustang-g | 100 | 0.1 | 3 | 101 | 0.32s 9m | 6초 내내 | 0.31s 9m | 0.26s 7m
+ford-mustang-g | 100 | 0.5 | 28 | 98 | 0.51s 14m | 6초 내내 | 0.50s 13m | 0.51s 14m
+ford-mustang-g | 100 | 1.5 | 27 | 94 | 0.46s 12m | 6초 내내 | 0.44s 11m | 0.44s 11m
+ford-mustang-g | 150 | 0.1 | 3 | 149 | 0.33s 14m | 0.33s 14m | 0.33s 14m | 0.29s 12m
+ford-mustang-g | 150 | 0.5 | 28 | 146 | 0.56s 22m | 0.56s 22m | 0.54s 21m | 0.52s 21m
+ford-mustang-g | 150 | 1.5 | 27 | 139 | 0.48s 18m | 0.47s 18m | 0.46s 17m | 0.44s 17m
+ford-mustang-g | 200 | 0.1 | 4 | 198 | 0.34s 19m | 0.34s 19m | 0.34s 19m | 0.30s 16m
+ford-mustang-g | 200 | 0.5 | 29 | 194 | 0.63s 33m | 0.62s 32m | 0.60s 32m | 0.54s 29m
+ford-mustang-g | 200 | 1.5 | 27 | 185 | 0.53s 27m | 0.51s 25m | 0.47s 24m | 0.45s 23m
+bmw-m4-csl | 100 | 0.1 | 3 | 100 | 0.33s 9m | 6초 내내 | 0.33s 9m | 0.25s 7m
+bmw-m4-csl | 100 | 0.5 | 29 | 97 | 0.48s 13m | 6초 내내 | 0.48s 13m | 0.49s 13m
+bmw-m4-csl | 100 | 1.5 | 27 | 93 | 0.44s 11m | 6초 내내 | 0.43s 11m | 0.42s 11m
+bmw-m4-csl | 150 | 0.1 | 4 | 149 | 0.36s 15m | 0.34s 14m | 0.36s 15m | 0.30s 12m
+bmw-m4-csl | 150 | 0.5 | 29 | 145 | 0.52s 20m | 0.51s 20m | 0.51s 20m | 0.51s 20m
+bmw-m4-csl | 150 | 1.5 | 27 | 139 | 0.47s 18m | 0.45s 17m | 0.45s 17m | 0.44s 17m
+bmw-m4-csl | 200 | 0.1 | 4 | 198 | 0.36s 20m | 0.35s 19m | 0.36s 20m | 0.32s 17m
+bmw-m4-csl | 200 | 0.5 | 29 | 193 | 0.56s 29m | 0.56s 29m | 0.55s 29m | 0.53s 28m
+bmw-m4-csl | 200 | 1.5 | 27 | 184 | 0.48s 24m | 0.48s 24m | 0.47s 24m | 0.45s 23m
+porsche-taycan | 100 | 0.1 | 3 | 105 | 0.38s 11m | 6초 내내 | 0.38s 11m | 0.27s 8m
+porsche-taycan | 100 | 0.5 | 32 | 103 | 0.52s 14m | 6초 내내 | 0.51s 14m | 0.51s 14m
+porsche-taycan | 100 | 1.5 | 32 | 100 | 0.49s 13m | 6초 내내 | 0.48s 13m | 0.48s 13m
+porsche-taycan | 150 | 0.1 | 4 | 152 | 0.42s 18m | 0.38s 16m | 0.40s 17m | 0.32s 13m
+porsche-taycan | 150 | 0.5 | 32 | 150 | 0.56s 23m | 0.54s 21m | 0.55s 22m | 0.53s 22m
+porsche-taycan | 150 | 1.5 | 30 | 145 | 0.52s 20m | 0.50s 19m | 0.51s 20m | 0.48s 19m
+porsche-taycan | 200 | 0.1 | 4 | 200 | 0.44s 24m | 0.39s 21m | 0.42s 24m | 0.34s 19m
+porsche-taycan | 200 | 0.5 | 32 | 196 | 0.64s 34m | 0.61s 32m | 0.62s 33m | 0.57s 30m
+porsche-taycan | 200 | 1.5 | 29 | 188 | 0.56s 29m | 0.53s 27m | 0.54s 28m | 0.50s 26m
+nissan-gtr-nis | 100 | 0.1 | 2 | 103 | 0.36s 10m | 6초 내내 | 0.35s 10m | 0.26s 7m
+nissan-gtr-nis | 100 | 0.5 | 31 | 99 | 0.49s 13m | 6초 내내 | 0.48s 13m | 0.50s 14m
+nissan-gtr-nis | 100 | 1.5 | 28 | 95 | 0.46s 12m | 6초 내내 | 0.46s 12m | 0.45s 12m
+nissan-gtr-nis | 150 | 0.1 | 4 | 150 | 0.38s 16m | 0.36s 15m | 0.38s 16m | 0.31s 13m
+nissan-gtr-nis | 150 | 0.5 | 31 | 146 | 0.52s 20m | 0.51s 20m | 0.51s 20m | 0.51s 20m
+nissan-gtr-nis | 150 | 1.5 | 27 | 139 | 0.47s 18m | 6초 내내 | 0.47s 18m | 0.46s 17m
+nissan-gtr-nis | 200 | 0.1 | 4 | 199 | 0.39s 21m | 0.38s 20m | 0.38s 21m | 0.33s 18m
+nissan-gtr-nis | 200 | 0.5 | 31 | 194 | 0.56s 29m | 0.56s 29m | 0.54s 29m | 0.53s 28m
+nissan-gtr-nis | 200 | 1.5 | 27 | 184 | 0.50s 25m | 0.48s 24m | 0.48s 24m | 0.47s 24m
+audi-r8-v10 | 100 | 0.1 | 4 | 102 | 0.47s 13m | 6초 내내 | 0.42s 12m | 0.29s 8m
+audi-r8-v10 | 100 | 0.5 | 36 | 100 | 0.53s 14m | 6초 내내 | 0.51s 14m | 0.51s 14m
+audi-r8-v10 | 100 | 1.5 | 32 | 95 | 0.50s 13m | 6초 내내 | 0.49s 13m | 0.47s 12m
+audi-r8-v10 | 150 | 0.1 | 5 | 150 | 3.16s 121m | 0.49s 20m | 0.47s 19m | 4.11s 160m
+audi-r8-v10 | 150 | 0.5 | 36 | 147 | 0.55s 22m | 6초 내내 | 0.54s 21m | 0.53s 21m
+audi-r8-v10 | 150 | 1.5 | 31 | 139 | 0.54s 20m | 6초 내내 | 0.52s 20m | 0.48s 18m
+audi-r8-v10 | 200 | 0.1 | 5 | 199 | 6초 내내 | 2.60s 125m | 0.50s 27m | 6초 내내
+audi-r8-v10 | 200 | 0.5 | 36 | 194 | 6초 내내 | 0.63s 32m | 0.61s 32m | 6초 내내
+audi-r8-v10 | 200 | 1.5 | 31 | 185 | 5.88s 250m | 0.57s 28m | 0.54s 27m | 6초 내내
+porsche-911-gt | 100 | 0.1 | 3 | 101 | 0.39s 11m | 6초 내내 | 0.38s 11m | 0.26s 7m
+porsche-911-gt | 100 | 0.5 | 31 | 98 | 0.51s 13m | 6초 내내 | 0.50s 13m | 0.51s 13m
+porsche-911-gt | 100 | 1.5 | 30 | 94 | 0.46s 12m | 6초 내내 | 0.46s 12m | 0.46s 12m
+porsche-911-gt | 150 | 0.1 | 5 | 148 | 0.43s 18m | 0.42s 17m | 0.42s 17m | 0.33s 13m
+porsche-911-gt | 150 | 0.5 | 33 | 143 | 0.53s 20m | 6초 내내 | 0.52s 20m | 0.52s 20m
+porsche-911-gt | 150 | 1.5 | 31 | 136 | 0.51s 19m | 6초 내내 | 0.50s 18m | 0.48s 18m
+porsche-911-gt | 200 | 0.1 | 5 | 196 | 0.47s 25m | 0.46s 24m | 0.45s 24m | 0.38s 20m
+porsche-911-gt | 200 | 0.5 | 34 | 189 | 0.57s 29m | 0.57s 28m | 0.55s 28m | 0.55s 28m
+porsche-911-gt | 200 | 1.5 | 31 | 177 | 0.53s 26m | 0.53s 25m | 0.52s 25m | 0.51s 24m
+mercedes-amg-g | 100 | 0.1 | 3 | 103 | 0.38s 11m | 6초 내내 | 0.37s 10m | 0.26s 7m
+mercedes-amg-g | 100 | 0.5 | 31 | 100 | 0.50s 14m | 6초 내내 | 0.49s 13m | 0.49s 13m
+mercedes-amg-g | 100 | 1.5 | 27 | 98 | 0.46s 12m | 6초 내내 | 0.45s 12m | 0.43s 12m
+mercedes-amg-g | 150 | 0.1 | 4 | 150 | 0.42s 18m | 0.40s 16m | 0.40s 17m | 0.31s 13m
+mercedes-amg-g | 150 | 0.5 | 32 | 146 | 0.51s 20m | 0.52s 20m | 0.50s 20m | 0.50s 20m
+mercedes-amg-g | 150 | 1.5 | 27 | 140 | 0.47s 18m | 6초 내내 | 0.47s 18m | 0.45s 17m
+mercedes-amg-g | 200 | 0.1 | 4 | 198 | 0.44s 24m | 0.42s 23m | 0.41s 22m | 0.33s 18m
+mercedes-amg-g | 200 | 0.5 | 32 | 193 | 0.54s 28m | 0.55s 28m | 0.53s 28m | 0.53s 28m
+mercedes-amg-g | 200 | 1.5 | 27 | 184 | 0.49s 25m | 0.49s 24m | 0.48s 24m | 0.47s 24m
+ferrari-812-co | 100 | 0.1 | 3 | 103 | 0.36s 10m | 6초 내내 | 0.35s 10m | 0.25s 7m
+ferrari-812-co | 100 | 0.5 | 31 | 101 | 0.50s 14m | 6초 내내 | 0.49s 14m | 0.50s 14m
+ferrari-812-co | 100 | 1.5 | 27 | 100 | 0.46s 13m | 6초 내내 | 0.46s 13m | 0.44s 12m
+ferrari-812-co | 150 | 0.1 | 4 | 150 | 0.41s 17m | 0.38s 16m | 0.39s 16m | 0.31s 13m
+ferrari-812-co | 150 | 0.5 | 31 | 147 | 0.51s 20m | 0.51s 20m | 0.50s 20m | 0.51s 20m
+ferrari-812-co | 150 | 1.5 | 27 | 142 | 0.48s 19m | 6초 내내 | 0.47s 19m | 0.46s 18m
+ferrari-812-co | 200 | 0.1 | 4 | 199 | 0.42s 23m | 0.40s 22m | 0.40s 22m | 0.33s 18m
+ferrari-812-co | 200 | 0.5 | 31 | 194 | 0.56s 29m | 0.56s 29m | 0.55s 29m | 0.53s 28m
+ferrari-812-co | 200 | 1.5 | 27 | 186 | 0.50s 25m | 0.49s 25m | 0.49s 25m | 0.47s 24m
+mclaren-720s | 100 | 0.1 | 3 | 104 | 0.43s 13m | 6초 내내 | 0.41s 12m | 0.27s 8m
+mclaren-720s | 100 | 0.5 | 35 | 102 | 0.52s 14m | 6초 내내 | 0.51s 14m | 0.50s 14m
+mclaren-720s | 100 | 1.5 | 30 | 101 | 0.48s 13m | 6초 내내 | 0.47s 13m | 0.46s 13m
+mclaren-720s | 150 | 0.1 | 5 | 151 | 0.46s 19m | 0.44s 18m | 0.44s 18m | 0.33s 14m
+mclaren-720s | 150 | 0.5 | 35 | 147 | 0.53s 21m | 6초 내내 | 0.52s 21m | 0.52s 21m
+mclaren-720s | 150 | 1.5 | 30 | 143 | 0.53s 20m | 6초 내내 | 0.51s 20m | 0.48s 19m
+mclaren-720s | 200 | 0.1 | 5 | 199 | 0.49s 27m | 0.47s 25m | 0.47s 25m | 0.40s 22m
+mclaren-720s | 200 | 0.5 | 36 | 194 | 0.57s 30m | 0.58s 30m | 0.56s 29m | 0.55s 29m
+mclaren-720s | 200 | 1.5 | 30 | 186 | 0.53s 27m | 0.53s 26m | 0.52s 26m | 0.50s 25m
+lamborghini-av | 100 | 0.1 | 3 | 104 | 0.33s 10m | 6초 내내 | 0.33s 10m | 0.24s 7m
+lamborghini-av | 100 | 0.5 | 30 | 102 | 0.50s 14m | 6초 내내 | 0.49s 14m | 0.49s 14m
+lamborghini-av | 100 | 1.5 | 31 | 98 | 0.47s 13m | 6초 내내 | 0.47s 13m | 0.46s 12m
+lamborghini-av | 150 | 0.1 | 4 | 152 | 6초 내내 | 1.71s 66m | 0.38s 16m | 6초 내내
+lamborghini-av | 150 | 0.5 | 30 | 148 | 5.76s 213m | 0.53s 21m | 0.51s 21m | 6초 내내
+lamborghini-av | 150 | 1.5 | 28 | 142 | 5.38s 195m | 0.48s 18m | 0.47s 19m | 5.98s 220m
+lamborghini-av | 200 | 0.1 | 4 | 200 | 6초 내내 | 4.73s 213m | 0.38s 21m | 6초 내내
+lamborghini-av | 200 | 0.5 | 30 | 196 | 6초 내내 | 4.24s 186m | 0.56s 30m | 6초 내내
+lamborghini-av | 200 | 1.5 | 27 | 187 | 6초 내내 | 3.87s 166m | 0.49s 25m | 6초 내내
+bugatti-chiron | 100 | 0.1 | 3 | 107 | 4.72s 131m | 6초 내내 | 0.35s 10m | 6초 내내
+bugatti-chiron | 100 | 0.5 | 31 | 105 | 5.08s 140m | 6초 내내 | 0.51s 15m | 5.40s 150m
+bugatti-chiron | 100 | 1.5 | 32 | 104 | 5.00s 138m | 6초 내내 | 0.48s 14m | 5.33s 148m
+bugatti-chiron | 150 | 0.1 | 4 | 154 | 6초 내내 | 4.02s 139m | 0.38s 16m | 6초 내내
+bugatti-chiron | 150 | 0.5 | 31 | 152 | 6초 내내 | 3.64s 123m | 0.55s 23m | 6초 내내
+bugatti-chiron | 150 | 1.5 | 28 | 148 | 6초 내내 | 3.54s 119m | 0.50s 20m | 6초 내내
+bugatti-chiron | 200 | 0.1 | 4 | 202 | 6초 내내 | 6초 내내 | 0.39s 22m | 6초 내내
+bugatti-chiron | 200 | 0.5 | 31 | 199 | 6초 내내 | 6초 내내 | 0.62s 34m | 6초 내내
+bugatti-chiron | 200 | 1.5 | 27 | 194 | 6초 내내 | 6초 내내 | 0.53s 28m | 6초 내내
+
+id | kmh | 그립반경 | 그립2초속도 | Space+↑ | Space만
+mazda-rx7 | 100 | 29 | 94 | 0.5s 96km/h 31° / 1s 94km/h 32° / 2s 89km/h 32° / 3s 84km/h 31° R29 max38° | 0.5s 90km/h 29° / 1s 77km/h 35° / 2s 52km/h 30° / 3s 19km/h 52° R13 max52°
+mazda-rx7 | 150 | 60 | 135 | 0.5s 144km/h 31° / 1s 140km/h 33° / 2s 132km/h 31° / 3s 125km/h 31° R63 max38° | 0.5s 139km/h 30° / 1s 126km/h 35° / 2s 102km/h 33° / 3s 77km/h 33° R43 max38°
+mazda-rx7 | 200 | 103 | 179 | 0.5s 192km/h 31° / 1s 187km/h 33° / 2s 177km/h 32° / 3s 168km/h 31° R113 max38° | 0.5s 188km/h 30° / 1s 174km/h 35° / 2s 150km/h 34° / 3s 124km/h 34° R87 max39°
+ford-mustang-g | 100 | 36 | 96 | 0.5s 98km/h 28° / 1s 95km/h 34° / 2s 92km/h 29° / 3s 89km/h 30° R36 max37° | 0.5s 92km/h 27° / 1s 81km/h 36° / 2s 61km/h 29° / 3s 40km/h 28° R19 max37°
+ford-mustang-g | 150 | 74 | 136 | 0.5s 146km/h 28° / 1s 142km/h 35° / 2s 136km/h 28° / 3s 131km/h 30° R78 max37° | 0.5s 141km/h 27° / 1s 130km/h 36° / 2s 109km/h 30° / 3s 89km/h 31° R57 max37°
+ford-mustang-g | 200 | 130 | 181 | 0.5s 194km/h 29° / 1s 189km/h 34° / 2s 180km/h 28° / 3s 172km/h 29° R136 max37° | 0.5s 189km/h 28° / 1s 178km/h 35° / 2s 156km/h 30° / 3s 135km/h 32° R111 max37°
+bmw-m4-csl | 100 | 30 | 96 | 0.5s 97km/h 29° / 1s 95km/h 34° / 2s 91km/h 30° / 3s 88km/h 30° R32 max38° | 0.5s 90km/h 27° / 1s 78km/h 36° / 2s 55km/h 27° / 3s 29km/h 26° R14 max37°
+bmw-m4-csl | 150 | 64 | 138 | 0.5s 145km/h 29° / 1s 142km/h 34° / 2s 136km/h 29° / 3s 129km/h 30° R70 max37° | 0.5s 140km/h 28° / 1s 128km/h 35° / 2s 105km/h 30° / 3s 83km/h 31° R47 max37°
+bmw-m4-csl | 200 | 110 | 182 | 0.5s 193km/h 29° / 1s 188km/h 34° / 2s 179km/h 29° / 3s 170km/h 30° R123 max37° | 0.5s 189km/h 28° / 1s 176km/h 35° / 2s 153km/h 30° / 3s 130km/h 32° R95 max37°
+porsche-taycan | 100 | 35 | 109 | 0.5s 103km/h 32° / 1s 101km/h 32° / 2s 98km/h 36° / 3s 96km/h 36° R34 max41° | 0.5s 94km/h 28° / 1s 80km/h 35° / 2s 53km/h 30° / 3s 17km/h 56° R14 max56°
+porsche-taycan | 150 | 67 | 149 | 0.5s 150km/h 32° / 1s 147km/h 32° / 2s 142km/h 36° / 3s 137km/h 34° R71 max40° | 0.5s 142km/h 29° / 1s 127km/h 35° / 2s 101km/h 33° / 3s 74km/h 33° R43 max39°
+porsche-taycan | 200 | 109 | 188 | 0.5s 196km/h 32° / 1s 192km/h 32° / 2s 184km/h 34° / 3s 177km/h 33° R119 max39° | 0.5s 189km/h 30° / 1s 174km/h 35° / 2s 146km/h 34° / 3s 118km/h 34° R85 max39°
+nissan-gtr-nis | 100 | 31 | 108 | 0.5s 99km/h 31° / 1s 97km/h 32° / 2s 93km/h 33° / 3s 88km/h 34° R28 max39° | 0.5s 92km/h 27° / 1s 78km/h 36° / 2s 52km/h 28° / 3s 15km/h 54° R13 max54°
+nissan-gtr-nis | 150 | 60 | 143 | 0.5s 146km/h 31° / 1s 142km/h 33° / 2s 136km/h 31° / 3s 129km/h 31° R61 max38° | 0.5s 140km/h 29° / 1s 126km/h 35° / 2s 101km/h 32° / 3s 75km/h 32° R39 max38°
+nissan-gtr-nis | 200 | 100 | 185 | 0.5s 194km/h 31° / 1s 188km/h 33° / 2s 179km/h 31° / 3s 171km/h 30° R105 max38° | 0.5s 188km/h 29° / 1s 174km/h 35° / 2s 147km/h 33° / 3s 121km/h 33° R80 max38°
+audi-r8-v10 | 100 | 27 | 102 | 0.5s 100km/h 36° / 1s 97km/h 29° / 2s 93km/h 36° / 3s 88km/h 34° R26 max41° | 0.5s 90km/h 33° / 1s 73km/h 33° / 2s 41km/h 35° / 3s 0km/h 5° R58 max77°
+audi-r8-v10 | 150 | 51 | 139 | 0.5s 147km/h 36° / 1s 143km/h 29° / 2s 135km/h 35° / 3s 128km/h 33° R55 max40° | 0.5s 139km/h 34° / 1s 122km/h 32° / 2s 91km/h 35° / 3s 59km/h 35° R30 max41°
+audi-r8-v10 | 200 | 86 | 181 | 0.5s 194km/h 36° / 1s 189km/h 29° / 2s 180km/h 36° / 3s 170km/h 33° R95 max40° | 0.5s 187km/h 35° / 1s 170km/h 32° / 2s 139km/h 35° / 3s 106km/h 36° R66 max41°
+porsche-911-gt | 100 | 24 | 102 | 0.5s 98km/h 31° / 1s 96km/h 32° / 2s 93km/h 35° / 3s 90km/h 33° R24 max40° | 0.5s 87km/h 28° / 1s 68km/h 35° / 2s 28km/h 28° / 3s 0km/h 6° R7 max70°
+porsche-911-gt | 150 | 44 | 140 | 0.5s 143km/h 33° / 1s 139km/h 31° / 2s 132km/h 36° / 3s 124km/h 33° R47 max40° | 0.5s 135km/h 31° / 1s 116km/h 34° / 2s 81km/h 36° / 3s 44km/h 32° R22 max41°
+porsche-911-gt | 200 | 71 | 179 | 0.5s 189km/h 34° / 1s 183km/h 31° / 2s 172km/h 36° / 3s 161km/h 34° R76 max40° | 0.5s 182km/h 33° / 1s 162km/h 33° / 2s 126km/h 36° / 3s 90km/h 35° R49 max41°
+mercedes-amg-g | 100 | 28 | 106 | 0.5s 100km/h 31° / 1s 99km/h 31° / 2s 97km/h 33° / 3s 95km/h 31° R27 max39° | 0.5s 90km/h 29° / 1s 74km/h 35° / 2s 43km/h 29° / 3s 0km/h 6° R43 max71°
+mercedes-amg-g | 150 | 52 | 143 | 0.5s 146km/h 32° / 1s 143km/h 31° / 2s 137km/h 32° / 3s 131km/h 30° R54 max38° | 0.5s 138km/h 31° / 1s 122km/h 34° / 2s 93km/h 35° / 3s 61km/h 33° R30 max39°
+mercedes-amg-g | 200 | 86 | 185 | 0.5s 193km/h 32° / 1s 189km/h 31° / 2s 180km/h 32° / 3s 171km/h 30° R90 max38° | 0.5s 186km/h 31° / 1s 169km/h 34° / 2s 138km/h 36° / 3s 107km/h 35° R63 max40°
+ferrari-812-co | 100 | 30 | 108 | 0.5s 101km/h 31° / 1s 100km/h 32° / 2s 99km/h 32° / 3s 98km/h 31° R30 max39° | 0.5s 91km/h 28° / 1s 75km/h 35° / 2s 45km/h 29° / 3s 1km/h 17° R15 max69°
+ferrari-812-co | 150 | 55 | 144 | 0.5s 147km/h 31° / 1s 144km/h 32° / 2s 141km/h 32° / 3s 137km/h 31° R60 max38° | 0.5s 139km/h 30° / 1s 123km/h 35° / 2s 96km/h 34° / 3s 66km/h 33° R33 max39°
+ferrari-812-co | 200 | 92 | 186 | 0.5s 194km/h 31° / 1s 190km/h 32° / 2s 182km/h 32° / 3s 175km/h 31° R100 max38° | 0.5s 187km/h 30° / 1s 171km/h 34° / 2s 143km/h 35° / 3s 113km/h 34° R70 max39°
+mclaren-720s | 100 | 27 | 112 | 0.5s 102km/h 35° / 1s 101km/h 29° / 2s 101km/h 35° / 3s 100km/h 33° R27 max40° | 0.5s 90km/h 31° / 1s 72km/h 34° / 2s 36km/h 30° / 3s 0km/h 6° R19 max73°
+mclaren-720s | 150 | 49 | 146 | 0.5s 147km/h 35° / 1s 145km/h 29° / 2s 141km/h 35° / 3s 138km/h 32° R54 max40° | 0.5s 138km/h 33° / 1s 120km/h 33° / 2s 87km/h 36° / 3s 52km/h 34° R26 max41°
+mclaren-720s | 200 | 78 | 186 | 0.5s 194km/h 36° / 1s 190km/h 29° / 2s 182km/h 35° / 3s 174km/h 32° R88 max40° | 0.5s 185km/h 34° / 1s 167km/h 32° / 2s 134km/h 36° / 3s 100km/h 36° R57 max41°
+lamborghini-av | 100 | 32 | 100 | 0.5s 102km/h 30° / 1s 99km/h 34° / 2s 97km/h 35° / 3s 95km/h 34° R30 max39° | 0.5s 92km/h 28° / 1s 77km/h 35° / 2s 49km/h 30° / 3s 6km/h 61° R15 max73°
+lamborghini-av | 150 | 64 | 145 | 0.5s 148km/h 30° / 1s 145km/h 34° / 2s 140km/h 31° / 3s 135km/h 31° R62 max38° | 0.5s 140km/h 30° / 1s 125km/h 34° / 2s 97km/h 33° / 3s 68km/h 33° R37 max39°
+lamborghini-av | 200 | 106 | 189 | 0.5s 196km/h 30° / 1s 192km/h 33° / 2s 183km/h 30° / 3s 175km/h 30° R104 max38° | 0.5s 189km/h 30° / 1s 172km/h 34° / 2s 143km/h 34° / 3s 114km/h 34° R74 max39°
+bugatti-chiron | 100 | 38 | 104 | 0.5s 105km/h 31° / 1s 105km/h 33° / 2s 103km/h 36° / 3s 102km/h 36° R38 max40° | 0.5s 95km/h 29° / 1s 80km/h 34° / 2s 54km/h 31° / 3s 22km/h 46° R15 max46°
+bugatti-chiron | 150 | 76 | 149 | 0.5s 152km/h 31° / 1s 150km/h 32° / 2s 147km/h 32° / 3s 143km/h 31° R76 max39° | 0.5s 143km/h 30° / 1s 129km/h 34° / 2s 104km/h 33° / 3s 77km/h 33° R46 max39°
+bugatti-chiron | 200 | 128 | 195 | 0.5s 199km/h 31° / 1s 197km/h 33° / 2s 191km/h 31° / 3s 186km/h 30° R130 max38° | 0.5s 191km/h 30° / 1s 177km/h 34° / 2s 151km/h 33° / 3s 124km/h 33° R92 max39°
+

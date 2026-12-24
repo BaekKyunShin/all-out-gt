@@ -13,4 +13,4 @@
  * 트랙을 하나 더하는 것은 올리지 않는다 — 이미 있는 기록의 물리는 그대로다(versionGuard의 diffParts가 추가로 따로 세고 REGEN_ADDED_TRACK을 알려 준다).
  * (`src/data/handling.slow.test.ts`가 깨져도 물리가 바뀐 것이다.)
  */
-export const SIM_VERSION = 2;
+export const SIM_VERSION = 4;

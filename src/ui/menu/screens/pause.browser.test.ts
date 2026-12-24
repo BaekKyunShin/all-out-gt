@@ -248,8 +248,21 @@ describe('일시정지 — 조작 안내', () => {
 
   it('주행 키만 기본으로 보여 준다(키캡 + 설명)', () => {
     m.menu.show('pause');
-    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '방향 전환', '드리프트', '부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
+    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '방향 전환', '누르는 동안 드리프트', '부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
     expect(m.$$('.mn-pause__caps:not(.is-dev)')[0]!.querySelectorAll('kbd')).toHaveLength(1);
+  });
+
+  it('가장 작은 창(1280×720)에서 가장 긴 설명(「누르는 동안 드리프트」)도 가로줄 밖으로 넘치지 않는다', async () => {
+    await page.viewport(1280, 720);
+    m.menu.show('pause');
+    await document.fonts.ready;
+    const line = m.$('.mn-pause__head')!.getBoundingClientRect().right;
+    // 글자는 칸을 넘쳐도 칸의 크기는 그대로라 글자의 끝을 직접 잰다.
+    for (const el of m.$$('.mn-pause__what')) {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      expect(text.getBoundingClientRect().right, el.textContent!).toBeLessThanOrEqual(line + 0.5);
+    }
   });
 
   it('H(주행 중 조작 안내)는 플레이어 키라 주행 묶음에 있다 — 배포 빌드에서도 사라지지 않는다', () => {
