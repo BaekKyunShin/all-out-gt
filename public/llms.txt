@@ -1,6 +1,6 @@
 # ALL OUT GT
 
-> 설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임이에요. 실제 브랜드 슈퍼카로 해안, 알프스, 도심 서킷을 달려요.
+> 설치·가입 없이 PC 브라우저에서 바로 하는 무료 3D 레이싱 게임이에요. 실제 브랜드 슈퍼카로 해안과 알프스, 도심 서킷을 달려요.
 > ALL OUT GT is a free 3D racing game that runs in a desktop web browser, with no install and no sign-up.
 
 ## 기본 정보
