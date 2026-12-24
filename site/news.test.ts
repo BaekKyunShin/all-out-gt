@@ -17,8 +17,9 @@ describe('NEWS', () => {
     for (const n of NEWS) {
       expect(n.source).toMatch(/^[0-9a-f]{7,40}$/);
       expect(NEWS_TABS).toContain(n.tag);
-      // 공지 제목은 명사로 끝내고, 느낌표·대시를 쓰지 않는다.
-      expect(n.title).not.toMatch(/[!—–]|요$|다$/);
+      // 제목은 명사로 끝내고 대시를 쓰지 않는다. 느낌표는 업데이트에만(사용자가 고른 알프스 소식, 2026-12-24) — 공지에는 쓰지 않는다.
+      expect(n.title).not.toMatch(/[—–]|요$|다$/);
+      if (n.tag === '공지') expect(n.title).not.toContain('!');
     }
   });
 });

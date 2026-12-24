@@ -56,7 +56,7 @@ const ROSTERS = [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [8, 0], [2, 5],
 const LONG = Math.max(...CARS.map((c) => c.dims.length));
 const WIDE = Math.max(...CARS.map((c) => c.dims.width));
 
-describe.each(['coast', 'city'])('실제 트랙에 세우기: %s', (id) => {
+describe.each(['coast', 'alpine', 'city'])('실제 트랙에 세우기: %s', (id) => {
   const def = trackById(id)!;
   const track = buildTrack(def.layout);
   const params = calibrate(CARS[0]!);
@@ -99,7 +99,8 @@ describe.each(['coast', 'city'])('실제 트랙에 세우기: %s', (id) => {
     const last = roomGrid(1, 7, def.startS, track.length).ai.at(-1)!;
     const at = (s: number) => Math.round(s / track.spacing);
     for (let i = at(last.s - LONG); i <= at(def.startS); i++) {
-      expect(Math.abs(track.curvature[i]!), `출발선 ${at(def.startS) - i}m 뒤`).toBeLessThan(1e-4);
+      // 반지름 3km보다 완만하다(가장 휜 알프스 약 4.7km — 60m를 가는 동안 옆으로 0.4m)
+      expect(Math.abs(track.curvature[i]!), `출발선 ${at(def.startS) - i}m 뒤`).toBeLessThan(1 / 3000);
       expect(track.halfWidth[i], `출발선 ${at(def.startS) - i}m 뒤`).toBe(track.halfWidth[at(def.startS)]);
     }
   });

@@ -96,9 +96,9 @@ export function parseCar(v: unknown): CarPick | undefined {
 
 export function parseConfig(v: unknown): RoomConfig | undefined {
   if (!isRecord(v)) return undefined;
-  const { trackId, laps, timeOfDay, weather, classes } = v;
-  if (!isId(trackId) || !isLaps(laps) || !isId(timeOfDay) || !isId(weather) || !isClasses(classes)) return undefined;
-  return { trackId, laps, timeOfDay, weather, classes };
+  const { trackId, laps, timeOfDay, weather, classes, bump } = v;
+  if (!isId(trackId) || !isLaps(laps) || !isId(timeOfDay) || !isId(weather) || !isClasses(classes) || typeof bump !== 'boolean') return undefined;
+  return { trackId, laps, timeOfDay, weather, classes, bump };
 }
 
 /**

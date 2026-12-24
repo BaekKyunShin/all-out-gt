@@ -17,6 +17,7 @@ import type { CarSpec } from '../../sim/vehicle/types';
 import { bodySampler, buildBodyGeometry, wheelPlacements, type WheelPlacement } from './bodyGeometry';
 import { createBodyMaterial, type BodyLights } from './bodyMaterial';
 import type { BodySpec } from './bodySpec';
+import { CONTACT_SHADE, SHADE_MARGIN, contactShade } from './contactShade';
 import { buildBodyParts } from './parts';
 import { createPartsMaterial } from './partsMaterial';
 import { bodySpecFor } from './specs';
@@ -58,7 +59,7 @@ export function applyEnvironment(materials: Iterable<Material>, map: Texture | n
 
 let shadowTexture: CanvasTexture | undefined;
 
-/** 차 밑 접지 그림자(부드러운 사각 그라데이션). */
+/** 차 밑 접지 그림자(모양은 contactShade.ts). */
 export function contactShadowTexture(): CanvasTexture | undefined {
   if (typeof document === 'undefined') return undefined;
   if (shadowTexture) return shadowTexture;
@@ -69,10 +70,7 @@ export function contactShadowTexture(): CanvasTexture | undefined {
   const img = ctx.createImageData(c.width, c.height);
   for (let y = 0; y < c.height; y++) {
     for (let x = 0; x < c.width; x++) {
-      const u = Math.abs((x + 0.5) / c.width - 0.5) * 2;
-      const v = Math.abs((y + 0.5) / c.height - 0.5) * 2;
-      const d = Math.pow(Math.pow(u, 4) + Math.pow(v, 4), 0.25);
-      const a = Math.max(0, 1 - Math.pow(d, 2.2)) ** 1.6;
+      const a = contactShade(((x + 0.5) / c.width - 0.5) * 2, ((y + 0.5) / c.height - 0.5) * 2);
       const i = (y * c.width + x) * 4;
       img.data[i] = 0;
       img.data[i + 1] = 0;
@@ -141,8 +139,8 @@ export function buildCar(car: CarSpec, paintOverride?: number): CarModel {
 
   const shadowTex = contactShadowTexture();
   if (shadowTex) {
-    const shadowMat = new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.82, color: 0x000000 });
-    const plane = new PlaneGeometry(car.dims.width + 0.45, car.dims.length + 0.5);
+    const shadowMat = new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: CONTACT_SHADE, color: 0x000000 });
+    const plane = new PlaneGeometry(car.dims.width + SHADE_MARGIN.width, car.dims.length + SHADE_MARGIN.length);
     plane.rotateX(-Math.PI / 2);
     const shadow = new Mesh(plane, shadowMat);
     shadow.position.set(0, 0.025, (sampler.frame.zFront + sampler.frame.zRear) / 2);

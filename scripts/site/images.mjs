@@ -22,6 +22,8 @@ const JOBS = [
   // 관중석 앞 빨간 람보르기니. 원본 왼쪽에 옛 이름 로고(x 1087px까지)와 「Enter 시작」이 찍혀 있어 오른쪽 1440×810(16:9)만 자른다.
   // 원본 폭이 1440이라 1440까지만(늘려 그리지 않는다).
   { name: 'stadium-car', src: 'docs/screenshots/01-title-logo.jpg', crop: { left: 1120, top: 400, width: 1440, height: 810 }, widths: [960, 1440], quality: 80 },
+  // 알프스 밸리 서킷 띠: 후보 열한 장 가운데 사용자가 고른 1번(2026-12-24, 눈 내리는 낮의 베터호른). 자리·카메라는 docs/plans/2026-12-23-alpine-track/landing-candidates.json의 07-snow-peak(원본은 로컬에만 — 아래 주석).
+  { name: 'circuit-alpine', src: 'docs/screenshots/landing/snow-alpine-banner.jpg', widths: [960, 1600, 2560, 3840] },
   // D7안(사용자 고름, 2026-12-13): 첫 화면 띠 첫 장(LCP)과 셋째 장. 계기판 없는 2560×1440 화면.
   // docs/screenshots/landing/의 원본은 저장소에 넣지 않는다(로컬에만 둔다). 만들어진 webp만 커밋한다.
   { name: 'sunset-lambo', src: 'docs/screenshots/landing/sunset-coast-lambo-rear-34.jpg', widths: [960, 1280, 1600, 1920, 2560] },

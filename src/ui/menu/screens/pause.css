@@ -81,7 +81,7 @@
 /* 키캡(오른쪽 정렬) | 설명 | 키캡 | 설명: 키캡과 설명이 맞닿는 세로 축이 두 줄 선다. */
 .mn-pause__grid {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: calc(14 * var(--u)) var(--s-12);
 }

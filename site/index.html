@@ -312,6 +312,11 @@
                 <td data-lap="coast:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
               </tr>
               <tr>
+                <th scope="row">알프스 밸리</th>
+                <td data-lap="alpine:race"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+                <td data-lap="alpine:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+              </tr>
+              <tr>
                 <th scope="row">네오 시티</th>
                 <td data-lap="city:race"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
                 <td data-lap="city:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
@@ -331,7 +336,7 @@
         ───────── 플레이: 게임 메인 메뉴의 세 모드(2026-12-23, 기획·UI/UX·개발 3차 검토) ─────────
         처음 온 사람이 「레이스」·「기록 도전」이 무엇인지 몰랐다(사용자 질문 2026-12-19). 내 기록 표의 열 이름과 같은 이름을 쓴다(「레이스 시작」의 「시작」은 버튼처럼 읽혀 뺀다).
         자주 묻는 질문과 같은 틀(제목 4칸 · 목록 8칸, 선으로 나눈 줄). 줄은 누르는 것이 아니다 — 시작 버튼은 첫 화면과 게임 화면 띠 둘뿐(e2e/build.spec.ts).
-        바뀔 수 있는 개수(AI n대·n명)는 적지 않는다. 친구 차의 통과·반투명 같은 말도 쓰지 않는다(충돌이 붙으면 틀린 말이 된다).
+        바뀔 수 있는 개수(AI n대·n명)와 친구 차 충돌 같은 바뀔 수 있는 규칙은 적지 않는다.
         모드마다 실제 게임 사진은 따로 찍어 더한다(맥 GPU, 로컬 미리보기 — 배포 사이트에서 찍으면 진짜 랭킹·계정이 생긴다).
       -->
       <section class="block play" id="play" aria-labelledby="play-title">
@@ -356,7 +361,7 @@
       </section>
 
       <!--
-        ───────── 서킷: 넓은 사진 띠 둘(D3안) ─────────
+        ───────── 서킷: 넓은 사진 띠 셋(D3안) ─────────
         글은 서킷 이름과 길이뿐. 길이는 빌드가 게임 트랙 데이터로 재서 넣는다(@km 자리표, site/tracklen.ts · site/plugin.ts).
         띠는 첫 화면 띠처럼 1440px까지 넓게, 본문 칸 밖으로 나간다. 사진은 스크롤에 맞춰 머리띠와 같은 기울기의 칼날로 열린다(D3+안, site/motion.ts).
         크레센트 베이는 첫 화면 둘째 장과 같은 사진의 다른 자리(왼쪽 해안 도로와 빌딩)를 1.35배로 잘라 쓴다. 이 서킷을 찍은 사진은 이것뿐이다.
@@ -365,7 +370,7 @@
         <header class="block__head"><h2 id="circuits-title">서킷</h2></header>
         <ul class="circuits__list">
           <!-- 사진은 글 없이, 이름과 길이는 사진 아래에. 크레센트 베이는 출발 전 시네마틱의 폭 전체(1600px, 첫 화면 장과 다른 구도),
-               네오 시티는 노을 속 은색 부가티. 띠 높이를 사진 비율에 맞춰 원본보다 크게 늘려 그리지 않는다(site.css). -->
+               알프스 밸리는 눈 덮인 베터호른(사용자 고름, 2026-12-24), 네오 시티는 노을 속 은색 부가티. 띠 높이를 사진 비율에 맞춰 원본보다 크게 늘려 그리지 않는다(site.css). -->
           <li class="circuit circuit--coast">
             <div class="circuit__media" data-circuit>
               <img src="/site/circuit-coast-1600.webp" srcset="/site/circuit-coast-960.webp 960w, /site/circuit-coast-1600.webp 1600w, /site/circuit-coast-2560.webp 2560w, /site/circuit-coast-3840.webp 3840w"
@@ -375,6 +380,17 @@
             <div class="circuit__text">
               <h3 class="circuit__name">크레센트 베이 서킷</h3>
               <p class="circuit__len"><span class="num"><!--@km:coast--></span><small>km</small></p>
+            </div>
+          </li>
+          <li class="circuit circuit--alpine">
+            <div class="circuit__media" data-circuit>
+              <img src="/site/circuit-alpine-1600.webp" srcset="/site/circuit-alpine-960.webp 960w, /site/circuit-alpine-1600.webp 1600w, /site/circuit-alpine-2560.webp 2560w, /site/circuit-alpine-3840.webp 3840w"
+                sizes="(min-width: 1138px) 100vw, 1138px" width="1600" height="405" loading="lazy" decoding="async"
+                alt="눈 내리는 알프스 밸리, 눈 덮인 바위산을 향해 달리는 빨간 아우디 R8의 뒷모습" />
+            </div>
+            <div class="circuit__text">
+              <h3 class="circuit__name">알프스 밸리 서킷</h3>
+              <p class="circuit__len"><span class="num"><!--@km:alpine--></span><small>km</small></p>
             </div>
           </li>
           <li class="circuit circuit--city">
@@ -401,7 +417,7 @@
           <dl class="keys">
             <div><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>가속과 브레이크 <small>서 있을 때 ↓는 후진</small></dd></div>
             <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>방향 전환</dd></div>
-            <div><dt><kbd>Space</kbd></dt><dd>드리프트</dd></div>
+            <div><dt><kbd>Space</kbd></dt><dd>누르는 동안 드리프트</dd></div>
             <div><dt><kbd>Shift</kbd></dt><dd>부스트 <small>드리프트·추월하거나 상대 차에 바짝 붙으면 차요</small></dd></div>
             <div><dt><kbd>C</kbd></dt><dd>시점 바꾸기</dd></div>
             <div><dt><kbd>R</kbd></dt><dd>트랙으로 복귀</dd></div>
@@ -418,8 +434,8 @@
       </section>
 
       <!-- ───────── 게임 화면(D4안 → D5안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
-           - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 두 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
-           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면만(첫 화면 세 장 · 서킷 두 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
+           - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
+           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면만(첫 화면 세 장 · 서킷 세 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
              D7안: 사용자가 정한 다섯 장, 앞모습·뒷모습이 붙지 않게 이 순서 — 한낮 커브의 람보르기니 앞모습, 노을 도심 람보르기니 뒷모습, 관중석 앞 람보르기니, 한낮 네오 시티의 람보르기니 뒷모습, 관중석 옆 노을 직선. 모두 HUD 없는 화면.
            - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 띠 아래 시작 버튼 옆 한 줄뿐(D5안: 게임 화면을 먼저 보고 누르게 띠 아래로 옮김).
              멈춤 버튼은 띠 오른쪽 아래에 얹는다.
@@ -595,6 +611,7 @@
             <select name="where">
               <option value="">잘 모르겠어요</option>
               <option>크레센트 베이 서킷</option>
+              <option>알프스 밸리 서킷</option>
               <option>네오 시티 서킷</option>
               <option>기록 도전·랭킹</option>
               <option>친구와 레이스</option>

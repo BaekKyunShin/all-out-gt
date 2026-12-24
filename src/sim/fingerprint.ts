@@ -165,7 +165,11 @@ function trackSamples(def: TrackDef): { samples: Record<string, unknown>; startS
  */
 export function physicsInputs(): Record<string, unknown> {
   const parts: Record<string, unknown> = {};
-  for (const spec of CARS) parts[`car:${spec.id}`] = calibrate(spec);
+  for (const spec of CARS) {
+    // 차끼리 부딪히는 모양은 뺀다: 혼자 달리는 기록 도전에는 쓰이지 않는다(친구 방은 ROOM_RULES와 방 기준값이 지킨다)
+    const { outline: _, ...params } = calibrate(spec);
+    parts[`car:${spec.id}`] = params;
+  }
   parts.surfaceGrip = SURFACE_GRIP;
   parts.assists = ASSIST_LEVELS.map((level) => [level, assistsFor(level)]);
   for (const def of TRACKS) parts[`track:${def.id}`] = trackSamples(def);

@@ -160,7 +160,7 @@ describe('planStreetProps', () => {
   });
 
   it('고가도로가 없는 트랙에서도 예외 없이 배치하고, 고가 자리 아래에도 키 큰 소품이 설 수 있다', () => {
-    const def = { ...CITY_CIRCUIT, scenery: { zoning: 'city' as const } };
+    const def = { ...CITY_CIRCUIT, scenery: { kind: 'city' as const, zoning: 'city' as const } };
     const bare = planStreetProps(track, def, planCity(track, def, 7, 1), 7, 1);
     const o = CITY_OVERPASS;
     const tallUnder = (p: PropSpot) => (p.kind === 'trafficLight' || p.kind === 'lamp' || p.kind === 'sign') && Math.abs(p.x - o.x0) < o.width / 2 + 2.5 && p.z > o.z0 && p.z < o.z1;

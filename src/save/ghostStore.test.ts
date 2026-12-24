@@ -50,7 +50,7 @@ describe('GhostStore', () => {
     testGhosts(mem).submit(entry(90000));
     expect(JSON.parse(mem.getItem(GHOSTS_KEY)!).slots['coast:dry'].best).not.toHaveProperty('startS');
     const legacy = new MemStorage();
-    legacy.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: { ...entry(91000), startS: 374, lateral: -3 }, cars: {} } } }));
+    legacy.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { best: { ...entry(91000), startS: 374, lateral: -3 }, cars: {} } } }));
     const store = testGhosts(legacy);
     expect(store.dropped).toBe(false);
     expect(store.slot('coast', 'dry')?.best?.lapMs).toBe(91000);
@@ -103,7 +103,7 @@ describe('GhostStore', () => {
 
   it('칸 하나가 깨지면 그 칸만 버린다', () => {
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: entry(90000), cars: { 'mazda-rx7': car(90000) } }, 'city:wet': { best: { lapMs: 'x' }, cars: {} } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { best: entry(90000), cars: { 'mazda-rx7': car(90000) } }, 'city:wet': { best: { lapMs: 'x' }, cars: {} } } }));
     const store = testGhosts(mem);
     expect(store.slot('coast', 'dry')?.best?.lapMs).toBe(90000);
     expect(store.slot('city', 'wet')).toBeUndefined();
@@ -112,7 +112,7 @@ describe('GhostStore', () => {
 
   it('칸 이름과 기록의 트랙·노면이 다르면 그 칸을 버린다', () => {
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'city:dry': { best: entry(90000), cars: { 'mazda-rx7': car(90000) } }, 'coast:wet': { best: entry(91000), cars: {} } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'city:dry': { best: entry(90000), cars: { 'mazda-rx7': car(90000) } }, 'coast:wet': { best: entry(91000), cars: {} } } }));
     const store = testGhosts(mem);
     expect(store.slot('city', 'dry')).toBeUndefined();
     expect(store.slot('coast', 'wet')).toBeUndefined();
@@ -124,7 +124,7 @@ describe('GhostStore', () => {
     mem.setItem(
       GHOSTS_KEY,
       JSON.stringify({
-        version: 2,
+        version: 3,
         slots: {
           'coast:dry': { best: entry(90000, 'mazda-rx7'), cars: { 'mazda-rx7': car(95000), 'audi-r8-v10': car(93000) } },
           'city:dry': { best: { ...entry(80000, 'audi-r8-v10'), trackId: 'city' }, cars: {} },
@@ -187,27 +187,30 @@ describe('GhostStore', () => {
 /** 백업 키에 남은 깨진 조각들(경로 → 원문 조각). */
 const backupParts = (mem: MemStorage): Record<string, unknown> => JSON.parse(mem.getItem(`${GHOSTS_KEY}:backup`) ?? '{"parts":{}}').parts;
 
-describe('GhostStore — 이번 업데이트(SIM 1 → 2)에서 1-a 기록 비우기(사용자 결정 2026-12-13)', () => {
-  it('1-a 꼴(version 1)은 옮기지 않고 빈 저장으로 시작한다 — 백업·알림 없이, 다음 쓰기에 version 2로 덮는다', () => {
+describe('GhostStore — 드리프트 업데이트(SIM 2 → 3) 앞의 기록 비우기(사용자 결정 2026-12-24)', () => {
+  it.each([
+    ['1-a 꼴', 1, { carBest: { 'mazda-rx7': 90000, 'audi-r8-v10': 93000 } }],
+    ['드리프트를 바꾸기 전 꼴', 2, { cars: { 'mazda-rx7': car(90000, { sim: 2, inputs: 'RX7', upload: 'pending' }) } }],
+  ])('%s(version %i)은 옮기지 않고 빈 저장으로 시작한다 — 백업·알림 없이, 올릴 판도 없이, 다음 쓰기에 version 3으로 덮는다', (_name, version, rest) => {
     const mem = new MemStorage();
-    const old = JSON.stringify({ version: 1, slots: { 'coast:dry': { best: entry(90000, 'mazda-rx7', { inputs: 'RX7' }), carBest: { 'mazda-rx7': 90000, 'audi-r8-v10': 93000 } } } });
+    const old = JSON.stringify({ version, slots: { 'coast:dry': { best: entry(90000, 'mazda-rx7', { sim: version, inputs: 'RX7' }), ...rest } } });
     mem.setItem(GHOSTS_KEY, old);
     const writes = mem.writes;
     const store = testGhosts(mem);
     expect(store.slot('coast', 'dry')).toBeUndefined();
-    expect(store.pending(1)).toEqual([]);
+    expect(store.pending(version)).toEqual([]);
     expect(store.takeDropped()).toBe(false);
     expect(mem.getItem(`${GHOSTS_KEY}:backup`)).toBeNull();
     expect(mem.writes).toBe(writes);
     // 처음 낸 판은 첫 기록이다(옛 최고와 견주지 않는다).
     expect(store.submit(entry(95000, 'bmw-m4', { sim: 2 }))).toEqual({ newBest: true, carBest: true, prevBestMs: undefined, prevCarBestMs: undefined });
     const written = JSON.parse(mem.getItem(GHOSTS_KEY)!);
-    expect(written.version).toBe(2);
+    expect(written.version).toBe(3);
     expect(Object.keys(written.slots['coast:dry'].cars)).toEqual(['bmw-m4']);
     expect(mem.getItem(`${GHOSTS_KEY}:backup`)).toBeNull();
   });
 
-  it('새 꼴(version 2) 기록은 비우지 않는다(한 번만)', () => {
+  it('새 꼴(version 3) 기록은 비우지 않는다(한 번만)', () => {
     const mem = new MemStorage();
     testGhosts(mem).submit(entry(90000, 'mazda-rx7', { sim: 2 }));
     expect(testGhosts(mem).slot('coast', 'dry')?.best?.lapMs).toBe(90000);
@@ -233,7 +236,7 @@ describe('GhostStore — 차별 최고의 조작 기록(R-5)', () => {
 
   it('조작 기록이 빈 차 항목도 올림 상태를 그대로 읽는다(서버 줄 = 서버가 가진 그 차 최고 · 자동 주행 판) — 올릴 차례(pending)에는 나오지 않는다', () => {
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000, { inputs: '', upload: 'done' }), 'audi-r8-v10': car(91000, { inputs: '' }) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000, { inputs: '', upload: 'done' }), 'audi-r8-v10': car(91000, { inputs: '' }) } } } }));
     const store = testGhosts(mem);
     expect(Object.values(store.slot('coast', 'dry')!.cars).map((c) => c.upload)).toEqual(['done', 'pending']);
     expect(store.pending(1)).toEqual([]);
@@ -245,7 +248,7 @@ describe('GhostStore — 차별 최고의 조작 기록(R-5)', () => {
     mem.setItem(
       GHOSTS_KEY,
       JSON.stringify({
-        version: 2,
+        version: 3,
         slots: {
           'coast:dry': {
             best: entry(90000),
@@ -268,7 +271,7 @@ describe('GhostStore — 차별 최고의 조작 기록(R-5)', () => {
 
   it('칸 이름이 「트랙:노면」 꼴이 아니면 그 칸을 버린다(올릴 때 노면을 알 수 없다)', () => {
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:mud': { cars: { 'mazda-rx7': car(90000) } }, coast: { cars: {} }, 'coast:dry': { cars: { 'mazda-rx7': car(91000) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:mud': { cars: { 'mazda-rx7': car(90000) } }, coast: { cars: {} }, 'coast:dry': { cars: { 'mazda-rx7': car(91000) } } } }));
     const store = testGhosts(mem);
     expect(store.dropped).toBe(true);
     expect(Object.keys(backupParts(mem)).sort()).toEqual(['coast', 'coast:mud']);
@@ -326,7 +329,7 @@ describe('GhostStore — 물리를 고친 뒤의 차별 최고(설계 1절 「�
   it('칸 최고를 내지 않은 차도 옛 물리 항목이 지금 물리 판을 막지 않고, 옛 시각은 화면 비교에만 남는다', () => {
     const mem = new MemStorage();
     const old = entry(70000, 'mazda-rx7', { sim: 1, inputs: 'OLD' });
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: old, cars: { 'mazda-rx7': carBestOf(old), 'audi-r8-v10': car(75000, { inputs: 'OLD-R8' }) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { best: old, cars: { 'mazda-rx7': carBestOf(old), 'audi-r8-v10': car(75000, { inputs: 'OLD-R8' }) } } } }));
     const store = testGhosts(mem);
     expect(store.submit(entry(71000, 'mazda-rx7', { sim: 2, inputs: 'RX7' })).carBest).toBe(false);
     expect(store.submit(entry(76000, 'audi-r8-v10', { sim: 2, inputs: 'R8' })).carBest).toBe(false);
@@ -364,7 +367,7 @@ describe('GhostStore — 물리를 고친 뒤의 차별 최고(설계 1절 「�
 
   it('다음 물리의 탭이 낸 항목은 이 탭의 옛 물리 판이 밀어내지 않는다(그 판의 시각은 화면 비교에만)', () => {
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(72000, { sim: 3, inputs: 'NEXT' }) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(72000, { sim: 3, inputs: 'NEXT' }) } } } }));
     const store = testGhosts(mem);
     expect(store.submit(entry(71000, 'mazda-rx7', { sim: 2, inputs: 'MINE' })).carBest).toBe(true);
     expect(store.slot('coast', 'dry')?.cars['mazda-rx7']).toEqual(car(72000, { sim: 3, inputs: 'NEXT', olderMs: 71000 }));
@@ -402,7 +405,7 @@ describe('GhostStore — 물리를 고친 뒤의 차별 최고(설계 1절 「�
 
   it('옛 물리 시각(olderMs)이 틀린 차 항목은 그 차만 버린다', () => {
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000, { olderMs: 'x' as never }), 'audi-r8-v10': car(91000, { sim: 2, olderMs: 89000 }) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000, { olderMs: 'x' as never }), 'audi-r8-v10': car(91000, { sim: 2, olderMs: 89000 }) } } } }));
     const store = testGhosts(mem);
     expect(store.dropped).toBe(true);
     expect(store.slot('coast', 'dry')?.cars).toEqual({ 'audi-r8-v10': car(91000, { sim: 2, olderMs: 89000 }) });
@@ -416,7 +419,7 @@ describe('GhostStore — 풀 수 없는 최고 기록(I-1)', () => {
     const badMarks = entry(80000, 'ford-gt', { trackId: 'city', marks: 'AAA' });
     mem.setItem(
       GHOSTS_KEY,
-      JSON.stringify({ version: 2, slots: { 'coast:dry': { best: broken, cars: { 'mazda-rx7': car(90000) } }, 'city:dry': { best: badMarks, cars: { 'ford-gt': car(80000) } } } }),
+      JSON.stringify({ version: 3, slots: { 'coast:dry': { best: broken, cars: { 'mazda-rx7': car(90000) } }, 'city:dry': { best: badMarks, cars: { 'ford-gt': car(80000) } } } }),
     );
     const store = testGhosts(mem);
     expect(store.slot('coast', 'dry')).toEqual({ cars: { 'mazda-rx7': car(90000) } });
@@ -437,7 +440,7 @@ describe('GhostStore — 풀 수 없는 최고 기록(I-1)', () => {
   it('두 탭: 한 탭이 버린 풀 수 없는 기록을 다른 탭이 들고 있다가 써서 되살리지 않는다', () => {
     const mem = new MemStorage();
     const broken = entry(85000, 'mazda-rx7', { motion: 'AAAA' });
-    const raw = JSON.stringify({ version: 2, slots: { 'coast:dry': { best: broken, cars: { 'mazda-rx7': car(85000) } } } });
+    const raw = JSON.stringify({ version: 3, slots: { 'coast:dry': { best: broken, cars: { 'mazda-rx7': car(85000) } } } });
     mem.setItem(GHOSTS_KEY, raw);
     const b = testGhosts(mem); // 같은 원문을 먼저 읽은 탭
     const a = testGhosts(mem);
@@ -464,7 +467,7 @@ describe('GhostStore — 풀 수 없는 최고 기록(I-1)', () => {
     const bytes = fromBase64(good.motion);
     bytes[0] = 0; // 프레임 수 0: 길이·차·시각·날짜는 같고 풀리지 않는다
     const broken = { ...good, motion: toBase64(bytes) };
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: broken, cars: { 'mazda-rx7': carBestOf(good) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { best: broken, cars: { 'mazda-rx7': carBestOf(good) } } } }));
     const b = testGhosts(mem); // 깨진 판을 먼저 본 탭
     b.listen(wins[1]!);
     const before = mem.writes;
@@ -485,7 +488,7 @@ describe('GhostStore — 백업 크기(I-3)', () => {
     mem.setItem(GHOSTS_KEY, '{not json');
     testGhosts(mem);
     expect(backupParts(mem)).toEqual({ '': '{not json' });
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000), 'audi-r8-v10': { lapMs: -1 } } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { cars: { 'mazda-rx7': car(90000), 'audi-r8-v10': { lapMs: -1 } } } } }));
     testGhosts(mem);
     expect(backupParts(mem)).toEqual({ '': '{not json', 'coast:dry/cars/audi-r8-v10': { lapMs: -1 } });
   });
@@ -807,7 +810,7 @@ describe('GhostStore — 여러 탭(R-8)', () => {
     const fresh = testGhosts(mem);
     expect(fresh.pending(1).map((p) => p.inputs)).toEqual(['R8', 'RX7']);
     expect(fresh.slot('city', 'dry')).toBeUndefined();
-    expect(JSON.parse(mem.getItem(GHOSTS_KEY)!).version).toBe(2);
+    expect(JSON.parse(mem.getItem(GHOSTS_KEY)!).version).toBe(3);
     expect(mem.getItem(`${GHOSTS_KEY}:backup`)).toBeNull();
   });
 
@@ -818,7 +821,7 @@ describe('GhostStore — 여러 탭(R-8)', () => {
     b.submit(entry(80000, 'ford-gt', { trackId: 'city' }));
     drain();
     // 저장소가 다른 판 하나만 남긴 채 덮였다(동시에 쓴 탭 등).
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:wet': { cars: { 'bmw-m4': car(99000) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:wet': { cars: { 'bmw-m4': car(99000) } } } }));
     expect(drain()).toBeLessThanOrEqual(2);
     const fresh = testGhosts(mem);
     expect(Object.keys(fresh.pending(1).reduce<Record<string, true>>((o, p) => ({ ...o, [`${p.trackId}:${p.surface}:${p.carId}`]: true }), {})).sort()).toEqual([
@@ -881,7 +884,7 @@ describe('GhostStore — 여러 탭(R-8)', () => {
     expect(testGhosts(mem).slot('coast', 'dry')?.best?.lapMs).toBe(90000);
     expect(backupParts(mem)).toEqual({ '': '{first broken' });
     expect(store.dropped).toBe(false);
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'city:dry': { best: { lapMs: 'x' }, cars: {} }, 'city:wet': { cars: { 'ford-gt': car(80000) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'city:dry': { best: { lapMs: 'x' }, cars: {} }, 'city:wet': { cars: { 'ford-gt': car(80000) } } } }));
     store.submit(entry(95000, 'audi-r8-v10'));
     const fresh = testGhosts(mem);
     expect(fresh.slot('city', 'wet')?.cars['ford-gt']?.lapMs).toBe(80000);
@@ -898,15 +901,15 @@ describe('GhostStore — 여러 탭(R-8)', () => {
     mem.failWrites = true;
     store.submit(entry(90000));
     expect(store.persistent).toBe(false);
-    mem.map.set(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'city:wet': { cars: { 'ford-gt': car(80000) } } } }));
+    mem.map.set(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'city:wet': { cars: { 'ford-gt': car(80000) } } } }));
     store.submit(entry(95000, 'audi-r8-v10'));
     win.fire(GHOSTS_KEY);
     expect(store.slot('city', 'wet')).toBeUndefined();
   });
 
-  it('다음 버전(version 3 이상)의 저장을 읽으면 읽을 수 있는 것만 읽고 쓰지 않는다(그 탭의 데이터를 지우지 않게)', () => {
+  it('다음 버전(version 4 이상)의 저장을 읽으면 읽을 수 있는 것만 읽고 쓰지 않는다(그 탭의 데이터를 지우지 않게)', () => {
     const mem = new MemStorage();
-    const raw = JSON.stringify({ version: 3, slots: { 'coast:dry': { best: entry(90000), cars: { 'mazda-rx7': car(90000), 'audi-r8-v10': { lapMs: 93000, fancy: true } } } } });
+    const raw = JSON.stringify({ version: 4, slots: { 'coast:dry': { best: entry(90000), cars: { 'mazda-rx7': car(90000), 'audi-r8-v10': { lapMs: 93000, fancy: true } } } } });
     mem.setItem(GHOSTS_KEY, raw);
     const store = testGhosts(mem);
     expect(store.persistent).toBe(false);
@@ -918,7 +921,7 @@ describe('GhostStore — 여러 탭(R-8)', () => {
 
   it('다음 버전이 구조를 바꿔 칸 표(slots)가 없어도 다음 버전으로 보고 쓰지 않는다(백업도 하지 않는다)', () => {
     const mem = new MemStorage();
-    const raw = JSON.stringify({ version: 3, records: { 'coast:dry': [] } });
+    const raw = JSON.stringify({ version: 4, records: { 'coast:dry': [] } });
     mem.setItem(GHOSTS_KEY, raw);
     const store = testGhosts(mem);
     expect(store.persistent).toBe(false);
@@ -941,7 +944,7 @@ describe('GhostStore — 여러 탭(R-8)', () => {
     const mem = new MemStorage();
     const store = testGhosts(mem);
     store.submit(entry(90000));
-    const raw = JSON.stringify({ version: 3, slots: { 'city:dry': { cars: { 'ford-gt': car(80000) } } } });
+    const raw = JSON.stringify({ version: 4, slots: { 'city:dry': { cars: { 'ford-gt': car(80000) } } } });
     mem.setItem(GHOSTS_KEY, raw);
     store.submit(entry(85000));
     expect(store.persistent).toBe(false);
@@ -1354,7 +1357,7 @@ describe('GhostStore — 되살릴 기록(움직임 없는 칸 최고)', () => {
     const mem = new MemStorage();
     const cars = { 'mazda-rx7': car(90000, { sim: SIM_VERSION - 1, inputs: 'SRV', upload: 'done' }) };
     for (const stale of [bare(course(90000, { sim: SIM_VERSION - 1 })), bare(row(90000, { sim: SIM_VERSION - 1 }))]) {
-      mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'coast:dry': { best: stale, cars } } }));
+      mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'coast:dry': { best: stale, cars } } }));
       const store = testGhosts(mem);
       expect(store.slot('coast', 'dry')).toEqual({ cars });
       expect(store.dropped).toBe(false);

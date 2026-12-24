@@ -9,6 +9,8 @@ export type HintLayout = 'off' | 'big' | 'normal';
 export interface KeyHint {
   keys: readonly string[];
   label: string;
+  /** 주행 안내에서 설명 위에 작게 얹을 label의 앞부분(한 줄로 쓰면 1280×720에서 줄이 넘친다). */
+  lead?: string;
 }
 
 /** 주행 안내 위 줄: 운전에 쓰는 키(크게). 설명은 처음 하는 사람도 아는 말로. */
@@ -16,7 +18,7 @@ export const DRIVE_HINTS: readonly KeyHint[] = [
   { keys: ['↑'], label: '가속' },
   { keys: ['↓'], label: '브레이크·후진' },
   { keys: ['←', '→'], label: '방향 전환' },
-  { keys: ['Space'], label: '드리프트' },
+  { keys: ['Space'], label: '누르는 동안 드리프트', lead: '누르는 동안' },
   { keys: ['Shift'], label: '부스트' },
 ];
 
@@ -50,7 +52,9 @@ export const PAUSE_HINTS: readonly KeyHint[] = [...DRIVE_HINTS, ...OTHER_HINTS.f
 function keycapItem(hint: KeyHint): HTMLElement {
   const item = h('span', 'keys__item');
   for (const k of hint.keys) h('kbd', `keys__cap${k.length > 2 ? ' is-wide' : ''}`, item, k);
-  h('span', 'keys__label', item, hint.label);
+  const label = h('span', 'keys__label', item);
+  if (hint.lead) h('span', 'keys__lead', label, hint.lead);
+  label.append(hint.label.slice(hint.lead?.length ?? 0));
   return item;
 }
 

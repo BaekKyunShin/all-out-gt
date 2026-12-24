@@ -653,7 +653,7 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     expect((await db.query(`SELECT 1 FROM race_results`)).length).toBe(0);
   });
 
-  it('기록 도전 72줄(트랙 2 × 노면 3 × 차 12) + 레이스 3트랙도 한 답 — 조작 기록 없이 줄마다 수백 바이트, 코스 최고는 그 코스 한 줄의 조작 기록만', async () => {
+  it('기록 도전 108줄(트랙 3 × 노면 3 × 차 12) + 레이스 4트랙(시험 트랙까지)도 한 답 — 조작 기록 없이 줄마다 수백 바이트, 코스 최고는 그 코스 한 줄의 조작 기록만', async () => {
     const cookie = await join();
     const tracks = TRACKS.filter(isChallengeTrack).map((t) => t.id);
     await db.query(
@@ -666,10 +666,10 @@ describe('내 기록(GET /api/records) · 레이스 판(POST /api/race)', () => 
     const text = await res.text();
     const body = JSON.parse(text) as MyRecordsAnswer;
     expect(res.status).toBe(200);
-    expect(body.challenge).toHaveLength(72);
+    expect(body.challenge).toHaveLength(108);
     expect(body.challenge.every((r) => !('inputs' in r))).toBe(true);
     expect(body.race).toHaveLength(TRACKS.length);
-    expect(new TextEncoder().encode(text).length).toBeLessThan(72 * 200 + TRACKS.length * 300);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(108 * 200 + TRACKS.length * 300);
     const one = await (await call('records', { cookie, query: BOARD })).text();
     expect((JSON.parse(one) as CourseBestAnswer).best!.inputs).toBe(fixture.inputs);
     expect(one.length).toBeLessThan(fixture.inputs.length + 300);

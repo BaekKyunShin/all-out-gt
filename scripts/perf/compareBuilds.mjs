@@ -3,7 +3,7 @@
 // 상한 없는 간격 평균을 재고, 이어서 직렬 일(프레임마다 GPU 기다림) 평균을 잰다. A B A B … 순서로 repeat번.
 // 실행(측정 빌드 둘을 다른 포트로 띄운 뒤):
 //   npx vite build --mode perf --outDir dist-perf-a  (바꾸기 전 커밋에서)  →  npx vite preview --outDir dist-perf-a --port 4177 --strictPort
-//   caffeinate -i node scripts/perf/compareBuilds.mjs --a http://localhost:4177 --b http://localhost:4178 [--scenes coast,city] [--quality high]
+//   caffeinate -i node scripts/perf/compareBuilds.mjs --a http://localhost:4177 --b http://localhost:4178 [--scenes coast,alpine,city] [--quality high]
 //        [--repeat 3] [--warm 7000] [--record 20000] [--serial 8000] [--dpr 1]
 import { chromium } from '@playwright/test';
 
@@ -19,9 +19,10 @@ if (!A || !B) {
 }
 const SCENES = {
   coast: 'track=coast&tod=sunset&weather=clear',
+  alpine: 'track=alpine&tod=day&weather=clear',
   city: 'track=city&tod=night&weather=rain',
 };
-const scenes = arg('scenes', 'coast,city').split(',');
+const scenes = arg('scenes', 'coast,alpine,city').split(',');
 const qualities = arg('quality', 'high').split(',');
 const REPEAT = Number(arg('repeat', '3'));
 const WARM = Number(arg('warm', '7000'));

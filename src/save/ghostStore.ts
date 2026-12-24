@@ -65,7 +65,7 @@ const UPLOAD_RANK: Readonly<Record<UploadState, number>> = { pending: 0, rejecte
  * 결과 판의 「이 차로는 가장 빠른 기록」은 이 항목 시각이 아니라 화면 시각(carShownMs — 옛 물리 시각 olderMs까지 넣어 가장 빠른 것)과 견준다.
  * 조작 기록(inputs)이 빈 문자열이면 올릴 수 없다 — 자동 주행 판 · 서버 줄(서버가 가진 그 차 최고 — 올림, 조작 기록은 받지 않는다).
  * 크기: 이 PC에서 낸 칸 최고 기록의 차 항목은 대개 그 기록과 같은 조작 문자열을 한 벌 더 담는다(두 번 저장 — 단순함을 위해 허용).
- * 가득 차면(차 항목 72개 + 최고 기록 6개) 수 MB까지 갈 수 있다 — 그래서 백업은 깨진 부분만 담고, 저장이 한도에 걸리면 백업부터 지운다.
+ * 가득 차면(차 항목 108개 + 최고 기록 9개) 2.4M자쯤이다(저장소는 출처당 약 5M자) — 그래서 백업은 깨진 부분만 담고, 저장이 한도에 걸리면 백업부터 지운다.
  */
 export interface CarBest {
   lapMs: number;
@@ -122,12 +122,13 @@ export interface SubmitResult {
 }
 
 /**
- * 저장 형식 버전. 2: 차별 최고가 시각뿐(`carBest`)에서 조작 기록·올림 상태를 담은 항목(`cars`)으로.
- * 1(1-a 꼴)은 옮기지 않고 빈 저장으로 읽는다 — 이 형식이 바뀐 업데이트(물리 1 → 2)에서 한 번만 기존 기록을 모두 지운다(사용자 결정 2026-12-13,
- * 「게임을 새로 시작한 느낌」). 백업·알림도 없다. 다음 쓰기에 2로 덮인다. 그 뒤 물리를 고칠 때는 지우지 않는다(「업데이트 전 기록」 — CarBest.olderMs).
- * 이보다 큰 버전(다음 판의 탭이 쓴 것)은 읽을 수 있는 만큼 2의 규칙으로 읽고 쓰지 않는다 — 그 탭의 데이터를 지우지 않게.
+ * 저장 형식 버전. 2: 차별 최고가 시각뿐(`carBest`)에서 조작 기록·올림 상태를 담은 항목(`cars`)으로. 3: 꼴은 2 그대로이고 기록만 비운다.
+ * 이보다 작은 버전은 옮기지 않고 빈 저장으로 읽는다 — 기록을 모두 새로 시작하기로 한 업데이트에서만 올린다: 물리 1 → 2(사용자 결정 2026-12-13),
+ * 드리프트를 「누르는 동안만」으로 바꾼 물리 2 → 3(사용자 결정 2026-12-24 — 서버 기록도 함께 비운다). 백업·알림은 없고 다음 쓰기에 덮인다.
+ * 그 밖에 물리를 고칠 때는 지우지 않는다(「업데이트 전 기록」 — CarBest.olderMs).
+ * 이보다 큰 버전(다음 판의 탭이 쓴 것)은 읽을 수 있는 만큼 지금 규칙으로 읽고 쓰지 않는다 — 그 탭의 데이터를 지우지 않게.
  */
-const VERSION = 2;
+const VERSION = 3;
 
 /** 기록 하나의 꼴. 날짜는 toISOString 꼴이어야 한다 — 같은 시각의 두 기록을 날짜 글자로 견준다(betterEntry). */
 function isEntry(v: unknown): v is GhostEntry {
@@ -291,14 +292,14 @@ function readSlot(v: unknown, key: string, broken: Broken): ChallengeSlot | unde
 interface Parsed {
   slots: Record<string, ChallengeSlot>;
   broken: Broken;
-  /** 다음 판의 탭이 쓴 저장(version > 2): 읽기만 하고 쓰지 않는다. */
+  /** 다음 판의 탭이 쓴 저장(version > VERSION): 읽기만 하고 쓰지 않는다. */
   future: boolean;
 }
 
 /**
  * 원문 전체를 읽는다. JSON이 아니거나 칸 표가 없으면 undefined.
- * 1-a 꼴(version 1)은 빈 표로 읽는다(VERSION 주석 — 이번 업데이트에서 한 번 지운다. 깨진 것이 아니니 백업하지 않는다).
- * 다음 판의 저장(version > 2)은 칸 표를 보기 전에 가린다 — 구조가 바뀌어 칸 표가 없어도 깨진 것으로 보고 덮어쓰지 않게(빈 표로 읽는다).
+ * 옛 꼴(version < VERSION)은 빈 표로 읽는다(VERSION 주석 — 기록을 새로 시작한다. 깨진 것이 아니니 백업하지 않는다).
+ * 다음 판의 저장(version > VERSION)은 칸 표를 보기 전에 가린다 — 구조가 바뀌어 칸 표가 없어도 깨진 것으로 보고 덮어쓰지 않게(빈 표로 읽는다).
  */
 function parseSlots(raw: string): Parsed | undefined {
   let parsed: unknown;

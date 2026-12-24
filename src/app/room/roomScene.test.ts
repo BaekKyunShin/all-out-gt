@@ -12,7 +12,7 @@ import { RoomScene, viewOf } from './roomScene';
 
 const def = TRACKS.find((t) => t.id === 'coast')!, track = buildTrack(def.layout);
 const room = (n: number, more: Partial<RoomView> = {}): RoomView => ({
-  code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null },
+  code: '482913', hostId: 1, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'day', weather: 'clear', classes: null, bump: true },
   seats: Array.from({ length: n }, (_, i) => ({ id: i + 1, nick: `p${i + 1}`, slot: i + 1, carId: CARS[i]!.id, paint: null, carClass: 'S', wins: 0, ready: false, away: null, pct: null, lost: false, build: '2.1' })),
   grid: Array.from({ length: n }, (_, i) => i + 1), ai: [], race: null, results: null, resultsUntil: null, ...more,
 });
@@ -398,7 +398,7 @@ describe('방의 장면', () => {
     expect([scene.shade, scene.cars.party.length]).toEqual([0, 2]);
     const framed = vi.spyOn(stage, 'setParty');
     scene.leaveSoon();
-    scene.setRoom(room(2, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
+    scene.setRoom(room(2, { phase: 'race', race: { goAt: 0, seed: 1, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
     await run(0.15);
     expect(framed).not.toHaveBeenCalled();
     scene.leaveNow();
@@ -425,7 +425,7 @@ describe('방의 장면', () => {
     await run(1.5);
     expect(names()).toEqual(['p1', 'p2', 'p3']);
     const runners = [{ id: 2, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }];
-    scene.setRoom(room(3, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
+    scene.setRoom(room(3, { phase: 'race', race: { goAt: 0, seed: 1, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
     await run(1);
     expect(names()).toEqual(['p1', 'p3']);
   });
@@ -433,7 +433,7 @@ describe('방의 장면', () => {
   it('판에 이름이 남은 채 먼저 대기실로 나온 나: 내 차 한 대의 구도로 서고 이름표가 붙는다', async () => {
     const { scene, stage, run, tagged } = bench(), camera = new PerspectiveCamera(), framed = vi.spyOn(stage, 'setParty');
     const runners = [1, 2].map((id) => ({ id, nick: '', carId: '', paint: null, laps: 0, ms: null, bestLapMs: null, out: false }));
-    scene.setRoom(room(2, { phase: 'race', race: { goAt: 0, seed: 1, poseHz: 10, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
+    scene.setRoom(room(2, { phase: 'race', race: { goAt: 0, seed: 1, runners, ai: [], aiClass: 'S', deadlineMs: null } }), 1);
     scene.show('room');
     await run(1.5);
     scene.label(camera, 1920, 1080, { model: fake(), spec: CARS[0]! });

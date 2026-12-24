@@ -1,4 +1,5 @@
 import { clamp, lerp, smoothstep } from '../../core/math';
+import type { Weather } from '../../data/conditions';
 import type { IntroAerial } from '../../data/tracks/types';
 
 /**
@@ -45,6 +46,11 @@ export const INTRO_DURATION = INTRO.drone + INTRO.hero + INTRO.swing;
 
 /** 트랙별 첫 항공 컷(TrackDef.introAerial) 길이(초): 컷 뒤에 드론 샷부터 그대로 이어진다. */
 export const AERIAL = { duration: 3.4 } as const;
+
+/** 이 날씨에 넣을 항공 컷(없으면 드론 샷부터). */
+export function aerialIn(aerial: IntroAerial | undefined, weather: Weather): IntroAerial | undefined {
+  return aerial?.blind?.includes(weather) ? undefined : aerial;
+}
 
 /** 시네마틱 전체 길이: 항공 컷이 있으면 그만큼 길다. */
 export function introDuration(aerial?: IntroAerial): number {

@@ -12,7 +12,7 @@ import { replayLog } from './race/soloReplay';
 import { soloStart, startSoloRun, type SoloKey } from './race/soloStart';
 import type { AssistLevel } from './vehicle/assistLevels';
 import { SIM_VERSION } from './version';
-import { REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, regenRefusal, staleBaseline } from './versionGuard';
+import { REGEN_ENGINE_GOLDEN, REGEN_LAP_FIXTURE, diffParts, regenRefusal, staleBaseline } from './versionGuard';
 
 /**
  * 엔진 간 결정론: 온라인 기록판의 서버(Node·V8)가 선수의 조작 기록을 다시 달려 브라우저에서 낸 것과 비트까지 같은 랩을 내는지.
@@ -281,19 +281,15 @@ function compute(): Golden {
 
 /**
  * 저장된 기준과 견줘 물리가 바뀐 부분(regenRefusal에 넘긴다): 같은 표본인데 DMath 출력이 다름 · 물리 입력 부분이 다르거나 생기거나 없어짐 ·
- * 같은 고정본인데 다시 달린 결과가 다름. 표본이나 고정본만 새로 만든 것은 물리 변화가 아니다.
+ * 같은 고정본인데 다시 달린 결과가 다름. 표본이나 고정본만 새로 만든 것, 트랙을 더하기만 한 것(diffParts의 added)은 물리 변화가 아니다.
  */
 function physicsChanges(saved: Golden, now: Golden): string[] {
-  const names = new Set([...Object.keys(saved.parts), ...Object.keys(now.parts)]);
-  return [...names]
-    .filter((k) => saved.parts[k] !== now.parts[k])
-    .filter((k) => {
-      if (k === 'dmath:inputs') return false;
-      if (k.startsWith('dmath:')) return saved.parts['dmath:inputs'] === now.parts['dmath:inputs'];
-      if (k === 'lap') return saved.fixture === now.fixture;
-      return true;
-    })
-    .sort();
+  return diffParts(saved.parts, now.parts).changed.filter((k) => {
+    if (k === 'dmath:inputs') return false;
+    if (k.startsWith('dmath:')) return saved.parts['dmath:inputs'] === now.parts['dmath:inputs'];
+    if (k === 'lap') return saved.fixture === now.fixture;
+    return true;
+  });
 }
 
 /** Node에서만: fs는 변수 이름으로 가져와 브라우저 번들이 node:fs를 풀지 않게 한다. */

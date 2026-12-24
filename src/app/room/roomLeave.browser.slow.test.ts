@@ -118,13 +118,15 @@ describe('달리는 동안', { timeout: 120_000 }, () => {
     ['방에서 내보내지면', async () => server.close(ME.id, CLOSE.kicked)],
   ])('%s 보던 화면 그대로 어두워진다: 결승 장면으로 넘어갔다 가지 않는다', async (_, quit) => {
     await race();
-    const { camera } = app.game as unknown as { camera: { position: Vector3 } }, at = camera.position.clone();
+    const { camera } = app.game as unknown as { camera: { position: Vector3 } }, was = camera.position.clone();
     document.querySelector('.cine-cap')!.replaceChildren();
     await quit();
+    was.copy(camera.position); // 묻는 동안 AI가 서 있는 내 차를 스치면 카메라도 따라 움직인다: 한 프레임에 뛴 것만 본다
     let leap = 0, words = '';
     await play(500, () => {
       if (app.menu.visible) return;
-      leap = Math.max(leap, camera.position.distanceTo(at));
+      leap = Math.max(leap, camera.position.distanceTo(was));
+      was.copy(camera.position);
       words += document.querySelector('.cine-cap')!.textContent + (document.querySelector('.hud-note.is-offline:not([hidden])')?.textContent ?? '');
     });
     expect(app.menu.visible).toBe(true);

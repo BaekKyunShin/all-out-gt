@@ -24,7 +24,7 @@ export function createGhostPose(): GhostPose {
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** 움직임 두 프레임 사이 t(0~1)의 자세. 저장된 기록의 재생(GhostPlayback)과 친구 차(LivePoseBuffer)가 같이 쓴다. */
+/** 움직임 두 프레임 사이 t(0~1)의 자세. 저장된 기록의 재생(GhostPlayback)이 쓴다. */
 export function motionLerp(a: MotionFrame, b: MotionFrame, t: number, out: GhostPose): GhostPose {
   out.x = lerp(a.x, b.x, t);
   out.y = lerp(a.y, b.y, t);

@@ -22,12 +22,12 @@ describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
   it('기록이 없으면(로그인 전 — 사본 없음 포함) 메뉴에서 고를 수 있는 트랙만 빈 상태로 보여 준다', () => {
     expect(recordEntries(undefined)).toEqual(recordEntries(race({})));
     const list = recordEntries(race({}));
-    expect(list.map((e) => e.trackId)).toEqual(['coast', 'city']);
+    expect(list.map((e) => e.trackId)).toEqual(['coast', 'alpine', 'city']);
     const coast = list[0]!;
     expect(coast.has).toBe(false);
     expect(coast.time).toBe('--:--.---');
     expect(coast.car).toBeNull();
-    expect(coast.cells).toEqual([]);
+    expect(coast.facts).toEqual([]);
     expect(coast.track).toBe('크레센트 베이 서킷');
     expect(coast.trackEn).toBe('Crescent Bay Circuit');
     expect(coast.length).toBe(`${trackLengthKm(TRACKS[0]!).toFixed(1)} km`);
@@ -39,23 +39,18 @@ describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
     expect(city.time).toBe('1:23.184');
     expect(city.car).toEqual({ id: 'porsche-911-gt3-rs', brand: 'Porsche', model: '911 GT3 RS' });
     const speed = averageSpeedKmh(trackLengthKm(TRACKS[0]!), 83184);
-    expect(city.cells).toEqual([
-      { k: '시간대', v: '노을' },
-      { k: '날씨', v: '비' },
-      { k: '평균 속도', v: speed.toFixed(1), unit: 'km/h' },
-      { k: '날짜', v: '2026.11.12' },
-    ]);
+    expect(city.facts).toEqual(['노을', '비', `평균 ${speed.toFixed(1)} km/h`, '2026.11.12']);
   });
 
   it('메뉴에서 고를 수 없는 트랙(시험 트랙)은 기록이 있을 때만 나온다', () => {
     const list = recordEntries(race({ proving: lap({ lapMs: 61000 }) }));
-    expect(list.map((e) => e.trackId)).toEqual(['coast', 'city', 'proving']);
+    expect(list.map((e) => e.trackId)).toEqual(['coast', 'alpine', 'city', 'proving']);
     expect(list[0]!.has).toBe(false);
-    expect(list[2]!.time).toBe('1:01.000');
+    expect(list.at(-1)!.time).toBe('1:01.000');
   });
 
-  it('날짜가 없던 옛 기록은 날짜 칸을 뺀다', () => {
-    expect(recordEntries(race({ coast: lap({ date: new Date(0).toISOString() }) }))[0]!.cells.map((c) => c.k)).toEqual(['시간대', '날씨', '평균 속도']);
+  it('날짜가 없던 옛 기록은 날짜를 뺀다', () => {
+    expect(recordEntries(race({ coast: lap({ date: new Date(0).toISOString() }) }))[0]!.facts).toHaveLength(3);
   });
 
   it('지금은 없는 차로 세운 기록이면 차 id를 이름으로 쓴다', () => {

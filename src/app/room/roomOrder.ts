@@ -1,11 +1,13 @@
-import { POSE_TICKS } from '../../online/room/poseCodec';
 import { TIE_MS } from '../../online/room/race';
 import { OVERTAKE } from '../../sim/race/overtake';
 import { SIM_HZ, TICK_MS } from '../../sim/step';
 
+/** 거리를 적고 순위를 견주는 틱의 간격(15Hz). */
+export const ORDER_TICKS = 8;
+
 /**
- * 사람끼리의 순위 · 간격 · 추월(설계 3-5). 화면에 그려진 친구는 마지막 소식에서 이어 간 어림이라(LivePoseBuffer), 그림으로 견주면 나란히 달리는 둘이 서로 자기가 앞이라고 볼 때가 있다.
- * 그래서 모두의 기록이 닿은 가장 늦은 틱에서 달린 거리를 견준다. 어느 화면이나 보낸 표본의 틱(POSE_TICKS의 배수)을 하나도 거르지 않고 견주므로,
+ * 사람끼리의 순위 · 간격 · 추월(설계 3-5). 화면에 그려진 친구는 방금 누른 키를 짐작한 것이라(RoomRewind), 그림으로 견주면 나란히 달리는 둘이 서로 자기가 앞이라고 볼 때가 있다.
+ * 그래서 모두의 기록이 닿은 가장 늦은 틱에서 달린 거리를 견준다. 어느 화면이나 확정된 틱(ORDER_TICKS의 배수)을 하나도 거르지 않고 견주므로,
  * 기록이 언제 어떻게 묶여 닿았든 모두의 화면에서 같은 순위가 같은 차례로 바뀐다.
  */
 
@@ -86,7 +88,7 @@ export class RoomOrder {
     this.now = now;
     const until = this.known(now);
     const from = Math.max(this.tick, now - SILENT);
-    for (let t = (Math.floor(from / POSE_TICKS) + 1) * POSE_TICKS; t <= until; t += POSE_TICKS) this.compare(t);
+    for (let t = (Math.floor(from / ORDER_TICKS) + 1) * ORDER_TICKS; t <= until; t += ORDER_TICKS) this.compare(t);
   }
 
   /** 순위. 같은 기록은 같은 순위다(1 · 2 · 2 · 4). */

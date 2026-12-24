@@ -1,0 +1,13 @@
+[
+  {"name": "01-sunset-valley", "cond": "sunset-clear", "s": 2700, "v": 40, "cam": {"abs": [1150, 130, -250], "look": [500, 96, 60], "fov": 32}},
+  {"name": "02-sunset-straight", "cond": "sunset-clear", "car": "lamborghini-aventador-svj", "s": 120, "v": 50, "cam": {"x": 3.0, "y": 1.0, "z": -9, "lx": -0.4, "ly": 4.4, "lz": 14, "fov": 36}},
+  {"name": "03-sunset-backlight", "cond": "sunset-clear", "car": "lamborghini-aventador-svj", "s": 3500, "v": 40, "cam": {"x": 3.4, "y": 1.0, "z": -8, "lx": -3, "ly": 2.7, "lz": 12, "fov": 28}},
+  {"name": "04-day-peak", "cond": "day-clear", "car": "ferrari-812-competizione", "paint": "b3121d", "s": 380, "v": 50, "cam": {"x": 2.8, "y": 1.0, "z": -9, "lx": -0.8, "ly": 4.4, "lz": 14, "fov": 36}},
+  {"name": "07-snow-peak", "cond": "day-snow", "car": "audi-r8-v10", "paint": "8a0d17", "s": 380, "v": 45, "cam": {"x": 2.8, "y": 1.0, "z": -9, "lx": -0.8, "ly": 4.4, "lz": 14, "fov": 36}},
+  {"name": "08-snow-chalet", "cond": "day-snow", "car": "porsche-911-gt3-rs", "paint": "c98f00", "s": 1190, "v": 28, "cam": {"x": -4.2, "y": 1.1, "z": -9, "lx": 3, "ly": 3.1, "lz": 12, "fov": 33}},
+  {"name": "09-nightsnow-chalet", "cond": "night-snow", "car": "nissan-gtr-nismo", "s": 1172, "v": 28, "cam": {"x": -4.2, "y": 1.1, "z": -9, "lx": 3, "ly": 3.1, "lz": 12, "fov": 33}, "f": 47},
+  {"name": "10-night-chalet", "cond": "night-clear", "car": "mclaren-720s", "s": 1175, "v": 28, "cam": {"x": -4.2, "y": 1.1, "z": -9, "lx": 3, "ly": 3.1, "lz": 12, "fov": 33}},
+  {"name": "11-rain-peak", "cond": "day-rain", "car": "mercedes-amg-gt-black-series", "paint": "e0a800", "s": 380, "v": 46, "f": 70, "cam": {"x": 2.8, "y": 1.1, "z": -9, "lx": -0.8, "ly": 4.2, "lz": 14, "fov": 35}},
+  {"name": "12-fog-forest", "cond": "sunset-fog", "car": "porsche-911-gt3-rs", "paint": "b8430a", "s": 2880, "v": 40, "cam": {"x": -3, "y": 1.0, "z": -9, "lx": 2, "ly": 2.8, "lz": 14, "fov": 30}},
+  {"name": "13-nightrain-hairpin", "cond": "night-rain", "car": "mercedes-amg-gt-black-series", "paint": "e0a800", "s": 2430, "v": 28, "f": 80, "cam": {"x": -3.6, "y": 1.2, "z": -9, "lx": 2.4, "ly": 2.9, "lz": 12, "fov": 33}}
+]

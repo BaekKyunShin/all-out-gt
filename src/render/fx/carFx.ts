@@ -1,31 +1,40 @@
 import { Vector3, type Scene } from 'three';
 import type { Conditions } from '../../data/conditions';
-import type { Contact } from '../../sim/collision/collision';
 import { SURFACES } from '../../sim/track/surfaces';
 import type { Vehicle } from '../../sim/vehicle/vehicle';
 import type { CarModel } from '../car/buildCar';
 import { ParticlePool, type SpawnParams } from './fxCore';
 import { ParticleRenderer } from './particleRenderer';
 import { SkidMarks } from './skidMarks';
+import { SnowRenderer } from './snowRenderer';
+import { SnowSpray } from './snowSpray';
+import { SparkRenderer } from './sparkRenderer';
+import { Sparks, SPARKS_MOST, type Ground, type Mover, type SparkContact } from './sparks';
 
 const tmp = new Vector3();
 const fwd = new Vector3();
-/** 긁힘 불꽃 줄기의 초당 개수 이월 칸(emitCarry). */
-const SCRAPE_SLOT = 13;
+const STILL = { vx: 0, vz: 0 };
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 1, gravity: 0, glow: false };
 
 /**
- * 차 한 대의 이펙트: 스키드 마크, 타이어 연기, 흙먼지, 빗물 보라, 벽 불꽃, 니트로 화염, 변속 역화.
+ * 차 한 대의 이펙트: 스키드 마크, 타이어 연기, 흙먼지, 빗물 보라, 눈길의 눈, 벽 불꽃, 니트로 화염, 변속 역화.
  * 시뮬레이션 상태를 읽어 입자를 뿌리기만 한다.
  */
 export class CarFx {
   private readonly pool: ParticlePool;
   private readonly renderer: ParticleRenderer;
   private readonly skids: SkidMarks;
+  private readonly snowSpray: SnowSpray;
+  private readonly snowView: SnowRenderer;
+  private readonly sparks: Sparks;
+  private readonly sparkView: SparkRenderer;
+  private readonly ground: Ground = { x: 0, y: 0, z: 0, sx: 0, sz: 0 };
+  private readonly me: Mover = { x: 0, z: 0, vx: 0, vz: 0 };
   private time = 0;
   private lastGear = 1;
   private wet = 0;
-  private snow = 0;
+  /** 눈 덮인 노면인가 — 타이어 연기·흙먼지·물보라 대신 눈이 튄다. */
+  private snowy = false;
   private night = false;
   private emitCarry = new Float32Array(16);
   /** 물보라 입자 이월(차마다 따로: 바퀴 4 물줄기 + 뒷바퀴 2 물안개 + 2 테일램프 빛). */
@@ -37,15 +46,26 @@ export class CarFx {
     this.pool = new ParticlePool(maxParticles);
     this.renderer = new ParticleRenderer(scene, maxParticles);
     this.skids = new SkidMarks(scene, 4, 6000);
+    // 눈은 자리를 따로 둔다: 양의 상한이 되고, 배기 불꽃·연기를 밀어내지 않는다
+    const flakes = Math.round(Math.sqrt(maxParticles / 2600) * 1000);
+    this.snowSpray = new SnowSpray(flakes);
+    this.snowView = new SnowRenderer(scene, flakes);
+    this.sparks = new Sparks(SPARKS_MOST);
+    this.sparkView = new SparkRenderer(scene, SPARKS_MOST);
   }
 
   apply(c: Conditions): void {
     this.wet = c.wetness;
-    this.snow = c.snowCover;
+    this.snowy = c.snowCover > 0.5;
+    if (!this.snowy) this.snowSpray.clear();
     const night = c.time === 'night';
     this.night = night;
     const k = night ? 0.28 : c.time === 'sunset' ? 0.75 : 0.95;
     this.renderer.setLight(k, k * (night ? 1.05 : 0.97), k * (night ? 1.2 : 0.95));
+    // 눈은 그 시간의 빛에 물든다: 밤은 가로등·전조등, 노을은 누런 하늘(연기의 푸른 밤빛을 쓰면 눈밭 위에 푸른 얼룩으로 뜬다)
+    if (night) this.snowView.setLight(0.74, 0.65, 0.54);
+    else if (c.time === 'sunset') this.snowView.setLight(0.76, 0.69, 0.62);
+    else this.snowView.setLight(k, k, k);
   }
 
   /** 프레임당 n개(소수점은 다음 프레임으로 이월). */
@@ -153,19 +173,22 @@ export class CarFx {
     }
   }
 
-  /** 상대 차 물보라(젖은 날, 플레이어 가까이 있는 차만). update() 뒤에 부른다. */
+  /** 상대 차의 물보라·눈(플레이어 가까이 있는 차만). update() 앞에 부른다. */
   spray(dt: number, v: Vehicle, model: CarModel): void {
-    if (this.wet <= 0.4 || v.airborne) return;
+    const { snowy } = this;
+    if ((this.wet <= 0.4 && !snowy) || v.airborne) return;
     const speed = Math.abs(v.speed);
-    if (speed <= 8) return;
+    if (speed <= 8 && !snowy) return;
     const root = model.root;
-    if (root.position.distanceToSquared(this.playerAt) > 90 * 90) return;
+    const gap = root.position.distanceTo(this.playerAt);
+    if (gap > 90) return;
     root.updateMatrixWorld();
     fwd.set(Math.sin(v.yaw), 0, Math.cos(v.yaw));
     for (let i = 0; i < 4; i++) {
       const wp = model.wheels[i]!;
       tmp.set(wp.x, 0, wp.z).applyMatrix4(root.matrixWorld);
-      this.sprayWheel(v, i, tmp, v, speed, dt, 1);
+      if (snowy) this.snowSpray.wheel(v, i, tmp, v, dt, Math.max(1, gap));
+      else this.sprayWheel(v, i, tmp, v, speed, dt, 1);
     }
   }
 
@@ -178,7 +201,7 @@ export class CarFx {
    * contact: 이번 프레임 가장 센 충돌, 없으면 닿은 채 긁는 접점(impulse 0, slide > 0).
    * pops: 이번 프레임 오버런 팝 세기(exhaustVoice의 ExhaustEvents, 소리와 같은 값).
    */
-  update(dt: number, v: Vehicle, model: CarModel, contact: Contact | null, roadY: number, pops?: readonly number[]): void {
+  update(dt: number, v: Vehicle, model: CarModel, contact: SparkContact | null, roadY: number, pops?: readonly number[]): void {
     this.time += dt;
     const root = model.root;
     root.updateMatrixWorld();
@@ -196,12 +219,13 @@ export class CarFx {
       const heading = v.yaw + (i < 2 ? w.steer : 0);
       this.skids.add(i, sliding, tmp.x, tmp.y + 0.015, tmp.z, Math.sin(heading), Math.cos(heading), wp.width * 0.42, (w.skid - 0.25) * 1.4, this.time);
 
-      // 타이어 연기(마른 노면), 젖으면 물보라, 눈이면 눈가루.
-      if (sliding && w.skid > 0.42) {
+      if (this.snowy) this.snowSpray.wheel(v, i, tmp, v, dt);
+      // 타이어 연기(젖은 길에서는 하얀 물안개). 눈길에서는 위의 눈이 대신한다.
+      if (sliding && w.skid > 0.42 && !this.snowy) {
         const rate = (w.skid - 0.35) * 70 * Math.min(1, speed / 12 + 0.3);
         const n = this.count(i, rate, dt);
         for (let k = 0; k < n; k++) {
-          const white = this.wet > 0.5 || this.snow > 0.5;
+          const white = this.wet > 0.5;
           this.emit({
             x: tmp.x + (Math.random() - 0.5) * 0.3,
             y: tmp.y + 0.15,
@@ -223,7 +247,7 @@ export class CarFx {
         }
       }
       // 흙·자갈·잔디 먼지
-      if (!v.airborne && surf.dust > 0 && speed > 4) {
+      if (!v.airborne && surf.dust > 0 && speed > 4 && !this.snowy) {
         const n = this.count(4 + i, surf.dust * speed * 1.6, dt);
         for (let k = 0; k < n; k++) {
           this.emit({
@@ -251,8 +275,22 @@ export class CarFx {
     }
     this.skids.flush(this.time);
 
+    // contact는 그린 차에 붙인 접점(app/frameHit)이라 내 차의 자리도 그린 자리로 준다
+    const { me } = this;
+    me.x = root.position.x;
+    me.z = root.position.z;
+    me.vx = v.vx;
+    me.vz = v.vz;
     // 벽·차에 부딪히면 불꽃 다발, 닿은 채 긁는 동안은 긁는 속도만큼 이어지는 불꽃 줄기
-    if (contact) this.sparks(dt, v, contact, roadY);
+    const { ground, sparks } = this, { q } = v;
+    ground.x = v.x;
+    ground.y = roadY;
+    ground.z = v.z;
+    ground.sx = -q.nx / q.ny;
+    ground.sz = -q.nz / q.ny;
+    sparks.update(dt, ground); // 접점은 이 프레임의 자리다: 있던 불꽃을 먼저 흘려보내고 새로 뿌린다
+    sparks.contact(dt, me, contact, roadY);
+    this.sparkView.sync(sparks, me);
 
     // 니트로 화염 / 변속 역화
     const gear = v.gearbox.gear;
@@ -292,63 +330,18 @@ export class CarFx {
 
     this.pool.update(dt);
     this.renderer.sync(this.pool);
+    this.snowSpray.update(dt);
+    this.snowView.sync(this.snowSpray, v);
   }
 
   /** 새로 뿌리지 않고 남은 입자만 흘려보낸다(메뉴 배경: 직전 레이스의 연기·물보라가 공중에 멈춰 남지 않게). */
   settle(dt: number): void {
     this.pool.update(dt);
     this.renderer.sync(this.pool);
-  }
-
-  /**
-   * 불꽃: 세게 부딪힌 순간 한 다발(충격량만큼), 닿은 채 미끄러지는 동안은 초당 (60 + 속도×16)개 줄기.
-   * 불꽃은 차 속도를 물려받아 접점에서 흩날리며 뒤로 처지고(속도 방향으로 늘여 그려 줄무늬), 일부는 오래 남는 불티.
-   */
-  private sparks(dt: number, v: Vehicle, c: Contact, roadY: number): void {
-    const burst = c.impulse > 600 ? Math.min(36, Math.round(6 + c.impulse / 700)) : 0;
-    const stream = c.slide > 2.5 ? this.count(SCRAPE_SLOT, 60 + c.slide * 16, dt) : 0;
-    const n = Math.min(60, burst + stream);
-    const sp0 = Math.hypot(v.vx, v.vz) || 1;
-    const bx = -v.vx / sp0;
-    const bz = -v.vz / sp0;
-    for (let k = 0; k < n; k++) {
-      const big = k < burst;
-      const ember = Math.random() < 0.18;
-      let sx: number;
-      let sz: number;
-      if (big) {
-        // 부딪힌 순간: 접점에서 사방으로 튀는 다발
-        const a = Math.random() * Math.PI * 2;
-        const sp = 4 + Math.random() * 9;
-        sx = Math.cos(a) * sp + c.nx * (1.5 + Math.random() * 3);
-        sz = Math.sin(a) * sp + c.nz * (1.5 + Math.random() * 3);
-      } else {
-        // 긁는 동안: 벽을 따라 뒤로 뿜어지는 수탉 꼬리(차에서 보면 뒤·벽 바깥쪽·위로)
-        const back = 2 + Math.random() * 5;
-        const out = 0.4 + Math.random() * 2.2;
-        sx = bx * back + c.nx * out + (Math.random() - 0.5) * 1.2;
-        sz = bz * back + c.nz * out + (Math.random() - 0.5) * 1.2;
-      }
-      const carry = 0.7 + Math.random() * 0.25;
-      this.emit({
-        x: c.x + (Math.random() - 0.5) * 0.25,
-        y: roadY + 0.2 + Math.random() * 0.4,
-        z: c.z + (Math.random() - 0.5) * 0.25,
-        vx: v.vx * carry + sx,
-        vy: 0.8 + Math.random() * (big ? 5 : 3),
-        vz: v.vz * carry + sz,
-        life: ember ? 0.5 + Math.random() * 0.4 : 0.2 + Math.random() * 0.3,
-        size0: ember ? 0.08 : 0.13,
-        size1: 0.03,
-        r: 2.2,
-        g: ember ? 0.75 : 1.25,
-        b: ember ? 0.18 : 0.45,
-        a: 1,
-        drag: ember ? 1.2 : 2.2,
-        gravity: -9.8,
-        glow: true,
-      });
-    }
+    this.snowSpray.update(dt);
+    this.snowView.sync(this.snowSpray, STILL);
+    this.sparks.update(dt, this.ground);
+    this.sparkView.sync(this.sparks, STILL);
   }
 
   /** 배기구마다 짧은 불덩이(세기만큼 크고 많이). 가속을 뗀 오버런·리미터·변속 팝. */
@@ -386,5 +379,7 @@ export class CarFx {
 
   dispose(): void {
     this.skids.dispose();
+    this.snowView.dispose();
+    this.sparkView.dispose();
   }
 }

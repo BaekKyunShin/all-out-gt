@@ -12,7 +12,7 @@ const DAILY = 100_000;
 /** 막기 시작하는 몫. */
 const STAGES: readonly (readonly [share: number, stage: Stage])[] = [[0.95, BUDGET.noEntry], [0.85, BUDGET.noRaces], [0.7, BUDGET.noRooms]];
 /** 방 하나가 하루에 쓸 수 있는 요청. */
-export const ROOM_LIMIT = 15_000;
+export const ROOM_LIMIT = 25_000;
 /** 알리지 않은 것이 이만큼 쌓이면 판 중간에도 알린다. */
 const DUE = 500;
 /** 들은 단계를 새것으로 치는 시간. */

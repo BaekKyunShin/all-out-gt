@@ -28,6 +28,7 @@ import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
 import { bodyFrame, type WheelPlacement } from './bodyGeometry';
 import { applyEnvironment, contactShadowTexture, type CarModel } from './buildCar';
+import { CONTACT_SHADE, SHADE_MARGIN } from './contactShade';
 import {
   bakeLampSide,
   bakeWheelRadial,
@@ -635,14 +636,11 @@ function bakeWheels(spinners: readonly Group[], placements: readonly WheelPlacem
   });
 }
 
-/** 차 밑 접지 그림자의 짙기. */
-const CONTACT_SHADE = 0.82;
-
 function contactShadow(root: Group, car: CarSpec, zFront: number, zRear: number): { geo?: PlaneGeometry; mat?: MeshBasicMaterial } {
   const tex = contactShadowTexture();
   if (!tex) return {};
   const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: CONTACT_SHADE, color: 0x000000 });
-  const geo = new PlaneGeometry(car.dims.width + 0.45, car.dims.length + 0.5).rotateX(-Math.PI / 2);
+  const geo = new PlaneGeometry(car.dims.width + SHADE_MARGIN.width, car.dims.length + SHADE_MARGIN.length).rotateX(-Math.PI / 2);
   const shadow = new Mesh(geo, mat);
   shadow.position.set(0, 0.025, (zFront + zRear) / 2);
   shadow.renderOrder = 1;

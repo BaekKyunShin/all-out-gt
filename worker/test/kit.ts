@@ -2,11 +2,11 @@ import { runInDurableObject } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import { vi } from 'vitest';
 import type { ApiResult } from '../../src/online/api';
-import { RoomClient, type RoomNews, type RoomPoses, type RoomSocket } from '../../src/online/room/client';
+import { RoomClient, type RoomNews, type RoomSocket } from '../../src/online/room/client';
 import { type Hello, writeHello } from '../../src/online/room/hello';
-import { encodePoses } from '../../src/online/room/poseCodec';
 import { type ClientMsg, PING, PONG, ROOM_PROTOCOL, type RoomView, type ServerMsg } from '../../src/online/room/protocol';
 import { CONFIG, T0 } from '../../src/online/room/roomTestKit';
+import { type Batch, type Book, LINE, type News } from '../../src/online/room/sheet';
 import { signTicket, type Ticket, TICKET_LIFE_MS } from '../../src/online/room/ticket';
 import type { RoomEntryAnswer } from '../../src/online/types';
 
@@ -188,7 +188,8 @@ export class Player {
   readonly id: number;
   readonly client: RoomClient;
   readonly news: RoomNews[] = [];
-  readonly poses: RoomPoses[] = [];
+  /** 이 판에서 들은 조작 장부(조각과 통째). */
+  sheets: (News | Book)[] = [];
   wire!: Wire;
 
   constructor(id: number, code: string, use: Ticket['use'] = 'join') {
@@ -205,7 +206,11 @@ export class Player {
       random: () => 0.5 + id / 100,
     });
     this.client.on((n) => this.news.push(n));
-    this.client.onPoses((p) => this.poses.push(p));
+    this.client.on((n) => {
+      if (n.t !== 'go') return;
+      this.sheets = [];
+      this.client.onSheets((s) => this.sheets.push(s));
+    });
   }
   /** 들어와 앉을 때까지. */
   static async sit(id: number, code: string, use: Ticket['use'] = 'join'): Promise<Player> {
@@ -246,7 +251,5 @@ export async function startRace(code: string, n = 2, ai = 0): Promise<Player[]> 
   return all;
 }
 
-export const posesAt = (tick: number, count = 1): Uint8Array<ArrayBuffer> => encodePoses(Array.from({ length: count }, (_, k) => ({
-  tick: tick + k * 3, distance: tick / 4, flags: 0,
-  frame: { x: 1, y: 0, z: 2, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: 30, brake: false, reverse: false },
-})));
+/** 출발부터 from틱까지 닿은 사람이 cov틱까지 가속 키를 누른 묶음. */
+export const keysAt = (from: number, cov: number): Batch => ({ from, cov, assists: 0, mark: null, lines: [{ tick: from, kind: LINE.keys, value: 1 }] });

@@ -53,7 +53,7 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await expect(page.locator('main a.cta[data-play]')).toHaveCount(2);
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('.records__guest')).toBeVisible();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(4);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
   await expect(page.locator('.records .skel').first()).toBeHidden();
   // 머리띠 「게임 시작」은 히어로 버튼을 지나 스크롤하면 나타난다.
   await expect(page.locator('.gnb__start')).toBeHidden();
@@ -202,6 +202,33 @@ test('소식 탭: 분류마다 최근 줄만 보이고, 줄과 「지난 소식 
   await page.getByRole('link', { name: '지난 소식 모두 보기' }).click();
   await expect(log).toBeVisible();
   await expect(log.locator('.log li:not(.log__year)')).toHaveCount(NEWS.length);
+});
+
+test('안내 창을 열어도 뒤 페이지는 움직이지 않는다', async ({ page }) => {
+  await page.goto('/');
+  // 부드러운 스크롤이 켜진 뒤에(이것이 창을 여는 링크까지 「페이지 안 이동」으로 받으면 창 쪽으로 페이지를 옮긴다)
+  await expect(page.locator('html.lenis')).toHaveCount(1);
+  for (const name of ['지난 소식 모두 보기', '버그 제보', '에셋 출처·라이선스']) {
+    const link = page.getByRole('link', { name });
+    await link.scrollIntoViewIfNeeded();
+    // 누른 뒤 반 초 동안 프레임마다 재서 가장 크게 벗어난 만큼
+    const moved = await link.evaluate(async (a: HTMLElement) => {
+      const frame = (): Promise<number> => new Promise((done) => requestAnimationFrame(done));
+      for (let same = 0, last = -1; same < 20; same = scrollY === last ? same + 1 : 0, last = scrollY) await frame();
+      const at = scrollY, end = performance.now() + 500;
+      let most = 0;
+      a.click();
+      while (performance.now() < end) {
+        await frame();
+        most = Math.max(most, Math.abs(scrollY - at));
+      }
+      return most;
+    });
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    expect(moved, name).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+  }
 });
 
 test('안내 창의 글이 길면 휠로 창 안이 내려가고 제목과 닫기 단추는 남는다', async ({ page }) => {
@@ -785,7 +812,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-auth', 'loading');
   const cells = page.locator('.laps [data-lap]');
-  await expect(cells).toHaveCount(4);
+  await expect(cells).toHaveCount(6);
   for (const c of await cells.all()) {
     await expect(c.locator('.skel')).toBeVisible();
     await expect(c.locator('.lap')).toBeHidden();
@@ -863,7 +890,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   await expect(page.locator('[data-toast]')).toHaveText('로그아웃했어요');
   await expect(page.locator('.gnb__login')).toBeFocused();
   await expect(page.locator('.strip__cell--best')).toBeHidden();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(4);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBeNull();
   expect(api).toEqual(['/api/records', '/api/records', '/api/logout']);
   // 시험 계정 지우기(로그아웃한 쿠키를 다시 받아)

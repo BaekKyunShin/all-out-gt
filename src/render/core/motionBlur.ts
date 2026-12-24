@@ -1,9 +1,23 @@
-import { Uniform, Vector2, type Box3, type Object3D, type PerspectiveCamera } from 'three';
+import { CustomBlending, OneFactor, Uniform, Vector2, ZeroFactor, type Box3, type Object3D, type PerspectiveCamera } from 'three';
 import { clamp } from '../../core/math';
 import { bodyBox, MAX_BODIES, MotionHistory, type TrackedBody } from './motionHistory';
 
 /** 기준 노출 시간(초): 세기 1이면 60fps 한 프레임 동안 움직인 만큼 번진다(프레임률과 무관하게 같은 길이). */
 const REF_DT = 1 / 60;
+
+/**
+ * 이미 움직인 만큼 늘여 그린 빛줄기(불꽃)의 표시. 깊이를 쓰지 않는 줄기에 뒤 노면의 움직임을 또 입히면 널빤지처럼 넓어지므로
+ * 모션 블러는 이 알파가 적힌 픽셀을 그대로 두고, 이웃을 모을 때도 뺀다. 빛은 더하고(가산) 알파는 덮어쓴다.
+ * 값은 겹친 반투명 입자의 알파 합보다 훨씬 크게(멀티샘플 한 칸만 걸쳐도 문턱을 넘는다).
+ */
+export const SHARP = {
+  opacity: 1000,
+  blending: CustomBlending,
+  blendSrc: OneFactor,
+  blendDst: OneFactor,
+  blendSrcAlpha: OneFactor,
+  blendDstAlpha: ZeroFactor,
+} as const;
 
 /**
  * 카메라 모션 블러 GLSL(속도 효과 셰이더 안에 들어간다). 깊이로 현재 뷰 공간 위치를 되살려
@@ -22,6 +36,11 @@ uniform vec3 bodyCenter[MOTION_BODIES];
 uniform vec3 bodyHalf[MOTION_BODIES];
 uniform int bodyCount;
 uniform vec4 playerRect;
+
+/** 이미 늘여 그린 빛줄기인가(SHARP). */
+bool isSharp(float alpha) {
+  return alpha > ${(SHARP.opacity / 20).toFixed(1)};
+}
 
 /** 깊이 → 현재 뷰 공간 위치(대칭 원근 투영). */
 vec3 viewPosition(vec2 uv, float d) {

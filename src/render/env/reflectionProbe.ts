@@ -25,6 +25,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Track, TrackQuery } from '../../sim/track/track';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../core/materialPatch';
+import { softenHeadlight } from '../core/nearLight';
 import type { QualityLevel } from '../core/quality';
 import { CubeUVFilter } from './probeFilter';
 
@@ -189,6 +190,8 @@ export interface ProbeCar {
   readonly length: number;
   readonly width: number;
   readonly color: Color;
+  /** 지금은 비치지 않는다(반투명해진 차). */
+  readonly hidden?: boolean;
 }
 
 export interface ProbeUpdate {
@@ -256,7 +259,7 @@ export class ReflectionProbe {
   private readonly proxyGlow = { value: 0 };
   private readonly fogDir = new Vector3();
 
-  constructor(renderer: WebGLRenderer, scene: Scene, settings: ProbeSettings) {
+  constructor(renderer: WebGLRenderer, scene: Scene, settings: ProbeSettings, far = 1500) {
     this.renderer = renderer;
     this.scene = scene;
     this.settings = settings;
@@ -269,7 +272,7 @@ export class ReflectionProbe {
       magFilter: LinearFilter,
     });
     this.cube.texture.name = 'ReflectionProbe.cube';
-    this.camera = new CubeCamera(0.1, 1500, this.cube);
+    this.camera = new CubeCamera(0.1, far, this.cube);
     this.camera.coordinateSystem = renderer.coordinateSystem;
     this.camera.updateCoordinateSystem();
     // 여섯 면 카메라는 CubeCamera의 layers 객체를 같이 쓴다.
@@ -277,7 +280,8 @@ export class ReflectionProbe {
     this.faceCams.push(...this.camera.children);
     this.filter = new CubeUVFilter(settings.size);
 
-    const mat = patchMaterial(new MeshStandardMaterial({ roughness: 0.32, metalness: 0.35 }), {
+    // 바로 앞차의 대역이 내 전조등에 타면 그 빛이 내 차 윤곽에 비쳐 빛난다 → 차 재질과 같이 누른다.
+    const mat = patchMaterial(softenHeadlight(new MeshStandardMaterial({ roughness: 0.32, metalness: 0.35 })), {
       key: 'apex-probe-car',
       uniforms: { uGlow: this.proxyGlow },
       vertexHeader: 'attribute vec3 aGlow;\nvarying vec3 vGlow;',
@@ -460,12 +464,12 @@ export class ReflectionProbe {
   private updateCars(cars: readonly ProbeCar[], lights: number): void {
     const m = this.proxies;
     if (!m) return;
-    const n = Math.min(cars.length, MAX_CARS);
-    for (let i = 0; i < n; i++) {
-      const c = cars[i]!;
+    let n = 0;
+    for (const c of cars) {
+      if (c.hidden || n === MAX_CARS) continue;
       tmpM.makeScale(c.width, 1, c.length).premultiply(c.matrixWorld);
-      m.setMatrixAt(i, tmpM);
-      m.setColorAt(i, c.color);
+      m.setMatrixAt(n, tmpM);
+      m.setColorAt(n++, c.color);
     }
     m.count = n;
     m.instanceMatrix.needsUpdate = true;

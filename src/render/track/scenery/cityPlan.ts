@@ -1,5 +1,5 @@
 import { createRng, type Rng } from '../../../core/rng';
-import type { Overpass, TrackDef } from '../../../data/tracks/types';
+import { citySceneryOf, type Overpass, type TrackDef } from '../../../data/tracks/types';
 import type { Track } from '../../../sim/track/track';
 import { promenadeY, seasideProfile, type SeasideProfile } from '../seaside';
 import { Footprints, TrackField, nearestSampleGrid, type NearestGrid } from './placement';
@@ -140,7 +140,8 @@ export const LAMP_OFFSET = 14;
  * 규칙: 건물·교각·나무는 도로·런오프·벽 + 여유 위에 놓이지 않고, 건물은 바다·고가 아래·관중석을 피한다.
  */
 export function planCity(track: Track, def: TrackDef, seed: number, density: number): CityPlan {
-  const overpass = def.scenery?.overpass;
+  const city = citySceneryOf(def);
+  const overpass = city?.overpass;
   const rng = createRng(seed);
   const field = new TrackField(track);
   const taken = new Footprints();
@@ -162,7 +163,7 @@ export function planCity(track: Track, def: TrackDef, seed: number, density: num
   const seaX0 = minX - 900;
   const seaCols = Math.ceil((maxX - minX + 1800) / seaStep) + 1;
   const seaZ = new Float64Array(seaCols).fill(Infinity);
-  const shore = def.scenery?.shore;
+  const shore = city?.shore;
   for (let i = 0; i < n; i++) {
     const c = Math.round((track.px[i]! - seaX0) / seaStep);
     // 해안선 규칙(트랙별): 기본은 방향과 상관없이 가장 먼 벽 + 16m, shore가 있으면 남쪽에 놓인 벽 + margin.
@@ -190,7 +191,7 @@ export function planCity(track: Track, def: TrackDef, seed: number, density: num
     return seaZ[k]! + (seaZ[k + 1]! - seaZ[k]!) * t;
   };
   const isSea = (x: number, z: number) => z < seaLimit(x);
-  const seasideOn = def.scenery?.seaside === true;
+  const seasideOn = city?.seaside === true;
   const seaside: SeasideProfile = seasideOn ? seasideProfile(track, isSea) : { left: new Float32Array(n), right: new Float32Array(n) };
   const seaEdge: [number, number][] = [];
   // 해안선 점(수면·안벽·방파석이 따른다): 10m 간격. 해안선 규칙이 있는 트랙은 꺾이는 곳(10m 사이 가운데 열이 직선에서
@@ -263,7 +264,7 @@ export function planCity(track: Track, def: TrackDef, seed: number, density: num
 
   const buildings: BuildingSpot[] = [];
   // 구역: 도심 코스는 좌표로(남쪽 항구·북서 도심), 해안 코스는 해안선과의 거리로(바닷가 리조트 → 중간 → 안쪽 고층).
-  const zoning = def.scenery?.zoning ?? 'city';
+  const zoning = city?.zoning ?? 'city';
   const zoneOf = (x: number, z: number): Zone => {
     if (zoning === 'coast') {
       const d = z - seaLimit(x);

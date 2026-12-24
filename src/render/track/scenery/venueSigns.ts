@@ -1,4 +1,5 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
+import { TEAMS } from '../../../data/teams';
 import { HOUSE, HOUSE_CAP, NUM_FONT, SIGN_FONT, SPONSORS, WORDMARK_FONT, boardTiles, drawHouseLogo, drawLabel, whenSignsReady } from '../signage';
 
 /** 아틀라스 uv 사각형 [u0, v0, u1, v1](v0 = 아래). */
@@ -35,20 +36,6 @@ const BOARD_ASPECT = { banner: 18 / 1.75, ribbon: 4.2 / 0.44, raceControl: 12 / 
 
 /** 자사 후원사 칸을 그리는 기준 판 비율. 실제 판은 저마다 달라서 sponsorTiles가 이 비율의 조각으로 나눠 붙인다. */
 export const HOUSE_BOARD_ASPECT = 4.8;
-
-/** 가상 팀(피트 차고 간판). */
-export const TEAMS: { name: string; code: string; color: string; fg: string }[] = [
-  { name: 'VELOCE RACING', code: 'VEL', color: '#c8102e', fg: '#ffffff' },
-  { name: 'NORDIK MOTORSPORT', code: 'NOR', color: '#0b3d91', fg: '#ffffff' },
-  { name: 'AURORA GP', code: 'AUR', color: '#00a19c', fg: '#ffffff' },
-  { name: 'IRONCLAD', code: 'IRN', color: '#2b2d31', fg: '#ff8a00' },
-  { name: 'SOLARIS', code: 'SOL', color: '#ffcc00', fg: '#141414' },
-  { name: 'KESTREL', code: 'KES', color: '#1f7a3a', fg: '#ffffff' },
-  { name: 'MERIDIAN', code: 'MER', color: '#5b2a86', fg: '#ffffff' },
-  { name: 'TITAN WORKS', code: 'TIT', color: '#c9ced6', fg: '#101318' },
-  { name: 'ZEPHYR', code: 'ZEP', color: '#2aa8e0', fg: '#ffffff' },
-  { name: 'OBSIDIAN', code: 'OBS', color: '#0d0d0f', fg: '#d4af37' },
-];
 
 function sponsorRect(i: number): readonly [number, number, number, number] {
   return [1032 + (i % 2) * 508, 4 + Math.floor(i / 2) * 128, 500, 120];
@@ -130,7 +117,7 @@ function drawHouse(ctx: CanvasRenderingContext2D): void {
  * 대형 화면: 중계 화면(순위표 + 서킷 지도 + LIVE). UI와 같은 타이밍 모니터 차림 —
  * 먹색 바탕, 곧은 글자, 좁은 숫자, 헤어라인. 색은 팀 색 띠와 LIVE의 빨간 점뿐이다.
  */
-function drawScreen(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[]): void {
+function drawScreen(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string): void {
   const [x, y, w, h] = REGIONS.screen;
   ctx.fillStyle = HOUSE.ink;
   ctx.fillRect(x, y, w, h);
@@ -138,7 +125,7 @@ function drawScreen(ctx: CanvasRenderingContext2D, map: readonly (readonly [numb
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = HOUSE.paper;
-  fitText(ctx, 'NEO CITY GRAND PRIX', x + 28, y + 38, 640, 40, 700, false, WORDMARK_FONT);
+  fitText(ctx, title, x + 28, y + 38, 640, 40, 700, false, WORDMARK_FONT);
   ctx.textAlign = 'right';
   fitText(ctx, 'LIVE', x + w - 28, y + 38, 110, 34, 600, false, NUM_FONT);
   ctx.fillStyle = HOUSE.redline;
@@ -363,12 +350,12 @@ function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number
   }
 }
 
-function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[]): void {
+function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string): void {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#202227';
   ctx.fillRect(0, 0, W, H);
   drawHouse(ctx);
-  drawScreen(ctx, map);
+  drawScreen(ctx, map, title);
   drawLights(ctx);
   drawTiming(ctx);
   drawFacility(ctx, 'raceControl', 'RACE CONTROL', HOUSE.ink, HOUSE.paper);
@@ -390,17 +377,18 @@ function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, nu
  * 구조물 간판·LED 아틀라스(2048×1280 캔버스). map = 대형 화면에 그릴 서킷 지도(xz 점들).
  * 글꼴(시설 안내판 Zalando, 후원사 Saira, 숫자 Barlow)과 자사 로고 그림이 늦게 오면 다시 그린다.
  */
-export function createSignAtlas(map: readonly (readonly [number, number])[]): CanvasTexture {
+/** title = 대형 화면 머리줄의 대회 이름. */
+export function createSignAtlas(map: readonly (readonly [number, number])[], title: string): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d')!;
-  draw(ctx, map);
+  draw(ctx, map, title);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   whenSignsReady(() => {
-    draw(ctx, map);
+    draw(ctx, map, title);
     t.needsUpdate = true;
   });
   return t;

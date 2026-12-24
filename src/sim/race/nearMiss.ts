@@ -1,14 +1,11 @@
 import { clamp } from '../../core/math';
+import { farthest, gapBetween, type Placed } from '../collision/outline';
 import { DMath } from '../math/detMath';
 
 /** 판정에 필요한 차 상태(Vehicle이 그대로 맞는다). 전방 = (sin yaw, cos yaw), 왼쪽 = (cos yaw, −sin yaw). */
-export interface NearMissBody {
-  x: number;
-  z: number;
-  yaw: number;
+export interface NearMissBody extends Placed {
   vx: number;
   vz: number;
-  params: { halfLength: number; halfWidth: number };
 }
 
 /** 아슬아슬하게 앞지른 순간. */
@@ -41,9 +38,9 @@ export const NEAR_MISS: NearMissOptions = { maxGap: 1.5, minSpeed: 100 / 3.6, mi
 /** DMath.sincos가 채우는 자리(부른 바로 뒤에 읽는다). */
 const SC = { sin: 0, cos: 0 };
 
-/** 앞뒤·옆으로 이보다 멀면 지켜보지 않는다(m). */
+/** 차 중심끼리 앞뒤·옆으로 이보다 멀면 지켜보지 않는다(m). */
 const FAR_ALONG = 40;
-const FAR_SIDE = 6;
+const FAR_SIDE = 8;
 /** 부딪힌 뒤 이 시간(초) 안에 끝난 추월은 무효. */
 const TOUCH_MEMORY = 2;
 
@@ -100,33 +97,30 @@ export class NearMissDetector {
       const dz = c.z - me.z;
       const along = dx * fx + dz * fz;
       const lat = dx * fz - dz * fx;
-      // 상대 차체를 내 앞뒤·옆 축에 비춘 반 길이
-      const rel = c.yaw - me.yaw;
-      DMath.sincos(rel, SC);
-      const cr = Math.abs(SC.cos);
-      const sr = Math.abs(SC.sin);
-      const reach = me.params.halfLength + c.params.halfLength * cr + c.params.halfWidth * sr;
-      const sideReach = me.params.halfWidth + c.params.halfLength * sr + c.params.halfWidth * cr;
-      if (Math.abs(along) > FAR_ALONG || Math.abs(lat) > sideReach + FAR_SIDE) {
+      if (Math.abs(along) > FAR_ALONG || Math.abs(lat) > FAR_SIDE) {
         this.state[i] = NONE;
         continue;
       }
-      const hit = hits !== undefined && hits[i] === 1;
-      const gap = Math.abs(lat) - sideReach;
-      if (hit || (gap <= 0 && Math.abs(along) < reach)) this.touch[i] = TOUCH_MEMORY;
+      // 차체의 앞뒤 끝이 겹치는 동안이 '옆'이고, 틈은 부딪히는 모양 그대로 잰다(네모로 재면 떨어져 있어도 닿은 것이 되는 짝이 있다)
+      const near = Math.abs(along) < me.params.outline.reach + c.params.outline.reach;
+      const front = near ? farthest(me, fx, fz) + farthest(c, -fx, -fz) : 0;
+      const back = near ? farthest(me, -fx, -fz) + farthest(c, fx, fz) : 0;
+      const gap = near ? gapBetween(me, c).gap : Infinity;
+      const hit = (hits !== undefined && hits[i] === 1) || gap <= 0;
+      if (hit) this.touch[i] = TOUCH_MEMORY;
       const st = this.state[i]!;
-      if (along >= reach) {
+      if (along >= front) {
         // 앞에 있다. 옆까지 왔다가 다시 앞으로 빠지면(추월 실패) 처음부터.
         if (st !== AHEAD && st !== ALONGSIDE) this.dirty[i] = 0;
         this.state[i] = AHEAD;
-      } else if (along > -reach) {
+      } else if (near && along > -back) {
         // 옆에 나란히: 앞에서 들어온 경우만 잰다(뒤에서 온 차가 나를 앞지르는 것은 빼고).
         if (st === AHEAD) {
           this.state[i] = ALONGSIDE;
           this.minGap[i] = Infinity;
         }
         if (this.state[i] === ALONGSIDE) {
-          if (hit || gap <= 0) this.dirty[i] = 1;
+          if (hit) this.dirty[i] = 1;
           if (gap < this.minGap[i]!) {
             this.minGap[i] = gap;
             this.speedAt[i] = mySpeed;

@@ -23,3 +23,73 @@
 .curtain.is-over ~ .cine .cine-cap:not(.is-on) > * {
   transition: none;
 }
+
+/* 덮은 채로 0.5초 넘게 받으면 오른쪽 아래에 흐르는 막대(첫 로딩 화면의 막대와 같은 움직임). */
+.curtain-load {
+  position: absolute;
+  z-index: 15;
+  right: var(--safe-x);
+  bottom: var(--safe-y);
+  width: calc(240 * var(--u));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.curtain-load.is-on {
+  opacity: 1;
+  visibility: inherit;
+  transition: opacity 0.2s 0.5s;
+}
+
+.curtain-load__k {
+  display: block;
+  margin-bottom: var(--s-12);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--paper);
+}
+
+.curtain-load__bar {
+  position: relative;
+  display: block;
+  height: max(4px, calc(5 * var(--u)));
+  overflow: hidden;
+  background: var(--faint);
+}
+
+.curtain-load__bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 32%;
+  background: var(--redline);
+  transform: translateX(-100%);
+}
+
+.curtain-load.is-on .curtain-load__bar::after {
+  animation: curtain-slide 1.6s linear infinite;
+}
+
+@keyframes curtain-slide {
+  to {
+    transform: translateX(312.5%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .curtain-load.is-on .curtain-load__bar::after {
+    width: 100%;
+    transform: none;
+    animation: curtain-breathe 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes curtain-breathe {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 0.7;
+  }
+}

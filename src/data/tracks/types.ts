@@ -1,4 +1,5 @@
 import type { TrackLayout } from '../../sim/track/track';
+import type { TrackLook, Weather } from '../conditions';
 
 export type TrackTheme = 'proving' | 'city' | 'coastal' | 'alpine' | 'neon' | 'oval' | 'gp' | 'canyon' | 'sakura';
 
@@ -12,8 +13,9 @@ export interface Overpass {
   width: number;
 }
 
-/** 도시형 배경 설정(없으면 들판 배경). zoning: 건물 구역 판정 방식. */
+/** 도시형 배경(건물·가로등·관중석·바다). zoning: 건물 구역 판정 방식. */
 export interface CitySceneryDef {
+  kind: 'city';
   zoning: 'city' | 'coast';
   overpass?: Overpass;
   /** 해안 도로: 바다 쪽 방호벽을 낮추고(광고판 없음) 그 위에 유리 난간, 산책로 나무는 성기게(바다가 보이게). */
@@ -25,6 +27,13 @@ export interface CitySceneryDef {
   shore?: { margin: number };
 }
 
+/** 알프스 배경: 실제 지형으로 미리 구운 땅·산(public/assets/alps, scripts/assets/alps.mjs). */
+export interface AlpineSceneryDef {
+  kind: 'alpine';
+}
+
+export type SceneryDef = CitySceneryDef | AlpineSceneryDef;
+
 /**
  * 출발 전 시네마틱 맨 앞 항공 컷(월드 좌표 m): 카메라가 from → to로 천천히 움직이며 lookFrom → lookTo를 본다.
  * fov = 시작·끝 세로 화각(도). 길이는 cinematic.AERIAL.duration.
@@ -35,6 +44,8 @@ export interface IntroAerial {
   lookFrom: [number, number, number];
   lookTo: [number, number, number];
   fov: [number, number];
+  /** 멀리서 아무것도 보이지 않는 날씨: 이 컷을 빼고 드론 샷부터. */
+  blind?: readonly Weather[];
 }
 
 export interface TrackDef {
@@ -46,8 +57,15 @@ export interface TrackDef {
   laps: number;
   /** 출발선 위치(진행거리 m). */
   startS: number;
-  /** 도시형 배경(건물·가로등·관중석·바다). 없으면 들판 배경. */
-  scenery?: CitySceneryDef;
+  /** 배경 생성기와 그 설정. 없으면 들판 배경. */
+  scenery?: SceneryDef;
+  /** 이 트랙만의 빛(해 방위·공기층). 없으면 시간대·날씨 값 그대로. */
+  look?: TrackLook;
   /** 출발 전 시네마틱 맨 앞에 넣는 항공 컷(없으면 드론 샷부터). */
   introAerial?: IntroAerial;
+}
+
+/** 도시형 배경 설정(다른 배경이면 undefined). */
+export function citySceneryOf(def: TrackDef): CitySceneryDef | undefined {
+  return def.scenery?.kind === 'city' ? def.scenery : undefined;
 }

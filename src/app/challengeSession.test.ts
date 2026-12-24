@@ -288,7 +288,7 @@ describe('ChallengeSession', () => {
       const mem = new MemStorage();
       const rx7 = { ...entry, carId: 'mazda-rx7', lapMs: entry.lapMs + 9000 };
       const saved = { [CAR.id]: carBestOf(entry), 'mazda-rx7': carBestOf(rx7) };
-      mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, ...patch }, cars: saved } } }));
+      mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'proving:dry': { best: { ...entry, ...patch }, cars: saved } } }));
       const store = testGhosts(mem);
       let s: ChallengeSession | undefined;
       expect(() => (s = session(store))).not.toThrow();
@@ -449,7 +449,7 @@ describe('ChallengeSession', () => {
     lap(base);
     const entry = base.finish().entry!;
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...entry, motion: 'AAAA' }, cars: { [CAR.id]: carBestOf(entry) } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'proving:dry': { best: { ...entry, motion: 'AAAA' }, cars: { [CAR.id]: carBestOf(entry) } } } }));
     const store = testGhosts(mem);
     const s = session(store);
     const lapMs = lap(s);
@@ -490,7 +490,7 @@ describe('ChallengeSession', () => {
     const e = first.slot('proving', 'dry')!.best!;
     // 옛 물리의 최고(best) + 지금 물리의 그 차 항목(더 느림): 차 항목 시각은 best + 5초, 화면 시각은 best
     const mem = new MemStorage();
-    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 2, slots: { 'proving:dry': { best: { ...e, sim: SIM_VERSION - 1 }, cars: { [CAR.id]: { ...carBestOf(e), lapMs: best + 5000 } } } } }));
+    mem.setItem(GHOSTS_KEY, JSON.stringify({ version: 3, slots: { 'proving:dry': { best: { ...e, sim: SIM_VERSION - 1 }, cars: { [CAR.id]: { ...carBestOf(e), lapMs: best + 5000 } } } } }));
     const want = { newBest: false, carBest: false, prevBestMs: best, prevCarBestMs: best };
     const rejected = session(testGhosts(mem), { ...SETUP, paint: Number.NaN });
     lap(rejected);

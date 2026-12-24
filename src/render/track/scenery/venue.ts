@@ -1,4 +1,5 @@
 import { Color, Mesh, type InstancedMesh, type Material } from 'three';
+import { TEAMS } from '../../../data/teams';
 import type { TrackDef } from '../../../data/tracks/types';
 import type { Track } from '../../../sim/track/track';
 import { HOUSE_SPONSOR, SPONSORS } from '../signage';
@@ -28,7 +29,7 @@ import {
   type Frame,
 } from './venueLayout';
 import { LAYER, createVenueMaterial } from './venueMaterial';
-import { TEAMS, createSignAtlas, signUv, sponsorTiles, teamUv, type UvRect } from './venueSigns';
+import { createSignAtlas, signUv, sponsorTiles, teamUv, type UvRect } from './venueSigns';
 
 /**
  * 서킷 구조물: 관중석(계단식 좌석·통로·지붕 트러스·대형 화면·관중), 피트 건물(차고·유리 라운지·관제탑),
@@ -329,7 +330,7 @@ function buildStand(S: GeoBuilder, D: GeoBuilder, track: Track, st: StandSpot, s
 }
 
 /** 피트 건물: x = 남쪽 끝에서 진행 방향, z = 트랙 쪽 정면에서 바깥쪽, y = 절대 높이. */
-function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot, startS: number): void {
+function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot, startS: number, openEnds: boolean): void {
   const tx = Math.sin(spot.yaw);
   const tz = Math.cos(spot.yaw);
   const lx = Math.cos(spot.yaw);
@@ -416,6 +417,17 @@ function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot
   // 옥상 설비.
   S.paint(P.steelGrey);
   for (let x = 14; x < L - 10; x += 26) if (Math.abs(x - xs) > 14) S.box(x - 1.6, x + 1.6, rT - 0.4, rT + 1.5, 13, 16.5, FACE.all & ~FACE.ny);
+  if (!openEnds) return;
+  // 양 끝 벽: 라운지 창 띠 + 간판 + 처마 띠.
+  for (const [k, end] of [subFrame(f, 0, W, Math.PI / 2), subFrame(f, L, 0, -Math.PI / 2)].entries()) {
+    D.setFrame(end);
+    glazing(D, 1.6, W - 1.6, sT + 0.3, uT - 0.5, -0.03, -1, 7.2, k);
+    D.paint(P.steelGrey);
+    for (let x = 1.6; x < W - 1.5; x += (W - 3.2) / 10) D.box(x - 0.05, x + 0.05, sT + 0.3, uT - 0.5, -0.1, 0, FACE.nz | FACE.px | FACE.nx);
+    D.paint(P.steelWhite).box(0, W, uT, rT, -0.08, 0, FACE.nz | FACE.ny);
+    D.paint(P.sign);
+    sponsorBoard(D, W / 2 - 6.5, W / 2 + 6.5, g0 + 0.8, g0 + 3.4, -0.04, k * 3, -1);
+  }
 }
 
 /** 출발 게이트: x = 가로(왼쪽 +), z = 진행 방향, y = 노면 기준. */
@@ -476,7 +488,7 @@ function buildGantry(S: GeoBuilder, D: GeoBuilder, track: Track, startS: number)
 }
 
 /** 고가도로: x = 시작점에서 길이 방향, z = 가로, y = 절대 높이. B = 그림자 드리우는 구조, D = 디테일. */
-function buildOverpass(B: GeoBuilder, D: GeoBuilder, track: Track, plan: CityPlan, o: Overpass): void {
+function buildOverpass(B: GeoBuilder, D: GeoBuilder, track: Track, piers: CityPlan['piers'], o: Overpass): void {
   const d = deckFrame(o);
   B.setFrame(d);
   D.setFrame(d);
@@ -493,7 +505,7 @@ function buildOverpass(B: GeoBuilder, D: GeoBuilder, track: Track, plan: CityPla
   }
   // 가로보(다이어프램): 16m마다 이웃한 거더 사이(교각 위는 코핑이 받치므로 비운다).
   const girderZ = members.filter((m) => m.kind === 'web').map((m) => (m.z0 + m.z1) / 2);
-  const pierX = plan.piers.map((p) => alongOf(d, p.x, p.z));
+  const pierX = piers.map((p) => alongOf(d, p.x, p.z));
   B.paint(P.girder);
   for (let x = 8; x < L; x += 16) {
     if (pierX.some((px) => Math.abs(px - x) < 3)) continue;
@@ -540,7 +552,7 @@ function buildOverpass(B: GeoBuilder, D: GeoBuilder, track: Track, plan: CityPla
     [9.5, capTop],
   ];
   const slabEdge = hw - DECK.edgeW;
-  plan.piers.forEach((pier, k) => {
+  piers.forEach((pier, k) => {
     const x = alongOf(d, pier.x, pier.z);
     B.paint(P.concrete);
     for (const cz of [-5.2, 5.2]) B.cylinder([x, pier.y - 0.5, cz], [x, capBot + 0.15, cz], 0.85, 12);
@@ -605,18 +617,59 @@ function mapPoints(track: Track, startS: number): [number, number][] {
   return out;
 }
 
-export function buildVenue(track: Track, def: TrackDef, plan: CityPlan, seed: number): Venue {
-  const overpass = def.scenery?.overpass;
-  const sign = typeof document !== 'undefined' ? createSignAtlas(mapPoints(track, def.startS)) : null;
+/** 벽과 구조물 사이의 포장(도시에서는 보도가 맡는다): 구간의 벽 바깥 depth(m)까지. */
+export interface Apron {
+  index0: number;
+  index1: number;
+  side: 1 | -1;
+  depth: number;
+}
+
+function buildApron(D: GeoBuilder, track: Track, a: Apron): void {
+  D.setFrame({ ox: 0, oy: 0, oz: 0, ux: 1, uz: 0, vx: 0, vz: 1 });
+  D.paint(P.asphalt);
+  const n = track.count;
+  const steps = Math.ceil((((a.index1 - a.index0 + n) % n) * track.spacing) / 5);
+  const edge = (k: number, out: number): Vec3 => {
+    const i = (a.index0 + Math.round((((a.index1 - a.index0 + n) % n) * k) / steps)) % n;
+    const d = ((a.side > 0 ? track.wallLeft : track.wallRight)[i]! + out) * a.side;
+    return [track.px[i]! + track.lx[i]! * d, track.py[i]! + 0.02, track.pz[i]! + track.lz[i]! * d];
+  };
+  for (let k = 0; k < steps; k++) {
+    const q = [edge(k, 0.36), edge(k + 1, 0.36), edge(k + 1, a.depth), edge(k, a.depth)] as const;
+    if (a.side > 0) D.quad(q[0], q[1], q[2], q[3]);
+    else D.quad(q[3], q[2], q[1], q[0]);
+  }
+}
+
+export interface VenueOptions {
+  startS: number;
+  /** 대형 화면의 대회 이름. */
+  title: string;
+  overpass?: Overpass | undefined;
+  aprons?: readonly Apron[];
+  /** 피트가 홀로 서서 양 끝 벽이 보인다(도시는 옆 건물이 가린다). */
+  openEnds?: boolean;
+}
+
+/** 대회 이름: 서킷 이름의 'Circuit' 자리에 Grand Prix. */
+export function venueTitle(def: Pick<TrackDef, 'name'>): string {
+  return def.name.en.replace(/ Circuit$/, ' Grand Prix').toUpperCase();
+}
+
+export function buildVenue(track: Track, opts: VenueOptions, plan: Pick<CityPlan, 'grandstands' | 'pit'> & Partial<Pick<CityPlan, 'piers'>>, seed: number): Venue {
+  const { startS, overpass } = opts;
+  const sign = typeof document !== 'undefined' ? createSignAtlas(mapPoints(track, startS), opts.title) : null;
   const { material, textures } = createVenueMaterial(sign);
   const S = new GeoBuilder();
   const B = new GeoBuilder();
   const D = new GeoBuilder();
   const people: Spectator[] = [];
-  for (const st of plan.grandstands) buildStand(S, D, track, st, def.startS, seed, people);
-  if (plan.pit) buildPit(S, D, track, plan.pit, def.startS);
-  buildGantry(S, D, track, def.startS);
-  if (overpass) buildOverpass(B, D, track, plan, overpass);
+  for (const st of plan.grandstands) buildStand(S, D, track, st, startS, seed, people);
+  if (plan.pit) buildPit(S, D, track, plan.pit, startS, opts.openEnds ?? false);
+  for (const a of opts.aprons ?? []) buildApron(D, track, a);
+  buildGantry(S, D, track, startS);
+  if (overpass) buildOverpass(B, D, track, plan.piers ?? [], overpass);
   const mesh = (b: GeoBuilder, name: string, cast: boolean): Mesh => {
     const m = new Mesh(b.build(), material);
     m.name = name;

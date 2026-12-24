@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { CARS } from '../../data/cars';
+import { boxOutline, gapBetween } from '../collision/outline';
+import { deriveParams } from '../vehicle/params';
 import { NearMissDetector, nearMissNitro, nearMissPoints, type NearMissBody, type NearMissEvent } from './nearMiss';
 
 const DT = 1 / 120;
 const HALF_LEN = 2.25;
 const HALF_W = 0.95;
+const BOX = boxOutline(HALF_LEN, HALF_W);
 /** 두 차 중심이 이만큼 옆으로 떨어지면 차체 사이 틈이 0이다. */
 const TOUCH = HALF_W * 2;
 
 function car(x: number, z: number, speed: number, yaw = 0): NearMissBody {
-  return { x, z, yaw, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, params: { halfLength: HALF_LEN, halfWidth: HALF_W } };
+  return { x, z, yaw, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, params: { outline: BOX } };
 }
 
 interface Pass {
@@ -91,6 +95,29 @@ describe('NearMissDetector: 아슬아슬 비껴가기 판정', () => {
     expect(drive({ me: 40, other: 33, lateral: TOUCH + 0.8, hitAt: [1.9, 1.92] })).toHaveLength(0);
     // 차체가 겹칠 만큼 붙으면(틈 0 이하) 닿은 것으로 본다
     expect(drive({ me: 40, other: 33, lateral: TOUCH - 0.05 })).toHaveLength(0);
+  });
+
+  // 실제 차체의 앞뒤 끝은 스펙 네모와 0.3m까지 다르다: 바짝 뒤쫓다 옆으로 빠져 앞지르는 것을 네모로 재면 닿지 않아도 부딪힌 것이 된다
+  it.each([
+    ['ford-mustang-gt500', 'mclaren-720s'], ['ford-mustang-gt500', 'audi-r8-v10'], ['bmw-m4-csl', 'lamborghini-aventador-svj'],
+    ['mclaren-720s', 'ford-mustang-gt500'], ['audi-r8-v10', 'ford-mustang-gt500'],
+  ])('%s(으)로 %s 바로 뒤에 붙었다가 닿지 않고 앞지르면 센다', (mine, other) => {
+    const real = (id: string) => deriveParams(CARS.find((c) => c.id === id)!);
+    const me = { ...car(0, 0, 40), params: real(mine) }, lead = { ...car(0, 0, 40), params: real(other) };
+    const det = new NearMissDetector(), out: NearMissEvent[] = [], side = me.params.halfWidth + lead.params.halfWidth + 0.5;
+    lead.z = Math.max(...me.params.outline.ahead) - Math.min(...lead.params.outline.ahead) + 0.4; // 앞코와 꽁무니 사이 0.4m
+    let closest = Infinity;
+    for (let t = 0; t < 5; t += DT) {
+      me.x = Math.min(side, Math.max(0, t - 0.5) * 4);
+      me.vz = me.x > side * 0.75 ? 48 : 40;
+      me.z += (me.vz - 40) * DT;
+      closest = Math.min(closest, gapBetween(me, lead).gap);
+      det.update(DT, me, [lead], out);
+    }
+    expect(closest).toBeGreaterThan(0.2);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.gap).toBeGreaterThan(0.2);
+    expect(out[0]!.gap).toBeLessThan(0.7);
   });
 
   it('한 번 앞지르면 한 번만: 같은 차를 곧바로 다시 앞질러도 쿨다운 동안은 다시 세지 않는다', () => {

@@ -48,12 +48,12 @@ describe('planCity', () => {
   });
 
   it('도심 코스는 배경 설정에 고가도로를 갖고, 바다 쪽 방호벽을 낮추지 않는다', () => {
-    expect(CITY_CIRCUIT.scenery).toEqual({ zoning: 'city', overpass: CITY_OVERPASS });
+    expect(CITY_CIRCUIT.scenery).toEqual({ kind: 'city', zoning: 'city', overpass: CITY_OVERPASS });
     expect(Math.max(...plan.seaside.left, ...plan.seaside.right)).toBe(0);
   });
 
   it('고가도로가 없는 트랙: 교각 0개, 고가 자리 아래에도 가로등이 선다', () => {
-    const bare = planCity(track, { ...CITY_CIRCUIT, scenery: { zoning: 'city' } }, 7, 1);
+    const bare = planCity(track, { ...CITY_CIRCUIT, scenery: { kind: 'city', zoning: 'city' } }, 7, 1);
     expect(bare.piers).toHaveLength(0);
     expect(bare.lamps.length).toBeGreaterThan(plan.lamps.length);
     const under = (l: { x: number }) => Math.abs(l.x - CITY_OVERPASS.x0) < CITY_OVERPASS.width / 2 + 3;

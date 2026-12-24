@@ -1,5 +1,5 @@
 import type { Scene, WebGLRenderer } from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { Game } from './Game';
 import { parseLaunchParams } from './launchParams';
@@ -71,6 +71,132 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     expect(after.geometries).toBeLessThanOrEqual(base.geometries * 1.05);
     expect(after.textures).toBeGreaterThanOrEqual(base.textures * 0.95);
     expect(after.textures).toBeLessThanOrEqual(base.textures * 1.05);
+  });
+
+  it('해안 → 알프스 → 해안: 늦게 오는 땅·산까지 붙고, 두 번 왕복해도 GPU 자원이 늘지 않는다', { timeout: 300_000 }, async () => {
+    const canvas = document.createElement('canvas');
+    const ui = document.createElement('div');
+    document.body.append(canvas, ui);
+    const game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1'));
+    const g = game as unknown as Inside & { sceneUp: boolean };
+    game.showMenu();
+    g.env.releaseSkies();
+    const visit = async (id: string): Promise<{ geometries: number; textures: number }> => {
+      game.setTrack(id);
+      await vi.waitFor(() => expect(g.sceneUp).toBe(true), { timeout: 60_000, interval: 50 });
+      if (id === 'alpine') expect(g.scene.getObjectByName('alpine')!.children.length).toBeGreaterThan(20);
+      return settle(g);
+    };
+    await visit('alpine');
+    const coast = await visit('coast');
+    const alpine = await visit('alpine');
+    for (const [id, base] of [['coast', coast], ['alpine', alpine]] as const) {
+      const after = await visit(id);
+      console.log('[trackswap] memory', id, base, after);
+      expect(Math.abs(after.geometries / base.geometries - 1)).toBeLessThan(0.05);
+      expect(Math.abs(after.textures / base.textures - 1)).toBeLessThan(0.05);
+    }
+    // 받는 도중에 돌아가도 버린 장면에 늦게 붙거나 남는 것이 없다.
+    await visit('coast');
+    for (const delay of [0, 300]) {
+      game.setTrack('alpine');
+      await wait(delay);
+      const after = await visit('coast');
+      await wait(1000);
+      expect(Math.abs(after.geometries / coast.geometries - 1), `${delay}ms`).toBeLessThan(0.05);
+      expect(Math.abs((await settle(g)).textures / coast.textures - 1), `${delay}ms`).toBeLessThan(0.05);
+    }
+  });
+
+  /** 늦게 받는 장면을 기다리는 규칙을 보는 게임: 메뉴 배경, 프레임은 시험이 돌린다. */
+  function menuGame(query: string): { game: Game; g: Late; frame(): Promise<void>; curtain(): string } {
+    const canvas = document.createElement('canvas');
+    const ui = document.createElement('div');
+    document.body.append(canvas, ui);
+    const game = new Game(canvas, ui, parseLaunchParams(`${query}&quality=low&devmodel=1`));
+    const g = game as unknown as Late;
+    game.showMenu();
+    g.env.releaseSkies();
+    return {
+      game,
+      g,
+      async frame() {
+        g.frame(performance.now());
+        await wait(16);
+      },
+      curtain: () => ui.querySelector<HTMLElement>('.curtain')!.style.opacity,
+    };
+  }
+  type Late = Inside & { sceneUp: boolean; mode: string; switchTrack(def: unknown): void; trackPreview: { busy: boolean } };
+  const RACE = { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear', laps: 1, opponents: 0 } as const;
+
+  it('메뉴에서 알프스를 고르면 땅과 산이 다 설 때까지 가림막이 걷히지 않고, 선 뒤에 걷힌다', { timeout: 120_000 }, async () => {
+    const { game, g, frame, curtain } = menuGame('?track=coast');
+    game.previewTrack('alpine');
+    let covered = 0;
+    for (let k = 0; k < 3000 && (game.trackId !== 'alpine' || g.trackPreview.busy); k++) {
+      await frame();
+      if (game.trackId !== 'alpine' || g.sceneUp) continue;
+      covered++;
+      expect(curtain()).toBe('1');
+    }
+    expect(covered).toBeGreaterThan(5);
+    expect(g.scene.getObjectByName('near')).toBeDefined();
+    expect(curtain()).toBe('0');
+  });
+
+  it('고르자마자 출발하면 다 선 뒤에 레이스를 시작한다(덮인 채로 시네마틱이 흐르지 않는다). 받는 중에 같은 트랙으로 출발해도 같다', { timeout: 120_000 }, async () => {
+    const { game, g, frame, curtain } = menuGame('?track=coast');
+    game.beginRace({ ...RACE, trackId: 'alpine' });
+    const launch = async (): Promise<number> => {
+      let waited = 0;
+      for (let k = 0; k < 3000 && g.mode === 'menu'; k++) {
+        await frame();
+        if (g.mode !== 'menu') break;
+        waited++;
+        expect(curtain()).toBe('1');
+      }
+      expect([g.mode, g.sceneUp, game.trackId]).toEqual(['race', true, 'alpine']);
+      return waited;
+    };
+    expect(await launch()).toBeGreaterThan(5);
+    expect(document.documentElement.dataset.phase).toBe('intro');
+    // 메뉴로 돌아와 시간대만 바꿔 바로 출발: 산의 빛이 올 때까지 기다린다.
+    game.showMenu();
+    await frame();
+    game.beginRace({ ...RACE, trackId: 'alpine', timeOfDay: 'night' });
+    expect(g.mode).toBe('menu');
+    expect(await launch()).toBeGreaterThan(0);
+    // 이미 다 섰으면 기다리지 않는다.
+    game.showMenu();
+    game.beginRace({ ...RACE, trackId: 'alpine', timeOfDay: 'night' });
+    expect(g.mode).toBe('race');
+  });
+
+  it('자료가 끝내 오지 않아도 17초를 기다린 뒤에는 대신 까는 땅으로 연다', { timeout: 120_000 }, async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => (/assets\/alps\//.test(String(input)) ? new Promise(() => {}) : real(input, init)));
+    try {
+      const { game, g, frame, curtain } = menuGame('?track=coast');
+      // 기다림은 장면을 짓는 때 시작한다 → 그때부터 잰다(시험은 미리 컴파일하지 않아 앞뒤 첫 프레임이 몇 초씩 걸린다).
+      let t0 = Infinity;
+      const swap = g.switchTrack.bind(g);
+      g.switchTrack = (def) => {
+        t0 = performance.now();
+        swap(def);
+      };
+      game.beginRace({ ...RACE, trackId: 'alpine' });
+      while (game.trackId !== 'alpine') await frame();
+      while (g.mode === 'menu' && performance.now() - t0 < 40_000) await frame();
+      const took = performance.now() - t0;
+      expect(took).toBeGreaterThan(17_000);
+      expect(took).toBeLessThan(26_000);
+      expect(g.scene.getObjectByName('spare')).toBeDefined();
+      for (let k = 0; k < 90; k++) await frame();
+      expect(curtain()).toBe('0');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('같은 트랙·없는 트랙이면 아무것도 하지 않는다', { timeout: 60_000 }, () => {

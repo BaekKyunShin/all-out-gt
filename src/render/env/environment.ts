@@ -189,8 +189,8 @@ export class Environment {
     const fog = rgb(c.fogColor);
     const tint = rgb(c.skyTint);
     const tintTop = rgb(c.skyZenithTint);
-    const fogBlend = Math.min(0.85, c.fogDensity / 0.006);
-    this.sky.setPhoto(tex ?? null, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend);
+    const fogBlend = Math.min(0.85, Math.abs(c.fogDensity) / 0.006);
+    this.sky.setPhoto(tex ?? null, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend, c.skyGrey);
     if (tex) {
       this.skyFinalFor = c;
       return;
@@ -199,7 +199,7 @@ export class Environment {
       if (this.conditions !== c) return;
       this.skyFinalFor = c;
       if (!loaded) return;
-      this.sky.setPhoto(loaded, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend);
+      this.sky.setPhoto(loaded, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend, c.skyGrey);
       this.bake(c, this.bakeProps);
     });
   }
@@ -347,6 +347,11 @@ export class Environment {
     return [...this.loadedSkies.keys()];
   }
 
+  /** 배경이 늦게 바뀌었다(알프스의 땅·산 도착, 시간대 빛 교체): 지금 조건으로 반사맵만 다시 굽는다. */
+  rebake(): void {
+    if (this.conditions) this.bake(this.conditions, this.bakeProps);
+  }
+
   /**
    * 하늘 + 주변 실루엣을 PMREM 반사맵으로 굽는다(조건이 바뀔 때만).
    * 주변(건물 고리·바닥)은 도시 평균 반사율 재질로 바꿔 구워, 그늘진 벽·차·창이 하늘빛과 함께
@@ -368,7 +373,17 @@ export class Environment {
     SKY_REFLECTION.texture = skyTarget.texture;
     SKY_REFLECTION.intensity = c.envIntensity;
     const swapped: [Mesh, Material | Material[]][] = [];
-    if (props) {
+    // 실제 땅·산을 넣는 배경(알프스)은 재질을 그대로 쓰고, 눈높이도 그 땅 위로 옮긴다(원점은 땅속이다).
+    const keep = props?.userData['keep'] === true;
+    const eye = props?.userData['eye'] as [number, number, number] | undefined;
+    const at = eye ? new Vector3(...eye) : BAKE_EYE;
+    if (props && keep) {
+      sun.position.add(at);
+      sun.target.position.copy(at);
+      envScene.add(sun.target, props);
+      skyClone.position.copy(at);
+      skyClone.scale.multiplyScalar(6);
+    } else if (props) {
       rgb(c.facadeAlbedo, this.bakeFacade.color);
       this.bakeFacade.emissive.copy(WINDOW_GLOW).multiplyScalar(c.windowLights * 0.09);
       rgb(c.groundAlbedo, this.bakeGround.color);
@@ -383,7 +398,7 @@ export class Environment {
       });
       envScene.add(props);
     }
-    const target = pmrem.fromScene(envScene, 0, 0.5, 3000, { size: 512, position: BAKE_EYE });
+    const target = pmrem.fromScene(envScene, 0, 0.5, keep ? 12000 : 3000, { size: 512, position: at });
     pmrem.dispose();
     // 하늘 복제본의 구는 굽기마다 새로 만든다: 버리지 않으면 조건·트랙을 바꿀 때마다 GPU에 쌓인다(재질은 본 하늘 것).
     skyClone.geometry.dispose();

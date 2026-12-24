@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROVING_GROUND } from '../data/tracks/proving';
 import { CARS } from '../data/cars';
-import { createContact, type Contact } from '../sim/collision/collision';
+import type { Contact } from '../sim/collision/collision';
 import { NearMissDetector } from '../sim/race/nearMiss';
 import { SIM_STEP } from '../sim/step';
 import { buildTrack } from '../sim/track/track';
 import { calibrate } from '../sim/vehicle/calibrate';
 import { FULL_ASSISTS, emptyInput } from '../sim/vehicle/types';
 import { Vehicle } from '../sim/vehicle/vehicle';
-import { CarPack, stepAi, type PackRivals } from './carPack';
+import { CarPack, type PackRivals } from './carPack';
 
 const track = buildTrack(PROVING_GROUND.layout);
 const env = { track, gripScale: 1, assists: FULL_ASSISTS };
@@ -62,16 +62,6 @@ describe('CarPack — 내 차와 AI의 한 틱(레이스와 방 판이 같이 �
     expect(me.nitro).toBeGreaterThan(0.005);
     expect(alone.nitro).toBe(0);
     expect(me.speed).toBeGreaterThan(alone.speed);
-  });
-
-  it('AI도 앞차(나 포함) 뒤에서 공기저항이 준다', () => {
-    const field = [car(START, 0, 50), car(START - 60, 0, 50)].map((vehicle) => ({ vehicle, ai: { update: none }, input: emptyInput() }));
-    const steps = field.map(({ vehicle }) => vi.spyOn(vehicle, 'step'));
-    stepAi(field, [car(START + 10, 0, 50), ...field.map((f) => f.vehicle)], track, 1, createContact());
-    const [near, far] = steps.map((s) => s.mock.calls[0]![2].dragScale);
-    expect(near).toBeGreaterThan(0.7);
-    expect(near).toBeLessThan(0.85);
-    expect(far).toBe(1);
   });
 
   it('내가 낀 충돌만 알린다(AI끼리도 밀어내지만 내 화면은 흔들리지 않는다)', () => {

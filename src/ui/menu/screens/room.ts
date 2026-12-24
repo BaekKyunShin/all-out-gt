@@ -36,7 +36,6 @@ export const room: ScreenRender = (ctx, root) => {
   const addAi = addRow(body, () => press('addAi'));
   addAi.set(LOBBY_TEXT.addAi, false);
   const hint = h('span', 'rm-add__hint', addAi.row);
-  for (const line of LOBBY_TEXT.aiHint) h('span', '', hint, line);
   const note = h('p', 'rm-note k-enter', body);
   note.setAttribute('role', 'status');
   const url = h('span', 'rm-link', body);
@@ -68,6 +67,10 @@ export const room: ScreenRender = (ctx, root) => {
       if (i > 0) h('span', 'rm-setup__dot', setup, '·');
       h('span', fresh ? 'rm-setup__new' : '', setup, text);
     });
+  });
+  const drawHint = painter((lines: LobbyView['aiHint']) => {
+    hint.replaceChildren();
+    for (const line of lines) h('span', '', hint, line);
   });
   const drawGo = painter((b: GoButton) => {
     go.classList.toggle('is-quiet', !b.band);
@@ -104,6 +107,7 @@ export const room: ScreenRender = (ctx, root) => {
     if (v.invite) invite.set(v.invite.label, v.invite.check);
     drawCode(v.code);
     show(addAi.row, v.addAi);
+    drawHint(v.aiHint);
     show(note, v.note !== null);
     drawNote(v.note);
     show(url, v.link !== null);

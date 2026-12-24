@@ -476,6 +476,13 @@ describe('레이스 설정', () => {
     }
   });
 
+  it('부딪히기만 바꿔도 모두의 준비가 풀린다', () => {
+    const b = bench(roomOf([1, 2]));
+    b.say(2, ON);
+    b.say(1, setTo({ bump: false }));
+    expect([b.view().config.bump, b.seat(2)!.ready]).toEqual([false, false]);
+  });
+
   it('같은 값으로 다시 보내면 아무 일도 없다(등급 목록은 올 때마다 새 목록이다)', () => {
     for (const classes of [null, ['A', 'B']]) {
       const b = bench(roomOf([1, 2], { config: { ...CONFIG, classes }, seats: [seat(1), seat(2, { carClass: 'A' })] }));

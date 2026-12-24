@@ -56,6 +56,7 @@ function tickPath(ticks: readonly DialTick[], inner: number): string {
  * 가운데 속도·기어, 위 테두리를 따라 휜 시프트 램프. 계기는 이 원 하나로 읽힌다(곁다리 계기 없음) — 드리프트 딱지만 미끄러질 때 왼쪽에 잠깐 뜬다.
  */
 export class SpeedCluster {
+  readonly root: HTMLElement;
   private readonly speedLead: TextSlot;
   private readonly speedValue: TextSlot;
   private readonly gearEl: HTMLDivElement;
@@ -91,7 +92,7 @@ export class SpeedCluster {
   private lastGear = 0;
 
   constructor(parent: HTMLElement) {
-    const root = h('div', 'hud-cluster', parent);
+    const root = (this.root = h('div', 'hud-cluster', parent));
     this.electric = new ClassSlot(root, 'is-electric');
 
     const disc = h('div', 'hud-tach hud-panel hud-frost', root);

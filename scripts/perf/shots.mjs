@@ -2,7 +2,7 @@
 // 시간 고정: rAF를 이 스크립트가 쥔다 — 에셋을 다 받을 때까지 프레임을 하나도 돌리지 않고(타이머·네트워크는 실제 시간),
 // 그 뒤 정확히 1/60초씩 N프레임을 돌린 직후 같은 작업 안에서 캔버스를 읽는다. performance.now·Date는 그 프레임 시각, Math.random은 시드 고정.
 // 실행:
-//   node scripts/perf/shots.mjs capture --url http://localhost:4173 --out <폴더> [--scenes coast,city,coastday] [--quality high,low] [--frames 120,700] [--extra 'lab=1&off=matsort']
+//   node scripts/perf/shots.mjs capture --url http://localhost:4173 --out <폴더> [--scenes coast,alpine,city,coastday] [--quality high,low] [--frames 120,700] [--extra 'lab=1&off=matsort']
 //   node scripts/perf/shots.mjs compare <폴더A> <폴더B> [--out <차이 지도 폴더>] [--gain 16]
 // 배포 빌드에서 찍는다(npx vite build && npx vite preview — 4173). 비교할 두 빌드는 다른 포트로 띄운다(npx vite preview --outDir <dist> --port 4175 --strictPort).
 import { chromium } from '@playwright/test';
@@ -24,6 +24,7 @@ const arg = (name, fallback) => {
  */
 const SCENES = {
   coast: 'track=coast&tod=sunset&weather=clear&cine=0',
+  alpine: 'track=alpine&tod=day&weather=clear&cine=0',
   city: 'track=city&tod=night&weather=rain&cine=0',
   coastday: 'track=coast&tod=day&weather=clear&cine=0',
   cityday: 'track=city&tod=day&weather=clear&cine=0',
@@ -37,7 +38,7 @@ async function capture() {
   const out = arg('out');
   if (!out) throw new Error('--out 폴더가 필요하다');
   await mkdir(out, { recursive: true });
-  const scenes = arg('scenes', 'coast,city,coastday').split(',');
+  const scenes = arg('scenes', 'coast,alpine,city,coastday').split(',');
   const qualities = arg('quality', 'high').split(',');
   const frames = arg('frames', '120,700').split(',').map(Number);
   /** 덧붙일 주소 값(측정 빌드의 실험실 스위치 등, 예: lab=1&off=matsort). */
@@ -63,7 +64,7 @@ async function capture() {
       page.on('requestfinished', settle);
       page.on('requestfailed', settle);
       await page.goto(`${url}/play/?${SCENES[scene]}&quality=${quality}&drs=0&autopilot=1&ai=7&laps=3&seed=7&perfcheck=0${extra ? `&${extra}` : ''}`);
-      await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 60_000 });
+      await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 60_000, polling: 200 });
       // 에셋(차 원본·하늘·텍스처)을 다 받고 셰이더 준비(실제 시간 타이머)가 끝날 때까지 프레임 없이 기다린다.
       const t0 = Date.now();
       while (Date.now() - t0 < 90_000) {

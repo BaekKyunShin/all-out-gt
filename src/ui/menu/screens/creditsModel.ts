@@ -26,6 +26,7 @@ const KINDS: readonly { id: string; label: string }[] = [
   { id: 'prop', label: '거리 소품' },
   { id: 'facade', label: '건물 외벽' },
   { id: 'rooftop', label: '옥상' },
+  { id: 'terrain', label: '알프스 지형·항공사진' },
   { id: 'texture', label: '노면·벽 재질' },
 ];
 const OTHER = { id: 'other', label: '기타' };
