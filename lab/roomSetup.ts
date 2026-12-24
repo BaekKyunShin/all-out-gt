@@ -11,7 +11,7 @@ import plateNight from './plates/room-trio-night.jpg';
 import plateRain from './plates/room-trio-rain.jpg';
 import plateTrio from './plates/room-trio.jpg';
 import type { TimeOfDay, Weather } from '../src/data/conditions';
-import { h, svg } from '../src/ui/kit/dom';
+import { h } from '../src/ui/kit/dom';
 import { FocusScope } from '../src/ui/kit/focus';
 import { dirFromCode } from '../src/ui/kit/focusNav';
 import { TRACK_MAP_H, button, cells, segmented, stagger, trackHead, type Choice, type PickHandle } from '../src/ui/kit/parts';
@@ -19,7 +19,7 @@ import { PromptBar } from '../src/ui/kit/promptBar';
 import { TIME_CHOICES, WEATHER_CHOICES } from '../src/ui/menu/model';
 import { MOVE_V, frame } from '../src/ui/menu/screens/common';
 import { icon, type IconName } from '../src/ui/menu/screens/setupIcons';
-import { distanceCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, trackMap, weatherEffect } from '../src/ui/menu/screens/setupModel';
+import { distanceCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, weatherEffect } from '../src/ui/menu/screens/setupModel';
 
 /*
  * 친구 방의 「레이스 설정」 시안(방장만 연다 — 설계 docs/plans/2026-12-22-friend-rooms-design.md 2-2). 기존 레이스 설정 화면의 틀 · 줄 · 부품 그대로이고
@@ -86,25 +86,17 @@ function withIcons<T extends IconName>(pick: PickHandle<T>, choices: readonly Ch
   return pick;
 }
 
-const TILE_W = 60;
-const TILE_H = 42;
 const trackPick = segmented(addRow('트랙'), {
   label: '트랙',
   cls: 'mn-setup__tracks',
-  choices: tracks.map((t) => ({ value: t.id, label: t.name.ko })),
+  choices: tracks.map((t) => ({ value: t.id, label: t.name.ko.replace(/ 서킷$/, '') })),
   value: track.id,
   onChange: (id) => {
     track = tracks.find((t) => t.id === id)!;
     draw();
   },
 });
-trackPick.options.forEach((opt, i) => {
-  const t = tracks[i]!;
-  opt.textContent = '';
-  opt.setAttribute('aria-label', t.name.ko);
-  const art = svg('svg', { class: 'mn-setup__tilemap', viewBox: `0 0 ${TILE_W} ${TILE_H}`, 'aria-hidden': 'true' }, opt);
-  svg('path', { d: trackMap(t, TILE_W, TILE_H, 6).d }, art);
-});
+trackPick.options.forEach((opt, i) => opt.setAttribute('aria-label', tracks[i]!.name.ko));
 
 const todPick = withIcons(
   segmented(addRow('시간대'), { label: '시간대', cls: 'mn-setup__cond', choices: TIME_CHOICES, value: tod, onChange: (v) => { tod = v; draw(); } }),

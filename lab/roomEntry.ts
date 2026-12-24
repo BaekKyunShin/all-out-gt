@@ -143,11 +143,11 @@ function showMenu(): void {
   const list = menuList(
     nav,
     [
-      { label: '레이스 시작', hint: '시간대·날씨·랩을 정하고 출발', onSelect: none },
-      { label: '기록 도전', hint: '내 최고 기록과 한 바퀴 대결', onSelect: none },
-      { label: '친구와 레이스', hint: '방 만들기 · 친구 방에 들어가기', onSelect: () => open('entry') },
+      { label: '싱글 레이스', hint: '컴퓨터가 모는 차들과 순위 겨루기', onSelect: none },
+      { label: '기록 도전', hint: '혼자 한 바퀴 달려 랭킹에 도전', onSelect: none },
+      { label: '친구와 레이스', hint: '초대 링크로 모여 함께 달리기', onSelect: () => open('entry') },
       { label: '차고', hint: `차 ${CARS.length}대와 색상`, onSelect: none },
-      { label: '기록', hint: '트랙별 최고 기록과 통계', onSelect: none },
+      { label: '내 기록', hint: '트랙별 최고 기록과 통계', onSelect: none },
       { label: '설정', hint: '그래픽·주행 보조·소리', onSelect: none },
     ],
     { enter: true },

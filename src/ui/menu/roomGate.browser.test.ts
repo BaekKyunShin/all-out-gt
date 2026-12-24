@@ -274,7 +274,7 @@ describe('방 서버가 멈췄거나 느려도 다른 메뉴는 그대로다', (
   };
   /** 다른 메뉴를 하나씩 다녀온다. 혼자 하는 레이스와 기록 도전은 출발까지 한다. */
   const tour = async (): Promise<void> => {
-    for (const [label, to] of [['차고', 'garage'], ['기록', 'records'], ['설정', 'settings']] as const) {
+    for (const [label, to] of [['차고', 'garage'], ['내 기록', 'records'], ['설정', 'settings']] as const) {
       await pick(label, to);
       await back();
     }
@@ -286,7 +286,7 @@ describe('방 서버가 멈췄거나 느려도 다른 메뉴는 그대로다', (
     await press('{Enter}');
     expect([m.calls.startChallenge, m.menu.visible]).toEqual([1, false]);
     m.menu.show('main');
-    await pick('레이스 시작', 'setup');
+    await pick('싱글 레이스', 'setup');
     await press('{Enter}');
     expect([m.calls.start, m.menu.visible]).toEqual([1, false]);
     m.menu.show('main');

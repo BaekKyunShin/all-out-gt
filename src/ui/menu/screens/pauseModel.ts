@@ -2,10 +2,11 @@ import { RETRY_LABEL } from '../../copy';
 import type { KeyHint } from '../../hud/ControlsHint';
 import { deltaSign, formatDelta, formatLapTime } from '../../hud/format';
 import type { Cell } from '../../kit/parts';
+import { VOLUME_CHOICES } from '../model';
 import type { RaceInfo } from '../types';
 
 /**
- * 일시정지 화면의 순수 로직: 조작 안내를 주행 키와 개발 키로 나누기, 지금 레이스(기록 도전) 한 줄, 레이스를 버리는 행동의 확인 단계.
+ * 일시정지 화면의 순수 로직: 조작 안내를 주행 키와 개발 키로 나누기, 지금 레이스(기록 도전) 한 줄, 레이스를 버리는 행동의 확인 단계, 소리 크기 한 단계.
  */
 
 /**
@@ -103,4 +104,19 @@ export interface PressResult {
 export function pressAction(armed: PauseAction | null, action: PauseAction): PressResult {
   if (!discardsRace(action) || armed === action) return { armed: null, run: action };
   return { armed: action, run: null };
+}
+
+/** 소리 크기가 설정 화면의 몇 번째 단계인가(단계에 없는 값이면 가장 가까운 단계). */
+export function volumeIndex(volume: number): number {
+  let best = 0;
+  VOLUME_CHOICES.forEach((c, i) => {
+    if (Math.abs(c.value - volume) < Math.abs(VOLUME_CHOICES[best]!.value - volume)) best = i;
+  });
+  return best;
+}
+
+/** 소리 크기를 한 단계 줄이거나(-1) 키운다(1). 양 끝에서 멈춘다. */
+export function volumeStep(volume: number, dir: -1 | 1): number {
+  const to = Math.min(VOLUME_CHOICES.length - 1, Math.max(0, volumeIndex(volume) + dir));
+  return VOLUME_CHOICES[to]!.value;
 }

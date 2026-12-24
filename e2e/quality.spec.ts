@@ -5,7 +5,7 @@ async function toSetup(page: Page): Promise<void> {
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.mn-title')).toBeVisible();
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '레이스 시작' }).click();
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
   await expect(page.locator('.mn-head')).toHaveText('레이스 설정');
 }
 

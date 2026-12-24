@@ -15,9 +15,9 @@ const item = (name: string): HTMLElement => m.$$('.k-item').find((b) => b.textCo
 const armed = (): string[] => m.$$('.k-item.is-armed').map((b) => b.firstChild?.textContent ?? '');
 
 describe('일시정지 — 목록', () => {
-  it('계속하기 · 다시 시작 · 메뉴로, 첫 포커스는 계속하기', () => {
+  it('계속하기 · 다시 시작 · 소리 크기 · 메뉴로, 첫 포커스는 계속하기', () => {
     m.menu.show('pause');
-    expect(m.$$('.k-item').map((b) => b.firstChild?.textContent)).toEqual(['계속하기', '다시 시작', '메뉴로']);
+    expect(m.$$('.k-item').map((b) => b.firstChild?.textContent)).toEqual(['계속하기', '다시 시작', '소리 크기', '메뉴로']);
     expect(m.focused()).toBe(item('계속하기'));
     expect(m.$$('.k-plate.is-on')).toHaveLength(1);
   });
@@ -90,7 +90,7 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     await press('{ArrowDown}');
     expect(armed()).toEqual([]);
     expect(m.$('[role="status"]')!.textContent).toBe('');
-    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
+    expect(m.prompts()).toBe('↑↓항목←→값 바꾸기Esc계속하기');
     expect(item('다시 시작').textContent).toContain('같은 조건으로 처음부터');
     await press('{ArrowUp}');
     await press('{Enter}');
@@ -127,6 +127,119 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     await userEvent.click(item('메뉴로'));
     await userEvent.click(item('메뉴로'));
     expect(m.calls.backToMenu).toBe(1);
+  });
+});
+
+describe('일시정지 — 소리 크기', () => {
+  const steps = (): string[] => m.$$('.mn-pause__step').map((el) => el.textContent ?? '');
+  const on = (): string[] => m.$$('.mn-pause__step.is-on').map((el) => el.textContent ?? '');
+  const volume = (): number => m.save.data.settings.volume;
+
+  it('값은 설정 화면과 같은 네 단계이고 저장된 값에 표시가 있다 — 고른 동안에만 보인다', async () => {
+    m.save.update((d) => (d.settings.volume = 0.4));
+    m.menu.show('pause');
+    expect(steps()).toEqual(['끔', '작게', '보통', '크게']);
+    expect(on()).toEqual(['작게']);
+    const row = item('소리 크기').querySelector('.k-item__hint')!;
+    for (const a of document.getAnimations()) a.finish();
+    expect(getComputedStyle(row).opacity).toBe('0');
+    await press('{ArrowDown}{ArrowDown}');
+    expect(m.focused()).toBe(item('소리 크기'));
+    await expect.poll(() => getComputedStyle(row).opacity).toBe('1');
+  });
+
+  it('←→(와 A·D)로 그 자리에서 바꾸면 바로 저장되고, 양 끝에서 멈춘다. 레이스는 멈춘 그대로', async () => {
+    m.save.update((d) => (d.settings.volume = 0.8));
+    m.menu.show('pause');
+    await press('{ArrowDown}{ArrowDown}');
+    await press('{ArrowLeft}');
+    expect([volume(), on()]).toEqual([0.4, ['작게']]);
+    await press('a');
+    await press('{ArrowLeft}');
+    expect([volume(), on()]).toEqual([0, ['끔']]);
+    await press('{ArrowRight}');
+    await press('d');
+    await press('{ArrowRight}');
+    await press('{ArrowRight}');
+    expect([volume(), on()]).toEqual([1, ['크게']]);
+    expect(m.focused()).toBe(item('소리 크기'));
+    expect([m.calls.resume, m.calls.restart, m.calls.backToMenu]).toEqual([0, 0, 0]);
+  });
+
+  it('마우스는 값을 눌러 바꾼다. 이름이나 Enter로는 아무 일도 없다', async () => {
+    m.save.update((d) => (d.settings.volume = 0.8));
+    m.menu.show('pause');
+    await userEvent.hover(item('소리 크기'));
+    await userEvent.click(m.$$('.mn-pause__step')[0]!);
+    expect([volume(), on()]).toEqual([0, ['끔']]);
+    await press('{Enter}');
+    expect([volume(), m.menu.visible]).toEqual([0, true]);
+    expect(armed()).toEqual([]);
+  });
+
+  it('마우스를 값에 올리면 그 값이 밝아진다(누를 수 있는 칸이라고 알린다)', async () => {
+    m.save.update((d) => (d.settings.volume = 0.8));
+    m.menu.show('pause');
+    await userEvent.hover(item('소리 크기'));
+    const off = m.$$('.mn-pause__step')[0]!;
+    const selected = getComputedStyle(m.$('.mn-pause__step.is-on')!).color;
+    expect(getComputedStyle(off).color).not.toBe(selected);
+    await userEvent.hover(off);
+    expect(getComputedStyle(off).color).toBe(selected);
+    expect(m.focused()).toBe(item('소리 크기'));
+  });
+
+  it('다른 항목에서는 ←→가 소리를 바꾸지 않는다', async () => {
+    m.save.update((d) => (d.settings.volume = 0.8));
+    m.menu.show('pause');
+    await press('{ArrowLeft}');
+    expect(volume()).toBe(0.8);
+  });
+
+  it('조작 안내 줄은 이 항목에서만 「←→ 값 바꾸기」(Enter 없음)', async () => {
+    m.menu.show('pause');
+    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
+    await press('{ArrowDown}{ArrowDown}');
+    expect(m.prompts()).toBe('↑↓항목←→값 바꾸기Esc계속하기');
+    await press('{ArrowDown}');
+    expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
+  });
+
+  it.each([
+    [1280, 720],
+    [1024, 768],
+  ] as const)('%i×%i: 값과 조작 안내 줄이 오른쪽 조작 안내 패널에 닿지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    m.fullscreen = true;
+    m.menu.show('pause');
+    await document.fonts.ready;
+    expect(m.prompts()).toContain('F전체 화면');
+    await press('{ArrowDown}{ArrowDown}');
+    for (const a of document.getAnimations()) a.finish();
+    const keys = m.$('.mn-pause__keys')!.getBoundingClientRect();
+    expect(m.$('.mn-pause__vol')!.getBoundingClientRect().right).toBeLessThan(keys.left);
+    const caps = m.$$('.mn-bar .k-prompt').map((el) => el.getBoundingClientRect().right);
+    expect(Math.max(...caps)).toBeLessThan(keys.left);
+  });
+
+  it('화면 낭독기에는 값이 있는 조절 막대로 읽힌다', async () => {
+    m.save.update((d) => (d.settings.volume = 0.8));
+    m.menu.show('pause');
+    const el = item('소리 크기');
+    const read = (): (string | null)[] => ['role', 'aria-label', 'aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map((a) => el.getAttribute(a));
+    expect(read()).toEqual(['slider', '소리 크기', '2', '3', '보통']);
+    await press('{ArrowDown}{ArrowDown}{ArrowRight}');
+    expect(read()).toEqual(['slider', '소리 크기', '3', '3', '크게']);
+  });
+
+  it('기록 도전에서도 같다', async () => {
+    m.raceInfo = { position: 1, total: 1, lap: 1, laps: 1, kind: 'challenge', targetMs: 92410 };
+    m.save.update((d) => (d.settings.volume = 0.8));
+    m.menu.show('pause');
+    await press('{ArrowUp}{ArrowUp}');
+    expect(m.focused()).toBe(item('소리 크기'));
+    await press('{ArrowRight}');
+    expect(volume()).toBe(1);
   });
 });
 
@@ -212,27 +325,34 @@ describe('일시정지 — 세로 배치(메인과 같은 기준: 아래에 붙�
     await page.viewport(w, h);
     show('main');
     const main = rect('.mn-main__nav .k-list');
-    const mainSecond = m.$$('.k-item')[1]!.getBoundingClientRect().top;
     m.raceInfo = RACE;
     show('pause');
     const list = rect('.mn-pause__nav .k-list');
     const race = rect('.mn-pause__race');
     expect(Math.abs(race.bottom - main.bottom)).toBeLessThan(1.5);
     expect(list.bottom).toBeLessThanOrEqual(race.top);
-    // 첫 항목은 메인의 둘째 항목 언저리에서 시작한다(목록 셋 + 레이스 한 줄 = 메인 항목 넷, 메인은 다섯).
-    expect(Math.abs(list.top - mainSecond)).toBeLessThan(0.03 * h);
+    // 첫 항목은 메인의 첫 항목 언저리에서 시작한다(목록 넷 + 레이스 한 줄 = 메인 항목 다섯).
+    expect(Math.abs(list.top - main.top)).toBeLessThan(0.03 * h);
     // 조작 안내 줄·제목·오른쪽 패널과 겹치지 않는다.
     expect(race.bottom).toBeLessThan(rect('.mn-bar').top);
     expect(rect('.mn-head').bottom).toBeLessThanOrEqual(list.top);
     expect(race.right).toBeLessThan(rect('.mn-pause__keys').left);
   });
 
-  it('확인 상태의 경고 한 줄(목록 옆)이 오른쪽 조작 안내 패널에 닿지 않는다', async () => {
-    await page.viewport(1280, 720);
+  it.each([
+    ['다시 시작', 1280, 720],
+    ['메뉴로', 1280, 720],
+    ['메뉴로', 1366, 657],
+    ['다시 시작', 1024, 768],
+    ['메뉴로', 1024, 768],
+    ['메뉴로', 1920, 1080],
+  ] as const)('%s, %i×%i: 확인 상태의 경고(목록 옆)가 오른쪽 조작 안내 패널에 닿지 않는다', async (name, w, h) => {
+    await page.viewport(w, h);
     m.raceInfo = RACE;
     m.menu.show('pause');
-    await press('{ArrowDown}');
-    await press('{Enter}');
+    await document.fonts.ready;
+    await userEvent.click(item(name));
+    for (const a of document.getAnimations()) a.finish();
     const hint = m.$('.k-item.is-armed .k-item__hint')!.getBoundingClientRect();
     const keys = rect('.mn-pause__keys');
     expect(hint.right <= keys.left || hint.bottom <= keys.top).toBe(true);
@@ -302,7 +422,7 @@ describe('일시정지 — 조작 안내', () => {
     }
   });
 
-  it('조작 안내 키캡과 레이스 한 줄은 포커스 대상이 아니다(방향키는 목록 셋만 돈다)', async () => {
+  it('조작 안내 키캡과 레이스 한 줄은 포커스 대상이 아니다(방향키는 목록 넷만 돈다)', async () => {
     m.raceInfo = { position: 3, total: 8, lap: 1, laps: 3 };
     m.menu.show('pause');
     const seen = new Set<string>();
@@ -310,7 +430,7 @@ describe('일시정지 — 조작 안내', () => {
       await press('{ArrowDown}');
       seen.add(m.focused()?.firstChild?.textContent ?? '');
     }
-    expect([...seen].sort()).toEqual(['계속하기', '다시 시작', '메뉴로'].sort());
+    expect([...seen].sort()).toEqual(['계속하기', '다시 시작', '소리 크기', '메뉴로'].sort());
   });
 });
 
@@ -318,10 +438,10 @@ describe('일시정지 — 기록 도전', () => {
   const CH = { position: 1, total: 1, lap: 1, laps: 1, kind: 'challenge' as const, targetMs: 92410, gapMs: -420 };
   const names = (): (string | null | undefined)[] => m.$$('.k-item').map((b) => b.firstChild?.textContent);
 
-  it('목록: 계속하기 · 다시 시작 · 트랙·차 바꾸기 · 메뉴로(첫 포커스는 계속하기)', () => {
+  it('목록: 계속하기 · 다시 시작 · 트랙·차 바꾸기 · 소리 크기 · 메뉴로(첫 포커스는 계속하기)', () => {
     m.raceInfo = CH;
     m.menu.show('pause');
-    expect(names()).toEqual(['계속하기', '다시 시작', '트랙·차 바꾸기', '메뉴로']);
+    expect(names()).toEqual(['계속하기', '다시 시작', '트랙·차 바꾸기', '소리 크기', '메뉴로']);
     expect(m.focused()).toBe(item('계속하기'));
   });
 
@@ -403,7 +523,7 @@ describe('일시정지 — 기록 도전', () => {
   it.each([
     [1280, 650],
     [1366, 657],
-  ] as const)('%i×%i: 첫 판은 목록 넷의 바닥이 메인 목록 바닥에 붙고, 조작 안내와 겹치지 않는다', async (w, h) => {
+  ] as const)('%i×%i: 첫 판은 목록 다섯의 바닥이 메인 목록 바닥에 붙고, 조작 안내와 겹치지 않는다', async (w, h) => {
     await page.viewport(w, h);
     m.menu.show('main');
     for (const a of document.getAnimations()) a.finish();
@@ -427,7 +547,7 @@ describe('일시정지 — 기록 도전', () => {
     [1366, 657],
     [1280, 720],
     [1920, 1080],
-  ] as const)('%i×%i: 목록 넷 + 한 줄 = 메인 다섯 — 바닥과 첫 항목이 메인과 같고, 오른쪽 조작 안내와 겹치지 않는다', async (w, h) => {
+  ] as const)('%i×%i: 목록 다섯 + 한 줄 — 바닥이 메인과 같고, 제목과 오른쪽 조작 안내와 겹치지 않는다', async (w, h) => {
     await page.viewport(w, h);
     m.menu.show('main');
     for (const a of document.getAnimations()) a.finish();
@@ -438,7 +558,6 @@ describe('일시정지 — 기록 도전', () => {
     const list = m.$('.mn-pause__nav .k-list')!.getBoundingClientRect();
     const race = m.$('.mn-pause__race')!.getBoundingClientRect();
     expect(Math.abs(race.bottom - main.bottom)).toBeLessThan(1.5);
-    expect(Math.abs(list.top - main.top)).toBeLessThan(0.03 * h);
     expect(list.bottom).toBeLessThanOrEqual(race.top);
     expect(m.$('.mn-head')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.top);
     expect(race.bottom).toBeLessThan(m.$('.mn-bar')!.getBoundingClientRect().top);
@@ -466,7 +585,7 @@ describe('일시정지 — 기록 도전', () => {
   it('레이스 일시정지는 그대로: ⌫는 뒤로(= 계속하기), 다시 시작은 확인 단계', async () => {
     m.raceInfo = { position: 3, total: 8, lap: 1, laps: 3 };
     m.menu.show('pause');
-    expect(names()).toEqual(['계속하기', '다시 시작', '메뉴로']);
+    expect(names()).toEqual(['계속하기', '다시 시작', '소리 크기', '메뉴로']);
     expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기');
     await press('{Backspace}');
     expect(m.calls.resume).toBe(1);

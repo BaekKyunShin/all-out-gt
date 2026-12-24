@@ -85,7 +85,7 @@
   line-height: 1.1;
 }
 
-/* ── 설정 줄: 이름표 │ 네 칸 격자(모든 줄의 칸이 세로로 맞는다) │ 거기서 나오는 값 ── */
+/* ── 설정 줄: 이름표 │ 네 칸 격자(트랙 줄만 빼고 칸이 세로로 맞는다) │ 거기서 나오는 값 ── */
 .mn-setup__rows {
   display: grid;
   gap: var(--cell-gap);
@@ -148,19 +148,13 @@
   line-height: 1;
 }
 
-/* 트랙 고르기(트랙이 둘 이상일 때): 작은 지도 칸. 넷까지는 아래 줄들과 칸이 맞고, 더 많으면 줄 폭 안에서 고르게 좁아진다. */
+/* 트랙 고르기(트랙이 둘 이상일 때): 이름 칸. 이름이 길어 줄 폭 전체를 세 칸으로 나눈다.
+ * 넷부터는 다음 줄로 넘어간다 — 그때는 ↓가 다음 항목이 아니라 둘째 줄 트랙을 고르므로 이 줄의 방향키 이동부터 고친다. */
 .mn-setup .mn-setup__tracks {
   grid-column: 2 / -1;
   justify-self: stretch;
-  grid-auto-columns: minmax(0, var(--cell-w));
-}
-.mn-setup__tilemap {
-  width: max(38px, calc(60 * var(--pu)));
-  height: max(26px, calc(42 * var(--pu)));
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linejoin: round;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 /* 친구 방의 랩 1~5: 다섯 칸이 위아래 줄의 네 칸과 같은 폭을 나눠 쓴다(양 끝이 맞는다). */
