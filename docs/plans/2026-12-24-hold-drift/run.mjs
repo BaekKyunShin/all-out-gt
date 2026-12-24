@@ -19,7 +19,7 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
 });
 try {
-  await (await server.ssrLoadModule(`/@fs${join(here, file)}`)).main(args);
+  await (await server.ssrLoadModule(`/@fs${resolve(here, file)}`)).main(args);
 } finally {
   await server.close();
   rmSync(cacheDir, { recursive: true });
