@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createRng } from '../core/rng';
 import { CARS } from '../data/cars';
 import { AudioEngine, EngineVoice, RoadVoice } from './AudioEngine';
 import { EngineLoopBank } from './engineLoops';
@@ -131,8 +132,17 @@ describe('소리 크기 설정(오프라인 렌더)', () => {
   });
 
   it('설정을 건드리지 않은 기본 상태는 보통(0.8)과 같다', async () => {
-    const base = rms(await at(), 1, 1.5);
-    expect(Math.abs(db(rms(await at(0.8), 1, 1.5), base))).toBeLessThan(0.2);
+    // 바람·노면의 잡음은 만들 때마다 달라 크기가 0.28dB까지 흔들린다: 같은 잡음으로 견준다.
+    const same = async (volume?: number): Promise<number> => {
+      const rng = createRng(1);
+      const random = vi.spyOn(Math, 'random').mockImplementation(() => rng.next());
+      try {
+        return rms(await at(volume), 1, 1.5);
+      } finally {
+        random.mockRestore();
+      }
+    };
+    expect(Math.abs(db(await same(0.8), await same()))).toBeLessThan(0.01);
   });
 
   it('보통에서 풀가속 엔진은 −30dBFS 아래로 작지만 또렷이 들린다(시스템 소리를 가장 작게 해도 크다는 의견)', async () => {
