@@ -15,7 +15,7 @@ interface Shot {
  * 두 프레임을 그린다: 1프레임 뒤 카메라와 "차"(카메라 앞에 붙은 상자)를 함께 옆으로 옮긴 뒤 2프레임을 읽는다.
  * 배경은 세로 줄무늬 상자들(옆으로 움직이면 번짐이 잘 보인다).
  */
-function twoFrames(opts: PipelineOptions, strength: number, move: number, streak?: 'marked' | 'plain'): Shot {
+function twoFrames(opts: PipelineOptions, strength: number, move: number, streak?: 'marked' | 'plain', edge?: { x: number; aberration: number }): Shot {
   const canvas = document.createElement('canvas');
   const scene = new Scene();
   scene.background = new Color(0x203040);
@@ -39,7 +39,7 @@ function twoFrames(opts: PipelineOptions, strength: number, move: number, streak
   line.visible = streak !== undefined;
   scene.add(line);
   const place = (x: number): void => {
-    line.position.set(x, 0.9, 2);
+    line.position.set(x + (edge?.x ?? 0), 0.9, 2);
     line.updateMatrixWorld();
     camera.position.x = x;
     camera.updateMatrixWorld();
@@ -52,6 +52,7 @@ function twoFrames(opts: PipelineOptions, strength: number, move: number, streak
   p.bloom.intensity = 0;
   if (p.motionBlur) {
     p.motionBlur.strength = strength;
+    p.speed!.aberration = edge?.aberration ?? 0;
     p.motionBlur.setBodies([car]);
   }
   place(0);
@@ -105,16 +106,19 @@ describe('카메라 모션 블러', () => {
 
   it('이미 늘여 그린 줄기(SHARP)는 다시 번지지 않고, 둘레로 묻어나지도 않는다', () => {
     // 줄기가 없는 화면과 다른 폭(픽셀)
-    const width = (strength: number, streak: 'marked' | 'plain'): number => {
-      const on = twoFrames({ motionBlur: true }, strength, 0.3, streak), bare = twoFrames({ motionBlur: true }, strength, 0.3);
+    const width = (strength: number, streak: 'marked' | 'plain', edge?: { x: number; aberration: number }): number => {
+      const on = twoFrames({ motionBlur: true }, strength, 0.3, streak, edge), bare = twoFrames({ motionBlur: true }, strength, 0.3, undefined, edge);
       expect(on.glError).toBe(0);
       let n = 0;
-      for (let x = 34; x < 94; x++) if (maxDiff(on.px, bare.px, x, 98, x + 1, 102) > 12) n++;
+      for (let x = 0; x < SIZE; x++) if (maxDiff(on.px, bare.px, x, 98, x + 1, 102) > 12) n++;
       return n;
     };
     const drawn = width(0, 'marked');
     expect(drawn).toBeGreaterThan(0);
     expect(width(1, 'marked')).toBeLessThanOrEqual(drawn + 1);
     expect(width(1, 'plain')).toBeGreaterThan(drawn + 2);
+    // 화면 가장자리에서는 색수차가 빨강·파랑을 옆에서 읽는다: 그 표본으로도 묻어나지 않는다(검사가 없으면 7픽셀,
+    // 여유 2픽셀은 줄기를 뺀 만큼 배경 표본이 줄어 생기는 차이)
+    expect(width(1, 'marked', { x: -0.9, aberration: 8 })).toBeLessThanOrEqual(width(0, 'marked', { x: -0.9, aberration: 0 }) + 2);
   });
 });

@@ -8,7 +8,7 @@ import { ParticlePool, type SpawnParams } from './fxCore';
 import { ParticleRenderer } from './particleRenderer';
 import { SkidMarks } from './skidMarks';
 import { SparkRenderer } from './sparkRenderer';
-import { Sparks, type Ground } from './sparks';
+import { Sparks, SPARKS_MOST, type Ground } from './sparks';
 
 const tmp = new Vector3();
 const fwd = new Vector3();
@@ -41,9 +41,8 @@ export class CarFx {
     this.pool = new ParticlePool(maxParticles);
     this.renderer = new ParticleRenderer(scene, maxParticles);
     this.skids = new SkidMarks(scene, 4, 6000);
-    const sparks = Math.round(maxParticles / 4);
-    this.sparks = new Sparks(sparks);
-    this.sparkView = new SparkRenderer(scene, sparks);
+    this.sparks = new Sparks(SPARKS_MOST);
+    this.sparkView = new SparkRenderer(scene, SPARKS_MOST);
   }
 
   apply(c: Conditions): void {

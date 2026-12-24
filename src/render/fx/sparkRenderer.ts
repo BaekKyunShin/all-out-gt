@@ -38,12 +38,12 @@ varying float vHeat;
 varying float vThin;
 void main() {
   float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
-  float along = smoothstep(0.0, 0.75, vUv.y) * (1.0 - smoothstep(0.93, 1.0, vUv.y));
+  float along = smoothstep(0.0, 0.75, vUv.y) * (1.0 - smoothstep(0.88, 1.0, vUv.y));
   // 머리는 희노랗고 꼬리와 가장자리로 갈수록, 식을수록 붉다
   float heat = vHeat * (0.45 + 0.55 * vUv.y) * (0.6 + 0.4 * across);
-  vec3 color = mix(vec3(0.55, 0.05, 0.005), vec3(1.0, 0.27, 0.025), smoothstep(0.05, 0.45, heat));
-  color = mix(color, vec3(1.0, 0.62, 0.2), smoothstep(0.45, 1.0, heat));
-  float light = (0.6 + 24.0 * heat * heat) * across * along * vThin;
+  vec3 color = mix(vec3(0.55, 0.05, 0.005), vec3(1.0, 0.25, 0.012), smoothstep(0.05, 0.45, heat));
+  color = mix(color, vec3(1.0, 0.6, 0.14), smoothstep(0.5, 0.95, heat));
+  float light = (0.8 + 30.0 * heat * heat) * across * along * vThin;
   if (light < 0.02) discard;
   gl_FragColor = vec4(color * light, ${SHARP.opacity.toFixed(1)});
 }
@@ -84,7 +84,7 @@ export class SparkRenderer {
       if (s.life[i]! <= 0) continue;
       const k = n++ * 4;
       p[k] = s.px[i]!; p[k + 1] = s.py[i]!; p[k + 2] = s.pz[i]!; p[k + 3] = s.width[i]!;
-      v[k] = s.vx[i]!; v[k + 1] = s.vy[i]!; v[k + 2] = s.vz[i]!; v[k + 3] = 1 - s.age[i]! / s.life[i]!;
+      v[k] = s.vx[i]!; v[k + 1] = s.vy[i]!; v[k + 2] = s.vz[i]!; v[k + 3] = s.heat[i]! * (1 - s.age[i]! / s.life[i]!);
     }
     this.mesh.geometry.instanceCount = n;
     if (n === 0) return;

@@ -93,9 +93,9 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
     if (guard && onPlayer(p)) continue;
     vec4 mid = texture2D(inputBuffer, p);
     if (isSharp(mid.a)) continue;
-    col.r += texture2D(inputBuffer, p + dir * ca).r;
-    col.g += mid.g;
-    col.b += texture2D(inputBuffer, p - dir * ca).b;
+    vec4 red = texture2D(inputBuffer, p + dir * ca);
+    vec4 blue = texture2D(inputBuffer, p - dir * ca);
+    col += vec3(isSharp(red.a) ? mid.r : red.r, mid.g, isSharp(blue.a) ? mid.b : blue.b);
     weight += 1.0;
   }
   col = weight > 0.0 ? col / weight : inputColor.rgb;

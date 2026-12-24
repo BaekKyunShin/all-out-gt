@@ -17,7 +17,7 @@ function shoot(v: [number, number, number] | null, view = { vx: 0, vz: 0 }, spen
   camera.updateMatrixWorld();
   const pool = new Sparks(8), sparks = new SparkRenderer(scene, 8);
   if (v) {
-    pool.spawn({ x: 0, y: 1, z, vx: v[0], vy: v[1], vz: v[2], life: 1, width, drag: 0, bounce: 0 });
+    pool.spawn({ x: 0, y: 1, z, vx: v[0], vy: v[1], vz: v[2], life: 1, width, heat: 1, drag: 0, bounce: 0 });
     pool.age[0] = spent;
   }
   sparks.sync(pool, view);
