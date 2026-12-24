@@ -3,6 +3,7 @@ import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
 import type { BoardQuery } from '../../../online/api';
 import type { TimeOfDay, Weather } from '../../../data/conditions';
+import { TRACKS } from '../../../data/tracks';
 import { CITY_CIRCUIT } from '../../../data/tracks/city';
 import { PROVING_GROUND } from '../../../data/tracks/proving';
 import type { TrackDef } from '../../../data/tracks/types';
@@ -19,6 +20,7 @@ import type { MenuRecords, RivalView } from '../types';
 import { memberAccount, raceAt, testRace, testRival, type TestRival } from './screenTestKit';
 import { createSetup } from './setup';
 import { icon, type IconName } from './setupIcons';
+import { selectableTracks } from './setupModel';
 
 let host: HTMLDivElement;
 let menus: Menu[] = [];
@@ -175,6 +177,25 @@ describe('레이스 설정 — 트랙 카드', () => {
     mount([CITY_CIRCUIT]);
     expect(root().querySelector('[role="radiogroup"][aria-label="트랙"]')).toBeNull();
     expect(all('.mn-setup__row').map((r) => r.querySelector('.mn-setup__k')?.textContent)).toEqual(['시간대', '날씨', '랩 수', '상대 차']);
+  });
+
+  it.each([
+    [1024, 768],
+    [1280, 720],
+    [1920, 1080],
+    [2560, 1440],
+  ] as const)('%i×%i: 어느 트랙이나 지도가 이름·수치와 겹치지 않는다(옆으로 긴 알프스도)', async (w, h) => {
+    await page.viewport(w, h);
+    for (const t of selectableTracks(TRACKS)) {
+      host.replaceChildren();
+      open((d) => (d.last.trackId = t.id));
+      expect(text('.mn-setup__track .k-track__name')).toBe(t.name.ko);
+      await document.fonts.ready;
+      const map = q('.mn-setup__track .k-track__bed').getBoundingClientRect();
+      const name = q('.mn-setup__track .k-track__name').getBoundingClientRect();
+      expect(map.width, t.id).toBeGreaterThan(40);
+      expect(name.left - map.right, t.id).toBeGreaterThan(8);
+    }
   });
 
   it('트랙이 여럿이면 작은 지도 칸으로 고른다: 카드·총 거리·최고 랩이 바뀌고 저장된다(화면은 그대로)', () => {

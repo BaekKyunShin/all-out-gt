@@ -29,13 +29,11 @@ export interface RecordEntry {
   time: string;
   /** 그 기록을 낸 차. 기록이 없으면 null. 지금은 없는 차면 brand가 비고 model이 id다. */
   car: { id: string; brand: string; model: string } | null;
-  /** 시간대 · 날씨 · 평균 속도 · 날짜(옛 기록이면 날짜 없음). 기록이 없으면 빈 배열. */
-  cells: Stat[];
+  /** 그 랩의 시간대 · 날씨 · 평균 속도 · 날짜(옛 기록이면 날짜 없음). 한 줄로 이어 쓴다. 기록이 없으면 빈 배열. */
+  facts: string[];
 }
 
-/** 조건 칸의 이름표(기록 화면이 받는 중에 그리는 빈 칸 줄도 같은 이름표를 쓴다 — records.ts). */
-export const CELL_K = { time: '시간대', weather: '날씨', speed: '평균 속도', date: '날짜' } as const;
-/** 통산 칸의 이름표(받는 중의 빈 칸 줄도 같다). 승률은 레이스가 있을 때만 값으로 나온다. */
+/** 통산 칸의 이름표(받는 중의 빈 칸 줄도 같다 — records.ts). 승률은 레이스가 있을 때만 값으로 나온다. */
 export const CAREER_K = { races: '레이스', wins: '우승', rate: '승률', distance: '주행 거리' } as const;
 
 /** 한 바퀴 평균 속도(km/h): 길이 ÷ 랩 타임. */
@@ -62,18 +60,14 @@ export function recordEntries(race: RaceBests | undefined, tracks: readonly Trac
       has: r !== undefined,
       time: formatLapTime(r?.lapMs),
       car: null,
-      cells: [],
+      facts: [],
     };
     if (r) {
       const car = cars.find((c) => c.id === r.carId);
       entry.car = { id: r.carId, brand: car?.brand ?? '', model: car?.model ?? r.carId };
-      entry.cells = [
-        { k: CELL_K.time, v: TIME_LABEL[r.timeOfDay] },
-        { k: CELL_K.weather, v: WEATHER_LABEL[r.weather] },
-        { k: CELL_K.speed, v: averageSpeedKmh(lengthKm, r.lapMs).toFixed(1), unit: 'km/h' },
-      ];
+      entry.facts = [TIME_LABEL[r.timeOfDay], WEATHER_LABEL[r.weather], `평균 ${averageSpeedKmh(lengthKm, r.lapMs).toFixed(1)} km/h`];
       const date = formatRecordDate(r.date);
-      if (date) entry.cells.push({ k: CELL_K.date, v: date });
+      if (date) entry.facts.push(date);
     }
     out.push(entry);
   }
