@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { isChallengeTrack, TRACKS } from '../src/data/tracks';
 import { ACCOUNT_KEY, LAST_NICK_KEY } from '../src/online/account';
 import type { MyRecordsAnswer } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
@@ -71,11 +72,11 @@ describe('「내 기록」 답 → 화면 세션(sessionFromAnswer)', () => {
     const s = sessionFromAnswer(
       answer({
         nickname: ' GT_레이서 ',
-        race: [raceRow('coast', 70_000), raceRow('city', 64_905)],
+        race: [raceRow('coast', 70_000), raceRow('alpine', 83_412), raceRow('city', 64_905)],
         challenge: [challengeRow('coast', 69_000), { ...challengeRow('coast', 68_412), surface: 'snow', carId: 'ferrari-812' }, challengeRow('city', 66_000)],
       }),
     );
-    expect(s).toEqual({ nickname: 'GT_레이서', race: { coast: 70_000, city: 64_905 }, challenge: { coast: 68_412, city: 66_000 } });
+    expect(s).toEqual({ nickname: 'GT_레이서', race: { coast: 70_000, alpine: 83_412, city: 64_905 }, challenge: { coast: 68_412, city: 66_000 } });
   });
 
   it('옛 물리 버전 기록 도전 · 숨은 트랙(proving) · 완주 못 한 레이스 · 깨진 랩은 세지 않는다', () => {
@@ -328,14 +329,22 @@ describe('화면 도우미', () => {
   });
 
   it('계정 기록: 서킷마다 레이스 · 기록 도전 두 칸, 순서대로. 기록 없는 칸도 있다(랩 없음)', () => {
-    const s = { nickname: 'x', race: { coast: 63_061, city: 64_905 }, challenge: { city: 68_412 } };
+    const s = { nickname: 'x', race: { coast: 63_061, city: 64_905 }, challenge: { alpine: 84_120, city: 68_412 } };
     expect(accountLaps(s).map((l) => [l.key, l.name, l.kindName, l.ms, l.time])).toEqual([
       ['coast:race', '크레센트 베이', '레이스', 63_061, '1:03.061'],
       ['coast:challenge', '크레센트 베이', '기록 도전', null, null],
+      ['alpine:race', '알프스 밸리', '레이스', null, null],
+      ['alpine:challenge', '알프스 밸리', '기록 도전', 84_120, '1:24.120'],
       ['city:race', '네오 시티', '레이스', 64_905, '1:04.905'],
       ['city:challenge', '네오 시티', '기록 도전', 68_412, '1:08.412'],
     ]);
-    expect(accountLaps({ nickname: 'x', race: {}, challenge: {} }).map((l) => l.time)).toEqual([null, null, null, null]);
+    expect(accountLaps({ nickname: 'x', race: {}, challenge: {} }).map((l) => l.time)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('서킷은 게임에서 고르는 것 모두, 같은 순서 · 같은 이름(「서킷」만 뗀다)', () => {
+    const inGame = TRACKS.filter(isChallengeTrack);
+    const shown = accountLaps({ nickname: 'x', race: {}, challenge: {} }).filter((l) => l.key.endsWith(':race'));
+    expect(shown.map((l) => [l.key, l.name])).toEqual(inGame.map((t) => [`${t.id}:race`, t.name.ko.replace(/ 서킷$/, '')]));
   });
 
   it('가장 빠른 랩 하나(기록 띠): 두 종류 · 모든 서킷에서, 기록 있는 칸만', () => {

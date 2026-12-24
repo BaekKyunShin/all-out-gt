@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
+import { runnerImport } from 'vite';
 import { NEWS, NEWS_MAX } from '../site/news';
-import { trackKm } from '../site/tracklen';
-import { CITY_CIRCUIT } from '../src/data/tracks/city';
-import { COAST_CIRCUIT } from '../src/data/tracks/coast';
+import type * as TrackLen from '../site/tracklen';
 
 test('배포 빌드에는 개발 확인용 모델이 없고 에셋 출처 목록은 있다', async ({ request }) => {
   // public/dev-assets(라이선스 확인 안 된 모델)는 빌드 결과물에 실리면 안 된다(vite.config.ts의 drop-dev-assets).
@@ -94,7 +94,7 @@ test(`탭·홈 화면 아이콘과 로고(${page}): HTML이 가리키는 파일�
 });
 }
 
-test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 받을 파일 목록·소식 목록·검색용 데이터가 HTML에 들어 있다', () => {
+test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 받을 파일 목록·소식 목록·검색용 데이터가 HTML에 들어 있다', async () => {
   expect(existsSync('dist/site/index.html')).toBe(false);
   const whole = readFileSync(LANDING_HTML, 'utf8');
   // 친구 방 초대 안내(휴대폰 — site/invite.ts)는 틀(template)에만 있다: 랜딩에는 그리지 않고 검색 엔진도 본문으로 읽지 않는다. 아래는 랜딩만 본다.
@@ -193,11 +193,13 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const photos = [...html.replace(gallery, '').replace(launch, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
   expect(new Set(photos).size).toBe(photos.length);
   for (const p of galleryPhotos) expect(photos).not.toContain(p);
-  // 서킷 띠(D3안): 넓은 사진 띠 둘, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
+  // 서킷 띠(D3안): 넓은 사진 띠 셋, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
+  // 게임의 트랙 데이터(JSON을 가져온다)는 Playwright 로더가 못 읽어 Vite로 불러온다.
+  const { CIRCUITS, trackKm } = (await runnerImport<typeof TrackLen>(resolve('site/tracklen.ts'), { root: process.cwd(), logLevel: 'warn' })).module;
   const circuits = /<section class="block circuits" id="circuits"[\s\S]*?<\/section>/.exec(html)![0];
-  expect([...circuits.matchAll(/<li class="circuit /g)]).toHaveLength(2);
-  expect([...circuits.matchAll(/<h3 class="circuit__name">([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual([COAST_CIRCUIT.name.ko, CITY_CIRCUIT.name.ko]);
-  expect([...circuits.matchAll(/<span class="num">([^<]+)<\/span><small>km<\/small>/g)].map((m) => m[1])).toEqual([trackKm('coast'), trackKm('city')]);
+  expect([...circuits.matchAll(/<li class="circuit /g)]).toHaveLength(CIRCUITS.length);
+  expect([...circuits.matchAll(/<h3 class="circuit__name">([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(CIRCUITS.map((t) => t.name.ko));
+  expect([...circuits.matchAll(/<span class="num">([^<]+)<\/span><small>km<\/small>/g)].map((m) => m[1])).toEqual(CIRCUITS.map((t) => trackKm(t.id)));
   expect(circuits).not.toMatch(/data-play/);
   // 서킷 사진: 글 없이. 이름·길이는 사진(.circuit__media) 밖, 아래에 둔다.
   for (const media of circuits.matchAll(/<div class="circuit__media"[\s\S]*?<\/div>/g)) expect(media[0]).not.toMatch(/circuit__name|circuit__len/);
@@ -243,15 +245,15 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
   expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(2);
   expect(strip).not.toContain('마지막 업데이트');
-  // 내 기록 표: 줄은 두 서킷(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
+  // 내 기록 표: 줄은 세 서킷(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
   const laps = /<table class="laps">[\s\S]*?<\/table>/.exec(html)![0];
   const circuit = (ko: string): string => ko.replace(/ 서킷$/, '');
-  expect([...laps.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual([circuit(COAST_CIRCUIT.name.ko), circuit(CITY_CIRCUIT.name.ko)]);
+  expect([...laps.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual(CIRCUITS.map((t) => circuit(t.name.ko)));
   expect([...laps.matchAll(/<th scope="col">([^<]+?) <span class="laps__note">([^<]+)<\/span><\/th>/g)].map((m) => [m[1], m[2]])).toEqual([
     ['레이스', 'AI와 대결'],
     ['기록 도전', '혼자 한 바퀴'],
   ]);
-  expect([...laps.matchAll(/<span class="lap is-none"><span aria-hidden="true">–:––\.–––<\/span>/g)]).toHaveLength(4);
+  expect([...laps.matchAll(/<span class="lap is-none"><span aria-hidden="true">–:––\.–––<\/span>/g)]).toHaveLength(2 * CIRCUITS.length);
   expect(strip).toContain('아직 기록이 없어요');
   // 날짜는 소식과 같은 꼴(12.12(토)).
   expect(strip).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}">\d{1,2}\.\d{1,2}\([일월화수목금토]\)<\/time>/);

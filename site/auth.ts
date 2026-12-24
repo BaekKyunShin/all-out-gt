@@ -17,12 +17,13 @@ import type { AccountAnswer, MyRecordsAnswer } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
 import { formatLapTime } from '../src/ui/hud/format';
 
-/** 보여 줄 서킷과 순서(연습장 proving 같은 숨은 트랙은 뺀다). 이름은 src/data/tracks의 name.ko에서 「서킷」을 뗀 것(e2e/build.spec.ts). */
+/** 보여 줄 서킷과 순서(연습장 proving 같은 숨은 트랙은 뺀다). 이름은 src/data/tracks의 name.ko에서 「서킷」을 뗀 것 — 빠지거나 다르면 auth.test.ts가 알려 준다. */
 const TRACKS: [id: TrackId, ko: string][] = [
   ['coast', '크레센트 베이'],
+  ['alpine', '알프스 밸리'],
   ['city', '네오 시티'],
 ];
-export type TrackId = 'coast' | 'city';
+export type TrackId = 'coast' | 'alpine' | 'city';
 
 /** 서킷마다 보이는 두 값과 순서(내 기록 표의 열 — 이름은 게임 「기록」 화면의 「기록 도전」 줄과 같은 말). */
 const KINDS: [kind: LapKind, ko: string][] = [
