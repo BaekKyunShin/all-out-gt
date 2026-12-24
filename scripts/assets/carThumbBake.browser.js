@@ -41,6 +41,7 @@ import {
 import { CARS } from '../../src/data/cars';
 import { CAR_MODEL_FITS } from '../../src/render/car/carModels';
 import { loadModelCar } from '../../src/render/car/modelCar';
+import { NEAR_LIGHT_FLAG } from '../../src/render/core/nearLight';
 
 const renderer = new WebGLRenderer({ antialias: false, alpha: true });
 renderer.setPixelRatio(1);
@@ -385,6 +386,10 @@ window.bakeCarThumb = async (cfg) => {
   if (!car || !fit) throw new Error(`${cfg.id}: 차 또는 실사 모델 설정 없음`);
   const s = setup(cfg);
   const model = await loadModelCar(car, fit);
+  // 바퀴를 비추는 스튜디오 스포트라이트까지 게임 전조등처럼 누르지 않게 표시를 뗀다(안 떼면 타이어가 바탕에 묻힌다).
+  model.root.traverse((o) => {
+    for (const m of o.material ? [o.material].flat() : []) if (m.defines) delete m.defines[NEAR_LIGHT_FLAG];
+  });
   model.setLights({ headlights: 0, brake: 0, reverse: 0, drl: 1 });
   s.scene.add(model.root);
   model.root.updateMatrixWorld(true);

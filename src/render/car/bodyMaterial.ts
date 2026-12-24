@@ -1,5 +1,6 @@
 import { CanvasTexture, Color, DataTexture, LinearFilter, MeshPhysicalMaterial, SRGBColorSpace, Vector2, Vector4, type Texture } from 'three';
 import { patchMaterial } from '../core/materialPatch';
+import { softenHeadlight } from '../core/nearLight';
 import { STAMP_KINDS, type BodySpec } from './bodySpec';
 import { packStamp } from './stamps';
 import type { BodySampler } from './bodyGeometry';
@@ -296,7 +297,7 @@ export function createBodyMaterial(spec: BodySpec, s: BodySampler): MeshPhysical
     uLights: { value: new Vector4(0, 0, 0, 1) },
     uEnvBoost: { value: 1.7 },
   };
-  patchMaterial(material, {
+  patchMaterial(softenHeadlight(material), {
     key: 'apex-car-body',
     uniforms,
     vertexHeader: VERTEX_HEADER,

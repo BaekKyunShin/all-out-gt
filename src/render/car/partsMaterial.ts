@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshPhysicalMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchMaterial } from '../core/materialPatch';
+import { softenHeadlight } from '../core/nearLight';
 
 /**
  * 정점 PBR 무늬: 0 없음, 1 카본 직조, 2 타이어(트레드 홈·옆면), 3 브레이크 디스크,
@@ -151,7 +152,7 @@ export function createPartsMaterial(spinBlurOrUniforms?: { value: number } | Par
   const u: PartsUniforms = spinBlurOrUniforms && 'value' in spinBlurOrUniforms ? { spinBlur: spinBlurOrUniforms } : (spinBlurOrUniforms ?? {});
   const m = new MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.05, side: DoubleSide });
   m.alphaToCoverage = u.spinBlur !== undefined;
-  return patchMaterial(m, {
+  return patchMaterial(softenHeadlight(m), {
     key: 'apex-car-parts',
     uniforms: {
       uSpinBlur: u.spinBlur ?? { value: 0 },
