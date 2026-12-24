@@ -9,13 +9,25 @@ import { h } from './dom';
  */
 export class Curtain {
   readonly el: HTMLDivElement;
+  /** 덮은 채로 받는 중이라는 막대(가림막 위. 금방 끝나면 나오지 않는다 — 늦게 뜨는 것은 CSS가). */
+  private readonly bar: HTMLDivElement;
+  private loading = false;
   private shown = -1;
   private over = false;
 
   constructor(parent: HTMLElement) {
     this.el = h('div', 'curtain', parent);
     this.el.setAttribute('aria-hidden', 'true');
+    this.bar = h('div', 'curtain-load', parent);
+    h('span', 'curtain-load__k', this.bar, '불러오는 중');
+    h('span', 'curtain-load__bar', this.bar);
     this.set(0);
+  }
+
+  setLoading(on: boolean): void {
+    if (on === this.loading) return;
+    this.loading = on;
+    this.bar.classList.toggle('is-on', on);
   }
 
   /** 세기(0~1). 0이면 숨긴다. over = 레이스 화면까지 덮는다. 바뀐 때만 DOM에 쓴다. */

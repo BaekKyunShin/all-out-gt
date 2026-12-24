@@ -120,6 +120,54 @@ describe('TrackPreview — 레이스 설정의 트랙 미리보기', () => {
     expect(seen[at - 1]!.swap).toBeUndefined();
   });
 
+  it('새 장면이 다 설 때까지(ready) 덮어 두고, 선 뒤에 매끄러운 프레임을 기다려 걷는다', () => {
+    const p = new TrackPreview(0.15);
+    p.push('b', 'a');
+    while (p.update(DT).swap === undefined);
+    for (let k = 0; k < 600; k++) expect(p.update(DT, false).opacity).toBe(1);
+    expect([p.loading, p.waiting, p.busy]).toEqual([true, true, true]);
+    expect(p.update(0.3, true).opacity, '붙은 장면을 GPU에 올리느라 멈칫하는 동안').toBe(1);
+    expect([p.loading, p.waiting]).toEqual([false, true]);
+    let f = p.update(DT);
+    for (let k = 0; k < 60; k++) f = p.update(DT);
+    expect([f.opacity, p.busy]).toEqual([0, false]);
+  });
+
+  it('덮어 두는 사이 다른 트랙을 고르면 그 트랙으로 바꾼다(앞 트랙의 장면은 기다리지 않는다)', () => {
+    const p = new TrackPreview(0.15);
+    p.push('b', 'a');
+    while (p.update(DT, false).swap === undefined);
+    for (let k = 0; k < 30; k++) p.update(DT, false);
+    p.push('c', 'b');
+    const swaps: string[] = [];
+    for (let k = 0; k < 60; k++) {
+      const f = p.update(DT, false);
+      expect(f.opacity).toBe(1);
+      if (f.swap) swaps.push(f.swap);
+    }
+    expect(swaps).toEqual(['c']);
+  });
+
+  it('coverLoading: 지금 트랙의 장면이 아직이면 덮고 기다린다(고르자마자 출발할 때). 바꾸라고 하지 않는다', () => {
+    const p = new TrackPreview(0.15);
+    p.coverLoading();
+    for (let k = 0; k < 30; k++) expect(p.update(DT, false)).toEqual({ opacity: 1 });
+    let f = p.update(DT, true);
+    for (let k = 0; k < 60; k++) f = p.update(DT, true);
+    expect(f).toEqual({ opacity: 0 });
+  });
+
+  it('land: 더 기다리지 않는다(친구 방의 판은 시계가 가고 있다). 매끄러운 프레임이 오면 걷는다', () => {
+    const p = new TrackPreview(0.15);
+    p.coverLoading();
+    p.update(DT, false);
+    p.land();
+    let f = p.update(DT, false);
+    for (let k = 0; k < 60; k++) f = p.update(DT, false);
+    expect(f.opacity).toBe(0);
+    expect(p.busy).toBe(false);
+  });
+
   it('drop: 기다리던 트랙만 버리고 가림막은 부드럽게 걷는다(메뉴를 떠나도 한 번에 사라지지 않게)', () => {
     const p = new TrackPreview(0.15);
     p.coverNow('b');

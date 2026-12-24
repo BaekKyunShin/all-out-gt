@@ -64,4 +64,17 @@ describe('Curtain — 메뉴 배경 가림막(트랙 바꾸기)', () => {
     curtain.set(0.5);
     expect(z(curtain.el)).toBe(0);
   });
+
+  it('받는 동안의 막대: 켜면 가림막 위에 늦게 떠오르고, 끄면 곧바로 사라진다', () => {
+    const { curtain } = make();
+    const bar = host.querySelector<HTMLElement>('.curtain-load')!;
+    expect(getComputedStyle(bar).visibility).toBe('hidden');
+    curtain.set(1);
+    curtain.setLoading(true);
+    const on = getComputedStyle(bar);
+    expect([on.visibility, on.transitionDelay, on.pointerEvents]).toEqual(['visible', '0.5s', 'none']);
+    expect(Number(on.opacity), '금방 끝나는 바꾸기에는 비치지 않는다').toBe(0);
+    curtain.setLoading(false);
+    expect([getComputedStyle(bar).visibility, getComputedStyle(bar).opacity]).toEqual(['hidden', '0']);
+  });
 });

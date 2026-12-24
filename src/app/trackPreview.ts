@@ -29,6 +29,8 @@ export class TrackPreview {
   /** 바꾼 뒤 걷기 전에 더 기다릴 매끄러운 프레임 수와, 그렇게 덮어 둔 시간(초). */
   private hold = 0;
   private held = 0;
+  /** 바꾼 트랙의 장면이 다 서기를 기다리며 덮어 두었다. */
+  private open = false;
   /** 다 덮인 화면을 한 프레임 그렸다: 이제 바꿔도 멈춘 동안 덜 덮인 장면이 남지 않는다. */
   private shown = false;
 
@@ -43,7 +45,17 @@ export class TrackPreview {
 
   /** 아직 고른 트랙이 아니다: 기다리는 중이거나, 덮은 채로 새 트랙의 첫 화면이 매끄러워지기를 기다린다. */
   get waiting(): boolean {
-    return this.target !== undefined || this.hold > 0;
+    return this.target !== undefined || this.open || this.hold > 0;
+  }
+
+  /** 다른 트랙으로 바꾸기를 기다린다. */
+  get changing(): boolean {
+    return this.target !== undefined;
+  }
+
+  /** 덮은 채로 새 트랙의 장면(늦게 받는 땅과 산)이 다 서기를 기다린다. */
+  get loading(): boolean {
+    return this.open && this.target === undefined;
   }
 
   /** 트랙을 골랐다. current = 지금 배경 트랙(같으면 기다리던 것을 버리고 가림막을 걷는다). */
@@ -65,6 +77,21 @@ export class TrackPreview {
     this.shown = false;
   }
 
+  /** 지금 트랙의 장면이 아직 다 서지 않았다: 가림막을 곧바로 덮고 기다린다. */
+  coverLoading(): void {
+    this.target = undefined;
+    this.opacity = 1;
+    this.open = true;
+  }
+
+  /** 장면을 더 기다리지 않는다(매끄러운 프레임이 오면 걷는다). */
+  land(): void {
+    if (!this.open) return;
+    this.open = false;
+    this.hold = HOLD.smoothFrames;
+    this.held = 0;
+  }
+
   /** 기다리던 트랙만 버린다. 덮인 가림막은 평소처럼(매끄러운 프레임이 오면) 걷는다(메뉴를 떠날 때). */
   drop(): void {
     this.target = undefined;
@@ -74,10 +101,16 @@ export class TrackPreview {
   cancel(): void {
     this.target = undefined;
     this.opacity = 0;
+    this.open = false;
     this.hold = 0;
   }
 
-  update(dt: number): TrackPreviewFrame {
+  /** ready = 지금 트랙의 장면이 다 섰다(늦게 받는 것까지). */
+  update(dt: number, ready = true): TrackPreviewFrame {
+    if (this.loading) {
+      if (ready) this.land();
+      return { opacity: 1 };
+    }
     if (this.hold > 0 && this.target === undefined) {
       this.held += dt;
       if (dt < HOLD.smoothDt) this.hold--;
@@ -96,11 +129,10 @@ export class TrackPreview {
       if (this.opacity >= 1) {
         const swap = this.target;
         this.target = undefined;
-        this.hold = HOLD.smoothFrames;
-        this.held = 0;
+        this.open = true;
         return { opacity: 1, swap };
       }
-    } else {
+    } else if (!this.open) {
       this.opacity = Math.max(0, this.opacity - step / CURTAIN.reveal);
     }
     return { opacity: this.opacity };
