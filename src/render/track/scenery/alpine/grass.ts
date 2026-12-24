@@ -294,8 +294,8 @@ export class Grass {
     };
   }
 
-  async load(): Promise<void> {
-    const res = await fetch(alpsUrl('grass.webp'));
+  async load(signal?: AbortSignal): Promise<void> {
+    const res = await fetch(alpsUrl('grass.webp'), { signal });
     if (!res.ok) throw new Error(`grass.webp: ${res.status}`);
     const t = new Texture(await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }));
     t.flipY = false;

@@ -38,7 +38,7 @@
 
 .curtain-load.is-on {
   opacity: 1;
-  visibility: visible;
+  visibility: inherit;
   transition: opacity 0.2s 0.5s;
 }
 

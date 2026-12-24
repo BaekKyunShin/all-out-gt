@@ -227,7 +227,7 @@ describe('알프스 땅과 산', () => {
   }, 60_000);
 
   /** 어떤 파일을 받지 못한 채 세운다(워커가 받는 큰 그림은 가로채지 못한다 — 이 스레드가 받는 것으로 고른다). answer: 몇 번째로 묻는지에 따라 답을 고른다(없으면 진짜). */
-  async function without(what: RegExp, run: (alps: AlpineScenery, warn: ReturnType<typeof vi.spyOn>) => Promise<void>, answer: (nth: number) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 }))): Promise<void> {
+  async function without(what: RegExp, run: (alps: AlpineScenery, warn: ReturnType<typeof vi.spyOn>) => Promise<void>, answer: (nth: number, real: () => Promise<Response>) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 })), patience?: number): Promise<void> {
     const real = globalThis.fetch;
     const asked = new Map<string, number>();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -235,9 +235,9 @@ describe('알프스 땅과 산', () => {
       const url = String(input);
       if (!what.test(url)) return real(input, init);
       asked.set(url, (asked.get(url) ?? 0) + 1);
-      return answer(asked.get(url)!) ?? real(input, init);
+      return answer(asked.get(url)!, () => real(input, init)) ?? real(input, init);
     });
-    const bare = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
+    const bare = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7, patience);
     try {
       bare.applyConditions(at('day'));
       await run(bare, warn);
@@ -308,6 +308,74 @@ describe('알프스 땅과 산', () => {
       bare.applyConditions(at('night', 'snow'));
       await bare.ready;
     });
+  }, 90_000);
+
+  it('하나가 끝나지 않아도 정한 시간이 지나면 온 것으로 서고, 뒤늦게 온 것은 그때 붙는다', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    await without(/houses\.bin/, async (bare) => {
+      await bare.ready;
+      expect(bare.loaded).toBe(true);
+      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'far', 'verge', 'forest', 'rocks', 'grass']));
+      expect(names(bare)).not.toContain('houses');
+      const changed = vi.fn();
+      bare.onChange = changed;
+      release();
+      await vi.waitFor(() => expect(names(bare)).toContain('houses'), { timeout: 20_000, interval: 50 });
+      expect(changed).toHaveBeenCalledOnce();
+      // 먼저 선 것을 두 번 붙이지 않는다.
+      expect(names(bare).filter((n) => n === 'forest')).toHaveLength(1);
+    }, (_nth, real) => gate.then(real), 6000);
+  }, 60_000);
+
+  it('땅이 늦으면 대신 까는 땅 위에 산만 먼저 서고, 땅이 오면 땅과 그 위의 것이 함께 선다', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    await without(/ground_(full|probe)\.bin/, async (bare) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'far']));
+      for (const n of ['near', 'forest', 'houses']) expect(names(bare)).not.toContain(n);
+      release();
+      await vi.waitFor(() => expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'forest', 'houses', 'rocks', 'grass'])), { timeout: 20_000, interval: 50 });
+      expect(names(bare)).not.toContain('spare');
+    }, (_nth, real) => gate.then(real), 6000);
+  }, 60_000);
+
+  it('버리면 받던 것을 끊고 다시 묻지 않는다', async () => {
+    const real = globalThis.fetch;
+    const signals: (AbortSignal | null | undefined)[] = [];
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (/assets\/alps\/(?!chalet)/.test(String(input))) signals.push(init?.signal);
+      return real(input, init);
+    });
+    try {
+      const gone = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
+      gone.applyConditions(at('day'));
+      await vi.waitFor(() => expect(signals.length).toBeGreaterThan(8));
+      const asked = signals.length;
+      gone.dispose();
+      await gone.ready;
+      expect(signals.every((s) => s?.aborted)).toBe(true);
+      await new Promise((done) => setTimeout(done, 1200));
+      expect(signals).toHaveLength(asked);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 60_000);
+
+  it('산의 빛을 받다가 끊겨도, 그사이 같은 빛의 다른 날씨로 바뀌었으면 다시 물어 끼운다', async () => {
+    // 워커가 없으면 이 스레드가 받는다 → 산의 빛 요청을 가로챌 수 있다.
+    vi.stubGlobal('Worker', undefined);
+    await without(/far_\d_night\.webp/, async (bare, warn) => {
+      await bare.ready;
+      const changed = vi.fn();
+      bare.onChange = changed;
+      bare.applyConditions(at('night'));
+      bare.applyConditions(at('night', 'fog'));
+      await bare.ready;
+      expect(changed).toHaveBeenCalledOnce();
+      expect(warn).not.toHaveBeenCalled();
+    }, (nth) => (nth === 1 ? Promise.reject(new TypeError('끊김')) : undefined));
   }, 90_000);
 
   it('빛을 갈아 끼우는 동안은 아직 다 선 것이 아니다', async () => {

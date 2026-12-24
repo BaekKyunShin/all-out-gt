@@ -157,11 +157,11 @@ export class Mountains {
   }
 
   /** 색과 이 조건의 빛을 받는다. 다 되면 재질이 쓸 수 있다. */
-  async load(kind: FarLight): Promise<void> {
+  async load(kind: FarLight, signal?: AbortSignal): Promise<void> {
     this.wanted = kind;
-    const pool = new AtlasPool(4);
+    const pool = new AtlasPool(4, signal);
     try {
-      const [color] = await Promise.all([this.fetchArray(pool, 'color'), this.swapLight(pool, kind)]);
+      const [color] = await Promise.all([this.fetchArray(pool, 'color', signal), this.swapLight(pool, kind, signal)]);
       if (this.dead) {
         color.dispose();
         return;
@@ -179,12 +179,12 @@ export class Mountains {
   }
 
   /** 시간대·날씨가 바뀌었다: 그 빛을 받아 끼운다. 끼웠으면 참(반사맵을 다시 굽는다). */
-  async relight(kind: FarLight): Promise<boolean> {
+  async relight(kind: FarLight, signal?: AbortSignal): Promise<boolean> {
     if (!this.wants(kind)) return false;
     this.wanted = kind;
-    const pool = new AtlasPool(4);
+    const pool = new AtlasPool(4, signal);
     try {
-      return await this.swapLight(pool, kind);
+      return await this.swapLight(pool, kind, signal);
     } catch (e) {
       // 다시 물을 수 있게 되돌린다.
       if (this.wanted === kind) this.wanted = this.shown;
@@ -194,9 +194,9 @@ export class Mountains {
     }
   }
 
-  private async swapLight(pool: AtlasPool, kind: FarLight): Promise<boolean> {
+  private async swapLight(pool: AtlasPool, kind: FarLight, signal?: AbortSignal): Promise<boolean> {
     if (kind === this.shown) return false;
-    const next = await this.fetchArray(pool, kind);
+    const next = await this.fetchArray(pool, kind, signal);
     // 받는 사이 조건이 또 바뀌었으면 버린다.
     if (this.dead || kind !== this.wanted) {
       next.dispose();
@@ -209,17 +209,17 @@ export class Mountains {
     return true;
   }
 
-  private skyShare(): Promise<Uint8Array> {
+  private skyShare(signal?: AbortSignal): Promise<Uint8Array> {
     const { side, layers } = ALPS_META.far;
-    return (this.sky ??= pixels(alpsUrl('far_sky.webp')).then((p) => channel(p.data, 0, (side / 2) ** 2 * layers), (e: unknown) => {
+    return (this.sky ??= pixels(alpsUrl('far_sky.webp'), signal).then((p) => channel(p.data, 0, (side / 2) ** 2 * layers), (e: unknown) => {
       this.sky = undefined;
       throw e;
     }));
   }
 
-  private async fetchArray(pool: AtlasPool, kind: 'color' | FarLight): Promise<CompressedArrayTexture | DataArrayTexture> {
+  private async fetchArray(pool: AtlasPool, kind: 'color' | FarLight, signal?: AbortSignal): Promise<CompressedArrayTexture | DataArrayTexture> {
     const { side, layers, stack } = ALPS_META.far;
-    const sky = kind === 'color' ? undefined : await this.skyShare();
+    const sky = kind === 'color' ? undefined : await this.skyShare(signal);
     const part = (side / 2) ** 2;
     const jobs: Promise<Uint8Array[][]>[] = [];
     for (let k = 0; k * stack < layers; k++) {

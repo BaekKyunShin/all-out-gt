@@ -22,8 +22,8 @@ export interface AtlasResult {
 }
 
 /** 그림을 화소로(RGBA). 색 바꿈 없이 저장된 값 그대로. */
-export async function pixels(url: string): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
-  const res = await fetch(url);
+export async function pixels(url: string, signal?: AbortSignal): Promise<{ data: Uint8ClampedArray; width: number; height: number }> {
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const { width, height } = bmp;
@@ -41,8 +41,8 @@ export function channel(px: Uint8ClampedArray, from: number, count: number, c = 
   return out;
 }
 
-export async function runAtlasJob(job: AtlasJob): Promise<Uint8Array[][]> {
-  const { data, width, height } = await pixels(job.url);
+export async function runAtlasJob(job: AtlasJob, signal?: AbortSignal): Promise<Uint8Array[][]> {
+  const { data, width, height } = await pixels(job.url, signal);
   if (job.kind === 'plain') return [[new Uint8Array(data)]];
   if (job.kind === 'cutout') return [job.compress ? compressCutout(data, width, height) : [new Uint8Array(data)]];
   const n = job.side * job.side;

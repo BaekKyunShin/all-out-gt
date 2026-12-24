@@ -30,6 +30,7 @@ export interface RevealFrame {
 type Phase = 'wait' | 'settle' | 'fade' | 'done';
 
 export class FirstReveal {
+  private readonly needs: ReadonlySet<string>;
   private readonly waiting: Set<string>;
   private phase: Phase = 'wait';
   private elapsed = 0;
@@ -39,12 +40,14 @@ export class FirstReveal {
   private readonly frameOut: RevealFrame = { veil: 1, began: false };
 
   constructor(needs: readonly string[]) {
+    this.needs = new Set(needs);
     this.waiting = new Set(needs);
   }
 
-  /** 기다리던 것 하나가 준비됐다(여러 번 알려도, 기다리지 않던 것을 알려도 된다). */
-  mark(need: string): void {
-    this.waiting.delete(need);
+  /** 기다리던 것 하나가 준비됐다(여러 번 알려도, 기다리지 않던 것을 알려도 된다). ready = 거짓이면 다시 준비 전이다(밝히기 전까지만 뜻이 있다). */
+  mark(need: string, ready = true): void {
+    if (ready) this.waiting.delete(need);
+    else if (this.needs.has(need)) this.waiting.add(need);
   }
 
   /** 기다리지 않고 다음 프레임에 밝히기 시작한다(메뉴를 떠나 레이스를 시작할 때). 이미 밝히는 중이거나 끝났으면 그대로. */

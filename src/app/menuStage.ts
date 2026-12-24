@@ -185,12 +185,14 @@ export const MENU_SHOTS: Record<StageScreen, StageShot> = {
   leaderboard: { azimuth: 40, height: 7.5, fov: 36, frame: { x0: 0.54, y0: 0.16, x1: 0.95, y1: 0.64 }, sway: 2, period: 30, dolly: 0.04, blur: 1 },
 };
 
+/** 알프스의 글만 읽는 화면(기록·크레딧·랭킹): 차를 작게 오른쪽 아래에 두고 산을 흐린다. */
+const READING: StageShot = { azimuth: 142, height: 2.4, fov: 44, frame: { x0: 0.54, y0: 0.6, x1: 0.94, y1: 0.92 }, sway: 1.5, period: 32, dolly: 0.04, blur: 0.5 };
+
 /**
  * 트랙마다 다른 구도(없는 화면은 MENU_SHOTS 그대로).
  * 알프스는 출발 직선 정면(동쪽)의 베터호른이 주인공이다: 앞에서 보면 피트 벽뿐이라 차 뒤 비스듬히 서서 산을 함께 담는다.
  * 뒤로 돌수록(180) 산이 넓어지고 옆으로 설수록(90) 피트 건물이 산을 가린다. 차고는 차를 고르는 화면이라 앞모습 그대로다.
  */
-const READING: StageShot = { azimuth: 142, height: 2.4, fov: 44, frame: { x0: 0.54, y0: 0.6, x1: 0.94, y1: 0.92 }, sway: 1.5, period: 32, dolly: 0.04, blur: 0.5 };
 export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, StageShot>>>> = {
   alpine: {
     // 산이 왼쪽 위에서 가운데까지, 차는 오른쪽 아래. 장면이 주인공이라 흐리지 않는다.

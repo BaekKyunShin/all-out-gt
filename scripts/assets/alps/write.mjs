@@ -67,7 +67,6 @@ async function meshes() {
 
 const META = join(ROOT, 'src', 'data', 'alpsMeta.json');
 
-/** 메시 단계만 바꿨을 때: 그림은 두고 메시와 메타만. */
 function groundImages() {
   return [['color', { quality: Q.ground, effort: 6 }], ['kind', { quality: Q.kind, smartSubsample: true, effort: 6 }], ['lit', { quality: Q.lit, smartSubsample: true, effort: 6 }]].map(([name, o]) => {
     const r = loadRaster(`ground_${name}`);
@@ -80,13 +79,17 @@ export async function writeGround() {
   await Promise.all([writeMeshes(), ...groundImages()]);
 }
 
+/** 메시 단계만 바꿨을 때: 그림은 두고 메시와 메타만. */
 export async function writeMeshes() {
   const [far, ground] = await meshes();
   const meta = JSON.parse(readFileSync(META, 'utf8'));
+  const changed = JSON.stringify(far) !== JSON.stringify(meta.far.meshes);
   meta.far.meshes = far;
   meta.ground.meshes = ground;
   writeFileSync(META, JSON.stringify(meta) + '\n');
   report(far, ground);
+  // 그림은 메시가 읽는 칸만 남아 있다(fillUnused).
+  if (changed) console.warn('산 메시가 바뀌었다 → 그림도 다시 쓴다: node scripts/assets/alps.mjs write');
 }
 
 const report = (far, ground) => {

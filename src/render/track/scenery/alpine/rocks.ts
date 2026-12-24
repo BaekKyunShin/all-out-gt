@@ -100,10 +100,10 @@ export class Rocks {
     this.material = createMaterial(ground);
   }
 
-  async load(): Promise<void> {
+  async load(signal?: AbortSignal): Promise<void> {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const [spots, ...models] = await Promise.all([
-      fetch(alpsUrl('boulders.bin')).then(async (r) => {
+      fetch(alpsUrl('boulders.bin'), { signal }).then(async (r) => {
         if (!r.ok) throw new Error(`boulders.bin: ${r.status}`);
         return unpackBoulders(new Uint8Array(await r.arrayBuffer()));
       }),

@@ -96,6 +96,16 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
       expect(Math.abs(after.geometries / base.geometries - 1)).toBeLessThan(0.05);
       expect(Math.abs(after.textures / base.textures - 1)).toBeLessThan(0.05);
     }
+    // 받는 도중에 돌아가도 버린 장면에 늦게 붙거나 남는 것이 없다.
+    await visit('coast');
+    for (const delay of [0, 300]) {
+      game.setTrack('alpine');
+      await wait(delay);
+      const after = await visit('coast');
+      await wait(1000);
+      expect(Math.abs(after.geometries / coast.geometries - 1), `${delay}ms`).toBeLessThan(0.05);
+      expect(Math.abs((await settle(g)).textures / coast.textures - 1), `${delay}ms`).toBeLessThan(0.05);
+    }
   });
 
   /** 늦게 받는 장면을 기다리는 규칙을 보는 게임: 메뉴 배경, 프레임은 시험이 돌린다. */

@@ -22,11 +22,11 @@ const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => 
 describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
   const games: Game[] = [];
   let game: Game;
-  const make = (): Game => {
+  const make = (query = '?track=coast'): Game => {
     const canvas = document.createElement('canvas');
     const ui = document.createElement('div');
     document.body.append(canvas, ui);
-    const g = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1'));
+    const g = new Game(canvas, ui, parseLaunchParams(`${query}&quality=low&devmodel=1`));
     games.push(g);
     return g;
   };
@@ -98,6 +98,27 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     g.start();
     return { first: () => first, elapsed: () => at };
   }
+
+  it('알프스로 바로 달리면 땅과 산이 선 뒤에 첫 프레임을 그리고, 그 전에 누른 키는 출발 전 영상을 건너뛰지 않는다', { timeout: 120_000 }, async () => {
+    const g = make('?track=alpine&cine=1&ai=0');
+    const inside = g as unknown as Inside & { sceneUp: boolean; mode: string; show: { phase: string } };
+    expect([inside.mode, inside.sceneUp, inside.show.phase]).toEqual(['race', false, 'intro']);
+    let first = false;
+    void g.firstFrame.then(() => (first = true));
+    g.start();
+    while (!inside.sceneUp) {
+      expect(first).toBe(false);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    await g.firstFrame;
+    expect(inside.scene.getObjectByName('near')).toBeDefined();
+    expect(inside.show.phase).toBe('intro');
+    // 첫 프레임 뒤에는 건너뛸 수 있다.
+    await nextFrame();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+    await vi.waitFor(() => expect(inside.show.phase).not.toBe('intro'), { timeout: 5000 });
+  });
 
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {
     const r = await startWith(() => new Promise(() => {}));

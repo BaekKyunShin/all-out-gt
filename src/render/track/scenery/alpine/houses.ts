@@ -190,10 +190,10 @@ function village(kind: HouseKind, spots: readonly HouseSpot[], near: number, geo
 }
 
 /** 골짜기의 집: 실제 자리에 농가·샬레·헛간 세 모델(그리기 세 번). */
-export async function loadHouses(veil: VeilUniforms = createVeil().uniforms): Promise<Houses> {
+export async function loadHouses(veil: VeilUniforms = createVeil().uniforms, signal?: AbortSignal): Promise<Houses> {
   const loader = new GLTFLoader();
   const [bytes, ...models] = await Promise.all([
-    fetch(alpsUrl('houses.bin')).then(async (r) => {
+    fetch(alpsUrl('houses.bin'), { signal }).then(async (r) => {
       if (!r.ok) throw new Error(`houses.bin: ${r.status}`);
       return new Uint8Array(await r.arrayBuffer());
     }),

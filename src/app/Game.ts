@@ -164,7 +164,7 @@ interface RoomStart {
 const GHOST_TAG_HEIGHT = 1.6;
 /** 셰이더 미리 컴파일을 기다리는 상한(ms): 넘으면 그냥 끼운다(처음 그릴 때 컴파일된다). */
 const WARM_TIMEOUT_MS = 2000;
-/** 늦게 받는 땅과 산을 기다리는 상한(ms). 넘으면 대신 까는 땅으로 연다(뒤늦게 오면 그때 붙는다). */
+/** 늦게 받는 땅과 산을 기다리는 상한(ms). 넘으면 온 것만으로 연다(뒤늦게 오면 그때 붙는다). */
 const SCENE_WAIT_MS = 20_000;
 /** 상대 차 원본 받기를 플레이어 차 실사 모델이 올 때까지 미루는 상한(ms). 메뉴 첫 화면에는 상대 차가 안 보이므로 길게 둔다. */
 const PLAYER_CAR_FIRST_MS = 30_000;
@@ -224,7 +224,6 @@ export class Game {
   private def!: TrackDef;
   private track!: Track;
   private trackScene!: TrackScene;
-  /** 지금 트랙의 배경이 다 붙었다(알프스의 땅·산은 늦게 온다). */
   /** 지금 트랙의 장면이 다 섰거나(늦게 받는 땅·산·빛까지) SCENE_WAIT_MS를 기다렸다. */
   private sceneUp = true;
   private sceneWait: Promise<void> = Promise.resolve();
@@ -273,6 +272,8 @@ export class Game {
   private readonly ndc = new Vector3();
   /** 시네마틱을 시작한 시각(그보다 먼저 눌린 키 = 출발 버튼은 건너뛰기로 치지 않는다). */
   private introStamp = 0;
+  /** 첫 프레임을 그리기 시작했다: 그 전(로딩 화면 아래)에 누른 키는 영상을 건너뛰지 않는다. */
+  private drawing = false;
   /** H로 직접 켜고 끈 조작 안내(없으면 null = 매 레이스 출발 무렵에만). 이번 게임(페이지) 동안 다음 레이스에도 이어진다. */
   private hintManual: boolean | null = null;
   /** 결승 뒤: 플레이어 대신 차를 천천히 세운다. */
@@ -684,6 +685,7 @@ export class Game {
   private watchScene(): void {
     const built = this.trackScene;
     this.sceneUp = built.loaded;
+    this.sceneWait = Promise.resolve(); // 앞 트랙의 기다림이 뒤늦게 끼어들지 않게
     if (built.loaded) return;
     const whole = async (): Promise<void> => {
       while (!built.loaded) await built.ready;
@@ -1225,7 +1227,7 @@ export class Game {
   /** 시네마틱 건너뛰기(아무 키·클릭)와 조작 안내 켜고 끄기(H). */
   private listenShowKeys(): void {
     const skip = (e: Event): void => {
-      if (this.mode !== 'race' || this.paused || this.show.phase !== 'intro') return;
+      if (!this.drawing || this.mode !== 'race' || this.paused || this.show.phase !== 'intro') return;
       const k = e as KeyboardEvent;
       // 출발 버튼을 누른 그 입력, 꾹 누른 키의 반복, 일시정지 키는 건너뛰기로 치지 않는다.
       if (e.timeStamp <= this.introStamp || k.repeat || k.code === 'Escape') return;
@@ -1969,7 +1971,7 @@ export class Game {
     // 마지막 차 모델 요청이 끝났다(실사 모델을 끼웠거나, 못 받아 직접 만든 차로 정해졌다). 트랙을 바꾸는 중이면(초대 링크로 온 방의 트랙) 그것까지 기다린다.
     if (!this.carSwap.busy && !this.trackPreview.busy) r.mark('car');
     if (this.env.skySettled) r.mark('sky');
-    if (this.sceneUp) r.mark('scene');
+    r.mark('scene', this.sceneUp && !this.trackPreview.waiting);
     const f = r.update(dt);
     if (f.began) {
       if (this.mode === 'menu') this.stage.arrive();
@@ -2500,6 +2502,8 @@ export class Game {
         // 메뉴 없이 바로 달리면 첫 프레임부터 레이스다: 늦게 받는 땅과 산을 로딩 화면 아래에서 기다린다(메뉴는 첫 화면 열기가 기다린다).
         while (this.mode === 'race' && !this.sceneUp) await this.sceneWait;
         this.firstUse.run(this.renderer.info.programs!); // 아직 그린 것이 없어 기다림이 없다
+        this.drawing = true;
+        this.introStamp = performance.now();
         this.renderer.setAnimationLoop((time) => this.frame(time));
       });
     });

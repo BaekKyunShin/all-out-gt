@@ -221,15 +221,15 @@ export class Ground {
     this.renderer = renderer;
   }
 
-  async load(time: () => TimeOfDay): Promise<void> {
-    const pool = new AtlasPool(1);
+  async load(time: () => TimeOfDay, signal?: AbortSignal): Promise<void> {
+    const pool = new AtlasPool(1, signal);
     try {
       const [color, kind, lit, ratio, bump] = await Promise.all([
         this.photo(pool),
-        pixels(alpsUrl('ground_kind.webp')),
-        pixels(alpsUrl('ground_lit.webp')),
-        pixels(alpsUrl('ground_detail_ratio.webp')),
-        pixels(alpsUrl('ground_detail_normal.webp')),
+        pixels(alpsUrl('ground_kind.webp'), signal),
+        pixels(alpsUrl('ground_lit.webp'), signal),
+        pixels(alpsUrl('ground_detail_ratio.webp'), signal),
+        pixels(alpsUrl('ground_detail_normal.webp'), signal),
       ]);
       const detail = detailArray(ratio.data, bump.data);
       const data = new Uint8Array(kind.data);

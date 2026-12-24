@@ -21,6 +21,21 @@ describe('첫 화면 열기(장면이 준비될 때까지 가렸다가 서서히
     expect(r.done).toBe(false);
   });
 
+  it('준비됐던 것이 밝히기 전에 다시 준비 전이 되면(초대 링크로 온 방이 트랙을 바꿈) 다시 기다린다. 기다리지 않던 것은 상관없다', () => {
+    const r = new FirstReveal(['car', 'scene']);
+    r.mark('scene');
+    r.mark('scene', false);
+    r.mark('other', false);
+    r.mark('car');
+    for (let t = 0; t < 3; t += DT) expect(r.update(DT)).toEqual({ veil: 1, began: false });
+    r.mark('scene');
+    expect(runToStart(r)).toBe(1);
+    // 밝히기 시작한 뒤에는 되돌아가지 않는다.
+    r.mark('scene', false);
+    for (let t = 0; t < REVEAL.fade + 0.2; t += DT) r.update(DT);
+    expect(r.done).toBe(true);
+  });
+
   it('다 준비되면 잠깐 자리 잡을 시간(여러 프레임)을 두고 밝히기 시작한다: 시작 프레임에 began', () => {
     const r = new FirstReveal(['car', 'sky']);
     for (let t = 0; t < 2; t += DT) r.update(DT);

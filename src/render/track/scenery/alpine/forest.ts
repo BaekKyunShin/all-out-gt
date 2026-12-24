@@ -401,11 +401,11 @@ export class Forest {
     this.group.name = 'forest';
   }
 
-  async load(): Promise<void> {
-    const pool = new AtlasPool(4);
+  async load(signal?: AbortSignal): Promise<void> {
+    const pool = new AtlasPool(4, signal);
     try {
       const [bytes, color, normal] = await Promise.all([
-        fetch(alpsUrl('trees.bin')).then(async (r) => {
+        fetch(alpsUrl('trees.bin'), { signal }).then(async (r) => {
           if (!r.ok) throw new Error(`trees.bin: ${r.status}`);
           return new Uint8Array(await r.arrayBuffer());
         }),
