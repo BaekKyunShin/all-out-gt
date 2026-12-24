@@ -90,8 +90,8 @@ export class ParticlePool {
 
   private cursor = 0;
 
-  /** 커서부터 빈 칸을 찾고, 없으면 커서 자리(가장 먼저 만든 입자)를 덮어쓴다. */
-  spawn(p: SpawnParams): void {
+  /** 커서부터 빈 칸을 찾고, 없으면 커서 자리(가장 먼저 만든 입자)를 덮어쓴다. 쓴 칸을 돌려준다. */
+  spawn(p: SpawnParams): number {
     let slot = -1;
     for (let k = 0; k < this.capacity; k++) {
       const i = (this.cursor + k) % this.capacity;
@@ -117,6 +117,7 @@ export class ParticlePool {
     this.drag[slot] = p.drag;
     this.gravity[slot] = p.gravity;
     this.glow[slot] = p.glow ? 1 : 0;
+    return slot;
   }
 
   update(dt: number): void {
