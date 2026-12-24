@@ -22,7 +22,7 @@ const CODE = '482913', CODE_B = '000123';
 const seat = (id: number, more: Partial<SeatView> = {}): SeatView =>
   ({ id, slot: id - 1, nick: `p${id}`, ...SVJ, wins: 0, ready: false, away: null, pct: null, lost: false, build: ROOM_BUILD, ...more });
 const roomOf = (code: string, mine: Partial<SeatView> = {}): RoomView => ({
-  code, hostId: 3, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null },
+  code, hostId: 3, phase: 'lobby', raceNo: 0, config: { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true },
   seats: [seat(3), seat(ME.id, mine)], grid: [3, ME.id], ai: [], race: null, results: null, resultsUntil: null,
 });
 
@@ -125,7 +125,7 @@ describe('들어가기', () => {
     await b.ticket();
     expect(helloOf(b.socket)).toMatchObject({
       build: ROOM_BUILD, car: { ...RX7, paint: 0x2366c4 },
-      config: { trackId: 'city', laps: 2, timeOfDay: 'night', weather: 'rain', classes: null },
+      config: { trackId: 'city', laps: 2, timeOfDay: 'night', weather: 'rain', classes: null, bump: true },
     });
   });
 

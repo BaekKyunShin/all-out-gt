@@ -11,6 +11,8 @@ const FAR_HOLD = 5;
  * 차 반 대쯤 뒤처진 데까지는 나란한 것으로 본다.
  */
 const TAG_BEHIND = 2;
+/** 옆에서 맞붙은 차는 한 대 길이까지 더 둔다: 지붕이 내 차 옆에 크게 보여 헷갈리지 않고, 나를 미는 사람이 누군지가 가장 궁금하다. */
+const TAG_BESIDE = 4.5;
 /** 뗀 뒤에는 이만큼(m) 더 앞으로 나와야 다시 붙인다. 그래도 아직 나란한 자리라, 추월당하면 앞에 서기 전에 붙는다. */
 const BEHIND_HOLD = 1;
 /** 겹친 이름표는 이만큼까지만 쌓는다. */
@@ -25,6 +27,8 @@ export const TAG_STEM = 14;
 export const TAG_GAP = 5;
 /** 뗀 이름표는 이만큼 떨어져야 다시 붙고, 올린 이름표는 이만큼 더 떨어져야 내려온다. */
 export const TAG_BACK = 8;
+/** 옆에 선 차의 이름표를 내 차 그림과 속도계 위로 올릴 때 꼬리는 이만큼까지(속도계는 반투명해 그 뒤의 차가 비친다). */
+const TAG_LIFT = 60, GAUGE_LIFT = 130;
 
 /** 꼬리 끝은 지붕 위 RISE(m)까지 뜬다. RISE_ZERO(m)에 있는 차는 지붕에 닿고, 더 가까우면 지붕 안쪽으로 내려온다. */
 const RISE = 0.3, RISE_ZERO = 11, RISE_SLOPE = 0.035;
@@ -34,6 +38,9 @@ const RISE = 0.3, RISE_ZERO = 11, RISE_SLOPE = 0.035;
  * 늘 30cm 띄우면 옆에 선 차에서는 80px 가까이 떨어져, 그 뒤에 있는 다른 차의 이름표처럼 보인다.
  */
 export const tagRise = (distance: number): number => Math.min(RISE, (distance - RISE_ZERO) * RISE_SLOPE);
+
+/** 이름표가 덮지 않을 판(순위표 · 속도계)과 화면의 폭(px). */
+export interface TagPanels { tower: ScreenBox; gauge: ScreenBox; width: number }
 
 /** 한 사람의 이름표. 같은 객체를 두고 값만 고쳐 쓴다. */
 export interface Tag {
@@ -46,16 +53,19 @@ export interface Tag {
   /** 판의 크기(px). 아직 재지 못했으면 0이고, 그동안은 붙이지 않는다. */
   w: number;
   h: number;
-  /** 결과: 몇 층인가(0 = 뗌, 1 = 제자리) · 꼬리 길이(px) · 순위표를 피해 판만 오른쪽으로 비킨 거리(px) · 쌓이는 앞뒤(클수록 앞). */
+  /** 결과: 몇 층인가(0 = 뗌, 1 = 제자리) · 꼬리 길이(px) · 순위표와 화면 끝을 피해 판만 옆으로 비킨 거리(px, 왼쪽이면 음수). z = 쌓이는 앞뒤(클수록 앞). */
   layer: number;
   stem: number;
   shift: number;
+  /** 내 차 그림이나 속도계를 피해 올렸다. */
+  lifted: boolean;
   z: number;
 }
 
 /**
- * 이름표 자리 정하기: 가까운 차부터 제자리에 놓고, 겹치면 먼 것을 그 위로 올려 꼬리를 늘인다. 셋째 층이 될 것과 내 차 그림에 닿는 것은 뗀다.
- * 순위표에 닿으면 판만 오른쪽으로 비키고, 꼬리가 판을 벗어날 만큼 비켜야 하면 뗀다.
+ * 이름표 자리 정하기: 가까운 차부터 제자리에 놓고, 겹치면 먼 것을 그 위로 올려 꼬리를 늘인다. 셋째 층이 될 것은 뗀다.
+ * 내 차 그림에 닿으면 옆에 선 차의 것은 그 위로 올리고, 앞뒤로 겹친 차의 것은 뗀다(내 이름표처럼 보인다).
+ * 순위표나 화면 끝에 닿으면 판만 옆으로 비키고, 꼬리가 판을 벗어날 만큼 비켜야 하면 뗀다. 속도계에 닿으면 그 위로 올린다.
  * 경계에서 깜빡이지 않도록 앞 프레임의 결과(차례 · 층)를 이어 쓴다. 매 프레임 불러도 새로 만드는 것이 없다.
  */
 export class TagLayout {
@@ -64,24 +74,36 @@ export class TagLayout {
   private readonly near: number[];
   /** 이번에 붙인 것(가까운 것부터). */
   private readonly placed: Tag[] = [];
+  /** 피할 내 차 그림. */
+  private mine: ScreenBox | undefined;
+  private panels: TagPanels | undefined;
+  /** 지금 놓는 이름표가 앞 프레임에 올라가 있었나 · 꼬리의 한계를 넘겨 올려야 하나. */
+  private held = false;
+  private tooHigh = false;
 
   constructor(tags: readonly Tag[]) {
     this.tags = tags;
     this.near = tags.map((_, i) => i);
   }
 
-  /** u = 1u의 px, mine = 내 차 그림, tower = 순위표. all = 셋을 넘겨 모두에게 붙이고 층도 내 차도 막지 않는다(서 있는 동안은 읽을 틈이 있다). */
-  place(u: number, mine: ScreenBox | undefined, all: boolean, tower?: ScreenBox): void {
+  /** u = 1u의 px, mine = 내 차 그림, panels = 덮지 않을 판. all = 셋을 넘겨 모두에게 붙이고 층도 내 차도 막지 않는다(서 있는 동안은 읽을 틈이 있다). */
+  place(u: number, mine: ScreenBox | undefined, all: boolean, panels?: TagPanels): void {
     const { tags, near, placed } = this;
     this.sort();
+    this.mine = all ? undefined : mine;
+    this.panels = panels;
     placed.length = 0;
     let seen = 0;
     for (let k = 0; k < near.length; k++) {
       const tag = tags[near[k]!]!;
       tag.z = near.length - k;
-      const shown = tag.distance <= TAG_FAR + (tag.layer > 0 ? FAR_HOLD : 0) && tag.w > 0 && tag.forward >= (tag.layer > 0 ? -TAG_BEHIND : BEHIND_HOLD - TAG_BEHIND);
-      if (shown && (seen++ < TAGS || all) && this.fit(tag, u, mine, all, tower)) placed.push(tag);
-      else tag.layer = 0;
+      const on = tag.layer > 0, behind = this.beside(tag, u) ? TAG_BESIDE : TAG_BEHIND;
+      const shown = tag.distance <= TAG_FAR + (on ? FAR_HOLD : 0) && tag.w > 0 && tag.forward >= (on ? 0 : BEHIND_HOLD) - behind;
+      if (shown && (seen++ < TAGS || all) && this.fit(tag, u, all)) placed.push(tag);
+      else {
+        tag.layer = 0;
+        tag.lifted = false;
+      }
     }
   }
 
@@ -97,16 +119,24 @@ export class TagLayout {
     }
   }
 
-  private fit(tag: Tag, u: number, mine: ScreenBox | undefined, all: boolean, tower: ScreenBox | undefined): boolean {
-    const back = TAG_BACK * u, gap = TAG_GAP * u, near = tag.layer > 0 ? 0 : back, aside = tag.shift > 0;
-    tag.shift = 0;
+  /** 내 차 그림의 가운데 절반을 벗어났나. 붙어 있지 않은 것은 여백만큼 더 벗어나야 한다. */
+  private beside({ x, layer }: Tag, u: number): boolean {
+    const { mine } = this;
+    return mine !== undefined && Math.abs(x - (mine.l + mine.r) / 2) > (mine.r - mine.l) / 4 + (layer > 0 ? 0 : TAG_BACK * u);
+  }
+
+  private fit(tag: Tag, u: number, all: boolean): boolean {
+    const { mine, panels } = this, tower = panels?.tower, back = TAG_BACK * u, gap = TAG_GAP * u, near = tag.layer > 0 ? 0 : back, aside = tag.shift > 0;
+    tag.shift = panels ? Math.max(0, gap - tag.x + tag.w / 2) - Math.max(0, tag.x + tag.w / 2 + gap - panels.width) : 0;
+    this.held = tag.lifted;
     let layer = this.climb(tag, u, all);
     if (tower && overlaps(tag, tower.l, tower.r, tower.t, tower.b, gap, gap + (aside ? back : near))) {
       tag.shift = tower.r + gap - (tag.x - tag.w / 2);
-      if (tag.shift > tag.w / 2 - back - near) return false;
       layer = this.climb(tag, u, all);
     }
-    if (!all && (layer > TAG_LAYERS || (mine && overlaps(tag, mine.l, mine.r, mine.t, mine.b, near, near)))) return false;
+    if (Math.abs(tag.shift) > Math.max(0, tag.w / 2 - back - near)) return false;
+    if (!all && (layer > TAG_LAYERS || this.tooHigh)) return false;
+    if (mine && !tag.lifted && overlaps(tag, mine.l, mine.r, mine.t, mine.b, near, near)) return false;
     tag.layer = layer;
     return true;
   }
@@ -122,11 +152,23 @@ export class TagLayout {
     return this.stack(tag, u, 0);
   }
 
+  /** 판이 네모에 닿으면 그 바로 위로 올린다. most = 꼬리의 한계(u): 떼어 둔 것은 여백만큼 더 짧아야 붙는다. */
+  private lift(tag: Tag, { l, r, t, b }: ScreenBox, most: number, u: number): void {
+    const gap = TAG_GAP * u, back = TAG_BACK * u;
+    if (!overlaps(tag, l, r, t, b, gap + (this.held ? back : 0), gap)) return;
+    tag.stem = tag.y - t + gap;
+    tag.lifted = true;
+    this.tooHigh ||= tag.stem > most * u - (tag.layer > 0 ? 0 : back);
+  }
+
   /** 앞서 붙인 것과 겹치지 않을 때까지 올리고 몇 층인지 답한다. more = 옆으로 더 둘 여백(px). */
   private stack(tag: Tag, u: number, more: number): number {
-    const { placed } = this, gap = TAG_GAP * u;
+    const { placed, mine, panels } = this, gap = TAG_GAP * u;
     let layer = 1;
     tag.stem = TAG_STEM * u;
+    tag.lifted = this.tooHigh = false;
+    if (mine && this.beside(tag, u)) this.lift(tag, mine, TAG_LIFT, u);
+    if (panels) this.lift(tag, panels.gauge, GAUGE_LIFT, u);
     for (let k = 0; k < placed.length; k++) {
       const p = placed[k]!, top = p.y - p.stem - p.h, above = tag.y - top + gap;
       if (tag.stem >= above || !overlaps(tag, p.x + p.shift - p.w / 2, p.x + p.shift + p.w / 2, top, p.y - p.stem, gap + more, gap)) continue;

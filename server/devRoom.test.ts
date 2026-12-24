@@ -8,10 +8,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer as createVite, preview } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 import { writeHello, type Hello } from '../src/online/room/hello';
-import { encodePoses, openRelay } from '../src/online/room/poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL, type ClientMsg, type ServerMsg } from '../src/online/room/protocol';
 import { RoomHost } from '../src/online/room/roomHost';
 import { CONFIG, MIN } from '../src/online/room/roomTestKit';
+import { LINE } from '../src/online/room/sheet';
+import { encodeBatch, openNews } from '../src/online/room/sheetCodec';
 import { newResumeToken, ROOM_SECRET_MIN, signTicket, TICKET_LIFE_MS, type Ticket } from '../src/online/room/ticket';
 import type { RoomEntry } from '../src/online/types';
 import { DEV_ONLY_ROOM_SECRET, DEV_ONLY_SALT, devApi, roomUpgrade } from './devApi';
@@ -75,7 +76,7 @@ class Guest {
     await until(() => this.code !== null);
     return this.code!;
   }
-  get poses(): Uint8Array[] {
+  get sheets(): Uint8Array[] {
     return this.got.filter((m) => m instanceof Uint8Array);
   }
 }
@@ -147,10 +148,7 @@ async function race(s: Awaited<ReturnType<typeof serve>>): Promise<[Guest, Guest
   return [host, guest];
 }
 
-const posesAt = (tick: number) => encodePoses([{
-  tick, distance: tick / 4, flags: 0,
-  frame: { x: 1, y: 0, z: 2, yaw: 0, nx: 0, nz: 0, bodyPitch: 0, bodyRoll: 0, steer: 0, speed: 30, brake: false, reverse: false },
-}]);
+const keysAt = (tick: number) => encodeBatch({ from: 0, cov: tick, assists: 0, mark: null, lines: [{ tick: 0, kind: LINE.keys, value: 1 }] });
 
 /** 소켓의 일은 그대로 두고 시계와 타이머만 손으로 민다. */
 const freeze = () => vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
@@ -241,18 +239,20 @@ describe('거절', () => {
 });
 
 describe('주고받기', () => {
-  it('글자는 규칙을 거쳐, 자세는 바이트 그대로 나머지에게 간다', async () => {
+  it('글자는 규칙을 거쳐, 조작은 장부에 이은 조각이 되어 보낸 사람까지 모두에게 간다', async () => {
+    freeze();
     const s = await serve();
     const [host, guest] = await race(s);
     guest.say({ t: 'chat', text: '안녕' });
     expect(await host.hear('chat')).toEqual({ t: 'chat', id: 2, nick: 'p2', text: '안녕' });
-    host.ws.send(posesAt(120));
-    await until(() => guest.poses.length > 0);
-    const { runners } = (await guest.hear('go')).race;
-    const { runner, samples } = openRelay(guest.poses[0]!)!;
-    expect([runners[runner]!.id, samples[0]!.tick]).toEqual([1, 120]);
-    await host.settle();
-    expect(host.poses).toEqual([]);
+    const { goAt, runners } = (await guest.hear('go')).race;
+    vi.advanceTimersByTime(goAt - Date.now() + 1);
+    host.ws.send(keysAt(30));
+    await until(() => guest.sheets.length > 0 && host.sheets.length > 0);
+    for (const bytes of [guest.sheets[0]!, host.sheets[0]!]) {
+      const news = openNews(bytes)!;
+      expect([runners[news.runner]!.id, news.from, news.cov, news.lines]).toEqual([1, 0, 30, [{ tick: 0, kind: LINE.keys, value: 1 }]]);
+    }
   });
 
   it('핑만 하는 조용한 사람은 남고, 2분 넘게 소식이 없는 사람은 다음 사건 때 다시 잇게 닫힌다', async () => {

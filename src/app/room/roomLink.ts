@@ -243,4 +243,4 @@ function carOf({ carId, paint }: SaveData['last']): CarPick {
 
 /** 새 방의 설정: 메뉴 배경에 보이던 트랙과 조건 그대로. */
 const configOf = ({ trackId, timeOfDay, weather }: SaveData['last']): RoomConfig =>
-  ({ trackId: trackOrFirst(trackId).id, laps: LAPS, timeOfDay, weather, classes: null });
+  ({ trackId: trackOrFirst(trackId).id, laps: LAPS, timeOfDay, weather, classes: null, bump: true });

@@ -80,20 +80,6 @@ export function slowMotion(t: number): number {
   return lerp(slowScale, 1, smoothstep(slowIn + slowHold, slowIn + slowHold + slowOut, t));
 }
 
-/** 결승 뒤 플레이어 차를 세우는 페달: 빠를 땐 꾹 제동, 거의 서면 손브레이크로 붙잡는다. */
-export const COOLDOWN_PEDALS = {
-  brake: 0.62,
-  /** 이 속도(m/s) 아래면 손브레이크로 바꾼다. */
-  holdBelow: 4,
-  /** 붙잡을 때 브레이크(0.5 이상으로 서 있으면 차가 후진 기어로 바뀐다). */
-  holdBrake: 0.4,
-} as const;
-
-export function cooldownPedals(speed: number): { throttle: number; brake: number; handbrake: boolean } {
-  const hold = Math.abs(speed) < COOLDOWN_PEDALS.holdBelow;
-  return { throttle: 0, brake: hold ? COOLDOWN_PEDALS.holdBrake : COOLDOWN_PEDALS.brake, handbrake: hold };
-}
-
 export interface HintState {
   phase: ShowPhase;
   /** GO 뒤 흐른 시간(초). */

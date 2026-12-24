@@ -8,12 +8,12 @@ import { classCapOf, classesUpTo } from '../../online/classLimit';
 import { sceneOf, setupDeskOf, type Scene } from '../../online/setupDesk';
 import type { ScreenRender } from '../types';
 import { MOVE_V, isSelectKey, painter } from './common';
-import { CAP_CHOICES, ROOM_LAP_CHOICES, capSays, distanceCell, selectableTracks, trackFacts } from './setupModel';
+import { CAP_CHOICES, ROOM_LAP_CHOICES, TOUCH_CHOICES, capSays, distanceCell, selectableTracks, trackFacts } from './setupModel';
 import { asideCell, effectLine, numberPick, setupFrame, timePick, trackPick, weatherPick } from './setupParts';
 
 /**
  * 친구 방의 레이스 설정(방장만 연다 — 설계 2-2, 모습과 문구는 사용자가 확정한 시안 lab/roomSetup.html): 레이스 설정의 틀 · 줄 그대로이고
- * 다른 것은 넷이다 — 랩은 1~5 · 「상대 차」 대신 「차 등급」 · 내 차 줄과 최고 랩이 없다(차는 대기실의 「차 바꾸기」) · 버튼은 「대기실로」.
+ * 다른 것은 넷이다 — 랩은 1~5 · 「상대 차」 대신 「차 등급」과 「친구 차」 · 내 차 줄과 최고 랩이 없다(차는 대기실의 「차 바꾸기」) · 버튼은 「대기실로」.
  * 고르는 대로 모두에게 적용되어 취소가 없다: Enter도 Esc도 대기실로 간다. 바꾸러 온 것이라 처음 포커스는 버튼이 아니라 맨 윗줄(트랙)이다.
  * 값은 SetupDesk의 것이다(저장된 마지막 설정은 건드리지 않는다). 배경은 메뉴가 그것을 따라 바꾸고, 여기 있을 수 없게 되면(방장이 바뀜 · 방이 끝남) 메뉴가 옮긴다.
  */
@@ -41,6 +41,7 @@ export const roomSetup: ScreenRender = (ctx, root) => {
   });
   const says = h('div', 'mn-setup__surface', capRow);
   says.setAttribute('aria-live', 'polite');
+  const touch = segmented(addRow('친구 차'), { label: '친구 차', cls: 'mn-setup__class', choices: TOUCH_CHOICES, value: config!.bump, onChange: (v) => pick({ bump: v }) });
   addRule();
   const actions = h('div', 'mn-setup__actions k-enter', h('div', 'mn-setup__foot', body));
   const go = button(actions, '대기실로', () => ctx.back(), 'go');
@@ -70,6 +71,7 @@ export const roomSetup: ScreenRender = (ctx, root) => {
     drawSky({ timeOfDay, weather: w });
     drawLaps({ n: desk.config.laps, id: trackId });
     drawCap(classCapOf(desk.config.classes));
+    touch.set(desk.config.bump);
   };
   draw();
   const stop = desk.watch(draw);

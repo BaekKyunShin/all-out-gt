@@ -22,7 +22,7 @@ import type { PartyCar } from './roomShot';
 import { approach, boxesOf, spotsOf, type Spot } from './roomSpots';
 
 /** 장면에 세우는 차. 받은 모델은 다시 칠하고 서서히 지울 수 있다(직접 만든 차체는 못 한다). */
-export type SceneCar = CarModel & Partial<Pick<AiCarModel, 'setPaint' | 'melt' | 'dots'>>;
+export type SceneCar = CarModel & Partial<Pick<AiCarModel, 'setPaint' | 'melt' | 'dots' | 'near' | 'setNear'>>;
 
 export interface RoomCarsDeps {
   /** 차 한 대를 받아 바로 그릴 수 있게 해 준다(셰이더 · 텍스처까지). 못 받으면 거부해야 한다: 다른 차체로 대신하면 받은 줄 알고 다시 받지 않는다. */
@@ -128,6 +128,8 @@ export class RoomCars {
   private loading = false;
   /** 판으로 떠나는 중이다(depart). 간 만큼 불빛과 밑그늘이 옅어진다. */
   private leaving = false;
+  /** 달릴 차가 단단하다(부딪히는 방): 지우지 않고 그 자리에서 바꾼다. */
+  private solid = false;
   private gone = 0;
   private still = false;
   private clock = 0;
@@ -280,24 +282,24 @@ export class RoomCars {
 
   /**
    * 판으로 떠나기 시작한다: 서 있는 차는 그대로 두고 그사이의 방 소식은 미룬다. AI의 차는 달릴 차가 그 자리에서 바로 이어받는다.
+   * 친구의 차는 달릴 차가 준비된 때에(departFrame의 covered) 부딪히는 방이면 바로 바꾸고, 통과하는 방이면 반투명한 차가 떠오르는 동안 지운다.
    * 돌려주는 것 = 불투명한 차가 서 있는 친구들(선수 번호). 매 프레임 departFrame, 다 떠나면 closeNow.
    */
   depart(): Set<number> {
     this.leaving = true;
+    this.solid = this.room?.config.bump === true;
     for (const { spot, model } of this.order) if (!spot.human && model) this.root.remove(model.root);
     return new Set(this.order.flatMap(({ spot, shown, model }) => (spot.human && !spot.mine && shown && model ? spot.id : [])));
   }
 
-  /** 떠나는 프레임. gone = 떠난 만큼(0~1), covered = 그 친구의 달릴 차가 떠오르기 시작했나(그때부터 불투명한 차를 지운다). */
+  /** 떠나는 프레임. gone = 떠난 만큼(0~1), covered = 그 친구의 달릴 차가 섰거나 떠오르기 시작했나. */
   departFrame(dt: number, mine: MyCar, gone: number, covered: (id: number) => boolean): void {
     this.gone = gone;
     calmLamps(true, 1 - gone);
     this.order.forEach((s, i) => {
       if (s.spot.human && !s.spot.mine && s.model && covered(s.spot.id)) {
-        s.melting += dt;
-        const k = meltedAt(s.melting);
-        s.model.melt?.(k);
-        if (k === 1) this.root.remove(s.model.root);
+        if (!this.solid) s.model.melt?.(meltedAt((s.melting += dt)));
+        if (this.solid || meltedAt(s.melting) === 1) this.root.remove(s.model.root);
       }
       this.draw(s, i, dt, mine);
     });
@@ -485,12 +487,17 @@ export class RoomCars {
     }
   }
 
-  /** 서 있는 친구들의 차를 지울 때의 모습을 미리 그려 둔다. 그리는 프레임이 멈칫할 수 있어 아무것도 움직이지 않거나 다 어두울 때만. */
+  /**
+   * 떠난 뒤 처음 그릴 모습을 미리 그려 둔다: 통과하는 방의 친구 차는 지우는 모습, AI의 차는 달리며 그릴 것 모두(부딪히는 방의 친구 차는 roomRivals가 한다).
+   * 그리는 프레임이 멈칫할 수 있어 아무것도 움직이지 않거나 다 어두울 때만.
+   */
   private rehearse(): void {
     for (const s of this.order) {
-      if (!s.shown || !s.spot.human || s.rehearsed === s.model) continue;
-      s.rehearsed = s.model;
-      this.rehearsal.add(s.model?.dots?.() ?? [], true);
+      const { model, spot } = s;
+      if (!s.shown || !model || s.rehearsed === model || (spot.human && this.room?.config.bump)) continue;
+      s.rehearsed = model;
+      if (spot.human) this.rehearsal.add(model.dots?.() ?? [], true);
+      else this.rehearsal.addRacer(model);
     }
   }
 

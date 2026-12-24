@@ -7,7 +7,7 @@ import type { ClientMsg, RoomConfig } from './protocol';
 
 /** 방이 받는 글자 메시지 검사(브라우저가 보낸 것은 무엇이든 올 수 있다). */
 
-const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true };
 
 /** 종류마다 정상 하나(꼴이 둘이면 배열). 메시지 종류를 더하면 여기가 타입 검사에 걸리고, 채우면 아래 시험이 검사를 빠뜨린 것을 알린다. */
 type Samples = { [T in ClientMsg['t']]: Extract<ClientMsg, { t: T }> | Extract<ClientMsg, { t: T }>[] };
@@ -99,6 +99,7 @@ describe('칸마다의 범위', () => {
     ['방을 보고 있음', { t: 'visible', on: true }],
     ['1랩', { t: 'config', config: { ...CONFIG, laps: 1 } }],
     ['5랩 · 등급 둘 · 24자 트랙', { t: 'config', config: { ...CONFIG, laps: LAPS_MAX, classes: ['A', 'B'], trackId: 'x'.repeat(24) } }],
+    ['그냥 지나가기', { t: 'config', config: { ...CONFIG, bump: false } }],
     ['등급 여덟(24자까지)', { t: 'config', config: { ...CONFIG, classes: [...'abcdefg', 'x'.repeat(24)] } }],
     ['AI 0번', { t: 'ai', remove: 0 }],
     ['AI 7번', { t: 'ai', remove: 7 }],
@@ -144,6 +145,8 @@ describe('칸마다의 범위', () => {
     ['등급 아홉', { t: 'config', config: { ...CONFIG, classes: [...'abcdefghi'] } }],
     ['목록이 아닌 등급', { t: 'config', config: { ...CONFIG, classes: 'A' } }],
     ['글자가 아닌 등급', { t: 'config', config: { ...CONFIG, classes: ['A', null] } }],
+    ['부딪히기 칸 빠진 설정(옛 탭)', { t: 'config', config: { ...CONFIG, bump: undefined } }],
+    ['부딪히기 1', { t: 'config', config: { ...CONFIG, bump: 1 } }],
     ['AI 더하기 false', { t: 'ai', add: false }],
     ['AI 더하기와 빼기를 같이', { t: 'ai', add: true, remove: 1 }],
     ['AI −1번', { t: 'ai', remove: -1 }],

@@ -6,7 +6,7 @@ import { step } from './step';
 
 /** 친구 방 규칙의 시험 도구(시험에서만 가져온다): 손으로 지은 방 · 사건을 넣어 보는 시험대 · 보낸 것 읽기. */
 
-export const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null };
+export const CONFIG: RoomConfig = { trackId: 'coast', laps: 2, timeOfDay: 'sunset', weather: 'clear', classes: null, bump: true };
 export const T0 = 1_800_000_000_000;
 export const SEC = 1000, MIN = 60 * SEC;
 
@@ -22,7 +22,7 @@ export function roomOf(ids: number[], core: Partial<RoomCore> = {}, conns: Conn[
 }
 /** 달리는 판(출발 자리는 넘긴 차례). */
 export const raceOf = (ids: number[], more: Partial<Race> = {}): Race => ({
-  goAt: T0, seed: 9, poseHz: 10, ai: [], aiClass: 'S', deadlineMs: null,
+  goAt: T0, seed: 9, ai: [], aiClass: 'S', deadlineMs: null,
   runners: ids.map((id) => ({ id, nick: `p${id}`, carId: 'car-a', paint: null, laps: 0, ms: null, bestLapMs: null, out: false, distance: 0 })), ...more,
 });
 export const racing = (ids: number[], runners: number[], core: Partial<RoomCore> = {}, conns?: Conn[]): Room =>

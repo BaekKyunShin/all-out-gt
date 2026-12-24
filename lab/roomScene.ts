@@ -51,7 +51,7 @@ function roomOf(s: Setup): RoomView {
     return [{ id: i + 1, nick: r.nick, slot: i, carId, paint: r.paint ?? null, carClass: CARS.find((c) => c.id === carId)!.carClass, wins: 0, ready: s.ready[i] === '1' && i > 0, away: null, pct: null, lost: false, build: 'lab' }];
   });
   return {
-    code: '482913', hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: s.course, laps: 2, timeOfDay: s.time, weather: s.sky, classes: null },
+    code: '482913', hostId: seats[0]!.id, phase: 'lobby', raceNo: 0, config: { trackId: s.course, laps: 2, timeOfDay: s.time, weather: s.sky, classes: null, bump: true },
     seats, grid: seats.map((x) => x.id), ai: Array.from({ length: s.bots }, (_, i) => i), race: null, results: null, resultsUntil: null,
   };
 }

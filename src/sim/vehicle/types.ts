@@ -1,3 +1,4 @@
+import type { Outline } from '../collision/outline';
 import type { EngineSpec } from './powertrain';
 import type { TireShape } from './tire';
 
@@ -57,8 +58,11 @@ export interface VehicleParams {
   trackFront: number;
   trackRear: number;
   wheelRadius: number;
+  /** 벽에 부딪히는 네모의 반 길이 · 반 폭(m). */
   halfLength: number;
   halfWidth: number;
+  /** 차끼리 부딪히는 모양. 기록 도전(다른 차가 없다)에는 쓰지 않아 물리 입력 지문에서 뺀다. */
+  outline: Outline;
   muLat: number;
   /** 정상 선회에서 실제로 쓰는 횡그립 비율(하중 이동·하중 민감도 손실 반영). 안정성 보조의 요레이트 한계에 쓴다. */
   latEfficiency: number;

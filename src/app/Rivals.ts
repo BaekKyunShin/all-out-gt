@@ -1,19 +1,18 @@
 import type { Scene, Vector3 } from 'three';
-import { createRng } from '../core/rng';
 import type { Driver } from '../data/drivers';
 import { buildCar, type CarModel } from '../render/car/buildCar';
 import { selectNear, type LodPolicy } from '../render/car/carLod';
 import { carTemplateNow, createAiCar, loadCarTemplate, type AiCarModel, type CarTemplate, type ModelFit } from '../render/car/modelCar';
 import { modelFitFor } from '../render/car/carModels';
 import { CarView, type Pose } from '../render/car/carView';
-import { AiDriver, rivalPace } from '../sim/ai/driver';
+import type { AiDriver } from '../sim/ai/driver';
+import { aiField } from '../sim/ai/field';
 import type { RacingLine } from '../sim/ai/racingLine';
+import { stepAi } from '../sim/ai/stepAi';
 import { createContact } from '../sim/collision/collision';
 import type { Track } from '../sim/track/track';
-import { calibrate } from '../sim/vehicle/calibrate';
-import { emptyInput, type CarSpec, type DriverInput } from '../sim/vehicle/types';
-import { Vehicle } from '../sim/vehicle/vehicle';
-import { stepAi } from './carPack';
+import type { CarSpec, DriverInput } from '../sim/vehicle/types';
+import type { Vehicle } from '../sim/vehicle/vehicle';
 import { LoadGate, ModelSwap, reusePlan } from './carSwap';
 import type { RivalEntry, Team } from './lineup';
 
@@ -154,20 +153,15 @@ export class Rivals {
     const old = this.list.splice(0);
     const looks = (r: { spec: CarSpec; paint: number }): { id: string; paint: number } => ({ id: r.spec.id, paint: r.paint });
     const plan = reusePlan(old.map(looks), entries.map(looks));
-    const rng = createRng(seed + 17);
+    const field = aiField(entries.map((e) => e.spec), slots, seed, gripScale, this.track, this.line);
     entries.forEach((entry, i) => {
-      const { spec, paint } = entry;
-      const slot = slots[i]!;
-      const vehicle = new Vehicle(calibrate(spec));
-      vehicle.placeAt(this.track, slot.s, slot.lateral);
-      const pace = rivalPace(rng.next());
-      const ai = new AiDriver(this.track, this.line, vehicle, { pace, seed: i, gripScale });
+      const { spec, paint } = entry, { vehicle, ai, input } = field[i]!;
       const prev = { x: vehicle.x, y: vehicle.y, z: vehicle.z, yaw: vehicle.yaw };
       const kept = plan[i]! >= 0 ? old[plan[i]!] : undefined;
       // 다시 쓰는 차는 메뉴 배경에서 숨겨 두었을 수 있다.
       if (kept) kept.view.model.root.visible = true;
       const { view, swap } = kept ?? this.makeView(entry, devModel);
-      this.list.push({ id: `ai${i}`, spec, driver: entry.driver, team: entry.team, vehicle, view, swap, paint, color: entry.color, prev, ai, input: emptyInput() });
+      this.list.push({ id: `ai${i}`, spec, driver: entry.driver, team: entry.team, vehicle, view, swap, paint, color: entry.color, prev, ai, input });
     });
     const reused = new Set(plan);
     old.forEach((r, k) => {
@@ -195,26 +189,26 @@ export class Rivals {
     stepAi(this.list, all, this.track, gripScale, this.contact);
   }
 
-  /** camera를 주면 거리 단계(가까운 몇 대만 원본 텍스처)도 고른다. */
-  updateViews(alpha: number, headlights: number, camera?: Vector3): void {
+  /** camera를 주면 거리 단계(가까운 몇 대만 원본 텍스처)도 고른다. others = 같이 고를 다른 차들(친구 방의 단단한 친구 차): 따로 고르면 가까운 버전이 두 배가 된다. 그 방에서 숨은 차(반투명해졌다)는 고르지 않는다. */
+  updateViews(alpha: number, headlights: number, camera?: Vector3, others?: readonly { readonly view: CarView }[]): void {
     for (const r of this.list) {
       r.view.headlights = headlights;
       r.view.update(r.vehicle, r.prev, alpha);
     }
-    if (camera) this.updateLod(camera);
+    if (camera) this.updateLod(camera, others?.length ? [...this.list, ...others] : this.list, others === undefined);
   }
 
-  private updateLod(camera: Vector3): void {
-    const n = this.list.length;
+  private updateLod(camera: Vector3, cars: readonly { readonly view: CarView }[], hidden: boolean): void {
+    const n = cars.length;
     this.dist.length = n;
     for (let i = 0; i < n; i++) {
-      const m = this.list[i]!.view.model as Partial<AiCarModel>;
+      const { model } = cars[i]!.view, m = model as Partial<AiCarModel>;
       // 아직 실사 모델이 안 온 차(직접 만든 차)는 후보에서 뺀다.
-      this.dist[i] = m.setNear ? this.list[i]!.view.model.root.position.distanceTo(camera) : Infinity;
+      this.dist[i] = m.setNear && (hidden || model.root.visible) ? model.root.position.distanceTo(camera) : Infinity;
       this.near[i] = m.near === true;
     }
     selectNear(this.dist, this.near, this.lod, this.near);
-    for (let i = 0; i < n; i++) (this.list[i]!.view.model as Partial<AiCarModel>).setNear?.(this.near[i]!);
+    for (let i = 0; i < n; i++) (cars[i]!.view.model as Partial<AiCarModel>).setNear?.(this.near[i]!);
   }
 
   dispose(): void {

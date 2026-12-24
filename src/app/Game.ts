@@ -9,6 +9,7 @@ import { RewardVoice } from '../audio/rewardVoice';
 import { ScrapeVoice } from '../audio/scrapeVoice';
 import { REFERENCE_VOLUME } from '../audio/volume';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
+import { stockPaint } from '../data/stockPaints';
 import { CARS } from '../data/cars';
 import { surfaceOf, type Surface } from '../data/challenge';
 import { shortName } from '../data/drivers';
@@ -45,9 +46,10 @@ import { buildTrackScene, type TrackScene } from '../render/track/trackScene';
 import { CROWD_HYPE, crowdHypeTarget, stepCrowdHype } from '../render/track/scenery/crowd';
 import { buildGantryLights, panelOnScreen, type GantryLights } from '../render/track/scenery/gantryLights';
 import { gantryFrame } from '../render/track/scenery/venueLayout';
+import { coolDown } from '../sim/ai/coolDown';
 import { AiDriver } from '../sim/ai/driver';
 import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
-import { createContact, type Contact } from '../sim/collision/collision';
+import type { Contact } from '../sim/collision/collision';
 import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, nearMissNitro, nearMissPoints } from '../sim/race/nearMiss';
 import { OvertakeTracker, overtakeNitro, overtakePoints, type OvertakeEvent } from '../sim/race/overtake';
@@ -66,7 +68,7 @@ import { Vehicle } from '../sim/vehicle/vehicle';
 import { CinemaOverlay } from '../ui/hud/Cinema';
 import { Curtain } from '../ui/hud/Curtain';
 import { ControlsHint } from '../ui/hud/ControlsHint';
-import { formatLapTime } from '../ui/hud/format';
+import { DRIFT_MIN, formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
 import type { HoldNoteKind } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
@@ -81,12 +83,12 @@ import type { OutcomeView } from './challengeOutcome';
 import { CHALLENGE_SHOW, FIRST_RUN_NOTE, challengeCountdown, challengeSetupOf, chimesRecord, ghostTimeMs, keepsChallengeInputs, overlapFade, safeFinishView, sameChallengeSetup } from './challengeMode';
 import { ChallengeRank, type ChallengeUpload } from './challengeRank';
 import { ChallengeSession, type ChallengeSetup } from './challengeSession';
-import { coolDown } from './cooldown';
 import { DebugOverlay, type ResolutionInfo } from './DebugOverlay';
 import { devKeysActive } from './devKeys';
 import { DriveAssist } from './driveAssist';
 import { FirstReveal } from './firstReveal';
 import { FixedStepper } from './fixedStep';
+import { FrameHit } from './frameHit';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, type RivalEntry } from './lineup';
@@ -100,11 +102,13 @@ import { RivalGhost, type FetchRival } from './rivalGhost';
 import { Rivals } from './Rivals';
 import { Cut } from './room/cut';
 import { HiddenBeat } from './room/hiddenBeat';
+import { lobbyAi } from './room/lobbyAi';
 import { QuitAsk } from './room/quitAsk';
 import { TURN_LEAD_MS, turnsIn } from './room/raceStart';
 import { roomFinish, type RoomFinish } from './room/roomFinish';
 import { RoomHud } from './room/roomHud';
-import { RoomRivals } from './room/roomRivals';
+import { keyDrive } from '../sim/room/keyDrive';
+import { aiCarId, RoomRivals, solidNow } from './room/roomRivals';
 import { RoomScene } from './room/roomScene';
 import { RoomSession, type RoomSessionDeps } from './room/roomSession';
 import { ROOM_SHOW, roomSetup } from './room/roomSetup';
@@ -194,6 +198,17 @@ type CameraMode = 'chase' | 'far' | 'hood';
 
 /** 출발 신호(GO)·결승 통과 순간 화면 번쩍임 색(따뜻한 흰색 배수). */
 const FLASH_TINT = [1, 0.96, 0.88] as const;
+
+/** 반사에 비칠 상대 차. 아직 짓지 못했거나 반투명한 동안에는 비치지 않는다. */
+const probeCar = (view: () => CarView | undefined, { dims: { length, width } }: CarSpec, paint: number): ProbeCar => ({
+  get matrixWorld() {
+    return view()!.model.root.matrixWorld;
+  },
+  get hidden() {
+    return view()?.model.root.visible !== true;
+  },
+  length, width, color: new Color(paint),
+});
 
 /** 출발선 가운데 노면 점과 진행 방향(시네마틱 드론 경로 기준). */
 function startLineOf(track: Track, startS: number): StartLine {
@@ -385,7 +400,7 @@ export class Game {
   private scrapeVoice?: ScrapeVoice;
   private rewardVoice?: RewardVoice;
   private readonly shiftKick = new ShiftKick(comfortFromQuery(location.search));
-  private readonly frameHit = createContact();
+  private readonly frameHit = new FrameHit();
   /** 이번 프레임 가장 센 충돌음 세기(0~1)와, 충돌음을 너무 잦게 겹치지 않게 하는 쉬는 시간. */
   private impact = 0;
   private impactRest = 0;
@@ -555,6 +570,12 @@ export class Game {
     this.roomRivals = new RoomRivals(this.scene, {
       load: (spec, dev, wanted) => this.roomLoads.run(() => this.rivals.loads.run(() => fetchGhostModel(spec, dev)), wanted),
       compile: (root) => this.precompile(root),
+      solid: (spec, paint, dev) => {
+        const model = solidNow(spec, paint, dev);
+        model.setNear?.(this.quality.level !== 'low'); // 대기실에 서 있던 모습 그대로
+        return model;
+      },
+      warm: (model) => this.warm(model),
       devModel: this.devModel,
     });
     this.precipitation = new Precipitation(this.scene, this.quality.maxParticles * 3);
@@ -875,7 +896,7 @@ export class Game {
     // 주행 보조는 설정값으로(직전 레이스에서 개발 키로 넘긴 단계는 버린다).
     this.assist.begin();
     this.rivals.spawn(lineup, slots.filter((_, i) => i !== mine), this.raceSeed, this.conditions.grip, this.devModel);
-    this.pack.reset(v, this.rivals.list.map((r) => r.vehicle));
+    this.racePack.reset(v, this.rivals.list.map((r) => r.vehicle));
     const challenge = this.kind === 'challenge' ? this.prepareChallenge() : undefined;
     this.session = new RaceSession(
       this.track.length,
@@ -895,16 +916,18 @@ export class Game {
       track: this.track,
       startS: this.def.startS,
       gripScale: this.conditions.grip,
-      assists: this.assist.assists,
+      assists: this.assist.level,
       car: this.vehicle,
       ai: this.rivals,
       devModel: this.devModel,
-      drive: this.autopilot ? (cars, input) => this.autoDriver!.update(STEP, cars, input) : undefined,
+      drive: this.autopilot ? keyDrive(this.track, this.conditions.grip, {}, () => this.roomRun?.requestRecover()) : undefined,
     });
     this.session = this.roomRun.race;
     this.roomHud = new RoomHud(this.roomRun);
     this.roomLoads.hold();
-    this.roomRivals.start(this.roomRun.runners, this.roomRun.me, this.track, this.turn?.standing);
+    const { runners, me, bump, bots, botLooks } = this.roomRun;
+    const ai = bots.map(({ spec, paint }, i) => ({ id: aiCarId(race.ai[i]!), carId: spec.id, paint, look: botLooks[i]!, view: this.rivals.list[i]!.view }));
+    this.roomRivals.start(runners, me, { bump, ai, standing: this.turn?.standing });
     this.gridReady();
     this.followPresence();
   }
@@ -912,14 +935,10 @@ export class Game {
   /** 차들이 출발 자리에 섰다(레이스 · 기록 도전 · 친구 방 공통): 반사 · 미니맵 · 자동 주행 · 점수 · 카메라를 새 판에 맞춘다. */
   private gridReady(): void {
     const { list } = this.rivals;
-    this.probeCars = list.map((r) => ({
-      get matrixWorld() {
-        return r.view.model.root.matrixWorld;
-      },
-      length: r.spec.dims.length,
-      width: r.spec.dims.width,
-      color: new Color(r.paint),
-    }));
+    this.probeCars = [
+      ...list.map(({ view, spec, paint }) => probeCar(() => view, spec, paint)),
+      ...this.roomRivals.cars.map((c) => probeCar(() => c.solid, c.spec, this.roomRun!.runners[c.runner]!.paint ?? stockPaint(c.spec.id))),
+    ];
     this.markers.length = 0;
     this.markers.push({ x: 0, z: 0, yaw: 0, kind: 'player' });
     if (this.autopilot) this.autoDriver = new AiDriver(this.track, this.line, this.vehicle, { pace: 0.97, seed: 99, gripScale: this.conditions.grip });
@@ -1665,7 +1684,7 @@ export class Game {
   private beatRoom(): void {
     const room = this.roomRun!;
     const { steps, lost } = room.update(emptyInput());
-    room.pack.nearMisses.length = 0;
+    room.near.nearMisses.length = 0;
     this.unseen += steps;
     if (lost) this.onRoomQuit?.();
   }
@@ -1739,7 +1758,8 @@ export class Game {
       this.setStage(true);
     });
     this.roomTune.setRoom(room);
-    void this.roomRivals.prepare(room ? room.seats.filter((s) => s.id !== me) : []);
+    const ai = room ? lobbyAi(room).map(({ spec, paint }, i) => ({ id: aiCarId(room.ai[i]!), carId: spec.id, paint })) : [];
+    void this.roomRivals.prepare(room ? room.seats.filter((s) => s.id !== me) : [], { bump: room?.config.bump === true, ai });
   }
 
   private buildLobby(): RoomScene {
@@ -2167,9 +2187,24 @@ export class Game {
     return this.mode === 'menu';
   }
 
-  /** 서로 부딪히는 차 묶음(내 차 + AI)과 드리프트 점수. 친구 방에서는 그 판이 틱마다 돌린다. */
-  private get pack(): CarPack {
-    return this.roomRun?.pack ?? this.racePack;
+  /** 내 곁의 차(바람 · 스침)와 드리프트 점수. 친구 방에서는 그 판이 틱마다 잰다. */
+  private get near(): Pick<CarPack, 'slip' | 'lead' | 'nearMisses'> {
+    return this.roomRun?.near ?? this.racePack;
+  }
+
+  /** 곁의 차 번호로 상대를 찾는다: AI가 앞이고, 부딪히는 방이면 친구가 그 뒤다(RoomNear.cars). */
+  private rivalAt(i: number): { name: string; root: Object3D; yaw: number; halfLength: number } | undefined {
+    const ai = this.rivals.list[i];
+    if (ai) return { name: shortName(ai.driver), root: ai.view.model.root, yaw: ai.vehicle.yaw, halfLength: ai.vehicle.params.halfLength };
+    const { roomRun: room } = this, runner = room?.near.cars[i], car = this.roomRivals.cars.find((c) => c.runner === runner);
+    return room && car?.solid ? { name: room.runners[runner!]!.nick, root: car.solid.model.root, yaw: car.pose.yaw, halfLength: car.spec.dims.length / 2 } : undefined;
+  }
+
+  /** 부스트 보너스. 친구 방에서는 조작 장부에 적어야 모두의 화면에서 내 차가 같다. */
+  private reward(nitro: number): void {
+    const { roomRun: room, vehicle: v } = this;
+    if (room) room.boost(nitro);
+    else v.nitro = Math.min(1, v.nitro + nitro);
   }
 
   private get drift(): DriftScore {
@@ -2392,6 +2427,7 @@ export class Game {
     const k = this.scene.environmentIntensity;
     this.carView.model.setEnvironment(map, k);
     for (const r of this.rivals.list) r.view.model.setEnvironment(map, k);
+    this.roomRivals.setEnvironment(map, k);
     this.lobby?.setEnvironment(map, k);
   }
 
@@ -2493,23 +2529,17 @@ export class Game {
     // 기록 도전 묶음(레이스면 없음). 다시 시작은 handleKeys에서 같은 묶음을 reset한다.
     const c = this.kind === 'challenge' ? this.challenge : undefined;
     const env = { track: this.track, gripScale: this.conditions.grip, assists: this.assist.assists };
-    // 이번 프레임 가장 센 충돌(벽·차), 없으면 닿은 채 긁는 접점: 불꽃용.
-    let hit: Contact | null = null;
-    const pick = (c: Contact): void => {
-      if (c.impulse <= 0 && c.slide <= 0) return;
-      if (hit && !(c.impulse > hit.impulse || (hit.impulse === 0 && c.slide > hit.slide))) return;
-      hit = Object.assign(this.frameHit, c);
-    };
+    this.frameHit.clear();
     /** 벽에 닿은 채 미끄러지는 속도(m/s, 0 = 안 닿음): 긁힘 소리·떨림. */
     let scrape = 0;
     this.impact = 0;
     const racing = this.session.canDrive;
     let wallHit = false;
     /** 벽 충돌 손맛(흔들림·충돌음·불꽃·긁힘): 레이스는 CarPack, 기록 도전은 SoloRun 틱의 결과로 같은 길을 탄다. */
-    const onWall = (j: number, contact: Contact): void => {
+    const onWall = (j: number, contact: Contact, me: Vehicle = v): void => {
       if (j > 0) wallHit = true;
       this.crash = Math.max(this.crash, j / v.params.mass);
-      pick(contact);
+      this.frameHit.wall(contact, me);
       scrape = Math.max(scrape, contact.slide);
       if (j > 0) {
         this.shake = Math.max(this.shake, Math.min(1.3, j / (v.params.mass * 5)));
@@ -2517,25 +2547,25 @@ export class Game {
       }
     };
     /** 차끼리 충돌은 내가 낀 것만 화면 흔들림·소리를 낸다. */
-    const onPair = (imp: number, contact: Contact): void => {
+    const onPair = (imp: number, contact: Contact, me: Vehicle = v): void => {
       this.shake = Math.max(this.shake, Math.min(1.1, imp / (v.params.mass * 4)));
       this.impact = Math.max(this.impact, imp / (v.params.mass * 6));
       this.crash = Math.max(this.crash, imp / v.params.mass);
-      pick(contact);
+      this.frameHit.pick(contact, me);
     };
     // 기록 도전 틱 결과(SoloTick은 다음 틱이 덮어쓰므로 루프 안에서 모은다).
     let recovered = false;
     let soloBanked = 0;
-    const land = (): void => {
+    const land = (v: Vehicle): void => {
       if (v.landingImpact > 1) this.shake = Math.max(this.shake, Math.min(1, v.landingImpact / 5));
     };
     // 친구 방은 여기서 방 시계만큼 다 돈다. 그 밖에는 아래 고리가 돈다.
     const run = room?.update(this.input, {
-      tick: (j, contact) => {
-        onWall(j, contact);
-        land();
-        this.readLap(true);
+      tick: (j, contact, me) => {
+        onWall(j, contact, me);
+        land(me);
       },
+      gate: (p) => this.readLap(true, p),
       pair: onPair,
       drift: (e) => this.hud.driftEvent(e),
     }, late);
@@ -2557,7 +2587,7 @@ export class Game {
       this.rivals.savePrev();
       if (racing) {
         if (this.cooldown) coolDown(v, this.track, this.input);
-        else if (this.autoDriver) this.autoDriver.update(STEP, this.pack.cars, this.input);
+        else if (this.autoDriver) this.autoDriver.update(STEP, this.racePack.cars, this.input);
       }
       if (c) {
         // 기록 도전: 차 상태는 SoloRun.tick만 바꾼다(복귀·물리·벽·드리프트 점수·부스트 충전). 상대 차 없음.
@@ -2568,8 +2598,8 @@ export class Game {
           if (r.driftEvent) this.hud.driftEvent(r.driftEvent);
           onWall(r.wall, c.run.contact);
         }
-      } else onWall(this.pack.tick(racing, this.input, env, this.rivals, onPair), this.pack.wall);
-      land();
+      } else onWall(this.racePack.tick(racing, this.input, env, this.rivals, onPair), this.racePack.wall);
+      land(v);
       this.input.shiftUp = false;
       this.input.shiftDown = false;
     }
@@ -2587,13 +2617,16 @@ export class Game {
       this.chase.snap(this.cameraTarget());
       this.far.snap(this.cameraTarget());
     }
-    this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position);
-    // 빗길: 앞서 달리는 상대 차들도 물보라를 일으킨다(가까운 차만, 같은 프레임 입자 갱신에 들어가게 fx.update 앞).
-    for (const r of this.rivals.list) this.fx.spray(dt, r.vehicle, r.view.model);
+    if (room) this.roomRivals.place(alpha, lerp(1, lights, turned));
+    const { solids } = this.roomRivals;
+    this.rivals.updateViews(alpha, lerp(1, lights, turned), this.camera.position, room && solids);
+    // 빗길·눈길: 앞서 달리는 상대 차들도 물보라·눈을 일으킨다(가까운 차만, 같은 프레임 입자 갱신에 들어가게 fx.update 앞).
+    for (const cars of [this.rivals.list, solids]) for (const r of cars) if (r.view.model.root.visible) this.fx.spray(dt, r.vehicle, r.view.model);
     // 배기 사건(오버런 팡팡·변속·리미터): 소리와 배기구 불꽃이 같은 일정을 쓴다.
     const e0 = v.params.engine;
     const ef = this.exhaust.update(dt, { rpm: v.rpm, throttle: v.throttle, gear: v.gearbox.gear, redline: e0.redlineRpm, electric: e0.electric, limiter: v.limiter });
-    this.fx.update(dt, v, this.carView.model, hit, v.q.height, ef.pops);
+    const { x, z } = this.carView.model.root.position;
+    this.fx.update(dt, v, this.carView.model, this.frameHit.on({ x, z, yaw: v.yaw }), v.q.height, ef.pops);
 
     let rumble = 0;
     let skid = 0;
@@ -2627,7 +2660,7 @@ export class Game {
     const ghostOnMap = c ? this.updateGhost(c, alpha, dt) : false;
     if (room) {
       const { x, z } = this.carView.model.root.position;
-      this.roomRivals.update(room.drawTick, { x, z, yaw: v.yaw }, this.camera.position, dt);
+      this.roomRivals.update(alpha, { x, z, yaw: v.yaw }, this.camera.position, dt);
       this.turnLobby(real);
     }
     // 연출 카메라(시네마틱·결승 회전)에서는 추적 카메라용 속도 효과를 끈다.
@@ -2661,7 +2694,7 @@ export class Game {
       blur.strength = feel.motionBlur * calm;
       this.blurBodies.length = 0;
       this.blurBodies.push(root);
-      for (const r of this.rivals.list) this.blurBodies.push(r.view.model.root);
+      for (const { view: { model } } of this.rivals.list) if (model.root.visible) this.blurBodies.push(model.root);
       // 반투명한 차는 깊이를 써서(treatAsOpaque) 차와 같이 움직이게 해야 멈춘 세계로 번지지 않는다.
       const ghostRoot = c ? this.ghost?.root : undefined;
       if (ghostRoot?.visible) this.blurBodies.push(ghostRoot);
@@ -2702,20 +2735,21 @@ export class Game {
     if (!c && !room) {
       // 기록 도전은 드리프트 점수·부스트 충전을 SoloRun이 틱마다 했다(계기 사건도 틱 루프에서 넘겼다).
       banked = this.drift.update(dt, v.bodySlipAngle, Math.abs(v.speed), wallHit);
-      if (banked > 0) v.nitro = Math.min(1, v.nitro + driftNitro(banked));
+      if (banked > 0) this.reward(driftNitro(banked));
       // 드리프트 계기: 확정되면 +점수가 니트로 게이지로 날아가고, 벽에 부딪혀 잃으면 DRIFT FAILED.
       if (this.drift.lastEvent) this.hud.driftEvent(this.drift.lastEvent);
     }
     // 드리프트 소리: 각이 클수록 높아지는 타이어 비명, 확정되면 차임(소리는 첫 입력 뒤에 켜진다).
     if (this.audio && !this.driftVoice) this.driftVoice = new DriftVoice(this.audio);
     this.driftVoice?.update(v.bodySlipAngle, v.speed, !v.airborne);
-    if (banked > 0) this.driftVoice?.chime(banked);
+    const drifted = banked >= DRIFT_MIN;
+    if (drifted) this.driftVoice?.chime(banked);
     if (c) {
       // 혼자 달리기: 니어미스·추월·슬립스트림이 없고, 스킬 체인 보상 부스트는 차 상태를 바꾸므로 끈다(체인 HUD도 숨김).
       this.crash = 0;
     } else {
       // 확정된 드리프트도 스킬 체인에 잇는다.
-      if (banked > 0 && session.phase === 'racing') this.addSkill('drift', banked);
+      if (drifted && session.phase === 'racing') this.addSkill('drift', banked);
       // 친구 방은 화면이 아니라 레이스가 간 만큼: 창을 떠나 있던 동안의 여유도 흐른다.
       this.updateJuice(run ? (run.steps + unseen) * STEP : dt);
     }
@@ -2775,14 +2809,14 @@ export class Game {
       this.hud.setLapNote(c.opponent || !c.firstRun || this.targetHold || c.targetUnknown ? undefined : FIRST_RUN_NOTE);
     } else {
       st.drift = this.drift;
-      st.slipstream = session.phase === 'racing' ? this.pack.slip : 0;
+      st.slipstream = session.phase === 'racing' ? this.near.slip : 0;
       st.lap = Math.min(pp.lapsDone + 1, this.laps);
       st.lapTimeMs = session.phase === 'countdown' ? 0 : pp.lapTimeMs;
       st.deltaMs = undefined;
       st.bestLapMs = pp.bestLapMs;
       st.lastLapMs = pp.lastLapMs;
       st.position = room ? room.order.rankOf(room.me) : session.positionOf('player');
-      st.totalCars = room ? room.runners.length : this.pack.cars.length;
+      st.totalCars = room ? room.runners.length : this.racePack.cars.length;
     }
     // 미니맵: 플레이어·상대 + (기록 도전) 반투명한 차 고리(기록이 끝나 사라지면 뗀다).
     this.markers.length = this.markerBase;
@@ -2808,8 +2842,8 @@ export class Game {
     if (friends && this.quitting) friends.offline = false; // 떠나는 사람에게 「계속 달리세요」
     this.hud.update(st, this.markers, real, friends);
     if (room) this.drawRoomEnd();
-    // 앞지른 친구(통과하는 차라 부스트 · 스킬 보너스는 없다). hud.update 뒤에 부른다: 같은 프레임에 추월당했으면 그것이 먼저 뜬 알림을 끈다.
-    if (room && !back) for (const i of room.order.passed) this.hud.overtake(room.runners[i]!.nick, false);
+    // 통과하는 방에서 앞지른 친구(부스트 · 스킬 보너스는 없다. 부딪히는 방은 updateJuice가 AI처럼 다룬다). hud.update 뒤에 부른다: 같은 프레임에 추월당했으면 그것이 먼저 뜬 알림을 끈다.
+    if (room && !room.bump && !back) for (const i of room.order.passed) this.hud.overtake(room.runners[i]!.nick, false);
     this.debug.setExtra(`s ${v.q.s.toFixed(0)}m  lat ${v.q.lateral.toFixed(1)}  slip ${(v.bodySlipAngle * 57.3).toFixed(0)}°  ${this.time}/${this.weather}`);
     this.debug.update(dt, this.renderer);
     const info = this.renderer.info.render;
@@ -2821,9 +2855,8 @@ export class Game {
   }
 
   /** 방금 지난 랩 · 섹터를 읽는다(그 순간에만 서 있는 값이라 세션이 간 뒤마다). notify = 랩 알림을 띄운다. */
-  private readLap(notify: boolean): void {
+  private readLap(notify: boolean, pp = this.session.entrants[0]!.progress): void {
     const { session } = this;
-    const pp = session.entrants[0]!.progress;
     if (notify) {
       if (pp.lapDone && session.phase === 'racing') this.hud.notify(pp.lapsDone === this.laps - 1 ? 'FINAL LAP' : `LAP ${pp.lapsDone}  ${formatLapTime(pp.lastLapMs)}`, 'info');
       if (pp.newBest && pp.lapsDone > 1) this.hud.notify('NEW BEST LAP', 'record');
@@ -2866,13 +2899,13 @@ export class Game {
 
   /** 바람 터널: 슬립스트림을 주는 앞차(그려진 위치)에서 내 차로. 레이스 중이 아니면 사라진다. */
   private updateSlipFx(dt: number): void {
-    const r = this.session.phase === 'racing' && this.pack.lead >= 0 ? this.rivals.list[this.pack.lead] : undefined;
+    const r = this.session.phase === 'racing' && this.near.lead >= 0 ? this.rivalAt(this.near.lead) : undefined;
     let lead: SlipLead | null = null;
     if (r) {
-      const p = r.view.model.root.position;
-      lead = Object.assign(this.slipLeadPose, { x: p.x, y: p.y, z: p.z, yaw: r.vehicle.yaw, halfLength: r.vehicle.params.halfLength });
+      const { root: { position: { x, y, z } }, yaw, halfLength } = r;
+      lead = Object.assign(this.slipLeadPose, { x, y, z, yaw, halfLength });
     }
-    this.slipFx.update(dt, lead, this.carView.model.root.position, r ? this.pack.slip : 0);
+    this.slipFx.update(dt, lead, this.carView.model.root.position, r ? this.near.slip : 0);
   }
 
   /** 스킬 체인에 기술 하나를 잇고 HUD에 줄을 붙인다. */
@@ -2885,43 +2918,41 @@ export class Game {
 
   /** 니어미스·슬립스트림·추월을 체인에 잇고 니트로 보너스를 준다. 체인 확정·끊김도 여기서. */
   private updateJuice(dt: number): void {
-    const v = this.vehicle;
     const session = this.session;
     const racing = session.phase === 'racing';
     if (!this.racing) {
       // 결승 뒤에는 새 기술·체인 연출을 내지 않는다(결승 연출과 겹치지 않게).
       this.chain.reset();
       this.draft.reset();
-      this.pack.nearMisses.length = 0;
+      this.near.nearMisses.length = 0;
       return;
     }
-    for (const e of this.pack.nearMisses) {
+    for (const e of this.near.nearMisses) {
       const closeness = 1 - e.gap / NEAR_MISS.maxGap;
-      v.nitro = Math.min(1, v.nitro + nearMissNitro(e.gap));
+      this.reward(nearMissNitro(e.gap));
       this.addSkill('nearMiss', nearMissPoints(e.gap, e.relSpeed));
       this.hud.nearMiss(e.side, closeness);
       // 휙 소리 강조: 보통 차 휙보다 크고 깊게, 스친 쪽에서 + 낮은 웅
       this.rewardVoice?.nearMiss(closeness, e.relSpeed, e.side);
       this.juiceCount('nearMiss');
     }
-    this.pack.nearMisses.length = 0;
-    const drafted = this.draft.update(dt, racing ? this.pack.slip : 0);
+    this.near.nearMisses.length = 0;
+    const drafted = this.draft.update(dt, racing ? this.near.slip : 0);
     if (drafted > 0) this.addSkill('slipstream', drafted);
     if (racing) {
       const es = session.entrants;
       this.rivalDist.length = 0;
       for (let i = 1; i < es.length; i++) this.rivalDist.push(es[i]!.progress.distance);
-      this.overtakes.update(dt, es[0]!.progress.distance, this.rivalDist, this.pack.lead, this.pack.slip, this.overtakeEvents);
+      this.overtakes.update(dt, es[0]!.progress.distance, this.rivalDist, this.near.lead, this.near.slip, this.overtakeEvents);
       for (const e of this.overtakeEvents) {
-        if (e.kind !== 'gained') continue;
+        if (e.kind !== 'gained' || this.roomRun?.contends(e.index) === false) continue;
         // 슬립스트림에서 빠져나와 앞지른 순간: 탄 시간 점수를 먼저 확정해 SLIPSTREAM → SLIPSTREAM PASS 순으로 잇는다.
         const draft = e.slipstream ? this.draft.end() : 0;
         if (draft > 0) this.addSkill('slipstream', draft);
-        v.nitro = Math.min(1, v.nitro + overtakeNitro(e.slipstream));
+        this.reward(overtakeNitro(e.slipstream));
         this.addSkill(e.slipstream ? 'slipstreamPass' : 'overtake', overtakePoints(e.slipstream));
         // 앞지른 상대는 드라이버 이름으로(같은 차종이 여러 대라 차 이름으로는 누구를 제쳤는지 알 수 없다. 순위표의 약칭 = 성의 앞 세 글자).
-        const passed = this.rivals.list[e.index];
-        this.hud.overtake(passed ? shortName(passed.driver) : '', e.slipstream);
+        this.hud.overtake(this.rivalAt(e.index)?.name ?? '', e.slipstream);
         this.juiceCount(e.slipstream ? 'slipstreamPass' : 'overtake');
       }
       this.overtakeEvents.length = 0;
@@ -2934,7 +2965,7 @@ export class Game {
     if (ce) {
       this.hud.chainEvent(ce);
       if (ce.kind === 'banked') {
-        v.nitro = Math.min(1, v.nitro + chainNitro(ce.multiplier));
+        this.reward(chainNitro(ce.multiplier));
         this.rewardVoice?.bank(ce.multiplier);
       } else this.rewardVoice?.broken();
       this.juiceCount(ce.kind);
@@ -2984,10 +3015,13 @@ export class Game {
     l.fz = fz / n;
     this.rivalXs.length = 0;
     this.rivalZs.length = 0;
-    for (const r of this.rivals.list) {
-      this.rivalXs.push(r.view.model.root.position.x);
-      this.rivalZs.push(r.view.model.root.position.z);
-    }
+    const pass = (x: number, z: number): void => {
+      this.rivalXs.push(x);
+      this.rivalZs.push(z);
+    };
+    for (const { view: { model: { root: { position: { x, z } } } } } of this.rivals.list) pass(x, z);
+    // 소식이 끊겨 사라진 친구는 멀리 있는 것으로 친다(빼면 자리가 밀려 모두의 기억이 비워진다)
+    for (const { solid, root } of this.roomRivals.cars) if (solid) pass(root?.position.x ?? Infinity, root?.position.z ?? Infinity);
     this.passBy.update(dt, l, { xs: this.rivalXs, zs: this.rivalZs }, this.playWhoosh);
   }
 

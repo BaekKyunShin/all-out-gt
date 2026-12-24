@@ -9,8 +9,6 @@ import type { Turn, Who } from './turn';
 
 /** 출발을 누르고 GO까지. 그동안 카메라가 내 차 뒤로 돌아 들어가고 신호등이 켜진다. */
 const GO_MS = 7000;
-/** 자세를 초당 몇 묶음 보내나. 받는 요청이 사람 수만큼 늘어 5명부터는 반으로 줄인다(설계 4-4). */
-const poseHz = (runners: number): number => (runners <= 4 ? 10 : 5);
 /** 1등이 들어온 뒤 나머지에게 주는 시간(1등 기록부터). */
 const GRACE_MS = 30_000;
 /** 1등의 보고가 늦게 닿아도(끊겼다 이은 1등) 달리던 사람들이 바로 끝나지 않게, 닿은 때부터 이만큼은 준다. */
@@ -40,7 +38,7 @@ export function onStart(t: Turn, who: Who, ev: Start): void {
   });
   // 방장 차는 제한에 걸리지 않는 등급이다(걸렸으면 위에서 거절했다)
   const race: Race = {
-    goAt: t.now + GO_MS, seed: ev.seed, poseHz: poseHz(runners.length), runners,
+    goAt: t.now + GO_MS, seed: ev.seed, runners,
     ai: core.ai, aiClass: who.seat.carClass, deadlineMs: null,
   };
   t.core = { ...core, phase: 'race', raceNo: core.raceNo + 1, race, results: null, resultsUntil: null };

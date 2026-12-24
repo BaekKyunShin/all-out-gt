@@ -101,4 +101,28 @@ describe('resolveCarPair', () => {
     expect(a.speed).toBeLessThan(20);
     expect(resolveCarPair(a, b, createContact())).toBe(0);
   });
+
+  it('실제 차체 모양으로 부딪힌다: 모서리끼리 네모만 겹치면 닿지 않고, 닿으면 접점이 두 차체의 표면이다', () => {
+    const make = (id: string, x: number, z: number): Vehicle => {
+      const v = new Vehicle(deriveParams(CARS.find((c) => c.id === id)!));
+      v.x = x;
+      v.z = z;
+      v.yaw = 0;
+      return v;
+    };
+    // 람보르기니의 왼쪽 앞 모서리와 벤츠의 오른쪽 뒤 모서리. 앞뒤로 네모끼리 닿는 거리는 4.74m
+    const me = make('lamborghini-aventador-svj', 0, 0), box = me.params.halfLength + 4.546 / 2;
+    expect(resolveCarPair(me, make('mercedes-amg-gt-black-series', 1.75, box - 0.05), createContact())).toBe(0);
+    me.vz = 40;
+    const other = make('mercedes-amg-gt-black-series', 1.4, 4.4), hit = createContact();
+    other.vz = 30;
+    expect(resolveCarPair(me, other, hit)).toBeGreaterThan(0);
+    expect(hit.nx).toBeGreaterThan(0.2); // 둥근 모서리끼리라 비스듬히 민다
+    for (const v of [me, other]) {
+      const { ahead, left, nAhead, nLeft, off, size } = v.params.outline;
+      let deep = -Infinity;
+      for (let i = 0; i < size; i++) deep = Math.max(deep, (hit.z - v.z) * nAhead[i]! + (hit.x - v.x) * nLeft[i]! - off[i]!);
+      expect(Math.abs(deep), `${ahead[0]} ${left[0]}`).toBeLessThan(0.12);
+    }
+  });
 });

@@ -2,6 +2,7 @@ import { Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'thre
 import { roomAi } from '../src/app/room/roomAi';
 import { RoomRivals } from '../src/app/room/roomRivals';
 import type { RivalEntry } from '../src/app/lineup';
+import { stockPaint } from '../src/data/stockPaints';
 import { CARS } from '../src/data/cars';
 import type { Conditions } from '../src/data/conditions';
 import { finishPose, newPose } from '../src/render/camera/cinematic';
@@ -135,10 +136,12 @@ export class RaceStage {
   mine: ScreenBox = { l: 0, t: 0, r: 0, b: 0 };
   private readonly me: number;
   private readonly rivals: RoomRivals;
-  /** 사람마다 이 프레임의 자세와 옅기(끊겨 사라지는 중). 받은 자세(LivePoseBuffer) 자리에 넣는다. */
+  /** 사람마다 이 프레임의 자세와 옅기(끊겨 사라지는 중). 판의 차(RivalLook) 자리에 넣는다. */
   private readonly poses: GhostPose[];
   private readonly fades: number[];
   private readonly bots: RivalEntry[];
+  /** 단단한 차로 세우는 친구(사람 차례): 게임의 AI 차 자리를 빌려 AI들 뒤에 선다. */
+  private readonly solid: readonly number[];
   /** 사진 찍기 요청: 다음 그리기 바로 뒤에 그 프레임을 넘긴다. */
   private shot: ((png: string) => void) | undefined;
   /** grid로 달리는 동안의 모든 차(사람 → AI 차례). 출발 영상의 타워 · 미니맵이 읽는다. */
@@ -148,10 +151,15 @@ export class RaceStage {
   private readonly p = new Vector3();
   private readonly look = new Vector3();
 
-  constructor(racers: readonly Racer[], me: number, ai: number, code: string) {
+  constructor(racers: readonly Racer[], me: number, ai: number, code: string, solid: readonly number[] = []) {
     this.racers = racers;
     this.me = me;
-    this.bots = Array.from({ length: ai }, (_, i) => roomAi(code, i, null));
+    this.solid = solid;
+    const extra = roomAi(code, 0, null);
+    this.bots = [
+      ...Array.from({ length: ai }, (_, i) => roomAi(code, i, null)),
+      ...solid.map((i) => ({ ...extra, spec: spec(racers[i]!.carId), paint: racers[i]!.paint ?? stockPaint(racers[i]!.carId) })),
+    ];
     this.rivals = new RoomRivals(this.g.scene);
     this.poses = racers.map(() => createGhostPose());
     this.fades = racers.map(() => 1);
@@ -165,11 +173,11 @@ export class RaceStage {
       id: i,
       carId,
       paint: paint ?? null,
-      log: { poseAt: (_tick: number, out: GhostPose) => Object.assign(out, this.poses[i]), fadeAt: () => this.fades[i]! },
+      look: { poseAt: (_alpha: number, out: GhostPose) => Object.assign(out, this.poses[i]), fade: () => this.fades[i]!, passing: () => true, moved: () => false, vehicle: g.vehicle, prev: g.vehicle },
     }));
     this.rivals.apply(g.conditions);
     await this.rivals.prepare(runners.filter((_, i) => i !== this.me));
-    this.rivals.start(runners, this.me, g.track);
+    this.rivals.start(runners, this.me);
     const render = g.pipeline.render.bind(g.pipeline);
     g.pipeline.render = (dt) => {
       this.beforeRender(dt);
@@ -184,9 +192,10 @@ export class RaceStage {
    * 사진: s에서 speed로 달리는 순간. 친구 · AI는 저마다 혼자 달린 자취에서 내 차보다 spots만큼 앞뒤 자리의 자세를 쓴다
    * (구도는 정하고, 코너의 기울기 · 조향 · 자리는 실제 주행 것).
    */
-  async follow(s: number, speed: number, spots: readonly (Spot | null)[], botSpots: readonly Spot[] = [], lateral = 0): Promise<void> {
+  async follow(s: number, speed: number, spots: readonly (Spot | null)[], botSpots: readonly (Spot | null)[] = [], lateral = 0): Promise<void> {
     const { g } = this;
-    const from = s - 260;
+    const from = s - 260, own = this.bots.length - this.solid.length;
+    botSpots = [...botSpots.slice(0, own), ...Array<Spot | null>(Math.max(0, own - botSpots.length)).fill(null), ...this.solid.map((i) => spots[i] ?? null)];
     const trails = new Map<number, Trail>();
     const run = (car: CarSpec, k: number): Trail => drive(g, car, from - 80, 620, speed * 0.94, 0.94 + (k % 3) * 0.02, k);
     this.racers.forEach((r, i) => i !== this.me && trails.set(i, run(spec(r.carId), i)));
@@ -206,7 +215,7 @@ export class RaceStage {
       for (const [i, t] of trails) {
         const at0 = spots[i];
         const out = this.poses[i]!;
-        this.fades[i] = at0 ? (at0[2] ?? 1) : 0;
+        this.fades[i] = at0 && !this.solid.includes(i) ? (at0[2] ?? 1) : 0;
         if (!at0) continue;
         at(t, d + at0[0], out);
         shift(out, at0[1]);
@@ -307,8 +316,8 @@ export class RaceStage {
     this.rivals.blurInto(g.blurBodies);
     this.tags = [];
     const look = g.camera.getWorldDirection(this.look);
-    for (const { runner, pose, body, spec: { dims }, distance } of this.rivals.cars) {
-      if (!body.root?.visible) continue;
+    for (const { runner, pose, root, spec: { dims }, distance } of this.rivals.cars) {
+      if (!root && !this.solid.includes(runner)) continue;
       const h = dims.height + tagRise(distance);
       const p = this.p.set(pose.x + pose.nx * h, pose.y + pose.ny * h, pose.z + pose.nz * h);
       p.project(g.camera);

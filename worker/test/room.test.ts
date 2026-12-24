@@ -1,15 +1,15 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { roundEntry } from '../../src/online/room/aiEntry';
 import { writeHello } from '../../src/online/room/hello';
-import { encodePoses } from '../../src/online/room/poseCodec';
 import { CLOSE, PING, PONG, ROOM_PROTOCOL } from '../../src/online/room/protocol';
 import { BUDGET } from '../../src/online/room/roomHost';
 import { CONFIG, MIN, SEC } from '../../src/online/room/roomTestKit';
+import { LINE, type Book, type News } from '../../src/online/room/sheet';
+import { encodeBatch } from '../../src/online/room/sheetCodec';
 import { newResumeToken } from '../../src/online/room/ticket';
-import { Budget } from '../src/budget';
-import { ask, Guest, HELLO, hello, knock, newCode, pass, Player, posesAt, roomAt, SECRET, setClock, startClock, startRace, ticket, until } from './kit';
+import { Budget, ROOM_LIMIT } from '../src/budget';
+import { ask, Guest, HELLO, hello, keysAt, knock, newCode, pass, Player, roomAt, SECRET, setClock, startClock, startRace, ticket, until } from './kit';
 
 /**
  * 배포용 방 서버: 앞단과 방 객체를 배포와 같은 런타임에서, 게임의 클라이언트를 그대로 붙여 본다. 방의 규칙은 step · race 시험의 일이고
@@ -35,6 +35,11 @@ async function ring(): Promise<void> {
   expect(await runDurableObjectAlarm(roomAt(code))).toBe(true);
 }
 const sleep = () => evictDurableObject(roomAt(code));
+/** 달리는 판의 방이 메모리를 잃고 다시 선다. 그동안은 스스로 쉬지 않으니(타이머) 먼저 치운다. */
+async function restart(): Promise<void> {
+  await runInDurableObject(roomAt(code), (room) => (room as unknown as { rest(): void }).rest());
+  await sleep();
+}
 const peek = async () => (await ask('/peek', { ticket: await ticket(1, code, 'peek') })).status;
 /** 저장이 모두 던지게 한다(하루 줄 한도를 다 쓴 것처럼). 부르면 되돌린다. */
 const breakStorage = () => inRoom((state) => {
@@ -44,32 +49,42 @@ const breakStorage = () => inRoom((state) => {
 });
 
 describe('들어오기와 중계', () => {
-  it('두 사람이 들어와 서로를 보고, 말과 자세가 오간다', async () => {
+  it('두 사람이 들어와 서로를 보고, 말과 조작이 오간다', async () => {
     const [host, guest] = (await startRace(code)) as [Player, Player];
     expect([host.room.code, host.room.hostId, host.room.config]).toEqual([code, 1, CONFIG]);
     expect(guest.room.seats.map((s) => s.nick)).toEqual(['p1', 'p2']);
     guest.client.send({ t: 'chat', text: '안녕' });
     await until(() => host.news.some((n) => n.t === 'chat' && n.text === '안녕'));
-    expect(host.client.sendPoses(posesAt(120))).toBe(true);
-    await until(() => guest.poses.length > 0);
-    expect([guest.room.race!.runners[guest.poses[0]!.runner]!.id, guest.poses[0]!.samples[0]!.tick]).toEqual([1, 120]);
-    expect(host.poses).toEqual([]);
+    await pass(100);
+    expect(host.client.sendKeys(keysAt(0, 12))).toBe(true);
+    await until(() => [host, guest].every((p) => p.sheets.length > 0)); // 보낸 사람도 돌려받는다
+    for (const p of [host, guest]) {
+      const news = p.sheets[0] as News;
+      expect([p.room.race!.runners[news.runner]!.id, news.from, news.cov, news.late, news.lines]).toEqual([1, 0, 12, false, [{ tick: 0, kind: LINE.keys, value: 1 }]]);
+    }
   });
 
-  it('AI에게 끼어든 줄은 적은 사람까지 모두의 장부에 오르고, 다시 이은 사람은 처음부터 받는다', async () => {
-    const [host, guest] = (await startRace(code, 2, 2)) as [Player, Player];
-    const hit = roundEntry({ tick: 12, ai: 1, x: 0.1, z: -0.2, yaw: 0.01, vx: 4, vz: -1, yawRate: 0.3 });
-    await pass(200);
-    host.client.sendPoses(encodePoses([], [hit]));
-    const runner = host.room.race!.runners.findIndex((r) => r.id === 1), line = { ...hit, runner };
-    await until(() => [host, guest].every((p) => p.client.aiLog.lines.length > 0));
-    expect([host.client.aiLog.lines, guest.client.aiLog.lines]).toEqual([[line], [line]]);
-    const { turn } = guest.client.aiLog;
+  it('다시 이은 사람은 장부를 처음부터 받고, 방이 다시 시작하면 달리던 사람의 장부로 되찾는다', async () => {
+    const [host, guest] = (await startRace(code)) as [Player, Player];
+    const bookOf = (p: Player): Book | undefined => p.sheets.findLast((s) => 'sheets' in s) as Book | undefined;
+    await pass(100);
+    host.client.sendKeys(keysAt(0, 12));
+    await until(() => guest.sheets.length > 0);
     guest.vanish();
     await host.see((r) => r.seats[1]!.lost);
     await pass(2 * SEC);
-    await until(() => guest.client.aiLog.turn > turn);
-    expect(guest.client.aiLog.lines).toEqual([line]);
+    await until(() => bookOf(guest) !== undefined);
+    const book = structuredClone(bookOf(guest)!), runner = host.room.race!.runners.findIndex((r) => r.id === 1);
+    expect(book).toMatchObject({ seq: 1, gathering: false });
+    expect(book.sheets[runner]).toEqual({ cov: 12, assists: 0, lines: [{ tick: 0, kind: LINE.keys, value: 1 }], spans: [] });
+
+    await restart();
+    host.client.sendKeys(keysAt(12, 240)); // 방을 깨운다
+    await until(() => bookOf(host) !== undefined);
+    expect(bookOf(host)).toMatchObject({ seq: 0, gathering: true });
+    guest.client.sendBook(book);
+    await until(() => [host, guest].every((p) => bookOf(p)!.seq === 1));
+    for (const p of [host, guest]) expect(bookOf(p)!.sheets).toEqual(book.sheets);
   });
 
   it('끊긴 사람은 재입장 토큰으로 제자리에 돌아온다', async () => {
@@ -112,21 +127,23 @@ describe('휴면', () => {
   it('자고 일어나도 같은 자리와 단계다', async () => {
     const [host, guest] = (await startRace(code)) as [Player, Player];
     const before = host.room.race;
-    await sleep();
-    expect(host.client.sendPoses(posesAt(60))).toBe(true);
-    await until(() => guest.poses.length > 0);
+    await pass(SEC);
+    await restart();
+    expect(host.client.sendKeys(keysAt(0, 12))).toBe(true); // 다시 시작한 방은 장부를 잃었다: 되찾기를 먼저 청한다
+    await until(() => guest.sheets.length > 0);
+    expect(guest.sheets[0]).toMatchObject({ seq: 0, gathering: true });
     guest.client.send({ t: 'chat', text: '아직 달린다' });
     await until(() => host.news.some((n) => n.t === 'chat'));
     expect(host.room).toMatchObject({ phase: 'race', raceNo: 1, race: before });
     expect([host.link, guest.link]).toEqual(['on', 'on']);
   });
 
-  it('AI가 달리는 판 동안은 쉬지 못하게 타이머를 두고, 판이 끝나면 치운다(AI의 장부는 메모리에만 있다)', async () => {
+  it('달리는 판 동안은 쉬지 못하게 타이머를 두고, 판이 끝나면 치운다(조작 장부는 메모리에만 있다)', async () => {
     const on = vi.spyOn(globalThis, 'setInterval'), off = vi.spyOn(globalThis, 'clearInterval');
-    await startRace(code);
+    await Player.sit(1, code, 'create');
     expect(on).not.toHaveBeenCalled();
     code = newCode();
-    const [host, guest] = (await startRace(code, 2, 2)) as [Player, Player];
+    const [host, guest] = (await startRace(code)) as [Player, Player];
     expect(on).toHaveBeenCalledOnce();
     const [[tick], { value: timer }] = [on.mock.calls[0]!, on.mock.results[0]!];
     await runInDurableObject(roomAt(code), (room) => {
@@ -188,7 +205,7 @@ describe('알람', () => {
     await pass(80 * SEC);
     host.client.send({ t: 'finish', ms: 80_000, bestLapMs: 39_000 });
     await until(() => guest.room.race!.deadlineMs !== null);
-    await sleep(); // 알람이 방을 깨운다
+    await restart(); // 알람이 방을 깨운다
     await ring();
     await guest.see((r) => r.phase === 'results');
     expect(guest.room.results!.map((r) => [r.id, r.rank, r.ms])).toEqual([[1, 1, 80_000], [2, 2, null]]);
@@ -413,7 +430,7 @@ describe('예산', () => {
 
   it('방 하나가 하루치를 다 쓰면 그 방만 새 레이스와 입장을 막고, 자정이 지나면 풀린다', async () => {
     const host = await Player.sit(1, code, 'create');
-    await runInDurableObject(roomAt(code), (room) => room.tally.spend(15_000, 0));
+    await runInDurableObject(roomAt(code), (room) => room.tally.spend(ROOM_LIMIT, 0));
     host.client.send({ t: 'ai', add: true });
     await host.see((r) => r.ai.length === 1);
     await sleep(); // 센 것은 방과 함께 저장돼 휴면을 넘긴다
@@ -454,7 +471,7 @@ describe('예산에 알리는 때', () => {
     await until(() => report.mock.calls.length === 2); // 첫 입장과 출발
     expect(report.mock.calls.reduce((n, [used]) => n + used.rows, 0)).toBe(2 * saves());
     puts.mockClear();
-    await sleep();
+    await restart();
     await pass(80 * SEC);
     for (const p of all) p.client.send({ t: 'finish', ms: 80_000, bestLapMs: 39_000 });
     await until(() => all.every((p) => p.phase === 'results') && report.mock.calls.length === 3);
@@ -477,11 +494,11 @@ describe('예산에 알리는 때', () => {
     expect(await runInDurableObject(roomAt(code), (room) => room.tally.due)).toBe(false);
   });
 
-  it('저장하지 않는 것(자세)만 쌓여도, 거절된 연결만 되풀이돼도 알린다', async () => {
+  it('저장하지 않는 것(조작)만 쌓여도, 거절된 연결만 되풀이돼도 알린다', async () => {
     const guest = await Guest.enter(1, code, 'create');
     const report = reports();
     await spend(500);
-    guest.ws.send(posesAt(0));
+    guest.ws.send(encodeBatch(keysAt(0, 12)));
     await until(() => report.mock.calls.length === 1);
     const knockWrong = async () => (await Guest.dial({ code, resume: (await newResumeToken(code, SECRET)).token })).gone();
     expect(await knockWrong()).toBe(CLOSE.auth);

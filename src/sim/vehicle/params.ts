@@ -1,3 +1,5 @@
+import { CAR_OUTLINES } from '../../data/carOutlines';
+import { boxOutline, outlineFrom } from '../collision/outline';
 import { gearRedlineSpeeds, torqueShape } from './powertrain';
 import type { CarSpec, VehicleParams } from './types';
 
@@ -23,6 +25,7 @@ export function deriveParams(spec: CarSpec): VehicleParams {
   const inertiaScale = spec.layout === 'MR' ? 0.92 : spec.layout === 'RR' ? 1.05 : 1;
   const topSpeed = spec.targets.topSpeedKmh / 3.6;
   const e = spec.engine;
+  const half = CAR_OUTLINES[spec.id];
   const peakPower = e.powerHp * HP;
   const omegaP = (e.peakPowerRpm * Math.PI) / 30;
   const peakTorque = peakPower / omegaP / torqueShape(e.peakPowerRpm, e);
@@ -41,6 +44,7 @@ export function deriveParams(spec: CarSpec): VehicleParams {
     wheelRadius: d.wheelRadius,
     halfLength: d.length / 2,
     halfWidth: d.width / 2,
+    outline: half ? outlineFrom(half) : boxOutline(d.length / 2, d.width / 2),
     muLat: spec.targets.lateralG,
     latEfficiency: 1,
     driftGrip: 1,
