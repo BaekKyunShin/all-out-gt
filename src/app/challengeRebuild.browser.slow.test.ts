@@ -170,7 +170,7 @@ function seedFull(): void {
     cars[best.carId] = { lapMs, sim: fixture.sim, assists: 0, inputs: best.inputs, upload: 'done' };
     slots[`${trackId}:${surface}`] = { best, cars };
   }
-  localStorage.setItem(KEY, JSON.stringify({ version: 2, slots }));
+  localStorage.setItem(KEY, JSON.stringify({ version: 3, slots }));
   const store = new GhostStore(localStorage, KEY, new DeferredWriter(() => false));
   for (const [trackId, surface] of courses) {
     const slot = store.slot(trackId, surface)!;
