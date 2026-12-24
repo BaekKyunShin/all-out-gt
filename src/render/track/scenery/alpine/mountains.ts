@@ -173,13 +173,22 @@ export class Mountains {
     }
   }
 
+  /** 이 빛으로 갈아 끼워야 하는가(산을 받지 못했으면 아니다). */
+  wants(kind: FarLight): boolean {
+    return this.color !== undefined && kind !== this.wanted;
+  }
+
   /** 시간대·날씨가 바뀌었다: 그 빛을 받아 끼운다. 끼웠으면 참(반사맵을 다시 굽는다). */
   async relight(kind: FarLight): Promise<boolean> {
-    if (kind === this.wanted) return false;
+    if (!this.wants(kind)) return false;
     this.wanted = kind;
     const pool = new AtlasPool(4);
     try {
       return await this.swapLight(pool, kind);
+    } catch (e) {
+      // 다시 물을 수 있게 되돌린다.
+      if (this.wanted === kind) this.wanted = this.shown;
+      throw e;
     } finally {
       pool.close();
     }
@@ -202,7 +211,10 @@ export class Mountains {
 
   private skyShare(): Promise<Uint8Array> {
     const { side, layers } = ALPS_META.far;
-    return (this.sky ??= pixels(alpsUrl('far_sky.webp')).then((p) => channel(p.data, 0, (side / 2) ** 2 * layers)));
+    return (this.sky ??= pixels(alpsUrl('far_sky.webp')).then((p) => channel(p.data, 0, (side / 2) ** 2 * layers), (e: unknown) => {
+      this.sky = undefined;
+      throw e;
+    }));
   }
 
   private async fetchArray(pool: AtlasPool, kind: 'color' | FarLight): Promise<CompressedArrayTexture | DataArrayTexture> {

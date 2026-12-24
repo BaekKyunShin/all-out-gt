@@ -19,8 +19,12 @@ export interface TrackScene {
   lamps: readonly LampSpot[];
   /** 차 가까이에서 점광원으로 켤 등 머리(도시는 가로등, 알프스는 투광등). */
   lampHeads: readonly LampHead[];
-  /** 늦게 받는 배경(알프스의 땅·산)이 다 붙었다. 없는 트랙은 바로. */
-  ready: Promise<void>;
+  /** 늦게 받는 배경(알프스의 땅·산)이 다 붙었다. 없는 트랙은 바로. 조건이 바뀌어 다시 받으면 새 약속이 된다. */
+  readonly ready: Promise<void>;
+  /** 늦게 받는 배경까지 다 섰다(없는 트랙은 처음부터). */
+  readonly loaded: boolean;
+  /** 늦게 받은 배경을 붙이기 전에 셰이더를 짓는다. Game이 채운다. */
+  warm?: (root: Object3D) => Promise<void>;
   /** 배경이 늦게 바뀌었다(붙었거나 빛을 갈아 끼웠다) → 반사맵을 다시 굽는다. Game이 채운다. */
   onChange?: () => void;
   applyConditions(c: Conditions): void;
@@ -106,7 +110,12 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
     bakeProps: city?.bakeProps ?? alps?.bakeProps,
     lamps,
     lampHeads: alps?.floods.spots ?? lamps,
-    ready: alps?.ready ?? Promise.resolve(),
+    get ready() {
+      return alps?.ready ?? Promise.resolve();
+    },
+    get loaded() {
+      return alps?.loaded ?? true;
+    },
     applyConditions(c) {
       city?.applyConditions(c);
       alps?.applyConditions(c);
@@ -119,6 +128,9 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
       for (const m of materials) m.dispose();
     },
   };
-  if (alps) alps.onChange = () => scene.onChange?.();
+  if (alps) {
+    alps.onChange = () => scene.onChange?.();
+    alps.warm = async (root) => scene.warm?.(root);
+  }
   return scene;
 }

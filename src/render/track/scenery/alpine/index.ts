@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, type BufferGeometry, type Mesh, type WebGLRenderer } from 'three';
+import { Group, InstancedMesh, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Conditions } from '../../../../data/conditions';
 import type { TrackDef } from '../../../../data/tracks/types';
@@ -14,10 +14,11 @@ import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
 import { hillShade } from './hillShade';
 import { loadHouses, type Houses } from './houses';
-import { ALPS_META, alpsUrl, type MeshLevel } from './meta';
+import { ALPS_META, alpsUrl, type AlpsMesh, type MeshLevel } from './meta';
 import { farGeometries, Mountains, placeAt, placed, type FarLight } from './mountains';
 import { Rocks } from './rocks';
 import { alpineSite } from './site';
+import { spareMeshes } from './spareLand';
 import { createVeil, veiled, veilOf } from './veil';
 
 export interface AlpineScenery {
@@ -26,10 +27,14 @@ export interface AlpineScenery {
   floods: Floodlights;
   /** 반사맵에 넣는 성긴 땅·산. */
   bakeProps: Group;
-  /** 땅과 산이 다 와서 붙었다(못 받아도 끝난다). */
-  ready: Promise<void>;
+  /** 땅과 산이 다 와서 붙었고 산의 빛도 지금 시간대의 것이다(못 받아도 끝난다). 조건이 바뀌어 빛을 다시 받으면 새 약속이 된다. */
+  readonly ready: Promise<void>;
+  /** ready가 끝났다. */
+  readonly loaded: boolean;
   /** 늦게 바뀐 것(땅·산 도착, 시간대 빛 교체)을 알린다: 반사맵을 다시 굽는다. */
   onChange?: () => void;
+  /** 붙이기 전에 셰이더를 짓는다(붙는 프레임이 멈추지 않게). Game이 채운다. */
+  warm?: (root: Object3D) => Promise<void>;
   applyConditions(c: Conditions): void;
   dispose(): void;
 }
@@ -38,6 +43,9 @@ interface Fetched {
   bytes: Uint8Array;
   index: Uint32Array;
 }
+
+/** 받지 못한 것을 다시 묻기까지(ms). */
+const RETRY_MS = 800;
 
 /** 이 조건에서 먼 산이 쓸 빛: 눈 오는 날은 눈 덮임이 해를 대신한다. */
 export function farLightOf(c: Pick<Conditions, 'time' | 'weather'>): FarLight {
@@ -88,23 +96,47 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     group.add(m);
   }
   const geometries: BufferGeometry[] = venue.meshes.map((m) => m.geometry);
+  // 구운 땅이 올 때까지(못 받으면 끝까지) 길 옆에 까는 땅: 도로가 허공에 뜨지 않는다.
+  const spare = spareMeshes(track);
+  group.add(...spare.meshes);
   let houses: Houses | undefined;
   /** 그림까지 받은 풀밭. */
   let turf: Grass | undefined;
+  let woods = false;
   let shade: ReturnType<typeof hillShade> | undefined;
   let dead = false;
   let conditions: Conditions | undefined;
   let attached = false;
+  let job: Promise<void> = Promise.resolve();
+  let loaded = false;
 
-  // 길옆의 것은 하나를 못 받아도 땅과 산은 세운다.
-  const optional = async (what: string, job: Promise<void> | undefined): Promise<void> => {
-    try {
-      await job;
-    } catch (e) {
-      if (!dead) console.warn(`[알프스] ${what}: 받지 못했다`, e);
+  /** 다 될 때까지 아직 다 선 것이 아니다. */
+  const hold = (work: Promise<unknown>): void => {
+    const mine = Promise.all([job, work]).then(() => {
+      if (job === mine) loaded = true;
+    });
+    job = mine;
+    loaded = false;
+  };
+
+  /** 받는다. 끊기면 한 번 더 묻고, 그래도 안 되면 없이 간다(하나를 못 받아도 나머지는 세운다). */
+  const grab = async <T>(what: string, get: () => Promise<T>): Promise<T | undefined> => {
+    for (let again = true; ; again = false) {
+      try {
+        return await get();
+      } catch (e) {
+        if (dead) return undefined;
+        if (!again) {
+          console.warn(`[알프스] ${what}: 받지 못했다`, e);
+          return undefined;
+        }
+        await new Promise((next) => setTimeout(next, RETRY_MS));
+      }
     }
   };
 
+  /** 다 받아 붙이기를 기다리는 것. */
+  const waiting = new Group();
   const show = (mesh: Mesh, shadow: boolean, name: string): Mesh => {
     mesh.name = name;
     mesh.receiveShadow = shadow;
@@ -112,53 +144,67 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     // 차·도로·가드레일 뒤에 그린다: 가려질 땅과 산의 픽셀은 깊이 시험이 건너뛴다.
     mesh.renderOrder = name === 'far' ? 2 : 1;
     mesh.userData['probeWorthy'] = false;
-    group.add(mesh);
+    waiting.add(mesh);
     return mesh;
   };
 
-  // 노면 옆 풀도 같은 땅 재질로: 갓길과 풀밭 사이에 색 경계가 생기지 않는다.
-  const attach = (far: Fetched, farLow: Fetched, near: Fetched, nearLow: Fetched): void => {
-    const F = ALPS_META.far.meshes;
-    const G = ALPS_META.ground.meshes;
-    const farGeo = farGeometries(far.bytes, far.index, F[level]);
-    const farLowGeo = farGeometries(farLow.bytes, farLow.index, F.probe);
-    const nearGeo = groundGeometries(near.bytes, near.index, G[level]);
-    const nearLowGeo = groundGeometries(nearLow.bytes, nearLow.index, G.probe);
-    const verge = buildRunoffGeometry(track);
-    geometries.push(...farGeo, ...farLowGeo, ...nearGeo, ...nearLowGeo, verge);
-    for (const g of farGeo) show(placed(g, mountains.material, F[level]), false, 'far');
-    const field = nearGeo.filter((g) => g.drawRange.count > 0).map((g) => show(placed(g, ground.material, G[level]), true, 'near'));
-    const shoulder = show(placed(verge, ground.material, { ...G[level], origin: [0, 0, 0], scale: [1, 1, 1] }), true, 'verge');
-    for (const [list, mat, meta] of [[farLowGeo, mountains.material, F.probe], [nearLowGeo, ground.material, G.probe]] as const) {
-      for (const g of list) {
-        bakeProps.add(placed(g, mat, meta));
-        // 달리는 차에 비치는 풍경: 프로브 카메라만 보는 층.
-        const m = placed(g, mat, meta);
-        m.name = 'low';
-        m.layers.set(PROBE_LAYER);
-        m.userData['probeWorthy'] = true;
-        group.add(m);
-      }
+  /** 달리는 차에 비치는 풍경(프로브 카메라만 보는 층)과 반사맵에 넣을 것. */
+  const reflect = (list: readonly BufferGeometry[], mat: MeshStandardMaterial, meta: AlpsMesh): void => {
+    for (const g of list) {
+      bakeProps.add(placed(g, mat, meta));
+      const m = placed(g, mat, meta);
+      m.name = 'low';
+      m.layers.set(PROBE_LAYER);
+      m.userData['probeWorthy'] = true;
+      waiting.add(m);
     }
-    // 산 그늘은 저녁에만 길에 닿는다(낮·밤 0%). 흐린 날은 해가 없다.
-    shade = hillShade(nearLowGeo[0]!, floods.uniforms);
-    placeAt(shade.mesh, G.probe);
-    group.add(shade.mesh);
-    group.add(forest.group);
-    if (rocks.mesh) group.add(rocks.mesh);
-    if (houses) group.add(houses.group);
+  };
+
+  const raise = (full: Fetched | undefined, low: Fetched | undefined): void => {
+    const M = ALPS_META.far.meshes;
+    const lowGeo = low && farGeometries(low.bytes, low.index, M.probe);
+    const geo = full ? farGeometries(full.bytes, full.index, M[level]) : lowGeo;
+    for (const g of geo ?? []) show(placed(g, mountains.material, full ? M[level] : M.probe), false, 'far');
+    if (lowGeo) reflect(lowGeo, mountains.material, M.probe);
+    geometries.push(...new Set([...(geo ?? []), ...(lowGeo ?? [])]));
+  };
+
+  // 노면 옆 풀도 같은 땅 재질로: 갓길과 풀밭 사이에 색 경계가 생기지 않는다.
+  const lay = (full: Fetched | undefined, low: Fetched | undefined): void => {
+    const M = ALPS_META.ground.meshes;
+    const lowGeo = low && groundGeometries(low.bytes, low.index, M.probe);
+    const [geo, meta] = full ? [groundGeometries(full.bytes, full.index, M[level]), M[level]] : [lowGeo ?? [], M.probe];
+    const verge = buildRunoffGeometry(track);
+    geometries.push(...new Set([...geo, ...(lowGeo ?? [])]), verge);
+    const field = geo.filter((g) => g.drawRange.count > 0).map((g) => show(placed(g, ground.material, meta), true, 'near'));
+    const shoulder = show(placed(verge, ground.material, { ...meta, origin: [0, 0, 0], scale: [1, 1, 1] }), true, 'verge');
+    if (lowGeo) {
+      reflect(lowGeo, ground.material, M.probe);
+      // 산 그늘은 저녁에만 길에 닿는다(낮·밤 0%). 흐린 날은 해가 없다.
+      shade = hillShade(lowGeo[0]!, floods.uniforms);
+      placeAt(shade.mesh, M.probe);
+      waiting.add(shade.mesh);
+    }
+    // 땅 위에 서는 것들은 땅이 있을 때만.
+    if (woods) waiting.add(forest.group);
+    if (rocks.mesh) waiting.add(rocks.mesh);
+    if (houses) waiting.add(houses.group);
     if (turf) {
       turf.plant(renderer, field, shoulder, track, site.floors);
-      group.add(turf.mesh);
+      waiting.add(turf.mesh);
     }
-    attached = true;
   };
 
   const scenery: AlpineScenery = {
     group,
     floods,
     bakeProps,
-    ready: Promise.resolve(),
+    get ready() {
+      return job;
+    },
+    get loaded() {
+      return loaded;
+    },
     applyConditions(c) {
       conditions = c;
       veil.set(veilOf(c));
@@ -172,13 +218,16 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       }
       forest.relight(c.time);
       houses?.applyConditions(c);
-      void mountains.relight(farLightOf(c)).then((changed) => {
+      const light = farLightOf(c);
+      if (!mountains.wants(light)) return;
+      hold(grab('산의 빛', async () => conditions === c && mountains.relight(light)).then((changed) => {
         if (changed && !dead) scenery.onChange?.();
-      }, (e: unknown) => console.warn('[알프스] 산의 빛을 받지 못했다', e));
+      }));
     },
     dispose() {
       dead = true;
       for (const g of geometries) g.dispose();
+      spare.dispose();
       mountains.dispose();
       floods.dispose();
       shade?.dispose();
@@ -193,30 +242,37 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     },
   };
   // 조건은 장면을 지은 바로 뒤에 온다(Game.loadTrack → applyConditions) → 한 박자 뒤에 받기 시작한다.
-  scenery.ready = Promise.resolve().then(async () => {
+  hold(Promise.resolve().then(async () => {
     const first = conditions ? farLightOf(conditions) : 'day';
-    const [far, farLow, near, nearLow] = await Promise.all([
-      fetchMesh('far', level),
-      fetchMesh('far', 'probe'),
-      fetchMesh('ground', level),
-      fetchMesh('ground', 'probe'),
-      mountains.load(first),
-      ground.load(() => conditions?.time ?? 'day'),
-      optional('나무', forest.load()),
-      optional('바위', rocks.load()),
-      optional('풀', grass?.load().then(() => void (turf = grass))),
-      optional('집', loadHouses(veil.uniforms).then((h) => {
+    const [far, farLow, near, nearLow, peaks, land] = await Promise.all([
+      grab('산 모양', () => fetchMesh('far', level)),
+      grab('성긴 산', () => fetchMesh('far', 'probe')),
+      grab('땅 모양', () => fetchMesh('ground', level)),
+      grab('성긴 땅', () => fetchMesh('ground', 'probe')),
+      grab('산 그림', () => mountains.load(first).then(() => true)),
+      grab('땅 그림', () => ground.load(() => conditions?.time ?? 'day').then(() => true)),
+      grab('나무', () => forest.load().then(() => void (woods = true))),
+      grab('바위', () => rocks.load()),
+      grass && grab('풀', () => grass.load().then(() => void (turf = grass))),
+      grab('집', () => loadHouses(veil.uniforms).then((h) => {
         if (dead) h.dispose();
         else houses = h;
       })),
     ]);
     if (dead) return;
-    attach(far, farLow, near, nearLow);
+    if (peaks) raise(far, farLow);
+    const grounded = land && (near || nearLow);
+    if (grounded) lay(near, nearLow);
+    attached = true;
     // 받는 사이 시간대가 바뀌었으면 그 빛으로.
     if (conditions) scenery.applyConditions(conditions);
+    await scenery.warm?.(waiting);
+    if (dead) return;
+    group.add(...waiting.children);
+    if (grounded) group.remove(...spare.meshes);
     scenery.onChange?.();
   }).catch((e: unknown) => {
-    if (!dead) console.warn('[알프스] 땅과 산을 받지 못했다', e);
-  });
+    if (!dead) console.warn('[알프스] 배경을 세우지 못했다', e);
+  }));
   return scenery;
 }

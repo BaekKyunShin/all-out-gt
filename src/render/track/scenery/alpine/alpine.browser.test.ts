@@ -226,23 +226,115 @@ describe('알프스 땅과 산', () => {
     expect(textures).toBeLessThanOrEqual(4);
   }, 60_000);
 
-  it('나무·풀·바위·집을 받지 못해도 땅과 산은 선다', async () => {
+  /** 어떤 파일을 받지 못한 채 세운다(워커가 받는 큰 그림은 가로채지 못한다 — 이 스레드가 받는 것으로 고른다). answer: 몇 번째로 묻는지에 따라 답을 고른다(없으면 진짜). */
+  async function without(what: RegExp, run: (alps: AlpineScenery, warn: ReturnType<typeof vi.spyOn>) => Promise<void>, answer: (nth: number) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 }))): Promise<void> {
     const real = globalThis.fetch;
+    const asked = new Map<string, number>();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
-      /(trees|boulders|houses)\.bin|grass\.webp/.test(String(input)) ? Promise.resolve(new Response(null, { status: 404 })) : real(input, init));
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!what.test(url)) return real(input, init);
+      asked.set(url, (asked.get(url) ?? 0) + 1);
+      return answer(asked.get(url)!) ?? real(input, init);
+    });
     const bare = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
     try {
       bare.applyConditions(at('day'));
-      await bare.ready;
-      const names = bare.group.children.map((o) => o.name);
-      expect(names).toEqual(expect.arrayContaining(['near', 'far', 'verge']));
-      for (const n of ['grass', 'rocks', 'houses']) expect(names).not.toContain(n);
-      expect(warn).toHaveBeenCalledTimes(4);
+      await run(bare, warn);
     } finally {
       bare.dispose();
       vi.unstubAllGlobals();
       warn.mockRestore();
     }
+  }
+  const names = (a: AlpineScenery): string[] => a.group.children.filter((o) => o.visible).map((o) => o.name);
+
+  it('나무·풀·바위·집을 받지 못해도 땅과 산은 선다', () => without(/(trees|boulders|houses)\.bin|grass\.webp/, async (bare, warn) => {
+    await bare.ready;
+    expect(names(bare)).toEqual(expect.arrayContaining(['near', 'far', 'verge']));
+    for (const n of ['grass', 'rocks', 'houses', 'spare']) expect(names(bare)).not.toContain(n);
+    expect(warn).toHaveBeenCalledTimes(4);
+  }), 60_000);
+
+  it('한 번 끊긴 것은 다시 물어 받는다', () => without(/ground_full\.bin|trees\.bin/, async (bare, warn) => {
+    await bare.ready;
+    expect(names(bare)).toEqual(expect.arrayContaining(['near', 'far', 'forest']));
+    expect(warn).not.toHaveBeenCalled();
+  }, (nth) => (nth === 1 ? Promise.reject(new TypeError('끊김')) : undefined)), 60_000);
+
+  it('받는 동안에는 대신 까는 땅이 길 옆에 있고, 땅이 오면 물러난다', async () => {
+    const wait = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
+    wait.applyConditions(at('day'));
+    expect(names(wait)).toContain('spare');
+    expect(wait.loaded).toBe(false);
+    await wait.ready;
+    expect(wait.loaded).toBe(true);
+    expect(names(wait)).not.toContain('spare');
+    wait.dispose();
+  }, 60_000);
+
+  it('자세한 땅만 없으면 성긴 땅으로, 땅이 아예 없으면 대신 까는 땅 위에 산만 선다', async () => {
+    await without(/ground_full\.bin/, async (bare) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'far', 'verge', 'forest']));
+      expect(names(bare)).not.toContain('spare');
+    });
+    await without(/ground_kind\.webp/, async (bare, warn) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'far']));
+      // 땅에 얹는 것은 땅 없이 세우지 않는다(허공에 뜬 나무와 집).
+      for (const n of ['near', 'forest', 'rocks', 'houses', 'grass']) expect(names(bare)).not.toContain(n);
+      expect(warn).toHaveBeenCalled();
+    });
+  }, 90_000);
+
+  it('산을 받지 못하면 땅과 숲만, 아무것도 받지 못해도 대신 까는 땅이 그려진다', async () => {
+    await without(/far_sky\.webp/, async (bare) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'forest']));
+      expect(names(bare)).not.toContain('far');
+    });
+    await without(/assets\/alps\//, async (bare) => {
+      await bare.ready;
+      expect(bare.loaded).toBe(true);
+      const plain = new Scene();
+      plain.add(bare.group, new AmbientLight(0xffffff, 2));
+      const px = shoot(plain, cam);
+      let filled = 0;
+      for (let k = 0; k < W * H; k++) if (px[k * 4 + 1]! > 0.005) filled++;
+      expect(filled / (W * H)).toBeGreaterThan(0.3);
+      expect(errors).toEqual([]);
+      // 조건을 바꿔도 던지지 않는다.
+      bare.applyConditions(at('night', 'snow'));
+      await bare.ready;
+    });
+  }, 90_000);
+
+  it('빛을 갈아 끼우는 동안은 아직 다 선 것이 아니다', async () => {
+    const a = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7);
+    a.applyConditions(at('day'));
+    await a.ready;
+    a.applyConditions(at('day', 'fog'));
+    expect(a.loaded, '같은 빛').toBe(true);
+    a.applyConditions(at('night'));
+    expect(a.loaded).toBe(false);
+    await a.ready;
+    expect(a.loaded).toBe(true);
+    a.dispose();
+  }, 60_000);
+
+  it('붙이기 전에 셰이더를 짓게 넘긴다(warm): 짓는 동안에는 아직 보이지 않는다', async () => {
+    const a = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7);
+    const seen: boolean[] = [];
+    a.warm = async (root) => {
+      let count = 0;
+      root.traverse(() => void count++);
+      seen.push(count > 20, names(a).includes('near'), a.loaded);
+    };
+    a.applyConditions(at('day'));
+    await a.ready;
+    expect(seen).toEqual([true, false, false]);
+    expect(names(a)).toContain('near');
+    a.dispose();
   }, 60_000);
 });
