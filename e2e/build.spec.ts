@@ -149,10 +149,10 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖에 게임 링크는 없다(내 기록 카드의 「로그인」은 이 페이지의 로그인 창 — 2026-12-20).
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['게임 시작', '게임 시작']);
-  // 첫 화면은 사진 셋이 차례로 바뀐다(D7안: 노을 속 람보르기니 → 네오 시티 부가티 → 비 오는 밤의 맥라렌). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
+  // 첫 화면은 사진 셋이 차례로 바뀐다(노을 속 람보르기니 → 네오 시티 부가티 → 맑은 알프스의 메르세데스 AMG — 셋째 장은 사용자 고름, 2026-12-25). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
-  expect(slides.map(photo)).toEqual(['sunset-lambo', 'feature-cars', 'rain-mclaren']);
+  expect(slides.map(photo)).toEqual(['sunset-lambo', 'feature-cars', 'alpine-amg']);
   expect(slides[0]).toMatch(/ src="\/site\/sunset-lambo-/);
   expect(slides[0]).toContain('fetchpriority="high"');
   expect(cover).toMatch(/<button type="button" role="tab" aria-selected="true" id="slide-tab-dusk"/);
@@ -163,7 +163,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
   expect(slides[0]).toContain(`srcset="${pre}"`);
   expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
-  // 「게임 화면」(D4안, D2+안에서 옮김, 5인 검토 2026-12-13): 조작법과 자주 묻는 질문 사이의 기운 스크린샷 띠 한 줄. 페이지 다른 곳에 없는 사진 네 장(D5안: 한낮 도심을 뺌), 늦게 받는다. 사진 위 글은 없다.
+  // 「게임 화면」(D4안, D2+안에서 옮김, 5인 검토 2026-12-13): 조작법과 자주 묻는 질문 사이의 기운 스크린샷 띠 한 줄. 페이지 다른 곳에 없는 사진 여섯 장(사용자 고름, 2026-12-25), 늦게 받는다. 사진 위 글은 없다.
   // 제목은 화면에서 숨기고(sr-only), 띠 아래에 마지막 시작 버튼 하나(D5안, 터치에서는 숨김). 읽는 사람에게는 첫 목록 하나(alt 있음)만 보이고,
   // 이어 붙인 사본은 aria-hidden에 alt가 비어 있다. 띠는 키보드 초점을 받는 영역이다.
   const gallery = /<section class="block gallery" id="gallery"[\s\S]*?<\/section>/.exec(html)![0];
@@ -178,9 +178,13 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(readable).toHaveLength(1);
   const shots = (body: string): string[] => [...body.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
   const galleryPhotos = shots(readable[0]![2]!).map(photo);
-  expect(galleryPhotos).toEqual(['day-lambo-front', 'sunset-lambo-rear', 'stadium-car', 'day-lambo-chase', 'crowd-straight']);
+  expect(galleryPhotos).toEqual(['sunset-alpine-porsche', 'rain-city-mclaren', 'day-lambo-front', 'snow-alpine-bmw', 'sunset-coast-mazda', 'day-city-battle']);
   for (const t of shots(readable[0]![2]!)) expect(t).toMatch(/alt="[^"]+"/);
-  for (const m of lists.slice(1)) for (const t of shots(m[2]!)) expect(t).toContain('alt=""');
+  for (const m of lists.slice(1)) {
+    // 사본은 같은 사진을 같은 차례로: 하나라도 다르면 이어지는 자리에서 사진이 튄다.
+    expect(shots(m[2]!).map(photo)).toEqual(galleryPhotos);
+    for (const t of shots(m[2]!)) expect(t).toContain('alt=""');
+  }
   for (const t of shots(gallery)) expect(t).toContain('loading="lazy"');
   expect(gallery).toContain('<div class="marquee" data-marquee role="region" aria-label="게임 화면 사진" tabindex="0">');
   expect(gallery).toContain('data-marquee-pause');
