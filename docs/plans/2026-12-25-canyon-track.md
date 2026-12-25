@@ -1,6 +1,6 @@
 # 레드 캐니언 서킷 구현 계획
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. 다만 세 작업마다 멈추지 않는다: 멈춰서 보여 주는 곳은 「관문」뿐이다.
 
 > **현재 상태 (2026-12-25)** — 달라진 점은 이 메모가 본문보다 우선한다.
 >
@@ -77,7 +77,7 @@
 
 **Tech Stack:** TypeScript · three r186 · Vite · vitest(unit/browser/slow/engines) · Playwright · sharp · meshoptimizer(있음) · Node 24(`.ts` 직접 실행) + `worker_threads`. **새 개발 의존성 하나**: `laz-perf` 0.0.7(점 구름 풀기, Apache-2.0).
 
-설계: [`2026-12-25-canyon-track-design.md`](2026-12-25-canyon-track-design.md)(이하 「설계」, 이 문서보다 우선). 시험 코드 `2026-12-25-canyon-track/spike/`는 방법만 참고한다. 바로 앞 서킷의 과정은 [`2026-12-23-alpine-track.md`](2026-12-23-alpine-track.md).
+설계: [`2026-12-25-canyon-track-design.md`](2026-12-25-canyon-track-design.md)(이하 「설계」. 우선하는 차례는 맨 위 「현재 상태」 → 설계 → 이 문서의 본문). 시험 코드 `2026-12-25-canyon-track/spike/`는 방법만 참고한다. 바로 앞 서킷의 과정은 [`2026-12-23-alpine-track.md`](2026-12-23-alpine-track.md).
 
 ---
 
@@ -96,7 +96,7 @@
 3. **굽는 계산은 순수 함수**(`src/render/track/scenery/canyon/bake/*.ts`, 서로 `.ts`를 붙여 가져온다). 게임 묶음에 들어가지 않는다.
 4. **원본은 메인 체크아웃의 `.assets-cache/canyon/`에만.** 워크트리의 `.assets-cache`는 그 폴더로 가는 심볼릭 링크다(gitignore). 커밋하는 것은 `public/assets/canyon/`과 메타 JSON.
 5. **커밋**: 한국어 `type: 요약`(35자 이내), `git add`는 파일을 하나씩(`vitest.agent.config.ts`를 넣지 않는다). 푸시 · PR 병합 · 배포는 그때마다 사용자 승인.
-6. **명령**(워크트리 루트에서): 단위 `npx vitest run --project unit <파일>` · 브라우저 `npx vitest run --config vitest.agent.config.ts --project browser <파일>` · 타입 `npm run typecheck` · 개발 서버 `npx vite --config vite.agent.config.ts --port 5241 --strictPort`(5173 · 4173 금지).
+6. **명령**(워크트리 루트에서): 단위 `npx vitest run --project unit <파일>` · 브라우저 `npx vitest run --config vitest.agent.config.ts --project browser <파일>` · 타입 `npm run typecheck` · 개발 서버 `npx vite --config vite.agent.config.ts --port 5188 --strictPort`(5173 · 4173 금지).
 7. 속도는 **같은 날 같은 빌드에서 네 서킷을 번갈아** 잰다(`scripts/perf/profile.mjs`, 다른 작업이 없는 틈).
 8. 단계를 시작할 때마다 `git fetch origin && git log --oneline HEAD..origin/main`을 보고, 새것이 있으면 합친다.
 
@@ -323,35 +323,45 @@ NAIP의 그림자를 걷고 덤불·옛 도로를 지워 메운다(알프스 `fi
 | `desert` | 2,560m | 트인 사막, 하늘 끝에 라살 산맥 |
 | `east` | 3,060m | 동쪽 굽이, 노을에는 해를 마주 본다 |
 
+개발 서버를 따로 띄워 두고(끝나면 끈다. 한 체크아웃에 하나만), 시간대 하나씩 네 날씨를 같이 찍는다. 조합 하나에 약 50초이고, 넷보다 많이 겹치지 않는다(자료가 덜 온 채 찍힐 수 있다). 명령 시간 제한은 5분쯤으로 넉넉히 준다.
+
 ```
-npx vite --config vite.agent.config.ts --port 5188 --strictPort      # 따로 띄워 둔다. 끝나면 끈다
-SHOT="node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-canyon-track/stage6-shots.json .shots/s6a --big --only"
-# 조합 하나에 약 50초. 날씨 넷을 같이 돌리면 시간대 하나가 약 1~2분이다(더 많이 겹치면 맥이 버거워 사진이 늦게 온 자료 없이 찍힐 수 있다)
-for w in clear rain fog snow; do ${=SHOT} "day-$w-*" & done; wait       # sunset · night도 같은 식으로
-node docs/plans/2026-12-25-canyon-track/sheet.mjs .shots/s6a/day.jpg 4 640 360 .shots/s6a/day-clear-*.jpg …   # 한눈에
-node docs/plans/2026-12-25-canyon-track/crop.mjs <나올 그림> 1 <앞 그림>:<x>,<y>,<너비>,<높이> <뒤 그림>:…        # 원래 크기로 맞대기
+npx vite --config vite.agent.config.ts --port 5188 --strictPort
+```
+```
+D=docs/plans/2026-12-25-canyon-track; T=sunset        # T = day · sunset · night
+for w in clear rain fog snow; do node docs/plans/2026-12-25-landing-photos/pose.mjs $D/stage6-shots.json .shots/s6-before --big --only "$T-$w-*" & done; wait
+node $D/sheet.mjs .shots/s6-before/$T.jpg 4 640 360 .shots/s6-before/$T-{clear,rain,fog,snow}-*.jpg       # 한눈에
+node $D/crop.mjs .shots/x.jpg 1 .shots/s6-before/sunset-clear-gorge.jpg:900,250,1500,600 .shots/s6-1/sunset-clear-gorge.jpg:900,250,1500,600   # 원래 크기로 맞대기
 ```
 
-조합마다 보는 것: 차와 벽 · 땅의 밝기와 색이 같은 빛에서 온 것처럼 보이는가 · 덤불과 바위가 벽과 같이 어두워지고 젖고 눈을 맞는가 · 먼지 · 연기 · 물보라가 땅의 색과 맞는가 · 먼 산맥과 하늘의 경계 · 길이 보여 달릴 수 있는가 · 구멍 · 얼룩 · 번쩍임. 고칠 것을 표로 적고(곳 · 조합 · 무엇이 · 까닭 · 고침) 하나씩 고친 뒤 그 자리를 원래 크기로 다시 견준다.
+- **`.shots/s6-before`는 고치기 전의 모습이다. 여기에는 처음 한 번만 찍는다**(이미 `day-clear` · `night-clear` · `night-fog`가 들어 있다). 고친 뒤에는 `.shots/s6-1`, `.shots/s6-2`처럼 새 폴더에 찍는다. 도구가 있는 그림을 덮어쓰지 않고 멈춘다. 낮은 품질(`--quality low`)도 폴더를 따로 쓴다.
+- 관문 ②의 `.shots/gate2/raw4/`는 카메라가 다르다. 그것과 견주려면 `gate-shots.json`과 `stage5-shots.json`을 새 폴더에 다시 찍는다.
 
-### 6.2 이미 알고 있는 것 — 여기부터
+조합마다 보는 것: 차와 벽 · 땅의 밝기와 색이 같은 빛에서 온 것처럼 보이는가 · 덤불과 바위가 벽과 같이 어두워지고 젖고 눈을 맞는가 · 먼지 · 연기 · 물보라가 땅의 색과 맞는가 · 먼 산맥과 하늘의 경계 · 길이 보여 달릴 수 있는가 · 구멍과 얼룩. 고칠 것을 표로 적고(곳 · 조합 · 무엇이 · 까닭 · 고침) 하나씩 고친 뒤 그 자리를 원래 크기로 다시 견준다.
 
-- **바위탑 헤어핀에 투광등이 없다.** 투광등은 밤에 길을 비추는 큰 조명 기둥이다. 설계 5절은 출발 직선 · 협곡 입구 · 헤어핀에 세우기로 했는데, 지금은 출발 직선(관중석 지붕)과 진행거리 5~84m · 650~727m에만 선다. `land/floodlights.ts`의 `HAIRPIN`이 반지름 62m보다 급하고 60m보다 길게 이어지는 곳만 고르기 때문이다. 알프스와 같이 쓰는 코드이므로, 고친 뒤 알프스의 기둥 자리가 그대로인지 시험으로 지킨다.
-- **밤에 라살 산맥이 혼자 밝게 뜬다**(`night-clear-desert` · `night-clear-east`). 낮과 노을의 볕만 구워 두고 밤에는 낮의 볕을 달빛 세기로 쓴다(`skyline.ts` `apply`).
-- 흙먼지의 밤 · 흐린 날 밝기는 어림값이고 눈으로 보지 않았다(`carFx.ts` `DUST_SKY` · `DUST_DULL`). 먼지를 보는 자리는 `stage5-shots.json`의 `off1`~`off3`(주소의 `tod` · `weather`만 바꾼다).
-- 한 번도 보지 않은 것: 밤비 · 눈 오는 밤 · 노을 안개의 덤불과 바위, 낮은 품질의 노을과 밤(`--quality low`).
+> **공개된 세 서킷을 바꾸지 않는다.** 시간대 · 날씨의 빛은 같이 쓰는 코드가 많다. 특히 `src/data/conditions.ts`의 `COUNTRYSIDE_*`는 협곡과 알프스가 함께 쓰고, 그 시험은 범위만 보므로 알프스가 달라져도 시험은 통과한다. 협곡만 고칠 것은 `src/data/tracks/canyon.ts`의 `look`이나 `scenery/canyon/` 안에서 고친다. 공용 코드를 만졌으면 위 「모든 작업의 완료 조건」 2번대로 알프스 · 해안 · 도심의 전후 화면을 `scripts/perf/shots.mjs`로 견준다.
+
+### 6.2 이미 알고 있는 것
+
+- **바위탑 헤어핀에 투광등이 없다.** 투광등은 밤에 길을 비추는 큰 조명이다. 설계 5절은 출발 직선 · 협곡 입구 · 헤어핀에 세우기로 했는데, 지금은 관중석 지붕(진행거리 190~350m)과 기둥 여섯 개(5 · 45 · 84m = 언덕 S자 끝, 650 · 689 · 727m = 협곡 입구)뿐이다. `land/floodlights.ts`의 `HAIRPIN`이 반지름 62m보다 급하고 60m보다 길게 이어지는 굽이만 고르는데, 바위탑 헤어핀은 56m와 35m 두 굽이로 나뉘어 있다. 규칙을 바꿔 셈해 본 결과: `length`를 30으로 낮추면 헤어핀에 다섯 개(2008 · 2036 · 2064 · 2102 · 2137m)가 서고 **알프스는 그대로다**. `bridge`를 40으로 올려도 다섯 개가 서지만 알프스 기둥 다섯이 1~3m 옮겨 간다.
+- **밤에 라살 산맥이 하늘보다 밝게 떠 보인다**(`night-clear-desert` · `night-clear-east` · 출발 직선에서 돌아본 쪽). 까닭은 아직 확인하지 않았다. 셈으로 어림하면 달빛보다 공기층의 색(`fogColor`)이 그쪽 하늘보다 밝은 탓이 커 보인다 — 산맥은 22km 떨어진 것처럼 옅어지므로 그 색을 절반쯤 받는다. 공기층은 알프스와 같이 쓰므로 `skyline.ts` 안에서 고친다.
+- 흙먼지: 맑은 밤은 봤고 땅과 어울린다. 안개 낀 날의 밝기(`carFx.ts` `DUST_DULL`)는 어림값이고 보지 않았다. 비와 눈에는 먼지가 일지 않는다. 찍는 목록은 `stage6-dust.json`(`dust-<시간>-<날씨>-back` · `-front`).
+- 한 번도 보지 않은 것: 노을과 밤의 비와 눈, 노을 안개, 낮은 품질의 노을과 밤.
 
 ### 6.3 랜딩 사진 후보
 
-랜딩은 게임의 첫 소개 페이지다(`site/`). 이 서킷을 알리는 가로로 긴 띠 사진과 화면 갤러리에 쓸 후보를 열 장 안팎 찍는다. 시간대 · 날씨 · 장소 · 구도 · 차가 서로 다르게. 원본은 2560 × 1440으로 찍고, 띠로 자를 것은 약 3.95:1(3840 × 972)로 잘라도 차와 바위탑이 살아 있어야 한다. 앞 서킷에서 고른 방식은 `scripts/site/images.mjs`의 `circuit-alpine`과 `docs/plans/2026-12-23-alpine-track/landing-candidates.json`. 사용자는 차가 달리는 뒷모습의 영화 같은 구도를 좋아한다. 원본은 저장소에 넣지 않고 고르는 것은 사용자가 한다.
+랜딩은 게임의 첫 소개 페이지다(`site/`). 이 서킷을 알리는 가로로 긴 띠 사진과 화면 갤러리에 쓸 후보를 열 장 안팎 찍는다. 시간대 · 날씨 · 장소 · 구도 · 차가 서로 다르게. 사용자는 차가 달리는 뒷모습의 영화 같은 구도를 좋아한다. 촬영 목록의 본보기는 `docs/plans/2026-12-25-landing-photos/shots.json`(같은 `pose.mjs`로 찍는다). `--big --width 3840`으로 찍으면 3840 × 2160이 나오고, 띠는 거기서 약 3.95:1(3840 × 972)로 잘라도 차와 바위탑이 살아 있어야 한다. 그림은 `.shots/s6-landing/`에 둔다. 고르는 것은 사용자가 하고, 랜딩에 넣는 일은 8단계다.
 
 ### 6.4 속도 다시 재기
 
-위 「현재 상태」의 속도 명령으로 `cityDay` · `canyonDay` · `coastDay` · `alpine`을 세 품질에서, `city`(밤비) · `canyonRain` · `canyonSunset` · `canyonNight`를 높음에서 잰다. **가운데 값**으로 견준다. 도심 · 해안보다 느리면 원인을 찾아 줄인다(해상도와 화질은 낮추지 않는다).
+위 「현재 상태」의 속도 명령으로 재고, 나온 글에서 「직렬」 줄의 **중앙값**으로 견준다. 세 품질의 맑은 낮은 `cityDay` · `canyonDay` · `coastDay` · `alpine`, 높음의 밤비는 `city` · `canyonRain`, 노을은 `coast` · `canyonSunset`. 맑은 밤(`canyonNight`)은 견줄 다른 서킷 장면이 없으니 협곡의 낮 · 밤비보다 느리지 않은지만 본다. 도심 · 해안보다 느리면 원인을 찾아 줄인다(해상도와 화질은 낮추지 않는다).
 
 ### 관문 ③ — 멈추고 보여 준다
 
-관문은 사용자에게 화면을 보여 주고 승인받기 전에는 넘어가지 않는 지점이다. 아티팩트 한 장에: 정할 것(이대로 7단계로 갈지 · 랜딩 사진 고르기)을 맨 위에 → 열두 조합의 화면 → 고친 것의 전후 → 랜딩 후보 → 속도 → 모자란 점. 전후의 「전」은 관문 ②의 `.shots/gate2/raw4/`와 6.1에서 처음 찍은 것이다. 페이지는 `.shots/gate2/page.py`를 베껴 고치면 된다.
+관문은 사용자에게 화면을 보여 주고 승인받기 전에는 넘어가지 않는 지점이다. 아티팩트 한 장에: 정할 것(이대로 7단계로 갈지 · 랜딩 사진 고르기)을 맨 위에 → 열두 조합(조합마다 한두 장, 모두 스무 장 안팎) → 고친 것의 전후 → 랜딩 후보 → 속도 → 모자란 점.
+
+만드는 법: `.shots/gate3/`에 관문 ②의 도구를 베껴 두었다(관문 ②의 페이지 `.shots/gate2/`는 승인본이니 건드리지 않는다). `build.py`가 그림을 줄여 `img/`에 넣고 `sizes.json`을 쓰고 → `page.py`가 `index.html`을 만들고 → `node .shots/gate3/view.mjs`가 컴퓨터와 휴대폰 크기로 확인한다. 안의 그림 목록과 글은 관문 ②의 것이니 바꿔 쓴다. 올릴 때는 claude-artifacts의 `publish_files`에 `index.html`과 페이지가 쓰는 `img/*.jpg`를 함께 준다.
 
 # 7. 로딩 · 서킷 바꾸기 · 출발 전 영상 · 메뉴 구도
 

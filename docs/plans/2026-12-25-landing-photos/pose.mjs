@@ -1,8 +1,9 @@
-// 랜딩 사진 촬영: 차를 서킷의 정한 자리(s)에 놓고 잠깐 달리게 한 뒤 원하는 카메라로 찍는다. 개발 서버를 5188에 띄운 뒤(npx vite --port 5188 --strictPort)
-//   node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-landing-photos/shots.json <폴더> --big [--only a,b,앞글자*] [--quality high|medium|low] [--sheet 이름 --cols n]
+// 랜딩 사진 촬영: 차를 서킷의 정한 자리(s)에 놓고 잠깐 달리게 한 뒤 원하는 카메라로 찍는다. 개발 서버를 5188에 띄운 뒤(npx vite --port 5188 --strictPort, 워크트리에서는 --config vite.agent.config.ts도)
+//   node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-landing-photos/shots.json <폴더> --big [--only a,b,앞글자*] [--width 3840] [--over] [--quality high|medium|low] [--sheet 이름 --cols n]
+//   이미 있는 그림은 덮어쓰지 않는다(견줄 「전」을 잃지 않게) — 다시 찍을 때는 새 폴더에, 정말 덮어쓰려면 --over. --big은 2560 × 1440으로 줄여 담고, --width 3840이면 그린 크기 그대로다.
 // 계획: { sets: [{ q: "car=…&tod=…", shots: [{ name, s, lat?, v?, n?, cam:{x,y,z,lx,ly,lz,fov,roll}|{pos,look,fov}, fx?, blur?, rivals?:[{i,ds,lat,v}], steer?, handbrake? }] }] }
 import { chromium } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { clockScript } from '../../../scripts/perf/frameClock.mjs';
@@ -13,12 +14,16 @@ const out = argv[1]; mkdirSync(out, { recursive: true });
 const only = arg('only', '').split(',').filter(Boolean);
 const big = argv.includes('--big');
 const sheet = arg('sheet'); const cols = +arg('cols', 4);
+const wide = +arg('width', big ? 2560 : 1280);
 const VP = big ? [2560, 1440] : [1280, 720]; const DPR = big ? 1.5 : 1;
+const wanted = (x) => !only.length || only.some((o) => (o.endsWith('*') ? x.name.startsWith(o.slice(0, -1)) : x.name === o));
+const there = argv.includes('--over') ? [] : plan.sets.flatMap((s) => s.shots.filter(wanted)).filter((x) => existsSync(join(out, `${x.name}.jpg`)));
+if (there.length) { console.error(`이미 있는 그림 ${there.length}장(${there.slice(0, 3).map((x) => x.name).join(' · ')} …). 새 폴더에 찍거나 --over를 준다.`); process.exit(1); }
 const tiles = []; const sheetDone = false;
 const b = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 try {
   for (const set of plan.sets) {
-    const shots = set.shots.filter((x) => !only.length || only.some((o) => (o.endsWith('*') ? x.name.startsWith(o.slice(0, -1)) : x.name === o)));
+    const shots = set.shots.filter(wanted);
     if (!shots.length) continue;
     const ctx = await b.newContext({ viewport: { width: VP[0], height: VP[1] }, deviceScaleFactor: DPR });
     const pg = await ctx.newPage();
@@ -88,7 +93,7 @@ try {
         return `gap ${gap}cm roll${((v.bodyRoll * 180) / Math.PI).toFixed(1)} pitch${((v.bodyPitch * 180) / Math.PI).toFixed(1)} air${v.airborne ? 1 : 0} s${v.q.s.toFixed(0)} lat${v.q.lateral.toFixed(1)} v${v.speed.toFixed(0)} (${v.x.toFixed(0)},${v.y.toFixed(0)},${v.z.toFixed(0)}) yaw${((v.yaw * 180) / Math.PI).toFixed(0)}`; });
       const buf = Buffer.from(u.split(',')[1], 'base64');
       const f = join(out, `${x.name}.jpg`);
-      await sharp(buf).resize(big ? 2560 : 1280, big ? 1440 : 720, { kernel: 'lanczos3' }).jpeg({ quality: big ? 92 : 88, mozjpeg: true }).toFile(f);
+      await sharp(buf).resize(wide, Math.round((wide * 9) / 16), { kernel: 'lanczos3' }).jpeg({ quality: big ? 92 : 88, mozjpeg: true }).toFile(f);
       console.log(x.name, info, x.rivals && !sheetDone ? await pg.evaluate(() => window.__apexGame.rivals.list.map((r, i) => `${i}:${r.spec.id}#${r.paint.toString(16)}`).join(" ")) : "");
       if (sheet) tiles.push([f, `${x.name} ${info}`]);
     }
