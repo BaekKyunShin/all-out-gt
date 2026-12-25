@@ -230,7 +230,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toContain('data-acct-menu hidden');
   // 계정·랭킹은 게임에 있다(온라인 기록판): 로그인·랭킹이 「준비 중」이라는 옛 문구가 없고, 게임과 같은 말(랭킹 — 사용자 결정 2026-12-14)을 쓴다.
   // FAQ 「랭킹은 어떻게 올라가나요?」(1-c 4.1 — 「다른 사람과 겨룰 수 있나요?」와 나눔).
-  expect(html).toContain('로그인 후 기록 도전을 하면 랭킹에 바로 올라가요');
+  expect(html).toContain('로그인 후 기록 도전을 하면 랭킹에 바로 올라갑니다');
   expect(html).not.toMatch(/전체 순위|순위표|로그인 준비 중/);
   // 기록은 계정에 남는다(계정 기록 — 2026-12-14): 브라우저에 저장된다는 옛 말 · 「게임 설정에서 로그인」 안내 · 옛 주소 안내가 없다.
   expect(html).not.toMatch(/브라우저에 저장|게임 설정에서 로그인|apex-overdrive-five/);
@@ -286,7 +286,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(shown.length).toBeGreaterThan(0);
   expect(faq.mainEntity!.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(shown);
   // 친구 방: 실시간 대전이 「준비 중」이라는 옛 문구가 없고, 채팅을 저장하지 않는다고 알린다.
-  expect(shown.find(([q]) => q!.includes('친구'))?.[1]).toContain('대기실에서 나눈 채팅은 저장하지 않아요.');
+  expect(shown.find(([q]) => q!.includes('친구'))?.[1]).toContain('대기실에서 나눈 채팅은 저장하지 않습니다.');
   expect(html).not.toMatch(/대전[^<\n]*준비 중/);
   const game = ld['@graph'].find((n) => n['@type'] === 'VideoGame') as { screenshot?: string[] } | undefined;
   expect(game).toBeTruthy();
@@ -310,9 +310,9 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(llms).toContain('https://all-out-gt.vercel.app/');
   expect(llms).not.toContain('github.com');
   // 랜딩 FAQ와 같은 사실(계정 기록 — 2026-12-14): 기록 도전 랭킹은 열려 있고, 기록은 로그인한 계정에 남는다.
-  expect(llms).toContain('기록 도전에는 랭킹이 있어요');
+  expect(llms).toContain('기록 도전에는 랭킹이 있습니다');
   expect(llms).not.toMatch(/랭킹[^\n]*준비 중/);
-  expect(llms).toMatch(/친구와 레이스[^\n]*대기실에서 나눈 채팅은 저장하지 않아요/);
+  expect(llms).toMatch(/친구와 레이스[^\n]*대기실에서 나눈 채팅은 저장하지 않습니다/);
   expect(llms).not.toMatch(/대전[^\n]*준비 중/);
 });
 
