@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ALPINE_CIRCUIT } from './tracks/alpine';
+import { CANYON_CIRCUIT } from './tracks/canyon';
 import { resolveConditions, TIMES_OF_DAY, WEATHERS, SKY_META, type Conditions, type TimeOfDay, type TrackLook, type Weather } from './conditions';
 
 describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
@@ -36,6 +38,66 @@ describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
     expect(seen('rain', 4600)).toBeLessThan(0.12);
     expect(seen('fog', 600)).toBeLessThan(0.05);
     expect(seen('fog', 40)).toBeGreaterThan(0.7);
+  });
+});
+
+describe('resolveConditions(달빛이 밝은 고장 — TrackLook.nightSky)', () => {
+  const plain: TrackLook = { countryside: true };
+  const look: TrackLook = { ...plain, nightSky: { gain: 1.9, flatten: 1.6, tint: [0.56, 0.88, 1.45], moon: [0.62, 0.66, 0.78] } };
+  /** 하늘 사진의 한 점(저장된 밝기 s)이 화면에서 갖는 밝기(sky.ts photoSky와 같은 셈). */
+  const shown = (c: Conditions, s: number): number => (s * c.skyIntensity) / (1 + c.skyFlatten * s);
+
+  it('맑은 밤하늘의 어두운 쪽은 두 배 가까이 밝아지고, 이미 환한 달 쪽은 거의 그대로다', () => {
+    const [a, b] = [resolveConditions('night', 'clear', plain), resolveConditions('night', 'clear', look)];
+    expect(shown(b, 0.04) / shown(a, 0.04)).toBeGreaterThan(1.6);
+    expect(shown(b, 0.04) / shown(a, 0.04)).toBeLessThan(2);
+    expect(shown(b, 0.6) / shown(a, 0.6)).toBeLessThan(1.15);
+    expect(b.sunIntensity).toBe(a.sunIntensity);
+  });
+
+  it('하늘은 더 푸르고 달빛은 덜 푸르다: 붉은 바위가 잿빛이 되지 않는다', () => {
+    const [a, b] = [resolveConditions('night', 'clear', plain), resolveConditions('night', 'clear', look)];
+    expect(b.skyTint[2] / b.skyTint[0]).toBeGreaterThan(a.skyTint[2] / a.skyTint[0]);
+    expect(b.sunColor[2] / b.sunColor[0]).toBeLessThan((a.sunColor[2] / a.sunColor[0]) * 0.85);
+    expect(b.skyZenithTint).toEqual(b.skyTint);
+  });
+
+  it('다른 시간과 흐린 밤은 그대로다', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) if (t !== 'night' || w !== 'clear') expect(resolveConditions(t, w, look), `${t} ${w}`).toEqual(resolveConditions(t, w, plain));
+  });
+});
+
+describe('resolveConditions(공기에 뜬 것이 받는 빛 — TrackLook.airLight)', () => {
+  const at = (t: TimeOfDay, w: Weather): Conditions => resolveConditions(t, w, CANYON_CIRCUIT.look);
+  const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
+  /** 볕 드는 곳에서 흰 알갱이가 내는 밝기. */
+  const open = (t: TimeOfDay, w: Weather): number => y(at(t, w).air!.sky) + y(at(t, w).air!.sun);
+
+  it('정하지 않은 서킷(해안 · 도심 · 알프스)에는 없다', () => {
+    for (const look of [undefined, ALPINE_CIRCUIT.look]) for (const t of TIMES_OF_DAY) for (const w of WEATHERS) expect(resolveConditions(t, w, look).air).toBeUndefined();
+  });
+
+  it('흐린 노을은 흐린 낮의 절반이 안 되고, 흐린 밤은 1/12도 안 된다(어두운 길 위에 흰 덩어리로 뜨지 않게)', () => {
+    for (const w of ['rain', 'fog', 'snow'] as const) {
+      expect(open('sunset', w), w).toBeLessThan(open('day', w) * 0.5);
+      expect(open('night', w), w).toBeLessThan(open('day', w) / 12);
+      expect(open('night', w), w).toBeGreaterThan(0.01);
+    }
+  });
+
+  it('맑은 날의 볕은 그늘보다 세 배 넘게 밝고, 노을의 볕은 붉다', () => {
+    const { air } = at('day', 'clear');
+    expect((y(air!.sky) + y(air!.sun)) / y(air!.sky)).toBeGreaterThan(3);
+    const dusk = at('sunset', 'clear').air!;
+    expect(dusk.sun[0] / dusk.sun[2]).toBeGreaterThan(4);
+  });
+
+  it('그 자리의 하늘과 같은 밝기다: 흐린 날의 흰 알갱이는 보이는 하늘의 0.6~1.5배', () => {
+    for (const t of TIMES_OF_DAY) for (const w of ['rain', 'fog', 'snow'] as const) {
+      const ratio = open(t, w) / y(at(t, w).fogColor);
+      expect(ratio, `${t} ${w}`).toBeGreaterThan(0.6);
+      expect(ratio, `${t} ${w}`).toBeLessThan(1.6);
+    }
   });
 });
 
