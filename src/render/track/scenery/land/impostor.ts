@@ -64,8 +64,11 @@ normal = normalize((viewMatrix * vec4(tNW, 0.0)).xyz);
 }
 `;
 
-/** 가까운 나무의 빛: 감싸는 확산 + 역광에서 비치는 잎. 해에는 산 그림자를 곱하고, 전조등·투광등은 덜 받는다(갓을 씌운 등은 아래를 비춰 가지 위쪽까지 닿지 않는다). */
-export const IMPOSTOR_DIRECT = /* glsl */ `
+/**
+ * 가까운 나무의 빛: 감싸는 확산 + 역광에서 비치는 잎. 해에는 산 그림자를 곱하고, 전조등·투광등은 덜 받는다(갓을 씌운 등은 아래를 비춰 가지 위쪽까지 닿지 않는다).
+ * lampOpen = 등이 잎 사이로 드는 정도(셰이더 식). 카메라 곁에서 비추는 전조등은 그늘을 만들지 않아, 낮게 앉은 덤불은 이것이 없으면 납작한 얼룩이 된다.
+ */
+export const impostorDirect = (lampOpen = 'mix( 1.0, tOpen, 0.55 )'): string => /* glsl */ `
 void RE_Direct_Tree( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   float sun = step( 0.9999, dot( directLight.direction, uTreeSunView ) );
   vec3 lightColor = directLight.color * mix( 0.45 * smoothstep( 60.0, 35.0, length( geometryPosition ) ), vTreeSun.x, sun );
@@ -73,7 +76,7 @@ void RE_Direct_Tree( const in IncidentLight directLight, const in vec3 geometryP
   float wrap = 0.25 * tLeaf;
   float back = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 4.0 );
   float through = ( saturate( - nl ) * 0.3 + back ) * tLeaf * uTreeTune.z;
-  reflectedLight.directDiffuse += lightColor * BRDF_Lambert( material.diffuseContribution ) * mix( 1.0, tOpen, 0.55 ) * ( saturate( ( nl + wrap ) / ( 1.0 + wrap ) ) + vec3( 1.0, 1.1, 0.5 ) * through );
+  reflectedLight.directDiffuse += lightColor * BRDF_Lambert( material.diffuseContribution ) * ( sun > 0.5 ? mix( 1.0, tOpen, 0.55 ) : ${lampOpen} ) * ( saturate( ( nl + wrap ) / ( 1.0 + wrap ) ) + vec3( 1.0, 1.1, 0.5 ) * through );
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Tree

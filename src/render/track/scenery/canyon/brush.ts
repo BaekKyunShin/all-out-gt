@@ -1,7 +1,8 @@
 import { BufferAttribute, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshStandardMaterial, Sphere, Vector3, Vector4, type CompressedArrayTexture, type DataArrayTexture, type Material, type WebGLRenderer } from 'three';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
+import { softenHeadlight } from '../../../core/nearLight';
 import { AtlasPool } from '../land/atlasPool';
-import { IMPOSTOR_DIRECT, IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_PARS, impostorAtlas, impostorColor } from '../land/impostor';
+import { IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_PARS, impostorAtlas, impostorColor, impostorDirect } from '../land/impostor';
 import { veiled, type VeilUniforms } from '../land/veil';
 import { BRUSH_KINDS, BRUSH_SHEET, type BrushTile } from './brushParts';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
@@ -17,7 +18,7 @@ const LOOK: Record<string, readonly [number, number, number, number]> = {
   pinyon: [0.98, 0.9, 0.62, 0.4],
   sage: [0.96, 0.87, 0.82, 0.25],
   bursage: [0.88, 0.77, 0.72, 0.2],
-  creosote: [1.12, 0.98, 0.72, 0.45],
+  creosote: [1.08, 0.93, 0.8, 0.25],
   rice: [0.98, 0.98, 0.9, 0.3],
   galleta: [0.94, 0.92, 0.82, 0.3],
   rubble: [0, 0, 0, 0],
@@ -162,7 +163,11 @@ function createMaterials(light: CanyonLightUniforms, veil: VeilUniforms) {
   const uniforms = uniformsOf();
   const make = (near: boolean): MeshStandardMaterial => {
     const m = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, alphaTest: 0.5, alphaToCoverage: true });
-    if (near) m.defines = { ...m.defines, FOREST_NEAR: '' };
+    if (near) {
+      m.defines = { ...m.defines, FOREST_NEAR: '' };
+      // 전조등은 먼 노면에 맞춘 세기라, 길가의 덤불이 형광빛으로 뜬다.
+      softenHeadlight(m);
+    }
     // 그림자 패스에서는 해를 향한 판을 그린다(앞면 = 해 쪽).
     m.shadowSide = DoubleSide;
     return patchMaterial(m, {
@@ -181,7 +186,7 @@ function createMaterials(light: CanyonLightUniforms, veil: VeilUniforms) {
         ['#include <alphatest_fragment>', SHADE],
         ['#include <normal_fragment_maps>', IMPOSTOR_NORMAL],
         ['#include <aomap_fragment>', INDIRECT],
-        ...(near ? ([['#include <lights_physical_pars_fragment>', IMPOSTOR_DIRECT]] as [string, string][]) : []),
+        ...(near ? ([['#include <lights_physical_pars_fragment>', impostorDirect('pow( tOpen, 2.4 )')]] as [string, string][]) : []),
       ],
       fragmentReplace: near ? [] : [['#include <lights_fragment_begin>', ''], ['#include <lights_fragment_maps>', IMPOSTOR_FAR_LIGHT], ['#include <lights_fragment_end>', '']],
     });

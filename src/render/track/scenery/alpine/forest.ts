@@ -19,7 +19,7 @@ import spotsJson from '../../../../data/alpsTreeSpots.json';
 import type { TimeOfDay } from '../../../../data/conditions';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
 import { AtlasPool } from '../land/atlasPool';
-import { IMPOSTOR_DIRECT, IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_OCCLUSION, IMPOSTOR_PARS, impostorAtlas, impostorColor } from '../land/impostor';
+import { impostorDirect, IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_OCCLUSION, IMPOSTOR_PARS, impostorAtlas, impostorColor } from '../land/impostor';
 import { unpackTrees, type AlpsTree } from './bake/treetops';
 import { alpsUrl } from './meta';
 import { veiled, type VeilUniforms } from '../land/veil';
@@ -246,7 +246,7 @@ function createMaterials(veil: VeilUniforms): { near: MeshStandardMaterial; far:
         ['#include <alphatest_fragment>', SHADE],
         ['#include <normal_fragment_maps>', IMPOSTOR_NORMAL],
         ['#include <aomap_fragment>', IMPOSTOR_OCCLUSION],
-        ...(near ? ([['#include <lights_physical_pars_fragment>', IMPOSTOR_DIRECT]] as [string, string][]) : []),
+        ...(near ? ([['#include <lights_physical_pars_fragment>', impostorDirect()]] as [string, string][]) : []),
       ],
       fragmentReplace: near ? [] : [['#include <lights_fragment_begin>', ''], ['#include <lights_fragment_maps>', IMPOSTOR_FAR_LIGHT], ['#include <lights_fragment_end>', '']],
     });
