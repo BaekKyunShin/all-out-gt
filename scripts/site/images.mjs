@@ -14,8 +14,8 @@ const JOBS = [
   // 02-car-closeup을 오른쪽으로 22% 옮기고 드러난 왼쪽만 같은 장면을 다시 그려 이은 사진을 쓴다(부가티 가로 41~94%).
   // 왼쪽 아래 노면에 전조등이 비친 밝은 자국은 누른다: 랜딩에서는 그늘에 묻히지만 게임 로딩 화면(2026-12-25부터 이 사진으로도 선다)에서 로고 밑 얼룩으로 보인다.
   { name: 'feature-cars', src: 'docs/screenshots/hero-sunset-city-bugatti-1.jpg', pool: { left: 0, top: 0.745, right: 0.5, level: 42 }, widths: [960, 1280, 1600, 1920, 2560] },
-  // 조작법 옆: 실제 주행 화면(드리프트 점수 · 추월 점수 · 차오르는 부스트가 함께 보인다). 사용자 고름(2026-12-25).
-  { name: 'guide-drift', src: 'docs/screenshots/landing/guide-alpine-drift-hud.jpg', widths: [960, 1600] },
+  // 조작법 옆: 노을 진 알프스의 접전(시안 12장 가운데 5인 검토 1위, 사용자 고름 2026-12-26). 계기판은 이 크기에서 읽히지 않고 산과 노을을 가려 뺐다. 하늘의 옅은 색 변화가 기본 품질에서는 네모나게 뭉쳐 90으로 둔다. 값은 docs/plans/2026-12-26-guide-photo/shots.json.
+  { name: 'guide-battle', src: 'docs/screenshots/landing/guide-alpine-battle.jpg', widths: [960, 1600], quality: 90 },
   // D3 서킷 띠(크레센트 베이): 출발 전 시네마틱(docs/images/cinematic.jpg)에서 검은 띠와 아래 트랙 제목 카드만 빼고 폭 전체(1600)를 자른 넓은 구도였다.
   // 2026-12-14: 서킷 띠가 화면 끝까지 넓어져, 같은 구도를 3840×972(약 3.95:1)로 다시 찍은 사진으로 바꿨다.
   { name: 'circuit-coast', src: 'docs/screenshots/sunset-coast-banner.jpg', widths: [960, 1600, 2560, 3840] },

@@ -1,0 +1,5 @@
+{
+ "sets": [
+  {"q":"track=alpine&tod=sunset&weather=clear&car=lamborghini-aventador-svj&paint=f2c000&ai=7","grid":[["ferrari-812-competizione","b8081c"],["mclaren-720s","2f8fff"],["porsche-911-gt3-rs","f4f4f4"],["bmw-m4-csl","1f5fd0"],["audi-r8-v10","0f7a3a"],["nissan-gtr-nismo","e9e9e9"],["mazda-rx7","c8102e"]],"shots":[{"name":"guide-alpine-battle","s":2214,"v":46,"n":20,"hl":0,"rivals":[{"i":0,"ds":-6.5,"lat":2.8},{"i":1,"ds":-15,"lat":-0.4},{"i":2,"ds":-24,"lat":2.2}],"cam":{"base":"vel","rel":-155,"pitch":3,"D":6,"fov":48,"sx":0.46,"sy":0.62}}]}
+ ]
+}
