@@ -19,8 +19,8 @@ export interface CanyonLightUniforms {
   canyonFloor: { value: number };
 }
 
-/** 맞은편 벽과 바닥에서 튀는 색(절벽과 흙의 평균 × 그 면이 해를 비스듬히 받는 몫). */
-const ROCK = [0.25, 0.128, 0.081] as const;
+/** 맞은편 벽과 바닥에서 튀는 색(절벽과 흙의 평균 × 그 면이 해를 비스듬히 받는 몫). 실제 사진의 그늘은 볕의 2할 밝기이고 하늘빛이 섞인 짙은 갈색이다. */
+const ROCK = [0.1, 0.065, 0.05] as const;
 /** 구름에 가린 날의 몫. */
 const DULL = 0.15;
 
@@ -149,7 +149,8 @@ export const canyonIndirect = (sky: string, up: string): string => /* glsl */ `
 {
   float open = clamp(${sky} * 1.02, 0.0, 1.0);
   float ground = min(1.0 - open, 0.5 - 0.5 * ${up});
-  reflectedLight.indirectDiffuse *= mix(0.2, 1.0, open);
+  // 게임의 하늘빛은 아래쪽 절반이 어두운 땅이라 선 면이 덜 받는다 → 누운 땅은 그대로 두고 선 면만 더 준다.
+  reflectedLight.indirectDiffuse *= mix(0.35, mix(1.25, 1.0, smoothstep(0.5, 0.9, ${up})), open);
   reflectedLight.indirectSpecular *= open;
   reflectedLight.indirectDiffuse += diffuseColor.rgb * canyonBounce * (ground * canyonFloor + (1.0 - open - ground) * mix(0.55, 1.0, canyonFloor));
 }
