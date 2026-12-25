@@ -17,6 +17,7 @@ beforeEach(() => {
   document.body.innerHTML = `<a href="#info-bug" data-info-open="bug">버그 제보</a>${doc.querySelector('#info-bug')!.outerHTML}`;
   dialog = document.querySelector<HTMLDialogElement>('#info-bug')!;
   form = document.querySelector<HTMLFormElement>('[data-bug-form]')!;
+  dialog.showModal();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -36,7 +37,7 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 };
 const answer = (ok: boolean): Response => new Response(JSON.stringify(ok ? { ok: true } : { errors: [] }), { status: ok ? 200 : 422 });
-const FAILED = '전송하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+const FAILED = '보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
 const BUG = '두 번째 코너에서 차가 벽을 뚫고 지나감';
 
 describe('버그 제보 — 고칠 것은 그 칸 아래 한 줄에', () => {
@@ -64,7 +65,7 @@ describe('버그 제보 — 고칠 것은 그 칸 아래 한 줄에', () => {
 describe('버그 제보 — 칸', () => {
   it('어디에서: 서킷 셋 다음에 기록 도전·랭킹, 친구와 레이스, 로그인·계정을 고를 수 있다', () => {
     const options = [...form.querySelectorAll<HTMLOptionElement>('select[name="where"] option')].map((o) => o.textContent);
-    expect(options).toEqual(['잘 모르겠음', '크레센트 베이 서킷', '알프스 밸리 서킷', '네오 시티 서킷', '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
+    expect(options).toEqual(['선택 안 함', '크레센트 베이 서킷', '알프스 밸리 서킷', '네오 시티 서킷', '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
   });
 
   it('칸마다 이름표가 이어져 있다', () => {
@@ -132,7 +133,8 @@ describe('버그 제보 — 보내기(보내는 곳은 Formspree 같은 폼 접�
       write('message', BUG);
       submit();
       await settle();
-      dialog.dispatchEvent(new Event('close'));
+      dialog.close();
+      dialog.showModal();
     }
     expect(post).toHaveBeenCalledTimes(2);
     for (const call of post.mock.calls as unknown as [string, RequestInit][]) {
@@ -192,7 +194,7 @@ describe('버그 제보 — 보내기(보내는 곳은 Formspree 같은 폼 접�
     ['답이 오지 않으면(기다리는 때를 넘기면)', (_u: unknown, i?: RequestInit): Promise<Response> => new Promise((_, no) => i?.signal?.addEventListener('abort', () => no(new Error('abort'))))],
   ] as const) {
     it(`${what} 다시 시도하라고 말하고, 쓴 글과 초점은 그대로 둔다`, async () => {
-      mountBugForm(dialog, ENDPOINT, post as typeof fetch, 5);
+      mountBugForm(dialog, ENDPOINT, post as typeof fetch, { waitMs: 5 });
       write('message', BUG);
       send().focus();
       submit();
@@ -234,6 +236,44 @@ describe('버그 제보 — 보내기(보내는 곳은 Formspree 같은 폼 접�
   });
 });
 
+describe('버그 제보 — 보내는 중에 창을 닫으면', () => {
+  /** 보내기를 누르고 창을 닫은 뒤, 답이 늦게 온다. */
+  const late = async (ok: boolean): Promise<{ post: ReturnType<typeof vi.fn>; toast: ReturnType<typeof vi.fn> }> => {
+    let finish: (r: Response) => void = () => {};
+    const post = vi.fn(() => new Promise<Response>((r) => (finish = r)));
+    const toast = vi.fn();
+    mountBugForm(dialog, ENDPOINT, post, { toast });
+    write('message', BUG);
+    submit();
+    dialog.close();
+    // 다시 열어 눌러도 두 번 보내지 않는다
+    dialog.showModal();
+    submit();
+    dialog.close();
+    finish(answer(ok));
+    await settle();
+    return { post, toast };
+  };
+
+  it('늦게 접수되면 페이지에 한 줄 알리고, 다시 열면 빈 폼이다', async () => {
+    const { post, toast } = await late(true);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledExactlyOnceWith('제보가 접수되었습니다. 알려 주셔서 감사합니다.');
+    dialog.showModal();
+    expect(form.hidden).toBe(false);
+    expect(input('message').value).toBe('');
+  });
+
+  it('늦게 실패하면 페이지에 한 줄 알리고, 다시 열면 쓴 글과 까닭이 남아 있다', async () => {
+    const { post, toast } = await late(false);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledExactlyOnceWith('제보를 보내지 못했습니다. 쓰신 글은 그대로 남아 있습니다.');
+    dialog.showModal();
+    expect(input('message').value).toBe(BUG);
+    expect(status().textContent).toBe(FAILED);
+  });
+});
+
 describe('버그 제보 — 접수된 뒤', () => {
   const report = async (email = ''): Promise<void> => {
     mountBugForm(dialog, ENDPOINT, vi.fn(async () => answer(true)));
@@ -255,12 +295,13 @@ describe('버그 제보 — 접수된 뒤', () => {
 
   it('이메일을 적었으면 그 주소로 연락할 수 있다고 한 문장 더(답장을 약속하지 않는다)', async () => {
     await report('me@example.com');
-    expect(done().querySelector('[data-bug-thanks]')!.textContent).toBe('알려 주셔서 감사합니다. 더 확인할 내용이 있으면 적어 주신 이메일(me@example.com)로 연락드리겠습니다.');
+    expect(done().querySelector('[data-bug-thanks]')!.textContent).toBe('알려 주셔서 감사합니다.\n더 확인할 내용이 있으면 이메일(me@example.com)로 연락드리겠습니다.');
   });
 
   it('닫았다 다시 열면 빈 폼이다', async () => {
     await report('me@example.com');
-    dialog.dispatchEvent(new Event('close'));
+    dialog.close();
+    dialog.showModal();
     expect(form.hidden).toBe(false);
     expect(done().hidden).toBe(true);
     expect(title().textContent).toBe('버그 제보');
@@ -279,12 +320,24 @@ describe('버그 제보 — 접수된 뒤', () => {
     expect(bug.dismissable()).toBe(false);
   });
 
+  it('이메일만 적었거나 보내는 중이어도 바깥 누르기로 닫히지 않는다', async () => {
+    const bug = mountBugForm(dialog, ENDPOINT, vi.fn(() => new Promise<Response>(() => {})));
+    write('email', 'me@');
+    expect(bug.dismissable()).toBe(false);
+    write('email', '');
+    write('message', BUG);
+    submit();
+    write('message', '');
+    expect(bug.dismissable()).toBe(false);
+  });
+
   it('쓰던 중이나 실패한 뒤에 닫으면 쓴 글은 두고 실패 안내만 지운다', async () => {
     mountBugForm(dialog, ENDPOINT, vi.fn(async () => answer(false)));
     write('message', BUG);
     submit();
     await settle();
-    dialog.dispatchEvent(new Event('close'));
+    dialog.close();
+    dialog.showModal();
     expect(input('message').value).toBe(BUG);
     expect(status().textContent).toBe('');
   });
@@ -292,6 +345,7 @@ describe('버그 제보 — 접수된 뒤', () => {
 
 describe('버그 제보 — 창', () => {
   const mount = (finePointer = true): void => {
+    dialog.close();
     vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: finePointer, media: q }) as MediaQueryList);
     mountInfo();
     document.querySelector<HTMLElement>('[data-info-open]')!.click();
@@ -323,6 +377,18 @@ describe('버그 제보 — 창', () => {
     mount();
     press(input('message'), dialog);
     expect(dialog.open).toBe(true);
+  });
+
+  it('제보 창에 쓰던 글이 있어도 다른 안내 창은 바깥을 누르면 닫힌다', () => {
+    document.body.insertAdjacentHTML('beforeend', '<a href="#info-log" data-info-open="log">소식</a><dialog id="info-log" data-info="log"><button data-info-close>닫기</button></dialog>');
+    mount();
+    write('message', BUG);
+    dialog.close();
+    document.querySelector<HTMLElement>('[data-info-open="log"]')!.click();
+    const log = document.querySelector<HTMLDialogElement>('#info-log')!;
+    expect(log.open).toBe(true);
+    press(log);
+    expect(log.open).toBe(false);
   });
 
   it('× 단추와 접수 안내의 「닫기」가 모두 닫는다', () => {

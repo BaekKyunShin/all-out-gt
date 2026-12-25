@@ -21,7 +21,7 @@ export function checkBug(d: BugDraft): { field: 'message' | 'email'; text: strin
   const msg = d.message.trim();
   // 최소 글자 수는 두지 않는다: 10자였을 때 「로그인이 안 돼요」(9자)가 막혔다
   if (msg === '') return { field: 'message', text: '어떤 문제를 겪으셨는지 적어 주세요.' };
-  if (msg.length > 2000) return { field: 'message', text: '2000자 안으로 줄여 주세요.' };
+  if (msg.length > 2000) return { field: 'message', text: '2,000자까지 적을 수 있습니다.' };
   const email = d.email.trim();
   if (email !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { field: 'email', text: '이메일 주소를 다시 확인해 주세요. 비워 두셔도 됩니다.' };
@@ -68,12 +68,13 @@ export function browserLabel(ua: string): string {
   return [browser, system].filter(Boolean).join(' · ') || '알 수 없음';
 }
 
-export function mountInfo(): void {
+/** toast: 창이 닫힌 사이에 제보 결과가 오면 페이지에 한 줄 알린다. */
+export function mountInfo(toast: (text: string) => void = () => {}): void {
   const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[data-info]')];
   if (dialogs.length === 0) return;
   let opener: HTMLElement | null = null;
   const sheet = dialogs.find((d) => d.dataset.info === 'bug');
-  const bug = sheet && mountBugForm(sheet, bugEndpoint(import.meta.env.VITE_BUG_FORM_ENDPOINT as string | undefined));
+  const bug = sheet && mountBugForm(sheet, bugEndpoint(import.meta.env.VITE_BUG_FORM_ENDPOINT as string | undefined), undefined, { toast });
 
   const open = (key: string, from: HTMLElement | null): void => {
     const d = dialogs.find((x) => x.dataset.info === key);
@@ -113,7 +114,11 @@ export function mountInfo(): void {
 
   // 주소에 #info-…가 붙어 오면 그 창을 바로 연다.
   const fromHash = dialogs.find((d) => location.hash === `#${d.id}`);
-  if (fromHash) open(fromHash.dataset.info ?? '', null);
+  if (fromHash) {
+    open(fromHash.dataset.info ?? '', null);
+    // 연 직후 브라우저가 # 자리(창 자체)로 초점을 옮긴다 → 다음 프레임에 한 번 더 글 칸으로
+    if (fromHash === sheet) requestAnimationFrame(() => sheet.open && bug?.focusFirst());
+  }
 }
 
 /**
@@ -153,7 +158,8 @@ const TITLE = '버그 제보';
 const TITLE_DONE = '제보가 접수되었습니다';
 const SEND = '보내기';
 const SENDING = '보내는 중';
-const FAILED = '전송하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+const FAILED = '보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+const THANKS = '알려 주셔서 감사합니다.';
 
 export interface BugForm {
   /** 창을 연 직후의 초점: 마우스가 있는 PC는 글 칸, 휴대폰은 제목(자판이 올라와 창을 가리지 않게). */
@@ -164,9 +170,14 @@ export interface BugForm {
 
 /**
  * 버그 제보 창을 붙인다. endpoint가 빈 값이면 닫힌 채(보내기 꺼짐 · 접수 준비 안내)로 두고 아무 데도 보내지 않는다.
- * 접수되면 같은 창에서 폼 자리가 접수 안내로 바뀌고, 닫았다 열면 빈 폼이다. post · waitMs는 시험에서 바꿔 끼운다.
+ * 접수되면 같은 창에서 폼 자리가 접수 안내로 바뀌고, 닫았다 열면 빈 폼이다. 보내는 중에 닫았으면 결과를 toast로 알린다. post · waitMs는 시험에서 바꿔 끼운다.
  */
-export function mountBugForm(dialog: HTMLElement, endpoint: string, post: typeof fetch = (u, i) => fetch(u, i), waitMs = SEND_WAIT_MS): BugForm {
+export function mountBugForm(
+  dialog: HTMLDialogElement,
+  endpoint: string,
+  post: typeof fetch = (u, i) => fetch(u, i),
+  { waitMs = SEND_WAIT_MS, toast = () => {} }: { waitMs?: number; toast?: (text: string) => void } = {},
+): BugForm {
   const q = <T extends HTMLElement>(sel: string): T => dialog.querySelector<T>(sel)!;
   const form = q<HTMLFormElement>('[data-bug-form]');
   const title = q('[data-bug-title]');
@@ -199,16 +210,12 @@ export function mountBugForm(dialog: HTMLElement, endpoint: string, post: typeof
   };
 
   const showDone = (to: string): void => {
-    // 창의 위쪽은 제자리에 두고 아래만 줄인다(가운데 맞춤이면 창이 통째로 내려앉는다)
-    const top = dialog.getBoundingClientRect().top;
-    form.reset();
     form.hidden = true;
     done.hidden = false;
     title.textContent = TITLE_DONE;
     title.classList.add('is-done');
     title.setAttribute('aria-describedby', thanks.id);
-    thanks.textContent = `알려 주셔서 감사합니다.${to ? ` 더 확인할 내용이 있으면 적어 주신 이메일(${to})로 연락드리겠습니다.` : ''}`;
-    if (top > 0) dialog.style.marginTop = `${top}px`;
+    thanks.textContent = `${THANKS}${to ? `\n더 확인할 내용이 있으면 이메일(${to})로 연락드리겠습니다.` : ''}`;
     dialog.scrollTop = 0;
     title.focus({ preventScroll: true });
   };
@@ -221,7 +228,6 @@ export function mountBugForm(dialog: HTMLElement, endpoint: string, post: typeof
     title.textContent = TITLE;
     title.classList.remove('is-done');
     title.removeAttribute('aria-describedby');
-    dialog.style.marginTop = '';
   });
 
   form.addEventListener('input', (e) => {
@@ -258,11 +264,12 @@ export function mountBugForm(dialog: HTMLElement, endpoint: string, post: typeof
     }
     clearTimeout(timer);
     setBusy(false);
-    if (ok) showDone(email.value.trim());
-    else {
-      status.textContent = FAILED;
-      send.scrollIntoView?.({ block: 'nearest' }); // 안내 한 줄이 생기면 낮은 화면에서 단추가 창 밖으로 밀린다
-    }
+    const to = email.value.trim();
+    if (ok) form.reset();
+    else status.textContent = FAILED; // 창이 닫혀 있어도 적어 둔다 — 다시 열면 쓴 글과 함께 보인다
+    if (!dialog.open) toast(ok ? `${TITLE_DONE}. ${THANKS}` : '제보를 보내지 못했습니다. 쓰신 글은 그대로 남아 있습니다.');
+    else if (ok) showDone(to);
+    else send.scrollIntoView?.({ block: 'nearest' }); // 안내 한 줄이 생기면 낮은 화면에서 단추가 창 밖으로 밀린다
   });
 
   return {

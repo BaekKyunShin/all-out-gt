@@ -580,8 +580,10 @@ html:not([data-auth='in']) .acct,
 html[data-auth='in'] .gnb__login {
   display: none;
 }
-/* 「내 기록」을 받는 중(로그인 기억이 있다 — 아마 로그인한 사람): 「로그인」을 잠깐 내보이지 않는다(자리는 그대로, 답이 오면 계정 메뉴나 로그인). */
-html[data-auth='loading'] .gnb__login {
+/* 「내 기록」을 받는 중(로그인 기억이 있다 — 아마 로그인한 사람): 「로그인」을 잠깐 내보이지 않는다(자리는 그대로, 답이 오면 계정 메뉴나 로그인).
+   그 왼쪽의 「버그 제보」도 같이 — 닉네임이 들어서며 왼쪽으로 밀리는 것이 보이지 않게. */
+html[data-auth='loading'] .gnb__login,
+html[data-auth='loading'] .gnb__bug {
   visibility: hidden;
 }
 /* 휴대폰·터치 전용 기기(시작 버튼이 없는 기기와 같은 판정 html[data-platform='touch']): 게임을 할 수 없어 로그인도 없다(로그인 창도 붙이지 않는다 — site/main.ts). */
@@ -2243,6 +2245,15 @@ html:not(.js) .sheet--info:target h2 {
   line-height: 1.5;
 }
 
+/* 제보 창: 위쪽을 고정한다(로그인 창처럼) — 폼(558px)이 가운데 서는 자리에. 실패 한 줄이 생기거나 접수 안내로 줄어도 위로 튀거나 내려앉지 않고 아래만 움직인다.
+   높이는 다른 안내 창(84vh)보다 넉넉히: 84vh면 낮은 화면(1366×650)에서 열자마자 「보내기」가 잘린다. */
+.sheet--info[data-info='bug'][open] {
+  max-height: min(92vh, 760px);
+  max-height: min(92dvh, 760px);
+  margin-top: max(4vh, calc((100vh - 558px) / 2));
+  margin-top: max(4dvh, calc((100dvh - 558px) / 2));
+  margin-bottom: auto;
+}
 /* 버그 제보 폼: 로그인 창과 같은 문법 — 이름표(보조 글자색) · 칸(옅은 판 + 테두리, 지금 칸은 흰 판 위 검은 글자) · 고칠 것은 주의 노랑(테두리 + 아래 한 줄) ·
    주 행동 하나(옅은 판 + 왼쪽 빨간 띠, 위 .bug__send). 꽉 찬 흰 단추·빨간 오류 글자는 쓰지 않는다. */
 .bug {
@@ -2375,9 +2386,10 @@ html:not(.js) .sheet--info:target h2 {
 .bug__status:empty {
   position: absolute; /* 격자에서 빠져 칸 사이 틈도 만들지 않는다 */
 }
-/* 틈 20px + 4px = 로그인 창의 단추 위 여백(24px). */
+/* 틈 20px + 4px = 로그인 창의 단추 위 여백(24px). 창 안에서 단추로 내려갈 때는 창 아래 여백(28px)까지. */
 .bug__send {
   margin-top: 4px;
+  scroll-margin-bottom: 28px;
 }
 /* 접수 전 안내: 첫 칸보다 위에(다 쓰고 나서야 보내지 못한다는 것을 알지 않게). */
 .bug__closed {
@@ -2406,6 +2418,7 @@ html:not(.js) .sheet--info:target h2 {
   color: var(--text-2);
   font-size: 16px;
   line-height: 1.6;
+  white-space: pre-line; /* 문장마다 한 줄 */
   overflow-wrap: anywhere;
 }
 .bug__close {

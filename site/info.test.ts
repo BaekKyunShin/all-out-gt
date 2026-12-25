@@ -16,7 +16,7 @@ describe('버그 제보 확인', () => {
 
   it('2000자를 넘는 내용과 잘못된 이메일을 막는다', () => {
     expect(checkBug({ ...ok, message: '가'.repeat(2000) })).toBeNull();
-    expect(checkBug({ ...ok, message: '가'.repeat(2001) })).toMatchObject({ field: 'message' });
+    expect(checkBug({ ...ok, message: '가'.repeat(2001) })).toEqual({ field: 'message', text: '2,000자까지 적을 수 있습니다.' });
     expect(checkBug({ ...ok, email: 'abc' })).toMatchObject({ field: 'email' });
   });
 

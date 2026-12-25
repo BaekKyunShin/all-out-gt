@@ -273,13 +273,14 @@ test('바닥 안내: 에셋 출처 창과 버그 제보 폼(접수 주소로 보
   await expect(send).toBeEnabled();
   const message = bug.getByLabel('어떤 문제를 겪으셨나요?');
   await expect(message).toBeFocused();
-  await expect(bug.getByText(/브라우저 종류\(Chrome \d+ · .+\)가 자동으로 첨부됩니다/)).toBeVisible();
+  await expect(bug.getByText(/브라우저 정보\(Chrome \d+ · .+\)가 자동으로 첨부됩니다/)).toBeVisible();
   // 짧은 제보도 보낸다. 접수처가 거절하면 쓴 글과 초점은 그대로 두고 다시 시도하라고 한다.
   await message.fill('로그인이 안 됨');
   const top = (await bug.boundingBox())!.y;
   answer = 500;
   await send.press('Enter');
-  await expect(bug.getByRole('alert')).toHaveText('전송하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  await expect(bug.getByRole('alert')).toHaveText('보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+  expect(Math.abs((await bug.boundingBox())!.y - top)).toBeLessThan(2);
   await expect(message).toHaveValue('로그인이 안 됨');
   await expect(send).toBeFocused();
   // 그 자리에서 다시 누르면 접수되고, 폼 자리가 접수 안내로 바뀐다(창 위쪽은 제자리).
@@ -290,6 +291,11 @@ test('바닥 안내: 에셋 출처 창과 버그 제보 폼(접수 주소로 보
   await expect(bug.getByText('알려 주셔서 감사합니다.')).toBeVisible();
   await expect(bug.getByRole('button', { name: '보내기' })).toHaveCount(0);
   expect(Math.abs((await bug.boundingBox())!.y - top)).toBeLessThan(2);
+  // 접수 안내가 떠 있는 채로 창을 줄이거나 확대해도 화면 안에 있다
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 853, height: 467 });
+  await expect(bug.getByRole('button', { name: '닫기' }).last()).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize(size);
   expect(sent).toHaveLength(2);
   expect(sent[1]).toContain('로그인이 안 됨');
   // 닫았다 다시 열면 빈 폼
@@ -297,6 +303,25 @@ test('바닥 안내: 에셋 출처 창과 버그 제보 폼(접수 주소로 보
   await expect(bug).toBeHidden();
   await page.getByRole('banner').getByRole('link', { name: '버그 제보' }).click();
   await expect(message).toHaveValue('');
+});
+
+test('버그 제보 창을 여는 주소(/#info-bug): 바로 글을 쓸 수 있고, 낮은 화면에서도 「보내기」가 잘리지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await page.goto('/#info-bug');
+  const bug = page.getByRole('dialog', { name: '버그 제보' });
+  await expect(bug).toBeVisible();
+  await page.waitForLoadState('load');
+  await expect(bug.getByLabel('어떤 문제를 겪으셨나요?')).toBeFocused();
+  await page.route('https://formspree.io/**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+  const room = async (): Promise<number> => {
+    const [d, b] = [(await bug.boundingBox())!, (await bug.locator('[data-bug-send]').boundingBox())!];
+    return d.y + d.height - (b.y + b.height);
+  };
+  expect(await room()).toBeGreaterThan(20);
+  await page.keyboard.type('로그인이 안 됨');
+  await bug.getByRole('button', { name: '보내기' }).click();
+  await expect(bug.getByRole('alert')).not.toBeEmpty();
+  expect(await room()).toBeGreaterThan(20);
 });
 
 test('버그 제보는 머리띠에도 있다: 어디까지 내려도 누를 수 있고, 좁은 창·긴 닉네임에서도 머리띠가 넘치지 않는다', async ({ page }) => {
@@ -309,7 +334,14 @@ test('버그 제보는 머리띠에도 있다: 어디까지 내려도 누를 수
     await page.setViewportSize({ width, height: 800 });
     await page.evaluate(() => scrollTo(0, 2000));
     await expect(link).toBeInViewport({ ratio: 1 });
-    expect(await page.locator('.gnb__in').evaluate((g) => g.scrollWidth - g.clientWidth), String(width)).toBeLessThanOrEqual(0);
+    // 머리띠는 넘치기 전에 안의 것이 먼저 찌그러진다(flex) → 시작 블록의 폭 · 메뉴가 한 줄인지 · 메뉴와 겹치지 않는지로 본다
+    const at = await page.locator('.gnb__in').evaluate((g) => {
+      const box = (s: string): DOMRect => g.querySelector(s)!.getBoundingClientRect();
+      return { start: box('.gnb__start').width, line: Math.max(...[...g.querySelectorAll('.gnb__nav a')].map((a) => a.getBoundingClientRect().height)), gap: box('.gnb__bug').left - box('.gnb__nav').right };
+    });
+    expect(at.start, String(width)).toBeCloseTo(200, 0);
+    expect(at.line, String(width)).toBeLessThan(50);
+    expect(at.gap, String(width)).toBeGreaterThan(0);
   }
   await link.click();
   await expect(page.getByRole('dialog', { name: '버그 제보' })).toBeVisible();
