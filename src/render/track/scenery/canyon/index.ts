@@ -14,7 +14,7 @@ import { spareMeshes } from '../land/spareLand';
 import { createVeil, veiled, veilOf } from '../land/veil';
 import { buildVenue, venueTitle } from '../venue';
 import { Brush } from './brush';
-import { Cliffs, soilGeometries, sunken, wallGeometries } from './cliffs';
+import { Cliffs, soilGeometries, wallGeometries } from './cliffs';
 import { loadDetail, type DetailUniforms } from './detail';
 import { CanyonLight } from './light';
 import type { LandPlace } from './landFile';
@@ -155,10 +155,8 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
           p.userData['probeWorthy'] = true;
           waiting.add(p);
         }
-        // 절벽 메시에서 뺀 「안 보이는 면」이 뜻밖의 각도에서 비치면 하늘이 새어 보인다 → 3m 안쪽에 같은 바위를 한 겹 받친다.
-        const back = sunken(low[0]!, m, 3);
-        geometries.push(back);
-        const behind = placed(back, soil.material, m);
+        // 절벽 메시에서 뺀 「안 보이는 면」이 뜻밖의 각도에서 비치면 하늘이 새어 보인다 → 같은 바위를 한 겹 받친다(진짜 벽과 땅 속으로 밀어 넣어 구운 것이라 앞으로 나오지 않는다).
+        const behind = placed(low[0]!, soil.material, m);
         show(behind, 'backing');
         behind.renderOrder = 3;
         shade = hillShade(low[0]!, floods.uniforms);

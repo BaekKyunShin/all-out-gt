@@ -50,25 +50,6 @@ function grouped(attrs: Record<string, BufferAttribute>, index: Uint32Array, til
   });
 }
 
-/** 겉면을 안쪽으로 depth(m)만큼 물린 한 벌(색인은 나눠 쓴다). */
-export function sunken(g: BufferGeometry, { scale }: LandPlace, depth: number): BufferGeometry {
-  const out = new BufferGeometry();
-  const p = g.getAttribute('position').array as Uint16Array;
-  const n = g.getAttribute('normal').array as Int16Array;
-  const moved = new Uint16Array(p.length);
-  for (let k = 0; k < p.length; k += 4) {
-    const l = Math.hypot(n[k]!, n[k + 1]!, n[k + 2]!) || 1;
-    for (let c = 0; c < 3; c++) moved[k + c] = Math.min(65535, Math.max(0, Math.round(p[k + c]! - (n[k + c]! / l) * (depth / scale[c]!))));
-  }
-  out.setAttribute('position', new BufferAttribute(moved, 4));
-  out.setAttribute('normal', g.getAttribute('normal'));
-  out.setAttribute('aSky', g.getAttribute('aSky'));
-  out.setIndex(g.getIndex());
-  out.setDrawRange(g.drawRange.start, g.drawRange.count);
-  out.boundingSphere = g.boundingSphere!.clone();
-  return out;
-}
-
 interface WallUniforms {
   wallColor: { value: unknown };
   wallTilt: { value: unknown };
@@ -98,8 +79,8 @@ vec2 wGy = wTread ? wDy.xz : wSide ? wDy.zy : wDy.xy;
 float wHand = wTread ? 1.0 : wSide ? -sign(wFlat.x) : sign(wFlat.z);
 float wDist = length(vViewPosition);
 float wNear = 1.0 - smoothstep(26.0, 95.0, wDist);
-// 디딤은 흐린 밉으로 색만 가져와 멀리서 녹은 것처럼 매끈하다 → 거기만 굵은 결을 멀리까지 깐다.
-float wBroad = wLay * (1.0 - smoothstep(110.0, 320.0, wDist));
+// 디딤은 흐린 밉으로 색만 가져와 멀리서 녹은 것처럼 매끈하다 → 거기만 굵은 결을 멀리까지 깐다(코앞은 잔결로 넉넉하다).
+float wBroad = wLay * smoothstep(26.0, 62.0, wDist) * (1.0 - smoothstep(110.0, 320.0, wDist));
 if (max(wNear, wBroad) > 0.004) {
   // 얇은 층의 벽에는 층진 바위 결, 매끈한 벽에는 고른 바위 결.
   bool layered = vRock.z > 0.5;

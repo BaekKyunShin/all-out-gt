@@ -11,17 +11,18 @@ import { isosurface } from '../../../src/render/track/scenery/canyon/bake/isosur
 import { normalsOf, pick, shrink } from '../../../src/render/track/scenery/canyon/bake/reduce.ts';
 import { piecesOf, surfaceOf, thin, wedges } from '../../../src/render/track/scenery/canyon/bake/shell.ts';
 import { noise2 } from '../../../src/render/track/scenery/canyon/bake/strata.ts';
+import { pokes, tuck } from '../../../src/render/track/scenery/canyon/bake/tuck.ts';
 import { thinShare } from '../../../src/render/track/scenery/canyon/bake/wall.ts';
 import { skyShare } from '../../../src/render/track/scenery/canyon/bake/sky.ts';
 import { packLand } from '../../../src/render/track/scenery/canyon/landFile.ts';
 import { fillHoles } from '../../../src/render/track/scenery/land/bake/fill.ts';
 import { courseMark } from '../../../src/render/track/scenery/land/bake/pack.ts';
-import { halve, sample, slopeAt } from '../../../src/render/track/scenery/land/bake/raster.ts';
+import { halve, makeRaster, sample, slopeAt } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { packHeights } from '../../../src/render/track/scenery/land/heightCodec.ts';
 import { OUT, ROOT } from '../lib.mjs';
 import { sharedRaster } from '../land/store.mjs';
 import { parallel } from '../land/workers.mjs';
-import { canyonDef, game } from './grade.mjs';
+import { canyonDef, course, game } from './grade.mjs';
 import { LINEAR, toSrgb } from './ground.mjs';
 import { loadUnwrap, wholeSkin } from './paint.mjs';
 import { ATLAS, FAR, FAR_SPOTS, PLACE, SHELL, SPOTS, WORK } from './plan.mjs';
@@ -105,13 +106,28 @@ function floor(land) {
   return wedges(m, new Float32Array(m.need.length).fill(1), new Int32Array(m.index.length / 3).fill(-1));
 }
 
-/** 차에 비치는 풍경과 차 그늘의 막: 보이지 않는 곳까지 한 벌로 이어진 성긴 겉면. 절벽까지 땅 재질로 그린다(위에서 본 그림의 벽 자리에는 둘레의 바위색이 들어 있다). */
+/**
+ * 차에 비치는 풍경 · 차 그늘의 막 · 빠진 면 뒤를 받치는 겹: 보이지 않는 곳까지 한 벌로 이어진 성긴 겉면. 절벽까지 땅 재질로 그린다(위에서 본 그림의 벽 자리에는 둘레의 바위색이 들어 있다).
+ * 받치는 겹이 진짜 벽과 땅 앞으로 나오면 얼룩으로 보이고 난간이 묻힌다 → 어디서나 그 속으로 밀어 넣는다(길에서 멀수록 그리는 땅도 성기므로 더 깊이).
+ */
 async function coarse(h) {
   let low = h;
   for (let k = 0; k < 3; k++) low = halve(low);
   const s = isosurface(low, { x0: SHELL.x0, z0: SHELL.z0, x1: SHELL.x1, z1: SHELL.z1 }, 4, 4);
   const m = shrink({ ...s, normal: normalsOf(s), need: new Float32Array(s.position.length / 3).fill(3) }, 2.4);
-  return wedges(m, await skies(m, h), new Int32Array(m.index.length / 3).fill(-1));
+  const sky = await skies(m, h);
+  // 길에서의 거리로 정한 깊이(8m 칸).
+  const road = (await course()).filter((_, k) => k % 6 === 0);
+  const deep = makeRaster((SHELL.x1 - SHELL.x0) / 8 + 1, (SHELL.z1 - SHELL.z0) / 8 + 1, 8, SHELL.x0, SHELL.z0);
+  for (let j = 0; j < deep.h; j++) for (let i = 0; i < deep.w; i++) {
+    const [x, z] = [deep.x0 + i * 8, deep.z0 + j * 8];
+    deep.data[j * deep.w + i] = Math.min(4, 0.5 + 0.01 * Math.sqrt(road.reduce((d, p) => Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2), Infinity)));
+  }
+  const margin = (x, z) => sample(deep, x, z);
+  const before = pokes(m, h, () => 0);
+  const position = tuck(m, h, margin);
+  console.log(`  받치는 겹: 튀어나온 면 ${before} → ${pokes({ ...m, position }, h, () => 0)}`);
+  return wedges({ ...m, position }, sky, new Int32Array(m.index.length / 3).fill(-1));
 }
 
 export function fillJob(l, { px, side }) {
