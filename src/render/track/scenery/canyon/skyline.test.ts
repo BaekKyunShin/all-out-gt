@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { resolveConditions } from '../../../../data/conditions';
 import { CANYON_CIRCUIT } from '../../../../data/tracks/canyon';
-import { SKYLINE, skylineGeometry } from './skyline';
+import { Sky } from '../../../env/sky';
+import { createVeil } from '../land/veil';
+import { Skyline, SKYLINE, skylineGeometry } from './skyline';
 
 describe('먼 산의 띠', () => {
   it('가장 높은 봉우리는 실제 자리(방위 57~75°)에 3.5~4.2° 높이로 솟는다', () => {
@@ -28,5 +30,9 @@ describe('먼 산의 띠', () => {
       const [a, e] = [(c.sunAzimuthDeg * Math.PI) / 180, (c.sunElevationDeg * Math.PI) / 180];
       [Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)].forEach((v, i) => expect(SKYLINE.suns[k]![i]).toBeCloseTo(v, 2));
     });
+  });
+
+  it('하늘 돔보다 나중에 그린다: 먼저 그리면 깊이가 거의 같아 몇 칸이 하늘에 지고 흰 틈이 난다', () => {
+    expect(new Skyline(createVeil().uniforms).mesh.renderOrder).toBeGreaterThan(new Sky().mesh.renderOrder);
   });
 });

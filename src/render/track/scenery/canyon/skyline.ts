@@ -110,8 +110,8 @@ export class Skyline {
     this.mesh.name = 'skyline';
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
-    // 땅과 절벽을 다 그린 뒤, 하늘 돔(1000) 바로 앞.
-    this.mesh.renderOrder = 900;
+    // 하늘 돔(1000) 뒤에: 먼저 그리면 깊이가 거의 같아(가장 먼 면) 몇 칸이 하늘에 져서 흰 틈이 난다.
+    this.mesh.renderOrder = 1001;
     this.mesh.userData['probeWorthy'] = false;
   }
 
