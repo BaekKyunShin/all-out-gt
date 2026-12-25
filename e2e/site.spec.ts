@@ -77,6 +77,8 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
 });
 
 test('「게임 시작」: 떠 있던 사진이 그대로 펼쳐져 게임 로딩 화면이 된다 — 세 장 모두(사용자 결정 2026-12-25) @smoke', async ({ page }) => {
+  // 게임 본체는 띄우지 않는다: 여기서 보는 것은 그 전에 서는 로딩 화면이고, GPU가 없는 CI에서는 게임이 장면을 짓는 20초 가까이 페이지가 답하지 못한다.
+  await page.route('**/assets/game-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
   for (const [slide, photo] of [
     ['alpine', 'alpine-amg'],
     ['garage', 'feature-cars'],
