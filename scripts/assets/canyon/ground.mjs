@@ -241,7 +241,7 @@ export async function soilFar() {
 }
 
 /** 이어진 덩어리마다 use(칸 번호들) — 돌려준 것이 있으면 모은다. */
-function lumps(mask, w, h, use) {
+export function lumps(mask, w, h, use) {
   const seen = new Uint8Array(mask.length);
   const out = [];
   const stack = [];

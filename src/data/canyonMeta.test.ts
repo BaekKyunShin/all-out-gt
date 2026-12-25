@@ -5,7 +5,7 @@ import { CANYON_SITE } from '../render/track/scenery/canyon/site';
 import { courseMark } from '../render/track/scenery/land/bake/pack';
 import { CANYON_CIRCUIT } from './tracks/canyon';
 
-const REBAKE = '코스 모양이나 출발 직선 부지(site.ts)를 바꿨으면 땅과 절벽을 다시 굽는다: node scripts/assets/canyon.mjs grade mesh land ring soil soilFar unwrap paint plants rocks write';
+const REBAKE = '코스 모양이나 출발 직선 부지(site.ts)를 바꿨으면 땅과 절벽을 다시 굽는다: node scripts/assets/canyon.mjs grade mesh land ring soil soilFar unwrap paint plants plantsFar rocks write';
 const DIR = 'public/assets/canyon';
 const files = readdirSync(DIR);
 const size = (list: readonly string[]): number => list.reduce((a, f) => a + statSync(`${DIR}/${f}`).size, 0);
@@ -17,7 +17,7 @@ describe('구운 붉은 협곡(scripts/assets/canyon.mjs)', () => {
 
   it('게임이 받는 파일이 모두 있고, 받지 않는 파일은 없다', () => {
     const { layers, stack } = CANYON_META.wall;
-    const wanted = ['near_full.bin', 'near_lite.bin', 'far.bin', 'floor.bin', 'probe.bin', 'height.bin', 'height_far.bin', 'plants.bin', 'rocks.bin', 'brush_color.webp', 'brush_normal.webp', 'skyline.webp', 'ground_color.webp', 'far_color.webp', 'detail_ratio.webp', 'detail_normal.webp'];
+    const wanted = ['near_full.bin', 'near_lite.bin', 'far.bin', 'floor.bin', 'probe.bin', 'height.bin', 'height_far.bin', 'plants.bin', 'plants_far.bin', 'rocks.bin', 'brush_color.webp', 'brush_normal.webp', 'skyline.webp', 'ground_color.webp', 'far_color.webp', 'detail_ratio.webp', 'detail_normal.webp'];
     for (let k = 0; k < Math.ceil(layers / stack); k++) wanted.push(`wall_${k}.webp`);
     for (const f of wanted) expect(existsSync(`${DIR}/${f}`), f).toBe(true);
     expect([...files].sort()).toEqual(wanted.sort());

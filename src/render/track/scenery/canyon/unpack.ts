@@ -1,6 +1,6 @@
 import { unpackHeights, type Heights, type HeightsMeta } from '../land/heightCodec';
 import { WorkPool } from '../land/workPool';
-import { brushTiles, type BrushTile } from './brushParts';
+import { brushTiles, WIDE_CELL, type BrushTile } from './brushParts';
 import { Foothold } from './foothold';
 import { landParts, type LandParts, type LandPlace } from './landFile';
 import { unpackRocks } from './rockFile';
@@ -14,6 +14,8 @@ export interface Planting {
   box: SpotBox;
   road: Float32Array;
   density: number;
+  /** 코스 둘레 밖: 묶음을 크게 나눈다. */
+  wide?: boolean;
 }
 
 /** 구운 겉면과 높이를 푸는 일. 한 번에 0.1~0.3초가 걸려 워커에서 한다. */
@@ -37,7 +39,7 @@ export async function runUnpack({ file, land, heights }: UnpackJob): Promise<Unp
       const foot = new Foothold(out.land.soil, land.place);
       const ground = foot.at.bind(foot);
       const rocks = brush.rocks && rockParts(unpackRocks(brush.rocks, brush.box), ground, brush.road);
-      out.land.brush = brushTiles([...(brush.plants ? unpackSpots(brush.plants, brush.box) : []), ...(rocks?.pebbles ?? [])], ground, brush.road, brush.density);
+      out.land.brush = brushTiles([...(brush.plants ? unpackSpots(brush.plants, brush.box) : []), ...(rocks?.pebbles ?? [])], ground, brush.road, brush.density, brush.wide ? WIDE_CELL : undefined);
       if (rocks) out.land.rocks = { boulders: rocks.boulders, shapes: rocks.shapes };
     }
   }

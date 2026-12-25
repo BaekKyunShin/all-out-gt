@@ -24,8 +24,9 @@ export interface CanyonMeta {
   far: { side: number; cells: readonly number[] };
   height: HeightsMeta;
   heightFar: HeightsMeta;
-  /** 덤불과 바위를 심는 네모. */
+  /** 덤불과 바위를 심는 네모: 코스 둘레와, 그 밖(나무와 큰 덤불만). */
   spots: SpotBox;
+  spotsFar: SpotBox;
 }
 
 /** scripts/assets/canyon.mjs가 만든다. */

@@ -244,7 +244,7 @@ describe('붉은 협곡의 땅과 절벽', () => {
     }, (_nth, real) => gate.then(real), 6000);
   }, 60_000);
 
-  it('덤불과 바위의 자리를 받지 못하면 그것만 빠진다', () => without(/(plants|rocks)\.bin/, async (bare) => {
+  it('덤불과 바위의 자리를 받지 못하면 그것만 빠진다', () => without(/(plants|plants_far|rocks)\.bin/, async (bare) => {
     await bare.ready;
     expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff', 'far', 'skyline']));
     for (const n of ['brush', 'rocks']) expect(names(bare)).not.toContain(n);

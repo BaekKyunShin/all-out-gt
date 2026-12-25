@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRaster, sample } from '../../../scenery/land/bake/raster';
-import { restoreRock, topSurface } from './restore';
+import { lowSurface, restoreRock, topSurface } from './restore';
 
 const N = 160;
 const STEP = 0.5;
@@ -65,6 +65,21 @@ describe('restoreRock(지형 자료가 깎은 바위 되살리기)', () => {
     const { height } = run(needle);
     expect(sample(height, 2.3, 2.3)).toBeLessThan(55);
     expect(sample(height, -2, -2)).toBeCloseTo(50, 0);
+  });
+
+  it('공중에 뭉쳐 뜬 잡티 구름은 지운다(레이저가 뚫고 지나가 그 밑에 땅의 점도 있다). 탑은 그대로다', () => {
+    let seed = 11;
+    const rnd = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    // 칸마다 두세 점(실제 고리의 밀도).
+    const cloud = Array.from({ length: 36 }, (): [number, number, number] => [22 + rnd() * 6, 30 + rnd() * 50, -30 + rnd() * 9]);
+    // 2m 칸: 칸마다 땅의 점이 있다.
+    const wide = () => makeRaster(40, 40, 2, -39, -39);
+    const points = scan(cloud);
+    const cleaned = restoreRock(topSurface(points, wide()), dem, lowSurface(points, wide())).height;
+    for (let z = -33; z < -18; z++) for (let x = 19; x < 31; x++) expect(sample(cleaned, x, z)).toBeLessThan(14);
+    const plain = restoreRock(topSurface(scan(), wide()), dem).height;
+    for (const [x, z] of [[0, 0], [1, -1], [-3, 3], [9, 0]] as const) expect(sample(cleaned, x, z)).toBeCloseTo(sample(plain, x, z), 0);
+    expect(sample(cleaned, 0, 0)).toBeCloseTo(50, 0);
   });
 
   it('땅속으로 꺼진 점(되튄 레이저)은 버린다: 탑 곁이라도 둘레의 가장 낮은 땅보다 6m 넘게 낮으면 잡음이다', () => {

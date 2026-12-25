@@ -170,9 +170,11 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       }
     }
     const near = got.land[level];
-    if (near?.brush?.length && got.plants && !done.has('brush')) {
-      done.add('brush');
-      waiting.add(brush.plant(near.brush));
+    for (const at of [level, 'far'] as const) {
+      const tiles = got.land[at]?.brush;
+      if (!tiles?.length || !got.plants || done.has(`brush_${at}`)) continue;
+      done.add(`brush_${at}`);
+      waiting.add(brush.plant(tiles));
     }
     if (near?.rocks && got.grain && !done.has('rocks')) {
       done.add('rocks');
@@ -246,11 +248,11 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     let whole = false;
     const land = (what: string, at: LandLevel, file: string, spots?: Promise<(Uint8Array | undefined)[]>): Promise<unknown> => grab(what, async () => {
       const [land, [plants, stones] = []] = await Promise.all([bytes(file, signal), spots]);
-      return pool.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { plants, rocks: stones, box: CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity });
+      return pool.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { plants, rocks: stones, box: at === 'far' ? CANYON_META.spotsFar : CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity, wide: at === 'far' });
     }).then((parts) => (got.land[at] = parts));
     const work = Promise.all([
       land('가까운 땅과 절벽', level, `near_${level}.bin`, Promise.all([grab('덤불 자리', () => bytes('plants.bin', signal)), grab('바위', () => bytes('rocks.bin', signal))])),
-      land('먼 땅과 절벽', 'far', 'far.bin'),
+      land('먼 땅과 절벽', 'far', 'far.bin', Promise.all([grab('먼 덤불 자리', () => bytes('plants_far.bin', signal))])),
       land('먼 땅 밑', 'floor', 'floor.bin'),
       land('성긴 땅', 'probe', 'probe.bin'),
       grab('절벽 그림', () => cliffs.load(signal).then(() => (got.rock = true))),

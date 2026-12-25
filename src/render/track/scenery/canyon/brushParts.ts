@@ -43,6 +43,8 @@ export interface BrushTile {
 const NEAR = 105;
 /** 묶음 한 변(m). */
 const CELL = { near: 256, far: 512 };
+/** 코스 둘레 밖의 나무(성기게 흩어져 있다). */
+export const WIDE_CELL = { near: 256, far: 2080 };
 /** 밑동을 묻는 깊이 ÷ 키. */
 const SINK = 0.04;
 /** 종마다 가로를 좁히는 몫: 원본은 납작하게 퍼진 모양이라, 바람에 다듬어진 이곳의 둥근 덤불에 맞춘다. */
@@ -80,8 +82,8 @@ export function roadside(road: Float32Array, reach: number): (x: number, z: numb
   return (x, z) => cells.has(cell(Math.floor(x / G), Math.floor(z / G)));
 }
 
-/** density < 1이면 작은 것을 고르게 솎는다. */
-export function brushTiles(spots: readonly Spot[], ground: (x: number, z: number) => Footing | undefined, road: Float32Array, density: number): BrushTile[] {
+/** density < 1이면 작은 것을 고르게 솎는다. cells = 묶음 한 변(m). */
+export function brushTiles(spots: readonly Spot[], ground: (x: number, z: number) => Footing | undefined, road: Float32Array, density: number, cells: { near: number; far: number } = CELL): BrushTile[] {
   const beside = roadside(road, NEAR);
   const bins = new Map<string, { near: boolean; list: { p: Spot; at: Footing; k: number }[] }>();
   spots.forEach((p, k) => {
@@ -89,7 +91,7 @@ export function brushTiles(spots: readonly Spot[], ground: (x: number, z: number
     const at = ground(p.x, p.z);
     if (!at) return;
     const near = beside(p.x, p.z);
-    const size = near ? CELL.near : CELL.far;
+    const size = near ? cells.near : cells.far;
     const key = `${near ? 'n' : 'f'}${Math.floor(p.x / size)}_${Math.floor(p.z / size)}`;
     const bin = bins.get(key);
     if (bin) bin.list.push({ p, at, k });

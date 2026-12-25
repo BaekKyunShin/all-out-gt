@@ -6,7 +6,7 @@ import { join as path } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { isosurface } from '../../../src/render/track/scenery/canyon/bake/isosurface.ts';
 import { group, join, normalsOf, pick, rim, settle, shrink, solid } from '../../../src/render/track/scenery/canyon/bake/reduce.ts';
-import { restoreRock, topSurface } from '../../../src/render/track/scenery/canyon/bake/restore.ts';
+import { lowSurface, restoreRock, topSurface } from '../../../src/render/track/scenery/canyon/bake/restore.ts';
 import { cliffsOf } from '../../../src/render/track/scenery/canyon/bake/patches.ts';
 import { Sight } from '../../../src/render/track/scenery/canyon/bake/sight.ts';
 import { wallFoot } from '../../../src/render/track/scenery/canyon/bake/strata.ts';
@@ -26,9 +26,8 @@ export async function land() {
   const at = points('ring', POINTS.ring.box, POINTS.ring.depth);
   const { box } = POINTS.ring;
   const s = RING.voxel;
-  const r = sharedRaster((box.x1 - box.x0) / s, (box.z1 - box.z0) / s, s, box.x0 + s / 2, box.z0 + s / 2);
-  topSurface(await at, r);
-  const { height, rock } = restoreRock(r, (x, z) => sample(far, x, z));
+  const grid = () => sharedRaster((box.x1 - box.x0) / s, (box.z1 - box.z0) / s, s, box.x0 + s / 2, box.z0 + s / 2);
+  const { height, rock } = restoreRock(topSurface(await at, grid()), (x, z) => sample(far, x, z), lowSurface(await at, grid()));
   const near = loadRaster('graded05');
   // 코스 둘레는 깎고 돋운 땅으로 바꾼다(가림을 셈할 때 쓴다).
   for (let j = 0; j < height.h; j++) for (let i = 0; i < height.w; i++) {

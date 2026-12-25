@@ -21,6 +21,13 @@ export function topSurface(points: Float32Array, out: Raster): Raster {
   return out;
 }
 
+/** 칸마다 가장 낮은 점(없으면 Infinity). */
+export function lowSurface(points: Float32Array, out: Raster): Raster {
+  topSurface(points.map((v, k) => (k % 3 === 1 ? -v : v)), out);
+  for (let c = 0; c < out.data.length; c++) out.data[c] = -out.data[c]!;
+  return out;
+}
+
 const RULE = {
   /** 지형보다 이만큼(m) 솟은 칸을 덩어리로 묶고, 가장 높은 곳이 tall을 넘는 덩어리만 바위다. */
   over: 1.5,
@@ -31,6 +38,13 @@ const RULE = {
   skirt: 7,
   /** 점과 지형을 잇는 폭(m). */
   blend: 0.8,
+  /**
+   * 공중의 잡티는 레이저를 막지 않아 같은 칸에 땅의 점도 찍힌다(높은 칸의 through 넘게) — 바위는 막는다.
+   * 그 가운데 이웃한 칸끼리의 높이 차(중앙값)가 rough(m)를 넘거나 few칸도 안 되는 덩어리를 지운다(진짜 바위 덩어리의 차는 3.2m를 넘지 않았다).
+   */
+  through: 0.9,
+  rough: 4,
+  few: 8,
 };
 
 export interface Restored {
@@ -39,7 +53,8 @@ export interface Restored {
   rock: Uint8Array;
 }
 
-export function restoreRock(top: Raster, dem: (x: number, z: number) => number): Restored {
+/** low = 칸마다 가장 낮은 점(lowSurface). 주면 공중에 뭉쳐 뜬 잡티를 더 걸러낸다. */
+export function restoreRock(top: Raster, dem: (x: number, z: number) => number, low?: Raster): Restored {
   const { w, h, step } = top;
   const n = w * h;
   const T = Float32Array.from(top.data);
@@ -50,6 +65,7 @@ export function restoreRock(top: Raster, dem: (x: number, z: number) => number):
 
   const over = new Uint8Array(n);
   for (let c = 0; c < n; c++) if (T[c]! - ground[c]! > RULE.over) over[c] = 1;
+  if (low) dropClouds(T, over, ground, low.data, w, h);
   const rock = tallLumps(dilate(over, w, h, 1), T, ground, w, h);
   const use = Uint8Array.from(rock);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
@@ -123,9 +139,46 @@ function shaveNeedles(T: Float32Array, w: number, h: number): void {
   for (let c = 0; c < T.length; c++) if (T[c]! - open[c]! > 5) T[c] = open[c]!;
 }
 
+/** 공중에 뭉쳐 뜬 잡티(높이가 제멋대로인 점들)를 지운다. */
+function dropClouds(T: Float32Array, over: Uint8Array, ground: Float32Array, low: ArrayLike<number>, w: number, h: number): void {
+  eachLump(over, T, ground, w, h, (lump, peak) => {
+    if (peak <= RULE.tall) return;
+    let high = 0;
+    let open = 0;
+    const steps: number[] = [];
+    for (const c of lump) {
+      if (T[c]! - ground[c]! > RULE.tall) {
+        high++;
+        if (low[c]! - ground[c]! < RULE.over) open++;
+      }
+      const i = c % w;
+      const j = (c - i) / w;
+      for (let b = Math.max(0, j - 1); b <= Math.min(h - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(w - 1, i + 1); a++) {
+        const q = b * w + a;
+        if (q !== c && over[q]) steps.push(Math.abs(T[q]! - T[c]!));
+      }
+    }
+    if (open < high * RULE.through) return;
+    steps.sort((a, b) => a - b);
+    if (lump.length >= RULE.few && steps[steps.length >> 1]! <= RULE.rough) return;
+    for (const c of lump) {
+      T[c] = -Infinity;
+      over[c] = 0;
+    }
+  });
+}
+
 /** 이어진 덩어리마다 가장 높이 솟은 곳을 재어 바위만 남긴다. */
 function tallLumps(mask: Uint8Array, T: Float32Array, ground: Float32Array, w: number, h: number): Uint8Array {
   const out = new Uint8Array(mask.length);
+  eachLump(mask, T, ground, w, h, (lump, peak) => {
+    if (peak > RULE.tall) for (const c of lump) out[c] = 1;
+  });
+  return out;
+}
+
+/** 이어진(대각선 포함) 덩어리마다 use(칸 번호들, 가장 높이 솟은 곳). */
+function eachLump(mask: Uint8Array, T: Float32Array, ground: Float32Array, w: number, h: number, use: (lump: number[], peak: number) => void): void {
   const seen = new Uint8Array(mask.length);
   const stack: number[] = [];
   for (let s = 0; s < mask.length; s++) {
@@ -147,9 +200,8 @@ function tallLumps(mask: Uint8Array, T: Float32Array, ground: Float32Array, w: n
         stack.push(q);
       }
     }
-    if (peak > RULE.tall) for (const c of lump) out[c] = 1;
+    use(lump, peak);
   }
-  return out;
 }
 
 /** 쓸 자리의 빈 칸을 가까운 점으로 메운다: 이웃 가운데 가장 높은 것(탑 위) — 벽이 바깥으로 자라지 않게 양쪽에 점이 있는 칸부터. */
