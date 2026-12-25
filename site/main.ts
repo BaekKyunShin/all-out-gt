@@ -354,7 +354,7 @@ if (!mountInvite()) {
   mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).
   startMotion();
   motionOn = true;
-  mountInfo(); // 소식 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
+  mountInfo(showToast); // 소식 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
 }
 
 function localStorageOrNull(): Storage | null {

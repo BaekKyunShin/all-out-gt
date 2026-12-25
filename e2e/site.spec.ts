@@ -209,7 +209,8 @@ test('안내 창을 열어도 뒤 페이지는 움직이지 않는다', async ({
   // 부드러운 스크롤이 켜진 뒤에(이것이 창을 여는 링크까지 「페이지 안 이동」으로 받으면 창 쪽으로 페이지를 옮긴다)
   await expect(page.locator('html.lenis')).toHaveCount(1);
   for (const name of ['지난 소식 모두 보기', '버그 제보', '에셋 출처·라이선스']) {
-    const link = page.getByRole('link', { name });
+    // 「버그 제보」는 머리띠에도 있다 — 페이지 아래쪽에서 여는 바닥 링크로 본다
+    const link = page.getByRole('link', { name }).last();
     await link.scrollIntoViewIfNeeded();
     // 누른 뒤 반 초 동안 프레임마다 재서 가장 크게 벗어난 만큼
     const moved = await link.evaluate(async (a: HTMLElement) => {
@@ -263,27 +264,89 @@ test('바닥 안내: 에셋 출처 창과 버그 제보 폼(접수 주소로 보
   await expect(credits).toBeVisible();
   await expect(credits.locator('.credits li').first()).toBeVisible();
   await credits.getByRole('button', { name: '닫기' }).click();
-  await page.getByRole('link', { name: '버그 제보' }).click();
-  const bug = page.getByRole('dialog', { name: '버그 제보' });
-  await expect(bug.getByLabel('브라우저 정보')).not.toHaveValue('');
-  // 접수가 열렸다: 「곧 열려요」는 없고 보내기가 켜져 있다.
-  await expect(bug.getByText('제보 접수는 곧 열려요.')).toBeHidden();
+  await page.getByRole('contentinfo').getByRole('link', { name: '버그 제보' }).click();
+  const bug = page.locator('#info-bug');
+  await expect(page.getByRole('dialog', { name: '버그 제보' })).toBeVisible();
+  // 접수가 열렸다: 준비 안내는 없고 보내기가 켜져 있다. 열자마자 글을 쓸 수 있다.
+  await expect(bug.getByText('제보 접수를 준비하고 있습니다.')).toBeHidden();
   const send = bug.getByRole('button', { name: '보내기' });
   await expect(send).toBeEnabled();
-  const message = bug.getByLabel('어떤 문제가 있었나요?');
-  await message.fill('두 번째 코너에서 차가 벽을 뚫고 지나가요');
-  // 접수처가 거절하면 쓴 글은 그대로 두고 다시 누르라고 한다.
+  const message = bug.getByLabel('어떤 문제를 겪으셨나요?');
+  await expect(message).toBeFocused();
+  await expect(bug.getByText(/브라우저 정보\(Chrome \d+ · .+\)가 자동으로 첨부됩니다/)).toBeVisible();
+  // 짧은 제보도 보낸다. 접수처가 거절하면 쓴 글과 초점은 그대로 두고 다시 시도하라고 한다.
+  await message.fill('로그인이 안 됨');
+  const top = (await bug.boundingBox())!.y;
   answer = 500;
-  await send.click();
-  await expect(bug.getByText('보내지 못했어요. 잠시 뒤에 다시 눌러 주세요.')).toBeVisible();
-  await expect(message).toHaveValue('두 번째 코너에서 차가 벽을 뚫고 지나가요');
-  // 다시 누르면 보내지고, 칸이 비워진다.
+  await send.press('Enter');
+  await expect(bug.getByRole('alert')).toHaveText('보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+  expect(Math.abs((await bug.boundingBox())!.y - top)).toBeLessThan(2);
+  await expect(message).toHaveValue('로그인이 안 됨');
+  await expect(send).toBeFocused();
+  // 그 자리에서 다시 누르면 접수되고, 폼 자리가 접수 안내로 바뀐다(창 위쪽은 제자리).
   answer = 200;
-  await send.click();
-  await expect(bug.getByText('보냈어요. 알려 주셔서 고마워요.')).toBeVisible();
-  await expect(message).toHaveValue('');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: '제보가 접수되었습니다' })).toBeVisible();
+  await expect(bug.getByRole('heading')).toBeFocused();
+  await expect(bug.getByText('알려 주셔서 감사합니다.')).toBeVisible();
+  await expect(bug.getByRole('button', { name: '보내기' })).toHaveCount(0);
+  expect(Math.abs((await bug.boundingBox())!.y - top)).toBeLessThan(2);
+  // 접수 안내가 떠 있는 채로 창을 줄이거나 확대해도 화면 안에 있다
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 853, height: 467 });
+  await expect(bug.getByRole('button', { name: '닫기' }).last()).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize(size);
   expect(sent).toHaveLength(2);
-  expect(sent[1]).toContain('두 번째 코너에서 차가 벽을 뚫고 지나가요');
+  expect(sent[1]).toContain('로그인이 안 됨');
+  // 닫았다 다시 열면 빈 폼
+  await bug.getByRole('button', { name: '닫기' }).last().click();
+  await expect(bug).toBeHidden();
+  await page.getByRole('banner').getByRole('link', { name: '버그 제보' }).click();
+  await expect(message).toHaveValue('');
+});
+
+test('버그 제보 창을 여는 주소(/#info-bug): 바로 글을 쓸 수 있고, 낮은 화면에서도 「보내기」가 잘리지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await page.goto('/#info-bug');
+  const bug = page.getByRole('dialog', { name: '버그 제보' });
+  await expect(bug).toBeVisible();
+  await page.waitForLoadState('load');
+  await expect(bug.getByLabel('어떤 문제를 겪으셨나요?')).toBeFocused();
+  await page.route('https://formspree.io/**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+  const room = async (): Promise<number> => {
+    const [d, b] = [(await bug.boundingBox())!, (await bug.locator('[data-bug-send]').boundingBox())!];
+    return d.y + d.height - (b.y + b.height);
+  };
+  expect(await room()).toBeGreaterThan(20);
+  await page.keyboard.type('로그인이 안 됨');
+  await bug.getByRole('button', { name: '보내기' }).click();
+  await expect(bug.getByRole('alert')).not.toBeEmpty();
+  expect(await room()).toBeGreaterThan(20);
+});
+
+test('버그 제보는 머리띠 메뉴의 끝에도 있다: 어디까지 내려도 누를 수 있고, 좁은 창·긴 닉네임에서도 머리띠가 찌그러지지 않는다', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('apex-overdrive:account', JSON.stringify({ nickname: '열두글자닉네임입니다요호', id: 7 })));
+  await page.route('**/api/records', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ nickname: '열두글자닉네임입니다요호', id: 7, race: [], challenge: [] }) }));
+  await page.goto('/');
+  // 다른 게임 사이트의 「고객지원」처럼 메뉴의 끝(로그인 옆이 아니라 — 사용자 결정 2026-12-25)
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(['소식', '내 기록', '서킷', '조작법', '버그 제보']);
+  const link = page.getByRole('banner').getByRole('link', { name: '버그 제보' });
+  await expect(page.locator('html[data-auth="in"]')).toHaveCount(1);
+  for (const width of [1440, 1024, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => scrollTo(0, 2000));
+    await expect(link).toBeInViewport({ ratio: 1 });
+    // 머리띠는 넘치기 전에 안의 것이 먼저 찌그러진다(flex) → 시작 블록의 폭 · 메뉴가 한 줄인지 · 계정 단추와 겹치지 않는지로 본다
+    const at = await page.locator('.gnb__in').evaluate((g) => {
+      const box = (s: string): DOMRect => g.querySelector(s)!.getBoundingClientRect();
+      return { start: box('.gnb__start').width, line: Math.max(...[...g.querySelectorAll('.gnb__nav a')].map((a) => a.getBoundingClientRect().height)), gap: box('.gnb__acct').left - box('.gnb__nav').right };
+    });
+    expect(at.start, String(width)).toBeCloseTo(200, 0);
+    expect(at.line, String(width)).toBeLessThan(50);
+    expect(at.gap, String(width)).toBeGreaterThan(0);
+  }
+  await link.click();
+  await expect(page.getByRole('dialog', { name: '버그 제보' })).toBeVisible();
 });
 
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 두 칸 — 로그인 전에는 최고 랩 칸을 감춘다', async ({ page }) => {
