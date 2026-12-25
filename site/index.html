@@ -583,13 +583,14 @@
         <form class="bug" data-bug-form novalidate>
           <p class="bug__closed" data-bug-closed>제보 접수를 준비하고 있습니다.</p>
           <div class="bug__field">
+            <!-- 제보자는 예시를 따라 쓴다 → 받고 싶은 만큼 자세히: 무엇을 하다 어떻게 됐는지 + 언제. -->
             <label for="bug-message">어떤 문제를 겪으셨나요?</label>
-            <textarea id="bug-message" name="message" rows="4" required placeholder="예: 두 번째 코너에서 차가 벽을 뚫고 지나감&#10;예: 로그인이 안 됨"></textarea>
+            <textarea id="bug-message" name="message" rows="5" required placeholder="예: 네오 시티 서킷 두 번째 코너에서 부스트를 쓰면 차가 벽을 뚫고 나갑니다. 비가 올 때 자주 생깁니다.&#10;예: 닉네임과 비밀번호를 맞게 입력했는데 로그인이 되지 않습니다. 어제부터 그렇습니다."></textarea>
           </div>
           <div class="bug__field">
             <label for="bug-where">어디에서 겪으셨나요?</label>
             <select id="bug-where" name="where">
-              <option value="">선택 안 함</option>
+              <option value="">잘 모르겠습니다</option>
               <option>크레센트 베이 서킷</option>
               <option>알프스 밸리 서킷</option>
               <option>네오 시티 서킷</option>

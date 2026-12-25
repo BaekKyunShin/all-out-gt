@@ -65,7 +65,7 @@ describe('버그 제보 — 고칠 것은 그 칸 아래 한 줄에', () => {
 describe('버그 제보 — 칸', () => {
   it('어디에서: 서킷 셋 다음에 기록 도전·랭킹, 친구와 레이스, 로그인·계정을 고를 수 있다', () => {
     const options = [...form.querySelectorAll<HTMLOptionElement>('select[name="where"] option')].map((o) => o.textContent);
-    expect(options).toEqual(['선택 안 함', '크레센트 베이 서킷', '알프스 밸리 서킷', '네오 시티 서킷', '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
+    expect(options).toEqual(['잘 모르겠습니다', '크레센트 베이 서킷', '알프스 밸리 서킷', '네오 시티 서킷', '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
   });
 
   it('칸마다 이름표가 이어져 있다', () => {
@@ -78,6 +78,12 @@ describe('버그 제보 — 칸', () => {
 
   it('창의 말은 모두 「-습니다」체다(로그인 창과 같다 — 사용자 결정 2026-12-25)', () => {
     expect(dialog.textContent).not.toMatch(/(어요|아요|해요|써요|워요|게요|려요|돼요)[.…)\s]/);
+  });
+
+  it('예시는 그대로 따라 쓸 본보기다: 「-습니다」체 두 문장으로 무엇을 하다 어떻게 됐는지와 언제인지까지(사용자 결정 2026-12-25)', () => {
+    const lines = input('message').placeholder.split('\n');
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line).toMatch(/^예: [^.]{15,}니다\. [^.]{5,}니다\.$/);
   });
 
   it('접수 전 안내가 첫 칸보다 앞에 있다(다 쓰고 나서야 알지 않게)', () => {

@@ -2245,13 +2245,13 @@ html:not(.js) .sheet--info:target h2 {
   line-height: 1.5;
 }
 
-/* 제보 창: 위쪽을 고정한다(로그인 창처럼) — 폼(558px)이 가운데 서는 자리에. 실패 한 줄이 생기거나 접수 안내로 줄어도 위로 튀거나 내려앉지 않고 아래만 움직인다.
+/* 제보 창: 위쪽을 고정한다(로그인 창처럼) — 폼(580px)이 가운데 서는 자리에. 실패 한 줄이 생기거나 접수 안내로 줄어도 위로 튀거나 내려앉지 않고 아래만 움직인다.
    높이는 다른 안내 창(84vh)보다 넉넉히: 84vh면 낮은 화면(1366×650)에서 열자마자 「보내기」가 잘린다. */
 .sheet--info[data-info='bug'][open] {
   max-height: min(92vh, 760px);
   max-height: min(92dvh, 760px);
-  margin-top: max(4vh, calc((100vh - 558px) / 2));
-  margin-top: max(4dvh, calc((100dvh - 558px) / 2));
+  margin-top: max(4vh, calc((100vh - 580px) / 2));
+  margin-top: max(4dvh, calc((100dvh - 580px) / 2));
   margin-bottom: auto;
 }
 /* 버그 제보 폼: 로그인 창과 같은 문법 — 이름표(보조 글자색) · 칸(옅은 판 + 테두리, 지금 칸은 흰 판 위 검은 글자) · 고칠 것은 주의 노랑(테두리 + 아래 한 줄) ·
@@ -2301,6 +2301,12 @@ html:not(.js) .sheet--info:target h2 {
 }
 .bug textarea {
   resize: none;
+}
+/* 휴대폰: 예시 두 개가 여섯 줄이다 — 잘리지 않게 한 줄 더. */
+@media (max-width: 480px) {
+  .bug textarea {
+    height: calc(6 * 1.5em + 26px);
+  }
 }
 .bug ::placeholder {
   color: var(--text-3);
