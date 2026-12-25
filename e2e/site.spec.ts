@@ -324,20 +324,22 @@ test('버그 제보 창을 여는 주소(/#info-bug): 바로 글을 쓸 수 있�
   expect(await room()).toBeGreaterThan(20);
 });
 
-test('버그 제보는 머리띠에도 있다: 어디까지 내려도 누를 수 있고, 좁은 창·긴 닉네임에서도 머리띠가 넘치지 않는다', async ({ page }) => {
+test('버그 제보는 머리띠 메뉴의 끝에도 있다: 어디까지 내려도 누를 수 있고, 좁은 창·긴 닉네임에서도 머리띠가 찌그러지지 않는다', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('apex-overdrive:account', JSON.stringify({ nickname: '열두글자닉네임입니다요호', id: 7 })));
   await page.route('**/api/records', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ nickname: '열두글자닉네임입니다요호', id: 7, race: [], challenge: [] }) }));
   await page.goto('/');
+  // 다른 게임 사이트의 「고객지원」처럼 메뉴의 끝(로그인 옆이 아니라 — 사용자 결정 2026-12-25)
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(['소식', '내 기록', '서킷', '조작법', '버그 제보']);
   const link = page.getByRole('banner').getByRole('link', { name: '버그 제보' });
   await expect(page.locator('html[data-auth="in"]')).toHaveCount(1);
   for (const width of [1440, 1024, 768]) {
     await page.setViewportSize({ width, height: 800 });
     await page.evaluate(() => scrollTo(0, 2000));
     await expect(link).toBeInViewport({ ratio: 1 });
-    // 머리띠는 넘치기 전에 안의 것이 먼저 찌그러진다(flex) → 시작 블록의 폭 · 메뉴가 한 줄인지 · 메뉴와 겹치지 않는지로 본다
+    // 머리띠는 넘치기 전에 안의 것이 먼저 찌그러진다(flex) → 시작 블록의 폭 · 메뉴가 한 줄인지 · 계정 단추와 겹치지 않는지로 본다
     const at = await page.locator('.gnb__in').evaluate((g) => {
       const box = (s: string): DOMRect => g.querySelector(s)!.getBoundingClientRect();
-      return { start: box('.gnb__start').width, line: Math.max(...[...g.querySelectorAll('.gnb__nav a')].map((a) => a.getBoundingClientRect().height)), gap: box('.gnb__bug').left - box('.gnb__nav').right };
+      return { start: box('.gnb__start').width, line: Math.max(...[...g.querySelectorAll('.gnb__nav a')].map((a) => a.getBoundingClientRect().height)), gap: box('.gnb__acct').left - box('.gnb__nav').right };
     });
     expect(at.start, String(width)).toBeCloseTo(200, 0);
     expect(at.line, String(width)).toBeLessThan(50);

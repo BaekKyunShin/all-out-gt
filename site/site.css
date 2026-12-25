@@ -430,27 +430,6 @@ html.js .gnb__start {
   outline-offset: -6px;
 }
 
-/* 버그 제보(머리띠 — 바닥 링크와 같은 창): 로그인과 같은 칸이되 메뉴와 같은 굵기로 한 단계 조용하게. 두 줄 머리띠(767px 이하)에는 두지 않는다. */
-.gnb__bug {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 2px;
-  color: var(--text-2);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-  transition:
-    color 0.2s var(--ease-out),
-    background-color 0.2s var(--ease-out);
-}
-.gnb__bug:hover {
-  background: var(--card-2);
-  color: var(--text-1);
-}
-
 /* 로그인(site/auth.ts): 로그인 전에는 「로그인」(이 페이지의 로그인 창 — 아래 .login), 후에는 아바타·닉네임 메뉴. */
 .gnb__acct {
   position: relative;
@@ -580,10 +559,8 @@ html:not([data-auth='in']) .acct,
 html[data-auth='in'] .gnb__login {
   display: none;
 }
-/* 「내 기록」을 받는 중(로그인 기억이 있다 — 아마 로그인한 사람): 「로그인」을 잠깐 내보이지 않는다(자리는 그대로, 답이 오면 계정 메뉴나 로그인).
-   그 왼쪽의 「버그 제보」도 같이 — 닉네임이 들어서며 왼쪽으로 밀리는 것이 보이지 않게. */
-html[data-auth='loading'] .gnb__login,
-html[data-auth='loading'] .gnb__bug {
+/* 「내 기록」을 받는 중(로그인 기억이 있다 — 아마 로그인한 사람): 「로그인」을 잠깐 내보이지 않는다(자리는 그대로, 답이 오면 계정 메뉴나 로그인). */
+html[data-auth='loading'] .gnb__login {
   visibility: hidden;
 }
 /* 휴대폰·터치 전용 기기(시작 버튼이 없는 기기와 같은 판정 html[data-platform='touch']): 게임을 할 수 없어 로그인도 없다(로그인 창도 붙이지 않는다 — site/main.ts). */
@@ -2799,9 +2776,6 @@ main {
   }
   .gnb__logo img {
     height: 24px;
-  }
-  .gnb__bug {
-    display: none;
   }
   /* 휴대폰에는 시작 블록이 없고 로그인 버튼도 숨어(위) 로고만 남는다: 로고 줄을 예전처럼 44px로 잡아 둔다. */
   .gnb__logo {
