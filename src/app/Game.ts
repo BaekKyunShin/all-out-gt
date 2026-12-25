@@ -2396,6 +2396,7 @@ export class Game {
     this.applyCarEnvironment();
     // 화면 주기를 재는 빈 프레임(첫 화면 가림막 아래)은 그리지 않는다(samplePeriod).
     if (!draw) return;
+    this.openProbe(this.stageProbeCars);
     this.pipeline.render(dt);
     this.updateProbe(this.stageProbeCars);
   }
@@ -2467,7 +2468,7 @@ export class Game {
    * 다 되면(또는 너무 오래 걸리면) 끝나는 약속을 돌려준다.
    */
   private warm(model: CarModel): Promise<void> {
-    model.setEnvironment(this.probe.ready ? this.probe.texture : null, this.scene.environmentIntensity);
+    model.setEnvironment(this.probe.texture, this.scene.environmentIntensity);
     return this.precompile(model.root);
   }
 
@@ -2496,14 +2497,24 @@ export class Game {
     } else if (this.raceShaders === 'built' && still) this.firstUse.run(this.renderer.info.programs!);
   }
 
-  /** 차 재질에 반사맵을 준다: 프로브가 준비되면 프로브, 아니면(품질 낮음 포함) 장면 기본 반사맵. */
+  /**
+   * 차 재질에 반사맵을 준다: 프로브의 것(품질 낮음에서는 없다 → 장면 기본 반사맵). 아직 그리지 않은 프로브라도 처음부터 이것을 준다 — 셰이더는
+   * 반사맵의 크기마다 따로라, 장면 반사맵으로 지어 두면 그 차가 화면에 드는 순간 다시 짓느라 멈춘다.
+   */
   private applyCarEnvironment(): void {
-    const map = this.probe.ready ? this.probe.texture : null;
+    const map = this.probe.texture;
     const k = this.scene.environmentIntensity;
     this.carView.model.setEnvironment(map, k);
     for (const r of this.rivals.list) r.view.model.setEnvironment(map, k);
     this.roomRivals.setEnvironment(map, k);
     this.lobby?.setEnvironment(map, k);
+  }
+
+  /** 프로브를 한 번도 그리지 않았으면(처음 · 서킷을 바꾼 뒤) 차에 비칠 것이 없다 → 보이지 않게 한 번 먼저 그린다. 프로브가 읽는 그림자맵도 이때 생긴다. */
+  private openProbe(cars?: readonly ProbeCar[]): void {
+    if (this.probe.ready || !this.probe.settings.enabled) return;
+    this.pipeline.render(0);
+    this.updateProbe(cars);
   }
 
   /** 본 렌더 뒤: 반사 프로브 면 갱신(다음 프레임 차 반사에 쓰인다). 그리기 수는 이번 프레임 통계에 잡힌다. */
@@ -2546,6 +2557,7 @@ export class Game {
     // 컴파일은 다음 프레임에 시작한다: 곧바로 시작하면 CPU 4배·캐시 있음에서 타이틀이 0.2초 늦게 섰다(측정 — 1×에서는 차이 없음,
     // docs/plans/2026-12-20-boot-loading-screen.md 「3차」). 광원 수·재질은 이미 고정이라 이 컴파일이 그대로 쓰인다(셰이더 재컴파일 방지).
     requestAnimationFrame(() => {
+      this.applyCarEnvironment();
       void this.precompile(this.scene).then(async () => {
         // 메뉴 없이 바로 달리면 첫 프레임부터 레이스다: 늦게 받는 땅과 산을 로딩 화면 아래에서 기다린다(메뉴는 첫 화면 열기가 기다린다).
         while (this.mode === 'race' && !this.sceneUp) await this.sceneWait;
@@ -2788,6 +2800,7 @@ export class Game {
     this.pipeline.finish.setFlash(this.env.flash * 0.35 + flash * FLASH_TINT[0], this.env.flash * 0.38 + flash * FLASH_TINT[1], this.env.flash * 0.45 + flash * FLASH_TINT[2]);
 
     this.applyCarEnvironment();
+    this.openProbe();
     this.pipeline.render(real);
     this.updateProbe(this.turn ? [...this.probeCars, ...this.lobby!.cars.reflected] : undefined);
     const session = this.session;
