@@ -60,10 +60,13 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   else expect(title).toBe('ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임');
   expect(meta('property', 'og:site_name')).toBe('ALL OUT GT');
   // 공유 카드 제목은 두 장이 같다: 게임 주소창에서 복사한 초대 링크(/play/?room=…)도 무슨 게임인지 말한다(사용자 결정 2026-12-25). 구분 기호는 검색 제목과 같은 「|」(D5안).
-  expect(meta('property', 'og:title')).toBe('ALL OUT GT | 실사 슈퍼카 레이싱 게임');
+  // 맥 카카오톡 카드에서 한 줄에 들어야 한다: 「ALL OUT GT | 실사 슈퍼카 레이싱 게임」(26자)은 「게 / 임」으로 끊겼다.
+  const shareTitle = meta('property', 'og:title')!;
+  expect([...shareTitle].length).toBeLessThanOrEqual(24);
+  expect(shareTitle).toBe('ALL OUT GT | 슈퍼카 레이싱 게임');
   expect(meta('property', 'og:image:alt')).toContain('ALL OUT GT 로고');
   // 카카오톡 카드는 설명을 한 줄(맥 카드에서 「설치 없이 PC 브라우저에서 바로. 실사 슈퍼」 폭)에서 말줄임표로 자른다.
-  // 공유 설명은 폰 카드에서도 한 줄에 들게 20자 이내로, 설치 없음·PC·무료를 다 담는다(실사 레이싱은 제목이 말한다). 검색용 설명은 길게 따로.
+  // 공유 설명은 폰 카드에서도 한 줄에 들게 20자 이내로, 설치 없음·PC·무료를 다 담는다(무슨 게임인지는 제목이 말한다). 검색용 설명은 길게 따로.
   const share = meta('property', 'og:description')!;
   for (const word of ['설치 없이', 'PC', '무료']) expect(share).toContain(word);
   expect([...share].length).toBeLessThanOrEqual(20);
