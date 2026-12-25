@@ -15,8 +15,8 @@ const firefox =
     ? playwright({ launchOptions: { env: { ...process.env, MOZ_APP_DATA: join(firefoxData, 'app'), MOZ_LOCAL_APP_DATA: join(firefoxData, 'local') } } })
     : playwright();
 
-/** 브라우저 시험 전에 미리 묶어 둘 것. fflate는 게임이 필요할 때만 부르므로(src/render/core/packed.ts) 적어 두지 않으면, 캐시가 빈 첫 실행에서 뒤늦게 묶느라 시험이 다시 열리며 깨진다. */
-const PREBUNDLED = ['three', 'postprocessing', 'three/addons/libs/fflate.module.js'];
+/** 브라우저 시험 전에 미리 묶어 둘 것. fflate(src/render/core/packed.ts)와 lil-gui(튜닝 패널)는 게임이 필요할 때만 부르므로 적어 두지 않으면, 캐시가 빈 첫 실행에서 뒤늦게 묶느라 시험이 다시 열리며 깨진다. */
+const PREBUNDLED = ['three', 'postprocessing', 'three/addons/libs/fflate.module.js', 'lil-gui'];
 
 export default defineConfig({
   test: {
