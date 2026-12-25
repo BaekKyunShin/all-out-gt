@@ -23,7 +23,7 @@ import { parallel } from '../land/workers.mjs';
 import { canyonDef, game } from './grade.mjs';
 import { LINEAR, toSrgb } from './ground.mjs';
 import { loadUnwrap, wholeSkin } from './paint.mjs';
-import { ATLAS, FAR, PLACE, SHELL, WORK } from './plan.mjs';
+import { ATLAS, FAR, PLACE, SHELL, SPOTS, WORK } from './plan.mjs';
 import { loadRaster } from './surface.mjs';
 
 const ME = import.meta.url;
@@ -191,6 +191,6 @@ export async function write() {
   const [land, def, { CANYON_SITE }] = await Promise.all([meshes(), canyonDef(), game('src/render/track/scenery/canyon/site.ts'), wallImages(layers), groundImage(), farImage()]);
   const height = heights();
   const heightFar = farHeights();
-  writeFileSync(META, JSON.stringify({ mark: courseMark(def.layout, undefined, CANYON_SITE), land, wall: { side: ATLAS.side, layers, stack: STACK }, ground: GROUND, far: { side: FAR.side, cells: FAR.cells }, height, heightFar }) + '\n');
+  writeFileSync(META, JSON.stringify({ mark: courseMark(def.layout, undefined, CANYON_SITE), land, wall: { side: ATLAS.side, layers, stack: STACK }, ground: GROUND, far: { side: FAR.side, cells: FAR.cells }, height, heightFar, spots: SPOTS }) + '\n');
   console.log(`메시 ${size(/bin$/).toFixed(2)}MB(높이 ${size(/^height/).toFixed(2)}) · 절벽 색 ${size(/^wall.*webp/).toFixed(2)}MB · 땅 색 ${size(/^ground.*webp/).toFixed(2)}MB · 먼 땅 색 ${size(/^far.*webp/).toFixed(2)}MB · 결 ${size(/^detail/).toFixed(2)}MB · 합 ${size(/./).toFixed(1)}MB`);
 }

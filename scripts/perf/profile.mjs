@@ -68,6 +68,9 @@ const DEFAULT_SWITCHES = [
   ['alpsrocks', 'hide:/alpine/rocks'],
   ['alpshouses', 'hide:/alpine/houses'],
   ['alpslow', 'hide:/alpine/low'],
+  ['canyonbrush', 'hide:/canyon/brush'],
+  ['canyonrocks', 'hide:/canyon/rocks'],
+  ['canyoncliff', 'hide:/canyon/(cliff|farCliff)'],
   ['guardrail', 'hide:/guardrail'],
 ];
 const only = arg('switches', '');

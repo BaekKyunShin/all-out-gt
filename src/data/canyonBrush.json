@@ -1,0 +1,97 @@
+{
+  "width": 2048,
+  "height": 2560,
+  "kinds": [
+    {
+      "key": "juniper",
+      "views": 18,
+      "cols": 6,
+      "y": 0,
+      "w": 340,
+      "h": 256,
+      "wide": 6.291,
+      "tall": 4.737,
+      "bottom": -0.094,
+      "height": 4.6,
+      "radius": 3.054
+    },
+    {
+      "key": "pinyon",
+      "views": 18,
+      "cols": 6,
+      "y": 768,
+      "w": 340,
+      "h": 200,
+      "wide": 11.294,
+      "tall": 6.643,
+      "bottom": -0.169,
+      "height": 6.5,
+      "radius": 5.482
+    },
+    {
+      "key": "sage",
+      "views": 16,
+      "cols": 8,
+      "y": 1368,
+      "w": 256,
+      "h": 136,
+      "wide": 2.453,
+      "tall": 1.303,
+      "bottom": -0.037,
+      "height": 1.255,
+      "radius": 1.191
+    },
+    {
+      "key": "bursage",
+      "views": 16,
+      "cols": 8,
+      "y": 1640,
+      "w": 256,
+      "h": 104,
+      "wide": 1.396,
+      "tall": 0.567,
+      "bottom": -0.021,
+      "height": 0.529,
+      "radius": 0.678
+    },
+    {
+      "key": "creosote",
+      "views": 16,
+      "cols": 8,
+      "y": 1848,
+      "w": 256,
+      "h": 176,
+      "wide": 2.589,
+      "tall": 1.78,
+      "bottom": -0.039,
+      "height": 1.659,
+      "radius": 1.257
+    },
+    {
+      "key": "rice",
+      "views": 8,
+      "cols": 8,
+      "y": 2200,
+      "w": 256,
+      "h": 208,
+      "wide": 0.61,
+      "tall": 0.496,
+      "bottom": -0.009,
+      "height": 0.469,
+      "radius": 0.296
+    },
+    {
+      "key": "galleta",
+      "views": 8,
+      "cols": 16,
+      "y": 2408,
+      "w": 128,
+      "h": 104,
+      "wide": 0.401,
+      "tall": 0.326,
+      "bottom": -0.006,
+      "height": 0.313,
+      "radius": 0.195
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import metaJson from '../../../../data/canyonMeta.json';
 import type { HeightsMeta } from '../land/heightCodec';
 import type { LandPlace } from './landFile';
+import type { SpotBox } from './spotFile';
 
 /** 메시 단계: 높음·중간 / 낮음 품질. 코스 둘레 밖(far)과 차에 비치는 성긴 풍경(probe — 절벽까지 땅 재질로)은 품질과 상관없이 한 벌이다. */
 export type LandLevel = 'full' | 'lite' | 'far' | 'probe';
@@ -23,6 +24,8 @@ export interface CanyonMeta {
   far: { side: number; cells: readonly number[] };
   height: HeightsMeta;
   heightFar: HeightsMeta;
+  /** 덤불과 바위를 심는 네모. */
+  spots: SpotBox;
 }
 
 /** scripts/assets/canyon.mjs가 만든다. */

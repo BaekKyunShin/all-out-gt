@@ -24,6 +24,9 @@ export const RING = { x0: -3264, z0: -2880, x1: 2976, z1: 2880, tile: 480, voxel
 /** 레이저 점: 깊이 30 = 있는 것 모두, 10 = 1.5m 간격. */
 export const POINTS = { near: { box: NEAR, depth: 30 }, ring: { box: { x0: -3300, z0: -2920, x1: 3012, z1: 2920 }, depth: 10 } };
 
+/** 덤불과 바위를 심는 네모(게임이 땅을 가진 곳 — src/data/canyonMeta.json에도 적는다). */
+export const SPOTS = { x0: -864, z0: -960, x1: 1056, z1: 960 };
+
 /** 화면 한 픽셀의 각도(1080p, 세로 화각 60°). */
 export const PIXEL = (60 * Math.PI) / 180 / 1080;
 

@@ -76,6 +76,26 @@ describe('붉은 협곡의 땅과 절벽', () => {
     for (let k = 0; k < track.px.length; k += 200) expect(Math.hypot(track.px[k]! - center.x, track.pz[k]! - center.z)).toBeLessThan(radius);
   });
 
+  it('덤불이 서고, 그림을 읽는 재질 둘과 그림자 재질 하나로 끝난다', () => {
+    const brush = canyon.group.getObjectByName('brush')!;
+    const bushes = brush.children as Mesh[];
+    expect(bushes.length).toBeGreaterThan(10);
+    expect(bushes.length).toBeLessThanOrEqual(56);
+    expect(new Set(bushes.map((m) => m.material)).size).toBe(2);
+    // 그림자는 길 가까운 것만.
+    for (const m of bushes) expect(m.castShadow).toBe(m.receiveShadow);
+    expect(bushes.some((m) => m.castShadow)).toBe(true);
+    expect(bushes.some((m) => !m.castShadow)).toBe(true);
+    brush.visible = false;
+    const without = shoot(scene, cam);
+    brush.visible = true;
+    const withBrush = shoot(scene, cam);
+    let changed = 0;
+    for (let k = 0; k < W * H; k++) if (Math.abs(withBrush[k * 4]! - without[k * 4]!) > 0.01) changed++;
+    expect(changed).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
   it('절벽 하나가 색·요철·그늘·결 네 장만 읽는다(구운 그림이라 가볍다)', () => {
     const wall = canyon.group.getObjectByName('cliff') as Mesh;
     const programs = r.info.programs!.filter((p) => p.cacheKey.includes('canyon-wall'));
@@ -203,6 +223,12 @@ describe('붉은 협곡의 땅과 절벽', () => {
       expect(names(bare).filter((n) => n === 'farCliff').length).toBeGreaterThan(0);
     }, (_nth, real) => gate.then(real), 6000);
   }, 60_000);
+
+  it('덤불 자리를 받지 못하면 덤불만 빠진다', () => without(/plants\.bin/, async (bare) => {
+    await bare.ready;
+    expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff', 'far']));
+    expect(names(bare)).not.toContain('brush');
+  }), 60_000);
 
   it('한 번 끊긴 것은 다시 물어 받는다', () => without(/height\.bin|probe\.bin/, async (bare) => {
     await bare.ready;
