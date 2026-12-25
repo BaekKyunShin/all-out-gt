@@ -363,5 +363,5 @@ test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙�
   expect(built.length).toBeGreaterThan(0);
   for (const f of built) expect(`/assets/${f}`).toMatch(re);
   // 해시가 없는 차 모델·사진은 1년 캐시에 걸리지 않는다
-  expect('/assets/cars/bmw-m4.glb').not.toMatch(re);
+  expect('/assets/cars/bmw-m4-csl.glb.z').not.toMatch(re);
 });

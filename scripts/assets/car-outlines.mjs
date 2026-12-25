@@ -1,4 +1,4 @@
-// 차끼리 부딪히는 모양: public/assets/cars/<id>.glb를 게임과 같은 로더로 불러, 범퍼 높이(0.2~0.7m)에서 위에서 본 볼록한 윤곽을 잰다(src/render/car/bodyOutline.ts).
+// 차끼리 부딪히는 모양: public/assets/cars/<id>.glb.z를 게임과 같은 로더로 불러, 범퍼 높이(0.2~0.7m)에서 위에서 본 볼록한 윤곽을 잰다(src/render/car/bodyOutline.ts).
 // 결과: src/data/carOutlineMeta.json(차마다 왼쪽 반 — 앞 가운데 → 뒤 가운데, [앞으로, 왼쪽으로] m) → src/sim/vehicle/params.ts가 읽는다.
 // 실행: node scripts/assets/car-outlines.mjs   (차 모델이나 크기를 바꾸면 다시 잰다 — src/render/car/bodyOutline.browser.test.ts가 낡은 값을 알려 준다)
 //       값이 바뀌면 친구 방의 판이 달라진다 → ROOM_RULES(src/online/room/version.ts)를 올리고 방 기준값을 다시 만든다. 기록 도전은 다른 차가 없어 그대로다.

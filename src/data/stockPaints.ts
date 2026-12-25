@@ -1,4 +1,4 @@
-/** 차마다의 기본 색(0xRRGGBB): 색을 고르지 않은 차가 입는 색. 차 모델(public/assets/cars/<id>.glb)의 도장 재질 색이다. */
+/** 차마다의 기본 색(0xRRGGBB): 색을 고르지 않은 차가 입는 색. 차 모델(public/assets/cars/<id>.glb.z)의 도장 재질 색이다. */
 export const STOCK_PAINTS: Readonly<Record<string, number>> = {
   'mazda-rx7': 0x929292,
   'ford-mustang-gt500': 0x004aa7,

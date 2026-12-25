@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CAR_MODEL_FITS } from '../render/car/carModels';
+import { carModelFile } from './carFiles';
 import { CARS } from './cars';
 import { STOCK_PAINTS } from './stockPaints';
 
@@ -21,7 +22,7 @@ interface Glb {
 
 /** GLB의 JSON 덩이(12바이트 머리 + 덩이 머리 8바이트 뒤)와 그 뒤의 데이터 덩이. */
 function readGlb(id: string): { json: Glb; data: Buffer } {
-  const bytes = readFileSync(fileURLToPath(new URL(`../../public/assets/cars/${id}.glb`, import.meta.url)));
+  const bytes = inflateSync(readFileSync(`public/${carModelFile(id)}`));
   const end = 20 + bytes.readUInt32LE(12);
   return { json: JSON.parse(bytes.subarray(20, end).toString()) as Glb, data: bytes.subarray(end + 8) };
 }

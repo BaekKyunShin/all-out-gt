@@ -19,11 +19,12 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Breather } from '../../core/breather';
 import { stockPaint } from '../../data/stockPaints';
 import type { CarSpec } from '../../sim/vehicle/types';
+import { fetchPacked } from '../core/packed';
 import { averageColor, type Pixels } from './averageColor';
 import type { BodyLights } from './bodyMaterial';
 import { bodyFrame, type WheelPlacement } from './bodyGeometry';
@@ -412,10 +413,23 @@ interface Rig {
   textures: ReadonlySet<Texture>;
 }
 
+/** 모델 파일을 받아 푼다. 담아 둔 것(.z)은 three의 로더를 거치지 않으므로, 다 풀 때까지 받는 중이라고 로더 관리자에 알린다(pendingLoads.ts). */
+async function loadGltf(url: string, onProgress?: (done: number) => void): Promise<GLTF> {
+  if (!url.endsWith('.z')) return loader.loadAsync(url);
+  const { manager } = loader;
+  manager.itemStart(url);
+  try {
+    return await loader.parseAsync(await fetchPacked(url, onProgress), '');
+  } catch (e) {
+    manager.itemError(url);
+    throw e;
+  } finally {
+    manager.itemEnd(url);
+  }
+}
+
 async function loadRig(car: CarSpec, fit: ModelFit, onProgress?: (done: number) => void): Promise<Rig> {
-  const gltf = await loader.loadAsync(fit.url, (e) => {
-    if (e.lengthComputable) onProgress?.(e.loaded / e.total);
-  });
+  const gltf = await loadGltf(fit.url, onProgress);
   // 모델을 푸는 일(GLTFLoader)이 이미 길었다
   const breather = new Breather(SLICE_MS);
   await breather.yield();
