@@ -107,7 +107,12 @@ describe('App — 친구 방 연결', () => {
     expect(menu.dataset.screen).toBe('main');
     app.menu.go('setup');
     key('Enter');
-    await vi.waitFor(() => expect(app.game.racing).toBe(true), { timeout: 30_000 });
+    // 장면이 다 선 뒤에 출발한다: 그리기 고리 대신 시험이 프레임을 돌린다.
+    const { frame } = app.game as unknown as { frame(time: number): void };
+    await vi.waitFor(() => {
+      frame.call(app.game, performance.now());
+      expect(app.game.racing).toBe(true);
+    }, { timeout: 60_000 });
     expect(app.menu.visible).toBe(false);
   });
 

@@ -24,6 +24,8 @@ export class ModelSwap {
   private ticket = 0;
   /** 마지막 요청이 아직 끝나지 않았는지. */
   private running = false;
+  /** 마지막 요청이 끝나면(끼웠든 못 받았든) 풀린다. 요청이 없었으면 이미 풀려 있다. */
+  done: Promise<unknown> = Promise.resolve();
 
   /** 받고 있는 요청이 있으면 끼우지 않게 한다. */
   cancel(): void {
@@ -40,14 +42,14 @@ export class ModelSwap {
    * 새 모델을 받아 그릴 준비를 마친 뒤 뷰의 지금 모델 자리에 끼운다. 끼웠으면 true.
    * 그 사이 더 새 요청이 왔거나, 취소됐거나, 지금 모델이 장면에서 빠졌으면 받은 모델을 버리고 false.
    */
-  async request(view: CarView, scene: Scene, steps: SwapSteps): Promise<boolean> {
+  request(view: CarView, scene: Scene, steps: SwapSteps): Promise<boolean> {
     const ticket = ++this.ticket;
     this.running = true;
-    try {
-      return await this.run(view, scene, steps, ticket);
-    } finally {
+    const all = this.run(view, scene, steps, ticket).finally(() => {
       if (ticket === this.ticket) this.running = false;
-    }
+    });
+    this.done = all;
+    return all;
   }
 
   private async run(view: CarView, scene: Scene, steps: SwapSteps, ticket: number): Promise<boolean> {
