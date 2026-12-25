@@ -157,7 +157,7 @@ document.querySelector('[data-acct-close]')?.addEventListener('click', (e) => {
 // 로그아웃: 게임과 같은 서버 로그아웃(site/auth.ts signOut). 실패하면 로그인 상태 그대로 두고 알린다.
 document.querySelector('[data-logout]')?.addEventListener('click', () => {
   void auth.logout().then((ok) => {
-    showToast(ok ? '로그아웃했어요' : '로그아웃하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+    showToast(ok ? '로그아웃했습니다' : '로그아웃하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
     if (ok) document.querySelector<HTMLElement>('[data-login]')?.focus();
   });
 });

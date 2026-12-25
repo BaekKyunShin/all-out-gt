@@ -1056,7 +1056,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   // 로그아웃: 게임과 같은 서버 로그아웃 → 로그인 기억을 지우고 로그인 전으로(초점은 「로그인」에).
   await page.locator('[data-logout]').click();
   await expect(html).toHaveAttribute('data-auth', 'out');
-  await expect(page.locator('[data-toast]')).toHaveText('로그아웃했어요');
+  await expect(page.locator('[data-toast]')).toHaveText('로그아웃했습니다');
   await expect(page.locator('.gnb__login')).toBeFocused();
   await expect(page.locator('.strip__cell--best')).toBeHidden();
   await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
