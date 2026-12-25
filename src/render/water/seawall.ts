@@ -9,7 +9,6 @@ import {
   MeshStandardMaterial,
   Quaternion,
   SRGBColorSpace,
-  TextureLoader,
   Vector3,
   type Material,
   type Texture,
@@ -19,6 +18,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createRng } from '../../core/rng';
 import type { Conditions } from '../../data/conditions';
 import { patchMaterial } from '../core/materialPatch';
+import { sceneLoad, sceneTexture } from '../core/pendingLoads';
 import { boundedGrid, groupByTile } from '../track/scenery/tiles';
 import { photoTexture } from '../track/trackMaterials';
 import { WET_GLSL } from '../weather/wetSurface';
@@ -351,7 +351,7 @@ function rockTexture(key: string, map: 'color' | 'normal' | 'orm'): Texture {
   const id = `${key}_${map}`;
   const hit = rockTextures.get(id);
   if (hit) return hit;
-  const t = new TextureLoader().load(`${import.meta.env.BASE_URL}assets/props/tex/${id}.webp`);
+  const t = sceneTexture(`${import.meta.env.BASE_URL}assets/props/tex/${id}.webp`);
   t.anisotropy = 4;
   if (map === 'color') t.colorSpace = SRGBColorSpace;
   rockTextures.set(id, t);
@@ -506,21 +506,23 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
       return { mesh, n: ids.length };
     });
     if (photo) {
-      void loader.loadAsync(`${import.meta.env.BASE_URL}assets/props/${key}.glb`).then((gltf) => {
-        let geo: BufferGeometry | undefined;
-        gltf.scene.traverse((o) => {
-          const m = o as Mesh;
-          if (m.isMesh && !geo) geo = m.geometry;
-        });
-        if (!geo) return;
-        loadedGeos.push(geo);
-        for (const { mesh, n } of meshes) {
-          mesh.geometry.dispose();
-          mesh.geometry = geo;
-          mesh.count = n;
-          mesh.computeBoundingSphere();
-        }
-      });
+      void sceneLoad(
+        loader.loadAsync(`${import.meta.env.BASE_URL}assets/props/${key}.glb`).then((gltf) => {
+          let geo: BufferGeometry | undefined;
+          gltf.scene.traverse((o) => {
+            const m = o as Mesh;
+            if (m.isMesh && !geo) geo = m.geometry;
+          });
+          if (!geo) return;
+          loadedGeos.push(geo);
+          for (const { mesh, n } of meshes) {
+            mesh.geometry.dispose();
+            mesh.geometry = geo;
+            mesh.count = n;
+            mesh.computeBoundingSphere();
+          }
+        }),
+      );
     }
   });
 
