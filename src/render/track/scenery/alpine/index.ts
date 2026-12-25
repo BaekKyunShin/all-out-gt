@@ -1,8 +1,9 @@
-import { Group, InstancedMesh, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three';
+import { Group, type BufferGeometry, type Mesh, type MeshStandardMaterial, type Object3D, type WebGLRenderer } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Conditions } from '../../../../data/conditions';
 import type { TrackDef } from '../../../../data/tracks/types';
 import type { Track } from '../../../../sim/track/track';
+import { inflate } from '../../../core/packed';
 import type { QualitySettings } from '../../../core/quality';
 import { sunDirection } from '../../../env/environment';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
@@ -15,7 +16,7 @@ import { Ground, groundGeometries } from './ground';
 import { hillShade } from './hillShade';
 import { loadHouses, type Houses } from './houses';
 import { ALPS_META, alpsUrl, type AlpsMesh, type MeshLevel } from './meta';
-import { inflate, unpackMesh } from './meshCodec';
+import { unpackMesh } from './meshCodec';
 import { farGeometries, Mountains, placeAt, placed, type FarLight } from './mountains';
 import { Rocks } from './rocks';
 import { alpineSite } from './site';
@@ -275,7 +276,6 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       rocks.dispose();
       houses?.dispose();
       venue.dispose();
-      for (const m of venue.meshes) if (m instanceof InstancedMesh) m.dispose();
       for (const m of venue.materials) m.dispose();
       grass?.dispose();
     },

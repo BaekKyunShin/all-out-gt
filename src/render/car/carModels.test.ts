@@ -1,12 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { carModelFile } from '../../data/carFiles';
 import { CARS } from '../../data/cars';
 import { classifyMaterial, isInvisible, type MaterialInfo, type MaterialKind } from './carMaterials';
 import { CAR_MODEL_FITS } from './carModels';
 import { kindRules } from './modelCar';
 
-/** 게임에 실린 차 모델(public/assets/cars/<id>.glb)의 재질 목록: 이름·분류에 쓰는 속성·그 재질로 그리는 삼각형 수. */
+/** 게임에 실린 차 모델(public/assets/cars/<id>.glb.z)의 재질 목록: 이름·분류에 쓰는 속성·그 재질로 그리는 삼각형 수. */
 interface GlbMaterial extends MaterialInfo {
   triangles: number;
 }
@@ -24,7 +25,7 @@ interface GltfJson {
 
 /** GLB 머리 12바이트 뒤 첫 덩어리가 JSON이다(정점 데이터는 풀지 않아도 재질·삼각형 수를 알 수 있다). */
 function readMaterials(id: string): GlbMaterial[] {
-  const glb = readFileSync(fileURLToPath(new URL(`../../../public/assets/cars/${id}.glb`, import.meta.url)));
+  const glb = inflateSync(readFileSync(`public/${carModelFile(id)}`));
   const length = glb.readUInt32LE(12);
   const json = JSON.parse(glb.subarray(20, 20 + length).toString('utf8')) as GltfJson;
   const triangles = json.materials.map(() => 0);
@@ -58,8 +59,11 @@ const kindsOf = (id: string): { m: GlbMaterial; kind: MaterialKind }[] => {
 };
 
 describe('차 모델 재질 규칙(실린 GLB 12종 전수)', () => {
-  it('모든 차에 실사 모델 설정이 있다', () => {
-    for (const id of ids) expect(CAR_MODEL_FITS[id], id).toBeDefined();
+  it('모든 차에 실사 모델 설정이 있고, 받을 파일이 있다', () => {
+    for (const id of ids) {
+      expect(CAR_MODEL_FITS[id], id).toBeDefined();
+      expect(existsSync(`public${CAR_MODEL_FITS[id]!.url}`), CAR_MODEL_FITS[id]!.url).toBe(true);
+    }
   });
 
   it.each(ids)('%s: 차체 도장이 도장 규칙에 걸린다(차고에서 고른 색이 칠해진다)', (id) => {

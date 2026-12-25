@@ -13,22 +13,32 @@ interface Inside {
   frame(time: number): void;
 }
 
+/** 화면마다 살아 있는 GPU 버퍼 수. three는 InstancedMesh의 자리·색 버퍼를 지오메트리로 세지 않아 info로는 남는 것이 보이지 않는다. */
+const buffers = new WeakMap<WebGL2RenderingContext, number>();
+
+interface Held {
+  geometries: number;
+  textures: number;
+  buffers: number;
+}
+
 /**
  * 한 프레임씩 직접 그리며 GPU 자원 수가 1초 동안 그대로일 때까지 기다린다(텍스처가 늦게 올라오는 것까지).
  * 그리기 고리(start)를 돌리지 않는다: 같이 도는 다른 브라우저 시험을 느리게 하지 않게 필요한 프레임만 그린다.
  */
-async function settle(g: Inside): Promise<{ geometries: number; textures: number }> {
+async function settle(g: Inside): Promise<Held> {
   const r = g.renderer;
+  const held = (): Held => ({ geometries: r.info.memory.geometries, textures: r.info.memory.textures, buffers: buffers.get(r.getContext() as WebGL2RenderingContext) ?? 0 });
   let last = '';
   let still = 0;
   for (let k = 0; k < 60 && still < 4; k++) {
     g.frame(performance.now());
     await wait(250);
-    const now = `${r.info.memory.geometries}/${r.info.memory.textures}`;
+    const now = Object.values(held()).join('/');
     still = now === last ? still + 1 : 0;
     last = now;
   }
-  return { geometries: r.info.memory.geometries, textures: r.info.memory.textures };
+  return held();
 }
 
 describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
@@ -36,6 +46,17 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
   // 반사 프로브(중간 품질 이상)의 버리기는 reflectionProbe.browser.test.ts가 따로 본다.
   beforeAll(async () => {
     await page.viewport(320, 180);
+    const gl = WebGL2RenderingContext.prototype;
+    const { createBuffer, deleteBuffer } = gl;
+    gl.createBuffer = function () {
+      buffers.set(this, (buffers.get(this) ?? 0) + 1);
+      return createBuffer.call(this);
+    };
+    gl.deleteBuffer = function (b) {
+      if (b) buffers.set(this, (buffers.get(this) ?? 0) - 1);
+      deleteBuffer.call(this, b);
+    };
+    return () => Object.assign(gl, { createBuffer, deleteBuffer });
   });
 
   it('도심 → 해안 → 도심: 트랙·장면이 바뀌고, 두 번 왕복해도 GPU 자원이 늘지 않는다', { timeout: 300_000 }, async () => {
@@ -71,6 +92,8 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     expect(after.geometries).toBeLessThanOrEqual(base.geometries * 1.05);
     expect(after.textures).toBeGreaterThanOrEqual(base.textures * 0.95);
     expect(after.textures).toBeLessThanOrEqual(base.textures * 1.05);
+    // 버퍼는 하나도 남지 않는다(가로등·관중·나무의 자리 버퍼까지).
+    expect(after.buffers).toBeLessThanOrEqual(base.buffers);
   });
 
   it('해안 → 알프스 → 해안: 늦게 오는 땅·산까지 붙고, 두 번 왕복해도 GPU 자원이 늘지 않는다', { timeout: 300_000 }, async () => {
@@ -81,7 +104,7 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     const g = game as unknown as Inside & { sceneUp: boolean };
     game.showMenu();
     g.env.releaseSkies();
-    const visit = async (id: string): Promise<{ geometries: number; textures: number }> => {
+    const visit = async (id: string): Promise<Held> => {
       game.setTrack(id);
       await vi.waitFor(() => expect(g.sceneUp).toBe(true), { timeout: 60_000, interval: 50 });
       if (id === 'alpine') expect(g.scene.getObjectByName('alpine')!.children.length).toBeGreaterThan(20);
@@ -95,6 +118,7 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
       console.log('[trackswap] memory', id, base, after);
       expect(Math.abs(after.geometries / base.geometries - 1)).toBeLessThan(0.05);
       expect(Math.abs(after.textures / base.textures - 1)).toBeLessThan(0.05);
+      expect(after.buffers).toBeLessThanOrEqual(base.buffers);
     }
     // 받는 도중에 돌아가도 버린 장면에 늦게 붙거나 남는 것이 없다.
     await visit('coast');

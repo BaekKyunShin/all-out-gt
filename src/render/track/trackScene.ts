@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, type BufferGeometry, type Material, type Object3D, type WebGLRenderer } from 'three';
+import { Group, InstancedMesh, Mesh, MeshStandardMaterial, PlaneGeometry, type BufferGeometry, type Material, type Object3D, type WebGLRenderer } from 'three';
 import type { Conditions } from '../../data/conditions';
 import { citySceneryOf, type TrackDef } from '../../data/tracks/types';
 import type { RacingLine } from '../../sim/ai/racingLine';
@@ -121,6 +121,10 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
       alps?.applyConditions(c);
     },
     dispose() {
+      // three는 자리·색 버퍼를 InstancedMesh의 dispose에서만 지운다: 지오메트리만 버리면 서킷을 바꿀 때마다 GPU에 쌓인다.
+      group.traverse((o) => {
+        if (o instanceof InstancedMesh) o.dispose();
+      });
       city?.dispose();
       alps?.dispose();
       rail?.dispose();

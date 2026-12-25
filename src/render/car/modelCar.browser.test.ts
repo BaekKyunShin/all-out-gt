@@ -20,9 +20,10 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CARS } from '../../data/cars';
 import { STOCK_PAINTS } from '../../data/stockPaints';
+import { loadsPending } from '../core/pendingLoads';
 import type { CarModel } from './buildCar';
 import { lensSide } from './carMaterials';
 import { LAMP_OFF } from './lampSide';
@@ -74,6 +75,23 @@ it('받는 동안 얼마나 받았는지(0~1)를 알리고, 다 받으면 1이�
   expect(seen.at(-1)).toBe(1);
   expect(seen).toEqual([...seen].sort((a, b) => a - b));
   expect(seen[0]).toBeGreaterThan(0);
+});
+
+it('다 받아 풀 때까지 받는 중이라고 알린다(서킷을 바꾼 뒤 덮어 두는 판단이 본다). 못 받으면 거절하고 알림도 끝난다', async () => {
+  const fit = CAR_MODEL_FITS['mazda-rx7']!;
+  await vi.waitFor(() => expect(loadsPending()).toBe(false));
+  // 다 받은 뒤(몫 1)에도 푸는 동안은 받는 중이다: 여기서 끝났다고 알리면 덜 선 차가 보인다.
+  const parsing: boolean[] = [];
+  let shown = false;
+  const loading = loadModelCar(specOf('mazda-rx7'), fit, undefined, (done) => {
+    if (done === 1) setTimeout(() => shown || parsing.push(loadsPending()));
+  }).then(() => (shown = true));
+  expect(loadsPending()).toBe(true);
+  await loading;
+  expect(parsing).toEqual([true]);
+  await vi.waitFor(() => expect(loadsPending()).toBe(false));
+  await expect(loadModelCar(specOf('mazda-rx7'), { ...fit, url: '/assets/cars/nowhere.glb.z' })).rejects.toThrow();
+  expect(loadsPending()).toBe(false);
 });
 
 describe('loadModelCar(실린 차 모델 12종)', () => {

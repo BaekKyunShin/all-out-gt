@@ -1,0 +1,50 @@
+{
+  "audi-r8-v10": {
+    "bytes": 1653760,
+    "sha256": "c541edca37a5446aba08a69db93819166836e959e227067022e9fe3c5c96fff4"
+  },
+  "bmw-m4-csl": {
+    "bytes": 6014208,
+    "sha256": "4993d63125c48067cf6dafb538e0bcfa441a91862e8ae57759eb155710b5206e"
+  },
+  "bugatti-chiron-super-sport": {
+    "bytes": 4617836,
+    "sha256": "6d311dcd00b65b245f04605e6ad62f5bcc263c6bf79d8763623a01d798f762fc"
+  },
+  "ferrari-812-competizione": {
+    "bytes": 3907928,
+    "sha256": "aa3e7999bb2409780fae4d37440c220a23ebc90009b2202b2198bacec0556ffb"
+  },
+  "ford-mustang-gt500": {
+    "bytes": 3212772,
+    "sha256": "1a132fb5744d86444181fd71ec35a327ef19f5398e01aeeed52840e796258e1f"
+  },
+  "lamborghini-aventador-svj": {
+    "bytes": 4089948,
+    "sha256": "d75884fae6473ffe1ad82e7fa1b73eeae7f0e6d24f2d81ebff0cd3483216252b"
+  },
+  "mazda-rx7": {
+    "bytes": 1469636,
+    "sha256": "952b97997c81fe80aed22fdc6ff10a80983f127debd26e01ff9cf432b571bfbf"
+  },
+  "mclaren-720s": {
+    "bytes": 1457104,
+    "sha256": "d39480a749863978dc4d47bb5f5eefe00ee2f9b9ba6acede577d1a609a79ebbb"
+  },
+  "mercedes-amg-gt-black-series": {
+    "bytes": 4272120,
+    "sha256": "00a98040ab90a22eff40851bc59434055a171eab72f75d77619abc8ce613d42f"
+  },
+  "nissan-gtr-nismo": {
+    "bytes": 4167360,
+    "sha256": "a59e04c796d66df353273b53bc46186b6c4cb4faec8332dd64cd0d1604bd2396"
+  },
+  "porsche-911-gt3-rs": {
+    "bytes": 6686476,
+    "sha256": "129ef82435bcb0bb945d51bb045d06fa2f42e8fd93f36f58484810010cc2ea7c"
+  },
+  "porsche-taycan-turbo-gt": {
+    "bytes": 2543424,
+    "sha256": "0b562d446212c7233f8a3472c5ea1506b87df2377246dea1fcec351b92270f08"
+  }
+}

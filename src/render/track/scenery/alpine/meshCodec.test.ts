@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { chartRows, inflate, packVertices, planesOf, unpackVertices, type ChartRow } from './meshCodec';
+import { chartRows, packVertices, planesOf, unpackVertices, type ChartRow } from './meshCodec';
 
 const rng = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 
@@ -72,10 +72,5 @@ describe('산·땅 꼭짓점 담기', () => {
     const v = farVertices(10);
     new DataView(v.buffer).setUint16(6, 9, true);
     expect(() => packVertices(v, place, { table: chartRows(charts), side: SIDE })).toThrow('조각');
-  });
-
-  it('inflate: 브라우저의 풀기로 원래 바이트가 나온다', async () => {
-    const v = groundVertices(500);
-    expect(await inflate(new Blob([new Uint8Array(deflateSync(v))]).stream())).toEqual(v);
   });
 });

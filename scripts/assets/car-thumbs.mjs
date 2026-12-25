@@ -1,4 +1,4 @@
-// 차 옆모습 썸네일: public/assets/cars/<id>.glb를 게임과 같은 로더·재질로 불러 스튜디오 빛 아래 정측면(앞이 오른쪽)으로 굽는다.
+// 차 옆모습 썸네일: public/assets/cars/<id>.glb.z를 게임과 같은 로더·재질로 불러 스튜디오 빛 아래 정측면(앞이 오른쪽)으로 굽는다.
 // 결과: public/assets/cars/thumbs/<id>.webp(투명 배경, 모든 차가 같은 틀·같은 축척·같은 접지선),
 //       src/data/carThumbsMeta.json(틀 크기·접지선·픽셀/미터·차마다 차체 경계) → src/data/carThumbs.ts가 읽는다.
 // 실행: node scripts/assets/car-thumbs.mjs [차 id...] [--preview]   (Vite로 게임 코드를 내주고 헤드리스 크로미움에서 굽는다. 토큰 필요 없음)

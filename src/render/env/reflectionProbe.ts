@@ -482,6 +482,7 @@ export class ReflectionProbe {
       o.removeFromParent();
       const mesh = o as Mesh;
       if (mesh === this.proxies) {
+        this.proxies.dispose(); // 자리·색 버퍼
         mesh.geometry.dispose();
         (mesh.material as Material).dispose();
       } else {

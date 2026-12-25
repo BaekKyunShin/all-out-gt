@@ -173,8 +173,3 @@ export function unpackMesh(raw: Uint8Array, m: PackedMesh, side: number, decodeI
   decodeIndex(new Uint8Array(index.buffer), m.indexCount, 4, raw.subarray(head + planes.length));
   return { bytes: unpackVertices(planes, m.vertexCount, m, table), index };
 }
-
-/** deflate(zlib)로 담은 것을 푼다. */
-export async function inflate(body: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await new Response(body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
-}
