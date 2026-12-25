@@ -98,6 +98,36 @@ test('「게임 시작」: 떠 있던 사진이 그대로 펼쳐져 게임 로�
   }
 });
 
+test('페이지가 막 다 떴을 때(처음 열 때의 pageshow) 「게임 시작」을 눌러도 누른 것이 사라지지 않는다', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('[data-hero-cta]')!.click();
+    dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+  });
+  await page.waitForURL('**/play/?fullscreen=1', { waitUntil: 'commit', timeout: 5000 });
+});
+
+test('움직임을 줄인 화면: 사진을 고르면 그늘도 바로 바뀐다(뒤늦게 한 번 더 밝아지지 않는다)', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto('/');
+  const shades = await page.evaluate(async () => {
+    const out: string[][] = [];
+    for (const id of ['alpine', 'dusk']) {
+      document.getElementById(`slide-tab-${id}`)!.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const o = (sel: string, pseudo?: string): string => getComputedStyle(document.querySelector(sel)!, pseudo).opacity;
+      out.push([o('.band__shade'), o('.band__shade-dusk'), o('.hero__title', '::before')]);
+    }
+    return out;
+  });
+  expect(shades).toEqual([
+    ['1', '0', '0'],
+    ['0', '1', '1'],
+  ]);
+  await context.close();
+});
+
 test('첫 화면 글은 세 사진 모두에서 또렷하다(글 칸의 가장 밝은 1% 바탕과 5.5:1 이상)', async ({ browser }) => {
   for (const viewport of [
     { width: 1440, height: 900 },
@@ -107,7 +137,7 @@ test('첫 화면 글은 세 사진 모두에서 또렷하다(글 칸의 가장 �
     const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto('/');
-    await page.addStyleTag({ content: '.hero__logo, .hero__actions { opacity: 0 !important } .hero__line, .hero__meta { color: transparent !important } .band * { transition: none !important }' });
+    await page.addStyleTag({ content: '.hero__logo, .hero__actions { opacity: 0 !important } .hero__line, .hero__meta { color: transparent !important } .band *, .band *::before { transition: none !important }' });
     for (const slide of ['dusk', 'alpine', 'garage']) {
       await page.locator(`#slide-tab-${slide}`).click();
       await expect.poll(() => page.locator(`#slide-${slide} img`).evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);

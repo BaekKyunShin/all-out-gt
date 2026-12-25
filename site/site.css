@@ -748,7 +748,7 @@ html[data-platform='touch'] .gnb__login {
 }
 /* 왼쪽 글 자리를 덮는다. 밝은 낮 사진(알프스)에서는 두 점만 이은 그러데이션이 세로 경계로 보였다 → 여러 점으로 나눠 차 쪽(가운데 오른편)까지 천천히 걷는다.
    아래 절반도 일찍부터 눌러 글이 밝은 하늘·물빛이 아닌 어두운 그러데이션 위에 앉는다. 왼쪽 아래를 넓게 더 눌러 로고·버튼 자리를 만든다.
-   글 자리 대비는 768~2560px에서 세 사진 모두 6.2:1 이상이다(글 칸에서 가장 밝은 1% 자리로 셈, 2026-12-25). */
+   글 자리 대비는 e2e/site.spec.ts가 세 사진 모두 잰다(글 칸에서 가장 밝은 1% 자리와 5.5:1 이상). 1024px 이상에서 첫 장은 이 그늘 대신 아래 .band__shade-dusk를 쓴다. */
 .band__shade {
   background:
     linear-gradient(
@@ -3015,7 +3015,10 @@ main {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-  /* 움직임을 줄인 화면: 사진은 겹치지 않고 바로 바뀌고, 머무는 동안 다가오지도 않는다(저절로 넘어가지도 않는다, site/banner.ts). */
+  /* 움직임을 줄인 화면: 사진은 겹치지 않고 바로 바뀌고, 머무는 동안 다가오지도 않는다(저절로 넘어가지도 않는다, site/banner.ts). 그늘도 기다리지 않고 같이 바뀐다. */
+  .band__shade,
+  .band__shade-dusk,
+  .hero__title::before,
   .slide,
   .slide__img,
   .slide.is-on .slide__img {

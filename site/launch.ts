@@ -109,13 +109,19 @@ const standing = (): HTMLImageElement | null => document.querySelector<HTMLImage
 
 /**
  * 덮개 사진을 지금 떠 있는 장으로 갈아입히고 미리 풀어 둔다(사진이 바뀔 때마다 — site/main.ts). 랜딩이 받아 둔 같은 후보라 새로 받지 않는다.
+ * 떠 있는 장이 아직 오는 중이면(느린 회선) 다 온 앞 사진을 그대로 두고, 오면 갈아입는다 — 그 사이에 눌러도 덮개와 게임 로딩 화면이 비지 않는다.
  * 덮개가 켜진 뒤에는 그대로 둔다: 펼치는 중에 다음 장으로 넘어가도 그림이 튀지 않는다.
  */
 export function dressLaunch(launch: HTMLElement): void {
   const art = launch.querySelector<HTMLImageElement>('.launch__art img');
   const hero = standing();
-  const [src, srcset] = [hero?.getAttribute('src'), hero?.getAttribute('srcset')];
-  if (!art || !src || !srcset || launch.classList.contains('is-on')) return;
+  if (!art || !hero || launch.classList.contains('is-on')) return;
+  if (!hero.complete || !hero.naturalWidth) {
+    hero.addEventListener('load', () => dressLaunch(launch), { once: true });
+    return;
+  }
+  const [src, srcset] = [hero.getAttribute('src'), hero.getAttribute('srcset')];
+  if (!src || !srcset) return;
   if (art.getAttribute('srcset') !== srcset) {
     art.srcset = srcset;
     art.src = src;
@@ -123,9 +129,9 @@ export function dressLaunch(launch: HTMLElement): void {
   art.decode().catch(() => {});
 }
 
-/** 누른 순간 떠 있던 사진을 게임에 알린다. 저장소가 막혔으면 게임은 첫 장으로 선다. */
-export function rememberPhoto(): void {
-  const name = photoName(standing()?.getAttribute('srcset'));
+/** 누른 순간 덮개에 선 사진(= 떠 있던 장)을 게임에 알린다. 저장소가 막혔으면 게임은 첫 장으로 선다. */
+export function rememberPhoto(launch: HTMLElement): void {
+  const name = photoName(launch.querySelector('.launch__art img')?.getAttribute('srcset'));
   if (!name) return;
   try {
     sessionStorage.setItem(BOOT_PHOTO_KEY, name);

@@ -25,21 +25,31 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- 첫 화면 로고: 장면을 가린 동안 먼저 선다(src/ui/menu/screens/title.ts). -->
     <link rel="preload" href="/assets/brand/logo.svg" as="image" type="image/svg+xml" />
-    <!-- 로딩 화면 사진(#boot-art): 랜딩 첫 장과 같은 사진·같은 후보(srcset·sizes — 랜딩에서 오면 받아 둔 것을 그대로 쓴다. src/ui/bootArt.test.ts가 같게 지킨다). -->
-    <link rel="preload" as="image" type="image/webp" fetchpriority="high"
-      imagesrcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" imagesizes="(min-width: 768px) 100vw, 134vw" />
-    <!-- 랜딩에서 「게임 시작」을 누른 순간 떠 있던 사진으로 로딩 화면을 연다(site/launch.ts rememberPhoto가 이 탭에 이름을 적는다 — 랜딩이 받아 둔 사진이라 새로 받지 않는다).
-         주소로 바로 왔거나 모르는 이름이면 첫 장(람보르기니) 그대로. 사진 자체는 아래 #boot-art 바로 뒤 스크립트가 바꾼다. -->
+    <!-- 로딩 화면 사진(#boot-art) 고르기 + 미리 받기: 랜딩에서 「게임 시작」을 누른 순간 떠 있던 사진(site/launch.ts rememberPhoto가 이 탭에 이름을 적는다)으로 연다.
+         적힌 것이 없으면(새 탭에서 주소로 옴) 랜딩 첫 장. 지우지 않으므로 새로 고침·품질을 바꿔 다시 열기에서도 같은 사진이다.
+         고른 사진 하나만 처음부터 받게 link와 #boot-art img의 주소를 스크립트가 적는다. 후보(srcset·sizes)는 랜딩과 같다 — 랜딩에서 오면 받아 둔 것을 그대로 쓴다
+         (src/ui/bootArt.test.ts · site/launch.test.ts가 같게 지킨다). -->
     <script>
       (function () {
-        var name = null;
+        var name = 'sunset-lambo';
         try {
-          name = sessionStorage.getItem('apex-overdrive:boot-photo');
+          var last = sessionStorage.getItem('apex-overdrive:boot-photo');
+          if (last === 'alpine-amg' || last === 'feature-cars') name = last;
         } catch (e) {}
-        if (name !== 'alpine-amg' && name !== 'feature-cars') return;
         document.documentElement.dataset.bootPhoto = name;
-        var link = document.querySelector('link[rel="preload"][imagesrcset]');
-        link.imageSrcset = link.imageSrcset.split('sunset-lambo').join(name);
+        var srcset = [960, 1280, 1600, 1920, 2560]
+          .map(function (w) {
+            return '/site/' + name + '-' + w + '.webp ' + w + 'w';
+          })
+          .join(', ');
+        var link = document.createElement('link');
+        link.setAttribute('rel', 'preload');
+        link.setAttribute('as', 'image');
+        link.setAttribute('type', 'image/webp');
+        link.setAttribute('fetchpriority', 'high');
+        link.setAttribute('imagesrcset', srcset);
+        link.setAttribute('imagesizes', '(min-width: 768px) 100vw, 134vw');
+        document.head.appendChild(link);
       })();
     </script>
     <!--
@@ -328,16 +338,12 @@
     <div id="app">
       <canvas id="game-canvas"></canvas>
       <div id="boot-art">
-        <img src="/site/sunset-lambo-1920.webp"
-          srcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" sizes="(min-width: 768px) 100vw, 134vw"
-          width="1920" height="1080" fetchpriority="high" alt="" />
+        <img sizes="(min-width: 768px) 100vw, 134vw" width="1920" height="1080" fetchpriority="high" alt="" />
         <script>
           (function () {
-            var name = document.documentElement.dataset.bootPhoto;
             var img = document.querySelector('#boot-art img');
-            if (!name) return;
-            img.srcset = img.srcset.split('sunset-lambo').join(name);
-            img.src = img.getAttribute('src').split('sunset-lambo').join(name);
+            img.srcset = document.querySelector('link[rel="preload"][imagesrcset]').getAttribute('imagesrcset');
+            img.src = '/site/' + document.documentElement.dataset.bootPhoto + '-1920.webp';
           })();
         </script>
       </div>

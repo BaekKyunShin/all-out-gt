@@ -226,9 +226,9 @@ const launch = document.querySelector<HTMLElement>('[data-launch]');
 let navigating = false;
 /** 넘어가기·안전 걷기 타이머. 뒤로 가기(bfcache)로 돌아오면 얼었던 타이머가 이어 돌아 새로 누른 덮개를 걷지 않게 지운다. */
 let launchTimers: number[] = [];
-/** 덮개 사진을 떠 있는 장에 맞춘다(시작 버튼이 있는 기기만, 덮개를 쓰지 않는 움직임 줄인 화면은 빼고). */
+/** 덮개 사진을 떠 있는 장에 맞춘다(시작 버튼이 있는 기기만). 덮개를 켜지 않는 움직임 줄인 화면도 — 게임에 넘기는 이름이 덮개 사진이다. */
 const dress = (): void => {
-  if (launch && device.canPlay && !reduceMotion.matches) dressLaunch(launch);
+  if (launch && device.canPlay) dressLaunch(launch);
 };
 const clearLaunchTimers = (): void => {
   for (const t of launchTimers) clearTimeout(t);
@@ -247,7 +247,7 @@ document.addEventListener('click', (e) => {
     e.preventDefault(); // 두 번 눌러도 한 번만 넘어간다
     return;
   }
-  rememberPhoto(); // 게임 로딩 화면이 지금 떠 있는 사진으로 선다
+  if (launch) rememberPhoto(launch); // 게임 로딩 화면이 지금 떠 있는 사진으로 선다
   if (launch && !reduceMotion.matches) {
     e.preventDefault();
     navigating = true;
@@ -267,15 +267,15 @@ document.addEventListener('click', (e) => {
 });
 
 // 뒤로 가기로 돌아오면(bfcache) 덮개를 걷고, 게임에서 바뀌었을 수 있는 지난번 차·로그인·기록을 다시 맞춘다(카드 높이는 initAuth 알림이 다시 잰다).
+// 처음 열 때의 pageshow(load 직후)는 그냥 둔다: 그 직전에 누른 「게임 시작」을 되돌리면 누른 것이 사라진다.
 addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
   navigating = false;
   clearLaunchTimers();
   if (launch) closeLaunch(launch);
   dress();
-  if (e.persisted) {
-    lastCar = applyLastCar();
-    auth.refresh();
-  }
+  lastCar = applyLastCar();
+  auth.refresh();
 });
 
 function openSheet(href: string): void {
