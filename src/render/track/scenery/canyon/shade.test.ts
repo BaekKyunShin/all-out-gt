@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { packHeights, shadeOf, unpackHeights, type Heights } from './shade';
+import type { Heights } from '../land/heightCodec';
+import { shadeOf } from './shade';
 
 const N = 200;
 /** 1m 칸의 평지에 선 벽(z = 60~64, 높이 20m). */
@@ -36,15 +37,5 @@ describe('shadeOf(이 높이 아래는 그늘)', () => {
     }
     const s = shadeOf(wall, 0, 45);
     expect(s[63 * N + 100]!).toBeLessThan(20);
-  });
-});
-
-describe('packHeights · unpackHeights(높이 담기)', () => {
-  it('0.25m 안에서 같고, 벽이 있어도 작다', () => {
-    const h = flat((i, j) => 12 * Math.sin(i / 17) + 9 * Math.cos(j / 23) + (i > 80 && i < 130 && j > 40 && j < 90 ? 75 : 0) - 30);
-    const { bytes, meta } = packHeights(h, 0.25);
-    const back = unpackHeights(bytes, meta);
-    expect([back.w, back.h, back.step, back.x0, back.z0]).toEqual([N, N, 1, 0, 0]);
-    for (let c = 0; c < N * N; c++) expect(Math.abs(back.data[c]! - h.data[c]!)).toBeLessThanOrEqual(0.1251);
   });
 });

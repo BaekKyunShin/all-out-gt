@@ -1,31 +1,29 @@
 // 구운 것을 게임이 받는 파일로: public/assets/canyon/* · src/data/canyonMeta.json.
-//   wall_<단계>.bin · ground_<단계>.bin — 꼭짓점·색인(land/meshCodec.ts, deflate). 단계: full(높음·중간) · lite(낮음) · far(코스 둘레 밖). probe.bin — 차에 비치는 성긴 풍경
+//   near_full.bin(높음·중간) · near_lite.bin(낮음) · far.bin(코스 둘레 밖) · probe.bin(차에 비치는 성긴 풍경) — 절벽과 땅의 겉면(canyon/landFile.ts)
 //   wall_<k>.webp — 절벽 색 2048² 두 층씩 세로로 · ground_color.webp — 땅 색 4096²(0.5m) · far_color.webp — 먼 땅 색 2048² 두 층(4m · 9m 칸)
 //   height.bin · height_far.bin — 그늘을 셈할 높이(1m · 8m 칸)
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { deflateSync } from 'node:zlib';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { isosurface } from '../../../src/render/track/scenery/canyon/bake/isosurface.ts';
 import { normalsOf, pick, shrink } from '../../../src/render/track/scenery/canyon/bake/reduce.ts';
-import { encodeShell, placementOf, stamped, thin, wedges } from '../../../src/render/track/scenery/canyon/bake/shell.ts';
+import { piecesOf, surfaceOf, thin, wedges } from '../../../src/render/track/scenery/canyon/bake/shell.ts';
 import { noise2 } from '../../../src/render/track/scenery/canyon/bake/strata.ts';
 import { thinShare } from '../../../src/render/track/scenery/canyon/bake/wall.ts';
 import { skyShare } from '../../../src/render/track/scenery/canyon/bake/sky.ts';
-import { packHeights } from '../../../src/render/track/scenery/canyon/shade.ts';
+import { packLand } from '../../../src/render/track/scenery/canyon/landFile.ts';
 import { fillHoles } from '../../../src/render/track/scenery/land/bake/fill.ts';
-import { meshFile } from '../../../src/render/track/scenery/land/bake/meshFile.ts';
-import { courseMark, orderMesh } from '../../../src/render/track/scenery/land/bake/pack.ts';
+import { courseMark } from '../../../src/render/track/scenery/land/bake/pack.ts';
 import { halve, sample, slopeAt } from '../../../src/render/track/scenery/land/bake/raster.ts';
-import { CHART_FLOATS, chartRows } from '../../../src/render/track/scenery/land/meshCodec.ts';
+import { packHeights } from '../../../src/render/track/scenery/land/heightCodec.ts';
 import { OUT, ROOT } from '../lib.mjs';
 import { sharedRaster } from '../land/store.mjs';
 import { parallel } from '../land/workers.mjs';
 import { canyonDef, game } from './grade.mjs';
 import { LINEAR, toSrgb } from './ground.mjs';
 import { loadUnwrap, wholeSkin } from './paint.mjs';
-import { ATLAS, FAR, SHELL, WORK } from './plan.mjs';
+import { ATLAS, FAR, PLACE, SHELL, WORK } from './plan.mjs';
 import { loadRaster } from './surface.mjs';
 
 const ME = import.meta.url;
@@ -34,9 +32,6 @@ const META = join(ROOT, 'src', 'data', 'canyonMeta.json');
 const STACK = 2;
 /** WebP 화질(게임이 다시 블록 압축을 한다). */
 const Q = { wall: 66, ground: 74 };
-/** 화면 밖을 거르는 네모 한 변(m). */
-const CELL = 240;
-
 const share = (a) => {
   const out = new a.constructor(new SharedArrayBuffer(a.byteLength));
   out.set(a);
@@ -89,27 +84,16 @@ async function meshes() {
     const [gx, gz] = slopeAt(calm, x, z, 5);
     return Math.hypot(gx, gz) + 0.12 * noise2(x / 23, z / 23, 5) > 0.24 && rel < 4;
   };
-  const save = async (name, e, place, table) => {
-    const o = await orderMesh(e);
+  const save = (name, w, place, use) => {
+    const { surface, pieces } = piecesOf(surfaceOf(w, place, use), patches);
     const file = join(DIR, `${name}.bin`);
-    writeFileSync(file, meshFile(o, place, table, true));
-    console.log(`  ${name} 삼각형 ${(o.indexCount / 3e3).toFixed(0)}k · 꼭짓점 ${(o.vertexCount / 1e3).toFixed(0)}k · ${(statSync(file).size / 1e6).toFixed(2)}MB`);
-    return { vertexCount: o.vertexCount, indexCount: o.indexCount, ...(table && { charts: table.table.length / CHART_FLOATS }), sky: true, ...place, groups: e.groups.map((g) => [g.start, g.count]) };
+    writeFileSync(file, packLand(surface, pieces, place));
+    const triangles = surface.index.length / 3;
+    const cliff = surface.patch ? surface.patch.reduce((a, q) => a + (q > 0 ? 1 : 0), 0) : 0;
+    console.log(`  ${name} 삼각형 ${(triangles / 1e3).toFixed(0)}k(절벽 ${(cliff / 1e3).toFixed(0)}k) · 꼭짓점 ${(surface.sky.length / 1e3).toFixed(0)}k · 조각 ${pieces.length} · ${(statSync(file).size / 1e6).toFixed(2)}MB`);
+    return { ...place, triangles, cliff };
   };
-  /** 그 메시가 쓰는 조각만 담은 표. */
-  const tableOf = (w) => {
-    const used = new Set(w.patch);
-    return { table: chartRows(stamped(patches.filter((_, k) => used.has(k)))), side: ATLAS.side };
-  };
-  const out = { wall: {}, ground: {} };
-  const place = placementOf([full]);
-  for (const [level, w, p, cell, use] of [['full', full, place, CELL, mark], ['lite', lite, place, CELL, mark], ['far', far, placementOf([far]), CELL * 6, undefined]]) {
-    const e = encodeShell(w, patches, ATLAS.side, p, cell, use);
-    out.wall[level] = await save(`wall_${level}`, e.wall, p, tableOf(w));
-    out.ground[level] = await save(`ground_${level}`, e.ground, p);
-  }
-  out.probe = await save('probe', encodeShell(probe, patches, ATLAS.side, place, 1e5).ground, place);
-  return out;
+  return { full: save('near_full', full, PLACE.near, mark), lite: save('near_lite', lite, PLACE.near, mark), far: save('far', far, PLACE.far), probe: save('probe', probe, PLACE.near) };
 }
 
 /** 차에 비치는 풍경과 차 그늘의 막: 보이지 않는 곳까지 한 벌로 이어진 성긴 겉면. 절벽까지 땅 재질로 그린다(위에서 본 그림의 벽 자리에는 둘레의 바위색이 들어 있다). */
@@ -180,7 +164,7 @@ function farHeights() {
   const low = sharedRaster(N, N, FAR.shade, (-N / 2 + 0.5) * FAR.shade, (-N / 2 + 0.5) * FAR.shade);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) low.data[j * N + i] = sample(h, low.x0 + i * FAR.shade, low.z0 + j * FAR.shade);
   const { bytes, meta } = packHeights(low, 1);
-  writeFileSync(join(DIR, 'height_far.bin'), deflateSync(bytes, { level: 9 }));
+  writeFileSync(join(DIR, 'height_far.bin'), bytes);
   return meta;
 }
 
@@ -194,7 +178,7 @@ function heights() {
     low.data[j * w + i] = Math.max(h.data[k], h.data[k + 1], h.data[k + h.w], h.data[k + h.w + 1]);
   }
   const { bytes, meta } = packHeights(low, 0.5);
-  writeFileSync(join(DIR, 'height.bin'), deflateSync(bytes, { level: 9 }));
+  writeFileSync(join(DIR, 'height.bin'), bytes);
   return meta;
 }
 
@@ -202,11 +186,11 @@ const size = (re) => readdirSync(DIR).filter((f) => re.test(f)).reduce((a, f) =>
 
 export async function write() {
   mkdirSync(DIR, { recursive: true });
-  for (const f of readdirSync(DIR)) if (/^(wall|ground|far|probe|height)/.test(f)) rmSync(join(DIR, f));
+  for (const f of readdirSync(DIR)) if (/^(wall|ground|near|far|probe|height)/.test(f)) rmSync(join(DIR, f));
   const { layers } = loadUnwrap();
-  const [mesh, def, { CANYON_SITE }] = await Promise.all([meshes(), canyonDef(), game('src/render/track/scenery/canyon/site.ts'), wallImages(layers), groundImage(), farImage()]);
+  const [land, def, { CANYON_SITE }] = await Promise.all([meshes(), canyonDef(), game('src/render/track/scenery/canyon/site.ts'), wallImages(layers), groundImage(), farImage()]);
   const height = heights();
   const heightFar = farHeights();
-  writeFileSync(META, JSON.stringify({ mark: courseMark(def.layout, undefined, CANYON_SITE), wall: { side: ATLAS.side, layers, stack: STACK, meshes: mesh.wall }, ground: { ...GROUND, meshes: mesh.ground }, far: { side: FAR.side, cells: FAR.cells }, probe: mesh.probe, height, heightFar }) + '\n');
+  writeFileSync(META, JSON.stringify({ mark: courseMark(def.layout, undefined, CANYON_SITE), land, wall: { side: ATLAS.side, layers, stack: STACK }, ground: GROUND, far: { side: FAR.side, cells: FAR.cells }, height, heightFar }) + '\n');
   console.log(`메시 ${size(/bin$/).toFixed(2)}MB(높이 ${size(/^height/).toFixed(2)}) · 절벽 색 ${size(/^wall.*webp/).toFixed(2)}MB · 땅 색 ${size(/^ground.*webp/).toFixed(2)}MB · 먼 땅 색 ${size(/^far.*webp/).toFixed(2)}MB · 결 ${size(/^detail/).toFixed(2)}MB · 합 ${size(/./).toFixed(1)}MB`);
 }

@@ -17,7 +17,7 @@ describe('구운 붉은 협곡(scripts/assets/canyon.mjs)', () => {
 
   it('게임이 받는 파일이 모두 있고, 받지 않는 파일은 없다', () => {
     const { layers, stack } = CANYON_META.wall;
-    const wanted = [...['full', 'lite', 'far'].flatMap((l) => [`wall_${l}.bin`, `ground_${l}.bin`]), 'probe.bin', 'height.bin', 'height_far.bin', 'ground_color.webp', 'far_color.webp', 'detail_ratio.webp', 'detail_normal.webp'];
+    const wanted = ['near_full.bin', 'near_lite.bin', 'far.bin', 'probe.bin', 'height.bin', 'height_far.bin', 'ground_color.webp', 'far_color.webp', 'detail_ratio.webp', 'detail_normal.webp'];
     for (let k = 0; k < Math.ceil(layers / stack); k++) wanted.push(`wall_${k}.webp`);
     for (const f of wanted) expect(existsSync(`${DIR}/${f}`), f).toBe(true);
     expect([...files].sort()).toEqual(wanted.sort());
@@ -29,8 +29,9 @@ describe('구운 붉은 협곡(scripts/assets/canyon.mjs)', () => {
   });
 
   it('낮음 품질의 절벽과 땅은 더 성기고, 차에 비치는 풍경은 그보다 더 성기다', () => {
-    const count = (l: 'full' | 'lite'): number => CANYON_META.wall.meshes[l].indexCount + CANYON_META.ground.meshes[l].indexCount;
-    expect(count('lite')).toBeLessThan(count('full') * 0.55);
-    expect(CANYON_META.probe.indexCount).toBeLessThan(count('lite') / 2);
+    const { full, lite, probe } = CANYON_META.land;
+    expect(lite.triangles).toBeLessThan(full.triangles * 0.55);
+    expect(probe.triangles).toBeLessThan(lite.triangles / 2);
+    expect(probe.cliff).toBe(0);
   });
 });

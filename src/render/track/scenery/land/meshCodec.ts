@@ -35,10 +35,10 @@ export function chartRows(charts: readonly ChartRow[]): Float32Array {
   return Float32Array.from(charts.flatMap((c) => [...c.u, ...c.v, c.u0, c.v0, c.texel, c.w, c.h, c.layer, c.px, c.py]));
 }
 
-/** 세로줄 수: 산 = x·y·z·조각·그림 자리 둘·면 방향 셋, 땅 = x·y·z·면 방향 셋. sky = 마지막 바이트(하늘이 보이는 정도)까지. */
-const columnsOf = (far: boolean, sky: boolean): number => (far ? 9 : 6) + (sky ? 1 : 0);
+/** 세로줄 수: 산 = x·y·z·조각·그림 자리 둘·면 방향 셋, 땅 = x·y·z·면 방향 셋. */
+const columnsOf = (far: boolean): number => (far ? 9 : 6);
 /** 담은 꼭짓점 n개의 바이트 수(줄마다 낮은 바이트 n개 + 높은 바이트 n개). */
-export const planesOf = (n: number, far: boolean, sky = false): number => n * 2 * columnsOf(far, sky);
+export const planesOf = (n: number, far: boolean): number => n * 2 * columnsOf(far);
 
 /** 조각 c에 비춘 그림 자리(u16). axis 0 = 가로, 1 = 세로. */
 function spot({ table, side }: ChartTable, c: number, axis: 0 | 1, x: number, y: number, z: number): number {
@@ -57,13 +57,13 @@ const views = (b: Uint8Array): { u16: Uint16Array; i16: Int16Array; i8: Int8Arra
   return { u16: new Uint16Array(b.buffer, b.byteOffset, n), i16: new Int16Array(b.buffer, b.byteOffset, n), i8: new Int8Array(b.buffer, b.byteOffset, b.byteLength) };
 };
 
-/** 굽기 쪽: 꼭짓점 → 세로줄. charts를 주면 산·절벽, 없으면 땅. */
-export function packVertices(vertices: Uint8Array, at: Placement, charts?: ChartTable, sky = false): Uint8Array {
+/** 굽기 쪽: 꼭짓점 → 세로줄. charts를 주면 산, 없으면 땅. */
+export function packVertices(vertices: Uint8Array, at: Placement, charts?: ChartTable): Uint8Array {
   const n = vertices.length / 16;
   const bytes = vertices.slice();
   const { u16, i16, i8 } = views(bytes);
-  const out = new Uint8Array(planesOf(n, charts !== undefined, sky));
-  const cols = columnsOf(charts !== undefined, sky);
+  const out = new Uint8Array(planesOf(n, charts !== undefined));
+  const cols = columnsOf(charts !== undefined);
   const last = new Int32Array(cols);
   const row = new Int32Array(cols);
   for (let k = 0; k < n; k++) {
@@ -85,7 +85,6 @@ export function packVertices(vertices: Uint8Array, at: Placement, charts?: Chart
       row[4] = i16[o + 6]! / 64;
       row[5] = i16[o + 5]! / 64 - up(row[3], row[4], 511);
     }
-    if (sky) row[cols - 1] = bytes[k * 16 + 15]!;
     for (let c = 0; c < cols; c++) {
       const d = ((row[c]! - last[c]!) << 16) >> 16;
       const zig = ((d << 1) ^ (d >> 31)) & 0xffff;
@@ -98,10 +97,10 @@ export function packVertices(vertices: Uint8Array, at: Placement, charts?: Chart
 }
 
 /** 게임 쪽: 세로줄 → 꼭짓점(16바이트). */
-export function unpackVertices(planes: Uint8Array, n: number, at: Placement, charts?: ChartTable, sky = false): Uint8Array {
+export function unpackVertices(planes: Uint8Array, n: number, at: Placement, charts?: ChartTable): Uint8Array {
   const out = new Uint8Array(n * 16);
   const { u16, i16, i8 } = views(out);
-  const cols = columnsOf(charts !== undefined, sky);
+  const cols = columnsOf(charts !== undefined);
   const row = new Int32Array(cols);
   for (let k = 0; k < n; k++) {
     for (let c = 0; c < cols; c++) {
@@ -129,7 +128,6 @@ export function unpackVertices(planes: Uint8Array, n: number, at: Placement, cha
       i16[o + 5] = (up(row[3]!, row[4]!, 511) + row[5]!) * 64;
       i16[o + 6] = row[4]! * 64;
     }
-    if (sky) out[k * 16 + 15] = row[cols - 1]!;
   }
   return out;
 }
@@ -162,18 +160,16 @@ function owner(charts: ChartTable, layer: number, u: number, v: number, x: numbe
 export interface PackedMesh extends Placement {
   vertexCount: number;
   indexCount: number;
-  /** 산·절벽: 파일 맨 앞에 둔 조각 수(없으면 땅). */
+  /** 산: 파일 맨 앞에 둔 조각 수(없으면 땅). */
   charts?: number;
-  /** 꼭짓점의 마지막 바이트에 하늘이 보이는 정도가 있다. */
-  sky?: boolean;
 }
 
 /** 풀린 파일(조각 표 → 꼭짓점 세로줄 → meshopt 색인) → 꼭짓점과 색인. */
 export function unpackMesh(raw: Uint8Array, m: PackedMesh, side: number, decodeIndex: (target: Uint8Array, count: number, size: number, source: Uint8Array) => void): { bytes: Uint8Array; index: Uint32Array } {
   const head = (m.charts ?? 0) * CHART_FLOATS * 4;
-  const planes = raw.subarray(head, head + planesOf(m.vertexCount, m.charts !== undefined, m.sky));
+  const planes = raw.subarray(head, head + planesOf(m.vertexCount, m.charts !== undefined));
   const table = m.charts === undefined ? undefined : { table: new Float32Array(Uint8Array.from(raw.subarray(0, head)).buffer), side };
   const index = new Uint32Array(m.indexCount);
   decodeIndex(new Uint8Array(index.buffer), m.indexCount, 4, raw.subarray(head + planes.length));
-  return { bytes: unpackVertices(planes, m.vertexCount, m, table, m.sky), index };
+  return { bytes: unpackVertices(planes, m.vertexCount, m, table), index };
 }

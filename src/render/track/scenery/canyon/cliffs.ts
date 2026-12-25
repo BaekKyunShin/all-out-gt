@@ -23,61 +23,42 @@ import { AtlasPool } from '../land/atlasPool';
 import { shadedSunBegin } from '../land/shadedSun';
 import { DETAIL, DETAIL_PARS, type DetailUniforms } from './detail';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
-import { CANYON_META, canyonUrl, type CanyonMesh } from './meta';
+import type { LandParts, LandPlace, LandTile } from './landFile';
+import { CANYON_META, canyonUrl } from './meta';
 import { texelGlsl } from './stamp';
 
-/**
- * 구운 꼭짓점(16바이트: u16 x·y·z·층과 칸 크기(stamp.ts), u16 그림 자리, i8 면 방향, u8 하늘) → 그리기 묶음마다 지오메트리.
- */
-export function wallGeometries(bytes: Uint8Array, index: Uint32Array, m: CanyonMesh): BufferGeometry[] {
-  const n = m.vertexCount;
-  const u16 = new Uint16Array(bytes.buffer, bytes.byteOffset, n * 8);
-  const i8 = new Int8Array(bytes.buffer, bytes.byteOffset, n * 16);
-  const position = new Uint16Array(n * 4);
-  const tile = new Uint16Array(n * 2);
-  const face = new Int8Array(n * 4);
-  const sky = new Uint8Array(n * 4);
-  for (let k = 0; k < n; k++) {
-    for (let c = 0; c < 3; c++) {
-      position[k * 4 + c] = u16[k * 8 + c]!;
-      face[k * 4 + c] = i8[k * 16 + 12 + c]!;
-    }
-    face[k * 4 + 3] = bytes[k * 16 + 6]!;
-    tile[k * 2] = u16[k * 8 + 4]!;
-    tile[k * 2 + 1] = u16[k * 8 + 5]!;
-    openTo(sky, k, bytes[k * 16 + 15]!);
-    sky[k * 4 + 1] = bytes[k * 16 + 7]!;
-  }
-  return grouped({ position: new BufferAttribute(position, 4), aTile: new BufferAttribute(tile, 2, true), aFace: new BufferAttribute(face, 4), aSky: new BufferAttribute(sky, 4, true) }, index, m);
+/** 절벽의 그리기 자료 → 묶음마다 지오메트리. */
+export function wallGeometries({ position, tile, face, sky, index, tiles }: LandParts['wall'], place: LandPlace): BufferGeometry[] {
+  return grouped({ position: new BufferAttribute(position, 4), aTile: new BufferAttribute(tile, 2, true), aFace: new BufferAttribute(face, 4), aSky: new BufferAttribute(sky, 4, true) }, index, tiles, place);
 }
 
-/** 땅의 꼭짓점(u16 x·y·z, i16 면 방향, u8 하늘) → 그리기 묶음마다 지오메트리. */
-export function soilGeometries(bytes: Uint8Array, index: Uint32Array, m: CanyonMesh): BufferGeometry[] {
-  const n = m.vertexCount;
-  const u16 = new Uint16Array(bytes.buffer, bytes.byteOffset, n * 8);
-  const i16 = new Int16Array(bytes.buffer, bytes.byteOffset, n * 8);
-  const position = new Uint16Array(n * 4);
-  const normal = new Int16Array(n * 4);
-  const sky = new Uint8Array(n * 4);
-  for (let k = 0; k < n; k++) {
-    for (let c = 0; c < 3; c++) {
-      position[k * 4 + c] = u16[k * 8 + c]!;
-      normal[k * 4 + c] = i16[k * 8 + 4 + c]!;
-    }
-    openTo(sky, k, bytes[k * 16 + 15]!);
-  }
-  return grouped({ position: new BufferAttribute(position, 4), normal: new BufferAttribute(normal, 4, true), aSky: new BufferAttribute(sky, 4, true) }, index, m);
+export function soilGeometries({ position, normal, sky, index, tiles }: LandParts['soil'], place: LandPlace): BufferGeometry[] {
+  return grouped({ position: new BufferAttribute(position, 4), normal: new BufferAttribute(normal, 4, true), aSky: new BufferAttribute(sky, 4, true) }, index, tiles, place);
+}
+
+/** 꼭짓점을 나눠 쓰며 묶음마다 색인 범위만 다른 지오메트리. 메시의 배율이 축마다 달라, 공의 반지름은 가장 큰 배율로 나눠 둔다. */
+function grouped(attrs: Record<string, BufferAttribute>, index: Uint32Array, tiles: readonly LandTile[], { origin, scale }: LandPlace): BufferGeometry[] {
+  const ix = new BufferAttribute(index, 1);
+  return tiles.map(({ start, count, center, radius }) => {
+    const g = new BufferGeometry();
+    for (const [name, a] of Object.entries(attrs)) g.setAttribute(name, a);
+    g.setIndex(ix);
+    g.setDrawRange(start, count);
+    const [x, y, z] = center.map((v, c) => (v - origin[c]!) / scale[c]!) as [number, number, number];
+    g.boundingSphere = new Sphere(new Vector3(x, y, z), radius / Math.max(...scale));
+    return g;
+  });
 }
 
 /** 겉면을 안쪽으로 depth(m)만큼 물린 한 벌(색인은 나눠 쓴다). */
-export function sunken(g: BufferGeometry, m: CanyonMesh, depth: number): BufferGeometry {
+export function sunken(g: BufferGeometry, { scale }: LandPlace, depth: number): BufferGeometry {
   const out = new BufferGeometry();
   const p = g.getAttribute('position').array as Uint16Array;
   const n = g.getAttribute('normal').array as Int16Array;
   const moved = new Uint16Array(p.length);
   for (let k = 0; k < p.length; k += 4) {
     const l = Math.hypot(n[k]!, n[k + 1]!, n[k + 2]!) || 1;
-    for (let c = 0; c < 3; c++) moved[k + c] = Math.min(65535, Math.max(0, Math.round(p[k + c]! - (n[k + c]! / l) * (depth / m.scale[c]!))));
+    for (let c = 0; c < 3; c++) moved[k + c] = Math.min(65535, Math.max(0, Math.round(p[k + c]! - (n[k + c]! / l) * (depth / scale[c]!))));
   }
   out.setAttribute('position', new BufferAttribute(moved, 4));
   out.setAttribute('normal', g.getAttribute('normal'));
@@ -86,35 +67,6 @@ export function sunken(g: BufferGeometry, m: CanyonMesh, depth: number): BufferG
   out.setDrawRange(g.drawRange.start, g.drawRange.count);
   out.boundingSphere = g.boundingSphere!.clone();
   return out;
-}
-
-/** 하늘 바이트를 푼다: x = 하늘이 보이는 몫, z = 표시(절벽: 얇은 층, 땅: 돌밭). */
-function openTo(sky: Uint8Array, k: number, v: number): void {
-  sky[k * 4] = (v >> 1) * 2;
-  sky[k * 4 + 2] = v & 1 ? 255 : 0;
-}
-
-/** 꼭짓점을 나눠 쓰며 묶음마다 색인 범위만 다른 지오메트리. 화면 밖을 거를 공은 세계 크기로 잰다(축마다 배율이 다르다). */
-function grouped(attrs: Record<string, BufferAttribute>, index: Uint32Array, m: CanyonMesh): BufferGeometry[] {
-  const ix = new BufferAttribute(index, 1);
-  const p = attrs['position']!.array;
-  const largest = Math.max(...m.scale);
-  return m.groups.map(([start = 0, count = 0]) => {
-    const g = new BufferGeometry();
-    for (const [name, a] of Object.entries(attrs)) g.setAttribute(name, a);
-    g.setIndex(ix);
-    g.setDrawRange(start, count);
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
-    for (let k = start; k < start + count; k++) for (let c = 0; c < 3; c++) {
-      const v = p[index[k]! * 4 + c]!;
-      if (v < lo[c]!) lo[c] = v;
-      if (v > hi[c]!) hi[c] = v;
-    }
-    const r = Math.hypot(...[0, 1, 2].map((c) => (hi[c]! - lo[c]!) * m.scale[c]!)) / 2;
-    g.boundingSphere = new Sphere(new Vector3(...([0, 1, 2].map((c) => (lo[c]! + hi[c]!) / 2) as [number, number, number])), r / largest);
-    return g;
-  });
 }
 
 interface WallUniforms {

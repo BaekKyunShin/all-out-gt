@@ -69,6 +69,13 @@ describe('붉은 협곡의 땅과 절벽', () => {
     expect(red / (W * H)).toBeGreaterThan(0.45);
   });
 
+  it('차에 비치는 풍경과 차에 드리우는 그늘은 코스 네 귀퉁이까지 한 벌이다', () => {
+    const low = canyon.group.children.filter((o) => o.name === 'low') as Mesh[];
+    expect(low).toHaveLength(1);
+    const { center, radius } = low[0]!.geometry.boundingSphere!.clone().applyMatrix4(low[0]!.matrixWorld);
+    for (let k = 0; k < track.px.length; k += 200) expect(Math.hypot(track.px[k]! - center.x, track.pz[k]! - center.z)).toBeLessThan(radius);
+  });
+
   it('절벽 하나가 색·요철·그늘·결 네 장만 읽는다(구운 그림이라 가볍다)', () => {
     const wall = canyon.group.getObjectByName('cliff') as Mesh;
     const programs = r.info.programs!.filter((p) => p.cacheKey.includes('canyon-wall'));
@@ -157,16 +164,16 @@ describe('붉은 협곡의 땅과 절벽', () => {
     }
   }
 
-  it('절벽을 받지 못하면 땅만, 땅을 받지 못하면 대신 까는 땅 위에 절벽만 선다', async () => {
-    await without(/wall_(lite|far)\.bin/, async (bare) => {
+  it('먼 땅을 받지 못하면 둘레만, 둘레를 받지 못하면 대신 까는 땅과 먼 땅이 선다', async () => {
+    await without(/\/far\.bin/, async (bare) => {
       await bare.ready;
-      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'far']));
-      for (const n of ['cliff', 'spare']) expect(names(bare)).not.toContain(n);
+      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff']));
+      for (const n of ['far', 'farCliff', 'spare']) expect(names(bare)).not.toContain(n);
     });
-    await without(/ground_(lite|far)\.bin/, async (bare) => {
+    await without(/near_lite\.bin/, async (bare) => {
       await bare.ready;
-      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'cliff', 'farCliff']));
-      for (const n of ['near', 'verge']) expect(names(bare)).not.toContain(n);
+      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'far', 'farCliff']));
+      for (const n of ['near', 'verge', 'cliff']) expect(names(bare)).not.toContain(n);
     });
   }, 90_000);
 
@@ -181,16 +188,16 @@ describe('붉은 협곡의 땅과 절벽', () => {
     expect(errors).toEqual([]);
   }), 60_000);
 
-  it('땅이 늦으면 절벽이 먼저 서고, 뒤늦게 온 땅은 그때 붙는다', async () => {
+  it('둘레의 땅이 늦으면 먼 땅이 먼저 서고, 뒤늦게 온 것은 그때 붙는다', async () => {
     let release!: () => void;
     const gate = new Promise<void>((done) => (release = done));
-    await without(/ground_lite\.bin/, async (bare) => {
+    await without(/near_lite\.bin/, async (bare) => {
       await bare.ready;
-      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'cliff']));
+      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'farCliff']));
       const changed = vi.fn();
       bare.onChange = changed;
       release();
-      await vi.waitFor(() => expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge'])), { timeout: 20_000, interval: 50 });
+      await vi.waitFor(() => expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff'])), { timeout: 20_000, interval: 50 });
       expect(changed).toHaveBeenCalledOnce();
       expect(names(bare)).not.toContain('spare');
       expect(names(bare).filter((n) => n === 'farCliff').length).toBeGreaterThan(0);

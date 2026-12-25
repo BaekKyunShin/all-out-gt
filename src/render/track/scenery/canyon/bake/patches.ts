@@ -1,6 +1,7 @@
+import { frameOf, wholeAxis, type V3 } from '../frame.ts';
+import { PIECE_CELL } from '../landFile.ts';
+import { stampOf, texelOf } from '../stamp.ts';
 import type { Skin } from './reduce.ts';
-
-type V3 = readonly [number, number, number];
 
 /**
  * 절벽을 마주 보는 조각으로 편다. 알프스의 산은 위에서 본 네모마다 폈지만(charts.ts), 수직 벽은 위에서 보면 선이다
@@ -8,13 +9,15 @@ type V3 = readonly [number, number, number];
  */
 export interface Patch {
   axis: V3;
+  /** axis를 담는 꼴(가장 긴 성분이 127인 정수). */
+  whole: V3;
   /** 그림의 가로·세로가 세계에서 가리키는 방향. */
   u: V3;
   v: V3;
-  /** 그림 첫 칸 모서리(여백 포함)의 u·v 좌표(m). */
+  /** 그림 첫 칸 모서리(여백 포함)의 u·v 좌표(m). 언제나 칸 크기의 정수 배다. */
   u0: number;
   v0: number;
-  /** 한 칸의 길이(m). */
+  /** 한 칸의 길이(m, stamp.ts의 눈금 위). */
   texel: number;
   /** 크기(칸, 여백 포함, 4의 배수 — 압축 블록). */
   w: number;
@@ -253,15 +256,6 @@ export function rasterize(uv: readonly [readonly number[], readonly number[], re
   }
 }
 
-/** 벽 방향 → 조각의 세 축. 세로는 위쪽을 그 면에 눕힌 것. */
-export function frameOf(x: number, y: number, z: number): Pick<Patch, 'axis' | 'u' | 'v'> {
-  const l = Math.hypot(x, y, z);
-  const axis: V3 = [x / l, y / l, z / l];
-  const k = Math.hypot(axis[0], axis[2]);
-  const v: V3 = [(-axis[0] * axis[1]) / k, k, (-axis[2] * axis[1]) / k];
-  return { axis, v, u: [v[1] * axis[2] - v[2] * axis[1], v[2] * axis[0] - v[0] * axis[2], v[0] * axis[1] - v[1] * axis[0]] };
-}
-
 export function planPatches(m: Skin, cliff: Uint8Array, o: PatchOptions): { patches: Patch[]; owner: Int32Array } {
   const { position: p, index, need } = m;
   const count = index.length / 3;
@@ -272,14 +266,14 @@ export function planPatches(m: Skin, cliff: Uint8Array, o: PatchOptions): { patc
     const v = index[t * 3 + e]! * 3;
     return [p[v]!, p[v + 1]!, p[v + 2]!];
   };
-  const wants = Float32Array.from({ length: count }, (_, t) => Math.max(o.finest, Math.min(need[index[t * 3]!]!, need[index[t * 3 + 1]!]!, need[index[t * 3 + 2]!]!)));
+  const wants = Float64Array.from({ length: count }, (_, t) => texelOf(stampOf(Math.max(o.finest, Math.min(need[index[t * 3]!]!, need[index[t * 3 + 1]!]!, need[index[t * 3 + 2]!]!)))));
   const owner = new Int32Array(count).fill(-1);
   const inside = o.maxPixels - 2 * o.pad - 4;
   // 겹침을 보는 도장판: 조각마다 새 번호를 찍는다.
   const S = inside * 2 + 8;
   const stamp = new Int32Array(S * S).fill(-1);
   const depth = new Float32Array(S * S);
-  interface Draft extends Pick<Patch, 'axis' | 'u' | 'v' | 'texel'> {
+  interface Draft extends Pick<Patch, 'axis' | 'whole' | 'u' | 'v' | 'texel'> {
     lo: [number, number];
     hi: [number, number];
     /** 도장판 첫 칸의 u·v(칸). */
@@ -343,17 +337,18 @@ export function planPatches(m: Skin, cliff: Uint8Array, o: PatchOptions): { patc
     if (owner[s]! >= 0) continue;
     const [x, y, z] = [calm[s * 3]!, calm[s * 3 + 1]!, calm[s * 3 + 2]!];
     // 둘레를 따라 절벽이 된 평평한 삼각형은 볼 방향이 없다 → 아무 쪽에서나 비스듬히 본다.
-    const f = Math.hypot(x, z) < 1e-3 ? frameOf(0, 0.75, 1) : frameOf(x, Math.min(0.75 * Math.hypot(x, z), Math.max(0, y)), z);
+    const whole = Math.hypot(x, z) < 1e-3 ? wholeAxis(0, 0.75, 1) : wholeAxis(x, Math.min(0.75 * Math.hypot(x, z), Math.max(0, y)), z);
+    const f = frameOf(...whole);
     const c = at(s, 0);
     const texel = wants[s]!;
     const org: [number, number] = [Math.floor(dot(f.u, c[0], c[1], c[2]) / texel) - S / 2, Math.floor(dot(f.v, c[0], c[1], c[2]) / texel) - S / 2];
-    const d: Draft = { ...f, texel, lo: [Infinity, Infinity], hi: [-Infinity, -Infinity], org, tris: [] };
+    const d: Draft = { ...f, whole, texel, lo: [Infinity, Infinity], hi: [-Infinity, -Infinity], org, tris: [] };
     const id = drafts.length;
     if (!take(d, id, s, -1)) {
       // 상한보다 큰 삼각형: 칸을 키워 담는다.
       const uv = [0, 1, 2].map((e) => at(s, e)).map((q) => [dot(f.u, q[0], q[1], q[2]), dot(f.v, q[0], q[1], q[2])]);
       const span = Math.max(...[0, 1].map((k) => Math.max(...uv.map((q) => q[k]!)) - Math.min(...uv.map((q) => q[k]!))));
-      d.texel = (span / inside) * 1.01;
+      d.texel = texelOf(stampOf((span / inside) * 1.01) + 1);
       d.org = [Math.floor(dot(f.u, c[0], c[1], c[2]) / d.texel) - S / 2, Math.floor(dot(f.v, c[0], c[1], c[2]) / d.texel) - S / 2];
       if (!take(d, id, s, -1)) throw new Error(`조각에 담지 못한 삼각형 ${s}`);
     }
@@ -396,15 +391,15 @@ export function planPatches(m: Skin, cliff: Uint8Array, o: PatchOptions): { patc
         by = Math.max(by, b);
       }
     }
-    const block = (span: number): number => Math.ceil((span / d.texel + 2 * o.pad) / 4) * 4;
-    const [w, hh] = [block(bx - ax), block(by - ay)];
-    patches.push({ axis: d.axis, u: d.u, v: d.v, texel: d.texel, w, h: hh, u0: (ax + bx) / 2 - (w * d.texel) / 2, v0: (ay + by) / 2 - (hh * d.texel) / 2, layer: 0, px: 0, py: 0 });
+    // 첫 칸은 정수 자리에: 왼쪽·위에 여백을 두고, 오른쪽·아래는 여백을 넘겨 4칸 단위로 맞춘다.
+    const [u0, v0] = [ax, ay].map((lo) => Math.floor(lo / d.texel) - o.pad) as [number, number];
+    const block = (hi: number, from: number): number => Math.ceil((hi / d.texel - from + o.pad) / 4) * 4;
+    patches.push({ axis: d.axis, whole: d.whole, u: d.u, v: d.v, texel: d.texel, w: block(bx, u0), h: block(by, v0), u0: u0 * d.texel, v0: v0 * d.texel, layer: 0, px: 0, py: 0 });
   }
   return { patches, owner };
 }
 
-/** 채워 넣는 눈금(칸): 압축 블록 둘. */
-const CELL = 8;
+const CELL = PIECE_CELL;
 
 /**
  * 조각을 모양대로 채워 넣는다(layer·px·py). 네모째 놓으면 절반 넘게 빈다 → 실제로 읽는 칸(여백 포함)만 겹치지 않게, 큰 것부터 들어가는 첫 자리에 놓는다.

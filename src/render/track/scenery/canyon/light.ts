@@ -1,6 +1,7 @@
 import { Color, DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, NearestFilter, RedFormat, Vector4, type Texture } from 'three';
 import type { Conditions } from '../../../../data/conditions';
-import { shadeOf, type Heights } from './shade';
+import type { Heights } from '../land/heightCodec';
+import { shadeOf } from './shade';
 
 /**
  * 협곡의 빛 가운데 다른 서킷에 없는 두 가지: 벽이 드리우는 그늘(「이 높이 아래는 그늘」 그림 한 장)과, 그늘로 되튀는 붉은 빛.

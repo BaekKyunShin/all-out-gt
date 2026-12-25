@@ -61,15 +61,6 @@ describe('산·땅 꼭짓점 담기', () => {
     expect(unpackVertices(packed, 2000, place)).toEqual(v);
   });
 
-  it('꼭짓점의 마지막 바이트(하늘이 보이는 정도)도 담을 수 있다', () => {
-    for (const [v, table] of [[farVertices(500), { table: chartRows(charts), side: SIDE }], [groundVertices(500), undefined]] as const) {
-      for (let k = 0; k < 500; k++) v[k * 16 + 15] = (k * 37) & 255;
-      const packed = packVertices(v, place, table, true);
-      expect(packed.length).toBe(planesOf(500, table !== undefined, true));
-      expect(unpackVertices(packed, 500, place, table, true)).toEqual(v);
-    }
-  });
-
   it('조각에서 되짚은 만큼 작아진다: 그림 자리는 거의 0만 남는다', () => {
     const v = farVertices(3000);
     const table = chartRows(charts);

@@ -1,16 +1,9 @@
+import type { Heights } from '../land/heightCodec.ts';
+
 /**
  * 협곡의 그늘: 땅의 자리마다 「이 높이 아래는 그늘」을 한 값으로 둔다. 수직 벽·땅·덤불·바위가 같은 그림 한 장을 읽어 그늘의 줄이 어디서나 이어진다.
  * 해의 자리는 시간대마다 다르지만 높이 자료 하나면 되므로, 구운 그림을 받지 않고 게임이 그때그때 셈한다(수십 ms).
  */
-export interface Heights {
-  w: number;
-  h: number;
-  /** 칸 간격(m)과 첫 칸 가운데의 세계 좌표. */
-  step: number;
-  x0: number;
-  z0: number;
-  data: Float32Array;
-}
 
 /** 가린 것으로 치는 가장 가까운 거리(줄): 제 벽의 거친 면이 스스로를 가리지 않게. */
 const NEAR = 2;
@@ -64,53 +57,4 @@ export function shadeOf(m: Heights, azimuthDeg: number, elevationDeg: number): F
     }
   }
   return out;
-}
-
-export interface HeightsMeta {
-  /** 담는 눈금(m). */
-  unit: number;
-  w: number;
-  h: number;
-  step: number;
-  x0: number;
-  z0: number;
-}
-
-/** 이웃에서 어림한 값과의 차이만 낮은 바이트·높은 바이트로 담는다(그다음 deflate가 잘 줄인다). */
-export function packHeights(m: Heights, unit: number): { bytes: Uint8Array; meta: HeightsMeta } {
-  const n = m.w * m.h;
-  const q = Int32Array.from(m.data, (v) => Math.round(v / unit));
-  const bytes = new Uint8Array(n * 2);
-  for (let c = 0; c < n; c++) {
-    const d = q[c]! - guess(q, m.w, c);
-    const zig = d < 0 ? -2 * d - 1 : 2 * d;
-    bytes[c] = zig & 255;
-    bytes[n + c] = zig >> 8;
-  }
-  return { bytes, meta: { unit, w: m.w, h: m.h, step: m.step, x0: m.x0, z0: m.z0 } };
-}
-
-export function unpackHeights(bytes: Uint8Array, meta: HeightsMeta): Heights {
-  const n = meta.w * meta.h;
-  const q = new Int32Array(n);
-  const data = new Float32Array(n);
-  for (let c = 0; c < n; c++) {
-    const zig = bytes[c]! | (bytes[n + c]! << 8);
-    q[c] = guess(q, meta.w, c) + (zig & 1 ? -((zig + 1) >> 1) : zig >> 1);
-    data[c] = q[c]! * meta.unit;
-  }
-  return { ...meta, data };
-}
-
-/** 왼쪽·위·왼쪽 위에서 어림한 값(벽을 만나면 한쪽을 따른다). */
-function guess(q: Int32Array, w: number, c: number): number {
-  const i = c % w;
-  if (c < w) return i ? q[c - 1]! : 0;
-  const up = q[c - w]!;
-  if (i === 0) return up;
-  const left = q[c - 1]!;
-  const corner = q[c - w - 1]!;
-  const hi = Math.max(left, up);
-  const lo = Math.min(left, up);
-  return corner >= hi ? lo : corner <= lo ? hi : left + up - corner;
 }

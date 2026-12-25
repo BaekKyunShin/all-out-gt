@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { makeRaster } from '../../land/bake/raster';
-import { chartRows, packVertices, unpackVertices } from '../../land/meshCodec';
+import { landParts, packLand } from '../landFile';
+import { texelOf } from '../stamp';
 import { isosurface } from './isosurface';
 import { cliffsOf, packPatches, patchUv, planPatches, type Patch } from './patches';
 import { join, normalsOf, shrink, type Skin } from './reduce';
-import { encodeShell, placementOf, stamped, thin, wedges, type Wedges } from './shell';
+import { piecesOf, snap, surfaceOf, thin, wedges, type Wedges } from './shell';
 
 const N = 241;
 const h = makeRaster(N, N, 0.5, -60, -60);
@@ -16,6 +17,7 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 }
 const O = { maxPixels: 256, pad: 3, finest: 0.12 };
 const SIDE = 1024;
+const place = { origin: [-60, -10, -60], scale: [1 / 32, 1 / 64, 1 / 32] };
 let mesh: Skin;
 let owner: Int32Array;
 let patches: Patch[];
@@ -24,6 +26,7 @@ beforeAll(async () => {
   await MeshoptSimplifier.ready;
   const s = isosurface(h, { x0: -48, z0: -48, x1: 48, z1: 48 }, 1);
   mesh = shrink(join([{ ...s, normal: normalsOf(s), need: new Float32Array(s.position.length / 3).fill(0.12) }]), 0.1);
+  mesh.position = snap(mesh.position, place);
   ({ patches, owner } = planPatches(mesh, cliffsOf(mesh), O));
   packPatches(mesh, patches, owner, SIDE, O.pad);
   full = wedges(mesh, new Float32Array(mesh.need.length).fill(0.6), owner);
@@ -64,41 +67,41 @@ describe('thin(낮은 품질의 성긴 메시)', () => {
   });
 });
 
-describe('encodeShell(게임의 꼭짓점)', () => {
-  it('절벽의 그림 자리는 조각에 비춘 자리이고, 압축기를 거쳐도 그대로다', () => {
-    const place = placementOf([full]);
-    const { wall, ground } = encodeShell(full, patches, SIDE, place, 32, (_x, y) => y < 9);
-    expect(wall.index.length + ground.index.length).toBe(full.index.length);
-    const table = { table: chartRows(stamped(patches)), side: SIDE };
-    const packed = packVertices(wall.vertices, place, table, true);
-    const n = wall.vertices.length / 16;
-    expect(unpackVertices(packed, n, place, table, true)).toEqual(wall.vertices);
-    const u16 = new Uint16Array(wall.vertices.buffer);
+describe('surfaceOf · piecesOf(담을 겉면)', () => {
+  const count = (s: { index: Uint32Array }): number => s.index.length / 3;
+
+  it('조각이 갈리는 자리도 꼭짓점은 하나이고, 삼각형은 조각을 기억한다', () => {
+    const s = surfaceOf(full, place);
+    expect(count(s)).toBeGreaterThan(count(full) * 0.99);
+    expect(s.sky.length).toBeLessThan(full.need.length);
+    expect(new Set(Array.from({ length: s.sky.length }, (_, v) => [...s.position.subarray(v * 3, v * 3 + 3)].join())).size).toBe(s.sky.length);
+    expect(new Set(s.patch)).toEqual(new Set(Array.from(full.patch, (p) => p + 1)));
+  });
+
+  it('파일을 거쳐 온 그림 자리는 굽는 쪽이 비춘 자리와 같다', () => {
+    const { surface, pieces } = piecesOf(surfaceOf(full, place, (_x, y) => y < 9), patches);
+    const { wall, soil } = landParts(packLand(surface, pieces, place), place, 32, SIDE);
+    expect(count(wall) + count(soil)).toBe(count(surface));
     let worst = 0;
-    for (let v = 0; v < n; v++) {
-      const at = [0, 1, 2].map((c) => place.origin[c]! + u16[v * 8 + c]! * place.scale[c]!) as [number, number, number];
-      const uv = [(u16[v * 8 + 4]! / 65535) * SIDE, (u16[v * 8 + 5]! / 65535) * SIDE] as const;
-      const hit = patches.filter((p) => p.layer === (u16[v * 8 + 3]! & 255)).map((p) => {
+    for (let v = 0; v < wall.position.length / 4; v++) {
+      const at = [0, 1, 2].map((c) => place.origin[c]! + wall.position[v * 4 + c]! * place.scale[c]!) as [number, number, number];
+      const uv = [(wall.tile[v * 2]! / 65535) * SIDE, (wall.tile[v * 2 + 1]! / 65535) * SIDE] as const;
+      const hit = patches.filter((p) => p.layer === wall.face[v * 4 + 3] && Math.abs(p.texel - texelOf(wall.sky[v * 4 + 1]!)) < 1e-9).map((p) => {
         const [a, b] = patchUv(p, at);
         return Math.hypot(p.px + a - uv[0], p.py + b - uv[1]);
       });
       worst = Math.max(worst, Math.min(...hit));
       // 하늘 0.6과 표시(9m 아래).
-      expect(wall.vertices[v * 16 + 15]).toBe(76 * 2 + (at[1] < 9 ? 1 : 0));
+      expect([wall.sky[v * 4], wall.sky[v * 4 + 2]]).toEqual([76 * 2, at[1] < 9 ? 255 : 0]);
     }
-    expect(worst).toBeLessThan(0.1);
+    expect(worst).toBeLessThan(0.05);
   });
 
-  it('묶음은 색인을 빠짐없이 나누고, 네모마다 하나씩이다', () => {
-    const { wall, ground } = encodeShell(full, patches, SIDE, placementOf([full]), 32);
-    for (const m of [wall, ground]) {
-      let at = 0;
-      for (const g of m.groups) {
-        expect(g.start).toBe(at);
-        at += g.count;
-      }
-      expect(at).toBe(m.index.length);
-      expect(m.groups.length).toBeLessThanOrEqual(16);
-    }
+  it('쓰지 않는 조각은 표에서 빠진다', () => {
+    const s = surfaceOf(full, place);
+    const some = { ...s, index: s.index.slice(0, 300), patch: s.patch!.slice(0, 100) };
+    const { surface, pieces } = piecesOf(some, patches);
+    expect(pieces.length).toBe(new Set([...some.patch].filter((p) => p > 0)).size);
+    expect(Math.max(...surface.patch!)).toBe(pieces.length);
   });
 });

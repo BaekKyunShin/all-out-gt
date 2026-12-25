@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { DecalField, placeDecals } from '../../../src/render/track/scenery/canyon/bake/decals.ts';
 import { calmNormals, cliffsOf, footOf, packPatches, patchUv, planPatches, rasterize } from '../../../src/render/track/scenery/canyon/bake/patches.ts';
+import { snap } from '../../../src/render/track/scenery/canyon/bake/shell.ts';
 import { WallPaint } from '../../../src/render/track/scenery/canyon/bake/wall.ts';
 import { makeRaster, sample } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { parallel } from '../land/workers.mjs';
@@ -13,7 +14,7 @@ import { join as joinSkins } from '../../../src/render/track/scenery/canyon/bake
 import { LINEAR } from './ground.mjs';
 import { loadSkin, steepOn } from './mesh.mjs';
 import { PIECES, loadPiece } from './photos.mjs';
-import { ATLAS, NEAR, WORK } from './plan.mjs';
+import { ATLAS, NEAR, PLACE, WORK } from './plan.mjs';
 import { loadRaster } from './surface.mjs';
 
 const ME = import.meta.url;
@@ -23,17 +24,23 @@ const share = (a) => {
   return out;
 };
 
-/** 코스 둘레와 먼 땅을 한 벌로(앞쪽 삼각형 near개가 코스 둘레). */
+/** 코스 둘레와 먼 땅을 한 벌로(앞쪽 삼각형 near개가 코스 둘레). 자리는 게임이 받을 눈금 위에 있다. raw = 눈금에 맞추기 전: 절벽을 가르고 사진 조각을 흩는 데 쓴다(눈금을 바꿔도 벽의 무늬가 그대로이게). */
 export function wholeSkin() {
-  const near = loadSkin('skin');
-  const far = loadSkin('far');
-  return { m: joinSkins([near, far]), near: near.index.length / 3 };
+  const parts = [loadSkin('skin'), loadSkin('far')];
+  const raw = joinSkins(parts);
+  const near = parts[0].index.length / 3;
+  const position = snap(raw.position, PLACE.far);
+  const close = snap(raw.position.map((v, k) => inNear[k % 3](v)), PLACE.near);
+  for (const v of raw.index.subarray(0, near * 3)) position.set(close.subarray(v * 3, v * 3 + 3), v * 3);
+  return { m: { ...raw, position }, raw, near };
 }
+/** 가까운 눈금 밖의 자리(먼 땅)는 어차피 쓰지 않는다 → 눈금 안으로 당겨 둔다. */
+const inNear = [0, 1, 2].map((c) => (v) => Math.min(PLACE.near.origin[c] + 65535 * PLACE.near.scale[c], Math.max(PLACE.near.origin[c], v)));
 
 export async function unwrap() {
-  const { m } = wholeSkin();
+  const { m, raw } = wholeSkin();
   const [near, far] = [steepOn(loadRaster('contact')), steepOn(loadRaster('contactRing'))];
-  const cliff = cliffsOf(m, (x, y, z) => (byCourse(x, z) ? near : far)(x, y, z));
+  const cliff = cliffsOf(raw, (x, y, z) => (byCourse(x, z) ? near : far)(x, y, z));
   const { patches, owner } = planPatches(m, cliff, ATLAS);
   const layers = packPatches(m, patches, owner, ATLAS.side, ATLAS.pad);
   writeFileSync(join(WORK, 'unwrap.json'), JSON.stringify({ layers, patches }));
@@ -193,15 +200,15 @@ function spread(px, w, h, r) {
 }
 
 export async function paint() {
-  const { m, near } = wholeSkin();
+  const { m, raw, near } = wholeSkin();
   const { layers, patches, owner } = loadUnwrap();
   const contact = loadRaster('contact');
   const contactRing = loadRaster('contactRing');
-  const calm = calmNormals(m);
+  const calm = calmNormals(raw);
   const rel = (p) => p[1] - sample(byCourse(p[0], p[2]) ? contact : contactRing, p[0], p[2]);
   const [rim, rimFar] = [rimOf(loadRaster('graded05')), rimOf(loadRaster('land4'))];
   const fields = {};
-  const spots = scatter(m, owner, calm, rel, (x, z) => sample(byCourse(x, z) ? rim : rimFar, x, z), near);
+  const spots = scatter(raw, owner, calm, rel, (x, z) => sample(byCourse(x, z) ? rim : rimFar, x, z), near);
   let seed = 3;
   for (const [name, list] of Object.entries(KINDS)) {
     const kinds = (await pieces(list)).map((piece, i) => ({ piece, from: PIECES[list[i]].at?.[0] ?? 0, to: PIECES[list[i]].at?.[1] ?? 1, share: PIECES[list[i]].share ?? 1 }));

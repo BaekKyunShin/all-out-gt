@@ -1,4 +1,4 @@
-import { frameOf } from './patches.ts';
+import { frameOf } from '../frame.ts';
 import { tapPiece, type Piece } from './photo.ts';
 import { hash2, noise2 } from './strata.ts';
 

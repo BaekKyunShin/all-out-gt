@@ -30,6 +30,12 @@ export const PIXEL = (60 * Math.PI) / 180 / 1080;
 /** 메시: 칸 한 변(m) · 뽑는 촘촘함(m) · 허용하는 어긋남(화면 픽셀 — 절벽 px, 땅 soil. 하한과 상한 m). x0…는 칸의 배수. */
 export const SHELL = { x0: -864, z0: -960, x1: 1056, z1: 960, tile: 96, voxel: 0.5, px: 2, soil: 6, least: 0.1, most: 2 };
 
+/** 꼭짓점을 담는 눈금(u16): 가까이 가로 3cm·세로 1.6cm, 먼 땅 가로 28cm. 어긋남의 상한(위의 least)보다 훨씬 잘다. */
+export const PLACE = {
+  near: { origin: [-880, -200, -976], scale: [1 / 32, 1 / 64, 1 / 32] },
+  far: { origin: [-9216, -400, -9216], scale: [9 / 32, 1 / 64, 9 / 32] },
+};
+
 /** 먼 땅 그림(2048² 두 층)과 먼 그늘: 한 칸의 크기(m) — 가운데는 원점. */
 export const FAR = { side: 2048, cells: [4, 18], shade: 8, shadeSide: 1024 };
 

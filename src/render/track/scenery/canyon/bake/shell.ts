@@ -1,7 +1,8 @@
-import type { Placement } from '../../land/meshCodec.ts';
-import { patchUv, type Patch } from './patches.ts';
-import { group, join, shrink, type Skin } from './reduce.ts';
+import type { Surface } from '../../land/surfaceCodec.ts';
+import { PIECE_CELL, type LandPlace, type Piece } from '../landFile.ts';
 import { stampOf } from '../stamp.ts';
+import type { Patch } from './patches.ts';
+import { group, join, shrink, type Skin } from './reduce.ts';
 
 /** 게임이 그리는 겉면: 절벽의 꼭짓점은 그림 조각마다 따로 있다(조각의 경계에서 그림 자리가 갈린다). 땅은 patch = −1. */
 export interface Wedges extends Skin {
@@ -38,83 +39,88 @@ export function thin(m: Wedges, size: number, error: (part: Skin) => number): We
   return out as Wedges;
 }
 
-/** 여러 단계가 같이 쓰는 자리 눈금(u16). */
-export function placementOf(list: readonly Skin[]): Placement {
-  const lo = [Infinity, Infinity, Infinity];
-  const hi = [-Infinity, -Infinity, -Infinity];
-  for (const { position: p } of list) for (let k = 0; k < p.length; k++) {
-    const c = k % 3;
-    if (p[k]! < lo[c]!) lo[c] = p[k]!;
-    if (p[k]! > hi[c]!) hi[c] = p[k]!;
-  }
-  return { origin: lo, scale: lo.map((v, c) => (hi[c]! - v) / 65535) };
+/** 면 방향을 담는 눈금(1 = 255, 0.2°). */
+const ONE = 255;
+
+/** 자리를 눈금에 맞춘다: 그림을 굽는 쪽과 게임이 같은 자리를 보게 메시를 다 줄인 뒤에 한 번 한다. */
+export function snap(position: Float32Array, { origin, scale }: LandPlace): Float32Array {
+  return position.map((v, k) => origin[k % 3]! + grid(v, k % 3, origin, scale) * scale[k % 3]!);
 }
 
-export interface Encoded {
-  /** 16바이트: 절벽 = u16 x·y·z·층(stamp.ts), u16 그림 자리 둘, i8 면 방향 셋, u8 하늘. 땅 = u16 x·y·z·빈칸, i16 면 방향 셋, 빈칸, u8 하늘. 하늘 = 몫(7비트) × 2 + 표시. */
-  vertices: Uint8Array;
-  index: Uint32Array;
-  groups: { start: number; count: number }[];
+function grid(v: number, c: number, origin: readonly number[], scale: readonly number[]): number {
+  const q = Math.round((v - origin[c]!) / scale[c]!);
+  if (q < 0 || q > 65535) throw new Error(`눈금 밖의 자리: ${v}`);
+  return q;
 }
 
-/** 압축기의 조각 표에 넣을 조각들(층 칸이 꼭짓점과 같은 꼴). */
-export const stamped = (patches: readonly Patch[]): Patch[] => patches.map((p) => ({ ...p, layer: stampOf(p.layer, p.texel) }));
-
-/** 절벽과 땅으로 갈라 담는다. 그리기 묶음은 한 변 cell(m)인 네모마다 하나(화면 밖을 거른다). mark = 가까운 결을 고르는 표시(절벽: 얇은 층, 땅: 돌밭). */
-export function encodeShell(m: Wedges, patches: readonly Patch[], side: number, place: Placement, cell: number, mark: (x: number, y: number, z: number, wall: boolean) => boolean = () => false): { wall: Encoded; ground: Encoded } {
-  const lists = new Map<string, number[]>();
-  for (let t = 0; t < m.index.length; t += 3) {
-    let x = 0;
-    let z = 0;
-    for (let e = 0; e < 3; e++) {
-      x += m.position[m.index[t + e]! * 3]! / 3;
-      z += m.position[m.index[t + e]! * 3 + 2]! / 3;
-    }
-    const key = `${m.patch[m.index[t]!]! < 0 ? 'g' : 'w'}${Math.floor(x / cell)}_${Math.floor(z / cell)}`;
-    const l = lists.get(key);
-    if (l) l.push(t);
-    else lists.set(key, [t]);
-  }
-  const make = (kind: 'w' | 'g'): Encoded => {
-    const map = new Int32Array(m.need.length).fill(-1);
-    const from: number[] = [];
-    const index: number[] = [];
-    const groups: Encoded['groups'] = [];
-    for (const key of [...lists.keys()].filter((k) => k[0] === kind).sort()) {
-      const start = index.length;
-      for (const t of lists.get(key)!) for (let e = 0; e < 3; e++) {
-        const v = m.index[t + e]!;
-        if (map[v]! < 0) {
-          map[v] = from.length;
-          from.push(v);
-        }
-        index.push(map[v]!);
-      }
-      groups.push({ start, count: index.length - start });
-    }
-    const vertices = new Uint8Array(from.length * 16);
-    const u16 = new Uint16Array(vertices.buffer);
-    const i16 = new Int16Array(vertices.buffer);
-    const i8 = new Int8Array(vertices.buffer);
-    from.forEach((v, k) => {
-      const at = [0, 0, 0] as [number, number, number];
-      for (let c = 0; c < 3; c++) {
-        const q = Math.min(65535, Math.max(0, Math.round((m.position[v * 3 + c]! - place.origin[c]!) / place.scale[c]!)));
-        u16[k * 8 + c] = q;
-        at[c] = place.origin[c]! + q * place.scale[c]!;
-      }
+/** 담을 겉면으로: 같은 자리의 꼭짓점은 조각이 달라도 하나로 묶고, 조각은 삼각형에 적는다(0 = 땅). mark = 가까운 결을 고르는 표시(절벽: 얇은 층, 땅: 돌밭). */
+export function surfaceOf(m: Wedges, { origin, scale }: LandPlace, mark: (x: number, y: number, z: number, wall: boolean) => boolean = () => false): Surface {
+  const n = m.need.length;
+  const wall = new Uint8Array(n);
+  m.index.forEach((v) => (wall[v] = m.patch[v]! >= 0 ? 1 : 0));
+  const ids = new Map<string, number>();
+  const position: number[] = [];
+  const normal: number[] = [];
+  const sky: number[] = [];
+  const cliff: number[] = [];
+  const at = Uint32Array.from({ length: n }, (_, v) => {
+    const q = [0, 1, 2].map((c) => grid(m.position[v * 3 + c]!, c, origin, scale));
+    const key = q.join();
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = sky.length;
+      ids.set(key, id);
+      position.push(...q);
       const l = Math.hypot(m.normal[v * 3]!, m.normal[v * 3 + 1]!, m.normal[v * 3 + 2]!) || 1;
-      if (kind === 'w') {
-        const p = patches[m.patch[v]!]!;
-        const [a, b] = patchUv(p, at);
-        u16[k * 8 + 3] = stampOf(p.layer, p.texel);
-        u16[k * 8 + 4] = Math.round(((p.px + Math.min(p.w, Math.max(0, a))) / side) * 65535);
-        u16[k * 8 + 5] = Math.round(((p.py + Math.min(p.h, Math.max(0, b))) / side) * 65535);
-        for (let c = 0; c < 3; c++) i8[k * 16 + 12 + c] = Math.round((m.normal[v * 3 + c]! / l) * 127);
-      } else for (let c = 0; c < 3; c++) i16[k * 8 + 4 + c] = Math.round((m.normal[v * 3 + c]! / l) * 511) * 64;
-      vertices[k * 16 + 15] = Math.round(Math.min(1, Math.max(0, m.sky[v]!)) * 127) * 2 + (mark(m.position[v * 3]!, m.position[v * 3 + 1]!, m.position[v * 3 + 2]!, kind === 'w') ? 1 : 0);
-    });
-    return { vertices, index: Uint32Array.from(index), groups };
+      for (let c = 0; c < 3; c++) normal.push(Math.round((m.normal[v * 3 + c]! / l) * ONE));
+      sky.push(Math.round(Math.min(1, Math.max(0, m.sky[v]!)) * 127));
+      cliff.push(0);
+    }
+    // 절벽과 땅이 만나는 자리의 표시는 절벽의 것이다.
+    cliff[id]! |= wall[v]!;
+    return id;
+  });
+  const index: number[] = [];
+  const patch: number[] = [];
+  for (let t = 0; t < m.index.length; t += 3) {
+    const [a, b, c] = [at[m.index[t]!]!, at[m.index[t + 1]!]!, at[m.index[t + 2]!]!];
+    // 눈금에 맞추다 한 줄로 눌린 삼각형은 뺀다.
+    if (a === b || b === c || c === a) continue;
+    index.push(a, b, c);
+    patch.push(m.patch[m.index[t]!]! + 1);
+  }
+  // 삼각형이 없는 꼭짓점은 담지 않는다.
+  const map = new Int32Array(sky.length).fill(-1);
+  const kept: number[] = [];
+  for (const v of index) if (map[v]! < 0) {
+    map[v] = kept.length;
+    kept.push(v);
+  }
+  const spot = (v: number, c: number): number => origin[c]! + position[v * 3 + c]! * scale[c]!;
+  return {
+    position: Uint16Array.from(kept.flatMap((v) => position.slice(v * 3, v * 3 + 3))),
+    normal: Int16Array.from(kept.flatMap((v) => normal.slice(v * 3, v * 3 + 3))),
+    one: ONE,
+    sky: Uint8Array.from(kept, (v) => sky[v]! * 2 + (mark(spot(v, 0), spot(v, 1), spot(v, 2), cliff[v] === 1) ? 1 : 0)),
+    index: Uint32Array.from(index, (v) => map[v]!),
+    ...(patch.some((p) => p > 0) && { patch: Uint16Array.from(patch) }),
   };
-  return { wall: make('w'), ground: make('g') };
+}
+
+/** 겉면이 쓰는 조각만 남긴 표와, 그 번호로 바꾼 겉면. */
+export function piecesOf(s: Surface, patches: readonly Patch[]): { surface: Surface; pieces: Piece[] } {
+  if (!s.patch) return { surface: s, pieces: [] };
+  const map = new Map<number, number>([[0, 0]]);
+  const pieces: Piece[] = [];
+  const patch = s.patch.map((p) => {
+    let id = map.get(p);
+    if (id === undefined) {
+      const q = patches[p - 1]!;
+      pieces.push({ axis: q.whole, stamp: stampOf(q.texel), layer: q.layer, px: q.px / PIECE_CELL, py: q.py / PIECE_CELL, u0: Math.round(q.u0 / q.texel), v0: Math.round(q.v0 / q.texel) });
+      id = pieces.length;
+      map.set(p, id);
+    }
+    return id;
+  });
+  return { surface: { ...s, patch }, pieces };
 }
