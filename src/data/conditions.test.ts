@@ -117,6 +117,13 @@ describe('resolveConditions(airLight를 켜지 않은 서킷)', () => {
   });
 });
 
+describe('빗길에 비친 차의 밑을 어둡게(TrackLook.darkUnderside)', () => {
+  it('알프스와 레드 캐니언에서만 켠다', () => {
+    const on = [COAST_CIRCUIT, ALPINE_CIRCUIT, CITY_CIRCUIT, CANYON_CIRCUIT].filter((t) => t.look?.darkUnderside).map((t) => t.id);
+    expect(on).toEqual(['alpine', 'canyon']);
+  });
+});
+
 describe('resolveConditions(도시 불빛이 없는 산골 — TrackLook.countryside)', () => {
   const wild = (t: TimeOfDay, w: Weather): Conditions => resolveConditions(t, w, { countryside: true });
   const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
