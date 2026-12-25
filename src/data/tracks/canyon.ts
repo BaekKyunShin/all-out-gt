@@ -20,5 +20,7 @@ export const CANYON_CIRCUIT: TrackDef = {
   scenery: { kind: 'canyon' },
   // 낮의 해는 남서쪽(출발 직선의 큰 벽과 협곡의 오른쪽 벽이 함께 밝다), 저녁 해는 동남동(서쪽 해는 절벽에 막혀 길에 들지 않는다).
   look: { sunAzimuthDeg: { day: 325, sunset: 60, night: 330 }, sunElevationDeg: { sunset: 7 }, moonIntensity: 0.9, exposureBias: 0.22, hazeM: 34000, countryside: true },
+  // 붉은 흙이 바퀴 뒤로 크게 피어오르고, 길 가장자리의 모래도 스치면 옅게 인다.
+  dust: { color: [0.6, 0.335, 0.215], plume: 1.5, verge: 1.3 },
   layout: { points: course.points, defaultWidth: 14, defaultRunoff: 6, defaultRunoffSurface: 'dirt' },
 };

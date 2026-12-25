@@ -68,6 +68,8 @@ export interface TrackDef {
   crests?: boolean;
   /** 이 트랙만의 빛(해 방위·공기층). 없으면 시간대·날씨 값 그대로. */
   look?: TrackLook;
+  /** 바퀴가 일으키는 흙먼지: 색(선형) · 피어오르는 크기(배) · 길 가장자리에 앉은 모래의 폭(m). 없으면 갈색 흙먼지. 그림일 뿐 달리는 데는 닿지 않는다. */
+  dust?: { color: readonly [number, number, number]; plume: number; verge: number };
   /** 출발 전 시네마틱 맨 앞에 넣는 항공 컷(없으면 드론 샷부터). */
   introAerial?: IntroAerial;
 }

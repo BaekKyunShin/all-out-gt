@@ -49,3 +49,38 @@ describe('CarFx 불꽃', () => {
     }
   });
 });
+
+describe('CarFx 흙먼지', () => {
+  /** 네 바퀴를 한 노면에 올리고 4초(먼지가 다 피어오를 때까지) 달린 뒤, 떠 있는 먼지의 색과 크기. */
+  function dusty(surface: 'dirt' | 'asphalt', lateral: number, dust?: Parameters<CarFx['setDust']>[0]) {
+    const { fx, v, model } = drive();
+    if (dust) fx.setDust(dust);
+    for (const w of v.wheels) {
+      w.surface = surface;
+      w.skid = 0;
+    }
+    Object.assign(v.q, { lateral, halfWidth: 7 });
+    v.speed = 40;
+    for (let k = 0; k < 240; k++) fx.update(1 / 60, v, model, null, 0);
+    const soft = (fx as unknown as { renderer: { soft: Mesh<InstancedBufferGeometry> } }).renderer.soft.geometry;
+    const [col, pos] = [soft.getAttribute('iCol').array, soft.getAttribute('iPos').array];
+    return Array.from({ length: soft.instanceCount }, (_, k) => ({ r: col[k * 4]!, g: col[k * 4 + 1]!, b: col[k * 4 + 2]!, size: pos[k * 4 + 3]! }));
+  }
+  const RED = { color: [0.6, 0.3, 0.18], plume: 1.6, verge: 1.4 } as const;
+
+  it('서킷이 정한 흙색으로 일고, 정하지 않은 서킷은 예전 색 그대로다', () => {
+    const plain = dusty('dirt', 9);
+    expect(plain.length).toBeGreaterThan(20);
+    for (const p of plain) expect([p.r, p.g, p.b].map((v) => +v.toFixed(3))).toEqual([0.55, 0.45, 0.33]);
+    const red = dusty('dirt', 9, RED);
+    for (const p of red) expect(p.r / p.b).toBeGreaterThan(2.5);
+    expect(Math.max(...red.map((p) => p.size))).toBeGreaterThan(Math.max(...plain.map((p) => p.size)) * 1.3);
+  });
+
+  it('길 가장자리에 앉은 모래를 밟으면 옅게 일고, 길 가운데에서는 일지 않는다', () => {
+    expect(dusty('asphalt', 6.6, RED).length).toBeGreaterThan(5);
+    expect(dusty('asphalt', 6.6, RED).length).toBeLessThan(dusty('dirt', 9, RED).length);
+    expect(dusty('asphalt', 1, RED)).toHaveLength(0);
+    expect(dusty('asphalt', 6.6)).toHaveLength(0);
+  });
+});

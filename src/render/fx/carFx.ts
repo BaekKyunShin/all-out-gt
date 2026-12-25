@@ -14,6 +14,14 @@ import { Sparks, SPARKS_MOST, type Ground, type Mover, type SparkContact } from 
 const tmp = new Vector3();
 const fwd = new Vector3();
 const STILL = { vx: 0, vz: 0 };
+
+/** 서킷의 흙먼지: 색(선형) · 피어오르는 크기와 머무는 시간(배) · 길 가장자리에 앉은 모래의 폭(m, 없으면 0). */
+export interface Dust {
+  color: readonly [number, number, number];
+  plume: number;
+  verge: number;
+}
+const PLAIN_DUST: Dust = { color: [0.55, 0.45, 0.33], plume: 1, verge: 0 };
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 1, gravity: 0, glow: false };
 
 /**
@@ -36,6 +44,7 @@ export class CarFx {
   /** 눈 덮인 노면인가 — 타이어 연기·흙먼지·물보라 대신 눈이 튄다. */
   private snowy = false;
   private night = false;
+  private dust: Dust = PLAIN_DUST;
   private emitCarry = new Float32Array(16);
   /** 물보라 입자 이월(차마다 따로: 바퀴 4 물줄기 + 뒷바퀴 2 물안개 + 2 테일램프 빛). */
   private readonly sprayCarry = new WeakMap<object, Float32Array>();
@@ -66,6 +75,20 @@ export class CarFx {
     if (night) this.snowView.setLight(0.74, 0.65, 0.54);
     else if (c.time === 'sunset') this.snowView.setLight(0.76, 0.69, 0.62);
     else this.snowView.setLight(k, k, k);
+  }
+
+  setDust(dust: Dust = PLAIN_DUST): void {
+    this.dust = dust;
+  }
+
+  /** 이 바퀴가 일으키는 먼지의 양(노면의 dust 값과 같은 눈금). 길 가장자리의 모래는 얇다. */
+  private dustOf(v: Vehicle, i: number, at: Vector3, surface: Vehicle['wheels'][number]['surface']): number {
+    const own = SURFACES[surface].dust;
+    if (own > 0 || this.dust.verge === 0) return own;
+    // 바퀴의 옆 자리: 차 가운데의 자리에 바퀴까지의 옆 거리를 더한다(왼쪽 +).
+    const { q } = v;
+    const lateral = q.lateral + (at.x - v.x) * q.lx + (at.z - v.z) * q.lz;
+    return 0.22 * Math.min(1, Math.max(0, 1 - (q.halfWidth - Math.abs(lateral)) / this.dust.verge)) * (i >= 2 ? 1 : 0.5);
   }
 
   /** 프레임당 n개(소수점은 다음 프레임으로 이월). */
@@ -213,7 +236,6 @@ export class CarFx {
       const w = v.wheels[i]!;
       const wp = model.wheels[i]!;
       tmp.set(wp.x, 0, wp.z).applyMatrix4(root.matrixWorld);
-      const surf = SURFACES[w.surface];
       const onRoad = w.surface === 'asphalt' || w.surface === 'curb';
       const sliding = !v.airborne && onRoad && w.skid > 0.32 && speed > 2.5;
       const heading = v.yaw + (i < 2 ? w.steer : 0);
@@ -247,8 +269,10 @@ export class CarFx {
         }
       }
       // 흙·자갈·잔디 먼지
-      if (!v.airborne && surf.dust > 0 && speed > 4 && !this.snowy) {
-        const n = this.count(4 + i, surf.dust * speed * 1.6, dt);
+      const dust = v.airborne || this.snowy || this.wet > 0.4 && this.dust.verge > 0 ? 0 : this.dustOf(v, i, tmp, w.surface);
+      if (dust > 0 && speed > 4) {
+        const { color, plume } = this.dust;
+        const n = this.count(4 + i, dust * speed * 1.6, dt);
         for (let k = 0; k < n; k++) {
           this.emit({
             x: tmp.x,
@@ -257,12 +281,12 @@ export class CarFx {
             vx: v.vx * 0.15 + (Math.random() - 0.5) * 2,
             vy: 0.8 + Math.random() * 1.5,
             vz: v.vz * 0.15 + (Math.random() - 0.5) * 2,
-            life: 1.4 + Math.random(),
+            life: (1.4 + Math.random()) * plume,
             size0: 0.6,
-            size1: 3.2,
-            r: 0.55,
-            g: 0.45,
-            b: 0.33,
+            size1: 3.2 * plume,
+            r: color[0],
+            g: color[1],
+            b: color[2],
             a: 0.38,
             drag: 1.6,
             gravity: -0.4,
