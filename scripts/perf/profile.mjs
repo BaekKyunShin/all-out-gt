@@ -28,6 +28,10 @@ const SCENES = {
   alpineRain: { label: '알프스 밤 비', query: 'track=alpine&tod=night&weather=rain' },
   alpineSunset: { label: '알프스 노을 맑음', query: 'track=alpine&tod=sunset&weather=clear' },
   alpineFog: { label: '알프스 낮 안개', query: 'track=alpine&tod=day&weather=fog' },
+  canyonDay: { label: '협곡 낮 맑음', query: 'track=canyon&tod=day&weather=clear' },
+  canyonNight: { label: '협곡 밤 맑음', query: 'track=canyon&tod=night&weather=clear' },
+  canyonRain: { label: '협곡 밤 비', query: 'track=canyon&tod=night&weather=rain' },
+  canyonSunset: { label: '협곡 노을 맑음', query: 'track=canyon&tod=sunset&weather=clear' },
   cityFog: { label: '도심 낮 안개', query: 'track=city&tod=day&weather=fog' },
 };
 const scenes = arg('scenes', 'coast,alpine,city').split(',');
