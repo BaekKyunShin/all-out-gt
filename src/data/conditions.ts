@@ -441,6 +441,8 @@ export interface TrackLook {
     /** 맑은 날의 그늘을 화면에 맞춰 정한 값. 없으면 하늘 사진에서 셈한다. */
     shade?: Partial<Record<TimeOfDay, Rgb>>;
   };
+  /** 빗길에 비친 차: 범퍼 밑에 하늘 대신 어두운 밑바닥이 비친다(RoadReflections.cars). */
+  darkUnderside?: boolean;
 }
 
 /** 공기층이 날씨마다 짙어지는 배수: 눈은 산이 어렴풋하게, 비·안개는 산이 가려지게. */

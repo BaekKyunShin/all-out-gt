@@ -80,6 +80,36 @@ export function contactFactor(hitDist: number, viewDist: number): number {
   return clamp(hitDist / Math.max(hitDist + viewDist, 1e-6), 0.12, 1);
 }
 
+/** 차 밑바닥과 차체 아래쪽으로 치는 높이(m)와 네모에서 둥글게 깎는 모서리(m), 차 크기보다 안으로 들이는 폭(m). */
+export const CAR_LOW = 0.12;
+export const CAR_HIGH = 0.5;
+export const CAR_ROUND = 0.5;
+export const CAR_INSET = 0.08;
+/** 차에 든 광선이 화면에서 맞은 면이 이보다 멀면(m) 차 너머의 것이다. */
+export const CAR_REACH = 5;
+/** 반사 패스가 한 번에 보는 차 수(내 차와 가까운 차). */
+export const MAX_REFLECTED_CARS = 8;
+
+/**
+ * 반사 광선이 차 밑바닥이나 차체 아래쪽에 드는 거리(m). 안 들면 −1. 자리와 방향은 차 기준(x 옆 · y 위 · z 앞, 바닥 한가운데가 원점).
+ * 높이 오른 광선은 보이는 차체에 맞으므로(화면에서 찾는다) 여기서는 치지 않는다.
+ */
+export function carEntry(origin: readonly [number, number, number], dir: readonly [number, number, number], halfWidth: number, halfLength: number): number {
+  const h = [halfWidth - CAR_INSET, 0, halfLength - CAR_INSET] as const;
+  let near = 0;
+  let far = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const d = Math.abs(dir[i]!) < 1e-6 ? 1e-6 : dir[i]!;
+    const a = ((i === 1 ? CAR_LOW : -h[i]!) - origin[i]!) / d;
+    const b = ((i === 1 ? CAR_HIGH : h[i]!) - origin[i]!) / d;
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  if (near > far) return -1;
+  const corner = (i: 0 | 2): number => Math.max(Math.abs(origin[i] + dir[i] * near) - h[i] + CAR_ROUND, 0);
+  return Math.hypot(corner(0), corner(2)) > CAR_ROUND ? -1 : near;
+}
+
 /** 위 식들의 GLSL 판(같은 상수). */
 export const REFLECTION_MATH_GLSL = /* glsl */ `
 #define REFLECT_STEPS ${REFLECT_STEPS}
@@ -91,6 +121,11 @@ const float STREAK_LEN = ${STREAK_LEN.toFixed(4)};
 const float STREAK_MAX = ${STREAK_MAX.toFixed(4)};
 const float STREAK_SIDE_MAX = ${STREAK_SIDE_MAX.toFixed(4)};
 const float HIGHLIGHT_BOOST = ${HIGHLIGHT_BOOST.toFixed(4)};
+const float CAR_LOW = ${CAR_LOW.toFixed(4)};
+const float CAR_HIGH = ${CAR_HIGH.toFixed(4)};
+const float CAR_ROUND = ${CAR_ROUND.toFixed(4)};
+const float CAR_INSET = ${CAR_INSET.toFixed(4)};
+const float CAR_REACH = ${CAR_REACH.toFixed(4)};
 
 float edgeFade(vec2 uv, float margin) {
   float d = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
@@ -115,5 +150,18 @@ vec3 streakKernel(float roughness, float nDotV, float contact, float tanHalfFov,
 }
 float contactFactor(float hitDist, float viewDist) {
   return clamp(hitDist / max(hitDist + viewDist, 1e-6), 0.12, 1.0);
+}
+/** size = (반폭, 반길이). */
+float carEntry(vec3 o, vec3 d, vec2 size) {
+  vec2 h = size - CAR_INSET;
+  vec3 inv = 1.0 / mix(d, vec3(1e-6), lessThan(abs(d), vec3(1e-6)));
+  vec3 a = (vec3(-h.x, CAR_LOW, -h.y) - o) * inv;
+  vec3 b = (vec3(h.x, CAR_HIGH, h.y) - o) * inv;
+  vec3 lo = min(a, b);
+  vec3 hi = max(a, b);
+  float t = max(max(lo.x, lo.y), max(lo.z, 0.0));
+  if (t > min(hi.x, min(hi.y, hi.z))) return -1.0;
+  vec2 c = max(abs((o + d * t).xz) - h + CAR_ROUND, 0.0);
+  return dot(c, c) > CAR_ROUND * CAR_ROUND ? -1.0 : t;
 }
 `;

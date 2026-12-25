@@ -28,6 +28,7 @@ export const CANYON_CIRCUIT: TrackDef = {
     hazeM: 34000,
     countryside: true,
     airLight: { ground: [1, 0.92, 0.8], shade: { day: [0.24, 0.23, 0.225], sunset: [0.17, 0.15, 0.14] } },
+    darkUnderside: true,
   },
   // 붉은 흙이 바퀴 뒤로 크게 피어오르고, 길 가장자리의 모래도 스치면 옅게 인다.
   dust: { color: [0.62, 0.315, 0.215], plume: 1.5, verge: 1.3 },

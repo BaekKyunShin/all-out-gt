@@ -5,6 +5,7 @@ import {
   HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   NoBlending,
   RGBAFormat,
   ShaderMaterial,
@@ -15,7 +16,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
-import { REFLECTION_MATH_GLSL } from './reflectionMath';
+import { MAX_REFLECTED_CARS, REFLECTION_MATH_GLSL } from './reflectionMath';
 import { ROAD_REFLECTIONS, ROAD_SSR_UNIFORMS, reflectionPassActive, trackReflectionPass } from './ssrState';
 
 export { ROAD_REFLECTIONS, ROAD_SSR_MIN_WETNESS, ROAD_SSR_UNIFORMS, roadReflectionsActive } from './ssrState';
@@ -71,6 +72,9 @@ ${COMMON}
 uniform sampler2D tColor;
 uniform mat4 uProj;
 uniform vec2 uFullSize;
+uniform int uCarCount;
+uniform mat4 uCarFromView[${MAX_REFLECTED_CARS}];
+uniform vec2 uCarSize[${MAX_REFLECTED_CARS}];
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outInfo;
 
@@ -78,6 +82,16 @@ layout(location = 1) out vec4 outInfo;
 float reflectWeight(float a) {
   float m = max(-a, 0.0);
   return m > 1.0 ? m - 1.0 : m;
+}
+
+/** 이 광선이 가장 먼저 드는 차까지의 거리(m). 어느 차에도 안 들면 −1. */
+float carAhead(vec3 o, vec3 d) {
+  float near = -1.0;
+  for (int i = 0; i < uCarCount; i++) {
+    float t = carEntry((uCarFromView[i] * vec4(o, 1.0)).xyz, mat3(uCarFromView[i]) * d, uCarSize[i]);
+    if (t >= 0.0 && (near < 0.0 || t < near)) near = t;
+  }
+  return near;
 }
 
 void main() {
@@ -152,8 +166,11 @@ void main() {
     tPrev = t;
     wPrev = rayW;
   }
+  // 범퍼 밑으로 들어간 광선은 화면에 맞을 면이 없다: 못 맞은 것으로 두면 하늘이 비쳐 차가 떠 보인다 → 어두운 밑바닥으로.
+  float under = carAhead(P0, R);
   if (tHi < 0.0) {
-    outColor = vec4(0.0);
+    if (under >= 0.0) info.g = contactFactor(under, viewDist);
+    outColor = vec4(0.0, 0.0, 0.0, under >= 0.0 ? 1.0 : 0.0);
     outInfo = info;
     return;
   }
@@ -178,7 +195,14 @@ void main() {
   float boost = 1.0 + HIGHLIGHT_BOOST * smoothstep(1.0, 6.0, max(c.r, max(c.g, c.b)));
   c *= min(boost, 24.0 / max(l, 1e-4));
   vec3 H = viewPosition(hs, textureLod(tDepth, hs, 0.0).r);
-  info.g = contactFactor(distance(P, H), viewDist);
+  float reach = distance(P, H);
+  // 차 너머에서 맞은 것도 차에 가려 보이지 않는다.
+  if (under >= 0.0 && reach > under + CAR_REACH) {
+    c = vec3(0.0);
+    conf = 1.0;
+    reach = under;
+  }
+  info.g = contactFactor(reach, viewDist);
   outColor = vec4(c * conf, conf);
   outInfo = info;
 }
@@ -193,7 +217,22 @@ uniform sampler2D tInfo;
 uniform vec2 uHalfSize;
 uniform float uTanHalfFov;
 uniform float uAspect;
+uniform float uFill;
 layout(location = 0) out vec4 outColor;
+
+/**
+ * 반사가 비어 있는 자리(차체 · 그늘 판에 덮인 노면). 차가 앞으로 가면 다음 프레임에 드러난 노면이 여기를 읽는데, 비워 두면 하늘이 비친다
+ * → 가장 가까운 노면의 반사로 메운다(uFill). 끄면 빈칸 그대로.
+ */
+vec4 nearestRoad() {
+  if (uFill > 0.5) {
+    for (float l = 1.0; l < 6.5; l += 1.0) {
+      float v = textureLod(tInfo, vUv, l).r;
+      if (v > 0.02) return textureLod(tTrace, vUv, l) / v;
+    }
+  }
+  return vec4(0.0);
+}
 
 void main() {
   vec4 info = textureLod(tInfo, vUv, 0.0);
@@ -201,7 +240,7 @@ void main() {
     // 노면 바로 옆(차 가장자리 등)도 채워 둬야 재질이 겹선형으로 읽을 때 빈칸이 끼지 않는다.
     info = textureLod(tInfo, vUv, 1.5);
     if (info.r < 0.01) {
-      outColor = vec4(0.0);
+      outColor = nearestRoad();
       return;
     }
   }
@@ -217,7 +256,7 @@ void main() {
   if (span * uHalfSize.y < 1.5) {
     vec4 c = textureLod(tTrace, vUv, lod);
     float v = textureLod(tInfo, vUv, lod).r;
-    outColor = v > 1e-4 ? c / v : vec4(0.0);
+    outColor = v > 1e-4 ? c / v : nearestRoad();
     return;
   }
   float jitter = ign(gl_FragCoord.xy) - 0.5;
@@ -233,7 +272,7 @@ void main() {
     sum += textureLod(tTrace, suv, lod) * w;
     vsum += textureLod(tInfo, suv, lod).r * w;
   }
-  outColor = vsum > 1e-4 ? sum / vsum : vec4(0.0);
+  outColor = vsum > 1e-4 ? sum / vsum : nearestRoad();
 }
 `;
 
@@ -259,6 +298,17 @@ function blurTarget(width: number, height: number): WebGLRenderTarget {
   return t;
 }
 
+/** 젖은 길에 비치는 차: 자리(차 기준 x 옆 · y 위 · z 앞, 바닥 한가운데가 원점)와 크기(m). */
+export interface ReflectedCar {
+  readonly matrixWorld: Matrix4;
+  readonly length: number;
+  readonly width: number;
+  readonly hidden?: boolean;
+}
+
+/** 이보다 먼 차(m)는 범퍼 밑이 몇 픽셀뿐이라 보지 않는다. */
+const CAR_RANGE = 70;
+
 /** 젖은 노면 반사 후처리 패스(설명은 파일 머리). */
 export class RoadReflections extends Pass {
   private readonly view: PerspectiveCamera;
@@ -274,6 +324,8 @@ export class RoadReflections extends Pass {
   private readonly shared: Record<string, { value: unknown }>;
   private readonly fullSize = new Vector2(1, 1);
   private readonly halfSize = new Vector2(1, 1);
+  /** 차 밑과 바로 뒤의 노면에 하늘이 비치지 않게 할 차들(없으면 예전 그대로). 앞에서부터 MAX_REFLECTED_CARS대까지. */
+  cars: readonly ReflectedCar[] = [];
   private wanted = true;
   private wasActive = false;
   private disposed = false;
@@ -322,6 +374,9 @@ export class RoadReflections extends Pass {
       tColor: { value: null },
       uProj: { value: camera.projectionMatrix },
       uFullSize: { value: this.fullSize },
+      uCarCount: { value: 0 },
+      uCarFromView: { value: Array.from({ length: MAX_REFLECTED_CARS }, () => new Matrix4()) },
+      uCarSize: { value: Array.from({ length: MAX_REFLECTED_CARS }, () => new Vector2()) },
     });
     this.blurMaterial = fullscreen(BLUR, {
       ...this.shared,
@@ -330,6 +385,7 @@ export class RoadReflections extends Pass {
       uHalfSize: { value: this.halfSize },
       uTanHalfFov: { value: 0.577 },
       uAspect: { value: 1 },
+      uFill: { value: 0 },
     });
     this.fullscreenMaterial = this.traceMaterial;
   }
@@ -384,6 +440,7 @@ export class RoadReflections extends Pass {
     bu['uTanHalfFov']!.value = 1 / e[5]!;
     bu['uAspect']!.value = e[5]! / e[0]!;
     this.traceMaterial.uniforms['tColor']!.value = inputBuffer.texture;
+    this.placeCars();
 
     this.fullscreenMaterial = this.traceMaterial;
     renderer.setRenderTarget(this.traceTarget);
@@ -395,6 +452,27 @@ export class RoadReflections extends Pass {
     ROAD_SSR_UNIFORMS.tSsr.value = ROAD_REFLECTIONS.strength > 0 ? this.blurTarget.texture : null;
     ROAD_SSR_UNIFORMS.uSsrViewProj.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     this.dropRetired();
+  }
+
+  /** 가까운 차들의 자리를 뷰 공간 기준으로 셰이더에 넘긴다. */
+  private placeCars(): void {
+    const u = this.traceMaterial.uniforms;
+    const inv = u['uCarFromView']!.value as Matrix4[];
+    const size = u['uCarSize']!.value as Vector2[];
+    const eye = this.view.matrixWorld;
+    let n = 0;
+    for (const c of this.cars) {
+      if (n === MAX_REFLECTED_CARS) break;
+      if (c.hidden) continue;
+      const m = c.matrixWorld;
+      const [dx, dy, dz] = [m.elements[12]! - eye.elements[12]!, m.elements[13]! - eye.elements[13]!, m.elements[14]! - eye.elements[14]!];
+      if (dx * dx + dy * dy + dz * dz > CAR_RANGE * CAR_RANGE) continue;
+      inv[n]!.copy(m).invert().multiply(eye);
+      size[n]!.set(c.width / 2, c.length / 2);
+      n++;
+    }
+    u['uCarCount']!.value = n;
+    this.blurMaterial.uniforms['uFill']!.value = n > 0 ? 1 : 0;
   }
 
   /** 크기 바꾸기 전 반사 버퍼(이번 프레임 노면이 마지막으로 읽었다)를 버린다. */

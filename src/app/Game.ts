@@ -785,6 +785,7 @@ export class Game {
     this.trackScene.applyConditions(this.conditions);
     this.watchScene();
     this.env.apply(this.conditions, this.pipeline, { bakeProps: this.trackScene.bakeProps });
+    this.reflectCars();
     this.precipitation.apply(this.conditions);
     this.fx.apply(this.conditions);
     this.air.apply(this.conditions);
@@ -902,6 +903,13 @@ export class Game {
     } else this.carView = new CarView(next);
     this.scene.add(next.root);
     this.carModelKey = key;
+    this.reflectCars();
+  }
+
+  /** 젖은 길의 반사가 차 밑을 어둡게 그리도록 차의 자리를 알린다(TrackLook.darkUnderside를 켠 서킷만). */
+  private reflectCars(): void {
+    const ssr = this.pipeline.reflections;
+    if (ssr) ssr.cars = this.def.look?.darkUnderside ? [probeCar(() => this.carView, CARS[this.carIndex]!, 0), ...this.probeCars] : [];
   }
 
   /** 밀려난 플레이어 차 모델: 실사 모델은 잠깐 보관하고(되돌아올 때 바로 쓴다), 직접 만든 차는 버린다. */
@@ -984,6 +992,7 @@ export class Game {
       ...list.map(({ view, spec, paint }) => probeCar(() => view, spec, paint)),
       ...this.roomRivals.cars.map((c) => probeCar(() => c.solid, c.spec, this.roomRun!.runners[c.runner]!.paint ?? stockPaint(c.spec.id))),
     ];
+    this.reflectCars();
     this.markers.length = 0;
     this.markers.push({ x: 0, z: 0, yaw: 0, kind: 'player' });
     if (this.autopilot) this.autoDriver = new AiDriver(this.track, this.line, this.vehicle, { pace: 0.97, seed: 99, gripScale: this.conditions.grip });
