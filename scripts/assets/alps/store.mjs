@@ -1,39 +1,14 @@
-// 알프스 굽기의 중간 파일(.assets-cache/alps/work): 월드 좌표 격자(Raster)를 .f32/.u8 + .json으로 두고, 일꾼 스레드와는 SharedArrayBuffer로 나눠 쓴다.
-import { closeSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
+// 알프스 굽기의 중간 파일(.assets-cache/alps/work)과 swisstopo 칸 읽기.
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { toWorld } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { toWorld } from '../../../src/render/track/scenery/alpine/bake/origin.ts';
+import { sharedRaster, store } from '../land/store.mjs';
 import { AREA, DIR, files } from './fetch.mjs';
 
 sharp.cache(false);
 export const WORK = join(DIR, 'work');
-const TYPES = { f32: Float32Array, u8: Uint8Array };
-
-/** 다른 스레드와 같이 읽는 빈 격자. */
-export function sharedRaster(w, h, step, x0, z0, ch = 1, type = 'f32') {
-  const Data = TYPES[type];
-  return { w, h, ch, step, x0, z0, data: new Data(new SharedArrayBuffer(w * h * ch * Data.BYTES_PER_ELEMENT)) };
-}
-
-export function saveRaster(name, r) {
-  const type = r.data instanceof Uint8Array ? 'u8' : 'f32';
-  const { data, ...meta } = r;
-  const fd = openSync(join(WORK, `${name}.${type}`), 'w');
-  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  for (let p = 0; p < bytes.length; p += 1 << 30) writeSync(fd, bytes, p, Math.min(1 << 30, bytes.length - p));
-  closeSync(fd);
-  writeFileSync(join(WORK, `${name}.json`), JSON.stringify({ ...meta, type }));
-}
-
-export function loadRaster(name) {
-  const { type, ...m } = JSON.parse(readFileSync(join(WORK, `${name}.json`), 'utf8'));
-  const r = sharedRaster(m.w, m.h, m.step, m.x0, m.z0, m.ch, type);
-  const bytes = new Uint8Array(r.data.buffer);
-  const fd = openSync(join(WORK, `${name}.${type}`), 'r');
-  for (let p = 0; p < bytes.length; ) p += readSync(fd, bytes, p, Math.min(1 << 30, bytes.length - p), p);
-  closeSync(fd);
-  return r;
-}
+export { sharedRaster };
+export const { saveRaster, loadRaster } = store(WORK);
 
 /** 1km 칸 하나(높이 tif 또는 사진)를 월드 격자로. scale: 사진을 n분의 1로 줄여 읽기. */
 export async function readTile(file, tile, scale = 1) {

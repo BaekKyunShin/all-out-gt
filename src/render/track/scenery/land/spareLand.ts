@@ -94,9 +94,9 @@ export function spareLand(track: Track): { geometry: BufferGeometry; height(x: n
   };
 }
 
-/** 대신 까는 땅의 메시: 갓길 띠와 골짜기. 풀빛 한 색(눈이 오면 희다). */
-export function spareMeshes(track: Track): { meshes: Mesh[]; dispose(): void } {
-  const material = patchMaterial(new MeshStandardMaterial({ color: 0x46562f, roughness: 1 }), {
+/** 대신 까는 땅의 메시: 갓길 띠와 골짜기. 그 서킷 땅의 색 하나(눈이 오면 희다). */
+export function spareMeshes(track: Track, color: number): { meshes: Mesh[]; dispose(): void } {
+  const material = patchMaterial(new MeshStandardMaterial({ color, roughness: 1 }), {
     key: 'alps-spare',
     fragmentAfter: [['#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.3 * uWetness), vec3(0.80, 0.83, 0.88), uSnow * 0.9);']],
   });

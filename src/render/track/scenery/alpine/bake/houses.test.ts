@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { houseOf, minRect, packHouses, parseBuildings, placeHouses, roomTo, sees, type Building, type HouseSite, type RealHouse } from './houses';
-import { makeRaster, ORIGIN } from './raster';
+import { makeRaster } from '../../land/bake/raster';
+import { ORIGIN } from './origin';
 import { HOUSE_BYTES, standOn, unpackHouses } from '../houses';
 
 /** 박공집 하나를 swissBUILDINGS3D 꼴(LV95 · 해발)로: 용마루는 yaw 방향(남에서 동으로 도는 각), 처마는 벽에서 0.5m 나온다. */

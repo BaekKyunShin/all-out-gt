@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { halve, makeRaster, sample, slopeAt, toWorld } from './raster';
+import { halve, makeRaster, sample, slopeAt } from './raster';
 
 const plane = (a: number, b: number, c: number) => {
   const r = makeRaster(9, 7, 2, -5, 11);
@@ -38,12 +38,5 @@ describe('raster(격자 자료 읽기)', () => {
     r.data.set([1, 2, 3, 3, 4, 5, 1, 2, 3, 3, 4, 5]);
     expect(sample(r, 0.5, 0.5, 2)).toBeCloseTo(4, 6);
     expect(Array.from(halve(r).data)).toEqual([2, 3, 4]);
-  });
-
-  it('LV95 → 월드: 원점이 0,0이고 동 = +x, 북 = −z', () => {
-    expect(toWorld(2647211.97, 1165171.06)).toEqual([0, 0]);
-    const [x, z] = toWorld(2652211.97, 1164171.06);
-    expect(x).toBeCloseTo(5000, 6);
-    expect(z).toBeCloseTo(1000, 6);
   });
 });

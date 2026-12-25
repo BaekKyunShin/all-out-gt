@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { patchMaterial } from '../../../core/materialPatch';
 import { unpackBoulders, type Boulder } from './bake/boulders';
-import { DETAIL, shadedSunBegin, type GroundUniforms } from './ground';
+import { DETAIL, type GroundUniforms } from './ground';
+import { shadedSunBegin } from '../land/shadedSun';
 import { alpsUrl } from './meta';
 
 /** 해안 방파석과 같은 바위 스캔(가장 긴 변 1m). */

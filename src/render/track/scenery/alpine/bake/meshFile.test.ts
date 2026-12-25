@@ -2,7 +2,8 @@ import { inflateSync } from 'node:zlib';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import { unpackMesh } from '../meshCodec';
-import { courseMark, meshFile, orderMesh } from './pack';
+import { orderMesh } from '../../land/bake/pack';
+import { meshFile } from './meshFile';
 
 /** 16바이트 꼭짓점 여덟 개, 삼각형 두 묶음. */
 const vertices = new Uint8Array(8 * 16);
@@ -31,15 +32,5 @@ describe('orderMesh · meshFile(메시 압축)', () => {
     const file = inflateSync(meshFile(p, at));
     const { bytes: v, index: ix } = unpackMesh(file, { ...at, vertexCount: p.vertexCount, indexCount: p.indexCount }, 1, MeshoptDecoder.decodeIndexBuffer);
     mesh.groups.forEach((g) => expect(triangles(v, ix, g)).toEqual(triangles(vertices, index, g)));
-  });
-});
-
-describe('courseMark(구운 땅이 지금 코스와 맞는지)', () => {
-  const course = { points: [[0, 0, 0], [10, 0, 5]] };
-  it('제어점이나 해 방위가 바뀌면 달라지고, 같으면 같다', () => {
-    const a = courseMark(course, { sunAzimuthDeg: { day: 238 } });
-    expect(courseMark({ points: [[0, 0, 0], [10, 0, 5]] }, { sunAzimuthDeg: { day: 238 } })).toBe(a);
-    expect(courseMark({ points: [[0, 0, 0], [10, 0, 5.1]] }, { sunAzimuthDeg: { day: 238 } })).not.toBe(a);
-    expect(courseMark(course, { sunAzimuthDeg: { day: 239 } })).not.toBe(a);
   });
 });

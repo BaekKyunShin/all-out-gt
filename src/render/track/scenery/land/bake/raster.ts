@@ -1,6 +1,6 @@
 /**
- * 알프스 굽기(scripts/assets/alps.mjs) 공용: 월드 좌표에 놓인 격자 자료. 게임 코드는 이 폴더를 쓰지 않는다.
- * 폴더 안의 파일끼리만 `.ts`를 붙여 가져온다(Node가 그대로 불러오도록).
+ * 실제 지형을 굽는 스크립트(scripts/assets/alps.mjs · canyon.mjs) 공용: 월드 좌표에 놓인 격자 자료. 게임 코드는 이 폴더를 쓰지 않는다.
+ * 굽는 파일끼리만 `.ts`를 붙여 가져온다(Node가 그대로 불러오도록).
  */
 export interface Raster {
   w: number;
@@ -57,11 +57,4 @@ export function halve(r: Raster): Raster {
     }
   }
   return out;
-}
-
-/** 코스 원점의 스위스 좌표(LV95) — src/data/tracks/alpineCourse.json의 origin과 같다. */
-export const ORIGIN = { e: 2647211.97, n: 1165171.06, y: 1240 };
-
-export function toWorld(e: number, n: number): [x: number, z: number] {
-  return [e - ORIGIN.e, ORIGIN.n - n];
 }

@@ -28,10 +28,10 @@ import treesJson from '../../../../data/alpsTrees.json';
 import spotsJson from '../../../../data/alpsTreeSpots.json';
 import type { TimeOfDay } from '../../../../data/conditions';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
-import { AtlasPool } from './atlasPool';
+import { AtlasPool } from '../land/atlasPool';
 import { unpackTrees, type AlpsTree } from './bake/treetops';
 import { alpsUrl } from './meta';
-import { veiled, type VeilUniforms } from './veil';
+import { veiled, type VeilUniforms } from '../land/veil';
 
 /** 구운 나무 한 종(scripts/assets/conifers.mjs). 그림 층 하나를 쓰고, 길이는 원본 모델 기준(m). */
 export interface ForestKind {

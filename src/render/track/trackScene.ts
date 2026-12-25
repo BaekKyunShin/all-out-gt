@@ -6,9 +6,11 @@ import type { Track } from '../../sim/track/track';
 import type { QualitySettings } from '../core/quality';
 import { buildCurbGeometry, buildEmbankmentGeometry, buildFenceGeometry, buildRailGeometry, buildRetainingGeometry, buildRoadGeometry, buildRunoffGeometry, buildWallGeometry } from './roadMesh';
 import { buildAlpineScenery } from './scenery/alpine';
-import { floodlit } from './scenery/alpine/floodlights';
+import { buildCanyonScenery } from './scenery/canyon';
+import { floodlit } from './scenery/land/floodlights';
 import type { LampHead } from './lampLights';
-import { guardrailGroup } from './scenery/alpine/rail';
+import { guardrailGroup } from './scenery/land/rail';
+import type { LandScenery } from './scenery/land/scenery';
 import { buildCityScenery } from './scenery/city';
 import { LAMP_OFFSET, LAMP_SPACING, type LampSpot } from './scenery/cityPlan';
 import { createCurbMaterial, createFenceMaterial, createGlassMaterial, createRailMaterial, createRoadMaterial, createRunoffMaterial, createWallMaterial, type LampLayout } from './trackMaterials';
@@ -17,9 +19,9 @@ export interface TrackScene {
   group: Group;
   bakeProps?: Object3D;
   lamps: readonly LampSpot[];
-  /** 차 가까이에서 점광원으로 켤 등 머리(도시는 가로등, 알프스는 투광등). */
+  /** 차 가까이에서 점광원으로 켤 등 머리(도시는 가로등, 실제 지형은 투광등). */
   lampHeads: readonly LampHead[];
-  /** 늦게 받는 배경(알프스의 땅·산)이 다 붙었다. 없는 트랙은 바로. 조건이 바뀌어 다시 받으면 새 약속이 된다. */
+  /** 늦게 받는 배경(실제 지형의 땅·산·절벽)이 다 붙었다. 없는 트랙은 바로. 조건이 바뀌어 다시 받으면 새 약속이 된다. */
   readonly ready: Promise<void>;
   /** 늦게 받는 배경까지 다 섰다(없는 트랙은 처음부터). */
   readonly loaded: boolean;
@@ -50,7 +52,14 @@ function lampLayout(track: Track, lamps: readonly LampSpot[]): LampLayout {
   return { spacing: LAMP_SPACING, offset: LAMP_OFFSET, present, headOut, height: 8.7, head };
 }
 
-/** 트랙(도로·런오프·연석·벽·펜스) + 테마 장식. line: 레이싱 라인(노면 타이어 고무 자국, 없으면 생략). renderer: 알프스 배경이 압축 텍스처를 고르는 데 쓴다(없으면 들판). */
+/** 실제 지형으로 구운 배경(다른 배경이면 없다). */
+function landScenery(track: Track, def: TrackDef, renderer: WebGLRenderer, quality: QualitySettings, seed: number): LandScenery | undefined {
+  if (def.scenery?.kind === 'alpine') return buildAlpineScenery(track, def, renderer, quality, seed);
+  if (def.scenery?.kind === 'canyon') return buildCanyonScenery(track, def, seed);
+  return undefined;
+}
+
+/** 트랙(도로·런오프·연석·벽·펜스) + 테마 장식. line: 레이싱 라인(노면 타이어 고무 자국, 없으면 생략). renderer: 실제 지형 배경이 압축 텍스처를 고르는 데 쓴다(없으면 들판). */
 export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySettings, seed: number, line?: RacingLine, renderer?: WebGLRenderer): TrackScene {
   const group = new Group();
   group.name = `track:${def.id}`;
@@ -67,21 +76,21 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
   };
 
   const city = citySceneryOf(def) ? buildCityScenery(track, def, quality, seed) : undefined;
-  const alps = def.scenery?.kind === 'alpine' && renderer ? buildAlpineScenery(track, def, renderer, quality, seed) : undefined;
-  const rail = alps && guardrailGroup(track, alps.floods.uniforms);
+  const land = renderer && landScenery(track, def, renderer, quality, seed);
+  const rail = land && guardrailGroup(track, land.floods.uniforms);
   const lamps = city?.lamps ?? [];
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;
-  // 알프스: 밤의 투광등 불빛과 저녁의 산 그늘을 노면·연석·난간이 같은 그림에서 읽는다.
-  const lit = <M extends MeshStandardMaterial>(m: M): M => (alps ? floodlit(m, alps.floods.uniforms, true) : m);
+  // 실제 지형: 밤의 투광등 불빛과 산·절벽의 그늘을 노면·연석·난간이 같은 그림에서 읽는다.
+  const lit = <M extends MeshStandardMaterial>(m: M): M => (land ? floodlit(m, land.floods.uniforms, true) : m);
   add(buildRoadGeometry(track), lit(createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine)), false);
-  // 알프스는 갓길 풀도 땅과 같은 재질로 배경이 깐다.
-  if (!alps) add(buildRunoffGeometry(track), createRunoffMaterial(), false);
+  // 실제 지형은 갓길도 땅과 같은 재질로 배경이 깐다.
+  if (!land) add(buildRunoffGeometry(track), createRunoffMaterial(), false);
   add(buildCurbGeometry(track), lit(createCurbMaterial()), false);
   // 해안 도로(바다 쪽 구간): 낮은 방호벽(광고판 없음) + 그 위 유리 난간, 철망 펜스는 거기서 끝난다.
   const low = city?.plan.seaside;
-  if (!alps) add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
-  if (alps && rail) {
-    group.add(alps.group, rail.group);
+  if (!land) add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);
+  if (land && rail) {
+    group.add(land.group, rail.group);
   } else if (city) {
     add(buildFenceGeometry(track, 0.95, 2.6, low), createFenceMaterial(), false, false);
     // 노면과 낮춘 바다 쪽 산책로 사이 옹벽(방호벽 바깥면이 산책로까지 내려간다).
@@ -107,18 +116,18 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
 
   const scene: TrackScene = {
     group,
-    bakeProps: city?.bakeProps ?? alps?.bakeProps,
+    bakeProps: city?.bakeProps ?? land?.bakeProps,
     lamps,
-    lampHeads: alps?.floods.spots ?? lamps,
+    lampHeads: land?.floods.spots ?? lamps,
     get ready() {
-      return alps?.ready ?? Promise.resolve();
+      return land?.ready ?? Promise.resolve();
     },
     get loaded() {
-      return alps?.loaded ?? true;
+      return land?.loaded ?? true;
     },
     applyConditions(c) {
       city?.applyConditions(c);
-      alps?.applyConditions(c);
+      land?.applyConditions(c);
     },
     dispose() {
       // three는 자리·색 버퍼를 InstancedMesh의 dispose에서만 지운다: 지오메트리만 버리면 서킷을 바꿀 때마다 GPU에 쌓인다.
@@ -126,15 +135,15 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
         if (o instanceof InstancedMesh) o.dispose();
       });
       city?.dispose();
-      alps?.dispose();
+      land?.dispose();
       rail?.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },
   };
-  if (alps) {
-    alps.onChange = () => scene.onChange?.();
-    alps.warm = async (root) => scene.warm?.(root);
+  if (land) {
+    land.onChange = () => scene.onChange?.();
+    land.warm = async (root) => scene.warm?.(root);
   }
   return scene;
 }

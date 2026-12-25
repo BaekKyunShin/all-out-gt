@@ -21,10 +21,10 @@ import {
 } from 'three';
 import type { TimeOfDay } from '../../../../data/conditions';
 import { patchMaterial } from '../../../core/materialPatch';
-import { channel, pixels } from './atlas';
-import { AtlasPool } from './atlasPool';
+import { channel, pixels } from '../land/atlas';
+import { AtlasPool } from '../land/atlasPool';
 import { ALPS_META, alpsUrl, type AlpsMesh } from './meta';
-import { createVeil, veiled, type VeilUniforms } from './veil';
+import { createVeil, veiled, type VeilUniforms } from '../land/veil';
 
 /**
  * 먼 산: 미리 구운 색 한 번 + 빛 한 번만 읽는다. 빛 = (해가 닿는 정도 — n·l × 산 그림자, 하늘이 보이는 정도)의 제곱근.

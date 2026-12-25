@@ -28,13 +28,24 @@ export interface Carved {
 const GAP = 0.12;
 /** 벽 바깥면까지의 여유(m). */
 const WALL = 0.6;
-/** 벽에서 이보다 먼 땅은 건드리지 않는다. */
-const REACH = 60;
-const FILL = 0.6;
-const cutLine = (d: number): number => (d < 5 ? d * 0.55 : 2.75 + (d - 5) * 1.7);
 
-/** 땅을 [도로 − 돋움 비탈, 도로 + 깎음 비탈] 안으로 누른다(설계 4-1). 원본은 그대로 두고 새 격자를 만든다. */
-export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
+export interface CarveRule {
+  /** 벽에서 이보다 먼(m) 땅은 건드리지 않는다. */
+  reach: number;
+  /** 돋운 비탈의 기울기. */
+  fill: number;
+  /** 벽 바깥 d(m)에서 노면 위로 남겨 둘 수 있는 높이(x·z·노면 높이 y는 결을 넣을 때 쓴다). 무한대면 그대로 둔다. */
+  cut(d: number, x: number, z: number, y: number): number;
+  /** 깎인 꼭대기를 둥글리는 폭의 상한(m). */
+  round: number;
+}
+
+/** 산비탈의 규칙: 길 곁은 완만한 풀 비탈, 그 위는 가파른 바위. */
+const HILLSIDE: CarveRule = { reach: 60, fill: 0.6, cut: (d) => (d < 5 ? d * 0.55 : 2.75 + (d - 5) * 1.7), round: 4 };
+
+/** 땅을 [도로 − 돋움 비탈, 도로 + 깎음 비탈] 안으로 누른다. 원본은 그대로 두고 새 격자를 만든다. */
+export function carve(h: Raster, road: readonly RoadPoint[], rule: CarveRule = HILLSIDE): Carved {
+  const { reach: REACH, fill: FILL } = rule;
   const n = h.w * h.h;
   const mk = (v: number): Raster => {
     const r = makeRaster(h.w, h.h, h.step, h.x0, h.z0);
@@ -78,8 +89,9 @@ export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
           lo[k] = y - o * FILL;
           loAway[k] = o;
         }
-        if (y + cutLine(o) < hi[k]!) {
-          hi[k] = y + cutLine(o);
+        const top = y + rule.cut(o, h.x0 + i * h.step, h.z0 + j * h.step, y);
+        if (top < hi[k]!) {
+          hi[k] = top;
           hiAway[k] = o;
         }
       }
@@ -98,7 +110,7 @@ export function carve(h: Raster, road: readonly RoadPoint[]): Carved {
     } else if (y < lo[k]!) v = lo[k]!;
     else {
       // 깎인 꼭대기를 둥글게: 벽에서 멀수록 넓게 섞는다(길 위는 그대로). 칼처럼 꺾이면 빛과 눈이 삼각형마다 톱니로 갈린다.
-      const round = Math.min(4, hiAway[k]! * 0.5);
+      const round = Math.min(rule.round, hiAway[k]! * 0.5);
       const gap = Math.abs(y - hi[k]!);
       v = Math.min(y, hi[k]!);
       if (gap < round) v -= (round - gap) ** 2 / (4 * round);

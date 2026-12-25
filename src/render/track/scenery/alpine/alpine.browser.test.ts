@@ -4,7 +4,8 @@ import { resolveConditions, type TimeOfDay, type Weather } from '../../../../dat
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { buildTrack, createTrackQuery } from '../../../../sim/track/track';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
-import { buildAlpineScenery, type AlpineScenery } from '.';
+import type { LandScenery } from '../land/scenery';
+import { buildAlpineScenery } from '.';
 
 const W = 96;
 const H = 54;
@@ -51,7 +52,7 @@ describe('지수 안개(TrackLook.hazeM)', () => {
 describe('알프스 땅과 산', () => {
   const track = buildTrack(ALPINE_CIRCUIT.layout);
   const at = (time: TimeOfDay, weather: Weather = 'clear') => resolveConditions(time, weather, ALPINE_CIRCUIT.look);
-  let alps: AlpineScenery;
+  let alps: LandScenery;
   const scene = new Scene();
   const sun = new DirectionalLight(0xffffff, 3);
   const cam = new PerspectiveCamera(60, W / H, 0.2, 9000);
@@ -227,7 +228,7 @@ describe('알프스 땅과 산', () => {
   }, 60_000);
 
   /** 어떤 파일을 받지 못한 채 세운다(워커가 받는 큰 그림은 가로채지 못한다 — 이 스레드가 받는 것으로 고른다). answer: 몇 번째로 묻는지에 따라 답을 고른다(없으면 진짜). */
-  async function without(what: RegExp, run: (alps: AlpineScenery, warn: ReturnType<typeof vi.spyOn>) => Promise<void>, answer: (nth: number, real: () => Promise<Response>) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 })), patience?: number): Promise<void> {
+  async function without(what: RegExp, run: (alps: LandScenery, warn: ReturnType<typeof vi.spyOn>) => Promise<void>, answer: (nth: number, real: () => Promise<Response>) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 })), patience?: number): Promise<void> {
     const real = globalThis.fetch;
     const asked = new Map<string, number>();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -247,7 +248,7 @@ describe('알프스 땅과 산', () => {
       warn.mockRestore();
     }
   }
-  const names = (a: AlpineScenery): string[] => a.group.children.filter((o) => o.visible).map((o) => o.name);
+  const names = (a: LandScenery): string[] => a.group.children.filter((o) => o.visible).map((o) => o.name);
 
   it('나무·풀·바위·집을 받지 못해도 땅과 산은 선다', () => without(/(trees|boulders|houses)\.bin|grass\.webp/, async (bare, warn) => {
     await bare.ready;

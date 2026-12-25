@@ -3,9 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import housesJson from '../../../../data/alpsHouses.json';
 import type { Conditions } from '../../../../data/conditions';
 import { patchMaterial } from '../../../core/materialPatch';
-import { shadedSunBegin } from './ground';
+import { shadedSunBegin } from '../land/shadedSun';
 import { alpsUrl } from './meta';
-import { createVeil, veiled, type VeilUniforms } from './veil';
+import { createVeil, veiled, type VeilUniforms } from '../land/veil';
 
 /** 집 하나의 바이트 수(묶는 쪽은 bake/houses.ts의 packHouses). */
 export const HOUSE_BYTES = 16;

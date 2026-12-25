@@ -1,6 +1,4 @@
-import { deflateSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
-import { packVertices, type ChartTable, type Placement } from '../meshCodec.ts';
 
 const STRIDE = 16;
 
@@ -56,12 +54,6 @@ export async function orderMesh(m: { vertices: Uint8Array; index: Uint32Array; g
     vertices,
     indexBytes: MeshoptEncoder.encodeIndexBuffer(new Uint8Array(index.buffer), index.length, 4),
   };
-}
-
-/** 게임이 받는 파일 한 장: 조각 표(산만) → 꼭짓점 세로줄 → 색인을 이어 deflate로 줄인다. 푸는 쪽은 meshCodec의 unpackMesh. */
-export function meshFile(m: OrderedMesh, at: Placement, charts?: ChartTable): Uint8Array {
-  const parts = [charts ? new Uint8Array(charts.table.buffer, charts.table.byteOffset, charts.table.byteLength) : new Uint8Array(0), packVertices(m.vertices, at, charts), m.indexBytes];
-  return deflateSync(Buffer.concat(parts), { level: 9 });
 }
 
 /** 굽는 데 쓴 코스 모양과 해 자리의 지문(FNV-1a 두 벌). 코스를 고치고 다시 굽지 않으면 시험이 알려 준다. */

@@ -11,7 +11,6 @@ import {
   RepeatWrapping,
   RGB_S3TC_DXT1_Format,
   RGBAFormat,
-  ShaderChunk,
   Sphere,
   SRGBColorSpace,
   UnsignedByteType,
@@ -22,22 +21,15 @@ import {
 } from 'three';
 import type { TimeOfDay } from '../../../../data/conditions';
 import { patchMaterial } from '../../../core/materialPatch';
-import { pixels } from './atlas';
-import { AtlasPool } from './atlasPool';
+import { pixels } from '../land/atlas';
+import { AtlasPool } from '../land/atlasPool';
+import { shadedSunBegin } from '../land/shadedSun';
 import { ALPS_META, alpsUrl, type AlpsMesh } from './meta';
 
 /** 결 텍스처의 층(scripts/assets/alps/detail.mjs의 차례). */
 export const DETAIL = { grass: 0, field: 1, forest: 2, rock: 3 } as const;
 const DETAIL_SIZE = 512;
 const SUN_CHANNEL: Record<TimeOfDay, number> = { day: 0, sunset: 1, night: 2 };
-
-/** 해(방향광)에만 곱하는 그늘을 끼운 three 조명 조각: 전조등·투광등은 산 그늘 속에서도 그대로다. */
-export function shadedSunBegin(shade: string): string {
-  const call = 'getDirectionalLightInfo( directionalLight, directLight );';
-  const chunk = ShaderChunk.lights_fragment_begin;
-  if (!chunk.includes(call)) throw new Error('shadedSunBegin: 방향광 계산을 찾지 못함');
-  return chunk.replace(call, `${call}\n\t\tdirectLight.color *= ${shade};`);
-}
 
 /** 굽는 꼭짓점(16바이트: u16 x·y·z·빈칸, i16 노멀 × 4) → 네모 칸마다 지오메트리. */
 export function groundGeometries(bytes: Uint8Array, index: Uint32Array, m: AlpsMesh): BufferGeometry[] {

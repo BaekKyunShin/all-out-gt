@@ -1,5 +1,5 @@
-import type { Carved } from './carve.ts';
-import { sample } from './raster.ts';
+import type { Carved } from '../../land/bake/carve.ts';
+import { sample } from '../../land/bake/raster.ts';
 
 export interface Boulder {
   x: number;

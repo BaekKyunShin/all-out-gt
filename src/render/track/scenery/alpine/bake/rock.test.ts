@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeRaster } from './raster';
+import { makeRaster } from '../../land/bake/raster';
 import { cliffGrain, detailAt, pickRock, rockDetail, steepness, stretched, wallGrain, wander } from './rock';
 
 /** 왼쪽 절반은 결 있는 회색 바위, 오른쪽 위는 풀밭, 오른쪽 아래는 밋밋한 눈. */

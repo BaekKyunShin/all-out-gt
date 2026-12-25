@@ -5,17 +5,18 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { fillHoles } from '../../../src/render/track/scenery/alpine/bake/fill.ts';
+import { fillHoles } from '../../../src/render/track/scenery/land/bake/fill.ts';
 import { buildGroundMesh, roadDistance } from '../../../src/render/track/scenery/alpine/bake/groundMesh.ts';
-import { courseMark, meshFile, orderMesh } from '../../../src/render/track/scenery/alpine/bake/pack.ts';
-import { usedTexels } from '../../../src/render/track/scenery/alpine/bake/used.ts';
+import { courseMark, orderMesh } from '../../../src/render/track/scenery/land/bake/pack.ts';
+import { meshFile } from '../../../src/render/track/scenery/alpine/bake/meshFile.ts';
+import { usedTexels } from '../../../src/render/track/scenery/land/bake/used.ts';
 import { CHART_FLOATS, chartRows } from '../../../src/render/track/scenery/alpine/meshCodec.ts';
 import { OUT, ROOT, addCredit } from '../lib.mjs';
 import { farGrid, farLite, farLow } from './far.mjs';
 import { alpineSite, alpineDef, course, suns } from './ground.mjs';
 import { NEAR, PIXEL } from './plan.mjs';
 import { loadRaster, WORK } from './store.mjs';
-import { parallel } from './workers.mjs';
+import { parallel } from '../land/workers.mjs';
 
 const DIR = join(OUT, 'alps');
 const STACK = 2;

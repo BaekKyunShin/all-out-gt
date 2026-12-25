@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { Track } from '../../../../sim/track/track';
 import { bakeFloods, FLOOD, floodAt, planFloods } from './floodlights';
-import { ALPINE_SITE } from './site';
+import { ALPINE_SITE, alpineSite } from '../alpine/site';
 
 const track = new Track(ALPINE_CIRCUIT.layout);
 const startS = ALPINE_CIRCUIT.startS;
-const plan = planFloods(track, startS);
+const plan = planFloods(track, alpineSite(track, startS));
 
 /** 진행거리 s에서 옆으로 d(왼쪽 +) 떨어진 노면 자리. */
 function road(s: number, d: number): [number, number, number] {

@@ -1,5 +1,5 @@
-import { direction, shadowLine, sunlit } from './light.ts';
-import { makeRaster, type Raster } from './raster.ts';
+import { direction, shadowLine, sunlit } from '../../land/bake/light.ts';
+import { makeRaster, type Raster } from '../../land/bake/raster.ts';
 
 /**
  * 항공사진에서 햇빛과 그늘을 걷어 내 땅의 색(반사율)만 남긴다.

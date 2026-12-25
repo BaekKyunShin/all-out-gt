@@ -2,7 +2,7 @@ import { BufferAttribute, DataArrayTexture, DataTexture, FogExp2, HalfFloatType,
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { patchMaterial } from '../../../core/materialPatch';
 import { SKY_PHOTO_UNIFORMS } from '../../../env/sky';
-import { createMountainMaterial } from './mountains';
+import { createMountainMaterial } from '../alpine/mountains';
 import { createVeil, veiled, veilOf } from './veil';
 
 const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });

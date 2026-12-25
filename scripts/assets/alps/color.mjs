@@ -6,11 +6,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { blur, cleanTint, evalCurve, fitShade, hazeByHeight, litLight, luminance as lum, mergeWeights, paintForest, photoShade, shadeMask, sunScore, unlight } from '../../../src/render/track/scenery/alpine/bake/albedo.ts';
-import { direction, shadowLine, skyShare, sunlit } from '../../../src/render/track/scenery/alpine/bake/light.ts';
-import { halve, sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { direction, shadowLine, skyShare, sunlit } from '../../../src/render/track/scenery/land/bake/light.ts';
+import { halve, sample } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { AREA, files, YEARS } from './fetch.mjs';
 import { loadRaster, readTile, saveRaster, sharedRaster, WORK } from './store.mjs';
-import { parallel } from './workers.mjs';
+import { parallel } from '../land/workers.mjs';
 
 const ME = import.meta.url;
 const BAND = 500; // 비행 줄을 나누는 띠(m)

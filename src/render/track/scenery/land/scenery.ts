@@ -1,0 +1,22 @@
+import type { Group, Object3D } from 'three';
+import type { Conditions } from '../../../../data/conditions';
+import type { Floodlights } from './floodlights';
+
+/** 실제 지형으로 구운 배경(알프스 · 레드 캐니언)이 트랙 장면에 내놓는 것. 자료는 늦게 온다. */
+export interface LandScenery {
+  group: Group;
+  /** 밤의 투광등: 노면·난간도 이 불빛 그림을 읽는다. */
+  floods: Floodlights;
+  /** 반사맵에 넣는 성긴 땅과 산·절벽. */
+  bakeProps: Group;
+  /** 땅과 산·절벽이 다 와서 붙었고 빛도 지금 시간대의 것이다(못 받아도 끝난다). 조건이 바뀌어 빛을 다시 받으면 새 약속이 된다. */
+  readonly ready: Promise<void>;
+  /** ready가 끝났다. */
+  readonly loaded: boolean;
+  /** 늦게 바뀐 것(땅·산·절벽 도착, 시간대 빛 교체)을 알린다: 반사맵을 다시 굽는다. */
+  onChange?: () => void;
+  /** 붙이기 전에 셰이더를 짓는다(붙는 프레임이 멈추지 않게). Game이 채운다. */
+  warm?: (root: Object3D) => Promise<void>;
+  applyConditions(c: Conditions): void;
+  dispose(): void;
+}

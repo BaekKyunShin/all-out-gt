@@ -72,6 +72,11 @@ export interface TrackDef {
   introAerial?: IntroAerial;
 }
 
+/** 실제 지형으로 구운 배경인가(멀리까지 트여 있고 자료가 늦게 온다). */
+export function onRealLand(def: TrackDef): boolean {
+  return def.scenery?.kind === 'alpine' || def.scenery?.kind === 'canyon';
+}
+
 /** 도시형 배경 설정(다른 배경이면 undefined). */
 export function citySceneryOf(def: TrackDef): CitySceneryDef | undefined {
   return def.scenery?.kind === 'city' ? def.scenery : undefined;

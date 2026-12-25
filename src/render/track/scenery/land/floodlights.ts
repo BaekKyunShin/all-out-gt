@@ -4,7 +4,7 @@ import type { Track } from '../../../../sim/track/track';
 import { patchMaterial } from '../../../core/materialPatch';
 import type { LampHead } from '../../lampLights';
 import { sideStrip } from '../venueLayout';
-import { alpineSite } from './site';
+import type { LandSite } from './site';
 
 /**
  * 밤의 투광등: 출발 직선(관중석 지붕 · 피트 차양)과 헤어핀 바깥쪽 등주.
@@ -71,12 +71,11 @@ function beside(track: Track, i: number, d: number, h: number): [number, number,
   return [track.px[i]! + (track.lx[i]! / l) * d, track.py[i]! + h, track.pz[i]! + (track.lz[i]! / l) * d];
 }
 
-export function planFloods(track: Track, startS: number): FloodPlan {
+export function planFloods(track: Track, site: Pick<LandSite, 'grandstands' | 'aprons' | 'pit'>): FloodPlan {
   const heads: FloodHead[] = [];
   const masts: FloodMast[] = [];
   const spots: LampHead[] = [];
   const head = (p: readonly [number, number, number], a: readonly [number, number, number], power: number): void => void heads.push({ x: p[0], y: p[1], z: p[2], ax: a[0], ay: a[1], az: a[2], power });
-  const site = alpineSite(track, startS);
 
   // 관중석 지붕 끝의 투광등(venue.ts buildStand와 같은 자리)이 도로 건너편을 겨눈다.
   for (const s of site.grandstands) {
@@ -94,8 +93,9 @@ export function planFloods(track: Track, startS: number): FloodPlan {
       }
     }
   }
-  // 피트 차양 밑 등: 차고 앞과 도로 오른쪽 가장자리.
-  for (const a of site.aprons.filter((p) => p.side < 0)) {
+  // 피트 차양 밑 등: 차고 앞과 그쪽 도로 가장자리.
+  const stands = new Set(site.grandstands.map((s) => s.side));
+  for (const a of site.aprons.filter((p) => !stands.has(p.side))) {
     const f = sideStrip(track, a.index0, a.index1, a.side);
     for (let x = 4.6; x < f.length - 2; x += 9.2) {
       const y = f.y0 + ((f.y1 - f.y0) * x) / f.length;
@@ -266,8 +266,8 @@ export interface Floodlights {
   dispose(): void;
 }
 
-export function buildFloodlights(track: Track, startS: number, box: { x0: number; z0: number; size: number }): Floodlights {
-  const plan = planFloods(track, startS);
+export function buildFloodlights(track: Track, site: LandSite, box: { x0: number; z0: number; size: number }): Floodlights {
+  const plan = planFloods(track, site);
   const uniforms = floodUniforms(plan, track, box);
   const one = mastGeometry();
   const geometry = mergeGeometries(plan.masts.map((m) => one.clone().rotateY(m.yaw).translate(m.x, m.y, m.z)));
