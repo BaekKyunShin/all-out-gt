@@ -3,7 +3,6 @@ import { reliefOf } from './relief';
 
 /** 산 그림 한 묶음(층 count개를 세로로 이은 webp)을 받아 GPU 꼴로 바꾸는 일. 워커에서 돈다(못 쓰면 같은 함수를 그대로 부른다). */
 export interface AtlasJob {
-  id: number;
   /** color·light: 산과 땅 · rock: 절벽 색과 거기서 어림한 요철(색 층들 다음에 요철 층들) · cutout: 오려 낸 나무 색(알파) · plain: 화소 그대로(나무 노멀). */
   kind: 'color' | 'light' | 'rock' | 'cutout' | 'plain';
   url: string;
@@ -13,13 +12,6 @@ export interface AtlasJob {
   compress: boolean;
   /** 빛: 이 묶음의 하늘 보임(side/2 크기 층들). */
   sky?: Uint8Array;
-}
-
-export interface AtlasResult {
-  id: number;
-  /** 층마다 밉 단계별 자료(압축 안 하면 원본 한 장: 색 RGBA, 빛 RG). */
-  layers?: Uint8Array[][];
-  error?: string;
 }
 
 /** 그림을 화소로(RGBA). 색 바꿈 없이 저장된 값 그대로. */
