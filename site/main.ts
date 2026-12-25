@@ -4,7 +4,7 @@ import './site.css';
 import { mountBanner, type BannerHandle } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
-import { closeLaunch, LAUNCH_MS, openLaunch, warmLaunch } from './launch';
+import { closeLaunch, dressLaunch, LAUNCH_MS, openLaunch, rememberPhoto } from './launch';
 import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
 import { refreshMotion, scrollToSection, startMotion } from './motion';
@@ -226,6 +226,10 @@ const launch = document.querySelector<HTMLElement>('[data-launch]');
 let navigating = false;
 /** 넘어가기·안전 걷기 타이머. 뒤로 가기(bfcache)로 돌아오면 얼었던 타이머가 이어 돌아 새로 누른 덮개를 걷지 않게 지운다. */
 let launchTimers: number[] = [];
+/** 덮개 사진을 떠 있는 장에 맞춘다(시작 버튼이 있는 기기만). 덮개를 켜지 않는 움직임 줄인 화면도 — 게임에 넘기는 이름이 덮개 사진이다. */
+const dress = (): void => {
+  if (launch && device.canPlay) dressLaunch(launch);
+};
 const clearLaunchTimers = (): void => {
   for (const t of launchTimers) clearTimeout(t);
   launchTimers = [];
@@ -239,9 +243,13 @@ document.addEventListener('click', (e) => {
     openSheet(a.href);
     return;
   }
+  if (navigating) {
+    e.preventDefault(); // 두 번 눌러도 한 번만 넘어간다
+    return;
+  }
+  if (launch) rememberPhoto(launch); // 게임 로딩 화면이 지금 떠 있는 사진으로 선다
   if (launch && !reduceMotion.matches) {
     e.preventDefault();
-    if (navigating) return; // 두 번 눌러도 한 번만 넘어간다
     navigating = true;
     clearLaunchTimers();
     openLaunch(launch);
@@ -252,20 +260,22 @@ document.addEventListener('click', (e) => {
       window.setTimeout(() => {
         navigating = false;
         closeLaunch(launch);
+        dress();
       }, 6000),
     );
   }
 });
 
 // 뒤로 가기로 돌아오면(bfcache) 덮개를 걷고, 게임에서 바뀌었을 수 있는 지난번 차·로그인·기록을 다시 맞춘다(카드 높이는 initAuth 알림이 다시 잰다).
+// 처음 열 때의 pageshow(load 직후)는 그냥 둔다: 그 직전에 누른 「게임 시작」을 되돌리면 누른 것이 사라진다.
 addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
   navigating = false;
   clearLaunchTimers();
   if (launch) closeLaunch(launch);
-  if (e.persisted) {
-    lastCar = applyLastCar();
-    auth.refresh();
-  }
+  dress();
+  lastCar = applyLastCar();
+  auth.refresh();
 });
 
 function openSheet(href: string): void {
@@ -283,7 +293,6 @@ sheet?.addEventListener('click', (e) => {
 //    시작 버튼에 손이 머물면 첫 차 모델까지 ──
 if (device.canPlay) {
   const idle = (): void => {
-    if (launch && !reduceMotion.matches) warmLaunch(launch); // 「게임 시작」 덮개 사진을 미리 풀어 둔다(첫 장과 같은 사진)
     if (hasWebGL2() && !device.saveData) prefetchGame(device);
   };
   if ('requestIdleCallback' in window) requestIdleCallback(idle, { timeout: 3000 });
@@ -350,7 +359,7 @@ if (heroCta) {
 
 // 친구 방 초대 안내(휴대폰에서 연 초대 링크)면 랜딩 몸통이 없다
 if (!mountInvite()) {
-  banner = mountBanner();
+  banner = mountBanner(dress);
   mountMarquee(); // 게임 화면 띠(D4안). 한 바퀴 시간은 띠 크기가 바뀔 때만 다시 잰다(칸 너비가 화면 폭 기준이라 글꼴과 무관).
   startMotion();
   motionOn = true;

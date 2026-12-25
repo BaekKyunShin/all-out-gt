@@ -1,7 +1,8 @@
 /**
  * 「게임 시작」 덮개(site/index.html `[data-launch]`, site.css `.launch`): 누르면 히어로 사진이 그 자리에서 화면 가득 펼쳐지고(게임 로딩 화면과 같은 맞춤)
  * 로고가 게임 로고 자리로 옮겨 가며 막대가 선다 — 끝 모습이 게임 첫 로딩 화면(index.html #boot + #boot-art)과 같아, 페이지가 바뀌는 순간 그림이 바뀌지 않는다.
- * 같은 값인지는 site/launch.test.ts가 원본 파일끼리 견준다. 띠가 거의 안 보이거나(스크롤) 다른 사진이 떠 있으면 펼치지 않고 덮개가 그냥 서서히 선다.
+ * 같은 값인지는 site/launch.test.ts가 원본 파일끼리 견준다. 띠가 거의 안 보이거나(스크롤) 사진이 넘어가는 중이면 펼치지 않고 덮개가 그냥 서서히 선다.
+ * 사진은 떠 있는 장을 따라간다(dressLaunch) — 누른 순간의 사진 이름을 게임에 넘겨(rememberPhoto) 로딩 화면도 그 사진으로 선다.
  * 움직임을 줄인 화면은 덮개 없이 바로 넘어간다(site/main.ts).
  */
 export type Box = { x: number; y: number; w: number; h: number };
@@ -96,9 +97,52 @@ function bootBox(launch: HTMLElement, art: HTMLImageElement): Box {
   return coverBox({ x: 0, y: 0, w: launch.clientWidth, h: launch.clientHeight }, nw, nh, parsePosition(getComputedStyle(art).objectPosition));
 }
 
-/** 지금 화면에서 펼침 계획을 짠다: 첫 장(덮개와 같은 사진)이 다 받아져 홀로 떠 있고 덮개 사진도 받아져 있을 때만. */
+/** 떠 있던 사진의 이름을 게임에 넘기는 칸(sessionStorage — 이 탭에서만). 게임 index.html의 인라인 스크립트가 읽는다(launch.test가 같은 이름인지 본다). */
+export const BOOT_PHOTO_KEY = 'apex-overdrive:boot-photo';
+
+/** 후보(srcset '/site/<이름>-960.webp 960w, …')에서 사진 이름. */
+export function photoName(srcset: string | null | undefined): string | null {
+  return /\/site\/([\w-]+)-\d+\.webp/.exec(srcset ?? '')?.[1] ?? null;
+}
+
+const standing = (): HTMLImageElement | null => document.querySelector<HTMLImageElement>('.slide.is-on .slide__img');
+
+/**
+ * 덮개 사진을 지금 떠 있는 장으로 갈아입히고 미리 풀어 둔다(사진이 바뀔 때마다 — site/main.ts). 랜딩이 받아 둔 같은 후보라 새로 받지 않는다.
+ * 떠 있는 장이 아직 오는 중이면(느린 회선) 다 온 앞 사진을 그대로 두고, 오면 갈아입는다 — 그 사이에 눌러도 덮개와 게임 로딩 화면이 비지 않는다.
+ * 덮개가 켜진 뒤에는 그대로 둔다: 펼치는 중에 다음 장으로 넘어가도 그림이 튀지 않는다.
+ */
+export function dressLaunch(launch: HTMLElement): void {
+  const art = launch.querySelector<HTMLImageElement>('.launch__art img');
+  const hero = standing();
+  if (!art || !hero || launch.classList.contains('is-on')) return;
+  if (!hero.complete || !hero.naturalWidth) {
+    hero.addEventListener('load', () => dressLaunch(launch), { once: true });
+    return;
+  }
+  const [src, srcset] = [hero.getAttribute('src'), hero.getAttribute('srcset')];
+  if (!src || !srcset) return;
+  if (art.getAttribute('srcset') !== srcset) {
+    art.srcset = srcset;
+    art.src = src;
+  }
+  art.decode().catch(() => {});
+}
+
+/** 누른 순간 덮개에 선 사진(= 떠 있던 장)을 게임에 알린다. 저장소가 막혔으면 게임은 첫 장으로 선다. */
+export function rememberPhoto(launch: HTMLElement): void {
+  const name = photoName(launch.querySelector('.launch__art img')?.getAttribute('srcset'));
+  if (!name) return;
+  try {
+    sessionStorage.setItem(BOOT_PHOTO_KEY, name);
+  } catch {
+    /* 첫 장으로 */
+  }
+}
+
+/** 지금 화면에서 펼침 계획을 짠다: 떠 있는 장이 다 받아져 홀로 서 있고 덮개 사진(같은 장)도 받아져 있을 때만. */
 function planFromPage(launch: HTMLElement, art: HTMLImageElement, boot: Box): MorphPlan | null {
-  const hero = document.querySelector<HTMLImageElement>('.slide.is-on .slide__img');
+  const hero = standing();
   const band = hero?.closest('.band');
   if (!hero || !band || !hero.complete || !hero.naturalWidth || document.querySelector('.slide.is-leaving')) return null;
   if (hero.getAttribute('srcset') !== art.getAttribute('srcset') || !art.complete || !art.naturalWidth) return null;
@@ -158,12 +202,4 @@ export function openLaunch(launch: HTMLElement): void {
 export function closeLaunch(launch: HTMLElement): void {
   launch.classList.remove('is-on', 'is-morph', 'is-logo');
   document.documentElement.classList.remove('launching', 'launch-hero');
-}
-
-/**
- * 덮개 사진을 미리 풀어 둔다(한가할 때 한 번): 숨은 그림은 처음 보일 때 풀려, 누른 첫 프레임이 늦거나 사진 층이 빌 수 있다.
- * 같은 사진이라 받기는 첫 장의 것을 그대로 쓴다.
- */
-export function warmLaunch(launch: HTMLElement): void {
-  launch.querySelector<HTMLImageElement>('.launch__art img')?.decode().catch(() => {});
 }
