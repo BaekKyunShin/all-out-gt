@@ -22,6 +22,11 @@ export interface Dust {
   verge: number;
 }
 const PLAIN_DUST: Dust = { color: [0.55, 0.45, 0.33], plume: 1, verge: 0 };
+type Rgb = [number, number, number];
+/** 먼지가 볕에서 받는 몫(해의 세기에 곱한다)과, 그늘에서도 받는 하늘빛(흐린 날은 연기 밝기의 몫). */
+const DUST_SUN = 0.16;
+const DUST_SKY = { day: [0.24, 0.23, 0.225], sunset: [0.17, 0.15, 0.14], night: [0.15, 0.155, 0.17] } as const;
+const DUST_DULL = 0.6;
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 1, gravity: 0, glow: false };
 
 /**
@@ -45,6 +50,11 @@ export class CarFx {
   private snowy = false;
   private night = false;
   private dust: Dust = PLAIN_DUST;
+  /** 그 자리에 해가 닿는 정도. 있으면 먼지가 볕과 그늘의 빛을 따로 받는다. */
+  private sunAt?: (x: number, z: number) => number;
+  /** 연기 밝기에 견준 볕과 그늘의 빛. */
+  private readonly inSun: Rgb = [0, 0, 0];
+  private readonly inShade: Rgb = [1, 1, 1];
   private emitCarry = new Float32Array(16);
   /** 물보라 입자 이월(차마다 따로: 바퀴 4 물줄기 + 뒷바퀴 2 물안개 + 2 테일램프 빛). */
   private readonly sprayCarry = new WeakMap<object, Float32Array>();
@@ -70,15 +80,21 @@ export class CarFx {
     const night = c.time === 'night';
     this.night = night;
     const k = night ? 0.28 : c.time === 'sunset' ? 0.75 : 0.95;
-    this.renderer.setLight(k, k * (night ? 1.05 : 0.97), k * (night ? 1.2 : 0.95));
+    const smoke: Rgb = [k, k * (night ? 1.05 : 0.97), k * (night ? 1.2 : 0.95)];
+    this.renderer.setLight(...smoke);
+    smoke.forEach((s, i) => {
+      this.inSun[i] = (c.sunIntensity * c.sunColor[i]! * DUST_SUN) / s;
+      this.inShade[i] = c.weather === 'clear' ? DUST_SKY[c.time][i]! / s : DUST_DULL;
+    });
     // 눈은 그 시간의 빛에 물든다: 밤은 가로등·전조등, 노을은 누런 하늘(연기의 푸른 밤빛을 쓰면 눈밭 위에 푸른 얼룩으로 뜬다)
     if (night) this.snowView.setLight(0.74, 0.65, 0.54);
     else if (c.time === 'sunset') this.snowView.setLight(0.76, 0.69, 0.62);
     else this.snowView.setLight(k, k, k);
   }
 
-  setDust(dust: Dust = PLAIN_DUST): void {
+  setDust(dust: Dust = PLAIN_DUST, sunAt?: (x: number, z: number) => number): void {
     this.dust = dust;
+    this.sunAt = sunAt;
   }
 
   /** 이 바퀴가 일으키는 먼지의 양(노면의 dust 값과 같은 눈금). 길 가장자리의 모래는 얇다. */
@@ -273,6 +289,8 @@ export class CarFx {
       if (dust > 0 && speed > 4) {
         const { color, plume } = this.dust;
         const n = this.count(4 + i, dust * speed * 1.6, dt);
+        const lit = n > 0 ? this.sunAt?.(tmp.x, tmp.z) : undefined;
+        const tint = (c: 0 | 1 | 2): number => color[c] * (lit === undefined ? 1 : this.inShade[c] + this.inSun[c] * lit);
         for (let k = 0; k < n; k++) {
           this.emit({
             x: tmp.x,
@@ -284,10 +302,10 @@ export class CarFx {
             life: (1.4 + Math.random()) * plume,
             size0: 0.6,
             size1: 3.2 * plume,
-            r: color[0],
-            g: color[1],
-            b: color[2],
-            a: 0.38,
+            r: tint(0),
+            g: tint(1),
+            b: tint(2),
+            a: Math.min(0.6, 0.38 * plume),
             drag: 1.6,
             gravity: -0.4,
             glow: false,

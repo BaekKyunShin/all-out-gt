@@ -209,6 +209,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       return loads.loaded;
     },
     dress: (what, material) => sandy(what, material, sand),
+    sunAt: (x, z) => light.sunAt(x, z),
     applyConditions(c) {
       conditions = c;
       veil.set(veilOf(c));

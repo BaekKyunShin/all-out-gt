@@ -1,6 +1,7 @@
-import { type InstancedBufferGeometry, type Mesh, Object3D, Scene } from 'three';
+import { type Color, type InstancedBufferGeometry, type Mesh, Object3D, Scene, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../../data/cars';
+import { resolveConditions } from '../../data/conditions';
 import { calibrate } from '../../sim/vehicle/calibrate';
 import { Vehicle } from '../../sim/vehicle/vehicle';
 import type { CarModel } from '../car/buildCar';
@@ -82,5 +83,32 @@ describe('CarFx 흙먼지', () => {
     expect(dusty('asphalt', 6.6, RED).length).toBeLessThan(dusty('dirt', 9, RED).length);
     expect(dusty('asphalt', 1, RED)).toHaveLength(0);
     expect(dusty('asphalt', 6.6)).toHaveLength(0);
+  });
+
+  it('그 자리의 빛을 받는다: 그늘에서는 어둡고, 노을 볕에서는 붉다. 해를 묻지 않는 서킷은 그대로다', () => {
+    /** 먼지가 화면에 내는 색(입자 색 × 연기 밝기)의 평균. */
+    const shown = (time: 'day' | 'sunset', sunAt?: () => number): [number, number, number] => {
+      const { fx, v, model } = drive();
+      fx.apply(resolveConditions(time, 'clear'));
+      fx.setDust(RED, sunAt);
+      for (const w of v.wheels) w.surface = 'dirt';
+      Object.assign(v.q, { lateral: 9, halfWidth: 7 });
+      v.speed = 40;
+      for (let k = 0; k < 60; k++) fx.update(1 / 60, v, model, null, 0);
+      const soft = (fx as unknown as { renderer: { soft: Mesh<InstancedBufferGeometry, ShaderMaterial> } }).renderer.soft;
+      const col = soft.geometry.getAttribute('iCol').array;
+      const n = soft.geometry.instanceCount;
+      const light = soft.material.uniforms['uLight']!.value as Color;
+      return [light.r, light.g, light.b].map((l, c) => (l * Array.from({ length: n }, (_, k) => col[k * 4 + c]!).reduce((a, b) => a + b, 0)) / n) as [number, number, number];
+    };
+    const [sunny, shade] = [shown('day', () => 1), shown('day', () => 0)];
+    expect(sunny[0] / shade[0]).toBeGreaterThan(3);
+    expect(sunny[0] / shade[0]).toBeLessThan(6);
+    // 볕에서의 밝기는 해를 묻지 않을 때와 비슷하다.
+    const plain = shown('day');
+    expect(sunny[0] / plain[0]).toBeGreaterThan(0.8);
+    expect(sunny[0] / plain[0]).toBeLessThan(1.3);
+    const low = shown('sunset', () => 1);
+    expect(low[0] / low[2]).toBeGreaterThan((sunny[0] / sunny[2]) * 1.3);
   });
 });

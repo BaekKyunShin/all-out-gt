@@ -70,19 +70,22 @@ export class CanyonLight {
     this.uniforms.canyonShadeFar.value = this.made.far;
   }
 
-  /** 네모(x0·z0·한 변 size)를 n칸으로 나눈 자리마다 땅에 해가 닿는가(0~255) — 노면·난간이 읽는 그림과 차 그늘이 쓴다. */
-  groundLit(box: { x0: number; z0: number; size: number }, n: number): (cell: number) => number {
+  /** 이 자리의 땅에 해가 닿는 정도(0~1). 흐린 날과 코스 둘레 밖은 1. */
+  sunAt(x: number, z: number): number {
     const h = this.heights;
     const line = this.uniforms.canyonShade.value === this.blank ? undefined : this.made?.line;
-    if (!h || !line) return () => 255;
+    if (!h || !line) return 1;
+    const i = Math.round((x - h.x0) / h.step);
+    const j = Math.round((z - h.z0) / h.step);
+    if (i < 0 || j < 0 || i >= h.w || j >= h.h) return 1;
+    const k = j * h.w + i;
+    return Math.min(1, Math.max(0, (h.data[k]! - line[k]! + 1.2) / 1.8));
+  }
+
+  /** 네모(x0·z0·한 변 size)를 n칸으로 나눈 자리마다 땅에 해가 닿는가(0~255) — 노면·난간이 읽는 그림과 차 그늘이 쓴다. */
+  groundLit(box: { x0: number; z0: number; size: number }, n: number): (cell: number) => number {
     const step = box.size / n;
-    return (cell) => {
-      const i = Math.round((box.x0 + ((cell % n) + 0.5) * step - h.x0) / h.step);
-      const j = Math.round((box.z0 + (Math.floor(cell / n) + 0.5) * step - h.z0) / h.step);
-      if (i < 0 || j < 0 || i >= h.w || j >= h.h) return 255;
-      const k = j * h.w + i;
-      return Math.round(255 * Math.min(1, Math.max(0, (h.data[k]! - line[k]! + 1.2) / 1.8)));
-    };
+    return (cell) => Math.round(255 * this.sunAt(box.x0 + ((cell % n) + 0.5) * step, box.z0 + (Math.floor(cell / n) + 0.5) * step));
   }
 
   dispose(): void {
