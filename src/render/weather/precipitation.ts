@@ -120,12 +120,16 @@ void main() {
 `;
 
 const cam = new Vector3();
-const lastCam = new Vector3();
+const moved = new Vector3();
+/** 카메라가 이보다(m/s) 빨리 옮겨 갔으면 달린 것이 아니라 건너뛴 것이다(연출 컷 · 시점 바꾸기 · 트랙 복귀). airStreaks와 같은 값. */
+const JUMP_SPEED = 150;
 
 export class Precipitation {
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private readonly splash: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private readonly camVel = new Vector3();
+  /** 직전 프레임의 카메라 자리(첫 프레임 전에는 없다). */
+  private lastCam?: Vector3;
   private kind: 'none' | 'rain' | 'snow' = 'none';
   private time = 0;
 
@@ -230,11 +234,15 @@ export class Precipitation {
   }
 
   update(dt: number, camera: Camera, groundY: number, focusX: number, focusZ: number): void {
+    // 카메라는 비·눈이 없을 때도 따라간다: 그사이 옮겨 간 거리를 켠 순간의 속도로 치면 눈발이 한 프레임 긴 줄로 번쩍인다.
+    camera.getWorldPosition(cam);
+    if (this.lastCam && dt > 0) {
+      moved.subVectors(cam, this.lastCam).divideScalar(dt);
+      if (moved.length() < JUMP_SPEED) this.camVel.copy(moved).clampLength(0, 120);
+    }
+    (this.lastCam ??= new Vector3()).copy(cam);
     if (this.kind === 'none') return;
     this.time += dt;
-    camera.getWorldPosition(cam);
-    if (dt > 0) this.camVel.subVectors(cam, lastCam).divideScalar(dt).clampLength(0, 120);
-    lastCam.copy(cam);
     const u = this.mesh.material.uniforms;
     (u['uCam']!.value as Vector3).copy(cam);
     u['uTime']!.value = this.time;
