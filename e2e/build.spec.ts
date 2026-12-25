@@ -59,23 +59,24 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   if (file === GAME_HTML) expect(title).toBe('ALL OUT GT');
   else expect(title).toBe('ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임');
   expect(meta('property', 'og:site_name')).toBe('ALL OUT GT');
-  // 공유 카드 제목: 랜딩은 무엇인지 한 마디 붙인다(5인 검토, 2026-12-13). 구분 기호는 검색 제목과 같은 「|」(D5안). 게임은 이름만.
-  expect(meta('property', 'og:title')).toBe(file === GAME_HTML ? 'ALL OUT GT' : 'ALL OUT GT | 무료 브라우저 레이싱 게임');
+  // 공유 카드 제목은 두 장이 같다: 게임 주소창에서 복사한 초대 링크(/play/?room=…)도 무슨 게임인지 말한다(사용자 결정 2026-12-25). 구분 기호는 검색 제목과 같은 「|」(D5안).
+  expect(meta('property', 'og:title')).toBe('ALL OUT GT | 실사 슈퍼카 레이싱 게임');
   expect(meta('property', 'og:image:alt')).toContain('ALL OUT GT 로고');
   // 카카오톡 카드는 설명을 한 줄(맥 카드에서 「설치 없이 PC 브라우저에서 바로. 실사 슈퍼」 폭)에서 말줄임표로 자른다.
-  // 공유 설명은 폰 카드에서도 한 줄에 들게 20자 이내로, 설치 없음·PC·실사 레이싱을 다 담는다. 검색용 설명은 길게 따로.
+  // 공유 설명은 폰 카드에서도 한 줄에 들게 20자 이내로, 설치 없음·PC·무료를 다 담는다(실사 레이싱은 제목이 말한다). 검색용 설명은 길게 따로.
   const share = meta('property', 'og:description')!;
-  for (const word of ['설치 없이', 'PC', '실사 레이싱']) expect(share).toContain(word);
+  for (const word of ['설치 없이', 'PC', '무료']) expect(share).toContain(word);
   expect([...share].length).toBeLessThanOrEqual(20);
   // 두 장이 같은 말이다(랜딩만 「…실사 레이싱 게임」으로 끝이 어색했다 — 2026-12-21).
-  expect(share).toBe('설치 없이 PC로 즐기는 실사 레이싱');
+  expect(share).toBe('설치 없이 PC에서 무료로 플레이');
   expect(meta('name', 'description')).toContain('PC 브라우저');
   expect(meta('property', 'og:type')).toBe('website');
   // og:url은 두지 않는다: 카카오톡은 이 값이 공유한 주소와 다르면 그쪽을 읽는다. 초대 링크(/?room=482913 · PC 주소창의 /play/?room=482913)의 방 코드가 사라지지 않게 한다.
   expect(meta('property', 'og:url')).toBeUndefined();
   expect(meta('name', 'twitter:card')).toBe('summary_large_image');
   const image = meta('property', 'og:image');
-  expect(image).toMatch(/^https:\/\/all-out-gt\.vercel\.app\/.+\.jpg$/);
+  // 이미지를 바꾸면 파일 이름도 바꾼다(카카오톡이 주소마다 옛 그림을 오래 기억한다).
+  expect(image).toBe('https://all-out-gt.vercel.app/og-coast-sunset.jpg');
   const imageFile = `dist${new URL(image!).pathname}`;
   expect(existsSync(imageFile)).toBe(true);
   const { width, height } = await sharp(imageFile).metadata();
@@ -318,7 +319,7 @@ test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그
   expect(host).toBeDefined();
   // 첫 화면(/)까지 모든 경로가 걸려야 한다('/:path*'는 '/'와 맞지 않아 첫 화면만 옛 주소에 남았다).
   const source = new RegExp(`^${host!.source}$`);
-  for (const path of ['/', '/og-all-out-gt.jpg', '/assets/brand/logo.svg']) expect(source.test(path), path).toBe(true);
+  for (const path of ['/', '/og-coast-sunset.jpg', '/assets/brand/logo.svg']) expect(source.test(path), path).toBe(true);
   expect(host!.destination).toBe('https://all-out-gt.vercel.app/$1');
   expect(host!.permanent).toBe(true);
   // 새 주소 자신은 이 규칙에 걸리지 않는다(돌고 도는 이동 방지).
@@ -340,7 +341,7 @@ test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·
     expect(values(path, 'Content-Security-Policy'), path).toEqual(["frame-ancestors 'none'"]);
   }
   // 캐시 규칙과 겹치지 않는다(한 경로에 캐시 머리글은 하나)
-  for (const path of ['/assets/index-AbCd1234.js', '/site/hero.webp', '/og-all-out-gt.jpg']) expect(values(path, 'Cache-Control'), path).toHaveLength(1);
+  for (const path of ['/assets/index-AbCd1234.js', '/site/hero.webp', '/og-coast-sunset.jpg']) expect(values(path, 'Cache-Control'), path).toHaveLength(1);
 });
 
 test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일만 1년 캐시(vercel.json)', () => {
