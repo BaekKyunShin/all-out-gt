@@ -39,4 +39,17 @@ describe('tuck(성긴 겉면을 진짜 땅과 벽 속으로 밀어 넣기)', () 
     // 벽은 여전히 서 있다.
     expect(Math.max(...p.filter((_, k) => k % 3 === 1))).toBeGreaterThan(38);
   });
+
+  it('면이 커도 그 사이의 좁은 골(파낸 길)을 건너뛰지 않는다', () => {
+    // 한 변 100m인 네모 한 장이 폭 12m의 길 자리를 건너지른다.
+    const flat = makeRaster(N, N, 0.5, -64, -64);
+    for (let k = 0; k < N * N; k++) flat.data[k] = Math.abs(-64 + (k % N) * 0.5 - 20) < 6 ? -5 : 0;
+    const quad = { position: Float32Array.from([-50, -1, -50, -50, -1, 50, 50, -1, -50, 50, -1, 50]), normal: Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), index: Uint32Array.from([0, 1, 2, 2, 1, 3]) };
+    expect(pokes(quad, flat, () => 0)).toBe(2);
+    const q = tuck(quad, flat, margin);
+    for (let x = 14; x <= 26; x += 0.5) {
+      const f = (x + 50) / 100;
+      for (const [a, b] of [[1, 7], [4, 10]] as const) expect(q[a]! * (1 - f) + q[b]! * f).toBeLessThan(-5);
+    }
+  });
 });

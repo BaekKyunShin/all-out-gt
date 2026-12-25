@@ -1,14 +1,8 @@
 import { sample, type Raster } from '../../land/bake/raster.ts';
 import type { Shell } from './isosurface.ts';
 
-/** 면마다 들여다보는 자리(무게중심 좌표). */
-const N = 5;
-const SPOTS: readonly (readonly [number, number, number])[] = Array.from({ length: ((N + 1) * (N + 2)) / 2 }, (_, k) => {
-  let i = 0;
-  let left = k;
-  while (left > N - i) left -= N - i++ + 1;
-  return [i / N, left / N, (N - i - left) / N] as const;
-});
+/** 면을 들여다보는 간격(m): 파낸 길(폭 12m)과 벽의 턱을 건너뛰지 않게. */
+const EVERY = 2.5;
 
 type Margin = (x: number, z: number) => number;
 
@@ -21,10 +15,15 @@ function outside(h: Raster, x: number, y: number, z: number, margin: Margin): nu
 
 /** 면마다 가장 많이 나온 만큼(m)을 준다. */
 function eachPoke({ position: p, index }: Pick<Shell, 'position' | 'index'>, h: Raster, margin: Margin, use: (t: number, out: number) => void): void {
+  const side = (a: number, b: number): number => Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = [index[t]! * 3, index[t + 1]! * 3, index[t + 2]! * 3];
+    const n = Math.max(1, Math.ceil(Math.max(side(a, b), side(b, c), side(c, a)) / EVERY));
     let most = 0;
-    for (const [u, v, w] of SPOTS) most = Math.max(most, outside(h, p[a]! * u + p[b]! * v + p[c]! * w, p[a + 1]! * u + p[b + 1]! * v + p[c + 1]! * w, p[a + 2]! * u + p[b + 2]! * v + p[c + 2]! * w, margin));
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+      const [u, v, w] = [i / n, j / n, (n - i - j) / n];
+      most = Math.max(most, outside(h, p[a]! * u + p[b]! * v + p[c]! * w, p[a + 1]! * u + p[b + 1]! * v + p[c + 1]! * w, p[a + 2]! * u + p[b + 2]! * v + p[c + 2]! * w, margin));
+    }
     if (most > 0) use(t, most);
   }
 }

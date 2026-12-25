@@ -158,16 +158,23 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
           p.userData['probeWorthy'] = true;
           waiting.add(p);
         }
-        // 절벽 메시에서 뺀 「안 보이는 면」이 뜻밖의 각도에서 비치면 하늘이 새어 보인다 → 같은 바위를 한 겹 받친다(진짜 벽과 땅 속으로 밀어 넣어 구운 것이라 앞으로 나오지 않는다).
-        const behind = placed(low[0]!, soil.material, m);
-        show(behind, 'backing');
-        behind.renderOrder = 3;
         // 벽이 가까워 길 둘레의 띠만, 차 높이를 넘을 만큼만 민다.
         const ribbon = shadeRibbon(track);
         geometries.push(ribbon);
         shade = hillShade(ribbon, floods.uniforms, SHADE_LIFT);
         shade.mesh.matrixAutoUpdate = false;
         waiting.add(shade.mesh);
+      }
+    }
+    if (got.land.under && got.soil && got.grain && !done.has('under')) {
+      done.add('under');
+      const [g] = soilGeometries(got.land.under.soil, CANYON_META.land.under);
+      if (g) {
+        geometries.push(g);
+        // 절벽 메시에서 뺀 「안 보이는 면」이 뜻밖의 각도에서 비치면 하늘이 새어 보인다 → 같은 바위를 한 겹 받친다(진짜 벽과 땅 속으로 밀어 넣어 구운 것이라 앞으로 나오지 않는다).
+        const behind = placed(g, soil.material, CANYON_META.land.under);
+        show(behind, 'backing');
+        behind.renderOrder = 3;
       }
     }
     const near = got.land[level];
@@ -257,6 +264,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       land('먼 땅과 절벽', 'far', 'far.bin', Promise.all([grab('먼 덤불 자리', () => bytes('plants_far.bin', signal))])),
       land('먼 땅 밑', 'floor', 'floor.bin'),
       land('성긴 땅', 'probe', 'probe.bin'),
+      land('벽 뒤', 'under', 'under.bin'),
       grab('절벽 그림', () => cliffs.load(signal).then(() => (got.rock = true))),
       grab('덤불 그림', () => brush.load(signal).then(() => (got.plants = true))),
       grab('땅 그림', () => soil.load(signal).then(() => (got.soil = true))),

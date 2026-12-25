@@ -1,5 +1,5 @@
 // 구운 것을 게임이 받는 파일로: public/assets/canyon/* · src/data/canyonMeta.json.
-//   near_full.bin(높음·중간) · near_lite.bin(낮음) · far.bin(코스 둘레 밖) · floor.bin(그 밑을 받치는 겹) · probe.bin(차에 비치는 성긴 풍경) — 절벽과 땅의 겉면(canyon/landFile.ts)
+//   near_full.bin(높음·중간) · near_lite.bin(낮음) · far.bin(코스 둘레 밖) · floor.bin(그 밑을 받치는 겹) · probe.bin(차에 비치는 성긴 풍경) · under.bin(코스 둘레의 빠진 면 뒤를 받치는 겹) — 절벽과 땅의 겉면(canyon/landFile.ts)
 //   wall_<k>.webp — 절벽 색 2048² 두 층씩 세로로 · ground_color.webp — 땅 색 4096²(0.5m) · far_color.webp — 먼 땅 색 2048² 두 층(4m · 9m 칸)
 //   height.bin · height_far.bin — 그늘을 셈할 높이(1m · 8m 칸)
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -77,6 +77,7 @@ async function meshes() {
   const far = wedges(away.skin, await skies(away.skin, land), away.owner);
   const lite = thin(full, SHELL.tile, errorIn(9, 0.25, 6));
   const probe = await coarse(h);
+  const under = await backing(h);
   // 가까운 결을 고르는 표시: 절벽은 얇은 층, 땅은 벽 밑의 비탈(돌밭).
   const contact = loadRaster('contact');
   const calm = halve(halve(h));
@@ -95,10 +96,10 @@ async function meshes() {
     console.log(`  ${name} 삼각형 ${(triangles / 1e3).toFixed(0)}k(절벽 ${(cliff / 1e3).toFixed(0)}k) · 꼭짓점 ${(surface.sky.length / 1e3).toFixed(0)}k · 조각 ${pieces.length} · ${(statSync(file).size / 1e6).toFixed(2)}MB`);
     return { ...place, triangles, cliff };
   };
-  return { full: save('near_full', full, PLACE.near, mark), lite: save('near_lite', lite, PLACE.near, mark), far: save('far', far, PLACE.far), floor: save('floor', floor(land), PLACE.far), probe: save('probe', probe, PLACE.near) };
+  return { full: save('near_full', full, PLACE.near, mark), lite: save('near_lite', lite, PLACE.near, mark), far: save('far', far, PLACE.far), floor: save('floor', floor(land), PLACE.far), probe: save('probe', probe, PLACE.near), under: save('under', under, PLACE.near) };
 }
 
-/** 먼 땅 밑을 받치는 성긴 겹(128m 칸 — 거의 모든 픽셀이 진짜 땅에 가려진다). 코스 둘레는 제 겹(probe)이 있다. */
+/** 먼 땅 밑을 받치는 성긴 겹(128m 칸 — 거의 모든 픽셀이 진짜 땅에 가려진다). 코스 둘레는 제 겹(under)이 있다. */
 function floor(land) {
   const inside = 48;
   const full = floorSkin(land, 32, 4, { x0: SHELL.x0 + inside, z0: SHELL.z0 + inside, x1: SHELL.x1 - inside, z1: SHELL.z1 - inside });
@@ -106,15 +107,24 @@ function floor(land) {
   return wedges(m, new Float32Array(m.need.length).fill(1), new Int32Array(m.index.length / 3).fill(-1));
 }
 
-/**
- * 차에 비치는 풍경 · 차 그늘의 막 · 빠진 면 뒤를 받치는 겹: 보이지 않는 곳까지 한 벌로 이어진 성긴 겉면. 절벽까지 땅 재질로 그린다(위에서 본 그림의 벽 자리에는 둘레의 바위색이 들어 있다).
- * 받치는 겹이 진짜 벽과 땅 앞으로 나오면 얼룩으로 보이고 난간이 묻힌다 → 어디서나 그 속으로 밀어 넣는다(길에서 멀수록 그리는 땅도 성기므로 더 깊이).
- */
-async function coarse(h) {
+/** 보이지 않는 곳까지 한 벌로 이어진 성긴 겉면(어긋남 error m, bend = 면 방향을 지키는 정도). 절벽까지 땅 재질로 그린다(위에서 본 그림의 벽 자리에는 둘레의 바위색이 들어 있다). */
+function hull(h, error, bend) {
   let low = h;
   for (let k = 0; k < 3; k++) low = halve(low);
   const s = isosurface(low, { x0: SHELL.x0, z0: SHELL.z0, x1: SHELL.x1, z1: SHELL.z1 }, 4, 4);
-  const m = shrink({ ...s, normal: normalsOf(s), need: new Float32Array(s.position.length / 3).fill(3) }, 2.4);
+  return shrink({ ...s, normal: normalsOf(s), need: new Float32Array(s.position.length / 3).fill(3) }, error, bend);
+}
+const soilOnly = (m, sky) => wedges(m, sky, new Int32Array(m.index.length / 3).fill(-1));
+
+/** 차에 비치는 풍경. 땅 위에 있어야 한다: 땅속에 들면 그늘로 셈해져 차 아래쪽이 검게 비친다. */
+async function coarse(h) {
+  const m = hull(h, 2.4);
+  return soilOnly(m, await skies(m, h));
+}
+
+/** 빠진 면 뒤를 받치는 겹. 진짜 벽과 땅 앞으로 나오면 얼룩으로 보이고 난간이 묻힌다 → 어디서나 그 속으로 밀어 넣는다(길에서 멀수록 그리는 땅도 성기므로 더 깊이). */
+async function backing(h) {
+  const m = hull(h, 3, 0);
   const sky = await skies(m, h);
   // 길에서의 거리로 정한 깊이(8m 칸).
   const road = (await course()).filter((_, k) => k % 6 === 0);
@@ -123,11 +133,10 @@ async function coarse(h) {
     const [x, z] = [deep.x0 + i * 8, deep.z0 + j * 8];
     deep.data[j * deep.w + i] = Math.min(4, 0.5 + 0.01 * Math.sqrt(road.reduce((d, p) => Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2), Infinity)));
   }
-  const margin = (x, z) => sample(deep, x, z);
   const before = pokes(m, h, () => 0);
-  const position = tuck(m, h, margin);
+  const position = tuck(m, h, (x, z) => sample(deep, x, z));
   console.log(`  받치는 겹: 튀어나온 면 ${before} → ${pokes({ ...m, position }, h, () => 0)}`);
-  return wedges({ ...m, position }, sky, new Int32Array(m.index.length / 3).fill(-1));
+  return soilOnly({ ...m, position }, sky);
 }
 
 export function fillJob(l, { px, side }) {
@@ -211,7 +220,7 @@ const size = (re) => readdirSync(DIR).filter((f) => re.test(f)).reduce((a, f) =>
 
 export async function write() {
   mkdirSync(DIR, { recursive: true });
-  for (const f of readdirSync(DIR)) if (/^(wall|ground|near|far|floor|probe|height)/.test(f)) rmSync(join(DIR, f));
+  for (const f of readdirSync(DIR)) if (/^(wall|ground|near|far|floor|probe|under|height)/.test(f)) rmSync(join(DIR, f));
   const { layers } = loadUnwrap();
   const [land, def, { CANYON_SITE }] = await Promise.all([meshes(), canyonDef(), game('src/render/track/scenery/canyon/site.ts'), wallImages(layers), groundImage(), farImage()]);
   const height = heights();

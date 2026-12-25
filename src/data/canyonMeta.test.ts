@@ -19,7 +19,7 @@ describe('구운 붉은 협곡(scripts/assets/canyon.mjs)', () => {
 
   it('게임이 받는 파일이 모두 있고, 받지 않는 파일은 없다', () => {
     const { layers, stack } = CANYON_META.wall;
-    const wanted = ['near_full.bin', 'near_lite.bin', 'far.bin', 'floor.bin', 'probe.bin', 'height.bin', 'height_far.bin', 'plants.bin', 'plants_far.bin', 'rocks.bin', 'brush_color.webp', 'brush_normal.webp', 'skyline.webp', 'ground_color.webp', 'far_color.webp', 'detail_ratio.webp', 'detail_normal.webp'];
+    const wanted = ['near_full.bin', 'near_lite.bin', 'far.bin', 'floor.bin', 'probe.bin', 'under.bin', 'height.bin', 'height_far.bin', 'plants.bin', 'plants_far.bin', 'rocks.bin', 'brush_color.webp', 'brush_normal.webp', 'skyline.webp', 'ground_color.webp', 'far_color.webp', 'detail_ratio.webp', 'detail_normal.webp'];
     for (let k = 0; k < Math.ceil(layers / stack); k++) wanted.push(`wall_${k}.webp`);
     for (const f of wanted) expect(existsSync(`${DIR}/${f}`), f).toBe(true);
     expect([...files].sort()).toEqual(wanted.sort());
@@ -37,25 +37,32 @@ describe('구운 붉은 협곡(scripts/assets/canyon.mjs)', () => {
     expect(probe.cliff).toBe(0);
   });
 
-  it('빠진 면 뒤를 받치는 성긴 겹은 진짜 땅과 벽 앞으로 나오지 않는다(나오면 벽에 얼룩이 지고 난간이 묻힌다)', () => {
-    const { soil } = landParts(readFileSync(`${DIR}/probe.bin`), CANYON_META.land.probe, LAND_CELL.probe, CANYON_META.wall.side);
+  /** 성긴 겉면의 면마다 땅(둘레 3 × 3칸, 1m) 위로 나온 높이. 높이 자료의 네모 밖은 뺀다. */
+  const above = (level: 'probe' | 'under'): number[] => {
+    const { soil } = landParts(readFileSync(`${DIR}/${level}.bin`), CANYON_META.land[level], LAND_CELL[level], CANYON_META.wall.side);
     const h = unpackHeights(readFileSync(`${DIR}/height.bin`), CANYON_META.height);
-    const { origin, scale } = CANYON_META.land.probe;
-    /** 둘레 3 × 3칸(1m)에서 가장 높은 땅. 높이 자료의 네모 밖은 묻지 않는다. */
-    const top = (x: number, z: number): number => {
-      const [i, j] = [Math.round((x - h.x0) / h.step), Math.round((z - h.z0) / h.step)];
-      if (i < 0 || j < 0 || i >= h.w || j >= h.h) return Infinity;
-      let v = -Infinity;
-      for (let b = Math.max(0, j - 1); b <= Math.min(h.h - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(h.w - 1, i + 1); a++) v = Math.max(v, h.data[b * h.w + a]!);
-      return v;
-    };
+    const { origin, scale } = CANYON_META.land[level];
     const at = (v: number, c: number): number => origin[c]! + soil.position[v * 4 + c]! * scale[c]!;
-    let out = 0;
+    const out: number[] = [];
     for (let t = 0; t < soil.index.length; t += 3) {
       const [x, y, z] = [0, 1, 2].map((c) => (at(soil.index[t]!, c) + at(soil.index[t + 1]!, c) + at(soil.index[t + 2]!, c)) / 3) as [number, number, number];
-      if (y > top(x, z) + 0.1) out++;
+      const [i, j] = [Math.round((x - h.x0) / h.step), Math.round((z - h.z0) / h.step)];
+      if (i < 1 || j < 1 || i > h.w - 2 || j > h.h - 2) continue;
+      let top = -Infinity;
+      for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) top = Math.max(top, h.data[b * h.w + a]!);
+      out.push(y - top);
     }
-    expect(soil.index.length / 3).toBeGreaterThan(20_000);
-    expect(out).toBe(0);
+    return out;
+  };
+
+  it('빠진 면 뒤를 받치는 겹은 진짜 땅과 벽 앞으로 나오지 않는다(나오면 벽에 얼룩이 지고 난간이 묻힌다)', () => {
+    const d = above('under');
+    expect(d.length).toBeGreaterThan(3_000);
+    expect(d.filter((v) => v > 0.1)).toHaveLength(0);
+  });
+
+  it('차에 비치는 풍경은 땅속에 들지 않는다(들면 그늘로 셈해져 차 아래쪽이 검게 비친다)', () => {
+    const middle = (d: number[]): number => d.sort((a, b) => a - b)[d.length >> 1]!;
+    expect(middle(above('probe'))).toBeGreaterThan(-1.2);
   });
 });
