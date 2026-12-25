@@ -4,7 +4,7 @@
 
 > **현재 상태 (2026-12-25)** — 달라진 점은 이 메모가 본문보다 우선한다.
 >
-> **1단계 끝**(브랜치 `feat/car-pack`, 워크트리 `.claude/worktrees/car-pack`, 푸시 안 함 — 사용자 승인 대기). 결과와 잰 값은 `docs/STATUS.md` 3-29절. 이 브랜치에도 병합해 두었다.
+> **1단계 끝** → PR #57(브랜치 `feat/car-pack`, 워크트리 `.claude/worktrees/car-pack`, 2026-12-25 사용자 승인으로 열었다. **병합은 따로 승인받는다**). 결과와 잰 값은 `docs/STATUS.md` 3-29절. 이 브랜치에도 모두 병합해 두었다. 줄어드는 것은 사이트에 올리는 양이고, 플레이어가 받는 양은 거의 그대로다(공개 주소가 이미 압축해 보낸다).
 >
 > **2단계 끝**
 > - 코스 데이터 · 기준 파일(협곡 몫만 더해졌다) · `ROOM_RULES` 5 · 서버 한도(200 · 600). 중심선과 높이는 설계 그대로다.
@@ -12,7 +12,7 @@
 > - 공용 코드는 `scenery/land/`. 옮기기 전후 화면은 같다(`shots.mjs` 평균 차이: 알프스 낮·노을·밤·비 0.000, 해안 0.038, 도심 0.000 / 255).
 > - 남은 실패 둘(8단계에서 고친다): `site/auth.test.ts` · `site/tracklen.test.ts` — 랜딩에 서킷이 셋이다.
 >
-> **3 · 4단계 끝 → 관문 ①**(사용자 확인을 기다린다). 처음부터 굽기: `node scripts/assets/canyon.mjs fetch surface grade mesh land ring soil soilFar unwrap paint detail write credits`(받은 뒤로는 약 5분). 무엇을 바꾸면 어디부터 돌리나: 메시 → `mesh ring unwrap paint write` · 색 → `paint write` · 흙 → `soil soilFar paint write` · 셰이더 → 굽지 않는다.
+> **3 · 4단계 끝, 관문 ① 통과**(2026-12-25, 사용자 「좋아」 — 보여 준 페이지 <https://claude.ai/artifact/Nc5zXzJ4tNEVpBjUaS7zNM>). 다음은 5단계다. 처음부터 굽기: `node scripts/assets/canyon.mjs fetch surface grade mesh land ring soil soilFar unwrap paint detail write credits`(받은 뒤로는 약 5분). 무엇을 바꾸면 어디부터 돌리나: 메시 → `mesh ring unwrap paint write` · 색 → `paint write` · 흙 → `soil soilFar paint write` · 셰이더 → 굽지 않는다.
 >
 > 설계와 달라진 것
 > - **그늘을 시간대마다 굽지 않는다.** 땅과 바위의 높이(1m · 먼 곳 8m)만 받아, 해가 놓인 자리에서 「이 높이 아래는 그늘」 그림을 게임이 셈한다(`shade.ts`). 그래서 어느 시간대든 받는 자료가 같다.
@@ -41,7 +41,17 @@
 >
 > **7단계에서 고칠 멈춤**: 주소로 바로 달리면 상대 차가 처음 화면에 드는 순간 0.1~0.35초 멈춘다(중간 품질에서 세 번). 차 재질의 셰이더를 그 자리에서 짓는다(`linkProgram` 바로 뒤 `getProgramInfoLog`가 하나에 150~235ms) — 미리 지은 것과 셰이더 열쇠가 달라진 것이다. 해안도 0.1초쯤 멈추지만 거기서는 미리 지어 둔 것을 기다릴 뿐이다. 미리 짓는 때와 조명이 붙는 때의 앞뒤부터 본다.
 >
-> **이어 가는 법**: 관문 ①에서 확인을 받으면 `git fetch origin`으로 새것과 `feat/car-pack`의 마지막 커밋(`3b964ee1`)을 합치고 5단계부터. 덤불의 실제 자리(항공사진에서 찾은 6만 5천 곳)는 `.assets-cache/canyon/work/plants.f32`(x · z · 반지름 · 푸른 정도)에 있고, 땅 그림에는 그 자리의 어두운 점이 코스 330m 안에서 옅게(42%) 남아 있다 — 덤불을 그 위에 세운다.
+> **이어 가는 법**
+> 1. `git fetch origin` 뒤 새것을 합친다(PR #57이 병합됐으면 그것도 main에 들어 있다).
+> 2. **받는 자료부터 줄인다**(화질 그대로): 지금 11.3MB, 상한 12MB. 덤불 · 바위 · 먼 산맥이 들어갈 자리가 필요하다. 큰 것은 절벽 색 3.9MB · 메시와 높이 5.9MB(그중 낮음 품질 몫 1.4MB) · 땅 색 1.5MB다.
+> 3. 5단계의 표를 차례로. 덤불의 실제 자리(항공사진에서 찾은 6만 5천 곳)는 `.assets-cache/canyon/work/plants.f32`(x · z · 반지름 · 푸른 정도)에 있고, 땅 그림에는 그 자리의 어두운 점이 코스 330m 안에서 옅게(42%) 남아 있다 — 덤불을 그 위에 세운다.
+>
+> **쓰던 도구**
+> - 굽기: 위의 `canyon.mjs`. 지금 파일은 한 번에 구운 것이라 서로 맞다.
+> - 찍기: `npx vite --config vite.agent.config.ts --port 5188 --strictPort`를 띄우고 `node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-canyon-track/gate-shots.json .shots/<폴더> --big [--only day-tower,court]`. 카메라 값은 승인한 시험 그림(`game-render/`)과 같고, `view` · `court` · `organ`은 실제 사진(`.assets-cache/canyon/ref/r10.jpg` · `pd/f27.jpg` · `pd2/full/b3.jpg`)과 견주는 자리다.
+> - 속도: `npx vite build --mode perf --outDir dist-perf && npx vite preview --outDir dist-perf --port 4174 --strictPort` 뒤 `caffeinate -i node scripts/perf/profile.mjs --switches noop --serial-ab 1000 --record 6000 --warm 6000 --quality high --scenes cityDay,canyonDay,coastDay,canyonDay,cityDay`. 다른 무거운 일과 같이 돌리지 않는다.
+> - 멈춤 찾기: `docs/plans/2026-12-25-canyon-track/hitch.mjs`.
+> - 관문 페이지: 이 워크트리의 `.shots/gate1/`(커밋 안 함 — `build.py`가 그림을, `page.py`가 글을 만들고 `view.mjs`가 두 크기로 확인한다). 관문 ②의 「전」 그림은 `.shots/gate1/img/now-*.jpg`다.
 
 **Goal:** 유타 아치스 국립공원의 실제 지형 위를 달리는 네 번째 서킷 「레드 캐니언 서킷」(`canyon`)을, 지금 서킷보다 느리지 않게 그리고 차와 한 화면으로 보이게 만든다.
 
