@@ -55,7 +55,7 @@ function lampLayout(track: Track, lamps: readonly LampSpot[]): LampLayout {
 /** 실제 지형으로 구운 배경(다른 배경이면 없다). */
 function landScenery(track: Track, def: TrackDef, renderer: WebGLRenderer, quality: QualitySettings, seed: number): LandScenery | undefined {
   if (def.scenery?.kind === 'alpine') return buildAlpineScenery(track, def, renderer, quality, seed);
-  if (def.scenery?.kind === 'canyon') return buildCanyonScenery(track, def, seed);
+  if (def.scenery?.kind === 'canyon') return buildCanyonScenery(track, def, renderer, quality, seed);
   return undefined;
 }
 

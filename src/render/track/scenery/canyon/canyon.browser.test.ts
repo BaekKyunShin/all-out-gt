@@ -1,0 +1,204 @@
+import { AmbientLight, DirectionalLight, FloatType, Mesh, PerspectiveCamera, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { resolveConditions, type TimeOfDay, type Weather } from '../../../../data/conditions';
+import { CANYON_CIRCUIT } from '../../../../data/tracks/canyon';
+import { buildTrack } from '../../../../sim/track/track';
+import { GLOBAL_UNIFORMS } from '../../../core/materialPatch';
+import type { LandScenery } from '../land/scenery';
+import { buildCanyonScenery } from '.';
+
+const W = 96;
+const H = 54;
+const errors: string[] = [];
+let r: WebGLRenderer;
+let target: WebGLRenderTarget;
+const track = buildTrack(CANYON_CIRCUIT.layout);
+const at = (time: TimeOfDay, weather: Weather = 'clear') => resolveConditions(time, weather, CANYON_CIRCUIT.look);
+
+beforeAll(() => {
+  r = new WebGLRenderer({ canvas: document.createElement('canvas'), antialias: false });
+  r.debug.onShaderError = (gl, program, vs, fs) => errors.push(`${gl.getShaderInfoLog(vs) ?? ''}${gl.getShaderInfoLog(fs) ?? ''}${gl.getProgramInfoLog(program) ?? ''}`);
+  target = new WebGLRenderTarget(W, H, { type: FloatType });
+});
+afterAll(() => {
+  GLOBAL_UNIFORMS.uSnow.value = 0;
+  target.dispose();
+  r.dispose();
+});
+
+function shoot(scene: Scene, cam: PerspectiveCamera): Float32Array {
+  r.setRenderTarget(target);
+  r.render(scene, cam);
+  r.setRenderTarget(null);
+  const px = new Float32Array(W * H * 4);
+  r.readRenderTargetPixels(target, 0, 0, W, H, px);
+  return px;
+}
+const names = (a: LandScenery): string[] => a.group.children.filter((o) => o.visible).map((o) => o.name);
+const mean = (px: Float32Array, c: number): number => {
+  let v = 0;
+  for (let k = c; k < px.length; k += 4) v += px[k]!;
+  return v / (W * H);
+};
+
+describe('붉은 협곡의 땅과 절벽', () => {
+  let canyon: LandScenery;
+  const scene = new Scene();
+  const sun = new DirectionalLight(0xffffff, 3);
+  const cam = new PerspectiveCamera(55, W / H, 0.2, 9000);
+
+  beforeAll(async () => {
+    canyon = buildCanyonScenery(track, CANYON_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
+    canyon.applyConditions(at('day'));
+    await canyon.ready;
+    sun.position.set(-50, 70, 60);
+    scene.add(canyon.group, new AmbientLight(0xffffff, 0.4), sun, sun.target);
+    // 협곡 S자에서 앞을 본다: 오른쪽에 큰 절벽이 선다.
+    const k = Math.round(960 / track.spacing);
+    cam.position.set(track.px[k]!, track.py[k]! + 2, track.pz[k]!);
+    cam.lookAt(track.px[k + 60]!, track.py[k + 60]! + 22, track.pz[k + 60]!);
+    cam.updateMatrixWorld();
+  }, 60_000);
+
+  it('셰이더가 오류 없이 돌고, 화면이 붉은 바위로 찬다', () => {
+    const px = shoot(scene, cam);
+    expect(errors).toEqual([]);
+    for (const v of px) expect(Number.isFinite(v)).toBe(true);
+    let red = 0;
+    for (let k = 0; k < W * H; k++) if (px[k * 4]! > 0.02 && px[k * 4]! > px[k * 4 + 2]! * 1.6) red++;
+    expect(red / (W * H)).toBeGreaterThan(0.45);
+  });
+
+  it('절벽 하나가 색·요철·그늘·결 네 장만 읽는다(구운 그림이라 가볍다)', () => {
+    const wall = canyon.group.getObjectByName('cliff') as Mesh;
+    const programs = r.info.programs!.filter((p) => p.cacheKey.includes('canyon-wall'));
+    expect(programs.length).toBeGreaterThan(0);
+    const source = r.getContext().getShaderSource(programs[0]!.fragmentShader as unknown as WebGLShader)!;
+    const own = source.slice(source.indexOf('vec3 wAt ='), source.indexOf('wFace = normalize'));
+    expect(own.match(/texture(Grad|2D)?\(/g)!.length + own.match(/grain\(/g)!.length + own.match(/canyonSun\(/g)!.length).toBeLessThanOrEqual(5);
+    expect(wall.castShadow).toBe(false);
+  });
+
+  it('시간대·날씨가 바뀌어도 프로그램과 텍스처 수가 그대로다(재컴파일·누수 없음)', () => {
+    // 빈 그늘 그림(해가 없는 날)까지 한 번 올려 둔 뒤에 센다.
+    for (const c of [at('day', 'rain'), at('day')]) {
+      canyon.applyConditions(c);
+      shoot(scene, cam);
+    }
+    const programs = r.info.programs!.length;
+    const { textures } = r.info.memory;
+    for (const c of [at('sunset'), at('night'), at('day', 'rain'), at('day', 'snow'), at('sunset', 'fog'), at('day'), at('sunset'), at('day')]) {
+      GLOBAL_UNIFORMS.uSnow.value = c.weather === 'snow' ? 1 : 0;
+      canyon.applyConditions(c);
+      expect(canyon.loaded).toBe(true);
+      shoot(scene, cam);
+      expect(r.info.programs!.length).toBe(programs);
+      expect(r.info.memory.textures).toBe(textures);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  it('낮은 해에는 협곡 바닥이 절벽의 그늘에 잠긴다', () => {
+    canyon.applyConditions(at('day'));
+    const day = shoot(scene, cam);
+    canyon.applyConditions(at('sunset'));
+    const dusk = shoot(scene, cam);
+    canyon.applyConditions(at('day'));
+    // 같은 해(시험 장면의 빛)로 견주므로 어두워진 만큼이 그늘이다.
+    expect(mean(dusk, 0)).toBeLessThan(mean(day, 0) * 0.85);
+  });
+
+  it('눈은 평평한 곳과 턱에만 얹히고 절벽은 붉은 채로 남는다', () => {
+    const bare = shoot(scene, cam);
+    GLOBAL_UNIFORMS.uSnow.value = 1;
+    const snow = shoot(scene, cam);
+    GLOBAL_UNIFORMS.uSnow.value = 0;
+    expect(mean(snow, 2)).toBeGreaterThan(mean(bare, 2) * 1.2);
+    let red = 0;
+    for (let k = 0; k < W * H; k++) if (snow[k * 4]! > 0.02 && snow[k * 4]! > snow[k * 4 + 2]! * 1.6) red++;
+    expect(red / (W * H)).toBeGreaterThan(0.2);
+  });
+
+  it('버리면 텍스처와 지오메트리가 모두 풀리고, 받는 도중에 버려도 늦게 붙지 않는다', async () => {
+    scene.remove(canyon.group);
+    canyon.dispose();
+    const { textures, geometries } = r.info.memory;
+    const late = buildCanyonScenery(track, CANYON_CIRCUIT, r, { level: 'high', sceneryDensity: 1 }, 7);
+    const start = late.group.children.length;
+    late.applyConditions(at('day'));
+    late.dispose();
+    await late.ready;
+    expect(late.group.children).toHaveLength(start);
+    expect(r.info.memory.textures).toBe(textures);
+    expect(r.info.memory.geometries).toBe(geometries);
+    // 관중 그림 두 장은 모든 코스가 같이 쓴다(버리지 않는다).
+    expect(textures).toBeLessThanOrEqual(4);
+  }, 60_000);
+
+  /** 어떤 파일을 받지 못한 채 세운다(워커가 받는 큰 그림은 가로채지 못한다). */
+  async function without(what: RegExp, run: (bare: LandScenery) => Promise<void>, answer: (nth: number, real: () => Promise<Response>) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 })), patience?: number): Promise<void> {
+    const real = globalThis.fetch;
+    const asked = new Map<string, number>();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!what.test(url)) return real(input, init);
+      asked.set(url, (asked.get(url) ?? 0) + 1);
+      return answer(asked.get(url)!, () => real(input, init)) ?? real(input, init);
+    });
+    const bare = buildCanyonScenery(track, CANYON_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7, patience);
+    try {
+      bare.applyConditions(at('day'));
+      await run(bare);
+    } finally {
+      bare.dispose();
+      vi.unstubAllGlobals();
+      warn.mockRestore();
+    }
+  }
+
+  it('절벽을 받지 못하면 땅만, 땅을 받지 못하면 대신 까는 땅 위에 절벽만 선다', async () => {
+    await without(/wall_(lite|far)\.bin/, async (bare) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'far']));
+      for (const n of ['cliff', 'spare']) expect(names(bare)).not.toContain(n);
+    });
+    await without(/ground_(lite|far)\.bin/, async (bare) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'cliff', 'farCliff']));
+      for (const n of ['near', 'verge']) expect(names(bare)).not.toContain(n);
+    });
+  }, 90_000);
+
+  it('아무것도 받지 못해도 대신 까는 땅이 그려지고, 조건을 바꿔도 던지지 않는다', () => without(/assets\/canyon\//, async (bare) => {
+    await bare.ready;
+    expect(bare.loaded).toBe(true);
+    const plain = new Scene();
+    plain.add(bare.group, new AmbientLight(0xffffff, 2));
+    expect(mean(shoot(plain, cam), 0)).toBeGreaterThan(0.01);
+    bare.applyConditions(at('night', 'snow'));
+    bare.applyConditions(at('sunset'));
+    expect(errors).toEqual([]);
+  }), 60_000);
+
+  it('땅이 늦으면 절벽이 먼저 서고, 뒤늦게 온 땅은 그때 붙는다', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    await without(/ground_lite\.bin/, async (bare) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'cliff']));
+      const changed = vi.fn();
+      bare.onChange = changed;
+      release();
+      await vi.waitFor(() => expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge'])), { timeout: 20_000, interval: 50 });
+      expect(changed).toHaveBeenCalledOnce();
+      expect(names(bare)).not.toContain('spare');
+      expect(names(bare).filter((n) => n === 'farCliff').length).toBeGreaterThan(0);
+    }, (_nth, real) => gate.then(real), 6000);
+  }, 60_000);
+
+  it('한 번 끊긴 것은 다시 물어 받는다', () => without(/height\.bin|probe\.bin/, async (bare) => {
+    await bare.ready;
+    expect(names(bare)).toEqual(expect.arrayContaining(['near', 'cliff', 'backing']));
+  }, (nth) => (nth === 1 ? Promise.reject(new TypeError('끊김')) : undefined)), 60_000);
+});
