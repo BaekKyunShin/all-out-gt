@@ -81,10 +81,31 @@ const LIGHT = /* glsl */ `
 }
 `;
 
+const FOG = '#include <fog_fragment>';
+/** 산 뒤쪽 하늘을 읽는 높이(하늘 그림의 세로 자리, 앙각 약 5°)와 밉(한 칸 약 3° — 별이 녹아 없어진다). */
+const BEHIND = { v: 0.06, lod: 6 } as const;
+/**
+ * 공기층(materialPatch의 안개와 같은 셈). 밤에는 지평선의 평균색이 아니라 산 뒤쪽 하늘의 색으로 옅어진다:
+ * 달이 있는 쪽 지평선이 몇 배 밝아, 평균색이면 어두운 쪽에 선 산이 하늘보다 밝게 뜬다.
+ */
+const AIR = /* glsl */ `
+#ifdef USE_FOG
+{
+  vec3 air = mix(fogColor, uFogSunColor, pow(max(dot(normalize(-vViewPosition), uFogSunDirView), 0.0), 6.0));
+  if (skylineNight > 0.5 && skyMix > 0.0) {
+    vec3 to = -vViewPosition * mat3(viewMatrix);
+    air = textureLod(skyMap, vec2(fract(atan(to.z, to.x) * 0.15915494 + 0.5 + skyRot * 0.15915494), ${BEHIND.v}), ${BEHIND.lod.toFixed(1)}).rgb;
+    air *= skyScale * skyTint / (1.0 + skyFlatten * dot(air, vec3(0.2126, 0.7152, 0.0722)));
+  }
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, air, 1.0 - exp(-abs(fogDensity) * max(vFogDepth, 0.0)));
+}
+#endif
+`;
+
 /** 남동쪽 하늘 끝의 눈 덮인 산맥(라살). 9km까지의 땅 메시 뒤, 하늘 돔 앞에 그린다. */
 export class Skyline {
   readonly mesh: Mesh;
-  private readonly uniforms = { skylineMap: { value: null as Texture | null }, skylinePick: { value: new Vector3(1, 0, 0) } };
+  private readonly uniforms = { skylineMap: { value: null as Texture | null }, skylinePick: { value: new Vector3(1, 0, 0) }, skylineNight: { value: 0 } };
   private readonly material: MeshStandardMaterial;
   private readonly textures: Texture[] = [];
   private dead = false;
@@ -95,7 +116,7 @@ export class Skyline {
       uniforms: this.uniforms,
       vertexHeader: 'varying vec2 vSkyUv;',
       vertexAfter: [['#include <begin_vertex>', 'vSkyUv = uv;']],
-      fragmentHeader: 'uniform sampler2D skylineMap;\nuniform vec2 skylinePick;\nvarying vec2 vSkyUv;',
+      fragmentHeader: 'uniform sampler2D skylineMap;\nuniform vec2 skylinePick;\nuniform float skylineNight;\nvarying vec2 vSkyUv;',
       fragmentAfter: [['#include <map_fragment>', 'diffuseColor.rgb = texture2D(skylineMap, vec2(vSkyUv.x, 0.5 + vSkyUv.y * 0.5)).rgb;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.83, 0.88), uSnow * 0.6);']],
       fragmentReplace: [['#include <lights_fragment_begin>', ''], ['#include <lights_fragment_maps>', LIGHT], ['#include <lights_fragment_end>', '']],
     }), veil);
@@ -105,6 +126,8 @@ export class Skyline {
       const find = '#include <project_vertex>';
       if (!shader.vertexShader.includes(find)) throw new Error('먼 산: 꼭짓점 셰이더 조각을 찾지 못함');
       shader.vertexShader = shader.vertexShader.replace(find, PROJECT);
+      if (!shader.fragmentShader.includes(FOG)) throw new Error('먼 산: 안개 조각을 찾지 못함');
+      shader.fragmentShader = shader.fragmentShader.replaceAll(FOG, AIR);
     };
     this.mesh = new Mesh(skylineGeometry(), this.material);
     this.mesh.name = 'skyline';
@@ -140,6 +163,7 @@ export class Skyline {
     if (c.weather !== 'clear') this.uniforms.skylinePick.value.set(0.35, 0, 0);
     else if (c.time === 'sunset') this.uniforms.skylinePick.value.set(0, 1, 0);
     else this.uniforms.skylinePick.value.set(1, 0, 0);
+    this.uniforms.skylineNight.value = c.time === 'night' ? 1 : 0;
   }
 
   dispose(): void {
