@@ -73,7 +73,7 @@ if (sMid > 0.004) {
   else sBump += vec3(wide.z, 0.0, -wide.w) * (rubble ? 1.0 : 0.8) * sMid + vec3(fine.z, 0.0, -fine.w) * 0.9 * sNear;
 }
 diffuseColor.rgb = canyonWet(sBase, 1.0);
-float sSnow = uSnow * smoothstep(0.7, 0.86, sFlat.y + sGrit);
+float sSnow = canyonSnow(sFlat.y + 0.05 + sGrit);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.83, 0.88) * (1.0 + sGrit * 0.25), sSnow * 0.96);
 sBump *= 1.0 - sSnow * 0.75;
 sFace = normalize(sFlat + sBump);

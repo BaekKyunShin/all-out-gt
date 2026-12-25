@@ -22,6 +22,8 @@ export interface CanyonLightUniforms {
 
 /** 맞은편 벽과 바닥에서 튀는 색(절벽과 흙의 평균 × 그 면이 해를 비스듬히 받는 몫). 실제 사진의 그늘은 볕의 2할 밝기이고 하늘빛이 섞인 짙은 갈색이다. */
 const ROCK = [0.1, 0.065, 0.05] as const;
+/** 시간대마다 되튀는 몫: 낮은 해는 벽을 정면으로 비춰 더 많이 튀고, 달빛의 붉은 기는 눈에 잘 띄지 않는다. */
+const SIDEWAYS: Record<Conditions['time'], number> = { day: 1, sunset: 1.4, night: 0.6 };
 /** 구름에 가린 날의 몫. */
 const DULL = 0.15;
 
@@ -48,8 +50,7 @@ export class CanyonLight {
   /** 이 조건의 그늘과 되튀는 빛으로. 해가 없는 날(비·안개·눈)은 그늘 그림을 비운다. */
   apply(c: Conditions): void {
     const clear = c.weather === 'clear';
-    // 밤에는 달빛이라 되튀는 색도 눈에 잘 띄지 않는다.
-    const b = c.sunIntensity * (clear ? 1 : DULL) * (c.time === 'night' ? 0.6 : 1);
+    const b = c.sunIntensity * (clear ? 1 : DULL) * SIDEWAYS[c.time];
     this.uniforms.canyonFloor.value = clear ? Math.min(1, Math.sin((c.sunElevationDeg * Math.PI) / 180) / 0.74) : 1;
     this.uniforms.canyonBounce.value.setRGB(b * ROCK[0] * c.sunColor[0], b * ROCK[1] * c.sunColor[1], b * ROCK[2] * c.sunColor[2]);
     if (!clear || !this.heights || !this.farHeights) {
@@ -135,6 +136,10 @@ vec3 canyonWet(vec3 c, float much) {
   vec3 deep = pow(max(c, vec3(1e-4)), vec3(1.0, 1.22, 1.3)) * vec3(0.72, 0.9, 0.95);
   return mix(c, deep, much * uWetness);
 }
+/** 눈이 쌓인 정도: 40°보다 누운 면은 희고 55°보다 선 면은 맨 바위다. 벽과 흙이 같은 비탈에서 끊겨야 두 메시가 만나는 줄이 톱니로 드러나지 않는다. */
+float canyonSnow(float up) {
+  return uSnow * smoothstep(0.56, 0.78, up);
+}
 /** 해가 닿는 정도: 이 자리의 그늘 높이보다 위면 1. 그늘 그림에는 밉맵이 없어 분기 안에서 읽어도 된다. */
 float canyonSun(vec3 at) {
   vec2 uv = (at.xz - canyonBox.xy) * canyonBox.zw;
@@ -154,7 +159,8 @@ export const canyonIndirect = (sky: string, up: string): string => /* glsl */ `
   float open = clamp(${sky} * 1.02, 0.0, 1.0);
   float ground = min(1.0 - open, 0.5 - 0.5 * ${up});
   // 게임의 하늘빛은 아래쪽 절반이 어두운 땅이라 선 면이 덜 받는다 → 누운 땅은 그대로 두고 선 면만 더 준다.
-  reflectedLight.indirectDiffuse *= mix(0.35, mix(1.25, 1.0, smoothstep(0.5, 0.9, ${up})), open);
+  // 눈이 덮이면 흰 바닥이 되비춰 하늘이 안 보이는 구석과 덤불 밑도 어둡지 않다.
+  reflectedLight.indirectDiffuse *= mix(mix(0.35, 0.7, uSnow), mix(1.25, 1.0, smoothstep(0.5, 0.9, ${up})), open);
   reflectedLight.indirectSpecular *= open;
   reflectedLight.indirectDiffuse += diffuseColor.rgb * canyonBounce * (ground * canyonFloor + (1.0 - open - ground) * mix(0.55, 1.0, canyonFloor));
 }

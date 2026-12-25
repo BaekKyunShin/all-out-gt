@@ -99,7 +99,7 @@ diffuseColor.rgb = canyonWet(diffuseColor.rgb, 1.0);
 vec3 wAlong = normalize(vec3(wFlat.z, 0.0, -wFlat.x) + 1e-4);
 wFace = normalize(wFlat + (wAlong * wTilt.x + cross(wFlat, wAlong) * wTilt.y) * 1.2);
 // 눈은 턱과 디딤에만 얹히고 수직 벽은 붉은 채로 남는다.
-float wSnow = uSnow * smoothstep(0.4, 0.66, wFlat.y * 0.8 + wFace.y * 0.45);
+float wSnow = canyonSnow(mix(wFlat.y, wFace.y, 0.4) * 1.16);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.83, 0.88), wSnow * 0.95);
 `;
 
