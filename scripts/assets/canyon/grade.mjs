@@ -1,7 +1,8 @@
-// 도로에 맞춘 땅.  grade — 깎고 돋운 높이(graded05, 0.5m) · 깎은 깊이(cut05) · 벽까지 거리(away05) · 얇은 층과 큰 절벽의 경계 높이(contact, 8m). 원리는 bake/grade.ts·strata.ts.
+// 도로에 맞춘 땅.  grade — 깎고 돋운 높이(graded05, 0.5m) · 깎은 깊이(cut05) · 벽까지 거리(away05)와 벽 안쪽 깊이(under05) · 얇은 층과 큰 절벽의 경계 높이(contact, 8m). 원리는 bake/grade.ts·strata.ts.
 import { join } from 'node:path';
 import { runnerImport } from 'vite';
 import { grade as gradeRoad } from '../../../src/render/track/scenery/canyon/bake/grade.ts';
+import { terrace } from '../../../src/render/track/scenery/canyon/bake/ledges.ts';
 import { wallFoot } from '../../../src/render/track/scenery/canyon/bake/strata.ts';
 import { loadRaster, saveRaster } from './surface.mjs';
 
@@ -26,10 +27,12 @@ export async function grade() {
   const h = loadRaster('rock05');
   const contact = wallFoot(h);
   const g = gradeRoad(h, await course(), contact);
+  terrace(g.height, contact, g.away);
   saveRaster('contact', contact);
   saveRaster('graded05', g.height);
   saveRaster('cut05', g.cut);
   saveRaster('away05', g.away);
+  saveRaster('under05', g.under);
   let deep = 0;
   let high = 0;
   for (const v of g.cut.data) {

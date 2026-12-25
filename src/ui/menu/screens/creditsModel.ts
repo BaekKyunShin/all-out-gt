@@ -26,7 +26,7 @@ const KINDS: readonly { id: string; label: string }[] = [
   { id: 'prop', label: '거리 소품' },
   { id: 'facade', label: '건물 외벽' },
   { id: 'rooftop', label: '옥상' },
-  { id: 'terrain', label: '알프스 지형·항공사진' },
+  { id: 'terrain', label: '산과 협곡의 지형·항공사진' },
   { id: 'texture', label: '노면·벽 재질' },
 ];
 const OTHER = { id: 'other', label: '기타' };
@@ -35,6 +35,7 @@ const LICENSE_CODES: Readonly<Record<string, string>> = {
   'CC Attribution-NonCommercial-ShareAlike': 'CC BY-NC-SA',
   'CC Attribution-NonCommercial': 'CC BY-NC',
   'CC Attribution': 'CC BY',
+  'Public domain (U.S. Government work)': 'Public domain',
 };
 
 /** 라이선스 이름을 흔히 쓰는 짧은 표기로. 모르는 이름은 그대로. */
