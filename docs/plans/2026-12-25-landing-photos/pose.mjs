@@ -1,5 +1,5 @@
 // 랜딩 사진 촬영: 차를 서킷의 정한 자리(s)에 놓고 잠깐 달리게 한 뒤 원하는 카메라로 찍는다. 개발 서버를 5188에 띄운 뒤(npx vite --port 5188 --strictPort)
-//   node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-landing-photos/shots.json <폴더> --big [--only a,b] [--quality high|medium|low] [--sheet 이름 --cols n]
+//   node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-landing-photos/shots.json <폴더> --big [--only a,b,앞글자*] [--quality high|medium|low] [--sheet 이름 --cols n]
 // 계획: { sets: [{ q: "car=…&tod=…", shots: [{ name, s, lat?, v?, n?, cam:{x,y,z,lx,ly,lz,fov,roll}|{pos,look,fov}, fx?, blur?, rivals?:[{i,ds,lat,v}], steer?, handbrake? }] }] }
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ const tiles = []; const sheetDone = false;
 const b = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 try {
   for (const set of plan.sets) {
-    const shots = set.shots.filter((x) => !only.length || only.includes(x.name));
+    const shots = set.shots.filter((x) => !only.length || only.some((o) => (o.endsWith('*') ? x.name.startsWith(o.slice(0, -1)) : x.name === o)));
     if (!shots.length) continue;
     const ctx = await b.newContext({ viewport: { width: VP[0], height: VP[1] }, deviceScaleFactor: DPR });
     const pg = await ctx.newPage();
