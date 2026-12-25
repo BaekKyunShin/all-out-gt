@@ -47,7 +47,8 @@ export interface BannerHandle {
   hold(on: boolean): void;
 }
 
-export function mountBanner(): BannerHandle {
+/** onShow: 떠 있는 장이 바뀔 때마다(처음 포함) — 「게임 시작」 덮개가 같은 사진을 따라간다(site/main.ts). */
+export function mountBanner(onShow: () => void = () => {}): BannerHandle {
   const none: BannerHandle = { hold: () => {} };
   const banner = document.querySelector<HTMLElement>('[data-banner]');
   const nav = banner?.querySelector<HTMLElement>('[data-banner-nav]');
@@ -155,6 +156,7 @@ export function mountBanner(): BannerHandle {
       }
     });
     if (moveFocus) tabs[current]!.focus();
+    onShow();
   };
 
   tabs.forEach((t, k) => {

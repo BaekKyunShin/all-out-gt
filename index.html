@@ -28,6 +28,20 @@
     <!-- 로딩 화면 사진(#boot-art): 랜딩 첫 장과 같은 사진·같은 후보(srcset·sizes — 랜딩에서 오면 받아 둔 것을 그대로 쓴다. src/ui/bootArt.test.ts가 같게 지킨다). -->
     <link rel="preload" as="image" type="image/webp" fetchpriority="high"
       imagesrcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" imagesizes="(min-width: 768px) 100vw, 134vw" />
+    <!-- 랜딩에서 「게임 시작」을 누른 순간 떠 있던 사진으로 로딩 화면을 연다(site/launch.ts rememberPhoto가 이 탭에 이름을 적는다 — 랜딩이 받아 둔 사진이라 새로 받지 않는다).
+         주소로 바로 왔거나 모르는 이름이면 첫 장(람보르기니) 그대로. 사진 자체는 아래 #boot-art 바로 뒤 스크립트가 바꾼다. -->
+    <script>
+      (function () {
+        var name = null;
+        try {
+          name = sessionStorage.getItem('apex-overdrive:boot-photo');
+        } catch (e) {}
+        if (name !== 'alpine-amg' && name !== 'feature-cars') return;
+        document.documentElement.dataset.bootPhoto = name;
+        var link = document.querySelector('link[rel="preload"][imagesrcset]');
+        link.imageSrcset = link.imageSrcset.split('sunset-lambo').join(name);
+      })();
+    </script>
     <!--
       첫 화면 로딩(#boot, src/ui/bootScreen.ts): JS가 돌기 전 첫 그림부터 로고와 막대가 선다(빈 화면 없이). 사진(#boot-art)이 오면 그 뒤에 깔린다.
       로고 자리는 타이틀 로고(src/ui/menu/screens/title.css · menu.css --title-key · kit/tokens.css --u·--safe-x·--safe-y)와 같다 —
@@ -186,6 +200,12 @@
       :root {
         --boot-lqip: url(data:image/webp;base64,UklGRmgCAABXRUJQVlA4IFwCAADQGACdASqAAEgAPpU+l0gltCIhMzVceoASiWcAxnR8e38aq9AgAqsGYykaaupXtyMZG6dduuXdATXMM/cuQbHwxS1AlMLSKduXbS8k+sydnbO2CtD4PHeeWcohLCLBjgXHtuEz6gbhAJgf6/ACKJ6Ngctgj0rVGW5WOWWNlt8bP8VL2uO5uD9H4L9AmdaOQupmKMQ6TKgX+pGp5S/MxRG/Me42g3LZEXNGaE0aMMGOqcbOhJcih5WqrcsreV1u4fXlh5C3FgsXADLy5ixk6AAA/vo2a86NM0V/zULO4uWaDdNiwhW+cLyPkpKcApkizqG6faTwRtY3A+d+OuTXtP5HcobTME9nsY9L/mQHjBfbc08W6AkcZqmlh74viqsFz0g+yqzwzDIRVyv5hQtlG5LDzbjCmsDEtHGsSQCTiYQd7XciYe4/69tsBq8aPGK5hfMExIEUYzLYlE6uSS3O8Ae4BPRikfbiI2/rj9u1EnDD/BGByuv9lrlT7ItP/D1bxFN02L0bJgwZt80eu6d+lj+h1IjnpPOgrmacqLDLVPjFl/WT0J74NaPXw8Dm46nKiy6ueBeAl+wE56PmMtRQsOA7eScLBgTAlu/XNcZ5qJWyPdOAIZDLdpVYwd5DFoY7+EAXayka3/OhneAiC9YivdkMbaZmuYgnYoBK/x/L+78pY3gMwbiCx3torN4Nvz16TNn/dApFEbqLHqF+RX9AwWq7ytXLJVYgCPf8HzNAjU0xuW7mVSMVYtliv/EJokJl0plQFHo38Ckqig3JEoAbYAxMdE8g4wjIEWqyMIAA);
       }
+      :root[data-boot-photo='alpine-amg'] {
+        --boot-lqip: url(data:image/webp;base64,UklGRp4CAABXRUJQVlA4IJICAADQFgCdASqAAEgAPp1Am0ilo6YhLzNryMATiWUAzbjbkNurO/HjKEiW0/invR2UnCCF4c2fTkB/pQ642/iLjQO7NizrhltXeekki4ROcEhk9iKP650qF4Ekc+cQLsa8/qbd0o7vtiICpM71BKF6ityPE5zsRaAvLFQboxxu+qR09CINJ9hJFd3yUgSeCzXuFuDTwiP3yjJ3lUj6eWAVCEWbig0A+TAm81Wj6ZssnOBMvAFfaaxD7k0z/Yi2tEzKAAD+6Uw2udSxKaPPmUguFJPvLnIH/crLCmgD97EIFORLmkyRez1vqNdSfXci+yzTE/mvM7x8ae5ZB9kymsZ2pNZA/EzH5GRosqMq+RI63pkrPlGnKyQ6mF8nK/GxY4g0w0HhVbKzLiZMipJmaRXs+9CnLGQ01iQroY0xdlI6frc5v8DYq92uv1Nu/lRCYUFe/UpGSD8EVqwucWxG6jLHM6ynsQ61DBH1Ipe2DooebSQh268duuckG+dhrVXQMSV0kMaLZNDYfrlK9O/7P3IoLzrzHlnr1wdwvhC0kRi/968V/lYVZhU+x8awtXPmHsy6HZJLspGubNJWMY1VOKJSXXdDdvG1iCh9Op7j3Z5g2oH0nnvLQ5P+pZ5SJHKi9OvNKk4vAZgD7rE7we7/aqFt5xPW8PmcG1/8j4r+mrs42zNDuaxuNN4UnDjncs2ujNcVm0jFFmpLHxEe+leJhnW0uNhTnaWploGk+bcta+JmTNMz/tgmFpI1AKkdIB8Vzxd5zDTPcpdXMxkSDf9anqN0sCTAEaGrZX4ZSsSkQKOfQ/g3avLcwjI7p0K5MQ4s4y5DPJgnJKg3e1okx0YRIlhVu9uqPKAb3xi8xms04A1MSbwAAAAA);
+      }
+      :root[data-boot-photo='feature-cars'] {
+        --boot-lqip: url(data:image/webp;base64,UklGRs4CAABXRUJQVlA4IMICAAAwFwCdASqAAEgAPplAmEglpCKhMZUc4LATCWUAy5zjTJ8CLO0YstLi7ilKzht6efvxiG/Qrtc/wdOdXtxMK3J0GHqVjhwwNYCqpgrfHfOD8pPPeEd30QBbB8BXEMd+HkLQYQitQj8zZzde6Lv3X3X5oRizsM+4wQ2lqa9mcX70bUj0KudVmSj7iihsdLfQeWXe5B3tDD/PvpupWBwfiBngq8rKKUVONsvfmVitqPuTKFOYb2jWLIVOozdooF+vN6s4AAD++NmZ/T/9J79zDj1uUZEZXg9z7iEa9SOKVPnJWgB/5os522q9EJQEzqRVPOaUm7bbiu1vK7qKlV3Z0EgYh7X9dmVWuEsx2q6RDr1AFmJpUZWmgZrVgOL3HYZDyMUFlfmHtnLkPFx5rdxV9+HpqVWEhpEqRu0glHrG36esWHV5t70uufHDo2Ks7ND1JDPEqSiFa8e10ZaqkxJKm4YABJs+qWk/9iYTFfvtMMQvKLQqZ0LDLjFhdvXfaxldgxqIOgYLbzhSAaE9gQpn5AWPV+9BUYUC7Cbnxg5OP4jAQJKcyfvu7W1qoR4PufiUGs6znYYZM+wraQE/SYFecwfV2UsitLClu1oJzvG/SkZVDZSuAVRoklbphGv7Df7AEOwxAYGdDm4ig7bEpld4O+oPDW/sB4KWdi+u0y9FyYedDhPf3qYNsXxTXzTkAjyKYgkFDP6URHAVmMvdzOLfS/FTKKt7oM43+1m/XXmVNfGHU0kUsuU1IxUmWMMwKQjQwFwaiK9yW0mZEKkvworTilo/l8a+szLgokJRMFW3SozC98BA3d6Vr/I0fpqAqpvAhMELdQRYHql9Ko3yOq0TyejvZBGD7AlTlarnaH8wEWm2PHfGtgxOUldXJiV/RbFdWDusFjhRYS4myGbZEYzQ/oohKdpyzJKlpWN81QQ2/HXpgAAA);
+      }
       html body {
         background: #05070b var(--boot-lqip) 62% 55% / cover no-repeat;
       }
@@ -217,6 +237,25 @@
         #boot-art img {
           object-position: 70% 55%;
         }
+      }
+      /* 랜딩에서 넘겨받은 두 사진은 차가 오른쪽 끝까지 온다 → 16:9보다 좁은 창에서 차가 잘리지 않게 오른쪽으로 맞춘다(랜딩 덮개 site.css와 같은 값). */
+      :root[data-boot-photo='alpine-amg'] body {
+        background-position: 85% 55%;
+      }
+      :root[data-boot-photo='alpine-amg'] #boot-art {
+        background-position: 85% 55%;
+      }
+      :root[data-boot-photo='alpine-amg'] #boot-art img {
+        object-position: 85% 55%;
+      }
+      :root[data-boot-photo='feature-cars'] body {
+        background-position: 85% 55%;
+      }
+      :root[data-boot-photo='feature-cars'] #boot-art {
+        background-position: 85% 55%;
+      }
+      :root[data-boot-photo='feature-cars'] #boot-art img {
+        object-position: 85% 55%;
       }
       /* 받는 중(조금씩 그려지지 않게)·못 받음(깨진 그림 표시 없이): 숨긴다. 로딩 화면이 사진 없이 그려진 뒤에 왔으면 0.2초에 서서히(아래 인라인 스크립트가 붙인다). */
       #boot-art.is-wait img {
@@ -292,6 +331,15 @@
         <img src="/site/sunset-lambo-1920.webp"
           srcset="/site/sunset-lambo-960.webp 960w, /site/sunset-lambo-1280.webp 1280w, /site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-1920.webp 1920w, /site/sunset-lambo-2560.webp 2560w" sizes="(min-width: 768px) 100vw, 134vw"
           width="1920" height="1080" fetchpriority="high" alt="" />
+        <script>
+          (function () {
+            var name = document.documentElement.dataset.bootPhoto;
+            var img = document.querySelector('#boot-art img');
+            if (!name) return;
+            img.srcset = img.srcset.split('sunset-lambo').join(name);
+            img.src = img.getAttribute('src').split('sunset-lambo').join(name);
+          })();
+        </script>
       </div>
       <div id="ui-root"></div>
     </div>

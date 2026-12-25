@@ -30,12 +30,19 @@ describe('로딩 화면 자리 그림 — 사진이 그려지기 전 첫 프레�
     expect(rule('html body:has(#boot-art[hidden])')[0]).toBe('background: #05070b;');
   });
 
-  it('로딩 사진을 줄인 그림과 닮았다 — 사진을 바꾸고 다시 만들지 않으면 깨진다', async () => {
+  it.each([
+    ['sunset-lambo', ':root'],
+    ['alpine-amg', ":root[data-boot-photo='alpine-amg']"],
+    ['feature-cars', ":root[data-boot-photo='feature-cars']"],
+  ])('%s: 로딩 사진을 줄인 그림과 닮았다 — 사진을 바꾸고 다시 만들지 않으면 깨진다', async (name, sel) => {
+    const data = /--boot-lqip: url\(data:image\/webp;base64,([A-Za-z0-9+/=]+)\);/.exec(rule(sel)[0] ?? '')?.[1];
+    expect(data, '자리 그림').toBeDefined();
+    expect(data!.length).toBeLessThan(2400);
     const lq = await sharp(Buffer.from(data!, 'base64')).raw().toBuffer({ resolveWithObject: true });
     expect(lq.info.width / lq.info.height).toBeCloseTo(16 / 9, 1);
     // 흐리게 만든 그림이라 아주 작게(16×9) 줄여 견준다.
     const small = (src: string | Buffer): Promise<Buffer> => sharp(src).resize(16, 9).removeAlpha().raw().toBuffer();
-    const ref = await small(new URL('../../public/site/sunset-lambo-960.webp', import.meta.url).pathname);
+    const ref = await small(new URL(`../../public/site/${name}-960.webp`, import.meta.url).pathname);
     const got = await small(Buffer.from(data!, 'base64'));
     let diff = 0;
     for (let i = 0; i < ref.length; i++) diff += Math.abs(ref[i]! - got[i]!);

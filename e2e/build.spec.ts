@@ -150,15 +150,16 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖에 게임 링크는 없다(내 기록 카드의 「로그인」은 이 페이지의 로그인 창 — 2026-12-20).
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['게임 시작', '게임 시작']);
-  // 첫 화면은 사진 셋이 차례로 바뀐다(노을 속 람보르기니 → 네오 시티 부가티 → 맑은 알프스의 메르세데스 AMG — 셋째 장은 사용자 고름, 2026-12-25). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
+  // 첫 화면은 사진 셋이 차례로 바뀐다(노을 속 람보르기니 → 맑은 알프스의 메르세데스 AMG → 네오 시티 부가티 — 사용자 결정 2026-12-25). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
   const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
-  expect(slides.map(photo)).toEqual(['sunset-lambo', 'feature-cars', 'alpine-amg']);
+  expect(slides.map(photo)).toEqual(['sunset-lambo', 'alpine-amg', 'feature-cars']);
   expect(slides[0]).toMatch(/ src="\/site\/sunset-lambo-/);
   expect(slides[0]).toContain('fetchpriority="high"');
   expect(cover).toMatch(/<button type="button" role="tab" aria-selected="true" id="slide-tab-dusk"/);
   for (const t of slides.slice(1)) expect(t).toMatch(/ data-src="/);
   expect([...cover.matchAll(/data-slide-tab/g)]).toHaveLength(3);
+  expect([...cover.matchAll(/ id="slide-tab-(\w+)"/g)].map((m) => m[1])).toEqual([...cover.matchAll(/ id="slide-(\w+)" role="tabpanel"/g)].map((m) => m[1]));
   expect(cover).toContain('data-slide-pause');
   // 첫 장이 LCP라 미리 받는다(같은 srcset).
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;

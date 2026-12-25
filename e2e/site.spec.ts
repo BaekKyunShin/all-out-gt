@@ -76,6 +76,74 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   expect(errors).toEqual([]);
 });
 
+test('「게임 시작」: 떠 있던 사진이 그대로 펼쳐져 게임 로딩 화면이 된다 — 세 장 모두(사용자 결정 2026-12-25) @smoke', async ({ page }) => {
+  for (const [slide, photo] of [
+    ['alpine', 'alpine-amg'],
+    ['garage', 'feature-cars'],
+    ['dusk', 'sunset-lambo'],
+  ] as const) {
+    await page.goto('/');
+    await page.locator(`#slide-tab-${slide}`).click();
+    const name = new RegExp(`/site/${photo}-\\d+\\.webp$`);
+    // 넘어가는 움직임이 끝나고, 덮개도 같은 사진을 받아 두었다.
+    await expect(page.locator('.slide.is-leaving')).toHaveCount(0);
+    await expect.poll(() => page.locator('.launch__art img').evaluate((i: HTMLImageElement) => (i.complete && i.naturalWidth ? i.currentSrc : ''))).toMatch(name);
+    const cls = await page.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-hero-cta]')!.click();
+      return document.querySelector('[data-launch]')!.className;
+    });
+    expect(cls, slide).toContain('is-morph');
+    await page.waitForURL('**/play/?fullscreen=1', { waitUntil: 'commit' });
+    await expect.poll(() => page.locator('#boot-art img').evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(name);
+  }
+});
+
+test('첫 화면 글은 세 사진 모두에서 또렷하다(글 칸의 가장 밝은 1% 바탕과 5.5:1 이상)', async ({ browser }) => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1366, height: 657 },
+    { width: 1024, height: 768 },
+  ]) {
+    const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.addStyleTag({ content: '.hero__logo, .hero__actions { opacity: 0 !important } .hero__line, .hero__meta { color: transparent !important } .band * { transition: none !important }' });
+    for (const slide of ['dusk', 'alpine', 'garage']) {
+      await page.locator(`#slide-tab-${slide}`).click();
+      await expect.poll(() => page.locator(`#slide-${slide} img`).evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+      for (const [sel, ink] of [
+        ['.hero__line', 1],
+        ['.hero__meta', 0.47],
+      ] as const) {
+        const clip = await page.locator(sel).evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const { x, y, width, height } = range.getBoundingClientRect();
+          return { x, y, width, height };
+        });
+        const png = (await page.screenshot({ clip })).toString('base64');
+        const bright = await page.evaluate(async (data) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${data}`;
+          await img.decode();
+          const c = document.createElement('canvas');
+          c.width = img.width;
+          c.height = img.height;
+          const g = c.getContext('2d')!;
+          g.drawImage(img, 0, 0);
+          const px = g.getImageData(0, 0, c.width, c.height).data;
+          const lin = (v: number): number => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+          const all: number[] = [];
+          for (let i = 0; i < px.length; i += 4) all.push(0.2126 * lin(px[i]!) + 0.7152 * lin(px[i + 1]!) + 0.0722 * lin(px[i + 2]!));
+          return all.sort((a, b) => b - a)[Math.floor(all.length * 0.01)]!;
+        }, png);
+        expect((ink + 0.05) / (bright + 0.05), `${viewport.width} ${slide} ${sel}`).toBeGreaterThan(5.5);
+      }
+    }
+    await context.close();
+  }
+});
+
 test('「게임 시작」 덮개: 히어로 사진·로고가 그 자리에서 펼쳐져 게임 첫 로딩 화면(#boot)과 같은 그림이 된다 — 넘어가는 사이 그림이 튀지 않는다', async ({ page }) => {
   // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개를 본다(미리보기는 http라 speculation rules 미리 받기가 없다 — site/prefetch.ts).
   await page.route((url) => url.pathname.startsWith('/play/'), (route) => route.fulfill({ status: 204 }));
