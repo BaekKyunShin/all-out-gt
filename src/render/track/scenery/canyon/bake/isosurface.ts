@@ -18,8 +18,6 @@ export interface Box {
   z1: number;
 }
 
-/** 이만큼(m) 위아래에서 속(+1)과 밖(−1)이 갈린다. */
-const SOFT = 1;
 /** 둘레 표본(높이 격자 5 × 5칸)의 가우스 폭(칸). */
 const SPREAD = 1.1;
 
@@ -52,15 +50,15 @@ class Columns<T extends Float32Array | Int32Array> {
 }
 
 /**
- * box 안의 겉면을 칸 크기 s(m)로 뽑는다(box의 모서리는 s의 배수). 가장자리는 열려 있고, 맞닿은 상자끼리는 가장자리 꼭짓점이 비트까지 같아 그대로 이어진다.
+ * box 안의 겉면을 칸 크기 s(m)로 뽑는다(box의 모서리는 s의 배수). soft(m) 위아래에서 속(+1)과 밖(−1)이 갈린다 — s의 절반보다 커야 평지의 높이가 맞는다. 가장자리는 열려 있고, 맞닿은 상자끼리는 가장자리 꼭짓점이 비트까지 같아 그대로 이어진다.
  */
-export function isosurface(h: Raster, box: Box, s: number): Shell {
+export function isosurface(h: Raster, box: Box, s: number, soft = 1): Shell {
   // 앞쪽(x0·z0) 한 칸을 더 본다: 이웃 상자의 마지막 칸과 같은 칸이라 이음매의 꼭짓점이 같다.
   const i0 = Math.round(box.x0 / s) - 1;
   const j0 = Math.round(box.z0 / s) - 1;
   const nx = Math.round(box.x1 / s) - i0 + 1;
   const nz = Math.round(box.z1 / s) - j0 + 1;
-  const field = density(h, i0, j0, s, nx, nz);
+  const field = density(h, i0, j0, s, nx, nz, soft);
 
   // 칸마다 꼭짓점: 부호가 갈리는 변들의 교점 평균.
   const cw = nx - 1;
@@ -164,7 +162,7 @@ const CUBE_EDGES: readonly (readonly [number, number, number])[] = [
 ];
 
 /** 격자점마다 바위 속인 정도(+1 속 ~ −1 밖): 둘레 높이들이 그 높이를 얼마나 넘는지의 가중 평균. */
-function density(h: Raster, i0: number, j0: number, s: number, nx: number, nz: number): Columns<Float32Array> {
+function density(h: Raster, i0: number, j0: number, s: number, nx: number, nz: number, soft: number): Columns<Float32Array> {
   const out = new Columns(nx * nz, new Float32Array(0));
   const data: number[] = [];
   const near = new Float32Array(KERNEL.length);
@@ -180,15 +178,15 @@ function density(h: Raster, i0: number, j0: number, s: number, nx: number, nz: n
       if (y > hi) hi = y;
     });
     const n = j * nx + i;
-    const k0 = Math.floor((lo - SOFT) / s) + 1;
-    const k1 = Math.ceil((hi + SOFT) / s) - 1;
+    const k0 = Math.floor((lo - soft) / s) + 1;
+    const k1 = Math.ceil((hi + soft) / s) - 1;
     out.from[n] = k0;
     out.at[n] = data.length;
     out.size[n] = Math.max(0, k1 - k0 + 1);
     for (let k = k0; k <= k1; k++) {
       let f = 0;
       for (let q = 0; q < KERNEL.length; q++) {
-        const d = (near[q]! - k * s) / SOFT;
+        const d = (near[q]! - k * s) / soft;
         f += KERNEL[q]!.w * (d > 1 ? 1 : d < -1 ? -1 : d);
       }
       data.push(f === 0 ? 1e-6 : f);

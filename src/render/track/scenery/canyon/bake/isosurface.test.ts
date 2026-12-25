@@ -74,4 +74,21 @@ describe('isosurface(높이 격자 → 벽까지 고른 메시)', () => {
     const parts = [[-20, 0], [0, 20]].flatMap(([x0, x1]) => [[-20, 0], [0, 20]].flatMap(([z0, z1]) => triangles(isosurface(h, { x0: x0!, z0: z0!, x1: x1!, z1: z1! }, 0.5)))).sort();
     expect(parts).toEqual(whole);
   });
+
+  it('성기게 뽑아도(4m) 평지의 높이가 0.3m 안에서 맞고 벽이 선다', () => {
+    const n = 81;
+    const r = makeRaster(n, n, 4, -160, -160);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) r.data[j * n + i] = i > 50 ? 60 : 3.3 + (i - 40) * 0.1;
+    const m = isosurface(r, { x0: -100, z0: -100, x1: 100, z1: 100 }, 4, 4);
+    let floor = 0;
+    let wall = 0;
+    for (let v = 0; v < m.position.length; v += 3) {
+      const [x, y] = [m.position[v]!, m.position[v + 1]!];
+      if (x < 20) {
+        floor++;
+        expect(Math.abs(y - (3.3 + x * 0.025))).toBeLessThan(0.3);
+      } else if (y > 15 && y < 45) wall++;
+    }
+    expect(Math.min(floor, wall)).toBeGreaterThan(100);
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeRaster, sample } from '../../land/bake/raster';
-import { BEDS, bedded, noise2, wallFoot } from './strata';
+import { BEDS, bedded, noise2, seamAt, wallFoot } from './strata';
 
 describe('bedded(얇은 층의 턱)', () => {
   it('높이의 차례는 바뀌지 않고, 층 하나보다 멀리 옮기지 않는다', () => {
@@ -33,6 +33,28 @@ describe('bedded(얇은 층의 턱)', () => {
     const gaps = edges.slice(1).map((y, k) => y - edges[k]!);
     expect(gaps.length).toBeGreaterThan(20);
     expect(Math.max(...gaps) / Math.min(...gaps)).toBeGreaterThan(2.5);
+  });
+});
+
+describe('seamAt(큰 절벽을 가로지르는 층리면)', () => {
+  it('몇 줄뿐이고, 한 줄은 벽을 따라 길게 이어지되 군데군데 끊긴다', () => {
+    const up = Array.from({ length: 1200 }, (_, k) => seamAt(40, 10, k * 0.1, 0.1));
+    let lines = 0;
+    up.forEach((v, k) => v > 0.5 && !(up[k - 1]! > 0.5) && lines++);
+    expect(lines).toBeGreaterThanOrEqual(1);
+    expect(lines).toBeLessThanOrEqual(6);
+    let on = 0;
+    for (let x = 0; x < 600; x += 2) {
+      let best = 0;
+      for (let y = 27; y < 33; y += 0.1) best = Math.max(best, seamAt(x, 0, y, 0.1));
+      if (best > 0.5) on++;
+    }
+    expect(on / 300).toBeGreaterThan(0.3);
+    expect(on / 300).toBeLessThan(0.95);
+  });
+
+  it('얇은 층의 띠(경계 아래)에는 없다', () => {
+    for (let y = -40; y < 2; y += 0.2) expect(seamAt(15, 80, y, 0.1)).toBe(0);
   });
 });
 

@@ -29,7 +29,25 @@ export function noise2(x: number, z: number, seed: number): number {
   return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
 }
 
-export const BEDS = { thinnest: 0.55, thickest: 3.4, reach: 160 };
+/** 큰 절벽을 가로지르는 층리면(경계에서 잰 높이 m): 실제 사진에서 한 절벽에 서너 줄이 수백 m씩 이어진다. */
+const SEAMS = [12.5, 30, 51, 77, 103] as const;
+
+/** 층리면의 틈인 정도 0~1. wide = 줄의 반 굵기(m). 메시의 홈과 색의 줄이 같은 식을 쓴다. */
+export function seamAt(x: number, z: number, rel: number, wide: number): number {
+  let best = 0;
+  for (let k = 0; k < SEAMS.length; k++) {
+    const d = Math.abs(rel - SEAMS[k]! - 1.8 * noise2(x / 85 + k * 7, z / 85, 81));
+    if (d > 0.3 + wide * 2) continue;
+    const t = Math.min(1, Math.max(0, (noise2(x / 38 + k * 13, z / 38, 82) + 0.42) / 0.4));
+    best = Math.max(best, t * t * (3 - 2 * t) * (1 - Math.min(1, Math.max(0, (d - wide * 0.5) / (0.18 + wide)))));
+  }
+  return best;
+}
+
+export const BEDS = { thinnest: 0.8, thickest: 3.9, reach: 160 };
+
+/** 지층의 완만한 굽이(m): 층은 벽을 따라 물결친다. 메시의 턱과 색의 줄이 같은 식을 쓴다. */
+export const foldOf = (x: number, z: number): number => 0.9 * noise2(x / 41, z / 41, 7) + 0.3 * noise2(x / 12, z / 12, 8);
 
 /** 층의 경계 높이(경계면 기준, 아래에서 위로). */
 const EDGES: Float64Array = (() => {
@@ -59,11 +77,11 @@ export function bedAt(y: number): { k: number; t: number; thick: number } {
   return { k: lo, t: Math.min(1, Math.max(0, (y - EDGES[lo]!) / thick)), thick };
 }
 
-/** 경계면에서 잰 높이 → 턱진 높이. 층마다 디딤에서는 거의 오르지 않다가 끝에서 가파르게 오른다. */
-export function bedded(y: number): number {
+/** 경계면에서 잰 높이 → 턱진 높이. 층마다 디딤(tread = 그 몫)에서는 거의 오르지 않다가 끝에서 가파르게 오른다. */
+export function bedded(y: number, tread = TREAD): number {
   if (y <= EDGES[0]! || y >= EDGES[EDGES.length - 1]!) return y;
   const { k, t, thick } = bedAt(y);
-  return EDGES[k]! + thick * (t < TREAD ? (CREEP * t) / TREAD : CREEP + ((1 - CREEP) * (t - TREAD)) / (1 - TREAD));
+  return EDGES[k]! + thick * (t < tread ? (CREEP * t) / tread : CREEP + ((1 - CREEP) * (t - tread)) / (1 - tread));
 }
 
 /** 큰 절벽의 발치 높이(8m 격자, 매끈하게): 28m 넘게 솟은 벽 바로 아래의 땅을 찾아, 가까이는 그 값을 넓게 평균하고 멀리는 평면으로 잇는다. */
