@@ -22,6 +22,8 @@ export interface Carved {
   cut: Raster;
   /** 가장 가까운 벽 바깥면까지의 거리(m, 벽 안은 0, REACH 밖은 REACH). */
   away: Raster;
+  /** 벽 안쪽으로 들어온 깊이(m, 밖은 0): 도로와 길옆 면이 덮는 땅이다. */
+  under: Raster;
 }
 
 /** 노면 아래로 띄우는 틈(m) — 도로·길옆 면 위로 땅이 올라오지 않게. */
@@ -58,6 +60,7 @@ export function carve(h: Raster, road: readonly RoadPoint[], rule: CarveRule = H
   const hiAway = new Float32Array(n);
   const away = mk(REACH);
   const A = away.data;
+  const under = mk(0);
   for (let q = 0; q < road.length; q++) {
     const p = road[q]!;
     // 달리는 방향의 오르막: 앞뒤 점에서 잰다(왼쪽이 lx·lz면 앞은 −lz·lx).
@@ -85,6 +88,7 @@ export function carve(h: Raster, road: readonly RoadPoint[], rule: CarveRule = H
         const k = j * h.w + i;
         const y = p.y + along * grade + Math.max(-p.half, Math.min(p.half, lat)) * p.slope - GAP;
         if (o < A[k]!) A[k] = o;
+        if (-d > under.data[k]!) under.data[k] = -d;
         if (y - o * FILL > lo[k]!) {
           lo[k] = y - o * FILL;
           loAway[k] = o;
@@ -118,5 +122,5 @@ export function carve(h: Raster, road: readonly RoadPoint[], rule: CarveRule = H
     height.data[k] = v;
     cut.data[k] = y - v;
   }
-  return { height, cut, away };
+  return { height, cut, away, under };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compressColor, compressCutout, compressLight, encodeBC1, encodeBC4, halveGamma, mipCount } from './blockCompress';
+import { compressColor, compressCutout, compressLight, compressSlopes, encodeBC1, encodeBC4, halveGamma, mipCount } from './blockCompress';
 
 const rgb565 = (v: number): [number, number, number] => [((v >> 11) * 255) / 31, (((v >> 5) & 63) * 255) / 63, ((v & 31) * 255) / 31];
 
@@ -87,6 +87,13 @@ describe('블록 압축(그림을 GPU가 바로 읽는 꼴로)', () => {
     expect(l.map((m) => m.length)).toEqual([4096, 1024, 256, 64, 16]);
     expect(decodeBC4(l[0]!, N, N, 16, 0)[5]).toBeCloseTo(200, 0);
     expect(decodeBC4(l[0]!, N, N, 16, 8)[5]).toBeCloseTo(100, 0);
+  });
+
+  it('compressSlopes: 평평한 면(128)은 모든 밉에서 평평하고, 크기는 칸당 1바이트다', () => {
+    const flat = new Uint8Array(32 * 32).fill(128);
+    const mips = compressSlopes(flat, flat, 32);
+    expect(mips.map((m) => m.length)).toEqual([1024, 256, 64, 16]);
+    for (const m of mips) for (let b = 0; b < m.length; b += 8) expect([m[b], m[b + 1]]).toEqual([128, 128]);
   });
 
   it('compressCutout: 오려 낸 그림은 칸당 1바이트(BC3)이고, 밉에서 투명한 자리의 색이 번지지 않는다', () => {

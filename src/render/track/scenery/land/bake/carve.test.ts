@@ -83,4 +83,16 @@ describe('carve(도로에 맞춰 땅을 깎고 돋우기)', () => {
       expect(d).toBeLessThan(5);
     }
   });
+
+  it('벽 안쪽 깊이는 가운데가 가장 깊고, 벽 밖은 0이다', () => {
+    const flat = makeRaster(80, 80, 1, -40, -40);
+    const road = Array.from({ length: 81 }, (_, k) => ({ x: 0, y: 0, z: k - 40, lx: 1, lz: 0, slope: 0, half: 7, left: 10, right: 12 }));
+    const { under } = carve(flat, road);
+    const at = (x: number): number => under.data[40 * 80 + x + 40]!;
+    expect(at(0)).toBeGreaterThan(9);
+    expect(at(8)).toBeCloseTo(2.6, 1);
+    expect(at(14)).toBe(0);
+    expect(at(-14)).toBe(0);
+    expect(at(-11)).toBeGreaterThan(0);
+  });
 });

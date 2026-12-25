@@ -265,6 +265,29 @@ export function compressLight(sun: Uint8Array, sky: Uint8Array, side: number): U
   return out;
 }
 
+/** 정사각 한 채널 둘(면의 기울기, 128 = 0) → 밉 단계마다 BC5. 기울기는 값 그대로 평균한다. */
+export function compressSlopes(x: Uint8Array, y: Uint8Array, side: number): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  let [a, b] = [x, y];
+  const half = (src: Uint8Array, s: number): Uint8Array => {
+    const h = s >> 1;
+    const d = new Uint8Array(h * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < h; i++) {
+      const k = j * 2 * s + i * 2;
+      d[j * h + i] = (src[k]! + src[k + 1]! + src[k + s]! + src[k + s + 1]! + 2) >> 2;
+    }
+    return d;
+  };
+  for (let s = side; s >= 4; s >>= 1) {
+    const d = new Uint8Array(s * s);
+    encodeBC4(a, s, s, d, 16, 0);
+    encodeBC4(b, s, s, d, 16, 8);
+    out.push(d);
+    if (s > 4) [a, b] = [half(a, s), half(b, s)];
+  }
+  return out;
+}
+
 /** 가로세로 두 배로(사이를 잇는다). */
 function double(src: Uint8Array, n: number): Uint8Array {
   const out = new Uint8Array(n * n * 4);

@@ -1,10 +1,11 @@
-import { compressColor, compressCutout, compressLight } from '../../../core/blockCompress';
+import { compressColor, compressCutout, compressLight, compressSlopes } from '../../../core/blockCompress';
+import { reliefOf } from './relief';
 
 /** 산 그림 한 묶음(층 count개를 세로로 이은 webp)을 받아 GPU 꼴로 바꾸는 일. 워커에서 돈다(못 쓰면 같은 함수를 그대로 부른다). */
 export interface AtlasJob {
   id: number;
-  /** color·light: 산과 땅 · cutout: 오려 낸 나무 색(알파) · plain: 화소 그대로(나무 노멀). */
-  kind: 'color' | 'light' | 'cutout' | 'plain';
+  /** color·light: 산과 땅 · rock: 절벽 색과 거기서 어림한 요철(색 층들 다음에 요철 층들) · cutout: 오려 낸 나무 색(알파) · plain: 화소 그대로(나무 노멀). */
+  kind: 'color' | 'light' | 'rock' | 'cutout' | 'plain';
   url: string;
   side: number;
   count: number;
@@ -47,7 +48,23 @@ export async function runAtlasJob(job: AtlasJob, signal?: AbortSignal): Promise<
   if (job.kind === 'cutout') return [job.compress ? compressCutout(data, width, height) : [new Uint8Array(data)]];
   const n = job.side * job.side;
   const out: Uint8Array[][] = [];
+  const bumps: Uint8Array[][] = [];
   for (let l = 0; l < job.count; l++) {
+    if (job.kind === 'rock') {
+      const px = data.subarray(l * n * 4, (l + 1) * n * 4);
+      out.push(job.compress ? compressColor(px, job.side) : [new Uint8Array(px)]);
+      const { x, y } = reliefOf(px, job.side);
+      if (job.compress) bumps.push(compressSlopes(x, y, job.side));
+      else {
+        const rg = new Uint8Array(n * 2);
+        for (let k = 0; k < n; k++) {
+          rg[k * 2] = x[k]!;
+          rg[k * 2 + 1] = y[k]!;
+        }
+        bumps.push([rg]);
+      }
+      continue;
+    }
     if (job.kind === 'color') {
       const px = data.subarray(l * n * 4, (l + 1) * n * 4);
       out.push(job.compress ? compressColor(px, job.side) : [new Uint8Array(px)]);
@@ -66,5 +83,5 @@ export async function runAtlasJob(job: AtlasJob, signal?: AbortSignal): Promise<
       out.push([rg]);
     }
   }
-  return out;
+  return [...out, ...bumps];
 }

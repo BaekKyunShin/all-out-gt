@@ -1,4 +1,5 @@
-import { blur, luminance } from './albedo.ts';
+import { blur } from '../../land/bake/blur.ts';
+import { luminance } from './albedo.ts';
 import type { Raster } from '../../land/bake/raster.ts';
 
 /**

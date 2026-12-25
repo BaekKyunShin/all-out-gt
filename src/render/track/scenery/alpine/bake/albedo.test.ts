@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTint, evalCurve, fitCurve, fitShade, gradeAlp, gradeRock, hazeByHeight, luminance, mergeYears, paintForest, photoShade, shadeMask, sunScore, unlight, type ShadeFit } from './albedo';
+import { cleanTint, evalCurve, fitCurve, fitShade, gradeAlp, gradeRock, hazeByHeight, luminance, mergeYears, paintForest, photoShade, shadeMask, unlight, type ShadeFit } from './albedo';
+import { sunScore } from '../../land/bake/light';
 import { shadowLine, sunlit } from '../../land/bake/light';
 import { makeRaster, sample, type Raster } from '../../land/bake/raster';
 

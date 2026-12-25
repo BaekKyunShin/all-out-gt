@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { halve, makeRaster, sample, slopeAt } from './raster';
+import { halve, makeRaster, peakIn, sample, slopeAt } from './raster';
 
 const plane = (a: number, b: number, c: number) => {
   const r = makeRaster(9, 7, 2, -5, 11);
@@ -38,5 +38,22 @@ describe('raster(격자 자료 읽기)', () => {
     r.data.set([1, 2, 3, 3, 4, 5, 1, 2, 3, 3, 4, 5]);
     expect(sample(r, 0.5, 0.5, 2)).toBeCloseTo(4, 6);
     expect(Array.from(halve(r).data)).toEqual([2, 3, 4]);
+  });
+});
+
+describe('peakIn(칸 하나를 덮는 촘촘한 격자의 가장 높은 값)', () => {
+  const r = makeRaster(8, 6, 0.5, 0.25, 0.25);
+  for (let k = 0; k < 48; k++) r.data[k] = k % 8 === 0 ? 100 : k % 8;
+
+  it('그 칸에 든 값 가운데 가장 큰 것', () => {
+    // x 1~2, z 0~1(가운데 1.5, 0.5): 셋째·넷째 줄칸.
+    expect(peakIn(r, 1.5, 0.5, 1)).toBe(3);
+  });
+
+  it('격자 밖에 걸치면 없다: 다음 줄의 첫 칸이 딸려 와 없는 벽이 서지 않는다', () => {
+    expect(peakIn(r, 4.5, 1.5, 1)).toBeUndefined();
+    expect(peakIn(r, 3.5, 1.5, 1)).toBe(7);
+    expect(peakIn(r, -0.5, 1.5, 1)).toBeUndefined();
+    expect(peakIn(r, 1.5, 3.5, 1)).toBeUndefined();
   });
 });

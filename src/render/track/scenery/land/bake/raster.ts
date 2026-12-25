@@ -34,6 +34,17 @@ export function sample(r: Raster, x: number, z: number, c = 0): number {
   return (data[k]! * (1 - f) + data[k + ch]! * f) * (1 - g) + (data[k + row]! * (1 - f) + data[k + row + ch]! * f) * g;
 }
 
+/** 가운데가 (x, z)이고 한 변이 size(m)인 칸에 든 값 가운데 가장 큰 것. 칸이 격자 밖에 걸치면 없다. */
+export function peakIn(r: Raster, x: number, z: number, size: number): number | undefined {
+  const n = Math.round(size / r.step);
+  const i = Math.round((x - size / 2 - r.x0) / r.step + 0.5);
+  const j = Math.round((z - size / 2 - r.z0) / r.step + 0.5);
+  if (i < 0 || j < 0 || i + n > r.w || j + n > r.h) return undefined;
+  let v = -Infinity;
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) v = Math.max(v, r.data[(j + b) * r.w + i + a]!);
+  return v;
+}
+
 /** 가운데 차분 기울기 [∂h/∂x, ∂h/∂z], e = 떨어진 거리(m). */
 export function slopeAt(r: Raster, x: number, z: number, e: number): [number, number] {
   return [(sample(r, x + e, z) - sample(r, x - e, z)) / (2 * e), (sample(r, x, z + e) - sample(r, x, z - e)) / (2 * e)];

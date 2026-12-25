@@ -2,7 +2,7 @@ import { inflateSync } from 'node:zlib';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { describe, expect, it } from 'vitest';
 import { unpackMesh } from '../meshCodec';
-import { orderMesh } from '../../land/bake/pack';
+import { orderMesh } from './pack';
 import { meshFile } from './meshFile';
 
 /** 16바이트 꼭짓점 여덟 개, 삼각형 두 묶음. */

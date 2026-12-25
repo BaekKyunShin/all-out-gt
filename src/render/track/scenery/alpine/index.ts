@@ -18,7 +18,7 @@ import { LateLoads } from '../land/loading';
 import type { LandScenery } from '../land/scenery';
 import { loadHouses, type Houses } from './houses';
 import { ALPS_META, alpsUrl, type AlpsMesh, type MeshLevel } from './meta';
-import { unpackMesh } from './meshCodec';
+import { unpackMesh } from '../land/meshCodec';
 import { farGeometries, Mountains, placeAt, placed, type FarLight } from './mountains';
 import { Rocks } from './rocks';
 import { alpineSite } from './site';

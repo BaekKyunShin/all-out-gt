@@ -1,4 +1,4 @@
-import { direction, shadowLine, sunlit } from '../../land/bake/light.ts';
+import { blur } from '../../land/bake/blur.ts';
 import { makeRaster, type Raster } from '../../land/bake/raster.ts';
 
 /**
@@ -14,63 +14,6 @@ export const SUN_SHARE: readonly [number, number, number] = [0.87, 0.84, 0.77];
 export function litLight(ndl: number, sky: number, channel: number): number {
   const s = SUN_SHARE[channel]!;
   return s * Math.max(0, ndl) + (1 - s) * sky;
-}
-
-/**
- * 해가 (az, el)에 있었다고 볼 때의 음영·그림자와 사진 밝기(로그)의 상관. photo는 h와 같은 간격이고 h 안에 든다. NaN 칸은 건너뛴다.
- */
-export function sunScore(h: Raster, photo: Raster, az: number, el: number): number {
-  const { line, away } = shadowLine(h, az, el);
-  const d = direction(az, el);
-  const oi = Math.round((photo.x0 - h.x0) / h.step);
-  const oj = Math.round((photo.z0 - h.z0) / h.step);
-  const H = h.data;
-  let n = 0;
-  let a = 0;
-  let b = 0;
-  let aa = 0;
-  let bb = 0;
-  let ab = 0;
-  for (let j = Math.max(0, 1 - oj); j < photo.h && j + oj < h.h - 1; j++) {
-    for (let i = Math.max(0, 1 - oi); i < photo.w && i + oi < h.w - 1; i++) {
-      const p = photo.data[j * photo.w + i]!;
-      if (Number.isNaN(p)) continue;
-      const k = (j + oj) * h.w + i + oi;
-      const dx = (H[k + 1]! - H[k - 1]!) / (2 * h.step);
-      const dz = (H[k + h.w]! - H[k - h.w]!) / (2 * h.step);
-      const ndl = (-dx * d[0] + d[1] - dz * d[2]) / Math.sqrt(dx * dx + 1 + dz * dz);
-      const g = Math.log(0.13 + Math.max(0, ndl) * sunlit(H[k]!, line.data[k]!, away.data[k]!));
-      n++;
-      a += p;
-      b += g;
-      aa += p * p;
-      bb += g * g;
-      ab += p * g;
-    }
-  }
-  return (ab - (a * b) / n) / Math.sqrt(Math.max(1e-12, (aa - (a * a) / n) * (bb - (b * b) / n)));
-}
-
-/** 가로·세로 상자 평균을 세 번(가우스에 가깝다). */
-export function blur(src: Float32Array, w: number, h: number, radius: number): Float32Array {
-  let a = src;
-  const run = (from: Float32Array, stride: number, count: number, lines: number, lineStride: number): Float32Array => {
-    const to = new Float32Array(from.length);
-    const width = 2 * radius + 1;
-    for (let l = 0; l < lines; l++) {
-      const base = l * lineStride;
-      const at = (i: number): number => from[base + Math.min(count - 1, Math.max(0, i)) * stride]!;
-      let sum = 0;
-      for (let i = -radius; i <= radius; i++) sum += at(i);
-      for (let i = 0; i < count; i++) {
-        to[base + i * stride] = sum / width;
-        sum += at(i + radius + 1) - at(i - radius);
-      }
-    }
-    return to;
-  };
-  for (let k = 0; k < 3; k++) a = run(run(a, 1, w, h, w), w, h, w, 1);
-  return a;
 }
 
 /**
