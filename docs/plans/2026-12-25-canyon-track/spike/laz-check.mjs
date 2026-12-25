@@ -1,0 +1,5 @@
+// laz-perf(wasm)로 EPT 조각 하나를 풀어 laspy가 읽은 점 수·범위와 견준다
+import { createRequire } from 'node:module'; import { writeFileSync } from 'node:fs';
+const r = createRequire(import.meta.url); const m = r('./package/lib/node/index.js'); const { LazPerf } = m; const lp = await (LazPerf?.create ? LazPerf.create() : (m.createLazPerf ?? m.default)());
+const buf = Buffer.from(await (await fetch('https://s3-us-west-2.amazonaws.com/usgs-lidar-public/UT_FlamingGorge_5_2020/ept-data/0-0-0-0.laz')).arrayBuffer()); writeFileSync(new URL('./n.laz', import.meta.url), buf);
+const z = new lp.LASZip(), p = lp._malloc(buf.length); lp.HEAPU8.set(buf, p); z.open(p, buf.length); const n = z.getCount(), len = z.getPointLength(), d = lp._malloc(len); const s = [.0, .0, .0].map((_, i) => buf.readDoubleLE(131 + i * 8)), o = [0, 1, 2].map((i) => buf.readDoubleLE(155 + i * 8)); let lo = 1e18, hi = -1e18; const t = performance.now(); for (let i = 0; i < n; i++) { z.getPoint(d); const Z = lp.HEAP32[(d >> 2) + 2] * s[2] + o[2]; lo = Math.min(lo, Z); hi = Math.max(hi, Z); } console.log('laz-perf', n, lo.toFixed(2), hi.toFixed(2), Math.round(performance.now() - t) + 'ms');
