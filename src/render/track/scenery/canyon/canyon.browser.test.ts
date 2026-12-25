@@ -96,13 +96,33 @@ describe('붉은 협곡의 땅과 절벽', () => {
     expect(errors).toEqual([]);
   });
 
-  it('절벽 하나가 색·요철·그늘·결 네 장만 읽는다(구운 그림이라 가볍다)', () => {
+  it('바위와 먼 산도 서고, 하늘이 비칠 틈을 받치는 겹이 가까이와 멀리 모두 있다', () => {
+    expect(names(canyon)).toEqual(expect.arrayContaining(['rocks', 'skyline', 'backing', 'farFloor']));
+    // 가장 높은 봉우리 쪽(방위 73°)을 보면 하늘 끝에 산이 걸린다.
+    const look = cam.clone();
+    look.position.set(200, 400, -50);
+    look.lookAt(200 + Math.sin(1.28) * 100, 404, -50 + Math.cos(1.28) * 100);
+    look.fov = 14;
+    look.updateProjectionMatrix();
+    look.updateMatrixWorld();
+    const peaks = canyon.group.getObjectByName('skyline')!;
+    const seen = shoot(scene, look);
+    peaks.visible = false;
+    const without = shoot(scene, look);
+    peaks.visible = true;
+    let changed = 0;
+    for (let k = 0; k < W * H; k++) if (Math.abs(seen[k * 4 + 2]! - without[k * 4 + 2]!) > 0.02) changed++;
+    expect(changed).toBeGreaterThan(W * 3);
+    expect(errors).toEqual([]);
+  });
+
+  it('절벽 하나가 색·요철·그늘·결 네 장만 읽는다(결은 가까울 때 한 번, 디딤에서 한 번)', () => {
     const wall = canyon.group.getObjectByName('cliff') as Mesh;
     const programs = r.info.programs!.filter((p) => p.cacheKey.includes('canyon-wall'));
     expect(programs.length).toBeGreaterThan(0);
     const source = r.getContext().getShaderSource(programs[0]!.fragmentShader as unknown as WebGLShader)!;
     const own = source.slice(source.indexOf('vec3 wAt ='), source.indexOf('wFace = normalize'));
-    expect(own.match(/texture(Grad|2D)?\(/g)!.length + own.match(/grain\(/g)!.length + own.match(/canyonSun\(/g)!.length).toBeLessThanOrEqual(5);
+    expect(own.match(/texture(Grad|2D)?\(/g)!.length + own.match(/grain\(/g)!.length + own.match(/canyonSun\(/g)!.length).toBeLessThanOrEqual(6);
     expect(wall.castShadow).toBe(false);
   });
 
@@ -224,10 +244,10 @@ describe('붉은 협곡의 땅과 절벽', () => {
     }, (_nth, real) => gate.then(real), 6000);
   }, 60_000);
 
-  it('덤불 자리를 받지 못하면 덤불만 빠진다', () => without(/plants\.bin/, async (bare) => {
+  it('덤불과 바위의 자리를 받지 못하면 그것만 빠진다', () => without(/(plants|rocks)\.bin/, async (bare) => {
     await bare.ready;
-    expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff', 'far']));
-    expect(names(bare)).not.toContain('brush');
+    expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff', 'far', 'skyline']));
+    for (const n of ['brush', 'rocks']) expect(names(bare)).not.toContain(n);
   }), 60_000);
 
   it('한 번 끊긴 것은 다시 물어 받는다', () => without(/height\.bin|probe\.bin/, async (bare) => {

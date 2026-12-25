@@ -6,6 +6,7 @@ import { veiled, type VeilUniforms } from '../land/veil';
 import { BRUSH_KINDS, BRUSH_SHEET, type BrushTile } from './brushParts';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
 import { canyonUrl } from './meta';
+import { ROCK_PALE, ROCK_RED } from './rocks';
 
 /**
  * 종마다 잎의 색에 곱하는 값과 빛이 비쳐 드는 정도(실제 사진의 볕 든 덤불에 맞춘 것).
@@ -19,7 +20,14 @@ const LOOK: Record<string, readonly [number, number, number, number]> = {
   creosote: [1.12, 0.98, 0.72, 0.45],
   rice: [0.98, 0.98, 0.9, 0.3],
   galleta: [0.94, 0.92, 0.82, 0.3],
+  rubble: [0, 0, 0, 0],
+  block: [0, 0, 0, 0],
+  slab: [0, 0, 0, 0],
 };
+/** 풀(바람에 더 흔들린다)과 바위(흔들리지 않는다)의 종 번호. */
+const isKind = (id: string, test: (k: (typeof BRUSH_KINDS)[number]) => boolean): string => BRUSH_KINDS.flatMap((k, i) => (test(k) ? [`${id} == ${i}`] : [])).join(' || ') || 'false';
+const GRASS = isKind('id', (k) => k.key === 'rice' || k.key === 'galleta');
+const STONE = isKind('id', (k) => k.rock === true);
 /** 화면에서 이보다 작아지면(세로 화소, 1080p) 접는다. 멀리서는 땅 그림의 점이 대신한다. */
 const LEAST = [1.6, 2.6] as const;
 const PIXEL = (60 * Math.PI) / 180 / 1080;
@@ -81,7 +89,7 @@ vec3 plantBush() {
   vec3 at = aSpot.xyz + tRight * (position.x * aSpot.w * cell.y * aPlant.z * 1.9922 * show) + vec3(0.0, position.y * aSpot.w * show, 0.0);
   #ifdef FOREST_NEAR
     // 바람: 위로 갈수록 크게, 하나하나 다른 위상(그림자도 같이 흔들린다). 마른 풀이 더 흔들린다.
-    float sway = (sin(uTime * 1.9 + aPlant.w * 37.0) * 0.6 + sin(uTime * 4.3 + aPlant.w * 91.0) * 0.4) * (id > 4 ? 0.035 : 0.008) * position.y * position.y * aSpot.w;
+    float sway = (sin(uTime * 1.9 + aPlant.w * 37.0) * 0.6 + sin(uTime * 4.3 + aPlant.w * 91.0) * 0.4) * (${STONE} ? 0.0 : ${GRASS} ? 0.035 : 0.008) * position.y * position.y * aSpot.w;
     at.xz += vec2(0.8, 0.6) * sway;
   #endif
   return at;
@@ -117,7 +125,12 @@ const SHADE = /* glsl */ `
   float dry = (id == 2 || id == 3) ? smoothstep(0.66, 0.74, vPlant.z) : 0.0;
   vec3 leaf = mix(tC.rgb * tint, grey * vec3(1.12, 0.98, 0.9), dry * 0.75);
   // 잔가지 사이의 깊은 곳은 어둡다: 멀리서도 속이 찬 조약돌로 보이지 않게.
-  diffuseColor.rgb = leaf * mix(0.42, 1.12, smoothstep(0.1, 0.85, open)) * (1.0 - uWetness * 0.35);
+  diffuseColor.rgb = leaf * mix(0.5, 1.15, smoothstep(0.08, 0.8, open)) * (1.0 - uWetness * 0.35);
+  // 작은 바위: 그림에는 밝기만 있다(가운데 값 0.3). 색은 메시로 세운 바위와 같다.
+  if (${STONE}) {
+    diffuseColor.rgb = canyonWet(mix(vec3(${ROCK_PALE.join(', ')}), vec3(${ROCK_RED.join(', ')}), step(0.6, vPlant.z)) * grey / 0.3 * (0.85 + 0.3 * vPlant.y), 1.0);
+    tOpen = mix(0.55, 1.0, smoothstep(0.0, 0.6, vTreeSun.z));
+  }
   // 눈은 위를 보는 겉가지에만.
   float white = uSnow * smoothstep(0.0, 0.5, tNW.y) * smoothstep(0.15, 0.7, open);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.83, 0.88), white * uTreeTune.w);
@@ -128,7 +141,8 @@ const INDIRECT = /* glsl */ `
 reflectedLight.indirectDiffuse *= tOpen;
 reflectedLight.indirectSpecular *= tOpen * tOpen * 0.4;
 reflectedLight.directSpecular *= 0.0;
-${canyonIndirect('vPlant.x', 'tNW.y')}
+// 옆을 보는 잎은 절반이 하늘, 절반이 볕 든 붉은 흙을 본다.
+${canyonIndirect('(vPlant.x * (0.5 + 0.5 * tNW.y))', 'tNW.y')}
 `;
 
 function uniformsOf() {
@@ -140,7 +154,7 @@ function uniformsOf() {
     uCell: { value: BRUSH_KINDS.map((k) => new Vector4(k.y / height, k.wide / k.tall, 0.5 / k.w, 0.5 / k.h)) },
     uLook: { value: BRUSH_KINDS.map((k) => new Vector4(...(LOOK[k.key] ?? [1, 1, 1, 0.3]))) },
     /** 가장 깊은 곳의 하늘 · 그 곡선 · 비치는 잎 · 얹힌 눈의 양. */
-    uTreeTune: { value: new Vector4(0.22, 0.9, 0.22, 0.8) },
+    uTreeTune: { value: new Vector4(0.34, 0.8, 0.22, 0.8) },
   };
 }
 

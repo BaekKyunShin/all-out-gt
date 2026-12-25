@@ -1,6 +1,6 @@
 {
   "width": 2048,
-  "height": 2560,
+  "height": 2688,
   "kinds": [
     {
       "key": "juniper",
@@ -92,6 +92,48 @@
       "bottom": -0.006,
       "height": 0.313,
       "radius": 0.195
+    },
+    {
+      "key": "rubble",
+      "rock": true,
+      "views": 16,
+      "cols": 16,
+      "y": 2512,
+      "w": 128,
+      "h": 48,
+      "wide": 2.685,
+      "tall": 1.007,
+      "bottom": -0.04,
+      "height": 0.823,
+      "radius": 1.303
+    },
+    {
+      "key": "block",
+      "rock": true,
+      "views": 16,
+      "cols": 16,
+      "y": 2560,
+      "w": 128,
+      "h": 64,
+      "wide": 3.161,
+      "tall": 1.581,
+      "bottom": -0.047,
+      "height": 1.458,
+      "radius": 1.534
+    },
+    {
+      "key": "slab",
+      "rock": true,
+      "views": 16,
+      "cols": 16,
+      "y": 2624,
+      "w": 128,
+      "h": 56,
+      "wide": 1.432,
+      "tall": 0.627,
+      "bottom": -0.021,
+      "height": 0.528,
+      "radius": 0.695
     }
   ]
 }

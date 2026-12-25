@@ -1,11 +1,12 @@
 // 구운 것을 게임이 받는 파일로: public/assets/canyon/* · src/data/canyonMeta.json.
-//   near_full.bin(높음·중간) · near_lite.bin(낮음) · far.bin(코스 둘레 밖) · probe.bin(차에 비치는 성긴 풍경) — 절벽과 땅의 겉면(canyon/landFile.ts)
+//   near_full.bin(높음·중간) · near_lite.bin(낮음) · far.bin(코스 둘레 밖) · floor.bin(그 밑을 받치는 겹) · probe.bin(차에 비치는 성긴 풍경) — 절벽과 땅의 겉면(canyon/landFile.ts)
 //   wall_<k>.webp — 절벽 색 2048² 두 층씩 세로로 · ground_color.webp — 땅 색 4096²(0.5m) · far_color.webp — 먼 땅 색 2048² 두 층(4m · 9m 칸)
 //   height.bin · height_far.bin — 그늘을 셈할 높이(1m · 8m 칸)
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { floorSkin } from '../../../src/render/track/scenery/canyon/bake/floor.ts';
 import { isosurface } from '../../../src/render/track/scenery/canyon/bake/isosurface.ts';
 import { normalsOf, pick, shrink } from '../../../src/render/track/scenery/canyon/bake/reduce.ts';
 import { piecesOf, surfaceOf, thin, wedges } from '../../../src/render/track/scenery/canyon/bake/shell.ts';
@@ -93,7 +94,15 @@ async function meshes() {
     console.log(`  ${name} 삼각형 ${(triangles / 1e3).toFixed(0)}k(절벽 ${(cliff / 1e3).toFixed(0)}k) · 꼭짓점 ${(surface.sky.length / 1e3).toFixed(0)}k · 조각 ${pieces.length} · ${(statSync(file).size / 1e6).toFixed(2)}MB`);
     return { ...place, triangles, cliff };
   };
-  return { full: save('near_full', full, PLACE.near, mark), lite: save('near_lite', lite, PLACE.near, mark), far: save('far', far, PLACE.far), probe: save('probe', probe, PLACE.near) };
+  return { full: save('near_full', full, PLACE.near, mark), lite: save('near_lite', lite, PLACE.near, mark), far: save('far', far, PLACE.far), floor: save('floor', floor(land), PLACE.far), probe: save('probe', probe, PLACE.near) };
+}
+
+/** 먼 땅 밑을 받치는 성긴 겹(128m 칸 — 거의 모든 픽셀이 진짜 땅에 가려진다). 코스 둘레는 제 겹(probe)이 있다. */
+function floor(land) {
+  const inside = 48;
+  const full = floorSkin(land, 32, 4, { x0: SHELL.x0 + inside, z0: SHELL.z0 + inside, x1: SHELL.x1 - inside, z1: SHELL.z1 - inside });
+  const m = shrink(pick(full, full.index), 22, 0);
+  return wedges(m, new Float32Array(m.need.length).fill(1), new Int32Array(m.index.length / 3).fill(-1));
 }
 
 /** 차에 비치는 풍경과 차 그늘의 막: 보이지 않는 곳까지 한 벌로 이어진 성긴 겉면. 절벽까지 땅 재질로 그린다(위에서 본 그림의 벽 자리에는 둘레의 바위색이 들어 있다). */
@@ -186,7 +195,7 @@ const size = (re) => readdirSync(DIR).filter((f) => re.test(f)).reduce((a, f) =>
 
 export async function write() {
   mkdirSync(DIR, { recursive: true });
-  for (const f of readdirSync(DIR)) if (/^(wall|ground|near|far|probe|height)/.test(f)) rmSync(join(DIR, f));
+  for (const f of readdirSync(DIR)) if (/^(wall|ground|near|far|floor|probe|height)/.test(f)) rmSync(join(DIR, f));
   const { layers } = loadUnwrap();
   const [land, def, { CANYON_SITE }] = await Promise.all([meshes(), canyonDef(), game('src/render/track/scenery/canyon/site.ts'), wallImages(layers), groundImage(), farImage()]);
   const height = heights();

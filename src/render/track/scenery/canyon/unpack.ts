@@ -3,11 +3,14 @@ import { WorkPool } from '../land/workPool';
 import { brushTiles, type BrushTile } from './brushParts';
 import { Foothold } from './foothold';
 import { landParts, type LandParts, type LandPlace } from './landFile';
+import { unpackRocks } from './rockFile';
+import { rockParts, type RockParts } from './rockParts';
 import { unpackSpots, type SpotBox } from './spotFile';
 
-/** 땅에 심을 것: 자리 파일과 그 네모 · 길 가운데 점들(x·z) · 촘촘함(0~1). */
+/** 땅에 심을 것: 덤불과 바위의 자리 파일(못 받은 것은 비운다)과 그 네모 · 길 가운데 점들(x·z) · 촘촘함(0~1). */
 export interface Planting {
-  file: Uint8Array;
+  plants?: Uint8Array;
+  rocks?: Uint8Array;
   box: SpotBox;
   road: Float32Array;
   density: number;
@@ -20,7 +23,8 @@ export interface UnpackJob {
   heights?: HeightsMeta;
 }
 export interface Unpacked {
-  land?: LandParts & { brush?: BrushTile[] };
+  /** brush = 덤불과 작은 바위, rocks = 메시로 세울 바위. */
+  land?: LandParts & { brush?: BrushTile[]; rocks?: Pick<RockParts, 'boulders' | 'shapes'> };
   heights?: Heights;
 }
 
@@ -31,7 +35,10 @@ export async function runUnpack({ file, land, heights }: UnpackJob): Promise<Unp
     if (land.brush) {
       const { brush } = land;
       const foot = new Foothold(out.land.soil, land.place);
-      out.land.brush = brushTiles(unpackSpots(brush.file, brush.box), (x, z) => foot.at(x, z), brush.road, brush.density);
+      const ground = foot.at.bind(foot);
+      const rocks = brush.rocks && rockParts(unpackRocks(brush.rocks, brush.box), ground, brush.road);
+      out.land.brush = brushTiles([...(brush.plants ? unpackSpots(brush.plants, brush.box) : []), ...(rocks?.pebbles ?? [])], ground, brush.road, brush.density);
+      if (rocks) out.land.rocks = { boulders: rocks.boulders, shapes: rocks.shapes };
     }
   }
   if (heights) out.heights = unpackHeights(file, heights);
@@ -40,7 +47,7 @@ export async function runUnpack({ file, land, heights }: UnpackJob): Promise<Unp
 
 /** 답에 든, 베끼지 않고 넘길 배열. */
 export function buffersOf({ land, heights }: Unpacked): ArrayBufferLike[] {
-  const arrays = [land && Object.values(land.wall), land && Object.values(land.soil), land?.brush?.flatMap((t) => Object.values(t)), heights && Object.values(heights)].flatMap((v) => v ?? []);
+  const arrays = [land && Object.values(land.wall), land && Object.values(land.soil), land?.brush?.flatMap((t) => Object.values(t)), land?.rocks?.shapes.flatMap((s) => Object.values(s)), heights && Object.values(heights)].flatMap((v) => v ?? []);
   return arrays.filter((v) => ArrayBuffer.isView(v)).map((v) => v.buffer);
 }
 

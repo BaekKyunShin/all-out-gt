@@ -19,7 +19,10 @@ import { loadDetail, type DetailUniforms } from './detail';
 import { CanyonLight } from './light';
 import type { LandPlace } from './landFile';
 import { CANYON_META, canyonUrl, LAND_CELL, type LandLevel } from './meta';
+import { sandy, type SandUniforms } from './roadSand';
+import { Rocks } from './rocks';
 import { canyonSite } from './site';
+import { Skyline } from './skyline';
 import { Soil } from './soil';
 import { UnpackPool, type Unpacked } from './unpack';
 
@@ -67,7 +70,10 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   const cliffs = new Cliffs(renderer, light.uniforms, detail);
   const soil = new Soil(renderer, light.uniforms, detail);
   const brush = new Brush(renderer, light.uniforms, veil.uniforms);
-  for (const { material } of [cliffs, soil]) veiled(floodlit(material, floods.uniforms), veil.uniforms);
+  const rocks = new Rocks(light.uniforms, detail);
+  const skyline = new Skyline(veil.uniforms);
+  for (const { material } of [cliffs, soil, rocks]) veiled(floodlit(material, floods.uniforms), veil.uniforms);
+  const sand: SandUniforms = { ...detail, soilColor: soil.uniforms.soilColor, soilBox: soil.uniforms.soilBox, roadSand: { value: 0 } };
   const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), aprons: site.aprons, openEnds: true }, site, seed);
   for (const m of venue.meshes) {
     m.matrixAutoUpdate = false;
@@ -95,7 +101,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     waiting.add(mesh);
   };
 
-  const got: { land: Partial<Record<LandLevel, NonNullable<Unpacked['land']>>>; rock?: true; soil?: true; grain?: true; plants?: true } = { land: {} };
+  const got: { land: Partial<Record<LandLevel, NonNullable<Unpacked['land']>>>; rock?: true; soil?: true; grain?: true; plants?: true; peaks?: true } = { land: {} };
   const done = new Set<string>();
   /** 온 것 가운데 아직 안 세운 것을 세운다. */
   const stand = async (): Promise<void> => {
@@ -114,6 +120,17 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         const list = soilGeometries(land.soil, m);
         geometries.push(...list);
         for (const g of list) show(placed(g, soil.material, m), at === 'far' ? 'far' : 'near');
+      }
+    }
+    if (got.land.floor && got.soil && got.grain && !done.has('floor')) {
+      done.add('floor');
+      const [g] = soilGeometries(got.land.floor.soil, CANYON_META.land.floor);
+      if (g) {
+        geometries.push(g);
+        const under = placed(g, soil.material, CANYON_META.land.floor);
+        show(under, 'farFloor');
+        // 마지막에: 거의 모든 픽셀이 진짜 땅에 가려진다.
+        under.renderOrder = 3;
       }
     }
     if (done.has(`soil_${level}`) && !done.has('verge')) {
@@ -152,17 +169,30 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         waiting.add(shade.mesh);
       }
     }
-    const spots = got.land[level]?.brush;
-    if (spots && got.plants && !done.has('brush')) {
+    const near = got.land[level];
+    if (near?.brush?.length && got.plants && !done.has('brush')) {
       done.add('brush');
-      waiting.add(brush.plant(spots));
+      waiting.add(brush.plant(near.brush));
+    }
+    if (near?.rocks && got.grain && !done.has('rocks')) {
+      done.add('rocks');
+      const mesh = rocks.build(near.rocks);
+      if (mesh) waiting.add(mesh);
+    }
+    if (got.peaks && !done.has('skyline')) {
+      done.add('skyline');
+      waiting.add(skyline.mesh);
     }
     // 받는 사이 시간대가 바뀌었으면 그 빛으로.
     if (conditions) scenery.applyConditions(conditions);
     await scenery.warm?.(waiting);
     if (loads.dead) return;
     group.add(...waiting.children);
-    if (done.has('verge')) group.remove(...spare.meshes);
+    if (done.has('verge')) {
+      group.remove(...spare.meshes);
+      // 갓길의 흙이 선 뒤에야 그 색의 모래가 길에 앉는다.
+      sand.roadSand.value = 1;
+    }
     scenery.onChange?.();
   };
 
@@ -176,10 +206,12 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     get loaded() {
       return loads.loaded;
     },
+    dress: (what, material) => sandy(what, material, sand),
     applyConditions(c) {
       conditions = c;
       veil.set(veilOf(c));
       light.apply(c);
+      skyline.apply(c);
       const n = Math.sqrt((floods.uniforms.floodMap.value.image.data as Uint8Array).length / 2);
       floods.shade(light.groundLit(CANYON_META.ground, n), n * n);
       if (!shade) return;
@@ -193,6 +225,8 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       cliffs.dispose();
       soil.dispose();
       brush.dispose();
+      rocks.dispose();
+      skyline.dispose();
       detail.canyonDetail.value?.dispose();
       light.dispose();
       floods.dispose();
@@ -210,17 +244,19 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     const grab = loads.grab.bind(loads);
     const pool = new UnpackPool(3, signal);
     let whole = false;
-    const land = (what: string, at: LandLevel, file: string, plants?: Promise<Uint8Array | undefined>): Promise<unknown> => grab(what, async () => {
-      const [land, spots] = await Promise.all([bytes(file, signal), plants]);
-      return pool.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { file: spots, box: CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity });
+    const land = (what: string, at: LandLevel, file: string, spots?: Promise<(Uint8Array | undefined)[]>): Promise<unknown> => grab(what, async () => {
+      const [land, [plants, stones] = []] = await Promise.all([bytes(file, signal), spots]);
+      return pool.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { plants, rocks: stones, box: CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity });
     }).then((parts) => (got.land[at] = parts));
     const work = Promise.all([
-      land('가까운 땅과 절벽', level, `near_${level}.bin`, grab('덤불 자리', () => bytes('plants.bin', signal))),
+      land('가까운 땅과 절벽', level, `near_${level}.bin`, Promise.all([grab('덤불 자리', () => bytes('plants.bin', signal)), grab('바위', () => bytes('rocks.bin', signal))])),
       land('먼 땅과 절벽', 'far', 'far.bin'),
+      land('먼 땅 밑', 'floor', 'floor.bin'),
       land('성긴 땅', 'probe', 'probe.bin'),
       grab('절벽 그림', () => cliffs.load(signal).then(() => (got.rock = true))),
       grab('덤불 그림', () => brush.load(signal).then(() => (got.plants = true))),
       grab('땅 그림', () => soil.load(signal).then(() => (got.soil = true))),
+      grab('먼 산', () => skyline.load(signal).then(() => (got.peaks = true))),
       grab('가까운 결', () => loadDetail(signal).then((t) => {
         detail.canyonDetail.value = t;
         got.grain = true;

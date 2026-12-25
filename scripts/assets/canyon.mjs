@@ -11,6 +11,8 @@ import { soil, soilFar } from './canyon/ground.mjs';
 import { mesh } from './canyon/mesh.mjs';
 import { paint, unwrap } from './canyon/paint.mjs';
 import { plants } from './canyon/plants.mjs';
+import { rocks } from './canyon/rocks.mjs';
+import { skyline } from './canyon/skyline.mjs';
 import { surface } from './canyon/surface.mjs';
 import { write } from './canyon/write.mjs';
 
@@ -28,6 +30,8 @@ const STAGES = {
   detail,
   brush,
   plants,
+  rocks,
+  skyline,
   write,
   credits,
 };

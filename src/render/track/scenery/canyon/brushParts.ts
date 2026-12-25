@@ -5,6 +5,8 @@ import type { Spot } from './spotFile';
 /** 구운 식물 한 종(scripts/assets/canyon/brush.mjs). 길이는 원본 모델 기준(m). */
 export interface BrushKind {
   key: string;
+  /** 바위: 흔들리지도 비치지도 않는다. */
+  rock?: boolean;
   /** 둘레 시점 수와, 한 줄에 놓인 칸 수. */
   views: number;
   cols: number;
@@ -45,6 +47,16 @@ const CELL = { near: 256, far: 512 };
 const SINK = 0.04;
 /** 종마다 가로를 좁히는 몫: 원본은 납작하게 퍼진 모양이라, 바람에 다듬어진 이곳의 둥근 덤불에 맞춘다. */
 const SLIM: Record<string, number> = { bursage: 0.72, sage: 0.88 };
+/** 바위 모양(bake/rocks.ts의 ROCKS)마다 쓸 그림. 둥근 바위는 작으면 네모난 덩이와 구별되지 않는다. */
+const ROCK_KIND = (['rubble', 'block', 'block', 'slab'] as const).map((k) => brushJson.kinds.findIndex((b) => b.key === k));
+
+/** 그림판으로 세울 바위: 크기(가장 긴 변)를 그림의 키로 바꾼다. */
+export function pebble(r: Spot): Spot {
+  const kind = ROCK_KIND[r.kind]!;
+  const m = BRUSH_KINDS[kind]!;
+  return { x: r.x, z: r.z, kind, h: (r.h * m.height) / (2 * m.radius) };
+}
+
 /** 이보다 큰 것(m)은 낮은 품질에서도 솎지 않는다. */
 const KEEP = 1.4;
 
@@ -55,22 +67,28 @@ function hash(k: number, salt: number): number {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
-/** road = 길 가운데 점들(x·z를 번갈아, 8m쯤마다). density < 1이면 작은 것을 고르게 솎는다. */
-export function brushTiles(spots: readonly Spot[], ground: (x: number, z: number) => Footing | undefined, road: Float32Array, density: number): BrushTile[] {
+/** 길 가운데에서 reach(m) 안인가(16m 칸으로 어림한다). road = 길 가운데 점들(x·z를 번갈아, 8m쯤마다). */
+export function roadside(road: Float32Array, reach: number): (x: number, z: number) => boolean {
   const G = 16;
-  const reach = Math.ceil(NEAR / G);
-  const beside = new Set<number>();
+  const r = Math.ceil(reach / G);
   const cell = (i: number, j: number): number => (i + 2048) * 4096 + j + 2048;
+  const cells = new Set<number>();
   for (let k = 0; k < road.length; k += 2) {
     const [i, j] = [Math.floor(road[k]! / G), Math.floor(road[k + 1]! / G)];
-    for (let b = -reach; b <= reach; b++) for (let a = -reach; a <= reach; a++) if ((a * a + b * b) * G * G <= NEAR * NEAR) beside.add(cell(i + a, j + b));
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if ((a * a + b * b) * G * G <= reach * reach) cells.add(cell(i + a, j + b));
   }
+  return (x, z) => cells.has(cell(Math.floor(x / G), Math.floor(z / G)));
+}
+
+/** density < 1이면 작은 것을 고르게 솎는다. */
+export function brushTiles(spots: readonly Spot[], ground: (x: number, z: number) => Footing | undefined, road: Float32Array, density: number): BrushTile[] {
+  const beside = roadside(road, NEAR);
   const bins = new Map<string, { near: boolean; list: { p: Spot; at: Footing; k: number }[] }>();
   spots.forEach((p, k) => {
     if (p.h < KEEP && hash(k, 9) >= density) return;
     const at = ground(p.x, p.z);
     if (!at) return;
-    const near = beside.has(cell(Math.floor(p.x / G), Math.floor(p.z / G)));
+    const near = beside(p.x, p.z);
     const size = near ? CELL.near : CELL.far;
     const key = `${near ? 'n' : 'f'}${Math.floor(p.x / size)}_${Math.floor(p.z / size)}`;
     const bin = bins.get(key);
@@ -85,7 +103,8 @@ export function brushTiles(spots: readonly Spot[], ground: (x: number, z: number
     list.forEach(({ p, at, k }, o) => {
       const m = BRUSH_KINDS[p.kind]!;
       const scale = p.h / m.height;
-      const y = at.y + (m.bottom - SINK * m.height) * scale;
+      // 바위는 덤불보다 깊이 박혀 있다.
+      const y = at.y + (m.bottom - (m.rock ? 0.16 : SINK) * m.height) * scale;
       const slim = (SLIM[m.key] ?? 1) * (0.88 + 0.3 * hash(k, 1));
       t.spot.set([p.x, y, p.z, m.tall * scale], o * 4);
       t.plant.set([hash(k, 2) * 256, p.kind, Math.round(slim * 128), hash(k, 3) * 256], o * 4);

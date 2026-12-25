@@ -327,6 +327,45 @@
     "license": "CC Attribution"
   },
   {
+    "key": "model-namaqualand_boulder_02",
+    "title": "namaqualand_boulder_02",
+    "authors": [
+      "Greg Zaal",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_02",
+    "license": "CC0"
+  },
+  {
+    "key": "model-namaqualand_boulder_03",
+    "title": "namaqualand_boulder_03",
+    "authors": [
+      "Jenelle van Heerden",
+      "Dario Barresi"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_03",
+    "license": "CC0"
+  },
+  {
+    "key": "model-namaqualand_boulder_04",
+    "title": "namaqualand_boulder_04",
+    "authors": [
+      "Jenelle van Heerden"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_04",
+    "license": "CC0"
+  },
+  {
+    "key": "model-namaqualand_boulder_05",
+    "title": "namaqualand_boulder_05",
+    "authors": [
+      "Jenelle van Heerden",
+      "Dario Barresi"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_05",
+    "license": "CC0"
+  },
+  {
     "key": "model-spruce_a",
     "title": "Realistic HD Norway spruce (10/43)",
     "authors": [

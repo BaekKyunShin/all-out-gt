@@ -82,10 +82,11 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;
   // 실제 지형: 밤의 투광등 불빛과 산·절벽의 그늘을 노면·연석·난간이 같은 그림에서 읽는다.
   const lit = <M extends MeshStandardMaterial>(m: M): M => (land ? floodlit(m, land.floods.uniforms, true) : m);
-  add(buildRoadGeometry(track), lit(createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine)), false);
+  const dress = (what: 'road' | 'curb', m: MeshStandardMaterial): MeshStandardMaterial => lit(land?.dress?.(what, m) ?? m);
+  add(buildRoadGeometry(track), dress('road', createRoadMaterial(def.startS, city ? lampLayout(track, lamps) : undefined, roadLine)), false);
   // 실제 지형은 갓길도 땅과 같은 재질로 배경이 깐다.
   if (!land) add(buildRunoffGeometry(track), createRunoffMaterial(), false);
-  add(buildCurbGeometry(track), lit(createCurbMaterial()), false);
+  add(buildCurbGeometry(track), dress('curb', createCurbMaterial()), false);
   // 해안 도로(바다 쪽 구간): 낮은 방호벽(광고판 없음) + 그 위 유리 난간, 철망 펜스는 거기서 끝난다.
   const low = city?.plan.seaside;
   if (!land) add(buildWallGeometry(track, 0.95, 0.35, low), createWallMaterial({ startS: def.startS, length: track.length }), true);

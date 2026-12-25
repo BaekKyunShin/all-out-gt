@@ -96,13 +96,23 @@ vec2 wGx = wTread ? wDx.xz : wSide ? wDx.zy : wDx.xy;
 vec2 wGy = wTread ? wDy.xz : wSide ? wDy.zy : wDy.xy;
 // 결의 가로 기울기를 벽을 따라 잰 방향(wAlong)에 맞춘다.
 float wHand = wTread ? 1.0 : wSide ? -sign(wFlat.x) : sign(wFlat.z);
-float wNear = 1.0 - smoothstep(22.0, 75.0, length(vViewPosition));
-if (wNear > 0.004) {
+float wDist = length(vViewPosition);
+float wNear = 1.0 - smoothstep(26.0, 95.0, wDist);
+// 디딤은 흐린 밉으로 색만 가져와 멀리서 녹은 것처럼 매끈하다 → 거기만 굵은 결을 멀리까지 깐다.
+float wBroad = wLay * (1.0 - smoothstep(110.0, 320.0, wDist));
+if (max(wNear, wBroad) > 0.004) {
   // 얇은 층의 벽에는 층진 바위 결, 매끈한 벽에는 고른 바위 결.
   bool layered = vRock.z > 0.5;
-  vec4 g = layered ? grain(wGrain, wGx, wGy, 0.17, ${DETAIL.layered.toFixed(1)}) : grain(wGrain, wGx, wGy, 0.2, ${DETAIL.rock.toFixed(1)});
-  diffuseColor.rgb *= mix(1.0, layered ? pow(max(g.x, 0.05), 1.25) : g.x, 0.9 * wNear);
-  wTilt += vec2(g.z * wHand, g.w) * (wTread ? 0.4 : layered ? 1.1 : 0.8) * wNear;
+  if (wNear > 0.004) {
+    vec4 g = layered ? grain(wGrain, wGx, wGy, 0.17, ${DETAIL.layered.toFixed(1)}) : grain(wGrain, wGx, wGy, 0.2, ${DETAIL.rock.toFixed(1)});
+    diffuseColor.rgb *= mix(1.0, layered ? pow(max(g.x, 0.05), 1.25) : g.x, 0.9 * wNear);
+    wTilt += vec2(g.z * wHand, g.w) * (wTread ? 0.4 : layered ? 1.1 : 0.8) * wNear;
+  }
+  if (wBroad > 0.004) {
+    vec4 g = grain(vec2(wGrain.y, -wGrain.x), vec2(wGx.y, -wGx.x), vec2(wGy.y, -wGy.x), 0.055, layered ? ${DETAIL.layered.toFixed(1)} : ${DETAIL.rock.toFixed(1)});
+    diffuseColor.rgb *= mix(1.0, pow(max(g.x, 0.05), 1.5), wBroad);
+    wTilt += vec2(g.w, g.z * wHand) * 0.9 * wBroad;
+  }
 }
 diffuseColor.rgb = canyonWet(diffuseColor.rgb, 1.0);
 vec3 wAlong = normalize(vec3(wFlat.z, 0.0, -wFlat.x) + 1e-4);

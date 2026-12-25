@@ -1,4 +1,4 @@
-import type { Group, Object3D } from 'three';
+import type { Group, MeshStandardMaterial, Object3D } from 'three';
 import type { Conditions } from '../../../../data/conditions';
 import type { Floodlights } from './floodlights';
 
@@ -17,6 +17,8 @@ export interface LandScenery {
   onChange?: () => void;
   /** 붙이기 전에 셰이더를 짓는다(붙는 프레임이 멈추지 않게). Game이 채운다. */
   warm?: (root: Object3D) => Promise<void>;
+  /** 이곳의 흙먼지를 도로와 연석에 덧씌운다. 없으면 그대로 둔다. */
+  dress?<M extends MeshStandardMaterial>(what: 'road' | 'curb', material: M): M;
   applyConditions(c: Conditions): void;
   dispose(): void;
 }

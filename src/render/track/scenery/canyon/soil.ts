@@ -104,7 +104,7 @@ export function createSoilMaterial(light: CanyonLightUniforms, detail: DetailUni
 
 export class Soil {
   readonly material: MeshStandardMaterial;
-  private readonly uniforms: SoilUniforms;
+  readonly uniforms: SoilUniforms;
   private readonly renderer: WebGLRenderer;
   private readonly textures: Texture[] = [];
   private dead = false;

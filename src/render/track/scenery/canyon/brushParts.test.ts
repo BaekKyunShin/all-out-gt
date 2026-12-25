@@ -22,7 +22,7 @@ describe('덤불 자리 → 그리기 묶음', () => {
       const [x, y, z, size] = [0, 1, 2, 3].map((c) => t.spot[k * 4 + c]!) as [number, number, number, number];
       const kind = BRUSH_KINDS[t.plant[k * 4 + 1]!]!;
       const scale = size / kind.tall;
-      expect(y).toBeCloseTo(ground(x, z)!.y + kind.bottom * scale - 0.04 * scale * kind.height, 1);
+      expect(y).toBeCloseTo(ground(x, z)!.y + kind.bottom * scale - (kind.rock ? 0.16 : 0.04) * scale * kind.height, 1);
       expect(y).toBeLessThan(ground(x, z)!.y);
     }
   });

@@ -64,7 +64,8 @@ export async function ringJob({ x0, z0, x1, z1, s, wide }, { ring, rough, low, l
     const key = `${Math.floor(p[v * 3] / lump)}_${Math.floor(p[v * 3 + 1] / lump)}_${Math.floor(p[v * 3 + 2] / lump)}`;
     (lumps.get(key) ?? lumps.set(key, []).get(key)).push(v);
   }
-  for (const list of lumps.values()) {
+  const found = new Map();
+  for (const [key, list] of lumps) {
     const a = list[0] * 3;
     const order = sight.order([p[a], p[a + 1], p[a + 2]]);
     let best = Infinity;
@@ -72,6 +73,15 @@ export async function ringJob({ x0, z0, x1, z1, s, wide }, { ring, rough, low, l
       const v = list[Math.floor((q + 0.5) * list.length / 14)] * 3;
       // 가림을 보는 격자(4m)가 성겨 벽의 면은 그 칸 속에 묻힌다 → 면에서 떨어진 자리에서 본다.
       best = Math.min(best, sight.need([p[v] + normal[v] * off, p[v + 1] + 1.5, p[v + 2] + normal[v + 2] * off], [normal[v], normal[v + 1], normal[v + 2]], order));
+    }
+    found.set(key, best);
+  }
+  // 표본 몇 개로 놓친 덩어리(지평선에 얇게 걸친 먼 땅): 보이는 덩어리와 맞닿아 있으면 남긴다 — 빼면 그 자리로 하늘이 비친다.
+  for (const [key, list] of lumps) {
+    let best = found.get(key);
+    if (best === Infinity && wide) {
+      const [i, j, k] = key.split('_').map(Number);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) best = Math.min(best, found.get(`${i + a}_${j + b}_${k + c}`) ?? Infinity);
     }
     for (const v of list) need[v] = best;
   }
@@ -96,7 +106,7 @@ export async function ring() {
     const z = rr.z0 + j * rr.step;
     if (x > RING.x0 + 4 && x < RING.x1 - 4 && z > RING.z0 + 4 && z < RING.z1 - 4) rr.data[j * rr.w + i] -= 14;
   }
-  const look = (await eyes()).filter((_, k) => k % 5 === 0);
+  const look = (await eyes()).filter((_, k) => k % 3 === 0);
   const jobs = [];
   const LAP = 8;
   for (let z0 = RING.z0; z0 < RING.z1; z0 += RING.tile) for (let x0 = RING.x0; x0 < RING.x1; x0 += RING.tile) {

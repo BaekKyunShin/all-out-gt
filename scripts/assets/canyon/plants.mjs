@@ -17,7 +17,7 @@ import { NEAR, PIXEL, SPOTS, WORK } from './plan.mjs';
 import { loadRaster } from './surface.mjs';
 
 /** 식생이 덮은 정도(3m 칸): 회색 덤불이 깔린 곳은 붉은 기가 옅고 결이 거칠다. */
-async function coverOf() {
+export async function coverOf() {
   const p = await naip('near');
   const F = 10;
   const w = Math.floor(p.w / F);
