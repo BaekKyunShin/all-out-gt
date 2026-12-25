@@ -12,7 +12,7 @@
 > - 공용 코드는 `scenery/land/`. 옮기기 전후 화면은 같다(`shots.mjs` 평균 차이: 알프스 낮·노을·밤·비 0.000, 해안 0.038, 도심 0.000 / 255).
 > - 남은 실패 둘(8단계에서 고친다): `site/auth.test.ts` · `site/tracklen.test.ts` — 랜딩에 서킷이 셋이다.
 >
-> **3 · 4단계 끝, 관문 ① 통과**(2026-12-25, 사용자 「좋아」 — 보여 준 페이지 <https://claude.ai/artifact/Nc5zXzJ4tNEVpBjUaS7zNM>). 다음은 5단계다. 처음부터 굽기: `node scripts/assets/canyon.mjs fetch surface grade mesh land ring soil soilFar unwrap paint detail write credits`(받은 뒤로는 약 5분). 무엇을 바꾸면 어디부터 돌리나: 메시 → `mesh ring unwrap paint write` · 색 → `paint write` · 흙 → `soil soilFar paint write` · 셰이더 → 굽지 않는다.
+> **3 · 4단계 끝, 관문 ① 통과**(2026-12-25, 사용자 「좋아」 — 보여 준 페이지 <https://claude.ai/artifact/Nc5zXzJ4tNEVpBjUaS7zNM>). 처음부터 굽기: `node scripts/assets/canyon.mjs fetch surface grade mesh land ring soil soilFar unwrap paint detail brush plants plantsFar rocks skyline write credits`(받은 뒤로는 약 6분, `brush`는 Sketchfab 토큰이 있어야 한다). 무엇을 바꾸면 어디부터 돌리나: 메시 → `mesh ring unwrap paint write` · 먼 땅 → `land ring soilFar unwrap paint plantsFar write` · 색 → `paint write` · 흙 → `soil soilFar paint write` · 덤불의 그림 → `brush` · 자리 → `plants plantsFar rocks` · 해 자리 → `skyline` · 셰이더 → 굽지 않는다.
 >
 > 설계와 달라진 것
 > - **그늘을 시간대마다 굽지 않는다.** 땅과 바위의 높이(1m · 먼 곳 8m)만 받아, 해가 놓인 자리에서 「이 높이 아래는 그늘」 그림을 게임이 셈한다(`shade.ts`). 그래서 어느 시간대든 받는 자료가 같다.
@@ -23,35 +23,52 @@
 > - **비탈에도 바위 턱을 낸다**(`ledges.ts` `terrace` · `bareAt`): 단단한 층은 낮은 턱으로 서고 사이에는 흙이 깔린다. 높이 격자를 고치므로 그늘·메시·색이 모두 같은 턱을 본다.
 > - 그늘의 밝기는 실제 사진에 맞췄다(볕의 2할, 하늘빛이 섞인 갈색 — `light.ts` `ROCK`). 시험 그림의 빨간 그늘보다 어둡다.
 > - 항공사진은 그늘이 볕의 1할도 안 되게 어둡다. 밝혀서 쓰면 잡음이 푸른 얼룩으로, 작은 볕 자국이 주황 점으로 튄다 → `quiet` · `tame`이 누른다.
-> - 절벽 뒤 3m에 어두운 겉면을 한 벌 더 둔다: 안 보이는 면을 버린 자리의 좁은 틈으로 하늘이 비치지 않게.
 > - 공기를 맑게(`hazeM` 34km), 달빛과 노출은 이 서킷만 조금 다르다(`src/data/tracks/canyon.ts`).
 >
-> 잰 값(2026-12-25, 이 맥, 1080p, 상대 7대, 프레임마다 GPU를 기다린 일의 평균 ms, 같은 빌드에서 번갈아):
+> **5단계 끝, 관문 ②를 사용자에게 보여 주고 답을 기다린다**(2026-12-25, 보여 준 페이지 <https://claude.ai/artifact/8FaBfHUz1Uq5rQ2DZvhbQK>). 승인 전에는 6단계로 넘어가지 않는다.
 >
-> | | 도심 | 해안 | 협곡 | 도심의 |
-> |---|---|---|---|---|
-> | 높음 · 맑은 낮 | 12.72 · 12.44 | 12.52 | 9.39 · 9.48 | 75% |
-> | 높음 · 비 오는 밤 | 13.03 | — | 10.30 | 79% |
-> | 중간 · 맑은 낮 | 10.30 | 10.37 | 9.51(가운데 값 8.70) | 92%(86%) |
-> | 낮음 · 맑은 낮 | 6.60 | 6.76 | 5.46 | 83% |
+> 5단계에서 만든 것
+> - 받는 자료를 손실 없이 줄였다(`land/rangeCoder.ts` · `surfaceCodec.ts` · `heightCodec.ts` — 엔진마다 같은 바이트, `landFile.engines.test.ts`). 워커 일 나누기는 `land/workPool.ts`.
+> - 덤불과 풀(`brush.ts` · `brushParts.ts` · `bake/plants.ts`): 나무와 큰 덤불은 항공사진에서 찾은 자리, 사진에 안 찍히는 작은 것은 식생이 덮은 만큼. 코스 둘레 98,736 + 둘레 밖 3km까지 5,857(`plants_far.bin`). 그림판 재질은 알프스와 같이 쓴다(`land/impostor.ts`).
+> - 바위 38,240개(`rocks.ts` · `rockParts.ts` · `bake/rocks.ts`): 길가의 큰 것만 메시(`land/rockBatch.ts` — 보는 쪽만 고른다), 나머지는 덤불과 같은 그림판. 자리는 실제가 아니라 규칙이다(절벽 밑 · 턱 아래).
+> - 길가의 모래(`roadSand.ts` — 도로 · 연석 재질에 덧씌운다, `LandScenery.dress`), 붉은 먼지(`TrackDef.dust` · `carFx.ts` — 그 자리의 볕과 그늘을 받는다, `LandScenery.sunAt`), 라살 산맥(`skyline.ts` · `bake/skyline.ts`).
+> - 멀리 있는 턱이 녹은 것처럼 보이던 것은 디딤에 굵은 결을 더해 줄였다(`cliffs.ts` `wBroad`, 26~320m).
 >
-> 내려받기는 높음·중간 11.3MB, 낮음 10.2MB(상한 12MB — **5단계에 쓸 수 있는 몫은 0.7MB뿐**이라 다른 자료를 화질 그대로 줄이는 일부터).
+> 5단계에서 알게 된 것(다시 겪지 않게)
+> - **받치는 겹은 진짜 땅과 벽 속에 있어야 한다**(`under.bin` · `bake/tuck.ts`): 앞으로 나오면 벽에 얼룩이 지고 난간이 묻힌다. 반대로 **차에 비치는 풍경**(`probe.bin`)은 땅속에 들면 그늘로 셈해져 차 아래쪽이 검게 비친다. 둘을 한 자료로 쓰지 않는다. `canyonMeta.test.ts`가 둘 다 지킨다. 먼 땅 밑은 `floor.bin`(`bake/floor.ts`).
+> - **차에 산그늘을 드리우는 막**(`land/hillShade.ts`)은 땅을 해 쪽으로 민 것이라, 민 거리보다 벽이 가까우면 볕 드는 벽을 가린다. 협곡은 길 둘레의 띠만 14m 민다(`shadeRibbon.ts`).
+> - 고리의 레이저 점에는 공중의 잡티가 뭉쳐 있다: 땅의 점까지 뚫린 덩어리를 지운다(`restore.ts` `dropClouds`). 안 그러면 들판에 기둥이 선다.
+> - 먼 산의 띠는 하늘 돔 **뒤에** 그린다(`renderOrder` 1001): 먼저 그리면 깊이가 거의 같아 흰 틈이 난다.
+> - 화면을 견줄 때는 승인본(`.shots/final`)과 원래 크기로 맞댄다. 위의 얼룩 · 가짜 그늘 · 검은 반사는 줄인 그림에서 지나쳤다가 마지막에 찾았다.
 >
-> 아직 모자란 것: 덤불·바위·자갈이 없어 땅이 비어 보인다(5단계), 1km 밖 바위탑을 망원으로 당기면 흐리다, 한 바퀴 전체와 저사양·윈도우 PC는 재지 않았다.
+> 잰 값(2026-12-25, 이 맥, 1080p, 상대 7대, 프레임마다 GPU를 기다린 일의 **가운데 값** ms, 같은 빌드에서 번갈아):
 >
-> **7단계에서 고칠 멈춤**: 주소로 바로 달리면 상대 차가 처음 화면에 드는 순간 0.1~0.35초 멈춘다(중간 품질에서 세 번). 차 재질의 셰이더를 그 자리에서 짓는다(`linkProgram` 바로 뒤 `getProgramInfoLog`가 하나에 150~235ms) — 미리 지은 것과 셰이더 열쇠가 달라진 것이다. 해안도 0.1초쯤 멈추지만 거기서는 미리 지어 둔 것을 기다릴 뿐이다. 미리 짓는 때와 조명이 붙는 때의 앞뒤부터 본다.
+> | | 도심 | 해안 | 알프스 | 협곡 | 도심의(관문 ① 때) |
+> |---|---|---|---|---|---|
+> | 높음 · 맑은 낮 | 12.2 · 12.2 · 12.3 | 12.4 | 10.5 | 10.9 · 10.8 · 11.2 | 89%(75%) |
+> | 높음 · 비 오는 밤 | 12.8 | — | — | 11.5 | 90%(79%) |
+> | 중간 · 맑은 낮 | 10.3 · 10.8 | 10.5 | 9.4 | 9.4 · 9.6 | 90%(86%) |
+> | 낮음 · 맑은 낮 | 7.4 · 6.7 · 6.6 | 6.7 | 5.9 | 6.3 · 6.2 · 6.6 | 94%(83%) |
+>
+> 낮음은 짝마다 85~100%로 흔들려 도심과 거의 같다고 본다. 낮음에서는 메시 바위와 그림자를 드리우는 덤불의 폭을 줄였다(`LEAN`). 평균은 아래의 멈춤과 재는 방식을 바꾸는 첫 프레임(어느 서킷이나 약 100ms)이 섞여 쓰지 않는다. 내려받기는 높음·중간 11.33MB, 낮음 10.54MB(상한 12MB).
+>
+> 아직 모자란 것: 1km 밖 바위탑을 망원으로 당기면 흐리다 · 비·눈·안개는 협곡 한 곳에서만 봤다(6단계) · 한 바퀴 전체와 저사양·윈도우 PC는 재지 않았다.
+>
+> **7단계에서 고칠 멈춤**: 주소로 바로 달리면 상대 차가 처음 화면에 드는 순간 0.1~0.35초 멈춘다(중간 품질에서 가장 길다). 차 재질의 셰이더를 그 자리에서 짓는다(`linkProgram` 바로 뒤 `getProgramInfoLog`가 하나에 150~235ms) — 미리 지은 것과 셰이더 열쇠가 달라진 것이다. 해안도 0.1초쯤 멈추지만 거기서는 미리 지어 둔 것을 기다릴 뿐이다. 미리 짓는 때와 조명이 붙는 때의 앞뒤부터 본다.
 >
 > **이어 가는 법**
-> 1. `git fetch origin` 뒤 새것을 합친다(`5bb6d39d`까지는 합쳤다).
-> 2. **받는 자료부터 줄인다**(화질 그대로): 지금 11.3MB, 상한 12MB. 덤불 · 바위 · 먼 산맥이 들어갈 자리가 필요하다. 큰 것은 절벽 색 3.9MB · 메시와 높이 5.9MB(그중 낮음 품질 몫 1.4MB) · 땅 색 1.5MB다.
-> 3. 5단계의 표를 차례로. 덤불의 실제 자리(항공사진에서 찾은 6만 5천 곳)는 `.assets-cache/canyon/work/plants.f32`(x · z · 반지름 · 푸른 정도)에 있고, 땅 그림에는 그 자리의 어두운 점이 코스 330m 안에서 옅게(42%) 남아 있다 — 덤불을 그 위에 세운다.
+> 1. 관문 ②의 답을 받는다. 고칠 것이 있으면 먼저 고치고 그 자리를 승인본과 다시 견준다.
+> 2. `git fetch origin` 뒤 새것을 합친다(`5bb6d39d`까지는 합쳤다).
+> 3. 승인받으면 6단계(시간대·날씨 열두 조합 × 여덟 곳, 관문 ③) → 7 → 8 → 9. 푸시 · PR · 병합은 그때마다 묻는다.
+> 4. 지금 실패하는 단위 시험은 둘뿐이다(`site/auth.test.ts` · `site/tracklen.test.ts` — 8단계).
 >
 > **쓰던 도구**
 > - 굽기: 위의 `canyon.mjs`. 지금 파일은 한 번에 구운 것이라 서로 맞다.
-> - 찍기: `npx vite --config vite.agent.config.ts --port 5188 --strictPort`를 띄우고 `node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-canyon-track/gate-shots.json .shots/<폴더> --big [--only day-tower,court]`. 카메라 값은 승인한 시험 그림(`game-render/`)과 같고, `view` · `court` · `organ`은 실제 사진(`.assets-cache/canyon/ref/r10.jpg` · `pd/f27.jpg` · `pd2/full/b3.jpg`)과 견주는 자리다.
+> - 찍기: `npx vite --config vite.agent.config.ts --port 5188 --strictPort`를 띄우고 `node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-canyon-track/gate-shots.json .shots/<폴더> --big [--only day-tower,court] [--quality low]`. 카메라 값은 승인한 시험 그림(`game-render/`)과 같고, `view` · `court` · `organ`은 실제 사진(`.assets-cache/canyon/ref/r10.jpg` · `pd/f27.jpg` · `pd2/full/b3.jpg`)과 견주는 자리다.
 > - 속도: `npx vite build --mode perf --outDir dist-perf && npx vite preview --outDir dist-perf --port 4174 --strictPort` 뒤 `caffeinate -i node scripts/perf/profile.mjs --switches noop --serial-ab 1000 --record 6000 --warm 6000 --quality high --scenes cityDay,canyonDay,coastDay,canyonDay,cityDay`. 다른 무거운 일과 같이 돌리지 않는다.
 > - 멈춤 찾기: `docs/plans/2026-12-25-canyon-track/hitch.mjs`.
-> - 관문 페이지: 이 워크트리의 `.shots/gate1/`(커밋 안 함 — `build.py`가 그림을, `page.py`가 글을 만들고 `view.mjs`가 두 크기로 확인한다). 관문 ②의 「전」 그림은 `.shots/gate1/img/now-*.jpg`다.
+> - 관문 페이지: 이 워크트리의 `.shots/gate1/`(커밋 안 함 — `build.py`가 그림을, `page.py`가 글을 만들고 `view.mjs`가 두 크기로 확인한다). 관문 ②는 `.shots/gate2/`(같은 짜임, 원래 크기는 `raw4/`)이고, 관문 ③의 「전」 그림은 그 `raw4/`다. 승인본 ①의 원래 크기는 `.shots/final/`.
+> - 구멍 찾기: `node docs/plans/2026-12-25-canyon-track/holes.mjs .shots/<폴더> --every 30 --part 0/3`(셋을 같이 돌린다. 속도선이 하늘을 가른 것도 세므로 나온 그림은 눈으로 본다).
 
 **Goal:** 유타 아치스 국립공원의 실제 지형 위를 달리는 네 번째 서킷 「레드 캐니언 서킷」(`canyon`)을, 지금 서킷보다 느리지 않게 그리고 차와 한 화면으로 보이게 만든다.
 
