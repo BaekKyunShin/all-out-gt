@@ -64,6 +64,8 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   // 반사맵 굽기가 재질을 도시 평균으로 바꾸지 않고 이 땅을 그대로 쓴다. 굽는 눈은 출발선 위.
   bakeProps.userData['keep'] = true;
   bakeProps.userData['eye'] = [track.px[0]!, track.py[0]! + 2, track.pz[0]!];
+  // 출발선은 밤에 투광등이 환하다: 그 바닥을 넣으면 바위와 길이 어디서나 주황빛으로 뜬다.
+  bakeProps.userData['lampsOff'] = true;
   const veil = createVeil();
   const light = new CanyonLight();
   const detail: DetailUniforms = { canyonDetail: { value: null } };
@@ -218,6 +220,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     },
     dress: (what, material) => sandy(what, material, sand),
     sunAt: (x, z) => light.sunAt(x, z),
+    lampAt: (x, z) => floods.at(x, z),
     applyConditions(c) {
       conditions = c;
       veil.set(veilOf(c));

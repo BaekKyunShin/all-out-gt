@@ -19,8 +19,9 @@ export interface LandScenery {
   warm?: (root: Object3D) => Promise<void>;
   /** 이곳의 흙먼지를 도로와 연석에 덧씌운다. 없으면 그대로 둔다. */
   dress?<M extends MeshStandardMaterial>(what: 'road' | 'curb', material: M): M;
-  /** 그 자리의 땅에 해가 닿는 정도(0~1): 흙먼지가 그늘에서 어둡게. */
+  /** 그 자리의 땅에 해가 닿는 정도(0~1)와 투광등의 불빛(등을 다 켰을 때): 연기 · 먼지 · 물보라가 그 빛을 받는다. */
   sunAt?(x: number, z: number): number;
+  lampAt?(x: number, z: number): number;
   applyConditions(c: Conditions): void;
   dispose(): void;
 }

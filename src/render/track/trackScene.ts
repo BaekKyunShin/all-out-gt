@@ -29,8 +29,9 @@ export interface TrackScene {
   warm?: (root: Object3D) => Promise<void>;
   /** 배경이 늦게 바뀌었다(붙었거나 빛을 갈아 끼웠다) → 반사맵을 다시 굽는다. Game이 채운다. */
   onChange?: () => void;
-  /** 그 자리의 땅에 해가 닿는 정도(0~1). 셈하지 않는 배경이면 없다. */
+  /** 그 자리의 땅에 해가 닿는 정도(0~1)와 투광등의 불빛. 셈하지 않는 배경이면 없다. */
   sunAt?: (x: number, z: number) => number;
+  lampAt?: (x: number, z: number) => number;
   applyConditions(c: Conditions): void;
   dispose(): void;
 }
@@ -123,6 +124,7 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
     lamps,
     lampHeads: land?.floods.spots ?? lamps,
     sunAt: land?.sunAt,
+    lampAt: land?.lampAt,
     get ready() {
       return land?.ready ?? Promise.resolve();
     },

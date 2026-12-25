@@ -49,7 +49,7 @@ export interface FloodPlan {
 }
 
 /** 굽은 곳: 반지름이 이보다 작고 이보다 길게 이어지면 헤어핀이다. */
-const HAIRPIN = { radius: 62, length: 60, bridge: 25 } as const;
+const HAIRPIN = { radius: 62, length: 30, bridge: 25 } as const;
 
 /** 헤어핀 구간 [시작, 끝] 샘플 번호와 굽는 쪽(왼쪽 +). */
 function hairpins(track: Track): { from: number; to: number; turn: 1 | -1 }[] {
@@ -261,6 +261,8 @@ export interface Floodlights {
   group: Group;
   uniforms: FloodUniforms;
   spots: readonly LampHead[];
+  /** 이 자리의 바닥이 받는 불빛(등을 다 켰을 때, 빛 그림에서 가장 가까운 칸). 그림 밖은 0. */
+  at(x: number, z: number): number;
   /** 이 시간대의 산 그늘(칸마다 0~255, 빛 그림과 같은 상자·같은 칸 수)을 옮겨 담는다. */
   shade(lit: (cell: number) => number, cells: number): void;
   dispose(): void;
@@ -292,6 +294,13 @@ export function buildFloodlights(track: Track, site: LandSite, box: { x0: number
     group,
     uniforms,
     spots: plan.spots,
+    at(x, z) {
+      const { data, width } = uniforms.floodMap.value.image;
+      const i = Math.floor(((x - box.x0) / box.size) * width);
+      const j = Math.floor(((z - box.z0) / box.size) * width);
+      if (i < 0 || j < 0 || i >= width || j >= width) return 0;
+      return ((data as Uint8Array)[(j * width + i) * 2]! / 255) ** 2 * FLOOD.max;
+    },
     shade(lit, cells) {
       const t = uniforms.floodMap.value;
       const data = t.image.data as Uint8Array;

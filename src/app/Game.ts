@@ -660,7 +660,7 @@ export class Game {
     this.rival.setTrack(def.id, this.track);
     this.line = rivalLine(this.track, def);
     this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer);
-    this.fx.setDust(def.dust, this.trackScene.sunAt);
+    this.fx.setDust(def.dust, this.trackScene);
     const built = this.trackScene;
     // 늦게 온 땅·산·절벽: 아직 이 장면이면 반사맵과 프로브를 새 풍경으로 다시 굽는다.
     built.onChange = () => {

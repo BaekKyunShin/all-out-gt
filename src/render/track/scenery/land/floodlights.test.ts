@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
+import { CANYON_CIRCUIT } from '../../../../data/tracks/canyon';
 import { Track } from '../../../../sim/track/track';
-import { bakeFloods, FLOOD, floodAt, planFloods } from './floodlights';
+import { bakeFloods, buildFloodlights, FLOOD, floodAt, planFloods } from './floodlights';
 import { ALPINE_SITE, alpineSite } from '../alpine/site';
+import { CANYON_META } from '../canyon/meta';
+import { canyonSite } from '../canyon/site';
 
 const track = new Track(ALPINE_CIRCUIT.layout);
 const startS = ALPINE_CIRCUIT.startS;
 const plan = planFloods(track, alpineSite(track, startS));
 
 /** 진행거리 s에서 옆으로 d(왼쪽 +) 떨어진 노면 자리. */
-function road(s: number, d: number): [number, number, number] {
-  const i = ((Math.round(s / track.spacing) % track.count) + track.count) % track.count;
-  const l = Math.hypot(track.lx[i]!, track.lz[i]!);
-  return [track.px[i]! + (track.lx[i]! / l) * d, track.py[i]!, track.pz[i]! + (track.lz[i]! / l) * d];
+function road(s: number, d: number, t = track): [number, number, number] {
+  const i = ((Math.round(s / t.spacing) % t.count) + t.count) % t.count;
+  const l = Math.hypot(t.lx[i]!, t.lz[i]!);
+  return [t.px[i]! + (t.lx[i]! / l) * d, t.py[i]!, t.pz[i]! + (t.lz[i]! / l) * d];
 }
 const lux = (s: number, d: number): number => floodAt(plan.heads, ...road(s, d));
 /** 도로 폭 전체(±7m)의 밝기. */
@@ -34,6 +37,10 @@ describe('투광등 배치(planFloods)', () => {
       expect(d).toBeGreaterThan(wall + 0.5);
       expect(d).toBeLessThan(wall + 3);
     }
+  });
+
+  it('공개된 자리를 지킨다: 굽이를 고르는 규칙을 바꿔도 등주가 옮겨 가지 않는다', () => {
+    expect(plan.masts.map((m) => Math.round(m.index * track.spacing))).toEqual([1061, 1093, 1125, 1158, 1190, 1222, 1632, 1666, 1700, 1734, 1772, 1805, 1839, 1872, 2349, 2380, 2412, 2443, 2474, 2505, 2537, 2568]);
   });
 
   it('출발 직선: 관중석과 피트 사이 도로 전 폭이 고르게 밝다(어두운 곳도 가장 밝은 곳의 1/5 이상)', () => {
@@ -59,6 +66,37 @@ describe('투광등 배치(planFloods)', () => {
       const [a, b] = [plan.spots[i]!, plan.spots[j]!];
       expect(Math.hypot(a.headX - b.headX, a.headZ - b.headZ)).toBeGreaterThan(28);
     }
+  });
+});
+
+describe('레드 캐니언의 투광등', () => {
+  const canyon = new Track(CANYON_CIRCUIT.layout);
+  const lights = planFloods(canyon, canyonSite(canyon, CANYON_CIRCUIT.startS));
+  const at = (s: number): number[] => [-7, -3.5, 0, 3.5, 7].map((d) => floodAt(lights.heads, ...road(s, d, canyon)));
+
+  it('짧은 두 굽이로 나뉜 바위탑 헤어핀도 도로 전 폭이 끊기지 않고 밝다', () => {
+    for (let s = 2010; s <= 2135; s += 5) expect(Math.min(...at(s)), `${s}m`).toBeGreaterThan(0.2);
+  });
+
+  it('등주는 헤어핀의 바깥쪽(왼쪽)에 선다', () => {
+    const tower = lights.masts.filter((m) => m.index * canyon.spacing > 1990 && m.index * canyon.spacing < 2160);
+    expect(tower.length).toBeGreaterThanOrEqual(4);
+    for (const m of tower) expect(m.side).toBe(1);
+  });
+
+  it('그 자리의 불빛을 되묻는다(물보라와 연기가 받는 빛): 그림의 값이고, 그림 밖은 0이다', () => {
+    const floods = buildFloodlights(canyon, canyonSite(canyon, CANYON_CIRCUIT.startS), CANYON_META.ground);
+    const [x, y, z] = road(2060, 0, canyon);
+    expect(floods.at(x, z) / floodAt(lights.heads, x, y, z)).toBeGreaterThan(0.85);
+    expect(floods.at(x, z) / floodAt(lights.heads, x, y, z)).toBeLessThan(1.15);
+    const dark = road(1300, 0, canyon);
+    expect(floods.at(dark[0], dark[2])).toBe(0);
+    expect(floods.at(5000, 0)).toBe(0);
+    floods.dispose();
+  });
+
+  it('협곡 속과 사막은 달빛과 전조등뿐이다', () => {
+    for (const s of [1000, 1300, 1600, 1850, 2400, 2700, 3060, 3400]) expect(Math.max(...at(s)), `${s}m`).toBe(0);
   });
 });
 
