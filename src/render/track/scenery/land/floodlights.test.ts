@@ -89,6 +89,12 @@ describe('레드 캐니언의 투광등', () => {
     const [x, y, z] = road(2060, 0, canyon);
     expect(floods.at(x, z) / floodAt(lights.heads, x, y, z)).toBeGreaterThan(0.85);
     expect(floods.at(x, z) / floodAt(lights.heads, x, y, z)).toBeLessThan(1.15);
+    // 산 그늘도 같은 그림에서 되묻는다(알프스). 채우기 전과 그림 밖은 볕이다.
+    expect(floods.sunAt(x, z)).toBe(1);
+    const n = Math.sqrt((floods.uniforms.floodMap.value.image.data as Uint8Array).length / 2);
+    floods.shade(() => 51, n * n);
+    expect(floods.sunAt(x, z)).toBeCloseTo(0.2, 5);
+    expect(floods.sunAt(5000, 0)).toBe(1);
     const dark = road(1300, 0, canyon);
     expect(floods.at(dark[0], dark[2])).toBe(0);
     expect(floods.at(5000, 0)).toBe(0);

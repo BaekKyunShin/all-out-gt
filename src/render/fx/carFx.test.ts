@@ -119,12 +119,13 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
   type Rgb = [number, number, number];
   const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
   type Look = Parameters<typeof resolveConditions>[2];
-  const canyon = CANYON_CIRCUIT.look, alpine = ALPINE_CIRCUIT.look;
+  /** old = 빛을 켜지 않은 서킷(해안 · 도심). */
+  const canyon = CANYON_CIRCUIT.look, alpine = ALPINE_CIRCUIT.look, old: Look = {};
 
   /** 1초 달리며 뿌린 것이 화면에 내는 색(입자 색 × 층의 밝기)의 평균. what: 미끄러지며 내는 연기 · 빗길 물보라 · 그 안의 미등 빛. */
   function shown(time: TimeOfDay, weather: Weather, look: Look, what: 'smoke' | 'spray' | 'glow', sun = 1, lamp = 0): Rgb {
     const { fx, v, model } = drive();
-    fx.setDust(undefined, look === canyon ? { sunAt: () => sun, lampAt: () => lamp } : undefined);
+    fx.setDust(undefined, { sunAt: () => sun, lampAt: () => lamp });
     fx.apply(resolveConditions(time, weather, look));
     for (const w of v.wheels) {
       w.surface = 'asphalt';
@@ -141,10 +142,10 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
     return [0, 1, 2].map((c) => (light[c]! * Array.from({ length: n }, (_, k) => col[k * 4 + c]!).reduce((a, b) => a + b, 0)) / n) as Rgb;
   }
 
-  it('빗길 물보라는 그 시간의 하늘만큼만 밝다: 어두운 길 위에 흰 덩어리로 뜨지 않는다', () => {
+  it.each([['레드 캐니언', canyon], ['알프스', alpine]])('빗길 물보라는 그 시간의 하늘만큼만 밝다(%s): 어두운 길 위에 흰 덩어리로 뜨지 않는다', (_name, look) => {
     for (const t of ['day', 'sunset', 'night'] as const) {
-      const sky = y(resolveConditions(t, 'rain', canyon).fogColor);
-      const ratio = y(shown(t, 'rain', canyon, 'spray')) / sky;
+      const sky = y(resolveConditions(t, 'rain', look).fogColor);
+      const ratio = y(shown(t, 'rain', look, 'spray')) / sky;
       expect(ratio, t).toBeGreaterThan(0.5);
       expect(ratio, t).toBeLessThan(1.6);
     }
@@ -160,7 +161,7 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
   });
 
   it('물보라 속의 미등 빛도 어두운 밤에는 그만큼 약하다', () => {
-    expect(shown('night', 'rain', canyon, 'glow')[0]).toBeLessThan(shown('night', 'rain', alpine, 'glow')[0] * 0.35);
+    expect(shown('night', 'rain', canyon, 'glow')[0]).toBeLessThan(shown('night', 'rain', old, 'glow')[0] * 0.35);
   });
 
   it('투광등 밑에서는 물보라도 그 불빛을 받고, 등을 켜지 않는 낮에는 그대로다', () => {
@@ -172,7 +173,7 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
   });
 
   it('물보라와 연기는 바닥 높이를 알아 땅과 만나는 줄이 녹고, 배기 불꽃은 그대로다. 다른 서킷에서는 끈다', () => {
-    for (const look of [canyon, alpine]) {
+    for (const look of [canyon, alpine, old]) {
       const { fx, v, model } = drive(0.1);
       fx.apply(resolveConditions('night', 'rain', look));
       for (const w of v.wheels) w.surface = 'asphalt';
@@ -181,7 +182,7 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
       model.root.position.y = 12;
       for (let k = 0; k < 40; k++) fx.update(1 / 60, v, model, null, 12);
       const { soft, glow } = (fx as unknown as { renderer: Record<'soft' | 'glow', Mesh<InstancedBufferGeometry, ShaderMaterial>> }).renderer;
-      for (const layer of [soft, glow]) expect(layer.material.uniforms['uMelt']!.value).toBe(look === canyon ? 1 : 0);
+      for (const layer of [soft, glow]) expect(layer.material.uniforms['uMelt']!.value).toBe(look === old ? 0 : 1);
       const floor = soft.geometry.getAttribute('iFloor').array;
       for (let k = 0; k < soft.geometry.instanceCount; k++) {
         // 40m/s로 앞으로 밀리며 오르막(1m에 0.1m)을 따라 바닥도 오른다.
@@ -198,21 +199,21 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
       fx.update(1 / 60, v, model, null, 0);
       return (fx as unknown as { snowView: { mesh: Mesh<InstancedBufferGeometry, ShaderMaterial> } }).snowView.mesh.material.uniforms['uLight']!.value.toArray() as Rgb;
     };
-    for (const t of ['day', 'sunset', 'night'] as const) {
-      const c = resolveConditions(t, 'snow', canyon);
-      const s = snow(t, canyon);
+    for (const look of [canyon, alpine]) for (const t of ['day', 'sunset', 'night'] as const) {
+      const c = resolveConditions(t, 'snow', look);
+      const s = snow(t, look);
       expect(y(s) / y(c.fogColor), t).toBeGreaterThan(0.6);
       expect(y(s) / y(c.fogColor), t).toBeLessThan(1.6);
       expect(s[0] / s[2], t).toBeLessThan(1.1);
     }
-    // 공개된 서킷의 밝기는 그대로다.
-    expect(snow('night', alpine)).toEqual([0.74, 0.65, 0.54]);
-    expect(snow('sunset', alpine)).toEqual([0.76, 0.69, 0.62]);
+    // 해안과 도심의 밝기는 그대로다.
+    expect(snow('night', old)).toEqual([0.74, 0.65, 0.54]);
+    expect(snow('sunset', old)).toEqual([0.76, 0.69, 0.62]);
   });
 
   it('빛을 정하지 않은 서킷의 연기 · 물보라 · 미등 빛은 예전 그대로다', () => {
     const near = (a: Rgb, b: Rgb): void => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 5));
-    near(shown('night', 'rain', alpine, 'spray'), [0.28 * 1.05, 0.28 * 1.05 * 1.05 * 1.02, 0.28 * 1.2 * 1.05 * 1.06]);
+    near(shown('night', 'rain', old, 'spray'), [0.28 * 1.05, 0.28 * 1.05 * 1.05 * 1.02, 0.28 * 1.2 * 1.05 * 1.06]);
     near(shown('day', 'clear', undefined, 'smoke'), [0.95 * 0.86, 0.95 * 0.97 * 0.86, 0.95 * 0.95 * 0.88]);
     near(shown('night', 'rain', undefined, 'glow'), [0.42, 0.035, 0.02]);
   });

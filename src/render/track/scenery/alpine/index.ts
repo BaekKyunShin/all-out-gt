@@ -184,6 +184,9 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     get loaded() {
       return loads.loaded;
     },
+    // 흐린 날은 어디나 같은 빛이다.
+    sunAt: (x, z) => (conditions?.weather === 'clear' ? floods.sunAt(x, z) : 1),
+    lampAt: (x, z) => floods.at(x, z),
     applyConditions(c) {
       conditions = c;
       veil.set(veilOf(c));

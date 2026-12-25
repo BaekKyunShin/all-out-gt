@@ -367,10 +367,8 @@ const COUNTRYSIDE_GRADE = { temperature: 0.8, saturation: 0.25, sunGrey: 0.95, l
 /** 공기에 뜬 흰 알갱이가 볕에서 되쏘는 몫(해의 색 × 세기에 곱한다)과, 하늘에서 받는 몫. */
 const AIR_SUN = 0.16;
 const AIR_SKY = 0.8;
-/** 땅 가까이의 하늘빛에는 붉은 땅과 벽에서 튄 빛이 섞여 파란 기가 준다(눈이 덮이면 아니다). */
-const AIR_GROUND: Rgb = [1, 0.92, 0.8];
-/** 맑은 날의 그늘: 하늘 사진의 평균에는 해 둘레의 환한 빛이 섞여 있어, 화면의 그늘에 맞춘 값을 쓴다. */
-const AIR_SHADE: Partial<Record<TimeOfDay, Rgb>> = { day: [0.24, 0.23, 0.225], sunset: [0.17, 0.15, 0.14] };
+/** 비·눈 오는 밤: 바퀴가 튀긴 물과 눈에는 미등과 전조등의 되비침이 섞인다(하늘빛의 배). */
+const AIR_LAMPS = 1.6;
 
 export interface Conditions
   extends Omit<TimePreset, 'headlights' | 'clearSky' | 'aeRefLog2' | 'aeStrength' | 'aeMinEv' | 'aeMaxEv'>,
@@ -437,7 +435,12 @@ export interface TrackLook {
     moon: Rgb;
   };
   /** 연기 · 물보라 · 먼지 · 눈 · 빗줄기가 그 시간의 하늘빛과 볕을 받는다(Conditions.air). */
-  airLight?: boolean;
+  airLight?: {
+    /** 땅에서 튀어 하늘빛에 섞이는 색(배). 눈이 덮이면 쓰지 않는다. */
+    ground: Rgb;
+    /** 맑은 날의 그늘을 화면에 맞춰 정한 값. 없으면 하늘 사진에서 셈한다. */
+    shade?: Partial<Record<TimeOfDay, Rgb>>;
+  };
 }
 
 /** 공기층이 날씨마다 짙어지는 배수: 눈은 산이 어렴풋하게, 비·안개는 산이 가려지게. */
@@ -492,11 +495,12 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   const hemiSky = overcastTint(t.hemiSky, w);
   const sunPower = sunIntensity * w.sunMul * (wild && time !== 'day' ? COUNTRYSIDE_GRADE.lowSun : 1);
   // 차 둘레의 알갱이는 머리 위 하늘을 가장 많이 본다(지평선은 땅과 벽에 가린다).
-  const near = mix(AIR_GROUND, [1, 1, 1], w.snowCover);
-  const air = look.airLight ? {
-    sky: (weather === 'clear' ? AIR_SHADE[time] : undefined) ?? ([0, 1, 2].map((i) => AIR_SKY * ((skyHorizon[i]! * 0.2 + skyZenith[i]! * 0.8) * near[i]! + ((hemiSky[i]! + t.hemiGround[i]!) / 2) * (hemiIntensity / Math.PI))) as Rgb),
+  const own = AIR_SKY * (time === 'night' && (weather === 'rain' || weather === 'snow') ? AIR_LAMPS : 1);
+  const bounce = mix(look.airLight?.ground ?? [1, 1, 1], [1, 1, 1], w.snowCover);
+  const air = look.airLight && {
+    sky: (weather === 'clear' ? look.airLight.shade?.[time] : undefined) ?? ([0, 1, 2].map((i) => own * ((skyHorizon[i]! * 0.2 + skyZenith[i]! * 0.8) * bounce[i]! + ((hemiSky[i]! + t.hemiGround[i]!) / 2) * (hemiIntensity / Math.PI))) as Rgb),
     sun: sunColor.map((v) => v * sunPower * AIR_SUN) as Rgb,
-  } : undefined;
+  };
   return {
     ...preset,
     ...weatherRest,

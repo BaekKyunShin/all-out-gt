@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ALPINE_CIRCUIT } from './tracks/alpine';
 import { CANYON_CIRCUIT } from './tracks/canyon';
+import { CITY_CIRCUIT } from './tracks/city';
+import { COAST_CIRCUIT } from './tracks/coast';
 import { resolveConditions, TIMES_OF_DAY, WEATHERS, SKY_META, type Conditions, type TimeOfDay, type TrackLook, type Weather } from './conditions';
 
 describe('resolveConditions(트랙마다의 빛 — TrackLook)', () => {
@@ -67,22 +69,21 @@ describe('resolveConditions(달빛이 밝은 고장 — TrackLook.nightSky)', ()
   });
 });
 
-describe('resolveConditions(공기에 뜬 것이 받는 빛 — TrackLook.airLight)', () => {
-  const at = (t: TimeOfDay, w: Weather): Conditions => resolveConditions(t, w, CANYON_CIRCUIT.look);
+describe.each([['레드 캐니언', CANYON_CIRCUIT.look], ['알프스', ALPINE_CIRCUIT.look]])('resolveConditions(공기에 뜬 것이 받는 빛 — TrackLook.airLight): %s', (_name, look) => {
+  const at = (t: TimeOfDay, w: Weather): Conditions => resolveConditions(t, w, look);
   const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
   /** 볕 드는 곳에서 흰 알갱이가 내는 밝기. */
   const open = (t: TimeOfDay, w: Weather): number => y(at(t, w).air!.sky) + y(at(t, w).air!.sun);
-
-  it('정하지 않은 서킷(해안 · 도심 · 알프스)에는 없다', () => {
-    for (const look of [undefined, ALPINE_CIRCUIT.look]) for (const t of TIMES_OF_DAY) for (const w of WEATHERS) expect(resolveConditions(t, w, look).air).toBeUndefined();
-  });
 
   it('흐린 노을은 흐린 낮의 절반이 안 되고, 흐린 밤은 1/12도 안 된다(어두운 길 위에 흰 덩어리로 뜨지 않게)', () => {
     for (const w of ['rain', 'fog', 'snow'] as const) {
       expect(open('sunset', w), w).toBeLessThan(open('day', w) * 0.5);
       expect(open('night', w), w).toBeLessThan(open('day', w) / 12);
-      expect(open('night', w), w).toBeGreaterThan(0.01);
     }
+  });
+
+  it('밤에 바퀴가 튀긴 물과 눈은 뒤의 하늘보다 조금 밝다: 미등과 전조등이 되비친다(안 보이면 빗길과 눈길의 속도감이 사라진다)', () => {
+    for (const w of ['rain', 'snow'] as const) expect(open('night', w) / y(at('night', w).fogColor), w).toBeGreaterThan(1.2);
   });
 
   it('맑은 날의 볕은 그늘보다 세 배 넘게 밝고, 노을의 볕은 붉다', () => {
@@ -92,11 +93,26 @@ describe('resolveConditions(공기에 뜬 것이 받는 빛 — TrackLook.airLig
     expect(dusk.sun[0] / dusk.sun[2]).toBeGreaterThan(4);
   });
 
-  it('그 자리의 하늘과 같은 밝기다: 흐린 날의 흰 알갱이는 보이는 하늘의 0.6~1.5배', () => {
+  it('그 자리의 하늘과 같은 밝기다: 흐린 날의 흰 알갱이는 보이는 하늘의 0.6~1.7배', () => {
     for (const t of TIMES_OF_DAY) for (const w of ['rain', 'fog', 'snow'] as const) {
       const ratio = open(t, w) / y(at(t, w).fogColor);
       expect(ratio, `${t} ${w}`).toBeGreaterThan(0.6);
-      expect(ratio, `${t} ${w}`).toBeLessThan(1.6);
+      expect(ratio, `${t} ${w}`).toBeLessThan(1.7);
+    }
+  });
+});
+
+describe('resolveConditions(airLight를 켜지 않은 서킷)', () => {
+  it('해안과 도심에는 공기의 빛이 없다(시간대마다 정해 둔 밝기 그대로)', () => {
+    for (const look of [COAST_CIRCUIT.look, CITY_CIRCUIT.look]) for (const t of TIMES_OF_DAY) for (const w of WEATHERS) expect(resolveConditions(t, w, look).air).toBeUndefined();
+  });
+
+  it('켜도 하늘 · 해 · 안개 · 노출은 그대로다: 떠 있는 것의 밝기만 더한다', () => {
+    const { airLight: _, ...plain } = ALPINE_CIRCUIT.look!;
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      const { air, ...rest } = resolveConditions(t, w, ALPINE_CIRCUIT.look);
+      expect(air).toBeDefined();
+      expect(rest).toEqual(resolveConditions(t, w, plain));
     }
   });
 });

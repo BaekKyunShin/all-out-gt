@@ -1,14 +1,15 @@
 import { Scene, type Color, type InstancedBufferGeometry, type Mesh, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
-import { resolveConditions, type TimeOfDay, type Weather } from '../../data/conditions';
-import { ALPINE_CIRCUIT } from '../../data/tracks/alpine';
+import { resolveConditions, type TimeOfDay, type TrackLook, type Weather } from '../../data/conditions';
 import { CANYON_CIRCUIT } from '../../data/tracks/canyon';
 import { Precipitation } from './precipitation';
 
+/** 하늘빛을 켜지 않은 서킷(해안 · 도심): 시간대마다 정해 둔 색을 쓴다. */
+const OLD: TrackLook = {};
 const y = (c: readonly number[]): number => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
 
 /** 빗줄기 · 눈송이와 바닥의 물 튀김이 화면에 내는 색. */
-function colors(time: TimeOfDay, weather: Weather, look = CANYON_CIRCUIT.look): { fall: number[]; splash: number[]; sky: number } {
+function colors(time: TimeOfDay, weather: Weather, look: TrackLook = CANYON_CIRCUIT.look!): { fall: number[]; splash: number[]; sky: number } {
   const p = new Precipitation(new Scene(), 1200);
   const c = resolveConditions(time, weather, look);
   p.apply(c);
@@ -23,27 +24,27 @@ describe('비와 눈의 밝기', () => {
       const { fall, sky } = colors('sunset', w);
       expect(y(fall) / sky, w).toBeGreaterThan(1.6);
       expect(y(fall) / sky, w).toBeLessThan(2.4);
-      expect(y(fall), w).toBeLessThan(y(colors('sunset', w, ALPINE_CIRCUIT.look).fall) * 0.65);
+      expect(y(fall), w).toBeLessThan(y(colors('sunset', w, OLD).fall) * 0.65);
     }
   });
 
   it('낮의 비와 눈은 예전과 같은 밝기다', () => {
-    for (const w of ['rain', 'snow'] as const) expect(y(colors('day', w).fall) / y(colors('day', w, ALPINE_CIRCUIT.look).fall), w).toBeCloseTo(1, 1);
+    for (const w of ['rain', 'snow'] as const) expect(y(colors('day', w).fall) / y(colors('day', w, OLD).fall), w).toBeCloseTo(1, 1);
   });
 
   it('밤에는 전조등에 비친 만큼만 보인다: 예전의 절반이 안 되지만 어두운 하늘보다는 밝다', () => {
     for (const w of ['rain', 'snow'] as const) {
-      const [canyon, alpine] = [colors('night', w), colors('night', w, ALPINE_CIRCUIT.look)];
-      expect(y(canyon.fall), w).toBeLessThan(y(alpine.fall) * 0.5);
+      const [canyon, old] = [colors('night', w), colors('night', w, OLD)];
+      expect(y(canyon.fall), w).toBeLessThan(y(old.fall) * 0.5);
       expect(y(canyon.fall), w).toBeGreaterThan(canyon.sky * 3);
     }
-    expect(y(colors('night', 'rain').splash)).toBeLessThan(y(colors('night', 'rain', ALPINE_CIRCUIT.look).splash) * 0.5);
+    expect(y(colors('night', 'rain').splash)).toBeLessThan(y(colors('night', 'rain', OLD).splash) * 0.5);
   });
 
   it('다른 서킷은 예전 그대로다', () => {
     const near = (a: number[], b: number[]): void => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 9));
-    near(colors('night', 'rain', ALPINE_CIRCUIT.look).fall, [0.72 * 0.55, 0.78 * 0.55, 0.86 * 0.55]);
-    near(colors('sunset', 'snow', ALPINE_CIRCUIT.look).fall, [0.95, 0.96, 1]);
-    near(colors('night', 'rain', ALPINE_CIRCUIT.look).splash, [0.55 * 0.6, 0.6 * 0.6, 0.68 * 0.6]);
+    near(colors('night', 'rain', OLD).fall, [0.72 * 0.55, 0.78 * 0.55, 0.86 * 0.55]);
+    near(colors('sunset', 'snow', OLD).fall, [0.95, 0.96, 1]);
+    near(colors('night', 'rain', OLD).splash, [0.55 * 0.6, 0.6 * 0.6, 0.68 * 0.6]);
   });
 });

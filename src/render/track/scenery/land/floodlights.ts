@@ -263,6 +263,8 @@ export interface Floodlights {
   spots: readonly LampHead[];
   /** 이 자리의 바닥이 받는 불빛(등을 다 켰을 때, 빛 그림에서 가장 가까운 칸). 그림 밖은 0. */
   at(x: number, z: number): number;
+  /** 이 자리에 해가 닿는 정도(0~1, shade로 담은 산 그늘). 그림 밖은 볕. */
+  sunAt(x: number, z: number): number;
   /** 이 시간대의 산 그늘(칸마다 0~255, 빛 그림과 같은 상자·같은 칸 수)을 옮겨 담는다. */
   shade(lit: (cell: number) => number, cells: number): void;
   dispose(): void;
@@ -287,6 +289,13 @@ export function buildFloodlights(track: Track, site: LandSite, box: { x0: number
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.userData['probeWorthy'] = false;
+  /** 이 자리가 든 칸의 두 값 가운데 c번째(0~1). 그림 밖이면 out. */
+  const read = (x: number, z: number, c: 0 | 1, out: number): number => {
+    const { data, width } = uniforms.floodMap.value.image;
+    const i = Math.floor(((x - box.x0) / box.size) * width);
+    const j = Math.floor(((z - box.z0) / box.size) * width);
+    return i < 0 || j < 0 || i >= width || j >= width ? out : (data as Uint8Array)[(j * width + i) * 2 + c]! / 255;
+  };
   const group = new Group();
   group.name = 'floodlights';
   group.add(mesh);
@@ -294,13 +303,8 @@ export function buildFloodlights(track: Track, site: LandSite, box: { x0: number
     group,
     uniforms,
     spots: plan.spots,
-    at(x, z) {
-      const { data, width } = uniforms.floodMap.value.image;
-      const i = Math.floor(((x - box.x0) / box.size) * width);
-      const j = Math.floor(((z - box.z0) / box.size) * width);
-      if (i < 0 || j < 0 || i >= width || j >= width) return 0;
-      return ((data as Uint8Array)[(j * width + i) * 2]! / 255) ** 2 * FLOOD.max;
-    },
+    at: (x, z) => read(x, z, 0, 0) ** 2 * FLOOD.max,
+    sunAt: (x, z) => read(x, z, 1, 1),
     shade(lit, cells) {
       const t = uniforms.floodMap.value;
       const data = t.image.data as Uint8Array;
