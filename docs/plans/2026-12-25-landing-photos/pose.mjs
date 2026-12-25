@@ -26,6 +26,8 @@ try {
     const shots = set.shots.filter(wanted);
     if (!shots.length) continue;
     const ctx = await b.newContext({ viewport: { width: VP[0], height: VP[1] }, deviceScaleFactor: DPR });
+    // 찍는 동안 코드를 고쳐도 페이지가 다시 열리지 않게 한다(개발 서버의 새로 고침 신호를 막는다).
+    await ctx.routeWebSocket(/localhost:5188/, () => {});
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => console.log('ERR', e.message.slice(0, 300)));
     await pg.addInitScript(clockScript);
