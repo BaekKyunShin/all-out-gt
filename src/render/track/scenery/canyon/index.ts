@@ -20,12 +20,15 @@ import { CanyonLight } from './light';
 import type { LandPlace } from './landFile';
 import { CANYON_META, canyonUrl, LAND_CELL, type LandLevel } from './meta';
 import { sandy, type SandUniforms } from './roadSand';
+import { shadeRibbon } from './shadeRibbon';
 import { Rocks } from './rocks';
 import { canyonSite } from './site';
 import { Skyline } from './skyline';
 import { Soil } from './soil';
 import { UnpackPool, type Unpacked } from './unpack';
 
+/** 차에 산그늘을 드리우는 막을 해 쪽으로 미는 거리(m): 노을(7°)에도 차 지붕을 넘고, 가장 가까운 벽보다 짧다. */
+const SHADE_LIFT = 14;
 /** 구운 땅을 받지 못했을 때의 흙 색. */
 const SPARE_SOIL = 0xa8694a;
 
@@ -159,10 +162,10 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         const behind = placed(low[0]!, soil.material, m);
         show(behind, 'backing');
         behind.renderOrder = 3;
-        shade = hillShade(low[0]!, floods.uniforms);
-        shade.mesh.position.fromArray(m.origin as number[]);
-        shade.mesh.scale.fromArray(m.scale as number[]);
-        shade.mesh.updateMatrixWorld();
+        // 벽이 가까워 길 둘레의 띠만, 차 높이를 넘을 만큼만 민다.
+        const ribbon = shadeRibbon(track);
+        geometries.push(ribbon);
+        shade = hillShade(ribbon, floods.uniforms, SHADE_LIFT);
         shade.mesh.matrixAutoUpdate = false;
         waiting.add(shade.mesh);
       }

@@ -6,7 +6,7 @@ import { hillShade } from './hillShade';
 const SIZE = 64;
 
 /** 평평한 땅(80m) 위 2m에 뜬 판 둘을 위에서 본다. 왼쪽(x < 0) 땅은 산 그늘, 오른쪽은 햇빛. 해는 북쪽 낮은 곳(7°). */
-function shoot(on: boolean): { shaded: number; lit: number; glError: number } {
+function shoot(on: boolean, near?: { lift: number }): { shaded: number; lit: number; glError: number } {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const renderer = new WebGLRenderer({ canvas, preserveDrawingBuffer: true });
@@ -14,13 +14,14 @@ function shoot(on: boolean): { shaded: number; lit: number; glError: number } {
   renderer.outputColorSpace = LinearSRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  const map = new DataTexture(new Uint8Array([0, 0, 0, 255, 0, 0, 0, 255]), 2, 2, RGFormat, UnsignedByteType);
+  // near: 땅은 모두 그늘이고 작다(20m). 판은 해 쪽으로 40m 앞, 땅에 그늘을 드리우는 절벽의 볕 드는 면이다.
+  const map = new DataTexture(new Uint8Array(near ? [0, 0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 255, 0, 0, 0, 255]), 2, 2, RGFormat, UnsignedByteType);
   map.needsUpdate = true;
   const floods: FloodUniforms = { floodMap: { value: map }, floodBox: { value: new Vector3(-40, -40, 80) } };
   const dir = new Vector3(0, Math.sin(0.122), -Math.cos(0.122));
   const scene = new Scene();
-  const ground = new PlaneGeometry(80, 80, 8, 8).rotateX(-Math.PI / 2);
-  const shade = hillShade(ground, floods);
+  const ground = new PlaneGeometry(near ? 20 : 80, near ? 20 : 80, 8, 8).rotateX(-Math.PI / 2);
+  const shade = hillShade(ground, floods, near?.lift);
   if (on) shade.sun.copy(dir);
   scene.add(shade.mesh);
   // 해를 마주 보게 세운 판(차 옆면).
@@ -28,7 +29,8 @@ function shoot(on: boolean): { shaded: number; lit: number; glError: number } {
   const paint = new MeshLambertMaterial({ color: 0xffffff });
   for (const x of [-20, 20]) {
     const m = new Mesh(wall, paint);
-    m.position.set(x, 1.2, 0);
+    if (near) m.position.set(x / 4, 5, -40);
+    else m.position.set(x, 1.2, 0);
     m.receiveShadow = true;
     scene.add(m);
   }
@@ -39,8 +41,8 @@ function shoot(on: boolean): { shaded: number; lit: number; glError: number } {
   sun.position.copy(dir).multiplyScalar(350);
   scene.add(sun, sun.target);
   const camera = new OrthographicCamera(-32, 32, 32, -32, 0.1, 100);
-  camera.position.set(0, 1.2, -50);
-  camera.lookAt(0, 1.2, 0);
+  camera.position.set(0, near ? 5 : 1.2, -50);
+  camera.lookAt(0, near ? 5 : 1.2, 0);
   renderer.render(scene, camera);
   const gl = renderer.getContext();
   const px = new Uint8Array(SIZE * SIZE * 4);
@@ -51,7 +53,7 @@ function shoot(on: boolean): { shaded: number; lit: number; glError: number } {
     const col = Math.round(SIZE / 2 - x);
     return px[(row * SIZE + col) * 4]!;
   };
-  const out = { shaded: at(-20), lit: at(20), glError: gl.getError() };
+  const out = { shaded: at(near ? -5 : -20), lit: at(near ? 5 : 20), glError: gl.getError() };
   shade.dispose();
   renderer.dispose();
   return out;
@@ -65,5 +67,12 @@ describe('산 그늘을 차에도 드리우는 막(hillShade)', () => {
     expect(on.glError).toBe(0);
     expect(on.lit).toBe(off.lit);
     expect(on.shaded).toBeLessThan(5);
+  });
+
+  it('그늘을 드리우는 절벽이 가까우면 막을 조금만 민다: 많이 밀면 막이 절벽 앞에 서서 볕 드는 면까지 가린다', () => {
+    const off = shoot(false, { lift: 14 });
+    expect(off.lit).toBeGreaterThan(100);
+    expect(shoot(true, { lift: 220 }).lit).toBeLessThan(5);
+    expect(shoot(true, { lift: 14 }).lit).toBe(off.lit);
   });
 });
