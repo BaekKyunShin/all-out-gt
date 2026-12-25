@@ -15,6 +15,9 @@ const firefox =
     ? playwright({ launchOptions: { env: { ...process.env, MOZ_APP_DATA: join(firefoxData, 'app'), MOZ_LOCAL_APP_DATA: join(firefoxData, 'local') } } })
     : playwright();
 
+/** 브라우저 시험 전에 미리 묶어 둘 것. fflate(src/render/core/packed.ts)와 lil-gui(튜닝 패널)는 게임이 필요할 때만 부르므로 적어 두지 않으면, 캐시가 빈 첫 실행에서 뒤늦게 묶느라 시험이 다시 열리며 깨진다. */
+const PREBUNDLED = ['three', 'postprocessing', 'three/addons/libs/fflate.module.js', 'lil-gui'];
+
 export default defineConfig({
   test: {
     projects: [
@@ -30,7 +33,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        optimizeDeps: { include: ['three', 'postprocessing'] },
+        optimizeDeps: { include: PREBUNDLED },
         test: {
           name: 'browser',
           include: ['src/**/*.browser.test.ts'],
@@ -75,7 +78,7 @@ export default defineConfig({
         // 게임 전체를 짓는 무거운 브라우저 시험(트랙 바꾸기 등). 시험 파일들이 한 탭의 메인 스레드를 나눠 써서
         // 다른 브라우저 시험과 같이 돌면 그쪽이 시간 초과가 나므로 test:slow에서 따로 돌린다.
         extends: true,
-        optimizeDeps: { include: ['three', 'postprocessing'] },
+        optimizeDeps: { include: PREBUNDLED },
         test: {
           name: 'browser-slow',
           include: ['src/**/*.browser.slow.test.ts'],

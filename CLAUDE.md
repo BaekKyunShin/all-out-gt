@@ -169,7 +169,7 @@ api/         Vercel 함수 9개 — signup·login·logout(POST) · me(DELETE 계
 - 스크립트: `scripts/assets/*.mjs` — 각 파일 첫 줄 주석에 하는 일과 실행법이 있다(`node scripts/assets/<이름>.mjs`). 공용 도구는 `lib.mjs`(`download`·`addCredit`·`localEnv`).
 - 원본 캐시 `.assets-cache/`(gitignore) → 게임용 결과 `public/assets/**`(커밋) + 메타 `src/data/*Meta.json`. 출처 목록 `public/assets/credits.json`.
 - 출처: Poly Haven API(HDRI 하늘·텍스처·모델, CC0) · ambientCG(CC0) · Sketchfab API(차 12종).
-- 차: `cars.mjs`(Sketchfab에서 받아 구조 요약) → `optimize-car.mjs`(삼각형·텍스처 축소, meshopt 압축) → `public/assets/cars/<id>.glb`. 재질 이름 규칙·바퀴 찾기는 `src/render/car/carModels.ts`.
+- 차: `cars.mjs`(Sketchfab에서 받아 구조 요약) → `optimize-car.mjs`(삼각형·텍스처 축소, meshopt 압축, deflate로 담기) → `public/assets/cars/<id>.glb.z` + `src/data/carPacks.json`(담기 전의 크기와 지문 — 풀면 바이트까지 같은지 시험이 본다). 담는 까닭은 배포 용량이다(12종 44 → 24MB, 잃는 것 없음). 게임은 `src/render/core/packed.ts`로 받아 푼다. 재질 이름 규칙·바퀴 찾기는 `src/render/car/carModels.ts`.
 - 차 썸네일: `car-thumbs.mjs`가 게임과 같은 로더로 12종 옆모습(960×320, 투명 배경, 같은 축척·접지선)을 굽는다 → `public/assets/cars/thumbs/<id>.webp` + `src/data/carThumbsMeta.json`. 차 모델·재질 규칙을 바꾸면 다시 굽는다. 확인은 `/lab/thumbs.html`.
 - 가로수: `trees.mjs`가 헤드리스 크로미움에서 임포스터(시점별 색·노멀 아틀라스)를 굽는다(`treeBake.browser.js`).
 - 관중: `crowd.mjs`가 Sketchfab 인물 스캔 8종(CC BY)을 자세 6가지 × 5방향 임포스터로 굽는다(`crowdBake.browser.js`, 토큰 필요). 확인은 `/lab/crowd.html`.
@@ -206,7 +206,7 @@ rm .vercel/.env.production.local             # pull이 남긴 운영 비밀값(�
   - 두 서버의 비밀값이 어긋나면 `GET /api/room`은 멀쩡해 보이고 입장만 안 된다 → 올린 뒤 방 하나를 만들어 끝까지 들어가 보고, 함수 로그에 「방 서버 확인 실패」가 없는지 본다.
 - DB는 Neon Postgres(Vercel Marketplace로 프로젝트에 연결 — 사용자가 대시보드에서, 연결하면 `DATABASE_URL`이 들어온다). 함수 지역이 `vercel.json`의 `regions: ["sin1"]`(싱가포르)이라 Neon도 Singapore에 만든다(요청마다 DB를 여러 번 오간다). 연결할 때 붙는 환경 변수 이름이 정확히 `DATABASE_URL`인지 확인한다(`server/http/env.ts`는 이 이름만 읽는다 — 다르면 모든 API가 500). `LIMIT_SALT`는 16자 이상 무작위 비밀값(값을 출력·기록하지 않는다). 스키마는 `server/db/schema.ts`의 `SCHEMA` 한 곳이고, 처음 올리기 전과 표를 더하거나 고친 배포 전에 적용한다(아래). 함수 9개가 요금제 상한 안인지(첫 배포 때 8개, 친구 방으로 하나 늘었다) 문서로 확인한다(넘으면 처리기 하나로 묶는다).
 - 스키마 적용(처음 올리기 전과 `SCHEMA`가 바뀐 배포 전 — 친구 방의 `rooms` 표도. 다시 돌려도 된다): `vercel env pull .vercel/.env.schema --environment=production --yes && node scripts/db/apply-schema.mjs .vercel/.env.schema` — 이름이 `.env.schema`인 파일만 받아 읽자마자 지우고 접속 문자열은 찍지 않는다. `DATABASE_URL`이 Sensitive라 받지 못하면 `node scripts/db/apply-schema.mjs --print`의 출력을 Neon 콘솔 SQL Editor에 붙여 넣는다.
-- 올리는 양: `npm run build:vercel` 끝에 결과물 크기가 나온다(알프스까지 98.5MB). Vercel 문서의 무료 요금제 상한은 CLI로 올리는 파일 합계 100MB이고, 만든 결과물만 올릴 때도 같은지는 적혀 있지 않다 → 에셋을 더하면 먼저 이 줄을 본다.
+- 올리는 양: `npm run build:vercel` 끝에 결과물 크기가 나온다(차 모델을 압축한 뒤 약 78.5MB — 마지막 배포 98.3MB에서 줄인 19.8MB를 뺀 값, 다음 배포 때 잰 값으로 고친다). Vercel 문서의 무료 요금제 상한은 CLI로 올리는 파일 합계 100MB이고, 만든 결과물만 올릴 때도 같은지는 적혀 있지 않다 → 에셋을 더하면 먼저 이 줄을 본다.
 - 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 랜딩(`/`, 휴대폰으로도 한 번)과 게임(`/play/` — 메뉴·크레딧·레이스 한 번)을 확인한다. 함수 응답이 압축되는지도 본다: 로그인 쿠키를 실어 `curl -sI -H 'accept-encoding: br, gzip' …/api/records`의 `content-encoding`(다 찬 계정의 「내 기록」은 압축 전 약 16KB, 코스 최고 한 칸은 4~18KB — 2026-12-19 랩만으로 바꾸기 전에는 「내 기록」이 약 880KB였다).
 - `vercel.json`: 함수 지역 `regions`, `/play` → `/play/` 영구 이동, 이름에 해시가 붙은 `/assets/*.js|css|woff2`만 1년 캐시(랜딩 사진·차 모델은 하루 + 백그라운드 갱신). 알프스 자료(`/assets/alps`)에는 캐시 규칙을 두지 않는다: 땅을 다시 구워 올렸을 때 JS 안의 새 `alpsMeta.json`과 캐시된 옛 파일이 어긋나면 산이 깨진다(두려면 주소에 구운 버전을 붙인다).
 - `.vercel/`은 로컬 전용(gitignore). 로그인은 `vercel login`(사용자가 직접, 개인 계정).

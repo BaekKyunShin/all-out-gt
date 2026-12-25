@@ -753,7 +753,7 @@ test('브라우저 저장의 옛 기록은 읽지 않는다(기록은 계정에)
   await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   // 시작 버튼에 손이 머물면(200ms) 첫 화면에 설 지난번 차 모델을 미리 받는다.
   await cta.hover();
-  await expect(page.locator('link[rel="prefetch"][href="/assets/cars/mclaren-720s.glb"]')).toHaveCount(1);
+  await expect(page.locator('link[rel="prefetch"][href="/assets/cars/mclaren-720s.glb.z"]')).toHaveCount(1);
   expect(api).toEqual([]);
 });
 

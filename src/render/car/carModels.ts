@@ -1,3 +1,4 @@
+import { carModelFile } from '../../data/carFiles';
 import type { CarSpec } from '../../sim/vehicle/types';
 import type { ModelFit } from './modelCar';
 
@@ -9,16 +10,17 @@ import type { ModelFit } from './modelCar';
  */
 const TIRE = 'tire|tyre|3dwheel|wheel1a_3d';
 const BRAKE = 'red_glass|light.*red|tail';
+const urlOf = (id: string): string => `${import.meta.env.BASE_URL}${carModelFile(id)}`;
 
 function maxFamily(id: string, extra: Partial<ModelFit> = {}): ModelFit {
-  return { url: `${import.meta.env.BASE_URL}assets/cars/${id}.glb`, paint: 'carpaint(?!.*trim)', brake: BRAKE, head: 'light.*clear|headl', tire: TIRE, ...extra };
+  return { url: urlOf(id), paint: 'carpaint(?!.*trim)', brake: BRAKE, head: 'light.*clear|headl', tire: TIRE, ...extra };
 }
 
 function rewardFamily(id: string, extra: Partial<ModelFit> = {}): ModelFit {
-  return { url: `${import.meta.env.BASE_URL}assets/cars/${id}.glb`, paint: 'paint_material', brake: BRAKE, head: '^$', tire: TIRE, ...extra };
+  return { url: urlOf(id), paint: 'paint_material', brake: BRAKE, head: '^$', tire: TIRE, ...extra };
 }
 
-/** 실사 모델 목록(차 id → 맞춤 설정). scripts/assets/cars.mjs로 받아 optimize-car.mjs로 줄여 public/assets/cars/에 둔다. */
+/** 실사 모델 목록(차 id → 맞춤 설정). scripts/assets/cars.mjs로 받아 optimize-car.mjs로 줄이고 담아 public/assets/cars/에 둔다. */
 export const CAR_MODEL_FITS: Partial<Record<string, ModelFit>> = {
   // 범퍼 아래 빨간 렌즈는 반사판(가운데 투명 칸은 후진등) — 미등과 같은 재질이라 메시 이름으로 가린다. 이름은 GLTFLoader가 노드 이름
   // `mazda:BumperR6_…`에서 `:`를 지운 것(노드 하나에 프리미티브 하나라 메시 이름 = 노드 이름).

@@ -43,6 +43,7 @@ export default defineConfig({
       'postprocessing',
       'n8ao',
       'three/addons/loaders/GLTFLoader.js',
+      'three/addons/libs/fflate.module.js',
       'three/addons/libs/meshopt_decoder.module.js',
       'three/addons/utils/BufferGeometryUtils.js',
       'three/addons/controls/OrbitControls.js',
