@@ -32,7 +32,12 @@ export interface AlpineSceneryDef {
   kind: 'alpine';
 }
 
-export type SceneryDef = CitySceneryDef | AlpineSceneryDef;
+/** 붉은 협곡 배경: 레이저로 잰 지형으로 미리 구운 땅·절벽(public/assets/canyon, scripts/assets/canyon.mjs). */
+export interface CanyonSceneryDef {
+  kind: 'canyon';
+}
+
+export type SceneryDef = CitySceneryDef | AlpineSceneryDef | CanyonSceneryDef;
 
 /**
  * 출발 전 시네마틱 맨 앞 항공 컷(월드 좌표 m): 카메라가 from → to로 천천히 움직이며 lookFrom → lookTo를 본다.
@@ -59,6 +64,8 @@ export interface TrackDef {
   startS: number;
   /** 배경 생성기와 그 설정. 없으면 들판 배경. */
   scenery?: SceneryDef;
+  /** 상대 차가 언덕 꼭대기에서 미리 줄인다: 꼭대기에서 바로 꺾는 자리가 있는 트랙만(켜면 그 트랙 상대 차의 주행이 바뀐다 → ROOM_RULES). */
+  crests?: boolean;
   /** 이 트랙만의 빛(해 방위·공기층). 없으면 시간대·날씨 값 그대로. */
   look?: TrackLook;
   /** 출발 전 시네마틱 맨 앞에 넣는 항공 컷(없으면 드론 샷부터). */
