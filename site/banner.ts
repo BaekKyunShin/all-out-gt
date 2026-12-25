@@ -1,5 +1,5 @@
 /**
- * 첫 화면 시네마 띠: 글 없는 게임 화면 셋(노을 속 람보르기니 · 네오 시티의 부가티 · 맑은 알프스의 메르세데스 AMG).
+ * 첫 화면 시네마 띠: 글 없는 게임 화면 셋(노을 속 람보르기니 · 맑은 알프스의 메르세데스 AMG · 네오 시티의 부가티).
  * 로고·한 줄·버튼은 띠 위에 고정이고, 여기서는 사진만 바꾼다.
  * 첫 장만 바로 받고, 둘째·셋째 장은 페이지가 다 뜬 뒤 한가할 때(늦어도 처음 넘기기 전) data-src를 src로 옮겨 받는다.
  *
@@ -47,7 +47,8 @@ export interface BannerHandle {
   hold(on: boolean): void;
 }
 
-export function mountBanner(): BannerHandle {
+/** onShow: 떠 있는 장이 바뀔 때마다(처음 포함) — 「게임 시작」 덮개가 같은 사진을 따라간다(site/main.ts). */
+export function mountBanner(onShow: () => void = () => {}): BannerHandle {
   const none: BannerHandle = { hold: () => {} };
   const banner = document.querySelector<HTMLElement>('[data-banner]');
   const nav = banner?.querySelector<HTMLElement>('[data-banner-nav]');
@@ -155,6 +156,7 @@ export function mountBanner(): BannerHandle {
       }
     });
     if (moveFocus) tabs[current]!.focus();
+    onShow();
   };
 
   tabs.forEach((t, k) => {

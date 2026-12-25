@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { bootPhoto } from './bootPhotoTestKit';
 
 /**
  * 첫 화면 로딩의 사진(index.html의 #boot-art)과 그늘(#boot 배경): 랜딩 첫 장·타이틀 화면과 같은 값인지 원본 파일끼리 견준다.
@@ -14,28 +15,27 @@ const game = parse(gameHtml);
 const site = parse(read('../../site/index.html'));
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-describe('로딩 화면 사진 — 랜딩 첫 장과 같은 사진·같은 후보', () => {
+describe('로딩 화면 사진 — 랜딩 첫 장과 같은 사진·같은 후보(랜딩에서 다른 장으로 시작했으면 그 장 — site/launch.test.ts)', () => {
+  const boot = bootPhoto(game, null);
+
   it('사진(#boot-art img)의 src·srcset·sizes가 랜딩 첫 장(.slide__img 첫째)과 같다 — 레티나에서도 랜딩이 받아 둔 크기를 그대로 쓴다', () => {
     const art = game.querySelector('#boot-art img')!;
     const first = site.querySelector('.slide__img')!;
     expect(art).not.toBeNull();
-    for (const k of ['src', 'srcset', 'sizes']) expect(art.getAttribute(k), k).toBe(first.getAttribute(k));
-    expect(art.getAttribute('srcset')).toContain('2560w');
+    expect(boot.img).toEqual({ src: first.getAttribute('src'), srcset: first.getAttribute('srcset') });
+    expect(art.getAttribute('sizes')).toBe(first.getAttribute('sizes'));
+    expect(boot.img.srcset).toContain('2560w');
     // 장식(읽어 주지 않는다) · 먼저 받는다.
     expect(art.getAttribute('alt')).toBe('');
     expect(art.getAttribute('fetchpriority')).toBe('high');
   });
 
   it('head의 미리 받기도 랜딩과 같은 후보(imagesrcset·imagesizes)·먼저 받기', () => {
-    const preload = (d: Document): Element => d.head.querySelector('link[rel="preload"][as="image"][imagesrcset*="sunset-lambo"]')!;
-    const a = preload(game);
-    const b = preload(site);
-    expect(a).not.toBeNull();
-    for (const k of ['imagesrcset', 'imagesizes', 'type', 'fetchpriority']) expect(a.getAttribute(k), k).toBe(b.getAttribute(k));
+    const b = site.head.querySelector('link[rel="preload"][as="image"][imagesrcset*="sunset-lambo"]')!;
+    for (const k of ['rel', 'as', 'imagesrcset', 'imagesizes', 'type', 'fetchpriority']) expect(boot.preload[k], k).toBe(b.getAttribute(k));
     // 미리 받기 후보 = 사진 후보(다르면 같은 사진을 두 번 받는다).
-    const art = game.querySelector('#boot-art img')!;
-    expect(a.getAttribute('imagesrcset')).toBe(art.getAttribute('srcset'));
-    expect(a.getAttribute('imagesizes')).toBe(art.getAttribute('sizes'));
+    expect(boot.preload.imagesrcset).toBe(boot.img.srcset);
+    expect(boot.preload.imagesizes).toBe(game.querySelector('#boot-art img')!.getAttribute('sizes'));
   });
 
   it('사진은 게임 자리(#app) 안 캔버스 바로 뒤, 메뉴(#ui-root) 앞 — 장면 가림막 위·메뉴 아래', () => {

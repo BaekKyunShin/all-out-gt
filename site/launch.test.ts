@@ -1,8 +1,24 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
-import { BAR_PERIOD_MS, barPhase, coverBox, intersect, LAUNCH_MS, matchTransform, MIN_MORPH_PX, parsePosition, planMorph, type Box } from './launch';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  BAR_PERIOD_MS,
+  barPhase,
+  BOOT_PHOTO_KEY,
+  coverBox,
+  dressLaunch,
+  intersect,
+  LAUNCH_MS,
+  matchTransform,
+  MIN_MORPH_PX,
+  parsePosition,
+  photoName,
+  planMorph,
+  rememberPhoto,
+  type Box,
+} from './launch';
+import { bootPhoto } from '../src/ui/bootPhotoTestKit';
 
 /**
  * 「게임 시작」 덮개(site/launch.ts): 히어로 사진이 그대로 화면 가득 펼쳐져 게임 첫 로딩 화면(#boot)과 같은 그림이 된다.
@@ -20,7 +36,7 @@ const gameCss = [...game.head.querySelectorAll('style')].map((s) => s.textConten
 /** CSS 글에서 선택자 규칙의 몸통(처음 것부터 차례로). 선택자는 정확히 그 글자. */
 function bodies(css: string, selector: string): string[] {
   const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return [...css.matchAll(new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => norm(m[1]!));
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(new RegExp(`(?<=(?:^|[{},])\\s*)${esc}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => norm(m[1]!));
 }
 function decl(body: string, prop: string): string | undefined {
   return new RegExp(`(?:^|;)\\s*${prop}:\\s*([^;]+)`).exec(body)?.[1]?.trim();
@@ -114,7 +130,8 @@ describe('덮개의 끝 모습 = 게임 첫 로딩 화면(#boot) — 넘어가�
     const img = site.querySelector('[data-launch] .launch__art img')!;
     const boot = game.querySelector('#boot-art img')!;
     expect(img).not.toBeNull();
-    for (const k of ['src', 'srcset', 'sizes', 'width', 'height']) expect(img.getAttribute(k), k).toBe(boot.getAttribute(k));
+    for (const k of ['sizes', 'width', 'height']) expect(img.getAttribute(k), k).toBe(boot.getAttribute(k));
+    expect({ src: img.getAttribute('src'), srcset: img.getAttribute('srcset') }).toEqual(bootPhoto(game, null).img);
     expect(img.getAttribute('alt')).toBe('');
   });
 
@@ -123,6 +140,15 @@ describe('덮개의 끝 모습 = 게임 첫 로딩 화면(#boot) — 넘어가�
     expect(pos(siteCss, '.launch__art img')).toEqual(pos(gameCss, '#boot-art img'));
     expect(pos(gameCss, '#boot-art img')).toEqual(['62% 55%', '70% 55%']);
     expect(siteCss).toMatch(/@media \(max-aspect-ratio: 13\/10\) \{\s*\.launch__art img/);
+  });
+
+  it('차가 오른쪽 끝에 있는 두 사진은 16:9보다 좁은 창에서 오른쪽으로 맞춘다(차가 잘리지 않게) — 덮개·게임 사진·자리 그림이 같은 값', () => {
+    for (const name of ['alpine-amg', 'feature-cars']) {
+      const at = decl(bodies(gameCss, `:root[data-boot-photo='${name}'] #boot-art img`)[0]!, 'object-position');
+      expect(at).toBe('85% 55%');
+      expect(decl(bodies(siteCss, `.launch__art img[src*='${name}']`)[0]!, 'object-position')).toBe(at);
+      for (const sel of ['body', '#boot-art']) expect(decl(bodies(gameCss, `:root[data-boot-photo='${name}'] ${sel}`)[0]!, 'background-position')).toBe(at);
+    }
   });
 
   it('그늘(.launch__shade)이 게임 로딩 화면 그늘(#boot 배경)과 같다', () => {
@@ -178,5 +204,107 @@ describe('덮개의 끝 모습 = 게임 첫 로딩 화면(#boot) — 넘어가�
     }
     expect(longest).toBeGreaterThan(0);
     expect(LAUNCH_MS).toBeGreaterThanOrEqual(longest);
+  });
+});
+
+describe('떠 있던 사진이 그대로 로딩 화면이 된다(사용자 결정 2026-12-25)', () => {
+  const slides = [...site.querySelectorAll('.slide__img')];
+  const srcset = (i: number): string => (slides[i]!.getAttribute('srcset') ?? slides[i]!.getAttribute('data-srcset'))!;
+  const names = slides.map((_, i) => photoName(srcset(i))!);
+
+  /** 랜딩의 사진 하나(떠 있는 것)와 덮개만 있는 문서. loaded: 떠 있는 사진이 다 왔나. */
+  function page(slide: number, loaded = true): { launch: HTMLElement; art: HTMLImageElement; arrive(): void } {
+    document.body.innerHTML = `
+      <div class="slide is-on"><img class="slide__img" src="/site/${names[slide]}-1920.webp" srcset="${srcset(slide)}" /></div>
+      <div data-launch><div class="launch__art"><img src="/site/${names[0]}-1920.webp" srcset="${srcset(0)}" /></div></div>`;
+    const launch = document.querySelector<HTMLElement>('[data-launch]')!;
+    const hero = document.querySelector<HTMLImageElement>('.slide__img')!;
+    const art = launch.querySelector('img')!;
+    const state = (width: number): void => {
+      Object.defineProperty(hero, 'complete', { configurable: true, value: width > 0 });
+      Object.defineProperty(hero, 'naturalWidth', { configurable: true, value: width });
+    };
+    state(loaded ? 1920 : 0);
+    art.decode = vi.fn(() => Promise.resolve());
+    return {
+      launch,
+      art,
+      arrive() {
+        state(1920);
+        hero.dispatchEvent(new Event('load'));
+      },
+    };
+  }
+  afterEach(() => {
+    document.body.innerHTML = '';
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('사진 이름은 후보(srcset)에서 읽는다', () => {
+    expect(names).toEqual(['sunset-lambo', 'alpine-amg', 'feature-cars']);
+    expect(photoName('')).toBeNull();
+    expect(photoName(null)).toBeNull();
+  });
+
+  it('덮개 사진은 떠 있는 사진을 따라가고 미리 풀어 둔다', () => {
+    const { launch, art } = page(1);
+    dressLaunch(launch);
+    expect(art.getAttribute('srcset')).toBe(srcset(1));
+    expect(art.getAttribute('src')).toBe('/site/alpine-amg-1920.webp');
+    expect(art.decode).toHaveBeenCalledTimes(1);
+  });
+
+  it('떠 있는 사진이 아직 오는 중이면 다 온 앞 사진을 그대로 두었다가 오면 갈아입는다 — 느린 회선에서 눌러도 덮개와 로딩 화면이 비지 않는다', () => {
+    const { launch, art, arrive } = page(1, false);
+    dressLaunch(launch);
+    expect(art.getAttribute('srcset')).toBe(srcset(0));
+    rememberPhoto(launch);
+    expect(sessionStorage.getItem(BOOT_PHOTO_KEY)).toBe('sunset-lambo');
+    arrive();
+    expect(art.getAttribute('srcset')).toBe(srcset(1));
+    rememberPhoto(launch);
+    expect(sessionStorage.getItem(BOOT_PHOTO_KEY)).toBe('alpine-amg');
+  });
+
+  it('덮개가 켜진 뒤에는 바꾸지 않는다 — 펼치는 중에 다음 사진으로 넘어가도 그림이 튀지 않는다', () => {
+    const { launch, art } = page(2);
+    launch.classList.add('is-on');
+    dressLaunch(launch);
+    expect(art.getAttribute('srcset')).toBe(srcset(0));
+  });
+
+  it('덮개에 선 사진의 이름을 이 탭에만 적어 게임에 넘긴다. 저장소를 못 써도 멈추지 않는다', () => {
+    const { launch } = page(2);
+    dressLaunch(launch);
+    rememberPhoto(launch);
+    expect(sessionStorage.getItem(BOOT_PHOTO_KEY)).toBe('feature-cars');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('막힘');
+    });
+    expect(() => rememberPhoto(launch)).not.toThrow();
+  });
+
+  it('게임은 적힌 사진만 처음부터 받아 로딩 화면을 연다(미리 받기 · 사진 · 후보 모두 랜딩이 받아 둔 그대로)', () => {
+    for (const i of [0, 1, 2]) {
+      const got = bootPhoto(game, names[i]!);
+      expect(got.name).toBe(names[i]);
+      expect(got.preload).toMatchObject({ rel: 'preload', as: 'image', imagesrcset: srcset(i) });
+      expect(got.img).toEqual({ src: `/site/${names[i]}-1920.webp`, srcset: srcset(i) });
+    }
+    // 고르기 전에 받기 시작하는 사진이 없다(첫 장을 헛되이 받지 않는다).
+    expect(gameHtml).not.toMatch(/<(?:img|link)[^>]*\/site\//);
+  });
+
+  it('적힌 것이 없거나(새 탭에서 주소로 옴) 모르는 값이거나 저장소가 막혔으면 첫 장', () => {
+    for (const v of [null, '../evil', '']) expect(bootPhoto(game, v).name).toBe('sunset-lambo');
+    expect(bootPhoto(game, 'alpine-amg', true).name).toBe('sunset-lambo');
+  });
+
+  it('사진마다 후보 폭·원본 크기가 같다 — 이름만 바꿔도 같은 자리에 그려진다', () => {
+    for (let i = 0; i < slides.length; i++) {
+      expect(srcset(i).replaceAll(names[i]!, names[0]!)).toBe(srcset(0));
+      for (const k of ['sizes', 'width', 'height']) expect(slides[i]!.getAttribute(k), k).toBe(slides[0]!.getAttribute(k));
+    }
   });
 });
