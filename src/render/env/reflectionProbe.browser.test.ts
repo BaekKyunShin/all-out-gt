@@ -5,6 +5,7 @@ import {
   HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
@@ -16,7 +17,7 @@ import {
   WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CubeUVFilter, cubeUVLayout } from './probeFilter';
 import { PROBE_LAYER, ReflectionProbe } from './reflectionProbe';
 
@@ -199,6 +200,16 @@ describe('ReflectionProbe', () => {
     };
     expect(centerRed()).toBeGreaterThan(200);
     const base = r.info.memory.geometries;
+    // three의 info는 차 대역(InstancedMesh)의 자리·색 버퍼를 세지 않는다 → 직접 센다.
+    let buffers = 0;
+    const create = vi.spyOn(gl, 'createBuffer').mockImplementation(() => {
+      buffers++;
+      return WebGL2RenderingContext.prototype.createBuffer.call(gl);
+    });
+    const remove = vi.spyOn(gl, 'deleteBuffer').mockImplementation((b) => {
+      buffers--;
+      WebGL2RenderingContext.prototype.deleteBuffer.call(gl, b);
+    });
     const probe = new ReflectionProbe(r, scene, { enabled: true, size: 32, facesPerFrame: 6 });
     const track = {
       length: 200,
@@ -209,10 +220,14 @@ describe('ReflectionProbe', () => {
       },
     };
     probe.addStrips([road], track as never);
-    probe.update(new Vector3(0, 0, 0), { s: 100 });
+    probe.update(new Vector3(0, 0, 0), { s: 100, cars: [{ matrixWorld: new Matrix4(), length: 4.5, width: 2, color: new Color(1, 1, 1) }] });
     expect(r.info.memory.geometries).toBeGreaterThan(base);
+    expect(buffers).toBeGreaterThan(0);
     probe.dispose();
     expect(r.info.memory.geometries).toBe(base);
+    expect(buffers).toBe(0);
+    create.mockRestore();
+    remove.mockRestore();
     expect(scene.children).toEqual([road]);
     // 원본 도로는 그대로 그려지고(같이 쓰던 정점 버퍼가 살아 있다), 정점을 고치면 그 버퍼로 올라간다
     // (버퍼를 지웠다 새로 만들면 그리기 상태가 옛 버퍼를 계속 물고 있어 옮긴 도로가 화면에 반영되지 않는다).
