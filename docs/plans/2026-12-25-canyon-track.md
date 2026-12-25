@@ -1,0 +1,269 @@
+# 레드 캐니언 서킷 구현 계획
+
+> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+
+> **현재 상태 (2026-12-25)** — 계획을 썼다. 1단계(차 모델 압축 · 서킷 바꾸기 버퍼 누적)를 별도 워크트리 `.claude/worktrees/car-pack`(브랜치 `feat/car-pack`)에서 시작했다. 협곡 코드는 아직 없다. 달라진 점은 이 메모가 본문보다 우선한다.
+
+**Goal:** 유타 아치스 국립공원의 실제 지형 위를 달리는 네 번째 서킷 「레드 캐니언 서킷」(`canyon`)을, 지금 서킷보다 느리지 않게 그리고 차와 한 화면으로 보이게 만든다.
+
+**Architecture:** 시뮬레이션은 코스 데이터만 더한다(`SIM_VERSION` 4 그대로). 땅과 절벽의 모양은 USGS 레이저 원본 점에서, 절벽의 무늬는 저작권이 풀린 실제 사진에서 뽑아 **미리 굽는다**. 게임은 구운 색·노멀·그늘 높이를 한 번씩만 읽고, 해·하늘빛·안개·노출은 다른 재질과 똑같이 게임 것을 받는다.
+
+**Tech Stack:** TypeScript · three r186 · Vite · vitest(unit/browser/slow/engines) · Playwright · sharp · meshoptimizer(있음) · Node 24(`.ts` 직접 실행) + `worker_threads`. **새 개발 의존성 하나**: `laz-perf` 0.0.7(점 구름 풀기, Apache-2.0).
+
+설계: [`2026-12-25-canyon-track-design.md`](2026-12-25-canyon-track-design.md)(이하 「설계」, 이 문서보다 우선). 시험 코드 `2026-12-25-canyon-track/spike/`는 방법만 참고한다. 바로 앞 서킷의 과정은 [`2026-12-23-alpine-track.md`](2026-12-23-alpine-track.md).
+
+---
+
+## 우선순위 (사용자, 2026-12-25)
+
+1. 사실성과 현실감이 아주 높아야 한다.
+2. 차와 배경이 한 화면, 한 빛으로 보여야 한다.
+3. 게임이 느려지면 안 된다 — 같은 날 번갈아 잰 도심·해안보다 느리면 합치지 않는다.
+
+화질이나 해상도를 낮춰서 속도나 용량을 맞추지 않는다.
+
+## 모든 작업의 완료 조건
+
+1. **TDD**: 시험 먼저(실패 확인) → 최소 구현 → 통과 → 다듬기. 픽셀은 스크린샷으로 직접 본다.
+2. **세 서킷은 그대로**: 공용 코드를 만지면 `scripts/perf/shots.mjs`로 전후 화면을 견준다(평균 차이 0.5/255 미만).
+3. **굽는 계산은 순수 함수**(`src/render/track/scenery/canyon/bake/*.ts`, 서로 `.ts`를 붙여 가져온다). 게임 묶음에 들어가지 않는다.
+4. **원본은 메인 체크아웃의 `.assets-cache/canyon/`에만.** 워크트리의 `.assets-cache`는 그 폴더로 가는 심볼릭 링크다(gitignore). 커밋하는 것은 `public/assets/canyon/`과 메타 JSON.
+5. **커밋**: 한국어 `type: 요약`(35자 이내), `git add`는 파일을 하나씩(`vitest.agent.config.ts`를 넣지 않는다). 푸시 · PR 병합 · 배포는 그때마다 사용자 승인.
+6. **명령**(워크트리 루트에서): 단위 `npx vitest run --project unit <파일>` · 브라우저 `npx vitest run --config vitest.agent.config.ts --project browser <파일>` · 타입 `npm run typecheck` · 개발 서버 `npx vite --config vite.agent.config.ts --port 5241 --strictPort`(5173 · 4173 금지).
+7. 속도는 **같은 날 같은 빌드에서 네 서킷을 번갈아** 잰다(`scripts/perf/profile.mjs`, 다른 작업이 없는 틈).
+8. 단계를 시작할 때마다 `git fetch origin && git log --oneline HEAD..origin/main`을 보고, 새것이 있으면 합친다.
+
+## 설계를 구현으로 옮기며 정한 것
+
+| 설계 | 이 계획 | 까닭 |
+|---|---|---|
+| 벽을 마주 보는 조각으로 펴서 굽는다 | **삼각형을 면 방향으로 모아 조각을 만든다**(`bake/patches.ts`). 알프스의 `charts.ts`는 위에서 본 네모를 쓴다 | 수직 벽은 위에서 보면 선이라 네모로 나눌 수 없다 |
+| 노멀을 굽는다 | 꼭짓점 노멀에서 식으로 만드는 축(`bake/frame.ts`) 위의 기울기 두 값(BC5). 굽는 쪽과 셰이더가 같은 식을 쓴다 | 접선 속성이 필요 없고, 전조등·투광등도 요철을 받는다 |
+| 무늬를 되풀이 없이 섞는다 | **사진 조각을 벽에 겹쳐 붙인다**(`bake/decals.ts`): 조각마다 그 자리의 벽을 정면으로 비추고, 가장자리는 들쭉날쭉한 좁은 경계로 잇는다. 세로 자리는 벽의 아래·가운데·위에 맞춘다 | 세계 좌표로 비추므로 텍스처 조각 경계에서도 무늬가 이어진다. 한 장을 반복해 까는 것보다 되풀이가 훨씬 덜 보인다 |
+| 사진 조각 셋 | 붙이기 전에 **퍼블릭 도메인·CC0 사진을 더 찾아 열 조각 이상**으로 | 0.63km²에 셋이면 한 화면에 같은 금이 여러 번 보인다 |
+| 하늘이 보이는 정도 | 꼭짓점에 1바이트 | 텍스처 읽기를 늘리지 않는다. 가는 틈의 그늘은 색에 굽는다 |
+| 절벽·땅 | 메시 하나에서 갈라 **절벽(조각 그림)과 땅(위에서 본 그림)** 두 재질. 만나는 띠는 같은 색 함수로 굽는다 | 땅까지 조각으로 펴면 그림이 두 배가 된다 |
+
+---
+
+# 1. 차 모델 압축 · 버퍼 누적 (별도 PR — `feat/car-pack`)
+
+### Task 1.1: 서킷을 바꿀 때 남는 버퍼
+
+원인(2026-12-25 확인): 살아남은 버퍼가 **모두 `InstancedMesh`의 `instanceMatrix`·`instanceColor`**다(가로등·옥상·관중·깃발·가로수·방파석·반사 프로브의 차 대역). three는 이 둘을 지오메트리가 아니라 그 메시의 `dispose()`에서만 지운다. 높음 품질에서 한 바퀴(알프스 → 도심 → 해안) 돌 때마다 약 44개·1.5MB가 남는다.
+
+**Files:** Modify `src/render/track/trackScene.ts`(dispose) · `src/render/env/reflectionProbe.ts`(dispose) · `src/render/track/scenery/alpine/index.ts`(같은 일을 따로 하던 줄 제거). Test `src/app/trackSwap.browser.slow.test.ts` · `src/render/env/reflectionProbe.browser.test.ts`.
+
+**Step 1 — 실패하는 시험.** 살아 있는 GL 버퍼를 세는 도구를 시험에 넣고, 왕복 뒤 수가 처음과 같은지 본다.
+
+```ts
+/** 이 화면의 살아 있는 GPU 버퍼 수(three의 info에는 없다: 자리 버퍼는 지오메트리로 세지 않는다). */
+function countBuffers(gl: WebGL2RenderingContext): () => number {
+  const live = new Set<WebGLBuffer>();
+  const { createBuffer, deleteBuffer } = gl;
+  gl.createBuffer = () => { const b = createBuffer.call(gl); live.add(b); return b; };
+  gl.deleteBuffer = (b) => { if (b) live.delete(b); deleteBuffer.call(gl, b); };
+  return () => live.size;
+}
+```
+
+**Step 2** `npx vitest run --config vitest.agent.config.ts --project browser-slow src/app/trackSwap.browser.slow.test.ts -t 도심` → FAIL(버퍼가 는다).
+
+**Step 3 — 구현**
+
+```ts
+// trackScene.ts dispose() 맨 앞
+// 자리·색 버퍼는 three가 InstancedMesh의 dispose에서만 지운다(지오메트리를 버려도 GPU에 남는다).
+group.traverse((o) => { if (o instanceof InstancedMesh) o.dispose(); });
+```
+
+프로브는 `this.proxies?.dispose()`.
+
+**Step 4** 통과. `spike/swap-leak.mjs`와 같은 방법으로 높음 품질 열두 번 왕복 → 버퍼 수가 처음 값으로 돌아온다. **Step 5** 커밋 `fix: 서킷을 바꿀 때 남던 버퍼 정리`.
+
+### Task 1.2: 압축 풀기를 함께 쓰는 곳으로 — `src/render/core/packed.ts`
+
+**Files:** Create `src/render/core/packed.ts` · `packed.test.ts`. Modify `src/render/track/scenery/alpine/meshCodec.ts`(`inflate` 제거) · `alpine/index.ts` · `meshCodec.test.ts`.
+
+```ts
+/** deflate(zlib)로 담은 것을 푼다. 브라우저에 풀기 기능이 없으면(사파리 16.3·파이어폭스 112까지) three에 든 fflate로. */
+export async function inflate(body: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Uint8Array<ArrayBuffer>>
+/** 받아서 푼다. onProgress = 받은 몫(0~1), 서버가 크기를 알려 주지 않으면 부르지 않는다. 같은 파일을 한꺼번에 물으면 한 번만 받는다. */
+export function fetchPacked(url: string, onProgress?: (done: number) => void): Promise<ArrayBuffer>
+```
+
+시험: 풀면 바이트까지 같다 · `DecompressionStream`이 없어도 같다 · 받은 몫이 0에서 1로 늘기만 한다 · 404와 깨진 자료는 거절한다(그다음 요청은 다시 받는다) · 동시에 둘이 물으면 `fetch`는 한 번. 커밋 `refactor: 압축 풀기를 공용으로 분리`.
+
+### Task 1.3: 차 12종 담기
+
+**Files:** Create `src/data/carFiles.ts`(`carModelFile(id)` = `assets/cars/<id>.glb.z`) · `src/data/carPacks.json`(차마다 푼 크기와 SHA-256) · `src/data/carPacks.test.ts`. Modify `scripts/assets/optimize-car.mjs`(출력이 `.glb.z`면 deflate 9로 담고 `carPacks.json`을 갱신, `--pack-only`는 이미 줄인 GLB를 담기만). Replace `public/assets/cars/<id>.glb` → `<id>.glb.z`.
+
+시험: 12종 모두 푼 바이트의 SHA-256이 원본과 같다 · 합계가 25MB 아래다 · `.glb`가 남아 있지 않다. 원본 해시는 `git show origin/main:public/assets/cars/<id>.glb`에서 잰다. 커밋 `build: 차 모델 무손실 압축`.
+
+### Task 1.4: 게임이 담은 모델을 읽는다
+
+**Files:** Modify `src/render/car/carModels.ts` · `modelCar.ts`(`loadRig`) · `carModels.test.ts` · `src/data/stockPaints.test.ts` · `site/prefetch.ts` · `e2e/site.spec.ts` · `e2e/build.spec.ts` · 스크립트 첫 주석(`car-outlines`·`car-thumbs`·`optimize-car`) · `CLAUDE.md`.
+
+- `fit.url`이 `.z`로 끝나면 `fetchPacked` → `loader.parseAsync`, 아니면(개발 모델) 지금처럼.
+- three의 기본 로더 관리자(`pendingLoads.ts`가 본다)에 시작·끝을 알린다. 빠지면 서킷을 바꿀 때 가림막이 너무 일찍 걷힌다.
+- 시험(브라우저): 담은 모델로 만든 차의 메시 수·재질 수가 전과 같다(`modelCar.browser.test.ts`가 이미 차마다 본다) · 진행률이 1까지 간다 · 못 받으면 거절한다.
+
+커밋 `feat: 압축한 차 모델 읽기`.
+
+### Task 1.5: 확인
+
+| 볼 것 | 방법 | 기준 |
+|---|---|---|
+| 화면이 그대로 | `shots.mjs`로 main과 견줌(차 12종 썸네일 굽기 결과도) | 평균 차이 0.5/255 미만 |
+| 올리는 양 | `npx vite build` 결과물 크기 전후 | 약 20MB 감소 |
+| 첫 화면 시간 | `scripts/perf/trackLoad.mjs`를 전후 번갈아 | 느려지지 않는다 |
+| 차를 넘길 때 멈칫 | 차고에서 12종을 넘기며 가장 긴 프레임 전후 | 늘지 않는다. 늘면 풀기를 워커로 |
+| 옛 탭 | `.glb`가 404인 상태로 main 빌드를 열어 다른 차를 고른다 | 직접 만든 차체로 완주 |
+| 시험 | 단위 · 브라우저 · 느린 시험 · E2E | 통과 |
+
+코드 리뷰(`superpowers:requesting-code-review`) → **푸시와 PR은 사용자에게 묻는다.**
+
+---
+
+# 2. 코스 → 회색 땅에서 달리기
+
+### Task 2.1: 코스 데이터와 시험
+
+**Files:** Create `src/data/tracks/canyon.ts` · `canyonCourse.json`(설계 `course.json`의 `points` + 원점) · `canyon.test.ts`. Modify `types.ts`(`CanyonSceneryDef { kind: 'canyon' }`) · `index.ts`(차례 해안 · 협곡 · 알프스 · 도심).
+
+시험(알프스와 같은 꼴): 길이 3.75~3.82km · 최소 반지름 33~40m · 겹침 0 · 20m 경사 ≤ 8% · 고저 차 85~95m · 출발 직선(200~440m) 곡률 ≤ 0.002·경사 ≤ 1.3% · 꼭대기 구심력 ≤ 중력의 65% · 길옆 노면 `dirt` · 레이싱 라인 최저 속도가 도심보다 높고 해안보다 낮다 · 제어점의 x·z가 `docs/plans/2026-12-25-canyon-track/course.json`과 같다(**코스 모양은 확정이다**).
+
+좌표의 소수는 다시 계산하지 않는다(지문이 비트까지 본다).
+
+### Task 2.2: 상대 차가 벽을 스치는 두 곳
+
+진행거리 720~760m와 1,900~1,920m의 길옆을 6 → 8m로 넓힌다(제어점의 `runoffLeft`·`runoffRight`만, 중심선은 그대로). `src/sim/ai/canyonLap.slow.test.ts`를 먼저 쓴다: 시험 운전 12종 × 마름·젖음·눈과 상대 차 페이스 0.92의 12종 × 마름·젖음·눈이 **벽 접촉 0**. 넓힌 뒤에도 닿으면 그 자리만 1m씩 더 넓히고, 까닭을 이 문서에 적는다.
+
+### Task 2.3: 기준 파일
+
+`UPDATE_SIM_FINGERPRINT=1 UPDATE_SOLO_GOLDEN=1 …` → `UPDATE_ENGINE_GOLDEN=1 …`(한 줄 명령은 `src/sim/versionGuard.ts`). `git diff`로 **협곡 몫만 더해졌는지** 확인하고 `npm run test:engines`. `ROOM_RULES`를 하나 올리고 방 기준을 다시 만든다(협곡을 모르는 옛 탭 때문). 트랙이 셋이라고 적은 시험 가운데 깨지는 것만 고친다(메뉴·기록 화면·서버 한도는 8단계).
+
+### Task 2.4: 실제 지형 배경의 공용 코드 — `scenery/land/`
+
+`git mv`로 옮긴다: `atlas`·`atlas.worker`·`atlasPool` · `floodlights` · `hillShade` · `veil` · `rail` · `spareLand` · `meshCodec`(+ 각 시험), `shadedSunBegin`(`ground.ts`에서). 받기·기다리기·다시 묻기(`alpine/index.ts`의 `grab`·`within`·`hold`·`stand`)는 `land/loading.ts`로 떼고 시험을 먼저 쓴다(끊기면 한 번 더 · 상한이 지나면 온 것으로 · 버리면 멈춤). `spareLand`는 땅의 색을, `floodlights`는 등주 자리를 인자로 받는다. **알프스 화면이 옮기기 전후로 같은지** `shots.mjs`(낮·노을·밤·비)로 견준다.
+
+### Task 2.5: 회색(붉은 흙) 땅에서 달리기
+
+`trackScene.ts`의 알프스 분기와 `Game.ts`의 프로브 거리(`kind === 'alpine'`)를 「실제 지형 배경」으로 넓히고, `scenery/canyon/index.ts`가 우선 `spareLand`의 땅·가드레일·관중석·출발 게이트로 선다. `?track=canyon`으로 한 바퀴 완주, 화면 한 장 확인.
+
+---
+
+# 3. 레이저 점 → 바위 → 메시, 먼 땅
+
+굽기 실행 `node scripts/assets/canyon.mjs <단계…>`. 중간 결과는 `.assets-cache/canyon/work/`. 저장·일꾼 도구는 `alps/store.mjs`·`workers.mjs`를 같이 쓰게 `scripts/assets/land/`로 옮긴다.
+
+| 단계 | 하는 일 | 순수 함수(시험) |
+|---|---|---|
+| `fetch` | EPT 점 구름(코스 둘레는 가장 촘촘히, 먼 탑은 1m 간격 깊이까지) · 1m/4m 지형 · NAIP · 사진 · 스캔 | `bake/ept.ts`: 네모에 걸친 조각 고르기 · 웹 메르카토르 ↔ UTM 12N 왕복 오차 < 1cm(Karney 급수) |
+| `surface` | 점 → 0.5m 칸의 가장 높은 점 → 8m 넘는 덩어리만 바위로 되살리기 | `bake/restore.ts`: 5m 나무는 지우고 8m 탑은 남긴다 · 외톨이 점은 버린다 · 되살린 가장자리가 매끄럽다 |
+| `grade` | 도로에 맞춰 깎고 돋우기(벽 바깥 9m까지만), 얇은 층의 턱, 층 경계면(`contact`) | `bake/grade.ts`: 도로·길옆 위로 땅이 올라오지 않는다 · 9m 밖 절벽은 한 칸도 바뀌지 않는다 · 턱은 경계면 아래 띠에만 |
+| `view` | 코스에서 보이는 곳과 화면 한 칸의 크기(알프스 `viewshed` 그대로) | 있음 |
+| `mesh` | 부피에서 등위면 → 줄이기 → 절벽·땅 가르기 → 단계 셋(`full`·`lite`·`probe`) | `bake/isosurface.ts`: 수직 벽에 1m마다 꼭짓점 · 열린 변은 상자 가장자리뿐 · 위상이 닫혀 있다. `bake/reduce.ts`: 칸 경계에 틈이 없다 · 길에서 가까울수록 촘촘 |
+| `far` | 코스 밖 땅(9km까지)과 먼 바위탑 | 탑의 폭 ÷ 높이가 점 구름과 ±15% — 피라미드가 아니다 |
+
+- 줄이기는 `meshoptimizer`(있음). 한 칸 안을 줄일 때 테두리를 잠그고, 반 칸 비킨 칸으로 한 번 더 돌려 테두리를 줄인다.
+- 목표 삼각형: `full` 45만 · `lite` 13만 · `probe` 1.5만(먼 땅 포함). 화면 밖은 256m 칸으로 거른다.
+- 확인: 회색 재질로 게임에 올려 `shots-day.json`·`shots-sunset-rain.json`의 여섯 자리와 실제 사진의 윤곽을 견준다.
+
+---
+
+# 4. 절벽·땅 굽기, 그늘, 반사광 → 관문 ①
+
+### Task 4.1: 벽 사진 모으기
+
+위키미디어 공용에서 퍼블릭 도메인·CC0만(원본 페이지에서 조건을 다시 확인하고 `credits.json`에 적는다). 정면에 가깝게 찍힌 사암 벽을 네모로 잘라 원근을 편다 → 햇빛의 큰 얼룩을 나눠 없앤다 → 눈으로 하나씩 본다. 매끈한 벽 6 · 금이 많은 벽 3 · 꼭대기 2 · 발치의 얇은 층 2를 목표로 한다.
+
+### Task 4.2: 조각 펴기 — `bake/patches.ts` · `bake/frame.ts`
+
+```ts
+export interface Patch { axis: V3; u: V3; v: V3; u0: number; v0: number; texel: number; w: number; h: number; layer: number; px: number; py: number; tris: Uint32Array }
+export function planPatches(mesh: Mesh, need: Float32Array, o: { maxPixels: number; pad: number; finest: number }): Patch[]
+export function wallFrame(n: V3): [V3, V3]   // 꼭짓점 노멀 → 기울기의 두 축. 셰이더(WALL_FRAME)와 같은 식
+```
+
+시험: 모든 삼각형이 정확히 한 조각에 든다 · 조각 안에서 겹치지 않는다(칸마다 한 번) · 축과의 각이 60° 안 · 촘촘함이 필요한 값 이상 · 층에 겹치지 않게 채워진다 · `wallFrame`은 위를 보는 면에서도 끊기지 않고 GLSL과 값이 같다(브라우저 시험).
+
+### Task 4.3: 벽의 색과 요철 — `bake/decals.ts` · `bake/wall.ts`
+
+- 사진 조각을 벽에 겹쳐 붙인다(위 표). 자리는 푸아송 원반, 방향은 그 둘레 벽의 평균, 좌우 뒤집기·크기 ±15%.
+- 가까운 결(13m 사진)·발치의 얇은 층(`cliff_side`)·물 자국의 큰 얼룩은 같은 함수에서 더한다. 요철은 사진의 밝기에서.
+- 깎은 벽(협곡 입구)에는 턱과 갈라진 틈을 메시와 노멀 모두에 넣는다.
+- 시험: 어느 점에서도 덮인다 · 조각 경계에서 값이 튀지 않는다(이웃 칸 차이의 상한) · 같은 사진 자리가 60m 안에 두 번 나오지 않는다 · 평균색이 기준 색과 ±3%.
+
+### Task 4.4: 땅의 색 — `bake/soil.ts`
+
+NAIP의 그림자를 걷고 덤불·옛 도로를 지워 메운다(알프스 `fill.ts`). 붉은 흙으로 맞춘다. 덤불 자리 목록은 5단계가 쓴다. 시험: 그늘 경계 줄의 단차 ≤ 5% · 지운 자리의 색이 둘레와 ±4%.
+
+### Task 4.5: 그늘 높이와 하늘 — `bake/shade.ts`
+
+시간대마다 「이 높이 아래는 그늘」 한 장(낮 1m·노을 2m 칸, 16비트), 꼭짓점의 하늘이 보이는 정도. 시험: 높이 h인 벽의 그늘 길이 = h ÷ tan(고도) ±1칸 · 해를 마주 보는 벽은 볕 · 평지의 하늘 = 1, 좁은 협곡 바닥은 해석값 ±5%.
+
+### Task 4.6: 게임에 넣기 — `cliffs.ts` · `ground.ts` · `shade.ts`
+
+- 절벽: 색 1 + 노멀 1 + 그늘 1, 60m 안에서만 결 1. 땅: 색 1 + 그늘 1, 가까이서 결 1~2.
+- 붉은 반사광(하늘이 덜 보일수록) · 젖음 · 눈(평평한 곳과 턱에만) · 안개(`veil`).
+- 차·도로의 그늘은 `hillShade`와 투광등 그림의 G 채널(알프스와 같은 길).
+- `TrackLook`: 낮 325°·노을 60°(고도 7°)·밤 330°, `countryside`.
+- 반사 프로브·반사맵에 `probe` 메시.
+- 브라우저 시험: 셰이더 오류 0 · 재질의 텍스처 읽기 상한 · 시간대를 바꿔도 프로그램 수 그대로 · 버리면 GPU 자원이 처음으로.
+
+### Task 4.7: 내려받기
+
+`src/data/canyonMeta.json` + 지문 시험 `canyonMeta.test.ts`(코스·부지·해 자리를 고치고 다시 굽지 않으면 실패하고 돌릴 단계를 알려 준다). 조건마다 12MB 이하.
+
+### 관문 ① — 멈추고 보여 준다
+
+1. **속도**: 덤불·바위 없이 직렬 일 ≤ 같은 때 도심의 92%(높음). 중간·낮음도 잰다.
+2. **판정 넷**(설계 4-5): 능선과 탑이 실제 사진과 겹친다 · 되풀이와 늘어남이 없다 · 낮·노을·밤·비·눈 모두 차와 한 화면 · 벽 옆 5m에서도 뭉개지지 않는다.
+3. 설계 4-5 「고칠 것」 표의 여섯 줄을 하나씩 확인한다(덤불은 5단계).
+4. 아티팩트 한 장: 정할 것을 맨 위에 → 실제 사진과 같은 자리의 비교 → 승인한 시험 그림과 전후 → 모자란 점과 재지 못한 것. **승인한 시험 그림보다 못해 보이면 보여 주기 전에 고친다.**
+
+---
+
+# 5. 덤불·바위·모래 덮인 길가·먼지·먼 산맥 → 관문 ②
+
+| Task | 무엇 | 시험 |
+|---|---|---|
+| 5.1 | 덤불 임포스터: `treeAtlas.mjs`로 회녹색 산쑥 · 마른 풀 · 짙은 향나무를 굽는다(가장 촘촘한 모델). 실제 자리(NAIP)에 세우고, 20m 안은 겹판. 알프스 `forest.ts`의 거리 단계·칸 나누기를 `land/`로 넓혀 쓴다 | 벽 3m 안에 없다 · 모든 덤불이 한 칸에 · 그리기 묶음 상한 |
+| 5.2 | 바위: 큰 것 몇백 개만 메시, 나머지는 임포스터. 절벽 밑에 많고 들에는 드물게 | 도로·길옆을 침범하지 않는다 |
+| 5.3 | 길가의 모래: 도로 재질에 가장자리 띠 하나(다른 서킷은 그대로) | 세 서킷 화면이 한 비트도 안 바뀐다 |
+| 5.4 | 먼지: 길옆 흙을 밟으면 붉은 먼지(노면 색을 따른다) | 노면별 먼지 색 |
+| 5.5 | 라살 산맥: 하늘에 붙이는 띠 그림. 실제 지형에서 능선을 뽑는다 | 방위·앙각이 지형과 ±0.2° |
+
+**관문 ②**: 설계 6절 전부. 높음·중간·낮음에서 네 서킷을 번갈아 재어 **도심·해안보다 느리지 않다**(목표 도심의 95% 이하). 넘으면 작은 돌 → 먼 덤불 → 가까운 결 순으로 뺀다. 속도 숫자와 화면을 함께 보여 주고 멈춘다.
+
+# 6. 시간대·날씨 열두 조합 → 관문 ③
+
+운전석 8곳 × 시간대 3 × 날씨 4를 한 탭에서 찍어 직접 본다. 고칠 것을 표로 적고 하나씩. 투광등은 출발 직선 · 협곡 입구 · 헤어핀. 랜딩 사진 후보 열 장 안팎(시간대·장소·구도가 서로 다르게, 띠 비율). **관문 ③에서 멈춘다.**
+
+# 7. 로딩 · 서킷 바꾸기 · 출발 전 영상 · 메뉴 구도
+
+알프스 G와 같다: 준비된 뒤에 보이기(`ready`·`loaded`) · 못 받아도 달리기 · `introAerial`(남쪽 사막 위에서 협곡 속으로 — 카메라 길이 바위에 닿지 않는지 시험) · `TRACK_SHOTS` · 첫 로딩과 바꾸기 시간(`trackLoad.mjs`) · 열두 번 왕복 뒤 GPU 자원.
+
+# 8. 기록 화면 · 서버 한도 · 랜딩 · 문서
+
+- **방향키 이동부터**: 트랙이 넷이면 고르기가 두 줄이 된다. ↓가 다음 항목이 아니라 둘째 줄을 고르게 되는 문제를 먼저 정한다. 기록 화면은 1920×1080에 넷이 스크롤 없이. UI/UX 검토를 따로 받는다.
+- 서버: 144판 → 기록 올리기 선수 200 · 주소 600번/시간(`server/limits.test.ts`). 다 찬 두 계정으로 `freeSpace`가 실제로 비우는지 본다.
+- 랜딩: 서킷 띠 · 내 기록 표 · 버그 제보 목록 · 소식 · `llms.txt` · README · `CLAUDE.md`. main을 먼저 합친다.
+
+# 9. 전체 시험 · 리뷰 · 속도 → PR
+
+단위 · 브라우저 · 느린 시험 · 엔진 · E2E · 방 서버. 코드 리뷰, UI/UX 검토. 네 서킷 × 세 품질 속도 비교. 올리는 양(`npm run build:vercel`은 메인 체크아웃에서만). **푸시 · 병합 · 배포는 각각 사용자 승인.**
+
+---
+
+## 위험과 대비
+
+설계 13절에 더해:
+
+| 위험 | 대비 |
+|---|---|
+| 사진 조각의 경계가 벽에 줄로 보인다 | 경계를 사진의 어두운 금을 따라 자른다. 그래도 보이면 넓은 색은 넓게, 잔결은 좁게 섞는다(두 단계 섞기) |
+| 줄인 메시의 윤곽이 뾰족하게 각진다 | 하늘과 만나는 윤곽은 화면 한 칸 안으로 줄이기 상한을 따로 둔다 |
+| 조각 그림이 12MB를 넘는다 | 읽지 않는 칸 메우기(`used.ts`) → 안 보이는 면 빼기 → 먼 벽의 촘촘함 순으로. 눈에 띄면 줄이지 않고 묻는다 |
+| 공용 코드를 옮기다 알프스가 달라진다 | Task 2.4의 전후 화면 비교 |
