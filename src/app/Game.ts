@@ -49,7 +49,7 @@ import { buildGantryLights, panelOnScreen, type GantryLights } from '../render/t
 import { gantryFrame } from '../render/track/scenery/venueLayout';
 import { coolDown } from '../sim/ai/coolDown';
 import { AiDriver } from '../sim/ai/driver';
-import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
+import { rivalLine, type RacingLine } from '../sim/ai/racingLine';
 import type { Contact } from '../sim/collision/collision';
 import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, nearMissNitro, nearMissPoints } from '../sim/race/nearMiss';
@@ -658,7 +658,7 @@ export class Game {
     this.track = buildTrack(def.layout);
     this.rebuilds.setTrack(def.id, this.track);
     this.rival.setTrack(def.id, this.track);
-    this.line = buildRacingLine(this.track, RIVAL_LINE);
+    this.line = rivalLine(this.track, def);
     this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer);
     const built = this.trackScene;
     // 늦게 온 땅·산(알프스): 아직 이 장면이면 반사맵과 프로브를 새 풍경으로 다시 굽는다.
