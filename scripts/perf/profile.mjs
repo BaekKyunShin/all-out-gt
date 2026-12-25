@@ -71,6 +71,11 @@ const DEFAULT_SWITCHES = [
   ['canyonbrush', 'hide:/canyon/brush'],
   ['canyonrocks', 'hide:/canyon/rocks'],
   ['canyoncliff', 'hide:/canyon/(cliff|farCliff)'],
+  ['canyonnear', 'hide:/canyon/near'],
+  ['canyonverge', 'hide:/canyon/verge'],
+  ['canyonfar', 'hide:/canyon/far$'],
+  ['canyonunder', 'hide:/canyon/(backing|farFloor)'],
+  ['canyonpeaks', 'hide:/canyon/skyline'],
   ['guardrail', 'hide:/guardrail'],
 ];
 const only = arg('switches', '');

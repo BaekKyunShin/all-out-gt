@@ -43,6 +43,12 @@ describe('덤불 자리 → 그리기 묶음', () => {
     expect(tiles.filter((t) => !t.near).length).toBeLessThanOrEqual(16);
   });
 
+  it('낮은 품질에서는 그림자를 드리우는 가까운 묶음이 좁다', () => {
+    const widest = (list: typeof tiles): number => Math.max(...list.filter((t) => t.near).flatMap((t) => Array.from({ length: t.count }, (_, k) => Math.abs(t.spot[k * 4 + 2]!))));
+    expect(widest(tiles)).toBeGreaterThan(90);
+    expect(widest(brushTiles(spots, ground, road, 0.55))).toBeLessThan(80);
+  });
+
   it('낮은 품질은 작은 것부터 고르게 솎고 큰 것은 남긴다', () => {
     const thin = brushTiles(spots, ground, road, 0.5);
     const count = (l: typeof tiles, big: boolean): number => l.reduce((a, t) => a + Array.from({ length: t.count }, (_, k) => t.spot[k * 4 + 3]! / BRUSH_KINDS[t.plant[k * 4 + 1]!]!.tall * BRUSH_KINDS[t.plant[k * 4 + 1]!]!.height).filter((h) => h > 1.4 === big).length, 0);

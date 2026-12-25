@@ -41,6 +41,9 @@ export interface BrushTile {
 
 /** 이보다 길에서 가까우면(m) 가까운 묶음이다: 차를 따라다니는 그림자 네모(±85m)가 닿는 곳. */
 const NEAR = 105;
+/** 촘촘함이 이보다 낮은 품질(낮음)에서는 가까운 묶음과 메시로 세우는 바위의 거리도 줄인다. */
+export const LEAN = 0.6;
+const NEAR_LEAN = 60;
 /** 묶음 한 변(m). */
 const CELL = { near: 256, far: 512 };
 /** 코스 둘레 밖의 나무(성기게 흩어져 있다). */
@@ -84,7 +87,7 @@ export function roadside(road: Float32Array, reach: number): (x: number, z: numb
 
 /** density < 1이면 작은 것을 고르게 솎는다. cells = 묶음 한 변(m). */
 export function brushTiles(spots: readonly Spot[], ground: (x: number, z: number) => Footing | undefined, road: Float32Array, density: number, cells: { near: number; far: number } = CELL): BrushTile[] {
-  const beside = roadside(road, NEAR);
+  const beside = roadside(road, density < LEAN ? NEAR_LEAN : NEAR);
   const bins = new Map<string, { near: boolean; list: { p: Spot; at: Footing; k: number }[] }>();
   spots.forEach((p, k) => {
     if (p.h < KEEP && hash(k, 9) >= density) return;

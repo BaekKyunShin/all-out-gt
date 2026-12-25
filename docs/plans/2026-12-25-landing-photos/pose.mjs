@@ -1,5 +1,5 @@
 // 랜딩 사진 촬영: 차를 서킷의 정한 자리(s)에 놓고 잠깐 달리게 한 뒤 원하는 카메라로 찍는다. 개발 서버를 5188에 띄운 뒤(npx vite --port 5188 --strictPort)
-//   node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-landing-photos/shots.json <폴더> --big [--only a,b] [--sheet 이름 --cols n]
+//   node docs/plans/2026-12-25-landing-photos/pose.mjs docs/plans/2026-12-25-landing-photos/shots.json <폴더> --big [--only a,b] [--quality high|medium|low] [--sheet 이름 --cols n]
 // 계획: { sets: [{ q: "car=…&tod=…", shots: [{ name, s, lat?, v?, n?, cam:{x,y,z,lx,ly,lz,fov,roll}|{pos,look,fov}, fx?, blur?, rivals?:[{i,ds,lat,v}], steer?, handbrake? }] }] }
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ try {
     pg.on('request', () => { fl++; last = Date.now(); });
     const st = () => { fl = Math.max(0, fl - 1); last = Date.now(); };
     pg.on('requestfinished', st); pg.on('requestfailed', st);
-    await pg.goto(`http://localhost:5188/?quality=high&drs=0&perfcheck=0&hud=0&cine=0&autopilot=1&seed=7&laps=10&${set.q}`);
+    await pg.goto(`http://localhost:5188/?quality=${arg('quality', 'high')}&drs=0&perfcheck=0&hud=0&cine=0&autopilot=1&seed=7&laps=10&${set.q}`);
     await pg.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 120000, polling: 200 });
     const t0 = Date.now();
     while (Date.now() - t0 < 90000) { await pg.waitForTimeout(400); if (fl === 0 && Date.now() - last > 3000) break; }

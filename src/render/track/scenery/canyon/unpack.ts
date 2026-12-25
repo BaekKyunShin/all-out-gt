@@ -38,7 +38,7 @@ export async function runUnpack({ file, land, heights }: UnpackJob): Promise<Unp
       const { brush } = land;
       const foot = new Foothold(out.land.soil, land.place);
       const ground = foot.at.bind(foot);
-      const rocks = brush.rocks && rockParts(unpackRocks(brush.rocks, brush.box), ground, brush.road);
+      const rocks = brush.rocks && rockParts(unpackRocks(brush.rocks, brush.box), ground, brush.road, brush.density);
       out.land.brush = brushTiles([...(brush.plants ? unpackSpots(brush.plants, brush.box) : []), ...(rocks?.pebbles ?? [])], ground, brush.road, brush.density, brush.wide ? WIDE_CELL : undefined);
       if (rocks) out.land.rocks = { boulders: rocks.boulders, shapes: rocks.shapes };
     }

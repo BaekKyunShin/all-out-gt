@@ -1,5 +1,5 @@
 import type { Boulder } from '../land/rockBatch';
-import { pebble, roadside } from './brushParts';
+import { LEAN, pebble, roadside } from './brushParts';
 import type { Footing } from './foothold';
 import { ROCK_GRID, type RockShape } from './rockFile';
 import type { Spot } from './spotFile';
@@ -31,9 +31,14 @@ const SOLID = [
   { reach: 45, size: 0.75 },
   { reach: 110, size: 1.35 },
 ] as const;
+/** 낮은 품질(LEAN)에서. */
+const SOLID_LEAN = [
+  { reach: 30, size: 0.75 },
+  { reach: 70, size: 1.8 },
+] as const;
 
-export function rockParts({ shapes, spots }: { shapes: readonly RockShape[]; spots: readonly Spot[] }, ground: (x: number, z: number) => Footing | undefined, road: Float32Array): RockParts {
-  const bands = SOLID.map((b) => ({ ...b, near: roadside(road, b.reach) }));
+export function rockParts({ shapes, spots }: { shapes: readonly RockShape[]; spots: readonly Spot[] }, ground: (x: number, z: number) => Footing | undefined, road: Float32Array, density = 1): RockParts {
+  const bands = (density < LEAN ? SOLID_LEAN : SOLID).map((b) => ({ ...b, near: roadside(road, b.reach) }));
   const boulders: CanyonBoulder[] = [];
   const pebbles: Spot[] = [];
   spots.forEach((r, k) => {

@@ -29,6 +29,14 @@ describe('rockParts(바위를 메시와 그림판으로 가르기)', () => {
     expect(pebbles.some((p) => Math.abs(p.z) < 40 && p.h > 0.7)).toBe(false);
   });
 
+  it('낮은 품질에서는 길에 더 가까운 것만 메시다(바위가 사라지지는 않는다)', () => {
+    const lean = rockParts({ shapes, spots }, ground, road, 0.55);
+    expect(lean.boulders.length).toBeLessThan(boulders.length * 0.75);
+    expect(lean.boulders.length).toBeGreaterThan(10);
+    for (const b of lean.boulders) expect(Math.abs(b.z)).toBeLessThan(90);
+    expect(lean.boulders.length + lean.pebbles.filter((p) => ground(p.x)).length).toBe(boulders.length + pebbles.filter((p) => ground(p.x)).length);
+  });
+
   it('모양은 게임의 좌표로 풀린다: 가장 긴 변이 1을 넘지 않는다', () => {
     expect(made).toHaveLength(4);
     for (const s of made) {
