@@ -165,46 +165,48 @@ export class Cliffs {
   async load(files: CanyonFiles): Promise<void> {
     if (this.dead) return;
     const { layers } = CANYON_META.wall;
-    const { blocks } = files;
-    this.made ??= { color: this.empty('color', blocks), tilt: this.empty('tilt', blocks) };
+    const { blocks, pairs } = files;
+    this.made ??= { color: this.empty('color', blocks), tilt: this.empty('tilt', pairs) };
     const { color, tilt } = this.made;
     const tries = await Promise.allSettled(Array.from({ length: layers }, async (_, l) => {
       if (this.up.has(l)) return;
       const [c, t] = await files.wall(l);
       if (this.dead) return;
       this.put(color, l, c!, blocks);
-      this.put(tilt, l, t!, blocks);
+      this.put(tilt, l, t!, pairs);
       this.up.add(l);
     }));
     const lost = tries.find((t) => t.status === 'rejected');
     if (lost) throw lost.reason;
-    this.wear(blocks);
+    this.wear(files);
   }
 
   /** 끝내 못 받은 층을 밋밋한 바위색으로 메우고, 받은 층은 그대로 쓴다(한 장도 못 받았으면 절벽 모두 밋밋한 채로 둔다). */
-  patch({ blocks }: CanyonFiles): void {
+  patch(files: CanyonFiles): void {
     if (this.dead || !this.made || this.up.size === 0) return;
     const [r, g, b] = PLAIN.rock;
     const solid = (Math.round((r * 31) / 255) << 11) | (Math.round((g * 63) / 255) << 5) | Math.round((b * 31) / 255);
     // 한 색뿐인 블록: 끝점 하나만 쓴다.
-    const flat = blocks
-      ? { color: [solid & 255, solid >> 8, solid & 255, solid >> 8, 0, 0, 0, 0], tilt: [128, 128, 0, 0, 0, 0, 0, 0] }
-      : { color: [r, g, b, 255], tilt: [128, 128] };
-    for (const kind of ['color', 'tilt'] as const) {
+    const flat = {
+      color: files.blocks ? [solid & 255, solid >> 8, solid & 255, solid >> 8, 0, 0, 0, 0] : [r, g, b, 255],
+      tilt: files.pairs ? [128, 128, 0, 0, 0, 0, 0, 0] : [128, 128],
+    };
+    for (const [kind, blocks] of [['color', files.blocks], ['tilt', files.pairs]] as const) {
       const tex = this.made[kind];
       const { layers } = CANYON_META.wall;
       const mips = ((blocks ? tex.mipmaps : [tex.image]) as { data: Uint8Array }[]).map(({ data }) => tiled(flat[kind], data.length / layers));
       for (let l = 0; l < layers; l++) if (!this.up.has(l)) this.put(tex, l, mips, blocks);
     }
-    this.wear(blocks);
+    this.wear(files);
   }
 
   /** 다 올린 그림을 끼운다. */
-  private wear(blocks: boolean): void {
+  private wear({ blocks, pairs }: CanyonFiles): void {
     if (this.dead || !this.made) return;
     const { color, tilt } = this.made;
-    // 블록 압축을 못 읽는 GPU: 밉맵을 GPU가 만드므로 한 번에 올린다.
-    if (!blocks) for (const tex of [color, tilt]) tex.needsUpdate = true;
+    // 압축하지 않은 그림은 밉맵을 GPU가 만드므로 한 번에 올린다.
+    if (!blocks) color.needsUpdate = true;
+    if (!pairs) tilt.needsUpdate = true;
     this.uniforms.wallColor.value = color;
     this.uniforms.wallTilt.value = tilt;
   }

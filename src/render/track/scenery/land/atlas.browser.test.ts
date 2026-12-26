@@ -31,6 +31,13 @@ describe('그림을 띠로 나눠 풀기(큰 그림 한 장을 여러 워커가)
     for (let b = 0; b < whole.length; b += 8) for (const e of [0, 1]) expect(Math.abs(whole[b + e]! - cut[b + e]!)).toBeLessThanOrEqual(1);
   });
 
+  it('층이 있는 두 채널 그림을 압축해 받지 않는 브라우저에는 색만 압축하고 요철은 화소 그대로', async () => {
+    const job = { kind: 'rock', url: await picture(), side: N, count: 1, compress: true } as const;
+    const [color, tilt] = await runAtlasJob({ ...job, pairs: false });
+    expect(color).toEqual((await runAtlasJob(job))[0]);
+    expect(tilt!.map((m) => m.length)).toEqual([N * N * 2]);
+  });
+
   it('압축을 못 읽는 GPU에서는 화소 그대로 띠만큼', async () => {
     const [color, tilt] = await runAtlasJob({ kind: 'rock', url: await picture(), side: N, count: 1, compress: false, strip: { from: 32, rows: 32, reach: RELIEF.reach } });
     expect(color![0]).toHaveLength(N * 32 * 4);

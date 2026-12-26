@@ -21,6 +21,7 @@ import {
 } from 'three';
 import type { TimeOfDay } from '../../../../data/conditions';
 import { patchMaterial } from '../../../core/materialPatch';
+import { pairArrays } from '../../../core/pairArrays';
 import { channel, pixels } from '../land/atlas';
 import { AtlasPool } from '../land/atlasPool';
 import { ALPS_META, alpsUrl, type AlpsMesh } from './meta';
@@ -141,7 +142,8 @@ export class Mountains {
   readonly material: MeshStandardMaterial;
   private readonly uniforms: ReturnType<typeof createMountainMaterial>['uniforms'];
   private readonly renderer: WebGLRenderer;
-  private readonly blocks: boolean;
+  /** 산의 색과 빛(층이 있는 두 채널 그림)을 압축해 올리는가. */
+  private readonly blocks: { color: boolean; light: boolean };
   private readonly aniso: number;
   private color?: Atlas;
   /** 받아 둔 빛: 끼운 것(shown)과 많아야 하나 더 — 곧 끼울 것이거나 바로 앞에 끼웠던 것(한 벌이 GPU 56MB라 더 쌓지 않는다). */
@@ -159,7 +161,8 @@ export class Mountains {
     this.uniforms = made.uniforms;
     this.renderer = renderer;
     const ext = renderer.extensions;
-    this.blocks = ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb') && ext.has('EXT_texture_compression_rgtc');
+    const color = ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb') && ext.has('EXT_texture_compression_rgtc');
+    this.blocks = { color, light: color && pairArrays(renderer) };
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
 
@@ -254,12 +257,13 @@ export class Mountains {
 
   private async fetchArray(pool: AtlasPool, kind: 'color' | FarLight, signal?: AbortSignal): Promise<Atlas> {
     const { side, layers, stack } = ALPS_META.far;
+    const blocks = this.blocks[kind === 'color' ? 'color' : 'light'];
     const sky = kind === 'color' ? undefined : await this.skyShare(signal);
     const part = (side / 2) ** 2;
     const jobs: Promise<Uint8Array[][]>[] = [];
     for (let k = 0; k * stack < layers; k++) {
       const count = Math.min(stack, layers - k * stack);
-      jobs.push(pool.run({ kind: kind === 'color' ? 'color' : 'light', url: new URL(alpsUrl(`far_${k}_${kind}.webp`), location.href).href, side, count, compress: this.blocks, sky: sky?.slice(k * stack * part, (k * stack + count) * part) }));
+      jobs.push(pool.run({ kind: kind === 'color' ? 'color' : 'light', url: new URL(alpsUrl(`far_${k}_${kind}.webp`), location.href).href, side, count, compress: blocks, sky: sky?.slice(k * stack * part, (k * stack + count) * part) }));
     }
     const all = (await Promise.all(jobs)).flat();
     const levels = all[0]!.map((first, m) => {
@@ -268,7 +272,7 @@ export class Mountains {
       return { data, width: side >> m, height: side >> m };
     });
     let tex: Atlas;
-    if (this.blocks) {
+    if (blocks) {
       const format = kind === 'color' ? RGB_S3TC_DXT1_Format : RED_GREEN_RGTC2_Format;
       tex = new CompressedArrayTexture(levels, side, side, layers, format as CompressedPixelFormat, UnsignedByteType);
     } else {

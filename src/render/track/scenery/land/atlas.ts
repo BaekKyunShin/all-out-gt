@@ -11,6 +11,8 @@ export interface AtlasJob {
   count: number;
   /** 거짓이면 압축하지 않고 화소 그대로(블록 압축을 못 읽는 GPU). */
   compress: boolean;
+  /** rock: 거짓이면 색만 압축하고 요철은 화소 그대로(층이 있는 두 채널 그림을 압축해 받지 않는 브라우저 — core/pairArrays.ts). */
+  pairs?: boolean;
   /** 빛: 이 묶음의 하늘 보임(side/2 크기 층들). */
   sky?: Uint8Array;
   /** color·rock: 그림에서 이 띠(줄)만 푼다 — 큰 그림 한 장을 여러 워커가 나눠 풀고, 부르는 쪽이 띠를 차례로 이어 붙인다(joinStrips). reach = 요철이 위아래로 더 읽을 줄(정사각 한 장일 때만). */
@@ -80,7 +82,7 @@ export async function runAtlasJob(job: AtlasJob, signal?: AbortSignal): Promise<
       const px = data.subarray(l * n * 4, (l + 1) * n * 4);
       out.push(job.compress ? compressColor(px, job.side) : [new Uint8Array(px)]);
       const { x, y } = reliefOf(px, job.side);
-      bumps.push(bump(x, y, job.side, job.side, job.compress));
+      bumps.push(bump(x, y, job.side, job.side, job.compress && job.pairs !== false));
       continue;
     }
     if (job.kind === 'color') {

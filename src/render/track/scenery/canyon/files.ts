@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from 'three';
+import { pairArrays } from '../../../core/pairArrays';
 import type { QualitySettings } from '../../../core/quality';
 import { download, joinStrips } from '../land/atlas';
 import { AtlasPool } from '../land/atlasPool';
@@ -22,6 +23,8 @@ export class CanyonFiles {
   readonly level: 'full' | 'lite';
   /** 블록 압축(BC1 · BC5)을 읽는 GPU인가. */
   readonly blocks: boolean;
+  /** 층이 있는 두 채널 그림(절벽의 요철)도 압축해 올리는가. */
+  readonly pairs: boolean;
   readonly unpack: UnpackPool;
   /** 그림은 한 무리의 워커가 나눠 푼다: 종류마다 따로 두면 한쪽이 노는 동안 다른 쪽이 줄 선다. */
   private readonly atlas: AtlasPool;
@@ -32,6 +35,7 @@ export class CanyonFiles {
     const has = (name: string): boolean => renderer.extensions.has(name);
     this.level = quality.level === 'low' ? 'lite' : 'full';
     this.blocks = has('WEBGL_compressed_texture_s3tc') && has('WEBGL_compressed_texture_s3tc_srgb') && has('EXT_texture_compression_rgtc');
+    this.pairs = this.blocks && pairArrays(renderer);
     this.atlas = new AtlasPool(hands(8), this.cut.signal);
     this.unpack = new UnpackPool(2, this.cut.signal);
     const begin = (file: string, job: Promise<unknown>): void => {
@@ -64,7 +68,7 @@ export class CanyonFiles {
   /** 절벽 한 층: [색 밉, 요철 밉]. */
   wall(layer: number): Promise<Uint8Array[][]> {
     const file = `wall_${layer}.webp`;
-    return this.take(file, () => this.atlas.run({ kind: 'rock', url: canyonUrl(file), side: CANYON_META.wall.side, count: 1, compress: this.blocks }));
+    return this.take(file, () => this.atlas.run({ kind: 'rock', url: canyonUrl(file), side: CANYON_META.wall.side, count: 1, compress: this.blocks, pairs: this.pairs }));
   }
 
   /** 가까운 땅: [색 밉, 요철 밉]. */
