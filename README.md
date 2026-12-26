@@ -143,7 +143,11 @@ TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 �
 |---|---|---|
 | 차 모델 12종 | Sketchfab | CC BY-NC-SA 9종, CC BY-NC 1종, CC BY 2종 |
 | 관중 3D 스캔 8종 | Sketchfab | CC BY |
+| 나무, 덤불, 산골 집 | Sketchfab, Poly Haven | CC BY, CC0 |
 | 하늘 HDRI, 텍스처, 소품 | Poly Haven, ambientCG | CC0 |
+| 알프스 지형, 항공사진 | © swisstopo | 출처를 적으면 자유 이용 |
+| 협곡 지형, 항공사진 | USGS, USDA | 퍼블릭 도메인 |
+| 협곡 절벽 사진 | 위키미디어 공용 | 퍼블릭 도메인, CC0 |
 | 글꼴 (Pretendard, Wanted Sans, Saira, Zalando Sans SemiExpanded, Barlow Semi Condensed) | npm 패키지 | SIL OFL 1.1 |
 
 글꼴을 뺀 전체 목록은 [`credits.json`](public/assets/credits.json)과 게임 안 크레딧(메인 메뉴에서 <kbd>C</kbd>)에 있습니다.
