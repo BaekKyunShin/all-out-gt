@@ -118,6 +118,11 @@ export async function impostorAtlas(renderer: WebGLRenderer, pool: AtlasPool, wh
   const ext = renderer.extensions;
   const blocks = what === 'color' && ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb');
   const layers = (await Promise.all(urls.map((url) => pool.run({ kind: what === 'color' ? 'cutout' : 'plain', url: new URL(url, location.href).href, side: 0, count: 1, compress: blocks })))).flat();
+  return impostorTexture(what, layers, blocks, w, h);
+}
+
+/** 푼 그림(층마다 밉) → 텍스처. blocks = 블록 압축한 것인가. */
+export function impostorTexture(what: 'color' | 'normal', layers: readonly Uint8Array[][], blocks: boolean, w: number, h: number): CompressedArrayTexture | DataArrayTexture {
   const levels = layers[0]!.map((first, m) => {
     const data = new Uint8Array(first.length * layers.length);
     layers.forEach((mips, l) => data.set(mips[m]!, l * first.length));

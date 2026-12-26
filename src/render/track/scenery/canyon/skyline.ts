@@ -4,7 +4,7 @@ import type { Conditions } from '../../../../data/conditions';
 import { patchMaterial } from '../../../core/materialPatch';
 import { pixels } from '../land/atlas';
 import { veiled, type VeilUniforms } from '../land/veil';
-import { canyonUrl } from './meta';
+import type { CanyonFiles } from './files';
 
 export interface SkylineMeta {
   /** 방위(도, 0 = +z, 90 = +x)와 앙각(도)의 범위. */
@@ -138,8 +138,8 @@ export class Skyline {
     this.mesh.userData['probeWorthy'] = false;
   }
 
-  async load(signal?: AbortSignal): Promise<void> {
-    const { data, width, height } = await pixels(canyonUrl('skyline.webp'), signal);
+  async load(files: CanyonFiles): Promise<void> {
+    const { data, width, height } = await pixels(await files.blob('skyline.webp'));
     // 그림은 위가 첫 줄이다 → 아래가 v = 0이 되게 뒤집고, 색(위쪽 절반)만 sRGB라 셰이더가 읽는 꼴을 맞춘다.
     const out = new Uint8Array(data.length);
     for (let y = 0; y < height; y++) out.set(data.subarray(y * width * 4, (y + 1) * width * 4), (height - 1 - y) * width * 4);

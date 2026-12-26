@@ -58,8 +58,9 @@ export class UnpackPool extends WorkPool<UnpackJob, Unpacked> {
     super({ size, signal, run: runUnpack, make: () => new Worker(new URL('./unpack.worker.ts', import.meta.url), { type: 'module' }) });
   }
 
-  async land(file: Uint8Array<ArrayBuffer>, place: LandPlace, cell: number, side: number, brush?: Planting): Promise<NonNullable<Unpacked['land']>> {
-    return (await this.run({ file, land: { place, cell, side, brush } }, [file.buffer])).land!;
+  /** first = 기다리는 줄의 맨 앞에(가장 오래 걸리는 것). */
+  async land(file: Uint8Array<ArrayBuffer>, place: LandPlace, cell: number, side: number, brush?: Planting, first = false): Promise<NonNullable<Unpacked['land']>> {
+    return (await this.run({ file, land: { place, cell, side, brush } }, [file.buffer], first)).land!;
   }
 
   async heights(file: Uint8Array<ArrayBuffer>, meta: HeightsMeta): Promise<Heights> {

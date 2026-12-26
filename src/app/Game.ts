@@ -43,7 +43,7 @@ import { Precipitation } from '../render/weather/precipitation';
 import { AirStreaks } from '../render/fx/airStreaks';
 import { CarFx } from '../render/fx/carFx';
 import { SlipstreamFx, type SlipLead } from '../render/fx/slipstreamFx';
-import { buildTrackScene, type TrackScene } from '../render/track/trackScene';
+import { buildTrackScene, startFiles, type SceneFiles, type TrackScene } from '../render/track/trackScene';
 import { CROWD_HYPE, crowdHypeTarget, stepCrowdHype } from '../render/track/scenery/crowd';
 import { roomAtlas } from '../render/track/scenery/interiorAtlas';
 import { buildGantryLights, panelOnScreen, type GantryLights } from '../render/track/scenery/gantryLights';
@@ -332,6 +332,8 @@ export class Game {
   private relit = false;
   /** 장면을 한 번이라도 그렸다. */
   private drawn = false;
+  /** 장면을 짓기 전에 받기 시작한 서킷의 자료(headStart). */
+  private ahead?: { readonly def: TrackDef; readonly files?: SceneFiles };
   /** 장면 위 가림막(curtain)의 세기. */
   private covered = 0;
   /** 미뤄 둔 출발에 설 차들(내 차·상대)의 실사 모델이 다 왔다(못 받기로 정해졌거나 너무 오래 걸려도). */
@@ -574,9 +576,10 @@ export class Game {
     this.raceShow = showOptionsFor(params);
     this.pipeline = new RenderPipeline(canvas, this.scene, this.camera, this.quality);
     this.renderer = this.pipeline.renderer;
+    const def = (params.track && trackById(params.track)) || TRACKS[0]!;
+    this.headStart(def);
     this.env = new Environment(this.scene, this.renderer, this.quality);
 
-    const def = (params.track && trackById(params.track)) || TRACKS[0]!;
     this.raceSeed = params.seed ?? 7;
     this.laps = params.laps ?? def.laps;
     // 주소로 바로 기록 도전(mode=challenge — 바로 달릴 때만, 메뉴로 시작하면 launchFor가 race로 넘긴다): App이 곧바로 기록 도전으로
@@ -651,11 +654,21 @@ export class Game {
     this.resize();
   }
 
+  /** 그 서킷의 큰 자료를 지금 받기 시작한다: 장면을 짓느라 이 스레드가 막힌 동안 워커가 먼저 푼다. loadTrack이 넘겨받는다. */
+  private headStart(def: TrackDef): void {
+    if (this.ahead?.def === def) return;
+    this.ahead?.files?.stop();
+    this.ahead = { def, files: startFiles(def, this.renderer, this.quality) };
+  }
+
   /**
    * 트랙에 묶인 것을 (다시) 짓는다: 트랙·레이싱 라인·장면·스치는 소리 위치·가로등 불빛·반사 프로브·HUD 지도·AI 차의 트랙·출발 게이트.
    * 앞서 지은 트랙이 있으면 그 장면·자원을 버린다. 조건 적용(반사맵 굽기)과 그리드 세우기는 부르는 쪽이 한다.
    */
   private loadTrack(def: TrackDef): void {
+    this.headStart(def);
+    const files = this.ahead?.files;
+    this.ahead = undefined;
     if (this.trackScene) {
       this.scene.remove(this.trackScene.group);
       this.trackScene.dispose();
@@ -672,7 +685,7 @@ export class Game {
     this.rebuilds.setTrack(def.id, this.track);
     this.rival.setTrack(def.id, this.track);
     this.line = rivalLine(this.track, def);
-    this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer);
+    this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer, files);
     this.fx.setDust(def.dust, this.trackScene);
     const built = this.trackScene;
     // 늦게 온 땅·산·절벽: 아직 이 장면이면 반사맵과 프로브를 새 풍경으로 다시 굽는다.
@@ -2102,6 +2115,13 @@ export class Game {
         this.weather = race.weather;
         this.switchTrack(trackById(tp.swap)!);
       } else this.setTrack(tp.swap);
+    }
+    // 덮기 시작했으면 곧 바꿀 서킷의 큰 자료를 받기 시작한다: 장면을 짓기 시작하면 이 스레드가 막혀 워커가 켜지지도 못한다. 마음을 바꿨으면 끊는다.
+    const { aim } = this.trackPreview;
+    if (aim !== undefined) this.headStart(trackById(aim)!);
+    else if (this.ahead) {
+      this.ahead.files?.stop();
+      this.ahead = undefined;
     }
     // 땅과 산이 다 선 뒤에 출발한다: 덮인 채로 시네마틱과 신호등이 흘러가지 않게.
     if (race && this.sceneUp && this.castUp && !this.trackPreview.changing) {

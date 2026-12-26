@@ -7,38 +7,31 @@ import { sunDirection } from '../../../env/environment';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
 import { buildRunoffGeometry } from '../../roadMesh';
 import { buildFloodlights, floodlit } from '../land/floodlights';
-import { AtlasPool } from '../land/atlasPool';
 import { hillShade } from '../land/hillShade';
 import { LateLoads } from '../land/loading';
 import type { LandScenery } from '../land/scenery';
 import { spareMeshes } from '../land/spareLand';
 import { createVeil, veiled, veilOf } from '../land/veil';
-import { hands } from '../land/workPool';
 import { buildVenue, venueTitle } from '../venue';
 import { Brush } from './brush';
 import { Cliffs, soilGeometries, wallGeometries } from './cliffs';
 import { loadDetail, type DetailUniforms } from './detail';
+import { CanyonFiles } from './files';
 import { CanyonLight } from './light';
 import type { LandPlace } from './landFile';
-import { CANYON_META, canyonUrl, LAND_CELL, type LandLevel } from './meta';
+import { CANYON_META, LAND_CELL, type LandLevel } from './meta';
 import { sandy, type SandUniforms } from './roadSand';
 import { shadeRibbon } from './shadeRibbon';
 import { Rocks } from './rocks';
 import { canyonSite } from './site';
 import { Skyline } from './skyline';
 import { Soil } from './soil';
-import { UnpackPool, type Unpacked } from './unpack';
+import type { Unpacked } from './unpack';
 
 /** 차에 산그늘을 드리우는 막을 해 쪽으로 미는 거리(m): 노을(7°)에도 차 지붕을 넘고, 가장 가까운 벽보다 짧다. */
 const SHADE_LIFT = 14;
 /** 구운 땅을 받지 못했을 때의 흙 색. */
 const SPARE_SOIL = 0xa8694a;
-
-async function bytes(file: string, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-  const res = await fetch(canyonUrl(file), { signal });
-  if (!res.ok) throw new Error(`${file}: ${res.status}`);
-  return new Uint8Array(await res.arrayBuffer());
-}
 
 /** 길 가운데 점들(x·z를 번갈아, 8m쯤마다): 어느 덤불이 길 가까이인지 가르는 데 쓴다. */
 function roadLine(track: Track): Float32Array {
@@ -57,9 +50,9 @@ function placed(g: BufferGeometry, material: MeshStandardMaterial, m: LandPlace)
   return mesh;
 }
 
-/** 붉은 협곡 배경: 레이저 점에서 세운 절벽과 땅. 자료는 늦게 오므로 붙을 때까지 ready를 기다린다. */
-export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 'startS'>, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level' | 'sceneryDensity'>, seed: number, patience?: number): LandScenery {
-  const level = quality.level === 'low' ? 'lite' : 'full';
+/** 붉은 협곡 배경: 레이저 점에서 세운 절벽과 땅. 자료는 늦게 오므로 붙을 때까지 ready를 기다린다. files = 이 장면을 짓기 전에 받기 시작해 둔 것(버리면 같이 끊는다). */
+export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 'startS'>, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level' | 'sceneryDensity'>, seed: number, files = new CanyonFiles(renderer, quality), patience?: number): LandScenery {
+  const { level } = files;
   const group = new Group();
   group.name = 'canyon';
   const bakeProps = new Group();
@@ -96,7 +89,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   geometries.push(ribbon);
   const shade = hillShade(ribbon, floods.uniforms, SHADE_LIFT);
   shade.mesh.matrixAutoUpdate = false;
-  const loads = new LateLoads('협곡', patience);
+  const loads = new LateLoads('협곡', patience, files.cut);
   let conditions: Conditions | undefined;
 
   /** 다 받아 붙이기를 기다리는 것. */
@@ -268,44 +261,37 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   const failed = (e: unknown): void => {
     if (!loads.dead) console.warn('[협곡] 배경을 세우지 못했다', e);
   };
-  // 조건은 장면을 지은 바로 뒤에 온다(Game.loadTrack → applyConditions) → 한 박자 뒤에 받기 시작한다.
+  // 조건과 셰이더를 지어 줄 쪽(warm)은 장면을 지은 바로 뒤에 온다(Game.loadTrack → applyConditions) → 한 박자 뒤에 잇는다.
   loads.hold(Promise.resolve().then(async () => {
     if (loads.dead) return;
-    const { signal } = loads;
     const grab = loads.grab.bind(loads);
     void scenery.warm?.(samples());
-    // 그림은 한 무리의 워커가 나눠 푼다: 종류마다 따로 두면 한쪽이 노는 동안 다른 쪽이 줄 선다. 땅과 덤불이 먼저다 — 조각이 고르지 않은 것부터.
-    const atlas = new AtlasPool(hands(8), signal);
-    const pool = new UnpackPool(2, signal);
     let whole = false;
     const land = (what: string, at: LandLevel, file: string, spots?: Promise<(Uint8Array | undefined)[]>): Promise<unknown> => grab(what, async () => {
-      const [land, [plants, stones] = []] = await Promise.all([bytes(file, signal), spots]);
-      return pool.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { plants, rocks: stones, box: at === 'far' ? CANYON_META.spotsFar : CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity, wide: at === 'far' });
+      const [land, [plants, stones] = []] = await Promise.all([files.bytes(file), spots]);
+      return files.unpack.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { plants, rocks: stones, box: at === 'far' ? CANYON_META.spotsFar : CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity, wide: at === 'far' }, at === level);
     }).then((parts) => (got.land[at] = parts));
     const work = Promise.all([
-      land('가까운 땅과 절벽', level, `near_${level}.bin`, Promise.all([grab('덤불 자리', () => bytes('plants.bin', signal)), grab('바위', () => bytes('rocks.bin', signal))])),
-      land('먼 땅과 절벽', 'far', 'far.bin', Promise.all([grab('먼 덤불 자리', () => bytes('plants_far.bin', signal))])),
+      land('가까운 땅과 절벽', level, `near_${level}.bin`, Promise.all([grab('덤불 자리', () => files.bytes('plants.bin')), grab('바위', () => files.bytes('rocks.bin'))])),
+      land('먼 땅과 절벽', 'far', 'far.bin', Promise.all([grab('먼 덤불 자리', () => files.bytes('plants_far.bin'))])),
       land('먼 땅 밑', 'floor', 'floor.bin'),
       land('성긴 땅', 'probe', 'probe.bin'),
       land('벽 뒤', 'under', 'under.bin'),
-      grab('덤불 그림', () => brush.load(atlas).then(() => (got.plants = true))),
-      grab('땅 그림', () => soil.load(atlas, signal).then(() => (got.soil = true))),
-      grab('절벽 그림', () => cliffs.load(atlas).then(() => (got.rock = true))),
-      grab('먼 산', () => skyline.load(signal).then(() => (got.peaks = true))),
-      grab('가까운 결', () => loadDetail(signal).then((t) => {
+      grab('덤불 그림', () => brush.load(files).then(() => (got.plants = true))),
+      grab('땅 그림', () => soil.load(files).then(() => (got.soil = true))),
+      grab('절벽 그림', () => cliffs.load(files).then(() => (got.rock = true))),
+      grab('먼 산', () => skyline.load(files).then(() => (got.peaks = true))),
+      grab('가까운 결', () => loadDetail(files).then((t) => {
         detail.canyonDetail.value = t;
         got.grain = true;
       })),
       grab('높이', async () => {
-        const [near, far] = await Promise.all([bytes('height.bin', signal).then((b) => pool.heights(b, CANYON_META.height)), bytes('height_far.bin', signal).then((b) => pool.heights(b, CANYON_META.heightFar))]);
+        const [near, far] = await Promise.all([files.bytes('height.bin').then((b) => files.unpack.heights(b, CANYON_META.height)), files.bytes('height_far.bin').then((b) => files.unpack.heights(b, CANYON_META.heightFar))]);
         light.setHeights(near, far);
         // 그늘은 지금 셈해 둔다: 다 온 뒤로 미루면 그만큼 늦게 열린다.
         if (conditions && !loads.dead) light.apply(conditions);
       }),
-    ]).finally(() => {
-      pool.close();
-      atlas.close();
-    }).then(() => void (whole = true));
+    ]).finally(() => files.close()).then(() => void (whole = true));
     await loads.within(work);
     const early = !whole;
     await stand();

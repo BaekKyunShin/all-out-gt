@@ -1,6 +1,6 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, type Texture } from 'three';
 import { pixels } from '../land/atlas';
-import { canyonUrl } from './meta';
+import type { CanyonFiles } from './files';
 
 /** 가까운 결의 층(scripts/assets/canyon/detail.mjs의 차례). */
 export const DETAIL = { rock: 0, stones: 1, sand: 2, layered: 3 } as const;
@@ -21,11 +21,11 @@ vec4 grain(vec2 p, vec2 dx, vec2 dy, float scale, float layer) {
 `;
 
 /** 색 배율(R·G·B, 128 = 1배)과 노멀 그림 → 한 번에 읽는 네 채널: 밝기 · 붉은 기 · 기울기 둘. */
-export async function loadDetail(signal?: AbortSignal): Promise<DataArrayTexture> {
-  const [ratio, bump] = await Promise.all([pixels(canyonUrl('detail_ratio.webp'), signal), pixels(canyonUrl('detail_normal.webp'), signal)]);
+export async function loadDetail(files: CanyonFiles): Promise<DataArrayTexture> {
+  const [ratio, bump] = await Promise.all((['detail_ratio.webp', 'detail_normal.webp'] as const).map(async (f) => pixels(await files.blob(f))));
   const n = SIZE * SIZE * COUNT;
   const out = new Uint8Array(n * 4);
-  const [a, b] = [ratio.data, bump.data];
+  const [a, b] = [ratio!.data, bump!.data];
   for (let k = 0; k < n * 4; k += 4) {
     out[k] = 0.2126 * a[k]! + 0.7152 * a[k + 1]! + 0.0722 * a[k + 2]!;
     out[k + 1] = Math.min(255, (128 * a[k]!) / Math.max(1, a[k + 1]!));

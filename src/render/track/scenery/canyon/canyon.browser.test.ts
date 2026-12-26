@@ -193,7 +193,7 @@ describe('붉은 협곡의 땅과 절벽', () => {
       asked.set(url, (asked.get(url) ?? 0) + 1);
       return answer(asked.get(url)!, () => real(input, init)) ?? real(input, init);
     });
-    const bare = buildCanyonScenery(track, CANYON_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7, patience);
+    const bare = buildCanyonScenery(track, CANYON_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7, undefined, patience);
     try {
       bare.applyConditions(at('day'));
       await run(bare);

@@ -8,6 +8,7 @@ import type { QualitySettings } from '../core/quality';
 import { buildCurbGeometry, buildEmbankmentGeometry, buildFenceGeometry, buildRailGeometry, buildRetainingGeometry, buildRoadGeometry, buildRunoffGeometry, buildWallGeometry } from './roadMesh';
 import { buildAlpineScenery } from './scenery/alpine';
 import { buildCanyonScenery } from './scenery/canyon';
+import { CanyonFiles } from './scenery/canyon/files';
 import { floodlit } from './scenery/land/floodlights';
 import type { LampHead } from './lampLights';
 import { guardrailGroup } from './scenery/land/rail';
@@ -63,15 +64,23 @@ function lampLayout(track: Track, lamps: readonly LampSpot[]): LampLayout {
   return { spacing: LAMP_SPACING, offset: LAMP_OFFSET, present, headOut, height: 8.7, head };
 }
 
+/** 장면을 짓기 전에 받기 시작하는 자료. 쓰지 않게 되면 stop. */
+export type SceneFiles = CanyonFiles;
+
+/** 장면을 짓는 동안에도 받고 풀 수 있게, 큰 자료가 있는 서킷이면 지금 시작한다. 돌려준 것은 buildTrackScene에 넘긴다. */
+export function startFiles(def: TrackDef, renderer: WebGLRenderer, quality: QualitySettings): SceneFiles | undefined {
+  return def.scenery?.kind === 'canyon' ? new CanyonFiles(renderer, quality) : undefined;
+}
+
 /** 실제 지형으로 구운 배경(다른 배경이면 없다). */
-function landScenery(track: Track, def: TrackDef, renderer: WebGLRenderer, quality: QualitySettings, seed: number): LandScenery | undefined {
+function landScenery(track: Track, def: TrackDef, renderer: WebGLRenderer, quality: QualitySettings, seed: number, files?: SceneFiles): LandScenery | undefined {
   if (def.scenery?.kind === 'alpine') return buildAlpineScenery(track, def, renderer, quality, seed);
-  if (def.scenery?.kind === 'canyon') return buildCanyonScenery(track, def, renderer, quality, seed);
+  if (def.scenery?.kind === 'canyon') return buildCanyonScenery(track, def, renderer, quality, seed, files);
   return undefined;
 }
 
-/** 트랙(도로·런오프·연석·벽·펜스) + 테마 장식. line: 레이싱 라인(노면 타이어 고무 자국, 없으면 생략). renderer: 실제 지형 배경이 압축 텍스처를 고르는 데 쓴다(없으면 들판). */
-export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySettings, seed: number, line?: RacingLine, renderer?: WebGLRenderer): TrackScene {
+/** 트랙(도로·런오프·연석·벽·펜스) + 테마 장식. line: 레이싱 라인(노면 타이어 고무 자국, 없으면 생략). renderer: 실제 지형 배경이 압축 텍스처를 고르는 데 쓴다(없으면 들판). files: 미리 받기 시작한 자료(startFiles). */
+export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySettings, seed: number, line?: RacingLine, renderer?: WebGLRenderer, files?: SceneFiles): TrackScene {
   const group = new Group();
   group.name = `track:${def.id}`;
   const materials: Material[] = [];
@@ -87,7 +96,7 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
   };
 
   const city = citySceneryOf(def) ? buildCityScenery(track, def, quality, seed) : undefined;
-  const land = renderer && landScenery(track, def, renderer, quality, seed);
+  const land = renderer && landScenery(track, def, renderer, quality, seed, files);
   const rail = land && guardrailGroup(track, land.floods.uniforms);
   const lamps = city?.lamps ?? [];
   const roadLine = line ? { offset: line.offset, length: track.length } : undefined;

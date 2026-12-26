@@ -1,12 +1,11 @@
 import { BufferAttribute, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshStandardMaterial, Sphere, Vector3, Vector4, type CompressedArrayTexture, type DataArrayTexture, type Material, type WebGLRenderer } from 'three';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
 import { softenHeadlight } from '../../../core/nearLight';
-import type { AtlasPool } from '../land/atlasPool';
-import { IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_PARS, impostorAtlas, impostorColor, impostorDirect } from '../land/impostor';
+import { IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_PARS, impostorColor, impostorDirect, impostorTexture } from '../land/impostor';
 import { veiled, type VeilUniforms } from '../land/veil';
 import { BRUSH_KINDS, BRUSH_SHEET, type BrushTile } from './brushParts';
+import type { CanyonFiles } from './files';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
-import { canyonUrl } from './meta';
 import { ROCK_PALE, ROCK_RED } from './rocks';
 
 /**
@@ -216,14 +215,13 @@ export class Brush {
     this.materials = createMaterials(light, veil);
   }
 
-  async load(pool: AtlasPool): Promise<void> {
+  async load(files: CanyonFiles): Promise<void> {
     const { width, height } = BRUSH_SHEET;
-    const [color, normal] = await Promise.all([
-      impostorAtlas(this.renderer, pool, 'color', [canyonUrl('brush_color.webp')], width, height),
-      impostorAtlas(this.renderer, pool, 'normal', [canyonUrl('brush_normal.webp')], width / 2, height / 2),
-    ]);
-    this.keep(color, normal);
+    const [colors, normals] = await Promise.all([files.brush('color'), files.brush('normal')]);
     if (this.dead) return;
+    const color = impostorTexture('color', colors, files.blocks, width, height);
+    const normal = impostorTexture('normal', normals, false, width / 2, height / 2);
+    this.keep(color, normal);
     for (const t of [color, normal]) this.renderer.initTexture(t);
     this.materials.uniforms.uTreeColor.value = color;
     this.materials.uniforms.uTreeNormal.value = normal;

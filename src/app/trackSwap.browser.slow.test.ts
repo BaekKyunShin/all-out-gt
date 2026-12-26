@@ -96,7 +96,7 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     expect(after.buffers).toBeLessThanOrEqual(base.buffers);
   });
 
-  it('해안 → 알프스 → 해안: 늦게 오는 땅·산까지 붙고, 두 번 왕복해도 GPU 자원이 늘지 않는다', { timeout: 300_000 }, async () => {
+  it.each([['알프스', 'alpine'], ['협곡', 'canyon']])('해안 → %s → 해안: 늦게 오는 땅·산까지 붙고, 두 번 왕복해도 GPU 자원이 늘지 않는다', { timeout: 300_000 }, async (_, land) => {
     const canvas = document.createElement('canvas');
     const ui = document.createElement('div');
     document.body.append(canvas, ui);
@@ -107,13 +107,13 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     const visit = async (id: string): Promise<Held> => {
       game.setTrack(id);
       await vi.waitFor(() => expect(g.sceneUp).toBe(true), { timeout: 60_000, interval: 50 });
-      if (id === 'alpine') expect(g.scene.getObjectByName('alpine')!.children.length).toBeGreaterThan(20);
+      if (id === land) expect(g.scene.getObjectByName(land)!.children.length).toBeGreaterThan(20);
       return settle(g);
     };
-    await visit('alpine');
+    await visit(land);
     const coast = await visit('coast');
-    const alpine = await visit('alpine');
-    for (const [id, base] of [['coast', coast], ['alpine', alpine]] as const) {
+    const there = await visit(land);
+    for (const [id, base] of [['coast', coast], [land, there]] as const) {
       const after = await visit(id);
       console.log('[trackswap] memory', id, base, after);
       expect(Math.abs(after.geometries / base.geometries - 1)).toBeLessThan(0.05);
@@ -123,13 +123,72 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     // 받는 도중에 돌아가도 버린 장면에 늦게 붙거나 남는 것이 없다.
     await visit('coast');
     for (const delay of [0, 300]) {
-      game.setTrack('alpine');
+      game.setTrack(land);
       await wait(delay);
       const after = await visit('coast');
       await wait(1000);
       expect(Math.abs(after.geometries / coast.geometries - 1), `${delay}ms`).toBeLessThan(0.05);
       expect(Math.abs((await settle(g)).textures / coast.textures - 1), `${delay}ms`).toBeLessThan(0.05);
     }
+  });
+
+  it('협곡의 자료는 장면을 짓기 전에 받기 시작한다: 처음 열 때도, 다른 서킷에서 바꿀 때도(짓는 동안 워커가 먼저 푼다)', { timeout: 120_000 }, () => {
+    const real = globalThis.fetch;
+    /** 협곡 자료를 물은 때마다: 아직 짓기 전인가. */
+    const early: boolean[] = [];
+    let before = (): boolean => true;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (/assets\/canyon\//.test(String(input))) early.push(before());
+      return real(input, init);
+    });
+    try {
+      const open = (track: string, ui: HTMLElement): Game => {
+        const canvas = document.createElement('canvas');
+        document.body.append(canvas, ui);
+        return new Game(canvas, ui, parseLaunchParams(`?track=${track}&quality=low&devmodel=1`));
+      };
+      // 처음: 가림막 같은 화면 부품을 만들기도 전이다(그 뒤에 장면을 짓는다).
+      const first = document.createElement('div');
+      before = () => first.childElementCount === 0;
+      open('canyon', first).showMenu();
+      expect(early.length).toBeGreaterThan(5);
+      expect(early).not.toContain(false);
+      // 바꿀 때: 앞 서킷의 장면을 아직 버리지 않았다.
+      const game = open('coast', document.createElement('div'));
+      game.showMenu();
+      const { scene } = game as unknown as Inside;
+      early.length = 0;
+      before = () => scene.getObjectByName('track:coast') !== undefined;
+      game.setTrack('canyon');
+      expect(early.length).toBeGreaterThan(5);
+      expect(early).not.toContain(false);
+      game.setTrack('coast');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('메뉴에서 협곡을 고르면 가림막이 덮이기 시작할 때 받기 시작하고, 바꾸기 전에 마음을 바꾸면 끊는다', { timeout: 60_000 }, async () => {
+    const { game, g, frame } = menuGame('?track=coast');
+    const files = () => (g as unknown as { ahead?: { files?: { cut: AbortController } } }).ahead?.files;
+    const cover = async () => {
+      game.previewTrack('canyon');
+      expect(files(), '넘겨 보는 중일 수 있다').toBeUndefined();
+      for (let k = 0; k < 600 && !files(); k++) await frame();
+      expect(game.trackId).toBe('coast');
+      return files()!;
+    };
+    const dropped = await cover();
+    expect(dropped.cut.signal.aborted).toBe(false);
+    game.previewTrack('coast');
+    await frame();
+    expect([dropped.cut.signal.aborted, files()]).toEqual([true, undefined]);
+    // 그대로 두면 받던 것을 장면이 넘겨받는다.
+    const kept = await cover();
+    while (game.trackId !== 'canyon') await frame();
+    expect([kept.cut.signal.aborted, files()]).toEqual([false, undefined]);
+    game.setTrack('coast');
+    expect(kept.cut.signal.aborted).toBe(true);
   });
 
   /** 늦게 받는 장면을 기다리는 규칙을 보는 게임: 메뉴 배경, 프레임은 시험이 돌린다. */

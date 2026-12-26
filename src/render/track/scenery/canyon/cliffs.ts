@@ -19,12 +19,12 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { patchMaterial } from '../../../core/materialPatch';
-import type { AtlasPool } from '../land/atlasPool';
 import { shadedSunBegin } from '../land/shadedSun';
 import { DETAIL, DETAIL_PARS, type DetailUniforms } from './detail';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
 import type { LandParts, LandPlace, LandTile } from './landFile';
-import { CANYON_META, canyonUrl } from './meta';
+import type { CanyonFiles } from './files';
+import { CANYON_META } from './meta';
 import { texelGlsl } from './stamp';
 
 /** 절벽의 그리기 자료 → 묶음마다 지오메트리. */
@@ -133,7 +133,6 @@ type Atlas = CompressedArrayTexture | DataArrayTexture;
 export class Cliffs {
   readonly material: MeshStandardMaterial;
   private readonly uniforms: WallUniforms;
-  private readonly blocks: boolean;
   private readonly aniso: number;
   private readonly renderer: WebGLRenderer;
   private readonly textures: Atlas[] = [];
@@ -147,37 +146,36 @@ export class Cliffs {
     this.material = made.material;
     this.uniforms = made.uniforms;
     this.renderer = renderer;
-    const ext = renderer.extensions;
-    this.blocks = ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb') && ext.has('EXT_texture_compression_rgtc');
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
 
   /** 층은 푸는 대로 하나씩 올린다: 다 모아 한꺼번에(약 100MB) 올리면 화면이 열리기 직전에 멈춘다. 다시 부르면 못 받은 층만 받는다. */
-  async load(pool: AtlasPool): Promise<void> {
+  async load(files: CanyonFiles): Promise<void> {
     if (this.dead) return;
-    const { side, layers } = CANYON_META.wall;
-    this.made ??= { color: this.empty('color'), tilt: this.empty('tilt') };
+    const { layers } = CANYON_META.wall;
+    const { blocks } = files;
+    this.made ??= { color: this.empty('color', blocks), tilt: this.empty('tilt', blocks) };
     const { color, tilt } = this.made;
     await Promise.all(Array.from({ length: layers }, async (_, l) => {
       if (this.up.has(l)) return;
-      const [c, t] = await pool.run({ kind: 'rock', url: new URL(canyonUrl(`wall_${l}.webp`), location.href).href, side, count: 1, compress: this.blocks });
+      const [c, t] = await files.wall(l);
       if (this.dead) return;
-      this.put(color, l, c!);
-      this.put(tilt, l, t!);
+      this.put(color, l, c!, blocks);
+      this.put(tilt, l, t!, blocks);
       this.up.add(l);
     }));
     if (this.dead) return;
     // 블록 압축을 못 읽는 GPU: 밉맵을 GPU가 만드므로 한 번에 올린다.
-    if (!this.blocks) for (const tex of [color, tilt]) tex.needsUpdate = true;
+    if (!blocks) for (const tex of [color, tilt]) tex.needsUpdate = true;
     this.uniforms.wallColor.value = color;
     this.uniforms.wallTilt.value = tilt;
   }
 
   /** 자리만 잡은 빈 그림. */
-  private empty(kind: 'color' | 'tilt'): Atlas {
+  private empty(kind: 'color' | 'tilt', blocks: boolean): Atlas {
     const { side, layers } = CANYON_META.wall;
     let tex: Atlas;
-    if (this.blocks) {
+    if (blocks) {
       const levels = Array.from({ length: Math.log2(side) - 1 }, (_, m) => ({ data: new Uint8Array(((side >> m) ** 2 * layers) / (kind === 'color' ? 2 : 1)), width: side >> m, height: side >> m }));
       tex = new CompressedArrayTexture(levels, side, side, layers, (kind === 'color' ? RGB_S3TC_DXT1_Format : RED_GREEN_RGTC2_Format) as CompressedPixelFormat, UnsignedByteType);
     } else {
@@ -190,7 +188,7 @@ export class Cliffs {
     tex.minFilter = LinearMipmapLinearFilter;
     tex.anisotropy = kind === 'color' ? this.aniso : 4;
     this.textures.push(tex);
-    if (this.blocks) {
+    if (blocks) {
       tex.source.dataReady = false;
       tex.needsUpdate = true;
       this.renderer.initTexture(tex);
@@ -200,10 +198,10 @@ export class Cliffs {
   }
 
   /** 한 층(밉 단계마다의 바이트)을 넣고 GPU에 올린다. */
-  private put(tex: Atlas, layer: number, mips: readonly Uint8Array[]): void {
-    const levels = (this.blocks ? tex.mipmaps : [tex.image]) as { data: Uint8Array }[];
+  private put(tex: Atlas, layer: number, mips: readonly Uint8Array[], blocks: boolean): void {
+    const levels = (blocks ? tex.mipmaps : [tex.image]) as { data: Uint8Array }[];
     mips.forEach((d, m) => levels[m]!.data.set(d, layer * d.length));
-    if (!this.blocks) return;
+    if (!blocks) return;
     tex.addLayerUpdate(layer);
     tex.needsUpdate = true;
     this.renderer.initTexture(tex);

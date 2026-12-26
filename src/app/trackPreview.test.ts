@@ -56,6 +56,25 @@ describe('TrackPreview — 레이스 설정의 트랙 미리보기', () => {
     expect([p.waiting, p.busy]).toEqual([false, true]);
   });
 
+  it('aim: 고르기가 멈춰 덮기 시작한 때부터 바꿀 때까지 그 트랙이다. 넘기는 동안이나 마음을 바꾸면 없다', () => {
+    const p = new TrackPreview(0.15);
+    p.push('b', 'a');
+    p.update(0.1);
+    p.push('c', 'a');
+    p.update(0.1);
+    expect(p.aim, '아직 넘기는 중').toBeUndefined();
+    expect(p.update(0.06).opacity).toBeGreaterThan(0);
+    expect(p.aim).toBe('c');
+    let frames = 0;
+    for (; p.update(DT).swap === undefined; frames++) expect(p.aim).toBe('c');
+    expect(frames).toBeGreaterThan(2);
+    expect(p.aim, '바꿨다').toBeUndefined();
+    p.coverNow('b');
+    expect(p.aim).toBe('b');
+    p.push('c', 'c');
+    expect(p.aim, '되돌렸다').toBeUndefined();
+  });
+
   it('바꾸기 전에 지금 트랙으로 되돌리면 바꾸지 않고 가림막을 걷는다', () => {
     const p = new TrackPreview(0.15);
     const s = { current: 'a', swaps: [] as string[], opacity: [] as number[] };

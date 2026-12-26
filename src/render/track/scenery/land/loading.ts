@@ -7,13 +7,15 @@ export const PATIENCE_MS = 17_000;
 export class LateLoads {
   private readonly label: string;
   private readonly patience: number;
-  private readonly cut = new AbortController();
+  private readonly cut: AbortController;
   private job: Promise<void> = Promise.resolve();
   private done = false;
 
-  constructor(label: string, patience = PATIENCE_MS) {
+  /** cut = 장면을 짓기 전에 받기 시작한 것이 있으면 그것을 끊는 것(같이 끊긴다). */
+  constructor(label: string, patience = PATIENCE_MS, cut = new AbortController()) {
     this.label = label;
     this.patience = patience;
+    this.cut = cut;
   }
 
   /** 붙잡은 일이 다 끝나면 풀린다(못 받아도 끝난다). 또 붙잡으면 새 약속이 된다. */
