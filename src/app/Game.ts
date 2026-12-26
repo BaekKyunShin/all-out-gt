@@ -1730,14 +1730,18 @@ export class Game {
     this.applyConditions(true);
   }
 
-  /** 브라우저 정책상 소리는 첫 키 입력·클릭 뒤에만 켤 수 있다. */
+  /**
+   * 브라우저 정책상 소리는 첫 키 입력·클릭 뒤에만 켤 수 있다 → 누를 때마다 부른다.
+   * 멈춰 둔 동안의 누름(멈춘 그 Esc도)은 소리를 되살리지 않는다. 이을 때 setPaused가 켠다.
+   */
   private enableAudio(): void {
     if (this.audio) {
-      this.audio.resume();
+      if (!this.paused) this.audio.resume();
       return;
     }
     // 입력 처리 안에서는 오디오 컨텍스트만 연다(여기서 열어야 소리가 풀리고, 여는 데 걸리는 시간은 나눌 수 없다).
     const audio = new AudioEngine(undefined, this.loudness);
+    if (this.paused) audio.suspend();
     this.audio = audio;
     // 나머지(노면·바람 소리 그래프, 엔진 소리)는 입력 처리가 끝난 뒤에 만든다. 엔진 루프는 미리 조각내어 만들어 둔 것을 쓴다.
     setTimeout(() => {

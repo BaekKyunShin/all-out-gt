@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { ACCOUNT_KEY } from '../src/online/account';
 import { GUEST_RACE_NOTE } from '../src/ui/copy';
 
@@ -48,4 +48,57 @@ test('AI 상대와 1랩 레이스를 끝까지 치르고 결과표가 뜬다(자
   // 서버로 보낸 판이 없다 — 결과 화면을 오가는 동안 늦게 나가는 요청까지 보려고 시험 끝에서.
   expect(api.filter((c) => c.endsWith('/api/race'))).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+/** 게임이 만드는 소리 문맥을 모아 두고 혼자 달리는 판을 연다. */
+async function raceWithSound(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const made: AudioContext[] = ((window as unknown as { __sound: AudioContext[] }).__sound = []);
+    const Native = window.AudioContext;
+    window.AudioContext = class extends Native {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        made.push(this);
+      }
+    };
+  });
+  await page.goto('/play/?laps=1&ai=0&quality=low&cine=0&tod=day&weather=clear');
+  await expect(page.locator('html')).toHaveAttribute('data-phase', /grid|race/);
+}
+
+/** 0.3초 동안 흐른 소리(초). 멈춰 있으면 0. */
+const soundRuns = (page: Page): Promise<number> =>
+  page.evaluate(async () => {
+    const sound = (window as unknown as { __sound: AudioContext[] }).__sound[0];
+    const from = sound?.currentTime ?? 0;
+    await new Promise((done) => setTimeout(done, 300));
+    return (sound?.currentTime ?? 0) - from;
+  });
+
+// 누를 때마다 소리를 켜는 일(브라우저는 누름 안에서만 소리를 풀어 준다)이 멈춰 둔 소리까지 되살렸다(2026-12-27, 크롬은 Esc 그 한 번에).
+test('일시정지하면 소리가 멈추고, 멈춰 둔 동안에는 키를 누르거나 클릭해도 다시 나지 않는다. 계속하면 이어진다 @smoke', async ({ page }) => {
+  await raceWithSound(page);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'pause');
+  await expect.poll(() => soundRuns(page)).toBe(0);
+  await page.keyboard.press('ArrowDown');
+  await page.locator('.mn-pause').click({ position: { x: 3, y: 3 } });
+  await page.waitForTimeout(300);
+  expect(await soundRuns(page)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.mn')).toBeHidden();
+  await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
+});
+
+test('처음 누른 키가 일시정지여도 소리는 계속할 때 난다 @smoke', async ({ page }) => {
+  await raceWithSound(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'pause');
+  await page.waitForTimeout(500);
+  expect(await soundRuns(page)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.mn')).toBeHidden();
+  await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
 });
