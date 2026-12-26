@@ -22,27 +22,36 @@ describe('공개 주소', () => {
 });
 
 describe('옛 주소의 영구 이동(vercel.json)', () => {
-  type Redirect = { source: string; has?: { type: string; value: string }[]; destination: string; permanent: boolean };
+  type Redirect = { source: string; has?: { type: string; value: string }[]; missing?: { type: string; key: string; value: string }[]; destination: string; permanent: boolean };
   const { redirects } = JSON.parse(read('vercel.json')) as { redirects: Redirect[] };
   // 여기 쓰는 꼴(path-to-regexp의 이름 없는 묶음)은 같은 뜻의 정규식이다.
-  const rulesFor = (host: string, path: string): Redirect[] =>
-    redirects.filter((r) => r.has?.every((h) => h.type === 'host' && new RegExp(`^${h.value}$`).test(host)) && new RegExp(`^${r.source}$`).test(path));
-  const target = (host: string, path: string): string | undefined => {
-    const rule = rulesFor(host, path)[0];
+  // mode는 브라우저가 붙이는 Sec-Fetch-Mode(검색 로봇처럼 붙이지 않는 손님도 있다).
+  const rulesFor = (host: string, path: string, mode?: string): Redirect[] =>
+    redirects.filter(
+      (r) =>
+        r.has?.every((h) => h.type === 'host' && new RegExp(`^${h.value}$`).test(host)) &&
+        r.missing?.every((h) => !(h.type === 'header' && h.key === 'sec-fetch-mode' && mode !== undefined && new RegExp(`^${h.value}$`).test(mode))) &&
+        new RegExp(`^${r.source}$`).test(path),
+    );
+  const target = (host: string, path: string, mode?: string): string | undefined => {
+    const rule = rulesFor(host, path, mode)[0];
     return rule && path.replace(new RegExp(`^${rule.source}$`), rule.destination);
   };
 
   // 첫 화면(/)까지 모든 경로가 걸려야 한다('/:path*'는 '/'와 맞지 않아 첫 화면만 옛 주소에 남았다).
   it.each(OLD_HOSTS)('%s는 경로 그대로 한 번에 새 주소로 간다', (host) => {
     for (const path of ['/', '/play/', '/robots.txt', '/og-coast-sunset.jpg', '/assets/brand/logo.svg']) {
-      expect(target(host, path), path).toBe(`${SITE}${path}`);
+      for (const mode of ['navigate', undefined]) expect(target(host, path, mode), path).toBe(`${SITE}${path}`);
       expect(rulesFor(host, path)[0]!.permanent).toBe(true);
     }
   });
 
-  // 옮기는 순간 옛 주소로 게임을 열어 둔 사람: 다른 출처로 옮겨진 /api 요청은 브라우저가 막아 그 판의 기록이 사라진다.
-  it('/api는 옮기지 않는다 — 열려 있던 옛 탭이 기록을 마저 보낸다', () => {
-    for (const host of OLD_HOSTS) for (const path of ['/api/records', '/api/race', '/api/room']) expect(target(host, path), path).toBeUndefined();
+  // 옮기는 순간 옛 주소로 게임을 열어 둔 탭은 끝까지 옛 주소로 돈다: 다른 출처로 넘어간 요청은 브라우저가 막는다(기록 보내기 · 워커).
+  it('새로 여는 페이지만 옮긴다 — 열려 있던 탭의 파일과 기록은 옛 주소가 마저 받는다', () => {
+    for (const host of OLD_HOSTS) {
+      for (const path of ['/play/', '/assets/index-abc.js', '/assets/alps/near.bin']) for (const mode of ['cors', 'no-cors', 'same-origin']) expect(target(host, path, mode), path).toBeUndefined();
+      for (const path of ['/api/records', '/api/race', '/api/room']) expect(target(host, path), path).toBeUndefined();
+    }
   });
 
   it('새 주소와 미리보기 주소는 걸리지 않는다(돌고 도는 이동 방지)', () => {

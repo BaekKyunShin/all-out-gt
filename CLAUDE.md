@@ -194,7 +194,7 @@ api/         Vercel 함수 9개 — signup·login·logout(POST) · me(DELETE 계
 
 ## 배포
 
-공개 주소 <https://alloutgt.com> (Vercel, 사용자 개인 계정의 프로젝트 `all-out-gt`. 도메인도 Vercel에서 샀고 `www`는 프로젝트의 Domains 설정이 `www` 없는 주소로 넘긴다). 옛 주소 `all-out-gt.vercel.app`·`apex-overdrive-five.vercel.app`은 `vercel.json`의 리디렉트로 경로·쿼리 그대로 새 주소로 영구 이동한다 — 검색 평가와 퍼진 링크를 넘겨주니 지우지 않는다. `/api/`만 옮기지 않는다(열려 있던 옛 탭이 기록을 마저 보내게. 브라우저 저장은 주소별이라 넘어가지 않는다). 옮긴 차례는 [`docs/plans/2026-12-26-custom-domain.md`](docs/plans/2026-12-26-custom-domain.md). 주소가 적힌 자리는 `site/address.test.ts`가 지킨다. **다시 배포할 때도 사용자 승인을 먼저 받는다.** git과 연결하지 않아 자동 배포는 없다. 메인 체크아웃에서:
+공개 주소 <https://alloutgt.com> (Vercel, 사용자 개인 계정의 프로젝트 `all-out-gt`. 도메인도 Vercel에서 샀고 `www`는 프로젝트의 Domains 설정이 `www` 없는 주소로 넘긴다). 옛 주소 `all-out-gt.vercel.app`·`apex-overdrive-five.vercel.app`은 `vercel.json`의 리디렉트로 경로·쿼리 그대로 새 주소로 영구 이동한다 — 검색 평가와 퍼진 링크를 넘겨주니 지우지 않는다. 새로 여는 페이지만 옮기고(`missing`의 `sec-fetch-mode`) 열려 있던 옛 탭의 파일·`/api/` 요청은 옛 주소가 마저 받는다 — 다른 출처로 넘어간 요청은 브라우저가 막는다. 브라우저 저장은 주소별이라 넘어가지 않는다. 옮긴 차례는 [`docs/plans/2026-12-26-custom-domain.md`](docs/plans/2026-12-26-custom-domain.md). 주소가 적힌 자리는 `site/address.test.ts`가 지킨다. **다시 배포할 때도 사용자 승인을 먼저 받는다.** git과 연결하지 않아 자동 배포는 없다. 메인 체크아웃에서:
 
 ```
 vercel pull --yes --environment=production   # 프로젝트 설정을 .vercel/project.json으로 받는다
