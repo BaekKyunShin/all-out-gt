@@ -330,6 +330,10 @@ export class Game {
   private pendingRace?: RaceSetup;
   /** 시간대·날씨나 배경이 바뀐 뒤 아직 그리지 않았다(drawScene). */
   private relit = false;
+  /** 장면을 한 번이라도 그렸다. */
+  private drawn = false;
+  /** 장면 위 가림막(curtain)의 세기. */
+  private covered = 0;
   /** 미뤄 둔 출발에 설 차들(내 차·상대)의 실사 모델이 다 왔다(못 받기로 정해졌거나 너무 오래 걸려도). */
   private castUp = true;
   private castWait?: Promise<void>;
@@ -2096,7 +2100,8 @@ export class Game {
     }
     // 첫 화면이 열리기 전이면 장면은 이미 가려져 있다. 가림막까지 내리면 그 위의 로딩 사진이 어두워졌다 다시 밝아진다
     this.dip.update(dt);
-    this.curtain.set(this.reveal?.pending ? 0 : Math.max(tp.opacity, this.dip.level), this.dip.busy);
+    this.covered = Math.max(tp.opacity, this.dip.level);
+    this.curtain.set(this.reveal?.pending ? 0 : this.covered, this.dip.busy);
     this.curtain.setLoading(this.trackPreview.loading);
     this.tellLoading();
   }
@@ -2557,13 +2562,15 @@ export class Game {
   /**
    * 장면을 그리고 반사 프로브를 갱신한다. 차에 비치는 하늘(프로브)과 젖은 길의 반사는 앞 프레임에 그린 것을 읽는다 → 시간대·날씨나 배경이
    * 방금 바뀐 프레임(relit)에는 보이지 않게 한 번 먼저 그린다. 안 그러면 바뀌기 전 하늘이 차에, 마른 길이 빗속에 한 프레임 남는다.
+   * 장면이 다 덮여 있으면(첫 화면 · 서킷 바꾸기) 걷기 전에 몇 프레임을 더 그리므로 한 번으로 둔다 — 느린 PC의 첫 프레임이 두 배로 걸리지 않게.
    */
   private drawScene(dt: number, cars?: readonly ProbeCar[]): void {
-    if (this.relit) {
-      this.relit = false;
+    if (this.relit && this.drawn && !this.reveal?.covered && this.covered < 1) {
       this.pipeline.render(0);
       this.updateProbe(cars);
     }
+    this.relit = false;
+    this.drawn = true;
     this.pipeline.render(dt);
     this.updateProbe(cars);
   }
