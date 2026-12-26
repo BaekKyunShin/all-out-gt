@@ -9,7 +9,8 @@
   // workers.dev 주소는 한국에서 미국으로 돌아간다. 미리보기 주소도 같은 방 객체로 통하는 옆문이라 닫는다
   "workers_dev": false,
   "preview_urls": false,
-  "vars": { "ALLOWED_ORIGINS": "https://all-out-gt.vercel.app" },
+  // 뒤의 것은 옛 주소: 주소를 옮기는 순간 게임을 열어 둔 탭이 방에 다시 이어지게 둔다
+  "vars": { "ALLOWED_ORIGINS": "https://alloutgt.com,https://all-out-gt.vercel.app" },
   "durable_objects": {
     "bindings": [
       { "name": "ROOM", "class_name": "Room" },

@@ -26,7 +26,7 @@
       document.documentElement.dataset.invite = '482913';
       document.body.replaceChildren(new DOMParser().parseFromString(landing, 'text/html').querySelector('[data-invite-page]').content);
       document.querySelector('.invite__code').textContent = '482 913';
-      mountInvite({ api: { room: async () => answer }, copy: async () => state !== 'failed', origin: 'https://all-out-gt.vercel.app' });
+      mountInvite({ api: { room: async () => answer }, copy: async () => state !== 'failed', origin: 'https://alloutgt.com' });
       if (state === 'copied' || state === 'failed') document.querySelector('.invite__copy').click();
     </script>
   </body>

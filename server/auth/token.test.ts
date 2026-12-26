@@ -16,7 +16,7 @@ import {
 
 /** 로그인 열쇠·쿠키(설계 3-2): 무작위 32바이트, 서버에는 SHA-256 값만, 브라우저에는 HttpOnly 쿠키로만. */
 
-const withCookie = (cookie?: string, url = 'https://all-out-gt.vercel.app/api/me') => new Request(url, cookie === undefined ? {} : { headers: { cookie } });
+const withCookie = (cookie?: string, url = 'https://alloutgt.com/api/me') => new Request(url, cookie === undefined ? {} : { headers: { cookie } });
 
 describe('로그인 열쇠', () => {
   it('32바이트 base64url(43자) — 매번 다르다', () => {
@@ -69,7 +69,7 @@ describe('쿠키', () => {
 
   it('isHttps: 앞단이 http로 넘겨도 x-forwarded-proto가 https면 https', () => {
     expect(isHttps(new Request('http://internal:3000/api/me', { headers: { 'x-forwarded-proto': 'https' } }))).toBe(true);
-    expect(isHttps(new Request('https://all-out-gt.vercel.app/api/me', { headers: { 'x-forwarded-proto': 'http' } }))).toBe(false);
+    expect(isHttps(new Request('https://alloutgt.com/api/me', { headers: { 'x-forwarded-proto': 'http' } }))).toBe(false);
   });
 });
 
