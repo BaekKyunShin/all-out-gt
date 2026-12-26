@@ -2,7 +2,7 @@
 // 시간 고정: rAF를 이 스크립트가 쥔다 — 에셋을 다 받을 때까지 프레임을 하나도 돌리지 않고(타이머·네트워크는 실제 시간),
 // 그 뒤 정확히 1/60초씩 N프레임을 돌린 직후 같은 작업 안에서 캔버스를 읽는다. performance.now·Date는 그 프레임 시각, Math.random은 시드 고정.
 // 실행:
-//   node scripts/perf/shots.mjs capture --url http://localhost:4173 --out <폴더> [--scenes coast,alpine,city,coastday] [--quality high,low] [--frames 120,700] [--extra 'lab=1&off=matsort']
+//   node scripts/perf/shots.mjs capture --url http://localhost:4173 --out <폴더> [--scenes coast,alpine,city-night-fog] [--quality high,low] [--frames 120,700] [--extra 'lab=1&off=matsort']
 //   node scripts/perf/shots.mjs compare <폴더A> <폴더B> [--out <차이 지도 폴더>] [--gain 16]
 //   node scripts/perf/shots.mjs align <견줄 그림(…/city-high-f700.png)> --url http://localhost:4175
 // 가끔 한 프레임 어긋나 찍힌다(같은 빌드끼리도 f120에서 약 2, f700에서 약 10 — 맨 처음 찍는 장면이 특히). compare의 차이가 크면 align으로
@@ -46,6 +46,8 @@ const SCENES = {
   citycine: 'track=city&tod=night&weather=rain&cine=1',
   coastdaycine: 'track=coast&tod=day&weather=clear&cine=1',
 };
+/** 위에 없는 이름은 「트랙-시간대-날씨」로 읽는다(예: city-night-fog). */
+const queryOf = (scene) => SCENES[scene] ?? (([track, tod, weather]) => `track=${track}&tod=${tod}&weather=${weather}&cine=0`)(scene.split('-'));
 
 /** 장면을 열고, 에셋을 다 받을 때까지 프레임 없이 기다린다. */
 async function open(browser, url, scene, quality, extra) {
@@ -65,7 +67,7 @@ async function open(browser, url, scene, quality, extra) {
   };
   page.on('requestfinished', settle);
   page.on('requestfailed', settle);
-  await page.goto(`${url}/play/?${SCENES[scene]}&quality=${quality}&drs=0&autopilot=1&ai=7&laps=3&seed=7&perfcheck=0${extra ? `&${extra}` : ''}`);
+  await page.goto(`${url}/play/?${queryOf(scene)}&quality=${quality}&drs=0&autopilot=1&ai=7&laps=3&seed=7&perfcheck=0${extra ? `&${extra}` : ''}`);
   await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 60_000, polling: 200 });
   // 에셋(차 원본·하늘·텍스처)을 다 받고 셰이더 준비(실제 시간 타이머)가 끝날 때까지 프레임 없이 기다린다.
   const t0 = Date.now();
