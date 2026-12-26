@@ -51,6 +51,8 @@ export interface IntroAerial {
   fov: [number, number];
   /** 멀리서 아무것도 보이지 않는 날씨: 이 컷을 빼고 드론 샷부터. */
   blind?: readonly Weather[];
+  /** 낮게 날아 가까운 덤불까지 보이는 컷: 카메라 밑 이만큼(m)이 땅이다 → 그림자를 보는 곳(수백 m 앞)이 아니라 카메라 둘레에 맞춘다. */
+  low?: number;
 }
 
 export interface TrackDef {

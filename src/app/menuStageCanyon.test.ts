@@ -9,7 +9,7 @@ import { canyonSite } from '../render/track/scenery/canyon/site';
 import { unpackHeights } from '../render/track/scenery/land/heightCodec';
 import { gridSlots } from '../sim/race/session';
 import { buildTrack } from '../sim/track/track';
-import { MENU_SHOTS, STAGE, TRACK_SHOTS, boardEdge, openSide, screenBox, shotFor, solveShot, stageShowsRivals, stageCar, stageToWorld, newStagePose, type StageScreen } from './menuStage';
+import { MENU_SHOTS, MenuStage, STAGE, TRACK_SHOTS, boardEdge, openSide, screenBox, shotFor, solveShot, stageShowsRivals, stageCar, stageToWorld, newStagePose, turnedOrigin, type StagePose, type StageScreen } from './menuStage';
 
 const ASPECTS = [16 / 9, 21 / 9, 4 / 3];
 /** 절벽을 담는 화면. 레이스 설정은 원래 절벽을 바라보는 구도라 그대로다. */
@@ -95,13 +95,45 @@ describe('레드 캐니언을 골랐을 때의 메뉴 배경', () => {
     }
   });
 
-  it('타이틀과 글만 읽는 화면에는 앞줄의 상대 차를 세우지 않고, 글만 읽는 화면은 배경을 다 흐린다', () => {
+  it('차고에서는 차가 돌아서서 앞모습을 보인다: 카메라와 함께 부드럽게 돌고, 나가면 되돌아선다. 다른 화면과 다른 트랙은 돌리지 않는다', () => {
+    const stage = new MenuStage('main');
+    stage.setTrack('canyon');
+    stage.setRoom(room);
+    stage.setCar(stageCar(CARS[0]!), true);
+    const pose = (): StagePose => stage.update(1 / 60, 16 / 9);
+    expect(pose().spin).toBe(0);
+    for (const [screen, end] of [['garage', Math.PI], ['main', 0]] as const) {
+      const from = pose().spin;
+      stage.setScreen(screen);
+      const seen = Array.from({ length: Math.ceil(STAGE.move * 60) + 2 }, () => pose().spin);
+      expect(seen.at(-1)).toBeCloseTo(end, 6);
+      for (let k = 1; k < seen.length; k++) {
+        expect((seen[k]! - seen[k - 1]!) * Math.sign(end - from), '한 방향으로만').toBeGreaterThanOrEqual(0);
+        expect(Math.abs(seen[k]! - seen[k - 1]!), '한 프레임에 확 돌지 않는다').toBeLessThan(0.2);
+      }
+    }
+    // 카메라는 차의 앞 옆을 본다(코에서 40° 안팎).
+    const facing = Math.abs(TRACK_SHOTS['canyon']!.garage!.azimuth - 180);
+    expect(facing).toBeGreaterThan(25);
+    expect(facing).toBeLessThan(55);
+    for (const id of ['coast', 'alpine', 'city', 'canyon']) for (const screen of [...SCREENS, 'setup'] as const) expect(shotFor(screen, 1920, 1080, id).turned === true, `${id} ${screen}`).toBe(id === 'canyon' && screen === 'garage');
+  });
+
+  it('돌아선 차도 상자의 가운데는 그대로다(구도가 밀리지 않는다)', () => {
+    for (const spin of [0, 1, Math.PI]) {
+      const o = turnedOrigin({ x: 5, z: -3, yaw: 0.7 }, spin, 0.21);
+      expect(o.x + Math.sin(0.7 + spin) * 0.21).toBeCloseTo(5 + Math.sin(0.7) * 0.21, 9);
+      expect(o.z + Math.cos(0.7 + spin) * 0.21).toBeCloseTo(-3 + Math.cos(0.7) * 0.21, 9);
+    }
+  });
+
+  it('타이틀 · 차고 · 글만 읽는 화면에는 앞줄의 상대 차를 세우지 않고, 글만 읽는 화면은 배경을 다 흐린다', () => {
     for (const screen of READING) {
       expect(stageShowsRivals(screen, 'canyon'), screen).toBe(false);
       expect(TRACK_SHOTS['canyon']![screen]!.blur, screen).toBe(1);
     }
-    expect(stageShowsRivals('title', 'canyon')).toBe(false);
-    for (const screen of ['main', 'garage', 'setup'] as const) expect(stageShowsRivals(screen, 'canyon'), screen).toBe(true);
+    for (const screen of ['title', 'garage'] as const) expect(stageShowsRivals(screen, 'canyon'), screen).toBe(false);
+    for (const screen of ['main', 'setup'] as const) expect(stageShowsRivals(screen, 'canyon'), screen).toBe(true);
     for (const screen of ['title', 'main'] as const) expect(TRACK_SHOTS['canyon']![screen]!.blur, screen).toBe(0);
     // 차고는 차가 주인공이다: 절벽은 알아볼 만큼만 부드럽게.
     expect(TRACK_SHOTS['canyon']!.garage!.blur).toBeGreaterThan(0.2);

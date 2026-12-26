@@ -163,6 +163,8 @@ export interface StageShot {
   blur: number;
   /** 상대 차를 세우지 않는다. */
   alone?: true;
+  /** 차를 뒤로 돌려 세운다: 볼 풍경이 레이스가 향하는 쪽에만 있어도 차의 앞모습을 보인다. */
+  turned?: true;
 }
 
 /**
@@ -217,8 +219,8 @@ export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, St
   canyon: {
     title: { azimuth: 143, height: 0.85, fov: 42, frame: { x0: 0.46, y0: 0.55, x1: 0.95, y1: 0.88 }, sway: 1.6, period: 28, dolly: 0.05, blur: 0, alone: true },
     main: { azimuth: 151, height: 0.5, fov: 44, frame: { x0: 0.48, y0: 0.32, x1: 0.95, y1: 0.595 }, sway: 1.6, period: 30, dolly: 0.04, blur: 0 },
-    // 차가 주인공이라 절벽은 알아볼 만큼만 부드럽게.
-    garage: { azimuth: 140, height: 0.85, fov: 40, frame: { x0: 0.45, y0: 0.34, x1: 0.96, y1: 0.73 }, sway: 2, period: 32, dolly: 0.03, blur: 0.35 },
+    // 차가 주인공이라 절벽은 알아볼 만큼만 부드럽게. 차를 고르는 화면이라 돌려 세워 앞모습을 보인다.
+    garage: { azimuth: 140, height: 0.85, fov: 40, frame: { x0: 0.45, y0: 0.34, x1: 0.96, y1: 0.73 }, sway: 2, period: 32, dolly: 0.03, blur: 0.35, alone: true, turned: true },
     records: READING_CANYON,
     credits: READING_CANYON,
     leaderboard: READING_CANYON,
@@ -315,10 +317,20 @@ export interface StagePose {
   fov: number;
   /** 배경 흐림 세기(0~1). */
   blur: number;
+  /** 차를 제자리에서 돌린 각(rad). 방위각은 돌리기 전의 차를 기준으로 한다. */
+  spin: number;
 }
 
 export function newStagePose(): StagePose {
-  return { azimuth: 0, radius: 12, height: 1, pan: 0, tilt: 0, fov: 30, blur: 0 };
+  return { azimuth: 0, radius: 12, height: 1, pan: 0, tilt: 0, fov: 30, blur: 0, spin: 0 };
+}
+
+/** 차를 spin만큼 돌린 뒤의 원점: 상자의 가운데(원점에서 앞으로 centerAhead)가 제자리에 있게. */
+export function turnedOrigin(car: { x: number; z: number; yaw: number }, spin: number, centerAhead: number): { x: number; z: number } {
+  return {
+    x: car.x + (Math.sin(car.yaw) - Math.sin(car.yaw + spin)) * centerAhead,
+    z: car.z + (Math.cos(car.yaw) - Math.cos(car.yaw + spin)) * centerAhead,
+  };
 }
 
 function copyPose(out: StagePose, p: StagePose): StagePose {
@@ -329,6 +341,7 @@ function copyPose(out: StagePose, p: StagePose): StagePose {
   out.tilt = p.tilt;
   out.fov = p.fov;
   out.blur = p.blur;
+  out.spin = p.spin;
   return out;
 }
 
@@ -487,6 +500,7 @@ export function solveShot(shot: StageShot, car: StageCar, aspect: number, room: 
   }
   out.fov = (2 * Math.atan(tanV)) / DEG;
   out.blur = shot.blur;
+  out.spin = shot.turned ? Math.PI : 0;
   return out;
 }
 
@@ -518,6 +532,7 @@ function mixPose(a: StagePose, b: StagePose, e: number, out: StagePose): StagePo
   out.tilt = lerp(a.tilt, b.tilt, e);
   out.fov = lerp(a.fov, b.fov, e);
   out.blur = lerp(a.blur, b.blur, e);
+  out.spin = lerp(a.spin, b.spin, e);
   return out;
 }
 
@@ -532,6 +547,7 @@ function poseFromEye(eye: Eye, me: { ahead: number; left: number }, car: StageCa
   out.tilt = eye.pitch - Math.atan2(car.height / 2 - eye.up, out.radius);
   out.fov = eye.fov;
   out.blur = blur;
+  out.spin = 0;
   return out;
 }
 

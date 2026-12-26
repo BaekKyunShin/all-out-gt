@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WEATHERS } from '../../../../data/conditions';
+import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { CANYON_CIRCUIT } from '../../../../data/tracks/canyon';
 import { buildTrack } from '../../../../sim/track/track';
-import { AERIAL, aerialIn, INTRO, introPose, newPose, type CamPose, type StartLine } from '../../../camera/cinematic';
+import { AERIAL, aerialIn, aerialShade, INTRO, introPose, newPose, type CamPose, type StartLine } from '../../../camera/cinematic';
 import { planFloods } from '../land/floodlights';
 import { unpackHeights } from '../land/heightCodec';
 import { CANYON_META } from './meta';
@@ -73,6 +74,17 @@ describe('레드 캐니언의 출발 전 영상', () => {
         expect(v[1], `${t}초 꼭대기`).toBeLessThan(0.74);
       }
     }
+  });
+
+  it('그림자는 카메라 둘레의 땅에 맞춘다: 가까운 덤불이 그림자 없이 떠 보이지 않게(먼 곳에 맞추는 알프스는 그대로)', () => {
+    for (const t of during(0, AERIAL.duration)) {
+      const p = pose(t);
+      const at = aerialShade(p, air, { x: 0, y: 0, z: 0 });
+      expect([at.x, at.z]).toEqual([p.position.x, p.position.z]);
+      expect(Math.abs(at.y - h.data[Math.round((at.z - h.z0) / h.step) * h.w + Math.round((at.x - h.x0) / h.step)]!), `${t.toFixed(2)}초`).toBeLessThan(12);
+    }
+    const far = aerialShade(pose(1), ALPINE_CIRCUIT.introAerial!, { x: 0, y: 0, z: 0 });
+    expect(far).toEqual({ ...pose(1).look });
   });
 
   it('어느 날씨에나 넣는다(안개에도 가까운 절벽이 겹겹이 옅어지며 보인다)', () => {

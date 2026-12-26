@@ -23,7 +23,7 @@ import { DEFAULT_STEERING } from '../input/steeringFilter';
 import type { RaceView, RoomView } from '../online/room/protocol';
 import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
-import { aerialIn, finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
+import { aerialIn, aerialShade, finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
 import { keepInside } from '../render/camera/wallClear';
 import { buildCar, type CarModel } from '../render/car/buildCar';
 import { fetchGhostModel, GhostCar, ghostShaders, loadGhostModel } from '../render/car/ghostCar';
@@ -95,7 +95,7 @@ import { FrameHit } from './frameHit';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, type RivalEntry } from './lineup';
-import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, type StageFocus, type StageRoom } from './menuStage';
+import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, turnedOrigin, type StageFocus, type StageRoom } from './menuStage';
 import type { Presence } from './pageGuard';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
@@ -385,6 +385,7 @@ export class Game {
   private readonly headRig = new Group();
   private readonly headLights: SpotLight[] = [];
   private readonly focus = new Vector3();
+  private readonly shadeFocus = new Vector3();
   private time: TimeOfDay;
   private weather: Weather;
   private conditions!: Conditions;
@@ -2413,6 +2414,11 @@ export class Game {
     car.yaw = this.vehicle.yaw;
     const pose = this.stage.update(dt, cam.aspect);
     const p = stageToWorld(pose, this.stage.stageCar, car, this.camPose);
+    if (pose.spin !== 0) {
+      const { x, z } = turnedOrigin(car, pose.spin, this.stage.stageCar.centerAhead);
+      root.position.set(x, car.y, z);
+      root.rotateY(pose.spin);
+    }
     this.stageFresh = false;
     // 얕은 피사계 심도: 차 전체는 또렷하게, 그 뒤 배경(벽·간판·관중)만 부드럽게. 레이스로 넘어가면 끈다(leaveMenu).
     const focus = this.stage.focus(this.stageFocus);
@@ -2843,11 +2849,11 @@ export class Game {
     if (feel.boostStarted) this.audio?.boost();
 
     const root = this.carView.model.root;
-    // 항공 첫 컷 동안은 카메라가 보는 곳(차에서 멀다)에 그림자·가로등 불빛·비를 맞춘다.
+    // 항공 첫 컷 동안은 카메라가 보는 곳(차에서 멀다)에 그림자·가로등 불빛·비를 맞춘다. 낮게 나는 컷의 그림자는 카메라 둘레에(가까운 덤불이 떠 보이지 않게).
     const aerial = this.show.camera === 'intro' && introShot(this.show.t, this.introAerial) === 'aerial';
     if (aerial) this.focus.set(this.camPose.look.x, this.camPose.look.y, this.camPose.look.z);
     else this.focus.copy(root.position);
-    this.env.update(dt, this.focus, this.camera);
+    this.env.update(dt, aerial ? aerialShade(this.camPose, this.introAerial!, this.shadeFocus) : this.focus, this.camera);
     this.lampLights.update(this.focus.x, this.focus.z, this.conditions.streetLights);
     this.precipitation.update(dt, this.camera, this.focus.y, this.focus.x, this.focus.z);
     this.headRig.position.copy(root.position);
