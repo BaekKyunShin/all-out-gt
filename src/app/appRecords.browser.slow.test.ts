@@ -181,7 +181,7 @@ describe('App — 계정 기록', () => {
     expect(asked).toEqual([]);
     const sheet = ui.querySelector('.mn-rec__sheet');
     expect(ui.querySelectorAll('.mn-record .k-skel').length).toBeGreaterThan(0);
-    expect(ui.querySelector('.mn-record__invite')).toBeNull();
+    expect(ui.querySelector('.mn-record__race')).toBeNull();
     // 밝아지기 시작하면 받는다: 받는 중으로 넘어가도 같은 빈 막대 그대로(다시 그리지 않는다), 답이 오면 채운다
     a.game.onRevealBegin?.();
     await vi.waitFor(() => expect(asked).toEqual(['GET /api/records']));

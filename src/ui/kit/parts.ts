@@ -243,8 +243,8 @@ export interface TrackMapData {
 export interface TrackHeadData {
   /** 트랙 이름(한글). */
   name: string;
-  /** 이름 아래 한 줄: "Neo City Circuit · 3.3 km". */
-  sub: string;
+  /** 이름 아래 한 줄: "Neo City Circuit · 3.3 km". 없으면 그 줄이 없다(내 기록 — 그 자리에 차와 조건이 선다). */
+  sub?: string;
   map: TrackMapData;
 }
 
@@ -288,7 +288,8 @@ export function trackHead(parent: Element, opts: TrackHeadOptions = {}): TrackHe
     set(data) {
       const m = data.map;
       name.textContent = data.name;
-      sub.textContent = data.sub;
+      sub.textContent = data.sub ?? '';
+      sub.hidden = !data.sub;
       map.setAttribute('viewBox', `0 0 ${m.width} ${m.height}`);
       map.setAttribute('aria-label', `${data.name} 지도`);
       map.style.setProperty('--ar', String(m.width / m.height));

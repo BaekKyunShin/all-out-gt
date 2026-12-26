@@ -13,6 +13,11 @@
 }
 
 .mn-rec__sheet {
+  /*
+   * 이름표 단(왼쪽 정렬선에서 서킷 이름까지): 지도 칸의 폭(높이 × 1.25 — 아래 .k-track__map) - 지도 안쪽 여백(높이 × 0.075 — setupModel.ts HEAD_MAP_PAD) + 틈.
+   * 「기록 도전」과 「통산」의 이름표도 이 폭이라 서킷 이름 · 노면 칸 · 통산 칸이 한 세로 줄에서 시작한다(records.browser.test).
+   */
+  --rec-k: calc(max(45px, 60 * var(--u)) * (1.25 - 0.075) + var(--s-12));
   display: flex;
   flex-direction: column;
   flex: 0 1 auto;
@@ -55,11 +60,12 @@
 }
 
 /*
- * ── 트랙 한 칸: 트랙 머리(킷) | 최고 랩 → 차·조건 | 차 그림 → 기록 도전 ─────────────────
- * 1080p에서 트랙 셋이 스크롤 없이 들어간다(records.browser.test). 여백을 키우기 전에 그 시험을 본다.
+ * ── 트랙 한 칸: 지도 · 이름 · 차 · 조건 | 최고 랩 · 차 그림 → 기록 도전 ─────────────────
+ * 1080p에서 네 서킷이 스크롤 없이 들어간다(records.browser.test — 목록에 남는 높이는 732u이고 지금 네 칸이 그 안을 거의 채운다).
+ * 여백을 키우거나 줄을 더하기 전에 그 시험을 본다. 작은 창에서는 글자 크기의 바닥(12~14px) 때문에 넘쳐 목록만 스크롤된다.
  */
 .mn-record {
-  padding: calc(20 * var(--u)) 0;
+  padding: calc(12 * var(--u)) 0;
 }
 /* 첫 칸(목록의 맨 앞 자식은 포커스 판일 수 있어 종류로 고른다). */
 .mn-record:first-of-type {
@@ -77,12 +83,8 @@
 .mn-record__head .k-track__map {
   aspect-ratio: 1.25;
 }
-/* 이름·영문 줄은 늘 한 줄이다(최고 랩이 그 옆에 선다). */
-.mn-record__head .k-track__info {
-  white-space: nowrap;
-}
 
-/* 머리줄: 트랙 머리(왼쪽, 남는 폭을 다 쓴다) | 최고 랩(오른쪽 끝 — 이 화면에서 가장 큰 숫자, 트랙마다 같은 세로 줄). */
+/* 머리줄: 지도와 글(왼쪽, 남는 폭을 다 쓴다) | 최고 랩과 차 그림(오른쪽 끝 — 랩이 이 화면에서 가장 큰 숫자, 트랙마다 같은 세로 줄). */
 .mn-record__head {
   display: flex;
   align-items: center;
@@ -91,6 +93,28 @@
 .mn-record__head .k-track {
   flex: 1 1 auto;
   gap: var(--s-12);
+}
+/* 이름 · 차 · 조건은 저마다 한 줄이다(최고 랩이 그 옆에 선다). */
+.mn-record__head .k-track__info {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+.mn-record__car,
+.mn-record__facts {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.mn-record__car {
+  margin-top: var(--s-4);
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+.mn-record__facts {
+  margin-top: calc(2 * var(--u));
+  font-size: var(--fs-14);
+  color: var(--mute);
 }
 .mn-record__lap {
   display: grid;
@@ -105,44 +129,9 @@
   white-space: nowrap;
   color: var(--best);
 }
-
-/* 그 랩을 낸 차(이름 · 조건 한 줄) | 차 그림(최고 랩 바로 아래, 오른쪽 끝). */
-.mn-record__run {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-16);
-  margin-top: var(--s-12);
-}
-.mn-record__runtext {
-  display: grid;
-  flex: 1 1 auto;
-  gap: var(--s-4);
-  min-width: 0;
-}
-.mn-record__car,
-.mn-record__facts {
-  margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.mn-record__car {
-  font-size: var(--fs-16);
-  line-height: 1.3;
-}
-.mn-record__model {
-  font-weight: 600;
-}
-.mn-record__facts {
-  font-size: var(--fs-14);
-  line-height: 1.3;
-  color: var(--mute);
-}
 .mn-record__thumb {
   display: block;
-  flex: none;
-  width: calc(144 * var(--u));
+  width: calc(126 * var(--u));
   aspect-ratio: 3 / 1;
   user-select: none;
 }
@@ -160,42 +149,31 @@
   color: var(--mute);
 }
 
-/* 레이스 기록이 없는 트랙: 큰 빈 시간 없이 한 줄 + 그리로 가는 버튼(차 줄이 설 자리). */
-.mn-record__invite {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-24);
-  margin-top: var(--s-8);
-}
+/* 레이스 기록이 없는 트랙: 큰 빈 시간 없이 이름 아래 한 줄(차 이름의 자리), 랩의 자리에 그리로 가는 버튼. */
 .mn-record__lead {
-  margin: 0;
+  margin: var(--s-4) 0 0;
   font-size: var(--fs-16);
   font-weight: 600;
   line-height: 1.4;
   color: var(--paper);
 }
-.mn-record__invite .k-btn {
-  flex: none;
-}
 
 /*
- * 기록 도전 줄(트랙 칸의 맨 아래, 헤어라인 아래): 이름표 + 노면 세 칸(시각 + 그 차). 이름표가 어느 트랙이나 같아 세 칸의 세로 줄이 트랙끼리 맞는다.
+ * 기록 도전 줄(트랙 칸의 맨 아래): 이름표 + 노면 세 칸(시각 + 그 차). 위에 선을 긋지 않는다 — 선은 서킷 사이에만 있어 한 서킷이 한 덩어리로 읽힌다. 이름표가 어느 트랙이나 같아 세 칸의 세로 줄이 트랙끼리 맞는다.
  * 포커스할 수 있는 줄이라 흰 판이 받친다 — 판이 글자 바깥으로 16u 나오도록 줄을 그만큼 넓히고 안쪽 여백으로 글자 자리를 되돌린다.
  */
 .mn-record__chalwrap {
-  margin-top: var(--s-12);
-  padding-top: calc(2 * var(--u));
-  border-top: 1px solid var(--hair);
+  margin-top: var(--s-8);
 }
 .mn-record__chal {
   position: relative;
   display: grid;
-  grid-template-columns: max-content repeat(3, minmax(min-content, 1fr));
+  grid-template-columns: calc(var(--rec-k) - var(--s-24)) repeat(3, minmax(min-content, 1fr));
+  column-gap: var(--s-24);
   align-items: start;
   width: calc(100% + 2 * var(--s-16));
   margin-inline: calc(-1 * var(--s-16));
-  padding: var(--s-8) var(--s-16);
+  padding: calc(6 * var(--u)) var(--s-16);
   border-radius: var(--r-plate);
 }
 .mn-record__chal-k {
@@ -209,7 +187,6 @@
   align-content: start;
   gap: calc(2 * var(--u));
   min-width: 0;
-  padding-left: var(--s-24);
 }
 .mn-record__chal-s {
   font-size: var(--fs-12);
@@ -248,9 +225,8 @@
 /* ── 통산 통계(기록지의 맨 아래 줄: 위아래 헤어라인 사이) — 기록 도전 줄처럼 이름표 옆에 값 칸들 ─────────────── */
 .mn-rec__career {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: var(--rec-k) 1fr;
   align-items: start;
-  column-gap: var(--s-24);
   flex: none;
   padding: var(--s-16) 0;
   border-top: 1px solid var(--hair);
@@ -297,10 +273,10 @@
 }
 /* 차 이름 · 조건 줄. */
 .mn-record__skel-name {
-  width: calc(168 * var(--u));
+  width: calc(136 * var(--u));
 }
 .mn-record__skel-facts {
-  width: calc(264 * var(--u));
+  width: calc(168 * var(--u));
   opacity: 0.6;
 }
 /* 기록 도전 칸: 시각 · 차 이름 두 막대(차 이름은 짧고 흐리게). */

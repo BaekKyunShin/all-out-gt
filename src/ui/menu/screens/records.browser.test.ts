@@ -15,8 +15,8 @@ beforeEach(() => {
 afterEach(() => m.dispose());
 
 /** 메뉴에서 고를 수 있는 트랙(기록 화면에 늘 나오는 칸), 차례대로. */
-const NAMES = ['크레센트 베이 서킷', '알프스 밸리 서킷', '네오 시티 서킷'];
-const TRACK_IDS = ['coast', 'alpine', 'city'] as const;
+const NAMES = ['크레센트 베이 서킷', '레드 캐니언 서킷', '알프스 밸리 서킷', '네오 시티 서킷'];
+const TRACK_IDS = ['coast', 'canyon', 'alpine', 'city'] as const;
 
 const lap = { carId: 'porsche-911-gt3-rs', timeOfDay: 'sunset', weather: 'rain' } as const;
 
@@ -45,19 +45,23 @@ const ghost = (over: Partial<GhostEntry> = {}): GhostEntry => ({
 describe('기록 — 빈 상태', () => {
   it('메뉴에서 고를 수 있는 트랙만, 레이스 기록이 없으면 큰 빈 시간 대신 한 줄 + 그리로 가는 버튼', async () => {
     m.menu.show('records');
-    // 트랙 머리는 킷 부품(메인·레이스 설정과 같은 모양): 지도 + 이름 + 영문·길이.
+    // 트랙 머리는 킷 부품(메인·레이스 설정과 같은 모양): 지도 + 이름. 영문 이름·길이는 여기 없다(기록이 아니다 — 레이스 설정에 있다).
     expect(m.texts('.mn-record .k-track__name')).toEqual(NAMES);
-    expect(m.texts('.mn-record .k-track__sub')).toEqual(['Crescent Bay Circuit · 3.5 km', 'Alps Valley Circuit · 3.7 km', 'Neo City Circuit · 3.3 km']);
-    expect(m.$$('.mn-record .k-track__map')).toHaveLength(3);
+    expect(m.$$('.mn-record .k-track__sub').filter((el) => el.getClientRects().length > 0)).toHaveLength(0);
+    expect(m.$$('.mn-record .k-track__map')).toHaveLength(4);
     expect(m.$('.mn-record__v')).toBeNull();
     // 아래 기록 도전 줄에 기록이 있을 수 있어 「레이스」 기록이 없다고 범위를 밝힌다. 설명 문장은 없다.
-    expect(m.$('.mn-record__lead')!.textContent).toBe('아직 레이스 기록이 없습니다');
-    expect(m.$('.mn-record__invite')!.textContent).toBe('아직 레이스 기록이 없습니다레이스 설정으로');
-    // 글과 버튼이 한 줄
+    expect(m.texts('.mn-record__lead')).toEqual(NAMES.map(() => '아직 레이스 기록이 없습니다'));
+    expect(m.texts('.mn-record__race')).toEqual(NAMES.map(() => '레이스 설정으로'));
+    // 글은 이름 바로 아래, 버튼은 그 머리줄의 오른쪽 가운데(줄을 더 쓰지 않는다)
     await document.fonts.ready;
     for (const a of document.getAnimations()) a.finish();
-    const mid = (el: Element): number => (el.getBoundingClientRect().top + el.getBoundingClientRect().bottom) / 2;
-    expect(Math.abs(mid(m.$('.mn-record__lead')!) - mid(m.$('.mn-record__invite .k-btn')!))).toBeLessThan(3);
+    const box = (sel: string): DOMRect => m.$(sel)!.getBoundingClientRect();
+    expect(box('.mn-record__lead').top).toBeGreaterThanOrEqual(box('.mn-record .k-track__name').bottom);
+    expect(box('.mn-record__lead').left).toBeCloseTo(box('.mn-record .k-track__name').left, 0);
+    const mid = (r: DOMRect): number => (r.top + r.bottom) / 2;
+    expect(Math.abs(mid(box('.mn-record__head')) - mid(box('.mn-record__race')))).toBeLessThan(3);
+    expect(box('.mn-record__race').right).toBeCloseTo(box('.mn-records').right, 0);
     expect(m.$('.mn-record__thumb')).toBeNull();
     expect(m.$('.mn-record__facts')).toBeNull();
   });
@@ -65,8 +69,9 @@ describe('기록 — 빈 상태', () => {
   it.each([
     ['레이스 기록이 하나도 없어도', []],
     ['한 트랙만 있어도', ['coast']],
-    ['세 트랙 다 있어도', TRACK_IDS],
-  ] as const)('1920×1080: %s 세 트랙 칸이 다 들어간다(목록 끝 흐림 없음)', async (_, done) => {
+    ['협곡에만 없어도', ['coast', 'alpine', 'city']],
+    ['네 서킷 다 있어도', TRACK_IDS],
+  ] as const)('1920×1080: %s 네 서킷 칸이 스크롤 없이 다 들어간다(목록 끝 흐림 없음)', async (_, done) => {
     await page.viewport(1920, 1080);
     for (const id of done) m.race.add(raceAt(id, 83184, lap, { won: true }));
     for (const trackId of TRACK_IDS) for (const [surface, weather] of SURFACE_WEATHER) m.ghosts.submit(ghost({ trackId, surface, weather }));
@@ -77,8 +82,8 @@ describe('기록 — 빈 상태', () => {
     expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight + 1);
     expect(list.classList.contains('is-more')).toBe(false);
     const rows = m.$$('.mn-record__chal');
-    expect(rows).toHaveLength(3);
-    expect(rows[2]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
+    expect(rows).toHaveLength(4);
+    expect(rows[3]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
     // 제목과 겹치지 않는다
     expect(m.$('.mn-record')!.getBoundingClientRect().top).toBeGreaterThan(m.$('.mn-screen h1, .mn-screen h2')!.getBoundingClientRect().bottom + 24);
   });
@@ -105,6 +110,7 @@ describe('기록 — 빈 상태', () => {
 describe('기록 — 기록이 있을 때', () => {
   beforeEach(() => {
     m.race.add(raceAt('coast', 83184, lap, { won: true }));
+    m.race.add(raceAt('canyon', 84120, lap));
     m.race.add(raceAt('alpine', 82412, lap));
     m.race.add(raceAt('city', 64512, lap));
   });
@@ -114,16 +120,17 @@ describe('기록 — 기록이 있을 때', () => {
     const time = m.$('.mn-record__v')!;
     expect(time.textContent).toBe('1:23.184');
     expect(time.classList.contains('is-empty')).toBe(false);
-    expect(m.$('.mn-record__car')!.textContent).toBe('Porsche 911 GT3 RS');
+    // 차는 모델 이름만(옆모습 그림이 바로 옆에 있다 — 레이스 설정의 최고 랩 칸과 같다)
+    expect(m.$('.mn-record__car')!.textContent).toBe('911 GT3 RS');
     expect(m.$<HTMLImageElement>('.mn-record__thumb')!.src).toContain('/assets/cars/thumbs/porsche-911-gt3-rs.webp');
-    expect(m.$('.mn-record__facts')!.textContent).toMatch(/^노을 · 비 · 평균 15\d\.\d km\/h · 2026\.\d\d\.\d\d$/);
-    expect(m.$('.mn-record__invite')).toBeNull();
+    expect(m.$('.mn-record__facts')!.textContent).toMatch(/^노을 · 비 · 2026\.\d\d\.\d\d$/);
+    expect(m.$('.mn-record__race')).toBeNull();
   });
 
   it('트랙 이름은 지도 폭이 달라도 같은 세로 줄에서 시작한다', () => {
     m.menu.show('records');
     const left = m.$$('.mn-record .k-track__name').map((e) => e.getBoundingClientRect().left);
-    expect(left.length).toBeGreaterThanOrEqual(3);
+    expect(left).toHaveLength(4);
     for (const x of left) expect(x).toBeCloseTo(left[0]!, 0);
   });
 
@@ -141,7 +148,7 @@ describe('기록 — 기록이 있을 때', () => {
     m.menu.show('records');
     expect(m.texts('.mn-rec__totals .k-cell__k')).toEqual(['레이스', '우승', '승률', '주행 거리']);
     // 단위 띄어쓰기: %는 붙이고 라틴 단위는 한 칸 띄운다.
-    expect(m.texts('.mn-rec__totals .k-cell__v')).toEqual(['3', '1', '33%', '29.7 km']);
+    expect(m.texts('.mn-rec__totals .k-cell__v')).toEqual(['4', '1', '25%', '39.6 km']);
   });
 
   it('읽는 화면이라 포커스 판이 없고, Enter는 레이스 설정으로 · Esc는 메인으로', async () => {
@@ -172,7 +179,7 @@ describe('기록 — 기록이 있을 때', () => {
     m.race.add(raceAt('proving', 61240, { carId: 'bugatti-chiron-super-sport', timeOfDay: 'night', weather: 'clear' }));
     m.menu.show('records');
     expect(m.texts('.mn-record .k-track__name')).toEqual([...NAMES, '프루빙 그라운드']);
-    expect(m.texts('.mn-record__v')).toEqual(['1:23.184', '1:22.412', '1:04.512', '1:01.240']);
+    expect(m.texts('.mn-record__v')).toEqual(['1:23.184', '1:24.120', '1:22.412', '1:04.512', '1:01.240']);
   });
 });
 
@@ -180,9 +187,9 @@ describe('기록 — 화면보다 길 때', () => {
   it('목록만 스크롤된다: 방향키로 줄을 옮기면 목록이 그 트랙 칸을 따라간다. 통산 통계는 제자리', async () => {
     await page.viewport(1280, 800);
     for (const id of [...TRACK_IDS, 'proving']) m.race.add(raceAt(id, 83184, lap));
-    // 낮은 화면: 네 칸이 다 들어가지 않는다.
+    // 낮은 화면: 다섯 칸이 다 들어가지 않고, 한 칸도 흐림 띠를 뺀 목록보다 크다.
     m.host.style.inset = '0 0 auto 0';
-    m.host.style.height = '460px';
+    m.host.style.height = '440px';
     m.menu.show('records');
     for (const a of document.getAnimations()) a.finish();
     const list = m.$('.mn-rec__list')!;
@@ -197,7 +204,7 @@ describe('기록 — 화면보다 길 때', () => {
       const b = el.getBoundingClientRect();
       return b.top >= a.top - 1 && b.bottom <= a.bottom + 1;
     };
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await press('{ArrowDown}');
       expect(m.focused()).toBe(rows[i]);
       expect(visible(rows[i]!)).toBe(true);
@@ -225,7 +232,7 @@ describe('기록 — 화면보다 길 때', () => {
       const b = el.getBoundingClientRect();
       return b.top >= a.top - 1 && b.bottom <= a.bottom + 1;
     };
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await press('{ArrowDown}');
       expect(visible(names[i]!), `트랙 ${i}`).toBe(true);
       expect(visible(m.focused()!)).toBe(true);
@@ -268,7 +275,7 @@ describe('기록 — 화면보다 길 때', () => {
     let covered = 0;
     let above = 0;
     // 한 바퀴 돌고 첫 줄로(끝에서 돌아 위로 — 그때도 아래에 더 있다), Tab으로 옮겨도(킷 포커스의 스크롤) 같다
-    for (const [key, i] of [['{ArrowDown}', 0], ['{ArrowDown}', 1], ['{ArrowDown}', 2], ['{ArrowDown}', 3], ['{ArrowDown}', 0], ['{Tab}', 1]] as const) {
+    for (const [key, i] of [['{ArrowDown}', 0], ['{ArrowDown}', 1], ['{ArrowDown}', 2], ['{ArrowDown}', 3], ['{ArrowDown}', 4], ['{ArrowDown}', 0], ['{Tab}', 1]] as const) {
       await press(key);
       await frames();
       expect(m.focused()).toBe(rows[i]);
@@ -285,11 +292,12 @@ describe('기록 — 화면보다 길 때', () => {
         expect(getComputedStyle(list).maskImage).toMatch(new RegExp(`rgb\\(0, 0, 0\\) ${top}px`));
       }
       const row = rows[i]!.getBoundingClientRect();
+      // 흰 판은 정수 픽셀로 놓여(offsetTop · offsetHeight) 소수 높이인 줄보다 1px까지 더 나올 수 있다
       const plate = list.querySelector('.k-plate.is-on')!.getBoundingClientRect();
       expect(row.top, `줄 ${i} 위`).toBeGreaterThanOrEqual(ceiling - 1);
-      expect(plate.top, `줄 ${i} 흰 판 위`).toBeGreaterThanOrEqual(ceiling - 1);
+      expect(plate.top, `줄 ${i} 흰 판 위`).toBeGreaterThanOrEqual(ceiling - 2);
       expect(row.bottom, `줄 ${i} 아래`).toBeLessThanOrEqual(floor + 1);
-      expect(plate.bottom, `줄 ${i} 흰 판`).toBeLessThanOrEqual(floor + 1);
+      expect(plate.bottom, `줄 ${i} 흰 판`).toBeLessThanOrEqual(floor + 2);
     }
     // 흐림이 있는 채로 확인한 줄이 있다(시험이 늘 참이 아니게)
     expect(covered).toBeGreaterThan(0);
@@ -325,7 +333,7 @@ describe('기록 — 화면보다 길 때', () => {
     expect(band).toBeGreaterThan(0);
     const box = list.getBoundingClientRect();
     // 목록 안에 조금이라도 보이는 마지막 글자 줄(줄 사이에서 잘리면 그 위 줄)과 그 보이는 부분의 가운데
-    const lines = m.$$('.mn-rec__list .k-track__name, .mn-rec__list .k-track__sub, .mn-rec__list .mn-record__facts, .mn-rec__list .mn-record__lead, .mn-rec__list .k-label, .mn-rec__list .mn-record__chal-v, .mn-rec__list .mn-record__v');
+    const lines = m.$$('.mn-rec__list .k-track__name, .mn-rec__list .mn-record__facts, .mn-rec__list .mn-record__lead, .mn-rec__list .k-label, .mn-rec__list .mn-record__chal-v, .mn-rec__list .mn-record__v');
     const last = lines.filter((el) => el.getBoundingClientRect().top < box.bottom - 1).at(-1)!;
     const r = last.getBoundingClientRect();
     const alpha = Math.min(1, (box.bottom - (r.top + Math.min(r.bottom, box.bottom)) / 2) / band);
@@ -339,8 +347,8 @@ describe('기록 — 기록 도전 줄', () => {
 
   it('트랙마다 한 줄: 노면 세 칸, 기록이 없으면 빈 시간(흐리게)', () => {
     m.menu.show('records');
-    expect(m.$$('.mn-record__chal')).toHaveLength(3);
-    for (let i = 0; i < 3; i++) {
+    expect(m.$$('.mn-record__chal')).toHaveLength(4);
+    for (let i = 0; i < 4; i++) {
       expect(row(i).querySelector('.mn-record__chal-k')?.textContent).toBe('기록 도전');
       expect(texts(row(i), '.mn-record__chal-s')).toEqual(['마른 노면', '젖은 노면', '눈 덮인 노면']);
       expect(texts(row(i), '.mn-record__chal-v')).toEqual(['--:--.---', '--:--.---', '--:--.---']);
@@ -373,7 +381,7 @@ describe('기록 — 기록 도전 줄', () => {
 
   it('그 줄에서 Enter → 그 트랙을 고른 채 기록 도전 설정, Esc는 기록으로(그 줄에 포커스)', async () => {
     m.race.add(raceAt('coast', 83184, lap));
-    for (const id of ['alpine', 'city']) m.race.add(raceAt(id, 64512, lap));
+    for (const id of ['canyon', 'alpine', 'city']) m.race.add(raceAt(id, 64512, lap));
     m.menu.show('records');
     // 읽는 화면(레이스 기록이 다 있다): 처음에는 포커스가 없고 Enter는 레이스 설정.
     expect(m.focused()).toBeNull();
@@ -385,7 +393,7 @@ describe('기록 — 기록 도전 줄', () => {
     expect(m.prompts()).toContain('Enter기록 도전');
     await press('{Enter}');
     expect(m.screen()).toBe('challenge');
-    expect(m.save.data.last.trackId).toBe('alpine');
+    expect(m.save.data.last.trackId).toBe('canyon');
     await press('{Escape}');
     expect(m.screen()).toBe('records');
     expect(m.focused()).toBe(row(1));
@@ -398,7 +406,7 @@ describe('기록 — 기록 도전 줄', () => {
     expect(m.prompts()).toContain('Enter기록 도전');
     await userEvent.click(row(1));
     expect(m.screen()).toBe('challenge');
-    expect(m.save.data.last.trackId).toBe('alpine');
+    expect(m.save.data.last.trackId).toBe('canyon');
   });
 
   it('첫 트랙이 비어 있으면 처음 포커스는 여전히 그 트랙의 권하는 버튼(레이스 설정으로)', () => {
@@ -469,7 +477,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
       rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
     };
     m.race.add(raceAt('coast', 83184, lap));
-    for (const id of ['alpine', 'city']) m.race.add(raceAt(id, 64512, lap));
+    for (const id of ['canyon', 'alpine', 'city']) m.race.add(raceAt(id, 64512, lap));
   });
 
   it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 랭킹」 — 내 기록이 없는 트랙이면 L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
@@ -482,7 +490,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     expect(m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
     await press('l');
     expect(m.screen()).toBe('leaderboard');
-    expect(boards).toEqual([{ trackId: 'alpine', surface: 'wet' }]);
+    expect(boards).toEqual([{ trackId: 'canyon', surface: 'wet' }]);
     // 순위만 본다: 고른 트랙은 그대로
     expect(m.save.data.last.trackId).toBe('coast');
     await press('{Escape}');
@@ -498,15 +506,15 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     await press('{ArrowDown}');
     expect(m.focused()).toBe(row(1));
     const sheet = m.$('.mn-rec__sheet');
-    // 다른 PC에서 낸 알프스 최고 랩이 답에 들어와 합쳐졌다
-    m.race.add(raceAt('alpine', 60001, lap));
+    // 다른 PC에서 낸 협곡 최고 랩이 답에 들어와 합쳐졌다
+    m.race.add(raceAt('canyon', 60001, lap));
     m.setLoad(undefined);
     expect(m.$('.mn-rec__sheet')).not.toBe(sheet);
     expect(m.focused()).toBe(row(1));
     // 안내 줄은 돌아온 포커스를 따라 고친다(포커스가 자리 잡은 한 박자 뒤 — 같은 작업 안이라 그 사이 화면에 그려지지 않는다)
     await expect.poll(() => m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
     await press('l');
-    expect(boards).toEqual([{ trackId: 'alpine', surface: 'wet' }]);
+    expect(boards).toEqual([{ trackId: 'canyon', surface: 'wet' }]);
   });
 
   it('조용히 다시 그린 화면의 짜임이 달라 포커스가 없어지면(답에 새 트랙 칸) 안내 줄도 포커스 없는 꼴 — 「Enter 레이스 설정」, L 없음', async () => {
@@ -518,7 +526,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     // 메뉴에서 고를 수 없는 시험 트랙 기록이 답에 들어와 칸이 하나 늘었다(포커스할 줄 수가 달라 포커스 자리를 이어 받지 못한다)
     m.race.add(raceAt('proving', 61240, lap));
     m.setLoad(undefined);
-    expect(m.$$('.mn-record')).toHaveLength(4);
+    expect(m.$$('.mn-record')).toHaveLength(5);
     expect(m.focused()).toBeNull();
     expect(m.prompts()).toBe('↑↓항목Enter레이스 설정Esc뒤로');
     await press('l');
@@ -527,7 +535,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
   });
 
   it('L은 그 트랙에서 내 기록이 있는 노면: 지금 날씨(비 = 젖은 노면)에 기록이 없고 마른 노면에만 있으면 마른 노면 순위', async () => {
-    m.ghosts.submit(ghost({ trackId: 'alpine', surface: 'dry', weather: 'clear' }));
+    m.ghosts.submit(ghost({ trackId: 'canyon', surface: 'dry', weather: 'clear' }));
     m.save.update((d) => (d.last.weather = 'rain'));
     m.menu.show('records');
     await press('{ArrowDown}');
@@ -535,7 +543,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     expect(m.focused()).toBe(row(1));
     await press('l');
     expect(m.screen()).toBe('leaderboard');
-    expect(boards).toEqual([{ trackId: 'alpine', surface: 'dry' }]);
+    expect(boards).toEqual([{ trackId: 'canyon', surface: 'dry' }]);
     // 고른 날씨는 그대로
     expect(m.save.data.last.weather).toBe('rain');
   });
@@ -618,21 +626,22 @@ describe('기록 — 트랙끼리 세로 줄이 맞는다', () => {
     const body = m.$('.mn-records')!.getBoundingClientRect();
     const box = (sec: Element, sel: string): DOMRect => sec.querySelector(sel)!.getBoundingClientRect();
     const first = [...secs[0]!.querySelectorAll('.mn-record__chal-s')].map((el) => el.getBoundingClientRect().left);
+    // 서킷 이름 · 첫 노면 칸 · 통산의 첫 칸이 한 세로 줄에서 시작한다
+    const line = box(secs[0]!, '.k-track__name').left;
+    expect(first[0]!).toBeCloseTo(line, 0);
+    expect(m.$('.mn-rec__totals .k-cell__k')!.getBoundingClientRect().left).toBeCloseTo(line, 0);
     for (const sec of secs) {
       expect(box(sec, '.mn-record__v').right).toBeCloseTo(body.right, 0);
       expect(box(sec, '.mn-record__thumb').right).toBeCloseTo(body.right, 0);
       [...sec.querySelectorAll('.mn-record__chal-s')].forEach((el, i) => expect(el.getBoundingClientRect().left).toBeCloseTo(first[i]!, 0));
-      // 이름(글자 폭)과 랩 · 차 이름·조건 줄과 차 그림
-      for (const sel of ['.k-track__name', '.k-track__sub']) {
-        const name = document.createRange();
-        name.selectNodeContents(sec.querySelector(sel)!);
-        expect(name.getBoundingClientRect().right).toBeLessThan(box(sec, '.mn-record__lap').left - 6);
-        expect(name.getClientRects()).toHaveLength(1);
-      }
-      for (const sel of ['.mn-record__car', '.mn-record__facts']) {
+      // 서킷 이름 · 차 이름 · 조건(글자 폭)은 저마다 한 줄이고 랩 · 차 그림에 닿지 않는다
+      for (const sel of ['.k-track__name', '.mn-record__car', '.mn-record__facts']) {
         const el = sec.querySelector<HTMLElement>(sel)!;
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        expect(text.getBoundingClientRect().right, `${sel} ${el.textContent}`).toBeLessThan(box(sec, '.mn-record__lap').left - 6);
+        expect(new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size, sel).toBe(1);
         expect(el.scrollWidth, `${sel} ${el.textContent}`).toBeLessThanOrEqual(el.clientWidth);
-        expect(el.getBoundingClientRect().right).toBeLessThan(box(sec, '.mn-record__thumb').left);
       }
       const cells = [...sec.querySelectorAll<HTMLElement>('.mn-record__chal-cell')];
       expect(cells.at(-1)!.getBoundingClientRect().right).toBeCloseTo(body.right, 0);
@@ -685,12 +694,12 @@ describe('기록 — 「내 기록」 받기(이 PC에 사본이 없을 때)', (
     expect(m.texts('.mn-record .k-track__name')).toEqual(NAMES);
     expect(m.$('.mn-rec__list')!.getAttribute('aria-busy')).toBe('true');
     // 큰 랩 자리 · 기록 도전 칸(시각 · 차) · 통산이 모두 빈 막대
-    expect(m.$$('.mn-record__lap .k-skel')).toHaveLength(3);
-    expect(m.$$('.mn-record__chal .k-skel')).toHaveLength(18);
+    expect(m.$$('.mn-record__lap .k-skel')).toHaveLength(4);
+    expect(m.$$('.mn-record__chal .k-skel')).toHaveLength(24);
     expect(m.$$('.mn-rec__totals .k-skel').length).toBeGreaterThan(0);
     const text = m.$('.mn-records')!.textContent!;
     expect(text).not.toMatch(/\d:\d\d|아직|없습니다|–:––/);
-    expect(m.$('.mn-record__invite')).toBeNull();
+    expect(m.$('.mn-record__race')).toBeNull();
     expect(m.$$('.mn-records .k-f')).toHaveLength(0);
     expect(m.focused()).toBeNull();
     expect(m.prompts()).toBe('Esc뒤로');
@@ -739,7 +748,7 @@ describe('기록 — 「내 기록」 받기(이 PC에 사본이 없을 때)', (
     m.load = { state: 'loading', retry: () => {} };
     const loading = await layout(m);
     m.dispose();
-    // 세 트랙 모두 레이스 기록 + 기록 도전(노면마다 시각 + 차)
+    // 네 서킷 모두 레이스 기록 + 기록 도전(노면마다 시각 + 차)
     m = mount();
     for (const trackId of TRACK_IDS) {
       m.race.add(raceAt(trackId, 83184, lap, { won: true }));
@@ -820,22 +829,22 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
     m.menu.show('records');
     expect(drawing()).toEqual([]);
     m.setLoad(loading);
-    expect(drawing()).toEqual(['k-track-draw', 'k-track-draw', 'k-track-draw']);
+    expect(drawing()).toEqual(NAMES.map(() => 'k-track-draw'));
     m.setLoad(undefined);
-    expect(drawing()).toEqual(['none', 'none', 'none']);
-    expect(m.$$('.mn-record .k-track__road').map((el) => getComputedStyle(el).strokeDashoffset)).toEqual(['0px', '0px', '0px']);
+    expect(drawing()).toEqual(NAMES.map(() => 'none'));
+    expect(m.$$('.mn-record .k-track__road').map((el) => getComputedStyle(el).strokeDashoffset)).toEqual(NAMES.map(() => '0px'));
   });
 
   it('트랙 지도: 받은 답에 트랙이 늘면 새 트랙의 지도만 그려지고 이미 보이던 지도는 그대로', () => {
     const drawing = (): string[] => m.$$('.mn-record .k-track__road').map((el) => getComputedStyle(el).animationName);
     m.load = loading;
     m.menu.show('records');
-    expect(drawing()).toEqual(['k-track-draw', 'k-track-draw', 'k-track-draw']);
+    expect(drawing()).toEqual(NAMES.map(() => 'k-track-draw'));
     // 메뉴에서 고를 수 없는 트랙도 기록이 있으면 한 칸 더(맨 끝)
     m.race.add(raceAt('proving', 61240, lap));
     m.setLoad(undefined);
     expect(m.texts('.mn-record .k-track__name')).toEqual([...NAMES, '프루빙 그라운드']);
-    expect(drawing()).toEqual(['none', 'none', 'none', 'k-track-draw']);
+    expect(drawing()).toEqual([...NAMES.map(() => 'none'), 'k-track-draw']);
   });
 
   it('그린 것과 같은 상태로 알리면 다시 그리지 않는다 — 사본을 보는 중이면 보이는 값이 그대로일 때 그대로', () => {
@@ -863,13 +872,13 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
 
   it('사본을 보는 중 답이 와 보이는 값이 바뀌면 조용히 채운다 — 목록 스크롤 · 포커스 자리 그대로, 포커스 판도 다시 떠오르지 않는다', async () => {
     for (const id of [...TRACK_IDS, 'proving']) m.race.add(raceAt(id, 83184, lap));
-    // 낮은 화면: 네 칸이 다 들어가지 않는다(맨 아래 트랙의 기록 도전 줄로 가면 목록이 스크롤된다)
+    // 낮은 화면: 다섯 칸이 다 들어가지 않는다(맨 아래 트랙의 기록 도전 줄로 가면 목록이 스크롤된다)
     m.host.style.inset = '0 0 auto 0';
     m.host.style.height = '460px';
     m.menu.show('records');
     for (const a of document.getAnimations()) a.finish();
-    for (let i = 0; i < 4; i++) await press('{ArrowDown}');
-    expect(m.focused()).toBe(m.$$('.mn-record__chal')[3]);
+    for (let i = 0; i < 5; i++) await press('{ArrowDown}');
+    expect(m.focused()).toBe(m.$$('.mn-record__chal')[4]);
     const scrolled = m.$('.mn-rec__list')!.scrollTop;
     expect(scrolled).toBeGreaterThan(0);
     const sheet = m.$('.mn-rec__sheet');
@@ -880,16 +889,16 @@ describe('기록 — 받기 상태가 바뀌면 다시 그린다', () => {
     m.race.add(raceAt('proving', 60001, lap));
     m.setLoad(undefined);
     expect(m.$('.mn-rec__sheet')).not.toBe(sheet);
-    expect(m.texts('.mn-record__v.k-num')).toEqual(['1:23.184', '1:23.184', '1:23.184', '1:00.001']);
+    expect(m.texts('.mn-record__v.k-num')).toEqual(['1:23.184', '1:23.184', '1:23.184', '1:23.184', '1:00.001']);
     expect(m.$('.mn-rec__list')!.scrollTop).toBe(scrolled);
-    expect(m.focused()).toBe(m.$$('.mn-record__chal')[3]);
+    expect(m.focused()).toBe(m.$$('.mn-record__chal')[4]);
     expect(m.$$('.mn-screen .k-enter, .k-plate.k-enter')).toHaveLength(0);
     // 기록 도전 칸이 바뀌어도
     const again = m.$('.mn-rec__sheet');
     m.ghosts.submit(ghost({ trackId: 'proving' }));
     m.setLoad(undefined);
     expect(m.$('.mn-rec__sheet')).not.toBe(again);
-    expect(m.$$('.mn-record__chal')[3]!.querySelector('.mn-record__chal-v.k-num')?.textContent).toBe('1:32.410');
+    expect(m.$$('.mn-record__chal')[4]!.querySelector('.mn-record__chal-v.k-num')?.textContent).toBe('1:32.410');
   });
 
   it('사본을 보다 로그아웃하면(다른 탭 — 사본이 없어진다) 보던 기록 그대로 둔다', () => {

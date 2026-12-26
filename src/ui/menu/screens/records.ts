@@ -35,19 +35,21 @@ function statCells(parent: Element, stats: readonly Stat[], cls: string): HTMLEl
   return row;
 }
 
-/**
- * 트랙 칸의 머리: 지도 + 이름 + 영문·길이(메인·레이스 설정과 같은 부품) | 오른쪽 끝 최고 랩 — 트랙을 훑으면 랩만 한 줄로 읽힌다.
- * 지금은 없는 트랙이면 이름만. 최고 랩 자리를 돌려준다(레이스 기록이 없는 트랙은 lap = false).
- */
-function recordHead(sec: Element, e: RecordEntry, lap: boolean): HTMLElement | null {
+/** 트랙 칸의 머리: 왼쪽에 지도 + 이름(info — 그 아래에 차와 조건을 잇는다), 오른쪽 끝에 랩이나 버튼(end). 지금은 없는 트랙이면 지도 없이 이름만. */
+function recordHead(sec: Element, e: RecordEntry): { info: HTMLElement; end: HTMLElement } {
   const head = h('div', 'mn-record__head', sec);
   const track = trackById(e.trackId);
-  if (track) trackHead(head).set(trackHeadData(track, TRACK_MAP_H.sm));
-  else h('div', 'k-track__name', head, e.track);
-  if (!lap) return null;
-  const box = h('div', 'mn-record__lap', head);
-  h('span', 'k-label', box, '최고 랩');
-  return box;
+  let info: HTMLElement;
+  if (track) {
+    const { name, map } = trackHeadData(track, TRACK_MAP_H.sm);
+    const top = trackHead(head);
+    top.set({ name, map });
+    info = top.info;
+  } else {
+    info = h('div', 'k-track__info', head);
+    h('div', 'k-track__name', info, e.track);
+  }
+  return { info, end: h('div', 'mn-record__lap', head) };
 }
 
 /** 받는 중의 이름표 + 빈 막대 칸 줄(statCells와 같은 짜임 — 막대 크기는 records.css). */
@@ -61,19 +63,18 @@ function skelCells(parent: Element, labels: readonly string[], cls: string): voi
 }
 
 /**
- * 받는 중의 트랙 한 칸: 기록이 있는 칸(recordSection)과 같은 짜임 — 트랙 머리(실제 이름) · 최고 랩 · 차 이름과 조건 줄 · 차 그림 자리 · 기록 도전 줄.
+ * 받는 중의 트랙 한 칸: 기록이 있는 칸(recordSection)과 같은 짜임 — 트랙 머리(실제 이름 · 차 이름과 조건 줄 | 최고 랩 · 차 그림 자리) · 기록 도전 줄.
  * 값 자리는 빈 막대뿐이다(숫자도 「기록 없음」도 말하지 않는다 — 아직 모른다). 기록 도전 줄은 포커스하지 않는다(답이 온 뒤에).
  */
 function skeletonSection(parent: Element, e: RecordEntry): void {
   const sec = h('section', 'mn-record k-enter is-skel', parent);
   sec.setAttribute('aria-label', `${e.track} 최고 랩`);
-  skelText(recordHead(sec, e, true)!, 'mn-record__v', 'mn-record__skel-v');
-  const run = h('div', 'mn-record__run', sec);
-  const text = h('div', 'mn-record__runtext', run);
-  skelText(text, 'mn-record__car', 'mn-record__skel-name');
-  skelText(text, 'mn-record__facts', 'mn-record__skel-facts');
+  const { info, end } = recordHead(sec, e);
+  skelText(info, 'mn-record__car', 'mn-record__skel-name');
+  skelText(info, 'mn-record__facts', 'mn-record__skel-facts');
+  skelText(end, 'mn-record__v', 'mn-record__skel-v');
   // 차 그림 자리(비워 둔다 — 답이 와도 칸 높이가 그대로)
-  h('span', 'mn-record__thumb', run).setAttribute('aria-hidden', 'true');
+  h('span', 'mn-record__thumb', end).setAttribute('aria-hidden', 'true');
   const row = h('div', 'mn-record__chal', h('div', 'mn-record__chalwrap', sec));
   h('span', 'k-label mn-record__chal-k', row, '기록 도전');
   for (const surface of SURFACES) {
@@ -125,33 +126,28 @@ function challengeRow(parent: Element, trackId: string, track: string, list: rea
 }
 
 /**
- * 트랙 한 칸: 지도·이름 | 최고 랩(가장 큰 숫자) → 그 랩을 낸 차와 조건 한 줄 | 차 그림 → 기록 도전 줄.
- * 레이스 기록이 없으면 큰 빈 시간 대신 한 줄(「아직 레이스 기록이 없습니다」) + 그리로 가는 버튼(race).
- * 세 트랙이 1080p에서 스크롤 없이 한 화면에 들어가는 높이다(records.browser.test).
+ * 트랙 한 칸: 지도 · 이름 · 그 랩을 낸 차 · 조건 | 최고 랩(가장 큰 숫자) · 차 그림 → 기록 도전 줄.
+ * 레이스 기록이 없으면 이름 아래에 그렇다는 한 줄, 랩 자리에 그리로 가는 버튼(race).
+ * 네 서킷이 1080p에서 스크롤 없이 한 화면에 들어가는 높이다(records.browser.test). 그래서 기록이 아닌 것(영문 이름 · 길이 · 평균 속도)과
+ * 칸마다 되풀이되던 「최고 랩」 이름표는 두지 않는다 — 화면 제목이 「내 기록」이고, 가장 큰 보라 숫자가 그 랩이다(읽어 주는 이름은 칸에 있다).
  */
 function recordSection(parent: Element, e: RecordEntry, race: () => void, challenge: (sec: HTMLElement) => void): void {
   const sec = h('section', `mn-record k-enter${e.has ? '' : ' is-empty'}`, parent);
   sec.setAttribute('aria-label', `${e.track} 최고 랩`);
-  const lap = recordHead(sec, e, e.car !== null);
+  const { info, end } = recordHead(sec, e);
 
-  if (!e.car || !lap) {
-    const invite = h('div', 'mn-record__invite', sec);
+  if (!e.car) {
     // 아래 기록 도전 줄에는 기록이 있을 수 있다: 비어 있는 것은 레이스 기록이라고 밝힌다.
-    h('p', 'mn-record__lead', invite, '아직 레이스 기록이 없습니다');
-    button(invite, '레이스 설정으로', race);
+    h('p', 'mn-record__lead', info, '아직 레이스 기록이 없습니다');
+    button(end, '레이스 설정으로', race).classList.add('mn-record__race');
     challenge(sec);
     return;
   }
-  h('span', 'mn-record__v k-num', lap, e.time);
-
-  const run = h('div', 'mn-record__run', sec);
-  const text = h('div', 'mn-record__runtext', run);
-  const name = h('div', 'mn-record__car', text);
-  if (e.car.brand) h('span', 'mn-record__brand', name, `${e.car.brand} `);
-  h('span', 'mn-record__model k-wide', name, e.car.model);
-  h('p', 'mn-record__facts', text, e.facts.join(' · '));
+  h('div', 'mn-record__car k-wide', info, e.car.model);
+  h('p', 'mn-record__facts', info, e.facts.join(' · '));
+  h('span', 'mn-record__v k-num', end, e.time);
   if (carThumbBox(e.car.id)) {
-    const img = h('img', 'mn-record__thumb', run);
+    const img = h('img', 'mn-record__thumb', end);
     img.alt = '';
     img.decoding = 'async';
     img.draggable = false;
@@ -312,7 +308,7 @@ function recordSheet(ctx: MenuContext, root: HTMLElement, loading: boolean): Scr
 
   // 첫 트랙이 비어 있으면 처음 포커스는 그 권하는 버튼, 아니면 없음(읽는 화면). 뒤 트랙의 버튼은 목록 아래로 밀려
   // 흐림에 덮여 있을 수 있어 처음 자리로 삼지 않는다(↓로 간다).
-  const invite = list.querySelector<HTMLElement>('.mn-record')?.querySelector<HTMLElement>('.mn-record__invite .k-f');
+  const invite = list.querySelector<HTMLElement>('.mn-record')?.querySelector<HTMLElement>('.mn-record__race');
 
   return {
     prompts: prompts(),
