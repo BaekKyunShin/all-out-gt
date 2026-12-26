@@ -4,7 +4,7 @@ import { BackSide, DoubleSide, FrontSide, Mesh, type Material, type Side } from 
  * 투명한 양면 재질(차의 유리 · 배지 · 안쪽)을 뒷면 메시와 앞면 메시로 나눈다. 그림은 화소까지 같다.
  *
  * three는 이런 재질을 뒷면 한 번, 앞면 한 번 그리면서 그때마다 side를 바꾸고 새것으로 표시한다(needsUpdate) → 프로그램을 다시 고르느라 재질의 값을 모두 모아 글로 잇는다.
- * 가까운 상대 차 셋이면 프레임마다 120번쯤이었다: JS 시간의 3분의 1이고, 초당 18MB를 만들고 버린다(2026-12-27).
+ * 가까운 상대 차 셋이면 프레임마다 120번쯤이었다: JS 시간의 4분의 1이고, 초당 18MB를 만들고 버린다(2026-12-27).
  */
 export interface Faces {
   readonly back: Material;

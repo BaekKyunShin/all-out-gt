@@ -43,7 +43,7 @@ describe('투명한 양면 재질을 뒷면 · 앞면 메시로 나누기', () =
     expect(drawnTwice(new MeshPhysicalMaterial({ side: DoubleSide }))).toBe(false);
   });
 
-  // three는 이런 재질을 그릴 때마다 새것으로 표시해 프로그램을 다시 고른다: 가까운 상대 차 셋이면 프레임마다 120번, JS 시간의 3분의 1(2026-12-27).
+  // three는 이런 재질을 그릴 때마다 새것으로 표시해 프로그램을 다시 고른다: 가까운 상대 차 셋이면 프레임마다 120번, JS 시간의 4분의 1(2026-12-27).
   it('그림은 화소까지 같고, 그려도 재질이 새것으로 표시되지 않는다', () => {
     const renderer = new WebGLRenderer({ canvas: document.createElement('canvas'), preserveDrawingBuffer: true });
     renderer.setSize(SIZE, SIZE, false);
