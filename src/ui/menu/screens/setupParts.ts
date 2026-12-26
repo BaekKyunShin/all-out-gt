@@ -27,7 +27,7 @@ export interface SetupFrame {
   drawTrack(track: TrackDef): void;
 }
 
-/** 제목 · 트랙 카드 · 설정 줄이 설 자리. 지도 칸의 폭은 아래 격자의 칸 수로 잡는다(setup.css) — 이름·수치의 왼쪽 끝이 격자의 칸 줄과 맞는다. */
+/** 제목 · 트랙 카드 · 설정 줄이 설 자리(서킷 고르기는 trackPick이 카드 위에 세운다). 지도 칸의 폭은 아래 격자의 칸 수로 잡는다(setup.css) — 이름·수치의 왼쪽 끝이 격자의 칸 줄과 맞는다. */
 export function setupFrame(root: HTMLElement, title: string): SetupFrame {
   const body = frame(root, title);
   body.classList.add('mn-setup');
@@ -56,14 +56,21 @@ export function setupFrame(root: HTMLElement, title: string): SetupFrame {
 }
 
 /**
- * 트랙 고르기: 칸마다 짧은 이름(「서킷」을 뺀 것 — 읽어 주는 이름은 정식 이름). 전에는 작은 윤곽선뿐이라 하나씩 골라 봐야 어느 트랙인지
- * 알 수 있었다(2026-12-24). 모양은 위 카드의 큰 지도가 보인다.
+ * 서킷 고르기: 제목 바로 아래, 카드 위에 단의 폭을 다 쓰는 한 줄 — 고르면 그 아래 카드(큰 지도 · 이름 · 수치)가 바뀐다.
+ * 칸마다 짧은 이름(「서킷」을 뺀 것 — 읽어 주는 이름은 정식 이름). 전에는 작은 윤곽선뿐이라 하나씩 골라 봐야 어느 트랙인지 알 수 있었다(2026-12-24).
+ * 늘 한 줄이다: 둘째 줄이 생기면 ↓가 다음 항목이 아니라 그 줄의 서킷을 골라 버린다(서킷이 넷이 됐을 때 그랬다). 이름표도 두지 않는다 —
+ * 바로 아래 카드에 서킷 이름이 크게 있고, 그 폭까지 써야 낮은 창에서도 이름 넷이 여유 있게 선다(setup.browser.test).
  */
-export function trackPick(row: Element, tracks: readonly TrackDef[], value: string, onChange: (id: string) => void): PickHandle<string> {
-  const pick = segmented(row, { label: '트랙', cls: 'mn-setup__tracks', choices: tracks.map((t) => ({ value: t.id, label: t.name.ko.replace(/ 서킷$/, '') })), value, onChange });
+export function trackPick(body: Element, tracks: readonly TrackDef[], value: string, onChange: (id: string) => void): PickHandle<string> {
+  const line = h('div', 'mn-setup__circuits k-enter');
+  body.prepend(line);
+  const pick = segmented(line, { label: '트랙', cls: 'mn-setup__tracks', choices: tracks.map((t) => ({ value: t.id, label: t.name.ko.replace(/ 서킷$/, '') })), value, onChange });
   pick.options.forEach((opt, i) => opt.setAttribute('aria-label', tracks[i]!.name.ko));
   return pick;
 }
+
+/** 값을 고르는 자리(서킷 이름 · 설정 줄의 칸)에 있는가 — 버튼 줄이 아니라. 이 자리에서는 ←→가 값을 바꾼다. */
+export const onValue = (el: Element | null): boolean => el?.closest('.mn-setup [data-nav-auto]') != null;
 
 /** 세그먼트 칸마다 글자 앞에 아이콘을 붙인다(이름은 글자가 그대로 준다). */
 function withIcons<T extends IconName>(pick: PickHandle<T>, choices: readonly Choice<T>[]): PickHandle<T> {

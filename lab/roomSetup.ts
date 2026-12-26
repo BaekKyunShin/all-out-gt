@@ -20,12 +20,13 @@ import { TIME_CHOICES, WEATHER_CHOICES } from '../src/ui/menu/model';
 import { MOVE_V, frame } from '../src/ui/menu/screens/common';
 import { icon, type IconName } from '../src/ui/menu/screens/setupIcons';
 import { distanceCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, weatherEffect } from '../src/ui/menu/screens/setupModel';
+import { onValue, trackPick } from '../src/ui/menu/screens/setupParts';
 
 /*
  * 친구 방의 「레이스 설정」 시안(방장만 연다 — 설계 docs/plans/2026-12-22-friend-rooms-design.md 2-2). 기존 레이스 설정 화면의 틀 · 줄 · 부품 그대로이고
  * 다른 것은 넷이다: 랩은 1~5 · 「상대 차」 대신 「차 등급」 · 내 차 줄과 최고 랩이 없다(차는 대기실의 「차 바꾸기」) · 주 버튼은 「대기실로」.
  * 고르는 대로 바로 모두에게 적용된다(취소가 없다) — Enter도 Esc도 대기실로 돌아간다.
- * 여는 까닭이 「바꾸기」라 처음 포커스는 출발 버튼이 아니라 맨 윗줄(트랙)이다.
+ * 여는 까닭이 「바꾸기」라 처음 포커스는 출발 버튼이 아니라 맨 윗줄(서킷 이름)이다.
  *
  * 주소: /lab/roomSetup.html?class=a|b   차 등급(없으면 제한 없음)
  *       &touch=off      친구 차를 통과(없으면 부딪힘 — 2-b, docs/plans/2026-12-23-car-contact-design.md)
@@ -86,17 +87,11 @@ function withIcons<T extends IconName>(pick: PickHandle<T>, choices: readonly Ch
   return pick;
 }
 
-const trackPick = segmented(addRow('트랙'), {
-  label: '트랙',
-  cls: 'mn-setup__tracks',
-  choices: tracks.map((t) => ({ value: t.id, label: t.name.ko.replace(/ 서킷$/, '') })),
-  value: track.id,
-  onChange: (id) => {
-    track = tracks.find((t) => t.id === id)!;
-    draw();
-  },
+// 서킷 이름 줄은 게임의 부품 그대로(카드 위 한 줄 — 서킷이 넷이 되어 2026-12-26에 게임과 함께 옮겼다).
+const circuitPick = trackPick(body, tracks, track.id, (id) => {
+  track = tracks.find((t) => t.id === id)!;
+  draw();
 });
-trackPick.options.forEach((opt, i) => opt.setAttribute('aria-label', tracks[i]!.name.ko));
 
 const todPick = withIcons(
   segmented(addRow('시간대'), { label: '시간대', cls: 'mn-setup__cond', choices: TIME_CHOICES, value: tod, onChange: (v) => { tod = v; draw(); } }),
@@ -163,7 +158,7 @@ function draw(): void {
 }
 
 function prompts(): void {
-  const onRow = rows.contains(focus.current);
+  const onRow = onValue(focus.current);
   bar.set([
     MOVE_V,
     ...(onRow ? [{ keys: ['←', '→'], label: '값 바꾸기' }] : []),
@@ -173,7 +168,7 @@ function prompts(): void {
 
 draw();
 stagger(view);
-const picks: Record<string, PickHandle<never> | PickHandle<string> | PickHandle<number> | PickHandle<boolean>> = { track: trackPick, tod: todPick, weather: weatherPick, laps: lapPick, class: classPick, touch: touchPick };
+const picks: Record<string, PickHandle<never> | PickHandle<string> | PickHandle<number> | PickHandle<boolean>> = { track: circuitPick, tod: todPick, weather: weatherPick, laps: lapPick, class: classPick, touch: touchPick };
 const pick = picks[params.get('focus') ?? 'track'];
 focus.reset(view, pick?.options.find((o) => o.classList.contains('is-selected')) ?? go);
 prompts();

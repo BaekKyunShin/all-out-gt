@@ -260,28 +260,65 @@ describe('레이스 설정 — 트랙 카드', () => {
     for (const t of tiles) expect(t.width).toBeGreaterThan(40);
   });
 
-  it.each([
+  const WINDOWS = [
     [1920, 1080],
+    [1366, 768],
     [1366, 657],
+    [1280, 720],
     [1280, 650],
     [1024, 768],
-  ] as const)('%i×%i: 고를 수 있는 트랙의 이름이 모두 칸 안에 들고 칸끼리 겹치지 않는다', async (w, h) => {
+  ] as const;
+
+  it.each(WINDOWS)('%i×%i: 서킷 이름이 제목과 카드 사이 한 줄에 모두 서고, 포커스 판이 받쳐도 글자가 칸에 꽉 끼지 않는다', async (w, h) => {
     await page.viewport(w, h);
     open();
     await document.fonts.ready;
+    for (const a of document.getAnimations()) a.finish();
     const tiles = [...group('트랙').querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles.map((t) => t.textContent)).toEqual(['크레센트 베이', '알프스 밸리', '네오 시티']);
+    expect(tiles.map((t) => t.textContent)).toEqual(['크레센트 베이', '레드 캐니언', '알프스 밸리', '네오 시티']);
     const boxes = tiles.map((t) => t.getBoundingClientRect());
     tiles.forEach((t, i) => {
       const name = document.createRange();
       name.selectNodeContents(t);
       const r = name.getBoundingClientRect();
-      expect(r.left, t.textContent!).toBeGreaterThanOrEqual(boxes[i]!.left);
-      expect(r.right, t.textContent!).toBeLessThanOrEqual(boxes[i]!.right);
+      expect(r.left - boxes[i]!.left, t.textContent!).toBeGreaterThanOrEqual(8);
+      expect(boxes[i]!.right - r.right, t.textContent!).toBeGreaterThanOrEqual(8);
+      expect(boxes[i]!.top, t.textContent!).toBeCloseTo(boxes[0]!.top, 1);
       if (i > 0) expect(boxes[i]!.left).toBeGreaterThanOrEqual(boxes[i - 1]!.right);
     });
-    // 단의 오른쪽 끝(가는 줄)을 넘지 않는다.
-    expect(boxes.at(-1)!.right).toBeLessThanOrEqual(q('.mn-setup__rule').getBoundingClientRect().right + 0.5);
+    // 단의 폭을 다 쓴다(양 끝이 가는 줄과 맞는다).
+    const rule = q('.mn-setup__rule').getBoundingClientRect();
+    expect(boxes[0]!.left).toBeCloseTo(rule.left, 0);
+    expect(boxes.at(-1)!.right).toBeCloseTo(rule.right, 0);
+    expect(boxes[0]!.top).toBeGreaterThanOrEqual(q('.mn-head').getBoundingClientRect().bottom);
+    expect(boxes[0]!.bottom).toBeLessThanOrEqual(q('.mn-setup__track').getBoundingClientRect().top);
+  });
+
+  it.each(WINDOWS)('%i×%i: ↑↓는 항목만 옮긴다 — 어느 서킷에서든 ↓는 서킷을 바꾸지 않고 시간대로, ↑는 그 서킷으로 돌아온다', async (w, h) => {
+    await page.viewport(w, h);
+    for (const t of selectableTracks(TRACKS)) {
+      host.replaceChildren();
+      const { save, calls } = open((d) => (d.last.trackId = t.id));
+      await userEvent.click(option('트랙', t.name.ko));
+      calls.tracks.length = 0;
+      await press('{ArrowDown}');
+      expect(focused(), t.id).toBe(option('시간대', '노을'));
+      await press('{ArrowUp}');
+      expect(focused(), t.id).toBe(option('트랙', t.name.ko));
+      expect(save.data.last.trackId).toBe(t.id);
+      expect(calls.tracks).toEqual([]);
+    }
+  });
+
+  it('←→는 넷을 차례로 고르고 양 끝에서 멈춘다', async () => {
+    const { save } = open();
+    await userEvent.click(option('트랙', '크레센트 베이 서킷'));
+    const seen: (string | undefined)[] = [];
+    for (const key of ['{ArrowRight}', '{ArrowRight}', '{ArrowRight}', '{ArrowRight}', '{ArrowLeft}']) {
+      await press(key);
+      seen.push(save.data.last.trackId);
+    }
+    expect(seen).toEqual(['canyon', 'alpine', 'city', 'city', 'alpine']);
   });
 });
 
@@ -512,11 +549,10 @@ describe('레이스 설정 — 배치(1280×720)', () => {
     expect(body.right).toBeLessThanOrEqual(1280 * 0.38 + 1);
     const lastRow = rect(q('.mn-setup__actions'));
     expect(lastRow.bottom).toBeLessThanOrEqual(rect(q('.mn-bar')).top - 8);
-    expect(rect(q('.mn-setup__track')).top).toBeGreaterThanOrEqual(rect(q('.mn-head')).bottom);
+    expect(rect(group('트랙')).top).toBeGreaterThanOrEqual(rect(q('.mn-head')).bottom);
     // 덩어리들이 서로 겹치지 않는다(위에서 아래로).
-    const blocks = [q('.mn-setup__track'), q('.mn-setup__rows'), q('.mn-setup__foot')].map(rect);
-    expect(blocks[0]!.bottom).toBeLessThan(blocks[1]!.top);
-    expect(blocks[1]!.bottom).toBeLessThan(blocks[2]!.top);
+    const blocks = [group('트랙'), q('.mn-setup__track'), q('.mn-setup__rows'), q('.mn-setup__foot')].map(rect);
+    for (let i = 1; i < blocks.length; i++) expect(blocks[i - 1]!.bottom).toBeLessThan(blocks[i]!.top);
   });
 
   it('모든 줄의 칸이 세로로 맞고, 오른쪽 수치가 칸과 겹치지 않는다', () => {
@@ -602,10 +638,11 @@ function openChallenge(
 const rowLabels = (): string[] => all('.mn-setup__row .mn-setup__k').map((k) => k.textContent ?? '');
 
 describe('기록 도전 설정 — 레이스 설정과 같은 부품, 랩·상대 없음', () => {
-  it('제목 「기록 도전」, 줄은 트랙 · 시간대 · 날씨 · 목표(랩·상대 수 없음)', () => {
+  it('제목 「기록 도전」, 서킷 이름 아래 줄은 시간대 · 날씨 · 목표(랩·상대 수 없음)', () => {
     openChallenge();
     expect(text('.mn-head')).toBe('기록 도전');
-    expect(rowLabels()).toEqual(['트랙', '시간대', '날씨', '목표']);
+    expect(group('트랙')).not.toBeNull();
+    expect(rowLabels()).toEqual(['시간대', '날씨', '목표']);
     expect(root().querySelector('[role="radiogroup"][aria-label="랩 수"]')).toBeNull();
     expect(root().querySelector('[role="radiogroup"][aria-label="상대 차"]')).toBeNull();
     // 트랙 카드·차·출발은 레이스 설정과 같다. 레이스 최고 랩 칸은 없다(기록 도전은 따로 센다).
