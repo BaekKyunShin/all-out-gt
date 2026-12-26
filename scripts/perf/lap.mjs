@@ -1,9 +1,9 @@
 // 한 바퀴 전체의 프레임 비용과 긴 프레임을, 달린 자리와 함께 잰다(profile.mjs는 출발 뒤 15초쯤까지만 본다). 상대 7대, 1080p, 자동 주행.
 // 측정 빌드를 먼저 띄운다: npx vite build --mode perf --outDir dist-perf && npx vite preview --outDir dist-perf --port 4174 --strictPort
-// 실행: caffeinate -i node scripts/perf/lap.mjs <트랙:품질[:시간대:날씨]> … [--mode work|live] [--runs 2] [--url http://localhost:4174] [--out 결과.json]
+// 실행: caffeinate -i node scripts/perf/lap.mjs <트랙:품질[:시간대:날씨]> … [--mode work|live] [--runs 3] [--url http://localhost:4174] [--out 결과.json]
 //   예: node scripts/perf/lap.mjs canyon:high city:high
-// work(기본): 게임 시계를 1/60초씩 밀며(난수 고정) 프레임마다 GPU를 기다린 일(JS + GPU, ms). 몇 번을 재도 같은 장면이 나오므로 프레임마다 가장 작은 값을 고르면
-//   맥이 끼어든 것은 빠지고 그 자리에서 늘 걸리는 것만 남는다. 「늘 긴 프레임」이 그것이다.
+// work(기본): 게임 시계를 1/60초씩 밀며(난수 고정) 프레임마다 GPU를 기다린 일(JS + GPU, ms). 몇 번을 재도 같은 장면이 나오므로, 16.7ms를 넘는 프레임이 있으면
+//   다시 달려(--runs 번까지) 프레임마다 가장 작은 값을 고른다: 맥이 끼어든 것은 빠지고 그 자리에서 늘 걸리는 것만 남는다.
 // live: 플레이어가 보는 그대로 — 실제 시간, 화면 주기(60Hz), 해상도 자동 조절도 켠다. 25ms를 넘는 프레임과 그 자리, 떨어진 해상도 단계.
 import { chromium } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
@@ -15,7 +15,7 @@ const arg = (name, fallback) => {
   return i >= 0 ? args.splice(i, 2)[1] : fallback;
 };
 const MODE = arg('mode', 'work');
-const RUNS = Number(arg('runs', MODE === 'work' ? '2' : '1'));
+const RUNS = Number(arg('runs', MODE === 'work' ? '3' : '1'));
 const URL_BASE = arg('url', 'http://localhost:4174');
 const OUT = arg('out', '');
 const LIVE = MODE === 'live';
@@ -91,8 +91,9 @@ const results = [];
 for (const job of args) {
   const [track, quality, tod = 'day', weather = 'clear'] = job.split(':');
   const runs = [];
-  for (let i = 0; i < RUNS; i++) runs.push(await lap(track, quality, tod, weather));
+  for (let i = 0; i < RUNS && (LIVE || !runs.length || runs[0].some((_, k) => Math.min(...runs.map((r) => r[k]?.[0] ?? 0)) > 16.7)); i++) runs.push(await lap(track, quality, tod, weather));
   let level;
+  const count = runs.length;
   if (LIVE) level = Math.max(...runs.map((r) => r.pop()[0]));
   const n = Math.min(...runs.map((r) => r.length));
   /** 프레임마다 가장 작은 값(live는 판마다 장면이 달라 그대로 잇는다). */
@@ -101,10 +102,10 @@ for (const job of args) {
   const at = (p) => ms[Math.min(ms.length - 1, Math.floor(ms.length * p))];
   const mean = ms.reduce((a, b) => a + b, 0) / ms.length;
   const race = best.filter((r) => r[2]);
-  const time = LIVE ? race.reduce((a, r) => a + r[0], 0) / 1000 / RUNS : race.length / 60;
+  const time = LIVE ? race.reduce((a, r) => a + r[0], 0) / 1000 / count : race.length / 60;
   const long = best.map(([t, s], i) => ({ t, s, i })).filter((r) => r.t > (LIVE ? 25 : 16.7)).sort((a, b) => b.t - a.t);
   results.push({ track, quality, tod, weather, mode: MODE, runs: runs.map((r) => r.map(([t, s]) => [+t.toFixed(2), Math.round(s)])) });
-  console.log(`${track.padEnd(7)}${quality.padEnd(7)}${tod}·${weather} 한 바퀴 ${f(time)}초 ${ms.length}프레임 · 가운데 ${f(at(0.5))} · 평균 ${f(mean)} · p95 ${f(at(0.95))} · p99 ${f(at(0.99))} · 가장 긴 ${f(at(1))}ms${LIVE ? ` · 해상도 단계 ${level}` : ''}`);
+  console.log(`${track.padEnd(7)}${quality.padEnd(7)}${tod}·${weather} 한 바퀴 ${f(time)}초 ${ms.length}프레임 · 가운데 ${f(at(0.5))} · 평균 ${f(mean)} · p95 ${f(at(0.95))} · p99 ${f(at(0.99))} · 가장 긴 ${f(at(1))}ms${LIVE ? ` · 해상도 단계 ${level}` : ` · ${count}번 달림`}`);
   console.log(`  ${LIVE ? '25ms 넘는' : '늘 16.7ms 넘는'} 프레임 ${long.length}개${long.length ? ': ' + long.slice(0, 8).map((r) => `${f(r.t)}ms(${Math.round(r.s)}m)`).join(' · ') : ''}`);
   if (!LIVE) {
     // 열 토막으로 나눈 가운데 값: 어디가 무거운가
