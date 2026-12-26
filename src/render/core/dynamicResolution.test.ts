@@ -15,14 +15,14 @@ interface Change {
  * 프레임 간격을 넣으며 시간을 흘린다. interval(level, k)은 지금 단계·프레임 번호에서 다음 간격(ms).
  * 반환: 단계가 바뀐 시각(초)과 새 단계.
  */
-function run(drs: DynamicResolution, seconds: number, interval: (level: number, k: number) => number, start = 0): Change[] {
+function run(drs: DynamicResolution, seconds: number, interval: (level: number, k: number) => number, start = 0, loading = false): Change[] {
   const out: Change[] = [];
   let t = start;
   let k = 0;
   while (t < start + seconds) {
     const ms = interval(drs.level, k++);
     t += ms / 1000;
-    if (drs.sample(ms)) out.push({ t, level: drs.level });
+    if (drs.sample(ms, loading)) out.push({ t, level: drs.level });
   }
   return out;
 }
@@ -131,6 +131,34 @@ describe('DynamicResolution', () => {
     run(d, 0.25, () => HALF);
     expect(run(d, 4, () => HZ60)).toEqual([]);
     expect(d.level).toBe(0);
+  });
+
+  describe('받는 중(메뉴에서 차 · 하늘을 받아 짓고 올리는 동안)', () => {
+    const spiky = (_lv: number, k: number): number => (k % 10 === 3 ? 90 : HZ60);
+
+    it('한 장씩 튀는 것으로는 내리지 않고, 다 받은 뒤에도 그 끊김을 세지 않는다', () => {
+      const d = new DynamicResolution(LEVELS);
+      expect(run(d, 5, spiky, 0, true)).toEqual([]);
+      expect(run(d, 6, () => HZ60)).toEqual([]);
+      // 받는 것이 없는데 그렇게 끊기면 내린다.
+      expect(run(d, 3, spiky).length).toBeGreaterThan(0);
+    });
+
+    it('계속 느리면(20ms · 30fps) 받는 중이라도 내린다', () => {
+      expect(run(new DynamicResolution(LEVELS), 2, () => 20, 0, true)[0]?.level).toBe(1);
+      expect(run(new DynamicResolution(LEVELS), 2, () => HALF, 0, true)[0]?.level).toBe(2);
+    });
+
+    it('올려 보지 않고, 올려 보던 중에 받기 시작하면 판정 없이 그만둔다', () => {
+      const d = lowered(3);
+      const t = d.tuning;
+      expect(run(d, 4 * t.probeAfter, () => HZ60, 0, true)).toEqual([]);
+      const up = run(d, t.upWindow + t.settle + 0.1, () => HZ60);
+      expect(up.map((c) => c.level)).toEqual([2]);
+      expect(d.testing).toBe(true);
+      expect(run(d, 3, spiky, 0, true)).toEqual([]);
+      expect([d.level, d.testing]).toEqual([2, false]);
+    });
   });
 
   it('60Hz에서 가끔이라도 끊기는(2%) 단계에서는 더 올려 보지 않는다(여유가 없다)', () => {

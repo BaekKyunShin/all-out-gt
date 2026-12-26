@@ -11,6 +11,8 @@
  *   끊긴 프레임이 두 번 나오면 바로(0.3초 남짓) 되돌린다. 어떤 단계에서 내려올 때마다(시험 실패든, 장면이 무거워져서든)
  *   그 단계로 다시 올려 보기까지 기다리는 시간을 두 배씩(최대 96초) 늘린다: 들쭉날쭉한 장면에서 오르내림이 잦지 않게.
  * - 바꾼 직후·탭 전환·로딩(250ms 이상 간격)은 잠깐 보지 않고 창을 비운다. 한 프레임이 평균을 과하게 끌지 않게 50ms로 자른다.
+ * - 받는 중(loading — 메뉴에서 차 · 하늘을 받아 짓고 올리는 동안)에는 계속 느린 것(짧은 창 중앙값)만 본다. 한 장씩 튀는 것은 받느라 그런 것이지
+ *   PC가 느린 것이 아니다 — 세면 빠른 PC도 첫 레이스를 몇 단계 흐리게 시작한다(60Hz 화면은 한 단계를 되찾는 데 10~20초).
  */
 
 export interface DrsTuning {
@@ -100,6 +102,8 @@ export class DynamicResolution {
   /** 지금 올려 보는 중인 단계(실패하면 되돌릴 곳은 이보다 하나 아래), 아니면 −1. */
   private probing = -1;
   private probeAt = 0;
+  /** 직전 프레임이 받는 중이었나. */
+  private loading = false;
   /** 단계별: 그 단계로 올려 보기까지 기다릴 시간(초). */
   private backoff: number[];
   private readonly scratch: number[] = [];
@@ -142,10 +146,15 @@ export class DynamicResolution {
     this.restart(this.tuning.settle);
   }
 
-  /** 한 프레임 간격(ms)을 넣는다. 단계가 바뀌면 true. */
-  sample(intervalMs: number): boolean {
+  /** 한 프레임 간격(ms)을 넣는다(loading = 받는 중인 프레임). 단계가 바뀌면 true. */
+  sample(intervalMs: number, loading = false): boolean {
     const t = this.tuning;
     if (this.count <= 1) return false;
+    if (loading !== this.loading) {
+      // 받는 동안의 끊김을 그 뒤의 창에 남기지 않는다. 올려 보던 중이면 판정 없이 그만둔다.
+      this.loading = loading;
+      this.reset();
+    }
     if (!(intervalMs > 0) || intervalMs >= t.gapMs) {
       // 탭 전환·로딩: 그 앞뒤를 한 창으로 잇지 않는다.
       this.restart(t.settle);
@@ -160,6 +169,7 @@ export class DynamicResolution {
 
     const drop = this.lv < this.count - 1 ? this.dropBy() : 0;
     if (drop > 0) return this.change(drop);
+    if (loading) return false;
     if (this.lv > 0) {
       const rise = this.riseKind();
       if (rise !== 'none') return this.change(-1, rise === 'probe');
@@ -181,6 +191,7 @@ export class DynamicResolution {
       // 올려 본 단계는 더 엄하게: 짧은 창 평균만 넘어도 되돌린다.
       if (this.probing >= 0 && this.mean(short) >= t.sustainedMs) return 1;
     }
+    if (this.loading) return 0;
     // 조금씩 계속 끊김: 최근(1.5~3초) 느린 프레임 비율이 3% 이상이고 0.5초 조각 셋 이상에 걸쳐 있다.
     const span = Math.min(t.longWindow, this.coverage());
     if (span >= t.slowChunks * t.shortWindow - 1e-6) {

@@ -1622,7 +1622,9 @@ export class Game {
    */
   private updateResolution(time: number): number {
     const interval = this.pace(time);
-    if (interval > 0 && this.drs.sample(interval)) {
+    // 첫 화면을 여는 동안과 서킷을 바꾸는 동안은 보지 않는다: 가림막 아래에서 짓느라 튀는 것이라 PC가 느린 것과 상관없다.
+    if (this.reveal || this.trackPreview.busy) this.drs.reset();
+    else if (interval > 0 && this.drs.sample(interval, this.mode === 'menu' && this.loading)) {
       this.pipeline.setRenderLevel(this.drs.level);
       // 덜 모은 메뉴 성능 표본은 바뀐 단계가 자리 잡은 뒤 다시 모은다(조절이 먼저 나선다).
       this.perf?.probe.levelChanged();
@@ -2503,22 +2505,22 @@ export class Game {
    * 아니고, 하늘이 자리 잡았고, 해상도 자동 조절이 올려 보는 중이 아니고, 탭이 보인다(단계를 바꾼 직후는 표본기가 warmup으로 거른다).
    */
   private perfQuiet(): boolean {
+    return !this.loading && !this.drs.testing && !this.reveal && !this.stage.moving && !this.trackPreview.busy && document.visibilityState === 'visible';
+  }
+
+  /** 받아 온 것(차 · 하늘 · 서킷 · 기록)을 짓고 올리는 중이다: 프레임이 튀어도 PC가 느린 것이 아니다(메뉴 성능 재기와 해상도 자동 조절이 가려 본다). */
+  private get loading(): boolean {
     return (
-      !this.drs.testing &&
-      !this.env.warmingSkies &&
-      !this.rebuilds.busy &&
-      !this.rival.busy &&
-      this.env.skySettled &&
-      this.rivals.loadingTemplates === 0 &&
-      !this.reveal &&
-      !this.carSwap.busy &&
-      !this.stage.moving &&
-      !this.preview.pending &&
-      !this.trackPreview.busy &&
-      this.sceneUp &&
-      !this.gridRefresh.pending &&
-      !this.lobby?.cars.busy &&
-      document.visibilityState === 'visible'
+      this.env.warmingSkies ||
+      this.rebuilds.busy ||
+      this.rival.busy ||
+      !this.env.skySettled ||
+      this.rivals.loadingTemplates > 0 ||
+      this.carSwap.busy ||
+      this.preview.pending ||
+      !this.sceneUp ||
+      this.gridRefresh.pending ||
+      (this.lobby?.cars.busy ?? false)
     );
   }
 
