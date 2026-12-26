@@ -2676,7 +2676,8 @@ html[data-platform='touch'] .strip__cell + .strip__cell {
  * ───────── 서킷: 서킷마다 넓은 사진 띠 하나 (D3안) ─────────
  * 사진은 본문 칸(1280px) 밖으로 나가 첫 화면 띠처럼 화면 좌우 끝까지 깐다(2026-12-14 사용자 선택). 이름과 길이는 사진 아래 본문 칸에(사진에는 글을 얹지 않는다).
  * 좌우는 녹이지 않고, 위아래 경계만 바탕색으로 살짝 녹여 앞뒤 칸과 이어지게 한다(.circuit__media::after).
- * 높이: 네오 시티만 높고(clamp(320px, 36vw, 520px)) 나머지는 같다(clamp(264px, 15vw + 110px, 480px)) — 사용자 결정 2026-12-25.
+ * 높이: 네오 시티만 높고(320~520px) 나머지는 같다(264~480px) — 사용자 결정 2026-12-25. 2560px보다 넓은 창에서는 폭과 함께 자란다:
+ * 높이를 멈춰 두면 띠가 점점 납작해져 바위탑 꼭대기와 차 지붕이 잘린다.
  * 패럴랙스 몫(사진을 띠보다 120% 높게 깐다)을 더해도 네오 시티는 2560px 원본(2560×1097), 나머지는 3840px(3840×972, 약 3.95:1)이라 모두 넓은 화면 끝까지 선명하다.
  * 움직임(site/motion.ts): 처음 보일 때 사진이 아래에서 위로 열리는 클립 한 번(P5), 이름·길이는 그 뒤에 올라온다.
  *   스크롤에 따라 사진 yPercent −8 → 8(scrub, 데스크톱만).
@@ -2703,7 +2704,7 @@ main {
 }
 .circuit__media {
   position: relative;
-  height: clamp(264px, calc(15vw + 110px), 480px);
+  height: max(clamp(264px, calc(15vw + 110px), 480px), 18.75vw);
   overflow: clip;
   background: #05070a;
 }
@@ -2726,14 +2727,9 @@ main {
   background: linear-gradient(180deg, var(--bg) 0, rgba(13, 15, 18, 0) 12%, rgba(13, 15, 18, 0) 88%, var(--bg) 100%);
   pointer-events: none;
 }
-/* 레드 캐니언: 좁은 창에서도 차와 바위탑이 함께 보이는 자리. 창이 넓을수록 위아래가 더 잘린다 → 아주 넓은 창에서는 차가 남게 아래로 맞춘다. */
+/* 레드 캐니언: 좁은 창에서도 차와 바위탑이 함께 보이는 자리. */
 .circuit--canyon .circuit__media img {
   object-position: 62.5% 60%;
-}
-@media (min-width: 2720px) {
-  .circuit--canyon .circuit__media img {
-    object-position: 62.5% 85%;
-  }
 }
 /* 차가 사진 맨 아래까지 내려와 있다 → 바퀴가 묻히지 않게 덜 녹인다. */
 .circuit--canyon .circuit__media::after,
@@ -2745,7 +2741,7 @@ main {
   object-position: 44% 100%;
 }
 .circuit--city .circuit__media {
-  height: clamp(320px, 36vw, 520px);
+  height: max(clamp(320px, 36vw, 520px), 20.3vw);
 }
 /* 네오 시티: GT-R과 젖은 길이 아래쪽에 오게. */
 .circuit--city .circuit__media img {

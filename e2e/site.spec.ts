@@ -717,7 +717,7 @@ test('첫 화면 사진의 그늘은 움직임을 줄인 화면과 휴대폰에�
 });
 
 test('서킷 사진: 네오 시티만 높고, 나머지는 높이가 같다(사용자 결정 2026-12-25)', async ({ page }) => {
-  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080], [2560, 1440]] as const) {
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     const heights = await page.locator('.circuit__media').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
@@ -726,6 +726,8 @@ test('서킷 사진: 네오 시티만 높고, 나머지는 높이가 같다(사�
     expect(coast, `${width}px`).toBeCloseTo(alpine!, 1);
     expect(canyon, `${width}px`).toBeCloseTo(alpine!, 1);
     expect(city, `${width}px`).toBeGreaterThan(alpine! + 30);
+    // 2560px보다 넓으면 높이도 폭을 따라 자란다(안 그러면 띠가 점점 납작해져 바위탑 꼭대기와 차 지붕이 잘린다)
+    if (width > 2560) expect(coast! / width, `${width}px`).toBeCloseTo(480 / 2560, 2);
   }
 });
 
