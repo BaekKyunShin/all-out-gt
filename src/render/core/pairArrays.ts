@@ -17,7 +17,7 @@ export function pairArrays(renderer: WebGLRenderer): boolean {
 
 function accepts(renderer: WebGLRenderer): boolean {
   const gl = renderer.getContext();
-  gl.getError(); // 앞서 쌓인 것은 버린다
+  for (let k = 0; k < 8 && gl.getError() !== gl.NO_ERROR; k++); // 앞서 쌓인 것은 버린다(종류마다 하나씩 남는다)
   const probe = new CompressedArrayTexture([{ data: new Uint8Array(16), width: 4, height: 4 }], 4, 4, 1, RED_GREEN_RGTC2_Format as CompressedPixelFormat, UnsignedByteType);
   probe.needsUpdate = true;
   renderer.initTexture(probe);
