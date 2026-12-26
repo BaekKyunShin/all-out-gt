@@ -113,11 +113,12 @@
             "image": "https://alloutgt.com/og-coast-sunset.jpg",
             "screenshot": [
               "https://alloutgt.com/site/sunset-alpine-porsche-1600.webp",
-              "https://alloutgt.com/site/rain-city-mclaren-1600.webp",
-              "https://alloutgt.com/site/day-lambo-front-1600.webp",
+              "https://alloutgt.com/site/night-canyon-ferrari-1600.webp",
+              "https://alloutgt.com/site/day-city-battle-1600.webp",
               "https://alloutgt.com/site/snow-alpine-bmw-1600.webp",
-              "https://alloutgt.com/site/sunset-coast-mazda-1600.webp",
-              "https://alloutgt.com/site/day-city-battle-1600.webp"
+              "https://alloutgt.com/site/day-canyon-taycan-1600.webp",
+              "https://alloutgt.com/site/day-lambo-front-1600.webp",
+              "https://alloutgt.com/site/sunset-coast-mazda-1600.webp"
             ],
             "genre": ["Racing", "Driving"],
             "gamePlatform": "Web browser",
@@ -316,6 +317,11 @@
                 <td data-lap="coast:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
               </tr>
               <tr>
+                <th scope="row">레드 캐니언</th>
+                <td data-lap="canyon:race"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+                <td data-lap="canyon:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+              </tr>
+              <tr>
                 <th scope="row">알프스 밸리</th>
                 <td data-lap="alpine:race"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
                 <td data-lap="alpine:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
@@ -337,7 +343,7 @@
       </div>
 
       <!--
-        ───────── 서킷: 넓은 사진 띠 셋(D3안) ─────────
+        ───────── 서킷: 서킷마다 넓은 사진 띠 하나(D3안) ─────────
         글은 서킷 이름과 길이뿐. 길이는 빌드가 게임 트랙 데이터로 재서 넣는다(@km 자리표, site/tracklen.ts · site/plugin.ts).
         띠는 첫 화면 띠처럼 1440px까지 넓게, 본문 칸 밖으로 나간다. 사진은 스크롤에 맞춰 머리띠와 같은 기울기의 칼날로 열린다(D3+안, site/motion.ts).
         크레센트 베이는 첫 화면 둘째 장과 같은 사진의 다른 자리(왼쪽 해안 도로와 빌딩)를 1.35배로 잘라 쓴다. 이 서킷을 찍은 사진은 이것뿐이다.
@@ -346,7 +352,8 @@
         <header class="block__head"><h2 id="circuits-title">서킷</h2></header>
         <ul class="circuits__list">
           <!-- 사진은 글 없이, 이름과 길이는 사진 아래에. 크레센트 베이는 출발 전 시네마틱과 같은 구도(첫 화면 장과 다른 자리),
-               알프스 밸리는 눈 덮인 베터호른(사용자 고름, 2026-12-24), 네오 시티는 비 오는 밤의 GT-R(사용자 고름, 2026-12-25). 앞의 두 띠는 높이가 같고 네오 시티만 높다(site.css). -->
+               레드 캐니언은 노을 진 쌍둥이 바위탑(사용자 고름, 2026-12-26), 알프스 밸리는 눈 덮인 베터호른(사용자 고름, 2026-12-24), 네오 시티는 비 오는 밤의 GT-R(사용자 고름, 2026-12-25).
+               차례는 게임 메뉴와 같고, 네오 시티 띠만 높다(site.css). -->
           <li class="circuit circuit--coast">
             <div class="circuit__media" data-circuit>
               <img src="/site/circuit-coast-1600.webp" srcset="/site/circuit-coast-960.webp 960w, /site/circuit-coast-1600.webp 1600w, /site/circuit-coast-2560.webp 2560w, /site/circuit-coast-3840.webp 3840w"
@@ -356,6 +363,17 @@
             <div class="circuit__text">
               <h3 class="circuit__name">크레센트 베이 서킷</h3>
               <p class="circuit__len"><span class="num"><!--@km:coast--></span><small>km</small></p>
+            </div>
+          </li>
+          <li class="circuit circuit--canyon">
+            <div class="circuit__media" data-circuit>
+              <img src="/site/circuit-canyon-1600.webp" srcset="/site/circuit-canyon-960.webp 960w, /site/circuit-canyon-1600.webp 1600w, /site/circuit-canyon-2560.webp 2560w, /site/circuit-canyon-3840.webp 3840w"
+                sizes="(min-width: 1251px) 100vw, 1251px" width="1600" height="405" loading="lazy" decoding="async"
+                alt="노을 진 레드 캐니언의 거대한 쌍둥이 바위탑 아래를 달려오는 노란 페라리 812" />
+            </div>
+            <div class="circuit__text">
+              <h3 class="circuit__name">레드 캐니언 서킷</h3>
+              <p class="circuit__len"><span class="num"><!--@km:canyon--></span><small>km</small></p>
             </div>
           </li>
           <li class="circuit circuit--alpine">
@@ -411,8 +429,8 @@
 
       <!-- ───────── 게임 화면(D4안 → D5안): D2+안의 마리오 카트 월드식 기운 스크린샷 띠 한 줄(site/marquee.ts). 5인 검토(2026-12-13) 반영:
            - 자리: 조작법 다음, 자주 묻는 질문 앞. 서킷의 사진 띠와 붙지 않게 글 칸(조작법) 하나를 사이에 두고, 글이 많은 페이지 끝에서 마지막 시작 버튼과 함께 흐른다.
-           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면만(첫 화면 세 장 · 서킷 세 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
-             사용자가 고른 여섯 장(2026-12-25): 노을 알프스의 911, 비 오는 밤의 맥라렌, 한낮 커브의 람보르기니, 눈길의 BMW, 노을 해안의 RX-7, 한낮의 접전. 뒷모습 둘이 붙지 않고 노을·한낮 사진도 서로 떨어지게 이 순서. 모두 HUD 없는 화면.
+           - 사진: 이 페이지의 다른 어디에도 없는 실제 게임 화면만(첫 화면 세 장 · 서킷 네 장 · 조작법 사진은 쓰지 않는다). 주행 화면은 HUD가 보여도 둔다(실제로 하는 게임임을 보여 준다).
+             사용자가 고른 일곱 장과 차례(2026-12-26): 노을 알프스의 911, 밤 협곡의 페라리, 한낮 도심의 접전, 눈길의 BMW, 한낮 협곡의 타이칸, 한낮 커브의 람보르기니, 노을 해안의 RX-7. 뒷모습 둘이 붙지 않는다(끝과 처음도). 모두 HUD 없는 화면.
            - 제목은 화면에 보이지 않는다(sr-only, 제목 블록 와이프도 없다). 보이는 글은 띠 아래 시작 버튼 옆 한 줄뿐(D5안: 게임 화면을 먼저 보고 누르게 띠 아래로 옮김).
              멈춤 버튼은 띠 오른쪽 아래에 얹는다.
            읽는 사람에게는 첫 목록 하나만 보이고, 이어 붙인 사본은 aria-hidden이다. 사진 위 글은 없다. ───────── -->
@@ -425,29 +443,33 @@
               <ul class="marquee__track" role="list">
               <li class="shot"><img src="/site/sunset-alpine-porsche-960.webp" srcset="/site/sunset-alpine-porsche-960.webp 960w, /site/sunset-alpine-porsche-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="노을에 물든 알프스 밸리의 바위산 앞을 달리는 흰색 포르쉐 911 GT3 RS의 앞모습" /></li>
-              <li class="shot"><img src="/site/rain-city-mclaren-960.webp" srcset="/site/rain-city-mclaren-960.webp 960w, /site/rain-city-mclaren-1600.webp 1600w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="비 내리는 밤, 관중석 옆을 물보라를 일으키며 달리는 보라색 맥라렌 720S의 뒷모습" /></li>
-              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="한낮 서킷의 커브를 도는 빨간 람보르기니 앞모습, 뒤따르는 파란 맥라렌" /></li>
-              <li class="shot"><img src="/site/snow-alpine-bmw-960.webp" srcset="/site/snow-alpine-bmw-960.webp 960w, /site/snow-alpine-bmw-1600.webp 1600w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="눈 내리는 알프스 밸리에서 빨간 머스탱을 앞서 달리는 파란색 BMW M4" /></li>
-              <li class="shot"><img src="/site/sunset-coast-mazda-960.webp" srcset="/site/sunset-coast-mazda-960.webp 960w, /site/sunset-coast-mazda-1600.webp 1600w" sizes="max(300px, 34vw)"
-                width="960" height="540" loading="lazy" decoding="async" alt="노을 진 해안 도로를 달리는 빨간 마쓰다 RX-7의 뒷모습" /></li>
+              <li class="shot"><img src="/site/night-canyon-ferrari-960.webp" srcset="/site/night-canyon-ferrari-960.webp 960w, /site/night-canyon-ferrari-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="별이 뜬 밤, 레드 캐니언의 거대한 바위탑 아래 커브를 도는 빨간 페라리 812의 뒷모습" /></li>
               <li class="shot"><img src="/site/day-city-battle-960.webp" srcset="/site/day-city-battle-960.webp 960w, /site/day-city-battle-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="한낮 네오 시티의 커브에서 앞을 다투는 초록색 아우디 R8과 빨간 닛산 GT-R" /></li>
+              <li class="shot"><img src="/site/snow-alpine-bmw-960.webp" srcset="/site/snow-alpine-bmw-960.webp 960w, /site/snow-alpine-bmw-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="눈 내리는 알프스 밸리에서 빨간 머스탱을 앞서 달리는 파란색 BMW M4" /></li>
+              <li class="shot"><img src="/site/day-canyon-taycan-960.webp" srcset="/site/day-canyon-taycan-960.webp 960w, /site/day-canyon-taycan-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮의 레드 캐니언, 붉은 절벽 사이로 달려가는 민트색 포르쉐 타이칸의 뒷모습" /></li>
+              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="한낮 서킷의 커브를 도는 빨간 람보르기니 앞모습, 뒤따르는 파란 맥라렌" /></li>
+              <li class="shot"><img src="/site/sunset-coast-mazda-960.webp" srcset="/site/sunset-coast-mazda-960.webp 960w, /site/sunset-coast-mazda-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="노을 진 해안 도로를 달리는 빨간 마쓰다 RX-7의 뒷모습" /></li>
               </ul>
               <ul class="marquee__track" aria-hidden="true">
               <li class="shot"><img src="/site/sunset-alpine-porsche-960.webp" srcset="/site/sunset-alpine-porsche-960.webp 960w, /site/sunset-alpine-porsche-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/rain-city-mclaren-960.webp" srcset="/site/rain-city-mclaren-960.webp 960w, /site/rain-city-mclaren-1600.webp 1600w" sizes="max(300px, 34vw)"
+              <li class="shot"><img src="/site/night-canyon-ferrari-960.webp" srcset="/site/night-canyon-ferrari-960.webp 960w, /site/night-canyon-ferrari-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
+              <li class="shot"><img src="/site/day-city-battle-960.webp" srcset="/site/day-city-battle-960.webp 960w, /site/day-city-battle-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
               <li class="shot"><img src="/site/snow-alpine-bmw-960.webp" srcset="/site/snow-alpine-bmw-960.webp 960w, /site/snow-alpine-bmw-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/sunset-coast-mazda-960.webp" srcset="/site/sunset-coast-mazda-960.webp 960w, /site/sunset-coast-mazda-1600.webp 1600w" sizes="max(300px, 34vw)"
+              <li class="shot"><img src="/site/day-canyon-taycan-960.webp" srcset="/site/day-canyon-taycan-960.webp 960w, /site/day-canyon-taycan-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
-              <li class="shot"><img src="/site/day-city-battle-960.webp" srcset="/site/day-city-battle-960.webp 960w, /site/day-city-battle-1600.webp 1600w" sizes="max(300px, 34vw)"
+              <li class="shot"><img src="/site/day-lambo-front-960.webp" srcset="/site/day-lambo-front-960.webp 960w, /site/day-lambo-front-1600.webp 1600w" sizes="max(300px, 34vw)"
+                width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
+              <li class="shot"><img src="/site/sunset-coast-mazda-960.webp" srcset="/site/sunset-coast-mazda-960.webp 960w, /site/sunset-coast-mazda-1600.webp 1600w" sizes="max(300px, 34vw)"
                 width="960" height="540" loading="lazy" decoding="async" alt="" /></li>
               </ul>
               </div>
@@ -593,6 +615,7 @@
             <select id="bug-where" name="where">
               <option value="">잘 모르겠습니다</option>
               <option>크레센트 베이 서킷</option>
+              <option>레드 캐니언 서킷</option>
               <option>알프스 밸리 서킷</option>
               <option>네오 시티 서킷</option>
               <option>기록 도전·랭킹</option>

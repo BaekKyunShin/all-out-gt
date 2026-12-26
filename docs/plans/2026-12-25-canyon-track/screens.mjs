@@ -3,7 +3,7 @@
 import { chromium } from '@playwright/test'; import { mkdirSync } from 'node:fs';
 const argv = process.argv.slice(2), out = argv[0]; mkdirSync(out, { recursive: true });
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return (i >= 0 ? argv[i + 1] : d).split(','); };
-const only = arg('only', 'setup,challenge,records,board'), states = arg('state', 'full,empty,nocanyon'), sizes = arg('sizes', '1920x1080,1366x768,1280x720,1280x650,1024x768').map((s) => s.split('x').map(Number)), [track] = arg('track', 'canyon'), [url] = arg('url', 'http://localhost:5188/');
+const only = arg('only', 'setup,challenge,records,board,room'), states = arg('state', 'full,empty,nocanyon'), sizes = arg('sizes', '1920x1080,1366x768,1280x720,1280x650,1024x768').map((s) => s.split('x').map(Number)), [track] = arg('track', 'canyon'), [url] = arg('url', 'http://localhost:5188/');
 const CARS = ['porsche-911-gt3-rs', 'mercedes-amg-gt-black-series', 'bugatti-chiron-super-sport', 'ferrari-812-competizione', 'mazda-rx7', 'lamborghini-aventador-svj', 'nissan-gtr-nismo', 'mclaren-720s', 'audi-r8-v10', 'bmw-m4-csl', 'ford-mustang-gt500', 'porsche-taycan-turbo-gt'];
 const LAP = { coast: 61234, canyon: 83281, alpine: 84412, city: 92876 }, TOD = ['day', 'sunset', 'night', 'day'], W = ['clear', 'rain', 'fog', 'snow'];
 const answer = (state) => {
@@ -39,5 +39,21 @@ const run = async (state) => {
   }
   console.log(state, 'ok'); await c.close();
 };
-await Promise.all(states.map((s) => run(s).catch((e) => console.log(s, '실패', e.message.slice(0, 300)))));
+// 진짜 친구 방: 개발 서버에 시험 계정을 만들어 방을 열고, 방장의 레이스 설정을 찍은 뒤 계정을 지운다(가입은 한 시간에 30번까지).
+const room = async () => {
+  const c = await b.newContext({ viewport: { width: 1920, height: 1080 } }), p = await c.newPage(), at = new URL(url).origin, headers = { Origin: at }, password = 'shots-pass-1234';
+  p.on('pageerror', (e) => console.log('ERR', e.message)); await p.routeWebSocket(/token=/, () => {});
+  const res = await p.request.post(`${at}/api/signup`, { data: { nickname: `sh${Math.random().toString(36).slice(2, 9)}`, password }, headers }); if (!res.ok()) return console.log('room 가입 실패', res.status(), await res.text());
+  try {
+    const me = await res.json();
+    await p.addInitScript(([trackId, account]) => { localStorage.setItem('apex-overdrive:save', JSON.stringify({ version: 4, settings: { quality: 'high', assists: 0, volume: 0, qualityCheck: 'answered' }, last: { carId: 'mercedes-amg-gt-black-series', trackId, timeOfDay: 'day', weather: 'clear', laps: 3, opponents: 7 }, seen: { challengeIntro: true } })); localStorage.setItem('apex-overdrive:account', JSON.stringify(account)); }, [track, { nickname: me.nickname, id: me.id }]);
+    await p.goto(`${url}?perfcheck=0`); await p.waitForFunction(() => { const v = document.querySelector('.scene-veil'); return document.documentElement.dataset.ready === '1' && (!v || Number(v.style.opacity || '1') < 0.01); }, undefined, { timeout: 60000 });
+    await p.waitForTimeout(1200); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+    await p.getByRole('button', { name: '친구와 레이스', exact: true }).click(); await p.getByRole('button', { name: '방 만들기', exact: true }).click(); await p.locator('.mn[data-screen="room"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(3500);
+    await p.locator('.mn[data-screen="room"]').getByRole('button', { name: /레이스 설정/ }).first().click(); await p.waitForTimeout(1600);
+    for (const [w, h] of sizes) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(700); await p.screenshot({ path: `${out}/room-${w}x${h}.jpg`, type: 'jpeg', quality: 90 }); }
+    console.log('room ok');
+  } finally { console.log('시험 계정 지우기', (await p.request.delete(`${at}/api/me`, { data: { password }, headers })).status()); await c.close(); }
+};
+await Promise.all([...(only.some((o) => o !== 'room') ? states : []).map((s) => run(s).catch((e) => console.log(s, '실패', e.message.slice(0, 300)))), ...(only.includes('room') ? [room().catch((e) => console.log('room 실패', e.message.slice(0, 400)))] : [])]);
 await b.close();
