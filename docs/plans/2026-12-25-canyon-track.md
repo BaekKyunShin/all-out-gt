@@ -212,7 +212,8 @@
 > 아직 모자란 것: 저사양 · 윈도우 PC와 진짜 사파리에서는 보지 못했다 · 협곡을 파이어폭스와 사파리 엔진에서 여는 자동 시험은 없다(이번에는 손으로 열어 봤다) — 브라우저마다 게임 전체를 확인하는 일에서 먼저 본다.
 >
 > **이어 가는 법**
-> 1. 사용자에게 푸시와 PR을 묻는다(본문 9.7). 보여 준 페이지 <https://claude.ai/artifact/VS13avpbHidy9UFSU9WY8q>, 만드는 법은 `.shots/gate6/`.
+> 0. **병합하고 배포했다**(2026-12-26 밤, PR #66 `ec6cf50b`, 배포 `dpl_EvMH7RZDCxp78i9h5Yr2v6PxwAcz`). 화면과 PR · 병합 · 배포를 사용자가 승인했다. 랜딩 사진의 원본 셋은 메인 체크아웃의 `docs/screenshots/landing/`으로 옮겼다. 아래 2 ~ 5는 끝난 일이다. 남은 일은 `docs/STATUS.md` 4절 0-5.
+> 1. 9단계에서 보여 준 페이지 <https://claude.ai/artifact/VS13avpbHidy9UFSU9WY8q>, 만드는 법은 `.shots/gate6/`.
 > 2. `git fetch origin` 뒤 새것을 합친다(PR #65 `295d9cf1`까지 합쳤다). 랜딩에 새 타이머 · 관찰자 · 프레임마다 도는 것을 만들면 `site/life.ts`의 `onEnd`로 거둔다.
 > 3. 푸시 · PR · 병합 · 배포는 그때마다 묻는다. 소식의 날짜(`site/news.ts` — 지금 2026-12-26)는 **배포하는 날로 고친다**.
 > 4. **병합 뒤 워크트리를 지우기 전에** 랜딩 사진의 원본 셋(`docs/screenshots/landing/sunset-canyon-towers.jpg` · `canyon-night-ferrari.jpg` · `canyon-day-taycan.jpg`)을 메인 체크아웃의 같은 폴더로 옮긴다. 이 원본은 커밋하지 않으므로 여기에만 있다.
