@@ -172,7 +172,7 @@ if (GARAGE > 0) {
     const from = await begin();
     await page.locator('.mn-setup .k-seg').getByRole('radio', { name: LABEL[step], exact: true }).click();
     await page.waitForTimeout(hold ? Number(hold) : WAIT);
-    await report(`${k + 1} ${raw}`, from, step === 'city' || step === 'coast' || step === 'alpine' ? 0 : 1);
+    await report(`${k + 1} ${raw}`, from, ['coast', 'canyon', 'alpine', 'city'].includes(step) ? 0 : 1);
   }
 }
 await browser.close();

@@ -56,7 +56,7 @@ const ROSTERS = [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [8, 0], [2, 5],
 const LONG = Math.max(...CARS.map((c) => c.dims.length));
 const WIDE = Math.max(...CARS.map((c) => c.dims.width));
 
-describe.each(['coast', 'alpine', 'city'])('실제 트랙에 세우기: %s', (id) => {
+describe.each(['coast', 'canyon', 'alpine', 'city'])('실제 트랙에 세우기: %s', (id) => {
   const def = trackById(id)!;
   const track = buildTrack(def.layout);
   const params = calibrate(CARS[0]!);
