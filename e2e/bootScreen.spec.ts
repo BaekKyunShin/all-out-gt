@@ -267,18 +267,26 @@ test('게임 스크립트를 받지 못하면 막대를 멈추고 그 자리에 
   await artStands(page);
 });
 
-test('게임 CSS를 받지 못해도 같은 안내를 하고 시작하지 않는다(글자도 메뉴도 없이 차만 보이지 않게) @smoke', async ({ page }) => {
-  await page.route(GAME_CSS, (route) => route.abort());
-  await page.goto('/play/');
-  // 게임 스크립트가 돌기 시작한 뒤에도 안내가 그대로다
-  await expect(page.locator('#boot')).toHaveAttribute('data-run', '1');
-  await expect(page.locator('#boot')).toHaveClass('is-failed');
-  await expect(page.locator('#boot .boot-status')).toBeVisible();
-  await expect(page.locator('#boot .boot-status')).toHaveText('게임을 불러오지 못했습니다. 새로 고침해 주세요');
-  await artStands(page);
-  await page.waitForTimeout(1000);
-  expect(await page.locator('.mn').count()).toBe(0);
-});
+// 늦게 = 게임 스크립트가 와 있는 때(랜딩이 미리 받아 두었다). 사파리는 이때 CSS의 실패보다 스크립트를 먼저 돌린다.
+for (const late of [false, true])
+  test(`게임 CSS를 ${late ? '늦게 ' : ''}받지 못해도 같은 안내를 하고 시작하지 않는다(글자도 메뉴도 없이 차만 보이지 않게) @smoke`, async ({ page }) => {
+    const script = page.waitForEvent('requestfinished', (r) => /\/assets\/game-.*\.js/.test(r.url()));
+    await page.route(GAME_CSS, async (route) => {
+      if (late) {
+        await script;
+        await new Promise((done) => setTimeout(done, 300));
+      }
+      await route.abort();
+    });
+    await page.goto('/play/', { waitUntil: 'commit' });
+    await expect(page.locator('#boot')).toHaveAttribute('data-run', '1');
+    await expect(page.locator('#boot')).toHaveClass('is-failed');
+    await expect(page.locator('#boot .boot-status')).toBeVisible();
+    await expect(page.locator('#boot .boot-status')).toHaveText('게임을 불러오지 못했습니다. 새로 고침해 주세요');
+    await artStands(page);
+    await page.waitForTimeout(1000);
+    expect(await page.locator('.mn').count()).toBe(0);
+  });
 
 test('WebGL2를 못 쓰는 브라우저면 시작이 실패한 자리에 새로 고침 대신 브라우저 안내', async ({ page }) => {
   await page.addInitScript(() => {

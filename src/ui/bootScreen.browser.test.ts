@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { page } from 'vitest/browser';
 // 게임 화면(#app·캔버스)의 실제 배치(index.html의 나머지 모양은 이 파일이 준다).
 import './styles/global.css';
-import { BOOT_FADE_MS, bootScreen } from './bootScreen';
+import { BOOT_FADE_MS, bootScreen, gameStyled } from './bootScreen';
 import { errorGuard, mountBoot } from './bootTestKit';
 import { SceneVeil } from './sceneVeil';
 
@@ -226,7 +226,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(dom.boot.classList.contains('is-failed')).toBe(true);
     expect(status.textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요');
     const boot = bootScreen()!;
-    expect(boot.running()).toBe(true);
+    boot.running();
     expect(dom.boot.className).toBe('');
     expect(status.textContent).toBe('불러오는 중');
     expect(status.getBoundingClientRect().width).toBeLessThanOrEqual(1);
@@ -243,22 +243,20 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(dom.boot.hidden).toBe(true);
   });
 
-  it('게임 CSS를 받지 못했으면 게임 스크립트가 돌기 시작해도(running) 안내를 그대로 두고, 시작하지 말라고 답한다 — CSS 없이 달리면 글자도 메뉴도 없이 차만 보인다', () => {
-    const css = Object.assign(document.createElement('link'), { rel: 'stylesheet' });
-    errorGuard()({ target: css });
-    expect(dom.boot.className).toBe('is-failed');
-    expect(bootScreen()!.running()).toBe(false);
-    expect(dom.boot.className).toBe('is-failed');
-    expect(part('.boot-status').textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요');
-    expect(visible(part('.boot-bar'))).toBe(false);
-  });
-
-  it('없어도 달릴 수 있는 것(아이콘 · 미리 받기 · 그림)을 못 받은 것은 실패로 치지 않는다', () => {
+  it('스크립트가 아닌 것(그림 · 아이콘 · 스타일시트)을 못 받은 것은 지킴이가 실패로 치지 않는다: 확장 프로그램이 넣은 스타일시트가 막혀도 게임은 연다', () => {
     const guard = errorGuard();
-    for (const rel of ['icon', 'preload', 'modulepreload']) guard({ target: Object.assign(document.createElement('link'), { rel }) });
+    for (const rel of ['icon', 'preload', 'modulepreload', 'stylesheet']) guard({ target: Object.assign(document.createElement('link'), { rel }) });
     guard({ target: document.createElement('img') });
     expect(dom.boot.className).toBe('');
-    expect(bootScreen()!.running()).toBe(true);
+  });
+
+  // CSS를 못 받은 것을 알리는 때는 브라우저마다 다르다(사파리는 게임 스크립트를 먼저 돌린다) → 오류를 기다리지 않고 입혀진 모습을 본다.
+  it('게임 CSS가 입혀졌는지 안다', () => {
+    expect(gameStyled()).toBe(true);
+    const bare = document.createElement('iframe');
+    document.body.append(bare);
+    expect(gameStyled(bare.contentDocument!)).toBe(false);
+    bare.remove();
   });
 
   it('시작하지 못했다가 다시 띄우면(show) 상태 문구도 처음 문구로', () => {

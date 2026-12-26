@@ -30,18 +30,14 @@ export class BootScreen {
   }
 
   /**
-   * 게임 스크립트가 돌기 시작했다: index.html의 오류 지킴이는 그 뒤의 오류를 보지 않는다(그 뒤는 main.ts가 fail로 알린다). 시작해도 되면 참.
+   * 게임 스크립트가 돌기 시작했다: index.html의 오류 지킴이는 그 뒤의 오류를 보지 않는다(그 뒤는 main.ts가 fail로 알린다).
    * 지킴이가 이미 실패를 붙였으면 게임과 상관없는 창 오류였다(게임 스크립트는 돌았다) — 서 있는 로딩 화면으로 되돌린다.
-   * 게임 CSS를 받지 못한 것이면(data-no-css) 안내를 그대로 두고 거짓: 시작하면 글자도 메뉴도 없이 차만 보인다.
    */
-  running(): boolean {
+  running(): void {
     this.el.dataset.run = '1';
-    if (this.el.dataset.noCss) return false;
-    if (this.has('is-failed')) {
-      this.el.classList.remove('is-failed');
-      this.idleStatus();
-    }
-    return true;
+    if (!this.has('is-failed')) return;
+    this.el.classList.remove('is-failed');
+    this.idleStatus();
   }
 
   /**
@@ -180,6 +176,12 @@ export function bootScreen(doc: Document = document): BootScreen | undefined {
   if (!s) screens.set(el, (s = new BootScreen(el, doc.getElementById(BOOT_ART_ID))));
   return s;
 }
+
+/**
+ * 게임 CSS(styles/global.css)가 이 문서에 입혀졌는가. 게임 스크립트는 CSS를 받거나 받지 못한 뒤에야 돌므로 그때 물으면 정확하다.
+ * 받지 못했다는 오류를 기다리지 않는 까닭: 사파리는 그 오류보다 스크립트를 먼저 돌린다.
+ */
+export const gameStyled = (doc: Document = document): boolean => (doc.defaultView ?? window).getComputedStyle(doc.documentElement).getPropertyValue('--panel-strong') !== '';
 
 /** 이 브라우저가 WebGL2 문맥을 만들 수 있는가(시작하지 못한 까닭이 브라우저인지 가른다 — site/device.ts hasWebGL2와 같은 방법). 시험한 문맥은 바로 놓는다. */
 export function supportsWebGL2(doc: Pick<Document, 'createElement'> = document): boolean {
