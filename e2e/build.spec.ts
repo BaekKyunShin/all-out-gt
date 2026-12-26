@@ -57,7 +57,11 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   const title = /<title>([^<]+)<\/title>/.exec(html)?.[1];
   // 게임 탭 제목은 짧게, 랜딩(검색 결과에 나오는 제목)은 무엇인지 말한다.
   if (file === GAME_HTML) expect(title).toBe('ALL OUT GT');
-  else expect(title).toBe('ALL OUT GT | 설치 없는 무료 브라우저 레이싱 게임');
+  // 검색 제목은 영문 이름 뒤에 한글 표기를 붙인다(「올아웃 GT」로 찾는 사람 — 2026-12-21). 검색 결과에서 잘리지 않게 짧게.
+  else {
+    expect(title).toBe('ALL OUT GT(올아웃 GT) | 무료 3D 브라우저 레이싱 게임');
+    expect([...title!].length).toBeLessThanOrEqual(40);
+  }
   expect(meta('property', 'og:site_name')).toBe('ALL OUT GT');
   // 공유 카드 제목은 두 장이 같다: 게임 주소창에서 복사한 초대 링크(/play/?room=…)도 무슨 게임인지 말한다(사용자 결정 2026-12-25). 구분 기호는 검색 제목과 같은 「|」(D5안).
   // 맥 카카오톡 카드에서 한 줄에 들어야 한다: 「ALL OUT GT | 실사 슈퍼카 레이싱 게임」(26자)은 「게 / 임」으로 끊겼다.
@@ -279,9 +283,21 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).toContain('var game = ["track",');
   expect(html).not.toContain('<!--@cars-->');
   // 구조화 데이터: 올바른 JSON이고, FAQ 질문은 화면의 FAQ와 같다.
-  const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!) as {
-    '@graph': { '@type': string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[];
+  const ldText = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!;
+  const ld = JSON.parse(ldText) as {
+    '@graph': { '@type': string; name?: string; alternateName?: string; description?: string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[];
   };
+  // 사이트와 게임의 이름·한글 표기(구글 사이트 이름 — WebSite의 name·alternateName)는 제목·og:site_name과 같은 이름이다.
+  for (const type of ['WebSite', 'VideoGame']) {
+    const node = ld['@graph'].find((n) => n['@type'] === type)!;
+    expect(node.name).toBe('ALL OUT GT');
+    expect(node.alternateName).toBe('올아웃 GT');
+  }
+  // 게임 설명은 검색 설명(meta description)과 같은 문장이다. 저장소 링크는 구조화 데이터에도 없다.
+  const metaDescription = /<meta name="description" content="([^"]+)"/.exec(html)![1]!;
+  expect(ld['@graph'].find((n) => n['@type'] === 'VideoGame')!.description).toBe(metaDescription);
+  expect(metaDescription).toContain('올아웃 GT');
+  expect(ldText).not.toContain('github.com');
   const faq = ld['@graph'].find((n) => n['@type'] === 'FAQPage')!;
   const shown = [...html.matchAll(/<summary>([^<]+)<\/summary><p>([^<]+)<\/p>/g)].map((m) => [m[1]!.trim(), m[2]!.trim()]);
   expect(shown.length).toBeGreaterThan(0);
@@ -310,6 +326,7 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(llms.startsWith('# ALL OUT GT')).toBe(true);
   expect(llms).toContain('https://alloutgt.com/');
   expect(llms).not.toContain('github.com');
+  expect(llms).toContain('올아웃 GT');
   // 랜딩 FAQ와 같은 사실(계정 기록 — 2026-12-14): 기록 도전 랭킹은 열려 있고, 기록은 로그인한 계정에 남는다.
   expect(llms).toContain('기록 도전에는 랭킹이 있습니다');
   expect(llms).not.toMatch(/랭킹[^\n]*준비 중/);
