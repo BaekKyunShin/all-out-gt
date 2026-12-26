@@ -16,7 +16,8 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
-  // 메뉴 이름과 서킷 이름은 휴대폰에서 두 줄로 갈라지지 않게 줄을 바꾸지 않는 빈칸으로 잇는다
+  // 메뉴 이름과 서킷 이름, 끝의 「버그 수정」은 휴대폰에서 두 줄로 갈라지지 않게 줄을 바꾸지 않는 빈칸으로 잇는다
+  { date: '2026-12-26', tag: '업데이트', title: '날씨·시간대를 바꿀 때 화면이 깜빡이던 버그\u00a0수정', source: '3dfad53' },
   { date: '2026-12-24', tag: '업데이트', title: '실제 알프스를 달린다! 새 서킷 ‘알프스\u00a0밸리’ 오픈', source: '10247ed' },
   { date: '2026-12-24', tag: '업데이트', title: '눈길 드리프트에 눈보라 효과 추가', source: 'f5ab1b6' },
   { date: '2026-12-24', tag: '업데이트', title: '드리프트 기능 개선', source: '5756a03' },
@@ -26,7 +27,7 @@ export const NEWS: NewsItem[] = [
   { date: '2026-12-12', tag: '공지', title: '공개 주소 변경과 기존 기록 안내', source: '720d6d2' },
   { date: '2026-12-12', tag: '공지', title: '게임 이름 ALL OUT GT로 변경', source: '6253012' },
   { date: '2026-12-07', tag: '업데이트', title: '기록 도전 모드 오픈', source: 'e2a3875' },
-  { date: '2026-12-07', tag: '업데이트', title: 'RX-7 후미등이 전조등처럼 빛나던 현상 수정', source: 'ce73d64' },
+  { date: '2026-12-07', tag: '업데이트', title: 'RX-7 후미등이 전조등처럼 빛나던 버그\u00a0수정', source: 'ce73d64' },
   { date: '2026-12-01', tag: '업데이트', title: '새 트랙 크레센트 베이 서킷 추가', source: 'f932394' },
 ];
 
