@@ -35,6 +35,8 @@ export interface Decal {
   wide: number;
   tall: number;
   flip: boolean;
+  /** 나중 점(placeDecals late)에 놓인 조각: 달라는 자리에서만 읽는다. */
+  late?: true;
 }
 
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -50,12 +52,12 @@ const COVER = 0.2;
 /** 같은 벽으로 치는 앞뒤 거리(m). */
 const DEEP = 24;
 
-/** 벽 점들(고르게 흩어진 것)을 다 덮게 조각을 놓는다. */
-export function placeDecals(points: readonly WallPoint[], kinds: readonly DecalKind[], seed: number): Decal[] {
+/** 벽 점들(고르게 흩어진 것)을 다 덮게 조각을 놓는다. late = 나중에 벽으로 친 자리의 점들: 먼저 놓인 조각은 건드리지 않고 빈 곳만 채운다(다른 벽의 무늬가 바뀌지 않게). */
+export function placeDecals(points: readonly WallPoint[], kinds: readonly DecalKind[], seed: number, late: readonly WallPoint[] = []): Decal[] {
   const order = points.map((_, k) => k).sort((a, b) => hash2(a, seed, 3) - hash2(b, seed, 3));
   const out: Decal[] = [];
   const bins = new Bins(48);
-  const put = (p: WallPoint, k: number, force: boolean): void => {
+  const put = (p: WallPoint, k: number, force: boolean, late = false): void => {
     const near = bins.around(p.at);
     const r = hash2(k, seed, 11);
     const fit = kinds.map((q, i) => ({ i, q })).filter(({ q }) => p.t >= q.from && p.t <= q.to);
@@ -73,7 +75,7 @@ export function placeDecals(points: readonly WallPoint[], kinds: readonly DecalK
     } else kind = fit[gap.indexOf(Math.max(...gap))]!.i;
     const { piece } = kinds[kind]!;
     const size = 1 + SIZE * (2 * hash2(k, seed, 13) - 1);
-    const d: Decal = { id: out.length, kind, at: p.at, ...facing(p.n), wide: piece.wide * size, tall: piece.tall * size, flip: hash2(k, seed, 17) < 0.5 };
+    const d: Decal = { id: out.length, kind, at: p.at, ...facing(p.n), wide: piece.wide * size, tall: piece.tall * size, flip: hash2(k, seed, 17) < 0.5, ...(late && { late }) };
     if (!force) for (const o of near) {
       if (dot(o.axis, d.axis) < 0.3) continue;
       const g: V3 = [p.at[0] - o.at[0], p.at[1] - o.at[1], p.at[2] - o.at[2]];
@@ -85,10 +87,11 @@ export function placeDecals(points: readonly WallPoint[], kinds: readonly DecalK
   };
   for (const k of order) put(points[k]!, k, false);
   // 남은 빈틈.
-  for (const k of order) {
-    const p = points[k]!;
-    if (!bins.at(p.at).some((d) => edgeOf(d, p.at, p.n) > COVER)) put(p, k, true);
-  }
+  const fill = (p: WallPoint, k: number, late = false): void => {
+    if (!bins.at(p.at).some((d) => edgeOf(d, p.at, p.n) > COVER)) put(p, k, true, late);
+  };
+  for (const k of order) fill(points[k]!, k);
+  late.forEach((p, k) => fill(p, points.length + k, true));
   return out;
 }
 
@@ -199,12 +202,15 @@ export class DecalField {
     return this.bins.at(p).filter((d) => edgeOf(d, p, n) > 0).length;
   }
 
-  /** 이 점의 배율(rgb, 1 = 평균). n = 둘레를 고른 벽의 방향, texel = 굽는 한 칸(m), f = 이 점의 면 방향(턱의 디딤 · 밑 · 옆면). */
-  tint(p: V3, n: V3, texel: number, out: number[] | Float32Array, f: V3 = n): void {
+  /**
+   * 이 점의 배율(rgb, 1 = 평균). n = 둘레를 고른 벽의 방향, texel = 굽는 한 칸(m), f = 이 점의 면 방향(턱의 디딤 · 밑 · 옆면).
+   * late = 나중 조각을 읽는 몫(0이면 없는 셈 친다): 작게 주면 처음 조각이 제대로 덮은 데서는 처음 것이 보이고, 끝나는 데서 나중 것이 이어받는다.
+   */
+  tint(p: V3, n: V3, texel: number, out: number[] | Float32Array, f: V3 = n, late = 0): void {
     const hits: { d: Decal; e: number }[] = [];
     let top = 0;
     for (const d of this.bins.at(p)) {
-      const e0 = edgeOf(d, p, n);
+      const e0 = d.late && late === 0 ? 0 : edgeOf(d, p, n) * (d.late ? late : 1);
       if (e0 <= 0) continue;
       const s = d.id * 7;
       const a = d.u[0] * p[0] + d.u[2] * p[2];

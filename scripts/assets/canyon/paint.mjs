@@ -1,21 +1,22 @@
 // 절벽의 그림.
-//   unwrap — 절벽을 마주 보는 조각으로 펴서 2048² 층에 채운다(unwrap.json · unwrap.own) 원리는 bake/patches.ts
+//   unwrap — 절벽을 마주 보는 조각으로 펴서 2048² 층에 채운다(unwrap.json · unwrap.own · unwrap.late — 작은 바위 혹의 꼭대기라 나중에 절벽으로 친 면) 원리는 bake/patches.ts·knobs.ts
 //   paint  — 조각의 칸마다 세계의 자리를 되짚어 색을 칠한다(wall.u8 — 층 × 2048² × rgb, 못 읽는 칸은 0) 원리는 bake/decals.ts·wall.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { DecalField, placeDecals } from '../../../src/render/track/scenery/canyon/bake/decals.ts';
+import { knobs, lowKnob } from '../../../src/render/track/scenery/canyon/bake/knobs.ts';
 import { calmNormals, cliffsOf, footOf, packPatches, patchUv, planPatches, rasterize } from '../../../src/render/track/scenery/canyon/bake/patches.ts';
 import { snap } from '../../../src/render/track/scenery/canyon/bake/shell.ts';
-import { WallPaint } from '../../../src/render/track/scenery/canyon/bake/wall.ts';
+import { thinShare, WallPaint } from '../../../src/render/track/scenery/canyon/bake/wall.ts';
 import { makeRaster, sample } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { parallel } from '../land/workers.mjs';
 import { join as joinSkins } from '../../../src/render/track/scenery/canyon/bake/reduce.ts';
 import { LINEAR } from './ground.mjs';
 import { loadSkin, steepOn } from './mesh.mjs';
 import { PIECES, loadPiece } from './photos.mjs';
-import { ATLAS, NEAR, PLACE, WORK } from './plan.mjs';
-import { loadRaster } from './surface.mjs';
+import { ATLAS, CLOSE_UP, NEAR, PLACE, WORK } from './plan.mjs';
+import { loadRaster, saveRaster } from './surface.mjs';
 
 const ME = import.meta.url;
 const share = (a) => {
@@ -40,21 +41,32 @@ const inNear = [0, 1, 2].map((c) => (v) => Math.min(PLACE.near.origin[c] + 65535
 export async function unwrap() {
   const { m, raw } = wholeSkin();
   const [near, far] = [steepOn(loadRaster('contact')), steepOn(loadRaster('contactRing'))];
-  const cliff = cliffsOf(raw, (x, y, z) => (byCourse(x, z) ? near : far)(x, y, z));
-  const { patches, owner } = planPatches(m, cliff, ATLAS);
+  const steep = (x, y, z) => (byCourse(x, z) ? near : far)(x, y, z);
+  const knob = knobs(loadRaster('graded05'));
+  saveRaster('knob05', knob);
+  const plain = cliffsOf(raw, steep);
+  const cliff = cliffsOf(raw, (x, y, z) => (byCourse(x, z) && sample(knob, x, z) > 0.5 ? 2 : steep(x, y, z)));
+  const late = Uint8Array.from(cliff, (v, t) => (v && !plain[t] ? 1 : 0));
+  const finest = (x, z) => CLOSE_UP.reduce((v, c) => (Math.hypot(x - c.x, z - c.z) < c.r ? Math.min(v, c.finest) : v), ATLAS.finest);
+  const { patches, owner } = planPatches(m, cliff, { ...ATLAS, finest });
   const layers = packPatches(m, patches, owner, ATLAS.side, ATLAS.pad);
   writeFileSync(join(WORK, 'unwrap.json'), JSON.stringify({ layers, patches }));
   writeFileSync(join(WORK, 'unwrap.own'), new Uint8Array(owner.buffer));
-  console.log(`절벽 삼각형 ${(cliff.reduce((a, v) => a + v, 0) / 1e3).toFixed(0)}k · 조각 ${patches.length} · 층 ${layers}`);
+  writeFileSync(join(WORK, 'unwrap.late'), late);
+  console.log(`절벽 삼각형 ${(cliff.reduce((a, v) => a + v, 0) / 1e3).toFixed(0)}k(혹의 꼭대기 ${late.reduce((a, v) => a + v, 0)}) · 조각 ${patches.length} · 층 ${layers}`);
 }
 
 export function loadUnwrap() {
   const { layers, patches } = JSON.parse(readFileSync(join(WORK, 'unwrap.json'), 'utf8'));
   const b = readFileSync(join(WORK, 'unwrap.own'));
-  return { layers, patches, owner: new Int32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) };
+  return { layers, patches, owner: new Int32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), late: new Uint8Array(readFileSync(join(WORK, 'unwrap.late'))) };
 }
 
 const byCourse = (x, z) => x > NEAR.x0 && x < NEAR.x1 && z > NEAR.z0 && z < NEAR.z1;
+/** 층 경계 가까이의 작은 바위 혹인 몫 0~1(rel = 경계에서 잰 높이): 얇은 층으로 칠한다. */
+export const knobShare = (knob, x, z, rel) => (byCourse(x, z) ? sample(knob, x, z) * lowKnob(rel) : 0);
+/** 혹에 따로 붙인 사진 조각을 읽는 몫: 처음 조각이 제대로 덮은 데서는 처음 것이 보인다. */
+const LATE = 0.3;
 
 /** 사진 조각(이름)을 일꾼들이 나눠 고르고, 모두가 같이 읽게 둔다. */
 export const pieceJob = (name) => loadPiece(name);
@@ -83,13 +95,13 @@ function rimOf(h) {
   return out;
 }
 
-/** 벽 위에 고르게 흩은 점(가까운 벽은 6m², 먼 벽은 60m²마다 하나): 사진 조각이 붙을 자리. */
-function scatter(m, owner, calm, rel, rimAt, near) {
+/** 고른 삼각형(on) 위에 고르게 흩은 점(가까운 벽은 6m², 먼 벽은 60m²마다 하나): 사진 조각이 붙을 자리. */
+function scatter(m, on, calm, rel, rimAt, near) {
   const p = m.position;
   const out = [];
   let left = 0;
-  for (let t = 0; t < owner.length; t++) {
-    if (owner[t] < 0) continue;
+  for (let t = 0; t < m.index.length / 3; t++) {
+    if (!on(t)) continue;
     if (t === near) left = 0;
     const every = t < near ? 6 : 60;
     const [a, b, c] = [0, 1, 2].map((e) => m.index[t * 3 + e] * 3);
@@ -127,6 +139,8 @@ export function patchJob(k, s) {
   const depth = new Float32Array(w * h).fill(-Infinity);
   /** 칸마다 자리 · 둘레를 고른 방향 · 면 방향 · 흙과 만나는 정도. */
   const at = new Float32Array(w * h * 10);
+  /** 혹의 꼭대기인 칸(1). */
+  const top = new Uint8Array(w * h);
   for (let i = s.start[k]; i < s.start[k + 1]; i++) {
     const t = s.list[i];
     const v = [0, 1, 2].map((e) => s.index[t * 3 + e] * 3);
@@ -137,6 +151,7 @@ export function patchJob(k, s) {
       const z = a * d[0] + b * d[1] + g * d[2];
       if (z <= depth[o]) return;
       depth[o] = z;
+      top[o] = s.late[t];
       for (let e = 0; e < 3; e++) {
         at[o * 10 + e] = a * c[0][e] + b * c[1][e] + g * c[2][e];
         at[o * 10 + 3 + e] = a * s.calm[v[0] + e] + b * s.calm[v[1] + e] + g * s.calm[v[2] + e];
@@ -160,11 +175,15 @@ export function patchJob(k, s) {
     const texel = q.texel / Math.max(0.15, Math.abs(f[0] * q.axis[0] + f[1] * q.axis[1] + f[2] * q.axis[2]));
     const foot = at[o * 10 + 9];
     const ground = home ? s.soil : s.soilFar;
+    const rel = P[1] - sample(home ? s.contact : s.contactRing, P[0], P[2]);
+    const low = knobShare(s.knob, P[0], P[2], rel);
     kit.color({
       at: P,
       n: unit(o * 10 + 3),
       f,
-      rel: P[1] - sample(home ? s.contact : s.contactRing, P[0], P[2]),
+      rel,
+      thin: Math.max(thinShare(P[0], P[2], rel), low),
+      late: top[o] || low > 0 ? LATE : 0,
       cut: home ? Math.min(1, Math.max(0, (sample(s.cut, P[0], P[2]) - 0.8) / 1.5)) : 0,
       texel,
       foot,
@@ -201,19 +220,24 @@ function spread(px, w, h, r) {
 
 export async function paint() {
   const { m, raw, near } = wholeSkin();
-  const { layers, patches, owner } = loadUnwrap();
+  const { layers, patches, owner, late } = loadUnwrap();
   const contact = loadRaster('contact');
   const contactRing = loadRaster('contactRing');
   const calm = calmNormals(raw);
   const rel = (p) => p[1] - sample(byCourse(p[0], p[2]) ? contact : contactRing, p[0], p[2]);
   const [rim, rimFar] = [rimOf(loadRaster('graded05')), rimOf(loadRaster('land4'))];
   const fields = {};
-  const spots = scatter(raw, owner, calm, rel, (x, z) => sample(byCourse(x, z) ? rim : rimFar, x, z), near);
+  const points = (on) => scatter(raw, on, calm, rel, (x, z) => sample(byCourse(x, z) ? rim : rimFar, x, z), near);
+  const spots = points((t) => owner[t] >= 0 && !late[t]);
+  // 혹은 따로: 여기 붙는 조각이 늘거나 줄어도 다른 벽의 무늬는 그대로다.
+  const knob = loadRaster('knob05');
+  const onKnob = (t) => t < near && [0, 1, 2].every((e) => sample(knob, raw.position[raw.index[t * 3 + e] * 3], raw.position[raw.index[t * 3 + e] * 3 + 2]) > 0);
+  const tops = points((t) => owner[t] >= 0 && (late[t] === 1 || onKnob(t)));
   let seed = 3;
   for (const [name, list] of Object.entries(KINDS)) {
     const kinds = (await pieces(list)).map((piece, i) => ({ piece, from: PIECES[list[i]].at?.[0] ?? 0, to: PIECES[list[i]].at?.[1] ?? 1, share: PIECES[list[i]].share ?? 1 }));
-    const points = name === 'thin' ? spots.filter((s) => s.rel < 4 && !s.far) : spots.filter((s) => s.rel > -4 && !(s.far && name === 'close'));
-    fields[name] = { kinds, decals: placeDecals(points, kinds, seed++) };
+    const fits = name === 'thin' ? (s) => s.rel < 4 && !s.far : (s) => s.rel > -4 && !(s.far && name === 'close');
+    fields[name] = { kinds, decals: placeDecals(spots.filter(fits), kinds, seed++, tops.filter(name === 'thin' ? (s) => lowKnob(s.rel) > 0 : fits)) };
     console.log(`  ${name}: 사진 ${kinds.length}장 → ${fields[name].decals.length}번 붙임`);
   }
   // 조각마다 삼각형 목록.
@@ -224,7 +248,7 @@ export async function paint() {
   const list = new Int32Array(new SharedArrayBuffer(start[patches.length] * 4));
   owner.forEach((k, t) => k >= 0 && (list[at[k]++] = t));
   const foot = footOf(m, Uint8Array.from(owner, (k) => (k >= 0 ? 1 : 0)), (v) => Math.min(8, Math.max(1.4, 14 * m.need[v])));
-  const shared = { patches, start, list, position: share(m.position), normal: share(m.normal), foot: share(foot), index: share(m.index), calm: share(calm), contact, contactRing, cut: loadRaster('cut05'), soil: loadRaster('soil05'), soilFar: loadRaster('soilFar'), fields, pad: ATLAS.pad };
+  const shared = { patches, start, list, late: share(late), position: share(m.position), normal: share(m.normal), foot: share(foot), index: share(m.index), calm: share(calm), contact, contactRing, knob, cut: loadRaster('cut05'), soil: loadRaster('soil05'), soilFar: loadRaster('soilFar'), fields, pad: ATLAS.pad };
   const order = patches.map((_, k) => k).sort((a, b) => patches[b].w * patches[b].h - patches[a].w * patches[a].h);
   const done = await parallel(ME, 'patchJob', order, shared, 12);
   const S = ATLAS.side;

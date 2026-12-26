@@ -49,6 +49,41 @@ describe('placeDecals(사진 조각 붙일 자리)', () => {
   });
 });
 
+describe('placeDecals의 나중 점(late)', () => {
+  /** 벽 위로 솟은 자리: 처음 점들이 덮지 않는 곳(위를 보는 면). */
+  const late: WallPoint[] = [];
+  for (let s = -30; s <= 30; s += 2) for (let d = -4; d <= 4; d += 2) late.push({ at: [s, 80, 4 + d], n: [0, 0.8, -0.6], t: 1 });
+  const more = placeDecals(points, kinds, 7, late);
+
+  it('먼저 놓인 조각은 번호까지 그대로이고(다른 벽의 무늬가 바뀌지 않는다), 나중 점의 빈 곳만 채운다', () => {
+    expect(more.slice(0, decals.length)).toEqual(decals);
+    expect(more.length).toBeGreaterThan(decals.length);
+    const all = new DecalField(more, kinds);
+    for (const p of late) expect(all.over(p.at, p.n)).toBeGreaterThan(0);
+  });
+
+  it('나중 조각은 달라는 자리에서만 보인다: 이웃한 벽의 무늬는 그대로다', () => {
+    const [all, was] = [new DecalField(more, kinds), field];
+    const [a, b, c] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    let changed = 0;
+    for (const p of points.filter((q) => q.at[1] > 50)) {
+      all.tint(p.at, p.n, 0.1, a);
+      was.tint(p.at, p.n, 0.1, b);
+      expect(a).toEqual(b);
+      all.tint(p.at, p.n, 0.1, c, p.n, 1);
+      if (Math.abs(c[0]! - b[0]!) > 1e-6) changed++;
+    }
+    expect(changed).toBeGreaterThan(0);
+    // 처음 조각이 닿지 않는 자리에서는 나중 조각이 덮는다(무늬 없는 1이 아니다).
+    all.tint(late[40]!.at, late[40]!.n, 0.1, c, late[40]!.n, 1);
+    expect(c[0]).not.toBe(1);
+  });
+
+  it('이미 덮인 자리의 나중 점은 조각을 더하지 않는다', () => {
+    expect(placeDecals(points, kinds, 7, points.slice(0, 200))).toEqual(decals);
+  });
+});
+
 describe('DecalField.tint(겹친 조각 잇기)', () => {
   it('가까운 두 점의 값이 튀지 않는다: 경계가 칼로 자른 줄이 되지 않는다', () => {
     const a = [0, 0, 0];

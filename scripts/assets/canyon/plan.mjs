@@ -51,3 +51,5 @@ export const FAR = { side: 2048, cells: [4, 18], shade: 8, shadeSide: 1024 };
 
 /** 절벽 그림: 층 한 변(칸) · 조각 한 변의 상한 · 여백 · 가장 촘촘한 한 칸(m). */
 export const ATLAS = { side: 2048, maxPixels: 512, pad: 3, finest: 0.09 };
+/** 가장 느린 굽이에서 코앞에 두고 도는 바위: 둘레 r(m) 안의 절벽은 더 촘촘히(한 칸 m). */
+export const CLOSE_UP = [{ x: -75, z: -590, r: 34, finest: 0.045 }];

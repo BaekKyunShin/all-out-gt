@@ -54,6 +54,14 @@ describe('WallPaint(절벽의 색)', () => {
     expect(span(along)).toBeLessThan(span(down) * 0.75);
   });
 
+  it('경계보다 높아도 얇은 층으로 칠하라면 얇은 층의 색과 줄이 나온다(작은 바위 혹)', () => {
+    const [thin, wall, knob] = [mean(-8), mean(5), mean(5, { thin: 1 })];
+    expect(Math.abs(knob[0]! / thin[0]! - 1)).toBeLessThan(0.2);
+    expect(knob[0]!).toBeLessThan(wall[0]! * 0.92);
+    const down = Array.from({ length: 900 }, (_, k) => at(20, 1 + k * 0.01, { texel: 0.05, thin: 1 })[1]!);
+    expect(Math.max(...down) / Math.min(...down)).toBeGreaterThan(1.8);
+  });
+
   it('깎은 지 얼마 안 된 벽은 조금 더 밝다', () => {
     expect(mean(30, { cut: 1 })[1]!).toBeGreaterThan(mean(30)[1]! * 1.03);
   });

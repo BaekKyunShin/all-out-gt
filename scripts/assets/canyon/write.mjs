@@ -24,7 +24,7 @@ import { sharedRaster } from '../land/store.mjs';
 import { parallel } from '../land/workers.mjs';
 import { canyonDef, course, game } from './grade.mjs';
 import { LINEAR, toSrgb } from './ground.mjs';
-import { loadUnwrap, wholeSkin } from './paint.mjs';
+import { knobShare, loadUnwrap, wholeSkin } from './paint.mjs';
 import { ATLAS, FAR, FAR_SPOTS, PLACE, SHELL, SPOTS, WORK } from './plan.mjs';
 import { loadRaster } from './surface.mjs';
 
@@ -80,10 +80,11 @@ async function meshes() {
   const under = await backing(h);
   // 가까운 결을 고르는 표시: 절벽은 얇은 층, 땅은 벽 밑의 비탈(돌밭).
   const contact = loadRaster('contact');
+  const knob = loadRaster('knob05');
   const calm = halve(halve(h));
   const mark = (x, y, z, wall) => {
     const rel = y - sample(contact, x, z);
-    if (wall) return thinShare(x, z, rel) > 0.5;
+    if (wall) return Math.max(thinShare(x, z, rel), knobShare(knob, x, z, rel)) > 0.5;
     const [gx, gz] = slopeAt(calm, x, z, 5);
     return Math.hypot(gx, gz) + 0.12 * noise2(x / 23, z / 23, 5) > 0.24 && rel < 4;
   };

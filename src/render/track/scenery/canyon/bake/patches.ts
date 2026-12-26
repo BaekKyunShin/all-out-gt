@@ -33,8 +33,8 @@ export interface PatchOptions {
   maxPixels: number;
   /** 가장자리 여백(칸): 이웃 색이 밉맵으로 번지지 않게. */
   pad: number;
-  /** 가장 촘촘한 한 칸(m). */
-  finest: number;
+  /** 가장 촘촘한 한 칸(m). 자리마다 다르면 x·z(m)에서 묻는다. */
+  finest: number | ((x: number, z: number) => number);
 }
 
 /** 절벽으로 치는 면(둘레를 고른 방향의 위쪽 성분). 이보다 누운 면은 땅이다. */
@@ -266,7 +266,9 @@ export function planPatches(m: Skin, cliff: Uint8Array, o: PatchOptions): { patc
     const v = index[t * 3 + e]! * 3;
     return [p[v]!, p[v + 1]!, p[v + 2]!];
   };
-  const wants = Float64Array.from({ length: count }, (_, t) => texelOf(stampOf(Math.max(o.finest, Math.min(need[index[t * 3]!]!, need[index[t * 3 + 1]!]!, need[index[t * 3 + 2]!]!)))));
+  const { finest } = o;
+  const limit = (t: number): number => (typeof finest === 'number' ? finest : Math.min(...[0, 1, 2].map((e) => finest(p[index[t * 3 + e]! * 3]!, p[index[t * 3 + e]! * 3 + 2]!))));
+  const wants = Float64Array.from({ length: count }, (_, t) => texelOf(stampOf(Math.max(limit(t), Math.min(need[index[t * 3]!]!, need[index[t * 3 + 1]!]!, need[index[t * 3 + 2]!]!)))));
   const owner = new Int32Array(count).fill(-1);
   const inside = o.maxPixels - 2 * o.pad - 4;
   // 겹침을 보는 도장판: 조각마다 새 번호를 찍는다.

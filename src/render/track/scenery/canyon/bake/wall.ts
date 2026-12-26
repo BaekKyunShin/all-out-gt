@@ -15,6 +15,10 @@ export interface WallSpot {
   texel: number;
   /** 이 점의 면 방향(없으면 n). */
   f?: V3;
+  /** 얇은 층인 몫 0~1(없으면 높이로 정한다 — thinShare). */
+  thin?: number;
+  /** 나중에 붙인 사진 조각을 읽는 몫(decals.ts tint) — 작은 바위 혹에서만 준다. */
+  late?: number;
   /** 흙과 만나는 발치인 정도 0~1과 그 자리 흙의 색(선형). */
   foot?: number;
   soil?: readonly number[];
@@ -58,14 +62,13 @@ export class WallPaint {
     this.thin = f.thin;
   }
 
-  color({ at, n, rel, cut, texel, f = n, foot = 0, soil }: WallSpot, out: number[] | Float32Array): void {
+  color({ at, n, rel, cut, texel, f = n, foot = 0, soil, thin = thinShare(at[0], at[2], rel), late = 0 }: WallSpot, out: number[] | Float32Array): void {
     const [x, y, z] = at;
     const { a, b } = this;
     const s = alongOf(x, z);
-    const thin = thinShare(x, z, rel);
     if (thin < 1) {
-      this.broad.tint(at, n, texel, a, f);
-      if (texel < FAR) this.close.tint(at, n, texel, b, f);
+      this.broad.tint(at, n, texel, a, f, late);
+      if (texel < FAR) this.close.tint(at, n, texel, b, f, late);
       else b.fill(1);
       const t1 = smooth(0.38, 0.68, cloud(s / 55, y / 34, 17));
       const t2 = 0.5 * smooth(0.58, 0.8, cloud(s / 40, y / 12, 31));
@@ -81,7 +84,7 @@ export class WallPaint {
       for (let c = 0; c < 3; c++) out[c] = out[c]! * layer * (la + (a[c]! - la) * CHROMA) * Math.max(0.2, lb + (b[c]! - lb) * CHROMA) ** 0.7;
     }
     if (thin > 0) {
-      if (texel < FAR) this.thin.tint(at, n, texel, a, f);
+      if (texel < FAR) this.thin.tint(at, n, texel, a, f, late);
       else a.fill(1);
       const la = LUM[0] * a[0]! + LUM[1] * a[1]! + LUM[2] * a[2]!;
       const line = bedPaint(s, rel + foldOf(x, z), texel, b);

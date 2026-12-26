@@ -185,6 +185,28 @@ describe('planPatches(벽을 마주 보는 조각으로 펴기)', () => {
   });
 });
 
+describe('planPatches(자리마다 다른 촘촘함)', () => {
+  it('가까이에서 천천히 보는 자리만 더 촘촘히 굽고, 그 밖의 조각은 그대로다', () => {
+    const close = { ...mesh, need: mesh.need.map(() => 0.01) };
+    const all = planPatches(close, cliff, O);
+    const some = planPatches(close, cliff, { ...O, finest: (x: number) => (x < -20 ? O.finest / 2 : O.finest) });
+    const texel = (plan: typeof all, t: number): number => plan.patches[plan.owner[t]!]!.texel;
+    let [fine, same] = [0, 0];
+    for (let t = 0; t < cliff.length; t++) {
+      if (!cliff[t]) continue;
+      const xs = [0, 1, 2].map((e) => corner(t, e)[0]);
+      if (Math.max(...xs) < -20) {
+        fine++;
+        expect(texel(some, t)).toBeLessThan(texel(all, t) * 0.55);
+      } else if (Math.min(...xs) > -20) {
+        same++;
+        expect(texel(some, t)).toBe(texel(all, t));
+      }
+    }
+    expect(Math.min(fine, same)).toBeGreaterThan(50);
+  });
+});
+
 describe('planPatches(벽으로 친 수평 삼각형)', () => {
   it('둘레를 따라 절벽이 된 평평한 삼각형도 조각에 담는다', () => {
     const flat: Skin = { position: Float32Array.from([0, 5, 0, 0, 5, 4, 4, 5, 0]), normal: Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0]), need: new Float32Array(3).fill(0.2), index: Uint32Array.from([0, 1, 2]) };
