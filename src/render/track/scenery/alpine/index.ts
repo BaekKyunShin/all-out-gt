@@ -13,7 +13,7 @@ import { buildFloodlights, floodlit } from '../land/floodlights';
 import { Forest } from './forest';
 import { Grass } from './grass';
 import { Ground, groundGeometries } from './ground';
-import { hillShade } from '../land/hillShade';
+import { bakedShade, hillShade } from '../land/hillShade';
 import { LateLoads } from '../land/loading';
 import type { LandScenery } from '../land/scenery';
 import { loadHouses, type Houses } from './houses';
@@ -138,7 +138,7 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     if (lowGeo) {
       reflect(lowGeo, ground.material, M.probe);
       // 산 그늘은 저녁에만 길에 닿는다(낮·밤 0%). 흐린 날은 해가 없다.
-      shade = hillShade(lowGeo[0]!, floods.uniforms);
+      shade = hillShade(lowGeo[0]!, bakedShade(floods.uniforms));
       placeAt(shade.mesh, M.probe);
       waiting.add(shade.mesh);
     }

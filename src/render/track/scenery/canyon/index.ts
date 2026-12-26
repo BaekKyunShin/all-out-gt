@@ -17,19 +17,17 @@ import { Brush } from './brush';
 import { Cliffs, soilGeometries, wallGeometries } from './cliffs';
 import { loadDetail, plainDetail, type DetailUniforms } from './detail';
 import { CanyonFiles } from './files';
-import { CanyonLight } from './light';
+import { CanyonLight, canyonShadeTest } from './light';
 import type { LandPlace } from './landFile';
 import { CANYON_META, LAND_CELL, type LandLevel } from './meta';
 import { sandy, type SandUniforms } from './roadSand';
-import { shadeRibbon } from './shadeRibbon';
+import { ribbonLift, shadeRibbon } from './shadeRibbon';
 import { Rocks } from './rocks';
 import { canyonSite } from './site';
 import { Skyline } from './skyline';
 import { Soil } from './soil';
 import type { Unpacked } from './unpack';
 
-/** 차에 산그늘을 드리우는 막을 해 쪽으로 미는 거리(m): 노을(7°)에도 차 지붕을 넘고, 가장 가까운 벽보다 짧다. */
-const SHADE_LIFT = 14;
 /** 구운 땅을 받지 못했을 때의 흙 색. */
 const SPARE_SOIL = 0xa8694a;
 
@@ -87,7 +85,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   // 벽이 가까워 길 둘레의 띠만, 차 높이를 넘을 만큼만 민다.
   const ribbon = shadeRibbon(track);
   geometries.push(ribbon);
-  const shade = hillShade(ribbon, floods.uniforms, SHADE_LIFT);
+  const shade = hillShade(ribbon, canyonShadeTest(light.uniforms));
   shade.mesh.matrixAutoUpdate = false;
   const loads = new LateLoads('협곡', patience, files.cut);
   let conditions: Conditions | undefined;
@@ -219,6 +217,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       skyline.apply(c);
       const n = Math.sqrt((floods.uniforms.floodMap.value.image.data as Uint8Array).length / 2);
       floods.shade(light.groundLit(CANYON_META.ground, n), n * n);
+      shade.lift.value = ribbonLift(c.sunElevationDeg);
       if (c.weather === 'clear') sunDirection(c.sunElevationDeg, c.sunAzimuthDeg, shade.sun);
       else shade.sun.set(0, 0, 0);
     },

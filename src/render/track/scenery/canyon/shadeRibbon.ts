@@ -1,10 +1,16 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { Track } from '../../../../sim/track/track';
 
-/** 난간 밖으로 더 내미는 폭(m): 난간에 붙은 차의 그늘까지. */
-const OVER = 2;
+/** 난간 밖으로 더 내미는 폭(m): 낮은 해에 난간 가까이 선 차의 지붕을 스친 햇빛은 난간 밖 이만큼에 떨어진다. */
+const OVER = 10;
 
-/** 노면과 갓길을 덮는 띠(가로 두 점). 차에 산그늘을 드리우는 막(hillShade)이 된다 — 절벽이 들지 않아 볕 드는 벽을 가리지 않는다. */
+/**
+ * 막을 해 쪽으로 미는 거리(m). 낮과 달밤에는 구조물의 높이까지 넘는다. 노을(7°)에는 더 멀리 민다 —
+ * 협곡은 해를 등지고 내려가므로 막이 길에서 천천히 떠올라, 14m로는 지붕과 뒷날개가 막 위로 나와 그늘 속에서 햇빛에 물들었다.
+ */
+export const ribbonLift = (sunElevationDeg: number): number => (sunElevationDeg < 20 ? 28 : 14);
+
+/** 노면과 갓길을 덮는 띠(가로 두 점). 차에 산그늘을 드리우는 막(hillShade)이 된다. */
 export function shadeRibbon(track: Track): BufferGeometry {
   const rings = track.count + 1;
   const position = new Float32Array(rings * 6);

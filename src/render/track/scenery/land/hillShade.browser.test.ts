@@ -1,12 +1,12 @@
 import { DataTexture, DirectionalLight, LinearSRGBColorSpace, Mesh, MeshLambertMaterial, OrthographicCamera, PCFShadowMap, PlaneGeometry, RGFormat, Scene, UnsignedByteType, Vector3, WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { FloodUniforms } from './floodlights';
-import { hillShade } from './hillShade';
+import { bakedShade, hillShade, type ShadeTest } from './hillShade';
 
 const SIZE = 64;
 
 /** 평평한 땅(80m) 위 2m에 뜬 판 둘을 위에서 본다. 왼쪽(x < 0) 땅은 산 그늘, 오른쪽은 햇빛. 해는 북쪽 낮은 곳(7°). */
-function shoot(on: boolean, near?: { lift: number }): { shaded: number; lit: number; glError: number } {
+function shoot(on: boolean, near?: { test?: ShadeTest }): { shaded: number; lit: number; glError: number } {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const renderer = new WebGLRenderer({ canvas, preserveDrawingBuffer: true });
@@ -21,7 +21,7 @@ function shoot(on: boolean, near?: { lift: number }): { shaded: number; lit: num
   const dir = new Vector3(0, Math.sin(0.122), -Math.cos(0.122));
   const scene = new Scene();
   const ground = new PlaneGeometry(near ? 20 : 80, near ? 20 : 80, 8, 8).rotateX(-Math.PI / 2);
-  const shade = hillShade(ground, floods, near?.lift);
+  const shade = hillShade(ground, near?.test ?? bakedShade(floods));
   if (on) shade.sun.copy(dir);
   scene.add(shade.mesh);
   // 해를 마주 보게 세운 판(차 옆면).
@@ -69,10 +69,12 @@ describe('산 그늘을 차에도 드리우는 막(hillShade)', () => {
     expect(on.shaded).toBeLessThan(5);
   });
 
-  it('그늘을 드리우는 절벽이 가까우면 막을 조금만 민다: 많이 밀면 막이 절벽 앞에 서서 볕 드는 면까지 가린다', () => {
-    const off = shoot(false, { lift: 14 });
+  it('그늘을 드리우는 절벽이 막보다 가까우면, 땅의 그늘로 물을 때는 막이 절벽 앞에 서서 볕 드는 면까지 가리고 막이 놓인 자리에서 물으면 가리지 않는다', () => {
+    const off = shoot(false, {});
     expect(off.lit).toBeGreaterThan(100);
-    expect(shoot(true, { lift: 220 }).lit).toBeLessThan(5);
-    expect(shoot(true, { lift: 14 }).lit).toBe(off.lit);
+    expect(shoot(true, {}).lit).toBeLessThan(5);
+    // 절벽(해 쪽 40m)보다 해 쪽으로 나온 막은 볕에 있다.
+    const own = { key: 'test', uniforms: {}, pars: '', lit: 'vShadeTop.z < -40.0' };
+    expect(shoot(true, { test: own }).lit).toBe(off.lit);
   });
 });

@@ -1,6 +1,7 @@
 import { Color, DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, RedFormat, Vector4, type Texture } from 'three';
 import type { Conditions } from '../../../../data/conditions';
 import type { Heights } from '../land/heightCodec';
+import type { ShadeTest } from '../land/hillShade';
 import { ShadePool, shadesOf, type Ground, type Shades } from './shades';
 
 /**
@@ -157,6 +158,12 @@ float canyonSun(vec3 at) {
   return smoothstep(-5.0, 5.0, at.y - texture2D(canyonShadeFar, uv).r + 3.0);
 }
 `;
+
+/**
+ * 차에 산그늘을 드리우는 막(land/hillShade)이 묻는 것. 땅이 아니라 막이 놓인 그 높이에서 벽 · 흙과 같은 셈으로 묻는다:
+ * 그늘을 드리우는 둔덕이 막보다 가까우면 막은 이미 볕에 나와 있다 → 찍지 않으므로 둔덕 너머의 볕 드는 면을 가리지 않는다.
+ */
+export const canyonShadeTest = (uniforms: CanyonLightUniforms): ShadeTest => ({ key: 'canyon', uniforms: { ...uniforms }, pars: CANYON_LIGHT_PARS, lit: 'canyonSun(vShadeTop) > 0.5' });
 
 /**
  * 하늘이 보이는 몫(0~1)만큼만 하늘빛을 받고, 나머지는 바닥과 마주 선 벽에서 튄 붉은 빛이 메운다. up = 면 방향의 위쪽 성분.
