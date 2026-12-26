@@ -34,6 +34,13 @@ const outer = (els: Iterable<Element>): string[] =>
     return copy.outerHTML;
   });
 
+/** 덮개의 사진이 다 온 것으로 친다(happy-dom은 그림을 풀지 않는다). */
+const arrive = (complete: boolean, width: number): HTMLImageElement => {
+  const shown = launch().querySelector<HTMLImageElement>('.launch__art img')!;
+  for (const [name, value] of Object.entries({ complete, naturalWidth: width })) Object.defineProperty(shown, name, { configurable: true, value });
+  return shown;
+};
+
 beforeEach(() => {
   settings.handleDisabledFileLoadingAsSuccess = true;
   const site = new DOMParser().parseFromString(read('./index.html'), 'text/html');
@@ -42,6 +49,7 @@ beforeEach(() => {
   document.documentElement.setAttribute('class', 'js lenis launching launch-hero');
   document.documentElement.setAttribute('data-auth', 'in');
   document.documentElement.setAttribute('style', '--x: 1');
+  arrive(true, 1600);
 });
 
 describe('게임 HTML 읽기(readGame)', () => {
@@ -136,6 +144,22 @@ describe('게임 화면 세우기(raiseGame)', () => {
     expect(imgs).toHaveLength(1);
     expect(imgs[0]).toBe(shown);
     expect(shown.hasAttribute('style')).toBe(false);
+    expect(document.getElementById('boot-art')!.className).toBe('');
+  });
+
+  it('사진이 아직 안 왔으면 바로 열 때처럼 숨겨 두었다가 오면 서서히 세운다', () => {
+    const art = (): string => document.getElementById('boot-art')!.className;
+    const shown = arrive(false, 0);
+    raise().reveal();
+    expect(art()).toBe('is-wait');
+    shown.dispatchEvent(new Event('load'));
+    expect(art()).toBe('is-late');
+  });
+
+  it('못 받은 사진(다 받았다지만 크기 0)은 숨긴 그대로 둔다 — 사파리는 깨진 그림 표시와 테두리를 그린다', () => {
+    arrive(true, 0);
+    raise().reveal();
+    expect(document.getElementById('boot-art')!.className).toBe('is-wait');
   });
 });
 

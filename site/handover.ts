@@ -163,12 +163,19 @@ export function raiseGame(doc: Document, game: Document, launch: HTMLElement, li
   };
 }
 
-/** 로딩 사진은 덮개가 그려 둔 그 요소를 물려준다: 새 요소는 같은 사진도 다시 읽고 푸느라 한두 프레임 빈다. */
+/**
+ * 로딩 사진은 덮개가 그려 둔 그 요소를 물려준다: 새 요소는 같은 사진도 다시 읽고 푸느라 한두 프레임 빈다.
+ * 아직 안 왔거나 못 받은 사진은 바로 열 때(index.html)처럼 숨기고, 오면 서서히 세운다.
+ */
 function passPhoto(doc: Document, launch: HTMLElement): void {
-  const shown = launch.querySelector('.launch__art img');
-  if (!shown) return;
+  const shown = launch.querySelector<HTMLImageElement>('.launch__art img');
+  const art = doc.getElementById('boot-art');
+  if (!shown || !art) return;
   shown.removeAttribute('style');
-  doc.querySelector('#boot-art img')?.replaceWith(shown);
+  art.querySelector('img')?.replaceWith(shown);
+  if (shown.complete && shown.naturalWidth) return;
+  art.classList.add('is-wait');
+  shown.addEventListener('load', () => art.classList.replace('is-wait', 'is-late'), { once: true });
 }
 
 /** 이 문서의 요소로 옮긴다. 스크립트는 새로 만든다 — 읽기만 한 문서의 스크립트는 옮겨도 돌지 않는다. */

@@ -190,7 +190,7 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
   expect(handed.listeners).toEqual(direct.listeners);
 });
 
-test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면이 함께 바뀐다 — 게임을 새로 고친 뒤에도(한 문서의 두 주소라 브라우저는 주소만 바꾼다)', async ({ page }) => {
+test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면이 함께 바뀐다 — 게임을 새로 고친 뒤에도(한 문서의 두 주소라 브라우저는 주소만 바꾼다) @smoke', async ({ page }) => {
   await emptyGame(page);
   const landing = async (): Promise<void> => {
     await expect(page.locator('[data-hero-cta]')).toBeVisible();
@@ -242,6 +242,35 @@ test('게임 HTML을 받지 못하면 예전처럼 페이지를 옮긴다(전체
   expect(refused).toBeGreaterThan(0);
   expect(await page.evaluate(() => (window as unknown as { landed?: boolean }).landed)).toBeUndefined();
   await expect(page.locator('html')).not.toHaveAttribute('data-fullscreen', 'on');
+});
+
+test('옮기다 멈춰 다시 누르면 또 옮긴다 — 여기에 게임을 세우면 먼저 떠난 이동이 뒤늦게 와서 게임이 처음부터 다시 열린다', async ({ page }) => {
+  await emptyGame(page);
+  let moves = 0;
+  let reads = 0;
+  await page.route(
+    (url) => url.pathname === '/play/',
+    async (route) => {
+      if (route.request().resourceType() !== 'document') {
+        if (moves === 0) return route.abort();
+        reads++;
+        return route.continue();
+      }
+      moves++;
+      if (moves > 1) await route.continue(); // 첫 이동에는 답하지 않는다
+    },
+  );
+  await page.goto('/');
+  // 이동이 멈춘 동안에는 Playwright가 페이지에 묻지 못한다(이동이 끝나기를 기다린다) → 덮개가 걷히면 페이지가 스스로 다시 누른다.
+  await page.evaluate(() => {
+    const launch = document.querySelector('[data-launch]')!;
+    const start = document.querySelector<HTMLElement>('[data-hero-cta]')!;
+    new MutationObserver(() => !launch.classList.contains('is-on') && start.click()).observe(launch, { attributes: true, attributeFilter: ['class'] });
+    start.click();
+  });
+  await expect.poll(() => moves + reads, { timeout: 12_000 }).toBe(2);
+  expect({ moves, reads }).toEqual({ moves: 2, reads: 0 });
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
 });
 
 test('움직임을 줄인 화면에서도 누르면 바로 전체 화면이고, 덮개가 움직임 없이 선다', async ({ browser }) => {

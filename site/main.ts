@@ -228,6 +228,8 @@ for (const t of tabs) {
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
 let navigating = false;
+/** 페이지를 옮기기 시작한 적이 있다: 다시 눌러도 옮긴다. 여기에 게임을 세우면, 먼저 떠난 이동이 뒤늦게 도착할 때 게임이 처음부터 다시 열린다. */
+let moved = false;
 /** 안전 걷기 타이머(페이지를 옮길 때만). 뒤로 가기(bfcache)로 돌아오면 얼었던 타이머가 이어 돌아 새로 누른 덮개를 걷지 않게 지운다. */
 let stuckTimer = 0;
 /** 덮개 사진을 떠 있는 장에 맞춘다(시작 버튼이 있는 기기만). 덮개를 켜지 않는 움직임 줄인 화면도 — 게임에 넘기는 이름이 덮개 사진이다. */
@@ -261,10 +263,12 @@ function startGame(launch: HTMLElement, href: string): void {
     removeEventListener('resize', fit);
     settleLaunch(launch);
   });
-  handOver({ launch, href, page: gamePages.get(), covered, fullscreen }).catch(async (why: unknown) => {
+  const started = moved ? Promise.reject(new Error('이미 옮기던 중이다')) : handOver({ launch, href, page: gamePages.get(), covered, fullscreen });
+  started.catch(async (why: unknown) => {
     // 게임을 이 문서에 세우지 못했다(끊김 등): 예전처럼 페이지를 옮긴다. 전체 화면은 게임 타이틀에서 시작할 때 켠다(fullscreen=1).
     console.warn('게임 페이지로 옮겨 연다', why);
     await covered;
+    moved = true;
     location.assign(href);
     if (alive.aborted) return;
     // 넘어가다 멈추면(중지·Esc) 덮개에 갇히지 않게 걷는다.
