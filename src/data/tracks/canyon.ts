@@ -32,5 +32,8 @@ export const CANYON_CIRCUIT: TrackDef = {
   },
   // 붉은 흙이 바퀴 뒤로 크게 피어오르고, 길 가장자리의 모래도 스치면 옅게 인다.
   dust: { color: [0.62, 0.315, 0.215], plume: 1.5, verge: 1.3 },
+  // 협곡 입구의 언덕을 넘어, 구불구불한 길을 따라 두 절벽 사이로 내려간다. 안개에도 가까운 절벽이 보이므로 빼는 날씨가 없다.
+  // 이 길은 구운 땅으로 충분하다(남쪽 사막으로 더 물러나거나 더 높이 뜨면 굽지 않은 면이 비친다 — scripts/assets/canyon/mesh.mjs eyes()).
+  introAerial: { from: [-125, 99, 688], to: [-154, 69, 440], lookFrom: [-212, 10, 0], lookTo: [-216, 20, 0], fov: [54, 58] },
   layout: { points: course.points, defaultWidth: 14, defaultRunoff: 6, defaultRunoffSurface: 'dirt' },
 };
