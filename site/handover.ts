@@ -125,7 +125,8 @@ export function raiseGame(doc: Document, game: Document, launch: HTMLElement, li
     if (el.matches('style, link[rel="stylesheet"]')) skin.push(el); // 덮개가 아직 입고 있다
     else el.remove();
   }
-  for (const node of [...doc.body.childNodes]) if (node !== launch) node.remove();
+  // 하나씩 떼어 낸다: 랜딩 코드가 쥔 요소 몇 개 때문에 랜딩 전체가 메모리에 남지 않게.
+  for (const el of doc.body.querySelectorAll('*')) if (!launch.contains(el)) el.remove();
   for (const { name } of [...root.attributes]) root.removeAttribute(name);
   for (const { name, value } of game.documentElement.attributes) root.setAttribute(name, value);
 

@@ -15,10 +15,10 @@ import type { RoomLinkView } from '../ui/online/menuRoom';
 import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
 import { keyboardLock } from './enterFullscreen';
-import { FullscreenControl, StartFullscreen, listenFullscreenKeys } from './fullscreen';
+import { FullscreenControl, StartFullscreen, listenFullscreenKeys, markFullscreen, resumeFullscreen, takeFullscreen } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import { RACE_KEYS, type LaunchParams } from './launchParams';
-import { HOME_URL } from './leave';
+import { HOME_URL, releaseOnLeave } from './leave';
 import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
@@ -359,6 +359,7 @@ export class App {
       });
     this.fullscreen = new FullscreenControl(document, keyboardLock());
     this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart && document.documentElement.dataset.fullscreen !== 'on');
+    if (takeFullscreen(sessionStore())) resumeFullscreen(window, this.fullscreen, () => !this.game.underway);
     this.strayKeys.listen(window); // 전체 화면의 F보다 먼저
     listenFullscreenKeys(window, this.fullscreen, () => this.toggleFullscreen());
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.
@@ -475,6 +476,7 @@ export class App {
       },
       presence: (at) => this.game.setPresence(at),
     }, this.fullscreen);
+    releaseOnLeave(window, () => this.game.release(), () => location.reload());
     // 전체 화면을 끈 Esc는 레이스 포기의 첫 번째가 아니다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다).
     this.fullscreen.addEventListener('browserexit', () => this.game.forgetEsc());
     this.game.onRoomQuit = () => this.leaveRoomRace();
@@ -607,6 +609,7 @@ export class App {
 
   /** 페이지를 다시 연다. 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세워, 다시 여는 동안 화면이 바뀌지 않는다. */
   private reopen(): void {
+    markFullscreen(sessionStore(), this.fullscreen.active);
     this.menu.hide();
     this.game.coverScene();
     bootScreen()?.show();

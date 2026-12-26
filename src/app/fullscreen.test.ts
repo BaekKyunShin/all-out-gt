@@ -5,8 +5,12 @@ import {
   StartFullscreen,
   isFullscreenKey,
   listenFullscreenKeys,
+  markFullscreen,
+  resumeFullscreen,
+  takeFullscreen,
   type FullscreenDoc,
 } from './fullscreen';
+import { MemStorage } from '../save/storageTestKit';
 import { enterFullscreen, type KeyboardLock } from './enterFullscreen';
 
 /** 문서 흉내: 요청하면 바로 전체 화면이 되고 fullscreenchange를 쏜다. */
@@ -346,5 +350,60 @@ describe('랜딩에서 켜지 못한 사람: 타이틀에서 시작할 때 전�
     start.cancel();
     start.onStart();
     expect(doc.requests).toBe(0);
+  });
+});
+
+describe('페이지를 다시 열 때(품질 낮추기 · 새 버전) 전체 화면을 잇는다', () => {
+  const press = (win: EventTarget, type: string, code?: string): void =>
+    void win.dispatchEvent(Object.assign(new Event(type), { code, repeat: false, ctrlKey: false, metaKey: false, altKey: false }));
+
+  it('전체 화면이었으면 적어 두고, 다시 열린 페이지가 한 번만 읽는다', () => {
+    const s = new MemStorage();
+    markFullscreen(s, true);
+    expect([takeFullscreen(s), takeFullscreen(s)]).toEqual([true, false]);
+    markFullscreen(s, false);
+    expect(takeFullscreen(s)).toBe(false);
+    markFullscreen(null, true);
+    expect(takeFullscreen(null)).toBe(false);
+  });
+
+  it.each([
+    ['키', 'keydown', 'Space'],
+    ['마우스', 'pointerdown', undefined],
+  ])('다시 열린 뒤 첫 누름(%s)에 켠다 — 한 번만', async (_name, type, code) => {
+    const win = new EventTarget();
+    const doc = fakeDoc();
+    const fs = new FullscreenControl(doc);
+    resumeFullscreen(win, fs, () => true);
+    expect(doc.requests).toBe(0);
+    press(win, type, code);
+    expect(doc.requests).toBe(1);
+    await fs.toggle();
+    press(win, type, code);
+    expect(doc.requests).toBe(1);
+  });
+
+  it('Esc는 치지 않는다(브라우저가 이 키에는 켜 주지 않는다) — 다음 누름을 기다린다', () => {
+    const win = new EventTarget();
+    const doc = fakeDoc();
+    resumeFullscreen(win, new FullscreenControl(doc), () => true);
+    press(win, 'keydown', 'Escape');
+    expect(doc.requests).toBe(0);
+    press(win, 'keydown', 'ArrowUp');
+    expect(doc.requests).toBe(1);
+  });
+
+  it('첫 누름이 F면 사람이 직접 켜고 끄는 것이라 맡기고, 이미 달리는 중이면 켜지 않는다(화면 크기가 바뀌며 멈칫한다)', () => {
+    for (const [code, ready] of [
+      ['KeyF', true],
+      ['ArrowUp', false],
+    ] as const) {
+      const win = new EventTarget();
+      const doc = fakeDoc();
+      resumeFullscreen(win, new FullscreenControl(doc), () => ready);
+      press(win, 'keydown', code);
+      press(win, 'keydown', 'Space');
+      expect(doc.requests, code).toBe(0);
+    }
   });
 });

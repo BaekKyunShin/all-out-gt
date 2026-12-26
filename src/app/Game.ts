@@ -2623,6 +2623,12 @@ export class Game {
     }
   }
 
+  /** 그리기를 멈추고 그래픽 메모리를 모두 내놓는다(이 페이지를 떠났다 — 되돌아오면 새로 연다). */
+  release(): void {
+    this.renderer.setAnimationLoop(null);
+    this.renderer.forceContextLoss();
+  }
+
   /** 한 프레임. 첫 프레임이 끝나면(던져도) firstFrame을 푼다 — 바로 달리면 App이 그 뒤에 로딩 화면을 걷는다. 두 번째부터는 아무 일 없다. */
   private frame(time: number): void {
     try {

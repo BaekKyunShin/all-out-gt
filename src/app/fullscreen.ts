@@ -1,3 +1,4 @@
+import type { StorageLike } from '../save/store';
 import { isTyping } from '../ui/kit/focusNav';
 import { enterFullscreen, type FullscreenPage, type KeyboardLock } from './enterFullscreen';
 
@@ -103,6 +104,45 @@ export class StartFullscreen {
   cancel(): void {
     this.pending = false;
   }
+}
+
+/** 페이지를 다시 열기 직전에 전체 화면이었다는 표시(이 탭의 세션 저장소 — 다시 열린 페이지가 읽자마자 지운다). */
+const REOPEN_KEY = 'apex-overdrive:fullscreen';
+
+export function markFullscreen(s: StorageLike | null, active: boolean): void {
+  try {
+    if (active) s?.setItem(REOPEN_KEY, '1');
+  } catch {
+    // 못 남기면 창으로 이어진다(F로 켜면 된다).
+  }
+}
+
+export function takeFullscreen(s: StorageLike | null): boolean {
+  try {
+    const marked = s?.getItem(REOPEN_KEY) === '1';
+    if (marked) s.removeItem(REOPEN_KEY);
+    return marked;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 품질을 낮추느라 다시 연 페이지: 다시 열며 풀린 전체 화면을 첫 누름에 되살린다(브라우저는 사용자 입력 안에서만 켜 준다 — Esc는 치지 않는다).
+ * 첫 누름이 F면 사람이 직접 켜는 것이라 맡긴다. 이미 달리는 중이면(ready가 거짓) 켜지 않는다 — 화면 크기가 바뀌는 순간 한 번 멈칫한다.
+ */
+export function resumeFullscreen(
+  win: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+  control: Pick<FullscreenControl, 'enter'>,
+  ready: () => boolean,
+): void {
+  const onPress = (e: Event): void => {
+    const key = e.type === 'keydown' ? (e as KeyboardEvent) : null;
+    if (key?.code === 'Escape') return;
+    for (const type of ['keydown', 'pointerdown']) win.removeEventListener(type, onPress, { capture: true });
+    if (ready() && !(key && isFullscreenKey(key))) void control.enter();
+  };
+  for (const type of ['keydown', 'pointerdown']) win.addEventListener(type, onPress, { capture: true });
 }
 
 /** keydown이 전체 화면 키(F)인가: 꾹 누른 반복·조합키(⌘F 찾기 등)·글을 쓰는 칸(메뉴와 같은 기준 isTyping)은 아니다. */
