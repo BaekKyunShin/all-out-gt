@@ -117,6 +117,13 @@ export class AudioEngine {
     void (this.ctx as AudioContext).suspend();
   }
 
+  /** 이어지던 소리 하나를 재운다: 들리는 중이면 짧게 줄이고, 멈춰 둔 동안이면(일시정지에서 메뉴로) 바로 0 — 다시 켤 때 옛 소리가 새지 않는다. */
+  hush(gain: AudioParam): void {
+    const now = this.ctx.currentTime;
+    if (this.ctx.state === 'running') gain.setTargetAtTime(0, now, 0.05);
+    else gain.cancelScheduledValues(now).setValueAtTime(0, now);
+  }
+
   resume(): void {
     const live = this.ctx as AudioContext;
     if (typeof live.resume === 'function' && live.state !== 'running') void live.resume();
@@ -325,6 +332,14 @@ export class EngineVoice {
     this.lastThrottle = throttle;
   }
 
+  /** 다음 update까지 조용히 있는다. */
+  rest(): void {
+    for (const { onGain, offGain } of this.bands) for (const { gain } of [onGain, offGain]) this.audio.hush(gain);
+    if (this.whistleGain) this.audio.hush(this.whistleGain.gain);
+    // 다음 판의 첫 프레임을 '가속을 뗀 순간'으로 읽지 않게
+    this.load = this.boost = this.lastThrottle = 0;
+  }
+
   private blowOff(boost: number): void {
     const ctx = this.audio.ctx;
     const now = ctx.currentTime;
@@ -455,5 +470,10 @@ export class RoadVoice {
     const roar = roadRoar(sp);
     this.roarFilter.frequency.setTargetAtTime(roar.freq, now, 0.1);
     this.roarGain.gain.setTargetAtTime(roar.gain * ROAR_LEVEL * bandMakeup(ctx.sampleRate, roar.freq, 0.7), now, 0.08);
+  }
+
+  /** 다음 update까지 조용히 있는다. */
+  rest(): void {
+    for (const { gain } of [this.squealGain, this.rumbleGain, this.windGain, this.gustDepth, this.airGain, this.roarGain]) this.audio.hush(gain);
   }
 }

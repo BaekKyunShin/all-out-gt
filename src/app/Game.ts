@@ -1820,6 +1820,8 @@ export class Game {
     const fromRoom = this.kind === 'room';
     this.mode = 'menu';
     this.paused = false;
+    // 메뉴는 조용하다: 이어지는 소리는 달리는 프레임만 갱신하므로, 두면 마지막 소리가 메뉴 내내 난다.
+    for (const voice of [this.engineVoice, this.roadVoice, this.driftVoice, this.scrapeVoice]) voice?.rest();
     // 메뉴 배경은 늘 레이스 그리드(기록 도전 표시·반투명한 차를 걷는다). 기록 도전 묶음은 남겨 같은 조건으로 다시 오면 이어 쓴다.
     this.setKind('race');
     this.hud.setVisible(false);

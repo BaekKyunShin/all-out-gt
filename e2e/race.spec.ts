@@ -61,6 +61,16 @@ async function raceWithSound(page: Page): Promise<void> {
         made.push(this);
       }
     };
+    // 스피커로 나가는 신호를 옆에서 잰다.
+    const connect = AudioNode.prototype.connect as (this: AudioNode, ...to: unknown[]) => AudioNode;
+    AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+      if (to[0] instanceof AudioDestinationNode) {
+        const tap = this.context.createAnalyser();
+        connect.call(this, tap);
+        (window as unknown as { __tap: AnalyserNode }).__tap = tap;
+      }
+      return connect.call(this, ...to);
+    } as typeof AudioNode.prototype.connect;
   });
   await page.goto('/play/?laps=1&ai=0&quality=low&cine=0&tod=day&weather=clear');
   await expect(page.locator('html')).toHaveAttribute('data-phase', /grid|race/);
@@ -101,4 +111,45 @@ test('처음 누른 키가 일시정지여도 소리는 계속할 때 난다 @sm
   await page.keyboard.press('Escape');
   await expect(page.locator('.mn')).toBeHidden();
   await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
+});
+
+/** 0.5초 동안 스피커로 나간 가장 큰 소리(2048샘플 RMS). 멈춰 있으면 0. */
+const loudest = (page: Page): Promise<number> =>
+  page.evaluate(async () => {
+    const tap = (window as unknown as { __tap?: AnalyserNode }).__tap;
+    const wave = new Float32Array(2048);
+    let top = 0;
+    for (let k = 0; k < 10; k++) {
+      await new Promise((done) => setTimeout(done, 50));
+      if (tap?.context.state !== 'running') continue;
+      tap.getFloatTimeDomainData(wave);
+      top = Math.max(top, Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length));
+    }
+    return top;
+  });
+
+test('달리다 메뉴로 나가면 조용하다: 엔진 소리가 남지 않고, 다음 판에서 다시 난다 @smoke', async ({ page }) => {
+  await raceWithSound(page);
+  await expect(page.locator('html')).toHaveAttribute('data-phase', 'race', { timeout: 30_000 });
+  await page.keyboard.down('ArrowUp');
+  await expect.poll(() => loudest(page)).toBeGreaterThan(0.005);
+  await page.keyboard.up('ArrowUp');
+  await page.keyboard.press('Escape');
+  const menu = page.locator('.mn');
+  await expect(menu).toHaveAttribute('data-screen', 'pause');
+  await page.keyboard.press('ArrowUp'); // 맨 아래 「메뉴로」
+  await expect(menu.locator('.k-f.is-focus')).toContainText('메뉴로');
+  await page.keyboard.press('Enter');
+  await expect(menu.locator('.k-f.is-focus')).toContainText('한 번 더');
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveAttribute('data-screen', 'main');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(300);
+  expect(await loudest(page)).toBeLessThan(1e-4);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveAttribute('data-screen', 'setup');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-phase', /intro|grid/, { timeout: 30_000 });
+  await expect.poll(() => loudest(page), { timeout: 20_000 }).toBeGreaterThan(0.001);
 });
