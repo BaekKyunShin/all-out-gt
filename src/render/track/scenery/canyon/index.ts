@@ -74,7 +74,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   const skyline = new Skyline(veil.uniforms);
   for (const { material } of [cliffs, soil, rocks]) veiled(floodlit(material, floods.uniforms), veil.uniforms);
   const sand: SandUniforms = { ...detail, soilColor: soil.uniforms.soilColor, soilBox: soil.uniforms.soilBox, roadSand: { value: 0 } };
-  const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), aprons: site.aprons, openEnds: true }, site, seed);
+  const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), aprons: site.aprons, openEnds: true, closeUp: true }, site, seed);
   for (const m of venue.meshes) {
     m.matrixAutoUpdate = false;
     m.renderOrder = 0.4;
@@ -141,20 +141,21 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       verge.setAttribute('aSky', new BufferAttribute(open, 4, true));
       geometries.push(verge);
       show(placed(verge, soil.material, { origin: [0, 0, 0], scale: [1, 1, 1] }), 'verge');
-      if (got.land.probe) {
-        const m = CANYON_META.land.probe;
-        const low = soilGeometries(got.land.probe.soil, m);
-        geometries.push(...low);
-        // 달리는 차에 비치는 풍경(프로브 카메라만 보는 층)과 반사맵에 넣을 것.
-        for (const g of low) {
-          bakeProps.add(placed(g, soil.material, m));
-          const p = placed(g, soil.material, m);
-          p.name = 'low';
-          p.layers.set(PROBE_LAYER);
-          p.userData['probeWorthy'] = true;
-          waiting.add(p);
-        }
-        waiting.add(shade.mesh);
+      waiting.add(shade.mesh);
+    }
+    if (near && got.land.probe && !done.has('probe')) {
+      done.add('probe');
+      const m = CANYON_META.land.probe;
+      const low = soilGeometries(got.land.probe.soil, m);
+      geometries.push(...low);
+      // 달리는 차에 비치는 풍경(프로브 카메라만 보는 층)과 반사맵에 넣을 것.
+      for (const g of low) {
+        bakeProps.add(placed(g, soil.material, m));
+        const p = placed(g, soil.material, m);
+        p.name = 'low';
+        p.layers.set(PROBE_LAYER);
+        p.userData['probeWorthy'] = true;
+        waiting.add(p);
       }
     }
     if (near && got.land.under && !done.has('under')) {
@@ -262,12 +263,11 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     if (loads.dead) return;
     const grab = loads.grab.bind(loads);
     void scenery.warm?.(samples());
-    let whole = false;
     const land = (what: string, at: LandLevel, file: string, spots?: Promise<(Uint8Array | undefined)[]>): Promise<unknown> => grab(what, async () => {
       const [land, [plants, stones] = []] = await Promise.all([files.bytes(file), spots]);
       return files.unpack.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { plants, rocks: stones, box: at === 'far' ? CANYON_META.spotsFar : CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity, wide: at === 'far' }, at === level);
     }).then((parts) => (got.land[at] = parts));
-    const work = Promise.all([
+    const pieces = [
       land('가까운 땅과 절벽', level, `near_${level}.bin`, Promise.all([grab('덤불 자리', () => files.bytes('plants.bin')), grab('바위', () => files.bytes('rocks.bin'))])),
       land('먼 땅과 절벽', 'far', 'far.bin', Promise.all([grab('먼 덤불 자리', () => files.bytes('plants_far.bin'))])),
       land('먼 땅 밑', 'floor', 'floor.bin'),
@@ -291,11 +291,24 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         // 그늘은 지금 셈해 둔다: 다 온 뒤로 미루면 그만큼 늦게 열린다.
         if (conditions) await light.prepare(conditions);
       }),
-    ]).finally(() => files.close()).then(() => void (whole = true));
-    await loads.within(work);
-    const early = !whole;
-    await stand();
-    if (early) void work.then(stand).catch(failed);
+    ];
+    const late = new Set<Promise<unknown>>(pieces);
+    for (const p of pieces) void p.then(() => late.delete(p));
+    await loads.within(Promise.all(pieces).finally(() => files.close()));
+    const rest = [...late];
+    let last = stand();
+    await last;
+    // 기다리다 먼저 열었으면 나머지는 오는 대로 붙인다(한꺼번에 온 것은 한 번에).
+    let due = false;
+    const more = (): void => {
+      if (due) return;
+      due = true;
+      last = last.then(() => {
+        due = false;
+        return stand();
+      }).catch(failed);
+    };
+    for (const p of rest) void p.then(more);
   }).catch(failed));
   return scenery;
 }

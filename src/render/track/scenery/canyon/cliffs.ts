@@ -131,6 +131,14 @@ vRock = vec3(aSky.x, ${CANYON_META.wall.side.toFixed(1)} * ${texelGlsl('aSky.y')
 
 type Atlas = CompressedArrayTexture | DataArrayTexture;
 
+/** pattern을 되풀이해 n바이트를 채운다. */
+function tiled(pattern: readonly number[], n: number): Uint8Array {
+  const out = new Uint8Array(n);
+  out.set(pattern);
+  for (let k = pattern.length; k < n; k *= 2) out.copyWithin(k, 0, Math.min(k, n - k));
+  return out;
+}
+
 /** 절벽: 색 한 번 + 요철 한 번 + 그늘 한 번, 가까울 때만 결 한 번. */
 export class Cliffs {
   readonly material: MeshStandardMaterial;
@@ -185,7 +193,7 @@ export class Cliffs {
     for (const kind of ['color', 'tilt'] as const) {
       const tex = this.made[kind];
       const { layers } = CANYON_META.wall;
-      const mips = ((blocks ? tex.mipmaps : [tex.image]) as { data: Uint8Array }[]).map(({ data }) => Uint8Array.from({ length: data.length / layers }, (_, k) => flat[kind][k % flat[kind].length]!));
+      const mips = ((blocks ? tex.mipmaps : [tex.image]) as { data: Uint8Array }[]).map(({ data }) => tiled(flat[kind], data.length / layers));
       for (let l = 0; l < layers; l++) if (!this.up.has(l)) this.put(tex, l, mips, blocks);
     }
     this.wear(blocks);

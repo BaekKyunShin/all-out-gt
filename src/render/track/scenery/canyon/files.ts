@@ -64,7 +64,7 @@ export class CanyonFiles {
   /** 절벽 한 층: [색 밉, 요철 밉]. */
   wall(layer: number): Promise<Uint8Array[][]> {
     const file = `wall_${layer}.webp`;
-    return this.take(file, () => this.atlas.run({ kind: 'rock', url: new URL(canyonUrl(file), location.href).href, side: CANYON_META.wall.side, count: 1, compress: this.blocks }));
+    return this.take(file, () => this.atlas.run({ kind: 'rock', url: canyonUrl(file), side: CANYON_META.wall.side, count: 1, compress: this.blocks }));
   }
 
   /** 가까운 땅: [색 밉, 요철 밉]. */
@@ -82,7 +82,7 @@ export class CanyonFiles {
   /** 덤불: 오려 낸 색(알파)이나 노멀. */
   brush(what: 'color' | 'normal'): Promise<Uint8Array[][]> {
     const file = `brush_${what}.webp`;
-    return this.take(file, () => this.atlas.run({ kind: what === 'color' ? 'cutout' : 'plain', url: new URL(canyonUrl(file), location.href).href, side: 0, count: 1, compress: what === 'color' && this.blocks }));
+    return this.take(file, () => this.atlas.run({ kind: what === 'color' ? 'cutout' : 'plain', url: canyonUrl(file), side: 0, count: 1, compress: what === 'color' && this.blocks }));
   }
 
   /** 그림 한 장을 띠로 나눠 여러 워커가 푼다(4096² 한 장을 혼자 풀면 다른 그림이 다 끝난 뒤에도 기다린다). 받은 뒤에야 나누므로, 먼저 줄 선 절벽 앞에 끼운다. */

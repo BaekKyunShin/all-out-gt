@@ -35,9 +35,9 @@ export class CanyonLight {
   private ground?: Ground;
   /** 지금 끼운 그늘. */
   private made?: { key: string; near: DataTexture; far: DataTexture; line: Float32Array };
-  /** 미리 셈해 둔 그늘과, 마지막으로 셈해 달라고 한 해의 자리. */
+  /** 미리 셈해 둔 그늘과, 마지막으로 맡겨 셈하는 중인 것. */
   private ahead?: { key: string; shades: Shades };
-  private wanted?: string;
+  private asked?: { key: string; job: Promise<void> };
   private pool?: ShadePool;
 
   constructor() {
@@ -53,19 +53,26 @@ export class CanyonLight {
   }
 
   /** 이 조건의 그늘을 워커에서 미리 셈해 둔다(끼우지는 않는다). 못 하면 apply가 그 자리에서 셈한다. */
-  async prepare(c: Conditions): Promise<void> {
+  prepare(c: Conditions): Promise<void> {
     const key = sunKey(c);
-    if (c.weather !== 'clear' || !this.ground || this.made?.key === key || this.ahead?.key === key) return;
-    this.wanted = key;
+    if (c.weather !== 'clear' || !this.ground || this.made?.key === key || this.ahead?.key === key) return Promise.resolve();
+    if (this.asked?.key === key) return this.asked.job;
     const fresh = !this.pool;
     this.pool ??= new ShadePool();
-    const shades = await this.pool.run({ ground: fresh ? this.ground : undefined, azimuth: c.sunAzimuthDeg, elevation: c.sunElevationDeg }).catch(() => undefined);
-    if (shades && this.wanted === key) this.ahead = { key, shades };
+    const settle = (shades?: Shades): void => {
+      if (this.asked?.job !== job) return; // 그사이 다른 시간대를 물었거나 내놓았다
+      this.asked = undefined;
+      if (shades) this.ahead = { key, shades };
+    };
+    // 빠르게 넘기면 마지막 것을 먼저 셈한다.
+    const job: Promise<void> = this.pool.run({ ground: fresh ? this.ground : undefined, azimuth: c.sunAzimuthDeg, elevation: c.sunElevationDeg }, [], true).then(settle, () => settle());
+    this.asked = { key, job };
+    return job;
   }
 
   /** 미리 셈해 둔 것과 워커를 내놓는다(메뉴를 떠날 때). */
   release(): void {
-    this.wanted = this.ahead = undefined;
+    this.asked = this.ahead = undefined;
     this.pool?.close();
     this.pool = undefined;
   }

@@ -11,9 +11,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** 이 스레드가 물은 파일과 워커에 맡긴 그림(파일 이름)을 차례대로 적는다. broken = 처음 한 번 못 받게 할 파일. */
-function watch(broken?: string): { asked: string[]; posted: string[] } {
-  const [asked, posted]: [string[], string[]] = [[], []];
+/** 물은 파일(차례대로)과, 워커에 맡긴 일 · 켠 워커 · 내보낸 워커의 수를 적는다. broken = 처음 한 번 못 받게 할 파일. */
+function watch(broken?: string): { asked: string[]; jobs: () => number; living: () => number } {
+  const asked: string[] = [];
   const name = (url: string): string => url.split('/').at(-1)!;
   const real = globalThis.fetch;
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
@@ -21,24 +21,30 @@ function watch(broken?: string): { asked: string[]; posted: string[] } {
     asked.push(file);
     return file === broken && asked.filter((f) => f === file).length === 1 ? Promise.resolve(new Response(null, { status: 404 })) : real(input, init);
   });
-  const post = Worker.prototype.postMessage;
-  vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (this: Worker, ...a: unknown[]) {
-    const url = (a[0] as { job?: { url?: unknown } }).job?.url;
-    if (typeof url === 'string') posted.push(name(url));
-    return (post as (...a: unknown[]) => void).apply(this, a);
+  const post = vi.spyOn(Worker.prototype, 'postMessage');
+  const ended = vi.spyOn(Worker.prototype, 'terminate');
+  let made = 0;
+  const Real = Worker;
+  vi.stubGlobal('Worker', class extends Real {
+    constructor(...a: ConstructorParameters<typeof Worker>) {
+      super(...a);
+      made++;
+    }
   });
-  return { asked, posted };
+  return { asked, jobs: () => post.mock.calls.length, living: () => made - new Set(ended.mock.contexts).size };
 }
 
 describe('CanyonFiles(협곡 자료 받기)', () => {
   it('만들자마자 모든 자료를 받기 시작하고, 나중에 묻는 쪽은 하던 일을 넘겨받는다(두 번 받지 않는다)', async () => {
-    const { asked, posted } = watch();
+    const { asked, jobs, living } = watch();
     const files = new CanyonFiles(r, { level: 'low' });
     const bins = ['near_lite.bin', 'plants.bin', 'rocks.bin', 'plants_far.bin', 'far.bin', 'floor.bin', 'probe.bin', 'under.bin', 'height.bin', 'height_far.bin'];
-    expect(asked).toEqual(expect.arrayContaining([...bins, 'ground_color.webp', 'far_color.webp', 'skyline.webp', 'detail_ratio.webp', 'detail_normal.webp']));
-    expect(asked).not.toContain('near_full.bin');
-    expect(posted).toContain('wall_0.webp');
-    const walls = Array.from({ length: CANYON_META.wall.layers }, (_, l) => files.wall(l));
+    const { layers } = CANYON_META.wall;
+    // 줄 선 그림까지 모두 바로 받기 시작한다.
+    const pictures = ['ground_color', 'far_color', 'skyline', 'detail_ratio', 'detail_normal', 'brush_color', 'brush_normal', ...Array.from({ length: layers }, (_, l) => `wall_${l}`)];
+    const all = [...bins, ...pictures.map((f) => `${f}.webp`)];
+    expect([...asked].sort()).toEqual([...all].sort());
+    const walls = Array.from({ length: layers }, (_, l) => files.wall(l));
     const [ground, far, color, normal, bin, blob] = await Promise.all([files.ground(), files.far(), files.brush('color'), files.brush('normal'), files.bytes('floor.bin'), files.blob('skyline.webp'), ...walls]);
     // 절벽과 땅은 색과 요철, 먼 땅은 층마다 색.
     for (const w of await Promise.all(walls)) expect(w).toHaveLength(2);
@@ -46,9 +52,12 @@ describe('CanyonFiles(협곡 자료 받기)', () => {
     expect(far).toHaveLength(CANYON_META.far.cells.length);
     expect(color.length * normal.length).toBe(1);
     expect(bin.length * blob.size).toBeGreaterThan(0);
-    for (const list of [asked, posted]) expect(new Set(list).size).toBe(list.length);
-    expect(posted.filter((f) => f.startsWith('wall_'))).toHaveLength(CANYON_META.wall.layers);
+    expect(asked).toHaveLength(all.length);
+    // 절벽은 층마다, 땅은 띠 넷, 먼 땅은 층마다, 덤불은 두 장.
+    expect(jobs()).toBe(layers + 4 + CANYON_META.far.cells.length + 2);
+    expect(living()).toBeGreaterThan(2);
     files.close();
+    expect(living()).toBe(0);
   }, 60_000);
 
   it('못 받은 것은 다시 물으면 새로 받는다', async () => {
@@ -60,12 +69,15 @@ describe('CanyonFiles(협곡 자료 받기)', () => {
     files.stop();
   }, 60_000);
 
-  it('멈추면 받던 것도 앞으로 묻는 것도 끊기고, 아무도 받지 않은 실패가 새어 나오지 않는다', async () => {
+  it('멈추면 받던 것도 앞으로 묻는 것도 끊기고, 워커와 아무도 받지 않은 실패가 남지 않는다', async () => {
+    const { living } = watch();
     const leaked = vi.fn();
     window.addEventListener('unhandledrejection', leaked);
     const files = new CanyonFiles(r, { level: 'high' });
     const wall = files.wall(3);
+    expect(living()).toBeGreaterThan(2);
     files.stop();
+    expect(living()).toBe(0);
     await expect(wall).rejects.toThrow();
     await expect(files.wall(4)).rejects.toThrow();
     await expect(files.ground()).rejects.toThrow();

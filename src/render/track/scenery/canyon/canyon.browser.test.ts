@@ -199,8 +199,8 @@ describe('붉은 협곡의 땅과 절벽', () => {
     expect(textures).toBeLessThanOrEqual(4);
   }, 60_000);
 
-  /** 어떤 파일을 받지 못한 채 세운다(워커가 받는 큰 그림은 가로채지 못한다). */
-  async function without(what: RegExp, run: (bare: LandScenery) => Promise<void>, answer: (nth: number, real: () => Promise<Response>) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 })), patience?: number): Promise<void> {
+  /** 어떤 파일을 받지 못한 채 세운다. */
+  async function without(what: RegExp, run: (bare: LandScenery) => Promise<void>, answer: (nth: number, real: () => Promise<Response>, url: string) => Promise<Response> | undefined = () => Promise.resolve(new Response(null, { status: 404 })), patience?: number): Promise<void> {
     const real = globalThis.fetch;
     const asked = new Map<string, number>();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -208,7 +208,7 @@ describe('붉은 협곡의 땅과 절벽', () => {
       const url = String(input);
       if (!what.test(url)) return real(input, init);
       asked.set(url, (asked.get(url) ?? 0) + 1);
-      return answer(asked.get(url)!, () => real(input, init)) ?? real(input, init);
+      return answer(asked.get(url)!, () => real(input, init), url) ?? real(input, init);
     });
     const bare = buildCanyonScenery(track, CANYON_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7, undefined, patience);
     try {
@@ -260,6 +260,22 @@ describe('붉은 협곡의 땅과 절벽', () => {
       expect(names(bare)).not.toContain('spare');
       expect(names(bare).filter((n) => n === 'farCliff').length).toBeGreaterThan(0);
     }, (_nth, real) => gate.then(real), 6000);
+  }, 60_000);
+
+  it('늦은 것이 여럿이면 저마다 오는 대로 붙는다: 하나가 끝내 답이 없어도 다른 것은 기다리지 않는다', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    await without(/(probe|under|skyline)\.(bin|webp)/, async (bare) => {
+      await bare.ready;
+      // 차에 산그늘을 드리우는 막은 비치는 풍경(probe)과 상관없이 선다.
+      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'cliff', 'hillShade']));
+      for (const n of ['low', 'backing', 'skyline']) expect(names(bare)).not.toContain(n);
+      release();
+      await vi.waitFor(() => expect(names(bare)).toEqual(expect.arrayContaining(['low', 'backing'])), { timeout: 20_000, interval: 50 });
+      expect(names(bare)).not.toContain('skyline');
+      expect(bare.bakeProps!.children.length).toBeGreaterThan(0);
+      // 먼 산은 끝내 답이 없다.
+    }, (_nth, real, url) => (url.includes('skyline') ? new Promise(() => {}) : gate.then(real)), 6000);
   }, 60_000);
 
   it('덤불과 바위의 자리를 받지 못하면 그것만 빠진다', () => without(/(plants|plants_far|rocks)\.bin/, async (bare) => {
