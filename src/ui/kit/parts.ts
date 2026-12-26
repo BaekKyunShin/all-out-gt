@@ -282,6 +282,14 @@ export function trackHead(parent: Element, opts: TrackHeadOptions = {}): TrackHe
   // 출발선·화살촉 크기(SVG 좌표): 작은 지도에서도 읽히도록 지도 크기에 그대로 비례시키지 않는다.
   const tick = size === 'lg' ? 6.5 : 4.5;
   const arrow = size === 'lg' ? { tip: 15, back: 8.5, half: 4 } : { tip: 10.5, back: 6, half: 3 };
+  // 화면에 찍힌 배율(SVG 한 칸의 px): 길을 그리는 연출이 이만큼의 점선으로 한 바퀴를 돈다(kit.css .k-track__road).
+  const sized =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(([e]) => {
+          const { width, height } = map.viewBox.baseVal;
+          if (e && width > 0 && height > 0) map.style.setProperty('--k', String(Math.min(e.contentRect.width / width, e.contentRect.height / height)));
+        });
   return {
     el,
     info,
@@ -294,6 +302,9 @@ export function trackHead(parent: Element, opts: TrackHeadOptions = {}): TrackHe
       map.setAttribute('aria-label', `${data.name} 지도`);
       map.style.setProperty('--ar', String(m.width / m.height));
       map.style.setProperty('--inset', String(m.pad / m.height));
+      // 같은 크기로 다른 트랙이 들어와도 다시 잰다(첫 그림 전에 불린다)
+      sized?.unobserve(map);
+      sized?.observe(map);
       map.replaceChildren();
       if (size === 'lg') svg('path', { class: 'k-track__bed', d: m.d }, map);
       svg('path', { class: 'k-track__road', d: m.d, pathLength: 1 }, map);

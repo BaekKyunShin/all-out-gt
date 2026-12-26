@@ -18,15 +18,14 @@
   /*
    * 낮은 창(높이 810px 미만, --u가 0.75px에서 멈추는 구간)에서 더 줄이는 양: 높이 810px 이상이면 0이다.
    * 노트북 창(1280×650 · 1366×657)에서 기록 도전 설정의 긴 경우(안개 + 맥락 둘 + 저장 경고 둘)까지 출발 줄이 조작 안내 줄 위에 남게 한다.
-   * 아래 세 크기와 트랙 수치 위 틈(.mn-setup__facts)의 최솟값도 이만큼(상한까지)만 내린다 — 폭만 좁고 높이는 넉넉한 창(예: 960×1000)은
-   * 원래 최솟값 그대로다.
+   * 아래 세 크기의 최솟값도 이만큼(상한까지)만 내린다 — 폭만 좁고 높이는 넉넉한 창(예: 960×1000)은 원래 최솟값 그대로다.
    */
   --squeeze: max(0px, 810px - 100vh);
   /* 칸 높이: 34px(낮은 창에서 30px)까지. */
   --cell-h: max(calc(34px - min(4px, var(--squeeze))), calc(52 * var(--pu)));
   /* 시간대·날씨 칸(아이콘 위, 글자 아래): 52px(낮은 창에서 아이콘 22px + 글자 한 줄이 들어가는 42px)까지. */
   --tile-h: max(calc(52px - min(10px, var(--squeeze))), calc(80 * var(--pu) - var(--squeeze) * 0.05));
-  /* 지도: 104px(낮은 창에서 트랙 이름·수치 단이 들어가는 88px)까지. */
+  /* 지도: 104px(낮은 창에서 88px)까지. */
   --map-h: max(calc(104px - min(16px, var(--squeeze))), calc(184 * var(--pu) - var(--squeeze) * 0.15));
   /*
    * 위아래 끝: 140u · 120u. 낮은 창에서는 --squeeze만큼 조금씩 당겨 단을 늘린다(1280×650에서 제목 아래 12px,
@@ -55,20 +54,26 @@
 }
 
 /* ── 트랙 카드: 킷의 트랙 머리(큰 지도). 여기서는 크기와 칸 맞춤만 정한다 ───────────── */
-/* 지도 칸: 이름표 단 + 격자 한 칸(옆으로 긴 트랙은 두 칸). 그래서 이름·수치가 격자의 칸 줄에서 시작한다. */
+/* 지도 칸: 이름표 단 + 격자 두 칸(옆으로 긴 트랙의 지도까지 든다). 수치가 격자의 칸 줄에서 시작하고, 서킷을 넘겨도 제자리에 있다. */
 .mn-setup__track {
   --track-map-h: var(--map-h);
   display: grid;
-  grid-template-columns: calc(var(--k-w) + var(--cols, 1) * (var(--cell-w) + var(--cell-gap))) minmax(0, 1fr);
+  grid-template-columns: calc(var(--k-w) + 2 * (var(--cell-w) + var(--cell-gap))) minmax(0, 1fr);
   gap: 0;
+}
+/* 서킷 이름은 바로 위의 고르는 줄에 있다 → 카드에서 되풀이하지 않는다(고르는 줄이 없으면 카드가 보인다). */
+.mn-setup__circuits ~ .mn-setup__track :is(.k-track__name, .k-track__sub) {
+  display: none;
+}
+.mn-setup__circuits ~ .mn-setup__track .mn-setup__facts {
+  margin-top: 0;
 }
 /* 옆으로 아주 긴 트랙(알프스)의 지도도 제 칸을 넘지 않는다 — 넘칠 만큼만 줄여(비율 그대로) 이름과 떨어져 선다. */
 .mn-setup__track .k-track__map {
   max-width: calc(100% - max(16px, var(--s-24)));
 }
 .mn-setup__facts {
-  /* 10px까지. 낮은 창에서는 지도와 함께 이 틈도 줄어(6px까지) 카드 높이가 지도(88px 바닥)에 맞는다. */
-  margin-top: max(calc(10px - min(4px, var(--squeeze))), calc(24 * var(--pu) - var(--squeeze) * 0.05));
+  margin-top: max(10px, calc(24 * var(--pu)));
   flex-wrap: nowrap;
 }
 .mn-setup__facts .k-cell {

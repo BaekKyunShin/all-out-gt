@@ -159,12 +159,10 @@ describe('레이스 설정 — E2E가 기대는 것', () => {
 });
 
 describe('레이스 설정 — 트랙 카드', () => {
-  it('지도 + 한/영 이름 + 길이·코너·고저차', () => {
+  it('지도 + 길이·코너·고저차. 이름은 바로 위의 고르는 줄에 있어 카드에서 되풀이하지 않는다', () => {
     // 도심 서킷 카드(기본은 해안 코스라 도심을 고른 저장으로 연다).
     open((d) => (d.last.trackId = 'city'));
-    // 트랙 머리는 킷 부품(메인·기록과 같은 모양)이다.
-    expect(text('.mn-setup__track .k-track__name')).toBe('네오 시티 서킷');
-    expect(text('.mn-setup__track .k-track__sub')).toBe('Neo City Circuit');
+    for (const sel of ['.k-track__name', '.k-track__sub']) expect(q(`.mn-setup__track ${sel}`).getClientRects(), sel).toHaveLength(0);
     expect(q('.mn-setup__track .k-track__map').getAttribute('aria-label')).toBe('네오 시티 서킷 지도');
     expect(q('.mn-setup__track .k-track__road').getAttribute('d')).toMatch(/^M[\d. ]+L.+Z$/);
     expect(all('.mn-setup__facts .k-cell__k').map((e) => e.textContent)).toEqual(['길이', '코너', '고저차']);
@@ -173,9 +171,38 @@ describe('레이스 설정 — 트랙 카드', () => {
     expect(all('.mn-setup__track .k-track__apex')).toHaveLength(10);
   });
 
+  // 지도가 기준 크기보다 커지는 창에서 길의 끝부분이 덜 그려진 채 멈췄다(1920×1080에서 82%, 2560×1440에서 61%).
+  it.each([
+    [1366, 768],
+    [1920, 1080],
+    [2560, 1440],
+    [3840, 2160],
+  ] as const)('%i×%i: 지도의 길은 다 그려지면 한 바퀴가 이어진다', async (w, h) => {
+    await page.viewport(w, h);
+    open((d) => (d.last.trackId = 'canyon'));
+    const road = root().querySelector<SVGPathElement>('.mn-setup__track .k-track__road')!;
+    const missing = (): number => {
+      const n = 60, len = road.getTotalLength();
+      return Array.from({ length: n }, (_, i) => road.isPointInStroke(road.getPointAtLength((len * i) / n))).filter((on) => !on).length / n;
+    };
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const draw = road.getAnimations()[0]!;
+    // 그리는 동안: 처음에는 거의 비어 있고, 끝나기 바로 전에는 거의 다 이어져 있다(끝에서 갑자기 완성되지 않는다)
+    const { delay = 0, duration } = draw.effect!.getTiming();
+    draw.pause();
+    draw.currentTime = delay + Number(duration) * 0.1;
+    expect(missing()).toBeGreaterThan(0.8);
+    draw.currentTime = delay + Number(duration) * 0.97;
+    expect(missing()).toBeLessThan(0.05);
+    draw.finish();
+    expect(missing()).toBe(0);
+  });
+
   it('트랙이 하나면 고르는 줄이 없다(카드만)', () => {
     mount([CITY_CIRCUIT]);
     expect(root().querySelector('[role="radiogroup"][aria-label="트랙"]')).toBeNull();
+    // 고르는 줄이 없으니 이름은 카드가 보인다
+    expect(q('.mn-setup__track .k-track__name').getClientRects()).toHaveLength(1);
     expect(all('.mn-setup__row').map((r) => r.querySelector('.mn-setup__k')?.textContent)).toEqual(['시간대', '날씨', '랩 수', '상대 차']);
   });
 
@@ -184,18 +211,23 @@ describe('레이스 설정 — 트랙 카드', () => {
     [1280, 720],
     [1920, 1080],
     [2560, 1440],
-  ] as const)('%i×%i: 어느 트랙이나 지도가 이름·수치와 겹치지 않는다(옆으로 긴 알프스도)', async (w, h) => {
+  ] as const)('%i×%i: 어느 트랙이나 지도가 수치와 겹치지 않고(옆으로 긴 알프스도), 서킷을 넘겨도 수치는 제자리다', async (w, h) => {
     await page.viewport(w, h);
+    const lefts: number[] = [];
     for (const t of selectableTracks(TRACKS)) {
       host.replaceChildren();
       open((d) => (d.last.trackId = t.id));
-      expect(text('.mn-setup__track .k-track__name')).toBe(t.name.ko);
       await document.fonts.ready;
       const map = q('.mn-setup__track .k-track__bed').getBoundingClientRect();
-      const name = q('.mn-setup__track .k-track__name').getBoundingClientRect();
+      const facts = q('.mn-setup__facts').getBoundingClientRect();
       expect(map.width, t.id).toBeGreaterThan(40);
-      expect(name.left - map.right, t.id).toBeGreaterThan(8);
+      expect(facts.left - map.right, t.id).toBeGreaterThan(8);
+      const last = document.createRange();
+      last.selectNodeContents(q('.mn-setup__facts .k-cell:last-child .k-cell__v'));
+      expect(last.getBoundingClientRect().right, t.id).toBeLessThanOrEqual(q('.mn-setup').getBoundingClientRect().right);
+      lefts.push(facts.left);
     }
+    for (const x of lefts) expect(x).toBeCloseTo(lefts[0]!, 0);
   });
 
   it('트랙이 여럿이면 이름 칸으로 고른다: 카드·총 거리·최고 랩이 바뀌고 저장된다(화면은 그대로)', () => {
@@ -216,8 +248,7 @@ describe('레이스 설정 — 트랙 카드', () => {
     focus.move('right');
     expect(focus.current).toBe(tiles[1]);
     expect(save.data.last.trackId).toBe('coast');
-    expect(text('.k-track__name')).toBe('해안 순환로');
-    expect(text('.k-track__sub')).toBe('Coast Loop');
+    expect(q('.k-track__map').getAttribute('aria-label')).toBe('해안 순환로 지도');
     expect(all('.mn-setup__facts .k-cell__v')[0]!.textContent).toMatch(/^2\.\d km$/);
     expect(text('.mn-setup__best-v')).toBe('1:11.234');
     expect(text('.mn-setup__best-k')).toBe('최고 랩 · 낮 · 맑음');
@@ -247,7 +278,7 @@ describe('레이스 설정 — 트랙 카드', () => {
 
   it('저장된 트랙이 고를 수 없는 것이면 첫 트랙을 보여 준다', () => {
     mount([CITY_CIRCUIT, COAST], (d) => (d.last.trackId = 'proving'));
-    expect(text('.k-track__name')).toBe('네오 시티 서킷');
+    expect(q('.k-track__map').getAttribute('aria-label')).toBe('네오 시티 서킷 지도');
   });
 
   it('트랙이 여섯이어도 고르는 줄이 단 밖으로 나가지 않는다', () => {
@@ -646,7 +677,7 @@ describe('기록 도전 설정 — 레이스 설정과 같은 부품, 랩·상�
     expect(root().querySelector('[role="radiogroup"][aria-label="랩 수"]')).toBeNull();
     expect(root().querySelector('[role="radiogroup"][aria-label="상대 차"]')).toBeNull();
     // 트랙 카드·차·출발은 레이스 설정과 같다. 레이스 최고 랩 칸은 없다(기록 도전은 따로 센다).
-    expect(text('.mn-setup__track .k-track__name')).toBe('크레센트 베이 서킷');
+    expect(q('.mn-setup__track .k-track__map').getAttribute('aria-label')).toBe('크레센트 베이 서킷 지도');
     expect(text('.mn-setup__model')).toBe('RX-7 Spirit R');
     expect(root().querySelector('.mn-setup__best')).toBeNull();
   });
@@ -1259,12 +1290,6 @@ describe('레이스 설정 — 좁지만 높은 창(높이 810px 이상)은 줄�
     expect(height(q('.mn-setup__nums .k-seg__opt'))).toBeGreaterThanOrEqual(34);
     expect(height(q('.mn-setup__cond .k-seg__opt'))).toBeGreaterThanOrEqual(52);
     expect(height(q('.mn-setup__track .k-track__map'))).toBeGreaterThanOrEqual(104);
-  });
-
-  it('트랙 수치 위 틈도 낮은 창에서만 줄인다: 아주 좁지만 높은 창(700×1000)은 10px 이상', async () => {
-    await page.viewport(700, 1000);
-    open();
-    expect(parseFloat(getComputedStyle(q('.mn-setup__facts')).marginTop)).toBeGreaterThanOrEqual(10);
   });
 });
 

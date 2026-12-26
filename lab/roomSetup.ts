@@ -19,7 +19,7 @@ import { PromptBar } from '../src/ui/kit/promptBar';
 import { TIME_CHOICES, WEATHER_CHOICES } from '../src/ui/menu/model';
 import { MOVE_V, frame } from '../src/ui/menu/screens/common';
 import { icon, type IconName } from '../src/ui/menu/screens/setupIcons';
-import { distanceCell, selectableTracks, trackAspect, trackFactCells, trackFacts, trackHeadData, weatherEffect } from '../src/ui/menu/screens/setupModel';
+import { distanceCell, selectableTracks, trackFactCells, trackFacts, trackHeadData, weatherEffect } from '../src/ui/menu/screens/setupModel';
 import { onValue, trackPick } from '../src/ui/menu/screens/setupParts';
 
 /*
@@ -141,7 +141,6 @@ function scene(): string {
 
 function draw(): void {
   card.set({ ...trackHeadData(track, TRACK_MAP_H.lg), sub: track.name.en });
-  card.el.style.setProperty('--cols', trackAspect(track) > 0.95 ? '2' : '1');
   facts.set(trackFactCells(track));
   const e = weatherEffect(weather, tod);
   grip.style.setProperty('--v', String(e.grip));

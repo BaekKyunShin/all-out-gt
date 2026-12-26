@@ -5,15 +5,12 @@ import { TRACK_MAP_H, cells, segmented, trackHead, type Choice, type PickHandle 
 import { TIME_CHOICES, WEATHER_CHOICES, type Cell } from '../model';
 import { frame } from './common';
 import { icon, type IconName } from './setupIcons';
-import { trackAspect, trackFactCells, trackHeadData, weatherEffect } from './setupModel';
+import { trackFactCells, trackHeadData, weatherEffect } from './setupModel';
 
 /**
  * 레이스 설정 화면들(레이스 · 기록 도전 — setup.ts, 친구 방 — roomSetup.ts)이 같이 쓰는 틀과 줄.
  * 고른 값을 어디에 두고 무엇을 다시 그릴지는 화면의 일이다(onChange).
  */
-
-/** 가로세로 비가 이보다 큰(옆으로 긴) 트랙의 지도는 격자 두 칸 폭을 쓴다. */
-const WIDE_TRACK = 0.95;
 
 export interface SetupFrame {
   body: HTMLElement;
@@ -23,11 +20,11 @@ export interface SetupFrame {
   addRow(label: string): HTMLElement;
   /** 가는 줄로 덩어리를 나눈다. */
   addRule(): void;
-  /** 트랙 카드(큰 지도 · 이름 · 수치)를 그 트랙으로. */
+  /** 트랙 카드(큰 지도 · 수치)를 그 트랙으로. */
   drawTrack(track: TrackDef): void;
 }
 
-/** 제목 · 트랙 카드 · 설정 줄이 설 자리(서킷 고르기는 trackPick이 카드 위에 세운다). 지도 칸의 폭은 아래 격자의 칸 수로 잡는다(setup.css) — 이름·수치의 왼쪽 끝이 격자의 칸 줄과 맞는다. */
+/** 제목 · 트랙 카드 · 설정 줄이 설 자리(서킷 고르기는 trackPick이 카드 위에 세운다). 지도 칸의 폭은 아래 격자의 칸 수로 잡는다(setup.css) — 수치의 왼쪽 끝이 격자의 칸 줄과 맞는다. */
 export function setupFrame(root: HTMLElement, title: string): SetupFrame {
   const body = frame(root, title);
   body.classList.add('mn-setup');
@@ -49,17 +46,17 @@ export function setupFrame(root: HTMLElement, title: string): SetupFrame {
     drawTrack(track) {
       // 길이는 바로 아래 수치 칸에 있으니 영문 줄에는 이름만 둔다.
       card.set({ ...trackHeadData(track, TRACK_MAP_H.lg), sub: track.name.en });
-      card.el.style.setProperty('--cols', trackAspect(track) > WIDE_TRACK ? '2' : '1');
       facts.set(trackFactCells(track));
     },
   };
 }
 
 /**
- * 서킷 고르기: 제목 바로 아래, 카드 위에 단의 폭을 다 쓰는 한 줄 — 고르면 그 아래 카드(큰 지도 · 이름 · 수치)가 바뀐다.
+ * 서킷 고르기: 제목 바로 아래, 카드 위에 단의 폭을 다 쓰는 한 줄 — 고르면 그 아래 카드(큰 지도 · 수치)가 바뀐다.
+ * 고른 이름이 곧 카드의 제목이라 카드는 이름을 되풀이하지 않는다(setup.css).
  * 칸마다 짧은 이름(「서킷」을 뺀 것 — 읽어 주는 이름은 정식 이름). 전에는 작은 윤곽선뿐이라 하나씩 골라 봐야 어느 트랙인지 알 수 있었다(2026-12-24).
  * 늘 한 줄이다: 둘째 줄이 생기면 ↓가 다음 항목이 아니라 그 줄의 서킷을 골라 버린다(서킷이 넷이 됐을 때 그랬다). 이름표도 두지 않는다 —
- * 바로 아래 카드에 서킷 이름이 크게 있고, 그 폭까지 써야 낮은 창에서도 이름 넷이 여유 있게 선다(setup.browser.test).
+ * 이름만 보아도 서킷이고, 그 폭까지 써야 낮은 창에서도 이름 넷이 여유 있게 선다(setup.browser.test).
  */
 export function trackPick(body: Element, tracks: readonly TrackDef[], value: string, onChange: (id: string) => void): PickHandle<string> {
   const line = h('div', 'mn-setup__circuits k-enter');

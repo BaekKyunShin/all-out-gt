@@ -487,12 +487,13 @@
   stroke: rgba(var(--paper-rgb), 0.16);
   stroke-width: calc(var(--track-stroke) * 4.5);
 }
-/* 주행선: 들어올 때(그리고 트랙을 바꿀 때) 출발선에서 한 바퀴 그려진다. */
+/*
+ * 주행선: 들어올 때(그리고 트랙을 바꿀 때) 출발선에서 한 바퀴 그려진다 — 그리는 동안만 길만 한 점선 한 토막을 밀어 넣고, 다 그리면 그냥 이어진 선이다.
+ * 선 굵기를 배율과 상관없이 두면(non-scaling-stroke) 점선 길이도 화면 px로 재므로, 지도의 배율(--k — parts.ts)만큼 늘려야 한 바퀴가 된다.
+ */
 .k-track__road {
   stroke-width: var(--track-stroke);
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: k-track-draw 900ms cubic-bezier(0.6, 0, 0.2, 1) 140ms forwards;
+  animation: k-track-draw 900ms cubic-bezier(0.6, 0, 0.2, 1) 140ms backwards;
 }
 .k-track__apex {
   fill: var(--ink);
@@ -507,14 +508,18 @@
   stroke-width: var(--track-stroke);
 }
 @keyframes k-track-draw {
+  from {
+    stroke-dasharray: var(--k, 1);
+    stroke-dashoffset: var(--k, 1);
+  }
   to {
+    stroke-dasharray: var(--k, 1);
     stroke-dashoffset: 0;
   }
 }
 /* 이미 보이던 지도(조용히 다시 그린 화면 — settleTrackMaps): 연출 없이 다 그린 꼴. */
 .k-track__map > .is-drawn {
   animation: none;
-  stroke-dashoffset: 0;
 }
 .k-track__info {
   display: grid;
@@ -722,7 +727,6 @@ button.k-prompt:focus-visible {
     transition: none;
   }
   .k-track__road {
-    stroke-dashoffset: 0;
     animation: k-fade 300ms linear both;
   }
   .k-track__apex,

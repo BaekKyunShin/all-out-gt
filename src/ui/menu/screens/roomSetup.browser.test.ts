@@ -61,7 +61,7 @@ describe('방장의 레이스 설정', () => {
     expect(m.texts('.mn-setup__k')).toEqual(['시간대', '날씨', '랩 수', '차 등급', '친구 차']); // 서킷 이름 줄은 이름표 없이 카드 위에 선다
     expect(['트랙', '시간대', '날씨', '랩 수', '차 등급', '친구 차'].map(chosen)).toEqual(['네오 시티 서킷', '밤', '비', '4랩', 'A 이하', '통과']);
     expect(m.$$('[aria-label="랩 수"] .k-f')).toHaveLength(5);
-    expect(m.$('.k-track__name')!.textContent).toBe('네오 시티 서킷');
+    expect(m.$('.k-track__map')!.getAttribute('aria-label')).toBe('네오 시티 서킷 지도');
     expect(m.$('.mn-setup__effect')!.textContent).toContain('젖은 노면');
     expect(m.$('.mn-setup__car')).toBeNull();
     expect(m.$$('.mn-setup .k-btn').map((el) => el.textContent)).toEqual(['대기실로']);
