@@ -193,10 +193,14 @@ export const MENU_SHOTS: Record<StageScreen, StageShot> = {
 /** 알프스의 글만 읽는 화면(기록·설정·크레딧·랭킹): 차를 작게 오른쪽 아래에 두고 산을 흐린다. 더 뒤로 돌면 출발 게이트의 검은 간판이 글 옆으로 삐져나온다. */
 const READING: StageShot = { azimuth: 134, height: 2, fov: 44, frame: { x0: 0.54, y0: 0.6, x1: 0.94, y1: 0.92 }, sway: 1.5, period: 32, dolly: 0.04, blur: 1, alone: true };
 
+/** 레드 캐니언의 글만 읽는 화면: 같은 짜임으로 붉은 절벽을 흐린다. */
+const READING_CANYON: StageShot = { ...READING, azimuth: 146 };
+
 /**
  * 트랙마다 다른 구도(없는 화면은 MENU_SHOTS 그대로).
  * 알프스는 출발 직선 정면(동쪽)의 베터호른이 주인공이다: 앞에서 보면 피트 벽뿐이라 차 뒤 비스듬히 서서 산을 함께 담는다.
  * 뒤로 돌수록(180) 산이 넓어지고 옆으로 설수록(90) 피트 건물이 산을 가린다. 차고는 차를 고르는 화면이라 앞모습 그대로다.
+ * 레드 캐니언은 출발 직선 오른쪽 앞의 큰 절벽이다: 135도보다 옆에 서면 피트 건물이 절벽을 다 가린다. 차고도 절벽을 담느라 차의 뒤 옆모습이다.
  */
 export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, StageShot>>>> = {
   alpine: {
@@ -209,6 +213,16 @@ export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, St
     credits: READING,
     leaderboard: READING,
     settings: READING,
+  },
+  canyon: {
+    title: { azimuth: 143, height: 0.85, fov: 42, frame: { x0: 0.46, y0: 0.55, x1: 0.95, y1: 0.88 }, sway: 1.6, period: 28, dolly: 0.05, blur: 0, alone: true },
+    main: { azimuth: 151, height: 0.5, fov: 44, frame: { x0: 0.48, y0: 0.32, x1: 0.95, y1: 0.595 }, sway: 1.6, period: 30, dolly: 0.04, blur: 0 },
+    // 차가 주인공이라 절벽은 알아볼 만큼만 부드럽게.
+    garage: { azimuth: 140, height: 0.85, fov: 40, frame: { x0: 0.45, y0: 0.34, x1: 0.96, y1: 0.73 }, sway: 2, period: 32, dolly: 0.03, blur: 0.35 },
+    records: READING_CANYON,
+    credits: READING_CANYON,
+    leaderboard: READING_CANYON,
+    settings: READING_CANYON,
   },
 };
 
