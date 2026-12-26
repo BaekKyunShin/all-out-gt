@@ -30,7 +30,7 @@ interface Task<Job> {
 /** 무거운 셈(그림 바꾸기·메시 풀기)을 워커 몇에 나눠 준다: 먼저 끝난 워커가 남은 일을 온 차례대로 이어받는다. 다 쓰면 close로 내보낸다. signal이 끊기면 하던 것까지 멈춘다. */
 export class WorkPool<Job, Out> {
   /** 워커마다 지금 하는 일(쉬면 undefined). */
-  private readonly workers = new Map<Worker, number | undefined>();
+  private readonly workers = new Map<Worker, Task<Job> | undefined>();
   private readonly line: Task<Job>[] = [];
   private readonly waiting = new Map<number, { resolve: (out: Out) => void; reject: (e: Error) => void }>();
   private readonly here: WorkPoolOptions<Job, Out>['run'];
@@ -79,17 +79,18 @@ export class WorkPool<Job, Out> {
       if (busy !== undefined) continue;
       const next = this.line.shift();
       if (!next) return;
-      this.workers.set(w, next.id);
+      this.workers.set(w, next);
       w.postMessage({ id: next.id, job: next.job } satisfies Ask<Job>, next.transfer);
     }
   }
 
-  /** 뜨지 못했거나 죽은 워커: 하던 일만 거절하고(부른 쪽이 다시 묻는다) 나머지가 이어 간다. */
+  /** 뜨지 못했거나 죽은 워커: 하던 일은 줄의 맨 앞으로 돌아가 나머지 워커나 이 스레드가 이어 간다. 이미 넘긴 자료는 이쪽에 없으므로 그 일만 거절한다(부른 쪽이 다시 묻는다). */
   private lose(w: Worker, why: string): void {
-    const id = this.workers.get(w);
+    const task = this.workers.get(w);
     this.workers.delete(w);
     w.terminate();
-    if (id !== undefined) this.take(id)?.reject(new Error(why || '워커가 멈췄다'));
+    if (task?.transfer.length) this.take(task.id)?.reject(new Error(why || '워커가 멈췄다'));
+    else if (task) this.line.unshift(task);
     this.feed();
   }
 

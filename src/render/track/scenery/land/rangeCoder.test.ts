@@ -58,6 +58,22 @@ describe('적응하는 산술 부호', () => {
     expect(run(new RangeReader(out.finish()))).toEqual(list.map(([, v]) => v));
   });
 
+  it('온전한 파일은 끝 바이트까지 꼭 맞게 읽고, 어디서 잘렸든 엉터리 값을 이어 주지 않고 알린다(그래야 다시 받는다)', () => {
+    const r = rng(17);
+    const list = Array.from({ length: 3000 }, () => Math.round((r() - 0.5) * 400) + 0);
+    const write = new RangeWriter();
+    const m = new IntModel(1);
+    for (const v of list) codeInt(write, m, 0, v);
+    const file = write.finish();
+    const read = (bytes: Uint8Array): number[] => {
+      const io = new RangeReader(bytes);
+      const n = new IntModel(1);
+      return list.map(() => codeInt(io, n, 0, 0));
+    };
+    expect(read(file)).toEqual(list);
+    for (const cut of [0, 3, file.length >> 1, file.length - 40, file.length - 1]) expect(() => read(file.subarray(0, cut)), `${cut}바이트`).toThrow('잘렸다');
+  });
+
   it('0 가까이 몰린 차이는 deflate보다 작게 담긴다', () => {
     const r = rng(5);
     const list = Int8Array.from({ length: 40_000 }, () => Math.round((r() + r() + r() - 1.5) * 6));

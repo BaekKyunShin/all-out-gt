@@ -66,19 +66,22 @@ describe('WorkPool(워커에 일 나눠 주기)', () => {
     await expect(pool.run({ n: 1 })).rejects.toThrow('닫힘');
   });
 
-  it('워커 하나가 죽으면 그 일만 거절하고 나머지가 이어 가며, 모두 죽으면 남은 일과 그 뒤의 일을 이 스레드에서 한다', async () => {
+  it('워커가 죽으면 하던 일까지 나머지가 이어 가고, 모두 죽으면 이 스레드에서 한다(배경 묶음마다 풀을 새로 만드는 알프스는 다시 물어도 같은 워커를 만난다)', async () => {
     /** 뜨지도 못하는 워커(배포 뒤의 옛 탭이 이제 없는 파일을 부를 때). */
     const broken = (): Worker => new Worker('/없는-워커.js', { type: 'module' });
     let made = 0;
     const half = new WorkPool<Job, number>({ size: 2, make: () => (made++ ? make() : broken()), run: here });
-    const got = await Promise.allSettled([1, 2, 3, 4].map((n) => half.run({ n })));
-    expect(got.filter((r) => r.status === 'rejected')).toHaveLength(1);
-    expect(got.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))).toEqual([4, 6, 8]);
+    expect(await Promise.all([1, 2, 3, 4].map((n) => half.run({ n })))).toEqual([2, 4, 6, 8]);
     half.close();
     const none = new WorkPool<Job, number>({ size: 2, make: broken, run: here });
-    const rest = await Promise.allSettled([1, 2, 3, 4].map((n) => none.run({ n })));
-    expect(rest.map((r) => (r.status === 'fulfilled' ? r.value : undefined))).toEqual([undefined, undefined, 600, 800]);
+    expect(await Promise.all([1, 2, 3, 4].map((n) => none.run({ n })))).toEqual([200, 400, 600, 800]);
     expect(await none.run({ n: 5 })).toBe(1000);
+    // 이미 넘긴 자료는 이쪽에 없다 → 그 일만 거절해 부른 쪽이 다시 받게 한다.
+    const moved = new WorkPool<Job, number>({ size: 1, make: broken, run: here });
+    const bytes = new ArrayBuffer(10);
+    const [sent, kept] = await Promise.allSettled([moved.run({ n: 1, bytes }, [bytes]), moved.run({ n: 2 })]);
+    expect(sent.status).toBe('rejected');
+    expect(kept).toMatchObject({ value: 400 });
   });
 
   it('닫은 뒤에 온 일은 이 스레드에서라도 하지 않는다', async () => {

@@ -135,9 +135,10 @@ export class RangeReader implements Coder {
   }
 
   private next(): void {
+    // 온전한 파일은 끝 바이트까지 꼭 맞게 읽는다. 더 읽으면 받다가 잘린 것이다: 0으로 메우면 엉터리 땅이 서므로 알려서 다시 받게 한다.
+    if (this.at >= this.bytes.length) throw new Error('파일이 잘렸다');
     this.range = (this.range << 8) >>> 0;
-    // 끝을 지나면 0이 이어진 것으로 읽는다.
-    this.code = ((this.code << 8) | (this.bytes[this.at++] ?? 0)) >>> 0;
+    this.code = ((this.code << 8) | this.bytes[this.at++]!) >>> 0;
   }
 }
 
