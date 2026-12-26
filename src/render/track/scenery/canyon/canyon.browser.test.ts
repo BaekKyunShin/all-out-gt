@@ -155,6 +155,21 @@ describe('붉은 협곡의 땅과 절벽', () => {
     expect(mean(dusk, 0)).toBeLessThan(mean(day, 0) * 0.85);
   });
 
+  it('다른 시간대의 그늘은 워커에서 미리 셈해 두고, 끼우면 그 자리에서 셈한 것과 같다', async () => {
+    const lit = (): number[] => Array.from({ length: 400 }, (_, k) => canyon.sunAt((k % 20) * 40 - 380, Math.floor(k / 20) * 40 - 380));
+    const day = lit();
+    canyon.applyConditions(at('sunset'));
+    const dusk = lit();
+    expect(dusk).not.toEqual(day);
+    canyon.applyConditions(at('day'));
+    await canyon.prepare!(at('sunset'));
+    expect(lit(), '끼우지는 않는다').toEqual(day);
+    canyon.applyConditions(at('sunset'));
+    expect(lit()).toEqual(dusk);
+    canyon.applyConditions(at('day'));
+    canyon.release!();
+  });
+
   it('눈은 평평한 곳과 턱에만 얹히고 절벽은 붉은 채로 남는다', () => {
     const bare = shoot(scene, cam);
     GLOBAL_UNIFORMS.uSnow.value = 1;

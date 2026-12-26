@@ -215,6 +215,8 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     dress: (what, material) => sandy(what, material, sand),
     sunAt: (x, z) => light.sunAt(x, z),
     lampAt: (x, z) => floods.at(x, z),
+    prepare: (c) => loads.within(light.prepare(c)),
+    release: () => light.release(),
     applyConditions(c) {
       conditions = c;
       veil.set(veilOf(c));
@@ -287,9 +289,10 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       })),
       grab('높이', async () => {
         const [near, far] = await Promise.all([files.bytes('height.bin').then((b) => files.unpack.heights(b, CANYON_META.height)), files.bytes('height_far.bin').then((b) => files.unpack.heights(b, CANYON_META.heightFar))]);
+        if (loads.dead) return;
         light.setHeights(near, far);
         // 그늘은 지금 셈해 둔다: 다 온 뒤로 미루면 그만큼 늦게 열린다.
-        if (conditions && !loads.dead) light.apply(conditions);
+        if (conditions) await light.prepare(conditions);
       }),
     ]).finally(() => files.close()).then(() => void (whole = true));
     await loads.within(work);

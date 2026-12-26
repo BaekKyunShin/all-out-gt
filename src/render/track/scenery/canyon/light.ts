@@ -1,7 +1,7 @@
-import { Color, DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, NearestFilter, RedFormat, Vector4, type Texture } from 'three';
+import { Color, DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, RedFormat, Vector4, type Texture } from 'three';
 import type { Conditions } from '../../../../data/conditions';
 import type { Heights } from '../land/heightCodec';
-import { shadeOf } from './shade';
+import { ShadePool, shadesOf, type Ground, type Shades } from './shades';
 
 /**
  * 협곡의 빛 가운데 다른 서킷에 없는 두 가지: 벽이 드리우는 그늘(「이 높이 아래는 그늘」 그림 한 장)과, 그늘로 되튀는 붉은 빛.
@@ -27,12 +27,18 @@ const SIDEWAYS: Record<Conditions['time'], number> = { day: 1, sunset: 1.4, nigh
 /** 구름에 가린 날의 몫. */
 const DULL = 0.15;
 
+const sunKey = (c: Conditions): string => `${c.sunAzimuthDeg}_${c.sunElevationDeg}`;
+
 export class CanyonLight {
   readonly uniforms: CanyonLightUniforms;
   private readonly blank: DataTexture;
-  private heights?: Heights;
-  private farHeights?: Heights;
+  private ground?: Ground;
+  /** 지금 끼운 그늘. */
   private made?: { key: string; near: DataTexture; far: DataTexture; line: Float32Array };
+  /** 미리 셈해 둔 그늘과, 마지막으로 셈해 달라고 한 해의 자리. */
+  private ahead?: { key: string; shades: Shades };
+  private wanted?: string;
+  private pool?: ShadePool;
 
   constructor() {
     this.blank = new DataTexture(new Float32Array([-1e4]), 1, 1, RedFormat, FloatType);
@@ -42,9 +48,26 @@ export class CanyonLight {
   }
 
   setHeights(near: Heights, far: Heights): void {
-    this.heights = near;
-    this.farHeights = far;
+    this.ground = { near, far };
     for (const [h, box] of [[near, this.uniforms.canyonBox], [far, this.uniforms.canyonBoxFar]] as const) box.value.set(h.x0 - h.step / 2, h.z0 - h.step / 2, 1 / (h.w * h.step), 1 / (h.h * h.step));
+  }
+
+  /** 이 조건의 그늘을 워커에서 미리 셈해 둔다(끼우지는 않는다). 못 하면 apply가 그 자리에서 셈한다. */
+  async prepare(c: Conditions): Promise<void> {
+    const key = sunKey(c);
+    if (c.weather !== 'clear' || !this.ground || this.made?.key === key || this.ahead?.key === key) return;
+    this.wanted = key;
+    const fresh = !this.pool;
+    this.pool ??= new ShadePool();
+    const shades = await this.pool.run({ ground: fresh ? this.ground : undefined, azimuth: c.sunAzimuthDeg, elevation: c.sunElevationDeg }).catch(() => undefined);
+    if (shades && this.wanted === key) this.ahead = { key, shades };
+  }
+
+  /** 미리 셈해 둔 것과 워커를 내놓는다(메뉴를 떠날 때). */
+  release(): void {
+    this.wanted = this.ahead = undefined;
+    this.pool?.close();
+    this.pool = undefined;
   }
 
   /** 이 조건의 그늘과 되튀는 빛으로. 해가 없는 날(비·안개·눈)은 그늘 그림을 비운다. */
@@ -53,19 +76,17 @@ export class CanyonLight {
     const b = c.sunIntensity * (clear ? 1 : DULL) * SIDEWAYS[c.time];
     this.uniforms.canyonFloor.value = clear ? Math.min(1, Math.sin((c.sunElevationDeg * Math.PI) / 180) / 0.74) : 1;
     this.uniforms.canyonBounce.value.setRGB(b * ROCK[0] * c.sunColor[0], b * ROCK[1] * c.sunColor[1], b * ROCK[2] * c.sunColor[2]);
-    if (!clear || !this.heights || !this.farHeights) {
+    if (!clear || !this.ground) {
       this.uniforms.canyonShade.value = this.uniforms.canyonShadeFar.value = this.blank;
       return;
     }
-    const key = `${c.sunAzimuthDeg}_${c.sunElevationDeg}`;
+    const key = sunKey(c);
     if (this.made?.key !== key) {
-      const far = shadeOf(this.farHeights, c.sunAzimuthDeg, c.sunElevationDeg);
-      const line = shadeOf(this.heights, c.sunAzimuthDeg, c.sunElevationDeg);
-      // 해가 낮으면 1km 밖의 절벽도 길에 그늘을 드리운다.
-      under(this.heights, line, this.farHeights, far);
+      const { line, near, far } = this.ahead?.key === key ? this.ahead.shades : shadesOf(this.ground, c.sunAzimuthDeg, c.sunElevationDeg);
+      this.ahead = undefined;
       this.made?.near.dispose();
       this.made?.far.dispose();
-      this.made = { key, near: shadeTexture(this.heights, line), far: shadeTexture(this.farHeights, far), line };
+      this.made = { key, near: shadeTexture(this.ground.near, near), far: shadeTexture(this.ground.far, far), line };
     }
     this.uniforms.canyonShade.value = this.made.near;
     this.uniforms.canyonShadeFar.value = this.made.far;
@@ -73,7 +94,7 @@ export class CanyonLight {
 
   /** 이 자리의 땅에 해가 닿는 정도(0~1). 흐린 날과 코스 둘레 밖은 1. */
   sunAt(x: number, z: number): number {
-    const h = this.heights;
+    const h = this.ground?.near;
     const line = this.uniforms.canyonShade.value === this.blank ? undefined : this.made?.line;
     if (!h || !line) return 1;
     const i = Math.round((x - h.x0) / h.step);
@@ -90,34 +111,14 @@ export class CanyonLight {
   }
 
   dispose(): void {
+    this.release();
     this.blank.dispose();
     this.made?.near.dispose();
     this.made?.far.dispose();
   }
 }
 
-/** 코스 둘레 밖에서 온 그늘을 더한다(높은 쪽). 가장자리 가까이는 제 격자가 못 본 것이다. */
-function under(near: Heights, line: Float32Array, far: Heights, shade: Float32Array): void {
-  for (let j = 0; j < near.h; j++) {
-    const v = (near.z0 + j * near.step - far.z0) / far.step;
-    const b = Math.floor(v);
-    const g = v - b;
-    for (let i = 0; i < near.w; i++) {
-      const u = (near.x0 + i * near.step - far.x0) / far.step;
-      const a = Math.floor(u);
-      const f = u - a;
-      const k = b * far.w + a;
-      const s = (shade[k]! * (1 - f) + shade[k + 1]! * f) * (1 - g) + (shade[k + far.w]! * (1 - f) + shade[k + far.w + 1]! * f) * g;
-      const o = j * near.w + i;
-      // 성긴 격자는 가까운 벽을 두껍게 본다 → 이 자리의 땅보다 낮으면(볕이면) 건드리지 않고, 넉넉히 낮춰 더한다.
-      if (s - 3 > line[o]!) line[o] = s - 3;
-    }
-  }
-}
-
-function shadeTexture(h: Heights, line: Float32Array): DataTexture {
-  const half = new Uint16Array(line.length);
-  for (let k = 0; k < line.length; k++) half[k] = DataUtils.toHalfFloat(line[k]!);
+function shadeTexture(h: Heights, half: Uint16Array): DataTexture {
   const t = new DataTexture(half, h.w, h.h, RedFormat, HalfFloatType);
   t.minFilter = t.magFilter = LinearFilter;
   t.needsUpdate = true;

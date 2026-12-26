@@ -22,7 +22,7 @@ export interface LandScenery {
   /** 그 자리의 땅에 해가 닿는 정도(0~1)와 투광등의 불빛(등을 다 켰을 때): 연기 · 먼지 · 물보라가 그 빛을 받는다. */
   sunAt?(x: number, z: number): number;
   lampAt?(x: number, z: number): number;
-  /** 조건마다 따로 받는 빛(알프스의 산)을 받아 두기만 한다(TrackScene.prepare). 받지 못해도 끝난다. 처음에 다 받아 두는 배경이면 없다. */
+  /** 조건마다 따로 받거나 셈하는 빛(알프스의 산 · 협곡의 그늘)을 마련해 두기만 한다(TrackScene.prepare). 못 해도 끝난다. */
   prepare?(c: Conditions): Promise<void>;
   applyConditions(c: Conditions): void;
   /** 지금 조건의 것이 아닌 빛을 내놓는다(TrackScene.release). */
