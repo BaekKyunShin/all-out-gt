@@ -3,13 +3,14 @@
  * 그래픽·시계와 무관한 순수 로직이라 시험으로 고정한다(시간은 넣어 준 간격을 더해 센다).
  *
  * - 느리면 빨리 내린다: 최근 0.5초 프레임 간격의 중앙값이 18ms 이상(30fps 근처면 두 단계).
- *   조금씩 계속 끊기는 것(최근 1.5~3초에서 18ms 이상 프레임이 3% 이상이고 0.5초 조각 셋 이상에 퍼짐, 평균도 17ms를 넘음 — 약 58fps 밑)도 내린다.
- *   평균까지 보는 까닭: 60Hz보다 빠른 화면에서는 평균 90fps로 달려도 25ms짜리가 가끔 섞인다. 그것으로 내리면 곧 여유가 보여 다시 올리고, 2~3초마다
- *   오르내린다(2026-12-27, 120Hz 맥의 크롬 · 파이어폭스).
+ *   조금씩 계속 끊기는 것(최근 1.5~3초에서 18ms 이상 프레임이 3% 이상이고 0.5초 조각 셋 이상에 퍼짐 — 60Hz면 약 58fps 밑)도 내린다.
+ *   빠른 화면(90Hz 이상)에서는 평균도 17ms를 넘어야 한다: 평균 90fps로 달려도 25ms짜리가 가끔 섞인다. 그것으로 내리면 곧 여유가 보여 다시 올리고,
+ *   2~3초마다 오르내린다(2026-12-27, 120Hz 맥의 크롬 · 파이어폭스). 느린 화면(60 · 75Hz)은 한 번 놓치면 27~33ms라 평균과 상관없이 내린다.
  *   한 번 몰린 끊김(0.5초 이하)은 조각 둘에만 걸려 무시된다.
- * - 여유가 있으면 천천히 올린다: 최근 3초 평균이 13.5ms 미만(60Hz보다 빠른 화면에서만 보인다).
+ * - 여유가 있으면 천천히 올린다: 최근 3초 평균이 13.5ms 미만(빠른 화면에서만 보인다).
  *   목표는 화면 주사율과 무관하게 60fps다: 120Hz에서 60fps를 넘기만 하면 그대로 둔다.
- * - 60Hz에 묶인 화면은 여유가 간격에 드러나지 않는다: 3초 동안 끊김이 한 번 이하로 매끄러우면(바꾼 지 10초 이상) 한 단계 올려 보고,
+ *   올렸다가 10초를 못 버티고 내려온 단계는 여유가 보여도 아래의 대기 시간만큼 기다린다: 내리면 100fps, 올리면 50fps인 단계 사이를 몇 초마다 오가지 않게.
+ * - 느린 화면은 화면 주기에 묶여 여유가 간격에 드러나지 않는다: 3초 동안 끊김이 한 번 이하로 매끄러우면(바꾼 지 10초 이상) 한 단계 올려 보고,
  *   끊긴 프레임이 두 번 나오면 바로(0.3초 남짓) 되돌린다. 어떤 단계에서 내려올 때마다(시험 실패든, 장면이 무거워져서든)
  *   그 단계로 다시 올려 보기까지 기다리는 시간을 두 배씩(최대 96초) 늘린다: 들쭉날쭉한 장면에서 오르내림이 잦지 않게.
  * - 바꾼 직후·탭 전환·로딩(250ms 이상 간격)은 잠깐 보지 않고 창을 비운다. 한 프레임이 평균을 과하게 끌지 않게 50ms로 자른다.
@@ -44,8 +45,10 @@ export interface DrsTuning {
   gapMs: number;
   /** 한 프레임 간격 상한(ms): 가끔 튀는 프레임이 평균을 과하게 끌지 않게. */
   clampMs: number;
-  /** 60Hz에 묶였다고 보는 짧은 프레임(10번째 백분위수) 하한(ms). */
+  /** 빠른 화면에서 60Hz에 묶였다고 보는 짧은 프레임(10번째 백분위수) 하한(ms). */
   cappedMs: number;
+  /** 짧은 프레임이 이보다 짧은 적이 있으면 빠른 화면이다(ms — 75Hz 13.3과 90Hz 11.1 사이). */
+  fastBeatMs: number;
   /** 매끄러움: 평균 상한(ms). 이 안이면 60fps를 지키는 것이라 올려 볼 수 있고, 가끔 끊겨도 내리지 않는다. */
   smoothMs: number;
   /** 바꾼 뒤 이만큼 지나야 올려 본다(초, 그 단계에서 내려올 때마다 두 배). */
@@ -73,6 +76,7 @@ export const DEFAULT_DRS_TUNING: DrsTuning = {
   gapMs: 250,
   clampMs: 50,
   cappedMs: 15,
+  fastBeatMs: 12,
   smoothMs: 17,
   // 올려 보기는 실패하면 잠깐 끊긴다: 너무 잦지 않게(그 단계에서 내려올 때마다 두 배).
   probeAfter: 10,
@@ -106,8 +110,14 @@ export class DynamicResolution {
   private probeAt = 0;
   /** 직전 프레임이 받는 중이었나. */
   private loading = false;
+  /** 지금까지 본 가장 짧은 박자(창의 10번째 백분위수, ms): 화면 주기의 어림. */
+  private beat = Infinity;
   /** 단계별: 그 단계로 올려 보기까지 기다릴 시간(초). */
   private backoff: number[];
+  /** 단계별: 올라갔다가 곧 내려왔는가(여유가 보여도 backoff만큼 기다린다). */
+  private slipped: boolean[];
+  /** 마지막으로 바꾼 것이 올린 것이었나. */
+  private raised = false;
   private readonly scratch: number[] = [];
 
   constructor(levels: number, tuning: Partial<DrsTuning> = {}) {
@@ -115,6 +125,7 @@ export class DynamicResolution {
     this.count = Math.max(1, Math.floor(levels));
     this.quiet = this.tuning.warmup;
     this.backoff = Array.from({ length: this.count }, () => this.tuning.probeAfter);
+    this.slipped = Array.from({ length: this.count }, () => false);
   }
 
   /** 지금 단계(0 = 가장 선명). */
@@ -131,6 +142,11 @@ export class DynamicResolution {
     return this.probing >= 0;
   }
 
+  /** 화면 주기가 60fps보다 넉넉히 짧은가(90Hz 이상): 한 번 놓쳐도 60fps에 가깝고, 여유가 간격에 보인다. */
+  private get fastScreen(): boolean {
+    return this.beat < this.tuning.fastBeatMs;
+  }
+
   /** 단계 수가 바뀜(화면 배율이 바뀜): 지금 단계를 범위 안으로 당긴다. */
   setLevels(levels: number): void {
     const n = Math.max(1, Math.floor(levels));
@@ -138,6 +154,7 @@ export class DynamicResolution {
     this.count = n;
     this.lv = Math.min(this.lv, n - 1);
     this.backoff = Array.from({ length: n }, (_, i) => this.backoff[i] ?? this.tuning.probeAfter);
+    this.slipped = Array.from({ length: n }, (_, i) => this.slipped[i] ?? false);
     this.probing = -1;
     this.restart(this.tuning.settle);
   }
@@ -188,13 +205,13 @@ export class DynamicResolution {
     if (this.probing >= 0 && this.slowCount([this.head, this.ends.length]) >= 2) return 1;
     const short = this.window(t.shortWindow);
     if (short) {
-      const med = this.median(short);
+      const med = quantile(this.sorted(short), 0.5);
       if (med >= t.slowMs) return this.probing >= 0 || med < t.heavyMs ? 1 : 2;
       // 올려 본 단계는 더 엄하게: 짧은 창 평균만 넘어도 되돌린다.
       if (this.probing >= 0 && this.mean(short) >= t.sustainedMs) return 1;
     }
     if (this.loading) return 0;
-    // 조금씩 계속 끊김: 최근(1.5~3초) 평균이 60fps에 못 미치고, 느린 프레임 비율이 3% 이상이며 0.5초 조각 셋 이상에 걸쳐 있다.
+    // 조금씩 계속 끊김: 최근(1.5~3초) 느린 프레임 비율이 3% 이상이고 0.5초 조각 셋 이상에 걸쳐 있다. 빠른 화면이면 평균도 60fps에 못 미쳐야 한다.
     const span = Math.min(t.longWindow, this.coverage());
     if (span >= t.slowChunks * t.shortWindow - 1e-6) {
       const [a, b] = this.range(this.now - span, this.now);
@@ -210,7 +227,7 @@ export class DynamicResolution {
           lastChunk = c;
         }
       }
-      if (b > a && slow / (b - a) >= t.slowShare && chunks >= t.slowChunks && this.mean([a, b]) > t.smoothMs) return 1;
+      if (b > a && slow / (b - a) >= t.slowShare && chunks >= t.slowChunks && (!this.fastScreen || this.mean([a, b]) > t.smoothMs)) return 1;
     }
     return 0;
   }
@@ -235,12 +252,13 @@ export class DynamicResolution {
     const sorted = this.sorted(w);
     const mean = this.mean(w);
     const p95 = quantile(sorted, 0.95);
-    // 여유가 간격에 보인다(60Hz보다 빠른 화면).
-    if (mean < t.fastMs && p95 < t.slowMs) return 'headroom';
-    // 60Hz에 묶여 여유가 안 보인다: 3초 동안 끊김이 한 번 이하로 매끄럽고 오래 머물렀으면 한 단계 올려 본다.
-    const capped = quantile(sorted, 0.1) >= t.cappedMs;
+    const rested = this.now - this.lastChange >= this.backoff[this.lv - 1]!;
+    // 여유가 간격에 보인다(빠른 화면). 방금 버티지 못한 단계면 쉬었다가.
+    if (this.fastScreen && mean < t.fastMs && p95 < t.slowMs && (rested || !this.slipped[this.lv - 1])) return 'headroom';
+    // 화면 주기나 60Hz에 묶여 여유가 안 보인다: 3초 동안 끊김이 한 번 이하로 매끄럽고 오래 머물렀으면 한 단계 올려 본다.
+    const capped = !this.fastScreen || quantile(sorted, 0.1) >= t.cappedMs;
     const smooth = mean <= t.smoothMs && this.slowCount(w) <= 1;
-    if (capped && smooth && this.now - this.lastChange >= this.backoff[this.lv - 1]!) return 'probe';
+    if (capped && smooth && rested) return 'probe';
     return 'none';
   }
 
@@ -251,7 +269,9 @@ export class DynamicResolution {
     if (delta > 0) {
       // 이 단계는 (시험이든 장면이 무거워져서든) 버티지 못했다: 다음에 올려 보기는 두 배 늦게.
       this.backoff[from] = Math.min(t.probeBackoffMax, this.backoff[from]! * 2);
+      this.slipped[from] = this.raised && this.now - this.lastChange < t.probeAfter;
     }
+    this.raised = delta < 0;
     this.probing = probe ? this.lv : -1;
     const quiet = probe ? t.probeSettle : t.settle;
     this.probeAt = this.now + quiet;
@@ -304,14 +324,13 @@ export class DynamicResolution {
     return s / (b - a);
   }
 
+  /** 구간의 간격을 짧은 것부터(본 김에 화면의 박자도 잰다). */
   private sorted([a, b]: [number, number]): number[] {
     const s = this.scratch;
     s.length = 0;
     for (let i = a; i < b; i++) s.push(this.ms[i]!);
-    return s.sort((x, y) => x - y);
-  }
-
-  private median(w: [number, number]): number {
-    return quantile(this.sorted(w), 0.5);
+    s.sort((x, y) => x - y);
+    if (s.length) this.beat = Math.min(this.beat, quantile(s, 0.1));
+    return s;
   }
 }

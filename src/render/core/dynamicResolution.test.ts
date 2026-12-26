@@ -3,6 +3,7 @@ import { DynamicResolution, quantile } from './dynamicResolution';
 
 const LEVELS = 6;
 const HZ60 = 1000 / 60;
+const HZ75 = 1000 / 75;
 const HZ120 = 1000 / 120;
 const HALF = 2000 / 60;
 
@@ -183,7 +184,7 @@ describe('DynamicResolution', () => {
 
   it('120Hz 화면에서 평균이 60fps를 훌쩍 넘으면 가끔 끊겨도(4%가 25ms) 내리지 않는다 — 내리면 여유가 보여 2~3초마다 오르내린다', () => {
     const d = new DynamicResolution(LEVELS);
-    // 맨 위 단계는 평균 약 87fps에 25ms짜리가 섞이고, 그 아래는 끊김 없이 95fps다(2026-12-27, 120Hz 맥의 크롬 · 해안과 도심).
+    // 맨 위 단계는 평균 약 87fps에 25ms짜리가 섞이고, 그 아래는 끊김 없이 90fps다(2026-12-27, 120Hz 맥의 크롬 · 해안과 도심).
     const every = (lv: number, k: number): number => (lv === 0 && k % 25 === 3 ? 3 * HZ120 : k % 3 === 1 ? HZ60 : HZ120);
     expect(run(d, 180, every)).toEqual([]);
   });
@@ -192,6 +193,47 @@ describe('DynamicResolution', () => {
     const d = new DynamicResolution(LEVELS);
     const ch = run(d, 4, (_lv, k) => (k % 5 === 3 ? HALF : k % 5 === 1 ? HZ120 : HZ60));
     expect(ch[0]?.level).toBe(1);
+  });
+
+  it('75Hz 화면은 한 번 놓치면 27ms가 된다: 평균이 60fps를 넘어도 드문드문 놓치면(열에 하나) 내린다', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 4, (_lv, k) => (k % 10 === 7 ? 2 * HZ75 : HZ75));
+    expect(ch[0]?.level).toBe(1);
+  });
+
+  it('75Hz에 묶인 화면은 매끄러워도 여유가 보이는 것이 아니다: 60Hz처럼 가끔 올려 보고, 거듭 실패하면 더 늦게(몇 초마다 오르내리지 않는다)', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 180, (lv, k) => (lv === 0 && k % 10 === 7 ? 2 * HZ75 : HZ75));
+    expect(ch.map((c) => c.level).slice(0, 5)).toEqual([1, 0, 1, 0, 1]);
+    expect(ch[1]!.t - ch[0]!.t).toBeGreaterThanOrEqual(d.tuning.probeAfter);
+    expect(ch.length).toBeLessThanOrEqual(9);
+    // 버틸 수 있는 단계면 맨 위까지 돌아온다.
+    const back = lowered(2);
+    run(back, 60, () => HZ75);
+    expect(back.level).toBe(0);
+  });
+
+  it('올렸다가 곧 내려온 단계는 여유가 보여도 바로 다시 올리지 않는다(100Hz 화면: 내리면 100fps, 올리면 50fps를 몇 초마다 오가지 않게)', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 180, (lv) => (lv === 0 ? 20 : 10));
+    expect(ch.map((c) => c.level).slice(0, 5)).toEqual([1, 0, 1, 0, 1]);
+    // 처음에는 여유를 보고 곧 올려 보고, 실패한 뒤에는 기다리는 시간을 늘린다.
+    expect(ch[1]!.t - ch[0]!.t).toBeLessThan(5);
+    expect(ch[3]!.t - ch[2]!.t).toBeGreaterThanOrEqual(2 * d.tuning.probeAfter);
+    expect(ch.length).toBeLessThanOrEqual(9);
+  });
+
+  it('한참 버틴 단계는 잠깐 무거워서 내려와도 여유가 보이면 곧 돌아간다(120Hz 화면)', () => {
+    const d = new DynamicResolution(LEVELS);
+    let t = 0;
+    const heavy = (at: number): boolean => at % 30 > 27;
+    const ch = run(d, 180, () => {
+      const ms = heavy(t) ? 20 : HZ120;
+      t += ms / 1000;
+      return ms;
+    });
+    // 30초마다 3초씩 무거워진다: 그때 내려왔다가 다음 무거운 때 전에 맨 위로 돌아와 있다.
+    for (let k = 1; k < 6; k++) expect(ch.filter((c) => c.t < 30 * k + 26).at(-1)!.level).toBe(0);
   });
 
   it('60Hz에 묶인 화면: 안정되면 한 단계 올려 보고, 느려지면 곧바로 되돌린다', () => {
