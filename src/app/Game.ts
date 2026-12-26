@@ -576,6 +576,7 @@ export class Game {
     this.uiRoot = uiRoot;
     this.raceShow = showOptionsFor(params);
     this.pipeline = new RenderPipeline(canvas, this.scene, this.camera, this.quality);
+    this.stage.setSoft(this.pipeline.focus !== undefined);
     this.renderer = this.pipeline.renderer;
     const def = (params.track && trackById(params.track)) || TRACKS[0]!;
     this.headStart(def);

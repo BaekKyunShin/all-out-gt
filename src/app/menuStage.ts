@@ -198,6 +198,9 @@ const READING: StageShot = { azimuth: 134, height: 2, fov: 44, frame: { x0: 0.54
 /** 레드 캐니언의 글만 읽는 화면: 같은 짜임으로 붉은 절벽을 흐린다. */
 const READING_CANYON: StageShot = { ...READING, azimuth: 146 };
 
+/** 관중석이 한 층인 두 서킷의 레이스 설정: 조금 더 뒤로 돌아, 관중석의 전광판이 맨 위 서킷 이름 줄 뒤가 아니라 그 오른쪽에 선다(숨쉬기로 흔들려도). */
+const SETUP_LAND: StageShot = { ...MENU_SHOTS.setup, azimuth: 173 };
+
 /**
  * 트랙마다 다른 구도(없는 화면은 MENU_SHOTS 그대로).
  * 알프스는 출발 직선 정면(동쪽)의 베터호른이 주인공이다: 앞에서 보면 피트 벽뿐이라 차 뒤 비스듬히 서서 산을 함께 담는다.
@@ -210,6 +213,7 @@ export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, St
     title: { azimuth: 143, height: 0.85, fov: 42, frame: { x0: 0.46, y0: 0.55, x1: 0.95, y1: 0.88 }, sway: 1.6, period: 28, dolly: 0.05, blur: 0, alone: true },
     // 타이틀보다 조금 더 뒤, 더 낮은 데서. 오른쪽 아래 「다음 레이스」 카드 위로 차를 올린다(1280×720에서도 겹치지 않게).
     main: { azimuth: 151, height: 0.5, fov: 42, frame: { x0: 0.48, y0: 0.32, x1: 0.95, y1: 0.595 }, sway: 1.6, period: 30, dolly: 0.04, blur: 0 },
+    setup: SETUP_LAND,
     // 글만 읽는 화면들: 같은 산을 배경 흐림으로 가라앉힌다(글자 뒤가 조용하게).
     records: READING,
     credits: READING,
@@ -219,6 +223,7 @@ export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, St
   canyon: {
     title: { azimuth: 143, height: 0.85, fov: 42, frame: { x0: 0.46, y0: 0.55, x1: 0.95, y1: 0.88 }, sway: 1.6, period: 28, dolly: 0.05, blur: 0, alone: true },
     main: { azimuth: 151, height: 0.5, fov: 44, frame: { x0: 0.48, y0: 0.32, x1: 0.95, y1: 0.595 }, sway: 1.6, period: 30, dolly: 0.04, blur: 0 },
+    setup: SETUP_LAND,
     // 차가 주인공이라 절벽은 알아볼 만큼만 부드럽게. 차를 고르는 화면이라 돌려 세워 앞모습을 보인다.
     garage: { azimuth: 140, height: 0.85, fov: 40, frame: { x0: 0.45, y0: 0.34, x1: 0.96, y1: 0.73 }, sway: 2, period: 32, dolly: 0.03, blur: 0.35, alone: true, turned: true },
     records: READING_CANYON,
@@ -228,9 +233,13 @@ export const TRACK_SHOTS: Readonly<Record<string, Partial<Record<StageScreen, St
   },
 };
 
-/** 그 트랙에서 그 화면의 구도. */
-function trackShot(screen: StageScreen, trackId?: string): StageShot {
-  return (trackId !== undefined ? TRACK_SHOTS[trackId]?.[screen] : undefined) ?? MENU_SHOTS[screen];
+/**
+ * 그 트랙에서 그 화면의 구도. soft = 배경을 흐릴 수 있나 — 품질 「낮음」에는 흐림이 없어, 풍경을 다 흐려 깔던 글 화면은 뒤가 노면뿐인
+ * 공통 구도로 돌아간다(안 그러면 출발 게이트의 전광판이 숫자 바로 뒤에 또렷하게 선다).
+ */
+function trackShot(screen: StageScreen, trackId?: string, soft = true): StageShot {
+  const own = trackId !== undefined ? TRACK_SHOTS[trackId]?.[screen] : undefined;
+  return own && (soft || own.blur < 1) ? own : MENU_SHOTS[screen];
 }
 
 /**
@@ -262,8 +271,8 @@ const boardShot: StageShot = { ...MENU_SHOTS.leaderboard, frame: { ...MENU_SHOTS
  * 판이 최소 폭에서 멈춰 차 자리를 덮는 좁은 창(1280×720부터)은 차를 판 끝 오른쪽으로 민다. 나머지 화면은 그 트랙의 구도 그대로(같은 객체).
  * 랭킹 구도의 답은 고쳐 쓰는 같은 객체다(프레임마다 새로 만들지 않는다).
  */
-export function shotFor(screen: StageScreen, width: number, height: number, trackId?: string): StageShot {
-  const base = trackShot(screen, trackId);
+export function shotFor(screen: StageScreen, width: number, height: number, trackId?: string, soft = true): StageShot {
+  const base = trackShot(screen, trackId, soft);
   if (screen !== 'leaderboard') return base;
   const edge = boardEdge(width, height);
   if (edge + STAGE.boardGap <= base.frame.x0) return base;
@@ -643,6 +652,8 @@ export class MenuStage {
   private viewH = 1080;
   /** 지금 트랙(트랙마다 다른 구도 — TRACK_SHOTS). */
   private trackId: string | undefined;
+  /** 배경을 흐릴 수 있나(품질 「낮음」이면 아니다). */
+  private soft = true;
   /** 대기실: 출발 자리에 선 차들(앞줄 기준)과 그 가운데 내 차의 자리. */
   private party: readonly PartyCar[] = [];
   private readonly seat = { ahead: 0, left: 0 };
@@ -663,6 +674,11 @@ export class MenuStage {
   /** 화면 전환 중인지. */
   get moving(): boolean {
     return this.arriving || this.t < this.span;
+  }
+
+  /** 배경을 흐릴 수 있나: 못 흐리면 글만 읽는 화면은 뒤가 노면뿐인 공통 구도를 쓴다(trackShot). */
+  setSoft(on: boolean): void {
+    this.soft = on;
   }
 
   /**
@@ -769,7 +785,7 @@ export class MenuStage {
       poseFromEye(solveParty(this.party, this.viewW, this.viewH, this.clock, this.eye), this.seat, c, rowsBehind(this.party) ? rows : strength, this.goal);
       const far = partyFar(this.eye, this.party);
       this.far = this.far === 0 ? far : damp(this.far, far, STAGE.roomFocus.follow, dt);
-    } else solveShot(shotFor(this.current === 'room' ? 'main' : this.current, this.viewW, this.viewH, this.trackId), c, aspect, this.room, this.clock, this.goal);
+    } else solveShot(shotFor(this.current === 'room' ? 'main' : this.current, this.viewW, this.viewH, this.trackId, this.soft), c, aspect, this.room, this.clock, this.goal);
     const share = together ? 1 : 0;
     if (this.arriving) {
       this.arriving = false;

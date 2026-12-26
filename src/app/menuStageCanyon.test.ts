@@ -58,9 +58,14 @@ describe('레드 캐니언을 골랐을 때의 메뉴 배경', () => {
     return best;
   };
 
-  it('레이스 설정만 공통 구도이고, 다른 트랙의 구도는 그대로다', () => {
-    expect(Object.keys(TRACK_SHOTS['canyon']!).sort()).toEqual([...SCREENS].sort());
-    expect(shotFor('setup', 1920, 1080, 'canyon')).toBe(MENU_SHOTS.setup);
+  it('레이스 설정은 공통 구도에서 조금만 더 뒤로 돈 것이고(관중석 전광판이 서킷 이름 줄 뒤에 오지 않게), 다른 트랙의 구도는 그대로다', () => {
+    expect(Object.keys(TRACK_SHOTS['canyon']!).sort()).toEqual([...SCREENS, 'setup'].sort());
+    for (const id of ['canyon', 'alpine']) {
+      const { azimuth, ...rest } = shotFor('setup', 1920, 1080, id);
+      expect(MENU_SHOTS.setup, id).toMatchObject(rest);
+      expect(azimuth - MENU_SHOTS.setup.azimuth, id).toBeGreaterThan(3);
+      expect(azimuth, id).toBeLessThan(178);
+    }
     for (const screen of SCREENS) expect(shotFor(screen, 1920, 1080, 'coast'), screen).toBe(MENU_SHOTS[screen]);
   });
 
@@ -138,6 +143,19 @@ describe('레드 캐니언을 골랐을 때의 메뉴 배경', () => {
     // 차고는 차가 주인공이다: 절벽은 알아볼 만큼만 부드럽게.
     expect(TRACK_SHOTS['canyon']!.garage!.blur).toBeGreaterThan(0.2);
     expect(TRACK_SHOTS['canyon']!.garage!.blur).toBeLessThan(0.5);
+  });
+
+  // 「낮음」에는 배경 흐림이 없다: 같은 구도를 쓰면 출발 게이트의 전광판이 기록 숫자 바로 뒤에 또렷하게 선다.
+  it('배경을 흐릴 수 없으면(품질 「낮음」) 글만 읽는 화면은 뒤가 노면뿐인 공통 구도로 — 나머지 화면은 그대로', () => {
+    for (const id of ['canyon', 'alpine']) {
+      const stage = new MenuStage('records');
+      stage.setTrack(id);
+      stage.setSoft(false);
+      const plain = new MenuStage('records');
+      expect({ ...stage.update(1 / 60, 16 / 9) }, id).toEqual({ ...plain.update(1 / 60, 16 / 9) });
+      for (const screen of READING) expect(shotFor(screen, 1920, 1080, id, false), `${id} ${screen}`).toBe(MENU_SHOTS[screen]);
+      for (const screen of ['title', 'main', 'garage', 'setup'] as const) expect(shotFor(screen, 1920, 1080, id, false), `${id} ${screen}`).toBe(shotFor(screen, 1920, 1080, id));
+    }
   });
 
   it('랭킹: 판이 넓게 덮는 좁은 창에서는 차를 판 끝 오른쪽으로 민다', () => {
