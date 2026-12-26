@@ -1,5 +1,5 @@
 import type { BoardCourse } from '../../../online/api';
-import { BOARD_LABEL } from '../../copy';
+import { BOARD_LABEL, FULLSCREEN_LABEL } from '../../copy';
 import { h } from '../../kit/dom';
 import { isSelectCode } from '../../kit/focusNav';
 import type { Prompt } from '../../kit/promptBar';
@@ -23,13 +23,21 @@ export function backPrompt(ctx: MenuContext, label = '뒤로'): Prompt {
 }
 
 /**
- * 「F 전체 화면」(타이틀·메인·일시정지 조작 안내 줄의 끝 칸). F 키 자체는 App이 어디서나 듣는다.
- * 지원하지 않는 브라우저(아이폰 사파리)면 빈 목록.
+ * 「F 전체 화면」(타이틀·메인·일시정지 조작 안내 줄의 끝 칸). 켜져 있으면 「전체 화면 끄기」 — 랜딩의 「게임 시작」으로 온 사람은 처음부터 켜져 있다.
+ * 이름은 그릴 때마다 읽는다(켜고 끄면 메뉴가 안내 줄을 다시 그린다). F 키 자체는 App이 어디서나 듣는다. 지원하지 않는 브라우저(아이폰 사파리)면 빈 목록.
  */
 export function fullscreenPrompt(ctx: MenuContext): Prompt[] {
   const toggle = ctx.on.toggleFullscreen;
   if (!toggle || !ctx.on.canFullscreen?.()) return [];
-  return [{ keys: ['F'], label: '전체 화면', action: () => toggle() }];
+  return [
+    {
+      keys: ['F'],
+      get label() {
+        return FULLSCREEN_LABEL[ctx.on.isFullscreen?.() ? 'on' : 'off'];
+      },
+      action: () => toggle(),
+    },
+  ];
 }
 
 /** 값이 달라졌을 때만 그리는 함수로 만든다: 방의 소식마다 화면을 통째로 다시 그리지 않아 포커스 · 전환 · 읽던 자리가 남는다. */

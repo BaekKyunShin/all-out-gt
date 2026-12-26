@@ -22,6 +22,7 @@
  */
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { onEnd } from './life';
 
 const SPEED = 100; // px/s, Mario Kart World 관찰값 80–90보다 살짝 빠르게(D6안: 사용자 요청 85 → 100)
 const SPEED_PHONE = 53; // px/s, 767px 이하(D6안: 45 → 53, 데스크톱과 같은 비율)
@@ -48,7 +49,8 @@ export function mountMarquee(): void {
     for (const t of tracks) t.style.setProperty('--dur', `${((t.offsetWidth + gap) / speed).toFixed(2)}s`);
   };
   measure();
-  new ResizeObserver(() => measure?.()).observe(band);
+  const sized = new ResizeObserver(() => measure?.());
+  sized.observe(band);
 
   // 멈춤 버튼. 누른 멈춤은 스크롤 속도 흐름보다 앞선다(CSS의 animation-play-state가 멈추게 한다).
   const pause = root.querySelector<HTMLButtonElement>('[data-marquee-pause]');
@@ -63,7 +65,12 @@ export function mountMarquee(): void {
   root.dataset.ready = '1';
 
   gsap.registerPlugin(ScrollTrigger);
-  gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
+  const mm = gsap.matchMedia();
+  onEnd(() => {
+    sized.disconnect();
+    mm.revert();
+  });
+  mm.add('(prefers-reduced-motion: no-preference)', () => {
     const rate = { v: 1 };
     let shown = 1;
     const apply = (): void => {

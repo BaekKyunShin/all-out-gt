@@ -17,6 +17,18 @@
         location.replace('/' + location.search + location.hash);
       })();
     </script>
+    <!--
+      랜딩의 「게임 시작」은 페이지를 옮기지 않아(site/handover.ts) 랜딩과 이 페이지가 한 문서의 두 주소다. 그 이력은 이 페이지를 새로 고쳐도 남아,
+      뒤로 가면 브라우저가 주소만 바꾸고 화면은 게임 그대로 둔다 → 그 주소를 새로 연다. 달리는 중이면 떠나기 확인(src/app/pageGuard.ts)이 먼저 뜬다.
+    -->
+    <script>
+      (function () {
+        var here = location.pathname;
+        addEventListener('popstate', function () {
+          if (location.pathname !== here) location.reload();
+        });
+      })();
+    </script>
     <meta name="theme-color" content="#05070b" />
     <title>ALL OUT GT</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -28,8 +40,9 @@
     <!-- 로딩 화면 사진(#boot-art) 고르기 + 미리 받기: 랜딩에서 「게임 시작」을 누른 순간 떠 있던 사진(site/launch.ts rememberPhoto가 이 탭에 이름을 적는다)으로 연다.
          적힌 것이 없으면(새 탭에서 주소로 옴) 랜딩 첫 장. 지우지 않으므로 새로 고침·품질을 바꿔 다시 열기에서도 같은 사진이다.
          고른 사진 하나만 처음부터 받게 link와 #boot-art img의 주소를 스크립트가 적는다. 후보(srcset·sizes)는 랜딩과 같다 — 랜딩에서 오면 받아 둔 것을 그대로 쓴다
-         (src/ui/bootArt.test.ts · site/launch.test.ts가 같게 지킨다). -->
-    <script>
+         (src/ui/bootArt.test.ts · site/launch.test.ts가 같게 지킨다).
+         data-direct = 이 페이지를 바로 열 때만 돈다: 랜딩에서 이어받을 때는(site/handover.ts) 덮개에 떠 있던 사진을 그대로 물려받아 고르지도 받지도 않는다. -->
+    <script data-direct>
       (function () {
         var name = 'sunset-lambo';
         try {
@@ -339,7 +352,7 @@
       <canvas id="game-canvas"></canvas>
       <div id="boot-art">
         <img sizes="(min-width: 768px) 100vw, 134vw" width="1920" height="1080" fetchpriority="high" alt="" />
-        <script>
+        <script data-direct>
           (function () {
             var img = document.querySelector('#boot-art img');
             img.srcset = document.querySelector('link[rel="preload"][imagesrcset]').getAttribute('imagesrcset');
@@ -354,7 +367,7 @@
       사진 없이 한 번 그려진 뒤에 오면 0.2초에 서서히 세운다(그림 = 첫 rAF: 그 프레임을 그리기 직전에 돈다).
       못 받으면(이미 못 받았어도 — 다 받았다지만 크기 0) 숨긴 그대로 바탕의 흐린 자리 그림(크기를 준 그림은 깨진 그림 표시·테두리를 그린다).
     -->
-    <script>
+    <script data-direct>
       (function () {
         var art = document.getElementById('boot-art');
         var img = art && art.querySelector('img');

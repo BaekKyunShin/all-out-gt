@@ -14,9 +14,11 @@ import { inLobby } from '../ui/menu/roomPlace';
 import type { RoomLinkView } from '../ui/online/menuRoom';
 import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
-import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
+import { keyboardLock } from './enterFullscreen';
+import { FullscreenControl, StartFullscreen, listenFullscreenKeys, markFullscreen, resumeFullscreen, takeFullscreen } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import { RACE_KEYS, type LaunchParams } from './launchParams';
+import { HOME_URL, releaseOnLeave } from './leave';
 import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
@@ -270,7 +272,7 @@ export class App {
   private readonly quality: QualityLevel;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
-  /** 랜딩의 게임 시작 버튼으로 왔으면 타이틀에서 시작할 때 한 번 전체 화면을 켠다. */
+  /** 랜딩의 「게임 시작」이 전체 화면을 켜지 못했으면 타이틀에서 시작할 때 한 번 켠다. */
   private readonly startFullscreen: StartFullscreen;
   /** 온라인 기록판 서버(같은 출처의 /api). */
   readonly api: Api;
@@ -355,8 +357,13 @@ export class App {
       this.save.update((d) => {
         d.seen.challengeIntro = true;
       });
-    this.fullscreen = new FullscreenControl(document, (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard);
-    this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart);
+    this.fullscreen = new FullscreenControl(document, keyboardLock());
+    this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart && document.documentElement.dataset.fullscreen !== 'on');
+    if (takeFullscreen(sessionStore())) resumeFullscreen(window, this.fullscreen, () => !this.game.underway);
+    // 레이스 조작 안내의 F 이름(메뉴 안내 줄은 메뉴가 따로 듣는다). 랜딩의 「게임 시작」으로 왔으면 처음부터 켜져 있다.
+    const nameF = (): void => this.game.setFullscreen(this.fullscreen.active);
+    this.fullscreen.addEventListener('change', nameF);
+    nameF();
     this.strayKeys.listen(window); // 전체 화면의 F보다 먼저
     listenFullscreenKeys(window, this.fullscreen, () => this.toggleFullscreen());
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.
@@ -393,8 +400,12 @@ export class App {
         this.reopen();
       },
       canFullscreen: () => this.fullscreen.supported,
+      isFullscreen: () => this.fullscreen.active,
+      onFullscreen: (fn) => this.fullscreen.addEventListener('change', fn),
       toggleFullscreen: () => this.toggleFullscreen(),
       titleStart: () => this.startFullscreen.onStart(),
+      // 메뉴는 그대로 둔다: 창 모드에서 Esc를 또 누르면 브라우저가 옮기기를 멈추는데, 메뉴가 없으면 갇힌다.
+      leave: () => location.assign(HOME_URL),
       autopilot: params.autopilot,
       // 계정 화면(로그인·계정 만들기·계정 지우기): 화면은 게임을 모르고 이것만 안다.
       online: {
@@ -469,6 +480,7 @@ export class App {
       },
       presence: (at) => this.game.setPresence(at),
     }, this.fullscreen);
+    releaseOnLeave(window, () => this.game.release(), () => location.reload());
     // 전체 화면을 끈 Esc는 레이스 포기의 첫 번째가 아니다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다).
     this.fullscreen.addEventListener('browserexit', () => this.game.forgetEsc());
     this.game.onRoomQuit = () => this.leaveRoomRace();
@@ -601,6 +613,7 @@ export class App {
 
   /** 페이지를 다시 연다. 다시 열린 페이지의 첫 그림(index.html의 로딩 화면)과 같은 화면을 먼저 세워, 다시 여는 동안 화면이 바뀌지 않는다. */
   private reopen(): void {
+    markFullscreen(sessionStore(), this.fullscreen.active);
     this.menu.hide();
     this.game.coverScene();
     bootScreen()?.show();

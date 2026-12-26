@@ -1,7 +1,8 @@
 import type { RoomSay } from '../../online/room/client';
 import { sameConfig } from '../../online/room/protocol';
 import type { RoomConfig, RoomView } from '../../online/room/protocol';
-import { aboutOf, armedKey, CONFIRM_MS, goOf, isHost, isLimited, isOutdated, LOBBY_START, seatKey, seatOf, targetsOf, waitingFor } from './roomModel';
+import { CONFIRM_MS, DEAF_MS } from '../kit/askTwice';
+import { aboutOf, armedKey, goOf, isHost, isLimited, isOutdated, LOBBY_START, seatKey, seatOf, targetsOf, waitingFor } from './roomModel';
 import type { ChatLine } from './roomChat';
 import type { GoAct, LobbyFocus, LobbyRoom, LobbyUi } from './roomModel';
 
@@ -29,8 +30,6 @@ export type LobbyAct =
 
 export interface Pressed { ui: LobbyUi; act: LobbyAct | null }
 
-/** 누르려던 것이 방금 바뀌었거나 방금 처음 눌렀을 때 Enter를 듣지 않는 시간: 연타가 다음 뜻으로 이어지지 않게. */
-export const DEAF_MS = 500;
 const COPIED_MS = 2000, CALLED_MS = 900, CHANGED_MS = 2400;
 
 const only = (ui: LobbyUi): Pressed => ({ ui, act: null });
