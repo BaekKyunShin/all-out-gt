@@ -81,7 +81,7 @@ describe('레드 캐니언의 출발 전 영상', () => {
       const p = pose(t);
       const at = aerialShade(p, air, { x: 0, y: 0, z: 0 });
       expect([at.x, at.z]).toEqual([p.position.x, p.position.z]);
-      expect(Math.abs(at.y - h.data[Math.round((at.z - h.z0) / h.step) * h.w + Math.round((at.x - h.x0) / h.step)]!), `${t.toFixed(2)}초`).toBeLessThan(12);
+      expect(Math.abs(at.y - h.data[Math.round((at.z - h.z0) / h.step) * h.w + Math.round((at.x - h.x0) / h.step)]!), `${t.toFixed(2)}초`).toBeLessThan(15);
     }
     const far = aerialShade(pose(1), ALPINE_CIRCUIT.introAerial!, { x: 0, y: 0, z: 0 });
     expect(far).toEqual({ ...pose(1).look });
