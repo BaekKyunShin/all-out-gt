@@ -17,7 +17,7 @@ export interface NewsItem {
 
 export const NEWS: NewsItem[] = [
   // 메뉴 이름과 서킷 이름(뒤의 「오픈」까지), 끝의 「버그 수정」은 휴대폰에서 두 줄로 갈라지지 않게 줄을 바꾸지 않는 빈칸으로 잇는다
-  { date: '2026-12-26', tag: '업데이트', title: '실제 유타 협곡 지형으로 만든 새 서킷 ‘레드\u00a0캐니언’\u00a0오픈', source: '4796ae8' },
+  { date: '2026-12-27', tag: '업데이트', title: '실제 유타 협곡 지형으로 만든 새 서킷 ‘레드\u00a0캐니언’\u00a0오픈', source: '4796ae8' },
   { date: '2026-12-26', tag: '업데이트', title: '날씨·시간대를 바꿀 때 화면이 깜빡이던 버그\u00a0수정', source: '3dfad53' },
   { date: '2026-12-24', tag: '업데이트', title: '실제 알프스를 달린다! 새 서킷 ‘알프스\u00a0밸리’\u00a0오픈', source: '10247ed' },
   { date: '2026-12-24', tag: '업데이트', title: '눈길 드리프트에 눈보라 효과 추가', source: 'f5ab1b6' },
@@ -34,7 +34,7 @@ export const NEWS: NewsItem[] = [
 
 /** 첫 화면에 보이는 줄 수(탭마다). 포털 소식 목록처럼 짧게 두고 나머지는 「지난 소식 모두 보기」로 여는 소식 창으로. */
 export const NEWS_MAX = 5;
-/** 빌드 날짜에서 이 날수 안에 올라온 소식에는 N 표시를 단다. */
+/** 빌드 날짜에서 이 날수 안에 올라온 소식에는 N 표시를 단다(밤에 올리며 다음 날로 적은 소식에도). */
 export const NEW_DAYS = 3;
 
 export const NEWS_TABS: (NewsTag | '전체')[] = ['전체', '공지', '업데이트'];
@@ -78,8 +78,7 @@ function frontNews(items: NewsItem[]): { item: NewsItem; older: boolean }[] {
 export function renderNews(items: NewsItem[] = NEWS, today?: string): string {
   return frontNews(items)
     .map(({ item: n, older }) => {
-      const age = today ? daysBetween(n.date, today) : Infinity;
-      const isNew = age >= 0 && age < NEW_DAYS;
+      const isNew = today !== undefined && daysBetween(n.date, today) < NEW_DAYS;
       return `<li class="news__row" data-tag="${esc(n.tag)}"${older ? ' data-older hidden' : ''}>
                 <a href="#info-log" data-info-open="log">
                   <span class="news__tag" data-t="${esc(n.tag)}">${esc(n.tag)}</span>
