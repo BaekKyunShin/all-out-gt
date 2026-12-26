@@ -18,9 +18,14 @@ export interface WorkPoolOptions<Job, Out> {
   signal?: AbortSignal;
 }
 
-/** 무거운 셈(그림 바꾸기·메시 풀기)을 워커 몇에 나눠 준다. 다 쓰면 close로 내보낸다. signal이 끊기면 하던 것까지 멈춘다. */
+/** 이 PC에서 한꺼번에 돌릴 워커 수: 화면을 그리는 스레드와 브라우저가 쓸 몫을 남긴다(너무 많으면 오히려 화면이 멈칫하고 메모리도 겹친다). */
+export const hands = (most: number): number => Math.min(most, Math.max(3, (navigator.hardwareConcurrency || 4) - 2));
+
+/** 무거운 셈(그림 바꾸기·메시 풀기)을 워커 몇에 나눠 준다: 먼저 끝난 워커가 남은 일을 온 차례대로 이어받는다. 다 쓰면 close로 내보낸다. signal이 끊기면 하던 것까지 멈춘다. */
 export class WorkPool<Job, Out> {
   private readonly workers: Worker[] = [];
+  private readonly idle: Worker[] = [];
+  private readonly line: { ask: Ask<Job>; transfer: Transferable[] }[] = [];
   private readonly waiting = new Map<number, { resolve: (out: Out) => void; reject: (e: Error) => void }>();
   private readonly here: WorkPoolOptions<Job, Out>['run'];
   private readonly signal?: AbortSignal;
@@ -39,30 +44,41 @@ export class WorkPool<Job, Out> {
         this.waiting.delete(data.id);
         if (data.error === undefined) job?.resolve(data.out as Out);
         else job?.reject(new Error(data.error));
+        this.feed(w);
       };
       w.onerror = (e) => {
         for (const j of this.waiting.values()) j.reject(new Error(e.message));
         this.waiting.clear();
       };
       this.workers.push(w);
+      this.idle.push(w);
     }
   }
 
-  /** transfer = 베끼지 않고 넘길 것(이쪽에서는 더 쓰지 못한다). */
-  run(job: Job, transfer: Transferable[] = []): Promise<Out> {
+  /** 줄의 맨 앞 일을 이 워커에게. 없으면 쉰다. */
+  private feed(w: Worker): void {
+    const next = this.line.shift();
+    if (next) w.postMessage(next.ask, next.transfer);
+    else this.idle.push(w);
+  }
+
+  /** transfer = 베끼지 않고 넘길 것(이쪽에서는 더 쓰지 못한다). first = 기다리는 줄의 맨 앞에 세운다. */
+  run(job: Job, transfer: Transferable[] = [], first = false): Promise<Out> {
     if (this.signal?.aborted) return Promise.reject(new Error('닫힘'));
     if (this.workers.length === 0) return this.here(job, this.signal);
     const id = this.next++;
     return new Promise((resolve, reject) => {
       this.waiting.set(id, { resolve, reject });
-      this.workers[id % this.workers.length]!.postMessage({ id, job } satisfies Ask<Job>, transfer);
+      this.line[first ? 'unshift' : 'push']({ ask: { id, job }, transfer });
+      const w = this.idle.shift();
+      if (w) this.feed(w);
     });
   }
 
   close(): void {
     this.signal?.removeEventListener('abort', this.stop);
     for (const w of this.workers) w.terminate();
-    this.workers.length = 0;
+    this.workers.length = this.idle.length = this.line.length = 0;
     for (const j of this.waiting.values()) j.reject(new Error('닫힘'));
     this.waiting.clear();
   }

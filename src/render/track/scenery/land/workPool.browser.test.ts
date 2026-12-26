@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WorkPool } from './workPool';
+import { hands, WorkPool } from './workPool';
 
-/** 받은 수를 두 배로 돌려주는 워커(0이면 던진다). */
-const SOURCE = `onmessage = ({ data: { id, job } }) => setTimeout(() => postMessage(job.n === 0 ? { id, error: '영' } : { id, out: job.n * 2 + (job.bytes ? job.bytes.byteLength : 0) }), job.wait ?? 0);`;
+/** 받은 수를 두 배로 돌려주는 워커(0이면 던진다). busy = 이만큼(ms) 쉬지 않고 셈한다. */
+const SOURCE = `onmessage = ({ data: { id, job } }) => { const t = performance.now(); while (performance.now() - t < (job.busy ?? 0)); setTimeout(() => postMessage(job.n === 0 ? { id, error: '영' } : { id, out: job.n * 2 + (job.bytes ? job.bytes.byteLength : 0) }), job.wait ?? 0); };`;
 const make = (): Worker => new Worker(URL.createObjectURL(new Blob([SOURCE], { type: 'text/javascript' })));
 interface Job {
   n: number;
   wait?: number;
+  busy?: number;
   bytes?: ArrayBuffer;
 }
 const here = (job: Job): Promise<number> => Promise.resolve(job.n * 200);
@@ -21,6 +22,31 @@ describe('WorkPool(워커에 일 나눠 주기)', () => {
     expect(bytes.byteLength).toBe(0);
     expect(await all).toEqual([2, 4, 16, 8]);
     pool.close();
+  });
+
+  it('먼저 끝난 워커가 남은 일을 이어받는다: 오래 걸리는 일 뒤에 줄 서지 않는다', async () => {
+    const pool = new WorkPool<Job, number>({ size: 2, make, run: here });
+    await Promise.all([pool.run({ n: 1 }), pool.run({ n: 1 })]); // 워커가 뜨는 시간을 뺀다
+    const order: number[] = [];
+    await Promise.all([{ n: 9, busy: 400 }, { n: 2, busy: 5 }, { n: 3, busy: 5 }, { n: 4, busy: 5 }, { n: 5, busy: 5 }].map((job) => pool.run(job).then(() => order.push(job.n))));
+    expect(order).toEqual([2, 3, 4, 5, 9]);
+    pool.close();
+  });
+
+  it('급한 일은 줄의 맨 앞에 선다', async () => {
+    const pool = new WorkPool<Job, number>({ size: 1, make, run: here });
+    const order: number[] = [];
+    const go = (n: number, first?: boolean): Promise<number> => pool.run({ n, busy: 5 }, [], first).then(() => order.push(n));
+    await Promise.all([go(1), go(2), go(3), go(4, true)]);
+    expect(order).toEqual([1, 4, 2, 3]);
+    pool.close();
+  });
+
+  it('워커 수는 화면을 그릴 몫을 남기고, 아무리 많아도 상한을 넘지 않는다', () => {
+    for (const [cores, want] of [[2, 3], [4, 3], [8, 6], [14, 8], [undefined, 3]] as const) {
+      vi.stubGlobal('navigator', { hardwareConcurrency: cores });
+      expect(hands(8), `${cores}`).toBe(want);
+    }
   });
 
   it('하나가 실패해도 나머지는 받는다', async () => {
