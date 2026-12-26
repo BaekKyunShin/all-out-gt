@@ -32,7 +32,7 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 |---|---|---|
 | `car` | 차 id(`src/data/cars.ts`, 예 `porsche-911-gt3-rs`) | 플레이어 차 |
 | `paint` | 여섯 자리 16진수(예 `2366c4`) | 플레이어 차 색 |
-| `track` | `coast`(기본·1번, 크레센트 베이 — 쉬운 해안 코스) · `canyon`(2번, 레드 캐니언 — 붉은 협곡) · `alpine`(3번, 알프스 밸리 — 산악 코스) · `city`(4번, 네오 시티) · `proving`(시험 트랙) | `src/data/tracks/index.ts`. 메뉴로 시작하면 마지막에 고른 트랙(`save.last.trackId`) |
+| `track` | `coast`(기본·1번, 크레센트 베이 — 쉬운 해안 코스) · `alpine`(2번, 알프스 밸리 — 산악 코스) · `canyon`(3번, 레드 캐니언 — 붉은 협곡) · `city`(4번, 네오 시티) · `proving`(시험 트랙) | `src/data/tracks/index.ts`. 메뉴로 시작하면 마지막에 고른 트랙(`save.last.trackId`) |
 | `tod` / `weather` | `day`·`sunset`·`night` / `clear`·`rain`·`fog`·`snow` | 시간대·날씨 |
 | `laps` / `ai` | 1~10 / 0~7 | 랩 수 / AI 상대 수 |
 | `mode` | `race`(기본)·`challenge` | `challenge`면 기록 도전(혼자 정지 출발 한 바퀴 + 내 최고 기록의 반투명한 차, 랩·상대 수 무시)을 주소의 차·트랙·조건으로 바로 시작. 로그인 전이면 메뉴를 띄우고 계정 화면부터(로그인하면 기록 도전 설정 — 주소의 차·트랙은 쓰지 않는다), 자동 주행이면 저장하지 않는 메모리 사본으로 바로. 모르는 값은 `race` |
