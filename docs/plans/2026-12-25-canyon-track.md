@@ -12,7 +12,7 @@
 > - 공용 코드는 `scenery/land/`. 옮기기 전후 화면은 같다(`shots.mjs` 평균 차이: 알프스 낮·노을·밤·비 0.000, 해안 0.038, 도심 0.000 / 255).
 > - 이때 남은 실패 둘(`site/auth.test.ts` · `site/tracklen.test.ts` — 랜딩에 서킷이 셋이다)은 8단계에서 고쳤다.
 >
-> **3 · 4단계 끝, 관문 ① 통과**(2026-12-25, 사용자 「좋아」 — 보여 준 페이지 <https://claude.ai/artifact/Nc5zXzJ4tNEVpBjUaS7zNM>). 처음부터 굽기: `node scripts/assets/canyon.mjs fetch surface grade mesh land ring soil soilFar unwrap paint detail brush plants plantsFar rocks skyline write credits`(받은 뒤로는 약 6분, `brush`는 Sketchfab 토큰이 있어야 한다). 무엇을 바꾸면 어디부터 돌리나: 메시 → `mesh ring unwrap paint write` · 먼 땅 → `land ring soilFar unwrap paint plantsFar write` · 색 → `paint write` · 흙 → `soil soilFar paint write` · 덤불의 그림 → `brush` · 자리 → `plants plantsFar rocks` · 해 자리 → `skyline` · 셰이더 → 굽지 않는다.
+> **3 · 4단계 끝, 관문 ① 통과**(2026-12-25, 사용자 「좋아」 — 보여 준 페이지 <https://claude.ai/artifact/Nc5zXzJ4tNEVpBjUaS7zNM>). 처음부터 굽기: `node scripts/assets/canyon.mjs fetch surface grade mesh land ring soil soilFar unwrap paint detail brush plants plantsFar rocks skyline write credits`(받은 뒤로는 약 6분, `brush`는 Sketchfab 토큰이 있어야 한다. `fetch`는 지형만 받는다 — 절벽 사진 · 재질 스캔은 손으로 받아 둔 것, `scripts/assets/canyon/photos.mjs` 첫 주석). 무엇을 바꾸면 어디부터 돌리나: 메시 → `mesh ring unwrap paint write` · 먼 땅 → `land ring soilFar unwrap paint plantsFar write` · 색 → `paint write` · 흙 → `soil soilFar paint write` · 덤불의 그림 → `brush` · 자리 → `plants plantsFar rocks` · 해 자리 → `skyline` · 셰이더 → 굽지 않는다.
 >
 > 설계와 달라진 것
 > - **그늘을 시간대마다 굽지 않는다.** 땅과 바위의 높이(1m · 먼 곳 8m)만 받아, 해가 놓인 자리에서 「이 높이 아래는 그늘」 그림을 게임이 셈한다(`shade.ts`). 그래서 어느 시간대든 받는 자료가 같다.

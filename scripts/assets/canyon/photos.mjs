@@ -1,4 +1,5 @@
 // 절벽의 무늬가 되는 사진 조각. 원본은 위키미디어 공용의 퍼블릭 도메인·CC0 사진과 Poly Haven 스캔(CC0) — 출처는 SOURCES, 크레딧은 credits 단계가 적는다.
+// 받는 단계가 없다: SOURCES의 page에서 원본 크기를 받아 .assets-cache/canyon/<file>에 두고, 스캔 셋(credits.mjs SCANS)은 polyhaven.com/a/<이름>의 diff · nor_gl JPG(2K, cliff_side는 4K도)를 scans/<이름>/에 둔다.
 //   box = 원본에서 자르는 네모(px: x0, y0, x1, y1), wide·tall = 그 자리의 실제 크기(m, 사람·나무·알려진 바위 높이로 어림), step = 담는 촘촘함(m), gray = 색은 버리고 밝기만(노을빛 사진), calm = 명암을 누르는 거듭제곱(그늘이 깊은 사진), share = 고르는 몫(세로 줄이 센 사진은 드물게).
 import { join } from 'node:path';
 import sharp from 'sharp';

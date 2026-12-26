@@ -85,7 +85,7 @@ describe('방장의 레이스 설정', () => {
     expect(m.calls.conditions.at(-1)).toEqual({ timeOfDay: 'night', weather: 'clear' });
     expect(m.root().dataset.tod).toBe('night'); // 가림막도 그 장면의 것
     await press('{ArrowDown}{ArrowDown}{ArrowRight}');
-    expect(m.$('.mn-setup__aside')!.textContent).toBe('총11.1 km'); // 레드 캐니언 3.8 km × 3랩(크레센트 베이면 다르다)
+    expect(m.$('.mn-setup__aside')!.textContent).toBe('총11.1 km'); // 알프스 밸리 3.7 km × 3랩(크레센트 베이면 다르다)
     expect(sent()).toEqual([]);
     await expect.poll(sent, { timeout: 2000 }).toEqual([{ ...BASE, trackId: 'alpine', timeOfDay: 'night', laps: 3 }]);
     expect(m.screen()).toBe('setup');
