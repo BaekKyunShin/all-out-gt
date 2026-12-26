@@ -7,25 +7,25 @@ const req = (url: string, headers: Record<string, string> = {}) => new Request(u
 
 describe('publicOrigin', () => {
   it('앞단이 붙인 x-forwarded-proto · x-forwarded-host를 먼저 본다', () => {
-    expect(publicOrigin(req('http://internal:3000/api/signup', { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'all-out-gt.vercel.app' }))).toBe(
-      'https://all-out-gt.vercel.app',
+    expect(publicOrigin(req('http://internal:3000/api/signup', { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'alloutgt.com' }))).toBe(
+      'https://alloutgt.com',
     );
   });
 
   it('여러 값이면 첫 값(앞뒤 공백 무시), 대소문자·기본 포트는 정리한다', () => {
     expect(
-      publicOrigin(req('http://internal/api/me', { 'x-forwarded-proto': ' HTTPS , http', 'x-forwarded-host': 'All-Out-GT.vercel.app:443, internal' })),
-    ).toBe('https://all-out-gt.vercel.app');
+      publicOrigin(req('http://internal/api/me', { 'x-forwarded-proto': ' HTTPS , http', 'x-forwarded-host': 'AllOutGT.com:443, internal' })),
+    ).toBe('https://alloutgt.com');
   });
 
   it('x-forwarded-host가 없으면 host 머리글, 그것도 없으면 요청 주소의 호스트', () => {
-    expect(publicOrigin(req('http://internal/api/me', { 'x-forwarded-proto': 'https', host: 'all-out-gt.vercel.app' }))).toBe('https://all-out-gt.vercel.app');
+    expect(publicOrigin(req('http://internal/api/me', { 'x-forwarded-proto': 'https', host: 'alloutgt.com' }))).toBe('https://alloutgt.com');
     expect(publicOrigin(req('http://localhost:5173/api/me', { 'x-forwarded-proto': 'https' }))).toBe('https://localhost:5173');
   });
 
   it('머리글이 없으면 요청 주소 그대로(개발 서버)', () => {
     expect(publicOrigin(req('http://localhost:5173/api/me'))).toBe('http://localhost:5173');
-    expect(publicOrigin(req('https://all-out-gt.vercel.app/api/me'))).toBe('https://all-out-gt.vercel.app');
+    expect(publicOrigin(req('https://alloutgt.com/api/me'))).toBe('https://alloutgt.com');
   });
 
   it('http·https가 아닌 x-forwarded-proto는 무시한다', () => {

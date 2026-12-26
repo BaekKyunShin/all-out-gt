@@ -5,7 +5,7 @@ import { roomToReturn, roomUrl, watchRoom } from './roomPage';
 const CODE = '482913';
 const view = (link: RoomLinkView['link'], code: string | null = CODE): RoomLinkView => ({ code, link, you: null, room: null });
 const off = (why: Extract<RoomLinkView['link'], { at: 'off' }>['why'], code: string | null = CODE): RoomLinkView => view({ at: 'off', why }, code);
-const HOME = 'https://all-out-gt.vercel.app/play/';
+const HOME = 'https://alloutgt.com/play/';
 
 describe('roomToReturn — 페이지를 다시 열면 돌아갈 방', () => {
   it('방에 있거나 들어가는 중이거나 끊겼으면 그 방', () => {

@@ -31,13 +31,13 @@ describe('depsFromEnv', () => {
       const r = depsFromEnv({ DATABASE_URL: URL, LIMIT_SALT: SALT, ALLOWED_ORIGINS: v });
       return 'deps' in r ? r.deps.allowedOrigins : r.problem;
     };
-    expect(of(' https://all-out-gt.vercel.app , https://Example.com:443/ ,')).toEqual(['https://all-out-gt.vercel.app', 'https://example.com']);
+    expect(of(' https://alloutgt.com , https://Example.com:443/ ,')).toEqual(['https://alloutgt.com', 'https://example.com']);
     expect(of(undefined)).toBeUndefined();
     expect(of('')).toBeUndefined();
   });
 
   it.each([
-    ['ALLOWED_ORIGINS에 주소가 아닌 값', { DATABASE_URL: URL, LIMIT_SALT: SALT, ALLOWED_ORIGINS: 'https://all-out-gt.vercel.app, nope' }],
+    ['ALLOWED_ORIGINS에 주소가 아닌 값', { DATABASE_URL: URL, LIMIT_SALT: SALT, ALLOWED_ORIGINS: 'https://alloutgt.com, nope' }],
     ['DATABASE_URL 없음', { LIMIT_SALT: SALT }],
     ['DATABASE_URL 빈 값', { DATABASE_URL: '', LIMIT_SALT: SALT }],
     ['DATABASE_URL 형식이 틀림', { DATABASE_URL: 'not a url', LIMIT_SALT: SALT }],

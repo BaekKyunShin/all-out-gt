@@ -3,9 +3,10 @@
   "regions": ["sin1"],
   "redirects": [
     {
-      "source": "/(.*)",
-      "has": [{ "type": "host", "value": "apex-overdrive-five\\.vercel\\.app" }],
-      "destination": "https://all-out-gt.vercel.app/$1",
+      "source": "/((?!api/).*)",
+      "has": [{ "type": "host", "value": "(?:all-out-gt|apex-overdrive-five)\\.vercel\\.app" }],
+      "missing": [{ "type": "header", "key": "sec-fetch-mode", "value": "(?:cors|no-cors|same-origin)" }],
+      "destination": "https://alloutgt.com/$1",
       "permanent": true
     },
     { "source": "/play", "destination": "/play/", "permanent": true }

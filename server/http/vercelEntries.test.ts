@@ -31,7 +31,7 @@ describe('Vercel 함수 진입점', () => {
     const ready = { db: { query: vi.fn() }, ipSalt: 'salt-0123456789abcdef' };
     deps.deploymentDeps.mockReturnValue(ready);
     const mod = (await import(join(API, `${route}.ts`))) as { default: { fetch(req: Request): Promise<Response> } };
-    const req = new Request(`https://all-out-gt.vercel.app/api/${route}`);
+    const req = new Request(`https://alloutgt.com/api/${route}`);
     const res = await mod.default.fetch(req);
     expect(await res.text()).toBe(route);
     expect(handle).toHaveBeenCalledExactlyOnceWith(route, req, ready);

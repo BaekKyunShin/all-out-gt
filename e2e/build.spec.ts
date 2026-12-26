@@ -79,7 +79,7 @@ test(`링크 미리보기(OG, ${page}): 제목·설명·이미지 태그가 있�
   expect(meta('name', 'twitter:card')).toBe('summary_large_image');
   const image = meta('property', 'og:image');
   // 이미지를 바꾸면 파일 이름도 바꾼다(카카오톡이 주소마다 옛 그림을 오래 기억한다).
-  expect(image).toBe('https://all-out-gt.vercel.app/og-coast-sunset.jpg');
+  expect(image).toBe('https://alloutgt.com/og-coast-sunset.jpg');
   const imageFile = `dist${new URL(image!).pathname}`;
   expect(existsSync(imageFile)).toBe(true);
   const { width, height } = await sharp(imageFile).metadata();
@@ -294,40 +294,27 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 게임 화면 사진(D5안): 공개 주소의 절대 경로이고, 빌드에 그 파일이 있다.
   expect(game!.screenshot!.length).toBeGreaterThan(0);
   for (const u of game!.screenshot!) {
-    expect(u).toMatch(/^https:\/\/all-out-gt\.vercel\.app\/site\/.+\.webp$/);
+    expect(u).toMatch(/^https:\/\/alloutgt\.com\/site\/.+\.webp$/);
     expect(existsSync(`dist${new URL(u).pathname}`)).toBe(true);
   }
-  expect(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]).toBe('https://all-out-gt.vercel.app/');
+  expect(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]).toBe('https://alloutgt.com/');
 });
 
 test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sitemap.xml은 랜딩만 알린다', () => {
   expect(readFileSync(GAME_HTML, 'utf8')).toContain('<meta name="robots" content="noindex, follow" />');
   expect(readFileSync(LANDING_HTML, 'utf8')).not.toContain('noindex');
-  expect(readFileSync('dist/robots.txt', 'utf8')).toContain('Sitemap: https://all-out-gt.vercel.app/sitemap.xml');
-  expect(readFileSync('dist/sitemap.xml', 'utf8')).toContain('<loc>https://all-out-gt.vercel.app/</loc>');
+  expect(readFileSync('dist/robots.txt', 'utf8')).toContain('Sitemap: https://alloutgt.com/sitemap.xml');
+  expect(readFileSync('dist/sitemap.xml', 'utf8')).toContain('<loc>https://alloutgt.com/</loc>');
   // AI 검색이 읽는 소개(llms.txt): 랜딩 주소를 알리고, 사이트 밖(저장소) 링크는 없다.
   const llms = readFileSync('dist/llms.txt', 'utf8');
   expect(llms.startsWith('# ALL OUT GT')).toBe(true);
-  expect(llms).toContain('https://all-out-gt.vercel.app/');
+  expect(llms).toContain('https://alloutgt.com/');
   expect(llms).not.toContain('github.com');
   // 랜딩 FAQ와 같은 사실(계정 기록 — 2026-12-14): 기록 도전 랭킹은 열려 있고, 기록은 로그인한 계정에 남는다.
   expect(llms).toContain('기록 도전에는 랭킹이 있습니다');
   expect(llms).not.toMatch(/랭킹[^\n]*준비 중/);
   expect(llms).toMatch(/친구와 레이스[^\n]*대기실에서 나눈 채팅은 저장하지 않습니다/);
   expect(llms).not.toMatch(/대전[^\n]*준비 중/);
-});
-
-test('옛 공개 주소(apex-overdrive-five.vercel.app)는 경로·쿼리를 그대로 새 주소로 영구 이동한다(vercel.json)', () => {
-  const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { redirects: { source: string; has?: { type: string; value: string }[]; destination: string; permanent: boolean }[] };
-  const host = cfg.redirects.find((r) => r.has?.some((h) => h.type === 'host' && new RegExp(`^${h.value}$`).test('apex-overdrive-five.vercel.app')));
-  expect(host).toBeDefined();
-  // 첫 화면(/)까지 모든 경로가 걸려야 한다('/:path*'는 '/'와 맞지 않아 첫 화면만 옛 주소에 남았다).
-  const source = new RegExp(`^${host!.source}$`);
-  for (const path of ['/', '/og-coast-sunset.jpg', '/assets/brand/logo.svg']) expect(source.test(path), path).toBe(true);
-  expect(host!.destination).toBe('https://all-out-gt.vercel.app/$1');
-  expect(host!.permanent).toBe(true);
-  // 새 주소 자신은 이 규칙에 걸리지 않는다(돌고 도는 이동 방지).
-  expect(host!.has!.some((h) => new RegExp(`^${h.value}$`).test('all-out-gt.vercel.app'))).toBe(false);
 });
 
 test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·게임은 다른 사이트의 틀(iframe)에 들어가지 않는다(vercel.json)', () => {

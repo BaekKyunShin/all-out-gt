@@ -24,7 +24,7 @@ const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.1
 
 /** 랜딩 머리의 그리기 전 스크립트를(script로 게임 것을) 이 주소 · 기기로 돌린다. */
 function head(path: string, { ua = IPHONE, coarse = true, fine = false } = {}, script = scripts[0]!) {
-  const url = new URL(path, 'https://all-out-gt.vercel.app');
+  const url = new URL(path, 'https://alloutgt.com');
   const root = { dataset: {} as Record<string, string>, style: {} as Record<string, string>, classList: { add: vi.fn(), remove: vi.fn() } };
   const replace = vi.fn<(to: string) => void>();
   const timers: [() => void, number][] = [];
@@ -136,7 +136,7 @@ function open(code: string, answer: ApiResult<RoomAnswer> | Promise<ApiResult<Ro
   const text = lay(code);
   const api = { room: vi.fn(async () => answer) };
   const copy = vi.fn(async (_text: string) => copied);
-  const mounted = mountInvite({ api, copy, origin: 'https://all-out-gt.vercel.app' });
+  const mounted = mountInvite({ api, copy, origin: 'https://alloutgt.com' });
   return { mounted, api, copy, text, button: document.querySelector<HTMLButtonElement>('.invite__copy')! };
 }
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -171,7 +171,7 @@ describe('초대 안내', () => {
     await settle();
     expect(shown()).toBe(true);
     expect(text()).toBe(
-      'Kyun 님이 레이스에 초대했습니다 PC에서 all-out-gt.vercel.app에 접속해‘게임 시작’을 누른 뒤 ‘친구와 레이스’ 메뉴에서초대 코드를 입력하세요. 482 913 PC에서 링크를 열면 코드 없이 바로 들어갑니다. 초대 링크 복사',
+      'Kyun 님이 레이스에 초대했습니다 PC에서 alloutgt.com에 접속해‘게임 시작’을 누른 뒤 ‘친구와 레이스’ 메뉴에서초대 코드를 입력하세요. 482 913 PC에서 링크를 열면 코드 없이 바로 들어갑니다. 초대 링크 복사',
     );
   });
 
@@ -212,7 +212,7 @@ describe('초대 안내', () => {
     await settle();
     button.click();
     await settle();
-    expect(copy).toHaveBeenCalledExactlyOnceWith('https://all-out-gt.vercel.app/?room=482913');
+    expect(copy).toHaveBeenCalledExactlyOnceWith('https://alloutgt.com/?room=482913');
     expect(button.textContent!.trim()).toBe('복사했습니다');
     expect(document.querySelector('.invite__check')!.hasAttribute('hidden')).toBe(false);
     await vi.advanceTimersByTimeAsync(1500);
@@ -230,7 +230,7 @@ describe('초대 안내', () => {
     await settle();
     button.click();
     await settle();
-    expect(text()).toMatch(/482 913 복사하지 못했습니다\.링크를 길게 눌러 복사해 주세요\. https:\/\/all-out-gt\.vercel\.app\/\?room=482913$/);
+    expect(text()).toMatch(/482 913 복사하지 못했습니다\.링크를 길게 눌러 복사해 주세요\. https:\/\/alloutgt\.com\/\?room=482913$/);
   });
 });
 
