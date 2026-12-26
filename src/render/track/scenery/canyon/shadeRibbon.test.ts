@@ -17,12 +17,12 @@ describe('shadeRibbon(차 그늘의 막이 될 길 둘레의 띠)', () => {
   const p = g.getAttribute('position');
   const index = g.getIndex()!;
 
-  it('노면과 갓길에 난간 밖 10m까지 덮는다(낮은 해에 난간 가까이 선 차의 지붕까지)', () => {
+  it('노면과 갓길에 난간 밖 14m까지 덮는다(낮은 해에 난간 가까이 선 차의 지붕까지)', () => {
     const per = p.count / (track.count + 1);
     for (let r = 0; r < track.count; r += 37) {
       const d = Array.from({ length: per }, (_, k) => (p.getX(r * per + k) - track.px[r]!) * track.lx[r]! + (p.getY(r * per + k) - track.py[r]!) * track.ly[r]! + (p.getZ(r * per + k) - track.pz[r]!) * track.lz[r]!);
-      expect(Math.max(...d)).toBeCloseTo(track.wallLeft[r]! + 10, 2);
-      expect(-Math.min(...d)).toBeCloseTo(track.wallRight[r]! + 10, 2);
+      expect(Math.max(...d)).toBeCloseTo(track.wallLeft[r]! + 14, 2);
+      expect(-Math.min(...d)).toBeCloseTo(track.wallRight[r]! + 14, 2);
     }
   });
 

@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import type { Track } from '../../../../sim/track/track';
 
 /** 난간 밖으로 더 내미는 폭(m): 낮은 해에 난간 가까이 선 차의 지붕을 스친 햇빛은 난간 밖 이만큼에 떨어진다. */
-const OVER = 10;
+const OVER = 14;
 
 /**
  * 막을 해 쪽으로 미는 거리(m). 낮과 달밤에는 구조물의 높이까지 넘는다. 노을(7°)에는 더 멀리 민다 —

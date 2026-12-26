@@ -30,6 +30,16 @@ export interface Unpacked {
   heights?: Heights;
 }
 
+/** 심을 것 하나를 푼다. 받다가 잘렸으면 그것만 뺀다: 같은 일에 든 땅과 절벽까지 못 서게 하지 않는다. */
+function planted<T>(what: string, read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (e) {
+    console.warn(`[협곡] ${what}를 풀지 못했다`, e);
+    return undefined;
+  }
+}
+
 export async function runUnpack({ file, land, heights }: UnpackJob): Promise<Unpacked> {
   const out: Unpacked = {};
   if (land) {
@@ -38,8 +48,10 @@ export async function runUnpack({ file, land, heights }: UnpackJob): Promise<Unp
       const { brush } = land;
       const foot = new Foothold(out.land.soil, land.place);
       const ground = foot.at.bind(foot);
-      const rocks = brush.rocks && rockParts(unpackRocks(brush.rocks, brush.box), ground, brush.road, brush.density);
-      out.land.brush = brushTiles([...(brush.plants ? unpackSpots(brush.plants, brush.box) : []), ...(rocks?.pebbles ?? [])], ground, brush.road, brush.density, brush.wide ? WIDE_CELL : undefined);
+      const { plants: spots, rocks: stones, box } = brush;
+      const rocks = stones && planted('바위의 자리', () => rockParts(unpackRocks(stones, box), ground, brush.road, brush.density));
+      const plants = spots && planted('덤불의 자리', () => unpackSpots(spots, box));
+      out.land.brush = brushTiles([...(plants ?? []), ...(rocks?.pebbles ?? [])], ground, brush.road, brush.density, brush.wide ? WIDE_CELL : undefined);
       if (rocks) out.land.rocks = { boulders: rocks.boulders, shapes: rocks.shapes };
     }
   }
