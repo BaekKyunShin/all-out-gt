@@ -71,7 +71,7 @@ describe('기록 — 빈 상태', () => {
     ['한 트랙만 있어도', ['coast']],
     ['협곡에만 없어도', ['coast', 'alpine', 'city']],
     ['네 서킷 다 있어도', TRACK_IDS],
-  ] as const)('1920×1080: %s 네 서킷 칸이 스크롤 없이 다 들어간다(목록 끝 흐림 없음)', async (_, done) => {
+  ] as const)('1920×1080: %s 네 서킷 칸과 통산이 스크롤 없이 다 들어간다(목록 끝 흐림 없음)', async (_, done) => {
     await page.viewport(1920, 1080);
     for (const id of done) m.race.add(raceAt(id, 83184, lap, { won: true }));
     for (const trackId of TRACK_IDS) for (const [surface, weather] of SURFACE_WEATHER) m.ghosts.submit(ghost({ trackId, surface, weather }));
@@ -81,11 +81,29 @@ describe('기록 — 빈 상태', () => {
     const list = m.$('.mn-rec__list')!;
     expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight + 1);
     expect(list.classList.contains('is-more')).toBe(false);
-    const rows = m.$$('.mn-record__chal');
-    expect(rows).toHaveLength(4);
-    expect(rows[3]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
-    // 제목과 겹치지 않는다
-    expect(m.$('.mn-record')!.getBoundingClientRect().top).toBeGreaterThan(m.$('.mn-screen h1, .mn-screen h2')!.getBoundingClientRect().bottom + 24);
+    expect(m.$$('.mn-record__chal')).toHaveLength(4);
+    expect(m.$('.mn-rec__career')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1);
+    // 제목과 겹치지 않고, 빈 칸이 많아 낮아져도 제목에서 멀어지지 않는다(남는 높이는 서킷 사이에 고루 나눈다)
+    const gap = m.$('.mn-record')!.getBoundingClientRect().top - m.$('.mn-screen h1, .mn-screen h2')!.getBoundingClientRect().bottom;
+    expect(gap).toBeGreaterThan(24);
+    expect(gap).toBeLessThan(80);
+  });
+
+  // 전체 화면이 아닌 1080p 창(브라우저 막대만큼 낮다)과 125% 배율의 노트북
+  it.each([
+    [1920, 950],
+    [1600, 900],
+    [1536, 864],
+  ] as const)('%i×%i: 기록이 다 있어도 네 서킷과 통산이 스크롤 없이 보인다', async (w, h) => {
+    await page.viewport(w, h);
+    for (const id of TRACK_IDS) m.race.add(raceAt(id, 83184, lap, { won: true }));
+    for (const trackId of TRACK_IDS) for (const [surface, weather] of SURFACE_WEATHER) m.ghosts.submit(ghost({ trackId, surface, weather }));
+    m.menu.show('records');
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) a.finish();
+    const list = m.$('.mn-rec__list')!;
+    expect(list.scrollHeight - list.clientHeight).toBeLessThanOrEqual(1);
+    expect(list.classList.contains('is-more')).toBe(false);
   });
 
   it('권하는 버튼이 포커스를 받고(흰 판 하나), Enter로 그 트랙을 고른 채 레이스 설정으로 간다', async () => {
@@ -120,11 +138,43 @@ describe('기록 — 기록이 있을 때', () => {
     const time = m.$('.mn-record__v')!;
     expect(time.textContent).toBe('1:23.184');
     expect(time.classList.contains('is-empty')).toBe(false);
-    // 차는 모델 이름만(옆모습 그림이 바로 옆에 있다 — 레이스 설정의 최고 랩 칸과 같다)
+    // 차는 바로 아래 기록 도전 칸 · 랭킹과 같은 짧은 이름(같은 차를 두 이름으로 부르지 않는다)
     expect(m.$('.mn-record__car')!.textContent).toBe('911 GT3 RS');
+    // 아래 숫자 셋은 「기록 도전」이고, 큰 숫자는 레이스의 기록이다
+    expect(m.$('.mn-record__lap-k')!.textContent).toBe('레이스');
     expect(m.$<HTMLImageElement>('.mn-record__thumb')!.src).toContain('/assets/cars/thumbs/porsche-911-gt3-rs.webp');
     expect(m.$('.mn-record__facts')!.textContent).toMatch(/^노을 · 비 · 2026\.\d\d\.\d\d$/);
     expect(m.$('.mn-record__race')).toBeNull();
+  });
+
+  it('같은 차는 레이스와 기록 도전에서 같은 이름으로 나온다', () => {
+    m.race.add(raceAt('coast', 80000, { ...lap, carId: 'mercedes-amg-gt-black-series' }));
+    m.ghosts.submit(ghost({ carId: 'mercedes-amg-gt-black-series' }));
+    m.menu.show('records');
+    expect(m.$('.mn-record__car')!.textContent).toBe('AMG GT');
+    expect(m.$('.mn-record__chal-car')!.textContent).toBe('AMG GT');
+  });
+
+  it.each([
+    [1920, 1080],
+    [1366, 768],
+    [1280, 650],
+    [1024, 768],
+  ] as const)('%i×%i: 큰 숫자의 이름표는 숫자와 한 줄에 서고, 가장 긴 서킷 이름과 닿지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    m.menu.show('records');
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) a.finish();
+    expect(m.$$('.mn-record__lap-k')).toHaveLength(4);
+    for (const [i, k] of m.$$('.mn-record__lap-k').entries()) {
+      const label = k.getBoundingClientRect(), v = m.$$('.mn-record__v')[i]!.getBoundingClientRect();
+      expect(label.right).toBeLessThan(v.left);
+      expect(label.bottom).toBeGreaterThan(v.top);
+      expect(label.top).toBeLessThan(v.bottom);
+      const range = document.createRange();
+      range.selectNodeContents(m.$$('.mn-record .k-track__name')[i]!);
+      expect(label.left - range.getBoundingClientRect().right, NAMES[i]).toBeGreaterThan(8);
+    }
   });
 
   it('트랙 이름은 지도 폭이 달라도 같은 세로 줄에서 시작한다', () => {
@@ -184,20 +234,20 @@ describe('기록 — 기록이 있을 때', () => {
 });
 
 describe('기록 — 화면보다 길 때', () => {
-  it('목록만 스크롤된다: 방향키로 줄을 옮기면 목록이 그 트랙 칸을 따라간다. 통산 통계는 제자리', async () => {
+  it('목록만 스크롤된다: 방향키로 줄을 옮기면 목록이 그 트랙 칸을 따라가고, 마지막 줄에서는 그 아래 통산까지 보인다', async () => {
     await page.viewport(1280, 800);
     for (const id of [...TRACK_IDS, 'proving']) m.race.add(raceAt(id, 83184, lap));
     // 낮은 화면: 다섯 칸이 다 들어가지 않고, 한 칸도 흐림 띠를 뺀 목록보다 크다.
     m.host.style.inset = '0 0 auto 0';
-    m.host.style.height = '440px';
+    m.host.style.height = '380px';
     m.menu.show('records');
     for (const a of document.getAnimations()) a.finish();
     const list = m.$('.mn-rec__list')!;
     expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
     expect(m.prompts()).toContain('↑↓항목');
     expect(list.classList.contains('is-more')).toBe(true);
-    const career = m.$('.mn-rec__career')!.getBoundingClientRect();
-    expect(career.bottom).toBeLessThanOrEqual(m.host.getBoundingClientRect().bottom);
+    const career = m.$('.mn-rec__career')!;
+    expect(career.parentElement).toBe(list);
     const rows = m.$$('.mn-record__chal');
     const visible = (el: Element): boolean => {
       const a = list.getBoundingClientRect();
@@ -211,6 +261,9 @@ describe('기록 — 화면보다 길 때', () => {
     }
     const atLast = list.scrollTop;
     expect(atLast).toBeGreaterThan(0);
+    expect(visible(career)).toBe(true);
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(list.classList.contains('is-more')).toBe(false);
     // 끝에서 돌아 첫 줄로: 목록이 위로 돌아온다. 칸이 목록보다 크면 그 줄이 목록 바닥(아래에 더 있으니 흐림 띠 위)에 붙어 줄 위로 칸이 보인다.
     await press('{ArrowDown}');
     expect(m.focused()).toBe(rows[0]);
@@ -237,6 +290,21 @@ describe('기록 — 화면보다 길 때', () => {
       expect(visible(names[i]!), `트랙 ${i}`).toBe(true);
       expect(visible(m.focused()!)).toBe(true);
     }
+  });
+
+  // 노트북을 150%로 쓰면 1280×720이다: 셋째 서킷 바로 뒤에서 잘리면 넷째가 있는 줄 모른다.
+  it.each([
+    [1366, 768],
+    [1280, 720],
+  ] as const)('%i×%i: 네 서킷이 다 들어가지 않아도 넷째 서킷의 이름과 랩이 보여 아래에 더 있음을 안다', async (w, h) => {
+    await page.viewport(w, h);
+    for (const id of TRACK_IDS) m.race.add(raceAt(id, 83184, lap));
+    for (const trackId of TRACK_IDS) for (const [surface, weather] of SURFACE_WEATHER) m.ghosts.submit(ghost({ trackId, surface, weather }));
+    m.menu.show('records');
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) a.finish();
+    const bottom = m.$('.mn-rec__list')!.getBoundingClientRect().bottom;
+    for (const sel of ['.mn-record .k-track__name', '.mn-record__v']) expect(m.$$(sel)[3]!.getBoundingClientRect().bottom, sel).toBeLessThan(bottom - 8);
   });
 
   /*
@@ -356,6 +424,23 @@ describe('기록 — 기록 도전 줄', () => {
       expect(row(i).querySelector('.mn-record__chal-car')).toBeNull();
     }
     expect(row(0).getAttribute('aria-label')).toBe('크레센트 베이 서킷 기록 도전 — 마른 노면 기록 없음, 젖은 노면 기록 없음, 눈 덮인 노면 기록 없음');
+  });
+
+  it.each([
+    [1920, 1080],
+    [1536, 864],
+    [1366, 768],
+    [1280, 720],
+    [1024, 768],
+  ] as const)('%i×%i: 이름표 「기록 도전」은 한 줄이고 옆 칸과 닿지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    m.menu.show('records');
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) a.finish();
+    const range = document.createRange();
+    range.selectNodeContents(row(0).querySelector('.mn-record__chal-k')!);
+    expect(range.getClientRects()).toHaveLength(1);
+    expect(row(0).querySelector('.mn-record__chal-cell')!.getBoundingClientRect().left - range.getBoundingClientRect().right).toBeGreaterThan(6);
   });
 
   it('한 노면에만 기록이 있으면 그 칸만 시각(숫자 글꼴) + 그 차(짧은 이름)', () => {
@@ -718,6 +803,8 @@ describe('기록 — 「내 기록」 받기(이 PC에 사본이 없을 때)', (
     const fail = getComputedStyle(m.$('.mn-rec__fail')!);
     expect(fail.borderTopStyle).toBe('none');
     expect(fail.borderBottomStyle).toBe('solid');
+    for (const a of document.getAnimations()) a.finish();
+    expect(m.$('.mn-rec__fail')!.getBoundingClientRect().bottom).toBeCloseTo(m.$('.mn-records')!.getBoundingClientRect().bottom, 0);
     await press('{Enter}');
     expect(retried).toBe(1);
     m.$<HTMLButtonElement>('.mn-rec__fail .k-btn')!.click();

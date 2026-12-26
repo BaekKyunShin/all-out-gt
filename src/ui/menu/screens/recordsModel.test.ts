@@ -34,7 +34,7 @@ describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
     const city = recordEntries(race({ coast: lap() }))[0]!;
     expect(city.has).toBe(true);
     expect(city.time).toBe('1:23.184');
-    expect(city.car).toEqual({ id: 'porsche-911-gt3-rs', brand: 'Porsche', model: '911 GT3 RS' });
+    expect(city.car).toEqual({ id: 'porsche-911-gt3-rs', name: '911 GT3 RS' });
     expect(city.facts).toEqual(['노을', '비', '2026.11.12']);
   });
 
@@ -50,7 +50,7 @@ describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
   });
 
   it('지금은 없는 차로 세운 기록이면 차 id를 이름으로 쓴다', () => {
-    expect(recordEntries(race({ coast: lap({ carId: 'ghost-car' }) }))[0]!.car).toEqual({ id: 'ghost-car', brand: '', model: 'ghost-car' });
+    expect(recordEntries(race({ coast: lap({ carId: 'ghost-car' }) }))[0]!.car).toEqual({ id: 'ghost-car', name: 'ghost-car' });
   });
 });
 

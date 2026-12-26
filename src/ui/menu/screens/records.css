@@ -1,15 +1,12 @@
 /*
  * 기록: 왼쪽 단의 기록지 — 위는 트랙별 최고 랩, 맨 아래 줄은 통산 통계.
  * 그릇은 차고·레이스 설정과 같다: 가림막 위 맨 글자 + 헤어라인(먹색 상자를 쓰지 않는다).
- * 덩어리는 조작 안내 줄 바로 위에 붙는다 — 글자는 장면의 조용한 아래쪽(노면)에, 복잡한 위쪽(출발 게이트 전광판)은 비워 둔다.
+ * 제목 아래부터 조작 안내 줄 위까지를 다 쓴다: 남는 높이는 서킷 사이에 고루 나누고, 모자라면 목록이 스크롤된다.
  */
 .mn-records {
-  /* 높이는 내용만큼(조작 안내 줄 위에 붙는다). 제목 아래까지 차면 목록만 스크롤된다. */
-  top: auto;
+  top: calc(140 * var(--u));
   bottom: calc(124 * var(--u));
-  max-height: calc(100% - 264 * var(--u));
   gap: 0;
-  justify-content: flex-end;
 }
 
 .mn-rec__sheet {
@@ -20,7 +17,7 @@
   --rec-k: calc(max(45px, 60 * var(--u)) * (1.25 - 0.075) + var(--s-12));
   display: flex;
   flex-direction: column;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
 }
 
@@ -40,7 +37,9 @@
   /* 지금 덮는 띠(없으면 0 — 마스크 한 장이 둘 다 그린다). */
   --fade-t: 0px;
   --fade-b: 0px;
-  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
   margin-inline: calc(-1 * var(--s-16));
   padding-inline: var(--s-16);
@@ -61,19 +60,19 @@
 
 /*
  * ── 트랙 한 칸: 지도 · 이름 · 차 · 조건 | 최고 랩 · 차 그림 → 기록 도전 ─────────────────
- * 1080p에서 네 서킷이 스크롤 없이 들어간다(records.browser.test — 목록에 남는 높이는 732u이고 지금 네 칸이 그 안을 거의 채운다).
- * 여백을 키우거나 줄을 더하기 전에 그 시험을 본다. 작은 창에서는 글자 크기의 바닥(12~14px) 때문에 넘쳐 목록만 스크롤된다.
+ * 네 서킷과 통산이 1080p와 1536×864에서 스크롤 없이 들어간다(records.browser.test). 여백은 가장 빠듯한 창에 맞춘 바닥값이고,
+ * 남는 높이가 있으면 칸이 고루 자라 위아래로 나뉜다. 여백을 키우거나 줄을 더하기 전에 그 시험을 본다.
  */
 .mn-record {
-  padding: calc(12 * var(--u)) 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 0 auto;
+  padding: var(--s-8) 0;
 }
 /* 첫 칸(목록의 맨 앞 자식은 포커스 판일 수 있어 종류로 고른다). */
 .mn-record:first-of-type {
   padding-top: 0;
-}
-/* 마지막 칸 아래는 통산 줄의 헤어라인이 바로 받는다: 기록 도전 줄의 판 여백이 있어 조금만 띄운다. */
-.mn-record:last-of-type {
-  padding-bottom: var(--s-8);
 }
 .mn-record + .mn-record {
   border-top: 1px solid var(--hair);
@@ -122,8 +121,19 @@
   justify-items: end;
   gap: var(--s-8);
 }
+/* 랩의 이름표와 숫자: 이름표는 숫자 왼쪽, 같은 밑줄에(레이스 설정의 「총 11.4 km」와 같은 꼴). */
+.mn-record__lapline {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-8);
+}
+.mn-record__lap-k {
+  font-size: var(--fs-14);
+  line-height: 1;
+  color: var(--mute);
+}
 .mn-record__v {
-  font-size: calc(48 * var(--u));
+  font-size: calc(42 * var(--u));
   font-weight: 600;
   line-height: 0.74;
   white-space: nowrap;
@@ -163,7 +173,7 @@
  * 포커스할 수 있는 줄이라 흰 판이 받친다 — 판이 글자 바깥으로 16u 나오도록 줄을 그만큼 넓히고 안쪽 여백으로 글자 자리를 되돌린다.
  */
 .mn-record__chalwrap {
-  margin-top: var(--s-8);
+  margin-top: calc(4 * var(--u));
 }
 .mn-record__chal {
   position: relative;
@@ -176,9 +186,11 @@
   padding: calc(6 * var(--u)) var(--s-16);
   border-radius: var(--r-plate);
 }
+/* 이름표 단은 서킷 이름의 자리에 맞춘 폭이라 작은 창에서는 글자보다 좁다 — 줄을 바꾸지 않고 옆 틈으로 넘긴다. */
 .mn-record__chal-k {
   padding-top: calc(2 * var(--u));
   font-weight: 600;
+  white-space: nowrap;
   color: var(--paper);
 }
 /* 노면 칸. 사이 선은 그리지 않는다(포커스 판이 받치는 줄이라 덜어 낸다). */
@@ -291,6 +303,7 @@
 
 /* ── 못 받음(사본도 없음): 기록지 자리에 한 줄 + 다시 불러오기. 조작 안내 줄 바로 위, 아래 헤어라인만(위는 비운다) ── */
 .mn-rec__fail {
+  margin-top: auto;
   display: grid;
   justify-items: start;
   gap: var(--s-24);

@@ -23,8 +23,8 @@ export interface RecordEntry {
   has: boolean;
   /** 최고 랩("1:23.184"). 없으면 "--:--.---". */
   time: string;
-  /** 그 기록을 낸 차. 기록이 없으면 null. 지금은 없는 차면 brand가 비고 model이 id다. */
-  car: { id: string; brand: string; model: string } | null;
+  /** 그 기록을 낸 차와 그 짧은 이름(기록 도전 칸 · 랭킹과 같다 — 지금은 없는 차면 id). 기록이 없으면 null. */
+  car: { id: string; name: string } | null;
   /** 그 랩의 시간대 · 날씨 · 날짜(옛 기록이면 날짜 없음). 한 줄로 이어 쓴다. 기록이 없으면 빈 배열. */
   facts: string[];
 }
@@ -51,8 +51,7 @@ export function recordEntries(race: RaceBests | undefined, tracks: readonly Trac
       facts: [],
     };
     if (r) {
-      const car = cars.find((c) => c.id === r.carId);
-      entry.car = { id: r.carId, brand: car?.brand ?? '', model: car?.model ?? r.carId };
+      entry.car = { id: r.carId, name: cars.find((c) => c.id === r.carId)?.shortName ?? r.carId };
       entry.facts = [TIME_LABEL[r.timeOfDay], WEATHER_LABEL[r.weather]];
       const date = formatRecordDate(r.date);
       if (date) entry.facts.push(date);
