@@ -1,4 +1,5 @@
 import type { DataArrayTexture } from 'three';
+import { sceneLoad } from '../../core/pendingLoads';
 import { loadTextureArray } from '../../core/textureArray';
 
 /** 옥상·설비 실사 텍스처 층 순서(scripts/assets/rooftops.mjs). 콘크리트는 기존 방호벽 텍스처를 같이 쓴다. */
@@ -40,18 +41,18 @@ export function roofTextureUniforms(): RoofTextureUniforms {
   if (typeof document !== 'undefined') {
     const base = import.meta.env.BASE_URL;
     const url = (k: RoofLayer, map: string) => (k === 'concrete' ? `${base}assets/textures/concrete_${map}.jpg` : `${base}assets/rooftop/${k}_${map}.jpg`);
-    void Promise.all([
-      loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'color')), 512, true),
-      loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'normal')), 512, false),
-      loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'orm')), 512, false),
-    ])
-      .then(([color, normal, orm]) => {
+    void sceneLoad(
+      Promise.all([
+        loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'color')), 512, true),
+        loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'normal')), 512, false),
+        loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'orm')), 512, false),
+      ]).then(([color, normal, orm]) => {
         u.uRoofColor.value = color;
         u.uRoofNormal.value = normal;
         u.uRoofOrm.value = orm;
         u.uRoofReady.value = 1;
-      })
-      .catch(() => undefined);
+      }),
+    ).catch(() => undefined);
   }
   return u;
 }

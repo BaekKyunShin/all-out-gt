@@ -3,6 +3,7 @@ import type { Conditions } from '../../data/conditions';
 import { citySceneryOf, type TrackDef } from '../../data/tracks/types';
 import type { RacingLine } from '../../sim/ai/racingLine';
 import type { Track } from '../../sim/track/track';
+import { sceneLoadsDone, sceneLoadsPending } from '../core/pendingLoads';
 import type { QualitySettings } from '../core/quality';
 import { buildCurbGeometry, buildEmbankmentGeometry, buildFenceGeometry, buildRailGeometry, buildRetainingGeometry, buildRoadGeometry, buildRunoffGeometry, buildWallGeometry } from './roadMesh';
 import { buildAlpineScenery } from './scenery/alpine';
@@ -21,9 +22,9 @@ export interface TrackScene {
   lamps: readonly LampSpot[];
   /** 차 가까이에서 점광원으로 켤 등 머리(도시는 가로등, 실제 지형은 투광등). */
   lampHeads: readonly LampHead[];
-  /** 늦게 받는 배경(실제 지형의 땅·산·절벽)이 다 붙었다. 없는 트랙은 바로. 조건이 바뀌어 다시 받으면 새 약속이 된다. */
+  /** 늦게 받는 배경(실제 지형의 땅·산·절벽, 도심의 나무·관중·소품·사진 외벽)이 다 붙으면 풀린다. 조건이 바뀌어 다시 받으면 새 약속이 된다. */
   readonly ready: Promise<void>;
-  /** 늦게 받는 배경까지 다 섰다(없는 트랙은 처음부터). */
+  /** 늦게 받는 배경까지 다 섰다. */
   readonly loaded: boolean;
   /** 늦게 받은 배경을 붙이기 전에 셰이더를 짓는다. Game이 채운다. */
   warm?: (root: Object3D) => Promise<void>;
@@ -32,7 +33,14 @@ export interface TrackScene {
   /** 그 자리의 땅에 해가 닿는 정도(0~1)와 투광등의 불빛. 셈하지 않는 배경이면 없다. */
   sunAt?: (x: number, z: number) => number;
   lampAt?: (x: number, z: number) => number;
+  /**
+   * 이 조건에서 쓸 배경의 빛(알프스)을 받아 두기만 한다. 끝난 뒤 applyConditions를 부르면 그 자리에서 다 바뀐다
+   * (받아 두지 않고 부르면 하늘·눈·안개가 먼저 바뀌고 산은 뒤늦게 한 번 더 바뀐다). 받지 못해도 끝난다.
+   */
+  prepare(c: Conditions): Promise<void>;
   applyConditions(c: Conditions): void;
+  /** 넘겨 보려고 받아 둔(또는 받는 중인) 다른 조건의 빛을 내놓는다(메뉴를 떠날 때). */
+  release(): void;
   dispose(): void;
 }
 
@@ -126,15 +134,17 @@ export function buildTrackScene(track: Track, def: TrackDef, quality: QualitySet
     sunAt: land?.sunAt,
     lampAt: land?.lampAt,
     get ready() {
-      return land?.ready ?? Promise.resolve();
+      return Promise.all([land?.ready, sceneLoadsDone()]).then(() => undefined);
     },
     get loaded() {
-      return land?.loaded ?? true;
+      return (land?.loaded ?? true) && !sceneLoadsPending();
     },
+    prepare: (c) => land?.prepare?.(c) ?? Promise.resolve(),
     applyConditions(c) {
       city?.applyConditions(c);
       land?.applyConditions(c);
     },
+    release: () => land?.release?.(),
     dispose() {
       // three는 자리·색 버퍼를 InstancedMesh의 dispose에서만 지운다: 지오메트리만 버리면 서킷을 바꿀 때마다 GPU에 쌓인다.
       group.traverse((o) => {

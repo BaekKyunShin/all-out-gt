@@ -80,6 +80,10 @@ export class Environment {
   private readonly loadedSkies = new Map<SkyKey, Texture>();
   /** 하늘이 자리 잡은 조건: 사진을 끼웠거나 못 받아 계산 하늘로 정해졌다. */
   private skyFinalFor?: Conditions;
+  /** 지금 조건의 하늘이 자리 잡으면 풀린다. 조건이 바뀌면 새 약속이 된다. */
+  skyReady: Promise<void> = Promise.resolve();
+  /** 지금 쓰거나 곧 쓸 하늘: 미리 받기 줄에서 이것부터 올린다. */
+  private skyAsked?: SkyKey;
   /** 미리 디코드해 둔 하늘 사진을 GPU에 올릴 차례. */
   private readonly skyWarm = new WarmQueue<SkyKey>(SKY_WARM_GAP);
   /** 디코드가 끝나 GPU에 올리는 중인(또는 차례를 기다리는) 하늘 사진과, 다 올렸을 때 알릴 곳. */
@@ -88,6 +92,10 @@ export class Environment {
   private skyJob?: SkyKey;
   /** 미리 받기 중 디코드가 아직 안 끝난 하늘 수. */
   private skyDecoding = 0;
+  /** 미리 받을 차례를 기다리는 하늘(한 장씩). 고른 하늘(skyAsked)이 있으면 그것이 먼저다. */
+  private readonly skyTurns: { key: SkyKey; begin: () => void }[] = [];
+  /** 메뉴 프레임이 띠를 올려 주는 동안(prewarmSkies ~ releaseSkies)인가. 아니면 다 온 하늘을 한꺼번에 올린다. */
+  private skyFrames = false;
   private bakeProps?: Object3D;
   private flashLevel = 0;
   private flashDecay = 0;
@@ -182,10 +190,20 @@ export class Environment {
     this.bake(c, opts.bakeProps);
   }
 
+  /**
+   * 이 조건의 하늘 사진을 받아 GPU에 올려 두기만 한다(끼우지 않는다). 끝난 뒤 apply하면 계산 하늘을 거치지 않는다. 받지 못해도 끝난다.
+   * 미리 받기(prewarmSkies) 중이면 프레임마다 warmSkies가 이 하늘부터 올린다.
+   */
+  async prepare(c: Conditions): Promise<void> {
+    this.skyAsked = c.skyMap;
+    if (!this.loadedSkies.has(c.skyMap)) await this.loadPhotoSky(c.skyMap);
+  }
+
   /** 실사 하늘 사진을 적용한다. 아직 안 받았으면 받는 동안 계산 하늘을 쓰고, 도착하면 바꿔 끼우고 반사맵을 다시 굽는다. */
   private applyPhotoSky(c: Conditions): void {
     const meta = SKY_META[c.skyMap];
     const tex = this.loadedSkies.get(c.skyMap);
+    this.skyAsked = c.skyMap;
     const fog = rgb(c.fogColor);
     const tint = rgb(c.skyTint);
     const tintTop = rgb(c.skyZenithTint);
@@ -193,9 +211,10 @@ export class Environment {
     this.sky.setPhoto(tex ?? null, meta.scale * c.skyIntensity, tint, tintTop, c.skyFlatten, c.skyRotationDeg * DEG, fog, fogBlend, c.skyGrey);
     if (tex) {
       this.skyFinalFor = c;
+      this.skyReady = Promise.resolve();
       return;
     }
-    void this.loadPhotoSky(c.skyMap).then((loaded) => {
+    this.skyReady = this.loadPhotoSky(c.skyMap).then((loaded) => {
       if (this.conditions !== c) return;
       this.skyFinalFor = c;
       if (!loaded) return;
@@ -234,11 +253,12 @@ export class Environment {
    */
   prewarmSkies(): void {
     if (typeof createImageBitmap !== 'function') return;
-    // 한 장씩 차례로 디코드한다(한꺼번에 하면 디코드 메모리가 겹친다).
-    let chain: Promise<unknown> = Promise.resolve();
+    this.skyFrames = true;
+    // 한 장씩 차례로 디코드한다(한꺼번에 하면 디코드 메모리가 겹친다). 다음 장은 앞 장의 디코드가 끝나면 시작한다(올리기까지 기다리지는 않는다).
+    const resting = this.skyDecoding === 0;
     for (const key of SKY_WARM_ORDER) {
       if (this.photoSkies.has(key)) continue;
-      const decoded = chain.then(() => decodeSkyPhoto(this.skyUrl(key)));
+      const decoded = new Promise<void>((begin) => this.skyTurns.push({ key, begin })).then(() => decodeSkyPhoto(this.skyUrl(key)));
       this.skyDecoding++;
       const p: Promise<Texture | null> = decoded
         .then((parts) => {
@@ -248,6 +268,12 @@ export class Environment {
             return null;
           }
           const upload = new SkyPhotoUpload(parts, this.skyAnisotropy());
+          // 쓸 하늘을 디코드하는 사이 메뉴를 떠났다: 띠를 올려 줄 메뉴 프레임이 없다.
+          if (!this.skyFrames) {
+            upload.finish(this.renderer);
+            this.loadedSkies.set(key, upload.texture);
+            return upload.texture;
+          }
           this.skyWarm.add(key);
           // 다 올라간 뒤에야 쓸 수 있다.
           return new Promise<Texture | null>((done) => this.skyUploads.set(key, { upload, done }));
@@ -262,23 +288,25 @@ export class Environment {
       // 디코드가 끝나면(위에서 올릴 차례에 넣은 뒤) 센다.
       const decodedOne = (): void => {
         this.skyDecoding--;
+        this.nextSkyTurn();
       };
       void decoded.then(decodedOne, decodedOne);
-      // 다음 장은 이 장의 디코드가 끝나면 시작한다(올리기까지 기다리지는 않는다).
-      chain = decoded.then(
-        () => undefined,
-        () => undefined,
-      );
     }
+    if (resting) this.nextSkyTurn();
+  }
+
+  private nextSkyTurn(): void {
+    const asked = this.skyTurns.findIndex((t) => t.key === this.skyAsked);
+    this.skyTurns.splice(Math.max(0, asked), 1)[0]?.begin();
   }
 
   /**
    * 메뉴 프레임마다: 디코드가 끝난 하늘 사진을 프레임마다 띠 하나씩(5ms쯤) GPU에 올린다.
-   * 쉬는 프레임(idle: 화면 전환·미리보기 적용 중이 아님)에만 한다. 다만 지금 고른 하늘이 아직 안 올라갔으면 그것부터 쉬지 않고 올린다.
+   * 쉬는 프레임(idle: 화면 전환·미리보기 적용 중이 아님)에만 한다. 다만 지금 고른 하늘(prepare·apply)이 아직 안 올라갔으면 그것부터 쉬지 않고 올린다.
    * 이번 프레임에 띠를 올렸는지 돌려준다(그 프레임엔 다른 무거운 일 — 반투명한 차 되살리기 — 이 쉰다).
    */
   warmSkies(dt: number, idle: boolean): boolean {
-    const wanted = this.conditions?.skyMap;
+    const wanted = this.skyAsked;
     const urgent = wanted !== undefined && this.skyUploads.has(wanted);
     if (urgent) this.skyJob = wanted;
     else if (this.skyJob === undefined || !this.skyUploads.has(this.skyJob)) this.skyJob = this.nextSkyJob(dt, idle);
@@ -311,6 +339,7 @@ export class Environment {
    */
   releaseSkies(): void {
     const keep = this.conditions?.skyMap;
+    this.skyFrames = false;
     this.skyWarm.clear();
     this.skyJob = undefined;
     for (const [key, job] of this.skyUploads) {

@@ -1,5 +1,6 @@
 import { LOGO_NAME, LOGO_SIZE } from '../../core/brand/logo';
 import { loadLogoImage, logoImage } from '../../core/brand/logoImage';
+import { sceneLoad } from '../core/pendingLoads';
 
 /**
  * 트랙 간판 공용: 가상 후원사 목록과 자사(ALL OUT GT) 상표.
@@ -222,6 +223,6 @@ export function drawLabel(ctx: CanvasRenderingContext2D, rect: Rect, text: strin
 export function whenSignsReady(redraw: () => void): void {
   if (typeof document === 'undefined' || !document.fonts) return;
   const faces = [`${WORDMARK_WEIGHT} 48px ${WORDMARK_FONT}`, `italic 800 48px ${SIGN_FONT}`, `800 48px ${SIGN_FONT}`, `600 48px ${NUM_FONT}`, `700 48px ${NUM_FONT}`];
-  void Promise.allSettled(faces.map((f) => document.fonts.load(f))).then(redraw);
-  loadLogoImage().then(redraw, () => {});
+  void sceneLoad(Promise.allSettled(faces.map((f) => document.fonts.load(f))).then(redraw));
+  void sceneLoad(loadLogoImage().then(redraw, () => {}));
 }

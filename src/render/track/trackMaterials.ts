@@ -17,13 +17,13 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   ShaderChunk,
-  TextureLoader,
   UnsignedByteType,
   Vector2,
   type Texture,
 } from 'three';
 import { clamp } from '../../core/math';
 import { patchMaterial } from '../core/materialPatch';
+import { sceneTexture } from '../core/pendingLoads';
 import { ROAD_SSR_UNIFORMS, SSR_RECEIVER_GLSL, ssrAlphaGlsl, ssrRadianceGlsl } from '../core/ssrState';
 import { WET_GLSL, WET_UNIFORMS } from '../weather/wetSurface';
 import { BOXES_MAX, ROAD_STAGE_UNIFORMS } from './roadStage';
@@ -41,7 +41,7 @@ export function photoTexture(key: string, map: 'color' | 'normal' | 'orm'): Text
   const id = `${key}_${map}`;
   const hit = photoCache.get(id);
   if (hit) return hit;
-  const t = new TextureLoader().load(`${import.meta.env.BASE_URL}assets/textures/${id}.jpg`);
+  const t = sceneTexture(`${import.meta.env.BASE_URL}assets/textures/${id}.jpg`);
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   t.anisotropy = 8;

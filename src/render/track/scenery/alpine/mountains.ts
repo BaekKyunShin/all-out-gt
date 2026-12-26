@@ -135,14 +135,20 @@ diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.3 * uWetness), vec3(0.80, 0.8
   return { material: veiled(material, veil), uniforms };
 }
 
+type Atlas = CompressedArrayTexture | DataArrayTexture;
+
 export class Mountains {
   readonly material: MeshStandardMaterial;
   private readonly uniforms: ReturnType<typeof createMountainMaterial>['uniforms'];
+  private readonly renderer: WebGLRenderer;
   private readonly blocks: boolean;
   private readonly aniso: number;
-  private color?: CompressedArrayTexture | DataArrayTexture;
-  private light?: CompressedArrayTexture | DataArrayTexture;
-  private wanted?: FarLight;
+  private color?: Atlas;
+  /** 받아 둔 빛: 끼운 것(shown)과 많아야 하나 더 — 곧 끼울 것이거나 바로 앞에 끼웠던 것(한 벌이 GPU 56MB라 더 쌓지 않는다). */
+  private readonly lights = new Map<FarLight, Atlas>();
+  private readonly coming = new Map<FarLight, Promise<void>>();
+  /** 마지막에 찾은 빛. 받는 사이 다른 빛을 찾았으면 늦게 온 것은 버린다(곧 끼울 빛을 밀어내지 않게). */
+  private asked?: FarLight;
   private shown?: FarLight;
   private sky?: Promise<Uint8Array>;
   private dead = false;
@@ -151,62 +157,91 @@ export class Mountains {
     const made = createMountainMaterial(veil);
     this.material = made.material;
     this.uniforms = made.uniforms;
+    this.renderer = renderer;
     const ext = renderer.extensions;
     this.blocks = ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb') && ext.has('EXT_texture_compression_rgtc');
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
 
-  /** 색과 이 조건의 빛을 받는다. 다 되면 재질이 쓸 수 있다. */
+  /** 색과 이 조건의 빛을 받아 끼운다. 다 되면 재질이 쓸 수 있다. */
   async load(kind: FarLight, signal?: AbortSignal): Promise<void> {
-    this.wanted = kind;
+    // 첫 로딩에는 다른 자료도 함께 푼다: 색과 빛이 워커 넷을 나눠 써 한꺼번에 쓰는 메모리를 줄인다.
     const pool = new AtlasPool(4, signal);
+    const color = async (): Promise<void> => {
+      if (this.color) return;
+      const got = await this.fetchArray(pool, 'color', signal);
+      if (this.dead) got.dispose();
+      else this.uniforms.farColor.value = this.color = got;
+    };
+    this.asked = kind;
     try {
-      const [color] = await Promise.all([this.fetchArray(pool, 'color', signal), this.swapLight(pool, kind, signal)]);
-      if (this.dead) {
-        color.dispose();
-        return;
-      }
-      this.color = color;
-      this.uniforms.farColor.value = color;
+      await Promise.all([color(), this.holds(kind) ? undefined : this.bring(pool, kind, signal)]);
     } finally {
       pool.close();
     }
+    if (!this.dead) this.show(kind);
   }
 
-  /** 이 빛으로 갈아 끼워야 하는가(산을 받지 못했으면 아니다). */
-  wants(kind: FarLight): boolean {
-    return this.color !== undefined && kind !== this.wanted;
+  /** 색과 첫 빛이 다 와서 산이 설 수 있다(하나라도 받지 못했으면 갈아 끼울 빛도 찾지 않는다). */
+  get up(): boolean {
+    return this.color !== undefined && this.shown !== undefined;
   }
 
-  /** 시간대·날씨가 바뀌었다: 그 빛을 받아 끼운다. 끼웠으면 참(반사맵을 다시 굽는다). */
-  async relight(kind: FarLight, signal?: AbortSignal): Promise<boolean> {
-    if (!this.wants(kind)) return false;
-    this.wanted = kind;
-    const pool = new AtlasPool(4, signal);
-    try {
-      return await this.swapLight(pool, kind, signal);
-    } catch (e) {
-      // 다시 물을 수 있게 되돌린다.
-      if (this.wanted === kind) this.wanted = this.shown;
-      throw e;
-    } finally {
+  /** 이 빛을 받아 두었다: show가 바로 끼운다. */
+  holds(kind: FarLight): boolean {
+    return this.lights.has(kind);
+  }
+
+  /** 이 빛을 받아 GPU에 올려 두기만 한다(끼우는 것은 show). 이미 받는 중이면 그것을 기다린다. */
+  prepare(kind: FarLight, signal?: AbortSignal): Promise<void> {
+    this.asked = kind;
+    if (this.holds(kind)) return Promise.resolve();
+    const coming = this.coming.get(kind);
+    if (coming) return coming;
+    // 묶음마다 워커 하나: 하나라도 모자라면 마지막 묶음이 한 차례를 더 기다려 1.6배 걸린다.
+    const { layers, stack } = ALPS_META.far;
+    const pool = new AtlasPool(Math.ceil(layers / stack), signal);
+    const mine = this.bring(pool, kind, signal).finally(() => {
       pool.close();
-    }
+      this.coming.delete(kind);
+    });
+    this.coming.set(kind, mine);
+    return mine;
   }
 
-  private async swapLight(pool: AtlasPool, kind: FarLight, signal?: AbortSignal): Promise<boolean> {
-    if (kind === this.shown) return false;
-    const next = await this.fetchArray(pool, kind, signal);
-    // 받는 사이 조건이 또 바뀌었으면 버린다.
-    if (this.dead || kind !== this.wanted) {
-      next.dispose();
-      return false;
-    }
-    this.light?.dispose();
-    this.light = next;
+  private async bring(pool: AtlasPool, kind: FarLight, signal?: AbortSignal): Promise<void> {
+    const tex = await this.fetchArray(pool, kind, signal);
+    if (this.dead || kind !== this.asked) return tex.dispose();
+    this.lights.set(kind, tex);
+    this.trim(kind);
+    // 조건을 바꾸는 프레임은 반사맵까지 굽는다: 56MB를 올리는 일은 그 앞에 해 둔다.
+    this.renderer.initTexture(tex);
+  }
+
+  /** 받아 둔 빛을 끼운다. 이번에 바뀌었으면 참. */
+  show(kind: FarLight): boolean {
+    const tex = this.lights.get(kind);
+    if (!tex || kind === this.shown) return false;
+    const last = this.shown;
     this.shown = kind;
-    this.uniforms.farLight.value = next;
+    this.uniforms.farLight.value = tex;
+    this.trim(last);
     return true;
+  }
+
+  /** 지금 조건의 빛(need — 아직 받는 중일 수 있다)만 남긴다. 다른 빛은 내놓고, 받는 중이면 와도 버린다(메뉴를 떠날 때: 달리는 중에 56MB를 올리지 않게). */
+  release(need?: FarLight): void {
+    this.asked = need;
+    this.trim(need);
+  }
+
+  /** 끼운 것과 keep만 남긴다. */
+  private trim(keep?: FarLight): void {
+    for (const [kind, tex] of this.lights) {
+      if (kind === this.shown || kind === keep) continue;
+      tex.dispose();
+      this.lights.delete(kind);
+    }
   }
 
   private skyShare(signal?: AbortSignal): Promise<Uint8Array> {
@@ -217,7 +252,7 @@ export class Mountains {
     }));
   }
 
-  private async fetchArray(pool: AtlasPool, kind: 'color' | FarLight, signal?: AbortSignal): Promise<CompressedArrayTexture | DataArrayTexture> {
+  private async fetchArray(pool: AtlasPool, kind: 'color' | FarLight, signal?: AbortSignal): Promise<Atlas> {
     const { side, layers, stack } = ALPS_META.far;
     const sky = kind === 'color' ? undefined : await this.skyShare(signal);
     const part = (side / 2) ** 2;
@@ -232,7 +267,7 @@ export class Mountains {
       all.forEach((mips, l) => data.set(mips[m]!, l * first.length));
       return { data, width: side >> m, height: side >> m };
     });
-    let tex: CompressedArrayTexture | DataArrayTexture;
+    let tex: Atlas;
     if (this.blocks) {
       const format = kind === 'color' ? RGB_S3TC_DXT1_Format : RED_GREEN_RGTC2_Format;
       tex = new CompressedArrayTexture(levels, side, side, layers, format as CompressedPixelFormat, UnsignedByteType);
@@ -252,7 +287,8 @@ export class Mountains {
   dispose(): void {
     this.dead = true;
     this.color?.dispose();
-    this.light?.dispose();
+    for (const t of this.lights.values()) t.dispose();
+    this.lights.clear();
     this.material.dispose();
   }
 }

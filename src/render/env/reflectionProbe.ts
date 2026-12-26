@@ -279,7 +279,7 @@ export class ReflectionProbe {
     this.camera.layers.set(PROBE_LAYER);
     this.faceCams.push(...this.camera.children);
     this.filter = new CubeUVFilter(settings.size);
-    // 차 재질은 아직 그리지 않은 이 반사맵으로 셰이더를 짓고 첫 장을 그린다(Game.openProbe): 빈 그림이라도 있어야 한다.
+    // 차 재질은 아직 그리지 않은 이 반사맵으로 셰이더를 짓고 첫 장을 그린다(가려져 있다): 빈 그림이라도 있어야 한다.
     renderer.initRenderTarget(this.filter.target);
 
     // 바로 앞차의 대역이 내 전조등에 타면 그 빛이 내 차 윤곽에 비쳐 빛난다 → 차 재질과 같이 누른다.

@@ -14,6 +14,7 @@ import {
 } from 'three';
 import facadeMeta from '../../../data/facadeMeta.json';
 import { patchMaterial } from '../../core/materialPatch';
+import { sceneLoad } from '../../core/pendingLoads';
 import { loadTextureArray } from '../../core/textureArray';
 import { BUILDING_STYLE, type BuildingSpot } from './cityPlan';
 import { ROOM_BACK, roomAtlas } from './interiorAtlas';
@@ -797,6 +798,7 @@ export function createBuildingMaterial(): MeshStandardMaterial {
   };
   m.userData.windowLook = look;
   if (typeof document !== 'undefined') {
+    // 이것만 장면이 다 섰는지(sceneLoad)에 넣지 않는다: 받는 것이 아니라 CPU로 1~2초 그리는 것이라 첫 화면이 0.6초 늦어진다. 다른 서킷에서 넘어올 것은 Game이 메뉴가 한가할 때 미리 그린다.
     void roomAtlas().then(({ texture, avg }) => {
       uniforms.uRooms.value = texture;
       avg.forEach((a, i) => uniforms.uRoomAvg.value[i]!.set(a[0], a[1], a[2], a[3]));
@@ -805,15 +807,15 @@ export function createBuildingMaterial(): MeshStandardMaterial {
   }
   // 사진 텍스처는 비동기로 받고, 오기 전에는 계산 외벽을 그린다.
   if (typeof document !== 'undefined' && FACADES.length > 0) {
-    void facadeArrays()
-      .then(([color, normal, orm, emit]) => {
+    void sceneLoad(
+      facadeArrays().then(([color, normal, orm, emit]) => {
         uniforms.uFacadeColor.value = color;
         uniforms.uFacadeNormal.value = normal;
         uniforms.uFacadeOrm.value = orm;
         uniforms.uFacadeEmit.value = emit;
         uniforms.uFacadeReady.value = 1;
-      })
-      .catch(() => undefined);
+      }),
+    ).catch(() => undefined);
   }
   return patchMaterial(m, {
     key: 'apex-building',

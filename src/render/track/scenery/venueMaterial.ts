@@ -1,5 +1,6 @@
 import { MeshStandardMaterial, type DataArrayTexture, type Texture } from 'three';
 import { patchMaterial } from '../../core/materialPatch';
+import { sceneLoad } from '../../core/pendingLoads';
 import { loadTextureArray } from '../../core/textureArray';
 import { STAND } from './venueLayout';
 
@@ -168,18 +169,18 @@ export function createVenueMaterial(sign: Texture | null): { material: MeshStand
   // 사진 텍스처는 비동기로 받고, 오기 전에는 칠 색만으로 그린다.
   if (typeof document !== 'undefined') {
     const url = (l: (typeof VENUE_LAYERS)[number], map: string) => `${import.meta.env.BASE_URL}assets/${l.dir}/${l.key}_${map}.jpg`;
-    void Promise.all([
-      loadTextureArray(VENUE_LAYERS.map((l) => url(l, 'color')), 1024, true),
-      loadTextureArray(VENUE_LAYERS.map((l) => url(l, 'normal')), 1024, false),
-      loadTextureArray(VENUE_LAYERS.map((l) => url(l, 'orm')), 512, false),
-    ])
-      .then(([color, normal, orm]) => {
+    void sceneLoad(
+      Promise.all([
+        loadTextureArray(VENUE_LAYERS.map((l) => url(l, 'color')), 1024, true),
+        loadTextureArray(VENUE_LAYERS.map((l) => url(l, 'normal')), 1024, false),
+        loadTextureArray(VENUE_LAYERS.map((l) => url(l, 'orm')), 512, false),
+      ]).then(([color, normal, orm]) => {
         uniforms.uVColor.value = color;
         uniforms.uVNormal.value = normal;
         uniforms.uVOrm.value = orm;
         uniforms.uVReady.value = 1;
-      })
-      .catch(() => undefined);
+      }),
+    ).catch(() => undefined);
   }
   const material = patchMaterial(m, {
     key: 'apex-venue',

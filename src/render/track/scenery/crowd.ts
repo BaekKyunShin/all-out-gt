@@ -18,6 +18,7 @@ import {
 import { createRng } from '../../../core/rng';
 import crowdMeta from '../../../data/crowdMeta.json';
 import { patchMaterial } from '../../core/materialPatch';
+import { sceneLoad } from '../../core/pendingLoads';
 
 /** 관중 한 명의 자리: 앉은 골반 아래 줄 바닥(= 발 높이) 위치, 바라보는 방향(+z가 yaw로 돈 쪽 = 트랙). */
 export interface Spectator {
@@ -763,14 +764,14 @@ export function buildCrowd(spots: readonly Spectator[], seed: number): Crowd {
   mesh.visible = false;
   const flags = buildFlags(list, seed);
   if (typeof createImageBitmap !== 'undefined' && list.length > 0) {
-    void loadAtlas()
-      .then(([color, normal]) => {
+    void sceneLoad(
+      loadAtlas().then(([color, normal]) => {
         uniforms.uCrowdColor.value = color;
         uniforms.uCrowdNormal.value = normal;
         mesh.visible = true;
         if (flags) flags.mesh.visible = true;
-      })
-      .catch(() => undefined);
+      }),
+    ).catch(() => undefined);
   }
   return { mesh, material, flags: flags?.mesh ?? null, materials: flags ? [material, flags.material] : [material] };
 }

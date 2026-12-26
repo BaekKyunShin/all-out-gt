@@ -25,6 +25,9 @@ import { alpineSite } from './site';
 import { spareMeshes } from '../land/spareLand';
 import { createVeil, veiled, veilOf } from '../land/veil';
 
+/** 산의 빛은 조건마다 따로 받는다: 미리 받아 두고 내놓을 줄 안다. */
+export type AlpineScenery = LandScenery & Required<Pick<LandScenery, 'prepare' | 'release'>>;
+
 interface Fetched {
   bytes: Uint8Array;
   index: Uint32Array;
@@ -45,7 +48,7 @@ async function fetchMesh(name: 'far' | 'ground', level: MeshLevel, signal: Abort
 }
 
 /** 알프스 배경: 실제 지형으로 구운 가까운 땅과 먼 산. 자료는 늦게 오므로 붙을 때까지 ready를 기다린다. */
-export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 'startS'>, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level' | 'sceneryDensity'>, seed: number, patience?: number): LandScenery {
+export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 'startS'>, renderer: WebGLRenderer, quality: Pick<QualitySettings, 'level' | 'sceneryDensity'>, seed: number, patience?: number): AlpineScenery {
   const level: MeshLevel = quality.level === 'low' ? 'lite' : 'full';
   const group = new Group();
   group.name = 'alpine';
@@ -174,7 +177,16 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     scenery.onChange?.();
   };
 
-  const scenery: LandScenery = {
+  /** 마지막으로 찾은 빛. */
+  let asked: FarLight | undefined;
+  /** 산의 빛을 받아 둔다(끊기면 한 번 더 묻되, 그사이 다른 빛을 찾으면 그만둔다). */
+  const getLight = async (light: FarLight): Promise<void> => {
+    asked = light;
+    if (!mountains.up) return;
+    await loads.grab('산의 빛', async () => (asked === light ? mountains.prepare(light, loads.signal) : undefined));
+  };
+
+  const scenery: AlpineScenery = {
     group,
     floods,
     bakeProps,
@@ -201,12 +213,21 @@ export function buildAlpineScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       forest.relight(c.time);
       houses?.applyConditions(c);
       const light = farLightOf(c);
-      if (!mountains.wants(light)) return;
-      // 받는 사이 다른 빛이 필요해졌으면 다시 묻지 않는다(날씨만 바뀌어 같은 빛이면 묻는다).
-      const wanted = (): boolean => conditions !== undefined && farLightOf(conditions) === light;
-      loads.hold(loads.within(loads.grab('산의 빛', async () => wanted() && mountains.relight(light, loads.signal)).then((changed) => {
-        if (changed && !loads.dead) scenery.onChange?.();
+      // 받아 둔 빛이면 하늘·안개·눈과 같은 프레임에 바뀐다. 산을 받지 못했으면 끼울 것도 없다.
+      if (mountains.holds(light) || !mountains.up) {
+        mountains.show(light);
+        return;
+      }
+      // 정한 시간이 지나면 기다리지 않되, 뒤늦게라도 오면 그때 끼운다.
+      loads.hold(loads.within(getLight(light).then(() => {
+        // 받는 사이 다른 빛이 필요해졌으면 끼우지 않는다.
+        if (!loads.dead && conditions && farLightOf(conditions) === light && mountains.show(light)) scenery.onChange?.();
       })));
+    },
+    prepare: (c) => loads.within(getLight(farLightOf(c))),
+    release() {
+      asked = conditions && farLightOf(conditions);
+      mountains.release(asked);
     },
     dispose() {
       loads.stop();

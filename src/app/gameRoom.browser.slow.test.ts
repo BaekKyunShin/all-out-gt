@@ -16,7 +16,7 @@ import type { CarSpec } from '../sim/vehicle/types';
 import type { Vehicle } from '../sim/vehicle/vehicle';
 import { Hud } from '../ui/hud/Hud';
 import type { HudState, RoomHudState } from '../ui/hud/types';
-import { Game } from './Game';
+import { Game, type RaceSetup } from './Game';
 import { parseLaunchParams } from './launchParams';
 import { cross as crossNow } from './room/crossKit';
 import type { RoomSessionDeps } from './room/roomSession';
@@ -56,6 +56,7 @@ interface Inside {
   feelAudio(): void;
   pipeline: { render(dt: number): void };
   hudState: HudState;
+  launch(setup: RaceSetup): void;
 }
 
 /** 방 하나와 그 연결. 시각은 시험이 민다. */
@@ -168,6 +169,8 @@ function begin(options?: ConstructorParameters<typeof Room>[1]): Room {
   game.startRoom(room.race, room.client);
   return room;
 }
+/** 혼자 하는 레이스를 곧바로 연다. 장면과 차를 기다렸다 여는 것(beginRace)은 lookChange · trackSwap 시험이 본다. */
+const solo = (setup: RaceSetup): void => inside.launch(setup);
 /** 카메라 번짐의 자리에 끼우는 가짜(이 묶음의 화질에는 번짐이 없다). afterEach가 뺀다. */
 function fakeBlur() {
   const blur = { strength: 0, bodies: [] as unknown[], resetHistory: vi.fn(), setBodies: (bodies: readonly unknown[]) => void (blur.bodies = [...bodies]) };
@@ -539,7 +542,7 @@ describe('Game.startRoom — 친구 차', () => {
     expect(first.car).toBeDefined();
     expect(rows).not.toHaveBeenCalled();
     game.showMenu();
-    game.beginRace(game.setup);
+    solo(game.setup);
     inside.frame((clock += 16));
     expect(told()).toBeUndefined();
     expect(document.querySelector('.hud')!.classList.contains('is-room')).toBe(false);
@@ -624,7 +627,7 @@ describe('Game.startRoom — 키', () => {
     expect(hint.textContent).toContain('레이스 포기');
     game.showMenu();
     Object.assign(inside, { raceShow: { intro: false, finish: false } });
-    game.beginRace({ ...game.setup, opponents: 0 });
+    solo({ ...game.setup, opponents: 0 });
     inside.frame((clock += 16));
     expect(big()).toEqual([true, true]);
     expect(hint.textContent).not.toContain('레이스 포기');
@@ -958,7 +961,7 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     play(again, -10, 100);
     again.friendIn(100, 1300);
     draw(again, 102);
-    game.beginRace({ ...game.setup, laps: 1, opponents: 0 });
+    solo({ ...game.setup, laps: 1, opponents: 0 });
     inside.frame((clock += 16));
     expect(clean()).toEqual([false, false, false, false]);
   });
@@ -970,7 +973,7 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     game.showMenu();
     expect([game.room, room.hearers.size, inside.rivals.list.length]).toEqual([undefined, 0, 7]);
     expect(Math.hypot(inside.vehicle.x - x, inside.vehicle.z - z)).toBeGreaterThan(5);
-    game.beginRace({ ...game.setup, laps: 1, opponents: 3 });
+    solo({ ...game.setup, laps: 1, opponents: 3 });
     expect(game.raceKind).toBe('race');
     inside.frame((clock += 16));
     expect((game as unknown as { racePack: { cars: unknown[] } }).racePack.cars.length).toBe(4);
@@ -982,14 +985,14 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     const setup = { ...game.setup, laps: 1, opponents: 7 };
     game.onRaceFinished = finished;
     /** 자동 주행으로 한 바퀴. */
-    const solo = (): unknown => {
+    const lap = (): unknown => {
       finished.mockClear();
-      game.beginRace(setup);
+      solo(setup);
       for (let k = 0; k < 400 && finished.mock.calls.length === 0; k++) inside.frame((clock += 100));
       const { x, z, yaw, speed, nitro } = inside.vehicle;
       return { summary: finished.mock.calls[0], mine: [x, z, yaw, speed, nitro], ais: inside.rivals.list.map(({ vehicle: v }) => [v.x, v.z, v.yaw, v.speed]) };
     };
-    const fresh = solo();
+    const fresh = lap();
     expect(finished).toHaveBeenCalledOnce();
     game.showMenu();
     const room = begin({ ai: [0, 1, 2], weather: 'snow', carId: CARS[5]!.id });
@@ -999,7 +1002,7 @@ describe('Game.startRoom — 끝과 되풀이', () => {
     cross();
     play(room, 604, 700);
     game.showMenu();
-    expect(solo()).toEqual(fresh);
+    expect(lap()).toEqual(fresh);
     game.onRaceFinished = before;
   });
 
