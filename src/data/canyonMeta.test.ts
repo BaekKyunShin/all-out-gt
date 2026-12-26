@@ -18,9 +18,9 @@ describe('구운 붉은 협곡(scripts/assets/canyon.mjs)', () => {
   });
 
   it('게임이 받는 파일이 모두 있고, 받지 않는 파일은 없다', () => {
-    const { layers, stack } = CANYON_META.wall;
+    const { layers } = CANYON_META.wall;
     const wanted = ['near_full.bin', 'near_lite.bin', 'far.bin', 'floor.bin', 'probe.bin', 'under.bin', 'height.bin', 'height_far.bin', 'plants.bin', 'plants_far.bin', 'rocks.bin', 'brush_color.webp', 'brush_normal.webp', 'skyline.webp', 'ground_color.webp', 'far_color.webp', 'detail_ratio.webp', 'detail_normal.webp'];
-    for (let k = 0; k < Math.ceil(layers / stack); k++) wanted.push(`wall_${k}.webp`);
+    for (let k = 0; k < layers; k++) wanted.push(`wall_${k}.webp`);
     for (const f of wanted) expect(existsSync(`${DIR}/${f}`), f).toBe(true);
     expect([...files].sort()).toEqual(wanted.sort());
   });

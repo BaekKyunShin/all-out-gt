@@ -1,6 +1,6 @@
 // 구운 것을 게임이 받는 파일로: public/assets/canyon/* · src/data/canyonMeta.json.
 //   near_full.bin(높음·중간) · near_lite.bin(낮음) · far.bin(코스 둘레 밖) · floor.bin(그 밑을 받치는 겹) · probe.bin(차에 비치는 성긴 풍경) · under.bin(코스 둘레의 빠진 면 뒤를 받치는 겹) — 절벽과 땅의 겉면(canyon/landFile.ts)
-//   wall_<k>.webp — 절벽 색 2048² 두 층씩 세로로 · ground_color.webp — 땅 색 4096²(0.5m) · far_color.webp — 먼 땅 색 2048² 두 층(4m · 9m 칸)
+//   wall_<k>.webp — 절벽 색 2048²(층마다 한 장) · ground_color.webp — 땅 색 4096²(0.5m) · far_color.webp — 먼 땅 색 2048² 두 층(4m · 9m 칸)
 //   height.bin · height_far.bin — 그늘을 셈할 높이(1m · 8m 칸)
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,7 +31,6 @@ import { loadRaster } from './surface.mjs';
 const ME = import.meta.url;
 const DIR = join(OUT, 'canyon');
 const META = join(ROOT, 'src', 'data', 'canyonMeta.json');
-const STACK = 2;
 /** WebP 화질(게임이 다시 블록 압축을 한다). */
 const Q = { wall: 66, ground: 74 };
 const share = (a) => {
@@ -159,12 +158,7 @@ async function wallImages(layers) {
   const { side } = ATLAS;
   const px = share(new Uint8Array(readFileSync(join(WORK, 'wall.u8'))));
   const parts = await parallel(ME, 'fillJob', Array.from({ length: layers }, (_, l) => l), { px, side }, 10);
-  const jobs = [];
-  for (let l = 0; l < layers; l += STACK) {
-    const n = Math.min(STACK, layers - l);
-    jobs.push(sharp(Buffer.concat(parts.slice(l, l + n).map((p) => Buffer.from(p))), { raw: { width: side, height: side * n, channels: 3 } }).webp({ quality: Q.wall, effort: 5 }).toFile(join(DIR, `wall_${l / STACK}.webp`)));
-  }
-  await Promise.all(jobs);
+  await Promise.all(parts.map((p, l) => sharp(Buffer.from(p), { raw: { width: side, height: side, channels: 3 } }).webp({ quality: Q.wall, effort: 5 }).toFile(join(DIR, `wall_${l}.webp`))));
 }
 
 /** 땅 그림의 네모: 0.5m × 4096칸. */
@@ -226,6 +220,6 @@ export async function write() {
   const [land, def, { CANYON_SITE }] = await Promise.all([meshes(), canyonDef(), game('src/render/track/scenery/canyon/site.ts'), wallImages(layers), groundImage(), farImage()]);
   const height = heights();
   const heightFar = farHeights();
-  writeFileSync(META, JSON.stringify({ mark: courseMark(def.layout, undefined, CANYON_SITE), land, wall: { side: ATLAS.side, layers, stack: STACK }, ground: GROUND, far: { side: FAR.side, cells: FAR.cells }, height, heightFar, spots: SPOTS, spotsFar: FAR_SPOTS }) + '\n');
+  writeFileSync(META, JSON.stringify({ mark: courseMark(def.layout, undefined, CANYON_SITE), land, wall: { side: ATLAS.side, layers }, ground: GROUND, far: { side: FAR.side, cells: FAR.cells }, height, heightFar, spots: SPOTS, spotsFar: FAR_SPOTS }) + '\n');
   console.log(`메시 ${size(/bin$/).toFixed(2)}MB(높이 ${size(/^height/).toFixed(2)}) · 절벽 색 ${size(/^wall.*webp/).toFixed(2)}MB · 땅 색 ${size(/^ground.*webp/).toFixed(2)}MB · 먼 땅 색 ${size(/^far.*webp/).toFixed(2)}MB · 결 ${size(/^detail/).toFixed(2)}MB · 합 ${size(/./).toFixed(1)}MB`);
 }

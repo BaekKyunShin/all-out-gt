@@ -7,11 +7,13 @@ import { sunDirection } from '../../../env/environment';
 import { PROBE_LAYER } from '../../../env/reflectionProbe';
 import { buildRunoffGeometry } from '../../roadMesh';
 import { buildFloodlights, floodlit } from '../land/floodlights';
+import { AtlasPool } from '../land/atlasPool';
 import { hillShade } from '../land/hillShade';
 import { LateLoads } from '../land/loading';
 import type { LandScenery } from '../land/scenery';
 import { spareMeshes } from '../land/spareLand';
 import { createVeil, veiled, veilOf } from '../land/veil';
+import { hands } from '../land/workPool';
 import { buildVenue, venueTitle } from '../venue';
 import { Brush } from './brush';
 import { Cliffs, soilGeometries, wallGeometries } from './cliffs';
@@ -89,7 +91,11 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   // 구운 땅이 올 때까지(못 받으면 끝까지) 길 옆에 까는 땅: 도로가 허공에 뜨지 않는다.
   const spare = spareMeshes(track, SPARE_SOIL);
   group.add(...spare.meshes);
-  let shade: ReturnType<typeof hillShade> | undefined;
+  // 벽이 가까워 길 둘레의 띠만, 차 높이를 넘을 만큼만 민다.
+  const ribbon = shadeRibbon(track);
+  geometries.push(ribbon);
+  const shade = hillShade(ribbon, floods.uniforms, SHADE_LIFT);
+  shade.mesh.matrixAutoUpdate = false;
   const loads = new LateLoads('협곡', patience);
   let conditions: Conditions | undefined;
 
@@ -160,11 +166,6 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
           p.userData['probeWorthy'] = true;
           waiting.add(p);
         }
-        // 벽이 가까워 길 둘레의 띠만, 차 높이를 넘을 만큼만 민다.
-        const ribbon = shadeRibbon(track);
-        geometries.push(ribbon);
-        shade = hillShade(ribbon, floods.uniforms, SHADE_LIFT);
-        shade.mesh.matrixAutoUpdate = false;
         waiting.add(shade.mesh);
       }
     }
@@ -228,7 +229,6 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       skyline.apply(c);
       const n = Math.sqrt((floods.uniforms.floodMap.value.image.data as Uint8Array).length / 2);
       floods.shade(light.groundLit(CANYON_META.ground, n), n * n);
-      if (!shade) return;
       if (c.weather === 'clear') sunDirection(c.sunElevationDeg, c.sunAzimuthDeg, shade.sun);
       else shade.sun.set(0, 0, 0);
     },
@@ -244,19 +244,39 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       detail.canyonDetail.value?.dispose();
       light.dispose();
       floods.dispose();
-      shade?.dispose();
+      shade.dispose();
       venue.dispose();
       for (const m of venue.materials) m.dispose();
     },
+  };
+  /**
+   * 받는 동안 셰이더를 지어 둔다(빈 삼각형에 진짜와 같은 재질 · 같은 꼴의 꼭짓점). 다 받은 뒤에 짓기 시작하면 화면이 그만큼 늦게 열린다.
+   * 셰이더는 꼭짓점에 노멀이 있는지까지 보고 따로 지으므로 꼴이 같아야 한다.
+   */
+  const samples = (): Group => {
+    const one = { position: new Uint16Array(12), sky: new Uint8Array(12), index: Uint32Array.from([0, 1, 2]), tiles: [{ start: 0, count: 3, center: [0, 0, 0] as [number, number, number], radius: 1 }] };
+    const place = CANYON_META.land[level];
+    const bush = { count: 1, spot: new Float32Array(4), plant: new Uint8Array(4), light: new Uint8Array(4), sphere: [0, 0, 0, 1] as [number, number, number, number] };
+    const all = new Group();
+    for (const g of wallGeometries({ ...one, tile: new Uint16Array(6), face: new Int8Array(12) }, place)) all.add(new Mesh(g, cliffs.material));
+    for (const g of soilGeometries({ ...one, normal: new Int16Array(12) }, place)) all.add(new Mesh(g, soil.material));
+    all.add(brush.plant([{ ...bush, near: true }, { ...bush, near: false }]), new Mesh(skyline.mesh.geometry, skyline.mesh.material), new Mesh(shade.mesh.geometry, shade.mesh.material));
+    const stone = rocks.build({ boulders: [{ x: 0, y: 0, z: 0, yaw: 0, size: 1, kind: 0, nx: 0, nz: 0, open: 1 }], shapes: [{ position: new Float32Array(9), normal: new Float32Array(9), sky: new Float32Array(3), index: one.index, tall: 1 }] });
+    if (stone) all.add(stone);
+    return all;
   };
   const failed = (e: unknown): void => {
     if (!loads.dead) console.warn('[협곡] 배경을 세우지 못했다', e);
   };
   // 조건은 장면을 지은 바로 뒤에 온다(Game.loadTrack → applyConditions) → 한 박자 뒤에 받기 시작한다.
   loads.hold(Promise.resolve().then(async () => {
+    if (loads.dead) return;
     const { signal } = loads;
     const grab = loads.grab.bind(loads);
-    const pool = new UnpackPool(3, signal);
+    void scenery.warm?.(samples());
+    // 그림은 한 무리의 워커가 나눠 푼다: 종류마다 따로 두면 한쪽이 노는 동안 다른 쪽이 줄 선다. 땅과 덤불이 먼저다 — 조각이 고르지 않은 것부터.
+    const atlas = new AtlasPool(hands(8), signal);
+    const pool = new UnpackPool(2, signal);
     let whole = false;
     const land = (what: string, at: LandLevel, file: string, spots?: Promise<(Uint8Array | undefined)[]>): Promise<unknown> => grab(what, async () => {
       const [land, [plants, stones] = []] = await Promise.all([bytes(file, signal), spots]);
@@ -268,9 +288,9 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       land('먼 땅 밑', 'floor', 'floor.bin'),
       land('성긴 땅', 'probe', 'probe.bin'),
       land('벽 뒤', 'under', 'under.bin'),
-      grab('절벽 그림', () => cliffs.load(signal).then(() => (got.rock = true))),
-      grab('덤불 그림', () => brush.load(signal).then(() => (got.plants = true))),
-      grab('땅 그림', () => soil.load(signal).then(() => (got.soil = true))),
+      grab('덤불 그림', () => brush.load(atlas).then(() => (got.plants = true))),
+      grab('땅 그림', () => soil.load(atlas, signal).then(() => (got.soil = true))),
+      grab('절벽 그림', () => cliffs.load(atlas).then(() => (got.rock = true))),
       grab('먼 산', () => skyline.load(signal).then(() => (got.peaks = true))),
       grab('가까운 결', () => loadDetail(signal).then((t) => {
         detail.canyonDetail.value = t;
@@ -279,8 +299,13 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       grab('높이', async () => {
         const [near, far] = await Promise.all([bytes('height.bin', signal).then((b) => pool.heights(b, CANYON_META.height)), bytes('height_far.bin', signal).then((b) => pool.heights(b, CANYON_META.heightFar))]);
         light.setHeights(near, far);
+        // 그늘은 지금 셈해 둔다: 다 온 뒤로 미루면 그만큼 늦게 열린다.
+        if (conditions && !loads.dead) light.apply(conditions);
       }),
-    ]).finally(() => pool.close()).then(() => void (whole = true));
+    ]).finally(() => {
+      pool.close();
+      atlas.close();
+    }).then(() => void (whole = true));
     await loads.within(work);
     const early = !whole;
     await stand();

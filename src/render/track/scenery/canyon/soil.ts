@@ -1,6 +1,8 @@
 import { CompressedArrayTexture, CompressedTexture, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardMaterial, NoColorSpace, RED_GREEN_RGTC2_Format, RGB_S3TC_DXT1_Format, RGBAFormat, RGFormat, SRGBColorSpace, UnsignedByteType, Vector3, type ColorSpace, type CompressedPixelFormat, type Texture, type WebGLRenderer } from 'three';
 import { patchMaterial } from '../../../core/materialPatch';
-import { AtlasPool } from '../land/atlasPool';
+import { download, joined, joinStrips } from '../land/atlas';
+import type { AtlasPool } from '../land/atlasPool';
+import { RELIEF } from '../land/relief';
 import { shadedSunBegin } from '../land/shadedSun';
 import { DETAIL, DETAIL_PARS, type DetailUniforms } from './detail';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
@@ -102,6 +104,9 @@ export function createSoilMaterial(light: CanyonLightUniforms, detail: DetailUni
   return { material, uniforms };
 }
 
+/** 땅 그림 한 장(4096²)을 나누는 띠의 수. */
+const STRIPS = 4;
+
 export class Soil {
   readonly material: MeshStandardMaterial;
   readonly uniforms: SoilUniforms;
@@ -116,29 +121,26 @@ export class Soil {
     this.renderer = renderer;
   }
 
-  async load(signal?: AbortSignal): Promise<void> {
+  async load(pool: AtlasPool, signal?: AbortSignal): Promise<void> {
     const ext = this.renderer.extensions;
     const blocks = ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb') && ext.has('EXT_texture_compression_rgtc');
     const near = CANYON_META.ground.size * 2;
     const { side, cells } = CANYON_META.far;
-    const pool = new AtlasPool(2, signal);
-    const get = (kind: 'color' | 'rock', file: string, s: number, count: number): Promise<Uint8Array[][]> => pool.run({ kind, url: new URL(canyonUrl(file), location.href).href, side: s, count, compress: blocks });
-    try {
-      const [[mips, tilt], far] = await Promise.all([get('rock', 'ground_color.webp', near, 1), get('color', 'far_color.webp', side, cells.length)]);
-      if (this.dead) return;
-      const levels = (all: Uint8Array[][], s: number): { data: Uint8Array; width: number; height: number }[] => all[0]!.map((first, m) => {
-        const data = new Uint8Array(first.length * all.length);
-        all.forEach((q, l) => data.set(q[m]!, l * first.length));
-        return { data, width: s >> m, height: s >> m };
-      });
-      const bc1 = RGB_S3TC_DXT1_Format as CompressedPixelFormat;
-      this.uniforms.soilColor.value = this.keep(blocks ? new CompressedTexture(levels([mips!], near), near, near, bc1, UnsignedByteType) : new DataTexture(mips![0]!, near, near, RGBAFormat, UnsignedByteType), blocks);
-      const slopes = blocks ? new CompressedTexture(levels([tilt!], near), near, near, RED_GREEN_RGTC2_Format as CompressedPixelFormat, UnsignedByteType) : new DataTexture(tilt![0]!, near, near, RGFormat, UnsignedByteType);
-      this.uniforms.soilTilt.value = this.keep(slopes, blocks, NoColorSpace);
-      this.uniforms.soilFar.value = this.keep(blocks ? new CompressedArrayTexture(levels(far, side), side, side, cells.length, bc1, UnsignedByteType) : new DataArrayTexture(levels(far, side)[0]!.data, side, side, cells.length), blocks);
-    } finally {
-      pool.close();
-    }
+    /** 그림 한 장을 띠로 나눠 여러 워커가 푼다(4096² 한 장을 혼자 풀면 다른 그림이 다 끝난 뒤에도 기다린다). 받은 뒤에야 나누므로, 먼저 줄 선 절벽 앞에 끼운다. */
+    const strips = async (kind: 'color' | 'rock', file: string, s: number, count: number, rows: number, reach?: number): Promise<Uint8Array[][][]> => {
+      const url = await download(canyonUrl(file), signal);
+      return Promise.all(Array.from({ length: count }, (_, k) => pool.run({ kind, url, side: s, count: 1, compress: blocks, strip: { from: k * rows, rows, reach } }, [], true)));
+    };
+    const [ground, far] = await Promise.all([strips('rock', 'ground_color.webp', near, STRIPS, near / STRIPS, RELIEF.reach), strips('color', 'far_color.webp', side, cells.length, side)]);
+    if (this.dead) return;
+    const [mips, tilt] = joinStrips(ground);
+    const levels = (all: readonly Uint8Array[], s: number): { data: Uint8Array; width: number; height: number }[] => all.map((data, m) => ({ data, width: s >> m, height: s >> m }));
+    const bc1 = RGB_S3TC_DXT1_Format as CompressedPixelFormat;
+    this.uniforms.soilColor.value = this.keep(blocks ? new CompressedTexture(levels(mips!, near), near, near, bc1, UnsignedByteType) : new DataTexture(mips![0]!, near, near, RGBAFormat, UnsignedByteType), blocks);
+    this.uniforms.soilTilt.value = this.keep(blocks ? new CompressedTexture(levels(tilt!, near), near, near, RED_GREEN_RGTC2_Format as CompressedPixelFormat, UnsignedByteType) : new DataTexture(tilt![0]!, near, near, RGFormat, UnsignedByteType), blocks, NoColorSpace);
+    // 층은 저마다 한 띠다 → 밉마다 층을 차례로.
+    const layers = levels(far[0]![0]!.map((_, m) => joined(far.map((p) => p[0]![m]!))), side);
+    this.uniforms.soilFar.value = this.keep(blocks ? new CompressedArrayTexture(layers, side, side, cells.length, bc1, UnsignedByteType) : new DataArrayTexture(layers[0]!.data, side, side, cells.length), blocks);
   }
 
   private keep(t: Texture, blocks: boolean, space: ColorSpace = SRGBColorSpace): Texture {
@@ -149,6 +151,7 @@ export class Soil {
     t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     t.needsUpdate = true;
     this.textures.push(t);
+    this.renderer.initTexture(t);
     return t;
   }
 

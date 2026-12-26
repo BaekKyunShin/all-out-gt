@@ -16,8 +16,8 @@ export interface CanyonMeta {
   /** 구울 때의 코스·부지 지문(land/bake/pack.ts courseMark). */
   mark: string;
   land: Record<LandLevel, LandMeta>;
-  /** 절벽 그림: 층 한 변(칸) · 층 수 · 파일 하나에 든 층. */
-  wall: { side: number; layers: number; stack: number };
+  /** 절벽 그림: 층 한 변(칸) · 층 수. 층마다 파일 하나다 — 워커가 하나씩 풀어 끝나는 때가 고르다. */
+  wall: { side: number; layers: number };
   /** 땅 그림의 네모(0.5m 칸). */
   ground: { x0: number; z0: number; size: number };
   /** 먼 땅 그림: 한 변(칸)과 층마다 한 칸의 크기(m). 가운데는 원점. */

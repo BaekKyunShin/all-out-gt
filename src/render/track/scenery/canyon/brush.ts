@@ -1,7 +1,7 @@
 import { BufferAttribute, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshDepthMaterial, MeshStandardMaterial, Sphere, Vector3, Vector4, type CompressedArrayTexture, type DataArrayTexture, type Material, type WebGLRenderer } from 'three';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
 import { softenHeadlight } from '../../../core/nearLight';
-import { AtlasPool } from '../land/atlasPool';
+import type { AtlasPool } from '../land/atlasPool';
 import { IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_PARS, impostorAtlas, impostorColor, impostorDirect } from '../land/impostor';
 import { veiled, type VeilUniforms } from '../land/veil';
 import { BRUSH_KINDS, BRUSH_SHEET, type BrushTile } from './brushParts';
@@ -216,20 +216,17 @@ export class Brush {
     this.materials = createMaterials(light, veil);
   }
 
-  async load(signal?: AbortSignal): Promise<void> {
-    const pool = new AtlasPool(2, signal);
+  async load(pool: AtlasPool): Promise<void> {
     const { width, height } = BRUSH_SHEET;
-    try {
-      const [color, normal] = await Promise.all([
-        impostorAtlas(this.renderer, pool, 'color', [canyonUrl('brush_color.webp')], width, height),
-        impostorAtlas(this.renderer, pool, 'normal', [canyonUrl('brush_normal.webp')], width / 2, height / 2),
-      ]);
-      this.keep(color, normal);
-      this.materials.uniforms.uTreeColor.value = color;
-      this.materials.uniforms.uTreeNormal.value = normal;
-    } finally {
-      pool.close();
-    }
+    const [color, normal] = await Promise.all([
+      impostorAtlas(this.renderer, pool, 'color', [canyonUrl('brush_color.webp')], width, height),
+      impostorAtlas(this.renderer, pool, 'normal', [canyonUrl('brush_normal.webp')], width / 2, height / 2),
+    ]);
+    this.keep(color, normal);
+    if (this.dead) return;
+    for (const t of [color, normal]) this.renderer.initTexture(t);
+    this.materials.uniforms.uTreeColor.value = color;
+    this.materials.uniforms.uTreeNormal.value = normal;
   }
 
   /** 자리 묶음마다 메시 하나. 버린 뒤에 오면 비어 있다. */

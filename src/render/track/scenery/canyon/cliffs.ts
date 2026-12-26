@@ -19,7 +19,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { patchMaterial } from '../../../core/materialPatch';
-import { AtlasPool } from '../land/atlasPool';
+import type { AtlasPool } from '../land/atlasPool';
 import { shadedSunBegin } from '../land/shadedSun';
 import { DETAIL, DETAIL_PARS, type DetailUniforms } from './detail';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
@@ -127,52 +127,61 @@ vRock = vec3(aSky.x, ${CANYON_META.wall.side.toFixed(1)} * ${texelGlsl('aSky.y')
   return { material, uniforms };
 }
 
+type Atlas = CompressedArrayTexture | DataArrayTexture;
+
 /** 절벽: 색 한 번 + 요철 한 번 + 그늘 한 번, 가까울 때만 결 한 번. */
 export class Cliffs {
   readonly material: MeshStandardMaterial;
   private readonly uniforms: WallUniforms;
   private readonly blocks: boolean;
   private readonly aniso: number;
-  private readonly textures: (CompressedArrayTexture | DataArrayTexture)[] = [];
+  private readonly renderer: WebGLRenderer;
+  private readonly textures: Atlas[] = [];
+  private made?: { color: Atlas; tilt: Atlas };
+  /** 올린 층. */
+  private readonly up = new Set<number>();
   private dead = false;
 
   constructor(renderer: WebGLRenderer, light: CanyonLightUniforms, detail: DetailUniforms) {
     const made = createWallMaterial(light, detail);
     this.material = made.material;
     this.uniforms = made.uniforms;
+    this.renderer = renderer;
     const ext = renderer.extensions;
     this.blocks = ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb') && ext.has('EXT_texture_compression_rgtc');
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
 
-  async load(signal?: AbortSignal): Promise<void> {
-    const { side, layers, stack } = CANYON_META.wall;
-    const pool = new AtlasPool(5, signal);
-    try {
-      const parts = await Promise.all(Array.from({ length: Math.ceil(layers / stack) }, async (_, k) => {
-        const count = Math.min(stack, layers - k * stack);
-        const all = await pool.run({ kind: 'rock', url: new URL(canyonUrl(`wall_${k}.webp`), location.href).href, side, count, compress: this.blocks });
-        return { color: all.slice(0, count), tilt: all.slice(count) };
-      }));
+  /** 층은 푸는 대로 하나씩 올린다: 다 모아 한꺼번에(약 100MB) 올리면 화면이 열리기 직전에 멈춘다. 다시 부르면 못 받은 층만 받는다. */
+  async load(pool: AtlasPool): Promise<void> {
+    if (this.dead) return;
+    const { side, layers } = CANYON_META.wall;
+    this.made ??= { color: this.empty('color'), tilt: this.empty('tilt') };
+    const { color, tilt } = this.made;
+    await Promise.all(Array.from({ length: layers }, async (_, l) => {
+      if (this.up.has(l)) return;
+      const [c, t] = await pool.run({ kind: 'rock', url: new URL(canyonUrl(`wall_${l}.webp`), location.href).href, side, count: 1, compress: this.blocks });
       if (this.dead) return;
-      this.uniforms.wallColor.value = this.array(parts.flatMap((p) => p.color), 'color');
-      this.uniforms.wallTilt.value = this.array(parts.flatMap((p) => p.tilt), 'tilt');
-    } finally {
-      pool.close();
-    }
+      this.put(color, l, c!);
+      this.put(tilt, l, t!);
+      this.up.add(l);
+    }));
+    if (this.dead) return;
+    // 블록 압축을 못 읽는 GPU: 밉맵을 GPU가 만드므로 한 번에 올린다.
+    if (!this.blocks) for (const tex of [color, tilt]) tex.needsUpdate = true;
+    this.uniforms.wallColor.value = color;
+    this.uniforms.wallTilt.value = tilt;
   }
 
-  private array(all: Uint8Array[][], kind: 'color' | 'tilt'): CompressedArrayTexture | DataArrayTexture {
-    const { side } = CANYON_META.wall;
-    const levels = all[0]!.map((first, m) => {
-      const data = new Uint8Array(first.length * all.length);
-      all.forEach((mips, l) => data.set(mips[m]!, l * first.length));
-      return { data, width: side >> m, height: side >> m };
-    });
-    let tex: CompressedArrayTexture | DataArrayTexture;
-    if (this.blocks) tex = new CompressedArrayTexture(levels, side, side, all.length, (kind === 'color' ? RGB_S3TC_DXT1_Format : RED_GREEN_RGTC2_Format) as CompressedPixelFormat, UnsignedByteType);
-    else {
-      tex = new DataArrayTexture(levels[0]!.data, side, side, all.length);
+  /** 자리만 잡은 빈 그림. */
+  private empty(kind: 'color' | 'tilt'): Atlas {
+    const { side, layers } = CANYON_META.wall;
+    let tex: Atlas;
+    if (this.blocks) {
+      const levels = Array.from({ length: Math.log2(side) - 1 }, (_, m) => ({ data: new Uint8Array(((side >> m) ** 2 * layers) / (kind === 'color' ? 2 : 1)), width: side >> m, height: side >> m }));
+      tex = new CompressedArrayTexture(levels, side, side, layers, (kind === 'color' ? RGB_S3TC_DXT1_Format : RED_GREEN_RGTC2_Format) as CompressedPixelFormat, UnsignedByteType);
+    } else {
+      tex = new DataArrayTexture(new Uint8Array(side * side * layers * (kind === 'color' ? 4 : 2)), side, side, layers);
       tex.format = kind === 'color' ? RGBAFormat : RGFormat;
       tex.generateMipmaps = true;
     }
@@ -180,9 +189,24 @@ export class Cliffs {
     tex.magFilter = LinearFilter;
     tex.minFilter = LinearMipmapLinearFilter;
     tex.anisotropy = kind === 'color' ? this.aniso : 4;
-    tex.needsUpdate = true;
     this.textures.push(tex);
+    if (this.blocks) {
+      tex.source.dataReady = false;
+      tex.needsUpdate = true;
+      this.renderer.initTexture(tex);
+      tex.source.dataReady = true;
+    }
     return tex;
+  }
+
+  /** 한 층(밉 단계마다의 바이트)을 넣고 GPU에 올린다. */
+  private put(tex: Atlas, layer: number, mips: readonly Uint8Array[]): void {
+    const levels = (this.blocks ? tex.mipmaps : [tex.image]) as { data: Uint8Array }[];
+    mips.forEach((d, m) => levels[m]!.data.set(d, layer * d.length));
+    if (!this.blocks) return;
+    tex.addLayerUpdate(layer);
+    tex.needsUpdate = true;
+    this.renderer.initTexture(tex);
   }
 
   dispose(): void {
