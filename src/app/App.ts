@@ -17,6 +17,7 @@ import { AccountRecords } from './accountRecords';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import { RACE_KEYS, type LaunchParams } from './launchParams';
+import { HOME_URL } from './leave';
 import { watchPage } from './pageGuard';
 import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
@@ -395,6 +396,10 @@ export class App {
       canFullscreen: () => this.fullscreen.supported,
       toggleFullscreen: () => this.toggleFullscreen(),
       titleStart: () => this.startFullscreen.onStart(),
+      leave: () => {
+        this.menu.hide({ fade: true });
+        location.assign(HOME_URL);
+      },
       autopilot: params.autopilot,
       // 계정 화면(로그인·계정 만들기·계정 지우기): 화면은 게임을 모르고 이것만 안다.
       online: {

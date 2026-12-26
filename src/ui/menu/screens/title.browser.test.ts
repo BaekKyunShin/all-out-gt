@@ -115,6 +115,72 @@ describe('타이틀 — 로고', () => {
   });
 });
 
+describe('타이틀 — Esc 나가기', () => {
+  const ASKING = 'Esc한 번 더 누르면 게임에서 나갑니다.';
+  const escPrompt = (): HTMLButtonElement => m.$$<HTMLButtonElement>('.mn-bar .k-prompt').find((b) => b.textContent!.startsWith('Esc'))!;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    m.menu.show('title');
+  });
+  afterEach(() => vi.useRealTimers());
+  const esc = (repeat = false): boolean => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', repeat, bubbles: true, cancelable: true }));
+
+  it('첫 번은 되묻기만 하고(하위 화면에서 Esc를 여러 번 누르다 튕겨 나가지 않게), 한 번 더 누르면 나간다', () => {
+    expect(m.prompts()).toBe('Enter시작Esc나가기');
+    esc();
+    expect(m.prompts()).toBe(ASKING);
+    expect(m.calls.leave).toBe(0);
+    vi.advanceTimersByTime(600);
+    esc();
+    expect(m.calls.leave).toBe(1);
+  });
+
+  it('연달아 누르거나 꾹 누른 것은 두 번째로 치지 않는다', () => {
+    esc();
+    vi.advanceTimersByTime(200);
+    esc();
+    vi.advanceTimersByTime(600);
+    esc(true);
+    expect(m.calls.leave).toBe(0);
+    expect(m.prompts()).toBe(ASKING);
+  });
+
+  it('3초가 지나면 원래 안내로 돌아가고, 다시 누르면 처음부터 묻는다', () => {
+    esc();
+    vi.advanceTimersByTime(2999);
+    expect(m.prompts()).toBe(ASKING);
+    vi.advanceTimersByTime(1);
+    expect(m.prompts()).toBe('Enter시작Esc나가기');
+    esc();
+    expect(m.calls.leave).toBe(0);
+    expect(m.prompts()).toBe(ASKING);
+  });
+
+  it('조작 안내 줄을 눌러도 같다(게임을 시작하지 않는다)', () => {
+    escPrompt().click();
+    expect(m.prompts()).toBe(ASKING);
+    vi.advanceTimersByTime(600);
+    escPrompt().click();
+    expect(m.calls.leave).toBe(1);
+    expect(m.screen()).toBe('title');
+  });
+
+  it('묻는 중에도 Enter로 시작하고, 넘어간 화면의 안내 줄을 뒤늦게 바꾸지 않는다', () => {
+    esc();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true }));
+    expect(m.screen()).toBe('main');
+    const shown = m.prompts();
+    vi.advanceTimersByTime(4000);
+    expect(m.prompts()).toBe(shown);
+    expect(m.calls.leave).toBe(0);
+  });
+
+  it('⌫는 나가기가 아니다(메뉴에서 뒤로 가다 한 번 더 눌러도 아무 일이 없다)', () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backspace', bubbles: true, cancelable: true }));
+    expect(m.prompts()).toBe('Enter시작Esc나가기');
+  });
+});
+
 describe('메인 — 왼쪽 위 상표', () => {
   it('이름을 가진 로고 그림 하나, 글꼴 글자는 없다', () => {
     m.menu.show('main');

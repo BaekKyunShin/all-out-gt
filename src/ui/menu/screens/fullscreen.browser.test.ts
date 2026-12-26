@@ -13,7 +13,7 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
   it('타이틀·메인·일시정지 화면 끝에 붙는다', () => {
     m.fullscreen = true;
     m.menu.show('title');
-    expect(m.prompts()).toBe('Enter시작F전체 화면');
+    expect(m.prompts()).toBe('Enter시작Esc나가기F전체 화면');
     m.menu.show('main');
     expect(m.prompts().endsWith('C크레딧F전체 화면')).toBe(true);
     m.menu.show('pause');
@@ -31,7 +31,7 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
 
   it('지원하지 않는 브라우저(아이폰 사파리)에서는 보이지 않는다', () => {
     m.menu.show('title');
-    expect(m.prompts()).toBe('Enter시작');
+    expect(m.prompts()).toBe('Enter시작Esc나가기');
     m.menu.show('pause');
     expect(fPrompt()).toBeUndefined();
   });

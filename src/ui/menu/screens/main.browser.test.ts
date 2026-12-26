@@ -361,7 +361,7 @@ describe('메인 — 옆 한 줄', () => {
     const hints = m.$$('.mn-main__nav .k-item__hint');
     for (const a of document.getAnimations()) a.finish();
     expect(parseFloat(getComputedStyle(hints[0]!).fontSize)).toBeCloseTo(px, 0);
-    expect(hints.map((el) => getComputedStyle(el).opacity)).toEqual(['1', '0', '0', '0', '0']);
+    expect(hints.map((el) => getComputedStyle(el).opacity)).toEqual(['1', '0', '0', '0', '0', '0']);
   });
 });
 
@@ -378,7 +378,7 @@ describe('메인 — 친구와 레이스', () => {
     m = b.m;
     b.account.set(ME);
     m.menu.show('main');
-    expect(names()).toEqual(['싱글 레이스', '기록 도전', '친구와 레이스', '차고', '내 기록', '설정']);
+    expect(names()).toEqual(['싱글 레이스', '기록 도전', '친구와 레이스', '차고', '내 기록', '설정', '나가기']);
     await press('{ArrowDown}{ArrowDown}');
     expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('초대 링크로 모여 함께 달리기');
     await press('{Enter}');
@@ -391,7 +391,7 @@ describe('메인 — 친구와 레이스', () => {
     [1920, 1080],
     [1280, 720],
     [1024, 768],
-  ] as const)('%i×%i: 여섯 항목이 로고 · 「다음 레이스」 카드 · 조작 안내 줄과 겹치지 않는다', async (w, h) => {
+  ] as const)('%i×%i: 일곱 항목이 로고 · 「다음 레이스」 카드 · 조작 안내 줄과 겹치지 않는다', async (w, h) => {
     await page.viewport(w, h);
     m.dispose();
     const b = mountRoom();
@@ -411,5 +411,27 @@ describe('메인 — 친구와 레이스', () => {
       const r = box(el);
       expect(r.right <= card.left || r.bottom <= card.top, el.textContent!).toBe(true);
     }
+  });
+});
+
+describe('메인 — 나가기', () => {
+  it('맨 끝 항목이다. ↑ 한 번에 닿고, 어디로 가는지 옆에 한 줄이 뜬다', async () => {
+    m.menu.show('main');
+    await press('{ArrowUp}');
+    expect(m.focused()!.firstChild!.textContent).toBe('나가기');
+    expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('홈페이지로 돌아가기');
+    expect(m.$$('.mn-main__nav button').at(-1)).toBe(m.focused());
+  });
+
+  it('버릴 진행이 없으니 되묻지 않고 바로 나간다', async () => {
+    m.menu.show('main');
+    await press('{ArrowUp}{Enter}');
+    expect(m.calls.leave).toBe(1);
+  });
+
+  it('마우스로 눌러도 나간다', () => {
+    m.menu.show('main');
+    m.$$('.mn-main__nav button').at(-1)!.click();
+    expect(m.calls.leave).toBe(1);
   });
 });

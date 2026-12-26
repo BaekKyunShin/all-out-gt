@@ -45,6 +45,8 @@ export const main: ScreenRender = (ctx, root) => {
       { label: '차고', hint: `차 ${CARS.length}대와 색상`, onSelect: () => ctx.go('garage') },
       { label: '내 기록', hint: '트랙별 최고 기록과 통계', onSelect: () => ctx.go('records') },
       { label: '설정', hint: '그래픽·주행 보조·소리', onSelect: () => ctx.go('settings') },
+      // 되묻지 않는다: 메인에는 버릴 진행이 없다. 일시정지에는 두지 않는다(「메뉴로」 다음에 여기).
+      ...(ctx.on.leave ? [{ label: '나가기', hint: '홈페이지로 돌아가기', onSelect: () => ctx.on.leave!() }] : []),
     ],
     { enter: true },
   );
