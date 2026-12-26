@@ -298,8 +298,9 @@
       }
     </style>
     <!--
-      게임 스크립트를 받지 못했거나 읽다 멈추면(main.ts가 돌기 전) 로딩 화면이 끝없이 돌지 않게 시작하지 못했다고 알린다. 그 뒤의 오류는 main.ts가 본다.
+      게임 스크립트나 CSS를 받지 못했거나 스크립트를 읽다 멈추면(main.ts가 돌기 전) 로딩 화면이 끝없이 돌지 않게 시작하지 못했다고 알린다. 그 뒤의 오류는 main.ts가 본다.
       처음 문구는 data-idle에 남긴다 — 게임과 상관없는 창 오류였으면 main.ts가 돌 때 되돌린다(bootScreen.ts running).
+      CSS만 빠지면 스크립트는 돈다 → 적어 두어(data-no-css) main.ts가 시작하지 않게 한다(글자도 메뉴도 없이 차만 보인다).
     -->
     <script>
       addEventListener(
@@ -307,7 +308,9 @@
         function (e) {
           var b = document.getElementById('boot');
           var t = e.target;
-          if (!b || b.dataset.run || !(t === window || (t && t.tagName === 'SCRIPT'))) return;
+          var css = !!t && t.tagName === 'LINK' && t.rel === 'stylesheet';
+          if (!b || b.dataset.run || !(t === window || css || (t && t.tagName === 'SCRIPT'))) return;
+          if (css) b.dataset.noCss = '1';
           b.classList.add('is-failed');
           var s = b.querySelector('.boot-status');
           if (!s) return;

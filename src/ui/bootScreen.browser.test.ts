@@ -226,7 +226,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(dom.boot.classList.contains('is-failed')).toBe(true);
     expect(status.textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요');
     const boot = bootScreen()!;
-    boot.running();
+    expect(boot.running()).toBe(true);
     expect(dom.boot.className).toBe('');
     expect(status.textContent).toBe('불러오는 중');
     expect(status.getBoundingClientRect().width).toBeLessThanOrEqual(1);
@@ -241,6 +241,24 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     boot.finish();
     vi.advanceTimersByTime(BOOT_FADE_MS);
     expect(dom.boot.hidden).toBe(true);
+  });
+
+  it('게임 CSS를 받지 못했으면 게임 스크립트가 돌기 시작해도(running) 안내를 그대로 두고, 시작하지 말라고 답한다 — CSS 없이 달리면 글자도 메뉴도 없이 차만 보인다', () => {
+    const css = Object.assign(document.createElement('link'), { rel: 'stylesheet' });
+    errorGuard()({ target: css });
+    expect(dom.boot.className).toBe('is-failed');
+    expect(bootScreen()!.running()).toBe(false);
+    expect(dom.boot.className).toBe('is-failed');
+    expect(part('.boot-status').textContent).toBe('게임을 불러오지 못했습니다. 새로 고침해 주세요');
+    expect(visible(part('.boot-bar'))).toBe(false);
+  });
+
+  it('없어도 달릴 수 있는 것(아이콘 · 미리 받기 · 그림)을 못 받은 것은 실패로 치지 않는다', () => {
+    const guard = errorGuard();
+    for (const rel of ['icon', 'preload', 'modulepreload']) guard({ target: Object.assign(document.createElement('link'), { rel }) });
+    guard({ target: document.createElement('img') });
+    expect(dom.boot.className).toBe('');
+    expect(bootScreen()!.running()).toBe(true);
   });
 
   it('시작하지 못했다가 다시 띄우면(show) 상태 문구도 처음 문구로', () => {
