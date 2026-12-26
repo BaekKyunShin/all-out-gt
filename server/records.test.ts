@@ -152,7 +152,7 @@ describe('기록 올리기(submitRecord)', () => {
     expect(await stored(a)).toEqual([]);
   });
 
-  it('선수당 한 시간 150번 — 151번째는 검증 전에 limited', async () => {
+  it('선수당 한 시간 200번 — 201번째는 검증 전에 limited', async () => {
     const a = await player('가');
     await fill('submit', String(a), LIMITS.submit.max);
     vi.mocked(verifySubmission).mockClear();
@@ -161,10 +161,10 @@ describe('기록 올리기(submitRecord)', () => {
     expect(await stored(a)).toEqual([]);
   });
 
-  it('접속 주소당 한 시간 450번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(계정을 여럿 만들어도 다시 달리기 CPU가 늘지 않는다)', async () => {
+  it('접속 주소당 한 시간 600번 — 같은 주소의 다른 선수도 같은 몫을 쓴다(계정을 여럿 만들어도 다시 달리기 CPU가 늘지 않는다)', async () => {
     const [a, b] = [await player('가'), await player('나')];
     await fill('submitIp', IP_A, LIMITS.submitIp.max - 1);
-    expect((await submitRecord(db, a, fixtureSubmission(), IP_A)).ok).toBe(true); // 사백오십째
+    expect((await submitRecord(db, a, fixtureSubmission(), IP_A)).ok).toBe(true); // 육백째
     vi.mocked(verifySubmission).mockClear();
     expect(await submitRecord(db, b, fixtureSubmission(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submitIp.windowSec });
     expect(await submitRecord(db, a, fixtureSubmission(), IP_A)).toEqual({ ok: false, reason: 'limited', retryAfterSec: LIMITS.submitIp.windowSec });
