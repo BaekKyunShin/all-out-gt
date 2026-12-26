@@ -1,11 +1,11 @@
 import './friends.css';
 import { readInvite } from '../../../online/room/invite';
+import { DEAF_MS } from '../../kit/askTwice';
 import { h } from '../../kit/dom';
 import { dirFromCode, isSelectCode } from '../../kit/focusNav';
 import { button, focusable } from '../../kit/parts';
 import { retryKeyLabel as backspaceLabel } from '../../kit/platform';
 import type { Prompt } from '../../kit/promptBar';
-import { DEAF_MS } from '../../online/roomPress';
 import type { MenuContext, ScreenHandle, ScreenRender } from '../types';
 import { MOVE_V, SELECT, backPrompt, isGuest } from './common';
 import { CODE_LEN, digitOf, EMPTY, entryOf, eraseDigit, typeDigit, type CodeField, type EndText, type Entry } from './friendsModel';

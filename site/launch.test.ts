@@ -7,15 +7,19 @@ import {
   barPhase,
   BOOT_PHOTO_KEY,
   coverBox,
+  closeLaunch,
   dressLaunch,
+  fitLaunch,
   intersect,
   LAUNCH_MS,
   matchTransform,
   MIN_MORPH_PX,
+  openLaunch,
   parsePosition,
   photoName,
   planMorph,
   rememberPhoto,
+  settleLaunch,
   type Box,
 } from './launch';
 import { bootPhoto } from '../src/ui/bootPhotoTestKit';
@@ -306,5 +310,97 @@ describe('떠 있던 사진이 그대로 로딩 화면이 된다(사용자 결�
       expect(srcset(i).replaceAll(names[i]!, names[0]!)).toBe(srcset(0));
       for (const k of ['sizes', 'width', 'height']) expect(slides[i]!.getAttribute(k), k).toBe(slides[0]!.getAttribute(k));
     }
+  });
+});
+
+describe('전체 화면으로 커지는 사이에도 사진이 화면을 가득 채운다', () => {
+  /** 화면 크기 w×h의 덮개(펼칠 히어로 사진이 없어 서서히 서는 꼴). */
+  function overlay(w: number, h: number): { launch: HTMLElement; art: HTMLElement; resize(w: number, h: number): void } {
+    document.body.innerHTML = '<div data-launch><div class="launch__art"><img width="1920" height="1080" style="object-position: 62% 55%" /></div></div>';
+    const launch = document.querySelector<HTMLElement>('[data-launch]')!;
+    const size = (width: number, height: number): void => {
+      Object.defineProperty(launch, 'clientWidth', { configurable: true, value: width });
+      Object.defineProperty(launch, 'clientHeight', { configurable: true, value: height });
+    };
+    size(w, h);
+    return { launch, art: launch.querySelector('img')!, resize: size };
+  }
+  const box = (el: HTMLElement): string[] => [el.style.left, el.style.top, el.style.width, el.style.height];
+  afterEach(() => {
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('class');
+  });
+
+  it('펼치는 중에 창 크기가 바뀌면 사진 상자를 새 크기에 맞춘다', () => {
+    const { launch, art, resize } = overlay(1440, 773);
+    openLaunch(launch);
+    expect(box(art)).toEqual(['0px', '-20.35px', '1440px', '810px']);
+    resize(1728, 1080);
+    fitLaunch(launch);
+    expect(box(art)).toEqual(['-119.04px', '0px', '1920px', '1080px']);
+  });
+
+  it('켜는 순간 떠 있는 사진 파일로 붙박는다 — 화면이 커지면 브라우저가 더 큰 후보를 새로 받으며 그동안 사진이 빈다', () => {
+    const { launch, art } = overlay(1440, 773);
+    art.setAttribute('srcset', '/site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-2560.webp 2560w');
+    art.setAttribute('src', '/site/sunset-lambo-1920.webp');
+    Object.defineProperty(art, 'currentSrc', { configurable: true, value: 'http://localhost:3000/site/sunset-lambo-1600.webp' });
+    openLaunch(launch);
+    expect([art.getAttribute('src'), art.hasAttribute('srcset')]).toEqual(['/site/sunset-lambo-1600.webp', false]);
+  });
+
+  it('아직 아무 사진도 받지 못했으면 후보를 그대로 둔다', () => {
+    const { launch, art } = overlay(1440, 773);
+    art.setAttribute('srcset', '/site/sunset-lambo-1600.webp 1600w');
+    openLaunch(launch);
+    expect(art.getAttribute('srcset')).toBe('/site/sunset-lambo-1600.webp 1600w');
+  });
+
+  it('켜지 않은 덮개는 건드리지 않는다', () => {
+    const { launch, art } = overlay(1440, 773);
+    fitLaunch(launch);
+    expect(box(art)).toEqual(['', '', '', '']);
+  });
+
+  it('다 펼친 뒤에는 상자를 비워 CSS(화면 가득 cover)에 맡긴다 — 그 뒤의 크기 바뀜은 저절로 맞는다', () => {
+    const { launch, art } = overlay(1440, 773);
+    openLaunch(launch);
+    settleLaunch(launch);
+    expect(box(art)).toEqual(['', '', '', '']);
+    const css = bodies(siteCss, '.launch__art img')[0]!;
+    expect([decl(css, 'left'), decl(css, 'top'), decl(css, 'width'), decl(css, 'height'), decl(css, 'object-fit')]).toEqual(['0', '0', '100%', '100%', 'cover']);
+  });
+
+  it('전체 화면으로 커지거나 다 덮으면 스크롤바 자리도 걷는다 — 오른쪽 끝에 어두운 띠가 남지 않게(그 전에 걷으면 보이는 랜딩이 밀린다)', () => {
+    const { launch } = overlay(1440, 773);
+    for (const then of [fitLaunch, settleLaunch]) {
+      openLaunch(launch);
+      expect(launch.classList.contains('is-wide')).toBe(false);
+      then(launch);
+      expect(launch.classList.contains('is-wide')).toBe(true);
+      closeLaunch(launch);
+    }
+    expect(decl(bodies(siteCss, 'html:has(.launch.is-wide)')[0]!, 'scrollbar-gutter')).toBe('auto');
+    expect(launch.classList.contains('is-wide')).toBe(false);
+  });
+
+  it('움직임을 줄인 화면은 펼치지 않고 바로 다 선다', () => {
+    const { launch } = overlay(1440, 773);
+    openLaunch(launch, { still: true });
+    expect(launch.className).toBe('is-on is-still');
+    expect(siteCss.replace(/\s+/g, ' ')).toContain('.launch.is-still, .launch.is-still * { transition: none !important; }');
+    closeLaunch(launch);
+    expect(launch.className).toBe('');
+  });
+
+  it('움직임을 줄인 화면의 막대도 게임 로딩 화면과 같다(흐르지 않고 천천히 밝아졌다 흐려진다)', () => {
+    const reduced = (css: string, sel: string): string => {
+      const blocks = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@media \(prefers-reduced-motion: reduce\) \{((?:[^{}]|\{[^{}]*\})*)\}/g)].map((m) => m[1]!);
+      return blocks.flatMap((b) => bodies(b, sel))[0]!;
+    };
+    const game = reduced(gameCss, '.boot-bar::after');
+    const mine = reduced(siteCss, '.launch.is-on .launch__bar::after');
+    for (const k of ['width', 'transform', 'animation']) expect(decl(mine, k), k).toBe(decl(game, k));
+    expect(siteCss).toContain('@keyframes boot-breathe');
   });
 });

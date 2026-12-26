@@ -361,7 +361,7 @@ describe('메인 — 옆 한 줄', () => {
     const hints = m.$$('.mn-main__nav .k-item__hint');
     for (const a of document.getAnimations()) a.finish();
     expect(parseFloat(getComputedStyle(hints[0]!).fontSize)).toBeCloseTo(px, 0);
-    expect(hints.map((el) => getComputedStyle(el).opacity)).toEqual(['1', '0', '0', '0', '0']);
+    expect(hints.map((el) => getComputedStyle(el).opacity)).toEqual(['1', '0', '0', '0', '0', '0']);
   });
 });
 
@@ -378,7 +378,7 @@ describe('메인 — 친구와 레이스', () => {
     m = b.m;
     b.account.set(ME);
     m.menu.show('main');
-    expect(names()).toEqual(['싱글 레이스', '기록 도전', '친구와 레이스', '차고', '내 기록', '설정']);
+    expect(names()).toEqual(['싱글 레이스', '기록 도전', '친구와 레이스', '차고', '내 기록', '설정', '게임 종료']);
     await press('{ArrowDown}{ArrowDown}');
     expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('초대 링크로 모여 함께 달리기');
     await press('{Enter}');
@@ -391,7 +391,7 @@ describe('메인 — 친구와 레이스', () => {
     [1920, 1080],
     [1280, 720],
     [1024, 768],
-  ] as const)('%i×%i: 여섯 항목이 로고 · 「다음 레이스」 카드 · 조작 안내 줄과 겹치지 않는다', async (w, h) => {
+  ] as const)('%i×%i: 일곱 항목이 로고 · 「다음 레이스」 카드 · 조작 안내 줄과 겹치지 않는다', async (w, h) => {
     await page.viewport(w, h);
     m.dispose();
     const b = mountRoom();
@@ -411,5 +411,63 @@ describe('메인 — 친구와 레이스', () => {
       const r = box(el);
       expect(r.right <= card.left || r.bottom <= card.top, el.textContent!).toBe(true);
     }
+  });
+});
+
+describe('메인 — 게임 종료', () => {
+  const initial = { width: window.innerWidth, height: window.innerHeight };
+  it('맨 끝 항목이다. ↑ 한 번에 닿고, 어디로 가는지 옆에 한 줄이 뜬다', async () => {
+    m.menu.show('main');
+    await press('{ArrowUp}');
+    expect(m.focused()!.firstChild!.textContent).toBe('게임 종료');
+    expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('홈페이지로 돌아가기');
+    expect(m.$$('.mn-main__nav button').at(-1)).toBe(m.focused());
+  });
+
+  const last = (): HTMLElement => m.$$('.mn-main__nav button').at(-1)!;
+  const hint = (): string => last().querySelector('.k-item__hint')!.textContent!;
+
+  it('첫 번은 그 자리에서 되묻고(설정이 있던 자리라 ↑ Enter가 손에 익었다), 한 번 더 누르면 종료한다', async () => {
+    m.menu.show('main');
+    await press('{ArrowUp}{Enter}');
+    expect(m.calls.leave).toBe(0);
+    expect(hint()).toBe('한 번 더 누르면 게임을 종료합니다.');
+    expect(last().classList.contains('is-armed')).toBe(true);
+    await press('{Enter}');
+    expect(m.calls.leave).toBe(1);
+  });
+
+  it('다른 항목으로 옮기면 물은 것이 풀린다', async () => {
+    m.menu.show('main');
+    await press('{ArrowUp}{Enter}{ArrowUp}{ArrowDown}');
+    expect(m.focused()).toBe(last());
+    expect(hint()).toBe('홈페이지로 돌아가기');
+    await press('{Enter}');
+    expect(m.calls.leave).toBe(0);
+  });
+
+  it('마우스로도 두 번 눌러야 종료한다. 화면 낭독기에는 물은 것을 읽어 준다', () => {
+    m.menu.show('main');
+    last().click();
+    expect(m.calls.leave).toBe(0);
+    expect(m.$('.mn-main__status')!.getAttribute('role')).toBe('status');
+    expect(m.$('.mn-main__status')!.textContent).toBe('한 번 더 누르면 게임을 종료합니다.');
+    last().click();
+    expect(m.calls.leave).toBe(1);
+  });
+
+  it.each([
+    [1920, 1080],
+    [1280, 720],
+    [1024, 768],
+  ] as const)('%i×%i: 되묻는 글도 「다음 레이스」 카드 · 조작 안내 줄과 겹치지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    m.menu.show('main');
+    await press('{ArrowUp}{Enter}');
+    await settle();
+    const ask = last().querySelector('.k-item__hint')!.getBoundingClientRect(), card = m.$('.mn-next')!.getBoundingClientRect();
+    expect(ask.right <= card.left || ask.bottom <= card.top).toBe(true);
+    expect(ask.bottom).toBeLessThan(m.$('.mn-bar')!.getBoundingClientRect().top);
+    await page.viewport(initial.width, initial.height);
   });
 });

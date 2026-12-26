@@ -88,9 +88,8 @@ describe('크레딧 — 에셋 출처와 라이선스', () => {
     expect(m.focused()?.textContent).toContain('차고');
   });
 
-  it('메인의 조작 안내 줄 "크레딧"을 마우스로 눌러도 들어간다 — 크레딧은 메인 목록(다섯)에 없다', () => {
+  it('메인의 조작 안내 줄 "크레딧"을 마우스로 눌러도 들어간다 — 크레딧은 메인 목록에 없다', () => {
     m.menu.show('main');
-    expect(m.$$('.mn-main__nav button')).toHaveLength(5);
     expect(m.texts('.mn-main__nav button').some((t) => t.includes('크레딧'))).toBe(false);
     m.$$<HTMLButtonElement>('.mn-bar button').find((b) => b.textContent?.includes('크레딧'))!.click();
     expect(m.screen()).toBe('credits');

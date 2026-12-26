@@ -1,8 +1,8 @@
 import './quality.css';
+import { DEAF_MS } from '../../kit/askTwice';
 import { h } from '../../kit/dom';
 import { button, panel } from '../../kit/parts';
 import type { Prompt } from '../../kit/promptBar';
-import { DEAF_MS } from '../../online/roomPress';
 import type { ScreenRender } from '../types';
 import { SELECT, backPrompt } from './common';
 import { qualityPromptText } from './qualityModel';

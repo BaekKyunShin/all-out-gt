@@ -13,7 +13,7 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
   it('타이틀·메인·일시정지 화면 끝에 붙는다', () => {
     m.fullscreen = true;
     m.menu.show('title');
-    expect(m.prompts()).toBe('Enter시작F전체 화면');
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료F전체 화면');
     m.menu.show('main');
     expect(m.prompts().endsWith('C크레딧F전체 화면')).toBe(true);
     m.menu.show('pause');
@@ -29,9 +29,24 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
     expect(m.calls.titleStart).toBe(0);
   });
 
+  it('이미 전체 화면이면 「전체 화면 끄기」 — 보는 동안 켜고 끄면 바로 따라 바뀐다', () => {
+    m.fullscreen = m.isFullscreen = true;
+    m.menu.show('title');
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료F전체 화면 끄기');
+    m.setFullscreen(false);
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료F전체 화면');
+    for (const screen of ['main', 'pause'] as const) {
+      m.setFullscreen(true);
+      m.menu.show(screen);
+      expect(m.prompts().endsWith('F전체 화면 끄기'), screen).toBe(true);
+      m.setFullscreen(false);
+      expect(m.prompts().endsWith('F전체 화면'), screen).toBe(true);
+    }
+  });
+
   it('지원하지 않는 브라우저(아이폰 사파리)에서는 보이지 않는다', () => {
     m.menu.show('title');
-    expect(m.prompts()).toBe('Enter시작');
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료');
     m.menu.show('pause');
     expect(fPrompt()).toBeUndefined();
   });

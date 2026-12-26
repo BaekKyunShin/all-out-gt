@@ -16,6 +16,7 @@ import { isRecord, parseJson } from '../src/online/json';
 import type { AccountAnswer, MyRecordsAnswer } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
 import { formatLapTime } from '../src/ui/hud/format';
+import { alive } from './life';
 
 /** 보여 줄 서킷과 순서(연습장 proving 같은 숨은 트랙은 뺀다). 이름은 src/data/tracks의 name.ko에서 「서킷」을 뗀 것 — 빠지거나 다르면 auth.test.ts가 알려 준다. */
 const TRACKS: [id: TrackId, ko: string][] = [
@@ -199,11 +200,13 @@ export function initAuth(
     return a ? `${a.id}:${a.nickname}` : '';
   };
   const apply = (next: Session | null | 'loading'): void => {
+    if (alive.aborted) return; // 게임이 이 문서를 이어받았다(site/handover.ts)
     state = next === 'loading' ? 'loading' : next ? 'in' : 'out';
     root.dataset.auth = state;
     onChange(next === 'loading' ? null : next);
   };
   const refresh = (): void => {
+    if (alive.aborted) return;
     const n = ++asked;
     askedWith = memoryKey();
     const asking = ask ? getSession(storage, fetchFn) : null;

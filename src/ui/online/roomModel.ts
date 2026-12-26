@@ -4,6 +4,7 @@ import type { LinkState } from '../../online/room/client';
 import { canDrive, ROOM_MAX } from '../../online/room/protocol';
 import type { RoomConfig, RoomView, RunnerView, SeatView } from '../../online/room/protocol';
 import type { CarClass, CarSpec } from '../../sim/vehicle/types';
+import { CONFIRM_MS } from '../kit/askTwice';
 import type { Prompt } from '../kit/promptBar';
 import { CLASS_LABEL, CLASS_ORDER, TIME_LABEL, WEATHER_LABEL } from '../menu/model';
 import { capLabel, isLowest } from './classLimit';
@@ -98,9 +99,6 @@ export interface LobbyUi {
 export const LOBBY_START: LobbyUi = {
   focus: 'go', cutFrom: null, armed: null, deafUntil: 0, escUntil: 0, changed: null, reset: false, called: null, copiedUntil: 0, invited: false, copyFailed: false, limitedAt: null, readTo: null,
 };
-
-/** 한 번 누른 확인이 저절로 풀리는 시간. */
-export const CONFIRM_MS = 3000;
 
 // ── 그릴 것 ──
 

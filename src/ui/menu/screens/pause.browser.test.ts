@@ -325,14 +325,15 @@ describe('일시정지 — 세로 배치(메인과 같은 기준: 아래에 붙�
     await page.viewport(w, h);
     show('main');
     const main = rect('.mn-main__nav .k-list');
+    const second = m.$$('.k-item')[1]!.getBoundingClientRect().top;
     m.raceInfo = RACE;
     show('pause');
     const list = rect('.mn-pause__nav .k-list');
     const race = rect('.mn-pause__race');
     expect(Math.abs(race.bottom - main.bottom)).toBeLessThan(1.5);
     expect(list.bottom).toBeLessThanOrEqual(race.top);
-    // 첫 항목은 메인의 첫 항목 언저리에서 시작한다(목록 넷 + 레이스 한 줄 = 메인 항목 다섯).
-    expect(Math.abs(list.top - main.top)).toBeLessThan(0.03 * h);
+    // 목록 넷 + 레이스 한 줄 = 메인 항목 다섯: 여기 메인은 여섯(방 연결이 없어 「친구와 레이스」가 없다)이라 둘째 항목 언저리에서 시작한다.
+    expect(Math.abs(list.top - second)).toBeLessThan(0.03 * h);
     // 조작 안내 줄·제목·오른쪽 패널과 겹치지 않는다.
     expect(race.bottom).toBeLessThan(rect('.mn-bar').top);
     expect(rect('.mn-head').bottom).toBeLessThanOrEqual(list.top);
