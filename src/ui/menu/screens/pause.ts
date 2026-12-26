@@ -91,7 +91,7 @@ export const pause: ScreenRender = (ctx, root) => {
   const volumeItem = list.items[ENTRIES.indexOf(VOLUME_ENTRY)]!;
   const stepVolume = volumeRow(ctx, volumeItem);
   // 확인 상태를 화면 낭독기에도 알린다(옆 한 줄은 장식 취급이라 읽히지 않는다).
-  const status = h('p', 'mn-pause__status', body);
+  const status = h('p', 'mn-pause__status k-sr', body);
   status.setAttribute('role', 'status');
 
   // 지금 레이스 한 줄: 멈춘 순간의 순위 · 랩 · 최고 랩(기록 도전이면 목표 · 차이, 첫 판은 칸이 없어 줄도 없다).

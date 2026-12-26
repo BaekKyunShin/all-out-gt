@@ -69,6 +69,7 @@ export class FullscreenControl extends EventTarget {
   }
 
   private onChange(): void {
+    this.dispatchEvent(new Event('change'));
     if (this.active) return;
     this.keyboard?.unlock();
     const byBrowser = !this.exiting;

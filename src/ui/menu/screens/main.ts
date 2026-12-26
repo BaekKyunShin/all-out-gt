@@ -45,11 +45,12 @@ export const main: ScreenRender = (ctx, root) => {
       { label: '차고', hint: `차 ${CARS.length}대와 색상`, onSelect: () => ctx.go('garage') },
       { label: '내 기록', hint: '트랙별 최고 기록과 통계', onSelect: () => ctx.go('records') },
       { label: '설정', hint: '그래픽·주행 보조·소리', onSelect: () => ctx.go('settings') },
-      // 되묻지 않는다: 메인에는 버릴 진행이 없다. 일시정지에는 두지 않는다(「메뉴로」 다음에 여기).
-      ...(ctx.on.leave ? [{ label: '나가기', hint: '홈페이지로 돌아가기', onSelect: () => ctx.on.leave!() }] : []),
+      // 일시정지에는 두지 않는다(「메뉴로」 다음에 여기).
+      ...(ctx.on.leave ? [{ label: '게임 종료', hint: LEAVE_HINT, onSelect: () => quit?.press() }] : []),
     ],
     { enter: true },
   );
+  const quit = ctx.on.leave && askToLeave(list.items.at(-1)!, nav, () => ctx.on.leave!());
 
   // 다음 레이스: 마지막으로 고른 설정 그대로 출발하면 달리게 되는 것. 최고 랩 칸은 nextBest(손님 · 받는 중 · 못 받음 · 사본).
   // 「내 기록」 받기가 바뀌거나 사본에 답이 합쳐져 이 트랙 최고 랩이 바뀌면 조용히 다시 그린다(기록 화면과 같은 규칙).
@@ -74,9 +75,31 @@ export const main: ScreenRender = (ctx, root) => {
       offLoad();
       offLift();
       offAccount();
+      quit?.dispose();
     },
   };
 };
+
+const LEAVE_HINT = '홈페이지로 돌아가기';
+const LEAVE_ASK = '한 번 더 누르면 게임을 종료합니다.';
+
+/**
+ * 「게임 종료」는 한 번 더 눌러야 한다(일시정지의 「메뉴로」와 같은 모양): 목록이 위아래로 돌아 첫 항목에서 ↑ 한 번이면 닿으므로, 잘못 눌러
+ * 전체 화면이 풀리고 처음부터 다시 불러오지 않게. 첫 번은 옆 한 줄이 되묻는 말로 바뀌고, 다른 항목으로 옮기면(포커스가 떠나면) 풀린다.
+ */
+function askToLeave(item: HTMLElement, nav: HTMLElement, leave: () => void): { press(): void; dispose(): void } {
+  const status = h('p', 'mn-main__status k-sr', nav);
+  status.setAttribute('role', 'status');
+  const arm = (on: boolean): void => {
+    item.classList.toggle('is-armed', on);
+    item.querySelector('.k-item__hint')!.textContent = on ? LEAVE_ASK : LEAVE_HINT;
+    status.textContent = on ? LEAVE_ASK : '';
+  };
+  const armed = (): boolean => item.classList.contains('is-armed');
+  const watch = new MutationObserver(() => armed() && !item.classList.contains('is-focus') && arm(false));
+  watch.observe(item, { attributes: true, attributeFilter: ['class'] });
+  return { press: () => (armed() ? leave() : arm(true)), dispose: () => watch.disconnect() };
+}
 
 /**
  * 좁은 창(1024)에서는 「다음 레이스」 카드의 왼쪽 끝이 조작 안내 줄의 끝(「F 전체 화면」)에 붙는다: 카드 왼쪽 끝이 안내 줄 마지막 칸에서 카드 안쪽 여백보다

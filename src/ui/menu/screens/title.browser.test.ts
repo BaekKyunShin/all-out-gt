@@ -115,18 +115,19 @@ describe('타이틀 — 로고', () => {
   });
 });
 
-describe('타이틀 — Esc 나가기', () => {
-  const ASKING = 'Esc한 번 더 누르면 게임에서 나갑니다.';
+describe('타이틀 — Esc 게임 종료', () => {
+  const ASKING = 'Esc한 번 더 누르면 게임을 종료합니다.';
   const escPrompt = (): HTMLButtonElement => m.$$<HTMLButtonElement>('.mn-bar .k-prompt').find((b) => b.textContent!.startsWith('Esc'))!;
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     m.menu.show('title');
+    vi.advanceTimersByTime(600);
   });
   afterEach(() => vi.useRealTimers());
   const esc = (repeat = false): boolean => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', repeat, bubbles: true, cancelable: true }));
 
   it('첫 번은 되묻기만 하고(하위 화면에서 Esc를 여러 번 누르다 튕겨 나가지 않게), 한 번 더 누르면 나간다', () => {
-    expect(m.prompts()).toBe('Enter시작Esc나가기');
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료');
     esc();
     expect(m.prompts()).toBe(ASKING);
     expect(m.calls.leave).toBe(0);
@@ -135,13 +136,34 @@ describe('타이틀 — Esc 나가기', () => {
     expect(m.calls.leave).toBe(1);
   });
 
-  it('연달아 누르거나 꾹 누른 것은 두 번째로 치지 않는다', () => {
+  it('연달아 누른 것은 두 번째로 치지 않는다', () => {
     esc();
     vi.advanceTimersByTime(200);
     esc();
-    vi.advanceTimersByTime(600);
-    esc(true);
     expect(m.calls.leave).toBe(0);
+    expect(m.prompts()).toBe(ASKING);
+  });
+
+  it('꾹 누르면(크롬에서 전체 화면 끄기) 물은 것을 거둔다 — 손을 떼고 다시 눌러도 처음부터 묻는다', () => {
+    esc();
+    vi.advanceTimersByTime(500);
+    esc(true);
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료');
+    vi.advanceTimersByTime(600);
+    esc();
+    expect(m.calls.leave).toBe(0);
+    expect(m.prompts()).toBe(ASKING);
+  });
+
+  it('타이틀에 닿은 직후(0.5초)의 Esc는 듣지 않는다 — 하위 화면에서 연달아 누른 것이 질문이 되지 않게', () => {
+    m.menu.show('main');
+    esc();
+    expect(m.screen()).toBe('title');
+    vi.advanceTimersByTime(300);
+    esc();
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료');
+    vi.advanceTimersByTime(300);
+    esc();
     expect(m.prompts()).toBe(ASKING);
   });
 
@@ -150,7 +172,7 @@ describe('타이틀 — Esc 나가기', () => {
     vi.advanceTimersByTime(2999);
     expect(m.prompts()).toBe(ASKING);
     vi.advanceTimersByTime(1);
-    expect(m.prompts()).toBe('Enter시작Esc나가기');
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료');
     esc();
     expect(m.calls.leave).toBe(0);
     expect(m.prompts()).toBe(ASKING);
@@ -175,9 +197,9 @@ describe('타이틀 — Esc 나가기', () => {
     expect(m.calls.leave).toBe(0);
   });
 
-  it('⌫는 나가기가 아니다(메뉴에서 뒤로 가다 한 번 더 눌러도 아무 일이 없다)', () => {
+  it('⌫는 게임 종료가 아니다(메뉴에서 뒤로 가다 한 번 더 눌러도 아무 일이 없다)', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backspace', bubbles: true, cancelable: true }));
-    expect(m.prompts()).toBe('Enter시작Esc나가기');
+    expect(m.prompts()).toBe('Enter시작Esc게임 종료');
   });
 });
 

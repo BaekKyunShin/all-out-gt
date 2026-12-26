@@ -396,12 +396,12 @@ export class App {
         this.reopen();
       },
       canFullscreen: () => this.fullscreen.supported,
+      isFullscreen: () => this.fullscreen.active,
+      onFullscreen: (fn) => this.fullscreen.addEventListener('change', fn),
       toggleFullscreen: () => this.toggleFullscreen(),
       titleStart: () => this.startFullscreen.onStart(),
-      leave: () => {
-        this.menu.hide({ fade: true });
-        location.assign(HOME_URL);
-      },
+      // 메뉴는 그대로 둔다: 창 모드에서 Esc를 또 누르면 브라우저가 옮기기를 멈추는데, 메뉴가 없으면 갇힌다.
+      leave: () => location.assign(HOME_URL),
       autopilot: params.autopilot,
       // 계정 화면(로그인·계정 만들기·계정 지우기): 화면은 게임을 모르고 이것만 안다.
       online: {

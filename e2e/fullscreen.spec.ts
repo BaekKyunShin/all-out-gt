@@ -66,7 +66,7 @@ test('랜딩의 「게임 시작」이 켠 전체 화면은 타이틀 · 메인�
   expect(errors).toEqual([]);
 });
 
-test('메인의 「나가기」와 타이틀의 Esc(두 번)는 랜딩으로 나가고 전체 화면도 꺼진다. 다시 시작할 수 있다', async ({ page }) => {
+test('메인의 「게임 종료」와 타이틀의 Esc(두 번)는 랜딩으로 나가고 전체 화면도 꺼진다. 다시 시작할 수 있다', async ({ page }) => {
   const errors = watchErrors(page);
   const landed = async (): Promise<void> => {
     await expect(page.locator('[data-hero-cta]')).toBeVisible();
@@ -76,14 +76,19 @@ test('메인의 「나가기」와 타이틀의 Esc(두 번)는 랜딩으로 나
   await startFromLanding(page);
   await page.keyboard.press('Enter');
   await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'main');
+  // 맨 끝 항목: 첫 번은 되묻기만 한다.
   await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.mn-main__nav .is-armed')).toContainText('한 번 더 누르면 게임을 종료합니다.');
   await page.keyboard.press('Enter');
   await landed();
 
   await startFromLanding(page);
   expect(await isFullscreen(page)).toBe(true);
+  await expect(page.locator('.mn-bar')).toContainText('F전체 화면 끄기');
+  await page.waitForTimeout(600); // 타이틀에 닿은 직후의 Esc는 듣지 않는다
   await page.keyboard.press('Escape');
-  await expect(page.locator('.mn-bar')).toContainText('한 번 더 누르면 게임에서 나갑니다.');
+  await expect(page.locator('.mn-bar')).toContainText('한 번 더 누르면 게임을 종료합니다.');
   await page.waitForTimeout(600);
   await page.keyboard.press('Escape');
   await landed();

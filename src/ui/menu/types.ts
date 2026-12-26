@@ -91,6 +91,10 @@ export interface MenuHandlers {
   reload?(): void;
   /** 이 브라우저가 전체 화면을 지원하는가(아니면 조작 안내 줄의 F를 숨긴다). */
   canFullscreen?(): boolean;
+  /** 지금 전체 화면인가(조작 안내 줄의 F가 「전체 화면」인지 「전체 화면 끄기」인지). */
+  isFullscreen?(): boolean;
+  /** 전체 화면이 켜지거나 꺼질 때마다 부른다(메뉴가 살아 있는 동안 — 끊지 않는다). */
+  onFullscreen?(fn: () => void): void;
   /** 전체 화면 켜고 끄기(F 키와 같은 일). */
   toggleFullscreen?(): void;
   /** 타이틀에서 시작했다(그 키·클릭 안에서 부른다 — 랜딩에서 켜지 못했으면 이때 전체 화면을 켠다). */

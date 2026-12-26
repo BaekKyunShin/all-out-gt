@@ -178,6 +178,7 @@ export class Menu {
     this.ctx = this.makeContext();
     // 레이스 설정에서 시간대·날씨를 바꾸면(저장 데이터가 바뀐다) 뿌리의 장면 조건도 따라 고친다.
     save.subscribe(() => this.markConditions());
+    handlers.onFullscreen?.(() => this.bar.refresh());
     window.addEventListener('keydown', (e) => this.onKey(e));
     // Space를 뗄 때 브라우저가 버튼을 한 번 더 누르지 않게 한다(선택은 누를 때 직접 처리한다).
     this.root.addEventListener('keyup', (e) => {

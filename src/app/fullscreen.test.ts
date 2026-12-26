@@ -108,6 +108,18 @@ describe('전체 화면 켜고 끄기', () => {
     expect(browserExits).toBe(2);
   });
 
+  it('켜지거나 꺼질 때마다 change를 알린다(메뉴의 F 안내가 따라 바뀐다)', async () => {
+    const doc = fakeDoc();
+    const fs = new FullscreenControl(doc);
+    const seen: boolean[] = [];
+    fs.addEventListener('change', () => seen.push(fs.active));
+    await fs.toggle();
+    await fs.toggle();
+    await fs.toggle();
+    doc.browserExit();
+    expect(seen).toEqual([true, false, true, false]);
+  });
+
   it('키보드 잠금이 없는 브라우저(사파리·파이어폭스)에서도 켜고 끈다', async () => {
     const doc = fakeDoc();
     const fs = new FullscreenControl(doc);

@@ -23,6 +23,7 @@ export function keycap(parent: Element, key: string): HTMLElement {
  */
 export class PromptBar {
   readonly el: HTMLElement;
+  private shown: readonly Prompt[] = [];
 
   constructor(parent: Element, cls = '') {
     this.el = h('div', `k-prompts ${cls}`.trim(), parent);
@@ -30,7 +31,13 @@ export class PromptBar {
     this.el.setAttribute('aria-label', '조작 안내');
   }
 
+  /** 같은 줄을 다시 그린다(이름이 바뀌었을 때 — 전체 화면을 켜고 끔). */
+  refresh(): void {
+    this.set(this.shown);
+  }
+
   set(prompts: readonly Prompt[]): void {
+    this.shown = prompts;
     this.el.replaceChildren();
     for (const p of prompts) {
       const item = p.action ? h('button', 'k-prompt', this.el) : h('span', 'k-prompt', this.el);

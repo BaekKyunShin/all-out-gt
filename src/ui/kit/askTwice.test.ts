@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AskTwice } from './askTwice';
 
-describe('AskTwice — 두 번 눌러야 하는 Esc(레이스 포기 · 타이틀에서 나가기)', () => {
+describe('AskTwice — 두 번 눌러야 하는 Esc(레이스 포기 · 타이틀의 게임 종료)', () => {
   it('한 번 누르면 묻기만 하고, 3초 안에 한 번 더 누르면 포기한다', () => {
     const ask = new AskTwice();
     expect(ask.left(1000)).toBeUndefined();
