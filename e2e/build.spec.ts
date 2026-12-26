@@ -168,7 +168,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const pre = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)"/.exec(html)![1]!;
   expect(slides[0]).toContain(`srcset="${pre}"`);
   expect(slides[0]).toContain(`sizes="${/<link rel="preload" as="image"[^>]*imagesizes="([^"]+)"/.exec(html)![1]}"`);
-  // 「게임 화면」(D4안, D2+안에서 옮김, 5인 검토 2026-12-13): 조작법과 자주 묻는 질문 사이의 기운 스크린샷 띠 한 줄. 페이지 다른 곳에 없는 사진 여섯 장(사용자 고름, 2026-12-25), 늦게 받는다. 사진 위 글은 없다.
+  // 「게임 화면」(D4안, D2+안에서 옮김, 5인 검토 2026-12-13): 조작법과 자주 묻는 질문 사이의 기운 스크린샷 띠 한 줄. 페이지 다른 곳에 없는 사진 일곱 장(사용자 고름, 2026-12-26), 늦게 받는다. 사진 위 글은 없다.
   // 제목은 화면에서 숨기고(sr-only), 띠 아래에 마지막 시작 버튼 하나(D5안, 터치에서는 숨김). 읽는 사람에게는 첫 목록 하나(alt 있음)만 보이고,
   // 이어 붙인 사본은 aria-hidden에 alt가 비어 있다. 띠는 키보드 초점을 받는 영역이다.
   const gallery = /<section class="block gallery" id="gallery"[\s\S]*?<\/section>/.exec(html)![0];
@@ -183,7 +183,15 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(readable).toHaveLength(1);
   const shots = (body: string): string[] => [...body.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
   const galleryPhotos = shots(readable[0]![2]!).map(photo);
-  expect(galleryPhotos).toEqual(['sunset-alpine-porsche', 'rain-city-mclaren', 'day-lambo-front', 'snow-alpine-bmw', 'sunset-coast-mazda', 'day-city-battle']);
+  expect(galleryPhotos).toEqual([
+    'sunset-alpine-porsche',
+    'night-canyon-ferrari',
+    'day-city-battle',
+    'snow-alpine-bmw',
+    'day-canyon-taycan',
+    'day-lambo-front',
+    'sunset-coast-mazda',
+  ]);
   for (const t of shots(readable[0]![2]!)) expect(t).toMatch(/alt="[^"]+"/);
   for (const m of lists.slice(1)) {
     // 사본은 같은 사진을 같은 차례로: 하나라도 다르면 이어지는 자리에서 사진이 튄다.
@@ -202,7 +210,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   const photos = [...html.replace(gallery, '').replace(launch, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
   expect(new Set(photos).size).toBe(photos.length);
   for (const p of galleryPhotos) expect(photos).not.toContain(p);
-  // 서킷 띠(D3안): 넓은 사진 띠 셋, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
+  // 서킷 띠(D3안): 게임의 서킷마다 넓은 사진 띠 하나, 글은 게임 트랙 데이터의 이름과 빌드가 잰 길이뿐. 머리띠 메뉴에서 바로 간다.
   // 게임의 트랙 데이터(JSON을 가져온다)는 Playwright 로더가 못 읽어 Vite로 불러온다.
   const { CIRCUITS, trackKm } = (await runnerImport<typeof TrackLen>(resolve('site/tracklen.ts'), { root: process.cwd(), logLevel: 'warn' })).module;
   const circuits = /<section class="block circuits" id="circuits"[\s\S]*?<\/section>/.exec(html)![0];
@@ -254,7 +262,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(strip).toContain('aria-label="최신 소식과 내 최고 랩"');
   expect([...strip.matchAll(/<li class="strip__cell[^"]*">/g)]).toHaveLength(2);
   expect(strip).not.toContain('마지막 업데이트');
-  // 내 기록 표: 줄은 세 서킷(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
+  // 내 기록 표: 줄은 게임의 서킷 모두(서킷 이름은 게임 데이터에서 「서킷」을 뗀 것), 열은 레이스 · 기록 도전, 칸은 처음(로그인 전)에 빈 랩.
   const laps = /<table class="laps">[\s\S]*?<\/table>/.exec(html)![0];
   const circuit = (ko: string): string => ko.replace(/ 서킷$/, '');
   expect([...laps.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1])).toEqual(CIRCUITS.map((t) => circuit(t.name.ko)));

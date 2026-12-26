@@ -1,4 +1,4 @@
-import type { Carved } from './carve.ts';
+import type { Carved } from '../../land/bake/carve.ts';
 
 /** 바위 벽 스캔의 높낮이(0~1, 정사각, 이어 붙는 그림). */
 export interface Scan {

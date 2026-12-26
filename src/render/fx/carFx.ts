@@ -14,6 +14,26 @@ import { Sparks, SPARKS_MOST, type Ground, type Mover, type SparkContact } from 
 const tmp = new Vector3();
 const fwd = new Vector3();
 const STILL = { vx: 0, vz: 0 };
+
+/** 서킷의 흙먼지: 색(선형) · 피어오르는 크기와 머무는 시간(배) · 길 가장자리에 앉은 모래의 폭(m, 없으면 0). */
+export interface Dust {
+  color: readonly [number, number, number];
+  plume: number;
+  verge: number;
+}
+const PLAIN_DUST: Dust = { color: [0.55, 0.45, 0.33], plume: 1, verge: 0 };
+type Rgb = [number, number, number];
+/** 자리마다 다른 빛: 해가 닿는 정도(0~1, 없으면 어디나 볕이다)와 투광등의 불빛(없으면 0). */
+export interface PlaceLight {
+  sunAt?: (x: number, z: number) => number;
+  lampAt?: (x: number, z: number) => number;
+}
+/** 투광등의 색 × 떠 있는 알갱이가 받는 몫(바닥에 견줘). */
+const LAMP: Readonly<Rgb> = [0.7, 0.665, 0.6];
+/** 눈가루의 반사율. */
+const SNOW = 0.9;
+/** 물보라 속의 미등 빛이 제 밝기로 보이는 하늘의 밝기: 이보다 어두우면(도시 불빛이 없는 밤) 그만큼 약하다. */
+const GLOW_SKY = 0.1;
 const spawn: SpawnParams = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, size0: 0.3, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 1, gravity: 0, glow: false };
 
 /**
@@ -36,6 +56,16 @@ export class CarFx {
   /** 눈 덮인 노면인가 — 타이어 연기·흙먼지·물보라 대신 눈이 튄다. */
   private snowy = false;
   private night = false;
+  private dust: Dust = PLAIN_DUST;
+  private place: PlaceLight = {};
+  /** 투광등이 켜진 정도. */
+  private lamps = 0;
+  /** 공기에 뜬 것이 받는 빛. 없는 서킷은 층의 밝기(renderer.setLight)가 시간대마다 정해져 있다. */
+  private air?: Conditions['air'];
+  /** lightAt이 채워 돌려주는 자리. air가 없으면 늘 1이다. */
+  private readonly light: Rgb = [1, 1, 1];
+  /** 물보라 속 미등 빛의 세기(배). */
+  private glow = 1;
   private emitCarry = new Float32Array(16);
   /** 물보라 입자 이월(차마다 따로: 바퀴 4 물줄기 + 뒷바퀴 2 물안개 + 2 테일램프 빛). */
   private readonly sprayCarry = new WeakMap<object, Float32Array>();
@@ -60,12 +90,50 @@ export class CarFx {
     if (!this.snowy) this.snowSpray.clear();
     const night = c.time === 'night';
     this.night = night;
+    const { air } = c;
+    this.air = air;
+    this.renderer.setMelt(air !== undefined);
+    this.lamps = night ? c.streetLights : 0;
+    this.glow = 1;
+    if (air) {
+      // 빛은 뿌릴 때 그 자리에서 곱한다(lightAt).
+      this.renderer.setLight(1, 1, 1);
+      this.glow = Math.min(1, Math.max(0.12, air.sky[1] / GLOW_SKY));
+      return;
+    }
+    this.light.fill(1);
     const k = night ? 0.28 : c.time === 'sunset' ? 0.75 : 0.95;
     this.renderer.setLight(k, k * (night ? 1.05 : 0.97), k * (night ? 1.2 : 0.95));
     // 눈은 그 시간의 빛에 물든다: 밤은 가로등·전조등, 노을은 누런 하늘(연기의 푸른 밤빛을 쓰면 눈밭 위에 푸른 얼룩으로 뜬다)
     if (night) this.snowView.setLight(0.74, 0.65, 0.54);
     else if (c.time === 'sunset') this.snowView.setLight(0.76, 0.69, 0.62);
     else this.snowView.setLight(k, k, k);
+  }
+
+  setDust(dust: Dust = PLAIN_DUST, place: PlaceLight = {}): void {
+    this.dust = dust;
+    this.place = place;
+  }
+
+  /** 이 자리에 뜬 흰 알갱이가 받는 빛(층의 밝기에 곱한다). 다음 부름까지만 쓴다. */
+  private lightAt(x: number, z: number): Readonly<Rgb> {
+    const { air, light, place } = this;
+    if (air) {
+      const lit = place.sunAt?.(x, z) ?? 1;
+      const lamp = this.lamps && place.lampAt ? this.lamps * place.lampAt(x, z) : 0;
+      for (let i = 0; i < 3; i++) light[i] = air.sky[i]! + air.sun[i]! * lit + LAMP[i]! * lamp;
+    }
+    return light;
+  }
+
+  /** 이 바퀴가 일으키는 먼지의 양(노면의 dust 값과 같은 눈금). 길 가장자리의 모래는 얇다. */
+  private dustOf(v: Vehicle, i: number, at: Vector3, surface: Vehicle['wheels'][number]['surface']): number {
+    const own = SURFACES[surface].dust;
+    if (own > 0 || this.dust.verge === 0) return own;
+    // 바퀴의 옆 자리: 차 가운데의 자리에 바퀴까지의 옆 거리를 더한다(왼쪽 +).
+    const { q } = v;
+    const lateral = q.lateral + (at.x - v.x) * q.lx + (at.z - v.z) * q.lz;
+    return 0.22 * Math.min(1, Math.max(0, 1 - (q.halfWidth - Math.abs(lateral)) / this.dust.verge)) * (i >= 2 ? 1 : 0.5);
   }
 
   /** 프레임당 n개(소수점은 다음 프레임으로 이월). */
@@ -79,6 +147,13 @@ export class CarFx {
   private emit(p: Partial<SpawnParams>): void {
     Object.assign(spawn, p);
     this.pool.spawn(spawn);
+  }
+
+  /** 이제부터 뿌리는 것의 발밑: 이 바퀴가 닿은 땅과 그 비탈. 배기 불꽃처럼 땅과 상관없는 것 앞에서는 비운다. */
+  private standOn(at: Vector3 | undefined, { nx, ny, nz }: Vehicle['q']): void {
+    spawn.floor = at?.y;
+    spawn.slopeX = at && -nx / ny;
+    spawn.slopeZ = at && -nz / ny;
   }
 
   /** 물보라 이월 칸(차마다 8칸). */
@@ -102,8 +177,11 @@ export class CarFx {
   private sprayWheel(owner: object, i: number, at: Vector3, v: Vehicle, speed: number, dt: number, mist: number): void {
     const rear = i >= 2;
     const fast = Math.min(1, (speed - 8) / 30) * this.wet;
+    this.standOn(at, v.q);
     // 밤에는 주변광(uLight)이 어두워 물안개가 안 보이므로 색을 조금 올려 둔다(가로등·뒤차 불빛에 비친 안개).
-    const tone = this.night ? 1.05 : 0.88;
+    const tone = this.night && !this.air ? 1.05 : 0.88;
+    const light = this.lightAt(at.x, at.z);
+    const [r, g, b] = [tone * light[0], tone * 1.02 * light[1], tone * 1.06 * light[2]];
     const back = 2.5 + speed * 0.06;
     const nJet = this.sprayCount(owner, i, (rear ? 30 : 10) * fast, dt);
     for (let k = 0; k < nJet; k++) {
@@ -118,9 +196,9 @@ export class CarFx {
         life: 0.32 + Math.random() * 0.3,
         size0: 0.22,
         size1: rear ? 1.5 : 1,
-        r: tone,
-        g: tone * 1.02,
-        b: tone * 1.06,
+        r,
+        g,
+        b,
         a: rear ? 0.26 : 0.14,
         drag: 1.8,
         gravity: -6,
@@ -140,9 +218,9 @@ export class CarFx {
         life: 0.9 + Math.random() * 0.8,
         size0: 0.7,
         size1: 3.4 + Math.random() * 1.4,
-        r: tone,
-        g: tone * 1.02,
-        b: tone * 1.06,
+        r,
+        g,
+        b,
         a: this.night ? 0.08 : 0.1,
         drag: 1.1,
         gravity: 0.15,
@@ -162,9 +240,9 @@ export class CarFx {
         life: 0.55 + Math.random() * 0.35,
         size0: 1.1,
         size1: 3.2,
-        r: 0.42,
-        g: 0.035,
-        b: 0.02,
+        r: 0.42 * this.glow,
+        g: 0.035 * this.glow,
+        b: 0.02 * this.glow,
         a: 0.2,
         drag: 1.2,
         gravity: 0.1,
@@ -213,17 +291,18 @@ export class CarFx {
       const w = v.wheels[i]!;
       const wp = model.wheels[i]!;
       tmp.set(wp.x, 0, wp.z).applyMatrix4(root.matrixWorld);
-      const surf = SURFACES[w.surface];
       const onRoad = w.surface === 'asphalt' || w.surface === 'curb';
       const sliding = !v.airborne && onRoad && w.skid > 0.32 && speed > 2.5;
       const heading = v.yaw + (i < 2 ? w.steer : 0);
       this.skids.add(i, sliding, tmp.x, tmp.y + 0.015, tmp.z, Math.sin(heading), Math.cos(heading), wp.width * 0.42, (w.skid - 0.25) * 1.4, this.time);
 
       if (this.snowy) this.snowSpray.wheel(v, i, tmp, v, dt);
+      this.standOn(tmp, v.q);
       // 타이어 연기(젖은 길에서는 하얀 물안개). 눈길에서는 위의 눈이 대신한다.
       if (sliding && w.skid > 0.42 && !this.snowy) {
         const rate = (w.skid - 0.35) * 70 * Math.min(1, speed / 12 + 0.3);
         const n = this.count(i, rate, dt);
+        const light = this.lightAt(tmp.x, tmp.z);
         for (let k = 0; k < n; k++) {
           const white = this.wet > 0.5;
           this.emit({
@@ -236,9 +315,9 @@ export class CarFx {
             life: 1.6 + Math.random() * 1.6,
             size0: 0.5,
             size1: 3.6 + Math.random() * 1.5,
-            r: white ? 0.95 : 0.86,
-            g: white ? 0.96 : 0.86,
-            b: white ? 1 : 0.88,
+            r: (white ? 0.95 : 0.86) * light[0],
+            g: (white ? 0.96 : 0.86) * light[1],
+            b: (white ? 1 : 0.88) * light[2],
             a: white ? 0.28 : 0.42,
             drag: 1.4,
             gravity: 0.35,
@@ -247,8 +326,11 @@ export class CarFx {
         }
       }
       // 흙·자갈·잔디 먼지
-      if (!v.airborne && surf.dust > 0 && speed > 4 && !this.snowy) {
-        const n = this.count(4 + i, surf.dust * speed * 1.6, dt);
+      const dust = v.airborne || this.snowy || this.wet > 0.4 && this.dust.verge > 0 ? 0 : this.dustOf(v, i, tmp, w.surface);
+      if (dust > 0 && speed > 4) {
+        const { color, plume } = this.dust;
+        const n = this.count(4 + i, dust * speed * 1.6, dt);
+        const light = this.lightAt(tmp.x, tmp.z);
         for (let k = 0; k < n; k++) {
           this.emit({
             x: tmp.x,
@@ -257,13 +339,13 @@ export class CarFx {
             vx: v.vx * 0.15 + (Math.random() - 0.5) * 2,
             vy: 0.8 + Math.random() * 1.5,
             vz: v.vz * 0.15 + (Math.random() - 0.5) * 2,
-            life: 1.4 + Math.random(),
+            life: (1.4 + Math.random()) * plume,
             size0: 0.6,
-            size1: 3.2,
-            r: 0.55,
-            g: 0.45,
-            b: 0.33,
-            a: 0.38,
+            size1: 3.2 * plume,
+            r: color[0] * light[0],
+            g: color[1] * light[1],
+            b: color[2] * light[2],
+            a: Math.min(0.6, 0.38 * plume),
             drag: 1.6,
             gravity: -0.4,
             glow: false,
@@ -274,6 +356,7 @@ export class CarFx {
       if (this.wet > 0.4 && speed > 8 && !v.airborne) this.sprayWheel(v, i, tmp, v, speed, dt, 0.45);
     }
     this.skids.flush(this.time);
+    this.standOn(undefined, v.q);
 
     // contact는 그린 차에 붙인 접점(app/frameHit)이라 내 차의 자리도 그린 자리로 준다
     const { me } = this;
@@ -331,6 +414,11 @@ export class CarFx {
     this.pool.update(dt);
     this.renderer.sync(this.pool);
     this.snowSpray.update(dt);
+    if (this.air && this.snowy) {
+      // 눈보라는 한 덩어리라 내 차 둘레의 빛을 함께 받는다.
+      const [r, g, b] = this.lightAt(root.position.x, root.position.z);
+      this.snowView.setLight(SNOW * r, SNOW * g, SNOW * b);
+    }
     this.snowView.sync(this.snowSpray, v);
   }
 
@@ -347,6 +435,7 @@ export class CarFx {
   /** 배기구마다 짧은 불덩이(세기만큼 크고 많이). 가속을 뗀 오버런·리미터·변속 팝. */
   private exhaustPop(p: number, v: Vehicle, model: CarModel): void {
     if (v.params.engine.electric) return;
+    this.standOn(undefined, v.q);
     fwd.set(Math.sin(v.yaw), 0, Math.cos(v.yaw));
     for (const e of model.exhausts) {
       tmp.copy(e).applyMatrix4(model.root.matrixWorld);

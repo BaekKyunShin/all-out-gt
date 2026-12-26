@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTint, evalCurve, fitCurve, fitShade, gradeAlp, gradeRock, hazeByHeight, luminance, mergeYears, paintForest, photoShade, shadeMask, sunScore, unlight, type ShadeFit } from './albedo';
-import { shadowLine, sunlit } from './light';
-import { makeRaster, sample, type Raster } from './raster';
+import { cleanTint, evalCurve, fitCurve, fitShade, gradeAlp, gradeRock, hazeByHeight, luminance, mergeYears, paintForest, photoShade, shadeMask, unlight, type ShadeFit } from './albedo';
+import { sunScore } from '../../land/bake/light';
+import { shadowLine, sunlit } from '../../land/bake/light';
+import { makeRaster, sample, type Raster } from '../../land/bake/raster';
 
 const N = 161;
 const make = (f: (x: number, z: number) => number, ch = 1): Raster => {

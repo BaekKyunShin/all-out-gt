@@ -1,7 +1,7 @@
 /*
  * 레이스 설정 — 화면 왼쪽 38% 안의 한 단. 오른쪽은 장면에 내준다(시간대·날씨를 바꾸면 그 장면이 바로 바뀐다).
- * 위에서 아래로: 트랙 카드 │ 설정 줄(이름표 · 네 칸 격자 · 거기서 나오는 값) │ 차 · 출발.
- * 세 덩어리 사이의 간격은 화면 높이에 따라 늘고 줄어, 출발 줄은 언제나 조작 안내 줄 바로 위에 있다.
+ * 위에서 아래로: 서킷 이름 한 줄 · 트랙 카드 │ 설정 줄(이름표 · 네 칸 격자 · 거기서 나오는 값) │ 차 · 출발.
+ * 덩어리 사이의 간격은 화면 높이에 따라 늘고 줄어, 출발 줄은 언제나 조작 안내 줄 바로 위에 있다.
  */
 
 /* 왼쪽 가림막은 menu.css 한 곳에서만 깐다(화면별로 더하지 않는다 — 겹치면 장막처럼 보인다). */
@@ -18,15 +18,14 @@
   /*
    * 낮은 창(높이 810px 미만, --u가 0.75px에서 멈추는 구간)에서 더 줄이는 양: 높이 810px 이상이면 0이다.
    * 노트북 창(1280×650 · 1366×657)에서 기록 도전 설정의 긴 경우(안개 + 맥락 둘 + 저장 경고 둘)까지 출발 줄이 조작 안내 줄 위에 남게 한다.
-   * 아래 세 크기와 트랙 수치 위 틈(.mn-setup__facts)의 최솟값도 이만큼(상한까지)만 내린다 — 폭만 좁고 높이는 넉넉한 창(예: 960×1000)은
-   * 원래 최솟값 그대로다.
+   * 아래 세 크기의 최솟값도 이만큼(상한까지)만 내린다 — 폭만 좁고 높이는 넉넉한 창(예: 960×1000)은 원래 최솟값 그대로다.
    */
   --squeeze: max(0px, 810px - 100vh);
   /* 칸 높이: 34px(낮은 창에서 30px)까지. */
   --cell-h: max(calc(34px - min(4px, var(--squeeze))), calc(52 * var(--pu)));
   /* 시간대·날씨 칸(아이콘 위, 글자 아래): 52px(낮은 창에서 아이콘 22px + 글자 한 줄이 들어가는 42px)까지. */
   --tile-h: max(calc(52px - min(10px, var(--squeeze))), calc(80 * var(--pu) - var(--squeeze) * 0.05));
-  /* 지도: 104px(낮은 창에서 트랙 이름·수치 단이 들어가는 88px)까지. */
+  /* 지도: 104px(낮은 창에서 88px)까지. */
   --map-h: max(calc(104px - min(16px, var(--squeeze))), calc(184 * var(--pu) - var(--squeeze) * 0.15));
   /*
    * 위아래 끝: 140u · 120u. 낮은 창에서는 --squeeze만큼 조금씩 당겨 단을 늘린다(1280×650에서 제목 아래 12px,
@@ -55,20 +54,26 @@
 }
 
 /* ── 트랙 카드: 킷의 트랙 머리(큰 지도). 여기서는 크기와 칸 맞춤만 정한다 ───────────── */
-/* 지도 칸: 이름표 단 + 격자 한 칸(옆으로 긴 트랙은 두 칸). 그래서 이름·수치가 격자의 칸 줄에서 시작한다. */
+/* 지도 칸: 이름표 단 + 격자 두 칸(옆으로 긴 트랙의 지도까지 든다). 수치가 격자의 칸 줄에서 시작하고, 서킷을 넘겨도 제자리에 있다. */
 .mn-setup__track {
   --track-map-h: var(--map-h);
   display: grid;
-  grid-template-columns: calc(var(--k-w) + var(--cols, 1) * (var(--cell-w) + var(--cell-gap))) minmax(0, 1fr);
+  grid-template-columns: calc(var(--k-w) + 2 * (var(--cell-w) + var(--cell-gap))) minmax(0, 1fr);
   gap: 0;
+}
+/* 서킷 이름은 바로 위의 고르는 줄에 있다 → 카드에서 되풀이하지 않는다(고르는 줄이 없으면 카드가 보인다). */
+.mn-setup__circuits ~ .mn-setup__track :is(.k-track__name, .k-track__sub) {
+  display: none;
+}
+.mn-setup__circuits ~ .mn-setup__track .mn-setup__facts {
+  margin-top: 0;
 }
 /* 옆으로 아주 긴 트랙(알프스)의 지도도 제 칸을 넘지 않는다 — 넘칠 만큼만 줄여(비율 그대로) 이름과 떨어져 선다. */
 .mn-setup__track .k-track__map {
   max-width: calc(100% - max(16px, var(--s-24)));
 }
 .mn-setup__facts {
-  /* 10px까지. 낮은 창에서는 지도와 함께 이 틈도 줄어(6px까지) 카드 높이가 지도(88px 바닥)에 맞는다. */
-  margin-top: max(calc(10px - min(4px, var(--squeeze))), calc(24 * var(--pu) - var(--squeeze) * 0.05));
+  margin-top: max(10px, calc(24 * var(--pu)));
   flex-wrap: nowrap;
 }
 .mn-setup__facts .k-cell {
@@ -85,7 +90,7 @@
   line-height: 1.1;
 }
 
-/* ── 설정 줄: 이름표 │ 네 칸 격자(트랙 줄만 빼고 칸이 세로로 맞는다) │ 거기서 나오는 값 ── */
+/* ── 설정 줄: 이름표 │ 네 칸 격자(칸이 세로로 맞는다) │ 거기서 나오는 값 ── */
 .mn-setup__rows {
   display: grid;
   gap: var(--cell-gap);
@@ -148,13 +153,20 @@
   line-height: 1;
 }
 
-/* 트랙 고르기(트랙이 둘 이상일 때): 이름 칸. 이름이 길어 줄 폭 전체를 세 칸으로 나눈다.
- * 넷부터는 다음 줄로 넘어간다 — 그때는 ↓가 다음 항목이 아니라 둘째 줄 트랙을 고르므로 이 줄의 방향키 이동부터 고친다. */
+/*
+ * 서킷 고르기(트랙이 둘 이상일 때 — 카드 위, 단의 폭 전부): 늘 한 줄이고, 칸은 이름 길이만큼에 남는 폭을 똑같이 나눠 갖는다.
+ * 그래서 1280 창에서도 이름마다 양옆이 12px쯤 남아 포커스 판이 글자에 꽉 끼지 않는다(setup.browser.test). 다섯째 서킷이 들어오면 그 시험이 먼저 깨진다.
+ */
 .mn-setup .mn-setup__tracks {
-  grid-column: 2 / -1;
+  display: flex;
   justify-self: stretch;
-  grid-auto-flow: row;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mn-setup__tracks .k-seg__opt {
+  flex: 1 1 auto;
+}
+/* 낮은 창에서는 카드와의 틈도 4px까지 당긴다(이 줄이 늘린 높이만큼 — 1280×650의 긴 기록 도전 설정에서 출발 줄이 조작 안내 줄 위에 남게). */
+.mn-setup__circuits {
+  margin-bottom: calc(-1 * min(4px, var(--squeeze)));
 }
 
 /* 친구 방의 랩 1~5: 다섯 칸이 위아래 줄의 네 칸과 같은 폭을 나눠 쓴다(양 끝이 맞는다). */

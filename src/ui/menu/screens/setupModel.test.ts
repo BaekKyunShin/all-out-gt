@@ -76,7 +76,7 @@ describe('findCorners — 곡률에서 코너 세기', () => {
 
 describe('selectableTracks — 메뉴에서 고를 수 있는 트랙', () => {
   it('개발용 시험 트랙은 빼고, 나머지는 원래 순서대로', () => {
-    expect(selectableTracks().map((t) => t.id)).toEqual(['coast', 'alpine', 'city']);
+    expect(selectableTracks().map((t) => t.id)).toEqual(['coast', 'alpine', 'canyon', 'city']);
     const more = [PROVING_GROUND, CITY_CIRCUIT, { ...CITY_CIRCUIT, id: 'coast', theme: 'coastal' as const }];
     expect(selectableTracks(more).map((t) => t.id)).toEqual(['city', 'coast']);
   });

@@ -680,7 +680,8 @@ export interface Crowd {
 
 let textures: Promise<[Texture, Texture]> | undefined;
 
-function loadAtlas(): Promise<[Texture, Texture]> {
+/** 관중 아틀라스 두 장(색 · 노멀). 처음 부를 때 한 번 받아 모두가 나눠 쓴다. */
+export function crowdTextures(): Promise<[Texture, Texture]> {
   if (!textures) {
     // 이미지 비트맵(알파 미리곱 없음): 투명한 곳에 번져 둔 색이 지워지지 않아 밉맵 가장자리가 검게 물들지 않는다.
     const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -765,7 +766,7 @@ export function buildCrowd(spots: readonly Spectator[], seed: number): Crowd {
   const flags = buildFlags(list, seed);
   if (typeof createImageBitmap !== 'undefined' && list.length > 0) {
     void sceneLoad(
-      loadAtlas().then(([color, normal]) => {
+      crowdTextures().then(([color, normal]) => {
         uniforms.uCrowdColor.value = color;
         uniforms.uCrowdNormal.value = normal;
         mesh.visible = true;

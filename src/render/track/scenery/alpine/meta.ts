@@ -1,6 +1,6 @@
 import metaJson from '../../../../data/alpsMeta.json';
 import type { TimeOfDay } from '../../../../data/conditions';
-import type { PackedMesh } from './meshCodec';
+import type { PackedMesh } from '../land/meshCodec';
 
 export interface AlpsMesh extends PackedMesh {
   /** [시작, 개수, (땅만) 상자 최소 xyz · 최대 xyz]. */

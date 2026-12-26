@@ -114,6 +114,7 @@ export class AiDriver {
       lateralAccel: steadyStateLateralG(p) * GRAVITY * grip * 0.94,
       brakeAccel: Math.min(p.brakeForce / p.mass, p.muLong * GRAVITY) * grip * 0.8,
       topSpeed: p.topSpeed,
+      crest: line.crest,
     });
   }
 

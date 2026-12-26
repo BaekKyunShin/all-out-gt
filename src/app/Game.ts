@@ -17,13 +17,13 @@ import type { MenuScreen } from '../ui/menu/Menu';
 import type { RaceInfo, RaceKind } from '../ui/menu/types';
 import { resolveConditions, type Conditions, type TimeOfDay, type Weather } from '../data/conditions';
 import { trackById, TRACKS } from '../data/tracks';
-import { citySceneryOf, type IntroAerial, type TrackDef } from '../data/tracks/types';
+import { citySceneryOf, onRealLand, type IntroAerial, type TrackDef } from '../data/tracks/types';
 import { KeyboardInput } from '../input/keyboard';
 import { DEFAULT_STEERING } from '../input/steeringFilter';
 import type { RaceView, RoomView } from '../online/room/protocol';
 import type { RunRef } from '../online/uploader';
 import { ChaseCamera, DEFAULT_CHASE } from '../render/camera/chase';
-import { aerialIn, finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
+import { aerialIn, aerialShade, finishPose, introDuration, introPose, introShot, newPose, type CamPose, type CarPose, type StartLine } from '../render/camera/cinematic';
 import { keepInside } from '../render/camera/wallClear';
 import { buildCar, type CarModel } from '../render/car/buildCar';
 import { fetchGhostModel, GhostCar, ghostShaders, loadGhostModel } from '../render/car/ghostCar';
@@ -43,14 +43,14 @@ import { Precipitation } from '../render/weather/precipitation';
 import { AirStreaks } from '../render/fx/airStreaks';
 import { CarFx } from '../render/fx/carFx';
 import { SlipstreamFx, type SlipLead } from '../render/fx/slipstreamFx';
-import { buildTrackScene, type TrackScene } from '../render/track/trackScene';
+import { buildTrackScene, startFiles, type SceneFiles, type TrackScene } from '../render/track/trackScene';
 import { CROWD_HYPE, crowdHypeTarget, stepCrowdHype } from '../render/track/scenery/crowd';
 import { roomAtlas } from '../render/track/scenery/interiorAtlas';
 import { buildGantryLights, panelOnScreen, type GantryLights } from '../render/track/scenery/gantryLights';
 import { gantryFrame } from '../render/track/scenery/venueLayout';
 import { coolDown } from '../sim/ai/coolDown';
 import { AiDriver } from '../sim/ai/driver';
-import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
+import { rivalLine, type RacingLine } from '../sim/ai/racingLine';
 import type { Contact } from '../sim/collision/collision';
 import { DriftScore, driftNitro } from '../sim/race/drift';
 import { NEAR_MISS, nearMissNitro, nearMissPoints } from '../sim/race/nearMiss';
@@ -96,7 +96,7 @@ import { FrameHit } from './frameHit';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, type RivalEntry } from './lineup';
-import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, type StageFocus, type StageRoom } from './menuStage';
+import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, turnedOrigin, type StageFocus, type StageRoom } from './menuStage';
 import type { Presence } from './pageGuard';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
@@ -332,6 +332,8 @@ export class Game {
   private relit = false;
   /** 장면을 한 번이라도 그렸다. */
   private drawn = false;
+  /** 장면을 짓기 전에 받기 시작한 서킷의 자료(headStart). */
+  private ahead?: { readonly def: TrackDef; readonly files?: SceneFiles };
   /** 장면 위 가림막(curtain)의 세기. */
   private covered = 0;
   /** 미뤄 둔 출발에 설 차들(내 차·상대)의 실사 모델이 다 왔다(못 받기로 정해졌거나 너무 오래 걸려도). */
@@ -383,6 +385,7 @@ export class Game {
   private readonly headRig = new Group();
   private readonly headLights: SpotLight[] = [];
   private readonly focus = new Vector3();
+  private readonly shadeFocus = new Vector3();
   private time: TimeOfDay;
   private weather: Weather;
   private conditions!: Conditions;
@@ -573,10 +576,12 @@ export class Game {
     this.uiRoot = uiRoot;
     this.raceShow = showOptionsFor(params);
     this.pipeline = new RenderPipeline(canvas, this.scene, this.camera, this.quality);
+    this.stage.setSoft(this.pipeline.focus !== undefined);
     this.renderer = this.pipeline.renderer;
+    const def = (params.track && trackById(params.track)) || TRACKS[0]!;
+    this.headStart(def);
     this.env = new Environment(this.scene, this.renderer, this.quality);
 
-    const def = (params.track && trackById(params.track)) || TRACKS[0]!;
     this.raceSeed = params.seed ?? 7;
     this.laps = params.laps ?? def.laps;
     // 주소로 바로 기록 도전(mode=challenge — 바로 달릴 때만, 메뉴로 시작하면 launchFor가 race로 넘긴다): App이 곧바로 기록 도전으로
@@ -651,11 +656,21 @@ export class Game {
     this.resize();
   }
 
+  /** 그 서킷의 큰 자료를 지금 받기 시작한다: 장면을 짓느라 이 스레드가 막힌 동안 워커가 먼저 푼다. loadTrack이 넘겨받는다. */
+  private headStart(def: TrackDef): void {
+    if (this.ahead?.def === def) return;
+    this.ahead?.files?.stop();
+    this.ahead = { def, files: startFiles(def, this.renderer, this.quality) };
+  }
+
   /**
    * 트랙에 묶인 것을 (다시) 짓는다: 트랙·레이싱 라인·장면·스치는 소리 위치·가로등 불빛·반사 프로브·HUD 지도·AI 차의 트랙·출발 게이트.
    * 앞서 지은 트랙이 있으면 그 장면·자원을 버린다. 조건 적용(반사맵 굽기)과 그리드 세우기는 부르는 쪽이 한다.
    */
   private loadTrack(def: TrackDef): void {
+    this.headStart(def);
+    const files = this.ahead?.files;
+    this.ahead = undefined;
     if (this.trackScene) {
       this.scene.remove(this.trackScene.group);
       this.trackScene.dispose();
@@ -671,10 +686,11 @@ export class Game {
     this.track = buildTrack(def.layout);
     this.rebuilds.setTrack(def.id, this.track);
     this.rival.setTrack(def.id, this.track);
-    this.line = buildRacingLine(this.track, RIVAL_LINE);
-    this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer);
+    this.line = rivalLine(this.track, def);
+    this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer, files);
+    this.fx.setDust(def.dust, this.trackScene);
     const built = this.trackScene;
-    // 늦게 온 땅·산(알프스): 아직 이 장면이면 반사맵과 프로브를 새 풍경으로 다시 굽는다.
+    // 늦게 온 땅·산·절벽: 아직 이 장면이면 반사맵과 프로브를 새 풍경으로 다시 굽는다.
     built.onChange = () => {
       if (this.trackScene !== built) return;
       this.env.rebake();
@@ -689,7 +705,7 @@ export class Game {
     this.lampLights = new LampLights(this.scene, this.trackScene.lampHeads, this.quality.level === 'high' ? 4 : this.quality.level === 'medium' ? 3 : 2);
 
     // 반사 프로브: 하늘 + 트랙 띠(차 앞뒤 구간만) + 크거나 빛나는 장식(건물·가로등·나무·구조물).
-    this.probe = new ReflectionProbe(this.renderer, this.scene, probeSettings(this.quality.level), def.scenery?.kind === 'alpine' ? 12000 : undefined);
+    this.probe = new ReflectionProbe(this.renderer, this.scene, probeSettings(this.quality.level), onRealLand(def) ? 12000 : undefined);
     this.probe.addStatic(this.env.sky.mesh);
     const trackKids = this.trackScene.group.children;
     this.probe.addStrips(trackKids.filter((c): c is Mesh => (c as Mesh).isMesh === true), this.track);
@@ -804,6 +820,7 @@ export class Game {
     this.conditions = resolveConditions(this.time, this.weather, this.def.look);
     this.trackScene.applyConditions(this.conditions);
     this.env.apply(this.conditions, this.pipeline, { bakeProps: this.trackScene.bakeProps });
+    this.reflectCars();
     this.watchScene();
     this.precipitation.apply(this.conditions);
     this.fx.apply(this.conditions);
@@ -923,6 +940,13 @@ export class Game {
     } else this.carView = new CarView(next);
     this.scene.add(next.root);
     this.carModelKey = key;
+    this.reflectCars();
+  }
+
+  /** 젖은 길의 반사가 차 밑을 어둡게 그리도록 차의 자리를 알린다(TrackLook.darkUnderside를 켠 서킷만). */
+  private reflectCars(): void {
+    const ssr = this.pipeline.reflections;
+    if (ssr) ssr.cars = this.def.look?.darkUnderside ? [probeCar(() => this.carView, CARS[this.carIndex]!, 0), ...this.probeCars] : [];
   }
 
   /** 밀려난 플레이어 차 모델: 실사 모델은 잠깐 보관하고(되돌아올 때 바로 쓴다), 직접 만든 차는 버린다. */
@@ -1005,6 +1029,7 @@ export class Game {
       ...list.map(({ view, spec, paint }) => probeCar(() => view, spec, paint)),
       ...this.roomRivals.cars.map((c) => probeCar(() => c.solid, c.spec, this.roomRun!.runners[c.runner]!.paint ?? stockPaint(c.spec.id))),
     ];
+    this.reflectCars();
     this.markers.length = 0;
     this.markers.push({ x: 0, z: 0, yaw: 0, kind: 'player' });
     if (this.autopilot) this.autoDriver = new AiDriver(this.track, this.line, this.vehicle, { pace: 0.97, seed: 99, gripScale: this.conditions.grip });
@@ -2098,6 +2123,13 @@ export class Game {
         this.switchTrack(trackById(tp.swap)!);
       } else this.setTrack(tp.swap);
     }
+    // 덮기 시작했으면 곧 바꿀 서킷의 큰 자료를 받기 시작한다: 장면을 짓기 시작하면 이 스레드가 막혀 워커가 켜지지도 못한다. 마음을 바꿨으면 끊는다.
+    const { aim } = this.trackPreview;
+    if (aim !== undefined) this.headStart(trackById(aim)!);
+    else if (this.ahead) {
+      this.ahead.files?.stop();
+      this.ahead = undefined;
+    }
     // 땅과 산이 다 선 뒤에 출발한다: 덮인 채로 시네마틱과 신호등이 흘러가지 않게.
     if (race && this.sceneUp && this.castUp && !this.trackPreview.changing) {
       this.pendingRace = undefined;
@@ -2388,6 +2420,11 @@ export class Game {
     car.yaw = this.vehicle.yaw;
     const pose = this.stage.update(dt, cam.aspect);
     const p = stageToWorld(pose, this.stage.stageCar, car, this.camPose);
+    if (pose.spin !== 0) {
+      const { x, z } = turnedOrigin(car, pose.spin, this.stage.stageCar.centerAhead);
+      root.position.set(x, car.y, z);
+      root.rotateY(pose.spin);
+    }
     this.stageFresh = false;
     // 얕은 피사계 심도: 차 전체는 또렷하게, 그 뒤 배경(벽·간판·관중)만 부드럽게. 레이스로 넘어가면 끈다(leaveMenu).
     const focus = this.stage.focus(this.stageFocus);
@@ -2515,7 +2552,7 @@ export class Game {
    * 다 되면(또는 너무 오래 걸리면) 끝나는 약속을 돌려준다.
    */
   private warm(model: CarModel): Promise<void> {
-    model.setEnvironment(this.probe.ready ? this.probe.texture : null, this.scene.environmentIntensity);
+    model.setEnvironment(this.probe.texture, this.scene.environmentIntensity);
     return this.precompile(model.root);
   }
 
@@ -2544,9 +2581,12 @@ export class Game {
     } else if (this.raceShaders === 'built' && still) this.firstUse.run(this.renderer.info.programs!);
   }
 
-  /** 차 재질에 반사맵을 준다: 프로브가 준비되면 프로브, 아니면(품질 낮음 포함) 장면 기본 반사맵. */
+  /**
+   * 차 재질에 반사맵을 준다: 프로브의 것(품질 낮음에서는 없다 → 장면 기본 반사맵). 아직 그리지 않은 프로브라도 처음부터 이것을 준다 — 셰이더는
+   * 반사맵의 크기마다 따로라, 장면 반사맵으로 지어 두면 그 차가 화면에 드는 순간 다시 짓느라 멈춘다.
+   */
   private applyCarEnvironment(): void {
-    const map = this.probe.ready ? this.probe.texture : null;
+    const map = this.probe.texture;
     const k = this.scene.environmentIntensity;
     this.carView.model.setEnvironment(map, k);
     for (const r of this.rivals.list) r.view.model.setEnvironment(map, k);
@@ -2610,6 +2650,7 @@ export class Game {
     // 컴파일은 다음 프레임에 시작한다: 곧바로 시작하면 CPU 4배·캐시 있음에서 타이틀이 0.2초 늦게 섰다(측정 — 1×에서는 차이 없음,
     // docs/plans/2026-12-20-boot-loading-screen.md 「3차」). 광원 수·재질은 이미 고정이라 이 컴파일이 그대로 쓰인다(셰이더 재컴파일 방지).
     requestAnimationFrame(() => {
+      this.applyCarEnvironment();
       void this.precompile(this.scene).then(async () => {
         // 메뉴 없이 바로 달리면 첫 프레임부터 레이스다: 늦게 받는 땅과 산을 로딩 화면 아래에서 기다린다(메뉴는 첫 화면 열기가 기다린다).
         while (this.mode === 'race' && !this.sceneUp) await this.sceneWait;
@@ -2820,11 +2861,11 @@ export class Game {
     if (feel.boostStarted) this.audio?.boost();
 
     const root = this.carView.model.root;
-    // 항공 첫 컷 동안은 카메라가 보는 곳(차에서 멀다)에 그림자·가로등 불빛·비를 맞춘다.
+    // 항공 첫 컷 동안은 카메라가 보는 곳(차에서 멀다)에 그림자·가로등 불빛·비를 맞춘다. 낮게 나는 컷의 그림자는 카메라 둘레에(가까운 덤불이 떠 보이지 않게).
     const aerial = this.show.camera === 'intro' && introShot(this.show.t, this.introAerial) === 'aerial';
     if (aerial) this.focus.set(this.camPose.look.x, this.camPose.look.y, this.camPose.look.z);
     else this.focus.copy(root.position);
-    this.env.update(dt, this.focus, this.camera);
+    this.env.update(dt, aerial ? aerialShade(this.camPose, this.introAerial!, this.shadeFocus) : this.focus, this.camera);
     this.lampLights.update(this.focus.x, this.focus.z, this.conditions.streetLights);
     this.precipitation.update(dt, this.camera, this.focus.y, this.focus.x, this.focus.z);
     this.headRig.position.copy(root.position);

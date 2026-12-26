@@ -318,6 +318,54 @@
     "license": "CC0"
   },
   {
+    "key": "model-mojave_plants",
+    "title": "Mojave Desert Plants: Joshua Tree, Shrubs, Grass",
+    "authors": [
+      "xFORTUNAx"
+    ],
+    "source": "https://sketchfab.com/3d-models/mojave-desert-plants-joshua-tree-shrubs-grass-7465633264c9445bb96452f0ad26a371",
+    "license": "CC Attribution"
+  },
+  {
+    "key": "model-namaqualand_boulder_02",
+    "title": "namaqualand_boulder_02",
+    "authors": [
+      "Greg Zaal",
+      "Rico Cilliers"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_02",
+    "license": "CC0"
+  },
+  {
+    "key": "model-namaqualand_boulder_03",
+    "title": "namaqualand_boulder_03",
+    "authors": [
+      "Jenelle van Heerden",
+      "Dario Barresi"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_03",
+    "license": "CC0"
+  },
+  {
+    "key": "model-namaqualand_boulder_04",
+    "title": "namaqualand_boulder_04",
+    "authors": [
+      "Jenelle van Heerden"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_04",
+    "license": "CC0"
+  },
+  {
+    "key": "model-namaqualand_boulder_05",
+    "title": "namaqualand_boulder_05",
+    "authors": [
+      "Jenelle van Heerden",
+      "Dario Barresi"
+    ],
+    "source": "https://polyhaven.com/a/namaqualand_boulder_05",
+    "license": "CC0"
+  },
+  {
     "key": "model-spruce_a",
     "title": "Realistic HD Norway spruce (10/43)",
     "authors": [
@@ -566,6 +614,24 @@
     "license": "CC0"
   },
   {
+    "key": "terrain-canyon-imagery",
+    "title": "National Agriculture Imagery Program (Grand County, Utah)",
+    "authors": [
+      "USDA Farm Production and Conservation"
+    ],
+    "source": "https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip",
+    "license": "Public domain (U.S. Government work)"
+  },
+  {
+    "key": "terrain-canyon-lidar",
+    "title": "3DEP Lidar · 1 m DEM (Grand County, Utah)",
+    "authors": [
+      "U.S. Geological Survey"
+    ],
+    "source": "https://www.usgs.gov/3d-elevation-program",
+    "license": "Public domain (U.S. Government work)"
+  },
+  {
     "key": "terrain-swissalti3d",
     "title": "swissALTI3D · swissSURFACE3D (Grindelwald)",
     "authors": [
@@ -647,6 +713,134 @@
     ],
     "source": "https://polyhaven.com/a/blue_metal_plate",
     "license": "CC0"
+  },
+  {
+    "key": "texture-canyon-babel",
+    "title": "Climbing \"Zenyatta Entrada\" on the Tower of Babel (8741467625)",
+    "authors": [
+      "Arches National Park"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Climbing_%22Zenyatta_Entrada%22_on_the_Tower_of_Babel_(8741467625).jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-cliff_side",
+    "title": "cliff_side",
+    "authors": [
+      "James Ray Cock",
+      "Jenelle van Heerden",
+      "Dario Barresi"
+    ],
+    "source": "https://polyhaven.com/a/cliff_side",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-canyon-fins",
+    "title": "Behind the Rocks WSA (34166147392)",
+    "authors": [
+      "BLMUtah"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Behind_the_Rocks_WSA_(34166147392).jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-gulch",
+    "title": "-conservationlands15 Social Media Takeover, June 15th, Bucket List Location Buckskin Gulch (18670196648)",
+    "authors": [
+      "Bureau of Land Management"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:-conservationlands15_Social_Media_Takeover%2C_June_15th%2C_Bucket_List_Location_Buckskin_Gulch_(18670196648).jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-organ",
+    "title": "The Organ from the Courthouse Towers Viewpoint parking area, Arches National Park, Grand County, Utah",
+    "authors": [
+      "Z3lvs"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:The_Organ_from_the_Courthouse_Towers_Viewpoint_parking_area%2C_Arches_National_Park%2C_Grand_County%2C_Utah.jpg",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-canyon-red_laterite_soil_stones",
+    "title": "red_laterite_soil_stones",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "source": "https://polyhaven.com/a/red_laterite_soil_stones",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-canyon-red_sand",
+    "title": "red_sand",
+    "authors": [
+      "Rohit Seervi"
+    ],
+    "source": "https://polyhaven.com/a/red_sand",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-canyon-round",
+    "title": "Arches National Park (35430424276)",
+    "authors": [
+      "NPS Natural Resources"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35430424276).jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-shade",
+    "title": "Arches National Park (35430399376)",
+    "authors": [
+      "NPS Natural Resources"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Arches_National_Park_(35430399376).jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-sunny",
+    "title": "Sandstone cliff in the sun (51388697308)",
+    "authors": [
+      "CanyonlandsNPS"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Sandstone_cliff_in_the_sun_(51388697308).jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-tower",
+    "title": "CourthouseTower",
+    "authors": [
+      "MCM"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:CourthouseTower.jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-tunnel",
+    "title": "Tunnel Arch is visible along the Devils Garden trail. (f7524e15-2a0b-4e5e-8f8c-97bceef01ec7)",
+    "authors": [
+      "Chris Wonderly"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Tunnel_Arch_is_visible_along_the_Devils_Garden_trail._(f7524e15-2a0b-4e5e-8f8c-97bceef01ec7).jpg",
+    "license": "Public domain"
+  },
+  {
+    "key": "texture-canyon-vista",
+    "title": "Vista of Arches National Park",
+    "authors": [
+      "Julianibarra"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Vista_of_Arches_National_Park.jpg",
+    "license": "CC0"
+  },
+  {
+    "key": "texture-canyon-wingate",
+    "title": "Wingate Sandstone (7443441122)",
+    "authors": [
+      "CanyonlandsNPS"
+    ],
+    "source": "https://commons.wikimedia.org/wiki/File:Wingate_Sandstone_(7443441122).jpg",
+    "license": "Public domain"
   },
   {
     "key": "texture-concrete_pavement",

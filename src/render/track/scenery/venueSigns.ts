@@ -1,6 +1,8 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { TEAMS } from '../../../data/teams';
+import { sceneLoad } from '../../core/pendingLoads';
 import { HOUSE, HOUSE_CAP, NUM_FONT, SIGN_FONT, SPONSORS, WORDMARK_FONT, boardTiles, drawHouseLogo, drawLabel, whenSignsReady } from '../signage';
+import { CROWD_ATLAS, CROWD_POSE, crowdTextures } from './crowd';
 
 /** 아틀라스 uv 사각형 [u0, v0, u1, v1](v0 = 아래). */
 export type UvRect = readonly [number, number, number, number];
@@ -23,6 +25,7 @@ const REGIONS = {
   lounge: [0, 1024, 512, 256],
   loungeBlinds: [512, 1024, 512, 256],
   loungeBar: [1024, 1024, 512, 256],
+  controlRoom: [1536, 1024, 512, 256],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
 export type SignName = keyof typeof REGIONS;
@@ -287,11 +290,81 @@ function drawGarage(ctx: CanvasRenderingContext2D, r: readonly [number, number, 
   ctx.fillRect(x, y + h * 0.1, w, h * 0.05);
 }
 
+/** 창 속에 세울 사람 사진(실내 그늘만큼 어둡게 한 관중 스캔의 선 모습). 오기 전에는 빈 방이다. */
+interface Guests {
+  photo?: CanvasImageSource;
+}
+
+/** 관중 스캔에서 선 모습 다섯 방향만 떼어 실내처럼 어둡게 한다. */
+async function shadedGuests(): Promise<HTMLCanvasElement> {
+  const [color] = await crowdTextures();
+  const [fw, fh] = CROWD_ATLAS.frame as [number, number];
+  const [w, h] = [fw * CROWD_ATLAS.views.length, fh * CROWD_ATLAS.rows];
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const g = c.getContext('2d')!;
+  g.drawImage(color.image as ImageBitmap, CROWD_POSE.stand * w, 0, w, h, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'rgba(26, 22, 19, 0.5)';
+  g.fillRect(0, 0, w, h);
+  return c;
+}
+
+/** 창 너머에 선 사람들. at = 가운데 자리(m, 칸의 왼쪽에서), span = 이 칸이 덮는 유리의 폭 · 높이(m), floor = 바닥(칸 위 끝에서, 0~1). */
+function drawGuests(ctx: CanvasRenderingContext2D, [x, y, w, h]: readonly [number, number, number, number], photo: CanvasImageSource, at: readonly number[], span: readonly [number, number], floor: number, seed: number): void {
+  const [fw, fh] = CROWD_ATLAS.frame as [number, number];
+  const { w: wide, y0, y1 } = CROWD_ATLAS.rect.stand;
+  const [sx, sy] = [w / span[0], h / span[1]];
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  at.forEach((m, k) => {
+    // 유리(트랙) 쪽을 보는 세 방향에서.
+    const view = 1 + ((k * 2 + seed) % 3);
+    const person = (k * 3 + seed) % CROWD_ATLAS.rows;
+    ctx.drawImage(photo, view * fw, person * fh, fw, fh, x + (m - wide / 2) * sx, y + h * floor - y1 * sy, wide * sx, (y1 - y0) * sy);
+  });
+  ctx.restore();
+}
+
+/** 관제실(유리 6m × 4.8m): 어두운 방, 벽을 채운 화면, 책상, 선 사람들. */
+function drawControlRoom(ctx: CanvasRenderingContext2D, r: readonly [number, number, number, number], guests: Guests): void {
+  const [x, y, w, h] = r;
+  const wall = ctx.createLinearGradient(x, y, x, y + h);
+  wall.addColorStop(0, '#15161a');
+  wall.addColorStop(0.3, '#33363d');
+  wall.addColorStop(1, '#17181b');
+  ctx.fillStyle = wall;
+  ctx.fillRect(x, y, w, h);
+  // 천장의 길쭉한 등.
+  ctx.fillStyle = '#c9cdd2';
+  for (let k = 0; k < 3; k++) ctx.fillRect(x + 40 + k * 165, y + h * 0.09, 104, 4);
+  // 벽의 화면들: 서킷 여기저기를 비추는 화면과 숫자판.
+  for (let k = 0; k < 10; k++) {
+    const [sx, sy, sw, sh] = [x + 22 + (k % 5) * 95, y + h * 0.22 + Math.floor(k / 5) * 45, 86, 38];
+    const feed = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+    const data = (k * 7) % 3 === 0;
+    feed.addColorStop(0, data ? '#0d1620' : '#6d8aa3');
+    feed.addColorStop(0.5, data ? '#0f1b27' : '#8b7f6c');
+    feed.addColorStop(1, data ? '#0b131b' : '#4b4a4c');
+    ctx.fillStyle = feed;
+    ctx.fillRect(sx, sy, sw, sh);
+    if (!data) continue;
+    ctx.fillStyle = '#5f7f95';
+    for (let line = 0; line < 5; line++) ctx.fillRect(sx + 6, sy + 6 + line * 6, 24 + ((line * 17 + k * 11) % 46), 2);
+  }
+  if (guests.photo) drawGuests(ctx, r, guests.photo, [0.9, 2.5, 3.4, 5.1], [6, 4.8], 0.9, 2);
+  // 창가의 책상과 화면 뒷모습.
+  ctx.fillStyle = '#0c0d0f';
+  ctx.fillRect(x, y + h * 0.8, w, h * 0.2);
+  for (let k = 0; k < 7; k++) ctx.fillRect(x + 18 + k * 71, y + h * 0.71, 46, h * 0.1);
+}
+
 /**
- * 유리 너머 실내(라운지·관제실): 천장 조명 줄, 안쪽 벽, 사람 실루엣, 탁자. 한 칸 = 유리 7.2m × 3.75m.
+ * 유리 너머 라운지: 천장 조명 줄, 안쪽 벽, 선 사람들, 탁자. 한 칸 = 유리 7.2m × 3.75m.
  * kind 0 라운지, 1 블라인드 반쯤 내림, 2 바(카운터·화면).
  */
-function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number, number, number], kind: number): void {
+function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number, number, number], kind: number, guests: Guests): void {
   const [x, y, w, h] = r;
   const wall = ctx.createLinearGradient(x, y, x, y + h);
   wall.addColorStop(0, '#2a2622');
@@ -320,21 +393,8 @@ function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number
     ctx.fillStyle = '#2b2520';
     ctx.fillRect(x, y + h * 0.66, w, h * 0.16);
   }
-  // 사람 실루엣(서 있거나 앉음)
-  const tones = ['#1c1d21', '#2e3440', '#5d6470', '#7a3a34', '#2c4a6e', '#d8d5cf', '#3b3b3b'];
-  for (let k = 0; k < 7; k++) {
-    const px = x + 30 + ((k * 71) % (w - 60));
-    const tall = (k * 37) % 3 !== 0;
-    const top = y + h * (tall ? 0.42 : 0.55);
-    ctx.fillStyle = tones[k % tones.length]!;
-    ctx.beginPath();
-    ctx.roundRect(px - 13, top + 18, 26, y + h * 0.86 - top - 18, 9);
-    ctx.fill();
-    ctx.fillStyle = '#c9a283';
-    ctx.beginPath();
-    ctx.arc(px, top + 9, 9, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // 사람들
+  if (guests.photo) drawGuests(ctx, r, guests.photo, [[0.8, 1.5, 3.3, 5.2, 6.4], [1.2, 4.1, 5.9], [0.7, 2.6, 3.4, 4.6, 6.5]][kind]!, [7.2, 3.75], 0.89, kind * 3 + 1);
   // 탁자
   ctx.fillStyle = '#171513';
   for (let k = 0; k < 3; k++) ctx.fillRect(x + 60 + k * 160, y + h * 0.72, 70, 8);
@@ -350,7 +410,7 @@ function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number
   }
 }
 
-function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string): void {
+function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string, guests: Guests): void {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#202227';
   ctx.fillRect(0, 0, W, H);
@@ -363,9 +423,10 @@ function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, nu
   drawFacility(ctx, 'paddock', 'PADDOCK CLUB', HOUSE.paper, HOUSE.ink);
   drawGarage(ctx, REGIONS.garage, false);
   drawGarage(ctx, REGIONS.garageLit, true);
-  drawInterior(ctx, REGIONS.lounge, 0);
-  drawInterior(ctx, REGIONS.loungeBlinds, 1);
-  drawInterior(ctx, REGIONS.loungeBar, 2);
+  drawInterior(ctx, REGIONS.lounge, 0, guests);
+  drawInterior(ctx, REGIONS.loungeBlinds, 1, guests);
+  drawInterior(ctx, REGIONS.loungeBar, 2, guests);
+  drawControlRoom(ctx, REGIONS.controlRoom, guests);
   SPONSORS.forEach((sp, i) => {
     if (sp.house) drawHouseLogo(ctx, sponsorRect(i), { aspect: HOUSE_BOARD_ASPECT, cap: HOUSE_CAP });
     else drawPlate(ctx, sponsorRect(i), sp.text, sp.bg, sp.fg, sp.accent);
@@ -374,22 +435,29 @@ function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, nu
 }
 
 /**
- * 구조물 간판·LED 아틀라스(2048×1280 캔버스). map = 대형 화면에 그릴 서킷 지도(xz 점들).
- * 글꼴(시설 안내판 Zalando, 후원사 Saira, 숫자 Barlow)과 자사 로고 그림이 늦게 오면 다시 그린다.
+ * 구조물 간판·LED 아틀라스(2048×1280 캔버스). map = 대형 화면에 그릴 서킷 지도(xz 점들), title = 그 머리줄의 대회 이름.
+ * 글꼴(시설 안내판 Zalando, 후원사 Saira, 숫자 Barlow) · 자사 로고 그림 · 창 속 사람 사진이 늦게 오면 다시 그린다.
  */
-/** title = 대형 화면 머리줄의 대회 이름. */
 export function createSignAtlas(map: readonly (readonly [number, number])[], title: string): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d')!;
-  draw(ctx, map, title);
+  const guests: Guests = {};
+  draw(ctx, map, title, guests);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
-  whenSignsReady(() => {
-    draw(ctx, map, title);
+  const redraw = (): void => {
+    draw(ctx, map, title, guests);
     t.needsUpdate = true;
-  });
+  };
+  whenSignsReady(redraw);
+  void sceneLoad(
+    shadedGuests().then((photo) => {
+      guests.photo = photo;
+      redraw();
+    }, () => {}),
+  );
   return t;
 }

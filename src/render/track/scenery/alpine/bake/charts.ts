@@ -1,4 +1,4 @@
-import { sample, type Raster } from './raster.ts';
+import { sample, type Raster } from '../../land/bake/raster.ts';
 
 type V3 = readonly [number, number, number];
 

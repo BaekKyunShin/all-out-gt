@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { TRACKS } from '../../../data/tracks';
 import type { RaceTrackRow } from '../../../online/types';
-import { trackLengthKm, type RaceBests } from '../model';
-import { averageSpeedKmh, careerStats, recordEntries } from './recordsModel';
+import type { RaceBests } from '../model';
+import { careerStats, recordEntries } from './recordsModel';
 
 type Best = NonNullable<RaceTrackRow['best']>;
 
@@ -22,50 +21,36 @@ describe('recordEntries — 기록 화면의 트랙별 한 장', () => {
   it('기록이 없으면(로그인 전 — 사본 없음 포함) 메뉴에서 고를 수 있는 트랙만 빈 상태로 보여 준다', () => {
     expect(recordEntries(undefined)).toEqual(recordEntries(race({})));
     const list = recordEntries(race({}));
-    expect(list.map((e) => e.trackId)).toEqual(['coast', 'alpine', 'city']);
+    expect(list.map((e) => e.trackId)).toEqual(['coast', 'alpine', 'canyon', 'city']);
     const coast = list[0]!;
     expect(coast.has).toBe(false);
     expect(coast.time).toBe('--:--.---');
     expect(coast.car).toBeNull();
     expect(coast.facts).toEqual([]);
     expect(coast.track).toBe('크레센트 베이 서킷');
-    expect(coast.trackEn).toBe('Crescent Bay Circuit');
-    expect(coast.length).toBe(`${trackLengthKm(TRACKS[0]!).toFixed(1)} km`);
   });
 
-  it('기록이 있으면 랩 타임·차·조건·평균 속도·날짜를 채운다', () => {
+  it('기록이 있으면 랩 타임·차·조건·날짜를 채운다', () => {
     const city = recordEntries(race({ coast: lap() }))[0]!;
     expect(city.has).toBe(true);
     expect(city.time).toBe('1:23.184');
-    expect(city.car).toEqual({ id: 'porsche-911-gt3-rs', brand: 'Porsche', model: '911 GT3 RS' });
-    const speed = averageSpeedKmh(trackLengthKm(TRACKS[0]!), 83184);
-    expect(city.facts).toEqual(['노을', '비', `평균 ${speed.toFixed(1)} km/h`, '2026.11.12']);
+    expect(city.car).toEqual({ id: 'porsche-911-gt3-rs', name: '911 GT3 RS' });
+    expect(city.facts).toEqual(['노을', '비', '2026.11.12']);
   });
 
   it('메뉴에서 고를 수 없는 트랙(시험 트랙)은 기록이 있을 때만 나온다', () => {
     const list = recordEntries(race({ proving: lap({ lapMs: 61000 }) }));
-    expect(list.map((e) => e.trackId)).toEqual(['coast', 'alpine', 'city', 'proving']);
+    expect(list.map((e) => e.trackId)).toEqual(['coast', 'alpine', 'canyon', 'city', 'proving']);
     expect(list[0]!.has).toBe(false);
     expect(list.at(-1)!.time).toBe('1:01.000');
   });
 
   it('날짜가 없던 옛 기록은 날짜를 뺀다', () => {
-    expect(recordEntries(race({ coast: lap({ date: new Date(0).toISOString() }) }))[0]!.facts).toHaveLength(3);
+    expect(recordEntries(race({ coast: lap({ date: new Date(0).toISOString() }) }))[0]!.facts).toEqual(['노을', '비']);
   });
 
   it('지금은 없는 차로 세운 기록이면 차 id를 이름으로 쓴다', () => {
-    expect(recordEntries(race({ coast: lap({ carId: 'ghost-car' }) }))[0]!.car).toEqual({ id: 'ghost-car', brand: '', model: 'ghost-car' });
-  });
-});
-
-describe('averageSpeedKmh', () => {
-  it('한 바퀴 길이 ÷ 랩 타임', () => {
-    expect(averageSpeedKmh(3, 60_000)).toBeCloseTo(180, 6);
-    expect(averageSpeedKmh(3.3, 83_184)).toBeCloseTo(142.8, 1);
-  });
-
-  it('시간이 0 이하이면 0', () => {
-    expect(averageSpeedKmh(3, 0)).toBe(0);
+    expect(recordEntries(race({ coast: lap({ carId: 'ghost-car' }) }))[0]!.car).toEqual({ id: 'ghost-car', name: 'ghost-car' });
   });
 });
 

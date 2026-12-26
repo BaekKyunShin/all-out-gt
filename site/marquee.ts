@@ -3,14 +3,14 @@
  * ScrollTrigger에서 읽는다(motion.ts: lenis.on('scroll', ScrollTrigger.update)). 흐름 자체는 CSS가 한다(site.css의 .marquee, Magic UI Marquee 값). 이 모듈은 네 가지만 한다.
  *
  * 1) 한 바퀴 시간: motion-primitives Infinite Slider처럼 duration = 거리 ÷ 속도. 거리는 줄 하나의 너비 + 칸 사이(--gap),
- *    속도는 Mario Kart World 띠에서 잰 ≈ 80–90 px/s의 가운데 85 px/s. 휴대폰(767px 이하)은 화면이 좁아 같은 속도가 네 배쯤 빨라 보이므로 45 px/s.
+ *    속도는 SPEED(Mario Kart World 띠에서 잰 80–90 px/s에서 시작해 사용자가 두 번 올렸다). 휴대폰(767px 이하)은 화면이 좁아 같은 속도가 네 배쯤 빨라 보이므로 SPEED_PHONE.
  *    너비는 한 번 재고, 크기가 바뀔 때(ResizeObserver)만 다시 잰다.
  * 2) 스크롤하는 동안만 조금 빨라진다(research/motion-references.md P6의 scroll kick). 방향은 바꾸지 않는다(MKW 띠는 늘 한 방향).
- *    데스크톱(마우스 · 1024px 이상)에서만, 띠가 화면에 걸린 동안 ScrollTrigger onUpdate의 getVelocity()로 빠르기를 1 + |v| / 4500(최대 1.4배)로 올리고,
+ *    데스크톱(마우스 · 1024px 이상)에서만, 띠가 화면에 걸린 동안 ScrollTrigger onUpdate의 getVelocity()로 빠르기를 1 + |v| / 4500(최대 1.25배)로 올리고,
  *    스크롤이 멈추면 gsap.quickTo로 보통 빠르기(1)로 0.8s power3.out에 맞춰 돌아온다. CSS 애니메이션의 빠르기(Web Animations)는 updatePlaybackRate로
  *    바꾼다(재생 위치를 맞춰 가며 바꿔 사진이 튀지 않는다. 없는 브라우저는 playbackRate). 0.01보다 작은 변화는 건너뛴다(매 프레임 쓰지 않게).
- *    D5안: 6000은 보통 휠 스크롤에서 거의 티가 나지 않아 4500으로(2–4천 px/s에서 1.4배 언저리, 상한은 그대로).
- *    5인 검토(2026-12-13): 2배는 사진이 휙 지나가 눈이 따라가지 못했고, 터치 스크롤은 관성이 커서 늘 빨라진 채였다. 그래서 약하게 하고 터치에서는 뺐다.
+ *    5인 검토(2026-12-13): 2배(170 px/s)는 사진이 휙 지나가 눈이 따라가지 못했고, 터치 스크롤은 관성이 커서 늘 빨라진 채였다. 그래서 약하게 하고 터치에서는 뺐다.
+ *    보통 빠르기를 130 px/s로 올리면서(2026-12-26) 상한을 1.4배 → 1.25배로 낮췄다: 가장 빠를 때도 그 170 px/s를 넘지 않게.
  *    띠가 화면 밖에 있는 동안은 흐름을 멈춘다(onToggle, 인라인 --play: paused). 안 보이는 애니메이션에 힘을 쓰지 않는다.
  * 3) 멈춤 버튼: 5초 넘게 스스로 움직이는 내용은 멈출 수 있어야 한다(WCAG 2.2.2). 키보드로 띠에 들어오면 멈추는 것은 CSS가 한다
  *    (마우스를 올려도 멈추지 않는다: 스크롤 중 커서 밑을 지나며 멈춰 버린다).
@@ -24,10 +24,10 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { onEnd } from './life';
 
-const SPEED = 100; // px/s, Mario Kart World 관찰값 80–90보다 살짝 빠르게(D6안: 사용자 요청 85 → 100)
-const SPEED_PHONE = 53; // px/s, 767px 이하(D6안: 45 → 53, 데스크톱과 같은 비율)
-const KICK = 4500; // getVelocity(px/s)를 빠르기로 바꾸는 나눗수: 보통 휠 스크롤(2–4천 px/s)에서 1.4배 언저리(상한 MAX)
-const MAX = 1.4; // 스크롤 중 최대 1.4배
+const SPEED = 130; // px/s(사용자 고름 85 → 100 → 130 — 마지막은 사진이 일곱 장이 된 2026-12-26)
+const SPEED_PHONE = 69; // px/s, 767px 이하(데스크톱과 같은 비율로 45 → 53 → 69)
+const KICK = 4500; // getVelocity(px/s)를 빠르기로 바꾸는 나눗수: 보통 휠 스크롤(2–4천 px/s)이면 상한(MAX)에 닿는다
+const MAX = 1.25; // 스크롤 중 최대 1.25배(≈ 163 px/s)
 
 let measure: (() => void) | null = null;
 

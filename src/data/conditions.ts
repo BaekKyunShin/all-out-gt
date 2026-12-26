@@ -70,6 +70,8 @@ interface SkyChoice {
   top?: Rgb;
   /** 흐린 밤(cityGlowSky)만: 천정 쪽 색조와 밝은 구름 누르기. 없으면 하늘 전체에 tint 하나, 사진 그대로. */
   cityGlow?: { zenithTint: Rgb; flatten: number };
+  /** 밝은 쪽 누르기(cityGlow가 없을 때, TrackLook.nightSky). */
+  flatten?: number;
 }
 
 interface TimePreset {
@@ -362,6 +364,12 @@ const HEADLIGHT_CD = 320;
  */
 const COUNTRYSIDE_GRADE = { temperature: 0.8, saturation: 0.25, sunGrey: 0.95, lowSun: 0.03 } as const;
 
+/** 공기에 뜬 흰 알갱이가 볕에서 되쏘는 몫(해의 색 × 세기에 곱한다)과, 하늘에서 받는 몫. */
+const AIR_SUN = 0.16;
+const AIR_SKY = 0.8;
+/** 비·눈 오는 밤: 바퀴가 튀긴 물과 눈에는 미등과 전조등의 되비침이 섞인다(하늘빛의 배). */
+const AIR_LAMPS = 1.6;
+
 export interface Conditions
   extends Omit<TimePreset, 'headlights' | 'clearSky' | 'aeRefLog2' | 'aeStrength' | 'aeMinEv' | 'aeMaxEv'>,
     Omit<WeatherPreset, 'fogMul' | 'sunMul' | 'headlights' | 'overcastLevel' | 'aeBias'> {
@@ -390,6 +398,11 @@ export interface Conditions
   fogSunColor: Rgb;
   /** 사진 속 태양이 sunAzimuthDeg에 오도록 하늘을 돌리는 각(도). */
   skyRotationDeg: number;
+  /**
+   * 공기에 뜬 것(연기 · 물보라 · 먼지 · 눈 · 빗줄기)이 받는 빛 = 흰 알갱이가 내는 밝기: 어디서나 받는 하늘빛과, 볕 드는 자리에서 더해지는 해.
+   * 없으면(TrackLook.airLight를 켜지 않은 서킷) 시간대마다 정해 둔 밝기를 쓴다.
+   */
+  air?: { sky: Rgb; sun: Rgb };
 }
 
 /** 트랙마다 다른 빛(TrackDef.look). 정하지 않은 것은 시간대·날씨 값 그대로다. */
@@ -409,6 +422,27 @@ export interface TrackLook {
   hazeM?: number;
   /** 도시 불빛이 없는 산골: 흐린 날의 하늘과 색 보정이 다르다(COUNTRYSIDE_SKY). */
   countryside?: boolean;
+  /**
+   * 맑은 밤하늘을 gain배 밝히고, 이미 환한 달 쪽은 flatten만큼 누른다(하늘 셰이더: 저장값 휘도 Y에 대해 ÷ (1 + flatten × Y)).
+   * 밝은 모래와 바위가 달빛을 받는 서킷은 하늘이 그만큼 밝지 않으면 땅만 조명을 켠 듯 뜬다 — 달빛 아래의 하늘과 땅은 낮과 같은 비율로 밝다.
+   */
+  nightSky?: {
+    gain: number;
+    flatten: number;
+    /** 하늘의 색조. */
+    tint: Rgb;
+    /** 달빛의 색: 푸를수록 붉은 바위가 잿빛이 된다. */
+    moon: Rgb;
+  };
+  /** 연기 · 물보라 · 먼지 · 눈 · 빗줄기가 그 시간의 하늘빛과 볕을 받는다(Conditions.air). */
+  airLight?: {
+    /** 땅에서 튀어 하늘빛에 섞이는 색(배). 눈이 덮이면 쓰지 않는다. */
+    ground: Rgb;
+    /** 맑은 날의 그늘을 화면에 맞춰 정한 값. 없으면 하늘 사진에서 셈한다. */
+    shade?: Partial<Record<TimeOfDay, Rgb>>;
+  };
+  /** 빗길에 비친 차: 범퍼 밑에 하늘 대신 어두운 밑바닥이 비친다(RoadReflections.cars). */
+  darkUnderside?: boolean;
 }
 
 /** 공기층이 날씨마다 짙어지는 배수: 눈은 산이 어렴풋하게, 비·안개는 산이 가려지게. */
@@ -430,21 +464,23 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   const countryside = look.countryside === true;
   const wild = countryside && weather !== 'clear';
   const darkNight = countryside && time === 'night';
-  const choice = (countryside ? COUNTRYSIDE_SKY[weather]?.[time] : undefined) ?? SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
+  const base = (countryside ? COUNTRYSIDE_SKY[weather]?.[time] : undefined) ?? SKY_BY_WEATHER[weather]?.[time] ?? t.clearSky;
+  const lift = time === 'night' && weather === 'clear' ? look.nightSky : undefined;
+  const choice: SkyChoice = lift ? { ...base, intensity: base.intensity * lift.gain, flatten: lift.flatten, tint: lift.tint } : base;
   const meta = SKY_META[choice.sky];
   // 맑은 낮·노을은 사진 속 태양 고도를 그대로 써서 그림자와 하늘이 맞게 한다.
   const sunElevationDeg = look.sunElevationDeg?.[time] ?? (weather === 'clear' && time !== 'night' ? meta.sun.elevationDeg : t.sunElevationDeg);
   // 흐린 밤: 하늘이 도시 불빛으로 빛난다(cityGlowSky).
   const cityGlow = choice.cityGlow !== undefined;
   const zenithTint = choice.cityGlow?.zenithTint ?? choice.top ?? choice.tint;
-  const flatten = choice.cityGlow?.flatten ?? 0;
+  const flatten = choice.cityGlow?.flatten ?? choice.flatten ?? 0;
   // 하늘 사진의 지평선·천정 띠가 화면에서 갖는 색.
   const grey = wild && weather === 'snow' ? 1 : 0;
   const photoHorizon = flattened(meta.horizon, meta, flatten, grey);
   const photoZenith = flattened(meta.zenith, meta, flatten, grey);
   const skyHorizon: Rgb = [0, 1, 2].map((i) => photoHorizon[i]! * choice.intensity * choice.tint[i]!) as Rgb;
   const skyZenith: Rgb = [0, 1, 2].map((i) => photoZenith[i]! * choice.intensity * zenithTint[i]!) as Rgb;
-  const sunColor = mix(darkNight ? COUNTRYSIDE_NIGHT.moonColor : t.sunColor, [0.85, 0.88, 0.92], wild ? COUNTRYSIDE_GRADE.sunGrey : w.overcast * 0.7);
+  const sunColor = mix(lift?.moon ?? (darkNight ? COUNTRYSIDE_NIGHT.moonColor : t.sunColor), [0.85, 0.88, 0.92], wild ? COUNTRYSIDE_GRADE.sunGrey : w.overcast * 0.7);
   // 안개는 하늘 사진의 지평선 색을 따른다(먼 건물이 하늘에 녹아들게).
   const fogColor = scale(skyHorizon, 1);
   // 해(달) 쪽 안개는 그 빛으로 물든다. 흐린 밤은 달이 구름 뒤라 안개가 도시 불빛 색 그대로다
@@ -457,9 +493,20 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
   // 젖은 바닥은 어둡고(빛을 거울처럼 튕겨 확산 반사가 준다), 눈 덮인 바닥은 아주 밝다.
   const ground = scale(mix(t.groundAlbedo, SNOW_ALBEDO, w.snowCover * 0.85), 1 - 0.35 * w.wetness * (1 - w.snowCover));
   const facade = scale(t.facadeAlbedo, (1 + 0.12 * w.snowCover) * (1 - 0.1 * w.wetness));
+  const hemiIntensity = t.hemiIntensity * (1 + w.overcast * 0.5) * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.hemi : 1);
+  const hemiSky = overcastTint(t.hemiSky, w);
+  const sunPower = sunIntensity * w.sunMul * (wild && time !== 'day' ? COUNTRYSIDE_GRADE.lowSun : 1);
+  // 차 둘레의 알갱이는 머리 위 하늘을 가장 많이 본다(지평선은 땅과 벽에 가린다).
+  const own = AIR_SKY * (time === 'night' && (weather === 'rain' || weather === 'snow') ? AIR_LAMPS : 1);
+  const bounce = mix(look.airLight?.ground ?? [1, 1, 1], [1, 1, 1], w.snowCover);
+  const air = look.airLight && {
+    sky: (weather === 'clear' ? look.airLight.shade?.[time] : undefined) ?? ([0, 1, 2].map((i) => own * ((skyHorizon[i]! * 0.2 + skyZenith[i]! * 0.8) * bounce[i]! + ((hemiSky[i]! + t.hemiGround[i]!) / 2) * (hemiIntensity / Math.PI))) as Rgb),
+    sun: sunColor.map((v) => v * sunPower * AIR_SUN) as Rgb,
+  };
   return {
     ...preset,
     ...weatherRest,
+    ...(air && { air }),
     autoExposure: { refLog2: aeRefLog2 + aeBias + (look.exposureBias ?? 0) + (wild && time === 'night' ? COUNTRYSIDE_NIGHT.exposure : 0), strength: aeStrength, minEv: aeMinEv, maxEv: aeMaxEv, tauUp: AE_TAU_UP, tauDown: AE_TAU_DOWN },
     groundAlbedo: ground,
     facadeAlbedo: facade,
@@ -480,14 +527,14 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     weather,
     grip: SURFACE_GRIP[surfaceOf(weather)],
     sunColor,
-    sunIntensity: sunIntensity * w.sunMul * (wild && time !== 'day' ? COUNTRYSIDE_GRADE.lowSun : 1),
+    sunIntensity: sunPower,
     // 계산 하늘(사진이 도착하기 전): 흐린 밤은 사진과 같은 도시 불빛 색에서 출발한다.
     skyZenith: cityGlow ? skyZenith : overcastTint(t.skyZenith, w),
     skyHorizon: cityGlow ? skyHorizon : overcastTint(t.skyHorizon, w),
-    hemiSky: overcastTint(t.hemiSky, w),
+    hemiSky,
     exposure: t.exposure * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.gain : 1),
     contrast: t.contrast * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.contrast : 1),
-    hemiIntensity: t.hemiIntensity * (1 + w.overcast * 0.5) * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.hemi : 1),
+    hemiIntensity,
     fogColor,
     fogSunColor,
     fogDensity: look.hazeM ? -HAZE_MUL[weather] / look.hazeM : t.fogDensity * w.fogMul,

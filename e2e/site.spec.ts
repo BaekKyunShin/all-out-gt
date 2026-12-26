@@ -18,6 +18,9 @@ const dropLater = dropAfterEach();
  */
 const GAME = { timeout: 60_000 };
 
+/** 내 기록 표의 칸 수: 서킷 넷 × 레이스 · 기록 도전(줄이 게임의 서킷과 같은지는 build.spec.ts가 본다). */
+const LAP_CELLS = 8;
+
 /**
  * 미리보기 서버의 /api는 첫 요청 때 처리기와 메모리 DB(PGlite)를 띄운다(server/devApi.ts lazyRuntime) — 느린 CI에서는 몇 초 걸려,
  * 그 첫 요청을 맡은 시험의 기본 기다림(5초)을 넘긴다(2026-12-20 main CI: 401 시험이 「받는 중」에 머물렀다). 파일을 시작할 때 한 번 미리 띄운다.
@@ -53,7 +56,7 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await expect(page.locator('main a.cta[data-play]')).toHaveCount(2);
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('.records__guest')).toBeVisible();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(LAP_CELLS);
   await expect(page.locator('.records .skel').first()).toBeHidden();
   // 머리띠 「게임 시작」은 히어로 버튼을 지나 스크롤하면 나타난다.
   await expect(page.locator('.gnb__start')).toBeHidden();
@@ -713,13 +716,18 @@ test('첫 화면 사진의 그늘은 움직임을 줄인 화면과 휴대폰에�
   }
 });
 
-test('서킷 사진: 크레센트 베이와 알프스 밸리는 높이가 같고, 네오 시티만 더 높다(사용자 결정 2026-12-25)', async ({ page }) => {
-  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080], [2560, 1440]] as const) {
+test('서킷 사진: 네오 시티만 높고, 나머지는 높이가 같다(사용자 결정 2026-12-25)', async ({ page }) => {
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    const [coast, alpine, city] = await page.locator('.circuit__media').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    const heights = await page.locator('.circuit__media').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    const [coast, alpine, canyon, city] = heights;
+    expect(heights).toHaveLength(4);
     expect(coast, `${width}px`).toBeCloseTo(alpine!, 1);
+    expect(canyon, `${width}px`).toBeCloseTo(alpine!, 1);
     expect(city, `${width}px`).toBeGreaterThan(alpine! + 30);
+    // 2560px보다 넓으면 높이도 폭을 따라 자란다(안 그러면 띠가 점점 납작해져 바위탑 꼭대기와 차 지붕이 잘린다)
+    if (width > 2560) expect(coast! / width, `${width}px`).toBeCloseTo(480 / 2560, 2);
   }
 });
 
@@ -1226,7 +1234,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-auth', 'loading');
   const cells = page.locator('.laps [data-lap]');
-  await expect(cells).toHaveCount(6);
+  await expect(cells).toHaveCount(LAP_CELLS);
   for (const c of await cells.all()) {
     await expect(c.locator('.skel')).toBeVisible();
     await expect(c.locator('.lap')).toBeHidden();
@@ -1304,7 +1312,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   await expect(page.locator('[data-toast]')).toHaveText('로그아웃했습니다');
   await expect(page.locator('.gnb__login')).toBeFocused();
   await expect(page.locator('.strip__cell--best')).toBeHidden();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(LAP_CELLS);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBeNull();
   expect(api).toEqual(['/api/records', '/api/records', '/api/logout']);
   // 시험 계정 지우기(로그아웃한 쿠키를 다시 받아)

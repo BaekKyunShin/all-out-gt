@@ -22,11 +22,11 @@ const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => 
 describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
   const games: Game[] = [];
   let game: Game;
-  const make = (query = '?track=coast'): Game => {
+  const make = (query = '?track=coast', quality = 'low'): Game => {
     const canvas = document.createElement('canvas');
     const ui = document.createElement('div');
     document.body.append(canvas, ui);
-    const g = new Game(canvas, ui, parseLaunchParams(`${query}&quality=low&devmodel=1`));
+    const g = new Game(canvas, ui, parseLaunchParams(`${query}&quality=${quality}&devmodel=1`));
     games.push(g);
     return g;
   };
@@ -118,6 +118,31 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     await nextFrame();
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
     await vi.waitFor(() => expect(inside.show.phase).not.toBe('intro'), { timeout: 5000 });
+  });
+
+  it('차의 셰이더는 그리기 전에 지은 것을 끝까지 쓴다: 달리기 시작한 뒤에도, 서킷을 바꾼 뒤에도 새로 짓지 않는다', { timeout: 180_000 }, async () => {
+    // 셰이더는 반사맵의 크기마다 따로다. 배경을 기다리는 동안 온 차를 장면 반사맵으로 지어 두면 프로브의 반사맵으로 바뀐 뒤
+    // 그 차가 화면에 드는 순간 다시 짓느라 0.1~0.35초 멈춘다.
+    const g = make('?track=proving&ai=0', 'medium');
+    const inside = g as unknown as Inside & { probe: { ready: boolean } };
+    const carShaders = (): string[] => (inside.renderer.info.programs as unknown as { cacheKey: string }[]).map((p) => p.cacheKey).filter((key) => key.endsWith('apex-car-parts')).sort();
+    let before: string[] | undefined;
+    const draw = inside.drawFrame.bind(g);
+    inside.drawFrame = (t) => {
+      before ??= carShaders();
+      draw(t);
+    };
+    g.start();
+    await g.firstFrame;
+    // 프로브를 먼저 그리되, 그림자맵이 생긴 뒤에 그린다(빈 그림자맵을 읽으면 그 물체가 통째로 안 그려진다).
+    expect(inside.renderer.getContext().getError()).toBe(0);
+    expect(before!.length).toBeGreaterThan(0);
+    for (let i = 0; i < 4; i++) await nextFrame();
+    expect(inside.probe.ready).toBe(true);
+    expect(carShaders()).toEqual(before);
+    g.setTrack('coast');
+    for (let i = 0; i < 4; i++) await nextFrame();
+    expect(carShaders()).toEqual(before);
   });
 
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {

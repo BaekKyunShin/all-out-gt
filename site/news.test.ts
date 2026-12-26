@@ -43,6 +43,8 @@ describe('renderNews N 표시', () => {
     expect(renderNews([item('2026-12-10')], '2026-12-12')).toContain('news__new');
     expect(renderNews([item('2026-12-09')], '2026-12-12')).not.toContain('news__new');
     expect(renderNews([item('2026-12-12')])).not.toContain('news__new');
+    // 밤에 올리며 다음 날로 적은 소식
+    expect(renderNews([item('2026-12-13')], '2026-12-12')).toContain('news__new');
   });
   it('첫 화면 줄 수만큼만 그린다', () => {
     const many = Array.from({ length: NEWS_MAX + 3 }, () => item('2026-12-01'));

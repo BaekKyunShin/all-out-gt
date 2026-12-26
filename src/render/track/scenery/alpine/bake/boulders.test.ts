@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findBoulders, packBoulders, unpackBoulders } from './boulders';
-import { carve, type RoadPoint } from './carve';
-import { makeRaster, sample } from './raster';
+import { carve, type RoadPoint } from '../../land/bake/carve';
+import { makeRaster, sample } from '../../land/bake/raster';
 
 const road: RoadPoint[] = Array.from({ length: 401 }, (_, s) => ({ x: 0, y: 10, z: s, lx: 1, lz: 0, slope: 0, half: 9, left: 12, right: 12 }));
 // 동쪽(왼쪽)은 25m 높은 땅을 깎은 벽, 서쪽은 길과 같은 높이의 풀밭.

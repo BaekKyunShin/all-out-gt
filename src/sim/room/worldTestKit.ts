@@ -1,7 +1,7 @@
 import { CARS } from '../../data/cars';
 import type { TrackDef } from '../../data/tracks/types';
 import { aiField } from '../ai/field';
-import { buildRacingLine, RIVAL_LINE } from '../ai/racingLine';
+import { rivalLine } from '../ai/racingLine';
 import { DMath } from '../math/detMath';
 import { roomGrid } from '../race/roomGrid';
 import { buildTrack } from '../track/track';
@@ -11,7 +11,7 @@ import { Vehicle } from '../vehicle/vehicle';
 import { RoomWorld, type Turn } from './roomWorld';
 
 /** 시험 도구: 그 트랙의 출발 자리에 선 사람 humans명과 AI ai대. 화면 모델은 없다(엔진 간 시험이 브라우저마다 돈다). */
-export function worldOn({ layout, startS }: TrackDef, humans: number, ai = 0, { seed = 5, gripScale = 1, laps = 1, bump = true } = {}): RoomWorld {
+export function worldOn({ layout, startS, crests }: TrackDef, humans: number, ai = 0, { seed = 5, gripScale = 1, laps = 1, bump = true } = {}): RoomWorld {
   const track = buildTrack(layout), grid = roomGrid(humans, ai, startS, track.length), specOf = (i: number) => CARS[(i * 5 + seed) % CARS.length]!;
   const stand = ({ s, lateral }: { s: number; lateral: number }, i: number): Vehicle => {
     const v = new Vehicle(calibrate(specOf(i)));
@@ -19,7 +19,7 @@ export function worldOn({ layout, startS }: TrackDef, humans: number, ai = 0, { 
     v.nitro = 1;
     return v;
   };
-  const field = ai > 0 ? aiField(grid.ai.map((_, i) => specOf(humans + i)), grid.ai, seed, gripScale, track, buildRacingLine(track, RIVAL_LINE)) : [];
+  const field = ai > 0 ? aiField(grid.ai.map((_, i) => specOf(humans + i)), grid.ai, seed, gripScale, track, rivalLine(track, { crests })) : [];
   for (const { vehicle } of field) vehicle.nitro = 1;
   return new RoomWorld(grid.humans.map(stand), field, { track, startS, laps, gripScale, bump });
 }

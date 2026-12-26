@@ -36,11 +36,11 @@ describe('알프스를 골랐을 때의 메뉴 배경', () => {
     return { x: 0.5 + (0.5 * (d[0] * -fz + d[2] * fx)) / flat / depth / tan / (w / h), y: 0.5 - (0.5 * (d[0] * -fx * fy + d[1] * flat * flat + d[2] * -fz * fy)) / flat / depth / tan };
   };
 
-  it('트랙마다 다른 구도는 그 트랙에서만: 다른 트랙과 여기 없는 화면(차고·레이스 설정)은 원래 구도 그대로', () => {
+  it('트랙마다 다른 구도는 그 트랙에서만: 다른 트랙과 여기 없는 화면(차고)은 원래 구도 그대로', () => {
     for (const screen of STAGE_SCREENS) {
       expect(shotFor(screen, 1920, 1080), screen).toBe(MENU_SHOTS[screen]);
       expect(shotFor(screen, 1920, 1080, 'coast'), screen).toBe(MENU_SHOTS[screen]);
-      expect(shotFor(screen, 1920, 1080, 'alpine') === MENU_SHOTS[screen], screen).toBe(!(SCREENS as readonly string[]).includes(screen));
+      expect(shotFor(screen, 1920, 1080, 'alpine') === MENU_SHOTS[screen], screen).toBe(screen === 'garage');
     }
   });
 

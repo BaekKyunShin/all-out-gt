@@ -1,4 +1,4 @@
-import type { Raster } from './raster.ts';
+import type { Raster } from '../../land/bake/raster.ts';
 
 /** 표면 높이에서 찾은 꼭대기: 자리(m)와 키(m). */
 export interface Treetop {

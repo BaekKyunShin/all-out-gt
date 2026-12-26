@@ -32,7 +32,12 @@ export interface AlpineSceneryDef {
   kind: 'alpine';
 }
 
-export type SceneryDef = CitySceneryDef | AlpineSceneryDef;
+/** 붉은 협곡 배경: 레이저로 잰 지형으로 미리 구운 땅·절벽(public/assets/canyon, scripts/assets/canyon.mjs). */
+export interface CanyonSceneryDef {
+  kind: 'canyon';
+}
+
+export type SceneryDef = CitySceneryDef | AlpineSceneryDef | CanyonSceneryDef;
 
 /**
  * 출발 전 시네마틱 맨 앞 항공 컷(월드 좌표 m): 카메라가 from → to로 천천히 움직이며 lookFrom → lookTo를 본다.
@@ -46,6 +51,8 @@ export interface IntroAerial {
   fov: [number, number];
   /** 멀리서 아무것도 보이지 않는 날씨: 이 컷을 빼고 드론 샷부터. */
   blind?: readonly Weather[];
+  /** 낮게 날아 가까운 덤불까지 보이는 컷: 카메라 밑 이만큼(m)이 땅이다 → 그림자를 보는 곳(수백 m 앞)이 아니라 카메라 둘레에 맞춘다. */
+  low?: number;
 }
 
 export interface TrackDef {
@@ -59,10 +66,19 @@ export interface TrackDef {
   startS: number;
   /** 배경 생성기와 그 설정. 없으면 들판 배경. */
   scenery?: SceneryDef;
+  /** 상대 차가 언덕 꼭대기에서 미리 줄인다: 꼭대기에서 바로 꺾는 자리가 있는 트랙만(켜면 그 트랙 상대 차의 주행이 바뀐다 → ROOM_RULES). */
+  crests?: boolean;
   /** 이 트랙만의 빛(해 방위·공기층). 없으면 시간대·날씨 값 그대로. */
   look?: TrackLook;
+  /** 바퀴가 일으키는 흙먼지: 색(선형) · 피어오르는 크기(배) · 길 가장자리에 앉은 모래의 폭(m). 없으면 갈색 흙먼지. 그림일 뿐 달리는 데는 닿지 않는다. */
+  dust?: { color: readonly [number, number, number]; plume: number; verge: number };
   /** 출발 전 시네마틱 맨 앞에 넣는 항공 컷(없으면 드론 샷부터). */
   introAerial?: IntroAerial;
+}
+
+/** 실제 지형으로 구운 배경인가(멀리까지 트여 있고 자료가 늦게 온다). */
+export function onRealLand(def: TrackDef): boolean {
+  return def.scenery?.kind === 'alpine' || def.scenery?.kind === 'canyon';
 }
 
 /** 도시형 배경 설정(다른 배경이면 undefined). */

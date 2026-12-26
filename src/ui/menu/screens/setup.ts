@@ -15,7 +15,7 @@ import { boardCourse } from './leaderboardModel';
 import { roomSetup } from './roomSetup';
 import { setupKeys, type SetupSpot } from './setupFocus';
 import { bestLap, distanceCell, gridCell, selectableTracks, trackFacts } from './setupModel';
-import { asideCell, effectLine, numberPick, setupFrame, timePick, trackPick, weatherPick } from './setupParts';
+import { asideCell, effectLine, numberPick, onValue, setupFrame, timePick, trackPick, weatherPick } from './setupParts';
 
 /** 깨진 기록을 버렸다는 알림(설계 문서 2-6). 저장 불가 경고는 기록 화면과 같은 문장(STORAGE_WARNING). */
 const DROPPED_NOTE = '저장된 기록을 읽지 못해 지웠습니다';
@@ -75,7 +75,7 @@ function storageWarnings(ctx: MenuContext): string[] {
  * 처음 포커스는 출발(메인에서 Enter 두 번이면 달린다). 값을 바꿀 때는 바뀐 글자만 고친다.
  * 값 줄에서 Enter·Space는 출발 버튼으로 포커스를 옮긴다(값은 ←→가 이미 골랐다) — 조작 안내 줄에 그렇게 쓰여 있다.
  *
- * tracks: 고를 수 있는 트랙. 둘 이상이면 "트랙" 줄(이름 칸)이 생기고, 하나면 카드만 보인다.
+ * tracks: 고를 수 있는 트랙. 둘 이상이면 카드 위에 서킷 이름 줄이 서고, 하나면 카드만 보인다.
  *
  * kind = 'challenge'면 기록 도전 설정(같은 부품, 설계 2-1): 제목 「기록 도전」, 랩·상대 줄과 레이스 최고 랩 칸이 없다.
  * 날씨 줄 아래 접지력 대신 어느 노면 기록에 도전하는지 한 문장, 그 아래 목표 줄
@@ -98,7 +98,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     if (challenge) body.classList.add('mn-setup--challenge');
 
     if (tracks.length > 1 && track) {
-      trackPick(addRow('트랙'), tracks, track.id, (id) => {
+      trackPick(body, tracks, track.id, (id) => {
         track = tracks.find((t) => t.id === id) ?? track;
         save.update((d) => (d.last.trackId = id));
         dropRival();
@@ -308,7 +308,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     // ── Enter와 조작 안내 줄: 포커스가 놓인 자리에 따라 ←→ · Enter가 하는 일이 다르다(setupFocus.ts) ──
     const spot = (): SetupSpot => {
       const cur = ctx.focus.current;
-      if (!cur || !rows.contains(cur)) return 'action';
+      if (!cur || !onValue(cur)) return 'action';
       // 고르지 않은 값에 포커스가 있는 것은 마우스로 올려 두기만 했을 때뿐이다(방향키는 옮기면서 고른다).
       return cur.classList.contains('is-selected') ? 'value' : 'candidate';
     };
@@ -335,7 +335,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     };
     const later = (): void => queueMicrotask(sync);
     root.addEventListener('focusin', later);
-    rows.addEventListener('click', later);
+    body.addEventListener('click', later);
 
     return {
       prompts: prompts(shown),

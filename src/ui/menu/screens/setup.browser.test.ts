@@ -159,12 +159,10 @@ describe('레이스 설정 — E2E가 기대는 것', () => {
 });
 
 describe('레이스 설정 — 트랙 카드', () => {
-  it('지도 + 한/영 이름 + 길이·코너·고저차', () => {
+  it('지도 + 길이·코너·고저차. 이름은 바로 위의 고르는 줄에 있어 카드에서 되풀이하지 않는다', () => {
     // 도심 서킷 카드(기본은 해안 코스라 도심을 고른 저장으로 연다).
     open((d) => (d.last.trackId = 'city'));
-    // 트랙 머리는 킷 부품(메인·기록과 같은 모양)이다.
-    expect(text('.mn-setup__track .k-track__name')).toBe('네오 시티 서킷');
-    expect(text('.mn-setup__track .k-track__sub')).toBe('Neo City Circuit');
+    for (const sel of ['.k-track__name', '.k-track__sub']) expect(q(`.mn-setup__track ${sel}`).getClientRects(), sel).toHaveLength(0);
     expect(q('.mn-setup__track .k-track__map').getAttribute('aria-label')).toBe('네오 시티 서킷 지도');
     expect(q('.mn-setup__track .k-track__road').getAttribute('d')).toMatch(/^M[\d. ]+L.+Z$/);
     expect(all('.mn-setup__facts .k-cell__k').map((e) => e.textContent)).toEqual(['길이', '코너', '고저차']);
@@ -173,9 +171,38 @@ describe('레이스 설정 — 트랙 카드', () => {
     expect(all('.mn-setup__track .k-track__apex')).toHaveLength(10);
   });
 
+  // 지도가 기준 크기보다 커지는 창에서 길의 끝부분이 덜 그려진 채 멈췄다(1920×1080에서 82%, 2560×1440에서 61%).
+  it.each([
+    [1366, 768],
+    [1920, 1080],
+    [2560, 1440],
+    [3840, 2160],
+  ] as const)('%i×%i: 지도의 길은 다 그려지면 한 바퀴가 이어진다', async (w, h) => {
+    await page.viewport(w, h);
+    open((d) => (d.last.trackId = 'canyon'));
+    const road = root().querySelector<SVGPathElement>('.mn-setup__track .k-track__road')!;
+    const missing = (): number => {
+      const n = 60, len = road.getTotalLength();
+      return Array.from({ length: n }, (_, i) => road.isPointInStroke(road.getPointAtLength((len * i) / n))).filter((on) => !on).length / n;
+    };
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const draw = road.getAnimations()[0]!;
+    // 그리는 동안: 처음에는 거의 비어 있고, 끝나기 바로 전에는 거의 다 이어져 있다(끝에서 갑자기 완성되지 않는다)
+    const { delay = 0, duration } = draw.effect!.getTiming();
+    draw.pause();
+    draw.currentTime = delay + Number(duration) * 0.1;
+    expect(missing()).toBeGreaterThan(0.8);
+    draw.currentTime = delay + Number(duration) * 0.97;
+    expect(missing()).toBeLessThan(0.05);
+    draw.finish();
+    expect(missing()).toBe(0);
+  });
+
   it('트랙이 하나면 고르는 줄이 없다(카드만)', () => {
     mount([CITY_CIRCUIT]);
     expect(root().querySelector('[role="radiogroup"][aria-label="트랙"]')).toBeNull();
+    // 고르는 줄이 없으니 이름은 카드가 보인다
+    expect(q('.mn-setup__track .k-track__name').getClientRects()).toHaveLength(1);
     expect(all('.mn-setup__row').map((r) => r.querySelector('.mn-setup__k')?.textContent)).toEqual(['시간대', '날씨', '랩 수', '상대 차']);
   });
 
@@ -184,18 +211,23 @@ describe('레이스 설정 — 트랙 카드', () => {
     [1280, 720],
     [1920, 1080],
     [2560, 1440],
-  ] as const)('%i×%i: 어느 트랙이나 지도가 이름·수치와 겹치지 않는다(옆으로 긴 알프스도)', async (w, h) => {
+  ] as const)('%i×%i: 어느 트랙이나 지도가 수치와 겹치지 않고(옆으로 긴 알프스도), 서킷을 넘겨도 수치는 제자리다', async (w, h) => {
     await page.viewport(w, h);
+    const lefts: number[] = [];
     for (const t of selectableTracks(TRACKS)) {
       host.replaceChildren();
       open((d) => (d.last.trackId = t.id));
-      expect(text('.mn-setup__track .k-track__name')).toBe(t.name.ko);
       await document.fonts.ready;
       const map = q('.mn-setup__track .k-track__bed').getBoundingClientRect();
-      const name = q('.mn-setup__track .k-track__name').getBoundingClientRect();
+      const facts = q('.mn-setup__facts').getBoundingClientRect();
       expect(map.width, t.id).toBeGreaterThan(40);
-      expect(name.left - map.right, t.id).toBeGreaterThan(8);
+      expect(facts.left - map.right, t.id).toBeGreaterThan(8);
+      const last = document.createRange();
+      last.selectNodeContents(q('.mn-setup__facts .k-cell:last-child .k-cell__v'));
+      expect(last.getBoundingClientRect().right, t.id).toBeLessThanOrEqual(q('.mn-setup').getBoundingClientRect().right);
+      lefts.push(facts.left);
     }
+    for (const x of lefts) expect(x).toBeCloseTo(lefts[0]!, 0);
   });
 
   it('트랙이 여럿이면 이름 칸으로 고른다: 카드·총 거리·최고 랩이 바뀌고 저장된다(화면은 그대로)', () => {
@@ -216,8 +248,7 @@ describe('레이스 설정 — 트랙 카드', () => {
     focus.move('right');
     expect(focus.current).toBe(tiles[1]);
     expect(save.data.last.trackId).toBe('coast');
-    expect(text('.k-track__name')).toBe('해안 순환로');
-    expect(text('.k-track__sub')).toBe('Coast Loop');
+    expect(q('.k-track__map').getAttribute('aria-label')).toBe('해안 순환로 지도');
     expect(all('.mn-setup__facts .k-cell__v')[0]!.textContent).toMatch(/^2\.\d km$/);
     expect(text('.mn-setup__best-v')).toBe('1:11.234');
     expect(text('.mn-setup__best-k')).toBe('최고 랩 · 낮 · 맑음');
@@ -247,7 +278,7 @@ describe('레이스 설정 — 트랙 카드', () => {
 
   it('저장된 트랙이 고를 수 없는 것이면 첫 트랙을 보여 준다', () => {
     mount([CITY_CIRCUIT, COAST], (d) => (d.last.trackId = 'proving'));
-    expect(text('.k-track__name')).toBe('네오 시티 서킷');
+    expect(q('.k-track__map').getAttribute('aria-label')).toBe('네오 시티 서킷 지도');
   });
 
   it('트랙이 여섯이어도 고르는 줄이 단 밖으로 나가지 않는다', () => {
@@ -260,28 +291,65 @@ describe('레이스 설정 — 트랙 카드', () => {
     for (const t of tiles) expect(t.width).toBeGreaterThan(40);
   });
 
-  it.each([
+  const WINDOWS = [
     [1920, 1080],
+    [1366, 768],
     [1366, 657],
+    [1280, 720],
     [1280, 650],
     [1024, 768],
-  ] as const)('%i×%i: 고를 수 있는 트랙의 이름이 모두 칸 안에 들고 칸끼리 겹치지 않는다', async (w, h) => {
+  ] as const;
+
+  it.each(WINDOWS)('%i×%i: 서킷 이름이 제목과 카드 사이 한 줄에 모두 서고, 포커스 판이 받쳐도 글자가 칸에 꽉 끼지 않는다', async (w, h) => {
     await page.viewport(w, h);
     open();
     await document.fonts.ready;
+    for (const a of document.getAnimations()) a.finish();
     const tiles = [...group('트랙').querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles.map((t) => t.textContent)).toEqual(['크레센트 베이', '알프스 밸리', '네오 시티']);
+    expect(tiles.map((t) => t.textContent)).toEqual(['크레센트 베이', '알프스 밸리', '레드 캐니언', '네오 시티']);
     const boxes = tiles.map((t) => t.getBoundingClientRect());
     tiles.forEach((t, i) => {
       const name = document.createRange();
       name.selectNodeContents(t);
       const r = name.getBoundingClientRect();
-      expect(r.left, t.textContent!).toBeGreaterThanOrEqual(boxes[i]!.left);
-      expect(r.right, t.textContent!).toBeLessThanOrEqual(boxes[i]!.right);
+      expect(r.left - boxes[i]!.left, t.textContent!).toBeGreaterThanOrEqual(8);
+      expect(boxes[i]!.right - r.right, t.textContent!).toBeGreaterThanOrEqual(8);
+      expect(boxes[i]!.top, t.textContent!).toBeCloseTo(boxes[0]!.top, 1);
       if (i > 0) expect(boxes[i]!.left).toBeGreaterThanOrEqual(boxes[i - 1]!.right);
     });
-    // 단의 오른쪽 끝(가는 줄)을 넘지 않는다.
-    expect(boxes.at(-1)!.right).toBeLessThanOrEqual(q('.mn-setup__rule').getBoundingClientRect().right + 0.5);
+    // 단의 폭을 다 쓴다(양 끝이 가는 줄과 맞는다).
+    const rule = q('.mn-setup__rule').getBoundingClientRect();
+    expect(boxes[0]!.left).toBeCloseTo(rule.left, 0);
+    expect(boxes.at(-1)!.right).toBeCloseTo(rule.right, 0);
+    expect(boxes[0]!.top).toBeGreaterThanOrEqual(q('.mn-head').getBoundingClientRect().bottom);
+    expect(boxes[0]!.bottom).toBeLessThanOrEqual(q('.mn-setup__track').getBoundingClientRect().top);
+  });
+
+  it.each(WINDOWS)('%i×%i: ↑↓는 항목만 옮긴다 — 어느 서킷에서든 ↓는 서킷을 바꾸지 않고 시간대로, ↑는 그 서킷으로 돌아온다', async (w, h) => {
+    await page.viewport(w, h);
+    for (const t of selectableTracks(TRACKS)) {
+      host.replaceChildren();
+      const { save, calls } = open((d) => (d.last.trackId = t.id));
+      await userEvent.click(option('트랙', t.name.ko));
+      calls.tracks.length = 0;
+      await press('{ArrowDown}');
+      expect(focused(), t.id).toBe(option('시간대', '노을'));
+      await press('{ArrowUp}');
+      expect(focused(), t.id).toBe(option('트랙', t.name.ko));
+      expect(save.data.last.trackId).toBe(t.id);
+      expect(calls.tracks).toEqual([]);
+    }
+  });
+
+  it('←→는 넷을 차례로 고르고 양 끝에서 멈춘다', async () => {
+    const { save } = open();
+    await userEvent.click(option('트랙', '크레센트 베이 서킷'));
+    const seen: (string | undefined)[] = [];
+    for (const key of ['{ArrowRight}', '{ArrowRight}', '{ArrowRight}', '{ArrowRight}', '{ArrowLeft}']) {
+      await press(key);
+      seen.push(save.data.last.trackId);
+    }
+    expect(seen).toEqual(['alpine', 'canyon', 'city', 'city', 'canyon']);
   });
 });
 
@@ -512,11 +580,10 @@ describe('레이스 설정 — 배치(1280×720)', () => {
     expect(body.right).toBeLessThanOrEqual(1280 * 0.38 + 1);
     const lastRow = rect(q('.mn-setup__actions'));
     expect(lastRow.bottom).toBeLessThanOrEqual(rect(q('.mn-bar')).top - 8);
-    expect(rect(q('.mn-setup__track')).top).toBeGreaterThanOrEqual(rect(q('.mn-head')).bottom);
+    expect(rect(group('트랙')).top).toBeGreaterThanOrEqual(rect(q('.mn-head')).bottom);
     // 덩어리들이 서로 겹치지 않는다(위에서 아래로).
-    const blocks = [q('.mn-setup__track'), q('.mn-setup__rows'), q('.mn-setup__foot')].map(rect);
-    expect(blocks[0]!.bottom).toBeLessThan(blocks[1]!.top);
-    expect(blocks[1]!.bottom).toBeLessThan(blocks[2]!.top);
+    const blocks = [group('트랙'), q('.mn-setup__track'), q('.mn-setup__rows'), q('.mn-setup__foot')].map(rect);
+    for (let i = 1; i < blocks.length; i++) expect(blocks[i - 1]!.bottom).toBeLessThan(blocks[i]!.top);
   });
 
   it('모든 줄의 칸이 세로로 맞고, 오른쪽 수치가 칸과 겹치지 않는다', () => {
@@ -602,14 +669,15 @@ function openChallenge(
 const rowLabels = (): string[] => all('.mn-setup__row .mn-setup__k').map((k) => k.textContent ?? '');
 
 describe('기록 도전 설정 — 레이스 설정과 같은 부품, 랩·상대 없음', () => {
-  it('제목 「기록 도전」, 줄은 트랙 · 시간대 · 날씨 · 목표(랩·상대 수 없음)', () => {
+  it('제목 「기록 도전」, 서킷 이름 아래 줄은 시간대 · 날씨 · 목표(랩·상대 수 없음)', () => {
     openChallenge();
     expect(text('.mn-head')).toBe('기록 도전');
-    expect(rowLabels()).toEqual(['트랙', '시간대', '날씨', '목표']);
+    expect(group('트랙')).not.toBeNull();
+    expect(rowLabels()).toEqual(['시간대', '날씨', '목표']);
     expect(root().querySelector('[role="radiogroup"][aria-label="랩 수"]')).toBeNull();
     expect(root().querySelector('[role="radiogroup"][aria-label="상대 차"]')).toBeNull();
     // 트랙 카드·차·출발은 레이스 설정과 같다. 레이스 최고 랩 칸은 없다(기록 도전은 따로 센다).
-    expect(text('.mn-setup__track .k-track__name')).toBe('크레센트 베이 서킷');
+    expect(q('.mn-setup__track .k-track__map').getAttribute('aria-label')).toBe('크레센트 베이 서킷 지도');
     expect(text('.mn-setup__model')).toBe('RX-7 Spirit R');
     expect(root().querySelector('.mn-setup__best')).toBeNull();
   });
@@ -1222,12 +1290,6 @@ describe('레이스 설정 — 좁지만 높은 창(높이 810px 이상)은 줄�
     expect(height(q('.mn-setup__nums .k-seg__opt'))).toBeGreaterThanOrEqual(34);
     expect(height(q('.mn-setup__cond .k-seg__opt'))).toBeGreaterThanOrEqual(52);
     expect(height(q('.mn-setup__track .k-track__map'))).toBeGreaterThanOrEqual(104);
-  });
-
-  it('트랙 수치 위 틈도 낮은 창에서만 줄인다: 아주 좁지만 높은 창(700×1000)은 10px 이상', async () => {
-    await page.viewport(700, 1000);
-    open();
-    expect(parseFloat(getComputedStyle(q('.mn-setup__facts')).marginTop)).toBeGreaterThanOrEqual(10);
   });
 });
 

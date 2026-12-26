@@ -4,7 +4,7 @@ import { resolveConditions, WEATHERS } from '../../../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { Sky } from '../../../env/sky';
 import { createMountainMaterial } from './mountains';
-import { createVeil, veilOf } from './veil';
+import { createVeil, veilOf } from '../land/veil';
 
 const SIZE = 64;
 const FAR = 3000;

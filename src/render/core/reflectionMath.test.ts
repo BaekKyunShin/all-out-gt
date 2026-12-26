@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REFLECT_STEPS, acceptHit, contactFactor, coverageRoughness, edgeFade, marchT, streakKernel } from './reflectionMath';
+import { carEntry, REFLECT_STEPS, acceptHit, contactFactor, coverageRoughness, edgeFade, marchT, streakKernel } from './reflectionMath';
 
 describe('edgeFade (화면 가장자리 페이드)', () => {
   it('화면 가운데는 1, 테두리는 0', () => {
@@ -138,5 +138,36 @@ describe('contactFactor (접촉 반사 선명도)', () => {
 
   it('최소값이 있어 접점에서도 완전히 거울이 되지 않는다', () => {
     expect(contactFactor(0, 10)).toBeGreaterThan(0.05);
+  });
+});
+
+describe('carEntry (반사 광선이 차 밑이나 차체 아래쪽에 드는 곳)', () => {
+  /** 폭 2m · 길이 4.5m인 차. 광선은 차 기준 자리(x 옆 · y 위 · z 앞)에서 앞으로 0.24 기울기로 오른다(게임 시점의 반사 광선). */
+  const half = { width: 1, length: 2.25 };
+  const n = Math.hypot(1, 0.24);
+  const from = (x: number, z: number, dir: [number, number, number] = [0, 0.24 / n, 1 / n]): number => carEntry([x, 0.03, z], dir, half.width, half.length);
+
+  it('범퍼 바로 뒤 노면에서 튄 광선은 얼마 가지 않아 밑바닥에 든다', () => {
+    const t = from(0, -2.55);
+    expect(t).toBeGreaterThan(0.2);
+    expect(t).toBeLessThan(0.8);
+  });
+
+  it('차 밑의 노면에서 튄 광선도 든다', () => {
+    expect(from(0, -1.5)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('멀리서 튄 광선은 이미 높이 올라 차체의 보이는 면에 맞는다 → 여기서는 치지 않는다', () => {
+    expect(from(0, -6.5)).toBe(-1);
+  });
+
+  it('차 옆 · 차 앞 · 차에서 멀어지는 광선은 들지 않는다', () => {
+    expect(from(1.3, -2.55)).toBe(-1);
+    expect(from(0, 2.6)).toBe(-1);
+    expect(from(0, -2.55, [0, 0.24 / n, -1 / n])).toBe(-1);
+  });
+
+  it('차의 모서리는 둥글다: 네모의 귀퉁이에서는 들지 않는다', () => {
+    expect(from(0.95, -2.4)).toBe(-1);
   });
 });

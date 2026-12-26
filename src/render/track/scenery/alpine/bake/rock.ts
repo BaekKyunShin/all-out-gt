@@ -1,5 +1,6 @@
-import { blur, luminance } from './albedo.ts';
-import type { Raster } from './raster.ts';
+import { blur } from '../../land/bake/blur.ts';
+import { luminance } from './albedo.ts';
+import type { Raster } from '../../land/bake/raster.ts';
 
 /**
  * 위에서 찍은 사진은 80° 벽에서 한 칸이 여섯 배로 늘어나 세로줄(바코드)이 된다. 그런 곳은 둘레의 평균색에

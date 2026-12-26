@@ -57,6 +57,19 @@ describe('ParticlePool', () => {
     expect(p.alive).toBe(2);
   });
 
+  it('바닥 높이는 비탈을 따라 같이 옮겨 간다(정하지 않으면 한없이 낮다)', () => {
+    const p = new ParticlePool(2);
+    const base = { x: 0, y: 1, z: 0, vx: 10, vy: 0, vz: -20, life: 5, size0: 1, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 0, gravity: 0, glow: false };
+    p.spawn({ ...base, floor: 3, slopeX: 0.1, slopeZ: 0.05 });
+    p.spawn(base);
+    for (let k = 0; k < 10; k++) p.update(0.05);
+    // 0.5초 동안 x로 5m, z로 −10m: 3 + 0.5 − 0.5
+    expect(p.floor[0]).toBeCloseTo(3, 5);
+    p.update(0.1);
+    expect(p.floor[0]).toBeCloseTo(3 + 1 * 0.1 - 2 * 0.05, 5);
+    expect(p.floor[1]).toBeLessThan(-1e5);
+  });
+
   it('중력과 공기 저항이 속도를 바꾼다', () => {
     const p = new ParticlePool(1);
     p.spawn({ x: 0, y: 0, z: 0, vx: 10, vy: 0, vz: 0, life: 5, size0: 1, size1: 1, r: 1, g: 1, b: 1, a: 1, drag: 2, gravity: -9.8, glow: false });

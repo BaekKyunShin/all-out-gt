@@ -15,9 +15,11 @@ const VERT = /* glsl */ `
 attribute vec4 iPos;
 attribute vec4 iCol;
 attribute vec3 iVel;
+attribute float iFloor;
 uniform float uStretch;
 varying vec4 vCol;
 varying vec2 vUv;
+varying float vLift;
 #include <common>
 #include <fog_pars_vertex>
 void main() {
@@ -37,6 +39,7 @@ void main() {
   vec3 world = center + side * position.x * size + axis * position.y * len;
   vCol = iCol;
   vUv = uv;
+  vLift = world.y - iFloor;
   vec4 mvPosition = viewMatrix * vec4(world, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -46,14 +49,18 @@ void main() {
 const FRAG = /* glsl */ `
 uniform vec3 uLight;
 uniform float uGlow;
+uniform float uMelt;
 varying vec4 vCol;
 varying vec2 vUv;
+varying float vLift;
 #include <common>
 #include <fog_pars_fragment>
 void main() {
   float d = length(vUv - 0.5) * 2.0;
   float a = uGlow > 0.5 ? pow(max(0.0, 1.0 - d), 1.6) : (1.0 - smoothstep(0.35, 1.0, d)) * (0.75 + 0.25 * sin(vUv.x * 9.0 + vUv.y * 7.0));
   a *= vCol.a;
+  // 땅과 만나는 줄이 칼로 자른 듯 보이지 않게 땅 가까이에서 옅어진다.
+  if (uMelt > 0.5) a *= smoothstep(0.0, 0.45, vLift);
   if (a < 0.004) discard;
   vec3 col = uGlow > 0.5 ? vCol.rgb : vCol.rgb * uLight;
   gl_FragColor = vec4(col, a);
@@ -70,6 +77,7 @@ function makeLayer(capacity: number, glow: boolean): Mesh<InstancedBufferGeometr
   geo.setAttribute('iPos', new InstancedBufferAttribute(new Float32Array(capacity * 4), 4));
   geo.setAttribute('iCol', new InstancedBufferAttribute(new Float32Array(capacity * 4), 4));
   geo.setAttribute('iVel', new InstancedBufferAttribute(new Float32Array(capacity * 3), 3));
+  geo.setAttribute('iFloor', new InstancedBufferAttribute(new Float32Array(capacity), 1));
   geo.instanceCount = 0;
   const mat = new ShaderMaterial({
     vertexShader: VERT,
@@ -82,6 +90,7 @@ function makeLayer(capacity: number, glow: boolean): Mesh<InstancedBufferGeometr
       uLight: { value: new Color(1, 1, 1) },
       uGlow: { value: glow ? 1 : 0 },
       uStretch: { value: glow ? 1 : 0 },
+      uMelt: { value: 0 },
       fogColor: { value: new Color() },
       fogNear: { value: 1 },
       fogFar: { value: 1000 },
@@ -108,6 +117,11 @@ export class ParticleRenderer {
   /** 연기 밝기(시간대·날씨에 맞춰 주변광 색). */
   setLight(r: number, g: number, b: number): void {
     this.soft.material.uniforms['uLight']!.value.setRGB(r, g, b);
+  }
+
+  /** 땅과 만나는 줄을 녹인다(땅의 높이를 준 입자만). */
+  setMelt(on: boolean): void {
+    for (const layer of [this.soft, this.glow]) layer.material.uniforms['uMelt']!.value = on ? 1 : 0;
   }
 
   sync(pool: ParticlePool): void {
@@ -138,10 +152,11 @@ export class ParticleRenderer {
       va[n * 3] = pool.vx[i]!;
       va[n * 3 + 1] = pool.vy[i]!;
       va[n * 3 + 2] = pool.vz[i]!;
+      (layer.geometry.getAttribute('iFloor').array as Float32Array)[n] = pool.floor[i]!;
     }
     layers.forEach((layer, k) => {
       layer.geometry.instanceCount = counts[k]!;
-      for (const name of ['iPos', 'iCol', 'iVel']) {
+      for (const name of ['iPos', 'iCol', 'iVel', 'iFloor']) {
         const a = layer.geometry.getAttribute(name) as InstancedBufferAttribute;
         a.clearUpdateRanges();
         a.addUpdateRange(0, counts[k]! * a.itemSize);

@@ -124,6 +124,26 @@ const moved = new Vector3();
 /** 카메라가 이보다(m/s) 빨리 옮겨 갔으면 달린 것이 아니라 건너뛴 것이다(연출 컷 · 시점 바꾸기 · 트랙 복귀). airStreaks와 같은 값. */
 const JUMP_SPEED = 150;
 
+/** 낮의 색(선형): 빗줄기 · 눈송이 · 바닥의 물 튀김. */
+const RAIN = [0.72, 0.78, 0.86] as const;
+const FLAKE = [0.95, 0.96, 1] as const;
+const RING = [0.55, 0.6, 0.68] as const;
+/** 하늘빛을 받는 서킷에서, 차 둘레의 흰 알갱이(Conditions.air)보다 이만큼 밝다: 물방울과 눈송이는 가장 밝은 쪽 하늘을 모아 비춘다. 낮의 색보다 밝아지지는 않는다. */
+const FALL_SKY = 2.2;
+/** 밤에 전조등에 비쳐 보이는 몫(낮의 색에 곱한다). */
+const FALL_LAMP = 0.16;
+
+/** 이 시간의 색: 낮의 색에 밤 배수를 곱한 것, 하늘빛을 받는 서킷이면 하늘과 전조등에서 받는 만큼. */
+function tone(out: Color, day: readonly [number, number, number], { air, time }: Conditions, night: number): void {
+  const dark = time === 'night';
+  if (!air) {
+    out.setRGB(...day).multiplyScalar(dark ? night : 1);
+    return;
+  }
+  const [r, g, b] = day.map((d, i) => d * Math.min(1, (air.sky[i]! + air.sun[i]!) * FALL_SKY + (dark ? FALL_LAMP : 0)));
+  out.setRGB(r!, g!, b!);
+}
+
 export class Precipitation {
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private readonly splash: Mesh<InstancedBufferGeometry, ShaderMaterial>;
@@ -210,7 +230,6 @@ export class Precipitation {
     // 노면 웅덩이 빗방울 파문 세기(비가 아니면 0).
     WET_UNIFORMS.uRain.value = this.kind === 'rain' ? c.precipitationRate : 0;
     const u = this.mesh.material.uniforms;
-    const night = c.time === 'night';
     this.mesh.visible = this.kind !== 'none';
     this.splash.visible = this.kind === 'rain';
     if (this.kind === 'rain') {
@@ -218,7 +237,7 @@ export class Precipitation {
       (u['uFall']!.value as Vector3).set(1.2, -11, 0.6);
       u['uLength']!.value = 0.8;
       u['uWidth']!.value = 0.011;
-      (u['uColor']!.value as Color).setRGB(0.72, 0.78, 0.86).multiplyScalar(night ? 0.55 : 1);
+      tone(u['uColor']!.value as Color, RAIN, c, 0.55);
       u['uOpacity']!.value = 0.32 * c.precipitationRate + 0.08;
       this.mesh.geometry.instanceCount = Math.round(this.mesh.geometry.getAttribute('aSeed').count * c.precipitationRate);
     } else if (this.kind === 'snow') {
@@ -226,11 +245,11 @@ export class Precipitation {
       (u['uFall']!.value as Vector3).set(0.4, -1.5, 0.2);
       u['uLength']!.value = 0.06;
       u['uWidth']!.value = 0.06;
-      (u['uColor']!.value as Color).setRGB(0.95, 0.96, 1).multiplyScalar(night ? 0.6 : 1);
+      tone(u['uColor']!.value as Color, FLAKE, c, 0.6);
       u['uOpacity']!.value = 0.85;
       this.mesh.geometry.instanceCount = Math.round(this.mesh.geometry.getAttribute('aSeed').count * c.precipitationRate);
     }
-    (this.splash.material.uniforms['uColor']!.value as Color).setRGB(0.55, 0.6, 0.68).multiplyScalar(night ? 0.6 : 1);
+    tone(this.splash.material.uniforms['uColor']!.value as Color, RING, c, 0.6);
   }
 
   update(dt: number, camera: Camera, groundY: number, focusX: number, focusZ: number): void {

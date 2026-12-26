@@ -6,7 +6,7 @@ import { buildTrack } from '../../../sim/track/track';
 import { planCity } from './cityPlan';
 import { TrackField } from './placement';
 import { buildVenue, venueTitle } from './venue';
-import { sideStrip, standDepth } from './venueLayout';
+import { pitBays, sideStrip, standDepth } from './venueLayout';
 
 const track = buildTrack(CITY_CIRCUIT.layout);
 const field = new TrackField(track);
@@ -48,6 +48,36 @@ describe('buildVenue', () => {
     };
     expect(near(false)).toEqual([0, 0]);
     for (const n of near(true)) expect(n).toBeGreaterThan(8);
+  });
+
+  it('열린 차고의 안벽은 기둥 옆면과 겹치지 않고(겹치면 깜빡인다), 차고 문 밑은 문턱이 막는다(비면 뒤의 땅이 보인다)', () => {
+    const pit = plan.pit!;
+    type Span = [number, number];
+    /** 피트 기준 삼각형들: x = 진행 방향(건물 한쪽 끝 0), y = 높이, z = 트랙 쪽 정면에서 안쪽으로. */
+    const spans = (name: string): Record<'x' | 'y' | 'z', Span>[] => {
+      const g = byName(name).geometry;
+      const p = g.getAttribute('position');
+      return Array.from({ length: (g.index?.count ?? p.count) / 3 }, (_, t) => {
+        const v = [0, 1, 2].map((k) => {
+          const i = g.index ? g.index.getX(t * 3 + k) : t * 3 + k;
+          const [dx, dz] = [p.getX(i) - pit.x, p.getZ(i) - pit.z];
+          return [dx * Math.sin(pit.yaw) + dz * Math.cos(pit.yaw) + pit.d / 2, p.getY(i), dx * Math.cos(pit.yaw) - dz * Math.sin(pit.yaw) + pit.w / 2] as const;
+        });
+        const span = (c: 0 | 1 | 2): Span => [Math.min(...v.map((q) => q[c])), Math.max(...v.map((q) => q[c]))];
+        return { x: span(0), y: span(1), z: span(2) };
+      });
+    };
+    const flat = ([lo, hi]: Span): boolean => hi - lo < 0.002;
+    const cross = (a: Span, b: Span): number => Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+    const [frame, inside] = [spans('venue:start'), spans('venue:detail')];
+    /** 진행 방향을 보는 세로 면 가운데 정면에서 1m 안쪽까지 온 것. */
+    const sides = (list: typeof frame): typeof frame => list.filter(({ x, y, z }) => flat(x) && x[0] > 1 && x[0] < pit.d - 1 && z[0] > -0.3 && z[0] < 1 && y[1] < pit.y + 5.2);
+    const pillars = sides(frame);
+    expect(pillars.length).toBeGreaterThan(20);
+    expect(sides(inside).filter((a) => pillars.some((b) => Math.abs(a.x[0] - b.x[0]) < 0.005 && cross(a.y, b.y) > 0.05 && cross(a.z, b.z) > 0.05))).toEqual([]);
+    // 문턱: 차고 칸마다 땅(건물 밑)에서 바닥 높이까지 막힌 앞면.
+    const sill = frame.filter(({ x, y, z }) => flat(z) && z[0] > 0 && z[0] < 0.4 && y[0] < pit.y && y[1] > pit.y + 0.59 && y[1] < pit.y + 0.7 && x[1] - x[0] > 5);
+    for (const [a0, a1] of pitBays(pit.d, 9.2, 1.6)) expect(sill.some(({ x }) => x[0] < (a0 + a1) / 2 && x[1] > (a0 + a1) / 2), `${a0.toFixed(1)}m 칸`).toBe(true);
   });
 
   it('고가도로가 없는 트랙에는 고가 메시가 없다', () => {
