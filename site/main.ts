@@ -1,17 +1,20 @@
 // 포털형 첫 화면 — 정적 HTML(site/index.html) 위에 얹는 작은 동작들. 스크립트가 없어도 모든 버튼은 평범한 링크로 동작한다.
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
+import { alive, onEnd } from './life'; // 맨 먼저(까닭은 그 파일)
+import { enterFullscreen, keyboardLock } from '../src/app/enterFullscreen';
 import { mountBanner, type BannerHandle } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
 import { detectDevice, hasWebGL2 } from './device';
-import { closeLaunch, dressLaunch, LAUNCH_MS, openLaunch, rememberPhoto } from './launch';
+import { handOver } from './handover';
+import { closeLaunch, dressLaunch, fitLaunch, LAUNCH_MS, openLaunch, rememberPhoto, settleLaunch } from './launch';
 import { firstCar, withLastCar } from './links';
 import { mountMarquee } from './marquee';
 import { refreshMotion, scrollToSection, startMotion } from './motion';
 import { mountInfo } from './info';
 import { mountInvite } from './invite';
 import { mountLogin } from './loginDialog';
-import { prefetchGame, warmGame } from './prefetch';
+import { gamePages, prefetchGame, warmGame } from './prefetch';
 import { readLastCar } from './returning';
 
 const root = document.documentElement;
@@ -219,20 +222,19 @@ for (const t of tabs) {
   });
 }
 
-// ── 시작 버튼(데스크톱만 보인다): 히어로 사진이 화면 가득 펼쳐져 게임 로딩 화면이 된 뒤 게임으로(site/launch.ts). 3D를 못 그리는 브라우저에서는 안내 시트 ──
+// ── 시작 버튼(데스크톱만 보인다): 누른 순간 전체 화면이 켜지고, 히어로 사진이 화면 가득 펼쳐져 게임 로딩 화면이 되면(site/launch.ts) 이 문서가 그대로
+//    게임이 된다(site/handover.ts — 페이지를 옮기면 전체 화면이 풀린다). 3D를 못 그리는 브라우저에서는 안내 시트 ──
 // 휴대폰에는 시작 버튼이 없다(「PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색해 보세요.」 한 줄 안내만).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
 let navigating = false;
-/** 넘어가기·안전 걷기 타이머. 뒤로 가기(bfcache)로 돌아오면 얼었던 타이머가 이어 돌아 새로 누른 덮개를 걷지 않게 지운다. */
-let launchTimers: number[] = [];
+/** 페이지를 옮기기 시작한 적이 있다: 다시 눌러도 옮긴다. 여기에 게임을 세우면, 먼저 떠난 이동이 뒤늦게 도착할 때 게임이 처음부터 다시 열린다. */
+let moved = false;
+/** 안전 걷기 타이머(페이지를 옮길 때만). 뒤로 가기(bfcache)로 돌아오면 얼었던 타이머가 이어 돌아 새로 누른 덮개를 걷지 않게 지운다. */
+let stuckTimer = 0;
 /** 덮개 사진을 떠 있는 장에 맞춘다(시작 버튼이 있는 기기만). 덮개를 켜지 않는 움직임 줄인 화면도 — 게임에 넘기는 이름이 덮개 사진이다. */
 const dress = (): void => {
   if (launch && device.canPlay) dressLaunch(launch);
-};
-const clearLaunchTimers = (): void => {
-  for (const t of launchTimers) clearTimeout(t);
-  launchTimers = [];
 };
 
 document.addEventListener('click', (e) => {
@@ -243,39 +245,59 @@ document.addEventListener('click', (e) => {
     openSheet(a.href);
     return;
   }
-  if (navigating) {
-    e.preventDefault(); // 두 번 눌러도 한 번만 넘어간다
-    return;
-  }
-  if (launch) rememberPhoto(launch); // 게임 로딩 화면이 지금 떠 있는 사진으로 선다
-  if (launch && !reduceMotion.matches) {
-    e.preventDefault();
-    navigating = true;
-    clearLaunchTimers();
-    openLaunch(launch);
-    const href = a.href;
-    launchTimers.push(
-      window.setTimeout(() => location.assign(href), LAUNCH_MS),
-      // 넘어가다 멈추면(중지·Esc) 덮개에 갇히지 않게 걷는다.
-      window.setTimeout(() => {
-        navigating = false;
-        closeLaunch(launch);
-        dress();
-      }, 6000),
-    );
-  }
+  if (!launch) return;
+  e.preventDefault();
+  if (navigating) return; // 두 번 눌러도 한 번만 넘어간다
+  navigating = true;
+  startGame(launch, a.href);
 });
+
+function startGame(launch: HTMLElement, href: string): void {
+  const fullscreen = enterFullscreen(document, keyboardLock()); // 맨 먼저: 브라우저는 누른 이 순간에만 허락한다
+  rememberPhoto(launch); // 게임 로딩 화면이 지금 떠 있는 사진으로 선다
+  const still = reduceMotion.matches;
+  openLaunch(launch, { still });
+  const fit = (): void => fitLaunch(launch);
+  addEventListener('resize', fit);
+  const covered = new Promise<void>((done) => setTimeout(done, still ? 0 : LAUNCH_MS)).then(() => {
+    removeEventListener('resize', fit);
+    settleLaunch(launch);
+  });
+  const started = moved ? Promise.reject(new Error('이미 옮기던 중이다')) : handOver({ launch, href, page: gamePages.get(), covered, fullscreen });
+  started.catch(async (why: unknown) => {
+    // 게임을 이 문서에 세우지 못했다(끊김 등): 예전처럼 페이지를 옮긴다. 전체 화면은 게임 타이틀에서 시작할 때 켠다(fullscreen=1).
+    console.warn('게임 페이지로 옮겨 연다', why);
+    await covered;
+    moved = true;
+    location.assign(href);
+    if (alive.aborted) return;
+    // 넘어가다 멈추면(중지·Esc) 덮개에 갇히지 않게 걷는다.
+    stuckTimer = window.setTimeout(() => {
+      navigating = false;
+      closeLaunch(launch);
+      dress();
+    }, 6000);
+  });
+}
 
 // 뒤로 가기로 돌아오면(bfcache) 덮개를 걷고, 게임에서 바뀌었을 수 있는 지난번 차·로그인·기록을 다시 맞춘다(카드 높이는 initAuth 알림이 다시 잰다).
 // 처음 열 때의 pageshow(load 직후)는 그냥 둔다: 그 직전에 누른 「게임 시작」을 되돌리면 누른 것이 사라진다.
 addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
-  navigating = false;
-  clearLaunchTimers();
+  // 게임으로 바뀌던 중에 떠났다가 돌아왔다: 얼었던 이어받기가 저절로 이어지지 않게 새로 연다.
+  if (navigating) return location.reload();
+  clearTimeout(stuckTimer);
   if (launch) closeLaunch(launch);
   dress();
   lastCar = applyLastCar();
   auth.refresh();
+});
+
+// 「게임 시작」 뒤에는 랜딩과 게임이 한 문서의 두 주소라(site/handover.ts), 앞으로 가기로 게임에 가도 브라우저는 주소만 바꾼다 → 그 주소를 새로 연다.
+// 게임 쪽의 같은 규칙은 index.html에 있다.
+const here = location.pathname;
+addEventListener('popstate', () => {
+  if (location.pathname !== here) location.reload();
 });
 
 function openSheet(href: string): void {
@@ -312,6 +334,7 @@ if (device.canPlay) {
     document.addEventListener('pointerover', intent);
     document.addEventListener('pointerout', cancel);
     document.addEventListener('focusin', intent);
+    onEnd(cancel);
   }
 }
 
@@ -325,7 +348,7 @@ document.querySelector('[data-open-faq]')?.addEventListener('click', () => {
 const topbar = document.querySelector<HTMLElement>('[data-topbar]');
 const sentinel = document.querySelector('[data-top-sentinel]');
 if (topbar && sentinel) {
-  new IntersectionObserver(([entry]) => topbar.classList.toggle('is-scrolled', !entry!.isIntersecting)).observe(sentinel);
+  watchVisible(sentinel, (seen) => topbar.classList.toggle('is-scrolled', !seen));
 }
 // 머리띠 「게임 시작」: 첫 화면 버튼이 보이는 동안은 숨겨 시작 버튼을 하나로 둔다. 자리는 그대로라 화면이 밀리지 않는다.
 const heroCta = document.querySelector<HTMLElement>('[data-hero-cta]');
@@ -347,14 +370,15 @@ const markReady = (): void => {
 syncGnbStart();
 if (heroCta) {
   // 위에 붙은 줄(64px) 밑에 가린 것도 안 보이는 것으로 친다.
-  new IntersectionObserver(
-    ([entry]) => {
-      heroGone = !entry!.isIntersecting;
+  watchVisible(
+    heroCta,
+    (seen) => {
+      heroGone = !seen;
       syncGnbStart();
       markReady();
     },
-    { rootMargin: '-72px 0px 0px 0px' },
-  ).observe(heroCta);
+    '-72px 0px 0px 0px',
+  );
 } else markReady();
 
 // 친구 방 초대 안내(휴대폰에서 연 초대 링크)면 랜딩 몸통이 없다
@@ -364,6 +388,12 @@ if (!mountInvite()) {
   startMotion();
   motionOn = true;
   mountInfo(showToast); // 소식 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
+}
+
+function watchVisible(el: Element, changed: (seen: boolean) => void, rootMargin?: string): void {
+  const watch = new IntersectionObserver(([entry]) => changed(entry!.isIntersecting), { rootMargin });
+  watch.observe(el);
+  onEnd(() => watch.disconnect());
 }
 
 function localStorageOrNull(): Storage | null {

@@ -235,6 +235,35 @@ describe('initAuth: html[data-auth]와 화면 세션', () => {
     await vi.waitFor(() => expect(seen.at(-1)).toBe(ME.nickname));
   });
 
+  it('게임이 이 문서를 이어받은 뒤(endLanding) 온 답은 버린다 — 게임 화면의 html에 적지 않는다', async () => {
+    vi.resetModules();
+    const [{ initAuth }, { endLanding }] = await Promise.all([import('./auth'), import('./life')]);
+    let answered!: (r: Response) => void;
+    const root = { dataset: {} as DOMStringMap };
+    const seen: (string | null)[] = [];
+    const fetchFn = (() => new Promise<Response>((resolve) => (answered = resolve))) as unknown as typeof fetch;
+    initAuth((s) => seen.push(s ? s.nickname : null), { storage: signedIn(), ask: true, fetchFn, root });
+    endLanding();
+    root.dataset = {};
+    answered(ok(answer()));
+    await new Promise((r) => setTimeout(r, 0));
+    expect([root.dataset.auth, seen]).toEqual([undefined, [null]]);
+  });
+
+  it('게임이 이어받은 뒤에는 로그인 창의 늦은 답(refresh)도 묻거나 적지 않는다', async () => {
+    vi.resetModules();
+    const [{ initAuth }, { endLanding }] = await Promise.all([import('./auth'), import('./life')]);
+    const root = { dataset: {} as DOMStringMap };
+    const { fetchFn, calls } = server(ok(answer()));
+    const storage = memory();
+    const auth = initAuth(() => {}, { storage, ask: true, fetchFn, root });
+    endLanding();
+    root.dataset = {};
+    storage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
+    auth.refresh();
+    expect([root.dataset.auth, calls.length]).toEqual([undefined, 0]);
+  });
+
   it('로그아웃: 성공하면 로그인 전, 실패하면 그대로', async () => {
     const a = setup(signedIn(), true, ok(answer()), ok({ ok: true }));
     await vi.waitFor(() => expect(a.root.dataset.auth).toBe('in'));
@@ -296,6 +325,13 @@ describe('그리기 전 인라인 스크립트(site/index.html)도 같은 판정
     expect(root.dataset.auth).toBe('out');
     // 기억이 없으면 시계도 없다
     expect(runInline({}).timers).toEqual([]);
+  });
+
+  it('게임이 이 문서를 이어받았으면(html을 비웠다 — site/handover.ts) 그 시계는 아무것도 적지 않는다', () => {
+    const { root, timers } = runInline({ [ACCOUNT_KEY]: ME });
+    delete root.dataset.auth;
+    timers[0]![0]();
+    expect(root.dataset.auth).toBeUndefined();
   });
 
   it('랜딩 JS가 맡았으면(initAuth) 그 시계는 아무것도 바꾸지 않는다 — 답을 기다리는 중이어도', () => {

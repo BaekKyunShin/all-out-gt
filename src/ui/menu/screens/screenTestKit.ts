@@ -35,6 +35,8 @@ export interface Calls {
   reload: number;
   /** 타이틀에서 시작했다고 알린 횟수. */
   titleStart: number;
+  /** 게임에서 나가 달라고 한 횟수. */
+  leave: number;
   /** 배경 장면에 미리 보인 시간대·날씨(previewConditions) 차례. */
   conditions: { timeOfDay: TimeOfDay; weather: Weather }[];
   /** 배경 장면으로 바꿔 달라고 한 트랙(previewTrack) 차례. */
@@ -53,6 +55,10 @@ export interface Mounted {
   advice: QualityAdvice | undefined;
   /** 브라우저가 전체 화면을 지원하는가(조작 안내 줄의 F). 화면을 띄우기 전에 넣는다. 기본 false. */
   fullscreen: boolean;
+  /** 지금 전체 화면인가(기본 거짓). 띄운 뒤에 바꾸려면 setFullscreen. */
+  isFullscreen: boolean;
+  /** 전체 화면을 켜거나 끄고 메뉴에 알린다(App: FullscreenControl의 change). */
+  setFullscreen(on: boolean): void;
   /** 게임이 알려 주는 지금 판의 종류(결과 화면의 키). 기본 레이스. */
   kind: RaceKind;
   /** 지금 계정의 기록 도전 사본(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
@@ -108,8 +114,9 @@ export function mount(): Mounted {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
-  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, titleStart: 0, conditions: [], tracks: [], cars: [] };
+  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, titleStart: 0, leave: 0, conditions: [], tracks: [], cars: [] };
   const loadListeners = new Set<() => void>();
+  let fullscreenChanged = (): void => {};
   const handlers: MenuHandlers = {
     preview: (carId) => calls.cars.push(carId),
     start: () => calls.start++,
@@ -137,8 +144,11 @@ export function mount(): Mounted {
     },
     canFullscreen: () => mounted.fullscreen,
     toggleFullscreen: () => calls.fullscreen++,
+    isFullscreen: () => mounted.isFullscreen,
+    onFullscreen: (fn) => void (fullscreenChanged = fn),
     reload: () => calls.reload++,
     titleStart: () => calls.titleStart++,
+    leave: () => calls.leave++,
     get online() {
       return mounted.online;
     },
@@ -157,6 +167,11 @@ export function mount(): Mounted {
     raceInfo: undefined,
     advice: undefined,
     fullscreen: false,
+    isFullscreen: false,
+    setFullscreen(on) {
+      mounted.isFullscreen = on;
+      fullscreenChanged();
+    },
     kind: 'race',
     ghosts: testGhosts(new MemStorage()),
     race: testRace(new MemStorage()),

@@ -64,21 +64,234 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await page.evaluate(() => scrollTo(0, 0));
   // 로그인 기억이 없으면 서버에 묻지 않는다.
   expect(api).toEqual([]);
-  // 시작 버튼은 게임에 「전체 화면으로」를 알린다(페이지가 바뀌면 전체 화면이 풀려서 게임 타이틀에서 시작할 때 켠다).
   await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   await cta.click();
+  // 누르면 바로 전체 화면이고, 게임 타이틀까지 그대로다(타이틀에서 한 번 더 누르지 않는다).
+  await expect.poll(() => fullscreen(page)).toBe(true);
   await page.waitForURL('**/play/?fullscreen=1');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1', GAME);
   await expect(page.locator('#game-canvas')).toBeVisible();
   await expect(page.locator('.mn-title')).toBeVisible(GAME);
-  await page.keyboard.press('Enter');
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null), GAME).toBe(true);
+  expect(await fullscreen(page)).toBe(true);
   expect(errors).toEqual([]);
 });
 
+const fullscreen = (page: Page): Promise<boolean> => page.evaluate(() => document.fullscreenElement !== null);
+
+/** 게임 본체를 빈 스크립트로 바꾼다(돌았다는 표시만): 게임이 이어받는 데까지만 보는 시험용. GPU 없는 CI에서는 장면을 짓는 20초 가까이 페이지가 답하지 못한다. */
+async function emptyGame(page: Page): Promise<void> {
+  await page.route('**/assets/game-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "document.documentElement.dataset.ran = '1';" }));
+}
+
+test('「게임 시작」: 페이지를 옮기지 않고 이 문서가 게임이 된다 — 누른 순간 켠 전체 화면이 풀리지 않는다 @smoke', async ({ page }) => {
+  await emptyGame(page);
+  await page.goto('/');
+  await page.evaluate(() => Object.assign(window, { landed: true }));
+  const errors = watchErrors(page);
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  expect(await page.evaluate(() => (window as unknown as { landed?: boolean }).landed)).toBe(true);
+  expect(await fullscreen(page)).toBe(true);
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/play/?fullscreen=1');
+  await expect(page).toHaveTitle('ALL OUT GT');
+  await expect(page.locator('#boot .boot-mark img')).toBeVisible();
+  await expect(page.locator('#boot-art img')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('페이지 어디의 「게임 시작」이든(머리띠 · 맨 아래) 같다: 내려온 자리가 남지 않고 로딩 화면이 화면을 꽉 채운다', async ({ page }) => {
+  await emptyGame(page);
+  for (const button of ['.gnb__start', 'main a.cta[data-play] >> nth=1']) {
+    await page.goto('/');
+    await page.locator('main a.cta[data-play]').last().scrollIntoViewIfNeeded();
+    await expect(page.locator('.gnb__start')).toBeVisible();
+    await page.locator(button).click();
+    await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+    const got = await page.evaluate(() => {
+      const box = (sel: string): number[] => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height];
+      };
+      return { scroll: scrollY, on: document.fullscreenElement !== null, view: [0, 0, innerWidth, innerHeight], boot: box('#boot'), photo: box('#boot-art img') };
+    });
+    expect(got.scroll, button).toBe(0);
+    expect(got.on, button).toBe(true);
+    expect(got.boot, button).toEqual(got.view);
+    expect(got.photo, button).toEqual(got.view);
+  }
+});
+
+test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는다 — /play/를 바로 연 것과 문서·리스너가 같고, 저절로 도는 것이 없다', async ({ page }) => {
+  await emptyGame(page);
+  await page.addInitScript(() => {
+    const seen = { frames: 0, timers: new Set<number>() };
+    Object.assign(window, { seen });
+    const [raf, set, clear] = [requestAnimationFrame.bind(window), setInterval.bind(window) as (...a: unknown[]) => number, clearInterval.bind(window)];
+    window.requestAnimationFrame = (fn) => {
+      seen.frames++;
+      return raf(fn);
+    };
+    window.setInterval = ((...a: unknown[]) => {
+      const id = set(...a);
+      seen.timers.add(id);
+      return id;
+    }) as typeof setInterval;
+    window.clearInterval = (id) => {
+      seen.timers.delete(id as number);
+      clear(id);
+    };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const look = async (): Promise<Record<'listeners' | 'head' | 'body' | 'loops', unknown>> => {
+    await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+    await page.waitForTimeout(700);
+    const listeners: string[] = [];
+    for (const on of ['window', 'document', 'document.documentElement', 'document.body', 'document.fonts']) {
+      const { result } = await cdp.send('Runtime.evaluate', { expression: on });
+      const { listeners: found } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId! });
+      listeners.push(...found.map((l) => `${on} ${l.type}${l.useCapture ? ' (capture)' : ''}`));
+    }
+    return page.evaluate(async (listeners) => {
+      const { seen } = window as unknown as { seen: { frames: number; timers: Set<number> } };
+      const before = seen.frames;
+      await new Promise((r) => setTimeout(r, 500));
+      const outer = (els: HTMLCollection): string[] =>
+        [...els].map((el) => {
+          const copy = el.cloneNode(true) as Element;
+          for (const e of [copy, ...copy.querySelectorAll('*')]) {
+            if (e.matches('#boot')) e.removeAttribute('style'); // 막대 위상(시각)
+            // 로딩 사진은 고르거나 받지 않고 덮개의 것을 물려받는다(index.html data-direct — 바로 열 때만)
+            if (e.matches('#boot-art')) e.removeAttribute('class');
+            if (e.matches('#boot-art img, script[data-direct]')) e.remove();
+          }
+          return copy.matches('script[data-direct], link[imagesrcset]') ? '' : copy.outerHTML;
+        });
+      return { listeners: listeners.sort(), head: outer(document.head.children).filter(Boolean).sort(), body: outer(document.body.children).filter(Boolean), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size } };
+    }, listeners);
+  };
+
+  await page.goto('/play/?fullscreen=1');
+  const direct = await look();
+  await page.goto('/');
+  await expect(page.locator('.gallery[data-ready="1"]')).toBeAttached(); // 랜딩의 움직임이 다 걸렸다
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(400);
+  await page.mouse.wheel(0, -2000);
+  await expect(page.locator('.gnb__start')).toBeHidden();
+  await page.locator('[data-hero-cta]').click();
+  const handed = await look();
+
+  // 덮개가 걷힌 순간부터 사진이 다 서 있다(서서히 나타나는 중 · 받는 중이 아니다).
+  expect(await page.locator('#boot-art').getAttribute('class')).toBeNull();
+  expect(await page.locator('#boot-art img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  expect(handed.loops).toEqual({ perHalfSecond: 0, intervals: 0 });
+  expect(handed.head).toEqual(direct.head);
+  expect(handed.body).toEqual(direct.body);
+  expect(handed.listeners).toEqual(direct.listeners);
+});
+
+test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면이 함께 바뀐다 — 게임을 새로 고친 뒤에도(한 문서의 두 주소라 브라우저는 주소만 바꾼다) @smoke', async ({ page }) => {
+  await emptyGame(page);
+  const landing = async (): Promise<void> => {
+    await expect(page.locator('[data-hero-cta]')).toBeVisible();
+    await expect(page.locator('#boot')).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe('/');
+  };
+  const game = async (): Promise<void> => {
+    await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+    await expect(page.locator('#boot')).toHaveCount(1);
+    await expect(page.locator('[data-hero-cta]')).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe('/play/');
+  };
+  const go = (by: number): Promise<void> => page.evaluate((n) => history.go(n), by);
+  await page.goto('/');
+  await page.locator('[data-hero-cta]').click();
+  await game();
+  await go(-1);
+  await landing();
+  await go(1);
+  await game();
+  await page.reload();
+  await game();
+  await go(-1);
+  await landing();
+  // 랜딩 안에서 자리를 옮긴 것(#guide)은 새로 열지 않는다.
+  await page.evaluate(() => Object.assign(window, { same: true }));
+  await page.locator('.gnb__nav a[href="#guide"]').click();
+  await go(-1);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+});
+
+test('게임 HTML을 받지 못하면 예전처럼 페이지를 옮긴다(전체 화면은 타이틀에서 시작할 때 켠다)', async ({ page }) => {
+  await emptyGame(page);
+  let refused = 0;
+  await page.route(
+    (url) => url.pathname === '/play/',
+    (route) => {
+      if (route.request().resourceType() === 'document') return route.continue();
+      refused++;
+      return route.abort();
+    },
+  );
+  await page.goto('/');
+  await page.evaluate(() => Object.assign(window, { landed: true }));
+  await page.locator('[data-hero-cta]').click();
+  await page.waitForURL('**/play/?fullscreen=1');
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  expect(refused).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as unknown as { landed?: boolean }).landed)).toBeUndefined();
+  await expect(page.locator('html')).not.toHaveAttribute('data-fullscreen', 'on');
+});
+
+test('옮기다 멈춰 다시 누르면 또 옮긴다 — 여기에 게임을 세우면 먼저 떠난 이동이 뒤늦게 와서 게임이 처음부터 다시 열린다', async ({ page }) => {
+  await emptyGame(page);
+  let moves = 0;
+  let reads = 0;
+  await page.route(
+    (url) => url.pathname === '/play/',
+    async (route) => {
+      if (route.request().resourceType() !== 'document') {
+        if (moves === 0) return route.abort();
+        reads++;
+        return route.continue();
+      }
+      moves++;
+      if (moves > 1) await route.continue(); // 첫 이동에는 답하지 않는다
+    },
+  );
+  await page.goto('/');
+  // 이동이 멈춘 동안에는 Playwright가 페이지에 묻지 못한다(이동이 끝나기를 기다린다) → 덮개가 걷히면 페이지가 스스로 다시 누른다.
+  await page.evaluate(() => {
+    const launch = document.querySelector('[data-launch]')!;
+    const start = document.querySelector<HTMLElement>('[data-hero-cta]')!;
+    new MutationObserver(() => !launch.classList.contains('is-on') && start.click()).observe(launch, { attributes: true, attributeFilter: ['class'] });
+    start.click();
+  });
+  await expect.poll(() => moves + reads, { timeout: 12_000 }).toBe(2);
+  expect({ moves, reads }).toEqual({ moves: 2, reads: 0 });
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+});
+
+test('움직임을 줄인 화면에서도 누르면 바로 전체 화면이고, 덮개가 움직임 없이 선다', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await emptyGame(page);
+  await page.goto('/');
+  const got = await page.evaluate(() => {
+    document.querySelector<HTMLElement>('[data-hero-cta]')!.click();
+    const launch = document.querySelector('[data-launch]')!;
+    const moving = document.getAnimations().filter((a) => a instanceof CSSTransition && Number(a.effect!.getTiming().duration) > 1 && (a.effect as KeyframeEffect).target?.closest('[data-launch]'));
+    return { cls: launch.className, art: getComputedStyle(launch.querySelector('.launch__art')!).opacity, moving: moving.length };
+  });
+  expect(got).toEqual({ cls: 'launch is-on is-still', art: '1', moving: 0 });
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  await expect(page.locator('#boot')).toBeVisible();
+  await context.close();
+});
+
 test('「게임 시작」: 떠 있던 사진이 그대로 펼쳐져 게임 로딩 화면이 된다 — 세 장 모두(사용자 결정 2026-12-25) @smoke', async ({ page }) => {
-  // 게임 본체는 띄우지 않는다: 여기서 보는 것은 그 전에 서는 로딩 화면이고, GPU가 없는 CI에서는 게임이 장면을 짓는 20초 가까이 페이지가 답하지 못한다.
-  await page.route('**/assets/game-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await emptyGame(page);
   for (const [slide, photo] of [
     ['alpine', 'alpine-amg'],
     ['garage', 'feature-cars'],
@@ -177,7 +390,7 @@ test('첫 화면 글은 세 사진 모두에서 또렷하다(글 칸의 가장 �
 });
 
 test('「게임 시작」 덮개: 히어로 사진·로고가 그 자리에서 펼쳐져 게임 첫 로딩 화면(#boot)과 같은 그림이 된다 — 넘어가는 사이 그림이 튀지 않는다', async ({ page }) => {
-  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개를 본다(미리보기는 http라 speculation rules 미리 받기가 없다 — site/prefetch.ts).
+  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개를 본다(게임 HTML이 비어 예전처럼 페이지를 옮기려 하지만 204라 그대로다).
   await page.route((url) => url.pathname.startsWith('/play/'), (route) => route.fulfill({ status: 204 }));
   await page.goto('/');
   await expect.poll(() => page.locator('.slide.is-on .slide__img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);

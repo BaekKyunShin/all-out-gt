@@ -2481,11 +2481,11 @@ html:not(.js) .sheet--info:target h2 {
 
 /* ───────── 게임으로 넘어갈 때 덮개 (site/launch.ts) ─────────
  * 누르면 히어로 사진이 그 자리에서 화면 가득 펼쳐지고(게임 로딩 화면과 같은 맞춤), 히어로 로고가 게임 로고 자리로 옮겨 가며 막대가 선다.
- * 끝 모습 = 게임 첫 로딩 화면(index.html #boot-art 사진 · #boot 그늘·로고·막대) — 페이지가 바뀌는 순간 그림이 바뀌지 않는다. 사진 맞춤 · 그늘 · --u 식 ·
+ * 끝 모습 = 게임 첫 로딩 화면(index.html #boot-art 사진 · #boot 그늘·로고·막대) — 게임이 이어받는 순간 그림이 바뀌지 않는다. 사진 맞춤 · 그늘 · --u 식 ·
  * 로고 묶음 · 막대 규칙은 게임 쪽과 글자까지 같게 둔다(site/launch.test.ts가 견준다 — 게임 쪽을 바꾸면 같이 바꾼다).
  * 처음 모습(펼칠 때 — .is-morph): 사진 층은 보이는 띠 자리로 잘리고(clip-path) 사진은 히어로 사진에 포개진다(transform), 로고도 히어로 로고에 포개진다(.is-logo).
  * launch.ts가 인라인으로 처음 모습을 그린 뒤 지우면 아래 전환으로 끝 모습이 된다. 펼치지 않을 때(띠가 거의 화면 밖·사진이 넘어가는 중)는 모두 서서히 선다.
- * 가장 긴 움직임(지연 포함)은 launch.ts LAUNCH_MS(넘어가는 때)보다 짧아야 한다. 움직임을 줄인 화면은 덮개 없이 바로 넘어간다(site/main.ts). */
+ * 가장 긴 움직임(지연 포함)은 launch.ts LAUNCH_MS(다 덮은 것으로 치는 때)보다 짧아야 한다. 움직임을 줄인 화면은 펼치지 않고 바로 다 선다(.is-still). */
 .launch {
   --u: clamp(0.75px, min(0.0521vw, 0.0926vh), 2px);
   position: fixed;
@@ -2511,7 +2511,7 @@ html:not(.js) .sheet--info:target h2 {
   clip-path: inset(0px);
 }
 .launch__art img {
-  /* 상자는 launch.ts가 cover 그림 자리 그대로 준다(펼칠 때 상자째 줄여도 그림이 상자에 잘려 좁아지지 않게). 아래는 그 전 기본값. */
+  /* 펼치는 동안의 상자는 launch.ts가 cover 그림 자리 그대로 준다(상자째 줄여도 그림이 상자에 잘려 좁아지지 않게). 다 펼친 뒤에는 아래 값(같은 자리)이다. */
   position: absolute;
   left: 0;
   top: 0;
@@ -2585,6 +2585,22 @@ html:not(.js) .sheet--info:target h2 {
     transform: translateX(312.5%);
   }
 }
+/* 움직임 줄이기: 게임 로딩 화면과 같이 흐르지 않고 막대 전체가 천천히 밝아졌다 흐려진다. */
+@media (prefers-reduced-motion: reduce) {
+  .launch.is-on .launch__bar::after {
+    width: 100%;
+    transform: none;
+    animation: boot-breathe 1.6s ease-in-out infinite alternate;
+  }
+}
+@keyframes boot-breathe {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 0.7;
+  }
+}
 /* 켜기: 바탕은 서서히 어두워지고, 사진은 펼치며(또는 서서히) 선다. 그늘·막대(펼치지 않으면 로고도)는 사진이 서는 사이 뒤따른다. */
 .launch__back,
 .launch__art,
@@ -2629,8 +2645,16 @@ html:not(.js) .sheet--info:target h2 {
 .launch.is-on.is-logo .launch__mark img {
   transition: transform 220ms cubic-bezier(0.45, 0, 0.2, 1);
 }
+.launch.is-still,
+.launch.is-still * {
+  transition: none !important;
+}
 html.launching {
   overflow: hidden;
+}
+/* 전체 화면으로 커지거나 다 덮으면 스크롤바 자리(윈도우 약 15px)도 걷는다: 두면 오른쪽 끝에 어두운 띠로 남는다. 그 전에는 둔다(보이는 랜딩이 밀리지 않게). */
+html:has(.launch.is-wide) {
+  scrollbar-gutter: auto;
 }
 html.launch-hero .hero {
   visibility: hidden;

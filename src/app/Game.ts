@@ -73,6 +73,7 @@ import { ControlsHint } from '../ui/hud/ControlsHint';
 import { DRIFT_MIN, formatLapTime } from '../ui/hud/format';
 import { Hud, tagPlacement, type HudState, type MinimapMarker, type ResultRow, type SectorColor, type StandingRow } from '../ui/hud/Hud';
 import type { HoldNoteKind } from '../ui/copy';
+import { AskTwice } from '../ui/kit/askTwice';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
@@ -106,7 +107,6 @@ import { Rivals } from './Rivals';
 import { Cut } from './room/cut';
 import { HiddenBeat } from './room/hiddenBeat';
 import { lobbyAi } from './room/lobbyAi';
-import { QuitAsk } from './room/quitAsk';
 import { TURN_LEAD_MS, turnsIn } from './room/raceStart';
 import { roomFinish, type RoomFinish } from './room/roomFinish';
 import { RoomHud } from './room/roomHud';
@@ -462,7 +462,7 @@ export class Game {
   /** 친구 방의 판을 그만둔다(Esc 두 번 · 30초 넘게 밀림). App이 방에 알리고 대기실로 옮긴다. */
   onRoomQuit?: () => void;
   /** 레이스 포기를 되묻는 중. */
-  readonly quitAsk = new QuitAsk();
+  readonly quitAsk = new AskTwice();
   /**
    * 대기실의 카메라가 내 차 뒤로 돌아 들어가는 중이다(방의 판은 이미 섰다). t = 돈 시간(초), light = 떠날 때 내 전조등(대기실은 준비했는지를 말한다).
    * leadMs = 신호까지 남은 시간(방 시계), from = 돌기 시작할 때의 그 값. 다 돌고 친구들의 차까지 바뀌면 사라진다.
@@ -2661,6 +2661,12 @@ export class Game {
       const q = new URLSearchParams(location.search);
       if (q.has('lab') || q.has('off')) void import('./perfLab/perfLab').then((m) => m.attachPerfLab(this));
     }
+  }
+
+  /** 그리기를 멈추고 그래픽 메모리를 모두 내놓는다(이 페이지를 떠났다 — 되돌아오면 새로 연다). */
+  release(): void {
+    this.renderer.setAnimationLoop(null);
+    this.renderer.forceContextLoss();
   }
 
   /** 한 프레임. 첫 프레임이 끝나면(던져도) firstFrame을 푼다 — 바로 달리면 App이 그 뒤에 로딩 화면을 걷는다. 두 번째부터는 아무 일 없다. */
