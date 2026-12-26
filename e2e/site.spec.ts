@@ -136,10 +136,15 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
       const outer = (els: HTMLCollection): string[] =>
         [...els].map((el) => {
           const copy = el.cloneNode(true) as Element;
-          for (const e of [copy, ...copy.querySelectorAll('*')]) if (e.matches('#boot, #boot-art')) for (const a of ['style', 'class']) e.removeAttribute(a); // 막대 위상(시각) · 사진이 온 때
-          return copy.outerHTML;
+          for (const e of [copy, ...copy.querySelectorAll('*')]) {
+            if (e.matches('#boot')) e.removeAttribute('style'); // 막대 위상(시각)
+            // 로딩 사진은 고르거나 받지 않고 덮개의 것을 물려받는다(index.html data-direct — 바로 열 때만)
+            if (e.matches('#boot-art')) e.removeAttribute('class');
+            if (e.matches('#boot-art img, script[data-direct]')) e.remove();
+          }
+          return copy.matches('script[data-direct], link[imagesrcset]') ? '' : copy.outerHTML;
         });
-      return { listeners: listeners.sort(), head: outer(document.head.children).sort(), body: outer(document.body.children), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size } };
+      return { listeners: listeners.sort(), head: outer(document.head.children).filter(Boolean).sort(), body: outer(document.body.children).filter(Boolean), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size } };
     }, listeners);
   };
 
@@ -154,22 +159,46 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
   await page.locator('[data-hero-cta]').click();
   const handed = await look();
 
+  // 덮개가 걷힌 순간부터 사진이 다 서 있다(서서히 나타나는 중 · 받는 중이 아니다).
+  expect(await page.locator('#boot-art').getAttribute('class')).toBeNull();
+  expect(await page.locator('#boot-art img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   expect(handed.loops).toEqual({ perHalfSecond: 0, intervals: 0 });
   expect(handed.head).toEqual(direct.head);
   expect(handed.body).toEqual(direct.body);
-  // 뒤로 가기(주소만 바뀐다)를 듣는 것 하나만 더 있다.
-  expect(handed.listeners).toEqual([...(direct.listeners as string[]), 'window popstate'].sort());
+  expect(handed.listeners).toEqual(direct.listeners);
 });
 
-test('「게임 시작」 뒤의 뒤로 가기는 랜딩이다(한 문서라 주소만 바뀌므로 랜딩을 새로 연다)', async ({ page }) => {
+test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면이 함께 바뀐다 — 게임을 새로 고친 뒤에도(한 문서의 두 주소라 브라우저는 주소만 바꾼다)', async ({ page }) => {
   await emptyGame(page);
+  const landing = async (): Promise<void> => {
+    await expect(page.locator('[data-hero-cta]')).toBeVisible();
+    await expect(page.locator('#boot')).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe('/');
+  };
+  const game = async (): Promise<void> => {
+    await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+    await expect(page.locator('#boot')).toHaveCount(1);
+    await expect(page.locator('[data-hero-cta]')).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe('/play/');
+  };
+  const go = (by: number): Promise<void> => page.evaluate((n) => history.go(n), by);
   await page.goto('/');
   await page.locator('[data-hero-cta]').click();
-  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
-  await page.evaluate(() => history.back());
-  await expect(page.locator('[data-hero-cta]')).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/');
-  await expect(page.locator('#boot')).toHaveCount(0);
+  await game();
+  await go(-1);
+  await landing();
+  await go(1);
+  await game();
+  await page.reload();
+  await game();
+  await go(-1);
+  await landing();
+  // 랜딩 안에서 자리를 옮긴 것(#guide)은 새로 열지 않는다.
+  await page.evaluate(() => Object.assign(window, { same: true }));
+  await page.locator('.gnb__nav a[href="#guide"]').click();
+  await go(-1);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
 });
 
 test('게임 HTML을 받지 못하면 예전처럼 페이지를 옮긴다(전체 화면은 타이틀에서 시작할 때 켠다)', async ({ page }) => {
@@ -310,7 +339,7 @@ test('첫 화면 글은 세 사진 모두에서 또렷하다(글 칸의 가장 �
 });
 
 test('「게임 시작」 덮개: 히어로 사진·로고가 그 자리에서 펼쳐져 게임 첫 로딩 화면(#boot)과 같은 그림이 된다 — 넘어가는 사이 그림이 튀지 않는다', async ({ page }) => {
-  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개를 본다(미리보기는 http라 speculation rules 미리 받기가 없다 — site/prefetch.ts).
+  // 게임 페이지를 204(내용 없음)로 답해 넘어가기를 멈추고 덮개를 본다(게임 HTML이 비어 예전처럼 페이지를 옮기려 하지만 204라 그대로다).
   await page.route((url) => url.pathname.startsWith('/play/'), (route) => route.fulfill({ status: 204 }));
   await page.goto('/');
   await expect.poll(() => page.locator('.slide.is-on .slide__img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);

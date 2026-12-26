@@ -2652,6 +2652,10 @@ html:not(.js) .sheet--info:target h2 {
 html.launching {
   overflow: hidden;
 }
+/* 전체 화면으로 커지거나 다 덮으면 스크롤바 자리(윈도우 약 15px)도 걷는다: 두면 오른쪽 끝에 어두운 띠로 남는다. 그 전에는 둔다(보이는 랜딩이 밀리지 않게). */
+html:has(.launch.is-wide) {
+  scrollbar-gutter: auto;
+}
 html.launch-hero .hero {
   visibility: hidden;
 }

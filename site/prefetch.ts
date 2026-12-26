@@ -23,6 +23,8 @@ function prefetch(href: string, as?: string): void {
 
 /** 미리 받은 게임 HTML을 이만큼(ms)만 쓴다. 더 오래 두면 그사이 게임이 새로 배포됐을 때 없어진 파일을 가리킨다. */
 export const HOLD_MS = 60_000;
+/** 답이 이만큼(ms) 없으면 끊는다 — 멈춘 요청을 다음 누름이 다시 쓰지 않게. */
+const PAGE_MS = 8000;
 
 /** 게임 HTML(`/play/`) — 「게임 시작」이 이 문서에 세운다(site/handover.ts). 손을 올렸을 때 미리 받아 누를 때 쓴다. */
 export class GamePages {
@@ -46,7 +48,7 @@ export class GamePages {
   }
 
   private async read(): Promise<string> {
-    const answer = await this.fetchFn('/play/');
+    const answer = await this.fetchFn('/play/', { signal: AbortSignal.timeout(PAGE_MS) });
     if (!answer.ok) throw new Error(`게임 페이지를 받지 못했다: ${answer.status}`);
     return answer.text();
   }

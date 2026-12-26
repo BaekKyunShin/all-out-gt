@@ -101,9 +101,9 @@ function bootBox(launch: HTMLElement, art: HTMLImageElement): Box {
 /** 떠 있던 사진의 이름을 게임에 넘기는 칸(sessionStorage — 이 탭에서만). 게임 index.html의 인라인 스크립트가 읽는다(launch.test가 같은 이름인지 본다). */
 export const BOOT_PHOTO_KEY = 'apex-overdrive:boot-photo';
 
-/** 후보(srcset '/site/<이름>-960.webp 960w, …')에서 사진 이름. */
-export function photoName(srcset: string | null | undefined): string | null {
-  return /\/site\/([\w-]+)-\d+\.webp/.exec(srcset ?? '')?.[1] ?? null;
+/** 주소나 후보(srcset '/site/<이름>-960.webp 960w, …')에서 사진 이름. */
+export function photoName(from: string | null | undefined): string | null {
+  return /\/site\/([\w-]+)-\d+\.webp/.exec(from ?? '')?.[1] ?? null;
 }
 
 const standing = (): HTMLImageElement | null => document.querySelector<HTMLImageElement>('.slide.is-on .slide__img');
@@ -179,12 +179,14 @@ export function openLaunch(launch: HTMLElement, { still = false } = {}): void {
   root.classList.add('launching');
   launch.style.setProperty('--boot-phase', barPhase(Date.now()));
   if (still) {
+    if (art) pinPhoto(art);
     launch.classList.add('is-on', 'is-still');
     return;
   }
   const boot = layer && art ? bootBox(launch, art) : null;
   if (art && boot) placeArt(art, boot);
   const plan = art && boot ? planFromPage(launch, art, boot) : null;
+  if (art) pinPhoto(art);
   launch.classList.toggle('is-morph', !!plan);
   launch.classList.toggle('is-logo', !!plan?.logo);
   root.classList.toggle('launch-hero', !!plan?.logo);
@@ -203,22 +205,35 @@ export function openLaunch(launch: HTMLElement, { still = false } = {}): void {
   if (logo) logo.style.transform = '';
 }
 
+/** 지금 떠 있는 파일로 붙박는다: 전체 화면으로 커지면 브라우저가 더 큰 후보를 새로 받고, 그동안 사진이 빈다. 덮개를 걷으면 dressLaunch가 다시 입힌다. */
+function pinPhoto(art: HTMLImageElement): void {
+  if (!art.currentSrc) return;
+  art.setAttribute('src', new URL(art.currentSrc).pathname);
+  art.removeAttribute('srcset');
+}
+
 const placeArt = (art: HTMLElement, box: Box): void => void Object.assign(art.style, { left: px(box.x), top: px(box.y), width: px(box.w), height: px(box.h) });
 
-/** 펼치는 중에 창 크기가 바뀌었다(전체 화면으로 커진다): 사진 상자를 새 화면에 맞춘다 — 옛 크기로 두면 오른쪽과 아래가 빈다. */
+/**
+ * 펼치는 중에 창 크기가 바뀌었다(전체 화면으로 커진다): 사진 상자를 새 화면에 맞춘다 — 옛 크기로 두면 오른쪽과 아래가 빈다.
+ * 어차피 다시 배치되는 때라 스크롤바 자리도 여기서 걷는다(is-wide — site.css).
+ */
 export function fitLaunch(launch: HTMLElement): void {
+  if (!launch.classList.contains('is-on')) return;
+  launch.classList.add('is-wide');
   const art = launch.querySelector<HTMLImageElement>('.launch__art img');
-  if (art?.style.width && launch.classList.contains('is-on')) placeArt(art, bootBox(launch, art));
+  if (art?.style.width) placeArt(art, bootBox(launch, art));
 }
 
 /** 다 펼쳤다: 사진 상자를 비워 CSS(화면 가득 cover — 같은 자리)에 맡긴다. 그 뒤로는 크기가 바뀌어도 저절로 맞는다. */
 export function settleLaunch(launch: HTMLElement): void {
+  launch.classList.add('is-wide');
   const art = launch.querySelector<HTMLImageElement>('.launch__art img');
   if (art) Object.assign(art.style, { left: '', top: '', width: '', height: '' });
 }
 
 /** 덮개를 걷는다(넘어가다 멈췄을 때·뒤로 가기로 돌아왔을 때) — 다음에 다시 켤 수 있게 처음 상태로. */
 export function closeLaunch(launch: HTMLElement): void {
-  launch.classList.remove('is-on', 'is-morph', 'is-logo', 'is-still');
+  launch.classList.remove('is-on', 'is-morph', 'is-logo', 'is-still', 'is-wide');
   document.documentElement.classList.remove('launching', 'launch-hero');
 }

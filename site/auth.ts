@@ -200,18 +200,20 @@ export function initAuth(
     return a ? `${a.id}:${a.nickname}` : '';
   };
   const apply = (next: Session | null | 'loading'): void => {
+    if (alive.aborted) return; // 게임이 이 문서를 이어받았다(site/handover.ts)
     state = next === 'loading' ? 'loading' : next ? 'in' : 'out';
     root.dataset.auth = state;
     onChange(next === 'loading' ? null : next);
   };
   const refresh = (): void => {
+    if (alive.aborted) return;
     const n = ++asked;
     askedWith = memoryKey();
     const asking = ask ? getSession(storage, fetchFn) : null;
     if (!asking) return apply(null);
     if (state === undefined || state === 'out') apply('loading');
     void asking.then((s) => {
-      if (n === asked && !alive.aborted) apply(s);
+      if (n === asked) apply(s);
     });
   };
   refresh();

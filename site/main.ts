@@ -280,12 +280,20 @@ function startGame(launch: HTMLElement, href: string): void {
 // 처음 열 때의 pageshow(load 직후)는 그냥 둔다: 그 직전에 누른 「게임 시작」을 되돌리면 누른 것이 사라진다.
 addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
-  navigating = false;
+  // 게임으로 바뀌던 중에 떠났다가 돌아왔다: 얼었던 이어받기가 저절로 이어지지 않게 새로 연다.
+  if (navigating) return location.reload();
   clearTimeout(stuckTimer);
   if (launch) closeLaunch(launch);
   dress();
   lastCar = applyLastCar();
   auth.refresh();
+});
+
+// 「게임 시작」 뒤에는 랜딩과 게임이 한 문서의 두 주소라(site/handover.ts), 앞으로 가기로 게임에 가도 브라우저는 주소만 바꾼다 → 그 주소를 새로 연다.
+// 게임 쪽의 같은 규칙은 index.html에 있다.
+const here = location.pathname;
+addEventListener('popstate', () => {
+  if (location.pathname !== here) location.reload();
 });
 
 function openSheet(href: string): void {

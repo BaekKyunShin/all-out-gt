@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { hangStyles, raiseGame, readGame } from './handover';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handOver, hangStyles, PREPARE_MS, raiseGame, readGame } from './handover';
 
 /**
  * 「게임 시작」: 랜딩 문서가 그 자리에서 게임이 된다(site/handover.ts). 여기서는 문서를 갈아 끼우는 일만 원본 파일로 본다
@@ -22,7 +22,17 @@ const GAME = read('../index.html')
 // happy-dom은 파일을 받지 않는다: 받은 것으로 친다(끄면 못 받은 것 — load 대신 error가 온다).
 const { settings } = (window as unknown as { happyDOM: { settings: { handleDisabledFileLoadingAsSuccess: boolean } } }).happyDOM;
 const launch = (): HTMLElement => document.querySelector<HTMLElement>('[data-launch]')!;
-const outer = (els: Iterable<Element>): string[] => [...els].map((el) => el.outerHTML);
+/** 요소를 글로 — 속성 차례는 보지 않는다. */
+const outer = (els: Iterable<Element>): string[] =>
+  [...els].map((el) => {
+    const copy = el.cloneNode(true) as Element;
+    for (const e of [copy, ...copy.querySelectorAll('*')]) {
+      const attrs = [...e.attributes].map((a) => [a.name, a.value] as const).sort(([a], [b]) => (a < b ? -1 : 1));
+      for (const [name] of attrs) e.removeAttribute(name);
+      for (const [name, value] of attrs) e.setAttribute(name, value);
+    }
+    return copy.outerHTML;
+  });
 
 beforeEach(() => {
   settings.handleDisabledFileLoadingAsSuccess = true;
@@ -87,11 +97,15 @@ describe('게임 화면 세우기(raiseGame)', () => {
     expect(document.title).toBe('ALL OUT GT');
   });
 
-  it('덮개를 걷으면 문서가 /play/를 바로 연 것과 요소 하나까지 같다', () => {
+  it('덮개를 걷으면 문서가 /play/를 바로 연 것과 같다 — 로딩 사진을 고르고 받는 것(data-direct)만 빼고', () => {
     const { reveal, game } = raise();
     reveal();
     expect(document.querySelector('[data-launch]')).toBeNull();
-    expect(outer([document.documentElement]).map((s) => s.slice(0, s.indexOf('>') + 1))).toEqual(['<html lang="ko">']);
+    const direct = game.querySelectorAll('script[data-direct]');
+    expect(direct).toHaveLength(3);
+    for (const el of direct) el.remove();
+    for (const doc of [document, game]) doc.querySelector('#boot-art img')!.remove();
+    expect(outer([document.documentElement]).map((s) => s.slice(0, s.indexOf('>') + 1))).toEqual(['<html data-boot-photo="sunset-lambo" lang="ko">']);
     expect(outer(document.body.children)).toEqual(outer(game.body.children));
     // 스크립트만 맨 뒤에 붙는다(세운 뒤에 돌리므로). 나머지 차례는 그대로 — 인라인 스타일이 CSS 파일보다 앞이다.
     const entry = (el: Element): boolean => el.matches('script[type="module"]');
@@ -105,16 +119,64 @@ describe('게임 화면 세우기(raiseGame)', () => {
     const imported = vi.spyOn(document, 'createElement');
     raiseGame(document, game, launch(), links)();
     const scripts = document.querySelectorAll('script').length;
-    expect(scripts).toBe(game.querySelectorAll('script').length);
+    expect(scripts).toBe(game.querySelectorAll('script:not([data-direct])').length);
     expect(imported.mock.calls.filter(([tag]) => tag === 'script')).toHaveLength(scripts);
     imported.mockRestore();
   });
 
-  it('덮개 밑에서 늦게 온 사진이 서서히 나타나는 중이었어도, 걷을 때는 다 선 모습이다', () => {
+  it('로딩 사진은 덮개가 그려 둔 그 요소를 물려받는다 — 새로 받거나 풀며 비지 않는다', () => {
+    const shown = launch().querySelector('.launch__art img')!;
+    shown.setAttribute('src', '/site/alpine-amg-2560.webp');
+    shown.setAttribute('style', 'left: 1px');
     const { reveal } = raise();
-    const art = document.getElementById('boot-art')!;
-    art.className = 'is-late';
+    // 사진마다 다른 맞춤(index.html :root[data-boot-photo])은 덮개를 걷기 전에 정해져 있다.
+    expect(document.documentElement.dataset.bootPhoto).toBe('alpine-amg');
     reveal();
-    expect(art.className).toBe('');
+    const imgs = document.querySelectorAll('#boot-art img');
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0]).toBe(shown);
+    expect(shown.hasAttribute('style')).toBe(false);
+  });
+});
+
+describe('이어받기(handOver)', () => {
+  const start = (over: Partial<Parameters<typeof handOver>[0]> = {}): Promise<void> =>
+    handOver({ launch: launch(), href: '/play/?fullscreen=1', page: Promise.resolve(GAME), covered: Promise.resolve(), fullscreen: Promise.resolve(true), ...over });
+  const onLanding = (): boolean => document.querySelector('main') !== null && location.pathname === '/';
+  beforeEach(() => history.replaceState(null, '', '/'));
+  afterEach(() => vi.useRealTimers());
+
+  it('덮개가 다 덮기 전에는 랜딩을 건드리지 않고, 게임 스크립트는 전체 화면이 정해진 뒤에 붙인다', async () => {
+    let cover!: () => void, settle!: (on: boolean) => void;
+    const done = start({ covered: new Promise((r) => (cover = r)), fullscreen: new Promise((r) => (settle = r)) });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onLanding()).toBe(true);
+    cover();
+    await vi.waitFor(() => expect(location.pathname + location.search).toBe('/play/?fullscreen=1'));
+    expect(document.getElementById('boot')).not.toBeNull();
+    expect(document.querySelector('script[type="module"]')).toBeNull();
+    settle(true);
+    await done;
+    expect(document.querySelector('script[type="module"]')!.getAttribute('src')).toBe('/assets/game-new.js');
+    expect(document.documentElement.dataset.fullscreen).toBe('on');
+  });
+
+  it('전체 화면을 거절당했으면 켜졌다고 적지 않는다(게임이 타이틀에서 시작할 때 다시 켠다)', async () => {
+    await start({ fullscreen: Promise.resolve(false) });
+    expect(document.documentElement.dataset.fullscreen).toBeUndefined();
+  });
+
+  it(`게임 HTML이나 CSS가 ${PREPARE_MS / 1000}초 안에 오지 않으면 그만두고 랜딩을 그대로 둔다 — 부른 쪽이 페이지를 옮긴다(덮개에 갇히지 않는다)`, async () => {
+    vi.useFakeTimers();
+    const stuck = expect(start({ page: new Promise(() => {}) })).rejects.toThrow('제때');
+    await vi.advanceTimersByTimeAsync(PREPARE_MS);
+    await stuck;
+    expect(onLanding()).toBe(true);
+    vi.spyOn(HTMLLinkElement.prototype, 'addEventListener').mockImplementation(() => {}); // CSS가 왔다는 소식이 끝내 없다
+    const hung = expect(start()).rejects.toThrow('제때');
+    await vi.advanceTimersByTimeAsync(PREPARE_MS);
+    await hung;
+    expect(onLanding()).toBe(true);
+    vi.restoreAllMocks();
   });
 });

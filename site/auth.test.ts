@@ -250,6 +250,20 @@ describe('initAuth: html[data-auth]와 화면 세션', () => {
     expect([root.dataset.auth, seen]).toEqual([undefined, [null]]);
   });
 
+  it('게임이 이어받은 뒤에는 로그인 창의 늦은 답(refresh)도 묻거나 적지 않는다', async () => {
+    vi.resetModules();
+    const [{ initAuth }, { endLanding }] = await Promise.all([import('./auth'), import('./life')]);
+    const root = { dataset: {} as DOMStringMap };
+    const { fetchFn, calls } = server(ok(answer()));
+    const storage = memory();
+    const auth = initAuth(() => {}, { storage, ask: true, fetchFn, root });
+    endLanding();
+    root.dataset = {};
+    storage.setItem(ACCOUNT_KEY, JSON.stringify(ME));
+    auth.refresh();
+    expect([root.dataset.auth, calls.length]).toEqual([undefined, 0]);
+  });
+
   it('로그아웃: 성공하면 로그인 전, 실패하면 그대로', async () => {
     const a = setup(signedIn(), true, ok(answer()), ok({ ok: true }));
     await vi.waitFor(() => expect(a.root.dataset.auth).toBe('in'));

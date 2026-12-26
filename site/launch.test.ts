@@ -340,6 +340,22 @@ describe('전체 화면으로 커지는 사이에도 사진이 화면을 가득 
     expect(box(art)).toEqual(['-119.04px', '0px', '1920px', '1080px']);
   });
 
+  it('켜는 순간 떠 있는 사진 파일로 붙박는다 — 화면이 커지면 브라우저가 더 큰 후보를 새로 받으며 그동안 사진이 빈다', () => {
+    const { launch, art } = overlay(1440, 773);
+    art.setAttribute('srcset', '/site/sunset-lambo-1600.webp 1600w, /site/sunset-lambo-2560.webp 2560w');
+    art.setAttribute('src', '/site/sunset-lambo-1920.webp');
+    Object.defineProperty(art, 'currentSrc', { configurable: true, value: 'http://localhost:3000/site/sunset-lambo-1600.webp' });
+    openLaunch(launch);
+    expect([art.getAttribute('src'), art.hasAttribute('srcset')]).toEqual(['/site/sunset-lambo-1600.webp', false]);
+  });
+
+  it('아직 아무 사진도 받지 못했으면 후보를 그대로 둔다', () => {
+    const { launch, art } = overlay(1440, 773);
+    art.setAttribute('srcset', '/site/sunset-lambo-1600.webp 1600w');
+    openLaunch(launch);
+    expect(art.getAttribute('srcset')).toBe('/site/sunset-lambo-1600.webp 1600w');
+  });
+
   it('켜지 않은 덮개는 건드리지 않는다', () => {
     const { launch, art } = overlay(1440, 773);
     fitLaunch(launch);
@@ -353,6 +369,19 @@ describe('전체 화면으로 커지는 사이에도 사진이 화면을 가득 
     expect(box(art)).toEqual(['', '', '', '']);
     const css = bodies(siteCss, '.launch__art img')[0]!;
     expect([decl(css, 'left'), decl(css, 'top'), decl(css, 'width'), decl(css, 'height'), decl(css, 'object-fit')]).toEqual(['0', '0', '100%', '100%', 'cover']);
+  });
+
+  it('전체 화면으로 커지거나 다 덮으면 스크롤바 자리도 걷는다 — 오른쪽 끝에 어두운 띠가 남지 않게(그 전에 걷으면 보이는 랜딩이 밀린다)', () => {
+    const { launch } = overlay(1440, 773);
+    for (const then of [fitLaunch, settleLaunch]) {
+      openLaunch(launch);
+      expect(launch.classList.contains('is-wide')).toBe(false);
+      then(launch);
+      expect(launch.classList.contains('is-wide')).toBe(true);
+      closeLaunch(launch);
+    }
+    expect(decl(bodies(siteCss, 'html:has(.launch.is-wide)')[0]!, 'scrollbar-gutter')).toBe('auto');
+    expect(launch.classList.contains('is-wide')).toBe(false);
   });
 
   it('움직임을 줄인 화면은 펼치지 않고 바로 다 선다', () => {
