@@ -1,9 +1,9 @@
 // 서킷이 넷일 때의 화면들(레이스 설정 · 기록 도전 설정 · 내 기록 · 랭킹 · 친구 방의 레이스 설정)을 여러 창 크기로 찍는다. 진짜 메뉴를 키보드로 열고, 계정의 답(/api)만 흉내 낸다.
-//   개발 서버를 5188에 띄운 뒤: node docs/plans/2026-12-25-canyon-track/screens.mjs <폴더> [--only records,setup,challenge,board,room] [--state full,empty,nocanyon] [--sizes 1920x1080,1280x650] [--track canyon] [--url http://localhost:5188/]
+//   개발 서버를 5188에 띄운 뒤: node docs/plans/2026-12-25-canyon-track/screens.mjs <폴더> [--only records,setup,challenge,board,room] [--state full,empty,nocanyon] [--sizes 1920x1080,1280x650] [--track canyon] [--quality high] [--url http://localhost:5188/]
 import { chromium } from '@playwright/test'; import { mkdirSync } from 'node:fs';
 const argv = process.argv.slice(2), out = argv[0]; mkdirSync(out, { recursive: true });
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return (i >= 0 ? argv[i + 1] : d).split(','); };
-const only = arg('only', 'setup,challenge,records,board,room'), states = arg('state', 'full,empty,nocanyon'), sizes = arg('sizes', '1920x1080,1366x768,1280x720,1280x650,1024x768').map((s) => s.split('x').map(Number)), [track] = arg('track', 'canyon'), [url] = arg('url', 'http://localhost:5188/');
+const only = arg('only', 'setup,challenge,records,board,room'), states = arg('state', 'full,empty,nocanyon'), sizes = arg('sizes', '1920x1080,1366x768,1280x720,1280x650,1024x768').map((s) => s.split('x').map(Number)), [track] = arg('track', 'canyon'), [quality] = arg('quality', 'high'), [url] = arg('url', 'http://localhost:5188/');
 const CARS = ['porsche-911-gt3-rs', 'mercedes-amg-gt-black-series', 'bugatti-chiron-super-sport', 'ferrari-812-competizione', 'mazda-rx7', 'lamborghini-aventador-svj', 'nissan-gtr-nismo', 'mclaren-720s', 'audi-r8-v10', 'bmw-m4-csl', 'ford-mustang-gt500', 'porsche-taycan-turbo-gt'];
 const LAP = { coast: 61234, canyon: 83281, alpine: 84412, city: 92876 }, TOD = ['day', 'sunset', 'night', 'day'], W = ['clear', 'rain', 'fog', 'snow'];
 const answer = (state) => {
@@ -22,10 +22,10 @@ const run = async (state) => {
   await p.routeWebSocket(/localhost:5188/, () => {});
   await p.route('**/api/records*', (r) => r.fulfill({ json: r.request().url().includes('track=') ? {} : answer(state) }));
   await p.route('**/api/board*', (r) => r.fulfill({ json: board() }));
-  await p.addInitScript(([trackId]) => {
-    localStorage.setItem('apex-overdrive:save', JSON.stringify({ version: 4, settings: { quality: 'high', assists: 0, volume: 0, qualityCheck: 'answered' }, last: { carId: 'mercedes-amg-gt-black-series', trackId, timeOfDay: 'day', weather: 'clear', laps: 3, opponents: 7 }, seen: { challengeIntro: true } }));
+  await p.addInitScript(([trackId, quality]) => {
+    localStorage.setItem('apex-overdrive:save', JSON.stringify({ version: 4, settings: { quality, assists: 0, volume: 0, qualityCheck: 'answered' }, last: { carId: 'mercedes-amg-gt-black-series', trackId, timeOfDay: 'day', weather: 'clear', laps: 3, opponents: 7 }, seen: { challengeIntro: true } }));
     localStorage.setItem('apex-overdrive:account', JSON.stringify({ nickname: '붉은협곡', id: 7 }));
-  }, [track]);
+  }, [track, quality]);
   await p.goto(`${url}?perfcheck=0`);
   await p.waitForFunction(() => { const v = document.querySelector('.scene-veil'); return document.documentElement.dataset.ready === '1' && (!v || Number(v.style.opacity || '1') < 0.01); }, undefined, { timeout: 60000 });
   await p.waitForTimeout(1200); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
