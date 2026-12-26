@@ -49,15 +49,21 @@ export function mergeParts(parts: BufferGeometry[]): BufferGeometry {
   return merged;
 }
 
-const VERTEX_HEADER = /* glsl */ `
-attribute vec4 aPbr;
-varying vec4 vPbr;
+/**
+ * 정점에 적은 값은 삼각형 안쪽에서만 잰다(centroid). 화소보다 가는 삼각형은 화소 한가운데가 삼각형 밖에 놓여, 그냥 재면 색이 꼭짓점 값의 밖으로 튄다
+ * → 반사가 수십 배가 되어 상대 차의 모서리가 한 프레임씩 하얗게 번쩍였다(2026-12-27, 모든 브라우저).
+ * 맥의 파이어폭스는 centroid를 무시한다 → 색은 0~1에 묶는다(COLOR).
+ */
+const VARYINGS = /* glsl */ `
+centroid varying vec4 vPbr;
+centroid varying vec3 vPartColor;
 varying vec3 vPartPos;
 `;
 
-const FRAGMENT_HEADER = /* glsl */ `
-varying vec4 vPbr;
-varying vec3 vPartPos;
+const VERTEX_HEADER = `
+attribute vec4 aPbr;${VARYINGS}`;
+
+const FRAGMENT_HEADER = /* glsl */ `${VARYINGS}
 uniform float uSpinBlur;
 uniform vec3 uPaint;
 uniform float uLampHead;
@@ -81,6 +87,7 @@ float partGrille(vec3 p) {
 `;
 
 const COLOR = /* glsl */ `
+diffuseColor.rgb = diffuse * clamp(vPartColor, 0.0, 1.0);
 float partPattern = floor(vPbr.w + 0.5);
 if (partPattern == 1.0) {
   diffuseColor.rgb *= partWeave(vPartPos.xz + vPartPos.yy * 0.7);
@@ -162,7 +169,7 @@ export function createPartsMaterial(spinBlurOrUniforms?: { value: number } | Par
     },
     vertexHeader: VERTEX_HEADER,
     fragmentHeader: FRAGMENT_HEADER,
-    vertexAfter: [['#include <begin_vertex>', 'vPbr = aPbr; vPartPos = position;']],
+    vertexAfter: [['#include <begin_vertex>', 'vPbr = aPbr; vPartColor = color; vPartPos = position;']],
     fragmentAfter: [
       ['#include <color_fragment>', COLOR],
       ['#include <roughnessmap_fragment>', 'roughnessFactor = vPbr.x;'],
