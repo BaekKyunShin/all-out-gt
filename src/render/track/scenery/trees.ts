@@ -19,6 +19,7 @@ import {
 } from 'three';
 import treeMeta from '../../../data/treeMeta.json';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../core/materialPatch';
+import { sceneLoad } from '../../core/pendingLoads';
 import type { TreeSpot } from './cityPlan';
 
 /** 굽힌 나무 한 종(scripts/assets/trees.mjs). 길이는 원본 모델 기준(m). */
@@ -343,13 +344,13 @@ export function buildStreetTrees(spots: readonly TreeSpot[]): StreetTrees {
   mesh.customDepthMaterial = depth;
   mesh.visible = false;
   if (typeof createImageBitmap !== 'undefined' && list.length > 0) {
-    void loadAtlas()
-      .then(([color, normal]) => {
+    void sceneLoad(
+      loadAtlas().then(([color, normal]) => {
         shared.uTreeColor.value = color;
         shared.uTreeNormal.value = normal;
         mesh.visible = true;
-      })
-      .catch(() => undefined);
+      }),
+    ).catch(() => undefined);
   }
   return { mesh, materials: [mat, depth] };
 }

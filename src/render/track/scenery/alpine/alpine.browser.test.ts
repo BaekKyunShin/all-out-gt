@@ -193,10 +193,38 @@ describe('알프스 땅과 산', () => {
       await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce(), { timeout: 20_000, interval: 50 });
       shoot(scene, cam);
       expect(r.info.programs!.length).toBe(programs);
+      // 바로 앞의 빛 한 벌은 되돌아올 때 쓰려고 들고 있는다.
+      expect(r.info.memory.textures).toBeLessThanOrEqual(textures + 1);
+      alps.release();
       expect(r.info.memory.textures).toBe(textures);
     }
     expect(errors).toEqual([]);
   }, 90_000);
+
+  it('받아 둔 조건으로 바꾸면 그 자리에서 산까지 다 바뀐다: 뒤늦게 다시 알리지 않고, 다 선 채로다', async () => {
+    const look = (c: ReturnType<typeof at>): Float32Array => {
+      GLOBAL_UNIFORMS.uSnow.value = c.snowCover;
+      alps.applyConditions(c);
+      return shoot(scene, cam);
+    };
+    const changed = vi.fn();
+    alps.onChange = changed;
+    const snow = at('day', 'snow');
+    const before = look(at('day'));
+    await alps.prepare(snow);
+    // 받아 두기만 해서는 화면이 그대로다.
+    expect(shoot(scene, cam)).toEqual(before);
+    const after = look(snow);
+    expect(alps.loaded).toBe(true);
+    expect(after).not.toEqual(before);
+    await new Promise((done) => setTimeout(done, 1000));
+    expect(shoot(scene, cam)).toEqual(after);
+    // 바로 앞의 빛은 들고 있다: 되돌아갈 때는 받지 않아도 한 번에 바뀐다.
+    expect(look(at('day'))).toEqual(before);
+    expect(alps.loaded).toBe(true);
+    expect(changed).not.toHaveBeenCalled();
+    alps.release();
+  }, 40_000);
 
   it('빠르게 여러 번 바꾸면 마지막 조건의 빛만 남는다', async () => {
     const changed = vi.fn();
@@ -378,6 +406,52 @@ describe('알프스 땅과 산', () => {
     }, (nth) => (nth === 1 ? Promise.reject(new TypeError('끊김')) : undefined));
   }, 90_000);
 
+  it('빛이 정한 시간보다 늦게 와도 기다림은 풀리고, 온 때 끼운다', async () => {
+    vi.stubGlobal('Worker', undefined);
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    await without(/far_0_night\.webp/, async (bare) => {
+      await bare.ready;
+      const changed = vi.fn();
+      bare.onChange = changed;
+      await bare.prepare(at('night'));
+      bare.applyConditions(at('night'));
+      await bare.ready;
+      expect(bare.loaded).toBe(true);
+      expect(changed).not.toHaveBeenCalled();
+      release();
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce(), { timeout: 20_000, interval: 50 });
+    }, (_nth, real) => gate.then(real), 6000);
+  }, 90_000);
+
+  it('앞서 고른 빛이 나중에 와도 마지막에 고른 빛을 밀어내지 않고, 내놓은(release) 뒤에 온 빛은 올리지 않는다', async () => {
+    vi.stubGlobal('Worker', undefined);
+    let release!: () => void;
+    let gate = new Promise<void>((done) => (release = done));
+    await without(/far_0_snow\.webp/, async (bare) => {
+      await bare.ready;
+      const changed = vi.fn();
+      bare.onChange = changed;
+      const late = bare.prepare(at('day', 'snow'));
+      await bare.prepare(at('night'));
+      release();
+      await late;
+      bare.applyConditions(at('night'));
+      expect(bare.loaded, '밤 빛을 그대로 들고 있다').toBe(true);
+      expect(changed).not.toHaveBeenCalled();
+      bare.release();
+      // 눈을 골랐다가 되돌리고 메뉴를 떠난다.
+      gate = new Promise<void>((done) => (release = done));
+      const upload = vi.spyOn(r, 'initTexture');
+      const gone = bare.prepare(at('day', 'snow'));
+      bare.release();
+      release();
+      await gone;
+      expect(upload).not.toHaveBeenCalled();
+      upload.mockRestore();
+    }, (_nth, real) => gate.then(real));
+  }, 90_000);
+
   it('빛을 갈아 끼우는 동안은 아직 다 선 것이 아니다', async () => {
     const a = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7);
     a.applyConditions(at('day'));
@@ -390,6 +464,21 @@ describe('알프스 땅과 산', () => {
     expect(a.loaded).toBe(true);
     a.dispose();
   }, 60_000);
+
+  it('빛을 받아 두지 못해도 받아 두기는 끝나고, 바꾸면 다시 물어 끼운다', async () => {
+    vi.stubGlobal('Worker', undefined);
+    await without(/far_0_night\.webp/, async (bare, warn) => {
+      await bare.ready;
+      await bare.prepare(at('night'));
+      expect(warn).toHaveBeenCalledOnce();
+      const changed = vi.fn();
+      bare.onChange = changed;
+      bare.applyConditions(at('night'));
+      expect(bare.loaded).toBe(false);
+      await bare.ready;
+      expect(changed).toHaveBeenCalledOnce();
+    }, (nth) => (nth <= 2 ? Promise.reject(new TypeError('끊김')) : undefined));
+  }, 90_000);
 
   it('붙이기 전에 셰이더를 짓게 넘긴다(warm): 짓는 동안에는 아직 보이지 않는다', async () => {
     const a = buildAlpineScenery(track, ALPINE_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7);

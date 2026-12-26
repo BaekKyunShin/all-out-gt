@@ -25,6 +25,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Conditions } from '../../../data/conditions';
 import propMeta from '../../../data/propMeta.json';
 import { patchMaterial } from '../../core/materialPatch';
+import { sceneLoad } from '../../core/pendingLoads';
 import { loadTextureArray } from '../../core/textureArray';
 import { GLOW, binGeometry, bollardGeometry, signGeometry, soilGeometry, trafficLightGeometry, type PropLayers } from './propGeometry';
 import type { PropKind, PropSpot } from './propsPlan';
@@ -420,7 +421,7 @@ export function buildStreetProps(spots: readonly PropSpot[]): StreetProps {
   group.add(pools);
   owned.push(pools.geometry, pools.material as Material, pools);
 
-  const ready = (async () => {
+  const ready = sceneLoad((async () => {
     if (!spots.length) return;
     const base = `${import.meta.env.BASE_URL}assets/props/`;
     const tex = (map: string) => META.layers.map((k) => `${base}tex/${k}_${map}.webp`);
@@ -496,7 +497,7 @@ export function buildStreetProps(spots: readonly PropSpot[]): StreetProps {
     group.add(leaves.batch);
     owned.push(leaves.batch);
     for (const g of [...allGeos(), ...Object.values(shapes).flatMap((l) => l.flatMap((s) => [s.near, s.far]))]) g.dispose();
-  })();
+  })());
 
   return {
     group,

@@ -15,6 +15,7 @@ import {
 } from 'three';
 import type { Conditions } from '../../data/conditions';
 import { patchMaterial } from '../core/materialPatch';
+import { sceneLoad } from '../core/pendingLoads';
 import type { QualityLevel } from '../core/quality';
 import { ROAD_SSR_UNIFORMS, SSR_RECEIVER_GLSL, WATER_SSR_UNIFORMS, trackWaterReceiver, waterSsrAlphaGlsl } from '../core/ssrState';
 import { SKY_REFLECTION } from '../env/skyReflection';
@@ -118,14 +119,16 @@ function useSharedTexture(url: string, use: (t: Texture) => void): () => void {
   if (!s) {
     const entry: { tex?: Texture; waiting: Set<(t: Texture) => void> } = { waiting: new Set() };
     sharedTextures.set(url, entry);
-    new TextureLoader().load(url, (t) => {
-      t.wrapS = RepeatWrapping;
-      t.wrapT = RepeatWrapping;
-      t.anisotropy = 4;
-      entry.tex = t;
-      for (const w of entry.waiting) w(t);
-      entry.waiting.clear();
-    });
+    void sceneLoad(
+      new TextureLoader().loadAsync(url).then((t) => {
+        t.wrapS = RepeatWrapping;
+        t.wrapT = RepeatWrapping;
+        t.anisotropy = 4;
+        entry.tex = t;
+        for (const w of entry.waiting) w(t);
+        entry.waiting.clear();
+      }),
+    ).catch(() => undefined);
     s = entry;
   }
   if (s.tex) {

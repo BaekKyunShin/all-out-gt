@@ -78,6 +78,29 @@ export class Rivals {
     return this.inFlight;
   }
 
+  /** 직접 만든 차로 서서 실사 모델을 기다리는 차가 있다(못 받기로 정해진 차는 아니다). */
+  get arriving(): boolean {
+    return this.list.some((r) => r.swap.busy);
+  }
+
+  /** 이 그리드를 바로 실사 모델로 세울 수 있다: 차종 원본이 모두 와 있고(모델이 없는 차종은 세지 않는다), 다시 쓸 차 가운데 바뀌는 중인 것이 없다. */
+  has(entries: readonly RivalEntry[], devModel = false): boolean {
+    return entries.every(({ spec }) => {
+      const fit = modelFitFor(spec, devModel);
+      return !fit || (carTemplateNow(spec, fit) !== undefined && !this.standing([spec]).some((r) => r.swap.busy));
+    });
+  }
+
+  /** 이 그리드의 차들을 실사 모델로 세울 준비를 마친다(못 받은 차종은 직접 만든 차로 정해진다). 서지 않을 차는 기다리지 않는다. */
+  async gather(entries: readonly RivalEntry[], devModel = false): Promise<void> {
+    await this.prepare(entries, devModel);
+    await Promise.all(this.standing(entries.map((e) => e.spec)).map((r) => r.swap.done));
+  }
+
+  private standing(specs: readonly CarSpec[]): Rival[] {
+    return this.list.filter((r) => specs.includes(r.spec));
+  }
+
   /**
    * 차종 원본을 받아 둔다(같은 차종은 한 번만). 다 받으면 그 뒤로는 바로 세울 수 있다(carTemplateNow).
    * wanted = 차례가 왔을 때 아직 쓸 것인가. 아니면 받지 않고 거부한다.
