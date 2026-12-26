@@ -1789,6 +1789,11 @@ export class Game {
     return false;
   }
 
+  /** 전체 화면이 켜지고 꺼질 때: 조작 안내의 F 이름. */
+  setFullscreen(on: boolean): void {
+    this.hint.setFullscreen(on);
+  }
+
   /** 브라우저가 Esc로 전체 화면을 껐다: 그 Esc는 레이스 포기가 아니다. 이미 묻던 것도, 아직 읽지 않은 누름도 버린다(뒤따라 오는 Esc는 listenFullscreenKeys가 삼킨다). */
   forgetEsc(): void {
     this.quitAsk.cancel();
