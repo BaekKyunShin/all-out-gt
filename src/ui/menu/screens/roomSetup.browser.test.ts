@@ -80,14 +80,14 @@ describe('방장의 레이스 설정', () => {
     await open();
     m.calls.tracks.length = m.calls.conditions.length = 0;
     await press('{ArrowRight}');
-    expect([chosen('트랙'), m.calls.tracks]).toEqual(['레드 캐니언 서킷', ['canyon']]);
+    expect([chosen('트랙'), m.calls.tracks]).toEqual(['알프스 밸리 서킷', ['alpine']]);
     await press('{ArrowDown}{ArrowRight}');
     expect(m.calls.conditions.at(-1)).toEqual({ timeOfDay: 'night', weather: 'clear' });
     expect(m.root().dataset.tod).toBe('night'); // 가림막도 그 장면의 것
     await press('{ArrowDown}{ArrowDown}{ArrowRight}');
-    expect(m.$('.mn-setup__aside')!.textContent).toBe('총11.4 km'); // 레드 캐니언 3.8 km × 3랩(크레센트 베이면 다르다)
+    expect(m.$('.mn-setup__aside')!.textContent).toBe('총11.1 km'); // 레드 캐니언 3.8 km × 3랩(크레센트 베이면 다르다)
     expect(sent()).toEqual([]);
-    await expect.poll(sent, { timeout: 2000 }).toEqual([{ ...BASE, trackId: 'canyon', timeOfDay: 'night', laps: 3 }]);
+    await expect.poll(sent, { timeout: 2000 }).toEqual([{ ...BASE, trackId: 'alpine', timeOfDay: 'night', laps: 3 }]);
     expect(m.screen()).toBe('setup');
   });
 

@@ -317,14 +317,14 @@
                 <td data-lap="coast:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
               </tr>
               <tr>
-                <th scope="row">레드 캐니언</th>
-                <td data-lap="canyon:race"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
-                <td data-lap="canyon:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
-              </tr>
-              <tr>
                 <th scope="row">알프스 밸리</th>
                 <td data-lap="alpine:race"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
                 <td data-lap="alpine:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">레드 캐니언</th>
+                <td data-lap="canyon:race"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
+                <td data-lap="canyon:challenge"><span class="skel"><span class="sr-only">불러오는 중</span></span><span class="lap is-none"><span aria-hidden="true">–:––.–––</span><span class="sr-only">기록 없음</span></span></td>
               </tr>
               <tr>
                 <th scope="row">네오 시티</th>
@@ -352,7 +352,7 @@
         <header class="block__head"><h2 id="circuits-title">서킷</h2></header>
         <ul class="circuits__list">
           <!-- 사진은 글 없이, 이름과 길이는 사진 아래에. 크레센트 베이는 출발 전 시네마틱과 같은 구도(첫 화면 장과 다른 자리),
-               레드 캐니언은 노을 진 쌍둥이 바위탑(사용자 고름, 2026-12-26), 알프스 밸리는 눈 덮인 베터호른(사용자 고름, 2026-12-24), 네오 시티는 비 오는 밤의 GT-R(사용자 고름, 2026-12-25).
+               알프스 밸리는 눈 덮인 베터호른(사용자 고름, 2026-12-24), 레드 캐니언은 노을 진 쌍둥이 바위탑(사용자 고름, 2026-12-26), 네오 시티는 비 오는 밤의 GT-R(사용자 고름, 2026-12-25).
                차례는 게임 메뉴와 같고, 네오 시티 띠만 높다(site.css). -->
           <li class="circuit circuit--coast">
             <div class="circuit__media" data-circuit>
@@ -365,17 +365,6 @@
               <p class="circuit__len"><span class="num"><!--@km:coast--></span><small>km</small></p>
             </div>
           </li>
-          <li class="circuit circuit--canyon">
-            <div class="circuit__media" data-circuit>
-              <img src="/site/circuit-canyon-1600.webp" srcset="/site/circuit-canyon-960.webp 960w, /site/circuit-canyon-1600.webp 1600w, /site/circuit-canyon-2560.webp 2560w, /site/circuit-canyon-3840.webp 3840w"
-                sizes="(min-width: 1251px) 100vw, 1251px" width="1600" height="405" loading="lazy" decoding="async"
-                alt="노을 진 레드 캐니언의 거대한 쌍둥이 바위탑 아래를 달려오는 노란 페라리 812" />
-            </div>
-            <div class="circuit__text">
-              <h3 class="circuit__name">레드 캐니언 서킷</h3>
-              <p class="circuit__len"><span class="num"><!--@km:canyon--></span><small>km</small></p>
-            </div>
-          </li>
           <li class="circuit circuit--alpine">
             <div class="circuit__media" data-circuit>
               <img src="/site/circuit-alpine-1600.webp" srcset="/site/circuit-alpine-960.webp 960w, /site/circuit-alpine-1600.webp 1600w, /site/circuit-alpine-2560.webp 2560w, /site/circuit-alpine-3840.webp 3840w"
@@ -385,6 +374,17 @@
             <div class="circuit__text">
               <h3 class="circuit__name">알프스 밸리 서킷</h3>
               <p class="circuit__len"><span class="num"><!--@km:alpine--></span><small>km</small></p>
+            </div>
+          </li>
+          <li class="circuit circuit--canyon">
+            <div class="circuit__media" data-circuit>
+              <img src="/site/circuit-canyon-1600.webp" srcset="/site/circuit-canyon-960.webp 960w, /site/circuit-canyon-1600.webp 1600w, /site/circuit-canyon-2560.webp 2560w, /site/circuit-canyon-3840.webp 3840w"
+                sizes="(min-width: 1251px) 100vw, 1251px" width="1600" height="405" loading="lazy" decoding="async"
+                alt="노을 진 레드 캐니언의 거대한 쌍둥이 바위탑 아래를 달려오는 노란 페라리 812" />
+            </div>
+            <div class="circuit__text">
+              <h3 class="circuit__name">레드 캐니언 서킷</h3>
+              <p class="circuit__len"><span class="num"><!--@km:canyon--></span><small>km</small></p>
             </div>
           </li>
           <li class="circuit circuit--city">
@@ -615,8 +615,8 @@
             <select id="bug-where" name="where">
               <option value="">잘 모르겠습니다</option>
               <option>크레센트 베이 서킷</option>
-              <option>레드 캐니언 서킷</option>
               <option>알프스 밸리 서킷</option>
+              <option>레드 캐니언 서킷</option>
               <option>네오 시티 서킷</option>
               <option>기록 도전·랭킹</option>
               <option>친구와 레이스</option>

@@ -306,7 +306,7 @@ describe('레이스 설정 — 트랙 카드', () => {
     await document.fonts.ready;
     for (const a of document.getAnimations()) a.finish();
     const tiles = [...group('트랙').querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(tiles.map((t) => t.textContent)).toEqual(['크레센트 베이', '레드 캐니언', '알프스 밸리', '네오 시티']);
+    expect(tiles.map((t) => t.textContent)).toEqual(['크레센트 베이', '알프스 밸리', '레드 캐니언', '네오 시티']);
     const boxes = tiles.map((t) => t.getBoundingClientRect());
     tiles.forEach((t, i) => {
       const name = document.createRange();
@@ -349,7 +349,7 @@ describe('레이스 설정 — 트랙 카드', () => {
       await press(key);
       seen.push(save.data.last.trackId);
     }
-    expect(seen).toEqual(['canyon', 'alpine', 'city', 'city', 'alpine']);
+    expect(seen).toEqual(['alpine', 'canyon', 'city', 'city', 'canyon']);
   });
 });
 

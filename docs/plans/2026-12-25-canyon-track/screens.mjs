@@ -5,7 +5,7 @@ const argv = process.argv.slice(2), out = argv[0]; mkdirSync(out, { recursive: t
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return (i >= 0 ? argv[i + 1] : d).split(','); };
 const only = arg('only', 'setup,challenge,records,board,room'), states = arg('state', 'full,empty,nocanyon'), sizes = arg('sizes', '1920x1080,1366x768,1280x720,1280x650,1024x768').map((s) => s.split('x').map(Number)), [track] = arg('track', 'canyon'), [quality] = arg('quality', 'high'), [url] = arg('url', 'http://localhost:5188/');
 const CARS = ['porsche-911-gt3-rs', 'mercedes-amg-gt-black-series', 'bugatti-chiron-super-sport', 'ferrari-812-competizione', 'mazda-rx7', 'lamborghini-aventador-svj', 'nissan-gtr-nismo', 'mclaren-720s', 'audi-r8-v10', 'bmw-m4-csl', 'ford-mustang-gt500', 'porsche-taycan-turbo-gt'];
-const LAP = { coast: 61234, canyon: 83281, alpine: 84412, city: 92876 }, TOD = ['day', 'sunset', 'night', 'day'], W = ['clear', 'rain', 'fog', 'snow'];
+const LAP = { coast: 61234, alpine: 84412, canyon: 83281, city: 92876 }, TOD = ['day', 'sunset', 'night', 'day'], W = ['clear', 'rain', 'fog', 'snow'];
 const answer = (state) => {
   const tracks = state === 'empty' ? [] : Object.keys(LAP).filter((t) => state !== 'nocanyon' || t !== 'canyon');
   return {

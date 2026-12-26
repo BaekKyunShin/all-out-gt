@@ -3,7 +3,7 @@
 // 가림막이 걷히는 동안 뒤에서 바뀌는 것도 센다(첫 화면은 --open).
 // 실행: 배포 빌드를 띄운 뒤(npx vite build && npx vite preview --port 4175 --strictPort)
 //   node scripts/perf/flicker.mjs --url http://localhost:4175 [--track alpine] [--steps snow,clear,sunset,rain,day,clear,night] [--net 20 [--latency 40]] [--wait 6000] [--first 9000] [--jump 1.5] [--spot 14] [--shots <폴더>]
-//   --steps: 시간대(day·sunset·night)·날씨(clear·rain·fog·snow)·서킷(coast·canyon·alpine·city)을 차례로 누른다. `snow+300`은 누른 뒤 300ms만 기다린다(빠르게 넘기기).
+//   --steps: 시간대(day·sunset·night)·날씨(clear·rain·fog·snow)·서킷(coast·alpine·canyon·city)을 차례로 누른다. `snow+300`은 누른 뒤 300ms만 기다린다(빠르게 넘기기).
 //   --first: 첫 화면이 열린 뒤 첫 단계까지 기다리는 시간(ms). 짧으면 미리 받기가 덜 끝난 채 누른다.
 //   --jump · --spot: 화면 전체 · 한 칸(16×9칸 가운데 가장 크게 바뀐 칸)의 평균 차이(0~255)가 이보다 커야 뜀이다. 결과의 「세기 12.1/40」이 이 둘이다.
 //     (밤 + 비는 번개가 쳐서 뜀으로 잡힌다.)
@@ -172,7 +172,7 @@ if (GARAGE > 0) {
     const from = await begin();
     await page.locator('.mn-setup .k-seg').getByRole('radio', { name: LABEL[step], exact: true }).click();
     await page.waitForTimeout(hold ? Number(hold) : WAIT);
-    await report(`${k + 1} ${raw}`, from, ['coast', 'canyon', 'alpine', 'city'].includes(step) ? 0 : 1);
+    await report(`${k + 1} ${raw}`, from, ['coast', 'alpine', 'canyon', 'city'].includes(step) ? 0 : 1);
   }
 }
 await browser.close();

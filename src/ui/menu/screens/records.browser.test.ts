@@ -15,8 +15,8 @@ beforeEach(() => {
 afterEach(() => m.dispose());
 
 /** 메뉴에서 고를 수 있는 트랙(기록 화면에 늘 나오는 칸), 차례대로. */
-const NAMES = ['크레센트 베이 서킷', '레드 캐니언 서킷', '알프스 밸리 서킷', '네오 시티 서킷'];
-const TRACK_IDS = ['coast', 'canyon', 'alpine', 'city'] as const;
+const NAMES = ['크레센트 베이 서킷', '알프스 밸리 서킷', '레드 캐니언 서킷', '네오 시티 서킷'];
+const TRACK_IDS = ['coast', 'alpine', 'canyon', 'city'] as const;
 
 const lap = { carId: 'porsche-911-gt3-rs', timeOfDay: 'sunset', weather: 'rain' } as const;
 
@@ -229,7 +229,7 @@ describe('기록 — 기록이 있을 때', () => {
     m.race.add(raceAt('proving', 61240, { carId: 'bugatti-chiron-super-sport', timeOfDay: 'night', weather: 'clear' }));
     m.menu.show('records');
     expect(m.texts('.mn-record .k-track__name')).toEqual([...NAMES, '프루빙 그라운드']);
-    expect(m.texts('.mn-record__v')).toEqual(['1:23.184', '1:24.120', '1:22.412', '1:04.512', '1:01.240']);
+    expect(m.texts('.mn-record__v')).toEqual(['1:23.184', '1:22.412', '1:24.120', '1:04.512', '1:01.240']);
   });
 });
 
@@ -466,7 +466,7 @@ describe('기록 — 기록 도전 줄', () => {
 
   it('그 줄에서 Enter → 그 트랙을 고른 채 기록 도전 설정, Esc는 기록으로(그 줄에 포커스)', async () => {
     m.race.add(raceAt('coast', 83184, lap));
-    for (const id of ['canyon', 'alpine', 'city']) m.race.add(raceAt(id, 64512, lap));
+    for (const id of ['alpine', 'canyon', 'city']) m.race.add(raceAt(id, 64512, lap));
     m.menu.show('records');
     // 읽는 화면(레이스 기록이 다 있다): 처음에는 포커스가 없고 Enter는 레이스 설정.
     expect(m.focused()).toBeNull();
@@ -478,7 +478,7 @@ describe('기록 — 기록 도전 줄', () => {
     expect(m.prompts()).toContain('Enter기록 도전');
     await press('{Enter}');
     expect(m.screen()).toBe('challenge');
-    expect(m.save.data.last.trackId).toBe('canyon');
+    expect(m.save.data.last.trackId).toBe('alpine');
     await press('{Escape}');
     expect(m.screen()).toBe('records');
     expect(m.focused()).toBe(row(1));
@@ -491,7 +491,7 @@ describe('기록 — 기록 도전 줄', () => {
     expect(m.prompts()).toContain('Enter기록 도전');
     await userEvent.click(row(1));
     expect(m.screen()).toBe('challenge');
-    expect(m.save.data.last.trackId).toBe('canyon');
+    expect(m.save.data.last.trackId).toBe('alpine');
   });
 
   it('첫 트랙이 비어 있으면 처음 포커스는 여전히 그 트랙의 권하는 버튼(레이스 설정으로)', () => {
@@ -562,7 +562,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
       rival: { choose: () => {}, view: () => undefined, subscribe: () => () => {} },
     };
     m.race.add(raceAt('coast', 83184, lap));
-    for (const id of ['canyon', 'alpine', 'city']) m.race.add(raceAt(id, 64512, lap));
+    for (const id of ['alpine', 'canyon', 'city']) m.race.add(raceAt(id, 64512, lap));
   });
 
   it('기록 도전 줄에 포커스하면 조작 안내 줄에 「L 랭킹」 — 내 기록이 없는 트랙이면 L은 그 줄의 트랙 × 지금 고른 날씨의 노면 순위, Esc로 그 줄에', async () => {
@@ -575,7 +575,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     expect(m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
     await press('l');
     expect(m.screen()).toBe('leaderboard');
-    expect(boards).toEqual([{ trackId: 'canyon', surface: 'wet' }]);
+    expect(boards).toEqual([{ trackId: 'alpine', surface: 'wet' }]);
     // 순위만 본다: 고른 트랙은 그대로
     expect(m.save.data.last.trackId).toBe('coast');
     await press('{Escape}');
@@ -591,15 +591,15 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     await press('{ArrowDown}');
     expect(m.focused()).toBe(row(1));
     const sheet = m.$('.mn-rec__sheet');
-    // 다른 PC에서 낸 협곡 최고 랩이 답에 들어와 합쳐졌다
-    m.race.add(raceAt('canyon', 60001, lap));
+    // 다른 PC에서 낸 알프스 최고 랩이 답에 들어와 합쳐졌다
+    m.race.add(raceAt('alpine', 60001, lap));
     m.setLoad(undefined);
     expect(m.$('.mn-rec__sheet')).not.toBe(sheet);
     expect(m.focused()).toBe(row(1));
     // 안내 줄은 돌아온 포커스를 따라 고친다(포커스가 자리 잡은 한 박자 뒤 — 같은 작업 안이라 그 사이 화면에 그려지지 않는다)
     await expect.poll(() => m.prompts()).toBe('↑↓항목Enter기록 도전L랭킹Esc뒤로');
     await press('l');
-    expect(boards).toEqual([{ trackId: 'canyon', surface: 'wet' }]);
+    expect(boards).toEqual([{ trackId: 'alpine', surface: 'wet' }]);
   });
 
   it('조용히 다시 그린 화면의 짜임이 달라 포커스가 없어지면(답에 새 트랙 칸) 안내 줄도 포커스 없는 꼴 — 「Enter 레이스 설정」, L 없음', async () => {
@@ -620,7 +620,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
   });
 
   it('L은 그 트랙에서 내 기록이 있는 노면: 지금 날씨(비 = 젖은 노면)에 기록이 없고 마른 노면에만 있으면 마른 노면 순위', async () => {
-    m.ghosts.submit(ghost({ trackId: 'canyon', surface: 'dry', weather: 'clear' }));
+    m.ghosts.submit(ghost({ trackId: 'alpine', surface: 'dry', weather: 'clear' }));
     m.save.update((d) => (d.last.weather = 'rain'));
     m.menu.show('records');
     await press('{ArrowDown}');
@@ -628,7 +628,7 @@ describe('기록 — 기록 도전 줄의 L 랭킹', () => {
     expect(m.focused()).toBe(row(1));
     await press('l');
     expect(m.screen()).toBe('leaderboard');
-    expect(boards).toEqual([{ trackId: 'canyon', surface: 'dry' }]);
+    expect(boards).toEqual([{ trackId: 'alpine', surface: 'dry' }]);
     // 고른 날씨는 그대로
     expect(m.save.data.last.weather).toBe('rain');
   });

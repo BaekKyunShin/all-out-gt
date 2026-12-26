@@ -8,7 +8,7 @@ describe('트랙 목록', () => {
   });
 
   it('기록 도전(과 메뉴)에서 고를 수 있는 트랙: 개발용 시험 트랙만 뺀다 — 온라인 기록 검증도 이것으로 칸을 거른다', () => {
-    expect(TRACKS.filter(isChallengeTrack).map((t) => t.id)).toEqual(['coast', 'canyon', 'alpine', 'city']);
+    expect(TRACKS.filter(isChallengeTrack).map((t) => t.id)).toEqual(['coast', 'alpine', 'canyon', 'city']);
     expect(isChallengeTrack(trackById('proving')!)).toBe(false);
   });
 });

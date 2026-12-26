@@ -5,8 +5,8 @@ import { COAST_CIRCUIT } from './coast';
 import { PROVING_GROUND } from './proving';
 import type { TrackDef } from './types';
 
-/** 트랙 목록(메뉴·기록 화면 순서). 맨 앞이 기본 트랙, 쉬운 것부터: 1번 해안, 2번 협곡, 3번 알프스, 4번 도심. */
-export const TRACKS: readonly TrackDef[] = [COAST_CIRCUIT, CANYON_CIRCUIT, ALPINE_CIRCUIT, CITY_CIRCUIT, PROVING_GROUND];
+/** 트랙 목록(메뉴·기록 화면·랜딩의 순서 — 사용자 결정 2026-12-26). 맨 앞이 기본 트랙: 1번 해안, 2번 알프스, 3번 협곡, 4번 도심. */
+export const TRACKS: readonly TrackDef[] = [COAST_CIRCUIT, ALPINE_CIRCUIT, CANYON_CIRCUIT, CITY_CIRCUIT, PROVING_GROUND];
 
 export function trackById(id: string): TrackDef | undefined {
   return TRACKS.find((t) => t.id === id);

@@ -5,7 +5,7 @@ import { fork } from 'node:child_process'; import { writeFileSync } from 'node:f
 const load = async () => (await runnerImport(resolve('docs/plans/2026-12-25-canyon-track/logs.ts'), { root: process.cwd(), logLevel: 'error' })).module;
 if (process.send) { const m = await load(); process.on('message', ({ track, cars, all }) => { process.send(m.measure(track, cars, all)); }); process.send('ready'); }
 else {
-  const [what, arg] = process.argv.slice(2), all = what === 'laps', tracks = all ? [arg ?? 'canyon'] : ['coast', 'canyon', 'alpine', 'city'];
+  const [what, arg] = process.argv.slice(2), all = what === 'laps', tracks = all ? [arg ?? 'canyon'] : ['coast', 'alpine', 'canyon', 'city'];
   const jobs = tracks.flatMap((track) => Array.from({ length: 12 }, (_, i) => ({ track, cars: [i], all }))), rows = [];
   await Promise.all(Array.from({ length: 6 }, () => new Promise((done) => { const w = fork(fileURLToPath(import.meta.url)); const next = () => { const j = jobs.shift(); if (j) w.send(j); else { w.kill(); done(); } }; w.on('message', (m) => { if (m !== 'ready') rows.push(...m); next(); }); })));
   const by = (k) => rows.map((r) => r[k]).sort((a, b) => a - b), top = (k) => rows.reduce((a, r) => (r[k] > a[k] ? r : a)), say = (r) => `${r.car} ${r.surface} ${r.style} ${(r.ticks / 120).toFixed(0)}초`;

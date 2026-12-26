@@ -4,7 +4,7 @@ import { chromium, devices } from '@playwright/test'; import { mkdirSync } from 
 const argv = process.argv.slice(2), out = argv[0]; mkdirSync(out, { recursive: true });
 const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return (i >= 0 ? argv[i + 1] : d).split(','); };
 const sizes = arg('sizes', '3840x2160,2560x1440,1920x1080,1366x768,1280x650,1024x768,phone'), only = arg('only', 'top,records,circuits,bands,gallery,bug'), [url] = arg('url', 'http://localhost:5188/site/');
-const LAP = { coast: 61234, canyon: 83281, alpine: 84412, city: 92876 };
+const LAP = { coast: 61234, alpine: 84412, canyon: 83281, city: 92876 };
 const answer = { id: 7, nickname: '붉은협곡', race: Object.entries(LAP).map(([trackId, lapMs]) => ({ trackId, best: { lapMs, carId: 'mazda-rx7', timeOfDay: 'day', weather: 'clear', date: '2026-12-24T10:00:00.000Z' }, races: 3, wins: 1, distanceKm: 30 })), challenge: Object.entries(LAP).filter(([t]) => t !== 'canyon').map(([trackId, l]) => ({ sim: 4, trackId, surface: 'dry', carId: 'mazda-rx7', assists: 0, lapMs: l * 1.1, date: '2026-12-24T10:00:00.000Z' })) };
 // 맥 GPU로 그린다: 소프트웨어로 그리면 띠 아래 그늘이 한 조각씩 빠져 찍힌다(실제 화면에는 없다).
 const b = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -37,7 +37,7 @@ const run = async (size) => {
   const live = await open();
   if (only.includes('top')) { await live.waitForTimeout(1500); await save(live, 'top'); }
   const centre = async (sel, name, wait = 900) => { const el = live.locator(sel).first(); if (!(await el.count())) return; await el.evaluate((n) => { const r = n.getBoundingClientRect(); window.scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' }); }); await live.waitForTimeout(wait); await el.evaluate((n) => { const r = n.getBoundingClientRect(); window.scrollTo({ top: scrollY + r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' }); }); await live.waitForTimeout(wait); await save(live, name); };
-  if (only.includes('bands')) for (const id of ['coast', 'canyon', 'alpine', 'city']) await centre(`.circuit--${id}`, `band-${id}`);
+  if (only.includes('bands')) for (const id of ['coast', 'alpine', 'canyon', 'city']) await centre(`.circuit--${id}`, `band-${id}`);
   if (only.includes('gallery')) await centre('.gallery__stage', 'gallery', 1400);
   const over = await live.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   console.log(size, 'ok', over > 0 ? `가로로 ${over}px 넘친다` : ''); await live.context().close(); await still.context().close();

@@ -1,6 +1,6 @@
 // 서킷마다 첫 화면이 밝아지는 시각·그때까지 받은 양과, 레이스 설정에서 서킷을 바꿀 때 걸리는 시간(가림막)·보이는 멈칫·덜 그려진 화면을 잰다.
 // 실행: 배포 빌드를 띄운 뒤(npx vite build && npx vite preview --port 4175 --strictPort)
-//   node scripts/perf/trackLoad.mjs --url http://localhost:4175 [--mode first|swap] [--tracks coast,canyon,alpine,city] [--runs 3] [--net 50 [--latency 20]] [--shots <폴더>] [--swaps coast:alpine,alpine:coast] [--back]
+//   node scripts/perf/trackLoad.mjs --url http://localhost:4175 [--mode first|swap] [--tracks coast,alpine,canyon,city] [--runs 3] [--net 50 [--latency 20]] [--shots <폴더>] [--swaps coast:alpine,alpine:coast] [--back]
 //   first: 새 컨텍스트로 메뉴를 연다(캐시 없음). 가림막(.scene-veil)이 걷히기 시작한 때와 그때까지 받은 MB(그 서킷 것만은 「전용」).
 //   swap: 레이스 설정에서 서킷 칸을 누른 뒤 가림막(.curtain)이 걷히기 시작한 때, 덮지 않은 동안 가장 긴 프레임. --shots면 걷힌 순간과 잠시 뒤를 찍는다(둘이 다르면 덜 그려진 화면이 보인 것).
 //   오갈 때(--back): 같은 페이지에서 되돌아가고 다시 오는 것까지(브라우저 캐시에 있다).
@@ -20,7 +20,7 @@ const LATENCY = Number(arg('latency', '20'));
 const SHOTS = arg('shots');
 const BACK = process.argv.includes('--back');
 /** 메뉴의 순서 그대로(칸 번호로 누른다). */
-const TRACKS = ['coast', 'canyon', 'alpine', 'city'];
+const TRACKS = ['coast', 'alpine', 'canyon', 'city'];
 /** 그 서킷만 받는 자료의 폴더. */
 const OWN = { alpine: '/assets/alps/', canyon: '/assets/canyon/' };
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });

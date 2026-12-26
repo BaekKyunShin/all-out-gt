@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire('<저장소>/package.json')('@playwright/test');
 const URL_ = process.argv[2], CYCLES = Number(process.argv[3] ?? 4);
 const REST = Number(process.argv[4] ?? 3000);
-const TRACKS = ['coast', 'canyon', 'alpine', 'city'];
+const TRACKS = ['coast', 'alpine', 'canyon', 'city'];
 function hook() {
   localStorage.setItem('apex-overdrive:save', JSON.stringify({ version: 4, settings: { quality: 'high', assists: 0, volume: 0, qualityCheck: 'answered' }, last: { carId: 'lamborghini-aventador-svj', trackId: 'coast', timeOfDay: 'day', weather: 'clear', laps: 3, opponents: 7 }, seen: { challengeIntro: true } }));
   performance.setResourceTimingBufferSize(9000);

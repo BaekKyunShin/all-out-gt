@@ -369,10 +369,10 @@ describe('화면 도우미', () => {
     expect(accountLaps(s).map((l) => [l.key, l.name, l.kindName, l.ms, l.time])).toEqual([
       ['coast:race', '크레센트 베이', '레이스', 63_061, '1:03.061'],
       ['coast:challenge', '크레센트 베이', '기록 도전', null, null],
-      ['canyon:race', '레드 캐니언', '레이스', 82_250, '1:22.250'],
-      ['canyon:challenge', '레드 캐니언', '기록 도전', null, null],
       ['alpine:race', '알프스 밸리', '레이스', null, null],
       ['alpine:challenge', '알프스 밸리', '기록 도전', 84_120, '1:24.120'],
+      ['canyon:race', '레드 캐니언', '레이스', 82_250, '1:22.250'],
+      ['canyon:challenge', '레드 캐니언', '기록 도전', null, null],
       ['city:race', '네오 시티', '레이스', 64_905, '1:04.905'],
       ['city:challenge', '네오 시티', '기록 도전', 68_412, '1:08.412'],
     ]);

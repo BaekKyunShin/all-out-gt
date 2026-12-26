@@ -2,7 +2,7 @@
 //   node docs/plans/2026-12-25-canyon-track/swapline.mjs coast canyon [full]
 import { chromium } from '@playwright/test';
 const [from, to, full] = process.argv.slice(2);
-const TRACKS = ['coast', 'canyon', 'alpine', 'city'];
+const TRACKS = ['coast', 'alpine', 'canyon', 'city'];
 const b = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 1920, height: 1080 } })).newPage();
 await p.addInitScript((trackId) => {

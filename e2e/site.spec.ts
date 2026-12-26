@@ -721,7 +721,7 @@ test('서킷 사진: 네오 시티만 높고, 나머지는 높이가 같다(사�
     await page.setViewportSize({ width, height });
     await page.goto('/');
     const heights = await page.locator('.circuit__media').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
-    const [coast, canyon, alpine, city] = heights;
+    const [coast, alpine, canyon, city] = heights;
     expect(heights).toHaveLength(4);
     expect(coast, `${width}px`).toBeCloseTo(alpine!, 1);
     expect(canyon, `${width}px`).toBeCloseTo(alpine!, 1);
