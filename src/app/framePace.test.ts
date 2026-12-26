@@ -51,9 +51,15 @@ function jittered(seconds: number, miss: (k: number) => number): number[] {
 }
 
 describe('steadyPace — 흔들리게 적힌 프레임 시각을 60fps 시간표로 고르기', () => {
-  it('사파리에서 매끄럽게 달린 12초: 그대로 읽으면 해상도가 바닥까지 떨어지고, 고르면 가장 선명한 단계에 머문다', () => {
-    expect(levelAfter(recorded)).toBe(LEVELS - 1);
+  it('사파리에서 매끄럽게 달린 12초: 그대로 읽으면 해상도가 낮아지고, 고르면 가장 선명한 단계에 머문다', () => {
+    expect(levelAfter(recorded)).toBeGreaterThan(0);
     expect(levelAfter(steady(times(recorded)))).toBe(0);
+  });
+
+  it('1초 느려져 두 단계 낮아진 뒤 매끄러운 1분: 그대로 읽으면 바닥까지 더 떨어지고, 고르면 맨 위로 돌아온다', () => {
+    const gaps = [...recorded.slice(0, 60), ...Array.from({ length: 40 }, () => 26), ...Array.from({ length: 5 }, () => recorded).flat()];
+    expect(levelAfter(gaps)).toBe(LEVELS - 1);
+    expect(levelAfter(steady(times(gaps)))).toBe(0);
   });
 
   it('흔들림은 사라지고 정말로 놓친 프레임만 남는다', () => {

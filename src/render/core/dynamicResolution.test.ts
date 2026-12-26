@@ -181,6 +181,19 @@ describe('DynamicResolution', () => {
     expect(run(d, 60, (_lv, k) => (k % 4 === 0 ? HZ120 : HZ60))).toEqual([]);
   });
 
+  it('120Hz 화면에서 평균이 60fps를 훌쩍 넘으면 가끔 끊겨도(4%가 25ms) 내리지 않는다 — 내리면 여유가 보여 2~3초마다 오르내린다', () => {
+    const d = new DynamicResolution(LEVELS);
+    // 맨 위 단계는 평균 약 87fps에 25ms짜리가 섞이고, 그 아래는 끊김 없이 95fps다(2026-12-27, 120Hz 맥의 크롬 · 해안과 도심).
+    const every = (lv: number, k: number): number => (lv === 0 && k % 25 === 3 ? 3 * HZ120 : k % 3 === 1 ? HZ60 : HZ120);
+    expect(run(d, 180, every)).toEqual([]);
+  });
+
+  it('120Hz 화면이라도 평균이 60fps에 못 미치면(약 55fps, 다섯에 하나가 33ms) 내린다', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 4, (_lv, k) => (k % 5 === 3 ? HALF : k % 5 === 1 ? HZ120 : HZ60));
+    expect(ch[0]?.level).toBe(1);
+  });
+
   it('60Hz에 묶인 화면: 안정되면 한 단계 올려 보고, 느려지면 곧바로 되돌린다', () => {
     const d = lowered(3);
     const t = d.tuning;

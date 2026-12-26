@@ -3,7 +3,9 @@
  * 그래픽·시계와 무관한 순수 로직이라 시험으로 고정한다(시간은 넣어 준 간격을 더해 센다).
  *
  * - 느리면 빨리 내린다: 최근 0.5초 프레임 간격의 중앙값이 18ms 이상(30fps 근처면 두 단계).
- *   조금씩 계속 끊기는 것(최근 1.5~3초에서 18ms 이상 프레임이 3% 이상이고 0.5초 조각 셋 이상에 퍼짐, 약 58fps 밑)도 내린다.
+ *   조금씩 계속 끊기는 것(최근 1.5~3초에서 18ms 이상 프레임이 3% 이상이고 0.5초 조각 셋 이상에 퍼짐, 평균도 17ms를 넘음 — 약 58fps 밑)도 내린다.
+ *   평균까지 보는 까닭: 60Hz보다 빠른 화면에서는 평균 90fps로 달려도 25ms짜리가 가끔 섞인다. 그것으로 내리면 곧 여유가 보여 다시 올리고, 2~3초마다
+ *   오르내린다(2026-12-27, 120Hz 맥의 크롬 · 파이어폭스).
  *   한 번 몰린 끊김(0.5초 이하)은 조각 둘에만 걸려 무시된다.
  * - 여유가 있으면 천천히 올린다: 최근 3초 평균이 13.5ms 미만(60Hz보다 빠른 화면에서만 보인다).
  *   목표는 화면 주사율과 무관하게 60fps다: 120Hz에서 60fps를 넘기만 하면 그대로 둔다.
@@ -44,7 +46,7 @@ export interface DrsTuning {
   clampMs: number;
   /** 60Hz에 묶였다고 보는 짧은 프레임(10번째 백분위수) 하한(ms). */
   cappedMs: number;
-  /** 올려 보기 전 매끄러움: 평균 상한(ms). */
+  /** 매끄러움: 평균 상한(ms). 이 안이면 60fps를 지키는 것이라 올려 볼 수 있고, 가끔 끊겨도 내리지 않는다. */
   smoothMs: number;
   /** 바꾼 뒤 이만큼 지나야 올려 본다(초, 그 단계에서 내려올 때마다 두 배). */
   probeAfter: number;
@@ -192,7 +194,7 @@ export class DynamicResolution {
       if (this.probing >= 0 && this.mean(short) >= t.sustainedMs) return 1;
     }
     if (this.loading) return 0;
-    // 조금씩 계속 끊김: 최근(1.5~3초) 느린 프레임 비율이 3% 이상이고 0.5초 조각 셋 이상에 걸쳐 있다.
+    // 조금씩 계속 끊김: 최근(1.5~3초) 평균이 60fps에 못 미치고, 느린 프레임 비율이 3% 이상이며 0.5초 조각 셋 이상에 걸쳐 있다.
     const span = Math.min(t.longWindow, this.coverage());
     if (span >= t.slowChunks * t.shortWindow - 1e-6) {
       const [a, b] = this.range(this.now - span, this.now);
@@ -208,7 +210,7 @@ export class DynamicResolution {
           lastChunk = c;
         }
       }
-      if (b > a && slow / (b - a) >= t.slowShare && chunks >= t.slowChunks) return 1;
+      if (b > a && slow / (b - a) >= t.slowShare && chunks >= t.slowChunks && this.mean([a, b]) > t.smoothMs) return 1;
     }
     return 0;
   }
