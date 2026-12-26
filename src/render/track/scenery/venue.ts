@@ -76,7 +76,7 @@ const P = {
   gravel: { layer: FLAT, color: lin(0x6c6c68), rough: 0.95, metal: 0 },
   epoxy: { layer: FLAT, color: lin(0x8d949a), rough: 0.3, metal: 0 },
   interior: { layer: FLAT, color: lin(0x5d636b), rough: 0.7, metal: 0, emit: [0.25, 0.25, 0.25], emitMode: EMIT.led },
-  // 가까이서 보이는 차고 안: 이음매가 있는 벽판, 등에서 먼 만큼 어둡다.
+  // 열린 차고 안: 이음매가 있는 벽판, 등에서 먼 만큼 어둡다.
   garageWall: { layer: LAYER.formwork, color: [0.62, 0.66, 0.72], rough: 0.8, metal: 0, emit: [0.1, 0.1, 0.1], emitMode: EMIT.led },
   lampHead: { layer: FLAT, color: lin(0x2b2d31), rough: 0.45, metal: 0.5 },
   lampLens: { layer: FLAT, color: lin(0xb8b4a8), rough: 0.3, metal: 0, emit: [9, 7.74, 5.94], emitMode: EMIT.lamp },
@@ -336,7 +336,7 @@ function buildStand(S: GeoBuilder, D: GeoBuilder, track: Track, st: StandSpot, s
 }
 
 /** 피트 건물: x = 남쪽 끝에서 진행 방향, z = 트랙 쪽 정면에서 바깥쪽, y = 절대 높이. */
-function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot, startS: number, { openEnds = false, closeUp = false }: Pick<VenueOptions, 'openEnds' | 'closeUp'>): void {
+function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot, startS: number, openEnds: boolean): void {
   const tx = Math.sin(spot.yaw);
   const tz = Math.cos(spot.yaw);
   const lx = Math.cos(spot.yaw);
@@ -364,7 +364,7 @@ function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot
   // 1층 차고: 기둥 + 셔터(닫힘) 또는 안이 보이는 열린 차고.
   const bays = pitBays(L, 9.2, 1.6);
   // 차고 안벽과 천장이 시작하는 깊이: 기둥(0.6까지)의 옆면 · 인방의 밑면과 겹치면 두 면이 번갈아 비쳐 깜빡인다.
-  const back = closeUp ? 0.6 : 0.35;
+  const back = 0.6;
   const edges = [bays[0]![0], ...bays.map((b) => b[1])];
   for (const e of edges) S.paint(P.concrete).box(e - 0.35, e + 0.35, low, gT, -0.15, 0.6, FACE.nz | FACE.px | FACE.nx);
   S.paint(P.concrete).box(0, edges[0]! - 0.35, low, gT, 0.0, 0.6, FACE.nz | FACE.nx);
@@ -376,7 +376,7 @@ function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot
       const zb = 8;
       D.paint(P.sign);
       signQuad(D, x0, x1, g0, g0 + 3.9, zb, signUv(k % 2 ? 'garageLit' : 'garage'), -1);
-      D.paint(closeUp ? P.garageWall : P.interior).quad([x0, g0, zb], [x0, g0, back], [x0, g0 + 3.9, back], [x0, g0 + 3.9, zb]);
+      D.paint(P.garageWall).quad([x0, g0, zb], [x0, g0, back], [x0, g0 + 3.9, back], [x0, g0 + 3.9, zb]);
       D.quad([x1, g0, back], [x1, g0, zb], [x1, g0 + 3.9, zb], [x1, g0 + 3.9, back]);
       D.quad([x0, g0 + 3.9, back], [x1, g0 + 3.9, back], [x1, g0 + 3.9, zb], [x0, g0 + 3.9, zb]);
       D.paint(P.epoxy).quad([x0, g0 + 0.02, zb], [x1, g0 + 0.02, zb], [x1, g0 + 0.02, 0.35], [x0, g0 + 0.02, 0.35]);
@@ -390,7 +390,7 @@ function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot
     signQuad(D, mid - 3, mid + 3, g0 + 3.98, g0 + 4.4, -0.07, teamUv(team), -1);
   });
   // 문턱: 셔터와 차고 바닥은 땅보다 높다 → 그 밑이 비어 뒤의 흙이 보이지 않게.
-  if (closeUp) S.paint(P.concrete).box(edges[0]! + 0.35, edges[edges.length - 1]! - 0.35, low, g0 + 0.01, 0.3, 0.6, FACE.nz | FACE.py);
+  S.paint(P.concrete).box(edges[0]! + 0.35, edges[edges.length - 1]! - 0.35, low, g0 + 0.01, 0.3, 0.6, FACE.nz | FACE.py);
   // 차고 문 위 인방 + 차양(위층 바닥) + 차양 밑 조명.
   S.paint(P.concrete).box(0, L, g0 + 3.9, gT, -0.06, 0.6, FACE.nz | FACE.ny);
   S.paint(P.steelWhite).box(-0.2, L + 0.2, gT, sT, -1.25, 0.6, FACE.all & ~FACE.pz);
@@ -413,7 +413,7 @@ function buildPit(S: GeoBuilder, D: GeoBuilder, track: Track, spot: BuildingSpot
   S.paint(P.steelWhite).box(xs - 9, xs + 9, cy0, cy1, 1.6, 13, FACE.px | FACE.nx | FACE.pz | FACE.py);
   S.quad([xs + 9, cy0, 1.6], [xs - 9, cy0, 1.6], [xs - 9, cy0 + 0.6, 1.6], [xs + 9, cy0 + 0.6, 1.6]);
   S.quad([xs + 9, cy1 - 1.2, 1.6], [xs - 9, cy1 - 1.2, 1.6], [xs - 9, cy1, 1.6], [xs + 9, cy1, 1.6]);
-  glazing(S, xs - 9, xs + 9, cy0 + 0.6, cy1 - 1.2, 1.9, -1, 6, 3, 1.3, closeUp ? 'controlRoom' : undefined);
+  glazing(S, xs - 9, xs + 9, cy0 + 0.6, cy1 - 1.2, 1.9, -1, 6, 3, 1.3, 'controlRoom');
   D.paint(P.steelGrey);
   for (let x = xs - 7.5; x < xs + 8; x += 3) D.beam([x, cy0 + 0.6, 1.88], [x, cy1 - 1.2, 1.28], 0.08, 0.12, false);
   D.paint(P.sign);
@@ -660,8 +660,6 @@ export interface VenueOptions {
   aprons?: readonly Apron[];
   /** 피트가 홀로 서서 양 끝 벽이 보인다(도시는 옆 건물이 가린다). */
   openEnds?: boolean;
-  /** 메뉴와 출발 전 영상이 피트를 또렷하게 가까이 본다: 창 속 사람을 사진으로, 차고 안과 문턱을 제대로. */
-  closeUp?: boolean;
 }
 
 /** 대회 이름: 서킷 이름의 'Circuit' 자리에 Grand Prix. */
@@ -671,14 +669,14 @@ export function venueTitle(def: Pick<TrackDef, 'name'>): string {
 
 export function buildVenue(track: Track, opts: VenueOptions, plan: Pick<CityPlan, 'grandstands' | 'pit'> & Partial<Pick<CityPlan, 'piers'>>, seed: number): Venue {
   const { startS, overpass } = opts;
-  const sign = typeof document !== 'undefined' ? createSignAtlas(mapPoints(track, startS), opts.title, opts.closeUp) : null;
+  const sign = typeof document !== 'undefined' ? createSignAtlas(mapPoints(track, startS), opts.title) : null;
   const { material, textures } = createVenueMaterial(sign);
   const S = new GeoBuilder();
   const B = new GeoBuilder();
   const D = new GeoBuilder();
   const people: Spectator[] = [];
   for (const st of plan.grandstands) buildStand(S, D, track, st, startS, seed, people);
-  if (plan.pit) buildPit(S, D, track, plan.pit, startS, opts);
+  if (plan.pit) buildPit(S, D, track, plan.pit, startS, opts.openEnds ?? false);
   for (const a of opts.aprons ?? []) buildApron(D, track, a);
   buildGantry(S, D, track, startS);
   if (overpass) buildOverpass(B, D, track, plan.piers ?? [], overpass);

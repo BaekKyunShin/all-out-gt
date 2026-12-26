@@ -74,7 +74,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   const skyline = new Skyline(veil.uniforms);
   for (const { material } of [cliffs, soil, rocks]) veiled(floodlit(material, floods.uniforms), veil.uniforms);
   const sand: SandUniforms = { ...detail, soilColor: soil.uniforms.soilColor, soilBox: soil.uniforms.soilBox, roadSand: { value: 0 } };
-  const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), aprons: site.aprons, openEnds: true, closeUp: true }, site, seed);
+  const venue = buildVenue(track, { startS: def.startS, title: venueTitle(def), aprons: site.aprons, openEnds: true }, site, seed);
   for (const m of venue.meshes) {
     m.matrixAutoUpdate = false;
     m.renderOrder = 0.4;

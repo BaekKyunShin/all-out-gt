@@ -25,7 +25,6 @@ const REGIONS = {
   lounge: [0, 1024, 512, 256],
   loungeBlinds: [512, 1024, 512, 256],
   loungeBar: [1024, 1024, 512, 256],
-  /** 관제실: 창 속 사람을 사진으로 그리는 서킷만 쓴다(그 밖에는 빈칸이다). */
   controlRoom: [1536, 1024, 512, 256],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 
@@ -362,10 +361,10 @@ function drawControlRoom(ctx: CanvasRenderingContext2D, r: readonly [number, num
 }
 
 /**
- * 유리 너머 실내(라운지·관제실): 천장 조명 줄, 안쪽 벽, 사람 실루엣, 탁자. 한 칸 = 유리 7.2m × 3.75m.
- * kind 0 라운지, 1 블라인드 반쯤 내림, 2 바(카운터·화면). guests = 사람을 사진으로 세운다(없으면 그린 실루엣).
+ * 유리 너머 라운지: 천장 조명 줄, 안쪽 벽, 선 사람들, 탁자. 한 칸 = 유리 7.2m × 3.75m.
+ * kind 0 라운지, 1 블라인드 반쯤 내림, 2 바(카운터·화면).
  */
-function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number, number, number], kind: number, guests?: Guests): void {
+function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number, number, number], kind: number, guests: Guests): void {
   const [x, y, w, h] = r;
   const wall = ctx.createLinearGradient(x, y, x, y + h);
   wall.addColorStop(0, '#2a2622');
@@ -394,22 +393,8 @@ function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number
     ctx.fillStyle = '#2b2520';
     ctx.fillRect(x, y + h * 0.66, w, h * 0.16);
   }
-  // 사람 실루엣(서 있거나 앉음)
-  const tones = ['#1c1d21', '#2e3440', '#5d6470', '#7a3a34', '#2c4a6e', '#d8d5cf', '#3b3b3b'];
-  if (guests?.photo) drawGuests(ctx, r, guests.photo, [[0.8, 1.5, 3.3, 5.2, 6.4], [1.2, 4.1, 5.9], [0.7, 2.6, 3.4, 4.6, 6.5]][kind]!, [7.2, 3.75], 0.89, kind * 3 + 1);
-  for (let k = 0; k < (guests ? 0 : 7); k++) {
-    const px = x + 30 + ((k * 71) % (w - 60));
-    const tall = (k * 37) % 3 !== 0;
-    const top = y + h * (tall ? 0.42 : 0.55);
-    ctx.fillStyle = tones[k % tones.length]!;
-    ctx.beginPath();
-    ctx.roundRect(px - 13, top + 18, 26, y + h * 0.86 - top - 18, 9);
-    ctx.fill();
-    ctx.fillStyle = '#c9a283';
-    ctx.beginPath();
-    ctx.arc(px, top + 9, 9, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // 사람들
+  if (guests.photo) drawGuests(ctx, r, guests.photo, [[0.8, 1.5, 3.3, 5.2, 6.4], [1.2, 4.1, 5.9], [0.7, 2.6, 3.4, 4.6, 6.5]][kind]!, [7.2, 3.75], 0.89, kind * 3 + 1);
   // 탁자
   ctx.fillStyle = '#171513';
   for (let k = 0; k < 3; k++) ctx.fillRect(x + 60 + k * 160, y + h * 0.72, 70, 8);
@@ -425,7 +410,7 @@ function drawInterior(ctx: CanvasRenderingContext2D, r: readonly [number, number
   }
 }
 
-function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string, guests?: Guests): void {
+function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, number])[], title: string, guests: Guests): void {
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#202227';
   ctx.fillRect(0, 0, W, H);
@@ -441,7 +426,7 @@ function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, nu
   drawInterior(ctx, REGIONS.lounge, 0, guests);
   drawInterior(ctx, REGIONS.loungeBlinds, 1, guests);
   drawInterior(ctx, REGIONS.loungeBar, 2, guests);
-  if (guests) drawControlRoom(ctx, REGIONS.controlRoom, guests);
+  drawControlRoom(ctx, REGIONS.controlRoom, guests);
   SPONSORS.forEach((sp, i) => {
     if (sp.house) drawHouseLogo(ctx, sponsorRect(i), { aspect: HOUSE_BOARD_ASPECT, cap: HOUSE_CAP });
     else drawPlate(ctx, sponsorRect(i), sp.text, sp.bg, sp.fg, sp.accent);
@@ -450,16 +435,15 @@ function draw(ctx: CanvasRenderingContext2D, map: readonly (readonly [number, nu
 }
 
 /**
- * 구조물 간판·LED 아틀라스(2048×1280 캔버스). map = 대형 화면에 그릴 서킷 지도(xz 점들).
- * 글꼴(시설 안내판 Zalando, 후원사 Saira, 숫자 Barlow)과 자사 로고 그림이 늦게 오면 다시 그린다.
+ * 구조물 간판·LED 아틀라스(2048×1280 캔버스). map = 대형 화면에 그릴 서킷 지도(xz 점들), title = 그 머리줄의 대회 이름.
+ * 글꼴(시설 안내판 Zalando, 후원사 Saira, 숫자 Barlow) · 자사 로고 그림 · 창 속 사람 사진이 늦게 오면 다시 그린다.
  */
-/** title = 대형 화면 머리줄의 대회 이름. photoPeople = 창 속 사람을 그림 대신 관중 스캔으로. */
-export function createSignAtlas(map: readonly (readonly [number, number])[], title: string, photoPeople = false): CanvasTexture {
+export function createSignAtlas(map: readonly (readonly [number, number])[], title: string): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d')!;
-  const guests: Guests | undefined = photoPeople ? {} : undefined;
+  const guests: Guests = {};
   draw(ctx, map, title, guests);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
@@ -469,12 +453,11 @@ export function createSignAtlas(map: readonly (readonly [number, number])[], tit
     t.needsUpdate = true;
   };
   whenSignsReady(redraw);
-  if (guests)
-    void sceneLoad(
-      shadedGuests().then((photo) => {
-        guests.photo = photo;
-        redraw();
-      }, () => {}),
-    );
+  void sceneLoad(
+    shadedGuests().then((photo) => {
+      guests.photo = photo;
+      redraw();
+    }, () => {}),
+  );
   return t;
 }
