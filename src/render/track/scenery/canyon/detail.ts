@@ -1,6 +1,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, type Texture } from 'three';
 import { pixels } from '../land/atlas';
 import type { CanyonFiles } from './files';
+import { plainTexture } from './plain';
 
 /** 가까운 결의 층(scripts/assets/canyon/detail.mjs의 차례). */
 export const DETAIL = { rock: 0, stones: 1, sand: 2, layered: 3 } as const;
@@ -8,8 +9,11 @@ const SIZE = 512;
 const COUNT = Object.keys(DETAIL).length;
 
 export interface DetailUniforms {
-  canyonDetail: { value: Texture | null };
+  canyonDetail: { value: Texture };
 }
+
+/** 결을 받기 전(그리고 끝내 못 받았을 때)의 값: 색도 면도 건드리지 않는다. */
+export const plainDetail = (): Texture => plainTexture(undefined, COUNT);
 
 export const DETAIL_PARS = /* glsl */ `
 uniform sampler2DArray canyonDetail;

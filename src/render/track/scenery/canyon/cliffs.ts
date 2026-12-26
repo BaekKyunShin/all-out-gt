@@ -16,6 +16,7 @@ import {
   UnsignedByteType,
   Vector3,
   type CompressedPixelFormat,
+  type Texture,
   type WebGLRenderer,
 } from 'three';
 import { patchMaterial } from '../../../core/materialPatch';
@@ -25,6 +26,7 @@ import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './l
 import type { LandParts, LandPlace, LandTile } from './landFile';
 import type { CanyonFiles } from './files';
 import { CANYON_META } from './meta';
+import { PLAIN, plainTexture } from './plain';
 import { texelGlsl } from './stamp';
 
 /** 절벽의 그리기 자료 → 묶음마다 지오메트리. */
@@ -135,7 +137,7 @@ export class Cliffs {
   private readonly uniforms: WallUniforms;
   private readonly aniso: number;
   private readonly renderer: WebGLRenderer;
-  private readonly textures: Atlas[] = [];
+  private readonly textures: Texture[] = [];
   private made?: { color: Atlas; tilt: Atlas };
   /** 올린 층. */
   private readonly up = new Set<number>();
@@ -146,17 +148,19 @@ export class Cliffs {
     this.material = made.material;
     this.uniforms = made.uniforms;
     this.renderer = renderer;
+    const { layers } = CANYON_META.wall;
+    this.textures.push((this.uniforms.wallColor.value = plainTexture(PLAIN.rock, layers)), (this.uniforms.wallTilt.value = plainTexture(undefined, layers)));
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
 
-  /** 층은 푸는 대로 하나씩 올린다: 다 모아 한꺼번에(약 100MB) 올리면 화면이 열리기 직전에 멈춘다. 다시 부르면 못 받은 층만 받는다. */
+  /** 층은 푸는 대로 하나씩 올린다: 다 모아 한꺼번에(약 100MB) 올리면 화면이 열리기 직전에 멈춘다. 못 받은 층이 있으면 던지고, 다시 부르면 그 층만 받는다. */
   async load(files: CanyonFiles): Promise<void> {
     if (this.dead) return;
     const { layers } = CANYON_META.wall;
     const { blocks } = files;
     this.made ??= { color: this.empty('color', blocks), tilt: this.empty('tilt', blocks) };
     const { color, tilt } = this.made;
-    await Promise.all(Array.from({ length: layers }, async (_, l) => {
+    const tries = await Promise.allSettled(Array.from({ length: layers }, async (_, l) => {
       if (this.up.has(l)) return;
       const [c, t] = await files.wall(l);
       if (this.dead) return;
@@ -164,7 +168,33 @@ export class Cliffs {
       this.put(tilt, l, t!, blocks);
       this.up.add(l);
     }));
-    if (this.dead) return;
+    const lost = tries.find((t) => t.status === 'rejected');
+    if (lost) throw lost.reason;
+    this.wear(blocks);
+  }
+
+  /** 끝내 못 받은 층을 밋밋한 바위색으로 메우고, 받은 층은 그대로 쓴다(한 장도 못 받았으면 절벽 모두 밋밋한 채로 둔다). */
+  patch({ blocks }: CanyonFiles): void {
+    if (this.dead || !this.made || this.up.size === 0) return;
+    const [r, g, b] = PLAIN.rock;
+    const solid = (Math.round((r * 31) / 255) << 11) | (Math.round((g * 63) / 255) << 5) | Math.round((b * 31) / 255);
+    // 한 색뿐인 블록: 끝점 하나만 쓴다.
+    const flat = blocks
+      ? { color: [solid & 255, solid >> 8, solid & 255, solid >> 8, 0, 0, 0, 0], tilt: [128, 128, 0, 0, 0, 0, 0, 0] }
+      : { color: [r, g, b, 255], tilt: [128, 128] };
+    for (const kind of ['color', 'tilt'] as const) {
+      const tex = this.made[kind];
+      const { layers } = CANYON_META.wall;
+      const mips = ((blocks ? tex.mipmaps : [tex.image]) as { data: Uint8Array }[]).map(({ data }) => Uint8Array.from({ length: data.length / layers }, (_, k) => flat[kind][k % flat[kind].length]!));
+      for (let l = 0; l < layers; l++) if (!this.up.has(l)) this.put(tex, l, mips, blocks);
+    }
+    this.wear(blocks);
+  }
+
+  /** 다 올린 그림을 끼운다. */
+  private wear(blocks: boolean): void {
+    if (this.dead || !this.made) return;
+    const { color, tilt } = this.made;
     // 블록 압축을 못 읽는 GPU: 밉맵을 GPU가 만드므로 한 번에 올린다.
     if (!blocks) for (const tex of [color, tilt]) tex.needsUpdate = true;
     this.uniforms.wallColor.value = color;

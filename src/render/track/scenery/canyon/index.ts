@@ -15,7 +15,7 @@ import { createVeil, veiled, veilOf } from '../land/veil';
 import { buildVenue, venueTitle } from '../venue';
 import { Brush } from './brush';
 import { Cliffs, soilGeometries, wallGeometries } from './cliffs';
-import { loadDetail, type DetailUniforms } from './detail';
+import { loadDetail, plainDetail, type DetailUniforms } from './detail';
 import { CanyonFiles } from './files';
 import { CanyonLight } from './light';
 import type { LandPlace } from './landFile';
@@ -63,7 +63,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
   bakeProps.userData['lampsOff'] = true;
   const veil = createVeil();
   const light = new CanyonLight();
-  const detail: DetailUniforms = { canyonDetail: { value: null } };
+  const detail: DetailUniforms = { canyonDetail: { value: plainDetail() } };
   const site = canyonSite(track, def.startS);
   const floods = buildFloodlights(track, site, CANYON_META.ground);
   group.add(floods.group);
@@ -105,28 +105,22 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     waiting.add(mesh);
   };
 
-  const got: { land: Partial<Record<LandLevel, NonNullable<Unpacked['land']>>>; rock?: true; soil?: true; grain?: true; plants?: true; peaks?: true } = { land: {} };
+  const got: { land: Partial<Record<LandLevel, NonNullable<Unpacked['land']>>>; plants?: true; peaks?: true } = { land: {} };
   const done = new Set<string>();
-  /** 온 것 가운데 아직 안 세운 것을 세운다. */
+  /** 온 것 가운데 아직 안 세운 것을 세운다. 땅과 절벽은 그림이 없어도 선다(밋밋한 색 — plain.ts). 그림은 오는 대로 끼워진다. */
   const stand = async (): Promise<void> => {
     if (loads.dead) return;
     for (const at of [level, 'far'] as const) {
       const land = got.land[at];
       const m = CANYON_META.land[at];
-      if (land && got.rock && got.grain && !done.has(`wall_${at}`)) {
-        done.add(`wall_${at}`);
-        const list = wallGeometries(land.wall, m);
-        geometries.push(...list);
-        for (const g of list) show(placed(g, cliffs.material, m), at === 'far' ? 'farCliff' : 'cliff');
-      }
-      if (land && got.soil && got.grain && !done.has(`soil_${at}`)) {
-        done.add(`soil_${at}`);
-        const list = soilGeometries(land.soil, m);
-        geometries.push(...list);
-        for (const g of list) show(placed(g, soil.material, m), at === 'far' ? 'far' : 'near');
-      }
+      if (!land || done.has(`land_${at}`)) continue;
+      done.add(`land_${at}`);
+      const [walls, soils] = [wallGeometries(land.wall, m), soilGeometries(land.soil, m)];
+      geometries.push(...walls, ...soils);
+      for (const g of walls) show(placed(g, cliffs.material, m), at === 'far' ? 'farCliff' : 'cliff');
+      for (const g of soils) show(placed(g, soil.material, m), at === 'far' ? 'far' : 'near');
     }
-    if (got.land.floor && got.soil && got.grain && !done.has('floor')) {
+    if (got.land.floor && !done.has('floor')) {
       done.add('floor');
       const [g] = soilGeometries(got.land.floor.soil, CANYON_META.land.floor);
       if (g) {
@@ -137,7 +131,8 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         under.renderOrder = 3;
       }
     }
-    if (done.has(`soil_${level}`) && !done.has('verge')) {
+    const near = got.land[level];
+    if (near && !done.has('verge')) {
       done.add('verge');
       // 노면 옆 흙도 같은 땅 재질로: 갓길과 사막 사이에 색 경계가 생기지 않는다.
       const verge = buildRunoffGeometry(track);
@@ -162,7 +157,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         waiting.add(shade.mesh);
       }
     }
-    if (got.land.under && got.soil && got.grain && !done.has('under')) {
+    if (near && got.land.under && !done.has('under')) {
       done.add('under');
       const [g] = soilGeometries(got.land.under.soil, CANYON_META.land.under);
       if (g) {
@@ -173,14 +168,13 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
         behind.renderOrder = 3;
       }
     }
-    const near = got.land[level];
     for (const at of [level, 'far'] as const) {
       const tiles = got.land[at]?.brush;
       if (!tiles?.length || !got.plants || done.has(`brush_${at}`)) continue;
       done.add(`brush_${at}`);
       waiting.add(brush.plant(tiles));
     }
-    if (near?.rocks && got.grain && !done.has('rocks')) {
+    if (near?.rocks && !done.has('rocks')) {
       done.add('rocks');
       const mesh = rocks.build(near.rocks);
       if (mesh) waiting.add(mesh);
@@ -236,7 +230,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       brush.dispose();
       rocks.dispose();
       skyline.dispose();
-      detail.canyonDetail.value?.dispose();
+      detail.canyonDetail.value.dispose();
       light.dispose();
       floods.dispose();
       shade.dispose();
@@ -280,13 +274,16 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       land('성긴 땅', 'probe', 'probe.bin'),
       land('벽 뒤', 'under', 'under.bin'),
       grab('덤불 그림', () => brush.load(files).then(() => (got.plants = true))),
-      grab('땅 그림', () => soil.load(files).then(() => (got.soil = true))),
-      grab('절벽 그림', () => cliffs.load(files).then(() => (got.rock = true))),
+      grab('땅 그림', () => soil.loadNear(files)),
+      grab('먼 땅 그림', () => soil.loadFar(files)),
+      grab('절벽 그림', () => cliffs.load(files).then(() => true)).then((whole) => whole ?? cliffs.patch(files)),
       grab('먼 산', () => skyline.load(files).then(() => (got.peaks = true))),
-      grab('가까운 결', () => loadDetail(files).then((t) => {
+      grab('가까운 결', async () => {
+        const t = await loadDetail(files);
+        if (loads.dead) return t.dispose();
+        detail.canyonDetail.value.dispose();
         detail.canyonDetail.value = t;
-        got.grain = true;
-      })),
+      }),
       grab('높이', async () => {
         const [near, far] = await Promise.all([files.bytes('height.bin').then((b) => files.unpack.heights(b, CANYON_META.height)), files.bytes('height_far.bin').then((b) => files.unpack.heights(b, CANYON_META.heightFar))]);
         if (loads.dead) return;

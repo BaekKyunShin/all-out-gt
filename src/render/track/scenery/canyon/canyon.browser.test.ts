@@ -6,6 +6,8 @@ import { buildTrack } from '../../../../sim/track/track';
 import { GLOBAL_UNIFORMS } from '../../../core/materialPatch';
 import type { LandScenery } from '../land/scenery';
 import { buildCanyonScenery } from '.';
+import { CanyonFiles } from './files';
+import { CANYON_META } from './meta';
 
 const W = 96;
 const H = 54;
@@ -156,7 +158,7 @@ describe('붉은 협곡의 땅과 절벽', () => {
   });
 
   it('다른 시간대의 그늘은 워커에서 미리 셈해 두고, 끼우면 그 자리에서 셈한 것과 같다', async () => {
-    const lit = (): number[] => Array.from({ length: 400 }, (_, k) => canyon.sunAt((k % 20) * 40 - 380, Math.floor(k / 20) * 40 - 380));
+    const lit = (): number[] => Array.from({ length: 400 }, (_, k) => canyon.sunAt!((k % 20) * 40 - 380, Math.floor(k / 20) * 40 - 380));
     const day = lit();
     canyon.applyConditions(at('sunset'));
     const dusk = lit();
@@ -228,7 +230,8 @@ describe('붉은 협곡의 땅과 절벽', () => {
     await without(/near_lite\.bin/, async (bare) => {
       await bare.ready;
       expect(names(bare)).toEqual(expect.arrayContaining(['spare', 'far', 'farCliff']));
-      for (const n of ['near', 'verge', 'cliff']) expect(names(bare)).not.toContain(n);
+      // 벽 뒤를 받치는 겹은 벽이 서야 그 속에 숨는다.
+      for (const n of ['near', 'verge', 'cliff', 'backing']) expect(names(bare)).not.toContain(n);
     });
   }, 90_000);
 
@@ -264,6 +267,75 @@ describe('붉은 협곡의 땅과 절벽', () => {
     expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff', 'far', 'skyline']));
     for (const n of ['brush', 'rocks']) expect(names(bare)).not.toContain(n);
   }), 60_000);
+
+  const picture = (bare: LandScenery): Float32Array => {
+    const alone = new Scene();
+    const light = new DirectionalLight(0xffffff, 3);
+    light.position.copy(sun.position);
+    alone.add(bare.group, new AmbientLight(0xffffff, 0.4), light, light.target);
+    return shoot(alone, cam);
+  };
+  /** 화면에서 붉은 바위와 흙의 몫. */
+  const redShare = (px: Float32Array): number => {
+    let red = 0;
+    for (let k = 0; k < W * H; k++) if (px[k * 4]! > 0.02 && px[k * 4]! > px[k * 4 + 2]! * 1.6) red++;
+    return red / (W * H);
+  };
+  /** 절벽 그림의 어떤 층을 끝내 못 받는 받기. */
+  const withoutWalls = (lost: (layer: number) => boolean): { files: CanyonFiles; asked: number[] } => {
+    const files = new CanyonFiles(r, { level: 'low' });
+    const real = files.wall.bind(files);
+    const asked: number[] = [];
+    files.wall = (l) => {
+      asked.push(l);
+      return lost(l) ? Promise.reject(new Error('404')) : real(l);
+    };
+    return { files, asked };
+  };
+
+  it('절벽 그림을 한 장이라도 못 받아도 절벽은 선다: 없는 층만 밋밋한 바위색이다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const lost of [(l: number) => l === 3, () => true]) {
+      const { files, asked } = withoutWalls(lost);
+      const bare = buildCanyonScenery(track, CANYON_CIRCUIT, r, { level: 'low', sceneryDensity: 0.3 }, 7, files);
+      bare.applyConditions(at('day'));
+      await bare.ready;
+      // 받은 층은 다시 묻지 않는다.
+      expect(asked.length).toBe(CANYON_META.wall.layers + asked.slice(CANYON_META.wall.layers).filter(lost).length);
+      expect(names(bare)).toEqual(expect.arrayContaining(['cliff', 'farCliff', 'near', 'verge']));
+      expect(redShare(picture(bare))).toBeGreaterThan(0.45);
+      expect(errors).toEqual([]);
+      bare.dispose();
+    }
+    warn.mockRestore();
+  }, 90_000);
+
+  it.each([['가까운 결', /detail_\w+\.webp/], ['땅 그림', /ground_color\.webp/], ['먼 땅 그림', /far_color\.webp/]])('%s을 못 받아도 땅과 절벽은 선다(흙 조각과 덤불만 허공에 뜨지 않는다)', (_, what) => without(what, async (bare) => {
+    await bare.ready;
+    expect(names(bare)).toEqual(expect.arrayContaining(['cliff', 'farCliff', 'near', 'far', 'verge', 'rocks']));
+    expect(names(bare)).not.toContain('spare');
+    expect(redShare(picture(bare))).toBeGreaterThan(0.45);
+    expect(errors).toEqual([]);
+  }), 60_000);
+
+  it('그림이 늦으면 밋밋한 채로 먼저 서고, 오면 그 그림으로 바뀐다', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    await without(/ground_color\.webp/, async (bare) => {
+      await bare.ready;
+      expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff']));
+      const early = picture(bare);
+      const changed = vi.fn();
+      bare.onChange = changed;
+      release();
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce(), { timeout: 20_000, interval: 50 });
+      const late = picture(bare);
+      for (const px of [early, late]) expect(redShare(px)).toBeGreaterThan(0.45);
+      let moved = 0;
+      for (let k = 0; k < W * H; k++) if (Math.abs(early[k * 4 + 1]! - late[k * 4 + 1]!) > 0.01) moved++;
+      expect(moved / (W * H)).toBeGreaterThan(0.05);
+    }, (_nth, real) => gate.then(real), 6000);
+  }, 60_000);
 
   it('한 번 끊긴 것은 다시 물어 받는다', () => without(/height\.bin|probe\.bin/, async (bare) => {
     await bare.ready;

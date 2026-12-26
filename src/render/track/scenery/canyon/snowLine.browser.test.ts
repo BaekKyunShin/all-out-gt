@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GLOBAL_UNIFORMS } from '../../../core/materialPatch';
 import { createWallMaterial } from './cliffs';
 import { CanyonLight } from './light';
+import { plainDetail } from './detail';
 import { createSoilMaterial } from './soil';
 
 /** 멀리 있어 가까운 결이 섞이지 않는 거리(m). */
@@ -29,10 +30,10 @@ describe('눈이 쌓이는 비탈', () => {
     };
     // 가운데 밝기의 붉은 바위와 흙(요철 없음).
     const color = new Uint8Array([112, 50, 32, 255]);
-    const w = createWallMaterial(light.uniforms, { canyonDetail: { value: null } });
+    const w = createWallMaterial(light.uniforms, { canyonDetail: { value: plainDetail() } });
     w.uniforms.wallColor.value = ready(Object.assign(new DataArrayTexture(color, 1, 1, 1), { format: RGBAFormat }));
     w.uniforms.wallTilt.value = ready(Object.assign(new DataArrayTexture(new Uint8Array([128, 128]), 1, 1, 1), { format: RGFormat }));
-    const s = createSoilMaterial(light.uniforms, { canyonDetail: { value: null } });
+    const s = createSoilMaterial(light.uniforms, { canyonDetail: { value: plainDetail() } });
     s.uniforms.soilColor.value = ready(new DataTexture(color, 1, 1, RGBAFormat));
     s.uniforms.soilTilt.value = ready(new DataTexture(new Uint8Array([128, 128]), 1, 1, RGFormat));
     [wall, soil] = [w.material, s.material];

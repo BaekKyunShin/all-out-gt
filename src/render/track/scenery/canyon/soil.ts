@@ -6,6 +6,7 @@ import { DETAIL, DETAIL_PARS, type DetailUniforms } from './detail';
 import { CANYON_LIGHT_PARS, canyonIndirect, type CanyonLightUniforms } from './light';
 import type { CanyonFiles } from './files';
 import { CANYON_META } from './meta';
+import { PLAIN, plainTexture } from './plain';
 
 interface SoilUniforms {
   soilColor: { value: Texture | null };
@@ -103,6 +104,9 @@ export function createSoilMaterial(light: CanyonLightUniforms, detail: DetailUni
   return { material, uniforms };
 }
 
+const BC1 = RGB_S3TC_DXT1_Format as CompressedPixelFormat;
+const levels = (all: readonly Uint8Array[], side: number): { data: Uint8Array; width: number; height: number }[] => all.map((data, m) => ({ data, width: side >> m, height: side >> m }));
+
 export class Soil {
   readonly material: MeshStandardMaterial;
   readonly uniforms: SoilUniforms;
@@ -115,20 +119,28 @@ export class Soil {
     this.material = made.material;
     this.uniforms = made.uniforms;
     this.renderer = renderer;
+    const bare = { soilColor: plainTexture(PLAIN.soil), soilTilt: plainTexture(), soilFar: plainTexture(PLAIN.soil, CANYON_META.far.cells.length) };
+    for (const [name, t] of Object.entries(bare) as [keyof typeof bare, Texture][]) this.textures.push((this.uniforms[name].value = t));
   }
 
-  async load(files: CanyonFiles): Promise<void> {
+  /** 가까운 땅의 색과 요철. */
+  async loadNear(files: CanyonFiles): Promise<void> {
     const { blocks } = files;
-    const near = CANYON_META.ground.size * 2;
-    const { side, cells } = CANYON_META.far;
-    const [[mips, tilt], far] = await Promise.all([files.ground(), files.far()]);
+    const side = CANYON_META.ground.size * 2;
+    const [mips, tilt] = await files.ground();
     if (this.dead) return;
-    const levels = (all: readonly Uint8Array[], s: number): { data: Uint8Array; width: number; height: number }[] => all.map((data, m) => ({ data, width: s >> m, height: s >> m }));
-    const bc1 = RGB_S3TC_DXT1_Format as CompressedPixelFormat;
-    this.uniforms.soilColor.value = this.keep(blocks ? new CompressedTexture(levels(mips!, near), near, near, bc1, UnsignedByteType) : new DataTexture(mips![0]!, near, near, RGBAFormat, UnsignedByteType), blocks);
-    this.uniforms.soilTilt.value = this.keep(blocks ? new CompressedTexture(levels(tilt!, near), near, near, RED_GREEN_RGTC2_Format as CompressedPixelFormat, UnsignedByteType) : new DataTexture(tilt![0]!, near, near, RGFormat, UnsignedByteType), blocks, NoColorSpace);
+    this.uniforms.soilColor.value = this.keep(blocks ? new CompressedTexture(levels(mips!, side), side, side, BC1, UnsignedByteType) : new DataTexture(mips![0]!, side, side, RGBAFormat, UnsignedByteType), blocks);
+    this.uniforms.soilTilt.value = this.keep(blocks ? new CompressedTexture(levels(tilt!, side), side, side, RED_GREEN_RGTC2_Format as CompressedPixelFormat, UnsignedByteType) : new DataTexture(tilt![0]!, side, side, RGFormat, UnsignedByteType), blocks, NoColorSpace);
+  }
+
+  /** 코스 둘레 밖의 색. */
+  async loadFar(files: CanyonFiles): Promise<void> {
+    const { blocks } = files;
+    const { side, cells } = CANYON_META.far;
+    const far = await files.far();
+    if (this.dead) return;
     const layers = levels(far[0]!.map((_, m) => joined(far.map((layer) => layer[m]!))), side);
-    this.uniforms.soilFar.value = this.keep(blocks ? new CompressedArrayTexture(layers, side, side, cells.length, bc1, UnsignedByteType) : new DataArrayTexture(layers[0]!.data, side, side, cells.length), blocks);
+    this.uniforms.soilFar.value = this.keep(blocks ? new CompressedArrayTexture(layers, side, side, cells.length, BC1, UnsignedByteType) : new DataArrayTexture(layers[0]!.data, side, side, cells.length), blocks);
   }
 
   private keep(t: Texture, blocks: boolean, space: ColorSpace = SRGBColorSpace): Texture {
