@@ -1,5 +1,5 @@
 import type { BoardCourse } from '../../../online/api';
-import { BOARD_LABEL } from '../../copy';
+import { BOARD_LABEL, FULLSCREEN_LABEL } from '../../copy';
 import { h } from '../../kit/dom';
 import { isSelectCode } from '../../kit/focusNav';
 import type { Prompt } from '../../kit/promptBar';
@@ -33,7 +33,7 @@ export function fullscreenPrompt(ctx: MenuContext): Prompt[] {
     {
       keys: ['F'],
       get label() {
-        return ctx.on.isFullscreen?.() ? '전체 화면 끄기' : '전체 화면';
+        return FULLSCREEN_LABEL[ctx.on.isFullscreen?.() ? 'on' : 'off'];
       },
       action: () => toggle(),
     },
