@@ -1,4 +1,5 @@
 import { isTyping } from '../ui/kit/focusNav';
+import { enterFullscreen, type FullscreenPage, type KeyboardLock } from './enterFullscreen';
 
 /**
  * 전체 화면(F 키 · 메뉴 조작 안내 줄). 문서 전체(캔버스 + HUD·메뉴)를 전체 화면으로 띄운다.
@@ -12,17 +13,8 @@ import { isTyping } from '../ui/kit/focusNav';
  */
 
 /** 이 모듈이 쓰는 document의 부분(시험에서 흉내 낸다). */
-export interface FullscreenDoc extends Pick<EventTarget, 'addEventListener' | 'removeEventListener'> {
-  readonly fullscreenEnabled: boolean;
-  readonly fullscreenElement: Element | null;
-  readonly documentElement: { requestFullscreen(options?: FullscreenOptions): Promise<void> };
+export interface FullscreenDoc extends FullscreenPage, Pick<EventTarget, 'addEventListener' | 'removeEventListener'> {
   exitFullscreen(): Promise<void>;
-}
-
-/** navigator.keyboard(크롬·엣지만). */
-export interface KeyboardLock {
-  lock(keyCodes?: string[]): Promise<void>;
-  unlock(): void;
 }
 
 /** 브라우저가 Esc로 전체 화면을 끈 뒤 이 시간(ms) 안에 오는 Esc는 같은 누름으로 보고 삼킨다. */
@@ -67,13 +59,7 @@ export class FullscreenControl extends EventTarget {
 
   /** 꺼져 있으면 켠다(이미 켜져 있으면 그대로). 사용자 입력 안에서 불러야 한다 — 거절·실패는 조용히 넘긴다. */
   async enter(): Promise<void> {
-    if (!this.supported || this.active) return;
-    try {
-      await this.doc.documentElement.requestFullscreen({ navigationUI: 'hide' });
-      await this.keyboard?.lock(['Escape']);
-    } catch {
-      // 사용자 입력 없이 부름·이미 바뀜·잠금 거절: 화면은 그대로 두고 다음 누름에 다시 시도한다.
-    }
+    await enterFullscreen(this.doc, this.keyboard);
   }
 
   /** 브라우저가 Esc로 전체 화면을 끈 직후 뒤따라 온 그 Esc인가(일시정지·뒤로로 치지 않는다). */
@@ -93,8 +79,8 @@ export class FullscreenControl extends EventTarget {
 }
 
 /**
- * 랜딩의 게임 시작 버튼으로 온 사람(주소 fullscreen=1): 타이틀에서 처음 시작할 때(그 키·클릭 안에서) 전체 화면을 켠다.
- * 페이지가 바뀌면 전체 화면이 풀리고 사용자 입력 없이는 켤 수 없어서, 랜딩의 클릭을 그대로 넘겨받지 못한다.
+ * 랜딩의 「게임 시작」은 누른 순간 전체 화면을 켠다(site/handover.ts). 그때 켜지 못한 사람(주소 fullscreen=1로 다시 열었거나 브라우저가 거절했다 —
+ * 켰으면 html[data-fullscreen='on']이 있다)만 타이틀에서 처음 시작할 때(그 키·클릭 안에서) 켠다.
  * 한 번만 — 뒤에 꺼서 타이틀로 돌아와 다시 시작해도 켜지 않는다. 그 전에 F로 직접 켜고 껐으면 그 뜻을 따른다.
  */
 export class StartFullscreen {

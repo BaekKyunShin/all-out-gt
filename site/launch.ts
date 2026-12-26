@@ -1,13 +1,14 @@
 /**
  * 「게임 시작」 덮개(site/index.html `[data-launch]`, site.css `.launch`): 누르면 히어로 사진이 그 자리에서 화면 가득 펼쳐지고(게임 로딩 화면과 같은 맞춤)
- * 로고가 게임 로고 자리로 옮겨 가며 막대가 선다 — 끝 모습이 게임 첫 로딩 화면(index.html #boot + #boot-art)과 같아, 페이지가 바뀌는 순간 그림이 바뀌지 않는다.
+ * 로고가 게임 로고 자리로 옮겨 가며 막대가 선다 — 끝 모습이 게임 첫 로딩 화면(index.html #boot + #boot-art)과 같아, 게임이 이어받는 순간(site/handover.ts) 그림이 바뀌지 않는다.
  * 같은 값인지는 site/launch.test.ts가 원본 파일끼리 견준다. 띠가 거의 안 보이거나(스크롤) 사진이 넘어가는 중이면 펼치지 않고 덮개가 그냥 서서히 선다.
  * 사진은 떠 있는 장을 따라간다(dressLaunch) — 누른 순간의 사진 이름을 게임에 넘겨(rememberPhoto) 로딩 화면도 그 사진으로 선다.
- * 움직임을 줄인 화면은 덮개 없이 바로 넘어간다(site/main.ts).
+ * 누른 순간 전체 화면도 켜지므로 덮개가 선 동안 화면 크기가 바뀐다: 펼치는 중에는 fitLaunch가, 다 펼친 뒤에는 CSS가 맞춘다(settleLaunch).
+ * 움직임을 줄인 화면은 펼치지 않고 바로 다 선다.
  */
 export type Box = { x: number; y: number; w: number; h: number };
 
-/** 덮개를 켜고 이만큼 뒤에 넘어간다 — site.css 덮개 움직임(가장 긴 것 + 지연)이 다 끝난 뒤(launch.test가 지킨다). */
+/** 덮개를 켜고 이만큼 뒤에 다 덮은 것으로 친다(그 밑에 게임을 세운다) — site.css 덮개 움직임(가장 긴 것 + 지연)이 다 끝난 뒤(launch.test가 지킨다). */
 export const LAUNCH_MS = 240;
 /** 보이는 띠가 이보다 낮으면 펼치지 않는다(머리띠 「게임 시작」·맨 아래 버튼 — 띠가 거의 화면 밖). */
 export const MIN_MORPH_PX = 120;
@@ -168,17 +169,21 @@ function planFromPage(launch: HTMLElement, art: HTMLImageElement, boot: Box): Mo
 /**
  * 덮개를 켠다. 펼칠 수 있으면 처음 모습(히어로 사진·로고에 포갬)을 그린 뒤 끝 모습으로 옮겨 가게 한다(site.css 전환).
  * 문서에는 launching(스크롤 막기 — 스크롤바 칸은 그대로라 화면이 밀리지 않는다)과, 로고를 옮기면 launch-hero(히어로 글을 곧바로 숨김 —
- * 사진이 서서히 서는 사이 글·로고가 비쳐 두 겹으로 보이지 않게)를 붙인다.
+ * 사진이 서서히 서는 사이 글·로고가 비쳐 두 겹으로 보이지 않게)를 붙인다. still = 움직임을 줄인 화면(움직임 없이 바로 끝 모습).
  */
-export function openLaunch(launch: HTMLElement): void {
+export function openLaunch(launch: HTMLElement, { still = false } = {}): void {
   const root = document.documentElement;
   const layer = launch.querySelector<HTMLElement>('.launch__art');
   const art = layer?.querySelector<HTMLImageElement>('img');
   const logo = launch.querySelector<HTMLElement>('.launch__mark img');
   root.classList.add('launching');
   launch.style.setProperty('--boot-phase', barPhase(Date.now()));
+  if (still) {
+    launch.classList.add('is-on', 'is-still');
+    return;
+  }
   const boot = layer && art ? bootBox(launch, art) : null;
-  if (art && boot) Object.assign(art.style, { left: px(boot.x), top: px(boot.y), width: px(boot.w), height: px(boot.h) });
+  if (art && boot) placeArt(art, boot);
   const plan = art && boot ? planFromPage(launch, art, boot) : null;
   launch.classList.toggle('is-morph', !!plan);
   launch.classList.toggle('is-logo', !!plan?.logo);
@@ -198,8 +203,22 @@ export function openLaunch(launch: HTMLElement): void {
   if (logo) logo.style.transform = '';
 }
 
+const placeArt = (art: HTMLElement, box: Box): void => void Object.assign(art.style, { left: px(box.x), top: px(box.y), width: px(box.w), height: px(box.h) });
+
+/** 펼치는 중에 창 크기가 바뀌었다(전체 화면으로 커진다): 사진 상자를 새 화면에 맞춘다 — 옛 크기로 두면 오른쪽과 아래가 빈다. */
+export function fitLaunch(launch: HTMLElement): void {
+  const art = launch.querySelector<HTMLImageElement>('.launch__art img');
+  if (art?.style.width && launch.classList.contains('is-on')) placeArt(art, bootBox(launch, art));
+}
+
+/** 다 펼쳤다: 사진 상자를 비워 CSS(화면 가득 cover — 같은 자리)에 맡긴다. 그 뒤로는 크기가 바뀌어도 저절로 맞는다. */
+export function settleLaunch(launch: HTMLElement): void {
+  const art = launch.querySelector<HTMLImageElement>('.launch__art img');
+  if (art) Object.assign(art.style, { left: '', top: '', width: '', height: '' });
+}
+
 /** 덮개를 걷는다(넘어가다 멈췄을 때·뒤로 가기로 돌아왔을 때) — 다음에 다시 켤 수 있게 처음 상태로. */
 export function closeLaunch(launch: HTMLElement): void {
-  launch.classList.remove('is-on', 'is-morph', 'is-logo');
+  launch.classList.remove('is-on', 'is-morph', 'is-logo', 'is-still');
   document.documentElement.classList.remove('launching', 'launch-hero');
 }

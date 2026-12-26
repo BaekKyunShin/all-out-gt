@@ -14,7 +14,8 @@ import { inLobby } from '../ui/menu/roomPlace';
 import type { RoomLinkView } from '../ui/online/menuRoom';
 import type { RecordsLoad } from '../ui/menu/types';
 import { AccountRecords } from './accountRecords';
-import { FullscreenControl, StartFullscreen, listenFullscreenKeys, type KeyboardLock } from './fullscreen';
+import { keyboardLock } from './enterFullscreen';
+import { FullscreenControl, StartFullscreen, listenFullscreenKeys } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
 import { RACE_KEYS, type LaunchParams } from './launchParams';
 import { HOME_URL } from './leave';
@@ -271,7 +272,7 @@ export class App {
   private readonly quality: QualityLevel;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
-  /** 랜딩의 게임 시작 버튼으로 왔으면 타이틀에서 시작할 때 한 번 전체 화면을 켠다. */
+  /** 랜딩의 「게임 시작」이 전체 화면을 켜지 못했으면 타이틀에서 시작할 때 한 번 켠다. */
   private readonly startFullscreen: StartFullscreen;
   /** 온라인 기록판 서버(같은 출처의 /api). */
   readonly api: Api;
@@ -356,8 +357,8 @@ export class App {
       this.save.update((d) => {
         d.seen.challengeIntro = true;
       });
-    this.fullscreen = new FullscreenControl(document, (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard);
-    this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart);
+    this.fullscreen = new FullscreenControl(document, keyboardLock());
+    this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart && document.documentElement.dataset.fullscreen !== 'on');
     this.strayKeys.listen(window); // 전체 화면의 F보다 먼저
     listenFullscreenKeys(window, this.fullscreen, () => this.toggleFullscreen());
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.

@@ -19,6 +19,7 @@
  * 스크립트가 없으면 첫 사진만 보인다.
  */
 import { gsap } from 'gsap';
+import { alive, onEnd } from './life';
 
 /** 1차 검토: expo.inOut 1s는 한가운데에서 칼날이 한 프레임에 180px쯤 건너뛰어 와이프가 아니라 컷으로 보였다 → power3.inOut 1.1s. */
 const WIPE = { duration: 1.1, ease: 'power3.inOut' } as const;
@@ -189,19 +190,22 @@ export function mountBanner(onShow: () => void = () => {}): BannerHandle {
     focus = !!to && banner.contains(to) && to instanceof Element && to.matches(':focus-visible');
     holdState();
   });
-  reduce.addEventListener('change', () => {
+  const onReduce = (): void => {
     setMode();
     holdState();
-  });
+  };
+  reduce.addEventListener('change', onReduce, { signal: alive });
   document.addEventListener('visibilitychange', () => {
     hiddenTab = document.hidden;
     holdState();
   });
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => {
+    const seen = new IntersectionObserver(([entry]) => {
       offscreen = !entry!.isIntersecting;
       holdState();
-    }).observe(banner);
+    });
+    seen.observe(banner);
+    onEnd(() => seen.disconnect());
   }
 
   setMode();

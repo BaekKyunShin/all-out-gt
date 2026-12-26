@@ -6,8 +6,8 @@ import {
   isFullscreenKey,
   listenFullscreenKeys,
   type FullscreenDoc,
-  type KeyboardLock,
 } from './fullscreen';
+import { enterFullscreen, type KeyboardLock } from './enterFullscreen';
 
 /** 문서 흉내: 요청하면 바로 전체 화면이 되고 fullscreenchange를 쏜다. */
 function fakeDoc(enabled = true): FullscreenDoc & { requests: number; exits: number; refuse: boolean; browserExit(): void } {
@@ -284,7 +284,41 @@ describe('켜기만(enter)', () => {
   });
 });
 
-describe('랜딩에서 온 사람: 타이틀에서 시작할 때 전체 화면', () => {
+describe('전체 화면 켜기(enterFullscreen — 랜딩의 「게임 시작」과 게임이 같이 쓴다)', () => {
+  it('켜지면 참을 돌려주고 Esc를 게임이 받게 키보드를 잠근다', async () => {
+    const doc = fakeDoc();
+    const kb = fakeKeyboard();
+    await expect(enterFullscreen(doc, kb)).resolves.toBe(true);
+    expect(kb.locked).toEqual(['Escape']);
+  });
+
+  it('이미 켜져 있으면 다시 켜지 않고 참', async () => {
+    const doc = fakeDoc();
+    await enterFullscreen(doc);
+    await expect(enterFullscreen(doc)).resolves.toBe(true);
+    expect(doc.requests).toBe(1);
+  });
+
+  it('지원하지 않거나 거절하면 거짓(던지지 않는다 — 게임은 창으로 이어진다)', async () => {
+    await expect(enterFullscreen(fakeDoc(false))).resolves.toBe(false);
+    const refused = fakeDoc();
+    refused.refuse = true;
+    await expect(enterFullscreen(refused)).resolves.toBe(false);
+  });
+
+  it('키보드 잠금만 거절해도 전체 화면은 켜진 것이다', async () => {
+    const kb: KeyboardLock = { lock: () => Promise.reject(new Error('막힘')), unlock: () => {} };
+    await expect(enterFullscreen(fakeDoc(), kb)).resolves.toBe(true);
+  });
+
+  it('부르는 그 순간에 요청한다(브라우저는 누른 순간에만 허락한다)', () => {
+    const doc = fakeDoc();
+    void enterFullscreen(doc);
+    expect(doc.requests).toBe(1);
+  });
+});
+
+describe('랜딩에서 켜지 못한 사람: 타이틀에서 시작할 때 전체 화면', () => {
   it('처음 시작할 때 한 번만 켠다(나중에 꺼서 타이틀로 돌아와 다시 시작해도 켜지 않는다)', async () => {
     const doc = fakeDoc();
     const fs = new FullscreenControl(doc);
@@ -299,7 +333,7 @@ describe('랜딩에서 온 사람: 타이틀에서 시작할 때 전체 화면',
     expect(doc.requests).toBe(1);
   });
 
-  it('랜딩에서 오지 않았으면 켜지 않는다', () => {
+  it('바라지 않았으면(랜딩에서 오지 않았거나 이미 켰으면) 켜지 않는다', () => {
     const doc = fakeDoc();
     new StartFullscreen(new FullscreenControl(doc), false).onStart();
     expect(doc.requests).toBe(0);

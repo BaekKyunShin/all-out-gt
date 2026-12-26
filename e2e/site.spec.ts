@@ -64,21 +64,153 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await page.evaluate(() => scrollTo(0, 0));
   // 로그인 기억이 없으면 서버에 묻지 않는다.
   expect(api).toEqual([]);
-  // 시작 버튼은 게임에 「전체 화면으로」를 알린다(페이지가 바뀌면 전체 화면이 풀려서 게임 타이틀에서 시작할 때 켠다).
   await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   await cta.click();
+  // 누르면 바로 전체 화면이고, 게임 타이틀까지 그대로다(타이틀에서 한 번 더 누르지 않는다).
+  await expect.poll(() => fullscreen(page)).toBe(true);
   await page.waitForURL('**/play/?fullscreen=1');
   await expect(page.locator('html')).toHaveAttribute('data-ready', '1', GAME);
   await expect(page.locator('#game-canvas')).toBeVisible();
   await expect(page.locator('.mn-title')).toBeVisible(GAME);
-  await page.keyboard.press('Enter');
-  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null), GAME).toBe(true);
+  expect(await fullscreen(page)).toBe(true);
   expect(errors).toEqual([]);
 });
 
+const fullscreen = (page: Page): Promise<boolean> => page.evaluate(() => document.fullscreenElement !== null);
+
+/** 게임 본체를 빈 스크립트로 바꾼다(돌았다는 표시만): 게임이 이어받는 데까지만 보는 시험용. GPU 없는 CI에서는 장면을 짓는 20초 가까이 페이지가 답하지 못한다. */
+const emptyGame = (page: Page): Promise<void> =>
+  page.route('**/assets/game-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "document.documentElement.dataset.ran = '1';" }));
+
+test('「게임 시작」: 페이지를 옮기지 않고 이 문서가 게임이 된다 — 누른 순간 켠 전체 화면이 풀리지 않는다 @smoke', async ({ page }) => {
+  await emptyGame(page);
+  await page.goto('/');
+  await page.evaluate(() => Object.assign(window, { landed: true }));
+  const errors = watchErrors(page);
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  expect(await page.evaluate(() => (window as unknown as { landed?: boolean }).landed)).toBe(true);
+  expect(await fullscreen(page)).toBe(true);
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/play/?fullscreen=1');
+  await expect(page).toHaveTitle('ALL OUT GT');
+  await expect(page.locator('#boot .boot-mark img')).toBeVisible();
+  await expect(page.locator('#boot-art img')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는다 — /play/를 바로 연 것과 문서·리스너가 같고, 저절로 도는 것이 없다', async ({ page }) => {
+  await emptyGame(page);
+  await page.addInitScript(() => {
+    const seen = { frames: 0, timers: new Set<number>() };
+    Object.assign(window, { seen });
+    const [raf, set, clear] = [requestAnimationFrame.bind(window), setInterval.bind(window) as (...a: unknown[]) => number, clearInterval.bind(window)];
+    window.requestAnimationFrame = (fn) => {
+      seen.frames++;
+      return raf(fn);
+    };
+    window.setInterval = ((...a: unknown[]) => {
+      const id = set(...a);
+      seen.timers.add(id);
+      return id;
+    }) as typeof setInterval;
+    window.clearInterval = (id) => {
+      seen.timers.delete(id as number);
+      clear(id);
+    };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const look = async (): Promise<Record<'listeners' | 'head' | 'body' | 'loops', unknown>> => {
+    await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+    await page.waitForTimeout(700);
+    const listeners: string[] = [];
+    for (const on of ['window', 'document', 'document.documentElement', 'document.body', 'document.fonts']) {
+      const { result } = await cdp.send('Runtime.evaluate', { expression: on });
+      const { listeners: found } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId! });
+      listeners.push(...found.map((l) => `${on} ${l.type}${l.useCapture ? ' (capture)' : ''}`));
+    }
+    return page.evaluate(async (listeners) => {
+      const { seen } = window as unknown as { seen: { frames: number; timers: Set<number> } };
+      const before = seen.frames;
+      await new Promise((r) => setTimeout(r, 500));
+      const outer = (els: HTMLCollection): string[] =>
+        [...els].map((el) => {
+          const copy = el.cloneNode(true) as Element;
+          for (const e of [copy, ...copy.querySelectorAll('*')]) if (e.matches('#boot, #boot-art')) for (const a of ['style', 'class']) e.removeAttribute(a); // 막대 위상(시각) · 사진이 온 때
+          return copy.outerHTML;
+        });
+      return { listeners: listeners.sort(), head: outer(document.head.children).sort(), body: outer(document.body.children), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size } };
+    }, listeners);
+  };
+
+  await page.goto('/play/?fullscreen=1');
+  const direct = await look();
+  await page.goto('/');
+  await expect(page.locator('.gallery[data-ready="1"]')).toBeAttached(); // 랜딩의 움직임이 다 걸렸다
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(400);
+  await page.mouse.wheel(0, -2000);
+  await expect(page.locator('.gnb__start')).toBeHidden();
+  await page.locator('[data-hero-cta]').click();
+  const handed = await look();
+
+  expect(handed.loops).toEqual({ perHalfSecond: 0, intervals: 0 });
+  expect(handed.head).toEqual(direct.head);
+  expect(handed.body).toEqual(direct.body);
+  // 뒤로 가기(주소만 바뀐다)를 듣는 것 하나만 더 있다.
+  expect(handed.listeners).toEqual([...(direct.listeners as string[]), 'window popstate'].sort());
+});
+
+test('「게임 시작」 뒤의 뒤로 가기는 랜딩이다(한 문서라 주소만 바뀌므로 랜딩을 새로 연다)', async ({ page }) => {
+  await emptyGame(page);
+  await page.goto('/');
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  await page.evaluate(() => history.back());
+  await expect(page.locator('[data-hero-cta]')).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.locator('#boot')).toHaveCount(0);
+});
+
+test('게임 HTML을 받지 못하면 예전처럼 페이지를 옮긴다(전체 화면은 타이틀에서 시작할 때 켠다)', async ({ page }) => {
+  await emptyGame(page);
+  let refused = 0;
+  await page.route(
+    (url) => url.pathname === '/play/',
+    (route) => {
+      if (route.request().resourceType() === 'document') return route.continue();
+      refused++;
+      return route.abort();
+    },
+  );
+  await page.goto('/');
+  await page.evaluate(() => Object.assign(window, { landed: true }));
+  await page.locator('[data-hero-cta]').click();
+  await page.waitForURL('**/play/?fullscreen=1');
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  expect(refused).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as unknown as { landed?: boolean }).landed)).toBeUndefined();
+  await expect(page.locator('html')).not.toHaveAttribute('data-fullscreen', 'on');
+});
+
+test('움직임을 줄인 화면에서도 누르면 바로 전체 화면이고, 덮개가 움직임 없이 선다', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await emptyGame(page);
+  await page.goto('/');
+  const got = await page.evaluate(() => {
+    document.querySelector<HTMLElement>('[data-hero-cta]')!.click();
+    const launch = document.querySelector('[data-launch]')!;
+    const moving = document.getAnimations().filter((a) => a instanceof CSSTransition && Number(a.effect!.getTiming().duration) > 1 && (a.effect as KeyframeEffect).target?.closest('[data-launch]'));
+    return { cls: launch.className, art: getComputedStyle(launch.querySelector('.launch__art')!).opacity, moving: moving.length };
+  });
+  expect(got).toEqual({ cls: 'launch is-on is-still', art: '1', moving: 0 });
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  await expect(page.locator('#boot')).toBeVisible();
+  await context.close();
+});
+
 test('「게임 시작」: 떠 있던 사진이 그대로 펼쳐져 게임 로딩 화면이 된다 — 세 장 모두(사용자 결정 2026-12-25) @smoke', async ({ page }) => {
-  // 게임 본체는 띄우지 않는다: 여기서 보는 것은 그 전에 서는 로딩 화면이고, GPU가 없는 CI에서는 게임이 장면을 짓는 20초 가까이 페이지가 답하지 못한다.
-  await page.route('**/assets/game-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await emptyGame(page);
   for (const [slide, photo] of [
     ['alpine', 'alpine-amg'],
     ['garage', 'feature-cars'],

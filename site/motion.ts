@@ -31,6 +31,7 @@ import { SplitText } from 'gsap/SplitText';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import { clips } from './banner';
+import { onEnd } from './life';
 
 const MOTION = '(prefers-reduced-motion: no-preference)';
 const DESKTOP = '(min-width: 1024px)';
@@ -64,6 +65,16 @@ export function startMotion(): void {
 
   // 미리보기 글꼴 바꾸기(preview:font)는 제목 높이와 줄 폭을 바꾼다: 위치 계산을 다시 한다(제목 블록은 headings가 따로 다시 잰다).
   window.addEventListener('preview:font', () => ScrollTrigger.refresh());
+
+  // 게임이 이 문서를 이어받는다: 부드러운 스크롤 · 스크롤 연동 · 제목 블록은 저마다의 정리 함수로 걷고(mm.revert), 그 밑에서 도는 것도 멈춘다 —
+  // ScrollTrigger는 켜져 있는 동안 프레임마다 빈 rAF와 0.25초 타이머를 돌리고, GSAP의 시계도 프레임마다 돈다.
+  onEnd(() => {
+    mm.revert();
+    ScrollTrigger.killAll();
+    ScrollTrigger.disable(false);
+    gsap.globalTimeline.clear();
+    gsap.ticker.sleep();
+  });
 }
 
 /** 내 기록처럼 높이가 바뀌는 내용을 다시 그린 뒤 스크롤 위치 계산을 맞춘다. */
