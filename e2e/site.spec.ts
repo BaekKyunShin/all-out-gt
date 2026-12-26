@@ -99,6 +99,28 @@ test('「게임 시작」: 페이지를 옮기지 않고 이 문서가 게임이
   expect(errors).toEqual([]);
 });
 
+test('페이지 어디의 「게임 시작」이든(머리띠 · 맨 아래) 같다: 내려온 자리가 남지 않고 로딩 화면이 화면을 꽉 채운다', async ({ page }) => {
+  await emptyGame(page);
+  for (const button of ['.gnb__start', 'main a.cta[data-play] >> nth=1']) {
+    await page.goto('/');
+    await page.locator('main a.cta[data-play]').last().scrollIntoViewIfNeeded();
+    await expect(page.locator('.gnb__start')).toBeVisible();
+    await page.locator(button).click();
+    await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+    const got = await page.evaluate(() => {
+      const box = (sel: string): number[] => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height];
+      };
+      return { scroll: scrollY, on: document.fullscreenElement !== null, view: [0, 0, innerWidth, innerHeight], boot: box('#boot'), photo: box('#boot-art img') };
+    });
+    expect(got.scroll, button).toBe(0);
+    expect(got.on, button).toBe(true);
+    expect(got.boot, button).toEqual(got.view);
+    expect(got.photo, button).toEqual(got.view);
+  }
+});
+
 test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는다 — /play/를 바로 연 것과 문서·리스너가 같고, 저절로 도는 것이 없다', async ({ page }) => {
   await emptyGame(page);
   await page.addInitScript(() => {
