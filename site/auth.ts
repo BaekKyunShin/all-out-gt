@@ -16,6 +16,7 @@ import { isRecord, parseJson } from '../src/online/json';
 import type { AccountAnswer, MyRecordsAnswer } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
 import { formatLapTime } from '../src/ui/hud/format';
+import { alive } from './life';
 
 /** 보여 줄 서킷과 순서(연습장 proving 같은 숨은 트랙은 뺀다). 이름은 src/data/tracks의 name.ko에서 「서킷」을 뗀 것 — 빠지거나 다르면 auth.test.ts가 알려 준다. */
 const TRACKS: [id: TrackId, ko: string][] = [
@@ -210,7 +211,7 @@ export function initAuth(
     if (!asking) return apply(null);
     if (state === undefined || state === 'out') apply('loading');
     void asking.then((s) => {
-      if (n === asked) apply(s);
+      if (n === asked && !alive.aborted) apply(s);
     });
   };
   refresh();

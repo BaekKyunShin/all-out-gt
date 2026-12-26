@@ -79,8 +79,9 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
 const fullscreen = (page: Page): Promise<boolean> => page.evaluate(() => document.fullscreenElement !== null);
 
 /** 게임 본체를 빈 스크립트로 바꾼다(돌았다는 표시만): 게임이 이어받는 데까지만 보는 시험용. GPU 없는 CI에서는 장면을 짓는 20초 가까이 페이지가 답하지 못한다. */
-const emptyGame = (page: Page): Promise<void> =>
-  page.route('**/assets/game-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "document.documentElement.dataset.ran = '1';" }));
+async function emptyGame(page: Page): Promise<void> {
+  await page.route('**/assets/game-*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "document.documentElement.dataset.ran = '1';" }));
+}
 
 test('「게임 시작」: 페이지를 옮기지 않고 이 문서가 게임이 된다 — 누른 순간 켠 전체 화면이 풀리지 않는다 @smoke', async ({ page }) => {
   await emptyGame(page);
