@@ -93,6 +93,7 @@ import { DriveAssist } from './driveAssist';
 import { FirstReveal } from './firstReveal';
 import { FixedStepper } from './fixedStep';
 import { FrameHit } from './frameHit';
+import { framePace } from './framePace';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, type RivalEntry } from './lineup';
@@ -379,7 +380,8 @@ export class Game {
   /** 해상도 자동 조절: rAF 간격으로 렌더 단계(픽셀 비율·MSAA)를 고른다. ?drs=0이면 맨 위 단계 고정. */
   private readonly drs = new DynamicResolution(1);
   private readonly autoResolution: boolean;
-  private lastFrameAt = -1;
+  /** 직전 프레임부터의 간격(ms, 첫 프레임은 0). */
+  private readonly pace = framePace(navigator.userAgent);
   /** F3·측정 스크립트(window.__apex.drs)에 보이는 지금 해상도(매 프레임 같은 객체를 고쳐 쓴다). */
   private readonly resolution: ResolutionInfo = { pixelRatio: 1, msaa: 0, width: 0, height: 0, level: 0, levels: 1, auto: true, testing: false };
   private readonly headRig = new Group();
@@ -1619,8 +1621,7 @@ export class Game {
    * 직전 rAF 간격(ms, 첫 프레임은 0)을 돌려준다(메뉴 성능 표본도 쓴다).
    */
   private updateResolution(time: number): number {
-    const interval = this.lastFrameAt >= 0 ? time - this.lastFrameAt : 0;
-    this.lastFrameAt = time;
+    const interval = this.pace(time);
     if (interval > 0 && this.drs.sample(interval)) {
       this.pipeline.setRenderLevel(this.drs.level);
       // 덜 모은 메뉴 성능 표본은 바뀐 단계가 자리 잡은 뒤 다시 모은다(조절이 먼저 나선다).

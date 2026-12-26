@@ -145,6 +145,22 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(carShaders()).toEqual(before);
   });
 
+  it('해상도 자동 조절에는 사파리가 흔들리게 적은 시각을 골라서 넣고, 크롬은 적힌 그대로 넣는다(framePace)', { timeout: 120_000 }, () => {
+    const fed = (userAgent: string): number[] => {
+      const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+      const g = make() as unknown as { drs: { sample(ms: number): boolean }; updateResolution(time: number): number };
+      agent.mockRestore();
+      const gaps: number[] = [];
+      g.drs.sample = (ms) => (gaps.push(ms), false);
+      for (const t of [1000, 1019, 1034, 1050]) g.updateResolution(t);
+      return gaps;
+    };
+    expect(fed(navigator.userAgent)).toEqual([19, 15, 16]);
+    const safari = fed('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15');
+    expect(safari).toHaveLength(3);
+    for (const ms of safari) expect(Math.abs(ms - 1000 / 60)).toBeLessThan(0.5);
+  });
+
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {
     const r = await startWith(() => new Promise(() => {}));
     await new Promise((done) => setTimeout(done, 1200));
