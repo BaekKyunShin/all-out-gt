@@ -186,7 +186,7 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     if (conditions) scenery.applyConditions(conditions);
     await scenery.warm?.(waiting);
     if (loads.dead) return;
-    group.add(...waiting.children);
+    if (waiting.children.length) group.add(...waiting.children);
     if (done.has('verge')) {
       group.remove(...spare.meshes);
       // 갓길의 흙이 선 뒤에야 그 색의 모래가 길에 앉는다.
@@ -263,10 +263,14 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     const grab = loads.grab.bind(loads);
     void scenery.warm?.(samples());
     const land = (what: string, at: LandLevel, file: string, spots?: Promise<(Uint8Array | undefined)[]>): Promise<unknown> => grab(what, async () => {
-      const [land, [plants, stones] = []] = await Promise.all([files.bytes(file), spots]);
+      const land = await files.bytes(file);
+      // 땅은 왔는데 작은 자리 파일이 답이 없으면 잠깐만 더 기다리고 덤불과 바위 없이 세운다: 그것 때문에 땅과 절벽이 통째로 빠지지 않게.
+      const [plants, stones] = (spots && (await loads.within(spots, 0.25))) ?? [];
       return files.unpack.land(land, CANYON_META.land[at], LAND_CELL[at], CANYON_META.wall.side, spots && { plants, rocks: stones, box: at === 'far' ? CANYON_META.spotsFar : CANYON_META.spots, road: roadLine(track), density: quality.sceneryDensity, wide: at === 'far' }, at === level);
     }).then((parts) => (got.land[at] = parts));
+    const walls = grab('절벽 그림', () => cliffs.load(files).then(() => true)).then((whole) => whole ?? cliffs.patch(files));
     const pieces = [
+      walls,
       land('가까운 땅과 절벽', level, `near_${level}.bin`, Promise.all([grab('덤불 자리', () => files.bytes('plants.bin')), grab('바위', () => files.bytes('rocks.bin'))])),
       land('먼 땅과 절벽', 'far', 'far.bin', Promise.all([grab('먼 덤불 자리', () => files.bytes('plants_far.bin'))])),
       land('먼 땅 밑', 'floor', 'floor.bin'),
@@ -275,7 +279,6 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
       grab('덤불 그림', () => brush.load(files).then(() => (got.plants = true))),
       grab('땅 그림', () => soil.loadNear(files)),
       grab('먼 땅 그림', () => soil.loadFar(files)),
-      grab('절벽 그림', () => cliffs.load(files).then(() => true)).then((whole) => whole ?? cliffs.patch(files)),
       grab('먼 산', () => skyline.load(files).then(() => (got.peaks = true))),
       grab('가까운 결', async () => {
         const t = await loadDetail(files);
@@ -295,6 +298,8 @@ export function buildCanyonScenery(track: Track, def: Pick<TrackDef, 'name' | 's
     for (const p of pieces) void p.then(() => late.delete(p));
     await loads.within(Promise.all(pieces).finally(() => files.close()));
     const rest = [...late];
+    // 몇 층이 늦으면 온 층은 지금 끼운다(나머지는 밋밋한 바위색 → 오는 대로 제자리에).
+    if (late.has(walls)) cliffs.patch(files);
     let last = stand();
     await last;
     // 기다리다 먼저 열었으면 나머지는 오는 대로 붙인다(한꺼번에 온 것은 한 번에).

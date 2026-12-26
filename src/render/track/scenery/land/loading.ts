@@ -46,11 +46,11 @@ export class LateLoads {
     this.done = false;
   }
 
-  /** 끝나거나 기다리는 상한이 지나면 풀린다. */
-  within(work: Promise<unknown>): Promise<void> {
+  /** 끝나거나 기다리는 상한(share = 그 몫만)이 지나면 풀린다. 늦으면 undefined. */
+  within<T>(work: Promise<T>, share = 1): Promise<T | undefined> {
     let timer: ReturnType<typeof setTimeout>;
-    const late = new Promise<void>((open) => (timer = setTimeout(open, this.patience)));
-    return Promise.race([work.then(() => undefined), late]).finally(() => clearTimeout(timer));
+    const late = new Promise<undefined>((open) => (timer = setTimeout(() => open(undefined), this.patience * share)));
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
   }
 
   /** 받는다. 끊기면 한 번 더 묻고, 그래도 안 되면 없이 간다(하나를 못 받아도 나머지는 세운다). */

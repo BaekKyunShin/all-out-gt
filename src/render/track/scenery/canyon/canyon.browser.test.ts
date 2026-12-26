@@ -284,6 +284,27 @@ describe('붉은 협곡의 땅과 절벽', () => {
     for (const n of ['brush', 'rocks']) expect(names(bare)).not.toContain(n);
   }), 60_000);
 
+  it('작은 자리 파일이 끝내 답이 없어도 받은 땅과 절벽은 선다: 덤불과 바위만 빠진다', () => without(/(plants|plants_far|rocks)\.bin/, async (bare) => {
+    await bare.ready;
+    expect(names(bare)).toEqual(expect.arrayContaining(['near', 'verge', 'cliff', 'far', 'farCliff', 'low']));
+    for (const n of ['brush', 'rocks', 'spare']) expect(names(bare)).not.toContain(n);
+  }, () => new Promise(() => {}), 6000), 60_000);
+
+  it('붙일 메시가 없는 것이 늦게 와도 콘솔에 오류를 남기지 않는다', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    const error = vi.spyOn(console, 'error');
+    await without(/ground_color\.webp/, async (bare) => {
+      await bare.ready;
+      const changed = vi.fn();
+      bare.onChange = changed;
+      release();
+      await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 20_000, interval: 50 });
+      expect(error).not.toHaveBeenCalled();
+    }, (_nth, real) => gate.then(real), 6000);
+    error.mockRestore();
+  }, 60_000);
+
   const picture = (bare: LandScenery): Float32Array => {
     const alone = new Scene();
     const light = new DirectionalLight(0xffffff, 3);
@@ -324,6 +345,42 @@ describe('붉은 협곡의 땅과 절벽', () => {
       bare.dispose();
     }
     warn.mockRestore();
+  }, 90_000);
+
+  it('절벽 그림 한 층이 답이 없으면 온 층만으로 먼저 열고, 그 층은 오는 대로 제자리에 들어간다', async () => {
+    const low = { level: 'low', sceneryDensity: 0.3 } as const;
+    /** 두 그림에서 색이 다른 칸의 몫. */
+    const apart = (a: Float32Array, b: Float32Array): number => {
+      let n = 0;
+      for (let k = 0; k < W * H; k++) if (Math.abs(a[k * 4]! - b[k * 4]!) > 0.01) n++;
+      return n / (W * H);
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const none = buildCanyonScenery(track, CANYON_CIRCUIT, r, low, 7, withoutWalls(() => true).files);
+    none.applyConditions(at('day'));
+    await none.ready;
+    const flat = picture(none);
+    none.dispose();
+    warn.mockRestore();
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    const files = new CanyonFiles(r, low);
+    const real = files.wall.bind(files);
+    files.wall = (l) => (l < 6 ? gate.then(() => real(l)) : real(l));
+    const bare = buildCanyonScenery(track, CANYON_CIRCUIT, r, low, 7, files, 6000);
+    bare.applyConditions(at('day'));
+    await bare.ready;
+    const early = picture(bare);
+    expect(apart(early, flat)).toBeGreaterThan(0.03);
+    const changed = vi.fn();
+    bare.onChange = changed;
+    release();
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 20_000, interval: 50 });
+    const late = picture(bare);
+    expect(apart(late, early)).toBeGreaterThan(0.03);
+    expect(redShare(late)).toBeGreaterThan(0.45);
+    expect(errors).toEqual([]);
+    bare.dispose();
   }, 90_000);
 
   it.each([['가까운 결', /detail_\w+\.webp/], ['땅 그림', /ground_color\.webp/], ['먼 땅 그림', /far_color\.webp/]])('%s을 못 받아도 땅과 절벽은 선다(흙 조각과 덤불만 허공에 뜨지 않는다)', (_, what) => without(what, async (bare) => {
