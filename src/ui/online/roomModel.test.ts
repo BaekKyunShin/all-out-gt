@@ -39,7 +39,7 @@ const ONLY_B = { config: { ...CONFIG, classes: classesUpTo('B') } };
 const roomOf = (seats: readonly SeatView[], more: Partial<RoomView> = {}): RoomView =>
   ({ code: '482913', hostId: 11, phase: 'lobby', raceNo: 0, config: CONFIG, seats: [...seats], grid: seats.map((s) => s.id), ai: [], race: null, results: null, resultsUntil: null, ...more });
 const lobby = (room: RoomView, me = 11, more: Partial<Lobby> = {}): Lobby => ({
-  room, me, link: { at: 'on' }, chat: [], origin: 'https://all-out-gt.vercel.app', mac: false,
+  room, me, link: { at: 'on' }, chat: [], origin: 'https://alloutgt.com', mac: false,
   ai: room.ai.map((n) => roomAi(room.code, n, aiClassOf(room.config.classes, room.seats.find((s) => s.id === room.hostId)?.carClass ?? 'S'))),
   cap: classCapOf(room.config.classes),
   ...more,
@@ -338,7 +338,7 @@ describe('시안: 혼자', () => {
 
   it('aloneCopyFail — 까닭 한 줄과 선택해 둘 링크. 맥에서는 ⌘C', () => {
     expect(screen(alone, { copyFailed: true }).slice(2)).toEqual([
-      '! 복사하지 못했습니다. Ctrl+C를 눌러 주세요.', 'https://all-out-gt.vercel.app/?room=482913', '┃초대 링크 복사 [차 바꾸기] [레이스 설정]', '초대 코드 482 913', ALONE_KEYS,
+      '! 복사하지 못했습니다. Ctrl+C를 눌러 주세요.', 'https://alloutgt.com/?room=482913', '┃초대 링크 복사 [차 바꾸기] [레이스 설정]', '초대 코드 482 913', ALONE_KEYS,
     ]);
     expect(lobbyView({ ...alone, mac: true }, at({ copyFailed: true }), NOON).note?.text).toBe('복사하지 못했습니다. ⌘C를 눌러 주세요.');
   });

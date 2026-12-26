@@ -73,7 +73,7 @@ const lit = (s: SeatState): boolean => s === 'host' || s === 'ready' || s === 'r
 
 const LAPS = 2;
 const CODE = '482 913';
-const LINK = 'https://all-out-gt.vercel.app/?room=482913';
+const LINK = 'https://alloutgt.com/?room=482913';
 
 const KYUN: Seat = { nick: 'Kyun', carId: 'lamborghini-aventador-svj', wins: 2, state: 'host' };
 const TURTLE: Seat = { nick: '달리는거북이', carId: 'porsche-911-gt3-rs', state: 'ready' };

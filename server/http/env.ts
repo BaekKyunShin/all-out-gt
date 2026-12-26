@@ -7,7 +7,7 @@ import type { Deps } from './handlers';
 
 /**
  * 배포(Vercel 함수)의 처리기 준비물을 환경 변수로 만든다: DATABASE_URL(Neon 접속 문자열) · LIMIT_SALT(접속 주소 변환 소금, 16자 이상의
- * 무작위 비밀값) · ALLOWED_ORIGINS(선택 — 공개 출처 말고도 받을 Origin, 쉼표로 나눔. 예: https://all-out-gt.vercel.app).
+ * 무작위 비밀값) · ALLOWED_ORIGINS(선택 — 공개 출처 말고도 받을 Origin, 쉼표로 나눔. 예: https://alloutgt.com).
  * 친구 방(server/rooms.ts)은 셋을 더 본다: ROOM_URL(방 서버의 소켓 주소 wss://호스트 — 입장권과 함께 브라우저에 준다. ws://는 이 컴퓨터만) · ROOM_SECRET(입장권 비밀값,
  * 32자 이상 무작위, 앞뒤 빈칸 없이 — 방 서버에 둔 값과 같아야 한다) · ROOM_OFF(선택 — 1이면 방을 끈다: 입장권을 주지 않는다). 이 셋이 빠지거나 틀려도
  * 방 길만 503 room이고 나머지 경로는 그대로 돈다.

@@ -194,7 +194,7 @@ api/         Vercel 함수 9개 — signup·login·logout(POST) · me(DELETE 계
 
 ## 배포
 
-공개 주소 <https://all-out-gt.vercel.app> (Vercel, 사용자 개인 계정의 프로젝트 `all-out-gt`). 옛 주소 `apex-overdrive-five.vercel.app`은 `vercel.json`의 리디렉트로 경로·쿼리 그대로 새 주소로 영구 이동한다(저장 기록은 주소별이라 옛 주소의 기록은 넘어가지 않는다 — 사용자 결정 2026-12-12). **다시 배포할 때도 사용자 승인을 먼저 받는다.** git과 연결하지 않아 자동 배포는 없다. 메인 체크아웃에서:
+공개 주소 <https://alloutgt.com> (Vercel, 사용자 개인 계정의 프로젝트 `all-out-gt`. 도메인도 Vercel에서 샀고 `www`는 프로젝트의 Domains 설정이 `www` 없는 주소로 넘긴다). 옛 주소 `all-out-gt.vercel.app`·`apex-overdrive-five.vercel.app`은 `vercel.json`의 리디렉트로 경로·쿼리 그대로 새 주소로 영구 이동한다 — 검색 평가와 퍼진 링크를 넘겨주니 지우지 않는다. 새로 여는 페이지만 옮기고(`missing`의 `sec-fetch-mode`) 열려 있던 옛 탭의 파일·`/api/` 요청은 옛 주소가 마저 받는다 — 다른 출처로 넘어간 요청은 브라우저가 막는다. 브라우저 저장은 주소별이라 넘어가지 않는다. 옮긴 차례는 [`docs/plans/2026-12-26-custom-domain.md`](docs/plans/2026-12-26-custom-domain.md). 주소가 적힌 자리는 `site/address.test.ts`가 지킨다. **다시 배포할 때도 사용자 승인을 먼저 받는다.** git과 연결하지 않아 자동 배포는 없다. 메인 체크아웃에서:
 
 ```
 vercel pull --yes --environment=production   # 프로젝트 설정을 .vercel/project.json으로 받는다
@@ -207,7 +207,7 @@ rm .vercel/.env.production.local             # pull이 남긴 운영 비밀값(�
 - `vercel build`만 따로 돌려 올리지 않는다: Vercel Node 빌더는 `api/*.ts`를 묶지 않아(확장자 없는 import) 그대로 올리면 API 함수가 `ERR_MODULE_NOT_FOUND`로 뜨지 않는다 → `functions.mjs`가 함수마다 한 파일로 묶고, 불러 확인한 뒤에야 바꿔 끼운다(실패하면 0이 아닌 코드 — 올리지 않는다).
 - 배포는 메인 체크아웃에서만: 워크트리에서 `vercel build`(`npm run build:vercel` 포함)를 돌리면 설치 단계가 심볼릭 링크 `node_modules`를 지우고 그 자리에 새로 설치한다. 워크트리에서 함수 묶기를 시험할 때는 이미 있는 `.vercel/output`에 `node scripts/build/functions.mjs`만 다시 돌린다.
 - `vercel build`가 `Found invalid or discontinued Node.js Version: "26.x"`로 멈추면: 프로젝트 기본값(26.x)을 CLI(53.2.0)가 모른다 → `.vercel/project.json`의 `settings.nodeVersion`을 `24.x`로 고치고 다시 빌드한다(`vercel pull`을 하면 되돌아간다. API 함수가 이 버전 — nodejs24.x — 으로 돈다).
-- API 함수의 환경 변수(`DATABASE_URL`·`LIMIT_SALT`·`ALLOWED_ORIGINS`)는 `server/http/env.ts` 주석. 올린 뒤 첫 POST(가입 등)가 403 `origin`이면 앞단 머리글로 본 공개 출처가 예상과 다른 것이다 → Vercel 환경 변수 `ALLOWED_ORIGINS=https://all-out-gt.vercel.app`을 넣고 다시 올린다.
+- API 함수의 환경 변수(`DATABASE_URL`·`LIMIT_SALT`·`ALLOWED_ORIGINS`)는 `server/http/env.ts` 주석. 올린 뒤 첫 POST(가입 등)가 403 `origin`이면 앞단 머리글로 본 공개 출처가 예상과 다른 것이다 → Vercel 환경 변수 `ALLOWED_ORIGINS=https://alloutgt.com`을 넣고 다시 올린다.
 - 친구 방 서버(Cloudflare 무료 계정, 사용자 소유 — 2026-12-23 처음 올렸다. 바깥 주소 `https://all-out-gt-room.pages.dev`, 답과 하루 한도는 `.github/workflows/room-status.yml`이 30분마다 `/status`로 본다. 처음 차례는 계획 [`docs/plans/2026-12-22-friend-rooms.md`](docs/plans/2026-12-22-friend-rooms.md) Task 5.7): 방 서버 `npm --prefix worker run deploy`(Worker `all-out-gt-room-server`, 바깥 주소 없음) → 바깥 문 `npm --prefix worker run deploy:front`(Pages `all-out-gt-room` — `workers.dev`는 한국에서 미국으로 돌아가서 `pages.dev`를 쓴다). 게임과 따로 올리며, 달리던 방은 옛 코드로 마저 돈다. 이것도 **사용자 승인 후**에만.
   - Vercel 환경 변수 셋: `ROOM_URL`(`wss://…pages.dev`, 끝에 `/` 없음) · `ROOM_SECRET`(32자 이상, Worker에 `wrangler secret put`으로 둔 값과 같게, 앞뒤 빈칸·줄바꿈 없이) · `ROOM_OFF`(1이면 방만 끈다 — 되돌리기는 이것 하나). 빠지거나 틀려도 방만 닫히고 나머지는 그대로 돈다.
   - 두 서버의 비밀값이 어긋나면 `GET /api/room`은 멀쩡해 보이고 입장만 안 된다 → 올린 뒤 방 하나를 만들어 끝까지 들어가 보고, 함수 로그에 「방 서버 확인 실패」가 없는지 본다.
@@ -217,7 +217,7 @@ rm .vercel/.env.production.local             # pull이 남긴 운영 비밀값(�
 - 올리기 전에 `.vercel/output/static/dev-assets`가 없는지 본다. 올린 뒤에는 공개 주소에서 랜딩(`/`, 휴대폰으로도 한 번)과 게임(`/play/` — 메뉴·크레딧·레이스 한 번)을 확인한다. 함수 응답이 압축되는지도 본다: 로그인 쿠키를 실어 `curl -sI -H 'accept-encoding: br, gzip' …/api/records`의 `content-encoding`(다 찬 계정의 「내 기록」은 압축 전 약 16KB, 코스 최고 한 칸은 4~18KB — 2026-12-19 랩만으로 바꾸기 전에는 「내 기록」이 약 880KB였다).
 - `vercel.json`: 함수 지역 `regions`, `/play` → `/play/` 영구 이동, 이름에 해시가 붙은 `/assets/*.js|css|woff2`만 1년 캐시(랜딩 사진·차 모델은 하루 + 백그라운드 갱신). 알프스 자료(`/assets/alps`)에는 캐시 규칙을 두지 않는다: 땅을 다시 구워 올렸을 때 JS 안의 새 `alpsMeta.json`과 캐시된 옛 파일이 어긋나면 산이 깨진다(두려면 주소에 구운 버전을 붙인다).
 - `.vercel/`은 로컬 전용(gitignore). 로그인은 `vercel login`(사용자가 직접, 개인 계정).
-- `vercel.json` 리디렉트의 `source`는 `/(.*)`로 쓴다: `/:path*`는 첫 화면 `/`와 맞지 않아 그 주소만 이동하지 않는다(`e2e/build.spec.ts`가 지킨다).
+- `vercel.json` 리디렉트의 `source`는 `/(…)` 꼴로 쓴다: `/:path*`는 첫 화면 `/`와 맞지 않아 그 주소만 이동하지 않는다(`site/address.test.ts`가 지킨다).
 
 ## 함정
 

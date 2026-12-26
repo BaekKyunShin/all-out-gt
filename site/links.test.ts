@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { firstCar, withLastCar } from './links';
 
-const O = 'https://all-out-gt.vercel.app';
+const O = 'https://alloutgt.com';
 
 describe('withLastCar', () => {
   it('옵션이 붙은 게임 링크에 지난번 차를 붙인다', () => {

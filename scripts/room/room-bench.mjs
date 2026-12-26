@@ -1,5 +1,5 @@
 // 방 서버의 지연 · 순서 · 휴면에서 깨는 시간을 잰다(약 1분). 새 방을 하나 만들어 스스로 출발하고, 끝나면 모두 나가 방을 지운다.
-// 실행: ROOM_SECRET=… node scripts/room/room-bench.mjs --url wss://….pages.dev [--n 8] [--seconds 30] [--sleep 20] [--origin https://all-out-gt.vercel.app]
+// 실행: ROOM_SECRET=… node scripts/room/room-bench.mjs --url wss://….pages.dev [--n 8] [--seconds 30] [--sleep 20] [--origin https://alloutgt.com]
 //   ROOM_SECRET = 그 방 서버의 입장권 비밀값(명령 기록에 남지 않게 인자로는 받지 않는다). 배포에 대고 재면 그날의 무료 한도를 쓴다(끝에 찍는다).
 //   지연 = 한 사람이 보낸 조작 묶음이 방의 장부를 거쳐 모두에게(보낸 사람까지) 닿기까지(같은 컴퓨터라 시계가 같다 — 방까지 한 번 갔다 온 시간이다).
 import { randomInt } from 'node:crypto';
@@ -12,7 +12,7 @@ const arg = (name, fallback) => {
   return i >= 0 ? process.argv[i + 1] : fallback;
 };
 const url = arg('url', 'ws://localhost:8788');
-const origin = arg('origin', 'https://all-out-gt.vercel.app');
+const origin = arg('origin', 'https://alloutgt.com');
 const n = Number(arg('n', '8'));
 const seconds = Number(arg('seconds', '30'));
 const sleep = Number(arg('sleep', '20'));

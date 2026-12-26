@@ -195,7 +195,7 @@ describe('들어가기 — 초대 코드', () => {
     expect(note(), '「방 만들기」로 옮기면 코드 이야기는 거둔다').toBe('');
   });
 
-  it.each(['https://all-out-gt.vercel.app/?room=482913', '482 913', '초대 코드 482913로 들어와'])('붙여 넣은 「%s」로 바로 들어간다', async (text) => {
+  it.each(['https://alloutgt.com/?room=482913', '482 913', '초대 코드 482913로 들어와'])('붙여 넣은 「%s」로 바로 들어간다', async (text) => {
     await press('12');
     expect(paste(text).defaultPrevented).toBe(true);
     expect(digits()).toBe(CODE);

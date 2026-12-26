@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readInvite } from './invite';
 
-const LINK = 'https://all-out-gt.vercel.app/?room=';
+const LINK = 'https://alloutgt.com/?room=';
 
 describe('readInvite', () => {
   it('코드는 숫자 여섯 자리다: 가운데를 띄우거나 하이픈으로 이어도 된다(앞의 0은 살린다)', () => {
@@ -11,7 +11,7 @@ describe('readInvite', () => {
 
   it('붙여 넣은 초대 링크에서 코드를 꺼낸다(링크와 함께 복사한 글이 있어도)', () => {
     for (const text of [
-      `${LINK}482913`, 'https://all-out-gt.vercel.app/play/?room=482913&quality=low', 'http://localhost:5173/?tod=night&room=482913#x',
+      `${LINK}482913`, 'https://alloutgt.com/play/?room=482913&quality=low', 'http://localhost:5173/?tod=night&room=482913#x',
       `${LINK}482%20913`, `${LINK}482+913`, `${LINK}482 913`,
       `같이 달리자! ${LINK}482913 (코드 482 913)`, `${LINK}482913\n초대 코드 482 913`, `221226 저녁 9시 ${LINK}482913`,
     ]) expect(readInvite(text), text).toBe('482913');

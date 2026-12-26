@@ -104,7 +104,7 @@ describe('횟수 제한(hit — 먼저 적고 센다)', () => {
 
 describe('접속 주소 변환(ipSubject)', () => {
   const SALT = '소금-0123456789abcdef';
-  const req = (headers: Record<string, string>) => new Request('https://all-out-gt.vercel.app/api/signup', { method: 'POST', headers });
+  const req = (headers: Record<string, string>) => new Request('https://alloutgt.com/api/signup', { method: 'POST', headers });
   const of = (ip: string, salt = SALT) => ipSubject(req({ 'x-forwarded-for': ip }), salt);
 
   it('x-forwarded-for 첫 값에 소금을 섞은 SHA-256 — 원래 주소는 남지 않는다', () => {

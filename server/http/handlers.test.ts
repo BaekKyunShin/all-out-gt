@@ -22,7 +22,7 @@ import { handle, MAX_BODY, type Deps, type Route } from './handlers';
 /** HTTP 처리기(설계 3-2 · 6절). Request를 직접 만들어 부른다. PGlite 하나를 파일 전체가 같이 쓰고 시험마다 표를 비운다. */
 
 const SALT = 'test-salt-0123456789';
-const SITE = 'https://all-out-gt.vercel.app';
+const SITE = 'https://alloutgt.com';
 const IP = '203.0.113.7';
 const PW = '비밀번호-12345';
 
@@ -111,7 +111,7 @@ describe('흐름: 가입 → 쿠키 → 기록 올리기 → 순위표에 내 �
 
   it('배포(secureCookies)에서는 요청 주소·앞단 머리글이 http여도 모든 로그인 쿠키에 Secure — 가입 · 로그인 · 다시 주기 · 지우기', async () => {
     const prod: Deps = { ...deps, secureCookies: true };
-    const plain = { site: 'http://all-out-gt.vercel.app', headers: { 'x-forwarded-proto': 'http' } };
+    const plain = { site: 'http://alloutgt.com', headers: { 'x-forwarded-proto': 'http' } };
     const send = (route: Route, c: Call) => handle(route, request(route, { ...plain, ...c }), prod);
     const signup = await send('signup', { method: 'POST', body: { nickname: 'kim', password: PW } });
     const login = await send('login', { method: 'POST', body: { nickname: 'kim', password: PW } });
@@ -129,7 +129,7 @@ describe('공통 규칙(설계 6절)', () => {
   it('GET이 아닌 요청은 같은 출처만 — Origin이 없거나 다르면 403, 아무것도 하지 않는다', async () => {
     expect(await read(await post('signup', { nickname: 'kim', password: PW }, { origin: null }))).toEqual({ status: 403, body: { error: 'origin' } });
     expect(await read(await post('signup', { nickname: 'kim', password: PW }, { origin: 'https://evil.example' }))).toEqual({ status: 403, body: { error: 'origin' } });
-    expect(await read(await post('signup', { nickname: 'kim', password: PW }, { origin: 'http://all-out-gt.vercel.app' }))).toMatchObject({ status: 403 });
+    expect(await read(await post('signup', { nickname: 'kim', password: PW }, { origin: 'http://alloutgt.com' }))).toMatchObject({ status: 403 });
     expect((await db.query(`SELECT 1 FROM players`)).length).toBe(0);
     const cookie = await join();
     expect((await call('me', { method: 'DELETE', body: { password: PW }, cookie, origin: 'https://evil.example' })).status).toBe(403);
@@ -139,7 +139,7 @@ describe('공통 규칙(설계 6절)', () => {
 
   describe('앞단(Vercel)을 거쳐 함수가 받는 주소가 http·내부 호스트일 때 — 공개 출처는 전달 머리글로', () => {
     const behind = { site: 'http://internal:3000', origin: SITE };
-    const forwarded = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'all-out-gt.vercel.app' };
+    const forwarded = { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'alloutgt.com' };
 
     it('x-forwarded-proto · x-forwarded-host가 페이지 출처와 같으면 받고, 쿠키에 Secure', async () => {
       const res = await post('signup', { nickname: 'kim', password: PW }, { ...behind, headers: forwarded });

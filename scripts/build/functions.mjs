@@ -82,7 +82,7 @@ const mod = await import(process.argv[1]);
 const res = await mod.default.fetch(new Request(process.argv[2]));
 process.stdout.write(res.status + ' ' + (await res.text()));
 `;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(file).href, `https://all-out-gt.vercel.app/api/${route}`], {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(file).href, `https://alloutgt.com/api/${route}`], {
     env: { PATH: process.env.PATH },
     encoding: 'utf8',
     timeout: PROBE_TIMEOUT_MS,

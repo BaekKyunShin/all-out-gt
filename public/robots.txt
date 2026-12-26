@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://all-out-gt.vercel.app/sitemap.xml
+Sitemap: https://alloutgt.com/sitemap.xml
