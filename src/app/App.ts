@@ -360,6 +360,10 @@ export class App {
     this.fullscreen = new FullscreenControl(document, keyboardLock());
     this.startFullscreen = new StartFullscreen(this.fullscreen, params.fullscreen && this.menuStart && document.documentElement.dataset.fullscreen !== 'on');
     if (takeFullscreen(sessionStore())) resumeFullscreen(window, this.fullscreen, () => !this.game.underway);
+    // 레이스 조작 안내의 F 이름(메뉴 안내 줄은 메뉴가 따로 듣는다). 랜딩의 「게임 시작」으로 왔으면 처음부터 켜져 있다.
+    const nameF = (): void => this.game.setFullscreen(this.fullscreen.active);
+    this.fullscreen.addEventListener('change', nameF);
+    nameF();
     this.strayKeys.listen(window); // 전체 화면의 F보다 먼저
     listenFullscreenKeys(window, this.fullscreen, () => this.toggleFullscreen());
     // 설정의 소리 크기·주행 보조: 지금 값을 적용하고, 설정 화면에서 바꾸면 그 즉시 따라간다.

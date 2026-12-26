@@ -108,6 +108,13 @@
   column-gap: calc(16 * var(--u));
 }
 
+/* 그 가운데 1280 폭(윈도우에서 화면을 150%로 키운 전체 화면): 전체 화면이 켜져 F가 「전체 화면 끄기」로 길어지면 8px 모자란다 → 판의 옆 여백을 줄인다. */
+@media (max-width: 1300px) {
+  .ctl-hint.is-retry {
+    padding-inline: calc(18 * var(--u));
+  }
+}
+
 .ctl-hint.is-on {
   opacity: 1;
   transform: translate(-50%, 0);
