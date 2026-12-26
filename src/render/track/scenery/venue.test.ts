@@ -50,6 +50,40 @@ describe('buildVenue', () => {
     for (const n of near(true)) expect(n).toBeGreaterThan(8);
   });
 
+  it('가까이 보는 피트(closeUp)는 열린 차고의 안벽이 기둥 옆면과 겹치지 않고(깜빡인다), 셔터 밑이 비지 않는다. 다른 서킷은 그대로다', () => {
+    const pit = plan.pit!;
+    type Panel = { at: number; y: [number, number]; z: [number, number] };
+    /** 피트의 x(진행 방향)를 보는 세로 면들: 정면(z = 0)에서 1m 안쪽까지 온 것만. */
+    const panels = (m: Mesh): Panel[] => {
+      const p = m.geometry.getAttribute('position');
+      const ix = m.geometry.index;
+      const out: Panel[] = [];
+      for (let t = 0; t < (ix ? ix.count : p.count); t += 3) {
+        const v = [0, 1, 2].map((k) => {
+          const i = ix ? ix.getX(t + k) : t + k;
+          const [dx, dz] = [p.getX(i) - pit.x, p.getZ(i) - pit.z];
+          return [dx * Math.sin(pit.yaw) + dz * Math.cos(pit.yaw), p.getY(i), dx * Math.cos(pit.yaw) - dz * Math.sin(pit.yaw) + pit.w / 2] as const;
+        });
+        const span = (c: 0 | 1 | 2): [number, number] => [Math.min(...v.map((q) => q[c])), Math.max(...v.map((q) => q[c]))];
+        const [x, y, z] = [span(0), span(1), span(2)];
+        if (x[1] - x[0] < 0.002 && Math.abs(x[0]) < pit.d / 2 - 1 && z[0] > -0.3 && z[0] < 1 && y[1] < pit.y + 5.2) out.push({ at: x[0], y, z });
+      }
+      return out;
+    };
+    const cross = (a: [number, number], b: [number, number]): number => Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+    const build = (closeUp: boolean) => {
+      const v = buildVenue(track, { startS: CITY_CIRCUIT.startS, title: 'X', closeUp }, plan, 7);
+      const [S, D] = ['venue:start', 'venue:detail'].map((n) => v.meshes.find((m) => m.name === n) as Mesh);
+      const walls = panels(D!);
+      const pillars = panels(S!);
+      return walls.filter((a) => pillars.some((b) => Math.abs(a.at - b.at) < 0.005 && cross(a.y, b.y) > 0.05 && cross(a.z, b.z) > 0.05)).length;
+    };
+    expect(build(false)).toBeGreaterThan(0);
+    expect(build(true)).toBe(0);
+    const plain = buildVenue(track, { startS: CITY_CIRCUIT.startS, title: venueTitle(CITY_CIRCUIT), overpass: CITY_OVERPASS, closeUp: false }, plan, 7);
+    for (const n of ['venue:start', 'venue:detail']) expect(plain.meshes.find((m) => m.name === n)!.geometry.getAttribute('position').array).toEqual(byName(n).geometry.getAttribute('position').array);
+  });
+
   it('고가도로가 없는 트랙에는 고가 메시가 없다', () => {
     const def = { ...CITY_CIRCUIT, scenery: { kind: 'city' as const, zoning: 'city' as const } };
     const bare = buildVenue(track, { startS: def.startS, title: venueTitle(def) }, planCity(track, def, 7, 1), 7);
