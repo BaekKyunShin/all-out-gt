@@ -79,6 +79,7 @@ import { retryKeyLabel } from '../ui/kit/platform';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { CarTags } from '../ui/online/carTags';
 import { SceneVeil } from '../ui/sceneVeil';
+import { isSafari } from './qualityAdvice';
 import { ReadyPreview } from './readyPreview';
 import { settleWithin } from './settleWithin';
 import { CarPack } from './carPack';
@@ -123,6 +124,7 @@ import { ShiftKick } from './shiftKick';
 import { TrackPreview } from './trackPreview';
 import { SHOW, Showtime, hintLayout, showOptionsFor, type ShowEvent, type ShowOptions } from './showtime';
 import { comfortFromQuery, SPEED_FEEL, SpeedFeel } from './speedFeel';
+import { SweepWatch } from './sweepWatch';
 import { openTuningPanel } from './TuningPanel';
 
 /** 이보다 센 충돌(속도 변화 m/s)이면 스킬 체인이 끊긴다. 가볍게 스치는 것은 봐준다. */
@@ -382,6 +384,8 @@ export class Game {
   private readonly autoResolution: boolean;
   /** 직전 프레임부터의 간격(ms, 첫 프레임은 0). */
   private readonly pace = framePace(navigator.userAgent);
+  /** 사파리만: 버린 장면이 치워지는지 보고, 청소가 끊겼으면 다시 돌린다. */
+  private readonly sweeps = isSafari(navigator.userAgent) ? new SweepWatch() : undefined;
   /** F3·측정 스크립트(window.__apex.drs)에 보이는 지금 해상도(매 프레임 같은 객체를 고쳐 쓴다). */
   private readonly resolution: ResolutionInfo = { pixelRatio: 1, msaa: 0, width: 0, height: 0, level: 0, levels: 1, auto: true, testing: false };
   private readonly headRig = new Group();
@@ -676,6 +680,7 @@ export class Game {
     if (this.trackScene) {
       this.scene.remove(this.trackScene.group);
       this.trackScene.dispose();
+      this.sweeps?.drop(this.trackScene, performance.now() / 1000);
       this.lampLights.dispose();
       this.probe.dispose();
       if (this.gantryLights) {
