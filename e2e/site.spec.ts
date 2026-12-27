@@ -665,6 +665,36 @@ test('버그 제보는 머리띠 메뉴의 끝에도 있다: 어디까지 내려
   await expect(page.getByRole('dialog', { name: '버그 제보' })).toBeVisible();
 });
 
+test('바닥글의 만든 사람 한 줄: PC에서는 라이선스 문구와 같은 줄의 오른쪽 끝, 좁은 창과 휴대폰 폭에서는 그 아래 줄에 있다', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.foot__by')).toHaveText('A game by Baek Kyun Shin');
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, beside] of [[1920, true], [1440, true], [1100, true], [1024, false], [390, false]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const at = await page.locator('.foot__in').evaluate((foot) => {
+      // 줄 상자가 아니라 글자의 자리로 잰다.
+      const text = (s: string): DOMRect => {
+        const r = document.createRange();
+        r.selectNodeContents(foot.querySelector(s)!);
+        return r.getBoundingClientRect();
+      };
+      const style = getComputedStyle(foot);
+      const box = foot.getBoundingClientRect();
+      return { legal: text('.foot__legal'), by: text('.foot__by'), left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    // 스크롤 막대 자리를 비워 두므로(scrollbar-gutter) 막대가 자리를 차지하는 리눅스 · 윈도우에서는 본문이 그만큼 좁다.
+    expect(at.over, String(width)).toBeLessThanOrEqual(0);
+    if (beside) {
+      expect(at.by.bottom, String(width)).toBeCloseTo(at.legal.bottom, 0);
+      expect(at.by.right, String(width)).toBeCloseTo(at.right, 0);
+      expect(at.by.left - at.legal.right, String(width)).toBeGreaterThan(24);
+    } else {
+      expect(at.by.top, String(width)).toBeGreaterThan(at.legal.bottom);
+      expect(at.by.left, String(width)).toBeCloseTo(at.left, 0);
+    }
+  }
+});
+
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 두 칸 — 로그인 전에는 최고 랩 칸을 감춘다', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.band__media img')).toHaveCount(3);

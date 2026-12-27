@@ -133,7 +133,7 @@ describe('기록은 계정 사본으로(버전 4 — 손님은 기록을 남기�
     last: { carId: 'mazda-rx7', paint: 0x2366c4, trackId: 'city', timeOfDay: 'night', weather: 'rain', laps: 5, opponents: 3 },
     records: { city: { bestLapMs: 90_000, carId: 'mazda-rx7', timeOfDay: 'night', weather: 'rain', date: '2026-12-01T00:00:00.000Z' } },
     stats: { races: 12, wins: 4, distanceKm: 88.5 },
-    seen: { challengeIntro: true },
+    seen: { challengeIntro: true, signature: true },
   };
 
   it('옛 저장(버전 3)은 설정·마지막 고른 것·본 안내만 읽고 기록(트랙별 최고 랩·통산)은 버린다', () => {
@@ -165,17 +165,20 @@ describe('품질 안내 상태(qualityCheck)', () => {
 });
 
 describe('본 안내(seen)', () => {
-  it('기록 도전 안내 카드: 기본은 안 봄, 본 것은 남고, 잘못된 값·옛 저장(칸 없음)은 안 봄', () => {
-    expect(defaultSave().seen.challengeIntro).toBe(false);
-    const load = (raw: unknown): boolean => new SaveStore(new MemStorage({ [SAVE_KEY]: JSON.stringify(raw) })).data.seen.challengeIntro;
-    expect(load({ version: 2, seen: { challengeIntro: true } })).toBe(true);
-    expect(load({ version: 2, seen: { challengeIntro: 'true' } })).toBe(false);
+  it.each([
+    ['기록 도전 안내 카드', 'challengeIntro'],
+    ['크레딧의 서명이 써지는 것', 'signature'],
+  ] as const)('%s: 기본은 안 봄, 본 것은 남고, 잘못된 값·옛 저장(칸 없음)은 안 봄', (_, key) => {
+    expect(defaultSave().seen[key]).toBe(false);
+    const load = (raw: unknown): boolean => new SaveStore(new MemStorage({ [SAVE_KEY]: JSON.stringify(raw) })).data.seen[key];
+    expect(load({ version: 2, seen: { [key]: true } })).toBe(true);
+    expect(load({ version: 2, seen: { [key]: 'true' } })).toBe(false);
     expect(load({ version: 2, seen: 'yes' })).toBe(false);
     expect(load({ version: 2, seen: null })).toBe(false);
     expect(load({ version: 2, settings: { quality: 'high' } })).toBe(false);
     const storage = new MemStorage();
-    new SaveStore(storage).update((d) => (d.seen.challengeIntro = true));
-    expect(new SaveStore(storage).data.seen.challengeIntro).toBe(true);
+    new SaveStore(storage).update((d) => (d.seen[key] = true));
+    expect(new SaveStore(storage).data.seen[key]).toBe(true);
   });
 });
 

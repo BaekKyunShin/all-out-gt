@@ -35,9 +35,10 @@ export const CURSE_LONG: readonly string[] = [
   'dicksuck', 'cocksuck', 'bigdick', 'bigcock',
 ];
 
-/** 예약어(운영자·게임 사칭): 부분 일치. */
+/** 예약어(운영자·게임 사칭): 부분 일치. 마지막 줄은 크레딧과 랜딩 바닥글에 이름이 있는 만든 사람. */
 const RESERVED_LONG: readonly string[] = [
   'admin', 'moderator', 'official', 'alloutgt', '운영자', '관리자', '운영진', '운영팀', '개발자', '개발팀', '어드민', '공식', '시스템', '올아웃',
+  '신백균', 'baekkyunshin', 'shinbaekkyun', '제작자', '만든사람',
 ];
 
 /** 이름 어디에 들어 있어도 막는다(부분 일치). */
