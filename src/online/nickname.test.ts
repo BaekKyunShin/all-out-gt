@@ -138,6 +138,18 @@ describe('욕설·예약어 거르기(설계 3-6)', () => {
     expect(checkNick(nick)).toBe('banned');
   });
 
+  it.each([
+    '신백균', '신백균1', '신_백균', '진짜신백균', 'BaekKyunShin', 'baekkyunshin', 'ShinBaekKyun', 'BaekKyunSh1n',
+    '제작자', '게임제작자', '만든사람', '만든_사람',
+  ])('예약어(크레딧에 이름이 있는 만든 사람 사칭) %s는 막는다', (nick) => {
+    expect(checkNick(nick)).toBe('banned');
+  });
+
+  // 영문은 이름 전체만 막는다: 앞부분(baekkyun)만 보면 백경호(BaekKyungHo) 같은 다른 사람의 이름이 걸린다.
+  it.each(['신백호', '백균이', '신균', '김백균', 'BKShin', 'baek_shin', 'kyunshin', 'BaekKyungHo', 'Baek_Kyung', 'baekkyung1', '내가만든차', '제작왕'])('만든 사람 이름과 닮기만 한 %s는 된다', (nick) => {
+    expect(checkNick(nick)).toBeUndefined();
+  });
+
   it('게임 속 차·드라이버 이름의 낱말은 금칙어에 걸리지 않는다', () => {
     const words = [...CARS.flatMap((c) => [c.brand, c.model, c.shortName]), ...DRIVERS.map((d) => d.name)]
       .flatMap((s) => s.split(/[^A-Za-z0-9가-힣]+/))

@@ -1701,12 +1701,30 @@ kbd {
   font-size: 12px;
   line-height: 1.7;
 }
+.foot__by {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.foot__by b {
+  color: var(--text-2);
+  font-weight: 500;
+}
 /* 라이선스·상표 한 줄(사용자 요청 2026-12-13): 12px Pretendard로 약 752px. 60em(720px) 제한이 줄을 꺾었다.
  * 1100px 이상에서는 본문 폭에 넉넉히 들어가므로 제한을 풀고 한 줄로 둔다(5인 검토: 1024px 근처는 여백이 빠듯해 1100px로 올렸다). 그보다 좁으면 자연스럽게 줄바꿈. */
 @media (min-width: 1100px) {
   .foot__legal {
     max-width: none;
     white-space: nowrap;
+  }
+  /* 만든 사람은 그 줄의 오른쪽 끝에. */
+  .foot__in {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+  }
+  .foot__logo,
+  .foot__links {
+    grid-column: 1 / -1;
   }
 }
 

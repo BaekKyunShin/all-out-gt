@@ -3,7 +3,7 @@ import type { CreditItem } from '../../../data/credits';
 /** 크레딧 화면의 한 줄. */
 export interface CreditRow {
   title: string;
-  /** 제작자(여럿이면 쉼표로 이음). */
+  /** 저작자(여럿이면 쉼표로 이음). */
   by: string;
   /** 짧은 라이선스 표기(CC BY-NC-SA 등). */
   license: string;
