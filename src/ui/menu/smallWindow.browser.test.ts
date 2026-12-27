@@ -230,6 +230,22 @@ describe('작은 창에서만 준다', () => {
     }
   });
 
+  it('차고를 연 채 창의 높이만 줄여도 긴 이름이 한 줄로 바뀐다(다시 높이면 두 줄로)', async () => {
+    const lines = (): number => m.$$('.mn-garage__line').length;
+    m.save.update((d) => (d.last.carId = 'bugatti-chiron-super-sport'));
+    await page.viewport(1024, 768);
+    m.menu.show('garage');
+    await settle();
+    expect(lines()).toBe(2);
+    await page.viewport(1024, 660);
+    await settle();
+    expect(lines()).toBe(1);
+    expect(clashes()).toEqual([]);
+    await page.viewport(1024, 768);
+    await settle();
+    expect(lines()).toBe(2);
+  });
+
   it('차고의 엔진 칸은 폭이 넉넉한 비율의 창이면 작아도 한 줄에 남는다', async () => {
     const row = (): number => new Set(m.$$('.mn-garage__spec .k-cell').map((c) => Math.round(c.getBoundingClientRect().top))).size;
     m.menu.show('garage');

@@ -325,9 +325,9 @@ export const garage: ScreenRender = (ctx, root) => {
   stats.addEventListener('animationend', arm, { once: true });
   const armTimer = window.setTimeout(arm, 700);
 
-  // 글꼴이 늦게 오거나 창 크기가 바뀌면 모델명을 다시 맞춘다.
+  // 글꼴이 늦게 오거나 창 크기가 바뀌면 모델명을 다시 맞춘다(높이만 바뀌어도 — 낮은 창은 한 줄).
   const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fitModel);
-  watch?.observe(model);
+  watch?.observe(root);
   document.fonts?.addEventListener?.('loadingdone', fitModel);
 
   // 방장이 등급을 바꾸면 보던 차 그대로 표시와 까닭만 고친다.

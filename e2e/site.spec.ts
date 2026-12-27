@@ -455,15 +455,16 @@ test('「게임 시작」 덮개: 히어로 사진·로고가 그 자리에서 �
     const logo = document.querySelector('.launch__mark img')!.getBoundingClientRect();
     const w = innerWidth;
     const h = innerHeight;
-    // 게임 쪽 식(타이틀 로고 · #boot): --u = clamp(0.75px, min(0.0521vw, 0.0926vh), 2px)
-    const u = Math.min(2, Math.max(0.75, Math.min((0.0521 * w) / 100, (0.0926 * h) / 100)));
+    // 게임 쪽 식(타이틀 로고 · #boot): --px = min(1px, 100vw / 960, 100vh / 640) · --u = clamp(0.75 × --px, min(0.0521vw, 0.0926vh), 2px)
+    const least = Math.min(1, w / 960, h / 640);
+    const u = Math.min(2, Math.max(0.75 * least, Math.min((0.0521 * w) / 100, (0.0926 * h) / 100)));
     return {
       art: [art.x, art.y, art.width, art.height],
       view: [(view.clientWidth - 1920 * s) * px, (view.clientHeight - 1080 * s) * py, 1920 * s, 1080 * s],
       off: Math.min(Math.abs(phase - wall), 1600 - Math.abs(phase - wall)),
       clip: getComputedStyle(document.querySelector('.launch__art')!).clipPath,
       got: [logo.left, h - logo.bottom, logo.width],
-      want: [96 * u, 64 * u + Math.max(26, 36 * u) + 65 * u, Math.min(617 * u, 0.3214 * w, 0.5713 * h)],
+      want: [96 * u, 64 * u + Math.max(26 * least, 36 * u) + 65 * u, Math.min(617 * u, 0.3214 * w, 0.5713 * h)],
       bar: getComputedStyle(document.querySelector('.launch__bar')!).opacity,
     };
   });
