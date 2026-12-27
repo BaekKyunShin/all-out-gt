@@ -1,5 +1,7 @@
+/// <reference types="@vitest/browser-playwright" />
+// ↑ cdp()의 send 타입(움직임 줄이기 흉내).
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import { CREDITS_URL } from '../../../data/credits';
 import { mount, press, type Mounted } from './screenTestKit';
 
@@ -112,7 +114,7 @@ describe('크레딧 — 만든 사람(맨 위)', () => {
   const initialViewport = { width: window.innerWidth, height: window.innerHeight };
   afterAll(() => page.viewport(initialViewport.width, initialViewport.height));
 
-  /** 켜 둔 화면에서 서명이 써지는 중인가(움직임을 줄인 화면이면 움직임이 없다). */
+  /** 서명이 써지는 꼴인가. */
   const writing = (): boolean => m.$('.mn-credits__sign')!.classList.contains('is-writing');
   const box = (selector: string): DOMRect => m.$(selector)!.getBoundingClientRect();
 
@@ -167,24 +169,39 @@ describe('크레딧 — 만든 사람(맨 위)', () => {
     expect(m.$$('.mn-credit').filter((el) => el.getBoundingClientRect().bottom <= list.bottom).length).toBeGreaterThanOrEqual(4);
   });
 
-  it('서명은 처음 열 때 한 번만 써진다 — 다시 열거나 다음에 게임을 켜면 바로 보인다', async () => {
+  it('서명은 처음 열 때 한 번만 써진다 — 본 것을 저장하므로 다시 열어도, 다음에 게임을 켜도 바로 보인다', async () => {
+    const update = vi.spyOn(m.save, 'update');
     m.menu.show('main');
     await press('c');
     expect(writing()).toBe(true);
     expect(m.save.data.seen.signature).toBe(true);
+    // 저장소에 남기는 길은 update뿐이다(다시 읽는 것은 store.test.ts).
+    expect(update).toHaveBeenCalledTimes(1);
     await press('{Escape}');
     await press('c');
     expect(writing()).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
-  it('움직임을 줄인 화면에는 써지는 움직임이 없고, 그 밖에는 이름이 선 뒤에 한 번 돈다', () => {
+  it('써지는 움직임은 이름이 선 뒤에 한 번 돈다', () => {
     m.menu.show('credits');
     const moves = m.$('.mn-credits__sign')!.getAnimations();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return expect(moves).toHaveLength(0);
     expect(moves).toHaveLength(1);
     const { delay, duration, iterations } = moves[0]!.effect!.getComputedTiming();
     expect(delay).toBeGreaterThanOrEqual(200);
     expect(duration).toBeLessThanOrEqual(1200);
     expect(iterations).toBe(1);
+  });
+
+  it('움직임을 줄인 화면에서는 처음 열어도 바로 보인다', async () => {
+    const session = cdp();
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    try {
+      expect(matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+      m.menu.show('credits');
+      expect(m.$('.mn-credits__sign')!.getAnimations()).toHaveLength(0);
+    } finally {
+      await session.send('Emulation.setEmulatedMedia', { features: [] });
+    }
   });
 });
