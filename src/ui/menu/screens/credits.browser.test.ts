@@ -25,7 +25,7 @@ describe('크레딧 — 에셋 출처와 라이선스', () => {
     expect(m.texts('.mn-credits__group')[0]).toContain('차 모델');
   });
 
-  it('줄마다 제목(원본 링크) · 제작자 · 라이선스 표기가 있다', async () => {
+  it('줄마다 제목(원본 링크) · 저작자 · 라이선스 표기가 있다', async () => {
     m.menu.show('credits');
     await loaded();
     const first = m.$('.mn-credit')!;
@@ -49,6 +49,9 @@ describe('크레딧 — 에셋 출처와 라이선스', () => {
     expect(note).toContain('관중·나무·덤불·산골 집은');
     // 차 모델로 우리가 만든 그림(차 썸네일)의 조건도 여기서 밝힌다.
     expect(note).toContain('같은 조건');
+    // 바로 위에 이 게임을 만든 사람이 있다 — 모델과 사진을 만든 사람들은 랜딩과 같이 「저작자」라고 부른다.
+    expect(note).toContain('저작자들이');
+    expect(note).not.toContain('제작자');
   });
 
   it('읽는 화면이라 포커스 판이 없고, ↑↓로 스크롤한다', async () => {
