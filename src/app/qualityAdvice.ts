@@ -65,8 +65,12 @@ export function mayAsk(g: AdviceGate): boolean {
  * (헤드리스 WebKit 실측: 주기를 52~54ms로 잡아 판정이 사실상 꺼진다 — 느린 맥은 놓치지만 빠른 맥을 잘못 묻는 일은 없게 아예 끈다.)
  */
 export function vsyncTimestamps(userAgent: string): boolean {
-  const webkitOnly = /AppleWebKit/.test(userAgent) && !/Chrome|Chromium|CriOS|Edg/.test(userAgent);
-  return !webkitOnly;
+  return !isSafari(userAgent);
+}
+
+/** 사파리(WebKit)인가. 크로미움 계열도 AppleWebKit이라 적으므로 그것들을 뺀다. */
+export function isSafari(userAgent: string): boolean {
+  return /AppleWebKit/.test(userAgent) && !/Chrome|Chromium|CriOS|Edg/.test(userAgent);
 }
 
 /** 출발할 때 권할 단계(없으면 바로 출발). 덜 쟀으면(measured 없음) 이번엔 묻지 않는다. */

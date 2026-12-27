@@ -592,13 +592,13 @@ export class GhostCar {
 /** 가벼운 실사 모델(AI 차와 같은 원본)을 받는다. 실사 모델이 없는 차면 직접 만든 차. 받지 못하면 거부한다 — 다시 받을지는 부르는 쪽이 정한다(친구 방). */
 export async function fetchGhostModel(spec: CarSpec, devModel: boolean): Promise<CarModel> {
   const fit = modelFitFor(spec, devModel);
-  return fit ? createAiCar(await loadCarTemplate(spec, fit), spec, 0xffffff) : buildCar(spec);
+  return fit ? createAiCar(await loadCarTemplate(spec, fit), spec, 0xffffff, { split: false }) : buildCar(spec);
 }
 
 /** 지금 바로 그릴 수 있는 모델: 원본을 누가 이미 받아 두었으면 실사, 아니면 직접 만든 차. */
 export function ghostModelNow(spec: CarSpec, devModel: boolean): CarModel {
   const fit = modelFitFor(spec, devModel), template = fit && carTemplateNow(spec, fit);
-  return template ? createAiCar(template, spec, 0xffffff) : buildCar(spec);
+  return template ? createAiCar(template, spec, 0xffffff, { split: false }) : buildCar(spec);
 }
 
 /**

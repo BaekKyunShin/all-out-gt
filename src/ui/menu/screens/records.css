@@ -14,7 +14,7 @@
    * 이름표 단(왼쪽 정렬선에서 서킷 이름까지): 지도 칸의 폭(높이 × 1.25 — 아래 .k-track__map) - 지도 안쪽 여백(높이 × 0.075 — setupModel.ts HEAD_MAP_PAD) + 틈.
    * 「기록 도전」과 「통산」의 이름표도 이 폭이라 서킷 이름 · 노면 칸 · 통산 칸이 한 세로 줄에서 시작한다(records.browser.test).
    */
-  --rec-k: calc(max(45px, 60 * var(--u)) * (1.25 - 0.075) + var(--s-12));
+  --rec-k: calc(max(calc(45 * var(--px)), 60 * var(--u)) * (1.25 - 0.075) + var(--s-12));
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;

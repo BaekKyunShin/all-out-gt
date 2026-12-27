@@ -2,7 +2,7 @@
 
 /* 위 띠의 높이 = 로고 높이(계정 줄이 같은 띠의 세로 가운데에 선다). */
 .mn-screen--main {
-  --brand-h: max(44px, calc(60 * var(--u)));
+  --brand-h: max(calc(44 * var(--px)), calc(60 * var(--u)));
 }
 
 /*
@@ -70,7 +70,7 @@
   right: var(--safe-x);
   bottom: var(--safe-y);
   width: calc(560 * var(--u));
-  min-width: 400px;
+  min-width: calc(400 * var(--px));
   padding: var(--s-24) var(--s-32);
 }
 /* 좁은 창(1024): 카드 왼쪽 끝이 조작 안내 줄 끝에 붙으면 안내 줄(키캡 높이) 위로 올린다(main.ts liftOverPrompts). */

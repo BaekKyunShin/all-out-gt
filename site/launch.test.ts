@@ -162,7 +162,7 @@ describe('덮개의 끝 모습 = 게임 첫 로딩 화면(#boot) — 넘어가�
   });
 
   it('로고·막대 자리와 꼴이 게임 로딩 화면과 같다(--u 식, 로고 묶음, 막대, 흐르는 조각, 움직임)', () => {
-    expect(decl(bodies(siteCss, '.launch')[0]!, '--u')).toBe(decl(bodies(gameCss, '#boot')[0]!, '--u'));
+    for (const unit of ['--px', '--u']) expect(decl(bodies(siteCss, '.launch')[0]!, unit), unit).toBe(decl(bodies(gameCss, '#boot')[0]!, unit));
     expect(bodies(siteCss, '.launch__mark')[0]).toBe(bodies(gameCss, '.boot-mark')[0]);
     expect(bodies(siteCss, '.launch__bar')[0]).toBe(bodies(gameCss, '.boot-bar')[0]);
     // 흐르는 조각: 꼴은 같고, 움직임은 덮개를 켤 때만 건다(숨은 채 돌면 켠 순간 적은 위상이 듣지 않는다 — 아래).

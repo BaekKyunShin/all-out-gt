@@ -6,19 +6,19 @@
 .ol-lb {
   --row-pad: calc(16 * var(--u));
   /* 42u: 가장 긴 순위표(10줄 + ⋮ + 바로 위 + 내 줄 — 1-c)가 1280×720에서도 조작 안내 줄 위에서 끝나게(44u면 2px 겹친다). */
-  --row-h: max(28px, calc(42 * var(--u)));
+  --row-h: max(calc(28 * var(--px)), calc(42 * var(--u)));
   /* 열 이름 줄의 높이(아래 여백·헤어라인 포함 — 전역 box-sizing: border-box. 표 자리 높이를 정해 두려고 — 아래 .ol-lb__body)와 그 안의 아래 여백. */
-  --cols-h: max(26px, calc(32 * var(--u)));
+  --cols-h: max(calc(26 * var(--px)), calc(32 * var(--u)));
   --cols-pad: calc(10 * var(--u));
   /* 건너뛴 순위(10위와 바로 위 줄 사이)의 「⋮」 줄 높이. */
-  --more-h: max(14px, calc(22 * var(--u)));
+  --more-h: max(calc(14 * var(--px)), calc(22 * var(--u)));
   /* 순위 열: 메달(약 25u 폭) + 틈 + 한 자리 숫자, 또는 「12,345」가 들어가는 폭(표 밖의 안내 줄도 이 폭으로 닉네임 칸에 맞춘다). */
-  --c-rank: max(48px, calc(66 * var(--u)));
+  --c-rank: max(calc(48 * var(--px)), calc(66 * var(--u)));
   position: relative;
   box-sizing: border-box;
   /* 주행 보조 열을 뺀 만큼(사용자 결정 2026-12-13) 좁혀 메뉴 차를 덜 가린다(940u → 840u). */
   /* 이 폭 공식은 src/app/menuStage.ts의 boardEdge(랭킹 화면 카메라 구도)에 그대로 옮겨 두었다 — 고치면 함께(leaderboard.browser.test.ts가 지킨다). */
-  width: min(max(710px, calc(840 * var(--u))), calc(100vw - 2 * var(--safe-x)));
+  width: min(max(calc(710 * var(--px)), calc(840 * var(--u))), calc(100vw - 2 * var(--safe-x)));
   padding: calc(26 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
   border-radius: var(--r-panel);
   /* 빽빽한 숫자 표라 킷 패널(--graphite .72)보다 한 단계 짙게 — 뒤 장면의 흰 차선이 글자 사이로 비치지 않게(결과표 .78과 같은 결). */
@@ -56,7 +56,7 @@
   flex: none;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: max(52px, calc(72 * var(--u)));
+  grid-auto-columns: max(calc(52 * var(--px)), calc(72 * var(--u)));
   gap: var(--s-4);
 }
 
@@ -90,9 +90,9 @@
  * 빠지므로 양끝 칸에 그만큼 더해 둔다. 숫자 열(기록·차이)은 오른쪽 끝을 맞춘다.
  */
 .ol-lb__table {
-  --c-car: max(124px, calc(164 * var(--u)));
-  --c-time: max(76px, calc(116 * var(--u)));
-  --c-gap: max(64px, calc(96 * var(--u)));
+  --c-car: max(calc(124 * var(--px)), calc(164 * var(--u)));
+  --c-time: max(calc(76 * var(--px)), calc(116 * var(--u)));
+  --c-gap: max(calc(64 * var(--px)), calc(96 * var(--u)));
   display: grid;
   grid-template-columns:
     calc(var(--c-rank) + var(--row-pad)) minmax(0, 1fr) var(--c-car) var(--c-time)
@@ -189,7 +189,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: calc(10 * var(--u));
-  font-size: max(15px, calc(21 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(21 * var(--u)));
   color: var(--mute);
 }
 
@@ -204,7 +204,7 @@
 .ol-lb__nick {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: max(15px, calc(19 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(19 * var(--u)));
   font-weight: 600;
   color: var(--paper);
 }
@@ -228,7 +228,7 @@
 /* 등급: 테두리 없는 넓은 글꼴 글자 하나(키캡처럼 보이지 않게), 고정 폭. */
 .ol-cls {
   flex: none;
-  width: max(13px, calc(17 * var(--u)));
+  width: max(calc(13 * var(--px)), calc(17 * var(--u)));
   font-size: var(--fs-14);
   font-weight: 700;
   line-height: 1;
@@ -236,7 +236,7 @@
 }
 
 .ol-lb__time {
-  font-size: max(15px, calc(22 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(22 * var(--u)));
   color: var(--paper);
 }
 
@@ -305,7 +305,9 @@
  * 표 아래 고정 안내 한 줄 자리를 표 자리 높이에 넣고, 판 높이가 그대로이게 줄 높이 42u → 38u, 메달 29u → 26u(줄 구분선에 닿지 않게).
  */
 .ol-lb[data-pick] {
-  --row-h: max(26px, calc(38 * var(--u)));
+  --row-h: calc(38 * var(--u) - var(--squeeze, 0px) * 0.0343);
+  padding-top: calc(26 * var(--u) - var(--squeeze, 0px) * 0.11);
+  padding-bottom: calc(24 * var(--u) - var(--squeeze, 0px) * 0.11);
   /* 안내 줄 = 위 여백(마지막 줄과 글자 사이 — 1920 약 20px) + 글줄(키캡 높이와 같다). */
   --note-pad: calc(var(--s-8) + var(--s-12));
   --note-h: calc(var(--note-pad) + var(--key-h));
@@ -316,18 +318,18 @@
 }
 
 .ol-lb[data-pick] .ol-lb__table {
-  --c-car: max(92px, calc(104 * var(--u)));
-  --c-time: max(64px, calc(88 * var(--u)));
-  --c-gap: max(60px, calc(72 * var(--u)));
+  --c-car: max(calc(92 * var(--px)), calc(104 * var(--u)));
+  --c-time: max(calc(64 * var(--px)), calc(88 * var(--u)));
+  --c-gap: max(calc(60 * var(--px)), calc(72 * var(--u)));
   /* 칩(1920 약 80px) + 앞 여백 16u. */
-  --c-chip: max(88px, calc(96 * var(--u)));
+  --c-chip: max(calc(88 * var(--px)), calc(96 * var(--u)));
   grid-template-columns:
     calc(var(--c-rank) + var(--row-pad)) minmax(0, 1fr) var(--c-car) var(--c-time) var(--c-gap)
     calc(var(--c-chip) + var(--row-pad));
 }
 
 .ol-lb[data-pick] .ol-medal {
-  height: max(20px, calc(26 * var(--u)));
+  height: max(calc(20 * var(--px)), calc(26 * var(--u)));
 }
 
 /*
@@ -452,7 +454,12 @@
 
 /* 화면 안의 자리(메뉴 화면 `leaderboard`): 제목 아래, 왼쪽 정렬선에서 — 다른 메뉴 화면의 본문(.mn-body)과 같은 위쪽 선. */
 .ol-lb-place {
+  /*
+   * 낮은 창(높이 720px 미만): 가장 긴 순위표가 조작 안내 줄을 덮지 않게 모자란 높이만큼 줄인다. 가장 낮은 640px(그 아래는 창과 함께 준다 — --px)에서 80px이고,
+   * 판의 윗선 0.37 + 줄 열둘에 0.0343씩 + 판의 위아래 여백 0.11씩 = 모자란 만큼 다.
+   */
+  --squeeze: max(0px, 720 * var(--px) - 100vh);
   position: absolute;
   left: var(--safe-x);
-  top: calc(156 * var(--u));
+  top: calc(156 * var(--u) - var(--squeeze) * 0.37);
 }

@@ -145,6 +145,52 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(carShaders()).toEqual(before);
   });
 
+  it('해상도 자동 조절에는 사파리가 흔들리게 적은 시각을 골라서 넣고, 크롬은 적힌 그대로 넣는다(framePace)', { timeout: 120_000 }, () => {
+    const fed = (userAgent: string): number[] => {
+      const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+      const g = make() as unknown as { drs: { sample(ms: number): boolean }; updateResolution(time: number): number };
+      agent.mockRestore();
+      const gaps: number[] = [];
+      g.drs.sample = (ms) => (gaps.push(ms), false);
+      for (const t of [1000, 1019, 1034, 1050]) g.updateResolution(t);
+      return gaps;
+    };
+    expect(fed(navigator.userAgent)).toEqual([19, 15, 16]);
+    const safari = fed('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15');
+    expect(safari).toHaveLength(3);
+    for (const ms of safari) expect(Math.abs(ms - 1000 / 60)).toBeLessThan(0.5);
+  });
+
+  it('해상도 자동 조절은 첫 화면을 여는 동안과 서킷을 바꾸는 동안은 보지 않고, 메뉴에서 뒤로 받는 동안은 받는 중으로 본다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { reveal?: unknown; mode: string; loading: boolean; trackPreview: { busy: boolean }; drs: { sample(ms: number, loading: boolean): boolean }; updateResolution(time: number): number };
+    const seen: [ms: number, loading: boolean][] = [];
+    inside.drs.sample = (ms, loading) => (seen.push([ms, loading]), false);
+    let at = 1000;
+    const frame = (): void => void inside.updateResolution((at += 90));
+    g.showMenu();
+    g.revealFirst();
+    frame();
+    frame();
+    expect(seen).toEqual([]);
+
+    inside.reveal = undefined;
+    vi.spyOn(inside.trackPreview, 'busy', 'get').mockReturnValue(true);
+    frame();
+    expect(seen).toEqual([]);
+
+    vi.spyOn(inside.trackPreview, 'busy', 'get').mockReturnValue(false);
+    const loading = vi.spyOn(inside, 'loading', 'get').mockReturnValue(true);
+    frame();
+    loading.mockReturnValue(false);
+    frame();
+    // 달리는 중에는 늦게 온 것이 있어도 그대로 본다(정말로 느리면 바로 낮춰야 한다).
+    loading.mockReturnValue(true);
+    inside.mode = 'race';
+    frame();
+    expect(seen).toEqual([[90, true], [90, false], [90, false]]);
+  });
+
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {
     const r = await startWith(() => new Promise(() => {}));
     await new Promise((done) => setTimeout(done, 1200));

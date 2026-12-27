@@ -681,9 +681,9 @@ describe('Game.startRoom — 창을 떠난 동안', () => {
     game.setPresence('here');
   });
 
-  it('소리는 방의 판에서만 끈다: 떠나면 끄고 돌아오면 켠다. 설정에서 바꾼 크기도 돌아온 뒤에 들린다', () => {
+  it('방의 판은 창을 떠나기만 해도 소리를 끄고 돌아오면 켠다. 혼자 할 때는 탭을 가렸을 때만. 설정에서 바꾼 크기도 돌아온 뒤에 들린다', () => {
     const setVolume = vi.fn();
-    Object.assign(inside, { audio: { setVolume } });
+    Object.assign(inside, { audio: { setVolume, resume: vi.fn(), suspend: vi.fn() } });
     const heard = (): number => setVolume.mock.lastCall![0] as number;
     try {
       game.setVolume(0.8);
@@ -698,6 +698,8 @@ describe('Game.startRoom — 창을 떠난 동안', () => {
       game.setPresence('hidden');
       expect(heard()).toBe(0);
       game.showMenu();
+      expect(heard(), '가린 탭은 방을 나와도 조용하다').toBe(0);
+      game.setPresence('here');
       expect(heard()).toBe(0.5);
     } finally {
       Object.assign(inside, { audio: undefined });

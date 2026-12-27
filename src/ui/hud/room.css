@@ -60,7 +60,7 @@
   display: inline-flex;
   align-items: center;
   gap: calc(8 * var(--u));
-  height: max(22px, calc(28 * var(--u)));
+  height: max(calc(22 * var(--px)), calc(28 * var(--u)));
   padding: 0 calc(11 * var(--u)) 0 calc(13 * var(--u));
   overflow: hidden;
   border-radius: var(--r-plate);
@@ -93,7 +93,7 @@
 
 .hud-tag__gap {
   font-family: var(--font-num);
-  font-size: max(14px, calc(17 * var(--u)));
+  font-size: max(calc(14 * var(--px)), calc(17 * var(--u)));
   font-variant-numeric: tabular-nums;
 }
 
@@ -104,12 +104,12 @@
 
 /* 바로 앞사람: 지금 겨루는 사람이라 한 단계 크게 */
 .hud-tag.is-ahead .hud-tag__plate {
-  height: max(25px, calc(32 * var(--u)));
-  font-size: max(14px, calc(16 * var(--u)));
+  height: max(calc(25 * var(--px)), calc(32 * var(--u)));
+  font-size: max(calc(14 * var(--px)), calc(16 * var(--u)));
 }
 
 .hud-tag.is-ahead .hud-tag__gap {
-  font-size: max(16px, calc(20 * var(--u)));
+  font-size: max(calc(16 * var(--px)), calc(20 * var(--u)));
 }
 
 /* 꼬리: 100px로 그려 두고 길이만큼 줄인다(길이가 프레임마다 바뀌어도 레이아웃을 다시 하지 않는다). */
@@ -180,7 +180,7 @@
 }
 
 .hud-clock__k {
-  font-size: max(18px, calc(24 * var(--u)));
+  font-size: max(calc(18 * var(--px)), calc(24 * var(--u)));
   color: rgba(var(--paper-rgb), 0.8);
 }
 
@@ -198,7 +198,7 @@
   display: flex;
   align-items: center;
   gap: calc(9 * var(--u));
-  height: max(30px, calc(40 * var(--u)));
+  height: max(calc(30 * var(--px)), calc(40 * var(--u)));
   padding: 0 calc(16 * var(--u));
   font-size: var(--fs-20);
   font-weight: 600;
@@ -215,7 +215,7 @@
   display: flex;
   align-items: center;
   gap: calc(12 * var(--u));
-  height: max(36px, calc(48 * var(--u)));
+  height: max(calc(36 * var(--px)), calc(48 * var(--u)));
   padding: 0 calc(20 * var(--u));
   overflow: hidden;
   font-size: var(--fs-20);
@@ -316,7 +316,7 @@
 }
 
 .hud-results__foot b {
-  font-size: max(16px, calc(22 * var(--u)));
+  font-size: max(calc(16 * var(--px)), calc(22 * var(--u)));
   font-weight: 600;
 }
 

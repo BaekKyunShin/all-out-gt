@@ -23,7 +23,7 @@
   place-items: center;
   min-width: var(--key-h);
   height: var(--key-h);
-  padding: 0 max(6px, calc(8 * var(--u)));
+  padding: 0 max(calc(6 * var(--px)), calc(8 * var(--u)));
   border-radius: var(--r-plate);
   background: rgba(var(--paper-rgb), 0.07);
   box-shadow: inset 0 0 0 1px var(--faint);
@@ -77,9 +77,9 @@
 }
 
 .ctl-hint .keys--main .keys__cap {
-  min-width: max(30px, calc(40 * var(--u)));
-  height: max(30px, calc(40 * var(--u)));
-  padding: 0 max(8px, calc(12 * var(--u)));
+  min-width: max(calc(30 * var(--px)), calc(40 * var(--u)));
+  height: max(calc(30 * var(--px)), calc(40 * var(--u)));
+  padding: 0 max(calc(8 * var(--px)), calc(12 * var(--u)));
   font-size: var(--fs-16);
 }
 

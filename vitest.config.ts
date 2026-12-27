@@ -44,6 +44,8 @@ export default defineConfig({
             enabled: true,
             provider: playwright(),
             headless: true,
+            // 정하지 않으면 휴대폰 크기(414×896)다: 화면은 960×640보다 작은 창에서 통째로 줄어드니(tokens.css --px) 게임이 도는 PC 창에서 잰다.
+            viewport: { width: 1280, height: 720 },
             instances: [{ browser: 'chromium' }],
           },
         },

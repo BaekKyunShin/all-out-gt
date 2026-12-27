@@ -92,7 +92,6 @@ export class CarFx {
     this.night = night;
     const { air } = c;
     this.air = air;
-    this.renderer.setMelt(air !== undefined);
     this.lamps = night ? c.streetLights : 0;
     this.glow = 1;
     if (air) {

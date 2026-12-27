@@ -172,7 +172,7 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
     expect(shown('day', 'clear', canyon, 'smoke', 1, 1)).toEqual(shown('day', 'clear', canyon, 'smoke', 1, 0));
   });
 
-  it('물보라와 연기는 바닥 높이를 알아 땅과 만나는 줄이 녹고, 배기 불꽃은 그대로다. 다른 서킷에서는 끈다', () => {
+  it('물보라와 연기는 어느 서킷에서나 바닥 높이를 알아 땅과 만나는 줄이 녹는다', () => {
     for (const look of [canyon, alpine, old]) {
       const { fx, v, model } = drive(0.1);
       fx.apply(resolveConditions('night', 'rain', look));
@@ -181,8 +181,7 @@ describe('CarFx 공기에 뜬 것이 받는 빛(Conditions.air)', () => {
       v.speed = 40;
       model.root.position.y = 12;
       for (let k = 0; k < 40; k++) fx.update(1 / 60, v, model, null, 12);
-      const { soft, glow } = (fx as unknown as { renderer: Record<'soft' | 'glow', Mesh<InstancedBufferGeometry, ShaderMaterial>> }).renderer;
-      for (const layer of [soft, glow]) expect(layer.material.uniforms['uMelt']!.value).toBe(look === old ? 0 : 1);
+      const { soft } = (fx as unknown as { renderer: Record<'soft' | 'glow', Mesh<InstancedBufferGeometry, ShaderMaterial>> }).renderer;
       const floor = soft.geometry.getAttribute('iFloor').array;
       for (let k = 0; k < soft.geometry.instanceCount; k++) {
         // 40m/s로 앞으로 밀리며 오르막(1m에 0.1m)을 따라 바닥도 오른다.

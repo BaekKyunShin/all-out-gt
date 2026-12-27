@@ -23,7 +23,7 @@
 
 /* 이름표는 위 시각 줄의 이름표(.hud-cr__k)와 같은 크기·밝기(challenge.css — 사용자 요청 2026-12-13으로 한 단계 밝고 조금 크게). */
 .ol-rank__label {
-  font-size: max(15px, calc(17 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(17 * var(--u)));
   font-weight: 500;
   color: rgba(var(--paper-rgb), 0.8);
 }
@@ -44,7 +44,7 @@
 }
 
 .ol-rank__from {
-  font-size: max(15px, calc(22 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(22 * var(--u)));
   color: var(--mute);
 }
 
@@ -82,13 +82,13 @@
   min-width: 0;
   margin-left: calc(4 * var(--u));
   padding: calc(4 * var(--u)) calc(9 * var(--u));
-  font-size: max(14px, calc(18 * var(--u)));
+  font-size: max(calc(14 * var(--px)), calc(18 * var(--u)));
   line-height: 1.1;
 }
 
 .ol-rank .ol-rank__new {
-  --by-size: max(14px, calc(18 * var(--u)));
-  font-size: max(12px, calc(15 * var(--u)));
+  --by-size: max(calc(14 * var(--px)), calc(18 * var(--u)));
+  font-size: max(calc(12 * var(--px)), calc(15 * var(--u)));
   line-height: calc(var(--by-size) * 1.1);
   letter-spacing: 0.08em;
 }
