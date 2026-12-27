@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRng } from '../core/rng';
 import { CARS } from '../data/cars';
 import { AudioEngine, EngineVoice, RoadVoice } from './AudioEngine';
+import { DriftVoice } from './driftVoice';
 import { EngineLoopBank } from './engineLoops';
 import { whooshShape } from './passBy';
+import { ScrapeVoice } from './scrapeVoice';
 
 const SR = 44100;
 const SPEC = CARS.find((c) => c.id === 'porsche-911-gt3-rs')!;
@@ -188,5 +190,45 @@ describe('소리 크기 설정(오프라인 렌더)', () => {
     });
     expect(rms(buf, 0.4, 0.75)).toBeGreaterThan(0.01);
     expect(rms(buf, 0.9, 1.6)).toBe(0);
+  });
+});
+
+// 이어지는 소리는 달리는 프레임만 갱신한다 → 메뉴로 가면 마지막 소리가 그대로 남았다(2026-12-27: 일시정지에서 메뉴로 나가면 달릴 때와 같은 크기로 메뉴 내내).
+describe('이어지는 소리 쉬기', () => {
+  const voices: [string, (a: AudioEngine) => { sound(): void; rest(): void }][] = [
+    ['엔진(터보 휘파람까지)', (a) => {
+      const v = new EngineVoice(a, CARS.find((c) => c.engine.turbo)!);
+      return { sound: () => { for (let k = 0; k < 60; k++) v.update(6500, 1, false, false, 1 / 60); }, rest: () => v.rest() };
+    }],
+    ['바람 · 노면 · 타이어', (a) => {
+      const v = new RoadVoice(a);
+      return { sound: () => v.update(1, 1, 250 / 3.6), rest: () => v.rest() };
+    }],
+    ['드리프트', (a) => {
+      const v = new DriftVoice(a);
+      return { sound: () => v.update(0.6, 40, true), rest: () => v.rest() };
+    }],
+    ['벽 긁힘', (a) => {
+      const v = new ScrapeVoice(a);
+      return { sound: () => v.update(30, true), rest: () => v.rest() };
+    }],
+  ];
+
+  it.each(voices)('%s: 쉬면 조용해지고, 다시 달리면 난다', async (_name, make) => {
+    const buf = await render(2.4, (a) => {
+      const ctx = a.ctx as OfflineAudioContext;
+      const v = make(a);
+      v.sound();
+      const at = (t: number, act: () => void): void => void ctx.suspend(t).then(() => {
+        act();
+        void ctx.resume();
+      });
+      at(0.8, () => v.rest());
+      at(1.6, () => v.sound());
+    });
+    expect(rms(buf, 0.5, 0.8)).toBeGreaterThan(0.001);
+    // 소리를 멈춰 둔 동안(일시정지) 쉬게 하면 다시 켜질 때 옛 소리가 한순간도 새지 않는다. 누름기의 꼬리만 남는다.
+    expect(rms(buf, 0.85, 1.6)).toBeLessThan(1e-5);
+    expect(rms(buf, 2, 2.4)).toBeGreaterThan(0.001);
   });
 });

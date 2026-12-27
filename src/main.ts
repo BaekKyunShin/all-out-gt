@@ -2,7 +2,7 @@ import './ui/styles/fonts';
 import './ui/styles/global.css';
 import { App } from './app/App';
 import { parseLaunchParams } from './app/launchParams';
-import { afterFirstPaint, artReady, BOOT_ART_ID, bootScreen, supportsWebGL2 } from './ui/bootScreen';
+import { afterFirstPaint, artReady, BOOT_ART_ID, bootScreen, gameStyled, supportsWebGL2 } from './ui/bootScreen';
 
 // 게임 스크립트가 돌기 시작했다(여기까지 오기 전의 오류 — 받지 못함·읽지 못함 — 는 index.html의 오류 지킴이가 로딩 화면에 알린다).
 bootScreen()?.running();
@@ -22,4 +22,6 @@ const start = (): void => {
 
 // 첫 화면 로딩(index.html의 #boot)이 한 번 그려지고 그 막대가 합성기에서 돌기 시작한 뒤에 무거운 시작(장면 짓기 — 주 스레드가 1~3초 멈춘다)을 한다.
 // 사진(#boot-art)은 길어야 ART_WAIT_MS 기다려 그보다 먼저 그린다(무거운 시작 동안 도착하면 끝날 때까지 그려지지 않는다).
-afterFirstPaint(start, { gate: artReady(document.querySelector<HTMLImageElement>(`#${BOOT_ART_ID} img`)) });
+// 게임 CSS를 받지 못했으면 같은 안내를 하고 시작하지 않는다: 달리면 글자도 메뉴도 없이 차만 보인다.
+if (gameStyled()) afterFirstPaint(start, { gate: artReady(document.querySelector<HTMLImageElement>(`#${BOOT_ART_ID} img`)) });
+else bootScreen()?.fail();

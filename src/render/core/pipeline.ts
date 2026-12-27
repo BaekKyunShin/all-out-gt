@@ -3,6 +3,7 @@ import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass } fr
 import { HalfFloatType, NoToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer, type Camera, type PerspectiveCamera, type Scene, type WebGLRenderTarget } from 'three';
 import type { AutoExposureSettings } from './autoExposure';
 import { AutoExposurePass } from './autoExposurePass';
+import { steadyCutouts } from './cutout';
 import { FinishEffect, type ToneMode } from './finishEffect';
 import { FocusBlur } from './focusBlur';
 import type { MotionBlur } from './motionBlur';
@@ -112,6 +113,7 @@ export class RenderPipeline {
     renderer.shadowMap.type = PCFShadowMap;
     // 합성기가 한 프레임에 여러 번 그리므로 통계는 프레임 단위로 직접 초기화한다.
     renderer.info.autoReset = false;
+    steadyCutouts(renderer);
     this.renderer = renderer;
 
     this.composer = new EffectComposer(renderer, { frameBufferType: HalfFloatType, multisampling: quality.msaa });

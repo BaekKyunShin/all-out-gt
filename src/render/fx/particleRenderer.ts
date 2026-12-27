@@ -49,7 +49,6 @@ void main() {
 const FRAG = /* glsl */ `
 uniform vec3 uLight;
 uniform float uGlow;
-uniform float uMelt;
 varying vec4 vCol;
 varying vec2 vUv;
 varying float vLift;
@@ -59,8 +58,8 @@ void main() {
   float d = length(vUv - 0.5) * 2.0;
   float a = uGlow > 0.5 ? pow(max(0.0, 1.0 - d), 1.6) : (1.0 - smoothstep(0.35, 1.0, d)) * (0.75 + 0.25 * sin(vUv.x * 9.0 + vUv.y * 7.0));
   a *= vCol.a;
-  // 땅과 만나는 줄이 칼로 자른 듯 보이지 않게 땅 가까이에서 옅어진다.
-  if (uMelt > 0.5) a *= smoothstep(0.0, 0.45, vLift);
+  // 땅과 만나는 줄이 칼로 자른 듯 보이지 않게 땅 가까이에서 옅어진다. 땅의 높이를 주지 않은 입자(배기 불꽃)는 vLift가 아주 커서 그대로다.
+  a *= smoothstep(0.0, 0.45, vLift);
   if (a < 0.004) discard;
   vec3 col = uGlow > 0.5 ? vCol.rgb : vCol.rgb * uLight;
   gl_FragColor = vec4(col, a);
@@ -90,7 +89,6 @@ function makeLayer(capacity: number, glow: boolean): Mesh<InstancedBufferGeometr
       uLight: { value: new Color(1, 1, 1) },
       uGlow: { value: glow ? 1 : 0 },
       uStretch: { value: glow ? 1 : 0 },
-      uMelt: { value: 0 },
       fogColor: { value: new Color() },
       fogNear: { value: 1 },
       fogFar: { value: 1000 },
@@ -117,11 +115,6 @@ export class ParticleRenderer {
   /** 연기 밝기(시간대·날씨에 맞춰 주변광 색). */
   setLight(r: number, g: number, b: number): void {
     this.soft.material.uniforms['uLight']!.value.setRGB(r, g, b);
-  }
-
-  /** 땅과 만나는 줄을 녹인다(땅의 높이를 준 입자만). */
-  setMelt(on: boolean): void {
-    for (const layer of [this.soft, this.glow]) layer.material.uniforms['uMelt']!.value = on ? 1 : 0;
   }
 
   sync(pool: ParticlePool): void {

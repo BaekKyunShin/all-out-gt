@@ -30,6 +30,7 @@ import { LAMP_OFF } from './lampSide';
 import { CAR_MODEL_FITS } from './carModels';
 import { createAiCar, loadCarTemplate, loadModelCar, type AiCarModel } from './modelCar';
 import { PATTERN } from './partsMaterial';
+import { drawnTwice } from './twoFaces';
 import { isCaliper, preciseBox } from './wheelFit';
 
 /**
@@ -54,11 +55,11 @@ function materialsOf(model: CarModel): MeshPhysicalMaterial[] {
   return [...seen] as MeshPhysicalMaterial[];
 }
 
-/** 지금 그려지는 메시 수(= 한 패스의 그리기 횟수). */
+/** 지금 그려지는 부품 수. 투명한 양면 부품은 뒷면 · 앞면 메시 둘이지만(twoFaces.ts — 앞면은 뒷면 아래에 달린다) 하나로 센다. */
 function drawn(root: Object3D): number {
   let n = 0;
   root.traverseVisible((o) => {
-    if ((o as Mesh).isMesh) n++;
+    if ((o as Mesh).isMesh && !(o.parent as Mesh | null)?.isMesh) n++;
   });
   return n;
 }
@@ -190,6 +191,8 @@ describe('loadModelCar(실린 차 모델 12종)', () => {
       expect(drawn(ai.root), 'AI 가벼운 버전').toBeLessThanOrEqual(DRAWS.lite);
       ai.setNear(true);
       expect(drawn(ai.root), 'AI 가까운 버전').toBeLessThanOrEqual(DRAWS.near);
+      // three가 그릴 때마다 다시 준비하는 재질이 남아 있지 않다
+      for (const model of [player, ai]) expect(materialsOf(model).filter(drawnTwice)).toEqual([]);
       player.dispose();
       ai.dispose();
     },

@@ -244,13 +244,15 @@ function trackShot(screen: StageScreen, trackId?: string, soft = true): StageSho
 
 /**
  * 랭킹 판이 끝나는 곳(화면 폭 비율): src/ui/online/leaderboard.css의 `.ol-lb`(왼쪽 정렬선 96u에서 폭 max(710px, 840u), 화면 폭 − 양쪽 여백까지)와
- * tokens.css의 `--u`(clamp(0.75px, min(0.0521vw, 0.0926vh), 2px))를 그대로 옮긴 것 — CSS를 바꾸면 여기도(순위 화면 브라우저 시험이 실제 판과 견준다).
+ * tokens.css의 `--px`(min(1px, 100vw / 960, 100vh / 640)) · `--u`(clamp(0.75 × --px, min(0.0521vw, 0.0926vh), 2px))를 그대로 옮긴 것 —
+ * CSS를 바꾸면 여기도(순위 화면 브라우저 시험이 실제 판과 견준다).
  * 판이 최소 폭에서 멈춰 작은 창일수록 화면을 더 덮는다: 1920×1080 0.49 · 1280×720 0.61 · 1024×768 0.76. width·height = 창 CSS px.
  */
 export function boardEdge(width: number, height: number): number {
-  const u = clamp(Math.min(0.000521 * width, 0.000926 * height), 0.75, 2);
+  const px = Math.min(1, width / 960, height / 640);
+  const u = clamp(Math.min(0.000521 * width, 0.000926 * height), 0.75 * px, 2);
   const left = 96 * u;
-  return (left + Math.min(Math.max(710, 840 * u), width - 2 * left)) / width;
+  return (left + Math.min(Math.max(710 * px, 840 * u), width - 2 * left)) / width;
 }
 
 /** 랭킹 구도의 영역을 판 끝 오른쪽으로 민다(민 만큼 조금 작게, 위아래는 그대로). 판이 영역에 닿지 않으면 그대로. */

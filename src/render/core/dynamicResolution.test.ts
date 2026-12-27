@@ -3,6 +3,7 @@ import { DynamicResolution, quantile } from './dynamicResolution';
 
 const LEVELS = 6;
 const HZ60 = 1000 / 60;
+const HZ75 = 1000 / 75;
 const HZ120 = 1000 / 120;
 const HALF = 2000 / 60;
 
@@ -15,14 +16,14 @@ interface Change {
  * 프레임 간격을 넣으며 시간을 흘린다. interval(level, k)은 지금 단계·프레임 번호에서 다음 간격(ms).
  * 반환: 단계가 바뀐 시각(초)과 새 단계.
  */
-function run(drs: DynamicResolution, seconds: number, interval: (level: number, k: number) => number, start = 0): Change[] {
+function run(drs: DynamicResolution, seconds: number, interval: (level: number, k: number) => number, start = 0, loading = false): Change[] {
   const out: Change[] = [];
   let t = start;
   let k = 0;
   while (t < start + seconds) {
     const ms = interval(drs.level, k++);
     t += ms / 1000;
-    if (drs.sample(ms)) out.push({ t, level: drs.level });
+    if (drs.sample(ms, loading)) out.push({ t, level: drs.level });
   }
   return out;
 }
@@ -133,6 +134,34 @@ describe('DynamicResolution', () => {
     expect(d.level).toBe(0);
   });
 
+  describe('받는 중(메뉴에서 차 · 하늘을 받아 짓고 올리는 동안)', () => {
+    const spiky = (_lv: number, k: number): number => (k % 10 === 3 ? 90 : HZ60);
+
+    it('한 장씩 튀는 것으로는 내리지 않고, 다 받은 뒤에도 그 끊김을 세지 않는다', () => {
+      const d = new DynamicResolution(LEVELS);
+      expect(run(d, 5, spiky, 0, true)).toEqual([]);
+      expect(run(d, 6, () => HZ60)).toEqual([]);
+      // 받는 것이 없는데 그렇게 끊기면 내린다.
+      expect(run(d, 3, spiky).length).toBeGreaterThan(0);
+    });
+
+    it('계속 느리면(20ms · 30fps) 받는 중이라도 내린다', () => {
+      expect(run(new DynamicResolution(LEVELS), 2, () => 20, 0, true)[0]?.level).toBe(1);
+      expect(run(new DynamicResolution(LEVELS), 2, () => HALF, 0, true)[0]?.level).toBe(2);
+    });
+
+    it('올려 보지 않고, 올려 보던 중에 받기 시작하면 판정 없이 그만둔다', () => {
+      const d = lowered(3);
+      const t = d.tuning;
+      expect(run(d, 4 * t.probeAfter, () => HZ60, 0, true)).toEqual([]);
+      const up = run(d, t.upWindow + t.settle + 0.1, () => HZ60);
+      expect(up.map((c) => c.level)).toEqual([2]);
+      expect(d.testing).toBe(true);
+      expect(run(d, 3, spiky, 0, true)).toEqual([]);
+      expect([d.level, d.testing]).toEqual([2, false]);
+    });
+  });
+
   it('60Hz에서 가끔이라도 끊기는(2%) 단계에서는 더 올려 보지 않는다(여유가 없다)', () => {
     const d = lowered(3);
     expect(run(d, 40, (_lv, k) => (k % 50 === 7 ? HALF : HZ60))).toEqual([]);
@@ -151,6 +180,75 @@ describe('DynamicResolution', () => {
     const d = lowered(3);
     // 평균 14.6ms(약 68fps): 올리지도(13.5 이상) 내리지도(60fps 이상) 않는다.
     expect(run(d, 60, (_lv, k) => (k % 4 === 0 ? HZ120 : HZ60))).toEqual([]);
+  });
+
+  it('120Hz 화면에서 평균이 60fps를 훌쩍 넘으면 가끔 끊겨도(4%가 25ms) 내리지 않는다 — 내리면 여유가 보여 2~3초마다 오르내린다', () => {
+    const d = new DynamicResolution(LEVELS);
+    // 맨 위 단계는 평균 약 87fps에 25ms짜리가 섞이고, 그 아래는 끊김 없이 90fps다(2026-12-27, 120Hz 맥의 크롬 · 해안과 도심).
+    const every = (lv: number, k: number): number => (lv === 0 && k % 25 === 3 ? 3 * HZ120 : k % 3 === 1 ? HZ60 : HZ120);
+    expect(run(d, 180, every)).toEqual([]);
+  });
+
+  it('120Hz 화면이라도 평균이 60fps에 못 미치면(약 55fps, 다섯에 하나가 33ms) 내린다', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 4, (_lv, k) => (k % 5 === 3 ? HALF : k % 5 === 1 ? HZ120 : HZ60));
+    expect(ch[0]?.level).toBe(1);
+  });
+
+  it('75Hz 화면은 한 번 놓치면 27ms가 된다: 평균이 60fps를 넘어도 드문드문 놓치면(열에 하나) 내린다', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 4, (_lv, k) => (k % 10 === 7 ? 2 * HZ75 : HZ75));
+    expect(ch[0]?.level).toBe(1);
+  });
+
+  it('75Hz에 묶인 화면은 매끄러워도 여유가 보이는 것이 아니다: 60Hz처럼 가끔 올려 보고, 거듭 실패하면 더 늦게(몇 초마다 오르내리지 않는다)', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 180, (lv, k) => (lv === 0 && k % 10 === 7 ? 2 * HZ75 : HZ75));
+    expect(ch.map((c) => c.level).slice(0, 5)).toEqual([1, 0, 1, 0, 1]);
+    expect(ch[1]!.t - ch[0]!.t).toBeGreaterThanOrEqual(d.tuning.probeAfter);
+    expect(ch.length).toBeLessThanOrEqual(9);
+    // 버틸 수 있는 단계면 맨 위까지 돌아온다.
+    const back = lowered(2);
+    run(back, 60, () => HZ75);
+    expect(back.level).toBe(0);
+  });
+
+  it('올렸다가 곧 내려온 단계는 여유가 보여도 바로 다시 올리지 않는다(100Hz 화면: 내리면 100fps, 올리면 50fps를 몇 초마다 오가지 않게)', () => {
+    const d = new DynamicResolution(LEVELS);
+    const ch = run(d, 180, (lv) => (lv === 0 ? 20 : 10));
+    expect(ch.map((c) => c.level).slice(0, 5)).toEqual([1, 0, 1, 0, 1]);
+    // 처음에는 여유를 보고 곧 올려 보고, 실패한 뒤에는 기다리는 시간을 늘린다.
+    expect(ch[1]!.t - ch[0]!.t).toBeLessThan(5);
+    expect(ch[3]!.t - ch[2]!.t).toBeGreaterThanOrEqual(2 * d.tuning.probeAfter);
+    expect(ch.length).toBeLessThanOrEqual(9);
+  });
+
+  it('다른 서킷으로 가면(forget) 못 버틴 일을 잊고 다시 올려 본다', () => {
+    const d = new DynamicResolution(LEVELS);
+    run(d, 120, (lv) => (lv === 0 ? 20 : 10));
+    expect(d.level).toBe(1);
+    // 가벼운 서킷: 이제 맨 위 단계도 100fps다. 잊지 않으면 1분 넘게 흐린 채로 기다린다.
+    d.forget();
+    expect(run(d, 5, () => 10).map((c) => c.level)).toEqual([0]);
+  });
+
+  it('빠른 화면에서 75Hz 모니터로 옮기면 1분 안에 그 화면의 규칙을 따른다(드문드문 놓쳐도 내린다)', () => {
+    const d = new DynamicResolution(LEVELS);
+    run(d, 10, () => HZ120);
+    expect(run(d, 60, (_lv, k) => (k % 10 === 7 ? 2 * HZ75 : HZ75)).length).toBeGreaterThan(0);
+  });
+
+  it('한참 버틴 단계는 잠깐 무거워서 내려와도 여유가 보이면 곧 돌아간다(120Hz 화면)', () => {
+    const d = new DynamicResolution(LEVELS);
+    let t = 0;
+    const heavy = (at: number): boolean => at % 30 > 27;
+    const ch = run(d, 180, () => {
+      const ms = heavy(t) ? 20 : HZ120;
+      t += ms / 1000;
+      return ms;
+    });
+    // 30초마다 3초씩 무거워진다: 그때 내려왔다가 다음 무거운 때 전에 맨 위로 돌아와 있다.
+    for (let k = 1; k < 6; k++) expect(ch.filter((c) => c.t < 30 * k + 26).at(-1)!.level).toBe(0);
   });
 
   it('60Hz에 묶인 화면: 안정되면 한 단계 올려 보고, 느려지면 곧바로 되돌린다', () => {

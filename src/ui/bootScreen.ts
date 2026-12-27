@@ -177,6 +177,12 @@ export function bootScreen(doc: Document = document): BootScreen | undefined {
   return s;
 }
 
+/**
+ * 게임 CSS(styles/global.css)가 이 문서에 입혀졌는가. 게임 스크립트는 CSS를 받거나 받지 못한 뒤에야 돌므로 그때 물으면 정확하다.
+ * 받지 못했다는 오류를 기다리지 않는 까닭: 사파리는 그 오류보다 스크립트를 먼저 돌린다.
+ */
+export const gameStyled = (doc: Document = document): boolean => (doc.defaultView ?? window).getComputedStyle(doc.documentElement).getPropertyValue('--panel-strong') !== '';
+
 /** 이 브라우저가 WebGL2 문맥을 만들 수 있는가(시작하지 못한 까닭이 브라우저인지 가른다 — site/device.ts hasWebGL2와 같은 방법). 시험한 문맥은 바로 놓는다. */
 export function supportsWebGL2(doc: Pick<Document, 'createElement'> = document): boolean {
   try {

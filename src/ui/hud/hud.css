@@ -110,13 +110,13 @@
 }
 
 .hud-lap__count {
-  font-size: max(16px, calc(24 * var(--u)));
+  font-size: max(calc(16 * var(--px)), calc(24 * var(--u)));
   font-weight: 700;
 }
 
 .hud-lap__total {
   margin-left: calc(-6 * var(--u));
-  font-size: max(13px, calc(18 * var(--u)));
+  font-size: max(calc(13 * var(--px)), calc(18 * var(--u)));
   color: var(--mute);
 }
 
@@ -142,7 +142,7 @@
   border-radius: var(--r-plate);
   background: rgba(var(--paper-rgb), 0.08);
   box-shadow: inset 0 0 0 1px var(--hair);
-  font-size: max(14px, calc(20 * var(--u)));
+  font-size: max(calc(14 * var(--px)), calc(20 * var(--u)));
   text-align: center;
 }
 
@@ -174,7 +174,7 @@
 /* 빈칸 표시(--:--.---)는 실제 기록보다 좁다 — 칸 폭을 기록 폭으로 잡아 첫 랩을 마쳐도 타워 폭과 글자 자리가 그대로다. */
 .hud-lap__split .hud-num {
   min-width: 7.1ch;
-  font-size: max(14px, calc(19 * var(--u)));
+  font-size: max(calc(14 * var(--px)), calc(19 * var(--u)));
 }
 
 /*
@@ -204,12 +204,12 @@
  * 줄은 칸 가운데 높이에 둔다: 세 칸이 모두 비면(출발 전) 내 랩(위)과 전체 순위(아래)를 가르는 구분선이 되고 위아래 여백이 같다.
  */
 .hud-stand__sector {
-  height: max(17px, calc(22 * var(--u)));
+  height: max(calc(17 * var(--px)), calc(22 * var(--u)));
   background: linear-gradient(var(--faint), var(--faint)) center / 100% 1px no-repeat;
   font-family: var(--font-num);
   font-size: var(--fs-12);
   font-weight: 600;
-  line-height: max(17px, calc(22 * var(--u)));
+  line-height: max(calc(17 * var(--px)), calc(22 * var(--u)));
   text-align: center;
   color: transparent;
   transition:
@@ -245,10 +245,10 @@
   grid-template-columns: calc(20 * var(--u)) minmax(0, 1fr) minmax(calc(48 * var(--u)), auto);
   align-items: center;
   gap: calc(10 * var(--u));
-  height: max(21px, calc(27 * var(--u)));
+  height: max(calc(21 * var(--px)), calc(27 * var(--u)));
   padding: 0 calc(8 * var(--u));
   border-radius: var(--r-plate);
-  font-size: max(12px, calc(15 * var(--u)));
+  font-size: max(calc(12 * var(--px)), calc(15 * var(--u)));
 }
 
 /* 팀 색 띠: 상대 줄 맨 앞의 가는 세로 띠(줄 왼쪽 여백 안이라 칸을 차지하지 않는다). */
@@ -263,7 +263,7 @@
 }
 
 .hud-stand__pos {
-  font-size: max(13px, calc(17 * var(--u)));
+  font-size: max(calc(13 * var(--px)), calc(17 * var(--u)));
   text-align: right;
   color: var(--mute);
 }
@@ -280,7 +280,7 @@
 }
 
 .hud-stand__gap {
-  font-size: max(13px, calc(17 * var(--u)));
+  font-size: max(calc(13 * var(--px)), calc(17 * var(--u)));
   text-align: right;
   color: var(--mute);
 }
@@ -342,13 +342,13 @@
 
 /* 배지는 글자 크기가 줄이 아니라 숫자 칸에 있다(58u × 0.44). */
 .hud-pos__unit {
-  font-size: max(15px, calc(26 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(26 * var(--u)));
   line-height: 0.9;
 }
 
 .hud-pos__total {
   margin-left: calc(8 * var(--u));
-  font-size: max(15px, calc(24 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(24 * var(--u)));
   color: var(--mute);
 }
 
@@ -641,8 +641,8 @@
 .hud-boost__key {
   display: inline-grid;
   place-items: center;
-  height: max(18px, calc(24 * var(--u)));
-  padding: 0 max(5px, calc(7 * var(--u)));
+  height: max(calc(18 * var(--px)), calc(24 * var(--u)));
+  padding: 0 max(calc(5 * var(--px)), calc(7 * var(--u)));
   border-radius: var(--r-plate);
   background: var(--hud-chip);
   box-shadow: inset 0 0 0 1px var(--faint);
@@ -757,7 +757,7 @@
 }
 
 .hud-drift__angle {
-  font-size: max(15px, calc(24 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(24 * var(--u)));
 }
 
 /* ── 가운데: 알림 판(정보 = 흰 판, 기록 = 보라, 경고 = 깜박이는 빨강) ── */
@@ -1003,10 +1003,10 @@
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
-  height: max(30px, calc(42 * var(--u)));
+  height: max(calc(30 * var(--px)), calc(42 * var(--u)));
   padding: 0 var(--row-pad);
   border-radius: var(--r-plate);
-  font-size: max(14px, calc(19 * var(--u)));
+  font-size: max(calc(14 * var(--px)), calc(19 * var(--u)));
   animation: hud-row-in 0.45s calc(0.18s + var(--i, 0) * 0.05s) cubic-bezier(0.16, 0.84, 0.3, 1) both;
 }
 
@@ -1018,7 +1018,7 @@
 }
 
 .hud-results__pos {
-  font-size: max(15px, calc(22 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(22 * var(--u)));
   color: var(--mute);
 }
 
@@ -1073,7 +1073,7 @@
 
 .hud-results__time,
 .hud-results__best {
-  font-size: max(15px, calc(22 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(22 * var(--u)));
   text-align: right;
 }
 

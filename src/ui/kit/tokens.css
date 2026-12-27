@@ -3,8 +3,13 @@
  * 메뉴·킷 부품은 여기 값만 쓴다. global.css의 --accent·--data·--gold 등은 HUD 전용이라 메뉴에서 쓰지 않는다.
  */
 :root {
+  /*
+   * 최소 크기를 적는 단위: 960×640 이상의 창에서는 1px, 그보다 작은 창에서는 창과 함께 준다. 글자와 칸의 바닥을 px로 박아 두면 작은 창에서
+   * 덜 줄어 서로 겹친다 → 바닥은 모두 이 단위로 적는다(kit/floors.test.ts). 선 굵기(4px 이하)만 px 그대로다.
+   */
+  --px: min(1px, calc(100vw / 960), calc(100vh / 640));
   /* 크기 단위: 1920×1080에서 1u = 1px, 화면에 비례(최소 0.75px ~ 4K 2px). HUD와 같은 규칙. */
-  --u: clamp(0.75px, min(0.0521vw, 0.0926vh), 2px);
+  --u: clamp(calc(0.75 * var(--px)), min(0.0521vw, 0.0926vh), 2px);
 
   /* 색 */
   --ink: #0b0d11; /* 흰 판 위 글자, 가장 짙은 가림막 */
@@ -42,12 +47,12 @@
   --stretch-wide: 100%;
   --stretch-num: 100%;
 
-  /* 글자 크기 단계(작은 화면에서도 최소 12px, 단계 차이는 남긴다) */
-  --fs-12: max(12px, calc(12 * var(--u)));
-  --fs-14: max(13px, calc(14 * var(--u)));
-  --fs-16: max(14px, calc(16 * var(--u)));
-  --fs-20: max(16px, calc(20 * var(--u)));
-  --fs-28: max(20px, calc(28 * var(--u)));
+  /* 글자 크기 단계(최소 12px — 960×640보다 작은 창에서만 더 준다. 단계 차이는 남긴다) */
+  --fs-12: max(calc(12 * var(--px)), calc(12 * var(--u)));
+  --fs-14: max(calc(13 * var(--px)), calc(14 * var(--u)));
+  --fs-16: max(calc(14 * var(--px)), calc(16 * var(--u)));
+  --fs-20: max(calc(16 * var(--px)), calc(20 * var(--u)));
+  --fs-28: max(calc(20 * var(--px)), calc(28 * var(--u)));
   --fs-40: calc(40 * var(--u));
   --fs-64: calc(64 * var(--u));
   --fs-112: calc(112 * var(--u));
@@ -67,7 +72,7 @@
   --safe-x: var(--s-96);
   --safe-y: var(--s-64);
   /* 키캡 한 칸의 높이(.k-key · HUD 조작 안내) = 조작 안내 줄 한 줄의 높이. */
-  --key-h: max(22px, calc(28 * var(--u)));
+  --key-h: max(calc(22 * var(--px)), calc(28 * var(--u)));
 
   /* 모양 */
   --r-plate: calc(4 * var(--u)); /* 판·버튼 */

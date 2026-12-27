@@ -13,7 +13,7 @@
    * 왼쪽 단: 차고·레이스 설정·기록·설정의 본문이 서는 폭(정렬선부터 540u). 16:9에서 화면 폭의 33%에서 끝나고
    * 그 오른쪽은 장면(차 구도)에 내준다. 지원 범위보다 좁은 창에서도 무너지지 않게 바닥을 둔다.
    */
-  --col-w: max(400px, min(calc(540 * var(--u)), calc(38vw - var(--safe-x))));
+  --col-w: max(calc(400 * var(--px)), min(calc(540 * var(--u)), calc(38vw - var(--safe-x))));
 
   /*
    * 왼쪽 가림막의 자리 — 여기 한 곳에서만 정한다(화면별 CSS는 왼쪽 가림막을 더하지 않는다. 겹치면 장막이 된다).
@@ -164,12 +164,12 @@
 }
 /* 타이틀 키 크기: 로고 자리(title.css)도 이 값으로 키 위 65u를 잰다. */
 .mn[data-screen='title'] {
-  --title-key: max(26px, calc(36 * var(--u)));
+  --title-key: max(calc(26 * var(--px)), calc(36 * var(--u)));
 }
 .mn[data-screen='title'] .mn-bar .k-key {
   min-width: var(--title-key);
   height: var(--title-key);
-  padding: 0 max(8px, calc(12 * var(--u)));
+  padding: 0 max(calc(8 * var(--px)), calc(12 * var(--u)));
   font-size: var(--fs-14);
 }
 /* 결과 화면: 조작 안내 줄이 곧 행동(다시 시작·메뉴로)이라 더 또렷하게. */

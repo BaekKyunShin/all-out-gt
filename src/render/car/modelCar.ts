@@ -47,6 +47,7 @@ import {
 } from './carMaterials';
 import { createLampSide, type RearLenses } from './lampSide';
 import { createPartsMaterial, PATTERN } from './partsMaterial';
+import { drawnTwice, facesOf, splitMesh, type Faces } from './twoFaces';
 import { forwardYaw, fitTransform, type ForwardAxis } from './modelFit';
 import { bodySpecFor } from './specs';
 import { axleOf, collectPoints, insideWheel, isCaliper, isSteerPose, preciseBox, turnAboutY, unsteerAngle } from './wheelFit';
@@ -673,6 +674,22 @@ function lensLists(kinds: Map<Material, MaterialKind>, materials: Iterable<Mater
   return { tail, head };
 }
 
+/** 두 번에 나눠 그리는 재질의 메시를 모두 뒷면 · 앞면으로 나눈다. 돌려주는 것: 원래 재질 → 짝. */
+function splitFaces(root: Object3D): Map<Material, Faces> {
+  const made = new Map<Material, Faces>();
+  const meshes: Mesh[] = [];
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (mesh.isMesh && !Array.isArray(mesh.material) && drawnTwice(mesh.material)) meshes.push(mesh);
+  });
+  for (const mesh of meshes) {
+    const m = mesh.material as Material;
+    if (!made.has(m)) made.set(m, facesOf(m));
+    splitMesh(mesh, made.get(m)!);
+  }
+  return made;
+}
+
 /**
  * 실사 glTF 차 → CarModel(직접 만든 차와 같은 인터페이스). 앞을 +Z로 돌리고, 길이를 스펙에 맞추고,
  * 바퀴는 회전·조향축(피벗)에 다시 매달고, 재질을 종류별로 손본 뒤(도장·유리·램프·고무 등) 같은 재질끼리 합친다.
@@ -690,6 +707,10 @@ export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number, 
   const materials = new Set<Material>();
   forEachMaterial(root, (m) => materials.add(m));
   const { tail, head } = lensLists(kinds, materials);
+  for (const [m, { back, front }] of splitFaces(root)) {
+    for (const lenses of [tail, head]) if (lenses.includes(m as MeshStandardMaterial)) lenses.push(back as MeshStandardMaterial, front as MeshStandardMaterial);
+    materials.add(back).add(front);
+  }
   const shadow = contactShadow(root, car, rig.zFront, rig.zRear);
   const exhausts = [new Vector3(0.22, 0.32, rig.zRear + 0.05), new Vector3(-0.22, 0.32, rig.zRear + 0.05)];
   return {
@@ -1033,8 +1054,14 @@ function meltDots(shader: Pick<WebGLProgramParametersWithUniforms, 'uniforms' | 
   )}`;
 }
 
-/** 원본을 같이 쓰는 차 한 대: 도장색·불빛·램프 재질만 차마다 따로. 색을 주지 않으면 그 차의 기본 색이다. */
-export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null = null): AiCarModel {
+/** 차들이 같이 쓰는 재질의 짝(원본과 함께 산다). */
+const sharedFaces = new WeakMap<Material, Faces>();
+
+/**
+ * 원본을 같이 쓰는 차 한 대: 도장색·불빛·램프 재질만 차마다 따로. 색을 주지 않으면 그 차의 기본 색이다.
+ * split: 투명한 양면 재질을 뒷면 · 앞면 메시로 나눈다(twoFaces.ts). 재질을 통째로 갈아 끼우는 반투명한 차는 나누지 않는다 — 유리가 두 겹이 된다.
+ */
+export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null = null, { split = true }: { split?: boolean } = {}): AiCarModel {
   const root = new Group();
   root.name = `car:${car.id}:model`;
   const body = new Group();
@@ -1065,12 +1092,28 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
     }
     return c;
   };
+  const ownFaces = new Map<Material, Faces>();
+  const facesFor = (m: Material): Faces => {
+    const mine = own.includes(m);
+    let f = mine ? ownFaces.get(m) : sharedFaces.get(m);
+    if (!f) {
+      f = facesOf(m);
+      if (mine) {
+        ownFaces.set(m, f);
+        own.push(f.back, f.front);
+        for (const lenses of [tail, head]) if (lenses.includes(m as MeshStandardMaterial)) lenses.push(f.back as MeshStandardMaterial, f.front as MeshStandardMaterial);
+      } else sharedFaces.set(m, f);
+    }
+    if (!mine) shared.add(f.back).add(f.front);
+    return f;
+  };
   const add = (parent: Object3D, set: PartSet): void => {
     const mk = (geometry: BufferGeometry, material: Material, cast: boolean): Mesh => {
       const mesh = new Mesh(geometry, material);
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       parent.add(mesh);
+      if (split && drawnTwice(material)) splitMesh(mesh, facesFor(material));
       return mesh;
     };
     if (set.lite && set.liteU === set.lite) mk(set.lite, parts, set.liteCastsShadow);
@@ -1148,7 +1191,9 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
       }
     },
     dots() {
-      return (twins ??= pairUp()).flatMap(({ mesh: { geometry, castShadow, visible }, dotted, shade }) => (visible ? { geometry, material: dotted, castShadow, customDepthMaterial: shade } : []));
+      // 앞면 메시(twoFaces.ts)는 뒷면 메시 아래에 달려 함께 숨는다
+      const shown = ({ visible, parent }: Mesh): boolean => visible && !((parent as Mesh | null)?.isMesh && !parent!.visible);
+      return (twins ??= pairUp()).flatMap(({ mesh, dotted, shade }) => (shown(mesh) ? { geometry: mesh.geometry, material: dotted, castShadow: mesh.castShadow, customDepthMaterial: shade } : []));
     },
     updateWheels(spin, steer, drop) {
       for (let i = 0; i < 4; i++) {
