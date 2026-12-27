@@ -1,10 +1,62 @@
 /*
- * 크레딧: 왼쪽 단의 읽는 목록 — 머리말 + 종류별 에셋 출처(제목 · 제작자 · 라이선스).
+ * 크레딧: 왼쪽 단의 읽는 목록 — 만든 사람 + 머리말 + 종류별 에셋 출처(제목 · 제작자 · 라이선스).
  * 그릇은 기록·설정과 같다: 가림막 위 맨 글자 + 헤어라인(먹색 상자를 쓰지 않는다).
- * 본문은 제목 아래부터 조작 안내 줄 위까지 차지하고, 머리말은 서 있고 목록만 스크롤된다.
+ * 본문은 제목 아래부터 조작 안내 줄 위까지 차지하고, 만든 사람과 머리말은 서 있고 목록만 스크롤된다.
  */
 .mn-credits {
   gap: 0;
+}
+
+/* ── 만든 사람: 한 일 / 이름 | 서명(이름과 같은 밑줄, 오른쪽 끝은 아래 라이선스 표기와 맞는다) ── */
+.mn-credits__maker {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-items: baseline;
+  row-gap: var(--s-8);
+  margin-bottom: var(--s-24);
+  padding-bottom: var(--s-24);
+  border-bottom: 1px solid var(--hair);
+}
+.mn-credits__role {
+  grid-column: 1 / -1;
+  font-size: var(--fs-14);
+  line-height: 1.4;
+  color: var(--mute);
+}
+.mn-credits__name {
+  font-size: var(--fs-28);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--paper);
+}
+/* 상자의 아래 끝이 밑줄이다(makerSignature.ts). 높이만큼 위로 당겨 줄의 높이를 키우지 않는다. */
+.mn-credits__sign {
+  --up: calc(39.5 * var(--u));
+  width: calc(246.2 * var(--u));
+  height: var(--up);
+  margin-top: calc(-1 * var(--up));
+  overflow: visible;
+  fill: var(--paper);
+  opacity: 0.88;
+}
+/* 이름이 떠오른 뒤 왼쪽부터 써진다. 경계를 글자보다 더 눕혀 획의 위쪽부터 나타난다. */
+.mn-credits__sign.is-writing {
+  animation: mn-credits-write 1050ms cubic-bezier(0.45, 0.05, 0.4, 1) 320ms backwards;
+}
+@keyframes mn-credits-write {
+  from {
+    clip-path: polygon(-20% -10%, 0% -10%, -14% 145%, -20% 145%);
+  }
+  to {
+    clip-path: polygon(-20% -10%, 116% -10%, 102% 145%, -20% 145%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-credits__sign.is-writing {
+    animation: none;
+  }
 }
 
 .mn-credits__note {

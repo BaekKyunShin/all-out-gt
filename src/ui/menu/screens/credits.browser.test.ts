@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { CREDITS_URL } from '../../../data/credits';
 import { mount, press, type Mounted } from './screenTestKit';
 
@@ -101,5 +102,86 @@ describe('크레딧 — 에셋 출처와 라이선스', () => {
     m.menu.show('credits');
     await press('{Escape}');
     expect(m.screen()).toBe('main');
+  });
+});
+
+describe('크레딧 — 만든 사람(맨 위)', () => {
+  const initialViewport = { width: window.innerWidth, height: window.innerHeight };
+  afterAll(() => page.viewport(initialViewport.width, initialViewport.height));
+
+  /** 켜 둔 화면에서 서명이 써지는 중인가(움직임을 줄인 화면이면 움직임이 없다). */
+  const writing = (): boolean => m.$('.mn-credits__sign')!.classList.contains('is-writing');
+  const box = (selector: string): DOMRect => m.$(selector)!.getBoundingClientRect();
+
+  it('머리말 앞에 한 일과 이름이 있고, 서명은 이름이 있는 그림이다', () => {
+    m.menu.show('credits');
+    const maker = m.$('.mn-credits__maker')!;
+    expect(maker.nextElementSibling).toBe(m.$('.mn-credits__note'));
+    expect(m.$('.mn-credits__role')!.textContent).toBe('기획·개발');
+    expect(m.$('.mn-credits__name')!.textContent).toBe('신백균');
+    const sign = m.$('.mn-credits__sign')!;
+    expect(sign.getAttribute('role')).toBe('img');
+    expect(sign.getAttribute('aria-label')).toBe('Baek Kyun Shin');
+  });
+
+  it.each([
+    [1280, 720],
+    [1536, 864],
+    [1920, 1080],
+    [2560, 1440],
+    [3440, 1440],
+    [1024, 768],
+  ])('%i×%i: 서명은 이름과 같은 밑줄에 서고, 오른쪽 끝이 라이선스 표기와 맞고, 꼬리가 아래 선에 닿지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    m.save.data.seen.signature = true; // 자리를 재려면 가만히 있어야 한다
+    m.menu.show('credits');
+    await loaded();
+    await document.fonts.ready;
+    for (const a of m.$('.mn-credits__maker')!.getAnimations()) a.finish();
+    const u = parseFloat(getComputedStyle(m.$('.mn-credits__maker')!).paddingBottom) / 24;
+    const ink = box('.mn-credits__sign path');
+    // 이름의 밑줄(글자가 서는 선): 높이 없는 조각의 아래 끝
+    const mark = document.createElement('i');
+    mark.style.display = 'inline-block';
+    m.$('.mn-credits__name')!.append(mark);
+    const baseline = mark.getBoundingClientRect().bottom;
+    mark.remove();
+    expect(box('.mn-credits__sign').bottom).toBeCloseTo(baseline, 0);
+    expect(Math.abs(ink.right - box('.mn-credit__license').right)).toBeLessThanOrEqual(1);
+    expect(box('.mn-credits__maker').bottom - ink.bottom).toBeGreaterThan(5 * u);
+    // 이름과 붙지 않고, 제목(크레딧)까지 올라가지도 않는다.
+    expect(ink.left - box('.mn-credits__name').right).toBeGreaterThan(24 * u);
+    expect(ink.top).toBeGreaterThan(box('.mn-head').bottom);
+    // 서명이 칸을 키우지 않는다: 칸의 높이는 두 줄 글자의 높이다.
+    expect(box('.mn-credits__maker').height).toBeCloseTo(box('.mn-credits__role').height + 8 * u + box('.mn-credits__name').height + 24 * u + 1, 0);
+  });
+
+  it('작은 창에서도 목록이 네 줄은 다 보인다', async () => {
+    await page.viewport(1280, 720);
+    m.menu.show('credits');
+    await loaded();
+    const list = box('.mn-credits__list');
+    expect(m.$$('.mn-credit').filter((el) => el.getBoundingClientRect().bottom <= list.bottom).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('서명은 처음 열 때 한 번만 써진다 — 다시 열거나 다음에 게임을 켜면 바로 보인다', async () => {
+    m.menu.show('main');
+    await press('c');
+    expect(writing()).toBe(true);
+    expect(m.save.data.seen.signature).toBe(true);
+    await press('{Escape}');
+    await press('c');
+    expect(writing()).toBe(false);
+  });
+
+  it('움직임을 줄인 화면에는 써지는 움직임이 없고, 그 밖에는 이름이 선 뒤에 한 번 돈다', () => {
+    m.menu.show('credits');
+    const moves = m.$('.mn-credits__sign')!.getAnimations();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return expect(moves).toHaveLength(0);
+    expect(moves).toHaveLength(1);
+    const { delay, duration, iterations } = moves[0]!.effect!.getComputedTiming();
+    expect(delay).toBeGreaterThanOrEqual(200);
+    expect(duration).toBeLessThanOrEqual(1200);
+    expect(iterations).toBe(1);
   });
 });
