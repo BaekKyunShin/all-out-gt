@@ -1,6 +1,6 @@
 import type { Scene, WebGLRenderer } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import { Game } from './Game';
 import { parseLaunchParams } from './launchParams';
 
@@ -210,7 +210,7 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
       curtain: () => ui.querySelector<HTMLElement>('.curtain')!.style.opacity,
     };
   }
-  type Late = Inside & { sceneUp: boolean; mode: string; switchTrack(def: unknown): void; trackPreview: { busy: boolean } };
+  type Late = Inside & { sceneUp: boolean; trackScene: object; mode: string; switchTrack(def: unknown): void; trackPreview: { busy: boolean } };
   const RACE = { carId: 'porsche-911-gt3-rs', timeOfDay: 'day', weather: 'clear', laps: 1, opponents: 0 } as const;
 
   it('메뉴에서 알프스를 고르면 땅과 산이 다 설 때까지 가림막이 걷히지 않고, 선 뒤에 걷힌다', { timeout: 120_000 }, async () => {
@@ -295,5 +295,20 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     game.setTrack('nowhere');
     expect(game.trackId).toBe('coast');
     expect(scene.getObjectByName('track:coast')).toBe(group);
+  });
+
+  // GPU 자원을 버려도, 누가 장면을 붙들고 있으면 배열로 100MB쯤이 페이지를 닫을 때까지 남는다(2026-12-27: loadTrack 안에서 만든 상대 차 준비 함수가 맨 처음 장면을).
+  it('옛 서킷의 장면은 하나도 붙들려 있지 않다(맨 처음 것도)', { timeout: 120_000 }, async () => {
+    const { game, g, frame } = menuGame('?track=city');
+    const old: WeakRef<object>[] = [];
+    for (const id of ['coast', 'city', 'coast']) {
+      while (!g.sceneUp) await frame();
+      old.push(new WeakRef(g.trackScene));
+      game.setTrack(id);
+    }
+    while (!g.sceneUp) await frame();
+    for (let k = 0; k < 10; k++) await frame();
+    await (cdp() as unknown as { send(method: string): Promise<unknown> }).send('HeapProfiler.collectGarbage');
+    expect(old.map((ref) => ref.deref() === undefined)).toEqual([true, true, true]);
   });
 });

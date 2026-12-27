@@ -715,7 +715,7 @@ export class Game {
 
     this.hud.setTrack({ xs: this.track.px, zs: this.track.pz }, Math.round(def.startS / this.track.spacing) % this.track.count);
     if (this.rivals) this.rivals.setTrack(this.track, this.line);
-    else this.rivals = new Rivals(this.scene, this.track, this.line, lodPolicy(this.quality.level), (m) => this.warm(m));
+    else this.rivals = new Rivals(this.scene, this.track, this.line, lodPolicy(this.quality.level), this.warm);
     this.startLine = startLineOf(this.track, def.startS);
     this.lobby?.setPlace({ track: this.track, startS: def.startS });
     this.stage.setTrack(def.id);
@@ -2564,11 +2564,12 @@ export class Game {
    * 실제로 그리는 곳(합성기 입력 버퍼: 선형 HDR)을 묶고 컴파일해야 한다 — 셰이더는 출력 색 공간별로 따로라,
    * 화면 버퍼 상태로 컴파일하면 쓰이지 않는 변형만 만들고 처음 그릴 때 다시(동기로) 컴파일한다.
    * 다 되면(또는 너무 오래 걸리면) 끝나는 약속을 돌려준다.
+   * 게임이 사는 동안 상대 차들이 쥐고 있는 함수다: loadTrack 안에서 만들면 그 함수의 변수인 맨 처음 장면까지 함께 붙든다.
    */
-  private warm(model: CarModel): Promise<void> {
+  private readonly warm = (model: CarModel): Promise<void> => {
     model.setEnvironment(this.probe.texture, this.scene.environmentIntensity);
     return this.precompile(model.root);
-  }
+  };
 
   /** root 아래 셰이더를 합성기 입력 버퍼를 묶은 채 뒤에서 컴파일한다(warm 참고). 다 되거나 너무 오래 걸리면 끝난다. */
   private precompile(root: Object3D): Promise<void> {
