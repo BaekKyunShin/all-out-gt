@@ -679,9 +679,9 @@ test('바닥글의 만든 사람 한 줄: PC에서는 라이선스 문구와 같
       };
       const style = getComputedStyle(foot);
       const box = foot.getBoundingClientRect();
-      return { legal: text('.foot__legal'), by: text('.foot__by'), left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight), wide: document.documentElement.scrollWidth };
+      return { legal: text('.foot__legal'), by: text('.foot__by'), left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     });
-    expect(at.wide, String(width)).toBe(width);
+    expect(at.over, String(width)).toBe(0);
     if (beside) {
       expect(at.by.bottom, String(width)).toBeCloseTo(at.legal.bottom, 0);
       expect(at.by.right, String(width)).toBeCloseTo(at.right, 0);
