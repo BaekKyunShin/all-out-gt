@@ -256,6 +256,8 @@ export interface MenuContext {
    * 사람이 값 하나를 바꿀 때는 쓰지 않는다(바뀐 곳만 고친다).
    */
   redraw(): void;
+  /** 차와 색을 다 골랐다: 온 화면(준비하던 설정 · 대기실)을 그 화면의 처음 포커스로 연다. 차 고르기는 이력에 남지 않는다 — 설정의 뒤로는 설정을 연 화면이다. */
+  carDone(): void;
   /** 차를 고른다: 저장 + 배경 미리보기. */
   selectCar(index: number): void;
   /** 색을 고른다: 저장 + 배경 미리보기. */
@@ -266,7 +268,7 @@ export interface MenuContext {
   startChallenge(): void;
   /**
    * 지금 준비 중인 종류: 마지막으로 연 설정 화면이 레이스 설정이면 'race', 기록 도전이면 'challenge'(메인·타이틀에 닿으면 'race').
-   * 차고의 Enter(타는 차)가 그 설정 화면으로 돌아가고, 품질 안내가 그 종류로 출발한다. 친구 방에 있으면 'room' — 차고도 레이스 설정도 그 방의 것이고
+   * 차를 다 고르면(carDone) 그 설정 화면으로 돌아가고, 품질 안내가 그 종류로 출발한다. 친구 방에 있으면 'room' — 차고도 레이스 설정도 그 방의 것이고
    * 대기실로 돌아간다.
    */
   readonly preparing: RaceKind | 'room';

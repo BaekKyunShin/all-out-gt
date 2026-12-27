@@ -123,6 +123,21 @@ describe('FocusScope — 포커스와 흰 판', () => {
     expect(scope.current).toBe(d);
   });
 
+  it('data-nav-skip 묶음은 건너뛰고 포커스도 받지 않지만, 누르는 것은 막지 않는다(할 일은 화면이 정한다)', () => {
+    let pressed = 0;
+    const a = button(screen, '하나', noop);
+    const group = document.createElement('div');
+    group.setAttribute('data-nav-skip', '');
+    screen.append(group);
+    const b = button(group, '둘', () => pressed++);
+    scope.reset(screen);
+    expect(scope.items()).toEqual([a]);
+    b.focus();
+    expect(scope.current).toBe(a);
+    b.click();
+    expect(pressed).toBe(1);
+  });
+
   it('activate는 지금 항목을 누른다', () => {
     let clicks = 0;
     button(screen, '누르기', () => clicks++);
@@ -524,6 +539,18 @@ describe('FocusScope — 마우스', () => {
     scope.focus(a);
     pointTo(seg.options[2]!);
     expect(scope.current).toBe(a);
+  });
+
+  it('data-nav-press 묶음은 올려도 포커스를 옮기지 않는다(지나가던 다른 묶음의 포커스는 고른 칸으로 돌린다). 누르면 옮긴다', () => {
+    const far = seg3(), near = seg3();
+    near.options[0]!.closest('[data-nav-group]')!.setAttribute('data-nav-press', '');
+    scope.reset(screen);
+    pointTo(far.options[2]!);
+    expect(scope.current).toBe(far.options[2]);
+    pointTo(near.options[0]!);
+    expect(scope.current).toBe(far.options[1]);
+    near.options[0]!.focus();
+    expect(scope.current).toBe(near.options[0]);
   });
 
   it('자동 선택 묶음: 고르지 않은 칸에 올려 둔 포커스는 포인터가 묶음을 떠나면 고른 칸으로 돌아간다', () => {

@@ -7,7 +7,7 @@
 //   --first: 첫 화면이 열린 뒤 첫 단계까지 기다리는 시간(ms). 짧으면 미리 받기가 덜 끝난 채 누른다.
 //   --jump · --spot: 화면 전체 · 한 칸(16×9칸 가운데 가장 크게 바뀐 칸)의 평균 차이(0~255)가 이보다 커야 뜀이다. 결과의 「세기 12.1/40」이 이 둘이다.
 //     (밤 + 비는 번개가 쳐서 뜀으로 잡힌다.)
-//   --open: 첫 화면(가림막이 걷히기 시작한 때부터 6초)도 한 단계로 센다. --garage N: 차고에서 차를 N번 넘긴다(서킷·조건 단계 대신).
+//   --open: 첫 화면(가림막이 걷히기 시작한 때부터 6초)도 한 단계로 센다. --garage N: 차 고르기에서 차를 N번 넘긴다(서킷·조건 단계 대신).
 //   --shots: 뜀마다 앞뒤 화면을 나란히 붙인 그림을 남긴다.
 import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -156,7 +156,8 @@ if (OPEN) {
 await page.waitForFunction(() => !document.querySelector('.scene-veil'), undefined, { timeout: 120_000 });
 await page.keyboard.press('Enter');
 if (GARAGE > 0) {
-  await page.getByRole('button', { name: '차고' }).first().click();
+  await page.getByRole('button', { name: '싱글 레이스' }).first().click();
+  await page.getByRole('button', { name: '차 바꾸기' }).first().click();
   await page.waitForTimeout(FIRST);
   for (let k = 0; k < GARAGE; k++) {
     const from = await begin();

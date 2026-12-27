@@ -7,7 +7,7 @@ import { isLowest, isOverCap } from '../../online/classLimit';
 import { type StripView, OFF_LIMITS, carLabel, clampStripOffset, stripEdges, stripOffset } from './garageModel';
 
 /**
- * 차고 아래의 썸네일 띠: 차 옆모습이 등급(B → A → S) 순서로 한 줄에 선다.
+ * 차 고르기 아래의 썸네일 띠: 차 옆모습이 등급(B → A → S) 순서로 한 줄에 선다.
  * 모든 썸네일이 같은 크기·같은 접지선이라 차 크기 차이가 그대로 보인다. 띠가 화면보다 길면 보고 있는 차가 보이게 민다.
  *
  * 포커스 대상(`.k-f`)은 차 이름표다. 그림은 이름표 위로 솟아 있어(이름표의 자식) 그림에 올려도 포커스가 가고,

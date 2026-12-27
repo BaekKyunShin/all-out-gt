@@ -14,6 +14,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** 메인 목록의 「크레딧」으로 들어간다. */
+const toCredits = async (): Promise<void> => {
+  while (!m.focused()!.textContent!.includes('크레딧')) await press('{ArrowUp}');
+  await press('{Enter}');
+};
 /** 목록이 채워질 때까지(출처 파일을 받아 온 뒤) 기다린다. */
 const loaded = (): Promise<void> => expect.poll(() => m.$$('.mn-credit').length).toBeGreaterThan(0);
 
@@ -83,24 +88,17 @@ describe('크레딧 — 에셋 출처와 라이선스', () => {
     expect(m.$$('.mn-credit')).toHaveLength(0);
   });
 
-  it('메인에서 C로 들어가고, Esc로 돌아오면 떠날 때의 항목에 포커스가 있다', async () => {
+  it('메인 목록의 「크레딧」으로 들어가고, Esc로 돌아오면 그 항목에 포커스가 있다(안내 줄과 C 키에는 없다)', async () => {
     m.menu.show('main');
-    expect(m.prompts()).toContain('C크레딧');
-    await press('{ArrowDown}');
-    await press('{ArrowDown}');
+    expect(m.prompts()).not.toContain('크레딧');
     await press('c');
+    expect(m.screen()).toBe('main');
+    await toCredits();
     expect(m.screen()).toBe('credits');
     expect(m.calls.stage.at(-1)).toBe('credits');
     await press('{Escape}');
     expect(m.screen()).toBe('main');
-    expect(m.focused()?.textContent).toContain('차고');
-  });
-
-  it('메인의 조작 안내 줄 "크레딧"을 마우스로 눌러도 들어간다 — 크레딧은 메인 목록에 없다', () => {
-    m.menu.show('main');
-    expect(m.texts('.mn-main__nav button').some((t) => t.includes('크레딧'))).toBe(false);
-    m.$$<HTMLButtonElement>('.mn-bar button').find((b) => b.textContent?.includes('크레딧'))!.click();
-    expect(m.screen()).toBe('credits');
+    expect(m.focused()?.textContent).toContain('크레딧');
   });
 
   it('밖에서 바로 띄운 크레딧에서 Esc는 메인으로', async () => {
@@ -172,13 +170,13 @@ describe('크레딧 — 만든 사람(맨 위)', () => {
   it('서명은 처음 열 때 한 번만 써진다 — 본 것을 저장하므로 다시 열어도, 다음에 게임을 켜도 바로 보인다', async () => {
     const update = vi.spyOn(m.save, 'update');
     m.menu.show('main');
-    await press('c');
+    await toCredits();
     expect(writing()).toBe(true);
     expect(m.save.data.seen.signature).toBe(true);
     // 저장소에 남기는 길은 update뿐이다(다시 읽는 것은 store.test.ts).
     expect(update).toHaveBeenCalledTimes(1);
     await press('{Escape}');
-    await press('c');
+    await toCredits();
     expect(writing()).toBe(false);
     expect(update).toHaveBeenCalledTimes(1);
   });

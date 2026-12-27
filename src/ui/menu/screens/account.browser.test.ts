@@ -877,12 +877,12 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(m.menu.visible).toBe(false);
   });
 
-  it('싱글 레이스 · 차고 · 설정은 손님도 그대로 열린다', async () => {
+  it('싱글 레이스 · 설정 · 크레딧은 손님도 그대로 열린다', async () => {
     m.menu.show('main');
     for (const [name, screen] of [
       ['싱글 레이스', 'setup'],
-      ['차고', 'garage'],
       ['설정', 'settings'],
+      ['크레딧', 'credits'],
     ] as const) {
       await userEvent.click(mainItem(name));
       expect(m.screen()).toBe(screen);

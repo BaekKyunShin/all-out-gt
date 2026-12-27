@@ -4,7 +4,7 @@ import type { RoomConfig, RoomView, SeatView } from '../../online/room/protocol'
 import { classCapOf, classesUpTo } from './classLimit';
 import type { ChatLine } from './roomChat';
 import { armedKey, LOBBY_START, lobbyView, type Lobby, type LobbyFocus, type LobbyUi } from './roomModel';
-import { arrived, canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
+import { arrived, canAskNow, carChosen, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, type LobbyAct } from './roomPress';
 
 /** 대기실에서 누르는 일: 두 번 누르기 · 잘못 누르기 막기 · 사람을 따라가는 포커스. */
 
@@ -406,6 +406,18 @@ describe('나가기 · 채팅 · 다른 화면', () => {
     expect(d.view.asking, '이어지는 연타').toBe(false);
     d.wait(500).esc();
     expect(d.view.asking).toBe(true);
+  });
+
+  it('차를 다 고르고 오면 주 버튼에 서고 0.5초는 Enter를 듣지 않는다: 고르던 Enter가 준비 · 출발까지 누르지 않게. 묻던 것은 걷는다', () => {
+    for (const [r, me, act] of [
+      [roomOf([HOST, TURTLE]), 11, send({ t: 'start', without: [] })],
+      [roomOf([HOST, { ...TURTLE, ready: false }]), 12, send({ t: 'ready', on: true })],
+    ] as const) {
+      const d = new Desk(r, me).focus('car');
+      d.ui = arrived(carChosen(d.ui, d.now), d.now, false);
+      expect([d.ui.focus, d.ui.armed]).toEqual(['go', null]);
+      expect([d.enter(), d.wait(499).enter(), d.wait(1).enter()]).toEqual([null, null, act]);
+    }
   });
 
   it('판에서 돌아왔으면 0.5초는 Enter도 듣지 않는다: 결과표에서 누르던 Enter가 출발 · 준비 · 치다 만 채팅으로 이어지지 않게. 차고처럼 스스로 다녀온 화면에서는 바로 듣는다', () => {

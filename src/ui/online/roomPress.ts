@@ -58,6 +58,9 @@ export const stood = (now: number): LobbyUi => ({ ...LOBBY_START, deafUntil: now
  */
 export const arrived = (ui: LobbyUi, now: number, raced: boolean): LobbyUi => ({ ...ui, escUntil: now + DEAF_MS, deafUntil: raced ? now + DEAF_MS : ui.deafUntil });
 
+/** 차를 다 고르고 돌아온다: 다음 할 일인 주 버튼으로. 고르던 Enter가 「준비」 · 「출발」까지 누르지 않게 잠깐 듣지 않는다. */
+export const carChosen = (ui: LobbyUi, now: number): LobbyUi => ({ ...focusOn(ui, 'go'), deafUntil: now + DEAF_MS });
+
 /** 포커스한 것을 누른다(클릭이면 focusOn 다음에). */
 export function pressEnter(l: LobbyRoom, ui: LobbyUi, now: number): Pressed {
   const key = ui.focus;

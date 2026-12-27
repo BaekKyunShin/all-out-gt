@@ -10,7 +10,6 @@ import plateMenu from './plates/room-menu.jpg';
 import plateSolo from './plates/room-solo.jpg';
 import { LOGO_NAME, LOGO_SIZE } from '../src/core/brand/logo';
 import { logoUrl } from '../src/core/brand/logoImage';
-import { CARS } from '../src/data/cars';
 import { defaultSave } from '../src/save/store';
 import { h } from '../src/ui/kit/dom';
 import { FocusScope } from '../src/ui/kit/focus';
@@ -146,14 +145,14 @@ function showMenu(): void {
       { label: '싱글 레이스', hint: '컴퓨터가 모는 차들과 순위 겨루기', onSelect: none },
       { label: '기록 도전', hint: '혼자 한 바퀴 달려 랭킹에 도전', onSelect: none },
       { label: '친구와 레이스', hint: '초대 링크로 모여 함께 달리기', onSelect: () => open('entry') },
-      { label: '차고', hint: `차 ${CARS.length}대와 색상`, onSelect: none },
       { label: '내 기록', hint: '트랙별 최고 기록과 통계', onSelect: none },
       { label: '설정', hint: '그래픽·주행 보조·소리', onSelect: none },
+      { label: '크레딧', hint: '만든 사람과 자료 출처', onSelect: none },
     ],
     { enter: true },
   );
   const card = nextRaceCard(f.view, defaultSave(), { kind: 'copy', race: undefined });
-  f.bar.set([MOVE, SELECT, { keys: ['Esc'], label: '타이틀' }, { keys: ['C'], label: '크레딧' }, { keys: ['F'], label: '전체 화면' }]);
+  f.bar.set([MOVE, SELECT, { keys: ['Esc'], label: '타이틀' }, { keys: ['F'], label: '전체 화면' }]);
   // 좁은 창에서 카드가 조작 안내 줄에 붙으면 위로 올린다(게임은 main.ts liftOverPrompts).
   const end = Math.max(...[...f.bar.el.querySelectorAll('.k-prompt')].map((p) => p.getBoundingClientRect().right));
   card.classList.toggle('is-lifted', card.getBoundingClientRect().left - end < parseFloat(getComputedStyle(card).paddingLeft));

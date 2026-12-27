@@ -7,7 +7,7 @@ import '../../styles/fonts';
 import { CODE, ME, mountRoom, roomOf, seat, type RoomBench } from './roomScreenKit';
 import { press, repeatKey } from './screenTestKit';
 
-/** 대기실에서 다녀오는 차고: 알림의 짝 · 돌아오는 길 · 방장이 정한 등급. 차고 자체의 일은 garage 시험이 본다. */
+/** 대기실에서 다녀오는 차 고르기: 알림의 짝 · 돌아오는 길 · 방장이 정한 등급. 화면 자체의 일은 garage 시험이 본다. */
 
 let b: RoomBench;
 let m: RoomBench['m'];
@@ -67,13 +67,33 @@ describe('다녀오기', () => {
     await open(SVJ);
     const before = told().length;
     expect(told().at(-1)).toBe('자리 비움 garage');
-    await press('{ArrowLeft}{Enter}{ArrowLeft}{Enter}');
+    await press('{ArrowLeft}{Enter}{Escape}{ArrowLeft}');
+    expect(m.prompts()).toBe('←→차Enter이 차로 바꾸기QE등급Esc대기실로');
+    await press('{Enter}');
     expect(told()).toHaveLength(before);
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
+    expect(m.prompts()).toBe('←→색상Enter대기실로Esc차 다시 고르기');
+    expect(m.$('.mn-garage__done')!.textContent).toBe('Enter대기실로');
     await press('{Enter}');
     expect(m.screen()).toBe('room');
     expect(new Set(told().slice(before))).toEqual(new Set([`차 ${m.save.data.last.carId}`, '왔음']));
     expect(told()).toHaveLength(before + 2);
+  });
+
+  it('다 고르고 오면 주 버튼(준비)에 서고, 고르던 Enter가 준비까지 누르지 않는다', async () => {
+    await open(SVJ);
+    await press('{Enter}{Enter}{Enter}');
+    expect(m.screen()).toBe('room');
+    expect(m.focused()!.dataset.key).toBe('go');
+    const ready = (): ClientMsg[] => b.socket.said.filter((msg) => msg.t === 'ready');
+    expect(ready()).toEqual([]);
+    b.later();
+    await press('{Enter}');
+    expect(ready()).toEqual([{ t: 'ready', on: true }]);
+  });
+
+  it('Esc로 돌아오면 「차 바꾸기」에 있다', async () => {
+    await open(SVJ);
+    await press('{Escape}');
     expect(m.focused()!.textContent).toBe('차 바꾸기');
   });
 
@@ -88,7 +108,7 @@ describe('다녀오기', () => {
 
   it('다녀온 차고는 뒤로 가는 길에 남지 않는다', async () => {
     await open(SVJ);
-    await press('{Enter}');
+    await press('{Enter}{Enter}');
     expect(m.screen()).toBe('room');
     b.later();
     await press('{Escape}');
@@ -133,18 +153,20 @@ describe('다녀오기', () => {
     expect(told()).toContain('자리 비움 garage');
   });
 
-  it('방 밖에서 연 차고는 그대로 레이스 설정으로 간다', async () => {
+  it('방 밖에서 열면 그대로 레이스 설정으로 간다', async () => {
     m.menu.show('main');
     m.menu.go('garage');
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급Enter레이스 설정Esc뒤로');
+    expect(m.prompts()).toBe('←→차Enter색상 고르기QE등급Esc뒤로');
     expect(tags()).toEqual(['등급', '등급', '등급']);
+    await press('{Enter}');
+    expect(m.prompts()).toBe('←→색상Enter완료Esc차 다시 고르기');
     await press('{Enter}');
     expect(m.screen()).toBe('setup');
   });
 });
 
 describe('방장이 정한 등급', () => {
-  it('고를 수 없는 차로 왔으면 고를 수 있는 가장 높은 등급의 차가 먼저 뜬다. Enter 한 번이면 바뀌고 한 번 더면 대기실', async () => {
+  it('고를 수 없는 차로 왔으면 고를 수 있는 가장 높은 등급의 차가 먼저 뜬다. Enter 한 번이면 바뀌어 색상으로, 한 번 더면 대기실', async () => {
     await open(SVJ, roomWith(['A', 'B']));
     expect(tags()).toEqual(['등급', '등급', 'x 고를 수 없음']);
     expect(m.calls.cars.at(-1)).toBe(lastOf('A'));
@@ -164,7 +186,7 @@ describe('방장이 정한 등급', () => {
     expect(state()).toBe('이 방에서는 A 등급 이하 차만 고를 수 있습니다.');
     expect(button()).toBeNull();
     expect(m.prompts()).toBe('←→차QE등급Esc대기실로');
-    expect(m.$('.mn-garage__paint')!.textContent).toBe('');
+    expect(m.$('.mn-garage__paint')!.textContent!.trim()).toBe('');
     expect(m.$$('.mn-garage__swatches [role="radio"]').every((el) => (el as HTMLButtonElement).disabled)).toBe(true);
     const at = m.focused();
     await press('{Enter}');
@@ -175,7 +197,7 @@ describe('방장이 정한 등급', () => {
     expect(m.focused()).toBe(at);
     await press('{ArrowLeft}');
     expect(state()).toBe('지금 타는 차');
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
+    expect(m.prompts()).toBe('←→차Enter색상 고르기QE등급Esc대기실로');
   });
 
   it('Q/E는 고를 수 없는 등급도 지나간다', async () => {
@@ -189,7 +211,7 @@ describe('방장이 정한 등급', () => {
 
   it('차고에 있는 동안 방장이 바꾸면 보던 차 그대로 따라간다', async () => {
     await open(SVJ);
-    await press('{ArrowUp}');
+    await press('{Enter}');
     expect(m.$('.mn-garage__swatches')!.contains(m.focused())).toBe(true);
     m.calls.cars.length = 0;
     say(['A', 'B']);
@@ -201,7 +223,7 @@ describe('방장이 정한 등급', () => {
     expect(m.calls.cars).toEqual([]); // 보던 차가 저절로 바뀌지 않는다
     say(null);
     expect(state()).toBe('지금 타는 차');
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
+    expect(m.prompts()).toBe('←→차Enter색상 고르기QE등급Esc대기실로');
     expect(m.save.data.last.carId).toBe(SVJ);
   });
 });

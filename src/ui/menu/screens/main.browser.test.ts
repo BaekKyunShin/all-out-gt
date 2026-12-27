@@ -134,8 +134,8 @@ describe('메인 「다음 레이스」 — 받기가 바뀌면 조용히 다시
   it('메인을 떠나면 듣지 않는다', async () => {
     m.menu.show('main');
     expect(m.loadListeners.size).toBe(1);
-    await press('{ArrowDown}{ArrowDown}{Enter}');
-    expect(m.screen()).toBe('garage');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(m.screen()).toBe('credits');
     expect(m.loadListeners.size).toBe(0);
     await press('{Escape}');
     expect(m.screen()).toBe('main');
@@ -228,8 +228,8 @@ describe('메인 「다음 레이스」 — 조작 안내 줄과의 자리', () 
     expect(card.classList.contains('is-lifted')).toBe(true);
     // 떠나면 끊는다: 떨어진 카드(자리 0 — 다시 재면 올린다)를 더 고치지 않는다
     m.$('.mn-bar')!.style.letterSpacing = '';
-    await press('{ArrowDown}{ArrowDown}{Enter}');
-    expect(m.screen()).toBe('garage');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(m.screen()).toBe('credits');
     card.classList.remove('is-lifted');
     document.fonts.dispatchEvent(new Event('loadingdone'));
     expect(card.classList.contains('is-lifted')).toBe(false);
@@ -340,11 +340,11 @@ describe('메인 — 로그인한 계정(오른쪽 위 한 줄)', () => {
     const account = memberAccount();
     online(account);
     m.menu.show('main');
-    await press('{ArrowDown}{ArrowDown}{Enter}');
-    expect(m.screen()).toBe('garage');
-    const garage = m.$('.mn-screen');
+    await press('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(m.screen()).toBe('credits');
+    const away = m.$('.mn-screen');
     account.clear();
-    expect(m.$('.mn-screen')).toBe(garage);
+    expect(m.$('.mn-screen')).toBe(away);
   });
 });
 
@@ -378,7 +378,7 @@ describe('메인 — 친구와 레이스', () => {
     m = b.m;
     b.account.set(ME);
     m.menu.show('main');
-    expect(names()).toEqual(['싱글 레이스', '기록 도전', '친구와 레이스', '차고', '내 기록', '설정', '게임 종료']);
+    expect(names()).toEqual(['싱글 레이스', '기록 도전', '친구와 레이스', '내 기록', '설정', '크레딧', '게임 종료']);
     await press('{ArrowDown}{ArrowDown}');
     expect(m.focused()!.querySelector('.k-item__hint')!.textContent).toBe('초대 링크로 모여 함께 달리기');
     await press('{Enter}');

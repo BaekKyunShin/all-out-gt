@@ -67,14 +67,14 @@ function dress(): void {
   const off = barred(car.carClass);
   screen.classList.toggle('is-off-car', off);
   if (off) write(screen.querySelector('.mn-garage__state'), WHY);
-  // 색상은 타고 갈 차에만 칠한다: 고를 수 없는 차면 타던 차여도 흐리게. 「이 차로 바꾸면 고를 수 있음」도 맞지 않는 말이라 비운다.
+  // 색상은 타고 갈 차에만 칠한다: 고를 수 없는 차면 타던 차여도 흐리게. 색 이름도 비운다.
   if (off) {
     screen.querySelector('.mn-garage__paints')?.classList.toggle('is-locked', true); // add()는 이미 있어도 변경으로 알려 아래 관찰이 끝없이 돈다
     write(screen.querySelector('.mn-garage__paint'), '');
   }
   for (const prompt of uiRoot.querySelectorAll<HTMLElement>('.mn-bar .k-prompt')) {
     const label = prompt.querySelector('.k-prompt__label');
-    if (label?.textContent === '레이스 설정') write(label, BACK);
+    if (label?.textContent === '완료') write(label, BACK);
     prompt.hidden = off && ['Enter', '↑↓'].includes(prompt.querySelector('.k-prompt__keys')?.textContent ?? '');
     prompt.style.display = prompt.hidden ? 'none' : '';
   }
