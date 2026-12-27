@@ -81,7 +81,8 @@
         background: #05070b;
       }
       #boot {
-        --u: clamp(0.75px, min(0.0521vw, 0.0926vh), 2px);
+        --px: min(1px, calc(100vw / 960), calc(100vh / 640));
+        --u: clamp(calc(0.75 * var(--px)), min(0.0521vw, 0.0926vh), 2px);
         position: fixed;
         inset: 0;
         z-index: 1;
@@ -103,7 +104,7 @@
       .boot-mark {
         position: absolute;
         left: calc(96 * var(--u));
-        bottom: calc(64 * var(--u) + max(26px, calc(36 * var(--u))) + 65 * var(--u));
+        bottom: calc(64 * var(--u) + max(calc(26 * var(--px)), calc(36 * var(--u))) + 65 * var(--u));
         width: min(calc(617 * var(--u)), 32.14vw, 57.13vh);
         line-height: 0;
       }

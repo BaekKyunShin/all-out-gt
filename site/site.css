@@ -2505,7 +2505,8 @@ html:not(.js) .sheet--info:target h2 {
  * launch.ts가 인라인으로 처음 모습을 그린 뒤 지우면 아래 전환으로 끝 모습이 된다. 펼치지 않을 때(띠가 거의 화면 밖·사진이 넘어가는 중)는 모두 서서히 선다.
  * 가장 긴 움직임(지연 포함)은 launch.ts LAUNCH_MS(다 덮은 것으로 치는 때)보다 짧아야 한다. 움직임을 줄인 화면은 펼치지 않고 바로 다 선다(.is-still). */
 .launch {
-  --u: clamp(0.75px, min(0.0521vw, 0.0926vh), 2px);
+  --px: min(1px, calc(100vw / 960), calc(100vh / 640));
+  --u: clamp(calc(0.75 * var(--px)), min(0.0521vw, 0.0926vh), 2px);
   position: fixed;
   /* 스크롤바 칸까지 화면 폭 전체: 게임 화면에는 스크롤바가 없다 — 칸을 빼고 맞추면 윈도에서 사진이 칸 폭의 절반만큼 밀린다. */
   inset: 0 auto 0 0;
@@ -2563,7 +2564,7 @@ html:not(.js) .sheet--info:target h2 {
 .launch__mark {
   position: absolute;
   left: calc(96 * var(--u));
-  bottom: calc(64 * var(--u) + max(26px, calc(36 * var(--u))) + 65 * var(--u));
+  bottom: calc(64 * var(--u) + max(calc(26 * var(--px)), calc(36 * var(--u))) + 65 * var(--u));
   width: min(calc(617 * var(--u)), 32.14vw, 57.13vh);
   line-height: 0;
 }

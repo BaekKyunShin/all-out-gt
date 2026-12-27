@@ -78,7 +78,7 @@
   right: var(--safe-x);
   bottom: var(--safe-y);
   width: calc(620 * var(--u));
-  min-width: 470px;
+  min-width: calc(470 * var(--px));
   padding: var(--s-24) var(--s-32) calc(28 * var(--u));
 }
 /* 키캡(오른쪽 정렬) | 설명 | 키캡 | 설명: 키캡과 설명이 맞닿는 세로 축이 두 줄 선다. */
@@ -103,6 +103,16 @@
   font-size: var(--fs-16);
   white-space: nowrap;
   color: rgba(var(--paper-rgb), 0.82);
+}
+/* 좁은 창: 두 줄로 세우면 판의 왼쪽 끝이 조작 안내 줄의 끝(「F 전체 화면」)과 되묻는 말을 덮는다 → 한 줄로 길게 세운다. */
+@media (max-width: 1023px) {
+  .mn-pause__keys {
+    width: auto;
+    min-width: 0;
+  }
+  .mn-pause__grid {
+    grid-template-columns: auto max-content;
+  }
 }
 /* 개발 키(개발 서버에서만 보인다): 흐리게, 한 단계 작게. */
 .mn-pause__grid .is-dev {

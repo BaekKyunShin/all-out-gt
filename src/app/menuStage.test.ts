@@ -226,6 +226,10 @@ describe('메뉴 배경 구도', () => {
     expect(boardEdge(2560, 1440)).toBeCloseTo(0.4875, 3);
     expect(boardEdge(1280, 720)).toBeCloseTo(0.611, 3);
     expect(boardEdge(1024, 768)).toBeCloseTo(0.764, 3);
+    // 960×640보다 작은 창에서는 판도 창과 함께 준다(tokens.css --px): 덮는 비율이 더 커지지 않는다.
+    expect(boardEdge(800, 600)).toBeCloseTo(boardEdge(960, 720), 5);
+    expect(boardEdge(640, 480)).toBeCloseTo(boardEdge(960, 720), 5);
+    expect(boardEdge(1024, 512)).toBeCloseTo(boardEdge(1280, 640), 5);
     // 1280×720부터 기록 화면 구도(차 54% 오른쪽)로는 차 앞이 판 밑에 든다.
     expect(boardEdge(1280, 720)).toBeGreaterThan(MENU_SHOTS.records.frame.x0);
   });

@@ -189,7 +189,8 @@ export const garage: ScreenRender = (ctx, root) => {
   const fitModel = (): void => {
     const name = CARS[flow.viewing]!.model;
     // 여유를 조금 둔다: 줄인 글자의 폭이 잰 값에 정확히 비례하지는 않는다(글자 사이 반올림).
-    const fit = fitName(name, model.clientWidth * FIT_MARGIN - 1, measure);
+    const lines = Number(getComputedStyle(model).getPropertyValue('--name-lines'));
+    const fit = fitName(name, model.clientWidth * FIT_MARGIN - 1, measure, lines);
     probe.textContent = '';
     if (shown && shown.scale === fit.scale && shown.lines.join('\n') === fit.lines.join('\n')) return;
     const changed = shown !== null && shown.lines.join(' ') !== name;

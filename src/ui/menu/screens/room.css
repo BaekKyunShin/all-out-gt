@@ -4,11 +4,11 @@
  * 구도: 본문은 화면 폭 37% 안에서 끝나고(정렬선 96u + 600u), 차는 44%부터 선다.
  */
 .mn[data-screen='room'] {
-  --col-w: max(440px, min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
+  --col-w: max(calc(440 * var(--px)), min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
   /* 자리 줄이 여덟까지 늘어 본문이 길다 — 가림막을 기준 세기로. */
   --scrim-k: 1;
   /* 이름 앞에 무엇이 붙는 줄(AI 칩 · ＋)의 앞 칸 폭. */
-  --lead: max(20px, calc(26 * var(--u)));
+  --lead: max(calc(20 * var(--px)), calc(26 * var(--u)));
 }
 
 /* 레이스 설정 한 줄: 제목 바로 아래, 모두 같은 글(방장만 「레이스 설정」 버튼으로 바꾼다). 기본값은 적지 않는다. */
@@ -60,7 +60,7 @@
   --row-h: calc(54 * var(--u));
   --row-pad: calc(18 * var(--u));
   /* 상태 칸은 가장 긴 말(「새로 고침 필요」)이 들어가는 폭. */
-  --state-w: max(90px, calc(104 * var(--u)));
+  --state-w: max(calc(90 * var(--px)), calc(104 * var(--u)));
 }
 /* 낮은 창(1280×720)에 여섯 명부터: 줄을 AI 줄 높이로 낮춰 채팅에 자리를 내준다(여덟 명이어도 다섯 줄). */
 @media (max-height: 800px) {
@@ -79,7 +79,7 @@
 }
 /* 가장 긴 말 옆에 왕관까지 온다(방장이 옛 버전): 차들이 한 줄로 서게 목록의 상태 칸을 같이 넓힌다. */
 .rm-seats:has(.is-build > .rm-crown) {
-  --state-w: calc(max(90px, 104 * var(--u)) + max(15px, 19 * var(--u)) + var(--s-8));
+  --state-w: calc(max(calc(90 * var(--px)), 104 * var(--u)) + max(calc(15 * var(--px)), 19 * var(--u)) + var(--s-8));
 }
 .rm-seat {
   display: grid;
@@ -109,7 +109,7 @@
 }
 /* 자리가 모자라면 「우승 n번」이 둘째 줄로 넘어가 가려진다 — 닉네임은 그래도 모자랄 때만 줄어든다. */
 .rm-seat__who {
-  --lh: max(23px, calc(30 * var(--u)));
+  --lh: max(calc(23 * var(--px)), calc(30 * var(--u)));
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -124,7 +124,7 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  font-size: max(15px, calc(20 * var(--u)));
+  font-size: max(calc(15 * var(--px)), calc(20 * var(--u)));
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -146,7 +146,7 @@
   left: 0;
   top: 50%;
   width: var(--bar);
-  height: max(14px, calc(20 * var(--u)));
+  height: max(calc(14 * var(--px)), calc(20 * var(--u)));
   translate: 0 -50%;
   border-radius: 1px;
   background: var(--seat);
@@ -194,9 +194,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: max(20px, calc(24 * var(--u)));
-  height: max(20px, calc(24 * var(--u)));
-  padding: 0 max(5px, calc(6 * var(--u)));
+  min-width: max(calc(20 * var(--px)), calc(24 * var(--u)));
+  height: max(calc(20 * var(--px)), calc(24 * var(--u)));
+  padding: 0 max(calc(5 * var(--px)), calc(6 * var(--u)));
   border-radius: var(--r-plate);
   box-shadow: inset 0 0 0 1px var(--faint);
   font-size: var(--fs-12);
@@ -329,12 +329,12 @@
 }
 .rm-check {
   flex: none;
-  width: max(13px, calc(16 * var(--u)));
-  height: max(13px, calc(16 * var(--u)));
+  width: max(calc(13 * var(--px)), calc(16 * var(--u)));
+  height: max(calc(13 * var(--px)), calc(16 * var(--u)));
 }
 .rm-crown {
   flex: none;
-  width: max(15px, calc(19 * var(--u)));
+  width: max(calc(15 * var(--px)), calc(19 * var(--u)));
   aspect-ratio: 1;
   color: var(--medal-gold);
 }
@@ -357,7 +357,7 @@
   flex: none;
   align-items: center;
   gap: calc(12 * var(--u));
-  height: max(32px, calc(44 * var(--u)));
+  height: max(calc(32 * var(--px)), calc(44 * var(--u)));
   padding: 0 calc(18 * var(--u));
   border-radius: var(--r-plate);
   font-size: var(--fs-20);
@@ -368,7 +368,7 @@
 .rm-plus {
   flex: none;
   width: var(--lead);
-  height: max(12px, calc(16 * var(--u)));
+  height: max(calc(12 * var(--px)), calc(16 * var(--u)));
 }
 /* 복사했다는 ✓는 ＋ 자리에: 글자가 움직이지 않는다. */
 .rm-add__btn .rm-check {
@@ -470,7 +470,7 @@
 }
 .rm-go {
   gap: calc(12 * var(--u));
-  width: max(176px, calc(240 * var(--u)));
+  width: max(calc(176 * var(--px)), calc(240 * var(--u)));
   padding: 0 calc(16 * var(--u));
 }
 .rm-go__sub {
@@ -522,7 +522,7 @@
   justify-content: flex-end;
   /* 글 한 줄: 목록의 높이도, 말 하나의 높이도, 올려 본 자리도 이것의 배수라 글줄이 끝에 걸쳐 잘리지 않는다. */
   --chat-line: round(calc(33 * var(--u)), 1px);
-  --field-h: max(34px, calc(44 * var(--u)));
+  --field-h: max(calc(34 * var(--px)), calc(44 * var(--u)));
   --field-gap: calc(4 * var(--u));
   --reach: 50vw;
   /* 본문 열보다 넓게(차 아래 빈 노면까지): 12자 닉네임도 말이 대개 한 줄에 든다(사용자 2026-12-22). */

@@ -19,11 +19,11 @@
 }
 
 .ol-card {
-  --lab-w: max(84px, calc(118 * var(--u)));
-  --in-h: max(38px, calc(52 * var(--u)));
+  --lab-w: max(calc(84 * var(--px)), calc(118 * var(--u)));
+  --in-h: max(calc(38 * var(--px)), calc(52 * var(--u)));
   position: relative;
   box-sizing: border-box;
-  width: max(440px, calc(580 * var(--u)));
+  width: max(calc(440 * var(--px)), calc(580 * var(--u)));
   padding: calc(24 * var(--u)) calc(32 * var(--u)) calc(30 * var(--u));
   border-radius: var(--r-panel);
   background: var(--graphite);
@@ -49,7 +49,7 @@
 }
 
 .ol-card__seg .k-seg__opt {
-  min-height: max(36px, calc(52 * var(--u)));
+  min-height: max(calc(36 * var(--px)), calc(52 * var(--u)));
 }
 
 .ol-card__title {
@@ -200,8 +200,8 @@
 }
 
 .ol-check {
-  width: max(12px, calc(16 * var(--u)));
-  height: max(12px, calc(16 * var(--u)));
+  width: max(calc(12 * var(--px)), calc(16 * var(--u)));
+  height: max(calc(12 * var(--px)), calc(16 * var(--u)));
   flex: none;
   fill: none;
   stroke: currentColor;
@@ -228,8 +228,8 @@
 }
 
 .ol-hint[data-tone='ok'] .ol-check {
-  width: max(11px, calc(14 * var(--u)));
-  height: max(11px, calc(14 * var(--u)));
+  width: max(calc(11 * var(--px)), calc(14 * var(--u)));
+  height: max(calc(11 * var(--px)), calc(14 * var(--u)));
   stroke: var(--gain);
 }
 

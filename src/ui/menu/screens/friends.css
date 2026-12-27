@@ -3,7 +3,7 @@
  * 「만들기」는 대기실의 「초대 링크 복사」와 같은 자리 · 크기라, 방을 만들면 글자만 바뀐 것처럼 이어진다.
  */
 .mn[data-screen='friends'] {
-  --col-w: max(440px, min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
+  --col-w: max(calc(440 * var(--px)), min(calc(600 * var(--u)), calc(42vw - var(--safe-x))));
   --scrim-k: 1;
 }
 .mn-friends {
@@ -13,7 +13,7 @@
   width: var(--col-w);
 }
 .mn-friends__go {
-  width: max(176px, calc(240 * var(--u)));
+  width: max(calc(176 * var(--px)), calc(240 * var(--u)));
 }
 
 /* ── 두 구역: 「제목 → 한 줄 → 할 것」, 사이에 선 하나 ── */

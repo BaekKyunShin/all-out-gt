@@ -244,8 +244,8 @@
 }
 
 .cine-title__cell svg {
-  width: max(16px, calc(22 * var(--u)));
-  height: max(16px, calc(22 * var(--u)));
+  width: max(calc(16 * var(--px)), calc(22 * var(--u)));
+  height: max(calc(16 * var(--px)), calc(22 * var(--u)));
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
@@ -284,7 +284,7 @@
   place-items: center;
   min-width: var(--prompt-h);
   height: var(--prompt-h);
-  padding: 0 max(6px, calc(8 * var(--u)));
+  padding: 0 max(calc(6 * var(--px)), calc(8 * var(--u)));
   border-radius: var(--r-plate);
   background: rgba(var(--paper-rgb), 0.07);
   box-shadow: inset 0 0 0 1px var(--faint);
@@ -382,7 +382,7 @@
 
 .cine-cap__time .cine-num {
   margin-left: calc(4 * var(--u));
-  font-size: max(16px, calc(22 * var(--u)));
+  font-size: max(calc(16 * var(--px)), calc(22 * var(--u)));
   font-weight: 600;
   color: var(--paper);
 }
@@ -416,9 +416,9 @@
 /* 순위 · 기록 다음에 읽는 말이라 그보다 작고 옅게. 줄 높이는 고정이라 문장이 없어도 위 글자들이 움직이지 않는다. */
 .cine-cap__line {
   margin-top: calc(16 * var(--u));
-  height: max(23px, calc(34 * var(--u)));
-  font-size: max(16px, calc(23 * var(--u)));
-  line-height: max(23px, calc(34 * var(--u)));
+  height: max(calc(23 * var(--px)), calc(34 * var(--u)));
+  font-size: max(calc(16 * var(--px)), calc(23 * var(--u)));
+  line-height: max(calc(23 * var(--px)), calc(34 * var(--u)));
   white-space: nowrap;
   color: rgba(var(--paper-rgb), 0.8);
 }
