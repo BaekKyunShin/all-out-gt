@@ -21,6 +21,16 @@ describe('공개 주소', () => {
   });
 });
 
+// 값은 주소마다 다르다. 네이버는 자바스크립트를 돌리지 않고 받은 HTML에서 읽으므로 head에 그대로 있어야 한다.
+it('검색 등록 소유 확인 태그를 지킨다 — 지우면 등록이 풀린다', () => {
+  const head = /<head>([\s\S]*?)<\/head>/.exec(read('site/index.html'))![1]!;
+  const values = (name: string): string[] => [...head.matchAll(new RegExp(`<meta name="${name}" content="([^"]*)"`, 'g'))].map((m) => m[1]!);
+  // 앞이 새 주소, 뒤가 옛 주소(하나만 읽는 로봇이 있어도 새 주소가 먼저 걸리게).
+  expect(values('naver-site-verification')).toEqual(['eb01bc5595644cd44f93d5ad52cafaa4e20f96b0', '7c22421b9d3efb6983b1b38a2a6151ae1e877a4b']);
+  // 구글의 새 주소는 DNS의 TXT 레코드로 확인했다 — 여기 있는 것은 옛 주소의 값이다.
+  expect(values('google-site-verification')).toEqual(['WiPIUa3kmb79RZnTtR_wN2tbGqZZvmHjPGqba17EORs']);
+});
+
 describe('옛 주소의 영구 이동(vercel.json)', () => {
   type Redirect = { source: string; has?: { type: string; value: string }[]; missing?: { type: string; key: string; value: string }[]; destination: string; permanent: boolean };
   const { redirects } = JSON.parse(read('vercel.json')) as { redirects: Redirect[] };
