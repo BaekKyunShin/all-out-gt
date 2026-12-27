@@ -187,6 +187,8 @@ describe('방장이 정한 등급', () => {
     expect(button()).toBeNull();
     expect(m.prompts()).toBe('←→차QE등급Esc대기실로');
     expect(m.$('.mn-garage__paint')!.textContent!.trim()).toBe('');
+    // 눌러도 되는 견본(둘러보는 차)보다 더 가라앉는다
+    await expect.poll(() => getComputedStyle(m.$('.mn-garage__swatches')!).opacity).toBe('0.32');
     expect(m.$$('.mn-garage__swatches [role="radio"]').every((el) => (el as HTMLButtonElement).disabled)).toBe(true);
     const at = m.focused();
     await press('{Enter}');
@@ -229,6 +231,25 @@ describe('방장이 정한 등급', () => {
 });
 
 describe('배치', () => {
+  it.each([[1920, 1080], [1280, 720], [1200, 720], [1093, 490], [1024, 768]] as const)('%i×%i: 「대기실로」는 「완료」보다 길어도 단 안에 서고, 어느 색의 고리도 옆 견본이나 단추에 닿지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    await open(SVJ);
+    await press('{Enter}');
+    await document.fonts.ready;
+    const box = (el: Element): DOMRect => el.getBoundingClientRect();
+    const settle = (): void => document.getAnimations().forEach((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.finish());
+    settle(); // 떠오르는 중이면 자리가 어긋나 있다
+    const done = box(m.$('.mn-garage__done')!);
+    expect(done.right).toBeLessThanOrEqual(box(m.$('.mn-garage')!).right + 0.5);
+    for (let i = 0; i < 9; i++) {
+      settle();
+      const ring = box(m.$('.k-plate.is-on')!), next = m.$$('.k-swatch')[i + 1];
+      if (next) expect(box(next).left, `${i}`).toBeGreaterThanOrEqual(ring.right - 0.5);
+      expect(Math.max(done.left - ring.right, ring.top - done.bottom), `${i} 단추`).toBeGreaterThan(0);
+      await press('{ArrowRight}');
+    }
+  });
+
   const SIZES = [[1920, 1080], [1280, 720], [1280, 640], [1024, 768]] as const;
 
   it.each(SIZES)('%i×%i: 보는 동안 방장이 등급을 걸거나 풀어도 띠의 차들과 흰 판이 제자리다', async (w, h) => {

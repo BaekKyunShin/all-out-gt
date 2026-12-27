@@ -1083,6 +1083,17 @@ describe('기록 도전 설정 — 저장 경고', () => {
 });
 
 describe('기록 도전 설정 — 차 바꾸기', () => {
+  it('기록 화면에서 연 설정이면, 차를 다 고르고 와도 Esc는 기록 화면으로', async () => {
+    const { menu } = openChallenge();
+    menu.show('records');
+    menu.go('challenge');
+    menu.go('garage');
+    await press('{Enter}{Enter}');
+    expect([root().dataset.screen, focused()?.textContent]).toEqual(['challenge', '출발']);
+    await press('{Escape}');
+    expect(root().dataset.screen).toBe('records');
+  });
+
   it('갔다 Esc로 돌아오면 이 화면(차 바꾸기에 포커스), 색까지 고르고 와도 이 화면(출발에 포커스)', async () => {
     openChallenge();
     await press('{ArrowRight}');

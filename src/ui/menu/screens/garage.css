@@ -323,12 +323,13 @@
 .mn-garage__done.k-btn:active {
   background-color: rgba(var(--paper-rgb), 0.24);
 }
-/* 고르지 않은 색에 올려 둔 동안 Enter는 그 색을 먼저 고른다. */
+/* 보지 않은 차 · 고르지 않은 색에 올려 둔 동안 Enter는 그것을 먼저 고른다: 버튼의 키캡을 가라앉힌다. */
+.is-hovering .mn-garage__action .k-prompt__keys,
 .is-hovering .mn-garage__done .k-prompt__keys {
   opacity: 0.4;
 }
-/* 단이 좁으면(창 폭 1190px 아래) 견본과 한 줄에 서지 못한다 → 색 이름 줄의 오른쪽 끝에 선다. */
-@container (max-width: 38em) {
+/* 단이 좁으면(창 폭 1250px 아래) 견본과 한 줄에 서지 못한다(「대기실로」까지 잰 폭) → 색 이름 줄의 오른쪽 끝에 선다. */
+@container (max-width: 40em) {
   .mn-garage__done.k-btn {
     --done-h: max(calc(24 * var(--px)), calc(30 * var(--u)));
     position: absolute;
@@ -578,6 +579,7 @@
   .mn-strip,
   .mn-strip__track,
   .mn-strip__img,
+  .mn-strip__group,
   .mn-garage__swatches {
     transition: none;
   }
@@ -596,7 +598,7 @@
   opacity: 0.5;
 }
 /* 그 차를 보는 중: 상태 글자와 「이 차로 바꾸기」 자리에 까닭 한 줄. 색상 견본은 마우스로도 누르지 못한다. */
-.is-off-limits .mn-garage__swatches {
+.is-off-limits .mn-garage__paints.is-locked .mn-garage__swatches {
   opacity: 0.32;
   pointer-events: none;
 }

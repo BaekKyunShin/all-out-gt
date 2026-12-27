@@ -459,6 +459,22 @@ describe('차 고르기 — 마우스', () => {
     expect(steps()).toEqual(['Enter완료']);
   });
 
+  it('견본을 눌렀다가 밖에서 떼어도(클릭이 아니다) 화면의 안내와 실제 Enter가 어긋나지 않는다', async () => {
+    open();
+    // 누르는 순간 브라우저가 실제 포커스만 옮긴다.
+    all<HTMLButtonElement>('.k-swatch')[0]!.focus();
+    await Promise.resolve();
+    expect(paintNow()).toBe('기본 색');
+    expect(steps()).toEqual(['Enter완료']);
+    await press('{Escape}');
+    expect(steps()).toEqual(['Enter색상 고르기']);
+    // 둘러보는 차의 견본은 포커스를 받지 않는다. 그대로 Enter를 누르면 그 차로 바꾸고 색상 단계가 선다.
+    await press('{ArrowRight}');
+    all<HTMLButtonElement>('.k-swatch')[0]!.focus();
+    await press('{Enter}');
+    expect([stateText(), paintNow(), ...steps()]).toEqual(['지금 타는 차', '기본 색', 'Enter완료']);
+  });
+
   it('조작 안내 줄만으로도 끝낸다: Enter 칸으로 바꾸고 → 한 번 더 눌러 레이스 설정으로', async () => {
     const { save } = open();
     await userEvent.click(carButton('audi-r8-v10'));
@@ -755,6 +771,7 @@ describe('차 고르기 — 배치', () => {
   it.each([
     [1920, 1080],
     [1280, 720],
+    [1200, 720],
     [1093, 490],
     [1024, 768],
     [800, 600],
@@ -778,7 +795,7 @@ describe('차 고르기 — 배치', () => {
     const done = q('.mn-garage__done').getBoundingClientRect(), ring = platesOn()[0]!.getBoundingClientRect();
     const mid = (r: DOMRect): number => (r.top + r.bottom) / 2, name = q('.mn-garage__paint').getBoundingClientRect();
     expect(done.right).toBeLessThanOrEqual(q('.mn-garage').getBoundingClientRect().right + 0.5);
-    if (w > 1050) {
+    if (![1200, 1024, 800].includes(w)) {
       expect(done.left).toBeGreaterThanOrEqual(ring.right + 2);
       expect(Math.abs(mid(done) - mid(ring))).toBeLessThanOrEqual(1);
     } else {

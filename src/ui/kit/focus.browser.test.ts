@@ -136,6 +136,9 @@ describe('FocusScope — 포커스와 흰 판', () => {
     expect(scope.current).toBe(a);
     b.click();
     expect(pressed).toBe(1);
+    const r = b.getBoundingClientRect();
+    b.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + 3, clientY: r.top + 3 }));
+    expect(scope.current).toBe(a);
   });
 
   it('activate는 지금 항목을 누른다', () => {

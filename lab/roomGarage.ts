@@ -72,6 +72,7 @@ function dress(): void {
     screen.querySelector('.mn-garage__paints')?.classList.toggle('is-locked', true); // add()는 이미 있어도 변경으로 알려 아래 관찰이 끝없이 돈다
     write(screen.querySelector('.mn-garage__paint'), '');
   }
+  write(screen.querySelector('.mn-garage__done .k-prompt__label'), BACK);
   for (const prompt of uiRoot.querySelectorAll<HTMLElement>('.mn-bar .k-prompt')) {
     const label = prompt.querySelector('.k-prompt__label');
     if (label?.textContent === '완료') write(label, BACK);
@@ -82,17 +83,18 @@ function dress(): void {
   if (src && plate.getAttribute('src') !== src) plate.src = src;
 }
 
-// 고를 수 없는 차에서 Enter · Space · ↑↓(색상)는 아무 일도 하지 않고, Esc는 대기실로. 타는 차에서 Enter도 대기실로.
+// 고를 수 없는 차에서 Enter · Space · ↑↓(색상)는 아무 일도 하지 않고, 차 띠의 Esc와 색상 줄의 Enter는 대기실로.
 addEventListener(
   'keydown',
   (e) => {
     const select = e.code === 'Enter' || e.code === 'Space';
     const paint = ['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code);
-    const owned = uiRoot.querySelector('.mn-strip__car.is-selected.is-owned');
-    if (e.code !== 'Escape' && !((select || paint) && barred(viewing().carClass)) && !(select && owned)) return;
+    const painting = uiRoot.querySelector('.mn-screen')!.classList.contains('is-painting');
+    const off = barred(viewing().carClass), leaves = painting ? select : e.code === 'Escape';
+    if (!leaves && !((select || paint) && off)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.code === 'Escape' || !barred(viewing().carClass)) location.assign(`./room.html?state=${top === 'B' ? 'hostClassB' : 'guestClass'}`);
+    if (leaves) location.assign(`./room.html?state=${top === 'B' ? 'hostClassB' : 'guestClass'}`);
   },
   true,
 );

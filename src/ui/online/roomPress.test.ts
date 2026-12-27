@@ -420,6 +420,13 @@ describe('나가기 · 채팅 · 다른 화면', () => {
     }
   });
 
+  it('끊긴 사이에 다 고르고 왔어도 주 버튼에 있다: 다시 이어질 때 「차 바꾸기」로 끌려가지 않는다', () => {
+    const again = { link: { at: 'again' } } as const;
+    const d = new Desk(room).focus('car').room(room, again);
+    d.ui = carChosen(d.ui, d.now);
+    expect(d.wait(1200).room(room).ui.focus).toBe('go');
+  });
+
   it('판에서 돌아왔으면 0.5초는 Enter도 듣지 않는다: 결과표에서 누르던 Enter가 출발 · 준비 · 치다 만 채팅으로 이어지지 않게. 차고처럼 스스로 다녀온 화면에서는 바로 듣는다', () => {
     const ready = roomOf([HOST, TURTLE]), idle = roomOf([HOST, { ...TURTLE, ready: false }]);
     const back = (r: RoomView, me: number, key: LobbyFocus, raced: boolean): Desk => {

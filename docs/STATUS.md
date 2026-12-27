@@ -109,7 +109,7 @@
 
 | 항목 | 내용 | 주요 파일 |
 |---|---|---|
-| 크레딧 화면 | 출처 표기 라이선스(CC BY 계열) 에셋 21개의 제작자·라이선스를 게임 안에서 보여 준다. 메인의 조작 안내 줄 `C`. `credits.json`을 그대로 읽어 종류별로 묶는다 | `src/ui/menu/screens/{credits,creditsModel}.ts`, `src/data/credits.ts` |
+| 크레딧 화면 | 출처 표기 라이선스(CC BY 계열) 에셋 21개의 제작자·라이선스를 게임 안에서 보여 준다. 메인의 조작 안내 줄 `C`(2026-12-28부터 메인 목록 — 3-37절). `credits.json`을 그대로 읽어 종류별로 묶는다 | `src/ui/menu/screens/{credits,creditsModel}.ts`, `src/data/credits.ts` |
 | 배포 빌드 | 라이선스 확인 안 된 `public/dev-assets`가 `dist`에 복사되던 것을 빌드 끝에 지운다 | `vite.config.ts`(`drop-dev-assets`), `e2e/build.spec.ts` |
 
 - **배포 완료(2026-11-16): <https://apex-overdrive-five.vercel.app>** — Vercel(사용자 개인 계정, 프로젝트 `apex-overdrive`, 무료 요금제). 로컬에서 만든 빌드를 그대로 올렸다(76MB·285파일, `main` `03afd11` 기준). 공개 주소에서 메뉴 → 크레딧(58줄), 자동 주행 1랩 완주, `/dev-assets/*` 404를 확인.

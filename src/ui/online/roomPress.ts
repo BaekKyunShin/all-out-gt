@@ -54,12 +54,12 @@ export const stood = (now: number): LobbyUi => ({ ...LOBBY_START, deafUntil: now
 
 /**
  * 대기실 화면이 섰다: 앞 화면(레이스 · 차고)에서 누르던 Esc가 방 나가기로 이어지지 않게.
- * raced = 판에서 돌아왔다. 결과표의 Enter로 나오거나 저절로 돌아온 것이라 Enter도 잠깐 듣지 않는다(차고처럼 스스로 다녀온 화면에서는 바로 듣는다).
+ * raced = 판에서 돌아왔다. 결과표의 Enter로 나오거나 저절로 돌아온 것이라 Enter도 잠깐 듣지 않는다(차고에서 Esc로 온 것처럼 스스로 다녀온 화면에서는 바로 듣는다 — 차를 다 고르고 오는 길은 carChosen).
  */
 export const arrived = (ui: LobbyUi, now: number, raced: boolean): LobbyUi => ({ ...ui, escUntil: now + DEAF_MS, deafUntil: raced ? now + DEAF_MS : ui.deafUntil });
 
-/** 차를 다 고르고 돌아온다: 다음 할 일인 주 버튼으로. 고르던 Enter가 「준비」 · 「출발」까지 누르지 않게 잠깐 듣지 않는다. */
-export const carChosen = (ui: LobbyUi, now: number): LobbyUi => ({ ...focusOn(ui, 'go'), deafUntil: now + DEAF_MS });
+/** 차를 다 고르고 돌아온다: 다음 할 일인 주 버튼으로. 고르던 Enter가 「준비」 · 「출발」까지 누르지 않게 잠깐 듣지 않는다. 고르는 사이에 끊겼어도 이어질 때 「차 바꾸기」로 되돌리지 않는다(cutFrom). */
+export const carChosen = (ui: LobbyUi, now: number): LobbyUi => ({ ...focusOn(ui, 'go'), cutFrom: null, deafUntil: now + DEAF_MS });
 
 /** 포커스한 것을 누른다(클릭이면 focusOn 다음에). */
 export function pressEnter(l: LobbyRoom, ui: LobbyUi, now: number): Pressed {

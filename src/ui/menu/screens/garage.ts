@@ -116,7 +116,7 @@ export const garage: ScreenRender = (ctx, root) => {
   const probe = h('span', 'mn-garage__probe k-wide', hero);
   probe.setAttribute('aria-hidden', 'true');
   const status = h('div', 'mn-garage__status k-enter', hero);
-  // 결정(Enter)은 포커스를 옮기지 않으므로 바뀐 상태를 읽어 준다.
+  // 결정하면 포커스는 색상 줄로 가므로, 차가 바뀐 것은 여기서 읽어 준다.
   status.setAttribute('aria-live', 'polite');
   const state = h('span', 'mn-garage__state', status);
   // 결정 버튼: 차 단계에만 보인다(garage.css) — 띠를 누르는 것은 둘러보기뿐이라 마우스로 결정할 곳이 필요하다.
@@ -223,10 +223,15 @@ export const garage: ScreenRender = (ctx, root) => {
   function painting(): boolean {
     return !paintLocked() && swatches.contains(ctx.focus.current);
   }
-  const toStrip = (): void => ctx.focus.focus(strip.buttons[flow.viewing] ?? null);
+  // 실제 포커스가 이미 거기 있으면(견본을 눌렀다 밖에서 뗌) focusin이 오지 않으므로 안내를 직접 맞춘다.
+  const toStrip = (): void => {
+    ctx.focus.focus(strip.buttons[flow.viewing] ?? null);
+    syncPrompts();
+  };
   const toPaints = (): void => {
     ctx.focus.focus(paintButtons[ctx.paintIndex] ?? null);
     swapIn(paintHead);
+    syncPrompts();
   };
 
   const prompts = (enterText: string | null): Prompt[] => {
@@ -302,7 +307,6 @@ export const garage: ScreenRender = (ctx, root) => {
   const viewAndFocus = (index: number): void => {
     view(index);
     toStrip();
-    syncPrompts(); // 마우스로 누르면 실제 포커스가 먼저 옮겨 가, 포커스 소식만으로는 단계가 바뀐 것을 놓친다
   };
 
   /** Enter: 띠에서는 (둘러보는 차면 그 차로 바꾸고) 색상 줄로, 색상 줄에서는 끝. */
@@ -346,7 +350,9 @@ export const garage: ScreenRender = (ctx, root) => {
       if (!disposed) syncPrompts();
     });
   };
-  root.addEventListener('focusin', onFocusIn);
+  // 메뉴 뿌리에서 듣는다: 브라우저가 옮긴 포커스(마우스 누름)는 듣는 요소마다 한 박자가 끼어, 안쪽에서 들으면 FocusScope(뿌리)가 알기 전의 상태를 읽는다.
+  const menuRoot = root.parentElement ?? root;
+  menuRoot.addEventListener('focusin', onFocusIn);
 
   // 진입 연출: 스탯 막대는 정보가 떠오른 뒤 0에서 제 값까지 자란다(한 번).
   const arm = (): void => stats.classList.remove('is-arming');
@@ -394,6 +400,7 @@ export const garage: ScreenRender = (ctx, root) => {
     },
     dispose() {
       disposed = true;
+      menuRoot.removeEventListener('focusin', onFocusIn);
       window.clearTimeout(armTimer);
       window.clearTimeout(stageTimer);
       watch?.disconnect();
