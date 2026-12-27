@@ -116,7 +116,7 @@ TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 �
 | `src/render` | three.js 화면: 차, 트랙, 날씨, 카메라 |
 | `src/app` | 게임 흐름과 루프 |
 | `src/ui` | 메뉴와 HUD |
-| `src/audio` | 엔진음 합성 |
+| `src/audio` | 엔진음과 효과음 합성 |
 | `src/data` | 차, 서킷, 조건 데이터 |
 | `src/input` | 키보드 입력 |
 | `src/save` | 설정 저장, 계정 기록의 PC 사본 |

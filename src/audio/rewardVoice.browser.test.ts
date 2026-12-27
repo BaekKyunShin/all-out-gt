@@ -50,7 +50,7 @@ describe('보상 소리 크기(오프라인 렌더)', () => {
     console.log(`니어미스 휙 ${db(loud, eng).toFixed(1)}dB(보통 차 휙보다 ${db(loud, base).toFixed(1)}dB 큼)`);
     expect(db(loud, base)).toBeGreaterThan(4);
     expect(db(loud, eng)).toBeGreaterThan(-10);
-    expect(db(loud, eng)).toBeLessThan(1);
+    expect(db(loud, eng)).toBeLessThan(3.5);
     expect(rms(a, 0.2, 0.6, 0)).toBeGreaterThan(rms(a, 0.2, 0.6, 1) * 1.5);
     expect(db(rms(a, 1.2, 1.4), eng)).toBeLessThan(-45);
   });
@@ -94,7 +94,7 @@ describe('벽 긁힘·충돌 쇳소리(오프라인 렌더)', () => {
     const touch = await at(1);
     console.log(`긁힘 20m/s ${db(fast, eng).toFixed(1)}dB, 8m/s ${db(slow, eng).toFixed(1)}dB, 1m/s ${db(touch, eng).toFixed(1)}dB`);
     expect(db(fast, eng)).toBeGreaterThan(-18);
-    expect(db(fast, eng)).toBeLessThan(-3);
+    expect(db(fast, eng)).toBeLessThan(-0.5);
     expect(db(fast, slow)).toBeGreaterThan(4);
     expect(db(touch, eng)).toBeLessThan(-45);
     // 닿지 않으면 조용하다

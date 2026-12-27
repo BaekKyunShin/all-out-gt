@@ -7,6 +7,7 @@ import { ExhaustEvents, ExhaustVoice, type ExhaustFrame } from '../audio/exhaust
 import { launchCue } from '../audio/launchCue';
 import { RewardVoice } from '../audio/rewardVoice';
 import { ScrapeVoice } from '../audio/scrapeVoice';
+import { LampWatch, loadStartClips, StartVoice } from '../audio/startVoice';
 import { REFERENCE_VOLUME } from '../audio/volume';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { stockPaint } from '../data/stockPaints';
@@ -127,7 +128,7 @@ import { openTuningPanel } from './TuningPanel';
 /** 이보다 센 충돌(속도 변화 m/s)이면 스킬 체인이 끊긴다. 가볍게 스치는 것은 봐준다. */
 const CHAIN_BREAK = 4;
 
-/** 친구 방에서 출발 신호가 꺼진 지 이만큼(초) 지나 돌아왔으면 출발 소리를 내지 않는다. */
+/** 친구 방에서 출발 신호가 꺼진 지 이만큼(초) 지나 돌아왔으면 출발 소리를 내지 않는다. 그사이 켜진 신호등의 소리도 그렇다. */
 const LATE_GO = 0.25;
 /** 친구 방에서 화면의 일을 늦게 시작한 것을 이만큼(ms)까지 되돌려 읽는다. */
 const LATE_MAX_MS = 100;
@@ -394,6 +395,9 @@ export class Game {
   private readonly engineLoops = new EngineLoopBank();
   private engineVoice?: EngineVoice;
   private roadVoice?: RoadVoice;
+  /** 출발 신호등 소리와, 등이 막 켜진 프레임을 찾는 것. */
+  private startVoice?: StartVoice;
+  private readonly lampWatch = new LampWatch();
   /** 주행 보조 단계: 설정에서 고른 값(개발 키 T로 넘긴 단계는 그 레이스 동안만). */
   private readonly assist = new DriveAssist();
   /** 설정의 소리 크기(0~1). 소리는 첫 입력 뒤에 켜지므로 그때까지 들고 있는다. */
@@ -1318,6 +1322,7 @@ export class Game {
   private beginShow(withIntro: boolean, dip?: number): void {
     // 트랙에 항공 첫 컷(해안 코스의 바다)이 있으면 시네마틱이 그만큼 길다.
     const phase = this.show.begin(withIntro, introDuration(this.introAerial), dip);
+    this.startVoice?.hush();
     this.introStamp = performance.now();
     this.cooldown = false;
     this.finishFlash = 0;
@@ -1344,8 +1349,11 @@ export class Game {
         this.hud.setVisible(true);
         break;
       case 'go':
-        // 엔진 굉음 강조(소리 접점: 소리는 첫 입력 뒤에 켜진다).
-        if (this.audio && this.show.t <= LATE_GO) launchCue(this.audio);
+        // 엔진 굉음 강조 + 출발 신호음(소리는 첫 입력 뒤에 켜진다).
+        if (this.audio && this.show.t <= LATE_GO) {
+          launchCue(this.audio);
+          this.startVoice?.go();
+        }
         break;
       case 'finish':
         this.onFinishLine();
@@ -1740,6 +1748,7 @@ export class Game {
     setTimeout(() => {
       this.roadVoice = new RoadVoice(audio);
       this.requestEngineVoice(CARS[this.carIndex]!);
+      void loadStartClips(audio.ctx).then((clips) => (this.startVoice = new StartVoice(audio, clips)));
     }, 0);
   }
 
@@ -1809,6 +1818,7 @@ export class Game {
   /** 메뉴 화면 뒤 배경으로: 레이스를 멈추고 HUD를 숨기고, 출발 그리드에 선 차를 화면별 구도로 비춘다. */
   showMenu(): void {
     this.endTurn();
+    this.startVoice?.hush();
     this.pendingRace = undefined;
     const fromRoom = this.kind === 'room';
     this.mode = 'menu';
@@ -2949,7 +2959,10 @@ export class Game {
     CROWD_HYPE.value = stepCrowdHype(CROWD_HYPE.value, crowdHypeTarget(this.show.phase, session.lightsOn), real);
     const counting = this.racing && session.phase === 'countdown' && this.show.phase === 'grid' && !held;
     this.hud.setStart(session.lightsOn, counting, real, counting && this.gantryInView());
-    this.gantryLights?.set(counting ? session.lightsOn : 0);
+    const lamps = counting ? session.lightsOn : 0;
+    this.gantryLights?.set(lamps);
+    const lamp = this.lampWatch.next(lamps, room !== undefined && interval > LATE_GO * 1000);
+    if (lamp) this.startVoice?.light(lamp);
     this.updateShowScreen();
     this.standingsTimer -= dt;
     // 기록 도전은 순위표가 없다(타워 아래 칸은 숨김).

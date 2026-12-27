@@ -15,6 +15,8 @@ const MAX_WHOOSHES = 8;
 /** 공기 가르는 소리·노면 굴림 소리 섞는 크기. */
 const AIR_LEVEL = 0.3;
 const ROAR_LEVEL = 0.09;
+/** 달릴 때의 엔진을 더 줄이는 배수(공회전은 그대로): 엔진이 혼자 커서 바람 · 타이어 · 신호음이 묻혔다. 컴프레서를 지나면 80%가 된다. */
+const DRIVE_LEVEL = 0.75;
 
 /** 0.8까지는 그대로, 그 위는 1을 넘지 않게 부드럽게 눕히는 곡선. */
 function softClipCurve(n = 2049): Float32Array<ArrayBuffer> {
@@ -297,7 +299,8 @@ export class EngineVoice {
     const target = Math.max(throttle, idleness * 0.6);
     this.load += (target - this.load) * (1 - Math.exp(-dt * (target > this.load ? 14 : 7)));
     // 리미터: 살짝만 줄이고, 끊었다 붙이는 바운스는 exhaustVoice가 gate로 낸다.
-    const level = (0.55 + 0.45 * smoothstep(this.idle, this.redline, r)) * (limiter ? 0.75 : 1) * (shifting ? 0.55 : 1);
+    const drive = DRIVE_LEVEL + (1 - DRIVE_LEVEL) * idleness;
+    const level = (0.55 + 0.45 * smoothstep(this.idle, this.redline, r)) * drive * (limiter ? 0.75 : 1) * (shifting ? 0.55 : 1);
 
     let i = 0;
     while (i < this.bands.length - 2 && r >= this.bands[i + 1]!.rpm) i++;
@@ -319,7 +322,7 @@ export class EngineVoice {
       const want = throttle * smoothstep(this.redline * 0.25, this.redline * 0.8, r);
       this.boost += (want - this.boost) * (1 - Math.exp(-dt * (want > this.boost ? 2.5 : 6)));
       this.whistle.frequency.setTargetAtTime(1800 + this.boost * 3800, now, 0.05);
-      this.whistleGain.gain.setTargetAtTime(this.boost * 0.035, now, 0.05);
+      this.whistleGain.gain.setTargetAtTime(this.boost * 0.035 * drive, now, 0.05);
       if (this.lastThrottle > 0.7 && throttle < 0.2 && this.boost > 0.4) this.blowOff(this.boost);
     }
     this.lastThrottle = throttle;

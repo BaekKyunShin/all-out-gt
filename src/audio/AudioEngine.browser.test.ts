@@ -106,7 +106,7 @@ describe('엔진 소리 준비', () => {
     const direct = rms(await render(1.6, engine), 1, 1.5);
     const loops = await new EngineLoopBank(() => Promise.resolve()).prepare(SPEC.engine);
     const banked = rms(await render(1.6, (a) => new EngineVoice(a, SPEC, loops).update(7200, 1, false, false, 1 / 60)), 1, 1.5);
-    expect(banked).toBeGreaterThan(0.01);
+    expect(banked).toBeGreaterThan(0.006);
     expect(Math.abs(db(banked, direct))).toBeLessThan(0.05);
   });
 });
@@ -145,11 +145,11 @@ describe('소리 크기 설정(오프라인 렌더)', () => {
     expect(Math.abs(db(await same(0.8), await same()))).toBeLessThan(0.01);
   });
 
-  it('보통에서 풀가속 엔진은 −30dBFS 아래로 작지만 또렷이 들린다(시스템 소리를 가장 작게 해도 크다는 의견)', async () => {
+  it('보통에서 풀가속 엔진은 −35dBFS 아래로 작지만 또렷이 들린다(시스템 소리를 가장 작게 해도 크다는 의견)', async () => {
     const eng = rms(await render(1.6, engine), 1, 1.5);
     console.log(`보통 풀가속 엔진 ${db(eng, 1).toFixed(1)}dBFS`);
-    expect(db(eng, 1)).toBeLessThan(-30);
-    expect(db(eng, 1)).toBeGreaterThan(-38);
+    expect(db(eng, 1)).toBeLessThan(-35);
+    expect(db(eng, 1)).toBeGreaterThan(-43);
   });
 
   it('작게(0.4)는 보통보다 약 12dB 작고, 크게(1)는 보통보다 크다', async () => {
@@ -186,7 +186,7 @@ describe('소리 크기 설정(오프라인 렌더)', () => {
         void (a.ctx as OfflineAudioContext).resume();
       });
     });
-    expect(rms(buf, 0.4, 0.75)).toBeGreaterThan(0.01);
+    expect(rms(buf, 0.4, 0.75)).toBeGreaterThan(0.006);
     expect(rms(buf, 0.9, 1.6)).toBe(0);
   });
 });

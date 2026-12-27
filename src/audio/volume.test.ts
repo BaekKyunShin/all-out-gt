@@ -38,10 +38,10 @@ describe('배수를 어디에 거는가', () => {
     expect(volumeStages(1)).toEqual({ drive: volumeGain(1), output: OUTPUT_TRIM });
   });
 
-  it('맨 끝에서 모든 단계를 약 14dB 줄여 둔다(6dB 줄인 0.5에서도 크다는 의견에 그 40%로)', () => {
-    expect(OUTPUT_TRIM).toBeCloseTo(0.5 * 0.4, 10);
-    expect(db(OUTPUT_TRIM)).toBeCloseTo(-14, 0);
-    expect(db(volumeStages(REFERENCE_VOLUME).output)).toBeCloseTo(-14, 0);
+  it('맨 끝에서 모든 단계를 약 18dB 줄여 둔다(맥 소리를 1로 해도 크다는 의견에 0.5 → 그 40% → 다시 그 60%)', () => {
+    expect(OUTPUT_TRIM).toBeCloseTo(0.5 * 0.4 * 0.6, 10);
+    expect(db(OUTPUT_TRIM)).toBeCloseTo(-18.4, 1);
+    expect(db(volumeStages(REFERENCE_VOLUME).output)).toBeCloseTo(-18.4, 1);
   });
 
   it('맨 끝 배수는 줄여 둔 크기를 넘지 않는다(클리퍼가 막아 둔 상한을 다시 넘기지 않는다)', () => {

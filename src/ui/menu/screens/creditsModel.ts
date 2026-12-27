@@ -28,6 +28,7 @@ const KINDS: readonly { id: string; label: string }[] = [
   { id: 'rooftop', label: '옥상' },
   { id: 'terrain', label: '산과 협곡의 지형·항공사진' },
   { id: 'texture', label: '노면·벽 재질' },
+  { id: 'sound', label: '소리' },
 ];
 const OTHER = { id: 'other', label: '기타' };
 
