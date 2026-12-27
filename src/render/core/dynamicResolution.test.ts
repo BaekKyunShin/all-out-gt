@@ -223,6 +223,21 @@ describe('DynamicResolution', () => {
     expect(ch.length).toBeLessThanOrEqual(9);
   });
 
+  it('다른 서킷으로 가면(forget) 못 버틴 일을 잊고 다시 올려 본다', () => {
+    const d = new DynamicResolution(LEVELS);
+    run(d, 120, (lv) => (lv === 0 ? 20 : 10));
+    expect(d.level).toBe(1);
+    // 가벼운 서킷: 이제 맨 위 단계도 100fps다. 잊지 않으면 1분 넘게 흐린 채로 기다린다.
+    d.forget();
+    expect(run(d, 5, () => 10).map((c) => c.level)).toEqual([0]);
+  });
+
+  it('빠른 화면에서 75Hz 모니터로 옮기면 1분 안에 그 화면의 규칙을 따른다(드문드문 놓쳐도 내린다)', () => {
+    const d = new DynamicResolution(LEVELS);
+    run(d, 10, () => HZ120);
+    expect(run(d, 60, (_lv, k) => (k % 10 === 7 ? 2 * HZ75 : HZ75)).length).toBeGreaterThan(0);
+  });
+
   it('한참 버틴 단계는 잠깐 무거워서 내려와도 여유가 보이면 곧 돌아간다(120Hz 화면)', () => {
     const d = new DynamicResolution(LEVELS);
     let t = 0;

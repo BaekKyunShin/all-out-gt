@@ -38,14 +38,14 @@ function levelAfter(gaps: readonly number[]): number {
   for (const ms of gaps) d.sample(ms);
   return d.level;
 }
-/** 사파리처럼 적은 시각: 60Hz 화면에서 k번째 프레임이 갱신을 miss(k)번 놓치고, 0~3ms 늦게 1ms 단위로 적힌다. */
-function jittered(seconds: number, miss: (k: number) => number): number[] {
+/** 사파리처럼 적은 시각: 60Hz(beat를 주면 그 주기의) 화면에서 k번째 프레임이 갱신을 miss(k)번 놓치고, 0~3ms 늦게 1ms 단위로 적힌다. */
+function jittered(seconds: number, miss: (k: number) => number, beat = HZ60): number[] {
   let seed = 7;
   const out: number[] = [];
   for (let k = 0, v = 1000; v < 1000 + seconds * 1000; k++) {
     seed = (seed * 16807) % 2147483647;
     out.push(Math.floor(v + 3 * (seed / 2147483647) ** 2));
-    v += HZ60 * (1 + miss(k));
+    v += beat * (1 + miss(k));
   }
   return out;
 }
@@ -94,6 +94,18 @@ describe('steadyPace — 흔들리게 적힌 프레임 시각을 60fps 시간표
   it('120Hz로 도는 화면의 여유가 보인다(60fps로 늘려 읽지 않는다)', () => {
     const gaps = steady(times(Array.from({ length: 600 }, (_, k) => (k % 3 === 0 ? 9 : 8))));
     expect(gaps.reduce((a, b) => a + b, 0) / gaps.length).toBeLessThan(9);
+  });
+
+  it.each([
+    ['75Hz 모니터', 1000 / 75],
+    ['144Hz 모니터(사파리는 72fps로 그린다)', 1000 / 72],
+  ])('%s: 그 화면의 주기로 고르고, 한 번 낮아진 해상도도 되찾는다', (_name, beat) => {
+    const gaps = steady(jittered(20, () => 0, beat));
+    // 처음 1초는 주기를 배운다
+    for (const ms of gaps.slice(75)) expect(Math.abs(ms - beat)).toBeLessThan(1.5);
+    const slow = steady([...jittered(3, () => 1, beat), ...jittered(120, () => 0, beat).map((t) => t + 3000)]);
+    expect(levelAfter(slow.slice(0, 110))).toBeGreaterThan(0);
+    expect(levelAfter(slow)).toBe(0);
   });
 
   it('72fps(144Hz 모니터의 사파리)에서도 느리다고 읽지 않는다', () => {

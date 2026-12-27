@@ -7,6 +7,8 @@ const SLOT = 1000 / 60;
  * 이 값이면 그 경계가 약 58fps — 해상도 자동 조절이 「조금씩 계속 끊긴다」고 보는 3%(render/core/dynamicResolution.ts slowShare)와 같다.
  */
 const FOLLOW = 0.06;
+/** 이 화면의 한 칸을 배우는 빠르기(프레임마다 어긋난 몫). 1초쯤이면 따라간다. */
+const LEARN = 0.05;
 
 /**
  * 해상도 자동 조절에 넣을 프레임 간격(사파리): 크롬과 파이어폭스는 rAF 시각을 화면이 갱신되는 때에 맞춰 적어 간격이 늘 주기의 배수다. 사파리는 그리기를
@@ -16,16 +18,22 @@ const FOLLOW = 0.06;
  * 늦게 적힌 만큼 다음 간격이 짧다 → 앞 프레임에서 한 칸 뒤에 가까우면(반 칸 안) 그 칸에 온 것으로 읽는다. 더 어긋난 것은 정말로 놓친 프레임이거나
  * 60fps보다 빠른 화면이라 적힌 그대로 쓴다. 더한 값은 진짜 시각과 반 칸 넘게 벌어지지 않는다.
  *
- * 느린지를 볼 때만 쓴다: 60fps가 아닌 화면(75Hz · 144Hz 모니터의 사파리는 75 · 72fps)에서는 평균만 맞고 한 장 한 장은 고르지 않아, 이것으로 차를 움직이면 떨린다.
+ * 60fps보다 조금 빠른 화면(75Hz · 144Hz 모니터의 사파리는 75 · 72fps)에서는 한 칸을 그 주기로 줄인다. 60fps보다 길게 늘리지는 않는다 — 정말로 느린 것이다.
+ *
+ * 느린지를 볼 때만 쓴다: 차를 움직이는 시각으로 쓰면 주기를 배우는 동안 떨린다.
  */
 export function steadyPace(): (time: number) => number {
   let at: number | undefined;
+  let seen = 0;
+  let slot = SLOT;
   return (time) => {
-    const was = at;
+    const was = at, gap = time - seen;
+    seen = time;
     if (was === undefined) return (at = time), 0;
-    const due = was + SLOT, off = time - due;
+    if (Math.abs(gap - slot) < slot / 2) slot = Math.min(SLOT, slot + LEARN * (gap - slot));
+    const due = was + slot, off = time - due;
     // 방금 읽은 것보다 이르면(멎었다가 몰아 부른 프레임) 뒤로 가지 않는다
-    at = Math.abs(off) < SLOT / 2 ? due + FOLLOW * off : Math.max(was, time);
+    at = Math.abs(off) < slot / 2 ? due + FOLLOW * off : Math.max(was, time);
     return at - was;
   };
 }

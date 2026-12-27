@@ -829,8 +829,8 @@ export class Game {
     this.air.apply(this.conditions);
     this.probe.invalidate();
     this.relit = true;
-    // 반사맵 굽기·하늘 사진 받기로 몇 프레임 튄다: 해상도 자동 조절이 이것을 느린 것으로 보지 않게.
-    this.drs.reset();
+    // 반사맵 굽기·하늘 사진 받기로 몇 프레임 튄다: 해상도 자동 조절이 이것을 느린 것으로 보지 않게. 그릴 일도 달라졌으니 못 버틴 단계는 잊는다.
+    this.drs.forget();
     this.slipFx.apply(this.conditions);
     this.ghost?.apply(this.conditions);
     this.roomRivals.apply(this.conditions);

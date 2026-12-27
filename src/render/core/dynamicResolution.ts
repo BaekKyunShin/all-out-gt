@@ -49,7 +49,7 @@ export interface DrsTuning {
   cappedMs: number;
   /** 짧은 프레임이 이보다 짧은 적이 있으면 빠른 화면이다(ms — 75Hz 13.3과 90Hz 11.1 사이). */
   fastBeatMs: number;
-  /** 매끄러움: 평균 상한(ms). 이 안이면 60fps를 지키는 것이라 올려 볼 수 있고, 가끔 끊겨도 내리지 않는다. */
+  /** 매끄러움: 평균 상한(ms). 이 안이면 60fps를 지키는 것이라 올려 볼 수 있고, 빠른 화면이면 가끔 끊겨도 내리지 않는다. */
   smoothMs: number;
   /** 바꾼 뒤 이만큼 지나야 올려 본다(초, 그 단계에서 내려올 때마다 두 배). */
   probeAfter: number;
@@ -110,7 +110,7 @@ export class DynamicResolution {
   private probeAt = 0;
   /** 직전 프레임이 받는 중이었나. */
   private loading = false;
-  /** 지금까지 본 가장 짧은 박자(창의 10번째 백분위수, ms): 화면 주기의 어림. */
+  /** 요즘 본 가장 짧은 박자(창의 10번째 백분위수, ms): 화면 주기의 어림. 1초에 1%씩 잊는다 — 창을 느린 모니터로 옮기면 1분 안에 그 화면을 따른다. */
   private beat = Infinity;
   /** 단계별: 그 단계로 올려 보기까지 기다릴 시간(초). */
   private backoff: number[];
@@ -165,6 +165,13 @@ export class DynamicResolution {
     this.restart(this.tuning.settle);
   }
 
+  /** 다른 장면으로 간다(서킷 · 시간대 · 날씨): 어느 단계가 버티지 못했는지 잊는다. 무거운 서킷에서 실패한 만큼 가벼운 서킷에서 흐린 채 기다리지 않게. */
+  forget(): void {
+    this.backoff.fill(this.tuning.probeAfter);
+    this.slipped.fill(false);
+    this.reset();
+  }
+
   /** 한 프레임 간격(ms)을 넣는다(loading = 받는 중인 프레임). 단계가 바뀌면 true. */
   sample(intervalMs: number, loading = false): boolean {
     const t = this.tuning;
@@ -185,6 +192,7 @@ export class DynamicResolution {
       return false;
     }
     this.push(this.now, Math.min(intervalMs, t.clampMs));
+    this.beat *= 1 + intervalMs * 1e-5;
 
     const drop = this.lv < this.count - 1 ? this.dropBy() : 0;
     if (drop > 0) return this.change(drop);
