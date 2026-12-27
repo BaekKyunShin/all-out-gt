@@ -162,18 +162,19 @@ describe('타이틀', () => {
 });
 
 describe('메인 — 방향키 포커스', () => {
-  it('첫 포커스는 "싱글 레이스"이고 항목은 버튼 다섯(둘째가 기록 도전)', () => {
+  it('첫 포커스는 "싱글 레이스"이고 항목은 버튼 다섯(둘째가 기록 도전, 끝이 크레딧 — 차고는 없다)', () => {
     const { menu } = make();
     menu.show('main');
     expect(focusedText()).toContain('싱글 레이스');
     expect(document.activeElement).toBe(focused());
     const names = [...root().querySelectorAll('.mn-main__nav button')].map((b) => b.firstChild?.textContent);
-    expect(names).toEqual(['싱글 레이스', '기록 도전', '차고', '내 기록', '설정']);
+    expect(names).toEqual(['싱글 레이스', '기록 도전', '내 기록', '설정', '크레딧']);
     // 옆 한 줄은 누구와 겨루는지를 말한다(이름만으로는 세 모드가 갈리지 않는다).
     expect(button('싱글 레이스').querySelector('.k-item__hint')?.textContent).toBe('컴퓨터가 모는 차들과 순위 겨루기');
     expect(button('기록 도전').querySelector('.k-item__hint')?.textContent).toBe('혼자 한 바퀴 달려 랭킹에 도전');
     // 「최고 기록」은 레이스 최고 랩과 기록 도전을 함께 이른다(낱말 나열 없이).
     expect(button('내 기록').querySelector('.k-item__hint')?.textContent).toBe('트랙별 최고 기록과 통계');
+    expect(button('크레딧').querySelector('.k-item__hint')?.textContent).toBe('만든 사람과 자료 출처');
   });
 
   it('↑↓와 WS로 옮기고, 끝에서는 반대쪽 끝으로 돈다', async () => {
@@ -182,12 +183,12 @@ describe('메인 — 방향키 포커스', () => {
     await press('{ArrowDown}');
     expect(focusedText()).toContain('기록 도전');
     await press('s');
-    expect(focusedText()).toContain('차고');
+    expect(focusedText()).toContain('내 기록');
     await press('{ArrowUp}');
     expect(focusedText()).toContain('기록 도전');
     await press('w');
     await press('w');
-    expect(focusedText()).toContain('설정');
+    expect(focusedText()).toContain('크레딧');
     await press('{ArrowDown}');
     expect(focusedText()).toContain('싱글 레이스');
   });
@@ -333,22 +334,21 @@ describe('메인 — 방향키 포커스', () => {
 });
 
 describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () => {
-  it('메인 → 차고 → Enter(레이스 설정) → Esc는 차고, 한 번 더 Esc는 메인', async () => {
+  it('차를 다 고르고 온 레이스 설정에서 Esc는 메인이다: 차 고르기는 뒤로 가는 길에 남지 않는다', async () => {
     const { menu, calls } = make();
     menu.show('main');
-    await press('{ArrowDown}');
-    await press('{ArrowDown}');
+    await press('{Enter}');
+    await press('{ArrowRight}');
     await press('{Enter}');
     expect(screen()).toBe('garage');
     await press('{Enter}');
-    expect(screen()).toBe('setup');
-    await press('{Escape}');
-    expect(screen()).toBe('garage');
+    await press('{Enter}');
+    expect([screen(), focusedText()]).toEqual(['setup', '출발']);
     await press('{Escape}');
     expect(screen()).toBe('main');
     await press('{Escape}');
     expect(screen()).toBe('title');
-    expect(calls.stage).toEqual(['main', 'garage', 'setup', 'garage', 'main', 'title']);
+    expect(calls.stage).toEqual(['main', 'setup', 'garage', 'setup', 'main', 'title']);
   });
 
   it('메인 → 레이스 설정 → 차 바꾸기 → Esc는 레이스 설정, 한 번 더 Esc는 메인', async () => {
@@ -388,35 +388,49 @@ describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () =>
     expect(screen()).toBe('records');
   });
 
-  it('차고 ↔ 레이스 설정을 여러 번 오가도 이력이 쌓이지 않는다: 바로 앞 화면, 그다음은 메인', async () => {
+  it('레이스 설정 ↔ 차 고르기를 여러 번 오가도 이력이 쌓이지 않는다: 바로 앞 화면, 그다음은 메인', async () => {
     const { menu } = make();
     menu.show('main');
-    await press('{ArrowDown}');
-    await press('{ArrowDown}');
     await press('{Enter}');
     for (let i = 0; i < 3; i++) {
-      await press('{Enter}');
-      expect(screen()).toBe('setup');
       await press('{ArrowRight}');
       await press('{Enter}');
       expect(screen()).toBe('garage');
+      await press('{Enter}');
+      await press('{Enter}');
+      expect(screen()).toBe('setup');
     }
+    await press('{ArrowRight}');
+    await press('{Enter}');
     await press('{Escape}');
     expect(screen()).toBe('setup');
     await press('{Escape}');
     expect(screen()).toBe('main');
   });
 
-  it('조작 안내 줄의 "뒤로"를 눌러도 같은 길로 돌아간다', async () => {
+  it('기록 화면에서 연 레이스 설정에서 차를 고르고 와도 Esc는 기록으로', async () => {
     const { menu } = make();
     menu.show('main');
-    await press('{ArrowDown}');
-    await press('{ArrowDown}');
+    await userEvent.click(button('내 기록'));
+    await press('{Enter}');
+    await press('{ArrowRight}');
+    await press('{Enter}');
     await press('{Enter}');
     await press('{Enter}');
     expect(screen()).toBe('setup');
-    await userEvent.click(button('뒤로'));
+    await press('{Escape}');
+    expect(screen()).toBe('records');
+  });
+
+  it('조작 안내 줄의 "뒤로"를 눌러도 같은 길로 돌아간다', async () => {
+    const { menu } = make();
+    menu.show('main');
+    await press('{Enter}');
+    await press('{ArrowRight}');
+    await press('{Enter}');
     expect(screen()).toBe('garage');
+    await userEvent.click(button('뒤로'));
+    expect(screen()).toBe('setup');
   });
 
   it('레이스를 시작하면 이력을 비운다: 끝난 뒤 메뉴로 돌아와 연 레이스 설정에서 Esc는 메인', async () => {
@@ -464,9 +478,9 @@ describe('뒤로 가기 — 온 화면으로 돌아간다(화면 이력)', () =>
 describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
   it.each([
     ['기록 도전', 1, 'challenge'],
-    ['차고', 2, 'garage'],
-    ['내 기록', 3, 'records'],
-    ['설정', 4, 'settings'],
+    ['내 기록', 2, 'records'],
+    ['설정', 3, 'settings'],
+    ['크레딧', 4, 'credits'],
   ] as const)('메인에서 "%s"에 갔다 돌아오면 포커스가 그 항목에 있다', async (name, downs, to) => {
     const { menu } = make();
     menu.show('main');
@@ -480,7 +494,7 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
     expect(root().querySelectorAll('.k-plate.is-on')).toHaveLength(1);
     // 그 자리에서 이어서 옮길 수 있다.
     await press('{ArrowUp}');
-    const names = ['싱글 레이스', '기록 도전', '차고', '내 기록', '설정'];
+    const names = ['싱글 레이스', '기록 도전', '내 기록', '설정', '크레딧'];
     expect(focusedText()).toContain(names[downs - 1]!);
   });
 
@@ -492,7 +506,7 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
     expect(focusedText()).toContain('설정');
   });
 
-  it('레이스 설정: 차 바꾸기로 차고에 갔다 돌아오면 "차 바꾸기"에 있다', async () => {
+  it('레이스 설정: 차 바꾸기로 갔다 Esc로 돌아오면 "차 바꾸기"에 있다', async () => {
     const { menu } = make();
     menu.show('main');
     await press('{Enter}');
@@ -502,23 +516,6 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
     await press('{Escape}');
     expect(screen()).toBe('setup');
     expect(focusedText()).toBe('차 바꾸기');
-  });
-
-  it('차고: 색상 줄에서 레이스 설정으로 갔다 돌아오면 그 색에 있고, 조작 안내 줄도 색상 줄의 것이다', async () => {
-    const { menu } = make();
-    menu.show('main');
-    await press('{ArrowDown}');
-    await press('{ArrowDown}');
-    await press('{Enter}');
-    await press('{ArrowUp}');
-    await press('{ArrowRight}');
-    expect(focused()?.getAttribute('aria-label')).toBe('레드');
-    await press('{Enter}');
-    expect(screen()).toBe('setup');
-    await press('{Escape}');
-    expect(screen()).toBe('garage');
-    expect(focused()?.getAttribute('aria-label')).toBe('레드');
-    expect(root().querySelector('.mn-bar')?.textContent).toContain('←→색상');
   });
 
   it('기록(빈 상태): 레이스 설정에 갔다 돌아오면 권하는 버튼에 있다', async () => {
@@ -548,7 +545,7 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
     await press('{ArrowDown}');
     await press('{Enter}');
     await press('{Escape}');
-    expect(focusedText()).toContain('차고');
+    expect(focusedText()).toContain('내 기록');
     await press('{Escape}');
     expect(screen()).toBe('title');
     await press('{Enter}');
@@ -558,13 +555,13 @@ describe('돌아온 화면은 떠날 때의 포커스를 기억한다', () => {
   it('가만히 있는 마우스 포인터는 돌아온 화면의 포커스를 뺏지 않는다', async () => {
     const { menu } = make();
     menu.show('main');
-    // 포인터를 "싱글 레이스" 위에 올려 둔 채 키보드로 설정에 갔다 온다.
+    // 포인터를 "싱글 레이스" 위에 올려 둔 채 키보드로 크레딧에 갔다 온다.
     await userEvent.hover(button('싱글 레이스'));
     await press('{ArrowUp}');
-    expect(focusedText()).toContain('설정');
+    expect(focusedText()).toContain('크레딧');
     await press('{Enter}');
     await press('{Escape}');
-    expect(focusedText()).toContain('설정');
+    expect(focusedText()).toContain('크레딧');
   });
 });
 
@@ -581,7 +578,7 @@ describe('Tab — 흰 판과 실제 포커스가 갈라지지 않는다', () => 
     const { menu } = make();
     menu.show('main');
     await press('{ArrowUp}');
-    expect(focusedText()).toContain('설정');
+    expect(focusedText()).toContain('크레딧');
     await tab();
     expect(focusedText()).toContain('싱글 레이스');
     together();
@@ -590,7 +587,7 @@ describe('Tab — 흰 판과 실제 포커스가 갈라지지 않는다', () => 
     together();
     await shiftTab();
     await shiftTab();
-    expect(focusedText()).toContain('설정');
+    expect(focusedText()).toContain('크레딧');
     together();
   });
 
@@ -611,7 +608,7 @@ describe('Tab — 흰 판과 실제 포커스가 갈라지지 않는다', () => 
     expect(focusedText()).toBe('7대');
   });
 
-  it('차고: 색상(고른 색) ↔ 차(보고 있는 차)를 오간다. 둘러보는 중에는 색상에 가지 않는다', async () => {
+  it('차 고르기: 색상(고른 색) ↔ 차(보고 있는 차)를 오간다. 둘러보는 중에는 색상에 가지 않는다', async () => {
     const { menu, save } = make();
     menu.show('garage');
     await tab();
@@ -801,7 +798,7 @@ describe('레이스 설정', () => {
     expect(calls.conditions).toHaveLength(3);
   });
 
-  it('차 바꾸기 → 차고', async () => {
+  it('차 바꾸기 → 차 고르기', async () => {
     const { menu } = make();
     menu.show('setup');
     await userEvent.click(button('차 바꾸기'));
@@ -809,7 +806,7 @@ describe('레이스 설정', () => {
   });
 });
 
-describe('차고', () => {
+describe('차 고르기', () => {
   it('첫 포커스는 지금 타는 차, 좌우로 옮기면 바로 그 차를 보여 주고(둘러보기) Enter로 바꿔 저장한다', async () => {
     const { menu, save, calls } = make();
     menu.show('garage');
@@ -859,11 +856,13 @@ describe('차고', () => {
     expect(calls.preview.at(-1)).toEqual(['porsche-911-gt3-rs', 0xb5121b]);
   });
 
-  it('지금 타는 차에서 Enter를 누르면 레이스 설정으로 간다', async () => {
+  it('지금 타는 차에서 Enter를 누르면 색상으로, 한 번 더 누르면 레이스 설정으로 간다', async () => {
     const { menu } = make();
     menu.show('garage');
     await press('{Enter}');
-    expect(screen()).toBe('setup');
+    expect([screen(), focused()?.getAttribute('aria-label')]).toEqual(['garage', '기본 색']);
+    await press('{Enter}');
+    expect([screen(), focusedText()]).toEqual(['setup', '출발']);
   });
 });
 
@@ -1094,7 +1093,7 @@ describe('기록 도전의 상대 — 기록 도전 밖(메인 · 타이틀 · �
     expect(live.rival.view()).toBeUndefined();
   });
 
-  it('차고에 가서 차를 바꿔도 · 랭킹을 보고 와도 남는다', async () => {
+  it('차를 바꿔도 · 랭킹을 보고 와도 남는다', async () => {
     challengeWithRival();
     const car = t.save.data.last.carId;
     await press('{ArrowRight}');
@@ -1104,8 +1103,9 @@ describe('기록 도전의 상대 — 기록 도전 밖(메인 · 타이틀 · �
     await press('{ArrowLeft}');
     await press('{Enter}');
     expect(t.save.data.last.carId).not.toBe(car);
-    await press('{Escape}');
+    await press('{Enter}');
     expect(t.screen()).toBe('challenge');
+    expect(t.focused()?.textContent).toBe('출발');
     expect(isRival()).toBe(true);
     await press('l');
     expect(t.screen()).toBe('leaderboard');
@@ -1174,7 +1174,7 @@ describe('글을 쓰는 칸(계정 카드의 닉네임·비밀번호) — 메뉴
     return [field(80, 'text'), field(130, 'password')];
   }
 
-  it('wasd f c + Space + Backspace·←: 글자가 들어가고 포커스 이동·선택·뒤로·화면 키(C 크레딧)·전체 화면이 일어나지 않는다', async () => {
+  it('wasd f c + Space + Backspace·←: 글자가 들어가고 포커스 이동·선택·뒤로·전체 화면이 일어나지 않는다', async () => {
     const { menu, calls } = make();
     menu.show('main');
     const [nick] = fields();

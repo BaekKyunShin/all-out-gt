@@ -66,7 +66,7 @@ async function save(page, name) {
 
 const phase = (page, p) => page.waitForFunction((want) => document.documentElement.dataset.phase === want, p, { timeout: 120_000 });
 
-// ── 메뉴 흐름: 타이틀 → 메인 → 차고 → 레이스 설정 → 출발 시네마틱 → 카운트다운(조작 안내) ──
+// ── 메뉴 흐름: 타이틀 → 메인 → 레이스 설정 → 차 고르기 → 출발 시네마틱 → 카운트다운(조작 안내) ──
 if (['garage', 'setup', 'cinematic', 'controls'].some(want)) {
   const page = await open(BASE);
   await page.locator('.mn-title').waitFor();
@@ -74,11 +74,12 @@ if (['garage', 'setup', 'cinematic', 'controls'].some(want)) {
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: '싱글 레이스' }).waitFor();
   await page.waitForTimeout(2500);
-  await page.getByRole('button', { name: '차고' }).click();
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
+  await page.locator('.mn-head', { hasText: '레이스 설정' }).waitFor();
+  await page.getByRole('button', { name: '차 바꾸기' }).click();
   await page.waitForTimeout(4000);
   if (want('garage')) await save(page, 'garage');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '싱글 레이스' }).click();
   await page.locator('.mn-head', { hasText: '레이스 설정' }).waitFor();
   await page.waitForTimeout(3000);
   if (want('setup')) await save(page, 'setup');

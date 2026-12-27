@@ -90,7 +90,7 @@ function still(view: HTMLElement, was: Still): void {
 }
 
 /**
- * 메뉴(타이틀 → 메인 → 차고 → 레이스 설정·기록 도전 → (품질 안내) → 출발), 기록·설정·크레딧, 일시정지, 결과 뒤 행동.
+ * 메뉴(타이틀 → 메인 → 레이스 설정·기록 도전(↔ 차 고르기 garage) → (품질 안내) → 출발), 기록·설정·크레딧, 일시정지, 결과 뒤 행동.
  * 3D 장면은 뒤에서 계속 그려지고 메뉴는 그 위에 겹친 DOM이다. 장면이 주인공이라 화면 가장자리(왼쪽·아래)만 쓴다.
  *
  * 이 클래스는 화면 전환·키 입력 분배·조작 안내 줄·진입 연출만 맡는다. 화면 내용은 `screens/<이름>.ts`.
@@ -114,7 +114,7 @@ function still(view: HTMLElement, was: Still): void {
  *
  * ── 뒤로 가기 (`history.ts`) ─────────────────────────────────────────────
  *   `ctx.go`로 옮길 때마다 떠나는 화면과 그때의 포커스 자리를 이력에 쌓고, 뒤로(Esc·Backspace·`ctx.back`)는 그것을 꺼내
- *   온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. 같은 화면은 이력에 한 번만 남는다(차고 ↔ 레이스 설정).
+ *   온 화면으로 돌아가 떠날 때의 항목에 포커스를 둔다. 같은 화면은 이력에 한 번만 남는다. 차를 다 고르면 뒤로가 아니라 온 설정 화면을 새로 연다(`ctx.carDone` — 포커스는 출발).
  *   메인·타이틀에 닿거나 메뉴가 숨으면(레이스 시작) 이력을 비운다. 밖에서 `show()`로 바로 띄운 화면은 이력이 없어
  *   그 화면의 윗단계(PARENT)로 간다.
  *
@@ -127,7 +127,7 @@ function still(view: HTMLElement, was: Still): void {
  * ── 친구 방 (`roomPlace.ts`) ─────────────────────────────────────────────
  *   들어가기(friends)와 대기실(room)은 어느 쪽을 열려 하든 방 연결(online.room)의 모습이 정한다: 방에 서기 전과 끝난 뒤에는 들어가기 화면이
  *   기다림과 까닭을 보이고(손님에게도), 로그인을 기다리던 방이면 로그인한 뒤 이어서 들어간다. 대기실을 보는 동안 방이 끝나면 메뉴가 옮긴다.
- *   대기실에서 들어가기 화면이나 메인·타이틀로 물러나면 방에서 나온다. 차고 · 레이스 설정은 다녀오는 화면이라 남는다: Enter도 Esc도 대기실로
+ *   대기실에서 들어가기 화면이나 메인·타이틀로 물러나면 방에서 나온다. 차 고르기 · 레이스 설정은 다녀오는 화면이라 남는다: 다 고르거나 Esc면 대기실로
  *   돌아오고, 그동안 방이 끝나거나 방장이 바뀌면 메뉴가 옮긴다(canStay). 방에 있는 동안 배경은 방의 설정을 따른다(showScene).
  *
  * ── 키 (전 화면 공통, `KeyboardEvent.code`) ──────────────────────────────
@@ -151,7 +151,7 @@ export class Menu {
   private handle: ScreenHandle | null = null;
   private carIndex: number;
   private paintIndex: number;
-  /** 지금 준비 중인 종류(마지막으로 연 설정 화면). 차고의 Enter·품질 안내의 출발이 따른다. */
+  /** 지금 준비 중인 종류(마지막으로 연 설정 화면). 차를 다 고르고 돌아갈 곳·품질 안내의 출발이 따른다. */
   private preparing: RaceKind = 'race';
   /** 계정 화면을 연 까닭(마지막 openAccount · 로그인 문). */
   private accountIntent: AccountIntent = { kind: 'login' };
@@ -443,6 +443,12 @@ export class Menu {
       openChallenge: (course) => this.openChallenge(course),
       back: () => this.back(),
       redraw: () => this.redraw(),
+      carDone: () => {
+        // 뒤로가 아니라 새로 연다: 포커스가 「차 바꾸기」로 돌아가면 다음 Enter가 이 화면을 또 연다
+        const { preparing } = this.ctx, to = preparing === 'race' ? 'setup' : preparing;
+        this.history.forget(to);
+        this.open(to);
+      },
       selectCar: (index) => {
         this.carIndex = ((index % CARS.length) + CARS.length) % CARS.length;
         this.save.update((d) => (d.last.carId = this.car.id));

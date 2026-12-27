@@ -150,7 +150,7 @@ TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 �
 | 협곡 절벽 사진 | 위키미디어 공용 | 퍼블릭 도메인, CC0 |
 | 글꼴 (Pretendard, Wanted Sans, Saira, Zalando Sans SemiExpanded, Barlow Semi Condensed) | npm 패키지 | SIL OFL 1.1 |
 
-글꼴을 뺀 전체 목록은 [`credits.json`](public/assets/credits.json)과 게임 안 크레딧(메인 메뉴에서 <kbd>C</kbd>)에 있습니다.
+글꼴을 뺀 전체 목록은 [`credits.json`](public/assets/credits.json)과 게임 안 크레딧(메인 메뉴)에 있습니다.
 
 </details>
 

@@ -108,7 +108,8 @@ for (const [name, car] of Object.entries(GARAGE)) {
   await page.waitForFunction(() => document.documentElement.dataset.ready === '1', undefined, { timeout: 90_000 });
   await page.waitForTimeout(9000);
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '차고' }).click();
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
+  await page.getByRole('button', { name: '차 바꾸기' }).click();
   await page.addStyleTag({ content: '#ui-root { opacity: 0 !important; }' });
   await page.locator(`.mn-strip__car[data-car="${CAR[car][0]}"]`).evaluate((b) => b.click());
   await page.waitForTimeout(6000);
