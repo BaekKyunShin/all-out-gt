@@ -51,7 +51,7 @@ test('AI 상대와 1랩 레이스를 끝까지 치르고 결과표가 뜬다(자
 });
 
 /** 게임이 만드는 소리 문맥을 모아 두고 혼자 달리는 판을 연다. */
-async function raceWithSound(page: Page): Promise<void> {
+async function raceWithSound(page: Page, more = ''): Promise<void> {
   await page.addInitScript(() => {
     const made: AudioContext[] = ((window as unknown as { __sound: AudioContext[] }).__sound = []);
     const Native = window.AudioContext;
@@ -72,7 +72,7 @@ async function raceWithSound(page: Page): Promise<void> {
       return connect.call(this, ...to);
     } as typeof AudioNode.prototype.connect;
   });
-  await page.goto('/play/?laps=1&ai=0&quality=low&cine=0&tod=day&weather=clear');
+  await page.goto(`/play/?laps=1&ai=0&quality=low&cine=0&tod=day&weather=clear${more}`);
   await expect(page.locator('html')).toHaveAttribute('data-phase', /grid|race/);
 }
 
@@ -111,6 +111,34 @@ test('처음 누른 키가 일시정지여도 소리는 계속할 때 난다 @sm
   await page.keyboard.press('Escape');
   await expect(page.locator('.mn')).toBeHidden();
   await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
+});
+
+test('일시정지에서 마우스로 다시 시작해도 신호등부터 소리가 난다 @smoke', async ({ page }) => {
+  await raceWithSound(page);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => soundRuns(page)).toBe(0);
+  // 마우스는 누름(pointerdown)이 먼저 오고 그때는 아직 멈춰 있다. 그 뒤로 아무것도 누르지 않는다.
+  const again = page.locator('.mn .k-f', { hasText: '다시 시작' });
+  await again.click();
+  await expect(again).toContainText('한 번 더');
+  await again.click();
+  await expect(page.locator('.mn')).toBeHidden();
+  await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
+});
+
+test('멈추자마자 이어도 소리가 이어진다(사파리 · 파이어폭스는 멈춤을 조금 뒤에 적는다) @smoke', async ({ page }) => {
+  await raceWithSound(page);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => soundRuns(page)).toBeGreaterThan(0.1);
+  // 한 작업 안에서 두 번: 브라우저가 멈춤을 처리하기 전에 잇는다.
+  await page.evaluate(() => {
+    for (let k = 0; k < 2; k++) for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'Escape', key: 'Escape', bubbles: true }));
+  });
+  await expect(page.locator('.mn')).toBeHidden();
+  await page.waitForTimeout(300);
+  expect(await soundRuns(page)).toBeGreaterThan(0.1);
 });
 
 /** 0.5초 동안 스피커로 나간 가장 큰 소리(2048샘플 RMS). 멈춰 있으면 0. */
@@ -152,4 +180,26 @@ test('달리다 메뉴로 나가면 조용하다: 엔진 소리가 남지 않고
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-phase', /intro|grid/, { timeout: 30_000 });
   await expect.poll(() => loudest(page), { timeout: 20_000 }).toBeGreaterThan(0.001);
+});
+
+test('완주한 뒤: 결과표를 띄운 채 탭을 가리면 소리가 끊기고, 메뉴로 가면 조용하다 @smoke', async ({ page }) => {
+  await raceWithSound(page, '&autopilot=1&timescale=8');
+  await page.keyboard.press('KeyH'); // 첫 누름이 소리를 켠다
+  await expect(page.locator('.hud-results')).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => loudest(page)).toBeGreaterThan(0.001);
+  // 가린 탭은 그리지 않아 소리도 갱신되지 않는다: 두면 마지막 엔진 소리가 다른 탭을 보는 동안 이어진다.
+  const see = (state: 'hidden' | 'visible'): Promise<void> =>
+    page.evaluate((to) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => to });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  await see('hidden');
+  await page.waitForTimeout(300);
+  expect(await loudest(page)).toBeLessThan(1e-4);
+  await see('visible');
+  await expect.poll(() => loudest(page)).toBeGreaterThan(0.001);
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'main');
+  await page.waitForTimeout(600);
+  expect(await loudest(page)).toBeLessThan(1e-4);
 });

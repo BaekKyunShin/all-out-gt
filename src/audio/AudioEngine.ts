@@ -120,13 +120,19 @@ export class AudioEngine {
   /** 이어지던 소리 하나를 재운다: 들리는 중이면 짧게 줄이고, 멈춰 둔 동안이면(일시정지에서 메뉴로) 바로 0 — 다시 켤 때 옛 소리가 새지 않는다. */
   hush(gain: AudioParam): void {
     const now = this.ctx.currentTime;
-    if (this.ctx.state === 'running') gain.setTargetAtTime(0, now, 0.05);
+    if (this.running) gain.setTargetAtTime(0, now, 0.05);
     else gain.cancelScheduledValues(now).setValueAtTime(0, now);
   }
 
+  /** 지금 소리가 나고 있는가. 멈춰 달라고 했어도 브라우저가 아직 처리하지 않았으면 참일 수 있다(사파리 · 파이어폭스). */
+  get running(): boolean {
+    return this.ctx.state === 'running';
+  }
+
+  /** 잇는다. 지금 상태는 보지 않는다: 멈추자마자 이을 때 「아직 나고 있다」고 보고 지나가면, 뒤늦게 멈춘 채로 남는다. */
   resume(): void {
-    const live = this.ctx as AudioContext;
-    if (typeof live.resume === 'function' && live.state !== 'running') void live.resume();
+    if ('startRendering' in this.ctx) return;
+    void (this.ctx as AudioContext).resume();
   }
 
   /**
