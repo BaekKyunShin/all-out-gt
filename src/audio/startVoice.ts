@@ -70,9 +70,9 @@ export class StartVoice {
     this.play('go', LEVEL);
   }
 
-  /** 새 판을 시작한다: 앞 판의 신호음이 남아 있으면 거둔다. */
-  hush(): void {
-    this.fade(HUSH);
+  /** 새 판을 시작하거나 메뉴로 간다: 울리던 신호음을 거둔다. 멈춰 둔 동안이면 바로 — 다시 켤 때 옛 소리가 새지 않는다. */
+  rest(): void {
+    this.fade(this.audio.running ? HUSH : 0);
   }
 
   private fade(seconds: number): void {
@@ -80,7 +80,7 @@ export class StartVoice {
     for (const { src, gain } of this.live) {
       gain.gain.cancelScheduledValues(now);
       gain.gain.setValueAtTime(gain.gain.value, now);
-      gain.gain.linearRampToValueAtTime(0, now + seconds);
+      if (seconds > 0) gain.gain.linearRampToValueAtTime(0, now + seconds);
       src.stop(now + seconds);
     }
     this.live.clear();

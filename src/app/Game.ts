@@ -1329,7 +1329,7 @@ export class Game {
   private beginShow(withIntro: boolean, dip?: number): void {
     // 트랙에 항공 첫 컷(해안 코스의 바다)이 있으면 시네마틱이 그만큼 길다.
     const phase = this.show.begin(withIntro, introDuration(this.introAerial), dip);
-    this.startVoice?.hush();
+    this.startVoice?.rest();
     this.introStamp = performance.now();
     this.cooldown = false;
     this.finishFlash = 0;
@@ -1830,12 +1830,11 @@ export class Game {
   /** 메뉴 화면 뒤 배경으로: 레이스를 멈추고 HUD를 숨기고, 출발 그리드에 선 차를 화면별 구도로 비춘다. */
   showMenu(): void {
     this.endTurn();
-    this.startVoice?.hush();
     this.pendingRace = undefined;
     const fromRoom = this.kind === 'room';
     this.mode = 'menu';
     // 메뉴는 조용하다: 이어지는 소리는 달리는 프레임만 갱신하므로, 두면 마지막 소리가 메뉴 내내 난다. 멈춰 둔 소리를 잇기 전에 재운다.
-    for (const voice of [this.engineVoice, this.roadVoice, this.driftVoice, this.scrapeVoice]) voice?.rest();
+    for (const voice of [this.engineVoice, this.roadVoice, this.driftVoice, this.scrapeVoice, this.startVoice]) voice?.rest();
     this.hold(false);
     // 메뉴 배경은 늘 레이스 그리드(기록 도전 표시·반투명한 차를 걷는다). 기록 도전 묶음은 남겨 같은 조건으로 다시 오면 이어 쓴다.
     this.setKind('race');

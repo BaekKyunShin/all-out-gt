@@ -125,13 +125,24 @@ describe('출발 신호음 크기(오프라인 렌더)', () => {
     expect(rms(after, 0.45, 0.6)).toBe(0);
   });
 
-  it('새 판을 시작하면 울리던 소리가 뚝 끊기지 않고 곧 사라진다', async () => {
-    const buf = await render(1, (a) => {
+  /** 출발음을 내다가 0.2초에 거둔다. running = 그때 소리가 나고 있었나(렌더 도중의 끼어들기는 멈춘 것으로 보인다). */
+  const cut = (running: boolean) =>
+    render(1, (a) => {
       const s = new StartVoice(a, clips);
       s.go();
-      at(a, 0.2, () => s.hush());
+      vi.spyOn(a, 'running', 'get').mockReturnValue(running);
+      at(a, 0.2, () => s.rest());
     });
+
+  it('새 판을 시작하면 울리던 소리가 뚝 끊기지 않고 곧 사라진다', async () => {
+    const buf = await cut(true);
     expect(db(rms(buf, 0.2, 0.208), rms(buf, 0.1, 0.2))).toBeGreaterThan(-8);
     expect(rms(buf, 0.24, 1)).toBe(0);
+  });
+
+  it('멈춰 둔 동안(일시정지에서 메뉴로) 거두면, 다시 켜질 때 옛 소리가 새지 않는다', async () => {
+    const buf = await cut(false);
+    expect(rms(buf, 0.1, 0.19)).toBeGreaterThan(0.001);
+    expect(rms(buf, 0.21, 1)).toBeLessThan(1e-5);
   });
 });

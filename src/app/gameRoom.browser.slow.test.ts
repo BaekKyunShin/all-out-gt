@@ -831,10 +831,10 @@ describe('Game.startRoom — 창을 떠나 있다 돌아온 프레임', () => {
 
 describe('출발 신호음 — 신호등과 같은 화면에서 난다', () => {
   /** 울린 것(1~5 = 그 등, 'go' = 출발)과 그때 켜져 있던 등의 수. */
-  let heard: (number | 'go')[], lamps: number[], hush: ReturnType<typeof vi.fn<() => void>>;
+  let heard: (number | 'go')[], lamps: number[], rest: ReturnType<typeof vi.fn<() => void>>;
   const lit = (): number => document.querySelectorAll('.hud-lights__lamp.is-on').length;
   beforeEach(() => {
-    [heard, lamps, hush] = [[], [], vi.fn<() => void>()];
+    [heard, lamps, rest] = [[], [], vi.fn<() => void>()];
     vi.mocked(launchCue).mockImplementation(() => {});
     vi.spyOn(inside, 'feelAudio').mockImplementation(() => {});
     vi.spyOn(inside, 'requestEngineVoice').mockImplementation(() => {});
@@ -844,7 +844,7 @@ describe('출발 신호음 — 신호등과 같은 화면에서 난다', () => {
         lamps.push(lit());
       },
       go: () => heard.push('go'),
-      hush,
+      rest,
     };
     Object.assign(inside, { audio: new Proxy({}, { get: () => () => {} }), driftVoice: { update() {}, chime() {} }, startVoice });
   });
@@ -886,10 +886,10 @@ describe('출발 신호음 — 신호등과 같은 화면에서 난다', () => {
     solo({ ...game.setup, opponents: 0, kind: 'challenge' });
     for (let k = 0; k < 400 && heard.length < 3; k++) inside.frame((clock += 16));
     expect(heard).toEqual([1, 2, 3]);
-    hush.mockClear();
+    rest.mockClear();
     press('Backspace');
     run();
-    expect(hush).toHaveBeenCalledTimes(1);
+    expect(rest).toHaveBeenCalledTimes(1);
     expect(heard).toEqual([1, 2, 3, 1, 2, 3, 4, 5, 'go']);
   });
 });
