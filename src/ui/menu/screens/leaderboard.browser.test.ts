@@ -468,6 +468,8 @@ describe('랭킹 — 다시 묻기(보는 동안 로그인 상태가 바뀌거�
     openFromMain();
     api.last.answer(ok(TEN_AND_ME));
     await settle();
+    // 첫 화면이 다 선 뒤부터 본다(지도의 배율을 처음 재는 알림 — parts.ts trackHead)
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const board = m.$('.ol-lb')!;
     const changes: MutationRecord[] = [];
     const watch = new MutationObserver((rs) => changes.push(...rs));
@@ -748,7 +750,7 @@ describe('랭킹 — 줄 고르기(1-c 설계 2-1: 그 사람과 겨루기)', ()
     expect(chosen).toEqual([{ trackId: 'city', surface: 'snow', nickname: 'Kairo', lapMs: 91_482 }]);
     expect(m.screen()).toBe('challenge');
     expect(m.save.data.last).toMatchObject({ trackId: 'city', weather: 'snow', timeOfDay: 'night' });
-    expect(m.$('.mn-setup__track .k-track__name')?.textContent).toBe('네오 시티 서킷');
+    expect(m.$('.mn-setup__track .k-track__map')?.getAttribute('aria-label')).toBe('네오 시티 서킷 지도');
     expect(weather()).toBe('눈');
     expect(m.calls.conditions).toEqual([{ timeOfDay: 'night', weather: 'snow' }]);
     expect(goalIsRival()).toBe(true);

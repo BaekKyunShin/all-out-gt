@@ -39,10 +39,14 @@ export interface RaceCopy {
 /**
  * 저장 꼴 버전. 이보다 큰 것(다음 판의 탭이 쓴 것)은 읽지도 덮어쓰지도 않는다.
  * 저장 꼴·읽기 검사를 바꾸면 VERSION을 올린다 — RaceStore.listen은 원문을 견주므로 같은 버전에 꼴이 다른 두 빌드는 서로 끝없이 고쳐 쓴다.
- * 이보다 작은 것은 빈 사본으로 읽는다: 2는 드리프트를 바꾼 업데이트에서 기록을 새로 시작하려고 올렸다(사용자 결정 2026-12-24) — 못 보낸 옛 판도
- * 읽지 않아야 비운 서버에 옛 기록이 다시 올라가지 않는다.
+ * 서킷이나 차를 더하는 것도 읽기 검사가 바뀌는 것이다(checkRaceResult가 모르는 이름의 판을 버린다 — raceCopy.test.ts가 지킨다).
  */
-const VERSION = 2;
+const VERSION = 3;
+/**
+ * 이보다 작은 것은 빈 사본으로 읽는다: 2는 드리프트를 바꾼 업데이트에서 기록을 새로 시작하려고 올렸다(사용자 결정 2026-12-24) — 못 보낸 옛 판도
+ * 읽지 않아야 비운 서버에 옛 기록이 다시 올라가지 않는다. 3은 레드 캐니언 서킷을 더하며 올렸고 꼴은 2와 같아, 2도 그대로 읽는다.
+ */
+const OLDEST = 2;
 /** 이 PC의 판 상한(보내지 못한 판이 쌓여도 — 계획 「레이스 한도」). */
 const MAX_LOCAL = 50;
 /** 정리된 판 번호 상한(최근 것부터). 이 PC의 판 상한보다 넉넉하면 된다. */
@@ -100,7 +104,7 @@ export function parseCopy(raw: string | null): RaceCopy | 'future' {
   }
   if (!isRecord(p) || typeof p.version !== 'number') return emptyCopy();
   if (p.version > VERSION) return 'future';
-  if (p.version !== VERSION) return emptyCopy();
+  if (p.version < OLDEST) return emptyCopy();
   return { server: readServer(p.server), settled: readList(p.settled, readSettled), local: readList(p.local, readLocal) };
 }
 

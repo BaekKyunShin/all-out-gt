@@ -80,7 +80,7 @@
 }
 
 .hud-sc__tag {
-  font-size: max(12px, calc(13 * var(--u)));
+  font-size: max(calc(12 * var(--px)), calc(13 * var(--u)));
   font-weight: 700;
   letter-spacing: 0.06em;
   white-space: nowrap;
@@ -193,7 +193,7 @@
 }
 
 .hud-sc__pts {
-  font-size: max(14px, calc(20 * var(--u)));
+  font-size: max(calc(14 * var(--px)), calc(20 * var(--u)));
   color: var(--sc);
 }
 
@@ -213,7 +213,7 @@
   padding: calc(6 * var(--u)) calc(12 * var(--u)) calc(7 * var(--u));
   border-radius: var(--r-plate);
   background: var(--hud-reward);
-  font-size: max(12px, calc(15 * var(--u)));
+  font-size: max(calc(12 * var(--px)), calc(15 * var(--u)));
   color: var(--ink);
 }
 

@@ -5,16 +5,16 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gradeRock } from '../../../src/render/track/scenery/alpine/bake/albedo.ts';
-import { fillHoles } from '../../../src/render/track/scenery/alpine/bake/fill.ts';
+import { fillHoles } from '../../../src/render/track/scenery/land/bake/fill.ts';
 import { buildGroundMesh, roadDistance } from '../../../src/render/track/scenery/alpine/bake/groundMesh.ts';
-import { skyShare } from '../../../src/render/track/scenery/alpine/bake/light.ts';
-import { sample, slopeAt } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { skyShare } from '../../../src/render/track/scenery/land/bake/light.ts';
+import { sample, slopeAt } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { LIN, toSrgb } from './color.mjs';
 import { finest, sources } from './far.mjs';
 import { course } from './ground.mjs';
 import { NEAR, PIXEL } from './plan.mjs';
 import { loadRaster, saveRaster, sharedRaster, WORK } from './store.mjs';
-import { parallel } from './workers.mjs';
+import { parallel } from '../land/workers.mjs';
 
 const ME = import.meta.url;
 

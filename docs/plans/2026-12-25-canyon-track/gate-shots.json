@@ -1,0 +1,336 @@
+{
+ "sets": [
+  {
+   "q": "track=canyon&ai=0&tod=day&weather=clear&car=ferrari-812-competizione&paint=c81a1a",
+   "shots": [
+    {
+     "name": "day-gorge",
+     "s": 960,
+     "v": 45,
+     "cam": {
+      "x": -2.2,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.4,
+      "ly": 2.6,
+      "lz": 12,
+      "fov": 52
+     }
+    },
+    {
+     "name": "day-cut",
+     "s": 800,
+     "v": 40,
+     "cam": {
+      "x": 2.0,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.2,
+      "ly": 2.9,
+      "lz": 12,
+      "fov": 55
+     }
+    },
+    {
+     "name": "day-start",
+     "s": 420,
+     "v": 45,
+     "cam": {
+      "x": -2.6,
+      "y": 1.4,
+      "z": -8.0,
+      "lx": 0.8,
+      "ly": 3.0,
+      "lz": 12,
+      "fov": 56
+     }
+    },
+    {
+     "name": "view",
+     "s": 900,
+     "v": 40,
+     "cam": {
+      "pos": [
+       -155,
+       76,
+       585
+      ],
+      "look": [
+       -175,
+       72,
+       300
+      ],
+      "fov": 46
+     }
+    }
+   ]
+  },
+  {
+   "q": "track=canyon&ai=0&tod=day&weather=clear&car=porsche-911-gt3-rs",
+   "shots": [
+    {
+     "name": "day-tower",
+     "s": 1780,
+     "v": 30,
+     "cam": {
+      "x": 2.2,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.4,
+      "ly": 3.2,
+      "lz": 12,
+      "fov": 52
+     }
+    },
+    {
+     "name": "court",
+     "s": 2600,
+     "v": 30,
+     "cam": {
+      "pos": [
+       -40,
+       -14.5,
+       -500
+      ],
+      "look": [
+       4,
+       66,
+       -790
+      ],
+      "fov": 50
+     }
+    },
+    {
+     "name": "organ",
+     "s": 1960,
+     "v": 30,
+     "cam": {
+      "pos": [
+       -219,
+       -20,
+       -533
+      ],
+      "look": [
+       -440,
+       24,
+       -1400
+      ],
+      "fov": 17
+     }
+    }
+   ]
+  },
+  {
+   "q": "track=canyon&ai=0&tod=night&weather=clear&car=lamborghini-aventador-svj",
+   "shots": [
+    {
+     "name": "night-gorge",
+     "s": 960,
+     "v": 45,
+     "cam": {
+      "x": -2.2,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.4,
+      "ly": 2.6,
+      "lz": 12,
+      "fov": 52
+     }
+    }
+   ]
+  },
+  {
+   "q": "track=canyon&ai=0&tod=day&weather=rain&car=nissan-gtr-nismo",
+   "shots": [
+    {
+     "name": "rain-gorge",
+     "s": 960,
+     "v": 40,
+     "cam": {
+      "x": -2.2,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.4,
+      "ly": 2.6,
+      "lz": 12,
+      "fov": 52
+     }
+    }
+   ]
+  },
+  {
+   "q": "track=canyon&ai=0&tod=day&weather=snow&car=porsche-911-gt3-rs",
+   "shots": [
+    {
+     "name": "snow-gorge",
+     "s": 960,
+     "v": 45,
+     "cam": {
+      "x": -2.2,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.4,
+      "ly": 2.6,
+      "lz": 12,
+      "fov": 52
+     }
+    }
+   ]
+  },
+  {
+   "q": "track=canyon&ai=0&tod=day&weather=fog&car=porsche-911-gt3-rs",
+   "shots": [
+    {
+     "name": "fog-gorge",
+     "s": 960,
+     "v": 45,
+     "cam": {
+      "x": -2.2,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.4,
+      "ly": 2.6,
+      "lz": 12,
+      "fov": 52
+     }
+    }
+   ]
+  },
+  {
+   "q": "track=canyon&ai=0&tod=sunset&weather=clear&car=lamborghini-aventador-svj",
+   "shots": [
+    {
+     "name": "sunset-tower",
+     "s": 1960,
+     "v": 30,
+     "cam": {
+      "x": 2.2,
+      "y": 1.7,
+      "z": -8.5,
+      "lx": 0.4,
+      "ly": 3.2,
+      "lz": 12,
+      "fov": 52
+     }
+    },
+    {
+     "name": "sunset-desert",
+     "s": 3060,
+     "v": 45,
+     "cam": {
+      "x": -2.4,
+      "y": 1.5,
+      "z": -8.2,
+      "lx": 0.6,
+      "ly": 2.6,
+      "lz": 12,
+      "fov": 52
+     }
+    },
+    {
+     "name": "sunset-start",
+     "s": 420,
+     "v": 45,
+     "cam": {
+      "x": -2.6,
+      "y": 1.4,
+      "z": -8.0,
+      "lx": 0.8,
+      "ly": 3.0,
+      "lz": 12,
+      "fov": 56
+     }
+    }
+   ]
+  },
+  {
+   "q": "track=canyon&ai=0&tod=day&weather=clear&car=lamborghini-aventador-svj",
+   "shots": [
+    {
+     "name": "c-3350",
+     "s": 3350,
+     "v": 45,
+     "cam": {
+      "x": 0,
+      "y": 1.9,
+      "z": -7.5,
+      "lx": 0,
+      "ly": 1.9,
+      "lz": 12,
+      "fov": 62
+     }
+    },
+    {
+     "name": "c-1600",
+     "s": 1600,
+     "v": 45,
+     "cam": {
+      "x": 0,
+      "y": 1.9,
+      "z": -7.5,
+      "lx": 0,
+      "ly": 1.9,
+      "lz": 12,
+      "fov": 62
+     }
+    },
+    {
+     "name": "c-wallL",
+     "s": 790,
+     "v": 20,
+     "cam": {
+      "x": 5,
+      "y": 1.5,
+      "z": -6,
+      "lx": -14,
+      "ly": 4.5,
+      "lz": 7,
+      "fov": 55
+     }
+    },
+    {
+     "name": "c-wallR",
+     "s": 860,
+     "v": 20,
+     "cam": {
+      "x": -5,
+      "y": 1.5,
+      "z": -6,
+      "lx": 14,
+      "ly": 4.5,
+      "lz": 7,
+      "fov": 55
+     }
+    },
+    {
+     "name": "c-soil",
+     "s": 1300,
+     "v": 20,
+     "cam": {
+      "x": -5,
+      "y": 1.6,
+      "z": -5,
+      "lx": 14,
+      "ly": 1.5,
+      "lz": 7,
+      "fov": 50
+     }
+    },
+    {
+     "name": "c-straight",
+     "s": 470,
+     "v": 30,
+     "cam": {
+      "x": -5,
+      "y": 1.6,
+      "z": -5,
+      "lx": 14,
+      "ly": 6,
+      "lz": 9,
+      "fov": 55
+     }
+    }
+   ]
+  }
+ ]
+}

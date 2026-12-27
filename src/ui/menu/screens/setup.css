@@ -1,7 +1,7 @@
 /*
  * 레이스 설정 — 화면 왼쪽 38% 안의 한 단. 오른쪽은 장면에 내준다(시간대·날씨를 바꾸면 그 장면이 바로 바뀐다).
- * 위에서 아래로: 트랙 카드 │ 설정 줄(이름표 · 네 칸 격자 · 거기서 나오는 값) │ 차 · 출발.
- * 세 덩어리 사이의 간격은 화면 높이에 따라 늘고 줄어, 출발 줄은 언제나 조작 안내 줄 바로 위에 있다.
+ * 위에서 아래로: 서킷 이름 한 줄 · 트랙 카드 │ 설정 줄(이름표 · 네 칸 격자 · 거기서 나오는 값) │ 차 · 출발.
+ * 덩어리 사이의 간격은 화면 높이에 따라 늘고 줄어, 출발 줄은 언제나 조작 안내 줄 바로 위에 있다.
  */
 
 /* 왼쪽 가림막은 menu.css 한 곳에서만 깐다(화면별로 더하지 않는다 — 겹치면 장막처럼 보인다). */
@@ -10,24 +10,23 @@
   /* 상자 크기용 단위: --u와 같지만 작은 창에서도 화면에 그대로 비례한다(--u는 0.75px에서 멈춘다). 글자는 --fs-* 그대로. */
   --pu: min(0.0521vw, 0.0926vh, 2px);
   /* 단의 폭(--col-w)은 왼쪽 단 화면이 같이 쓰는 값이다(menu.css). */
-  --k-w: max(58px, calc(88 * var(--u))); /* 이름표 단 */
-  --aside-w: max(92px, calc(120 * var(--u))); /* 줄 오른쪽 끝의 수치(가장 긴 "총 35.1 km"까지) */
+  --k-w: max(calc(58 * var(--px)), calc(88 * var(--u))); /* 이름표 단 */
+  --aside-w: max(calc(92 * var(--px)), calc(120 * var(--u))); /* 줄 오른쪽 끝의 수치(가장 긴 "총 35.1 km"까지) */
   --cell-gap: max(3px, calc(6 * var(--pu)));
   /* 격자 한 칸: 네 칸 + 이름표 + 오른쪽 수치가 단 안에 들어가는 폭. */
   --cell-w: min(calc(100 * var(--u)), calc((var(--col-w) - var(--k-w) - var(--aside-w) - 3 * var(--cell-gap)) / 4));
   /*
    * 낮은 창(높이 810px 미만, --u가 0.75px에서 멈추는 구간)에서 더 줄이는 양: 높이 810px 이상이면 0이다.
    * 노트북 창(1280×650 · 1366×657)에서 기록 도전 설정의 긴 경우(안개 + 맥락 둘 + 저장 경고 둘)까지 출발 줄이 조작 안내 줄 위에 남게 한다.
-   * 아래 세 크기와 트랙 수치 위 틈(.mn-setup__facts)의 최솟값도 이만큼(상한까지)만 내린다 — 폭만 좁고 높이는 넉넉한 창(예: 960×1000)은
-   * 원래 최솟값 그대로다.
+   * 아래 세 크기의 최솟값도 이만큼(상한까지)만 내린다 — 폭만 좁고 높이는 넉넉한 창(예: 960×1000)은 원래 최솟값 그대로다.
    */
-  --squeeze: max(0px, 810px - 100vh);
+  --squeeze: max(0px, 810 * var(--px) - 100vh);
   /* 칸 높이: 34px(낮은 창에서 30px)까지. */
-  --cell-h: max(calc(34px - min(4px, var(--squeeze))), calc(52 * var(--pu)));
+  --cell-h: max(calc(34 * var(--px) - min(4 * var(--px), var(--squeeze))), calc(52 * var(--pu)));
   /* 시간대·날씨 칸(아이콘 위, 글자 아래): 52px(낮은 창에서 아이콘 22px + 글자 한 줄이 들어가는 42px)까지. */
-  --tile-h: max(calc(52px - min(10px, var(--squeeze))), calc(80 * var(--pu) - var(--squeeze) * 0.05));
-  /* 지도: 104px(낮은 창에서 트랙 이름·수치 단이 들어가는 88px)까지. */
-  --map-h: max(calc(104px - min(16px, var(--squeeze))), calc(184 * var(--pu) - var(--squeeze) * 0.15));
+  --tile-h: max(calc(52 * var(--px) - min(10 * var(--px), var(--squeeze))), calc(80 * var(--pu) - var(--squeeze) * 0.05));
+  /* 지도: 104px(낮은 창에서 88px)까지. */
+  --map-h: max(calc(104 * var(--px) - min(16 * var(--px), var(--squeeze))), calc(184 * var(--pu) - var(--squeeze) * 0.15));
   /*
    * 위아래 끝: 140u · 120u. 낮은 창에서는 --squeeze만큼 조금씩 당겨 단을 늘린다(1280×650에서 제목 아래 12px,
    * 조작 안내 줄 위 8px — 전에는 출발 버튼이 조작 안내 줄을 덮었다).
@@ -35,7 +34,7 @@
   top: calc(140 * var(--u) - var(--squeeze) * 0.075);
   bottom: calc(120 * var(--u) - var(--squeeze) * 0.075);
   justify-content: space-between;
-  gap: max(8px, calc(12 * var(--pu)));
+  gap: max(calc(8 * var(--px)), calc(12 * var(--pu)));
 }
 
 .mn-setup__rule {
@@ -55,24 +54,30 @@
 }
 
 /* ── 트랙 카드: 킷의 트랙 머리(큰 지도). 여기서는 크기와 칸 맞춤만 정한다 ───────────── */
-/* 지도 칸: 이름표 단 + 격자 한 칸(옆으로 긴 트랙은 두 칸). 그래서 이름·수치가 격자의 칸 줄에서 시작한다. */
+/* 지도 칸: 이름표 단 + 격자 두 칸(옆으로 긴 트랙의 지도까지 든다). 수치가 격자의 칸 줄에서 시작하고, 서킷을 넘겨도 제자리에 있다. */
 .mn-setup__track {
   --track-map-h: var(--map-h);
   display: grid;
-  grid-template-columns: calc(var(--k-w) + var(--cols, 1) * (var(--cell-w) + var(--cell-gap))) minmax(0, 1fr);
+  grid-template-columns: calc(var(--k-w) + 2 * (var(--cell-w) + var(--cell-gap))) minmax(0, 1fr);
   gap: 0;
+}
+/* 서킷 이름은 바로 위의 고르는 줄에 있다 → 카드에서 되풀이하지 않는다(고르는 줄이 없으면 카드가 보인다). */
+.mn-setup__circuits ~ .mn-setup__track :is(.k-track__name, .k-track__sub) {
+  display: none;
+}
+.mn-setup__circuits ~ .mn-setup__track .mn-setup__facts {
+  margin-top: 0;
 }
 /* 옆으로 아주 긴 트랙(알프스)의 지도도 제 칸을 넘지 않는다 — 넘칠 만큼만 줄여(비율 그대로) 이름과 떨어져 선다. */
 .mn-setup__track .k-track__map {
-  max-width: calc(100% - max(16px, var(--s-24)));
+  max-width: calc(100% - max(calc(16 * var(--px)), var(--s-24)));
 }
 .mn-setup__facts {
-  /* 10px까지. 낮은 창에서는 지도와 함께 이 틈도 줄어(6px까지) 카드 높이가 지도(88px 바닥)에 맞는다. */
-  margin-top: max(calc(10px - min(4px, var(--squeeze))), calc(24 * var(--pu) - var(--squeeze) * 0.05));
+  margin-top: max(calc(10 * var(--px)), calc(24 * var(--pu)));
   flex-wrap: nowrap;
 }
 .mn-setup__facts .k-cell {
-  padding: 0 max(12px, calc(20 * var(--u)));
+  padding: 0 max(calc(12 * var(--px)), calc(20 * var(--u)));
 }
 .mn-setup__facts .k-cell:first-child {
   padding-left: 0;
@@ -85,7 +90,7 @@
   line-height: 1.1;
 }
 
-/* ── 설정 줄: 이름표 │ 네 칸 격자(트랙 줄만 빼고 칸이 세로로 맞는다) │ 거기서 나오는 값 ── */
+/* ── 설정 줄: 이름표 │ 네 칸 격자(칸이 세로로 맞는다) │ 거기서 나오는 값 ── */
 .mn-setup__rows {
   display: grid;
   gap: var(--cell-gap);
@@ -126,8 +131,8 @@
 /* 아이콘(선 그림): 굵기는 크기와 상관없이 일정하다. */
 .mn-ico {
   flex: none;
-  width: max(22px, calc(34 * var(--pu)));
-  height: max(22px, calc(34 * var(--pu)));
+  width: max(calc(22 * var(--px)), calc(34 * var(--pu)));
+  height: max(calc(22 * var(--px)), calc(34 * var(--pu)));
   fill: none;
   stroke: currentColor;
   stroke-width: max(1.3px, calc(1.7 * var(--pu)));
@@ -148,13 +153,20 @@
   line-height: 1;
 }
 
-/* 트랙 고르기(트랙이 둘 이상일 때): 이름 칸. 이름이 길어 줄 폭 전체를 세 칸으로 나눈다.
- * 넷부터는 다음 줄로 넘어간다 — 그때는 ↓가 다음 항목이 아니라 둘째 줄 트랙을 고르므로 이 줄의 방향키 이동부터 고친다. */
+/*
+ * 서킷 고르기(트랙이 둘 이상일 때 — 카드 위, 단의 폭 전부): 늘 한 줄이고, 칸은 이름 길이만큼에 남는 폭을 똑같이 나눠 갖는다.
+ * 그래서 1280 창에서도 이름마다 양옆이 12px쯤 남아 포커스 판이 글자에 꽉 끼지 않는다(setup.browser.test). 다섯째 서킷이 들어오면 그 시험이 먼저 깨진다.
+ */
 .mn-setup .mn-setup__tracks {
-  grid-column: 2 / -1;
+  display: flex;
   justify-self: stretch;
-  grid-auto-flow: row;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mn-setup__tracks .k-seg__opt {
+  flex: 1 1 auto;
+}
+/* 낮은 창에서는 카드와의 틈도 4px까지 당긴다(이 줄이 늘린 높이만큼 — 1280×650의 긴 기록 도전 설정에서 출발 줄이 조작 안내 줄 위에 남게). */
+.mn-setup__circuits {
+  margin-bottom: calc(-1 * min(4 * var(--px), var(--squeeze)));
 }
 
 /* 친구 방의 랩 1~5: 다섯 칸이 위아래 줄의 네 칸과 같은 폭을 나눠 쓴다(양 끝이 맞는다). */
@@ -172,7 +184,7 @@
   justify-self: end;
   display: flex;
   align-items: baseline;
-  gap: max(5px, var(--s-8));
+  gap: max(calc(5 * var(--px)), var(--s-8));
   white-space: nowrap;
 }
 /*
@@ -195,7 +207,7 @@
   grid-column: 2 / -1;
   display: flex;
   align-items: center;
-  min-height: max(22px, calc(32 * var(--pu)));
+  min-height: max(calc(22 * var(--px)), calc(32 * var(--pu)));
   font-size: var(--fs-14);
   color: var(--mute);
   white-space: nowrap;
@@ -203,9 +215,9 @@
 .mn-setup__grip {
   position: relative;
   flex: none;
-  width: max(40px, calc(56 * var(--u)));
+  width: max(calc(40 * var(--px)), calc(56 * var(--u)));
   height: max(3px, calc(4 * var(--u)));
-  margin: 0 max(6px, var(--s-8)) 0 max(3px, var(--s-4));
+  margin: 0 max(calc(6 * var(--px)), var(--s-8)) 0 max(3px, var(--s-4));
   border-radius: 99px;
   background: var(--hair);
   overflow: hidden;
@@ -232,7 +244,7 @@
 /* ── 차 · 출발 ────────────────────────────────────────────────────────── */
 .mn-setup__foot {
   display: grid;
-  gap: max(10px, calc(16 * var(--pu)));
+  gap: max(calc(10 * var(--px)), calc(16 * var(--pu)));
 }
 .mn-setup__car {
   display: flex;
@@ -241,7 +253,7 @@
 }
 /* 썸네일 칸: 이름표 단 + 격자 두 칸. 차 이름은 격자의 셋째 칸 줄에서 시작한다. */
 .mn-setup__thumbbox {
-  --thumb-w: calc(var(--k-w) + 2 * var(--cell-w) + var(--cell-gap) - max(8px, calc(14 * var(--pu))));
+  --thumb-w: calc(var(--k-w) + 2 * var(--cell-w) + var(--cell-gap) - max(calc(8 * var(--px)), calc(14 * var(--pu))));
   flex: none;
   width: calc(var(--k-w) + 2 * (var(--cell-w) + var(--cell-gap)));
 }
@@ -271,14 +283,14 @@
 .mn-setup__paint {
   display: inline-flex;
   align-items: center;
-  gap: max(5px, var(--s-8));
+  gap: max(calc(5 * var(--px)), var(--s-8));
   margin-top: calc(2 * var(--u));
   font-size: var(--fs-12);
   color: var(--mute);
 }
 .mn-setup__paintdot {
-  width: max(9px, calc(10 * var(--u)));
-  height: max(9px, calc(10 * var(--u)));
+  width: max(calc(9 * var(--px)), calc(10 * var(--u)));
+  height: max(calc(9 * var(--px)), calc(10 * var(--u)));
   border-radius: 50%;
   background: var(--c);
   box-shadow: inset 0 0 0 1px rgba(var(--paper-rgb), 0.3);
@@ -293,8 +305,8 @@
   flex: none;
 }
 .mn-setup__actions .k-btn--go {
-  min-width: max(144px, calc(212 * var(--u)));
-  min-height: max(44px, calc(60 * var(--pu)));
+  min-width: max(calc(144 * var(--px)), calc(212 * var(--u)));
+  min-height: max(calc(44 * var(--px)), calc(60 * var(--pu)));
 }
 
 /* 이 트랙의 최고 랩(출발 줄 오른쪽 끝): 남은 폭을 다 쓰고 오른쪽으로 붙인다. */
@@ -329,7 +341,7 @@
 /* 받는 중(「내 기록」을 처음 받는 동안): 시각(킷 .k-skel--time) · 차 이름 자리의 빈 막대(킷 skelText — 그 글자 줄 그대로, 차 이름은 짧고 흐리게). */
 .mn-setup__skel-m {
   width: calc(72 * var(--u));
-  min-width: 54px;
+  min-width: calc(54 * var(--px));
   opacity: 0.6;
 }
 
@@ -340,7 +352,7 @@
   grid-column: 2 / -1;
   display: grid;
   align-content: center;
-  min-height: max(22px, calc(32 * var(--pu)));
+  min-height: max(calc(22 * var(--px)), calc(32 * var(--pu)));
   font-size: var(--fs-14);
   line-height: 1.35;
   color: var(--paper);
@@ -353,7 +365,7 @@
 .mn-setup__goal {
   align-items: baseline;
   margin-top: max(2px, calc(6 * var(--pu)));
-  padding-top: max(8px, calc(14 * var(--pu)));
+  padding-top: max(calc(8 * var(--px)), calc(14 * var(--pu)));
   border-top: 1px solid var(--hair);
 }
 .mn-setup__goal-body {
@@ -361,7 +373,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  column-gap: max(12px, var(--s-16));
+  column-gap: max(calc(12 * var(--px)), var(--s-16));
   min-width: 0;
 }
 .mn-setup__goal-v {

@@ -111,7 +111,7 @@
 }
 
 .hud-ss__label {
-  font-size: max(12px, calc(13 * var(--u)));
+  font-size: max(calc(12 * var(--px)), calc(13 * var(--u)));
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--hud-nitro);

@@ -1,5 +1,5 @@
 import { chartUv, type Chart } from './charts.ts';
-import { slopeAt, type Raster } from './raster.ts';
+import { slopeAt, type Raster } from '../../land/bake/raster.ts';
 import { buildRtin } from './rtin.ts';
 
 /** 꼭짓점 하나: 격자 x·높이·격자 z·층(u16 × 4), 층 안 텍스처 자리(u16 × 2, 0~1), 면 방향(i8 × 4). */

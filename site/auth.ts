@@ -22,9 +22,10 @@ import { alive } from './life';
 const TRACKS: [id: TrackId, ko: string][] = [
   ['coast', '크레센트 베이'],
   ['alpine', '알프스 밸리'],
+  ['canyon', '레드 캐니언'],
   ['city', '네오 시티'],
 ];
-export type TrackId = 'coast' | 'alpine' | 'city';
+export type TrackId = 'coast' | 'alpine' | 'canyon' | 'city';
 
 /** 서킷마다 보이는 두 값과 순서(내 기록 표의 열 — 이름은 게임 「내 기록」 화면의 「기록 도전」 줄과 같은 말). */
 const KINDS: [kind: LapKind, ko: string][] = [

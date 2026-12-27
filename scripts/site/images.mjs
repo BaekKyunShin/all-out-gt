@@ -23,18 +23,22 @@ const JOBS = [
   { name: 'circuit-city', src: 'docs/screenshots/landing/city-rain-gtr.jpg', crop: { left: 0, top: 300, width: 2560, height: 1097 }, widths: [960, 1600, 2560] },
   // 알프스 밸리 서킷 띠: 후보 열한 장 가운데 사용자가 고른 1번(2026-12-24, 눈 내리는 낮의 베터호른). 자리·카메라는 docs/plans/2026-12-23-alpine-track/landing-candidates.json의 07-snow-peak(원본은 로컬에만 — 아래 주석).
   { name: 'circuit-alpine', src: 'docs/screenshots/landing/snow-alpine-banner.jpg', widths: [960, 1600, 2560, 3840] },
+  // 레드 캐니언 서킷 띠: 후보 다섯 장 가운데 사용자가 고른 4번(2026-12-26, 노을 진 쌍둥이 바위탑과 노란 812). 값은 docs/plans/2026-12-25-canyon-track/band-shots.json의 4-twin-towers, 위아래로 가운데보다 살짝 위(48.2%)를 자른다. 하늘이 넓어 기본 품질에서는 옅은 색 변화가 네모나게 뭉친다 → 86.
+  { name: 'circuit-canyon', src: 'docs/screenshots/landing/sunset-canyon-towers.jpg', crop: { left: 0, top: 555, width: 3840, height: 972 }, widths: [960, 1600, 2560, 3840], quality: 86 },
   // docs/screenshots/landing/의 원본은 저장소에 넣지 않는다(메인 체크아웃에만 둔다). 만들어진 webp만 커밋한다.
   // 2026-12-25에 새로 찍은 사진의 차·자리·카메라 값은 docs/plans/2026-12-25-landing-photos/에 있다.
   // 첫 화면 띠의 첫 장(LCP)과 셋째 장. 계기판 없는 2560×1440 화면.
   { name: 'sunset-lambo', src: 'docs/screenshots/sunset-coast-lambo-rear-34.jpg', widths: [960, 1280, 1600, 1920, 2560] },
   { name: 'alpine-amg', src: 'docs/screenshots/landing/hero-alpine-amg-side.jpg', widths: [960, 1280, 1600, 1920, 2560] },
-  // 게임 화면 띠 여섯 장(사용자 고름, 2026-12-25). 칸이 최대 34vw라 1600까지. 노을 911은 왼쪽 전조등 얼룩과 아래 노면을 버리고 자른다.
+  // 게임 화면 띠 일곱 장(사용자 고름 — 협곡의 두 장은 2026-12-26, 나머지는 2026-12-25). 칸이 최대 34vw라 1600까지. 노을 911은 왼쪽 전조등 얼룩과 아래 노면을 버리고 자른다.
   { name: 'sunset-alpine-porsche', src: 'docs/screenshots/landing/alpine-sunset-porsche.jpg', crop: { left: 440, top: 0, width: 1824, height: 1026 }, widths: [960, 1600] },
-  { name: 'rain-city-mclaren', src: 'docs/screenshots/landing/city-rain-mclaren.jpg', widths: [960, 1600] },
   { name: 'day-lambo-front', src: 'docs/screenshots/front-day-city-lambo.jpg', widths: [960, 1600] },
   { name: 'snow-alpine-bmw', src: 'docs/screenshots/landing/alpine-snow-bmw.jpg', widths: [960, 1600] },
   { name: 'sunset-coast-mazda', src: 'docs/screenshots/landing/coast-sunset-mazda.jpg', widths: [960, 1600] },
   { name: 'day-city-battle', src: 'docs/screenshots/landing/city-day-battle.jpg', widths: [960, 1600] },
+  // 협곡의 두 장: 값은 docs/plans/2026-12-25-canyon-track/landing-shots.json의 D-gallery-ferrari-night · E-gallery-taycan-day.
+  { name: 'night-canyon-ferrari', src: 'docs/screenshots/landing/canyon-night-ferrari.jpg', widths: [960, 1600] },
+  { name: 'day-canyon-taycan', src: 'docs/screenshots/landing/canyon-day-taycan.jpg', widths: [960, 1600] },
   // 친구 방 초대 안내(휴대폰, site/invite.ts)의 바탕: 대기실에 혼자 선 내 차. 확정한 시안의 사진 그대로.
   { name: 'invite', src: 'lab/plates/room-solo.jpg', widths: [1280, 1920] },
 ];

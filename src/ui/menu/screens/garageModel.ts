@@ -183,12 +183,13 @@ const MIN_SCALE = 0.5;
 /**
  * 모델명을 폭 avail(px) 안에 넣는다. measure = 기본 크기에서 글자 폭(px)을 재는 함수.
  * 들어가면 그대로, 조금 넘치면 한 줄을 지키며 살짝 줄이고, 많이 넘치면 긴 쪽이 가장 짧아지는 낱말 경계에서 두 줄로 나눈다.
+ * most = 쓸 수 있는 줄 수(낮은 창은 한 줄 — garage.css --name-lines): 1이면 많이 넘쳐도 나누지 않고 줄인다.
  */
-export function fitName(name: string, avail: number, measure: (text: string) => number): NameFit {
+export function fitName(name: string, avail: number, measure: (text: string) => number, most = 2): NameFit {
   const full = measure(name);
   if (!(avail > 0) || !(full > 0) || full <= avail) return { lines: [name], scale: 1 };
   const words = name.split(' ').filter((w) => w !== '');
-  if (full * KEEP_ONE_LINE <= avail || words.length < 2) return { lines: [name], scale: Math.max(MIN_SCALE, avail / full) };
+  if (full * KEEP_ONE_LINE <= avail || words.length < 2 || most < 2) return { lines: [name], scale: Math.max(MIN_SCALE, avail / full) };
   let lines: string[] = [name];
   let widest = Infinity;
   for (let i = 1; i < words.length; i++) {

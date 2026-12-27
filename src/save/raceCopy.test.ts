@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, type Rng } from '../core/rng';
+import { CARS as ALL_CARS } from '../data/cars';
+import { TRACKS as ALL_TRACKS } from '../data/tracks';
 import type { RaceResult, RaceTrackRow } from '../online/types';
 import { emptyCopy, mergeCopies, parseCopy, serialize, type LocalRace, type RaceCopy, type Settled } from './raceCopy';
 
@@ -102,5 +104,34 @@ describe('parseCopy · serialize — 사본 원문 왕복(무작위)', () => {
         expect(serialize(read as RaceCopy), `시드 ${seed}`).toBe(raw);
       }
     });
+  });
+});
+
+describe('저장 꼴 버전', () => {
+  it('읽기 검사가 아는 서킷과 차가 바뀌면 버전도 올린다 — 안 올리면 배포 날 옛 탭이 모르는 서킷의 판을 지우고 새 탭이 되살리기를 끝없이 되풀이한다', () => {
+    const { version } = JSON.parse(serialize(emptyCopy())) as { version: number };
+    expect({ version, tracks: ALL_TRACKS.map((t) => t.id).sort(), cars: ALL_CARS.map((c) => c.id).sort() }, 'raceCopy.ts의 VERSION을 올리고 이 목록을 고친다').toEqual({
+      version: 3,
+      tracks: ['alpine', 'canyon', 'city', 'coast', 'proving'],
+      cars: [
+        'audi-r8-v10',
+        'bmw-m4-csl',
+        'bugatti-chiron-super-sport',
+        'ferrari-812-competizione',
+        'ford-mustang-gt500',
+        'lamborghini-aventador-svj',
+        'mazda-rx7',
+        'mclaren-720s',
+        'mercedes-amg-gt-black-series',
+        'nissan-gtr-nismo',
+        'porsche-911-gt3-rs',
+        'porsche-taycan-turbo-gt',
+      ],
+    });
+  });
+
+  it('협곡이 없던 빌드의 사본(2)은 꼴이 같으니 못 보낸 판까지 그대로 읽는다', () => {
+    const raw = serialize({ server: null, settled: [], local: [{ result: raceResult(createRng(1)), date: iso(1), sent: false }] });
+    expect(parseCopy(raw.replace('"version":3', '"version":2'))).toEqual(parseCopy(raw));
   });
 });

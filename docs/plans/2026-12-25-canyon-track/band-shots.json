@@ -1,0 +1,7 @@
+[
+{"name":"1-aerial-gorge","car":"porsche-911-gt3-rs","paint":"f4f4f4","ai":7,"tod":"sunset","exp":1.34,"v":36,"n":20,"blur":0.3,"shade":[-170,40,290],"half":130,"s":1100,"rivals":[{"i":0,"ds":-13.5,"lat":-2.2},{"i":1,"ds":-20,"lat":2.2},{"i":2,"ds":-36.5,"lat":-2.2},{"i":3,"ds":-43,"lat":2.2},{"i":4,"ds":-59.5,"lat":-2.2},{"i":5,"ds":-66,"lat":2.2},{"i":6,"ds":-82.5,"lat":-2.2}],"cam":{"pos":[-150,66,410],"look":[-214,16,60],"fov":62},"band":0.478,"phone":0.41},
+{"name":"2-side-cliffs","car":"porsche-taycan-turbo-gt","paint":"6fcab8","tod":"day","exp":1.04,"v":44,"n":22,"blur":0.5,"roll":0.25,"in":{"steer":0,"throttle":1,"nitro":false},"s":2775,"lat":-3.5,"cam":{"x":-12.6,"y":0.8,"z":0,"lx":0,"ly":2.2,"lz":0,"fov":65},"band":0.487,"phone":0.5},
+{"name":"3-front-valley","car":"ford-mustang-gt500","paint":"2f86e6","tod":"day","exp":1.04,"v":38,"n":50,"blur":0.7,"roll":0.25,"s":1818,"cam":{"x":2.2,"y":0.7,"z":14,"lx":0,"ly":2.5,"lz":-3,"fov":54},"band":0.51,"phone":0.5},
+{"name":"4-twin-towers","car":"ferrari-812-competizione","paint":"f2c000","tod":"sunset","exp":1.18,"v":44,"n":50,"blur":1,"roll":0.25,"s":2380,"cam":{"x":5,"y":0.42,"z":12,"lx":-1.4,"ly":3.3,"lz":-6,"fov":68},"band":0.482,"phone":0.625},
+{"name":"5-hairpin-drift","car":"mazda-rx7","paint":"f4f4f4","tod":"sunset","exp":1.16,"v":27,"n":85,"blur":0.8,"roll":0.5,"s":2086,"lat":4,"in":{"handbrake":true,"throttle":1,"nitro":false},"cam":{"aim":{"yaw":-69.5,"pitch":8.8,"D":9.4,"fov":72,"sx":0.475,"sy":0.625}},"band":0.495,"phone":0.36}
+]

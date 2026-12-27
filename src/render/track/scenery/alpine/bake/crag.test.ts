@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { carve, type RoadPoint } from './carve';
+import { carve, type RoadPoint } from '../../land/bake/carve';
 import { crag, reliefOf } from './crag';
-import { makeRaster, sample } from './raster';
+import { makeRaster, sample } from '../../land/bake/raster';
 
 const road: RoadPoint[] = Array.from({ length: 201 }, (_, s) => ({ x: 0, y: 10, z: s, lx: 1, lz: 0, slope: 0, half: 9, left: 12, right: 12 }));
 const N = 401;

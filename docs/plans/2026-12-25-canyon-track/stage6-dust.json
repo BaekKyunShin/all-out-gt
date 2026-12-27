@@ -1,0 +1,14 @@
+{"sets":[
+{"q":"track=canyon&ai=0&tod=day&weather=fog&car=porsche-911-gt3-rs","shots":[
+ {"name":"dust-day-fog-back","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":-3.0,"y":1.9,"z":-10,"lx":0.8,"ly":1.0,"lz":4,"fov":50}},
+ {"name":"dust-day-fog-front","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":5.5,"y":1.4,"z":7.5,"lx":0,"ly":0.9,"lz":-3,"fov":46}}]},
+{"q":"track=canyon&ai=0&tod=sunset&weather=fog&car=porsche-911-gt3-rs","shots":[
+ {"name":"dust-sunset-fog-back","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":-3.0,"y":1.9,"z":-10,"lx":0.8,"ly":1.0,"lz":4,"fov":50}},
+ {"name":"dust-sunset-fog-front","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":5.5,"y":1.4,"z":7.5,"lx":0,"ly":0.9,"lz":-3,"fov":46}}]},
+{"q":"track=canyon&ai=0&tod=night&weather=clear&car=porsche-911-gt3-rs","shots":[
+ {"name":"dust-night-clear-back","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":-3.0,"y":1.9,"z":-10,"lx":0.8,"ly":1.0,"lz":4,"fov":50}},
+ {"name":"dust-night-clear-front","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":5.5,"y":1.4,"z":7.5,"lx":0,"ly":0.9,"lz":-3,"fov":46}}]},
+{"q":"track=canyon&ai=0&tod=night&weather=fog&car=porsche-911-gt3-rs","shots":[
+ {"name":"dust-night-fog-back","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":-3.0,"y":1.9,"z":-10,"lx":0.8,"ly":1.0,"lz":4,"fov":50}},
+ {"name":"dust-night-fog-front","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":5.5,"y":1.4,"z":7.5,"lx":0,"ly":0.9,"lz":-3,"fov":46}}]}
+]}

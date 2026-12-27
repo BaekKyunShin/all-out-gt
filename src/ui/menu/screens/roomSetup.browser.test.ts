@@ -58,10 +58,10 @@ describe('방장의 레이스 설정', () => {
   it('트랙 · 시간대 · 날씨 · 랩 수 · 차 등급 · 친구 차. 값은 저장된 것이 아니라 방의 것이고, 상대 차와 내 차는 없다', async () => {
     await open(roomWith({ trackId: 'city', laps: 4, timeOfDay: 'night', weather: 'rain', classes: ['A', 'B'], bump: false }));
     expect(m.$('.mn-head')!.textContent).toBe('레이스 설정');
-    expect(m.texts('.mn-setup__k')).toEqual(['트랙', '시간대', '날씨', '랩 수', '차 등급', '친구 차']);
+    expect(m.texts('.mn-setup__k')).toEqual(['시간대', '날씨', '랩 수', '차 등급', '친구 차']); // 서킷 이름 줄은 이름표 없이 카드 위에 선다
     expect(['트랙', '시간대', '날씨', '랩 수', '차 등급', '친구 차'].map(chosen)).toEqual(['네오 시티 서킷', '밤', '비', '4랩', 'A 이하', '통과']);
     expect(m.$$('[aria-label="랩 수"] .k-f')).toHaveLength(5);
-    expect(m.$('.k-track__name')!.textContent).toBe('네오 시티 서킷');
+    expect(m.$('.k-track__map')!.getAttribute('aria-label')).toBe('네오 시티 서킷 지도');
     expect(m.$('.mn-setup__effect')!.textContent).toContain('젖은 노면');
     expect(m.$('.mn-setup__car')).toBeNull();
     expect(m.$$('.mn-setup .k-btn').map((el) => el.textContent)).toEqual(['대기실로']);
@@ -149,7 +149,7 @@ describe('방장의 레이스 설정', () => {
     await press('{Escape}{Escape}');
     expect(m.screen()).toBe('main');
     m.menu.go('setup');
-    expect(m.texts('.mn-setup__k')).toEqual(['트랙', '시간대', '날씨', '랩 수', '상대 차']);
+    expect(m.texts('.mn-setup__k')).toEqual(['시간대', '날씨', '랩 수', '상대 차']);
     expect(chosen('랩 수')).toBe(`${was.laps}랩`);
   });
 });
@@ -238,7 +238,7 @@ describe('배치', () => {
     for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish(); // 떠오르는 연출이 끝난 자리
     const box = (el: Element): DOMRect => el.getBoundingClientRect();
     expect(box(go()).bottom).toBeLessThan(box(m.$('.mn-bar')!).top);
-    const rows = m.$$('.mn-setup__row').map(box);
+    const rows = [m.$('[aria-label="트랙"]')!, m.$('.mn-setup__track')!, ...m.$$('.mn-setup__row')].map(box);
     rows.slice(1).forEach((r, i) => expect(r.top).toBeGreaterThanOrEqual(rows[i]!.bottom));
     // 다섯 칸짜리 랩 줄도 네 칸짜리 줄과 양 끝이 맞는다
     const [lap, weather] = [box(m.$('[aria-label="랩 수"]')!), box(m.$('[aria-label="날씨"]')!)];

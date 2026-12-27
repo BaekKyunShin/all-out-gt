@@ -283,6 +283,11 @@ describe('fitName — 긴 모델명', () => {
     expect(fit.scale).toBeCloseTo(100 / 120, 5);
   });
 
+  it('낮은 창(한 줄만)에서는 많이 넘쳐도 나누지 않고 줄인다', () => {
+    expect(fitName('Mustang Shelby GT500', 130, measure, 1)).toEqual({ lines: ['Mustang Shelby GT500'], scale: 0.65 });
+    expect(fitName('911 GT3 RS', 200, measure, 1)).toEqual({ lines: ['911 GT3 RS'], scale: 1 });
+  });
+
   it('나눌 곳이 없는 긴 낱말은 줄이기만 한다(바닥 아래로는 줄이지 않는다)', () => {
     expect(fitName('Competizione', 90, measure)).toEqual({ lines: ['Competizione'], scale: 0.75 });
     expect(fitName('Competizione', 30, measure).scale).toBe(0.5);

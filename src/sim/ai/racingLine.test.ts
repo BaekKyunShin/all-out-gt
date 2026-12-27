@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CANYON_CIRCUIT } from '../../data/tracks/canyon';
 import { CITY_CIRCUIT } from '../../data/tracks/city';
 import { buildTrack } from '../track/track';
-import { buildRacingLine, linePoint } from './racingLine';
+import { buildRacingLine, linePoint, RIVAL_LINE, rivalLine } from './racingLine';
 
 const track = buildTrack(CITY_CIRCUIT.layout);
 const line = buildRacingLine(track, { margin: 1.4, lateralAccel: 11, brakeAccel: 9, topSpeed: 90 });
@@ -57,5 +58,30 @@ describe('buildRacingLine', () => {
     const p = linePoint(track, line, i);
     expect(p.x).toBeCloseTo(track.px[i]! + track.lx[i]! * line.offset[i]!, 6);
     expect(p.z).toBeCloseTo(track.pz[i]! + track.lz[i]! * line.offset[i]!, 6);
+  });
+});
+
+describe('언덕 꼭대기(crests)', () => {
+  const canyon = buildTrack(CANYON_CIRCUIT.layout);
+  const plain = buildRacingLine(canyon, RIVAL_LINE);
+  const wary = buildRacingLine(canyon, { ...RIVAL_LINE, crests: true });
+  const at = (s: number): number => Math.round(s / canyon.spacing);
+
+  it('꼭대기에서 바로 꺾는 자리(협곡 입구)는 속도를 낮추고, 어디서도 더 빨라지지 않는다. 주행선은 그대로다', () => {
+    expect(wary.speed[at(665)]!).toBeLessThan(plain.speed[at(665)]! * 0.95);
+    for (let i = 0; i < canyon.count; i++) expect(wary.speed[i]!).toBeLessThanOrEqual(plain.speed[i]!);
+    expect(wary.offset).toEqual(plain.offset);
+  });
+
+  it('평평한 길에서는 한 비트도 바뀌지 않는다', () => {
+    const flat = buildTrack({ ...CANYON_CIRCUIT.layout, points: CANYON_CIRCUIT.layout.points.map((p) => ({ ...p, y: 0 })) });
+    expect(buildRacingLine(flat, { ...RIVAL_LINE, crests: true }).speed).toEqual(buildRacingLine(flat, RIVAL_LINE).speed);
+  });
+
+  it('상대 차의 주행선은 서킷이 정한다: 켜지 않은 서킷은 전과 같다', () => {
+    expect(rivalLine(track, CITY_CIRCUIT)).toEqual(buildRacingLine(track, RIVAL_LINE));
+    expect(rivalLine(canyon, CANYON_CIRCUIT)).toEqual(wary);
+    expect(wary.crest!.some((k) => k > 0)).toBe(true);
+    expect(plain.crest).toBeUndefined();
   });
 });

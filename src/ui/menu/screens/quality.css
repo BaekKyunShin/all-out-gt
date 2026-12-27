@@ -7,7 +7,7 @@
 .mn-quality {
   position: relative;
   width: calc(720 * var(--u));
-  min-width: min(420px, 100%);
+  min-width: min(calc(420 * var(--px)), 100%);
   max-width: 100%;
   padding: var(--s-32) var(--s-32) calc(28 * var(--u));
   display: flex;

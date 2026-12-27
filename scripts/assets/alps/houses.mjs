@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { houseOf, packHouses, parseBuildings, placeHouses, sees } from '../../../src/render/track/scenery/alpine/bake/houses.ts';
-import { sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { sample } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { addCredit, download, OUT, ROOT } from '../lib.mjs';
 import { DIR } from './fetch.mjs';
 import { course } from './ground.mjs';

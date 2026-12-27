@@ -1,26 +1,16 @@
 import {
   BufferAttribute,
-  CompressedArrayTexture,
-  DataArrayTexture,
   DoubleSide,
   Float32BufferAttribute,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  LinearFilter,
-  LinearMipmapLinearFilter,
   Mesh,
   MeshDepthMaterial,
   MeshStandardMaterial,
-  NoColorSpace,
-  RGBA_S3TC_DXT5_Format,
-  RGBAFormat,
   Sphere,
-  SRGBColorSpace,
-  UnsignedByteType,
   Vector3,
   Vector4,
-  type CompressedPixelFormat,
   type Material,
   type WebGLRenderer,
 } from 'three';
@@ -28,10 +18,11 @@ import treesJson from '../../../../data/alpsTrees.json';
 import spotsJson from '../../../../data/alpsTreeSpots.json';
 import type { TimeOfDay } from '../../../../data/conditions';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../../core/materialPatch';
-import { AtlasPool } from './atlasPool';
+import { AtlasPool } from '../land/atlasPool';
+import { impostorDirect, IMPOSTOR_FAR_LIGHT, IMPOSTOR_NORMAL, IMPOSTOR_OCCLUSION, IMPOSTOR_PARS, impostorAtlas, impostorColor } from '../land/impostor';
 import { unpackTrees, type AlpsTree } from './bake/treetops';
 import { alpsUrl } from './meta';
-import { veiled, type VeilUniforms } from './veil';
+import { veiled, type VeilUniforms } from '../land/veil';
 
 /** 구운 나무 한 종(scripts/assets/conifers.mjs). 그림 층 하나를 쓰고, 길이는 원본 모델 기준(m). */
 export interface ForestKind {
@@ -194,52 +185,7 @@ vec3 plantTree() {
 }
 `;
 
-const FRAGMENT_COMMON = /* glsl */ `
-uniform sampler2DArray uTreeColor;
-varying vec3 vTreeAt;
-varying vec4 vTreeAz;
-varying vec3 vTreeSun;
-#ifdef FOREST_NEAR
-varying vec4 vTreeNext;
-#endif
-/** 덮임(알파): 멀어져 밉맵이 작아질수록 키워 잎이 성겨지지 않게 한다. */
-float treeCover(float a) {
-  vec2 dx = dFdx(vTreeAt.xy) * vec2(${LAYER.width.toFixed(1)}, ${LAYER.height.toFixed(1)});
-  vec2 dy = dFdy(vTreeAt.xy) * vec2(${LAYER.width.toFixed(1)}, ${LAYER.height.toFixed(1)});
-  return a * (1.0 + max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))) * 0.22);
-}
-vec4 treeColor() {
-  vec4 c = texture(uTreeColor, vTreeAt);
-  #ifdef FOREST_NEAR
-    vec4 d = texture(uTreeColor, vec3(vTreeNext.xy, vTreeAt.z));
-    // 색은 덮인 만큼만 섞는다(한쪽에만 있는 가지가 빈자리 색에 물들지 않게).
-    float w0 = c.a * (1.0 - vTreeNext.z);
-    float w1 = d.a * vTreeNext.z;
-    c = vec4((c.rgb * w0 + d.rgb * w1) / max(w0 + w1, 1e-3), w0 + w1);
-  #endif
-  c.a = treeCover(c.a);
-  return c;
-}
-`;
-
-const FRAGMENT = FRAGMENT_COMMON + /* glsl */ `
-uniform sampler2DArray uTreeNormal;
-uniform vec3 uTreeSunView;
-float tLeaf;
-float tOpen;
-vec3 tNW;
-vec3 octDecode(vec2 f) {
-  vec3 n = vec3(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
-  float t = max(-n.z, 0.0);
-  n.x += n.x >= 0.0 ? -t : t;
-  n.y += n.y >= 0.0 ? -t : t;
-  return normalize(n);
-}
-/** 프레임 공간(오른쪽, 위, 카메라 쪽) 노멀 → 월드. az = (cos, sin) 프레임 방위. */
-vec3 frameToWorld(vec3 n, vec2 az) {
-  return vec3(n.x * az.x + n.z * az.y, n.y, -n.x * az.y + n.z * az.x);
-}
-`;
+const COLOR = impostorColor(LAYER.width, LAYER.height);
 
 /** 바탕색(잎은 나무마다 색 조금씩) · 노멀 · 하늘이 보이는 정도 · 눈 · 젖음. 알파를 다 거른 뒤에 노멀을 읽는다. */
 const SURFACE = /* glsl */ `
@@ -275,61 +221,6 @@ const SHADE = /* glsl */ `
 }
 `;
 
-const NORMAL = /* glsl */ `
-normal = normalize((viewMatrix * vec4(tNW, 0.0)).xyz);
-{
-  // 판 그림에서는 시선 반대쪽 면이 보일 수 없다: 스치는 각의 흰 반사가 생기지 않게 시선 쪽으로 당긴다.
-  vec3 v = normalize(vViewPosition);
-  normal = normalize(normal + v * max(0.0, 0.3 - dot(normal, v)));
-}
-`;
-
-/** 가까운 나무의 빛: 감싸는 확산 + 역광에서 비치는 잎. 해에는 산 그림자를 곱하고, 전조등·투광등은 덜 받는다(갓을 씌운 등은 아래를 비춰 가지 위쪽까지 닿지 않는다). */
-const RE_DIRECT = /* glsl */ `
-void RE_Direct_Tree( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
-  float sun = step( 0.9999, dot( directLight.direction, uTreeSunView ) );
-  vec3 lightColor = directLight.color * mix( 0.45 * smoothstep( 60.0, 35.0, length( geometryPosition ) ), vTreeSun.x, sun );
-  float nl = dot( geometryNormal, directLight.direction );
-  float wrap = 0.25 * tLeaf;
-  float back = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 4.0 );
-  float through = ( saturate( - nl ) * 0.3 + back ) * tLeaf * uTreeTune.z;
-  reflectedLight.directDiffuse += lightColor * BRDF_Lambert( material.diffuseContribution ) * mix( 1.0, tOpen, 0.55 ) * ( saturate( ( nl + wrap ) / ( 1.0 + wrap ) ) + vec3( 1.0, 1.1, 0.5 ) * through );
-}
-#undef RE_Direct
-#define RE_Direct RE_Direct_Tree
-`;
-
-/** 먼 나무의 빛: 해 + 하늘만(산 재질과 같은 셈). */
-const FAR_LIGHT = /* glsl */ `
-{
-  vec3 albedo = BRDF_Lambert(diffuseColor.rgb);
-  vec3 sky = ambientLightColor;
-  #if NUM_HEMI_LIGHTS > 0
-    sky += getHemisphereLightIrradiance(hemisphereLights[0], normal);
-  #endif
-  #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
-    sky += getIBLIrradiance(normal);
-  #endif
-  vec3 sun = vec3(0.0);
-  #if NUM_DIR_LIGHTS > 0
-    vec3 to = directionalLights[0].direction;
-    float nl = dot(normal, to);
-    float wrap = 0.25 * tLeaf;
-    float back = pow(saturate(dot(-normalize(vViewPosition), to)), 4.0);
-    float through = (saturate(-nl) * 0.3 + back) * tLeaf * uTreeTune.z;
-    sun = directionalLights[0].color * vTreeSun.x * mix(1.0, tOpen, 0.55) * (saturate((nl + wrap) / (1.0 + wrap)) + vec3(1.0, 1.1, 0.5) * through);
-  #endif
-  reflectedLight.directDiffuse = sun * albedo;
-  reflectedLight.indirectDiffuse = sky * albedo;
-}
-`;
-
-const OCCLUSION = /* glsl */ `
-reflectedLight.indirectDiffuse *= tOpen;
-reflectedLight.indirectSpecular *= tOpen * tOpen * 0.5;
-reflectedLight.directSpecular *= 0.0;
-`;
-
 const SUN_PICK: Record<TimeOfDay, [number, number, number]> = { day: [1, 0, 0], sunset: [0, 1, 0], night: [0, 0, 1] };
 
 function createMaterials(veil: VeilUniforms): { near: MeshStandardMaterial; far: MeshStandardMaterial; depth: MeshDepthMaterial; uniforms: ReturnType<typeof uniformsOf> } {
@@ -343,7 +234,7 @@ function createMaterials(veil: VeilUniforms): { near: MeshStandardMaterial; far:
       key: near ? 'alps-tree-near' : 'alps-tree-far',
       uniforms: { ...uniforms, uTreeSunView: GLOBAL_UNIFORMS.uFogSunDirView },
       vertexHeader: `${VERTEX}uniform vec3 uTreeSunView;`,
-      fragmentHeader: `uniform vec4 uTreeTune;\nuniform vec3 uTreeDeep;\n${FRAGMENT}`,
+      fragmentHeader: `uniform vec4 uTreeTune;\nuniform vec3 uTreeDeep;\n${COLOR}${IMPOSTOR_PARS}`,
       vertexAfter: [
         ['#include <beginnormal_vertex>', 'vec3 tAt = plantTree();\nobjectNormal = tTo;'],
         ['#include <begin_vertex>', 'transformed = tAt;'],
@@ -353,11 +244,11 @@ function createMaterials(veil: VeilUniforms): { near: MeshStandardMaterial; far:
       fragmentAfter: [
         ['#include <color_fragment>', SURFACE],
         ['#include <alphatest_fragment>', SHADE],
-        ['#include <normal_fragment_maps>', NORMAL],
-        ['#include <aomap_fragment>', OCCLUSION],
-        ...(near ? ([['#include <lights_physical_pars_fragment>', RE_DIRECT]] as [string, string][]) : []),
+        ['#include <normal_fragment_maps>', IMPOSTOR_NORMAL],
+        ['#include <aomap_fragment>', IMPOSTOR_OCCLUSION],
+        ...(near ? ([['#include <lights_physical_pars_fragment>', impostorDirect()]] as [string, string][]) : []),
       ],
-      fragmentReplace: near ? [] : [['#include <lights_fragment_begin>', ''], ['#include <lights_fragment_maps>', FAR_LIGHT], ['#include <lights_fragment_end>', '']],
+      fragmentReplace: near ? [] : [['#include <lights_fragment_begin>', ''], ['#include <lights_fragment_maps>', IMPOSTOR_FAR_LIGHT], ['#include <lights_fragment_end>', '']],
     });
   };
   const depth = new MeshDepthMaterial();
@@ -366,7 +257,7 @@ function createMaterials(veil: VeilUniforms): { near: MeshStandardMaterial; far:
     key: 'alps-tree-depth',
     uniforms,
     vertexHeader: VERTEX,
-    fragmentHeader: FRAGMENT_COMMON,
+    fragmentHeader: COLOR,
     vertexAfter: [['#include <begin_vertex>', 'transformed = plantTree();']],
     fragmentAfter: [['#include <map_fragment>', 'if (treeColor().a < 0.5) discard;']],
   });
@@ -409,8 +300,8 @@ export class Forest {
           if (!r.ok) throw new Error(`trees.bin: ${r.status}`);
           return new Uint8Array(await r.arrayBuffer());
         }),
-        this.atlas(pool, 'color'),
-        this.atlas(pool, 'normal'),
+        impostorAtlas(this.renderer, pool, 'color', FOREST_KINDS.map((_, k) => alpsUrl(`tree_${k}_color.webp`)), LAYER.width, LAYER.height),
+        impostorAtlas(this.renderer, pool, 'normal', FOREST_KINDS.map((_, k) => alpsUrl(`tree_${k}_normal.webp`)), LAYER.width / 2, LAYER.height / 2),
       ]);
       this.owned.push(color, normal);
       if (this.dead) {
@@ -455,33 +346,6 @@ export class Forest {
     this.owned.push(g);
     this.group.add(mesh);
     return mesh;
-  }
-
-  private async atlas(pool: AtlasPool, what: 'color' | 'normal'): Promise<CompressedArrayTexture | DataArrayTexture> {
-    const ext = this.renderer.extensions;
-    const blocks = what === 'color' && ext.has('WEBGL_compressed_texture_s3tc') && ext.has('WEBGL_compressed_texture_s3tc_srgb');
-    const layers = (await Promise.all(FOREST_KINDS.map((_, k) => pool.run({
-      kind: what === 'color' ? 'cutout' : 'plain', url: new URL(alpsUrl(`tree_${k}_${what}.webp`), location.href).href, side: 0, count: 1, compress: blocks,
-    })))).flat();
-    const [w, h] = what === 'color' ? [LAYER.width, LAYER.height] : [LAYER.width / 2, LAYER.height / 2];
-    const levels = layers[0]!.map((first, m) => {
-      const data = new Uint8Array(first.length * layers.length);
-      layers.forEach((mips, l) => data.set(mips[m]!, l * first.length));
-      return { data, width: w >> m, height: h >> m };
-    });
-    let t: CompressedArrayTexture | DataArrayTexture;
-    if (blocks) t = new CompressedArrayTexture(levels, w, h, layers.length, RGBA_S3TC_DXT5_Format as CompressedPixelFormat, UnsignedByteType);
-    else {
-      t = new DataArrayTexture(levels[0]!.data, w, h, layers.length);
-      t.format = RGBAFormat;
-      t.generateMipmaps = true;
-    }
-    t.colorSpace = what === 'color' ? SRGBColorSpace : NoColorSpace;
-    t.magFilter = LinearFilter;
-    t.minFilter = LinearMipmapLinearFilter;
-    t.anisotropy = 2;
-    t.needsUpdate = true;
-    return t;
   }
 
   dispose(): void {

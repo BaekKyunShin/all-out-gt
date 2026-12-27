@@ -25,7 +25,8 @@ import {
 import { CURB_WIDTH } from '../../../../sim/track/surfaces';
 import type { Track } from '../../../../sim/track/track';
 import { patchMaterial } from '../../../core/materialPatch';
-import { MEADOW, shadedSunBegin, type GroundUniforms } from './ground';
+import { MEADOW, type GroundUniforms } from './ground';
+import { shadedSunBegin } from '../land/shadedSun';
 import type { Apron } from '../venue';
 import { ALPS_META, alpsUrl } from './meta';
 

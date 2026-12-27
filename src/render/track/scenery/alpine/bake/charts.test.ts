@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chartPoint, chartUv, packCharts, planCharts, type Chart } from './charts';
-import { makeRaster, sample, type Raster } from './raster';
+import { makeRaster, sample, type Raster } from '../../land/bake/raster';
 
 const N = 513;
 const field = (f: (x: number, z: number) => number): Raster => {

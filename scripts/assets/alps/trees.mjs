@@ -2,15 +2,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { roomTo } from '../../../src/render/track/scenery/alpine/bake/houses.ts';
-import { sample, slopeAt } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { sample, slopeAt } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { findTreetops, packTrees, placeTrees } from '../../../src/render/track/scenery/alpine/bake/treetops.ts';
-import { viewshed } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
+import { viewshed } from '../../../src/render/track/scenery/land/bake/viewshed.ts';
 import { OUT, ROOT } from '../lib.mjs';
 import { LIN } from './color.mjs';
 import { course, game } from './ground.mjs';
 import { NEAR, PIXEL } from './plan.mjs';
 import { loadRaster, sharedRaster } from './store.mjs';
-import { parallel } from './workers.mjs';
+import { parallel } from '../land/workers.mjs';
 
 /** 숲을 반만 막힌 것으로 치고 본 화면(앞 나무 사이로 뒤가 보인다). */
 export function seenJob({ eyes, share }, { h }) {

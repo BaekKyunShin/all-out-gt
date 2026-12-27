@@ -185,7 +185,7 @@
   font-size: var(--fs-28);
 }
 .k-list--xs .k-item {
-  min-height: max(30px, calc(40 * var(--u)));
+  min-height: max(calc(30 * var(--px)), calc(40 * var(--u)));
   padding: 0 var(--s-16);
   font-size: var(--fs-20);
   font-weight: 600;
@@ -198,7 +198,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--s-12);
-  min-height: max(40px, calc(56 * var(--u)));
+  min-height: max(calc(40 * var(--px)), calc(56 * var(--u)));
   padding: 0 calc(28 * var(--u));
   border-radius: var(--r-plate);
   box-shadow: inset 0 0 0 1px var(--faint);
@@ -272,7 +272,7 @@
   align-items: center;
   justify-content: center;
   min-width: calc(72 * var(--u));
-  min-height: max(30px, calc(44 * var(--u)));
+  min-height: max(calc(30 * var(--px)), calc(44 * var(--u)));
   padding: 0 var(--s-16);
   border-radius: var(--r-plate);
   font-size: var(--fs-20);
@@ -321,7 +321,7 @@
   align-items: center;
   justify-content: center;
   min-width: calc(52 * var(--u));
-  min-height: max(30px, calc(44 * var(--u)));
+  min-height: max(calc(30 * var(--px)), calc(44 * var(--u)));
   padding: 0 var(--s-16);
   border-radius: var(--r-plate);
   font-size: var(--fs-20);
@@ -380,7 +380,7 @@
   grid-template-columns: calc(96 * var(--u)) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--s-16);
-  min-height: max(26px, calc(36 * var(--u)));
+  min-height: max(calc(26 * var(--px)), calc(36 * var(--u)));
 }
 .k-stat__k {
   font-size: var(--fs-14);
@@ -455,7 +455,7 @@
  * 선 굵기는 지도 크기와 상관없이 같다(non-scaling-stroke).
  */
 .k-track {
-  --track-map-h: max(45px, calc(60 * var(--u)));
+  --track-map-h: max(calc(45 * var(--px)), calc(60 * var(--u)));
   --track-stroke: max(1.5px, calc(2 * var(--u)));
   display: flex;
   align-items: center;
@@ -487,12 +487,13 @@
   stroke: rgba(var(--paper-rgb), 0.16);
   stroke-width: calc(var(--track-stroke) * 4.5);
 }
-/* 주행선: 들어올 때(그리고 트랙을 바꿀 때) 출발선에서 한 바퀴 그려진다. */
+/*
+ * 주행선: 들어올 때(그리고 트랙을 바꿀 때) 출발선에서 한 바퀴 그려진다 — 그리는 동안만 길만 한 점선 한 토막을 밀어 넣고, 다 그리면 그냥 이어진 선이다.
+ * 선 굵기를 배율과 상관없이 두면(non-scaling-stroke) 점선 길이도 화면 px로 재므로, 지도의 배율(--k — parts.ts)만큼 늘려야 한 바퀴가 된다.
+ */
 .k-track__road {
   stroke-width: var(--track-stroke);
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: k-track-draw 900ms cubic-bezier(0.6, 0, 0.2, 1) 140ms forwards;
+  animation: k-track-draw 900ms cubic-bezier(0.6, 0, 0.2, 1) 140ms backwards;
 }
 .k-track__apex {
   fill: var(--ink);
@@ -507,14 +508,18 @@
   stroke-width: var(--track-stroke);
 }
 @keyframes k-track-draw {
+  from {
+    stroke-dasharray: var(--k, 1);
+    stroke-dashoffset: var(--k, 1);
+  }
   to {
+    stroke-dasharray: var(--k, 1);
     stroke-dashoffset: 0;
   }
 }
 /* 이미 보이던 지도(조용히 다시 그린 화면 — settleTrackMaps): 연출 없이 다 그린 꼴. */
 .k-track__map > .is-drawn {
   animation: none;
-  stroke-dashoffset: 0;
 }
 .k-track__info {
   display: grid;
@@ -573,8 +578,8 @@
 
 /* ── 색 견본(원형) — 판이 고리 모양으로 감싼다 ────────────────────────── */
 .k-swatch {
-  width: max(26px, calc(36 * var(--u)));
-  height: max(26px, calc(36 * var(--u)));
+  width: max(calc(26 * var(--px)), calc(36 * var(--u)));
+  height: max(calc(26 * var(--px)), calc(36 * var(--u)));
   border-radius: 50%;
   background: var(--c, #8a8f96);
   box-shadow: inset 0 0 0 1px rgba(var(--paper-rgb), 0.3);
@@ -594,7 +599,7 @@
   place-items: center;
   min-width: var(--key-h);
   height: var(--key-h);
-  padding: 0 max(6px, calc(8 * var(--u)));
+  padding: 0 max(calc(6 * var(--px)), calc(8 * var(--u)));
   border-radius: var(--r-plate);
   background: rgba(var(--paper-rgb), 0.07);
   box-shadow: inset 0 0 0 1px var(--faint);
@@ -650,7 +655,7 @@ button.k-prompt:focus-visible {
  */
 .k-skel {
   display: block;
-  height: max(9px, calc(12 * var(--u)));
+  height: max(calc(9 * var(--px)), calc(12 * var(--u)));
   border-radius: calc(3 * var(--u));
   background: linear-gradient(90deg, rgba(var(--paper-rgb), 0.06) 0%, rgba(var(--paper-rgb), 0.13) 50%, rgba(var(--paper-rgb), 0.06) 100%) fixed 0 0 / 200vw 100%;
   animation: k-skel-sweep 1.6s linear infinite;
@@ -670,7 +675,7 @@ button.k-prompt:focus-visible {
 /* 랩 시각 한 개 폭(「1:23.184」 — 메인 카드·레이스 설정의 최고 랩 · 기록 도전 설정의 목표). */
 .k-skel--time {
   width: calc(124 * var(--u));
-  min-width: 93px;
+  min-width: calc(93 * var(--px));
 }
 @keyframes k-skel-sweep {
   from {
@@ -722,7 +727,6 @@ button.k-prompt:focus-visible {
     transition: none;
   }
   .k-track__road {
-    stroke-dashoffset: 0;
     animation: k-fade 300ms linear both;
   }
   .k-track__apex,

@@ -76,7 +76,7 @@ describe('방의 AI가 타는 차', () => {
 it('배정이 바뀌면 ROOM_RULES를 올리고 이 값을 고친다', () => {
   const all = hashString(CODES.flatMap((code) => CLASSES.flatMap((c) => crew(code, c).map(brief))).join());
   expect({ rules: ROOM_RULES, all, sample: crew('482913', 'S').map(brief) }).toEqual({
-    rules: 4,
+    rules: 5,
     all: 361733968,
     sample: [
       'FAI bugatti-chiron-super-sport #1f7a3a',

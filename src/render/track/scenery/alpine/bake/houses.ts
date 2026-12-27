@@ -1,4 +1,5 @@
-import { ORIGIN, sample, toWorld, type Raster } from './raster.ts';
+import { sample, type Raster } from '../../land/bake/raster.ts';
+import { ORIGIN, toWorld } from './origin.ts';
 
 /** swissBUILDINGS3D 2.0의 건물 하나(LV95 동·북, 해발 m). 면은 꼭짓점 번호(0부터). */
 export interface Building {

@@ -20,6 +20,7 @@ import { meshPaths, parseOffList, parseSwitch, type LabSwitch } from './labSwitc
  * - ab(spec, { sliceMs, totalMs, skip }): 같은 구간을 sliceMs마다 번갈아 켜고 끄며 간격 비교(토글 뒤 skip프레임은 버린다)
  * - record(ms): 프레임마다 간격·JS 시간·그리기 수·원인 후보 표시를 모아 요약·튐 분석
  * - inventory(): 장면 메시 목록(경로·삼각형·인스턴스·그림자·프로브 층)
+ * - where(): 내 차의 진행거리(m)와 마친 랩 — 한 바퀴 측정(scripts/perf/lap.mjs)이 긴 프레임의 자리를 적는다
  */
 
 interface Guts {
@@ -30,6 +31,8 @@ interface Guts {
   precipitation: { update: (...a: unknown[]) => void; mesh: Mesh; splash: Mesh };
   lampLights: { update: (...a: unknown[]) => void };
   rivals: { list: readonly { view: { model: { root: { visible: boolean } } } }[] };
+  vehicle: { q: { s: number } };
+  session: { entrants: readonly { progress: { lapsDone: number } }[] };
   frame: (time: number) => void;
   updateProbe: (...a: unknown[]) => void;
 }
@@ -388,6 +391,7 @@ export function attachPerfLab(game: Game): void {
     serial = on;
   };
   if (new URLSearchParams(location.search).get('lab') === 'serial') serial = true;
-  Object.assign(window, { __apexLab: { set, clear, ab, record, inventory, offPasses, setSerial } });
+  const where = () => ({ s: g.vehicle.q.s, laps: g.session.entrants[0]?.progress.lapsDone ?? 0, phase: document.documentElement.dataset.phase });
+  Object.assign(window, { __apexLab: { set, clear, ab, record, inventory, offPasses, setSerial, where } });
   console.info('[perfLab] 붙음');
 }

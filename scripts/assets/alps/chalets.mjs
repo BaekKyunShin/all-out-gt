@@ -8,7 +8,7 @@ import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } f
 import { createServer } from 'node:http';
 import { extname, join, relative } from 'node:path';
 import sharp from 'sharp';
-import { fillHoles } from '../../../src/render/track/scenery/alpine/bake/fill.ts';
+import { fillHoles } from '../../../src/render/track/scenery/land/bake/fill.ts';
 import { box3, build, frameOf, gradeTimber, packRects, roof, skirt, wall } from '../../../src/render/track/scenery/alpine/bake/houseModel.ts';
 import { OUT, ROOT } from '../lib.mjs';
 import { sketchfabModel } from '../sketchfab.mjs';

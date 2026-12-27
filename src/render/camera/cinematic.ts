@@ -57,6 +57,15 @@ export function introDuration(aerial?: IntroAerial): number {
   return INTRO_DURATION + (aerial ? AERIAL.duration : 0);
 }
 
+/** 항공 컷 동안 그림자를 맞출 자리: 보는 곳, 낮게 나는 컷이면 카메라 밑의 땅. */
+export function aerialShade<T extends V3>({ position, look }: CamPose, { low }: IntroAerial, out: T): T {
+  const at = low === undefined ? look : position;
+  out.x = at.x;
+  out.y = at.y - (low ?? 0);
+  out.z = at.z;
+  return out;
+}
+
 export type IntroShot = 'aerial' | 'drone' | 'hero' | 'swing';
 
 export function introShot(t: number, aerial?: IntroAerial): IntroShot {

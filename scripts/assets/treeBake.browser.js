@@ -248,8 +248,15 @@ window.bakeTree = async function bakeTree(cfg) {
       pc++;
     }
   }
-  px /= pc;
-  pz /= pc;
+  if (pc > 0) {
+    px /= pc;
+    pz /= pc;
+  } else {
+    // 줄기가 없는 풀: 가운데를 축으로.
+    const box = new THREE.Box3().setFromObject(root, true);
+    px = (box.min.x + box.max.x) / 2;
+    pz = (box.min.z + box.max.z) / 2;
+  }
   // 높이·반경, 수관 타원체
   let H = 0, R = 0;
   const lmin = [Infinity, Infinity, Infinity];

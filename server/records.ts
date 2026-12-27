@@ -124,7 +124,7 @@ export type SubmitFailure = Extract<VerifyResult, { ok: false }>['reason'] | 'li
 export type SubmitResult = { ok: true; value: SubmitAnswer } | { ok: false; reason: SubmitFailure; retryAfterSec?: number };
 
 /**
- * 기록 한 건을 올린다(설계 3-3): 한도(접속 주소당 300번 → 선수당 100번, 한 시간 — 둘 다 검증 전에, 앞에서 막히면 뒤는 세지 않는다) →
+ * 기록 한 건을 올린다(설계 3-3): 한도(접속 주소당 600번 → 선수당 200번, 한 시간 — 둘 다 검증 전에, 앞에서 막히면 뒤는 세지 않는다) →
  * 검증(서버가 다시 달린다) → 이 차의 내 최고보다 빠를 때만 바꿔 적고 → 랭킹(등급 무관)에서 내 순위를 답한다. `ip`는 접속 주소 변환 값(limits.ts의
  * ipSubject). 올리기 전 순위(prevRank)는 저장 문장 안에서 읽는다(같은 문장의 CTE는 바뀌기 전 표를 본다).
  * 같은 랩은 바꾸지 않는다(먼저 올린 시각을 지킨다 — 같은 랩이면 먼저 올린 사람이 위).

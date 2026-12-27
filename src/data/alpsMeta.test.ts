@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { courseMark } from '../render/track/scenery/alpine/bake/pack';
+import { courseMark } from '../render/track/scenery/land/bake/pack';
 import { ALPS_META, MESH_LEVELS } from '../render/track/scenery/alpine/meta';
 import { ALPINE_SITE } from '../render/track/scenery/alpine/site';
 import { resolveConditions, TIMES_OF_DAY } from './conditions';

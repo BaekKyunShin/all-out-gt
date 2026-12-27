@@ -427,7 +427,11 @@ export class Environment {
       });
       envScene.add(props);
     }
+    // 등은 곁의 땅만 밝힌다: 굽는 자리가 투광등 밑이면 서킷 전체가 그 바닥에서 튄 빛에 물든다(어두운 사막의 길과 바위까지).
+    const lamps = GLOBAL_UNIFORMS.uStreetLights.value;
+    if (props?.userData['lampsOff'] === true) GLOBAL_UNIFORMS.uStreetLights.value = 0;
     const target = pmrem.fromScene(envScene, 0, 0.5, keep ? 12000 : 3000, { size: 512, position: at });
+    GLOBAL_UNIFORMS.uStreetLights.value = lamps;
     pmrem.dispose();
     // 하늘 복제본의 구는 굽기마다 새로 만든다: 버리지 않으면 조건·트랙을 바꿀 때마다 GPU에 쌓인다(재질은 본 하늘 것).
     skyClone.geometry.dispose();

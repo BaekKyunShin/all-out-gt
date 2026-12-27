@@ -6,16 +6,16 @@ import { join } from 'node:path';
 import { gradeAlp, gradeRock } from '../../../src/render/track/scenery/alpine/bake/albedo.ts';
 import { chartPoint, packCharts, planCharts } from '../../../src/render/track/scenery/alpine/bake/charts.ts';
 import { buildFarMesh } from '../../../src/render/track/scenery/alpine/bake/farMesh.ts';
-import { direction, skyShare, snowCover } from '../../../src/render/track/scenery/alpine/bake/light.ts';
-import { sample } from '../../../src/render/track/scenery/alpine/bake/raster.ts';
+import { direction, skyShare, snowCover } from '../../../src/render/track/scenery/land/bake/light.ts';
+import { sample } from '../../../src/render/track/scenery/land/bake/raster.ts';
 import { cliffGrain, pickRock, rockDetail, steepness, stretched, wander } from '../../../src/render/track/scenery/alpine/bake/rock.ts';
-import { behind, spread } from '../../../src/render/track/scenery/alpine/bake/viewshed.ts';
+import { behind, spread } from '../../../src/render/track/scenery/land/bake/viewshed.ts';
 import { LIN, share, toSrgb } from './color.mjs';
 import { files } from './fetch.mjs';
 import { suns } from './ground.mjs';
 import { FAR, NEAR } from './plan.mjs';
 import { loadRaster, readTile, saveRaster, sharedRaster, WORK } from './store.mjs';
-import { parallel } from './workers.mjs';
+import { parallel } from '../land/workers.mjs';
 
 const ME = import.meta.url;
 

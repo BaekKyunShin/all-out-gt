@@ -49,7 +49,14 @@ export interface SpawnParams {
   gravity: number;
   /** 가산 혼합(불꽃·화염)이면 true. */
   glow: boolean;
+  /** 발밑 땅의 높이와 비탈(x·z로 1m 갈 때 오르는 높이): 입자를 땅 가까이에서 옅게 하는 데 쓴다. 없으면 땅이 없는 것으로 본다. */
+  floor?: number;
+  slopeX?: number;
+  slopeZ?: number;
 }
+
+/** 땅을 정하지 않은 입자의 바닥 높이. */
+const NO_FLOOR = -1e6;
 
 /** 고정 크기 입자 풀. 가득 차면 가장 오래된 입자를 덮어쓴다. */
 export class ParticlePool {
@@ -68,6 +75,9 @@ export class ParticlePool {
   readonly drag: Float32Array;
   readonly gravity: Float32Array;
   readonly glow: Uint8Array;
+  readonly floor: Float32Array;
+  private readonly slopeX: Float32Array;
+  private readonly slopeZ: Float32Array;
   alive = 0;
 
   constructor(capacity: number) {
@@ -86,6 +96,9 @@ export class ParticlePool {
     this.drag = new Float32Array(capacity);
     this.gravity = new Float32Array(capacity);
     this.glow = new Uint8Array(capacity);
+    this.floor = new Float32Array(capacity);
+    this.slopeX = new Float32Array(capacity);
+    this.slopeZ = new Float32Array(capacity);
   }
 
   private cursor = 0;
@@ -117,6 +130,9 @@ export class ParticlePool {
     this.drag[slot] = p.drag;
     this.gravity[slot] = p.gravity;
     this.glow[slot] = p.glow ? 1 : 0;
+    this.floor[slot] = p.floor ?? NO_FLOOR;
+    this.slopeX[slot] = p.slopeX ?? 0;
+    this.slopeZ[slot] = p.slopeZ ?? 0;
     return slot;
   }
 
@@ -137,6 +153,7 @@ export class ParticlePool {
       this.px[i] = this.px[i]! + this.vx[i]! * dt;
       this.py[i] = this.py[i]! + this.vy[i]! * dt;
       this.pz[i] = this.pz[i]! + this.vz[i]! * dt;
+      this.floor[i] = this.floor[i]! + (this.vx[i]! * this.slopeX[i]! + this.vz[i]! * this.slopeZ[i]!) * dt;
       alive++;
     }
     this.alive = alive;

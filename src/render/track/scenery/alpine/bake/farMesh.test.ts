@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { packCharts, planCharts, type Chart } from './charts';
 import { buildFarMesh, VERTEX_BYTES, type FarMesh } from './farMesh';
-import { makeRaster, type Raster } from './raster';
+import { makeRaster, type Raster } from '../../land/bake/raster';
 
 const CELLS = 512;
 const SIDE = 1024;

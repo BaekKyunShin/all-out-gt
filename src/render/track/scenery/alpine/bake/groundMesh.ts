@@ -1,4 +1,4 @@
-import { makeRaster, sample, slopeAt, type Raster } from './raster.ts';
+import { makeRaster, sample, slopeAt, type Raster } from '../../land/bake/raster.ts';
 import { buildRtin } from './rtin.ts';
 
 /** 꼭짓점 하나: 격자 x·높이·격자 z·빈칸(u16 × 4), 면 방향(i16 × 4). */

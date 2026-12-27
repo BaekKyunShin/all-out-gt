@@ -194,7 +194,7 @@ describe('GhostCar(반투명한 차)', () => {
 
     // 기준: 같은 차의 AI 가벼운 버전
     const liteScene = new Scene();
-    const lite = createAiCar(await loadCarTemplate(MAZDA, CAR_MODEL_FITS[MAZDA.id]!), MAZDA, 0xffffff);
+    const lite = createAiCar(await loadCarTemplate(MAZDA, CAR_MODEL_FITS[MAZDA.id]!), MAZDA, 0xffffff, { split: false });
     liteScene.add(lite.root);
     r.render(liteScene, cam);
     const liteCalls = r.info.render.calls;
@@ -307,7 +307,7 @@ describe('GhostCar(반투명한 차)', () => {
 
   it('접지 그림자 판과 전조등·뒤 투명 덮개 렌즈는 떼어 내고(렌즈 뒤 램프 속이 맨 앞 면이 된다), 미등 렌즈는 남겨 미등 덮개를 밝힐 때만 보인다', async () => {
     const fit = CAR_MODEL_FITS[MAZDA.id]!;
-    const ref = createAiCar(await loadCarTemplate(MAZDA, fit), MAZDA, 0xffffff);
+    const ref = createAiCar(await loadCarTemplate(MAZDA, fit), MAZDA, 0xffffff, { split: false });
     const refDrawn: Mesh[] = [];
     ref.root.traverseVisible((o) => {
       if ((o as Mesh).isMesh) refDrawn.push(o as Mesh);
@@ -375,7 +375,7 @@ describe('GhostCar(반투명한 차)', () => {
   }, 60_000);
 
   it('RX-7: 뒤 방향지시등(주황 렌즈)은 옆 미등에 붙어 있어도 미등 덮개가 아니다 — 빨간 미등 렌즈만 덮개', async () => {
-    const ref = createAiCar(await loadCarTemplate(MAZDA, CAR_MODEL_FITS[MAZDA.id]!), MAZDA, 0xffffff);
+    const ref = createAiCar(await loadCarTemplate(MAZDA, CAR_MODEL_FITS[MAZDA.id]!), MAZDA, 0xffffff, { split: false });
     const nameOf = new Map<unknown, string>();
     ref.root.traverse((o) => {
       if ((o as Mesh).isMesh) nameOf.set((o as Mesh).geometry, ((o as Mesh).material as Material).name);

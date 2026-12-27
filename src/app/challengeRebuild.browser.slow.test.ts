@@ -31,7 +31,7 @@ import { RivalGhost } from './rivalGhost';
  * 되살리지 못한 판(mismatch)은 같은 길에서 목표만 없다 — rebuildQueue.test.ts가 본다(browser-slow 파일들은 한 탭의 메인 스레드를 나눠 써 시험을 늘리면 다른 파일이 느려진다).
  * 랭킹에서 고른 상대(남의 기록 — RivalGhost)도 같은 길(출발 붙잡기 · 메뉴 쉬는 프레임)로 본다 — 못 받음 · 랩 다름은 rivalGhost.test.ts.
  * 게임 전체를 짓는 무거운 시험이라 browser-slow에서 돈다. 그리기 고리(start)를 돌리지 않고 프레임을 직접 넘긴다. /api만 가짜로 답한다.
- * 사본은 꽉 채운다(세 트랙 아홉 칸 × 차 12대 = 조작 기록 있는 차 항목 108개 — 이 PC에서 달려 올린 판 + 움직임 있는 칸 최고 아홉 — 가장 무거운 사본):
+ * 사본은 꽉 채운다(네 트랙 열두 칸 × 차 12대 = 조작 기록 있는 차 항목 144개 — 이 PC에서 달려 올린 판 + 움직임 있는 칸 최고 열둘 — 가장 무거운 사본):
  * 마무리 프레임의 사본 쓰기까지 잰다.
  * 잰 값은 이 파일만 따로 돌려 본다(다른 슬로 파일과 같이 돌면 한 탭의 메인 스레드를 나눠 써 부풀어 보인다).
  */
@@ -154,14 +154,14 @@ const BARE_ROW = rowOf(bareFixtureEntry());
 const BARE_COURSE: CourseBest = { ...BARE_ROW, inputs: fixture.inputs };
 
 /**
- * 꽉 찬 계정 사본을 넣어 둔다: 고를 수 있는 모든 트랙의 아홉 칸 × 차 12대의 차 항목(이 PC에서 달려 올린 판 — 조작 기록 있음, 108개)과 아홉 칸 모두 움직임 있는 칸 최고.
+ * 꽉 찬 계정 사본을 넣어 둔다: 고를 수 있는 모든 트랙의 열두 칸 × 차 12대의 차 항목(이 PC에서 달려 올린 판 — 조작 기록 있음, 144개)과 열두 칸 모두 움직임 있는 칸 최고.
  * 해안·마름 칸 최고는 고정본보다 느리다(BARE_ROW가 오면 밀려난다). 서버 답을 이미 받은 사본이다(레이스 사본도 받음 — 출발 전 「내 기록」 기다림이 없다).
  */
 function seedFull(): void {
   const race = new RaceStore(localStorage, accountKey(ME.id, 'race'), new DeferredWriter(() => false));
   expect(race.applyServer([], race.beginFetch())).toBe(true);
   const courses = TRACKS.filter(isChallengeTrack).flatMap(({ id }) => SURFACES.map((surface): [string, Surface] => [id, surface]));
-  expect(courses).toHaveLength(9);
+  expect(courses).toHaveLength(12);
   const slots: Record<string, ChallengeSlot> = {};
   for (const [trackId, surface] of courses) {
     const lapMs = trackId === fixture.trackId && surface === fixture.surface ? fixture.lapMs + 500 : fixture.lapMs;

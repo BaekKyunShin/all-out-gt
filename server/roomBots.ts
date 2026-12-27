@@ -14,7 +14,7 @@ import type { CarPick } from '../src/online/room/state';
 import { ROOM_BUILD } from '../src/online/room/version';
 import type { RoomRequest } from '../src/online/types';
 import { aiField } from '../src/sim/ai/field';
-import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../src/sim/ai/racingLine';
+import { rivalLine, type RacingLine } from '../src/sim/ai/racingLine';
 import type { AiCar } from '../src/sim/ai/stepAi';
 import { keyDrive } from '../src/sim/room/keyDrive';
 import { buildTrack, type Track } from '../src/sim/track/track';
@@ -199,7 +199,7 @@ function courseOf(trackId: string) {
   let course = courses.get(trackId);
   if (!course) {
     const track = buildTrack(def.layout);
-    courses.set(trackId, (course = { track, line: buildRacingLine(track, RIVAL_LINE), startS: def.startS }));
+    courses.set(trackId, (course = { track, line: rivalLine(track, def), startS: def.startS }));
   }
   return course;
 }

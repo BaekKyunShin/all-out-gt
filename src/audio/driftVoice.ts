@@ -63,6 +63,11 @@ export class DriftVoice {
     this.band.frequency.setTargetAtTime(driftSquealPitch(slipAngle), now, 0.08);
   }
 
+  /** 다음 update까지 조용히 있는다. */
+  rest(): void {
+    this.audio.hush(this.gain.gain);
+  }
+
   /** 확정 차임: 짧게 울리는 오름 화음. */
   chime(points: number): void {
     const ctx = this.audio.ctx;

@@ -1,21 +1,9 @@
-import type { Carved } from './carve.ts';
-import { sample } from './raster.ts';
+import type { Carved } from '../../land/bake/carve.ts';
+import { sample } from '../../land/bake/raster.ts';
+import type { Boulder } from '../../land/rockBatch.ts';
 
-export interface Boulder {
-  x: number;
-  /** 땅 높이. */
-  y: number;
-  z: number;
-  /** 돌린 각(라디안). */
-  yaw: number;
-  /** 가장 긴 변(m). */
-  size: number;
-  /** 바위 모양 번호(1은 납작한 것 — 크고 완만한 곳에만, 작거나 비탈이면 밑이 들려 보인다). */
-  kind: number;
-  /** 앉은 땅의 노멀(x·z). */
-  nx: number;
-  nz: number;
-}
+/** kind 1은 납작한 것 — 크고 완만한 곳에만(작거나 비탈이면 밑이 들려 보인다). */
+export type { Boulder };
 
 /** 자리를 고르는 칸(m). */
 const CELL = 1.6;

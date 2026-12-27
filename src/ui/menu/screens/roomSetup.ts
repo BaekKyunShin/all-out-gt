@@ -9,12 +9,12 @@ import { sceneOf, setupDeskOf, type Scene } from '../../online/setupDesk';
 import type { ScreenRender } from '../types';
 import { MOVE_V, isSelectKey, painter } from './common';
 import { CAP_CHOICES, ROOM_LAP_CHOICES, TOUCH_CHOICES, capSays, distanceCell, selectableTracks, trackFacts } from './setupModel';
-import { asideCell, effectLine, numberPick, setupFrame, timePick, trackPick, weatherPick } from './setupParts';
+import { asideCell, effectLine, numberPick, onValue, setupFrame, timePick, trackPick, weatherPick } from './setupParts';
 
 /**
  * 친구 방의 레이스 설정(방장만 연다 — 설계 2-2, 모습과 문구는 사용자가 확정한 시안 lab/roomSetup.html): 레이스 설정의 틀 · 줄 그대로이고
  * 다른 것은 넷이다 — 랩은 1~5 · 「상대 차」 대신 「차 등급」과 「친구 차」 · 내 차 줄과 최고 랩이 없다(차는 대기실의 「차 바꾸기」) · 버튼은 「대기실로」.
- * 고르는 대로 모두에게 적용되어 취소가 없다: Enter도 Esc도 대기실로 간다. 바꾸러 온 것이라 처음 포커스는 버튼이 아니라 맨 윗줄(트랙)이다.
+ * 고르는 대로 모두에게 적용되어 취소가 없다: Enter도 Esc도 대기실로 간다. 바꾸러 온 것이라 처음 포커스는 버튼이 아니라 맨 윗줄(서킷 이름)이다.
  * 값은 SetupDesk의 것이다(저장된 마지막 설정은 건드리지 않는다). 배경은 메뉴가 그것을 따라 바꾸고, 여기 있을 수 없게 되면(방장이 바뀜 · 방이 끝남) 메뉴가 옮긴다.
  */
 export const roomSetup: ScreenRender = (ctx, root) => {
@@ -22,8 +22,8 @@ export const roomSetup: ScreenRender = (ctx, root) => {
   const pick = (change: Partial<RoomConfig>): void => desk.pick(change);
   const { config } = desk, now = sceneOf(config!);
 
-  const { body, rows, addRow, addRule, drawTrack } = setupFrame(root, '레이스 설정');
-  const track = trackPick(addRow('트랙'), selectableTracks(), now.trackId, (trackId) => pick({ trackId }));
+  const { body, addRow, addRule, drawTrack } = setupFrame(root, '레이스 설정');
+  const track = trackPick(body, selectableTracks(), now.trackId, (trackId) => pick({ trackId }));
   const time = timePick(addRow('시간대'), now.timeOfDay, (timeOfDay) => pick({ timeOfDay }));
   const weatherRow = addRow('날씨');
   const weather = weatherPick(weatherRow, now.weather, (v) => pick({ weather: v }));
@@ -76,7 +76,7 @@ export const roomSetup: ScreenRender = (ctx, root) => {
   draw();
   const stop = desk.watch(draw);
 
-  const prompts = (onRow = rows.contains(ctx.focus.current)): Prompt[] => [
+  const prompts = (onRow = onValue(ctx.focus.current)): Prompt[] => [
     MOVE_V,
     ...(onRow ? [{ keys: ['←', '→'], label: '값 바꾸기' }] : []),
     { keys: ['Enter', 'Esc'], label: '대기실로', action: () => ctx.back() },

@@ -53,6 +53,11 @@ export class TrackPreview {
     return this.target !== undefined;
   }
 
+  /** 고르기가 멈춰 덮기 시작한 트랙: 곧 이것으로 바꾼다. */
+  get aim(): string | undefined {
+    return this.wait <= 0 ? this.target : undefined;
+  }
+
   /** 덮은 채로 새 트랙의 장면(늦게 받는 땅과 산)이 다 서기를 기다린다. */
   get loading(): boolean {
     return this.open && this.target === undefined;

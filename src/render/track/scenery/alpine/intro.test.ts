@@ -6,7 +6,7 @@ import { WEATHERS } from '../../../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../../../data/tracks/alpine';
 import { buildTrack } from '../../../../sim/track/track';
 import { AERIAL, aerialIn, INTRO, introPose, newPose, type CamPose, type StartLine } from '../../../camera/cinematic';
-import { unpackMesh } from './meshCodec';
+import { unpackMesh } from '../land/meshCodec';
 import { ALPS_META } from './meta';
 
 /** 구운 땅의 성긴 삼각형을 25m 칸의 가장 높은 값으로. */

@@ -5,8 +5,10 @@
  */
 .mn-settings {
   /* 이름표 단과 값 칸 하나의 폭: 세 줄의 값 칸이 세로로 맞는다(가장 긴 값 "드리프트만" 기준). 레이스 설정의 줄과 같은 짜임이다. */
-  --opt-w: max(82px, calc(108 * var(--u)));
-  --opt-h: max(34px, calc(52 * var(--u)));
+  --opt-w: max(calc(82 * var(--px)), calc(108 * var(--u)));
+  /* 낮은 창(높이 674px 미만)에서 모자란 높이: 설명 표의 끝줄이 잘리지 않게 항목 줄 넷(0.15씩)과 설명 칸 위(0.24 + 0.16)에서 그만큼 줄인다. */
+  --squeeze: max(0px, 674 * var(--px) - 100vh);
+  --opt-h: max(calc(34 * var(--px)), calc(52 * var(--u) - var(--squeeze) * 0.15));
   --opt-gap: max(3px, calc(6 * var(--u)));
   --name-w: calc(var(--col-w) - 4 * var(--opt-w) - 3 * var(--opt-gap));
   /* 높이는 내용만큼(조작 안내 줄 위에 붙는다). 제목 아래까지 차면 이 안에서 스크롤된다. */
@@ -66,8 +68,8 @@
 
 /* ── 설명 칸 ─────────────────────────────────────────────────────────── */
 .mn-set__detail {
-  margin-top: var(--s-32);
-  padding-top: var(--s-24);
+  margin-top: calc(var(--s-32) - var(--squeeze) * 0.24);
+  padding-top: calc(var(--s-24) - var(--squeeze) * 0.16);
   border-top: 1px solid var(--hair);
 }
 /*
@@ -142,20 +144,20 @@
 }
 .mn-set__line {
   display: grid;
-  grid-template-columns: max(10px, calc(12 * var(--u))) calc(116 * var(--u)) minmax(0, 1fr) auto;
+  grid-template-columns: max(calc(10 * var(--px)), calc(12 * var(--u))) calc(116 * var(--u)) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--s-12);
-  min-height: max(30px, calc(40 * var(--u)));
+  min-height: max(calc(30 * var(--px)), calc(40 * var(--u)));
   border-bottom: 1px solid var(--hair);
 }
 /* 켜짐 표시가 없는 표(그래픽 품질): 이름이 정렬선에서 시작한다. */
 .mn-set__table.is-plain .mn-set__line {
-  grid-template-columns: calc(116 * var(--u) + max(10px, calc(12 * var(--u))) + var(--s-12)) minmax(0, 1fr) auto;
+  grid-template-columns: calc(116 * var(--u) + max(calc(10 * var(--px)), calc(12 * var(--u))) + var(--s-12)) minmax(0, 1fr) auto;
 }
 /* 켬 = 찬 점, 끔 = 빈 고리(색이 아니라 모양으로도 구분된다). */
 .mn-set__mark {
-  width: max(8px, calc(10 * var(--u)));
-  height: max(8px, calc(10 * var(--u)));
+  width: max(calc(8 * var(--px)), calc(10 * var(--u)));
+  height: max(calc(8 * var(--px)), calc(10 * var(--u)));
   border-radius: 50%;
   box-shadow: inset 0 0 0 max(1.5px, calc(2 * var(--u))) var(--faint);
   transition:

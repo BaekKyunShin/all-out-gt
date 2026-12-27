@@ -1,5 +1,7 @@
+import type { TrackDef } from '../../data/tracks/types';
 import { DMath } from '../math/detMath';
 import type { Track } from '../track/track';
+import { GRAVITY } from '../vehicle/params';
 
 export interface RacingLineOptions {
   /** 도로 가장자리에서 띄울 거리(m, 차 반폭 포함). */
@@ -12,6 +14,8 @@ export interface RacingLineOptions {
   topSpeed: number;
   /** 고무줄 다듬기 반복 횟수. */
   iterations?: number;
+  /** 언덕 꼭대기에서 차가 가벼워지는 만큼 미리 줄인다. */
+  crests?: boolean;
 }
 
 /** 레이스의 상대 차(혼자 · 친구 방)가 따라 달리는 주행선. */
@@ -24,6 +28,13 @@ export interface RacingLine {
   curvature: Float32Array;
   /** 목표 속도(m/s): 코너 한계 + 뒤에서 앞으로 이어지는 제동 한계. */
   speed: Float32Array;
+  /** 언덕 꼭대기의 세로 곡률(1/m, 꼭대기가 아니면 0). crests를 켰을 때만 있다. */
+  crest?: Float32Array;
+}
+
+/** 레이스의 상대 차가 그 서킷에서 따라 달리는 주행선. */
+export function rivalLine(track: Track, { crests }: Pick<TrackDef, 'crests'>): RacingLine {
+  return buildRacingLine(track, { ...RIVAL_LINE, crests });
 }
 
 /** 세 점을 지나는 원의 부호 있는 곡률(왼쪽 회전 +). */
@@ -100,22 +111,39 @@ export function buildRacingLine(track: Track, opts: RacingLineOptions): RacingLi
     curvature[i] = curvature3(lx(a), lz(a), lx(i), lz(i), lx(b), lz(b));
   }
 
-  const speed = speedProfile(track, curvature, opts);
-  return { offset, curvature, speed };
+  if (!opts.crests) return { offset, curvature, speed: speedProfile(track, curvature, opts) };
+  const crest = crestCurvature(track);
+  return { offset, curvature, speed: speedProfile(track, curvature, { ...opts, crest }), crest };
 }
 
-/** 곡률 → 목표 속도: 코너 한계(√(a/κ))를 구하고 뒤에서 앞으로 제동 한계를 이어 붙인다(한 바퀴를 두 번 돌아 이음매도 맞춘다). */
-export function speedProfile(track: Track, curvature: Float32Array, opts: Pick<RacingLineOptions, 'lateralAccel' | 'brakeAccel' | 'topSpeed'>): Float32Array {
+/** 언덕 꼭대기의 세로 곡률(1/m): 앞뒤 12m로 잰다(차 두어 대 길이 — 짧은 물결은 서스펜션이 삼킨다). */
+function crestCurvature(track: Track): Float32Array {
   const n = track.count;
+  const w = Math.round(12 / track.spacing);
+  const run = w * track.spacing;
+  return Float32Array.from({ length: n }, (_, i) => Math.max(0, (2 * track.py[i]! - track.py[(i + w) % n]! - track.py[(i - w + n) % n]!) / (run * run)));
+}
+
+/** 꼭대기에서도 이만큼은 바닥을 누른다고 본다(바퀴가 뜨는 속도에서 제동이 0이 되지 않게). */
+const LEAST_LOAD = 0.25;
+
+/**
+ * 곡률 → 목표 속도: 코너 한계(√(a/κ))를 구하고 뒤에서 앞으로 제동 한계를 이어 붙인다(한 바퀴를 두 번 돌아 이음매도 맞춘다).
+ * crest(언덕 꼭대기의 세로 곡률)가 있으면 바퀴가 v² × 곡률만큼 가벼워지는 것을 친다: 옆으로 버티는 힘도 멈추는 힘도 그만큼 준다.
+ */
+export function speedProfile(track: Track, curvature: Float32Array, opts: Pick<RacingLineOptions, 'lateralAccel' | 'brakeAccel' | 'topSpeed'> & Pick<RacingLine, 'crest'>): Float32Array {
+  const n = track.count;
+  const { crest } = opts;
   const speed = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const k = Math.abs(curvature[i]!);
+    const k = Math.abs(curvature[i]!) + (crest ? (opts.lateralAccel * crest[i]!) / GRAVITY : 0);
     speed[i] = Math.min(opts.topSpeed, Math.sqrt(opts.lateralAccel / Math.max(k, 1e-6)));
   }
   for (let pass = 0; pass < 2; pass++) {
     for (let i = n - 1; i >= 0; i--) {
       const j = (i + 1) % n;
-      const reach = Math.sqrt(speed[j]! * speed[j]! + 2 * opts.brakeAccel * track.spacing);
+      const load = crest ? Math.max(LEAST_LOAD, 1 - (speed[j]! * speed[j]! * crest[i]!) / GRAVITY) : 1;
+      const reach = Math.sqrt(speed[j]! * speed[j]! + 2 * opts.brakeAccel * load * track.spacing);
       if (speed[i]! > reach) speed[i] = reach;
     }
   }

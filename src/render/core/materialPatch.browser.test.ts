@@ -2,7 +2,7 @@ import { BufferAttribute, DataArrayTexture, DataTexture, DirectionalLight, FogEx
 import { afterAll, describe, expect, it } from 'vitest';
 import { SKY_PHOTO_UNIFORMS } from '../env/sky';
 import { createMountainMaterial } from '../track/scenery/alpine/mountains';
-import { createVeil } from '../track/scenery/alpine/veil';
+import { createVeil } from '../track/scenery/land/veil';
 import { patchMaterial } from './materialPatch';
 
 /** 안개 낮의 공기층(HAZE_MUL.fog ÷ hazeM). 음수 = 지수 안개. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compressColor, compressCutout, compressLight, encodeBC1, encodeBC4, halveGamma, mipCount } from './blockCompress';
+import { compressColor, compressCutout, compressLight, compressSlopes, encodeBC1, encodeBC4, halveGamma, mipCount } from './blockCompress';
+import * as reference from './blockCompressReference';
 
 const rgb565 = (v: number): [number, number, number] => [((v >> 11) * 255) / 31, (((v >> 5) & 63) * 255) / 63, ((v & 31) * 255) / 31];
 
@@ -89,6 +90,13 @@ describe('블록 압축(그림을 GPU가 바로 읽는 꼴로)', () => {
     expect(decodeBC4(l[0]!, N, N, 16, 8)[5]).toBeCloseTo(100, 0);
   });
 
+  it('compressSlopes: 평평한 면(128)은 모든 밉에서 평평하고, 크기는 칸당 1바이트다', () => {
+    const flat = new Uint8Array(32 * 32).fill(128);
+    const mips = compressSlopes(flat, flat, 32);
+    expect(mips.map((m) => m.length)).toEqual([1024, 256, 64, 16]);
+    for (const m of mips) for (let b = 0; b < m.length; b += 8) expect([m[b], m[b + 1]]).toEqual([128, 128]);
+  });
+
   it('compressCutout: 오려 낸 그림은 칸당 1바이트(BC3)이고, 밉에서 투명한 자리의 색이 번지지 않는다', () => {
     const w = 32;
     const h = 64;
@@ -107,5 +115,31 @@ describe('블록 압축(그림을 GPU가 바로 읽는 꼴로)', () => {
     const c = mips[3]![8]! | (mips[3]![9]! << 8);
     expect([mips[3]![0], mips[3]![1]]).toEqual([255, 0]);
     expect(((c >> 5) & 63) / 63).toBeGreaterThan(0.5);
+  });
+});
+
+describe('빠르게 풀어 쓴 셈은 기준 셈과 바이트까지 같다', () => {
+  let seed = 7;
+  const rand = (): number => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
+  /** 바위 결 · 매끈한 번짐 · 거의 한 색 · 끝값이 섞인 잡음. */
+  const looks: Record<string, (x: number, y: number, c: number) => number> = {
+    rock: (x, y, c) => 120 + 60 * Math.sin(x * 0.21 + y * 0.07) * (c === 2 ? 0.6 : 1) + 50 * (rand() - 0.5),
+    smooth: (x, y, c) => 40 + x * 0.7 + y * 0.5 + c * 9,
+    flat: (x, y, c) => 128 + c + (x === 9 && y === 5 ? 1 : 0),
+    noise: () => (rand() < 0.2 ? 0 : rand() < 0.2 ? 255 : rand() * 255),
+  };
+  const make = (look: string, w: number, h: number): Uint8Array => {
+    const px = new Uint8Array(w * h * 4).fill(255);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) px[(y * w + x) * 4 + c] = Math.min(255, Math.max(0, looks[look]!(x, y, c)));
+    return px;
+  };
+  const plane = (px: Uint8Array, c: number): Uint8Array => Uint8Array.from({ length: px.length / 4 }, (_, k) => px[k * 4 + c]!);
+
+  for (const look of Object.keys(looks)) for (const [w, h] of [[64, 64], [128, 32]] as const) it(`${look} ${w} × ${h}`, () => {
+    const px = make(look, w, h);
+    expect(encodeBC1(px, w, h)).toEqual(reference.encodeBC1(px, w, h));
+    expect(encodeBC4(plane(px, 0), w, h)).toEqual(reference.encodeBC4(plane(px, 0), w, h));
+    expect(compressColor(px, w, h)).toEqual(reference.compressColor(px, w, h));
+    expect(compressSlopes(plane(px, 0), plane(px, 1), w, h)).toEqual(reference.compressSlopes(plane(px, 0), plane(px, 1), w, h));
   });
 });

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isChallengeTrack, TRACKS } from '../src/data/tracks';
 import { clearFieldProblem, mountBugForm, mountInfo, showFieldProblem } from './info';
 
 /**
@@ -63,9 +64,9 @@ describe('버그 제보 — 고칠 것은 그 칸 아래 한 줄에', () => {
 });
 
 describe('버그 제보 — 칸', () => {
-  it('어디에서: 서킷 셋 다음에 기록 도전·랭킹, 친구와 레이스, 로그인·계정을 고를 수 있다', () => {
+  it('어디에서: 게임의 서킷 모두(같은 순서) 다음에 기록 도전·랭킹, 친구와 레이스, 로그인·계정을 고를 수 있다', () => {
     const options = [...form.querySelectorAll<HTMLOptionElement>('select[name="where"] option')].map((o) => o.textContent);
-    expect(options).toEqual(['잘 모르겠습니다', '크레센트 베이 서킷', '알프스 밸리 서킷', '네오 시티 서킷', '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
+    expect(options).toEqual(['잘 모르겠습니다', ...TRACKS.filter(isChallengeTrack).map((t) => t.name.ko), '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
   });
 
   it('칸마다 이름표가 이어져 있다', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGroundMesh, GROUND_VERTEX_BYTES, roadDistance } from './groundMesh';
-import { makeRaster } from './raster';
+import { makeRaster } from '../../land/bake/raster';
 
 const N = 257;
 const h = makeRaster(N, N, 1, -128, -128);

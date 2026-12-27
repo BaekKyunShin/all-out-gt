@@ -18,6 +18,9 @@ const dropLater = dropAfterEach();
  */
 const GAME = { timeout: 60_000 };
 
+/** 내 기록 표의 칸 수: 서킷 넷 × 레이스 · 기록 도전(줄이 게임의 서킷과 같은지는 build.spec.ts가 본다). */
+const LAP_CELLS = 8;
+
 /**
  * 미리보기 서버의 /api는 첫 요청 때 처리기와 메모리 DB(PGlite)를 띄운다(server/devApi.ts lazyRuntime) — 느린 CI에서는 몇 초 걸려,
  * 그 첫 요청을 맡은 시험의 기본 기다림(5초)을 넘긴다(2026-12-20 main CI: 401 시험이 「받는 중」에 머물렀다). 파일을 시작할 때 한 번 미리 띄운다.
@@ -53,7 +56,7 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   await expect(page.locator('main a.cta[data-play]')).toHaveCount(2);
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('.records__guest')).toBeVisible();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(LAP_CELLS);
   await expect(page.locator('.records .skel').first()).toBeHidden();
   // 머리띠 「게임 시작」은 히어로 버튼을 지나 스크롤하면 나타난다.
   await expect(page.locator('.gnb__start')).toBeHidden();
@@ -452,15 +455,16 @@ test('「게임 시작」 덮개: 히어로 사진·로고가 그 자리에서 �
     const logo = document.querySelector('.launch__mark img')!.getBoundingClientRect();
     const w = innerWidth;
     const h = innerHeight;
-    // 게임 쪽 식(타이틀 로고 · #boot): --u = clamp(0.75px, min(0.0521vw, 0.0926vh), 2px)
-    const u = Math.min(2, Math.max(0.75, Math.min((0.0521 * w) / 100, (0.0926 * h) / 100)));
+    // 게임 쪽 식(타이틀 로고 · #boot): --px = min(1px, 100vw / 960, 100vh / 640) · --u = clamp(0.75 × --px, min(0.0521vw, 0.0926vh), 2px)
+    const least = Math.min(1, w / 960, h / 640);
+    const u = Math.min(2, Math.max(0.75 * least, Math.min((0.0521 * w) / 100, (0.0926 * h) / 100)));
     return {
       art: [art.x, art.y, art.width, art.height],
       view: [(view.clientWidth - 1920 * s) * px, (view.clientHeight - 1080 * s) * py, 1920 * s, 1080 * s],
       off: Math.min(Math.abs(phase - wall), 1600 - Math.abs(phase - wall)),
       clip: getComputedStyle(document.querySelector('.launch__art')!).clipPath,
       got: [logo.left, h - logo.bottom, logo.width],
-      want: [96 * u, 64 * u + Math.max(26, 36 * u) + 65 * u, Math.min(617 * u, 0.3214 * w, 0.5713 * h)],
+      want: [96 * u, 64 * u + Math.max(26 * least, 36 * u) + 65 * u, Math.min(617 * u, 0.3214 * w, 0.5713 * h)],
       bar: getComputedStyle(document.querySelector('.launch__bar')!).opacity,
     };
   });
@@ -662,6 +666,36 @@ test('버그 제보는 머리띠 메뉴의 끝에도 있다: 어디까지 내려
   await expect(page.getByRole('dialog', { name: '버그 제보' })).toBeVisible();
 });
 
+test('바닥글의 만든 사람 한 줄: PC에서는 라이선스 문구와 같은 줄의 오른쪽 끝, 좁은 창과 휴대폰 폭에서는 그 아래 줄에 있다', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.foot__by')).toHaveText('A game by Baek Kyun Shin');
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, beside] of [[1920, true], [1440, true], [1100, true], [1024, false], [390, false]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const at = await page.locator('.foot__in').evaluate((foot) => {
+      // 줄 상자가 아니라 글자의 자리로 잰다.
+      const text = (s: string): DOMRect => {
+        const r = document.createRange();
+        r.selectNodeContents(foot.querySelector(s)!);
+        return r.getBoundingClientRect();
+      };
+      const style = getComputedStyle(foot);
+      const box = foot.getBoundingClientRect();
+      return { legal: text('.foot__legal'), by: text('.foot__by'), left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    // 스크롤 막대 자리를 비워 두므로(scrollbar-gutter) 막대가 자리를 차지하는 리눅스 · 윈도우에서는 본문이 그만큼 좁다.
+    expect(at.over, String(width)).toBeLessThanOrEqual(0);
+    if (beside) {
+      expect(at.by.bottom, String(width)).toBeCloseTo(at.legal.bottom, 0);
+      expect(at.by.right, String(width)).toBeCloseTo(at.right, 0);
+      expect(at.by.left - at.legal.right, String(width)).toBeGreaterThan(24);
+    } else {
+      expect(at.by.top, String(width)).toBeGreaterThan(at.legal.bottom);
+      expect(at.by.left, String(width)).toBeCloseTo(at.left, 0);
+    }
+  }
+});
+
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 두 칸 — 로그인 전에는 최고 랩 칸을 감춘다', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.band__media img')).toHaveCount(3);
@@ -713,13 +747,18 @@ test('첫 화면 사진의 그늘은 움직임을 줄인 화면과 휴대폰에�
   }
 });
 
-test('서킷 사진: 크레센트 베이와 알프스 밸리는 높이가 같고, 네오 시티만 더 높다(사용자 결정 2026-12-25)', async ({ page }) => {
-  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080], [2560, 1440]] as const) {
+test('서킷 사진: 네오 시티만 높고, 나머지는 높이가 같다(사용자 결정 2026-12-25)', async ({ page }) => {
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    const [coast, alpine, city] = await page.locator('.circuit__media').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    const heights = await page.locator('.circuit__media').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+    const [coast, alpine, canyon, city] = heights;
+    expect(heights).toHaveLength(4);
     expect(coast, `${width}px`).toBeCloseTo(alpine!, 1);
+    expect(canyon, `${width}px`).toBeCloseTo(alpine!, 1);
     expect(city, `${width}px`).toBeGreaterThan(alpine! + 30);
+    // 2560px보다 넓으면 높이도 폭을 따라 자란다(안 그러면 띠가 점점 납작해져 바위탑 꼭대기와 차 지붕이 잘린다)
+    if (width > 2560) expect(coast! / width, `${width}px`).toBeCloseTo(480 / 2560, 2);
   }
 });
 
@@ -1226,7 +1265,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-auth', 'loading');
   const cells = page.locator('.laps [data-lap]');
-  await expect(cells).toHaveCount(6);
+  await expect(cells).toHaveCount(LAP_CELLS);
   for (const c of await cells.all()) {
     await expect(c.locator('.skel')).toBeVisible();
     await expect(c.locator('.lap')).toBeHidden();
@@ -1304,7 +1343,7 @@ test('로그인한 사람: 서버 「내 기록」으로 닉네임과 서킷별 
   await expect(page.locator('[data-toast]')).toHaveText('로그아웃했습니다');
   await expect(page.locator('.gnb__login')).toBeFocused();
   await expect(page.locator('.strip__cell--best')).toBeHidden();
-  await expect(page.locator('.laps .lap.is-none')).toHaveCount(6);
+  await expect(page.locator('.laps .lap.is-none')).toHaveCount(LAP_CELLS);
   expect(await page.evaluate((k) => localStorage.getItem(k), ACCOUNT_KEY)).toBeNull();
   expect(api).toEqual(['/api/records', '/api/records', '/api/logout']);
   // 시험 계정 지우기(로그아웃한 쿠키를 다시 받아)

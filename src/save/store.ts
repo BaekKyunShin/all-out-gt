@@ -39,8 +39,8 @@ export interface SaveData {
     laps: number;
     opponents: number;
   };
-  /** 한 번만 보여 주는 안내를 봤는지. challengeIntro = 기록 도전 안내 카드(반투명한 차가 처음 나오는 판). */
-  seen: { challengeIntro: boolean };
+  /** 한 번만 보여 주는 것을 봤는지. challengeIntro = 기록 도전 안내 카드(반투명한 차가 처음 나오는 판), signature = 크레딧의 서명이 써지는 움직임. */
+  seen: { challengeIntro: boolean; signature: boolean };
 }
 
 export function defaultSave(): SaveData {
@@ -48,7 +48,7 @@ export function defaultSave(): SaveData {
     version: VERSION,
     settings: { quality: 'high', assists: 0, volume: 0.8, qualityCheck: 'pending' },
     last: { carId: 'lamborghini-aventador-svj', trackId: DEFAULT_TRACK, timeOfDay: 'sunset', weather: 'clear', laps: 3, opponents: 7 },
-    seen: { challengeIntro: false },
+    seen: { challengeIntro: false, signature: false },
   };
 }
 
@@ -142,7 +142,9 @@ function sanitize(raw: unknown): SaveData {
   d.last.laps = Math.round(num(l.laps, d.last.laps, 1, 10));
   d.last.opponents = Math.round(num(l.opponents, d.last.opponents, 0, 7));
   // 칸이 없던 옛 저장·잘못된 값은 안 본 것으로 둔다.
-  d.seen.challengeIntro = (r.seen as { challengeIntro?: unknown } | null | undefined)?.challengeIntro === true;
+  const seen = (r.seen ?? {}) as Partial<Record<keyof SaveData['seen'], unknown>>;
+  d.seen.challengeIntro = seen.challengeIntro === true;
+  d.seen.signature = seen.signature === true;
   return d;
 }
 

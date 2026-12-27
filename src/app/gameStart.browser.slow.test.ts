@@ -22,11 +22,11 @@ const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => 
 describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
   const games: Game[] = [];
   let game: Game;
-  const make = (query = '?track=coast'): Game => {
+  const make = (query = '?track=coast', quality = 'low'): Game => {
     const canvas = document.createElement('canvas');
     const ui = document.createElement('div');
     document.body.append(canvas, ui);
-    const g = new Game(canvas, ui, parseLaunchParams(`${query}&quality=low&devmodel=1`));
+    const g = new Game(canvas, ui, parseLaunchParams(`${query}&quality=${quality}&devmodel=1`));
     games.push(g);
     return g;
   };
@@ -118,6 +118,77 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     await nextFrame();
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
     await vi.waitFor(() => expect(inside.show.phase).not.toBe('intro'), { timeout: 5000 });
+  });
+
+  it('차의 셰이더는 그리기 전에 지은 것을 끝까지 쓴다: 달리기 시작한 뒤에도, 서킷을 바꾼 뒤에도 새로 짓지 않는다', { timeout: 180_000 }, async () => {
+    // 셰이더는 반사맵의 크기마다 따로다. 배경을 기다리는 동안 온 차를 장면 반사맵으로 지어 두면 프로브의 반사맵으로 바뀐 뒤
+    // 그 차가 화면에 드는 순간 다시 짓느라 0.1~0.35초 멈춘다.
+    const g = make('?track=proving&ai=0', 'medium');
+    const inside = g as unknown as Inside & { probe: { ready: boolean } };
+    const carShaders = (): string[] => (inside.renderer.info.programs as unknown as { cacheKey: string }[]).map((p) => p.cacheKey).filter((key) => key.endsWith('apex-car-parts')).sort();
+    let before: string[] | undefined;
+    const draw = inside.drawFrame.bind(g);
+    inside.drawFrame = (t) => {
+      before ??= carShaders();
+      draw(t);
+    };
+    g.start();
+    await g.firstFrame;
+    // 프로브를 먼저 그리되, 그림자맵이 생긴 뒤에 그린다(빈 그림자맵을 읽으면 그 물체가 통째로 안 그려진다).
+    expect(inside.renderer.getContext().getError()).toBe(0);
+    expect(before!.length).toBeGreaterThan(0);
+    for (let i = 0; i < 4; i++) await nextFrame();
+    expect(inside.probe.ready).toBe(true);
+    expect(carShaders()).toEqual(before);
+    g.setTrack('coast');
+    for (let i = 0; i < 4; i++) await nextFrame();
+    expect(carShaders()).toEqual(before);
+  });
+
+  it('해상도 자동 조절에는 사파리가 흔들리게 적은 시각을 골라서 넣고, 크롬은 적힌 그대로 넣는다(framePace)', { timeout: 120_000 }, () => {
+    const fed = (userAgent: string): number[] => {
+      const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+      const g = make() as unknown as { drs: { sample(ms: number): boolean }; updateResolution(time: number): number };
+      agent.mockRestore();
+      const gaps: number[] = [];
+      g.drs.sample = (ms) => (gaps.push(ms), false);
+      for (const t of [1000, 1019, 1034, 1050]) g.updateResolution(t);
+      return gaps;
+    };
+    expect(fed(navigator.userAgent)).toEqual([19, 15, 16]);
+    const safari = fed('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15');
+    expect(safari).toHaveLength(3);
+    for (const ms of safari) expect(Math.abs(ms - 1000 / 60)).toBeLessThan(0.5);
+  });
+
+  it('해상도 자동 조절은 첫 화면을 여는 동안과 서킷을 바꾸는 동안은 보지 않고, 메뉴에서 뒤로 받는 동안은 받는 중으로 본다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { reveal?: unknown; mode: string; loading: boolean; trackPreview: { busy: boolean }; drs: { sample(ms: number, loading: boolean): boolean }; updateResolution(time: number): number };
+    const seen: [ms: number, loading: boolean][] = [];
+    inside.drs.sample = (ms, loading) => (seen.push([ms, loading]), false);
+    let at = 1000;
+    const frame = (): void => void inside.updateResolution((at += 90));
+    g.showMenu();
+    g.revealFirst();
+    frame();
+    frame();
+    expect(seen).toEqual([]);
+
+    inside.reveal = undefined;
+    vi.spyOn(inside.trackPreview, 'busy', 'get').mockReturnValue(true);
+    frame();
+    expect(seen).toEqual([]);
+
+    vi.spyOn(inside.trackPreview, 'busy', 'get').mockReturnValue(false);
+    const loading = vi.spyOn(inside, 'loading', 'get').mockReturnValue(true);
+    frame();
+    loading.mockReturnValue(false);
+    frame();
+    // 달리는 중에는 늦게 온 것이 있어도 그대로 본다(정말로 느리면 바로 낮춰야 한다).
+    loading.mockReturnValue(true);
+    inside.mode = 'race';
+    frame();
+    expect(seen).toEqual([[90, true], [90, false], [90, false]]);
   });
 
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {

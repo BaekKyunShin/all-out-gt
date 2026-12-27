@@ -81,6 +81,11 @@ export class ScrapeVoice {
     this.chatter.gain.setTargetAtTime(0.5 + 0.5 * this.random(), now, 0.006);
   }
 
+  /** 다음 update까지 조용히 있는다. */
+  rest(): void {
+    this.audio.hush(this.level.gain);
+  }
+
   /** 세게 부딪힘(strength 0~1): 쇠가 울리는 '챙'. 0.09초 안의 약한 거듭 충돌은 무시. */
   hit(strength: number, when = 0): void {
     const s = clamp(strength, 0, 1);

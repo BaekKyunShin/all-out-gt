@@ -189,7 +189,8 @@ export const garage: ScreenRender = (ctx, root) => {
   const fitModel = (): void => {
     const name = CARS[flow.viewing]!.model;
     // 여유를 조금 둔다: 줄인 글자의 폭이 잰 값에 정확히 비례하지는 않는다(글자 사이 반올림).
-    const fit = fitName(name, model.clientWidth * FIT_MARGIN - 1, measure);
+    const lines = Number(getComputedStyle(model).getPropertyValue('--name-lines'));
+    const fit = fitName(name, model.clientWidth * FIT_MARGIN - 1, measure, lines);
     probe.textContent = '';
     if (shown && shown.scale === fit.scale && shown.lines.join('\n') === fit.lines.join('\n')) return;
     const changed = shown !== null && shown.lines.join(' ') !== name;
@@ -324,9 +325,9 @@ export const garage: ScreenRender = (ctx, root) => {
   stats.addEventListener('animationend', arm, { once: true });
   const armTimer = window.setTimeout(arm, 700);
 
-  // 글꼴이 늦게 오거나 창 크기가 바뀌면 모델명을 다시 맞춘다.
+  // 글꼴이 늦게 오거나 창 크기가 바뀌면 모델명을 다시 맞춘다(높이만 바뀌어도 — 낮은 창은 한 줄).
   const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fitModel);
-  watch?.observe(model);
+  watch?.observe(root);
   document.fonts?.addEventListener?.('loadingdone', fitModel);
 
   // 방장이 등급을 바꾸면 보던 차 그대로 표시와 까닭만 고친다.

@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial } from 'three';
+import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GLOBAL_UNIFORMS } from './materialPatch';
 import { RenderPipeline } from './pipeline';
@@ -12,14 +12,14 @@ const H = 120;
  * 노면 대역(실제 노면 재질과 같은 약속): 반사가 켜지면 알파에 −세기를 적고,
  * 반사 패스가 지난 프레임에 만든 반사 버퍼를 자기 월드 위치로 되짚어 읽어 더한다.
  */
-function roadMaterial(weight: number): ShaderMaterial {
+function roadMaterial(weight: number, env = 0): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { ...ROAD_SSR_UNIFORMS },
     vertexShader: 'varying vec3 vW;\nvoid main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
     fragmentShader: `${SSR_RECEIVER_GLSL}
 varying vec3 vW;
 void main() {
-  vec3 r = uSsrOn > 0.5 ? ssrRadiance(vW, vec2(0.0), vec3(0.0)) : vec3(0.0);
+  vec3 r = uSsrOn > 0.5 ? ssrRadiance(vW, vec2(0.0), vec3(${env.toFixed(3)})) : vec3(0.0);
   gl_FragColor = vec4(vec3(0.02) + r * 0.6, uSsrOn > 0.5 ? ${(-weight).toFixed(3)} : 1.0);
 }`,
   });
@@ -250,6 +250,70 @@ describe('젖은 노면 반사(SSR)', () => {
     } finally {
       trackWaterReceiver(-1);
     }
+  });
+
+  describe('차 밑과 범퍼 바로 뒤의 젖은 노면(cars)', () => {
+    /**
+     * 하늘빛(환경 반사)을 받는 젖은 노면 위로 어두운 차 대역(바닥 높이 0.25m · 길이 4.2m)과 7.5m 뒤의 카메라가 함께 달린다(프레임마다 speed m, 0.6 = 시속 130km).
+     * 노면은 지난 프레임의 반사를 읽으므로, 그 프레임에 차 밑이거나 차체에 가려 있던 곳이 범퍼 뒤로 드러난다.
+     * 차 밑에는 접지 그늘 판을 깐다: 보통 섞기라서 그 아래 노면의 반사 표시(음수 알파)를 지운다.
+     * 뒷면에서 gap(m)만큼 뒤(음수 = 차 밑) 노면의 밝기를 같은 그림의 옆 노면(하늘만 비친다)에 견준다. known = 반사 패스가 차의 자리를 안다.
+     */
+    const lit = (known: boolean, gap: number, x = 0, speed = 0.6): number => {
+      GLOBAL_UNIFORMS.uWetness.value = 1;
+      // 범퍼 밑의 좁은 틈이 몇 픽셀은 되게 크게 그린다.
+      const [w, h] = [W * 4, H * 4];
+      const scene = new Scene();
+      scene.background = new Color(0.5, 0.5, 0.5);
+      const road = new Mesh(new PlaneGeometry(40, 80).rotateX(-Math.PI / 2), roadMaterial(1, 0.5));
+      road.position.set(0, 0, -30);
+      scene.add(road);
+      const car = new Group();
+      car.position.set(0, 0, -7.5 - 2.1);
+      const box = new Mesh(new BoxGeometry(2, 1, 4.2), new MeshBasicMaterial({ color: 0x000000 }));
+      box.position.y = 0.25 + 0.5;
+      const shade = new Mesh(new PlaneGeometry(2.2, 4.4).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.7, depthWrite: false }));
+      shade.position.y = 0.02;
+      scene.add(car.add(box, shade));
+      const camera = new PerspectiveCamera(50, w / h, 0.2, 500);
+      camera.position.set(0, 1.7, 0);
+      camera.lookAt(0, 0.8, -10);
+      const p = new RenderPipeline(document.createElement('canvas'), scene, camera, qualitySettings('low'), { preserveDrawingBuffer: true, reflections: true });
+      p.setSize(w, h);
+      p.finish.grain = 0;
+      p.bloom.intensity = 0;
+      p.reflections!.cars = known ? [{ matrixWorld: car.matrixWorld, length: 4.2, width: 2 }] : [];
+      for (let f = 0; f < 6; f++) {
+        car.position.z -= speed;
+        camera.position.z -= speed;
+        p.render(1 / 60);
+      }
+      const gl = p.renderer.getContext();
+      const read = (wx: number): number => {
+        const at = new Vector3(wx, 0, camera.position.z - 7.5 + gap).project(camera);
+        const px = new Uint8Array(4);
+        gl.readPixels(Math.round((at.x * 0.5 + 0.5) * w), Math.round((at.y * 0.5 + 0.5) * h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px[0]! + px[1]! + px[2]!;
+      };
+      const ratio = read(x) / read(3);
+      expect(gl.getError()).toBe(0);
+      p.dispose();
+      return ratio;
+    };
+
+    it.each([
+      ['서 있을 때 범퍼 밑으로 들어간 광선', 0.1, 0],
+      ['달릴 때 그늘 판이 반사 표시를 지웠던 자리', 0.3, 0.6],
+      ['아주 빨리 달릴 때 지난 프레임에 차체에 가려 있던 자리', 0.9, 1.3],
+    ])('%s: 하늘이 아니라 어두운 밑바닥이 비친다', (_name, gap, speed) => {
+      expect(lit(false, gap, 0, speed)).toBeGreaterThan(0.9);
+      expect(lit(true, gap, 0, speed)).toBeLessThan(0.3);
+    });
+
+    it('차에서 먼 노면과 차 옆의 노면은 그대로다', () => {
+      expect(lit(true, 4)).toBe(lit(false, 4));
+      expect(lit(true, 0.3, 2.2)).toBe(lit(false, 0.3, 2.2));
+    });
   });
 
   it('수면 반사 상태는 노면과 따로: 패스가 있고 수면이 있을 때만 uWaterSsrOn = 1, 노면 uSsrOn은 젖음을 따른다', () => {

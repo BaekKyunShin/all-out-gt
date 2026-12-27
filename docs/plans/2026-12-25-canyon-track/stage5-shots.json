@@ -1,0 +1,15 @@
+{"sets":[
+{"q":"track=canyon&ai=0&tod=day&weather=clear&car=lamborghini-aventador-svj","shots":[
+ {"name":"side1","s":2400,"v":30,"cam":{"x":-3,"y":1.6,"z":-4,"lx":16,"ly":0.6,"lz":6,"fov":50}},
+ {"name":"side2","s":3000,"v":30,"cam":{"x":3,"y":1.6,"z":-4,"lx":-16,"ly":0.6,"lz":6,"fov":50}},
+ {"name":"fwd1","s":2560,"v":40,"cam":{"x":-1.8,"y":1.6,"z":-7.5,"lx":0.4,"ly":1.6,"lz":12,"fov":56}},
+ {"name":"fwd2","s":3300,"v":40,"cam":{"x":2.2,"y":1.7,"z":-7.5,"lx":-0.4,"ly":1.8,"lz":12,"fov":56}}]},
+{"q":"track=canyon&ai=0&tod=day&weather=clear&car=ferrari-812-competizione&paint=c81a1a","shots":[
+ {"name":"talus1","s":1040,"v":30,"cam":{"x":4,"y":1.7,"z":-6,"lx":-14,"ly":3.5,"lz":8,"fov":42}},
+ {"name":"talus2","s":1500,"v":30,"cam":{"x":-4,"y":1.7,"z":-6,"lx":14,"ly":3.0,"lz":8,"fov":42}}]},
+{"q":"track=canyon&ai=0&tod=day&weather=clear&car=porsche-911-gt3-rs","shots":[
+ {"name":"off1","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":-3.0,"y":1.9,"z":-10,"lx":0.8,"ly":1.0,"lz":4,"fov":50}},
+ {"name":"off2","s":440,"v":42,"lat":9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":5.5,"y":1.4,"z":7.5,"lx":0,"ly":0.9,"lz":-3,"fov":46}}]},
+{"q":"track=canyon&ai=0&tod=sunset&weather=clear&car=ferrari-812-competizione","shots":[
+ {"name":"off3","s":440,"v":42,"lat":-9.2,"n":55,"in":{"throttle":1,"steer":0},"cam":{"x":-3.0,"y":1.7,"z":-10,"lx":0.8,"ly":1.0,"lz":4,"fov":50}}]}
+]}

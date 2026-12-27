@@ -168,9 +168,9 @@ test('기록 화면의 「기록 도전」 줄에서 Enter → 그 트랙의 기
   await toMain(page);
   await page.getByRole('button', { name: '내 기록', exact: true }).click();
   await expect(page.locator('.mn-head')).toHaveText('내 기록');
-  // ↓로 네오 시티 서킷(3번)의 기록 도전 줄까지(줄 이름은 「트랙 기록 도전 — 노면별 기록」).
+  // ↓로 네오 시티 서킷(맨 끝)의 기록 도전 줄까지(줄 이름은 「트랙 기록 도전 — 노면별 기록」).
   const row = page.getByRole('button', { name: /^네오 시티 서킷 기록 도전/ });
-  for (let i = 0; i < 8 && !(await row.evaluate((el) => el.classList.contains('is-focus'))); i++) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 12 && !(await row.evaluate((el) => el.classList.contains('is-focus'))); i++) await page.keyboard.press('ArrowDown');
   await expect(row).toHaveClass(/is-focus/);
   // 조작 안내 줄의 Enter 칸도 「기록 도전」으로 바뀐다.
   await expect(page.locator('.mn-bar')).toContainText('기록 도전');

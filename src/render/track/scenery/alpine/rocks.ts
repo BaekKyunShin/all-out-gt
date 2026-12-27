@@ -1,9 +1,11 @@
-import { BatchedMesh, BufferGeometry, Euler, Float32BufferAttribute, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type Camera, type Group, type Material, type Mesh, type Scene, type WebGLRenderer } from 'three';
+import { BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Vector3, type Mesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { patchMaterial } from '../../../core/materialPatch';
-import { unpackBoulders, type Boulder } from './bake/boulders';
-import { DETAIL, shadedSunBegin, type GroundUniforms } from './ground';
+import { unpackBoulders } from './bake/boulders';
+import { DETAIL, type GroundUniforms } from './ground';
+import { boulderMatrix, RockBatch } from '../land/rockBatch';
+import { shadedSunBegin } from '../land/shadedSun';
 import { alpsUrl } from './meta';
 
 /** 해안 방파석과 같은 바위 스캔(가장 긴 변 1m). */
@@ -53,41 +55,6 @@ vRockTint = fract(dot(batchingMatrix[3].xz, vec2(0.731, 0.517)));`],
     ],
     fragmentReplace: [['#include <lights_fragment_begin>', shadedSunBegin('rKind.a')]],
   });
-}
-
-const UP = new Vector3(0, 1, 0);
-/** 바위 가운데가 땅 위로 나오는 높이 ÷ 바위 높이: 절반 가까이 묻는다(성긴 땅 메시와의 틈도 가린다). */
-const OUT_OF_GROUND = 0.1;
-
-/** 바위 하나를 놓는 행렬: 땅의 비탈을 따라 눕히고 조금 기울여 묻는다. */
-export function boulderMatrix(b: Boulder, height: number, out = new Matrix4()): Matrix4 {
-  const normal = new Vector3(b.nx, Math.sqrt(Math.max(0, 1 - b.nx * b.nx - b.nz * b.nz)), b.nz);
-  const lean = Math.sin(b.x * 12.9 + b.z * 78.2) * 0.2;
-  const q = new Quaternion().setFromUnitVectors(UP, normal).multiply(new Quaternion().setFromEuler(new Euler(lean, b.yaw, lean * 0.6, 'YXZ')));
-  return out.compose(new Vector3(b.x, b.y, b.z).addScaledVector(normal, height * b.size * OUT_OF_GROUND - 0.07), q, new Vector3(b.size, b.size, b.size));
-}
-
-/** 이 크기의 바위를 그리는 거리(m): 화면에서 네댓 화소보다 작아지면 끈다. */
-export const rockReach = (size: number): number => 60 + size * 130;
-
-/** 카메라가 4m 움직일 때마다 멀고 작은 바위를 끈다(그림자 패스는 본 카메라의 판정을 그대로 쓴다). */
-class RockBatch extends BatchedMesh {
-  private readonly spots: readonly Boulder[];
-  private readonly last = new Vector3(Infinity, 0, 0);
-
-  constructor(spots: readonly Boulder[], vertices: number, indices: number, material: Material) {
-    super(spots.length, vertices, indices, material);
-    this.spots = spots;
-  }
-
-  override onBeforeRender(renderer: WebGLRenderer, scene: Scene, camera: Camera, geometry: BufferGeometry, material: Material, group: Group): void {
-    const e = camera.matrixWorld.elements;
-    if ((camera as { isPerspectiveCamera?: boolean }).isPerspectiveCamera && (e[12]! - this.last.x) ** 2 + (e[14]! - this.last.z) ** 2 > 16) {
-      this.last.set(e[12]!, 0, e[14]!);
-      this.spots.forEach((b, id) => this.setVisibleAt(id, (b.x - e[12]!) ** 2 + (b.z - e[14]!) ** 2 < rockReach(b.size) ** 2));
-    }
-    super.onBeforeRender(renderer, scene, camera, geometry, material, group);
-  }
 }
 
 /** 길가 바위: 벽 밑에 굴러 떨어진 것과 풀밭의 것. 한 묶음으로 그린다. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeRaster, type Raster } from './raster';
+import { makeRaster, type Raster } from '../../land/bake/raster';
 import { findTreetops, packTrees, placeTrees, TREE_BYTES, unpackTrees, type TreeBox } from './treetops';
 
 const N = 160;
