@@ -39,6 +39,8 @@ describe('라이선스 · 상표 안내', () => {
       expect(footer).not.toContain(says);
       expect(sheet).toContain(says);
     }
+    // 에셋 목록은 휴대폰에서 화면 열 개 길이다 → 두 안내는 그 앞에 있어야 창을 열자마자 보인다.
+    for (const says of ['CC BY-NC-SA 4.0', '이 게임은 제조사와 관계가 없습니다']) expect(sheet.indexOf(says)).toBeLessThan(sheet.indexOf('class="credits"'));
     expect(footer).toContain('data-info-open="credits"');
   });
 });

@@ -2233,14 +2233,6 @@ kbd {
 .credits a:hover {
   text-decoration-color: var(--text-1);
 }
-.sheet__note {
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  color: var(--text-3);
-  font-size: 13px;
-  line-height: 1.6;
-}
 /* 스크립트가 없으면 창을 열 수 없으니 #주소로 오면 본문 아래에 펼친다. */
 html:not(.js) .sheet--info:target {
   position: static;

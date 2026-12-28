@@ -128,7 +128,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect([...log.matchAll(/<li>/g)]).toHaveLength(NEWS.length);
   // 에셋 출처는 credits.json의 모든 항목을 작성자·라이선스와 함께 싣는다(CC 표시 조건).
   const credits = JSON.parse(readFileSync('public/assets/credits.json', 'utf8')) as unknown[];
-  const creditRows = /<div class="credits">([\s\S]*?)<\/div>\s*<p class="sheet__note">/.exec(html)![1]!;
+  const creditRows = /<div class="credits">([\s\S]*?)<\/div>\s*<\/div>\s*<\/dialog>/.exec(html)![1]!;
   expect([...creditRows.matchAll(/<li>/g)]).toHaveLength(credits.length);
   expect(creditRows).toContain('creativecommons.org/licenses/');
   expect(html).not.toContain('<!--@log-->');
