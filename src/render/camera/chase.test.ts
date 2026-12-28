@@ -185,14 +185,89 @@ describe('드리프트 카메라', () => {
   });
 });
 
+describe('언덕에서의 높이', () => {
+  /** 길 높이 y(t)를 속도 v로 달리며 카메라가 차보다 얼마나 위에 있는지 잰다(처음 settle초는 빼고). */
+  function heights(y: (t: number) => number, seconds: number, settleS = 0, dt = 1 / 120): { min: number; max: number } {
+    const v = 60;
+    const cam = new ChaseCamera(DEFAULT_CHASE);
+    cam.snap(target({ y: y(0), vz: v, speed: v }));
+    let min = Infinity;
+    let max = -Infinity;
+    for (let t = dt; t < seconds; t += dt) {
+      cam.update(dt, target({ y: y(t), z: v * t, vz: v, speed: v }));
+      if (t < settleS) continue;
+      min = Math.min(min, cam.position.y - y(t));
+      max = Math.max(max, cam.position.y - y(t));
+    }
+    return { min, max };
+  }
+
+  it('오르막과 내리막을 계속 달려도 정해진 높이에 머문다(가라앉거나 뜨지 않는다)', () => {
+    for (const grade of [0.1, -0.1]) {
+      const h = heights((t) => 60 * grade * t, 4, 2);
+      expect(h.min, `${grade}`).toBeCloseTo(DEFAULT_CHASE.height, 1);
+      expect(h.max, `${grade}`).toBeCloseTo(DEFAULT_CHASE.height, 1);
+    }
+  });
+
+  it('언덕에 들어서고 꼭대기를 넘는 동안에도 높이가 크게 변하지 않는다', () => {
+    // 1초에 걸쳐 10% 오르막이 되고, 2초 오른 뒤, 1초에 걸쳐 평지가 된다.
+    const rate = (t: number): number => 6 * Math.max(0, Math.min(1, t, 4 - t));
+    const ys = [0];
+    for (let i = 1; i <= 720; i++) ys.push(ys[i - 1]! + rate(i / 120) / 120);
+    const h = heights((t) => ys[Math.round(t * 120)]!, 6);
+    expect(h.min).toBeGreaterThan(DEFAULT_CHASE.height - 0.2);
+    expect(h.max).toBeLessThan(DEFAULT_CHASE.height + 0.2);
+  });
+
+  it('노면의 잔 요철은 그대로 따라가지 않는다', () => {
+    const bump = 0.03;
+    const cam = new ChaseCamera(DEFAULT_CHASE);
+    cam.snap(target({ vz: 60, speed: 60 }));
+    let low = Infinity;
+    let high = -Infinity;
+    for (let t = 0; t < 3; t += 1 / 120) {
+      cam.update(1 / 120, target({ y: bump * Math.sin(2 * Math.PI * 10 * t), vz: 60, speed: 60 }));
+      if (t < 1) continue;
+      low = Math.min(low, cam.position.y);
+      high = Math.max(high, cam.position.y);
+    }
+    expect(high - low).toBeLessThan(2 * bump * 0.35);
+  });
+
+  it('언덕을 따르는 높이가 프레임 속도와 무관하다', () => {
+    const run = (dt: number): number => {
+      const cam = new ChaseCamera(DEFAULT_CHASE);
+      const y = (t: number): number => (t < 1 ? 3 * t * t : 3 + 6 * (t - 1));
+      cam.snap(target({ vz: 60, speed: 60 }));
+      const n = Math.round(1.2 / dt);
+      for (let i = 1; i <= n; i++) cam.update(dt, target({ y: y(i * dt), vz: 60, speed: 60 }));
+      return cam.position.y;
+    };
+    expect(run(1 / 30)).toBeCloseTo(run(1 / 240), 1);
+  });
+});
+
 describe('상용 레이싱 게임 같은 속도감', () => {
-  it('시속 250km에서는 정지 때보다 시야각이 25° 이상 넓다', () => {
+  it('시속 250km에서는 정지 때보다 시야각이 뚜렷이 넓되, 코너가 멀어 보일 만큼 넓지는 않다', () => {
     const cam = new ChaseCamera(DEFAULT_CHASE);
     settle(cam, target({ speed: 0 }), 1);
     const still = cam.fov;
     const v = 250 / 3.6;
     settle(cam, target({ speed: v, vz: v }), 3);
-    expect(cam.fov - still).toBeGreaterThan(25);
+    expect(cam.fov - still).toBeGreaterThan(18);
+    expect(cam.fov).toBeLessThan(83);
+  });
+
+  it('세게 브레이크를 밟아도 큰 차가 화면 아래에 닿을 만큼 다가붙지 않는다', () => {
+    const v = 50;
+    const near = (accelLong: number): number => {
+      const cam = new ChaseCamera(DEFAULT_CHASE);
+      settle(cam, target({ speed: v, vz: v, accelLong }), 3);
+      return -cam.position.z;
+    };
+    expect(near(0) - near(-12)).toBeLessThan(0.7);
+    expect(near(0) - near(-12)).toBeGreaterThan(0.3);
   });
 
   it('빨라질수록 카메라가 조금 다가붙는다(시야각 확대와 함께 배경이 쏟아지는 느낌)', () => {
