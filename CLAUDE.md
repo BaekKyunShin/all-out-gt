@@ -74,7 +74,7 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
   - 게임 `index.html`의 인라인 스크립트는 이 길에서도 돈다(새 요소로 옮겨 붙인다) — 로딩 사진을 고르고 받는 셋(`data-direct`)만 빼고: 사진은 덮개에 떠 있던 요소를 그대로 물려준다(새로 받거나 풀면 한순간 빈다). `load` · `DOMContentLoaded`는 이미 지나간 뒤라 기다리면 안 된다.
   - 랜딩과 게임이 한 문서의 두 주소라 뒤로 · 앞으로 가기는 주소만 바꾼다(게임을 새로 고친 뒤에도) → 두 쪽 다 제 주소가 아니게 되면 새로 연다(`index.html` 인라인 · `site/main.ts`).
   - 게임의 무거운 시작(주 스레드 1~3초)은 화면이 다 커진 뒤에 한다 — 커지는 중에 멈추면 가장자리가 빈다. 시간 재기는 `scripts/perf/start.mjs`(누른 뒤 타이틀까지), 레이스 프레임 비용은 `scripts/perf/handover.mjs`.
-- 만든 사람 이름(사용자 결정 2026-12-27, 설계 [`docs/plans/2026-12-27-maker-signature-design.md`](docs/plans/2026-12-27-maker-signature-design.md)): 랜딩에는 바닥글의 영문 한 줄 「A game by Baek Kyun Shin」만 둔다. 한글 이름과 필기체 서명은 게임 크레딧 맨 위에만 있다(`src/ui/menu/screens/makerSignature.ts` — 글꼴 윤곽 그림, 처음 열 때 한 번만 써진다). 영문 표기는 구조화 데이터의 `author`와도 같다(`site/maker.test.ts`).
+- 만든 사람 이름(사용자 결정 2026-12-27, 설계 [`docs/plans/2026-12-27-maker-signature-design.md`](docs/plans/2026-12-27-maker-signature-design.md)): 랜딩에는 바닥글의 영문 이름 「A game by Baek Kyun Shin」만 둔다 — 로고 바로 옆에 로고와 같은 폭의 글꼴 윤곽 그림으로(2026-12-28, 설계 [`docs/plans/2026-12-28-footer-maker-design.md`](docs/plans/2026-12-28-footer-maker-design.md), 다시 뽑기는 같은 이름 폴더의 `outline.py`). 라이선스와 상표 안내는 바닥글에 두지 않고 「에셋 출처·라이선스」 창에만 둔다. 한글 이름과 필기체 서명은 게임 크레딧 맨 위에만 있다(`src/ui/menu/screens/makerSignature.ts` — 글꼴 윤곽 그림, 처음 열 때 한 번만 써진다). 영문 표기는 구조화 데이터의 `author`와도 같다(`site/maker.test.ts`).
 - 디자인은 게임 UI 문법(Pit Wall)을 따른다: 주 행동은 옅은 판 + 왼쪽 빨간 띠, 고른 것은 흰 막대, 포커스·마우스는 흰 판. 꽉 찬 빨강 판·기울임은 쓰지 않는다 — 예외는 「게임 시작」(머리띠 오른쪽 끝 블록·첫 화면 시작 버튼, 왼쪽 변이 기운 빨간 블록)과 기울어 흐르는 게임 화면 사진 띠뿐이다(2026-12-13 5인 검토 결정, `site/site.css` 주석 — 로고처럼 확정 디자인).
 - 링크 미리보기(OG) 태그는 랜딩·게임 HTML 두 장에 같은 값으로 있다(`e2e/build.spec.ts`가 둘 다 본다).
 

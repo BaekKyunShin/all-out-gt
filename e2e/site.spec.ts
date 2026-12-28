@@ -666,34 +666,74 @@ test('버그 제보는 머리띠 메뉴의 끝에도 있다: 어디까지 내려
   await expect(page.getByRole('dialog', { name: '버그 제보' })).toBeVisible();
 });
 
-test('바닥글의 만든 사람 한 줄: PC에서는 라이선스 문구와 같은 줄의 오른쪽 끝, 좁은 창과 휴대폰 폭에서는 그 아래 줄에 있다', async ({ page }) => {
+test('바닥글: 위에 선, 로고 옆에 로고와 같은 폭의 이름, 링크는 이름과 같은 줄의 오른쪽 끝 — 휴대폰 폭에서는 그 아래 줄', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.foot__by')).toHaveText('A game by Baek Kyun Shin');
   await page.evaluate(() => document.fonts.ready);
-  for (const [width, beside] of [[1920, true], [1440, true], [1100, true], [1024, false], [390, false]] as const) {
+  for (const [width, beside] of [[1920, true], [1440, true], [1024, true], [768, true], [390, false], [320, false]] as const) {
     await page.setViewportSize({ width, height: 900 });
     const at = await page.locator('.foot__in').evaluate((foot) => {
-      // 줄 상자가 아니라 글자의 자리로 잰다.
-      const text = (s: string): DOMRect => {
-        const r = document.createRange();
-        r.selectNodeContents(foot.querySelector(s)!);
-        return r.getBoundingClientRect();
-      };
+      const box = (s: string): DOMRect => foot.querySelector(s)!.getBoundingClientRect();
+      // 링크 글자가 서는 밑줄: 글자와 높이 없는 칸을 한 줄에 잠깐 같이 놓고 잰다(링크는 세로 가운데 맞춤이라 따로 놓으면 가운데로 간다).
+      const link = foot.querySelector('.foot__links a')!;
+      const says = link.textContent!;
+      const line = document.createElement('span');
+      const mark = document.createElement('span');
+      mark.style.display = 'inline-block';
+      line.append(says, mark);
+      link.replaceChildren(line);
+      const baseline = mark.getBoundingClientRect().bottom;
+      link.replaceChildren(says);
       const style = getComputedStyle(foot);
-      const box = foot.getBoundingClientRect();
-      return { legal: text('.foot__legal'), by: text('.foot__by'), left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight), over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      const own = foot.getBoundingClientRect();
+      const links = foot.querySelectorAll('.foot__links a');
+      return {
+        line: getComputedStyle(foot.parentElement!).borderTop,
+        logo: box('.foot__logo'),
+        name: box('.foot__by svg'),
+        first: links[0]!.getBoundingClientRect(),
+        last: links[links.length - 1]!.getBoundingClientRect(),
+        baseline,
+        left: own.left + parseFloat(style.paddingLeft),
+        right: own.right - parseFloat(style.paddingRight),
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
     });
-    // 스크롤 막대 자리를 비워 두므로(scrollbar-gutter) 막대가 자리를 차지하는 리눅스 · 윈도우에서는 본문이 그만큼 좁다.
-    expect(at.over, String(width)).toBeLessThanOrEqual(0);
+    const says = String(width);
+    expect(at.line, says).toBe('1px solid rgb(38, 43, 51)');
+    expect(at.over, says).toBeLessThanOrEqual(0);
+    expect(at.name.width, says).toBeCloseTo(at.logo.width, 0);
+    expect(at.name.left - at.logo.right, says).toBeGreaterThan(16);
+    // 그림의 위 끝 = 로고의 위 끝: 그림 안에서 두 줄이 로고의 두 줄(ALL · OUT) 밑줄에 선다.
+    expect(at.name.top, says).toBeCloseTo(at.logo.top, 0);
+    expect(at.name.right, says).toBeLessThanOrEqual(at.right + 0.5);
     if (beside) {
-      expect(at.by.bottom, String(width)).toBeCloseTo(at.legal.bottom, 0);
-      expect(at.by.right, String(width)).toBeCloseTo(at.right, 0);
-      expect(at.by.left - at.legal.right, String(width)).toBeGreaterThan(24);
+      expect(at.name.width, says).toBeCloseTo(140, 0);
+      expect(at.last.right, says).toBeCloseTo(at.right, 0);
+      expect(at.first.left - at.name.right, says).toBeGreaterThan(24);
+      // 그림의 아래 끝이 이름의 밑줄이다. 한글은 밑줄보다 조금 아래까지 내려와 그만큼 올려 맞췄다.
+      expect(Math.abs(at.baseline - at.name.bottom), says).toBeLessThan(2.5);
     } else {
-      expect(at.by.top, String(width)).toBeGreaterThan(at.legal.bottom);
-      expect(at.by.left, String(width)).toBeCloseTo(at.left, 0);
+      expect(at.first.top, says).toBeGreaterThan(at.name.bottom);
+      expect(at.first.left, says).toBeCloseTo(at.left, 0);
     }
   }
+});
+
+test('바닥글의 이름은 그림이지만 밝은 고대비 화면에서도 보이고, 글자를 키워도 링크와 붙지 않는다', async ({ browser }) => {
+  const page = await browser.newPage({ forcedColors: 'active', colorScheme: 'light', viewport: { width: 768, height: 900 } });
+  await page.goto('/');
+  const [paper, small, name] = await page.evaluate(() => {
+    const paths = document.querySelectorAll('.foot__by path');
+    return [getComputedStyle(document.body).backgroundColor, ...[...paths].map((p) => getComputedStyle(p).fill)];
+  });
+  expect(paper).toBe('rgb(255, 255, 255)');
+  expect([small, name]).toEqual(['rgb(0, 0, 0)', 'rgb(0, 0, 0)']);
+  // 브라우저에서 글자만 두 배로 키운 사람
+  await page.addStyleTag({ content: '.foot__links { font-size: 28px !important; }' });
+  const gap = await page.locator('.foot__in').evaluate((foot) => foot.querySelector('.foot__links a')!.getBoundingClientRect().left - foot.querySelector('.foot__by svg')!.getBoundingClientRect().right);
+  expect(gap).toBeGreaterThanOrEqual(24);
+  await page.close();
 });
 
 test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘다), 기록 띠 두 칸 — 로그인 전에는 최고 랩 칸을 감춘다', async ({ page }) => {
