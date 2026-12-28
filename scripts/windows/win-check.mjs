@@ -48,6 +48,16 @@ function spy() {
   const P = WebGL2RenderingContext.prototype;
   const real = performance.now.bind(performance), realRaf = requestAnimationFrame.bind(window);
   const programs = [];
+  // 화면을 그리는 문맥을 잃으면(그래픽 프로세스가 죽거나 멈춤) 그 뒤의 그리기는 모두 아무 일도 하지 않고 오류도 남지 않는다 → 잃은 때를 적는다
+  const lost = [];
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    if (/webgl/.test(kind) && !this.__watched) {
+      this.__watched = true;
+      this.addEventListener('webglcontextlost', (e) => lost.push({ at: Math.round(real()), canvas: this.id || 'x', why: e.statusMessage, made: programs.length, waiting: programs.filter((p) => !p.done).length, frame: window.__win.frame }));
+    }
+    return getContext.call(this, kind, ...rest);
+  };
   const link = P.linkProgram;
   P.linkProgram = function (p) {
     const rec = { at: real(), done: 0, ok: null, log: '', name: '' };
@@ -79,6 +89,8 @@ function spy() {
   window.cancelAnimationFrame = (i) => (queue = queue.filter(([k]) => k !== i));
   window.__win = {
     programs,
+    lost,
+    frame: 0,
     reseed: (s) => (seed = s),
     run: (n) =>
       new Promise((done) => {
@@ -86,13 +98,14 @@ function spy() {
         const pump = () => {
           const a = real(), cbs = queue;
           queue = [];
+          window.__win.frame++;
           now += 1000 / 60;
           for (const [, cb] of cbs) cb(now);
           const c = document.querySelector('#game-canvas'), gl = c.getContext('webgl2');
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
           t.push(real() - a);
           if (t.length < n) realRaf(pump);
-          else done({ png: c.toDataURL('image/png'), ms: t.sort((x, y) => x - y)[t.length >> 1], error: gl.getError() });
+          else done({ png: c.toDataURL('image/png'), first: t[0], ms: [...t].sort((x, y) => x - y)[t.length >> 1], error: gl.getError(), gone: gl.isContextLost() });
         };
         realRaf(pump);
       }),
@@ -110,7 +123,8 @@ const glInfo = () => {
   return { renderer: d && gl.getParameter(d.UNMASKED_RENDERER_WEBGL), slowCaveat: !strict, parallel: has('KHR_parallel_shader_compile'), multiDraw: has('WEBGL_multi_draw'), rgtc: has('EXT_texture_compression_rgtc'), s3tc: has('WEBGL_compressed_texture_s3tc_srgb'), units: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS), float, samples: [...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? [])] };
 };
 
-const angleArgs = [`--use-angle=${ANGLE}`, '--ignore-gpu-blocklist', ...(ANGLE === 'metal' ? ['--enable-gpu'] : []), ...(ANGLE === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : [])];
+const EXTRA = arg('extra', '').split(',').filter(Boolean).map((x) => `--${x}`);
+const angleArgs = [...EXTRA, `--use-angle=${ANGLE}`, '--ignore-gpu-blocklist', ...(ANGLE === 'metal' ? ['--enable-gpu'] : []), ...(ANGLE === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : [])];
 const launch = (extra = {}) => chromium.launch({ ...(CHANNEL ? { channel: CHANNEL } : {}), args: angleArgs, ...extra });
 const probe = async (browser) => {
   const page = await browser.newPage();
@@ -128,6 +142,26 @@ const errorsOf = (page) => {
 async function scenes(site, report) {
   let bad = 0;
   const browser = await launch();
+  /** 브라우저가 스스로 적는 그래픽 기록(chrome://gpu의 Log Messages · Problems) — 그래픽 프로세스가 왜 죽었는지는 여기에만 남는다. */
+  const gpuLog = async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto('chrome://gpu');
+      await page.waitForTimeout(3000);
+      const text = await page.evaluate(() => {
+        const all = [];
+        const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) all.push(c.textContent); if (c.shadowRoot) walk(c.shadowRoot); walk(c); } };
+        walk(document.body);
+        return all.join(' ').replace(/[ \t]+/g, ' ');
+      });
+      await writeFile(join(OUT, 'chrome-gpu.txt'), text);
+      const i = text.search(/Log Messages/);
+      say('chrome://gpu', i < 0 ? '기록 없음' : text.slice(i, i + 1500));
+    } catch (e) {
+      say('chrome://gpu를 읽지 못했다', e.message.slice(0, 200));
+    }
+    await page.close();
+  };
   for (const scene of SCENES) {
     for (const quality of QUALITIES) {
       const [track, tod, weather] = scene.split(':');
@@ -154,17 +188,19 @@ async function scenes(site, report) {
         await writeFile(join(OUT, `${scene.replaceAll(':', '-')}-${quality}-f${FRAMES}.png`), Buffer.from(shot.png.split(',')[1], 'base64'));
         const p = await page.evaluate(() => window.__win.programs.map((x) => ({ ...x })));
         const ms = p.map((x) => x.done - x.at).filter((x) => x > 0);
-        Object.assign(row, { programs: p.length, failed: p.filter((x) => x.ok === false).map((x) => ({ name: x.name, log: x.log })), compileWall: Math.round(Math.max(...p.map((x) => x.done)) - Math.min(...p.map((x) => x.at))), slowest: Math.round(Math.max(...ms)), frameMs: Math.round(shot.ms), glError: shot.error });
+        Object.assign(row, { programs: p.length, failed: p.filter((x) => x.ok === false).map((x) => ({ name: x.name, log: x.log })), compileWall: Math.round(Math.max(...p.map((x) => x.done)) - Math.min(...p.map((x) => x.at))), slowest: Math.round(Math.max(...ms)), firstMs: Math.round(shot.first), frameMs: Math.round(shot.ms), glError: shot.error, gone: shot.gone });
       } catch (e) {
         row.crash = e.message.slice(0, 500);
       }
+      row.lost = await page.evaluate(() => window.__win.lost).catch(() => []);
       row.errors = errors.slice(0, 5);
-      if (row.crash || row.failed?.length || row.glError || errors.length) bad++;
+      if (row.crash || row.failed?.length || row.glError || row.gone || row.lost.length || errors.length) bad++;
       report.rows.push(row);
       say(JSON.stringify({ ...row, failed: row.failed?.length }));
       await page.close();
     }
   }
+  await gpuLog();
   await browser.close();
   return bad;
 }
