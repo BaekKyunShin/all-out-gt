@@ -41,7 +41,7 @@ ALL OUT GT는 PC 브라우저에서 바로 즐기는 3D 레이싱 게임입니�
 | <kbd>Esc</kbd> | 일시정지 |
 | <kbd>H</kbd> | 안내 숨기기 |
 | <kbd>F</kbd> | 전체 화면 |
-| <kbd>Backspace</kbd> | 기록 도전 다시 시작 (맥은 <kbd>delete</kbd>) |
+| <kbd>Backspace</kbd> | 기록 도전 다시 시작 (맥은 <kbd>⌫ delete</kbd>) |
 
 변속은 자동이에요. 한글 자판 그대로 눌러도 돼요.
 
@@ -150,7 +150,7 @@ TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 �
 | 협곡 절벽 사진 | 위키미디어 공용 | 퍼블릭 도메인, CC0 |
 | 글꼴 (Pretendard, Wanted Sans, Saira, Zalando Sans SemiExpanded, Barlow Semi Condensed) | npm 패키지 | SIL OFL 1.1 |
 
-글꼴을 뺀 전체 목록은 [`credits.json`](public/assets/credits.json)과 게임 안 크레딧(메인 메뉴에서 <kbd>C</kbd>)에 있습니다.
+글꼴을 뺀 전체 목록은 [`credits.json`](public/assets/credits.json)과 게임 안 크레딧(메인 메뉴)에 있습니다.
 
 </details>
 

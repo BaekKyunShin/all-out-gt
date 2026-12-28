@@ -1,13 +1,17 @@
 // 차 옆모습 썸네일: public/assets/cars/<id>.glb.z를 게임과 같은 로더·재질로 불러 스튜디오 빛 아래 정측면(앞이 오른쪽)으로 굽는다.
 // 결과: public/assets/cars/thumbs/<id>.webp(투명 배경, 모든 차가 같은 틀·같은 축척·같은 접지선),
+//       public/assets/cars/thumbs/<id>.tint.z(차체에 고른 색을 입히는 두 빛의 층 — src/data/carTint.ts),
 //       src/data/carThumbsMeta.json(틀 크기·접지선·픽셀/미터·차마다 차체 경계) → src/data/carThumbs.ts가 읽는다.
-// 실행: node scripts/assets/car-thumbs.mjs [차 id...] [--preview]   (Vite로 게임 코드를 내주고 헤드리스 크로미움에서 굽는다. 토큰 필요 없음)
+// 실행: node scripts/assets/car-thumbs.mjs [차 id...] [--tint] [--preview]   (Vite로 게임 코드를 내주고 헤드리스 크로미움에서 굽는다. 토큰 필요 없음)
+//       --tint: 그림(webp)은 두고 색 입히기 층만 다시 쓴다
 //       --preview: 대조 시트를 .assets-cache/car-thumbs-preview/sheet.png(어두운 패널)·sheet-light.png(흰 판)에 쓴다. 확인 페이지는 /lab/thumbs.html
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
 import { createServer } from 'vite';
+import { packTint } from '../../src/data/carTint.ts';
 import { CACHE, OUT, ROOT, addCredit, ensureDir } from './lib.mjs';
 
 /**
@@ -70,6 +74,7 @@ const BAKE = {
 
 const args = process.argv.slice(2);
 const preview = args.includes('--preview');
+const tintOnly = args.includes('--tint');
 const only = args.filter((a) => !a.startsWith('--'));
 const META = join(ROOT, 'src', 'data', 'carThumbsMeta.json');
 const CREDITS = join(OUT, 'credits.json');
@@ -112,7 +117,7 @@ function creditThumbs(ids) {
   const licenses = [...count].sort((a, b) => b[1] - a[1]).map(([l, n]) => `${l} ${n}`);
   addCredit({
     key: 'car-thumbs',
-    title: `차 옆모습 썸네일 ${cars.length}장(cars/thumbs/<id>.webp) — 각 차 모델(car-<id>)을 그린 파생물`,
+    title: `차 옆모습 썸네일 ${cars.length}장(cars/thumbs/<id>.webp, 색 입히기 층 <id>.tint.z) — 각 차 모델(car-<id>)을 그린 파생물`,
     authors: [...new Set(cars.flatMap((e) => e.authors))],
     source: 'scripts/assets/car-thumbs.mjs',
     license: `원본 모델과 같은 조건(car-<id> 항목: ${licenses.join(' · ')})`,
@@ -173,6 +178,12 @@ try {
       throw new Error(`${id}: 틀에 여백이 모자람 ${JSON.stringify(box)} — FRAME의 pxPerMeter를 줄이거나 height를 늘릴 것`);
     }
     if (Math.abs(r.box.y1 - FRAME.groundY * ss) > 1) throw new Error(`${id}: 접지선이 어긋남(${r.box.y1 / ss} ≠ ${FRAME.groundY})`);
+    const tint = deflateSync(packTint(Buffer.from(r.tint, 'base64'), FRAME.width), { level: 9 });
+    writeFileSync(join(outDir, `${id}.tint.z`), tint);
+    if (tintOnly) {
+      console.log(`${id}: 색 입히기 층 ${(tint.length / 1000).toFixed(1)}KB`);
+      continue;
+    }
     const png = await sharp(Buffer.from(r.rgba, 'base64'), { raw: { width: FRAME.width * ss, height: FRAME.height * ss, channels: 4 } })
       .resize(FRAME.width, FRAME.height, { kernel: 'lanczos3', fit: 'fill' })
       .png()

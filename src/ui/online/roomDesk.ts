@@ -4,7 +4,7 @@ import { isMac } from '../kit/platform';
 import { classCapOf } from './classLimit';
 import type { MenuRoom } from './menuRoom';
 import { lobbyView, type AiRacer, type Lobby, type LobbyFocus, type LobbyRow, type LobbyUi, type LobbyView } from './roomModel';
-import { arrived, canAskNow, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, stood, type LobbyAct, type Pressed } from './roomPress';
+import { arrived, canAskNow, carChosen, chatScrolled, copied, focusOn, limited, nextChange, pressEnter, pressEsc, seeRoom, stood, type LobbyAct, type Pressed } from './roomPress';
 
 /** 방의 AI들을 뽑는다(MenuOnline.roomAi). */
 type AiOf = (room: RoomView) => readonly AiRacer[];
@@ -79,6 +79,11 @@ export class RoomDesk {
 
   focus(key: LobbyFocus): void {
     this.set(focusOn(this.ui, key));
+  }
+
+  /** 차 고르기를 끝냈다(대기실로 돌아가기 전에 부른다). */
+  carChosen(): void {
+    this.set(carChosen(this.ui, Date.now()));
   }
 
   /** 포커스한 것을 누른다. 화면이 할 일을 돌려준다. */

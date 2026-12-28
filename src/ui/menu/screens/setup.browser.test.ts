@@ -106,7 +106,6 @@ function mount(
     focus,
     car: CARS.find((c) => c.id === save.data.last.carId) ?? CARS[0]!,
     carIndex: 0,
-    paintIndex: 0,
     preparing: 'race',
     accountIntent: { kind: 'login' },
     boardCourse: undefined,
@@ -117,13 +116,14 @@ function mount(
     openChallenge: () => {},
     back: () => {},
     redraw: () => {},
+    carDone: () => {},
     selectCar: () => {},
     selectPaint: () => {},
     startRace: () => calls.start++,
     startChallenge: () => calls.startChallenge++,
     restart: () => {},
     toMenu: () => {},
-    toChallengeSetup: () => {},
+    toSetup: () => {},
     resume: () => {},
     setPrompts: () => {},
   };
@@ -416,19 +416,23 @@ describe('레이스 설정 — 랩·상대', () => {
 });
 
 describe('레이스 설정 — 차 · 최고 랩', () => {
-  it('고른 차의 옆모습 썸네일과 이름', () => {
+  it('고른 차의 옆모습 그림과 이름', async () => {
     open((d) => (d.last.carId = 'mazda-rx7'));
-    expect(q('.mn-setup__thumb').getAttribute('src')).toMatch(/assets\/cars\/thumbs\/mazda-rx7\.webp$/);
-    expect(q('.mn-setup__thumb').getAttribute('alt')).toBe('');
+    await expect.poll(() => q('.mn-setup__thumb').dataset.shown).toBe('mazda-rx7');
+    // 장식 그림이다: 이름은 옆의 글자가 읽어 준다
+    expect(q('.mn-setup__thumb').getAttribute('aria-hidden')).toBe('true');
     expect(text('.mn-setup__brand')).toBe('Mazda');
     expect(text('.mn-setup__model')).toBe('RX-7 Spirit R');
-    expect(root().querySelector('.mn-setup__paint')).toBeNull();
   });
 
-  it('색을 골랐으면 색 이름과 견본을 붙인다(썸네일은 원래 색이라)', () => {
-    open((d) => (d.last.paint = PAINTS[1]!.color));
-    expect(text('.mn-setup__paint')).toBe('레드');
-    expect(q('.mn-setup__paintdot').style.getPropertyValue('--c')).toBe('#b5121b');
+  it('타는 차에 고른 색으로 보인다. 색 이름은 화면에 쓰지 않고 읽어 주기만 한다', async () => {
+    open((d) => {
+      d.last.carId = 'mazda-rx7';
+      d.paints = { 'mazda-rx7': PAINTS[1]!.color!, 'bmw-m4-csl': PAINTS[2]!.color! };
+    });
+    await expect.poll(() => q('.mn-setup__thumb').dataset.shown).toBe('mazda-rx7:b5121b');
+    expect(['role', 'aria-label', 'aria-hidden'].map((a) => q('.mn-setup__thumb').getAttribute(a))).toEqual(['img', '레드', null]);
+    expect(text('.mn-setup__who')).toBe('MazdaRX-7 Spirit R');
   });
 
   it('최고 랩이 없으면 빈 상태 문구', () => {
@@ -618,7 +622,7 @@ describe('레이스 설정 — 배치(1280×720)', () => {
   });
 
   it('글자는 12px 이상', () => {
-    open((d) => (d.last.paint = PAINTS[1]!.color));
+    open((d) => (d.paints = { [d.last.carId]: PAINTS[1]!.color! }));
     const texts = all('.mn-screen *').filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '') && !el.classList.contains('mn-setup__sr'));
     expect(texts.length).toBeGreaterThan(20);
     for (const el of texts) expect(parseFloat(getComputedStyle(el).fontSize), el.className).toBeGreaterThanOrEqual(12);
@@ -1082,20 +1086,32 @@ describe('기록 도전 설정 — 저장 경고', () => {
 });
 
 describe('기록 도전 설정 — 차 바꾸기', () => {
-  it('차고에 갔다 Esc로 돌아오면 이 화면(차 바꾸기에 포커스), 차고의 Enter(타는 차)도 이 화면으로', async () => {
+  it('기록 화면에서 연 설정이면, 차를 다 고르고 와도 Esc는 기록 화면으로', async () => {
+    const { menu } = openChallenge();
+    menu.show('records');
+    menu.go('challenge');
+    menu.go('garage');
+    await press('{Enter}{Enter}');
+    expect([root().dataset.screen, focused()?.textContent]).toEqual(['challenge', '출발']);
+    await press('{Escape}');
+    expect(root().dataset.screen).toBe('records');
+  });
+
+  it('갔다 Esc로 돌아오면 이 화면(차 바꾸기에 포커스), 색까지 고르고 와도 이 화면(출발에 포커스)', async () => {
     openChallenge();
     await press('{ArrowRight}');
     expect(focused()?.textContent).toBe('차 바꾸기');
     await press('{Enter}');
     expect(root().dataset.screen).toBe('garage');
-    expect(text('.mn-bar')).toContain('기록 도전');
     await press('{Escape}');
     expect(root().dataset.screen).toBe('challenge');
     expect(focused()?.textContent).toBe('차 바꾸기');
     await press('{Enter}');
     await press('{Enter}');
+    await press('{Enter}');
     expect(root().dataset.screen).toBe('challenge');
     expect(text('.mn-head')).toBe('기록 도전');
+    expect(focused()?.textContent).toBe('출발');
   });
 });
 

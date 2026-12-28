@@ -117,6 +117,13 @@ describe('기록 도전 키', () => {
     return e;
   }
 
+  it('방향키 위쪽의 Delete(맥의 ⌦)는 게임 키가 아니다: 달리다 스쳐도 판이 다시 시작되지 않는다', () => {
+    const t = new EventTarget();
+    const kb = new KeyboardInput(t);
+    expect(down(t, 'Delete').defaultPrevented).toBe(false);
+    expect(kb.wasPressed('retry')).toBe(false);
+  });
+
   it('Backspace = 다시 시작(retry), Enter·숫자판 Enter = 확인(confirm): 한 번 눌림으로 알리고 브라우저 기본 동작은 막는다', () => {
     const t = new EventTarget();
     const kb = new KeyboardInput(t);

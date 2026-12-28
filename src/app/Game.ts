@@ -77,6 +77,7 @@ import type { HoldNoteKind } from '../ui/copy';
 import { AskTwice } from '../ui/kit/askTwice';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
+import type { Prompt } from '../ui/kit/promptBar';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { CarTags } from '../ui/online/carTags';
 import { SceneVeil } from '../ui/sceneVeil';
@@ -877,8 +878,7 @@ export class Game {
     this.drs.reset();
     const held = this.showCarModel(spec, hold);
     this.savePrev();
-    this.chase.snap(this.cameraTarget());
-    this.far.snap(this.cameraTarget());
+    this.snapCameras();
     this.flash(`${spec.brand} ${spec.model}`);
     return held;
   }
@@ -1052,8 +1052,7 @@ export class Game {
     this.wrongWayShown = false;
     this.savePrev();
     this.rivals.savePrev();
-    this.chase.snap(this.cameraTarget());
-    this.far.snap(this.cameraTarget());
+    this.snapCameras();
   }
 
   /**
@@ -1435,6 +1434,11 @@ export class Game {
     return this.onlineRank.waiting();
   }
 
+  /** 떠 있는 결과 판의 맨 아래에 단추를 놓는다(메뉴의 결과 화면이 정한다). */
+  setResultActions(actions: readonly Prompt[]): void {
+    this.hud.setResultActions(actions);
+  }
+
   /** 레이스 결과표가 떠 있으면 아래 한 줄을 다시 묻는다(App: 로그인 상태가 바뀔 때 — 로그인하면 손님 안내가 사라진다). 표는 다시 그리지 않는다. */
   refreshResultNote(): void {
     this.hud.setResultNote(this.resultNote?.());
@@ -1667,6 +1671,16 @@ export class Game {
     this.prev.yaw = v.yaw;
   }
 
+  /**
+   * 차를 새 자리에 세운 뒤(savePrev 뒤) 카메라를 붙인다. 카메라는 화면의 차를 보므로 그 차를 먼저 옮긴다 —
+   * 옛 자리에 붙이면 다음 프레임의 높이 차이를 오르내리는 빠르기로 읽어, 언덕 서킷에서 카메라가 치솟거나 길 밑으로 꺼진다.
+   */
+  private snapCameras(): void {
+    this.carView.update(this.vehicle, this.prev, 1);
+    this.chase.snap(this.cameraTarget());
+    this.far.snap(this.cameraTarget());
+  }
+
   private cameraTarget() {
     const v = this.vehicle;
     return {
@@ -1699,7 +1713,7 @@ export class Game {
         return;
       }
     }
-    // 트랙 복귀는 경주 중에만(결과표의 R 다시 하기는 메뉴가 받는다. 출발 전·결승 연출 중에는 무시).
+    // 트랙 복귀는 경주 중에만(출발 전·결승 연출 중에는 무시).
     if (kb.wasPressed('reset') && this.show.phase === 'race') {
       if (c) {
         // 기록 도전: 차 상태는 SoloRun.tick만 바꾼다 — 다음 틱 시작에 복귀(조작 기록과 맞춘다). 카메라는 그 틱 뒤에 붙인다.
@@ -1709,8 +1723,7 @@ export class Game {
       } else {
         this.vehicle.recover(this.track);
         this.savePrev();
-        this.chase.snap(this.cameraTarget());
-        this.far.snap(this.cameraTarget());
+        this.snapCameras();
       }
     }
     if (kb.wasPressed('camera')) {

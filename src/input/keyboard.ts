@@ -30,7 +30,7 @@ export const DEFAULT_BINDINGS: Readonly<Record<Action, readonly string[]>> = {
   camera: ['KeyC'],
   reset: ['KeyR'],
   pause: ['Escape'],
-  /** 기록 도전 다시 시작(맥 자판에는 'delete'라고 적힌 키). */
+  /** 기록 도전 다시 시작(맥 자판의 ⌫ — 이름은 src/ui/kit/platform.ts). 방향키 위쪽의 Delete는 넣지 않는다. */
   retry: ['Backspace'],
   /** 기록 도전 안내 카드 닫기. */
   confirm: ['Enter', 'NumpadEnter'],

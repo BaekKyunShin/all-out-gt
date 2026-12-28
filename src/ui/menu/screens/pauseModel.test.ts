@@ -59,9 +59,9 @@ describe('controlGroups — 조작 안내를 주행 키와 개발 키로 나눈�
 
 describe('withRetry — 기록 도전의 조작 안내에 「다시 시작」 키를 넣는다', () => {
   it('「트랙으로 복귀」(R) 바로 뒤에(주행 중 조작 안내와 같은 자리), 원래 목록은 그대로', () => {
-    const out = withRetry(HINTS, 'delete');
+    const out = withRetry(HINTS, '⌫ delete');
     const r = out.findIndex((h) => h.keys[0] === 'R');
-    expect(out[r + 1]).toEqual({ keys: ['delete'], label: '다시 시작' });
+    expect(out[r + 1]).toEqual({ keys: ['⌫ delete'], label: '다시 시작' });
     expect(out).toHaveLength(HINTS.length + 1);
     expect(HINTS.some((h) => h.label === '다시 시작')).toBe(false);
     // 주행 묶음에 들어간다(개발 키가 아니다).

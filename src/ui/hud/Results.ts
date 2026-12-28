@@ -1,5 +1,7 @@
+import type { Prompt } from '../kit/promptBar';
 import { formatLapTime } from './format';
 import { h } from './dom';
+import { RESULT_ACTIONS, drawResultActions } from './resultActions';
 import { stripeColor } from './teamColor';
 
 export interface ResultRow {
@@ -141,7 +143,14 @@ export class Results {
     const el = this.root.querySelector('.hud-results__note');
     if ((el?.textContent ?? undefined) === note) return;
     el?.remove();
-    if (note) h('p', 'hud-results__note', this.root, note);
+    if (!note) return;
+    const line = h('p', 'hud-results__note', this.root, note);
+    this.root.querySelector(RESULT_ACTIONS)?.before(line);
+  }
+
+  /** 떠 있는 결과표의 맨 아래에 단추를 놓는다(resultActions.ts). 숨어 있으면 아무것도 하지 않는다. */
+  setActions(actions: readonly Prompt[]): void {
+    if (!this.root.hidden) drawResultActions(this.root, actions);
   }
 
   /** 이미 숨어 있으면 DOM을 건드리지 않는다(같은 값을 다시 써도 속성 변경이 일어난다). */

@@ -215,11 +215,12 @@ function setPlate(kind: 'menu' | 'result', tod: string): void {
   plate.src = kind === 'menu' ? (tod === 'day' ? plateMenuDay : plateMenuSunset) : tod === 'sunset' ? plateResultSunset : plateResultDay;
 }
 
-/** 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹(그 코스의 랭킹 화면 — 게임은 screens/results.ts). */
+/** 결과 화면의 조작 안내 줄(기록 도전): ⌫ 다시 시작 · M 트랙·차 바꾸기 · Esc 메뉴로 · L 랭킹(그 코스의 랭킹 화면 — 게임은 screens/results.ts). */
 function resultPrompts(): Prompt[] {
   return [
     { keys: [RETRY], label: '다시 시작' },
     { keys: ['M'], label: '트랙·차 바꾸기' },
+    { keys: ['Esc'], label: '메뉴로' },
     { keys: [LOGIN_KEY], label: BOARD_LABEL },
   ];
 }
@@ -548,7 +549,6 @@ function showChallengeSetup(rival: RivalView | undefined, copy: MenuRecords = em
     save,
     car: CARS.find((c) => c.id === 'porsche-911-gt3-rs')!,
     carIndex: 0,
-    paintIndex: 0,
     on: { records: () => copy, previewTrack: () => {}, previewConditions: () => {}, online },
     focus: f.focus,
     back: () => {},
@@ -739,7 +739,7 @@ function showRaceResult(kind: 'guest' | 'member'): void {
   });
   const f = menuFrame('results', 'day');
   const login: Prompt[] = kind === 'guest' ? [{ keys: [LOGIN_KEY], label: '로그인' }] : [];
-  f.bar.set([{ keys: ['R'], label: '다시 시작' }, { keys: ['M'], label: '메뉴로' }, ...login]);
+  f.bar.set([{ keys: [RETRY], label: '다시 시작' }, { keys: ['M'], label: '트랙·차 바꾸기' }, { keys: ['Esc'], label: '메뉴로' }, ...login]);
 }
 
 /** 계정 카드 — 로그인 문(손님이 기록 도전 · 기록 · 랭킹을 골랐다): 메인에서 연 카드(배경은 메뉴판). */

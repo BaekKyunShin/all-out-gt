@@ -68,6 +68,7 @@ describe('조작 안내의 F(전체 화면)', () => {
     ['레이스', 1280, 720, (_: ControlsHint) => {}],
     ['친구 방', 1280, 720, (hint: ControlsHint) => hint.setRoom(true)],
     ['기록 도전', 1280, 720, (hint: ControlsHint) => hint.setRetryKey('Backspace')],
+    ['기록 도전(맥)', 1280, 720, (hint: ControlsHint) => hint.setRetryKey('⌫ delete')],
     ['기록 도전', 1366, 768, (hint: ControlsHint) => hint.setRetryKey('Backspace')],
     ['기록 도전', 1920, 1080, (hint: ControlsHint) => hint.setRetryKey('Backspace')],
   ])('%s %i×%i: 전체 화면이 켜져 이름이 길어져도 아래 줄은 한 줄이다', async (_name, width, height, set) => {

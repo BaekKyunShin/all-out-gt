@@ -1,6 +1,9 @@
 import type { Object3D, Scene, WebGLRenderer } from 'three';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import type { CameraTarget, ChaseCamera } from '../render/camera/chase';
+import type { CarView } from '../render/car/carView';
+import type { Vehicle } from '../sim/vehicle/vehicle';
 import { Game } from './Game';
 import { parseLaunchParams } from './launchParams';
 
@@ -209,5 +212,30 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     void g.firstFrame.then(() => (first = true));
     expect(() => inside.frame(0)).toThrow('boom');
     return g.firstFrame.then(() => expect(first).toBe(true));
+  });
+
+  it('출발 자리보다 40m 높은 데서 다시 시작해도 카메라가 새 출발 자리의 차 뒤에 바로 선다(길 밑으로 꺼지거나 치솟지 않는다)', { timeout: 120_000 }, () => {
+    const g = make() as unknown as {
+      vehicle: Vehicle;
+      prev: Parameters<CarView['update']>[1];
+      carView: CarView;
+      chase: ChaseCamera;
+      savePrev(): void;
+      cameraTarget(): CameraTarget;
+      startRace(rivals: number, lineup: []): void;
+    };
+    // 언덕 서킷의 꼭대기 흉내: 산을 다 짓는 서킷은 이 묶음에 무겁다.
+    g.vehicle.y += 40;
+    g.savePrev();
+    g.carView.update(g.vehicle, g.prev, 1);
+    g.chase.snap(g.cameraTarget());
+    g.startRace(0, []);
+    for (let i = 0; i < 60; i++) {
+      g.carView.update(g.vehicle, g.prev, 1);
+      g.chase.update(1 / 60, g.cameraTarget());
+      const above = g.chase.position.y - g.vehicle.y;
+      expect(above, `${i}프레임`).toBeGreaterThan(1.4);
+      expect(above, `${i}프레임`).toBeLessThan(2.2);
+    }
   });
 });

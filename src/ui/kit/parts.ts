@@ -5,7 +5,7 @@ import { h, svg } from './dom';
  * 여기서 만든 포커스 가능한 부품은 모두 `button.k-f`라서 화면에 붙이기만 하면 방향키·마우스 올림·Enter가 된다.
  *
  * 예) 화면 모듈 안에서
- *   const list = menuList(root, [{ label: '차고', hint: '차와 색상', onSelect: () => ctx.go('garage') }], { enter: true });
+ *   const list = menuList(root, [{ label: '설정', hint: '그래픽·소리', onSelect: () => ctx.go('settings') }], { enter: true });
  *   const row = field(body, '시간대', 'k-enter');
  *   segmented(row, { label: '시간대', choices: TIME_CHOICES, value: last.timeOfDay, onChange: (v) => … });
  *   const bar = statBar(card); bar.set({ label: '가속', value: 0.6, text: '3.6', unit: '초', delta: { better: true, text: '−0.6' }, base: 0.4 });

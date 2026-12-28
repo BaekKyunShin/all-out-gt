@@ -11,7 +11,7 @@ import { outcomeView, rivalOutcomeView } from '../src/app/challengeOutcome';
 import { FIRST_RUN_NOTE } from '../src/app/challengeMode';
 import type { SubmitResult } from '../src/save/ghostStore';
 import { retryKeyLabel } from '../src/ui/kit/platform';
-import { PromptBar } from '../src/ui/kit/promptBar';
+import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
 
 // HUD 확인용: 가짜 경기(속도·기어·랩·순위)를 돌려 HUD·결과표·시네마틱 자막을 움직인다.
 // 주소 옵션: ?t=초(그 시점까지 빨리 감기) &pause(멈춤) &ev(전기차) &track=proving(실제 트랙) &juice(니어미스·추월·체인 자동 시연)
@@ -535,10 +535,14 @@ async function main(): Promise<void> {
   // 결과 화면의 조작 안내 줄(게임에서는 메뉴가 그린다): 같은 자리에 견본을 놓아 레터박스·결과표와 겹치지 않는지 본다.
   const prompts = new PromptBar(uiRoot);
   prompts.el.style.cssText = 'position:absolute;left:var(--safe-x);bottom:var(--safe-y);z-index:20;color:var(--paper);font-weight:600;font-size:var(--fs-16);display:none';
-  prompts.set([
-    { keys: ['R'], label: '다시 시작' },
-    { keys: ['M'], label: '메뉴로' },
-  ]);
+  const retryKey = params.get('retry') ?? retryKeyLabel();
+  // 결과 판 맨 아래의 단추와 같은 셋(게임에서는 메뉴의 결과 화면이 둘 다에 놓는다)
+  const actions: Prompt[] = [
+    { keys: [retryKey], label: '다시 시작' },
+    { keys: ['M'], label: '트랙·차 바꾸기' },
+    { keys: ['Esc'], label: '메뉴로' },
+  ];
+  prompts.set(actions);
   // 결과표: 4위 → 우승 → 끔. 게임처럼 결승 자막만 걷고 레터박스 두께는 그대로 둔다(결과표가 떠 있는 동안 띠를 걷는 것은 CSS).
   let resultStep = 0;
   const results = (step: number): void => {
@@ -549,6 +553,7 @@ async function main(): Promise<void> {
     else {
       cinema.hideFinish();
       hud.showResults(sampleResults(resultStep === 2), undefined, { position: resultStep === 2 ? 1 : 4, total: 8, subtitle: '네오 시티 서킷 · 3랩 · 노을 · 맑음' });
+      hud.setResultActions(actions);
     }
   };
   // 출발 신호등: 1초에 하나씩 5개가 켜졌다 꺼지며 GO
@@ -570,7 +575,6 @@ async function main(): Promise<void> {
   };
   // ── 기록 도전 ──
   const challenge = params.get('challenge');
-  const retryKey = params.get('retry') ?? retryKeyLabel();
   const tagScale = Number(params.get('tag') ?? 1);
   /** 상대와 겨루는 판(1-c): 그 닉네임. 겨루는 기록은 아래 target(1:32.410) 그대로. */
   const rivalName = params.has('rival') ? params.get('rival') || '새벽질주' : undefined;
@@ -657,11 +661,8 @@ async function main(): Promise<void> {
     prompts.el.style.display = outcomeStep >= 0 ? '' : 'none';
     if (outcomeStep < 0) hud.hideResults();
     else {
-      prompts.set([
-        { keys: [retryKey], label: '다시 시작' },
-        { keys: ['M'], label: '트랙·차 바꾸기' },
-      ]);
       hud.showChallengeResult(OUTCOMES[outcomeStep]!);
+      hud.setResultActions(actions);
     }
   };
 

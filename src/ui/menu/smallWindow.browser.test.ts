@@ -126,7 +126,7 @@ describe.each(SIZES)('작은 창 %i×%i', (w, h) => {
     for (const [i, name] of names.entries()) {
       expect(clashes(), name).toEqual([]);
       // 레이스를 버리는 항목은 한 번 누르면 옆 한 줄이 되묻는 말로 길어진다
-      if (kind === 'race' && ['다시 시작', '메뉴로'].includes(name)) {
+      if (kind === 'race' && ['다시 시작', '트랙·차 바꾸기', '메뉴로'].includes(name)) {
         await press('{Enter}');
         await settle();
         expect(clashes(), `${name} 되묻기`).toEqual([]);
@@ -189,8 +189,14 @@ describe.each(SIZES)('작은 창 %i×%i', (w, h) => {
     }
   });
 
-  it('차고: 어느 차를 보든 이름이 제목에 닿지 않는다', async () => {
+  it('차 고르기: 어느 차를 보든 이름이 제목에 닿지 않고, 색상 단계의 「완료」가 견본을 덮지 않는다', async () => {
     m.menu.show('garage');
+    await press('{Enter}');
+    await settle();
+    expect(clashes(), '색상 단계').toEqual([]);
+    const done = boxOf(m.$('.mn-garage__done')!);
+    for (const s of m.$$('.k-swatch')) expect(over(boxOf(s), done), s.title).toBe(false);
+    await press('{Escape}');
     await settle();
     for (let i = 0; i < CARS.length; i++) {
       expect(clashes(), m.$('.mn-garage__model')!.textContent!).toEqual([]);
@@ -230,7 +236,7 @@ describe('작은 창에서만 준다', () => {
     }
   });
 
-  it('차고를 연 채 창의 높이만 줄여도 긴 이름이 한 줄로 바뀐다(다시 높이면 두 줄로)', async () => {
+  it('차 고르기를 연 채 창의 높이만 줄여도 긴 이름이 한 줄로 바뀐다(다시 높이면 두 줄로)', async () => {
     const lines = (): number => m.$$('.mn-garage__line').length;
     m.save.update((d) => (d.last.carId = 'bugatti-chiron-super-sport'));
     await page.viewport(1024, 768);
@@ -246,7 +252,7 @@ describe('작은 창에서만 준다', () => {
     expect(lines()).toBe(2);
   });
 
-  it('차고의 엔진 칸은 폭이 넉넉한 비율의 창이면 작아도 한 줄에 남는다', async () => {
+  it('차 고르기의 엔진 칸은 폭이 넉넉한 비율의 창이면 작아도 한 줄에 남는다', async () => {
     const row = (): number => new Set(m.$$('.mn-garage__spec .k-cell').map((c) => Math.round(c.getBoundingClientRect().top))).size;
     m.menu.show('garage');
     for (const [w, h, rows] of [

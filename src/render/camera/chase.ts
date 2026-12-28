@@ -14,6 +14,8 @@ export interface ChaseConfig {
   nitroKick: number;
   posLambda: number;
   heightLambda: number;
+  /** 오르내리는 빠르기를 알아채는 정도(1/s). 카메라가 그 빠르기로 같이 오르내려 언덕에서 처지지 않는다. */
+  climbLambda: number;
   yawLambda: number;
   /** 드리프트 때 카메라가 차 방향 대신 진행 방향을 따르는 비율. */
   velocityBlend: number;
@@ -50,17 +52,18 @@ export const DEFAULT_CHASE: ChaseConfig = {
   lookAhead: 5,
   distancePerSpeed: -0.008,
   fovBase: 62,
-  fovMax: 92,
+  fovMax: 82,
   fovSpeed: 72,
   nitroKick: 8,
   posLambda: 10,
   heightLambda: 6,
+  climbLambda: 8,
   yawLambda: 8,
   velocityBlend: 0.45,
   lateralShift: 0.5,
   rollPerG: 0.032,
   shakeAmount: 0.06,
-  accelPull: 0.12,
+  accelPull: 0.05,
   driftVelocityBlend: 0.82,
   driftSide: 2.4,
   driftPull: 0.6,
@@ -87,6 +90,9 @@ export interface CameraTarget {
   shake: number;
 }
 
+/** 카메라가 따라 주는 가장 가파른 내리막(기울기). 뛰어올랐다 떨어지는 차를 따라 치솟지 않게 한다. */
+const FALL_MAX = 0.15;
+
 function noise(t: number): number {
   return (Math.sin(t) + Math.sin(t * 2.31 + 1.7) * 0.6 + Math.sin(t * 5.13 + 0.3) * 0.3) / 1.9;
 }
@@ -103,6 +109,9 @@ export class ChaseCamera {
   private nitroBlend = 0;
   private latG = 0;
   private pull = 0;
+  /** 차가 오르내리는 빠르기(m/s, 감쇠)와 지난 프레임의 차 높이. */
+  private climb = 0;
+  private carY = 0;
   /** 드리프트 카메라가 걸린 정도(0~1)와 감쇠한 미끄럼각(rad, 왼쪽 드리프트면 음수). */
   private drift = 0;
   private slip = 0;
@@ -140,6 +149,8 @@ export class ChaseCamera {
     this.latG = 0;
     this.roll = 0;
     this.pull = 0;
+    this.climb = 0;
+    this.carY = t.y;
     const d = this.cfg.distance + this.cfg.distancePerSpeed * Math.abs(t.speed);
     this.offset.x = -Math.sin(this.camYaw) * d;
     this.offset.z = -Math.cos(this.camYaw) * d;
@@ -174,10 +185,16 @@ export class ChaseCamera {
     this.offset.x = damp(this.offset.x, -fx * dist + lx * side, cfg.posLambda, dt);
     this.offset.z = damp(this.offset.z, -fz * dist + lz * side, cfg.posLambda, dt);
     this.position.x = t.x + this.offset.x;
-    this.position.y = damp(this.position.y, t.y + cfg.height, cfg.heightLambda, dt);
+    // 높이만 감쇠하면 언덕에서 오르는 빠르기만큼 계속 처진다 → 그 빠르기로 같이 오르고, 감쇠는 남은 차이(잔 요철)에만 건다.
+    if (dt > 0) this.climb = damp(this.climb, (t.y - this.carY) / dt, cfg.climbLambda, dt);
+    this.carY = t.y;
+    // 내리막에서는 카메라 아래의 길이 차보다 높다 → 그만큼 들고 앞을 숙여, 차와 앞길이 평지에서와 같은 자리에 보이게 한다.
+    // 그대로 두면 뒷날개가 코너를 가린다. 오르막에서는 이렇게 하지 않는다: 카메라가 차보다 낮아져 다시 가라앉은 것처럼 보인다.
+    const fall = t.speed > 0 ? clamp(-this.climb / Math.max(t.speed, 10), 0, FALL_MAX) : 0;
+    this.position.y = damp(this.position.y + this.climb * dt, t.y + cfg.height + fall * dist, cfg.heightLambda, dt);
     this.position.z = t.z + this.offset.z;
     this.look.x = t.x + fx * cfg.lookAhead;
-    this.look.y = t.y + cfg.lookHeight;
+    this.look.y = t.y + cfg.lookHeight - fall * cfg.lookAhead;
     this.look.z = t.z + fz * cfg.lookAhead;
 
     this.roll = damp(this.roll, -this.latG * cfg.rollPerG, 6, dt);

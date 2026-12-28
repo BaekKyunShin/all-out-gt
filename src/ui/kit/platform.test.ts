@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isMac, retryKeyLabel } from './platform';
 
@@ -11,8 +12,14 @@ describe('platform', () => {
     expect(isMac({})).toBe(false);
   });
 
-  it('다시 시작 키캡: 맥은 delete(맥 자판의 Backspace 자리 글자), 그 밖은 Backspace', () => {
-    expect(retryKeyLabel(true)).toBe('delete');
+  it('다시 시작 키캡: 맥은 그림과 글자를 함께(자판에 따라 ⌫ 그림만 있거나 delete라고만 적혀 있다 — 웹은 어느 쪽인지 모른다), 그 밖은 Backspace', () => {
+    expect(retryKeyLabel(true)).toBe('⌫ delete');
     expect(retryKeyLabel(false)).toBe('Backspace');
+  });
+
+  it('랜딩의 조작법과 README도 같은 이름을 쓴다', () => {
+    const file = (path: string): string => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
+    expect(file('site/index.html')).toContain(`<kbd><span class="k-pc">${retryKeyLabel(false)}</span><span class="k-mac">${retryKeyLabel(true)}</span></kbd>`);
+    expect(file('README.md')).toContain(`<kbd>${retryKeyLabel(false)}</kbd> | 기록 도전 다시 시작 (맥은 <kbd>${retryKeyLabel(true)}</kbd>)`);
   });
 });

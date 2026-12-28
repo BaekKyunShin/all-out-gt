@@ -15,7 +15,7 @@ describe('조작 안내 줄의 「F 전체 화면」', () => {
     m.menu.show('title');
     expect(m.prompts()).toBe('Enter시작Esc게임 종료F전체 화면');
     m.menu.show('main');
-    expect(m.prompts().endsWith('C크레딧F전체 화면')).toBe(true);
+    expect(m.prompts().endsWith('Esc타이틀F전체 화면')).toBe(true);
     m.menu.show('pause');
     expect(m.prompts()).toBe('↑↓항목Enter선택Esc계속하기F전체 화면');
   });
