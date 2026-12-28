@@ -10,6 +10,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from '@playwright/test';
+import sharp from 'sharp';
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => (argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : fallback);
@@ -183,9 +184,20 @@ async function scenes(site, report) {
           if (inflight <= 0 && Date.now() - last > 3000 && left === 0) break;
         }
         say(scene, quality, '셰이더가 다 섰다');
+        // 맨 첫 프레임은 게임이 셰이더를 미리 짓기 시작하는 프레임이다(Game.start) → 그것이 끝나 그리기 고리가 돌 때까지(data-phase) 한 프레임씩 민다
+        for (const from = Date.now(); !(await page.evaluate(() => document.documentElement.dataset.phase)); ) {
+          if (Date.now() - from > 300_000) throw new Error('그리기를 시작하지 않는다');
+          await page.evaluate(() => window.__win.run(1));
+          await page.waitForTimeout(250);
+        }
+        say(scene, quality, '그리기 시작');
+        await page.waitForFunction(() => window.__win.programs.every((p) => p.done), undefined, { timeout: 300_000, polling: 250 });
         await page.evaluate(() => window.__win.reseed(12345));
         const shot = await page.evaluate((n) => window.__win.run(n), FRAMES);
-        await writeFile(join(OUT, `${scene.replaceAll(':', '-')}-${quality}-f${FRAMES}.png`), Buffer.from(shot.png.split(',')[1], 'base64'));
+        const png = Buffer.from(shot.png.split(',')[1], 'base64');
+        await writeFile(join(OUT, `${scene.replaceAll(':', '-')}-${quality}-f${FRAMES}.png`), png);
+        // 아무것도 그리지 않은 화면은 색이 한 가지다(오류는 남지 않는다)
+        row.blank = (await sharp(png).flatten({ background: '#000' }).stats()).channels.every((c) => c.stdev < 2);
         const p = await page.evaluate(() => window.__win.programs.map((x) => ({ ...x })));
         const ms = p.map((x) => x.done - x.at).filter((x) => x > 0);
         Object.assign(row, { programs: p.length, failed: p.filter((x) => x.ok === false).map((x) => ({ name: x.name, log: x.log })), compileWall: Math.round(Math.max(...p.map((x) => x.done)) - Math.min(...p.map((x) => x.at))), slowest: Math.round(Math.max(...ms)), firstMs: Math.round(shot.first), frameMs: Math.round(shot.ms), glError: shot.error, gone: shot.gone });
@@ -194,7 +206,7 @@ async function scenes(site, report) {
       }
       row.lost = await page.evaluate(() => window.__win.lost).catch(() => []);
       row.errors = errors.slice(0, 5);
-      if (row.crash || row.failed?.length || row.glError || row.gone || row.lost.length || errors.length) bad++;
+      if (row.crash || row.blank || row.failed?.length || row.glError || row.gone || row.lost.length || errors.length) bad++;
       report.rows.push(row);
       say(JSON.stringify({ ...row, failed: row.failed?.length }));
       await page.close();
