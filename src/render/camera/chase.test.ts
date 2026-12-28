@@ -202,12 +202,43 @@ describe('언덕에서의 높이', () => {
     return { min, max };
   }
 
-  it('오르막과 내리막을 계속 달려도 정해진 높이에 머문다(가라앉거나 뜨지 않는다)', () => {
-    for (const grade of [0.1, -0.1]) {
-      const h = heights((t) => 60 * grade * t, 4, 2);
-      expect(h.min, `${grade}`).toBeCloseTo(DEFAULT_CHASE.height, 1);
-      expect(h.max, `${grade}`).toBeCloseTo(DEFAULT_CHASE.height, 1);
+  it('오르막을 계속 달려도 정해진 높이에 머문다(가라앉지 않는다)', () => {
+    const h = heights((t) => 60 * 0.1 * t, 4, 2);
+    expect(h.min).toBeCloseTo(DEFAULT_CHASE.height, 1);
+    expect(h.max).toBeCloseTo(DEFAULT_CHASE.height, 1);
+  });
+
+  it('내리막에서는 길과 나란하다: 차와 앞길이 평지에서와 같은 자리에 보인다(뒷날개가 코너를 가리지 않는다)', () => {
+    const v = 60;
+    const run = (grade: number): ChaseCamera => {
+      const cam = new ChaseCamera(DEFAULT_CHASE);
+      cam.snap(target({ vz: v, speed: v }));
+      for (let i = 1; i <= 480; i++) cam.update(1 / 120, target({ y: (v * grade * i) / 120, z: (v * i) / 120, vz: v, speed: v }));
+      return cam;
+    };
+    const [flat, down] = [run(0), run(-0.08)];
+    const back = 4 * v - down.position.z;
+    // 내리막의 노면 높이: 카메라 아래(차보다 뒤)는 차보다 높고, 바라보는 곳(앞)은 낮다.
+    const road = -0.08 * 4 * v;
+    expect(down.position.y - (road + 0.08 * back)).toBeCloseTo(flat.position.y, 1);
+    expect(down.look.y - (road - 0.08 * DEFAULT_CHASE.lookAhead)).toBeCloseTo(flat.look.y, 1);
+  });
+
+  it('꼭대기를 넘어 내리막으로 들어설 때 카메라가 튀어 오르지 않는다', () => {
+    // 8% 오르막 2초 → 1초에 걸쳐 8% 내리막 → 2초. 차 위 높이가 변하는 빠르기를 본다.
+    const v = 60;
+    const cam = new ChaseCamera(DEFAULT_CHASE);
+    cam.snap(target({ vz: v, speed: v }));
+    let y = 0;
+    let last = cam.position.y;
+    let fastest = 0;
+    for (let i = 1; i <= 600; i++) {
+      y += (v * 0.08 * Math.max(-1, Math.min(1, 1 - 2 * (i / 120 - 2)))) / 120;
+      cam.update(1 / 120, target({ y, z: (v * i) / 120, vz: v, speed: v }));
+      if (i > 60) fastest = Math.max(fastest, Math.abs(cam.position.y - y - last) * 120);
+      last = cam.position.y - y;
     }
+    expect(fastest).toBeLessThan(0.8);
   });
 
   it('언덕에 들어서고 꼭대기를 넘는 동안에도 높이가 크게 변하지 않는다', () => {
