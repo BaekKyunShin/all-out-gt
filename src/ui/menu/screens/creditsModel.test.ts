@@ -56,6 +56,10 @@ describe('creditGroups — 종류별 묶음', () => {
     expect(groups[0]!.rows.map((r) => r.title)).toEqual(['B', 'A']);
   });
 
+  it('받아 온 소리도 제 묶음에 넣는다(출처 표기가 필요하다)', () => {
+    expect(creditGroups([item({ key: 'sound-start-go', license: 'CC Attribution' })])[0]!.label).toBe('소리');
+  });
+
   it('줄에는 제목 · 제작자(쉼표로 이음) · 짧은 라이선스 표기가 들어간다', () => {
     const [group] = creditGroups([item({ authors: ['Greg Zaal', 'Jarod Guest'] })]);
     expect(group!.rows[0]).toEqual({
@@ -72,7 +76,7 @@ describe('creditGroups — 종류별 묶음', () => {
   });
 
   it('모르는 종류는 맨 뒤 "기타"로 모은다', () => {
-    const groups = creditGroups([item({ key: 'sound-engine' }), item()]);
+    const groups = creditGroups([item({ key: 'video-engine' }), item()]);
     expect(groups.map((g) => g.label)).toEqual(['차 모델', '기타']);
   });
 

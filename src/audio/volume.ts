@@ -1,36 +1,25 @@
-/**
- * 설정의 소리 크기(0~1) → 실제 배수. 순수 계산(Web Audio를 모른다).
- * 기준(보통 = 저장 기본값 0.8)이 다듬어 둔 섞음 그대로고(맨 끝에서 OUTPUT_TRIM만큼 줄일 뿐), 0은 무음이다.
- */
+/** 설정의 소리 크기(0~1) → 맨 끝에 거는 배수. 순수 계산(Web Audio를 모른다). */
+
+/** 저장 기본값(보통). */
 export const REFERENCE_VOLUME = 0.8;
 
 /**
- * 맨 끝(클리퍼 뒤)에서 모든 단계를 한 번 더 줄이는 배수(약 −14dB).
- * 시스템 소리를 가장 작게 해도 크다는 의견에 따라 0.5(−6dB, 2026-11-30) → 그 40%(2026-12-01).
- * 섞음 비율·단계 간 차이는 그대로 둔다.
+ * 설정값 → 맨 끝(클리퍼 뒤)의 배수: 끔 · 작게 · 보통 · 크게.
+ * 2026-12-27까지의 보통(0.2)을 100으로 놓고 30 · 90 · 140으로 사용자가 듣고 정했다.
+ * 모두 1보다 한참 작아, 크게도 컴프레서를 더 밀지 않고 여기서 키운다: 섞음은 어느 단계나 같고 찢어지지 않는다.
  */
-export const OUTPUT_TRIM = 0.2;
+const LEVELS: readonly (readonly [volume: number, output: number])[] = [
+  [0, 0],
+  [0.4, 0.06],
+  [REFERENCE_VOLUME, 0.18],
+  [1, 0.28],
+];
 
-/** 출력 배수: 귀에 고르게 들리도록 제곱 곡선(작게 0.4 ≈ −12dB, 크게 1 ≈ +4dB). */
-export function volumeGain(volume: number): number {
-  if (Number.isNaN(volume)) return 1;
-  const v = Math.min(1, Math.max(0, volume)) / REFERENCE_VOLUME;
-  return v * v;
-}
-
-/** 배수를 거는 자리 둘. */
-export interface VolumeStages {
-  /** 컴프레서·클리퍼 앞(마스터)에 곱하는 배수. 1 이상. */
-  drive: number;
-  /** 맨 끝(클리퍼 뒤)에 곱하는 배수. 0~OUTPUT_TRIM. */
-  output: number;
-}
-
-/**
- * 줄일 때는 맨 끝에서 줄인다(컴프레서가 다듬은 소리 그대로 작아진다).
- * 키울 때는 컴프레서 앞에서 민다: 맨 끝에서 1배를 넘기면 클리퍼가 막아 둔 상한을 넘어 찢어진다.
- */
-export function volumeStages(volume: number): VolumeStages {
-  const g = volumeGain(volume);
-  return { drive: Math.max(1, g), output: Math.min(1, g) * OUTPUT_TRIM };
+/** 맨 끝에 거는 배수. 단계 사이의 값(손으로 고친 저장 등)은 이웃한 두 단계를 잇는다. */
+export function outputGain(volume: number): number {
+  const v = Number.isNaN(volume) ? REFERENCE_VOLUME : Math.min(1, Math.max(0, volume));
+  const i = Math.max(1, LEVELS.findIndex(([at]) => v <= at));
+  const [from, low] = LEVELS[i - 1]!;
+  const [to, high] = LEVELS[i]!;
+  return low + ((high - low) * (v - from)) / (to - from);
 }

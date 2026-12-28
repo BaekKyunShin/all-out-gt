@@ -108,7 +108,7 @@ describe('엔진 소리 준비', () => {
     const direct = rms(await render(1.6, engine), 1, 1.5);
     const loops = await new EngineLoopBank(() => Promise.resolve()).prepare(SPEC.engine);
     const banked = rms(await render(1.6, (a) => new EngineVoice(a, SPEC, loops).update(7200, 1, false, false, 1 / 60)), 1, 1.5);
-    expect(banked).toBeGreaterThan(0.01);
+    expect(banked).toBeGreaterThan(0.006);
     expect(Math.abs(db(banked, direct))).toBeLessThan(0.05);
   });
 });
@@ -147,21 +147,18 @@ describe('소리 크기 설정(오프라인 렌더)', () => {
     expect(Math.abs(db(await same(0.8), await same()))).toBeLessThan(0.01);
   });
 
-  it('보통에서 풀가속 엔진은 −30dBFS 아래로 작지만 또렷이 들린다(시스템 소리를 가장 작게 해도 크다는 의견)', async () => {
+  it('보통에서 풀가속 엔진은 −33dBFS 아래로 작지만 또렷이 들린다(시스템 소리를 가장 작게 해도 크다는 의견)', async () => {
     const eng = rms(await render(1.6, engine), 1, 1.5);
     console.log(`보통 풀가속 엔진 ${db(eng, 1).toFixed(1)}dBFS`);
-    expect(db(eng, 1)).toBeLessThan(-30);
-    expect(db(eng, 1)).toBeGreaterThan(-38);
+    expect(db(eng, 1)).toBeLessThan(-33);
+    expect(db(eng, 1)).toBeGreaterThan(-41);
   });
 
-  it('작게(0.4)는 보통보다 약 12dB 작고, 크게(1)는 보통보다 크다', async () => {
-    const base = rms(await at(0.8), 1, 1.5);
-    const quiet = db(rms(await at(0.4), 1, 1.5), base);
-    const loud = db(rms(await at(1), 1, 1.5), base);
-    console.log(`소리 크기: 작게 ${quiet.toFixed(1)}dB, 크게 +${loud.toFixed(1)}dB (보통 기준)`);
-    expect(quiet).toBeGreaterThan(-13);
-    expect(quiet).toBeLessThan(-11);
-    expect(loud).toBeGreaterThan(1);
+  it('섞음 그대로 크기만 바뀐다: 작게는 보통의 30/90(−9.5dB), 크게는 140/90(+3.8dB)', async () => {
+    const level = async (volume: number): Promise<number> => rms(await render(1.6, engine, volume), 1, 1.5);
+    const base = await level(0.8);
+    expect(db(await level(0.4), base)).toBeCloseTo(-9.54, 1);
+    expect(db(await level(1), base)).toBeCloseTo(3.84, 1);
   });
 
   it('크게로 두고 한꺼번에 소리를 내도 출력이 넘치지 않는다', async () => {
@@ -188,7 +185,7 @@ describe('소리 크기 설정(오프라인 렌더)', () => {
         void (a.ctx as OfflineAudioContext).resume();
       });
     });
-    expect(rms(buf, 0.4, 0.75)).toBeGreaterThan(0.01);
+    expect(rms(buf, 0.4, 0.75)).toBeGreaterThan(0.006);
     expect(rms(buf, 0.9, 1.6)).toBe(0);
   });
 });

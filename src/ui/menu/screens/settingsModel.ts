@@ -1,3 +1,4 @@
+import { outputGain } from '../../../audio/volume';
 import { qualitySettings, renderLadder } from '../../../render/core/quality';
 import type { QualityChoice } from '../../../save/store';
 import { ASSIST_SETS, type AssistLevel } from '../../../sim/vehicle/assistLevels';
@@ -110,30 +111,22 @@ export const QUALITY_NOTE = '바꾼 품질은 게임을 다시 열면 적용됩�
 
 export interface VolumeStep {
   name: string;
-  /** 0~1. */
+  /** 실제로 나는 크기(0~1, 크게 = 1) — 막대 길이. */
   level: number;
-  /** "80%". */
-  value: string;
   /** 지금 고른 단계인가. */
   on: boolean;
 }
 
 export interface VolumeDetail {
   summary: string;
-  /** 0~100. */
-  percent: number;
   /** 고를 수 있는 단계마다 한 줄. */
   steps: VolumeStep[];
 }
 
-const toPercent = (volume: number): number => Math.round(Math.min(1, Math.max(0, volume)) * 100);
-
 export function volumeDetail(volume: number, choices: readonly Choice<number>[] = VOLUME_CHOICES): VolumeDetail {
-  const percent = toPercent(volume);
   return {
-    summary: percent === 0 ? '엔진·타이어·효과음을 모두 끕니다.' : '엔진·타이어·효과음을 합친 전체 크기입니다.',
-    percent,
-    steps: choices.map((c) => ({ name: c.label, level: c.value, value: `${toPercent(c.value)}%`, on: c.value === volume })),
+    summary: volume === 0 ? '엔진·타이어·효과음을 모두 끕니다.' : '엔진·타이어·효과음을 합친 전체 크기입니다.',
+    steps: choices.map((c) => ({ name: c.label, level: outputGain(c.value) / outputGain(1), on: c.value === volume })),
   };
 }
 
