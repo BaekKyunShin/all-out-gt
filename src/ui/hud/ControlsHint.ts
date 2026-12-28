@@ -97,7 +97,7 @@ export class ControlsHint {
   }
 
   /**
-   * 기록 도전: 아래 줄 「트랙으로 복귀」 다음에 「[label] 다시 시작」을 넣는다(label = 키캡 글자, 맥 'delete' · 그 밖 'Backspace').
+   * 기록 도전: 아래 줄 「트랙으로 복귀」 다음에 「[label] 다시 시작」을 넣는다(label = 키캡 글자 — retryKeyLabel).
    * undefined면 뺀다(레이스).
    */
   setRetryKey(label: string | undefined): void {

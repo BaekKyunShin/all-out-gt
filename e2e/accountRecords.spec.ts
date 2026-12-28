@@ -59,7 +59,7 @@ test('가입한 PC에서 기록 도전(고정본 올리기)·레이스 1랩 → 
   await expect(page.locator('.mn-bar')).toContainText('메뉴로');
   await expect(page.locator('.mn-bar')).not.toContainText('로그인');
   // 이 PC의 기록 화면(서버 「내 기록」 + 이 PC가 보낸 판).
-  await page.keyboard.press('KeyM');
+  await page.locator('.hud-results .hud-acts__btn', { hasText: '메뉴로' }).click();
   await expect(page.getByRole('button', { name: '내 기록', exact: true })).toBeVisible();
   const sheetA = await recordSheet(page, raceBest);
   expect(errors).toEqual([]);

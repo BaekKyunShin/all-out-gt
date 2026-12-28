@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CLOSE } from '../../../online/room/protocol';
+import { retryKeyLabel } from '../../kit/platform';
 import '../../styles/fonts';
 import { CODE, GONE, HERE, ME, mountRoom, NO_ROOM, type RoomBench } from './roomScreenKit';
 import { press, repeatKey } from './screenTestKit';
@@ -168,7 +169,7 @@ describe('들어가기 — 초대 코드', () => {
     expect(note()).toBe('방을 찾을 수 없습니다. 코드가 틀렸거나 이미 닫힌 방입니다.');
     expect(digits()).toBe('482931');
     expect(m.focused()).toBe(field());
-    expect(m.prompts()).toBe('↑↓항목0–9다시 입력⌫지우기Esc뒤로'.replace('⌫', navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace'));
+    expect(m.prompts()).toBe(`↑↓항목0–9다시 입력${retryKeyLabel()}지우기Esc뒤로`);
     expect(room.view(), '주소에 없는 방의 코드를 남기지 않는다').toBeNull();
     plateFits();
 

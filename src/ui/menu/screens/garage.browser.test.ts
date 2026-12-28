@@ -1,8 +1,7 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
-import { carThumbUrl } from '../../../data/carThumbs';
-import { SaveStore } from '../../../save/store';
+import { SaveStore, paintFor } from '../../../save/store';
 import '../../styles/fonts';
 import { Menu, type MenuHandlers } from '../Menu';
 
@@ -97,17 +96,17 @@ describe('차 고르기 — 썸네일 띠', () => {
     expect(new Set(tops).size).toBe(1);
   });
 
-  it('썸네일은 같은 크기·같은 접지선으로 놓여 차 크기 차이가 그대로 보인다', () => {
+  it('썸네일은 같은 크기·같은 접지선으로 놓여 차 크기 차이가 그대로 보인다', async () => {
     open();
-    const imgs = all<HTMLImageElement>('.mn-strip__img');
+    const imgs = all('.mn-strip__img');
     expect(imgs).toHaveLength(CARS.length);
-    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(CARS.map((c) => carThumbUrl(c.id)));
+    await expect.poll(() => imgs.map((i) => i.dataset.shown)).toEqual(CARS.map((c) => c.id));
     const boxes = imgs.map((i) => i.getBoundingClientRect());
     expect(new Set(boxes.map((b) => Math.round(b.width))).size).toBe(1);
     expect(new Set(boxes.map((b) => Math.round(b.height))).size).toBe(1);
     expect(new Set(boxes.map((b) => Math.round(b.bottom))).size).toBe(1);
     // 장식 그림이다: 이름은 버튼이 읽어 준다.
-    expect(imgs.every((i) => i.alt === '')).toBe(true);
+    expect(imgs.every((i) => i.getAttribute('aria-hidden') === 'true')).toBe(true);
     expect(carButton(P911).getAttribute('aria-label')).toContain('Porsche 911 GT3 RS');
   });
 
@@ -290,13 +289,16 @@ describe('차 고르기 — 둘러보기와 결정', () => {
     await press('{Enter}');
     expect(screen()).toBe('setup');
     expect(focused()!.textContent).toBe('출발');
-    expect([save.data.last.carId, save.data.last.paint]).toEqual([P911, undefined]);
+    expect([save.data.last.carId, paintFor(save.data, save.data.last.carId)]).toEqual([P911, undefined]);
   });
 
-  it('색상 줄로 가면 포커스는 첫 칸이 아니라 지금 고른 색에 선다', async () => {
-    open();
-    await press('{Enter}{ArrowRight}{Escape}{ArrowRight}{Enter}');
+  it('색상 줄로 가면 포커스는 첫 칸이 아니라 그 차에 고른 색에 선다', async () => {
+    const { save } = open();
+    save.update((d) => (d.paints = { 'mercedes-amg-gt-black-series': GUARDS_RED }));
+    await press('{ArrowRight}{Enter}');
     expect(paintNow()).toBe('레드');
+    await press('{Escape}{ArrowLeft}{Enter}');
+    expect(paintNow()).toBe('기본 색');
   });
 
   it('색상 줄에서 Esc·⌫는 띠의 그 차로 돌아가고(바꾼 차와 색은 남는다), 띠에서 한 번 더 누르면 나간다', async () => {
@@ -305,7 +307,7 @@ describe('차 고르기 — 둘러보기와 결정', () => {
     expect(screen()).toBe('garage');
     expect(focused()).toBe(carButton('audi-r8-v10'));
     expect(steps()).toEqual(['Enter색상 고르기']);
-    expect([save.data.last.carId, save.data.last.paint]).toEqual(['audi-r8-v10', GUARDS_RED]);
+    expect([save.data.last.carId, paintFor(save.data, save.data.last.carId)]).toEqual(['audi-r8-v10', GUARDS_RED]);
     await press('{Enter}{Backspace}');
     expect(focused()).toBe(carButton('audi-r8-v10'));
     await press('{Escape}');
@@ -425,7 +427,7 @@ describe('차 고르기 — 마우스', () => {
     await userEvent.click(q('.mn-garage__action'));
     expect(steps()).toEqual(['Enter완료']);
     await userEvent.click(all('.k-swatch')[1]!);
-    expect([save.data.last.carId, save.data.last.paint]).toEqual(['audi-r8-v10', GUARDS_RED]);
+    expect([save.data.last.carId, paintFor(save.data, save.data.last.carId)]).toEqual(['audi-r8-v10', GUARDS_RED]);
     expect(paintNow()).toBe('레드');
     await userEvent.click(q('.mn-garage__done'));
     expect(screen()).toBe('setup');
@@ -436,7 +438,7 @@ describe('차 고르기 — 마우스', () => {
     const { save, previews } = open();
     await userEvent.click(carButton('audi-r8-v10'));
     await userEvent.click(all('.k-swatch')[1]!);
-    expect([save.data.last.carId, save.data.last.paint]).toEqual(['audi-r8-v10', GUARDS_RED]);
+    expect([save.data.last.carId, paintFor(save.data, save.data.last.carId)]).toEqual(['audi-r8-v10', GUARDS_RED]);
     expect(previews.at(-1)).toEqual(['audi-r8-v10', GUARDS_RED]);
     expect([stateText(), paintNow(), ...steps()]).toEqual(['지금 타는 차', '레드', 'Enter완료']);
   });
@@ -566,6 +568,49 @@ describe('차 고르기 — 마우스', () => {
 });
 
 describe('차 고르기 — 색상', () => {
+  it('띠의 그림도 저마다 고른 색이고, 색을 고르면 타는 차의 그림만 바뀐다', async () => {
+    const { save } = make();
+    save.update((d) => (d.paints = { 'audi-r8-v10': 0xf2c000, 'mazda-rx7': GUARDS_RED }));
+    menus.at(-1)!.show('garage');
+    const shown = (): (string | undefined)[] => all('.mn-strip__img').map((i) => i.dataset.shown);
+    const paints: Record<string, string> = { 'audi-r8-v10': ':f2c000', 'mazda-rx7': ':b5121b' };
+    const want = (): string[] => CARS.map((c) => `${c.id}${paints[c.id] ?? ''}`);
+    await expect.poll(shown).toEqual(want());
+    await press('{Enter}{ArrowRight}');
+    paints[P911] = ':b5121b';
+    await expect.poll(shown).toEqual(want());
+    await press('{ArrowLeft}');
+    delete paints[P911];
+    await expect.poll(shown).toEqual(want());
+  });
+
+  it('색상 단계에 들어서는 순간 그 차의 색 층을 미리 받는다(색을 고르면 배경 차와 띠의 그림이 같이 바뀌게). 둘러보기만 할 때는 받지 않는다', async () => {
+    const asked: string[] = [];
+    const real = window.fetch;
+    const spy = vi.spyOn(window, 'fetch').mockImplementation((url, init) => (asked.push(String(url)), real(url, init)));
+    open();
+    await press('e'); // S 등급의 첫 차 — 이 파일의 다른 시험이 칠하지 않는 차까지 옮긴다
+    await press('{ArrowRight}{ArrowRight}');
+    expect(modelName()).toBe('720S');
+    const tints = (): number => asked.filter((u) => u.includes('mclaren-720s.tint')).length;
+    expect(tints()).toBe(0);
+    await press('{Enter}');
+    expect(tints()).toBe(1);
+    spy.mockRestore();
+  });
+
+  it('색을 고르는 동안 띠에서 그 차의 그림만 또렷하다(고른 색이 거기에도 보인다)', async () => {
+    open();
+    await press('{Enter}');
+    const seen = (id: string): number => {
+      let o = 1;
+      for (let el: Element | null = carButton(id).querySelector('.mn-strip__img'); el; el = el.parentElement) o *= Number(getComputedStyle(el).opacity);
+      return o;
+    };
+    await expect.poll(() => seen('audi-r8-v10')).toBeLessThan(0.3);
+    await expect.poll(() => seen(P911)).toBeGreaterThan(0.85);
+  });
+
   it('원형 견본 9개. 위로 올라가면 지금 색에 포커스가 가고, 그 색 이름이 옆에 보인다', async () => {
     open();
     expect(all('.k-swatch')).toHaveLength(9);
@@ -582,7 +627,7 @@ describe('차 고르기 — 색상', () => {
     await press('{ArrowRight}');
     expect(focused()!.getAttribute('aria-label')).toBe('레드');
     expect(q('.mn-garage__paint').textContent).toBe('레드');
-    expect(save.data.last.paint).toBe(GUARDS_RED);
+    expect(paintFor(save.data, save.data.last.carId)).toBe(GUARDS_RED);
     expect(menu.paint).toBe(GUARDS_RED);
     // 배경 차는 한 번만 다시 띄운다.
     expect(previews).toEqual([[P911, GUARDS_RED]]);
@@ -590,7 +635,7 @@ describe('차 고르기 — 색상', () => {
     await press('{ArrowLeft}');
     await press('{ArrowLeft}');
     expect(focused()!.getAttribute('aria-label')).toBe('기본 색');
-    expect(save.data.last.paint).toBeUndefined();
+    expect(paintFor(save.data, save.data.last.carId)).toBeUndefined();
     // 오른쪽 끝에서도 멈춘다.
     for (let i = 0; i < 12; i++) await press('{ArrowRight}');
     expect(focused()!.getAttribute('aria-label')).toBe('블랙');
@@ -610,17 +655,44 @@ describe('차 고르기 — 색상', () => {
     await press('{Enter}');
     expect(q('.mn-garage__paints').classList.contains('is-locked')).toBe(false);
     await press('{ArrowRight}');
-    expect(save.data.last.paint).toBe(GUARDS_RED);
+    expect(paintFor(save.data, save.data.last.carId)).toBe(GUARDS_RED);
     expect(previews.at(-1)).toEqual(['mercedes-amg-gt-black-series', GUARDS_RED]);
   });
 
-  it('둘러보는 차는 지금 고른 색으로 보여 준다(바꾸면 그 색 그대로다)', async () => {
-    const { previews } = open();
-    await press('{ArrowUp}');
+  it('색은 차마다다: 한 차에 칠해도 다른 차는 제 색 그대로다 — 배경 차 · 색 이름 · 견본 표시가 모두 보고 있는 차의 색', async () => {
+    const { save, previews } = open();
+    save.update((d) => (d.paints = { 'audi-r8-v10': 0xf2c000 }));
+    const shown = (): (string | null)[] => [q('.mn-garage__paint').textContent, q('.k-swatch.is-selected').getAttribute('aria-label')];
+    await press('{Enter}{ArrowRight}{Escape}');
+    expect([paintFor(save.data, P911), ...shown()]).toEqual([GUARDS_RED, '레드', '레드']);
+    // 기본 색인 차
     await press('{ArrowRight}');
-    await press('{ArrowDown}');
+    expect(shown()).toEqual(['기본 색', '기본 색']);
+    await expect.poll(() => previews.at(-1)).toEqual(['mercedes-amg-gt-black-series', undefined]);
+    // 전에 옐로로 칠해 둔 차. 바꾸면 그 색 그대로 탄다
+    await press('{ArrowLeft}{ArrowLeft}');
+    expect(shown()).toEqual(['옐로', '옐로']);
+    await expect.poll(() => previews.at(-1)).toEqual(['audi-r8-v10', 0xf2c000]);
+    await press('{Enter}');
+    expect(paintNow()).toBe('옐로');
+    expect(save.data.paints).toEqual({ [P911]: GUARDS_RED, 'audi-r8-v10': 0xf2c000 });
+  });
+
+  it('둘러보던 차에서 그 차에 이미 고른 색을 눌러도 그 차로 바꾼다', async () => {
+    const { save } = open();
+    save.update((d) => (d.paints = { 'audi-r8-v10': GUARDS_RED }));
+    await userEvent.click(carButton('audi-r8-v10'));
+    await userEvent.click(all('.k-swatch')[1]!);
+    expect([save.data.last.carId, save.data.paints]).toEqual(['audi-r8-v10', { 'audi-r8-v10': GUARDS_RED }]);
+  });
+
+  it('결정하지 않고 나가면 배경은 타는 차의 제 색으로 돌아간다', async () => {
+    const { save, previews } = open();
+    save.update((d) => (d.paints = { [P911]: GUARDS_RED }));
     await press('{ArrowRight}');
-    await expect.poll(() => previews.at(-1)).toEqual(['mercedes-amg-gt-black-series', GUARDS_RED]);
+    await expect.poll(() => previews.at(-1)).toEqual(['mercedes-amg-gt-black-series', undefined]);
+    await press('{Escape}');
+    expect(previews.at(-1)).toEqual([P911, GUARDS_RED]);
   });
 
   it('색상 줄에서 아래로 내려오면 보고 있던 차로 돌아온다', async () => {
@@ -647,7 +719,7 @@ describe('차 고르기 — 색상', () => {
     await userEvent.hover(all('.k-swatch')[1]!);
     expect(barText()).toContain('Enter이 색 고르기');
     await press('{Enter}');
-    expect(save.data.last.paint).toBe(GUARDS_RED);
+    expect(paintFor(save.data, save.data.last.carId)).toBe(GUARDS_RED);
     expect(screen()).toBe('garage');
     expect(barText()).toContain('Enter완료');
     expect(focused()!.getAttribute('aria-label')).toBe('레드');
@@ -659,7 +731,7 @@ describe('차 고르기 — 색상', () => {
     const swatches = all('.k-swatch');
     await userEvent.hover(swatches[3]!);
     expect(q('.mn-garage__paint').textContent).toBe('옐로');
-    expect(save.data.last.paint).toBeUndefined();
+    expect(paintFor(save.data, save.data.last.carId)).toBeUndefined();
     await userEvent.hover(carButton(P911));
     expect(q('.mn-garage__paint').textContent).toBe('기본 색');
   });

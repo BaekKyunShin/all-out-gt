@@ -859,7 +859,7 @@ describe('로그인 문 — 기록 도전 · 기록 · 랭킹(계정 기록 설�
     expect(m.screen()).toBe('account');
     m.kind = 'race';
     m.menu.show('results');
-    await press('r');
+    await press('{Backspace}');
     expect(m.calls.restart).toBe(1);
   });
 

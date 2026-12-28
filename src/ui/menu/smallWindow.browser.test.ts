@@ -126,7 +126,7 @@ describe.each(SIZES)('작은 창 %i×%i', (w, h) => {
     for (const [i, name] of names.entries()) {
       expect(clashes(), name).toEqual([]);
       // 레이스를 버리는 항목은 한 번 누르면 옆 한 줄이 되묻는 말로 길어진다
-      if (kind === 'race' && ['다시 시작', '메뉴로'].includes(name)) {
+      if (kind === 'race' && ['다시 시작', '트랙·차 바꾸기', '메뉴로'].includes(name)) {
         await press('{Enter}');
         await settle();
         expect(clashes(), `${name} 되묻기`).toEqual([]);

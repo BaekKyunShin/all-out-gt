@@ -172,12 +172,20 @@
   padding: 0 max(calc(8 * var(--px)), calc(12 * var(--u)));
   font-size: var(--fs-14);
 }
-/* 결과 화면: 조작 안내 줄이 곧 행동(다시 시작·메뉴로)이라 더 또렷하게. */
+/* 결과 화면: 조작 안내 줄이 곧 행동(다시 시작·트랙·차 바꾸기·메뉴로 — L은 여기에만 있다)이라 더 또렷하게. */
 .mn[data-screen='results'] .mn-bar .k-prompt {
   font-size: var(--fs-16);
   font-weight: 600;
   color: var(--paper);
   animation: k-fade 400ms linear 450ms both;
+}
+
+/* 결과 판(HUD) 안의 단추가 눌리게 메뉴는 누름을 흘려보내고 안내 줄만 받는다. global.css의 `#ui-root > *`보다 우선해야 한다. */
+.mn[data-screen='results'] {
+  pointer-events: none !important;
+}
+.mn[data-screen='results'] .mn-bar {
+  pointer-events: auto;
 }
 
 /* 대기실에서 출발하는 순간의 메뉴(베낀 것): 장면은 그대로 두고 글과 가림막만 옅어진다. */

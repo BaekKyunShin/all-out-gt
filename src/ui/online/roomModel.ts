@@ -127,6 +127,8 @@ export interface LobbyRow {
   carId: string;
   /** 이 게임이 모르는 차면 null(그림도 없다). */
   carName: string | null;
+  /** 그 사람이 고른 색(기본 색이면 null). AI는 늘 null — 사람과 갈리게 그림을 회색으로 둔다. */
+  paint: number | null;
   /** 등급 칩. 방 안의 등급이 섞였을 때만. */
   carClass: string | null;
   /** 상태(글자색과 ✓). AI이거나 혼자면 null(칸이 빈다). */
@@ -351,7 +353,7 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
   const people = room.seats.map((s): LobbyRow => {
     const state = stateOf(l, s), key = seatKey(s.id);
     return {
-      key, ai: false, me: s.id === me, nick: s.nick, wins: s.wins || null, ...car(s.carId, s.carClass),
+      key, ai: false, me: s.id === me, nick: s.nick, wins: s.wins || null, ...car(s.carId, s.carClass), paint: s.paint,
       state: solo ? null : state,
       host: !solo && s.id === room.hostId,
       text: solo ? '' : STATE_TEXT[state],
@@ -364,7 +366,7 @@ function rowsOf(l: Lobby, ui: LobbyUi, now: number): LobbyRow[] {
     };
   });
   const racers = ai.map(({ driver, spec }, i): LobbyRow => ({
-    key: `ai:${room.ai[i]!}`, ai: true, me: false, nick: driver.name, wins: null, ...car(spec.id, spec.carClass),
+    key: `ai:${room.ai[i]!}`, ai: true, me: false, nick: driver.name, wins: null, ...car(spec.id, spec.carClass), paint: null,
     state: null, host: false, text: '', lap: null, lit: false, color: null, act: canSetUp ? '빼기' : null, armed: false, called: false,
   }));
   return [...people, ...racers];

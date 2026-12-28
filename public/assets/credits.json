@@ -109,7 +109,7 @@
   },
   {
     "key": "car-thumbs",
-    "title": "차 옆모습 썸네일 12장(cars/thumbs/<id>.webp) — 각 차 모델(car-<id>)을 그린 파생물",
+    "title": "차 옆모습 썸네일 12장(cars/thumbs/<id>.webp, 색 입히기 층 <id>.tint.z) — 각 차 모델(car-<id>)을 그린 파생물",
     "authors": [
       "Ddiaz Design",
       "Tiaan Pretorius"

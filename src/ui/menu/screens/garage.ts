@@ -1,5 +1,6 @@
 import './garage.css';
 import { CARS } from '../../../data/cars';
+import { paintFor } from '../../../save/store';
 import type { CarClass } from '../../../sim/vehicle/types';
 import { h } from '../../kit/dom';
 import { cells, statBar, swatch } from '../../kit/parts';
@@ -7,7 +8,8 @@ import { keycap, promptsKey, type Prompt } from '../../kit/promptBar';
 import { classCapOf } from '../../online/classLimit';
 import { deskOf } from '../../online/roomDesk';
 import { setupDeskOf } from '../../online/setupDesk';
-import { CLASS_LABEL, PAINTS, paintCss, statRows } from '../model';
+import { prepareTint } from '../carPicture';
+import { CLASS_LABEL, PAINTS, paintCss, paintIndexOf, statRows } from '../model';
 import type { ScreenRender } from '../types';
 import { backPrompt, frame, isSelectKey } from './common';
 import {
@@ -73,7 +75,9 @@ export const garage: ScreenRender = (ctx, root) => {
   let cap = capNow();
   let flow = enterGarage(ctx.carIndex, CARS, cap);
   const classes = CARS.map((c) => c.carClass);
-  const paintOf = (): number | undefined => PAINTS[ctx.paintIndex]!.color;
+  /** 그 차에 고른 색(차마다 저장한다). 배경 차 · 색 이름 · 견본 표시는 모두 보고 있는 차의 색이고, 띠의 그림은 저마다 제 색이다. */
+  const paintOf = (index: number): number | undefined => paintFor(ctx.save.data, CARS[index]!.id);
+  const paintIndex = (): number => paintIndexOf(paintOf(flow.viewing));
 
   const statusNow = (): CarStatus => carStatus(flow, CARS, cap);
   /** 보고 있는 차를 이 방에서 고를 수 없다. */
@@ -93,7 +97,7 @@ export const garage: ScreenRender = (ctx, root) => {
     stagedAt = performance.now();
   };
   const stage = (): void => {
-    ctx.on.preview(CARS[flow.viewing]!.id, paintOf());
+    ctx.on.preview(CARS[flow.viewing]!.id, paintOf(flow.viewing));
     settle(flow.viewing);
   };
   const requestStage = (): void => {
@@ -154,7 +158,7 @@ export const garage: ScreenRender = (ctx, root) => {
     swatch(swatches, p.name, paintCss(p.color), () => {
       // 둘러보던 차에서 색을 누르면 그 차로 바꾸고 칠한다(마우스 — 보이는 차에 보이는 색).
       if (isBrowsing(flow)) take();
-      if (i !== ctx.paintIndex) {
+      if (p.color !== paintOf(flow.owned)) {
         ctx.selectPaint(i);
         settle(flow.owned);
         markPaint();
@@ -165,17 +169,19 @@ export const garage: ScreenRender = (ctx, root) => {
   );
   for (const b of paintButtons) b.setAttribute('role', 'radio');
   const markPaint = (): void => {
+    const at = paintIndex();
     paintButtons.forEach((b, i) => {
-      const on = i === ctx.paintIndex;
+      const on = i === at;
       b.classList.toggle('is-selected', on);
       b.setAttribute('aria-checked', String(on));
     });
+    strip.paint(paintOf);
     showPaintName();
   };
-  /** 색 이름: 견본에 포커스가 있으면 그 색, 아니면 고른 색(둘러보는 차도 그 색으로 보인다). 고를 수 없는 차면 비운다(줄은 그대로). */
+  /** 색 이름: 견본에 포커스가 있으면 그 색, 아니면 보고 있는 차의 색. 고를 수 없는 차면 비운다(줄은 그대로). */
   const showPaintName = (): void => {
     const i = paintButtons.indexOf(document.activeElement as HTMLButtonElement);
-    paintName.textContent = offLimits() ? '\u00a0' : PAINTS[i >= 0 ? i : ctx.paintIndex]!.name;
+    paintName.textContent = offLimits() ? '\u00a0' : PAINTS[i >= 0 ? i : paintIndex()]!.name;
   };
 
   // ── 썸네일 띠 ──
@@ -229,7 +235,9 @@ export const garage: ScreenRender = (ctx, root) => {
     syncPrompts();
   };
   const toPaints = (): void => {
-    ctx.focus.focus(paintButtons[ctx.paintIndex] ?? null);
+    // 색을 고르는 순간 배경 차와 띠의 그림이 같이 바뀌게, 그 차의 색 층을 미리 받아 둔다.
+    void prepareTint(CARS[flow.viewing]!.id);
+    ctx.focus.focus(paintButtons[paintIndex()] ?? null);
     swapIn(paintHead);
     syncPrompts();
   };
@@ -281,7 +289,7 @@ export const garage: ScreenRender = (ctx, root) => {
     paintBox.classList.toggle('is-locked', paintLocked());
     swatches.toggleAttribute('data-nav-skip', paintLocked());
     for (const b of paintButtons) b.disabled = offLimits();
-    showPaintName();
+    markPaint();
     strip.mark(flow.viewing, flow.owned, cap);
     // Enter 안내는 맨 끝에: 띠의 표시가 고쳐진 뒤라야 '올려 두기만 한 차'를 바르게 가린다.
     syncPrompts();
@@ -379,7 +387,6 @@ export const garage: ScreenRender = (ctx, root) => {
   // 고를 수 없는 차를 타고 왔으면 다른 차를 보며 시작한다.
   if (flow.viewing !== staged) stage();
   draw();
-  markPaint();
   const firstPrompts = syncPrompts();
 
   return {
@@ -408,7 +415,7 @@ export const garage: ScreenRender = (ctx, root) => {
       unwatch?.();
       document.fonts?.removeEventListener?.('loadingdone', fitModel);
       // 결정하지 않고 나가면 배경을 타는 차로 되돌린다.
-      if (staged !== flow.owned) ctx.on.preview(CARS[flow.owned]!.id, paintOf());
+      if (staged !== flow.owned) ctx.on.preview(CARS[flow.owned]!.id, paintOf(flow.owned));
       room?.setGarage(false);
     },
   };

@@ -10,7 +10,7 @@ import type { Away, RoomConfig } from '../../online/room/protocol';
 import type { CarPick } from '../../online/room/state';
 import { ROOM_BUILD } from '../../online/room/version';
 import type { RoomRequest } from '../../online/types';
-import type { SaveData, SaveStore } from '../../save/store';
+import { paintFor, type SaveData, type SaveStore } from '../../save/store';
 import type { MenuRoom, RoomLinkView } from '../../ui/online/menuRoom';
 import { hearChat, type ChatLine } from '../../ui/online/roomChat';
 
@@ -109,10 +109,10 @@ export class RoomLink implements MenuRoom {
     const view: RoomLinkView = { code, link: { at: 'entering' }, you: null, room: null };
     this.id = id;
     if (id === undefined) return void this.look(view);
-    const { last } = this.save.data;
-    this.car = carOf(last);
+    const { data } = this.save;
+    this.car = carOf(data);
     this.told = { what: null };
-    const room = new RoomClient({ ...this.io, want, build: ROOM_BUILD, car: this.car, config: configOf(last), enter: (to) => this.ticket(to, id) });
+    const room = new RoomClient({ ...this.io, want, build: ROOM_BUILD, car: this.car, config: configOf(data.last), enter: (to) => this.ticket(to, id) });
     this.room = room;
     room.subscribe((state) => this.show({ ...state, code: state.room?.code ?? code } as RoomLinkView)); // left는 오지 않는다: leave 뒤로는 알리지 않는다
     room.on((news) => {
@@ -220,7 +220,7 @@ export class RoomLink implements MenuRoom {
 
   private tellCar(): void {
     if (!this.room || this.garage) return;
-    const car = carOf(this.save.data.last);
+    const car = carOf(this.save.data);
     if (JSON.stringify(car) !== JSON.stringify(this.car) && this.room.send({ t: 'car', ...car })) this.car = car;
   }
 
@@ -235,10 +235,10 @@ export class RoomLink implements MenuRoom {
   }
 }
 
-/** 저장된 차. 이제 없는 차면 메뉴처럼 목록의 첫째다. */
-function carOf({ carId, paint }: SaveData['last']): CarPick {
-  const car = carOrFirst(carId);
-  return { carId: car.id, paint: paint ?? null, carClass: car.carClass };
+/** 저장된 차와 그 차의 색. 이제 없는 차면 메뉴처럼 목록의 첫째다. */
+function carOf(data: SaveData): CarPick {
+  const car = carOrFirst(data.last.carId);
+  return { carId: car.id, paint: paintFor(data, car.id) ?? null, carClass: car.carClass };
 }
 
 /** 새 방의 설정: 메뉴 배경에 보이던 트랙과 조건 그대로. */

@@ -34,7 +34,7 @@
           return;
         }
         var os = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
-        if (/^mac/i.test(os)) d.dataset.mac = '1'; // 맥 자판은 Backspace 자리에 delete라고 적혀 있다(src/ui/kit/platform.ts)
+        if (/^mac/i.test(os)) d.dataset.mac = '1'; // 맥은 Backspace 키의 이름이 다르다(src/ui/kit/platform.ts)
         // 로그인 상태(site/auth.ts)는 html[data-auth]에 있다(HTML은 로그인 전 out). 게임의 로그인 기억(번호·닉네임 — src/online/account.ts
         // asAccount와 같은 판정)이 있는 PC면 「내 기록」을 묻는 동안의 꼴(loading)로 먼저 그린다. 답은 site/auth.ts가 받는다.
         // 랜딩 JS가 못 오거나 실패해도 빈 막대·숨은 「로그인」이 남지 않게, 15초 뒤 JS가 맡지 않았으면(html[data-auth-live] 없음) 로그인 전으로.
@@ -418,7 +418,7 @@
             <div><dt><kbd>R</kbd></dt><dd>트랙으로 복귀</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>일시정지</dd></div>
             <div><dt><kbd>F</kbd></dt><dd>전체 화면</dd></div>
-            <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">delete</span></kbd></dt><dd>기록 도전 다시 시작</dd></div>
+            <div><dt><kbd><span class="k-pc">Backspace</span><span class="k-mac">⌫ delete</span></kbd></dt><dd>기록 도전 다시 시작</dd></div>
           </dl>
         </div>
         <div class="guide__media" data-reveal="image">

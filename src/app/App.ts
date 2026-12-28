@@ -5,7 +5,7 @@ import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { DeferredWriter } from '../save/deferredWriter';
 import type { RaceStore } from '../save/raceStore';
-import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../save/store';
+import { SaveStore, browserStorage, paintFor, type SaveData, type StorageLike } from '../save/store';
 import { bootScreen } from '../ui/bootScreen';
 import { GUEST_RACE_NOTE } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
@@ -124,7 +124,7 @@ export function launchFor(params: LaunchParams, direct: boolean, save: SaveData)
   const last = save.last;
   const base: LaunchParams = direct
     ? params
-    : { ...params, mode: 'race', car: last.carId, paint: last.paint, track: last.trackId, timeOfDay: last.timeOfDay, weather: last.weather, laps: last.laps, opponents: last.opponents };
+    : { ...params, mode: 'race', car: last.carId, paint: paintFor(save, last.carId), track: last.trackId, timeOfDay: last.timeOfDay, weather: last.weather, laps: last.laps, opponents: last.opponents };
   return { ...base, quality: params.quality ?? save.settings.quality };
 }
 
@@ -302,6 +302,7 @@ export class App {
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, params: LaunchParams, search: string) {
     const storage = browserStorage();
     this.save = new SaveStore(storage);
+    this.save.listen(window);
     // 저장소가 아예 없으면(사이트 데이터 차단·저장소 꺼짐) SaveStore는 메모리에만 두면서도 persistent가 참이다
     // (시험이 SaveStore(null)을 메모리 저장소로 쓴다). 이 실행에서는 아무것도 남지 않으므로 거짓으로 둔다(품질 안내를 묻지 않는다).
     if (!storage) this.save.persistent = false;
@@ -386,6 +387,7 @@ export class App {
       previewTrack: (id) => this.game.previewTrack(id),
       raceInfo: () => this.game.raceSnapshot(),
       raceKind: () => this.game.raceKind,
+      resultActions: (actions) => this.game.setResultActions(actions),
       records: () => this.records.current,
       recordsLoad: () => recordsLoadOf(this.records.current, this.sync),
       onRecordsLoad: (fn) => this.sync.subscribe(() => fn()),
@@ -556,8 +558,8 @@ export class App {
 
   /** 마지막으로 고른 설정(save.last). */
   private savedSetup(): RaceSetup {
-    const l = this.save.data.last;
-    return { carId: l.carId, paint: l.paint, trackId: l.trackId, timeOfDay: l.timeOfDay, weather: l.weather, laps: l.laps, opponents: l.opponents };
+    const { data } = this.save, l = data.last;
+    return { carId: l.carId, paint: paintFor(data, l.carId), trackId: l.trackId, timeOfDay: l.timeOfDay, weather: l.weather, laps: l.laps, opponents: l.opponents };
   }
 
   /**
