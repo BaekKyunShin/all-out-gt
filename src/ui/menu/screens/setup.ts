@@ -3,10 +3,11 @@ import { CAR_THUMB, carThumbBox, carThumbUrl } from '../../../data/carThumbs';
 import { surfaceOf } from '../../../data/challenge';
 import type { TrackDef } from '../../../data/tracks/types';
 import type { BoardCourse } from '../../../online/api';
+import { paintFor } from '../../../save/store';
 import { STORAGE_WARNING } from '../../copy';
 import { h } from '../../kit/dom';
 import { button, skelText } from '../../kit/parts';
-import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, paintCss } from '../model';
+import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, paintCss, paintIndexOf } from '../model';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
 import { challengeTarget, rivalFailedTarget, rivalOn, rivalTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
@@ -253,7 +254,7 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const who = h('div', 'mn-setup__who', carRow);
     h('span', 'mn-setup__brand', who, ctx.car.brand);
     h('span', 'mn-setup__model k-wide', who, ctx.car.model);
-    const paint = PAINTS[ctx.paintIndex];
+    const paint = PAINTS[paintIndexOf(paintFor(save.data, ctx.car.id))];
     const paintColor = paintCss(paint?.color);
     if (paint && paintColor) {
       // 썸네일은 모델 원래 색이라, 고른 색은 견본으로 알려 준다.

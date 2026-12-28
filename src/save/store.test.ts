@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemStorage } from './storageTestKit';
-import { SAVE_KEY, SaveStore, defaultSave, setItemFreeing, type StorageLike } from './store';
+import { SAVE_KEY, SaveStore, defaultSave, paintFor, setItemFreeing, setPaint, type StorageLike } from './store';
 
 describe('SaveStore', () => {
   it('처음에는 기본값을 쓰고, 고친 값은 저장소에 남는다', () => {
@@ -16,7 +16,7 @@ describe('SaveStore', () => {
   it('처음 온 사람의 기본 차는 빨간(기본 색) 람보르기니 아벤타도르 SVJ다(첫 화면의 차)', () => {
     const d = defaultSave();
     expect(d.last.carId).toBe('lamborghini-aventador-svj');
-    expect(d.last.paint).toBeUndefined();
+    expect(paintFor(d, d.last.carId)).toBeUndefined();
   });
 
   it('깨진 저장 데이터는 백업해 두고 기본값으로 시작한다', () => {
@@ -138,13 +138,51 @@ describe('기록은 계정 사본으로(버전 4 — 손님은 기록을 남기�
 
   it('옛 저장(버전 3)은 설정·마지막 고른 것·본 안내만 읽고 기록(트랙별 최고 랩·통산)은 버린다', () => {
     const s = new SaveStore(new MemStorage({ [SAVE_KEY]: JSON.stringify(v3) }));
-    expect(s.data).toEqual({ version: 4, settings: v3.settings, last: v3.last, seen: v3.seen });
+    const { paint, ...last } = v3.last;
+    expect(s.data).toEqual({ version: 4, settings: v3.settings, last, paints: { 'mazda-rx7': paint }, seen: v3.seen });
   });
 
   it('다시 쓰면 저장소에도 기록 칸이 남지 않는다', () => {
     const storage = new MemStorage({ [SAVE_KEY]: JSON.stringify(v3) });
     new SaveStore(storage).update((d) => (d.settings.volume = 0.4));
-    expect(Object.keys(JSON.parse(storage.map.get(SAVE_KEY)!)).sort()).toEqual(['last', 'seen', 'settings', 'version']);
+    expect(Object.keys(JSON.parse(storage.map.get(SAVE_KEY)!)).sort()).toEqual(['last', 'paints', 'seen', 'settings', 'version']);
+  });
+});
+
+describe('차마다의 색(paints)', () => {
+  const load = (raw: unknown): SaveStore => new SaveStore(new MemStorage({ [SAVE_KEY]: JSON.stringify(raw) }));
+
+  it('차마다 따로 남고, 고르지 않은 차는 기본 색(없음)이다. 기본 색으로 되돌리면 칸을 지운다', () => {
+    const storage = new MemStorage();
+    new SaveStore(storage).update((d) => {
+      setPaint(d, 'mazda-rx7', 0xf2c000);
+      setPaint(d, 'bmw-m4-csl', 0x2366c4);
+    });
+    const again = new SaveStore(storage);
+    expect(['mazda-rx7', 'bmw-m4-csl', 'audi-r8-v10'].map((id) => paintFor(again.data, id))).toEqual([0xf2c000, 0x2366c4, undefined]);
+    again.update((d) => setPaint(d, 'mazda-rx7', undefined));
+    expect(new SaveStore(storage).data.paints).toEqual({ 'bmw-m4-csl': 0x2366c4 });
+  });
+
+  it('하나로 저장하던 색은 그때 타던 차가 물려받는다. 나머지는 기본 색이고, 다른 설정은 그대로다', () => {
+    const last = { carId: 'porsche-911-gt3-rs', paint: 0x2366c4, trackId: 'alpine', timeOfDay: 'day', weather: 'snow', laps: 5, opponents: 3 };
+    const settings = { quality: 'medium', assists: 1, volume: 0.4, qualityCheck: 'answered' };
+    const { data } = load({ version: 4, settings, last, seen: { challengeIntro: true, signature: true } });
+    expect(data.paints).toEqual({ 'porsche-911-gt3-rs': 0x2366c4 });
+    const { paint: _, ...rest } = last;
+    expect([data.last, data.settings]).toEqual([rest, settings]);
+    expect(load({ version: 4, last: { ...last, paint: undefined } }).data.paints).toEqual({});
+  });
+
+  it('한 번 옮긴 뒤에는 옛 칸을 보지 않는다(기본 색으로 되돌린 차에 옛 색이 다시 칠해지지 않게)', () => {
+    expect(load({ version: 4, last: { carId: 'mazda-rx7', paint: 0x2366c4 }, paints: {} }).data.paints).toEqual({});
+  });
+
+  it('색이 아닌 값은 버리고, 목록에 없는 이름을 물어도 없음이다', () => {
+    const { data } = load({ version: 4, paints: { 'mazda-rx7': 0x2366c4, a: 'red', b: -1, c: 0x1000000, d: 1.5, e: null } });
+    expect(data.paints).toEqual({ 'mazda-rx7': 0x2366c4 });
+    for (const bad of [null, 'x', 3, []]) expect(load({ version: 4, paints: bad }).data.paints).toEqual({});
+    expect(paintFor(data, 'constructor')).toBeUndefined();
   });
 });
 

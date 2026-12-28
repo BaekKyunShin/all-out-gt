@@ -3,7 +3,7 @@ import '../kit/kit.css';
 import './menu.css';
 import { CARS } from '../../data/cars';
 import type { BoardCourse } from '../../online/api';
-import type { SaveStore } from '../../save/store';
+import { paintFor, setPaint, type SaveStore } from '../../save/store';
 import type { CarSpec } from '../../sim/vehicle/types';
 import { h } from '../kit/dom';
 import { FocusScope, type FocusMark } from '../kit/focus';
@@ -150,7 +150,6 @@ export class Menu {
   private view: HTMLElement | null = null;
   private handle: ScreenHandle | null = null;
   private carIndex: number;
-  private paintIndex: number;
   /** 지금 준비 중인 종류(마지막으로 연 설정 화면). 차를 다 고르고 돌아갈 곳·품질 안내의 출발이 따른다. */
   private preparing: RaceKind = 'race';
   /** 계정 화면을 연 까닭(마지막 openAccount · 로그인 문). */
@@ -171,8 +170,6 @@ export class Menu {
     this.save = save;
     this.on = handlers;
     this.carIndex = Math.max(0, CARS.findIndex((c) => c.id === save.data.last.carId));
-    const paint = save.data.last.paint;
-    this.paintIndex = Math.max(0, PAINTS.findIndex((p) => p.color === paint));
     this.bar = new PromptBar(this.root, 'mn-bar');
     this.focus = new FocusScope(this.root);
     this.ctx = this.makeContext();
@@ -194,8 +191,9 @@ export class Menu {
     return CARS[this.carIndex]!;
   }
 
+  /** 지금 타는 차의 색(차마다 저장한다). 기본 색이면 undefined. */
   get paint(): number | undefined {
-    return PAINTS[this.paintIndex]!.color;
+    return paintFor(this.save.data, this.car.id);
   }
 
   /** 화면을 바로 띄운다(앱이 부른다: 타이틀·메인·결과·일시정지). 지나온 이력은 버린다. */
@@ -424,9 +422,6 @@ export class Menu {
       get carIndex() {
         return menu.carIndex;
       },
-      get paintIndex() {
-        return menu.paintIndex;
-      },
       get preparing() {
         return menu.on.online?.room?.view() ? 'room' : menu.preparing;
       },
@@ -455,8 +450,8 @@ export class Menu {
         this.on.preview(this.car.id, this.paint);
       },
       selectPaint: (index) => {
-        this.paintIndex = Math.min(PAINTS.length - 1, Math.max(0, index));
-        this.save.update((d) => (d.last.paint = this.paint));
+        const { color } = PAINTS[Math.min(PAINTS.length - 1, Math.max(0, index))]!;
+        this.save.update((d) => setPaint(d, this.car.id, color));
         this.on.preview(this.car.id, this.paint);
       },
       startRace: () => this.start('race'),

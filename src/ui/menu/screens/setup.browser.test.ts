@@ -106,7 +106,6 @@ function mount(
     focus,
     car: CARS.find((c) => c.id === save.data.last.carId) ?? CARS[0]!,
     carIndex: 0,
-    paintIndex: 0,
     preparing: 'race',
     accountIntent: { kind: 'login' },
     boardCourse: undefined,
@@ -426,8 +425,8 @@ describe('레이스 설정 — 차 · 최고 랩', () => {
     expect(root().querySelector('.mn-setup__paint')).toBeNull();
   });
 
-  it('색을 골랐으면 색 이름과 견본을 붙인다(썸네일은 원래 색이라)', () => {
-    open((d) => (d.last.paint = PAINTS[1]!.color));
+  it('타는 차에 색을 골랐으면 색 이름과 견본을 붙인다(썸네일은 원래 색이라)', () => {
+    open((d) => (d.paints = { [d.last.carId]: PAINTS[1]!.color! }));
     expect(text('.mn-setup__paint')).toBe('레드');
     expect(q('.mn-setup__paintdot').style.getPropertyValue('--c')).toBe('#b5121b');
   });
@@ -619,7 +618,7 @@ describe('레이스 설정 — 배치(1280×720)', () => {
   });
 
   it('글자는 12px 이상', () => {
-    open((d) => (d.last.paint = PAINTS[1]!.color));
+    open((d) => (d.paints = { [d.last.carId]: PAINTS[1]!.color! }));
     const texts = all('.mn-screen *').filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== '') && !el.classList.contains('mn-setup__sr'));
     expect(texts.length).toBeGreaterThan(20);
     for (const el of texts) expect(parseFloat(getComputedStyle(el).fontSize), el.className).toBeGreaterThanOrEqual(12);

@@ -217,10 +217,9 @@ export interface MenuContext {
   readonly on: MenuHandlers;
   /** 포커스 범위: 목록을 다시 그린 뒤 `focus.refresh()`, 특정 항목으로 옮길 때 `focus.focus(el)`. */
   readonly focus: FocusScope;
-  /** 지금 고른 차·색(PAINTS의 번호). */
+  /** 지금 고른 차(그 색은 paintFor(save.data, car.id)). */
   readonly car: CarSpec;
   readonly carIndex: number;
-  readonly paintIndex: number;
   /** 다른 화면으로. 지금 화면과 포커스 자리는 이력에 남아, 뒤로 가면 여기로 돌아온다. */
   go(screen: MenuScreen): void;
   /**
@@ -262,7 +261,7 @@ export interface MenuContext {
   carDone(): void;
   /** 차를 고른다: 저장 + 배경 미리보기. */
   selectCar(index: number): void;
-  /** 색을 고른다: 저장 + 배경 미리보기. */
+  /** 지금 고른 차의 색을 고른다(PAINTS의 번호): 저장 + 배경 미리보기. */
   selectPaint(index: number): void;
   /** 출발(메뉴를 숨기고 레이스 시작). 게임이 낮은 품질을 권하면 먼저 품질 안내 화면으로 간다(그 화면에서 부르면 바로 출발). */
   startRace(): void;

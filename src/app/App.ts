@@ -5,7 +5,7 @@ import { Uploader, type RankListener, type RunRef } from '../online/uploader';
 import type { QualityLevel } from '../render/core/quality';
 import { DeferredWriter } from '../save/deferredWriter';
 import type { RaceStore } from '../save/raceStore';
-import { SaveStore, browserStorage, type SaveData, type StorageLike } from '../save/store';
+import { SaveStore, browserStorage, paintFor, type SaveData, type StorageLike } from '../save/store';
 import { bootScreen } from '../ui/bootScreen';
 import { GUEST_RACE_NOTE } from '../ui/copy';
 import { isTyping } from '../ui/kit/focusNav';
@@ -124,7 +124,7 @@ export function launchFor(params: LaunchParams, direct: boolean, save: SaveData)
   const last = save.last;
   const base: LaunchParams = direct
     ? params
-    : { ...params, mode: 'race', car: last.carId, paint: last.paint, track: last.trackId, timeOfDay: last.timeOfDay, weather: last.weather, laps: last.laps, opponents: last.opponents };
+    : { ...params, mode: 'race', car: last.carId, paint: paintFor(save, last.carId), track: last.trackId, timeOfDay: last.timeOfDay, weather: last.weather, laps: last.laps, opponents: last.opponents };
   return { ...base, quality: params.quality ?? save.settings.quality };
 }
 
@@ -557,8 +557,8 @@ export class App {
 
   /** 마지막으로 고른 설정(save.last). */
   private savedSetup(): RaceSetup {
-    const l = this.save.data.last;
-    return { carId: l.carId, paint: l.paint, trackId: l.trackId, timeOfDay: l.timeOfDay, weather: l.weather, laps: l.laps, opponents: l.opponents };
+    const { data } = this.save, l = data.last;
+    return { carId: l.carId, paint: paintFor(data, l.carId), trackId: l.trackId, timeOfDay: l.timeOfDay, weather: l.weather, laps: l.laps, opponents: l.opponents };
   }
 
   /**

@@ -851,7 +851,7 @@ describe('차 고르기', () => {
     expect(focused()?.getAttribute('aria-label')).toBe('기본 색');
     await press('{ArrowRight}');
     expect(focused()?.getAttribute('aria-label')).toBe('레드');
-    expect(save.data.last.paint).toBe(0xb5121b);
+    expect(save.data.paints).toEqual({ 'porsche-911-gt3-rs': 0xb5121b });
     expect(menu.paint).toBe(0xb5121b);
     expect(calls.preview.at(-1)).toEqual(['porsche-911-gt3-rs', 0xb5121b]);
   });
