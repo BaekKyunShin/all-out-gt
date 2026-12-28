@@ -35,7 +35,7 @@ const RACE_ENTRIES: readonly Entry[] = [
     action: 'setup',
     label: '트랙·차 바꾸기',
     hint: '레이스 설정으로',
-    confirm: { hint: '이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 설정을 엽니다.', prompt: '레이스를 그만두고 바꾸기' },
+    confirm: { hint: '이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 바꾸러 갑니다.', prompt: '그만두고 트랙·차 바꾸기' },
   },
   VOLUME_ENTRY,
   {

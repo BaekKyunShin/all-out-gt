@@ -172,7 +172,7 @@
   padding: 0 max(calc(8 * var(--px)), calc(12 * var(--u)));
   font-size: var(--fs-14);
 }
-/* 결과 화면: 조작 안내 줄이 곧 행동(다시 시작·메뉴로)이라 더 또렷하게. */
+/* 결과 화면: 조작 안내 줄이 곧 행동(다시 시작·트랙·차 바꾸기·메뉴로 — L은 여기에만 있다)이라 더 또렷하게. */
 .mn[data-screen='results'] .mn-bar .k-prompt {
   font-size: var(--fs-16);
   font-weight: 600;

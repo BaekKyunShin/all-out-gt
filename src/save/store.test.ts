@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MemStorage } from './storageTestKit';
+import { FakeWindow, MemStorage } from './storageTestKit';
 import { SAVE_KEY, SaveStore, defaultSave, paintFor, setItemFreeing, setPaint, type StorageLike } from './store';
 
 describe('SaveStore', () => {
@@ -183,6 +183,48 @@ describe('차마다의 색(paints)', () => {
     expect(data.paints).toEqual({ 'mazda-rx7': 0x2366c4 });
     for (const bad of [null, 'x', 3, []]) expect(load({ version: 4, paints: bad }).data.paints).toEqual({});
     expect(paintFor(data, 'constructor')).toBeUndefined();
+  });
+});
+
+describe('다른 탭에서 고른 색', () => {
+  /** 같은 저장소를 쓰는 두 탭. b가 쓰면 a가 듣는다. */
+  function twoTabs(): { storage: MemStorage; a: SaveStore; b: SaveStore; wrote: () => void } {
+    const storage = new MemStorage(), win = new FakeWindow();
+    const a = new SaveStore(storage), b = new SaveStore(storage);
+    a.listen(win);
+    return { storage, a, b, wrote: () => win.fire(SAVE_KEY) };
+  }
+
+  it('다른 탭이 칠한 색은 이 탭이 다른 것을 저장해도 남는다', () => {
+    const { storage, a, b, wrote } = twoTabs();
+    b.update((d) => {
+      setPaint(d, 'mazda-rx7', 0xf2c000);
+      setPaint(d, 'bmw-m4-csl', 0x2366c4);
+    });
+    wrote();
+    a.update((d) => (d.settings.volume = 0.4));
+    expect(new SaveStore(storage).data).toMatchObject({ paints: { 'mazda-rx7': 0xf2c000, 'bmw-m4-csl': 0x2366c4 }, settings: { volume: 0.4 } });
+  });
+
+  it('색 칸을 모르는 옛 탭이 저장하거나 저장소가 비워져도 이 탭의 색은 남아, 다음에 쓸 때 돌아간다', () => {
+    const { storage, a, wrote } = twoTabs();
+    a.update((d) => setPaint(d, 'mazda-rx7', 0xf2c000));
+    for (const raw of [JSON.stringify({ version: 4, last: { carId: 'bmw-m4-csl', paint: 0x2366c4 } }), '{깨짐', null]) {
+      if (raw === null) storage.map.clear();
+      else storage.map.set(SAVE_KEY, raw);
+      wrote();
+      a.update((d) => (d.settings.volume = 0.4));
+      expect(new SaveStore(storage).data.paints).toEqual({ 'mazda-rx7': 0xf2c000 });
+    }
+  });
+
+  it('듣는 쪽에는 알리지 않는다(남의 탭이 바꾼 것으로 이 탭의 화면 · 방이 움직이지 않게)', () => {
+    const { a, b, wrote } = twoTabs();
+    const heard = vi.fn();
+    a.subscribe(heard);
+    b.update((d) => setPaint(d, 'mazda-rx7', 0xf2c000));
+    wrote();
+    expect(heard).not.toHaveBeenCalled();
   });
 });
 

@@ -338,14 +338,11 @@
     min-height: var(--done-h);
   }
 }
-/* 색상 단계: 눈이 색으로 가게 차 띠를 가라앉힌다. 누르면 돌아간다. */
-.mn-strip__group {
-  transition: opacity 200ms linear;
-}
-.is-painting .mn-strip__group {
+/* 색상 단계: 눈이 색으로 가게 차 띠를 가라앉힌다(칠하는 차만 빼고 — 고른 색이 그 그림에도 보인다). 누르면 돌아간다. */
+.is-painting :is(.mn-strip__tag, .mn-strip__car:not(.is-selected)) {
   opacity: 0.34;
 }
-.is-painting .mn-strip:hover .mn-strip__group {
+.is-painting .mn-strip:hover :is(.mn-strip__tag, .mn-strip__car:not(.is-selected)) {
   opacity: 0.7;
 }
 /* 둘러보는 동안: 아직 색상 단계가 아니라 가라앉힌다. 마우스로 누르면 그 차로 바꾸고 칠한다. */
@@ -459,7 +456,9 @@
   white-space: nowrap;
   color: var(--mute);
   cursor: pointer;
-  transition: color var(--t-plate) linear;
+  transition:
+    color var(--t-plate) linear,
+    opacity 200ms linear;
 }
 .mn-strip__letter {
   font-size: var(--fs-28);
@@ -516,6 +515,7 @@
   letter-spacing: -0.01em;
   white-space: nowrap;
   color: var(--mute);
+  transition: opacity 200ms linear;
 }
 .mn-strip__name {
   overflow: hidden;
@@ -579,7 +579,8 @@
   .mn-strip,
   .mn-strip__track,
   .mn-strip__img,
-  .mn-strip__group,
+  .mn-strip__tag,
+  .mn-strip__car,
   .mn-garage__swatches {
     transition: none;
   }

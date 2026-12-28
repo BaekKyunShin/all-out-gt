@@ -221,6 +221,23 @@ export class SaveStore {
     }
   }
 
+  /**
+   * 다른 탭이 저장하면 차마다의 색만 따라간다. 쓸 때는 통째로 쓰므로, 듣지 않으면 먼저 열린 탭이 무엇이든 저장하는 순간 다른 탭에서 고른 색이 모두 사라진다.
+   * 색 칸이 없는 저장(이 칸이 생기기 전에 열어 둔 탭)과 비워진 저장소는 따르지 않는다 — 다음에 쓸 때 이 탭의 색이 돌아간다.
+   * 듣는 쪽(subscribe)에는 알리지 않는다: 다음에 읽는 화면부터 보인다.
+   */
+  listen(target: StorageEventSource): void {
+    target.addEventListener('storage', (e) => {
+      if (e.key !== this.key) return;
+      try {
+        const raw = JSON.parse(this.storage?.getItem(this.key) ?? '{}') as Record<string, unknown>;
+        if (raw.paints !== undefined) this.data.paints = readPaints(raw, this.data.last.carId);
+      } catch {
+        // 깨진 저장이다: 이 탭의 것을 그대로 둔다
+      }
+    });
+  }
+
   update(fn: (d: SaveData) => void): void {
     fn(this.data);
     this.save();

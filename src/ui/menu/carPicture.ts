@@ -36,18 +36,18 @@ function board(width: number, height: number): CanvasRenderingContext2D {
 /** 입힌 차체를 올려 두는 판(하나를 돌려쓴다). */
 let body: CanvasRenderingContext2D | undefined;
 
-/** 그 차 · 그 색의 원래 크기 그림. 색 층을 받지 못하면 구워 둔 그림(기본 색)이다. */
-async function compose(id: string, paint: number | undefined): Promise<CanvasImageSource> {
+/** 그 차 · 그 색의 원래 크기 그림. 색 층을 받지 못하면 구워 둔 그림이고 whole이 거짓이다. */
+async function compose(id: string, paint: number | undefined): Promise<{ image: CanvasImageSource; whole: boolean }> {
   const tint = paint === undefined ? undefined : layers(id).catch((e: unknown) => void console.warn(`${id}: 차 그림의 색 층을 받지 못했다`, e));
   const [stock, light] = [await photo(id), await tint];
-  if (!light) return stock;
+  if (!light) return { image: stock, whole: paint === undefined };
   body ??= board(WIDTH, HEIGHT);
   body.putImageData(new ImageData(tintPixels(light, paint!), WIDTH, HEIGHT), 0, 0);
   const out = board(WIDTH, HEIGHT);
   out.drawImage(stock, 0, 0, WIDTH, HEIGHT);
   out.globalCompositeOperation = 'source-atop'; // 가장자리의 비침은 구워 둔 그림의 것을 지킨다
   out.drawImage(body.canvas, 0, 0);
-  return out.canvas;
+  return { image: out.canvas, whole: true };
 }
 
 /** 보이는 크기에 맞춰 그린다. 캔버스를 CSS로 크게 줄이면 거칠어지므로 반씩 줄여 가며 옮긴다. */
@@ -64,6 +64,10 @@ function fit(el: HTMLCanvasElement, source: CanvasImageSource): void {
   el.getContext('2d')!.drawImage(from, 0, 0, el.width, el.height);
 }
 
+/** 받다 끊긴 그림을 다시 받아 보기까지 쉬는 시간(ms)과 횟수. */
+const RETRY_MS = 3000;
+const RETRIES = 3;
+
 /** 크기가 바뀐 그림을 다시 그린다. 화면에서 떼어 낸 것은 그만 본다. */
 const redraws = new WeakMap<Element, () => void>();
 let sizes: ResizeObserver | undefined;
@@ -75,7 +79,11 @@ function watchSize(el: Element, redraw: () => void): void {
       else sizes!.unobserve(target);
     }
   });
-  sizes.observe(el);
+  try {
+    sizes.observe(el, { box: 'device-pixel-content-box' }); // 배율이 다른 모니터로 창을 옮겨도 알린다
+  } catch {
+    sizes.observe(el); // 사파리
+  }
 }
 
 /** 그 차에 색을 입힐 자료를 미리 받는다 — 색을 고르는 순간 큰 차와 작은 그림이 같이 바뀌게. 받지 못해도 조용히 넘어간다(고를 때 다시 받는다). */
@@ -90,6 +98,7 @@ export interface CarPicture {
 /**
  * 작은 차 그림(레이스 설정 · 차 고르기의 띠 · 친구 방 대기실): 구워 둔 옆모습의 차체에만 고른 색을 입힌다(src/data/carTint.ts).
  * 크기는 CSS가 정한다(가로세로 비는 그림과 같게 — 3 : 1). 지금 보이는 것은 data-shown에 적는다(「차 id」 또는 「차 id:색」).
+ * 받다 끊기면 구워 둔 그림을 보이고 잠시 뒤 다시 받는다.
  * 그림을 도로 읽어 내지 않는다(toBlob · getImageData): 사생활 보호를 켠 브라우저가 읽은 그림을 흐트러뜨린다.
  */
 export function carPicture(parent: Element, cls: string): CarPicture {
@@ -97,24 +106,26 @@ export function carPicture(parent: Element, cls: string): CarPicture {
   let want: string | undefined;
   let source: CanvasImageSource | undefined;
   watchSize(el, () => source && fit(el, source));
+  const draw = async (key: string, carId: string, paint: number | undefined, retries: number): Promise<void> => {
+    const got = await compose(carId, paint).catch(() => undefined);
+    if (want !== key) return; // 그사이 다른 것을 골랐다
+    el.hidden = !got; // 그림이 없는 차
+    if (got) {
+      source = got.image;
+      fit(el, source);
+      el.dataset.shown = got.whole ? key : carId;
+      if (got.whole) return;
+    }
+    if (retries > 0) setTimeout(() => want === key && el.isConnected && void draw(key, carId, paint, retries - 1), RETRY_MS);
+    else want = undefined; // 다시 부르면 처음부터
+  };
   return {
     el,
     set(carId, paint) {
       const key = paint === undefined ? carId : `${carId}:${paint.toString(16).padStart(6, '0')}`;
       if (key === want) return;
       want = key;
-      compose(carId, paint).then(
-        (done) => {
-          if (want !== key) return;
-          source = done;
-          el.hidden = false;
-          fit(el, source);
-          el.dataset.shown = key;
-        },
-        () => {
-          if (want === key) el.hidden = true; // 그림이 없는 차
-        },
-      );
+      void draw(key, carId, paint, RETRIES);
     },
   };
 }

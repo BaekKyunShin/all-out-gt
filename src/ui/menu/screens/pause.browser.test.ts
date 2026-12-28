@@ -85,8 +85,8 @@ describe('일시정지 — 레이스를 버리는 행동은 한 번 더', () => 
     await press('{Enter}');
     expect(armed()).toEqual(['트랙·차 바꾸기']);
     expect(m.calls.backToMenu).toBe(0);
-    expect(m.$('[role="status"]')!.textContent).toBe('이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 설정을 엽니다.');
-    expect(m.prompts()).toBe('Enter레이스를 그만두고 바꾸기↑↓취소Esc계속하기');
+    expect(m.$('[role="status"]')!.textContent).toBe('이 레이스 기록은 남지 않습니다.\n한 번 더 누르면 바꾸러 갑니다.');
+    expect(m.prompts()).toBe('Enter그만두고 트랙·차 바꾸기↑↓취소Esc계속하기');
     await press('{Enter}');
     expect(m.calls.backToMenu).toBe(1);
     expect(m.screen()).toBe('setup');

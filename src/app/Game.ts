@@ -1697,7 +1697,7 @@ export class Game {
         return;
       }
     }
-    // 트랙 복귀는 경주 중에만(결과표의 R 다시 하기는 메뉴가 받는다. 출발 전·결승 연출 중에는 무시).
+    // 트랙 복귀는 경주 중에만(출발 전·결승 연출 중에는 무시).
     if (kb.wasPressed('reset') && this.show.phase === 'race') {
       if (c) {
         // 기록 도전: 차 상태는 SoloRun.tick만 바꾼다 — 다음 틱 시작에 복귀(조작 기록과 맞춘다). 카메라는 그 틱 뒤에 붙인다.

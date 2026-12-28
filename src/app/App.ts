@@ -302,6 +302,7 @@ export class App {
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement, params: LaunchParams, search: string) {
     const storage = browserStorage();
     this.save = new SaveStore(storage);
+    this.save.listen(window);
     // 저장소가 아예 없으면(사이트 데이터 차단·저장소 꺼짐) SaveStore는 메모리에만 두면서도 persistent가 참이다
     // (시험이 SaveStore(null)을 메모리 저장소로 쓴다). 이 실행에서는 아무것도 남지 않으므로 거짓으로 둔다(품질 안내를 묻지 않는다).
     if (!storage) this.save.persistent = false;

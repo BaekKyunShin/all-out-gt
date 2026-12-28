@@ -1,5 +1,5 @@
 /*
- * 결과 판 맨 아래의 단추들(resultActions.ts). 킷의 둘째 단추(.k-btn)와 같은 옅은 테두리이고, 마우스를 올리면 흰 판이 된다.
+ * 결과 판 맨 아래의 단추들(resultActions.ts). 차 고르기의 단추(.mn-garage__action)와 같은 꼴이다: 방향키 포커스 대상이 아니라서 마우스를 올려도 흰 판이 오지 않는다.
  * HUD는 누름을 받지 않지만 이 단추만 받는다. 그 위를 메뉴의 결과 화면이 덮고 있어 거기서도 누름을 흘려보낸다(menu.css).
  */
 .hud-acts {
@@ -25,7 +25,7 @@
   padding-right: max(calc(10 * var(--px)), calc(16 * var(--u)));
   border: 0;
   border-radius: var(--r-plate);
-  background: none;
+  background: rgba(var(--paper-rgb), 0.06);
   box-shadow: inset 0 0 0 1px var(--faint);
   font-family: var(--font-ui);
   font-size: var(--fs-16);
@@ -38,21 +38,26 @@
 }
 
 .hud-acts__btn:hover {
-  background: var(--paper);
-  color: var(--ink);
+  background: rgba(var(--paper-rgb), 0.16);
+  box-shadow: inset 0 0 0 1px var(--paper);
 }
 
-.hud-acts__btn:hover .k-key {
-  background: none;
-  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.35);
-  color: var(--ink);
+.hud-acts__btn:active {
+  background: rgba(var(--paper-rgb), 0.24);
 }
 
-/* 기록 도전 결과 판은 폭이 좁아 셋이 한 줄에 서지 않는다: 세로로 쌓고 왼쪽을 맞춘다. */
+/* 기록 도전 결과 판은 폭이 좁아 셋이 한 줄에 서지 않는다: 세로로 쌓고, 키캡 폭이 저마다 달라도 이름은 한 줄에 맞춘다. */
 .hud-cr > .hud-acts {
-  flex-direction: column;
-  gap: calc(6 * var(--u));
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: calc(6 * var(--u)) max(calc(7 * var(--px)), calc(10 * var(--u)));
   padding-inline: 0;
+}
+.hud-cr .hud-acts__btn {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  justify-items: start;
 }
 
 @media (prefers-reduced-motion: reduce) {

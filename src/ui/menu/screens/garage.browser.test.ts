@@ -1,7 +1,6 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
-import { prepareTint } from '../carPicture';
 import { SaveStore, paintFor } from '../../../save/store';
 import '../../styles/fonts';
 import { Menu, type MenuHandlers } from '../Menu';
@@ -585,12 +584,31 @@ describe('차 고르기 — 색상', () => {
     await expect.poll(shown).toEqual(want());
   });
 
-  it('색상 단계에 들어서면 그 차의 색 층을 미리 받는다: 색을 고른 그 자리에서 띠의 그림도 바뀐다', async () => {
+  it('색상 단계에 들어서는 순간 그 차의 색 층을 미리 받는다(색을 고르면 배경 차와 띠의 그림이 같이 바뀌게). 둘러보기만 할 때는 받지 않는다', async () => {
+    const asked: string[] = [];
+    const real = window.fetch;
+    const spy = vi.spyOn(window, 'fetch').mockImplementation((url, init) => (asked.push(String(url)), real(url, init)));
     open();
-    await press('{ArrowRight}{Enter}');
-    await prepareTint('mercedes-amg-gt-black-series');
-    await press('{ArrowRight}');
-    expect(q('.mn-strip__car.is-owned .mn-strip__img').dataset.shown).toBe('mercedes-amg-gt-black-series:b5121b');
+    await press('e'); // S 등급의 첫 차 — 이 파일의 다른 시험이 칠하지 않는 차까지 옮긴다
+    await press('{ArrowRight}{ArrowRight}');
+    expect(modelName()).toBe('720S');
+    const tints = (): number => asked.filter((u) => u.includes('mclaren-720s.tint')).length;
+    expect(tints()).toBe(0);
+    await press('{Enter}');
+    expect(tints()).toBe(1);
+    spy.mockRestore();
+  });
+
+  it('색을 고르는 동안 띠에서 그 차의 그림만 또렷하다(고른 색이 거기에도 보인다)', async () => {
+    open();
+    await press('{Enter}');
+    const seen = (id: string): number => {
+      let o = 1;
+      for (let el: Element | null = carButton(id).querySelector('.mn-strip__img'); el; el = el.parentElement) o *= Number(getComputedStyle(el).opacity);
+      return o;
+    };
+    await expect.poll(() => seen('audi-r8-v10')).toBeLessThan(0.3);
+    await expect.poll(() => seen(P911)).toBeGreaterThan(0.85);
   });
 
   it('원형 견본 9개. 위로 올라가면 지금 색에 포커스가 가고, 그 색 이름이 옆에 보인다', async () => {

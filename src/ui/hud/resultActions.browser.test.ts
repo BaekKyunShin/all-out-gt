@@ -60,6 +60,19 @@ describe('결과 판의 단추', () => {
     expect(act).toHaveBeenCalledTimes(1);
   });
 
+  it('마우스를 올려도 흰 판이 되지 않는다: 흰 판은 방향키 포커스의 것이고, 이 단추에는 Enter가 듣지 않는다', async () => {
+    showRace();
+    hud.setResultActions(ACTIONS('delete'));
+    finish();
+    const first = buttons('.hud-results')[0]!;
+    const plain = getComputedStyle(first).backgroundColor;
+    await userEvent.hover(first);
+    const css = getComputedStyle(first);
+    expect(css.backgroundColor).not.toBe(plain);
+    expect(Number(css.backgroundColor.match(/[\d.]+\)$/)?.[0].slice(0, -1))).toBeLessThan(0.3);
+    expect(css.color).toBe('rgb(244, 245, 241)');
+  });
+
   it('숨은 판에는 놓지 않는다', () => {
     showRace();
     hud.setResultActions(ACTIONS('delete'));
@@ -121,6 +134,9 @@ describe.each(SIZES)('창 %i×%i', (w, h) => {
         expect(buttons(panel)[i]!.scrollWidth).toBeLessThanOrEqual(buttons(panel)[i]!.clientWidth + 1);
       }
       expect(new Set(at.map((r) => Math.round(r.top))).size).toBe(panel === '.hud-results' ? 1 : 3);
+      // 세로로 쌓으면 이름이 한 줄에 맞는다(키캡 폭이 저마다 달라도)
+      const names = buttons(panel).map((b) => Math.round(b.lastElementChild!.getBoundingClientRect().left));
+      if (panel === '.hud-cr') expect(new Set(names).size, String(names)).toBe(1);
       expect(box.top).toBeGreaterThanOrEqual(0);
       hud.hideResults();
     }
