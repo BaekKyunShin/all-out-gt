@@ -66,8 +66,10 @@ export interface MenuHandlers {
   previewTrack(trackId: string): void;
   /** 지금 진행 중인 레이스 요약(일시정지 화면에 보여 준다). 레이스 중이 아니면 없음. */
   raceInfo?(): RaceInfo | undefined;
-  /** 지금(또는 방금 끝난) 판의 종류: 결과 화면의 키가 다르다. 없으면 레이스. */
+  /** 지금(또는 방금 끝난) 판의 종류: 결과 화면의 L과 「트랙·차 바꾸기」로 가는 곳이 다르다. 없으면 레이스. */
   raceKind?(): RaceKind;
+  /** 떠 있는 결과 판(HUD) 맨 아래에 이 단추들을 놓는다(결과 화면이 열릴 때마다 — 같은 것이면 그대로 둔다). */
+  resultActions?(actions: readonly Prompt[]): void;
   /**
    * 지금 계정의 기록 사본(메인 카드·레이스 설정의 최고 랩, 기록 화면, 기록 도전 설정의 목표 줄·저장 경고).
    * 로그인 전이면 없다 — 손님은 기록을 남기지 않는다(빈 기록으로 보인다).
@@ -244,7 +246,7 @@ export interface MenuContext {
   readonly boardCourse: BoardCourse | undefined;
   /**
    * 그 코스(트랙 × 노면)의 기록 도전 설정을 연다 — 랭킹에서 줄을 고른 뒤(상대는 화면이 먼저 고른다, 1-c 설계 2-1). 트랙을 그 트랙으로, 날씨를 그 노면에 맞추고
-   * (weatherFor) 포커스는 출발. 랭킹 화면은 이력에 남지 않는다(설정이 그 자리를 갈음한다). 결과 화면에서 연 랭킹이면 「M 트랙·차 바꾸기」(toChallengeSetup)와 같은 길.
+   * (weatherFor) 포커스는 출발. 랭킹 화면은 이력에 남지 않는다(설정이 그 자리를 갈음한다). 결과 화면에서 연 랭킹이면 「M 트랙·차 바꾸기」(toSetup)와 같은 길.
    * 랭킹 화면만 부른다.
    */
   openChallenge(course: BoardCourse): void;
@@ -276,8 +278,8 @@ export interface MenuContext {
   restart(): void;
   /** 메뉴(메인 화면)로. */
   toMenu(): void;
-  /** 기록 도전 설정 화면으로(일시정지·결과의 「트랙·차 바꾸기」): 게임을 메뉴 배경으로 돌리고 그 화면을 연다. */
-  toChallengeSetup(): void;
+  /** 일시정지·결과의 「트랙·차 바꾸기」: 게임을 메뉴 배경으로 돌리고 그 종류의 설정 화면을 연다. */
+  toSetup(kind: RaceKind): void;
   /** 일시정지 해제. */
   resume(): void;
   /** 조작 안내 줄을 바꾼다(화면 안에서 상태에 따라 달라질 때). */

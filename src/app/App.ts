@@ -386,6 +386,7 @@ export class App {
       previewTrack: (id) => this.game.previewTrack(id),
       raceInfo: () => this.game.raceSnapshot(),
       raceKind: () => this.game.raceKind,
+      resultActions: (actions) => this.game.setResultActions(actions),
       records: () => this.records.current,
       recordsLoad: () => recordsLoadOf(this.records.current, this.sync),
       onRecordsLoad: (fn) => this.sync.subscribe(() => fn()),

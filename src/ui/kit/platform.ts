@@ -10,7 +10,19 @@ export function isMac(nav: NavigatorLike = navigator as NavigatorLike): boolean 
   return /^mac/i.test(p);
 }
 
-/** ⌫ 키캡(기록 도전의 「다시 시작」 · 초대 코드의 「지우기」). */
+/** ⌫ 키캡(「다시 시작」 · 초대 코드의 「지우기」). */
 export function retryKeyLabel(mac = isMac()): string {
   return mac ? 'delete' : 'Backspace';
+}
+
+/**
+ * 「다시 시작」으로 듣는 키(KeyboardEvent.code). 맥에는 delete라고 적힌 키가 둘 있을 수 있다(숫자판 있는 자판의 ⌦ · 맥에 꽂은 윈도우용 자판) → 둘 다 받는다.
+ * 윈도우의 Delete는 화면에 적힌 이름(Backspace)이 아니고, 방향키 가까이에 있어 달리다 잘못 누르기 쉬우니 받지 않는다.
+ */
+export function retryCodes(mac = isMac()): readonly string[] {
+  return mac ? ['Backspace', 'Delete'] : ['Backspace'];
+}
+
+export function isRetryCode(code: string, mac = isMac()): boolean {
+  return retryCodes(mac).includes(code);
 }

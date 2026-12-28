@@ -76,6 +76,7 @@ import type { HoldNoteKind } from '../ui/copy';
 import { AskTwice } from '../ui/kit/askTwice';
 import { isTyping } from '../ui/kit/focusNav';
 import { retryKeyLabel } from '../ui/kit/platform';
+import type { Prompt } from '../ui/kit/promptBar';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { CarTags } from '../ui/online/carTags';
 import { SceneVeil } from '../ui/sceneVeil';
@@ -1425,6 +1426,11 @@ export class Game {
   /** 결과 판의 판이 아직 올라가지 않았으면(올리는 중·실패) 그 판 — 계정 화면에서 다시 로그인한 직후 uploader.flush(이것)이 먼저 올린다(App afterLogin). */
   onlineRun(): RunRef | undefined {
     return this.onlineRank.waiting();
+  }
+
+  /** 떠 있는 결과 판의 맨 아래에 단추를 놓는다(메뉴의 결과 화면이 정한다). */
+  setResultActions(actions: readonly Prompt[]): void {
+    this.hud.setResultActions(actions);
   }
 
   /** 레이스 결과표가 떠 있으면 아래 한 줄을 다시 묻는다(App: 로그인 상태가 바뀔 때 — 로그인하면 손님 안내가 사라진다). 표는 다시 그리지 않는다. */

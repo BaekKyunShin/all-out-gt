@@ -1,4 +1,5 @@
 import type { DriverInput } from '../sim/vehicle/types';
+import { isMac, retryCodes } from '../ui/kit/platform';
 
 export type Action =
   | 'throttle'
@@ -20,7 +21,7 @@ export type Action =
  * KeyboardEvent.code 기준(자판 배열·한글 입력 상태와 무관).
  * 한 가지 일에 키 하나(헷갈리지 않게): 운전은 방향키, 부스트(nitro)는 Shift, 일시정지는 Esc. 변속은 언제나 자동이다.
  */
-export const DEFAULT_BINDINGS: Readonly<Record<Action, readonly string[]>> = {
+export const bindingsFor = (mac: boolean): Readonly<Record<Action, readonly string[]>> => ({
   throttle: ['ArrowUp'],
   brake: ['ArrowDown'],
   left: ['ArrowLeft'],
@@ -30,14 +31,16 @@ export const DEFAULT_BINDINGS: Readonly<Record<Action, readonly string[]>> = {
   camera: ['KeyC'],
   reset: ['KeyR'],
   pause: ['Escape'],
-  /** 기록 도전 다시 시작(맥 자판에는 'delete'라고 적힌 키). */
-  retry: ['Backspace'],
+  /** 기록 도전 다시 시작(맥 자판에는 'delete'라고 적힌 키 — 둘일 수 있다). */
+  retry: retryCodes(mac),
   /** 기록 도전 안내 카드 닫기. */
   confirm: ['Enter', 'NumpadEnter'],
   devCarPrev: ['BracketLeft'],
   devCarNext: ['BracketRight'],
   devAssist: ['KeyT'],
-};
+});
+
+export const DEFAULT_BINDINGS = bindingsFor(isMac());
 
 interface KeyEventLike extends Event {
   code: string;

@@ -198,7 +198,7 @@ test('완주한 뒤: 결과표를 띄운 채 탭을 가리면 소리가 끊기�
   expect(await loudest(page)).toBeLessThan(1e-4);
   await see('visible');
   await expect.poll(() => loudest(page)).toBeGreaterThan(0.001);
-  await page.keyboard.press('KeyM');
+  await page.keyboard.press('Escape');
   await expect(page.locator('.mn')).toHaveAttribute('data-screen', 'main');
   await page.waitForTimeout(600);
   expect(await loudest(page)).toBeLessThan(1e-4);

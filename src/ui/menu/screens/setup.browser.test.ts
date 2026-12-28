@@ -124,7 +124,7 @@ function mount(
     startChallenge: () => calls.startChallenge++,
     restart: () => {},
     toMenu: () => {},
-    toChallengeSetup: () => {},
+    toSetup: () => {},
     resume: () => {},
     setPrompts: () => {},
   };

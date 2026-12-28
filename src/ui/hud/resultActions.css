@@ -1,0 +1,62 @@
+/*
+ * 결과 판 맨 아래의 단추들(resultActions.ts). 킷의 둘째 단추(.k-btn)와 같은 옅은 테두리이고, 마우스를 올리면 흰 판이 된다.
+ * HUD는 누름을 받지 않지만 이 단추만 받는다. 그 위를 메뉴의 결과 화면이 덮고 있어 거기서도 누름을 흘려보낸다(menu.css).
+ */
+.hud-acts {
+  display: flex;
+  gap: calc(10 * var(--u));
+  margin-top: calc(14 * var(--u));
+  padding: calc(16 * var(--u)) calc(12 * var(--u)) 0;
+  border-top: 1px solid var(--hair);
+  animation: hud-row-in 0.45s 0.6s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+/* 바로 위에 이미 줄을 그은 한 줄이 있으면 한 묶음이다. */
+:is(.hud-results__note, .hud-cr__note) + .hud-acts {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.hud-acts__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: max(calc(7 * var(--px)), calc(10 * var(--u)));
+  padding: max(calc(5 * var(--px)), calc(6 * var(--u)));
+  padding-right: max(calc(10 * var(--px)), calc(16 * var(--u)));
+  border: 0;
+  border-radius: var(--r-plate);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--faint);
+  font-family: var(--font-ui);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--paper);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hud-acts__btn:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.hud-acts__btn:hover .k-key {
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.35);
+  color: var(--ink);
+}
+
+/* 기록 도전 결과 판은 폭이 좁아 셋이 한 줄에 서지 않는다: 세로로 쌓고 왼쪽을 맞춘다. */
+.hud-cr > .hud-acts {
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  padding-inline: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-acts {
+    animation-name: hud-ci-fade;
+  }
+}

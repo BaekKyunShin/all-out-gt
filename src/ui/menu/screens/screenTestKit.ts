@@ -11,6 +11,7 @@ import { RaceStore } from '../../../save/raceStore';
 import { MemStorage } from '../../../save/storageTestKit';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
+import type { Prompt } from '../../kit/promptBar';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
 import type { QualityAdvice, RaceInfo, RaceKind, RecordsLoad, RivalChoice, RivalView } from '../types';
 
@@ -59,6 +60,8 @@ export interface Mounted {
   isFullscreen: boolean;
   /** 전체 화면을 켜거나 끄고 메뉴에 알린다(App: FullscreenControl의 change). */
   setFullscreen(on: boolean): void;
+  /** 결과 화면이 결과 판에 놓아 달라고 한 단추들(resultActions — 마지막 것). */
+  resultActions: readonly Prompt[];
   /** 게임이 알려 주는 지금 판의 종류(결과 화면의 키). 기본 레이스. */
   kind: RaceKind;
   /** 지금 계정의 기록 도전 사본(메모리 저장소 — 저장할 수 있는 상태로 시작한다). 화면을 띄우기 전에 채우거나 갈아 끼운다. */
@@ -131,6 +134,7 @@ export function mount(): Mounted {
     previewTrack: (id) => calls.tracks.push(id),
     raceInfo: () => mounted.raceInfo,
     raceKind: () => mounted.kind,
+    resultActions: (actions) => void (mounted.resultActions = actions),
     records: () => (mounted.guest ? undefined : { ghosts: mounted.ghosts, race: mounted.race }),
     recordsLoad: () => mounted.load,
     onRecordsLoad: (fn) => {
@@ -172,6 +176,7 @@ export function mount(): Mounted {
       mounted.isFullscreen = on;
       fullscreenChanged();
     },
+    resultActions: [],
     kind: 'race',
     ghosts: testGhosts(new MemStorage()),
     race: testRace(new MemStorage()),
