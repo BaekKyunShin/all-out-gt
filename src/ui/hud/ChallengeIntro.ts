@@ -53,7 +53,7 @@ export class ChallengeIntro {
     });
   }
 
-  /** retryKey = 다시 시작 키캡 글자(`retryKeyLabel()`: 맥 'delete' · 그 밖 'Backspace'). */
+  /** retryKey = 다시 시작 키캡 글자(`retryKeyLabel()`). */
   show(retryKey: string, onClose: () => void): void {
     this.retryCap.set(retryKey);
     this.onClose = onClose;

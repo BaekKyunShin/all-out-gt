@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyInput } from '../sim/vehicle/types';
-import { DEFAULT_BINDINGS, KeyboardInput, bindingsFor } from './keyboard';
+import { DEFAULT_BINDINGS, KeyboardInput } from './keyboard';
 
 function key(target: EventTarget, type: 'keydown' | 'keyup', code: string, extra: Record<string, unknown> = {}): void {
   target.dispatchEvent(Object.assign(new Event(type), { code, key: '', repeat: false, ...extra }));
@@ -117,13 +117,11 @@ describe('기록 도전 키', () => {
     return e;
   }
 
-  it('맥은 앞으로 지우는 Delete도 다시 시작이다(둘 다 delete라고 적혀 있다). 윈도우의 Delete는 게임 키가 아니다', () => {
-    for (const mac of [true, false]) {
-      const t = new EventTarget();
-      const kb = new KeyboardInput(t, bindingsFor(mac));
-      expect(down(t, 'Delete').defaultPrevented).toBe(mac);
-      expect(kb.wasPressed('retry')).toBe(mac);
-    }
+  it('방향키 위쪽의 Delete(맥의 ⌦)는 게임 키가 아니다: 달리다 스쳐도 판이 다시 시작되지 않는다', () => {
+    const t = new EventTarget();
+    const kb = new KeyboardInput(t);
+    expect(down(t, 'Delete').defaultPrevented).toBe(false);
+    expect(kb.wasPressed('retry')).toBe(false);
   });
 
   it('Backspace = 다시 시작(retry), Enter·숫자판 Enter = 확인(confirm): 한 번 눌림으로 알리고 브라우저 기본 동작은 막는다', () => {

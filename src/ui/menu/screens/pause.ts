@@ -3,7 +3,7 @@ import { PAUSE_HINTS } from '../../hud/ControlsHint';
 import { h } from '../../kit/dom';
 import { dirFromCode } from '../../kit/focusNav';
 import { cells, menuList, panel } from '../../kit/parts';
-import { isRetryCode, retryKeyLabel } from '../../kit/platform';
+import { retryKeyLabel } from '../../kit/platform';
 import { keycap, type Prompt } from '../../kit/promptBar';
 import { VOLUME_CHOICES } from '../model';
 import type { MenuContext, ScreenRender } from '../types';
@@ -67,7 +67,7 @@ const CHALLENGE_ENTRIES: readonly Entry[] = [
  *
  * 소리 크기는 설정 화면과 같은 네 단계를 그 자리에서 ←→(마우스는 값 누르기)로 바꾼다. 바로 저장되고 게임이 따라 적용한다(settingsLink).
  *
- * 기록 도전(게임이 알려 주는 판의 종류)이면 같은 목록에 확인이 없고, ⌫(맥 delete)가 다시 시작이고, 한 줄은 목표 · 차이(첫 판은 줄 없음).
+ * 기록 도전(게임이 알려 주는 판의 종류)이면 같은 목록에 확인이 없고, ⌫가 다시 시작이고, 한 줄은 목표 · 차이(첫 판은 줄 없음).
  * 뒤로(계속하기)는 어느 쪽이든 Esc만: 레이스에서 ⌫는 아무 일도 하지 않는다 — 결과 화면에서 「다시 시작」인 키가 여기서만 「계속하기」이면 헷갈린다.
  * ⌫ 다시 시작은 오른쪽 키 판에만 쓴다(목록에도 있어 아래 조작 안내 줄은 레이스와 같다).
  */
@@ -198,7 +198,7 @@ export const pause: ScreenRender = (ctx, root) => {
         return true;
       }
       // ⌫는 뒤로(계속하기)가 아니다: 기록 도전에서는 다시 시작(꾹 누른 반복은 삼킨다 — 한 번에 한 번), 레이스에서는 아무 일도 없다.
-      if (!isRetryCode(e.code)) return false;
+      if (e.code !== 'Backspace') return false;
       if (challenge && !e.repeat) ctx.restart();
       return true;
     },

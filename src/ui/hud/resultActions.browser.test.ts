@@ -51,9 +51,9 @@ describe('결과 판의 단추', () => {
   it('떠 있는 결과표의 맨 아래에 키캡과 이름으로 놓이고, 누르면 그 일을 한 번 한다', async () => {
     const act = vi.fn();
     showRace(GUEST_RACE_NOTE);
-    hud.setResultActions(ACTIONS('delete', act));
-    expect(buttons('.hud-results').map((b) => b.textContent)).toEqual(['delete다시 시작', 'M트랙·차 바꾸기', 'Esc메뉴로']);
-    expect(buttons('.hud-results')[0]!.querySelector('kbd')!.textContent).toBe('delete');
+    hud.setResultActions(ACTIONS('⌫ delete', act));
+    expect(buttons('.hud-results').map((b) => b.textContent)).toEqual(['⌫ delete다시 시작', 'M트랙·차 바꾸기', 'Esc메뉴로']);
+    expect(buttons('.hud-results')[0]!.querySelector('kbd')!.textContent).toBe('⌫ delete');
     finish();
     expect($('.hud-results__note').getBoundingClientRect().bottom).toBeLessThanOrEqual(buttons('.hud-results')[0]!.getBoundingClientRect().top);
     await userEvent.click(buttons('.hud-results')[1]!);
@@ -62,7 +62,7 @@ describe('결과 판의 단추', () => {
 
   it('마우스를 올려도 흰 판이 되지 않는다: 흰 판은 방향키 포커스의 것이고, 이 단추에는 Enter가 듣지 않는다', async () => {
     showRace();
-    hud.setResultActions(ACTIONS('delete'));
+    hud.setResultActions(ACTIONS('⌫ delete'));
     finish();
     const first = buttons('.hud-results')[0]!;
     const plain = getComputedStyle(first).backgroundColor;
@@ -75,19 +75,19 @@ describe('결과 판의 단추', () => {
 
   it('숨은 판에는 놓지 않는다', () => {
     showRace();
-    hud.setResultActions(ACTIONS('delete'));
+    hud.setResultActions(ACTIONS('⌫ delete'));
     expect(buttons('.hud-cr')).toHaveLength(0);
     hud.hideResults();
     hud.showChallengeResult(CHALLENGE);
-    hud.setResultActions(ACTIONS('delete'));
+    hud.setResultActions(ACTIONS('⌫ delete'));
     expect(buttons('.hud-cr')).toHaveLength(3);
   });
 
   it('같은 단추를 다시 놓아도 다시 그리지 않는다(결과 위에 연 계정 카드가 닫힐 때) · 판을 새로 띄우면 새로 놓는다', () => {
     showRace();
-    hud.setResultActions(ACTIONS('delete'));
+    hud.setResultActions(ACTIONS('⌫ delete'));
     const first = buttons('.hud-results')[0]!;
-    hud.setResultActions(ACTIONS('delete'));
+    hud.setResultActions(ACTIONS('⌫ delete'));
     expect(buttons('.hud-results')).toHaveLength(3);
     expect(buttons('.hud-results')[0]).toBe(first);
     showRace();
@@ -96,7 +96,7 @@ describe('결과 판의 단추', () => {
 
   it('아래 한 줄(손님 안내)이 나중에 생겨도 단추 위에 선다', () => {
     showRace();
-    hud.setResultActions(ACTIONS('delete'));
+    hud.setResultActions(ACTIONS('⌫ delete'));
     hud.setResultNote(GUEST_RACE_NOTE);
     expect($('.hud-results').lastElementChild).toBe(buttons('.hud-results')[0]!.parentElement);
     expect($('.hud-results__note').textContent).toBe(GUEST_RACE_NOTE);
@@ -117,7 +117,7 @@ const SIZES = [
 describe.each(SIZES)('창 %i×%i', (w, h) => {
   beforeEach(() => page.viewport(w, h));
 
-  it.each(['delete', 'Backspace'])('단추(%s)가 판 밖으로 넘치거나 글자가 감기지 않는다 — 레이스는 한 줄, 기록 도전은 세로로', async (key) => {
+  it.each(['⌫ delete', 'Backspace'])('단추(%s)가 판 밖으로 넘치거나 글자가 감기지 않는다 — 레이스는 한 줄, 기록 도전은 세로로', async (key) => {
     await document.fonts.ready;
     for (const panel of ['.hud-results', '.hud-cr'] as const) {
       if (panel === '.hud-results') showRace(GUEST_RACE_NOTE);

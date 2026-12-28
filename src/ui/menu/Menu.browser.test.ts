@@ -6,6 +6,7 @@ import { AccountState } from '../../online/account';
 import type { BoardCourse } from '../../online/api';
 import { testGhosts } from '../../save/ghostTestKit';
 import type { RaceStore } from '../../save/raceStore';
+import { retryKeyLabel } from '../kit/platform';
 import { SaveStore } from '../../save/store';
 import { MemStorage } from '../../save/storageTestKit';
 import '../hud/hud.css';
@@ -960,7 +961,7 @@ describe('레이스 중(메뉴 숨김) · 일시정지 · 결과', () => {
   ] as const)('결과(%s): ⌫ 다시 시작 · M 트랙·차 바꾸기 · Esc 메뉴로(버튼으로도). Enter·R·Space는 아무 일도 하지 않는다', async (kind, setup) => {
     const { menu, calls } = make({ kind: () => kind });
     menu.show('results');
-    const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
+    const cap = retryKeyLabel();
     expect(root().querySelector('.mn-bar')?.textContent).toBe(`${cap}다시 시작M트랙·차 바꾸기Esc메뉴로`);
     for (const key of ['{Enter}', 'r', ' ']) await press(key);
     expect(calls.restart).toBe(0);

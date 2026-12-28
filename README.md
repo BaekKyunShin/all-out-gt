@@ -41,7 +41,7 @@ ALL OUT GT는 PC 브라우저에서 바로 즐기는 3D 레이싱 게임입니�
 | <kbd>Esc</kbd> | 일시정지 |
 | <kbd>H</kbd> | 안내 숨기기 |
 | <kbd>F</kbd> | 전체 화면 |
-| <kbd>Backspace</kbd> | 기록 도전 다시 시작 (맥은 <kbd>delete</kbd>) |
+| <kbd>Backspace</kbd> | 기록 도전 다시 시작 (맥은 <kbd>⌫ delete</kbd>) |
 
 변속은 자동이에요. 한글 자판 그대로 눌러도 돼요.
 

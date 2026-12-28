@@ -1,6 +1,6 @@
 import type { BoardCourse } from '../../../online/api';
 import { RETRY_LABEL } from '../../copy';
-import { isRetryCode, retryKeyLabel } from '../../kit/platform';
+import { retryKeyLabel } from '../../kit/platform';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, RaceKind, ScreenHandle, ScreenRender } from '../types';
 import { boardKey, boardPrompt, isGuest, loginKey, loginPrompt } from './common';
@@ -9,7 +9,7 @@ import { boardKey, boardPrompt, isGuest, loginKey, loginPrompt } from './common'
 const ESC_DEAF_MS = 500;
 
 /**
- * 결과: 결과 판은 HUD가 그린다. 여기서는 그 뒤의 행동만 — 두 종류가 같은 키다: ⌫ 다시 시작(맥 delete — platform.ts) · M 트랙·차 바꾸기(그 종류의
+ * 결과: 결과 판은 HUD가 그린다. 여기서는 그 뒤의 행동만 — 두 종류가 같은 키다: ⌫ 다시 시작 · M 트랙·차 바꾸기(그 종류의
  * 설정으로) · Esc 메뉴로. 조작 안내 줄과 결과 판 맨 아래의 단추(on.resultActions — 안내 줄은 잘 보지 않는다)에 같이 놓는다.
  * Enter·Space는 쓰지 않는다(결승 직후 누르고 있던 주행 키로 잘못 넘어가지 않게). R도 쓰지 않는다 — 달릴 때 「트랙으로 복귀」다.
  *
@@ -27,7 +27,7 @@ export const results: ScreenRender = (ctx) => (ctx.on.raceKind?.() === 'challeng
 /** 두 종류가 같이 쓰는 행동 셋과 그 키. tail = 그 뒤의 L 칸, onTail = L 키(받았으면 true). */
 function screen(ctx: MenuContext, kind: RaceKind, tail: () => Prompt[], onTail: (e: KeyboardEvent) => boolean): { handle: ScreenHandle; redraw(): void } {
   const restart = (): void => ctx.restart(), change = (): void => ctx.toSetup(kind), leave = (): void => ctx.toMenu();
-  const actionOf = (code: string): (() => void) | undefined => (isRetryCode(code) ? restart : code === 'KeyM' ? change : code === 'Escape' ? leave : undefined);
+  const actionOf = (code: string): (() => void) | undefined => (code === 'Backspace' ? restart : code === 'KeyM' ? change : code === 'Escape' ? leave : undefined);
   const actions: readonly Prompt[] = [
     { keys: [retryKeyLabel()], label: RETRY_LABEL, action: restart },
     { keys: ['M'], label: '트랙·차 바꾸기', action: change },

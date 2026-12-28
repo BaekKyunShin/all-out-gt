@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { isMac } from '../../kit/platform';
+import { retryKeyLabel } from '../../kit/platform';
 // 자리를 재는 시험이 있다: 게임과 같은 글꼴과 칸 셈(border-box)으로
 import '../../styles/fonts';
 import '../../styles/global.css';
@@ -598,7 +598,7 @@ describe('일시정지 — 기록 도전', () => {
     m.menu.show('pause');
     const what = m.texts('.mn-pause__what:not(.is-dev)');
     expect(what[what.indexOf('트랙으로 복귀') + 1]).toBe('다시 시작');
-    const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
+    const cap = retryKeyLabel();
     const retry = m.$$('.mn-pause__what').find((el) => el.textContent === '다시 시작')!;
     expect([...retry.previousElementSibling!.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual([cap]);
     m.menu.hide();
@@ -618,10 +618,10 @@ describe('일시정지 — 기록 도전', () => {
     expect(armed()).toEqual([]);
   });
 
-  it('맥의 앞으로 지우는 Delete도 다시 시작이다(윈도우에서는 아무 일도 없다)', async () => {
+  it('방향키 위쪽의 Delete(맥의 ⌦)는 아무 일도 하지 않는다', async () => {
     m.raceInfo = CH;
     m.menu.show('pause');
     await press('{Delete}');
-    expect(m.calls.restart).toBe(isMac() ? 1 : 0);
+    expect([m.menu.visible, m.calls.restart, m.calls.resume]).toEqual([true, 0, 0]);
   });
 });

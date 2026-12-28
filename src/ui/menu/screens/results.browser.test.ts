@@ -5,7 +5,7 @@ import type { BoardCourse, BoardQuery } from '../../../online/api';
 import { MemStorage } from '../../../save/storageTestKit';
 import { GUEST_RACE_NOTE } from '../../copy';
 import { Results } from '../../hud/Results';
-import { isMac } from '../../kit/platform';
+import { retryKeyLabel } from '../../kit/platform';
 import { LOGIN_REASON } from '../../online/accountModel';
 import '../../styles/fonts';
 import type { MenuOnline } from '../Menu';
@@ -34,7 +34,7 @@ const setShown = (on: boolean): void => {
 let course: BoardCourse | undefined;
 /** 랭킹 화면이 물은 순위표(답은 하지 않는다). */
 let boards: BoardQuery[];
-const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
+const cap = retryKeyLabel();
 const BASE = `${cap}다시 시작M트랙·차 바꾸기Esc메뉴로`;
 /** 결과가 막 떴을 때 Esc를 듣지 않는 동안이 지나기를 기다린다. */
 const escReady = (): Promise<void> => new Promise((r) => setTimeout(r, 520));
@@ -106,10 +106,10 @@ describe.each([
     expect(m.screen()).toBe(setup);
   });
 
-  it('맥의 앞으로 지우는 Delete도 다시 시작이다(윈도우에서는 아무 일도 없다)', async () => {
+  it('방향키 위쪽의 Delete(맥의 ⌦)는 아무 일도 하지 않는다', async () => {
     showResults(false);
     await press('{Delete}');
-    expect(m.calls.restart).toBe(isMac() ? 1 : 0);
+    expect([m.screen(), m.calls.restart]).toEqual(['results', 0]);
   });
 
   it('Esc 메뉴로 — 결과가 막 떴을 때(0.5초)와 꾹 누른 Esc는 듣지 않는다(결승 직전 일시정지하려던 Esc)', async () => {
