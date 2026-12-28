@@ -33,21 +33,21 @@ interface Line {
 
 /**
  * 설명 칸의 표: 줄마다 (켜짐 표시) · 이름 · 가운데 칸 · 값. 세 항목이 같은 틀을 써서 높이와 자리가 같다.
- * mark = 줄 앞에 켜짐 표시(찬 점·빈 고리)를 둔다, numeric = 값을 숫자 글꼴로 찍는다.
+ * mark = 줄 앞에 켜짐 표시(찬 점·빈 고리)를 둔다, value = 값을 글자 · 숫자 글꼴로 찍거나 두지 않는다(그때 가운데 칸이 끝까지 간다).
  */
-function detailTable(parent: Element, names: readonly string[], opts: { mark: boolean; numeric: boolean }): Line[] {
-  const table = h('ul', `mn-set__table${opts.mark ? '' : ' is-plain'}`, parent);
+function detailTable(parent: Element, names: readonly string[], opts: { mark: boolean; value: 'text' | 'number' | 'none' }): Line[] {
+  const table = h('ul', `mn-set__table${opts.mark ? '' : ' is-plain'}${opts.value === 'none' ? ' is-bare' : ''}`, parent);
   return names.map((name) => {
     const li = h('li', 'mn-set__line', table);
     if (opts.mark) h('span', 'mn-set__mark', li).setAttribute('aria-hidden', 'true');
     h('span', 'mn-set__lname', li, name);
     const mid = h('span', 'mn-set__lmid', li);
-    const value = h('span', `mn-set__lvalue${opts.numeric ? ' k-num' : ''}`, li);
+    const value = opts.value === 'none' ? undefined : h('span', `mn-set__lvalue${opts.value === 'number' ? ' k-num' : ''}`, li);
     return {
       mid,
       set(text, on) {
         li.classList.toggle('is-on', on);
-        value.textContent = text;
+        if (value) value.textContent = text;
       },
     };
   });
@@ -137,7 +137,7 @@ export const settings: ScreenRender = (ctx, root) => {
       h('p', 'mn-set__dnote', parent, QUALITY_NOTE);
       // 그 단계의 실제 수치 네 줄.
       const first = qualityDetail(s.quality, window.devicePixelRatio).lines;
-      const lines = detailTable(parent, first.map((l) => l.name), { mark: false, numeric: true });
+      const lines = detailTable(parent, first.map((l) => l.name), { mark: false, value: 'number' });
       first.forEach((l, i) => (lines[i]!.mid.textContent = bind(l.what)));
       return (v) => {
         const d = qualityDetail(v, window.devicePixelRatio);
@@ -157,7 +157,7 @@ export const settings: ScreenRender = (ctx, root) => {
       const summary = h('p', 'mn-set__summary', parent);
       // 네 장치와 이 단계에서 켜지는지.
       const systems = assistDetail(s.assists).systems;
-      const lines = detailTable(parent, systems.map((sys) => sys.name), { mark: true, numeric: false });
+      const lines = detailTable(parent, systems.map((sys) => sys.name), { mark: true, value: 'text' });
       systems.forEach((sys, i) => (lines[i]!.mid.textContent = bind(sys.what)));
       return (v) => {
         const d = assistDetail(v);
@@ -175,9 +175,9 @@ export const settings: ScreenRender = (ctx, root) => {
     store: (v) => save.update((d) => (d.settings.volume = v)),
     view(parent) {
       const summary = h('p', 'mn-set__summary', parent);
-      // 단계마다 한 줄: 얼마나 큰지 막대로 놓고, 지금 단계만 밝힌다.
+      // 단계마다 한 줄: 얼마나 큰지 막대로만 놓고(숫자는 뜻이 없다 — 사용자 결정 2026-12-28), 지금 단계만 밝힌다.
       const steps = volumeDetail(s.volume).steps;
-      const lines = detailTable(parent, steps.map((step) => step.name), { mark: true, numeric: true });
+      const lines = detailTable(parent, steps.map((step) => step.name), { mark: true, value: 'none' });
       steps.forEach((step, i) => {
         const bar = h('span', 'mn-set__bar', lines[i]!.mid);
         bar.style.setProperty('--v', String(step.level));
@@ -185,7 +185,7 @@ export const settings: ScreenRender = (ctx, root) => {
       return (v) => {
         const d = volumeDetail(v);
         summary.textContent = d.summary;
-        d.steps.forEach((step, i) => lines[i]!.set(step.value, step.on));
+        d.steps.forEach((step, i) => lines[i]!.set('', step.on));
       };
     },
   });

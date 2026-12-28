@@ -154,6 +154,10 @@
 .mn-set__table.is-plain .mn-set__line {
   grid-template-columns: calc(116 * var(--u) + max(calc(10 * var(--px)), calc(12 * var(--u))) + var(--s-12)) minmax(0, 1fr) auto;
 }
+/* 값이 없는 표(소리 크기): 막대가 오른쪽 끝까지 간다. */
+.mn-set__table.is-bare .mn-set__line {
+  grid-template-columns: max(calc(10 * var(--px)), calc(12 * var(--u))) calc(116 * var(--u)) minmax(0, 1fr);
+}
 /* 켬 = 찬 점, 끔 = 빈 고리(색이 아니라 모양으로도 구분된다). */
 .mn-set__mark {
   width: max(calc(8 * var(--px)), calc(10 * var(--u)));

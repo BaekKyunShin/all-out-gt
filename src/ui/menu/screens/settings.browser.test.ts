@@ -198,13 +198,17 @@ describe('설정 — 포커스한 값의 설명', () => {
     expect(m.save.data.settings.qualityCheck).toBe('answered');
   });
 
-  it('소리 크기: 단계마다 한 줄(크기 막대 + 백분율), 지금 단계만 켜진다', async () => {
+  it('소리 크기: 단계마다 한 줄(실제 크기만큼의 막대 — 숫자는 없다), 지금 단계만 켜진다', async () => {
     m.menu.show('settings');
     await press('{ArrowDown}');
     await press('{ArrowDown}');
     expect(lineNames()).toEqual(['끔', '작게', '보통', '크게']);
-    expect(lineValues()).toEqual(['0%', '40%', '80%', '100%']);
-    expect([...view().querySelectorAll<HTMLElement>('.mn-set__bar')].map((bar) => bar.style.getPropertyValue('--v'))).toEqual(['0', '0.4', '0.8', '1']);
+    expect(lineValues()).toEqual([]);
+    expect(view().textContent).not.toContain('%');
+    const bars = [...view().querySelectorAll<HTMLElement>('.mn-set__bar')];
+    expect(bars.map((bar) => Math.round(Number(bar.style.getPropertyValue('--v')) * 140))).toEqual([0, 30, 90, 140]);
+    // 가장 큰 막대가 표의 오른쪽 끝까지 간다(숫자가 빠진 자리를 남기지 않는다).
+    expect(bars[3]!.getBoundingClientRect().right).toBeCloseTo(view().querySelector('.mn-set__line')!.getBoundingClientRect().right, 0);
     expect(linesOn()).toEqual(['보통']);
     await press('{ArrowLeft}');
     expect(m.save.data.settings.volume).toBe(0.4);
