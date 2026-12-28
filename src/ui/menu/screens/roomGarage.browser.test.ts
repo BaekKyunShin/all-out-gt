@@ -7,7 +7,7 @@ import '../../styles/fonts';
 import { CODE, ME, mountRoom, roomOf, seat, type RoomBench } from './roomScreenKit';
 import { press, repeatKey } from './screenTestKit';
 
-/** 대기실에서 다녀오는 차고: 알림의 짝 · 돌아오는 길 · 방장이 정한 등급. 차고 자체의 일은 garage 시험이 본다. */
+/** 대기실에서 다녀오는 차 고르기: 알림의 짝 · 돌아오는 길 · 방장이 정한 등급. 화면 자체의 일은 garage 시험이 본다. */
 
 let b: RoomBench;
 let m: RoomBench['m'];
@@ -67,13 +67,33 @@ describe('다녀오기', () => {
     await open(SVJ);
     const before = told().length;
     expect(told().at(-1)).toBe('자리 비움 garage');
-    await press('{ArrowLeft}{Enter}{ArrowLeft}{Enter}');
+    await press('{ArrowLeft}{Enter}{Escape}{ArrowLeft}');
+    expect(m.prompts()).toBe('←→차Enter이 차로 바꾸기QE등급Esc대기실로');
+    await press('{Enter}');
     expect(told()).toHaveLength(before);
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
+    expect(m.prompts()).toBe('←→색상Enter대기실로Esc차 다시 고르기');
+    expect(m.$('.mn-garage__done')!.textContent).toBe('Enter대기실로');
     await press('{Enter}');
     expect(m.screen()).toBe('room');
     expect(new Set(told().slice(before))).toEqual(new Set([`차 ${m.save.data.last.carId}`, '왔음']));
     expect(told()).toHaveLength(before + 2);
+  });
+
+  it('다 고르고 오면 주 버튼(준비)에 서고, 고르던 Enter가 준비까지 누르지 않는다', async () => {
+    await open(SVJ);
+    await press('{Enter}{Enter}{Enter}');
+    expect(m.screen()).toBe('room');
+    expect(m.focused()!.dataset.key).toBe('go');
+    const ready = (): ClientMsg[] => b.socket.said.filter((msg) => msg.t === 'ready');
+    expect(ready()).toEqual([]);
+    b.later();
+    await press('{Enter}');
+    expect(ready()).toEqual([{ t: 'ready', on: true }]);
+  });
+
+  it('Esc로 돌아오면 「차 바꾸기」에 있다', async () => {
+    await open(SVJ);
+    await press('{Escape}');
     expect(m.focused()!.textContent).toBe('차 바꾸기');
   });
 
@@ -88,7 +108,7 @@ describe('다녀오기', () => {
 
   it('다녀온 차고는 뒤로 가는 길에 남지 않는다', async () => {
     await open(SVJ);
-    await press('{Enter}');
+    await press('{Enter}{Enter}');
     expect(m.screen()).toBe('room');
     b.later();
     await press('{Escape}');
@@ -133,18 +153,20 @@ describe('다녀오기', () => {
     expect(told()).toContain('자리 비움 garage');
   });
 
-  it('방 밖에서 연 차고는 그대로 레이스 설정으로 간다', async () => {
+  it('방 밖에서 열면 그대로 레이스 설정으로 간다', async () => {
     m.menu.show('main');
     m.menu.go('garage');
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급Enter레이스 설정Esc뒤로');
+    expect(m.prompts()).toBe('←→차Enter색상 고르기QE등급Esc뒤로');
     expect(tags()).toEqual(['등급', '등급', '등급']);
+    await press('{Enter}');
+    expect(m.prompts()).toBe('←→색상Enter완료Esc차 다시 고르기');
     await press('{Enter}');
     expect(m.screen()).toBe('setup');
   });
 });
 
 describe('방장이 정한 등급', () => {
-  it('고를 수 없는 차로 왔으면 고를 수 있는 가장 높은 등급의 차가 먼저 뜬다. Enter 한 번이면 바뀌고 한 번 더면 대기실', async () => {
+  it('고를 수 없는 차로 왔으면 고를 수 있는 가장 높은 등급의 차가 먼저 뜬다. Enter 한 번이면 바뀌어 색상으로, 한 번 더면 대기실', async () => {
     await open(SVJ, roomWith(['A', 'B']));
     expect(tags()).toEqual(['등급', '등급', 'x 고를 수 없음']);
     expect(m.calls.cars.at(-1)).toBe(lastOf('A'));
@@ -164,7 +186,9 @@ describe('방장이 정한 등급', () => {
     expect(state()).toBe('이 방에서는 A 등급 이하 차만 고를 수 있습니다.');
     expect(button()).toBeNull();
     expect(m.prompts()).toBe('←→차QE등급Esc대기실로');
-    expect(m.$('.mn-garage__paint')!.textContent).toBe('');
+    expect(m.$('.mn-garage__paint')!.textContent!.trim()).toBe('');
+    // 눌러도 되는 견본(둘러보는 차)보다 더 가라앉는다
+    await expect.poll(() => getComputedStyle(m.$('.mn-garage__swatches')!).opacity).toBe('0.32');
     expect(m.$$('.mn-garage__swatches [role="radio"]').every((el) => (el as HTMLButtonElement).disabled)).toBe(true);
     const at = m.focused();
     await press('{Enter}');
@@ -175,7 +199,7 @@ describe('방장이 정한 등급', () => {
     expect(m.focused()).toBe(at);
     await press('{ArrowLeft}');
     expect(state()).toBe('지금 타는 차');
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
+    expect(m.prompts()).toBe('←→차Enter색상 고르기QE등급Esc대기실로');
   });
 
   it('Q/E는 고를 수 없는 등급도 지나간다', async () => {
@@ -189,7 +213,7 @@ describe('방장이 정한 등급', () => {
 
   it('차고에 있는 동안 방장이 바꾸면 보던 차 그대로 따라간다', async () => {
     await open(SVJ);
-    await press('{ArrowUp}');
+    await press('{Enter}');
     expect(m.$('.mn-garage__swatches')!.contains(m.focused())).toBe(true);
     m.calls.cars.length = 0;
     say(['A', 'B']);
@@ -201,12 +225,31 @@ describe('방장이 정한 등급', () => {
     expect(m.calls.cars).toEqual([]); // 보던 차가 저절로 바뀌지 않는다
     say(null);
     expect(state()).toBe('지금 타는 차');
-    expect(m.prompts()).toBe('←→차↑↓색상QE등급EnterEsc대기실로');
+    expect(m.prompts()).toBe('←→차Enter색상 고르기QE등급Esc대기실로');
     expect(m.save.data.last.carId).toBe(SVJ);
   });
 });
 
 describe('배치', () => {
+  it.each([[1920, 1080], [1280, 720], [1200, 720], [1093, 490], [1024, 768]] as const)('%i×%i: 「대기실로」는 「완료」보다 길어도 단 안에 서고, 어느 색의 고리도 옆 견본이나 단추에 닿지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    await open(SVJ);
+    await press('{Enter}');
+    await document.fonts.ready;
+    const box = (el: Element): DOMRect => el.getBoundingClientRect();
+    const settle = (): void => document.getAnimations().forEach((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.finish());
+    settle(); // 떠오르는 중이면 자리가 어긋나 있다
+    const done = box(m.$('.mn-garage__done')!);
+    expect(done.right).toBeLessThanOrEqual(box(m.$('.mn-garage')!).right + 0.5);
+    for (let i = 0; i < 9; i++) {
+      settle();
+      const ring = box(m.$('.k-plate.is-on')!), next = m.$$('.k-swatch')[i + 1];
+      if (next) expect(box(next).left, `${i}`).toBeGreaterThanOrEqual(ring.right - 0.5);
+      expect(Math.max(done.left - ring.right, ring.top - done.bottom), `${i} 단추`).toBeGreaterThan(0);
+      await press('{ArrowRight}');
+    }
+  });
+
   const SIZES = [[1920, 1080], [1280, 720], [1280, 640], [1024, 768]] as const;
 
   it.each(SIZES)('%i×%i: 보는 동안 방장이 등급을 걸거나 풀어도 띠의 차들과 흰 판이 제자리다', async (w, h) => {

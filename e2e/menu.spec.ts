@@ -83,7 +83,9 @@ test('로그인한 레이스: 완주 기록이 계정에 남고 새로고침 뒤
   const sent = apiPost(page, 'race', 220_000);
   await page.goto('/play/?laps=1&ai=0&autopilot=1&timescale=8&quality=low');
   await expect(page.locator('.hud-results')).toBeVisible({ timeout: 200_000 });
-  await expect(page.getByRole('button', { name: /다시 시작/ })).toBeVisible();
+  // 결과표 안의 단추와 아래 조작 안내 줄, 두 곳에 있다
+  await expect(page.locator('.hud-results .hud-acts__btn')).toHaveText([/다시 시작$/, /트랙·차 바꾸기$/, /메뉴로$/]);
+  await expect(page.locator('.mn-bar')).toContainText('다시 시작');
   expect((await sent).status()).toBe(200);
   await page.goto('/play/?quality=low');
   await expect(page.locator('.mn-title')).toBeVisible();

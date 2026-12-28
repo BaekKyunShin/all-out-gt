@@ -5,6 +5,7 @@ import type { MyRecordsAnswer } from '../online/types';
 import { accountKey } from '../save/accountKeys';
 import { SAVE_KEY } from '../save/store';
 import { GUEST_RACE_NOTE } from '../ui/copy';
+import { retryKeyLabel } from '../ui/kit/platform';
 import { App } from './App';
 import { parseLaunchParams } from './launchParams';
 
@@ -16,6 +17,8 @@ import { parseLaunchParams } from './launchParams';
 
 const ME = { id: 7, nickname: '달리는사람' };
 const RACE = '?ai=0&laps=1&autopilot=1&timescale=8&quality=low&devmodel=1&perfcheck=0&tod=day&weather=clear';
+/** 결과 화면의 조작 안내 줄(손님이면 끝에 「L 로그인」). */
+const RESULT_KEYS = `${retryKeyLabel()}다시 시작M트랙·차 바꾸기Esc메뉴로`;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** 서버의 「내 기록」 답: 해안 코스 레이스 한 판. */
@@ -146,7 +149,7 @@ describe('App — 계정 기록', () => {
     // 로그인한 레이스의 결과: 결과표 아래 한 줄도 「L 로그인」도 없다
     expect(ui.querySelector('.hud-results')).not.toBeNull();
     expect(ui.querySelector('.hud-results__note')).toBeNull();
-    expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로');
+    expect(ui.querySelector('.mn-bar')?.textContent).toBe(RESULT_KEYS);
   });
 
   it('로그인 전 레이스: 결승해도 기록 키가 없고 서버에 묻지도 보내지도 않는다 — 옛 공용 기록 도전 키(계정별 사본 전)는 시작할 때 지운다', { timeout: 300_000 }, async () => {
@@ -162,13 +165,13 @@ describe('App — 계정 기록', () => {
     expect(asked).toEqual([]);
     // 손님 레이스의 결과: 결과표 아래 한 줄(다음 레이스부터 남는다) + 조작 안내 줄 끝 「L 로그인」(누르면 결과 화면 위 계정 화면)
     expect(ui.querySelector('.hud-results__note')?.textContent).toBe(GUEST_RACE_NOTE);
-    expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로L로그인');
+    expect(ui.querySelector('.mn-bar')?.textContent).toBe(`${RESULT_KEYS}L로그인`);
     // 결과 화면에서 로그인하면(계정 화면 · 다른 탭) 한 줄도 L도 사라진다 — 결과표는 그대로(그 판은 기록하지 않는다)
     const row = ui.querySelector('.hud-results__row');
     a.account.set(ME);
     expect(ui.querySelector('.hud-results__note')).toBeNull();
     expect(ui.querySelector('.hud-results__row')).toBe(row);
-    expect(ui.querySelector('.mn-bar')?.textContent).toBe('R다시 시작M메뉴로');
+    expect(ui.querySelector('.mn-bar')?.textContent).toBe(RESULT_KEYS);
   });
 
   it('로그인한 메뉴: 첫 화면이 밝아지기 전(받기가 아직 시작되지 않음)에 연 기록 화면도 이 PC에 사본이 없으면 처음부터 받는 중 — 「기록 없음」을 그렸다가 바꾸지 않는다', { timeout: 300_000 }, async () => {

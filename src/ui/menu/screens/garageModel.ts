@@ -3,12 +3,13 @@ import { capLabel, isLowest, isOverCap } from '../../online/classLimit';
 import { CLASS_LABEL, CLASS_ORDER, carSpecCells, type Cell } from '../model';
 
 /**
- * 차고 화면의 순수 계산: 둘러보기/결정 상태, 등급 건너뛰기, 썸네일 띠 밀기, 긴 모델명 맞추기.
+ * 차 고르기 화면(garage)의 순수 계산: 둘러보기/결정 상태, 등급 건너뛰기, 썸네일 띠 밀기, 긴 모델명 맞추기.
  * DOM을 모른다(화면은 garage.ts, 띠는 garageStrip.ts).
  */
 
 // ── 둘러보기와 결정 ────────────────────────────────────────────────────────
 // 띠에서 옮겨 다니는 것은 둘러보기(배경 차와 정보만 바뀐다)이고, Enter로 결정해야 타는 차가 바뀌어 저장된다.
+// 결정하면 색상 줄로 가고(타는 차에서도), 거기서 Enter면 끝이다(사용자 결정 2026-12-28: 차 → 색 → 다음).
 
 export interface GarageFlow {
   /** 지금 타는 차(저장된 차)의 번호. */
@@ -17,15 +18,8 @@ export interface GarageFlow {
   viewing: number;
 }
 
-/** Enter가 하는 일: 보던 차로 바꾸기, 또는(이미 타는 차면) 설정 화면(레이스 설정·기록 도전 중 준비하던 것)으로. */
-export type GarageAction = 'switch' | 'setup';
-
 export function isBrowsing(flow: GarageFlow): boolean {
   return flow.viewing !== flow.owned;
-}
-
-export function primaryAction(flow: GarageFlow): GarageAction {
-  return isBrowsing(flow) ? 'switch' : 'setup';
 }
 
 /**
@@ -58,20 +52,20 @@ export interface CarStatus {
   compare: string;
 }
 
-/** 방에서 온 차고가 돌아가는 곳(타는 차의 Enter · Esc). */
+/** 색까지 골랐다: 온 설정 화면으로. */
+export const DONE = '완료';
+/** 방에서 왔으면 끝낼 때도 뒤로도 「대기실로」 — 대기실에 「준비 완료」가 있어 「완료」면 준비까지 된 줄 안다. */
 export const TO_LOBBY = '대기실로';
-/** 타는 차에서 Enter로 갈 곳: 준비하던 것의 설정 화면, 방에서 왔으면 대기실. */
-const NEXT = { race: '레이스 설정', challenge: '기록 도전', room: TO_LOBBY } as const;
 
 /** 방의 등급 제한에 걸리는 차를 가리키는 말(띠의 등급 이름표 · 읽어 주는 이름). */
 export const OFF_LIMITS = '고를 수 없음';
 
-/** next = 준비하던 것(MenuContext.preparing) · cap = 방의 등급 상한. */
-export function carStatus(flow: GarageFlow, cars: readonly CarSpec[], next: keyof typeof NEXT = 'race', cap: CarClass | null = null): CarStatus {
+/** cap = 방의 등급 상한. */
+export function carStatus(flow: GarageFlow, cars: readonly CarSpec[], cap: CarClass | null = null): CarStatus {
   const browsing = isBrowsing(flow);
   const status = browsing
     ? { browsing, state: '둘러보는 중', action: '이 차로 바꾸기', compare: `지금 타는 ${cars[flow.owned]?.model ?? '차'} 대비` }
-    : { browsing, state: '지금 타는 차', action: NEXT[next], compare: '' };
+    : { browsing, state: '지금 타는 차', action: '색상 고르기', compare: '' };
   if (cap === null || !isOverCap(cap, cars[flow.viewing]!.carClass)) return status;
   // 「이 방에서는」이 없으면 잠긴(사야 하는) 차로 읽힌다
   return { ...status, state: `이 방에서는 ${isLowest(cap) ? CLASS_LABEL[cap] : capLabel(cap)} 차만 고를 수 있습니다.`, action: null };
@@ -85,14 +79,15 @@ export type Hovered = 'car' | 'paint' | null;
 
 /** Enter 안내 두 곳에 찍는 말. 한 번에 같이 받아 같이 찍는다(따로 계산하면 어긋난다). */
 export interface EnterLabels {
-  /** 이름 아래 버튼: 언제나 위에 적힌 차(보고 있는 차)에 하는 일. 포인터가 어디에 올라가 있든 바뀌지 않는다. */
+  /** 이름 아래 버튼(차 단계에만 보인다): 언제나 위에 적힌 차(보고 있는 차)에 하는 일. 포인터가 어디에 올라가 있든 바뀌지 않는다. */
   button: string;
   /** 조작 안내 줄의 Enter 칸: 지금 Enter 키가 하는 일(없으면 null). 올려 두기만 한 차·색이 있으면 그것을 먼저 고른다. */
   bar: string | null;
 }
 
-export function enterLabels(status: CarStatus, hovered: Hovered): EnterLabels {
-  const bar = hovered === 'car' ? '이 차 보기' : hovered === 'paint' ? '이 색 고르기' : status.action;
+/** done = 색상 단계면 끝내는 말(DONE · TO_LOBBY), 차 단계면 null. */
+export function enterLabels(status: CarStatus, hovered: Hovered, done: string | null = null): EnterLabels {
+  const bar = hovered === 'car' ? '이 차 보기' : hovered === 'paint' ? '이 색 고르기' : (done ?? status.action);
   return { button: status.action ?? '', bar };
 }
 

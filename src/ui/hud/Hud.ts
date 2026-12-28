@@ -4,6 +4,7 @@ import './race-feedback.css';
 import './challenge.css';
 import './room.css';
 import type { HoldNoteKind } from '../copy';
+import type { Prompt } from '../kit/promptBar';
 import { Banner } from './Banner';
 import { ChallengeIntro } from './ChallengeIntro';
 import { ChallengeResult } from './ChallengeResult';
@@ -241,6 +242,12 @@ export class Hud {
   /** 떠 있는 레이스 결과표의 아래 한 줄만 바꾼다(숨어 있으면 아무 일도 없다 — Results.setNote). */
   setResultNote(note: string | undefined): void {
     this.results.setNote(note);
+  }
+
+  /** 떠 있는 결과 판(레이스 · 기록 도전)의 맨 아래에 다음 할 일을 단추로 놓는다(메뉴의 결과 화면이 정한다 — resultActions.ts). */
+  setResultActions(actions: readonly Prompt[]): void {
+    this.results.setActions(actions);
+    this.challengeResult.setActions(actions);
   }
 
   /** 친구 방의 결과표(`resultBoard`의 결과를 그대로, 매 프레임 — 들어오는 대로 줄이 채워진다). 없으면 걷는다. hideResults()도 걷는다. */

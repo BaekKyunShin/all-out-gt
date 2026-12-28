@@ -13,7 +13,6 @@ import {
   isBrowsing,
   jumpClass,
   previewDelay,
-  primaryAction,
   specCells,
   stripEdges,
   stripOffset,
@@ -25,23 +24,20 @@ const CHIRON = index('bugatti-chiron-super-sport');
 const RX7 = index('mazda-rx7');
 
 describe('둘러보기와 결정', () => {
-  it('들어오면 지금 타는 차를 보고 있다: 둘러보는 중이 아니고 Enter는 레이스 설정으로 간다', () => {
-    const flow = { owned: P911, viewing: P911 };
-    expect(isBrowsing(flow)).toBe(false);
-    expect(primaryAction(flow)).toBe('setup');
+  it('들어오면 지금 타는 차를 보고 있다: 둘러보는 중이 아니다', () => {
+    expect(isBrowsing({ owned: P911, viewing: P911 })).toBe(false);
   });
 
-  it('다른 차로 옮기면 둘러보는 중: 타는 차는 그대로고 Enter는 그 차로 바꾼다', () => {
+  it('다른 차로 옮기면 둘러보는 중: 타는 차는 그대로다', () => {
     const flow = browse({ owned: P911, viewing: P911 }, CHIRON, CARS.length);
     expect(flow).toEqual({ owned: P911, viewing: CHIRON });
     expect(isBrowsing(flow)).toBe(true);
-    expect(primaryAction(flow)).toBe('switch');
   });
 
-  it('결정하면 보던 차가 타는 차가 되고, 그다음 Enter는 레이스 설정으로 간다', () => {
+  it('결정하면 보던 차가 타는 차가 된다', () => {
     const flow = decide({ owned: P911, viewing: CHIRON });
     expect(flow).toEqual({ owned: CHIRON, viewing: CHIRON });
-    expect(primaryAction(flow)).toBe('setup');
+    expect(isBrowsing(flow)).toBe(false);
   });
 
   it('타는 차로 돌아오면 다시 둘러보는 중이 아니다', () => {
@@ -75,32 +71,22 @@ describe('enterGarage — 차고에 들어오면 보고 있는 차', () => {
 });
 
 describe('방의 차고', () => {
-  it('타는 차의 Enter는 「대기실로」', () => {
-    expect(carStatus({ owned: P911, viewing: P911 }, CARS, 'room').action).toBe('대기실로');
-    expect(carStatus({ owned: P911, viewing: RX7 }, CARS, 'room').action).toBe('이 차로 바꾸기');
-  });
-
   it('고를 수 없는 차를 보는 동안에는 까닭 한 줄이 서고 Enter가 할 일이 없다. 타던 차여도 그렇다', () => {
-    const viewed = carStatus({ owned: P911, viewing: CHIRON }, CARS, 'room', 'A');
+    const viewed = carStatus({ owned: P911, viewing: CHIRON }, CARS, 'A');
     expect(viewed).toEqual({ browsing: true, state: '이 방에서는 A 등급 이하 차만 고를 수 있습니다.', action: null, compare: '지금 타는 911 GT3 RS 대비' });
     expect(enterLabels(viewed, null)).toEqual({ button: '', bar: null });
     expect(enterLabels(viewed, 'car').bar).toBe('이 차 보기');
-    expect(carStatus({ owned: P911, viewing: P911 }, CARS, 'room', 'B')).toEqual({ browsing: false, state: '이 방에서는 B 등급 차만 고를 수 있습니다.', action: null, compare: '' });
+    expect(carStatus({ owned: P911, viewing: P911 }, CARS, 'B')).toEqual({ browsing: false, state: '이 방에서는 B 등급 차만 고를 수 있습니다.', action: null, compare: '' });
   });
 
   it('고를 수 있는 차는 제한이 있어도 똑같다', () => {
-    for (const viewing of [P911, RX7]) expect(carStatus({ owned: P911, viewing }, CARS, 'room', 'A')).toEqual(carStatus({ owned: P911, viewing }, CARS, 'room'));
+    for (const viewing of [P911, RX7]) expect(carStatus({ owned: P911, viewing }, CARS, 'A')).toEqual(carStatus({ owned: P911, viewing }, CARS));
   });
 });
 
 describe('carStatus — 화면과 조작 안내 줄에 찍는 말', () => {
-  it('지금 타는 차: 상태와 Enter가 하는 일(다음 화면)', () => {
-    expect(carStatus({ owned: P911, viewing: P911 }, CARS)).toEqual({ browsing: false, state: '지금 타는 차', action: '레이스 설정', compare: '' });
-  });
-
-  it('기록 도전 설정에서 왔으면 타는 차의 Enter는 「기록 도전」(그 화면으로 돌아간다)', () => {
-    expect(carStatus({ owned: P911, viewing: P911 }, CARS, 'challenge').action).toBe('기록 도전');
-    expect(carStatus({ owned: P911, viewing: CHIRON }, CARS, 'challenge').action).toBe('이 차로 바꾸기');
+  it('지금 타는 차: 상태와 Enter가 하는 일(색상 줄로)', () => {
+    expect(carStatus({ owned: P911, viewing: P911 }, CARS)).toEqual({ browsing: false, state: '지금 타는 차', action: '색상 고르기', compare: '' });
   });
 
   it('둘러보는 중: 바꾸는 방법과 비교 기준(지금 타는 차의 모델명)', () => {
@@ -117,18 +103,19 @@ describe('enterLabels — Enter 안내 두 곳(이름 아래 버튼 · 조작 �
   const owned = carStatus({ owned: P911, viewing: P911 }, CARS);
   const browsing = carStatus({ owned: P911, viewing: CHIRON }, CARS);
 
-  it('포커스가 보고 있는 차(또는 고른 색)에 있으면 두 곳 모두 그 차의 주 행동', () => {
-    expect(enterLabels(owned, null)).toEqual({ button: '레이스 설정', bar: '레이스 설정' });
+  it('포커스가 보고 있는 차에 있으면 두 곳 모두 그 차의 주 행동', () => {
+    expect(enterLabels(owned, null)).toEqual({ button: '색상 고르기', bar: '색상 고르기' });
     expect(enterLabels(browsing, null)).toEqual({ button: '이 차로 바꾸기', bar: '이 차로 바꾸기' });
   });
 
   it('마우스로 다른 차에 올려 두기만 했으면 조작 안내 줄만 "이 차 보기"다 — 버튼은 위에 적힌 차의 행동 그대로', () => {
-    expect(enterLabels(owned, 'car')).toEqual({ button: '레이스 설정', bar: '이 차 보기' });
+    expect(enterLabels(owned, 'car')).toEqual({ button: '색상 고르기', bar: '이 차 보기' });
     expect(enterLabels(browsing, 'car')).toEqual({ button: '이 차로 바꾸기', bar: '이 차 보기' });
   });
 
-  it('고르지 않은 색에 올려 두었으면 조작 안내 줄은 그 색을 고른다고 적는다', () => {
-    expect(enterLabels(owned, 'paint')).toEqual({ button: '레이스 설정', bar: '이 색 고르기' });
+  it('색상 단계면 조작 안내 줄은 끝내는 말, 고르지 않은 색에 올려 두었으면 그 색을 고른다고 적는다', () => {
+    expect(enterLabels(owned, null, '완료').bar).toBe('완료');
+    expect(enterLabels(owned, 'paint', '완료').bar).toBe('이 색 고르기');
   });
 });
 

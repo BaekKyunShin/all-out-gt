@@ -1,7 +1,6 @@
 import './main.css';
 import { LOGO_NAME, LOGO_SIZE } from '../../../core/brand/logo';
 import { logoUrl } from '../../../core/brand/logoImage';
-import { CARS } from '../../../data/cars';
 import { TRACKS } from '../../../data/tracks';
 import type { SaveData } from '../../../save/store';
 import { h } from '../../kit/dom';
@@ -13,7 +12,7 @@ import { trackHeadData } from './setupModel';
 
 /**
  * 메인: 상자 없는 큰 글자 목록(왼쪽 정렬선) + 오른쪽 아래 "다음 레이스" 요약. 가운데는 비우고, 오른쪽 위에는 로그인했을 때만 계정 한 줄.
- * 조작 안내 줄의 C는 크레딧(에셋 출처와 라이선스).
+ * 차는 여기서 고르지 않는다: 설정 화면의 「차 바꾸기」로(사용자 결정 2026-12-28 — 싱글 레이스와 같은 곳으로 이어져 겹쳤다). 그 자리에 크레딧이 온다(만든 사람 이름).
  */
 export const main: ScreenRender = (ctx, root) => {
   // 작은 상표(왼쪽 위): 타이틀과 같은 로고.
@@ -42,9 +41,9 @@ export const main: ScreenRender = (ctx, root) => {
       { label: '싱글 레이스', hint: '컴퓨터가 모는 차들과 순위 겨루기', onSelect: () => ctx.go('setup') },
       { label: '기록 도전', hint: '혼자 한 바퀴 달려 랭킹에 도전', onSelect: () => ctx.go('challenge') },
       ...(ctx.on.online?.room ? [{ label: '친구와 레이스', hint: '초대 링크로 모여 함께 달리기', onSelect: () => ctx.go('friends') }] : []),
-      { label: '차고', hint: `차 ${CARS.length}대와 색상`, onSelect: () => ctx.go('garage') },
       { label: '내 기록', hint: '트랙별 최고 기록과 통계', onSelect: () => ctx.go('records') },
       { label: '설정', hint: '그래픽·주행 보조·소리', onSelect: () => ctx.go('settings') },
+      { label: '크레딧', hint: '만든 사람과 자료 출처', onSelect: () => ctx.go('credits') },
       // 일시정지에는 두지 않는다(「메뉴로」 다음에 여기).
       ...(ctx.on.leave ? [{ label: '게임 종료', hint: LEAVE_HINT, onSelect: () => quit?.press() }] : []),
     ],
@@ -60,17 +59,9 @@ export const main: ScreenRender = (ctx, root) => {
   // 로그인 상태가 바뀌면 계정 줄과 카드의 손님 꼴이 달라진다: 조용히 다시 그린다(watchAccount).
   const offAccount = watchAccount(ctx, () => ctx.redraw());
 
-  // 크레딧(에셋 출처)은 큰 목록에 넣지 않고 조작 안내 줄의 한 칸으로 둔다(목록은 하러 가는 곳만).
-  const toCredits = (): void => ctx.go('credits');
-
   return {
-    prompts: [MOVE_V, SELECT, backPrompt(ctx, '타이틀'), { keys: ['C'], label: '크레딧', action: toCredits }, ...fullscreenPrompt(ctx)],
+    prompts: [MOVE_V, SELECT, backPrompt(ctx, '타이틀'), ...fullscreenPrompt(ctx)],
     focus: list.items[0],
-    onKey(e) {
-      if (e.code !== 'KeyC') return false;
-      if (!e.repeat) toCredits();
-      return true;
-    },
     dispose() {
       offLoad();
       offLift();

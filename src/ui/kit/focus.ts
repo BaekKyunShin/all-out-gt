@@ -11,6 +11,8 @@ import { isTyping, nextIndex, type Dir, type NavItem } from './focusNav';
  * - `[data-nav-group]`       묶음(세그먼트 한 줄·탭 줄·차 목록·버튼 줄).
  * - `[data-nav-auto]`        (묶음에) 방향키로 묶음 안에서 옮기면 바로 고른다(= click). 마우스 올림은 고르지 않는다 —
  *                            고르지 않은 칸에 올려 둔 포커스는 포인터가 묶음을 떠나면 고른 칸으로 돌아간다.
+ * - `[data-nav-press]`       (묶음에) 마우스를 올려도 포커스를 옮기지 않는다 — 눌러야 옮긴다(차 고르기: 지금 단계가 아닌 줄).
+ * - `[data-nav-skip]`        (묶음에) 방향키 · Tab · 마우스 올림이 건너뛴다. 누르는 것은 막지 않는다 — 할 일과 포커스는 화면이 정한다(차 고르기: 둘러보는 차의 색).
  * - `[data-plate-host]`      판을 품는 요소(패널·스크롤 영역처럼 자기 바탕이 있는 곳, position 필요). 없으면 화면 뿌리.
  * - `data-plate="ring"`      (부품에) 판이 원으로 감싼다(색 견본). `data-plate="none"`이면 판 없이 `.is-focus`만.
  *
@@ -49,9 +51,9 @@ function disabled(el: HTMLElement): boolean {
   return (el as HTMLButtonElement).disabled === true;
 }
 
-/** 지금 포커스를 받을 수 있나: 쓸 수 있고 보인다(숨은 항목은 상자가 없다). */
+/** 지금 포커스를 받을 수 있나: 쓸 수 있고, 건너뛰는 묶음이 아니고, 보인다(숨은 항목은 상자가 없다). */
 function usable(el: HTMLElement): boolean {
-  return !disabled(el) && el.getClientRects().length > 0;
+  return !disabled(el) && !el.closest('[data-nav-skip]') && el.getClientRects().length > 0;
 }
 
 /** host 안쪽(패딩 상자) 기준 el의 위치. transform(진입 연출)의 영향을 받지 않도록 offset 사슬로 잰다. */
@@ -361,7 +363,7 @@ export class FocusScope {
     const over = e.target instanceof Element ? e.target : null;
     const target = over?.closest<HTMLElement>(FOCUSABLE) ?? null;
     if (target === this.cur) return;
-    if (!target || disabled(target) || !this.scope.contains(target)) {
+    if (!target || disabled(target) || !this.scope.contains(target) || target.closest('[data-nav-press], [data-nav-skip]')) {
       this.settle(over);
       return;
     }
@@ -370,7 +372,7 @@ export class FocusScope {
 
   private onFocusIn(e: FocusEvent): void {
     const target = e.target instanceof Element ? e.target.closest<HTMLElement>(FOCUSABLE) : null;
-    if (!target || target === this.cur || !this.scope.contains(target)) return;
+    if (!target || target === this.cur || !this.scope.contains(target) || target.closest('[data-nav-skip]')) return;
     this.focus(target, { scroll: true });
   }
 }

@@ -38,6 +38,9 @@ export const PAINTS: readonly Paint[] = [
   { name: '블랙', color: 0x0d0e10 },
 ];
 
+/** 그 색의 번호(PAINTS). 없는 색이면 첫 칸(기본 색). */
+export const paintIndexOf = (paint: number | undefined): number => Math.max(0, PAINTS.findIndex((p) => p.color === paint));
+
 // ── 숫자와 단위 표기(설계 8절) ────────────────────────────────────────────
 
 /**

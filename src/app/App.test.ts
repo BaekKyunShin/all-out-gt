@@ -193,15 +193,15 @@ describe('launchFor', () => {
   it('메뉴로 시작하면 저장된 차 색으로 배경 차를 칠한다(새로 고쳐도 차고에서 고른 색 그대로)', () => {
     const save = defaultSave();
     save.last.carId = 'lamborghini-aventador-svj';
-    save.last.paint = 0x2366c4;
+    save.paints = { 'lamborghini-aventador-svj': 0x2366c4, 'mazda-rx7': 0xb5121b };
     expect(launchFor(parseLaunchParams(''), false, save).paint).toBe(0x2366c4);
     // 색을 고른 적이 없으면 모델 원래 색
     expect(launchFor(parseLaunchParams(''), false, defaultSave()).paint).toBeUndefined();
   });
 
-  it('바로 달리면 차 색도 주소 그대로(저장된 색은 저장된 차의 것이라 쓰지 않는다)', () => {
+  it('바로 달리면 차 색도 주소 그대로(그 차에 저장된 색이 있어도)', () => {
     const save = defaultSave();
-    save.last.paint = 0x2366c4;
+    save.paints = { 'mazda-rx7': 0x2366c4 };
     expect(launchFor(parseLaunchParams('?car=mazda-rx7'), true, save).paint).toBeUndefined();
     expect(launchFor(parseLaunchParams('?car=mazda-rx7&paint=b5121b'), true, save).paint).toBe(0xb5121b);
   });

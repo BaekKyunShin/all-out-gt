@@ -32,13 +32,14 @@ export interface SaveData {
   /** 마지막으로 고른 레이스 설정(다음에 그대로 시작). */
   last: {
     carId: string;
-    paint?: number;
     trackId: string;
     timeOfDay: TimeOfDay;
     weather: Weather;
     laps: number;
     opponents: number;
   };
+  /** 차마다 고른 색(차 id → 0xRRGGBB). 없는 차는 기본 색이다. 읽고 쓰기는 paintFor · setPaint로. */
+  paints: Record<string, number>;
   /** 한 번만 보여 주는 것을 봤는지. challengeIntro = 기록 도전 안내 카드(반투명한 차가 처음 나오는 판), signature = 크레딧의 서명이 써지는 움직임. */
   seen: { challengeIntro: boolean; signature: boolean };
 }
@@ -48,8 +49,20 @@ export function defaultSave(): SaveData {
     version: VERSION,
     settings: { quality: 'high', assists: 0, volume: 0.8, qualityCheck: 'pending' },
     last: { carId: 'lamborghini-aventador-svj', trackId: DEFAULT_TRACK, timeOfDay: 'sunset', weather: 'clear', laps: 3, opponents: 7 },
+    paints: {},
     seen: { challengeIntro: false, signature: false },
   };
+}
+
+/** 그 차에 고른 색. 기본 색이면 undefined. */
+export function paintFor(data: Pick<SaveData, 'paints'>, carId: string): number | undefined {
+  return Object.hasOwn(data.paints, carId) ? data.paints[carId] : undefined;
+}
+
+/** 그 차의 색을 고른다(undefined = 기본 색). */
+export function setPaint(data: Pick<SaveData, 'paints'>, carId: string, paint: number | undefined): void {
+  if (paint === undefined) delete data.paints[carId];
+  else data.paints[carId] = paint;
 }
 
 /** localStorage와 같은 최소 인터페이스(시험·대체용). */
@@ -121,6 +134,19 @@ function pick<T extends string>(v: unknown, allowed: readonly string[], fallback
   return typeof v === 'string' && allowed.includes(v) ? (v as T) : fallback;
 }
 
+const isPaint = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffff;
+
+/**
+ * 차마다의 색. 칸이 없으면 색을 하나로 저장하던 때(2026-12-28 전)의 저장이다: 그 색(last.paint)은 그때 타던 차가 물려받고 나머지는 기본 색이다
+ * (사용자 결정 — 열두 대에 모두 옮기면 차 고르기의 띠가 온통 한 색이 된다).
+ */
+function readPaints(raw: Record<string, unknown>, carId: string): Record<string, number> {
+  const old = (raw.last as { paint?: unknown } | undefined)?.paint;
+  const from = raw.paints === undefined ? { [carId]: old } : raw.paints;
+  if (!from || typeof from !== 'object') return {};
+  return Object.fromEntries(Object.entries(from).filter((e): e is [string, number] => isPaint(e[1])));
+}
+
 /** 저장된 값을 검사해 빠지거나 틀린 항목은 기본값으로 채운다(이전 버전 호환). */
 function sanitize(raw: unknown): SaveData {
   const d = defaultSave();
@@ -133,7 +159,7 @@ function sanitize(raw: unknown): SaveData {
   d.settings.qualityCheck = pick(s.qualityCheck, QUALITY_CHECKS, d.settings.qualityCheck);
   const l = (r.last ?? {}) as Partial<SaveData['last']>;
   if (typeof l.carId === 'string') d.last.carId = l.carId;
-  if (typeof l.paint === 'number') d.last.paint = l.paint;
+  d.paints = readPaints(r, d.last.carId);
   // 버전 1(해안 코스 전) 저장의 트랙은 고른 값이 아니므로 기본 트랙으로 옮긴다.
   const version = typeof r.version === 'number' ? r.version : 0;
   if (typeof l.trackId === 'string' && version >= 2) d.last.trackId = l.trackId;
@@ -193,6 +219,23 @@ export class SaveStore {
     } catch {
       this.persistent = false;
     }
+  }
+
+  /**
+   * 다른 탭이 저장하면 차마다의 색만 따라간다. 쓸 때는 통째로 쓰므로, 듣지 않으면 먼저 열린 탭이 무엇이든 저장하는 순간 다른 탭에서 고른 색이 모두 사라진다.
+   * 색 칸이 없는 저장(이 칸이 생기기 전에 열어 둔 탭)과 비워진 저장소는 따르지 않는다 — 다음에 쓸 때 이 탭의 색이 돌아간다.
+   * 듣는 쪽(subscribe)에는 알리지 않는다: 다음에 읽는 화면부터 보인다.
+   */
+  listen(target: StorageEventSource): void {
+    target.addEventListener('storage', (e) => {
+      if (e.key !== this.key) return;
+      try {
+        const raw = JSON.parse(this.storage?.getItem(this.key) ?? '{}') as Record<string, unknown>;
+        if (raw.paints !== undefined) this.data.paints = readPaints(raw, this.data.last.carId);
+      } catch {
+        // 깨진 저장이다: 이 탭의 것을 그대로 둔다
+      }
+    });
   }
 
   update(fn: (d: SaveData) => void): void {

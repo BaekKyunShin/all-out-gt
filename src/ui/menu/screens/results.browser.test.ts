@@ -5,13 +5,15 @@ import type { BoardCourse, BoardQuery } from '../../../online/api';
 import { MemStorage } from '../../../save/storageTestKit';
 import { GUEST_RACE_NOTE } from '../../copy';
 import { Results } from '../../hud/Results';
+import { retryKeyLabel } from '../../kit/platform';
 import { LOGIN_REASON } from '../../online/accountModel';
 import '../../styles/fonts';
 import type { MenuOnline } from '../Menu';
 import { mount, press, repeatKey, type Mounted } from './screenTestKit';
 
 /**
- * 결과 화면(기록 도전)의 키: ⌫ 다시 시작 · M 트랙·차 바꾸기 · L 랭킹(온라인 기록판 — 결과 판이 있는 어떤 판이든 그 코스의 랭킹 화면).
+ * 결과 화면의 키: 두 종류가 같다 — ⌫ 다시 시작 · M 트랙·차 바꾸기 · Esc 메뉴로. 거기에 손님 레이스는 L 로그인,
+ * 기록 도전은 L 랭킹(온라인 기록판 — 결과 판이 있는 어떤 판이든 그 코스의 랭킹 화면).
  * 기록 도전 결과는 늘 로그인한 판이다(로그인 문 — 계정 기록 설계 4절). 그사이 로그아웃했으면 L은 메뉴의 로그인 문을 지난다.
  * 결과 판이 뜨거나 사라지면 조작 안내 줄을 고친다.
  */
@@ -32,8 +34,10 @@ const setShown = (on: boolean): void => {
 let course: BoardCourse | undefined;
 /** 랭킹 화면이 물은 순위표(답은 하지 않는다). */
 let boards: BoardQuery[];
-const cap = navigator.platform.startsWith('Mac') ? 'delete' : 'Backspace';
-const BASE = `${cap}다시 시작M트랙·차 바꾸기`;
+const cap = retryKeyLabel();
+const BASE = `${cap}다시 시작M트랙·차 바꾸기Esc메뉴로`;
+/** 결과가 막 떴을 때 Esc를 듣지 않는 동안이 지나기를 기다린다. */
+const escReady = (): Promise<void> => new Promise((r) => setTimeout(r, 520));
 
 beforeEach(() => {
   m = mount();
@@ -78,22 +82,66 @@ function showResults(board = true): void {
   m.menu.show('results');
 }
 
-describe('결과 화면(기록 도전) — 키', () => {
-  it('⌫ 다시 시작 · M 트랙·차 바꾸기는 그대로, Enter·Esc·R·Space는 아무 일도 하지 않는다', async () => {
-    showResults();
-    for (const key of ['{Enter}', '{Escape}', 'r', ' ']) await press(key);
+describe.each([
+  ['race', 'setup'],
+  ['challenge', 'challenge'],
+] as const)('결과 화면(%s) — 키', (kind, setup) => {
+  beforeEach(() => {
+    m.kind = kind;
+  });
+
+  it('⌫ 다시 시작 · M 트랙·차 바꾸기(그 종류의 설정) — Enter·R·Space는 아무 일도 하지 않는다', async () => {
+    showResults(false);
+    expect(m.prompts()).toBe(BASE);
+    for (const key of ['{Enter}', 'r', ' ']) await press(key);
     expect(m.screen()).toBe('results');
     expect(m.calls.restart).toBe(0);
-    expect(m.calls.backToMenu).toBe(0);
     repeatKey('Backspace');
     expect(m.calls.restart).toBe(0);
     await press('{Backspace}');
     expect(m.calls.restart).toBe(1);
-    showResults();
+    showResults(false);
     await press('m');
     expect(m.calls.backToMenu).toBe(1);
-    expect(m.screen()).toBe('challenge');
+    expect(m.screen()).toBe(setup);
   });
+
+  it('방향키 위쪽의 Delete(맥의 ⌦)는 아무 일도 하지 않는다', async () => {
+    showResults(false);
+    await press('{Delete}');
+    expect([m.screen(), m.calls.restart]).toEqual(['results', 0]);
+  });
+
+  it('Esc 메뉴로 — 결과가 막 떴을 때(0.5초)와 꾹 누른 Esc는 듣지 않는다(결승 직전 일시정지하려던 Esc)', async () => {
+    showResults(false);
+    await press('{Escape}');
+    expect(m.screen()).toBe('results');
+    await escReady();
+    repeatKey('Escape');
+    expect([m.screen(), m.calls.backToMenu]).toEqual(['results', 0]);
+    await press('{Escape}');
+    expect([m.screen(), m.calls.backToMenu]).toEqual(['main', 1]);
+  });
+
+  it('결과 판에도 같은 단추 셋을 놓는다(L은 조작 안내 줄에만) — 누르면 키와 같은 일', () => {
+    showResults(true);
+    expect(m.resultActions.map((a) => [...a.keys, a.label])).toEqual([
+      [cap, '다시 시작'],
+      ['M', '트랙·차 바꾸기'],
+      ['Esc', '메뉴로'],
+    ]);
+    m.resultActions[2]!.action!();
+    expect(m.screen()).toBe('main');
+    showResults(true);
+    m.resultActions[1]!.action!();
+    expect(m.screen()).toBe(setup);
+    showResults(true);
+    m.resultActions[0]!.action!();
+    expect(m.calls.restart).toBe(1);
+  });
+});
+
+describe('결과 화면(기록 도전)', () => {
 
   it('결과 화면을 떠나면 더 듣지 않는다(다시 시작·랭킹 화면)', async () => {
     showResults();
@@ -118,7 +166,7 @@ describe('결과 화면(기록 도전) — 키', () => {
 });
 
 describe('결과 화면(레이스) — 손님(로그인 전)', () => {
-  const RACE = 'R다시 시작M메뉴로';
+  const RACE = BASE;
   beforeEach(() => {
     m.kind = 'race';
     // 이 기기에서 로그인했다가 로그아웃한 손님(계정 화면이 로그인 탭으로 열린다)
@@ -133,7 +181,8 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
     expect(m.$('.ol-card')!.dataset.mode).toBe('login');
     expect(m.$('.ol-card__reason')!.hidden).toBe(false);
     expect(m.$('.ol-card__reason')!.textContent).toBe(GUEST_RACE_NOTE);
-    await press('{Escape}');
+    // 카드를 닫은 Esc를 한 번 더 눌러도 결과를 지나치지 않는다
+    await press('{Escape}{Escape}');
     expect(m.screen()).toBe('results');
     expect(m.prompts()).toBe(`${RACE}L로그인`);
     expect([m.calls.restart, m.calls.backToMenu]).toEqual([0, 0]);
@@ -169,9 +218,10 @@ describe('결과 화면(레이스) — 손님(로그인 전)', () => {
     expect(m.prompts()).toBe(`${RACE}L로그인`);
   });
 
-  it('결과 화면을 떠나면 로그인 상태를 듣지 않는다 — M으로 메인에 간 뒤 로그인해도 메인 안내 줄 그대로', async () => {
+  it('결과 화면을 떠나면 로그인 상태를 듣지 않는다 — Esc로 메인에 간 뒤 로그인해도 메인 안내 줄 그대로', async () => {
     m.menu.show('results');
-    await press('m');
+    await escReady();
+    await press('{Escape}');
     expect(m.screen()).toBe('main');
     const main = m.prompts();
     account.set({ id: 1, nickname: '달리는거북이' });
