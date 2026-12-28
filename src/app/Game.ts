@@ -874,8 +874,7 @@ export class Game {
     this.drs.reset();
     const held = this.showCarModel(spec, hold);
     this.savePrev();
-    this.chase.snap(this.cameraTarget());
-    this.far.snap(this.cameraTarget());
+    this.snapCameras();
     this.flash(`${spec.brand} ${spec.model}`);
     return held;
   }
@@ -1049,8 +1048,7 @@ export class Game {
     this.wrongWayShown = false;
     this.savePrev();
     this.rivals.savePrev();
-    this.chase.snap(this.cameraTarget());
-    this.far.snap(this.cameraTarget());
+    this.snapCameras();
   }
 
   /**
@@ -1665,6 +1663,16 @@ export class Game {
     this.prev.yaw = v.yaw;
   }
 
+  /**
+   * 차를 새 자리에 세운 뒤(savePrev 뒤) 카메라를 붙인다. 카메라는 화면의 차를 보므로 그 차를 먼저 옮긴다 —
+   * 옛 자리에 붙이면 다음 프레임의 높이 차이를 오르내리는 빠르기로 읽어, 언덕 서킷에서 카메라가 치솟거나 길 밑으로 꺼진다.
+   */
+  private snapCameras(): void {
+    this.carView.update(this.vehicle, this.prev, 1);
+    this.chase.snap(this.cameraTarget());
+    this.far.snap(this.cameraTarget());
+  }
+
   private cameraTarget() {
     const v = this.vehicle;
     return {
@@ -1707,8 +1715,7 @@ export class Game {
       } else {
         this.vehicle.recover(this.track);
         this.savePrev();
-        this.chase.snap(this.cameraTarget());
-        this.far.snap(this.cameraTarget());
+        this.snapCameras();
       }
     }
     if (kb.wasPressed('camera')) {
