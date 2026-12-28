@@ -29,6 +29,8 @@ uniform sampler2D uGrime;
 float signGlass;
 float signRough;
 vec3 signGlow;
+// 전조등이 켜지는 어둠(노을부터 1). uStreetLights를 그대로 곱하지 않는다: 산골의 흐린 밤은 등을 절반만 켜 둬서 절반만 듣는다.
+float signNight() { return smoothstep(0.3, 0.5, uStreetLights); }
 // 갈매기 하나까지의 거리(m, 안쪽 음수): 꼭짓점이 tip에 있고 +x를 가리킨다. w = 가로로 잰 굵기.
 float chevron(vec2 p, float tip, float w, float slope, float halfH) {
   float y = abs(p.y);
@@ -55,7 +57,7 @@ const PRINT: Record<Exclude<SignKind, 'led'>, string> = {
   vec3 ink = mix(vec3(0.93, 0.66, 0.0), vec3(0.012), arrow);
   float glass = 1.0 - arrow;`,
   panel: /* glsl */ `
-  float arrow = cover(chevron(q, 0.86, 0.95, 0.72, 2.0), soft);
+  float arrow = cover(chevron(q, 1.55, 1.75, 1.15, 2.0), soft);
   vec3 ink = mix(vec3(0.58, 0.012, 0.018), vec3(0.84, 0.85, 0.84), arrow);
   float glass = 0.35 + 0.65 * arrow;`,
 };
@@ -111,10 +113,25 @@ const RETRO = /* glsl */ `
 /** 밤의 전조등은 먼 노면에 맞춘 세기라 반들반들한 판이 거울처럼 되비치면 검은 바탕까지 하얗게 날아간다 → 밤에는 반사광을 거둔다. */
 const NO_GLARE = /* glsl */ `
 {
-  float gloss = 1.0 - uStreetLights;
+  float gloss = 1.0 - signNight();
   material.specularColor *= gloss;
   material.specularColorBlended *= gloss;
   material.specularF90 *= gloss;
+}`;
+
+/** 밤에 판이 내는 빛의 상한(흰 종이로 본 밝기). 노출을 가장 크게 올리는 산골의 비 오는 밤에도 번지지 않을 만큼. */
+const NIGHT_LIGHT = 0.7;
+
+/**
+ * 전조등 · 투광등은 비스듬히 받는 노면에 맞춘 세기라, 차를 마주 본 판은 수십 배를 받아 검은 화살표까지 하얗게 탄다
+ * → 셀수록 눌러 상한을 넘지 않게 한다. 인쇄한 색으로 나눠 셈하므로 화살표의 대비는 그대로다. 전광판은 제 불빛은 두고 받은 빛만 누른다.
+ */
+const nightKnee = (led: boolean): string => /* glsl */ `
+{
+  vec3 got = (reflectedLight.directDiffuse${led ? '' : ' + totalEmissiveRadiance'}) / max(material.diffuseColor, vec3(1e-4));
+  float dim = 1.0 / (1.0 + max(got.r, max(got.g, got.b)) * signNight() / ${f(NIGHT_LIGHT)});
+  reflectedLight.directDiffuse *= dim;
+  ${led ? '' : 'totalEmissiveRadiance *= dim;'}
 }`;
 
 const PITCH = 0.04;
@@ -159,6 +176,7 @@ export function signFaceMaterial(kind: SignKind, tex: SignTextures): MeshStandar
       ...(led ? [] : ([['#include <normal_fragment_maps>', SHEET_NORMAL]] as [string, string][])),
       ['#include <emissivemap_fragment>', led ? LED_GLOW : RETRO],
       ['#include <lights_physical_fragment>', NO_GLARE],
+      ['#include <lights_fragment_end>', nightKnee(led)],
     ],
   });
 }

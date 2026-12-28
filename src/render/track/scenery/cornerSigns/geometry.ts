@@ -27,7 +27,7 @@ export interface SignStyle {
 export const STYLES = {
   swiss: { size: [2, 2.8], bottom: 0.9, corner: 0.08, posts: [-0.55, 0.55], post: 'pipe' },
   us: { size: [1.95, 2.6], bottom: 1, corner: 0.13, posts: [-0.5, 0.5], post: 'square' },
-  panel: { size: [2.2, 1.8], bottom: 1.01, corner: 0, posts: [], post: 'pipe' },
+  panel: { size: [4, 2.1], bottom: 1.01, corner: 0, posts: [], post: 'pipe' },
   led: { size: [0.96, 1.92], bottom: 1.03, corner: 0, posts: [], post: 'pipe' },
 } as const satisfies Record<SignKind, SignStyle>;
 

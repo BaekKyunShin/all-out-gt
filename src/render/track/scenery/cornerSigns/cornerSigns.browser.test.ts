@@ -45,12 +45,13 @@ function shoot(mesh: Mesh, h: number, cy: number, light = 3, lamp = 0): (u: numb
   return (u, v) => [...px.subarray((Math.round((v + 0.5) * W) * W + Math.round((u + 0.5) * W)) * 4).subarray(0, 3)];
 }
 
-function board(kind: 'swiss' | 'us', arrow: 1 | -1, night = false): (u: number, v: number) => number[] {
+/** lamp: 밤에 판을 정면으로 비추는 전조등의 세기(0이면 낮). street: 그 밤의 등 세기 — 산골의 흐린 밤은 0.5다(conditions.ts). */
+function board(kind: 'swiss' | 'us', arrow: 1 | -1, lamp = 0, street = 1): (u: number, v: number) => number[] {
   const style = STYLES[kind];
   const { face } = boardGeometry([{ index: 3, x: 0, y: 0, z: 0, yaw: 0, arrow }], style);
-  GLOBAL_UNIFORMS.uStreetLights.value = night ? 1 : 0;
+  GLOBAL_UNIFORMS.uStreetLights.value = lamp > 0 ? street : 0;
   try {
-    return shoot(new Mesh(face, signFaceMaterial(kind, tex)), style.size[1], style.bottom + style.size[1] / 2, night ? 0.05 : 3, night ? 6 : 0);
+    return shoot(new Mesh(face, signFaceMaterial(kind, tex)), style.size[1], style.bottom + style.size[1] / 2, lamp > 0 ? 0.05 : 3, lamp);
   } finally {
     GLOBAL_UNIFORMS.uStreetLights.value = 0;
   }
@@ -86,15 +87,27 @@ describe('세우는 표지판', () => {
   });
 
   it('밤: 전조등을 정면으로 받아도 검은 데는 검고(거울처럼 되비치지 않는다), 흰색과 노랑은 빛난다', () => {
-    const swiss = board('swiss', 1, true);
+    const swiss = board('swiss', 1, 6);
     // 거울처럼 되비치면 765(온통 흰색)가 된다.
     expect(sum(swiss(-0.18, 0))).toBeLessThan(180);
     expect(sum(swiss(0.18, 0))).toBeGreaterThan(500);
-    const us = board('us', 1, true);
+    const us = board('us', 1, 6);
     expect(sum(us(0.18, 0))).toBeLessThan(180);
     const [r, , b] = us(-0.2, 0) as [number, number, number];
     expect(r).toBeGreaterThan(180);
     expect(r - b).toBeGreaterThan(80);
+  });
+
+  it.each([1, 0.5])('밤: 빛이 아무리 세도 화살표가 읽힌다(투광등 아래 · 전조등 한가운데, 등 세기 %f)', (street) => {
+    for (const lamp of [60, 600]) {
+      const swiss = board('swiss', 1, lamp, street);
+      expect(sum(swiss(-0.18, 0))).toBeLessThan(180);
+      expect(sum(swiss(0.18, 0))).toBeGreaterThan(500);
+      const us = board('us', 1, lamp, street);
+      expect(sum(us(0.18, 0))).toBeLessThan(180);
+      const [r, , b] = us(-0.2, 0) as [number, number, number];
+      expect(r - b).toBeGreaterThan(80);
+    }
   });
 });
 
