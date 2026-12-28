@@ -205,6 +205,9 @@ describe('설정 — 포커스한 값의 설명', () => {
     expect(lineNames()).toEqual(['끔', '작게', '보통', '크게']);
     expect(lineValues()).toEqual([]);
     expect(view().textContent).not.toContain('%');
+    // 이름은 위의 단추가 이미 읽어 준다: 표는 읽지 않는다. 막대 밑에 줄을 깔면 줄 사이의 가는 선과 섞인다.
+    expect(view().querySelector('.mn-set__table')!.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(view().querySelector('.mn-set__bar')!, '::before').content).toBe('none');
     const bars = [...view().querySelectorAll<HTMLElement>('.mn-set__bar')];
     expect(bars.map((bar) => Math.round(Number(bar.style.getPropertyValue('--v')) * 140))).toEqual([0, 30, 90, 140]);
     // 가장 큰 막대가 표의 오른쪽 끝까지 간다(숫자가 빠진 자리를 남기지 않는다).

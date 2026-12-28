@@ -209,15 +209,6 @@
   position: relative;
   height: max(3px, calc(4 * var(--u)));
 }
-.mn-set__bar::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 1px;
-  background: var(--hair);
-}
 .mn-set__bar::after {
   content: '';
   position: absolute;

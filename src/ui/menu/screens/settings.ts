@@ -37,6 +37,8 @@ interface Line {
  */
 function detailTable(parent: Element, names: readonly string[], opts: { mark: boolean; value: 'text' | 'number' | 'none' }): Line[] {
   const table = h('ul', `mn-set__table${opts.mark ? '' : ' is-plain'}${opts.value === 'none' ? ' is-bare' : ''}`, parent);
+  // 값이 없으면 이름만 남는데, 이름은 위의 단추가 이미 읽어 준다.
+  if (opts.value === 'none') table.setAttribute('aria-hidden', 'true');
   return names.map((name) => {
     const li = h('li', 'mn-set__line', table);
     if (opts.mark) h('span', 'mn-set__mark', li).setAttribute('aria-hidden', 'true');
