@@ -18,11 +18,11 @@ async function level(id: string, rpm: number, throttle: number): Promise<number>
 describe('달릴 때의 엔진 크기 — 다른 소리가 묻히지 않게 80%로(2026-12-27)', () => {
   /** 줄이기 전에 잰 크기(dBFS): 공회전 · 레드라인의 60% · 레드라인(가속 페달을 끝까지). */
   const BEFORE: Readonly<Record<string, readonly [number, number, number]>> = {
-    'porsche-911-gt3-rs': [-40.3, -27.4, -27.45],
-    'ford-mustang-gt500': [-35.03, -27.31, -25.04],
-    'lamborghini-aventador-svj': [-38.28, -28.25, -28.61],
-    'mazda-rx7': [-42.12, -30.11, -27.18],
-    'porsche-taycan-turbo-gt': [-34.47, -31.62, -28.18],
+    'porsche-911-gt3-rs': [-36.78, -23.88, -23.93],
+    'ford-mustang-gt500': [-31.51, -23.79, -21.52],
+    'lamborghini-aventador-svj': [-34.76, -24.73, -25.09],
+    'mazda-rx7': [-38.60, -26.59, -23.66],
+    'porsche-taycan-turbo-gt': [-30.95, -28.10, -24.66],
   };
 
   it.each(Object.keys(BEFORE))('%s: 달릴 때만 줄고 공회전은 그대로다', async (id) => {

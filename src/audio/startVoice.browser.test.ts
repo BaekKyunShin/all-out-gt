@@ -78,6 +78,9 @@ describe('출발 신호음 음원', () => {
   });
 });
 
+/** 키우기 전에 잰 크기(dBFS, 「보통」): 등 다섯 · 출발. 사용자가 여섯 모두 25% 키우기로 했다(2026-12-28). */
+const BEFORE = [-27.02, -26.86, -26.71, -26.57, -26.44, -28.38];
+
 describe('출발 신호음 크기(오프라인 렌더)', () => {
   it('첫 등부터 공회전 엔진 위로 또렷하고, 출발음과 크기가 비슷하다(소리를 낮춰 들어도 다섯 번을 다 센다)', async () => {
     const quiet = rms(await render(1.6, (a) => idle(a, 'porsche-911-gt3-rs')), 1, 1.5);
@@ -89,12 +92,25 @@ describe('출발 신호음 크기(오프라인 렌더)', () => {
     expect(db(first, go)).toBeLessThan(4);
   });
 
+  it('여섯 소리 모두 게임에서 들리는 크기가 처음 만든 것의 1.25배다(출발은 엔진과 겹쳐 눌리는 몫만큼 혼자서는 1.36배)', async () => {
+    const now = [];
+    for (const lamp of [1, 2, 3, 4, 5]) now.push(db(rms(await tone((s) => s.light(lamp)), 0, 0.17), 1));
+    now.push(db(rms(await tone((s) => s.go()), 0, 0.4), 1));
+    console.log(`신호음 ${now.map((x) => x.toFixed(2)).join(' ')}dBFS`);
+    now.forEach((x, i) => {
+      const grown = 10 ** ((x - BEFORE[i]!) / 20);
+      const [name, goal] = i < 5 ? [`등 ${i + 1}`, 1.25] : ['출발', 1.36];
+      expect(grown, name).toBeGreaterThan(goal - 0.03);
+      expect(grown, name).toBeLessThan(goal + 0.03);
+    });
+  });
+
   it('출발음은 튀어 나가는 엔진에 묻히지도, 엔진을 덮지도 않는다', async () => {
     const go = rms(await tone((s) => s.go()), 0, 0.4);
     const full = rms(await render(1.6, (a) => launch(a, 'porsche-911-gt3-rs')), 1, 1.5);
     console.log(`출발음: 풀가속의 ${db(go, full).toFixed(1)}dB`);
     expect(db(go, full)).toBeGreaterThan(-6);
-    expect(db(go, full)).toBeLessThan(3);
+    expect(db(go, full)).toBeLessThan(4);
   });
 
   it('마지막 등 · 출발음 · 엔진 강조가 겹치고 소리 크기가 「크게」여도 넘치지 않는다', async () => {

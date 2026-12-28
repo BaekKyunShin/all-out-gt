@@ -8,8 +8,8 @@ export const START_CLIPS: Readonly<Record<StartClip, string>> = {
   light: '/assets/audio/start-light.flac',
   go: '/assets/audio/start-go.flac',
 };
-/** 음원의 크기 배수(효과음 버스 앞): 튀어 나가는 엔진에 묻히지 않을 만큼. 등과 출발의 차이는 파일에 들어 있다. */
-const LEVEL = 1.65;
+/** 음원의 크기 배수(효과음 버스 앞). 컴프레서를 지나 게임에서 들리는 크기로 맞췄다: 등은 공회전 위에서, 출발은 튀어 나가는 엔진과 겹쳐 눌리는 몫까지. */
+const LEVEL: Readonly<Record<StartClip, number>> = { light: 2.48, go: 2.24 };
 /** 울리던 소리를 거두는 시간(초). */
 const HUSH = 0.03;
 /** 다음 신호음이 울리면 앞 소리의 여운을 거두는 시간(초): 등이 0.4초마다 켜져도 뭉치지 않게. */
@@ -62,12 +62,12 @@ export class StartVoice {
 
   /** 등 하나가 켜졌다(lamp = 1~5). */
   light(lamp: number): void {
-    this.play('light', LEVEL * lampGain(lamp));
+    this.play('light', LEVEL.light * lampGain(lamp));
   }
 
   /** 등이 모두 꺼졌다: 출발. */
   go(): void {
-    this.play('go', LEVEL);
+    this.play('go', LEVEL.go);
   }
 
   /** 새 판을 시작하거나 메뉴로 간다: 울리던 신호음을 거둔다. 멈춰 둔 동안이면 바로 — 다시 켤 때 옛 소리가 새지 않는다. */

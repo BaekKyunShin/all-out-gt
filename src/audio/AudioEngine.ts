@@ -2,9 +2,9 @@ import { clamp, smoothstep } from '../core/math';
 import type { CarSpec } from '../sim/vehicle/types';
 import { ENGINE_LOOP_RATE, engineFloorRpm, synthEngineLoops, type EngineLoop } from './engineLoops';
 import { airRush, roadRoar, windGain, type WhooshShape } from './passBy';
-import { REFERENCE_VOLUME, volumeStages } from './volume';
+import { outputGain, REFERENCE_VOLUME } from './volume';
 
-/** 다듬어 둔 마스터 크기(소리 크기 설정이 보통일 때). */
+/** 다듬어 둔 마스터 크기(소리 크기 설정은 맨 끝에서만 건다). */
 const MASTER_LEVEL = 0.85;
 /** 소리 크기를 바꿀 때 옛 값에서 새 값으로 이어 붙이는 시간(초): 뚝 끊기는 소리가 나지 않게. */
 const VOLUME_RAMP = 0.03;
@@ -59,7 +59,7 @@ function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
 export class AudioEngine {
   readonly ctx: BaseAudioContext;
   readonly master: GainNode;
-  /** 맨 끝의 소리 크기(설정 × OUTPUT_TRIM). 0 = 무음. */
+  /** 맨 끝의 소리 크기(volume.ts). 0 = 무음. */
   readonly output: GainNode;
   readonly engineBus: GainNode;
   readonly sfxBus: GainNode;
@@ -71,7 +71,6 @@ export class AudioEngine {
   /** volume = 설정의 소리 크기(0~1). 처음부터 그 크기로 켠다(끔이면 한 샘플도 새지 않는다). */
   constructor(ctx: BaseAudioContext = new AudioContext({ latencyHint: 'interactive' }), volume = REFERENCE_VOLUME) {
     this.ctx = ctx;
-    const stages = volumeStages(volume);
     const comp = this.ctx.createDynamicsCompressor();
     comp.threshold.value = -10;
     comp.knee.value = 8;
@@ -83,9 +82,9 @@ export class AudioEngine {
     const clip = this.ctx.createWaveShaper();
     clip.curve = softClipCurve();
     this.master = this.ctx.createGain();
-    this.master.gain.value = MASTER_LEVEL * stages.drive;
+    this.master.gain.value = MASTER_LEVEL;
     this.output = this.ctx.createGain();
-    this.output.gain.value = stages.output;
+    this.output.gain.value = outputGain(volume);
     this.master.connect(comp).connect(clip).connect(this.output).connect(this.ctx.destination);
     this.engineBus = this.ctx.createGain();
     this.engineBus.gain.value = 0.7;
@@ -99,18 +98,13 @@ export class AudioEngine {
     this.noise = noiseBuffer(this.ctx, 2);
   }
 
-  /**
-   * 설정의 소리 크기(0~1)를 바로 적용한다. 0이면 무음.
-   * 줄일 때는 맨 끝에서, 키울 때는 컴프레서 앞에서(volume.ts) — 옛 값에서 짧게 이어 붙인다.
-   */
+  /** 설정의 소리 크기(0~1)를 바로 적용한다(옛 값에서 짧게 이어 붙인다). 0이면 무음. */
   setVolume(volume: number): void {
-    const stages = volumeStages(volume);
     const now = this.ctx.currentTime;
-    for (const [param, value] of [[this.master.gain, MASTER_LEVEL * stages.drive], [this.output.gain, stages.output]] as const) {
-      param.cancelScheduledValues(now);
-      param.setValueAtTime(param.value, now);
-      param.linearRampToValueAtTime(value, now + VOLUME_RAMP);
-    }
+    const { gain } = this.output;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(outputGain(volume), now + VOLUME_RAMP);
   }
 
   /** 일시정지 동안 소리를 멈춘다(시험용 오프라인 렌더 컨텍스트는 건드리지 않는다). 막 만들어 아직 켜지는 중이어도 켜지지 않게 한다. */
