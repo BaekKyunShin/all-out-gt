@@ -1,5 +1,5 @@
 import './setup.css';
-import { CAR_THUMB, carThumbBox, carThumbUrl } from '../../../data/carThumbs';
+import { CAR_THUMB, carThumbBox } from '../../../data/carThumbs';
 import { surfaceOf } from '../../../data/challenge';
 import type { TrackDef } from '../../../data/tracks/types';
 import type { BoardCourse } from '../../../online/api';
@@ -7,7 +7,8 @@ import { paintFor } from '../../../save/store';
 import { STORAGE_WARNING } from '../../copy';
 import { h } from '../../kit/dom';
 import { button, skelText } from '../../kit/parts';
-import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS, paintCss, paintIndexOf } from '../model';
+import { carPicture } from '../carPicture';
+import { LAP_CHOICES, OPPONENT_CHOICES, PAINTS } from '../model';
 import type { Prompt } from '../../kit/promptBar';
 import type { MenuContext, MenuRecords, RaceKind, ScreenRender } from '../types';
 import { challengeTarget, rivalFailedTarget, rivalOn, rivalTarget, surfaceLine, type ChallengeTarget, type TargetNote } from './challengeModel';
@@ -239,29 +240,23 @@ export function createSetup(tracks: readonly TrackDef[], kind: RaceKind = 'race'
     const foot = h('div', 'mn-setup__foot', body);
     const carRow = h('div', 'mn-setup__car k-enter', foot);
     const thumbBox = h('div', 'mn-setup__thumbbox', carRow);
-    const thumb = h('img', 'mn-setup__thumb', thumbBox);
-    thumb.alt = '';
-    thumb.decoding = 'async';
-    thumb.width = CAR_THUMB.width;
-    thumb.height = CAR_THUMB.height;
+    const picture = carPicture(thumbBox, 'mn-setup__thumb');
+    const thumb = picture.el;
     // 그림 안의 빈 여백(차체 왼쪽·지붕 위·바퀴 아래)만큼 당겨, 차체가 정렬선과 줄 높이에 꼭 맞게 놓인다.
     const box = carThumbBox(ctx.car.id);
     thumb.style.setProperty('--crop-x', String((box?.x0 ?? 0) / CAR_THUMB.width));
     thumb.style.setProperty('--crop-top', String((box?.y0 ?? 0) / CAR_THUMB.height));
     thumb.style.setProperty('--crop-bottom', String((CAR_THUMB.height - CAR_THUMB.groundY) / CAR_THUMB.height));
-    thumb.addEventListener('error', () => (thumbBox.hidden = true), { once: true });
-    thumb.src = carThumbUrl(ctx.car.id);
+    // 고른 색은 그림이 보여 준다(색 이름은 읽어 주기만). 이름은 옆의 글자가 읽어 준다.
+    const paint = paintFor(save.data, ctx.car.id), paintName = PAINTS.find((p) => p.color === paint)?.name;
+    if (paint !== undefined && paintName) {
+      thumb.setAttribute('role', 'img');
+      thumb.setAttribute('aria-label', paintName);
+    } else thumb.setAttribute('aria-hidden', 'true');
+    picture.set(ctx.car.id, paint);
     const who = h('div', 'mn-setup__who', carRow);
     h('span', 'mn-setup__brand', who, ctx.car.brand);
     h('span', 'mn-setup__model k-wide', who, ctx.car.model);
-    const paint = PAINTS[paintIndexOf(paintFor(save.data, ctx.car.id))];
-    const paintColor = paintCss(paint?.color);
-    if (paint && paintColor) {
-      // 썸네일은 모델 원래 색이라, 고른 색은 견본으로 알려 준다.
-      const chip = h('span', 'mn-setup__paint', who);
-      h('span', 'mn-setup__paintdot', chip).style.setProperty('--c', paintColor);
-      h('span', '', chip, paint.name);
-    }
 
     // 버튼 줄: 위의 설정 줄에서 내려오면 가까운 버튼이 아니라 출발이 포커스를 받는다.
     const actions = h('div', 'mn-setup__actions k-enter', foot);

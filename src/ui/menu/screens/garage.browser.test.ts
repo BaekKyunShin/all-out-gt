@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARS } from '../../../data/cars';
-import { carThumbUrl } from '../../../data/carThumbs';
+import { prepareTint } from '../carPicture';
 import { SaveStore, paintFor } from '../../../save/store';
 import '../../styles/fonts';
 import { Menu, type MenuHandlers } from '../Menu';
@@ -97,17 +97,17 @@ describe('차 고르기 — 썸네일 띠', () => {
     expect(new Set(tops).size).toBe(1);
   });
 
-  it('썸네일은 같은 크기·같은 접지선으로 놓여 차 크기 차이가 그대로 보인다', () => {
+  it('썸네일은 같은 크기·같은 접지선으로 놓여 차 크기 차이가 그대로 보인다', async () => {
     open();
-    const imgs = all<HTMLImageElement>('.mn-strip__img');
+    const imgs = all('.mn-strip__img');
     expect(imgs).toHaveLength(CARS.length);
-    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(CARS.map((c) => carThumbUrl(c.id)));
+    await expect.poll(() => imgs.map((i) => i.dataset.shown)).toEqual(CARS.map((c) => c.id));
     const boxes = imgs.map((i) => i.getBoundingClientRect());
     expect(new Set(boxes.map((b) => Math.round(b.width))).size).toBe(1);
     expect(new Set(boxes.map((b) => Math.round(b.height))).size).toBe(1);
     expect(new Set(boxes.map((b) => Math.round(b.bottom))).size).toBe(1);
     // 장식 그림이다: 이름은 버튼이 읽어 준다.
-    expect(imgs.every((i) => i.alt === '')).toBe(true);
+    expect(imgs.every((i) => i.getAttribute('aria-hidden') === 'true')).toBe(true);
     expect(carButton(P911).getAttribute('aria-label')).toContain('Porsche 911 GT3 RS');
   });
 
@@ -569,6 +569,30 @@ describe('차 고르기 — 마우스', () => {
 });
 
 describe('차 고르기 — 색상', () => {
+  it('띠의 그림도 저마다 고른 색이고, 색을 고르면 타는 차의 그림만 바뀐다', async () => {
+    const { save } = make();
+    save.update((d) => (d.paints = { 'audi-r8-v10': 0xf2c000, 'mazda-rx7': GUARDS_RED }));
+    menus.at(-1)!.show('garage');
+    const shown = (): (string | undefined)[] => all('.mn-strip__img').map((i) => i.dataset.shown);
+    const paints: Record<string, string> = { 'audi-r8-v10': ':f2c000', 'mazda-rx7': ':b5121b' };
+    const want = (): string[] => CARS.map((c) => `${c.id}${paints[c.id] ?? ''}`);
+    await expect.poll(shown).toEqual(want());
+    await press('{Enter}{ArrowRight}');
+    paints[P911] = ':b5121b';
+    await expect.poll(shown).toEqual(want());
+    await press('{ArrowLeft}');
+    delete paints[P911];
+    await expect.poll(shown).toEqual(want());
+  });
+
+  it('색상 단계에 들어서면 그 차의 색 층을 미리 받는다: 색을 고른 그 자리에서 띠의 그림도 바뀐다', async () => {
+    open();
+    await press('{ArrowRight}{Enter}');
+    await prepareTint('mercedes-amg-gt-black-series');
+    await press('{ArrowRight}');
+    expect(q('.mn-strip__car.is-owned .mn-strip__img').dataset.shown).toBe('mercedes-amg-gt-black-series:b5121b');
+  });
+
   it('원형 견본 9개. 위로 올라가면 지금 색에 포커스가 가고, 그 색 이름이 옆에 보인다', async () => {
     open();
     expect(all('.k-swatch')).toHaveLength(9);

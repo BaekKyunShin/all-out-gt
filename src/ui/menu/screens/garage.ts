@@ -8,6 +8,7 @@ import { keycap, promptsKey, type Prompt } from '../../kit/promptBar';
 import { classCapOf } from '../../online/classLimit';
 import { deskOf } from '../../online/roomDesk';
 import { setupDeskOf } from '../../online/setupDesk';
+import { prepareTint } from '../carPicture';
 import { CLASS_LABEL, PAINTS, paintCss, paintIndexOf, statRows } from '../model';
 import type { ScreenRender } from '../types';
 import { backPrompt, frame, isSelectKey } from './common';
@@ -74,7 +75,7 @@ export const garage: ScreenRender = (ctx, root) => {
   let cap = capNow();
   let flow = enterGarage(ctx.carIndex, CARS, cap);
   const classes = CARS.map((c) => c.carClass);
-  /** 그 차에 고른 색(차마다 저장한다). 화면의 색은 모두 보고 있는 차의 것이다: 배경 차 · 색 이름 · 견본 표시. */
+  /** 그 차에 고른 색(차마다 저장한다). 배경 차 · 색 이름 · 견본 표시는 모두 보고 있는 차의 색이고, 띠의 그림은 저마다 제 색이다. */
   const paintOf = (index: number): number | undefined => paintFor(ctx.save.data, CARS[index]!.id);
   const paintIndex = (): number => paintIndexOf(paintOf(flow.viewing));
 
@@ -174,6 +175,7 @@ export const garage: ScreenRender = (ctx, root) => {
       b.classList.toggle('is-selected', on);
       b.setAttribute('aria-checked', String(on));
     });
+    strip.paint(paintOf);
     showPaintName();
   };
   /** 색 이름: 견본에 포커스가 있으면 그 색, 아니면 보고 있는 차의 색. 고를 수 없는 차면 비운다(줄은 그대로). */
@@ -233,6 +235,8 @@ export const garage: ScreenRender = (ctx, root) => {
     syncPrompts();
   };
   const toPaints = (): void => {
+    // 색을 고르는 순간 배경 차와 띠의 그림이 같이 바뀌게, 그 차의 색 층을 미리 받아 둔다.
+    void prepareTint(CARS[flow.viewing]!.id);
     ctx.focus.focus(paintButtons[paintIndex()] ?? null);
     swapIn(paintHead);
     syncPrompts();

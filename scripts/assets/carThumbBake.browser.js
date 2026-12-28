@@ -4,6 +4,7 @@
 //  - 빛: 매끈한 빛 돔 반사맵(천장 빛 + 카메라 쪽 채움 빛) + 그림자 드리우는 주광 + 바퀴만 비추는 스포트라이트.
 //  - HDR 선형 버퍼(MSAA) → 알파를 푼 뒤 게임과 같은 AgX 톤매핑 → sRGB, 곧은 알파 RGBA8로 읽어 돌려준다.
 //  - 먼저 차만 그려 실루엣을 재고, 바퀴 바닥이 접지선에 오고 가로 가운데가 되게 틀을 옮겨 다시 그린다.
+//  - 색 입히기 층(cfg.tint): 같은 틀에서 도장만 검정 · 하양으로 바꿔 두 번 더 그려, 선형 빛에서 비친 빛과 받는 빛을 가른다(src/data/carTint.ts).
 //  - 썸네일용 손질 둘: 유리 너머 가림막(markGlass), 도장 플레이크 끄기(calmFlakes).
 // 차 좌표: +Z 앞, +X 왼쪽, 바닥 y = 0. 카메라는 −X 쪽(차의 오른쪽)에서 +X를 본다 → 화면 오른쪽 = 차 앞.
 import {
@@ -13,6 +14,7 @@ import {
   DirectionalLight,
   DoubleSide,
   EqualStencilFunc,
+  FloatType,
   HalfFloatType,
   LinearFilter,
   LinearSRGBColorSpace,
@@ -38,6 +40,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
+import { encodeLight } from '../../src/data/carTint';
 import { CARS } from '../../src/data/cars';
 import { CAR_MODEL_FITS } from '../../src/render/car/carModels';
 import { loadModelCar } from '../../src/render/car/modelCar';
@@ -376,9 +379,60 @@ function shoot(s, cfg) {
   return s.pixels;
 }
 
+/** 받는 빛이 이보다 작은 화소는 도장이 아니다(유리에 비친 도장 같은 것까지 칠하지 않게). */
+const BODY_MIN = 0.004;
+let lightTarget;
+
+/** 지금 장면의 선형 빛(미리 곱한 알파)을 마지막 해상도로 고르게 줄여 읽는다(위 줄부터). */
+function shootLight(s, cfg) {
+  lightTarget ??= new WebGLRenderTarget(s.w, s.h, { type: FloatType, format: RGBAFormat, samples: cfg.msaa, stencilBuffer: true, colorSpace: LinearSRGBColorSpace });
+  renderer.setRenderTarget(lightTarget);
+  renderer.clear(true, true, true);
+  renderer.render(s.scene, s.camera);
+  const full = new Float32Array(s.w * s.h * 4);
+  renderer.readRenderTargetPixels(lightTarget, 0, 0, s.w, s.h, full);
+  renderer.setRenderTarget(null);
+  const { ss, width, height } = cfg;
+  const out = new Float32Array(width * height * 4);
+  for (let y = 0; y < s.h; y++) {
+    const row = (height - 1 - Math.floor(y / ss)) * width;
+    for (let x = 0; x < s.w; x++) {
+      const o = (row + Math.floor(x / ss)) * 4;
+      const i = (y * s.w + x) * 4;
+      for (let k = 0; k < 4; k++) out[o + k] += full[i + k] / (ss * ss);
+    }
+  }
+  return out;
+}
+
+/** 색 입히기 층: 비친 빛(도장이 검정일 때 남는 것)을 모두, 그다음 도장이 받는 빛(하양 − 검정)을 모두. 두 빛은 거의 무채색이라 한 값씩이면 된다. */
+function bakeTint(s, cfg, root) {
+  const paints = new Set();
+  root.traverse((o) => {
+    for (const m of o.material ? [o.material].flat() : []) if (m.name === 'apex-paint') paints.add(m);
+  });
+  if (paints.size === 0) throw new Error(`${cfg.id}: 도장 재질(apex-paint)이 없음`);
+  const [black, white] = [0, 1].map((v) => {
+    for (const m of paints) m.color.setRGB(v, v, v);
+    return shootLight(s, cfg);
+  });
+  const n = cfg.width * cfg.height;
+  const layers = new Uint8Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const at = i * 4;
+    const a = black[at + 3];
+    if (a < 1e-3) continue;
+    const body = [0, 1, 2].reduce((sum, k) => sum + Math.max(0, white[at + k] - black[at + k]), 0) / 3 / a;
+    if (body < BODY_MIN) continue;
+    layers[i] = encodeLight((0.2126 * black[at] + 0.7152 * black[at + 1] + 0.0722 * black[at + 2]) / a);
+    layers[n + i] = encodeLight(body);
+  }
+  return layers;
+}
+
 /**
  * 차 한 대를 굽는다. 돌려주는 값: rgba(base64, 초표본 해상도 width·ss × height·ss, 위 줄부터, 곧은 알파),
- * box(초표본 픽셀: 차체 실루엣 경계, 접지 그림자 제외), size(차 스펙 길이·높이 m).
+ * tint(base64, 마지막 해상도의 두 층 — bakeTint), box(초표본 픽셀: 차체 실루엣 경계, 접지 그림자 제외), size(차 스펙 길이·높이 m).
  */
 window.bakeCarThumb = async (cfg) => {
   const car = CARS.find((c) => c.id === cfg.id);
@@ -423,9 +477,10 @@ window.bakeCarThumb = async (cfg) => {
     shadow.material.opacity = cfg.shadow;
   }
   const rgba = toBase64(shoot(s, cfg));
+  const tint = toBase64(bakeTint(s, cfg, model.root));
   s.scene.remove(model.root);
   model.dispose();
-  return { rgba, box, size: { length: car.dims.length, height: car.dims.height } };
+  return { rgba, tint, box, size: { length: car.dims.length, height: car.dims.height } };
 };
 
 /** 구울 수 있는 차(게임 목록 순서). */

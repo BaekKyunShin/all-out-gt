@@ -93,7 +93,23 @@ describe('그리기', () => {
     expect(row('민수_02').querySelector('.rm-check, .rm-crown')).toBeNull();
     talk('ㅎㅎ');
     expect(getComputedStyle(row('달리는거북이').querySelector('.rm-seat__who')!, '::before').backgroundColor).toBe(getComputedStyle(m.$('.rm-chat__nick')!).color);
-    expect(row('민수_02').querySelector('img')!.alt).toBe('GT-R');
+    expect(row('민수_02').querySelector('[role=img].rm-seat__car')!.getAttribute('aria-label')).toBe('GT-R');
+  });
+
+  it('차 그림은 그 사람이 고른 색이다. 색이나 차를 바꾸면 같은 그림이 그 자리에서 바뀐다. AI는 기본 색', async () => {
+    const pic = (key: string): HTMLElement => m.$$('.rm-seat').find((r) => r.textContent!.includes(key))!.querySelector<HTMLElement>('.rm-seat__car')!;
+    const seats = (paint: number | null, carId = MINSU.carId): SeatView[] => [me(), TURTLE, { ...MINSU, carId, paint }];
+    await enter(theirs({}, { seats: seats(0xf2c000), ai: [0] }));
+    await expect.poll(() => pic('민수_02').dataset.shown).toBe(`${MINSU.carId}:f2c000`);
+    const kept = pic('민수_02');
+    say(theirs({}, { seats: seats(0x2366c4), ai: [0] }));
+    await expect.poll(() => kept.dataset.shown).toBe(`${MINSU.carId}:2366c4`);
+    say(theirs({}, { seats: seats(null, 'mazda-rx7'), ai: [0] }));
+    await expect.poll(() => kept.dataset.shown).toBe('mazda-rx7');
+    expect(pic('민수_02')).toBe(kept);
+    expect(kept.getAttribute('aria-label')).toBe('RX-7');
+    const ai = m.$('.rm-seat.is-ai .rm-seat__car')!;
+    await expect.poll(() => ai.dataset.shown).toMatch(/^[a-z0-9-]+$/);
   });
 
   it('왕관은 옆의 말이 「방장」이 아니어도 있고, 그때는 화면 읽기 도구에 방장이라고 말한다', async () => {
@@ -184,7 +200,7 @@ describe('바뀐 곳만 고친다', () => {
     const seats = [me({ carClass: 'S' }), TURTLE, { ...MINSU, away: null, carId: 'future-car' }];
     say(theirs({}, { seats }));
     expect(chips()).toEqual(['S', 'A', 'A']);
-    expect([row('민수_02').querySelector('img'), row('Kyun').querySelector('img') === null]).toEqual([null, false]);
+    expect([row('민수_02').querySelector('.rm-seat__car'), row('Kyun').querySelector('.rm-seat__car') === null]).toEqual([null, false]);
     const runner = { id: MINSU.id, laps: 1, out: false };
     say(theirs({}, { seats, phase: 'race', race: { goAt: 0, seed: 1, runners: [runner], ai: [], aiClass: 'S', deadlineMs: null } as unknown as RoomView['race'] }));
     expect(row('민수_02').querySelector('.rm-seat__state')!.textContent).toBe('2/2랩');

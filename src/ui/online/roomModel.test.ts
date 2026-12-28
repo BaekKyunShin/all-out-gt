@@ -460,6 +460,11 @@ describe('시안: 여럿 · AI · 등급', () => {
     expect([v.note, v.go.label]).toEqual([{ tone: 'plain', text: '이 방에서는 B 등급 차만 탈 수 있습니다.' }, 'B 등급 차 고르기']);
   });
 
+  it('차 그림의 색은 그 사람이 고른 색이다. AI는 고른 색이 없다(회색으로 보인다)', () => {
+    const v = lobbyView(lobby(roomOf([KYUN, { ...TURTLE, paint: 0x2366c4 }], { ai: [0] })), LOBBY_START, NOON);
+    expect(v.rows.map((r) => r.paint)).toEqual([null, 0x2366c4, null]);
+  });
+
   it('방이 알려 준 값을 모르면(새 버전의 트랙 · 날씨 · 차) 그 글자 그대로 두고 던지지 않는다', () => {
     const config = { ...CONFIG, trackId: 'moon', timeOfDay: 'toString', weather: 'hail' };
     const v = lobbyView(lobby(roomOf([KYUN, { ...TURTLE, carId: 'ufo' }], { config })), LOBBY_START, NOON);

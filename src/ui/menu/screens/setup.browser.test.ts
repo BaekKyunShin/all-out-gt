@@ -416,19 +416,23 @@ describe('레이스 설정 — 랩·상대', () => {
 });
 
 describe('레이스 설정 — 차 · 최고 랩', () => {
-  it('고른 차의 옆모습 썸네일과 이름', () => {
+  it('고른 차의 옆모습 그림과 이름', async () => {
     open((d) => (d.last.carId = 'mazda-rx7'));
-    expect(q('.mn-setup__thumb').getAttribute('src')).toMatch(/assets\/cars\/thumbs\/mazda-rx7\.webp$/);
-    expect(q('.mn-setup__thumb').getAttribute('alt')).toBe('');
+    await expect.poll(() => q('.mn-setup__thumb').dataset.shown).toBe('mazda-rx7');
+    // 장식 그림이다: 이름은 옆의 글자가 읽어 준다
+    expect(q('.mn-setup__thumb').getAttribute('aria-hidden')).toBe('true');
     expect(text('.mn-setup__brand')).toBe('Mazda');
     expect(text('.mn-setup__model')).toBe('RX-7 Spirit R');
-    expect(root().querySelector('.mn-setup__paint')).toBeNull();
   });
 
-  it('타는 차에 색을 골랐으면 색 이름과 견본을 붙인다(썸네일은 원래 색이라)', () => {
-    open((d) => (d.paints = { [d.last.carId]: PAINTS[1]!.color! }));
-    expect(text('.mn-setup__paint')).toBe('레드');
-    expect(q('.mn-setup__paintdot').style.getPropertyValue('--c')).toBe('#b5121b');
+  it('타는 차에 고른 색으로 보인다. 색 이름은 화면에 쓰지 않고 읽어 주기만 한다', async () => {
+    open((d) => {
+      d.last.carId = 'mazda-rx7';
+      d.paints = { 'mazda-rx7': PAINTS[1]!.color!, 'bmw-m4-csl': PAINTS[2]!.color! };
+    });
+    await expect.poll(() => q('.mn-setup__thumb').dataset.shown).toBe('mazda-rx7:b5121b');
+    expect(['role', 'aria-label', 'aria-hidden'].map((a) => q('.mn-setup__thumb').getAttribute(a))).toEqual(['img', '레드', null]);
+    expect(text('.mn-setup__who')).toBe('MazdaRX-7 Spirit R');
   });
 
   it('최고 랩이 없으면 빈 상태 문구', () => {
