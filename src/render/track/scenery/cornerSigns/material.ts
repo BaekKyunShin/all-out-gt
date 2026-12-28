@@ -57,7 +57,7 @@ const PRINT: Record<Exclude<SignKind, 'led'>, string> = {
   vec3 ink = mix(vec3(0.93, 0.66, 0.0), vec3(0.012), arrow);
   float glass = 1.0 - arrow;`,
   panel: /* glsl */ `
-  float arrow = cover(chevron(q, 1.55, 1.75, 1.15, 2.0), soft);
+  float arrow = cover(chevron(q, 1.35, 1.5, 1.0, 2.0), soft);
   vec3 ink = mix(vec3(0.58, 0.012, 0.018), vec3(0.84, 0.85, 0.84), arrow);
   float glass = 0.35 + 0.65 * arrow;`,
 };
@@ -69,17 +69,11 @@ const LOCAL: Record<Exclude<SignKind, 'led'>, string> = {
   panel: `float cell = floor(vSign.x / ${f(STYLES.panel.size[0])});\n  vec2 q = vec2(vSign.x - (cell + 0.5) * ${f(STYLES.panel.size[0])}, vSign.y);`,
 };
 
-/** 띠 한 칸과 다음 칸 사이의 틈. */
-const SEAM = /* glsl */ `
-  float seam = 1.0 - smoothstep(0.006, 0.006 + soft, ${f(STYLES.panel.size[0] / 2)} - abs(q.x));
-  ink *= 1.0 - 0.7 * seam;`;
-
 const sheetColor = (kind: Exclude<SignKind, 'led'>): string => /* glsl */ `
 {
   float soft = max(max(fwidth(vSign.x), fwidth(vSign.y)) * 0.7, 0.0008);
   ${LOCAL[kind]}
   ${PRINT[kind]}
-  ${kind === 'panel' ? SEAM : ''}
   // 판마다 다른 자리의 얼룩: 색은 거의 그대로 두고 광만 조금 거둔다(짙은 바탕에서는 얼룩이 구름처럼 떠 보인다).
   float grime = texture2D(uGrime, vSign.xy / 2.7 + vSign.w * vec2(7.3, 3.1)).r;
   float dirt = 1.0 - smoothstep(0.15, 0.85, grime);
@@ -145,10 +139,9 @@ const LED_COLOR = /* glsl */ `
   vec2 cell = (floor(p / ${f(PITCH)}) + 0.5) * ${f(PITCH)};
   vec2 q = near > 0.0 ? cell : p;
   float soft = max(px * 0.7, ${f(PITCH * 0.35)});
-  float x = mod(q.x - uTime * 2.4, 2.88) - 1.44;
-  float lead = cover(chevron(vec2(x, q.y), 1.1, 0.86, 0.66, 0.82), soft);
-  float trail = cover(chevron(vec2(x, q.y), 0.0, 0.24, 0.66, 0.82), soft);
-  float lit = lead + trail * 0.3;
+  // 화살표 사이를 넓게 비운다: 촘촘하면 멀리서 줄무늬로 뭉친다.
+  float x = mod(q.x - uTime * 2.4, 4.8) - 2.4;
+  float lit = cover(chevron(vec2(x, q.y), 1.25, 1.2, 0.95, 0.84), soft);
   float dots = cover(length((p - cell) / ${f(PITCH)}) - 0.4, max(px / ${f(PITCH)} * 0.7, 0.06)) / 0.5;
   lit *= mix(1.0, dots, near);
   float seam = 1.0 - smoothstep(0.004, 0.004 + px, abs(mod(p.x + 0.48, 0.96) - 0.48));
@@ -156,7 +149,7 @@ const LED_COLOR = /* glsl */ `
   diffuseColor.rgb = vec3(0.012 + 0.01 * dots * near) * (1.0 - 0.6 * seam);
   signRough = 0.42 - 0.2 * uWetness;
   signGlass = 0.0;
-  signGlow = vec3(1.0, 0.36, 0.015) * lit * mix(4.6, 1.5, uStreetLights);
+  signGlow = vec3(1.0, 0.36, 0.015) * lit * mix(2.6, 1.5, uStreetLights);
 }`;
 
 const LED_GLOW = 'totalEmissiveRadiance += signGlow;';

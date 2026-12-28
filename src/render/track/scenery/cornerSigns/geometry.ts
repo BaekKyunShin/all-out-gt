@@ -6,7 +6,7 @@ import type { RibbonPoint, SignSpot } from './plan';
  * 표지판의 생김새.
  * - swiss: 스위스의 곡선 화살표(검정 바탕에 흰 화살촉, 세로로 긴 5:7) — 기둥 둘.
  * - us: 미국의 갈매기표(W1-8, 노란 형광 반사지에 검정, 3:4) — 사각 기둥 둘.
- * - panel: 방호벽 위에 이어 붙인 빨강 · 흰색 철판.
+ * - panel: 방호벽 위에 하나씩 떨어져 선 빨강 · 흰색 철판. 이어 붙이면 멀리서 줄무늬로 보이고 바다를 가린다.
  * - led: 방호벽 위의 전광판 띠. 화살표가 코너 쪽으로 흐른다.
  * 크기는 실제 규격의 비율을 지키되, 시속 200km에서 읽히게 두세 배로 키웠다.
  */
@@ -22,19 +22,22 @@ export interface SignStyle {
   /** 기둥 자리(판 가운데에서, m)와 굵기. */
   posts: readonly number[];
   post: 'pipe' | 'square';
+  /** 띠의 칸 사이(m). 0이면 한 줄로 잇는다. */
+  gap: number;
 }
 
 export const STYLES = {
-  swiss: { size: [2, 2.8], bottom: 0.9, corner: 0.08, posts: [-0.55, 0.55], post: 'pipe' },
-  us: { size: [1.95, 2.6], bottom: 1, corner: 0.13, posts: [-0.5, 0.5], post: 'square' },
-  panel: { size: [4, 2.1], bottom: 1.01, corner: 0, posts: [], post: 'pipe' },
-  led: { size: [0.96, 1.92], bottom: 1.03, corner: 0, posts: [], post: 'pipe' },
+  swiss: { size: [2, 2.8], bottom: 0.9, corner: 0.08, posts: [-0.55, 0.55], post: 'pipe', gap: 0 },
+  us: { size: [1.95, 2.6], bottom: 1, corner: 0.13, posts: [-0.5, 0.5], post: 'square', gap: 0 },
+  panel: { size: [3.4, 2.1], bottom: 1.01, corner: 0, posts: [], post: 'pipe', gap: 3.6 },
+  led: { size: [0.96, 1.92], bottom: 1.03, corner: 0, posts: [], post: 'pipe', gap: 0 },
 } as const satisfies Record<SignKind, SignStyle>;
 
 /** 판 두께(m). */
 const THICK = 0.035;
-/** 전광판 · 철판 띠의 두께(m). 방호벽 윗면(0.35m) 안에 든다. */
+/** 전광판 · 철판 띠의 두께(m). 방호벽 윗면(0.35m) 안에 든다. 상자의 앞면은 글자면에서 띄운다: 붙이면 먼 직선 끝에서 둘이 번갈아 비친다. */
 const DEPTH = 0.12;
+const FACE_GAP = 0.05;
 
 export interface SignGeometry {
   /** 글자면. aSign = 판 안의 자리 x · y(m, 가운데 0. 띠는 x가 진행거리) · 화살표 쪽(앞에서 볼 때 오른쪽 +1) · 판마다 다른 수(0~1). */
@@ -166,11 +169,15 @@ export function ribbonGeometry(ribbons: readonly { points: readonly RibbonPoint[
   const [w, h] = style.size;
   const face = new Parts();
   const metal = new Parts();
+  const pitch = w + style.gap;
   for (const { points, turn } of ribbons) {
-    const cells = Math.floor(points[points.length - 1]!.s / w + 1e-6);
+    const total = points[points.length - 1]!.s;
+    const cells = Math.floor((total + style.gap) / pitch + 1e-6);
+    // 떨어져 서는 칸은 구간의 가운데에 맞춘다.
+    const start = style.gap > 0 ? (total + style.gap - cells * pitch) / 2 : 0;
     for (let k = 0; k < cells; k++) {
-      const a = along(points, k * w);
-      const b = along(points, (k + 1) * w);
+      const a = along(points, start + k * pitch);
+      const b = along(points, start + k * pitch + w);
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       // 진행 방향의 왼쪽 = (dz, −dx). 왼쪽 코너의 바깥 벽은 오른쪽에 있으니 앞면이 왼쪽을 본다.
       const [nx, nz] = [(turn * (b.z - a.z)) / len, (-turn * (b.x - a.x)) / len];
@@ -192,14 +199,17 @@ export function ribbonGeometry(ribbons: readonly { points: readonly RibbonPoint[
         metal.place(g, cx, cy, cz, yaw);
         g.dispose();
       };
-      box(len, h, DEPTH - 0.02, 0, 0, -DEPTH / 2 - 0.005);
+      box(len, h, DEPTH - FACE_GAP, 0, 0, -(DEPTH + FACE_GAP) / 2);
       // 위아래 테: 앞으로 조금 나온 알루미늄 틀.
       box(len, 0.05, DEPTH + 0.02, 0, h / 2 + 0.02, -DEPTH / 2 + 0.01);
       box(len, 0.05, DEPTH + 0.02, 0, -h / 2 - 0.02, -DEPTH / 2 + 0.01);
-      if (k === 0) box(0.05, h + 0.09, DEPTH + 0.02, turn * (len / 2 + 0.02), 0, -DEPTH / 2 + 0.01);
-      if (k === cells - 1) box(0.05, h + 0.09, DEPTH + 0.02, -turn * (len / 2 + 0.02), 0, -DEPTH / 2 + 0.01);
-      // 받침: 방호벽 윗면을 딛는 다리.
-      if (k % 2 === 0) box(0.08, h + 0.2, 0.07, turn * (len / 2 - 0.1), -0.1, -DEPTH - 0.04);
+      const alone = style.gap > 0;
+      if (alone || k === 0) box(0.05, h + 0.09, DEPTH + 0.02, turn * (len / 2 + 0.02), 0, -DEPTH / 2 + 0.01);
+      if (alone || k === cells - 1) box(0.05, h + 0.09, DEPTH + 0.02, -turn * (len / 2 + 0.02), 0, -DEPTH / 2 + 0.01);
+      // 받침: 이어진 띠는 방호벽 윗면을 딛고, 떨어진 판은 두 다리를 노면 높이까지 내린다(바다 쪽 방호벽은 0.12m로 낮다 — 높은 벽에서는 벽 속에 묻힌다).
+      const leg = (x: number, down: number): void => box(0.08, h + down, 0.07, x, -down / 2, -DEPTH - 0.04);
+      if (alone) for (const side of [-1, 1]) leg(side * (len / 2 - 0.45), style.bottom);
+      else if (k % 2 === 0) leg(turn * (len / 2 - 0.1), 0.2);
     }
   }
   return { face: face.build(), metal: metal.build() };

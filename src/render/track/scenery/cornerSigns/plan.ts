@@ -9,14 +9,20 @@ export const BOARDS = {
   out: 1.15,
   /** 판이 마주 보는 곳: 길을 따라 이만큼 앞에서 오는 차. */
   sight: 45,
-  /** 이웃한 판 사이(바깥쪽 곡선을 따라). */
-  gap: 9,
+  /** 이웃한 판 사이(바깥쪽 곡선을 따라). 더 좁으면 멀리서 앞뒤 판이 붙어 보인다. */
+  gap: 13,
   /** 한 코너에 세우는 가장 많은 수. */
   most: 12,
 } as const;
 
-/** 방호벽 윗면에 이어 붙이는 띠(m): 벽 안쪽 면에서 바깥으로. */
-export const RIBBON = { out: 0.1 } as const;
+/** 방호벽 윗면을 따라가는 띠(m): 벽 안쪽 면에서 바깥으로. 벽 가운데에 선 가로등 기둥이 글자면을 뚫지 않게 안쪽 끝에 맞춘다. */
+export const RIBBON = { out: 0 } as const;
+
+/**
+ * 표지판을 세우지 않는 양 끝(꺾이는 각, 라디안). 짧은 코너는 비율로 줄인다.
+ * 끝의 판은 다음 코너 앞에서 반대쪽을 가리키고, 들머리의 벽에 누운 띠는 달려오는 차와 나란해 화살표가 세로줄로 뭉친다.
+ */
+const TRIM = { enter: (12 * Math.PI) / 180, enterShare: 0.15, leave: (28 * Math.PI) / 180, leaveShare: 0.28 } as const;
 
 export interface SharpCorner {
   /** 진행거리(m). to가 한 바퀴를 넘을 수 있다. */
@@ -57,9 +63,10 @@ export function sharpCorners(track: Track): SharpCorner[] {
   const n = track.count;
   const bend = (i: number): number => track.curvature[i % n]!;
   const bent = (i: number): boolean => Math.abs(bend(i)) > 1 / SHARP.straight;
-  // 출발선이 코너 안에 있어도 한 코너로 세도록 곧은 자리에서 시작한다.
+  // 출발선이 코너 안이나 이어진 두 코너 사이에 있어도 한 코너로 세도록, 이어 붙이지 않을 만큼 곧은 자리 다음에서 시작한다.
   let start = 0;
-  while (start < n && bent(start)) start++;
+  for (let straight = 0; start < 2 * n && straight * track.spacing <= SHARP.bridge; start++) straight = bent(start) ? 0 : straight + 1;
+  start %= n;
   const runs: { from: number; to: number; turn: 1 | -1 }[] = [];
   for (let i = start; i < start + n; i++) {
     if (!bent(i)) continue;
@@ -83,6 +90,19 @@ export function sharpCorners(track: Track): SharpCorner[] {
   return out;
 }
 
+/** 코너에서 표지판이 서는 구간(진행거리 m). flat: 벽에 누운 띠(차를 마주 보게 돌려 세우는 판은 들머리부터 선다). */
+export function signSpan(track: Track, c: SharpCorner, flat = false): { from: number; to: number } {
+  const [first, last] = [Math.round(c.from / track.spacing), Math.round(c.to / track.spacing)];
+  const turn = (i: number): number => Math.abs(track.curvature[i % track.count]!) * track.spacing;
+  let all = 0;
+  for (let i = first; i <= last; i++) all += turn(i);
+  const walk = (i: number, step: 1 | -1, want: number): number => {
+    for (let a = turn(i); a < want; a += turn(i)) i += step;
+    return i * track.spacing;
+  };
+  return { from: flat ? walk(first, 1, Math.min(TRIM.enter, all * TRIM.enterShare)) : c.from, to: walk(last, -1, Math.min(TRIM.leave, all * TRIM.leaveShare)) };
+}
+
 /** 진행거리 s의 바깥쪽 벽에서 out만큼 너머. */
 function outside(track: Track, c: SharpCorner, s: number, out: number): Omit<RibbonPoint, 's'> {
   const n = track.count;
@@ -97,10 +117,11 @@ function outside(track: Track, c: SharpCorner, s: number, out: number): Omit<Rib
 /** 코너 바깥쪽 벽을 따라 세우는 표지판. 실제 도로의 갈매기표처럼 저마다 달려오는 차를 마주 본다. */
 export function planBoards(track: Track, c: SharpCorner): SignSpot[] {
   const n = track.count;
+  const { from, to } = signSpan(track, c);
   // 바깥쪽 곡선의 길이로 간격을 정한다(안쪽보다 길다).
-  const along: { s: number; d: number }[] = [{ s: c.from, d: 0 }];
-  let prev = outside(track, c, c.from, BOARDS.out);
-  for (let s = c.from + 1; s <= c.to; s++) {
+  const along: { s: number; d: number }[] = [{ s: from, d: 0 }];
+  let prev = outside(track, c, from, BOARDS.out);
+  for (let s = from + 1; s <= to; s++) {
     const p = outside(track, c, s, BOARDS.out);
     along.push({ s, d: along[along.length - 1]!.d + Math.hypot(p.x - prev.x, p.z - prev.z) });
     prev = p;
@@ -116,11 +137,12 @@ export function planBoards(track: Track, c: SharpCorner): SignSpot[] {
   });
 }
 
-/** 코너 바깥쪽 방호벽 윗면을 따라가는 띠의 점들(1m 남짓마다). */
+/** 표지판이 서는 구간의 바깥쪽 방호벽 윗면을 따라가는 띠의 점들(1m 남짓마다). */
 export function planRibbon(track: Track, c: SharpCorner): RibbonPoint[] {
   const out: RibbonPoint[] = [];
+  const { from, to } = signSpan(track, c, true);
   let s = 0;
-  for (let at = c.from; at <= c.to; at++) {
+  for (let at = from; at <= to; at++) {
     const p = outside(track, c, at, RIBBON.out);
     const last = out[out.length - 1];
     if (last) {

@@ -79,4 +79,23 @@ describe('방호벽 위의 띠', () => {
       expect(cross[0] * n.getX(a) + cross[1] * n.getY(a) + cross[2] * n.getZ(a)).toBeGreaterThan(0);
     }
   });
+
+  it('해안의 철판은 화살표 하나씩 떨어져 서고, 다리는 낮은 방호벽(0.12m)까지 내려간다', () => {
+    const coast = buildTrack(trackById('coast')!.layout);
+    for (const c of sharpCorners(coast)) {
+      const points = planRibbon(coast, c);
+      const { face, metal } = ribbonGeometry([{ points, turn: c.turn }], STYLES.panel);
+      const pos = face.getAttribute('position');
+      const panels = pos.count / 4;
+      // 멀리서 줄무늬로 뭉치지 않을 만큼만.
+      expect(panels).toBeGreaterThanOrEqual(5);
+      expect(panels).toBeLessThanOrEqual(16);
+      for (let k = 0; k + 1 < panels; k++) {
+        const [end, next] = [k * 4 + 2, k * 4 + 4];
+        expect(Math.hypot(pos.getX(next) - pos.getX(end), pos.getZ(next) - pos.getZ(end))).toBeGreaterThan(3);
+      }
+      metal.computeBoundingBox();
+      expect(metal.boundingBox!.min.y).toBeLessThan(Math.min(...points.map((p) => p.y)) + 0.1);
+    }
+  });
 });
