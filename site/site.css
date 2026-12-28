@@ -1665,24 +1665,56 @@ kbd {
 }
 
 /* ───────── 바닥글 ───────── */
+/* 선 하나 아래 한 줄(사용자 결정 2026-12-28): 왼쪽에 로고와 만든 사람, 오른쪽 끝에 링크 셋. */
 .foot {
   border-top: 1px solid var(--line);
 }
 .foot__in {
-  display: grid;
-  gap: 12px;
   max-width: calc(var(--max) + var(--pad) * 2);
   margin: 0 auto;
-  padding: 40px var(--pad) 56px;
+  padding: 40px var(--pad) 28px;
+}
+/* 로고 140 + 사이 28 + 이름 140: 로고의 폭 = 이름의 폭. 좁은 휴대폰에서는 묶음째 줄어든다. */
+.foot__mark {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  width: min(308px, 100%);
 }
 .foot__logo {
-  width: 120px;
-  opacity: 0.7;
+  flex: none;
+  width: calc(100% * 140 / 308);
+  /* 그림 아래 그림자 몫은 자리를 차지하지 않게, 둥근 O의 왼쪽은 아래 링크의 왼쪽 선에 닿게. */
+  margin: 0 0 -1.75px -1.3px;
+  opacity: 0.92;
+}
+.foot__by {
+  flex: none;
+  width: calc(100% * 140 / 308);
+  margin-left: calc(100% * 28 / 308);
+}
+/* 「A game by」는 로고 윗줄(ALL)의, 이름은 아랫줄(OUT)의 밑줄에 선다. y의 꼬리는 그림 상자 아래로 나온다. */
+.foot__by svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  fill: var(--text-1);
+}
+.foot__by-small {
+  fill: var(--text-3);
+}
+/* 고대비 화면은 글자색만 바꾸고 그림의 색은 그대로 둔다 → 밝은 바탕에서 이름이 사라지지 않게. */
+@media (forced-colors: active) {
+  .foot__by svg,
+  .foot__by-small {
+    fill: CanvasText;
+  }
 }
 .foot__links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 20px;
+  gap: 0 24px;
+  margin-top: 24px;
   color: var(--text-2);
   font-size: 14px;
   font-weight: 500;
@@ -1695,36 +1727,20 @@ kbd {
 .foot__links a:hover {
   color: var(--text-1);
 }
-.foot__legal {
-  max-width: 60em;
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.7;
-}
-.foot__by {
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.7;
-}
-.foot__by b {
-  color: var(--text-2);
-  font-weight: 500;
-}
-/* 라이선스·상표 한 줄(사용자 요청 2026-12-13): 12px Pretendard로 약 752px. 60em(720px) 제한이 줄을 꺾었다.
- * 1100px 이상에서는 본문 폭에 넉넉히 들어가므로 제한을 풀고 한 줄로 둔다(5인 검토: 1024px 근처는 여백이 빠듯해 1100px로 올렸다). 그보다 좁으면 자연스럽게 줄바꿈. */
-@media (min-width: 1100px) {
-  .foot__legal {
-    max-width: none;
-    white-space: nowrap;
-  }
-  /* 만든 사람은 그 줄의 오른쪽 끝에. */
+@media (min-width: 768px) {
   .foot__in {
-    grid-template-columns: auto auto;
+    display: flex;
     justify-content: space-between;
+    align-items: flex-end;
+    /* 글자만 크게 키운 사람에게서 링크가 이름에 붙지 않게. */
+    gap: 28px;
+    padding-top: 56px;
+    padding-bottom: 56px;
   }
-  .foot__logo,
+  /* 누르는 높이 44px의 아래 여백만큼 내려, 한글 글자의 아래 끝을 이름의 밑줄에 맞춘다. */
   .foot__links {
-    grid-column: 1 / -1;
+    gap: 0 28px;
+    margin: 0 0 -16.7px;
   }
 }
 
@@ -2216,14 +2232,6 @@ kbd {
 .sheet--info .sheet__body a:hover,
 .credits a:hover {
   text-decoration-color: var(--text-1);
-}
-.sheet__note {
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  color: var(--text-3);
-  font-size: 13px;
-  line-height: 1.6;
 }
 /* 스크립트가 없으면 창을 열 수 없으니 #주소로 오면 본문 아래에 펼친다. */
 html:not(.js) .sheet--info:target {
