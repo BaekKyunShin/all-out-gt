@@ -341,6 +341,8 @@ export class Game {
   private ahead?: { readonly def: TrackDef; readonly files?: SceneFiles };
   /** 장면 위 가림막(curtain)의 세기. */
   private covered = 0;
+  /** 덮인 채로 바꾼 서킷의 셰이더를 만드는 중이다(compileHidden). 그동안은 그리지도 걷지도 않는다. */
+  private compiling?: Promise<void>;
   /** 미뤄 둔 출발에 설 차들(내 차·상대)의 실사 모델이 다 왔다(못 받기로 정해졌거나 너무 오래 걸려도). */
   private castUp = true;
   private castWait?: Promise<void>;
@@ -824,9 +826,28 @@ export class Game {
     }
     this.loadTrack(def);
     this.applyConditions(false);
+    this.compiling = undefined;
+    if (this.sceneHidden) this.compileHidden();
     // 카메라가 다른 트랙으로 순간 이동한다: 지난 프레임 기록으로 번지지 않게.
     this.pipeline.motionBlur?.resetHistory();
     if (import.meta.env.DEV) console.info(`[trackswap] ${def.id} ${Math.round(performance.now() - t0)}ms`);
+  }
+
+  /** 장면이 다 가려져 있다(가림막이 다 덮였거나 첫 화면이 열리기 전). */
+  private get sceneHidden(): boolean {
+    return this.covered >= 1 || this.reveal?.covered === true;
+  }
+
+  /**
+   * 덮인 채로 새 장면의 셰이더를 먼저 다 만든다. 바로 그리면 three가 한 벌씩 만들며 기다려, 처음 여는 윈도우 PC에서는 주 스레드가 3초 넘게 굳는다 —
+   * 뒤에서 한꺼번에 만들면 여러 갈래로 함께 만들어 가림막도 먼저 걷힌다.
+   */
+  private compileHidden(): void {
+    this.applyCarEnvironment();
+    const job = (this.compiling = this.precompile(this.scene, SCENE_WAIT_MS));
+    void job.then(() => {
+      if (this.compiling === job) this.compiling = undefined;
+    });
   }
 
   /** 시간대·날씨 적용: 조명·하늘·안개·후처리·반사맵·장식 불빛·그립. */
@@ -2152,8 +2173,8 @@ export class Game {
    */
   private updateTrackPreview(dt: number): void {
     const race = this.pendingRace;
-    // 새 서킷과 이어서 고른 시간대·날씨, 출발할 차들까지 자리 잡은 뒤에 걷는다.
-    const tp = this.trackPreview.update(dt, this.sceneUp && !this.preview.pending && (!race || this.castUp), !loadsPending());
+    // 새 서킷과 그 셰이더, 이어서 고른 시간대·날씨, 출발할 차들까지 자리 잡은 뒤에 걷는다.
+    const tp = this.trackPreview.update(dt, this.sceneUp && !this.compiling && !this.preview.pending && (!race || this.castUp), !loadsPending());
     if (tp.swap !== undefined) {
       if (race) {
         this.preview.cancel();
@@ -2170,7 +2191,7 @@ export class Game {
       this.ahead = undefined;
     }
     // 땅과 산이 다 선 뒤에 출발한다: 덮인 채로 시네마틱과 신호등이 흘러가지 않게.
-    if (race && this.sceneUp && this.castUp && !this.trackPreview.changing) {
+    if (race && this.sceneUp && !this.compiling && this.castUp && !this.trackPreview.changing) {
       this.pendingRace = undefined;
       this.launch(race);
     }
@@ -2601,8 +2622,8 @@ export class Game {
     return this.precompile(model.root);
   };
 
-  /** root 아래 셰이더를 합성기 입력 버퍼를 묶은 채 뒤에서 컴파일한다(warm 참고). 다 되거나 너무 오래 걸리면 끝난다. */
-  private precompile(root: Object3D): Promise<void> {
+  /** root 아래 셰이더를 합성기 입력 버퍼를 묶은 채 뒤에서 컴파일한다(warm 참고). 다 되거나 너무 오래 걸리면(ms) 끝난다. */
+  private precompile(root: Object3D, ms = WARM_TIMEOUT_MS): Promise<void> {
     const r = this.renderer;
     return settleWithin(() => {
       const target = r.getRenderTarget();
@@ -2612,7 +2633,7 @@ export class Game {
       } finally {
         r.setRenderTarget(target);
       }
-    }, WARM_TIMEOUT_MS);
+    }, ms);
   }
 
   /** 대기실에서, 달리며 처음 그릴 것의 셰이더를 짓고 한 번 써 둔다. 쓰는 프레임은 멈출 수 있어 어둡거나 아무것도 움직이지 않을 때(still)만. */
@@ -2653,9 +2674,11 @@ export class Game {
    * 장면을 그리고 반사 프로브를 갱신한다. 차에 비치는 하늘(프로브)과 젖은 길의 반사는 앞 프레임에 그린 것을 읽는다 → 시간대·날씨나 배경이
    * 방금 바뀐 프레임(relit)에는 보이지 않게 한 번 먼저 그린다. 안 그러면 바뀌기 전 하늘이 차에, 마른 길이 빗속에 한 프레임 남는다.
    * 장면이 다 덮여 있으면(첫 화면 · 서킷 바꾸기) 걷기 전에 몇 프레임을 더 그리므로 한 번으로 둔다 — 느린 PC의 첫 프레임이 두 배로 걸리지 않게.
+   * 덮인 채로 셰이더를 만드는 동안에는 그리지 않는다(compileHidden).
    */
   private drawScene(dt: number, cars?: readonly ProbeCar[]): void {
-    if (this.relit && this.drawn && !this.reveal?.covered && this.covered < 1) {
+    if (this.compiling && this.sceneHidden) return;
+    if (this.relit && this.drawn && !this.sceneHidden) {
       this.pipeline.render(0);
       this.updateProbe(cars);
     }
