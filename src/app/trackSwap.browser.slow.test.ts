@@ -300,6 +300,19 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
       expect(g.mode).toBe('race');
     });
 
+    it('만드는 중에 판이 시작되면(친구 방은 기다려 주지 않는다) 아직 다 덮여 있을 때 그린다 — 가림막이 걷히다 말고 굳지 않게', { timeout: 120_000 }, async () => {
+      const { game, g, frame, curtain } = menuGame('?track=coast');
+      const shaders = holdCompile(g);
+      game.previewTrack('city');
+      while (game.trackId !== 'city') await frame();
+      shaders.drawn();
+      await frame();
+      expect([shaders.asked(), shaders.drawn(), curtain()]).toEqual([1, 0, '1']);
+      (g as unknown as { launch(setup: object): void }).launch({ ...RACE, trackId: 'city' });
+      await frame();
+      expect([g.mode, shaders.drawn() > 0, curtain()]).toEqual(['race', true, '1']);
+    });
+
     it('덮이지 않은 채 바꾸거나 다 만들기 전에 걷히면 기다리지 않고 바로 그린다(멈춘 그림이 보이지 않게)', { timeout: 120_000 }, async () => {
       const { game, g, frame } = menuGame('?track=coast');
       const shaders = holdCompile(g);

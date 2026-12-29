@@ -845,7 +845,7 @@ export class Game {
 
   /**
    * 덮인 채로 새 장면의 셰이더를 먼저 다 만든다. 바로 그리면 three가 한 벌씩 만들며 기다려, 처음 여는 윈도우 PC에서는 주 스레드가 3초 넘게 굳는다 —
-   * 뒤에서 한꺼번에 만들면 여러 갈래로 함께 만들어 가림막도 먼저 걷힌다.
+   * 뒤에서 한꺼번에 만들면 여러 갈래로 함께 만들어 가림막도 먼저 걷힌다. 그사이 판이 시작되면(applyRace) 기다리지 않는다.
    */
   private compileHidden(): void {
     this.applyCarEnvironment();
@@ -2371,6 +2371,7 @@ export class Game {
     }
     this.leaveMenu(turn);
     this.trackPreview.land();
+    this.compiling = undefined; // 판이 시작됐으면 셰이더를 더 기다리지 않는다(친구 방): 아직 다 덮여 있을 때 그려, 굳더라도 그 아래에서
     this.gridRefresh.cancel();
     this.setKind(room ? 'room' : challenge ? 'challenge' : 'race');
     if (room) this.startRoomRace(room);
