@@ -7,6 +7,7 @@ import type { Environment } from '../render/env/environment';
 import type { Vehicle } from '../sim/vehicle/vehicle';
 import { Game } from './Game';
 import { parseLaunchParams } from './launchParams';
+import type { Showtime } from './showtime';
 import { STILL_COMFORT } from './speedFeel';
 
 interface Inside {
@@ -17,15 +18,16 @@ interface Inside {
   env: Environment;
   vehicle: Vehicle;
   autoDriver: unknown;
+  show: Showtime;
   shake: number;
   finishFlash: number;
   sceneUp: boolean;
   frame(time: number): void;
 }
 
-/** 실제 Game이 달리는 화면에서, 화면 밖의 것(컴퓨터의 설정)을 따라 바뀌는 것. */
+/** 실제 Game이 달리는 화면에서, 화면 밖의 것(컴퓨터의 설정 · 지금 차의 처지)을 따라 바뀌는 것들. 게임 전체를 한 번만 짓는다. */
 describe('달리는 화면', () => {
-  let g: Inside, still = false, now = 0;
+  let g: Inside, ui: HTMLElement, still = false, now = 0;
   const heard: ((e: MediaQueryListEvent) => void)[] = [];
   /** 컴퓨터의 「움직임 줄이기」를 켜고 끈다. */
   const setStill = (on: boolean): void => {
@@ -41,7 +43,8 @@ describe('달리는 화면', () => {
       media, get matches() { return still && media.includes('reduced-motion'); },
       addEventListener: (_: string, f: (e: MediaQueryListEvent) => void) => void heard.push(f), removeEventListener: () => undefined,
     }) as unknown as MediaQueryList);
-    const canvas = document.createElement('canvas'), ui = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    ui = document.createElement('div');
     document.body.append(canvas, ui);
     g = new Game(canvas, ui, parseLaunchParams('?track=proving&autopilot=1&ai=0&laps=9&tod=night&weather=rain&quality=medium&devmodel=1&cine=0')) as unknown as Inside;
     now = performance.now();
@@ -95,5 +98,46 @@ describe('달리는 화면', () => {
       expect.soft(soft[key] / full[key], key).toBeLessThan(STILL_COMFORT * 1.4);
       expect.soft(again[key] / full[key], `${key} 되돌아옴`).toBeGreaterThan(0.7);
     }
+  });
+
+  it('제자리에서 못 나가면 누를 키를, 거꾸로 달리면 WRONG WAY와 함께 보인다. 벗어나면 바로 걷힌다', { timeout: 60_000 }, () => {
+    const key = (type: 'keydown' | 'keyup', code: string): boolean => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+    const run = (seconds: number, each?: () => void): void => {
+      for (let k = 0; k < seconds * 15; k++) {
+        each?.();
+        frame();
+      }
+    };
+    /** 조작 안내 판에 보이는 칸(판이 꺼져 있으면 없음)과 가운데 알림. */
+    const hint = (): string[] => (ui.querySelector('.ctl-hint.is-on') ? [...ui.querySelectorAll<HTMLElement>('.ctl-hint .keys__item')].filter((i) => i.offsetParent).map((i) => i.textContent!) : []);
+    const banner = (): string | null => {
+      const el = ui.querySelector<HTMLElement>('.hud-banner')!;
+      return el.hidden ? null : el.textContent;
+    };
+    g.show.t = 11; // 출발 뒤 10초 동안의 조작 안내가 지나간 때
+    run(0.1);
+    expect(hint()).toEqual([]);
+
+    // 벽에 막힌 것처럼: ↑를 누르는데 제자리
+    key('keydown', 'ArrowUp');
+    run(3, () => g.vehicle.setSpeed(0));
+    expect.soft(hint()).toEqual(['R트랙으로 복귀', '↓후진']);
+    expect.soft(banner()).toBeNull();
+    run(1);
+    expect.soft(hint()).toEqual([]);
+
+    // 돌아서서 달린다
+    g.vehicle.yaw += Math.PI;
+    g.vehicle.setSpeed(20);
+    run(4);
+    expect.soft(banner()).toBe('WRONG WAY');
+    expect.soft(hint()).toEqual(['R트랙으로 복귀']);
+    key('keydown', 'KeyR');
+    run(0.1);
+    key('keyup', 'KeyR');
+    run(0.1);
+    expect.soft(banner()).toBeNull();
+    expect.soft(hint()).toEqual([]);
+    key('keyup', 'ArrowUp');
   });
 });

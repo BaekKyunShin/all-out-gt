@@ -342,5 +342,10 @@ export class Hud {
     this.overtakePop.dispose();
     this.room.dispose();
     this.root.remove();
+  /** 풀릴 때까지 떠 있는 빨간 경고(거꾸로 달리는 동안의 WRONG WAY). null이면 바로 걷는다. 매 프레임 불러도 된다. */
+  setWarning(text: string | null): void {
+    this.banner.hold(text);
+  }
+
   }
 }

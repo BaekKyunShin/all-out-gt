@@ -326,6 +326,20 @@ describe('조작 안내', () => {
     for (const phase of ['finish', 'results'] as const) expect(hintLayout({ ...base, room: true, phase, manual: true })).toBe('off');
   });
 
+  it('달리다 막히거나 거꾸로 가면 그때 누를 키만 — H로 껐거나 조용한 판이어도. 달리는 중이 아니면 없다', () => {
+    const late = { ...base, phase: 'race', sinceGo: 60 } as const;
+    for (const lost of ['stuck', 'wrong'] as const) {
+      expect(hintLayout({ ...late, lost })).toBe(lost);
+      expect(hintLayout({ ...late, lost, sinceGo: 3 })).toBe(lost);
+      expect(hintLayout({ ...late, lost, manual: false })).toBe(lost);
+      expect(hintLayout({ ...late, lost, manual: true })).toBe(lost);
+      expect(hintLayout({ ...late, lost, quiet: true })).toBe(lost);
+      expect(hintLayout({ ...late, lost, room: true })).toBe(lost);
+      for (const phase of ['intro', 'finish', 'results'] as const) expect(hintLayout({ ...late, lost, phase })).toBe('off');
+      expect(hintLayout({ ...late, lost, phase: 'grid' })).toBe('big');
+    }
+  });
+
   it('조용한 판(기록 도전 다시 시작): 큰 안내 없이 끔, H로 켠 값은 따른다', () => {
     expect(hintLayout({ phase: 'grid', sinceGo: 0, quiet: true })).toBe('off');
     expect(hintLayout({ phase: 'race', sinceGo: 1, quiet: true })).toBe('off');

@@ -102,6 +102,7 @@ import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, type RivalEntry } from './lineup';
 import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, turnedOrigin, type StageFocus, type StageRoom } from './menuStage';
+import { LostWatch, type Lost } from './lostWatch';
 import type { Presence } from './pageGuard';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
@@ -280,7 +281,9 @@ export class Game {
   private readonly raceDrift = new DriftScore();
   private driftVoice?: DriftVoice;
   private readonly racePack = new CarPack();
-  private wrongWayShown = false;
+  private readonly lostWatch = new LostWatch();
+  /** 지금 막혔거나 거꾸로 달리는 중인가. */
+  private lost: Lost | undefined;
   private standingsTimer = 0;
   private readonly sectorColors: SectorColor[] = [null, null, null];
   /** 레이스 연출 단계: 출발 전 시네마틱 → 카운트다운 → 경주 → 결승 슬로모션 → 결과표. */
@@ -1054,7 +1057,7 @@ export class Game {
     this.drift.total = 0;
     this.resetJuice();
     this.sectorColors.fill(null);
-    this.wrongWayShown = false;
+    this.lostWatch.reset();
     this.savePrev();
     this.rivals.savePrev();
     this.snapCameras();
@@ -1598,7 +1601,7 @@ export class Game {
     const layout =
       this.turning || (challenge && (this.introHold || this.session.phase === 'finished'))
         ? 'off'
-        : hintLayout({ phase: s.phase, sinceGo: s.phase === 'race' ? s.t : 0, manual: this.hintManual, quiet: challenge && this.challengeQuiet, room: this.kind === 'room' });
+        : hintLayout({ phase: s.phase, sinceGo: s.phase === 'race' ? s.t : 0, manual: this.hintManual, quiet: challenge && this.challengeQuiet, room: this.kind === 'room', lost: this.lost });
     this.hint.setLayout(layout);
     if (s.phase !== this.shownPhase) {
       this.shownPhase = s.phase;
@@ -2965,8 +2968,9 @@ export class Game {
       this.readLap(!c);
     }
     const pp = session.entrants[0]!.progress;
-    if (pp.wrongWay && !this.wrongWayShown) this.hud.notify('WRONG WAY', 'warning');
-    this.wrongWayShown = pp.wrongWay;
+    // 막혔거나 거꾸로 달리는 동안: 경고 판을 붙잡아 두고, 조작 안내 판에 그때 누를 키를 보인다(updateShowScreen).
+    this.lost = this.show.phase === 'race' ? this.lostWatch.update(dt, v, this.input, pp.wrongWay) : undefined;
+    this.hud.setWarning(this.lost === 'wrong' ? 'WRONG WAY' : null);
     let banked = run && !back ? run.banked : soloBanked;
     if (!c && !room) {
       // 기록 도전은 드리프트 점수·부스트 충전을 SoloRun이 틱마다 했다(계기 사건도 틱 루프에서 넘겼다).

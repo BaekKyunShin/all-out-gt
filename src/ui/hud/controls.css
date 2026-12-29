@@ -130,6 +130,22 @@
   transform: translate(-50%, 50%) scale(1.4);
 }
 
+/* 막혔거나 거꾸로 달릴 때: 같은 자리의 같은 판에 지금 누를 키만, 조금 크게. 풀리면 바로 걷힌다. */
+.ctl-hint.is-help > :not(.keys--help),
+.ctl-hint:not(.is-help) > .keys--help {
+  display: none;
+}
+
+.ctl-hint.is-help {
+  padding-bottom: calc(18 * var(--u));
+  transform-origin: 50% 100%;
+  transition-duration: 0.15s;
+}
+
+.ctl-hint.is-on.is-help {
+  transform: translate(-50%, 0) scale(1.25);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ctl-hint {
     transition: opacity 0.3s;

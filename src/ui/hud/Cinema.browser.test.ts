@@ -182,6 +182,35 @@ describe('조작 안내 키캡', () => {
     expect(rows()).toEqual([
       [
         [['↑'], '가속'],
+  it('막혔거나 거꾸로 달리면 같은 판에 그때 누를 키만 남기고, 끝나면 원래 두 줄로 돌아온다', () => {
+    const hint = new ControlsHint(host), el = q('.ctl-hint');
+    el.style.transition = 'none';
+    /** 지금 보이는 칸: [키, 설명]. */
+    const shown = (): string[] => [...el.querySelectorAll<HTMLElement>('.keys__item')].filter((i) => i.offsetParent).map((i) => i.textContent!);
+    hint.setLayout('normal');
+    const both = shown(), wide = el.getBoundingClientRect();
+    expect(both).toHaveLength(9);
+    hint.setLayout('stuck');
+    expect(hint.visible).toBe(true);
+    expect(shown()).toEqual(['R트랙으로 복귀', '↓후진']);
+    // 새 판이 아니라 같은 판이다: 자리는 그대로이고 좁아지기만 한다. 글자는 운전 키 줄처럼 크다.
+    const small = el.getBoundingClientRect(), caps = [...el.querySelectorAll<HTMLElement>('.keys__label')].filter((i) => i.offsetParent);
+    expect(small.bottom).toBeCloseTo(wide.bottom, 0);
+    expect((small.left + small.right) / 2).toBeCloseTo((wide.left + wide.right) / 2, 0);
+    expect(small.width).toBeLessThan(wide.width * 0.7);
+    expect(px(caps[0]!)).toBeGreaterThanOrEqual(16);
+    hint.setLayout('wrong');
+    expect(shown()).toEqual(['R트랙으로 복귀']);
+    // 걷히는 동안 두 줄짜리 안내가 비치지 않는다
+    hint.setLayout('off');
+    expect(hint.visible).toBe(false);
+    expect(shown()).toEqual(['R트랙으로 복귀']);
+    hint.setLayout('normal');
+    expect(shown()).toEqual(both);
+    hint.setLayout('big');
+    expect(shown()).toEqual(both);
+  });
+
         [['↓'], '브레이크·후진'],
         [['←', '→'], '방향 전환'],
         [['Space'], '누르는 동안 드리프트'],
