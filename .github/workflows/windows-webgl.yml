@@ -4,8 +4,6 @@ name: 윈도우 화면 점검
 
 on:
   workflow_dispatch:
-  push:
-    branches: [test/windows-webgl]
 
 permissions:
   contents: read
@@ -38,7 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         channel: [msedge, chrome]
-        what: ['coast:sunset:clear', 'alpine:day:snow', 'canyon:day:clear', 'city:night:rain']
+        what: ['screens', 'coast:sunset:clear', 'alpine:day:snow', 'canyon:day:clear', 'city:night:rain']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -57,8 +55,7 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.what }}" = screens ]; then part=(--part screens); else part=(--part scenes --scenes "${{ matrix.what }}"); fi
-          mkdir -p win-out
-          DEBUG=pw:browser node scripts/windows/win-check.mjs "${part[@]}" --channel ${{ matrix.channel }} --out win-out --extra enable-logging=stderr 2> >(tee win-out/browser.log >&2)
+          node scripts/windows/win-check.mjs "${part[@]}" --channel ${{ matrix.channel }} --out win-out
       - name: 이름
         if: always()
         id: name

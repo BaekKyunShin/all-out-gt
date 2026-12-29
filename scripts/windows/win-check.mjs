@@ -2,7 +2,7 @@
 //   scenes  진짜 D3D11 · FXC에서 셰이더가 다 만들어지고 레이스 장면이 맥과 같은가(장면마다 캔버스 한 장)
 //   screens 랜딩과 메뉴의 글꼴 · 줄 바꿈 · 스크롤 막대가 어긋나지 않는가(화면마다 한 장 — 맥에는 없는 자리 차지하는 스크롤 막대까지)
 // 실행(저장소 최상위, npx vite build 뒤 — 서버는 이 스크립트가 dist를 직접 연다):
-//   node scripts/windows/win-check.mjs --part scenes --out win-out [--channel msedge|chrome] [--angle d3d11-warp|d3d11|metal] [--scenes coast:sunset:clear,…] [--quality high,low] [--size 640x360] [--frames 12]
+//   node scripts/windows/win-check.mjs --part scenes --out win-out [--channel msedge|chrome] [--angle d3d11-warp|d3d11|metal] [--scenes coast:sunset:clear,…] [--quality high,low] [--size 640x360] [--frames 12] [--extra <크롬 옵션,…>]
 //   node scripts/windows/win-check.mjs --part screens --out win-out [--channel …] [--angle …]
 // 결과: <out>/report-<part>.json + PNG. 맥에서 같은 명령(--angle metal)으로 찍은 폴더와 `node scripts/perf/shots.mjs compare <맥> <윈도우>`로 견준다.
 import { createReadStream } from 'node:fs';
@@ -212,7 +212,7 @@ async function scenes(site, report) {
       await page.close();
     }
   }
-  await gpuLog();
+  if (bad) await gpuLog();
   await browser.close();
   return bad;
 }
