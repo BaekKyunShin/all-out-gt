@@ -124,6 +124,8 @@ const glInfo = () => {
   return { renderer: d && gl.getParameter(d.UNMASKED_RENDERER_WEBGL), slowCaveat: !strict, parallel: has('KHR_parallel_shader_compile'), multiDraw: has('WEBGL_multi_draw'), rgtc: has('EXT_texture_compression_rgtc'), s3tc: has('WEBGL_compressed_texture_s3tc_srgb'), units: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS), float, samples: [...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) ?? [])] };
 };
 
+/** 깃헙의 윈도우는 CPU로 그린다: 「그래픽 가속이 꺼져 있습니다」 안내에서 멈추지 않게 「그래도 열기」를 누른 것으로 친다(src/app/graphics.ts). */
+const DRAW_ANYWAY = () => sessionStorage.setItem('apex-overdrive:software', '1');
 const EXTRA = arg('extra', '').split(',').filter(Boolean).map((x) => `--${x}`);
 const angleArgs = [...EXTRA, `--use-angle=${ANGLE}`, '--ignore-gpu-blocklist', ...(ANGLE === 'metal' ? ['--enable-gpu'] : []), ...(ANGLE === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : [])];
 const launch = (extra = {}) => chromium.launch({ ...(CHANNEL ? { channel: CHANNEL } : {}), args: angleArgs, ...extra });
@@ -167,6 +169,7 @@ async function scenes(site, report) {
     for (const quality of QUALITIES) {
       const [track, tod, weather] = scene.split(':');
       const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+      await page.addInitScript(DRAW_ANYWAY);
       const errors = errorsOf(page);
       let inflight = 0, last = Date.now();
       page.on('request', () => (inflight++, (last = Date.now())));
@@ -268,6 +271,7 @@ async function screens(site, report) {
 
   {
     const page = await browser.newPage({ viewport: { width: 1536, height: 864 }, deviceScaleFactor: 1, locale: 'ko-KR' });
+    await page.addInitScript(DRAW_ANYWAY);
     page.setDefaultTimeout(240_000);
     const errors = errorsOf(page);
     // 느린 그림이라 화면 전환을 넉넉히 기다린다. 가림막이 걷힌 뒤에 찍는다.

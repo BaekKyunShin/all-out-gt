@@ -18,3 +18,8 @@ export function isMac(nav: NavigatorLike = navigator as NavigatorLike): boolean 
 export function retryKeyLabel(mac = isMac()): string {
   return mac ? '⌫ delete' : 'Backspace';
 }
+
+/** 브라우저의 새로 고침 키. */
+export function reloadKeyLabel(mac = isMac()): string {
+  return mac ? '⌘R' : 'F5';
+}

@@ -1,0 +1,44 @@
+/*
+ * 로딩 화면 안내의 단추(bootScreen.ts tell). 로딩 화면의 나머지 모양은 index.html에 있다 — 이것은 게임 CSS가 온 뒤에만 뜬다.
+ * 키트의 주 행동(kit.css .k-btn--go)과 같은 꼴: 옅은 판 + 왼쪽 빨간 띠, 포커스하거나 마우스를 올리면 흰 판.
+ */
+.boot-act {
+  appearance: none;
+  position: relative;
+  overflow: hidden;
+  display: block;
+  min-height: max(calc(40 * var(--px)), calc(56 * var(--u)));
+  margin: calc(24 * var(--u)) 0 0;
+  padding: 0 calc(28 * var(--u));
+  border: 0;
+  border-radius: var(--r-plate);
+  outline: none;
+  background: rgba(var(--paper-rgb), 0.06);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  /* #boot은 마우스를 통과시킨다. */
+  pointer-events: auto;
+}
+.boot-act::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: max(4px, calc(6 * var(--u)));
+  background: var(--redline);
+}
+.boot-act:hover,
+.boot-act:focus {
+  background: var(--paper);
+  color: var(--ink);
+}
+/* 단추까지는 로고 아래(타이틀의 조작 안내 자리)에 다 들지 않는다: 묶음을 화면 아래 선에 맞추고 로고를 글의 높이만큼 올린다. */
+#boot.is-failed .boot-mark:has(.boot-act) {
+  bottom: var(--safe-y);
+}
+#boot.is-failed .boot-mark:has(.boot-act) .boot-status {
+  position: relative;
+  top: 0;
+  margin-top: calc(24 * var(--u));
+}

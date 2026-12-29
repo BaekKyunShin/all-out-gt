@@ -5,6 +5,16 @@ import type { Surface } from '../data/challenge';
  * 글을 한 곳에 둔다. 상수만 둔다 — 순수 뷰모델이 이것 때문에 화면 부품 모듈(CSS·DOM)을 가져오지 않게.
  */
 
+/**
+ * 그래픽 가속이 꺼진 PC(CPU로 그린다 — src/app/graphics.ts)에서 시작하기 전의 안내. 랜딩의 창(site/main.ts)과 게임의 로딩 화면(src/main.ts)이 같은 말을 쓴다.
+ * 잰 값: 불러오는 데 1분 가까이, 달리면 1초에 한 장도 못 그린다.
+ */
+export const SOFTWARE_NOTICE = {
+  title: '그래픽 가속이 꺼져 있습니다',
+  lines: ['이대로 열면 화면이 거의 움직이지 않습니다', '브라우저 설정에서 그래픽 가속을 켜고 브라우저를 다시 시작해 주세요'],
+  act: '그래도 열기',
+} as const;
+
 /** 다시 하는 행동(주행 중 조작 안내·일시정지 키 판). */
 export const RETRY_LABEL = '다시 시작';
 

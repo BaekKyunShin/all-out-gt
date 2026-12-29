@@ -8,6 +8,7 @@ import type { RaceStore } from '../save/raceStore';
 import { SaveStore, browserStorage, paintFor, type SaveData, type StorageLike } from '../save/store';
 import { bootScreen } from '../ui/bootScreen';
 import { GUEST_RACE_NOTE } from '../ui/copy';
+import type { FocusMark } from '../ui/kit/focus';
 import { isTyping } from '../ui/kit/focusNav';
 import { Menu } from '../ui/menu/Menu';
 import { inLobby } from '../ui/menu/roomPlace';
@@ -17,10 +18,11 @@ import { AccountRecords } from './accountRecords';
 import { keyboardLock } from './enterFullscreen';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, markFullscreen, resumeFullscreen, takeFullscreen } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
+import { graphicsLostNotice, onGraphicsLost } from './graphicsLost';
 import { RACE_KEYS, type LaunchParams } from './launchParams';
 import { HOME_URL, releaseOnLeave } from './leave';
 import { watchPage } from './pageGuard';
-import { adviseQuality, mayAsk, planQualityApply, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
+import { adviseQuality, mayAsk, planQualityApply, reopensFor, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 import { markQuickStart, sessionStore, takeQuickStart, type QuickStart } from './quickStart';
 import { lobbyAi } from './room/lobbyAi';
 import { raceGone } from './room/raceGone';
@@ -59,11 +61,11 @@ export function firstScreen(params: LaunchParams, loggedIn: boolean, room: strin
 /**
  * 처음 화면을 연다(firstScreen). 계정 화면·기록 도전은 메인 위에(배경 구도는 메인, Esc로 메인): 계정 화면은 로그인 탭으로
  * (랜딩의 로그인 단추는 다른 PC에서 온 사람이 누른다), 기록 도전은 메인에서 앞으로 가 메뉴의 로그인 문이 정한다.
- * 친구 방은 메인을 거치지 않고 바로 연다(메인에 닿으면 메뉴가 방에서 나온다).
+ * 친구 방은 메인을 거치지 않고 바로 연다(메인에 닿으면 메뉴가 방에서 나온다). mark = 그 화면에서 포커스를 둘 자리(설정에서 품질을 바꾸고 돌아온 메인).
  */
-export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, screen: FirstScreen): void {
+export function openFirst(menu: Pick<Menu, 'show' | 'go' | 'openAccount'>, screen: FirstScreen, mark?: FocusMark | null): void {
   if (screen === 'title' || screen === 'main' || screen === 'room') {
-    menu.show(screen);
+    menu.show(screen, mark);
     return;
   }
   menu.show('main');
@@ -95,10 +97,17 @@ export function bootEnd(route: { hud: boolean; direct: boolean; quick: boolean; 
  * 바로 출발(quick), 아니면 주소가 메뉴를 건너뛰는지(direct). 표시는 늘 먼저 꺼낸다 — 주소로 연 손님 기록 도전이 로그인 뒤 품질을 낮춰
  * 다시 열리면 주소가 메뉴를 건너뛴다(그대로 두면 고른 설정 대신 주소 설정으로 달리고, 남은 표시가 이 탭의 다음 메뉴 출발을 가로챈다).
  * room = 들어갈 친구 방: 표시에 남긴 방(방에서 품질을 바꿨다)이 먼저, 없으면 메뉴로 여는 실행에서 주소의 초대 코드.
+ * main = 설정에서 품질을 바꾸고 나와 돌아갈 메인의 포커스 자리(그런 실행이 아니면 없다).
  */
-export function launchRoute(params: LaunchParams, search: string, loggedIn: boolean, session: StorageLike | null): { direct: boolean; quick: QuickStart | null; room: string | null } {
+export function launchRoute(
+  params: LaunchParams,
+  search: string,
+  loggedIn: boolean,
+  session: StorageLike | null,
+): { direct: boolean; quick: QuickStart | null; room: string | null; main?: FocusMark | null } {
   const mark = takeQuickStart(session);
   if (typeof mark === 'string') return { direct: false, quick: mark, room: null };
+  if (mark && 'main' in mark) return { direct: false, quick: null, room: null, main: mark.main };
   if (mark) return { direct: false, quick: null, room: mark.room };
   const direct = skipsMenu(params, search, loggedIn);
   return { direct, quick: null, room: direct ? null : (params.room ?? null) };
@@ -270,6 +279,8 @@ export class App {
   private readonly menuStart: boolean;
   /** 이번 실행의 그래픽 품질(시작할 때 고정). */
   private readonly quality: QualityLevel;
+  /** 출발하려는 순간에 재 보니 확실히 느렸다(advise). */
+  private surelySlow = false;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
   /** 랜딩의 「게임 시작」이 전체 화면을 켜지 못했으면 타이틀에서 시작할 때 한 번 켠다. */
@@ -316,10 +327,10 @@ export class App {
     this.account.listen(window);
     const loggedIn = this.account.nickname !== undefined;
     // 품질을 낮추고 다시 열린 실행(quick): 메뉴 없이 마지막 설정으로 바로 출발한다(한 번만, 출발하려던 종류 그대로 — 주소보다 먼저).
-    const { direct, quick, room } = launchRoute(params, search, loggedIn, sessionStore());
+    const { direct, quick, room, main: back } = launchRoute(params, search, loggedIn, sessionStore());
     this.direct = direct;
     this.menuStart = !direct && !quick;
-    const first = firstScreen(params, loggedIn, room);
+    const first = back === undefined ? firstScreen(params, loggedIn, room) : 'main';
     this.bootEnd = bootEnd({ hud: params.hud, direct, quick: quick !== null, first });
     if (this.bootEnd === 'now') bootScreen()?.drop();
     // 방에는 게임을 짓기 전에 들어가기 시작한다: 짓는 동안(1~3초) 주 스레드가 멈춰 있어도 서버의 답은 온다.
@@ -391,8 +402,8 @@ export class App {
       records: () => this.records.current,
       recordsLoad: () => recordsLoadOf(this.records.current, this.sync),
       onRecordsLoad: (fn) => this.sync.subscribe(() => fn()),
-      qualityAdvice: () => {
-        const advice = adviseQuality(this.adviceGate(), this.game.perfReading());
+      qualityAdvice: (starting) => {
+        const advice = this.advise(starting === true);
         return advice ? { current: this.quality, advice } : undefined;
       },
       applyQuality: (level, kind) => this.applyQuality(level, kind),
@@ -401,6 +412,7 @@ export class App {
         if (code !== null) markQuickStart(sessionStore(), { room: code });
         this.reopen();
       },
+      leftSettings: (mark) => this.applySettings(mark),
       canFullscreen: () => this.fullscreen.supported,
       isFullscreen: () => this.fullscreen.active,
       onFullscreen: (fn) => this.fullscreen.addEventListener('change', fn),
@@ -464,7 +476,7 @@ export class App {
           if (!quick && params.screen === 'account' && loggedIn) openLoginIfSignedOut(this.account, firstSync, this.menu);
         }
       };
-      if (!quick) openFirst(this.menu, first);
+      if (!quick) openFirst(this.menu, first, back);
       if (this.bootEnd === 'menu') bootScreen()?.finish();
     }
     // 주소로 기록 도전(mode=challenge — 로그인했거나 자동 주행): 주소의 차·트랙·조건(없으면 게임 기본값) 그대로 메뉴 없이 시작한다.
@@ -487,6 +499,20 @@ export class App {
     this.fullscreen.addEventListener('browserexit', () => this.game.forgetEsc());
     this.game.onRoomQuit = () => this.leaveRoomRace();
     this.room.subscribe(() => this.checkRoomRace());
+    onGraphicsLost(canvas, window, () => this.graphicsLost(uiRoot));
+  }
+
+  /**
+   * 그래픽 장치가 멈췄다(드라이버 재시작 등 — 두면 하얀 화면에 계기판만 남고 시계는 계속 간다): 미룬 기록을 쓰고, 로딩 화면의 틀로 새로 고침을 알린다.
+   * 새로 연 페이지는 전체 화면을 첫 누름에 되살리고, 친구 방에 있었으면 주소를 따라 그 방으로 돌아간다.
+   */
+  private graphicsLost(ui: HTMLElement): void {
+    this.game.halt();
+    this.writer.flush();
+    this.menu.hide();
+    ui.style.visibility = 'hidden';
+    markFullscreen(sessionStore(), this.fullscreen.active);
+    bootScreen()?.tell(graphicsLostNotice());
   }
 
   /** 달리던 판이 사라졌으면 떠난다. */
@@ -515,7 +541,7 @@ export class App {
   /** 방이 출발했고 내가 달리는 판이면 나간다(한 판에 한 번). */
   private joinRace(view: RoomLinkView | null): void {
     const { client } = this.room, race = this.raceDoor.next(view, client);
-    if (!client || !race) return;
+    if (!client || !race || this.game.halted) return;
     if (isTyping({ target: document.activeElement })) this.strayKeys.arm(performance.now());
     this.menu.hide({ fade: true });
     this.entering = true;
@@ -570,6 +596,13 @@ export class App {
     this.game.beginRace({ ...base, kind: 'challenge' });
   }
 
+  /** 출발 전에 권할 낮은 품질. starting = 지금 출발하려 한다: 다 재지 못했으면 그 자리에서 재 본다. */
+  private advise(starting: boolean): QualityLevel | undefined {
+    const gate = this.adviceGate(), measured = this.game.perfReading();
+    if (starting && !measured && gate.perfCheck === 'auto' && mayAsk(gate)) this.surelySlow ||= this.game.drawsSlowly();
+    return adviseQuality(gate, measured, this.surelySlow);
+  }
+
   private adviceGate(): AdviceGate {
     return {
       menu: this.menuStart,
@@ -610,6 +643,14 @@ export class App {
     }
     if (kind !== 'room') markQuickStart(sessionStore(), kind);
     else if (room !== null) markQuickStart(sessionStore(), { room });
+    this.reopen();
+  }
+
+  /** 설정에서 메인으로 나왔다: 바꾼 품질이 있으면 다시 열어 적용하고 메인의 그 자리로 돌아온다. */
+  private applySettings(mark: FocusMark | null): void {
+    const { quality: chosen } = this.save.data.settings, { persistent: canApply } = this.save;
+    if (!reopensFor({ chosen, current: this.quality, urlQuality: this.params.quality !== undefined, canApply, inRoom: this.room.view() !== null })) return;
+    markQuickStart(sessionStore(), { main: mark });
     this.reopen();
   }
 

@@ -2815,6 +2815,25 @@ html:not(.js) .sheet--info:target h2 {
     opacity: 0.7;
   }
 }
+/* 게임을 받는 것이 길어질 때만(누른 지 5초) 막대 오른쪽에 한 줄 — 게임 로딩 화면과 같은 글과 자리이고, 이어받을 때 남은 시간을 넘긴다(site/handover.ts). */
+.launch__slow {
+  position: absolute;
+  left: calc(92.1% + 24 * var(--u));
+  top: calc(100% + 24 * var(--u) + max(3px, calc(4 * var(--u))));
+  margin: 0;
+  transform: translateY(-50%);
+  font: 500 max(calc(14 * var(--px)), calc(16 * var(--u))) / 1.4 'Wanted Sans Variable', system-ui, sans-serif;
+  white-space: nowrap;
+  color: #f4f5f1;
+}
+.launch.is-on .launch__slow {
+  animation: boot-slow 400ms ease-out 5s both;
+}
+@keyframes boot-slow {
+  from {
+    opacity: 0;
+  }
+}
 /* 켜기: 바탕은 서서히 어두워지고, 사진은 펼치며(또는 서서히) 선다. 그늘·막대(펼치지 않으면 로고도)는 사진이 서는 사이 뒤따른다. */
 .launch__back,
 .launch__art,
