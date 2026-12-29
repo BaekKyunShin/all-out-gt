@@ -1,5 +1,8 @@
 /** deflate(zlib)로 담아 둔 파일(차 모델·알프스 메시)을 받아서 푸는 곳. 잃는 것은 없다 — 풀면 담기 전과 바이트까지 같다. */
 
+/** 담아 둔 파일의 주소인가(배포에서는 뒤에 지문이 붙는다 — src/core/assetUrl.ts). */
+export const isPacked = (url: string): boolean => /\.z(\?|$)/.test(url);
+
 /** 푼다. 브라우저에 푸는 기능이 없으면(사파리 16.3·파이어폭스 112까지) three에 든 fflate로. */
 export async function inflate(body: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Uint8Array<ArrayBuffer>> {
   if (typeof DecompressionStream === 'function') return new Uint8Array(await new Response(body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());

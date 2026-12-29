@@ -13,6 +13,7 @@ import {
   Vector4,
   type Texture,
 } from 'three';
+import { assetUrl } from '../../core/assetUrl';
 import type { Conditions } from '../../data/conditions';
 import { patchMaterial } from '../core/materialPatch';
 import { sceneLoad } from '../core/pendingLoads';
@@ -92,7 +93,7 @@ const SEA_LAMP_CANDELA = 1600;
 /** 가로등을 고를 카메라 수평 거리(m). */
 const SEA_LAMP_RANGE = 700;
 
-const ASSET = (name: string) => `${import.meta.env.BASE_URL}assets/water/${name}`;
+const ASSET = (name: string) => assetUrl(`assets/water/${name}`);
 
 /** 받는 동안 쓰는 1×1 텍스처(평평한 법선 / 거품 없음): 모든 바다가 같이 쓰고 버리지 않는다. */
 const placeholders = new Map<string, DataTexture>();

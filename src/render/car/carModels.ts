@@ -1,3 +1,4 @@
+import { assetUrl } from '../../core/assetUrl';
 import { carModelFile } from '../../data/carFiles';
 import type { CarSpec } from '../../sim/vehicle/types';
 import type { ModelFit } from './modelCar';
@@ -10,7 +11,7 @@ import type { ModelFit } from './modelCar';
  */
 const TIRE = 'tire|tyre|3dwheel|wheel1a_3d';
 const BRAKE = 'red_glass|light.*red|tail';
-const urlOf = (id: string): string => `${import.meta.env.BASE_URL}${carModelFile(id)}`;
+const urlOf = (id: string): string => assetUrl(carModelFile(id));
 
 function maxFamily(id: string, extra: Partial<ModelFit> = {}): ModelFit {
   return { url: urlOf(id), paint: 'carpaint(?!.*trim)', brake: BRAKE, head: 'light.*clear|headl', tire: TIRE, ...extra };

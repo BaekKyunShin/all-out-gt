@@ -1,3 +1,4 @@
+import { assetUrl } from '../core/assetUrl';
 import type { AudioEngine } from './AudioEngine';
 
 /** 신호음 둘: 등이 켜질 때 · 출발. */
@@ -5,8 +6,8 @@ export type StartClip = 'light' | 'go';
 
 /** 음원 파일(`scripts/assets/start-sound.mjs`가 만든다). 앞에 빈 자리가 없는 형식이라야 등과 어긋나지 않는다(mp3 · m4a는 앞이 몇십 ms 빈다). */
 export const START_CLIPS: Readonly<Record<StartClip, string>> = {
-  light: '/assets/audio/start-light.flac',
-  go: '/assets/audio/start-go.flac',
+  light: assetUrl('assets/audio/start-light.flac'),
+  go: assetUrl('assets/audio/start-go.flac'),
 };
 /** 음원의 크기 배수(효과음 버스 앞). 컴프레서를 지나 게임에서 들리는 크기로 맞췄다: 등은 공회전 위에서, 출발은 튀어 나가는 엔진과 겹쳐 눌리는 몫까지. */
 const LEVEL: Readonly<Record<StartClip, number>> = { light: 2.48, go: 2.24 };

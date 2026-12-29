@@ -1,9 +1,8 @@
+import { assetUrl } from '../assetUrl';
 import { LOGO_PATH } from './logo';
 
-/** 로고 원본 주소(배포 기준 경로 아래). */
-export function logoUrl(): string {
-  return `${import.meta.env.BASE_URL}${LOGO_PATH}`;
-}
+/** 로고 원본 주소. */
+export const logoUrl = (): string => assetUrl(LOGO_PATH);
 
 let loading: Promise<HTMLImageElement> | undefined;
 let ready: HTMLImageElement | null = null;

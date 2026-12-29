@@ -1,4 +1,5 @@
 import type { DataArrayTexture } from 'three';
+import { assetUrl } from '../../../core/assetUrl';
 import { sceneLoad } from '../../core/pendingLoads';
 import { loadTextureArray } from '../../core/textureArray';
 
@@ -39,8 +40,7 @@ export function roofTextureUniforms(): RoofTextureUniforms {
   };
   shared = u;
   if (typeof document !== 'undefined') {
-    const base = import.meta.env.BASE_URL;
-    const url = (k: RoofLayer, map: string) => (k === 'concrete' ? `${base}assets/textures/concrete_${map}.jpg` : `${base}assets/rooftop/${k}_${map}.jpg`);
+    const url = (k: RoofLayer, map: string) => assetUrl(k === 'concrete' ? `assets/textures/concrete_${map}.jpg` : `assets/rooftop/${k}_${map}.jpg`);
     void sceneLoad(
       Promise.all([
         loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'color')), 512, true),

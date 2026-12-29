@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchPacked, inflate } from './packed';
+import { fetchPacked, inflate, isPacked } from './packed';
 
 /** 되풀이와 잡음이 섞인 자료(압축해도 여러 덩이가 되는 크기). */
 const original = Uint8Array.from({ length: 300_000 }, (_, k) => (k % 7 === 0 ? (k * 2654435761) >>> 24 : k & 31));
@@ -34,6 +34,11 @@ describe('inflate(담은 것 풀기)', () => {
   it('깨진 자료는 거절한다', async () => {
     await expect(inflate(streamOf(new TextEncoder().encode('<!doctype html><title>404</title>')))).rejects.toThrow();
   });
+});
+
+it('담아 둔 파일(.z)은 주소에 지문이 붙어도 알아본다(배포의 주소 — src/core/assetUrl.ts)', () => {
+  for (const url of ['/assets/cars/a.glb.z', '/assets/cars/a.glb.z?v=aB3_-9']) expect(isPacked(url), url).toBe(true);
+  for (const url of ['/dev-assets/a.glb', '/assets/props/a.glb?v=aB3.z9']) expect(isPacked(url), url).toBe(false);
 });
 
 describe('fetchPacked(받아서 풀기)', () => {

@@ -17,6 +17,7 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
+import { assetUrl } from '../../core/assetUrl';
 import { SKY_META, type Conditions, type Rgb, type SkyKey } from '../../data/conditions';
 import { DEG } from '../../core/math';
 import { GLOBAL_UNIFORMS } from '../core/materialPatch';
@@ -224,7 +225,7 @@ export class Environment {
   }
 
   private skyUrl(key: SkyKey): string {
-    return `${import.meta.env.BASE_URL}assets/sky/${key}.webp`;
+    return assetUrl(`assets/sky/${key}.webp`);
   }
 
   private skyAnisotropy(): number {

@@ -17,6 +17,7 @@ import {
   Vector4,
   type Material,
 } from 'three';
+import { assetUrl } from '../../../core/assetUrl';
 import treeMeta from '../../../data/treeMeta.json';
 import { GLOBAL_UNIFORMS, patchMaterial } from '../../core/materialPatch';
 import { sceneLoad } from '../../core/pendingLoads';
@@ -255,7 +256,7 @@ function loadAtlas(): Promise<[Texture, Texture]> {
     // 이미지 비트맵(알파 미리곱 없음): 투명한 곳에 번져 둔 색이 지워지지 않아 밉맵 가장자리가 검게 물들지 않는다.
     const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const load = (file: string, srgb: boolean) =>
-      loader.loadAsync(`${import.meta.env.BASE_URL}assets/trees/${file}`).then((bitmap) => {
+      loader.loadAsync(assetUrl(`assets/trees/${file}`)).then((bitmap) => {
         const t = new Texture(bitmap as ImageBitmap);
         t.flipY = false;
         t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;

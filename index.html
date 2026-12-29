@@ -50,9 +50,12 @@
           if (last === 'alpine-amg' || last === 'feature-cars') name = last;
         } catch (e) {}
         document.documentElement.dataset.bootPhoto = name;
+        // 파일마다 내용의 지문: 배포 빌드가 채운다(site/assetPrints.ts). 랜딩과 주소가 같아야 받아 둔 사진을 쓴다.
+        var prints = {/*@photo-prints*/};
         var srcset = [960, 1280, 1600, 1920, 2560]
           .map(function (w) {
-            return '/site/' + name + '-' + w + '.webp ' + w + 'w';
+            var file = name + '-' + w;
+            return '/site/' + file + '.webp' + (prints[file] ? '?v=' + prints[file] : '') + ' ' + w + 'w';
           })
           .join(', ');
         var link = document.createElement('link');
@@ -357,7 +360,7 @@
           (function () {
             var img = document.querySelector('#boot-art img');
             img.srcset = document.querySelector('link[rel="preload"][imagesrcset]').getAttribute('imagesrcset');
-            img.src = '/site/' + document.documentElement.dataset.bootPhoto + '-1920.webp';
+            img.src = /\S+-1920\.webp\S*/.exec(img.srcset)[0];
           })();
         </script>
       </div>

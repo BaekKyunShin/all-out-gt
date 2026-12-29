@@ -91,10 +91,12 @@ test(`탭·홈 화면 아이콘과 로고(${page}): HTML이 가리키는 파일�
   const html = readFileSync(file, 'utf8');
   const links = [...html.matchAll(/<link rel="([^"]+)" href="([^"]+)"[^>]*>/g)].map((m) => ({ rel: m[1]!, href: m[2]! }));
   const hrefs = (rel: string): string[] => links.filter((l) => l.rel === rel).map((l) => l.href);
+  const built = (href: string): string => `dist${href.split('?')[0]}`;
   expect(hrefs('icon')).toEqual(expect.arrayContaining(['/favicon.ico', '/favicon.svg', '/icon-192.png']));
   expect(hrefs('apple-touch-icon')).toEqual(['/apple-touch-icon.png']);
-  expect(hrefs('preload')).toContain('/assets/brand/logo.svg');
-  for (const { href } of links.filter((l) => ['icon', 'apple-touch-icon', 'preload'].includes(l.rel))) expect(existsSync(`dist${href}`)).toBe(true);
+  // 받는 자료에는 지문이 붙고(site/assetPrints.ts), 바깥이 부르는 아이콘에는 붙지 않는다.
+  expect(hrefs('preload').some((h) => h.startsWith('/assets/brand/logo.svg?v='))).toBe(true);
+  for (const { href } of links.filter((l) => ['icon', 'apple-touch-icon', 'preload'].includes(l.rel))) expect(existsSync(built(href)), href).toBe(true);
 });
 }
 
@@ -154,7 +156,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['게임 시작', '게임 시작']);
   // 첫 화면은 사진 셋이 차례로 바뀐다(노을 속 람보르기니 → 맑은 알프스의 메르세데스 AMG → 네오 시티 부가티 — 사용자 결정 2026-12-25). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
-  const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
+  const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp\?v=[\w-]+"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
   expect(slides.map(photo)).toEqual(['sunset-lambo', 'alpine-amg', 'feature-cars']);
   expect(slides[0]).toMatch(/ src="\/site\/sunset-lambo-/);
@@ -279,7 +281,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(strip).toContain(NEWS[0]!.title);
   // 랜딩이 쓰는 사진은 모두 빌드에 있다.
   for (const m of html.matchAll(/(?:src|srcset|href|imagesrcset)="([^"]+)"/g))
-    for (const u of m[1]!.split(',').map((x) => x.trim().split(/\s+/)[0]!).filter((x) => x.startsWith('/site/'))) expect(existsSync(`dist${u}`), u).toBe(true);
+    for (const u of m[1]!.split(',').map((x) => x.trim().split(/[\s?]+/)[0]!).filter((x) => x.startsWith('/site/'))) expect(existsSync(`dist${u}`), u).toBe(true);
   // 빌드 날짜 자리표시가 다 채워졌다.
   expect(html).not.toContain('%BUILD_DATE');
   expect(html).not.toContain('%GAME_PARAMS%');

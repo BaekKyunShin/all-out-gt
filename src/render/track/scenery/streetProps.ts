@@ -22,6 +22,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { assetUrl } from '../../../core/assetUrl';
 import type { Conditions } from '../../../data/conditions';
 import propMeta from '../../../data/propMeta.json';
 import { patchMaterial } from '../../core/materialPatch';
@@ -423,9 +424,9 @@ export function buildStreetProps(spots: readonly PropSpot[]): StreetProps {
 
   const ready = sceneLoad((async () => {
     if (!spots.length) return;
-    const base = `${import.meta.env.BASE_URL}assets/props/`;
-    const tex = (map: string) => META.layers.map((k) => `${base}tex/${k}_${map}.webp`);
-    const load = async (key: string, m: ModelMeta) => [key, { near: await loadModel(base + m.file), far: await loadModel(base + m.lod1.file) }] as const;
+    const url = (file: string) => assetUrl(`assets/props/${file}`);
+    const tex = (map: string) => META.layers.map((k) => url(`tex/${k}_${map}.webp`));
+    const load = async (key: string, m: ModelMeta) => [key, { near: await loadModel(url(m.file)), far: await loadModel(url(m.lod1.file)) }] as const;
     const [color, normal, orm, ...models] = await Promise.all([
       loadTextureArray(tex('color'), 512, true),
       loadTextureArray(tex('normal'), 512, false),

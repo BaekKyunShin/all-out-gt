@@ -21,6 +21,7 @@ import {
   Vector2,
   type Texture,
 } from 'three';
+import { assetUrl } from '../../core/assetUrl';
 import { clamp } from '../../core/math';
 import { patchMaterial } from '../core/materialPatch';
 import { sceneTexture } from '../core/pendingLoads';
@@ -41,7 +42,7 @@ export function photoTexture(key: string, map: 'color' | 'normal' | 'orm'): Text
   const id = `${key}_${map}`;
   const hit = photoCache.get(id);
   if (hit) return hit;
-  const t = sceneTexture(`${import.meta.env.BASE_URL}assets/textures/${id}.jpg`);
+  const t = sceneTexture(assetUrl(`assets/textures/${id}.jpg`));
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   t.anisotropy = 8;

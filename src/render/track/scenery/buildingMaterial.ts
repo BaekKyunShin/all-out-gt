@@ -12,6 +12,7 @@ import {
   type DataArrayTexture,
   type Texture,
 } from 'three';
+import { assetUrl } from '../../../core/assetUrl';
 import facadeMeta from '../../../data/facadeMeta.json';
 import { patchMaterial } from '../../core/materialPatch';
 import { sceneLoad } from '../../core/pendingLoads';
@@ -758,7 +759,7 @@ let facadeLoad: Promise<FacadeArrays> | undefined;
  */
 function facadeArrays(): Promise<FacadeArrays> {
   if (facadeLoad) return facadeLoad;
-  const url = (k: string, map: string) => `${import.meta.env.BASE_URL}assets/facades/${k}_${map}.jpg`;
+  const url = (k: string, map: string) => assetUrl(`assets/facades/${k}_${map}.jpg`);
   const keys = FACADES.map((f) => f.key);
   const load: Promise<FacadeArrays> = Promise.all([
     loadTextureArray(keys.map((k) => url(k, 'color')), 1024, true),

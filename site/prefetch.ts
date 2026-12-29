@@ -1,3 +1,4 @@
+import { assetUrl } from '../src/core/assetUrl';
 import { carModelFile } from '../src/data/carFiles';
 import { CARS } from '../src/data/cars';
 import type { Device } from './device';
@@ -91,5 +92,5 @@ export function warmGame(carId: string | undefined, device: Device): void {
   // 차고 카드를 훑기만 해도 모델을 줄줄이 받지 않게, 한 페이지에서 두 대까지만.
   if (warmed.size >= MAX_WARM_CARS && !warmed.has(id)) return;
   warmed.add(id);
-  prefetch(`/${carModelFile(id)}`, 'fetch');
+  prefetch(assetUrl(carModelFile(id)), 'fetch');
 }
