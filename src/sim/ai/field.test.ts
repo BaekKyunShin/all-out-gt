@@ -7,17 +7,18 @@ const sorted = (n: number, seed: number): number[] => [...rivalPaces(n, createRn
 
 /**
  * 상대 실력(목표 속도 배수, 1 = 그 차의 한계). 2026-12-05에 0.90~0.99에서 0.82~0.92로 낮췄고(사용자 "상대 차 난이도가 다소 높다"),
- * 2026-12-29에 맨 앞의 빠르기는 두고 뒤쪽만 0.55까지 넓혔다: 처음 온 사람은 어느 서킷에서나 꼴찌로 3~5분을 혼자 달렸다.
+ * 2026-12-29에 맨 앞의 빠르기는 두고 뒤쪽만 넓혔다: 처음 온 사람은 어느 서킷에서나 꼴찌로 3~5분을 혼자 달렸다.
+ * 0.55까지 넓히니 서툰 사람도 꼴찌를 거의 하지 않아(64판에 4번) 0.65로 올렸다(30번쯤): 서툰 사람은 꼴찌를 하는 게 맞다(사용자 결정 2026-12-30).
  */
 describe('rivalPaces — 상대들의 실력', () => {
-  it.each([3, 5, 7])('상대가 %i대여도 가장 빠른 상대와 처음 온 사람만큼 느린 상대가 늘 있다', (n) => {
+  it.each([3, 5, 7])('상대가 %i대여도 가장 빠른 상대와, 서툰 사람과 꼴찌를 겨루는 느린 상대가 늘 있다', (n) => {
     for (const seed of SEEDS) {
       const paces = sorted(n, seed);
       expect(paces).toHaveLength(n);
       expect(paces[0]).toBeGreaterThan(RIVAL_PACE.fastest - 0.03);
       expect(paces[0]).toBeLessThanOrEqual(RIVAL_PACE.fastest);
-      expect(paces.at(-1)).toBeGreaterThanOrEqual(RIVAL_PACE.slowest);
-      expect(paces.at(-1)).toBeLessThan(0.58);
+      expect(paces.at(-1)).toBeGreaterThanOrEqual(0.65);
+      expect(paces.at(-1)).toBeLessThan(0.68);
     }
   });
 
