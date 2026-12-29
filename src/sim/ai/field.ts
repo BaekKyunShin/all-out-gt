@@ -9,12 +9,16 @@ import type { RacingLine } from './racingLine';
 import type { AiCar } from './stepAi';
 
 /**
- * 상대 실력의 폭(목표 속도 배수, 1 = 그 차의 한계). 예전에는 모두 0.82~0.92라, 처음 온 사람은 어느 서킷에서나 꼴찌로 처음부터 끝까지 혼자 달렸다.
- * 뒤쪽만 넓히고 맨 앞 상대의 빠르기는 그대로 두었다: 이제 앞 칸에서 출발하고 앞차에 덜 막히므로, 0.89면 예전의 1등과 같은 때에 들어온다.
+ * 상대 실력의 폭(목표 속도 배수, 1 = 그 차의 한계). 사람 흉내 운전자 여섯 솜씨로 64판씩 돌려 정했다.
+ * 맨 앞 0.89: 아주 잘하는 사람이 세 판에 한 번쯤 이긴다. 예전(모두 0.82~0.92)의 1등과 같은 때에 들어온다 — 이제 앞 칸에서 출발하고 앞차에 덜 막힌다.
+ * 맨 뒤 0.65: 서툰 사람이 두 판에 한 번쯤 꼴찌를 한다(사용자 결정 2026-12-30). 예전에는 거의 늘, 0.55로 넓혔을 때는 열여섯 판에 한 번이었다.
  */
-export const RIVAL_PACE = { fastest: 0.89, slowest: 0.55 } as const;
-/** 실력도 판마다 조금씩 다르고(±), 출발 순서도 실력과 이만큼 어긋난다(±). */
-const PACE_JITTER = 0.01, GRID_NOISE = 0.12;
+export const RIVAL_PACE = { fastest: 0.89, slowest: 0.65 } as const;
+/**
+ * 실력도 판마다 조금씩 다르고(±), 출발 순서도 실력과 이만큼 어긋난다(±). 벌어진 폭에 견준 비율이다:
+ * 폭만 좁히고 이것을 그대로 두면 느린 차가 앞 칸에 서서 뒤를 막는다.
+ */
+const PACE_JITTER = 0.03, GRID_NOISE = 0.35;
 
 /**
  * 상대 n대의 실력(앞 칸부터). 가장 빠른 상대부터 가장 느린 상대까지 고르게 벌리되(몇 대든 앞과 뒤가 있다) 앞쪽을 조금 더 촘촘히 둔다.
@@ -22,11 +26,11 @@ const PACE_JITTER = 0.01, GRID_NOISE = 0.12;
  * 한 대뿐이면 가장 빠른 상대다.
  */
 export function rivalPaces(n: number, rng: Rng): number[] {
-  const { fastest, slowest } = RIVAL_PACE;
+  const { fastest, slowest } = RIVAL_PACE, spread = fastest - slowest, jitter = spread * PACE_JITTER, noise = spread * GRID_NOISE;
   return Array.from({ length: n }, (_, k) => {
     const u = n > 1 ? k / (n - 1) : 0;
-    const pace = lerp(fastest - PACE_JITTER, slowest + PACE_JITTER, u * (0.6 + 0.4 * u)) + rng.range(-PACE_JITTER, PACE_JITTER);
-    return { pace, order: pace + rng.range(-GRID_NOISE, GRID_NOISE) };
+    const pace = lerp(fastest - jitter, slowest + jitter, u * (0.6 + 0.4 * u)) + rng.range(-jitter, jitter);
+    return { pace, order: pace + rng.range(-noise, noise) };
   }).sort((a, b) => b.order - a.order).map(({ pace }) => pace);
 }
 

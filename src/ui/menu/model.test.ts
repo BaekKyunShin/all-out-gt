@@ -62,8 +62,8 @@ describe('statRows — 스탯 막대 줄', () => {
   it('네 줄(최고속도·가속·핸들링·제동)을 막대 길이 0~1과 실제 수치로 준다', () => {
     const rows = statRows(car('porsche-911-gt3-rs'));
     expect(rows.map((r) => r.label)).toEqual(['최고속도', '가속', '핸들링', '제동']);
-    // 핸들링은 게임 속 선회 한계(실차 수준 환산, handlingMeta.json): 911 1.37 g(실차 제원 1.42).
-    expect(rows.map((r) => `${r.text} ${r.unit}`)).toEqual(['300 km/h', '3.6 초', '1.37 g', '31 m']);
+    // 핸들링은 게임 속 선회 한계(실차 수준 환산, handlingMeta.json): 911 1.36 g(실차 제원 1.42).
+    expect(rows.map((r) => `${r.text} ${r.unit}`)).toEqual(['300 km/h', '3.6 초', '1.36 g', '31 m']);
     for (const r of rows) {
       expect(r.value).toBeGreaterThanOrEqual(0);
       expect(r.value).toBeLessThanOrEqual(1);

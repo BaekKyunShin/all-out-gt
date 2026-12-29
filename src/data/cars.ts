@@ -2,9 +2,11 @@ import type { CarSpec } from '../sim/vehicle/types';
 
 /**
  * 12종 차량. 치수·엔진은 실제 차 기준, targets는 차이가 잘 느껴지도록 간격을 넓힌 게임 수치.
- * 등급: B(입문) → A → S. 등급 안에서는 어느 차로도 견줄 만하게 선회와 제동을 맞췄다(classBalance.slow.test.ts가 벌어짐과 등급의 차례를 본다).
- * 다시 맞출 때: 마른 길의 빠르기는 lateralG로. brake100m은 앞뒤 접지를 정해 짧아질수록 1m의 몫이 크고, 마른 길보다 빗길 · 눈에서 제동과 가속이 함께 좋아진다.
- * GT-R은 지금 값이 한계다: 선회를 올리면 canyonLap.slow.test.ts의 운전자가 벽에 닿고, 제동을 줄이면 Space로 짧게 도는 비결이 생긴다(holdDrift.test.ts).
+ * 등급: B(입문) → A → S. 등급 안에서는 어느 차로도 견줄 만하게 목표 넷(선회 · 제동 · 가속 · 최고 속도)을 맞췄다(classBalance.slow.test.ts가 벌어짐과 등급의 차례를 본다).
+ * 다시 맞출 때: 핸들링은 공개돼 있던 값(handlingFloor.ts) 아래로 내리지 않는다 — 앞서는 차는 제동 · 가속 · 최고 속도로 누른다(사용자 결정 2026-12-30).
+ * - 핸들링(게임 속 선회 한계)은 힘에도 걸린다: 가속이나 최고 속도를 낮추면 조금 줄어 lateralG를 그만큼 올려야 한다(720S 1.36 → 1.38).
+ * - brake100m은 앞뒤 접지를 정한다. 차마다 30~33m보다 짧아지면 1m에 접지가 10~20%씩 뛰고, 마른 길보다 빗길 · 눈에서 제동과 가속이 함께 좋아진다.
+ * - GT-R · 타이칸 · 720S는 지금 값이 한계 언저리다: 가속과 짧은 제동을 함께 주거나 선회를 더 올리면 드리프트가 그냥 도는 것보다 너무 느려지고(holdDrift.test.ts), GT-R은 canyonLap.slow.test.ts의 운전자가 벽에 닿는다.
  */
 export const CARS: readonly CarSpec[] = [
   {
@@ -75,7 +77,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.963, width: 1.966, height: 1.379, wheelbase: 2.9, trackFront: 1.7, trackRear: 1.67, wheelRadius: 0.36 },
     gears: 1,
     shiftTime: 0,
-    targets: { topSpeedKmh: 290, zeroTo100: 2.6, lateralG: 1.06, brake100m: 31 },
+    targets: { topSpeedKmh: 290, zeroTo100: 2.6, lateralG: 1.11, brake100m: 32 },
     aero: { downforce200: 300, frontShare: 0.45 },
     handling: { steerLockDeg: 31, tireB: 23, rearGrip: 1.0, rollFront: 0.56, awdFrontShare: 0.45 },
   },
@@ -93,7 +95,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.69, width: 1.895, height: 1.37, wheelbase: 2.78, trackFront: 1.6, trackRear: 1.6, wheelRadius: 0.355 },
     gears: 6,
     shiftTime: 0.1,
-    targets: { topSpeedKmh: 310, zeroTo100: 3.1, lateralG: 1.22, brake100m: 33 },
+    targets: { topSpeedKmh: 312, zeroTo100: 3.0, lateralG: 1.23, brake100m: 33 },
     aero: { downforce200: 800, frontShare: 0.42 },
     handling: { steerLockDeg: 32, tireB: 25, rearGrip: 1.02, rollFront: 0.62, awdFrontShare: 0.32 },
   },
@@ -111,7 +113,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.429, width: 1.94, height: 1.24, wheelbase: 2.65, trackFront: 1.638, trackRear: 1.599, wheelRadius: 0.345 },
     gears: 7,
     shiftTime: 0.08,
-    targets: { topSpeedKmh: 320, zeroTo100: 3.4, lateralG: 1.24, brake100m: 30 },
+    targets: { topSpeedKmh: 325, zeroTo100: 3.3, lateralG: 1.24, brake100m: 30 },
     aero: { downforce200: 700, frontShare: 0.4 },
     handling: { steerLockDeg: 32, tireB: 26, rearGrip: 1.01, rollFront: 0.56, awdFrontShare: 0.3 },
   },
@@ -183,7 +185,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.543, width: 1.93, height: 1.196, wheelbase: 2.67, trackFront: 1.674, trackRear: 1.629, wheelRadius: 0.345 },
     gears: 7,
     shiftTime: 0.07,
-    targets: { topSpeedKmh: 340, zeroTo100: 2.8, lateralG: 1.3, brake100m: 30 },
+    targets: { topSpeedKmh: 330, zeroTo100: 3.0, lateralG: 1.38, brake100m: 31 },
     aero: { downforce200: 1500, frontShare: 0.4 },
     handling: { steerLockDeg: 32, tireB: 29, rearGrip: 0.99, rollFront: 0.52 },
   },
