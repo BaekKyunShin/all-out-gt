@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUALITY_LEVELS, qualitySettings, renderLadder } from './quality';
+import { QUALITY_LEVELS, blurFrom, qualitySettings, renderLadder } from './quality';
 
 describe('qualitySettings', () => {
   it('단계가 높을수록 MSAA·그림자·픽셀 비율이 커진다', () => {
@@ -65,6 +65,15 @@ describe('renderLadder(해상도 자동 조절 단계)', () => {
   it('화면 배율을 모르면(0·NaN) 1배로 본다', () => {
     expect(rungs('high', 0)).toEqual(['1/4', '1/2']);
     expect(rungs('high', Number.NaN)).toEqual(['1/4', '1/2']);
+  });
+
+  it('흐린 단계(blurFrom)는 1배 밑부터다: 낮음에만 있고, 높음 · 중간에는 없다(단계 수와 같다)', () => {
+    const from = (level: string, dpr: number): number => blurFrom(renderLadder(qualitySettings(level), dpr));
+    expect([from('low', 1), from('low', 2)]).toEqual([1, 1]);
+    for (const level of ['medium', 'high']) for (const dpr of [1, 1.25, 2]) expect(from(level, dpr)).toBe(rungs(level, dpr).length);
+    // 브라우저를 80%로 줄여 보는 화면: 맨 위가 0.8배다
+    expect(from('low', 0.8)).toBe(1);
+    expect(from('high', 0.8)).toBe(rungs('high', 0.8).length);
   });
 
   it('위 단계일수록 그리는 양(픽셀 × 표본)이 줄지 않는다', () => {

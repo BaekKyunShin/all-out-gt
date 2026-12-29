@@ -16,6 +16,10 @@
  * - 바꾼 직후·탭 전환·로딩(250ms 이상 간격)은 잠깐 보지 않고 창을 비운다. 한 프레임이 평균을 과하게 끌지 않게 50ms로 자른다.
  * - 받는 중(loading — 메뉴에서 차 · 하늘을 받아 짓고 올리는 동안)에는 계속 느린 것(짧은 창 중앙값)만 본다. 한 장씩 튀는 것은 받느라 그런 것이지
  *   PC가 느린 것이 아니다 — 세면 빠른 PC도 첫 레이스를 몇 단계 흐리게 시작한다(60Hz 화면은 한 단계를 되찾는 데 10~20초).
+ * - 1배 밑의 흐린 단계(「낮음」만 — setLevels의 blurFrom)는 화소가 버거운 PC에서만 값을 한다. 간격만 보면 받느라 바쁜 처음 몇 초도, CPU가 느린 것도 화소 탓으로
+ *   보인다 → 내려가기 전에 한 장을 그리는 값을 재 달라고 한다(asking — Game이 GPU를 기다려 재서 cost로 준다). 그것부터 60fps에 버거우면 맨 아래에서 재고, 또렷한
+ *   단계로 돌아와 한 번 더 잰다(처음 그리는 것을 올리던 것이 그사이 끝났을 뿐일 수 있다). 흐릴 때가 앞뒤 어느 쪽보다도 가벼우면 그 뒤로는 묻지 않고 오르내린다.
+ *   아니면 또렷한 단계에 머물고 10초, 20초 … 뒤에 다시 묻는다.
  */
 
 export interface DrsTuning {
@@ -57,8 +61,17 @@ export interface DrsTuning {
   probeSettle: number;
   /** 올려 본 뒤 이 시간 동안 느려지면 실패(초, 쉬는 시간 뒤부터). */
   probeWatch: number;
-  /** 올려 보기를 기다리는 시간의 상한(초). */
+  /** 올려 보기를 기다리는 시간의 상한(초). 흐린 단계를 다시 묻는 것도. */
   probeBackoffMax: number;
+  /** 장면이 바뀐 뒤 한 장 값을 묻기까지(초): 처음에는 올릴 것이 많아 어느 PC에서나 길다. */
+  costAfter: number;
+  /** 한 장 값을 몇 장 재나(버리는 첫 장 빼고). 가장 짧은 것을 쓴다: 처음 그리는 것을 올리느라 길어진 장이 섞인다. */
+  costFrames: number;
+  /**
+   * 맨 아래(0.5배)의 한 장 값은 또렷할 때보다 이만큼 배는 가벼워야 한다: 화소 몫이 60%인 내장 그래픽은 1.5배쯤이고, CPU가 버거운 PC는 1.1배쯤에서 흔들린다.
+   * 또렷할 때의 값 자체도 slowMs는 넘어야 한다: CPU를 4배 늦춘 맥은 1배에서 한 장에 13 ~ 16ms가 들지만 60fps를 지킨다(2026-12-29).
+   */
+  costGain: number;
 }
 
 export const DEFAULT_DRS_TUNING: DrsTuning = {
@@ -83,6 +96,9 @@ export const DEFAULT_DRS_TUNING: DrsTuning = {
   probeSettle: 0.1,
   probeWatch: 2,
   probeBackoffMax: 96,
+  costAfter: 4,
+  costFrames: 6,
+  costGain: 1.3,
 };
 
 /** 정렬된 값의 가까운 순위 분위수(p: 0~1). */
@@ -118,11 +134,25 @@ export class DynamicResolution {
   private slipped: boolean[];
   /** 마지막으로 바꾼 것이 올린 것이었나. */
   private raised = false;
+  /** 여기부터 흐린 단계다(없으면 단계 수와 같다). */
+  private blurFrom: number;
+  /** 흐린 만큼 빨라지는 PC로 밝혀졌다: 더 묻지 않는다. */
+  private worth = false;
+  /** 재 달라고 하고 받는 중인 한 장 값들(ms). 묻는 중이 아니면 없다. */
+  private costs?: number[];
+  /** 흐린 단계를 시험하며 지금까지 잰 한 장 값(ms): 또렷 → 흐림 (→ 또렷). 시험하는 중이 아니면 비어 있다. */
+  private trial: number[] = [];
+  /** 이때부터 물을 수 있다(초). 아니라고 나올 때마다 기다림이 두 배로 는다. */
+  private askAt: number;
+  private askWait: number;
   private readonly scratch: number[] = [];
 
   constructor(levels: number, tuning: Partial<DrsTuning> = {}) {
     this.tuning = { ...DEFAULT_DRS_TUNING, ...tuning };
     this.count = Math.max(1, Math.floor(levels));
+    this.blurFrom = this.count;
+    this.askAt = this.tuning.costAfter;
+    this.askWait = this.tuning.probeAfter;
     this.quiet = this.tuning.warmup;
     this.backoff = Array.from({ length: this.count }, () => this.tuning.probeAfter);
     this.slipped = Array.from({ length: this.count }, () => false);
@@ -147,9 +177,19 @@ export class DynamicResolution {
     return this.beat < this.tuning.fastBeatMs;
   }
 
-  /** 단계 수가 바뀜(화면 배율이 바뀜): 지금 단계를 범위 안으로 당긴다. */
-  setLevels(levels: number): void {
+  /** 한 장 값을 재 달라는 중인가: 그렇다면 부르는 쪽이 다음 장부터 GPU가 다 그릴 때까지 기다려 재고 cost로 넣는다. */
+  get asking(): boolean {
+    return this.costs !== undefined && this.costs.length <= this.tuning.costFrames;
+  }
+
+  cost(ms: number): void {
+    this.costs?.push(ms);
+  }
+
+  /** 단계 수가 바뀜(화면 배율이 바뀜): 지금 단계를 범위 안으로 당긴다. blurFrom = 1배 밑이라 흐린 첫 단계(없으면 뺀다). */
+  setLevels(levels: number, blurFrom = levels): void {
     const n = Math.max(1, Math.floor(levels));
+    this.blurFrom = blurFrom;
     if (n === this.count) return;
     this.count = n;
     this.lv = Math.min(this.lv, n - 1);
@@ -162,6 +202,8 @@ export class DynamicResolution {
   /** 알려진 끊김(장면 바꿈·로딩) 뒤: 창을 비우고 잠시 보지 않는다. 올려 보던 중이면 판정 없이 그만둔다. */
   reset(): void {
     this.probing = -1;
+    this.costs = undefined;
+    this.trial = [];
     this.restart(this.tuning.settle);
   }
 
@@ -169,6 +211,8 @@ export class DynamicResolution {
   forget(): void {
     this.backoff.fill(this.tuning.probeAfter);
     this.slipped.fill(false);
+    this.askAt = this.now + this.tuning.costAfter;
+    this.askWait = this.tuning.probeAfter;
     this.reset();
   }
 
@@ -194,8 +238,21 @@ export class DynamicResolution {
     this.push(this.now, Math.min(intervalMs, t.clampMs));
     this.beat *= 1 + intervalMs * 1e-5;
 
+    if (this.costs) return this.answered(this.costs);
+    const clear = this.blurFrom - 1;
+    if (this.trial.length > 0) {
+      this.costs = [];
+      return false;
+    }
+    // 시험이 끊겼다(그사이 장면이 바뀌었다): 또렷한 단계부터 다시.
+    if (this.lv > clear && !this.worth) return this.change(clear - this.lv);
     const drop = this.lv < this.count - 1 ? this.dropBy() : 0;
-    if (drop > 0) return this.change(drop);
+    if (drop > 0) {
+      if (this.worth || this.lv + drop <= clear) return this.change(drop);
+      if (this.lv < clear) return this.change(clear - this.lv);
+      if (!loading && this.now >= this.askAt) this.costs = [];
+      return false;
+    }
     if (loading) return false;
     if (this.lv > 0) {
       const rise = this.riseKind();
@@ -204,6 +261,26 @@ export class DynamicResolution {
     // 올려 본 단계를 끝까지 버텼다: 지켜보기를 마친다.
     if (this.probing >= 0 && this.now - this.probeAt >= t.probeWatch) this.probing = -1;
     return false;
+  }
+
+  /** 재 달라고 한 값이 다 모였으면 그것으로 정한다. 단계가 바뀌면 true. */
+  private answered(costs: readonly number[]): boolean {
+    const t = this.tuning;
+    if (costs.length <= t.costFrames) return false;
+    const ms = Math.min(...costs.slice(1)); // 첫 장에는 앞 프레임이 밀려 있다
+    this.costs = undefined;
+    // 재는 동안에는 GPU를 기다리느라 간격이 길다.
+    this.restart(t.settle);
+    const [before, blurred] = this.trial, up = this.blurFrom - 1 - this.lv;
+    if (before === undefined ? ms >= t.slowMs : blurred === undefined ? ms * t.costGain <= before : ms >= Math.max(t.slowMs, blurred * t.costGain)) {
+      this.worth = blurred !== undefined;
+      this.trial = this.worth ? [] : [...this.trial, ms];
+      return this.change(up < 0 ? up : this.worth ? 2 : this.count - 1 - this.lv);
+    }
+    this.trial = [];
+    this.askAt = this.now + this.askWait;
+    this.askWait = Math.min(t.probeBackoffMax, this.askWait * 2);
+    return up < 0 && this.change(up);
   }
 
   /** 내릴 단계 수(0이면 그대로). */

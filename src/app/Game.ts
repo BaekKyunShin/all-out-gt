@@ -36,7 +36,7 @@ import { FirstUse } from '../render/core/firstUse';
 import { DynamicResolution } from '../render/core/dynamicResolution';
 import { loadsPending } from '../render/core/pendingLoads';
 import { RenderPipeline } from '../render/core/pipeline';
-import { qualitySettings, type QualitySettings } from '../render/core/quality';
+import { blurFrom, qualitySettings, type QualitySettings } from '../render/core/quality';
 import { Environment } from '../render/env/environment';
 import { ReflectionProbe, probeSettings, type ProbeCar } from '../render/env/reflectionProbe';
 import { LampLights } from '../render/track/lampLights';
@@ -362,6 +362,8 @@ export class Game {
   private period?: PeriodSampler;
   /** 잰 화면 주기(ms, 아직이거나 모르면 Infinity). */
   private periodMs = Infinity;
+  /** awaitGpu가 읽는 한 점(값은 쓰지 않는다). */
+  private readonly onePixel = new Uint8Array(4);
   /** 마지막으로 요청한 플레이어 차 실사 모델 받기(끝나면 끼웠는지). */
   private carLoad: Promise<boolean> = Promise.resolve(false);
   /** 그 차를 받은 퍼센트(모르면 없음). */
@@ -1636,7 +1638,7 @@ export class Game {
     const h = window.innerHeight;
     // 화면 배율이 바뀌면(창을 다른 모니터로) 단계 표가 달라진다. 고른 단계 번호는 지킨다.
     this.pipeline.setSize(w, h);
-    this.drs.setLevels(this.autoResolution ? this.pipeline.ladder.length : 1);
+    this.drs.setLevels(this.autoResolution ? this.pipeline.ladder.length : 1, blurFrom(this.pipeline.ladder));
     this.pipeline.setRenderLevel(this.drs.level);
     this.drs.reset();
     // 덜 잰 메뉴 성능 재기는 이번 실행에서 그만둔다(다 잰 값은 그대로 쓴다): 창 크기가 바뀌면(다른 모니터로 옮김·전체 화면)
@@ -2110,13 +2112,11 @@ export class Game {
    */
   drawsSlowly(): boolean {
     if (!this.drawn || this.trackPreview.busy) return false;
-    const { pipeline, renderer } = this, gl = renderer.getContext(), px = new Uint8Array(4), level = pipeline.renderLevel;
+    const { pipeline } = this, level = pipeline.renderLevel;
     pipeline.setRenderLevel(pipeline.ladder.length - 1);
     const ms = frameCost(() => {
       pipeline.render(0);
-      // 한 점을 읽으면 GPU가 앞의 것을 다 그릴 때까지 기다린다.
-      renderer.setRenderTarget(null);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      this.awaitGpu();
     });
     pipeline.setRenderLevel(level);
     return surelySlow(ms, this.periodMs);
@@ -2697,17 +2697,31 @@ export class Game {
    * 방금 바뀐 프레임(relit)에는 보이지 않게 한 번 먼저 그린다. 안 그러면 바뀌기 전 하늘이 차에, 마른 길이 빗속에 한 프레임 남는다.
    * 장면이 다 덮여 있으면(첫 화면 · 서킷 바꾸기) 걷기 전에 몇 프레임을 더 그리므로 한 번으로 둔다 — 느린 PC의 첫 프레임이 두 배로 걸리지 않게.
    * 덮인 채로 셰이더를 만드는 동안에는 그리지 않는다(compileHidden).
+   * 해상도 자동 조절이 한 장 값을 물으면(「낮음」에서 1배 밑으로 내려가기 전에만, 몇 장) GPU가 다 그릴 때까지 기다려 재 준다.
    */
   private drawScene(dt: number, cars?: readonly ProbeCar[]): void {
     if (this.compiling && this.sceneHidden) return;
+    const { drs, pipeline } = this;
     if (this.relit && this.drawn && !this.sceneHidden) {
-      this.pipeline.render(0);
+      pipeline.render(0);
       this.updateProbe(cars);
     }
     this.relit = false;
     this.drawn = true;
-    this.pipeline.render(dt);
+    const asked = drs.asking ? performance.now() : undefined;
+    pipeline.render(dt);
+    if (asked !== undefined) {
+      this.awaitGpu();
+      drs.cost(performance.now() - asked);
+    }
     this.updateProbe(cars);
+  }
+
+  /** GPU가 앞의 것을 다 그릴 때까지 기다린다(화면의 한 점을 읽는다). */
+  private awaitGpu(): void {
+    const gl = this.renderer.getContext();
+    this.renderer.setRenderTarget(null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.onePixel);
   }
 
   start(): void {

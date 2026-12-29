@@ -222,6 +222,18 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     }
   });
 
+  it('해상도 자동 조절이 물을 때만 한 장 값을 잰다(GPU가 다 그릴 때까지 기다린다). 평소에는 기다리지 않는다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { drawScene(dt: number): void; renderer: WebGLRenderer; drs: { asking: boolean; cost(ms: number): void } };
+    const waited = vi.spyOn(inside.renderer.getContext(), 'readPixels'), cost = vi.spyOn(inside.drs, 'cost');
+    inside.drawScene(0);
+    expect([waited.mock.calls.length, cost.mock.calls.length]).toEqual([0, 0]);
+    vi.spyOn(inside.drs, 'asking', 'get').mockReturnValue(true);
+    inside.drawScene(0);
+    expect([waited.mock.calls.length, cost.mock.calls.length]).toEqual([1, 1]);
+    expect(cost.mock.calls[0]![0]).toBeGreaterThan(0);
+  });
+
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {
     const r = await startWith(() => new Promise(() => {}));
     await new Promise((done) => setTimeout(done, 1200));

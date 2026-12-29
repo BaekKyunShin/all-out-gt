@@ -46,7 +46,7 @@ export interface RenderRung {
   msaa: number;
 }
 
-/** 픽셀 비율 단계 간격(그리는 픽셀 수로 단계마다 16~21%). */
+/** 픽셀 비율 단계 간격(그리는 픽셀 수로 단계마다 1배 위에서는 16~21%, 밑에서는 23~36%). */
 export const PIXEL_RATIO_STEP = 0.125;
 
 /**
@@ -65,4 +65,11 @@ export function renderLadder(q: QualitySettings, devicePixelRatio: number): Rend
     out.push({ pixelRatio: r * PIXEL_RATIO_STEP, msaa: q.msaaReduced });
   }
   return out;
+}
+
+/** 흐려 보이는 첫 단계(1배 밑, 화면 배율이 1배보다 작으면 그 밑). 없으면 단계 수. */
+export function blurFrom(ladder: readonly RenderRung[]): number {
+  const clear = Math.min(1, ladder[0]!.pixelRatio);
+  const i = ladder.findIndex((r) => r.pixelRatio < clear);
+  return i < 0 ? ladder.length : i;
 }
