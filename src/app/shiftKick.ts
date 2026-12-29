@@ -12,7 +12,7 @@ const RISE = 40;
  * 가라앉고(약 0.5초) 살짝 흔들리는 것으로 준다. 높은 rpm에서 변속할수록 세고, comfort(멀미 방지 배수)를 따른다.
  */
 export class ShiftKick {
-  comfort: number;
+  private readonly comfort: number;
   private level = 0;
   private fov = 0;
   private readonly out = { fov: 0, shake: 0 };

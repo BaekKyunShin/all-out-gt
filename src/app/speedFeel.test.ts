@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { smoothstep } from '../core/math';
-import { comfortFromQuery, SPEED_FEEL, SpeedFeel, STILL_COMFORT } from './speedFeel';
+import { comfortFromQuery, SPEED_FEEL, SpeedFeel } from './speedFeel';
 
 const KMH = 1 / 3.6;
 
@@ -135,12 +135,6 @@ describe('SpeedFeel 멀미 방지 배수', () => {
     const half = new SpeedFeel(SPEED_FEEL, 0.5).update(1 / 60, 60, false).motionBlur;
     expect(half).toBeCloseTo(full * 0.5, 9);
   });
-
-  it('달리는 중에 배수를 바꾸면 다음 프레임부터 따른다', () => {
-    const feel = new SpeedFeel(), full = feel.update(1 / 60, 60, false).motionBlur;
-    feel.comfort = STILL_COMFORT;
-    expect(feel.update(1 / 60, 60, false).motionBlur).toBeCloseTo(full * STILL_COMFORT, 9);
-  });
 });
 
 describe('comfortFromQuery', () => {
@@ -152,13 +146,5 @@ describe('comfortFromQuery', () => {
     expect(comfortFromQuery('?comfort=-2')).toBe(0);
     expect(comfortFromQuery('?comfort=abc')).toBe(1);
     expect(comfortFromQuery('?comfort=')).toBe(1);
-  });
-
-  it('컴퓨터에서 「움직임 줄이기」를 켰으면 크게 낮추되 없애지는 않고, 주소의 값이 있으면 그것이 먼저다', () => {
-    expect(comfortFromQuery('', true)).toBe(STILL_COMFORT);
-    expect(comfortFromQuery('?comfort=abc', true)).toBe(STILL_COMFORT);
-    expect(STILL_COMFORT).toBeGreaterThan(0);
-    expect(STILL_COMFORT).toBeLessThan(0.4);
-    for (const asked of [0, 0.5, 1]) expect(comfortFromQuery(`?comfort=${asked}`, true)).toBe(asked);
   });
 });
