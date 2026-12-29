@@ -483,6 +483,8 @@ export class Game {
   /** 카메라가 돌 수 없을 때(움직임 줄이기 · 늦게 들어왔다 …)와 대기실로 돌아올 때: 장면을 짧게 어둡게 하고 그사이에 바꾼다. */
   private readonly dip = new Cut();
   private presence: Presence = 'here';
+  /** 그래픽 장치가 멈춰 더 그리지 않는다(halt가 켠다). 새로 열기 전에는 풀리지 않는다. */
+  halted = false;
   private readonly hiddenBeat = new HiddenBeat(() => this.beatRoom());
   /** 창을 가린 동안 이어 온 틱. 돌아온 첫 화면이 읽고 지운다. */
   private unseen = 0;
@@ -1790,6 +1792,7 @@ export class Game {
 
   /** 이 창이 어디 있나(App). 가리면 소리가 꺼진다. 친구 방의 판은 떠나기만 해도 꺼지고, 가리면 그리지 않고 판만 잇는다. */
   setPresence(at: Presence): void {
+    if (this.halted) at = 'hidden';
     this.presence = at;
     if (at !== 'here') this.quitAsk.cancel();
     if (at === 'hidden') {
@@ -2407,7 +2410,7 @@ export class Game {
 
   /** 레이스 중이고 아직 끝나지 않았는지(일시정지 가능). 친구 방에서 멈춘 사람(RoomSession.status)도 끝난 것이다. */
   get racing(): boolean {
-    return this.mode === 'race' && this.session.phase !== 'finished' && this.roomRun?.status !== 'stopped';
+    return !this.halted && this.mode === 'race' && this.session.phase !== 'finished' && this.roomRun?.status !== 'stopped';
   }
 
   /** 출발 신호 뒤 달리는 중인지(멈춰 둔 것 포함): 지금 떠나면 잃을 진행이 있다. */
@@ -2696,6 +2699,7 @@ export class Game {
       void this.precompile(this.scene).then(async () => {
         // 메뉴 없이 바로 달리면 첫 프레임부터 레이스다: 늦게 받는 땅과 산을 로딩 화면 아래에서 기다린다(메뉴는 첫 화면 열기가 기다린다).
         while (this.mode === 'race' && !this.sceneUp) await this.sceneWait;
+        if (this.halted) return;
         this.firstUse.run(this.renderer.info.programs!); // 아직 그린 것이 없어 기다림이 없다
         this.drawing = true;
         this.introStamp = performance.now();
@@ -2709,6 +2713,19 @@ export class Game {
       const q = new URLSearchParams(location.search);
       if (q.has('lab') || q.has('off')) void import('./perfLab/perfLab').then((m) => m.attachPerfLab(this));
     }
+  }
+
+  /**
+   * 그래픽 장치가 멈췄다(App이 안내를 띄운다): 레이스를 멈추고 더 그리지 않는다. 브라우저가 곧 되살려 주어도 잇지 않는다 — 하늘 사진처럼 올린 뒤 원본을 버린
+   * 그림은 까맣게 남고, 거듭 멈추면 그때는 돌아오지 않는다. 친구 방의 판은 멈출 수 없어 창을 가린 때처럼 그리지 않고 잇는다.
+   * 결승선을 지나 결과표를 기다리던 판은 지금 낸다(기록을 잃지 않게).
+   */
+  halt(): void {
+    if (this.mode === 'race' && this.show.phase === 'finish') this.onShowEvent('results');
+    this.halted = true;
+    this.renderer.setAnimationLoop(null);
+    this.setPaused(true);
+    this.setPresence('hidden');
   }
 
   /** 그리기를 멈추고 그래픽 메모리를 모두 내놓는다(이 페이지를 떠났다 — 되돌아오면 새로 연다). */

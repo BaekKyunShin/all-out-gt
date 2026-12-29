@@ -17,6 +17,7 @@ import { AccountRecords } from './accountRecords';
 import { keyboardLock } from './enterFullscreen';
 import { FullscreenControl, StartFullscreen, listenFullscreenKeys, markFullscreen, resumeFullscreen, takeFullscreen } from './fullscreen';
 import { Game, type RaceSetup } from './Game';
+import { graphicsLostNotice, onGraphicsLost } from './graphicsLost';
 import { RACE_KEYS, type LaunchParams } from './launchParams';
 import { HOME_URL, releaseOnLeave } from './leave';
 import { watchPage } from './pageGuard';
@@ -487,6 +488,20 @@ export class App {
     this.fullscreen.addEventListener('browserexit', () => this.game.forgetEsc());
     this.game.onRoomQuit = () => this.leaveRoomRace();
     this.room.subscribe(() => this.checkRoomRace());
+    onGraphicsLost(canvas, window, () => this.graphicsLost(uiRoot));
+  }
+
+  /**
+   * 그래픽 장치가 멈췄다(드라이버 재시작 등 — 두면 하얀 화면에 계기판만 남고 시계는 계속 간다): 미룬 기록을 쓰고, 로딩 화면의 틀로 새로 고침을 알린다.
+   * 새로 연 페이지는 전체 화면을 첫 누름에 되살리고, 친구 방에 있었으면 주소를 따라 그 방으로 돌아간다.
+   */
+  private graphicsLost(ui: HTMLElement): void {
+    this.game.halt();
+    this.writer.flush();
+    this.menu.hide();
+    ui.style.visibility = 'hidden';
+    markFullscreen(sessionStore(), this.fullscreen.active);
+    bootScreen()?.tell(graphicsLostNotice());
   }
 
   /** 달리던 판이 사라졌으면 떠난다. */
@@ -515,7 +530,7 @@ export class App {
   /** 방이 출발했고 내가 달리는 판이면 나간다(한 판에 한 번). */
   private joinRace(view: RoomLinkView | null): void {
     const { client } = this.room, race = this.raceDoor.next(view, client);
-    if (!client || !race) return;
+    if (!client || !race || this.game.halted) return;
     if (isTyping({ target: document.activeElement })) this.strayKeys.arm(performance.now());
     this.menu.hide({ fade: true });
     this.entering = true;
