@@ -35,6 +35,7 @@ import { CarView, type Pose } from '../render/car/carView';
 import { hoodEyeOf, lookFromHood } from '../render/car/hoodEye';
 import { FirstUse } from '../render/core/firstUse';
 import { DynamicResolution } from '../render/core/dynamicResolution';
+import { wallDim } from '../render/core/nearLight';
 import { loadsPending } from '../render/core/pendingLoads';
 import { RenderPipeline } from '../render/core/pipeline';
 import { blurFrom, qualitySettings, type QualitySettings } from '../render/core/quality';
@@ -641,7 +642,7 @@ export class Game {
     this.time = params.timeOfDay ?? 'sunset';
     this.weather = params.weather ?? 'clear';
 
-    // 헤드라이트 두 개(광원 수 고정: 낮에는 세기 0).
+    // 헤드라이트 두 개(광원 수 고정: 낮에는 세기 0). 자리나 감쇠를 바꾸면 nearLight.ts의 값도 같이 바꾼다.
     this.scene.add(this.headRig);
     for (const side of [0.62, -0.62]) {
       const l = new SpotLight(0xf2f6ff, 0, 140, 0.42, 0.5, 1.6);
@@ -3016,7 +3017,7 @@ export class Game {
     this.precipitation.update(dt, this.camera, this.focus.y, this.focus.x, this.focus.z);
     this.headRig.position.copy(root.position);
     this.headRig.quaternion.copy(root.quaternion);
-    for (const l of this.headLights) l.intensity = lights ? lerp(STAGE.roadLight, this.conditions.headlightCd, turned) : 0;
+    for (const l of this.headLights) l.intensity = lights ? lerp(STAGE.roadLight, this.conditions.headlightCd, turned) * wallDim(v.q, v.yaw) : 0;
 
     // 속도감: 방사형 블러·색수차·속도선·카메라 모션 블러·속도 비네트(세기 표는 speedFeel.ts).
     const fx = this.pipeline.speed;
