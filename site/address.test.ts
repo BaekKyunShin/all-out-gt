@@ -17,7 +17,7 @@ describe('공개 주소', () => {
   });
 
   it('휴대폰 첫 화면과 초대 안내가 PC에서 칠 주소를 알려 준다', () => {
-    expect(read('site/index.html')).toContain(`<p class="hero__note only-touch">PC에서 <strong>${HOST}을</strong>`);
+    expect(read('site/index.html')).toContain(`<p class="hero__note only-touch">PC에서 <strong>${HOST}</strong>을`);
     expect(read('site/index.html')).toContain(`PC에서 ${HOST}</span>에 접속해`);
   });
 });
