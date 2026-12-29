@@ -83,9 +83,10 @@ for (const track of ['coast', 'alpine', 'canyon', 'city']) {
   });
 }
 
-test('내 차를 두 번 다 받지 못해 임시 차로 섰으면, 출발할 때 다시 받아 실사 차로 달린다', async ({ page }) => {
-  const said = complaints(page);
-  const asked = await cutFirst(page, /\/assets\/cars\/lamborghini-aventador-svj\.glb\.z\?v=/, 2);
+const MINE = /\/assets\/cars\/lamborghini-aventador-svj\.glb\.z\?v=/;
+
+/** 내 차를 받지 못해 임시 차로 선 타이틀에서 레이스를 시작한다. */
+async function startWithout(page: Page, said: readonly string[]): Promise<void> {
   await page.goto('/play/?quality=low&perfcheck=0');
   await expect(page.locator('.mn-title')).toBeVisible();
   await expect.poll(() => said.length).toBe(1);
@@ -94,6 +95,28 @@ test('내 차를 두 번 다 받지 못해 임시 차로 섰으면, 출발할 �
   await page.getByRole('button', { name: '싱글 레이스' }).click();
   await page.getByRole('button', { name: '출발', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-phase', 'intro', { timeout: 30_000 });
+}
+
+test('내 차를 두 번 다 받지 못해 임시 차로 섰으면, 출발할 때 다시 받아 실사 차로 달린다', async ({ page }) => {
+  const said = complaints(page);
+  const asked = await cutFirst(page, MINE, 2);
+  await startWithout(page, said);
   expect([...asked.values()]).toEqual([3]);
   expect(said).toHaveLength(1);
+});
+
+test('내 차를 끝내 받지 못하면 임시 차로 달리고, 다음부터는 출발을 늦추지 않는다', async ({ page }) => {
+  const said = complaints(page);
+  const asked = await cutFirst(page, MINE, Infinity);
+  await startWithout(page, said);
+  expect([...asked.values()]).toEqual([4]);
+  await page.keyboard.press('Space');
+  await expect(page.locator('html')).toHaveAttribute('data-phase', 'grid');
+  await page.keyboard.press('Escape');
+  const change = page.getByRole('button', { name: '트랙·차 바꾸기' });
+  await change.click();
+  await change.click();
+  await page.getByRole('button', { name: '출발', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-phase', 'intro');
+  expect([...asked.values()]).toEqual([4]);
 });

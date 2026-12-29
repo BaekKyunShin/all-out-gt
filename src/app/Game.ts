@@ -2140,10 +2140,10 @@ export class Game {
     });
   }
 
-  /** 끝내 받지 못해 임시 차로 서 있는 내 차를 한 번 더 받아 본다. 그래도 안 되면 그 차는 더 묻지 않는다: 출발할 때마다 늦어지지 않게. */
+  /** 끝내 받지 못해 임시 차로 서 있는 내 차를 한 번 더 받아 본다. 그래도 안 되면 그 차는 더 묻지 않는다: 출발할 때마다 늦어지지 않게(개발 확인용 모델은 받아 두지 않은 것이라 묻지 않는다). */
   private reviveCar(): void {
     const key = this.carKey();
-    if (!key || this.carModelKey || this.carSwap.busy || key === this.lostCar || navigator.onLine === false) return;
+    if (!key || this.devModel || this.carModelKey || this.carSwap.busy || key === this.lostCar || navigator.onLine === false) return;
     this.lostCar = key;
     this.showCarModel(CARS[this.carIndex]!, true);
   }
