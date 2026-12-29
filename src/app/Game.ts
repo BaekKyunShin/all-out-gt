@@ -32,6 +32,7 @@ import { lodPolicy } from '../render/car/carLod';
 import { modelFitFor } from '../render/car/carModels';
 import { loadModelCar } from '../render/car/modelCar';
 import { CarView, type Pose } from '../render/car/carView';
+import { hoodEyeOf, lookFromHood } from '../render/car/hoodEye';
 import { FirstUse } from '../render/core/firstUse';
 import { DynamicResolution } from '../render/core/dynamicResolution';
 import { loadsPending } from '../render/core/pendingLoads';
@@ -1528,7 +1529,7 @@ export class Game {
     const mode = this.show.camera;
     if (mode === null) {
       if (push > 0) {
-        cam.translateZ(push * (this.cameraMode === 'hood' ? 0.25 : 1));
+        cam.translateZ(push * (this.cameraMode === 'hood' ? 0.06 : 1)); // 보닛 시점은 바로 뒤가 앞유리다
         cam.updateMatrixWorld();
       }
       return;
@@ -3262,10 +3263,7 @@ export class Game {
   private applyCamera(target: ReturnType<Game['cameraTarget']>): void {
     const cam = this.camera;
     if (this.cameraMode === 'hood') {
-      const s = Math.sin(target.yaw);
-      const c = Math.cos(target.yaw);
-      cam.position.set(target.x + s * 0.6, target.y + 1.15, target.z + c * 0.6);
-      cam.lookAt(target.x + s * 30, target.y + 0.9, target.z + c * 30);
+      lookFromHood(cam, this.carView.model, hoodEyeOf(CARS[this.carIndex]!), target.yaw);
       cam.fov = 70 + Math.min(12, Math.abs(target.speed) * 0.12) + target.fovKick;
     } else {
       const ch = this.cameraMode === 'far' ? this.far : this.chase;
