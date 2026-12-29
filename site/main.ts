@@ -3,9 +3,11 @@ import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './site.css';
 import { alive, onEnd } from './life'; // 맨 먼저(까닭은 그 파일)
 import { enterFullscreen, keyboardLock } from '../src/app/enterFullscreen';
+import { drawAnyway, drawsAnyway, graphics, type Graphics } from '../src/app/graphics';
+import { SOFTWARE_NOTICE } from '../src/ui/copy';
 import { mountBanner, type BannerHandle } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
-import { detectDevice, hasWebGL2 } from './device';
+import { detectDevice } from './device';
 import { handOver } from './handover';
 import { closeLaunch, dressLaunch, fitLaunch, LAUNCH_MS, openLaunch, rememberPhoto, settleLaunch } from './launch';
 import { firstCar, withLastCar } from './links';
@@ -223,7 +225,7 @@ for (const t of tabs) {
 }
 
 // ── 시작 버튼(데스크톱만 보인다): 누른 순간 전체 화면이 켜지고, 히어로 사진이 화면 가득 펼쳐져 게임 로딩 화면이 되면(site/launch.ts) 이 문서가 그대로
-//    게임이 된다(site/handover.ts — 페이지를 옮기면 전체 화면이 풀린다). 3D를 못 그리는 브라우저에서는 안내 시트 ──
+//    게임이 된다(site/handover.ts — 페이지를 옮기면 전체 화면이 풀린다). 3D를 못 그리거나 그래픽 가속이 꺼진 브라우저에서는 안내 시트 ──
 // 휴대폰에는 시작 버튼이 없다(「PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색해 보세요.」 한 줄 안내만).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
@@ -240,9 +242,10 @@ const dress = (): void => {
 document.addEventListener('click', (e) => {
   const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-play]');
   if (!a || !device.canPlay || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (!hasWebGL2()) {
+  const draws = graphics();
+  if (draws === 'none' || (draws === 'software' && !drawsAnyway())) {
     e.preventDefault();
-    openSheet(a.href);
+    openSheet(a.href, draws);
     return;
   }
   if (!launch) return;
@@ -300,10 +303,18 @@ addEventListener('popstate', () => {
   if (location.pathname !== here) location.reload();
 });
 
-function openSheet(href: string): void {
+/** 게임을 열지 않은 까닭을 알린다. HTML의 글은 3D를 못 그리는 브라우저의 것이고, 그래픽 가속이 꺼진 PC면 게임 로딩 화면과 같은 말로 바꾼다. */
+function openSheet(href: string, why: Exclude<Graphics, 'card'>): void {
   if (!sheet) return;
   const anyway = sheet.querySelector<HTMLAnchorElement>('[data-anyway]');
   if (anyway) anyway.href = new URL(href, location.href).href;
+  if (why === 'software') {
+    const { title, lines, act } = SOFTWARE_NOTICE;
+    sheet.querySelector('#sheet-title')!.textContent = title;
+    sheet.querySelector('#sheet-body')!.textContent = `${lines.join('. ')}.`;
+    if (anyway) anyway.textContent = act;
+    anyway?.addEventListener('click', () => drawAnyway(), { once: true }); // 이어 열리는 게임이 또 묻지 않게
+  }
   sheet.showModal();
   anyway?.focus();
 }
@@ -315,7 +326,7 @@ sheet?.addEventListener('click', (e) => {
 //    시작 버튼에 손이 머물면 첫 차 모델까지 ──
 if (device.canPlay) {
   const idle = (): void => {
-    if (hasWebGL2() && !device.saveData) prefetchGame(device);
+    if (graphics() === 'card' && !device.saveData) prefetchGame(device);
   };
   if ('requestIdleCallback' in window) requestIdleCallback(idle, { timeout: 3000 });
   else setTimeout(idle, 1200);

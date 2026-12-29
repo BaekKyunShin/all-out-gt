@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { SOFTWARE_NOTICE } from '../src/ui/copy';
 
 /**
  * 랜딩의 말투와 마침표(사용자 결정 2026-12-25).
@@ -34,6 +35,16 @@ describe('말투 — 사실과 규칙을 알리는 글은 「-습니다」체', 
   it('로그아웃 알림과 3D를 못 그리는 브라우저 안내', () => {
     expect(main).toContain("showToast(ok ? '로그아웃했습니다' : '로그아웃하지 못했습니다. 잠시 뒤 다시 눌러 주세요.')");
     expect(html).toContain('<h2 id="sheet-title">이 브라우저는 3D 화면을 지원하지 않습니다</h2>');
+  });
+
+  it('그래픽 가속이 꺼진 PC 안내: 창에서는 두 문장이라 마침표를 붙이고(openSheet), 줄마다 한마디인 게임 로딩 화면에는 없다', () => {
+    const { title, lines, act } = SOFTWARE_NOTICE;
+    for (const t of [title, ...lines, act]) {
+      expect(t).not.toMatch(HAEYO);
+      expect(t).not.toMatch(/\.$/);
+    }
+    // 두 창의 단추는 같은 말이다
+    expect(html).toContain(`data-anyway>${act}</a>`);
   });
 });
 

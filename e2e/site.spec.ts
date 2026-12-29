@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { NEWS, NEWS_MAX } from '../site/news';
 import { ACCOUNT_KEY } from '../src/online/account';
 import type { MyRecordsAnswer, RaceResult } from '../src/online/types';
 import { SIM_VERSION } from '../src/sim/version';
 import { dropAccount, dropAfterEach, freshNickname, ORIGIN, PASSWORD, rememberAccount, SIGNUP_LIMITED, signUp } from './account';
 import { apiPost, watchErrors } from './fixture';
+import { test } from './graphics';
 
 // 랜딩(배포 `/`, site/ — 포털형). 검색으로 들어온 사람이 버튼 한 번으로 게임에 들어가는지 본다.
 

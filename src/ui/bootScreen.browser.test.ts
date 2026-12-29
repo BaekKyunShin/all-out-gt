@@ -1,9 +1,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 // 게임 화면(#app·캔버스)의 실제 배치(index.html의 나머지 모양은 이 파일이 준다).
 import './styles/global.css';
 import { BOOT_FADE_MS, bootScreen, gameStyled } from './bootScreen';
 import { errorGuard, mountBoot } from './bootTestKit';
+import { SOFTWARE_NOTICE } from './copy';
 import { SceneVeil } from './sceneVeil';
 
 let dom: ReturnType<typeof mountBoot>;
@@ -212,6 +213,65 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     const lead = parseFloat(getComputedStyle(status).lineHeight);
     expect(subs[0]!.getBoundingClientRect().top - status.getBoundingClientRect().top).toBeGreaterThanOrEqual(lead * 0.95);
     expect(subs[1]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(subs[0]!.getBoundingClientRect().bottom - 0.5);
+  });
+
+  it('다른 까닭도 같은 틀로 알린다(tell): 첫 줄은 무슨 일인가, 나머지는 어떻게 하나 — 숨은 뒤여도 다시 보인다', () => {
+    const boot = bootScreen()!;
+    boot.drop();
+    boot.tell(['그래픽 장치가 멈췄습니다', 'F5를 눌러 새로 고침해 주세요']);
+    const status = part('.boot-status');
+    expect(visible(status)).toBe(true);
+    expect(visible(dom.app.querySelector('#boot-art')!)).toBe(true);
+    expect(visible(part('.boot-bar'))).toBe(false);
+    expectLead(status);
+    expect(status.textContent).toBe('그래픽 장치가 멈췄습니다\nF5를 눌러 새로 고침해 주세요');
+    expect(status.querySelector('.boot-sub')!.textContent).toBe('F5를 눌러 새로 고침해 주세요');
+    expect(status.querySelector('button')).toBeNull();
+  });
+
+  it('할 일이 있는 안내는 글 아래 단추 하나: 바로 포커스되어 Enter로도 누르고(흰 판 + 빨간 띠), 한 번만 듣는다', async () => {
+    const boot = bootScreen()!, run = vi.fn();
+    boot.tell(['그래픽 가속이 꺼져 있습니다', '브라우저 설정에서 켜 주세요'], { label: '그래도 열기', run });
+    const act = part('button');
+    expect(act.textContent).toBe('그래도 열기');
+    expect(document.activeElement).toBe(act);
+    expect(getComputedStyle(act).backgroundColor).toBe('rgb(244, 245, 241)');
+    expect(getComputedStyle(act).color).toBe('rgb(11, 13, 17)');
+    expect(getComputedStyle(act, '::before').backgroundColor).toBe('rgb(255, 59, 48)');
+    expect(act.getBoundingClientRect().top).toBeGreaterThanOrEqual(part('.boot-sub').getBoundingClientRect().bottom);
+    // 로딩 화면은 마우스를 통과시키지만 단추는 눌린다
+    const r = act.getBoundingClientRect();
+    expect(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)).toBe(act);
+    await userEvent.keyboard('{Enter}');
+    act.click();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [1920, 1080],
+    [1280, 720],
+    [1093, 490],
+    [800, 600],
+  ] as const)('%i×%i: 단추까지 화면 안에 든다 — 자리가 모자란 만큼 로고가 올라가고, 로고와 글은 겹치지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    const stood = part('.boot-mark img').getBoundingClientRect().top;
+    bootScreen()!.tell(['그래픽 가속이 꺼져 있습니다', ...SOFTWARE_NOTICE.lines], { label: SOFTWARE_NOTICE.act, run: () => undefined });
+    const logo = part('.boot-mark img').getBoundingClientRect(), act = part('button').getBoundingClientRect();
+    expect(act.bottom).toBeLessThanOrEqual(h - 60 * unit());
+    expect(logo.top).toBeGreaterThan(0);
+    expect(logo.top).toBeLessThan(stood);
+    expect(part('.boot-status').getBoundingClientRect().top).toBeGreaterThanOrEqual(logo.bottom);
+  });
+
+  it('안내를 거두고 다시 띄우면(show) 단추도 사라지고 막대가 흐른다', () => {
+    const boot = bootScreen()!;
+    const stood = part('.boot-mark img').getBoundingClientRect().top;
+    boot.tell(['그래픽 가속이 꺼져 있습니다'], { label: '그래도 열기', run: () => undefined });
+    boot.show();
+    expect(part('.boot-mark img').getBoundingClientRect().top).toBe(stood);
+    expect(dom.boot.querySelector('button')).toBeNull();
+    expect(part('.boot-status').textContent).toBe('불러오는 중');
+    expect(visible(part('.boot-bar'))).toBe(true);
   });
 
   it('지킴이가 붙인 한 줄 안내(게임 스크립트를 받지 못함)도 첫 줄 꼴', () => {
