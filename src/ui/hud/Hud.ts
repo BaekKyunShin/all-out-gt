@@ -3,6 +3,8 @@ import './hud.css';
 import './race-feedback.css';
 import './challenge.css';
 import './room.css';
+import { LOGO_NAME, SITE_HOST } from '../../core/brand/logo';
+import { logoUrl } from '../../core/brand/logoImage';
 import type { HoldNoteKind } from '../copy';
 import type { Prompt } from '../kit/promptBar';
 import { Banner } from './Banner';
@@ -68,6 +70,14 @@ export { tagPlacement } from './GhostTag';
 export type { ResultInfo, ResultRow } from './Results';
 export type { SectorColor, StandingRow } from './Standings';
 
+/** 결과 화면의 게임 이름: 찍어 올린 화면만 보고도 무슨 게임인지 알 수 있게 로고와 주소를 둔다. 결과 판이 떠 있는 동안만 보인다(hud.css). */
+function resultMark(root: HTMLElement): void {
+  const mark = h('div', 'hud-mark', root), logo = h('img', '', mark);
+  logo.src = logoUrl();
+  logo.alt = LOGO_NAME;
+  h('span', 'hud-num', mark, SITE_HOST);
+}
+
 /** 레이스 HUD. 부모(위치 지정된 요소)를 가득 채우고 마우스 입력은 통과시킨다. */
 export class Hud {
   private readonly root: HTMLDivElement;
@@ -125,6 +135,7 @@ export class Hud {
     this.results = new Results(this.root);
     this.challengeResult = new ChallengeResult(this.root);
     this.challengeIntro = new ChallengeIntro(this.root);
+    resultMark(this.root);
     this.standings = new Standings(tower);
     this.room = new RoomLayer(this.root, { tags, standings: this.standings, pop: this.overtakePop });
   }
@@ -329,6 +340,11 @@ export class Hud {
   /** 가운데 알림 판(약 1.8초 뒤 사라짐). info = 흰 판, record = 보라, warning = 깜박이는 빨강. */
   notify(text: string, kind: NotifyKind = 'info'): void {
     this.banner.show(text, kind);
+  }
+
+  /** 풀릴 때까지 떠 있는 빨간 경고(거꾸로 달리는 동안의 WRONG WAY). null이면 바로 걷는다. 매 프레임 불러도 된다. */
+  setWarning(text: string | null): void {
+    this.banner.hold(text);
   }
 
   setVisible(v: boolean): void {

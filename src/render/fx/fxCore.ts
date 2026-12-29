@@ -53,10 +53,13 @@ export interface SpawnParams {
   floor?: number;
   slopeX?: number;
   slopeZ?: number;
+  /** 길게 늘여 그릴 방향과 빠르기(m/s). 없으면 나아가는 대로 늘인다 — 차와 함께 달리는 불길은 세상 기준으로 멈춰 있을 때가 있다. */
+  streak?: readonly [number, number, number];
 }
 
 /** 땅을 정하지 않은 입자의 바닥 높이. */
 const NO_FLOOR = -1e6;
+const NO_STREAK = [NaN, 0, 0] as const;
 
 /** 고정 크기 입자 풀. 가득 차면 가장 오래된 입자를 덮어쓴다. */
 export class ParticlePool {
@@ -76,6 +79,8 @@ export class ParticlePool {
   readonly gravity: Float32Array;
   readonly glow: Uint8Array;
   readonly floor: Float32Array;
+  /** 따로 정한 늘일 방향(x · y · z). 정하지 않은 입자는 x가 NaN이다. */
+  readonly streak: Float32Array;
   private readonly slopeX: Float32Array;
   private readonly slopeZ: Float32Array;
   alive = 0;
@@ -97,6 +102,7 @@ export class ParticlePool {
     this.gravity = new Float32Array(capacity);
     this.glow = new Uint8Array(capacity);
     this.floor = new Float32Array(capacity);
+    this.streak = new Float32Array(capacity * 3);
     this.slopeX = new Float32Array(capacity);
     this.slopeZ = new Float32Array(capacity);
   }
@@ -131,6 +137,7 @@ export class ParticlePool {
     this.gravity[slot] = p.gravity;
     this.glow[slot] = p.glow ? 1 : 0;
     this.floor[slot] = p.floor ?? NO_FLOOR;
+    this.streak.set(p.streak ?? NO_STREAK, slot * 3);
     this.slopeX[slot] = p.slopeX ?? 0;
     this.slopeZ[slot] = p.slopeZ ?? 0;
     return slot;

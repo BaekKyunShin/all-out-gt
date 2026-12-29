@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isMac, reloadKeyLabel, retryKeyLabel } from './platform';
+import { isMac, reloadKeys, retryKeyLabel } from './platform';
 
 describe('platform', () => {
   it('맥을 알아본다(userAgentData 우선, 없으면 platform)', () => {
@@ -18,8 +18,8 @@ describe('platform', () => {
   });
 
   it('브라우저의 새로 고침 키: 맥은 ⌘R(F5는 다른 일을 한다), 그 밖은 F5', () => {
-    expect(reloadKeyLabel(true)).toBe('⌘R');
-    expect(reloadKeyLabel(false)).toBe('F5');
+    expect(reloadKeys(true)).toEqual(['⌘', 'R']);
+    expect(reloadKeys(false)).toEqual(['Ctrl', 'R']); // F5는 Fn을 함께 눌러야 하는 노트북이 많다
   });
 
   it('랜딩의 조작법과 README도 같은 이름을 쓴다', () => {

@@ -25,7 +25,7 @@ describe('onGraphicsLost — 그래픽 장치가 멈춘 것을 한 번 알린다
 
 describe('graphicsLostNotice — 그래픽 장치가 멈췄을 때의 안내', () => {
   it('브라우저의 새로 고침 키를 알린다(윈도우 F5 · 맥 ⌘R) — 한 줄 알림이라 마침표는 없다', () => {
-    expect(graphicsLostNotice(false)).toEqual(['그래픽 장치가 멈췄습니다', 'F5를 눌러 새로 고침해 주세요']);
-    expect(graphicsLostNotice(true)).toEqual(['그래픽 장치가 멈췄습니다', '⌘R을 눌러 새로 고침해 주세요']);
+    expect(graphicsLostNotice(false)).toEqual(['그래픽 장치가 멈췄습니다', { keys: ['Ctrl', 'R'], label: '새로 고침' }]);
+    expect(graphicsLostNotice(true)).toEqual(['그래픽 장치가 멈췄습니다', { keys: ['⌘', 'R'], label: '새로 고침' }]);
   });
 });

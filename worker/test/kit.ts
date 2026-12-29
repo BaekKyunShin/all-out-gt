@@ -26,8 +26,8 @@ let rooms = 0;
 export const newCode = (): string => String(++rooms).padStart(6, '0');
 export const roomAt = (code: string) => env.ROOM.getByName(code);
 
-export async function until(done: () => boolean): Promise<void> {
-  for (let k = 0; !done(); k++) {
+export async function until(done: () => boolean | Promise<boolean>): Promise<void> {
+  for (let k = 0; !(await done()); k++) {
     if (k > 2000) throw new Error('기다리던 일이 일어나지 않았다');
     await scheduler.wait(1);
   }

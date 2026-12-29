@@ -18,7 +18,11 @@ import {
   type Material,
 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bakeLampSide, bakeWheelRadial, createLampUniforms, createPaintMaterial, tuneMaterial } from './carMaterials';
+import { resolveConditions, TIMES_OF_DAY, WEATHERS } from '../../data/conditions';
+import { TRACKS } from '../../data/tracks';
+import { RenderPipeline } from '../core/pipeline';
+import { qualitySettings } from '../core/quality';
+import { bakeLampSide, bakeWheelRadial, createLampUniforms, createPaintMaterial, lampLevels, tuneMaterial } from './carMaterials';
 import { LAMP_OFF } from './lampSide';
 import { createPartsMaterial, PATTERN } from './partsMaterial';
 
@@ -95,6 +99,72 @@ describe('차 재질 셰이더(컴파일·결과)', () => {
     const c = drawQuad(lens, new PlaneGeometry(2, 2), 0x000000);
     expect(c[0]).toBeGreaterThan(200);
     expect(c[1]).toBeLessThan(80);
+  });
+
+  it('미등은 어느 서킷의 어느 때에나 화면에서 빨갛고(살구색이 아니다), 브레이크를 밟으면 훨씬 밝다', () => {
+    const lens = new MeshPhysicalMaterial({ transparent: true, opacity: 0.25 });
+    tuneMaterial(lens, 'tailLens', { metersPerUnit: 1, lamp: createLampUniforms() });
+    const scene = new Scene();
+    scene.background = new Color(0x000000);
+    scene.add(new Mesh(new PlaneGeometry(2, 2), lens));
+    const cam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+    cam.position.z = 2;
+    const p = new RenderPipeline(document.createElement('canvas'), scene, cam, qualitySettings('low'), { preserveDrawingBuffer: true });
+    p.setSize(SIZE, SIZE, 1);
+    p.finish.grain = 0;
+    p.finish.vignette = 0;
+    for (const { id, look } of TRACKS) for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      const c = resolveConditions(t, w, look);
+      if (!c.headlights) continue;
+      p.setExposure(c.seenExposure);
+      p.setGrade(c);
+      const seen = (brake: number): [number, number, number] => {
+        lens.emissiveIntensity = lampLevels({ headlights: 1, brake, drl: 1 }, c.tailLight).tail;
+        p.render(1 / 60);
+        return center(p.renderer);
+      };
+      const [r, g, b] = seen(0), name = `${id} ${t} ${w}: ${r},${g},${b}`;
+      expect(r, name).toBeGreaterThan(145);
+      expect(Math.max(g, b), name).toBeLessThan(r / 2.8);
+      const stop = seen(1);
+      expect(stop[0] + stop[1] + stop[2], `${name} → ${stop}`).toBeGreaterThan((r + g + b) * 2.2);
+    }
+    p.dispose();
+  }, 60_000);
+
+  it('램프 속: 모델마다 빛나는 밝기를 정할 수 있다 — 어두운 회색으로 그린 등(720S의 가는 줄)도 켜지고, 정하지 않은 차는 예전 그대로다', () => {
+    const lit = (range?: readonly [number, number], side = -1): number => {
+      const lamp = createLampUniforms(range);
+      const m = new MeshPhysicalMaterial({ map: whiteTexture(), color: new Color(0.2, 0.2, 0.2), roughness: 0.5 });
+      tuneMaterial(m, 'lamp', { metersPerUnit: 1, lamp });
+      lamp.uLampTail.value = lamp.uLampHead.value = 2;
+      const g = new PlaneGeometry(2, 2);
+      bakeLampSide(g, () => side);
+      return drawQuad(m, g)[0];
+    };
+    const plain = lit();
+    expect(lit([0.06, 0.16])).toBeGreaterThan(plain + 80);
+    // 앞 램프는 그 값과 상관없다
+    expect(lit([0.06, 0.16], 1)).toBe(lit(undefined, 1));
+  });
+
+  it('램프 속: 제 빛을 그려 둔 모델(AMG)의 뒤는 늘 켜진 흰빛이 아니라 미등과 브레이크등을 따르고, 앞은 그대로다', () => {
+    const lit = (side: number, tail: number): [number, number, number] => {
+      const lamp = createLampUniforms([0.05, 0.1]);
+      const m = new MeshPhysicalMaterial({ map: whiteTexture(), color: new Color(0.3, 0.01, 0.01), emissive: 0xffffff, emissiveMap: whiteTexture(), emissiveIntensity: 2, roughness: 0.5 });
+      tuneMaterial(m, 'lamp', { metersPerUnit: 1, lamp });
+      lamp.uLampTail.value = tail;
+      const g = new PlaneGeometry(2, 2);
+      bakeLampSide(g, () => side);
+      return drawQuad(m, g);
+    };
+    const off = lit(-1, 0), run = lit(-1, 0.4), stop = lit(-1, 9);
+    expect(off[1], '꺼진 뒤는 하얗지 않다').toBeLessThan(120);
+    expect(run[0]).toBeGreaterThan(off[0] + 30);
+    expect(run[1]).toBeLessThan(120);
+    expect(stop[0]).toBeGreaterThan(run[0] + 20);
+    expect(lit(LAMP_OFF, 9), '미등이 아닌 곳').toEqual(lit(LAMP_OFF, 0));
+    expect(Math.min(...lit(1, 0)), '앞(주간등)은 늘 켜져 있다').toBeGreaterThan(240);
   });
 
   it('램프 속: 뒤쪽(aLamp<0)은 미등 세기만큼 붉게 빛난다', () => {

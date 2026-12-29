@@ -101,6 +101,8 @@ export class Environment {
   private bakeProps?: Object3D;
   private flashLevel = 0;
   private flashDecay = 0;
+  /** 번개의 세기(0~1). 「움직임 줄이기」를 켠 사람에게는 약하게 친다. */
+  lightning = 1;
   /** 반사맵 굽기용 주변 재질: 도시 평균 반사율(외벽·바닥)로 햇빛·하늘빛을 받아 그늘을 채울 되튐 빛이 된다. */
   private readonly bakeFacade = new MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
   private readonly bakeGround = new MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
@@ -135,7 +137,7 @@ export class Environment {
 
   /** 현재 번개 밝기(0~1). */
   get flash(): number {
-    return this.flashLevel;
+    return this.flashLevel * this.lightning;
   }
 
   apply(c: Conditions, pipeline?: RenderPipeline, opts: ApplyOptions = {}): void {
@@ -155,6 +157,7 @@ export class Environment {
     GLOBAL_UNIFORMS.uSnow.value = c.snowCover;
     GLOBAL_UNIFORMS.uWindowLights.value = c.windowLights;
     GLOBAL_UNIFORMS.uStreetLights.value = c.streetLights;
+    GLOBAL_UNIFORMS.uTailLight.value = c.tailLight;
 
     const clear = 1 - c.cloudCover;
     const horizon = rgb(c.skyHorizon);
@@ -186,6 +189,7 @@ export class Environment {
       pipeline.setGrade(c);
       pipeline.setBloom({ intensity: c.bloomIntensity, threshold: c.bloomThreshold, radius: c.bloomRadius });
       pipeline.setAo({ radius: c.aoRadius, intensity: c.aoIntensity, falloff: c.aoFalloff });
+      if (pipeline.speed) pipeline.speed.lineLight = c.speedLines;
     }
     this.bakeProps = opts.bakeProps;
     this.applyPhotoSky(c);
@@ -457,8 +461,8 @@ export class Environment {
     const cp = camera.position;
     this.updateLightning(dt, c);
     // 번개처럼 짧게 번쩍이는 빛에는 눈 적응이 반응하지 않게 붙잡는다.
-    this.pipeline?.holdExposure(this.flashLevel > 0.01);
-    this.sky.update(dt, cp.x, cp.y, cp.z, this.flashLevel);
+    this.pipeline?.holdExposure(this.flash > 0.01);
+    this.sky.update(dt, cp.x, cp.y, cp.z, this.flash);
     GLOBAL_UNIFORMS.uTime.value += dt;
     GLOBAL_UNIFORMS.uFogSunDirView.value.copy(this.sunDir).transformDirection(camera.matrixWorldInverse);
 
@@ -495,6 +499,6 @@ export class Environment {
     // 한두 번 깜빡이며 사그라든다.
     this.flashLevel = Math.max(0, this.flashLevel - dt * this.flashDecay);
     const flicker = this.flashLevel > 0.3 && Math.random() < 0.15 ? 0.4 : 0;
-    this.hemi.intensity = c.hemiIntensity * (1 + (this.flashLevel + flicker) * 6);
+    this.hemi.intensity = c.hemiIntensity * (1 + (this.flashLevel + flicker) * this.lightning * 6);
   }
 }

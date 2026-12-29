@@ -142,9 +142,10 @@ export class ParticleRenderer {
       ca[n * 4 + 1] = pool.color[c + 1]!;
       ca[n * 4 + 2] = pool.color[c + 2]!;
       ca[n * 4 + 3] = pool.color[c + 3]! * (1 - t) * (g ? 1 : fadeIn);
-      va[n * 3] = pool.vx[i]!;
-      va[n * 3 + 1] = pool.vy[i]!;
-      va[n * 3 + 2] = pool.vz[i]!;
+      const own = !Number.isNaN(pool.streak[i * 3]!);
+      va[n * 3] = own ? pool.streak[i * 3]! : pool.vx[i]!;
+      va[n * 3 + 1] = own ? pool.streak[i * 3 + 1]! : pool.vy[i]!;
+      va[n * 3 + 2] = own ? pool.streak[i * 3 + 2]! : pool.vz[i]!;
       (layer.geometry.getAttribute('iFloor').array as Float32Array)[n] = pool.floor[i]!;
     }
     layers.forEach((layer, k) => {

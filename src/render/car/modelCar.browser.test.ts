@@ -4,6 +4,7 @@ import {
   DataTexture,
   DirectionalLight,
   EquirectangularReflectionMapping,
+  FloatType,
   Mesh,
   MeshLambertMaterial,
   PCFShadowMap,
@@ -14,6 +15,7 @@ import {
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
+  WebGLRenderTarget,
   type Material,
   type MeshPhysicalMaterial,
   type MeshStandardMaterial,
@@ -23,6 +25,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CARS } from '../../data/cars';
 import { STOCK_PAINTS } from '../../data/stockPaints';
+import { GLOBAL_UNIFORMS } from '../core/materialPatch';
 import { loadsPending } from '../core/pendingLoads';
 import type { CarModel } from './buildCar';
 import { lensSide } from './carMaterials';
@@ -306,8 +309,11 @@ describe('뒤 램프(실린 차 모델 12종)', () => {
     ai.dispose();
   }, 60_000);
 
+  /** 미등이 렌즈가 아니라 램프 속에만 있어 자리를 정해 준 차(ModelFit.tail). */
+  const PLACED = ids.filter((id) => CAR_MODEL_FITS[id]!.tail);
+
   it.each(ids)(
-    '%s: 뒤 램프 속 빛 표시 — RX-7만 투명 덮개 아래 미등이 아닌 곳(방향지시등·후진등 자리, 0)이 있고 나머지는 예전처럼 뒤가 모두 미등(−1)',
+    '%s: 뒤 램프 속 빛 표시 — RX-7의 투명 덮개 아래와 자리를 정해 준 차의 그 밖(반사판·번호판등·후진등)은 미등이 아니고, 나머지 차는 뒤가 모두 미등(−1)',
     async (id) => {
       const car = specOf(id);
       const fit = CAR_MODEL_FITS[id]!;
@@ -318,9 +324,10 @@ describe('뒤 램프(실린 차 모델 12종)', () => {
       const near = lampSides(ai.root);
       const own = lampSides(player.root);
       // 플레이어와 AI 가까운 버전은 같은 원본 정점을 다른 길(합친 뒤 / 원본 계층)로 굽는다 — 좌표가 어긋나면 수가 갈린다.
-      if (id === 'mazda-rx7') expect(near, '플레이어 = AI 가까운 버전').toEqual(own);
+      const some = id === 'mazda-rx7' || PLACED.includes(id);
+      if (some) expect(near, '플레이어 = AI 가까운 버전').toEqual(own);
       for (const [name, s] of [['플레이어', own], ['AI 가벼운 버전', lite], ['AI 가까운 버전', near]] as const) {
-        if (id === 'mazda-rx7') {
+        if (some) {
           expect(s.lit, `${name} 미등`).toBeGreaterThan(0);
           expect(s.off, `${name} 미등이 아닌 곳`).toBeGreaterThan(0);
         } else expect(s.off, `${name} 미등이 아닌 곳`).toBe(0);
@@ -329,6 +336,57 @@ describe('뒤 램프(실린 차 모델 12종)', () => {
       if (id !== 'mazda-rx7') for (const m of [player, ai]) expect(lensMeshes(m.root, 'cover'), '빛나지 않는 렌즈').toHaveLength(0);
       player.dispose();
       ai.dispose();
+    },
+    60_000,
+  );
+
+  it.each(ids)(
+    '%s: 뒤에서 보면 양쪽 미등이 빨갛게 켜져 있고, 브레이크를 밟으면 훨씬 밝다(내 차 · 가까운 상대 · 먼 상대)',
+    async (id) => {
+      const W = 640, H = 280, car = specOf(id), fit = CAR_MODEL_FITS[id]!;
+      const r = new WebGLRenderer({ canvas: document.createElement('canvas') });
+      const target = new WebGLRenderTarget(W, H, { type: FloatType });
+      const camera = new PerspectiveCamera(22, W / H, 0.1, 50);
+      camera.position.set(0, 1, -7.4);
+      camera.lookAt(0, 0.72, 0);
+      r.setRenderTarget(target);
+      /** 불빛 하나 없는 곳에서 뒤를 그린다: 빛나는 화소의 수(왼쪽 · 오른쪽 절반), 빛의 세기(가운데 값 · 위에서 넷째), 빨갛지 않은 화소의 수. */
+      const seen = (model: CarModel, brake: number): { lit: [number, number]; mid: number; high: number; odd: number } => {
+        model.setLights({ headlights: 1, brake, reverse: 0, drl: 1 });
+        const scene = new Scene(), px = new Float32Array(W * H * 4), lit: [number, number] = [0, 0], light: number[] = [];
+        scene.add(model.root);
+        r.clear();
+        r.render(scene, camera);
+        r.readRenderTargetPixels(target, 0, 0, W, H, px);
+        let odd = 0;
+        for (let i = 0; i < W * H; i++) {
+          const [red, g, b] = [px[i * 4]!, px[i * 4 + 1]!, px[i * 4 + 2]!];
+          if (Math.max(red, g, b) < 0.05) continue;
+          if (Math.max(g, b) > red * 0.2) odd++;
+          else {
+            lit[i % W < W / 2 ? 0 : 1]++;
+            light.push(red);
+          }
+        }
+        light.sort((a, b) => a - b);
+        return { lit, mid: light[light.length >> 1] ?? 0, high: light[Math.floor(light.length * 0.75)] ?? 0, odd };
+      };
+      const [run] = GLOBAL_UNIFORMS.uTailLight.value;
+      const player = await loadModelCar(car, fit), ai = createAiCar(await loadCarTemplate(car, fit), car, 0xffffff);
+      for (const [name, model, near] of [['내 차', player, true], ['가까운 상대', ai, true], ['먼 상대', ai, false]] as const) {
+        if (model === ai) ai.setNear(near);
+        const go = seen(model, 0), stop = seen(model, 1), what = `${name} ${JSON.stringify({ go, stop })}`;
+        for (const n of go.lit) expect(n, what).toBeGreaterThan(40);
+        expect(go.odd, what).toBeLessThan(4);
+        // 렌즈가 겹친 만큼 더해진다: 두 배를 넘으면 살구색으로 바래고, 절반이 안 되면 꺼진 것처럼 보인다.
+        expect(go.high, what).toBeLessThan(run * 2);
+        expect(go.mid, what).toBeGreaterThan(run * 0.45);
+        expect(stop.mid, what).toBeGreaterThan(go.mid * 12);
+      }
+      player.dispose();
+      ai.dispose();
+      target.dispose();
+      r.dispose();
     },
     60_000,
   );

@@ -890,8 +890,8 @@
   }
 }
 
-/* 연출 중(결승 슬로모션·결과표): 주행 HUD는 걷고 결과표(기록 도전은 결과 판)만 남긴다. */
-.hud.is-cinema > :not(.hud-results, .hud-cr) {
+/* 연출 중(결승 슬로모션·결과표): 주행 HUD는 걷고 결과표(기록 도전은 결과 판)와 그 화면의 로고만 남긴다. */
+.hud.is-cinema > :not(.hud-results, .hud-cr, .hud-mark) {
   opacity: 0 !important;
   transition: opacity 0.25s;
 }
@@ -927,6 +927,51 @@
   from {
     opacity: 0;
     transform: translate(calc(60 * var(--u)), -50%);
+  }
+}
+
+/*
+ * 결과 화면의 로고와 주소: 메인 화면의 로고와 같은 자리 · 크기(main.css .mn-brand). 결과가 뜰 때 타이밍 타워가 걷혀 비는 곳이다.
+ * 결과 위에 계정 · 랭킹 화면을 열면 그 화면의 자리라 감춘다(account.css · leaderboard.css).
+ */
+.hud-mark {
+  position: absolute;
+  left: var(--safe-x);
+  top: var(--safe-y);
+  top: round(var(--safe-y), 1px);
+  display: none;
+  align-items: center;
+  gap: calc(18 * var(--u));
+  font-size: var(--fs-20);
+  letter-spacing: 0.02em;
+  color: rgba(var(--paper-rgb), 0.86);
+  text-shadow: var(--hud-ts);
+}
+
+.hud:has(> :is(.hud-results, .hud-cr):not([hidden])) > .hud-mark {
+  display: flex;
+  animation: hud-mark-in 0.6s ease-out both;
+}
+
+.hud-mark img {
+  display: block;
+  height: max(calc(44 * var(--px)), calc(60 * var(--u)));
+  height: round(max(calc(44 * var(--px)), calc(60 * var(--u))), 1px);
+  width: auto;
+}
+
+/* 좁은 창에서는 결과표가 왼쪽까지 온다 → 주소를 로고 아래로 */
+@media (max-width: 1023px) {
+  .hud-mark {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(8 * var(--u));
+  }
+}
+
+@keyframes hud-mark-in {
+  from {
+    opacity: 0;
   }
 }
 

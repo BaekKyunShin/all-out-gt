@@ -119,7 +119,7 @@ describe('설정 — 포커스한 값의 설명', () => {
     expect(view().textContent).toContain('가장 선명합니다');
     // 언제 적용되는지를 설명 문장 바로 아래 줄에 알린다(값 이름 옆이 아니다).
     const note = view().querySelector('.mn-set__dnote')!;
-    expect(note.textContent).toBe('바꾼 품질은 설정에서 나갈 때 게임을 다시 열어 적용합니다.');
+    expect(note.textContent).toBe('설정에서 나가면 게임이 다시 열리면서 적용됩니다.');
     expect(note.previousElementSibling?.classList.contains('mn-set__summary')).toBe(true);
     expect(m.$('.mn-set__dhead .mn-set__dnote')).toBeNull();
     expect(lineNames()).toEqual(['해상도', '계단 제거', '그림자', '장식 밀도']);
@@ -188,7 +188,7 @@ describe('설정 — 포커스한 값의 설명', () => {
     expect(head()).toEqual(['그래픽 품질', '낮음']);
     expect(lineValues()).toEqual(['최대 1×', '끔', '1024', '55%']);
     // 낮음에서도 버거우면 해상도를 더 낮춘다
-    expect(view().textContent).toContain('해상도를 자동으로 낮춰');
+    expect(view().textContent).toContain('조금 흐리게 그려 부드럽게');
   });
 
   it('그래픽 품질을 직접 바꾸면 출발 전 품질 안내는 다시 묻지 않는다', async () => {

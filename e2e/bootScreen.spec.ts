@@ -321,8 +321,9 @@ test.describe('그래픽 가속이 꺼진 PC(CPU로 그린다): 까닭 없이 1�
     await artStands(page);
     // 무거운 시작은 아직 하지 않았다
     await expect(page.locator('html')).not.toHaveAttribute('data-ready', '1');
-    await expect(page.getByRole('button', { name: '그래도 열기' })).toBeFocused();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter'); // 글을 읽지 않고 친 Enter로는 열리지 않는다
+    await expect(status(page)).toContainText('그래픽 가속이 꺼져 있습니다');
+    await page.getByRole('button', { name: '그래도 열기' }).click();
     await expect(page.locator('.mn-title')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: '그래도 열기' })).toHaveCount(0);
     await page.reload();
@@ -334,7 +335,7 @@ test.describe('그래픽 가속이 꺼진 PC(CPU로 그린다): 까닭 없이 1�
     await page.getByRole('link', { name: '게임 시작' }).first().click();
     const sheet = page.getByRole('dialog', { name: '그래픽 가속이 꺼져 있습니다' });
     await expect(sheet).toBeVisible();
-    await expect(sheet).toContainText('브라우저 설정에서 그래픽 가속을 켜고 브라우저를 다시 시작해 주세요.');
+    await expect(sheet).toContainText('브라우저 설정에서 ‘가속’을 검색해 켜고 브라우저를 다시 시작해 주세요.');
     expect(new URL(page.url()).pathname).toBe('/');
     await sheet.getByRole('link', { name: '그래도 열기' }).click();
     await expect(page).toHaveURL(/\/play\//);

@@ -15,7 +15,7 @@ import { PromptBar, type Prompt } from '../src/ui/kit/promptBar';
 
 // HUD 확인용: 가짜 경기(속도·기어·랩·순위)를 돌려 HUD·결과표·시네마틱 자막을 움직인다.
 // 주소 옵션: ?t=초(그 시점까지 빨리 감기) &pause(멈춤) &ev(전기차) &track=proving(실제 트랙) &juice(니어미스·추월·체인 자동 시연)
-//            &bg=snow(밝은 눈 장면 — 흰 바탕 위 가독성) &show=results|podium|title|finish|lights|hint(그 화면으로 바로 연다)
+//            &bg=snow(밝은 눈 장면 — 흰 바탕 위 가독성) &show=results|podium|title|finish|lights|hint|stuck|wrong(그 화면으로 바로 연다 — 끝 둘은 막혔을 때 · 거꾸로 달릴 때)
 //            &notag(드라이버 약칭·팀 색 없이 차 이름만 — 게임이 값을 안 줄 때의 순위표·결과표)
 //            &bars=0.55(레터박스 두께를 그 값으로 — 결승 연출 뒤 결과표가 뜬 상태 확인: show=results&bars=0.55)
 //            &challenge=ahead|behind|first(기록 도전 HUD: 타워·차이 딱지/첫 판 메모·반투명한 차 이름표와 미니맵 고리·조작 안내의 다시 시작 키)
@@ -686,6 +686,13 @@ async function main(): Promise<void> {
       break;
     case 'hint':
       hint.setVisible(true);
+      break;
+    case 'stuck':
+      hint.setLayout('stuck');
+      break;
+    case 'wrong':
+      hint.setLayout('wrong');
+      hud.setWarning('WRONG WAY');
       break;
     case 'hint-big':
       hint.setLayout('big');

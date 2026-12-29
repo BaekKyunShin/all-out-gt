@@ -32,6 +32,7 @@ import { lodPolicy } from '../render/car/carLod';
 import { modelFitFor } from '../render/car/carModels';
 import { loadModelCar } from '../render/car/modelCar';
 import { CarView, type Pose } from '../render/car/carView';
+import { hoodEyeOf, lookFromHood } from '../render/car/hoodEye';
 import { FirstUse } from '../render/core/firstUse';
 import { DynamicResolution } from '../render/core/dynamicResolution';
 import { loadsPending } from '../render/core/pendingLoads';
@@ -102,6 +103,7 @@ import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
 import { rivalLineup, shuffled, type RivalEntry } from './lineup';
 import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, turnedOrigin, type StageFocus, type StageRoom } from './menuStage';
+import { LostWatch, type Lost } from './lostWatch';
 import type { Presence } from './pageGuard';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
@@ -283,7 +285,9 @@ export class Game {
   private readonly raceDrift = new DriftScore();
   private driftVoice?: DriftVoice;
   private readonly racePack = new CarPack();
-  private wrongWayShown = false;
+  private readonly lostWatch = new LostWatch();
+  /** 지금 막혔거나 거꾸로 달리는 중인가. */
+  private lost: Lost | undefined;
   private standingsTimer = 0;
   private readonly sectorColors: SectorColor[] = [null, null, null];
   /** 레이스 연출 단계: 출발 전 시네마틱 → 카운트다운 → 경주 → 결승 슬로모션 → 결과표. */
@@ -422,7 +426,7 @@ export class Game {
   private cameraMode: CameraMode = 'chase';
   private shake = 0;
   /** 속도감 세기(표는 speedFeel.ts, ?comfort=0~1로 번짐·흔들림만 줄일 수 있음). */
-  private readonly feel = new SpeedFeel(SPEED_FEEL, comfortFromQuery(location.search));
+  private readonly feel = new SpeedFeel(SPEED_FEEL);
   /** 모션 블러가 따로 계산할 차들(0번 = 플레이어). */
   private readonly blurBodies: Object3D[] = [];
   /** 가로등·벽 이음매·상대 차를 스칠 때 휙 소리(듣는 위치 = 카메라). */
@@ -444,7 +448,7 @@ export class Game {
   private exhaustVoice?: ExhaustVoice;
   private scrapeVoice?: ScrapeVoice;
   private rewardVoice?: RewardVoice;
-  private readonly shiftKick = new ShiftKick(comfortFromQuery(location.search));
+  private readonly shiftKick = new ShiftKick();
   private readonly frameHit = new FrameHit();
   /** 이번 프레임 가장 센 충돌음 세기(0~1)와, 충돌음을 너무 잦게 겹치지 않게 하는 쉬는 시간. */
   private impact = 0;
@@ -667,10 +671,14 @@ export class Game {
     this.startRace();
     this.beginShow(true);
 
-    // 움직임 줄이기 설정: 메뉴 카메라가 화면 전환 때 미끄러지지 않고, 머무는 동안에도 멈춰 있는다.
-    this.stage.setReducedMotion(this.still.matches);
+    // 움직임 줄이기 설정: 메뉴 카메라가 화면 전환 때 미끄러지지 않고, 머무는 동안에도 멈춰 있는다. 달리는 화면은 흔들림 · 번짐 · 번쩍임이 약하다.
+    const calmDown = (still: boolean): void => {
+      this.stage.setReducedMotion(still);
+      this.feel.comfort = this.shiftKick.comfort = this.env.lightning = comfortFromQuery(location.search, still);
+    };
+    calmDown(this.still.matches);
     this.still.addEventListener('change', (e) => {
-      this.stage.setReducedMotion(e.matches);
+      calmDown(e.matches);
       this.lobby?.cars.setReducedMotion(e.matches);
     });
 
@@ -1082,7 +1090,7 @@ export class Game {
     this.drift.total = 0;
     this.resetJuice();
     this.sectorColors.fill(null);
-    this.wrongWayShown = false;
+    this.lostWatch.reset();
     this.savePrev();
     this.rivals.savePrev();
     this.snapCameras();
@@ -1319,7 +1327,7 @@ export class Game {
     this.hud.showResults(rows, '레이스 결과', {
       position: me.position,
       total: rows.length,
-      subtitle: `${this.def.name.ko} · ${this.laps}랩 · ${TIME_LABEL[this.time]} · ${WEATHER_LABEL[this.weather]}`,
+      subtitle: `${this.def.name.ko} · ${this.laps}랩 · ${this.conditionsLabel}`,
       note: this.resultNote?.(),
     });
     const player = session.entrants[0]!;
@@ -1429,6 +1437,11 @@ export class Game {
     hud.setRoomResults(end?.board);
   }
 
+  /** 결과 화면의 작은 줄에 적는 조건(「노을 · 맑음」). */
+  private get conditionsLabel(): string {
+    return `${TIME_LABEL[this.time]} · ${WEATHER_LABEL[this.weather]}`;
+  }
+
   /**
    * 기록 도전 결승(연출 없음 → 결승 프레임에 results): 기록을 내고 결과 판을 띄운다. 결과 판이 미니맵·계기·타워를 걷는다
    * (Hud.showChallengeResult), 주행 조작 안내는 updateShowScreen이 끈다. 위쪽 알림 NEW BEST·결승 연출(setCinema)은 쓰지 않는다 —
@@ -1448,7 +1461,7 @@ export class Game {
       // 온라인 기록판에 올릴 판이면 저장 바로 뒤 여기서 올리기를 시작한다(조작 기록 검사·요청도 결승 프레임이 아니라 이 미룬 작업에서).
       const board = this.onlineRank.finish(() => c.finish(), finished.lapMs ?? 0, c.store);
       if (this.challenge !== c || this.kind !== 'challenge' || this.mode !== 'race') return;
-      this.onlineRank.show(board);
+      this.onlineRank.show({ ...board, view: { ...board.view, subtitle: `${this.def.name.ko} · ${this.conditionsLabel}` } });
       if (chimesRecord(board.view)) this.rewardVoice?.record();
       this.onChallengeFinished?.(board.view);
     }, 0);
@@ -1561,7 +1574,7 @@ export class Game {
     const mode = this.show.camera;
     if (mode === null) {
       if (push > 0) {
-        cam.translateZ(push * (this.cameraMode === 'hood' ? 0.25 : 1));
+        cam.translateZ(push * (this.cameraMode === 'hood' ? 0.06 : 1)); // 보닛 시점은 바로 뒤가 앞유리다
         cam.updateMatrixWorld();
       }
       return;
@@ -1626,7 +1639,7 @@ export class Game {
     const layout =
       this.turning || (challenge && (this.introHold || this.session.phase === 'finished'))
         ? 'off'
-        : hintLayout({ phase: s.phase, sinceGo: s.phase === 'race' ? s.t : 0, manual: this.hintManual, quiet: challenge && this.challengeQuiet, room: this.kind === 'room' });
+        : hintLayout({ phase: s.phase, sinceGo: s.phase === 'race' ? s.t : 0, manual: this.hintManual, quiet: challenge && this.challengeQuiet, room: this.kind === 'room', lost: this.lost, idle: this.lostWatch.idle });
     this.hint.setLayout(layout);
     if (s.phase !== this.shownPhase) {
       this.shownPhase = s.phase;
@@ -2968,7 +2981,7 @@ export class Game {
     target.fovKick = feel.fov;
     // GO 펀치: 화각 킥·흔들림(카메라 밀림은 applyShowCamera에서).
     const punch = this.show.punch();
-    target.fovKick += punch.fov;
+    target.fovKick += punch.fov * this.feel.comfort;
     target.shake += punch.shake;
     // 올려 변속 킥 + 벽을 긁는 동안의 떨림
     const kick = this.shiftKick.update(dt, ef.upshift);
@@ -2977,7 +2990,7 @@ export class Game {
     this.chase.update(dt, target);
     this.far.update(dt, target);
     this.applyCamera(target);
-    this.applyShowCamera(punch.push);
+    this.applyShowCamera(punch.push * this.feel.comfort);
     this.turnCamera();
     // 반투명한 차는 카메라 자리가 정해진 뒤(가까우면 흐려진다·이름표 투영).
     const ghostOnMap = c ? this.updateGhost(c, alpha, dt) : false;
@@ -3027,7 +3040,7 @@ export class Game {
     this.pipeline.finish.speedVignette = feel.vignette * calm;
     this.pipeline.finish.speedDesaturate = feel.desaturate * calm;
     // 번개 + GO·결승 통과 순간의 짧은 번쩍임.
-    const flash = punch.flash + this.finishFlash;
+    const flash = (punch.flash + this.finishFlash) * this.feel.comfort;
     this.finishFlash = Math.max(0, this.finishFlash - real * 0.6);
     this.pipeline.finish.setFlash(this.env.flash * 0.35 + flash * FLASH_TINT[0], this.env.flash * 0.38 + flash * FLASH_TINT[1], this.env.flash * 0.45 + flash * FLASH_TINT[2]);
 
@@ -3051,8 +3064,9 @@ export class Game {
       this.readLap(!c);
     }
     const pp = session.entrants[0]!.progress;
-    if (pp.wrongWay && !this.wrongWayShown) this.hud.notify('WRONG WAY', 'warning');
-    this.wrongWayShown = pp.wrongWay;
+    // 막혔거나 거꾸로 달리는 동안: 경고 판을 붙잡아 두고, 조작 안내 판에 그때 누를 키를 보인다(updateShowScreen).
+    this.lost = this.show.phase === 'race' ? this.lostWatch.update(dt, v, this.input, pp.wrongWay) : undefined;
+    this.hud.setWarning(this.lost === 'wrong' ? 'WRONG WAY' : null);
     let banked = run && !back ? run.banked : soloBanked;
     if (!c && !room) {
       // 기록 도전은 드리프트 점수·부스트 충전을 SoloRun이 틱마다 했다(계기 사건도 틱 루프에서 넘겼다).
@@ -3353,18 +3367,16 @@ export class Game {
   private applyCamera(target: ReturnType<Game['cameraTarget']>): void {
     const cam = this.camera;
     if (this.cameraMode === 'hood') {
-      const s = Math.sin(target.yaw);
-      const c = Math.cos(target.yaw);
-      cam.position.set(target.x + s * 0.6, target.y + 1.15, target.z + c * 0.6);
-      cam.lookAt(target.x + s * 30, target.y + 0.9, target.z + c * 30);
+      lookFromHood(cam, this.carView.model, hoodEyeOf(CARS[this.carIndex]!), target.yaw);
       cam.fov = 70 + Math.min(12, Math.abs(target.speed) * 0.12) + target.fovKick;
     } else {
       const ch = this.cameraMode === 'far' ? this.far : this.chase;
       cam.position.set(ch.position.x, ch.position.y, ch.position.z);
       cam.lookAt(ch.look.x, ch.look.y, ch.look.z);
       cam.rotateZ(ch.roll);
-      cam.translateX(ch.shakeOffset.x);
-      cam.translateY(ch.shakeOffset.y);
+      // 어디서 온 흔들림이든 여기서 줄인다(부스트 · 변속의 것은 이미 줄어 있어 더 약하다)
+      cam.translateX(ch.shakeOffset.x * this.feel.comfort);
+      cam.translateY(ch.shakeOffset.y * this.feel.comfort);
       cam.fov = ch.fov + target.fovKick;
     }
     cam.updateProjectionMatrix();

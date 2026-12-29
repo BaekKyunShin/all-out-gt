@@ -435,6 +435,37 @@ describe('Hud notifications', () => {
   });
 });
 
+describe('거꾸로 달리는 동안의 판(setWarning)', () => {
+  const finish = (): void => q('.hud-banner').getAnimations({ subtree: true }).forEach((a) => a.finish());
+
+  it('같은 판이 풀릴 때까지 떠 있고, 풀리면 바로 사라진다', async () => {
+    hud.setWarning('WRONG WAY');
+    expect(text('.hud-banner__text')).toBe('WRONG WAY');
+    expect(has('.hud-banner', 'is-warning')).toBe(true);
+    finish();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(q('.hud-banner').hidden).toBe(false);
+    expect(Number(getComputedStyle(q('.hud-banner')).opacity)).toBe(1);
+    // 프레임마다 불러도 처음부터 다시 펼치지 않는다
+    const [first] = q('.hud-banner').getAnimations();
+    hud.setWarning('WRONG WAY');
+    expect(q('.hud-banner').getAnimations()[0]).toBe(first);
+    hud.setWarning(null);
+    expect(q('.hud-banner').hidden).toBe(true);
+  });
+
+  it('다른 알림이 떠 있으면 그 자리를 바로 넘겨받고, 그동안 온 알림은 풀린 뒤에 나온다', () => {
+    hud.notify('FINAL LAP');
+    hud.setWarning('WRONG WAY');
+    expect(text('.hud-banner__text')).toBe('WRONG WAY');
+    hud.notify('NEW BEST LAP', 'record');
+    expect(text('.hud-banner__text')).toBe('WRONG WAY');
+    hud.setWarning(null);
+    expect(text('.hud-banner__text')).toBe('NEW BEST LAP');
+    expect(has('.hud-banner', 'is-record')).toBe(true);
+  });
+});
+
 describe('Hud lifecycle', () => {
   it('does not touch the DOM when nothing changes between frames', () => {
     hud.setTrack(circle(500, 100), 0);

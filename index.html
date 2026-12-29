@@ -218,8 +218,8 @@
       #boot.is-failed .boot-status {
         top: calc(100% + 24 * var(--u));
         left: 0;
-        /* 첫 줄이 한 줄에 들도록 넉넉히(22em), 좁은 창에서도 화면 밖으로 나가지 않게(로고 왼쪽 96u + 여백 16px). */
-        width: min(max(100%, 22em), calc(100vw - 96 * var(--u) - 16px));
+        /* 첫 줄이 한 줄에 들도록 넉넉히(26em), 좁은 창에서도 화면 밖으로 나가지 않게(로고 왼쪽 96u + 여백 16px). */
+        width: min(max(100%, 26em), calc(100vw - 96 * var(--u) - 16px));
         height: auto;
         margin: 0;
         overflow: visible;
@@ -362,7 +362,7 @@
       <div class="boot-mark">
         <img src="/assets/brand/logo.svg" width="798.98" height="260" alt="" />
         <div class="boot-bar"></div>
-        <p class="boot-slow">처음 열 때는 조금 더 걸립니다</p>
+        <p class="boot-slow">조금만 더 기다려 주세요</p>
         <p
           class="boot-status"
           role="status"

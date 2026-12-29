@@ -11,6 +11,7 @@ const COMMON = /* glsl */ `
 uniform float strength;
 uniform float aberration;
 uniform float lines;
+uniform float lineLight;
 uniform vec2 center;
 
 float hash11(float p) {
@@ -28,7 +29,7 @@ vec3 speedLines(vec2 dir, float dist) {
   float across = 1.0 - abs(fract(a * 180.0) - 0.5) * 2.0;
   float flow = fract(dist * 1.6 - time * (1.4 + h * 1.8) + h * 9.0);
   float streak = step(0.82, h) * pow(across, 6.0) * smoothstep(0.55, 0.95, flow) * smoothstep(0.32, 0.75, dist);
-  return vec3(0.85, 0.95, 1.0) * streak * lines * 1.4;
+  return vec3(0.85, 0.95, 1.0) * streak * lines * lineLight;
 }
 `;
 
@@ -116,6 +117,7 @@ export class SpeedEffect extends Effect {
         ['strength', new Uniform(0)],
         ['aberration', new Uniform(0)],
         ['lines', new Uniform(0)],
+        ['lineLight', new Uniform(1.4)],
         ['center', new Uniform(new Vector2(0.5, 0.47))],
         ...(motion?.uniforms ?? []),
       ]),
@@ -140,5 +142,10 @@ export class SpeedEffect extends Effect {
   /** 0~1: 속도선. */
   set lines(v: number) {
     this.uniforms.get('lines')!.value = v;
+  }
+
+  /** 속도선의 밝기(장면의 빛 — Conditions.speedLines). 조건이 바뀔 때 정한다. */
+  set lineLight(v: number) {
+    this.uniforms.get('lineLight')!.value = v;
   }
 }

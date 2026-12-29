@@ -80,7 +80,7 @@ describe('그래픽 장치가 멈췄을 때', () => {
     const loop = vi.spyOn(inside(), 'frame');
     const restore = await lose();
     expect(told()).toBe(true);
-    expect(status()).toMatch(/^그래픽 장치가 멈췄습니다\n(?:F5를|⌘R을) 눌러 새로 고침해 주세요$/);
+    expect(status()).toMatch(/^그래픽 장치가 멈췄습니다\n(?:Ctrl|⌘) R 새로 고침$/);
     expect(getComputedStyle(boot.app.querySelector('#ui-root')!).visibility).toBe('hidden');
     // 이어 달릴 수 없는 판이라, 새로 고칠 때 「나가시겠습니까?」를 묻지 않는다
     expect([app.game.racing, asksToStay()]).toEqual([false, false]);

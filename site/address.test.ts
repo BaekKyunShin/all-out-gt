@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { SITE_HOST } from '../src/core/brand/logo';
 
 /** 공개 주소. 바꿀 때는 이 값부터 고치면 놓친 자리를 아래 시험이 알려 준다. */
 const HOST = 'alloutgt.com';
@@ -30,6 +31,10 @@ it('검색 등록 소유 확인 태그를 지킨다 — 지우면 등록이 풀�
   expect(values('naver-site-verification')).toEqual(['eb01bc5595644cd44f93d5ad52cafaa4e20f96b0', '7c22421b9d3efb6983b1b38a2a6151ae1e877a4b']);
   // 구글의 새 주소는 DNS의 TXT 레코드로 확인했다 — 여기 있는 것은 옛 주소의 값이다.
   expect(values('google-site-verification')).toEqual(['WiPIUa3kmb79RZnTtR_wN2tbGqZZvmHjPGqba17EORs']);
+});
+
+it('게임의 결과 화면이 로고 옆에 적는 주소도 같다', () => {
+  expect(SITE_HOST).toBe(HOST);
 });
 
 describe('옛 주소의 영구 이동(vercel.json)', () => {

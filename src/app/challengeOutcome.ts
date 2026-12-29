@@ -37,6 +37,8 @@ export interface OutcomeRow {
 export interface OutcomeView {
   kind: OutcomeKind;
   title?: string;
+  /** 어느 서킷의 기록인가(Game이 결과 판을 띄울 때 붙인다). */
+  subtitle?: string;
   rows: OutcomeRow[];
   note?: string;
   /**

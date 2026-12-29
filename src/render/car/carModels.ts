@@ -27,14 +27,14 @@ export const CAR_MODEL_FITS: Partial<Record<string, ModelFit>> = {
   // `mazda:BumperR6_…`에서 `:`를 지운 것(노드 하나에 프리미티브 하나라 메시 이름 = 노드 이름).
   'mazda-rx7': maxFamily('mazda-rx7', { reflector: '^mazdaBumperR' }),
   'audi-r8-v10': maxFamily('audi-r8-v10'),
-  'mercedes-amg-gt-black-series': maxFamily('mercedes-amg-gt-black-series'),
+  'mercedes-amg-gt-black-series': maxFamily('mercedes-amg-gt-black-series', { tail: { height: [0.6, 0.85], lit: [0.04, 0.08], gain: 4.5 } }),
   'ford-mustang-gt500': rewardFamily('ford-mustang-gt500'),
   'bmw-m4-csl': rewardFamily('bmw-m4-csl'),
-  'porsche-taycan-turbo-gt': rewardFamily('porsche-taycan-turbo-gt'),
+  'porsche-taycan-turbo-gt': rewardFamily('porsche-taycan-turbo-gt', { tail: { height: [0.6, 1], lit: [0.08, 0.18], gain: 2 } }),
   'nissan-gtr-nismo': rewardFamily('nissan-gtr-nismo'),
   'porsche-911-gt3-rs': rewardFamily('porsche-911-gt3-rs'),
-  'ferrari-812-competizione': rewardFamily('ferrari-812-competizione'),
-  'mclaren-720s': rewardFamily('mclaren-720s'),
+  'ferrari-812-competizione': rewardFamily('ferrari-812-competizione', { tail: { height: [0.7, 1], lit: [0.06, 0.2], gain: 2 } }),
+  'mclaren-720s': rewardFamily('mclaren-720s', { tail: { height: [0.64, 0.9], lit: [0.08, 0.17], gain: 2 } }),
   // 이 모델만 차체 도장 재질 이름이 RED_PAINT다(다른 차의 RED_PAINT는 색을 바꾸지 않는 강조색이라 계열 규칙에는 넣지 않는다).
   'lamborghini-aventador-svj': rewardFamily('lamborghini-aventador-svj', { paint: '^red_paint$' }),
   'bugatti-chiron-super-sport': rewardFamily('bugatti-chiron-super-sport'),

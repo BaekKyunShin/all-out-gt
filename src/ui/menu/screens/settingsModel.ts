@@ -90,9 +90,11 @@ export function qualityDetail(level: QualityChoice, devicePixelRatio: number): Q
   const auto = ladder.length > 1;
   const top = ladder[0]!.pixelRatio;
   const bottom = ladder[ladder.length - 1]!.pixelRatio;
-  // 자동 조절이 실제로 낮추는 것: 해상도 단계가 있으면 해상도, MSAA 단계뿐이면(화면 배율 1) 계단 제거.
+  // 자동 조절이 실제로 낮추는 것: 해상도 단계가 있으면 해상도, MSAA 단계뿐이면(화면 배율 1) 계단 제거. 「낮음」은 1배 밑까지 내려가 눈에 띄게 흐려진다.
   const follow = !auto
     ? '해상도는 자동으로 바뀌지 않습니다.'
+    : bottom < 1
+    ? '화면이 끊기면 조금 흐리게 그려 부드럽게 달립니다.'
     : `프레임이 떨어지면 ${top > bottom ? '해상도' : '계단 제거'}를 자동으로 낮춰 60 fps를 지킵니다.`;
   return {
     summary: `${QUALITY_LEAD[level]}\n${follow}`,
@@ -107,7 +109,7 @@ export function qualityDetail(level: QualityChoice, devicePixelRatio: number): Q
 }
 
 /** 그래픽 품질은 게임을 켤 때 한 번 읽는다(`src/app/App.ts` launchFor) → 설정에서 나올 때 App이 페이지를 다시 연다(leftSettings). */
-export const QUALITY_NOTE = '바꾼 품질은 설정에서 나갈 때 게임을 다시 열어 적용합니다.';
+export const QUALITY_NOTE = '설정에서 나가면 게임이 다시 열리면서 적용됩니다.';
 
 export interface VolumeStep {
   name: string;

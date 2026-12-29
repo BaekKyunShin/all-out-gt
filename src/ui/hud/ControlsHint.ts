@@ -3,8 +3,8 @@ import './controls.css';
 import { FULLSCREEN_LABEL, RETRY_LABEL } from '../copy';
 import { h } from './dom';
 
-/** 조작 안내 배치: 끔 · 가운데에 크게(카운트다운) · 아래(달리는 중). */
-export type HintLayout = 'off' | 'big' | 'normal';
+/** 조작 안내 배치: 끔 · 가운데에 크게(카운트다운) · 아래(달리는 중) · 아래에 지금 누를 키만(막혔을 때 · 거꾸로 달릴 때). */
+export type HintLayout = 'off' | 'big' | 'normal' | 'stuck' | 'wrong';
 
 export interface KeyHint {
   keys: readonly string[];
@@ -19,7 +19,7 @@ export const DRIVE_HINTS: readonly KeyHint[] = [
   { keys: ['↓'], label: '브레이크·후진' },
   { keys: ['←', '→'], label: '방향 전환' },
   { keys: ['Space'], label: '누르는 동안 드리프트', lead: '누르는 동안' },
-  { keys: ['Shift'], label: '부스트' },
+  { keys: ['Shift'], label: '드리프트로 채우는 부스트', lead: '드리프트로 채우는' },
 ];
 
 /** Esc가 하는 일: 혼자면 일시정지, 친구 방은 멈출 수 없어 포기뿐이다. */
@@ -32,6 +32,10 @@ export const OTHER_HINTS: readonly KeyHint[] = [
   { keys: ['Esc'], label: PAUSE_LABEL },
   { keys: ['H'], label: '안내 숨기기' },
 ];
+
+/** 막혔거나 거꾸로 달릴 때 누를 키. */
+const RECOVER: KeyHint = OTHER_HINTS.find((k) => k.keys[0] === 'R')!;
+const HELP_HINTS: Readonly<Record<'stuck' | 'wrong', readonly KeyHint[]>> = { stuck: [RECOVER, { keys: ['↓'], label: '후진' }], wrong: [RECOVER] };
 
 /** 전체 화면(F). 지원하는 브라우저에서만 주행 안내 아래 줄 끝에 붙인다(일시정지 화면은 조작 안내 줄 끝 칸에 따로 있다). */
 export const FULLSCREEN_HINT: KeyHint = { keys: ['F'], label: FULLSCREEN_LABEL.off };
@@ -74,6 +78,8 @@ export class ControlsHint {
   private readonly esc: Element;
   /** F의 이름(전체 화면을 지원하지 않으면 없다). */
   private readonly full: Element | undefined;
+  /** 지금 누를 키만 놓는 줄(처음 막혔을 때 만든다). */
+  private help: { layout: HintLayout; row: HTMLElement } | undefined;
   private shown = false;
 
   /** fullscreen: 이 브라우저가 전체 화면을 지원하는가(아니면 F 안내를 넣지 않는다). */
@@ -124,9 +130,19 @@ export class ControlsHint {
     this.root.classList.toggle('is-on', v);
   }
 
-  /** 끔 · 가운데에 크게(카운트다운) · 아래(달리는 중). 크게 → 아래로 바뀌면 미끄러지며 줄어든다. */
+  /** 크게 → 아래로 바뀌면 미끄러지며 줄어든다. 매 프레임 불러도 된다. */
   setLayout(layout: HintLayout): void {
     this.root.classList.toggle('is-big', layout === 'big');
+    if (layout === 'stuck' || layout === 'wrong') this.showHelp(layout);
+    // 걷히는 동안에는 있던 줄 그대로 옅어진다(두 줄짜리 안내가 비치지 않게)
+    else if (layout !== 'off') this.root.classList.remove('is-help');
     this.setVisible(layout !== 'off');
+  }
+
+  private showHelp(layout: 'stuck' | 'wrong'): void {
+    this.root.classList.add('is-help');
+    if (this.help?.layout === layout) return;
+    this.help?.row.remove();
+    this.help = { layout, row: keycaps(this.root, HELP_HINTS[layout], 'keys--main keys--help') };
   }
 }
