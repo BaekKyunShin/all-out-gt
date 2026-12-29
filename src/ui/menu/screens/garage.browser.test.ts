@@ -343,15 +343,15 @@ describe('차 고르기 — 둘러보기와 결정', () => {
     open();
     expect(deltas().every((d) => d === '')).toBe(true);
     expect(q('.mn-garage__compare').textContent).toBe('');
-    await press('{ArrowLeft}');
-    // R8(320 km/h · 3.4초 · 1.36 g · 30 m) 대 911 GT3 RS(300 · 3.6 · 1.37 · 31). 핸들링은 게임 속 선회 한계(handlingMeta.json).
-    expect(deltas()).toEqual(['+20', '−0.2', '−0.01', '−1']);
+    await press('{ArrowLeft}{ArrowLeft}');
+    // GT-R(312 km/h · 3.0초 · 1.24 g · 33 m) 대 911 GT3 RS(300 · 3.6 · 1.36 · 31). 핸들링은 게임 속 선회 한계(handlingMeta.json).
+    expect(deltas()).toEqual(['+12', '−0.6', '−0.12', '+2']);
     // 단위는 줄마다 수치 칸에 한 번만 찍힌다("+20 km/h  320 km/h"처럼 되풀이하지 않는다).
     expect(all('.k-stat__u').map((u) => u.textContent)).toEqual(['km/h', '초', 'g', 'm']);
-    expect(all('.k-stat__v').map((v) => v.textContent)).toEqual(['320km/h+20', '3.4초−0.2', '1.36g−0.01', '30m−1']);
-    // 좋음·나쁨은 색과 굵기로: 빨라진 가속(−0.2)은 좋음, 줄어든 핸들링(−0.01)은 나쁨.
+    expect(all('.k-stat__v').map((v) => v.textContent)).toEqual(['312km/h+12', '3.0초−0.6', '1.24g−0.12', '33m+2']);
+    // 좋음·나쁨은 색과 굵기로: 빨라진 가속(−0.6)은 좋음, 줄어든 핸들링(−0.12)과 길어진 제동(+2)은 나쁨.
     const marks = all('.k-stat__d').map((d) => (d.classList.contains('is-better') ? 'better' : d.classList.contains('is-worse') ? 'worse' : ''));
-    expect(marks).toEqual(['better', 'better', 'worse', 'better']);
+    expect(marks).toEqual(['better', 'better', 'worse', 'worse']);
     const weight = (i: number): number => Number(getComputedStyle(all('.k-stat__d')[i]!).fontWeight);
     expect(weight(1)).toBeGreaterThan(weight(2));
     expect(q('.mn-garage__compare').textContent).toBe('지금 타는 911 GT3 RS 대비');
@@ -360,7 +360,7 @@ describe('차 고르기 — 둘러보기와 결정', () => {
     expect(q('.mn-garage__compare').textContent).toBe('');
     // 이제 기준은 새로 고른 차다.
     await press('{Escape}{ArrowLeft}');
-    expect(q('.mn-garage__compare').textContent).toBe('지금 타는 R8 V10 performance 대비');
+    expect(q('.mn-garage__compare').textContent).toBe('지금 타는 GT-R NISMO 대비');
   });
 
   it('차를 바꿔도 화면을 다시 그리지 않는다', async () => {
