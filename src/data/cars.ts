@@ -2,7 +2,9 @@ import type { CarSpec } from '../sim/vehicle/types';
 
 /**
  * 12종 차량. 치수·엔진은 실제 차 기준, targets는 차이가 잘 느껴지도록 간격을 넓힌 게임 수치.
- * 등급: B(입문) → A → S.
+ * 등급: B(입문) → A → S. 등급 안에서는 어느 차로도 견줄 만하게 선회와 제동을 맞췄다(classBalance.slow.test.ts가 벌어짐과 등급의 차례를 본다).
+ * 다시 맞출 때: 마른 길의 빠르기는 lateralG로. brake100m은 앞뒤 접지를 정해 짧아질수록 1m의 몫이 크고, 마른 길보다 빗길 · 눈에서 제동과 가속이 함께 좋아진다.
+ * GT-R은 지금 값이 한계다: 선회를 올리면 canyonLap.slow.test.ts의 운전자가 벽에 닿고, 제동을 줄이면 Space로 짧게 도는 비결이 생긴다(holdDrift.test.ts).
  */
 export const CARS: readonly CarSpec[] = [
   {
