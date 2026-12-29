@@ -9,6 +9,10 @@ import { renderLicenses } from './licenses';
 const three = { name: 'three', version: '0.186.1', identifier: 'MIT', text: 'The MIT License\n\nCopyright © 2010-2026 three.js authors' };
 
 describe('라이선스 한 장', () => {
+  it('맨 앞에 UTF-8 표시가 있다 — 문자 집합을 알리지 않는 서버에서도 한글이 깨지지 않는다', () => {
+    expect(renderLicenses([three]).startsWith('\ufeffALL OUT GT가')).toBe(true);
+  });
+
   it('빌드가 모은 것마다 이름 · 버전 · 종류와 글 전체를 적는다', () => {
     const sheet = renderLicenses([three]);
     expect(sheet).toContain('three 0.186.1 (MIT)');

@@ -36,7 +36,8 @@ function textOf(e: LicenseEntry): string {
 export function renderLicenses(collected: readonly LicenseEntry[]): string {
   const line = '='.repeat(80);
   const parts = [...collected, ...MORE].map((e) => `${line}\n${[e.name, e.version, e.identifier && `(${e.identifier})`].filter(Boolean).join(' ')}\n${line}\n\n${textOf(e)}\n`);
-  return `ALL OUT GT가 쓰는 라이브러리와 글꼴의 라이선스\n\n${parts.join('\n')}`;
+  // 맨 앞의 표시(BOM)로 브라우저가 늘 UTF-8로 읽는다(글자 파일에 문자 집합을 알리지 않는 서버도 있다)
+  return `\ufeffALL OUT GT가 쓰는 라이브러리와 글꼴의 라이선스\n\n${parts.join('\n')}`;
 }
 
 export function licenseSheet(): Plugin {
