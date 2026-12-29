@@ -69,7 +69,7 @@ export class AirStreaks {
   private readonly vel = new Vector3();
   private hasLast = false;
   private enabled = true;
-  /** 시간대별 밝기(밤에는 거의 안 보이게). */
+  /** 시간대별 밝기(밤에는 거의 안 보이게 — 등 없는 산골의 밤은 노출이 높은 만큼 더 옅게). */
   private light = 1;
 
   constructor(scene: Scene, count: number) {
@@ -113,7 +113,7 @@ export class AirStreaks {
   /** 비·눈이면 끄고, 시간대에 맞춰 밝기를 정한다. */
   apply(c: Conditions): void {
     this.enabled = c.precipitation === 'none';
-    this.light = c.time === 'night' ? 0.3 : c.time === 'sunset' ? 0.75 : 1;
+    this.light = c.time === 'night' ? 0.39 / c.seenExposure : c.time === 'sunset' ? 0.75 : 1;
   }
 
   /** strength 0~1(속도감 표의 air). 카메라 속도는 직전 프레임 위치와의 차로 구한다. */

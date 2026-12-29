@@ -121,10 +121,10 @@ export class SlipstreamFx {
     return this.mesh.visible;
   }
 
-  /** 비·눈이면 끄고(물보라·강수가 대신), 시간대에 맞춰 밝기를 정한다. */
+  /** 비·눈이면 끄고(물보라·강수가 대신), 시간대에 맞춰 밝기를 정한다(등 없는 산골의 밤은 노출이 높은 만큼 더 옅게). */
   apply(c: Conditions): void {
     this.enabled = c.precipitation === 'none';
-    this.light = c.time === 'night' ? 0.35 : c.time === 'sunset' ? 0.8 : 1;
+    this.light = c.time === 'night' ? 0.455 / c.seenExposure : c.time === 'sunset' ? 0.8 : 1;
   }
 
   /** 매 프레임. lead = 슬립스트림을 주는 앞차(없으면 null), me = 내 차, strength 0~1. 들고 날 때 부드럽게. */
