@@ -19,7 +19,7 @@ export const DRIVE_HINTS: readonly KeyHint[] = [
   { keys: ['↓'], label: '브레이크·후진' },
   { keys: ['←', '→'], label: '방향 전환' },
   { keys: ['Space'], label: '누르는 동안 드리프트', lead: '누르는 동안' },
-  { keys: ['Shift'], label: '부스트' },
+  { keys: ['Shift'], label: '드리프트로 채우는 부스트', lead: '드리프트로 채우는' },
 ];
 
 /** Esc가 하는 일: 혼자면 일시정지, 친구 방은 멈출 수 없어 포기뿐이다. */

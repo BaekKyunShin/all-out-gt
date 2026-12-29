@@ -144,12 +144,18 @@ describe('조작 안내 키캡', () => {
       await document.fonts.ready;
       const tops = [...wide.querySelectorAll('.keys--main .keys__item')].map((el) => Math.round(el.getBoundingClientRect().top));
       expect(new Set(tops).size).toBe(1);
-      // 「누르는 동안」은 「드리프트」 위에 작게 얹는다 — 두 줄이어도 키캡보다 높지 않다(줄이 두꺼워지지 않게).
-      const space = [...wide.querySelectorAll('.keys--main .keys__item')].find((el) => el.textContent?.startsWith('Space'))!;
-      const [cap, label, lead] = ['.keys__cap', '.keys__label', '.keys__lead'].map((s) => space.querySelector(s)!.getBoundingClientRect());
-      expect(label!.height).toBeLessThanOrEqual(cap!.height);
-      expect(lead!.bottom).toBeLessThan(label!.bottom - 8);
-      expect(px(space.querySelector('.keys__lead')!)).toBeGreaterThanOrEqual(11);
+      // 「누르는 동안」·「드리프트로 채우는」은 「드리프트」·「부스트」 위에 작게 얹는다 — 두 줄이어도 키캡보다 높지 않다(줄이 두꺼워지지 않게).
+      for (const [key, over] of [['Space', '누르는 동안'], ['Shift', '드리프트로 채우는']] as const) {
+        const item = [...wide.querySelectorAll('.keys--main .keys__item')].find((el) => el.textContent?.startsWith(key))!;
+        const [cap, label, lead] = ['.keys__cap', '.keys__label', '.keys__lead'].map((s) => item.querySelector(s)!.getBoundingClientRect());
+        expect(item.querySelector('.keys__lead')!.textContent).toBe(over);
+        expect(label!.height).toBeLessThanOrEqual(cap!.height);
+        expect(lead!.bottom).toBeLessThan(label!.bottom - 8);
+        expect(px(item.querySelector('.keys__lead')!)).toBeGreaterThanOrEqual(11);
+      }
+      // 판이 미니맵(왼쪽)과 계기(오른쪽)의 자리를 넘지 않는다
+      const box = wide.querySelector('.ctl-hint')!.getBoundingClientRect();
+      expect(box.width).toBeLessThanOrEqual(1280 - 800 * (1280 / 1920) + 1);
       wide.remove();
     } finally {
       await page.viewport(before.width, before.height);
@@ -176,12 +182,6 @@ describe('조작 안내 키캡', () => {
     expect(el.classList.contains('is-big')).toBe(false);
   });
 
-  // 사용자 피드백(2026-12-02): 안내가 작고, 「핸드브레이크」「복귀」 같은 말이 어색하다 → 쉬운 말, 주행 키는 크게.
-  it('위 줄은 운전 키, 아래 줄은 나머지 — 쉬운 말로', () => {
-    new ControlsHint(host);
-    expect(rows()).toEqual([
-      [
-        [['↑'], '가속'],
   it('막혔거나 거꾸로 달리면 같은 판에 그때 누를 키만 남기고, 끝나면 원래 두 줄로 돌아온다', () => {
     const hint = new ControlsHint(host), el = q('.ctl-hint');
     el.style.transition = 'none';
@@ -211,10 +211,16 @@ describe('조작 안내 키캡', () => {
     expect(shown()).toEqual(both);
   });
 
+  // 사용자 피드백(2026-12-02): 안내가 작고, 「핸드브레이크」「복귀」 같은 말이 어색하다 → 쉬운 말, 주행 키는 크게.
+  it('위 줄은 운전 키, 아래 줄은 나머지 — 쉬운 말로', () => {
+    new ControlsHint(host);
+    expect(rows()).toEqual([
+      [
+        [['↑'], '가속'],
         [['↓'], '브레이크·후진'],
         [['←', '→'], '방향 전환'],
         [['Space'], '누르는 동안 드리프트'],
-        [['Shift'], '부스트'],
+        [['Shift'], '드리프트로 채우는 부스트'],
       ],
       [
         [['C'], '시점 바꾸기'],

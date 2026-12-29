@@ -69,8 +69,7 @@
 }
 
 /*
- * 위 줄: 처음 하는 사람이 가장 먼저 봐야 할 운전 키. 칸 사이는 아래 줄과 같은 28u —
- * 「방향 전환」(2026-12-20 「핸들」 대신)이 들어와도 1280×720에서 한 줄에 든다(36u면 넘친다 — Cinema.browser.test).
+ * 위 줄: 처음 하는 사람이 가장 먼저 봐야 할 운전 키. 칸 사이는 아래 줄과 같은 28u(1280 폭은 아래에서 더 좁힌다 — Cinema.browser.test).
  */
 .ctl-hint .keys--main {
   gap: var(--s-12) calc(28 * var(--u));
@@ -88,7 +87,7 @@
   color: var(--paper);
 }
 
-/* 「누르는 동안」을 「드리프트」 위에 작게: 둘을 합쳐도 키캡보다 낮다 */
+/* 「누르는 동안」·「드리프트로 채우는」을 「드리프트」·「부스트」 위에 작게: 둘을 합쳐도 키캡보다 낮다 */
 .ctl-hint .keys--main .keys__lead {
   display: block;
   margin-bottom: calc(2 * var(--u));
@@ -115,19 +114,20 @@
   }
 }
 
+/* 같은 1280 폭에서 「드리프트로 채우는」까지 넣은 운전 키 줄은 31px 모자란다 → 판의 옆 여백과 칸 사이를 줄인다. */
+@media (min-width: 1260px) and (max-width: 1320px) {
+  .ctl-hint {
+    padding-inline: calc(18 * var(--u));
+  }
+
+  .ctl-hint .keys--main {
+    column-gap: calc(18 * var(--u));
+  }
+}
+
 .ctl-hint.is-on {
   opacity: 1;
   transform: translate(-50%, 0);
-}
-
-/* 카운트다운: 차가 서 있는 동안만 화면 가운데에 크게(출발하면 아래로 미끄러지며 줄어든다). */
-.ctl-hint.is-big {
-  bottom: 50%;
-  transform: translate(-50%, 50%) scale(1.3);
-}
-
-.ctl-hint.is-on.is-big {
-  transform: translate(-50%, 50%) scale(1.4);
 }
 
 /* 막혔거나 거꾸로 달릴 때: 같은 자리의 같은 판에 지금 누를 키만, 조금 크게. 풀리면 바로 걷힌다. */
@@ -144,6 +144,16 @@
 
 .ctl-hint.is-on.is-help {
   transform: translate(-50%, 0) scale(1.25);
+}
+
+/* 카운트다운: 차가 서 있는 동안만 화면 가운데에 크게(출발하면 아래로 미끄러지며 줄어든다). */
+.ctl-hint.is-big {
+  bottom: 50%;
+  transform: translate(-50%, 50%) scale(1.3);
+}
+
+.ctl-hint.is-on.is-big {
+  transform: translate(-50%, 50%) scale(1.4);
 }
 
 @media (prefers-reduced-motion: reduce) {

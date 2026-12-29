@@ -393,11 +393,11 @@ describe('일시정지 — 조작 안내', () => {
 
   it('주행 키만 기본으로 보여 준다(키캡 + 설명)', () => {
     m.menu.show('pause');
-    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '방향 전환', '누르는 동안 드리프트', '부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
+    expect(m.texts('.mn-pause__what:not(.is-dev)')).toEqual(['가속', '브레이크·후진', '방향 전환', '누르는 동안 드리프트', '드리프트로 채우는 부스트', '시점 바꾸기', '트랙으로 복귀', '일시정지', '주행 중 조작 안내']);
     expect(m.$$('.mn-pause__caps:not(.is-dev)')[0]!.querySelectorAll('kbd')).toHaveLength(1);
   });
 
-  it('가장 작은 창(1280×720)에서 가장 긴 설명(「누르는 동안 드리프트」)도 가로줄 밖으로 넘치지 않는다', async () => {
+  it('가장 작은 창(1280×720)에서 가장 긴 설명(「드리프트로 채우는 부스트」)도 가로줄 밖으로 넘치지 않는다', async () => {
     await page.viewport(1280, 720);
     m.menu.show('pause');
     await document.fonts.ready;
@@ -422,7 +422,7 @@ describe('일시정지 — 조작 안내', () => {
     expect(capsOf('가속')).toEqual(['↑']);
     expect(capsOf('브레이크·후진')).toEqual(['↓']);
     expect(capsOf('방향 전환')).toEqual(['←', '→']);
-    expect(capsOf('부스트')).toEqual(['Shift']);
+    expect(capsOf('드리프트로 채우는 부스트')).toEqual(['Shift']);
     const caps = m.texts('.mn-pause__keys kbd');
     for (const k of ['W', 'A', 'S', 'D', 'N', 'P', 'B']) expect(caps).not.toContain(k);
   });
