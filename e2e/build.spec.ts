@@ -16,6 +16,25 @@ test('배포 빌드에는 개발 확인용 모델이 없고 에셋 출처 목록
   expect(items.length).toBeGreaterThan(0);
 });
 
+test('라이브러리와 글꼴의 라이선스 한 장(licenses.txt): 묶음에 든 패키지가 다 있고, 출처 창에서 누를 때만 받는다', async ({ page }) => {
+  const sheet = readFileSync('dist/licenses.txt', 'utf8');
+  expect(existsSync('dist/licenses.json')).toBe(false);
+  // 브라우저로 나가는 의존성은 모두(DB 드라이버는 서버에만 있다)
+  const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { dependencies: Record<string, string> };
+  for (const [name, version] of Object.entries(dependencies).filter(([n]) => n !== '@neondatabase/serverless')) expect(sheet).toContain(`${name} ${version} (`);
+  for (const says of ['three.js authors', 'GreenSock', 'NAVER Corporation', 'Arjun Barrett', 'SIL OPEN FONT LICENSE']) expect(sheet).toContain(says);
+  const asked: string[] = [];
+  page.context().on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/#info-credits');
+  const link = page.getByRole('dialog', { name: '에셋 출처·라이선스' }).getByRole('link', { name: '라이브러리와 글꼴의 라이선스' });
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await page.waitForLoadState('load');
+  expect(asked).not.toContain('/licenses.txt');
+  const opened = page.waitForEvent('popup');
+  await link.click();
+  await expect((await opened).locator('body')).toContainText('ALL OUT GT가 쓰는 라이브러리와 글꼴의 라이선스');
+});
+
 test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
   // 측정 빌드(vite build --mode perf)에만 들어간다. Game.start의 import.meta.env 분기가 배포 빌드에서 통째로 빠져야 한다.
   const js = readdirSync('dist/assets').filter((f) => f.endsWith('.js'));
