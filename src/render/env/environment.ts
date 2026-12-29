@@ -184,6 +184,7 @@ export class Environment {
       pipeline.setGrade(c);
       pipeline.setBloom({ intensity: c.bloomIntensity, threshold: c.bloomThreshold, radius: c.bloomRadius });
       pipeline.setAo({ radius: c.aoRadius, intensity: c.aoIntensity, falloff: c.aoFalloff });
+      if (pipeline.speed) pipeline.speed.lineLight = c.speedLines;
     }
     this.bakeProps = opts.bakeProps;
     this.applyPhotoSky(c);

@@ -178,6 +178,23 @@ describe('resolveConditions(도시 불빛이 없는 산골 — TrackLook.country
     }
   });
 
+  it('달릴 때 화면이 실제로 서는 노출: 등 없는 밤에는 눈 적응이 끝까지 올라가 있다. 다른 때와 다른 트랙은 기본 노출이다', () => {
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      expect(resolveConditions(t, w).seenExposure, `${t} ${w}`).toBe(resolveConditions(t, w).exposure);
+      const c = wild(t, w);
+      expect(c.seenExposure, `산골 ${t} ${w}`).toBeCloseTo(t === 'night' ? c.exposure * 2 ** c.autoExposure.maxEv : c.exposure, 9);
+    }
+  });
+
+  it('속도선은 도심과 낮에는 그대로고, 등 없는 밤에는 화면에서 도심의 절반 밝기다(검은 배경에 흰 막대로 뜨지 않게)', () => {
+    const town = resolveConditions('night', 'clear');
+    for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
+      expect(resolveConditions(t, w).speedLines, `${t} ${w}`).toBe(town.speedLines);
+      if (t !== 'night') expect(wild(t, w).speedLines, `산골 ${t} ${w}`).toBe(town.speedLines);
+      else expect((wild(t, w).speedLines * wild(t, w).seenExposure) / (town.speedLines * town.seenExposure), `산골 ${t} ${w}`).toBeCloseTo(0.45, 1);
+    }
+  });
+
   it('눈 오는 날은 하늘 사진의 푸른 틈을 잿빛으로 지운다(다른 날과 다른 트랙은 사진 그대로)', () => {
     for (const t of TIMES_OF_DAY) for (const w of WEATHERS) {
       expect(resolveConditions(t, w).skyGrey, `${t} ${w}`).toBe(0);
