@@ -90,14 +90,15 @@ export const account: ScreenRender = (ctx, root) => {
 
   const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, age: v.age, busy: v.busy, locked: v.locked });
 
-  // ── 조작 안내 줄: ↑↓ 항목 · (세그먼트에서만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기 ──
+  // ── 조작 안내 줄: ↑↓ 항목 · ←→(세그먼트 계정 만들기·로그인 · 나이 확인 줄 이동) · Enter 다음/체크/보내기(할 일이 있을 때만) · Esc 닫기 ──
   const prompts = (cur: CardStop | 'seg' | 'submit' | undefined): Prompt[] => {
-    // 처리방침 링크에 서 있으면 Enter는 그 링크를 연다(이름은 링크가 말한다)
-    const enter = ctx.focus.current === card.policy ? undefined : enterLabel(form(), cur);
+    // 처리방침 링크에 서 있으면 Enter는 그 링크를 연다(메뉴 공통 처리)
+    const onPolicy = ctx.focus.current === card.policy;
+    const enter = onPolicy ? ACCOUNT_TEXT.openTab : enterLabel(form(), cur);
     return [
       MOVE_V,
-      ...(cur === 'seg' ? [{ keys: ['←', '→'], label: `${ACCOUNT_TEXT.signupTab}·로그인` }] : []),
-      ...(enter ? [{ keys: ['Enter'], label: enter, action: () => onEnter(card.fieldOf(ctx.focus.current)) }] : []),
+      ...(cur === 'seg' ? [{ keys: ['←', '→'], label: `${ACCOUNT_TEXT.signupTab}·로그인` }] : cur === 'age' || onPolicy ? [{ keys: ['←', '→'], label: '이동' }] : []),
+      ...(enter ? [{ keys: ['Enter'], label: enter, action: () => (ctx.focus.current === card.policy ? card.policy.click() : onEnter(card.fieldOf(ctx.focus.current))) }] : []),
       backPrompt(ctx, '닫기'),
     ];
   };

@@ -94,12 +94,14 @@ export const ACCOUNT_TEXT = {
   passwordShort: `${PASSWORD_MIN}자 이상 입력해 주세요`,
   passwordLong: `${PASSWORD_MAX}자까지 쓸 수 있습니다`,
   mismatch: '비밀번호가 서로 다릅니다',
+  match: '비밀번호가 같습니다',
   forget: '비밀번호를 잊으면 되찾을 수 없습니다',
   /** 계정 만들기의 나이 확인(누르면 표시된다)과 그 옆의 링크. */
   age: '만 14세 이상입니다',
   policy: '개인정보 처리방침',
-  /** 나이 확인에서 Enter의 이름(조작 안내 줄). */
+  /** 나이 확인과 처리방침 링크에서 Enter의 이름(조작 안내 줄). */
   check: '체크',
+  openTab: '새 탭에서 열기',
   wrongLogin: '닉네임 또는 비밀번호가 맞지 않습니다',
   wrongPassword: '비밀번호가 맞지 않습니다',
   offline: '인터넷에 연결되지 않았습니다. 연결을 확인하고 다시 시도해 주세요',
@@ -212,9 +214,10 @@ export function passwordHint(value: string, left: boolean): Hint {
 
 /**
  * 비밀번호 확인 칸 아래 한 줄: 평소에는 비밀번호를 잊으면 되찾을 수 없다는 말(두 번 적게 하는 까닭 — 2026-12-29에 단추 위에서 옮겼다),
- * 다르면 다르다고. 다른 것은 다 친 뒤(left — 또는 비밀번호만큼 쳤을 때)에만 알린다. 같다고 따로 말하지는 않는다.
+ * 같으면 같다고(나이 확인이 남아 단추가 아직 꺼져 있어도 비밀번호는 다 됐다고 알게), 다르면 다르다고 — 다 친 뒤(left — 또는 비밀번호만큼 쳤을 때)에만.
  */
 export function confirmHint(password: string, again: string, left: boolean): Hint {
+  if (again !== '' && again === password && checkPassword(password) === undefined) return { text: ACCOUNT_TEXT.match, tone: 'ok' };
   const wrong = again !== '' && again !== password && (left || [...again].length >= [...password].length);
   return wrong ? { text: ACCOUNT_TEXT.mismatch, tone: 'bad' } : { text: ACCOUNT_TEXT.forget, tone: 'rule' };
 }

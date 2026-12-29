@@ -317,7 +317,7 @@ describe('계정 화면 — Enter · 보내기', () => {
     expect(m.prompts()).toContain('Enter다음');
     await press('{Enter}');
     expect(active()).toBe(m.$('.ol-age__check'));
-    expect([submit().disabled, m.prompts().includes('Enter체크')]).toEqual([true, true]);
+    expect([submit().disabled, m.prompts().includes('Enter체크'), m.prompts().includes('←→이동')]).toEqual([true, true, true]);
     await press('{Enter}');
     expect(m.$('.ol-age__check')!.getAttribute('aria-checked')).toBe('true');
     expect(m.prompts()).toContain('Enter계정 만들기');
@@ -349,7 +349,7 @@ describe('계정 화면 — Enter · 보내기', () => {
     expect([age.getAttribute('aria-checked'), submit().disabled]).toEqual(['false', true]);
     age.click();
     expect(age.getAttribute('aria-checked')).toBe('true');
-    // 링크에 서 있으면 Enter는 그 링크의 것이라 안내하지 않는다(누르면 새 탭)
+    // 링크에 서 있으면 Enter는 그 링크의 것(새 탭)
     const policy = m.$<HTMLAnchorElement>('.ol-age__policy')!;
     const opened: string[] = [];
     policy.addEventListener('click', (e) => {
@@ -358,7 +358,8 @@ describe('계정 화면 — Enter · 보내기', () => {
     });
     await press('{ArrowRight}');
     expect(active()).toBe(policy);
-    expect(m.prompts()).not.toContain('Enter');
+    expect(m.prompts()).toContain('Enter새 탭에서 열기');
+    expect(m.prompts()).toContain('←→이동');
     await press('{Enter}');
     expect(opened).toHaveLength(1);
     expect(api.signups).toHaveLength(0);

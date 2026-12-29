@@ -42,11 +42,13 @@ describe('AccountCard — 한글 조합', () => {
 });
 
 describe('AccountCard — 모양', () => {
-  it('계정 만들기: 세 칸 + 확인 칸 아래 줄은 비밀번호를 잊으면 되찾을 수 없다는 말', () => {
+  it('계정 만들기: 세 칸 + 확인 칸 아래 줄은 비밀번호를 잊으면 되찾을 수 없다는 말, 같으면 같다고', () => {
     const { card } = mount();
+    card.set(view());
+    expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('비밀번호를 잊으면 되찾을 수 없습니다');
     card.set(view({ nick: '거북이', nickCheck: { kind: 'ok' }, password: 'abcdefgh', again: 'abcdefgh', age: true }));
     expect(card.fields.again.closest<HTMLElement>('.ol-field')!.hidden).toBe(false);
-    expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('비밀번호를 잊으면 되찾을 수 없습니다');
+    expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('비밀번호가 같습니다');
     expect(card.submit.disabled).toBe(false);
   });
 

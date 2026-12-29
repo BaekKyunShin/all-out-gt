@@ -16,7 +16,13 @@ const under = (heading: string): string => (dialog.split(`<h3>${heading}</h3>`)[
 
 describe('여는 곳', () => {
   it('바닥글에서 연다', () => {
-    expect(footer).toContain('<a href="#info-privacy" data-info-open="privacy">개인정보 처리방침</a>');
+    expect(footer).toContain('<a class="foot__policy" href="#info-privacy" data-info-open="privacy">개인정보 처리방침</a>');
+  });
+
+  it('바닥글의 다른 링크와 색과 굵기로 구분한다(표준 개인정보 보호지침 제20조 제1항)', () => {
+    const rule = /\.foot__policy \{([^}]*)\}/.exec(read('site/site.css'))![1]!;
+    expect(rule).toMatch(/color: var\(--text-1\)/);
+    expect(rule).toMatch(/font-weight: 700/);
   });
 
   it('버그 제보 창에서도 연다(이메일을 받는 자리)', () => {
@@ -53,7 +59,12 @@ describe('법이 정한 항목(개인정보 보호법 제30조 제1항 · 시행
       for (const label of ['나라', '맡기는 일', '보내는 정보', '보관']) expect(r).toContain(`<dt>${label}</dt>`);
     }
     expect(under('정보를 맡기는 곳')).toMatch(/암호화/);
-    expect(under('정보를 맡기는 곳')).toMatch(/원하지 않으시면/);
+    expect(under('정보를 맡기는 곳')).toMatch(/해외로 보내는 것을 원하지 않으시면/);
+  });
+
+  it('브라우저가 곧장 잇는 곳(사이트 · 친구 방 · 제보)에는 접속 주소가 간다고 적는다', () => {
+    const rows = [...dialog.matchAll(/<li class="policy__firm">([\s\S]*?)<\/li>/g)].map((m) => m[1]!);
+    for (const r of rows.filter((x) => !x.includes('Neon'))) expect(/<dt>보내는 정보<\/dt><dd>([^<]*)/.exec(r)![1], r).toMatch(/^접속 주소, /);
   });
 
   it('시행일을 적는다', () => {
@@ -72,7 +83,7 @@ describe('적은 말이 게임이 실제로 하는 일과 맞는다', () => {
 
   it('접속 주소는 바꾼 값으로 한 시간만 둔다', () => {
     expect(read('server/limits.ts')).toContain("DELETE FROM limits WHERE at < now() - interval '1 hour'");
-    expect(under('받는 정보와 보관 기간')).toMatch(/접속 주소\(IP\)[^.]*알아볼 수 없게 바꿔 한 시간/);
+    expect(under('받는 정보와 보관 기간')).toMatch(/접속 주소\(IP\)[^.]*알아볼 수 없게 바꿔[^.]*한 시간이 지난 뒤 지웁니다/);
   });
 
   it('친구 방은 길어야 6시간, 방 코드는 이틀', () => {

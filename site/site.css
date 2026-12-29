@@ -1727,6 +1727,11 @@ kbd {
 .foot__links a:hover {
   color: var(--text-1);
 }
+/* 처리방침은 다른 안내와 색이나 크기로 구분해야 한다(표준 개인정보 보호지침 제20조 제1항). */
+.foot__links .foot__policy {
+  color: var(--text-1);
+  font-weight: 700;
+}
 @media (min-width: 768px) {
   .foot__in {
     display: flex;
@@ -1757,6 +1762,10 @@ kbd {
 }
 .sheet::backdrop {
   background: rgba(3, 4, 6, 0.72);
+}
+/* 주소(#info-…)로 열면 브라우저가 창 자체에 초점을 두고 굵은 흰 테를 그린다. 창은 누르는 것이 아니다. */
+.sheet:focus-visible {
+  outline: none;
 }
 .sheet__in {
   position: relative;
@@ -2399,6 +2408,10 @@ html:not(.js) .sheet--info:target h2 {
 .policy li + li {
   margin-top: 10px;
 }
+/* 목록 뒤의 글은 마지막 항목이 아니라 목록 전체의 이야기다 → 조금 띄운다. */
+.policy > ul + p {
+  margin-top: 18px;
+}
 .policy strong {
   display: block;
   color: var(--text-1);
@@ -2418,6 +2431,10 @@ html:not(.js) .sheet--info:target h2 {
 .policy__firm {
   padding-top: 10px;
   border-top: 1px solid var(--line);
+}
+.policy__firm:last-child {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 .policy__firm dl {
   display: grid;

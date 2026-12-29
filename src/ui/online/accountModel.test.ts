@@ -112,9 +112,13 @@ describe('비밀번호 칸 아래 한 줄', () => {
 
 describe('비밀번호 확인 칸 — 평소에는 잊으면 못 찾는다는 말, 다르면 다르다고', () => {
   const forget = { text: '비밀번호를 잊으면 되찾을 수 없습니다', tone: 'rule' };
-  it('비었거나 같으면 잊으면 되찾을 수 없다는 한 줄(두 번 적게 하는 까닭이다)', () => {
+  it('비었으면 잊으면 되찾을 수 없다는 한 줄(두 번 적게 하는 까닭이다)', () => {
     expect(confirmHint('abcdefgh', '', false)).toEqual(forget);
-    expect(confirmHint('abcdefgh', 'abcdefgh', true)).toEqual(forget);
+  });
+
+  it('같으면 같다고 — 나이 확인이 남아 단추가 아직 꺼져 있어도 비밀번호는 다 됐다고 안다. 짧은 비밀번호끼리 같은 것은 말하지 않는다', () => {
+    expect(confirmHint('abcdefgh', 'abcdefgh', false)).toEqual({ text: ACCOUNT_TEXT.match, tone: 'ok' });
+    expect(confirmHint('abc', 'abc', true)).toEqual(forget);
   });
 
   it('다르면 다 친 뒤에만', () => {
