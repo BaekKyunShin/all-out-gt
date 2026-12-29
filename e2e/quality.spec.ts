@@ -36,14 +36,15 @@ for (const slow of [true, false])
   test(`서둘러 출발한 사람: 다 재기 전에 출발을 누르면 그 자리에서 재 ${slow ? '확실히 느린 PC면 묻는다' : '보고, 빠른 PC는 묻지 않고 출발한다'}`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 1280, height: 720 });
-    // 한 장을 다 그릴 때까지 기다리는 자리(한 점 읽기)에서 느린 PC는 0.06초씩 더 걸리고, 빠른 PC는 기다리지 않는다(같이 도는 다른 일에 흔들리지 않게).
+    // 한 장을 다 그릴 때까지 기다리는 자리(한 점 읽기)에서 느린 PC는 0.1초씩 더 걸리고, 빠른 PC는 기다리지 않는다(같이 도는 다른 일에 흔들리지 않게).
+    // PC가 붐벼 화면 주기를 30Hz로 잘못 재면 0.067초부터 느린 것으로 보므로(qualityAdvice.ts surelySlow) 그보다 넉넉히 길게.
     await page.addInitScript((waitMs) => {
       const { prototype } = WebGL2RenderingContext, read = prototype.readPixels as (...a: unknown[]) => void;
       prototype.readPixels = function (this: WebGL2RenderingContext, ...a: unknown[]) {
         if (a[2] !== 1 || a[3] !== 1) return read.apply(this, a);
         for (const until = performance.now() + waitMs; performance.now() < until; );
       } as typeof prototype.readPixels;
-    }, slow ? 60 : 0);
+    }, slow ? 100 : 0);
     await page.goto('/play/');
     await expect(page.locator('.mn-title')).toBeVisible();
     await page.keyboard.press('Enter');
