@@ -1,5 +1,5 @@
 import { checkNick, nickKey, normalizeNick, type NickProblem } from '../src/online/nickname';
-import { checkPassword } from '../src/online/password';
+import { checkNewPassword, checkPassword } from '../src/online/password';
 import { hashPassword, verifyPassword } from './auth/password';
 import { newToken, tokenHash } from './auth/token';
 import { isUniqueViolation, type Db } from './db/db';
@@ -57,15 +57,17 @@ export async function nickAvailable(db: Db, raw: string, ip: string): Promise<Ou
 }
 
 /**
- * 가입하고 바로 로그인한다. 규칙(닉네임·비밀번호 길이)을 먼저 보고 — 친 글자를 고치는 데 가입 한도를 쓰지 않게 — 그다음 한도 → 변환 →
+ * 가입하고 바로 로그인한다. 규칙(닉네임·새 비밀번호)을 먼저 보고 — 친 글자를 고치는 데 가입 한도를 쓰지 않게 — 그다음 한도 → 변환 →
  * 선수와 열쇠를 한 문장으로 넣는다. 같은 키(대소문자·닮은 글자만 다름)가 있으면 고유 키 위반 → taken.
  * 한도는 브라우저(device — 가입 브라우저 쿠키 변환 값, deviceSubject) → 주소 순이고 앞에서 막히면 뒤는 세지 않는다.
  */
 export async function signup(db: Db, raw: string, pw: string, ip: string, device: string): Promise<Outcome<SignedIn>> {
   const nickProblem = checkNick(raw);
   if (nickProblem) return fail('nick', nickProblem);
-  const pwProblem = checkPassword(pw);
-  if (pwProblem) return fail('password', pwProblem);
+  const pwProblem = checkNewPassword(pw, raw);
+  // 흔한 것 · 닉네임과 같은 것은 화면이 먼저 막는다 → 여기까지 온 것은 그 규칙이 없던 옛 탭이다. 옛 탭은 password를 「8자 이상」으로 읽으니
+  // 새로 고치라고 답한다(새로 고치면 칸 아래에서 까닭을 말한다)
+  if (pwProblem) return fail(pwProblem === 'common' || pwProblem === 'nick' ? 'version' : 'password', pwProblem);
   const blocked = await firstBlocked(db, [
     ['signupDevice', device],
     ['signupIp', ip],

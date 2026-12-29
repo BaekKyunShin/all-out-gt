@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
 import { runnerImport } from 'vite';
+import { publicPrints } from '../site/assetPrints';
 import { NEWS, NEWS_MAX } from '../site/news';
 import type * as TrackLen from '../site/tracklen';
 
@@ -14,6 +15,25 @@ test('배포 빌드에는 개발 확인용 모델이 없고 에셋 출처 목록
   expect(res.ok()).toBe(true);
   const items = (await res.json()) as unknown[];
   expect(items.length).toBeGreaterThan(0);
+});
+
+test('라이브러리와 글꼴의 라이선스 한 장(licenses.txt): 묶음에 든 패키지가 다 있고, 출처 창에서 누를 때만 받는다', async ({ page }) => {
+  const sheet = readFileSync('dist/licenses.txt', 'utf8');
+  expect(existsSync('dist/licenses.json')).toBe(false);
+  // 브라우저로 나가는 의존성은 모두(DB 드라이버는 서버에만 있다)
+  const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { dependencies: Record<string, string> };
+  for (const [name, version] of Object.entries(dependencies).filter(([n]) => n !== '@neondatabase/serverless')) expect(sheet).toContain(`${name} ${version} (`);
+  for (const says of ['three.js authors', 'GreenSock', 'NAVER Corporation', 'Arjun Barrett', 'SIL OPEN FONT LICENSE']) expect(sheet).toContain(says);
+  const asked: string[] = [];
+  page.context().on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/#info-credits');
+  const link = page.getByRole('dialog', { name: '에셋 출처·라이선스' }).getByRole('link', { name: '오픈소스 라이선스' });
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await page.waitForLoadState('load');
+  expect(asked).not.toContain('/licenses.txt');
+  const opened = page.waitForEvent('popup');
+  await link.click();
+  await expect((await opened).locator('body')).toContainText('ALL OUT GT가 쓰는 오픈소스 라이선스');
 });
 
 test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
@@ -91,10 +111,12 @@ test(`탭·홈 화면 아이콘과 로고(${page}): HTML이 가리키는 파일�
   const html = readFileSync(file, 'utf8');
   const links = [...html.matchAll(/<link rel="([^"]+)" href="([^"]+)"[^>]*>/g)].map((m) => ({ rel: m[1]!, href: m[2]! }));
   const hrefs = (rel: string): string[] => links.filter((l) => l.rel === rel).map((l) => l.href);
+  const built = (href: string): string => `dist${href.split('?')[0]}`;
   expect(hrefs('icon')).toEqual(expect.arrayContaining(['/favicon.ico', '/favicon.svg', '/icon-192.png']));
   expect(hrefs('apple-touch-icon')).toEqual(['/apple-touch-icon.png']);
-  expect(hrefs('preload')).toContain('/assets/brand/logo.svg');
-  for (const { href } of links.filter((l) => ['icon', 'apple-touch-icon', 'preload'].includes(l.rel))) expect(existsSync(`dist${href}`)).toBe(true);
+  // 받는 자료에는 지문이 붙고(site/assetPrints.ts), 바깥이 부르는 아이콘에는 붙지 않는다.
+  expect(hrefs('preload').some((h) => h.startsWith('/assets/brand/logo.svg?v='))).toBe(true);
+  for (const { href } of links.filter((l) => ['icon', 'apple-touch-icon', 'preload'].includes(l.rel))) expect(existsSync(built(href)), href).toBe(true);
 });
 }
 
@@ -123,7 +145,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).not.toContain('패치');
   // 저장소(GitHub)로 이어지는 링크·문구는 랜딩 어디에도 없다(사용자 피드백 2026-12-13). 안내는 사이트 안 창으로 연다.
   expect(html).not.toMatch(/github/i);
-  for (const id of ['info-log', 'info-credits', 'info-bug']) expect(html).toContain(`<dialog class="sheet sheet--info" id="${id}"`);
+  for (const id of ['info-log', 'info-credits', 'info-privacy', 'info-bug']) expect(html).toContain(`<dialog class="sheet sheet--info" id="${id}"`);
   const log = /<ul class="log">([\s\S]*?)<\/ul>/.exec(html)![1]!;
   expect([...log.matchAll(/<li>/g)]).toHaveLength(NEWS.length);
   // 에셋 출처는 credits.json의 모든 항목을 작성자·라이선스와 함께 싣는다(CC 표시 조건).
@@ -139,22 +161,22 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);
-  // 첫 화면 시작 버튼은 「게임 시작」 하나(사용자 피드백 2026-12-12 14:42). 기록 도전은 게임 안에서 고르고, 링크 복사·PC로 보내기는 없다.
+  // 첫 화면 시작 버튼은 「게임 시작」 하나(사용자 피드백 2026-12-12 14:42). 기록 도전은 게임 안에서 고르고, PC로 보내기는 없다.
   const cover = /<section class="cover"[\s\S]*?<\/section>/.exec(html)![0];
   expect([...cover.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
   expect(cover).toContain('<h1');
   // h1에는 게임 이름과 첫 화면 한 줄이 함께 들어간다(검색 결과가 읽는 제목).
   expect(cover).toMatch(/<h1 class="hero__title"[^>]*>[\s\S]*?ALL OUT GT[\s\S]*?<span class="hero__line">[^<]+<\/span>\s*<\/h1>/);
-  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', '링크 복사', 'id="tracks"', 'href="#tracks"'])
+  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', 'id="tracks"', 'href="#tracks"'])
     expect(html).not.toContain(gone);
-  // 휴대폰에는 시작 버튼 대신 한 줄 안내.
-  expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
+  // 휴대폰에는 시작 버튼 대신 PC에서 열 주소 한 줄과 「링크 복사」(그때 뺀 링크 복사를 휴대폰에만 다시 두었다: 검색해도 게임이 나오지 않는다 — 2026-12-29).
+  expect(cover).toMatch(/<p class="hero__note only-touch">PC 전용이에요\. PC에서 <strong>alloutgt\.com<\/strong>을[^<]*<\/p>\s*<div class="only-touch">\s*<button class="btn btn--line hero__copy"/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖에 게임 링크는 없다(내 기록 카드의 「로그인」은 이 페이지의 로그인 창 — 2026-12-20).
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual(['게임 시작', '게임 시작']);
   // 첫 화면은 사진 셋이 차례로 바뀐다(노을 속 람보르기니 → 맑은 알프스의 메르세데스 AMG → 네오 시티 부가티 — 사용자 결정 2026-12-25). 첫 장만 바로 받고(src) 나머지는 나중에(data-src).
-  const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp"/.exec(tag)?.[1];
+  const photo = (tag: string): string | undefined => /(?:data-)?src="\/site\/([a-z-]+?)-\d+\.webp\?v=[\w-]+"/.exec(tag)?.[1];
   const slides = [...cover.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => photo(t));
   expect(slides.map(photo)).toEqual(['sunset-lambo', 'alpine-amg', 'feature-cars']);
   expect(slides[0]).toMatch(/ src="\/site\/sunset-lambo-/);
@@ -205,7 +227,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 같은 사진은 페이지에 한 번만 쓴다(크레센트 베이 서킷 띠는 같은 시네마틱의 다른 자리를 잘라 만든 따로 된 사진 circuit-coast).
   // 단, 게임 화면 띠는 흐름을 잇기 위해 일부러 사진을 되풀이한다: 띠 밖에서만 센다. 띠의 사진은 띠 밖 어디에도 없다(5인 검토).
   // 「게임 시작」 덮개(보이지 않는 장식 — 끝 모습이 게임 로딩 화면)는 첫 장과 같은 사진을 일부러 다시 쓴다: 덮개 밖에서만 센다.
-  const launch = /<div class="launch" data-launch[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/.exec(html)![0];
+  const launch = /<div class="launch" data-launch[\s\S]*?<p class="launch__slow">[^<]*<\/p>\s*<\/div>\s*<\/div>/.exec(html)![0];
   expect(launch).toContain('src="/site/sunset-lambo-');
   const photos = [...html.replace(gallery, '').replace(launch, '').matchAll(/<img [^>]*>/g)].map((m) => photo(m[0])).filter((p): p is string => !!p);
   expect(new Set(photos).size).toBe(photos.length);
@@ -279,7 +301,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(strip).toContain(NEWS[0]!.title);
   // 랜딩이 쓰는 사진은 모두 빌드에 있다.
   for (const m of html.matchAll(/(?:src|srcset|href|imagesrcset)="([^"]+)"/g))
-    for (const u of m[1]!.split(',').map((x) => x.trim().split(/\s+/)[0]!).filter((x) => x.startsWith('/site/'))) expect(existsSync(`dist${u}`), u).toBe(true);
+    for (const u of m[1]!.split(',').map((x) => x.trim().split(/[\s?]+/)[0]!).filter((x) => x.startsWith('/site/'))) expect(existsSync(`dist${u}`), u).toBe(true);
   // 빌드 날짜 자리표시가 다 채워졌다.
   expect(html).not.toContain('%BUILD_DATE');
   expect(html).not.toContain('%GAME_PARAMS%');
@@ -308,6 +330,17 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]).toBe('https://alloutgt.com/');
 });
 
+test('두 HTML이 부르는 자료마다 그 파일의 지문이 붙어 있다(site/assetPrints.ts) — 바깥에 알리는 전체 주소에는 붙지 않는다', () => {
+  const prints = publicPrints('public');
+  for (const [file, least] of [[LANDING_HTML, 60], [GAME_HTML, 2]] as const) {
+    const html = readFileSync(file, 'utf8');
+    const calls = [...html.matchAll(/(?<=["'\s,])\/((?:assets|site)\/[\w./-]+)(?:\?v=([\w-]+))?(?=["'\s,])/g)].filter((m) => prints.has(m[1]!));
+    expect(calls.length).toBeGreaterThanOrEqual(least);
+    for (const [, path, print] of calls) expect(print, `${file} ${path}`).toBe(prints.get(path!));
+    expect(html).not.toMatch(/https:\/\/alloutgt\.com\/[^"\s]*\?v=/);
+  }
+});
+
 test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sitemap.xml은 랜딩만 알린다', () => {
   expect(readFileSync(GAME_HTML, 'utf8')).toContain('<meta name="robots" content="noindex, follow" />');
   expect(readFileSync(LANDING_HTML, 'utf8')).not.toContain('noindex');
@@ -325,6 +358,18 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(llms).not.toMatch(/대전[^\n]*준비 중/);
 });
 
+test('없는 주소를 열면 뜨는 한 장(404.html)이 결과물 맨 위에 있고, 첫 화면으로 갈 수 있다', async ({ page }) => {
+  // Vercel은 여기 있는 파일만 상태 404로 내준다. 미리보기 서버는 없는 주소를 랜딩으로 돌리니 파일을 바로 연다.
+  expect(existsSync('dist/404.html')).toBe(true);
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/404.html');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('페이지를 찾을 수 없습니다');
+  expect(asked.filter((p) => p !== '/favicon.ico')).toEqual(['/404.html']);
+  await page.getByRole('link', { name: '첫 화면으로' }).click();
+  await expect(page.locator('[data-hero-cta]')).toBeVisible();
+});
+
 test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·게임은 다른 사이트의 틀(iframe)에 들어가지 않는다(vercel.json)', () => {
   const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
   // 그 경로에 걸리는 규칙들의 그 머리글 값(vercel의 source는 path-to-regexp — 여기 쓰는 꼴은 같은 뜻의 정규식이다)
@@ -339,24 +384,23 @@ test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·
     expect(values(path, 'X-Frame-Options'), path).toEqual(['DENY']);
     expect(values(path, 'Content-Security-Policy'), path).toEqual(["frame-ancestors 'none'"]);
   }
-  // 캐시 규칙과 겹치지 않는다(한 경로에 캐시 머리글은 하나)
-  for (const path of ['/assets/index-AbCd1234.js', '/site/hero.webp', '/og-coast-sunset.jpg']) expect(values(path, 'Cache-Control'), path).toHaveLength(1);
 });
 
-test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일만 1년 캐시(vercel.json)', () => {
+// 지문이 붙은 주소(?v=)의 캐시 규칙은 site/cacheRules.test.ts가 본다.
+test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일은 1년 캐시(vercel.json)', () => {
   const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
     redirects: { source: string; destination: string; permanent: boolean; has?: unknown }[];
-    headers: { source: string; headers: { key: string; value: string }[] }[];
+    headers: { source: string; has?: unknown; headers: { key: string; value: string }[] }[];
   };
   const play = cfg.redirects.find((r) => r.source === '/play' && !r.has);
   expect(play).toMatchObject({ destination: '/play/', permanent: true });
-  const immutable = cfg.headers.filter((h) => h.headers.some((x) => x.key === 'Cache-Control' && x.value.includes('immutable')));
+  const immutable = cfg.headers.filter((h) => !h.has && h.headers.some((x) => x.key === 'Cache-Control' && x.value.includes('immutable')));
   expect(immutable).toHaveLength(1);
   // 빌드가 실제로 만든 JS·CSS 이름이 그 규칙에 맞는지(vercel의 source는 path-to-regexp, 여기서는 같은 뜻의 정규식으로 본다)
   const re = /^\/assets\/(.*)-([A-Za-z0-9_-]{8})\.(js|css|woff2?)$/;
   const built = readdirSync('dist/assets').filter((f) => /\.(js|css)$/.test(f));
   expect(built.length).toBeGreaterThan(0);
   for (const f of built) expect(`/assets/${f}`).toMatch(re);
-  // 해시가 없는 차 모델·사진은 1년 캐시에 걸리지 않는다
+  // 이름에 해시가 없는 차 모델·사진은 이 규칙에 걸리지 않는다
   expect('/assets/cars/bmw-m4-csl.glb.z').not.toMatch(re);
 });

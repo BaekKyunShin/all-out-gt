@@ -6,7 +6,10 @@ export interface QualitySettings {
   level: QualityLevel;
   /** 레티나 화면에서 픽셀 수가 폭증하지 않게 devicePixelRatio 상한(해상도 자동 조절의 맨 위). */
   maxPixelRatio: number;
-  /** 해상도 자동 조절이 내려갈 수 있는 픽셀 비율 하한(CSS 1픽셀 = 1픽셀 밑으로는 내리지 않는다). */
+  /**
+   * 해상도 자동 조절이 내려갈 수 있는 픽셀 비율 하한. 높음 · 중간은 CSS 1픽셀 = 1픽셀까지(그 밑은 흐려 보인다 — 그 전에 낮음을 권한다). 낮음은 절반까지:
+   * 낮음도 화소마다 하는 셈은 거의 같아(그리는 시간의 60%), 내장 그래픽에서 남은 지렛대가 화소 수뿐이다. 계기판은 DOM이라 늘 또렷하다.
+   */
   minPixelRatio: number;
   /** 합성기 MSAA 샘플 수(0이면 끔): 해상도 자동 조절의 맨 위 단계. */
   msaa: number;
@@ -26,7 +29,7 @@ export interface QualitySettings {
 }
 
 const TABLE: Record<QualityLevel, QualitySettings> = {
-  low: { level: 'low', maxPixelRatio: 1, minPixelRatio: 1, msaa: 0, msaaReduced: 0, shadowMapSize: 1024, shadowRadius: 2, bloomLevels: 5, maxParticles: 600, sceneryDensity: 0.55, ao: false, aoHalfRes: true },
+  low: { level: 'low', maxPixelRatio: 1, minPixelRatio: 0.5, msaa: 0, msaaReduced: 0, shadowMapSize: 1024, shadowRadius: 2, bloomLevels: 5, maxParticles: 600, sceneryDensity: 0.55, ao: false, aoHalfRes: true },
   medium: { level: 'medium', maxPixelRatio: 1.25, minPixelRatio: 1, msaa: 2, msaaReduced: 2, shadowMapSize: 2048, shadowRadius: 3, bloomLevels: 6, maxParticles: 1400, sceneryDensity: 0.8, ao: true, aoHalfRes: true },
   high: { level: 'high', maxPixelRatio: 1.5, minPixelRatio: 1, msaa: 4, msaaReduced: 2, shadowMapSize: 4096, shadowRadius: 3, bloomLevels: 7, maxParticles: 2600, sceneryDensity: 1, ao: true, aoHalfRes: true },
 };
@@ -43,7 +46,7 @@ export interface RenderRung {
   msaa: number;
 }
 
-/** 픽셀 비율 단계 간격(그리는 픽셀 수로 단계마다 16~21%). */
+/** 픽셀 비율 단계 간격(그리는 픽셀 수로 단계마다 1배 위에서는 16~21%, 밑에서는 23~36%). */
 export const PIXEL_RATIO_STEP = 0.125;
 
 /**
@@ -62,4 +65,11 @@ export function renderLadder(q: QualitySettings, devicePixelRatio: number): Rend
     out.push({ pixelRatio: r * PIXEL_RATIO_STEP, msaa: q.msaaReduced });
   }
   return out;
+}
+
+/** 흐려 보이는 첫 단계(1배 밑, 화면 배율이 1배보다 작으면 그 밑). 없으면 단계 수. */
+export function blurFrom(ladder: readonly RenderRung[]): number {
+  const clear = Math.min(1, ladder[0]!.pixelRatio);
+  const i = ladder.findIndex((r) => r.pixelRatio < clear);
+  return i < 0 ? ladder.length : i;
 }

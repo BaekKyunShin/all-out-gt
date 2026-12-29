@@ -20,6 +20,8 @@ import {
   planMorph,
   rememberPhoto,
   settleLaunch,
+  SLOW_MS,
+  slowDelay,
   type Box,
 } from './launch';
 import { bootPhoto } from '../src/ui/bootPhotoTestKit';
@@ -195,6 +197,26 @@ describe('덮개의 끝 모습 = 게임 첫 로딩 화면(#boot) — 넘어가�
     expect(props.get('--boot-phase')).toBe(barPhase(5000));
   });
 
+  it(`길어질 때만 보이는 한 줄도 같은 글·같은 자리·같은 때(누른 지 ${SLOW_MS / 1000}초) — 덮개에서 드러났어도 이어진다`, () => {
+    const mine = site.querySelector('[data-launch] .launch__slow')!, theirs = game.querySelector('#boot .boot-slow')!;
+    expect(mine.textContent).toBe(theirs.textContent);
+    // 막대 바로 뒤(로고 묶음 안)
+    for (const [el, bar] of [[mine, 'launch__bar'], [theirs, 'boot-bar']] as const) expect(el.previousElementSibling!.className).toBe(bar);
+    const slow = bodies(gameCss, '.boot-slow')[0]!, cover = bodies(siteCss, '.launch__slow')[0]!;
+    // 덮개는 켤 때만 움직임을 건다(막대와 같은 까닭). 나머지는 글자까지 같다.
+    expect(cover).toBe(slow.replace(/ ?animation: [^;]+;/, ''));
+    expect(decl(slow, 'animation')).toBe(`boot-slow 400ms ease-out var(--boot-slow, ${SLOW_MS / 1000}s) both`);
+    expect(decl(bodies(siteCss, '.launch.is-on .launch__slow')[0]!, 'animation')).toBe(`boot-slow 400ms ease-out ${SLOW_MS / 1000}s both`);
+    const from = /@keyframes boot-slow \{\s*from \{\s*opacity: 0;\s*\}\s*\}/;
+    expect(gameCss).toMatch(from);
+    expect(siteCss).toMatch(from);
+  });
+
+  it('게임이 이어받으면 남은 시간만큼만 늦춘다(누른 때부터 센다). 이미 지났으면 처음부터 다 보인다', () => {
+    expect(slowDelay(10_000, 11_500)).toBe(`${SLOW_MS - 1500}ms`);
+    expect(slowDelay(10_000, 18_000)).toBe(`${SLOW_MS - 8000}ms`);
+  });
+
   it(`넘어가기(${LAUNCH_MS}ms 뒤)는 덮개 움직임이 다 끝난 뒤 — 중간에 끊겨 펼치다 만 그림이 게임 화면으로 튀지 않는다`, () => {
     const ms = (s: string): number => (s.endsWith('ms') ? parseFloat(s) : parseFloat(s) * 1000);
     let longest = 0;
@@ -347,6 +369,11 @@ describe('전체 화면으로 커지는 사이에도 사진이 화면을 가득 
     Object.defineProperty(art, 'currentSrc', { configurable: true, value: 'http://localhost:3000/site/sunset-lambo-1600.webp' });
     openLaunch(launch);
     expect([art.getAttribute('src'), art.hasAttribute('srcset')]).toEqual(['/site/sunset-lambo-1600.webp', false]);
+    // 배포에서는 지문까지 붙어 있다: 빼면 같은 사진을 다른 주소로 다시 받는다.
+    Object.defineProperty(art, 'currentSrc', { configurable: true, value: 'http://localhost:3000/site/sunset-lambo-1600.webp?v=aB3_-9' });
+    launch.classList.remove('is-on');
+    openLaunch(launch, { still: true });
+    expect(art.getAttribute('src')).toBe('/site/sunset-lambo-1600.webp?v=aB3_-9');
   });
 
   it('아직 아무 사진도 받지 못했으면 후보를 그대로 둔다', () => {

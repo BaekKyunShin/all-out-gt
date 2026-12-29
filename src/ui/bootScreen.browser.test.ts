@@ -1,9 +1,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 // 게임 화면(#app·캔버스)의 실제 배치(index.html의 나머지 모양은 이 파일이 준다).
 import './styles/global.css';
 import { BOOT_FADE_MS, bootScreen, gameStyled } from './bootScreen';
 import { errorGuard, mountBoot } from './bootTestKit';
+import { SOFTWARE_NOTICE } from './copy';
 import { SceneVeil } from './sceneVeil';
 
 let dom: ReturnType<typeof mountBoot>;
@@ -75,7 +76,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
   });
 
   it('막대는 transform만 움직인다(합성기가 돌려 무거운 시작 동안에도 멈추지 않는다 — 폭·위치를 움직이면 주 스레드를 기다린다)', () => {
-    const anims = dom.boot.getAnimations({ subtree: true });
+    const anims = dom.boot.getAnimations({ subtree: true }).filter((a) => (a.effect as KeyframeEffect).pseudoElement === '::after');
     expect(anims.length).toBe(1);
     const props = new Set(
       (anims[0]!.effect as KeyframeEffect)
@@ -91,6 +92,38 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     // 고른 속도로 흐른다: 양 끝에서 머물면(ease) 멈춘 순간이 「5%에서 멈춘 진행률」로 읽힌다.
     expect(after.animationTimingFunction).toBe('linear');
     expect(after.animationDuration).toBe('1.6s');
+  });
+
+  it('길어질 때만 막대 오른쪽에 한 줄: 5초 뒤에 투명도만 바꿔 드러난다(합성기가 띄운다 — 주 스레드가 굳은 동안에도). 안내가 뜨면 물러난다', () => {
+    const line = part('.boot-slow');
+    expect(line.textContent).toBe('처음 열 때는 조금 더 걸립니다');
+    expect(getComputedStyle(line).opacity).toBe('0');
+    const [anim] = line.getAnimations() as CSSAnimation[];
+    const effect = anim!.effect as KeyframeEffect;
+    expect(effect.getTiming()).toMatchObject({ delay: 5000, duration: 400, fill: 'both' });
+    expect([...new Set(effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))).toEqual(['opacity']);
+    anim!.finish();
+    expect(getComputedStyle(line).opacity).toBe('1');
+    // 막대와 같은 높이, 막대 오른쪽
+    const bar = part('.boot-bar').getBoundingClientRect(), at = line.getBoundingClientRect();
+    expect(at.left).toBeGreaterThan(bar.right);
+    expect(at.top + at.height / 2).toBeCloseTo(bar.top + bar.height / 2, 0);
+    // 타이틀이 로고를 넘겨받은 뒤에도 막대와 함께 남는다
+    bootScreen()!.handOffLogo();
+    expect(visible(line)).toBe(true);
+    bootScreen()!.fail();
+    expect(visible(line)).toBe(false);
+  });
+
+  it.each([
+    [1920, 1080],
+    [1093, 490],
+    [800, 600],
+  ] as const)('%i×%i: 그 한 줄은 줄바꿈 없이 화면 안에 든다', async (w, h) => {
+    await page.viewport(w, h);
+    const line = part('.boot-slow'), at = line.getBoundingClientRect();
+    expect(at.right).toBeLessThan(w);
+    expect(at.height).toBeLessThan(parseFloat(getComputedStyle(line).fontSize) * 1.6);
   });
 
   it('색은 키트 빨강(--redline)과 사진 위에서도 보이는 길(종이색 0.32), 막대 두께는 max(6px, 8u)', () => {
@@ -214,6 +247,65 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(subs[1]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(subs[0]!.getBoundingClientRect().bottom - 0.5);
   });
 
+  it('다른 까닭도 같은 틀로 알린다(tell): 첫 줄은 무슨 일인가, 나머지는 어떻게 하나 — 숨은 뒤여도 다시 보인다', () => {
+    const boot = bootScreen()!;
+    boot.drop();
+    boot.tell(['그래픽 장치가 멈췄습니다', 'F5를 눌러 새로 고침해 주세요']);
+    const status = part('.boot-status');
+    expect(visible(status)).toBe(true);
+    expect(visible(dom.app.querySelector('#boot-art')!)).toBe(true);
+    expect(visible(part('.boot-bar'))).toBe(false);
+    expectLead(status);
+    expect(status.textContent).toBe('그래픽 장치가 멈췄습니다\nF5를 눌러 새로 고침해 주세요');
+    expect(status.querySelector('.boot-sub')!.textContent).toBe('F5를 눌러 새로 고침해 주세요');
+    expect(status.querySelector('button')).toBeNull();
+  });
+
+  it('할 일이 있는 안내는 글 아래 단추 하나: 바로 포커스되어 Enter로도 누르고(흰 판 + 빨간 띠), 한 번만 듣는다', async () => {
+    const boot = bootScreen()!, run = vi.fn();
+    boot.tell(['그래픽 가속이 꺼져 있습니다', '브라우저 설정에서 켜 주세요'], { label: '그래도 열기', run });
+    const act = part('button');
+    expect(act.textContent).toBe('그래도 열기');
+    expect(document.activeElement).toBe(act);
+    expect(getComputedStyle(act).backgroundColor).toBe('rgb(244, 245, 241)');
+    expect(getComputedStyle(act).color).toBe('rgb(11, 13, 17)');
+    expect(getComputedStyle(act, '::before').backgroundColor).toBe('rgb(255, 59, 48)');
+    expect(act.getBoundingClientRect().top).toBeGreaterThanOrEqual(part('.boot-sub').getBoundingClientRect().bottom);
+    // 로딩 화면은 마우스를 통과시키지만 단추는 눌린다
+    const r = act.getBoundingClientRect();
+    expect(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)).toBe(act);
+    await userEvent.keyboard('{Enter}');
+    act.click();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [1920, 1080],
+    [1280, 720],
+    [1093, 490],
+    [800, 600],
+  ] as const)('%i×%i: 단추까지 화면 안에 든다 — 자리가 모자란 만큼 로고가 올라가고, 로고와 글은 겹치지 않는다', async (w, h) => {
+    await page.viewport(w, h);
+    const stood = part('.boot-mark img').getBoundingClientRect().top;
+    bootScreen()!.tell(['그래픽 가속이 꺼져 있습니다', ...SOFTWARE_NOTICE.lines], { label: SOFTWARE_NOTICE.act, run: () => undefined });
+    const logo = part('.boot-mark img').getBoundingClientRect(), act = part('button').getBoundingClientRect();
+    expect(act.bottom).toBeLessThanOrEqual(h - 60 * unit());
+    expect(logo.top).toBeGreaterThan(0);
+    expect(logo.top).toBeLessThan(stood);
+    expect(part('.boot-status').getBoundingClientRect().top).toBeGreaterThanOrEqual(logo.bottom);
+  });
+
+  it('안내를 거두고 다시 띄우면(show) 단추도 사라지고 막대가 흐른다', () => {
+    const boot = bootScreen()!;
+    const stood = part('.boot-mark img').getBoundingClientRect().top;
+    boot.tell(['그래픽 가속이 꺼져 있습니다'], { label: '그래도 열기', run: () => undefined });
+    boot.show();
+    expect(part('.boot-mark img').getBoundingClientRect().top).toBe(stood);
+    expect(dom.boot.querySelector('button')).toBeNull();
+    expect(part('.boot-status').textContent).toBe('불러오는 중');
+    expect(visible(part('.boot-bar'))).toBe(true);
+  });
+
   it('지킴이가 붙인 한 줄 안내(게임 스크립트를 받지 못함)도 첫 줄 꼴', () => {
     errorGuard()({ target: window });
     expectLead(part('.boot-status'));
@@ -231,7 +323,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(status.textContent).toBe('불러오는 중');
     expect(status.getBoundingClientRect().width).toBeLessThanOrEqual(1);
     expect(visible(part('.boot-bar'))).toBe(true);
-    expect(dom.boot.getAnimations({ subtree: true })).toHaveLength(1);
+    expect(dom.boot.getAnimations({ subtree: true })).toHaveLength(2); // 막대 · 길어질 때의 한 줄
     // 그 뒤 지킴이는 오류를 보지 않는다.
     errorGuard()({ target: window });
     expect(dom.boot.className).toBe('');

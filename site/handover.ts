@@ -1,4 +1,4 @@
-import { photoName } from './launch';
+import { photoName, slowDelay } from './launch';
 import { endLanding } from './life';
 
 /**
@@ -153,6 +153,7 @@ export function raiseGame(doc: Document, game: Document, launch: HTMLElement, li
   if (links[0]) links[0].before(...head);
   else doc.head.append(...head);
   launch.before(...bring(game.body));
+  if (launch.dataset.at) doc.getElementById('boot')!.style.setProperty('--boot-slow', slowDelay(Number(launch.dataset.at), Date.now()));
 
   return () => {
     for (const link of links) link.removeAttribute('media');

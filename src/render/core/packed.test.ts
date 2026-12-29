@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchPacked, inflate } from './packed';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchPacked, inflate, isPacked } from './packed';
 
 /** 되풀이와 잡음이 섞인 자료(압축해도 여러 덩이가 되는 크기). */
 const original = Uint8Array.from({ length: 300_000 }, (_, k) => (k % 7 === 0 ? (k * 2654435761) >>> 24 : k & 31));
@@ -19,7 +19,15 @@ function streamOf(bytes: Uint8Array<ArrayBuffer>): ReadableStream<Uint8Array<Arr
 
 const reply = (bytes: Uint8Array<ArrayBuffer>, headers: Record<string, string> = { 'Content-Length': String(bytes.length) }): Response => new Response(streamOf(bytes), { headers });
 
-afterEach(() => vi.unstubAllGlobals());
+// 다시 묻기 전에 쉬는 시간(src/core/askAgain.ts)을 기다리지 않는다.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.setTimerTickMode('nextTimerAsync');
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('inflate(담은 것 풀기)', () => {
   it('풀면 원래 바이트 그대로다', async () => {
@@ -34,6 +42,11 @@ describe('inflate(담은 것 풀기)', () => {
   it('깨진 자료는 거절한다', async () => {
     await expect(inflate(streamOf(new TextEncoder().encode('<!doctype html><title>404</title>')))).rejects.toThrow();
   });
+});
+
+it('담아 둔 파일(.z)은 주소에 지문이 붙어도 알아본다(배포의 주소 — src/core/assetUrl.ts)', () => {
+  for (const url of ['/assets/cars/a.glb.z', '/assets/cars/a.glb.z?v=aB3_-9']) expect(isPacked(url), url).toBe(true);
+  for (const url of ['/dev-assets/a.glb', '/assets/props/a.glb?v=aB3.z9']) expect(isPacked(url), url).toBe(false);
 });
 
 describe('fetchPacked(받아서 풀기)', () => {
@@ -89,11 +102,30 @@ describe('fetchPacked(받아서 풀기)', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it('없는 파일(404)과 끊긴 것은 거절하고, 다음에 물으면 다시 받는다', async () => {
-    const ask = vi.fn<() => Promise<Response>>().mockResolvedValueOnce(new Response('', { status: 404 })).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(reply(packed));
+  it('받다가 끊기면 한 번 더 받는다 — 내 차가 임시 차로 남지 않는다. 알린 몫은 뒤로 가지 않는다', async () => {
+    let sent = 0;
+    const cut = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(c) {
+        if (sent++ < 3) c.enqueue(packed.slice(0, CHUNK));
+        else c.error(new TypeError('network error'));
+      },
+    });
+    const ask = vi.fn<() => Promise<Response>>().mockResolvedValueOnce(new Response(cut, { headers: { 'Content-Length': String(packed.length) } })).mockResolvedValueOnce(reply(packed));
+    vi.stubGlobal('fetch', ask);
+    const seen: number[] = [];
+    expect(Buffer.from(await fetchPacked('/again.z', (done) => seen.push(done))).equals(Buffer.from(original))).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen.at(-1)).toBe(1);
+  });
+
+  it('두 번 다 받지 못하면(없는 파일 · 오래 끊김) 거절하고, 다음에 물으면 다시 받는다', async () => {
+    const missing = (): Response => new Response('', { status: 404 });
+    const ask = vi.fn<() => Promise<Response>>().mockResolvedValueOnce(missing()).mockResolvedValueOnce(missing()).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(reply(packed));
     vi.stubGlobal('fetch', ask);
     await expect(fetchPacked('/d.z')).rejects.toThrow('404');
     await expect(fetchPacked('/d.z')).rejects.toThrow('Failed to fetch');
     expect((await fetchPacked('/d.z')).byteLength).toBe(original.length);
+    expect(ask).toHaveBeenCalledTimes(5);
   });
 });

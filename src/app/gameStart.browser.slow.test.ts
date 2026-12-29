@@ -222,6 +222,46 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(seen).toEqual([[90, true], [90, false], [90, false]]);
   });
 
+  it('출발하려는 순간에 확실히 느린지 재 본다(drawsSlowly): 해상도를 맨 아래 단계로 낮춰 그려 보고 되돌린다. 그린 적이 없거나 서킷을 바꾸는 중이면 재지 않는다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { drawn: boolean; periodMs: number; trackPreview: { busy: boolean }; pipeline: { render(dt: number): void; renderLevel: number; ladder: readonly unknown[] } };
+    const { pipeline } = inside, levels: number[] = [];
+    let now = 0, frameMs = 50;
+    pipeline.render = () => {
+      levels.push(pipeline.renderLevel);
+      now += frameMs;
+    };
+    inside.periodMs = 1000 / 60;
+    expect(g.drawsSlowly()).toBe(false);
+    inside.drawn = true;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const busy = vi.spyOn(inside.trackPreview, 'busy', 'get').mockReturnValue(true);
+      expect(g.drawsSlowly()).toBe(false);
+      expect(levels).toEqual([]);
+      busy.mockRestore();
+      expect(g.drawsSlowly()).toBe(true);
+      expect([...new Set(levels)]).toEqual([pipeline.ladder.length - 1]);
+      expect(pipeline.renderLevel).toBe(0);
+      frameMs = 12;
+      expect(g.drawsSlowly()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('해상도 자동 조절이 물을 때만 한 장 값을 잰다(GPU가 다 그릴 때까지 기다린다). 평소에는 기다리지 않는다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { drawScene(dt: number): void; renderer: WebGLRenderer; drs: { asking: boolean; cost(ms: number): void } };
+    const waited = vi.spyOn(inside.renderer.getContext(), 'readPixels'), cost = vi.spyOn(inside.drs, 'cost');
+    inside.drawScene(0);
+    expect([waited.mock.calls.length, cost.mock.calls.length]).toEqual([0, 0]);
+    vi.spyOn(inside.drs, 'asking', 'get').mockReturnValue(true);
+    inside.drawScene(0);
+    expect([waited.mock.calls.length, cost.mock.calls.length]).toEqual([1, 1]);
+    expect(cost.mock.calls[0]![0]).toBeGreaterThan(0);
+  });
+
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {
     const r = await startWith(() => new Promise(() => {}));
     await new Promise((done) => setTimeout(done, 1200));

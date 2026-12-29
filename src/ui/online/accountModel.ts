@@ -1,6 +1,6 @@
 import type { ApiFailure, ApiResult } from '../../online/api';
 import { NICK_MAX, NICK_MIN, checkNick, isNickProblem, nickKey, type NickProblem } from '../../online/nickname';
-import { PASSWORD_MAX, PASSWORD_MIN, checkPassword } from '../../online/password';
+import { PASSWORD_MAX, PASSWORD_MIN, checkNewPassword, type PasswordProblem } from '../../online/password';
 import type { NickAnswer } from '../../online/types';
 import { GUEST_RACE_NOTE } from '../copy';
 
@@ -18,7 +18,10 @@ import { GUEST_RACE_NOTE } from '../copy';
  */
 
 export type CardMode = 'signup' | 'login' | 'delete';
+/** 글자를 적는 칸. */
 export type CardField = 'nick' | 'password' | 'again';
+/** 채워야 하는 자리: 글자 칸과 「만 14세 이상입니다」 표시(계정 만들기만 — 개인정보위 아동·청소년 안내서가 권하는 확인 방법, 사용자 확인 대기 2026-12-29). */
+export type CardStop = CardField | 'age';
 
 /** 로그인해야 열리는 화면(계정 기록 설계 4절 · 친구 방 설계 2-1): 손님이 열려 하면 메뉴가 계정 화면을 대신 연다(로그인 문). */
 export type LoginGate = 'challenge' | 'records' | 'leaderboard' | 'friends' | 'room';
@@ -90,8 +93,17 @@ export const ACCOUNT_TEXT = {
   passwordRule: `${PASSWORD_MIN}자 이상`,
   passwordShort: `${PASSWORD_MIN}자 이상 입력해 주세요`,
   passwordLong: `${PASSWORD_MAX}자까지 쓸 수 있습니다`,
+  passwordCommon: '너무 흔한 비밀번호라 쓸 수 없습니다',
+  passwordNick: '닉네임과 다른 비밀번호를 입력해 주세요',
   mismatch: '비밀번호가 서로 다릅니다',
+  match: '비밀번호가 같습니다',
   forget: '비밀번호를 잊으면 되찾을 수 없습니다',
+  /** 계정 만들기의 나이 확인(누르면 표시된다)과 그 옆의 링크. */
+  age: '만 14세 이상입니다',
+  policy: '개인정보 처리방침',
+  /** 나이 확인과 처리방침 링크에서 Enter의 이름(조작 안내 줄). */
+  check: '체크',
+  openTab: '새 탭에서 열기',
   wrongLogin: '닉네임 또는 비밀번호가 맞지 않습니다',
   wrongPassword: '비밀번호가 맞지 않습니다',
   offline: '인터넷에 연결되지 않았습니다. 연결을 확인하고 다시 시도해 주세요',
@@ -120,8 +132,8 @@ export const SUBMIT_LABEL: Readonly<Record<CardMode, { idle: string; busy: strin
 };
 
 /** 칸 차례(모양마다 보이는 칸만). */
-export const CARD_FIELDS: Readonly<Record<CardMode, readonly CardField[]>> = {
-  signup: ['nick', 'password', 'again'],
+export const CARD_FIELDS: Readonly<Record<CardMode, readonly CardStop[]>> = {
+  signup: ['nick', 'password', 'again', 'age'],
   login: ['nick', 'password'],
   delete: ['password'],
 };
@@ -194,21 +206,32 @@ export function nickHint(check: NickCheck, raw = ''): Hint {
   }
 }
 
-/** 비밀번호 칸 아래 한 줄. 치는 동안 짧다고 나무라지 않는다 — 규칙이 채워지면 확인 표시, 칸을 떠난 뒤(left)에도 짧으면 문제. */
-export function passwordHint(value: string, left: boolean): Hint {
-  const problem = value === '' ? undefined : checkPassword(value);
-  if (problem === 'long') return { text: ACCOUNT_TEXT.passwordLong, tone: 'bad' };
-  if (problem === 'short') return left ? { text: ACCOUNT_TEXT.passwordShort, tone: 'bad' } : { text: ACCOUNT_TEXT.passwordRule, tone: 'rule' };
-  return { text: ACCOUNT_TEXT.passwordRule, tone: value === '' ? 'rule' : 'ok' };
+/** 새 비밀번호의 문제 → 문구(칸 아래 · 서버 답). */
+const PASSWORD_TEXT: Readonly<Record<PasswordProblem, string>> = {
+  short: ACCOUNT_TEXT.passwordShort,
+  long: ACCOUNT_TEXT.passwordLong,
+  common: ACCOUNT_TEXT.passwordCommon,
+  nick: ACCOUNT_TEXT.passwordNick,
+};
+
+/**
+ * 비밀번호 칸 아래 한 줄(계정 만들기). 치는 동안 짧다고 나무라지 않는다 — 규칙이 채워지면 확인 표시, 칸을 떠난 뒤(left)에도 짧으면 문제.
+ * 너무 긴 것 · 아주 흔한 것 · 닉네임(nick)과 같은 것은 치는 동안에도 바로.
+ */
+export function passwordHint(value: string, left: boolean, nick = ''): Hint {
+  const problem = value === '' ? undefined : checkNewPassword(value, nick);
+  if (problem && (problem !== 'short' || left)) return { text: PASSWORD_TEXT[problem], tone: 'bad' };
+  return { text: ACCOUNT_TEXT.passwordRule, tone: value === '' || problem ? 'rule' : 'ok' };
 }
 
 /**
- * 비밀번호 확인 칸 아래 한 줄: 다를 때만 알린다(같으면 보내기 단추가 켜지는 것이 같은 신호 — 줄은 비워 두되 자리는 화면이 잡아 둔다).
- * 다른 것은 다 친 뒤(left — 또는 비밀번호만큼 쳤을 때)에만.
+ * 비밀번호 확인 칸 아래 한 줄: 평소에는 비밀번호를 잊으면 되찾을 수 없다는 말(두 번 적게 하는 까닭 — 2026-12-29에 단추 위에서 옮겼다),
+ * 같으면 같다고(나이 확인이 남아 단추가 아직 꺼져 있어도 비밀번호는 다 됐다고 알게), 다르면 다르다고 — 다 친 뒤(left — 또는 비밀번호만큼 쳤을 때)에만.
  */
-export function confirmHint(password: string, again: string, left: boolean): Hint | undefined {
-  if (again === '' || again === password) return undefined;
-  return left || [...again].length >= [...password].length ? { text: ACCOUNT_TEXT.mismatch, tone: 'bad' } : undefined;
+export function confirmHint(password: string, again: string, left: boolean, nick = ''): Hint {
+  if (again !== '' && again === password && checkNewPassword(password, nick) === undefined) return { text: ACCOUNT_TEXT.match, tone: 'ok' };
+  const wrong = again !== '' && again !== password && (left || [...again].length >= [...password].length);
+  return wrong ? { text: ACCOUNT_TEXT.mismatch, tone: 'bad' } : { text: ACCOUNT_TEXT.forget, tone: 'rule' };
 }
 
 export interface CardForm {
@@ -218,6 +241,8 @@ export interface CardForm {
   nickValue?: string;
   password: string;
   again: string;
+  /** 「만 14세 이상입니다」에 표시했다(계정 만들기만). */
+  age?: boolean;
   /** 보내는 중. */
   busy?: boolean;
   /** 횟수 제한으로 기다리는 중(단추를 끈다). */
@@ -225,9 +250,10 @@ export interface CardForm {
 }
 
 /** 그 칸이 채워졌나(보낼 수 있는 꼴인가). */
-function satisfied(f: CardForm, field: CardField): boolean {
+function satisfied(f: CardForm, field: CardStop): boolean {
+  if (field === 'age') return f.age === true;
   if (field === 'nick') return f.mode === 'signup' ? f.nick.kind === 'ok' || f.nick.kind === 'unknown' : (f.nickValue ?? '').trim() !== '';
-  if (field === 'password') return f.mode === 'signup' ? checkPassword(f.password) === undefined : f.password !== '';
+  if (field === 'password') return f.mode === 'signup' ? checkNewPassword(f.password, f.nickValue ?? '') === undefined : f.password !== '';
   return f.again !== '' && f.again === f.password;
 }
 
@@ -237,14 +263,14 @@ export function canSubmit(f: CardForm): boolean {
 }
 
 /** 처음 포커스할 칸: 비어 있는 첫 칸(로그인 탭에 닉네임을 미리 채웠으면 비밀번호). 다 차 있으면 첫 칸. */
-export function firstEmpty(f: CardForm): CardField {
+export function firstEmpty(f: CardForm): CardStop {
   const fields = CARD_FIELDS[f.mode];
-  const value = (field: CardField): string => (field === 'nick' ? (f.nickValue ?? '') : field === 'password' ? f.password : f.again);
-  return fields.find((field) => value(field) === '') ?? fields[0]!;
+  const empty = (field: CardStop): boolean => (field === 'age' ? f.age !== true : (field === 'nick' ? (f.nickValue ?? '') : field === 'password' ? f.password : f.again) === '');
+  return fields.find(empty) ?? fields[0]!;
 }
 
 /** 확인을 기다리는 닉네임(계정 만들기 — 멈추기 전 · 확인 중): 고칠 칸이 아니다(답이 오면 맞거나 문제가 된다). */
-function pending(f: CardForm, field: CardField): boolean {
+function pending(f: CardForm, field: CardStop): boolean {
   if (field !== 'nick' || f.mode !== 'signup') return false;
   return f.nick.kind === 'checking' || (f.nick.kind === 'idle' && (f.nickValue ?? '').trim() !== '');
 }
@@ -253,21 +279,26 @@ function pending(f: CardForm, field: CardField): boolean {
  * Enter가 하는 일: 다 맞으면 보내기('submit'), 아니면 고칠 칸으로 — 지금 칸이 그 첫 칸이면 다음 칸(치는 중인 닉네임을 확인하는 동안에도 다음으로
  * 넘어간다), 아니면 문제 있는 첫 칸. 확인을 기다리는 닉네임은 고칠 칸으로 치지 않는다(비밀번호에서 Enter를 눌렀는데 확인이 늦어 닉네임으로
  * 되돌아가지 않게) — 나머지가 다 맞으면 답을 기다린다(null — 답이 오면 단추가 켜진다). 보내는 중·기다리는 중이면 아무것도 하지 않는다(null).
+ * 나이 확인에 서서 아직 표시하지 않았으면 표시부터 한다('check').
  */
-export function enterTarget(f: CardForm, current?: CardField | 'seg' | 'submit'): CardField | 'submit' | null {
+export function enterTarget(f: CardForm, current?: CardStop | 'seg' | 'submit'): CardStop | 'submit' | 'check' | null {
   if (f.busy || f.locked) return null;
+  if (current === 'age' && f.age !== true) return 'check';
   if (canSubmit(f)) return 'submit';
   const fields = CARD_FIELDS[f.mode];
   const first = fields.find((field) => !satisfied(f, field) && !pending(f, field));
   if (first === undefined) return null;
-  if (current === first) return fields[fields.indexOf(first) + 1] ?? first;
-  return first;
+  if (current !== first) return first;
+  // 글자 칸이 남았으면 다음 칸으로. 마지막 글자 칸이 틀렸으면 그 자리에 둔다(나이 확인으로 넘기면 고칠 것을 두고 지나간다)
+  const next = fields[fields.indexOf(first) + 1];
+  return next === undefined || next === 'age' ? first : next;
 }
 
-/** 조작 안내 줄의 Enter 이름: 보내기면 단추 이름(단추에 포커스가 있어도), 다른 칸으로 가면 「다음」, 아무 일도 없으면(제자리 · 보내는 중) 안내하지 않는다. */
-export function enterLabel(f: CardForm, current?: CardField | 'seg' | 'submit'): string | null {
+/** 조작 안내 줄의 Enter 이름: 보내기면 단추 이름(단추에 포커스가 있어도), 나이 확인에 표시하면 「체크」, 다른 칸으로 가면 「다음」, 아무 일도 없으면(제자리 · 보내는 중) 안내하지 않는다. */
+export function enterLabel(f: CardForm, current?: CardStop | 'seg' | 'submit'): string | null {
   const t = enterTarget(f, current);
   if (t === 'submit') return SUBMIT_LABEL[f.mode].idle;
+  if (t === 'check') return ACCOUNT_TEXT.check;
   return t === null || t === current ? null : ACCOUNT_TEXT.next;
 }
 
@@ -284,8 +315,9 @@ export function failureText(mode: CardMode, failure: ApiFailure, retryAfterSec?:
     case 'auth':
       return mode === 'delete' ? ACCOUNT_TEXT.wrongPassword : ACCOUNT_TEXT.wrongLogin;
     case 'limited':
+      // 가입 한도는 인터넷 하나를 여럿이 쓰는 곳(PC방 · 학교)에서도 걸린다 — 한 번도 만든 적 없는 사람에게 여러 번 만들었다고 하지 않는다
       return mode === 'signup'
-        ? `계정을 너무 여러 번 만들었습니다. ${waitText(retryAfterSec)} 뒤에 다시 해 주세요`
+        ? `지금은 계정을 만들 수 없습니다. ${waitText(retryAfterSec)} 뒤에 다시 해 주세요`
         : `로그인을 너무 여러 번 시도했습니다. ${waitText(retryAfterSec)} 뒤에 다시 해 주세요`;
     case 'offline':
       return ACCOUNT_TEXT.offline;
@@ -296,7 +328,7 @@ export function failureText(mode: CardMode, failure: ApiFailure, retryAfterSec?:
     case 'nick':
       return NICK_TEXT[isNickProblem(detail) ? detail : 'banned'];
     case 'password':
-      return detail === 'long' ? ACCOUNT_TEXT.passwordLong : ACCOUNT_TEXT.passwordShort;
+      return detail !== undefined && Object.hasOwn(PASSWORD_TEXT, detail) ? PASSWORD_TEXT[detail as PasswordProblem] : ACCOUNT_TEXT.passwordShort;
     default:
       return ACCOUNT_TEXT.server;
   }

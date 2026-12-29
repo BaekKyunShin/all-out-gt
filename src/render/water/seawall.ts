@@ -15,10 +15,12 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { askAgain } from '../../core/askAgain';
+import { assetUrl } from '../../core/assetUrl';
 import { createRng } from '../../core/rng';
 import type { Conditions } from '../../data/conditions';
 import { patchMaterial } from '../core/materialPatch';
-import { sceneLoad, sceneTexture } from '../core/pendingLoads';
+import { refill, sceneLoad, sceneTexture } from '../core/pendingLoads';
 import { boundedGrid, groupByTile } from '../track/scenery/tiles';
 import { photoTexture } from '../track/trackMaterials';
 import { WET_GLSL } from '../weather/wetSurface';
@@ -350,8 +352,8 @@ const rockTextures = new Map<string, Texture>();
 function rockTexture(key: string, map: 'color' | 'normal' | 'orm'): Texture {
   const id = `${key}_${map}`;
   const hit = rockTextures.get(id);
-  if (hit) return hit;
-  const t = sceneTexture(`${import.meta.env.BASE_URL}assets/props/tex/${id}.webp`);
+  if (hit) return refill(hit);
+  const t = sceneTexture(assetUrl(`assets/props/tex/${id}.webp`));
   t.anisotropy = 4;
   if (map === 'color') t.colorSpace = SRGBColorSpace;
   rockTextures.set(id, t);
@@ -507,7 +509,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
     });
     if (photo) {
       void sceneLoad(
-        loader.loadAsync(`${import.meta.env.BASE_URL}assets/props/${key}.glb`).then((gltf) => {
+        askAgain(() => loader.loadAsync(assetUrl(`assets/props/${key}.glb`))).then((gltf) => {
           let geo: BufferGeometry | undefined;
           gltf.scene.traverse((o) => {
             const m = o as Mesh;

@@ -1,3 +1,4 @@
+import { assetUrl } from '../../../../core/assetUrl';
 import metaJson from '../../../../data/alpsMeta.json';
 import type { TimeOfDay } from '../../../../data/conditions';
 import type { PackedMesh } from '../land/meshCodec';
@@ -24,4 +25,4 @@ export interface AlpsMeta {
 /** scripts/assets/alps.mjs가 만든다. */
 export const ALPS_META = metaJson as unknown as AlpsMeta;
 
-export const alpsUrl = (file: string): string => `${import.meta.env.BASE_URL}assets/alps/${file}`;
+export const alpsUrl = (file: string): string => assetUrl(`assets/alps/${file}`);

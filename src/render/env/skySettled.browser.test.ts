@@ -1,4 +1,4 @@
-import { Scene, WebGLRenderer } from 'three';
+import { Scene, TextureLoader, WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveConditions } from '../../data/conditions';
 import { qualitySettings } from '../core/quality';
@@ -31,6 +31,28 @@ describe('하늘 사진이 자리 잡았는지(Environment.skySettled — 첫 �
     // 받아 둔 하늘로 돌아가면 곧바로 참.
     env.apply(resolveConditions('sunset', 'clear'));
     expect(env.skySettled).toBe(true);
+    renderer.dispose();
+  }, 60_000);
+
+  it('받다가 끊기면 잠시 뒤 다시 받는다. 끝내 못 받으면 계산 하늘로 열고, 담아 두지 않아 다음에 쓸 때 다시 받는다', async () => {
+    const renderer = new WebGLRenderer({ canvas: document.createElement('canvas') });
+    renderer.setSize(64, 64, false);
+    const lost = new Error('끊김');
+    const load = vi.spyOn(TextureLoader.prototype, 'loadAsync');
+    load.mockRejectedValueOnce(lost);
+    const env = new Environment(new Scene(), renderer, qualitySettings('low'));
+    env.apply(resolveConditions('sunset', 'clear'));
+    await env.skyReady;
+    expect([env.skySettled, env.heldSkies, load.mock.calls.length]).toEqual([true, ['sunset'], 2]);
+
+    load.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost);
+    env.apply(resolveConditions('night', 'clear'));
+    await env.skyReady;
+    expect([env.skySettled, env.heldSkies]).toEqual([true, ['sunset']]);
+    env.apply(resolveConditions('night', 'clear'));
+    await env.skyReady;
+    expect([env.skySettled, env.heldSkies]).toEqual([true, ['sunset', 'night']]);
+    load.mockRestore();
     renderer.dispose();
   }, 60_000);
 

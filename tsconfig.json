@@ -20,5 +20,5 @@
     "resolveJsonModule": true
   },
   "include": ["src", "lab", "site"],
-  "exclude": ["site/plugin.ts", "site/plugin.test.ts"]
+  "exclude": ["site/plugin.ts", "site/plugin.test.ts", "site/assetPrints.ts"]
 }

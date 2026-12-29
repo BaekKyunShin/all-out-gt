@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUALITY_LEVELS, qualitySettings, renderLadder } from './quality';
+import { QUALITY_LEVELS, blurFrom, qualitySettings, renderLadder } from './quality';
 
 describe('qualitySettings', () => {
   it('단계가 높을수록 MSAA·그림자·픽셀 비율이 커진다', () => {
@@ -49,11 +49,13 @@ describe('renderLadder(해상도 자동 조절 단계)', () => {
     expect(rungs('medium', 2)).toEqual(['1.25/2', '1.125/2', '1/2']);
   });
 
-  it('낮음은 한 단계뿐(자동 조절 없음)', () => {
-    expect(rungs('low', 2)).toEqual(['1/0']);
+  it('낮음은 1배에서 절반까지: 내장 그래픽 노트북은 낮음으로도 버겁고, 거기서 남은 지렛대는 화소 수뿐이다(그리는 시간의 60%)', () => {
+    expect(rungs('low', 1)).toEqual(['1/0', '0.875/0', '0.75/0', '0.625/0', '0.5/0']);
+    expect(rungs('low', 2)).toEqual(rungs('low', 1));
   });
 
-  it('화면 배율보다 크게 그리지 않고 1배 밑으로 내리지 않는다', () => {
+  it('화면 배율보다 크게 그리지 않고, 높음과 중간은 1배 밑으로 내리지 않는다(흐려지기 전에 낮음을 권한다)', () => {
+    expect(rungs('medium', 1)).toEqual(['1/2']);
     expect(rungs('high', 1)).toEqual(['1/4', '1/2']);
     expect(rungs('high', 1.25)).toEqual(['1.25/4', '1.25/2', '1.125/2', '1/2']);
     expect(rungs('high', 1.1)).toEqual(['1.1/4', '1.1/2', '1/2']);
@@ -63,6 +65,15 @@ describe('renderLadder(해상도 자동 조절 단계)', () => {
   it('화면 배율을 모르면(0·NaN) 1배로 본다', () => {
     expect(rungs('high', 0)).toEqual(['1/4', '1/2']);
     expect(rungs('high', Number.NaN)).toEqual(['1/4', '1/2']);
+  });
+
+  it('흐린 단계(blurFrom)는 1배 밑부터다: 낮음에만 있고, 높음 · 중간에는 없다(단계 수와 같다)', () => {
+    const from = (level: string, dpr: number): number => blurFrom(renderLadder(qualitySettings(level), dpr));
+    expect([from('low', 1), from('low', 2)]).toEqual([1, 1]);
+    for (const level of ['medium', 'high']) for (const dpr of [1, 1.25, 2]) expect(from(level, dpr)).toBe(rungs(level, dpr).length);
+    // 브라우저를 80%로 줄여 보는 화면: 맨 위가 0.8배다
+    expect(from('low', 0.8)).toBe(1);
+    expect(from('high', 0.8)).toBe(rungs('high', 0.8).length);
   });
 
   it('위 단계일수록 그리는 양(픽셀 × 표본)이 줄지 않는다', () => {

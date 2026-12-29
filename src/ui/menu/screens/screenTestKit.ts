@@ -11,6 +11,7 @@ import { RaceStore } from '../../../save/raceStore';
 import { MemStorage } from '../../../save/storageTestKit';
 import { SaveStore, type StorageLike } from '../../../save/store';
 import '../../hud/hud.css';
+import type { FocusMark } from '../../kit/focus';
 import type { Prompt } from '../../kit/promptBar';
 import { Menu, type MenuHandlers, type MenuOnline, type MenuScreen } from '../Menu';
 import type { QualityAdvice, RaceInfo, RaceKind, RecordsLoad, RivalChoice, RivalView } from '../types';
@@ -34,6 +35,8 @@ export interface Calls {
   fullscreen: number;
   /** 페이지를 다시 열어 달라고 한 횟수. */
   reload: number;
+  /** 설정에서 메인으로 나왔다고 알린 차례와 그때 메인의 포커스 자리. */
+  leftSettings: (FocusMark | null)[];
   /** 타이틀에서 시작했다고 알린 횟수. */
   titleStart: number;
   /** 게임에서 나가 달라고 한 횟수. */
@@ -117,7 +120,7 @@ export function mount(): Mounted {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0';
   document.body.append(host);
-  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, titleStart: 0, leave: 0, conditions: [], tracks: [], cars: [] };
+  const calls: Calls = { stage: [], start: 0, startChallenge: 0, restart: 0, backToMenu: 0, resume: 0, applyQuality: [], applyKind: [], fullscreen: 0, reload: 0, leftSettings: [], titleStart: 0, leave: 0, conditions: [], tracks: [], cars: [] };
   const loadListeners = new Set<() => void>();
   let fullscreenChanged = (): void => {};
   const handlers: MenuHandlers = {
@@ -151,6 +154,7 @@ export function mount(): Mounted {
     isFullscreen: () => mounted.isFullscreen,
     onFullscreen: (fn) => void (fullscreenChanged = fn),
     reload: () => calls.reload++,
+    leftSettings: (mark) => void calls.leftSettings.push(mark),
     titleStart: () => calls.titleStart++,
     leave: () => calls.leave++,
     get online() {

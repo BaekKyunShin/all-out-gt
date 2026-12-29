@@ -1018,6 +1018,32 @@ html.js .band__pause:not([hidden]) {
   color: var(--text-2);
   font-size: 15px;
   line-height: 1.6;
+  text-wrap: balance;
+}
+/* PC에 옮겨 칠 주소만 밝게(가운데서 끊기지 않는다) */
+.hero__note strong {
+  color: var(--text-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hero__copy {
+  min-width: 148px; /* 「복사했습니다」로 바뀌어도 폭이 그대로다 */
+  margin-top: 14px;
+}
+/* 터치는 누르고 나서도 :hover가 남는다 */
+.hero__copy:hover,
+.invite__copy:hover {
+  border-color: var(--line-3);
+  background: transparent;
+}
+.copy__check {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /*
@@ -1665,7 +1691,7 @@ kbd {
 }
 
 /* ───────── 바닥글 ───────── */
-/* 선 하나 아래 한 줄(사용자 결정 2026-12-28): 왼쪽에 로고와 만든 사람, 오른쪽 끝에 링크 셋. */
+/* 선 하나 아래 한 줄(사용자 결정 2026-12-28): 왼쪽에 로고와 만든 사람, 오른쪽 끝에 링크 넷. */
 .foot {
   border-top: 1px solid var(--line);
 }
@@ -1727,6 +1753,11 @@ kbd {
 .foot__links a:hover {
   color: var(--text-1);
 }
+/* 처리방침은 다른 안내와 색이나 크기로 구분해야 한다(표준 개인정보 보호지침 제20조 제1항). */
+.foot__links .foot__policy {
+  color: var(--text-1);
+  font-weight: 700;
+}
 @media (min-width: 768px) {
   .foot__in {
     display: flex;
@@ -1738,8 +1769,9 @@ kbd {
     padding-bottom: 56px;
   }
   /* 누르는 높이 44px의 아래 여백만큼 내려, 한글 글자의 아래 끝을 이름의 밑줄에 맞춘다. */
+  /* 768px(세로로 든 아이패드)에서도 링크 넷이 한 줄에 서게 사이를 20px까지 좁힌다. */
   .foot__links {
-    gap: 0 28px;
+    gap: 0 clamp(20px, calc(100vw / 12 - 44px), 28px);
     margin: 0 0 -16.7px;
   }
 }
@@ -1756,6 +1788,10 @@ kbd {
 }
 .sheet::backdrop {
   background: rgba(3, 4, 6, 0.72);
+}
+/* 주소(#info-…)로 열면 브라우저가 창 자체에 초점을 두고 굵은 흰 테를 그린다. 창은 누르는 것이 아니다. */
+.sheet:focus-visible {
+  outline: none;
 }
 .sheet__in {
   position: relative;
@@ -2044,10 +2080,73 @@ kbd {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.login__note {
-  color: var(--text-3);
+/* 나이 확인과 처리방침 링크: 한 줄. 상자는 칸과 같은 테두리, 표시하면 흰 상자에 먹색 확인 표시(이 창에서 고른 것은 늘 흰색이다). */
+.login__age {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.login__agree {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.login__agree input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 2px;
+  background: rgba(242, 244, 247, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  cursor: pointer;
+}
+.login__agree:hover input {
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.login__agree input:checked {
+  background: var(--text-1);
+  box-shadow: none;
+}
+.login__agree input:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 3px;
+}
+.login__agree svg {
+  position: absolute;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: transparent;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.login__agree input:checked + svg {
+  stroke: var(--bg);
+}
+.login__policy {
+  color: var(--text-2);
   font-size: 13px;
-  line-height: 1.5;
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+.login__policy:hover {
+  color: var(--text-1);
+  text-decoration-color: var(--text-1);
 }
 .login__error {
   margin-top: 16px;
@@ -2314,6 +2413,94 @@ html:not(.js) .sheet--info:target h2 {
   color: var(--text-3);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* 개인정보 처리방침: 평소에는 몇 줄만, 법이 정한 나머지는 「자세히 보기」에 접어 둔다. 이름표 │ 글 두 칸이라 훑어 찾는다. */
+.policy {
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.policy > * + * {
+  margin-top: 14px;
+}
+.policy__rows {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px 16px;
+}
+.policy__rows dt {
+  color: var(--text-3);
+}
+.policy__rows dd {
+  margin: 0;
+  color: var(--text-1);
+}
+.policy a,
+.bug__also a {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+.policy a:hover,
+.bug__also a:hover {
+  text-decoration-color: var(--text-1);
+}
+.policy__more {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.policy__more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--text-1);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.policy__more summary::-webkit-details-marker {
+  display: none;
+}
+.policy__more summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-right: 1.5px solid var(--text-3);
+  border-bottom: 1.5px solid var(--text-3);
+  transform: translateY(-2px) rotate(45deg);
+}
+.policy__more[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.policy__more .policy__rows {
+  gap: 12px 16px;
+  padding-top: 6px;
+  font-size: 14px;
+}
+.policy__more dd {
+  color: var(--text-2);
+}
+.policy__more li {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.policy__more strong {
+  color: var(--text-1);
+  font-weight: 600;
+}
+/* 휴대폰: 펼친 글은 이름표를 위로 올려 폭을 다 쓴다(메일 주소와 전화번호가 갈라지지 않게). */
+@media (max-width: 480px) {
+  .policy__more .policy__rows {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .policy__more dd + dt {
+    margin-top: 12px;
+  }
 }
 
 /* 제보 창: 위쪽을 고정한다(로그인 창처럼) — 폼(580px)이 가운데 서는 자리에. 실패 한 줄이 생기거나 접수 안내로 줄어도 위로 튀거나 내려앉지 않고 아래만 움직인다.
@@ -2626,6 +2813,25 @@ html:not(.js) .sheet--info:target h2 {
   }
   to {
     opacity: 0.7;
+  }
+}
+/* 게임을 받는 것이 길어질 때만(누른 지 5초) 막대 오른쪽에 한 줄 — 게임 로딩 화면과 같은 글과 자리이고, 이어받을 때 남은 시간을 넘긴다(site/handover.ts). */
+.launch__slow {
+  position: absolute;
+  left: calc(92.1% + 24 * var(--u));
+  top: calc(100% + 24 * var(--u) + max(3px, calc(4 * var(--u))));
+  margin: 0;
+  transform: translateY(-50%);
+  font: 500 max(calc(14 * var(--px)), calc(16 * var(--u))) / 1.4 'Wanted Sans Variable', system-ui, sans-serif;
+  white-space: nowrap;
+  color: #f4f5f1;
+}
+.launch.is-on .launch__slow {
+  animation: boot-slow 400ms ease-out 5s both;
+}
+@keyframes boot-slow {
+  from {
+    opacity: 0;
   }
 }
 /* 켜기: 바탕은 서서히 어두워지고, 사진은 펼치며(또는 서서히) 선다. 그늘·막대(펼치지 않으면 로고도)는 사진이 서는 사이 뒤따른다. */
@@ -3196,20 +3402,6 @@ html[data-invite-shown] .invite__body {
   width: 100%;
   max-width: 400px; /* 태블릿 */
   margin-top: 10px;
-}
-/* 터치는 누르고 나서도 :hover가 남는다 */
-.invite__copy:hover {
-  border-color: var(--line-3);
-  background: transparent;
-}
-.invite__check {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 /* 복사 실패: 안 되는 버튼 자리에 링크를 그대로 보인다(누를 것은 링크라 안내보다 밝게) */
 .invite__fail {

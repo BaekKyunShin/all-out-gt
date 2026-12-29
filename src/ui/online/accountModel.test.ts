@@ -67,7 +67,7 @@ describe('닉네임 확인 답 → 칸의 상태', () => {
       expect(nickCheckOf({ ok: false, error }), error).toEqual({ kind: 'unknown' });
     }
     expect(nickHint({ kind: 'unknown' })).toEqual({ text: ACCOUNT_TEXT.nickRule, tone: 'rule' });
-    expect(canSubmit({ mode: 'signup', nick: { kind: 'unknown' }, nickValue: '거북이', password: 'abcdefgh', again: 'abcdefgh' })).toBe(true);
+    expect(canSubmit({ mode: 'signup', nick: { kind: 'unknown' }, nickValue: '거북이', password: 'turtle26', again: 'turtle26', age: true })).toBe(true);
   });
 });
 
@@ -97,7 +97,7 @@ describe('비밀번호 칸 아래 한 줄', () => {
   it('치는 동안은 규칙(8자 이상), 채우면 확인 표시', () => {
     expect(passwordHint('', false)).toEqual({ text: ACCOUNT_TEXT.passwordRule, tone: 'rule' });
     expect(passwordHint('abc', false)).toEqual({ text: ACCOUNT_TEXT.passwordRule, tone: 'rule' });
-    expect(passwordHint('abcdefgh', false)).toEqual({ text: ACCOUNT_TEXT.passwordRule, tone: 'ok' });
+    expect(passwordHint('turtle26', false)).toEqual({ text: ACCOUNT_TEXT.passwordRule, tone: 'ok' });
   });
 
   it('칸을 떠난 뒤에도 짧으면 문제로', () => {
@@ -108,34 +108,63 @@ describe('비밀번호 칸 아래 한 줄', () => {
   it('64자를 넘으면 바로', () => {
     expect(passwordHint('x'.repeat(65), false).tone).toBe('bad');
   });
+
+  it('아주 흔하거나 닉네임과 같으면 칸을 떠나기 전에 바로 — 한 글자만 더 쳐서 벗어나면 바로 맞음으로', () => {
+    expect(passwordHint('qwer1234', false, '거북이')).toEqual({ text: '너무 흔한 비밀번호라 쓸 수 없습니다', tone: 'bad' });
+    expect(passwordHint('qwer1234!거북', false, '거북이').tone).toBe('ok');
+    expect(passwordHint('SpeedKim77', false, 'speedkim77')).toEqual({ text: '닉네임과 다른 비밀번호를 입력해 주세요', tone: 'bad' });
+    // 닉네임을 나중에 고쳐 같아져도 안다(같은 값으로 다시 부른다)
+    expect(passwordHint('SpeedKim77', true, 'SpeedLee77').tone).toBe('ok');
+  });
 });
 
-describe('비밀번호 확인 칸 — 다를 때만 알린다', () => {
-  it('비었거나 같으면 없음(같다는 신호는 보내기 단추가 켜지는 것)', () => {
-    expect(confirmHint('abcdefgh', '', false)).toBeUndefined();
-    expect(confirmHint('abcdefgh', 'abcdefgh', true)).toBeUndefined();
+describe('비밀번호 확인 칸 — 평소에는 잊으면 못 찾는다는 말, 다르면 다르다고', () => {
+  const forget = { text: '비밀번호를 잊으면 되찾을 수 없습니다', tone: 'rule' };
+  it('비었으면 잊으면 되찾을 수 없다는 한 줄(두 번 적게 하는 까닭이다)', () => {
+    expect(confirmHint('turtle26', '', false)).toEqual(forget);
+  });
+
+  it('같으면 같다고 — 나이 확인이 남아 단추가 아직 꺼져 있어도 비밀번호는 다 됐다고 안다. 짧은 비밀번호끼리 같은 것은 말하지 않는다', () => {
+    expect(confirmHint('turtle26', 'turtle26', false)).toEqual({ text: ACCOUNT_TEXT.match, tone: 'ok' });
+    expect(confirmHint('abc', 'abc', true)).toEqual(forget);
+  });
+
+  it('쓸 수 없는 비밀번호끼리 같은 것도 같다고 하지 않는다(위 칸의 까닭과 엇갈린다)', () => {
+    expect(confirmHint('qwer1234', 'qwer1234', true, '거북이')).toEqual(forget);
+    expect(confirmHint('SpeedKim77', 'SpeedKim77', true, 'SpeedKim77')).toEqual(forget);
   });
 
   it('다르면 다 친 뒤에만', () => {
-    expect(confirmHint('abcdefgh', 'abc', false)).toBeUndefined();
-    expect(confirmHint('abcdefgh', 'abc', true)).toEqual({ text: ACCOUNT_TEXT.mismatch, tone: 'bad' });
-    expect(confirmHint('abcdefgh', 'abcdefgX', false)).toEqual({ text: ACCOUNT_TEXT.mismatch, tone: 'bad' });
+    expect(confirmHint('turtle26', 'abc', false)).toEqual(forget);
+    expect(confirmHint('turtle26', 'abc', true)).toEqual({ text: ACCOUNT_TEXT.mismatch, tone: 'bad' });
+    expect(confirmHint('turtle26', 'turtle2X', false)).toEqual({ text: ACCOUNT_TEXT.mismatch, tone: 'bad' });
   });
 });
 
 const ok = { kind: 'ok' } as const;
-const signup = (over: Partial<CardForm> = {}): CardForm => ({ mode: 'signup', nick: ok, nickValue: '거북이', password: 'abcdefgh', again: 'abcdefgh', ...over });
+const signup = (over: Partial<CardForm> = {}): CardForm => ({ mode: 'signup', nick: ok, nickValue: '거북이', password: 'turtle26', again: 'turtle26', age: true, ...over });
 const login = (over: Partial<CardForm> = {}): CardForm => ({ mode: 'login', nick: { kind: 'idle' }, nickValue: '거북이', password: 'x', again: '', ...over });
 
 describe('보낼 수 있나', () => {
-  it('계정 만들기: 닉네임 확인됨 + 비밀번호 규칙 + 확인 칸이 같음', () => {
+  it('계정 만들기: 닉네임 확인됨 + 비밀번호 규칙 + 확인 칸이 같음 + 「만 14세 이상입니다」에 표시', () => {
     expect(canSubmit(signup())).toBe(true);
-    expect(canSubmit(signup({ again: 'abcdefg' }))).toBe(false);
+    expect(canSubmit(signup({ age: false }))).toBe(false);
+    expect(canSubmit(signup({ age: undefined }))).toBe(false);
+    expect(canSubmit(signup({ again: 'turtle2' }))).toBe(false);
     expect(canSubmit(signup({ nick: { kind: 'checking' } }))).toBe(false);
     expect(canSubmit(signup({ password: 'abc', again: 'abc' }))).toBe(false);
   });
 
-  it('로그인: 두 칸이 차 있으면 · 횟수 제한으로 기다리는 동안은 끈다', () => {
+  it('계정 만들기: 아주 흔하거나 닉네임과 같은 비밀번호로는 못 만든다. 로그인과 계정 지우기에는 상관없다(이미 만든 계정)', () => {
+    expect(canSubmit(signup({ password: '12345678', again: '12345678' }))).toBe(false);
+    expect(canSubmit(signup({ nickValue: 'SpeedKim77', password: 'speedkim77', again: 'speedkim77' }))).toBe(false);
+    expect(enterTarget(signup({ password: '12345678', again: '12345678' }), 'again')).toBe('password');
+    expect(canSubmit(login({ password: '12345678' }))).toBe(true);
+    expect(canSubmit(login({ nickValue: 'SpeedKim77', password: 'SpeedKim77' }))).toBe(true);
+    expect(canSubmit({ mode: 'delete', nick: { kind: 'idle' }, password: '12345678', again: '' })).toBe(true);
+  });
+
+  it('로그인: 두 칸이 차 있으면(나이는 묻지 않는다) · 횟수 제한으로 기다리는 동안은 끈다', () => {
     expect(canSubmit(login())).toBe(true);
     expect(canSubmit(login({ nickValue: '' }))).toBe(false);
     expect(canSubmit(login({ locked: true }))).toBe(false);
@@ -173,15 +202,30 @@ describe('Enter — 다 차기 전에는 다음 칸, 다 맞으면 보내기', (
 
   it('다른 칸이면 문제 있는 첫 칸으로', () => {
     expect(enterTarget(signup({ nick: { kind: 'problem', problem: 'taken' } }), 'again')).toBe('nick');
-    expect(enterTarget(signup({ again: 'abcdefgX' }), 'nick')).toBe('again');
+    expect(enterTarget(signup({ again: 'turtle2X' }), 'nick')).toBe('again');
   });
 
   it('마지막 칸이 틀렸으면 그 자리에 — 아무 일도 없으니 안내하지 않는다', () => {
-    expect(enterTarget(signup({ again: 'abcdefgX' }), 'again')).toBe('again');
-    expect(enterLabel(signup({ again: 'abcdefgX' }), 'again')).toBeNull();
+    expect(enterTarget(signup({ again: 'turtle2X' }), 'again')).toBe('again');
+    expect(enterLabel(signup({ again: 'turtle2X' }), 'again')).toBeNull();
+  });
+
+  it('칸을 다 채우면 「만 14세 이상입니다」로 가고, 거기서는 표시한 뒤 보낸다', () => {
+    const f = signup({ age: false });
+    expect(enterTarget(f, 'again')).toBe('age');
+    expect(enterLabel(f, 'again')).toBe('다음');
+    expect(enterTarget(f, 'age')).toBe('check');
+    expect(enterLabel(f, 'age')).toBe(ACCOUNT_TEXT.check);
+    expect(enterTarget(signup(), 'age')).toBe('submit');
+    // 앞 칸이 비었어도 여기서는 표시부터 한다. 표시했으면 고칠 칸으로
+    expect(enterTarget(signup({ password: '', again: '', age: false }), 'age')).toBe('check');
+    expect(enterTarget(signup({ password: '', again: '' }), 'age')).toBe('password');
+    // 보내기 단추에 서 있어도(꺼져 있다) 표시할 자리로
+    expect(enterTarget(f, 'submit')).toBe('age');
   });
 
   it('보내는 중·기다리는 중이면 Enter 없음', () => {
+    expect(enterTarget(signup({ busy: true, age: false }), 'age')).toBeNull();
     expect(enterTarget(signup({ busy: true }), 'again')).toBeNull();
     expect(enterLabel(login({ locked: true }), 'password')).toBeNull();
   });
@@ -226,6 +270,11 @@ describe('처음 포커스 — 빈 첫 칸', () => {
     expect(firstEmpty(login({ nickValue: '', password: '' }))).toBe('nick');
     expect(firstEmpty(signup({ nickValue: '', password: '', again: '' }))).toBe('nick');
   });
+
+  it('칸이 다 찼고 나이만 남았으면 그 자리', () => {
+    expect(firstEmpty(signup({ age: false }))).toBe('age');
+    expect(firstEmpty(signup())).toBe('nick');
+  });
 });
 
 describe('서버 답 → 카드의 한 줄', () => {
@@ -238,7 +287,7 @@ describe('서버 답 → 카드의 한 줄', () => {
     expect(failureText('login', 'limited', 900)).toBe('로그인을 너무 여러 번 시도했습니다. 15분 뒤에 다시 해 주세요');
     expect(failureText('login', 'limited', 61)).toBe('로그인을 너무 여러 번 시도했습니다. 2분 뒤에 다시 해 주세요');
     expect(failureText('login', 'limited')).toBe('로그인을 너무 여러 번 시도했습니다. 잠시 뒤에 다시 해 주세요');
-    expect(failureText('signup', 'limited', 3600)).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
+    expect(failureText('signup', 'limited', 3600)).toBe('지금은 계정을 만들 수 없습니다. 1시간 뒤에 다시 해 주세요');
   });
 
   it('인터넷·서버·새 버전', () => {

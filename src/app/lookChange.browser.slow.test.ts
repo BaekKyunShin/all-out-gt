@@ -99,18 +99,19 @@ describe('시간대·날씨 바꾸기', () => {
   it('서킷과 날씨를 잇따라 고르면 새 서킷이 처음부터 그 날씨로 열린다', { timeout: 120_000 }, async () => {
     const { g, frame, curtain } = menu('?track=coast&tod=day&weather=clear');
     while (!g.sceneUp) await frame();
-    // 가림막 아래에서는 바뀐 프레임도 한 번만 그린다(느린 PC의 무거운 첫 프레임이 두 배로 걸리지 않게).
+    // 가림막 아래에서는 바뀐 프레임도 한 번만 그린다(느린 PC의 무거운 첫 프레임이 두 배로 걸리지 않게). 셰이더를 먼저 만드는 동안에는 한 번도 그리지 않는다.
     const drawn = vi.spyOn(g.pipeline, 'render');
-    let frames = 0;
+    let most = 0;
     game.previewTrack('city');
     game.previewConditions('day', 'snow');
     const looks = new Set<string>();
     for (let k = 0; k < 3000 && (game.trackId !== 'city' || g.trackPreview.busy); k++) {
+      drawn.mockClear();
       await frame();
-      frames++;
+      most = Math.max(most, drawn.mock.calls.length);
       if (curtain() !== '1') looks.add(`${game.trackId} ${g.weather}`);
     }
-    expect(drawn).toHaveBeenCalledTimes(frames);
+    expect(most).toBe(1);
     for (const until = performance.now() + 1500; performance.now() < until; ) await frame();
     looks.add(`${game.trackId} ${g.weather}`);
     expect([...looks]).toEqual(['coast clear', 'city snow']);

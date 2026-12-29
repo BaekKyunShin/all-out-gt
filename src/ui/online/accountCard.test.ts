@@ -3,15 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { AccountCard, type AccountCardView } from './accountCard';
 import type { CardField } from './accountModel';
 
-function mount(): { card: AccountCard; inputs: [CardField, string, boolean][] } {
+function mount(): { card: AccountCard; inputs: [CardField, string, boolean][]; ages: boolean[] } {
   const inputs: [CardField, string, boolean][] = [];
+  const ages: boolean[] = [];
   const card = new AccountCard(document.body, {
     onMode: () => {},
     onInput: (f, v, c) => inputs.push([f, v, c]),
     onLeave: () => {},
+    onAge: (on) => ages.push(on),
     onSubmit: () => {},
   });
-  return { card, inputs };
+  return { card, inputs, ages };
 }
 
 const view = (over: Partial<AccountCardView> = {}): AccountCardView => ({ mode: 'signup', nick: '', nickCheck: { kind: 'idle' }, password: '', again: '', ...over });
@@ -40,12 +42,54 @@ describe('AccountCard — 한글 조합', () => {
 });
 
 describe('AccountCard — 모양', () => {
-  it('계정 만들기: 세 칸 + 확인 칸 아래 줄은 같을 때 비어 있다(자리는 남는다)', () => {
+  it('계정 만들기: 세 칸 + 확인 칸 아래 줄은 비밀번호를 잊으면 되찾을 수 없다는 말, 같으면 같다고', () => {
     const { card } = mount();
-    card.set(view({ nick: '거북이', nickCheck: { kind: 'ok' }, password: 'abcdefgh', again: 'abcdefgh' }));
+    card.set(view());
+    expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('비밀번호를 잊으면 되찾을 수 없습니다');
+    card.set(view({ nick: '거북이', nickCheck: { kind: 'ok' }, password: 'turtle26', again: 'turtle26', age: true }));
     expect(card.fields.again.closest<HTMLElement>('.ol-field')!.hidden).toBe(false);
-    expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('');
+    expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('비밀번호가 같습니다');
     expect(card.submit.disabled).toBe(false);
+  });
+
+  it('나이 확인: 계정 만들기에만 있고, 누르면 표시를 바꿔 달라고 알리며, 표시해야 단추가 켜진다', () => {
+    const { card, ages } = mount();
+    const row = card.el.querySelector<HTMLElement>('.ol-age')!;
+    const ready = { nick: '거북이', nickCheck: { kind: 'ok' }, password: 'turtle26', again: 'turtle26' } as const;
+    card.set(view(ready));
+    expect(row.hidden).toBe(false);
+    expect([card.age.getAttribute('role'), card.age.getAttribute('aria-checked'), card.age.textContent]).toEqual(['checkbox', 'false', '만 14세 이상입니다']);
+    expect(card.submit.disabled).toBe(true);
+    card.age.click();
+    expect(ages).toEqual([true]);
+    card.set(view({ ...ready, age: true }));
+    expect(card.age.getAttribute('aria-checked')).toBe('true');
+    expect(card.submit.disabled).toBe(false);
+    card.age.click();
+    expect(ages).toEqual([true, false]);
+    // 보내는 동안에는 바꾸지 않는다
+    card.set(view({ ...ready, age: true, busy: true }));
+    card.age.click();
+    expect(ages).toHaveLength(2);
+    for (const mode of ['login', 'delete'] as const) {
+      card.set(view({ mode }));
+      expect(row.hidden, mode).toBe(true);
+    }
+  });
+
+  it('나이 확인 옆의 「개인정보 처리방침」은 랜딩의 그 창을 새 탭으로 연다(게임을 떠나지 않게)', () => {
+    const { card } = mount();
+    expect([card.policy.textContent, card.policy.target, card.policy.rel]).toEqual(['개인정보 처리방침', '_blank', 'noopener']);
+    expect(card.policy.getAttribute('href')).toMatch(/\/#info-privacy$/);
+  });
+
+  it('↓로 들어오면 나이 확인이 받고(묶음의 받는 칸), 링크는 그 옆 칸이다', () => {
+    const { card } = mount();
+    const row = card.el.querySelector<HTMLElement>('.ol-age')!;
+    expect(row.hasAttribute('data-nav-group')).toBe(true);
+    expect(card.age.hasAttribute('data-nav-entry')).toBe(true);
+    expect([card.age, card.policy].every((el) => el.classList.contains('k-f') && row.contains(el))).toBe(true);
+    expect([card.fieldOf(card.age), card.fieldOf(card.policy)]).toEqual(['age', undefined]);
   });
 
   it('세그먼트 「계정 만들기」는 단추와 같은 말', () => {

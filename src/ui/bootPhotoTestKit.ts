@@ -12,7 +12,7 @@ export interface BootPhoto {
  * stored: 랜딩이 이 탭에 적어 둔 이름. broken: 저장소가 막힌 브라우저.
  */
 export function bootPhoto(game: Document, stored: string | null, broken = false): BootPhoto {
-  const codes = [...game.querySelectorAll('script:not([src])')].map((s) => s.textContent!).filter((c) => c.includes('bootPhoto'));
+  const codes = [...game.querySelectorAll('script:not([src])')].map((s) => s.textContent!).filter((c) => /bootPhoto|#boot-art img/.test(c));
   if (codes.length !== 2) throw new Error(`로딩 사진을 고르는 스크립트가 둘이 아니다: ${codes.length}`);
   const dataset: Record<string, string> = {};
   const links: Record<string, string>[] = [];
