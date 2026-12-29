@@ -297,6 +297,27 @@ test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면�
   expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
 });
 
+test('뒤로 온 랜딩의 스크립트가 돌기 전에 앞으로 가도 게임이 열린다(그 사이의 누름은 아무도 듣지 못한다)', async ({ page }) => {
+  await emptyGame(page);
+  await page.goto('/');
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  let release = (): void => {};
+  const held = new Promise<void>((go) => (release = go));
+  await page.route('**/assets/site-*.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  // 스크립트를 붙잡아 둔 동안에는 load가 오지 않는다 → 보이는 것으로 기다린다.
+  await page.evaluate(() => history.go(-1));
+  await expect(page.locator('[data-hero-cta]')).toBeVisible();
+  await page.evaluate(() => history.go(1));
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/play/');
+  release();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  await expect(page.locator('[data-hero-cta]')).toHaveCount(0);
+});
+
 test('게임 HTML을 받지 못하면 예전처럼 페이지를 옮긴다(전체 화면은 타이틀에서 시작할 때 켠다)', async ({ page }) => {
   await emptyGame(page);
   let refused = 0;
@@ -1109,7 +1130,7 @@ test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 PC에서 �
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('[data-hero-cta]')).toBeHidden();
   await expect(page.locator('.hero__note')).toBeVisible();
-  await expect(page.locator('.hero__note')).toHaveText('PC에서 alloutgt.com을 열면 바로 달릴 수 있어요');
+  await expect(page.locator('.hero__note')).toHaveText('PC 전용이에요. PC에서 alloutgt.com을 열어 보세요.');
   // 휴대폰에서 받은 링크를 PC로 옮기는 길(검색에는 아직 나오지 않아 검색하라던 안내가 막다른 길이었다 — 2026-12-29). 눌러도 아래가 밀리지 않는다.
   const top = async (): Promise<number> => (await page.locator('.strip').boundingBox())!.y;
   const before = await top();

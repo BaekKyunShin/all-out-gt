@@ -300,6 +300,7 @@ addEventListener('pageshow', (e) => {
 // 「게임 시작」 뒤에는 랜딩과 게임이 한 문서의 두 주소라(site/handover.ts), 앞으로 가기로 게임에 가도 브라우저는 주소만 바꾼다 → 그 주소를 새로 연다.
 // 게임 쪽의 같은 규칙은 index.html에 있다.
 const here = location.pathname;
+if (here === '/play/') location.reload(); // 뒤로 온 이 화면의 스크립트가 돌기 전에 이미 앞으로 갔다(그 누름은 아무도 듣지 못했다)
 addEventListener('popstate', () => {
   if (location.pathname !== here) location.reload();
 });
