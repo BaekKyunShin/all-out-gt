@@ -46,7 +46,7 @@ CI(`.github/workflows/ci.yml`, GitHub Actions 리눅스): PR·main 푸시마다 
 | `quality` | `low`·`medium`·`high`(기본) | 그래픽 품질(`src/render/core/quality.ts`). 없으면 설정 메뉴에 저장된 값. E2E는 `low` |
 | `drs` | `0` | 해상도 자동 조절 끄기(맨 위 단계 고정: 측정·화질 비교용, `src/render/core/dynamicResolution.ts`) |
 | `perfcheck` | `0`·`slow` | 출발 전 저사양 품질 안내: `0`이면 끔, `slow`면 재지 않고 느린 PC로 친다(E2E). 메뉴를 건너뛰거나 주소에 `quality`가 있으면 원래 묻지 않는다. 다 재기 전에 출발하면 그 자리에서 몇 장 그려 잰다(`Game.drawsSlowly`)(`src/app/qualityAdvice.ts`, 측정값은 `window.__apex.perf`) |
-| `comfort` | 0~1 | 속도감 번짐·흔들림·번쩍임 배수(멀미 방지, `src/app/speedFeel.ts`). 없으면 1, 컴퓨터에서 「움직임 줄이기」를 켰으면 0.3(`STILL_COMFORT` — 달리는 중에 켜고 꺼도 바로 따른다) |
+| `comfort` | 0~1 | 속도감 번짐·흔들림 배수(멀미 방지, `src/app/speedFeel.ts`). 없으면 1 — 컴퓨터의 「움직임 줄이기」로는 낮추지 않는다(사용자 결정 2026-12-30) |
 | `cine` | `0`·`1` | 출발 전 시네마틱 강제 끔/켬(기본: 자동 주행·배속이면 생략, `src/app/showtime.ts`) |
 | `fullscreen` | 플래그 | 랜딩의 「게임 시작」 버튼이 붙인다(`/play/?fullscreen=1`). 전체 화면은 누른 순간 랜딩이 켠다(아래 「랜딩 사이트」). 그때 켜지 못했으면(새로 고침 · 브라우저가 거절) 타이틀에서 처음 시작할 때(그 키·클릭 안에서) 한 번 켠다. 그 전에 F로 직접 켜고 껐으면 켜지 않는다(`StartFullscreen`, `src/app/fullscreen.ts`). 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다 |
 | `room` | 숫자 여섯 자리 | 친구 방 초대 링크(`/?room=482913` → PC에서는 `/play/?room=…`, 휴대폰·터치 전용 기기에서는 랜딩의 초대 안내 한 장). 로그인 전이면 계정 화면을 먼저 지나 그 방으로. 방에 있는 동안 주소에 남기고(새로 고침이 돌아올 길이 이것뿐이다) 나가거나 방이 끝나면 지운다. 읽는 법은 `src/online/room/invite.ts` 한 곳. 레이스 옵션이 아니라 메뉴를 건너뛰지 않는다 |

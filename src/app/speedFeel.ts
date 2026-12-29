@@ -59,14 +59,15 @@ export interface SpeedFeelState {
   boostStarted: boolean;
 }
 
-/** 컴퓨터에서 「움직임 줄이기」를 켠 사람의 배수. 0으로 끄지 않는다: 윈도우는 애니메이션 효과만 꺼 둔 사람도 여기에 든다. */
-export const STILL_COMFORT = 0.3;
-
-/** 번짐·흔들림·번쩍임 배수(멀미가 나면 낮춘다): URL ?comfort=0~1이 먼저다. 없거나 잘못되면 1, still(「움직임 줄이기」)이면 STILL_COMFORT. */
-export function comfortFromQuery(search: string, still = false): number {
-  const raw = new URLSearchParams(search).get('comfort')?.trim();
-  const v = raw ? Number(raw) : NaN;
-  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : still ? STILL_COMFORT : 1;
+/**
+ * URL ?comfort=0~1: 번짐·흔들림 계열 배수(멀미가 나면 낮춘다). 없거나 잘못되면 1.
+ * 컴퓨터의 「움직임 줄이기」로는 낮추지 않는다(사용자 결정 2026-12-30): 윈도우에서 빠르게 하려고 애니메이션 효과를 끈 사람까지 속도감을 잃는다.
+ */
+export function comfortFromQuery(search: string): number {
+  const raw = new URLSearchParams(search).get('comfort');
+  if (raw === null || raw.trim() === '') return 1;
+  const v = Number(raw);
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
 }
 
 function ramp(r: Ramp, speed: number): number {
@@ -90,7 +91,7 @@ export class SpeedFeel {
   };
   private readonly t: SpeedFeelTuning;
   /** 0~1: 번짐·흔들림 계열(모션 블러, 방사형 블러, 폭발 시야각·흔들림)만 함께 줄이는 배수. */
-  comfort: number;
+  private readonly comfort: number;
   private wasNitro = false;
   private burstLevel = 0;
   /** 마지막 폭발 뒤 지난 시간(초). */

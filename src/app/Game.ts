@@ -427,7 +427,7 @@ export class Game {
   private cameraMode: CameraMode = 'chase';
   private shake = 0;
   /** 속도감 세기(표는 speedFeel.ts, ?comfort=0~1로 번짐·흔들림만 줄일 수 있음). */
-  private readonly feel = new SpeedFeel(SPEED_FEEL);
+  private readonly feel = new SpeedFeel(SPEED_FEEL, comfortFromQuery(location.search));
   /** 모션 블러가 따로 계산할 차들(0번 = 플레이어). */
   private readonly blurBodies: Object3D[] = [];
   /** 가로등·벽 이음매·상대 차를 스칠 때 휙 소리(듣는 위치 = 카메라). */
@@ -449,7 +449,7 @@ export class Game {
   private exhaustVoice?: ExhaustVoice;
   private scrapeVoice?: ScrapeVoice;
   private rewardVoice?: RewardVoice;
-  private readonly shiftKick = new ShiftKick();
+  private readonly shiftKick = new ShiftKick(comfortFromQuery(location.search));
   private readonly frameHit = new FrameHit();
   /** 이번 프레임 가장 센 충돌음 세기(0~1)와, 충돌음을 너무 잦게 겹치지 않게 하는 쉬는 시간. */
   private impact = 0;
@@ -672,14 +672,10 @@ export class Game {
     this.startRace();
     this.beginShow(true);
 
-    // 움직임 줄이기 설정: 메뉴 카메라가 화면 전환 때 미끄러지지 않고, 머무는 동안에도 멈춰 있는다. 달리는 화면은 흔들림 · 번짐 · 번쩍임이 약하다.
-    const calmDown = (still: boolean): void => {
-      this.stage.setReducedMotion(still);
-      this.feel.comfort = this.shiftKick.comfort = this.env.lightning = comfortFromQuery(location.search, still);
-    };
-    calmDown(this.still.matches);
+    // 움직임 줄이기 설정: 메뉴 카메라가 화면 전환 때 미끄러지지 않고, 머무는 동안에도 멈춰 있는다.
+    this.stage.setReducedMotion(this.still.matches);
     this.still.addEventListener('change', (e) => {
-      calmDown(e.matches);
+      this.stage.setReducedMotion(e.matches);
       this.lobby?.cars.setReducedMotion(e.matches);
     });
 
@@ -2982,7 +2978,7 @@ export class Game {
     target.fovKick = feel.fov;
     // GO 펀치: 화각 킥·흔들림(카메라 밀림은 applyShowCamera에서).
     const punch = this.show.punch();
-    target.fovKick += punch.fov * this.feel.comfort;
+    target.fovKick += punch.fov;
     target.shake += punch.shake;
     // 올려 변속 킥 + 벽을 긁는 동안의 떨림
     const kick = this.shiftKick.update(dt, ef.upshift);
@@ -2991,7 +2987,7 @@ export class Game {
     this.chase.update(dt, target);
     this.far.update(dt, target);
     this.applyCamera(target);
-    this.applyShowCamera(punch.push * this.feel.comfort);
+    this.applyShowCamera(punch.push);
     this.turnCamera();
     // 반투명한 차는 카메라 자리가 정해진 뒤(가까우면 흐려진다·이름표 투영).
     const ghostOnMap = c ? this.updateGhost(c, alpha, dt) : false;
@@ -3041,7 +3037,7 @@ export class Game {
     this.pipeline.finish.speedVignette = feel.vignette * calm;
     this.pipeline.finish.speedDesaturate = feel.desaturate * calm;
     // 번개 + GO·결승 통과 순간의 짧은 번쩍임.
-    const flash = (punch.flash + this.finishFlash) * this.feel.comfort;
+    const flash = punch.flash + this.finishFlash;
     this.finishFlash = Math.max(0, this.finishFlash - real * 0.6);
     this.pipeline.finish.setFlash(this.env.flash * 0.35 + flash * FLASH_TINT[0], this.env.flash * 0.38 + flash * FLASH_TINT[1], this.env.flash * 0.45 + flash * FLASH_TINT[2]);
 
@@ -3375,9 +3371,8 @@ export class Game {
       cam.position.set(ch.position.x, ch.position.y, ch.position.z);
       cam.lookAt(ch.look.x, ch.look.y, ch.look.z);
       cam.rotateZ(ch.roll);
-      // 어디서 온 흔들림이든 여기서 줄인다(부스트 · 변속의 것은 이미 줄어 있어 더 약하다)
-      cam.translateX(ch.shakeOffset.x * this.feel.comfort);
-      cam.translateY(ch.shakeOffset.y * this.feel.comfort);
+      cam.translateX(ch.shakeOffset.x);
+      cam.translateY(ch.shakeOffset.y);
       cam.fov = ch.fov + target.fovKick;
     }
     cam.updateProjectionMatrix();
