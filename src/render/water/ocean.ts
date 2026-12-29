@@ -13,6 +13,7 @@ import {
   Vector4,
   type Texture,
 } from 'three';
+import { askAgain } from '../../core/askAgain';
 import { assetUrl } from '../../core/assetUrl';
 import type { Conditions } from '../../data/conditions';
 import { patchMaterial } from '../core/materialPatch';
@@ -112,16 +113,21 @@ function placeholder(r: number, g: number, b: number): DataTexture {
 
 /**
  * 수면 텍스처(법선·거품)는 한 번만 받아 모든 바다가 같이 쓴다(트랙을 바꿔 바다를 다시 지어도 GPU 텍스처가 늘지 않게).
- * 받기 전이면 받은 뒤 slot에 넣는다(그 사이 바다를 버렸으면 넣지 않는다).
+ * 받기 전이면 받은 뒤 slot에 넣는다(그 사이 바다를 버렸으면 넣지 않는다). 지난번에 끝내 받지 못했으면 다시 받는다.
  */
-const sharedTextures = new Map<string, { tex?: Texture; waiting: Set<(t: Texture) => void> }>();
+const sharedTextures = new Map<string, { tex?: Texture; loading?: boolean; waiting: Set<(t: Texture) => void> }>();
 function useSharedTexture(url: string, use: (t: Texture) => void): () => void {
-  let s = sharedTextures.get(url);
-  if (!s) {
-    const entry: { tex?: Texture; waiting: Set<(t: Texture) => void> } = { waiting: new Set() };
-    sharedTextures.set(url, entry);
+  const entry = sharedTextures.get(url) ?? { waiting: new Set() };
+  sharedTextures.set(url, entry);
+  if (entry.tex) {
+    use(entry.tex);
+    return () => undefined;
+  }
+  entry.waiting.add(use);
+  if (!entry.loading) {
+    entry.loading = true;
     void sceneLoad(
-      new TextureLoader().loadAsync(url).then((t) => {
+      askAgain(() => new TextureLoader().loadAsync(url)).then((t) => {
         t.wrapS = RepeatWrapping;
         t.wrapT = RepeatWrapping;
         t.anisotropy = 4;
@@ -129,15 +135,8 @@ function useSharedTexture(url: string, use: (t: Texture) => void): () => void {
         for (const w of entry.waiting) w(t);
         entry.waiting.clear();
       }),
-    ).catch(() => undefined);
-    s = entry;
+    ).catch(() => void (entry.loading = false));
   }
-  if (s.tex) {
-    use(s.tex);
-    return () => undefined;
-  }
-  const entry = s;
-  entry.waiting.add(use);
   return () => entry.waiting.delete(use);
 }
 

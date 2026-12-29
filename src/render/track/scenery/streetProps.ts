@@ -22,6 +22,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { askAgain } from '../../../core/askAgain';
 import { assetUrl } from '../../../core/assetUrl';
 import type { Conditions } from '../../../data/conditions';
 import propMeta from '../../../data/propMeta.json';
@@ -227,7 +228,7 @@ function toFloat(g: BufferGeometry): BufferGeometry {
  * glTF uv는 v가 아래로 가므로 텍스처 배열(v=1이 그림 위)에 맞게 뒤집는다.
  */
 async function loadModel(url: string): Promise<BufferGeometry> {
-  const gltf = await loader.loadAsync(url);
+  const gltf = await askAgain(() => loader.loadAsync(url));
   gltf.scene.updateMatrixWorld(true);
   const parts: BufferGeometry[] = [];
   gltf.scene.traverse((o) => {

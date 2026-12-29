@@ -1,4 +1,5 @@
 import type { DataArrayTexture } from 'three';
+import { sharedLoad } from '../../../core/askAgain';
 import { assetUrl } from '../../../core/assetUrl';
 import { sceneLoad } from '../../core/pendingLoads';
 import { loadTextureArray } from '../../core/textureArray';
@@ -27,32 +28,33 @@ uniform float uRoofReady;
 ${ROOF_LAYER_GLSL}
 `;
 
-let shared: RoofTextureUniforms | undefined;
+const shared: RoofTextureUniforms = {
+  uRoofColor: { value: null },
+  uRoofNormal: { value: null },
+  uRoofOrm: { value: null },
+  uRoofReady: { value: 0 },
+};
 
-/** 옥상 텍스처 배열 유니폼(한 번만 받아 건물·소품 재질이 같은 객체를 나눠 쓴다). */
+const roofArrays = sharedLoad(() => {
+  const url = (k: RoofLayer, map: string) => assetUrl(k === 'concrete' ? `assets/textures/concrete_${map}.jpg` : `assets/rooftop/${k}_${map}.jpg`);
+  return Promise.all([
+    loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'color')), 512, true),
+    loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'normal')), 512, false),
+    loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'orm')), 512, false),
+  ]);
+});
+
+/** 옥상 텍스처 배열 유니폼(한 번만 받아 건물·소품 재질이 같은 객체를 나눠 쓴다. 지난번에 받지 못했으면 다시 받는다). */
 export function roofTextureUniforms(): RoofTextureUniforms {
-  if (shared) return shared;
-  const u: RoofTextureUniforms = {
-    uRoofColor: { value: null },
-    uRoofNormal: { value: null },
-    uRoofOrm: { value: null },
-    uRoofReady: { value: 0 },
-  };
-  shared = u;
-  if (typeof document !== 'undefined') {
-    const url = (k: RoofLayer, map: string) => assetUrl(k === 'concrete' ? `assets/textures/concrete_${map}.jpg` : `assets/rooftop/${k}_${map}.jpg`);
+  if (typeof document !== 'undefined' && !shared.uRoofReady.value) {
     void sceneLoad(
-      Promise.all([
-        loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'color')), 512, true),
-        loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'normal')), 512, false),
-        loadTextureArray(ROOF_LAYERS.map((k) => url(k, 'orm')), 512, false),
-      ]).then(([color, normal, orm]) => {
-        u.uRoofColor.value = color;
-        u.uRoofNormal.value = normal;
-        u.uRoofOrm.value = orm;
-        u.uRoofReady.value = 1;
+      roofArrays().then(([color, normal, orm]) => {
+        shared.uRoofColor.value = color;
+        shared.uRoofNormal.value = normal;
+        shared.uRoofOrm.value = orm;
+        shared.uRoofReady.value = 1;
       }),
     ).catch(() => undefined);
   }
-  return u;
+  return shared;
 }

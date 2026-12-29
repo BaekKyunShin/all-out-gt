@@ -1,3 +1,4 @@
+import { askAgain } from '../core/askAgain';
 import { assetUrl } from '../core/assetUrl';
 import type { AudioEngine } from './AudioEngine';
 
@@ -39,9 +40,11 @@ export async function loadStartClips(ctx: BaseAudioContext, urls = START_CLIPS):
   await Promise.all(
     (['light', 'go'] as const).map(async (kind) => {
       try {
-        const res = await fetch(urls[kind]);
-        if (!res.ok) throw new Error(String(res.status));
-        clips[kind] = await ctx.decodeAudioData(await res.arrayBuffer());
+        clips[kind] = await askAgain(async () => {
+          const res = await fetch(urls[kind]);
+          if (!res.ok) throw new Error(String(res.status));
+          return ctx.decodeAudioData(await res.arrayBuffer());
+        });
       } catch (e) {
         console.warn(`출발 신호음을 받지 못했다(${urls[kind]})`, e);
       }

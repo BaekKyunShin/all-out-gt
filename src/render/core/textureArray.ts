@@ -8,6 +8,13 @@ import {
   SRGBColorSpace,
   UnsignedByteType,
 } from 'three';
+import { askAgain } from '../../core/askAgain';
+
+async function bitmapOf(url: string): Promise<ImageBitmap> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+}
 
 /**
  * 같은 크기의 이미지 여러 장 → 텍스처 배열(층마다 한 장). 셰이더에서 층 번호로 골라 쓰므로
@@ -20,12 +27,7 @@ export async function loadTextureArray(urls: readonly string[], size: number, sr
   canvas.width = size;
   canvas.height = size;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  const bitmaps = await Promise.all(
-    urls.map(async (url) => {
-      const blob = await (await fetch(url)).blob();
-      return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    }),
-  );
+  const bitmaps = await Promise.all(urls.map((url) => askAgain(() => bitmapOf(url))));
   bitmaps.forEach((bmp, layer) => {
     g.clearRect(0, 0, size, size);
     g.drawImage(bmp, 0, 0, size, size);

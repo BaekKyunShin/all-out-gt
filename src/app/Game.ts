@@ -2128,6 +2128,8 @@ export class Game {
     const spec = CARS.find((c) => c.id === setup.carId);
     const lineup = setup.kind === 'challenge' || !spec ? [] : rivalLineup(spec, setup.opponents, this.raceSeed);
     this.castWait = undefined;
+    // 끝내 받지 못해 임시 차로 서 있는 내 차: 출발하기 전에 다시 받는다.
+    if (spec === CARS[this.carIndex] && this.carKey() && !this.carModelKey && !this.carSwap.busy) this.showCarModel(spec, true);
     const mine = this.carSwap.busy;
     this.castUp = !mine && this.rivals.has(lineup, this.devModel);
     if (this.castUp) return;
