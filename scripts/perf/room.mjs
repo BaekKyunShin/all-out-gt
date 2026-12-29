@@ -40,7 +40,7 @@ async function record(page, throttle) {
 }
 
 const solo = () => open(async (page, throttle) => {
-  await page.goto(`/play/?lab=1&track=${track}&tod=day&weather=clear&quality=${quality}&drs=0&autopilot=1&cine=0&ai=${n}&laps=3&perfcheck=0`);
+  await page.goto(`/play/?lab=1&track=${track}&tod=day&weather=clear&quality=${quality}&drs=0&autopilot=1&cine=0&ai=${n}&laps=3&seed=7&perfcheck=0`);
   return record(page, throttle);
 });
 

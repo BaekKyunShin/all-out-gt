@@ -148,6 +148,32 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(carShaders()).toEqual(before);
   });
 
+  it('메뉴에 서 있던 상대 차들이 그대로 출발하고, 판마다 누가 빠른지만 달라진다', { timeout: 120_000 }, () => {
+    const g = make();
+    const list = () => (g as unknown as { rivals: { list: { view: CarView; driver: { tag: string }; ai: { pace: number } }[] } }).rivals.list;
+    const views = () => list().map((r) => r.view), who = () => list().map((r) => r.driver.tag), paces = () => list().map((r) => r.ai.pace);
+    g.showMenu();
+    const standing = views(), names = who();
+    g.restartRace(); // 새로 지은 차가 한 대라도 있으면 출발이 그만큼 멈칫한다
+    const races = [paces()];
+    for (let i = 0; i < 3; i++) {
+      g.restartRace();
+      races.push(paces());
+    }
+    expect(views()).toEqual(standing);
+    expect(views().every((v, i) => v === standing[i])).toBe(true);
+    expect(who()).toEqual(names);
+    expect(new Set(races.map((r) => r.join())).size).toBe(races.length);
+  });
+
+  it('주소에 seed가 있으면 상대도 실력도 늘 같다', { timeout: 120_000 }, () => {
+    const grid = (g: Game) => (g as unknown as { rivals: { list: { driver: { tag: string }; ai: { pace: number } }[] } }).rivals.list.map((r) => [r.driver.tag, r.ai.pace]);
+    const a = make('?track=coast&seed=7'), first = grid(a);
+    a.restartRace();
+    expect(grid(a)).toEqual(first);
+    expect(grid(make('?track=coast&seed=7'))).toEqual(first);
+  });
+
   it('해상도 자동 조절에는 사파리가 흔들리게 적은 시각을 골라서 넣고, 크롬은 적힌 그대로 넣는다(framePace)', { timeout: 120_000 }, () => {
     const fed = (userAgent: string): number[] => {
       const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
