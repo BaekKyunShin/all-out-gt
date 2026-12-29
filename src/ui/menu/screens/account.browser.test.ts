@@ -499,13 +499,13 @@ describe('계정 화면 — Enter · 보내기', () => {
     await expect.poll(() => hint('nick')).toBe(ACCOUNT_TEXT.nickOk);
     await press('{Enter}');
     api.signups[0]!.answer({ ok: false, error: 'limited', retryAfterSec: 3600 });
-    await expect.poll(() => error()).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
+    await expect.poll(() => error()).toBe('지금은 계정을 만들 수 없습니다. 1시간 뒤에 다시 해 주세요');
     // 나이 확인 → 확인 칸 → 비밀번호 → 닉네임 → 세그먼트(꺼진 단추는 건너뛴다)
     await press('{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}');
     expect(m.prompts()).toContain('←→');
     await press('{ArrowRight}{ArrowLeft}');
     expect(tab()).toBe('계정 만들기');
-    expect(error()).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
+    expect(error()).toBe('지금은 계정을 만들 수 없습니다. 1시간 뒤에 다시 해 주세요');
     expect(submit().disabled).toBe(true);
     // 닉네임을 바꿔도 같은 한도
     await press('{ArrowDown}x');

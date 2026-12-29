@@ -315,8 +315,9 @@ export function failureText(mode: CardMode, failure: ApiFailure, retryAfterSec?:
     case 'auth':
       return mode === 'delete' ? ACCOUNT_TEXT.wrongPassword : ACCOUNT_TEXT.wrongLogin;
     case 'limited':
+      // 가입 한도는 인터넷 하나를 여럿이 쓰는 곳(PC방 · 학교)에서도 걸린다 — 한 번도 만든 적 없는 사람에게 여러 번 만들었다고 하지 않는다
       return mode === 'signup'
-        ? `계정을 너무 여러 번 만들었습니다. ${waitText(retryAfterSec)} 뒤에 다시 해 주세요`
+        ? `지금은 계정을 만들 수 없습니다. ${waitText(retryAfterSec)} 뒤에 다시 해 주세요`
         : `로그인을 너무 여러 번 시도했습니다. ${waitText(retryAfterSec)} 뒤에 다시 해 주세요`;
     case 'offline':
       return ACCOUNT_TEXT.offline;

@@ -287,7 +287,7 @@ describe('서버 답 → 카드의 한 줄', () => {
     expect(failureText('login', 'limited', 900)).toBe('로그인을 너무 여러 번 시도했습니다. 15분 뒤에 다시 해 주세요');
     expect(failureText('login', 'limited', 61)).toBe('로그인을 너무 여러 번 시도했습니다. 2분 뒤에 다시 해 주세요');
     expect(failureText('login', 'limited')).toBe('로그인을 너무 여러 번 시도했습니다. 잠시 뒤에 다시 해 주세요');
-    expect(failureText('signup', 'limited', 3600)).toBe('계정을 너무 여러 번 만들었습니다. 1시간 뒤에 다시 해 주세요');
+    expect(failureText('signup', 'limited', 3600)).toBe('지금은 계정을 만들 수 없습니다. 1시간 뒤에 다시 해 주세요');
   });
 
   it('인터넷·서버·새 버전', () => {
