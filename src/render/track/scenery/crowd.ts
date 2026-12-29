@@ -3,20 +3,20 @@ import {
   Color,
   DoubleSide,
   Float32BufferAttribute,
-  ImageBitmapLoader,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
-  NoColorSpace,
   Sphere,
-  SRGBColorSpace,
   Texture,
   Vector3,
   Vector4,
 } from 'three';
+import { sharedLoad } from '../../../core/askAgain';
+import { assetUrl } from '../../../core/assetUrl';
 import { createRng } from '../../../core/rng';
 import crowdMeta from '../../../data/crowdMeta.json';
+import { bitmapTexture } from '../../core/bitmapTexture';
 import { patchMaterial } from '../../core/materialPatch';
 import { sceneLoad } from '../../core/pendingLoads';
 
@@ -677,27 +677,8 @@ export interface Crowd {
   materials: MeshStandardMaterial[];
 }
 
-
-let textures: Promise<[Texture, Texture]> | undefined;
-
 /** 관중 아틀라스 두 장(색 · 노멀). 처음 부를 때 한 번 받아 모두가 나눠 쓴다. */
-export function crowdTextures(): Promise<[Texture, Texture]> {
-  if (!textures) {
-    // 이미지 비트맵(알파 미리곱 없음): 투명한 곳에 번져 둔 색이 지워지지 않아 밉맵 가장자리가 검게 물들지 않는다.
-    const loader = new ImageBitmapLoader().setOptions({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    const load = (file: string, srgb: boolean) =>
-      loader.loadAsync(`${import.meta.env.BASE_URL}assets/crowd/${file}`).then((bitmap) => {
-        const t = new Texture(bitmap as ImageBitmap);
-        t.flipY = false;
-        t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
-        t.anisotropy = 4;
-        t.needsUpdate = true;
-        return t;
-      });
-    textures = Promise.all([load('crowd_color.webp', true), load('crowd_normal.jpg', false)]);
-  }
-  return textures;
-}
+export const crowdTextures = sharedLoad(() => Promise.all([bitmapTexture(assetUrl('assets/crowd/crowd_color.webp'), true), bitmapTexture(assetUrl('assets/crowd/crowd_normal.jpg'), false)]));
 
 /**
  * 관중: 실제 사람 스캔(Renderpeople·in3D)을 자세·시점별로 구운 사진 판(임포스터)을 자리마다 세운다.

@@ -111,13 +111,14 @@ describe('작은 차 그림', () => {
     expect(shown()).toBe('audi-r8-v10:b5121b');
   });
 
-  it('색 층을 받다 끊기면 우선 구워 둔 그림을 보이고, 잠시 뒤 다시 받아 색을 입힌다', async () => {
+  // 한 번 끊긴 것은 fetchPacked가 스스로 다시 받는다(src/core/askAgain.ts). 여기서는 두 번 다 끊는다.
+  it('색 층을 끝내 받지 못하면 우선 구워 둔 그림을 보이고, 잠시 뒤 다시 받아 색을 입힌다', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const real = window.fetch;
     let asked = 0;
-    vi.spyOn(window, 'fetch').mockImplementation((url, init) => (String(url).includes('mclaren-720s.tint') && ++asked === 1 ? Promise.reject(new TypeError('끊김')) : real(url, init)));
+    vi.spyOn(window, 'fetch').mockImplementation((url, init) => (String(url).includes('mclaren-720s.tint') && ++asked <= 2 ? Promise.reject(new TypeError('끊김')) : real(url, init)));
     picture.set('mclaren-720s', RED);
-    await expect.poll(shown).toBe('mclaren-720s'); // 적힌 것도 실제로 보이는 것이다
+    await expect.poll(shown, { timeout: 3000 }).toBe('mclaren-720s'); // 적힌 것도 실제로 보이는 것이다
     expect(near(at(DOOR), at(DOOR, await stock('mclaren-720s')))).toBeLessThan(24);
     await expect.poll(shown, { timeout: 6000 }).toBe('mclaren-720s:b5121b');
     expect(at(DOOR)[0]!).toBeGreaterThan(110);

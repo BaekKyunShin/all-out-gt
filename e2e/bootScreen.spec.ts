@@ -11,7 +11,7 @@ const GAME_JS = '**/assets/game-*.js';
 /** 게임 첫 화면 CSS. */
 const GAME_CSS = '**/assets/game-*.css';
 /** 로딩 화면 사진(랜딩 첫 장과 같은 후보). */
-const ART = '**/site/sunset-lambo-*.webp';
+const ART = /\/site\/sunset-lambo-\d+\.webp\?v=/;
 
 interface Handoff {
   bootCls: string;
@@ -153,7 +153,7 @@ test('게임 스크립트가 돌기 전, 첫 그림부터 로고와 흐르는 �
   expect(await page.locator('.mn').count()).toBe(0);
   // 사진: 랜딩 첫 장과 같은 후보 중 하나를 받아 캔버스 뒤에 깐다(스크립트 없이).
   await artStands(page);
-  expect(await page.locator('#boot-art img').evaluate((i) => (i as HTMLImageElement).currentSrc)).toMatch(/\/site\/sunset-lambo-\d+\.webp$/);
+  expect(await page.locator('#boot-art img').evaluate((i) => (i as HTMLImageElement).currentSrc)).toMatch(/\/site\/sunset-lambo-\d+\.webp\?v=[\w-]+$/);
   // 막대가 돈다(합성기 애니메이션 — 시각이 흐른다).
   const time = (): Promise<number> =>
     page.evaluate(() => Number(document.getAnimations().find((a) => (a as CSSAnimation).animationName === 'boot-slide')?.currentTime ?? -1));

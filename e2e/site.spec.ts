@@ -395,7 +395,7 @@ test('「게임 시작」: 떠 있던 사진이 그대로 펼쳐져 게임 로�
   ] as const) {
     await page.goto('/');
     await page.locator(`#slide-tab-${slide}`).click();
-    const name = new RegExp(`/site/${photo}-\\d+\\.webp$`);
+    const name = new RegExp(`/site/${photo}-\\d+\\.webp\\?v=[\\w-]+$`);
     // 넘어가는 움직임이 끝나고, 덮개도 같은 사진을 받아 두었다.
     await expect(page.locator('.slide.is-leaving')).toHaveCount(0);
     await expect.poll(() => page.locator('.launch__art img').evaluate((i: HTMLImageElement) => (i.complete && i.naturalWidth ? i.currentSrc : ''))).toMatch(name);
@@ -842,7 +842,7 @@ test('첫 화면: 사진 셋이 차례로 바뀌고(막대로 고르고 멈춘�
   const picked = page.locator(`#${await last.getAttribute('aria-controls')}`);
   await expect(picked).toHaveClass(/is-on/);
   await expect(page.locator('[data-slide].is-on')).toHaveCount(1);
-  await expect(picked.locator('img')).toHaveAttribute('src', /\.webp$/);
+  await expect(picked.locator('img')).toHaveAttribute('src', /\.webp\?v=[\w-]+$/);
   const pause = page.locator('[data-slide-pause]');
   await pause.click();
   await expect(pause).toHaveAttribute('aria-label', '자동 넘김 다시 시작');
@@ -1167,7 +1167,7 @@ test('브라우저 저장의 옛 기록은 읽지 않는다(기록은 계정에)
   await expect(cta).toHaveAttribute('href', '/play/?fullscreen=1');
   // 시작 버튼에 손이 머물면(200ms) 첫 화면에 설 지난번 차 모델을 미리 받는다.
   await cta.hover();
-  await expect(page.locator('link[rel="prefetch"][href="/assets/cars/mclaren-720s.glb.z"]')).toHaveCount(1);
+  await expect(page.locator('link[rel="prefetch"][href^="/assets/cars/mclaren-720s.glb.z?v="]')).toHaveCount(1);
   expect(api).toEqual([]);
 });
 

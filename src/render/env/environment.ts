@@ -17,6 +17,8 @@ import {
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
+import { askAgain } from '../../core/askAgain';
+import { assetUrl } from '../../core/assetUrl';
 import { SKY_META, type Conditions, type Rgb, type SkyKey } from '../../data/conditions';
 import { DEG } from '../../core/math';
 import { GLOBAL_UNIFORMS } from '../core/materialPatch';
@@ -224,7 +226,7 @@ export class Environment {
   }
 
   private skyUrl(key: SkyKey): string {
-    return `${import.meta.env.BASE_URL}assets/sky/${key}.webp`;
+    return assetUrl(`assets/sky/${key}.webp`);
   }
 
   private skyAnisotropy(): number {
@@ -234,14 +236,17 @@ export class Environment {
   private loadPhotoSky(key: SkyKey): Promise<Texture | null> {
     let p = this.photoSkies.get(key);
     if (!p) {
-      p = new TextureLoader()
-        .loadAsync(this.skyUrl(key))
+      const mine: Promise<Texture | null> = askAgain(() => new TextureLoader().loadAsync(this.skyUrl(key)))
         .then((t) => {
           this.loadedSkies.set(key, configureSkyPhoto(t, this.skyAnisotropy()));
           return t;
         })
-        .catch(() => null);
-      this.photoSkies.set(key, p);
+        .catch(() => {
+          // 담아 두지 않는다: 다음에 쓸 때 다시 받는다.
+          if (this.photoSkies.get(key) === mine) this.photoSkies.delete(key);
+          return null;
+        });
+      this.photoSkies.set(key, (p = mine));
     }
     return p;
   }
@@ -258,7 +263,7 @@ export class Environment {
     const resting = this.skyDecoding === 0;
     for (const key of SKY_WARM_ORDER) {
       if (this.photoSkies.has(key)) continue;
-      const decoded = new Promise<void>((begin) => this.skyTurns.push({ key, begin })).then(() => decodeSkyPhoto(this.skyUrl(key)));
+      const decoded = new Promise<void>((begin) => this.skyTurns.push({ key, begin })).then(() => askAgain(() => decodeSkyPhoto(this.skyUrl(key))));
       this.skyDecoding++;
       const p: Promise<Texture | null> = decoded
         .then((parts) => {

@@ -1,4 +1,5 @@
 import { MeshStandardMaterial, NoColorSpace, RepeatWrapping, type Texture } from 'three';
+import { assetUrl } from '../../../../core/assetUrl';
 import { patchMaterial } from '../../../core/materialPatch';
 import { sceneTexture } from '../../../core/pendingLoads';
 import { STYLES, type SignKind } from './geometry';
@@ -13,7 +14,7 @@ export interface SignTextures {
 
 export function loadSignTextures(): SignTextures {
   const load = (name: string): Texture => {
-    const t = sceneTexture(`${import.meta.env.BASE_URL}assets/signs/${name}.jpg`);
+    const t = sceneTexture(assetUrl(`assets/signs/${name}.jpg`));
     t.wrapS = t.wrapT = RepeatWrapping;
     t.colorSpace = NoColorSpace;
     t.anisotropy = 8;

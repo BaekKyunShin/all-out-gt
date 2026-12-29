@@ -217,7 +217,8 @@ export function openLaunch(launch: HTMLElement, { still = false } = {}): void {
 /** 지금 떠 있는 파일로 붙박는다: 전체 화면으로 커지면 브라우저가 더 큰 후보를 새로 받고, 그동안 사진이 빈다. 덮개를 걷으면 dressLaunch가 다시 입힌다. */
 function pinPhoto(art: HTMLImageElement): void {
   if (!art.currentSrc) return;
-  art.setAttribute('src', new URL(art.currentSrc).pathname);
+  const { pathname, search } = new URL(art.currentSrc);
+  art.setAttribute('src', pathname + search); // 지문(?v=)까지: 빼면 같은 사진을 다른 주소로 다시 받는다
   art.removeAttribute('srcset');
 }
 

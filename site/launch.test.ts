@@ -369,6 +369,11 @@ describe('전체 화면으로 커지는 사이에도 사진이 화면을 가득 
     Object.defineProperty(art, 'currentSrc', { configurable: true, value: 'http://localhost:3000/site/sunset-lambo-1600.webp' });
     openLaunch(launch);
     expect([art.getAttribute('src'), art.hasAttribute('srcset')]).toEqual(['/site/sunset-lambo-1600.webp', false]);
+    // 배포에서는 지문까지 붙어 있다: 빼면 같은 사진을 다른 주소로 다시 받는다.
+    Object.defineProperty(art, 'currentSrc', { configurable: true, value: 'http://localhost:3000/site/sunset-lambo-1600.webp?v=aB3_-9' });
+    launch.classList.remove('is-on');
+    openLaunch(launch, { still: true });
+    expect(art.getAttribute('src')).toBe('/site/sunset-lambo-1600.webp?v=aB3_-9');
   });
 
   it('아직 아무 사진도 받지 못했으면 후보를 그대로 둔다', () => {

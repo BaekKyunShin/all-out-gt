@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { devApi } from './server/devApi.ts';
+import { assetPrints } from './site/assetPrints';
 import { COLLECTED, licenseSheet } from './site/licenses';
 import { landingSite } from './site/plugin';
 
@@ -26,8 +27,9 @@ function dropDevAssets(): Plugin {
 // 배포 주소: `/` = 랜딩(site/index.html), `/play/` = 게임(index.html). 개발 서버는 `/` = 게임, `/site/` = 랜딩(site/plugin.ts).
 // 포트를 고정해야 브라우저 저장소(localStorage)의 출처가 바뀌지 않는다.
 export default defineConfig({
+  // assetPrints는 landingSite 앞에: HTML에 지문을 붙인 뒤에 두 장의 자리를 바꾼다.
   // devApi: 개발·미리보기 서버의 /api(배포는 Vercel 함수 — server/devApi.ts)
-  plugins: [dropDevAssets(), landingSite(), licenseSheet(), devApi()],
+  plugins: [dropDevAssets(), assetPrints(), landingSite(), licenseSheet(), devApi()],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: {
