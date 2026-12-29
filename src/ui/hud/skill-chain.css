@@ -44,6 +44,11 @@
   transform: none;
 }
 
+/* 확정: 총점 판은 바로 비켜난다. 서서히 사라지면 그 자리에서 튀어나오는 +총점과 숫자가 겹친다. */
+.hud-sc.is-banked .hud-sc__body {
+  transition: none;
+}
+
 /* 흑연 판 + 왼쪽 색 띠(배수 색) */
 .hud-sc__slab {
   position: relative;

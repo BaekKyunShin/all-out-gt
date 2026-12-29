@@ -128,6 +128,37 @@ describe('스킬 체인 계기', () => {
     expect(Math.abs(Number(end[2]))).toBeLessThan(40);
   });
 
+  it('확정되는 순간 총점 판은 바로 비켜난다: 같은 자리에서 튀어나오는 +총점과 겹쳐 보이지 않는다', () => {
+    frames(state({ chain: chain({ total: 620, grace: 0.9 }) }));
+    for (const a of document.getAnimations()) a.finish();
+    expect(getComputedStyle(q('.hud-sc__body')).opacity).toBe('1');
+    hud.chainEvent({ kind: 'banked', points: 620, multiplier: 1 });
+    hud.update(state({ chain: chain() }), [], DT);
+    expect(getComputedStyle(q('.hud-sc__body')).opacity).toBe('0');
+  });
+
+  it('새 체인이 시작되면 앞 체인의 +총점은 바로 끝난다: 점수 두 개가 포개지지 않는다', () => {
+    hud.update(state({ chain: chain({ total: 600, grace: 0.02 }) }), [], DT);
+    hud.chainEvent({ kind: 'banked', points: 600, multiplier: 1 });
+    hud.update(state({ chain: chain() }), [], DT);
+    expect(q('.hud-sc__pop').hidden).toBe(false);
+    hud.chainLink({ label: 'SLIPSTREAM PASS', points: 1500 });
+    hud.update(state({ chain: chain({ total: 1500, grace: 1 }) }), [], DT);
+    expect(q('.hud-sc__pop').hidden).toBe(true);
+    expect(q('.hud-sc__pop').getAnimations({ subtree: true })).toHaveLength(0);
+    expect(has('.hud-sc', 'is-live')).toBe(true);
+    expect([...host.querySelectorAll('.hud-sc__label')].map((l) => l.textContent)).toEqual(['SLIPSTREAM PASS']);
+  });
+
+  it('게이지로 날아가던 보너스는 새 체인이 시작되어도 닿은 것으로 친다(게이지가 번쩍인다)', () => {
+    hud.update(state({ chain: chain({ total: 8760, multiplier: 3, grace: 0.02 }) }), [], DT);
+    hud.chainEvent({ kind: 'banked', points: 8760, multiplier: 3 });
+    hud.update(state({ chain: chain() }), [], DT);
+    expect(q('.hud-nitro').getAnimations()).toHaveLength(0);
+    hud.chainLink({ label: 'NEAR MISS', points: 620 });
+    expect(q('.hud-nitro').getAnimations().length).toBeGreaterThan(0);
+  });
+
   it('크게 부딪혀 끊기면 빨간 CHAIN BROKEN과 잃은 점수를 잠깐 띄운다', () => {
     hud.update(state({ chain: chain({ total: 3200, multiplier: 2, grace: 0.6 }) }), [], DT);
     hud.chainEvent({ kind: 'broken', points: 3200, multiplier: 2 });
