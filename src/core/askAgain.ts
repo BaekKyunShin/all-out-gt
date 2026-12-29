@@ -5,16 +5,24 @@ const OFFLINE_MS = 12_000;
 
 const pause = (ms: number): Promise<void> => new Promise((go) => setTimeout(go, ms));
 
+/** 끝까지 기다렸는데 이어지지 않았다. */
+let waited = false;
+/** 오래 끊겨 있다: 다시 이어질 때까지는 기다리지 않는다(차례로 받는 상대 차마다 또 기다리면 출발이 한없이 늦어진다). */
+const gone = (): boolean => waited && navigator.onLine === false;
+
 /** 인터넷이 다시 이어지거나 기다리는 상한이 지나면 풀린다. */
 function online(): Promise<void> {
   return new Promise((go) => {
-    const done = (): void => {
+    const timer = setTimeout(() => {
+      waited = true;
+      go();
+    }, OFFLINE_MS);
+    const back = (): void => {
       clearTimeout(timer);
-      removeEventListener('online', done);
+      waited = false;
       go();
     };
-    const timer = setTimeout(done, OFFLINE_MS);
-    addEventListener('online', done);
+    addEventListener('online', back, { once: true });
   });
 }
 
@@ -26,13 +34,13 @@ export async function askAgain<T>(get: () => Promise<T>, signal?: AbortSignal): 
   try {
     return await get();
   } catch (e) {
-    if (signal?.aborted) throw e;
+    if (signal?.aborted || gone()) throw e;
     await pause(PAUSE_MS);
-    if (navigator.onLine === false) {
+    if (navigator.onLine === false && !gone()) {
       await online();
       await pause(PAUSE_MS);
     }
-    if (signal?.aborted) throw e;
+    if (signal?.aborted || gone()) throw e;
     return get();
   }
 }

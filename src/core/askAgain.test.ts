@@ -79,13 +79,23 @@ describe('받지 못한 것을 한 번 더 묻기', () => {
     expect(got).toEqual({ value: '왔다', over: true });
   });
 
-  it('끝내 이어지지 않으면 첫 화면을 여는 상한(20초) 안에 그만둔다', async () => {
-    offline();
-    const get = vi.fn(() => Promise.reject(new Error('끊김')));
+  it('끝내 이어지지 않으면 첫 화면을 여는 상한(20초) 안에 그만둔다. 그 뒤로는 이어질 때까지 기다리지 않는다(차례로 받는 상대 차마다 또 기다리면 출발이 한없이 늦어진다)', async () => {
+    const net = offline();
+    const lost = (): Promise<never> => Promise.reject(new Error('끊김'));
+    const first = watch(askAgain(lost));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(first.over).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(first.over).toBe(true);
+    const next = watch(askAgain(lost));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(next.over).toBe(true);
+    // 다시 이어지면 예전처럼 한 번 더 묻는다.
+    net.back();
+    const get = vi.fn<() => Promise<string>>().mockRejectedValueOnce(new Error('끊김')).mockResolvedValueOnce('왔다');
     const got = watch(askAgain(get));
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(got.over).toBe(true);
-    expect(get).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(got).toEqual({ value: '왔다', over: true });
   });
 });
 

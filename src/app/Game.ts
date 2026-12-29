@@ -267,6 +267,8 @@ export class Game {
   /** 방금 보던 실사 모델 보관함과, 지금 모델의 보관 열쇠(직접 만든 차면 없음). */
   private readonly carModels = new ModelCache(KEPT_CAR_MODELS);
   private carModelKey?: string;
+  /** 출발하면서 한 번 더 받아 본 차(reviveCar). */
+  private lostCar?: string;
   private carIndex: number;
   private readonly keyboard = new KeyboardInput(window);
   private readonly stepper: FixedStepper;
@@ -2128,8 +2130,7 @@ export class Game {
     const spec = CARS.find((c) => c.id === setup.carId);
     const lineup = setup.kind === 'challenge' || !spec ? [] : rivalLineup(spec, setup.opponents, this.raceSeed);
     this.castWait = undefined;
-    // 끝내 받지 못해 임시 차로 서 있는 내 차: 출발하기 전에 다시 받는다.
-    if (spec === CARS[this.carIndex] && this.carKey() && !this.carModelKey && !this.carSwap.busy) this.showCarModel(spec, true);
+    if (spec === CARS[this.carIndex]) this.reviveCar();
     const mine = this.carSwap.busy;
     this.castUp = !mine && this.rivals.has(lineup, this.devModel);
     if (this.castUp) return;
@@ -2137,6 +2138,14 @@ export class Game {
     void wait.then(() => {
       if (this.castWait === wait) this.castUp = true;
     });
+  }
+
+  /** 끝내 받지 못해 임시 차로 서 있는 내 차를 한 번 더 받아 본다. 그래도 안 되면 그 차는 더 묻지 않는다: 출발할 때마다 늦어지지 않게. */
+  private reviveCar(): void {
+    const key = this.carKey();
+    if (!key || this.carModelKey || this.carSwap.busy || key === this.lostCar || navigator.onLine === false) return;
+    this.lostCar = key;
+    this.showCarModel(CARS[this.carIndex]!, true);
   }
 
   private launch(setup: RaceSetup): void {
