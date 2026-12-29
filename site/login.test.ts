@@ -197,6 +197,37 @@ describe('loginController — Enter', () => {
   });
 });
 
+describe('loginController — 나이 확인(계정 만들기만)', () => {
+  it('표시하면 view에 남고 탭을 오가도 그대로지만, 창을 다시 열면 표시가 없다. 표시도 친 것으로 친다(바깥 누르기로 닫지 않는다)', () => {
+    const { c } = setup({}, null);
+    c.open();
+    c.setMode('signup');
+    expect([c.view.age, c.touched()]).toEqual([false, false]);
+    c.setAge(true);
+    expect([c.view.age, c.touched()]).toEqual([true, true]);
+    c.setMode('login');
+    c.setMode('signup');
+    expect(c.view.age).toBe(true);
+    c.close();
+    c.open();
+    expect(c.view.age).toBe(false);
+  });
+
+  it('칸을 다 채우면 Enter는 나이 확인으로, 거기서는 표시한 뒤 보내기', async () => {
+    const { c } = setup({}, null);
+    c.open();
+    c.setMode('signup');
+    c.input('nick', 'racer01', false);
+    await vi.advanceTimersByTimeAsync(NICK_CHECK_DELAY_MS);
+    await flush();
+    c.input('password', PW, false);
+    c.input('again', PW, false);
+    expect([c.enterTarget('again'), c.enterTarget('age')]).toEqual(['age', 'check']);
+    c.setAge(true);
+    expect(c.enterTarget('age')).toBe('submit');
+  });
+});
+
 describe('loginController — 보내기', () => {
   it('로그인 성공: 친 닉네임·비밀번호를 보내고, 서버가 답한 계정을 알린다(로그인 기억은 받는 쪽이 쓴다)', async () => {
     const { c, api, signedIn, views } = setup();
@@ -221,6 +252,8 @@ describe('loginController — 보내기', () => {
     c.input('password', PW, false);
     expect(await c.submit()).toBe('ignored'); // 확인 칸이 비었다
     c.input('again', PW, false);
+    expect(await c.submit()).toBe('ignored'); // 「만 14세 이상입니다」에 표시하지 않았다
+    c.setAge(true);
     expect(await c.submit()).toBe('ok');
     expect(api.signup).toHaveBeenCalledWith('racer01', PW);
     expect(signedIn).toHaveBeenCalledWith(ME);
@@ -259,6 +292,7 @@ describe('loginController — 보내기', () => {
     await flush();
     c.input('password', PW, false);
     c.input('again', PW, false);
+    c.setAge(true);
     expect(await c.submit()).toBe('failed');
     expect(c.view.nickCheck).toEqual({ kind: 'problem', problem: 'taken' });
     expect(c.view.error).toBeUndefined();

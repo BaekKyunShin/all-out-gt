@@ -525,7 +525,7 @@ test('안내 창을 열어도 뒤 페이지는 움직이지 않는다', async ({
   await page.goto('/');
   // 부드러운 스크롤이 켜진 뒤에(이것이 창을 여는 링크까지 「페이지 안 이동」으로 받으면 창 쪽으로 페이지를 옮긴다)
   await expect(page.locator('html.lenis')).toHaveCount(1);
-  for (const name of ['지난 소식 모두 보기', '버그 제보', '에셋 출처·라이선스']) {
+  for (const name of ['지난 소식 모두 보기', '버그 제보', '에셋 출처·라이선스', '개인정보 처리방침']) {
     // 「버그 제보」는 머리띠에도 있다 — 페이지 아래쪽에서 여는 바닥 링크로 본다
     const link = page.getByRole('link', { name }).last();
     await link.scrollIntoViewIfNeeded();
@@ -1152,13 +1152,22 @@ test('로그인 창: 계정 만들기 → 머리띠에 닉네임 → 로그아�
   const nick = dialog.getByLabel('닉네임');
   const pw = dialog.getByLabel('비밀번호', { exact: true });
 
-  await test.step('계정 만들기: 닉네임 확인 → 비밀번호 두 번 → Enter', async () => {
+  await test.step('계정 만들기: 닉네임 확인 → 비밀번호 두 번 → 나이 확인 → Enter', async () => {
     await page.locator('.gnb__login').click();
     await dialog.getByRole('tab', { name: '계정 만들기' }).click();
     await nick.fill(nickname);
     await expect(dialog.locator('[data-login-hint="nick"]')).toHaveText('사용할 수 있는 닉네임입니다');
     await pw.fill(PASSWORD);
     await dialog.getByLabel('비밀번호 확인').fill(PASSWORD);
+    // 처리방침은 이 창 위에 열리고, 닫으면 적던 것이 그대로다
+    await dialog.getByRole('link', { name: '개인정보 처리방침' }).click();
+    const policy = page.getByRole('dialog', { name: '개인정보 처리방침' });
+    await expect(policy).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(policy).toBeHidden();
+    await expect(dialog.getByLabel('비밀번호 확인')).toHaveValue(PASSWORD);
+    await expect(dialog.locator('[data-login-submit]')).toBeDisabled();
+    await dialog.getByLabel('만 14세 이상입니다').check();
     const signup = apiPost(page, 'signup', 15_000);
     await page.keyboard.press('Enter');
     expect((await signup).status(), SIGNUP_LIMITED).toBe(200);
