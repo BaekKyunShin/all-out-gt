@@ -2389,33 +2389,26 @@ html:not(.js) .sheet--info:target h2 {
   line-height: 1.5;
 }
 
-/* 개인정보 처리방침: 글이 길다 → 제목마다 끊어 훑어 찾게 한다. */
+/* 개인정보 처리방침: 평소에는 몇 줄만, 법이 정한 나머지는 「자세히 보기」에 접어 둔다. 이름표 │ 글 두 칸이라 훑어 찾는다. */
 .policy {
   color: var(--text-2);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 15px;
+  line-height: 1.6;
 }
 .policy > * + * {
-  margin-top: 10px;
+  margin-top: 14px;
 }
-.policy h3 {
-  margin-top: 28px;
+.policy__rows {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px 16px;
+}
+.policy__rows dt {
+  color: var(--text-3);
+}
+.policy__rows dd {
+  margin: 0;
   color: var(--text-1);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-.policy li + li {
-  margin-top: 10px;
-}
-/* 목록 뒤의 글은 마지막 항목이 아니라 목록 전체의 이야기다 → 조금 띄운다. */
-.policy > ul + p {
-  margin-top: 18px;
-}
-.policy strong {
-  display: block;
-  color: var(--text-1);
-  font-weight: 600;
 }
 .policy a,
 .bug__also a {
@@ -2428,28 +2421,60 @@ html:not(.js) .sheet--info:target h2 {
 .bug__also a:hover {
   text-decoration-color: var(--text-1);
 }
-.policy__firm {
-  padding-top: 10px;
+.policy__more {
+  padding-top: 6px;
   border-top: 1px solid var(--line);
 }
-.policy__firm:last-child {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+.policy__more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--text-1);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
 }
-.policy__firm dl {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 2px 12px;
-  margin-top: 4px;
-  font-size: 13px;
-  line-height: 1.55;
+.policy__more summary::-webkit-details-marker {
+  display: none;
 }
-.policy__firm dt {
-  color: var(--text-3);
+.policy__more summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-right: 1.5px solid var(--text-3);
+  border-bottom: 1.5px solid var(--text-3);
+  transform: translateY(-2px) rotate(45deg);
 }
-.policy__firm dd {
-  margin: 0;
+.policy__more[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.policy__more .policy__rows {
+  gap: 12px 16px;
+  padding-top: 6px;
+  font-size: 14px;
+}
+.policy__more dd {
+  color: var(--text-2);
+}
+.policy__more li {
+  margin-top: 10px;
   overflow-wrap: anywhere;
+}
+.policy__more strong {
+  color: var(--text-1);
+  font-weight: 600;
+}
+/* 휴대폰: 펼친 글은 이름표를 위로 올려 폭을 다 쓴다(메일 주소와 전화번호가 갈라지지 않게). */
+@media (max-width: 480px) {
+  .policy__more .policy__rows {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .policy__more dd + dt {
+    margin-top: 12px;
+  }
 }
 
 /* 제보 창: 위쪽을 고정한다(로그인 창처럼) — 폼(580px)이 가운데 서는 자리에. 실패 한 줄이 생기거나 접수 안내로 줄어도 위로 튀거나 내려앉지 않고 아래만 움직인다.
