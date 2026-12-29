@@ -139,16 +139,16 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);
-  // 첫 화면 시작 버튼은 「게임 시작」 하나(사용자 피드백 2026-12-12 14:42). 기록 도전은 게임 안에서 고르고, 링크 복사·PC로 보내기는 없다.
+  // 첫 화면 시작 버튼은 「게임 시작」 하나(사용자 피드백 2026-12-12 14:42). 기록 도전은 게임 안에서 고르고, PC로 보내기는 없다.
   const cover = /<section class="cover"[\s\S]*?<\/section>/.exec(html)![0];
   expect([...cover.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
   expect(cover).toContain('<h1');
   // h1에는 게임 이름과 첫 화면 한 줄이 함께 들어간다(검색 결과가 읽는 제목).
   expect(cover).toMatch(/<h1 class="hero__title"[^>]*>[\s\S]*?ALL OUT GT[\s\S]*?<span class="hero__line">[^<]+<\/span>\s*<\/h1>/);
-  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', '링크 복사', 'id="tracks"', 'href="#tracks"'])
+  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', 'id="tracks"', 'href="#tracks"'])
     expect(html).not.toContain(gone);
-  // 휴대폰에는 시작 버튼 대신 한 줄 안내.
-  expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
+  // 휴대폰에는 시작 버튼 대신 PC에서 열 주소 한 줄과 「링크 복사」(그때 뺀 링크 복사를 휴대폰에만 다시 두었다: 검색해도 게임이 나오지 않는다 — 2026-12-29).
+  expect(cover).toMatch(/<p class="hero__note only-touch">PC에서 <strong>alloutgt\.com을<\/strong>[^<]*<\/p>\s*<div class="only-touch">\s*<button class="btn btn--line hero__copy"/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖에 게임 링크는 없다(내 기록 카드의 「로그인」은 이 페이지의 로그인 창 — 2026-12-20).
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);

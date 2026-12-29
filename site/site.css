@@ -1018,6 +1018,32 @@ html.js .band__pause:not([hidden]) {
   color: var(--text-2);
   font-size: 15px;
   line-height: 1.6;
+  text-wrap: balance;
+}
+/* PC에 옮겨 칠 주소만 밝게(가운데서 끊기지 않는다) */
+.hero__note strong {
+  color: var(--text-1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hero__copy {
+  min-width: 148px; /* 「복사했습니다」로 바뀌어도 폭이 그대로다 */
+  margin-top: 14px;
+}
+/* 터치는 누르고 나서도 :hover가 남는다 */
+.hero__copy:hover,
+.invite__copy:hover {
+  border-color: var(--line-3);
+  background: transparent;
+}
+.copy__check {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /*
@@ -3357,20 +3383,6 @@ html[data-invite-shown] .invite__body {
   width: 100%;
   max-width: 400px; /* 태블릿 */
   margin-top: 10px;
-}
-/* 터치는 누르고 나서도 :hover가 남는다 */
-.invite__copy:hover {
-  border-color: var(--line-3);
-  background: transparent;
-}
-.invite__check {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 /* 복사 실패: 안 되는 버튼 자리에 링크를 그대로 보인다(누를 것은 링크라 안내보다 밝게) */
 .invite__fail {

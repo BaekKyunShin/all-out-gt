@@ -38,11 +38,12 @@ describe('말투 — 사실과 규칙을 알리는 글은 「-습니다」체', 
 });
 
 describe('마침표 — 짧은 한마디에는 없고, 두 문장이 넘으면 있다', () => {
+  // 휴대폰 첫 화면의 한 줄(.hero__note)은 두 문장이던 때 마침표가 있었다 — 한 문장이 되어 없다(글 전체는 copyLink.test.ts가 본다)
   it.each(['records__hint', 'gallery__line', 'empty', 'strip__sub'])('.%s: 없음', (cls) => {
     expect(text(cls)).not.toMatch(/\.$/);
   });
 
-  it.each(['block__lead', 'hero__note', 'sheet__body'])('.%s: 있음', (cls) => {
+  it.each(['block__lead', 'sheet__body'])('.%s: 있음', (cls) => {
     expect(text(cls)).toMatch(/\.$/);
   });
 });

@@ -5,6 +5,7 @@ import { alive, onEnd } from './life'; // 맨 먼저(까닭은 그 파일)
 import { enterFullscreen, keyboardLock } from '../src/app/enterFullscreen';
 import { mountBanner, type BannerHandle } from './banner';
 import { accountBest, accountLaps, initAuth, initialOf, type Session } from './auth';
+import { mountHeroCopy } from './copyLink';
 import { detectDevice, hasWebGL2 } from './device';
 import { handOver } from './handover';
 import { closeLaunch, dressLaunch, fitLaunch, LAUNCH_MS, openLaunch, rememberPhoto, settleLaunch } from './launch';
@@ -224,7 +225,7 @@ for (const t of tabs) {
 
 // ── 시작 버튼(데스크톱만 보인다): 누른 순간 전체 화면이 켜지고, 히어로 사진이 화면 가득 펼쳐져 게임 로딩 화면이 되면(site/launch.ts) 이 문서가 그대로
 //    게임이 된다(site/handover.ts — 페이지를 옮기면 전체 화면이 풀린다). 3D를 못 그리는 브라우저에서는 안내 시트 ──
-// 휴대폰에는 시작 버튼이 없다(「PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색해 보세요.」 한 줄 안내만).
+// 휴대폰에는 시작 버튼이 없다(PC에서 열 주소 한 줄과 「링크 복사」만 — site/copyLink.ts).
 const sheet = document.querySelector<HTMLDialogElement>('[data-sheet]');
 const launch = document.querySelector<HTMLElement>('[data-launch]');
 let navigating = false;
@@ -388,6 +389,7 @@ if (!mountInvite()) {
   startMotion();
   motionOn = true;
   mountInfo(showToast); // 소식 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
+  if (!device.canPlay) mountHeroCopy(showToast);
 }
 
 function watchVisible(el: Element, changed: (seen: boolean) => void, rootMargin?: string): void {

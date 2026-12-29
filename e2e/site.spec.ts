@@ -52,6 +52,7 @@ test('랜딩이 오류 없이 열리고, 첫 화면의 「게임 시작」을 �
   // 처음 온 사람: 시작 버튼은 「게임 시작」 하나(기록 도전은 게임 안에서 고른다), 내 기록은 로그인 전 꼴.
   await expect(cta).toHaveText('게임 시작');
   await expect(page.locator('.hero__note')).toBeHidden();
+  await expect(page.locator('[data-hero-copy]')).toBeHidden();
   // 본문에서 게임을 시작하는 버튼은 첫 화면과 맨 아래 둘이다(머리띠 버튼은 본문 밖).
   await expect(page.locator('main a.cta[data-play]')).toHaveCount(2);
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
@@ -954,7 +955,7 @@ test('느린 회선의 초대 안내: 문서를 다 받기 전에는 랜딩이 �
   await ctx.close();
 });
 
-test('게임 주소의 초대(PC 주소창의 /play/?room=)도 휴대폰에서는 게임을 그리지 않고 같은 안내로 간다. 초대가 아니면 그대로 게임이다 @smoke', async ({ browser }) => {
+test('게임 주소(PC 주소창의 /play/…)를 휴대폰에서 열면 게임을 그리지 않고 랜딩으로 간다: 초대면 초대 안내, 아니면 PC에서 열 주소. 두 장이 서로 넘기지 않는다 @smoke', async ({ browser }) => {
   const ctx = await browser.newContext(IPHONE);
   const page = await ctx.newPage();
   const errors = watchErrors(page);
@@ -975,10 +976,26 @@ test('게임 주소의 초대(PC 주소창의 /play/?room=)도 휴대폰에서�
   expect(await page.evaluate(() => sessionStorage.getItem('boot'))).toBeNull();
   expect(api).toEqual(['/api/room?code=482913']);
   expect(errors).toEqual([]);
-  await page.goto('/play/?quality=low&perfcheck=0', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#boot')).toBeAttached();
-  await expect(page.locator('#game-canvas')).toBeVisible();
-  expect(page.url()).toBe(`${ORIGIN}/play/?quality=low&perfcheck=0`);
+  // 달릴 수 없는 기기라 게임이 아니라 첫 화면이다. 예전 꼴(/?track=…)로 와도 게임으로 넘기지 않는다
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  for (const [from, to] of [
+    ['/play/?fullscreen=1', '/?fullscreen=1'],
+    ['/play/', '/'],
+    ['/play/?track=canyon', '/?track=canyon'],
+    ['/?track=canyon', '/?track=canyon'],
+  ] as const) {
+    asked.length = 0;
+    await page.goto(from);
+    await expect(page.locator('.hero__note'), from).toBeVisible();
+    await page.waitForLoadState('load');
+    expect(page.url(), from).toBe(`${ORIGIN}${to}`);
+    // 게임 HTML은 많아야 한 번(넘기는 그 문서) — 게임 스크립트도 차 모델도 받지 않는다
+    expect(asked.filter((p) => p === '/play/').length, from).toBe(from.startsWith('/play/') ? 1 : 0);
+    expect(asked.filter((p) => /\/assets\/(game-|cars\/)/.test(p)), from).toEqual([]);
+  }
+  expect(await page.evaluate(() => sessionStorage.getItem('boot'))).toBeNull();
+  expect(errors).toEqual([]);
   await ctx.close();
 });
 
@@ -1006,9 +1023,14 @@ test('초대 링크의 미리보기는 랜딩과 같다(메신저는 스크립�
   expect(invite).toContain('<meta property="og:title"');
 });
 
-test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에서 \'ALL OUT GT\'를 검색해 보세요」 한 줄', async ({ browser }) => {
+test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 PC에서 열 주소 한 줄과 「링크 복사」', async ({ browser }) => {
   const ctx = await browser.newContext(IPHONE);
   const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    const w = window as unknown as { copied: string[] };
+    w.copied = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void w.copied.push(t) } });
+  });
   // 게임을 할 수 없는 기기는 로그인 기억이 있어도 「내 기록」을 묻지 않는다(내 기록·로그인을 보이지 않는다).
   await rememberAccount(page, { nickname: '폰', id: 1 });
   const api = apiCalls(page);
@@ -1017,8 +1039,16 @@ test('휴대폰(터치만): 정보 페이지 — 시작 버튼 없이 「PC에�
   await expect(page.locator('html')).toHaveAttribute('data-auth', 'out');
   await expect(page.locator('[data-hero-cta]')).toBeHidden();
   await expect(page.locator('.hero__note')).toBeVisible();
-  await expect(page.locator('.hero__note')).toContainText('PC');
-  // 내 기록·머리띠 시작 버튼은 PC에서만. 링크 복사·공유는 없다(주소창에 다 나온다).
+  await expect(page.locator('.hero__note')).toHaveText('PC에서 alloutgt.com을 열면 바로 달릴 수 있어요');
+  // 휴대폰에서 받은 링크를 PC로 옮기는 길(검색에는 아직 나오지 않아 검색하라던 안내가 막다른 길이었다 — 2026-12-29). 눌러도 아래가 밀리지 않는다.
+  const top = async (): Promise<number> => (await page.locator('.strip').boundingBox())!.y;
+  const before = await top();
+  await page.getByRole('button', { name: '링크 복사' }).tap();
+  await expect(page.getByRole('button', { name: '복사했습니다' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([ORIGIN]);
+  expect(await top()).toBe(before);
+  await expect(page.getByRole('button', { name: '링크 복사' })).toBeVisible();
+  // 내 기록·머리띠 시작 버튼은 PC에서만.
   await expect(page.locator('#records')).toBeHidden();
   await expect(page.locator('.gnb__start')).toBeHidden();
   await expect(page.locator('a[data-play]:visible')).toHaveCount(0);

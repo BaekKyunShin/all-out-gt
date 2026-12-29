@@ -7,8 +7,9 @@
       그리기 전에 도는 것(그래서 인라인):
       1) 게임 주소 호환 — 예전처럼 첫 화면 주소에 게임 옵션(?track=city 등)을 붙여 오면 게임(/play/)으로 그대로 넘긴다.
          게임이 읽는 키(site/params.ts, 빌드가 채운다)가 하나라도 있을 때만. 광고·검색 추적값만 있으면 랜딩에 남는다.
-      2) 친구 방 초대(?room=)를 휴대폰·터치 전용 기기에서 열면 넘기지 않고 이 문서에 안내 한 장을 그린다(맨 아래 data-invite-page, site/invite.ts).
-         html[data-invite]에 초대 코드를 적는다(코드 꼴이 아니면 빈 값). 게임(index.html)도 같은 기기 판정으로 /play/?room=을 이리로 보낸다.
+         휴대폰·터치 전용 기기는 넘기지 않는다: 달릴 수 없는 기기라 게임(index.html)도 같은 판정으로 /play/를 이리로 보낸다.
+      2) 친구 방 초대(?room=)를 휴대폰·터치 전용 기기에서 열면 이 문서에 안내 한 장을 그린다(맨 아래 data-invite-page, site/invite.ts).
+         html[data-invite]에 초대 코드를 적는다(코드 꼴이 아니면 빈 값).
       3) 기기와 로그인 기억 표시 — 그린 뒤에 버튼·내 기록 카드가 바뀌어 화면이 밀리지 않게 html에 먼저 적는다(기기는 site/device.ts, 로그인 기억은 site/auth.ts와 같은 판정).
     -->
     <script>
@@ -28,7 +29,7 @@
           return;
         }
         var game = %GAME_PARAMS%;
-        if (location.pathname === '/' && game.some(function (k) { return q.has(k); })) {
+        if (d.dataset.platform === 'desktop' && location.pathname === '/' && game.some(function (k) { return q.has(k); })) {
           d.style.visibility = 'hidden';
           location.replace('/play/' + location.search + location.hash);
           return;
@@ -238,7 +239,13 @@
               <a class="btn btn--go cta" href="/play/?fullscreen=1" data-play data-hero-cta>게임 시작</a>
             </div>
             <p class="hero__meta hide-touch">PC 키보드 전용</p>
-            <p class="hero__note only-touch">PC 키보드로 하는 게임이에요. PC에서 'ALL OUT GT'를 검색해 보세요.</p>
+            <p class="hero__note only-touch">PC에서 <strong>alloutgt.com을</strong> 열면 바로 달릴 수 있어요</p>
+            <div class="only-touch">
+              <button class="btn btn--line hero__copy" type="button" aria-live="polite" data-hero-copy>
+                <svg class="copy__check" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M3 8.5 6.5 12 13 4.5" /></svg>
+                <span>링크 복사</span>
+              </button>
+            </div>
           </div>
           <div class="band__nav" data-banner-nav>
             <div class="band__tabs" role="tablist" aria-label="사진 고르기">
@@ -746,8 +753,8 @@
           <p class="invite__code"></p>
           <p class="invite__or">PC에서 링크를 열면 코드 없이 바로 들어갑니다.</p>
           <button class="btn btn--line invite__copy" type="button" aria-live="polite">
-            <svg class="invite__check" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M3 8.5 6.5 12 13 4.5" /></svg>
-            <span class="invite__label">초대 링크 복사</span>
+            <svg class="copy__check" viewBox="0 0 16 16" aria-hidden="true" hidden><path d="M3 8.5 6.5 12 13 4.5" /></svg>
+            <span>초대 링크 복사</span>
           </button>
           <div role="status">
             <div class="invite__fail" hidden>
