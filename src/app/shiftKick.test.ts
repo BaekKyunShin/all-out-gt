@@ -36,5 +36,9 @@ describe('ShiftKick: 올려 변속 순간 카메라 킥', () => {
     const k = new ShiftKick(0);
     k.update(DT, 1);
     expect(run(k, 0.05)).toEqual({ fov: 0, shake: 0 });
+    // 달리는 중에 바꿔도 따른다
+    k.comfort = 1;
+    k.update(DT, 1);
+    expect(run(k, 0.05).shake).toBeGreaterThan(0.1);
   });
 });

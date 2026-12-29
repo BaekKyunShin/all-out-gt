@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Scene } from 'three';
+import { type HemisphereLight, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { resolveConditions } from '../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../data/tracks/alpine';
@@ -16,5 +16,33 @@ it('시간대와 날씨를 바꾸면 스스로 빛나는 것(속도선 · 뒤 �
     expect(p.speed!.uniforms.get('lineLight')!.value).toBe(c.speedLines);
     expect(GLOBAL_UNIFORMS.uTailLight.value).toEqual(c.tailLight);
   }
+  p.dispose();
+}, 60_000);
+
+it('번개의 세기를 낮추면 하늘 · 장면 · 화면의 번쩍임이 함께 약해지고, 치는 때는 같다', () => {
+  const scene = new Scene(), low = qualitySettings('low'), camera = new PerspectiveCamera();
+  const p = new RenderPipeline(document.createElement('canvas'), scene, camera, low), env = new Environment(scene, p.renderer, low);
+  const c = resolveConditions('night', 'rain'), focus = new Vector3();
+  env.apply(c, p);
+  const hemi = scene.children.find((o) => (o as HemisphereLight).isHemisphereLight) as HemisphereLight;
+  /** 40초 동안 가장 밝은 번쩍임(화면 · 장면의 빛)과 친 횟수. */
+  const storm = (lightning: number) => {
+    env.lightning = lightning;
+    let [flash, light, bolts, was] = [0, 0, 0, 0];
+    for (let k = 0; k < 2400; k++) {
+      env.update(1 / 60, focus, camera);
+      if (env.flash > was) bolts++;
+      was = env.flash;
+      flash = Math.max(flash, env.flash);
+      light = Math.max(light, hemi.intensity / c.hemiIntensity - 1);
+    }
+    return { flash, light, bolts };
+  };
+  const [full, soft, none] = [storm(1), storm(0.3), storm(0)];
+  expect(full.flash).toBeGreaterThan(0.8);
+  expect(soft.flash / full.flash).toBeCloseTo(0.3, 1);
+  expect(soft.light / full.light).toBeCloseTo(0.3, 1);
+  expect(soft.bolts).toBeGreaterThanOrEqual(2);
+  expect(none).toEqual({ flash: 0, light: 0, bolts: 0 });
   p.dispose();
 }, 60_000);
