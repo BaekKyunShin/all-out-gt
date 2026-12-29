@@ -642,7 +642,7 @@ export class Game {
     this.time = params.timeOfDay ?? 'sunset';
     this.weather = params.weather ?? 'clear';
 
-    // 헤드라이트 두 개(광원 수 고정: 낮에는 세기 0).
+    // 헤드라이트 두 개(광원 수 고정: 낮에는 세기 0). 자리나 감쇠를 바꾸면 nearLight.ts의 값도 같이 바꾼다.
     this.scene.add(this.headRig);
     for (const side of [0.62, -0.62]) {
       const l = new SpotLight(0xf2f6ff, 0, 140, 0.42, 0.5, 1.6);
