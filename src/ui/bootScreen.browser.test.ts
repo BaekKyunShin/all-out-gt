@@ -76,7 +76,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
   });
 
   it('막대는 transform만 움직인다(합성기가 돌려 무거운 시작 동안에도 멈추지 않는다 — 폭·위치를 움직이면 주 스레드를 기다린다)', () => {
-    const anims = dom.boot.getAnimations({ subtree: true });
+    const anims = dom.boot.getAnimations({ subtree: true }).filter((a) => (a.effect as KeyframeEffect).pseudoElement === '::after');
     expect(anims.length).toBe(1);
     const props = new Set(
       (anims[0]!.effect as KeyframeEffect)
@@ -92,6 +92,38 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     // 고른 속도로 흐른다: 양 끝에서 머물면(ease) 멈춘 순간이 「5%에서 멈춘 진행률」로 읽힌다.
     expect(after.animationTimingFunction).toBe('linear');
     expect(after.animationDuration).toBe('1.6s');
+  });
+
+  it('길어질 때만 막대 오른쪽에 한 줄: 5초 뒤에 투명도만 바꿔 드러난다(합성기가 띄운다 — 주 스레드가 굳은 동안에도). 안내가 뜨면 물러난다', () => {
+    const line = part('.boot-slow');
+    expect(line.textContent).toBe('처음 열 때는 조금 더 걸립니다');
+    expect(getComputedStyle(line).opacity).toBe('0');
+    const [anim] = line.getAnimations() as CSSAnimation[];
+    const effect = anim!.effect as KeyframeEffect;
+    expect(effect.getTiming()).toMatchObject({ delay: 5000, duration: 400, fill: 'both' });
+    expect([...new Set(effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))).toEqual(['opacity']);
+    anim!.finish();
+    expect(getComputedStyle(line).opacity).toBe('1');
+    // 막대와 같은 높이, 막대 오른쪽
+    const bar = part('.boot-bar').getBoundingClientRect(), at = line.getBoundingClientRect();
+    expect(at.left).toBeGreaterThan(bar.right);
+    expect(at.top + at.height / 2).toBeCloseTo(bar.top + bar.height / 2, 0);
+    // 타이틀이 로고를 넘겨받은 뒤에도 막대와 함께 남는다
+    bootScreen()!.handOffLogo();
+    expect(visible(line)).toBe(true);
+    bootScreen()!.fail();
+    expect(visible(line)).toBe(false);
+  });
+
+  it.each([
+    [1920, 1080],
+    [1093, 490],
+    [800, 600],
+  ] as const)('%i×%i: 그 한 줄은 줄바꿈 없이 화면 안에 든다', async (w, h) => {
+    await page.viewport(w, h);
+    const line = part('.boot-slow'), at = line.getBoundingClientRect();
+    expect(at.right).toBeLessThan(w);
+    expect(at.height).toBeLessThan(parseFloat(getComputedStyle(line).fontSize) * 1.6);
   });
 
   it('색은 키트 빨강(--redline)과 사진 위에서도 보이는 길(종이색 0.32), 막대 두께는 max(6px, 8u)', () => {
@@ -291,7 +323,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
     expect(status.textContent).toBe('불러오는 중');
     expect(status.getBoundingClientRect().width).toBeLessThanOrEqual(1);
     expect(visible(part('.boot-bar'))).toBe(true);
-    expect(dom.boot.getAnimations({ subtree: true })).toHaveLength(1);
+    expect(dom.boot.getAnimations({ subtree: true })).toHaveLength(2); // 막대 · 길어질 때의 한 줄
     // 그 뒤 지킴이는 오류를 보지 않는다.
     errorGuard()({ target: window });
     expect(dom.boot.className).toBe('');

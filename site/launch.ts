@@ -20,6 +20,14 @@ export function barPhase(now: number): string {
   return `${-(now % BAR_PERIOD_MS)}ms`;
 }
 
+/** 누른 지 이만큼 지나도 열리지 않으면 막대 옆에 한 줄이 드러난다(site.css .launch__slow · index.html .boot-slow — 빠른 PC는 그 전에 열린다). */
+export const SLOW_MS = 5000;
+
+/** 게임이 이어받을 때 그 한 줄을 더 늦출 시간(animation-delay): 누른 때(pressed)부터 센다. 이미 지났으면 음수라 처음부터 다 보인다. */
+export function slowDelay(pressed: number, now: number): string {
+  return `${SLOW_MS - (now - pressed)}ms`;
+}
+
 /** object-position 계산값('62% 55%')을 0~1로. 백분율이 아닌 칸은 가운데. */
 export function parsePosition(value: string): [number, number] {
   const part = (s: string | undefined): number => (s?.endsWith('%') ? parseFloat(s) / 100 : 0.5);
@@ -177,6 +185,7 @@ export function openLaunch(launch: HTMLElement, { still = false } = {}): void {
   const art = layer?.querySelector<HTMLImageElement>('img');
   const logo = launch.querySelector<HTMLElement>('.launch__mark img');
   root.classList.add('launching');
+  launch.dataset.at = String(Date.now());
   launch.style.setProperty('--boot-phase', barPhase(Date.now()));
   if (still) {
     if (art) pinPhoto(art);

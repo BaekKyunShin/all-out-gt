@@ -20,6 +20,8 @@ import {
   planMorph,
   rememberPhoto,
   settleLaunch,
+  SLOW_MS,
+  slowDelay,
   type Box,
 } from './launch';
 import { bootPhoto } from '../src/ui/bootPhotoTestKit';
@@ -193,6 +195,26 @@ describe('덮개의 끝 모습 = 게임 첫 로딩 화면(#boot) — 넘어가�
     const boot = { style: { setProperty: (k: string, v: string) => props.set(k, v) } };
     runInNewContext(code, { document: { getElementById: (id: string) => (id === 'boot' ? boot : null) }, Date: { now: () => 5000 } });
     expect(props.get('--boot-phase')).toBe(barPhase(5000));
+  });
+
+  it(`길어질 때만 보이는 한 줄도 같은 글·같은 자리·같은 때(누른 지 ${SLOW_MS / 1000}초) — 덮개에서 드러났어도 이어진다`, () => {
+    const mine = site.querySelector('[data-launch] .launch__slow')!, theirs = game.querySelector('#boot .boot-slow')!;
+    expect(mine.textContent).toBe(theirs.textContent);
+    // 막대 바로 뒤(로고 묶음 안)
+    for (const [el, bar] of [[mine, 'launch__bar'], [theirs, 'boot-bar']] as const) expect(el.previousElementSibling!.className).toBe(bar);
+    const slow = bodies(gameCss, '.boot-slow')[0]!, cover = bodies(siteCss, '.launch__slow')[0]!;
+    // 덮개는 켤 때만 움직임을 건다(막대와 같은 까닭). 나머지는 글자까지 같다.
+    expect(cover).toBe(slow.replace(/ ?animation: [^;]+;/, ''));
+    expect(decl(slow, 'animation')).toBe(`boot-slow 400ms ease-out var(--boot-slow, ${SLOW_MS / 1000}s) both`);
+    expect(decl(bodies(siteCss, '.launch.is-on .launch__slow')[0]!, 'animation')).toBe(`boot-slow 400ms ease-out ${SLOW_MS / 1000}s both`);
+    const from = /@keyframes boot-slow \{\s*from \{\s*opacity: 0;\s*\}\s*\}/;
+    expect(gameCss).toMatch(from);
+    expect(siteCss).toMatch(from);
+  });
+
+  it('게임이 이어받으면 남은 시간만큼만 늦춘다(누른 때부터 센다). 이미 지났으면 처음부터 다 보인다', () => {
+    expect(slowDelay(10_000, 11_500)).toBe(`${SLOW_MS - 1500}ms`);
+    expect(slowDelay(10_000, 18_000)).toBe(`${SLOW_MS - 8000}ms`);
   });
 
   it(`넘어가기(${LAUNCH_MS}ms 뒤)는 덮개 움직임이 다 끝난 뒤 — 중간에 끊겨 펼치다 만 그림이 게임 화면으로 튀지 않는다`, () => {
