@@ -279,7 +279,7 @@ function showCard(setup: CardSetup): void {
   const place = h('div', 'ol-card-place', f.view);
 
   const v: AccountCardView = { nick: '', nickCheck: { kind: 'idle' }, password: '', again: '', nickname: MY_NICK, ...setup };
-  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
+  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, age: v.age, busy: v.busy, locked: v.locked });
   let typedAt = 0;
   let checkTimer = 0;
   // 조작 안내 줄: ↑↓ 항목 · (세그먼트에 있을 때만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기.
@@ -339,6 +339,10 @@ function showCard(setup: CardSetup): void {
       if (field === 'again') v.againLeft = true;
       render();
     },
+    onAge(on) {
+      v.age = on;
+      render();
+    },
     onSubmit() {
       if (v.busy || !canSubmit(form())) return;
       v.busy = true;
@@ -359,7 +363,8 @@ function showCard(setup: CardSetup): void {
   const enter = (): void => {
     const to = enterTarget(form(), card.fieldOf(f.focus.current));
     if (to === 'submit') card.submit.click();
-    else if (to) f.focus.focus(card.fields[to]);
+    else if (to === 'check') card.age.click();
+    else if (to) f.focus.focus(card.stops[to]);
   };
   render();
   stagger(f.view);

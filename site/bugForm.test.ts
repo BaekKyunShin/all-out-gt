@@ -398,6 +398,21 @@ describe('버그 제보 — 창', () => {
     expect(log.open).toBe(false);
   });
 
+  it('제보 창 위에 처리방침을 열었다 닫으면 초점은 그 링크로, 제보 창까지 닫으면 처음 연 링크로 돌아가고 적던 글은 그대로다', () => {
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="info-privacy" data-info="privacy"><button data-info-close>닫기</button></dialog>');
+    mount();
+    const opener = document.querySelector<HTMLElement>('body > [data-info-open="bug"]')!;
+    const link = dialog.querySelector<HTMLElement>('[data-info-open="privacy"]')!;
+    const policy = document.querySelector<HTMLDialogElement>('#info-privacy')!;
+    write('message', BUG);
+    link.click();
+    expect([policy.open, dialog.open]).toEqual([true, true]);
+    policy.close();
+    expect([document.activeElement, dialog.open, input('message').value]).toEqual([link, true, BUG]);
+    dialog.close();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('× 단추와 접수 안내의 「닫기」가 모두 닫는다', () => {
     mount();
     const close = [...dialog.querySelectorAll<HTMLElement>('[data-info-close]')];

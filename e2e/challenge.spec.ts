@@ -141,6 +141,10 @@ test('로그인 전 메인 → 「기록 도전」 → 계정 카드(까닭 한 
   await page.keyboard.type(PASSWORD);
   await page.keyboard.press('Enter');
   await page.keyboard.type(PASSWORD);
+  // 나이 확인: 그 자리로 → 표시
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(card.getByRole('checkbox', { name: '만 14세 이상입니다' })).toBeChecked();
   const signup = apiPost(page, 'signup', 10_000);
   await page.keyboard.press('Enter');
   expect((await signup).status(), SIGNUP_LIMITED).toBe(200);

@@ -238,6 +238,85 @@
   color: var(--caution);
 }
 
+/* ── 나이 확인 │ 개인정보 처리방침(새 탭): 계정 만들기의 마지막 줄. 입력칸의 왼쪽 끝에 맞춰 선다 ── */
+.ol-age {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-12);
+  margin-left: calc(var(--lab-w) + var(--s-16));
+}
+
+.ol-age[hidden] {
+  display: none;
+}
+
+/* 누를 자리는 칸보다 조금 낮다. 상자의 왼쪽이 입력칸의 왼쪽 끝에 오게 안쪽 여백만큼 당긴다(포커스 판은 여백까지 덮는다). */
+.ol-age__check {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-height: max(calc(30 * var(--px)), calc(38 * var(--u)));
+  margin-left: calc(-8 * var(--u));
+  padding: 0 calc(12 * var(--u)) 0 calc(8 * var(--u));
+  font-size: var(--fs-16);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ol-age__box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: max(calc(16 * var(--px)), calc(22 * var(--u)));
+  height: max(calc(16 * var(--px)), calc(22 * var(--u)));
+  border-radius: var(--r-plate);
+  background: rgba(var(--paper-rgb), 0.05);
+  box-shadow: inset 0 0 0 1px var(--mute);
+}
+
+.ol-age__box .ol-check {
+  visibility: hidden;
+}
+
+/* 표시하면 흰 상자에 먹색 확인 표시(고른 것은 늘 흰색). 흰 포커스 판 위에서는 뒤집는다. */
+.ol-age__check[aria-checked='true'] .ol-age__box {
+  background: var(--paper);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.ol-age__check[aria-checked='true'] .ol-check {
+  visibility: visible;
+}
+
+.ol-age__check.is-focus .ol-age__box {
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.55);
+}
+
+.ol-age__check.is-focus[aria-checked='true'] .ol-age__box {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--paper);
+}
+
+.ol-age__policy {
+  padding: calc(6 * var(--u)) calc(8 * var(--u));
+  margin-right: calc(-8 * var(--u));
+  font-size: var(--fs-14);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 0.25em;
+  color: var(--mute);
+}
+
+.ol-age__policy.is-focus {
+  text-decoration-color: rgba(var(--ink-rgb), 0.4);
+}
+
 /* 로그인·지우기: 칸 아래 한 줄이 비어 있다 — 자리를 잡지 않는다. */
 .ol-field.is-quiet .ol-hint {
   display: none;
@@ -248,17 +327,7 @@
   gap: var(--s-12);
 }
 
-/* ── 맨 아래: 잊으면 못 찾는다는 한 줄 · 서버 답 한 줄 · 보내기 ── */
-.ol-card__note {
-  margin: var(--s-16) 0 0;
-  padding-top: var(--s-16);
-  border-top: 1px solid var(--hair);
-  font-size: var(--fs-14);
-  font-weight: 500;
-  line-height: 1.45;
-  color: var(--mute);
-}
-
+/* ── 맨 아래: 서버 답 한 줄 · 보내기 ── */
 .ol-card__error {
   margin: var(--s-16) 0 0;
   font-size: var(--fs-14);
