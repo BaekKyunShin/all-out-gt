@@ -106,8 +106,8 @@ export function qualityDetail(level: QualityChoice, devicePixelRatio: number): Q
   };
 }
 
-/** 그래픽 품질은 게임을 켤 때 한 번 읽는다(`src/app/App.ts` launchFor). */
-export const QUALITY_NOTE = '바꾼 품질은 게임을 다시 열면 적용됩니다.';
+/** 그래픽 품질은 게임을 켤 때 한 번 읽는다(`src/app/App.ts` launchFor) → 설정에서 나올 때 App이 페이지를 다시 연다(leftSettings). */
+export const QUALITY_NOTE = '바꾼 품질은 설정에서 나갈 때 게임을 다시 열어 적용합니다.';
 
 export interface VolumeStep {
   name: string;

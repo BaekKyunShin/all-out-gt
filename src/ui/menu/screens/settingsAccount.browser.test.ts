@@ -427,6 +427,15 @@ describe('설정 — 다른 탭의 로그인·로그아웃', () => {
     expect(m.$('.ol-acrow__nick')!.textContent).toBe('김GT');
   });
 
+  it('계정 화면에 다녀오는 것은 설정에서 나간 것이 아니다(바꾼 품질을 적용하려고 페이지를 다시 열지 않는다 — 로그인하던 사람이 끊긴다)', async () => {
+    m.menu.show('settings');
+    m.menu.openAccount({ kind: 'login' });
+    expect(m.screen()).toBe('account');
+    await press('{Escape}');
+    expect(m.screen()).toBe('settings');
+    expect(m.calls.leftSettings).toEqual([]);
+  });
+
   it('화면이 치워지면 구독을 끊는다', async () => {
     expect(live).toBe(0);
     // 로그인 상태를 듣지 않는 화면(차고)에서 연다 — 메인도 계정 줄 때문에 듣는다

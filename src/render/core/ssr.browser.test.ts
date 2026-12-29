@@ -188,7 +188,7 @@ describe('젖은 노면 반사(SSR)', () => {
       camera.position.set(0, 1.2, 0);
       camera.lookAt(0, 0.6, -10);
       camera.updateMatrixWorld();
-      const q = { ...qualitySettings('low'), maxPixelRatio: 2 };
+      const q = { ...qualitySettings('low'), maxPixelRatio: 2, minPixelRatio: 1 };
       const p = new RenderPipeline(canvas, scene, camera, q, { preserveDrawingBuffer: true, reflections: true });
       p.setSize(W, H, 2);
       p.finish.grain = 0;

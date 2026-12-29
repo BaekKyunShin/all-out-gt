@@ -36,7 +36,7 @@ import { FirstUse } from '../render/core/firstUse';
 import { DynamicResolution } from '../render/core/dynamicResolution';
 import { loadsPending } from '../render/core/pendingLoads';
 import { RenderPipeline } from '../render/core/pipeline';
-import { qualitySettings, type QualitySettings } from '../render/core/quality';
+import { blurFrom, qualitySettings, type QualitySettings } from '../render/core/quality';
 import { Environment } from '../render/env/environment';
 import { ReflectionProbe, probeSettings, type ProbeCar } from '../render/env/reflectionProbe';
 import { LampLights } from '../render/track/lampLights';
@@ -81,7 +81,7 @@ import type { Prompt } from '../ui/kit/promptBar';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { CarTags } from '../ui/online/carTags';
 import { SceneVeil } from '../ui/sceneVeil';
-import { isSafari } from './qualityAdvice';
+import { isSafari, surelySlow } from './qualityAdvice';
 import { ReadyPreview } from './readyPreview';
 import { settleWithin } from './settleWithin';
 import { CarPack } from './carPack';
@@ -95,6 +95,7 @@ import { devKeysActive } from './devKeys';
 import { DriveAssist } from './driveAssist';
 import { FirstReveal } from './firstReveal';
 import { FixedStepper } from './fixedStep';
+import { frameCost } from './frameCost';
 import { FrameHit } from './frameHit';
 import { framePace } from './framePace';
 import { PeriodSampler } from './framePeriod';
@@ -343,6 +344,8 @@ export class Game {
   private ahead?: { readonly def: TrackDef; readonly files?: SceneFiles };
   /** 장면 위 가림막(curtain)의 세기. */
   private covered = 0;
+  /** 덮인 채로 바꾼 서킷의 셰이더를 만드는 중이다(compileHidden). 그동안은 그리지도 걷지도 않는다. */
+  private compiling?: Promise<void>;
   /** 미뤄 둔 출발에 설 차들(내 차·상대)의 실사 모델이 다 왔다(못 받기로 정해졌거나 너무 오래 걸려도). */
   private castUp = true;
   private castWait?: Promise<void>;
@@ -359,6 +362,10 @@ export class Game {
   private perf?: { probe: PerfProbe };
   /** 화면 주기 재기(measurePerformance가 켠다). 다 재면 성능 표본을 만들고 비운다. */
   private period?: PeriodSampler;
+  /** 잰 화면 주기(ms, 아직이거나 모르면 Infinity). */
+  private periodMs = Infinity;
+  /** awaitGpu가 읽는 한 점(값은 쓰지 않는다). */
+  private readonly onePixel = new Uint8Array(4);
   /** 마지막으로 요청한 플레이어 차 실사 모델 받기(끝나면 끼웠는지). */
   private carLoad: Promise<boolean> = Promise.resolve(false);
   /** 그 차를 받은 퍼센트(모르면 없음). */
@@ -485,6 +492,8 @@ export class Game {
   /** 카메라가 돌 수 없을 때(움직임 줄이기 · 늦게 들어왔다 …)와 대기실로 돌아올 때: 장면을 짧게 어둡게 하고 그사이에 바꾼다. */
   private readonly dip = new Cut();
   private presence: Presence = 'here';
+  /** 그래픽 장치가 멈춰 더 그리지 않는다(halt가 켠다). 새로 열기 전에는 풀리지 않는다. */
+  halted = false;
   private readonly hiddenBeat = new HiddenBeat(() => this.beatRoom());
   /** 창을 가린 동안 이어 온 틱. 돌아온 첫 화면이 읽고 지운다. */
   private unseen = 0;
@@ -824,9 +833,28 @@ export class Game {
     }
     this.loadTrack(def);
     this.applyConditions(false);
+    this.compiling = undefined;
+    if (this.sceneHidden) this.compileHidden();
     // 카메라가 다른 트랙으로 순간 이동한다: 지난 프레임 기록으로 번지지 않게.
     this.pipeline.motionBlur?.resetHistory();
     if (import.meta.env.DEV) console.info(`[trackswap] ${def.id} ${Math.round(performance.now() - t0)}ms`);
+  }
+
+  /** 장면이 다 가려져 있다(가림막이 다 덮였거나 첫 화면이 열리기 전). */
+  private get sceneHidden(): boolean {
+    return this.covered >= 1 || this.reveal?.covered === true;
+  }
+
+  /**
+   * 덮인 채로 새 장면의 셰이더를 먼저 다 만든다. 바로 그리면 three가 한 벌씩 만들며 기다려, 처음 여는 윈도우 PC에서는 주 스레드가 3초 넘게 굳는다 —
+   * 뒤에서 한꺼번에 만들면 여러 갈래로 함께 만들어 가림막도 먼저 걷힌다. 그사이 판이 시작되면(applyRace) 기다리지 않는다.
+   */
+  private compileHidden(): void {
+    this.applyCarEnvironment();
+    const job = (this.compiling = this.precompile(this.scene, SCENE_WAIT_MS));
+    void job.then(() => {
+      if (this.compiling === job) this.compiling = undefined;
+    });
   }
 
   /** 시간대·날씨 적용: 조명·하늘·안개·후처리·반사맵·장식 불빛·그립. */
@@ -1612,7 +1640,7 @@ export class Game {
     const h = window.innerHeight;
     // 화면 배율이 바뀌면(창을 다른 모니터로) 단계 표가 달라진다. 고른 단계 번호는 지킨다.
     this.pipeline.setSize(w, h);
-    this.drs.setLevels(this.autoResolution ? this.pipeline.ladder.length : 1);
+    this.drs.setLevels(this.autoResolution ? this.pipeline.ladder.length : 1, blurFrom(this.pipeline.ladder));
     this.pipeline.setRenderLevel(this.drs.level);
     this.drs.reset();
     // 덜 잰 메뉴 성능 재기는 이번 실행에서 그만둔다(다 잰 값은 그대로 쓴다): 창 크기가 바뀌면(다른 모니터로 옮김·전체 화면)
@@ -1792,6 +1820,7 @@ export class Game {
 
   /** 이 창이 어디 있나(App). 가리면 소리가 꺼진다. 친구 방의 판은 떠나기만 해도 꺼지고, 가리면 그리지 않고 판만 잇는다. */
   setPresence(at: Presence): void {
+    if (this.halted) at = 'hidden';
     this.presence = at;
     if (at !== 'here') this.quitAsk.cancel();
     if (at === 'hidden') {
@@ -2068,6 +2097,7 @@ export class Game {
     const draw = s.frame(time, this.reveal?.pending === true);
     if (s.period !== undefined) {
       this.period = undefined;
+      this.periodMs = s.period;
       this.perf = { probe: new PerfProbe(s.period) };
     }
     return draw;
@@ -2076,6 +2106,22 @@ export class Game {
   /** 지금까지 잰 값: 메뉴 프레임 간격 평균·화면 주기(덜 쟀으면 없음). */
   perfReading(): PerfReading | undefined {
     return this.perf?.probe.reading();
+  }
+
+  /**
+   * 다 재지 못한 채 출발하려는 PC가 확실히 느린가: 지금 장면을 그 자리에서 몇 장 이어 그려 본다(빠른 PC는 0.05초쯤). 해상도 자동 조절이 내려갈 맨 아래 단계로
+   * 그린다 — 조절만으로 풀릴 PC에 묻지 않게. 아직 그린 적이 없거나 서킷을 바꾸는 중이면(셰이더를 만드느라 길다) 재지 않는다.
+   */
+  drawsSlowly(): boolean {
+    if (!this.drawn || this.trackPreview.busy) return false;
+    const { pipeline } = this, level = pipeline.renderLevel;
+    pipeline.setRenderLevel(pipeline.ladder.length - 1);
+    const ms = frameCost(() => {
+      pipeline.render(0);
+      this.awaitGpu();
+    });
+    pipeline.setRenderLevel(level);
+    return surelySlow(ms, this.periodMs);
   }
 
   /** 장면을 페이지 배경색 판으로 덮는다(품질을 바꿔 다시 열기 직전: 멈춘 화면이 보이지 않게). */
@@ -2160,8 +2206,8 @@ export class Game {
    */
   private updateTrackPreview(dt: number): void {
     const race = this.pendingRace;
-    // 새 서킷과 이어서 고른 시간대·날씨, 출발할 차들까지 자리 잡은 뒤에 걷는다.
-    const tp = this.trackPreview.update(dt, this.sceneUp && !this.preview.pending && (!race || this.castUp), !loadsPending());
+    // 새 서킷과 그 셰이더, 이어서 고른 시간대·날씨, 출발할 차들까지 자리 잡은 뒤에 걷는다.
+    const tp = this.trackPreview.update(dt, this.sceneUp && !this.compiling && !this.preview.pending && (!race || this.castUp), !loadsPending());
     if (tp.swap !== undefined) {
       if (race) {
         this.preview.cancel();
@@ -2178,7 +2224,7 @@ export class Game {
       this.ahead = undefined;
     }
     // 땅과 산이 다 선 뒤에 출발한다: 덮인 채로 시네마틱과 신호등이 흘러가지 않게.
-    if (race && this.sceneUp && this.castUp && !this.trackPreview.changing) {
+    if (race && this.sceneUp && !this.compiling && this.castUp && !this.trackPreview.changing) {
       this.pendingRace = undefined;
       this.launch(race);
     }
@@ -2336,6 +2382,7 @@ export class Game {
     }
     this.leaveMenu(turn);
     this.trackPreview.land();
+    this.compiling = undefined; // 판이 시작됐으면 셰이더를 더 기다리지 않는다(친구 방): 아직 다 덮여 있을 때 그려, 굳더라도 그 아래에서
     this.gridRefresh.cancel();
     this.setKind(room ? 'room' : challenge ? 'challenge' : 'race');
     if (room) this.startRoomRace(room);
@@ -2418,7 +2465,7 @@ export class Game {
 
   /** 레이스 중이고 아직 끝나지 않았는지(일시정지 가능). 친구 방에서 멈춘 사람(RoomSession.status)도 끝난 것이다. */
   get racing(): boolean {
-    return this.mode === 'race' && this.session.phase !== 'finished' && this.roomRun?.status !== 'stopped';
+    return !this.halted && this.mode === 'race' && this.session.phase !== 'finished' && this.roomRun?.status !== 'stopped';
   }
 
   /** 출발 신호 뒤 달리는 중인지(멈춰 둔 것 포함): 지금 떠나면 잃을 진행이 있다. */
@@ -2609,8 +2656,8 @@ export class Game {
     return this.precompile(model.root);
   };
 
-  /** root 아래 셰이더를 합성기 입력 버퍼를 묶은 채 뒤에서 컴파일한다(warm 참고). 다 되거나 너무 오래 걸리면 끝난다. */
-  private precompile(root: Object3D): Promise<void> {
+  /** root 아래 셰이더를 합성기 입력 버퍼를 묶은 채 뒤에서 컴파일한다(warm 참고). 다 되거나 너무 오래 걸리면(ms) 끝난다. */
+  private precompile(root: Object3D, ms = WARM_TIMEOUT_MS): Promise<void> {
     const r = this.renderer;
     return settleWithin(() => {
       const target = r.getRenderTarget();
@@ -2620,7 +2667,7 @@ export class Game {
       } finally {
         r.setRenderTarget(target);
       }
-    }, WARM_TIMEOUT_MS);
+    }, ms);
   }
 
   /** 대기실에서, 달리며 처음 그릴 것의 셰이더를 짓고 한 번 써 둔다. 쓰는 프레임은 멈출 수 있어 어둡거나 아무것도 움직이지 않을 때(still)만. */
@@ -2661,16 +2708,32 @@ export class Game {
    * 장면을 그리고 반사 프로브를 갱신한다. 차에 비치는 하늘(프로브)과 젖은 길의 반사는 앞 프레임에 그린 것을 읽는다 → 시간대·날씨나 배경이
    * 방금 바뀐 프레임(relit)에는 보이지 않게 한 번 먼저 그린다. 안 그러면 바뀌기 전 하늘이 차에, 마른 길이 빗속에 한 프레임 남는다.
    * 장면이 다 덮여 있으면(첫 화면 · 서킷 바꾸기) 걷기 전에 몇 프레임을 더 그리므로 한 번으로 둔다 — 느린 PC의 첫 프레임이 두 배로 걸리지 않게.
+   * 덮인 채로 셰이더를 만드는 동안에는 그리지 않는다(compileHidden).
+   * 해상도 자동 조절이 한 장 값을 물으면(「낮음」에서 1배 밑으로 내려가기 전에만, 몇 장) GPU가 다 그릴 때까지 기다려 재 준다.
    */
   private drawScene(dt: number, cars?: readonly ProbeCar[]): void {
-    if (this.relit && this.drawn && !this.reveal?.covered && this.covered < 1) {
-      this.pipeline.render(0);
+    if (this.compiling && this.sceneHidden) return;
+    const { drs, pipeline } = this;
+    if (this.relit && this.drawn && !this.sceneHidden) {
+      pipeline.render(0);
       this.updateProbe(cars);
     }
     this.relit = false;
     this.drawn = true;
-    this.pipeline.render(dt);
+    const asked = drs.asking ? performance.now() : undefined;
+    pipeline.render(dt);
+    if (asked !== undefined) {
+      this.awaitGpu();
+      drs.cost(performance.now() - asked);
+    }
     this.updateProbe(cars);
+  }
+
+  /** GPU가 앞의 것을 다 그릴 때까지 기다린다(화면의 한 점을 읽는다). */
+  private awaitGpu(): void {
+    const gl = this.renderer.getContext();
+    this.renderer.setRenderTarget(null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.onePixel);
   }
 
   start(): void {
@@ -2707,6 +2770,7 @@ export class Game {
       void this.precompile(this.scene).then(async () => {
         // 메뉴 없이 바로 달리면 첫 프레임부터 레이스다: 늦게 받는 땅과 산을 로딩 화면 아래에서 기다린다(메뉴는 첫 화면 열기가 기다린다).
         while (this.mode === 'race' && !this.sceneUp) await this.sceneWait;
+        if (this.halted) return;
         this.firstUse.run(this.renderer.info.programs!); // 아직 그린 것이 없어 기다림이 없다
         this.drawing = true;
         this.introStamp = performance.now();
@@ -2720,6 +2784,19 @@ export class Game {
       const q = new URLSearchParams(location.search);
       if (q.has('lab') || q.has('off')) void import('./perfLab/perfLab').then((m) => m.attachPerfLab(this));
     }
+  }
+
+  /**
+   * 그래픽 장치가 멈췄다(App이 안내를 띄운다): 레이스를 멈추고 더 그리지 않는다. 브라우저가 곧 되살려 주어도 잇지 않는다 — 하늘 사진처럼 올린 뒤 원본을 버린
+   * 그림은 까맣게 남고, 거듭 멈추면 그때는 돌아오지 않는다. 친구 방의 판은 멈출 수 없어 창을 가린 때처럼 그리지 않고 잇는다.
+   * 결승선을 지나 결과표를 기다리던 판은 지금 낸다(기록을 잃지 않게).
+   */
+  halt(): void {
+    if (this.mode === 'race' && this.show.phase === 'finish') this.onShowEvent('results');
+    this.halted = true;
+    this.renderer.setAnimationLoop(null);
+    this.setPaused(true);
+    this.setPresence('hidden');
   }
 
   /** 그리기를 멈추고 그래픽 메모리를 모두 내놓는다(이 페이지를 떠났다 — 되돌아오면 새로 연다). */

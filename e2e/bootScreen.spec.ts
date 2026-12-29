@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pretendGraphics, SOFTWARE } from './graphics';
 
 /**
  * 첫 화면 로딩(index.html의 #boot, src/ui/bootScreen.ts): 게임 스크립트가 돌기 전 첫 그림부터 그늘·로고·막대가 서고(사진 #boot-art가
@@ -307,6 +308,38 @@ test('WebGL2를 못 쓰는 브라우저면 시작이 실패한 자리에 새로 
   expect(await artStates(page)).toEqual([]);
   // 오류는 그대로 콘솔에 남는다(던진다).
   expect(errors.length).toBeGreaterThan(0);
+});
+
+test.describe('그래픽 가속이 꺼진 PC(CPU로 그린다): 까닭 없이 1분을 기다리게 하지 않고 먼저 묻는다', () => {
+  test.beforeEach(({ page }) => pretendGraphics(page, SOFTWARE));
+  const status = (page: Page) => page.locator('#boot .boot-status');
+
+  test('게임을 바로 열면 막대 자리에 안내와 「그래도 열기」 — 누르면 열리고, 새로 고쳐도 다시 묻지 않는다', async ({ page }) => {
+    await page.goto('/play/?quality=low');
+    await expect(status(page)).toContainText('그래픽 가속이 꺼져 있습니다');
+    await expect(page.locator('#boot .boot-bar')).toBeHidden();
+    await artStands(page);
+    // 무거운 시작은 아직 하지 않았다
+    await expect(page.locator('html')).not.toHaveAttribute('data-ready', '1');
+    await expect(page.getByRole('button', { name: '그래도 열기' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mn-title')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: '그래도 열기' })).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.mn-title')).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('랜딩에서 누르면 게임으로 넘어가지 않고 같은 말의 창 — 「그래도 열기」로 연 게임은 또 묻지 않는다', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: '게임 시작' }).first().click();
+    const sheet = page.getByRole('dialog', { name: '그래픽 가속이 꺼져 있습니다' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText('브라우저 설정에서 그래픽 가속을 켜고 브라우저를 다시 시작해 주세요.');
+    expect(new URL(page.url()).pathname).toBe('/');
+    await sheet.getByRole('link', { name: '그래도 열기' }).click();
+    await expect(page).toHaveURL(/\/play\//);
+    await expect(page.locator('.mn-title')).toBeVisible({ timeout: 30_000 });
+  });
 });
 
 test('움직임 줄이기 설정이면 막대가 흐르지 않고 천천히 밝아졌다 흐려진다', async ({ page }) => {

@@ -171,7 +171,7 @@ export interface OkAnswer {
  * 오류 답의 `error`(상태 코드와 함께, server/http/handlers.ts):
  * - 400: body(JSON이 아니거나 모양이 틀림) · query(주소 조건) · nick(가입 — detail = NickProblem) · password(detail = PasswordProblem) ·
  *   cell · decode · LogProblem(조작 기록 검사 — 확인되지 않은 기록, 설계 2-5)
- * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken(가입) · 409 version(새 버전) ·
+ * - 401 auth(로그인 필요·틀림 — 계정 지우기에서 비밀번호만 틀리면 detail 'password') · 403 origin · 405 method · 409 taken(가입) · 409 version(새 버전 — 기록의 물리, 가입 규칙이 바뀐 것을 모르는 옛 탭) ·
  *   409 account(판의 계정 번호 ACCOUNT_HEADER가 쿠키의 로그인과 다름)
  * - 413 size · 415 type · 422 rejected(detail 'unfinished' — 다시 달려도 결승 전에 끝남 · 'overrun' — 결승 뒤로 기록이 이어짐) · 429 limited(Retry-After 초) · 500 server ·
  *   503 room(지금은 친구 방을 쓸 수 없음 — 껐거나 설정이 틀림)

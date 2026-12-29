@@ -99,7 +99,7 @@ const ticketFor = (account: string | null) => (account === String(FRIEND.id) ? t
 /** 게임을 둘 열어도 서로의 가짜를 부르지 않게 처음 것을 쥔다. */
 const real = window.fetch.bind(window);
 
-export const inside = (a: App) => a.game as unknown as { pipeline: { render(): void }; reveal?: unknown; timer: { update(time: number): void }; frame(time: number): void };
+export const inside = (a: App) => a.game as unknown as { pipeline: { render(): void }; reveal?: unknown; timer: { update(time: number): void }; frame(time: number): void; compileHidden(): void };
 
 /**
  * 로그인하고 「내 기록」까지 받아 둔 게임. 부른 /api를 asked에 적는다.
@@ -121,6 +121,8 @@ export async function openGame(asked: string[], who = ME): Promise<App> {
   const app = new App(canvas, ui, parseLaunchParams('?quality=low&devmodel=1&perfcheck=0'), '');
   const game = inside(app);
   vi.spyOn(game.pipeline, 'render').mockImplementation(() => {});
+  // 서킷을 바꿀 때 셰이더를 먼저 만드는 것도 건너뛴다(trackSwap 시험이 본다): 만드는 데는 진짜 시간이 드는데 가림막의 시계는 가짜라, 걷히는 때가 돌릴 때마다 달라진다.
+  vi.spyOn(game, 'compileHidden').mockImplementation(() => {});
   // 첫 화면이 밝아질 때 앱이 「내 기록」을 한 번 맞춘다: 방에 들어가기 전의 일이라 먼저 끝낸다
   await vi.waitFor(() => {
     game.frame(performance.now());

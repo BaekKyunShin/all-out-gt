@@ -7,7 +7,7 @@ import type { GhostStore } from '../../save/ghostStore';
 import type { RaceStore } from '../../save/raceStore';
 import type { SaveStore } from '../../save/store';
 import type { CarSpec } from '../../sim/vehicle/types';
-import type { FocusScope } from '../kit/focus';
+import type { FocusMark, FocusScope } from '../kit/focus';
 import type { Prompt } from '../kit/promptBar';
 import type { AccountIntent } from '../online/accountModel';
 import type { MenuRoom } from '../online/menuRoom';
@@ -85,12 +85,19 @@ export interface MenuHandlers {
    * 다시 읽어 그린 것과 다르면 다시 그린다(받는 중 → 채움 · 못 받음 → 다시 불러오기 → 받는 중). 돌려주는 함수로 끊는다.
    */
   onRecordsLoad?(fn: () => void): () => void;
-  /** 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발. */
-  qualityAdvice?(): QualityAdvice | undefined;
+  /**
+   * 출발 전 품질 안내: 이 PC에 낮출 단계를 권할 때만 값이 있다. 없으면(또는 이 함수가 없으면) 바로 출발.
+   * starting = 지금 출발하려 한다: 아직 다 재지 못했으면 그 자리에서 잠깐 잰다.
+   */
+  qualityAdvice?(starting?: boolean): QualityAdvice | undefined;
   /** 품질을 낮추고 다시 열어 바로 출발한다(App). kind = 출발하려던 종류(다시 열린 뒤 그것으로 출발). 친구 방에서 물은 것이면 room: 출발하지 않고 그 방으로 돌아온다. */
   applyQuality?(level: QualityLevel, kind: RaceKind | 'room'): void;
   /** 페이지를 다시 연다(게임이 새 버전으로 바뀌어 친구 방에서 나왔을 때의 「새로 고침」). 돌아갈 방이 있으면 다시 열린 뒤 그 방으로 간다. */
   reload?(): void;
+  /**
+   * 설정에서 메인으로 나왔다(메인을 그린 뒤). 바꾼 그래픽 품질이 있으면 App이 페이지를 다시 열어 적용하고, 다시 열린 메인을 mark(지금 포커스 자리)로 연다.
+   */
+  leftSettings?(mark: FocusMark | null): void;
   /** 이 브라우저가 전체 화면을 지원하는가(아니면 조작 안내 줄의 F를 숨긴다). */
   canFullscreen?(): boolean;
   /** 지금 전체 화면인가(조작 안내 줄의 F가 「전체 화면」인지 「전체 화면 끄기」인지). */

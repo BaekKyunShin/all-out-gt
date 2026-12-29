@@ -121,6 +121,14 @@ describe('게임 화면 세우기(raiseGame)', () => {
     expect(outer(document.head.children)).toEqual(outer([...head.filter((el) => !entry(el)), ...head.filter(entry)]));
   });
 
+  it('길어질 때의 한 줄은 누른 때부터 센다: 덮개에서 이미 기다린 만큼 덜 늦춘다', () => {
+    launch().dataset.at = String(Date.now() - 2000);
+    raise();
+    const delay = parseFloat(document.getElementById('boot')!.style.getPropertyValue('--boot-slow'));
+    expect(delay).toBeGreaterThan(2500);
+    expect(delay).toBeLessThanOrEqual(3000);
+  });
+
   it('스크립트는 새 요소로 옮긴다 — 읽기만 한 문서의 스크립트를 그대로 옮기면 브라우저가 돌리지 않는다', () => {
     const game = readGame(GAME);
     const { links } = hangStyles(document, game);

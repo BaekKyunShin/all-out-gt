@@ -340,3 +340,146 @@ describe('DynamicResolution', () => {
     expect(fast.level).toBe(0);
   });
 });
+
+/**
+ * 「낮음」은 1배 밑으로도 내린다(quality.ts). 그 단계들은 흐리다 → 화소가 버거운 PC(내장 그래픽)에서만 값을 한다. 프레임 간격만 보고 내리면 받느라 바쁜 처음 몇 초나
+ * CPU가 느린 것도 화소 탓으로 보고 흐려진다: CPU를 4배 늦춘 맥은 1배로 60fps를 지키면서 레이스 내내 0.5 ~ 0.75배에 머물렀다(2026-12-29).
+ * 한 장의 값도 처음 몇 초는 믿을 수 없다(처음 그리는 것을 올리느라 길다) → 4초를 기다렸다가 또렷 → 흐림 → 또렷, 세 번 잰다.
+ */
+describe('흐린 단계 — 한 장의 값을 재 보고, 화소가 버거운 PC일 때만 내려간다', () => {
+  /** 60Hz PC. 한 프레임에 드는 것(ms): draw 그리기 명령 · other 그 밖의 JS · fixed 화소와 상관없는 GPU 일 · pixels 1배에서 화소에 드는 GPU 일. */
+  interface Pc {
+    draw: number;
+    other: number;
+    fixed: number;
+    pixels: number;
+  }
+  const RATIO = [1, 0.875, 0.75, 0.625, 0.5];
+  const LAPTOP: Pc = { draw: 6, other: 4, fixed: 14, pixels: 21 };
+  const gpu = (pc: Pc, level: number): number => pc.fixed + pc.pixels * RATIO[level]! ** 2;
+  const low = (): DynamicResolution => {
+    const d = new DynamicResolution(1);
+    d.setLevels(RATIO.length, 1);
+    return d;
+  };
+  /** seconds초를 달린다(upload = 그때 처음 그리는 것을 올리느라 더 드는 ms). 재 달라고 하면 GPU를 기다려 잰 값을 넣어 준다(첫 장에는 앞 프레임이 밀려 있다). */
+  function drive(d: DynamicResolution, pc: Pc, seconds: number, upload = (_t: number) => 0): { changes: Change[]; asked: number; blurred: number } {
+    const changes: Change[] = [];
+    let t = 0, asked = 0, blurred = 0, was = false;
+    while (t < seconds) {
+      const draw = pc.draw + upload(t), work = draw + pc.other, shown = gpu(pc, d.level);
+      const ms = Math.max(HZ60, d.asking ? work + shown : Math.max(work, shown));
+      t += ms / 1000;
+      if (d.level > 0) blurred += ms / 1000;
+      if (d.sample(ms)) changes.push({ t, level: d.level });
+      if (d.asking) {
+        d.cost(draw + gpu(pc, d.level) + (was ? 0 : shown));
+        asked++;
+      }
+      was = d.asking;
+    }
+    return { changes, asked, blurred };
+  }
+
+  it('내장 그래픽 노트북(1배에서 29fps)은 세 번 재 보고 7초 안에 흐린 단계로 내려가 머물고, 한 번 밝혀지면 다시 재지 않는다', () => {
+    const d = low();
+    const first = drive(d, LAPTOP, 60);
+    expect(first.changes[0]!.t).toBeGreaterThan(d.tuning.costAfter);
+    expect(first.changes.map((c) => c.level).slice(0, 3)).toEqual([4, 0, 2]);
+    expect(first.changes[2]!.t).toBeLessThan(7);
+    expect(first.changes.slice(2).every((c) => c.level > 0)).toBe(true);
+    expect(d.level).toBeGreaterThanOrEqual(3);
+    expect(first.asked).toBeLessThan(25);
+    d.forget();
+    const next = drive(d, LAPTOP, 200);
+    expect(next.asked).toBe(0);
+    expect(next.changes.every((c) => c.level > 0)).toBe(true);
+  });
+
+  it('조금 모자란 PC(1배에서 55fps)도 흐린 단계로 60fps를 지킨다', () => {
+    const d = low();
+    drive(d, { draw: 6, other: 4, fixed: 7, pixels: 11.2 }, 10);
+    expect(d.level).toBe(2);
+  });
+
+  it('처음 몇 초가 끊긴 것뿐이면(받고 짓고 올리느라) 내려가 머물지 않는다', () => {
+    const pc: Pc = { draw: 7, other: 5, fixed: 2, pixels: 3 };
+    expect(drive(low(), pc, 60, (t) => (t < 4 ? 60 + 40 * Math.sin(t * 9) : 0)).changes).toEqual([]);
+    // 4초가 지나도 덜 끝났으면 재 보기는 한다: 갈수록 가벼워져 흐린 덕처럼 보여도, 또렷한 단계에서 다시 재면 드러난다.
+    for (const every of [3, 4, 5, 7]) {
+      const d = low();
+      const ran = drive(d, pc, 60, (t) => Math.max(0, 45 - every * t));
+      expect(d.level).toBe(0);
+      expect(ran.blurred).toBeLessThan(2);
+    }
+  });
+
+  it('잰 값이 장마다 들쭉날쭉해도(±15%) 두 PC를 가른다: 느린 CPU는 1배에 머물고, 내장 그래픽은 내려간다', () => {
+    // CPU를 6배 늦춘 맥에서 잰 것(2026-12-29): 1배 18 ~ 20ms, 0.75배 17 ~ 19ms
+    const slowCpu: Pc = { draw: 12, other: 9, fixed: 5, pixels: 4 };
+    const noisy = (seed: number) => (t: number): number => 3 * (1 + Math.sin(t * 71 + seed * 5) * Math.cos(t * 23 + seed));
+    for (let seed = 0; seed < 40; seed++) {
+      const cpu = low(), laptop = low();
+      drive(cpu, slowCpu, 40, noisy(seed));
+      drive(laptop, LAPTOP, 40, noisy(seed));
+      expect([seed, cpu.level, laptop.level >= 3]).toEqual([seed, 0, true]);
+    }
+  });
+
+  it('받는 중(메뉴)에는 재지도 내려가지도 않는다', () => {
+    const d = low();
+    for (let k = 0; k < 600; k++) {
+      expect(d.sample(40, true)).toBe(false);
+      expect(d.asking).toBe(false);
+    }
+  });
+
+  it('CPU가 버거운 PC(47fps, 한 장은 금방 그린다)는 내려가지 않는다. 묻는 것도 갈수록 뜸하게', () => {
+    const ran = drive(low(), { draw: 9, other: 12, fixed: 2, pixels: 2 }, 300);
+    expect(ran.changes).toEqual([]);
+    expect(ran.asked).toBeLessThan(50);
+  });
+
+  it('그리기 명령부터 버거운 PC는 한 번 내려가 보고 빨라지지 않으면 곧 돌아온다(두 번까지 1초쯤씩)', () => {
+    const d = low();
+    const ran = drive(d, { draw: 16, other: 14, fixed: 2, pixels: 3 }, 60);
+    expect(d.level).toBe(0);
+    expect(ran.changes.map((c) => c.level).slice(0, 2)).toEqual([4, 0]);
+    expect(ran.blurred).toBeLessThan(3);
+    expect(ran.changes.length).toBeLessThanOrEqual(6);
+  });
+
+  it('재는 사이에 장면이 바뀌면(reset · forget) 그 값은 버리고 또렷한 단계부터 다시 본다', () => {
+    const d = low();
+    while (d.level === 0) drive(d, LAPTOP, 0.01);
+    d.forget();
+    const again = drive(d, LAPTOP, 20);
+    expect(again.changes.map((c) => c.level).slice(0, 4)).toEqual([0, 4, 0, 2]);
+    expect(d.level).toBeGreaterThanOrEqual(3);
+    // 묻던 중에 바뀌어도 멈추지 않는다
+    const e = low();
+    while (!e.asking) drive(e, LAPTOP, 0.01);
+    e.reset();
+    expect(e.asking).toBe(false);
+    drive(e, LAPTOP, 20);
+    expect(e.level).toBeGreaterThanOrEqual(3);
+  });
+
+  it('흐린 단계가 아닌 데까지는 묻지 않고 내린다', () => {
+    const d = new DynamicResolution(1);
+    d.setLevels(5, 3);
+    let asked = false;
+    while (d.level < 2 && !asked) {
+      d.sample(25);
+      asked = d.asking;
+    }
+    expect([d.level, asked]).toEqual([2, false]);
+    // 흐린 단계가 없는 표(높음 · 중간)는 재 달라고 하지 않는다
+    const high = new DynamicResolution(LEVELS);
+    for (let k = 0; k < 5000; k++) {
+      high.sample(25);
+      asked ||= high.asking;
+    }
+    expect([high.level, asked]).toEqual([LEVELS - 1, false]);
+  });
+});

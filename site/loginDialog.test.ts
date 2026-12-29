@@ -97,7 +97,7 @@ describe('mountLogin — 열고 닫기', () => {
     expect(m.input('nick').autocomplete).toBe('username');
     expect(m.input('password').autocomplete).toBe('current-password');
     expect(m.q<HTMLElement>('[data-login-row="again"]').hidden).toBe(true);
-    expect(m.q<HTMLElement>('[data-login-note]').hidden).toBe(true);
+    expect(m.q<HTMLElement>('[data-login-row="age"]').hidden).toBe(true);
     expect(m.submit.textContent).toBe(SUBMIT_LABEL.login.idle);
     expect(m.submit.disabled).toBe(true);
     // 실패 한 줄(alert)은 늘 DOM에 두고 글자만 바꾼다(넣고 빼면 읽어 주는 프로그램이 놓친다)
@@ -166,10 +166,14 @@ describe('mountLogin — 탭', () => {
     expect(m.q('[role="tabpanel"]').getAttribute('aria-labelledby')).toBe(m.tab('signup').id);
     expect(m.input('nick').value).toBe('');
     expect(m.q<HTMLElement>('[data-login-row="again"]').hidden).toBe(false);
+    // 마지막 줄: 나이 확인과 개인정보 처리방침(같은 페이지의 창이 이 창 위에 열린다 — site/info.ts)
+    const age = m.q<HTMLElement>('[data-login-row="age"]');
+    expect(age.hidden).toBe(false);
+    expect(age.querySelector('label')!.textContent!.trim()).toBe(ACCOUNT_TEXT.age);
+    expect([age.querySelector('a')!.textContent, age.querySelector('a')!.dataset.infoOpen]).toEqual([ACCOUNT_TEXT.policy, 'privacy']);
     expect(m.input('password').autocomplete).toBe('new-password');
     expect(m.input('again').autocomplete).toBe('new-password');
-    expect(m.q('[data-login-note]').textContent).toBe(ACCOUNT_TEXT.forget);
-    expect(m.q<HTMLElement>('[data-login-note]').hidden).toBe(false);
+    expect(m.q('[data-login-hint="again"]').textContent).toBe(ACCOUNT_TEXT.forget);
     expect(m.submit.textContent).toBe(SUBMIT_LABEL.signup.idle);
     // 칸 아래 한 줄은 계정 만들기만(규칙 안내부터)
     expect(m.q('[data-login-hint="nick"]').textContent).toBe(ACCOUNT_TEXT.nickRule);
@@ -227,6 +231,38 @@ describe('mountLogin — 보내기', () => {
     key(m.input('password'), 'Enter');
     await settle();
     expect(m.api.login).toHaveBeenCalledExactlyOnceWith(ME.nickname, PW);
+  });
+
+  it('계정 만들기: 칸을 다 채우고 Enter → 나이 확인에 초점, 한 번 더 → 표시, 한 번 더 → 보내기. 표시하기 전에는 단추가 꺼져 있다', async () => {
+    const m = mount(null);
+    click(m.openers[0]!);
+    click(m.tab('signup'), { detail: 1 });
+    type(m.input('nick'), 'racer01');
+    m.input('nick').dispatchEvent(new Event('compositionend'));
+    await new Promise((r) => setTimeout(r, 450));
+    type(m.input('password'), PW);
+    type(m.input('again'), PW);
+    const age = m.q<HTMLInputElement>('[data-login-age]');
+    expect(m.submit.disabled).toBe(true);
+    key(m.input('again'), 'Enter');
+    expect(document.activeElement).toBe(age);
+    expect(key(age, 'Enter').defaultPrevented).toBe(true);
+    expect([age.checked, m.submit.disabled]).toEqual([true, false]);
+    expect(m.api.signup).not.toHaveBeenCalled();
+    key(age, 'Enter');
+    await settle();
+    expect(m.api.signup).toHaveBeenCalledExactlyOnceWith('racer01', PW);
+  });
+
+  it('나이 확인을 마우스로 켜고 끈다', () => {
+    const m = mount(null);
+    click(m.openers[0]!);
+    click(m.tab('signup'), { detail: 1 });
+    const age = m.q<HTMLInputElement>('[data-login-age]');
+    age.click();
+    expect(age.checked).toBe(true);
+    age.click();
+    expect(age.checked).toBe(false);
   });
 
   it('한글 조합 중의 Enter는 조합을 끝내는 것 — 아무것도 하지 않는다', () => {
