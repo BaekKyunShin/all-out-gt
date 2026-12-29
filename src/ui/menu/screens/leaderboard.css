@@ -6,6 +6,6 @@
  * 좁은 창(폭 1200px 미만)에서는 둘이 겹친다. 계정 카드(L 로그인)에서는 감추지 않는다 — 결과 판이 로그인할 이유이고, 성공하면 그 위에 순위가 든다.
  * visibility라 Esc로 돌아오면 다시 그리지 않고 그대로 보인다(들어오는 연출·순위 숫자 구르기가 다시 돌지 않는다).
  */
-:has(> .mn[data-screen='leaderboard']:not([hidden])) > .hud > .hud-cr {
+:has(> .mn[data-screen='leaderboard']:not([hidden])) > .hud > :is(.hud-cr, .hud-mark) {
   visibility: hidden;
 }

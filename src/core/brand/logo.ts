@@ -6,6 +6,9 @@
 
 export const LOGO_NAME = 'ALL OUT GT';
 
+/** 공개 주소(사람이 읽고 칠 꼴 — 결과 화면의 로고 옆). 주소를 옮길 때 놓치지 않게 site/address.test.ts가 지킨다. */
+export const SITE_HOST = 'alloutgt.com';
+
 /** 원본 파일 경로(배포 기준 경로 BASE_URL 아래, public/ 안). */
 export const LOGO_PATH = 'assets/brand/logo.svg';
 
