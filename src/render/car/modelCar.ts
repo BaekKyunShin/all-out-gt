@@ -45,6 +45,7 @@ import {
   type LampUniforms,
   type MaterialKind,
 } from './carMaterials';
+import { exhaustsOf } from './exhausts';
 import { createLampSide, type RearLenses } from './lampSide';
 import { createPartsMaterial, PATTERN } from './partsMaterial';
 import { drawnTwice, facesOf, splitMesh, type Faces } from './twoFaces';
@@ -738,13 +739,12 @@ export async function loadModelCar(car: CarSpec, fit: ModelFit, paint?: number, 
     materials.add(back).add(front);
   }
   const shadow = contactShadow(root, car, rig.zFront, rig.zRear);
-  const exhausts = [new Vector3(0.22, 0.32, rig.zRear + 0.05), new Vector3(-0.22, 0.32, rig.zRear + 0.05)];
   return {
     root,
     body,
     spec: bodySpecFor(car),
     wheels: placements,
-    exhausts,
+    exhausts: exhaustsOf(car),
     // 실사 바퀴는 스포크 모양을 몰라 흐린 원판을 쓰지 않는다(spinRate 무시, 인터페이스만 맞춤).
     updateWheels(spin, steer, drop) {
       for (let i = 0; i < 4; i++) {
@@ -1189,7 +1189,7 @@ export function createAiCar(t: CarTemplate, car: CarSpec, paint: number | null =
     body,
     spec: bodySpecFor(car),
     wheels: t.placements,
-    exhausts: [new Vector3(0.22, 0.32, t.zRear + 0.05), new Vector3(-0.22, 0.32, t.zRear + 0.05)],
+    exhausts: exhaustsOf(car),
     get near() {
       return near;
     },
