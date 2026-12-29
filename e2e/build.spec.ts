@@ -341,24 +341,23 @@ test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·
     expect(values(path, 'X-Frame-Options'), path).toEqual(['DENY']);
     expect(values(path, 'Content-Security-Policy'), path).toEqual(["frame-ancestors 'none'"]);
   }
-  // 캐시 규칙과 겹치지 않는다(한 경로에 캐시 머리글은 하나)
-  for (const path of ['/assets/index-AbCd1234.js', '/site/hero.webp', '/og-coast-sunset.jpg']) expect(values(path, 'Cache-Control'), path).toHaveLength(1);
 });
 
-test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일만 1년 캐시(vercel.json)', () => {
+// 지문이 붙은 주소(?v=)의 캐시 규칙은 site/cacheRules.test.ts가 본다.
+test('배포 설정: /play는 /play/로 영구 이동, 이름에 해시가 붙은 파일은 1년 캐시(vercel.json)', () => {
   const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
     redirects: { source: string; destination: string; permanent: boolean; has?: unknown }[];
-    headers: { source: string; headers: { key: string; value: string }[] }[];
+    headers: { source: string; has?: unknown; headers: { key: string; value: string }[] }[];
   };
   const play = cfg.redirects.find((r) => r.source === '/play' && !r.has);
   expect(play).toMatchObject({ destination: '/play/', permanent: true });
-  const immutable = cfg.headers.filter((h) => h.headers.some((x) => x.key === 'Cache-Control' && x.value.includes('immutable')));
+  const immutable = cfg.headers.filter((h) => !h.has && h.headers.some((x) => x.key === 'Cache-Control' && x.value.includes('immutable')));
   expect(immutable).toHaveLength(1);
   // 빌드가 실제로 만든 JS·CSS 이름이 그 규칙에 맞는지(vercel의 source는 path-to-regexp, 여기서는 같은 뜻의 정규식으로 본다)
   const re = /^\/assets\/(.*)-([A-Za-z0-9_-]{8})\.(js|css|woff2?)$/;
   const built = readdirSync('dist/assets').filter((f) => /\.(js|css)$/.test(f));
   expect(built.length).toBeGreaterThan(0);
   for (const f of built) expect(`/assets/${f}`).toMatch(re);
-  // 해시가 없는 차 모델·사진은 1년 캐시에 걸리지 않는다
+  // 이름에 해시가 없는 차 모델·사진은 이 규칙에 걸리지 않는다
   expect('/assets/cars/bmw-m4-csl.glb.z').not.toMatch(re);
 });
