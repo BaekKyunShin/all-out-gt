@@ -9,8 +9,11 @@ import type { Turn, Who } from './turn';
 
 /** 출발을 누르고 GO까지. 그동안 카메라가 내 차 뒤로 돌아 들어가고 신호등이 켜진다. */
 const GO_MS = 7000;
-/** 1등이 들어온 뒤 나머지에게 주는 시간(1등 기록부터). */
-const GRACE_MS = 30_000;
+/**
+ * 1등이 들어온 뒤 나머지에게 주는 시간(1등 기록부터): 한 바퀴에 25초씩, 적어도 30초.
+ * B 등급 차는 똑같이 잘 달려도 S 등급에 한 바퀴 23~26초씩 뒤진다. 모두 들어오면 기다리지 않고 바로 끝난다.
+ */
+const GRACE_MS = 30_000, GRACE_LAP_MS = 25_000;
 /** 1등의 보고가 늦게 닿아도(끊겼다 이은 1등) 달리던 사람들이 바로 끝나지 않게, 닿은 때부터 이만큼은 준다. */
 const GRACE_MIN_MS = 10_000;
 /** 결승 기록이 보고가 온 시각보다 이만큼까지는 뒤여도 그대로 믿는다(시계 차이). */
@@ -101,7 +104,7 @@ export function onFinish(t: Turn, { seat }: Who, msg: Msg<'finish'>): void {
   const { laps } = t.core.config;
   const at = t.now - race.goAt;
   const ms = recordOf(msg.ms, at);
-  const deadlineMs = race.deadlineMs ?? Math.max(ms + GRACE_MS, at + GRACE_MIN_MS);
+  const deadlineMs = race.deadlineMs ?? Math.max(ms + Math.max(GRACE_MS, laps * GRACE_LAP_MS), at + GRACE_MIN_MS);
   if (ms > deadlineMs) return setRunner(t, r.id, { laps, out: true });
   t.core = patch(t.core, { race: patch(race, { deadlineMs }) });
   setRunner(t, r.id, { laps, ms, bestLapMs: Math.min(msg.bestLapMs, ms) });
