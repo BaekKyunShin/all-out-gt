@@ -186,8 +186,9 @@ describe('설정 — 포커스한 값의 설명', () => {
     await press('{ArrowLeft}');
     expect(m.save.data.settings.quality).toBe('low');
     expect(head()).toEqual(['그래픽 품질', '낮음']);
-    expect(lineValues()).toEqual(['1×', '끔', '1024', '55%']);
-    expect(view().textContent).not.toContain('60 fps');
+    expect(lineValues()).toEqual(['최대 1×', '끔', '1024', '55%']);
+    // 낮음에서도 버거우면 해상도를 더 낮춘다
+    expect(view().textContent).toContain('해상도를 자동으로 낮춰');
   });
 
   it('그래픽 품질을 직접 바꾸면 출발 전 품질 안내는 다시 묻지 않는다', async () => {

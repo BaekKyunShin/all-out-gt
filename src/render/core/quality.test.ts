@@ -49,11 +49,13 @@ describe('renderLadder(해상도 자동 조절 단계)', () => {
     expect(rungs('medium', 2)).toEqual(['1.25/2', '1.125/2', '1/2']);
   });
 
-  it('낮음은 한 단계뿐(자동 조절 없음)', () => {
-    expect(rungs('low', 2)).toEqual(['1/0']);
+  it('낮음은 1배에서 절반까지: 내장 그래픽 노트북은 낮음으로도 버겁고, 거기서 남은 지렛대는 화소 수뿐이다(그리는 시간의 60%)', () => {
+    expect(rungs('low', 1)).toEqual(['1/0', '0.875/0', '0.75/0', '0.625/0', '0.5/0']);
+    expect(rungs('low', 2)).toEqual(rungs('low', 1));
   });
 
-  it('화면 배율보다 크게 그리지 않고 1배 밑으로 내리지 않는다', () => {
+  it('화면 배율보다 크게 그리지 않고, 높음과 중간은 1배 밑으로 내리지 않는다(흐려지기 전에 낮음을 권한다)', () => {
+    expect(rungs('medium', 1)).toEqual(['1/2']);
     expect(rungs('high', 1)).toEqual(['1/4', '1/2']);
     expect(rungs('high', 1.25)).toEqual(['1.25/4', '1.25/2', '1.125/2', '1/2']);
     expect(rungs('high', 1.1)).toEqual(['1.1/4', '1.1/2', '1/2']);
