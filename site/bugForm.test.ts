@@ -64,9 +64,13 @@ describe('버그 제보 — 고칠 것은 그 칸 아래 한 줄에', () => {
 });
 
 describe('버그 제보 — 칸', () => {
-  it('어디에서: 게임의 서킷 모두(같은 순서) 다음에 기록 도전·랭킹, 친구와 레이스, 로그인·계정을 고를 수 있다', () => {
+  it('무엇에 관한 제보인지: 게임의 서킷 모두(같은 순서) 다음에 기록 도전·랭킹, 친구와 레이스, 로그인·계정을 고를 수 있다', () => {
     const options = [...form.querySelectorAll<HTMLOptionElement>('select[name="where"] option')].map((o) => o.textContent);
-    expect(options).toEqual(['잘 모르겠습니다', ...TRACKS.filter(isChallengeTrack).map((t) => t.name.ko), '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '기타']);
+    expect(options).toEqual(['잘 모르겠습니다', ...TRACKS.filter(isChallengeTrack).map((t) => t.name.ko), '기록 도전·랭킹', '친구와 레이스', '로그인·계정', '게임 메뉴·설정', '이 페이지', '부적절한 닉네임', '기타']);
+  });
+
+  it('랭킹에서 본 부적절한 닉네임도 여기로 알린다 — 고르는 칸의 물음이 자리(어디에서)만 묻지 않는다', () => {
+    expect(form.querySelector(`label[for="${input('where').id}"]`)!.textContent).toBe('무엇에 관한 제보인가요?');
   });
 
   it('칸마다 이름표가 이어져 있다', () => {
