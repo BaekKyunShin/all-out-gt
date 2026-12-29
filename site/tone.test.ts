@@ -53,7 +53,8 @@ describe('마침표 — 짧은 한마디에는 없고, 두 문장이 넘으면 �
     expect(text(cls)).not.toMatch(/\.$/);
   });
 
-  it.each(['block__lead', 'hero__note', 'sheet__body'])('.%s: 있음', (cls) => {
+  // 휴대폰 첫 화면의 두 문장(.hero__note)은 굵은 주소가 끼어 있어 copyLink.test.ts가 통째로 본다
+  it.each(['block__lead', 'sheet__body'])('.%s: 있음', (cls) => {
     expect(text(cls)).toMatch(/\.$/);
   });
 });
