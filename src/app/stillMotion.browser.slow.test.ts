@@ -1,6 +1,7 @@
-import type { PerspectiveCamera, WebGLRenderer } from 'three';
+import type { PerspectiveCamera, SpotLight, WebGLRenderer } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import type { Conditions } from '../data/conditions';
 import type { RenderPipeline } from '../render/core/pipeline';
 import type { Environment } from '../render/env/environment';
 import type { Track } from '../sim/track/track';
@@ -19,6 +20,8 @@ interface Inside {
   pipeline: RenderPipeline;
   env: Environment;
   vehicle: Vehicle;
+  headLights: SpotLight[];
+  conditions: Conditions;
   autoDriver: unknown;
   show: Showtime;
   shake: number;
@@ -110,6 +113,23 @@ describe('달리는 화면', () => {
     }
   });
 
+  it('벽을 코앞에 두면 전조등을 낮춰 벽과 차가 하얗게 타지 않고, 길을 보면 그 프레임에 되돌아온다', { timeout: 30_000 }, () => {
+    /** 길 왼쪽 벽에서 gap(m) 떨어져 yaw(길에서 돈 각)로 선 차의 전조등 세기(그 밤의 세기에 견줘). */
+    const lamps = (gap: number, yaw: number): number[] => {
+      g.vehicle.placeAt(g.track, 40, 0);
+      g.vehicle.placeAt(g.track, 40, g.vehicle.q.wallLeft - gap);
+      g.vehicle.yaw += yaw;
+      frame();
+      return g.headLights.map((l) => l.intensity / g.conditions.headlightCd);
+    };
+    expect(lamps(8, 0)).toEqual([1, 1]);
+    for (const k of lamps(2.6, Math.PI / 2)) {
+      expect(k).toBeLessThan(0.02);
+      expect(k).toBeGreaterThan(0);
+    }
+    expect(lamps(1.6, 0)).toEqual([1, 1]);
+  });
+
   it('제자리에서 못 나가면 누를 키를, 거꾸로 달리면 WRONG WAY와 함께 보인다. 벗어나면 바로 걷힌다', { timeout: 60_000 }, () => {
     const key = (type: 'keydown' | 'keyup', code: string): boolean => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
     const run = (seconds: number, each?: () => void): void => {
@@ -124,6 +144,7 @@ describe('달리는 화면', () => {
       const el = ui.querySelector<HTMLElement>('.hud-banner')!;
       return el.hidden ? null : el.textContent;
     };
+    g.vehicle.placeAt(g.track, 40, 0);
     g.show.t = 11; // 출발 뒤 10초 동안의 조작 안내가 지나간 때
     run(0.1);
     expect(hint()).toEqual([]);
