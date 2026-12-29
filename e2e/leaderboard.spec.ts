@@ -45,7 +45,7 @@ test.describe('계정 만들기부터 랭킹 1위까지', () => {
     await expect(card).toBeVisible();
     await expect(card.getByRole('radio', { name: '계정 만들기' })).toHaveAttribute('aria-checked', 'true');
 
-    // 키보드로: 닉네임(멈추면 서버에 묻는다) → Enter 다음 칸 → 비밀번호 → Enter → 확인 → Enter 보내기.
+    // 키보드로: 닉네임(멈추면 서버에 묻는다) → Enter 다음 칸 → 비밀번호 → Enter → 확인 → Enter 나이 확인 → Enter 표시 → Enter 보내기.
     const nickField = card.getByLabel('닉네임');
     await expect(nickField).toBeFocused();
     await page.keyboard.type(nick);
@@ -56,6 +56,10 @@ test.describe('계정 만들기부터 랭킹 1위까지', () => {
     await page.keyboard.press('Enter');
     await expect(card.getByLabel('비밀번호 확인')).toBeFocused();
     await page.keyboard.type(password);
+    await page.keyboard.press('Enter');
+    await expect(card.getByRole('checkbox', { name: '만 14세 이상입니다' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(card.getByRole('checkbox', { name: '만 14세 이상입니다' })).toBeChecked();
     await expect(page.locator('.mn-bar')).toContainText('계정 만들기');
     const signup = apiPost(page, 'signup', 10_000);
     await page.keyboard.press('Enter');

@@ -1665,7 +1665,7 @@ kbd {
 }
 
 /* ───────── 바닥글 ───────── */
-/* 선 하나 아래 한 줄(사용자 결정 2026-12-28): 왼쪽에 로고와 만든 사람, 오른쪽 끝에 링크 셋. */
+/* 선 하나 아래 한 줄(사용자 결정 2026-12-28): 왼쪽에 로고와 만든 사람, 오른쪽 끝에 링크 넷. */
 .foot {
   border-top: 1px solid var(--line);
 }
@@ -1738,8 +1738,9 @@ kbd {
     padding-bottom: 56px;
   }
   /* 누르는 높이 44px의 아래 여백만큼 내려, 한글 글자의 아래 끝을 이름의 밑줄에 맞춘다. */
+  /* 768px(세로로 든 아이패드)에서도 링크 넷이 한 줄에 서게 사이를 20px까지 좁힌다. */
   .foot__links {
-    gap: 0 28px;
+    gap: 0 clamp(20px, calc(100vw / 12 - 44px), 28px);
     margin: 0 0 -16.7px;
   }
 }
@@ -2044,10 +2045,73 @@ kbd {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.login__note {
-  color: var(--text-3);
+/* 나이 확인과 처리방침 링크: 한 줄. 상자는 칸과 같은 테두리, 표시하면 흰 상자에 먹색 확인 표시(이 창에서 고른 것은 늘 흰색이다). */
+.login__age {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.login__agree {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.login__agree input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: 2px;
+  background: rgba(242, 244, 247, 0.05);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  cursor: pointer;
+}
+.login__agree:hover input {
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.login__agree input:checked {
+  background: var(--text-1);
+  box-shadow: none;
+}
+.login__agree input:focus-visible {
+  outline: 2px solid var(--text-1);
+  outline-offset: 3px;
+}
+.login__agree svg {
+  position: absolute;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: transparent;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.login__agree input:checked + svg {
+  stroke: var(--bg);
+}
+.login__policy {
+  color: var(--text-2);
   font-size: 13px;
-  line-height: 1.5;
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+.login__policy:hover {
+  color: var(--text-1);
+  text-decoration-color: var(--text-1);
 }
 .login__error {
   margin-top: 16px;
@@ -2314,6 +2378,61 @@ html:not(.js) .sheet--info:target h2 {
   color: var(--text-3);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* 개인정보 처리방침: 글이 길다 → 제목마다 끊어 훑어 찾게 한다. */
+.policy {
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.policy > * + * {
+  margin-top: 10px;
+}
+.policy h3 {
+  margin-top: 28px;
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.policy li + li {
+  margin-top: 10px;
+}
+.policy strong {
+  display: block;
+  color: var(--text-1);
+  font-weight: 600;
+}
+.policy a,
+.bug__also a {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 3px;
+}
+.policy a:hover,
+.bug__also a:hover {
+  text-decoration-color: var(--text-1);
+}
+.policy__firm {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.policy__firm dl {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 2px 12px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.policy__firm dt {
+  color: var(--text-3);
+}
+.policy__firm dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* 제보 창: 위쪽을 고정한다(로그인 창처럼) — 폼(580px)이 가운데 서는 자리에. 실패 한 줄이 생기거나 접수 안내로 줄어도 위로 튀거나 내려앉지 않고 아래만 움직인다.

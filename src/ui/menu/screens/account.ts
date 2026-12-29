@@ -23,10 +23,10 @@ import {
   nickOnSwitch,
   openCard,
   signedOut,
-  type CardField,
   type CardLock,
   type CardForm,
   type CardMode,
+  type CardStop,
 } from '../../online/accountModel';
 import type { ScreenRender } from '../types';
 import { MOVE_V, backPrompt } from './common';
@@ -88,11 +88,12 @@ export const account: ScreenRender = (ctx, root) => {
   /** 계정 지우기를 이 화면이 끝내는 중(스스로 부른 로그아웃 알림에 닫기가 겹치지 않게). */
   let leaving = false;
 
-  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, busy: v.busy, locked: v.locked });
+  const form = (): CardForm => ({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, age: v.age, busy: v.busy, locked: v.locked });
 
   // ── 조작 안내 줄: ↑↓ 항목 · (세그먼트에서만) ←→ 계정 만들기·로그인 · Enter 다음/보내기(할 일이 있을 때만) · Esc 닫기 ──
-  const prompts = (cur: CardField | 'seg' | 'submit' | undefined): Prompt[] => {
-    const enter = enterLabel(form(), cur);
+  const prompts = (cur: CardStop | 'seg' | 'submit' | undefined): Prompt[] => {
+    // 처리방침 링크에 서 있으면 Enter는 그 링크를 연다(이름은 링크가 말한다)
+    const enter = ctx.focus.current === card.policy ? undefined : enterLabel(form(), cur);
     return [
       MOVE_V,
       ...(cur === 'seg' ? [{ keys: ['←', '→'], label: `${ACCOUNT_TEXT.signupTab}·로그인` }] : []),
@@ -228,14 +229,15 @@ export const account: ScreenRender = (ctx, root) => {
     }
     render();
     // 보내기 단추에서 보냈는데 단추가 꺼졌으면(비밀번호를 비움 · 잠금 · 닉네임 거절) 포커스가 꺼진 단추에 남지 않게 고칠 칸으로
-    if (ctx.focus.current === card.submit && card.submit.disabled) ctx.focus.focus(card.fields[firstEmpty(form())]);
+    if (ctx.focus.current === card.submit && card.submit.disabled) ctx.focus.focus(card.stops[firstEmpty(form())]);
   };
 
   /** Enter: 다음 칸 또는 보내기(할 일이 없으면 아무것도). */
-  const onEnter = (cur: CardField | 'seg' | 'submit' | undefined): void => {
+  const onEnter = (cur: CardStop | 'seg' | 'submit' | undefined): void => {
     const to = enterTarget(form(), cur);
     if (to === 'submit') void submit();
-    else if (to) ctx.focus.focus(card.fields[to]);
+    else if (to === 'check') card.age.click();
+    else if (to) ctx.focus.focus(card.stops[to]);
   };
 
   const place = h('div', 'ol-card-place', root);
@@ -281,6 +283,10 @@ export const account: ScreenRender = (ctx, root) => {
       if (field === 'again') v.againLeft = true;
       render();
     },
+    onAge(on) {
+      v.age = on;
+      render();
+    },
     onSubmit() {
       void submit();
     },
@@ -305,12 +311,14 @@ export const account: ScreenRender = (ctx, root) => {
   shownPrompts = promptsKey(firstPrompts);
   return {
     prompts: firstPrompts,
-    focus: card.fields[first],
+    focus: card.stops[first],
     onKey(e) {
       // 입력칸 밖의 ⌫: 아무 일도 하지 않는다(입력칸 안의 ⌫는 메뉴가 이 화면까지 보내지 않는다 — 글자다)
       if (e.code === 'Backspace') return true;
       if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return false;
       const cur = card.fieldOf(ctx.focus.current);
+      // 처리방침 링크의 Enter는 그 링크를 연다(메뉴 공통 처리)
+      if (ctx.focus.current === card.policy) return false;
       // 세그먼트에서 고르지 않은 칸(마우스를 올려 둔 칸)의 Enter는 그 칸을 고른다(메뉴 공통 처리)
       if (cur === 'seg' && !ctx.focus.current?.classList.contains('is-selected')) return false;
       if (!e.repeat) onEnter(cur);

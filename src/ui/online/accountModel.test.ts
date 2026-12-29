@@ -67,7 +67,7 @@ describe('닉네임 확인 답 → 칸의 상태', () => {
       expect(nickCheckOf({ ok: false, error }), error).toEqual({ kind: 'unknown' });
     }
     expect(nickHint({ kind: 'unknown' })).toEqual({ text: ACCOUNT_TEXT.nickRule, tone: 'rule' });
-    expect(canSubmit({ mode: 'signup', nick: { kind: 'unknown' }, nickValue: '거북이', password: 'abcdefgh', again: 'abcdefgh' })).toBe(true);
+    expect(canSubmit({ mode: 'signup', nick: { kind: 'unknown' }, nickValue: '거북이', password: 'abcdefgh', again: 'abcdefgh', age: true })).toBe(true);
   });
 });
 
@@ -110,32 +110,35 @@ describe('비밀번호 칸 아래 한 줄', () => {
   });
 });
 
-describe('비밀번호 확인 칸 — 다를 때만 알린다', () => {
-  it('비었거나 같으면 없음(같다는 신호는 보내기 단추가 켜지는 것)', () => {
-    expect(confirmHint('abcdefgh', '', false)).toBeUndefined();
-    expect(confirmHint('abcdefgh', 'abcdefgh', true)).toBeUndefined();
+describe('비밀번호 확인 칸 — 평소에는 잊으면 못 찾는다는 말, 다르면 다르다고', () => {
+  const forget = { text: '비밀번호를 잊으면 되찾을 수 없습니다', tone: 'rule' };
+  it('비었거나 같으면 잊으면 되찾을 수 없다는 한 줄(두 번 적게 하는 까닭이다)', () => {
+    expect(confirmHint('abcdefgh', '', false)).toEqual(forget);
+    expect(confirmHint('abcdefgh', 'abcdefgh', true)).toEqual(forget);
   });
 
   it('다르면 다 친 뒤에만', () => {
-    expect(confirmHint('abcdefgh', 'abc', false)).toBeUndefined();
+    expect(confirmHint('abcdefgh', 'abc', false)).toEqual(forget);
     expect(confirmHint('abcdefgh', 'abc', true)).toEqual({ text: ACCOUNT_TEXT.mismatch, tone: 'bad' });
     expect(confirmHint('abcdefgh', 'abcdefgX', false)).toEqual({ text: ACCOUNT_TEXT.mismatch, tone: 'bad' });
   });
 });
 
 const ok = { kind: 'ok' } as const;
-const signup = (over: Partial<CardForm> = {}): CardForm => ({ mode: 'signup', nick: ok, nickValue: '거북이', password: 'abcdefgh', again: 'abcdefgh', ...over });
+const signup = (over: Partial<CardForm> = {}): CardForm => ({ mode: 'signup', nick: ok, nickValue: '거북이', password: 'abcdefgh', again: 'abcdefgh', age: true, ...over });
 const login = (over: Partial<CardForm> = {}): CardForm => ({ mode: 'login', nick: { kind: 'idle' }, nickValue: '거북이', password: 'x', again: '', ...over });
 
 describe('보낼 수 있나', () => {
-  it('계정 만들기: 닉네임 확인됨 + 비밀번호 규칙 + 확인 칸이 같음', () => {
+  it('계정 만들기: 닉네임 확인됨 + 비밀번호 규칙 + 확인 칸이 같음 + 「만 14세 이상입니다」에 표시', () => {
     expect(canSubmit(signup())).toBe(true);
+    expect(canSubmit(signup({ age: false }))).toBe(false);
+    expect(canSubmit(signup({ age: undefined }))).toBe(false);
     expect(canSubmit(signup({ again: 'abcdefg' }))).toBe(false);
     expect(canSubmit(signup({ nick: { kind: 'checking' } }))).toBe(false);
     expect(canSubmit(signup({ password: 'abc', again: 'abc' }))).toBe(false);
   });
 
-  it('로그인: 두 칸이 차 있으면 · 횟수 제한으로 기다리는 동안은 끈다', () => {
+  it('로그인: 두 칸이 차 있으면(나이는 묻지 않는다) · 횟수 제한으로 기다리는 동안은 끈다', () => {
     expect(canSubmit(login())).toBe(true);
     expect(canSubmit(login({ nickValue: '' }))).toBe(false);
     expect(canSubmit(login({ locked: true }))).toBe(false);
@@ -181,7 +184,22 @@ describe('Enter — 다 차기 전에는 다음 칸, 다 맞으면 보내기', (
     expect(enterLabel(signup({ again: 'abcdefgX' }), 'again')).toBeNull();
   });
 
+  it('칸을 다 채우면 「만 14세 이상입니다」로 가고, 거기서는 표시한 뒤 보낸다', () => {
+    const f = signup({ age: false });
+    expect(enterTarget(f, 'again')).toBe('age');
+    expect(enterLabel(f, 'again')).toBe('다음');
+    expect(enterTarget(f, 'age')).toBe('check');
+    expect(enterLabel(f, 'age')).toBe(ACCOUNT_TEXT.check);
+    expect(enterTarget(signup(), 'age')).toBe('submit');
+    // 앞 칸이 비었어도 여기서는 표시부터 한다. 표시했으면 고칠 칸으로
+    expect(enterTarget(signup({ password: '', again: '', age: false }), 'age')).toBe('check');
+    expect(enterTarget(signup({ password: '', again: '' }), 'age')).toBe('password');
+    // 보내기 단추에 서 있어도(꺼져 있다) 표시할 자리로
+    expect(enterTarget(f, 'submit')).toBe('age');
+  });
+
   it('보내는 중·기다리는 중이면 Enter 없음', () => {
+    expect(enterTarget(signup({ busy: true, age: false }), 'age')).toBeNull();
     expect(enterTarget(signup({ busy: true }), 'again')).toBeNull();
     expect(enterLabel(login({ locked: true }), 'password')).toBeNull();
   });
@@ -225,6 +243,11 @@ describe('처음 포커스 — 빈 첫 칸', () => {
     expect(firstEmpty(login({ password: '' }))).toBe('password');
     expect(firstEmpty(login({ nickValue: '', password: '' }))).toBe('nick');
     expect(firstEmpty(signup({ nickValue: '', password: '', again: '' }))).toBe('nick');
+  });
+
+  it('칸이 다 찼고 나이만 남았으면 그 자리', () => {
+    expect(firstEmpty(signup({ age: false }))).toBe('age');
+    expect(firstEmpty(signup())).toBe('nick');
   });
 });
 

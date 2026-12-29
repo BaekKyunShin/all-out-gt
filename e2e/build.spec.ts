@@ -123,7 +123,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   expect(html).not.toContain('패치');
   // 저장소(GitHub)로 이어지는 링크·문구는 랜딩 어디에도 없다(사용자 피드백 2026-12-13). 안내는 사이트 안 창으로 연다.
   expect(html).not.toMatch(/github/i);
-  for (const id of ['info-log', 'info-credits', 'info-bug']) expect(html).toContain(`<dialog class="sheet sheet--info" id="${id}"`);
+  for (const id of ['info-log', 'info-credits', 'info-privacy', 'info-bug']) expect(html).toContain(`<dialog class="sheet sheet--info" id="${id}"`);
   const log = /<ul class="log">([\s\S]*?)<\/ul>/.exec(html)![1]!;
   expect([...log.matchAll(/<li>/g)]).toHaveLength(NEWS.length);
   // 에셋 출처는 credits.json의 모든 항목을 작성자·라이선스와 함께 싣는다(CC 표시 조건).

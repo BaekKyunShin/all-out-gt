@@ -273,6 +273,10 @@ function showLogin(setup: (typeof LOGIN)[string]['view']): void {
       card.set(v);
     },
     onLeave() {},
+    onAge(on) {
+      v.age = on;
+      card.set(v);
+    },
     onSubmit() {},
   });
   card.set(v);
