@@ -5,7 +5,7 @@ import type { Plugin } from 'vite';
 
 /**
  * 받는 자료의 주소에 그 파일 내용의 지문을 붙인다(`/assets/sky/day.webp?v=aB3_-9`) — 배포 빌드에서만.
- * 지문이 붙은 요청만 1년 캐시다(vercel.json `has: query v`): 다시 올 때 파일마다 「바뀌었나」를 되묻지 않고, 내용이 바뀐 파일은 주소가 바뀌어 저절로 새로 받는다.
+ * 지문이 붙은 요청만 1년 캐시다(vercel.json `has: query v` — 배포 빌드의 끝에 scripts/build/cacheRules.mjs가 그 배포에 실린 지문으로 좁힌다): 다시 올 때 파일마다 「바뀌었나」를 되묻지 않고, 내용이 바뀐 파일은 주소가 바뀌어 저절로 새로 받는다.
  * 파일 이름은 그대로 둔다 — 이름을 바꾸면 배포 때 열려 있던 탭이 옛 이름을 불러 404를 받는다.
  *
  * - 게임과 랜딩의 코드: src/core/assetUrl.ts가 읽을 목록을 `import.meta.env.ASSET_PRINTS`로 넣는다.

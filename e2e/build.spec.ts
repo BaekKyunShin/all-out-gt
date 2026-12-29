@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
 import { runnerImport } from 'vite';
+import { publicPrints } from '../site/assetPrints';
 import { NEWS, NEWS_MAX } from '../site/news';
 import type * as TrackLen from '../site/tracklen';
 
@@ -308,6 +309,17 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
     expect(existsSync(`dist${new URL(u).pathname}`)).toBe(true);
   }
   expect(/<link rel="canonical" href="([^"]+)"/.exec(html)?.[1]).toBe('https://alloutgt.com/');
+});
+
+test('두 HTML이 부르는 자료마다 그 파일의 지문이 붙어 있다(site/assetPrints.ts) — 바깥에 알리는 전체 주소에는 붙지 않는다', () => {
+  const prints = publicPrints('public');
+  for (const [file, least] of [[LANDING_HTML, 60], [GAME_HTML, 2]] as const) {
+    const html = readFileSync(file, 'utf8');
+    const calls = [...html.matchAll(/(?<=["'\s,])\/((?:assets|site)\/[\w./-]+)(?:\?v=([\w-]+))?(?=["'\s,])/g)].filter((m) => prints.has(m[1]!));
+    expect(calls.length).toBeGreaterThanOrEqual(least);
+    for (const [, path, print] of calls) expect(print, `${file} ${path}`).toBe(prints.get(path!));
+    expect(html).not.toMatch(/https:\/\/alloutgt\.com\/[^"\s]*\?v=/);
+  }
 });
 
 test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sitemap.xml은 랜딩만 알린다', () => {
