@@ -198,7 +198,8 @@ beforeAll(async () => {
   await page.viewport(320, 180);
   const canvas = document.createElement('canvas'), ui = document.createElement('div');
   document.body.append(canvas, ui);
-  game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1&autopilot=1&timescale=8'));
+  // seed: 혼자 하는 레이스는 상대와 실력을 판마다 새로 뽑는다 → 두 판을 견주려면 고정한다
+  game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1&autopilot=1&timescale=8&seed=7'));
   inside = game as unknown as Inside;
   game.showMenu();
   Object.assign(inside, { raceShow: { intro: true, finish: true } }); // 사람이 달리는 레이스의 연출. 방에는 그래도 없다
