@@ -46,7 +46,7 @@ describe('AccountCard — 모양', () => {
     const { card } = mount();
     card.set(view());
     expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('비밀번호를 잊으면 되찾을 수 없습니다');
-    card.set(view({ nick: '거북이', nickCheck: { kind: 'ok' }, password: 'abcdefgh', again: 'abcdefgh', age: true }));
+    card.set(view({ nick: '거북이', nickCheck: { kind: 'ok' }, password: 'turtle26', again: 'turtle26', age: true }));
     expect(card.fields.again.closest<HTMLElement>('.ol-field')!.hidden).toBe(false);
     expect(card.el.querySelector('.ol-field--again .ol-hint')!.textContent).toBe('비밀번호가 같습니다');
     expect(card.submit.disabled).toBe(false);
@@ -55,7 +55,7 @@ describe('AccountCard — 모양', () => {
   it('나이 확인: 계정 만들기에만 있고, 누르면 표시를 바꿔 달라고 알리며, 표시해야 단추가 켜진다', () => {
     const { card, ages } = mount();
     const row = card.el.querySelector<HTMLElement>('.ol-age')!;
-    const ready = { nick: '거북이', nickCheck: { kind: 'ok' }, password: 'abcdefgh', again: 'abcdefgh' } as const;
+    const ready = { nick: '거북이', nickCheck: { kind: 'ok' }, password: 'turtle26', again: 'turtle26' } as const;
     card.set(view(ready));
     expect(row.hidden).toBe(false);
     expect([card.age.getAttribute('role'), card.age.getAttribute('aria-checked'), card.age.textContent]).toEqual(['checkbox', 'false', '만 14세 이상입니다']);

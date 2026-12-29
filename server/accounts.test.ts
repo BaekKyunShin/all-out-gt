@@ -71,6 +71,14 @@ describe('가입(signup)', () => {
     expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
   });
 
+  it('아주 흔하거나 닉네임과 같은 비밀번호로는 만들지 않는다 — 화면이 먼저 막으니 여기 오는 것은 규칙을 모르는 옛 탭이다: 새로 고치라고(version) 답한다', async () => {
+    // 옛 탭은 password 답을 「8자 이상 입력해 주세요」로 읽는다(여덟 자를 넘긴 사람에게 틀린 말). version은 옛 탭도 「새로 고침한 뒤 다시」로 읽는다
+    expect(await signup(db, 'kim', '12345678', IP_A, DEVICE_A)).toEqual({ ok: false, error: 'version', detail: 'common' });
+    expect(await signup(db, 'Speed_Kim', 'speed_kim', IP_A, DEVICE_A)).toEqual({ ok: false, error: 'version', detail: 'nick' });
+    expect(await count(`SELECT count(*)::int AS n FROM players`)).toBe(0);
+    expect(await count(`SELECT count(*)::int AS n FROM limits`)).toBe(0);
+  });
+
   it('접속 주소당 한 시간에 30번 — 31번째는 limited(다른 주소는 따로)', async () => {
     await fill('signupIp', IP_A, LIMITS.signupIp.max);
     expect(await signup(db, 'kim', PW, IP_A, DEVICE_A)).toEqual({ ok: false, error: 'limited', retryAfterSec: LIMITS.signupIp.windowSec });
@@ -145,7 +153,7 @@ describe('로그인(login)', () => {
   });
 
   it('길이는 가입 때와 같이 완성형으로 센다 — 64자 한글을 풀어 써서(128자) 쳐도 들어간다', async () => {
-    const pw = '한'.repeat(64);
+    const pw = '한글비밀번호짓기'.repeat(8);
     await join('kim', pw);
     expect((await login(db, 'kim', pw.normalize('NFD'), IP_A, SALT)).ok).toBe(true);
   });
@@ -155,6 +163,13 @@ describe('로그인(login)', () => {
     vi.mocked(verifyPassword).mockClear();
     expect(await login(db, 'kim', 'short', IP_A, SALT)).toEqual({ ok: false, error: 'auth' });
     expect(verifyPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it('흔한 비밀번호로 이미 만든 계정은 그대로 들어오고 지울 수 있다(새 규칙은 가입에만)', async () => {
+    await db.query(`INSERT INTO players (nickname, nickname_key, pass_hash) VALUES ('옛계정', $1, $2)`, [nickKey('옛계정'), await hashPassword('12345678')]);
+    const r = await login(db, '옛계정', '12345678', IP_A, SALT);
+    expect(r).toMatchObject({ ok: true, value: { nickname: '옛계정' } });
+    if (r.ok) expect(await deleteAccount(db, r.value.token, '12345678', IP_A, SALT)).toEqual({ ok: true, value: null });
   });
 
   it('없는 닉네임도 가짜 변환 값과 비밀번호를 맞춰 본다(응답 시간으로 가입 여부를 알 수 없게) — 있는 닉네임은 저장값과', async () => {

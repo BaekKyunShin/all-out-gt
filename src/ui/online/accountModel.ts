@@ -1,6 +1,6 @@
 import type { ApiFailure, ApiResult } from '../../online/api';
 import { NICK_MAX, NICK_MIN, checkNick, isNickProblem, nickKey, type NickProblem } from '../../online/nickname';
-import { PASSWORD_MAX, PASSWORD_MIN, checkPassword } from '../../online/password';
+import { PASSWORD_MAX, PASSWORD_MIN, checkNewPassword, type PasswordProblem } from '../../online/password';
 import type { NickAnswer } from '../../online/types';
 import { GUEST_RACE_NOTE } from '../copy';
 
@@ -93,6 +93,8 @@ export const ACCOUNT_TEXT = {
   passwordRule: `${PASSWORD_MIN}자 이상`,
   passwordShort: `${PASSWORD_MIN}자 이상 입력해 주세요`,
   passwordLong: `${PASSWORD_MAX}자까지 쓸 수 있습니다`,
+  passwordCommon: '너무 흔한 비밀번호라 쓸 수 없습니다',
+  passwordNick: '닉네임과 다른 비밀번호를 입력해 주세요',
   mismatch: '비밀번호가 서로 다릅니다',
   match: '비밀번호가 같습니다',
   forget: '비밀번호를 잊으면 되찾을 수 없습니다',
@@ -204,20 +206,30 @@ export function nickHint(check: NickCheck, raw = ''): Hint {
   }
 }
 
-/** 비밀번호 칸 아래 한 줄. 치는 동안 짧다고 나무라지 않는다 — 규칙이 채워지면 확인 표시, 칸을 떠난 뒤(left)에도 짧으면 문제. */
-export function passwordHint(value: string, left: boolean): Hint {
-  const problem = value === '' ? undefined : checkPassword(value);
-  if (problem === 'long') return { text: ACCOUNT_TEXT.passwordLong, tone: 'bad' };
-  if (problem === 'short') return left ? { text: ACCOUNT_TEXT.passwordShort, tone: 'bad' } : { text: ACCOUNT_TEXT.passwordRule, tone: 'rule' };
-  return { text: ACCOUNT_TEXT.passwordRule, tone: value === '' ? 'rule' : 'ok' };
+/** 새 비밀번호의 문제 → 문구(칸 아래 · 서버 답). */
+const PASSWORD_TEXT: Readonly<Record<PasswordProblem, string>> = {
+  short: ACCOUNT_TEXT.passwordShort,
+  long: ACCOUNT_TEXT.passwordLong,
+  common: ACCOUNT_TEXT.passwordCommon,
+  nick: ACCOUNT_TEXT.passwordNick,
+};
+
+/**
+ * 비밀번호 칸 아래 한 줄(계정 만들기). 치는 동안 짧다고 나무라지 않는다 — 규칙이 채워지면 확인 표시, 칸을 떠난 뒤(left)에도 짧으면 문제.
+ * 너무 긴 것 · 아주 흔한 것 · 닉네임(nick)과 같은 것은 치는 동안에도 바로.
+ */
+export function passwordHint(value: string, left: boolean, nick = ''): Hint {
+  const problem = value === '' ? undefined : checkNewPassword(value, nick);
+  if (problem && (problem !== 'short' || left)) return { text: PASSWORD_TEXT[problem], tone: 'bad' };
+  return { text: ACCOUNT_TEXT.passwordRule, tone: value === '' || problem ? 'rule' : 'ok' };
 }
 
 /**
  * 비밀번호 확인 칸 아래 한 줄: 평소에는 비밀번호를 잊으면 되찾을 수 없다는 말(두 번 적게 하는 까닭 — 2026-12-29에 단추 위에서 옮겼다),
  * 같으면 같다고(나이 확인이 남아 단추가 아직 꺼져 있어도 비밀번호는 다 됐다고 알게), 다르면 다르다고 — 다 친 뒤(left — 또는 비밀번호만큼 쳤을 때)에만.
  */
-export function confirmHint(password: string, again: string, left: boolean): Hint {
-  if (again !== '' && again === password && checkPassword(password) === undefined) return { text: ACCOUNT_TEXT.match, tone: 'ok' };
+export function confirmHint(password: string, again: string, left: boolean, nick = ''): Hint {
+  if (again !== '' && again === password && checkNewPassword(password, nick) === undefined) return { text: ACCOUNT_TEXT.match, tone: 'ok' };
   const wrong = again !== '' && again !== password && (left || [...again].length >= [...password].length);
   return wrong ? { text: ACCOUNT_TEXT.mismatch, tone: 'bad' } : { text: ACCOUNT_TEXT.forget, tone: 'rule' };
 }
@@ -241,7 +253,7 @@ export interface CardForm {
 function satisfied(f: CardForm, field: CardStop): boolean {
   if (field === 'age') return f.age === true;
   if (field === 'nick') return f.mode === 'signup' ? f.nick.kind === 'ok' || f.nick.kind === 'unknown' : (f.nickValue ?? '').trim() !== '';
-  if (field === 'password') return f.mode === 'signup' ? checkPassword(f.password) === undefined : f.password !== '';
+  if (field === 'password') return f.mode === 'signup' ? checkNewPassword(f.password, f.nickValue ?? '') === undefined : f.password !== '';
   return f.again !== '' && f.again === f.password;
 }
 
@@ -315,7 +327,7 @@ export function failureText(mode: CardMode, failure: ApiFailure, retryAfterSec?:
     case 'nick':
       return NICK_TEXT[isNickProblem(detail) ? detail : 'banned'];
     case 'password':
-      return detail === 'long' ? ACCOUNT_TEXT.passwordLong : ACCOUNT_TEXT.passwordShort;
+      return detail !== undefined && Object.hasOwn(PASSWORD_TEXT, detail) ? PASSWORD_TEXT[detail as PasswordProblem] : ACCOUNT_TEXT.passwordShort;
     default:
       return ACCOUNT_TEXT.server;
   }
