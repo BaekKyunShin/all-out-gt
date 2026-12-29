@@ -47,6 +47,11 @@ describe('짧게(사용자 결정 2026-12-29)', () => {
       expect(says.split(/(?<=[다요])\. /).length, says).toBeLessThanOrEqual(3);
     }
   });
+
+  it('언제까지 답하겠다는 약속은 적지 않는다(사용자 결정 2026-12-29)', () => {
+    expect(item('내 정보 요청')).toMatch(/메일로 보내 주세요\.$/);
+    expect(text).not.toMatch(/\d+일 안에 답/);
+  });
 });
 
 describe('법이 정한 항목(개인정보 보호법 제30조 제1항 · 시행령 제31조 제1항)', () => {
