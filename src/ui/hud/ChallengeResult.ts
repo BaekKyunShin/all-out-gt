@@ -59,6 +59,7 @@ export class ChallengeResult {
     if (view.mine) this.root.dataset.mine = view.mine;
     else delete this.root.dataset.mine;
     if (view.title) h('div', `hud-cr__title${LATIN.test(view.title) ? ' hud-wide' : ''}`, this.root, view.title);
+    if (view.subtitle) h('div', 'hud-cr__sub', this.root, view.subtitle);
     const rows = h('div', 'hud-cr__rows', this.root);
     view.rows.forEach((r, i) => {
       // 상대 닉네임 줄은 사람 이름 꼴(is-name — 닉네임이 「차이」여도 이름표와 갈린다). 닉네임은 글자(textContent)로만 넣는다.

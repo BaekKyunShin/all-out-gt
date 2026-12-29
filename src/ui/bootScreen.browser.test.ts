@@ -96,7 +96,7 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
 
   it('길어질 때만 막대 오른쪽에 한 줄: 5초 뒤에 투명도만 바꿔 드러난다(합성기가 띄운다 — 주 스레드가 굳은 동안에도). 안내가 뜨면 물러난다', () => {
     const line = part('.boot-slow');
-    expect(line.textContent).toBe('처음 열 때는 조금 더 걸립니다');
+    expect(line.textContent).toBe('조금만 더 기다려 주세요');
     expect(getComputedStyle(line).opacity).toBe('0');
     const [anim] = line.getAnimations() as CSSAnimation[];
     const effect = anim!.effect as KeyframeEffect;
@@ -250,31 +250,35 @@ describe('첫 화면 로딩(index.html의 #boot)', () => {
   it('다른 까닭도 같은 틀로 알린다(tell): 첫 줄은 무슨 일인가, 나머지는 어떻게 하나 — 숨은 뒤여도 다시 보인다', () => {
     const boot = bootScreen()!;
     boot.drop();
-    boot.tell(['그래픽 장치가 멈췄습니다', 'F5를 눌러 새로 고침해 주세요']);
+    boot.tell(['그래픽 장치가 멈췄습니다', { keys: ['Ctrl', 'R'], label: '새로 고침' }]);
     const status = part('.boot-status');
     expect(visible(status)).toBe(true);
     expect(visible(dom.app.querySelector('#boot-art')!)).toBe(true);
     expect(visible(part('.boot-bar'))).toBe(false);
     expectLead(status);
-    expect(status.textContent).toBe('그래픽 장치가 멈췄습니다\nF5를 눌러 새로 고침해 주세요');
-    expect(status.querySelector('.boot-sub')!.textContent).toBe('F5를 눌러 새로 고침해 주세요');
+    // 할 일이 키 누르기면 글이 아니라 키캡으로, 첫 줄과 같은 크기와 색이다: 사진과 로고가 로딩 화면과 같아, 흐린 작은 글이면 기다리는 화면으로 읽힌다
+    expect(status.textContent).toBe('그래픽 장치가 멈췄습니다\nCtrl R 새로 고침');
+    const keys = status.querySelector<HTMLElement>('.boot-keys')!;
+    expect([...keys.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['Ctrl', 'R']);
+    expect([getComputedStyle(keys).color, getComputedStyle(keys).fontSize]).toEqual([getComputedStyle(status).color, getComputedStyle(status).fontSize]);
     expect(status.querySelector('button')).toBeNull();
   });
 
-  it('할 일이 있는 안내는 글 아래 단추 하나: 바로 포커스되어 Enter로도 누르고(흰 판 + 빨간 띠), 한 번만 듣는다', async () => {
+  it('권하지 않는 길은 글 아래 얇은 테두리 단추 하나: 저절로 포커스하지 않아 무심코 친 Enter로 열리지 않고, 한 번만 듣는다', async () => {
     const boot = bootScreen()!, run = vi.fn();
     boot.tell(['그래픽 가속이 꺼져 있습니다', '브라우저 설정에서 켜 주세요'], { label: '그래도 열기', run });
     const act = part('button');
     expect(act.textContent).toBe('그래도 열기');
-    expect(document.activeElement).toBe(act);
-    expect(getComputedStyle(act).backgroundColor).toBe('rgb(244, 245, 241)');
-    expect(getComputedStyle(act).color).toBe('rgb(11, 13, 17)');
-    expect(getComputedStyle(act, '::before').backgroundColor).toBe('rgb(255, 59, 48)');
+    expect(document.activeElement).not.toBe(act);
+    await userEvent.keyboard('{Enter}');
+    expect(run).not.toHaveBeenCalled();
+    expect(getComputedStyle(act).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(act, '::before').content).toBe('none');
     expect(act.getBoundingClientRect().top).toBeGreaterThanOrEqual(part('.boot-sub').getBoundingClientRect().bottom);
     // 로딩 화면은 마우스를 통과시키지만 단추는 눌린다
     const r = act.getBoundingClientRect();
     expect(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)).toBe(act);
-    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{Tab}{Enter}');
     act.click();
     expect(run).toHaveBeenCalledTimes(1);
   });

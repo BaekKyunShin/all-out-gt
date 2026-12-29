@@ -11,7 +11,7 @@ import type { Surface } from '../data/challenge';
  */
 export const SOFTWARE_NOTICE = {
   title: '그래픽 가속이 꺼져 있습니다',
-  lines: ['이대로 열면 화면이 거의 움직이지 않습니다', '브라우저 설정에서 그래픽 가속을 켜고 브라우저를 다시 시작해 주세요'],
+  lines: ['이대로 열면 화면이 거의 움직이지 않습니다', '브라우저 설정에서 ‘가속’을 검색해 켜고 브라우저를 다시 시작해 주세요'],
   act: '그래도 열기',
 } as const;
 

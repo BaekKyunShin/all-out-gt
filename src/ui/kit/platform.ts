@@ -19,7 +19,7 @@ export function retryKeyLabel(mac = isMac()): string {
   return mac ? '⌫ delete' : 'Backspace';
 }
 
-/** 브라우저의 새로 고침 키. */
-export function reloadKeyLabel(mac = isMac()): string {
-  return mac ? '⌘R' : 'F5';
+/** 브라우저의 새로 고침 키(키캡마다 하나). 윈도우도 F5가 아니라 Ctrl+R: F5가 밝기 같은 것으로 잡혀 Fn을 함께 눌러야 하는 노트북이 많다. */
+export function reloadKeys(mac = isMac()): readonly string[] {
+  return mac ? ['⌘', 'R'] : ['Ctrl', 'R'];
 }

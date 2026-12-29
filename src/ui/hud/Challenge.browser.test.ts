@@ -458,6 +458,18 @@ describe('처음 안내 카드(showChallengeIntro)', () => {
 });
 
 describe('결과 판(showChallengeResult)', () => {
+  it('제목 아래 작은 글로 어느 서킷의 기록인지 적는다: 찍어 올린 화면만 보고도 알게. 판 폭을 넘지 않는다', () => {
+    hud.showChallengeResult({ ...outcomeView(submit({ newBest: true, carBest: true, prevBestMs: 92410 }), 91990), subtitle: '크레센트 베이 서킷 · 노을 · 안개' });
+    const sub = q('.hud-cr__sub');
+    expect(sub.textContent).toBe('크레센트 베이 서킷 · 노을 · 안개');
+    expect(sub.previousElementSibling!.className).toContain('hud-cr__title');
+    expect(sub.scrollWidth).toBeLessThanOrEqual(sub.clientWidth);
+    expect(sub.getBoundingClientRect().height).toBeLessThan(parseFloat(getComputedStyle(sub).fontSize) * 1.8); // 한 줄
+    // 제목이 없는 판(그냥 진 판)에는 맨 위에 선다
+    hud.showChallengeResult({ ...outcomeView(submit({ prevBestMs: 90000 }), 95000), subtitle: '네오 시티 서킷 · 낮 · 맑음' });
+    expect(q('.hud-cr').firstElementChild!.className).toBe('hud-cr__sub');
+  });
+
   it('신기록: NEW BEST(보라 판 + 먹색 글자) · 이번(보라) · 이전 최고 · 차이(초록), 안내 줄 없음, hideResults로 사라진다', () => {
     hud.showChallengeResult(outcomeView(submit({ newBest: true, carBest: true, prevBestMs: 92410 }), 91990));
     expect(shown('.hud-cr')).toBe(true);

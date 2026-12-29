@@ -1,5 +1,7 @@
 import './kit/tokens.css';
+import './kit/kit.css';
 import './bootScreen.css';
+import { keycap } from './kit/promptBar';
 
 /**
  * 첫 화면 로딩(index.html의 #boot — 모양은 그 HTML과 <style>에 있다): JS가 돌기 전 첫 그림부터 그늘·로고·막대가 서서
@@ -21,10 +23,27 @@ export const BOOT_FALLBACK_MS = 100;
 /** 무거운 시작 전에 사진을 길어야 이만큼(ms) 기다린다(그 뒤에 오면 무거운 시작이 끝날 때 서서히 나타난다). */
 export const ART_WAIT_MS = 250;
 
-/** 안내에 붙는 할 일 하나. */
+/** 안내의 한 줄: 글, 또는 누를 키(키캡과 그 키가 하는 일). */
+export type BootLine = string | { keys: readonly string[]; label: string };
+
+/** 안내에 붙는 단추 하나(권하지 않는 길). */
 export interface BootAct {
   label: string;
   run(): void;
+}
+
+function bootLine(line: BootLine): HTMLElement {
+  const el = document.createElement('span');
+  el.className = typeof line === 'string' ? 'boot-sub' : 'boot-keys';
+  if (typeof line === 'string') el.textContent = line;
+  else {
+    for (const k of line.keys) {
+      keycap(el, k);
+      el.append(' ');
+    }
+    el.append(line.label);
+  }
+  return el;
 }
 
 export class BootScreen {
@@ -102,10 +121,10 @@ export class BootScreen {
   }
 
   /**
-   * 막대 자리에 안내를 띄운다. 숨었어도 다시 보인다: 첫 줄은 무슨 일인가, 나머지 줄(.boot-sub)은 어떻게 하나 — 읽어 주는 글은 줄바꿈 그대로다.
-   * act가 있으면 그 아래 단추 하나(포커스해 두어 Enter로도 누른다 — 한 번만 듣는다). 되돌리는 것은 show.
+   * 막대 자리에 안내를 띄운다. 숨었어도 다시 보인다: 첫 줄은 무슨 일인가, 나머지 줄(.boot-sub · 누를 키면 .boot-keys)은 어떻게 하나 — 읽어 주는 글은 줄바꿈 그대로다.
+   * act가 있으면 그 아래 단추 하나(한 번만 듣는다). 권하지 않는 길이라 포커스해 두지 않는다 — 글을 읽지 않고 친 Enter로 열리지 않게. 되돌리는 것은 show.
    */
-  tell([lead, ...rest]: readonly string[], act?: BootAct): void {
+  tell([lead, ...rest]: readonly BootLine[], act?: BootAct): void {
     this.stopTimer();
     // 사진은 둔다(안내는 그늘이 가장 진한 막대 자리).
     this.showArt();
@@ -113,16 +132,11 @@ export class BootScreen {
     this.el.classList.add('is-failed');
     this.el.hidden = false;
     const status = this.status;
-    if (!status || lead === undefined) return;
+    if (!status || typeof lead !== 'string') return;
     status.dataset.idle ??= status.textContent ?? '';
     status.replaceChildren(
       lead,
-      ...rest.flatMap((line) => {
-        const sub = document.createElement('span');
-        sub.className = 'boot-sub';
-        sub.textContent = line;
-        return ['\n', sub];
-      }),
+      ...rest.flatMap((line) => ['\n', bootLine(line)]),
     );
     if (!act) return;
     const button = document.createElement('button');
@@ -131,7 +145,6 @@ export class BootScreen {
     button.textContent = act.label;
     button.addEventListener('click', () => act.run(), { once: true });
     status.append(button);
-    button.focus({ preventScroll: true });
   }
 
   private get status(): HTMLElement | null {

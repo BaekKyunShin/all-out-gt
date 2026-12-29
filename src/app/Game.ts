@@ -1327,7 +1327,7 @@ export class Game {
     this.hud.showResults(rows, '레이스 결과', {
       position: me.position,
       total: rows.length,
-      subtitle: `${this.def.name.ko} · ${this.laps}랩 · ${TIME_LABEL[this.time]} · ${WEATHER_LABEL[this.weather]}`,
+      subtitle: `${this.def.name.ko} · ${this.laps}랩 · ${this.conditionsLabel}`,
       note: this.resultNote?.(),
     });
     const player = session.entrants[0]!;
@@ -1437,6 +1437,11 @@ export class Game {
     hud.setRoomResults(end?.board);
   }
 
+  /** 결과 화면의 작은 줄에 적는 조건(「노을 · 맑음」). */
+  private get conditionsLabel(): string {
+    return `${TIME_LABEL[this.time]} · ${WEATHER_LABEL[this.weather]}`;
+  }
+
   /**
    * 기록 도전 결승(연출 없음 → 결승 프레임에 results): 기록을 내고 결과 판을 띄운다. 결과 판이 미니맵·계기·타워를 걷는다
    * (Hud.showChallengeResult), 주행 조작 안내는 updateShowScreen이 끈다. 위쪽 알림 NEW BEST·결승 연출(setCinema)은 쓰지 않는다 —
@@ -1456,7 +1461,7 @@ export class Game {
       // 온라인 기록판에 올릴 판이면 저장 바로 뒤 여기서 올리기를 시작한다(조작 기록 검사·요청도 결승 프레임이 아니라 이 미룬 작업에서).
       const board = this.onlineRank.finish(() => c.finish(), finished.lapMs ?? 0, c.store);
       if (this.challenge !== c || this.kind !== 'challenge' || this.mode !== 'race') return;
-      this.onlineRank.show(board);
+      this.onlineRank.show({ ...board, view: { ...board.view, subtitle: `${this.def.name.ko} · ${this.conditionsLabel}` } });
       if (chimesRecord(board.view)) this.rewardVoice?.record();
       this.onChallengeFinished?.(board.view);
     }, 0);

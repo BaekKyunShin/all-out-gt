@@ -961,7 +961,7 @@
 }
 
 /* 좁은 창에서는 결과표가 왼쪽까지 온다 → 주소를 로고 아래로 */
-@media (max-width: 860px) {
+@media (max-width: 1023px) {
   .hud-mark {
     flex-direction: column;
     align-items: flex-start;

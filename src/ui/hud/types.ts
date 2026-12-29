@@ -234,6 +234,8 @@ export interface ChallengeResultView {
    */
   kind?: ChallengeOutcomeKind;
   title?: string;
+  /** 어느 서킷 · 시간대 · 날씨의 기록인가(레이스 결과의 작은 줄과 같은 꼴). */
+  subtitle?: string;
   /** name = k가 상대 닉네임(이름표가 아니라 사람 이름 — 랭킹 줄의 닉네임처럼 흰 글자, 넘치면 말줄임). */
   rows: readonly { k: string; v: string; tone?: 'best' | 'gain' | 'behind'; name?: true }[];
   note?: string;

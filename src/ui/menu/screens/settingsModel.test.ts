@@ -81,7 +81,7 @@ describe('qualityDetail — 그래픽 품질 단계의 실제 수치', () => {
 
   it('문구: 단계 설명은 쉬운 말(AO 같은 약어 없이), 표의 설명 칸은 한 꼴(「얼마나 …지」)', () => {
     // 문장마다 한 줄: 단계 설명 \n 자동 조절 문장
-    expect(qualityDetail('low', 2).summary).toBe('그림자와 장식을 줄여 PC 부담이 가장 적습니다.\n프레임이 떨어지면 해상도를 자동으로 낮춰 60 fps를 지킵니다.');
+    expect(qualityDetail('low', 2).summary).toBe('그림자와 장식을 줄여 PC 부담이 가장 적습니다.\n화면이 끊기면 조금 흐리게 그려 부드럽게 달립니다.');
     expect(qualityDetail('medium', 1).summary).toBe('화질과 부드러움의 균형을 맞춥니다.\n해상도는 자동으로 바뀌지 않습니다.');
     expect(qualityDetail('medium', 2).summary.startsWith('화질과 부드러움의 균형을 맞춥니다.\n')).toBe(true);
     expect(qualityDetail('high', 2).summary.startsWith('가장 선명합니다.\n')).toBe(true);
