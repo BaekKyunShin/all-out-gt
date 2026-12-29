@@ -148,22 +148,24 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(carShaders()).toEqual(before);
   });
 
-  it('메뉴에 서 있던 상대 차들이 그대로 출발하고, 판마다 누가 빠른지만 달라진다', { timeout: 120_000 }, () => {
+  it('메뉴에 서 있던 상대 차들이 그대로 출발하고, 판마다 선 차례와 실력만 달라진다', { timeout: 120_000 }, () => {
     const g = make();
     const list = () => (g as unknown as { rivals: { list: { view: CarView; driver: { tag: string }; ai: { pace: number } }[] } }).rivals.list;
     const views = () => list().map((r) => r.view), who = () => list().map((r) => r.driver.tag), paces = () => list().map((r) => r.ai.pace);
     g.showMenu();
-    const standing = views(), names = who();
-    g.restartRace(); // 새로 지은 차가 한 대라도 있으면 출발이 그만큼 멈칫한다
-    const races = [paces()];
-    for (let i = 0; i < 3; i++) {
+    const standing = new Set(views()), names = who(), races: string[] = [], grids: string[] = [];
+    for (let i = 0; i < 4; i++) {
       g.restartRace();
-      races.push(paces());
+      expect(views().every((v) => standing.has(v)), '새로 지은 차가 한 대라도 있으면 출발이 그만큼 멈칫한다').toBe(true);
+      expect([...who()].sort()).toEqual([...names].sort());
+      races.push(paces().join());
+      grids.push(who().join());
     }
-    expect(views()).toEqual(standing);
-    expect(views().every((v, i) => v === standing[i])).toBe(true);
-    expect(who()).toEqual(names);
-    expect(new Set(races.map((r) => r.join())).size).toBe(races.length);
+    expect(new Set(races).size).toBe(races.length);
+    expect(new Set(grids).size).toBeGreaterThan(2);
+    g.showMenu();
+    expect(views().every((v) => standing.has(v)), '메뉴로 돌아가도 그 차들이다').toBe(true);
+    expect([...who()].sort()).toEqual([...names].sort());
   });
 
   it('주소에 seed가 있으면 상대도 실력도 늘 같다', { timeout: 120_000 }, () => {

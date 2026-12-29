@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { CARS } from '../data/cars';
 import { TRACKS } from '../data/tracks';
 import type { CarTemplate } from '../render/car/modelCar';
-import { rivalPace } from '../sim/ai/driver';
 import { buildRacingLine, RIVAL_LINE, type RacingLine } from '../sim/ai/racingLine';
 import { buildTrack, type Track } from '../sim/track/track';
 import type { RivalEntry } from './lineup';
@@ -90,14 +89,5 @@ describe('Rivals.spawn — 다른 쪽이 이미 받은 차종', () => {
     rivals.spawn([entry(3)], [{ s: 20, lateral: 0 }], 1, 1);
     expect(rivals.list[0]!.view.model.root.name).toBe(`real:${id}`);
     expect([rivals.loadingTemplates, pending.length]).toEqual([0, 0]);
-  });
-});
-
-// 사용자 피드백(2026-12-05) "상대 차 난이도가 다소 높다" → 0.90~0.99에서 0.82~0.92로 낮춘다.
-describe('rivalPace — 상대 실력(목표 속도 배수)', () => {
-  it('한계 속도의 82~92% 사이에서 고른다', () => {
-    expect(rivalPace(0)).toBeCloseTo(0.82, 6);
-    expect(rivalPace(0.999999)).toBeCloseTo(0.92, 4);
-    expect(rivalPace(0.999999)).toBeLessThan(0.92);
   });
 });

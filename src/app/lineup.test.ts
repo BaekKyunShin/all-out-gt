@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../data/cars';
 import { TEAMS } from '../data/teams';
-import { LINEUP, colorDistance, lineupFrom, rivalLineup, rivalSpecs } from './lineup';
+import { LINEUP, colorDistance, lineupFrom, rivalLineup, rivalSpecs, shuffled } from './lineup';
 
 const SEEDS = [7, 1, 2, 42, 2026, 99991];
 const car = (id: string) => CARS.find((c) => c.id === id)!;
@@ -99,5 +99,13 @@ describe('상대 드라이버 배정', () => {
       for (const e of full) expect(pool).toContain(e.spec);
       for (let n = 0; n < 7; n++) expect(lineupFrom(pool, n, seed), `시드 ${seed} ${n}대`).toEqual(full.slice(0, n));
     }
+  });
+
+  it('출발 칸에 설 차례는 판마다 섞는다: 같은 사람들이고, 같은 시드면 같은 차례다', () => {
+    const lineup = rivalLineup(P911, 7, 7), tags = (seed: number) => shuffled(lineup, seed).map((e) => e.driver.tag);
+    for (const seed of SEEDS) expect([...tags(seed)].sort()).toEqual(lineup.map((e) => e.driver.tag).sort());
+    expect(tags(3)).toEqual(tags(3));
+    expect(new Set(SEEDS.map((s) => tags(s)[0])).size, '맨 앞 칸의 사람').toBeGreaterThan(2);
+    expect(lineup).toEqual(rivalLineup(P911, 7, 7)); // 준 목록은 그대로다
   });
 });

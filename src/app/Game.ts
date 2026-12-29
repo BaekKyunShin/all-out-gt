@@ -99,7 +99,7 @@ import { FrameHit } from './frameHit';
 import { framePace } from './framePace';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
-import { rivalLineup, type RivalEntry } from './lineup';
+import { rivalLineup, shuffled, type RivalEntry } from './lineup';
 import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, turnedOrigin, type StageFocus, type StageRoom } from './menuStage';
 import type { Presence } from './pageGuard';
 import { PerfProbe, type PerfReading } from './perfProbe';
@@ -985,6 +985,7 @@ export class Game {
   /**
    * 그리드에 줄 세우고 신호등부터 다시 시작한다. rivalCount = AI 상대 수(메뉴 배경은 늘 가득 찬 그리드).
    * lineup = 상대 그리드(기본: 지금 플레이어 차에 맞춘 것). 서 있던 차와 같은 차종·같은 색이면 화면 모델을 다시 쓴다.
+   * 메뉴 배경에서는 그 차례 그대로 서고, 달릴 때는 판마다 섞는다(실력도 판마다 — 앞 칸일수록 빠르다).
    * 기록 도전이면(상대 0대 → 그리드 첫 칸) 판 묶음을 준비하고, 세션은 랩 Infinity로 둔다(SoloRun 랩 시각으로 끝낸다).
    * retry = 기록 도전 다시 시작(신호등이 짧다).
    */
@@ -992,12 +993,13 @@ export class Game {
     const total = 1 + rivalCount;
     const slots = gridSlots(total, this.def.startS, this.track.length);
     const mine = Math.min(PLAYER_GRID, total - 1);
+    const skill = this.seeds.skill();
     const v = this.vehicle;
     v.placeAt(this.track, slots[mine]!.s, slots[mine]!.lateral);
     v.nitro = 1;
     // 주행 보조는 설정값으로(직전 레이스에서 개발 키로 넘긴 단계는 버린다).
     this.assist.begin();
-    this.rivals.spawn(lineup, slots.filter((_, i) => i !== mine), this.seeds.skill(), this.conditions.grip, this.devModel);
+    this.rivals.spawn(this.mode === 'race' ? shuffled(lineup, skill) : lineup, slots.filter((_, i) => i !== mine), skill, this.conditions.grip, this.devModel);
     this.racePack.reset(v, this.rivals.list.map((r) => r.vehicle));
     const challenge = this.kind === 'challenge' ? this.prepareChallenge() : undefined;
     this.session = new RaceSession(

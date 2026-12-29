@@ -7,7 +7,7 @@ import { buildTrack } from '../track/track';
 import { calibrate } from '../vehicle/calibrate';
 import { FULL_ASSISTS, emptyInput } from '../vehicle/types';
 import { Vehicle } from '../vehicle/vehicle';
-import { AiDriver, rivalPace } from './driver';
+import { AiDriver } from './driver';
 import { rivalLine } from './racingLine';
 import { testLap } from './testDriver';
 
@@ -15,11 +15,11 @@ const DT = 1 / 120;
 const track = buildTrack(CANYON_CIRCUIT.layout);
 const line = rivalLine(track, CANYON_CIRCUIT);
 
-/** 레이스에서 가장 빠른 상대 차(rivalPace의 끝)로 한 바퀴. offRoad = 길 밖으로 가장 멀리 나간 거리(m). */
+/** 레이스에서 가장 빠른 상대(RIVAL_PACE)보다 조금 빠른 상대 차로 한 바퀴. offRoad = 길 밖으로 가장 멀리 나간 거리(m). */
 function rivalLap(carId: string, gripScale: number): { time: number; wallHits: number; offRoad: number } {
   const v = new Vehicle(calibrate(CARS.find((c) => c.id === carId)!));
   v.placeAt(track, CANYON_CIRCUIT.startS);
-  const ai = new AiDriver(track, line, v, { pace: rivalPace(1), seed: 1, gripScale });
+  const ai = new AiDriver(track, line, v, { pace: 0.92, seed: 1, gripScale });
   const contact = createContact();
   const input = emptyInput();
   let travelled = 0;
