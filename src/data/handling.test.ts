@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CarSpec } from '../sim/vehicle/types';
 import { CARS } from './cars';
 import { HANDLING_META, handlingMetaFrom, shownHandlingG } from './handling';
+import { HANDLING_FLOOR } from './handlingFloor';
 
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -29,6 +30,14 @@ describe('핸들링 스탯(게임 속 선회 한계를 실차 수준으로 환�
     const byGame = [...CARS].sort((a, b) => HANDLING_META.cars[b.id]!.gameG - HANDLING_META.cars[a.id]!.gameG).map((c) => c.id);
     const byShown = [...CARS].sort((a, b) => shownHandlingG(b) - shownHandlingG(a)).map((c) => c.id);
     expect(byShown).toEqual(byGame);
+  });
+
+  // 사용자 결정(2026-12-30): 차를 다시 맞출 때 핸들링은 내리지 않는다. 제동 · 가속 · 최고 속도로 맞춘다.
+  it.each(CARS.map((c) => [c.id, c.shortName] as const))('%s: 핸들링이 2026-12-29까지 공개돼 있던 값보다 낮지 않다', (id) => {
+    const floor = HANDLING_FLOOR[id];
+    expect(floor, '새 차는 처음 공개하는 값을 handlingFloor.ts에 적는다').toBeDefined();
+    expect(HANDLING_META.cars[id]!.gameG, '게임 속 선회 한계').toBeGreaterThanOrEqual(floor!.gameG);
+    expect(Number(HANDLING_META.cars[id]!.shownG.toFixed(2)), '차 고르기 화면의 숫자').toBeGreaterThanOrEqual(floor!.shown);
   });
 
   it('handlingMetaFrom: k = 게임 G 평균 ÷ 실차 평균, 소수 넷째 자리로 저장', () => {
