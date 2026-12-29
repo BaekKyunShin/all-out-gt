@@ -354,7 +354,7 @@ describe('저장이 던질 때', () => {
     await until(() => guest.news.some((n) => n.t === 'finish'));
     expect(await (await Guest.dial({ ticket: await ticket(3, code) })).gone()).toBe(CLOSE.budget);
     // 알람도 맞추지 못한다 → 클라이언트가 판이 있는 동안 30초마다 묻는 시각이 밀린 판을 닫고, 대기실로 넘긴다
-    await pass(55 * SEC); // 마감(1등 + 두 바퀴라 50초) + 늦은 보고를 기다리는 5초
+    await pass(35 * SEC); // 마감(1등 + 30초) + 늦은 보고를 기다리는 5초
     let late = 0;
     for (; host.phase === 'race' && late < 60; late += 5) await pass(5 * SEC);
     expect([host.phase, late <= 30]).toEqual(['results', true]);

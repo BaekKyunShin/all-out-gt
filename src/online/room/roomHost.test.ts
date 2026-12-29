@@ -1049,7 +1049,7 @@ describe('죽은 연결', () => {
     r.pass(119_000);
     r.say(1, finish(119_000));
     r.box.alarm = null; // 마감의 알람이 늦는다
-    r.pass(60_000);
+    r.pass(40_000);
     r.say(2, finish(140_000));
     expect(r.core).toMatchObject({ phase: 'results', results: [{ id: 1, ms: 119_000 }, { id: 2, ms: 140_000 }, { id: 3, ms: null }] });
     expect(r.sock(3).code).toBe(CLOSE.retry);
