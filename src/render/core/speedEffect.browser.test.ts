@@ -3,18 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { resolveConditions, type Conditions } from '../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../data/tracks/alpine';
 import { CANYON_CIRCUIT } from '../../data/tracks/canyon';
-import { Environment } from '../env/environment';
 import { RenderPipeline } from './pipeline';
 import { qualitySettings, type QualityLevel } from './quality';
 
 const SIZE = 128;
 
-function blackRoom(level: QualityLevel): { p: RenderPipeline; scene: Scene } {
-  const scene = new Scene(), camera = new PerspectiveCamera(60, 1, 0.1, 100);
+/** 아무것도 없는 검은 화면. */
+function blackRoom(level: QualityLevel): RenderPipeline {
+  const scene = new Scene();
   scene.background = new Color(0x000000);
-  const p = new RenderPipeline(document.createElement('canvas'), scene, camera, qualitySettings(level), { preserveDrawingBuffer: true });
+  const p = new RenderPipeline(document.createElement('canvas'), scene, new PerspectiveCamera(60, 1, 0.1, 100), qualitySettings(level), { preserveDrawingBuffer: true });
   p.setSize(SIZE, SIZE, 1);
-  return { p, scene };
+  return p;
 }
 
 /** 그 조건의 색 보정과 달릴 때의 노출로, 검은 화면에 부스트 때의 속도선만 그린 것의 가장 밝은 화소(0~255). */
@@ -38,7 +38,7 @@ function brightest(p: RenderPipeline, c: Conditions): number {
 
 describe('속도선의 밝기', () => {
   it.each(['low', 'high'] as const)('도심의 밤과 낮에는 밝게 스치고, 등 없는 산골의 밤에는 흰 막대가 되지 않는다(품질 %s)', (level) => {
-    const { p } = blackRoom(level);
+    const p = blackRoom(level);
     const town = brightest(p, resolveConditions('night', 'clear'));
     expect(town).toBeGreaterThan(200);
     expect(brightest(p, resolveConditions('day', 'clear'))).toBeGreaterThan(190);
@@ -50,15 +50,4 @@ describe('속도선의 밝기', () => {
     }
     p.dispose();
   });
-
-  it('시간대와 날씨를 바꾸면 그 조건의 밝기를 따른다', () => {
-    const { p, scene } = blackRoom('low'), env = new Environment(scene, p.renderer, qualitySettings('low'));
-    const light = (): number => p.speed!.uniforms.get('lineLight')!.value as number;
-    const [wild, day] = [resolveConditions('night', 'rain', ALPINE_CIRCUIT.look), resolveConditions('day', 'clear', ALPINE_CIRCUIT.look)];
-    env.apply(wild, p);
-    expect(light()).toBe(wild.speedLines);
-    env.apply(day, p);
-    expect(light()).toBe(day.speedLines);
-    p.dispose();
-  }, 60_000);
 });

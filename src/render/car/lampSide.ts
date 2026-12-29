@@ -5,7 +5,7 @@
  * 램프 속은 밝은 곳이면 다 빛나므로, 뒤 램프가 투명 덮개 아래 모여 있는 차(RX-7: 덮개 하나가 미등·방향지시등·가운데 판을 덮고,
  * 범퍼는 후진등 투명 렌즈 + 반사판)는 방향지시등·후진등·반사판 자리까지 미등처럼 붉게 빛났다. 그래서 뒤 정점에서 뒤쪽(−z)을 보아
  * 빨간 렌즈가 있으면 미등(−1), 빨간 렌즈 없이 빛나지 않는 렌즈만 있으면 미등이 아니다(LAMP_OFF).
- * 빛나지 않는 렌즈나 빨간 렌즈가 하나도 없는 차는 뒤가 모두 −1(예전 규칙 — 나머지 11종).
+ * 빛나지 않는 렌즈나 빨간 렌즈가 하나도 없는 차는 뒤가 모두 −1이다. 렌즈 없이 램프 속에만 미등이 있는 차(ModelFit.tail)는 미등이 있는 높이 밖을 끈다.
  */
 
 /**
@@ -89,15 +89,16 @@ function key(cx: number, cy: number): number {
 
 /**
  * 정점 (x, y, z) → 빛 표시(+1 앞 · −1 뒤 미등 · LAMP_OFF 뒤 미등 아님). zCenter보다 앞이면 앞이다(렌즈와 상관없이).
- * 렌즈 삼각형은 한 번 격자로 나눠 두고 정점마다 부른다.
+ * 렌즈 삼각형은 한 번 격자로 나눠 두고 정점마다 부른다. height = 미등이 있는 높이(m, 아래~위): 그 밖의 뒤는 반사판·번호판등 같은 다른 등이다.
  */
-export function createLampSide(zCenter: number, lenses: RearLenses): (x: number, y: number, z: number) => number {
+export function createLampSide(zCenter: number, lenses: RearLenses, height?: readonly [number, number]): (x: number, y: number, z: number) => number {
   const cover = new TriGrid(lenses.cover);
   const tail = cover.empty ? undefined : new TriGrid(lenses.tail);
   // 빨간 렌즈가 없으면 붉은색이 텍스처에만 있는 미등일 수 있다 — 끄지 않는다.
   const judge = tail && !tail.empty;
   return (x, y, z) => {
     if (z > zCenter) return 1;
+    if (height && (y < height[0] || y > height[1])) return LAMP_OFF;
     if (!judge) return -1;
     if (tail.behind(x, y, z)) return -1;
     return cover.behind(x, y, z) ? LAMP_OFF : -1;

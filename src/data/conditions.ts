@@ -359,6 +359,11 @@ const COUNTRYSIDE_NIGHT = { moonColor: lin(0xc3cff2), saturation: 0.82, exposure
 const HEADLIGHT_CD = 320;
 /** 속도선의 밝기(장면의 빛). 등 없는 밤은 화면에서의 밝기로 정한다(COUNTRYSIDE_NIGHT.speedLines): 배경이 거의 검고 노출이 높아, 그대로 두면 흰 막대로 화면을 덮는다. */
 const SPEED_LINES = 1.4;
+/**
+ * 뒤 램프가 화면에서 갖는 밝기(빛 × 노출): 전조등을 켠 미등과 브레이크등. 톤 매핑이 밝은 빨강을 살구색으로 바래게 해 미등은 0.3~0.6이어야 빨갛다
+ * (낮에는 둘레가 밝아 조금 더 밝아야 켜진 것으로 보인다). 브레이크등은 하얗게 타고 둘레가 붉게 번진다.
+ */
+const TAIL_SEEN: Record<TimeOfDay, { run: number; stop: number }> = { day: { run: 0.55, stop: 11 }, sunset: { run: 0.42, stop: 12.5 }, night: { run: 0.36, stop: 14 } };
 
 /**
  * 산골의 흐린 날: 색온도와 채도를 흐린 만큼 이 비율까지 빼고(색 보정이 잿빛 하늘을 다시 물들이지 않게), 방향광도 구름을 지나며 색을 더 잃는다.
@@ -382,11 +387,16 @@ export interface Conditions
   autoExposure: AutoExposureSettings;
   /**
    * 달릴 때 화면이 실제로 서는 노출(기본 노출 × 눈 적응). 등 없는 산골의 밤은 어디를 달려도 눈 적응이 끝(maxEv)까지 올라가 있다(재 보니 비·눈·안개는 늘,
-   * 맑은 밤은 투광등 앞만 빼고) → 스스로 빛나는 것과 화면에 얹는 빛은 이 값으로 나눠야 다른 서킷과 같은 밝기로 보인다. 그 밖에는 적응이 0 안팎이라 기본 노출이다.
+   * 맑은 밤은 투광등 앞만 빼고) → 스스로 빛나는 것(뒤 램프)과 화면에 얹는 빛(속도선)은 이 값으로 나눠야 다른 서킷과 같은 밝기로 보인다. 그 밖에는 적응이 0 안팎이라 기본 노출이다.
    */
   seenExposure: number;
   /** 속도선(speedEffect.ts)의 밝기: 장면의 빛에 더하는 값. */
   speedLines: number;
+  /**
+   * 뒤 램프의 빛: 전조등을 켠 미등과 브레이크등. 미등은 화면이 실제로 서는 노출로 나눠 어디서나 같은 빨강이고,
+   * 브레이크등은 번짐(블룸)의 문턱과 같이 기본 노출로 나눠 어디서나 같은 만큼 번진다.
+   */
+  tailLight: readonly [run: number, stop: number];
   weather: Weather;
   headlights: boolean;
   /** 전조등이 길을 비추는 세기(cd). 가로등이 없는 산길의 밤은 상향등처럼 더 세다. */
@@ -546,6 +556,7 @@ export function resolveConditions(time: TimeOfDay, weather: Weather, look: Track
     exposure,
     seenExposure,
     speedLines: darkNight ? COUNTRYSIDE_NIGHT.speedLines / seenExposure : SPEED_LINES,
+    tailLight: [TAIL_SEEN[time].run / seenExposure, TAIL_SEEN[time].stop / exposure],
     contrast: t.contrast * (wild && time === 'night' ? COUNTRYSIDE_NIGHT.contrast : 1),
     hemiIntensity,
     fogColor,

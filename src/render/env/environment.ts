@@ -153,6 +153,7 @@ export class Environment {
     GLOBAL_UNIFORMS.uSnow.value = c.snowCover;
     GLOBAL_UNIFORMS.uWindowLights.value = c.windowLights;
     GLOBAL_UNIFORMS.uStreetLights.value = c.streetLights;
+    GLOBAL_UNIFORMS.uTailLight.value = c.tailLight;
 
     const clear = 1 - c.cloudCover;
     const horizon = rgb(c.skyHorizon);

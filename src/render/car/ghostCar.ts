@@ -29,6 +29,8 @@ import { tailCoverMask } from './ghostTail';
 
 /** 반투명한 차의 기본 불투명도(카메라가 가까이 오거나 기록이 끝나면 여기서 줄어든다). */
 export const GHOST_OPACITY = 0.32;
+/** 뒤 램프 빛의 배수: 몸이 흰빛이라 보통 차의 미등 세기로는 30m 앞에서 두 점이 묻힌다. */
+export const GHOST_TAIL = 1.8;
 /** 카메라 거리(m): 이 안에서는 사라지고, FAR 밖에서는 다 보인다. */
 const FADE_NEAR = 2;
 const FADE_FAR = 6;
@@ -559,7 +561,7 @@ export class GhostCar {
     const lv = lampLevels({ headlights: this.headlights, brake: pose.brake ? 1 : 0, drl: 1 });
     const u = this.color.uniforms;
     u['uLampHead']!.value = lv.head;
-    u['uLampTail']!.value = lv.tail * tail;
+    u['uLampTail']!.value = lv.tail * GHOST_TAIL * tail;
     const f = fade > 0 ? Math.min(1, fade) : 0;
     const opacity = GHOST_OPACITY * this.dress.opacity * ghostFade(camera.distanceTo(root.position)) * f;
     u['uOpacity']!.value = opacity;
