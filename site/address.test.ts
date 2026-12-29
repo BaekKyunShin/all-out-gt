@@ -70,6 +70,26 @@ describe('옛 주소의 영구 이동(vercel.json)', () => {
   });
 });
 
+describe('30분마다 도는 점검(.github/workflows/room-status.yml)', () => {
+  // 주석(#)은 뺀다: 하지 않는 일의 까닭이 적혀 있다
+  const steps = read('.github/workflows/room-status.yml').replace(/^\s*#.*$/gm, '');
+
+  it('방 서버와 함께 첫 화면과 게임도 본다 — 사이트가 꺼지면 깃헙이 메일로 알린다', () => {
+    expect(steps).toContain('for page in / /play/; do');
+    expect(steps).toContain(`"${SITE}$page"`);
+    expect(steps).toContain('https://all-out-gt-room.pages.dev/status');
+  });
+
+  it('/api는 부르지 않는다: 부를 때마다 DB가 깨어 한 달 무료 몫을 쓴다', () => {
+    expect(steps).not.toContain('/api');
+  });
+
+  it('두 점검은 따로 돈다 — 한쪽이 깨져도 다른 쪽을 본다', () => {
+    expect([...steps.matchAll(/^ {2}(\w+):\n {4}name:/gm)].map((m) => m[1])).toEqual(['site', 'status']);
+    expect(steps).not.toContain('needs:');
+  });
+});
+
 it('방 서버는 새 주소와, 열려 있던 옛 탭의 주소에서 오는 연결을 받는다(worker/wrangler.jsonc)', () => {
   const origins = /"ALLOWED_ORIGINS":\s*"([^"]*)"/.exec(read('worker/wrangler.jsonc'))?.[1]?.split(',');
   expect(origins).toEqual([SITE, 'https://all-out-gt.vercel.app']);
