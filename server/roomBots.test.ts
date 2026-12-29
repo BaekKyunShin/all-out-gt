@@ -569,14 +569,14 @@ function expectAt(goAt: number, ms: number): void {
 describe('판을 마치지 못한 사람', () => {
   freshDb();
 
-  it('1등이 들어오고 50초(두 바퀴)가 지나면 아직 달리는 사람은 「완주 못 함」이다', async () => {
+  it('1등이 들어오고 30초가 지나면 아직 달리는 사람은 「완주 못 함」이다', async () => {
     const all = await gather(3);
     await go(all, [12_000, 100_000, 40_000]);
     const { goAt } = all[0]!.race;
     await passUntil(() => all[1]!.room.race!.deadlineMs !== null);
-    for (const p of all) expect(p.room.race!.deadlineMs).toBe(62_000);
+    for (const p of all) expect(p.room.race!.deadlineMs).toBe(42_000);
     expect(board(await finish(all))).toEqual([[all[0]!.id, 1, 12_000], [all[2]!.id, 2, 40_000], [all[1]!.id, 3, null]]);
-    expectAt(goAt, 62_000);
+    expectAt(goAt, 42_000);
   });
 
   it('포기하면 남은 사람만 기다린다', async () => {
