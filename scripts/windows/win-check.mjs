@@ -55,7 +55,8 @@ function spy() {
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
     if (/webgl/.test(kind) && !this.__watched) {
       this.__watched = true;
-      this.addEventListener('webglcontextlost', (e) => lost.push({ at: Math.round(real()), canvas: this.id || 'x', why: e.statusMessage, made: programs.length, waiting: programs.filter((p) => !p.done).length, frame: window.__win.frame }));
+      // 이름 없는 캔버스는 그래픽카드를 알아보려고 만들어 바로 놓는 것이다(src/app/graphics.ts)
+      this.addEventListener('webglcontextlost', (e) => this.id && lost.push({ at: Math.round(real()), canvas: this.id, why: e.statusMessage, made: programs.length, waiting: programs.filter((p) => !p.done).length, frame: window.__win.frame }));
     }
     return getContext.call(this, kind, ...rest);
   };
