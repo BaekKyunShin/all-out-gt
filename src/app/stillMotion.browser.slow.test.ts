@@ -1,9 +1,9 @@
 import type { PerspectiveCamera, WebGLRenderer } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import type { ChaseCamera } from '../render/camera/chase';
 import type { RenderPipeline } from '../render/core/pipeline';
 import type { Environment } from '../render/env/environment';
+import type { Track } from '../sim/track/track';
 import type { Vehicle } from '../sim/vehicle/vehicle';
 import { Game } from './Game';
 import { parseLaunchParams } from './launchParams';
@@ -13,7 +13,9 @@ import { STILL_COMFORT } from './speedFeel';
 interface Inside {
   renderer: WebGLRenderer;
   camera: PerspectiveCamera;
-  chase: ChaseCamera;
+  /** 추격 카메라: 흔들기 전의 자리와, 흔들림이 지금 어디쯤인가(time). */
+  chase: { position: { x: number; y: number; z: number }; time: number };
+  track: Track;
   pipeline: RenderPipeline;
   env: Environment;
   vehicle: Vehicle;
@@ -22,6 +24,7 @@ interface Inside {
   shake: number;
   finishFlash: number;
   sceneUp: boolean;
+  snapCameras(): void;
   frame(time: number): void;
 }
 
@@ -70,6 +73,10 @@ describe('달리는 화면', () => {
     /** 부딪혀 흔들리고 번쩍이는 채로 시속 216km로 1.2초. 그동안의 가장 센 흔들림(카메라가 제자리에서 벗어난 m) · 번짐 · 번쩍임. */
     const ride = () => {
       const most = { shake: 0, blur: 0, radial: 0, flash: 0 };
+      // 직선의 같은 자리 · 같은 떨림에서 시작해야 셋을 견줄 수 있다
+      g.vehicle.placeAt(g.track, 40, 0);
+      g.snapCameras();
+      g.chase.time = 0;
       for (let k = 0; k < 18; k++) {
         g.shake = 1;
         g.finishFlash = 0.16;
@@ -94,9 +101,8 @@ describe('달리는 화면', () => {
     expect(full.shake).toBeGreaterThan(0.03);
     expect(full.blur).toBeGreaterThan(0.5);
     for (const key of ['shake', 'blur', 'radial', 'flash'] as const) {
-      expect.soft(soft[key] / full[key], key).toBeGreaterThan(STILL_COMFORT * 0.6);
-      expect.soft(soft[key] / full[key], key).toBeLessThan(STILL_COMFORT * 1.4);
-      expect.soft(again[key] / full[key], `${key} 되돌아옴`).toBeGreaterThan(0.7);
+      expect.soft(soft[key] / full[key], key).toBeCloseTo(STILL_COMFORT, 1);
+      expect.soft(again[key] / full[key], `${key} 되돌아옴`).toBeCloseTo(1, 1);
     }
   });
 

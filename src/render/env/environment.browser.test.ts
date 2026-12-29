@@ -1,5 +1,5 @@
 import { type HemisphereLight, PerspectiveCamera, Scene, Vector3 } from 'three';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { resolveConditions } from '../../data/conditions';
 import { ALPINE_CIRCUIT } from '../../data/tracks/alpine';
 import { GLOBAL_UNIFORMS } from '../core/materialPatch';
@@ -28,6 +28,10 @@ it('번개의 세기를 낮추면 하늘 · 장면 · 화면의 번쩍임이 함
   /** 40초 동안 가장 밝은 번쩍임(화면 · 장면의 빛)과 친 횟수. */
   const storm = (lightning: number) => {
     env.lightning = lightning;
+    // 세 번 다 같은 번개가 치게: 치는 때와 잔 깜빡임이 제비뽑기다
+    let seed = 7;
+    vi.spyOn(Math, 'random').mockImplementation(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+    Object.assign(env, { lightningTimer: 3, flashLevel: 0 });
     let [flash, light, bolts, was] = [0, 0, 0, 0];
     for (let k = 0; k < 2400; k++) {
       env.update(1 / 60, focus, camera);
@@ -40,9 +44,11 @@ it('번개의 세기를 낮추면 하늘 · 장면 · 화면의 번쩍임이 함
   };
   const [full, soft, none] = [storm(1), storm(0.3), storm(0)];
   expect(full.flash).toBeGreaterThan(0.8);
-  expect(soft.flash / full.flash).toBeCloseTo(0.3, 1);
-  expect(soft.light / full.light).toBeCloseTo(0.3, 1);
-  expect(soft.bolts).toBeGreaterThanOrEqual(2);
+  expect(full.bolts).toBeGreaterThanOrEqual(2);
+  expect(soft.bolts).toBe(full.bolts);
+  expect(soft.flash / full.flash).toBeCloseTo(0.3, 5);
+  expect(soft.light / full.light).toBeCloseTo(0.3, 5);
   expect(none).toEqual({ flash: 0, light: 0, bolts: 0 });
+  vi.restoreAllMocks();
   p.dispose();
 }, 60_000);
