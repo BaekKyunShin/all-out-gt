@@ -26,7 +26,7 @@ export const RESULTS_MS = 8000;
 export const raceCapMs = (laps: number): number => Math.min(20 * 60_000, laps * 4 * 60_000);
 /**
  * 판이 아무리 늦어도 끝나는 때(서버 시각): 마감 + 5초, 1등이 없으면 판의 상한. 마감이 정해지면 상한은 보지 않는다
- * — 상한 바로 앞에서 1등이 들어와도 화면에 알린 30초를 지킨다(그래도 상한에서 40초를 넘지 않는다).
+ * — 상한 바로 앞에서 1등이 들어와도 화면에 알린 시간을 지킨다.
  */
 export const raceEndsBy = ({ goAt, deadlineMs }: Pick<RaceView, 'goAt' | 'deadlineMs'>, laps: number): number =>
   // 기록에는 소수가 있지만 알람은 정수 ms로만 맞춘다. 내림하면 제 시각보다 먼저 울려 헛되이 다시 맞추게 된다

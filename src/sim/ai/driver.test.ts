@@ -117,6 +117,22 @@ describe('AiDriver: 길을 막은 차', () => {
     expect(hit).toBe(0);
   });
 
+  // 비킬 거리를 내 자리의 주행선에서 재서, 급커브 앞뒤에서는 코를 맞댄 채 후진과 전진만 되풀이했다.
+  it.each([750, 2000, 2250])('주행선이 옆으로 빠르게 옮겨 가는 곳(출발선에서 %im)에 선 차도 비켜 간다', (d) => {
+    for (const across of [0, Math.PI / 2]) {
+      const at = (CITY_CIRCUIT.startS + d) % track.length, s0 = at - 120;
+      const blocker = car('porsche-911-gt3-rs');
+      blocker.placeAt(track, at, lineAt(at));
+      blocker.yaw += across;
+      const me = car('audi-r8-v10');
+      me.placeAt(track, s0, lineAt(s0));
+      me.setSpeed(12);
+      const ai = new AiDriver(track, line, me, { pace: 0.8 });
+      run(me, ai, [{ v: blocker, input: parked() }], 25, () => progress(me, s0) > 160);
+      expect(progress(me, s0), across ? '가로로 섰다' : '나란히 섰다').toBeGreaterThan(160);
+    }
+  });
+
   it('역주행해 오는 차를 피한다', () => {
     const s0 = STRAIGHT + 50;
     const at = s0 + 330;

@@ -100,11 +100,12 @@ import { FrameHit } from './frameHit';
 import { framePace } from './framePace';
 import { PeriodSampler } from './framePeriod';
 import type { LaunchParams } from './launchParams';
-import { rivalLineup, type RivalEntry } from './lineup';
+import { rivalLineup, shuffled, type RivalEntry } from './lineup';
 import { MenuStage, STAGE, Settled, inCameraZone, openSide, stageCar, stageFor, stageRivalsAfter, stageToWorld, turnedOrigin, type StageFocus, type StageRoom } from './menuStage';
 import type { Presence } from './pageGuard';
 import { PerfProbe, type PerfReading } from './perfProbe';
 import { raceInfo } from './raceInfo';
+import { raceSeeds, type RaceSeeds } from './raceSeeds';
 import { MENU_BUDGET_MS, RebuildQueue, START_BUDGET_MS, type FetchCourseBest } from './rebuildQueue';
 import { RECORDS_WAIT_MS, RecordsWait, holdNoteFor } from './recordsWait';
 import { RivalGhost, type FetchRival } from './rivalGhost';
@@ -308,7 +309,7 @@ export class Game {
   private cooldown = false;
   private finishFlash = 0;
   private shownPhase = '';
-  private readonly raceSeed: number;
+  private readonly seeds: RaceSeeds;
   private laps: number;
   private rivalCount: number;
   /** menu: 메뉴 뒤 배경(화면별로 연출된 구도의 카메라, 레이스 정지), race: 주행. */
@@ -604,7 +605,7 @@ export class Game {
     this.headStart(def);
     this.env = new Environment(this.scene, this.renderer, this.quality);
 
-    this.raceSeed = params.seed ?? 7;
+    this.seeds = raceSeeds(params.seed);
     this.laps = params.laps ?? def.laps;
     // 주소로 바로 기록 도전(mode=challenge — 바로 달릴 때만, 메뉴로 시작하면 launchFor가 race로 넘긴다): App이 곧바로 기록 도전으로
     // 바꾸므로 상대 차를 세우지 않는다(원본을 받기 시작하지 않게).
@@ -710,7 +711,7 @@ export class Game {
     this.rebuilds.setTrack(def.id, this.track);
     this.rival.setTrack(def.id, this.track);
     this.line = rivalLine(this.track, def);
-    this.trackScene = buildTrackScene(this.track, def, this.quality, this.raceSeed, this.line, this.renderer, files);
+    this.trackScene = buildTrackScene(this.track, def, this.quality, this.seeds.scene, this.line, this.renderer, files);
     this.fx.setDust(def.dust, this.trackScene);
     const built = this.trackScene;
     // 늦게 온 땅·산·절벽: 아직 이 장면이면 반사맵과 프로브를 새 풍경으로 다시 굽는다.
@@ -1014,19 +1015,21 @@ export class Game {
   /**
    * 그리드에 줄 세우고 신호등부터 다시 시작한다. rivalCount = AI 상대 수(메뉴 배경은 늘 가득 찬 그리드).
    * lineup = 상대 그리드(기본: 지금 플레이어 차에 맞춘 것). 서 있던 차와 같은 차종·같은 색이면 화면 모델을 다시 쓴다.
+   * 메뉴 배경에서는 그 차례 그대로 서고, 달릴 때는 판마다 섞는다(실력도 판마다 — 앞 칸일수록 빠르다).
    * 기록 도전이면(상대 0대 → 그리드 첫 칸) 판 묶음을 준비하고, 세션은 랩 Infinity로 둔다(SoloRun 랩 시각으로 끝낸다).
    * retry = 기록 도전 다시 시작(신호등이 짧다).
    */
-  private startRace(rivalCount = this.rivalCount, lineup: readonly RivalEntry[] = rivalLineup(CARS[this.carIndex]!, rivalCount, this.raceSeed), retry = false): void {
+  private startRace(rivalCount = this.rivalCount, lineup: readonly RivalEntry[] = rivalLineup(CARS[this.carIndex]!, rivalCount, this.seeds.lineup), retry = false): void {
     const total = 1 + rivalCount;
     const slots = gridSlots(total, this.def.startS, this.track.length);
     const mine = Math.min(PLAYER_GRID, total - 1);
+    const skill = this.seeds.skill();
     const v = this.vehicle;
     v.placeAt(this.track, slots[mine]!.s, slots[mine]!.lateral);
     v.nitro = 1;
     // 주행 보조는 설정값으로(직전 레이스에서 개발 키로 넘긴 단계는 버린다).
     this.assist.begin();
-    this.rivals.spawn(lineup, slots.filter((_, i) => i !== mine), this.raceSeed, this.conditions.grip, this.devModel);
+    this.rivals.spawn(this.mode === 'race' ? shuffled(lineup, skill) : lineup, slots.filter((_, i) => i !== mine), skill, this.conditions.grip, this.devModel);
     this.racePack.reset(v, this.rivals.list.map((r) => r.vehicle));
     const challenge = this.kind === 'challenge' ? this.prepareChallenge() : undefined;
     this.session = new RaceSession(
@@ -1981,7 +1984,7 @@ export class Game {
    */
   private async refreshGrid(): Promise<void> {
     const car = this.carIndex;
-    const lineup = rivalLineup(CARS[car]!, MENU_RIVALS, this.raceSeed);
+    const lineup = rivalLineup(CARS[car]!, MENU_RIVALS, this.seeds.lineup);
     // 받는 사이 다른 차를 골랐거나 메뉴를 떠났으면 그만둔다(그쪽에서 그리드를 다시 세운다).
     const wanted = (): boolean => this.mode === 'menu' && car === this.carIndex && !this.gridRefresh.pending && !this.lobby?.joined;
     const ready = await this.rivals.prepare(lineup, this.devModel, () => new Promise((next) => setTimeout(() => next(wanted()), TEMPLATE_GAP_MS)));
@@ -2174,7 +2177,7 @@ export class Game {
   /** 이 판에 설 차들의 실사 모델을 기다리기 시작한다(이미 다 왔으면 기다리지 않는다). 메뉴 배경에만 서 있던 차는 세지 않는다. */
   private gatherCast(setup: RaceSetup): void {
     const spec = CARS.find((c) => c.id === setup.carId);
-    const lineup = setup.kind === 'challenge' || !spec ? [] : rivalLineup(spec, setup.opponents, this.raceSeed);
+    const lineup = setup.kind === 'challenge' || !spec ? [] : rivalLineup(spec, setup.opponents, this.seeds.lineup);
     this.castWait = undefined;
     if (spec === CARS[this.carIndex]) this.reviveCar();
     const mine = this.carSwap.busy;

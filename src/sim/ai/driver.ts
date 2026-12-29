@@ -17,14 +17,6 @@ export interface AiOptions {
   gripScale?: number;
 }
 
-/**
- * 상대 실력(목표 속도 배수, u = 0~1 난수): 한계의 82~92%로 조금씩 다르게 — 매번 같은 순서로 끝나지 않게.
- * 사용자 피드백(2026-12-05) "상대가 다소 어렵다"로 90~99%에서 낮췄다.
- */
-export function rivalPace(u: number): number {
-  return 0.82 + u * 0.1;
-}
-
 /** 앞차를 의식하는 거리(m). 빨리 다가갈수록 더 멀리 본다(옆으로 비켜 서는 데 2초 남짓 걸린다). */
 const LOOK_TRAFFIC = 38;
 const LOOK_TIME = 2.6;
@@ -138,6 +130,9 @@ export class AiDriver {
     const n = track.count;
     const i = Math.max(0, v.q.index);
     const speedNow = Math.abs(v.speed);
+    /** 조향이 바라보는 앞 점. 비킬 거리도 여기서 잰다: 내 자리의 주행선으로 재면, 주행선이 옆으로 빠르게 옮겨 가는 급커브에서 덜 비킨 채 앞차에 코를 댄다. */
+    const look = clamp(7 + speedNow * 0.42, 8, 38);
+    const j = (i + Math.round(look / track.spacing)) % n;
 
     // ── 교통: 앞길을 막은 차(느리거나 멈췄거나 거꾸로 오는 차). 차가 실제로 덮는 폭으로 본다 ──
     let blocker: Vehicle | undefined;
@@ -159,7 +154,6 @@ export class AiDriver {
         blockerSpeed = oSpeed;
       }
     }
-    const lineOff = this.line.offset[i]!;
     if (blocker && v.speed > blockerSpeed - 0.5) {
       // 길이 넓은 쪽(벽에서 먼 쪽)으로 비켜 선다.
       const hw = track.halfWidth[i]! - 1.4;
@@ -170,14 +164,15 @@ export class AiDriver {
       let side = leftRoom > rightRoom ? 1 : -1;
       if (Math.abs(leftRoom - rightRoom) < 0.5) side = this.sideBias;
       const want = clamp(side > 0 ? left : right, -hw, hw);
-      this.laneTarget = want - lineOff;
+      this.laneTarget = want - this.line.offset[j]!;
     } else {
-      // 옆이나 뒤에 차가 남아 있어 주행선으로 돌아가면 겹치면 아직 돌아가지 않는다.
+      // 옆이나 뒤에, 또는 다가가는 앞에 차가 남아 있어 주행선으로 돌아가면 겹치면 아직 돌아가지 않는다.
       let alongside = false;
       for (const o of others) {
         if (o === v) continue;
-        const d = this.along(o);
-        if (Math.abs(d) < lengthSpan(o, v) + v.params.halfLength + 2.3 && Math.abs(o.q.lateral - lineOff) < sideSpan(o, v) + v.params.halfWidth + 0.2) alongside = true;
+        const d = this.along(o), near = lengthSpan(o, v) + v.params.halfLength + 2.3, closing = v.speed - speedToward(o, v);
+        if (d < -near || d > (closing > 1 ? clamp(closing * LOOK_TIME, LOOK_TRAFFIC, LOOK_MAX) : near)) continue;
+        if (Math.abs(o.q.lateral - this.line.offset[Math.max(0, o.q.index)]!) < sideSpan(o, v) + v.params.halfWidth + 0.2) alongside = true;
       }
       // 빠져나오는 중(후진)에는 비켜 서려던 쪽을 잊지 않는다.
       if (!alongside && !this.recovering()) this.laneTarget = 0;
@@ -185,8 +180,6 @@ export class AiDriver {
     this.lane += clamp(this.laneTarget - this.lane, -2.2 * dt, 2.2 * dt);
 
     // ── 조향: 앞을 보며 주행선(+차선) 위 점을 향한다 ──
-    const look = clamp(7 + speedNow * 0.42, 8, 38);
-    const j = (i + Math.round(look / track.spacing)) % n;
     const hwj = track.halfWidth[j]! - 1.3;
     const lateral = clamp(this.line.offset[j]! + this.lane, -hwj, hwj);
     input.steerMode = 'direct';

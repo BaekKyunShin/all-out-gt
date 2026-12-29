@@ -1,5 +1,6 @@
 import { clamp } from '../../core/math';
 import { DMath } from '../math/detMath';
+import { SIM_STEP } from '../step';
 import type { Track } from '../track/track';
 import type { Vehicle } from '../vehicle/vehicle';
 import { gapBetween } from './outline';
@@ -24,7 +25,16 @@ export function createContact(): Contact {
 }
 
 const WALL_RESTITUTION = 0.3;
+/** 벽에 닿는 순간의 마찰. 높이면(0.9) 벽 타기는 다 막지 못하면서, 벽을 보고 선 초보의 차만 벽에 들러붙어 못 나온다. */
 const WALL_FRICTION = 0.35;
+/**
+ * 벽이 옆으로 밀어 준 만큼(m/s) 앞으로 가는 속도를 더 잃는다. 벽은 도는 힘을 얼마든지 대 주므로 값을 치르지 않으면
+ * 브레이크를 밟지 않고 벽에 기대 도는 것이 가장 빠르다. 속도만 빼고 차를 돌리지 않는다 → 벽에 닿는 느낌과 빠져나오는 법은 그대로다.
+ * 한 번에 빼지 않고 초당 이만큼(m/s)씩 떨어진 뒤까지 뺀다: 한 번에 빼면 벽이 타이어보다 센 브레이크가 되어 코너 앞에서 벽에 박는 것이 다시 이득이다.
+ */
+const WALL_DRAG_RATE = 20;
+/** 이보다 느리면(m/s) 그 비율만큼 덜 잃는다: 벽에 붙은 채 천천히 빠져나오는 차를 붙들지 않게. */
+const WALL_DRAG_SPEED = 30;
 const CAR_RESTITUTION = 0.25;
 const CAR_FRICTION = 0.3;
 
@@ -36,8 +46,19 @@ function applyImpulse(v: Vehicle, rx: number, rz: number, jx: number, jz: number
   v.yawRate += (rz * jx - rx * jz) / p.inertiaYaw;
 }
 
-/** 차와 트랙 좌우 벽의 충돌. 가장 깊이 박힌 모서리 기준으로 밀어내고 튕긴다. */
+/** 벽에 밀린 만큼 남은 것을 한 틱 치른다: 가는 방향은 그대로 두고 속도만 줄인다. */
+function dragOut(v: Vehicle): void {
+  const pay = Math.min(v.wallDrag, WALL_DRAG_RATE * SIM_STEP), speed = DMath.hypot2(v.vx, v.vz);
+  v.wallDrag -= pay;
+  const keep = 1 - pay / Math.max(speed, WALL_DRAG_SPEED);
+  v.vx *= keep;
+  v.vz *= keep;
+  v.refreshSpeed();
+}
+
+/** 차와 트랙 좌우 벽의 충돌. 가장 깊이 박힌 모서리 기준으로 밀어내고 튕긴다. 차마다 한 틱에 한 번 부른다. */
 export function resolveWalls(v: Vehicle, track: Track, out: Contact): number {
+  if (v.wallDrag > 0) dragOut(v);
   out.impulse = 0;
   out.slide = 0;
   const q = track.query(v.x, v.y, v.z, v.q, v.q.index);
@@ -108,6 +129,7 @@ export function resolveWalls(v: Vehicle, track: Track, out: Contact): number {
     const jc = -vn2 / (1 / p.mass + (crossN * crossN) / p.inertiaYaw);
     applyImpulse(v, rx, rz, jc * nx, jc * nz);
   }
+  v.wallDrag += j / p.mass;
   v.refreshSpeed();
   out.impulse = j;
   return j;

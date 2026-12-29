@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSE } from './protocol';
 import type { RaceView } from './protocol';
-import { bench, CAR, conn, CONFIG, heard, ignored, joinOf, LEAVE, MIN, ON, raceOf, racing, roomOf, seat, sends, setTo, showing, T0, wakes } from './roomTestKit';
+import { bench, CAR, conn, CONFIG, heard, ignored, joinOf, LEAVE, MIN, ON, raceOf, racing, roomOf, seat, SEC, sends, setTo, showing, T0, wakes } from './roomTestKit';
 import { EMPTY_MS, GONE_MS, IDLE_MS, LIFE_MS, LOST_MS, newRoom, nextWake, raceCapMs, RESULTS_MS } from './state';
 import type { Conn, Effect, Room, RoomCore, RoomEvent, RoomMsg, Runner } from './state';
 
@@ -280,8 +280,16 @@ describe('결승', () => {
     const b = three();
     to(b, 121_100);
     const fx = b.say(2, finish(121_000.4, 60_100.2));
-    expect(sends(fx)).toStrictEqual([['all', { t: 'room', room: b.view() }], ['all', { t: 'finish', id: 2, ms: 121_000.4, deadlineMs: 151_000.4 }]]);
-    expect(b.view().race).toMatchObject({ deadlineMs: 151_000.4, runners: [{ id: 1, ms: null }, { id: 2, laps: 2, ms: 121_000.4, bestLapMs: 60_100.2, out: false }, { id: 3 }] });
+    expect(sends(fx)).toStrictEqual([['all', { t: 'room', room: b.view() }], ['all', { t: 'finish', id: 2, ms: 121_000.4, deadlineMs: 171_000.4 }]]);
+    expect(b.view().race).toMatchObject({ deadlineMs: 171_000.4, runners: [{ id: 1, ms: null }, { id: 2, laps: 2, ms: 121_000.4, bestLapMs: 60_100.2, out: false }, { id: 3 }] });
+  });
+
+  // 30초로 굳어 있을 때는 기본 두 바퀴에서도 B 등급 차를 고른 친구가 똑같이 잘 달리고도 「완주 못 함」이 됐다(2026-12-28 검토: 36가지 가운데 28가지).
+  it.each([[1, 30], [2, 50], [3, 75], [4, 100], [5, 125]])('나머지를 기다리는 시간은 랩 수를 따른다: %i랩이면 %i초', (laps, seconds) => {
+    const b = bench(racing([1, 2], [1, 2], { config: { ...CONFIG, laps } }));
+    to(b, 121_000);
+    b.say(1, finish(121_000));
+    expect(b.view().race!.deadlineMs).toBe(121_000 + seconds * SEC);
   });
 
   it('둘째부터는 마감이 그대로다: 더 빠른 기록이 늦게 와도', () => {
@@ -289,8 +297,8 @@ describe('결승', () => {
     to(b, 121_100);
     b.say(2, finish(121_000));
     to(b, 123_000);
-    expect(sends(b.say(3, finish(119_000)))[1]).toStrictEqual(['all', { t: 'finish', id: 3, ms: 119_000, deadlineMs: 151_000 }]);
-    expect(b.view().race!.deadlineMs).toBe(151_000);
+    expect(sends(b.say(3, finish(119_000)))[1]).toStrictEqual(['all', { t: 'finish', id: 3, ms: 119_000, deadlineMs: 171_000 }]);
+    expect(b.view().race!.deadlineMs).toBe(171_000);
   });
 
   it('한 번만, 달리는 사람만, GO 뒤에만', () => {
@@ -331,9 +339,9 @@ describe('결승', () => {
 
   it('늦게 닿은 첫 결승이면 마감은 닿은 때부터 적어도 10초 뒤다', () => {
     const b = three();
-    to(b, 160_000);
+    to(b, 180_000);
     b.say(2, finish(121_000));
-    expect(b.view().race).toMatchObject({ deadlineMs: 170_000, runners: [{}, { ms: 121_000 }, {}] });
+    expect(b.view().race).toMatchObject({ deadlineMs: 190_000, runners: [{}, { ms: 121_000 }, {}] });
   });
 
   it('마감을 넘긴 기록은 완주가 아니라 멈춘 것이다(마감과 같으면 완주)', () => {
@@ -341,11 +349,11 @@ describe('결승', () => {
       const b = three();
       to(b, 121_000);
       b.say(1, finish(121_000));
-      to(b, 152_000);
+      to(b, 172_000);
       return { fx: heard(b.say(2, finish(ms))), row: runner(b, 2) };
     };
-    expect(late(151_000)).toMatchObject({ fx: ['all:room', 'all:finish'], row: { ms: 151_000, out: false } });
-    expect(late(151_000.1)).toMatchObject({ fx: ['all:room'], row: { ms: null, bestLapMs: null, out: true } });
+    expect(late(171_000)).toMatchObject({ fx: ['all:room', 'all:finish'], row: { ms: 171_000, out: false } });
+    expect(late(171_000.1)).toMatchObject({ fx: ['all:room'], row: { ms: null, bestLapMs: null, out: true } });
   });
 });
 
@@ -393,13 +401,13 @@ describe('판의 끝', () => {
   it('마감이 지나도 늦게 닿는 보고를 5초 기다린다', () => {
     const b = bench(racing([1, 2, 3], [1, 2, 3]));
     to(b, 121_000);
-    expect(wakes(b.say(1, finish(121_000.4)))).toEqual([T0 + 156_001]); // 알람은 정수 ms로만 맞출 수 있다
-    to(b, 155_900);
-    b.say(2, finish(151_000));
+    expect(wakes(b.say(1, finish(121_000.4)))).toEqual([T0 + 176_001]); // 알람은 정수 ms로만 맞출 수 있다
+    to(b, 175_900);
+    b.say(2, finish(171_000));
     expect(b.view().phase).toBe('race');
-    to(b, 156_001);
+    to(b, 176_001);
     b.wake();
-    expect(b.view().results!.map((r) => [r.id, r.ms])).toEqual([[1, 121_000.4], [2, 151_000], [3, null]]);
+    expect(b.view().results!.map((r) => [r.id, r.ms])).toEqual([[1, 121_000.4], [2, 171_000], [3, null]]);
     // 끝난 뒤에 닿은 보고
     ignored(b, 3, finish(150_000));
     ignored(b, 3, stop(6000));
@@ -440,7 +448,7 @@ describe('판의 끝', () => {
     };
     const back = lost();
     to(back, 134_000);
-    expect(wakes(back.fire(joinOf(2)))).toEqual([T0 + 156_000]);
+    expect(wakes(back.fire(joinOf(2)))).toEqual([T0 + 176_000]);
     back.say(2, finish(119_000));
     expect(back.view().results!.map((r) => [r.id, r.rank, r.ms])).toEqual([[2, 1, 119_000], [1, 2, 121_000]]);
     const gone = lost();
@@ -745,7 +753,7 @@ describe('알람 없이도 지나간 시각을 본다', () => {
     const b = bench(racing([1, 2], [1, 2]));
     to(b, 121_000);
     b.say(1, finish(121_000));
-    to(b, 155_999);
+    to(b, 175_999);
     b.say(1, { t: 'time', c: 1 });
     expect(b.view().phase).toBe('race');
     b.pass(1);

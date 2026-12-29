@@ -353,6 +353,16 @@ describe('다시 놓기(placeAt): 새 차와 같은 상태', () => {
     expect(state(a)).toEqual(state(b));
   });
 
+  it('벽에 밀려 아직 잃을 속도가 남은 채 다시 놓아도 새 차와 같다(R로 복귀한 차가 이어서 느려지지 않는다)', () => {
+    const a = new Vehicle(params);
+    a.placeAt(track, 0);
+    a.wallDrag = 12;
+    a.recover(track);
+    const b = new Vehicle(params);
+    b.placeAt(track, 0);
+    expect(state(a)).toEqual(state(b));
+  });
+
   it('후진으로 들어가기 직전에 다시 놓아도 상태 값이 새 차와 같다', () => {
     const a = aboutToReverse();
     expect(a.gearbox.gear).toBe(1);
