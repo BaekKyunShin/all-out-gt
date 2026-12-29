@@ -9,8 +9,8 @@ import { Vehicle } from '../../sim/vehicle/vehicle';
 import type { CarModel } from '../car/buildCar';
 import { CarFx } from './carFx';
 
-/** 배기구 뒤로 d, 위로 y(배기구 기준 m), 차 옆으로 x에 떠 있는 불길 한 점. len = 차의 앞뒤로 그려지는 길이, a = 진하기, blue = 파란 빛의 세기. */
-interface Puff { d: number; y: number; x: number; len: number; a: number; blue: number }
+/** 배기구 뒤로 d, 위로 y(배기구 기준 m), 차 옆으로 x에 떠 있는 불길 한 점. len = 차의 앞뒤로 그려지는 길이, size = 폭, a = 진하기, blue = 파란 빛의 세기. */
+interface Puff { d: number; y: number; x: number; len: number; size: number; a: number; blue: number }
 interface Setup { speed: number; look?: Conditions; slope?: number; pitch?: number; pipes?: Vector3[]; pops?: number[]; nitro?: boolean; seconds?: number; fps?: number }
 const PIPE = new Vector3(0.6, 0.3, -2);
 
@@ -49,7 +49,7 @@ function run({ speed, look, slope = 0, pitch = 0, pipes = [PIPE, PIPE.clone().se
       const size = pos[i * 4 + 3]!, along = new Vector3(vel[i * 3]!, vel[i * 3 + 1]!, vel[i * 3 + 2]!), fast = along.length();
       // 셰이더(particleRenderer)의 모양: iVel 쪽으로 speed × 0.035만큼 길다. 비스듬하면 차의 앞뒤로는 그만큼 짧다.
       const len = size + (fast > 0.5 ? fast * 0.035 * Math.abs(along.normalize().dot(back)) : 0);
-      return { d: PIPE.z - at.z, y: at.y - PIPE.y, x: at.x, len, a: col[i * 4 + 3]!, blue: col[i * 4 + 2]! };
+      return { d: PIPE.z - at.z, y: at.y - PIPE.y, x: at.x, len, size, a: col[i * 4 + 3]!, blue: col[i * 4 + 2]! };
     }));
   }
   return frames;
@@ -111,10 +111,15 @@ describe('부스트 불길', () => {
     expect(run({ speed: 30, look: resolveConditions('night', 'clear') })[0]![0]!.blue).toBeCloseTo(run({ speed: 30 })[0]![0]!.blue, 5);
   });
 
-  it('팡팡 불덩이는 배기구가 넷이어도 둘인 차와 같은 양이다', () => {
-    const four = [0.7, 0.55, -0.55, -0.7].map((x) => PIPE.clone().setX(x));
-    const count = (pipes?: Vector3[]): number => run({ speed: 30, pipes, pops: [0.8], seconds: 1 / 60 })[0]!.length;
-    expect(count(four)).toBeGreaterThanOrEqual(count() * 0.8);
-    expect(count(four)).toBeLessThanOrEqual(count() * 1.2);
+  it('팡팡 불덩이는 배기구가 넷이어도 둘인 차와 같은 양 · 같은 크기다', () => {
+    const four = [0.7, -0.7, 0.55, -0.55].map((x) => PIPE.clone().setX(x));
+    const pop = (pipes?: Vector3[]): Puff[] => run({ speed: 30, pipes, pops: [0.8], seconds: 1 / 60 })[0]!;
+    const area = (f: Puff[]): number => f.reduce((sum, p) => sum + p.a * p.size ** 2, 0);
+    expect(pop(four).length / pop().length).toBeGreaterThan(0.8);
+    expect(pop(four).length / pop().length).toBeLessThan(1.2);
+    expect(area(pop(four)) / area(pop())).toBeGreaterThan(0.7);
+    expect(area(pop(four)) / area(pop())).toBeLessThan(1.3);
+    // 큰 불덩이는 양쪽에 하나씩
+    expect(pop(four).filter((p) => p.size > 0.4).map((p) => Math.sign(p.x)).sort()).toEqual([-1, 1]);
   });
 });

@@ -11,6 +11,8 @@ describe('배기구 자리', () => {
   it('차 열두 종에 모두 있고, 전기차에는 배기구가 없다', () => {
     expect(Object.keys(EXHAUSTS).sort()).toEqual(CARS.map((c) => c.id).sort());
     for (const car of CARS) expect(exhaustsOf(car).length > 0, car.id).toBe(!car.engine.electric);
+    // 넷이면 앞의 둘이 양쪽이다(팡팡의 큰 불덩이가 거기서 나온다 — carFx.ts)
+    for (const pipes of CARS.map(exhaustsOf)) if (pipes.length > 2) expect(Math.sign(pipes[0]!.x)).toBe(-Math.sign(pipes[1]!.x));
   });
 
   it('잰 값이 없는 차는 뒤 범퍼 아래 양쪽으로 어림하고, 전기차면 없다', () => {

@@ -475,14 +475,14 @@ export class CarFx {
     if (v.params.engine.electric) return;
     this.standOn(undefined, v.q);
     const n = Math.round(((2 + 6 * p) * 2) / model.exhausts.length), grow = 0.6 + 0.6 * p;
-    for (const e of model.exhausts) {
+    model.exhausts.forEach((e, i) => {
       this.pipe(e, model);
       for (let k = 0; k < n; k++) {
-        const core = k === 0 && p > 0.5;
-        const look = core ? POP_CORE : POP;
+        // 큰 불덩이는 양쪽에 하나씩(배기구가 넷이면 앞의 둘이 양쪽이다 — exhausts.ts)
+        const core = k === 0 && p > 0.5 && i < 2, look = core ? POP_CORE : POP;
         this.puff(v, dt, 0, 2 + Math.random() * 6 * (0.5 + p), 1.4, { ...look, size0: look.size0 * (core ? 1 : 0.7 + Math.random() * 0.6) * grow });
       }
-    }
+    });
   }
 
   dispose(): void {
