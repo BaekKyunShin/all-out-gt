@@ -17,7 +17,8 @@ describe('공개 주소', () => {
     for (const old of OLD_HOSTS) expect(text).not.toContain(old);
   });
 
-  it('휴대폰 초대 안내가 PC에서 칠 주소를 알려 준다', () => {
+  it('휴대폰 첫 화면과 초대 안내가 PC에서 칠 주소를 알려 준다', () => {
+    expect(read('site/index.html')).toContain(`<p class="hero__note only-touch">PC 전용이에요. PC에서 <strong>${HOST}</strong>을`);
     expect(read('site/index.html')).toContain(`PC에서 ${HOST}</span>에 접속해`);
   });
 });
@@ -71,6 +72,26 @@ describe('옛 주소의 영구 이동(vercel.json)', () => {
 
   it('새 주소와 미리보기 주소는 걸리지 않는다(돌고 도는 이동 방지)', () => {
     for (const host of [HOST, `www.${HOST}`, 'all-out-gt-abc123.vercel.app', 'my-all-out-gt.vercel.app']) expect(target(host, '/'), host).toBeUndefined();
+  });
+});
+
+describe('30분마다 도는 점검(.github/workflows/room-status.yml)', () => {
+  // 주석(#)은 뺀다: 하지 않는 일의 까닭이 적혀 있다
+  const steps = read('.github/workflows/room-status.yml').replace(/^\s*#.*$/gm, '');
+
+  it('방 서버와 함께 첫 화면과 게임도 본다 — 사이트가 꺼지면 깃헙이 메일로 알린다', () => {
+    expect(steps).toContain('for page in / /play/; do');
+    expect(steps).toContain(`"${SITE}$page"`);
+    expect(steps).toContain('https://all-out-gt-room.pages.dev/status');
+  });
+
+  it('/api는 부르지 않는다: 부를 때마다 DB가 깨어 한 달 무료 몫을 쓴다', () => {
+    expect(steps).not.toContain('/api');
+  });
+
+  it('두 점검은 따로 돈다 — 한쪽이 깨져도 다른 쪽을 본다', () => {
+    expect([...steps.matchAll(/^ {2}(\w+):\n {4}name:/gm)].map((m) => m[1])).toEqual(['site', 'status']);
+    expect(steps).not.toContain('needs:');
   });
 });
 

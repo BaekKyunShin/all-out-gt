@@ -179,3 +179,46 @@ describe('기록 도전 키', () => {
     expect(kb.isDown('throttle')).toBe(false);
   });
 });
+
+describe('조합키(⌘ · Ctrl · Alt)와 함께 누른 글자 키는 브라우저의 단축키다', () => {
+  const CHORDS = [{ metaKey: true }, { ctrlKey: true }, { altKey: true }];
+  const press = (t: EventTarget, code: string, extra: object = {}): Event => {
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { code, repeat: false, ...extra });
+    t.dispatchEvent(e);
+    return e;
+  };
+
+  it('⌘R · Ctrl+R(새로 고침)을 막지 않고 「트랙으로 복귀」로도 읽지 않는다: 달리다 새로 고치면 차가 멈춰 섰다', () => {
+    const t = new EventTarget();
+    const kb = new KeyboardInput(t);
+    for (const chord of CHORDS) {
+      expect(press(t, 'KeyR', chord).defaultPrevented).toBe(false);
+      expect(kb.wasPressed('reset')).toBe(false);
+      expect(kb.isDown('reset')).toBe(false);
+    }
+    expect(press(t, 'KeyR').defaultPrevented).toBe(true);
+    expect(kb.wasPressed('reset')).toBe(true);
+  });
+
+  it('게임이 쓰는 다른 글자 키도 같다(⌘C 복사 · ⌘[ 뒤로)', () => {
+    const t = new EventTarget();
+    const kb = new KeyboardInput(t);
+    for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) {
+      for (const code of codes.filter((c) => /^(Key|Bracket)/.test(c))) {
+        expect(press(t, code, { metaKey: true }).defaultPrevented, code).toBe(false);
+        expect(kb.wasPressed(action as keyof typeof DEFAULT_BINDINGS), code).toBe(false);
+      }
+    }
+  });
+
+  it('운전 키는 조합키를 누른 채여도 그대로다: Ctrl에 손을 얹고 달리는 사람이 조작을 잃지 않는다', () => {
+    for (const chord of CHORDS) {
+      const t = new EventTarget();
+      const kb = new KeyboardInput(t);
+      for (const code of ['ArrowUp', 'ArrowRight', 'Space', 'ShiftLeft']) expect(press(t, code, chord).defaultPrevented, code).toBe(true);
+      expect(kb.readDriver(emptyInput())).toMatchObject({ throttle: 1, steer: 1, handbrake: true, nitro: true });
+      key(t, 'keyup', 'ArrowUp', chord);
+      expect(kb.readDriver(emptyInput()).throttle).toBe(0);
+    }
+  });
+});

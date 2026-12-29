@@ -198,7 +198,8 @@ beforeAll(async () => {
   await page.viewport(320, 180);
   const canvas = document.createElement('canvas'), ui = document.createElement('div');
   document.body.append(canvas, ui);
-  game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1&autopilot=1&timescale=8'));
+  // seed: 혼자 하는 레이스는 상대와 실력을 판마다 새로 뽑는다 → 두 판을 견주려면 고정한다
+  game = new Game(canvas, ui, parseLaunchParams('?track=coast&quality=low&devmodel=1&autopilot=1&timescale=8&seed=7'));
   inside = game as unknown as Inside;
   game.showMenu();
   Object.assign(inside, { raceShow: { intro: true, finish: true } }); // 사람이 달리는 레이스의 연출. 방에는 그래도 없다
@@ -679,6 +680,21 @@ describe('Game.startRoom — 창을 떠난 동안', () => {
     await new Promise((ok) => setTimeout(ok, 400));
     expect(session.ticks).toBe(40);
     game.setPresence('here');
+  });
+
+  it('그래픽 장치가 멈춰도(halt) 판은 이어 간다: 친구들이 달리고 있어 멈출 수 없다. 창 앞에 있어도 그리지 않는다', async () => {
+    const room = begin({ ai: [] });
+    draw(room, 10);
+    try {
+      game.halt();
+      game.setPresence('here');
+      room.now = room.race.goAt + 60 * TICK + 0.01;
+      await beats(60);
+      expect(game.racing).toBe(false);
+    } finally {
+      game.halted = false; // 게임 하나를 나눠 쓴다
+      game.setPresence('here');
+    }
   });
 
   it('방의 판은 창을 떠나기만 해도 소리를 끄고 돌아오면 켠다. 혼자 할 때는 탭을 가렸을 때만. 설정에서 바꾼 크기도 돌아온 뒤에 들린다', () => {

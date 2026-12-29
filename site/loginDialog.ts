@@ -11,6 +11,7 @@
  *   Enter는 게임 카드와 같다 — 다 맞으면 보내기(requestSubmit — 폼 보내기), 아니면 고칠 칸으로. 한글 조합 중의 Enter는 조합만 끝낸다.
  * - 성공하면 게임과 같은 로그인 기억(src/online/account.ts AccountState.set — 번호·닉네임 + 마지막 닉네임)을 쓰고 창을 닫은 뒤 onSignedIn.
  *   로그인 열쇠는 서버가 준 HttpOnly 쿠키(같은 출처) — 둘이 있으니 「게임 시작」을 누르면 게임도 로그인한 채로 열린다.
+ * - 계정 만들기의 마지막 줄은 나이 확인(웹 체크 상자 그대로 — Space로 켜고 끄고, Enter는 게임 카드처럼 표시한 뒤 보내기)과 개인정보 처리방침 링크.
  * - 칸 아래 한 줄은 계정 만들기만(게임 카드와 같다 — 로그인은 서버 답만 단추 위 한 줄로). 닉네임 칸 아래 한 줄은 바뀔 때만 다시 쓴다(aria-live — 같은 말을 거듭 읽지 않게).
  */
 import { AccountState } from '../src/online/account';
@@ -19,7 +20,7 @@ import { NICK_MAX } from '../src/online/nickname';
 import type { AccountAnswer } from '../src/online/types';
 import type { StorageLike } from '../src/save/store';
 import { ACCOUNT_TEXT, SUBMIT_LABEL, canSubmit, confirmHint, nickHint, passwordHint, type Hint } from '../src/ui/online/accountModel';
-import { loginController, type CardField, type LoginMode, type LoginView } from './login';
+import { loginController, type CardField, type CardStop, type LoginMode, type LoginView } from './login';
 
 export interface LoginDialogOptions {
   dialog: HTMLDialogElement;
@@ -57,19 +58,23 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
   };
   const form = q<HTMLFormElement>('[data-login-form]');
   const panel = q<HTMLElement>('[role="tabpanel"]');
-  const note = q<HTMLElement>('[data-login-note]');
   const error = q<HTMLElement>('[data-login-error]');
   const submit = q<HTMLButtonElement>('[data-login-submit]');
   const dots = q<HTMLElement>('[data-login-dots]');
   const tabs = Object.fromEntries(MODES.map((m) => [m, q<HTMLButtonElement>(`[data-login-tab="${m}"]`)])) as Record<LoginMode, HTMLButtonElement>;
   const field = (k: CardField) => ({ row: q<HTMLElement>(`[data-login-row="${k}"]`), input: q<HTMLInputElement>(`[data-login-input="${k}"]`), hint: q<HTMLElement>(`[data-login-hint="${k}"]`) });
   const f = { nick: field('nick'), password: field('password'), again: field('again') };
+  const ageRow = q<HTMLElement>('[data-login-row="age"]');
+  const age = q<HTMLInputElement>('[data-login-age]');
+  /** 채워야 하는 자리마다 초점을 받는 것. */
+  const stops: Record<CardStop, HTMLElement> = { nick: f.nick.input, password: f.password.input, again: f.again.input, age };
 
   // 문구·길이는 게임과 같은 곳에서(HTML에는 자리만)
   f.nick.input.maxLength = NICK_MAX;
   tabs.login.textContent = SUBMIT_LABEL.login.idle;
   tabs.signup.textContent = ACCOUNT_TEXT.signupTab;
-  note.textContent = ACCOUNT_TEXT.forget;
+  q<HTMLElement>('[data-login-age-label]').textContent = ACCOUNT_TEXT.age;
+  q<HTMLElement>('[data-login-policy]').textContent = ACCOUNT_TEXT.policy;
 
   /** 창을 연 단추(닫히면 초점을 돌려준다 — 로그인에 성공해 닫을 때는 부른 쪽이 정하니 비운다). */
   let opener: HTMLElement | null = null;
@@ -117,12 +122,13 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     for (const k of FIELDS) if (f[k].input.value !== values[k]) f[k].input.value = values[k];
     f.password.input.setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
     f.again.row.hidden = !signup;
+    ageRow.hidden = !signup;
+    age.checked = v.age;
     paint('nick', signup ? nickHint(v.nickCheck, v.nick) : undefined);
-    paint('password', signup ? passwordHint(v.password, v.passwordLeft) : undefined);
-    paint('again', signup ? confirmHint(v.password, v.again, v.againLeft) : undefined);
+    paint('password', signup ? passwordHint(v.password, v.passwordLeft, v.nick) : undefined);
+    paint('again', signup ? confirmHint(v.password, v.again, v.againLeft, v.nick) : undefined);
     for (const k of FIELDS) f[k].row.classList.toggle('is-quiet', !signup);
     dots.dataset.s = signup ? v.nickCheck.kind : 'idle';
-    note.hidden = !signup;
     if (error.textContent !== (v.error ?? '')) error.textContent = v.error ?? '';
     const busy = v.busy;
     form.classList.toggle('is-busy', busy);
@@ -130,7 +136,7 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     submit.textContent = busy ? SUBMIT_LABEL[v.mode].busy : SUBMIT_LABEL[v.mode].idle;
     submit.classList.toggle('is-busy', busy);
     submit.setAttribute('aria-busy', String(busy));
-    const ready = canSubmit({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, locked: v.locked });
+    const ready = canSubmit({ mode: v.mode, nick: v.nickCheck, nickValue: v.nick, password: v.password, again: v.again, age: v.age, locked: v.locked });
     // 보내는 동안은 단추를 끄지 않는다(초점이 떨어지지 않게) — 두 번 보내기는 상태가 막는다
     submit.disabled = !ready && !busy;
   };
@@ -158,7 +164,7 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     c.open();
     dialog.showModal();
     dialog.scrollTop = 0;
-    f[c.firstField()].input.focus();
+    stops[c.firstField()].focus();
     o.onToggle?.(true);
   };
 
@@ -202,12 +208,13 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     input.addEventListener('input', (e) => c.input(k, input.value, composing[k] || (e as InputEvent).isComposing === true));
     input.addEventListener('blur', () => c.leave(k));
   }
+  age.addEventListener('change', () => c.setAge(age.checked));
 
   for (const m of MODES) {
     tabs[m].addEventListener('click', (e) => {
       c.setMode(m);
       // 마우스로 누름(detail = 누른 횟수): 그 탭의 첫 빈칸으로. 키보드로 누른 click은 detail 0 — 탭에 그대로
-      if (e.detail > 0) f[c.firstField()].input.focus();
+      if (e.detail > 0) stops[c.firstField()].focus();
     });
   }
   q('[data-login-tabs]').addEventListener('keydown', (e) => {
@@ -223,20 +230,21 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
 
   form.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
-    const k = FIELDS.find((key) => f[key].input === e.target);
-    if (!k) return; // 탭 · 닫기 · 보내기 단추의 Enter는 그 단추를 누른다
+    const k = (Object.keys(stops) as CardStop[]).find((key) => stops[key] === e.target);
+    if (!k) return; // 탭 · 닫기 · 처리방침 · 보내기 단추의 Enter는 그것을 누른다
     e.preventDefault();
     const to = c.enterTarget(k);
     if (to === 'submit') {
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
       else void send();
-    } else if (to) f[to].input.focus();
+    } else if (to === 'check') c.setAge(true);
+    else if (to) stops[to].focus();
   });
 
   const send = async (): Promise<void> => {
     const outcome = await c.submit();
     // 보내기 단추에서 보냈는데 단추가 꺼졌으면(비밀번호를 비움 · 잠금 · 닉네임 거절) 초점이 꺼진 단추에 남지 않게 고칠 칸으로
-    if (outcome === 'failed' && dialog.open && submit.disabled && doc.activeElement === submit) f[c.firstField()].input.focus();
+    if (outcome === 'failed' && dialog.open && submit.disabled && doc.activeElement === submit) stops[c.firstField()].focus();
   };
   form.addEventListener('submit', (e) => {
     e.preventDefault();

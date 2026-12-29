@@ -1,4 +1,4 @@
-import type { Scene, WebGLRenderer } from 'three';
+import type { Object3D, Scene, WebGLRenderer } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { Game } from './Game';
@@ -254,6 +254,82 @@ describe('Game.setTrack — 실행 중 트랙 바꾸기', () => {
     game.showMenu();
     game.beginRace({ ...RACE, trackId: 'alpine', timeOfDay: 'night' });
     expect(g.mode).toBe('race');
+  });
+
+  describe('바꾼 서킷의 셰이더는 덮인 채로 먼저 다 만든다: 그리면 한 벌씩 만들며 기다려, 처음 여는 윈도우 PC는 3초 넘게 굳는다', () => {
+    /** 장면 전체를 미리 컴파일하는 것만 붙잡는다. */
+    function holdCompile(g: Late): { asked: () => number; finish: () => void; drawn: () => number } {
+      const inside = g as unknown as { precompile(root: Object3D, ms?: number): Promise<void>; pipeline: { render(dt: number): void } };
+      const real = inside.precompile.bind(inside), held: (() => void)[] = [];
+      let asked = 0;
+      inside.precompile = (root, ms) => {
+        if (root !== g.scene) return real(root, ms);
+        asked++;
+        return new Promise((done) => held.push(done));
+      };
+      const render = vi.spyOn(inside.pipeline, 'render');
+      return { asked: () => asked, finish: () => held.splice(0).forEach((done) => done()), drawn: () => render.mock.calls.splice(0).length };
+    }
+
+    it('다 만들 때까지 그리지 않고 가림막도 걷지 않는다. 다 되면 그린 뒤 걷는다', { timeout: 120_000 }, async () => {
+      const { game, g, frame, curtain } = menuGame('?track=coast');
+      const shaders = holdCompile(g);
+      game.previewTrack('city');
+      while (game.trackId !== 'city') await frame();
+      expect(shaders.asked()).toBe(1);
+      while (!g.sceneUp) await frame();
+      shaders.drawn();
+      for (let k = 0; k < 70; k++) await frame(); // 가림막이 저절로 걷히는 1초보다 길게
+      expect([shaders.drawn(), curtain(), g.trackPreview.busy]).toEqual([0, '1', true]);
+      shaders.finish();
+      for (let k = 0; k < 600 && g.trackPreview.busy; k++) await frame();
+      expect(shaders.drawn()).toBeGreaterThan(2);
+      expect(curtain()).toBe('0');
+    });
+
+    it('고르자마자 출발해도 다 만든 뒤에 레이스가 시작된다', { timeout: 120_000 }, async () => {
+      const { game, g, frame } = menuGame('?track=coast');
+      const shaders = holdCompile(g);
+      game.beginRace({ ...RACE, trackId: 'city' });
+      while (game.trackId !== 'city' || !g.sceneUp) await frame();
+      for (let k = 0; k < 20; k++) await frame();
+      expect(g.mode).toBe('menu');
+      shaders.finish();
+      await frame();
+      await frame();
+      expect(g.mode).toBe('race');
+    });
+
+    it('만드는 중에 판이 시작되면(친구 방은 기다려 주지 않는다) 아직 다 덮여 있을 때 그린다 — 가림막이 걷히다 말고 굳지 않게', { timeout: 120_000 }, async () => {
+      const { game, g, frame, curtain } = menuGame('?track=coast');
+      const shaders = holdCompile(g);
+      game.previewTrack('city');
+      while (game.trackId !== 'city') await frame();
+      shaders.drawn();
+      await frame();
+      expect([shaders.asked(), shaders.drawn(), curtain()]).toEqual([1, 0, '1']);
+      (g as unknown as { launch(setup: object): void }).launch({ ...RACE, trackId: 'city' });
+      await frame();
+      expect([g.mode, shaders.drawn() > 0, curtain()]).toEqual(['race', true, '1']);
+    });
+
+    it('덮이지 않은 채 바꾸거나 다 만들기 전에 걷히면 기다리지 않고 바로 그린다(멈춘 그림이 보이지 않게)', { timeout: 120_000 }, async () => {
+      const { game, g, frame } = menuGame('?track=coast');
+      const shaders = holdCompile(g);
+      await frame();
+      game.setTrack('city');
+      shaders.drawn();
+      await frame();
+      expect(shaders.asked()).toBe(0);
+      expect(shaders.drawn()).toBeGreaterThan(0);
+      game.previewTrack('coast');
+      while (game.trackId !== 'coast') await frame();
+      expect(shaders.asked()).toBe(1);
+      (g.trackPreview as unknown as { cancel(): void }).cancel();
+      shaders.drawn();
+      await frame();
+      expect(shaders.drawn()).toBeGreaterThan(0);
+    });
   });
 
   it('자료가 끝내 오지 않아도 17초를 기다린 뒤에는 대신 까는 땅으로 연다', { timeout: 120_000 }, async () => {

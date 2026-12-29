@@ -1,3 +1,4 @@
+import { assetUrl } from '../../../../core/assetUrl';
 import metaJson from '../../../../data/canyonMeta.json';
 import type { HeightsMeta } from '../land/heightCodec';
 import type { LandPlace } from './landFile';
@@ -32,7 +33,7 @@ export interface CanyonMeta {
 /** scripts/assets/canyon.mjs가 만든다. */
 export const CANYON_META = metaJson as unknown as CanyonMeta;
 
-export const canyonUrl = (file: string): string => `${import.meta.env.BASE_URL}assets/canyon/${file}`;
+export const canyonUrl = (file: string): string => assetUrl(`assets/canyon/${file}`);
 
 /** 화면 밖을 거르는 묶음 한 변(m). 성긴 풍경은 한 묶음이다(차 그늘과 뒤를 받치는 겹이 통째로 쓴다). */
 export const LAND_CELL: Record<LandLevel, number> = { full: 240, lite: 240, far: 1440, floor: Infinity, probe: Infinity, under: Infinity };

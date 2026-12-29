@@ -21,9 +21,10 @@ import {
   Vector2,
   type Texture,
 } from 'three';
+import { assetUrl } from '../../core/assetUrl';
 import { clamp } from '../../core/math';
 import { patchMaterial } from '../core/materialPatch';
-import { sceneTexture } from '../core/pendingLoads';
+import { refill, sceneTexture } from '../core/pendingLoads';
 import { ROAD_SSR_UNIFORMS, SSR_RECEIVER_GLSL, ssrAlphaGlsl, ssrRadianceGlsl } from '../core/ssrState';
 import { WET_GLSL, WET_UNIFORMS } from '../weather/wetSurface';
 import { BOXES_MAX, ROAD_STAGE_UNIFORMS } from './roadStage';
@@ -40,8 +41,8 @@ const photoCache = new Map<string, Texture>();
 export function photoTexture(key: string, map: 'color' | 'normal' | 'orm'): Texture {
   const id = `${key}_${map}`;
   const hit = photoCache.get(id);
-  if (hit) return hit;
-  const t = sceneTexture(`${import.meta.env.BASE_URL}assets/textures/${id}.jpg`);
+  if (hit) return refill(hit);
+  const t = sceneTexture(assetUrl(`assets/textures/${id}.jpg`));
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   t.anisotropy = 8;

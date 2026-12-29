@@ -1,5 +1,5 @@
 // Vercel 함수 묶기: `vercel build`가 만든 함수(.vercel/output/functions/api/<경로>.func)를 api/<경로>.ts의 한 파일 묶음(Vite SSR 빌드)으로 바꿔 끼운다.
-// 실행: npm run build:vercel (= vercel build --prod --yes && node scripts/build/functions.mjs — CLAUDE.md 배포 절). 이 파일만 다시 돌려도 된다(같은 결과).
+// 실행: npm run build:vercel (= vercel build --prod --yes → 이것 → cacheRules.mjs — CLAUDE.md 배포 절). 이 파일만 다시 돌려도 된다(같은 결과).
 // 까닭: Vercel Node 빌더는 TS를 파일마다 JS로 옮기기만 하고 import를 묶지 않는다. 저장소는 "type": "module"이고 src·server는 확장자 없는 import와
 //   JSON import(handlingMeta.json)를 써서, 그대로 올리면 Node ESM이 ERR_MODULE_NOT_FOUND로 함수를 띄우지 못한다(2026-12-12 확인).
 // 모든 함수를 임시 폴더(.vercel/functions-staging-*)에 묶고, 함수마다 새 Node 프로세스로 불러 설정 없이(DATABASE_URL 없음) 500 server로 답하는지·

@@ -262,7 +262,7 @@ async function signedIn(req: Request, deps: Deps, r: Outcome<SignedIn>): Promise
 }
 
 /** 계정·레이스 판·친구 방 결과의 실패 이름 → 상태(server/outcome.ts). */
-const OUTCOME_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, limited: 429 } as const satisfies Readonly<Record<OutcomeError, number>>;
+const OUTCOME_STATUS = { nick: 400, password: 400, body: 400, auth: 401, taken: 409, version: 409, limited: 429 } as const satisfies Readonly<Record<OutcomeError, number>>;
 
 function outcomeFailure(r: Failure): Response {
   return fail(OUTCOME_STATUS[r.error], r.error, r.detail, retryAfter(r.retryAfterSec));

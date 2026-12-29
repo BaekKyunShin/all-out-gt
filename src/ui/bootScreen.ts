@@ -1,9 +1,12 @@
+import './kit/tokens.css';
+import './bootScreen.css';
+
 /**
  * 첫 화면 로딩(index.html의 #boot — 모양은 그 HTML과 <style>에 있다): JS가 돌기 전 첫 그림부터 그늘·로고·막대가 서서
  * 무거운 시작(장면 짓기·첫 프레임 — 주 스레드가 1~3초 멈춘다) 동안 빈 화면이 보이지 않는다. 막대는 transform 애니메이션이라 합성기가 돌린다.
  * 걷는 때는 이번 실행을 여는 길마다 다르다(App.ts bootEnd): 타이틀은 같은 자리에서 로고를 넘겨받고(handOffLogo) 막대는 장면이 밝아지기
  * 시작할 때까지 남는다. 다 걷으면 지우지 않고 숨겨 둔다 — 품질을 바꿔 다시 열기 직전에 다시 띄운다(다시 열린 페이지의 첫 그림과 같은 화면).
- * 상태는 요소의 class(is-bar 막대만 · is-out 걷는 중 · is-failed 시작 못 함)와 hidden이다.
+ * 상태는 요소의 class(is-bar 막대만 · is-out 걷는 중 · is-failed 시작하지 못했거나 멈췄다는 안내)와 hidden이다.
  *
  * 사진(#boot-art — 캔버스 바로 뒤·메뉴 아래)은 따로 걷는다: 메뉴로 시작하면 장면이 밝아지기 시작할 때(releaseArt — 그 전에 로딩 화면을
  * 걷어도 메뉴 뒤의 가림막으로 남는다), 바로 달리면 로딩 화면과 함께. 상태는 class(is-out 걷는 중 · is-late 서서히 나타남)와 hidden.
@@ -17,6 +20,12 @@ export const BOOT_FADE_MS = 300;
 export const BOOT_FALLBACK_MS = 100;
 /** 무거운 시작 전에 사진을 길어야 이만큼(ms) 기다린다(그 뒤에 오면 무거운 시작이 끝날 때 서서히 나타난다). */
 export const ART_WAIT_MS = 250;
+
+/** 안내에 붙는 할 일 하나. */
+export interface BootAct {
+  label: string;
+  run(): void;
+}
 
 export class BootScreen {
   private readonly el: HTMLElement;
@@ -88,6 +97,15 @@ export class BootScreen {
    * 까닭이 WebGL2를 못 쓰는 브라우저면 data-fail-webgl — 랜딩의 안내 시트와 같은 뜻: 새로 고침으로는 풀리지 않는다).
    */
   fail(reason?: 'webgl'): void {
+    const { dataset } = this.status ?? {};
+    this.tell((reason === 'webgl' ? dataset?.failWebgl : dataset?.fail)?.split('\n') ?? []);
+  }
+
+  /**
+   * 막대 자리에 안내를 띄운다. 숨었어도 다시 보인다: 첫 줄은 무슨 일인가, 나머지 줄(.boot-sub)은 어떻게 하나 — 읽어 주는 글은 줄바꿈 그대로다.
+   * act가 있으면 그 아래 단추 하나(포커스해 두어 Enter로도 누른다 — 한 번만 듣는다). 되돌리는 것은 show.
+   */
+  tell([lead, ...rest]: readonly string[], act?: BootAct): void {
     this.stopTimer();
     // 사진은 둔다(안내는 그늘이 가장 진한 막대 자리).
     this.showArt();
@@ -95,11 +113,8 @@ export class BootScreen {
     this.el.classList.add('is-failed');
     this.el.hidden = false;
     const status = this.status;
-    const text = reason === 'webgl' ? status?.dataset.failWebgl : status?.dataset.fail;
-    if (!status || !text) return;
+    if (!status || lead === undefined) return;
     status.dataset.idle ??= status.textContent ?? '';
-    // 첫 줄(무엇이 안 되나)은 그대로, 나머지 줄(어떻게 하나)은 보조 줄(.boot-sub)로 — 읽어 주는 글은 줄바꿈 그대로다.
-    const [lead = '', ...rest] = text.split('\n');
     status.replaceChildren(
       lead,
       ...rest.flatMap((line) => {
@@ -109,6 +124,14 @@ export class BootScreen {
         return ['\n', sub];
       }),
     );
+    if (!act) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'boot-act';
+    button.textContent = act.label;
+    button.addEventListener('click', () => act.run(), { once: true });
+    status.append(button);
+    button.focus({ preventScroll: true });
   }
 
   private get status(): HTMLElement | null {
@@ -182,17 +205,6 @@ export function bootScreen(doc: Document = document): BootScreen | undefined {
  * 받지 못했다는 오류를 기다리지 않는 까닭: 사파리는 그 오류보다 스크립트를 먼저 돌린다.
  */
 export const gameStyled = (doc: Document = document): boolean => (doc.defaultView ?? window).getComputedStyle(doc.documentElement).getPropertyValue('--panel-strong') !== '';
-
-/** 이 브라우저가 WebGL2 문맥을 만들 수 있는가(시작하지 못한 까닭이 브라우저인지 가른다 — site/device.ts hasWebGL2와 같은 방법). 시험한 문맥은 바로 놓는다. */
-export function supportsWebGL2(doc: Pick<Document, 'createElement'> = document): boolean {
-  try {
-    const gl = doc.createElement('canvas').getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return Boolean(gl);
-  } catch {
-    return false;
-  }
-}
 
 export interface PaintClock {
   raf(cb: () => void): unknown;

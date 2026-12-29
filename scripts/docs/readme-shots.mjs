@@ -117,7 +117,7 @@ for (const shot of SHOTS) {
 
 // ── 결과표: 1랩·8배속으로 끝까지 ──
 if (want('results')) {
-  const page = await open(`${BASE}&ai=7&laps=1&autopilot=1&cine=0&timescale=8&track=coast&tod=sunset&weather=clear`);
+  const page = await open(`${BASE}&ai=7&laps=1&autopilot=1&cine=0&seed=7&timescale=8&track=coast&tod=sunset&weather=clear`);
   await page.locator('.hud-results').waitFor({ timeout: 200_000 });
   await page.waitForTimeout(4000);
   await save(page, 'results');

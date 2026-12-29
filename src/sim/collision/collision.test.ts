@@ -76,6 +76,56 @@ describe('resolveWalls', () => {
   });
 });
 
+// 벽은 도는 힘을 얼마든지 대 준다. 닿는 순간의 마찰만으로는 브레이크를 밟지 않고 벽에 기대 도는 것이 가장 빨랐다(2026-12-28 검토, wallRide.test.ts).
+describe('벽에 밀린 만큼 느려진다', () => {
+  /** 왼쪽 벽에 비스듬히(deg) 닿게 한 뒤, 벽에서 떼어 놓고 seconds초 동안 벽 충돌만 돌린다(엔진 · 타이어 · 공기는 없다). */
+  function graze(kmh: number, deg: number, seconds = 3) {
+    const { halfLength, halfWidth } = deriveParams(spec), a = (deg * Math.PI) / 180;
+    const v = car(8.01 - halfLength * Math.sin(a) - halfWidth * Math.cos(a), a); // 왼쪽 앞 모서리가 1cm 박혔다
+    v.setSpeed(kmh / 3.6);
+    const pushed = resolveWalls(v, track, createContact()) / v.params.mass;
+    v.x -= (v.q.tz / Math.hypot(v.q.tx, v.q.tz)) * 5;
+    v.z += (v.q.tx / Math.hypot(v.q.tx, v.q.tz)) * 5;
+    const after = Math.hypot(v.vx, v.vz), dir = Math.atan2(v.vx, v.vz), yaw = v.yaw, yawRate = v.yawRate, speeds = [after];
+    for (let t = 0; t < seconds * 120; t++) {
+      expect(resolveWalls(v, track, createContact())).toBe(0);
+      speeds.push(Math.hypot(v.vx, v.vz));
+    }
+    return { v, pushed, after, lost: after - speeds.at(-1)!, speeds, turned: Math.atan2(v.vx, v.vz) - dir, yaw: v.yaw - yaw, yawRate: v.yawRate - yawRate };
+  }
+
+  it('벽이 옆으로 밀어 준 만큼 앞으로 가는 속도를 잃는다: 스치면 조금, 세게 박으면 많이', () => {
+    for (const [kmh, deg] of [[180, 2], [180, 8], [250, 15]] as const) {
+      const r = graze(kmh, deg);
+      expect(r.pushed, `${kmh}km/h ${deg}°`).toBeGreaterThan(0);
+      expect(r.lost, `${kmh}km/h ${deg}°`).toBeCloseTo(r.pushed, 5);
+    }
+    expect(graze(180, 2).lost).toBeLessThan(3);
+    expect(graze(250, 15).lost).toBeGreaterThan(7);
+  });
+
+  it('한 번에가 아니라 떨어진 뒤까지 나눠서 잃는다: 한 번에 빼면 벽이 타이어보다 센 브레이크가 되어, 코너 앞에서 벽에 박는 것이 이득이 된다', () => {
+    const { speeds, lost } = graze(250, 15);
+    const drops = speeds.slice(1).map((s, i) => speeds[i]! - s);
+    expect(Math.max(...drops) * 120).toBeLessThan(25); // 초당 25m/s 아래
+    expect(drops.filter((d) => d > 0).length / 120).toBeGreaterThan(lost / 25);
+    expect(drops.filter((d) => d > 0).length / 120).toBeLessThan(1); // 길게 끌지 않는다
+  });
+
+  it('속도만 준다: 가는 방향도, 차 머리도 돌리지 않는다', () => {
+    const r = graze(180, 8);
+    expect(Math.abs(r.turned)).toBeLessThan(1e-9);
+    expect([r.yaw, r.yawRate]).toEqual([0, 0]);
+    expect(r.v.speed).toBeCloseTo(r.v.vx * Math.sin(r.v.yaw) + r.v.vz * Math.cos(r.v.yaw), 9);
+  });
+
+  it('느리면 그만큼 덜 잃는다: 벽에 붙은 채 천천히 빠져나오는 차를 붙들지 않는다', () => {
+    const slow = graze(36, 30);
+    expect(slow.pushed).toBeGreaterThan(3);
+    expect(slow.lost).toBeLessThan(slow.pushed * 0.4);
+  });
+});
+
 describe('resolveCarPair', () => {
   it('ignores cars that do not overlap', () => {
     const a = car(-3);

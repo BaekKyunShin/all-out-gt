@@ -924,6 +924,7 @@ describe('RoomSession — 친구들', () => {
     run(20);
     const order = [...session.order.order];
     expect(order[2]).toBe(2);
+    passed.length = 0; // 여기까지 오는 동안 앞섰다 뒤처진 것은 진짜로 앞지른 것이다
     return { pc, session, run, passed, order };
   }
   /** 둘이 하는 판에서 앞서던 친구의 소식이 끊긴 채 seconds초를 더 달린 PC. */
