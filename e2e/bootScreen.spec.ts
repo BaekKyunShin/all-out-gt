@@ -335,7 +335,7 @@ test.describe('그래픽 가속이 꺼진 PC(CPU로 그린다): 까닭 없이 1�
     await page.getByRole('link', { name: '게임 시작' }).first().click();
     const sheet = page.getByRole('dialog', { name: '그래픽 가속이 꺼져 있습니다' });
     await expect(sheet).toBeVisible();
-    await expect(sheet).toContainText('브라우저 설정에서 그래픽 가속을 켜고 브라우저를 다시 시작해 주세요.');
+    await expect(sheet).toContainText('브라우저 설정에서 ‘가속’을 검색해 켜고 브라우저를 다시 시작해 주세요.');
     expect(new URL(page.url()).pathname).toBe('/');
     await sheet.getByRole('link', { name: '그래도 열기' }).click();
     await expect(page).toHaveURL(/\/play\//);
