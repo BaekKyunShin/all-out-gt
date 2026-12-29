@@ -206,7 +206,6 @@ export function bootScreen(doc: Document = document): BootScreen | undefined {
  */
 export const gameStyled = (doc: Document = document): boolean => (doc.defaultView ?? window).getComputedStyle(doc.documentElement).getPropertyValue('--panel-strong') !== '';
 
-
 export interface PaintClock {
   raf(cb: () => void): unknown;
   timeout(cb: () => void, ms: number): unknown;
