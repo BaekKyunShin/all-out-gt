@@ -125,8 +125,8 @@ export function mountLogin(o: LoginDialogOptions): { open(opener?: HTMLElement |
     ageRow.hidden = !signup;
     age.checked = v.age;
     paint('nick', signup ? nickHint(v.nickCheck, v.nick) : undefined);
-    paint('password', signup ? passwordHint(v.password, v.passwordLeft) : undefined);
-    paint('again', signup ? confirmHint(v.password, v.again, v.againLeft) : undefined);
+    paint('password', signup ? passwordHint(v.password, v.passwordLeft, v.nick) : undefined);
+    paint('again', signup ? confirmHint(v.password, v.again, v.againLeft, v.nick) : undefined);
     for (const k of FIELDS) f[k].row.classList.toggle('is-quiet', !signup);
     dots.dataset.s = signup ? v.nickCheck.kind : 'idle';
     if (error.textContent !== (v.error ?? '')) error.textContent = v.error ?? '';

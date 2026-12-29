@@ -269,6 +269,7 @@ describe('가입 · 로그인 · 로그아웃', () => {
   it('가입 실패: 닉네임 규칙 400 · 비밀번호 길이 400 · 중복 409 · 한도 429(+ Retry-After)', async () => {
     expect(await read(await post('signup', { nickname: 'a', password: PW }))).toEqual({ status: 400, body: { error: 'nick', detail: 'short' } });
     expect(await read(await post('signup', { nickname: 'kim', password: 'short' }))).toEqual({ status: 400, body: { error: 'password', detail: 'short' } });
+    expect(await read(await post('signup', { nickname: 'kim', password: '12345678' }))).toEqual({ status: 409, body: { error: 'version', detail: 'common' } });
     await join('kim');
     expect(await read(await post('signup', { nickname: 'KIM', password: PW }))).toEqual({ status: 409, body: { error: 'taken' } });
     await fill('signupIp', myIp(), LIMITS.signupIp.max);

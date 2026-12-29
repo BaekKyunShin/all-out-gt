@@ -16,6 +16,25 @@ test('배포 빌드에는 개발 확인용 모델이 없고 에셋 출처 목록
   expect(items.length).toBeGreaterThan(0);
 });
 
+test('라이브러리와 글꼴의 라이선스 한 장(licenses.txt): 묶음에 든 패키지가 다 있고, 출처 창에서 누를 때만 받는다', async ({ page }) => {
+  const sheet = readFileSync('dist/licenses.txt', 'utf8');
+  expect(existsSync('dist/licenses.json')).toBe(false);
+  // 브라우저로 나가는 의존성은 모두(DB 드라이버는 서버에만 있다)
+  const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { dependencies: Record<string, string> };
+  for (const [name, version] of Object.entries(dependencies).filter(([n]) => n !== '@neondatabase/serverless')) expect(sheet).toContain(`${name} ${version} (`);
+  for (const says of ['three.js authors', 'GreenSock', 'NAVER Corporation', 'Arjun Barrett', 'SIL OPEN FONT LICENSE']) expect(sheet).toContain(says);
+  const asked: string[] = [];
+  page.context().on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/#info-credits');
+  const link = page.getByRole('dialog', { name: '에셋 출처·라이선스' }).getByRole('link', { name: '오픈소스 라이선스' });
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await page.waitForLoadState('load');
+  expect(asked).not.toContain('/licenses.txt');
+  const opened = page.waitForEvent('popup');
+  await link.click();
+  await expect((await opened).locator('body')).toContainText('ALL OUT GT가 쓰는 오픈소스 라이선스');
+});
+
 test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
   // 측정 빌드(vite build --mode perf)에만 들어간다. Game.start의 import.meta.env 분기가 배포 빌드에서 통째로 빠져야 한다.
   const js = readdirSync('dist/assets').filter((f) => f.endsWith('.js'));
@@ -139,16 +158,16 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   // 바뀔 수 있는 개수(차 n대·서킷 n곳)는 글로 적지 않는다(사용자 피드백 2026-12-12). 차 카드 목록도 없다.
   expect(html).not.toMatch(/\d+\s*대|\d+\s*곳|서킷 \d/);
   expect(html).not.toMatch(/href="\/play\/\?car=/);
-  // 첫 화면 시작 버튼은 「게임 시작」 하나(사용자 피드백 2026-12-12 14:42). 기록 도전은 게임 안에서 고르고, 링크 복사·PC로 보내기는 없다.
+  // 첫 화면 시작 버튼은 「게임 시작」 하나(사용자 피드백 2026-12-12 14:42). 기록 도전은 게임 안에서 고르고, PC로 보내기는 없다.
   const cover = /<section class="cover"[\s\S]*?<\/section>/.exec(html)![0];
   expect([...cover.matchAll(/<a [^>]*data-play/g)]).toHaveLength(1);
   expect(cover).toContain('<h1');
   // h1에는 게임 이름과 첫 화면 한 줄이 함께 들어간다(검색 결과가 읽는 제목).
   expect(cover).toMatch(/<h1 class="hero__title"[^>]*>[\s\S]*?ALL OUT GT[\s\S]*?<span class="hero__line">[^<]+<\/span>\s*<\/h1>/);
-  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', '링크 복사', 'id="tracks"', 'href="#tracks"'])
+  for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', 'id="tracks"', 'href="#tracks"'])
     expect(html).not.toContain(gone);
-  // 휴대폰에는 시작 버튼 대신 한 줄 안내.
-  expect(cover).toMatch(/<p class="hero__note only-touch">[^<]*PC[^<]*<\/p>/);
+  // 휴대폰에는 시작 버튼 대신 PC에서 열 주소 한 줄과 「링크 복사」(그때 뺀 링크 복사를 휴대폰에만 다시 두었다: 검색해도 게임이 나오지 않는다 — 2026-12-29).
+  expect(cover).toMatch(/<p class="hero__note only-touch">PC 전용이에요\. PC에서 <strong>alloutgt\.com<\/strong>을[^<]*<\/p>\s*<div class="only-touch">\s*<button class="btn btn--line hero__copy"/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖에 게임 링크는 없다(내 기록 카드의 「로그인」은 이 페이지의 로그인 창 — 2026-12-20).
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);
@@ -323,6 +342,18 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(llms).not.toMatch(/랭킹[^\n]*준비 중/);
   expect(llms).toMatch(/친구와 레이스[^\n]*대기실에서 나눈 채팅은 저장하지 않습니다/);
   expect(llms).not.toMatch(/대전[^\n]*준비 중/);
+});
+
+test('없는 주소를 열면 뜨는 한 장(404.html)이 결과물 맨 위에 있고, 첫 화면으로 갈 수 있다', async ({ page }) => {
+  // Vercel은 여기 있는 파일만 상태 404로 내준다. 미리보기 서버는 없는 주소를 랜딩으로 돌리니 파일을 바로 연다.
+  expect(existsSync('dist/404.html')).toBe(true);
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/404.html');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('페이지를 찾을 수 없습니다');
+  expect(asked.filter((p) => p !== '/favicon.ico')).toEqual(['/404.html']);
+  await page.getByRole('link', { name: '첫 화면으로' }).click();
+  await expect(page.locator('[data-hero-cta]')).toBeVisible();
 });
 
 test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·게임은 다른 사이트의 틀(iframe)에 들어가지 않는다(vercel.json)', () => {

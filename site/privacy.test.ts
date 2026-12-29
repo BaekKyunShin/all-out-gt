@@ -105,6 +105,18 @@ describe('적은 말이 게임이 실제로 하는 일과 맞는다', () => {
     expect(item('쿠키')).toMatch(/두 가지.*1년/);
   });
 
+  it('방문 수는 쿠키 없이, 누구인지 알 수 없게 센다', () => {
+    expect(item('쿠키')).toContain('방문 수는 쿠키 없이, 누구인지 알 수 없게 셉니다.');
+    // 공식 스크립트에 쿠키를 켜거나 사람을 가리키는 값(identify · group)을 넘기지 않는다. 주소의 ? 뒤(초대 코드)도 뺀다(site/visits.test.ts)
+    const asks = [...read('site/visits.ts').matchAll(/window\.va\??\.?\('(\w+)'/g)].map((m) => m[1]);
+    expect(asks).toEqual(['beforeSend', 'pageview', 'pageview']);
+  });
+
+  it('바깥 분석 도구를 더하면 이 글도 다시 본다 — 랜딩과 게임이 스크립트로 받는 것은 이것뿐이다', () => {
+    const scripts = ['site/main.ts', 'site/visits.ts', 'site/index.html', 'index.html'].flatMap((f) => [...read(f).matchAll(/(?:script\.src = |<script[^>]*\ssrc=)['"]([^'"]+)/g)].map((m) => m[1]!));
+    expect(scripts.sort()).toEqual(['./main.ts', '/_vercel/insights/script.js', '/src/main.ts']);
+  });
+
   it('접속 주소는 바꾼 값으로 한 시간만 둔다', () => {
     expect(read('server/limits.ts')).toContain("DELETE FROM limits WHERE at < now() - interval '1 hour'");
     expect(item('접속 주소')).toMatch(/알아볼 수 없게 바꿔.*한 시간이 지난 뒤 지웁니다/);

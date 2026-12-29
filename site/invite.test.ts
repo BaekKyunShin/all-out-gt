@@ -6,7 +6,7 @@ import type { ApiResult } from '../src/online/api';
 import { readInvite } from '../src/online/room/invite';
 import type { RoomAnswer } from '../src/online/types';
 import { classifyDevice } from './device';
-import { copyText, mountInvite } from './invite';
+import { mountInvite } from './invite';
 import { fillHeadScript } from './params';
 
 /**
@@ -60,12 +60,16 @@ describe('그리기 전에 가르기', () => {
     expect(head('/?room=482913', { ua: MAC, coarse: true, fine: false }).root.dataset.invite).toBe('482913');
   });
 
-  it('초대가 아닌 주소는 휴대폰에서도 지금 그대로다', () => {
-    expect(head('/').root.dataset.invite).toBeUndefined();
-    expect(head('/?utm_source=x').root.dataset.invite).toBeUndefined();
-    const race = head('/?track=city');
-    expect(race.replace).toHaveBeenCalledExactlyOnceWith('/play/?track=city');
-    expect(race.root.dataset.invite).toBeUndefined();
+  it('초대가 아닌 주소는 휴대폰에서 랜딩 그대로다 — 게임 옵션(?track=…)이 붙어 와도 조작할 수 없는 게임으로 넘기지 않는다', () => {
+    for (const path of ['/', '/?utm_source=x', '/?track=city', '/?fullscreen=1']) {
+      const { root, replace } = head(path);
+      expect(replace, path).not.toHaveBeenCalled();
+      expect(root.dataset, path).toMatchObject({ platform: 'touch' });
+      expect(root.dataset.invite, path).toBeUndefined();
+      expect(root.style, path).toEqual({});
+    }
+    const pc = head('/?track=city', { ua: MAC, coarse: false, fine: true });
+    expect(pc.replace).toHaveBeenCalledExactlyOnceWith('/play/?track=city');
   });
 
   it('주소의 코드를 게임과 똑같이 읽는다. 코드 꼴이 아니면 빈 값(안내는 「방을 찾을 수 없습니다」)', () => {
@@ -83,26 +87,28 @@ describe('그리기 전에 가르기', () => {
   });
 });
 
-describe('게임 주소(/play/?room=)로 온 초대: PC 주소창을 그대로 복사해 보낸 링크', () => {
+describe('게임 주소(/play/)를 휴대폰에서 열면: PC 주소창을 그대로 복사해 보낸 링크', () => {
   const game = (path: string, device = {}) => head(path, device, gameScript);
+  const PC = { ua: MAC, coarse: false, fine: true };
 
-  it('휴대폰이면 그리기 전에 랜딩의 안내로 보낸다. 뒤로 가기로 게임에 돌아오지 않는다(replace)', () => {
-    for (const ua of [IPHONE, KAKAO]) {
-      const { root, replace } = game('/play/?fullscreen=1&room=482913#x', { ua });
-      expect(replace).toHaveBeenCalledExactlyOnceWith('/?fullscreen=1&room=482913#x');
-      expect(root.style.visibility).toBe('hidden');
-    }
+  it('그리기 전에 랜딩으로 보낸다(초대면 초대 안내, 아니면 첫 화면). 주소의 옵션은 그대로 두고, 뒤로 가기로 게임에 돌아오지 않는다(replace)', () => {
+    for (const ua of [IPHONE, KAKAO])
+      for (const rest of ['?fullscreen=1&room=482913#x', '', '?fullscreen=1', '?track=canyon&tod=night']) {
+        const { root, replace } = game(`/play/${rest}`, { ua });
+        expect(replace, rest).toHaveBeenCalledExactlyOnceWith(`/${rest}`);
+        expect(root.style.visibility, rest).toBe('hidden');
+      }
   });
 
-  it('PC, 초대가 아닌 주소는 그대로 게임이다', () => {
-    for (const { root, replace } of [game('/play/?room=482913', { ua: MAC, coarse: false, fine: true }), game('/play/'), game('/play/?track=city')]) {
+  it('PC는 그대로 게임이다', () => {
+    for (const { root, replace } of ['?room=482913', '', '?track=city'].map((rest) => game(`/play/${rest}`, PC))) {
       expect(replace).not.toHaveBeenCalled();
       expect(root.style).toEqual({});
     }
   });
 
   it('개발 서버는 /가 게임이라 거기서는 보내지 않는다(끝없이 되돈다)', () => {
-    expect(game('/?room=482913').replace).not.toHaveBeenCalled();
+    for (const rest of ['?room=482913', '', '?track=city']) expect(game(`/${rest}`).replace, rest).not.toHaveBeenCalled();
   });
 
   it('기기 판정이 랜딩 · site/device.ts와 같다: 어긋나면 두 장이 서로 넘긴다', () => {
@@ -113,8 +119,11 @@ describe('게임 주소(/play/?room=)로 온 초대: PC 주소창을 그대로 �
         for (const fine of [true, false]) {
           const touch = !classifyDevice({ coarse, anyFine: fine, userAgent: ua }).canPlay;
           const device = { ua, coarse, fine };
-          expect(game('/play/?room=482913', device).replace.mock.calls, JSON.stringify(device)).toEqual(touch ? [['/?room=482913']] : []);
-          expect(head('/?room=482913', device).replace.mock.calls, JSON.stringify(device)).toEqual(touch ? [] : [['/play/?room=482913']]);
+          for (const rest of ['?room=482913', '?track=city', '?fullscreen=1']) {
+            const says = `${JSON.stringify(device)} ${rest}`;
+            expect(game(`/play/${rest}`, device).replace.mock.calls, says).toEqual(touch ? [[`/${rest}`]] : []);
+            expect(head(`/${rest}`, device).replace.mock.calls, says).toEqual(touch ? [] : [[`/play/${rest}`]]);
+          }
         }
   });
 });
@@ -214,14 +223,14 @@ describe('초대 안내', () => {
     await settle();
     expect(copy).toHaveBeenCalledExactlyOnceWith('https://alloutgt.com/?room=482913');
     expect(button.textContent!.trim()).toBe('복사했습니다');
-    expect(document.querySelector('.invite__check')!.hasAttribute('hidden')).toBe(false);
+    expect(document.querySelector('.copy__check')!.hasAttribute('hidden')).toBe(false);
     await vi.advanceTimersByTimeAsync(1500);
     button.click(); // 다시 누르면 그때부터 다시 2초
     await vi.advanceTimersByTimeAsync(1500);
     expect(button.textContent!.trim()).toBe('복사했습니다');
     await vi.advanceTimersByTimeAsync(600);
     expect(button.textContent!.trim()).toBe('초대 링크 복사');
-    expect(document.querySelector('.invite__check')!.hasAttribute('hidden')).toBe(true);
+    expect(document.querySelector('.copy__check')!.hasAttribute('hidden')).toBe(true);
     expect(text()).not.toContain('복사하지 못했습니다');
   });
 
@@ -231,54 +240,5 @@ describe('초대 안내', () => {
     button.click();
     await settle();
     expect(text()).toMatch(/482 913 복사하지 못했습니다\.링크를 길게 눌러 복사해 주세요\. https:\/\/alloutgt\.com\/\?room=482913$/);
-  });
-});
-
-describe('copyText', () => {
-  const clipboard = (writeText?: (t: string) => Promise<void>) => vi.stubGlobal('navigator', { clipboard: writeText && { writeText } });
-  /** 옛 방식(execCommand)이 고른 글. 된다고 답할지는 works. */
-  const legacy = (works: boolean) => {
-    const got: string[] = [];
-    document.execCommand = ((cmd: string) => {
-      const el = document.activeElement as HTMLTextAreaElement;
-      if (cmd === 'copy') got.push(el.value.slice(el.selectionStart, el.selectionEnd));
-      return works;
-    }) as typeof document.execCommand;
-    return got;
-  };
-  afterEach(() => void vi.unstubAllGlobals());
-
-  it('클립보드가 되면 그것으로', async () => {
-    const write = vi.fn(async () => {});
-    clipboard(write);
-    const old = legacy(true);
-    expect(await copyText('a')).toBe(true);
-    expect(write).toHaveBeenCalledExactlyOnceWith('a');
-    expect(old).toEqual([]);
-  });
-
-  it('앱 안 브라우저처럼 클립보드가 없거나 막혔으면 옛 방식으로 복사하고 흔적을 남기지 않는다', async () => {
-    document.body.innerHTML = '<main class="invite"><button>복사</button></main>';
-    const button = document.querySelector('button')!;
-    button.focus();
-    for (const write of [undefined, async () => Promise.reject(new Error('NotAllowedError'))]) {
-      clipboard(write);
-      const old = legacy(true);
-      expect(await copyText('https://a.test/?room=482913')).toBe(true);
-      expect(old).toEqual(['https://a.test/?room=482913']);
-      expect(document.querySelectorAll('textarea').length).toBe(0);
-      expect(document.activeElement).toBe(button);
-    }
-  });
-
-  it('둘 다 안 되면 거짓', async () => {
-    document.body.innerHTML = '<main class="invite"></main>';
-    clipboard(undefined);
-    legacy(false);
-    expect(await copyText('a')).toBe(false);
-    document.execCommand = () => {
-      throw new Error('막힘');
-    };
-    expect(await copyText('a')).toBe(false);
   });
 });

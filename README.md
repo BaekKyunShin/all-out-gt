@@ -62,7 +62,19 @@ PC 전용입니다. 키보드로 하는 게임이라 PC에서 열어 주세요.
 <details>
 <summary>어떤 PC가 필요한가요?</summary>
 <br>
-크롬이나 엣지, 사파리 최신 버전과 키보드만 있으면 됩니다. 크롬에서 가장 부드럽게 달릴 수 있습니다. 화면이 끊기면 게임 설정에서 그래픽 품질을 낮춰 보세요.
+크롬이나 엣지, 사파리 최신 버전과 키보드가 있으면 됩니다. 크롬에서 가장 부드럽게 달릴 수 있습니다. 그래픽카드가 따로 있는 PC를 권장합니다.
+</details>
+
+<details>
+<summary>화면이 끊기면 어떻게 하나요?</summary>
+<br>
+게임 설정에서 그래픽 품질을 ‘낮음’으로 바꿔 주세요. 게이밍 노트북인데도 끊기면 윈도우 설정 > 시스템 > 디스플레이 > 그래픽에서 브라우저를 ‘고성능’으로 바꿔 주세요.
+</details>
+
+<details>
+<summary>키보드가 말을 듣지 않으면 어떻게 하나요?</summary>
+<br>
+드리프트가 걸리지 않으면 ↑에서 손을 떼고 ← →로 꺾으면서 Space를 눌러 보세요. 키 세 개를 함께 누르면 하나를 놓치는 키보드가 있습니다. Shift를 다섯 번 이어서 눌러 ‘고정 키’ 창이 뜨면 윈도우 설정 > 접근성 > 키보드에서 고정 키의 바로 가기 키를 꺼 주세요.
 </details>
 
 <details>
@@ -148,7 +160,7 @@ TypeScript, three.js(WebGL), Vite로 만들었습니다. UI는 프레임워크 �
 | 알프스 지형, 항공사진 | © swisstopo | 출처를 적으면 자유 이용 |
 | 협곡 지형, 항공사진 | USGS, USDA | 퍼블릭 도메인 |
 | 협곡 절벽 사진 | 위키미디어 공용 | 퍼블릭 도메인, CC0 |
-| 글꼴 (Pretendard, Wanted Sans, Saira, Zalando Sans SemiExpanded, Barlow Semi Condensed) | npm 패키지 | SIL OFL 1.1 |
+| 글꼴 (Pretendard, Wanted Sans, Saira, Zalando Sans SemiExpanded·Expanded, Barlow Semi Condensed, 나눔스퀘어 네오) | npm 패키지, Google Fonts, 네이버 | SIL OFL 1.1 |
 
 글꼴을 뺀 전체 목록은 [`credits.json`](public/assets/credits.json)과 게임 안 크레딧(메인 메뉴)에 있습니다.
 

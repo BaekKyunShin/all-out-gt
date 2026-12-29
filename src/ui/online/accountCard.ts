@@ -220,8 +220,8 @@ export class AccountCard {
       h('span', '', fld.hint, hint.text);
     };
     paint(nick, signup ? nickHint(v.nickCheck, v.nick) : undefined);
-    paint(password, signup ? passwordHint(v.password, !!v.passwordLeft) : undefined);
-    paint(again, signup ? confirmHint(v.password, v.again, !!v.againLeft) : undefined);
+    paint(password, signup ? passwordHint(v.password, !!v.passwordLeft, v.nick) : undefined);
+    paint(again, signup ? confirmHint(v.password, v.again, !!v.againLeft, v.nick) : undefined);
     this.status.dataset.s = signup ? v.nickCheck.kind : 'idle';
     for (const r of [nick, password, again]) r.row.classList.toggle('is-quiet', !signup);
     this.ageRow.hidden = !signup;
