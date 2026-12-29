@@ -196,10 +196,10 @@ export class Menu {
     return paintFor(this.save.data, this.car.id);
   }
 
-  /** 화면을 바로 띄운다(앱이 부른다: 타이틀·메인·결과·일시정지). 지나온 이력은 버린다. */
-  show(screen: MenuScreen): void {
+  /** 화면을 바로 띄운다(앱이 부른다: 타이틀·메인·결과·일시정지). 지나온 이력은 버린다. mark = 포커스를 둘 자리(페이지를 다시 열기 전의 자리). */
+  show(screen: MenuScreen, mark: FocusMark | null = null): void {
     this.history.clear();
-    this.open(screen);
+    this.open(screen, mark);
   }
 
   /** 숨긴다. fade = 바로 닫되 지금 모습만 서서히 옅어진다(대기실에서 장면이 끊기지 않고 레이스로 이어질 때). */
@@ -297,6 +297,7 @@ export class Menu {
    * was가 있으면 같은 화면을 조용히 다시 그린다(redraw — still): 진입 연출 없이, 스크롤 영역(.k-scroll)은 차례대로 그 자리 그대로(개수가 같을 때).
    */
   private open(screen: MenuScreen, mark: FocusMark | null = null, was?: Still): void {
+    const from = this.visible ? this.screen : undefined;
     const gate = this.loginGate(screen);
     if (gate) {
       this.history.forget(gate.then);
@@ -339,6 +340,7 @@ export class Menu {
     else stagger(view);
     this.bar.set(handle.prompts);
     this.focus.reset(view, handle.focus, mark, !was);
+    if (from === 'settings' && screen === 'main') this.on.leftSettings?.(this.focus.mark());
   }
 
   /**

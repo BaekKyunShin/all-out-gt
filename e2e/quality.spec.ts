@@ -53,6 +53,57 @@ test('그대로 출발하면 지금 품질로 달리고, 다시 열어도 묻지
   await expect(again.getByRole('dialog')).toHaveCount(0);
 });
 
+test('설정에서 품질을 바꾸고 나오면 게임이 저절로 다시 열려 적용되고, 메인의 「설정」으로 돌아온다(전체 화면도 이어진다) — 바꾸지 않았으면 그대로 나온다', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // 품질을 바꾼 뒤에도 고른 차와 서킷이 이어지는지 보게 기본값과 다른 것을 골라 둔다.
+  await page.addInitScript(() => {
+    if (localStorage.getItem('apex-overdrive:save')) return;
+    const last = { carId: 'mazda-rx7', trackId: 'alpine', timeOfDay: 'day', weather: 'clear', laps: 2, opponents: 3 };
+    localStorage.setItem('apex-overdrive:save', JSON.stringify({ version: 4, settings: { quality: 'high', assists: 0, volume: 0, qualityCheck: 'pending' }, last, paints: {}, seen: {} }));
+  });
+  await page.goto('/play/?perfcheck=0');
+  const main = page.locator('.mn[data-screen="main"]'), focused = page.locator('.mn .is-focus');
+  const opened = () => page.evaluate(() => performance.timeOrigin);
+  const isFullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+  await expect(page.locator('.mn-title')).toBeVisible();
+  await page.keyboard.press('f');
+  await expect.poll(isFullscreen).toBe(true);
+  await page.keyboard.press('Enter');
+  const first = await opened();
+
+  // 바꿨다가 되돌려 놓고 나온다: 다시 열지 않는다
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByRole('radio', { name: '낮음' }).click();
+  await page.getByRole('radio', { name: '높음' }).click();
+  await page.keyboard.press('Escape');
+  await expect(main).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await opened()).toBe(first);
+
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByRole('radio', { name: '낮음' }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => opened().catch(() => first), { timeout: 30_000 }).not.toBe(first);
+  await expect(main).toBeVisible({ timeout: 60_000 });
+  await expect(focused).toContainText('설정');
+  expect(await saved(page)).toMatchObject({ quality: 'low', qualityCheck: 'answered' });
+  await expect(page.locator('html')).toHaveAttribute('data-track', 'alpine');
+  await expect(page.locator('.mn-next')).toContainText('RX-7');
+  // 전체 화면은 페이지를 다시 열면 풀린다 → 다시 열린 뒤 첫 누름에 되살아난다.
+  expect(await isFullscreen()).toBe(false);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(isFullscreen).toBe(true);
+  // 실제로 낮음으로 열렸다(낮음은 MSAA를 쓰지 않는다).
+  await page.getByRole('button', { name: '싱글 레이스' }).click();
+  await page.getByRole('button', { name: '출발', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-phase', 'intro', { timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __apex?: { drs?: { msaa: number } } }).__apex?.drs?.msaa)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('기본 흐름(주소 파라미터 없음): 메뉴에서 재고, 이 PC가 느리지 않으면 묻지 않고 출발한다', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];

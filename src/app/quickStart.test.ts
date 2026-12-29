@@ -35,9 +35,17 @@ describe('quickStart', () => {
     expect(takeQuickStart(s)).toEqual({ room: '482913' });
     expect(takeQuickStart(s)).toBeNull();
   });
+  it('설정에서 품질을 바꾸고 나왔으면 다시 열린 뒤 한 번만 메인의 떠날 때 자리로 돌아간다', () => {
+    const s = new MemStorage();
+    markQuickStart(s, { main: { index: 4, count: 7 } });
+    expect(takeQuickStart(s)).toEqual({ main: { index: 4, count: 7 } });
+    expect(takeQuickStart(s)).toBeNull();
+    markQuickStart(s, { main: null });
+    expect(takeQuickStart(s)).toEqual({ main: null });
+  });
   it('모르는 값은 지우고 무시한다(메뉴로 연다)', () => {
     const s = new MemStorage();
-    for (const v of ['x', 'room:', 'room:48291', 'room:482913x']) {
+    for (const v of ['x', 'room:', 'room:48291', 'room:482913x', 'main:4', 'main:a/b', 'main:4/7x']) {
       s.setItem(QUICK_START_KEY, v);
       expect(takeQuickStart(s), v).toBeNull();
       expect(s.map.has(QUICK_START_KEY), v).toBe(false);

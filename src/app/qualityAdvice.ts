@@ -80,6 +80,21 @@ export function adviseQuality(g: AdviceGate, measured: PerfReading | undefined):
   return measured ? recommendQuality(g.current, measured) : undefined;
 }
 
+/** 설정에서 나올 때(App). */
+export interface QualityPick {
+  /** 설정에 남은 품질과 지금 도는 품질. */
+  chosen: QualityLevel;
+  current: QualityLevel;
+  /** AdviceGate와 같다. */
+  urlQuality: boolean;
+  canApply: boolean;
+  /** 친구 방에 있다. */
+  inRoom: boolean;
+}
+
+/** 고른 품질을 적용하려고 페이지를 다시 여는가: 품질은 시작할 때 고정이다. 다시 열어도 적용되지 않거나 친구들이 기다리면 열지 않는다. */
+export const reopensFor = (p: QualityPick): boolean => p.chosen !== p.current && !p.urlQuality && p.canApply && !p.inRoom;
+
 export interface QualityApply {
   /** 다시 열어 적용한다(false면 다시 열지 않고 지금 품질로 바로 출발). */
   reload: boolean;

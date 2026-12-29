@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { QualityLevel } from '../render/core/quality';
 import { PerfProbe, median, type PerfReading } from './perfProbe';
-import { ADVICE, adviseQuality, mayAsk, planQualityApply, recommendQuality, targetMs, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
+import { ADVICE, adviseQuality, mayAsk, planQualityApply, recommendQuality, reopensFor, targetMs, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 
 const HZ60 = 1000 / 60;
 
@@ -125,6 +125,21 @@ describe('planQualityApply — 고른 품질을 적용하는 방법', () => {
   it('쓰다가 실패했으면(다시 열어도 남지 않는다) 다시 열지 않고 지금 품질로 바로 출발', () => {
     expect(planQualityApply('low', 'high', false)).toEqual({ reload: false, quality: 'high' });
     expect(planQualityApply('low', 'medium', false)).toEqual({ reload: false, quality: 'medium' });
+  });
+});
+
+describe('reopensFor — 설정에서 나올 때 고른 품질을 적용하려고 다시 여는가', () => {
+  const pick = { chosen: 'low', current: 'high', urlQuality: false, canApply: true, inRoom: false } as const;
+  it('지금 도는 품질과 다를 때만: 바꿨다가 되돌려 놓았으면 그대로 나온다', () => {
+    expect(reopensFor(pick)).toBe(true);
+    expect(reopensFor({ ...pick, chosen: 'high' })).toBe(false);
+  });
+  it('다시 열어도 적용되지 않으면 열지 않는다: 주소가 품질을 정했거나 저장하지 못한다', () => {
+    expect(reopensFor({ ...pick, urlQuality: true })).toBe(false);
+    expect(reopensFor({ ...pick, canApply: false })).toBe(false);
+  });
+  it('친구 방에 있으면 다시 열지 않는다(친구들이 기다린다)', () => {
+    expect(reopensFor({ ...pick, inRoom: true })).toBe(false);
   });
 });
 
