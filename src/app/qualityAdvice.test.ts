@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { QualityLevel } from '../render/core/quality';
 import { PerfProbe, median, type PerfReading } from './perfProbe';
-import { ADVICE, adviseQuality, mayAsk, planQualityApply, recommendQuality, reopensFor, targetMs, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
+import { ADVICE, adviseQuality, mayAsk, planQualityApply, recommendQuality, reopensFor, surelySlow, targetMs, vsyncTimestamps, type AdviceGate } from './qualityAdvice';
 
 const HZ60 = 1000 / 60;
 
@@ -107,6 +107,12 @@ describe('mayAsk / adviseQuality', () => {
     expect(adviseQuality(gate, slow)).toBe('low');
     expect(adviseQuality(gate, fast)).toBeUndefined();
   });
+  it('서둘러 출발해 다 재지 못했어도 확실히 느리면 묻는다. 다 쟀으면 그 값이 먼저다', () => {
+    expect(adviseQuality(gate, undefined, true)).toBe('low');
+    expect(adviseQuality(gate, undefined, false)).toBeUndefined();
+    expect(adviseQuality(gate, fast, true)).toBeUndefined();
+    expect(adviseQuality({ ...gate, answered: true }, undefined, true)).toBeUndefined();
+  });
   it('물어볼 수 없는 실행이면 느려도 묻지 않는다', () => {
     expect(adviseQuality({ ...gate, answered: true }, slow)).toBeUndefined();
     expect(adviseQuality({ ...gate, canApply: false }, slow)).toBeUndefined();
@@ -115,6 +121,24 @@ describe('mayAsk / adviseQuality', () => {
     expect(adviseQuality({ ...gate, perfCheck: 'slow' }, undefined)).toBe('low');
     expect(adviseQuality({ ...gate, perfCheck: 'slow', answered: true }, undefined)).toBeUndefined();
     expect(adviseQuality({ ...gate, perfCheck: 'slow', canApply: false }, undefined)).toBeUndefined();
+  });
+});
+
+/**
+ * 처음 온 사람은 대개 타이틀 → 싱글 레이스 → 출발을 바로 누른다: 다 재기 전에 떠나, 느린 PC가 묻지 않은 채 「높음」으로 10fps를 달렸다.
+ * 그래서 출발을 누른 그 자리에서 장면 한 장을 그리는 데 드는 시간을 잰다(frameCost).
+ */
+describe('surelySlow — 한 장을 그리는 데 드는 시간만 보고도 확실히 느린가', () => {
+  it('목표 주기의 두 배(33ms)부터다', () => {
+    // 2026-12-29에 잰 한 장 값: 12fps 흉내 76ms · 30fps 흉내 35ms
+    for (const ms of [76, 35]) expect(surelySlow(ms, HZ60)).toBe(true);
+    expect(surelySlow(33, HZ60)).toBe(false);
+  });
+  it('받아 온 것을 짓느라 간격이 벌어진 PC에는 묻지 않는다: 빠른 맥 10ms · CPU를 6배 늦춰도 16ms · 해상도 조절로 풀리는 4K 화면 13ms', () => {
+    for (const ms of [10, 13, 16]) expect(surelySlow(ms, HZ60)).toBe(false);
+  });
+  it('30Hz 화면이나 상한이면 그만큼 느긋하게 보고, 주기를 모르거나 터무니없이 길게 쟀으면(시작하느라 바빴다) 30Hz로 친다', () => {
+    for (const period of [1000 / 30, Infinity, 99.9]) expect([surelySlow(66, period), surelySlow(67, period)]).toEqual([false, true]);
   });
 });
 

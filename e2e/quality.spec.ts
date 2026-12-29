@@ -32,6 +32,34 @@ test('느린 PC(흉내): 첫 출발에 품질 안내 → 낮음으로 바꾸고 
   expect(errors).toEqual([]);
 });
 
+for (const slow of [true, false])
+  test(`서둘러 출발한 사람: 다 재기 전에 출발을 누르면 그 자리에서 재 ${slow ? '확실히 느린 PC면 묻는다' : '보고, 빠른 PC는 묻지 않고 출발한다'}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    // 한 장을 다 그릴 때까지 기다리는 자리(한 점 읽기)에서 느린 PC는 0.06초씩 더 걸리고, 빠른 PC는 기다리지 않는다(같이 도는 다른 일에 흔들리지 않게).
+    await page.addInitScript((waitMs) => {
+      const { prototype } = WebGL2RenderingContext, read = prototype.readPixels as (...a: unknown[]) => void;
+      prototype.readPixels = function (this: WebGL2RenderingContext, ...a: unknown[]) {
+        if (a[2] !== 1 || a[3] !== 1) return read.apply(this, a);
+        for (const until = performance.now() + waitMs; performance.now() < until; );
+      } as typeof prototype.readPixels;
+    }, slow ? 60 : 0);
+    await page.goto('/play/');
+    await expect(page.locator('.mn-title')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: '싱글 레이스' }).click();
+    // 장면이 보이기 시작하면 바로 누른다: 메뉴에서 재기는 아직 끝나지 않았다.
+    await expect(page.locator('#boot-art')).toBeHidden({ timeout: 60_000 });
+    expect(await page.evaluate(() => (window as unknown as { __apex?: { perf?: unknown } }).__apex?.perf)).toBeUndefined();
+    await page.getByRole('button', { name: '출발', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '그래픽 품질' });
+    if (slow) await expect(dialog).toContainText('이 PC에서는 ‘높음’으로 달리면');
+    else {
+      await expect(page.locator('html')).toHaveAttribute('data-phase', 'intro', { timeout: 30_000 });
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+
 test('그대로 출발하면 지금 품질로 달리고, 다시 열어도 묻지 않는다', async ({ page, context }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 720 });

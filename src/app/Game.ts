@@ -81,7 +81,7 @@ import type { Prompt } from '../ui/kit/promptBar';
 import type { GhostEntry, GhostStore } from '../save/ghostStore';
 import { CarTags } from '../ui/online/carTags';
 import { SceneVeil } from '../ui/sceneVeil';
-import { isSafari } from './qualityAdvice';
+import { isSafari, surelySlow } from './qualityAdvice';
 import { ReadyPreview } from './readyPreview';
 import { settleWithin } from './settleWithin';
 import { CarPack } from './carPack';
@@ -95,6 +95,7 @@ import { devKeysActive } from './devKeys';
 import { DriveAssist } from './driveAssist';
 import { FirstReveal } from './firstReveal';
 import { FixedStepper } from './fixedStep';
+import { frameCost } from './frameCost';
 import { FrameHit } from './frameHit';
 import { framePace } from './framePace';
 import { PeriodSampler } from './framePeriod';
@@ -359,6 +360,8 @@ export class Game {
   private perf?: { probe: PerfProbe };
   /** 화면 주기 재기(measurePerformance가 켠다). 다 재면 성능 표본을 만들고 비운다. */
   private period?: PeriodSampler;
+  /** 잰 화면 주기(ms, 아직이거나 모르면 Infinity). */
+  private periodMs = Infinity;
   /** 마지막으로 요청한 플레이어 차 실사 모델 받기(끝나면 끼웠는지). */
   private carLoad: Promise<boolean> = Promise.resolve(false);
   /** 그 차를 받은 퍼센트(모르면 없음). */
@@ -2090,6 +2093,7 @@ export class Game {
     const draw = s.frame(time, this.reveal?.pending === true);
     if (s.period !== undefined) {
       this.period = undefined;
+      this.periodMs = s.period;
       this.perf = { probe: new PerfProbe(s.period) };
     }
     return draw;
@@ -2098,6 +2102,24 @@ export class Game {
   /** 지금까지 잰 값: 메뉴 프레임 간격 평균·화면 주기(덜 쟀으면 없음). */
   perfReading(): PerfReading | undefined {
     return this.perf?.probe.reading();
+  }
+
+  /**
+   * 다 재지 못한 채 출발하려는 PC가 확실히 느린가: 지금 장면을 그 자리에서 몇 장 이어 그려 본다(빠른 PC는 0.05초쯤). 해상도 자동 조절이 내려갈 맨 아래 단계로
+   * 그린다 — 조절만으로 풀릴 PC에 묻지 않게. 아직 그린 적이 없거나 서킷을 바꾸는 중이면(셰이더를 만드느라 길다) 재지 않는다.
+   */
+  drawsSlowly(): boolean {
+    if (!this.drawn || this.trackPreview.busy) return false;
+    const { pipeline, renderer } = this, gl = renderer.getContext(), px = new Uint8Array(4), level = pipeline.renderLevel;
+    pipeline.setRenderLevel(pipeline.ladder.length - 1);
+    const ms = frameCost(() => {
+      pipeline.render(0);
+      // 한 점을 읽으면 GPU가 앞의 것을 다 그릴 때까지 기다린다.
+      renderer.setRenderTarget(null);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    });
+    pipeline.setRenderLevel(level);
+    return surelySlow(ms, this.periodMs);
   }
 
   /** 장면을 페이지 배경색 판으로 덮는다(품질을 바꿔 다시 열기 직전: 멈춘 화면이 보이지 않게). */

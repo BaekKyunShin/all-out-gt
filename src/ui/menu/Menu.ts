@@ -496,7 +496,7 @@ export class Menu {
       this.open('challenge');
       return;
     }
-    if (this.screen !== 'quality' && this.on.qualityAdvice?.()) {
+    if (this.screen !== 'quality' && this.on.qualityAdvice?.(true)) {
       this.preparing = kind;
       this.go('quality');
       return;

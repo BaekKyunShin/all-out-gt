@@ -19,6 +19,8 @@ import type { PerfReading } from './perfProbe';
 export const ADVICE = {
   /** 평균 간격이 목표 주기의 이만큼 배 이상이면 느린 PC(60Hz 이상 화면에서 메뉴 약 48fps 미만). */
   slowFactor: 1.25,
+  /** 다 재지 못했으면 한 장 값이 목표 주기의 이만큼 배 이상일 때만 확실히 느린 PC(surelySlow). */
+  sureFactor: 2,
 } as const;
 
 /** 목표 주기의 하한(ms): 120Hz 화면이라도 60fps면 느린 것이 아니다. */
@@ -34,6 +36,17 @@ export function recommendQuality(current: QualityLevel, r: PerfReading): Quality
   if (current === 'low') return undefined;
   return r.meanMs >= ADVICE.slowFactor * targetMs(r.periodMs) ? 'low' : undefined;
 }
+
+/** 이보다 느린 화면은 없다고 본다(ms). 화면 주기는 첫 화면을 짓느라 바쁜 동안 재므로 0.1초로 잘못 재기도 한다. */
+const SLOWEST_SCREEN_MS = 1000 / 30;
+
+/**
+ * 다 재지 못했어도 확실히 느린가: frameMs = 장면 한 장을 그리고 GPU가 끝낼 때까지 걸린 시간(frameCost.ts). 처음 온 사람은 대개 다 재기 전에 출발한다 —
+ * 느린 PC일수록 첫 화면이 천천히 밝아지고 하늘 사진을 올리는 데도 오래 걸려, 재기가 끝나는 데 10초쯤 든다.
+ * 프레임 간격을 잠깐 보고 정하지 않는 까닭: 받아 온 차와 하늘을 짓는 동안에는 CPU만 느린 PC도 간격이 0.1~0.2초로 벌어진다. 한 장 값은 그렇지 않다 —
+ * 빠른 맥 10ms · CPU를 6배 늦춘 맥 16ms · 30fps 흉내 35ms · 12fps 흉내 76ms(2026-12-29에 잼).
+ */
+export const surelySlow = (frameMs: number, periodMs: number): boolean => frameMs >= ADVICE.sureFactor * targetMs(Math.min(periodMs, SLOWEST_SCREEN_MS));
 
 export interface AdviceGate {
   /** 메뉴로 시작했다(주소로 바로 달리거나 '바로 출발'로 다시 열린 실행은 아니다). */
@@ -73,11 +86,12 @@ export function isSafari(userAgent: string): boolean {
   return /AppleWebKit/.test(userAgent) && !/Chrome|Chromium|CriOS|Edg/.test(userAgent);
 }
 
-/** 출발할 때 권할 단계(없으면 바로 출발). 덜 쟀으면(measured 없음) 이번엔 묻지 않는다. */
-export function adviseQuality(g: AdviceGate, measured: PerfReading | undefined): QualityLevel | undefined {
+/** 출발할 때 권할 단계(없으면 바로 출발). 덜 쟀으면(measured 없음) 확실히 느릴 때(sure — surelySlow)만 묻는다. */
+export function adviseQuality(g: AdviceGate, measured: PerfReading | undefined, sure = false): QualityLevel | undefined {
   if (!mayAsk(g)) return undefined;
   if (g.perfCheck === 'slow') return 'low';
-  return measured ? recommendQuality(g.current, measured) : undefined;
+  if (measured) return recommendQuality(g.current, measured);
+  return sure ? 'low' : undefined;
 }
 
 /** 설정에서 나올 때(App). */

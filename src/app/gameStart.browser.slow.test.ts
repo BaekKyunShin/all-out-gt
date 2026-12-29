@@ -194,6 +194,34 @@ describe('Game.start — 첫 프레임 전 장면 미리 컴파일', () => {
     expect(seen).toEqual([[90, true], [90, false], [90, false]]);
   });
 
+  it('출발하려는 순간에 확실히 느린지 재 본다(drawsSlowly): 해상도를 맨 아래 단계로 낮춰 그려 보고 되돌린다. 그린 적이 없거나 서킷을 바꾸는 중이면 재지 않는다', { timeout: 120_000 }, () => {
+    const g = make();
+    const inside = g as unknown as { drawn: boolean; periodMs: number; trackPreview: { busy: boolean }; pipeline: { render(dt: number): void; renderLevel: number; ladder: readonly unknown[] } };
+    const { pipeline } = inside, levels: number[] = [];
+    let now = 0, frameMs = 50;
+    pipeline.render = () => {
+      levels.push(pipeline.renderLevel);
+      now += frameMs;
+    };
+    inside.periodMs = 1000 / 60;
+    expect(g.drawsSlowly()).toBe(false);
+    inside.drawn = true;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const busy = vi.spyOn(inside.trackPreview, 'busy', 'get').mockReturnValue(true);
+      expect(g.drawsSlowly()).toBe(false);
+      expect(levels).toEqual([]);
+      busy.mockRestore();
+      expect(g.drawsSlowly()).toBe(true);
+      expect([...new Set(levels)]).toEqual([pipeline.ladder.length - 1]);
+      expect(pipeline.renderLevel).toBe(0);
+      frameMs = 12;
+      expect(g.drawsSlowly()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('컴파일이 끝나지 않아도 시한(2초) 뒤에는 그린다', { timeout: 120_000 }, async () => {
     const r = await startWith(() => new Promise(() => {}));
     await new Promise((done) => setTimeout(done, 1200));

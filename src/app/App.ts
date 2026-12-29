@@ -279,6 +279,8 @@ export class App {
   private readonly menuStart: boolean;
   /** 이번 실행의 그래픽 품질(시작할 때 고정). */
   private readonly quality: QualityLevel;
+  /** 출발하려는 순간에 재 보니 확실히 느렸다(advise). */
+  private surelySlow = false;
   /** 전체 화면(F 키 · 메뉴 조작 안내 줄의 F). */
   readonly fullscreen: FullscreenControl;
   /** 랜딩의 「게임 시작」이 전체 화면을 켜지 못했으면 타이틀에서 시작할 때 한 번 켠다. */
@@ -400,8 +402,8 @@ export class App {
       records: () => this.records.current,
       recordsLoad: () => recordsLoadOf(this.records.current, this.sync),
       onRecordsLoad: (fn) => this.sync.subscribe(() => fn()),
-      qualityAdvice: () => {
-        const advice = adviseQuality(this.adviceGate(), this.game.perfReading());
+      qualityAdvice: (starting) => {
+        const advice = this.advise(starting === true);
         return advice ? { current: this.quality, advice } : undefined;
       },
       applyQuality: (level, kind) => this.applyQuality(level, kind),
@@ -592,6 +594,13 @@ export class App {
    */
   private beginChallenge(base: RaceSetup): void {
     this.game.beginRace({ ...base, kind: 'challenge' });
+  }
+
+  /** 출발 전에 권할 낮은 품질. starting = 지금 출발하려 한다: 다 재지 못했으면 그 자리에서 재 본다. */
+  private advise(starting: boolean): QualityLevel | undefined {
+    const gate = this.adviceGate(), measured = this.game.perfReading();
+    if (starting && !measured && gate.perfCheck === 'auto' && mayAsk(gate)) this.surelySlow ||= this.game.drawsSlowly();
+    return adviseQuality(gate, measured, this.surelySlow);
   }
 
   private adviceGate(): AdviceGate {
