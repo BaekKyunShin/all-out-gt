@@ -125,8 +125,73 @@ test('페이지 어디의 「게임 시작」이든(머리띠 · 맨 아래) 같
   }
 });
 
-test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는다 — /play/를 바로 연 것과 문서·리스너가 같고, 저절로 도는 것이 없다', async ({ page }) => {
-  await emptyGame(page);
+/**
+ * 공개 주소에서만 도는 것(방문 수 세기 — site/visits.ts)을 본다: 그 주소의 요청을 모두 가로채 미리보기 서버의 답으로 채운다(바깥으로 나가지 않는다).
+ * 방문 수 스크립트는 공식 것처럼 군다 — 스스로 세게 두면 이력 함수를 바꾸고 리스너를 거는 것까지. 돌려주는 것은 세어 보낸 주소들.
+ */
+async function publicSite(page: Page): Promise<string[]> {
+  const counted: string[] = [];
+  await page.route(`${PUBLIC}/**`, async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname === '/_vercel/insights/view') {
+      counted.push((route.request().postDataJSON() as { o: string }).o);
+      return route.fulfill({ body: 'OK' });
+    }
+    if (pathname !== '/_vercel/insights/script.js') return route.fulfill({ response: await route.fetch({ url: ORIGIN + pathname + search }) });
+    await route.fulfill({
+      contentType: 'text/javascript',
+      body: `(() => {
+        const auto = !document.currentScript.dataset.disableAutoTrack;
+        let edit = (e) => e, at = null;
+        const view = () => {
+          const u = new URL(location.href);
+          if (at && u.pathname !== at) { u.pathname = at; u.search = ''; }
+          fetch('/_vercel/insights/view', { method: 'POST', keepalive: true, body: JSON.stringify({ o: edit({ type: 'pageview', url: u.href }).url }) });
+        };
+        window.vai = true;
+        window.va = (what, how) => { if (what === 'beforeSend') edit = how; else if (what === 'pageview') { at = how.path; view(); } };
+        for (const [what, how] of window.vaq ?? []) window.va(what, how);
+        if (!auto) return;
+        view();
+        const push = history.pushState.bind(history);
+        history.pushState = (...a) => { push(...a); view(); };
+        addEventListener('popstate', view);
+      })();`,
+    });
+  });
+  return counted;
+}
+const PUBLIC = 'https://alloutgt.com';
+
+test('방문 수: 공개 주소에서 첫 화면과 「게임 시작」을 한 번씩 세고(주소의 ? 뒤는 빼고), 다른 주소에서는 세지 않는다. 받지 못해도 그대로 시작된다', async ({ page }) => {
+  const errors = watchErrors(page);
+  const counted = await publicSite(page);
+  await emptyGame(page); // 나중에 건 것이 먼저 답한다
+  await page.goto(`${PUBLIC}/?utm_source=x`);
+  await expect.poll(() => counted).toEqual([`${PUBLIC}/`]);
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  await expect.poll(() => counted).toEqual([`${PUBLIC}/`, `${PUBLIC}/play/`]);
+  expect(errors).toEqual([]);
+  // 광고 차단: 스크립트가 막혀도 시작은 그대로다
+  counted.length = 0;
+  await page.route(`${PUBLIC}/_vercel/**`, (route) => route.abort());
+  await page.goto(`${PUBLIC}/`);
+  await page.locator('[data-hero-cta]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
+  expect(counted).toEqual([]);
+  // 미리보기 주소에서는 받지도 않는다
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(r.url()));
+  await page.goto('/');
+  await expect(page.locator('.gallery[data-ready="1"]')).toBeAttached();
+  expect(asked.filter((u) => u.includes('/_vercel/'))).toEqual([]);
+});
+
+for (const site of ['', PUBLIC]) {
+test(`게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는다 — /play/를 바로 연 것과 문서·리스너가 같고, 저절로 도는 것이 없다${site && '(방문 수를 세는 공개 주소)'}`, async ({ page }) => {
+  if (site) await publicSite(page);
+  await emptyGame(page); // 나중에 건 것이 먼저 답한다
   await page.addInitScript(() => {
     const seen = { frames: 0, timers: new Set<number>() };
     Object.assign(window, { seen });
@@ -146,7 +211,7 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
     };
   });
   const cdp = await page.context().newCDPSession(page);
-  const look = async (): Promise<Record<'listeners' | 'head' | 'body' | 'loops', unknown>> => {
+  const look = async (): Promise<Record<'listeners' | 'head' | 'body' | 'loops' | 'names', unknown>> => {
     await expect(page.locator('html')).toHaveAttribute('data-ran', '1');
     await page.waitForTimeout(700);
     const listeners: string[] = [];
@@ -170,14 +235,17 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
           }
           return copy.matches('script[data-direct], link[imagesrcset]') ? '' : copy.outerHTML;
         });
-      return { listeners: listeners.sort(), head: outer(document.head.children).filter(Boolean).sort(), body: outer(document.body.children).filter(Boolean), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size } };
+      // 바꿔 끼운 이력 함수는 history 자신의 이름으로 남는다
+      const names = [...Object.getOwnPropertyNames(history), ...Object.getOwnPropertyNames(window).filter((k) => /^va(q|i)?$/.test(k))];
+      return { listeners: listeners.sort(), head: outer(document.head.children).filter(Boolean).sort(), body: outer(document.body.children).filter(Boolean), loops: { perHalfSecond: seen.frames - before, intervals: seen.timers.size }, names };
     }, listeners);
   };
 
-  await page.goto('/play/?fullscreen=1');
+  await page.goto(`${site}/play/?fullscreen=1`);
   const direct = await look();
-  await page.goto('/');
+  await page.goto(`${site}/`);
   await expect(page.locator('.gallery[data-ready="1"]')).toBeAttached(); // 랜딩의 움직임이 다 걸렸다
+  if (site) await expect.poll(() => page.evaluate(() => (window as unknown as { vai?: boolean }).vai)).toBe(true);
   await page.mouse.wheel(0, 900);
   await page.waitForTimeout(400);
   await page.mouse.wheel(0, -2000);
@@ -189,10 +257,12 @@ test('게임이 이어받으면 랜딩이 하던 일은 하나도 남지 않는�
   expect(await page.locator('#boot-art').getAttribute('class')).toBeNull();
   expect(await page.locator('#boot-art img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   expect(handed.loops).toEqual({ perHalfSecond: 0, intervals: 0 });
+  expect(handed.names).toEqual([]);
   expect(handed.head).toEqual(direct.head);
   expect(handed.body).toEqual(direct.body);
   expect(handed.listeners).toEqual(direct.listeners);
 });
+}
 
 test('「게임 시작」 뒤의 뒤로 · 앞으로 가기는 주소와 화면이 함께 바뀐다 — 게임을 새로 고친 뒤에도(한 문서의 두 주소라 브라우저는 주소만 바꾼다) @smoke', async ({ page }) => {
   await emptyGame(page);
@@ -990,9 +1060,9 @@ test('게임 주소(PC 주소창의 /play/…)를 휴대폰에서 열면 게임�
     await expect(page.locator('.hero__note'), from).toBeVisible();
     await page.waitForLoadState('load');
     expect(page.url(), from).toBe(`${ORIGIN}${to}`);
-    // 게임 HTML은 많아야 한 번(넘기는 그 문서) — 게임 스크립트도 차 모델도 받지 않는다
+    // 게임 HTML은 많아야 한 번(넘기는 그 문서). 거기 걸린 스크립트는 읽다가 끊기고, 27MB인 차·서킷 자료는 받지 않는다(게임이 돌지 않는다)
     expect(asked.filter((p) => p === '/play/').length, from).toBe(from.startsWith('/play/') ? 1 : 0);
-    expect(asked.filter((p) => /\/assets\/(game-|cars\/)/.test(p)), from).toEqual([]);
+    expect(asked.filter((p) => p.startsWith('/assets/') && !/^\/assets\/([^/]+\.(js|css|woff2?)|brand\/.+)$/.test(p)), from).toEqual([]);
   }
   expect(await page.evaluate(() => sessionStorage.getItem('boot'))).toBeNull();
   expect(errors).toEqual([]);

@@ -17,6 +17,7 @@ import { mountInvite } from './invite';
 import { mountLogin } from './loginDialog';
 import { gamePages, prefetchGame, warmGame } from './prefetch';
 import { readLastCar } from './returning';
+import { countVisits, type Visits } from './visits';
 
 const root = document.documentElement;
 const device = detectDevice();
@@ -233,6 +234,7 @@ let navigating = false;
 let moved = false;
 /** 안전 걷기 타이머(페이지를 옮길 때만). 뒤로 가기(bfcache)로 돌아오면 얼었던 타이머가 이어 돌아 새로 누른 덮개를 걷지 않게 지운다. */
 let stuckTimer = 0;
+let visits: Visits | undefined;
 /** 덮개 사진을 떠 있는 장에 맞춘다(시작 버튼이 있는 기기만). 덮개를 켜지 않는 움직임 줄인 화면도 — 게임에 넘기는 이름이 덮개 사진이다. */
 const dress = (): void => {
   if (launch && device.canPlay) dressLaunch(launch);
@@ -256,6 +258,7 @@ document.addEventListener('click', (e) => {
 function startGame(launch: HTMLElement, href: string): void {
   const fullscreen = enterFullscreen(document, keyboardLock()); // 맨 먼저: 브라우저는 누른 이 순간에만 허락한다
   rememberPhoto(launch); // 게임 로딩 화면이 지금 떠 있는 사진으로 선다
+  visits?.start();
   const still = reduceMotion.matches;
   openLaunch(launch, { still });
   const fit = (): void => fitLaunch(launch);
@@ -390,6 +393,7 @@ if (!mountInvite()) {
   motionOn = true;
   mountInfo(showToast); // 소식 · 에셋 출처 · 버그 제보 창(저장소로 내보내지 않는다)
   if (!device.canPlay) mountHeroCopy(showToast);
+  visits = countVisits();
 }
 
 function watchVisible(el: Element, changed: (seen: boolean) => void, rootMargin?: string): void {
