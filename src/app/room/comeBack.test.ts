@@ -94,8 +94,11 @@ class Game {
   }
 }
 
-/** 한 바퀴를 둘이 달린다. 방장이 조금 느리다. 시각은 GO부터 센 초. 서로 지나가는 방이다: 끊겨도 내 기록이 그대로인지 견준다. */
-async function race(paces: readonly [number, number] = [0.9, 0.97]) {
+/**
+ * 한 바퀴를 둘이 달린다. 방장이 조금 느리다(둘 다 벽에 거의 닿지 않는 빠르기다: 더 빨리 들어가는 쪽은 벽에 밀린 만큼 느려져 차례가 뒤집힌다).
+ * 시각은 GO부터 센 초. 서로 지나가는 방이다: 끊겨도 내 기록이 그대로인지 견준다.
+ */
+async function race(paces: readonly [number, number] = [0.6, 0.7]) {
   const w = roomWorld(undefined, { ...CONFIG, laps: 1, bump: false });
   const host = new Game(await w.enter(HOST), paces[0]), me = new Game(await w.enter(ME), paces[1]), games = [host, me];
   const pass = async (ms: number): Promise<void> => {
