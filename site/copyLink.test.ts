@@ -49,7 +49,7 @@ describe('휴대폰 첫 화면', () => {
   const note = /<p class="hero__note only-touch">([\s\S]*?)<\/p>/.exec(hero)![1]!;
 
   it('검색하라고 하지 않고 PC에서 열 주소를 한 줄로 말한다(검색에는 아직 나오지 않는다)', () => {
-    expect(note.replace(/<[^>]+>/g, '')).toBe('PC에서 alloutgt.com을 열면 바로 달릴 수 있어요');
+    expect(note.replace(/<[^>]+>/g, '')).toBe('PC 전용이에요. PC에서 alloutgt.com을 열어 보세요.');
     expect(html).not.toContain('검색해 보세요');
   });
 

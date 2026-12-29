@@ -26,13 +26,13 @@ test('라이브러리와 글꼴의 라이선스 한 장(licenses.txt): 묶음에
   const asked: string[] = [];
   page.context().on('request', (r) => asked.push(new URL(r.url()).pathname));
   await page.goto('/#info-credits');
-  const link = page.getByRole('dialog', { name: '에셋 출처·라이선스' }).getByRole('link', { name: '라이브러리와 글꼴의 라이선스' });
+  const link = page.getByRole('dialog', { name: '에셋 출처·라이선스' }).getByRole('link', { name: '오픈소스 라이선스' });
   await expect(link).toBeInViewport({ ratio: 1 });
   await page.waitForLoadState('load');
   expect(asked).not.toContain('/licenses.txt');
   const opened = page.waitForEvent('popup');
   await link.click();
-  await expect((await opened).locator('body')).toContainText('ALL OUT GT가 쓰는 라이브러리와 글꼴의 라이선스');
+  await expect((await opened).locator('body')).toContainText('ALL OUT GT가 쓰는 오픈소스 라이선스');
 });
 
 test('배포 빌드에는 성능 실험실(src/app/perfLab)이 없다', () => {
@@ -167,7 +167,7 @@ test('랜딩: 게임 시작 버튼은 /play/?fullscreen=1로 가고, 게임이 �
   for (const gone of ['data-quick', 'id="roadmap"', 'href="#roadmap"', 'mcard__go', 'slide__cap', 'data-beat', 'mode=challenge', 'data-page-copy', 'data-copy', 'data-share', 'data-dock', 'PC로 링크 보내기', 'id="tracks"', 'href="#tracks"'])
     expect(html).not.toContain(gone);
   // 휴대폰에는 시작 버튼 대신 PC에서 열 주소 한 줄과 「링크 복사」(그때 뺀 링크 복사를 휴대폰에만 다시 두었다: 검색해도 게임이 나오지 않는다 — 2026-12-29).
-  expect(cover).toMatch(/<p class="hero__note only-touch">PC에서 <strong>alloutgt\.com<\/strong>을[^<]*<\/p>\s*<div class="only-touch">\s*<button class="btn btn--line hero__copy"/);
+  expect(cover).toMatch(/<p class="hero__note only-touch">PC 전용이에요\. PC에서 <strong>alloutgt\.com<\/strong>을[^<]*<\/p>\s*<div class="only-touch">\s*<button class="btn btn--line hero__copy"/);
   const main = /<main[\s\S]*?<\/main>/.exec(html)![0];
   // 본문 시작 버튼은 둘: 첫 화면과, 자주 묻는 질문 앞 게임 화면 띠 위의 마지막 한 번. 그 밖에 게임 링크는 없다(내 기록 카드의 「로그인」은 이 페이지의 로그인 창 — 2026-12-20).
   expect([...main.matchAll(/<a [^>]*data-play[^>]*>게임 시작<\/a>/g)]).toHaveLength(2);

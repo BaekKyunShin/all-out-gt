@@ -46,7 +46,7 @@ describe('라이선스 · 상표 안내', () => {
 
   it('같은 창에서 라이브러리와 글꼴의 라이선스 한 장을 연다(누를 때만 받는다 — 목록보다 앞에 있어 바로 보인다)', () => {
     const sheet = /<dialog[^>]*id="info-credits"[\s\S]*?<\/dialog>/.exec(html)![0];
-    const link = '<a href="/licenses.txt" target="_blank" rel="noopener">라이브러리와 글꼴의 라이선스</a>';
+    const link = '<a href="/licenses.txt" target="_blank" rel="noopener">오픈소스 라이선스</a>';
     expect(sheet).toContain(link);
     expect(sheet.indexOf(link)).toBeLessThan(sheet.indexOf('class="credits"'));
     expect(html.match(/licenses\.txt/g)).toHaveLength(1);

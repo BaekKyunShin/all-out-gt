@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 /**
- * 라이브러리와 글꼴의 라이선스 한 장(/licenses.txt — 「에셋 출처·라이선스」 창에서 연다). 누를 때만 받는다.
+ * 오픈소스(라이브러리와 글꼴) 라이선스 한 장(/licenses.txt — 「에셋 출처·라이선스」 창에서 연다). 누를 때만 받는다.
  * 묶음에 든 패키지는 Vite가 모으고(vite.config.ts build.license), 여기서 두 가지를 채운다: 패키지에 글이 없는 것, Vite가 모르는 것(아래 MORE).
  * 채우는 글은 site/licenses/에 있다 — 만든 곳이 낸 그대로다.
  */
@@ -37,7 +37,7 @@ export function renderLicenses(collected: readonly LicenseEntry[]): string {
   const line = '='.repeat(80);
   const parts = [...collected, ...MORE].map((e) => `${line}\n${[e.name, e.version, e.identifier && `(${e.identifier})`].filter(Boolean).join(' ')}\n${line}\n\n${textOf(e)}\n`);
   // 맨 앞의 표시(BOM)로 브라우저가 늘 UTF-8로 읽는다(글자 파일에 문자 집합을 알리지 않는 서버도 있다)
-  return `\ufeffALL OUT GT가 쓰는 라이브러리와 글꼴의 라이선스\n\n${parts.join('\n')}`;
+  return `\ufeffALL OUT GT가 쓰는 오픈소스 라이선스(라이브러리와 글꼴)\n\n${parts.join('\n')}`;
 }
 
 export function licenseSheet(): Plugin {
