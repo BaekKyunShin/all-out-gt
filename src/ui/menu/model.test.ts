@@ -62,8 +62,8 @@ describe('statRows — 스탯 막대 줄', () => {
   it('네 줄(최고속도·가속·핸들링·제동)을 막대 길이 0~1과 실제 수치로 준다', () => {
     const rows = statRows(car('porsche-911-gt3-rs'));
     expect(rows.map((r) => r.label)).toEqual(['최고속도', '가속', '핸들링', '제동']);
-    // 핸들링은 게임 속 선회 한계(실차 수준 환산, handlingMeta.json): 911 1.36 g(실차 제원 1.42).
-    expect(rows.map((r) => `${r.text} ${r.unit}`)).toEqual(['300 km/h', '3.6 초', '1.36 g', '29 m']);
+    // 핸들링은 게임 속 선회 한계(실차 수준 환산, handlingMeta.json): 911 1.37 g(실차 제원 1.42).
+    expect(rows.map((r) => `${r.text} ${r.unit}`)).toEqual(['300 km/h', '3.6 초', '1.37 g', '31 m']);
     for (const r of rows) {
       expect(r.value).toBeGreaterThanOrEqual(0);
       expect(r.value).toBeLessThanOrEqual(1);
@@ -94,11 +94,11 @@ describe('statRows — 스탯 막대 줄', () => {
   });
 
   it('작을수록 좋은 수치(가속 시간·제동 거리)는 줄면 better', () => {
-    const fast = car('porsche-911-gt3-rs'); // 0→100 3.6초, 제동 29m
-    const slow = car('ford-mustang-gt500'); // 4.2초, 40m
+    const fast = car('porsche-911-gt3-rs'); // 0→100 3.6초, 제동 31m
+    const slow = car('ford-mustang-gt500'); // 4.2초, 36m
     const rows = statRows(fast, slow);
     expect(rows[1]!.delta).toEqual({ better: true, text: '−0.6' });
-    expect(rows[3]!.delta).toEqual({ better: true, text: '−11' });
+    expect(rows[3]!.delta).toEqual({ better: true, text: '−5' });
     // 기준 차의 막대 위치(눈금): 느린 차의 막대가 더 짧다.
     expect(rows[1]!.base).toBeLessThan(rows[1]!.value);
     const worse = statRows(slow, fast);

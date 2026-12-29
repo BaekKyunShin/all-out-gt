@@ -2,7 +2,9 @@ import type { CarSpec } from '../sim/vehicle/types';
 
 /**
  * 12종 차량. 치수·엔진은 실제 차 기준, targets는 차이가 잘 느껴지도록 간격을 넓힌 게임 수치.
- * 등급: B(입문) → A → S.
+ * 등급: B(입문) → A → S. 등급 안에서는 어느 차로도 견줄 만하게 선회와 제동을 맞췄다(classBalance.slow.test.ts가 벌어짐과 등급의 차례를 본다).
+ * 다시 맞출 때: 마른 길의 빠르기는 lateralG로. brake100m은 앞뒤 접지를 정해 짧아질수록 1m의 몫이 크고, 마른 길보다 빗길 · 눈에서 제동과 가속이 함께 좋아진다.
+ * GT-R은 지금 값이 한계다: 선회를 올리면 canyonLap.slow.test.ts의 운전자가 벽에 닿고, 제동을 줄이면 Space로 짧게 도는 비결이 생긴다(holdDrift.test.ts).
  */
 export const CARS: readonly CarSpec[] = [
   {
@@ -19,7 +21,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.295, width: 1.76, height: 1.23, wheelbase: 2.425, trackFront: 1.46, trackRear: 1.46, wheelRadius: 0.32 },
     gears: 5,
     shiftTime: 0.18,
-    targets: { topSpeedKmh: 255, zeroTo100: 5.0, lateralG: 1.12, brake100m: 36 },
+    targets: { topSpeedKmh: 255, zeroTo100: 5.0, lateralG: 1.16, brake100m: 33 },
     aero: { downforce200: 250, frontShare: 0.45 },
     handling: { steerLockDeg: 34, tireB: 24, rearGrip: 0.96, rollFront: 0.55 },
   },
@@ -37,7 +39,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.818, width: 1.916, height: 1.383, wheelbase: 2.72, trackFront: 1.6, trackRear: 1.65, wheelRadius: 0.35 },
     gears: 7,
     shiftTime: 0.1,
-    targets: { topSpeedKmh: 285, zeroTo100: 4.2, lateralG: 0.98, brake100m: 40 },
+    targets: { topSpeedKmh: 285, zeroTo100: 4.2, lateralG: 1.04, brake100m: 36 },
     aero: { downforce200: 600, frontShare: 0.45 },
     handling: { steerLockDeg: 32, tireB: 20, rearGrip: 0.93, rollFront: 0.58 },
   },
@@ -73,7 +75,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.963, width: 1.966, height: 1.379, wheelbase: 2.9, trackFront: 1.7, trackRear: 1.67, wheelRadius: 0.36 },
     gears: 1,
     shiftTime: 0,
-    targets: { topSpeedKmh: 290, zeroTo100: 2.6, lateralG: 1.1, brake100m: 35 },
+    targets: { topSpeedKmh: 290, zeroTo100: 2.6, lateralG: 1.06, brake100m: 31 },
     aero: { downforce200: 300, frontShare: 0.45 },
     handling: { steerLockDeg: 31, tireB: 23, rearGrip: 1.0, rollFront: 0.56, awdFrontShare: 0.45 },
   },
@@ -91,7 +93,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.69, width: 1.895, height: 1.37, wheelbase: 2.78, trackFront: 1.6, trackRear: 1.6, wheelRadius: 0.355 },
     gears: 6,
     shiftTime: 0.1,
-    targets: { topSpeedKmh: 310, zeroTo100: 3.1, lateralG: 1.22, brake100m: 34 },
+    targets: { topSpeedKmh: 310, zeroTo100: 3.1, lateralG: 1.22, brake100m: 33 },
     aero: { downforce200: 800, frontShare: 0.42 },
     handling: { steerLockDeg: 32, tireB: 25, rearGrip: 1.02, rollFront: 0.62, awdFrontShare: 0.32 },
   },
@@ -109,7 +111,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.429, width: 1.94, height: 1.24, wheelbase: 2.65, trackFront: 1.638, trackRear: 1.599, wheelRadius: 0.345 },
     gears: 7,
     shiftTime: 0.08,
-    targets: { topSpeedKmh: 320, zeroTo100: 3.4, lateralG: 1.24, brake100m: 33 },
+    targets: { topSpeedKmh: 320, zeroTo100: 3.4, lateralG: 1.24, brake100m: 30 },
     aero: { downforce200: 700, frontShare: 0.4 },
     handling: { steerLockDeg: 32, tireB: 26, rearGrip: 1.01, rollFront: 0.56, awdFrontShare: 0.3 },
   },
@@ -127,7 +129,7 @@ export const CARS: readonly CarSpec[] = [
     dims: { length: 4.572, width: 1.9, height: 1.322, wheelbase: 2.457, trackFront: 1.632, trackRear: 1.588, wheelRadius: 0.345 },
     gears: 7,
     shiftTime: 0.06,
-    targets: { topSpeedKmh: 300, zeroTo100: 3.6, lateralG: 1.42, brake100m: 29 },
+    targets: { topSpeedKmh: 300, zeroTo100: 3.6, lateralG: 1.42, brake100m: 31 },
     aero: { downforce200: 4000, frontShare: 0.42 },
     handling: { steerLockDeg: 33, tireB: 30, rearGrip: 1.0, rollFront: 0.5 },
   },
