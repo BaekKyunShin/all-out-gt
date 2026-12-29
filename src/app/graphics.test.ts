@@ -50,9 +50,12 @@ describe('probeGraphics — 문맥 하나를 만들어 보고 바로 놓는다',
     expect(probeGraphics(fakeDoc(() => context('WebKit WebGL', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)')))).toBe('software');
   });
 
-  it('진짜 이름을 따로 묻는 확장이 없으면(파이어폭스) 그냥 물은 이름으로 본다', () => {
-    expect(probeGraphics(fakeDoc(() => context('llvmpipe, or similar')))).toBe('software');
-    expect(probeGraphics(fakeDoc(() => context('Apple M1, or similar')))).toBe('card');
+  it('그냥 물어도 진짜 이름을 말하는 브라우저(파이어폭스)에서는 확장을 부르지 않는다: 부르면 콘솔에 폐기 예정 경고가 남는다', () => {
+    const asked = vi.fn();
+    const firefox = (name: string) => ({ ...context(name), getExtension: (n: string) => (asked(n), null) });
+    expect(probeGraphics(fakeDoc(() => firefox('llvmpipe, or similar')))).toBe('software');
+    expect(probeGraphics(fakeDoc(() => firefox('Apple M1, or similar')))).toBe('card');
+    expect(asked).not.toHaveBeenCalledWith('WEBGL_debug_renderer_info');
   });
 
   it('WebGL2 문맥을 못 만들거나 만들다 던지면 none', () => {

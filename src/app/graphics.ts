@@ -14,13 +14,20 @@ const SOFTWARE = /SwiftShader|Microsoft Basic Render|llvmpipe/i;
 
 export const drawsInSoftware = (name: string): boolean => SOFTWARE.test(name);
 
+/** 진짜 이름을 감춘 브라우저가 대는 이름. */
+const MASKED = 'WebKit WebGL';
+
 /** WebGL2 문맥 하나를 만들어 이름을 읽고 바로 놓는다(맥에서 4ms). */
 export function probeGraphics(doc: Pick<Document, 'createElement'> = document): Graphics {
   try {
     const gl = doc.createElement('canvas').getContext('webgl2');
     if (!gl) return 'none';
-    const unmasked = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = String(gl.getParameter(unmasked ? unmasked.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    let name = String(gl.getParameter(gl.RENDERER));
+    // 크롬과 사파리는 확장으로 물어야 진짜 이름을 말한다. 파이어폭스는 그냥 말하고, 확장을 부르면 콘솔에 폐기 예정 경고를 남긴다.
+    if (name === MASKED) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) name = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+    }
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return drawsInSoftware(name) ? 'software' : 'card';
   } catch {
