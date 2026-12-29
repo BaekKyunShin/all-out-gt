@@ -325,6 +325,18 @@ test('게임 페이지(/play/)는 검색 결과에서 빠지고, robots.txt·sit
   expect(llms).not.toMatch(/대전[^\n]*준비 중/);
 });
 
+test('없는 주소를 열면 뜨는 한 장(404.html)이 결과물 맨 위에 있고, 첫 화면으로 갈 수 있다', async ({ page }) => {
+  // Vercel은 여기 있는 파일만 상태 404로 내준다. 미리보기 서버는 없는 주소를 랜딩으로 돌리니 파일을 바로 연다.
+  expect(existsSync('dist/404.html')).toBe(true);
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.goto('/404.html');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('페이지를 찾을 수 없습니다');
+  expect(asked.filter((p) => p !== '/favicon.ico')).toEqual(['/404.html']);
+  await page.getByRole('link', { name: '첫 화면으로' }).click();
+  await expect(page.locator('[data-hero-cta]')).toBeVisible();
+});
+
 test('배포 설정: API 답은 형식을 짐작하지 않고(nosniff), 랜딩·게임은 다른 사이트의 틀(iframe)에 들어가지 않는다(vercel.json)', () => {
   const cfg = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
   // 그 경로에 걸리는 규칙들의 그 머리글 값(vercel의 source는 path-to-regexp — 여기 쓰는 꼴은 같은 뜻의 정규식이다)
