@@ -1634,7 +1634,7 @@ export class Game {
     const layout =
       this.turning || (challenge && (this.introHold || this.session.phase === 'finished'))
         ? 'off'
-        : hintLayout({ phase: s.phase, sinceGo: s.phase === 'race' ? s.t : 0, manual: this.hintManual, quiet: challenge && this.challengeQuiet, room: this.kind === 'room', lost: this.lost });
+        : hintLayout({ phase: s.phase, sinceGo: s.phase === 'race' ? s.t : 0, manual: this.hintManual, quiet: challenge && this.challengeQuiet, room: this.kind === 'room', lost: this.lost, idle: this.lostWatch.idle });
     this.hint.setLayout(layout);
     if (s.phase !== this.shownPhase) {
       this.shownPhase = s.phase;

@@ -35,6 +35,22 @@ function atWall(): { run: SoloRun; watch: LostWatch } {
   return { run, watch };
 }
 
+describe('아직 한 번도 ↑를 누르지 않았나(idle)', () => {
+  it('다른 키만 누르는 동안은 그대로이고, ↑를 누르면 끝난다. 새 판에서는 다시 센다', () => {
+    const { run } = start(), watch = new LostWatch();
+    hold(run, watch, 1, {});
+    hold(run, watch, 1, { steer: 1 });
+    hold(run, watch, 1, DOWN);
+    expect(watch.idle).toBe(true);
+    hold(run, watch, 0.1, UP);
+    expect(watch.idle).toBe(false);
+    hold(run, watch, 1, {});
+    expect(watch.idle).toBe(false);
+    watch.reset();
+    expect(watch.idle).toBe(true);
+  });
+});
+
 describe('막혔을 때', () => {
   it.each([['↑', UP], ['↑+←', { ...UP, steer: -1 }], ['↑+→', { ...UP, steer: 1 }]])('벽을 보고 서서 %s만 누르면 2.5초 뒤에 알리고, ↓로 물러나면 바로 거둔다', (_name, keys) => {
     const { run, watch } = atWall();

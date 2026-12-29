@@ -302,6 +302,16 @@ describe('조작 안내', () => {
     expect(hintLayout({ ...base, phase: 'race', sinceGo: 10.05 })).toBe('off');
   });
 
+  it('출발하고도 ↑를 한 번도 누르지 않은 사람에게는 걷지 않는다(다른 키로 몰려는 사람이 안내마저 잃지 않게). H로 껐거나 조용한 판이면 없다', () => {
+    const idle = { ...base, phase: 'race', sinceGo: 60, idle: true } as const;
+    expect(hintLayout(idle)).toBe('normal');
+    expect(hintLayout({ ...idle, room: true })).toBe('normal');
+    expect(hintLayout({ ...idle, manual: false })).toBe('off');
+    expect(hintLayout({ ...idle, quiet: true })).toBe('off');
+    expect(hintLayout({ ...idle, phase: 'finish' })).toBe('off');
+    expect(hintLayout({ ...idle, lost: 'wrong' })).toBe('wrong');
+  });
+
   it('시네마틱·결승 연출 중에는 없다', () => {
     expect(hintLayout({ ...base, phase: 'intro' })).toBe('off');
     expect(hintLayout({ ...base, phase: 'finish' })).toBe('off');

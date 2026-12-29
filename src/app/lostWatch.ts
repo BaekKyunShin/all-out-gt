@@ -13,13 +13,17 @@ const STILL = 1.4;
 export class LostWatch {
   /** 제자리에서 나가려고 키를 누른 시간(초). */
   private tried = 0;
+  /** 이 판에서 아직 한 번도 ↑를 누르지 않았다(다른 키로 몰려는 사람). */
+  idle = true;
 
   reset(): void {
     this.tried = 0;
+    this.idle = true;
   }
 
   /** wrongWay = 진행이 본 역주행(RaceProgress — 뒤로 1.5초면 켜지고, 앞으로 0.5초를 달려야 꺼진다). */
   update(dt: number, v: Pick<Vehicle, 'vx' | 'vz' | 'speed' | 'yaw' | 'q'>, input: DriverInput, wrongWay: boolean): Lost | undefined {
+    if (input.throttle > 0.5) this.idle = false;
     if (Math.hypot(v.vx, v.vz) > STILL) this.tried = 0;
     // 막힌 사람은 ↑나 ↓ 하나를 누르고 있다. 둘을 함께 밟거나 Space를 누른 채면 스스로 서 있는 것이다.
     else if (input.throttle > 0.5 !== input.brake > 0.5 && !input.handbrake) this.tried += dt;
