@@ -29,7 +29,7 @@ export type TrackId = 'coast' | 'alpine' | 'canyon' | 'city';
 
 /** 서킷마다 보이는 두 값과 순서(내 기록 표의 열 — 이름은 게임 「내 기록」 화면의 「기록 도전」 줄과 같은 말). */
 const KINDS: [kind: LapKind, ko: string][] = [
-  ['race', '레이스'],
+  ['race', '싱글 레이스'],
   ['challenge', '기록 도전'],
 ];
 export type LapKind = 'race' | 'challenge';
@@ -50,7 +50,7 @@ export interface AccountLap {
   key: `${TrackId}:${LapKind}`;
   /** 서킷 이름(한글 — 표의 줄 이름). */
   name: string;
-  /** 「레이스」·「기록 도전」(표의 열 이름). */
+  /** 「싱글 레이스」·「기록 도전」(표의 열 이름 — 게임 메뉴와 같다). */
   kindName: string;
   /** 기록이 없으면 null. */
   ms: number | null;

@@ -34,6 +34,7 @@ describe('자주 묻는 질문', () => {
 
   it('README에도 같은 질문과 답이 있다', () => {
     const readme = read('README.md');
+    expect([...readme.matchAll(/<summary>([^<]+\?)<\/summary>/g)].map((m) => m[1])).toEqual(shown.map(([q]) => q));
     for (const q of ['어떤 PC가 필요한가요?', '화면이 끊기면 어떻게 하나요?', '키보드가 말을 듣지 않으면 어떻게 하나요?']) expect(readme, q).toContain(`<summary>${q}</summary>\n<br>\n${answer(q)}\n`);
   });
 
